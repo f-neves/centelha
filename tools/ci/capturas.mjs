@@ -61,7 +61,7 @@ const arquivoHtml = (rel) => join(dist, rel.endsWith('.html') ? rel : `${rel}ind
 const hash = (p) => createHash('sha256').update(readFileSync(p)).digest('hex').slice(0, 16);
 
 // Marcas: o HTML de cada página e os arquivos que todas usam.
-const COMUNS = ['assets/site.css', 'pkg/centelha_web_bg.wasm', 'pkg/centelha_web.js'];
+const COMUNS = ['assets/site.css', 'pkg/centelha_web_bg.wasm', 'pkg/centelha_web.js', 'pkg/centelha_ficha_bg.wasm', 'pkg/centelha_ficha.js'];
 const marcas = {
   commit: process.env.GITHUB_SHA ?? null,
   comuns: Object.fromEntries(COMUNS.map((c) => [c, existsSync(join(dist, c)) ? hash(join(dist, c)) : null])),

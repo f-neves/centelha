@@ -1,0 +1,277 @@
+//! A página da ficha interativa (`ficha/`), fatia 1: a casca, as duas folhas,
+//! a barra de XP, o Perfil e guardar.
+//!
+//! Port de `src/pages/ficha.astro`, `src/components/FichaSkeleton.astro` e
+//! `src/components/MolduraFicha.astro` do site atual. O gerador escreve o
+//! esqueleto inteiro (os títulos e os lugares vazios de cada seção, como o
+//! site atual sem script) e os catálogos que a ficha usa, cada um num
+//! `<script type="application/json">`; a ilha (`crate::sheet_editor`) monta as
+//! tabelas do motor a partir deles e cuida da barra de XP, do Perfil, de
+//! Exportar, Importar, Resetar e de guardar. As bolinhas e o resto das seções
+//! entram nas próximas fatias.
+
+use std::path::Path;
+
+use leptos::prelude::*;
+
+use super::SiteError;
+use super::nav;
+use super::roller::RollerPanel;
+use crate::roller::DiceRoller;
+use crate::shapes::Shapes;
+use crate::sheet_editor::SheetEditor;
+
+/// Os catálogos que a ilha lê: o `id` do `<script>` e o arquivo de
+/// `content/data/`.
+pub const DATA_FILES: [(&str, &str); 13] = [
+    ("ficha-regras", "regras.json"),
+    ("ficha-racas", "racas.json"),
+    ("ficha-armas", "armas.json"),
+    ("ficha-armaduras", "armaduras.json"),
+    ("ficha-escudos", "escudos.json"),
+    ("ficha-atributos", "atributos.json"),
+    ("ficha-habilidades", "habilidades.json"),
+    ("ficha-secundarias", "habilidades-secundarias.json"),
+    ("ficha-virtudes", "virtudes.json"),
+    ("ficha-antecedentes", "antecedentes.json"),
+    ("ficha-tecnicas", "tecnicas.json"),
+    ("ficha-artes", "artes.json"),
+    ("ficha-efeitos", "efeitos.json"),
+];
+
+/// O texto de cada catálogo, pronto para ir dentro de um `<script>` (`</`
+/// vira `<\/`, que o JSON lê igual).
+pub fn load_data(content_dir: &Path) -> Result<Vec<(&'static str, String)>, SiteError> {
+    DATA_FILES
+        .iter()
+        .map(|(id, file)| {
+            let path = content_dir.join("data").join(file);
+            let text = std::fs::read_to_string(&path).map_err(super::io_error(&path))?;
+            Ok((*id, text.replace("</", "<\\/")))
+        })
+        .collect()
+}
+
+/// A moldura de uma folha (`MolduraFicha.astro`): a borda e a filigrana dos
+/// quatro cantos.
+fn frame(children: impl IntoView) -> impl IntoView {
+    let corners = ["tl", "tr", "bl", "br"]
+        .into_iter()
+        .map(|c| {
+            view! {
+                <svg class=format!("corner {c}") viewBox="0 0 58 58" fill="none" stroke="currentColor" aria-hidden="true">
+                    <path d="M2 22 C2 10 10 2 22 2" stroke-width="1.4" stroke-linecap="round"></path>
+                    <path d="M7 26 C7 16 16 7 26 7" stroke-width=".8" stroke-linecap="round" opacity=".75"></path>
+                    <path d="M22 2 c7 0 11 3 13 7 M2 22 c0 7 3 11 7 13" stroke-width=".8" stroke-linecap="round" opacity=".6"></path>
+                    <circle cx="12" cy="12" r="2.6" stroke-width="1"></circle>
+                    <circle cx="12" cy="12" r=".9" fill="currentColor" stroke="none"></circle>
+                    <path d="M20 12 h6 M12 20 v6" stroke-width=".8" stroke-linecap="round" opacity=".7"></path>
+                </svg>
+            }
+        })
+        .collect_view();
+    view! { <div class="sheet-frame">{corners}{children}</div> }
+}
+
+/// Um título de seção recolhível (`h2.barh-tog`).
+fn section_title(sec: &'static str, children: impl IntoView) -> impl IntoView {
+    view! {
+        <h2 class="barh barh-tog" data-sec=sec><span class="sec-caret">"▾"</span> " " {children}</h2>
+    }
+}
+
+/// `ficha/`.
+#[component]
+pub fn SheetPage(base: String, data: Vec<(&'static str, String)>) -> impl IntoView {
+    let tabs = [
+        ("atrib", "Atrib"),
+        ("perfil", "Perfil"),
+        ("hab", "Hab"),
+        ("proezas", "Proezas"),
+        ("artes", "Artes"),
+        ("antec", "Antec"),
+        ("equip", "Equip"),
+        ("mochila", "Mochila"),
+        ("historia", "História"),
+        ("rolar", "Rolar"),
+    ]
+    .into_iter()
+    .enumerate()
+    .map(|(i, (id, label))| {
+        let selected = if i == 0 { "true" } else { "false" };
+        view! { <button type="button" role="tab" data-ftab=id aria-selected=selected>{label}</button> }
+    })
+    .collect_view();
+    let data = data
+        .into_iter()
+        .map(|(id, text)| view! { <script type="application/json" id=id inner_html=text></script> })
+        .collect_view();
+    let antecedentes = nav::url(&base, "regras/antecedentes");
+    let first = view! {
+        <div class="xpbar" id="painel">
+            <div class="xp-nums">
+                <label>"Orçamento " <input type="number" id="xpBudget" value="1500"/></label>
+                <span class="big">"Gasto: " <b id="xpSpent">"0"</b></span>
+                <span class="big">"Restam: " <b id="xpRem" class="rem ok">"1500"</b></span>
+            </div>
+            <span class="xp-btns">
+                <button class="btn" id="f-export">"Exportar"</button>
+                <button class="btn" id="f-import">"Importar"</button>
+                <button class="btn" id="f-print" hidden=true>"Imprimir"</button>
+                <button class="btn" id="f-link" hidden=true>"Link"</button>
+                <button class="btn" id="f-reset">"Resetar"</button>
+                <input type="file" id="f-file" accept="application/json,.json" hidden=true/>
+            </span>
+            <span class="breakdown" id="xpBreak"></span>
+        </div>
+        <div class="ftab" data-ftab="perfil">
+            <div class="idrow">
+                <label>"Nome" <input class="txt" data-id="nome" placeholder="Seu herói"/></label>
+                <label>"Conceito" <input class="txt" data-id="conceito"/></label>
+                <label>"Jogador" <input class="txt" data-id="jogador"/></label>
+                <label>"Raça" <select class="racasel" id="raca-sel"></select></label>
+            </div>
+            <div class="raca-info" id="raca-info"></div>
+        </div>
+        <div class="ftab" data-ftab="atrib">
+            <h2 class="barh">"Atributos " <small>"(piso 1 · 5 + nível×5: 15/20/25/30/35)"</small></h2>
+            <div class="cols3" id="attrs"></div>
+        </div>
+        <div class="ftab" data-ftab="perfil">
+            <div class="cols2">
+                <div>
+                    <h2 class="barh">"Centelha, Virtudes & Vontade"</h2>
+                    <div id="power"></div>
+                </div>
+                <div>
+                    <h2 class="barh">
+                        "Derivados " <small>"(calculados)"</small>
+                        <button class="deriv-toggle" id="deriv-toggle" type="button">"Expandir"</button>
+                    </h2>
+                    <div class="panel no-gloss" id="derived"></div>
+                </div>
+            </div>
+        </div>
+        <div class="ftab" data-ftab="hab">
+            {section_title("skills", view! {
+                "Habilidades " <small>"(piso 0 · 4 + nível×2: 6/8/10/12/14/16 · especialidade 8 + nível×4: 12/16/20 · até [nível÷2] por Habilidade)"</small>
+            })}
+            <div class="sec-body" id="sec-skills"><div class="hgrupos" id="skills"></div></div>
+            {section_title("secondary", view! {
+                <span class="so-desktop">"Habilidades "</span> "Secundárias " <small>"(metade da primária: 3/4/5/6/7/8 · esp. 6/8/10 · até [nível÷2])"</small>
+            })}
+            <div class="sec-body" id="sec-secondary"><div class="hgrupos" id="secondary"></div></div>
+        </div>
+        <div class="ftab" data-ftab="proezas">
+            {section_title("tecnicas", view! { "Proezas & Técnicas " <small>"(custo em XP)"</small> })}
+            <div class="sec-body" id="sec-tecnicas">
+                <div class="cam-tools"><button class="btn" id="cam-all">"Expandir todos"</button></div>
+                <div id="tecnicas"></div>
+            </div>
+        </div>
+        <div class="ftab" data-ftab="artes">
+            {section_title("artes", view! {
+                "Arcano · Artes " <small>"(10 + nível×5 · nível máximo: Centelha + 2, até 6)"</small>
+            })}
+            <div class="sec-body" id="sec-artes">
+                <div class="cols3" id="artes"></div>
+                <div class="ef-esp" id="efeitos-esp"></div>
+            </div>
+        </div>
+        <div class="ftab" data-ftab="antec">
+            {section_title("antecedentes", view! {
+                "Antecedentes " <small>"(o que você tem no mundo · não custa XP)"</small>
+            })}
+            <div class="sec-body" id="sec-antecedentes">
+                <p class="muted">
+                    "O capital externo do personagem, do " <a href=antecedentes>"capítulo VII"</a>
+                    ": dinheiro, gente, fama, um teto, um segredo. Os " <strong>"Únicos"</strong>
+                    " têm um valor só; os " <strong>"Nomeados"</strong>
+                    " você cria quantos quiser, e cada um leva o nome de quem ou do quê (três Reputações diferentes são três traços diferentes). Eles "
+                    <strong>"sobem e caem na ficção"</strong> ", e o Mestre ajusta o nível; "
+                    <strong>"não custam XP"</strong> "."
+                </p>
+                <div id="antecedentes"></div>
+            </div>
+        </div>
+    };
+    let second = view! {
+        <div class="ftab" data-ftab="equip">
+            <h2 class="barh">"Equipamento " <small>"(não custa XP · ajusta ataque, Defesa e Absorção)"</small></h2>
+            <p class="equip-nota muted">
+                "Cada arma traz " <strong>"guardada · mão hábil · mão inábil"</strong>
+                ", e é isso que o Acerto e o Dano leem. Empunhar na hábil desequipa a arma que estava lá; uma arma de "
+                <strong>"duas mãos"</strong> " desequipa as duas. Uma arma " <strong>"versátil"</strong>
+                " sozinha é segura com as duas mãos e soma a " <strong>"Força em dobro"</strong>
+                "; com escudo ou outra arma na outra mão, soma simples. Nas armaduras, o botão "
+                <strong>"Vestir"</strong>
+                " é o que faz a peça contar, e várias podem estar vestidas ao mesmo tempo. O "
+                <strong>"✎ ajustar"</strong>
+                " abre os números para quando o item for melhor ou pior que o do catálogo, e o quadro de imagem aceita uma foto sua (é preciso estar logado)."
+            </p>
+            <div class="eq-bloco-tit">"Armas do personagem " <small>"marque como cada uma está sendo empunhada"</small></div>
+            <div id="eq-arsenal-add"></div>
+            <div id="eq-arsenal" class="eq-pecas"></div>
+            <div id="eq-conj-bloco" hidden=true>
+                <div class="eq-bloco-tit">"Conjuntos de armas " <small>"só um fica em uso por vez"</small></div>
+                <div id="eq-conjuntos"></div>
+                <button class="btn" id="add-conjunto" type="button">"+ conjunto de armas"</button>
+            </div>
+            <div class="eq-bloco-tit">"Armaduras " <small>"vestidas destacadas · empilháveis"</small></div>
+            <div class="eq-arm-grid">
+                <div class="eq-arm-lado">
+                    <div class="eq-abs" id="eq-absorcao"></div>
+                    <div id="eq-armaduras-add"></div>
+                </div>
+                <div class="eq-arm-col">
+                    <div id="eq-armaduras" class="eq-pecas"></div>
+                </div>
+            </div>
+            <div class="panel" id="combate"></div>
+        </div>
+        <div class="ftab" data-ftab="mochila">
+            <h2 class="barh">"Mochila & Bagagem " <small>"(o que o personagem carrega · não custa XP)"</small></h2>
+            <div class="equip-bolsas" id="eq-bolsas"></div>
+        </div>
+        <div class="ftab" data-ftab="rolar">
+            <h2 class="barh">
+                "Peso, Arremesso e Corrida "
+                <small>"(o que se ergue, o quanto longe se joga e o quanto se anda com peso · não custa XP)"</small>
+            </h2>
+            <label>
+                "Massa do corpo (kg) "
+                <input id="corpo-massa" type="number" min="0.01" step="0.01" inputmode="decimal" aria-describedby="corpo-massa-nota"/>
+            </label>
+            <p class="muted" id="corpo-massa-nota"></p>
+            <div class="panel" id="forca-arremesso"></div>
+            <h2 class="barh">"Rolar"</h2>
+            <RollerPanel compact=true/>
+        </div>
+    };
+    view! {
+        <h1>"Ficha de Personagem"</h1>
+        <div class="fdeck">
+            <div id="fvitais" aria-label="Derivados vitais"></div>
+            <nav class="ftab-bar" role="tablist" aria-label="Seções da ficha">{tabs}</nav>
+        </div>
+        {frame(first)}
+        {frame(second)}
+        <div class="fx-bar" data-pagefind-ignore="">
+            <span id="fx-xp"></span>
+            <button class="btn primary" id="fx-salvar" type="button" hidden=true>"Salvar"</button>
+            <button class="btn" id="fx-mais" type="button" aria-expanded="false" aria-label="Mais ações">"⋯"</button>
+        </div>
+        <div class="eq-lb" id="eq-lightbox" hidden=true>
+            <button class="eq-lb-fechar" type="button" aria-label="Fechar">"✕"</button>
+            <figure>
+                <img id="eq-lb-img" src="" alt=""/>
+                <span id="eq-lb-arte" class="eq-arte" role="img" hidden=true></span>
+                <figcaption id="eq-lb-cap" class="cinzel"></figcaption>
+            </figure>
+        </div>
+        <Shapes/>
+        {data}
+        <SheetEditor/>
+        <DiceRoller/>
+    }
+}

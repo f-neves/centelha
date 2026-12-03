@@ -22,9 +22,12 @@ path = "tests/full_text.rs"
 required-features = ["ssr"]
 
 [features]
-# Sem features padrão; `ssr` e `hydrate` nunca juntas.
+# Sem features padrão; `ssr` e `hydrate` nunca juntas. `sheet` é o
+# WebAssembly próprio da ficha (ADR 0006, item 4): as ilhas comuns mais a
+# ficha e o motor dela; só a página `ficha/` o carrega.
 ssr = ["leptos/ssr", "dep:centelha-data", "dep:centelha-engine", "dep:pulldown-cmark", "dep:sha1", "dep:hydration_context"]
 hydrate = ["leptos/hydrate", "dep:centelha-engine", "dep:wasm-bindgen", "dep:wasm-bindgen-futures", "dep:web-sys", "dep:js-sys"]
+sheet = ["hydrate", "dep:centelha-data"]
 
 [dependencies]
 leptos = { workspace = true, features = ["islands"] }
@@ -37,7 +40,7 @@ wasm-bindgen = { workspace = true, optional = true }
 js-sys = { workspace = true, optional = true }
 # A mesma versão que o Leptos já traz (Cargo.lock): as promessas do Pagefind na busca.
 wasm-bindgen-futures = { version = "=0.4.80", optional = true }
-web-sys = { workspace = true, optional = true, features = ["CssStyleDeclaration", "Crypto", "Document", "DomRect", "DomStringMap", "DomTokenList", "Element", "Event", "EventTarget", "FocusEvent", "HtmlCollection", "CustomEvent", "CustomEventInit", "HtmlDetailsElement", "HtmlDialogElement", "History", "HtmlElement", "HtmlInputElement", "HtmlTableElement", "HtmlTableRowElement", "HtmlTableSectionElement", "KeyboardEvent", "Location", "MediaQueryList", "MouseEvent", "Node", "NodeList", "Performance", "Response", "ScrollBehavior", "ScrollIntoViewOptions", "ScrollLogicalPosition", "ScrollToOptions", "Storage", "Window", "console", "HtmlOptionElement", "HtmlSelectElement"] }
+web-sys = { workspace = true, optional = true, features = ["Blob", "BlobPropertyBag", "Crypto", "CssStyleDeclaration", "CustomEvent", "CustomEventInit", "Document", "DomRect", "DomStringMap", "DomTokenList", "Element", "Event", "EventTarget", "File", "FileList", "FileReader", "FocusEvent", "History", "HtmlCollection", "HtmlDetailsElement", "HtmlDialogElement", "HtmlElement", "HtmlInputElement", "HtmlOptionElement", "HtmlSelectElement", "HtmlTableElement", "HtmlTableRowElement", "HtmlTableSectionElement", "KeyboardEvent", "Location", "MediaQueryList", "MouseEvent", "Node", "NodeList", "Performance", "Response", "ScrollBehavior", "ScrollIntoViewOptions", "ScrollLogicalPosition", "ScrollToOptions", "Storage", "Url", "Window", "console"] }
 
 [lints]
 workspace = true
