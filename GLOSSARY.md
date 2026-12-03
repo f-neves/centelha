@@ -459,3 +459,14 @@ Os campos `nome`, `palavras`, `grupos` e `rotulos` ficam como no arquivo, por pa
 | contagem | `Count` | uma linha, nenhuma ou uma | `single`, `maybe_single` |
 
 Os nomes de tabela e coluna (`personagens`, `mesa_membros` e os outros) ficam como no banco.
+
+## Entrar por link (acréscimo de 03/12, tarefa 043 do Backend)
+
+| Português | Inglês | Português | Inglês |
+|---|---|---|---|
+| link de entrada | `login_link` (`send_login_link`) | erro de autenticação | `AuthError`, `AuthErrorKind` |
+| problema do link | `LoginLinkProblem` | endereço recusado | `AddressRefused` |
+| cedo demais (esperar) | `TooSoon` | limite do projeto | `ProjectLimit` |
+| conta que não existe | `UnknownAccount` | | |
+
+Os códigos do servidor (`over_email_send_rate_limit`, `otp_disabled` e afins) ficam como ele os manda.
