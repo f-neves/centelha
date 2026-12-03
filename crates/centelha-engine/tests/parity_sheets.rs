@@ -205,6 +205,31 @@ fn sheets_match_typescript() {
 }
 
 #[test]
+fn the_tables_list_the_ancestries_in_file_order() {
+    let raw: Value = serde_json::from_str(
+        &std::fs::read_to_string(repo().join("content/data/racas.json")).unwrap(),
+    )
+    .unwrap();
+    let want: Vec<&str> = raw
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|r| r["id"].as_str().unwrap())
+        .collect();
+    let t = tables();
+    let got: Vec<&str> = t.ancestries().map(|a| a.id.as_str()).collect();
+    assert_eq!(got, want);
+    assert!(
+        want.len() > 1
+            && want != {
+                let mut sorted = want.clone();
+                sorted.sort_unstable();
+                sorted
+            }
+    );
+}
+
+#[test]
 fn the_comparison_catches_differences() {
     common::check_comparator();
 }
