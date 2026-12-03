@@ -421,3 +421,20 @@ Os ids e classes da casca (`fdeck`, `xpbar`, `fx-bar` e os outros) ficam como no
 | caminho do problema | `path`, `PathKey`, `path_text` | problemas de cada opção da união | `union_errors` |
 | expressão regular do JavaScript | `js_regex::Regex` | núcleo que repete o Zod (interno) | `zod_like` |
 | regras de poder da criatura (interno) | `bestiary_powers` | | |
+
+## A sessão do Supabase (acréscimo de 03/12, tarefa 035 do Backend)
+
+| Português | Inglês | Português | Inglês |
+|---|---|---|---|
+| armazenamento da sessão | `SessionStorage` | armazenamento em memória | `MemoryStorage` |
+| chave do armazenamento | `storage_key` | sessão guardada (o objeto do `supabase-js`) | `StoredSession` |
+| o que está guardado | `Stored` (`Absent`, `Invalid`, `Valid`) | ler o texto guardado | `parse_stored` |
+| venceu (com a margem) | `has_expired` | margem do vencimento | `EXPIRY_MARGIN_MS` |
+| espera depois de falhar a renovação | `REFRESH_FAILURE_COOLDOWN_MS` | renovar | `refresh` (`refresh_request`) |
+| pedido do usuário | `user_request` | pedido de sair | `sign_out_request` |
+| quem cuida da sessão | `Auth` | sem sessão | `NoSession` (`Absent`, `Invalid`, `Refused`, `Unreachable`, `Discarded`) |
+| retorno pela URL | `accept_url`, `UrlOutcome` (`NotACallback`, `Signed`, `Failed`) | tipo do retorno (`recovery`) | `redirect_type` |
+| limpar a `#` | `clear_hash` | sair | `sign_out`, `SignOutError` (`Session`, `Request`) |
+| parâmetros da URL | `parse_url_params` | | |
+
+`Session` (só o token de acesso, da primeira entrega) não é `StoredSession` (o objeto inteiro que o `supabase-js` guarda).

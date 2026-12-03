@@ -50,8 +50,8 @@ impl fmt::Debug for Config {
     }
 }
 
-/// A sessão de um usuário: o token de acesso que o GoTrue deu. O crate não
-/// lê nem grava a sessão do navegador (R26); quem chama entrega o token.
+/// A sessão de um usuário: o token de acesso que o GoTrue deu. Quem a obtém é
+/// o [`Auth`](crate::Auth), que lê a sessão do `localStorage` (R26).
 #[derive(Clone, PartialEq, Eq)]
 pub struct Session {
     access_token: String,
