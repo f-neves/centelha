@@ -10,6 +10,13 @@
 # Cache do Cargo: só o push no main grava (save-if). Os PRs restauram o cache
 # do main e não gravam o próprio, para o total ficar abaixo dos 10 GB do
 # GitHub. A prévia restaura o cache do job "Site" e também não grava.
+#
+# Modo economia (para o repositório privado, que gasta a cota de minutos):
+# desligado, o CI faz o de sempre. Liga com a variável do repositório
+# CI_ECONOMIA=1 (Settings, Secrets and variables, Actions, Variables) ou, para
+# testar num ramo, com "Run workflow" e a caixa "economia". Os cortes e o
+# risco de cada um estão em docs/ci-economia.md; o job "Plano" decide o que
+# roda e só roda com a chave ligada.
 name: CI
 
 on:
@@ -17,6 +24,15 @@ on:
     branches: [main]
   pull_request:
   workflow_dispatch:
+    inputs:
+      economia:
+        description: "Simular o modo economia (CI_ECONOMIA=1) nesta execução"
+        type: boolean
+        default: false
+      como_main:
+        description: "No modo economia, fazer como num push no main"
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -31,6 +47,50 @@ env:
   CARGO_TERM_COLOR: always
 
 jobs:
+  # Só com a chave ligada. Diz aos outros jobs o que rodar; pulado (chave
+  # desligada), as saídas ficam vazias e cada job faz o de sempre.
+  plano:
+    name: Plano (economia)
+    if: vars.CI_ECONOMIA == '1' || inputs.economia
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      site: ${{ steps.plano.outputs.site }}
+      release: ${{ steps.plano.outputs.release }}
+      depuracao: ${{ steps.plano.outputs.depuracao }}
+      modos: ${{ steps.plano.outputs.modos }}
+      capturas: ${{ steps.plano.outputs.capturas }}
+    steps:
+      - name: Baixar o repositório
+        uses: actions/checkout@v7.0.1
+        with:
+          fetch-depth: 0
+
+      - name: O que roda
+        id: plano
+        shell: bash
+        env:
+          MAIN: ${{ github.ref == 'refs/heads/main' || inputs.como_main }}
+          BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          # No main: só a prova de depuração (a de release passou no PR) e sem
+          # capturas. Fora do main: só a de release; a de depuração fica para o main.
+          if [ "$MAIN" = "true" ]; then
+            site=true; release=false; depuracao=true; capturas=false
+          else
+            release=true; depuracao=false; capturas=true
+            # Só documentação (docs/ e os .md da raiz): o site não muda.
+            base="${BASE:-$(git merge-base origin/main HEAD)}"
+            outros=$(git diff --name-only "$base" HEAD | grep -Ev '^(docs/|[^/]+\.md$)' || true)
+            if [ -n "$outros" ]; then site=true; else site=false; fi
+            echo "arquivos fora de docs/ e dos .md da raiz:"; echo "${outros:-(nenhum)}"
+          fi
+          if [ "$release" = true ]; then modos='["release"]'; else modos='["depuracao"]'; fi
+          {
+            echo "site=$site"; echo "release=$release"; echo "depuracao=$depuracao"
+            echo "modos=$modos"; echo "capturas=$capturas"
+          } | tee -a "$GITHUB_OUTPUT"
+
   verificar:
     name: Verificar
     runs-on: ubuntu-latest
@@ -101,6 +161,9 @@ jobs:
   # os conjuntos de features do site não disputam a pasta `target` do outro.
   site:
     name: Site
+    needs: plano
+    # Com a chave desligada o Plano é pulado e o Site roda como sempre.
+    if: ${{ !cancelled() && needs.plano.result != 'failure' && needs.plano.outputs.site != 'false' }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     env:
@@ -222,6 +285,7 @@ jobs:
       # As provas de navegador mais longas (a de hidratação e as capturas) rodam
       # nos jobs abaixo, em paralelo, com o dist/ montado aqui.
       - name: Guardar o dist (release)
+        if: needs.plano.outputs.release != 'false'
         uses: actions/upload-artifact@v7.0.2
         with:
           name: dist-release
@@ -230,9 +294,11 @@ jobs:
           include-hidden-files: true
 
       - name: Montar o site (WebAssembly de depuração)
+        if: needs.plano.outputs.depuracao != 'false'
         run: cargo xtask site --dev
 
       - name: Guardar o dist (depuração)
+        if: needs.plano.outputs.depuracao != 'false'
         uses: actions/upload-artifact@v7.0.2
         with:
           name: dist-depuracao
@@ -243,16 +309,19 @@ jobs:
   # A prova 2 do ADR 0003 (hidratação), em release e em depuração, cada uma
   # dividida em duas partes que rodam ao mesmo tempo: juntas, são todas as
   # páginas, com as mesmas conferências (HYDRATION_SHARD em hydration.mjs).
+  # No modo economia, um modo só (release fora do main, depuração no main),
+  # numa parte só: as mesmas páginas e conferências, num job.
   prova2:
-    name: Prova 2 (${{ matrix.modo }}, parte ${{ matrix.parte }} de 2)
-    needs: site
+    name: Prova 2 (${{ matrix.modo }}, parte ${{ matrix.parte }} de ${{ needs.plano.outputs.modos && 1 || 2 }})
+    needs: [plano, site]
+    if: ${{ !cancelled() && needs.site.result == 'success' }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
-        modo: [release, depuracao]
-        parte: [1, 2]
+        modo: ${{ fromJSON(needs.plano.outputs.modos || '["release","depuracao"]') }}
+        parte: ${{ fromJSON(needs.plano.outputs.modos && '[1]' || '[1,2]') }}
     steps:
       - name: Baixar o repositório
         uses: actions/checkout@v7.0.1
@@ -275,7 +344,7 @@ jobs:
 
       - name: Prova de hidratação
         env:
-          HYDRATION_SHARD: ${{ matrix.parte }}/2
+          HYDRATION_SHARD: ${{ matrix.parte }}/${{ needs.plano.outputs.modos && 1 || 2 }}
         run: node tools/site/hydration.mjs dist
 
   # Capturas de página inteira (375 e 1280 px, três temas) num artefato de
@@ -284,7 +353,8 @@ jobs:
   # contra o último main, inteiras, das menores para as maiores.
   capturas:
     name: Capturas
-    needs: site
+    needs: [plano, site]
+    if: ${{ !cancelled() && needs.site.result == 'success' && needs.plano.outputs.capturas != 'false' }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
