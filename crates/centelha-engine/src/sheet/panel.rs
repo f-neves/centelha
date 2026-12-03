@@ -169,8 +169,11 @@ pub struct ModeLine {
 }
 
 impl ModeLine {
-    /// O nome do modo, e `undefined` quando não existe (a fonte escreve o
-    /// texto da falta).
+    /// O nome do modo. Quando o modo não existe (`mode` é `None`) devolve
+    /// `undefined`: é o texto que o JavaScript da fonte escreve ao ler
+    /// `MODO_NOME` de um modo que a tabela não tem, mantido aqui só para a
+    /// paridade. **A tela deve tratar `mode: None` por conta própria e não
+    /// mostrar esse texto.**
     pub fn name(&self) -> &'static str {
         self.mode.map_or("undefined", damage_mode_name)
     }
@@ -191,7 +194,7 @@ impl ModeLine {
 /// A anatomia da Velocidade que a ficha mostra: Preparo, Golpe e Recuperação.
 /// Informativa (R19): só diz onde a arma é lenta.
 #[derive(Debug, Clone, PartialEq)]
-pub struct Timing {
+pub struct CombatTiming {
     pub windup: f64,
     pub blows: f64,
     pub recovery: f64,
@@ -229,7 +232,7 @@ pub struct CombatPanel {
     pub modes: Option<Vec<ModeLine>>,
     /// Algum modo é secundário (para a legenda do asterisco).
     pub has_secondary: bool,
-    pub timing: Option<Timing>,
+    pub timing: Option<CombatTiming>,
     /// A Defesa por Bloqueio; `None` na arma de longe.
     pub block: Option<f64>,
     pub fast_projectile: FastProjectile,
@@ -276,13 +279,13 @@ fn timing_of(
     weapons: &[Weapon],
     extras: &Value,
     weapon: &Value,
-) -> Option<Timing> {
+) -> Option<CombatTiming> {
     let rules = t.rules();
     let a = sheet_anatomy(rules, weapons, weapon);
     if a.cycle <= 1.0 {
         return None;
     }
-    Some(Timing {
+    Some(CombatTiming {
         windup: a.windup,
         blows: a.blows,
         recovery: a.recovery,

@@ -88,10 +88,10 @@ pub use numbers::{
     stack_armor,
 };
 pub use panel::{
-    ArmorBlocks, AttackPool, CombatPanel, Damage, DamageLine, FastProjectile, ItemOption, ModeLine,
-    SOAK_CATEGORIES, SetSummary, ShieldBlocks, SoakCategory, Timing, UNKNOWN_MODE_ORDER,
-    WeaponBlocks, WeaponLast, armor_blocks, combat_panel, damage_mode_name, damage_mode_order,
-    item_options, set_summary, shield_blocks, weapon_blocks,
+    ArmorBlocks, AttackPool, CombatPanel, CombatTiming, Damage, DamageLine, FastProjectile,
+    ItemOption, ModeLine, SOAK_CATEGORIES, SetSummary, ShieldBlocks, SoakCategory,
+    UNKNOWN_MODE_ORDER, WeaponBlocks, WeaponLast, armor_blocks, combat_panel, damage_mode_name,
+    damage_mode_order, item_options, set_summary, shield_blocks, weapon_blocks,
 };
 pub use pgr::{ExtraLine, extra_lines, sheet_anatomy, sheet_flurry_cap};
 pub use photo::{
