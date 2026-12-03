@@ -30,6 +30,18 @@ import os from 'node:os';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 
+// O gancho das Artes e dos Efeitos: as funções da fonte como estão (nenhum
+// trecho copiado, então nada para guardar). Elas devolvem HTML; o gerador lê dele
+// os dados que o Rust devolve em estrutura.
+const HOOK_ARTES = String.raw`
+  Object.assign(globalThis.__ficha, {
+    idRef: (x) => idRef(x), nomeArte: (id) => nomeArte(id), artesDe: (e) => artesDe(e), rotPar: (n) => rotPar(n),
+    parCurto: (e) => parCurto(e), gruposEfeito: () => gruposEfeito(), corpoEfeitos: () => corpoEfeitos(),
+    arteFx: (a, l) => arteFx(a, l), artePrint: (a, l) => artePrint(a, l), conteudoArtePop: (a) => conteudoArtePop(a),
+    conteudoEfeitoPop: (e) => conteudoEfeitoPop(e), cardEfeito: (e, arteId) => cardEfeito(e, arteId),
+    setEF: (o) => Object.assign(EF, o), arteD: () => ARTE_D, efeitoD: () => EFEITO_D,
+  });`;
+
 const HOOK_AT = 'export function montarFicha(opts: FichaOpts) {';
 const HOOK = `
   globalThis.__ficha = {
@@ -142,6 +154,26 @@ const GUARDAS3 = [
 `,
 ];
 
+// O gancho das armaduras e das bolsas: as funções da fonte como estão, o HTML
+// que ela escreve (de onde saem os números do card e da Absorção) e cópias
+// conferidas dos trechos que vêm depois de um diálogo (a escolha do item e a
+// confirmação do descarte). O original de cada um está em GUARDAS4.
+// O gancho do enquadramento da foto (R31): as duas funções da fonte como estão.
+const HOOK_FOTO = String.raw`
+  Object.assign(globalThis.__ficha, { enqDe: (p) => enqDe(p), enquadraFoto: (img) => enquadraFoto(img) });`;
+const HOOK4 = String.raw`
+  Object.assign(globalThis.__ficha, {
+    pecasArmadura: () => pecasArmadura(), pecaArm: (uid) => pecaArm(uid), pesoPeca: (p) => pesoPeca(p), pesoBolsa: (b) => pesoBolsa(b),
+    pecaPorChave: (c) => pecaPorChave(c), renderArmaduras: () => renderArmaduras(), renderAbsorcao: () => renderAbsorcao(),
+    armAdd: (escolha, uid) => { (S.equip.armaduras ||= []).push({ uid, base: escolha, vestida: true }); },
+    armRm: (uid) => { const p = pecaArm(uid); if (!p) return; S.equip.armaduras = S.equip.armaduras.filter((x) => x.uid !== p.uid); },
+  });`;
+const GUARDAS4 = [
+  String.raw`(S.equip.armaduras ||= []).push({ uid, base: escolha, vestida: true });`,
+  String.raw`const p = pecaArm(rm.dataset.armRm!); if (!p) return;`,
+  String.raw`S.equip.armaduras = S.equip.armaduras.filter((x: any) => x.uid !== p.uid);`,
+];
+
 function patch(text, at, by) {
   if (text.split(at).length !== 2) throw new Error(`ficha-engine.ts: o trecho do remendo não está lá uma vez só: ${at}`);
   return text.replace(at, by);
@@ -204,11 +236,11 @@ export async function loadSheetEditor({ build, SRC }) {
         vel: amostra.map(vel), velNatacao: amostra.map(velNatacao) };
     })();
     ${FORCE_AT}`;
-  const text = patch(patch(patch(patch(patch(fs.readFileSync(file, 'utf8'), HOOK_AT, HOOK_AT + HOOK + HOOK2 + HOOK3), TOTAL_AT, TOTAL),
+  const text = patch(patch(patch(patch(patch(fs.readFileSync(file, 'utf8'), HOOK_AT, HOOK_AT + HOOK + HOOK2 + HOOK3 + HOOK4 + HOOK_FOTO + HOOK_ARTES), TOTAL_AT, TOTAL),
     MOVE_AT, MOVE), FORCE_AT, FORCE), UID_AT, UID);
   // o original de cada trecho copiado no gancho tem de estar na fonte, uma vez só
   const fonte = fs.readFileSync(file, 'utf8');
-  for (const g of [...GUARDAS, ...GUARDAS3]) patch(fonte, g, g);
+  for (const g of [...GUARDAS, ...GUARDAS3, ...GUARDAS4]) patch(fonte, g, g);
   const outfile = path.join(os.tmpdir(), `parity-ficha-engine-${process.pid}.mjs`);
   await build({
     entryPoints: [file], outfile, bundle: true, format: 'esm', platform: 'node', logLevel: 'error',
@@ -1060,6 +1092,185 @@ export function buildSheetEditorCases({ editor, sheets, races, attributes, techn
     }
   }
 
+
+  // ----- armaduras e bolsas -----
+  // Os ouvintes de verdade (o nome, o "vestir", e tudo das bolsas), com um alvo
+  // falso; o que vem depois de um diálogo vai pelas cópias do gancho. Os números
+  // do card e do painel de Absorção saem do HTML que a própria fonte escreve.
+  const armB = equip.ARMADURAS.find((x) => x.id !== 'nenhuma' && x.id !== armA).id;
+  mkEq('equip-bolsas', (s) => {
+    s.equip.armaduras.push({ uid: 'a3', base: armB, nome: 'Minha malha', vestida: false }, { uid: 'a4', base: armA, vestida: true });
+    s.bolsas = [
+      { nome: 'Mochila', itens: [{ item: 'corda', peso: '2,5', preco: '' }, { item: 'x', peso: '3 kg', preco: '1' }, { item: 'y', peso: 'muito', preco: '' },
+        { item: 'z', peso: '≈1.2', preco: '' }, { item: '', peso: '', preco: '' }, { item: 'w', peso: 0.4, preco: '' }], pesoTotal: '' },
+      { nome: 'Baú', itens: [{ item: 'a', peso: '10', preco: '' }, { item: 'b', peso: '4', preco: '' }], pesoTotal: '12,5' },
+      { nome: 'Extra', itens: [{ item: 'só uma', peso: '1', preco: '' }], pesoTotal: ' leve ' },
+      // 0,1 + 0,2 + 0,3 dá 0,6000000000000001 de um lado e 0,6 do outro: a ordem da soma das linhas conta
+      { nome: 'Fina', itens: [{ item: 'a', peso: '0,1', preco: '' }, { item: 'b', peso: '0,2', preco: '' }, { item: 'c', peso: '0,3', preco: '' }], pesoTotal: '' },
+    ];
+  });
+  const estadosArm = ['equip-vazio', 'equip-misto', 'equip-bolsas'];
+  const onArmInput = achaOuvinte('#eq-armaduras', 'input', 'data-arm-nome');
+  const onArmClick = achaOuvinte('#eq-armaduras', 'click', 'data-arm-vestir');
+  const onBolsaInput = achaOuvinte('#eq-bolsas', 'input', 'data-bolsa-nome');
+  const onBolsaClick = achaOuvinte('#eq-bolsas', 'click', 'data-bolsa-add');
+  // uma bolsa com uma linha só (o remover repetido, pelo próprio ouvinte): tirar a última linha põe uma em branco
+  abrir('equip-bolsas');
+  for (let k = 0; k < 5; k++) onBolsaClick({ target: { closest: (sel) => (sel === '[data-bolsa-rm]' ? { dataset: { bolsaRm: '2:0' } } : null) } });
+  estados['equip-bolsa-uma-linha'] = structuredClone(hook.getS());
+  const resumoArm = () => ({ armaduras: hook.getS().equip?.armaduras ?? null });
+  const resumoBolsas = () => ({ bolsas: hook.getS().bolsas ?? null });
+  const numeroDe = (t) => { const n = Number(String(t).replace('−', '-')); return Number.isFinite(n) ? n : String(t); };
+
+  // as contas da fonte, de cada peça e de cada bolsa
+  for (const id of estadosArm) {
+    abrir(id);
+    const S = hook.getS();
+    add('pecasArmadura', [id], hook.pecasArmadura());
+    for (const [grupo, p] of todasPecas(S)) {
+      add('pesoPeca', [id, `${grupo}:${p.uid}`], hook.pesoPeca(p));
+      add('pecaPorChave', [id, `${grupo}:${p.uid}`], hook.pecaPorChave(`${grupo}:${p.uid}`));
+    }
+    for (const chave of ['ars:nao-existe', 'arm:nao-existe', 'zzz:p1', 'arm', 'ars:']) add('pecaPorChave', [id, chave], hook.pecaPorChave(chave));
+    for (const uid of [...(S.equip?.armaduras ?? []).map((p) => p.uid), 'nao-existe']) add('pecaArm', [id, uid], hook.pecaArm(uid));
+    (S.bolsas ?? []).forEach((b, i) => add('pesoBolsa', [id, i], hook.pesoBolsa(b)));
+    add('pesoBolsa', [id, 'vazia'], hook.pesoBolsa({}));
+    // os números do card de cada peça de armadura, no HTML do renderArmaduras
+    hook.renderArmaduras();
+    const html = String(dom.elements['eq-armaduras']?.innerHTML ?? '');
+    for (const m of html.matchAll(/<div class="eq-peca arm([^"]*)" data-arm-peca="([^"]+)"[\s\S]*?<div class="eq-nums" data-arm-nums="[^"]+">([\s\S]*?)<\/div>/g)) {
+      const nums = m[3];
+      const pega = (rot) => (nums.match(new RegExp(`<b>${rot}</b>([^<]*)`)) ?? [])[1];
+      add('numerosDaArmadura', [id, m[2]], {
+        impacto: numeroDe(pega('Imp')), corte: numeroDe(pega('Cor')), perfuracao: numeroDe(pega('Perf')),
+        nivel: numeroDe((nums.match(/<i>N([^<]*)<\/i>/) ?? [])[1]), penalidade: pega('Pen'),
+        ajustado: / ajustado/.test(m[1]),
+      });
+    }
+    // o painel de Absorção combinada, no HTML do renderAbsorcao
+    hook.renderAbsorcao();
+    const abs = String(dom.elements['eq-absorcao']?.innerHTML ?? '');
+    const valor = (rot) => (abs.match(new RegExp(`<span class="abs-l">${rot}(?:<i>[^<]*</i>)?</span><span class="abs-v">([^<]*)</span>`)) ?? [])[1];
+    add('painelAbsorcao', [id], {
+      impacto: numeroDe(valor('Impacto')), corte: numeroDe(valor('Corte')), perfuracao: numeroDe(valor('Perfuração')),
+      nivel: abs.includes('Nível N') ? numeroDe((abs.match(/Nível N(\d+)/) ?? [])[1]) : 0,
+      penalidade: valor('Penalidade'), nota: (abs.match(/<p class="abs-nota muted">([^<]*)<\/p>/) ?? [])[1] ?? null,
+    });
+  }
+
+  // os ouvintes das armaduras
+  for (const id of estadosArm) {
+    const uids = (estados[id].equip?.armaduras ?? []).map((p) => p.uid);
+    for (const escolha of ['c', armA]) {
+      abrir(id);
+      const m = mudou(() => hook.armAdd(escolha, 'novo'));
+      add('armaduraAdd', [id, escolha, 'novo'], { ...resumoArm(), mudou: m });
+    }
+    for (const uid of [...uids.slice(0, 3), 'nao-existe']) {
+      for (const nome of ['Outro nome', '  ', '']) {
+        abrir(id);
+        const m = mudou(() => onArmInput({ target: { closest: (sel) => (sel === 'input[data-arm-nome]' ? { dataset: { armNome: uid }, value: nome, closest: () => null } : null) } }));
+        add('armaduraNome', [id, uid, nome], { ...resumoArm(), mudou: m });
+      }
+      abrir(id);
+      const m2 = mudou(() => onArmClick({ target: { closest: (sel) => (sel === '[data-arm-vestir]' ? { dataset: { armVestir: uid } } : null) } }));
+      add('armaduraVestir', [id, uid], { ...resumoArm(), mudou: m2 });
+      abrir(id);
+      const m3 = mudou(() => hook.armRm(uid));
+      add('armaduraRm', [id, uid], { ...resumoArm(), mudou: m3 });
+    }
+  }
+
+  // os ouvintes das bolsas
+  const alvoBolsa = (attr, valor, texto) => ({ target: { getAttribute: (n) => (n === attr ? valor : null), value: texto } });
+  for (const id of ['equip-bolsas', 'equip-vazio', 'equip-bolsa-uma-linha']) {
+    const nBolsas = (estados[id].bolsas ?? []).length;
+    for (let i = 0; i < Math.min(nBolsas, 3); i++) {
+      abrir(id);
+      const mn = mudou(() => onBolsaInput(alvoBolsa('data-bolsa-nome', String(i), 'Novo nome')));
+      add('bolsaNome', [id, i, 'Novo nome'], { ...resumoBolsas(), mudou: mn });
+      for (const total of ['', '15', '2,5 kg']) {
+        abrir(id);
+        const m = mudou(() => onBolsaInput(alvoBolsa('data-bolsa-peso', String(i), total)));
+        add('bolsaTotal', [id, i, total], { ...resumoBolsas(), mudou: m });
+      }
+      for (const [j, campo, texto] of [[0, 'item', 'novo item'], [0, 'peso', '7,5'], [1, 'preco', '9'], [9, 'peso', 'x']]) {
+        abrir(id);
+        const m = mudou(() => onBolsaInput(alvoBolsa('data-bolsa', `${i}:${j}:${campo}`, texto)));
+        add('bolsaCelula', [id, i, j, campo, texto], { ...resumoBolsas(), mudou: m });
+      }
+      abrir(id);
+      const m = mudou(() => onBolsaClick({ target: { closest: (sel) => (sel === '[data-bolsa-add]' ? { dataset: { bolsaAdd: String(i) } } : null) } }));
+      add('bolsaAdd', [id, i], { ...resumoBolsas(), mudou: m });
+      for (const j of [0, 1, 9]) {
+        abrir(id);
+        const m2 = mudou(() => onBolsaClick({ target: { closest: (sel) => (sel === '[data-bolsa-rm]' ? { dataset: { bolsaRm: `${i}:${j}` } } : null) } }));
+        add('bolsaRm', [id, i, j], { ...resumoBolsas(), mudou: m2 });
+      }
+    }
+  }
+
+
+  // ----- o enquadramento da foto do jogador (R31) -----
+  // `enqDe` e o `enquadraFoto` como estão na fonte; a barra de zoom e o
+  // "reenquadrar" são os ouvintes de verdade, com um alvo falso.
+  const enqs = [undefined, {}, { z: 1 }, { z: 2 }, { z: 4 }, { z: 5 }, { z: 1e9 }, { z: 0.5 }, { z: 0 }, { z: -2 }, { z: '2.5' },
+    { z: '2,5' }, { z: '3' }, { z: ' 3 ' }, { z: '' }, { z: 'abc' }, { z: null }, { z: true }, { z: false }, { z: [3] }, { z: [1, 2] },
+    { z: {} }, 'texto', 5, null, [], [2]];
+  for (const enq of enqs) add('enqDe', [enq === undefined ? {} : { enq }], hook.enqDe(enq === undefined ? {} : { enq }));
+  add('enqDe', [null], hook.enqDe(undefined));
+  const desloc = [-2, -1, -0.5, 0, 0.5, 1, 2, '0.3', '-0.3', 'x', null, true, 1e9];
+  for (const px of desloc) for (const py of desloc) {
+    const p = { enq: { z: 2, px, py } };
+    add('enqDe', [p], hook.enqDe(p));
+  }
+
+  const fotoSlider = { ars: achaOuvinte('#eq-arsenal', 'input', 'data-enq-z'), arm: achaOuvinte('#eq-armaduras', 'input', 'data-enq-z') };
+  const fotoReset = { ars: achaOuvinte('#eq-arsenal', 'click', 'data-enq-reset'), arm: achaOuvinte('#eq-armaduras', 'click', 'data-enq-reset') };
+  const pecaDaFoto = (grupo) => (grupo === 'arm' ? hook.getS().equip.armaduras[0] : hook.getS().arsenal[0]);
+  const resumoFoto = (grupo) => { const p = pecaDaFoto(grupo); return { chaves: Object.keys(JSON.parse(JSON.stringify(p))), enq: p.enq ?? null }; };
+  const enqsAntes = [undefined, { z: 2, px: 0.4, py: -0.2 }, { z: 4, px: 1, py: 1 }, { z: 1.5 }, { z: 1, px: 0.5, py: 0.5 }];
+  for (const grupo of ['ars', 'arm']) {
+    for (const antes of enqsAntes) {
+      const prepara = () => { abrir('equip-misto'); const p = pecaDaFoto(grupo); if (antes === undefined) p.enq = undefined; else p.enq = structuredClone(antes); return `${grupo}:${p.uid}`; };
+      for (const texto of ['100', '105', '150', '250', '400', '500', '1000', '50', '0', '', '-100', ' 300 ', '3e2', '0x1F4']) {
+        const chave = prepara();
+        const m = mudou(() => fotoSlider[grupo]({ target: { closest: (sel) => (sel === 'input[data-enq-z]' ? { dataset: { enqZ: chave }, value: texto } : null) } }));
+        add('fotoZoom', ['equip-misto', grupo, antes ?? null, texto], { ...resumoFoto(grupo), mudou: m });
+      }
+      const chave = prepara();
+      const m = mudou(() => fotoReset[grupo]({ target: { closest: (sel) => (sel === '[data-enq-reset]' ? { dataset: { enqReset: chave } } : null) } }));
+      add('fotoReset', ['equip-misto', grupo, antes ?? null], { ...resumoFoto(grupo), mudou: m });
+    }
+    // uma chave que não é de nenhuma peça não muda nada
+    abrir('equip-misto');
+    const m = mudou(() => fotoSlider[grupo]({ target: { closest: (sel) => (sel === 'input[data-enq-z]' ? { dataset: { enqZ: `${grupo}:nao-existe` }, value: '300' } : null) } }));
+    add('fotoZoom', ['equip-misto', grupo, 'sem-peca', '300'], { ...resumoFoto(grupo), mudou: m });
+  }
+
+  // onde a foto fica no quadro: o `enquadraFoto` com uma imagem e um quadro de mentira
+  const fotoNoQuadro = (enq, nw, nh, cw, ch) => {
+    abrir('equip-misto');
+    const p = hook.getS().arsenal[0];
+    if (enq === undefined) delete p.enq; else p.enq = structuredClone(enq);
+    const estilos = {};
+    let desloca = null;
+    const img = {
+      dataset: { eqFoto: `ars:${p.uid}` }, naturalWidth: nw, naturalHeight: nh,
+      style: { setProperty: (k, v) => { estilos[k] = v; } },
+      parentElement: { getBoundingClientRect: () => ({ width: cw, height: ch }), classList: { toggle: (c, on) => { desloca = on; } } },
+    };
+    const lim = hook.enquadraFoto(img);
+    const px = (s) => (s === undefined ? null : Number(String(s).replace('px', '')));
+    return { z: Number(estilos['--z']), tx: px(estilos['--tx']), ty: px(estilos['--ty']), desloca, lim: lim ? { maxX: lim.maxX, maxY: lim.maxY } : null };
+  };
+  const naturais = [[800, 600], [600, 800], [100, 100], [1920, 1080], [0, 600], [800, 0], [50, 400]];
+  const quadros = [[200, 150], [150, 150], [100, 200], [0, 100], [300, 100]];
+  const enqsFoto = [undefined, { z: 1 }, { z: 2, px: 0.5, py: -0.5 }, { z: 4, px: -1, py: 1 }, { z: 1.5, px: 0.3, py: 0.7 }, { z: 3 }, { z: 1, px: -1, py: -1 }];
+  for (const enq of enqsFoto) for (const [nw, nh] of naturais) for (const [cw, ch] of quadros) {
+    add('fotoNoQuadro', [enq ?? null, nw, nh, cw, ch], fotoNoQuadro(enq, nw, nh, cw, ch));
+  }
+
   // as especialidades: o modal, uma operação por caso, sobre a lista dada
   const listas = [null, [], [{ s: 'a', v: 1 }], [{ s: 'a', v: 2 }, { s: 'b', v: 0 }], [{ s: 'a', v: 1 }, { s: 'b', v: 1 }, { s: 'c', v: 1 }]];
   const ops = [['abrir'], ['quad', 0, 1], ['quad', 0, 2], ['quad', 0, 3], ['quad', 1, 1], ['nome', 0, 'novo'], ['tirar', 0], ['tirar', 1], ['mais'], ['fechar']];
@@ -1094,6 +1305,90 @@ export function buildSheetEditorCases({ editor, sheets, races, attributes, techn
           add('especialidade', ['meio-humano', scope, chave, nivel, lista, op], { lista: (scope === 'p' ? S2.spec : S2.spec2)[chave] ?? null, aberto, mudou: m });
         }
       }
+    }
+  }
+
+
+  // ----- Artes e Efeitos, em dados -----
+  // As funções da fonte escrevem HTML; daqui saem os dados que o Rust devolve em
+  // estrutura (os níveis, o cartão, o cartão de hover, os grupos).
+  const ARTES = hook.arteD(), EFEITOS = hook.efeitoD();
+  const tira = (s) => String(s).replace(/<[^>]+>/g, '');
+  const formasDe = (s) => [...String(s).matchAll(/data-formas="([^"]+)"/g)].map((m) => m[1]);
+  const parsePars = (h) => ({ texto: tira(h), formas: formasDe(h) });
+  const linhasDe = (h) => [...String(h).matchAll(/<div class="fxline( hi)?">([^ ]+) · <b>([\s\S]*?)<\/b>: ([\s\S]*?)<\/div>/g)]
+    .map((m) => ({ nivel: Number(m[2]), nome: m[3], efeito: m[4], alcancado: !!m[1] }));
+  const titulo = (h) => { const m = /<span class="ficha-pop-tit">([\s\S]*?)<small>([\s\S]*?)<\/small><\/span>/.exec(h); return { titulo: m[1], rotulo: m[2] }; };
+  const cartao = (h) => ({
+    comprado: /class="ef-card on"/.test(h),
+    nome: /<span class="ef-c-nm"[^>]*>([\s\S]*?)<\/span>/.exec(h)[1],
+    nivel: Number(/<span class="ef-i-nv"[^>]*>([^<]*)<\/span>/.exec(h)[1]),
+    xp: Number(/<span class="ef-c-xp">([^ ]*) XP<\/span>/.exec(h)[1]),
+    tambem: (/<div class="ef-c-ar">também em ([\s\S]*?)<\/div>/.exec(h)?.[1] ?? '').split(' · ').filter(Boolean),
+    texto: /<div class="ef-c-tx">([\s\S]*?)<\/div>/.exec(h)[1],
+    parametros: parsePars(/<div class="ef-c-par muted">([\s\S]*?)<\/div>/.exec(h)[1]),
+  });
+  const cartaoHover = (h) => ({
+    ...titulo(h),
+    texto: /<div class="ef-pop-tx">([\s\S]*?)<\/div>/.exec(h)[1],
+    sabores: [...h.matchAll(/<div class="ef-pop-sab"><b>([\s\S]*?):<\/b> ([\s\S]*?)<\/div>/g)].map((m) => ({ arte: m[1], texto: m[2] })),
+    parametros: [...h.matchAll(/<div class="ef-pop-p"><b>([\s\S]*?):<\/b> ([\s\S]*?)<\/div>/g)].map((m) => {
+      const q = /^([\s\S]*?)(?:<small>([\s\S]*?)<\/small>)?$/.exec(m[2]);
+      return { nome: tira(m[1]), forma: formasDe(m[1])[0] ?? null, valor: q[1], nota: q[2] ?? null };
+    }),
+    notas: /<div class="ef-pop-nota muted">([\s\S]*?)<\/div>/.exec(h)?.[1] ?? null,
+  });
+  const corpo = (h) => {
+    const vazio = /<div class="ef-vazio muted">([\s\S]*?)<\/div>/.exec(h);
+    if (vazio) return { vazio: vazio[1] };
+    return { grupos: [...h.matchAll(/data-eftog="([^"]+)"[\s\S]*?<span class="ef-g-nm">([\s\S]*?)<\/span>\s*<span class="ef-g-conta">([\s\S]*?)<\/span>/g)]
+      .map((m) => ({ arte: m[1], nome: m[2], conta: m[3] })) };
+  };
+
+  for (const x of [{ id: 'fogo' }, { id: { id: 'agua' } }, { id: null }, { id: 3 }, { id: 'a b' }]) add('idRef', [x.id], hook.idRef(x.id) ?? null);
+  for (const a of ARTES) add('nomeArte', [a.id], hook.nomeArte(a.id));
+  add('nomeArte', ['nao-existe'], hook.nomeArte('nao-existe'));
+  const nomesPar = [...new Set(EFEITOS.flatMap((e) => e.parametros.map((p) => p.nome)).concat(['Volume', 'volume (m³)', 'Área', 'area', 'Alcance', '']))];
+  for (const n of nomesPar) add('rotPar', [n], parsePars(hook.rotPar(n)));
+  for (const e of EFEITOS) add('parCurto', [e.id], parsePars(hook.parCurto(e)));
+
+  // os estados com as Artes todas no mesmo nível, e metade dos Efeitos comprados
+  for (let n = 0; n <= 6; n++) {
+    const prepare = () => {
+      hook.fresh();
+      const st = hook.getS();
+      ARTES.forEach((a) => { st.arte[a.id] = n; });
+      EFEITOS.forEach((e, i) => { if (i % 2 === 0) st.efeito[e.id] = true; });
+    };
+    prepare();
+    inputs.push({ id: `artes-${n}`, s: pick(hook.getS()), chosen: hook.massaEscolhida(), prepare });
+  }
+  for (const x of inputs) {
+    hook.setS(structuredClone(x.s));
+    for (const so of [false, true]) {
+      hook.setEF({ soComprados: so });
+      add('gruposEfeito', [x.id, so], hook.gruposEfeito().map((g) => ({ arte: g.arte.id, itens: g.itens.map((e) => e.id) })));
+      add('corpoEfeitos', [x.id, so], corpo(hook.corpoEfeitos()));
+    }
+    hook.setEF({ soComprados: false });
+  }
+  const comNiveis = inputs.filter((x) => x.id.startsWith('compras-') || x.id.startsWith('artes-') || x.id === 'meio-humano');
+  for (const x of comNiveis) {
+    hook.setS(structuredClone(x.s));
+    for (const a of ARTES) {
+      const lvl = hook.getS().arte[a.id] || 0;
+      add('arteFx', [x.id, a.id], linhasDe(hook.arteFx(a, lvl)));
+      add('artePrint', [x.id, a.id], linhasDe(hook.artePrint(a, lvl)));
+      add('conteudoArtePop', [x.id, a.id], { ...titulo(hook.conteudoArtePop(a)), linhas: linhasDe(hook.conteudoArtePop(a)) });
+    }
+  }
+  const comEfeitos = inputs.filter((x) => ['compras-0', 'compras-3', 'artes-2', 'artes-6'].includes(x.id));
+  for (const x of comEfeitos) {
+    hook.setS(structuredClone(x.s));
+    for (const e of EFEITOS) {
+      add('artesDe', [x.id, e.id], hook.artesDe(e).map((a) => hook.idRef(a.id)));
+      add('conteudoEfeitoPop', [x.id, e.id], cartaoHover(hook.conteudoEfeitoPop(e)));
+      for (const a of e.artes) add('cardEfeito', [x.id, e.id, hook.idRef(a.id)], cartao(hook.cardEfeito(e, hook.idRef(a.id))));
     }
   }
 

@@ -16,7 +16,9 @@
 //!
 //! Quem confere é o teste de paridade contra `tests/parity/sheets.json`.
 
+mod armor_bags;
 mod arsenal;
+mod arts;
 mod editor;
 mod equip;
 mod format;
@@ -26,6 +28,7 @@ mod near_miss;
 mod normalize;
 mod numbers;
 mod pgr;
+mod photo;
 mod strength;
 mod text;
 mod traits;
@@ -36,12 +39,23 @@ use std::collections::HashMap;
 use centelha_data::{Ancestry, Rules};
 use serde_json::Value;
 
+pub use armor_bags::{
+    AbsorptionPanel, ArmorPieceNumbers, absorption_panel, add_armor, add_bag_row, armor_piece,
+    armor_piece_numbers, penalty_text, piece_by_key, remove_armor, remove_bag_row, rename_armor,
+    rename_bag, set_bag_cell, set_bag_total, toggle_armor_worn, worn_armor_pieces,
+};
 pub use arsenal::{
     EditTarget, PieceGroup, activate_set, add_set, add_to_arsenal, clean_arsenal,
     custom_piece_note, differs_from_origin, edit_piece_field, edit_target, is_custom_piece,
     is_custom_ref, is_two_handed_item, item_fields, parse_field_input, piece_name, piece_role,
     remove_from_arsenal, remove_set, rename_arsenal_piece, reorder, reset_piece, same_field,
     set_hand_piece, show_field, write_piece_field,
+};
+pub use arts::{
+    ArtLine, ArtPopup, EffectCard, EffectGroup, EffectPopup, EffectsBody, Flavor, GroupSummary,
+    PopupParameter, ShortParameter, art_level, art_lines, art_name, art_popup, art_print_lines,
+    arts_reached, effect_card, effect_groups, effect_popup, effects_body, short_parameters,
+    short_parameters_text,
 };
 pub use editor::{
     EditorCatalogs, EditorTables, FREE_SECONDARY, FRESH_BUDGET, PenalizedMovement, Specialty,
@@ -73,10 +87,14 @@ pub use numbers::{
     stack_armor,
 };
 pub use pgr::{ExtraLine, extra_lines, sheet_anatomy, sheet_flurry_cap};
+pub use photo::{
+    PhotoFrame, PhotoPlacement, ZOOM_MAX, photo_frame, photo_placement, photo_zoom,
+    reset_photo_frame, set_photo_zoom,
+};
 pub use strength::{
-    LoadBand, carried_load, current_load, load_bands, load_speed_fraction, overhead_lift,
-    penalized_speed, short_number, throw_cap, throw_range, throw_reserve, throw_table_weights,
-    weight_from_text,
+    LoadBand, bag_weight, carried_load, current_load, load_bands, load_speed_fraction,
+    overhead_lift, penalized_speed, piece_weight, short_number, throw_cap, throw_range,
+    throw_reserve, throw_table_weights, weight_from_text,
 };
 pub use text::{armor_stats, damage_text, shield_stats, signed_number, weapon_stats};
 pub use traits::{
