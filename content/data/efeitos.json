@@ -410,11 +410,8 @@
       },
       {
         "nome": "Alvos",
-        "tipo": "padrao"
-      },
-      {
-        "nome": "Área",
-        "tipo": "padrao"
+        "tipo": "padrao",
+        "nota": "conta os corpos; o peso e a distância já vêm da Arte"
       },
       {
         "nome": "Peso Erguido",
@@ -2664,7 +2661,9 @@
       },
       {
         "nome": "Área",
-        "tipo": "padrao"
+        "tipo": "padrao",
+        "molde": "explosao",
+        "nota": "molde Explosão: 0,5 m · 1 m · 2 m · 3,5 m · 5 m · 6,5 m · 8 m (de diâmetro), no mesmo grau do Efeito (em volta do ponto tocado: o tamanho do \"ali\")"
       },
       {
         "nome": "Duração",
@@ -4004,11 +4003,8 @@
       },
       {
         "nome": "Alvos",
-        "tipo": "padrao"
-      },
-      {
-        "nome": "Área",
-        "tipo": "padrao"
+        "tipo": "padrao",
+        "nota": "conta feitiços, um por grau da régua de Alvos"
       },
       {
         "nome": "Dificuldade",
@@ -4016,7 +4012,7 @@
         "valor": "(maior grau investido) × 5"
       }
     ],
-    "efeito": "Desfaz magia alheia. Apaga de uma vez o que for de nível igual ou menor ao que você investiu, e enfraquece o que for maior. Contra magia de outro feiticeiro, decide o maior grau investido de cada lado.",
+    "efeito": "Desfaz magia alheia. Apaga de uma vez o que for de nível igual ou menor ao maior grau que você investiu, e enfraquece o que for maior. Contra magia de outro feiticeiro, decide o maior grau investido de cada lado.",
     "grid": {
       "forma": "nenhuma",
       "ancora": "nenhuma",
@@ -4205,12 +4201,8 @@
     "parametros": [
       {
         "nome": "Alcance",
-        "tipo": "fixo",
-        "valor": "em você"
-      },
-      {
-        "nome": "Área",
-        "tipo": "padrao"
+        "tipo": "padrao",
+        "nota": "até onde a região responde"
       },
       {
         "nome": "Duração",
@@ -5030,10 +5022,6 @@
         "tipo": "padrao"
       },
       {
-        "nome": "Área",
-        "tipo": "padrao"
-      },
-      {
         "nome": "Alvos",
         "tipo": "substitui",
         "substitui": "alvos",
@@ -5047,7 +5035,7 @@
           "até 15 cadáveres",
           "até 18 cadáveres"
         ],
-        "nota": "todos os cadáveres da área, até 3 por grau de Alvos"
+        "nota": "os cadáveres dentro do Alcance, até 3 por grau de Alvos"
       },
       {
         "nome": "Duração",
@@ -5055,7 +5043,7 @@
         "regua": "longa"
       }
     ],
-    "efeito": "Ergue de uma vez todos os cadáveres da área. Obedecem ordens simples, não pensam e caem de novo no fim da duração. Fazer isso em público é declarar ao mundo o que você é.",
+    "efeito": "Ergue de uma vez os cadáveres dentro do Alcance, até 3 por grau de Alvos. Obedecem ordens simples, não pensam e caem de novo no fim da duração. Fazer isso em público é declarar ao mundo o que você é.",
     "notas": "Cada um deles é um Servo de Ossos: metade dos Atributos físicos que tinha em vida, ordens simples e nada de improviso.",
     "grid": {
       "forma": "token",
@@ -5266,7 +5254,9 @@
       },
       {
         "nome": "Área",
-        "tipo": "padrao"
+        "tipo": "padrao",
+        "molde": "explosao",
+        "nota": "molde Explosão: 0,5 m · 1 m · 2 m · 3,5 m · 5 m · 6,5 m · 8 m (de diâmetro), no mesmo grau do Efeito (a região que cai)"
       },
       {
         "nome": "Duração",
@@ -5424,7 +5414,9 @@
       },
       {
         "nome": "Área",
-        "tipo": "padrao"
+        "tipo": "padrao",
+        "molde": "explosao",
+        "nota": "molde Explosão: 0,5 m · 1 m · 2 m · 3,5 m · 5 m · 6,5 m · 8 m (de diâmetro), no mesmo grau do Efeito (o lugar de onde vêm os espíritos; quantos são, o Mestre decide)"
       },
       {
         "nome": "Duração",

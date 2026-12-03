@@ -289,7 +289,7 @@
     {
       "id": "terreno-dificil", "nome": "Terreno difícil", "icone": "⌇", "grupo": "arcano", "cor": "alerta",
       "velocidade": 1,
-      "nota": "Lembrete de mesa, sem regra no livro. Lama, escombros, gelo, corrente. Movimento pela metade e ações custam 1 Tick a mais."
+      "nota": "Lama, escombros, gelo, mato fechado, água pela cintura: o Deslocamento de Batalha, a Corrida e os Saltos caem pela metade, e as ações NÃO custam Tick a mais (T96, D-458, em Movimento de combate.md). O campo `velocidade` não mudou: a mesa ainda soma +1 Tick até o Grid ser refeito (N46)."
     },
 
     {
