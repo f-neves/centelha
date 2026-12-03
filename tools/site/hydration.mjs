@@ -1031,7 +1031,9 @@ async function checkSearch(page, rel) {
   };
   const until = async (expr, ms = 5000) => {
     for (let i = 0; i < ms / 100; i++) {
-      if (await page.eval(expr)) return true;
+      // Escolher um resultado troca de página: no meio da troca, a avaliação
+      // falha ("target navigated"); tenta de novo.
+      if (await page.eval(expr).catch(() => false)) return true;
       await new Promise((ok) => setTimeout(ok, 100));
     }
     return false;
