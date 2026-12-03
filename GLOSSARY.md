@@ -398,3 +398,12 @@ As classes CSS `arv-*`, `cam-*` e `tec-*` ficam em português por paridade com o
 | base do poder natural | `natural base` (`NaturalBase`, `base_text`) | Justificativa | `justification` (`justification_text`) |
 | linha de PV | `hp line` (`hp_line_text`) | rótulos dos Atributos | `ATTRIBUTE_LABELS` |
 | rótulo do elemento | `element_label` | Atributos raciais (na ordem do arquivo) | `Ancestry::attributes`, `attribute` |
+
+## Página da ficha (acréscimo de 03/12, tarefas 018 e 018b do Frontend)
+
+| Português | Inglês | Português | Inglês |
+|---|---|---|---|
+| ilha da ficha | `SheetEditor` | página da ficha | `sheet_page` |
+| pacote da ficha (o segundo WebAssembly) | feature `sheet`, `centelha_ficha` (`SHEET_PKG_NAME`) | pacote de cada página | `pkg_for` |
+
+Os ids e classes da casca (`fdeck`, `xpbar`, `fx-bar` e os outros) ficam como no site atual, por paridade.
