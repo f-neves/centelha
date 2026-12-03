@@ -35,8 +35,6 @@ pub enum AuthErrorKind {
     RetryableFetch,
     /// `AuthUnknownError`: recusa cujo corpo não era JSON.
     Unknown,
-    /// `AuthWeakPasswordError`: a senha não passou na regra do projeto.
-    WeakPassword,
     /// `AuthSessionMissingError`: o servidor diz que a sessão não existe (`session_not_found`).
     SessionMissing,
 }
@@ -48,7 +46,6 @@ impl AuthErrorKind {
             AuthErrorKind::Api => "AuthApiError",
             AuthErrorKind::RetryableFetch => "AuthRetryableFetchError",
             AuthErrorKind::Unknown => "AuthUnknownError",
-            AuthErrorKind::WeakPassword => "AuthWeakPasswordError",
             AuthErrorKind::SessionMissing => "AuthSessionMissingError",
         }
     }
@@ -65,8 +62,6 @@ pub struct AuthError {
     pub status: Option<u16>,
     /// O código do erro (`over_email_send_rate_limit`, `otp_disabled`...), quando há.
     pub code: Option<String>,
-    /// Só no `WeakPassword`: o que o servidor listou.
-    pub reasons: Option<Box<Value>>,
 }
 
 impl AuthError {
@@ -76,7 +71,6 @@ impl AuthError {
             message: message.into(),
             status,
             code: None,
-            reasons: None,
         }
     }
 }
@@ -135,56 +129,18 @@ fn auth_error_of(r: &Response) -> AuthError {
         string_of("error_code")
     };
     let message = error_message(&data);
-    match error_code {
-        None | Some("") => {
-            // senha fraca de antes de existir código de erro
-            let weak = data.get("weak_password").filter(|w| w.is_object());
-            let reasons = weak
-                .and_then(|w| w.get("reasons"))
-                .and_then(Value::as_array);
-            if let Some(list) = reasons
-                && !list.is_empty()
-                && list.iter().all(Value::is_string)
-            {
-                return AuthError {
-                    kind: AuthErrorKind::WeakPassword,
-                    message,
-                    status: Some(r.status),
-                    code: Some("weak_password".into()),
-                    reasons: Some(Box::new(Value::Array(list.clone()))),
-                };
-            }
-        }
-        Some("weak_password") => {
-            let reasons = data
-                .get("weak_password")
-                .and_then(|w| w.get("reasons"))
-                .filter(|v| super::js_truthy(v))
-                .cloned()
-                .unwrap_or_else(|| json!([]));
-            return AuthError {
-                kind: AuthErrorKind::WeakPassword,
-                message,
-                status: Some(r.status),
-                code: Some("weak_password".into()),
-                reasons: Some(Box::new(reasons)),
-            };
-        }
-        Some("session_not_found") => {
-            return AuthError::new(
-                AuthErrorKind::SessionMissing,
-                "Auth session missing!",
-                Some(400),
-            );
-        }
-        Some(_) => {}
+    if error_code == Some("session_not_found") {
+        return AuthError::new(
+            AuthErrorKind::SessionMissing,
+            "Auth session missing!",
+            Some(400),
+        );
     }
     AuthError {
         kind: AuthErrorKind::Api,
         message,
         status: Some(r.status),
         code: error_code.map(str::to_owned),
-        reasons: None,
     }
 }
 
@@ -329,10 +285,9 @@ pub fn login_link_message(e: &AuthError) -> String {
         LoginLinkProblem::ProjectLimit => "O site chegou ao limite de e-mails por hora (o envio \
             embutido manda poucos). Tente de novo mais tarde."
             .into(),
-        LoginLinkProblem::AddressRefused => "Este endereço não pode receber o link. Confira se \
-            está escrito certo; enquanto o site usa o envio embutido, só a equipe do projeto \
-            recebe."
-            .into(),
+        LoginLinkProblem::AddressRefused => {
+            "Este endereço não pode receber o link. Confira se está escrito certo.".into()
+        }
         LoginLinkProblem::UnknownAccount => {
             "Não existe conta com este e-mail. A entrada por link não cria conta.".into()
         }

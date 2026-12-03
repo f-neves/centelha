@@ -28,7 +28,6 @@ fn error_of(want: &Value) -> AuthError {
         message: want["message"].as_str().unwrap_or("").to_owned(),
         status: want["status"].as_u64().map(|s| s as u16),
         code: want["code"].as_str().map(str::to_owned),
-        reasons: None,
     }
 }
 
@@ -88,7 +87,6 @@ fn the_messages_are_the_ones_the_screen_shows() {
         message: msg.into(),
         status: Some(status),
         code: Some(code.into()),
-        reasons: None,
     };
     assert_eq!(
         login_link_message(&e(
@@ -116,7 +114,7 @@ fn the_messages_are_the_ones_the_screen_shows() {
     );
     assert_eq!(
         login_link_message(&e(400, "email_address_not_authorized", "x")),
-        "Este endereço não pode receber o link. Confira se está escrito certo; enquanto o site usa o envio embutido, só a equipe do projeto recebe."
+        "Este endereço não pode receber o link. Confira se está escrito certo."
     );
     assert_eq!(
         login_link_message(&e(422, "otp_disabled", "Signups not allowed for otp")),
@@ -128,7 +126,6 @@ fn the_messages_are_the_ones_the_screen_shows() {
             message: "Failed to fetch".into(),
             status: Some(0),
             code: None,
-            reasons: None,
         }),
         "Não deu para falar com o servidor. Confira a conexão e tente de novo."
     );
