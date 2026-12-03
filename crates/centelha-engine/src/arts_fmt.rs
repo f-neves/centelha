@@ -117,6 +117,13 @@ pub fn parameter_value(p: &EffectParameter, arts: &[&str]) -> Option<String> {
     if p.kind == ParameterKind::Fixed {
         return p.value.clone();
     }
+    // depois do `fixo`, como no site atual: o Efeito que usa um molde (T57, T58) diz
+    // qual é a régua dele na nota
+    if p.mold.as_deref().is_some_and(|m| !m.is_empty())
+        && let Some(note) = p.note.as_deref().filter(|n| !n.is_empty())
+    {
+        return Some(note.to_owned());
+    }
     if p.kind == ParameterKind::Replaces {
         return Some(match p.note.as_deref().filter(|n| !n.is_empty()) {
             Some(note) => note.to_owned(),
@@ -224,5 +231,29 @@ mod tests {
         assert_eq!(parameter_value(&fixed, &[]).as_deref(), Some("Toque"));
         let other = parameter(json!({"nome": "Alvos", "tipo": "padrao"}));
         assert_eq!(parameter_value(&other, &[]).as_deref(), Some("normal"));
+        // o molde com nota: a nota é o valor, qualquer que seja o tipo
+        let mold = parameter(
+            json!({"nome": "Área", "tipo": "padrao", "molde": "explosao", "nota": "molde Explosão"}),
+        );
+        assert_eq!(
+            parameter_value(&mold, &[]).as_deref(),
+            Some("molde Explosão")
+        );
+        let mold_swap = parameter(
+            json!({"nome": "Área", "tipo": "substitui", "substitui": "area", "escala": ["1"],
+            "molde": "explosao", "nota": "molde Explosão"}),
+        );
+        assert_eq!(
+            parameter_value(&mold_swap, &[]).as_deref(),
+            Some("molde Explosão")
+        );
+        // o `fixo` vem antes do molde, como no `valorPar`: devolve o valor
+        let fixed_mold = parameter(
+            json!({"nome": "Alcance", "tipo": "fixo", "valor": "Toque", "molde": "explosao", "nota": "molde Explosão"}),
+        );
+        assert_eq!(parameter_value(&fixed_mold, &[]).as_deref(), Some("Toque"));
+        // molde sem nota segue a regra do tipo
+        let bare = parameter(json!({"nome": "Alvos", "tipo": "padrao", "molde": "explosao"}));
+        assert_eq!(parameter_value(&bare, &[]).as_deref(), Some("normal"));
     }
 }

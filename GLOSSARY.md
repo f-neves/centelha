@@ -411,3 +411,40 @@ As classes CSS `arv-*`, `cam-*` e `tec-*` ficam em português por paridade com o
 | pacote da ficha (o segundo WebAssembly) | feature `sheet`, `centelha_ficha` (`SHEET_PKG_NAME`) | pacote de cada página | `pkg_for` |
 
 Os ids e classes da casca (`fdeck`, `xpbar`, `fx-bar` e os outros) ficam como no site atual, por paridade.
+
+## Validação da fonte da criatura (acréscimo de 03/12, tarefa 034 do Backend)
+
+| Português | Inglês | Português | Inglês |
+|---|---|---|---|
+| contrato da fonte (o `criaturaParaLeituraSchema`) | `SourceContract` | catálogos do contrato (Artes, Efeitos, vocabulário de elementos) | `SourceCatalogs` |
+| validar a fonte, o rascunho | `validate_source`, `validate_draft` | problema (do Zod) | `Issue` |
+| caminho do problema | `path`, `PathKey`, `path_text` | problemas de cada opção da união | `union_errors` |
+| expressão regular do JavaScript | `js_regex::Regex` | núcleo que repete o Zod (interno) | `zod_like` |
+| regras de poder da criatura (interno) | `bestiary_powers` | | |
+
+## A sessão do Supabase (acréscimo de 03/12, tarefa 035 do Backend)
+
+| Português | Inglês | Português | Inglês |
+|---|---|---|---|
+| armazenamento da sessão | `SessionStorage` | armazenamento em memória | `MemoryStorage` |
+| chave do armazenamento | `storage_key` | sessão guardada (o objeto do `supabase-js`) | `StoredSession` |
+| o que está guardado | `Stored` (`Absent`, `Invalid`, `Valid`) | ler o texto guardado | `parse_stored` |
+| venceu (com a margem) | `has_expired` | margem do vencimento | `EXPIRY_MARGIN_MS` |
+| espera depois de falhar a renovação | `REFRESH_FAILURE_COOLDOWN_MS` | renovar | `refresh` (`refresh_request`) |
+| pedido do usuário | `user_request` | pedido de sair | `sign_out_request` |
+| quem cuida da sessão | `Auth` | sem sessão | `NoSession` (`Absent`, `Invalid`, `Refused`, `Unreachable`, `Discarded`) |
+| retorno pela URL | `accept_url`, `UrlOutcome` (`NotACallback`, `Signed`, `Failed`) | tipo do retorno (`recovery`) | `redirect_type` |
+| limpar a `#` | `clear_hash` | sair | `sign_out`, `SignOutError` (`Session`, `Request`) |
+| parâmetros da URL | `parse_url_params` | | |
+
+`Session` (só o token de acesso, da primeira entrega) não é `StoredSession` (o objeto inteiro que o `supabase-js` guarda).
+
+## Vocabulário de elementos (acréscimo de 03/12, tarefa 036 do Backend)
+
+| Português | Inglês | Português | Inglês |
+|---|---|---|---|
+| vocabulário de elementos | `ElementVocabulary` | grupo do vocabulário | `ElementGroup` |
+| palavras, rótulo | `words`, `label` | ler o vocabulário | `parse_element_vocabulary`, `load_element_vocabulary` |
+| catálogos a partir dos leitores | `SourceCatalogs::from_catalogs` | | |
+
+Os campos `nome`, `palavras`, `grupos` e `rotulos` ficam como no arquivo, por paridade.

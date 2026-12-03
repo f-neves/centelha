@@ -1,0 +1,18 @@
+{
+  "medida": "gzip -9 -n, em bytes (o método do ADR 0003 e da tabela do tamanho.mjs)",
+  "folga": "2% sobre o main de 03/12/2026 (6a11a97, depois do PR 93): o bastante para mudanças pequenas e para a variação de um build a outro, pouco para um crate novo entrar calado (o rolador do PR 88 pôs uns 24 KB no comum, 17%)",
+  "pacotes": [
+    {
+      "arquivo": "pkg/centelha_web_bg.wasm",
+      "base": 139474,
+      "teto": 142264,
+      "motivo": "o WebAssembly comum, que todas as páginas baixam: 139.474 B no main 6a11a97 mais 2%"
+    },
+    {
+      "arquivo": "pkg/centelha_ficha_bg.wasm",
+      "base": 419384,
+      "teto": 427772,
+      "motivo": "o WebAssembly da ficha (ADR 0006, item 4), que só a página ficha/ baixa: 419.384 B no main 6a11a97 mais 2%"
+    }
+  ]
+}

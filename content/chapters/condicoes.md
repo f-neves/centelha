@@ -89,9 +89,9 @@ Um Atributo em 0 tem o efeito que o poder ou o veneno disser. Se ele não disser
 
 **Ofuscado.** Clarão, fumaça, poeira ou contraluz atrapalham a vista. −2 nas ações que dependem da visão, o ataque incluído; as Defesas não mudam. Dura enquanto o estímulo existir; um clarão dura 6 Ticks. Quem é sensível à luz fica Ofuscado sob sol forte.
 
-**Cego.** Você não enxerga. Além das Defesas da tabela (Esquiva −4 e Bloqueio −8 sabendo do ataque; sem saber, Surpreso), −1d6 no ataque e em toda ação que dependa da visão. Para atirar, é preciso saber onde o alvo está, e o Mestre julga se você sabe.
+**Cego.** Você não enxerga. Além das Defesas da tabela (Esquiva −4 e Bloqueio −8 sabendo do ataque; sem saber, Surpreso), −2d6 no ataque e em toda ação que dependa da visão; o pool nunca desce abaixo de 1d6, a mesma trava do Ferimento e do Desgaste. Para atirar, é preciso saber onde o alvo está, e o Mestre julga se você sabe.
 
-No corpo a corpo, você pode golpear onde acha que o alvo está, com o mesmo −1d6, e o Mestre julga se você sabe onde ele está. Cego e Ofuscado não somam: vale o Cego.
+No corpo a corpo, você pode golpear onde acha que o alvo está, com o mesmo −2d6, e o Mestre julga se você sabe onde ele está. Cego e Ofuscado não somam: vale o Cego.
 
 ## A mente
 

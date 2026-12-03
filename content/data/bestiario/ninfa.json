@@ -123,7 +123,7 @@
       "duracao": "até o fim da cena",
       "alcance": "9 m",
       "area": "quem cruza seu olhar",
-      "efeito": "quem cruza seu olhar fica Cego; desviar o rosto evita o efeito, mas impõe −4 ao ataque. Cego aplica −1d6 nas ações de visão. Se souber do ataque, Esquiva −4 e Bloqueio −8. Se não souber, Surpreso, com Defesas 0",
+      "efeito": "quem cruza seu olhar fica Cego; desviar o rosto evita o efeito, mas impõe −4 ao ataque. Cego aplica −2d6 nas ações de visão. Se souber do ataque, Esquiva −4 e Bloqueio −8. Se não souber, Surpreso, com Defesas 0",
       "dano": "nenhum",
       "resistencia": "Influência + Ocultismo da criatura contra a Defesa Mental do alvo, com o Resistir do livro. quem passa não fica Cego",
       "limiteDeUso": "Contínuo, sem custo"

@@ -19,6 +19,7 @@ mod catalog_item;
 pub mod chapters;
 mod damage_mode;
 pub mod effects;
+pub mod element_vocab;
 mod error;
 pub mod glossary;
 mod json;
@@ -65,6 +66,9 @@ pub use damage_mode::DamageMode;
 #[cfg(not(target_arch = "wasm32"))]
 pub use effects::load_effects;
 pub use effects::{Effect, parse_effects};
+#[cfg(not(target_arch = "wasm32"))]
+pub use element_vocab::load_element_vocabulary;
+pub use element_vocab::{ElementGroup, ElementVocabulary, parse_element_vocabulary};
 pub use error::DataError;
 #[cfg(not(target_arch = "wasm32"))]
 pub use glossary::load_glossary;

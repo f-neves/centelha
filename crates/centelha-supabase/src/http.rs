@@ -61,7 +61,11 @@ impl fmt::Debug for Request {
             .field("method", &self.method)
             .field("url", &self.url)
             .field("headers", &headers)
-            .field("body", &self.body)
+            // o corpo pode levar um token (a renovação) ou a ficha inteira: só o tamanho
+            .field(
+                "body",
+                &self.body.as_ref().map(|b| format!("<{} bytes>", b.len())),
+            )
             .finish()
     }
 }
