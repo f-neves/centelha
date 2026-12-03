@@ -42,6 +42,7 @@ import { buildTechniqueCases, loadTreeClosure } from './techniques.mjs';
 import { buildSheetEditorCases, loadSheetEditor } from './sheet-editor.mjs';
 import { buildBestiaryCases, loadCardAppearance } from './bestiary.mjs';
 import { buildCollateCases, COLLATE_SEED } from './collate.mjs';
+import { buildBestiaryEditorCases } from './bestiary-editor.mjs';
 import { buildArtsCases, ARTS_SEED } from './arts.mjs';
 import { buildImagesCases } from './images.mjs';
 
@@ -327,6 +328,18 @@ for (const c of imagesCases) {
   imagesCounts[c.fn] = (imagesCounts[c.fn] || 0) + 1;
 }
 
+// ----- o editor do bestiário -----
+const editorSources = fs.readdirSync(path.join(CONTENT, 'data', 'bestiario')).filter((f) => f.endsWith('.json')).sort()
+  .map((f) => JSON.parse(fs.readFileSync(path.join(CONTENT, 'data', 'bestiario', f), 'utf8')));
+const bestiaryEditorCases = buildBestiaryEditorCases({
+  editor: await loadTs('src/lib/bestia-editor.ts'), sources: editorSources,
+});
+const bestiaryEditorCounts = {};
+for (const c of bestiaryEditorCases) {
+  scanNumbers(c.out, `${c.fn}(${JSON.stringify(c.args).slice(0, 80)})`);
+  bestiaryEditorCounts[c.fn] = (bestiaryEditorCounts[c.fn] || 0) + 1;
+}
+
 // ----- a colação -----
 const collate = buildCollateCases({
   acaso,
@@ -450,6 +463,16 @@ write('bestiary-images.json', {
   cases: imagesCases,
 }, 'cases');
 console.log(`${imagesCases.length} casos do índice das imagens do bestiário`);
+write('bestiary-editor.json', {
+  source,
+  note: 'Cada caso: fn, args e out. novaCriatura, faltasDoRascunho, derivados e rolagemAtaque (src/lib/bestia-editor.ts) sobre as '
+    + 'fontes de content/data/bestiario, rascunhos sem os textos do autor e fontes com um valor mudado (derivados: args = o id da '
+    + 'fonte ou @nova, as mudanças por caminho e os textos tirados). Montado por tools/parity/bestiary-editor.mjs. -0 gravado como "-0".',
+  count: bestiaryEditorCases.length,
+  counts: bestiaryEditorCounts,
+  cases: bestiaryEditorCases,
+}, 'cases');
+console.log(`${bestiaryEditorCases.length} casos do editor do bestiário`);
 write('sheet-editor.json', {
   source,
   note: 'As contas de src/lib/ficha-engine.ts, rodadas pelas funções internas do montarFicha num DOM falso '
