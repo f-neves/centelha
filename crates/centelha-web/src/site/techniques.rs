@@ -264,6 +264,43 @@ pub fn TechniquesPage(base: String, data: Techniques) -> impl IntoView {
 mod tests {
     use super::*;
 
+    fn technique(kind: &str, cost: &str) -> Technique {
+        let json = format!(
+            r#"[{{"id":"t","nome":"T","caminho":"c","atributo":"a","tipo":"{kind}","custo":{cost},"texto":"x","nivel":1,"efeito":"estado"}}]"#
+        );
+        centelha_data::parse_techniques(&json)
+            .expect("técnica")
+            .remove(0)
+    }
+
+    #[test]
+    fn cost_tag_like_the_current_site() {
+        assert_eq!(
+            cost_tag(&technique("passiva", r#"{"energia":3}"#)),
+            "passiva"
+        );
+        assert_eq!(
+            cost_tag(&technique("ativa", r#"{"energia":5,"vontade":1}"#)),
+            "5 Energia \u{b7} +1 Vontade"
+        );
+        assert_eq!(
+            cost_tag(&technique("ativa", r#"{"energia":2,"vontade":0}"#)),
+            "2 Energia"
+        );
+        assert_eq!(cost_tag(&technique("reflexiva", "{}")), "reflexiva");
+    }
+
+    /// A página inteira: as 461 linhas e os 50 grupos do site atual.
+    #[test]
+    fn page_has_every_technique_and_group() {
+        let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../content");
+        let rules = centelha_data::load_rules(&dir).expect("regras");
+        let data = load(&dir, &rules).expect("Técnicas");
+        let html = view! { <TechniquesPage base="/b/".to_string() data/> }.to_html();
+        assert_eq!(html.matches("class=\"tec-row\"").count(), 461);
+        assert_eq!(html.matches("class=\"tec-grupo\"").count(), 50);
+    }
+
     #[test]
     fn bold_marks_become_strong() {
         assert_eq!(
