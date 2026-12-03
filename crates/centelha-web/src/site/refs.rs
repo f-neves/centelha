@@ -107,6 +107,8 @@ pub struct Refs<'a> {
 struct Element {
     name: String,
     skip_inside: bool,
+    /// Um `<a>`: o texto de dentro não vira marca, mas gasta o id no bloco.
+    link: bool,
     uid: usize,
 }
 
@@ -202,14 +204,18 @@ impl<'a> Refs<'a> {
                 // dentro de outro quebra a página (o site atual marca pelo DOM,
                 // onde o aninhado passa; aqui o leitor do HTML fecharia o de
                 // fora). A linha inteira das Técnicas é um link, por exemplo.
+                // Mas o site atual, ao marcar ali, gasta o id no bloco, e o
+                // mesmo nome mais adiante fica sem marca: aqui também
+                // (`consume_only`).
                 let skip_inside = classes(tag)
                     .iter()
                     .any(|c| SKIP_CLASSES.contains(&c.as_str()))
-                    || sortable.contains(&start)
-                    || name == "a";
+                    || sortable.contains(&start);
+                let link = name == "a";
                 stack.push(Element {
                     name,
                     skip_inside,
+                    link,
                     uid: next_uid,
                 });
                 next_uid += 1;
@@ -245,6 +251,7 @@ impl<'a> Refs<'a> {
             out.html.push_str(raw);
             return;
         }
+        let consume_only = stack.iter().any(|e| e.link);
         let block = stack
             .iter()
             .rev()
@@ -276,7 +283,7 @@ impl<'a> Refs<'a> {
                 from = i + 1;
             }
         }
-        if hits.is_empty() {
+        if hits.is_empty() || consume_only {
             out.html.push_str(raw);
             return;
         }
@@ -576,10 +583,18 @@ mod tests {
     }
 
     #[test]
-    fn nothing_inside_a_link_is_marked() {
-        let m = marked("<p><a href=\"/x\"><span>a Defesa</span></a> e a Defesa</p>");
-        assert!(m.html.contains("<a href=\"/x\"><span>a Defesa</span></a>"));
+    fn nothing_inside_a_link_is_marked_but_the_id_is_spent() {
+        // O site atual marca pelo DOM dentro do link e gasta o id no bloco:
+        // a Defesa de depois, no mesmo bloco, fica sem marca; no bloco
+        // seguinte, marca.
+        let m =
+            marked("<p><a href=\"/x\"><span>a Defesa</span></a> e a Defesa</p><p>Outra Defesa</p>");
+        assert!(
+            m.html
+                .contains("<a href=\"/x\"><span>a Defesa</span></a> e a Defesa</p>")
+        );
         assert_eq!(m.marks.len(), 1);
+        assert!(m.html.contains("<p>Outra <a class=\"ref\""));
     }
 
     #[test]

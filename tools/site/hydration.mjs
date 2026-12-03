@@ -542,7 +542,7 @@ async function checkCards(page, rel) {
   const name = await page.eval(`(() => {
     const a = document.querySelector('main .ref');
     const data = JSON.parse(document.getElementById('ref-data').textContent);
-    return data.find((d) => d.id === a.dataset.ref)?.name ?? null;
+    return data.find((d) => d.id === a.dataset.ref && (d.via ?? 'ref') === 'ref')?.name ?? null;
   })()`);
   // Mouse: passar por cima abre; sair fecha.
   const rect = await stableCenter(page, 'main .ref');

@@ -21,6 +21,11 @@ pub fn RefCards() -> impl IntoView {
     Effect::new(move |_| browser::start());
 }
 
+/// A chave do fixado (`tipo:id`) da entidade de um elemento da página, como
+/// o `entityFor` + `keyOf` do site atual; os marcadores realçam com ela.
+#[cfg(feature = "hydrate")]
+pub(crate) use browser::pinned_key;
+
 #[cfg(feature = "hydrate")]
 mod browser {
     use std::cell::RefCell;
@@ -75,27 +80,41 @@ mod browser {
     /// O tempo até o cartão sumir depois que o mouse sai (como no site atual).
     const HIDE_DELAY_MS: i32 = 240;
 
-    pub fn start() {
-        let Some(window) = web_sys::window() else {
-            return;
-        };
-        let Some(document) = window.document() else {
-            return;
-        };
-        let Some(data) = document.get_element_by_id("ref-data") else {
-            return;
-        };
+    thread_local! {
+        /// Os itens da página, lidos uma vez (o cartão e os marcadores usam).
+        static PAGE: RefCell<Option<Option<Rc<Cards>>>> = const { RefCell::new(None) };
+    }
+
+    fn page() -> Option<Rc<Cards>> {
+        PAGE.with(|p| p.borrow_mut().get_or_insert_with(read_page).clone())
+    }
+
+    fn read_page() -> Option<Rc<Cards>> {
+        let window = web_sys::window()?;
+        let document = window.document()?;
+        let data = document.get_element_by_id("ref-data")?;
         let items = parse(&data.text_content().unwrap_or_default());
         if items.is_empty() {
-            return;
+            return None;
         }
-        let cards = Rc::new(Cards {
+        Some(Rc::new(Cards {
             window,
             document,
             items,
             state: RefCell::new(State::default()),
-        });
-        listen(&cards);
+        }))
+    }
+
+    pub fn start() {
+        if let Some(cards) = page() {
+            listen(&cards);
+        }
+    }
+
+    pub fn pinned_key(el: &Element) -> Option<String> {
+        let cards = page()?;
+        let item = &cards.items[cards.item_for(el)?];
+        Some(format!("{}:{}", item.kind, item.id))
     }
 
     fn listen(cards: &Rc<Cards>) {
