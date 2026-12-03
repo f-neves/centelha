@@ -50,6 +50,13 @@ use crate::http::{Method, Request, Response, Transport};
 use crate::write::js_json;
 use crate::{Client, Config, Error};
 
+mod link;
+
+pub use link::{
+    AuthError, AuthErrorKind, LoginLinkProblem, classify_login_link_error, login_link_message,
+    login_link_sent_message, login_link_url_error, sign_in_with_otp_request,
+};
+
 /// A margem antes do vencimento em que a sessão já se renova (`EXPIRY_MARGIN_MS`).
 pub const EXPIRY_MARGIN_MS: f64 = 90_000.0;
 /// Quanto tempo o mesmo token de renovação, depois de falhar, não é tentado de novo.
