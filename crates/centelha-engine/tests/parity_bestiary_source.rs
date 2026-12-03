@@ -20,6 +20,31 @@ fn read(rel: &str) -> String {
     std::fs::read_to_string(repo().join(rel)).unwrap()
 }
 
+/// Os catálogos pelos leitores do `centelha-data` dão os mesmos que o texto cru dos arquivos.
+#[test]
+fn the_catalogs_from_the_readers_match_the_raw_files() {
+    let content = repo().join("content");
+    let raw = SourceCatalogs::from_json(
+        &read("content/data/artes.json"),
+        &read("content/data/efeitos.json"),
+        &read("content/data/elementos-vocab.json"),
+    )
+    .unwrap();
+    let typed = SourceCatalogs::from_catalogs(
+        &centelha_data::load_arts(&content).unwrap(),
+        &centelha_data::load_effects(&content).unwrap(),
+        &centelha_data::load_element_vocabulary(&content).unwrap(),
+    );
+    assert_eq!(typed, raw);
+    assert_eq!(typed.element_words.len(), 16);
+    // e o contrato montado de um e de outro devolve o mesmo para uma fonte
+    let source = source("aasimar");
+    assert_eq!(
+        SourceContract::new(&typed).validate_source(&source),
+        SourceContract::new(&raw).validate_source(&source)
+    );
+}
+
 fn contract() -> SourceContract {
     let c = SourceCatalogs::from_json(
         &read("content/data/artes.json"),

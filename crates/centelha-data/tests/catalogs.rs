@@ -47,3 +47,36 @@ fn reads_the_four_catalogs() {
     let used: HashSet<&str> = techniques.iter().map(|t| t.path.as_str()).collect();
     assert_eq!(used.len(), paths.len());
 }
+
+#[test]
+fn reads_the_element_vocabulary() {
+    let v = centelha_data::load_element_vocabulary(&content()).unwrap_or_else(|e| panic!("{e}"));
+    let groups: Vec<(&str, usize)> = v
+        .groups
+        .iter()
+        .map(|g| (g.name.as_str(), g.words.len()))
+        .collect();
+    assert_eq!(
+        groups,
+        [
+            ("Elementos", 9),
+            ("Dano físico", 3),
+            ("Natureza e material", 4)
+        ]
+    );
+    let words = v.words();
+    assert_eq!(words.len(), 16);
+    // a ordem do arquivo, e cada palavra com o seu rótulo
+    assert_eq!(&words[..4], ["fogo", "agua", "gelo", "raio"]);
+    for w in &words {
+        assert!(v.label(w).is_some(), "sem rótulo: {w}");
+    }
+    assert_eq!(v.label("agua"), Some("Água"));
+    assert_eq!(v.label("perfuracao"), Some("Perfuração"));
+    assert_eq!(v.labels.len(), words.len());
+    // não há palavra repetida entre os grupos
+    let mut sorted = words.clone();
+    sorted.sort_unstable();
+    sorted.dedup();
+    assert_eq!(sorted.len(), words.len());
+}
