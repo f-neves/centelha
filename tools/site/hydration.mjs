@@ -84,6 +84,12 @@ const UNDO_ISLAND_VIEW = `(() => {
   const saved = [];
   document.querySelectorAll('.ef-grupo, .ef-grupo-tit, .ef-grupo-sub').forEach((e) => { saved.push([e, 'hidden', e.hidden]); e.hidden = false; });
   document.querySelectorAll('details.ef-bloco, details.tec-grupo').forEach((d) => { saved.push([d, 'open', d.open]); d.open = false; });
+  // A ficha escreve a barra de XP, o seletor e a linha da Raça a partir da
+  // ficha guardada: volta ao que o gerador escreveu.
+  for (const [sel, text] of [['#xpSpent', '0'], ['#xpRem', '1500'], ['#xpBreak', ''], ['#raca-info', ''], ['#raca-sel', '']]) {
+    const e = document.querySelector(sel);
+    if (e) { saved.push([e, 'innerHTML', e.innerHTML]); e.innerHTML = text; }
+  }
   window.__islandView = saved;
   return saved.length;
 })()`;
@@ -330,6 +336,7 @@ async function checkPage(contextId, rel, ctx) {
   // troca de largura dos Efeitos.
   problems.push(...(await checkArtFilter(page)));
   problems.push(...(await checkTechniqueFilter(page)));
+  problems.push(...(await checkSheet(page)));
   problems.push(...(await checkEffectTabs(page, url, contentBefore, newPage, opened)));
 
   // 4i. A busca (por último: escolher um resultado sai da página).
@@ -1085,6 +1092,56 @@ async function checkSearch(page, rel) {
   if (!(await until(`decodeURIComponent(location.hash.slice(1)) === ${JSON.stringify(hash)} && !!document.getElementById(${JSON.stringify(hash)})`, 10000))) {
     problems.push(`escolher ${target} não levou à âncora: ${await page.eval('location.href')}`);
   }
+  return problems;
+}
+
+async function checkSheet(page) {
+  const problems = [];
+  if (!(await page.eval("!!document.getElementById('ficha-regras')"))) return problems;
+  const read = () => page.eval(`({
+    spent: document.getElementById('xpSpent').textContent,
+    rem: document.getElementById('xpRem').textContent,
+    brk: document.getElementById('xpBreak').textContent,
+    race: document.getElementById('raca-sel').value,
+    options: document.getElementById('raca-sel').options.length,
+    info: document.getElementById('raca-info').textContent.slice(0, 40),
+    nome: document.querySelector('.idrow .txt[data-id="nome"]').value,
+    stored: localStorage.getItem('centelha:ficha'),
+  })`);
+  let s = await read();
+  if (!s.options || !s.brk.startsWith('Atrib ') || !s.stored) problems.push(`ficha, ao abrir: ${JSON.stringify({ ...s, stored: !!s.stored })}`);
+  // Nome e Raça: mudam, guardam e voltam iguais ao recarregar.
+  await page.eval("(() => { const i = document.querySelector('.idrow .txt[data-id=\"nome\"]'); i.focus(); return true; })()");
+  await page.send('Input.insertText', { text: 'Kael' });
+  const other = await page.eval("(() => { const s = document.getElementById('raca-sel'); const o = [...s.options].find((x) => x.value !== s.value); s.value = o.value; s.dispatchEvent(new Event('change')); return o.value; })()");
+  await new Promise((ok) => setTimeout(ok, 200));
+  const before = await read();
+  if (before.nome !== 'Kael' || before.race !== other || JSON.parse(before.stored).nome !== 'Kael') problems.push(`ficha, nome e Raça: ${JSON.stringify({ ...before, stored: before.stored?.slice(0, 80) })}`);
+  await reloadAndWait(page);
+  const after = await read();
+  if (after.nome !== 'Kael' || after.race !== other || after.spent !== before.spent) problems.push(`ficha, ao recarregar: antes ${JSON.stringify({ ...before, stored: 0 })}, depois ${JSON.stringify({ ...after, stored: 0 })}`);
+  // Pelo link #p=: a ficha do link ganha da guardada.
+  const link = await page.eval(`(() => {
+    const s = JSON.parse(localStorage.getItem('centelha:ficha'));
+    s.nome = 'Do Link';
+    return '#p=' + btoa(unescape(encodeURIComponent(JSON.stringify(s))));
+  })()`);
+  await page.eval(`(() => { window.__old = true; location.hash = '${link}'; location.reload(); return true; })()`);
+  for (let i = 0; i < 300; i++) {
+    if (await page.eval("!window.__old && document.documentElement.dataset.islands === 'hydrated'").catch(() => false)) break;
+    await new Promise((ok) => setTimeout(ok, 100));
+  }
+  const fromLink = await read();
+  if (fromLink.nome !== 'Do Link') problems.push(`ficha pelo link #p=: ${fromLink.nome}`);
+  // Resetar: confirma, apaga a chave e limpa o endereço.
+  await page.eval("document.getElementById('f-reset').click()");
+  await new Promise((ok) => setTimeout(ok, 200));
+  const confirm = await page.eval("(() => { const d = document.querySelector('dialog.ui-dlg[open]'); return d ? d.querySelector('.ui-dlg-tit').textContent : null; })()");
+  if (confirm !== 'Limpar ficha') problems.push(`Resetar não pediu confirmação: ${confirm}`);
+  await page.eval("document.querySelector('dialog.ui-dlg[open] .ui-dlg-ok')?.click()");
+  await new Promise((ok) => setTimeout(ok, 300));
+  const reset = await page.eval("({ nome: document.querySelector('.idrow .txt[data-id=\"nome\"]').value, hash: location.hash, spent: document.getElementById('xpSpent').textContent })");
+  if (reset.nome !== '' || reset.hash !== '') problems.push(`Resetar não limpou: ${JSON.stringify(reset)}`);
   return problems;
 }
 

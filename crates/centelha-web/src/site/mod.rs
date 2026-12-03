@@ -15,6 +15,7 @@ pub mod markdown;
 pub mod nav;
 pub mod pages;
 pub mod refs;
+pub mod sheet_page;
 mod slug;
 mod slug_table;
 pub mod techniques;
@@ -158,6 +159,8 @@ pub struct Site {
     equipment: equipment::Equipment,
     arts: arts::Arts,
     techniques: techniques::Techniques,
+    /// Os catálogos da ficha, como vão para a página.
+    sheet_data: Vec<(&'static str, String)>,
     /// O ramo `arcano` das regras, para `artes/regras` (sem ele, a página não sai).
     arts_rules: Option<arts_rules::RulesData>,
     diagrams: Diagrams,
@@ -192,6 +195,7 @@ impl Site {
             arts,
             arts_rules,
             techniques: techniques::load(content_dir, &rules)?,
+            sheet_data: sheet_page::load_data(content_dir)?,
             diagrams,
             content_dir: content_dir.to_path_buf(),
         })
@@ -278,6 +282,25 @@ impl Site {
                 Some("Catálogo filtrável de armas, armaduras e escudos, com dano, Absorção e os trade-offs."),
                 move || view! { <EquipmentPage base=base.clone() equipment=equipment.clone()/> }.into_any(),
             ),
+        });
+        // A ficha (fatia 1): a casca, o XP, o Perfil e guardar. O `body`
+        // ganha a classe `page-ficha`, como no site atual (o véu e a textura
+        // vão para as folhas).
+        let (base, data) = (self.base.clone(), self.sheet_data.clone());
+        let html = self.document(
+            PageInfo {
+                path: "ficha".to_string(),
+                title: "Ficha de Personagem".to_string(),
+                wide: true,
+                toc: Vec::new(),
+                refs: true,
+            },
+            Some("Monte um personagem com XP ao vivo: atributos, habilidades, secundárias, Técnicas e Artes: tudo por bolinhas, com os derivados calculados."),
+            move || view! { <sheet_page::SheetPage base data/> }.into_any(),
+        );
+        pages.push(Page {
+            path: "ficha/index.html".to_string(),
+            html: html.replacen("<body>", "<body class=\"page-ficha\">", 1),
         });
         // As Técnicas.
         let (base, data) = (self.base.clone(), self.techniques.clone());
