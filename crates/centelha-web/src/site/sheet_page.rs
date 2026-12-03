@@ -16,6 +16,8 @@ use leptos::prelude::*;
 
 use super::SiteError;
 use super::nav;
+use super::roller::RollerPanel;
+use crate::roller::DiceRoller;
 use crate::shapes::Shapes;
 use crate::sheet_editor::SheetEditor;
 
@@ -243,6 +245,7 @@ pub fn SheetPage(base: String, data: Vec<(&'static str, String)>) -> impl IntoVi
             <p class="muted" id="corpo-massa-nota"></p>
             <div class="panel" id="forca-arremesso"></div>
             <h2 class="barh">"Rolar"</h2>
+            <RollerPanel compact=true/>
         </div>
     };
     view! {
@@ -269,5 +272,6 @@ pub fn SheetPage(base: String, data: Vec<(&'static str, String)>) -> impl IntoVi
         <Shapes/>
         {data}
         <SheetEditor/>
+        <DiceRoller/>
     }
 }

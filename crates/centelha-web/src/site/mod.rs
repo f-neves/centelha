@@ -16,6 +16,7 @@ pub mod nav;
 pub mod pages;
 pub mod paths_pages;
 pub mod refs;
+pub mod roller;
 pub mod sheet_page;
 mod slug;
 mod slug_table;
@@ -298,6 +299,22 @@ impl Site {
                 equipment_page,
                 Some("Catálogo filtrável de armas, armaduras e escudos, com dano, Absorção e os trade-offs."),
                 move || view! { <EquipmentPage base=base.clone() equipment=equipment.clone()/> }.into_any(),
+            ),
+        });
+        // O rolador de dados.
+        let base = self.base.clone();
+        pages.push(Page {
+            path: "rolador/index.html".to_string(),
+            html: self.document(
+                PageInfo {
+                    path: "rolador".to_string(),
+                    title: "Rolador de Dados".to_string(),
+                    wide: false,
+                    toc: Vec::new(),
+                    refs: true,
+                },
+                Some("Monta o pool pela regra e rola: total e Margens."),
+                move || view! { <roller::RollerPage base/> }.into_any(),
             ),
         });
         // A ficha (fatia 1): a casca, o XP, o Perfil e guardar. O `body`
