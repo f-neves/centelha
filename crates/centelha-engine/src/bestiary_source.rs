@@ -39,6 +39,20 @@ pub struct SourceCatalogs {
 }
 
 impl SourceCatalogs {
+    /// Monta os catálogos dos tipos lidos pelo `centelha-data` (as Artes, os
+    /// Efeitos e o vocabulário de elementos), na ordem dos arquivos.
+    pub fn from_catalogs(
+        arts: &[centelha_data::Art],
+        effects: &[centelha_data::Effect],
+        vocabulary: &centelha_data::ElementVocabulary,
+    ) -> Self {
+        SourceCatalogs {
+            art_ids: arts.iter().map(|a| a.id.clone()).collect(),
+            effect_ids: effects.iter().map(|e| e.id.clone()).collect(),
+            element_words: vocabulary.words().into_iter().map(str::to_owned).collect(),
+        }
+    }
+
     /// Lê os três arquivos (`artes.json`, `efeitos.json`, `elementos-vocab.json`) do texto.
     pub fn from_json(arts: &str, effects: &str, element_vocab: &str) -> Result<Self, String> {
         let ids = |text: &str, what: &str| -> Result<Vec<String>, String> {
