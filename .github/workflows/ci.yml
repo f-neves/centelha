@@ -85,8 +85,9 @@ jobs:
         run: cargo clippy -p centelha-supabase --target wasm32-unknown-unknown -- -D warnings
 
   # O site (centelha-web): clippy e testes de cada lado (gerador nativo com
-  # `ssr`, ilhas no navegador com `hydrate`), a montagem do `dist/` e a prova
-  # de hidratação num Chrome sem janela, em release e em depuração (ADR 0003).
+  # `ssr`, ilhas no navegador com `hydrate`), a montagem do `dist/` em release
+  # e em depuração e as provas curtas. A prova de hidratação (ADR 0003) e as
+  # capturas rodam nos jobs "Prova 2" e "Capturas", com os dois `dist/`.
   # Job próprio, em paralelo ao "Verificar", com o cache do Cargo à parte:
   # os conjuntos de features do site não disputam a pasta `target` do outro.
   site:
@@ -184,13 +185,97 @@ jobs:
       - name: Links internos
         run: node tools/ci/links.mjs dist
 
-      - name: Prova de hidratação (release)
+      - name: Prova das ilhas sem página portada (página de teste fora do dist)
+        run: node tools/site/islands-test.mjs dist
+
+      # O índice do Pagefind acha "Iniciativa" no combate com a âncora certa, e
+      # a página aberta sem buscar não baixa nada do Pagefind.
+      - name: Prova da busca
+        run: node tools/ci/busca.mjs dist
+
+      # As provas de navegador mais longas (a de hidratação e as capturas) rodam
+      # nos jobs abaixo, em paralelo, com o dist/ montado aqui.
+      - name: Guardar o dist (release)
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: dist-release
+          path: dist/
+          retention-days: 1
+          include-hidden-files: true
+
+      - name: Montar o site (WebAssembly de depuração)
+        run: cargo xtask site --dev
+
+      - name: Guardar o dist (depuração)
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: dist-depuracao
+          path: dist/
+          retention-days: 1
+          include-hidden-files: true
+
+  # A prova 2 do ADR 0003 (hidratação), em release e em depuração, cada uma
+  # dividida em duas partes que rodam ao mesmo tempo: juntas, são todas as
+  # páginas, com as mesmas conferências (HYDRATION_SHARD em hydration.mjs).
+  prova2:
+    name: Prova 2 (${{ matrix.modo }}, parte ${{ matrix.parte }} de 2)
+    needs: site
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        modo: [release, depuracao]
+        parte: [1, 2]
+    steps:
+      - name: Baixar o repositório
+        uses: actions/checkout@v7.0.1
+
+      - name: Node
+        uses: actions/setup-node@v7.1.0
+        with:
+          node-version: 24
+
+      - name: Versões do Node e do Chrome
+        run: |
+          node --version
+          google-chrome --version
+
+      - name: Baixar o dist
+        uses: actions/download-artifact@v8.0.2
+        with:
+          name: dist-${{ matrix.modo }}
+          path: dist
+
+      - name: Prova de hidratação
+        env:
+          HYDRATION_SHARD: ${{ matrix.parte }}/2
         run: node tools/site/hydration.mjs dist
 
-      # Capturas de página inteira (375 e 1280 px, três temas) num artefato de
-      # 7 dias, e a rolagem horizontal a 375 px conferida em todas as páginas
-      # (falha o passo). O artefato tem teto: entram as páginas que mudaram
-      # contra o último main, inteiras, das menores para as maiores.
+  # Capturas de página inteira (375 e 1280 px, três temas) num artefato de
+  # 7 dias, e a rolagem horizontal a 375 px conferida em todas as páginas
+  # (falha o passo). O artefato tem teto: entram as páginas que mudaram
+  # contra o último main, inteiras, das menores para as maiores.
+  capturas:
+    name: Capturas
+    needs: site
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Baixar o repositório
+        uses: actions/checkout@v7.0.1
+
+      - name: Node
+        uses: actions/setup-node@v7.1.0
+        with:
+          node-version: 24
+
+      - name: Baixar o dist (release)
+        uses: actions/download-artifact@v8.0.2
+        with:
+          name: dist-release
+          path: dist
+
       - name: Marcas das páginas do último main
         if: github.ref != 'refs/heads/main'
         uses: actions/cache/restore@v6.1.0
@@ -222,17 +307,3 @@ jobs:
         with:
           path: .capturas/main.json
           key: capturas-main-${{ github.sha }}
-
-      - name: Prova das ilhas sem página portada (página de teste fora do dist)
-        run: node tools/site/islands-test.mjs dist
-
-      # O índice do Pagefind acha "Iniciativa" no combate com a âncora certa, e
-      # a página aberta sem buscar não baixa nada do Pagefind.
-      - name: Prova da busca
-        run: node tools/ci/busca.mjs dist
-
-      - name: Montar o site (WebAssembly de depuração)
-        run: cargo xtask site --dev
-
-      - name: Prova de hidratação (depuração)
-        run: node tools/site/hydration.mjs dist
