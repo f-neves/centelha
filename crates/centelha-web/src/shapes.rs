@@ -58,6 +58,11 @@ mod browser {
         pop: Option<Element>,
         target: Option<Element>,
         timer: Option<i32>,
+        /// O cartão abriu pelo foco (teclado).
+        by_focus: bool,
+        /// Depois de abrir pelo foco, o leitor rolou por conta (roda, toque
+        /// ou tecla de rolagem).
+        reader_scrolled: bool,
     }
 
     const CLOSE_DELAY_MS: i32 = 200;
@@ -80,6 +85,7 @@ mod browser {
             if let Some(el) = label(e.target()) {
                 cancel(&s);
                 open(&s, &el);
+                s.borrow_mut().by_focus = false;
             }
         }));
         let s = state.clone();
@@ -89,9 +95,17 @@ mod browser {
             }
         }));
         let s = state.clone();
+        // Melhoria de acessibilidade (o site atual fecha nos dois casos): o
+        // foco que chega ao rótulo cancela o fechamento que o `focusout` do
+        // elemento anterior agendou, e a rolagem que o próprio foco causa
+        // (o navegador traz o rótulo para a tela) não fecha o cartão.
         forget(window_event_listener(leptos::ev::focusin, move |e| {
             if let Some(el) = label(e.target()) {
+                cancel(&s);
                 open(&s, &el);
+                let mut st = s.borrow_mut();
+                st.by_focus = true;
+                st.reader_scrolled = false;
             }
         }));
         let s = state.clone();
@@ -100,13 +114,35 @@ mod browser {
         }));
         let s = state.clone();
         forget(window_event_listener(leptos::ev::keydown, move |e| {
-            if e.key() == "Escape" {
+            let key = e.key();
+            if key == "Escape" {
                 close(&s);
+            } else if matches!(
+                key.as_str(),
+                "PageUp" | "PageDown" | "Home" | "End" | "ArrowUp" | "ArrowDown" | " "
+            ) {
+                s.borrow_mut().reader_scrolled = true;
             }
         }));
+        let s = state.clone();
+        forget(window_event_listener(leptos::ev::wheel, move |_| {
+            s.borrow_mut().reader_scrolled = true;
+        }));
+        let s = state.clone();
+        forget(window_event_listener(leptos::ev::touchmove, move |_| {
+            s.borrow_mut().reader_scrolled = true;
+        }));
+        // Rolar fecha o cartão, como no site atual; aberto pelo foco, só a
+        // rolagem do leitor fecha.
         let s = state;
         forget(window_event_listener(leptos::ev::scroll, move |_| {
-            close(&s)
+            let keep = {
+                let st = s.borrow();
+                st.by_focus && !st.reader_scrolled
+            };
+            if !keep {
+                close(&s);
+            }
         }));
     }
 
