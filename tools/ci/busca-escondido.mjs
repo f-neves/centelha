@@ -186,7 +186,9 @@ export function conferir(dist) {
     const indexadoCompacto = compacto(indexado);
     const indexadoNormal = normal(indexado);
     const achado = (t) => {
-      if (PERMITIDOS.some((x) => x.pagina === url && t.includes(normal(x.trecho)))) return;
+      // Igual ao trecho permitido, não "contém": um bloco com texto novo junto
+      // de um trecho permitido continua falhando.
+      if (PERMITIDOS.some((x) => x.pagina === url && t === normal(x.trecho))) return;
       achados.push({ url, trecho: t });
     };
     const vistos = new Set();
@@ -258,6 +260,16 @@ function autoteste() {
       nome: 'painel da árvore sem o data-pagefind-ignore (o caso do PR 74)',
       paginas: [{ url: '/caminhos/x/', html: `${visivel}<div hidden class="arv-detalhe"><p>Fúria</p><p>Planejador: a cadeia completa custa 20 XP.</p></div>`, content: 'Fúria. Em fúria, ignora um degrau de penalidade de ferimento. Fúria Planejador: a cadeia completa custa 20 XP.' }],
       espera: /\/caminhos\/x\/: texto escondido no índice: "fúria planejador: a cadeia completa custa 20 xp\."/,
+    },
+    {
+      nome: 'trecho permitido com texto escondido novo junto ("Link" na /ficha/ mais outra coisa)',
+      paginas: [{ url: '/ficha/', html: `${visivel}<div hidden><button>Link</button><span>Senha do mestre guardada</span></div>`, content: 'Fúria. Em fúria, ignora um degrau de penalidade de ferimento. Link Senha do mestre guardada' }],
+      espera: /\/ficha\/: texto escondido no índice: "link senha do mestre guardada"/,
+    },
+    {
+      nome: 'deve passar: trecho permitido sozinho ("Link" escondido na /ficha/, que o site atual também indexa)',
+      paginas: [{ url: '/ficha/', html: `${visivel}<button hidden>Link</button>`, content: 'Fúria. Em fúria, ignora um degrau de penalidade de ferimento. Link' }],
+      espera: null,
     },
     {
       nome: 'deve passar: painel com data-pagefind-ignore fora do índice, e uma cópia escondida do texto à vista',
