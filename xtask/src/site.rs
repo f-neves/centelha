@@ -1,13 +1,15 @@
 //! `cargo xtask site`: monta o site estático em `dist/` (ADR 0003).
 //!
 //! 1. Confere as versões do `wasm-bindgen` e do `wasm-opt`.
-//! 2. Roda o gerador do `centelha-web` (feature `ssr`), que grava as páginas.
-//! 3. Compila a biblioteca do navegador (feature `hydrate`) para
-//!    `wasm32-unknown-unknown`.
-//! 4. `wasm-bindgen --target web` grava o WebAssembly e o script de cola em
-//!    `dist/pkg/`.
-//! 5. `wasm-opt -Oz` encolhe o WebAssembly (com a lista de recursos explícita:
-//!    `--all-features` gera um arquivo que o navegador recusa).
+//! 2. Roda o gerador do `centelha-web` (feature `ssr`), compilado sem
+//!    informação de depuração, que grava as páginas.
+//! 3. Compila a biblioteca do navegador para `wasm32-unknown-unknown`, duas
+//!    vezes: a comum (feature `hydrate`, `centelha_web`) e a da ficha
+//!    (feature `sheet`, `centelha_ficha`, só para `ficha/`; ADR 0006 item 4).
+//! 4. `wasm-bindgen --target web` grava cada WebAssembly e o script de cola
+//!    dele em `dist/pkg/`.
+//! 5. `wasm-opt -Oz` encolhe cada WebAssembly (com a lista de recursos
+//!    explícita: `--all-features` gera um arquivo que o navegador recusa).
 //! 6. O índice da busca: o Pagefind lê o `dist/` pronto e grava
 //!    `dist/pagefind/`, sem as interfaces prontas dele (a busca do site tem
 //!    interface própria). O texto das páginas não depende dele.
@@ -27,6 +29,13 @@ const WASM_BINDGEN_VERSION: &str = "0.2.130";
 const BINARYEN_VERSION: &str = "133";
 const PAGEFIND_VERSION: &str = "1.6.0";
 const PKG_NAME: &str = "centelha_web";
+/// A informação de depuração do gerador nativo (`CARGO_PROFILE_DEV_DEBUG`):
+/// nenhuma. Com ela, o linker passava de 7 GB ao recompilar o `centelha-web`.
+const GENERATOR_DEBUG: &str = "0";
+
+/// Os dois WebAssembly: a feature e o nome em `dist/pkg/` (o gerador escolhe
+/// qual a página carrega, em `centelha_web::site::pkg_for`).
+const PACKAGES: &[(&str, &str)] = &[("hydrate", PKG_NAME), ("sheet", "centelha_ficha")];
 const WASM_FEATURES: &[&str] = &[
     "--enable-bulk-memory",
     "--enable-nontrapping-float-to-int",
@@ -215,10 +224,13 @@ pub fn run(args: &[String]) -> Result<(), String> {
             .map_err(|e| format!("{}: não apaguei ({e})", options.out.display()))?;
     }
 
-    // 2. As páginas.
+    // 2. As páginas. O gerador compila sem informação de depuração: com ela, o
+    // linker (a `centelha_web.dll` nativa e o `centelha-site.exe`) passava de
+    // 7 GB de memória ao recompilar o `centelha-web`. As páginas saem iguais.
     exec(
         Command::new(&cargo)
             .current_dir(&root)
+            .env("CARGO_PROFILE_DEV_DEBUG", GENERATOR_DEBUG)
             .args([
                 "run",
                 "--quiet",
@@ -237,22 +249,7 @@ pub fn run(args: &[String]) -> Result<(), String> {
         "gerador do site",
     )?;
 
-    // 3. O WebAssembly das ilhas.
-    let mut build = Command::new(&cargo);
-    build.current_dir(&root).args([
-        "build",
-        "-p",
-        "centelha-web",
-        "--lib",
-        "--target",
-        "wasm32-unknown-unknown",
-        "--features",
-        "hydrate",
-    ]);
-    if !options.dev {
-        build.arg("--release");
-    }
-    exec(&mut build, "compilação do WebAssembly")?;
+    // 3 a 5. Os WebAssembly das ilhas: o comum e o da ficha.
     let profile = if options.dev { "debug" } else { "release" };
     let target_dir = std::env::var_os("CARGO_TARGET_DIR")
         .map(|dir| root.join(dir))
@@ -261,30 +258,54 @@ pub fn run(args: &[String]) -> Result<(), String> {
         .join("wasm32-unknown-unknown")
         .join(profile)
         .join(format!("{PKG_NAME}.wasm"));
-
-    // 4. A cola.
     let pkg = options.out.join("pkg");
-    let mut bind = Command::new(&bindgen);
-    bind.args(["--target", "web", "--no-typescript", "--out-dir"])
+    for (feature, name) in PACKAGES {
+        let mut build = Command::new(&cargo);
+        build.current_dir(&root).args([
+            "build",
+            "-p",
+            "centelha-web",
+            "--lib",
+            "--target",
+            "wasm32-unknown-unknown",
+            "--features",
+            feature,
+        ]);
+        if !options.dev {
+            build.arg("--release");
+        }
+        exec(&mut build, &format!("compilação do WebAssembly ({name})"))?;
+
+        // A cola.
+        let mut bind = Command::new(&bindgen);
+        bind.args([
+            "--target",
+            "web",
+            "--no-typescript",
+            "--out-name",
+            name,
+            "--out-dir",
+        ])
         .arg(&pkg)
         .arg(&wasm);
-    if options.dev {
-        bind.arg("--debug").arg("--keep-debug");
-    }
-    exec(&mut bind, "wasm-bindgen")?;
+        if options.dev {
+            bind.arg("--debug").arg("--keep-debug");
+        }
+        exec(&mut bind, &format!("wasm-bindgen ({name})"))?;
 
-    // 5. O encolhimento.
-    let final_wasm = pkg.join(format!("{PKG_NAME}_bg.wasm"));
-    if !options.dev {
-        exec(
-            Command::new(&opt)
-                .arg("-Oz")
-                .args(WASM_FEATURES)
-                .arg("-o")
-                .arg(&final_wasm)
-                .arg(&final_wasm),
-            "wasm-opt",
-        )?;
+        // O encolhimento.
+        if !options.dev {
+            let final_wasm = pkg.join(format!("{name}_bg.wasm"));
+            exec(
+                Command::new(&opt)
+                    .arg("-Oz")
+                    .args(WASM_FEATURES)
+                    .arg("-o")
+                    .arg(&final_wasm)
+                    .arg(&final_wasm),
+                &format!("wasm-opt ({name})"),
+            )?;
+        }
     }
 
     // 6. O índice da busca, sobre o site pronto.
@@ -304,17 +325,19 @@ pub fn run(args: &[String]) -> Result<(), String> {
     }
 
     let size = |p: &Path| std::fs::metadata(p).map(|m| m.len()).unwrap_or(0);
-    println!(
-        "site em {}: WebAssembly {} B ({}), cola {} B",
-        options.out.display(),
-        size(&final_wasm),
-        if options.dev {
-            "depuração"
-        } else {
-            "release, wasm-opt -Oz"
-        },
-        size(&pkg.join(format!("{PKG_NAME}.js"))),
-    );
+    for (_, name) in PACKAGES {
+        println!(
+            "site em {}: WebAssembly {name} {} B ({}), cola {} B",
+            options.out.display(),
+            size(&pkg.join(format!("{name}_bg.wasm"))),
+            if options.dev {
+                "depuração"
+            } else {
+                "release, wasm-opt -Oz"
+            },
+            size(&pkg.join(format!("{name}.js"))),
+        );
+    }
     Ok(())
 }
 

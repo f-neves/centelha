@@ -28,6 +28,8 @@ env:
   # Igual ao CI: o rust-cache põe as variáveis CARGO_* no hash da chave, e
   # sem esta linha a prévia caía numa família de cache só dela.
   CARGO_TERM_COLOR: always
+  # Igual ao job "Site" do CI, pela mesma chave do cache.
+  CARGO_PROFILE_DEV_DEBUG: "0"
   SITE_BASE_PATH: ${{ vars.SITE_BASE_PATH || '/centelha/' }}
   SITE_SEARCH: "1"
 

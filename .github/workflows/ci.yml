@@ -96,6 +96,11 @@ jobs:
     env:
       SITE_BASE_PATH: /centelha/
       SITE_SEARCH: "1"
+      # O job todo sem informação de depuração, como o gerador do `cargo xtask
+      # site`: o clippy, os testes e o gerador reaproveitam os mesmos
+      # artefatos, e o cache do Cargo (a chave inclui as variáveis CARGO_*)
+      # guarda esses.
+      CARGO_PROFILE_DEV_DEBUG: "0"
     steps:
       - name: Baixar o repositório
         uses: actions/checkout@v7.0.1
@@ -142,6 +147,9 @@ jobs:
 
       - name: Clippy das ilhas (hydrate, WebAssembly)
         run: cargo clippy -p centelha-web --lib --target wasm32-unknown-unknown --features hydrate -- -D warnings
+
+      - name: Clippy da ficha (sheet, WebAssembly)
+        run: cargo clippy -p centelha-web --lib --target wasm32-unknown-unknown --features sheet -- -D warnings
 
       - name: Testes do site (inclui a prova 1)
         run: cargo test -p centelha-web --features ssr

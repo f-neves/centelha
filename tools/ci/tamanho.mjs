@@ -61,6 +61,9 @@ const pagefind = join(dist, 'pagefind');
 const itens = [
   medir('WebAssembly (`pkg/centelha_web_bg.wasm`)', [join(dist, 'pkg', 'centelha_web_bg.wasm')]),
   medir('cola JS (`pkg/centelha_web.js`)', [join(dist, 'pkg', 'centelha_web.js')]),
+  // O WebAssembly próprio da ficha (só `ficha/` o baixa).
+  medir('WebAssembly da ficha (`pkg/centelha_ficha_bg.wasm`)', [join(dist, 'pkg', 'centelha_ficha_bg.wasm')]),
+  medir('cola JS da ficha (`pkg/centelha_ficha.js`)', [join(dist, 'pkg', 'centelha_ficha.js')]),
   medir('HTML do combate (`regras/combate/index.html`)', [join(dist, 'regras', 'combate', 'index.html')]),
   // Cada arquivo com gzip à parte (é como o servidor manda), somados.
   medir('índice da busca (`pagefind/`, todos os arquivos)', existsSync(pagefind) ? arquivos(pagefind) : []),
