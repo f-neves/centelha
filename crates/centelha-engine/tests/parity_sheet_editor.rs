@@ -10,6 +10,7 @@
 
 mod common;
 
+use centelha_data::DamageMode;
 use centelha_data::{Technique, Weapon};
 use centelha_engine::arts_fmt::{form_of, id_of};
 use centelha_engine::sheet::{
@@ -26,6 +27,11 @@ use centelha_engine::sheet::{
     ArtLine, EffectsBody, art_lines, art_name, art_popup, art_print_lines, arts_reached,
     effect_card, effect_groups, effect_popup, effects_body, short_parameters,
     short_parameters_text,
+};
+use centelha_engine::sheet::{
+    Damage, FastProjectile, SOAK_CATEGORIES, WeaponLast, active_hand_set, armor_blocks,
+    combat_panel, damage_mode_name, damage_mode_order, hand_set, item_options, set_summary,
+    shield_blocks, signed_number, weapon_blocks,
 };
 use centelha_engine::sheet::{
     SpecialtyScope, TraitKind, add_defense_specialty, add_named_background, add_specialty,
@@ -144,6 +150,7 @@ struct Ctx {
     t: EditorTables,
     techniques: Vec<Technique>,
     weapons: Vec<Weapon>,
+    shields: Vec<centelha_data::Shield>,
     extras: Value,
 }
 
@@ -403,6 +410,7 @@ fn run(ctx: &Ctx, inputs: &Value, name: &str, a: &[Value], want: &Value) -> Valu
             .or_else(|| run_arsenal(ctx, inputs, other, a, want))
             .or_else(|| run_gear(ctx, inputs, other, a))
             .or_else(|| run_arts(ctx, inputs, other, a))
+            .or_else(|| run_panel(ctx, inputs, other, a))
             .unwrap_or_else(|| panic!("função sem par no Rust: {other}")),
     }
 }
@@ -415,6 +423,7 @@ fn sheet_editor_matches_typescript() {
         t,
         techniques,
         weapons: centelha_data::load_weapons(&content).unwrap(),
+        shields: centelha_data::load_shields(&content).unwrap(),
         extras: serde_json::from_str(
             &std::fs::read_to_string(content.join("data/armas-extras.json")).unwrap(),
         )
@@ -1434,6 +1443,135 @@ fn run_arts(ctx: &Ctx, inputs: &Value, name: &str, a: &[Value]) -> Option<Value>
                 })).collect::<Vec<_>>(),
                 "notas": p.notes,
             })
+        }
+        _ => return None,
+    };
+    Some(out)
+}
+
+// ------------------------------------------------------ o painel de combate
+
+fn damage_line_text(d: &Damage) -> String {
+    match d {
+        Damage::None => "não causa dano".to_owned(),
+        Damage::Lines(l) => l
+            .iter()
+            .map(|x| x.text())
+            .collect::<Vec<_>>()
+            .join(" \u{b7} "),
+    }
+}
+
+/// O número do texto que a tela escreve com sinal: a Penalidade aparece como
+/// `−N`, ou `0`.
+fn shown_penalty(p: f64) -> f64 {
+    if p == 0.0 { 0.0 } else { -p }
+}
+
+/// Os casos da fatia 10. `None` quando o nome não é daqui.
+fn run_panel(ctx: &Ctx, inputs: &Value, name: &str, a: &[Value]) -> Option<Value> {
+    let t = &ctx.t;
+    let cat = t.sheet_tables().catalog();
+    let text = |i: usize| a[i].as_str().unwrap();
+    let out = match name {
+        "MODO_NOME" => {
+            let mut m = Map::new();
+            for mode in DamageMode::ALL {
+                m.insert(mode.id().into(), json!(damage_mode_name(mode)));
+            }
+            Value::Object(m)
+        }
+        "MODO_ORDEM" => {
+            let mut m = Map::new();
+            for mode in DamageMode::ALL {
+                m.insert(mode.id().into(), json!(damage_mode_order(mode)));
+            }
+            Value::Object(m)
+        }
+        "SOAK_CATS" => json!(SOAK_CATEGORIES.iter().map(|c| c.id()).collect::<Vec<_>>()),
+        "blocosArma" => {
+            let b = weapon_blocks(cat.weapon(text(0)).unwrap());
+            let (rot, v) = match b.last {
+                WeaponLast::Effective(m) => ("Efetiva", m),
+                WeaponLast::MaxRange(m) => ("Distância", m),
+                WeaponLast::Defense(d) => ("Defesa", d),
+            };
+            json!({
+                "veloc": num(b.speed), "acerto": num(b.accuracy),
+                "dano": b.damage.unwrap_or_else(|| "não causa dano".into()),
+                "ultimo": {"rot": rot, "valor": num(v)},
+            })
+        }
+        "blocosEscudo" => {
+            let b = shield_blocks(cat.shield(text(0)).unwrap());
+            json!({
+                "defesa": num(b.defense), "penalidade": num(shown_penalty(b.penalty)),
+                "projetil": b.fast_projectile_bonus.map(|x| json!({"bonus": num(x)})),
+            })
+        }
+        "blocosArmadura" => {
+            let b = armor_blocks(cat.armor(text(0)).unwrap());
+            json!({
+                "imp": num(b.impact), "cor": num(b.cut), "perf": num(b.pierce),
+                "nivel": num(b.pierce_level), "pen": num(shown_penalty(b.penalty)),
+            })
+        }
+        "opcoesDeItens" => {
+            let (weapons, shields) = item_options(cat, &ctx.weapons, &ctx.shields);
+            let list = |l: Vec<centelha_engine::sheet::ItemOption>| -> Vec<Value> {
+                l.iter()
+                    .map(|o| json!({"value": o.value, "rotulo": o.label()}))
+                    .collect()
+            };
+            json!({"armas": list(weapons), "escudos": list(shields)})
+        }
+        "painelDeCombate" | "resumoDoConjunto" => {
+            let mut s = inputs[text(0)]["ficha"].clone();
+            let uid = |i: usize| a[i].as_str().unwrap_or("");
+            if let Some(v) = a[1].as_str() {
+                set_hand_piece(t, &mut s, 0, "habil", v, uid(3));
+            }
+            if let Some(v) = a[2].as_str() {
+                set_hand_piece(t, &mut s, 0, "inabil", v, uid(4));
+            }
+            if name == "resumoDoConjunto" {
+                let cj = active_hand_set(t.sheet_tables(), &s);
+                let set = hand_set(t.sheet_tables(), &s, &cj);
+                let r = set_summary(&set);
+                json!({
+                    "acerto": r.attack.pool(), "dano": damage_line_text(&r.attack.damage),
+                    "defesa": signed_number(r.defense), "trava": r.off_hand_locked,
+                    "reqForca": r.strength_missing.map(num),
+                })
+            } else {
+                let p = combat_panel(t.sheet_tables(), &ctx.weapons, &ctx.extras, &s);
+                let combate = json!({
+                    "nomeSet": p.set_name, "nome": p.weapon_name, "rola": p.rolls_dice,
+                    "atk": p.attack.pool(), "dano": damage_line_text(&p.attack.damage),
+                    "ticks": num(p.speed), "semDano": p.attack.damage == Damage::None,
+                    "modos": p.modes.as_ref().map(|m| m.iter().map(|l| json!({
+                        "tipo": l.mode.map(|x| x.id()), "perf": l.pierce_level.map(num),
+                        "principal": l.primary,
+                    })).collect::<Vec<_>>()),
+                    "modoStr": p.modes.as_ref().map(|m| m.iter().map(|l| l.text()).collect::<Vec<_>>().join(" \u{b7} ")),
+                    "temSec": p.has_secondary, "blk": p.block.map(num),
+                    "projetil": match p.fast_projectile {
+                        FastProjectile::NoShield => "nenhum",
+                        FastProjectile::ShieldBlocks => "bloqueia",
+                        FastProjectile::ShieldTooSmall => "pequeno",
+                    },
+                    "notas": p.weapon_notes, "pecas": p.armor_names,
+                });
+                let pgr = p.timing.as_ref().map(|g| json!({
+                    "preparo": num(g.windup), "golpes": num(g.blows), "recuperacao": num(g.recovery),
+                    "ciclo": num(g.cycle), "teto": num(g.flurry_cap),
+                    "extras": g.extras.iter().map(|e| json!({
+                        "id": e.id, "nome": e.name, "preparo": num(e.windup), "golpes": num(e.blows),
+                        "recuperacao": num(e.recovery), "ciclo": num(e.cycle),
+                    })).collect::<Vec<_>>(),
+                }));
+                json!({"combate": combate, "pgr": pgr})
+            }
         }
         _ => return None,
     };
