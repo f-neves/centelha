@@ -375,8 +375,8 @@ pub fn ArtsRulesPage(base: String, data: RulesData) -> impl IntoView {
         let molds_review = d.t("moldes.aRevisar");
         view! {
             <li>
-                "A " <strong>"conjuração por Tradição"</strong>
-                ": se um efeito Moldado rola por Habilidade própria. (A rolagem geral já está fechada: os efeitos "
+                "O " <strong>"papel da Tradição"</strong>
+                ": hoje ela é só como a Arte é ensinada ou como se manifesta, sem número nenhum, e esse papel será revisto no futuro. (A rolagem geral já está fechada: os efeitos "
                 <strong>"mirados"</strong>
                 " rolam Percepção + Acerto Arcano; os que tocam a mente sem projétil rolam Influência + uma Habilidade social, ver Conjurar e resistir; o resto se resolve por Dificuldade fixa, por resistência do alvo ou por tabela.)"
             </li>
@@ -394,7 +394,6 @@ pub fn ArtsRulesPage(base: String, data: RulesData) -> impl IntoView {
                 " nas criaturas do bestiário; a regra das duas já está fechada acima."
             </li>
             <li>"Treze Efeitos " <strong>"elementais"</strong> " ainda estão sem número."</li>
-            <li>"Se a penalidade de guardar feitiço acumula por feitiço, e se há teto de quantos dá para carregar."</li>
             <li>
                 <strong>"Área × Volume está em revisão."</strong>
                 " A escada de Volume, a tabela de estado da matéria e o corte entre corpo e jurisdição podem mudar juntos."
@@ -463,7 +462,7 @@ pub fn ArtsRulesPage(base: String, data: RulesData) -> impl IntoView {
             <strong>"7"</strong>
             " quando é 5 ou 6; o nível da Arte de quem conjura não entra nessa conta), mais o Mana. Esses Ticks são a Velocidade da conjuração, e a Arte sai no "
             <a href="#tempo"><strong>"Tick do Golpe, o penúltimo"</strong></a>
-            ", ao contrário da ação comum, que no sistema Normal resolve no primeiro Tick. \u{a0} "
+            ", ao contrário da ação comum, que na versão simplificada resolve no primeiro Tick. \u{a0} "
             <strong><a href="#rituais">"Ritual"</a></strong>
             ", estendido: a conjuração passa a levar minutos ou horas e, em troca, sai mais barato ou alcança mais alto do que a sua Arte permitiria."
         </div>
@@ -473,7 +472,7 @@ pub fn ArtsRulesPage(base: String, data: RulesData) -> impl IntoView {
                 "Nenhuma Arte se aprende no vácuo: você chega a ela por uma "
                 <a href=u("arcano#trilhas")>"Tradição de Feitiçaria"</a> ", o método que explica " <em>"como"</em>
                 " aquele personagem passou a lançá-la, e que ele declara por Arte. A mesma Arte chega por Tradições diferentes (a do erudito, a do monge, a do pactuário). Comprar e subir uma Arte custa "
-                <strong>"XP"</strong> " como qualquer traço, e a Tradição " <strong>"não muda número nenhum"</strong>
+                <strong>"XP"</strong> " como qualquer traço, e, hoje, a Tradição " <strong>"não muda número nenhum"</strong>
                 ": ela diz o que é preciso ter vivido para aquilo fazer sentido, e com que cara o feitiço sai."
             </p>
             <p>
@@ -686,6 +685,7 @@ pub fn ArtsRulesPage(base: String, data: RulesData) -> impl IntoView {
             <p>{d.t("tempoDaArte.identificar.nota")}</p>
             <p><strong>"De graça, por conhecer o ofício."</strong> " " {d.t("tempoDaArte.identificar.deGraca")}</p>
             <p><strong>"Por teste, para todos os outros."</strong> " " {d.t("tempoDaArte.identificar.teste")}</p>
+            <p>{d.t("tempoDaArte.identificar.exemplo")}</p>
             <ul class="fraq">{bullets(d.strings("tempoDaArte.identificar.regras"))}</ul>
             <p class="muted">{d.t("tempoDaArte.identificar.ocultismo")}</p>
 
@@ -714,6 +714,7 @@ pub fn ArtsRulesPage(base: String, data: RulesData) -> impl IntoView {
                 <ul class="fraq">{reading}</ul>
             </div>
             <p>{d.t("tempoDaArte.area.desvio.leitura.porqueDobrar")}</p>
+            <p>{d.t("tempoDaArte.area.desvio.coberturaEDesvio")}</p>
             <ul class="fraq">{bullets(d.strings("tempoDaArte.area.desvio.condicoes"))}</ul>
             <p>{d.t("tempoDaArte.area.desvio.ficarParado")}</p>
             <p class="muted">{d.t("tempoDaArte.area.desvio.retorno.nota")}</p>
@@ -755,6 +756,25 @@ pub fn ArtsRulesPage(base: String, data: RulesData) -> impl IntoView {
                 <strong>{format!("+{source_discount}")}</strong>
                 {format!(", somado à sua Centelha, na hora de calcular o Mana. {}", d.t("fonteElemental.requisito"))}
             </div>
+            <div class="callout regra">
+                <span class="lbl">
+                    {format!(
+                        "{}: mais {}, até +{}",
+                        d.t("fonteElemental.condicaoEspecial.nome"),
+                        d.t("fonteElemental.condicaoEspecial.descontoExtra"),
+                        d.t("fonteElemental.condicaoEspecial.tetoTotal"),
+                    )}
+                </span>
+                {format!(
+                    " {} {}",
+                    d.t("fonteElemental.condicaoEspecial.texto"),
+                    d.t("fonteElemental.condicaoEspecial.crivo"),
+                )}
+            </div>
+            <p>
+                <strong>"A estação."</strong> " " {d.t("fonteElemental.condicaoEspecial.estacao")} " (Ver "
+                <a href=u("regras/habilidades")>"Firulas"</a> ".)"
+            </p>
             <p><strong>"A fonte se gasta."</strong> " " {d.t("fonteElemental.consumo")}</p>
             <p>
                 <strong>"O que fica no mundo."</strong>
@@ -881,6 +901,12 @@ fn ResistSection(base: String) -> impl IntoView {
             " nos que impõem, plantam ou apagam algo na cabeça do alvo (ver "
             <a href=u("regras/defesas")>"As Três Defesas"</a>
             "). Com projétil, o efeito que sai da mão e voa até o alvo, a jogada é Percepção + Acerto Arcano, contra a Defesa Mental."
+        </p>
+        <p>
+            <strong>"Mirar a Arte."</strong>
+            " O efeito mirado também se mira: cada Tick de Preparo a mais dá +2 de Acerto, até 3 Ticks (+6), como o "
+            <a href=format!("{}#mirar-mais-preparo-mais-acerto", u("regras/combate"))>"Mirar"</a>
+            " das armas. Na mesma conjuração não se mira e se estica: o tempo a mais paga uma coisa ou a outra, o Acerto ou o desconto de Mana do esticar. A Técnica Mira Firme segue só para ataque à distância de arma."
         </p>
         <p>
             "Um total vale para todos os alvos do Efeito: na área, ele é comparado à Defesa de cada um que estiver dentro; nos Efeitos em você, à de cada um que olhar enquanto durar; no Círculo, à de cada criatura da categoria que tentar cruzar a linha. A Margem é a de sempre, cada 6 pontos acima da Defesa, e a Força de Vontade do alvo vale como em toda Defesa. Como o alvo resiste depois que o total passou está em "
@@ -1076,12 +1102,18 @@ fn TailSection(
             <strong>"Raciocínio"</strong> " paga a conta."
         </p>
         <div class="callout regra">
-            <span class="lbl">"O preço da espera"</span> " " <strong>"Passivo:"</strong> " o Raciocínio conta como "
-            <strong>"um nível mais baixo"</strong>
-            " em tudo que é calculado com ele (Iniciativa, Defesa Mental e afins). \u{a0} " <strong>"Ativo:"</strong> " "
-            <strong>"−1d6"</strong>
-            " em qualquer rolagem que use Raciocínio. Soltar o feitiço, ou desfazê-lo, devolve o Raciocínio na hora."
+            <span class="lbl">"O preço da espera"</span> " " <strong>"Passivo:"</strong> " cada feitiço guardado tira "
+            <strong>"mais um nível"</strong>
+            " de Raciocínio em tudo que é calculado com ele (Iniciativa, Defesa Mental e afins). \u{a0} "
+            <strong>"Ativo:"</strong> " " <strong>"−1d6"</strong>
+            " em qualquer rolagem que use Raciocínio, um só, quantos forem os feitiços. \u{a0} " <strong>"Teto:"</strong>
+            " o Raciocínio não cai abaixo de 1, então o máximo é " <strong>"Raciocínio − 1"</strong>
+            " feitiços guardados. \u{a0} " <strong>"Prazo:"</strong>
+            " o feitiço guardado não vence com o tempo: o Mana já foi pago, e a atenção presa é o preço. Soltar o feitiço, ou desfazê-lo, devolve o nível dele na hora."
         </div>
+        <p class="muted">
+            "Exemplo: com Raciocínio 3, dá para guardar até 2 feitiços (3 − 1). Com os dois guardados, o Raciocínio conta como 1 no Passivo, e o Ativo continua −1d6."
+        </p>
 
         <h2>"Fraqueza e resistência"</h2>
         <p>
