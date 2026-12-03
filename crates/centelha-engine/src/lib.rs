@@ -5,6 +5,8 @@
 
 pub mod arts_fmt;
 pub mod bestiary_card;
+pub mod bestiary_editor;
+pub mod bestiary_page;
 pub mod casting;
 pub mod character;
 pub mod collate;

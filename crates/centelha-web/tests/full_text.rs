@@ -65,9 +65,9 @@ fn check_site(base: &str) {
     let out = temp_out(base.trim_matches('/'));
     let pages = site.write(&out).expect("o site se grava");
     // A inicial, os capítulos, o glossário, Equipamentos, as quatro das Artes
-    // (o redirecionamento, as regras, o catálogo e os Efeitos), as Técnicas e a de não
+    // (o redirecionamento, as regras, o catálogo e os Efeitos), as Técnicas, o índice das Proezas, as 50 Proezas e a de não
     // encontrada.
-    assert_eq!(pages.len(), site.chapters().len() + 9);
+    assert_eq!(pages.len(), site.chapters().len() + 9 + 51);
     // Os Efeitos saem inteiros no HTML, sem WebAssembly: os 189 cartões.
     let effects = std::fs::read_to_string(out.join("artes/efeitos/index.html")).expect("Efeitos");
     assert_eq!(effects.matches("class=\"panel efeito\"").count(), 189);
@@ -95,6 +95,18 @@ fn check_site(base: &str) {
     }
 
     let home_path = out.join("index.html");
+    // O `<head>` não pré-carrega o `.wasm` (o carregador das ilhas só o pede
+    // no ocioso) e ainda pré-carrega a cola.
+    let home_head = std::fs::read_to_string(&home_path).expect("início");
+    let home_head = &home_head[..home_head.find("</head>").expect("o <head> fecha")];
+    assert!(
+        !home_head.contains(".wasm\" as=\"fetch\""),
+        "pré-carga do .wasm no <head>"
+    );
+    assert!(
+        home_head.contains("rel=\"modulepreload\""),
+        "sem o modulepreload da cola"
+    );
     let home = html_to_text(&std::fs::read_to_string(&home_path).expect("a página inicial existe"));
     let counts = site.counts();
     let mut home_parts = vec![

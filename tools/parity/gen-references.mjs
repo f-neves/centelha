@@ -42,6 +42,8 @@ import { buildTechniqueCases, loadTreeClosure } from './techniques.mjs';
 import { buildSheetEditorCases, loadSheetEditor } from './sheet-editor.mjs';
 import { buildBestiaryCases, loadCardAppearance } from './bestiary.mjs';
 import { buildCollateCases, COLLATE_SEED } from './collate.mjs';
+import { buildBestiaryEditorCases } from './bestiary-editor.mjs';
+import { buildCharacterWriteCases, loadWriteGuards, WRITE_USER, WRITE_TABLE, WRITE_TIME } from './character-write.mjs';
 import { buildArtsCases, ARTS_SEED } from './arts.mjs';
 import { buildImagesCases } from './images.mjs';
 import { buildRollerCases, loadRoller, ROLLER_SEED } from './roller.mjs';
@@ -328,6 +330,21 @@ for (const c of imagesCases) {
   imagesCounts[c.fn] = (imagesCounts[c.fn] || 0) + 1;
 }
 
+// ----- o editor do bestiário -----
+const editorSources = fs.readdirSync(path.join(CONTENT, 'data', 'bestiario')).filter((f) => f.endsWith('.json')).sort()
+  .map((f) => JSON.parse(fs.readFileSync(path.join(CONTENT, 'data', 'bestiario', f), 'utf8')));
+const bestiaryEditorCases = buildBestiaryEditorCases({
+  editor: await loadTs('src/lib/bestia-editor.ts'), sources: editorSources,
+});
+const bestiaryEditorCounts = {};
+for (const c of bestiaryEditorCases) {
+  scanNumbers(c.out, `${c.fn}(${JSON.stringify(c.args).slice(0, 80)})`);
+  bestiaryEditorCounts[c.fn] = (bestiaryEditorCounts[c.fn] || 0) + 1;
+}
+// ----- a ficha gravada na personagens e lida de volta -----
+loadWriteGuards(path.join(SRC, 'src', 'pages', 'ficha.astro'));
+const writeCases = buildCharacterWriteCases({ sheets, formato });
+for (const c of writeCases) scanNumbers(c.leitura, `leitura(${c.id})`);
 // ----- o rolador de dados -----
 const roller = await loadRoller({
   transform, file: path.join(SRC, 'src', 'components', 'RoladorDados.astro'), pool: motor.pool, semeadoDe: acaso.semeadoDe,
@@ -460,6 +477,26 @@ write('bestiary-images.json', {
   cases: imagesCases,
 }, 'cases');
 console.log(`${imagesCases.length} casos do índice das imagens do bestiário`);
+write('bestiary-editor.json', {
+  source,
+  note: 'Cada caso: fn, args e out. novaCriatura, faltasDoRascunho, derivados e rolagemAtaque (src/lib/bestia-editor.ts) sobre as '
+    + 'fontes de content/data/bestiario, rascunhos sem os textos do autor e fontes com um valor mudado (derivados: args = o id da '
+    + 'fonte ou @nova, as mudanças por caminho e os textos tirados). Montado por tools/parity/bestiary-editor.mjs. -0 gravado como "-0".',
+  count: bestiaryEditorCases.length,
+  counts: bestiaryEditorCounts,
+  cases: bestiaryEditorCases,
+}, 'cases');
+console.log(`${bestiaryEditorCases.length} casos do editor do bestiário`);
+write('character-write.json', {
+  source,
+  note: 'Para cada ficha do lote de sheets.json (por id): ficha = o que a tela guarda e manda ao banco (fichaParaGravar, depois do '
+    + 'JSON.stringify e do JSON.parse do localStorage); nome e conceito = as colunas, pelo script de src/pages/ficha.astro; novo, mesa e '
+    + 'atualizar = o corpo do insert, do insert na mesa e do update, como o JSON.stringify do supabase-js os escreve; leitura = a ficha '
+    + `aberta de volta (fichaParaLeitura). Usuário ${WRITE_USER}, mesa ${WRITE_TABLE}, hora ${WRITE_TIME} (inventados). Montado por tools/parity/character-write.mjs.`,
+  count: writeCases.length,
+  cases: writeCases,
+}, 'cases');
+console.log(`${writeCases.length} fichas gravadas e lidas de volta`);
 write('roller.json', {
   source,
   note: 'rolls: o clique em Rolar do RoladorDados.astro (o script da fonte, sem mudança, num DOM de mentira); in = os textos dos campos '

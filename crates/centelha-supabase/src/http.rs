@@ -15,6 +15,7 @@ pub enum Method {
     Get,
     Head,
     Post,
+    Patch,
 }
 
 impl Method {
@@ -23,6 +24,7 @@ impl Method {
             Method::Get => "GET",
             Method::Head => "HEAD",
             Method::Post => "POST",
+            Method::Patch => "PATCH",
         }
     }
 }

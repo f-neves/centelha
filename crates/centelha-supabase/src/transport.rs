@@ -17,6 +17,7 @@ impl Transport for FetchTransport {
             Method::Get => M::GET,
             Method::Head => M::HEAD,
             Method::Post => M::POST,
+            Method::Patch => M::PATCH,
         };
         let mut b = RequestBuilder::new(&request.url).method(method);
         for (k, v) in &request.headers {
@@ -70,6 +71,7 @@ impl Transport for ReqwestTransport {
             Method::Get => reqwest::Method::GET,
             Method::Head => reqwest::Method::HEAD,
             Method::Post => reqwest::Method::POST,
+            Method::Patch => reqwest::Method::PATCH,
         };
         let mut b = self.client.request(method, &request.url);
         for (k, v) in &request.headers {

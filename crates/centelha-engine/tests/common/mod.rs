@@ -115,3 +115,51 @@ pub fn check_comparator() {
     compare("x", &json!({"a": 0}), &json!({"a": 0}), &mut diffs);
     assert!(diffs.is_empty());
 }
+
+/// As chaves de cada objeto na mesma ordem (a da fonte), em toda a árvore: o
+/// `compare` não olha a ordem, e a da ficha faz parte do formato (ADR 0004).
+pub fn order_diffs(got: &Value, want: &Value, path: &str, diffs: &mut Vec<String>) {
+    match (got, want) {
+        (Value::Object(g), Value::Object(w)) => {
+            let (gk, wk): (Vec<&String>, Vec<&String>) = (g.keys().collect(), w.keys().collect());
+            if gk != wk {
+                diffs.push(format!(
+                    "{path}: chaves em outra ordem: {gk:?} contra {wk:?}"
+                ));
+                return;
+            }
+            for (k, v) in g {
+                order_diffs(v, &w[k], &format!("{path}.{k}"), diffs);
+            }
+        }
+        (Value::Array(g), Value::Array(w)) => {
+            for (i, (a, b)) in g.iter().zip(w).enumerate() {
+                order_diffs(a, b, &format!("{path}[{i}]"), diffs);
+            }
+        }
+        _ => {}
+    }
+}
+
+/// O valor como o `JSON.stringify` o escreve (os números inteiros sem `.0`, o
+/// `-0` como `0`), para refazer o caminho que a tela faz até o banco.
+pub fn js_stringify(v: &Value) -> String {
+    match v {
+        Value::Number(n) => match n.as_f64() {
+            Some(x) if x.fract() == 0.0 && x.abs() < 1e15 => format!("{}", x as i64),
+            _ => n.to_string(),
+        },
+        Value::Array(a) => format!(
+            "[{}]",
+            a.iter().map(js_stringify).collect::<Vec<_>>().join(",")
+        ),
+        Value::Object(m) => format!(
+            "{{{}}}",
+            m.iter()
+                .map(|(k, x)| format!("{}:{}", Value::String(k.clone()), js_stringify(x)))
+                .collect::<Vec<_>>()
+                .join(",")
+        ),
+        other => other.to_string(),
+    }
+}

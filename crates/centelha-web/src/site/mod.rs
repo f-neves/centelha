@@ -14,6 +14,7 @@ pub mod links;
 pub mod markdown;
 pub mod nav;
 pub mod pages;
+pub mod paths_pages;
 pub mod refs;
 mod slug;
 mod slug_table;
@@ -158,6 +159,7 @@ pub struct Site {
     equipment: equipment::Equipment,
     arts: arts::Arts,
     techniques: techniques::Techniques,
+    paths: paths_pages::Paths,
     /// O ramo `arcano` das regras, para `artes/regras` (sem ele, a página não sai).
     arts_rules: Option<arts_rules::RulesData>,
     diagrams: Diagrams,
@@ -192,6 +194,7 @@ impl Site {
             arts,
             arts_rules,
             techniques: techniques::load(content_dir, &rules)?,
+            paths: paths_pages::load(content_dir, &rules)?,
             diagrams,
             content_dir: content_dir.to_path_buf(),
         })
@@ -279,6 +282,46 @@ impl Site {
                 move || view! { <EquipmentPage base=base.clone() equipment=equipment.clone()/> }.into_any(),
             ),
         });
+        // As Proezas: o índice e uma página por Proeza.
+        let (base, paths) = (self.base.clone(), self.paths.clone());
+        pages.push(Page {
+            path: "caminhos/index.html".to_string(),
+            html: self.document_with_headings(
+                PageInfo {
+                    path: "caminhos".to_string(),
+                    title: "As Proezas".to_string(),
+                    wide: true,
+                    toc: Vec::new(),
+                    refs: true,
+                },
+                Some("As 50 Proezas e suas Técnicas, do mundano ao divino."),
+                move || {
+                    view! { <paths_pages::PathsIndexPage base=base.clone() paths=paths.clone()/> }
+                        .into_any()
+                },
+            ),
+        });
+        for page in &self.paths.pages {
+            let (base, page) = (self.base.clone(), page.clone());
+            let description = page.description.clone();
+            pages.push(Page {
+                path: format!("caminhos/{}/index.html", page.id),
+                html: self.document_with_headings(
+                    PageInfo {
+                        path: format!("caminhos/{}", page.id),
+                        title: page.title.clone(),
+                        wide: true,
+                        toc: Vec::new(),
+                        refs: true,
+                    },
+                    Some(&description),
+                    move || {
+                        view! { <paths_pages::PathPageView base=base.clone() page=page.clone()/> }
+                            .into_any()
+                    },
+                ),
+            });
+        }
         // As Técnicas.
         let (base, data) = (self.base.clone(), self.techniques.clone());
         pages.push(Page {
@@ -441,6 +484,7 @@ impl Site {
                 .site_pkg_dir("pkg")
                 .build();
             let scripts = view! { <HydrationScripts options islands=true root/> }.to_html();
+            let scripts = without_wasm_preload(&scripts);
             let body = view! { <Layout base page>{content()}</Layout> }.to_html();
             (scripts, body)
         });
@@ -532,7 +576,7 @@ impl Site {
     /// (`src/pages/ref-index.json.ts`): por enquanto só o glossário. O painel
     /// dos fixados (`crate::bookmarks`) o baixa sob demanda.
     pub fn ref_index_json(&self) -> String {
-        let items: Vec<leptos::serde_json::Value> = self
+        let mut items: Vec<leptos::serde_json::Value> = self
             .glossary
             .iter()
             .map(|g| {
@@ -554,6 +598,19 @@ impl Site {
                 })
             })
             .collect();
+        // As Proezas e as Técnicas, agora que as páginas delas existem.
+        items.extend(self.paths.refs.iter().map(|r| {
+            leptos::serde_json::json!({
+                "id": r.id,
+                "tipo": r.kind,
+                "nome": r.name,
+                "url": nav::url(&self.base, &r.page),
+                "resumo": r.summary,
+                "caminho": r.path,
+                "termos": [r.name.clone()],
+                "autolink": r.autolink,
+            })
+        }));
         leptos::serde_json::to_string(&items).unwrap_or_else(|_| "[]".to_string())
     }
 
@@ -736,6 +793,27 @@ pub fn escape_html(text: &str) -> String {
     out
 }
 
+/// O `HydrationScripts` do Leptos põe um `<link rel="preload">` do `.wasm`, mas
+/// no modo de ilhas o carregador só pede o arquivo num `requestIdleCallback`:
+/// numa máquina lenta a pré-carga fica segundos sem uso, e o Chrome avisa no
+/// console ("preloaded using link preload but not used within a few seconds").
+/// A pré-carga sai; o `modulepreload` da cola fica, e a abertura não muda.
+fn without_wasm_preload(scripts: &str) -> String {
+    let mut out = String::with_capacity(scripts.len());
+    let mut rest = scripts;
+    while let Some(i) = rest.find("<link rel=\"preload\"") {
+        let end = rest[i..].find('>').map_or(rest.len(), |e| i + e + 1);
+        let tag = &rest[i..end];
+        out.push_str(&rest[..i]);
+        if !tag.contains(".wasm\"") {
+            out.push_str(tag);
+        }
+        rest = &rest[end..];
+    }
+    out.push_str(rest);
+    out
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -746,5 +824,14 @@ mod tests {
         assert_eq!(normalize_base("centelha"), "/centelha/");
         assert_eq!(normalize_base("/"), "/");
         assert_eq!(normalize_base(""), "/");
+    }
+
+    #[test]
+    fn only_the_wasm_preload_goes() {
+        let head = "<link rel=\"modulepreload\" href=\"/pkg/a.js\"><link rel=\"preload\" href=\"/pkg/a_bg.wasm\" as=\"fetch\" type=\"application/wasm\" crossorigin=\"\"><link rel=\"preload\" href=\"/f.woff2\" as=\"font\"><script type=\"module\">x</script>";
+        assert_eq!(
+            without_wasm_preload(head),
+            "<link rel=\"modulepreload\" href=\"/pkg/a.js\"><link rel=\"preload\" href=\"/f.woff2\" as=\"font\"><script type=\"module\">x</script>"
+        );
     }
 }
