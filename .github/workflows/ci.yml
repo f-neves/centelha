@@ -81,7 +81,8 @@ jobs:
             release=true; depuracao=false; capturas=true
             # Só documentação (docs/ e os .md da raiz): o site não muda.
             base="${BASE:-$(git merge-base origin/main HEAD)}"
-            outros=$(git diff --name-only "$base" HEAD | grep -Ev '^(docs/|[^/]+\.md$)' || true)
+            # Sem renomeação: um arquivo movido para docs/ conta também pelo caminho antigo.
+            outros=$(git diff --no-renames --name-only "$base" HEAD | grep -Ev '^(docs/|[^/]+\.md$)' || true)
             if [ -n "$outros" ]; then site=true; else site=false; fi
             echo "arquivos fora de docs/ e dos .md da raiz:"; echo "${outros:-(nenhum)}"
           fi

@@ -9,8 +9,13 @@ job é cobrado arredondado para cima ao minuto.
 - **Ligar:** Settings, Secrets and variables, Actions, aba Variables, variável
   do repositório `CI_ECONOMIA` com o valor `1`.
 - **Desligar:** apagar a variável ou trocar o valor. Sem ela, o CI e a prévia
-  fazem exatamente o de sempre. A única diferença visível é o job
-  "Plano (economia)", que aparece como pulado e não custa nada.
+  rodam as mesmas provas de sempre, com duas diferenças que não mudam o
+  resultado:
+  - no CI, o job "Plano (economia)" aparece como pulado e não custa nada;
+  - na prévia, o job "Publicar" tem duas permissões a mais (`contents: read`
+    e `actions: read`, usadas pela conferência quando ela roda ali) e cinco
+    passos de conferência que aparecem como pulados. A conferência continua
+    no job "Conferir a prévia", como antes.
 - **Testar num ramo sem ligar:** Actions, CI, "Run workflow", no ramo, com a
   caixa "economia" (e "como_main" para ver o que roda num push no `main`).
   Na prévia a caixa existe, mas só funciona no `main`, porque o Pages só aceita
