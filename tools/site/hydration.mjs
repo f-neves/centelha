@@ -39,7 +39,16 @@ import { detectBase, launch, listPages, serve } from './cdp.mjs';
 const dist = resolve(process.argv[2] ?? 'dist');
 const base = detectBase(dist);
 // `PAGES` (caminhos separados por vírgula) limita a prova a essas páginas.
-const pages = process.env.PAGES ? process.env.PAGES.split(',') : listPages(dist);
+const allPages = process.env.PAGES ? process.env.PAGES.split(',') : listPages(dist);
+// `HYDRATION_SHARD=i/n` roda só a parte i de n (as páginas de posição i, i+n,
+// i+2n... na lista): o CI divide a prova em jobs paralelos, e juntas as partes
+// são todas as páginas, com as mesmas conferências.
+const shard = (process.env.HYDRATION_SHARD ?? '1/1').split('/').map(Number);
+if (!(shard[1] >= 1 && shard[0] >= 1 && shard[0] <= shard[1])) {
+  console.error(`HYDRATION_SHARD inválido: ${process.env.HYDRATION_SHARD} (use i/n, 1 <= i <= n)`);
+  process.exit(2);
+}
+const pages = allPages.filter((_, i) => i % shard[1] === shard[0] - 1);
 const THEMES = ['classico', 'escuro', 'legivel'];
 // O texto inteiro do conteúdo, visível ou não.
 const CONTENT = "document.querySelector('main').textContent";
@@ -132,7 +141,8 @@ let pagesWithTerms = 0;
 const CHAPTERS_WITHOUT_TERMS = ['regras/custo-montarias-e-viagens/'];
 
 const tabs = Math.min(TABS, pages.length) || 1;
-console.log(`hidratação: ${pages.length} páginas de ${dist} (base ${base}), navegador ${browser.executable}, ${tabs} abas`);
+console.log(`hidratação: ${pages.length} páginas de ${dist} (base ${base}), navegador ${browser.executable}, ${tabs} abas`
+  + `${shard[1] > 1 ? `, parte ${shard[0]} de ${shard[1]} (de ${allPages.length} páginas)` : ''}`);
 
 // As linhas saem na ordem das páginas, como na prova em série: cada resultado
 // espera os de antes dele.
