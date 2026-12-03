@@ -543,6 +543,10 @@ async function checkCards(page, rel) {
   await new Promise((ok) => setTimeout(ok, 150));
   const modal = await page.eval("({ open: document.querySelector('.ref-modal').open, name: document.querySelector('.ref-modal .rm-head b')?.textContent ?? null, url: location.href })");
   if (!modal.open || modal.name !== name) problems.push(`o clique não abriu o diálogo do termo: ${JSON.stringify(modal)}`);
+  // O ponteiro ficou em cima do termo clicado: ao fechar o diálogo, o
+  // navegador manda um mouseover para ele, e o cartão reabriria depois do Esc
+  // seguinte. Tira o ponteiro de cima antes.
+  await page.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 2, y: 2 });
   for (const type of ['keyDown', 'keyUp']) {
     await page.send('Input.dispatchKeyEvent', { type, key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
   }
