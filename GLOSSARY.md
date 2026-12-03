@@ -339,3 +339,12 @@ No `grid` do Efeito: forma `shape`, âncora `anchor`, gatilho `trigger`, alvo `t
 | sexo da imagem (homem, mulher) | `ImageSex` (`Man`, `Woman`) | legenda | `caption` |
 | estilo (padrão) | `style` (`DEFAULT_STYLE`) | máximo do carrossel | `MAX_CAROUSEL` |
 
+## Painel de combate e a fonte do elemento (acréscimo de 03/12, tarefas 025, 028 e 029 do Backend)
+
+| Português | Inglês | Português | Inglês |
+|---|---|---|---|
+| painel de combate | `CombatPanel` | tempos do painel (Preparo, Golpe, Recuperação) | `CombatTiming` |
+| resumo do conjunto | `SetSummary` | categoria de Absorção | `SoakCategory` |
+| opção do seletor de itens | `ItemOption` | linha de modo de dano | `ModeLine` |
+| fonte do elemento (nenhuma, comum, com condição especial) | `ElementalSource` (`None`, `Common`, `Special`) | condição especial (da fonte) | `elemental_special_*` |
+
