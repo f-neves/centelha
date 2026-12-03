@@ -44,38 +44,69 @@ pub struct CastingCost {
     pub total: f64,
     /// A Centelha de quem conjura.
     pub spark: f64,
-    /// O desconto da fonte do elemento que valeu (0 sem fonte).
+    /// O desconto da fonte do elemento que valeu (0 sem fonte, o do teto na
+    /// condição especial).
     pub source_discount: f64,
     /// A Mana paga: o que sobra depois da Centelha e da fonte. 0 é grátis e
     /// ilimitado.
     pub mana: f64,
 }
 
-/// O desconto de quem conjura com o elemento ao alcance
-/// (`arcano.fonteElemental.desconto`).
-pub fn elemental_source_discount(rules: &Rules) -> f64 {
-    rules
-        .arcane
-        .as_ref()
+/// Que fonte do elemento há ao alcance de quem conjura (`arcano.fonteElemental`).
+/// Quem decide se há uma condição especial é o Mestre; o motor só recebe qual
+/// fonte vale.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ElementalSource {
+    /// Sem fonte: nenhum desconto.
+    None,
+    /// A fonte comum: `fonteElemental.desconto` (+1).
+    Common,
+    /// A fonte comum com uma condição especial (lugar sagrado do elemento,
+    /// pacto, fonte muito abundante, lugar que toca um plano do elemento).
+    Special,
+}
+
+/// O desconto da fonte do elemento, somado ao da Centelha.
+///
+/// O texto do livro (`regras.json`, `arcano.fonteElemental`):
+/// - a fonte comum: "+1 de desconto, somado ao da Centelha" (`desconto`);
+/// - a condição especial: "Com a fonte comum presente, uma condição especial
+///   dá +1 a mais de desconto, para um total de +2 somado à Centelha. Várias
+///   condições juntas não passam de +2, e sem a fonte comum a condição
+///   especial não vale" (`condicaoEspecial.descontoExtra` e `tetoTotal`).
+///
+/// Então a especial vale `min(desconto + descontoExtra, tetoTotal)`. Número
+/// que falta no dado vale 0.
+pub fn elemental_source_discount(rules: &Rules, source: ElementalSource) -> f64 {
+    let arcane = rules.arcane.as_ref();
+    let common = arcane
         .and_then(|a| a.elemental_source_discount)
-        .unwrap_or(0.0)
+        .unwrap_or(0.0);
+    match source {
+        ElementalSource::None => 0.0,
+        ElementalSource::Common => common,
+        ElementalSource::Special => {
+            let extra = arcane
+                .and_then(|a| a.elemental_special_extra)
+                .unwrap_or(0.0);
+            let cap = arcane
+                .and_then(|a| a.elemental_special_cap)
+                .unwrap_or(common);
+            (common + extra).min(cap)
+        }
+    }
 }
 
 /// A Mana paga por uma conjuração de `total` pontos.
 ///
 /// A regra do livro (`arcano.improviso`): "total de pontos − Centelha
 /// (mínimo 0; zero = grátis e ilimitado)". Com a fonte do elemento ao alcance,
-/// o desconto dela entra somado ao da Centelha (`arcano.fonteElemental`: "+1 de
-/// desconto, somado ao da Centelha"), de modo que a Centelha 3 com a fonte
-/// paga o mesmo que a Centelha 4 sem fonte (`zeraCusto`). Só a regra escrita
-/// tem a fonte: no TypeScript o `custoDe` recebe a Centelha pronta.
-pub fn mana_paid(rules: &Rules, total: f64, spark: f64, elemental_source: bool) -> f64 {
-    let source = if elemental_source {
-        elemental_source_discount(rules)
-    } else {
-        0.0
-    };
-    (total - (spark + source)).max(0.0)
+/// o desconto dela entra somado ao da Centelha, de modo que a Centelha 3 com a
+/// fonte comum paga o mesmo que a Centelha 4 sem fonte, e com a condição
+/// especial a fonte vale até dois níveis de Centelha (`zeraCusto`). Só a regra
+/// escrita tem a fonte: no TypeScript o `custoDe` recebe a Centelha pronta.
+pub fn mana_paid(rules: &Rules, total: f64, spark: f64, source: ElementalSource) -> f64 {
+    (total - (spark + elemental_source_discount(rules, source))).max(0.0)
 }
 
 /// `custoDe`: o custo de conjurar `effect` (ou o improviso, sem Efeito) numa
@@ -93,7 +124,7 @@ pub fn casting_cost(
     art_level: f64,
     choices: &[(&str, f64)],
     spark: f64,
-    elemental_source: bool,
+    source: ElementalSource,
 ) -> CastingCost {
     let base = effect.map_or(0.0, |e| e.level);
     let healing = rules
@@ -145,11 +176,7 @@ pub fn casting_cost(
         parameters += mana_cost * art_level.max(0.0);
     }
     let total = base + parameters;
-    let source_discount = if elemental_source {
-        elemental_source_discount(rules)
-    } else {
-        0.0
-    };
+    let source_discount = elemental_source_discount(rules, source);
     CastingCost {
         base,
         parameters,
@@ -157,6 +184,6 @@ pub fn casting_cost(
         total,
         spark,
         source_discount,
-        mana: mana_paid(rules, total, spark, elemental_source),
+        mana: mana_paid(rules, total, spark, source),
     }
 }

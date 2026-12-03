@@ -9,7 +9,9 @@ use centelha_data::effects::{Effect, EffectParameter};
 use centelha_engine::arts_fmt::{
     PARAMETER_FORM, form_of, id_of, order_parameters, parameter_value, rank, rank_by_name,
 };
-use centelha_engine::casting::{CastingCost, casting_cost, mana_paid};
+use centelha_engine::casting::{
+    CastingCost, ElementalSource, casting_cost, elemental_source_discount, mana_paid,
+};
 use common::{compare, num, repo};
 use serde_json::{Value, json};
 
@@ -20,6 +22,16 @@ struct Ctx {
 
 fn param(v: &Value) -> EffectParameter {
     serde_json::from_value(v.clone()).unwrap()
+}
+
+/// A fonte do elemento pelo texto da referência.
+fn source(name: &str) -> ElementalSource {
+    match name {
+        "nenhuma" => ElementalSource::None,
+        "comum" => ElementalSource::Common,
+        "especial" => ElementalSource::Special,
+        other => panic!("fonte desconhecida: {other}"),
+    }
 }
 
 fn cost_json(c: &CastingCost) -> Value {
@@ -92,7 +104,7 @@ fn run(ctx: &Ctx, name: &str, a: &[Value]) -> Value {
                 a[1].as_f64().unwrap(),
                 &choices,
                 a[3].as_f64().unwrap(),
-                false,
+                ElementalSource::None,
             );
             cost_json(&c)
         }
@@ -100,7 +112,7 @@ fn run(ctx: &Ctx, name: &str, a: &[Value]) -> Value {
             &ctx.rules,
             a[0].as_f64().unwrap(),
             a[1].as_f64().unwrap(),
-            a[2].as_bool().unwrap(),
+            source(a[2].as_str().unwrap()),
         )),
         other => panic!("função sem par no Rust: {other}"),
     }
@@ -160,23 +172,55 @@ fn rank_of_a_parameter_matches_rank_by_name() {
     }
 }
 
-/// Com a fonte do elemento ao alcance a Mana é a da Centelha somada do
-/// desconto do livro (`zeraCusto`: Centelha 3 com a fonte é Centelha 4 sem).
+/// A fonte comum soma o desconto do livro à Centelha (`zeraCusto`: Centelha 3
+/// com a fonte é Centelha 4 sem), e a condição especial soma mais um, até o
+/// teto de dois (`condicaoEspecial`).
 #[test]
 fn the_source_discount_adds_to_the_spark() {
     let content = repo().join("content");
     let rules = centelha_data::load_rules(&content).unwrap();
-    let discount = centelha_engine::casting::elemental_source_discount(&rules);
-    assert_eq!(discount, 1.0);
+    let common = elemental_source_discount(&rules, ElementalSource::Common);
+    let special = elemental_source_discount(&rules, ElementalSource::Special);
+    assert_eq!(
+        elemental_source_discount(&rules, ElementalSource::None),
+        0.0
+    );
+    assert_eq!((common, special), (1.0, 2.0));
     for total in 0..=12 {
         for spark in 0..=6 {
             let (total, spark) = (f64::from(total), f64::from(spark));
-            assert_eq!(
-                mana_paid(&rules, total, spark, true),
-                mana_paid(&rules, total, spark + discount, false)
-            );
+            for (src, discount) in [
+                (ElementalSource::Common, common),
+                (ElementalSource::Special, special),
+            ] {
+                assert_eq!(
+                    mana_paid(&rules, total, spark, src),
+                    mana_paid(&rules, total, spark + discount, ElementalSource::None)
+                );
+            }
         }
     }
     // a fonte nunca deixa a Mana abaixo de zero
-    assert_eq!(mana_paid(&rules, 1.0, 5.0, true), 0.0);
+    assert_eq!(mana_paid(&rules, 1.0, 5.0, ElementalSource::Special), 0.0);
+}
+
+/// O teto vale: várias condições juntas não passam do total do livro, mesmo se o
+/// dado pedir mais. E sem o número da condição especial, ela não passa da comum.
+#[test]
+fn the_special_discount_stops_at_the_cap() {
+    let content = repo().join("content");
+    let mut rules = centelha_data::load_rules(&content).unwrap();
+    let arcane = rules.arcane.as_mut().unwrap();
+    arcane.elemental_special_extra = Some(5.0);
+    assert_eq!(
+        elemental_source_discount(&rules, ElementalSource::Special),
+        2.0
+    );
+    let arcane = rules.arcane.as_mut().unwrap();
+    arcane.elemental_special_extra = None;
+    arcane.elemental_special_cap = None;
+    assert_eq!(
+        elemental_source_discount(&rules, ElementalSource::Special),
+        1.0
+    );
 }

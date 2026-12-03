@@ -295,6 +295,8 @@ pub(crate) struct Typed {
     pub improvisation_cost: Option<ImprovisationCost>,
     pub healing_cost_per_level: Option<f64>,
     pub elemental_source_discount: Option<f64>,
+    pub elemental_special_extra: Option<f64>,
+    pub elemental_special_cap: Option<f64>,
     pub stretch_table: Vec<StretchRow>,
     pub manifestation: Option<ManifestationNumbers>,
     pub detour: Option<DetourNumbers>,
@@ -376,6 +378,8 @@ pub(crate) fn typed(tree: &Node) -> Result<Typed, String> {
         improvisation_cost,
         healing_cost_per_level: opt_number(tree, "cura.custoPorNivel")?,
         elemental_source_discount: opt_number(tree, "fonteElemental.desconto")?,
+        elemental_special_extra: opt_number(tree, "fonteElemental.condicaoEspecial.descontoExtra")?,
+        elemental_special_cap: opt_number(tree, "fonteElemental.condicaoEspecial.tetoTotal")?,
         stretch_table,
         manifestation,
         detour,
@@ -436,6 +440,8 @@ mod tests {
             })
         );
         assert_eq!(t.elemental_source_discount, None);
+        assert_eq!(t.elemental_special_extra, None);
+        assert_eq!(t.elemental_special_cap, None);
         assert!(t.stretch_table.is_empty());
     }
 }

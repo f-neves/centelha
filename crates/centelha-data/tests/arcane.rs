@@ -110,6 +110,8 @@ fn the_typed_numbers_have_the_json_values() {
     );
     assert_eq!(a.healing_cost_per_level, Some(2.0));
     assert_eq!(a.elemental_source_discount, Some(1.0));
+    assert_eq!(a.elemental_special_extra, Some(1.0));
+    assert_eq!(a.elemental_special_cap, Some(2.0));
 
     let rows = &a.stretch_table;
     assert_eq!(rows.len(), 4);

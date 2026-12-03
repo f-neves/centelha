@@ -6,12 +6,14 @@
 //   idDe, formaDe, rank, ordemPar, valorPar, PAR_FORMA   de artes-fmt.ts
 //   custoDe     o custo de cada Efeito (e do improviso) em níveis da Arte e
 //               da Centelha variados, com parâmetros escolhidos de propósito
-//   manaPaga    a Mana de um total de 0 a 12 pontos, Centelha de 0 a 6, com e
-//               sem a fonte do elemento. A fonte não tem conta no TypeScript, só o
-//               texto (`arcano.fonteElemental`: "+1 de desconto, somado ao da
-//               Centelha", e a `zeraCusto`: Centelha 3 mais a fonte é Centelha 4
-//               sem fonte): a referência é o `custoDe` do TypeScript com a
-//               Centelha somada do desconto que o `regras.json` escreve.
+//   manaPaga    a Mana de um total de 0 a 12 pontos, Centelha de 0 a 6, sem fonte
+//               do elemento, com a fonte comum e com a condição especial. A fonte
+//               não tem conta no TypeScript, só o texto (`arcano.fonteElemental`:
+//               "+1 de desconto, somado ao da Centelha"; a condição especial: "+1 a
+//               mais, para um total de +2 somado à Centelha, e várias condições
+//               juntas não passam de +2"; a `zeraCusto`: Centelha 3 mais a fonte é
+//               Centelha 4 sem fonte): a referência é o `custoDe` do TypeScript com
+//               a Centelha somada do desconto que o `regras.json` escreve.
 
 const IDS = [
   'fogo', 'agua', 'terra', 'vento', null, undefined, 7, true, {}, { id: 'agua' }, { id: 3 }, { id: null },
@@ -150,12 +152,17 @@ export function buildArtsCases({ fmt, grid, arts, effects, regras }) {
   }
 
   // ---- a Mana paga, com e sem a fonte do elemento ----
-  const desconto = regras.arcano.fonteElemental.desconto;
+  const fonteEl = regras.arcano.fonteElemental;
+  const descontos = {
+    nenhuma: 0,
+    comum: fonteEl.desconto,
+    especial: Math.min(fonteEl.desconto + fonteEl.condicaoEspecial.descontoExtra, fonteEl.condicaoEspecial.tetoTotal),
+  };
   for (let pontos = 0; pontos <= 12; pontos++) {
     for (let centelha = 0; centelha <= 6; centelha++) {
-      for (const fonte of [false, true]) {
+      for (const [fonte, desconto] of Object.entries(descontos)) {
         // `Alcance: pontos` com a Arte no nível 12 custa exatamente `pontos` (sem esticar)
-        const c = grid.custoDe(null, arte, 12, { Alcance: pontos }, centelha + (fonte ? desconto : 0));
+        const c = grid.custoDe(null, arte, 12, { Alcance: pontos }, centelha + desconto);
         add('manaPaga', [pontos, centelha, fonte], c.mana);
       }
     }
