@@ -450,13 +450,35 @@ tbody tr:nth-child(even) { background: color-mix(in srgb, var(--accent) 5%, tran
    `auto` guarda a altura real depois que o bloco passa pela tela, para a
    barra de rolagem não saltar. O texto continua inteiro no HTML.
    A estimativa é a altura média dos 1.731 blocos dos 28 capítulos, medida
-   com o layout inteiro: 7,0 em a 1280 px e 12,9 em a 375 px. */
-.chapter-body > * { content-visibility: auto; contain-intrinsic-size: auto 7em; }
-@media (max-width: 900px) { .chapter-body > * { contain-intrinsic-size: auto 13em; } }
+   com o layout inteiro: 7,0 em a 1280 px e 12,9 em a 375 px.
+   O mesmo vale para as páginas largas (as Artes, Equipamentos, Técnicas, as
+   Proezas, a inicial: `article.wide`) e para os verbetes do glossário, que
+   pintavam tarde por fazer o layout inteiro antes (relatório 030 da
+   Infraestrutura). Nas largas, a regra vai nos blocos de dentro das seções e
+   não nas seções: a contenção corta o colapso da margem do título com a da
+   seção, e o visual mudava. Ficam de fora também:
+   · o título, pelo mesmo motivo;
+   · a abertura (`.lead`) e o bloco seguinte: quando a abertura tem uma linha
+     só, a capitular flutuante desce para dentro do bloco de baixo, e a
+     contenção empurraria o texto dele para o lado;
+   · as listas: a contenção corta a pintura na borda do bloco, e o marcador
+     do item fica do lado de fora dela.
+   Os 27 verbetes têm altura própria, medida do mesmo jeito: 8,4 em a
+   1280 px e 14,7 em a 375 px. */
+.chapter-body > *, article.wide > :not(section, h1, .lead, .lead + *, ul, ol), article.wide > section > :not(ul, ol) { content-visibility: auto; contain-intrinsic-size: auto 7em; }
+@media (max-width: 900px) { .chapter-body > *, article.wide > :not(section, h1, .lead, .lead + *, ul, ol), article.wide > section > :not(ul, ol) { contain-intrinsic-size: auto 13em; } }
+/* A contenção também separa a margem de baixo do último item da margem da
+   lista (antes elas colapsavam, e valia a maior): nestes blocos a da lista já
+   é a maior, então zerar a do último item deixa a altura como era. */
+.fraq > li:last-child, .focos > li:last-child, .mani-regra > li:last-child,
+.tec > .tec-meta:last-child { margin-bottom: 0; }
+.gloss-list > .gloss-item { content-visibility: auto; contain-intrinsic-size: auto 8.5em; }
+@media (max-width: 900px) { .gloss-list > .gloss-item { contain-intrinsic-size: auto 15em; } }
 /* Em duas colunas, a altura estimada desequilibra as colunas: cada bloco que
    ganha a altura real empurra o texto de uma coluna para a outra. Ali o
-   layout é inteiro. */
-html[data-colunas='2'] .chapter-body > * { content-visibility: visible; }
+   layout é inteiro. O glossário também se lê em duas colunas; as páginas
+   largas, não (a regra das colunas só vale para `.prose`). */
+html[data-colunas='2'] .chapter-body > *, html[data-colunas='2'] .gloss-list > .gloss-item { content-visibility: visible; }
 
 /* ---------- Pé do capítulo ---------- */
 .cap-nav { display: flex; justify-content: space-between; gap: 1rem; margin-top: 2.5rem; padding-top: 1.2rem; border-top: 1px solid var(--rule); }
