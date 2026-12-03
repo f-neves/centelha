@@ -42,8 +42,9 @@ mod browser {
     struct Editor {
         document: Document,
         tables: EditorTables,
-        /// As Raças como estão no arquivo (a descrição, os traços e a ordem
-        /// dos modificadores, que o `centelha-data` ainda não traz).
+        /// As Raças como estão no arquivo: a ordem do seletor e a dos
+        /// modificadores (o `centelha-data` guarda as Raças num mapa e os
+        /// Atributos de cada uma em ordem alfabética).
         races: Value,
         /// Os nomes dos Atributos por id.
         attr_names: Vec<(String, String)>,
@@ -301,9 +302,17 @@ mod browser {
             let r = races
                 .iter()
                 .find(|r| r.get("id").and_then(Value::as_str) == Some(current.as_str()));
+            // A descrição e os traços vêm do motor (`Ancestry`); a ordem dos
+            // modificadores, do arquivo (o `Ancestry` guarda os Atributos em
+            // ordem alfabética, e o site atual mostra na do arquivo).
+            let ancestry = self
+                .tables
+                .sheet_tables()
+                .ancestry_of(&Value::String(current.clone()));
             let html = r
-                .and_then(|r| {
-                    let description = r.get("descricao").and_then(Value::as_str).filter(|d| !d.is_empty())?;
+                .zip(ancestry)
+                .and_then(|(r, a)| {
+                    let description = a.description.as_deref().filter(|d| !d.is_empty())?;
                     let mut mods: Vec<String> = r
                         .get("atributos")
                         .and_then(Value::as_object)
@@ -342,15 +351,10 @@ mod browser {
                     } else {
                         format!("<span class=\"mods\">{}</span>. ", mods.join(" \u{b7} "))
                     };
-                    let traits: Vec<&str> = r
-                        .get("tracos")
-                        .and_then(Value::as_array)
-                        .map(|a| a.iter().filter_map(Value::as_str).collect())
-                        .unwrap_or_default();
-                    let traits = if traits.is_empty() {
+                    let traits = if a.traits.is_empty() {
                         String::new()
                     } else {
-                        format!(" <em>{}</em>", traits.join(" "))
+                        format!(" <em>{}</em>", a.traits.join(" "))
                     };
                     let bonuses: Vec<String> = r
                         .get("bonusCondicional")
