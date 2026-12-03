@@ -11,7 +11,7 @@
 
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
-import { detectBase, launch, listPages, serve } from './cdp.mjs';
+import { detectBase, horizontalOverflow, launch, listPages, serve } from './cdp.mjs';
 
 const args = process.argv.slice(2).filter((a) => !a.startsWith('--'));
 const overflow = process.argv.includes('--overflow');
@@ -65,10 +65,10 @@ if (overflow) {
   for (const r of pages) {
     await page.goto(url(r));
     await new Promise((ok) => setTimeout(ok, 200));
-    const w = await page.eval('({ doc: document.documentElement.scrollWidth, view: window.innerWidth })');
-    if (w.doc > w.view) {
+    const doc = await horizontalOverflow(page, 375);
+    if (doc) {
       bad++;
-      console.log(`ROLA  ${base}${r}: documento ${w.doc} px numa tela de ${w.view} px`);
+      console.log(`ROLA  ${base}${r}: documento ${doc} px numa tela de 375 px`);
     }
   }
   console.log(bad ? `${bad} de ${pages.length} páginas rolam na horizontal a 375 px` : `nenhuma das ${pages.length} páginas rola na horizontal a 375 px`);
