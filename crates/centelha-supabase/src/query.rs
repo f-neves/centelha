@@ -70,18 +70,7 @@ impl<R: Relation> Select<R> {
     /// embutida, `papel, mesa:mesas(id, nome)`). Os espaços fora de aspas
     /// saem, como no `supabase-js`.
     pub fn columns(mut self, columns: &str) -> Self {
-        let mut out = String::new();
-        let mut quoted = false;
-        for c in columns.chars() {
-            if c == '"' {
-                quoted = !quoted;
-            }
-            if c.is_whitespace() && !quoted {
-                continue;
-            }
-            out.push(c);
-        }
-        self.columns = Some(out);
+        self.columns = Some(clean_columns(columns));
         self
     }
 
@@ -95,19 +84,8 @@ impl<R: Relation> Select<R> {
     /// `coluna` em uma lista. O valor com vírgula ou parêntese vai entre
     /// aspas, como no `supabase-js`.
     pub fn is_in<V: ToString>(mut self, column: &str, values: impl IntoIterator<Item = V>) -> Self {
-        let list: Vec<String> = values
-            .into_iter()
-            .map(|v| {
-                let s = v.to_string();
-                if s.contains([',', '(', ')']) {
-                    format!("\"{s}\"")
-                } else {
-                    s
-                }
-            })
-            .collect();
         self.filters
-            .push((column.to_owned(), format!("in.({})", list.join(","))));
+            .push((column.to_owned(), format!("in.({})", in_list(values))));
         self
     }
 
@@ -182,6 +160,44 @@ fn build(config: &Config, query: &str, name: &str, bearer: &str, shape: Shape) -
         headers,
         body: None,
     }
+}
+
+/// As colunas como o `supabase-js` as manda: os espaços fora de aspas saem.
+pub(crate) fn clean_columns(columns: &str) -> String {
+    let mut out = String::new();
+    let mut quoted = false;
+    for c in columns.chars() {
+        if c == '"' {
+            quoted = !quoted;
+        }
+        if c.is_whitespace() && !quoted {
+            continue;
+        }
+        out.push(c);
+    }
+    out
+}
+
+/// A lista do filtro `in`: sem repetidos (o `new Set` do `postgrest-js`), e o
+/// valor com vírgula ou parêntese vai entre aspas.
+pub(crate) fn in_list<V: ToString>(values: impl IntoIterator<Item = V>) -> String {
+    let mut seen: Vec<String> = Vec::new();
+    for v in values {
+        let s = v.to_string();
+        if !seen.contains(&s) {
+            seen.push(s);
+        }
+    }
+    seen.into_iter()
+        .map(|s| {
+            if s.contains([',', '(', ')']) {
+                format!("\"{s}\"")
+            } else {
+                s
+            }
+        })
+        .collect::<Vec<_>>()
+        .join(",")
 }
 
 /// Os cabeçalhos de toda chamada: a chave `anon` e o portador (o token da

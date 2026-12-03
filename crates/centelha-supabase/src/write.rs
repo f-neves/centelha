@@ -6,9 +6,8 @@
 //!
 //! - **criar** (`ficha.astro:90-92`): `from('personagens').insert({ dono_id,
 //!   mesa_id, nome, conceito, ficha }).select('id').single()`: `POST
-//!   /rest/v1/personagens?select=id`, `Prefer: missing=default,
-//!   return=representation` (o `insert` acrescenta o primeiro, o `select` o
-//!   segundo), `Accept: application/vnd.pgrst.object+json` (o `single`),
+//!   /rest/v1/personagens?select=id`, `Prefer: return=representation` (o
+//!   `select`), `Accept: application/vnd.pgrst.object+json` (o `single`),
 //!   `Content-Type: application/json`;
 //! - **atualizar** (`ficha.astro:83`): `from('personagens').update({ nome,
 //!   conceito, ficha, atualizado_em }).eq('id', id)`: `PATCH
@@ -29,8 +28,8 @@
 use serde_json::{Map, Value};
 
 use crate::client::Client;
-use crate::http::{Method, Request, Transport, form_encode};
-use crate::query::auth_headers;
+use crate::http::{Request, Transport};
+use crate::mutation::Mutation;
 use crate::{Config, Error, Session};
 
 /// O nome do personagem como o site o tira da ficha: `ficha.nome ?? ficha.id?.nome`,
@@ -160,33 +159,18 @@ pub struct CharacterUpdate<'a> {
     pub updated_at: &'a str,
 }
 
-fn write_headers(
-    config: &Config,
-    session: &Session,
-    accept: &str,
-    prefer: Option<&str>,
-) -> Vec<(String, String)> {
-    let mut headers = auth_headers(config, session.access_token());
-    headers.push(("Accept".into(), accept.into()));
-    if let Some(p) = prefer {
-        headers.push(("Prefer".into(), p.into()));
-    }
-    headers.push(("Content-Type".into(), "application/json".into()));
-    headers
-}
-
-/// O corpo de um objeto, as chaves na ordem dada.
-fn body(fields: Vec<(&str, Value)>) -> String {
+/// O objeto de um corpo, as chaves na ordem dada.
+fn object(fields: Vec<(&str, Value)>) -> Value {
     let mut m = Map::new();
     for (k, v) in fields {
         m.insert(k.to_owned(), v);
     }
-    js_json(&Value::Object(m))
+    Value::Object(m)
 }
 
-/// O pedido que cria o personagem.
+/// O pedido que cria o personagem: `from('personagens').insert({...}).select('id').single()`.
 pub(crate) fn insert_request(config: &Config, session: &Session, c: &NewCharacter<'_>) -> Request {
-    let b = body(vec![
+    let values = object(vec![
         ("dono_id", Value::String(c.owner_id.to_owned())),
         (
             "mesa_id",
@@ -197,41 +181,27 @@ pub(crate) fn insert_request(config: &Config, session: &Session, c: &NewCharacte
         ("conceito", Value::String(character_concept(c.sheet))),
         ("ficha", c.sheet.clone()),
     ]);
-    Request {
-        method: Method::Post,
-        url: format!("{}?select=id", config.rest("personagens")),
-        headers: write_headers(
-            config,
-            session,
-            "application/vnd.pgrst.object+json",
-            Some("missing=default, return=representation"),
-        ),
-        body: Some(b),
-    }
+    Mutation::insert("personagens", values)
+        .select("id")
+        .single()
+        .request(config, session)
 }
 
-/// O pedido que atualiza o personagem.
+/// O pedido que atualiza o personagem: `from('personagens').update({...}).eq('id', id)`.
 pub(crate) fn update_request(
     config: &Config,
     session: &Session,
     c: &CharacterUpdate<'_>,
 ) -> Request {
-    let b = body(vec![
+    let values = object(vec![
         ("nome", Value::String(character_name(c.sheet))),
         ("conceito", Value::String(character_concept(c.sheet))),
         ("ficha", c.sheet.clone()),
         ("atualizado_em", Value::String(c.updated_at.to_owned())),
     ]);
-    Request {
-        method: Method::Patch,
-        url: format!(
-            "{}?id={}",
-            config.rest("personagens"),
-            form_encode(&format!("eq.{}", c.id))
-        ),
-        headers: write_headers(config, session, "application/json", None),
-        body: Some(b),
-    }
+    Mutation::update("personagens", values)
+        .eq("id", c.id)
+        .request(config, session)
 }
 
 impl<T: Transport> Client<T> {

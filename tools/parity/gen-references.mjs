@@ -51,6 +51,7 @@ import { buildSessionCases, loadAuthJs, loadStorageKeys, SESSION_ANON, SESSION_K
 import { buildRollerCases, loadRoller, ROLLER_SEED } from './roller.mjs';
 import { buildCardTextCases } from './card-text.mjs';
 import { buildPostgrestReadCases, loadPostgrestRead, READ_ANON, READ_TOKEN, READ_URL } from './postgrest-read.mjs';
+import { buildPostgrestWriteCases, loadPostgrest, WRITE_ANON, WRITE_TOKEN, WRITE_URL } from './postgrest-write.mjs';
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const OUT = path.join(REPO, 'tests', 'parity');
@@ -342,6 +343,8 @@ if (sessionCases.threw.length) throw new Error(`cenários da sessão que o auth-
 
 // ----- as leituras do PostgREST (o postgrest-js do site atual) -----
 const postgrestRead = await buildPostgrestReadCases({ postgrest: loadPostgrestRead(SRC) });
+// ----- as escritas do PostgREST (o postgrest-js do site atual) -----
+const postgrestWrite = await buildPostgrestWriteCases({ postgrest: loadPostgrest(SRC) });
 
 // ----- a formatação dos Efeitos e o custo da conjuração -----
 const artsCases = buildArtsCases({
@@ -591,6 +594,18 @@ write('postgrest-read.json', {
   cases: postgrestRead.cases,
 }, ['cases']);
 console.log(`${postgrestRead.cases.length} cenários das leituras do PostgREST`);
+write('postgrest-write.json', {
+  source,
+  note: 'cases: o postgrest-js do site atual (@supabase/postgrest-js, build CommonJS) com o fetch roteirizado; cada cenário é a chamada (table, verb, values, options e a cadeia chain de métodos, na ordem em que o site os chama) e a resposta (responses); '
+    + 'out.request: o método, a URL, os cabeçalhos (nomes em minúsculas, em ordem alfabética) e o corpo; out.result: data, count, status e o error (message e code; transport: o fetch falhou). '
+    + `O projeto é ${WRITE_URL} e a chave anon ${WRITE_ANON}, o token ${WRITE_TOKEN} (inventados). Montado por tools/parity/postgrest-write.mjs.`,
+  url: WRITE_URL,
+  anon: WRITE_ANON,
+  token: WRITE_TOKEN,
+  counts: { cases: postgrestWrite.cases.length },
+  cases: postgrestWrite.cases,
+}, ['cases']);
+console.log(`${postgrestWrite.cases.length} cenários das escritas do PostgREST`);
 write('sheet-editor.json', {
   source,
   note: 'As contas de src/lib/ficha-engine.ts, rodadas pelas funções internas do montarFicha num DOM falso '

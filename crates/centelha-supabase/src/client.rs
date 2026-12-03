@@ -32,6 +32,17 @@ impl<T: Transport> Client<T> {
         self.transport.send(request).await
     }
 
+    /// Faz a escrita (`insert`, `upsert`, `update` ou `delete`) com a sessão do
+    /// usuário. A escrita não se repete: uma falha no meio vira o erro.
+    pub async fn write(
+        &self,
+        session: &Session,
+        mutation: &crate::Mutation,
+    ) -> Result<crate::Written, Error> {
+        let r = self.send(mutation.request(&self.config, session)).await?;
+        mutation.finish(&r)
+    }
+
     /// As linhas da leitura, com a sessão do usuário.
     pub async fn select<R: Relation>(
         &self,

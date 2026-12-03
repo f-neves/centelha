@@ -62,7 +62,7 @@ export async function buildPostgrestReadCases({ postgrest }) {
   add('site:personagem', { table: 'personagens', columns: '*', chain: [['eq', 'id', MID], ['maybeSingle']] });
   add('site:mesa', { table: 'mesas', columns: '*', chain: [['eq', 'id', MID], ['maybeSingle']] });
   add('site:meu-papel', { table: 'mesa_membros', columns: 'papel', chain: [['eq', 'mesa_id', MID], ['eq', 'user_id', UID], ['maybeSingle']] });
-  add('site:nomes', { table: 'profiles', columns: 'id, nome', chain: [['in', 'id', [UID, MID]]] });
+  add('site:nomes', { table: 'profiles', columns: 'id, nome', chain: [['in', 'id', [UID, MID, UID]]] });
   add('site:membros', { table: 'mesa_membros', columns: 'papel, user_id', chain: [['eq', 'mesa_id', MID]] });
   add('site:fichas-da-mesa', { table: 'personagens', columns: 'dono_id, vaga', chain: [['eq', 'mesa_id', MID]] });
   add('site:migracoes', { table: 'migracoes', columns: '*', chain: [['order', 'numero', { ascending: false }], ['limit', 5]] });
@@ -70,9 +70,10 @@ export async function buildPostgrestReadCases({ postgrest }) {
   add('forma:sem-colunas', { table: 'mesas', columns: undefined, chain: [] });
   add('forma:colunas-com-espaco', { table: 'mesas', columns: ' id , nome , "a b" ', chain: [] });
   add('forma:colunas-vazias', { table: 'mesas', columns: '', chain: [] });
+  add('forma:em-lista-so-repetidos', { table: 'profiles', columns: 'id', chain: [['in', 'id', ['x', 'x', 'x']]] });
   add('forma:um-filtro', { table: 'mesas', columns: '*', chain: [['eq', 'id', MID]] });
   add('forma:filtros-na-ordem', { table: 'mesas', columns: 'id', chain: [['eq', 'b', 2], ['eq', 'a', 1]] });
-  add('forma:em-lista-com-reservados', { table: 'profiles', columns: 'id', chain: [['in', 'id', ['a', 'b', 'c,d', 'e(f)', 'g"h', ' i ']]] });
+  add('forma:em-lista-com-reservados', { table: 'profiles', columns: 'id', chain: [['in', 'id', ['a', 'b', 'a', 'c,d', 'e(f)', 'g"h', ' i ']]] });
   add('forma:em-lista-vazia', { table: 'profiles', columns: 'id', chain: [['in', 'id', []]] });
   add('forma:ordem-dupla', { table: 'mesa_membros', columns: '*', chain: [['order', 'entrou_em', { ascending: false }], ['order', 'mesa_id', { ascending: true }]] });
   add('forma:ordem-e-limite', { table: 'mesa_membros', columns: '*', chain: [['order', 'entrou_em'], ['limit', 5]] });
