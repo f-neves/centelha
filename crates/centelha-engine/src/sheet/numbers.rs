@@ -15,6 +15,7 @@ use super::value::{
     spread_into, strict_eq, to_js_string, to_number, truthy,
 };
 use crate::creature::{Soak, lifted_weight, spark_in_roll};
+use crate::dice::{Pool, pool};
 use crate::js;
 
 /// O que está numa mão.
@@ -560,9 +561,8 @@ fn hand_set_with(t: &SheetTables, s: &Value, cj: &Value, armor_penalty: f64) -> 
     let atk = with_strength_requirement(&raw_attack, strength);
     let a = Some(&atk);
     let skill = skill_of(a);
-    let sum = roll_attribute(get(a, "pericia"), at) + skill;
-    let dice = (sum / 2.0).floor();
-    let roll_bonus = if sum % 2.0 == 1.0 { 2.0 } else { 0.0 };
+    let attack_pool = pool(roll_attribute(get(a, "pericia"), at), skill);
+    let (dice, roll_bonus) = (attack_pool.dice, attack_pool.bonus);
     let flat = num_or0(get(a, "acerto")) + spark_in_roll(c, skill) - armor_penalty;
     let ranged = includes(or(get(a, "tags"), None), "distância");
     let fm = t.rules.derived.strength_damage;
@@ -615,7 +615,7 @@ fn hand_set_with(t: &SheetTables, s: &Value, cj: &Value, armor_penalty: f64) -> 
         let w = with_strength_requirement(off.weapon.as_ref().unwrap_or(&Value::Null), strength);
         let wi = Some(&w);
         let skill_i = skill_of(wi);
-        let sum_i = roll_attribute(get(wi, "pericia"), at) + skill_i;
+        let off_pool = pool(roll_attribute(get(wi, "pericia"), at), skill_i);
         let ranged_i = includes(or(get(wi, "tags"), None), "distância");
         let cap_fi = capped(wi);
         let mult_i = if ranged_i {
@@ -625,8 +625,8 @@ fn hand_set_with(t: &SheetTables, s: &Value, cj: &Value, armor_penalty: f64) -> 
         };
         Some(DualWield {
             main_bonus: versions[0].bonus,
-            off_dice: (sum_i / 2.0).floor(),
-            off_roll_bonus: if sum_i % 2.0 == 1.0 { 2.0 } else { 0.0 },
+            off_dice: off_pool.dice,
+            off_roll_bonus: off_pool.bonus,
             off_flat: num_or0(get(wi, "acerto")) + spark_in_roll(c, skill_i) - armor_penalty,
             off_die: get(wi, "dado").cloned(),
             off_bonus: num_or0(get(wi, "danoBonus")) + cap_fi * mult_i + c,
@@ -1199,14 +1199,6 @@ fn combat_summary_with(
     }
 }
 
-fn pool(attribute: f64, skill: f64) -> (f64, f64) {
-    let sum = attribute + skill;
-    (
-        (sum / 2.0).floor(),
-        if sum % 2.0 == 1.0 { 2.0 } else { 0.0 },
-    )
-}
-
 /// `resumoFicha`: tudo o que o mestre vê de um personagem.
 pub fn sheet_summary(t: &SheetTables, sheet: &Value) -> SheetSummary {
     sheet_summary_read(t, &for_reading(&t.catalog, sheet))
@@ -1226,7 +1218,7 @@ pub fn sheet_summary_read(t: &SheetTables, s: &Value) -> SheetSummary {
     let arm = stack_armor(&armors);
     let combat = combat_summary_with(t, s, nums.clone(), &armors);
     let passive = |id: &'static str, name: &'static str, a: f64, h: f64| {
-        let (dice, bonus) = pool(a, h);
+        let Pool { dice, bonus, .. } = pool(a, h);
         Passive {
             id,
             name,

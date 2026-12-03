@@ -153,3 +153,245 @@ pub fn roll_expr(expr: &str, extra_dice: f64, extra_flat: f64, rng: &mut Mulberr
         total,
     }
 }
+
+// ------------------------------------------------------------ o rolador
+
+/// O pool de dados de uma jogada (`pool` de `motor.ts`): `[(Atributo +
+/// Habilidade) ÷ 2]` dados, mais 2 se a soma for ímpar.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Pool {
+    pub dice: f64,
+    /// 0 ou 2.
+    pub bonus: f64,
+    /// O Atributo mais a Habilidade.
+    pub sum: f64,
+}
+
+/// `pool(atributo, habilidade)`. O `+2` vem só quando o resto da soma por 2 é
+/// exatamente 1 (`soma % 2 === 1`, como o `motor.ts`), então uma soma negativa
+/// não o recebe.
+pub fn pool(attribute: f64, skill: f64) -> Pool {
+    let sum = attribute + skill;
+    Pool {
+        dice: (sum / 2.0).floor(),
+        bonus: if sum % 2.0 == 1.0 { 2.0 } else { 0.0 },
+        sum,
+    }
+}
+
+/// O mais de dados que o rolador rola numa lista (os do pool, os da Especialidade
+/// ou os do Bônus). O site atual não tem limite: um número enorme trava a aba
+/// (ou dá `RangeError` acima de 2^32 - 1); aqui vira [`RollError::TooManyDice`].
+pub const MAX_DICE: f64 = 100_000.0;
+
+/// Por que o rolador não rolou.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum RollError {
+    /// Uma lista de dados passaria de [`MAX_DICE`].
+    TooManyDice(f64),
+}
+
+/// `parseInt(texto)` do JavaScript (base 10, ou 16 com o prefixo `0x`): os
+/// espaços do começo caem, o sinal vale, e para no primeiro caractere que não é
+/// algarismo. Sem algarismo nenhum dá `NaN`.
+fn parse_int(text: &str) -> f64 {
+    let t = text.trim_start_matches(is_js_space);
+    let (negative, t) = match t.as_bytes().first() {
+        Some(b'-') => (true, &t[1..]),
+        Some(b'+') => (false, &t[1..]),
+        _ => (false, t),
+    };
+    let (radix, t) = match t.get(..2) {
+        Some("0x" | "0X") => (16, &t[2..]),
+        _ => (10, t),
+    };
+    let digits: String = t.chars().take_while(|c| c.is_digit(radix)).collect();
+    if digits.is_empty() {
+        return f64::NAN;
+    }
+    let v = if radix == 10 {
+        digits.parse::<f64>().unwrap_or(f64::NAN)
+    } else {
+        digits.chars().fold(0.0, |a, c| {
+            a * 16.0 + f64::from(c.to_digit(16).unwrap_or(0))
+        })
+    };
+    if negative { -v } else { v }
+}
+
+/// O número de um campo do rolador (`num` de `RoladorDados.astro`):
+/// `Math.max(0, parseInt(texto || '0') || 0)`. O que não é número vale 0, e
+/// o negativo também; a fração cai (`3.7` vale 3).
+pub fn field_number(text: &str) -> f64 {
+    let v = parse_int(if text.is_empty() { "0" } else { text });
+    js::max(0.0, js::or_zero(v))
+}
+
+/// O Alvo do rolador: sem Alvo quando o campo está vazio, e `num` do texto
+/// quando não está (um `0` escrito é o Alvo 0).
+pub fn target_field(text: &str) -> Option<f64> {
+    if text.is_empty() {
+        None
+    } else {
+        Some(field_number(text))
+    }
+}
+
+/// O campo Bônus do rolador lido: quantos d6 e o fixo.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct RollBonus {
+    pub dice: f64,
+    pub flat: f64,
+}
+
+/// `parseBonus` de `RoladorDados.astro`: sem os espaços e em minúsculas, cada
+/// `([+-]?)(\d*)d6?` conta dados (o número antes do `d`, ou 1; o sinal do dado
+/// é ignorado, então `-1d6` soma um dado; `d`, `2d` e `d6` valem todos), e o
+/// fixo é a soma dos `[+-]?\d+` que sobram. Não é o [`DiceExpr::parse`], que
+/// exige o `6` e lê o sinal.
+pub fn parse_roll_bonus(text: &str) -> RollBonus {
+    if text.is_empty() {
+        return RollBonus {
+            dice: 0.0,
+            flat: 0.0,
+        };
+    }
+    // só o `D` importa na minúscula; o `\s` do JavaScript sai antes de tudo
+    let s: Vec<char> = text
+        .chars()
+        .filter(|c| !is_js_space(*c))
+        .map(|c| if c == 'D' { 'd' } else { c })
+        .collect();
+    let mut dice = 0.0;
+    let mut rest = String::with_capacity(s.len());
+    let mut i = 0;
+    while i < s.len() {
+        let start = i + usize::from(matches!(s[i], '+' | '-'));
+        let mut j = start;
+        while j < s.len() && s[j].is_ascii_digit() {
+            j += 1;
+        }
+        if j < s.len() && s[j] == 'd' {
+            dice += if j == start {
+                1.0
+            } else {
+                digits_value(&s[start..j])
+            };
+            rest.push('+');
+            i = j + 1 + usize::from(j + 1 < s.len() && s[j + 1] == '6');
+        } else {
+            rest.push(s[i]);
+            i += 1;
+        }
+    }
+    let t: Vec<char> = rest.chars().collect();
+    let mut flat = 0.0;
+    let mut i = 0;
+    while i < t.len() {
+        let start = i + usize::from(matches!(t[i], '+' | '-'));
+        let mut j = start;
+        while j < t.len() && t[j].is_ascii_digit() {
+            j += 1;
+        }
+        if j > start {
+            let v = digits_value(&t[start..j]);
+            flat += if t[i] == '-' { -v } else { v };
+            i = j;
+        } else {
+            i += 1;
+        }
+    }
+    RollBonus { dice, flat }
+}
+
+/// O que a rolagem disse do Alvo.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct CheckOutcome {
+    pub target: f64,
+    /// `total > alvo`.
+    pub success: bool,
+    /// `floor((total - alvo) / 6)` no sucesso, 0 na falha.
+    pub margins: f64,
+}
+
+/// Uma rolagem do rolador (o clique em "Rolar" de `RoladorDados.astro`).
+#[derive(Debug, Clone, PartialEq)]
+pub struct CheckRoll {
+    pub pool: Pool,
+    /// A Especialidade que vale: a escrita, no máximo o número de dados do pool.
+    pub specialty: f64,
+    /// As faces dos dados principais, na ordem em que saíram (pool mais Especialidade).
+    pub rolls: Vec<f64>,
+    /// Os índices de `rolls` descartados (os menores, e no empate o de menor
+    /// índice), em ordem crescente.
+    pub dropped: Vec<usize>,
+    pub bonus: RollBonus,
+    /// As faces dos dados do Bônus.
+    pub bonus_rolls: Vec<f64>,
+    pub total: f64,
+    /// Só quando houve Alvo.
+    pub outcome: Option<CheckOutcome>,
+}
+
+fn roll_list(count: f64, rng: &mut Mulberry32) -> Result<Vec<f64>, RollError> {
+    if count > MAX_DICE {
+        return Err(RollError::TooManyDice(count));
+    }
+    Ok((0..js::array_length(count)).map(|_| d6(rng)).collect())
+}
+
+/// O clique em "Rolar": o pool de `attribute` e `skill`, mais `specialty` dados
+/// dos quais descarta os menores, mais o campo Bônus (`bonus`, o texto), contra
+/// o Alvo (`target`). Os números chegam como o [`field_number`] os dá. Os dados
+/// saem na ordem do site: os principais e, depois, os do Bônus.
+pub fn roll_check(
+    attribute: f64,
+    skill: f64,
+    specialty: f64,
+    bonus: &str,
+    target: Option<f64>,
+    rng: &mut Mulberry32,
+) -> Result<CheckRoll, RollError> {
+    let p = pool(attribute, skill);
+    let spec = js::min(specialty, p.dice); // não descarta mais que rola
+    let rolls = roll_list(p.dice + spec, rng)?;
+    // a ordenação estável do JavaScript: no empate, o de menor índice cai primeiro
+    let mut order: Vec<usize> = (0..rolls.len()).collect();
+    order.sort_by(|a, b| rolls[*a].total_cmp(&rolls[*b]));
+    let mut dropped: Vec<usize> = order.into_iter().take(js::array_length(spec)).collect();
+    dropped.sort_unstable();
+    let mut is_dropped = vec![false; rolls.len()];
+    for i in &dropped {
+        is_dropped[*i] = true;
+    }
+    let kept = rolls
+        .iter()
+        .zip(&is_dropped)
+        .filter(|(_, d)| !**d)
+        .fold(0.0, |a, (v, _)| a + v);
+    let b = parse_roll_bonus(bonus);
+    let bonus_rolls = roll_list(b.dice, rng)?;
+    let total = kept + p.bonus + bonus_rolls.iter().fold(0.0, |a, v| a + v) + b.flat;
+    let outcome = target.map(|t| {
+        let success = total > t;
+        CheckOutcome {
+            target: t,
+            success,
+            margins: if success {
+                ((total - t) / 6.0).floor()
+            } else {
+                0.0
+            },
+        }
+    });
+    Ok(CheckRoll {
+        pool: p,
+        specialty: spec,
+        rolls,
+        dropped,
+        bonus: b,
+        bonus_rolls,
+        total,
+        outcome,
+    })
+}
