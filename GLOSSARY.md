@@ -251,7 +251,7 @@ No `grid` do Efeito: forma `shape`, âncora `anchor`, gatilho `trigger`, alvo `t
 |---|---|---|---|
 | card do bestiário | `bestiary_card` | massa da conta (do card) | `card_mass` |
 | tabelas do card | `CardTables` | pool com a penalidade | `pool_with_penalty` |
-| entrada da forma | `form_entry` | modificador da Aparência do card | `card_appearance_mod` |
+| entrada da forma | `form_entry` | | |
 | linha de PV na zona (de transição) | `hp_line_in_zone`, `HpLineInZone` | escala de Força de Vontade | `willpower_scale` |
 | zona / PV da linha de cima / de baixo | `zone_kg` / `hp_above` / `hp_below` | degrau (de uma escala) | `ScaleStep` |
 | provisório | `provisional` | escala de Centelha | `spark_scale` |
@@ -329,4 +329,13 @@ No `grid` do Efeito: forma `shape`, âncora `anchor`, gatilho `trigger`, alvo `t
 | papel da peça nas mãos (nada, mão hábil, mão inábil) | `HandRole` (`None`, `Main`, `Off`) | marcar uso | `mark_hand_use` |
 | ataque duplo (uma arma em cada mão; ver `dual_wield`) | `DualAttack` | peça do arsenal para uma referência | `piece_for` |
 | campo de edição da peça | `EditField` | sincronizar as mãos (aqui `slot` é a mão da ficha, não a vaga do banco) | `sync_slots` |
+
+## Imagens do carrossel do bestiário (acréscimo de 03/12, tarefa 027 do Backend)
+
+| Português | Inglês | Português | Inglês |
+|---|---|---|---|
+| índice das imagens do bestiário | `BestiaryImages` | imagem de uma criatura | `CreatureImage` |
+| imagens de uma criatura (o `imagensDe`) | `images_of` / `CreatureImages` | miniatura | `thumbnail` |
+| sexo da imagem (homem, mulher) | `ImageSex` (`Man`, `Woman`) | legenda | `caption` |
+| estilo (padrão) | `style` (`DEFAULT_STYLE`) | máximo do carrossel | `MAX_CAROUSEL` |
 
