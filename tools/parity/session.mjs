@@ -303,6 +303,14 @@ export async function buildSessionCases({ authJs, supabaseJs, semeadoDe }) {
     stored: stored({ expires_at: SESSION_NOW_S + 10 }),
     steps: [{ ...getStep([ok(tokenBody())]), during: { set: stored({ expires_at: SESSION_NOW_S + 5, access_token: 'outro-acesso' }) } }],
   });
+  add('guarda:recusa-e-outra-aba-renovou', {
+    stored: stored({ expires_at: SESSION_NOW_S - 100 }),
+    steps: [{ ...getStep([fail(400, { code: 400, msg: 'x' })]), during: { set: stored({ refresh_token: 'renova-da-outra-aba', access_token: 'acesso-da-outra-aba', expires_at: SESSION_NOW_S + 3000 }) } }],
+  });
+  add('guarda:recusa-e-outra-aba-gravou-vencida', {
+    stored: stored({ expires_at: SESSION_NOW_S - 100 }),
+    steps: [{ ...getStep([fail(400, { code: 400, msg: 'x' })]), during: { set: stored({ refresh_token: 'renova-da-outra-aba', access_token: 'acesso-da-outra-aba', expires_at: SESSION_NOW_S - 50 }) } }],
+  });
   add('guarda:recusa-e-outra-aba-saiu', {
     stored: stored({ expires_at: SESSION_NOW_S + 30 }),
     steps: [{ ...getStep([fail(400, { code: 400, msg: 'x' })]), during: { delete: true } }],
@@ -351,6 +359,11 @@ export async function buildSessionCases({ authJs, supabaseJs, semeadoDe }) {
   add('url:expires_in-com-lixo-depois', { steps: [{ op: 'url', href: esc('access_token=a&expires_in=3600abc&refresh_token=r&token_type=bearer'), responses: [userOk] }] });
   add('url:expires_in-negativo', { steps: [{ op: 'url', href: esc('access_token=a&expires_in=-5&refresh_token=r&token_type=bearer'), responses: [userOk] }] });
   add('url:expires_in-espaco', { steps: [{ op: 'url', href: esc('access_token=a&expires_in=%203600&refresh_token=r&token_type=bearer'), responses: [userOk] }] });
+  const ok4 = 'access_token=a&expires_in=3600&refresh_token=r&token_type=bearer';
+  add('url:expires_at-vazio', { steps: [{ op: 'url', href: esc(`${ok4}&expires_at=`), responses: [userOk] }] });
+  add('url:expires_at-vazio:com-sessao-guardada', { stored: stored(), steps: [{ op: 'url', href: esc(`${ok4}&expires_at=`), responses: [userOk] }] });
+  add('url:expires_at-zero', { steps: [{ op: 'url', href: esc(`${ok4}&expires_at=0`), responses: [userOk] }] });
+  add('url:expires_at-espaco', { steps: [{ op: 'url', href: esc(`${ok4}&expires_at=%20`), responses: [userOk] }] });
   add('url:depois-de-renovar', { stored: stored({ expires_at: SESSION_NOW_S + 10 }), steps: [{ op: 'url', href: base + hash(cb), responses: [userOk, ok(tokenBody())] }] });
   // 8) sair
   const out = {
@@ -400,7 +413,7 @@ export async function buildSessionCases({ authJs, supabaseJs, semeadoDe }) {
 
   // 10) a chave do armazenamento, pelo supabase-js
   const keys = [];
-  for (const url of ['https://abcd.supabase.co', 'https://abcd.supabase.co/', 'https://xyzxyzxyz.supabase.co', 'http://localhost:54321', 'https://a.b.c.d.exemplo.invalid',
+  for (const url of ['https://abcd.exemplo.invalid', 'https://abcd.exemplo.invalid/', 'https://xyzxyzxyz.exemplo.invalid', 'http://localhost:54321', 'https://a.b.c.d.exemplo.invalid',
     'https://meu-projeto.exemplo.invalid:8443/base', 'http://127.0.0.1:54321', 'https://UPPER.exemplo.invalid', 'https://abcd.exemplo.invalid/rest/v1']) {
     try {
       const c = supabaseJs.createClient(url, 'sb_publishable_exemplo-de-teste', { auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false } });

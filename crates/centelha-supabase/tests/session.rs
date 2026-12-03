@@ -302,4 +302,11 @@ fn no_secret_is_printed() {
         !shown.contains("segredo") && !shown.contains(ANON),
         "{shown}"
     );
+    // o armazenamento com a sessão dentro também não mostra o token
+    let shown = format!("{:?}", storage.0);
+    assert!(
+        !shown.contains("segredo") && !shown.contains("access_token"),
+        "{shown}"
+    );
+    assert!(shown.contains("keys"), "{shown}");
 }

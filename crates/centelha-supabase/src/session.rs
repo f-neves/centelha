@@ -67,9 +67,18 @@ pub trait SessionStorage {
 }
 
 /// Um armazenamento em memória (testes e programas nativos).
-#[derive(Debug, Default)]
+#[derive(Default)]
 pub struct MemoryStorage {
     items: RefCell<BTreeMap<String, String>>,
+}
+
+/// O `Debug` só conta as chaves: os valores guardados são os tokens.
+impl std::fmt::Debug for MemoryStorage {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("MemoryStorage")
+            .field("keys", &self.items.borrow().len())
+            .finish()
+    }
 }
 
 impl MemoryStorage {
@@ -572,10 +581,7 @@ impl<S: SessionStorage> Auth<S> {
         let Some(refresh_token) = current.refresh_token().map(str::to_owned) else {
             return Err(NoSession::Refused);
         };
-        match self
-            .refresh(client, &key, &current, &refresh_token, now_ms)
-            .await
-        {
+        match self.refresh(client, &key, &refresh_token, now_ms).await {
             Ok(renewed) => Ok(renewed),
             Err(why) => {
                 // o token de acesso ainda vale: a sessão (que continua guardada) segue valendo
@@ -594,7 +600,6 @@ impl<S: SessionStorage> Auth<S> {
         &self,
         client: &Client<T>,
         key: &str,
-        current: &StoredSession,
         refresh_token: &str,
         now_ms: i64,
     ) -> Result<StoredSession, NoSession> {
@@ -631,8 +636,16 @@ impl<S: SessionStorage> Auth<S> {
             }
             Err(failure) => {
                 let retryable = failure == Failure::Retryable;
-                if !retryable && !access_token_still_valid(current, now_ms) {
-                    self.remove(key);
+                // quem decide se a sessão acabou é a que está guardada **agora**
+                // (o `storedNow` do `auth-js`): se outra chamada ou outra aba
+                // gravou uma sessão nova enquanto este pedido ia e voltava, ela
+                // vale, e não se apaga. Sem trava entre as duas chamadas, é isto
+                // que impede a recusa mais lenta de apagar a sessão da mais rápida.
+                if !retryable {
+                    let valid_now = matches!(self.read(key), Stored::Valid(s) if access_token_still_valid(&s, now_ms));
+                    if !valid_now {
+                        self.remove(key);
+                    }
                 }
                 *self.cooldown.borrow_mut() = Some(Cooldown {
                     refresh_token: refresh_token.to_owned(),
