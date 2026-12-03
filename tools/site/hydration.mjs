@@ -561,19 +561,10 @@ async function checkCards(page, rel) {
     if (await page.eval("!!document.querySelector('.ref-pop')")) break;
     await new Promise((ok) => setTimeout(ok, 100));
   }
-  // Se o foco devolvido reabrir o cartão depois do Esc (com as outras abas,
-  // isso pode passar de 1 s), o Esc seguinte o fecha: até três vezes.
-  let closed = false;
-  for (let k = 0; k < 3 && !closed; k++) {
-    for (const type of ['keyDown', 'keyUp']) {
-      await page.send('Input.dispatchKeyEvent', { type, key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
-    }
-    closed = (await popIs(null)) && !(await (async () => {
-      await new Promise((ok) => setTimeout(ok, 300));
-      return page.eval("!!document.querySelector('.ref-pop')");
-    })());
+  for (const type of ['keyDown', 'keyUp']) {
+    await page.send('Input.dispatchKeyEvent', { type, key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
   }
-  if (!closed) problems.push('Esc não fechou o cartão depois do diálogo');
+  if (!(await popIs(null))) problems.push('Esc não fechou o cartão depois do diálogo');
   return problems;
 }
 
