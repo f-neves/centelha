@@ -420,10 +420,8 @@ pub fn ArtsRulesPage(base: String, data: RulesData) -> impl IntoView {
                 " de Luz e Sombra, que vaza para fora do volume comprado e muda a luz do lugar sem causar o efeito."
             </li>
             <li>
-                <strong>"Os 46 Efeitos que ainda declaram Área precisam de molde."</strong>
-                " A Área ficou sem dono quando o chão passou a se comprar por forma e o improviso passou a comprar a base com o Volume: ela só segue na tabela acima porque esses Efeitos ainda a usam. Cada um precisa do molde que lhe cabe, e isso é julgamento de Efeito, um a um. O "
-                <strong>"Parar"</strong>
-                " já tem o molde dele (a Explosão). A troca da Área pelos moldes está em andamento; o grau de partida de cada Efeito depende de decisão pendente. Dez deles nem chão medem, medem corpo, e deveriam usar Volume (Lascas, Onda, Maremoto, Sopro do Norte, Tromba, Sarçal, Erguer a Montanha, Clarão Cegante, Aurora, Escudo de Força). A Aura chama de "
+                <strong>"Nove Efeitos ainda declaram Área."</strong>
+                " Os sete sem forma (Empurrão Elemental, Onde É Embaixo, Eco do Lugar, Dissipar, Sentir o Ermo, Legião e Hoste) esperam decisão própria, e o Inverno e o Semear o Ermo, que cobrem a arena inteira, ficam como estão. A Área só segue na tabela acima por causa deles. A Aura chama de "
                 <strong>"Volume"</strong>
                 " um parâmetro que é raio, e a escala própria da " <strong>"Neblina"</strong>
                 " (125 m³ no topo) precisa ser reconciliada com o gás da tabela acima (64 m³)."
