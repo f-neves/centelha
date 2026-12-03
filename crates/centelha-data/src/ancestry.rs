@@ -1,8 +1,10 @@
 //! As Raças: `content/data/racas.json`.
 //!
-//! Primeira versão: os campos que os números da ficha do jogador leem (o
-//! Tamanho, a faixa de massa, a fração do deslocamento, os bônus condicionais e
-//! os Atributos raciais), mais o id e o nome. A prosa é ignorada.
+//! Os campos que os números da ficha do jogador leem (o Tamanho, a faixa de
+//! massa, a fração do deslocamento, os bônus condicionais e os Atributos
+//! raciais), mais o id, o nome e a prosa que a ficha mostra na linha da Raça (a
+//! descrição e os traços). Os outros campos do arquivo (`aparenciaUniversal`,
+//! `longevidade`) ainda são ignorados.
 
 use std::collections::BTreeMap;
 
@@ -28,6 +30,12 @@ pub struct Ancestry {
     pub attributes: BTreeMap<String, f64>,
     #[serde(rename = "aparenciaMod", default)]
     pub appearance_mod: Option<f64>,
+    /// `descricao`: o parágrafo da Raça.
+    #[serde(rename = "descricao", default)]
+    pub description: Option<String>,
+    /// `tracos`: os traços da Raça, um texto cada, na ordem do arquivo.
+    #[serde(rename = "tracos", default)]
+    pub traits: Vec<String>,
     /// A faixa de massa da Raça, em kg (a massa padrão é o meio dela).
     #[serde(rename = "massaKg", default)]
     pub mass_kg: Option<[f64; 2]>,

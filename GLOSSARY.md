@@ -368,3 +368,14 @@ No `grid` do Efeito: forma `shape`, âncora `anchor`, gatilho `trigger`, alvo `t
 | personagem novo (a linha a inserir) | `NewCharacter` | mudança do personagem | `CharacterUpdate` |
 | `atualizado_em` | `updated_at` | `mesa_id` (na linha do personagem) | `table_id` |
 | ficha na forma gravada | `for_saving` | ficha na forma de leitura | `for_reading` |
+
+## Árvore das Técnicas e índice dos fixados (acréscimo de 03/12, tarefas 016 e 016b do Frontend)
+
+| Português | Inglês | Português | Inglês |
+|---|---|---|---|
+| árvore de Técnicas (de uma Proeza) | `FeatTree` (ilha), `feat_tree` | nó da árvore | `TreeNode` |
+| painel do nó | `tree_panel`, `panel_badges` | Técnica na lista da Proeza | `TechItem` |
+| etiqueta (Nível, XP, custo, modificador, Rascunho) | `badge` (`badges`) | nome da faixa de poder da Técnica (Tocado a Semideus; o número é `level` e a Centelha é `spark`) | `TIER_NAMES` (`tier` só em nome local; `banda` é só a classe CSS do selo de Nível) |
+| índice dos fixados (`ref-index.json`) | `RefEntry` | ignorar na busca | `data-pagefind-ignore` |
+
+As classes CSS `arv-*`, `cam-*` e `tec-*` ficam em português por paridade com o site atual; não são identificadores do Rust.
