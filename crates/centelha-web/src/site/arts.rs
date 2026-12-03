@@ -104,7 +104,11 @@ pub fn shape_of(name: &str) -> Option<&'static str> {
 
 fn param_row(p: &EffectParameter, art_id: &str) -> ParamRow {
     let note = p.note.clone().filter(|n| !n.is_empty());
+    // Com molde, a nota já é o valor (`parameter_value`): a linha pequena
+    // some, como no site atual (`!p.molde` nas duas condições).
+    let has_mold = p.mold.as_deref().is_some_and(|m| !m.is_empty());
     let detail = match (p.kind, note) {
+        _ if has_mold => None,
         (ParameterKind::Replaces, Some(_)) => Some(scale_text(p)),
         (ParameterKind::Replaces, None) => None,
         (_, note) => note,
@@ -257,6 +261,41 @@ mod tests {
         assert_eq!(shape_of("Área (diâmetro)"), Some("area"));
         assert_eq!(shape_of("Volume"), Some("volume"));
         assert_eq!(shape_of("Alcance"), None);
+    }
+
+    /// Com molde, a nota vira o valor e a linha pequena (`ef-p-esc`) some,
+    /// no padrão e no que substitui; sem molde, a nota continua embaixo.
+    #[test]
+    fn a_mold_takes_the_note_out_of_the_small_line() {
+        let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../content");
+        let effects = centelha_data::load_effects(&dir).expect("efeitos");
+        let param = |effect: &str| {
+            effects
+                .iter()
+                .find(|e| e.id == effect)
+                .and_then(|e| e.parameters.iter().find(|p| p.name.starts_with("Área")))
+                .expect("parâmetro de Área")
+        };
+        for effect in ["chao-traicoeiro", "terremoto"] {
+            let p = param(effect);
+            assert!(p.mold.is_some(), "{effect} tem molde");
+            let row = param_row(p, "terra");
+            assert_eq!(row.detail, None, "{effect}");
+            assert_eq!(Some(row.value.as_str()), p.note.as_deref(), "{effect}");
+        }
+        let mut molded = 0;
+        for e in &effects {
+            for p in &e.parameters {
+                let row = param_row(p, "terra");
+                if p.mold.as_deref().is_some_and(|m| !m.is_empty()) {
+                    molded += 1;
+                    assert_eq!(row.detail, None, "{} {}", e.id, p.name);
+                } else if p.kind != ParameterKind::Replaces {
+                    assert_eq!(row.detail, p.note.clone().filter(|n| !n.is_empty()));
+                }
+            }
+        }
+        assert!(molded > 0);
     }
 
     /// O total de cartões e as âncoras, contra o build da bancada.
