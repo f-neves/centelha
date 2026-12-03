@@ -77,8 +77,19 @@ fn text(v: &Value) -> String {
 
 /// A escrita que o cenário descreve, com as chamadas na ordem dele.
 fn build(sc: &Value) -> Mutation {
-    let table = sc["table"].as_str().unwrap();
     let options = &sc["options"];
+    if let Some(name) = sc["rpc"].as_str() {
+        let mut m = Mutation::rpc(name, sc.get("args").cloned());
+        for step in sc["chain"].as_array().into_iter().flatten() {
+            let step = step.as_array().unwrap();
+            m = match step[0].as_str().unwrap() {
+                "select" => m.select(step.get(1).and_then(Value::as_str).unwrap_or("*")),
+                other => panic!("método {other}"),
+            };
+        }
+        return m;
+    }
+    let table = sc["table"].as_str().unwrap();
     let mut m = match sc["verb"].as_str().unwrap() {
         "insert" => Mutation::insert(table, sc["values"].clone()),
         "upsert" => Mutation::upsert(
@@ -234,4 +245,22 @@ fn the_default_of_the_database_only_matters_for_inserts_and_upserts() {
         .missing_default()
         .request(&cfg, &s);
     assert_eq!(ins.header("Prefer"), Some("missing=default"));
+}
+
+#[test]
+fn the_xp_box_reads_like_the_site() {
+    let r = reference();
+    let list = r["xpInput"].as_array().unwrap();
+    assert_eq!(list.len() as u64, r["counts"]["xpInput"].as_u64().unwrap());
+    for c in list {
+        let text = c["text"].as_str().unwrap();
+        let got = centelha_supabase::xp_from_input(text);
+        match &c["out"] {
+            Value::String(s) => assert_eq!(s, "Infinity", "{text:?}"),
+            v => assert_eq!(got.to_bits(), v.as_f64().unwrap().to_bits(), "{text:?}"),
+        }
+        if c["out"].is_string() {
+            assert_eq!(got, f64::INFINITY, "{text:?}");
+        }
+    }
 }
