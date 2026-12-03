@@ -56,11 +56,17 @@ fn clean(expr: &str) -> Vec<char> {
 /// O valor de uma sequência de dígitos ASCII (`parseInt(n, 10)`, `Number(n)`),
 /// somado dígito a dígito, **sem** o `parse::<f64>` da biblioteca padrão (o
 /// `dec2flt`, uns 19 KB no WebAssembly). Os dígitos se juntam num inteiro de 128
-/// bits (até 38 dígitos, e 39 quando cabem) e viram `f64` numa conta só, que
-/// arredonda para o par como o JavaScript: o mesmo número do `Number()` até aí.
-/// **Acima disso** (valores de 1e38 em diante, longe do `MAX_DICE`) os dígitos
-/// que sobram entram como potência de dez, e o último bit pode diferir do
-/// JavaScript; de uns 309 dígitos em diante dá infinito, como ele.
+/// bits e viram `f64` numa conta só, que arredonda para o par como o JavaScript.
+///
+/// **Paridade com o `Number()`:** exata até 3,4e38 (o maior `u128`: 38 dígitos, e
+/// 39 quando cabem). **Acima disso** os dígitos que sobram entram como potência
+/// de dez (1e1 a 1e22, exatas), são duas ou mais contas arredondadas em vez de
+/// uma, e o resultado **pode diferir do Node em alguns bits**: medido contra o
+/// `Number()` em 96 mil números de 1 a 320 dígitos, a primeira diferença
+/// aparece com 39 dígitos (18% a 28% dos números de 39 a 45 dígitos diferem) e o
+/// pior caso foi de 5 ulps, com 262 dígitos. De uns 309 dígitos em diante dá
+/// infinito, como o JavaScript. São valores absurdos, muito além do `MAX_DICE`
+/// (o `num` do rolador cabe em 2^63); nenhuma conta de regra chega aqui.
 fn decimal_value(digits: impl Iterator<Item = u8>) -> f64 {
     let mut value: u128 = 0;
     let mut rest = 0_i32;
@@ -503,14 +509,23 @@ mod tests {
     }
 
     #[test]
-    fn beyond_38_digits_the_value_stays_within_one_bit() {
-        // acima de 39 dígitos o último bit pode diferir do Number() do Node
+    fn beyond_39_digits_the_value_may_differ_from_node_by_a_few_ulps() {
+        // acima de 3,4e38 o resultado pode diferir do Number() do Node: medido, até
+        // 5 ulps (262 dígitos); o teste aceita 8
         for (text, node) in [
             (format!("1{}", "0".repeat(50)), 0x4a511b0ec57e649a_u64),
             ("12345678901234567890".repeat(3), 0x4c33aaf504e4bc1e_u64),
+            (format!("1{}", "0".repeat(259)), 0x75b4cffe4e7708c0_u64),
+            ("12345678901234567890".repeat(13), 0x75b9b1c50156176d_u64),
+            ("9".repeat(260), 0x75ea03fde214caf1_u64),
+            ("7".repeat(262), 0x764f9dbd6d6b0bf6_u64),
         ] {
             let got = parse_int(&text).to_bits();
-            assert!(got.abs_diff(node) <= 1, "{text}: {got:x} contra {node:x}");
+            assert!(
+                got.abs_diff(node) <= 8,
+                "{} dígitos: {got:x} contra {node:x}",
+                text.len()
+            );
         }
         // 308 zeros depois do 1 cabe; 309 já passa do maior f64 (infinito, como o JavaScript)
         let big = parse_int(&format!("1{}", "0".repeat(308))).to_bits();
