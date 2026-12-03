@@ -1,0 +1,10 @@
+{
+  "status": 409,
+  "headers": {},
+  "body": {
+    "code": "23503",
+    "details": "Key (mesa_id)=(00000000-0000-4000-8000-0000000000bb) is not present in table \"mesas\".",
+    "hint": null,
+    "message": "insert or update on table \"personagens\" violates foreign key constraint \"personagens_mesa_id_fkey\""
+  }
+}
