@@ -32,8 +32,10 @@
 //!
 //! - admin é só quem a `eh_admin` aprova, e qualquer falha é não admin
 //!   ([`Client::is_admin`], R22);
-//! - o crate não lê nem grava a sessão do navegador (R26): quem chama
-//!   entrega o token pronto.
+//! - a sessão é a que o `supabase-js` do site atual guarda no `localStorage`
+//!   (R26): [`Auth`] a lê, a renova e a grava no mesmo formato, por um
+//!   [`SessionStorage`] que quem usa entrega (o crate não toca no navegador);
+//!   sem sessão, não há acesso (R22). Ver [`session`](Auth).
 
 mod client;
 mod config;
@@ -41,6 +43,7 @@ mod error;
 mod http;
 mod query;
 mod rows;
+mod session;
 mod transport;
 mod write;
 
@@ -51,6 +54,11 @@ pub use http::{Method, Request, Response, Transport};
 pub use query::{Direction, PublicRelation, Relation, Select};
 pub use rows::{
     Character, CharacterStatus, MemberRole, Migration, PartyMember, Profile, Table, TableMember,
+};
+pub use session::{
+    Auth, EXPIRY_MARGIN_MS, MemoryStorage, NoSession, REFRESH_FAILURE_COOLDOWN_MS, SessionStorage,
+    SignOutError, Stored, StoredSession, UrlOutcome, has_expired, parse_stored, parse_url_params,
+    refresh_request, sign_out_request, storage_key, user_request,
 };
 #[cfg(target_arch = "wasm32")]
 pub use transport::FetchTransport;
