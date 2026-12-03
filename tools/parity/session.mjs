@@ -108,7 +108,7 @@ async function runScenario(authJs, sc) {
       if (retryable(r)) now += 10000;
       if (r.network) throw new TypeError('Failed to fetch');
       const text = r.text ?? JSON.stringify(r.json);
-      return new Response(r.status === 204 ? null : text, { status: r.status, headers: r.text ? {} : { 'content-type': 'application/json' } });
+      return new Response(r.status === 204 ? null : text, { status: r.status, headers: { ...(r.text ? {} : { 'content-type': 'application/json' }), ...(r.headers ?? {}) } });
     };
     const settle = () => new Promise((resolve) => setTimeout(resolve, 5));
     // a URL de entrada vale na criação do cliente
@@ -216,6 +216,7 @@ export async function buildSessionCases({ authJs, supabaseJs, semeadoDe }) {
     '522': html(522),
     '530': fail(530, { msg: 'x' }),
     '599': fail(599, { msg: 'x' }),
+    '200-texto': { status: 200, text: 'isto nao e json' },
     'rede': network,
   };
   for (const [n, r] of Object.entries(refusals)) {
@@ -223,6 +224,10 @@ export async function buildSessionCases({ authJs, supabaseJs, semeadoDe }) {
     // quando o servidor está fora, o auth-js tenta por 30 segundos (o relógio do cenário anda); o `perto` de 30 segundos só vale nas recusas
     if (!retryable(r)) add(`recusa:perto:${n}`, { stored: stored({ expires_at: SESSION_NOW_S + 30 }), steps: [getStep([r])] });
     add(`recusa:perto85:${n}`, { stored: stored({ expires_at: SESSION_NOW_S + 85 }), steps: [getStep([r])] });
+  }
+  // o instante exato do vencimento (o token vale até o último milissegundo)
+  for (const [n, ms] of [['no-instante', 0], ['um-ms-antes', -1], ['um-ms-depois', 1]]) {
+    add(`recusa:vence:${n}`, { stored: stored({ expires_at: SESSION_NOW_S }), steps: [{ ...getStep([fail(400, { code: 400, msg: 'x' })]), now: NOW + ms }] });
   }
   // 4) a tentativa não se repete: o mesmo token falhado dentro de 60 segundos não vai ao servidor de novo
   add('laco:falha-e-de-novo', {
@@ -244,6 +249,10 @@ export async function buildSessionCases({ authJs, supabaseJs, semeadoDe }) {
   add('laco:falha-sem-repetir-e-vencida', {
     stored: stored({ expires_at: SESSION_NOW_S + 85 }),
     steps: [getStep([fail(500, { msg: 'x' })]), getStep([], NOW + 1000), getStep([ok(tokenBody())], NOW + 95000)],
+  });
+  add('laco:no-fim-do-cooldown', {
+    stored: stored({ expires_at: SESSION_NOW_S + 85 }),
+    steps: [getStep([fail(400, { code: 400, msg: 'x' })]), getStep([ok(tokenBody())], NOW + 59999), getStep([ok(tokenBody())], NOW + 60000)],
   });
   add('laco:renovada-e-usada', {
     stored: stored({ expires_at: SESSION_NOW_S + 10 }),
@@ -359,6 +368,12 @@ export async function buildSessionCases({ authJs, supabaseJs, semeadoDe }) {
   for (const [n, r] of Object.entries(out)) {
     add(`sair:${n}`, { stored: stored(), extraStorage: { 'sb-abcd-auth-token-user': '{"user":null}', 'outra': 'x' }, steps: [{ op: 'signOut', responses: [r] }] });
   }
+  const newApi = { 'x-supabase-api-version': '2024-01-01' };
+  add('sair:400-sessao-nao-achada-error_code', { stored: stored(), steps: [{ op: 'signOut', responses: [fail(400, { code: 400, error_code: 'session_not_found', msg: 'x' })] }] });
+  add('sair:400-sessao-nao-achada-code-sem-cabecalho', { stored: stored(), steps: [{ op: 'signOut', responses: [fail(400, { code: 'session_not_found', msg: 'x' })] }] });
+  add('sair:400-sessao-nao-achada-code-com-cabecalho', { stored: stored(), steps: [{ op: 'signOut', responses: [{ ...fail(400, { code: 'session_not_found', msg: 'x' }), headers: newApi }] }] });
+  add('sair:400-sessao-nao-achada-code-numero-com-cabecalho', { stored: stored(), steps: [{ op: 'signOut', responses: [{ ...fail(400, { code: 400, error_code: 'session_not_found', msg: 'x' }), headers: newApi }] }] });
+  add('sair:400-outro-codigo', { stored: stored(), steps: [{ op: 'signOut', responses: [{ ...fail(400, { code: 'bad_jwt', error_code: 'session_not_found_x', msg: 'x' }), headers: newApi }] }] });
   add('sair:sem-sessao', { stored: null, steps: [{ op: 'signOut', responses: [] }] });
   add('sair:sessao-invalida', { stored: '5', steps: [{ op: 'signOut', responses: [] }] });
   add('sair:perto-do-vencimento', { stored: stored({ expires_at: SESSION_NOW_S + 10 }), steps: [{ op: 'signOut', responses: [ok(tokenBody()), { status: 204 }] }] });

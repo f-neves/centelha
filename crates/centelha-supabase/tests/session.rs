@@ -73,9 +73,17 @@ impl Transport for Script {
             None if r["status"] == json!(204) => String::new(),
             None => r["json"].to_string(),
         };
+        let headers = r["headers"]
+            .as_object()
+            .map(|h| {
+                h.iter()
+                    .map(|(k, v)| (k.to_lowercase(), v.as_str().unwrap().to_owned()))
+                    .collect()
+            })
+            .unwrap_or_default();
         Ok(Response {
             status: r["status"].as_u64().unwrap() as u16,
-            headers: Vec::new(),
+            headers,
             body,
         })
     }
