@@ -666,7 +666,9 @@ async function checkShapes(page) {
     return false;
   };
   const rect = await stableCenter(page, '[data-formas="area"]');
-  await new Promise((ok) => setTimeout(ok, 200));
+  // A rolagem do stableCenter fecharia o cartão logo depois de abrir pelo
+  // mouse (como no site atual): espera a página parar de rolar.
+  await settleScroll(page);
   await page.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: rect.x, y: rect.y });
   if (!(await until('Área'))) problems.push('o cartão das formas não abriu pelo mouse');
   await page.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 2, y: 2 });
