@@ -46,6 +46,7 @@ import { buildBestiaryEditorCases } from './bestiary-editor.mjs';
 import { buildCharacterWriteCases, loadWriteGuards, WRITE_USER, WRITE_TABLE, WRITE_TIME } from './character-write.mjs';
 import { buildArtsCases, ARTS_SEED } from './arts.mjs';
 import { buildImagesCases } from './images.mjs';
+import { buildSourceCases, loadSourceSchema, SOURCE_SEED } from './source-contract.mjs';
 import { buildSessionCases, loadAuthJs, loadStorageKeys, SESSION_ANON, SESSION_KEY, SESSION_NOW_S, SESSION_URL } from './session.mjs';
 import { buildRollerCases, loadRoller, ROLLER_SEED } from './roller.mjs';
 import { buildCardTextCases } from './card-text.mjs';
@@ -322,6 +323,17 @@ for (const c of cardTextCases) {
   scanNumbers(c.out, `${c.fn}(${JSON.stringify(c.args).slice(0, 80)})`);
   cardTextCounts[c.fn] = (cardTextCounts[c.fn] || 0) + 1;
 }
+// ----- o contrato da fonte da criatura -----
+const sourceFiles = fs.readdirSync(path.join(CONTENT, 'data', 'bestiario')).filter((f) => f.endsWith('.json')).sort();
+const sourceCreatures = Object.fromEntries(sourceFiles.map((f) => [f.slice(0, -5),
+  JSON.parse(fs.readFileSync(path.join(CONTENT, 'data', 'bestiario', f), 'utf8'))]));
+const sourceCases = buildSourceCases({
+  schemas: await loadSourceSchema(SRC), sources: sourceCreatures, semeadoDe: acaso.semeadoDe,
+  editor: await loadTs('src/lib/bestia-editor.ts'),
+});
+for (const c of sourceCases.cases) if (c.out.data) scanNumbers(c.out.data, `fonte(${c.name})`);
+const skippedByHand = sourceCases.skipped.names.filter((n) => !/^(sorteio|poderes):/.test(n));
+if (skippedByHand.length) throw new Error(`casos escritos à mão que não rodaram: ${skippedByHand.join(', ')}`);
 
 // ----- a sessão do Supabase (o auth-js do site atual) -----
 const sessionCases = await buildSessionCases({ authJs: loadAuthJs(SRC), supabaseJs: loadStorageKeys(SRC) });
@@ -538,6 +550,20 @@ write('card-text.json', {
   cases: cardTextCases,
 }, 'cases');
 console.log(`${cardTextCases.length} casos dos textos do card`);
+write('source-contract.json', {
+  source,
+  note: 'cases: o contrato da fonte da criatura (scripts/criatura-schema.mjs, criaturaParaLeituraSchema.safeParse) sobre a fonte de base com as mudanças ops '
+    + '(set, del, rename, reverse, push, refeitas igual no Rust); out = aceita (same: a saída é a própria fonte; ou data) ou recusada (issues: code, path, message, unionErrors). '
+    + 'draft: o validarRascunho de src/lib/bestia-editor.ts; json: o paraJson (len em bytes, fnv = FNV-1a de 32 bits do texto, text em alguns). '
+    + 'Montado por tools/parity/source-contract.mjs.',
+  seed: SOURCE_SEED,
+  counts: { cases: sourceCases.cases.length, draft: sourceCases.draft.length, json: sourceCases.json.length, semCaso: sourceCases.skipped.threw,
+    aceitos: sourceCases.cases.filter((c) => c.out.ok).length },
+  cases: sourceCases.cases,
+  draft: sourceCases.draft,
+  json: sourceCases.json,
+}, ['cases', 'draft', 'json']);
+console.log(`${sourceCases.cases.length} casos do contrato da fonte (${sourceCases.cases.filter((c) => c.out.ok).length} aceitos), ${sourceCases.draft.length} rascunhos, ${sourceCases.json.length} JSON; ${sourceCases.skipped.threw} sem caso`);
 write('session.json', {
   source,
   note: 'cases: o auth-js do site atual (@supabase/auth-js, build CommonJS) com um window e um armazenamento de mentira, o fetch roteirizado, o relógio parado '
