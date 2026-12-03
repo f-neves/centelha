@@ -144,11 +144,10 @@ impl<R: PublicRelation> Select<R> {
 
 fn build(config: &Config, query: &str, name: &str, bearer: &str, shape: Shape) -> Request {
     let mut headers = auth_headers(config, bearer);
-    let accept = match shape {
-        Shape::Single => "application/vnd.pgrst.object+json",
-        _ => "application/json",
-    };
-    headers.push(("Accept".into(), accept.into()));
+    // o `postgrest-js` só manda `Accept` no `single`
+    if shape == Shape::Single {
+        headers.push(("Accept".into(), "application/vnd.pgrst.object+json".into()));
+    }
     let method = if shape == Shape::Count {
         headers.push(("Prefer".into(), "count=exact".into()));
         Method::Head
