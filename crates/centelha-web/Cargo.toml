@@ -40,7 +40,7 @@ wasm-bindgen = { workspace = true, optional = true }
 js-sys = { workspace = true, optional = true }
 # A mesma versão que o Leptos já traz (Cargo.lock): as promessas do Pagefind na busca.
 wasm-bindgen-futures = { version = "=0.4.80", optional = true }
-web-sys = { workspace = true, optional = true, features = ["Blob", "BlobPropertyBag", "CssStyleDeclaration", "CustomEvent", "CustomEventInit", "Document", "DomRect", "DomStringMap", "DomTokenList", "Element", "Event", "EventTarget", "File", "FileList", "FileReader", "FocusEvent", "History", "HtmlCollection", "HtmlDetailsElement", "HtmlDialogElement", "HtmlElement", "HtmlInputElement", "HtmlOptionElement", "HtmlSelectElement", "HtmlTableElement", "HtmlTableRowElement", "HtmlTableSectionElement", "KeyboardEvent", "Location", "MediaQueryList", "MouseEvent", "Node", "NodeList", "Performance", "Response", "ScrollBehavior", "ScrollIntoViewOptions", "ScrollLogicalPosition", "ScrollToOptions", "Storage", "Url", "Window", "console"] }
+web-sys = { workspace = true, optional = true, features = ["Blob", "BlobPropertyBag", "Crypto", "CssStyleDeclaration", "CustomEvent", "CustomEventInit", "Document", "DomRect", "DomStringMap", "DomTokenList", "Element", "Event", "EventTarget", "File", "FileList", "FileReader", "FocusEvent", "History", "HtmlCollection", "HtmlDetailsElement", "HtmlDialogElement", "HtmlElement", "HtmlInputElement", "HtmlOptionElement", "HtmlSelectElement", "HtmlTableElement", "HtmlTableRowElement", "HtmlTableSectionElement", "KeyboardEvent", "Location", "MediaQueryList", "MouseEvent", "Node", "NodeList", "Performance", "Response", "ScrollBehavior", "ScrollIntoViewOptions", "ScrollLogicalPosition", "ScrollToOptions", "Storage", "Url", "Window", "console"] }
 
 [lints]
 workspace = true
