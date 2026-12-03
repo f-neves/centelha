@@ -136,7 +136,11 @@ jobs:
           tar -xf artefato/artifact.tar -C publicado
 
       - name: Cada arquivo no ar
-        run: node tools/ci/previa.mjs publicado "${{ needs.publicar.outputs.url }}" --espera 300
+        env:
+          URL: ${{ needs.publicar.outputs.url }}
+        run: node tools/ci/previa.mjs publicado "$URL" --espera 300
 
       - name: A busca no ar
-        run: node tools/ci/busca.mjs --url "${{ needs.publicar.outputs.url }}"
+        env:
+          URL: ${{ needs.publicar.outputs.url }}
+        run: node tools/ci/busca.mjs --url "$URL"

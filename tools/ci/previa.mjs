@@ -24,7 +24,16 @@ if (!base) {
   process.exit(2);
 }
 if (!base.endsWith('/')) base += '/';
-const limite = Date.now() + Number(opcao('--espera', '300')) * 1000;
+const esperaS = Number(opcao('--espera', '300'));
+if (!Number.isFinite(esperaS) || esperaS <= 0) {
+  console.error(`--espera inválido: ${opcao('--espera') ?? '(sem valor)'} (use segundos, um número maior que 0)`);
+  console.error('uso: previa.mjs <pasta do artefato> <endereço base> [--espera <segundos>]');
+  process.exit(2);
+}
+const limite = Date.now() + esperaS * 1000;
+// Cada pedido tem o próprio limite: um servidor que não responde não segura o
+// passo além da espera total.
+const POR_PEDIDO_MS = 20000;
 const sha = (b) => createHash('sha256').update(b).digest('hex');
 const dormir = (ms) => new Promise((ok) => setTimeout(ok, ms));
 
@@ -52,7 +61,7 @@ const alvos = arquivos.map((p) => {
 /** Pede um alvo; devolve true se confere. */
 async function conferir(a) {
   try {
-    const r = await fetch(a.url, { redirect: 'manual', headers: { 'cache-control': 'no-cache' } });
+    const r = await fetch(a.url, { redirect: 'manual', headers: { 'cache-control': 'no-cache' }, signal: AbortSignal.timeout(POR_PEDIDO_MS) });
     const corpo = Buffer.from(await r.arrayBuffer());
     if (r.status !== 200) {
       a.situacao = `situação ${r.status}`;
@@ -81,6 +90,12 @@ while (pendentes.length) {
   await Promise.all(Array.from({ length: 8 }, async () => {
     while (fila.length) {
       const a = fila.shift();
+      // Passada a espera total, o que falta nem é pedido: conta como pendente.
+      if (Date.now() >= limite) {
+        a.situacao = `não pedido: a espera de ${esperaS} s acabou`;
+        falhos.push(a);
+        continue;
+      }
       if (!(await conferir(a))) falhos.push(a);
     }
   }));
@@ -94,7 +109,7 @@ while (pendentes.length) {
 const problemas = pendentes.map((a) => `${a.url}: ${a.situacao}`);
 const wasm = alvos.filter((a) => a.rel.endsWith('.wasm') && a.tipo && !a.tipo.startsWith('application/wasm'));
 for (const a of wasm) problemas.push(`${a.url}: tipo ${a.tipo}, esperado application/wasm`);
-const r404 = await fetch(`${base}nao-existe-${Date.now()}/`).catch((e) => ({ status: `erro (${e.message})`, text: async () => '' }));
+const r404 = await fetch(`${base}nao-existe-${Date.now()}/`, { signal: AbortSignal.timeout(POR_PEDIDO_MS) }).catch((e) => ({ status: `erro (${e.message})`, text: async () => '' }));
 const t404 = await r404.text();
 if (r404.status !== 404) problemas.push(`endereço inexistente deu ${r404.status}, esperado 404`);
 else if (!t404.includes('class="brand"')) problemas.push('endereço inexistente deu 404, mas sem a página "não encontrada" do site');
