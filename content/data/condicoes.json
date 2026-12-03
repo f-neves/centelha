@@ -111,7 +111,7 @@
     {
       "id": "cego", "nome": "Cego", "icone": "◍", "grupo": "sentidos", "cor": "perigo",
       "defesa": -4, "dados": -1, "bloqueio": -8,
-      "nota": "Esquiva −4 e Bloqueio −8 sabendo do ataque (o Grid e a aba Combate ainda aplicam −4 nos dois, até lerem a marca `bloqueio`); sem saber, Surpreso. −1d6 no ataque e em toda ação que dependa da visão. Para atirar, precisa saber onde o alvo está (o Mestre julga). Cego e Ofuscado não somam: vale o Cego.",
+      "nota": "Esquiva −4 e Bloqueio −8 sabendo do ataque (o Grid e a aba Combate ainda aplicam −4 nos dois, até lerem a marca `bloqueio`); sem saber, Surpreso. −2d6 no ataque e em toda ação que dependa da visão, e o pool nunca desce abaixo de 1d6 (T59, D-426; a mesa ainda aplica −1d6, pelo campo `dados`, até ser refeita: N43). Para atirar, precisa saber onde o alvo está (o Mestre julga). Cego e Ofuscado não somam: vale o Cego.",
       "fonte": "combateTatico"
     },
     {

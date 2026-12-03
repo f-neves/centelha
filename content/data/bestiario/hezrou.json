@@ -257,7 +257,8 @@
   },
   "ecologia": {
     "terreno": [
-      "qualquer; pântano e imundície"
+      "qualquer",
+      "pântano"
     ],
     "clima": [
       "extraplanar"

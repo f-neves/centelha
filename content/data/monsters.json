@@ -29020,7 +29020,7 @@
      "duracao": "até o alvo se soltar ou ela soltar",
      "alcance": "o do corpo a corpo",
      "area": "um alvo",
-     "efeito": "na jogada de Agarrar do livro que acerta, envolve o alvo no próprio corpo: ele fica Agarrado e Cego, e a Mordida acerta sem jogada a cada 6 Ticks; quem ataca a capa enquanto ela envolve alguém faz metade do dano nela e metade na vítima. Cego aplica −1d6 nas ações de visão. Se souber do ataque, Esquiva −4 e Bloqueio −8. Se não souber, Surpreso, com Defesas 0",
+     "efeito": "na jogada de Agarrar do livro que acerta, envolve o alvo no próprio corpo: ele fica Agarrado e Cego, e a Mordida acerta sem jogada a cada 6 Ticks; quem ataca a capa enquanto ela envolve alguém faz metade do dano nela e metade na vítima. Cego aplica −2d6 nas ações de visão. Se souber do ataque, Esquiva −4 e Bloqueio −8. Se não souber, Surpreso, com Defesas 0",
      "dano": "o da Mordida",
      "resistencia": "corpo, para escapar, pela jogada de Agarrar do livro",
      "limiteDeUso": "um alvo envolvido por vez. Usar repetidamente causa esforço e pode levar ao cansaço. Sem custo"
@@ -29252,9 +29252,9 @@
   "habilidadesEspeciais": [
    {
     "nome": "Envolver",
-    "descricao": "na jogada de Agarrar do livro que acerta, envolve o alvo no próprio corpo: ele fica Agarrado e Cego, e a Mordida acerta sem jogada a cada 6 Ticks; quem ataca a capa enquanto ela envolve alguém faz metade do dano nela e metade na vítima. Cego aplica −1d6 nas ações de visão. Se souber do ataque, Esquiva −4 e Bloqueio −8. Se não souber, Surpreso, com Defesas 0. Ativação: uma ação, Velocidade 7, lançando-se sobre um alvo de Tamanho Grande ou menor. Duração: até o alvo se soltar ou ela soltar. Alcance: o do corpo a corpo. Área: um alvo. Dano: o da Mordida. Resistência: corpo, para escapar, pela jogada de Agarrar do livro. Limite de uso: um alvo envolvido por vez. Usar repetidamente causa esforço e pode levar ao cansaço. Sem custo",
+    "descricao": "na jogada de Agarrar do livro que acerta, envolve o alvo no próprio corpo: ele fica Agarrado e Cego, e a Mordida acerta sem jogada a cada 6 Ticks; quem ataca a capa enquanto ela envolve alguém faz metade do dano nela e metade na vítima. Cego aplica −2d6 nas ações de visão. Se souber do ataque, Esquiva −4 e Bloqueio −8. Se não souber, Surpreso, com Defesas 0. Ativação: uma ação, Velocidade 7, lançando-se sobre um alvo de Tamanho Grande ou menor. Duração: até o alvo se soltar ou ela soltar. Alcance: o do corpo a corpo. Área: um alvo. Dano: o da Mordida. Resistência: corpo, para escapar, pela jogada de Agarrar do livro. Limite de uso: um alvo envolvido por vez. Usar repetidamente causa esforço e pode levar ao cansaço. Sem custo",
     "classe": "regra da ficha",
-    "texto": "na jogada de Agarrar do livro que acerta, envolve o alvo no próprio corpo: ele fica Agarrado e Cego, e a Mordida acerta sem jogada a cada 6 Ticks; quem ataca a capa enquanto ela envolve alguém faz metade do dano nela e metade na vítima. Cego aplica −1d6 nas ações de visão. Se souber do ataque, Esquiva −4 e Bloqueio −8. Se não souber, Surpreso, com Defesas 0",
+    "texto": "na jogada de Agarrar do livro que acerta, envolve o alvo no próprio corpo: ele fica Agarrado e Cego, e a Mordida acerta sem jogada a cada 6 Ticks; quem ataca a capa enquanto ela envolve alguém faz metade do dano nela e metade na vítima. Cego aplica −2d6 nas ações de visão. Se souber do ataque, Esquiva −4 e Bloqueio −8. Se não souber, Surpreso, com Defesas 0",
     "campos": [
      {
       "rotulo": "Ativação",
@@ -97167,7 +97167,8 @@
    },
    "ecologia": {
     "terreno": [
-     "qualquer; pântano e imundície"
+     "qualquer",
+     "pântano"
     ],
     "clima": [
      "extraplanar"
@@ -97258,7 +97259,8 @@
   "ecologia": {
    "tipo": "corruptor",
    "terreno": [
-    "qualquer; pântano e imundície"
+    "qualquer",
+    "pântano"
    ],
    "clima": [
     "extraplanar"
@@ -121926,7 +121928,7 @@
      "duracao": "o dano é instantâneo; a cegueira vai até o fim da próxima ação do alvo",
      "alcance": "18 m",
      "area": "um alvo",
-     "efeito": "dispara um jato de água que fere e cega; o alvo que não passa fica Cego. Cego aplica −1d6 nas ações de visão. Se souber do ataque, Esquiva −4 e Bloqueio −8. Se não souber, Surpreso, com Defesas 0",
+     "efeito": "dispara um jato de água que fere e cega; o alvo que não passa fica Cego. Cego aplica −2d6 nas ações de visão. Se souber do ataque, Esquiva −4 e Bloqueio −8. Se não souber, Surpreso, com Defesas 0",
      "dano": "3d6 + Centelha, Impacto",
      "resistencia": "esquiva, contra Dificuldade 15 (10 + Centelha 5); quem passa não leva o dano nem fica Cego",
      "limiteDeUso": "Usos grátis: 1 por cena. Cada uso extra custa 1 de Energia"
@@ -122253,14 +122255,14 @@
    },
    {
     "nome": "Fúria das marés",
-    "descricao": "dispara um jato de água que fere e cega; o alvo que não passa fica Cego. Cego aplica −1d6 nas ações de visão. Se souber do ataque, Esquiva −4 e Bloqueio −8. Se não souber, Surpreso, com Defesas 0. Ativação: uma ação, Velocidade 6. O efeito sai no Tick do Golpe. Duração: o dano é instantâneo; a cegueira vai até o fim da próxima ação do alvo. Alcance: 18 m. Área: um alvo. Dano: 3d6 + Centelha, Impacto. Resistência: esquiva, contra Dificuldade 15 (10 + Centelha 5); quem passa não leva o dano nem fica Cego. Limite de uso: Usos grátis: 1 por cena. Cada uso extra custa 1 de Energia",
+    "descricao": "dispara um jato de água que fere e cega; o alvo que não passa fica Cego. Cego aplica −2d6 nas ações de visão. Se souber do ataque, Esquiva −4 e Bloqueio −8. Se não souber, Surpreso, com Defesas 0. Ativação: uma ação, Velocidade 6. O efeito sai no Tick do Golpe. Duração: o dano é instantâneo; a cegueira vai até o fim da próxima ação do alvo. Alcance: 18 m. Área: um alvo. Dano: 3d6 + Centelha, Impacto. Resistência: esquiva, contra Dificuldade 15 (10 + Centelha 5); quem passa não leva o dano nem fica Cego. Limite de uso: Usos grátis: 1 por cena. Cada uso extra custa 1 de Energia",
     "classe": "regra da ficha",
     "base": {
      "arte": "agua",
      "nivel": 4,
      "efeito": "onda"
     },
-    "texto": "dispara um jato de água que fere e cega; o alvo que não passa fica Cego. Cego aplica −1d6 nas ações de visão. Se souber do ataque, Esquiva −4 e Bloqueio −8. Se não souber, Surpreso, com Defesas 0",
+    "texto": "dispara um jato de água que fere e cega; o alvo que não passa fica Cego. Cego aplica −2d6 nas ações de visão. Se souber do ataque, Esquiva −4 e Bloqueio −8. Se não souber, Surpreso, com Defesas 0",
     "campos": [
      {
       "rotulo": "Ativação",
@@ -122591,14 +122593,14 @@
       },
       {
        "nome": "Fúria das marés",
-       "descricao": "dispara um jato de água que fere e cega; o alvo que não passa fica Cego. Cego aplica −1d6 nas ações de visão. Se souber do ataque, Esquiva −4 e Bloqueio −8. Se não souber, Surpreso, com Defesas 0. Ativação: uma ação, Velocidade 6. O efeito sai no Tick do Golpe. Duração: o dano é instantâneo; a cegueira vai até o fim da próxima ação do alvo. Alcance: 18 m. Área: um alvo. Dano: 3d6 + Centelha, Impacto. Resistência: esquiva, contra Dificuldade 15 (10 + Centelha 5); quem passa não leva o dano nem fica Cego. Limite de uso: Usos grátis: 1 por cena. Cada uso extra custa 1 de Energia",
+       "descricao": "dispara um jato de água que fere e cega; o alvo que não passa fica Cego. Cego aplica −2d6 nas ações de visão. Se souber do ataque, Esquiva −4 e Bloqueio −8. Se não souber, Surpreso, com Defesas 0. Ativação: uma ação, Velocidade 6. O efeito sai no Tick do Golpe. Duração: o dano é instantâneo; a cegueira vai até o fim da próxima ação do alvo. Alcance: 18 m. Área: um alvo. Dano: 3d6 + Centelha, Impacto. Resistência: esquiva, contra Dificuldade 15 (10 + Centelha 5); quem passa não leva o dano nem fica Cego. Limite de uso: Usos grátis: 1 por cena. Cada uso extra custa 1 de Energia",
        "classe": "regra da ficha",
        "base": {
         "arte": "agua",
         "nivel": 4,
         "efeito": "onda"
        },
-       "texto": "dispara um jato de água que fere e cega; o alvo que não passa fica Cego. Cego aplica −1d6 nas ações de visão. Se souber do ataque, Esquiva −4 e Bloqueio −8. Se não souber, Surpreso, com Defesas 0",
+       "texto": "dispara um jato de água que fere e cega; o alvo que não passa fica Cego. Cego aplica −2d6 nas ações de visão. Se souber do ataque, Esquiva −4 e Bloqueio −8. Se não souber, Surpreso, com Defesas 0",
        "campos": [
         {
          "rotulo": "Ativação",
@@ -136593,7 +136595,7 @@
      "duracao": "até o fim da cena",
      "alcance": "9 m",
      "area": "quem cruza seu olhar",
-     "efeito": "quem cruza seu olhar fica Cego; desviar o rosto evita o efeito, mas impõe −4 ao ataque. Cego aplica −1d6 nas ações de visão. Se souber do ataque, Esquiva −4 e Bloqueio −8. Se não souber, Surpreso, com Defesas 0",
+     "efeito": "quem cruza seu olhar fica Cego; desviar o rosto evita o efeito, mas impõe −4 ao ataque. Cego aplica −2d6 nas ações de visão. Se souber do ataque, Esquiva −4 e Bloqueio −8. Se não souber, Surpreso, com Defesas 0",
      "dano": "nenhum",
      "resistencia": "Influência + Ocultismo da criatura contra a Defesa Mental do alvo, com o Resistir do livro. quem passa não fica Cego",
      "limiteDeUso": "Contínuo, sem custo"
@@ -136872,13 +136874,13 @@
    },
    {
     "nome": "Beleza cegante",
-    "descricao": "quem cruza seu olhar fica Cego; desviar o rosto evita o efeito, mas impõe −4 ao ataque. Cego aplica −1d6 nas ações de visão. Se souber do ataque, Esquiva −4 e Bloqueio −8. Se não souber, Surpreso, com Defesas 0. Ativação: cruzar o olhar, sem ação adicional da ninfa. Duração: até o fim da cena. Alcance: 9 m. Área: quem cruza seu olhar. Dano: nenhum. Resistência: Influência + Ocultismo da criatura contra a Defesa Mental do alvo, com o Resistir do livro. quem passa não fica Cego. Limite de uso: Contínuo, sem custo",
+    "descricao": "quem cruza seu olhar fica Cego; desviar o rosto evita o efeito, mas impõe −4 ao ataque. Cego aplica −2d6 nas ações de visão. Se souber do ataque, Esquiva −4 e Bloqueio −8. Se não souber, Surpreso, com Defesas 0. Ativação: cruzar o olhar, sem ação adicional da ninfa. Duração: até o fim da cena. Alcance: 9 m. Área: quem cruza seu olhar. Dano: nenhum. Resistência: Influência + Ocultismo da criatura contra a Defesa Mental do alvo, com o Resistir do livro. quem passa não fica Cego. Limite de uso: Contínuo, sem custo",
     "classe": "regra da ficha",
     "base": {
      "arte": "fascinacao",
      "nivel": 4
     },
-    "texto": "quem cruza seu olhar fica Cego; desviar o rosto evita o efeito, mas impõe −4 ao ataque. Cego aplica −1d6 nas ações de visão. Se souber do ataque, Esquiva −4 e Bloqueio −8. Se não souber, Surpreso, com Defesas 0",
+    "texto": "quem cruza seu olhar fica Cego; desviar o rosto evita o efeito, mas impõe −4 ao ataque. Cego aplica −2d6 nas ações de visão. Se souber do ataque, Esquiva −4 e Bloqueio −8. Se não souber, Surpreso, com Defesas 0",
     "campos": [
      {
       "rotulo": "Ativação",
@@ -152261,7 +152263,7 @@
      "duracao": "Cego por 6 Ticks",
      "alcance": "3 m",
      "area": "esfera de 3 m em volta do corpo",
-     "efeito": "o corpo explode num clarão branco; quem está na área e falha fica Cego; outros rastejadores na área ficam Cegos sem teste. Cego aplica −1d6 nas ações de visão. Se souber do ataque, Esquiva −4 e Bloqueio −8. Se não souber, Surpreso, com Defesas 0",
+     "efeito": "o corpo explode num clarão branco; quem está na área e falha fica Cego; outros rastejadores na área ficam Cegos sem teste. Cego aplica −2d6 nas ações de visão. Se souber do ataque, Esquiva −4 e Bloqueio −8. Se não souber, Surpreso, com Defesas 0",
      "dano": "nenhum",
      "resistencia": "corpo, Vigor + Resistência contra Dificuldade 10; quem desvia o olhar a tempo (o Mestre decide) não testa",
      "limiteDeUso": "uma vez, ao morrer. Sem custo"
@@ -152482,9 +152484,9 @@
   "habilidadesEspeciais": [
    {
     "nome": "Explosão mortal",
-    "descricao": "o corpo explode num clarão branco; quem está na área e falha fica Cego; outros rastejadores na área ficam Cegos sem teste. Cego aplica −1d6 nas ações de visão. Se souber do ataque, Esquiva −4 e Bloqueio −8. Se não souber, Surpreso, com Defesas 0. Ativação: ele morre. Duração: Cego por 6 Ticks. Alcance: 3 m. Área: esfera de 3 m em volta do corpo. Dano: nenhum. Resistência: corpo, Vigor + Resistência contra Dificuldade 10; quem desvia o olhar a tempo (o Mestre decide) não testa. Limite de uso: uma vez, ao morrer. Sem custo",
+    "descricao": "o corpo explode num clarão branco; quem está na área e falha fica Cego; outros rastejadores na área ficam Cegos sem teste. Cego aplica −2d6 nas ações de visão. Se souber do ataque, Esquiva −4 e Bloqueio −8. Se não souber, Surpreso, com Defesas 0. Ativação: ele morre. Duração: Cego por 6 Ticks. Alcance: 3 m. Área: esfera de 3 m em volta do corpo. Dano: nenhum. Resistência: corpo, Vigor + Resistência contra Dificuldade 10; quem desvia o olhar a tempo (o Mestre decide) não testa. Limite de uso: uma vez, ao morrer. Sem custo",
     "classe": "regra da ficha",
-    "texto": "o corpo explode num clarão branco; quem está na área e falha fica Cego; outros rastejadores na área ficam Cegos sem teste. Cego aplica −1d6 nas ações de visão. Se souber do ataque, Esquiva −4 e Bloqueio −8. Se não souber, Surpreso, com Defesas 0",
+    "texto": "o corpo explode num clarão branco; quem está na área e falha fica Cego; outros rastejadores na área ficam Cegos sem teste. Cego aplica −2d6 nas ações de visão. Se souber do ataque, Esquiva −4 e Bloqueio −8. Se não souber, Surpreso, com Defesas 0",
     "campos": [
      {
       "rotulo": "Ativação",

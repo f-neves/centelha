@@ -154,7 +154,7 @@
       "duracao": "o dano é instantâneo; a cegueira vai até o fim da próxima ação do alvo",
       "alcance": "18 m",
       "area": "um alvo",
-      "efeito": "dispara um jato de água que fere e cega; o alvo que não passa fica Cego. Cego aplica −1d6 nas ações de visão. Se souber do ataque, Esquiva −4 e Bloqueio −8. Se não souber, Surpreso, com Defesas 0",
+      "efeito": "dispara um jato de água que fere e cega; o alvo que não passa fica Cego. Cego aplica −2d6 nas ações de visão. Se souber do ataque, Esquiva −4 e Bloqueio −8. Se não souber, Surpreso, com Defesas 0",
       "dano": "3d6 + Centelha, Impacto",
       "resistencia": "esquiva, contra Dificuldade 15 (10 + Centelha 5); quem passa não leva o dano nem fica Cego",
       "limiteDeUso": "Usos grátis: 1 por cena. Cada uso extra custa 1 de Energia"

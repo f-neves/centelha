@@ -1,12 +1,12 @@
 Origem do conteúdo desta pasta (gerado por `cargo xtask sync-content`; não editar à mão).
 
-commit: 0dbd0389d5e14cd4ecf83c845f29147bcb66054d
-data do commit: 2026-12-03T02:08:08-03:00
+commit: d3e6235762bcae34ade9a95d123b5f227bbca7cb
+data do commit: 2026-12-03T12:23:11-03:00
 arquivos: 706 (21.0 MB)
 imagens com metadado removido: 0
 nomes de papel trocados por "revisão" nas notas (ADR 0005): 102
 
-- src/content/chapters -> content/chapters: 28 arquivos, 519 KB
+- src/content/chapters -> content/chapters: 28 arquivos, 520 KB
 - src/data -> content/data: 362 arquivos, 10.6 MB
 - public/bestiario -> content/public/bestiario: 288 arquivos, 9.8 MB
 - public/icones-bestiario -> content/public/icones-bestiario: 20 arquivos, 73 KB

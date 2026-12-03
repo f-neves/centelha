@@ -93,7 +93,7 @@
       "duracao": "Cego por 6 Ticks",
       "alcance": "3 m",
       "area": "esfera de 3 m em volta do corpo",
-      "efeito": "o corpo explode num clarão branco; quem está na área e falha fica Cego; outros rastejadores na área ficam Cegos sem teste. Cego aplica −1d6 nas ações de visão. Se souber do ataque, Esquiva −4 e Bloqueio −8. Se não souber, Surpreso, com Defesas 0",
+      "efeito": "o corpo explode num clarão branco; quem está na área e falha fica Cego; outros rastejadores na área ficam Cegos sem teste. Cego aplica −2d6 nas ações de visão. Se souber do ataque, Esquiva −4 e Bloqueio −8. Se não souber, Surpreso, com Defesas 0",
       "dano": "nenhum",
       "resistencia": "corpo, Vigor + Resistência contra Dificuldade 10; quem desvia o olhar a tempo (o Mestre decide) não testa",
       "limiteDeUso": "uma vez, ao morrer. Sem custo"
