@@ -237,7 +237,9 @@ jobs:
       # Nenhum texto escondido (`hidden`, `<template>`) entra no índice da busca
       # sem estar também à vista na página (CONTRACTS, centelha-web, "Busca").
       - name: Busca sem texto escondido
-        run: node tools/ci/busca-escondido.mjs dist
+        run: |
+          node tools/ci/busca-escondido.mjs --autoteste
+          node tools/ci/busca-escondido.mjs dist
 
       - name: Montar o site (WebAssembly de depuração)
         run: cargo xtask site --dev
