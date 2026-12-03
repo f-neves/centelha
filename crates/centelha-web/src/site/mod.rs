@@ -441,6 +441,7 @@ impl Site {
                 .site_pkg_dir("pkg")
                 .build();
             let scripts = view! { <HydrationScripts options islands=true root/> }.to_html();
+            let scripts = without_wasm_preload(&scripts);
             let body = view! { <Layout base page>{content()}</Layout> }.to_html();
             (scripts, body)
         });
@@ -736,6 +737,27 @@ pub fn escape_html(text: &str) -> String {
     out
 }
 
+/// O `HydrationScripts` do Leptos põe um `<link rel="preload">` do `.wasm`, mas
+/// no modo de ilhas o carregador só pede o arquivo num `requestIdleCallback`:
+/// numa máquina lenta a pré-carga fica segundos sem uso, e o Chrome avisa no
+/// console ("preloaded using link preload but not used within a few seconds").
+/// A pré-carga sai; o `modulepreload` da cola fica, e a abertura não muda.
+fn without_wasm_preload(scripts: &str) -> String {
+    let mut out = String::with_capacity(scripts.len());
+    let mut rest = scripts;
+    while let Some(i) = rest.find("<link rel=\"preload\"") {
+        let end = rest[i..].find('>').map_or(rest.len(), |e| i + e + 1);
+        let tag = &rest[i..end];
+        out.push_str(&rest[..i]);
+        if !tag.contains(".wasm\"") {
+            out.push_str(tag);
+        }
+        rest = &rest[end..];
+    }
+    out.push_str(rest);
+    out
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -746,5 +768,14 @@ mod tests {
         assert_eq!(normalize_base("centelha"), "/centelha/");
         assert_eq!(normalize_base("/"), "/");
         assert_eq!(normalize_base(""), "/");
+    }
+
+    #[test]
+    fn only_the_wasm_preload_goes() {
+        let head = "<link rel=\"modulepreload\" href=\"/pkg/a.js\"><link rel=\"preload\" href=\"/pkg/a_bg.wasm\" as=\"fetch\" type=\"application/wasm\" crossorigin=\"\"><link rel=\"preload\" href=\"/f.woff2\" as=\"font\"><script type=\"module\">x</script>";
+        assert_eq!(
+            without_wasm_preload(head),
+            "<link rel=\"modulepreload\" href=\"/pkg/a.js\"><link rel=\"preload\" href=\"/f.woff2\" as=\"font\"><script type=\"module\">x</script>"
+        );
     }
 }

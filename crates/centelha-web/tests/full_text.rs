@@ -95,6 +95,18 @@ fn check_site(base: &str) {
     }
 
     let home_path = out.join("index.html");
+    // O `<head>` não pré-carrega o `.wasm` (o carregador das ilhas só o pede
+    // no ocioso) e ainda pré-carrega a cola.
+    let home_head = std::fs::read_to_string(&home_path).expect("início");
+    let home_head = &home_head[..home_head.find("</head>").expect("o <head> fecha")];
+    assert!(
+        !home_head.contains(".wasm\" as=\"fetch\""),
+        "pré-carga do .wasm no <head>"
+    );
+    assert!(
+        home_head.contains("rel=\"modulepreload\""),
+        "sem o modulepreload da cola"
+    );
     let home = html_to_text(&std::fs::read_to_string(&home_path).expect("a página inicial existe"));
     let counts = site.counts();
     let mut home_parts = vec![
