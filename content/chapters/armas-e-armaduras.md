@@ -22,7 +22,7 @@ Antes do catálogo, o que cada número de uma arma quer dizer, e onde ele entra 
 - **Modos**: os **modos de ataque** da arma (Impacto, Cortante, Perfurante). A maioria das armas tem **mais de um**, e você escolhe por golpe conforme o alvo. Um deles é o **principal** (sem custo); os **secundários** saem com **−2 ao acerto e −1d6 no dano**. O modo **Perfurante** carrega um **Nível de Perfuração**, escrito **(N0)–(N2)**. Ver *Os três modos de dano* em [Combate](/regras/combate).
 - **Quase-Acerto**: errar por pouco ainda raspa. O valor é **fixo pela classe** (peso) da arma e da armadura; veja o capítulo [Quase-Acerto](/regras/quase-acerto).
 
-<div class="callout exemplo"><span class="lbl">Lendo uma arma</span>A <strong>Espada Longa</strong> é <em>Média · Versátil</em>: <strong>Velocidade 6</strong> (ataque médio), <strong>1d6</strong> de dado de dano + Força, <strong>+1</strong> no pool de ataque e <strong>+1</strong> no Bloqueio. Como é <em>Versátil</em>, empunhada a duas mãos ela soma <strong>Força×2</strong> no dano (em vez de Força×1), a mesma lâmina em dois estilos.</div>
+<div class="callout exemplo"><span class="lbl">Lendo uma arma</span>O <strong>Machado</strong> é <em>Média · Versátil</em>: <strong>Velocidade 6</strong> (ataque médio), <strong>1d6</strong> de dado de dano + Força, <strong>+1</strong> no pool de ataque e nenhum bônus no Bloqueio. Como é <em>Versátil</em>, empunhado a duas mãos ele soma <strong>Força×2</strong> no dano (em vez de Força×1), o mesmo machado em dois estilos.</div>
 
 <p class="muted">Escolha pela <strong>fantasia</strong> (o duelista veloz, o brutamontes de montante, o lanceiro que controla a distância), não pelo número "mais forte". Cada classe vence umas situações e perde outras; não existe a arma ótima.</p>
 
@@ -59,7 +59,7 @@ A rocha que uma criatura arremessa (arma improvisada da ficha dela) segue a mesm
 
 - **Alcance**: ataca a 1 m de distância (uma casa); **+2 no acerto** contra quem se aproxima, **−2** contra quem já está colado. É bônus de acerto de quem ataca, e não modificador de Defesa: não entra no teto de +6 dos bônus de Defesa.
 - **Ágil**: só descritiva, sem efeito mecânico próprio; o jeito ágil da arma já está nos números dela (dano baixo, acerto alto).
-- **Versátil**, 1 ou 2 mãos: com uma mão soma Força no dano; com as duas, Força×2.
+- **Versátil**, 1 ou 2 mãos: com uma mão soma Força no dano; com as duas, Força×2. A exceção é a haste de estocada, que fere por alcance e não soma o dobro. São versáteis o machado, a espada (a comum, não a curta nem a longa), a maça, a picareta, a lança, o martelo (o de uma mão), o porrete e a espada serrilhada. As **versões grandes** dessas armas são armas de duas mãos, e a **Espada Longa** é uma delas: a versão grande da espada, e não uma versátil. A espada comum, o martelo de uma mão, o porrete e as versões grandes entram no catálogo depois, sem data. O catálogo e a ficha ainda não marcam o machado, a maça, a picareta de guerra e a espada serrilhada como versáteis (a lança é de duas mãos, e não versátil sem o dobro), e só a Espada Longa traz a marca, que a regra tira dela: tudo isso se acerta numa etapa seguinte, junto com as armas que faltam.
 - **Sangramento**, um golpe que abre Margem deixa uma ferida que continua drenando: **Sangramento igual à Margem** (máx 3). Ver *Sangramento e Estabilização* em Vida & Ferimentos.
 - **Arremessável · Munição · Pesada**: lançar; gastar munição; Pesada só descreve: em geral são armas de duas mãos e de Preparo mais lento.
 - **Projétil rápido**: só Esquiva ou escudo hábil defendem (ver [Combate](/regras/combate), Projéteis rápidos).
@@ -77,7 +77,7 @@ A rocha que uma criatura arremessa (arma improvisada da ficha dela) segue a mesm
 | Punhos | Leve | ★I | 5 | 1d6−2 | +1 | +1 | 1 | Socos e agarrões (Briga), com as mãos vazias. Ver [Luta desarmada](#luta-desarmada) |
 | Adaga | Leve | ★P(N0) · C | 5 | 1d6−2 | +2 | +1 | 1 | Ágil, arremessável. Rápida e precisa; só fura pele (mira na fresta) |
 | Espada Curta | Leve | ★C · P(N1) | 5 | 1d6−2 | +2 | +1 | 1 | Veloz e defensiva |
-| Espada Longa | Média | ★C · P(N1) | 6 | 1d6 | +1 | +1 | 1 | Versátil (2 mãos: Força×2). A clássica adaptável |
+| Espada Longa | Média | ★C · P(N1) | 6 | 1d6 | +1 | +1 | 1 | Arma de duas mãos (a versão grande da espada). A coluna Mãos ainda mostra o catálogo, que a trata como versátil |
 | Machado | Média | ★C · I | 6 | 1d6 | +1 | 0 | 1 | Corta ou bate de chapa. Guarda menor que a espada, mas alterna pro Impacto |
 | Espada Serrilhada | Média | ★C · P(N1) | 6 | 1d6 | +0 | +1 | 1 | Sangramento (−Acerto): feridas que continuam drenando |
 | Maça | Média | ★I | 6 | 1d6 | +1 | +1 | 1 | Anti-placa: o Impacto quase não é absorvido |

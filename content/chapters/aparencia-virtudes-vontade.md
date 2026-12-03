@@ -136,7 +136,7 @@ O ponto de +1d6 ou de +4 se declara antes do teste (na Defesa, antes de quem ata
 
 **Ela volta por três caminhos.** O primeiro é uma **noite de sono**: 1 ponto, em meditação, descanso completo ou sono profundo, o mesmo repouso que ajuda a Mana (que é outra reserva e volta pela conta dela, em Regras das Artes; a Energia volta a cada cena).
 
-O segundo é uma **[Firula](/regras/habilidades)**, e aqui o número depende do nível: a de nível 2 devolve **1** e a de nível 3 devolve **3**, se for a Força de Vontade que você escolher entre as três reservas. O terceiro é **agir fiel à própria régua moral** num momento em que isso custa: 1 ponto, a critério do Mestre (o callout acima).
+O segundo é uma **[Firula](/regras/habilidades)**, e aqui o número depende do nível: a de nível 2 devolve **1** e a de nível 3 devolve **3**, se for a Força de Vontade que você escolher entre as três reservas. (Uma exceção: a Firula que usa a estação na [fonte do elemento](/artes/regras#fonte) vale desconto de Mana no lugar do bônus e não devolve reserva nenhuma.) O terceiro é **agir fiel à própria régua moral** num momento em que isso custa: 1 ponto, a critério do Mestre (o callout acima).
 
 <p class="muted">Repare no relógio, porque ele é o que dá o peso: pela cama a Força de Vontade volta <strong>1 por noite</strong>. Uma Firula de nível 3 vale <strong>três noites de sono</strong> de uma vez, e é o número mais forte das três reservas. Não há teto por cena, e isso é decisão da mesa e não esquecimento: os números estão no ar para serem testados.</p>
 

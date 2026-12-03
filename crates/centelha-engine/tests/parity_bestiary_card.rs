@@ -16,8 +16,9 @@ use std::path::Path;
 
 use centelha_data::bestiary::HpLine;
 use centelha_engine::bestiary_card::{
-    CardTables, bestiary_card, card_appearance_mod, card_mass, hp_line_in_zone, pool_with_penalty,
+    CardTables, bestiary_card, card_mass, hp_line_in_zone, pool_with_penalty,
 };
+use centelha_engine::character::appearance_mod;
 use centelha_engine::creature::Tables;
 use common::{compare, num, opt, repo};
 use serde_json::{Value, json};
@@ -79,8 +80,8 @@ fn cards_match_monsters_json() {
         .map(|m| (m["id"].as_str().unwrap(), m))
         .collect();
     let all = sources();
-    assert_eq!(all.len(), 324);
-    assert_eq!(by_id.len(), 324);
+    assert_eq!(all.len(), 326);
+    assert_eq!(by_id.len(), 326);
     let (mut fields, mut forms) = (0, 0);
     for (id, src) in &all {
         let got = bestiary_card(&t, src).unwrap_or_else(|e| panic!("{id}: {e:?}"));
@@ -96,7 +97,10 @@ fn cards_match_monsters_json() {
         );
     }
     assert_eq!(forms, 20);
-    println!("cards: 324 criaturas e {forms} formas, {fields} campos comparados, 0 diferenças");
+    println!(
+        "cards: {} criaturas e {forms} formas, {fields} campos comparados, 0 diferenças",
+        all.len()
+    );
 }
 
 fn line(v: &Value) -> Option<HpLine> {
@@ -135,7 +139,7 @@ fn card_time_functions_match_typescript() {
                 a[0].as_str().unwrap(),
                 a[1].as_f64().unwrap()
             )),
-            "apMod" => opt(card_appearance_mod(a[0].as_f64().unwrap())),
+            "apMod" => num(appearance_mod(rules, a[0].as_f64().unwrap(), None)),
             other => panic!("função sem par no Rust: {other}"),
         };
         let mut diffs = Vec::new();

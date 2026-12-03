@@ -11,9 +11,9 @@
 //   massaDaConta        src/lib/motor.ts: o corpo de cada card, e o incorpóreo
 //   poolComPenalidade   src/lib/defesa-vestida.ts: cada pool do monsters.json
 //                       e pools de borda, com Penalidade de 0 a 5
-//   apMod               a curva da Aparência do próprio card
-//                       (src/components/BestaCard.astro), recortada do arquivo
-//                       da fonte e rodada como está; de -3 a 14 e frações
+//   apMod               o modificador da Aparência do card, que é o
+//                       `aparenciaMod` do motor (src/components/BestaCard.astro
+//                       o chama); de -3 a 14 e frações
 //
 // O card em si não tem referência aqui: o teste compara o Rust com o
 // content/data/monsters.json, que o gen-monsters.mjs da fonte escreveu no
@@ -21,13 +21,15 @@
 
 import fs from 'node:fs';
 
-export function loadCardAppearance(file) {
+// O card usa a regra: `apMod` é o `aparenciaMod` do motor (a curva de
+// regras.json). Antes ele tinha uma curva própria, recortada do arquivo; se o
+// arquivo voltar a ter uma, o gerador para aqui.
+export function loadCardAppearance(file, motor) {
   const text = fs.readFileSync(file, 'utf8');
-  const curve = text.match(/\nconst AP_CURVA: Record<number, number> = (\{[^\n]*\});\n/);
-  const fn = text.match(/\nconst apMod = \(n: number\) => ([^\n]*);\n/);
-  if (!curve || !fn) throw new Error(`não achei a curva da Aparência em ${file}`);
-  // eslint-disable-next-line no-new-func
-  return new Function('n', `const AP_CURVA = ${curve[1]}; return ${fn[1]};`);
+  if (!/\nconst apMod = \(n: number\) => aparenciaMod\(n\);\n/.test(text)) {
+    throw new Error(`o apMod do card não é mais o aparenciaMod do motor em ${file}`);
+  }
+  return (n) => motor.aparenciaMod(n);
 }
 
 export function buildBestiaryCases({ motor, vestida, regras, monsters, apMod }) {

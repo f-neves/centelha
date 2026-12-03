@@ -528,11 +528,11 @@
       "nota": "Metade exata da primária em todos os níveis: 3·4·5·6·7·8 · acumulado 3·7·12·18·25·33."
     },
     "antecedente": {
-      "tipo": "acum",
+      "tipo": "gratis",
       "base": 0,
-      "mult": 3,
+      "mult": 0,
       "piso": 0,
-      "nota": "O custo do próximo ponto é o novo valor × 3: 3·6·9·12·15·18 · acumulado 3·9·18·30·45·63. Fica entre a Habilidade secundária e a primária, porque é poder de campanha e não de dado."
+      "nota": "Não custa XP. O Mestre concede o Antecedente e ajusta o nível pela história e pela ficha (T24, 26/11/2026); nenhum dos catorze custa, o Artefato inclusive."
     },
     "especialidadePrimaria": {
       "tipo": "acum",
@@ -1519,7 +1519,7 @@
           "posicao": "o conjurador não sai do lugar",
           "defesa": "defender-se é permitido, porque proibir defesa faria de sustentar um suicídio",
           "aoSofrerDano": "teste de Compostura + Concentração contra Dificuldade 10 para segurar (a Força de Vontade entra só como +1d6 antes da jogada, 1 ponto por ação); falhando, o efeito cai",
-          "aRevisar": "a dificuldade do teste (fixa ou crescendo com o tamanho do golpe), e a Habilidade definitiva quando a conjuração por Tradição fechar"
+          "aRevisar": "a dificuldade do teste (fixa ou crescendo com o tamanho do golpe), e a Habilidade definitiva da concentração, a rever junto com o papel da Tradição (T31)"
         },
         "consequencias": [
           "O improviso não tem bola de fogo: pôr uma explosão num ponto escolhido só sai com Efeito Especial comprado.",
@@ -1940,7 +1940,7 @@
       "nota": "A manifestação diz ONDE o elemento aparece. Esta parte diz o que acontece com quem está lá, e ela nasce de uma regra de tempo: a Arte resolve no TICK DO GOLPE, o penúltimo da ação.",
       "ultimoTick": {
         "nota": "O nome ultimoTick é histórico (até a D-084 a Arte saía no último Tick); a chave guarda a regra do Tick do Golpe. Renomear fica para a passada do Grid (D-054), porque os comentários do Grid e do test-artes-grid.mjs citam este nome.",
-        "regra": "No sistema Normal, a ação comum resolve no primeiro Tick (ou nos primeiros), e o resto da Velocidade é recuperação; no P/G/R toda ação resolve no Tick do Golpe. A ARTE resolve no TICK DO GOLPE, o penúltimo (a Velocidade menos um): uma conjuração de 7 Ticks acontece no sexto. Na Velocidade 5 o Golpe é o Tick 4, na 6 é o 5 e na 7 é o 6; o Preparo ocupa os Ticks antes dele e a Recuperação, o último.",
+        "regra": "Na versão simplificada, a ação comum resolve no primeiro Tick (ou nos primeiros), e o resto da Velocidade é recuperação; no P/G/R toda ação resolve no Tick do Golpe. A ARTE resolve no TICK DO GOLPE, o penúltimo (a Velocidade menos um): uma conjuração de 7 Ticks acontece no sexto. Na Velocidade 5 o Golpe é o Tick 4, na 6 é o 5 e na 7 é o 6; o Preparo ocupa os Ticks antes dele e a Recuperação, o último.",
         "excecao": "Vale mesmo quando a conjuração ocupa várias ações, e vale a não ser que o Efeito Especial diga o contrário: um Efeito pode comprar o direito de sair na hora, e é dele o ônus de dizer isso na própria ficha.",
         "porque": "Não é detalhe de cronometragem, é a peça que sustenta o resto. Como a Arte se anuncia por quatro a seis Ticks (o Preparo e o Golpe), sair de perto pode ser movimento normal, na vez do alvo, e não uma reação fora de hora. E é o que faz da Arte uma decisão tomada com antecedência: o feiticeiro compromete a Velocidade inteira, de cinco a sete Ticks, montando uma coisa que os outros podem ver se juntando, e tem de acertar onde o inimigo VAI ESTAR, não onde ele está.",
         "tabela": [
@@ -1958,12 +1958,13 @@
       "identificar": {
         "nota": "Nem todo mundo entende o que está vendo se juntar. Há duas maneiras de saber.",
         "deGraca": "Sem teste: quem tem a mesma Tradição daquela Arte, o nível da Arte e, sendo Efeito Especial, conhece aquele Efeito, reconhece na hora. Você identifica de imediato o que você mesmo saberia fazer.",
-        "teste": "Para todos os outros: Inteligência + Ocultismo (ou a habilidade específica que aquela Arte pedir) contra uma Dificuldade que CAI a cada Tick que passa. No primeiro Tick o sinal é um arrepio no ar; no Tick do Golpe é uma bola de fogo pronta na mão.",
+        "teste": "Para todos os outros: Inteligência + Ocultismo (ou a habilidade específica que aquela Arte pedir) contra uma Dificuldade de 5 + 2 × os Ticks que faltam para o Golpe, que por isso CAI a cada Tick que passa. No primeiro Tick o sinal é um arrepio no ar; no Tick do Golpe é uma bola de fogo pronta na mão.",
         "regras": [
           "Um teste por efeito. Não se insiste.",
           "O jogador escolhe em que Tick testa, e essa é a decisão interessante: cedo é difícil e rende tempo para agir, tarde é fácil e não rende nada.",
           "Só se repete havendo motivo novo: o feiticeiro diz o nome, o elemento se revela, um aliado identificou e avisou."
         ],
+        "exemplo": "Exemplo: uma Arte de Velocidade 6 com o Golpe no Tick 5. Ao declarar, faltam 5 Ticks e a Dificuldade é 15; no meio, faltam 3 e ela é 11; no último Tick antes do Golpe, falta 1 e ela é 7. Vale também para a conjuração esticada, que começa mais difícil.",
         "ocultismo": "É o emprego que o Ocultismo ganhou quando o \"Ocultismo + Atributo\" saiu da conjuração: ele não conjura, ele LÊ."
       },
       "area": {
@@ -2036,6 +2037,7 @@
             ],
             "porqueDobrar": "Dobrar funciona como teto de propósito. Sair ILESO na borda (Dif 20) é o limite do que um mortal de ponta consegue: a régua já chama esse patamar de Limite humano, e é justamente o teto de Atributo + Habilidade sem Centelha (12). Um passo além da borda, zerar o dano exige Dif 30, Sobre-humano, que a mesma régua reserva a quem tem Centelha, Proeza ou Arte turbinando a rolagem. A partir de 3 metros a Dificuldade dobrada sai da escada inteira: não é regra dizendo que é impossível, é a própria tabela dizendo isso sozinha."
           },
+          "coberturaEDesvio": "Cobertura e desvio se multiplicam. Quem está parcialmente coberto (as pernas na faixa, por exemplo) já sofre metade do dano por cobertura; se ainda passa no desvio, a metade do desvio vale sobre essa metade, e ele sofre um QUARTO do dano. Exemplo: o fogo traz 12 de dano, e o personagem tem só as pernas na faixa: 6 pela cobertura; ele passa no desvio da linha \"metade\" e sofre 3. Passando também a Dificuldade dobrada, o dano é nenhum, como sempre.",
           "condicoes": [
             "A JOGADA É A MESMA na vez e fora dela: a área pegou os dois, e os dois rolam Destreza + Esquiva contra os mesmos dois patamares. Estar livre não dispensa a rolagem. O que ela dispensa é o preço de um Tick por metro e a escada em cima do total.",
             "Para rolar é preciso TENTAR SAIR DE VERDADE. Quem fica no lugar não testa e come inteiro. Não existe \"me encolho e rolo os dados\".",
@@ -2114,8 +2116,6 @@
       },
       "aRevisar": [
         "A calibragem de 5 + 5 × metros no desvio precisa de mesa: a forma está decidida e os números são provisórios. Os dois botões são o 5 (que move todo mundo) e o 5 por metro (que move só quem está fundo).",
-        "Metade por cobertura e metade por desvio não deveriam se multiplicar. Quem está com só as pernas dentro da faixa já sofre metade por física, e passando no desvio sofreria metade disso. A saída provável é valer a melhor das duas, não o produto.",
-        "A Dificuldade da identificação, e o quanto ela cai por Tick: precisa casar com a régua do capítulo de Ações e com o fato de que o teste é escolha de momento.",
         "Se o teste de concentração (O que o improviso pode combinar) vale também para o PREPARO, e se o Mana volta quando o feitiço cai.",
         "Os números de ficar parado (o teste de Bravura ou Temperança) ainda não passaram por mesa.",
         "Proezas de Destreza são o lugar da exceção, e não como \"rolar para desviar\": como SAIR MAIS BARATO, com menos Ticks por metro, um Deslocamento de Batalha maior contra área ou o direito comprado de se mover fora da vez sem teste."
@@ -2153,10 +2153,11 @@
     },
     "guardar": {
       "nota": "Conjurar agora e soltar depois. O feitiço fica COMITADO: o Mana já foi pago e a atenção do feiticeiro fica presa nele.",
-      "penalidadePassiva": "Raciocínio conta como um nível mais baixo em tudo que é calculado (Iniciativa, Defesa Mental e afins)",
-      "penalidadeAtiva": "−1d6 em qualquer rolagem que use Raciocínio",
-      "duracao": "enquanto o feitiço estiver guardado; soltá-lo ou desfazê-lo devolve o Raciocínio",
-      "aRevisar": "se a penalidade acumula por feitiço guardado, e se há teto de quantos dá para carregar"
+      "penalidadePassiva": "Cada feitiço guardado tira mais um nível de Raciocínio em tudo que é calculado (Iniciativa, Defesa Mental e afins)",
+      "penalidadeAtiva": "−1d6 em qualquer rolagem que use Raciocínio, um só, quantos forem os feitiços guardados",
+      "teto": "O Raciocínio não cai abaixo de 1: o máximo é (Raciocínio − 1) feitiços guardados",
+      "vencimento": "O feitiço guardado não vence com o tempo: o Mana já foi pago, e a atenção presa é o preço",
+      "duracao": "enquanto o feitiço estiver guardado; soltá-lo ou desfazê-lo devolve o nível de Raciocínio dele"
     },
     "fraquezas": {
       "nota": "Fraqueza e resistência não são comuns: a maioria das criaturas não tem nenhuma. Aparecem no sobrenatural (a múmia com o fogo, a luz e o sagrado; o vrock, um demônio, com a luz e o sagrado; o golem de gelo com o fogo) e no material de que a criatura é feita (folha, madeira, palha e gelo temem fogo; criatura de fogo ou de terra teme água; metal e pedra resistem ao fogo). Quando o mesmo tipo é também a fraqueza da Regeneração da criatura (o fogo e o ácido do trol), vale a regeneração para esse tipo, na forma que a ficha der: o dano não ignora a Absorção nem é agravado (Os Poderes das Criaturas, Regeneração). O profano é o mesmo tipo que o maligno da regeneração. O sagrado não é a arma abençoada da regeneração: o sagrado é elemento de dano (Arte ou efeito), e a arma abençoada é propriedade da arma, como a prata e o ferro frio, cujo golpe não é sagrado salvo se a arma ou a Arte disser. O dano de Luz fere todos, mas pela metade: contra quem não tem fraqueza a luz, ela é uma resistência como as outras e segue a ordem do livro: a armadura (que não absorve Luz), depois a metade, arredondando para cima, e só então a Centelha de quem recebe (dano 10 e Centelha 2: 10 ÷ 2 = 5, menos 2 = 3); quem também resiste à Luz soma as duas metades e leva um quarto; contra quem tem fraqueza a luz, vale o inteiro e é o da fraqueza (ignora a Absorção e agrava), salvo quando a Regeneração da criatura manda para esse tipo.",
@@ -2234,7 +2235,16 @@
     "fonteElemental": {
       "nome": "A fonte do elemento",
       "desconto": 1,
-      "resumo": "Quem conjura com o elemento ao alcance da mão não tira o efeito do nada: molda o que já está ali. Isso vale +1 de desconto, somado ao da Centelha, e muda a natureza do feitiço, que passa a ser manipulação.",
+      "resumo": "Quem conjura com o elemento ao alcance da mão não tira o efeito do nada: molda o que já está ali. Isso vale +1 de desconto, somado ao da Centelha (+2 com uma condição especial, mais abaixo), e muda a natureza do feitiço, que passa a ser manipulação.",
+      "condicaoEspecial": {
+        "nome": "Condição especial",
+        "descontoExtra": 1,
+        "tetoTotal": 2,
+        "texto": "Com a fonte comum presente, uma condição especial dá +1 a mais de desconto, para um total de +2 somado à Centelha. Várias condições juntas não passam de +2, e sem a fonte comum a condição especial não vale.",
+        "crivo": "Quem decide se a condição existe é o Mestre. Os casos comuns são lugar sagrado do elemento, pacto, fonte muito abundante do elemento e lugar que toca um plano do elemento.",
+        "casos": ["lugar sagrado do elemento", "pacto", "fonte muito abundante do elemento", "lugar que toca um plano do elemento"],
+        "estacao": "A estação do ano só conta por Firula: o jogador descreve a conjuração usando a estação e, se o Mestre aceitar como Firula, ela vale o +1 da condição especial no lugar do bônus de jogada. Vale em conjuração rolada ou não. Essa Firula não devolve Mana, nem outra reserva."
+      },
       "requisito": "A fonte precisa ser farta o bastante para bancar o MAIOR parâmetro investido, não o nível do Efeito. Um Muro com Comprimento 4 exige terra de abundância 4, mesmo que os outros parâmetros fiquem no 1.",
       "consumo": "O desconto cobra a fonte, e o consumo é proporcional ao nível usado: um efeito de nível 1 tirado de um barril leva só parte da água, e o barril ainda serve depois. Gastar a fonte não é opcional; é o que impede repetir o mesmo truque no mesmo lugar a noite inteira.",
       "permanencia": {
@@ -2243,10 +2253,10 @@
         "semMateria": "Elementos sem corpo (fogo, raio, luz, sombra) simplesmente somem no fim da duração, como qualquer conjuração."
       },
       "ritual": {
-        "texto": "O +1 entra antes da multiplicação do Ritual, então um ritual longo à beira do rio rende bem mais do que o mesmo ritual num quarto seco.",
+        "texto": "O desconto da fonte (+1, ou +2 com condição especial) entra antes da multiplicação do Ritual, então um ritual longo à beira do rio rende bem mais do que o mesmo ritual num quarto seco.",
         "contrapartida": "Em troca, o Ritual devora a fonte muito além do normal, e sugar tudo o que um lugar tem de um elemento raramente passa despercebido: o poço seca, o bosque murcha, a fogueira sagrada apaga. Efeitos colaterais indesejados são a regra, não a exceção."
       },
-      "zeraCusto": "O desconto da fonte pode zerar o custo e deixar o efeito grátis e ilimitado. Não há nada de errado nisso: o mesmo efeito que fica grátis com Centelha 3 mais a fonte já ficaria grátis com Centelha 4 sem fonte nenhuma.",
+      "zeraCusto": "O desconto da fonte pode zerar o custo e deixar o efeito grátis e ilimitado. Não há nada de errado nisso: o mesmo efeito que fica grátis com Centelha 3 mais a fonte já ficaria grátis com Centelha 4 sem fonte nenhuma (com a condição especial, a fonte vale até dois níveis de Centelha).",
       "penalidade": "A falta do elemento não penaliza. Perder o desconto já é o preço de lutar longe da sua fonte, e só um motivo específico da cena (fogo debaixo d’água, por exemplo) justifica cobrar mais.",
       "notaAr": "O ar é o elemento mais abundante que existe, então o Vento tem desconto em quase todo lugar até o nível 3. Do 4 em diante é preciso vento de verdade: campo aberto com rajada constante, alto de uma torre, ventania, tempestade. A vantagem geral do Vento é proposital, porque é o elemento que menos mata e o que causa menos dano.",
       "abundancia": [
@@ -2373,8 +2383,7 @@
         ]
       },
       "pendencias": [
-        "Fechar os focos das Artes não elementais: quais Artes entram além das sete rascunhadas, e como se mede a abundância de um foco que não é elemento.",
-        "Se o desconto pode um dia passar de +1 sob alguma condição especial (lugar sagrado do elemento, estação do ano, um pacto)."
+        "Fechar os focos das Artes não elementais: quais Artes entram além das sete rascunhadas, e como se mede a abundância de um foco que não é elemento."
       ]
     },
     "cura": {
@@ -2813,7 +2822,8 @@
       "passosParaRomperNeutro": 3,
       "tetoDeVidro": 2,
       "tetoDeVidroNota": "Vale para tudo o que ACUMULA (gesto e cortejo). Só ato atravessa para +3 e acima, ou para -3 e abaixo.",
-      "esfriaPassosPorEstacao": 1
+      "esfriaPassosPorEstacao": 1,
+      "esfriaNota": "A relação sem cuidado esfria 1 passo por estação rumo ao Neutro, dos dois lados, e para lá (T32, D-402). O ponto de partida entre povos só vale para o primeiro encontro."
     },
     "modoRapido": {
       "alcancePorMargem": 1,
@@ -2826,7 +2836,7 @@
       }
     },
     "modoDevagar": {
-      "nota": "Sem dado. Ataque parado = Influência + Habilidade. Defesa parada = (Compostura + Sociabilidade) × multDefesa + 2×menor(Centelha,Sociabilidade) + termo da régua (decisão 1 do autor e Adendo 1 da correção da Reforma da Centelha, 02/10/2026; o `centelhaMult` abaixo ficou parado em 1 e não é lido por nenhum código, ver nota em derivados.defesaSocial). Tempo do passo, em intervalos = máx(pisoTempoDoPasso, defesa parada − ataque parado − soma dos gestos). O termo da régua é o mesmo de derivados.defesaSocial.reguaNota.",
+      "nota": "Sem dado. Ataque parado = Influência + Habilidade. Defesa parada = (Compostura + Sociabilidade) × multDefesa + 2×menor(Centelha,Sociabilidade) + termo da régua (decisão 1 do autor e Adendo 1 da correção da Reforma da Centelha, 02/10/2026; o `centelhaMult` abaixo ficou parado em 1 e não é lido por nenhum código, ver nota em derivados.defesaSocial). Tempo do passo, em intervalos (T27, D-397: cada intervalo rende 1 + o gesto daquele intervalo, um gesto por intervalo) = máx(pisoTempoDoPasso, teto((defesa parada − ataque parado) ÷ (1 + gesto))), com o mesmo gesto em todo intervalo. Firula Infeliz que deixa o saldo do passo abaixo de zero derruba um passo na régua e o passo de baixo recomeça em zero (no máximo um passo por gesto; vale o teto de vidro). O termo da régua é o mesmo de derivados.defesaSocial.reguaNota.",
       "multDefesa": 1,
       "multDefesaNota": "1 e não 2 porque não há dado: o ×2 de derivados.defesaSocial casa com a média de um punhado de dados rolados, e ataque parado vale a própria soma. Mesma calibragem, não outro número.",
       "centelhaMult": 1,

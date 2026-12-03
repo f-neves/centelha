@@ -1261,7 +1261,7 @@
         "valor": "−(nível da Arte), em pontos"
       }
     ],
-    "efeito": "Emite uma luz forte numa área. Quem estiver dentro dela e olhando na direção sofre a Penalidade enquanto durar.",
+    "efeito": "Emite uma luz forte numa área. Quem estiver dentro dela e olhando na direção sofre a Penalidade nas ações que dependem da visão, o ataque incluído, enquanto durar.",
     "grid": {
       "forma": "aura",
       "ancora": "conjurador",

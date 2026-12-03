@@ -118,6 +118,8 @@ Descrever uma ação com criatividade e uso do cenário rende uma **Firula**: um
 
 **A escolha da reserva é sua, uma por Firula, e elas não somam:** você pega uma das três, não as três. É a razão de a Firula valer duas vezes: o bônus vale naquele lance, e o que ela devolve fica.
 
+**Uma exceção: a estação do ano na fonte do elemento.** Se a Firula descreve uma conjuração que usa a estação (a Arte de Gelo no pico do inverno, por exemplo) e o Mestre aceita, ela vale o +1 de desconto da condição especial da [fonte do elemento](/artes/regras#fonte) no lugar do bônus de jogada, em conjuração rolada ou não. Esse +1 só vale onde já há fonte comum, e o teto total continua em +2. Essa Firula, a da estação com fonte comum, não devolve reserva nenhuma. Sem fonte comum a estação não rende desconto, e a Firula que a descreve vale como uma Firula comum.
+
 **Não há teto por cena.** Nem de quantas Firulas, nem de quanto se recupera, em nenhuma das três reservas. Uma cena inteira bem descrita devolve o que ela render.
 
 **E a Firula não é coisa só de combate.** Ela vale para qualquer ação **relevante** e que seja um **desafio**: a escalada em que se joga o gancho na gárgula em vez de na cornija, a mentira que usa o brasão na parede, o conserto feito com a peça errada. Fora do combate, quase toda rolagem é candidata, e é ali que ela mais aparece.

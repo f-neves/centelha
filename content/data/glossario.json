@@ -218,7 +218,7 @@
       "manobra criativa",
       "firula infeliz"
     ],
-    "definicao": "Bônus daquele lance, por descrever a ação com criatividade e uso do cenário: +2 fixo, +1d6 ou +2d6. Não se compra nem se aprende, vale para qualquer personagem e serve a qualquer ação relevante e desafiadora, dentro ou fora do combate. Além do bônus ela DEVOLVE reserva, e o jogador escolhe uma das três: nível 1 dá 1 de Energia; nível 2 dá 2 de Energia, 1 de Mana ou 1 de Força de Vontade; nível 3 dá 5 de Energia, 3 de Mana ou 3 de Força de Vontade, mais XP. Não há teto por cena. Nas Relações Sociais é o gesto certeiro e soma +1/+2/+4; o gesto que desagrada é uma Firula Infeliz e subtrai igual."
+    "definicao": "Bônus daquele lance, por descrever a ação com criatividade e uso do cenário: +2 fixo, +1d6 ou +2d6. Não se compra nem se aprende, vale para qualquer personagem e serve a qualquer ação relevante e desafiadora, dentro ou fora do combate. Além do bônus ela DEVOLVE reserva, e o jogador escolhe uma das três: nível 1 dá 1 de Energia; nível 2 dá 2 de Energia, 1 de Mana ou 1 de Força de Vontade; nível 3 dá 5 de Energia, 3 de Mana ou 3 de Força de Vontade, mais XP. Não há teto por cena. Nas Relações Sociais é o gesto certeiro e soma +1/+2/+4; o gesto que desagrada é uma Firula Infeliz e subtrai igual. Uma exceção: a Firula que usa a estação do ano na fonte do elemento (onde já há fonte comum) troca o bônus de jogada pelo +1 de desconto da condição especial e não devolve reserva nenhuma."
   },
   {
     "id": "valor-passivo",

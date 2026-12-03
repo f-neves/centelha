@@ -13,6 +13,7 @@ pub mod armor;
 pub mod arts;
 pub mod attributes;
 pub mod bestiary;
+pub mod bestiary_images;
 mod catalog_item;
 pub mod chapters;
 mod damage_mode;
@@ -47,6 +48,11 @@ pub use attributes::{Attribute, parse_attributes};
 #[cfg(not(target_arch = "wasm32"))]
 pub use bestiary::load_bestiary;
 pub use bestiary::{Creature, parse_creature};
+#[cfg(not(target_arch = "wasm32"))]
+pub use bestiary_images::load_bestiary_images;
+pub use bestiary_images::{
+    BestiaryImages, CreatureImage, CreatureImages, ImageSex, parse_bestiary_images,
+};
 pub use catalog_item::Price;
 #[cfg(not(target_arch = "wasm32"))]
 pub use chapters::load_chapters;
