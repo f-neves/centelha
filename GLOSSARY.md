@@ -375,7 +375,7 @@ No `grid` do Efeito: forma `shape`, âncora `anchor`, gatilho `trigger`, alvo `t
 |---|---|---|---|
 | árvore de Técnicas (de uma Proeza) | `FeatTree` (ilha), `feat_tree` | nó da árvore | `TreeNode` |
 | painel do nó | `tree_panel`, `panel_badges` | Técnica na lista da Proeza | `TechItem` |
-| etiqueta (Nível, XP, custo, modificador, Rascunho) | `badge` (`badges`) | faixa de poder da Técnica (a `banda`) | `tier` (`TIER_NAMES`) |
+| etiqueta (Nível, XP, custo, modificador, Rascunho) | `badge` (`badges`) | nome da faixa de poder da Técnica (Tocado a Semideus; o número é `level` e a Centelha é `spark`) | `TIER_NAMES` (`tier` só em nome local; `banda` é só a classe CSS do selo de Nível) |
 | índice dos fixados (`ref-index.json`) | `RefEntry` | ignorar na busca | `data-pagefind-ignore` |
 
 As classes CSS `arv-*`, `cam-*` e `tec-*` ficam em português por paridade com o site atual; não são identificadores do Rust.
