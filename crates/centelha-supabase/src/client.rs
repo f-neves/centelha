@@ -126,13 +126,12 @@ impl<T: Transport> Client<T> {
 /// O pedido de uma função `stable` (`POST /rest/v1/rpc/<nome>`).
 pub(crate) fn rpc_request(config: &Config, session: &Session, name: &str, args: &Value) -> Request {
     let mut headers = auth_headers(config, session.access_token());
-    headers.push(("Accept".into(), "application/json".into()));
     headers.push(("Content-Type".into(), "application/json".into()));
     Request {
         method: Method::Post,
         url: config.rest(&format!("rpc/{name}")),
         headers,
-        body: Some(args.to_string()),
+        body: Some(crate::write::js_json(args)),
     }
 }
 

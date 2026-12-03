@@ -387,6 +387,10 @@ export async function buildSessionCases({ authJs, supabaseJs, semeadoDe }) {
   add('sair:400-sessao-nao-achada-code-com-cabecalho', { stored: stored(), steps: [{ op: 'signOut', responses: [{ ...fail(400, { code: 'session_not_found', msg: 'x' }), headers: newApi }] }] });
   add('sair:400-sessao-nao-achada-code-numero-com-cabecalho', { stored: stored(), steps: [{ op: 'signOut', responses: [{ ...fail(400, { code: 400, error_code: 'session_not_found', msg: 'x' }), headers: newApi }] }] });
   add('sair:400-outro-codigo', { stored: stored(), steps: [{ op: 'signOut', responses: [{ ...fail(400, { code: 'bad_jwt', error_code: 'session_not_found_x', msg: 'x' }), headers: newApi }] }] });
+  // a versão da API do cabeçalho só vale como data AAAA-MM-DD inteira (parseResponseAPIVersion); o resto não conta
+  for (const v of ['2024-01-01', '2030-06-15', '2023-12-31', '1999-12-31', 'abc', '2025-13-01', '2025-00-10', '2025-01-32', '2025-01-00', '2025-1-1', '2025-01-01T00', '2025-01-01 ', '3025-01-01', '2024-01-0a', '']) {
+    add(`sair:versao-da-api:${v || 'vazia'}`, { stored: stored(), steps: [{ op: 'signOut', responses: [{ ...fail(400, { code: 'session_not_found', error_code: 'outro', msg: 'x' }), headers: { 'x-supabase-api-version': v } }] }] });
+  }
   add('sair:sem-sessao', { stored: null, steps: [{ op: 'signOut', responses: [] }] });
   add('sair:sessao-invalida', { stored: '5', steps: [{ op: 'signOut', responses: [] }] });
   add('sair:perto-do-vencimento', { stored: stored({ expires_at: SESSION_NOW_S + 10 }), steps: [{ op: 'signOut', responses: [ok(tokenBody()), { status: 204 }] }] });

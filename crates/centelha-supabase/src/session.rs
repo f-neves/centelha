@@ -356,6 +356,29 @@ const NETWORK_ERROR_CODES: [u16; 16] = [
     500, 501, 502, 503, 504, 520, 521, 522, 523, 524, 525, 526, 527, 528, 529, 530,
 ];
 
+/// O `x-supabase-api-version` da resposta é uma data `AAAA-MM-DD` de `2024-01-01`
+/// em diante? O `auth-js` (`parseResponseAPIVersion`) só aceita a data inteira
+/// (`^2[0-9]{3}-(0[1-9]|1[0-2])-(0[1-9]|1[0-9]|2[0-9]|3[0-1])$`) e descarta o
+/// resto; os espaços das pontas o `fetch` já tirou do valor do cabeçalho.
+pub(crate) fn api_version_from_2024(version: Option<&str>) -> bool {
+    let Some(v) = version.map(|v| v.trim_matches(['\t', '\n', '\r', ' '])) else {
+        return false;
+    };
+    let b = v.as_bytes();
+    let digit = |i: usize| b.get(i).is_some_and(u8::is_ascii_digit);
+    let valid = b.len() == 10
+        && b[0] == b'2'
+        && (1..4).all(digit)
+        && b[4] == b'-'
+        && matches!((b[5], b[6]), (b'0', b'1'..=b'9') | (b'1', b'0'..=b'2'))
+        && b[7] == b'-'
+        && matches!(
+            (b[8], b[9]),
+            (b'0', b'1'..=b'9') | (b'1' | b'2', b'0'..=b'9') | (b'3', b'0' | b'1')
+        );
+    valid && v >= API_VERSION
+}
+
 /// `handleError` do `auth-js` sobre uma resposta que não é 2xx.
 fn failure_of(r: &Response) -> Failure {
     let json = serde_json::from_str::<Value>(&r.body).ok();
@@ -369,9 +392,7 @@ fn failure_of(r: &Response) -> Failure {
         };
     };
     // o código do erro: `code` quando a versão da resposta é de 2024-01-01 em diante, senão `error_code`
-    let new_api = r
-        .header("x-supabase-api-version")
-        .is_some_and(|v| v >= API_VERSION);
+    let new_api = api_version_from_2024(r.header("x-supabase-api-version"));
     let code = if new_api && data.get("code").is_some_and(Value::is_string) {
         data.get("code")
     } else {

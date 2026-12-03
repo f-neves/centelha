@@ -50,6 +50,7 @@ import { buildSourceCases, loadSourceSchema, SOURCE_SEED } from './source-contra
 import { buildSessionCases, loadAuthJs, loadStorageKeys, SESSION_ANON, SESSION_KEY, SESSION_NOW_S, SESSION_URL } from './session.mjs';
 import { buildRollerCases, loadRoller, ROLLER_SEED } from './roller.mjs';
 import { buildCardTextCases } from './card-text.mjs';
+import { buildPostgrestReadCases, loadPostgrestRead, READ_ANON, READ_TOKEN, READ_URL } from './postgrest-read.mjs';
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const OUT = path.join(REPO, 'tests', 'parity');
@@ -339,6 +340,9 @@ if (skippedByHand.length) throw new Error(`casos escritos à mão que não rodar
 const sessionCases = await buildSessionCases({ authJs: loadAuthJs(SRC), supabaseJs: loadStorageKeys(SRC) });
 if (sessionCases.threw.length) throw new Error(`cenários da sessão que o auth-js recusou: ${sessionCases.threw.join('; ')}`);
 
+// ----- as leituras do PostgREST (o postgrest-js do site atual) -----
+const postgrestRead = await buildPostgrestReadCases({ postgrest: loadPostgrestRead(SRC) });
+
 // ----- a formatação dos Efeitos e o custo da conjuração -----
 const artsCases = buildArtsCases({
   fmt: await loadTs('src/lib/artes-fmt.ts'), grid: await loadTs('src/lib/artes-grid.ts'),
@@ -576,6 +580,17 @@ write('session.json', {
   keys: sessionCases.keys,
 }, ['cases']);
 console.log(`${sessionCases.cases.length} cenários da sessão, ${sessionCases.keys.length} chaves do armazenamento`);
+write('postgrest-read.json', {
+  source,
+  note: 'cases: o postgrest-js do site atual (@supabase/postgrest-js, build CommonJS) com o fetch de mentira; cada cenário é a chamada (table, columns, options e a cadeia chain na ordem do site, ou rpc e args) e out.request: o método, a URL, os cabeçalhos (nomes em minúsculas, em ordem alfabética) e o corpo. '
+    + `O projeto é ${READ_URL} e a chave anon ${READ_ANON}, o token ${READ_TOKEN} (inventados). Montado por tools/parity/postgrest-read.mjs.`,
+  url: READ_URL,
+  anon: READ_ANON,
+  token: READ_TOKEN,
+  counts: { cases: postgrestRead.cases.length },
+  cases: postgrestRead.cases,
+}, ['cases']);
+console.log(`${postgrestRead.cases.length} cenários das leituras do PostgREST`);
 write('sheet-editor.json', {
   source,
   note: 'As contas de src/lib/ficha-engine.ts, rodadas pelas funções internas do montarFicha num DOM falso '
