@@ -462,11 +462,20 @@ tbody tr:nth-child(even) { background: color-mix(in srgb, var(--accent) 5%, tran
      só, a capitular flutuante desce para dentro do bloco de baixo, e a
      contenção empurraria o texto dele para o lado;
    · as listas: a contenção corta a pintura na borda do bloco, e o marcador
-     do item fica do lado de fora dela.
+     do item fica do lado de fora dela;
+   · os títulos (`h2` a `h4`), a linha do capítulo (`.cinzel`) e a abertura
+     da inicial (`.home-head`): pelo mesmo corte, o acento da maiúscula que
+     passa do topo da caixa sumia (o Í de "CAPÍTULO", o Á de "Árvore"). São
+     blocos leves, e o layout deles custa pouco;
+   · a árvore de Técnicas (`.arv-wrap`): as setas são medidas com
+     `getBoundingClientRect`, e um `resize` com a árvore fora da tela as
+     media na altura guardada, 10 px a menos;
+   · as abas dos Efeitos (`.ef-abas`): o sublinhado da aba ativa passa 1 px
+     da caixa e era cortado.
    Os 27 verbetes têm altura própria, medida do mesmo jeito: 8,4 em a
    1280 px e 14,7 em a 375 px. */
-.chapter-body > *, article.wide > :not(section, h1, .lead, .lead + *, ul, ol), article.wide > section > :not(ul, ol) { content-visibility: auto; contain-intrinsic-size: auto 7em; }
-@media (max-width: 900px) { .chapter-body > *, article.wide > :not(section, h1, .lead, .lead + *, ul, ol), article.wide > section > :not(ul, ol) { contain-intrinsic-size: auto 13em; } }
+.chapter-body > :not(h2, h3, h4, .cinzel), article.wide > :not(section, h1, .lead, .lead + *, ul, ol, h2, h3, h4, .cinzel, .home-head, .arv-wrap, .ef-abas), article.wide > section > :not(ul, ol, h2, h3, h4, .cinzel, .arv-wrap, .ef-abas) { content-visibility: auto; contain-intrinsic-size: auto 7em; }
+@media (max-width: 900px) { .chapter-body > :not(h2, h3, h4, .cinzel), article.wide > :not(section, h1, .lead, .lead + *, ul, ol, h2, h3, h4, .cinzel, .home-head, .arv-wrap, .ef-abas), article.wide > section > :not(ul, ol, h2, h3, h4, .cinzel, .arv-wrap, .ef-abas) { contain-intrinsic-size: auto 13em; } }
 /* A contenção também separa a margem de baixo do último item da margem da
    lista (antes elas colapsavam, e valia a maior): nestes blocos a da lista já
    é a maior, então zerar a do último item deixa a altura como era. */
