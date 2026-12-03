@@ -155,7 +155,7 @@ impl EditorTables {
     pub(super) fn racial(&self, sheet: &Value, key: &str) -> f64 {
         self.sheet
             .ancestry_of(sheet.get("raca").unwrap_or(&Value::Null))
-            .and_then(|a| a.attributes.get(key).copied())
+            .and_then(|a| a.attribute(key))
             .map_or(0.0, or0)
     }
 }

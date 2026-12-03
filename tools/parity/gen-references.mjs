@@ -48,6 +48,7 @@ import { buildArtsCases, ARTS_SEED } from './arts.mjs';
 import { buildImagesCases } from './images.mjs';
 import { buildSourceCases, loadSourceSchema, SOURCE_SEED } from './source-contract.mjs';
 import { buildRollerCases, loadRoller, ROLLER_SEED } from './roller.mjs';
+import { buildCardTextCases } from './card-text.mjs';
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const OUT = path.join(REPO, 'tests', 'parity');
@@ -310,6 +311,17 @@ for (const c of bestiaryCases) {
   bestiaryCounts[c.fn] = (bestiaryCounts[c.fn] || 0) + 1;
 }
 
+// ----- os textos e a ordem do card do bestiário -----
+const cardTextCases = buildCardTextCases({
+  card: await loadTs('src/lib/besta-card.ts'), motor, monsters: readData('monsters.json'), regras: readData('regras.json'),
+  skillNames: Object.fromEntries([...readData('habilidades.json'), ...readData('habilidades-secundarias.json')].map((h) => [h.id, h.nome])),
+  artNames: Object.fromEntries(readData('artes.json').map((a) => [a.id, a.nome])),
+});
+const cardTextCounts = {};
+for (const c of cardTextCases) {
+  scanNumbers(c.out, `${c.fn}(${JSON.stringify(c.args).slice(0, 80)})`);
+  cardTextCounts[c.fn] = (cardTextCounts[c.fn] || 0) + 1;
+}
 // ----- o contrato da fonte da criatura -----
 const sourceFiles = fs.readdirSync(path.join(CONTENT, 'data', 'bestiario')).filter((f) => f.endsWith('.json')).sort();
 const sourceCreatures = Object.fromEntries(sourceFiles.map((f) => [f.slice(0, -5),
@@ -523,6 +535,16 @@ write('roller.json', {
   pools: rollerCases.pools,
 }, ['rolls', 'bonus', 'pools']);
 console.log(`${rollerCases.rolls.length} rolagens e ${rollerCases.bonus.length} leituras do Bônus do rolador`);
+write('card-text.json', {
+  source,
+  note: 'Cada caso: fn, args e out (src/lib/besta-card.ts). Os cards são os do content/data/monsters.json e as formas dele; null num argumento '
+    + 'opcional quer dizer não passado. habilidadesDeTreino com nomes null usa o catálogo (habilidades e secundárias); baseTxt traz os nomes das Artes. '
+    + 'Montado por tools/parity/card-text.mjs. -0 gravado como "-0".',
+  count: cardTextCases.length,
+  counts: cardTextCounts,
+  cases: cardTextCases,
+}, 'cases');
+console.log(`${cardTextCases.length} casos dos textos do card`);
 write('source-contract.json', {
   source,
   note: 'cases: o contrato da fonte da criatura (scripts/criatura-schema.mjs, criaturaParaLeituraSchema.safeParse) sobre a fonte de base com as mudanças ops '
