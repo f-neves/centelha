@@ -105,7 +105,7 @@ fn select_builds_the_postgrest_request() {
     );
     assert_eq!(r.header("apikey"), Some("chave-de-teste"));
     assert_eq!(r.header("Authorization"), Some("Bearer token-de-teste"));
-    assert_eq!(r.header("Accept"), Some("application/json"));
+    assert_eq!(r.header("Accept"), None);
     assert_eq!(r.body, None);
     assert_eq!(got.len(), 2);
     assert_eq!(got[0].role, Some(MemberRole::Player));
@@ -174,7 +174,7 @@ fn maybe_single_takes_none_or_one() {
     let c = client(Ok(fixture("vazio.json")));
     let q = Select::<Profile>::new();
     assert_eq!(block_on(c.maybe_single(&session(), &q)), Ok(None));
-    assert_eq!(sent(&c).header("Accept"), Some("application/json"));
+    assert_eq!(sent(&c).header("Accept"), None);
 
     let c = client(Ok(fixture("profiles.json")));
     let e = block_on(c.maybe_single(&session(), &q)).unwrap_err();
