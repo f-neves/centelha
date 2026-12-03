@@ -50,6 +50,13 @@ use crate::http::{Method, Request, Response, Transport};
 use crate::write::js_json;
 use crate::{Client, Config, Error};
 
+mod password;
+
+pub use password::{
+    AuthError, AuthErrorKind, SignedIn, SignedUp, UpdateUserError, login_destination, login_url,
+    recover_request, sign_in_request, sign_up_request, translate_error, update_password_request,
+};
+
 /// A margem antes do vencimento em que a sessão já se renova (`EXPIRY_MARGIN_MS`).
 pub const EXPIRY_MARGIN_MS: f64 = 90_000.0;
 /// Quanto tempo o mesmo token de renovação, depois de falhar, não é tentado de novo.
@@ -369,9 +376,7 @@ fn failure_of(r: &Response) -> Failure {
         };
     };
     // o código do erro: `code` quando a versão da resposta é de 2024-01-01 em diante, senão `error_code`
-    let new_api = r
-        .header("x-supabase-api-version")
-        .is_some_and(|v| v >= API_VERSION);
+    let new_api = password::api_version_from_2024(r.header("x-supabase-api-version"));
     let code = if new_api && data.get("code").is_some_and(Value::is_string) {
         data.get("code")
     } else {
@@ -397,30 +402,14 @@ fn session_from_token_response(
         // 200 com um corpo que não é JSON: o auth-js o trata como falha de rede
         return Err(Failure::Retryable);
     };
-    let Value::Object(mut map) = data else {
-        return Err(Failure::Refused {
-            status: r.status,
-            session_not_found: false,
-        });
+    let refused = Failure::Refused {
+        status: r.status,
+        session_not_found: false,
     };
-    let has = |k: &str| map.get(k).is_some_and(js_truthy);
-    if !(has("access_token") && has("refresh_token") && has("expires_in")) {
-        return Err(Failure::Refused {
-            status: r.status,
-            session_not_found: false,
-        });
-    }
-    if !has("expires_at") {
-        let Some(expires_in) = map.get("expires_in").and_then(Value::as_f64) else {
-            return Err(Failure::Refused {
-                status: r.status,
-                session_not_found: false,
-            });
-        };
-        let at = js_round(now_ms as f64 / 1000.0) + expires_in;
-        map.insert("expires_at".into(), number(at));
-    }
-    Ok(StoredSession { raw: map })
+    let Value::Object(map) = data else {
+        return Err(refused);
+    };
+    password::session_of_data(&map, now_ms).ok_or(refused)
 }
 
 fn js_round(x: f64) -> f64 {

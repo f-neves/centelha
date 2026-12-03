@@ -56,9 +56,12 @@ pub use rows::{
     Character, CharacterStatus, MemberRole, Migration, PartyMember, Profile, Table, TableMember,
 };
 pub use session::{
-    Auth, EXPIRY_MARGIN_MS, MemoryStorage, NoSession, REFRESH_FAILURE_COOLDOWN_MS, SessionStorage,
-    SignOutError, Stored, StoredSession, UrlOutcome, has_expired, parse_stored, parse_url_params,
-    refresh_request, sign_out_request, storage_key, user_request,
+    Auth, AuthError, AuthErrorKind, EXPIRY_MARGIN_MS, MemoryStorage, NoSession,
+    REFRESH_FAILURE_COOLDOWN_MS, SessionStorage, SignOutError, SignedIn, SignedUp, Stored,
+    StoredSession, UpdateUserError, UrlOutcome, has_expired, login_destination, login_url,
+    parse_stored, parse_url_params, recover_request, refresh_request, sign_in_request,
+    sign_out_request, sign_up_request, storage_key, translate_error, update_password_request,
+    user_request,
 };
 #[cfg(target_arch = "wasm32")]
 pub use transport::FetchTransport;

@@ -50,6 +50,7 @@ import { buildSourceCases, loadSourceSchema, SOURCE_SEED } from './source-contra
 import { buildSessionCases, loadAuthJs, loadStorageKeys, SESSION_ANON, SESSION_KEY, SESSION_NOW_S, SESSION_URL } from './session.mjs';
 import { buildRollerCases, loadRoller, ROLLER_SEED } from './roller.mjs';
 import { buildCardTextCases } from './card-text.mjs';
+import { buildAuthPasswordCases, buildTranslateCases, buildNextCases, loadAuthGuards } from './auth-password.mjs';
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const OUT = path.join(REPO, 'tests', 'parity');
@@ -107,6 +108,30 @@ async function loadTs(rel) {
   globalThis.__ENV__ = globalThis.__ENV__ || { BASE_URL: '/', MODE: 'test' };
   try {
     return await import(pathToFileURL(outfile).href);
+  } finally {
+    try { fs.unlinkSync(outfile); } catch { /* o sistema limpa */ }
+  }
+}
+
+// O `traduzErro` do auth.ts não é exportado: o esbuild entrega o módulo com um
+// `export` a mais no fim (só no pacote temporário; o arquivo da fonte não muda).
+async function loadTranslate() {
+  const outfile = path.join(os.tmpdir(), `parity-auth-${process.pid}.mjs`);
+  const exporta = {
+    name: 'exporta-traduz-erro',
+    setup(b) {
+      b.onLoad({ filter: /[\\/]lib[\\/]auth\.ts$/ }, (a) => ({
+        contents: fs.readFileSync(a.path, 'utf8') + '\nexport { traduzErro };\n', loader: 'ts', resolveDir: path.dirname(a.path),
+      }));
+    },
+  };
+  await build({
+    entryPoints: [path.join(SRC, 'src', 'lib', 'auth.ts')], outfile, bundle: true, format: 'esm', platform: 'node',
+    logLevel: 'error', define: { 'import.meta.env': 'globalThis.__ENV__' }, plugins: [exporta],
+  });
+  globalThis.__ENV__ = globalThis.__ENV__ || { BASE_URL: '/', MODE: 'test' };
+  try {
+    return (await import(pathToFileURL(outfile).href)).traduzErro;
   } finally {
     try { fs.unlinkSync(outfile); } catch { /* o sistema limpa */ }
   }
@@ -338,6 +363,12 @@ if (skippedByHand.length) throw new Error(`casos escritos à mão que não rodar
 // ----- a sessão do Supabase (o auth-js do site atual) -----
 const sessionCases = await buildSessionCases({ authJs: loadAuthJs(SRC), supabaseJs: loadStorageKeys(SRC) });
 if (sessionCases.threw.length) throw new Error(`cenários da sessão que o auth-js recusou: ${sessionCases.threw.join('; ')}`);
+
+// ----- entrar com senha, cadastrar, redefinir e trocar a senha (o auth-js do site atual) -----
+const authPassword = await buildAuthPasswordCases({ authJs: loadAuthJs(SRC) });
+if (authPassword.threw.length) throw new Error(`cenários da senha que o auth-js recusou: ${authPassword.threw.join('; ')}`);
+const translateCases = buildTranslateCases({ traduz: await loadTranslate() });
+const nextCases = buildNextCases({ guards: loadAuthGuards(SRC) });
 
 // ----- a formatação dos Efeitos e o custo da conjuração -----
 const artsCases = buildArtsCases({
@@ -576,6 +607,20 @@ write('session.json', {
   keys: sessionCases.keys,
 }, ['cases']);
 console.log(`${sessionCases.cases.length} cenários da sessão, ${sessionCases.keys.length} chaves do armazenamento`);
+write('auth-password.json', {
+  source,
+  note: 'cases: o auth-js do site atual (@supabase/auth-js, build CommonJS) com um window e um armazenamento de mentira, o fetch roteirizado e o relógio parado '
+    + `(agora = ${SESSION_NOW_S} s); cada cenário parte do texto guardado em ${SESSION_KEY} (stored) e roda os passos (signIn, signUp, recover, updatePassword, getSession, signOut); `
+    + 'cada passo registra o resultado (user, session, weakPassword ou o error com name, message, status, code e reasons), requests (método, URL, cabeçalhos na ordem e corpo) e storage (as chaves e os textos ao fim). '
+    + 'opaqueMessage: a mensagem vem do SyntaxError do V8 e o Rust não a repete; sessionErrorOpaque: o erro vem da renovação da sessão (o Rust só diz por que não há sessão). '
+    + `O projeto é ${SESSION_URL} e a chave anon ${SESSION_ANON} (inventados). translate: o traduzErro do auth.ts. next: o destino do ?proximo= (entrar.astro) e o endereço de entrar que o exigirLogin monta. Montado por tools/parity/auth-password.mjs.`,
+  nowSeconds: SESSION_NOW_S,
+  counts: { cases: authPassword.cases.length, translate: translateCases.length, destino: nextCases.destino.length, login: nextCases.login.length },
+  cases: authPassword.cases,
+  translate: translateCases,
+  next: nextCases,
+}, ['cases']);
+console.log(`${authPassword.cases.length} cenários da senha, ${translateCases.length} mensagens do traduzErro, ${nextCases.destino.length} destinos e ${nextCases.login.length} endereços de entrar`);
 write('sheet-editor.json', {
   source,
   note: 'As contas de src/lib/ficha-engine.ts, rodadas pelas funções internas do montarFicha num DOM falso '

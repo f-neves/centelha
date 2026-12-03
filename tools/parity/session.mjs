@@ -31,19 +31,19 @@ export const SESSION_URL = 'https://abcd.exemplo.invalid';
 export const SESSION_ANON = 'anon-de-teste';
 export const SESSION_KEY = 'sb-abcd-auth-token';
 
-const user = (extra = {}) => ({
+export const user = (extra = {}) => ({
   id: '00000000-0000-4000-8000-000000000001', aud: 'authenticated', role: 'authenticated', email: 'jogador@exemplo.invalid',
   email_confirmed_at: '2026-01-01T00:00:00.000000Z', phone: '', app_metadata: { provider: 'email', providers: ['email'] },
   user_metadata: { nome: 'Jogador' }, identities: [], created_at: '2026-01-01T00:00:00.000000Z', updated_at: '2026-01-02T00:00:00.000000Z', ...extra,
 });
 
-const tokenBody = (extra = {}, drop = []) => {
+export const tokenBody = (extra = {}, drop = []) => {
   const b = { access_token: 'acesso-novo', token_type: 'bearer', expires_in: 3600, expires_at: SESSION_NOW_S + 3600, refresh_token: 'renova-novo', user: user(), ...extra };
   for (const k of drop) delete b[k];
   return b;
 };
 
-const stored = (over = {}, drop = []) => {
+export const stored = (over = {}, drop = []) => {
   const s = {
     access_token: 'acesso-velho', token_type: 'bearer', expires_in: 3600, expires_at: SESSION_NOW_S + 3000, refresh_token: 'renova-velho', user: user(), ...over,
   };
@@ -51,10 +51,10 @@ const stored = (over = {}, drop = []) => {
   return JSON.stringify(s);
 };
 
-const ok = (body) => ({ status: 200, json: body });
-const fail = (status, body) => ({ status, json: body });
-const html = (status) => ({ status, text: `<html><body>${status}</body></html>` });
-const network = { network: true };
+export const ok = (body) => ({ status: 200, json: body });
+export const fail = (status, body) => ({ status, json: body });
+export const html = (status) => ({ status, text: `<html><body>${status}</body></html>` });
+export const network = { network: true };
 
 export function loadAuthJs(srcDir) {
   return createRequire(path.join(srcDir, 'package.json'))('@supabase/auth-js');
@@ -66,8 +66,8 @@ export function loadStorageKeys(srcDir) {
 
 // o que o auth-js repete (ele tenta de novo, até 30 segundos, quando a rede cai ou o servidor está fora)
 const RETRYABLE_STATUS = [500, 501, 502, 503, 504, 520, 521, 522, 523, 524, 525, 526, 527, 528, 529, 530];
-const retryable = (r) => r.network || RETRYABLE_STATUS.includes(r.status) || (r.status === 200 && r.text !== undefined && !/^\s*[\[{]/.test(r.text));
-const expand = (list) => list.flatMap((r) => (retryable(r) ? [r, r, r, r] : [r]));
+export const retryable = (r) => r.network || RETRYABLE_STATUS.includes(r.status) || (r.status === 200 && r.text !== undefined && !/^\s*[\[{]/.test(r.text));
+export const expand = (list) => list.flatMap((r) => (retryable(r) ? [r, r, r, r] : [r]));
 
 // roda um cenário no auth-js de verdade
 async function runScenario(authJs, sc) {
