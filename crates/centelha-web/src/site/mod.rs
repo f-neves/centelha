@@ -628,8 +628,8 @@ impl Site {
     }
 
     /// O `ref-index.json`, no mesmo endereço e no mesmo formato do site atual
-    /// (`src/pages/ref-index.json.ts`): por enquanto só o glossário. O painel
-    /// dos fixados (`crate::bookmarks`) o baixa sob demanda.
+    /// (`src/pages/ref-index.json.ts`): os termos do glossário, as Proezas e as
+    /// Técnicas. O painel dos fixados (`crate::bookmarks`) o baixa sob demanda.
     pub fn ref_index_json(&self) -> String {
         let mut items: Vec<leptos::serde_json::Value> = self
             .glossary
