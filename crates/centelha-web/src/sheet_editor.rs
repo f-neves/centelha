@@ -42,10 +42,6 @@ mod browser {
     struct Editor {
         document: Document,
         tables: EditorTables,
-        /// As Raças como estão no arquivo: a ordem do seletor e a dos
-        /// modificadores (o `centelha-data` guarda as Raças num mapa e os
-        /// Atributos de cada uma em ordem alfabética).
-        races: Value,
         /// Os nomes dos Atributos por id.
         attr_names: Vec<(String, String)>,
         sheet: RefCell<Value>,
@@ -59,8 +55,8 @@ mod browser {
             .unwrap_or_default()
     }
 
-    /// As tabelas do motor, as Raças cruas e os nomes dos Atributos.
-    type Loaded = (EditorTables, Value, Vec<(String, String)>);
+    /// As tabelas do motor e os nomes dos Atributos.
+    type Loaded = (EditorTables, Vec<(String, String)>);
 
     fn tables(document: &Document) -> Option<Loaded> {
         let d = |id: &str| data(document, id);
@@ -101,7 +97,7 @@ mod browser {
                 effects: centelha_data::parse_effects(&d("ficha-efeitos")).ok()?,
             },
         );
-        Some((t, raw("ficha-racas")?, attr_names))
+        Some((t, attr_names))
     }
 
     /// `novoUid`: `'p' + aleatório em base 36 + o fim do relógio`.
@@ -281,68 +277,47 @@ mod browser {
                 .and_then(Value::as_str)
                 .unwrap_or("")
                 .to_owned();
-            let races = self.races.as_array().cloned().unwrap_or_default();
+            let races = self.tables.sheet_tables();
             if let Some(sel) = self
                 .el("raca-sel")
                 .and_then(|e| e.dyn_into::<HtmlSelectElement>().ok())
             {
                 if sel.length() == 0 {
                     let options: String = races
-                        .iter()
-                        .map(|r| {
-                            let id = r.get("id").and_then(Value::as_str).unwrap_or("");
-                            let name = r.get("nome").and_then(Value::as_str).unwrap_or(id);
-                            format!("<option value=\"{id}\">{name}</option>")
-                        })
+                        .ancestries()
+                        .map(|r| format!("<option value=\"{}\">{}</option>", r.id, r.name))
                         .collect();
                     sel.set_inner_html(&options);
                 }
                 sel.set_value(&current);
             }
-            let r = races
-                .iter()
-                .find(|r| r.get("id").and_then(Value::as_str) == Some(current.as_str()));
-            // A descrição e os traços vêm do motor (`Ancestry`); a ordem dos
-            // modificadores, do arquivo (o `Ancestry` guarda os Atributos em
-            // ordem alfabética, e o site atual mostra na do arquivo).
-            let ancestry = self
-                .tables
-                .sheet_tables()
-                .ancestry_of(&Value::String(current.clone()));
-            let html = r
-                .zip(ancestry)
-                .and_then(|(r, a)| {
+            let html = races
+                .ancestry_of(&Value::String(current.clone()))
+                .and_then(|a| {
                     let description = a.description.as_deref().filter(|d| !d.is_empty())?;
-                    let mut mods: Vec<String> = r
-                        .get("atributos")
-                        .and_then(Value::as_object)
-                        .map(|m| {
-                            m.iter()
-                                .filter_map(|(k, v)| {
-                                    let v = v.as_f64()?;
-                                    let name = self
-                                        .attr_names
-                                        .iter()
-                                        .find(|(id, _)| id == k)
-                                        .map(|(_, n)| n.clone())
-                                        .unwrap_or_else(|| k.clone());
-                                    let cap = trait_cap(&self.tables, &sheet, "attr", Some(k));
-                                    Some(format!(
-                                        "{}{} {name} <small>(máx {})</small>",
-                                        if v > 0.0 { "+" } else { "" },
-                                        num(v),
-                                        num(cap)
-                                    ))
-                                })
-                                .collect()
+                    let mut mods: Vec<String> = a
+                        .attributes
+                        .iter()
+                        .map(|(k, v)| {
+                            let name = self
+                                .attr_names
+                                .iter()
+                                .find(|(id, _)| id == k)
+                                .map_or(k.as_str(), |(_, n)| n.as_str());
+                            let cap = trait_cap(&self.tables, &sheet, "attr", Some(k));
+                            format!(
+                                "{}{} {name} <small>(máx {})</small>",
+                                if *v > 0.0 { "+" } else { "" },
+                                num(*v),
+                                num(cap)
+                            )
                         })
-                        .unwrap_or_default();
-                    if let Some(a) = r.get("aparenciaMod").and_then(Value::as_f64).filter(|a| *a != 0.0) {
-                        mods.push(format!("Aparência {}{}", if a > 0.0 { "+" } else { "" }, num(a)));
+                        .collect();
+                    if let Some(m) = a.appearance_mod.filter(|m| *m != 0.0) {
+                        mods.push(format!("Aparência {}{}", if m > 0.0 { "+" } else { "" }, num(m)));
                     }
-                    let cost = r
-                        .get("custo")
-                        .and_then(Value::as_f64)
+                    let cost = a
+                        .cost
                         .filter(|c| *c != 0.0)
                         .map(|c| format!("<b>{} XP</b> \u{b7} ", num(c)))
                         .unwrap_or_default();
@@ -356,22 +331,18 @@ mod browser {
                     } else {
                         format!(" <em>{}</em>", a.traits.join(" "))
                     };
-                    let bonuses: Vec<String> = r
-                        .get("bonusCondicional")
-                        .and_then(Value::as_array)
-                        .map(|a| {
-                            a.iter()
-                                .filter(|b| b.get("escopo").and_then(Value::as_str) != Some("sempre"))
-                                .map(|b| {
-                                    format!(
-                                        "<span class=\"rb-item\">{} <span class=\"muted\">({})</span></span>",
-                                        escape(b.get("bonus").and_then(Value::as_str).unwrap_or("")),
-                                        escape(b.get("escopo").and_then(Value::as_str).unwrap_or(""))
-                                    )
-                                })
-                                .collect()
+                    let bonuses: Vec<String> = a
+                        .conditional_bonuses
+                        .iter()
+                        .filter(|b| b.scope.as_deref() != Some("sempre"))
+                        .map(|b| {
+                            format!(
+                                "<span class=\"rb-item\">{} <span class=\"muted\">({})</span></span>",
+                                escape(b.bonus.as_deref().unwrap_or("")),
+                                escape(b.scope.as_deref().unwrap_or(""))
+                            )
                         })
-                        .unwrap_or_default();
+                        .collect();
                     let bonus = if bonuses.is_empty() {
                         String::new()
                     } else {
@@ -535,14 +506,13 @@ mod browser {
         if document.get_element_by_id("ficha-regras").is_none() {
             return;
         }
-        let Some((tables, races, attr_names)) = tables(&document) else {
+        let Some((tables, attr_names)) = tables(&document) else {
             web_sys::console::error_1(&"Ficha: os catálogos não abriram.".into());
             return;
         };
         let ed = Rc::new(Editor {
             document: document.clone(),
             tables,
-            races,
             attr_names,
             sheet: RefCell::new(Value::Null),
             mass_chosen: RefCell::new(false),
