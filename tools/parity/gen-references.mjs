@@ -46,6 +46,7 @@ import { buildBestiaryEditorCases } from './bestiary-editor.mjs';
 import { buildCharacterWriteCases, loadWriteGuards, WRITE_USER, WRITE_TABLE, WRITE_TIME } from './character-write.mjs';
 import { buildArtsCases, ARTS_SEED } from './arts.mjs';
 import { buildImagesCases } from './images.mjs';
+import { buildCardTextCases } from './card-text.mjs';
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const OUT = path.join(REPO, 'tests', 'parity');
@@ -308,6 +309,18 @@ for (const c of bestiaryCases) {
   bestiaryCounts[c.fn] = (bestiaryCounts[c.fn] || 0) + 1;
 }
 
+// ----- os textos e a ordem do card do bestiário -----
+const cardTextCases = buildCardTextCases({
+  card: await loadTs('src/lib/besta-card.ts'), motor, monsters: readData('monsters.json'), regras: readData('regras.json'),
+  skillNames: Object.fromEntries([...readData('habilidades.json'), ...readData('habilidades-secundarias.json')].map((h) => [h.id, h.nome])),
+  artNames: Object.fromEntries(readData('artes.json').map((a) => [a.id, a.nome])),
+});
+const cardTextCounts = {};
+for (const c of cardTextCases) {
+  scanNumbers(c.out, `${c.fn}(${JSON.stringify(c.args).slice(0, 80)})`);
+  cardTextCounts[c.fn] = (cardTextCounts[c.fn] || 0) + 1;
+}
+
 // ----- a formatação dos Efeitos e o custo da conjuração -----
 const artsCases = buildArtsCases({
   fmt: await loadTs('src/lib/artes-fmt.ts'), grid: await loadTs('src/lib/artes-grid.ts'),
@@ -488,6 +501,16 @@ write('character-write.json', {
   cases: writeCases,
 }, 'cases');
 console.log(`${writeCases.length} fichas gravadas e lidas de volta`);
+write('card-text.json', {
+  source,
+  note: 'Cada caso: fn, args e out (src/lib/besta-card.ts). Os cards são os do content/data/monsters.json e as formas dele; null num argumento '
+    + 'opcional quer dizer não passado. habilidadesDeTreino com nomes null usa o catálogo (habilidades e secundárias); baseTxt traz os nomes das Artes. '
+    + 'Montado por tools/parity/card-text.mjs. -0 gravado como "-0".',
+  count: cardTextCases.length,
+  counts: cardTextCounts,
+  cases: cardTextCases,
+}, 'cases');
+console.log(`${cardTextCases.length} casos dos textos do card`);
 write('sheet-editor.json', {
   source,
   note: 'As contas de src/lib/ficha-engine.ts, rodadas pelas funções internas do montarFicha num DOM falso '
