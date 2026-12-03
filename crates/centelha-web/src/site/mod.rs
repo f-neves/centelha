@@ -46,6 +46,20 @@ pub const DEFAULT_BASE: &str = "/centelha/";
 /// O nome dos arquivos do WebAssembly e do script de cola em `dist/pkg/`.
 pub const PKG_NAME: &str = "centelha_web";
 
+/// O WebAssembly próprio da ficha (feature `sheet`, ADR 0006 item 4): as
+/// ilhas comuns mais a ficha. Só `ficha/` o carrega; as outras páginas, o
+/// [`PKG_NAME`].
+pub const SHEET_PKG_NAME: &str = "centelha_ficha";
+
+/// O pacote que a página carrega: o da ficha em `ficha/`, o comum no resto.
+pub fn pkg_for(path: &str) -> &'static str {
+    if path == "ficha" {
+        SHEET_PKG_NAME
+    } else {
+        PKG_NAME
+    }
+}
+
 /// A folha de estilo do site, gravada em `dist/assets/site.css`.
 const STYLESHEET: &str = include_str!("../../style/site.css");
 
@@ -457,10 +471,11 @@ impl Site {
             format!("{} · Centelha", page.title)
         };
         let has_refs = page.refs;
+        let pkg = pkg_for(&page.path);
         let owner = Owner::new_root(Some(Arc::new(SsrSharedContext::new_islands())));
         let (scripts, mut body) = owner.with(move || {
             let options = LeptosOptions::builder()
-                .output_name(PKG_NAME)
+                .output_name(pkg)
                 .site_pkg_dir("pkg")
                 .build();
             let scripts = view! { <HydrationScripts options islands=true root/> }.to_html();

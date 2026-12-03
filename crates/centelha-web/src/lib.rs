@@ -16,6 +16,8 @@ pub mod markers;
 pub mod search;
 pub mod search_match;
 pub mod shapes;
+// A ficha só entra no WebAssembly dela (feature `sheet`); o gerador a desenha.
+#[cfg(any(feature = "ssr", feature = "sheet"))]
 pub mod sheet_editor;
 pub mod shell;
 pub mod sort;
