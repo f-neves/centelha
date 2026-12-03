@@ -3,7 +3,8 @@
 //! Port do auto-link de `src/components/Referencias.astro` do site atual, que
 //! faz isto no navegador depois de baixar o índice de referências. Aqui o
 //! gerador marca o HTML pronto da página com a mesma regra, e o texto da
-//! página não muda (o nome só ganha um `<a>` em volta):
+//! página não muda (o nome só ganha um `<a class="ref">` em volta, ou um
+//! `<span class="ref">` quando já está dentro de um link):
 //!
 //! - procura os itens do índice com auto-link (`super::ref_index`: os termos
 //!   do glossário, os Atributos, as Habilidades, as Virtudes, e as
@@ -13,11 +14,17 @@
 //!   depois, nada de `a` a `z` nem algarismo), sem sobrepor;
 //! - cada id uma vez por bloco (`p`, `li`, `td`, `th`, `blockquote`,
 //!   `figcaption`, `dd`, `dt`, `caption`, `summary`, `h5`, `h6`; fora deles, o
-//!   bloco é a página);
+//!   bloco é a página). Vale por id: dois itens de id igual (a Integridade é
+//!   termo do glossário e Habilidade) contam como um;
 //! - pula o texto cujo pai direto é `a`, `code`, `pre`, botão, campo de
 //!   formulário, `h1` a `h4`, `script`, `style`, `option` ou `label`, o que
 //!   estiver dentro de `.ref`, `.no-gloss`, `.arv-node` ou `.badge`, e o texto
-//!   de até dois caracteres (sem os espaços das pontas).
+//!   de até dois caracteres (sem os espaços das pontas);
+//! - o texto dentro de um link, quando o pai direto não é o `a` (um `strong`
+//!   ou `span` dentro dele), é marcado como no site atual, mas com
+//!   `<span class="ref" tabindex="0">`: um `<a>` dentro de outro não existe em
+//!   HTML. O cartão e o diálogo tratam o `.ref` pela classe (`crate::cards`),
+//!   e o clique na palavra abre o diálogo em vez de seguir o link.
 //!
 //! Duas diferenças de propósito:
 //! - o texto dos diagramas (dentro de `<svg>`) não é marcado. No site atual o
@@ -29,10 +36,6 @@
 //!   dentro de outro: o clique ordenava e abria o diálogo do termo ao mesmo
 //!   tempo, e o teclado ficava preso no diálogo. A última coluna e as tabelas
 //!   que não ordenam são marcadas, como no site atual.
-//!
-//!
-//! O "uma vez por bloco" vale por id, como no site atual: dois itens de id
-//! igual (a Integridade é termo do glossário e Habilidade) contam como um.
 
 use std::collections::{BTreeSet, HashMap, HashSet};
 
@@ -107,7 +110,7 @@ pub struct Refs<'a> {
 struct Element {
     name: String,
     skip_inside: bool,
-    /// Um `<a>`: o texto de dentro não vira marca, mas gasta o id no bloco.
+    /// Um `<a>`: a marca de dentro sai como `<span class="ref">`.
     link: bool,
     uid: usize,
 }
@@ -200,13 +203,10 @@ impl<'a> Refs<'a> {
                     continue;
                 }
                 let start = html.len() - rest.len() - tag.len();
-                // Nada dentro de um link vira link: em HTML estático um `<a>`
-                // dentro de outro quebra a página (o site atual marca pelo DOM,
-                // onde o aninhado passa; aqui o leitor do HTML fecharia o de
-                // fora). A linha inteira das Técnicas é um link, por exemplo.
-                // Mas o site atual, ao marcar ali, gasta o id no bloco, e o
-                // mesmo nome mais adiante fica sem marca: aqui também
-                // (`consume_only`).
+                // Dentro de um link a marca não pode ser outro `<a>`: em HTML
+                // estático o leitor fecharia o de fora (o site atual marca pelo
+                // DOM, onde o aninhado passa). Ela sai como `<span>`. A linha
+                // inteira das Técnicas é um link, por exemplo.
                 let skip_inside = classes(tag)
                     .iter()
                     .any(|c| SKIP_CLASSES.contains(&c.as_str()))
@@ -251,7 +251,7 @@ impl<'a> Refs<'a> {
             out.html.push_str(raw);
             return;
         }
-        let consume_only = stack.iter().any(|e| e.link);
+        let in_link = stack.iter().any(|e| e.link);
         let block = stack
             .iter()
             .rev()
@@ -283,7 +283,7 @@ impl<'a> Refs<'a> {
                 from = i + 1;
             }
         }
-        if hits.is_empty() || consume_only {
+        if hits.is_empty() {
             out.html.push_str(raw);
             return;
         }
@@ -294,12 +294,20 @@ impl<'a> Refs<'a> {
             let piece: String = chars[pos..start].iter().collect();
             out.html.push_str(&escape_html(&piece));
             let matched: String = chars[start..start + len].iter().collect();
-            out.html.push_str(&format!(
-                "<a class=\"ref\" href=\"{}\" data-ref=\"{}\">{}</a>",
-                escape_html(&e.url),
-                escape_html(&e.id),
-                escape_html(&matched),
-            ));
+            if in_link {
+                out.html.push_str(&format!(
+                    "<span class=\"ref\" tabindex=\"0\" data-ref=\"{}\">{}</span>",
+                    escape_html(&e.id),
+                    escape_html(&matched),
+                ));
+            } else {
+                out.html.push_str(&format!(
+                    "<a class=\"ref\" href=\"{}\" data-ref=\"{}\">{}</a>",
+                    escape_html(&e.url),
+                    escape_html(&e.id),
+                    escape_html(&matched),
+                ));
+            }
             out.marks.push(Mark {
                 id: e.id.clone(),
                 text: matched,
@@ -575,25 +583,26 @@ mod tests {
     }
 
     #[test]
-    fn a_link_anywhere_above_stops_the_mark() {
-        // O site atual olha só o pai direto e marcaria aqui (pelo DOM); em
-        // HTML estático isso seria um link dentro de outro.
+    fn inside_a_link_the_mark_is_a_span() {
+        // O site atual olha só o pai direto e marca pelo DOM; aqui a marca
+        // sai como `<span class="ref">`, sem link dentro de link.
         let m = marked("<p><a href=\"#\"><strong>Pool</strong></a></p>");
-        assert!(m.marks.is_empty());
+        assert!(m.html.contains(
+            "<a href=\"#\"><strong><span class=\"ref\" tabindex=\"0\" data-ref=\"pool\">Pool</span></strong></a>"
+        ));
+        assert_eq!(m.marks.len(), 1);
+        // Com o `a` como pai direto, nada.
+        assert!(marked("<p><a href=\"#\">Pool</a></p>").marks.is_empty());
     }
 
     #[test]
-    fn nothing_inside_a_link_is_marked_but_the_id_is_spent() {
-        // O site atual marca pelo DOM dentro do link e gasta o id no bloco:
-        // a Defesa de depois, no mesmo bloco, fica sem marca; no bloco
+    fn a_mark_inside_a_link_spends_the_id_in_the_block() {
+        // A Defesa de depois, no mesmo bloco, fica sem marca; no bloco
         // seguinte, marca.
         let m =
             marked("<p><a href=\"/x\"><span>a Defesa</span></a> e a Defesa</p><p>Outra Defesa</p>");
-        assert!(
-            m.html
-                .contains("<a href=\"/x\"><span>a Defesa</span></a> e a Defesa</p>")
-        );
-        assert_eq!(m.marks.len(), 1);
+        assert!(m.html.contains("<span class=\"ref\" tabindex=\"0\" data-ref=\"defesa\">Defesa</span></span></a> e a Defesa</p>"));
+        assert_eq!(m.marks.len(), 2);
         assert!(m.html.contains("<p>Outra <a class=\"ref\""));
     }
 

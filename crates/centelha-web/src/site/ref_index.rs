@@ -252,3 +252,92 @@ fn levels_json(levels: &[LevelText]) -> Value {
             .collect(),
     )
 }
+
+#[cfg(test)]
+mod tests {
+    use std::collections::HashSet;
+    use std::path::{Path, PathBuf};
+
+    use super::super::Site;
+
+    fn content() -> PathBuf {
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../content")
+    }
+
+    /// Os oito tipos na ordem do `ref-index.json.ts` do site atual, cada um
+    /// com um item por registro do `content/`, e o auto-link pela regra de
+    /// cada tipo.
+    #[test]
+    fn the_index_follows_the_current_site_order_counts_and_autolink() {
+        let dir = content();
+        let site = Site::load(&dir, "/centelha/").expect("o site se lê");
+        let targets = site.ref_targets();
+        let mut kinds: Vec<&str> = Vec::new();
+        for t in targets {
+            if kinds.last() != Some(&t.kind.as_str()) {
+                kinds.push(&t.kind);
+            }
+        }
+        assert_eq!(
+            kinds,
+            [
+                "termo",
+                "atributo",
+                "habilidade",
+                "habilidade secundária",
+                "virtude",
+                "caminho",
+                "técnica",
+                "arte"
+            ]
+        );
+        let count = |kind: &str| targets.iter().filter(|t| t.kind == kind).count();
+        let techniques = centelha_data::load_techniques(&dir).unwrap();
+        let active: HashSet<&str> = techniques.iter().map(|t| t.path.as_str()).collect();
+        let active_paths = centelha_data::load_paths(&dir)
+            .unwrap()
+            .iter()
+            .filter(|p| active.contains(p.id.as_str()))
+            .count();
+        assert_eq!(
+            count("termo"),
+            centelha_data::load_glossary(&dir).unwrap().len()
+        );
+        assert_eq!(
+            count("atributo"),
+            centelha_data::load_attributes(&dir).unwrap().len()
+        );
+        assert_eq!(
+            count("habilidade"),
+            centelha_data::load_skills(&dir).unwrap().len()
+        );
+        assert_eq!(
+            count("habilidade secundária"),
+            centelha_data::load_secondary_skills(&dir).unwrap().len()
+        );
+        assert_eq!(
+            count("virtude"),
+            centelha_data::load_virtues(&dir).unwrap().len()
+        );
+        assert_eq!(count("caminho"), active_paths);
+        assert_eq!(count("técnica"), techniques.len());
+        assert_eq!(count("arte"), centelha_data::load_arts(&dir).unwrap().len());
+
+        let multi_word = |n: &str| n.contains(char::is_whitespace) || n.contains('-');
+        for t in targets {
+            let want = match t.kind.as_str() {
+                "termo" | "atributo" | "habilidade" | "virtude" => true,
+                "técnica" => false,
+                _ => multi_word(&t.name),
+            };
+            assert_eq!(t.autolink, want, "{} {}", t.kind, t.id);
+        }
+        // As secundárias têm o id com `sec-`, e o endereço leva à âncora.
+        let sec = targets
+            .iter()
+            .find(|t| t.kind == "habilidade secundária")
+            .unwrap();
+        assert!(sec.id.starts_with("sec-"));
+        assert!(sec.url.ends_with(&format!("#{}", sec.id)));
+    }
+}
