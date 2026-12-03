@@ -179,7 +179,7 @@ fn reads_the_ancestries() {
     assert_eq!(get("gnomo").size, Some(Size::Small));
     assert!(get("orc").adds_stamina_to_hp());
     assert!(!get("elfo").adds_stamina_to_hp());
-    assert_eq!(get("anao").attributes.get("perspicacia"), Some(&-1.0));
+    assert_eq!(get("anao").attribute("perspicacia"), Some(-1.0));
 }
 
 #[test]
@@ -224,4 +224,33 @@ fn the_ancestries_bring_the_description_and_the_traits() {
     let min = centelha_data::parse_ancestries(r#"[{"id": "x", "nome": "X"}]"#).unwrap();
     assert_eq!(min[0].description, None);
     assert!(min[0].traits.is_empty());
+}
+
+#[test]
+fn the_ancestries_keep_the_file_order() {
+    let content = repo().join("content");
+    let list = centelha_data::load_ancestries(&content).unwrap_or_else(|e| panic!("{e}"));
+    let raw: serde_json::Value =
+        serde_json::from_str(&std::fs::read_to_string(content.join("data/racas.json")).unwrap())
+            .unwrap();
+    for (a, r) in list.iter().zip(raw.as_array().unwrap()) {
+        // as chaves de `atributos`, na ordem do arquivo, com os mesmos valores
+        let want: Vec<(&str, f64)> = r["atributos"]
+            .as_object()
+            .unwrap()
+            .iter()
+            .map(|(k, v)| (k.as_str(), v.as_f64().unwrap()))
+            .collect();
+        let got: Vec<(&str, f64)> = a.attributes.iter().map(|(k, v)| (k.as_str(), *v)).collect();
+        assert_eq!(got, want, "{}", a.id);
+    }
+    // uma ordem que o alfabeto desfaria, e a chave repetida fica com a última
+    let two = centelha_data::parse_ancestries(
+        r#"[{"id": "x", "nome": "X", "atributos": {"raciocinio": 1, "forca": -1, "raciocinio": 2}}]"#,
+    )
+    .unwrap();
+    let keys: Vec<&str> = two[0].attributes.iter().map(|(k, _)| k.as_str()).collect();
+    assert_eq!(keys, ["raciocinio", "forca", "raciocinio"]);
+    assert_eq!(two[0].attribute("raciocinio"), Some(2.0));
+    assert_eq!(two[0].attribute("vigor"), None);
 }

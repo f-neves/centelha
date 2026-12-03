@@ -6,9 +6,10 @@
 //! descrição e os traços). Os outros campos do arquivo (`aparenciaUniversal`,
 //! `longevidade`) ainda são ignorados.
 
-use std::collections::BTreeMap;
+use std::fmt;
 
-use serde::Deserialize;
+use serde::de::{MapAccess, Visitor};
+use serde::{Deserialize, Deserializer};
 
 use crate::DataError;
 use crate::bestiary::Size;
@@ -25,9 +26,11 @@ pub struct Ancestry {
     /// O Tamanho da Raça (o PV do jogador sai da linha dele).
     #[serde(rename = "porte", default)]
     pub size: Option<Size>,
-    /// O que a Raça soma (ou tira) de cada Atributo, pela chave dos dados.
-    #[serde(rename = "atributos", default)]
-    pub attributes: BTreeMap<String, f64>,
+    /// O que a Raça soma (ou tira) de cada Atributo, pela chave dos dados, **na
+    /// ordem do arquivo** (a que a ficha mostra os modificadores). Para um
+    /// Atributo só, [`Ancestry::attribute`].
+    #[serde(rename = "atributos", default, deserialize_with = "ordered_pairs")]
+    pub attributes: Vec<(String, f64)>,
     #[serde(rename = "aparenciaMod", default)]
     pub appearance_mod: Option<f64>,
     /// `descricao`: o parágrafo da Raça.
@@ -61,7 +64,37 @@ pub struct ConditionalBonus {
     pub name: Option<String>,
 }
 
+/// O objeto `{ "forca": 1, ... }` como lista de pares, na ordem em que as chaves
+/// estão no arquivo.
+fn ordered_pairs<'de, D: Deserializer<'de>>(d: D) -> Result<Vec<(String, f64)>, D::Error> {
+    struct Pairs;
+    impl<'de> Visitor<'de> for Pairs {
+        type Value = Vec<(String, f64)>;
+        fn expecting(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+            f.write_str("um objeto de números")
+        }
+        fn visit_map<A: MapAccess<'de>>(self, mut map: A) -> Result<Self::Value, A::Error> {
+            let mut out = Vec::with_capacity(map.size_hint().unwrap_or(0));
+            while let Some(entry) = map.next_entry::<String, f64>()? {
+                out.push(entry);
+            }
+            Ok(out)
+        }
+    }
+    d.deserialize_map(Pairs)
+}
+
 impl Ancestry {
+    /// O que a Raça soma do Atributo `key` (a última entrada, se o arquivo
+    /// repetir a chave, como o objeto do JavaScript).
+    pub fn attribute(&self, key: &str) -> Option<f64> {
+        self.attributes
+            .iter()
+            .rev()
+            .find(|(k, _)| k == key)
+            .map(|(_, v)| *v)
+    }
+
     /// A Raça soma o Vigor ao PV (a Vitalidade do orc e do meio-orc)?
     pub fn adds_stamina_to_hp(&self) -> bool {
         self.conditional_bonuses

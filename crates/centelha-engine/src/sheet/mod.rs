@@ -142,6 +142,8 @@ impl std::error::Error for SheetError {}
 pub struct SheetTables {
     rules: Rules,
     ancestries: HashMap<String, Ancestry>,
+    /// Os ids na ordem do arquivo (uma vez cada).
+    ancestry_order: Vec<String>,
     catalog: Catalog,
 }
 
@@ -149,10 +151,17 @@ impl SheetTables {
     /// Monta as tabelas. A Raça repetida fica com a última (como o
     /// `Object.fromEntries` do TypeScript).
     pub fn new(rules: Rules, ancestries: Vec<Ancestry>, catalog: Catalog) -> Self {
+        let mut ancestry_order: Vec<String> = Vec::new();
+        for a in &ancestries {
+            if !ancestry_order.contains(&a.id) {
+                ancestry_order.push(a.id.clone());
+            }
+        }
         let ancestries = ancestries.into_iter().map(|a| (a.id.clone(), a)).collect();
         SheetTables {
             rules,
             ancestries,
+            ancestry_order,
             catalog,
         }
     }
@@ -163,6 +172,14 @@ impl SheetTables {
 
     pub fn catalog(&self) -> &Catalog {
         &self.catalog
+    }
+
+    /// As Raças na ordem do arquivo (a do seletor da ficha), cada id uma vez, com
+    /// a última Raça repetida (como `Object.values(RACA)`).
+    pub fn ancestries(&self) -> impl Iterator<Item = &Ancestry> {
+        self.ancestry_order
+            .iter()
+            .filter_map(|id| self.ancestries.get(id))
     }
 
     /// A Raça pelo valor de `raca` na ficha (`RACA[S.raca]`).

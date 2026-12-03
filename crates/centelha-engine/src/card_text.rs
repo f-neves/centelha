@@ -1,0 +1,408 @@
+//! Os textos e a ordem do card do bestiário (port de `src/lib/besta-card.ts`).
+//!
+//! O card em `BestaCard.astro` e o das outras formas em `FormaCriatura.astro`
+//! dividem estes rótulos e formatos: o elemento por extenso, a locomoção, o
+//! pool e o dano do ataque, as Habilidades de treino, o "base" do poder
+//! natural, a Justificativa e a nota da linha de PV. Aqui eles são funções
+//! puras sobre a criatura em dados, para quem desenha o card não fazer conta.
+//!
+//! A criatura entra como `serde_json::Value` (a fonte, ou a visão pública do
+//! [`crate::bestiary_card`]): o que o TypeScript lê como `x.locomocao` e
+//! `x.habilidades` é lido com a mesma regra (chave ausente e `null` valem o
+//! mesmo, como o `??` e o `||` fazem).
+
+use std::collections::HashMap;
+
+use serde_json::Value;
+
+use crate::bestiary_card::HpLineInZone;
+use crate::collate;
+use crate::js;
+use crate::sheet::value::{to_js_string, to_number};
+use centelha_data::bestiary::HpLine;
+
+// ------------------------------------------------------------ as tabelas
+
+/// `ELEM`: a palavra-chave crua vira rótulo de leitura (elemento das Artes,
+/// tipo de dano, natureza).
+pub const ELEMENT_LABELS: [(&str, &str); 16] = [
+    ("fogo", "Fogo"),
+    ("agua", "Água"),
+    ("gelo", "Gelo"),
+    ("raio", "Raio"),
+    ("vento", "Vento"),
+    ("terra", "Terra"),
+    ("luz", "Luz"),
+    ("sombra", "Sombra"),
+    ("acido", "Ácido"),
+    ("corte", "Corte"),
+    ("perfuracao", "Perfuração"),
+    ("impacto", "Impacto"),
+    ("sagrado", "Sagrado"),
+    ("profano", "Profano"),
+    ("prata", "Prata"),
+    ("sol", "Sol"),
+];
+
+/// `ELEM[k] ?? k`: o rótulo, ou a própria chave quando não há.
+pub fn element_label(key: &str) -> String {
+    ELEMENT_LABELS
+        .iter()
+        .find(|(k, _)| *k == key)
+        .map_or_else(|| key.to_owned(), |(_, label)| (*label).to_owned())
+}
+
+/// `ATR`: os Atributos na ordem canônica (físico, social, mental), com a
+/// chave, o rótulo curto e o nome cheio.
+pub const ATTRIBUTE_LABELS: [(&str, &str, &str); 9] = [
+    ("forca", "For", "Força"),
+    ("destreza", "Des", "Destreza"),
+    ("vigor", "Vig", "Vigor"),
+    ("influencia", "Inf", "Influência"),
+    ("perspicacia", "Psp", "Perspicácia"),
+    ("compostura", "Cmp", "Compostura"),
+    ("percepcao", "Per", "Percepção"),
+    ("inteligencia", "Int", "Inteligência"),
+    ("raciocinio", "Rac", "Raciocínio"),
+];
+
+/// `LOCO`: os modos de locomoção na ordem do card, com o nome.
+pub const LOCOMOTION_MODES: [(&str, &str); 6] = [
+    ("terra", "Terra"),
+    ("voo", "Voo"),
+    ("natacao", "Natação"),
+    ("escalada", "Escalada"),
+    ("escavacao", "Escavação"),
+    ("jato", "Jato"),
+];
+
+/// `SEM_LOCOMOCAO`: o que o card diz de um modo que a criatura não tem.
+pub const NO_LOCOMOTION: [(&str, &str); 6] = [
+    ("terra", "não anda"),
+    ("voo", "não voa"),
+    ("natacao", "não nada"),
+    ("escalada", "não escala"),
+    ("escavacao", "não escava"),
+    ("jato", "não usa jato"),
+];
+
+/// `HABILIDADES_SO_DE_CRIATURA`: as quatro Habilidades que só a criatura tem e
+/// que não estão no catálogo.
+pub const CREATURE_ONLY_SKILLS: [(&str, &str); 4] = [
+    ("musculatura", "Musculatura"),
+    ("corrida", "Corrida"),
+    ("voo", "Voo"),
+    ("disparo", "Disparo"),
+];
+
+/// `BASE_NOTA`: a nota que acompanha o "base" do poder natural.
+pub const NATURAL_BASE_NOTE: &str = "Base: a Arte e o nível que medem um poder natural. Ele não é Arte conjurada: não gasta Mana nem pede Centelha mínima, e os usos e a resistência são os escritos no poder.";
+
+// ------------------------------------------------------------ locomoção
+
+/// Um modo de locomoção que a criatura mostra (`locoDe`).
+#[derive(Debug, Clone, PartialEq)]
+pub struct Locomotion {
+    /// O nome (`Natação`).
+    pub name: &'static str,
+    /// A chave (`natacao`).
+    pub key: &'static str,
+    /// Os metros por Tick; `None` quando a ficha escreveu `null` (a criatura
+    /// tem a chave e não tem o modo).
+    pub value: Option<Value>,
+    /// O que o card diz do modo sem valor (`não voa`).
+    none: &'static str,
+}
+
+impl Locomotion {
+    /// `locoTxt`: `Voo 12 m/Tick`, ou `Voo: não voa` sem valor.
+    pub fn text(&self) -> String {
+        match &self.value {
+            None => format!("{}: {}", self.name, self.none),
+            Some(v) => format!("{} {} m/Tick", self.name, to_js_string(Some(v))),
+        }
+    }
+}
+
+/// `locoDe`: a terra sempre, e os outros modos só os que a criatura tem como
+/// chave de `locomocao`, na ordem do card.
+pub fn locomotion_of(creature: &Value) -> Vec<Locomotion> {
+    let map = creature
+        .get("locomocao")
+        .filter(|v| truthy(v))
+        .and_then(Value::as_object);
+    LOCOMOTION_MODES
+        .iter()
+        .zip(&NO_LOCOMOTION)
+        .filter(|((k, _), _)| *k == "terra" || map.is_some_and(|m| m.contains_key(*k)))
+        .map(|((k, name), (_, none))| Locomotion {
+            name,
+            key: k,
+            value: map
+                .and_then(|m| m.get(*k))
+                .filter(|v| !v.is_null())
+                .cloned(),
+            none,
+        })
+        .collect()
+}
+
+/// A verdade do JavaScript de um valor da fonte (`x || {}`).
+fn truthy(v: &Value) -> bool {
+    match v {
+        Value::Null => false,
+        Value::Bool(b) => *b,
+        Value::Number(n) => n.as_f64().is_some_and(|x| x != 0.0 && !x.is_nan()),
+        Value::String(s) => !s.is_empty(),
+        _ => true,
+    }
+}
+
+// ------------------------------------------------------------ ataque e dano
+
+fn is_word(c: char) -> bool {
+    c.is_ascii_alphanumeric() || c == '_'
+}
+
+/// `fmtPool`: `7d6+2 +8` vira `7d6 +2 +8`. Só o primeiro `Nd6+` (a expressão
+/// regular não é global), e vazio quando o texto é vazio.
+pub fn format_pool(pool: &str) -> String {
+    let c: Vec<char> = pool.chars().collect();
+    let mut i = 0;
+    while i < c.len() {
+        let mut j = i;
+        while j < c.len() && c[j].is_ascii_digit() {
+            j += 1;
+        }
+        if j > i && j + 2 < c.len() && c[j] == 'd' && c[j + 1] == '6' && c[j + 2] == '+' {
+            let mut out: String = c[..j + 2].iter().collect();
+            out.push_str(" +");
+            out.extend(&c[j + 3..]);
+            return out;
+        }
+        i = j.max(i + 1);
+    }
+    pool.to_owned()
+}
+
+/// `fmtDano`: o tipo por extenso vira a sigla (`impacto` `(I)`, `corte` `(C)`,
+/// `perfurante` `(P)`, só como palavra inteira), e a última palavra em letras
+/// minúsculas vira o rótulo (`fenomeno` vira `fenômeno`, o resto pelo
+/// [`element_label`]).
+pub fn format_damage(damage: &str) -> String {
+    let c: Vec<char> = damage.chars().collect();
+    let mut out = String::with_capacity(damage.len());
+    let mut i = 0;
+    'scan: while i < c.len() {
+        if i == 0 || !is_word(c[i - 1]) {
+            for (word, sigla) in [("impacto", "(I)"), ("corte", "(C)"), ("perfurante", "(P)")] {
+                let w: Vec<char> = word.chars().collect();
+                if c[i..].starts_with(&w) && c.get(i + w.len()).is_none_or(|x| !is_word(*x)) {
+                    out.push_str(sigla);
+                    i += w.len();
+                    continue 'scan;
+                }
+            }
+        }
+        out.push(c[i]);
+        i += 1;
+    }
+    // `/\b(fenomeno|[a-z]+)$/`: a corrida final de letras minúsculas, se começa
+    // numa fronteira de palavra
+    let t: Vec<char> = out.chars().collect();
+    let mut start = t.len();
+    while start > 0 && t[start - 1].is_ascii_lowercase() {
+        start -= 1;
+    }
+    if start < t.len() && (start == 0 || !is_word(t[start - 1])) {
+        let tail: String = t[start..].iter().collect();
+        let label = if tail == "fenomeno" {
+            "fenômeno".to_owned()
+        } else {
+            element_label(&tail)
+        };
+        let head: String = t[..start].iter().collect();
+        return head + &label;
+    }
+    out
+}
+
+/// `justTxt`: a Justificativa do ataque sem a crase de código da ficha.
+pub fn justification_text(text: &str) -> String {
+    text.replace('`', "")
+}
+
+// ------------------------------------------------------------ treino
+
+/// Uma Habilidade de treino da criatura, com o nome do livro.
+#[derive(Debug, Clone, PartialEq)]
+pub struct TrainedSkill {
+    pub id: String,
+    pub name: String,
+    pub value: f64,
+}
+
+/// As Habilidades de treino (`Treino`): as primárias e as secundárias.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Training {
+    pub primary: Vec<TrainedSkill>,
+    pub secondary: Vec<TrainedSkill>,
+}
+
+/// `habilidadesDeTreino`: as chaves de `habilidades` e de `habilidadesSec` com o
+/// valor que a ficha escreveu (zero também), o nome do catálogo (`names`, por
+/// id), ou o das quatro só de criatura, ou o próprio id, e em ordem alfabética
+/// do nome (a colação do português; no empate, a ordem da ficha).
+pub fn training_of(creature: &Value, names: &HashMap<String, String>) -> Training {
+    let list = |key: &str| {
+        let mut skills: Vec<TrainedSkill> = creature
+            .get(key)
+            .filter(|v| truthy(v))
+            .and_then(Value::as_object)
+            .map(|m| {
+                m.iter()
+                    .map(|(id, v)| TrainedSkill {
+                        id: id.clone(),
+                        name: names
+                            .get(id)
+                            .cloned()
+                            .or_else(|| {
+                                CREATURE_ONLY_SKILLS
+                                    .iter()
+                                    .find(|(k, _)| k == id)
+                                    .map(|(_, n)| (*n).to_owned())
+                            })
+                            .unwrap_or_else(|| id.clone()),
+                        value: to_number(Some(v)),
+                    })
+                    .collect()
+            })
+            .unwrap_or_default();
+        skills.sort_by(|a, b| collate::compare(&a.name, &b.name));
+        skills
+    };
+    Training {
+        primary: list("habilidades"),
+        secondary: list("habilidadesSec"),
+    }
+}
+
+/// `treinoTxt`: `Armas 3 · Esquiva 2`.
+pub fn training_text(skills: &[TrainedSkill]) -> String {
+    skills
+        .iter()
+        .map(|s| format!("{} {}", s.name, js::number_to_string(s.value)))
+        .collect::<Vec<_>>()
+        .join(" · ")
+}
+
+// ------------------------------------------------------------ poder natural
+
+/// O `base` de um poder natural: a Arte (id) e o nível.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct NaturalBase<'a> {
+    pub art: &'a str,
+    pub level: f64,
+}
+
+/// `baseTxt`: ` · base: Fogo 2`, com o nome da Arte (`art_names`, por id) ou o
+/// próprio id; vazio sem `base`.
+pub fn base_text(base: Option<NaturalBase<'_>>, art_names: &HashMap<String, String>) -> String {
+    base.map_or_else(String::new, |b| {
+        let name = art_names.get(b.art).map_or(b.art, String::as_str);
+        format!(" · base: {name} {}", js::number_to_string(b.level))
+    })
+}
+
+// ------------------------------------------------------------ a linha de PV
+
+/// `toFixed(2)` do JavaScript: no meio exato (`0.125`) o número maior, não o
+/// par. Só para x >= 0 e abaixo de 1e21.
+fn to_fixed_2(x: f64) -> String {
+    if !x.is_finite() || x >= 1e21 {
+        return js::number_to_string(x);
+    }
+    let eighths = x * 8.0;
+    if eighths.fract() == 0.0 && (eighths as u64) % 2 == 1 {
+        // 0.125 e companhia: o meio exato sobe
+        let n = (x * 100.0).floor() as u64 + 1;
+        return format!("{}.{:02}", n / 100, n % 100);
+    }
+    format!("{x:.2}")
+}
+
+/// `+x.toFixed(2)` como texto, com a vírgula decimal.
+fn comma_fixed(x: f64) -> String {
+    let v: f64 = to_fixed_2(x).parse().unwrap_or(f64::NAN);
+    js::number_to_string(v).replacen('.', ",", 1)
+}
+
+/// `massaTxt`: a massa por extenso, como a tabela do Cap. IV: g abaixo de 1 kg,
+/// t de 1.000 kg para cima, vírgula decimal.
+fn mass_text(kg: f64) -> String {
+    if kg < 1.0 {
+        format!("{} g", js::number_to_string(js::round(kg * 1000.0)))
+    } else if kg >= 1000.0 {
+        format!("{} t", comma_fixed(kg / 1000.0))
+    } else {
+        format!("{} kg", comma_fixed(kg))
+    }
+}
+
+/// `linhaPVTxt`: por que a ficha escolheu a linha de PV na zona de transição.
+/// `hp` é o PV do card (já com o `bonusPV`); `reason` é o `linhaPVMotivo` do
+/// corpo, em palavras da ficha (vazio vale sem). Vazio fora da zona.
+pub fn hp_line_text(zone: Option<&HpLineInZone>, hp: f64, reason: Option<&str>) -> String {
+    let Some(z) = zone else {
+        return String::new();
+    };
+    let above = z.line == HpLine::Above;
+    let (this_line, other_line) = if above {
+        (z.hp_above, z.hp_below)
+    } else {
+        (z.hp_below, z.hp_above)
+    };
+    let other = hp - this_line + other_line;
+    let why = match reason.filter(|r| !r.is_empty()) {
+        Some(r) => format!(
+            "{r} ({})",
+            if above {
+                "o robusto sobe"
+            } else {
+                "o frágil desce"
+            }
+        ),
+        None if above => "robusto, que sobe".to_owned(),
+        None => "frágil, que desce".to_owned(),
+    };
+    format!(
+        "PV pela linha de {} da zona de transição ({} a {}): a ficha escolheu pelo corpo, {why}; a linha de {} daria {}.",
+        if above { "cima" } else { "baixo" },
+        mass_text(z.zone_kg[0]),
+        mass_text(z.zone_kg[1]),
+        if above { "baixo" } else { "cima" },
+        js::number_to_string(other),
+    )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_locomotion_tables_run_in_parallel() {
+        for ((a, _), (b, _)) in LOCOMOTION_MODES.iter().zip(&NO_LOCOMOTION) {
+            assert_eq!(a, b);
+        }
+    }
+
+    #[test]
+    fn to_fixed_ties_go_up_like_javascript() {
+        assert_eq!(to_fixed_2(0.125), "0.13");
+        assert_eq!(to_fixed_2(2.5), "2.50");
+        assert_eq!(to_fixed_2(1.005), "1.00"); // o 1.005 é 1.00499...
+        assert_eq!(to_fixed_2(3.0), "3.00");
+        assert_eq!(comma_fixed(1.5), "1,5");
+        assert_eq!(comma_fixed(2.0), "2");
+    }
+}
