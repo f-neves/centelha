@@ -12,6 +12,7 @@ pub mod bookmarks;
 pub mod cards;
 pub mod effect_tabs;
 pub mod equipment_filter;
+pub mod feat_tree;
 pub mod markers;
 pub mod search;
 pub mod search_match;
