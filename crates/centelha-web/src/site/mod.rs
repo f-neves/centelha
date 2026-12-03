@@ -15,6 +15,7 @@ pub mod markdown;
 pub mod nav;
 pub mod pages;
 pub mod paths_pages;
+pub mod ref_index;
 pub mod refs;
 pub mod roller;
 pub mod sheet_page;
@@ -168,16 +169,15 @@ pub struct Site {
     base: String,
     chapters: Vec<Chapter>,
     glossary: Vec<GlossaryEntry>,
-    /// O glossário na ordem do arquivo (a ordem de desempate da marcação).
-    glossary_source: Vec<GlossaryEntry>,
     counts: HomeCounts,
-    scales: HashMap<String, leptos::serde_json::Value>,
     equipment: equipment::Equipment,
     arts: arts::Arts,
     techniques: techniques::Techniques,
     /// Os catálogos da ficha, como vão para a página.
     sheet_data: Vec<(&'static str, String)>,
     paths: paths_pages::Paths,
+    /// O índice de referências (o cartão, a marcação e o `ref-index.json`).
+    ref_targets: Vec<ref_index::RefTarget>,
     /// O ramo `arcano` das regras, para `artes/regras` (sem ele, a página não sai).
     arts_rules: Option<arts_rules::RulesData>,
     diagrams: Diagrams,
@@ -201,19 +201,31 @@ impl Site {
             .arcane
             .clone()
             .map(|arcane| arts_rules::RulesData::new(arcane, &rules, &arts));
+        let base = normalize_base(base);
+        let scales = glossary_scales(content_dir)?;
+        let paths = paths_pages::load(content_dir, &rules)?;
+        let ref_targets = ref_index::build(
+            content_dir,
+            &ref_index::Sources {
+                base: &base,
+                glossary: &glossary_source,
+                glossary_scales: &scales,
+                skill_scale: skill_scale(content_dir)?.as_ref(),
+                paths: &paths.refs,
+            },
+        )?;
         Ok(Site {
-            base: normalize_base(base),
+            base,
             chapters,
             glossary,
-            glossary_source,
             counts: home_counts(content_dir)?,
-            scales: glossary_scales(content_dir)?,
             equipment: equipment::load(content_dir, &skill_names(content_dir)?)?,
             arts,
             arts_rules,
             techniques: techniques::load(content_dir, &rules)?,
             sheet_data: sheet_page::load_data(content_dir)?,
-            paths: paths_pages::load(content_dir, &rules)?,
+            paths,
+            ref_targets,
             diagrams,
             content_dir: content_dir.to_path_buf(),
         })
@@ -257,7 +269,7 @@ impl Site {
             title: "Início".to_string(),
             wide: true,
             toc: Vec::new(),
-            refs: false,
+            refs: true,
         };
         pages.push(Page {
             path: "index.html".to_string(),
@@ -274,7 +286,7 @@ impl Site {
             title: "Glossário".to_string(),
             wide: false,
             toc: Vec::new(),
-            refs: false,
+            refs: true,
         };
         pages.push(Page {
             path: "glossario/index.html".to_string(),
@@ -604,12 +616,17 @@ impl Site {
         Ok(pages)
     }
 
-    /// A marcação das referências do glossário.
+    /// A marcação das referências.
     pub fn refs(&self) -> refs::Refs<'_> {
-        refs::Refs::new(&self.base, &self.glossary_source)
+        refs::Refs::new(&self.ref_targets)
     }
 
-    /// Marca os termos do glossário no `<main>` da página pronta (como o site
+    /// O índice de referências, na ordem do site atual.
+    pub fn ref_targets(&self) -> &[ref_index::RefTarget] {
+        &self.ref_targets
+    }
+
+    /// Marca as referências no `<main>` da página pronta (como o site
     /// atual, que varre o `<main>` inteiro: a trilha e o numeral do capítulo
     /// entram, e a ordem do "uma vez por bloco" fica a mesma) e grava os dados
     /// do cartão no `<script>` que a casca deixou vazio.
@@ -628,44 +645,11 @@ impl Site {
     }
 
     /// O `ref-index.json`, no mesmo endereço e no mesmo formato do site atual
-    /// (`src/pages/ref-index.json.ts`): por enquanto só o glossário. O painel
-    /// dos fixados (`crate::bookmarks`) o baixa sob demanda.
+    /// (`src/pages/ref-index.json.ts`): o índice inteiro (`ref_index`). O
+    /// painel dos fixados (`crate::bookmarks`) o baixa sob demanda.
     pub fn ref_index_json(&self) -> String {
-        let mut items: Vec<leptos::serde_json::Value> = self
-            .glossary
-            .iter()
-            .map(|g| {
-                let mut terms = vec![g.term.clone()];
-                terms.extend(g.aliases.iter().cloned());
-                let mut detail = leptos::serde_json::json!({ "descricao": g.definition });
-                if let Some(scale) = self.scales.get(&g.id) {
-                    detail["niveis"] = scale.clone();
-                }
-                leptos::serde_json::json!({
-                    "id": g.id,
-                    "tipo": "termo",
-                    "nome": g.term,
-                    "url": nav::url(&self.base, &format!("glossario#{}", g.id)),
-                    "resumo": g.definition,
-                    "termos": terms,
-                    "autolink": true,
-                    "detalhe": detail,
-                })
-            })
-            .collect();
-        // As Proezas e as Técnicas, agora que as páginas delas existem.
-        items.extend(self.paths.refs.iter().map(|r| {
-            leptos::serde_json::json!({
-                "id": r.id,
-                "tipo": r.kind,
-                "nome": r.name,
-                "url": nav::url(&self.base, &r.page),
-                "resumo": r.summary,
-                "caminho": r.path,
-                "termos": [r.name.clone()],
-                "autolink": r.autolink,
-            })
-        }));
+        let items: Vec<leptos::serde_json::Value> =
+            self.ref_targets.iter().map(|t| t.to_json()).collect();
         leptos::serde_json::to_string(&items).unwrap_or_else(|_| "[]".to_string())
     }
 
@@ -686,40 +670,71 @@ impl Site {
         }
     }
 
-    /// Os dados do cartão para os termos da página: os marcados e os que um
-    /// link da página aponta (`#id` de um termo), num JSON para o
-    /// `<script type="application/json">` que a ilha lê. `None` sem termo.
+    /// Os dados do cartão para a página, num JSON para o
+    /// `<script type="application/json">` que a ilha lê. `None` sem nada.
+    ///
+    /// O cartão acha o item de um elemento como o `entityFor` do site atual,
+    /// e cada item vai com o caminho por onde é achado (`via`):
+    /// - `ref`: um termo marcado (`data-ref`); vale o último item de
+    ///   auto-link com o id (a Integridade marcada mostra a Habilidade);
+    /// - `hash`: o `#id` de um link ou o `data-id` de um nó da árvore; vale o
+    ///   último termo, Técnica ou Arte com o id;
+    /// - `path`: o último trecho do caminho de um link (`caminhos/vento/`);
+    ///   vale a Proeza com o id.
     fn refs_json(&self, marked: &refs::Marked) -> Option<String> {
-        let mut ids = marked.ids();
-        for href in marked
-            .html
-            .split("href=\"")
-            .skip(1)
-            .filter_map(|r| r.split('"').next())
-        {
-            if let Some((_, fragment)) = href.split_once('#')
-                && self.glossary.iter().any(|g| g.id == fragment)
-            {
-                ids.insert(fragment.to_string());
+        let last =
+            |pred: &dyn Fn(&ref_index::RefTarget) -> bool| self.ref_targets.iter().rposition(pred);
+        let by_hash = |id: &str| {
+            last(&|t| matches!(t.kind.as_str(), "termo" | "técnica" | "arte") && t.id == id)
+        };
+        let mut found: Vec<(&str, usize)> = Vec::new();
+        let mut add = |via: &'static str, i: usize| {
+            if !found.contains(&(via, i)) {
+                found.push((via, i));
+            }
+        };
+        for id in marked.ids() {
+            if let Some(i) = last(&|t| t.autolink && t.id == id) {
+                add("ref", i);
             }
         }
-        if ids.is_empty() {
+        let html = &marked.html;
+        for href in attr_values(html, "href") {
+            if !href.starts_with('/') && !href.starts_with('#') {
+                continue;
+            }
+            let (path, fragment) = href.split_once('#').unwrap_or((href, ""));
+            if let Some(i) = Some(fragment).filter(|f| !f.is_empty()).and_then(by_hash) {
+                add("hash", i);
+                continue;
+            }
+            let segment = path.trim_end_matches('/').rsplit('/').next().unwrap_or("");
+            if let Some(i) = last(&|t| t.kind == "caminho" && t.id == segment) {
+                add("path", i);
+            }
+        }
+        for id in attr_values(html, "data-id") {
+            if let Some(i) = by_hash(id) {
+                add("hash", i);
+            }
+        }
+        if found.is_empty() {
             return None;
         }
-        let items: Vec<leptos::serde_json::Value> = self
-            .glossary
+        let items: Vec<leptos::serde_json::Value> = found
             .iter()
-            .filter(|g| ids.contains(&g.id))
-            .map(|g| {
+            .map(|&(via, i)| {
+                let t = &self.ref_targets[i];
                 let mut item = leptos::serde_json::json!({
-                    "id": g.id,
-                    "kind": "termo",
-                    "name": g.term,
-                    "url": nav::url(&self.base, &format!("glossario#{}", g.id)),
-                    "summary": g.definition,
+                    "id": t.id,
+                    "via": via,
+                    "kind": t.kind,
+                    "name": t.name,
+                    "url": t.url,
+                    "summary": t.summary,
                 });
-                if let Some(scale) = self.scales.get(&g.id) {
-                    item["levels"] = scale.clone();
+                if let Some(levels) = t.detail.as_ref().and_then(|d| d.levels.as_ref()) {
+                    item["levels"] = levels.clone();
                 }
                 item
             })
@@ -771,6 +786,35 @@ fn skill_names(content_dir: &Path) -> Result<Vec<(String, String)>, SiteError> {
         .collect())
 }
 
+/// Os valores de um atributo (`href`, `data-id`) num trecho de HTML, entre
+/// aspas duplas, como o gerador escreve.
+fn attr_values<'h>(html: &'h str, name: &str) -> Vec<&'h str> {
+    let needle = format!(" {name}=\"");
+    html.split(needle.as_str())
+        .skip(1)
+        .filter_map(|r| r.split('"').next())
+        .collect()
+}
+
+/// `escalaHabilidade` de `regras.json`: a escala das Habilidades que não
+/// trazem a própria, no cartão (como no índice do site atual).
+fn skill_scale(content_dir: &Path) -> Result<Option<leptos::serde_json::Value>, SiteError> {
+    Ok(rules_json(content_dir)?.get("escalaHabilidade").cloned())
+}
+
+/// `regras.json` inteiro, como JSON solto.
+fn rules_json(content_dir: &Path) -> Result<leptos::serde_json::Value, SiteError> {
+    let path = content_dir.join("data").join("regras.json");
+    let text = std::fs::read_to_string(&path).map_err(io_error(&path))?;
+    leptos::serde_json::from_str(&text).map_err(|e| {
+        SiteError::Data(DataError::Json {
+            file: Some("data/regras.json".to_string()),
+            path: String::new(),
+            reason: e.to_string(),
+        })
+    })
+}
+
 /// As escalas que o cartão do glossário mostra em dois termos (Centelha e
 /// Força de Vontade), como no índice de referências do site atual
 /// (`src/pages/ref-index.json.ts`): `escalaCentelha` e `escalaVontade` de
@@ -781,15 +825,7 @@ fn skill_names(content_dir: &Path) -> Result<Vec<(String, String)>, SiteError> {
 fn glossary_scales(
     content_dir: &Path,
 ) -> Result<HashMap<String, leptos::serde_json::Value>, SiteError> {
-    let path = content_dir.join("data").join("regras.json");
-    let text = std::fs::read_to_string(&path).map_err(io_error(&path))?;
-    let rules: leptos::serde_json::Value = leptos::serde_json::from_str(&text).map_err(|e| {
-        SiteError::Data(DataError::Json {
-            file: Some("data/regras.json".to_string()),
-            path: String::new(),
-            reason: e.to_string(),
-        })
-    })?;
+    let rules = rules_json(content_dir)?;
     let mut scales = HashMap::new();
     for (id, key) in [("centelha", "escalaCentelha"), ("vontade", "escalaVontade")] {
         if let Some(scale) = rules.get(key) {

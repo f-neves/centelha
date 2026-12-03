@@ -1,14 +1,17 @@
-//! As referências do glossário no corpo do texto, marcadas no gerador.
+//! As referências no corpo do texto, marcadas no gerador.
 //!
 //! Port do auto-link de `src/components/Referencias.astro` do site atual, que
-//! faz isto no navegador depois de baixar um índice de 68 KB. Aqui o gerador
-//! marca o HTML pronto do capítulo com a mesma regra, e o texto da página não
-//! muda (o termo só ganha um `<a>` em volta):
+//! faz isto no navegador depois de baixar o índice de referências. Aqui o
+//! gerador marca o HTML pronto da página com a mesma regra, e o texto da
+//! página não muda (o nome só ganha um `<a>` em volta):
 //!
-//! - os termos mais longos primeiro (o nome do termo e os sinônimos, na ordem
-//!   do glossário), sem acento e sem caixa, só em palavra inteira (antes e
+//! - procura os itens do índice com auto-link (`super::ref_index`: os termos
+//!   do glossário, os Atributos, as Habilidades, as Virtudes, e as
+//!   Habilidades secundárias e as Proezas de nome com mais de uma palavra);
+//! - os nomes mais longos primeiro (o nome e os sinônimos; no empate, a ordem
+//!   do índice), sem acento e sem caixa, só em palavra inteira (antes e
 //!   depois, nada de `a` a `z` nem algarismo), sem sobrepor;
-//! - cada termo uma vez por bloco (`p`, `li`, `td`, `th`, `blockquote`,
+//! - cada id uma vez por bloco (`p`, `li`, `td`, `th`, `blockquote`,
 //!   `figcaption`, `dd`, `dt`, `caption`, `summary`, `h5`, `h6`; fora deles, o
 //!   bloco é a página);
 //! - pula o texto cujo pai direto é `a`, `code`, `pre`, botão, campo de
@@ -27,15 +30,14 @@
 //!   tempo, e o teclado ficava preso no diálogo. A última coluna e as tabelas
 //!   que não ordenam são marcadas, como no site atual.
 //!
-//! Primeira etapa: só os termos do glossário. Atributos, Habilidades,
-//! Virtudes, Caminhos, Técnicas e Artes entram com os módulos da fase 2.
+//!
+//! O "uma vez por bloco" vale por id, como no site atual: dois itens de id
+//! igual (a Integridade é termo do glossário e Habilidade) contam como um.
 
 use std::collections::{BTreeSet, HashMap, HashSet};
 
-use centelha_data::GlossaryEntry;
-
 use super::escape_html;
-use super::nav;
+use super::ref_index::RefTarget;
 use super::text::decode_entities;
 
 /// Pai direto que faz o texto ser pulado.
@@ -90,13 +92,15 @@ impl Marked {
 
 struct Needle {
     folded: Vec<char>,
+    /// O item do índice.
     entry: usize,
+    /// O primeiro item com o mesmo id (a chave do "uma vez por bloco").
+    key: usize,
 }
 
-/// O glossário pronto para marcar.
+/// O índice pronto para marcar.
 pub struct Refs<'a> {
-    base: &'a str,
-    entries: &'a [GlossaryEntry],
+    targets: &'a [RefTarget],
     needles: Vec<Needle>,
 }
 
@@ -107,26 +111,30 @@ struct Element {
 }
 
 impl<'a> Refs<'a> {
-    /// `entries` na ordem do arquivo (a ordem de desempate entre termos do
-    /// mesmo tamanho, como no site atual).
-    pub fn new(base: &'a str, entries: &'a [GlossaryEntry]) -> Refs<'a> {
+    /// `targets` na ordem do índice (a ordem de desempate entre nomes do
+    /// mesmo tamanho, como no site atual). Só os de auto-link marcam.
+    pub fn new(targets: &'a [RefTarget]) -> Refs<'a> {
         let mut needles = Vec::new();
-        for (i, e) in entries.iter().enumerate() {
-            for needle in std::iter::once(&e.term).chain(e.aliases.iter()) {
+        for (i, t) in targets.iter().enumerate() {
+            if !t.autolink {
+                continue;
+            }
+            let key = targets.iter().position(|o| o.id == t.id).unwrap_or(i);
+            for needle in &t.terms {
                 let folded = fold(needle);
                 if !folded.is_empty() {
-                    needles.push(Needle { folded, entry: i });
+                    needles.push(Needle {
+                        folded,
+                        entry: i,
+                        key,
+                    });
                 }
             }
         }
         // Ordenação estável, do mais longo para o mais curto (o tamanho do
         // termo original, que no português é o mesmo do termo sem acento).
         needles.sort_by_key(|n| std::cmp::Reverse(n.folded.len()));
-        Refs {
-            base,
-            entries,
-            needles,
-        }
+        Refs { targets, needles }
     }
 
     /// Marca o HTML de um capítulo.
@@ -249,7 +257,7 @@ impl<'a> Refs<'a> {
         let mut taken = vec![false; folded.len()];
         let mut hits: Vec<(usize, usize, usize)> = Vec::new();
         for needle in &self.needles {
-            if used.contains(&needle.entry) {
+            if used.contains(&needle.key) {
                 continue;
             }
             let n = &needle.folded;
@@ -262,7 +270,7 @@ impl<'a> Refs<'a> {
                 if !overlap && !is_word(before) && !is_word(after) {
                     taken[i..end].iter_mut().for_each(|t| *t = true);
                     hits.push((i, n.len(), needle.entry));
-                    used.insert(needle.entry);
+                    used.insert(needle.key);
                     break;
                 }
                 from = i + 1;
@@ -275,13 +283,13 @@ impl<'a> Refs<'a> {
         hits.sort_unstable();
         let mut pos = 0;
         for (start, len, entry) in hits {
-            let e = &self.entries[entry];
+            let e = &self.targets[entry];
             let piece: String = chars[pos..start].iter().collect();
             out.html.push_str(&escape_html(&piece));
             let matched: String = chars[start..start + len].iter().collect();
             out.html.push_str(&format!(
                 "<a class=\"ref\" href=\"{}\" data-ref=\"{}\">{}</a>",
-                nav::url(self.base, &format!("glossario#{}", e.id)),
+                escape_html(&e.url),
                 escape_html(&e.id),
                 escape_html(&matched),
             ));
@@ -437,16 +445,27 @@ fn find_ci(hay: &str, needle: &str) -> Option<usize> {
 mod tests {
     use super::*;
 
-    fn entry(id: &str, term: &str, aliases: &[&str]) -> GlossaryEntry {
-        GlossaryEntry {
+    fn target(id: &str, kind: &str, term: &str, aliases: &[&str], autolink: bool) -> RefTarget {
+        let mut terms = vec![term.to_string()];
+        terms.extend(aliases.iter().map(|s| s.to_string()));
+        RefTarget {
             id: id.into(),
-            term: term.into(),
-            aliases: aliases.iter().map(|s| s.to_string()).collect(),
-            definition: format!("def {id}"),
+            kind: kind.into(),
+            name: term.into(),
+            url: format!("/b/{kind}/#{id}"),
+            summary: format!("def {id}"),
+            path: None,
+            terms,
+            autolink,
+            detail: None,
         }
     }
 
-    fn glossary() -> Vec<GlossaryEntry> {
+    fn entry(id: &str, term: &str, aliases: &[&str]) -> RefTarget {
+        target(id, "glossario", term, aliases, true)
+    }
+
+    fn glossary() -> Vec<RefTarget> {
         vec![
             entry("ticks", "Ticks", &["velocidade", "linha do tempo"]),
             entry("defesa", "Defesa", &["esquiva"]),
@@ -457,7 +476,49 @@ mod tests {
 
     fn marked(html: &str) -> Marked {
         let g = glossary();
-        Refs::new("/b/", &g).mark(html, true)
+        Refs::new(&g).mark(html, true)
+    }
+
+    #[test]
+    fn other_kinds_mark_with_their_own_address() {
+        let mut t = glossary();
+        t.push(target("forca", "atributo", "Força", &[], true));
+        t.push(target(
+            "danca-da-lamina",
+            "caminho",
+            "Dança da Lâmina",
+            &[],
+            true,
+        ));
+        t.push(target("vento", "caminho", "Vento", &[], false));
+        let m = Refs::new(&t).mark("<p>A Força, o Vento e a dança da lâmina.</p>", true);
+        assert_eq!(
+            m.ids().into_iter().collect::<Vec<_>>(),
+            ["danca-da-lamina", "forca"]
+        );
+        assert!(
+            m.html.contains(
+                "<a class=\"ref\" href=\"/b/atributo/#forca\" data-ref=\"forca\">Força</a>"
+            )
+        );
+        assert!(m.html.contains(
+            "href=\"/b/caminho/#danca-da-lamina\" data-ref=\"danca-da-lamina\">dança da lâmina</a>"
+        ));
+    }
+
+    #[test]
+    fn the_same_id_counts_once_per_block_and_the_first_wins_a_tie() {
+        // A Integridade é termo e Habilidade: o mesmo tamanho desempata pela
+        // ordem do índice (o termo), e o id não volta no mesmo bloco.
+        let t = vec![
+            target("integridade", "termo", "Integridade", &["honra"], true),
+            target("integridade", "habilidade", "Integridade", &[], true),
+        ];
+        let m = Refs::new(&t).mark("<p>Integridade e honra.</p><p>A honra.</p>", true);
+        assert_eq!(m.marks.len(), 2);
+        assert!(m.html.contains(
+            "href=\"/b/termo/#integridade\" data-ref=\"integridade\">Integridade</a> e honra."
+        ));
     }
 
     #[test]
