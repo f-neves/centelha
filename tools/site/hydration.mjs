@@ -696,10 +696,62 @@ async function checkShapes(page) {
     const state = await page.eval("({ active: (document.activeElement?.className || document.activeElement?.tagName) + ': ' + (document.activeElement?.textContent ?? '').slice(0, 30), pop: !!document.querySelector('.formas-pop'), title: document.querySelector('.formas-pop .formas-tit')?.textContent ?? null, scrolls: window.__scrolls })");
     problems.push(`o Tab não abriu o cartão das formas no rótulo de Volume: ${JSON.stringify(state)}`);
   }
+  // E fica aberto: o fechamento que o elemento anterior agendou ao perder o
+  // foco não vale para o rótulo que o recebeu.
+  await new Promise((ok) => setTimeout(ok, 600));
+  if ((await title()) !== 'Volume') problems.push('o cartão das formas aberto pelo Tab fechou sozinho');
   for (const type of ['keyDown', 'keyUp']) {
     await page.send('Input.dispatchKeyEvent', { type, key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
   }
   if (!(await until(null))) problems.push('Esc não fechou o cartão das formas');
+  problems.push(...(await checkShapesScroll(page, title, until)));
+  return problems;
+}
+
+/**
+ * O cartão das formas e a rolagem: o Tab até um rótulo fora da tela rola a
+ * página até ele, e o cartão fica aberto; a roda do mouse fecha (o leitor
+ * rolou), e fecha também o cartão aberto pelo mouse.
+ */
+async function checkShapesScroll(page, title, until) {
+  const problems = [];
+  const far = await page.eval(`(() => {
+    window.scrollTo({ top: 0, behavior: 'instant' });
+    const label = [...document.querySelectorAll('[data-formas]')].find((e) => e.offsetParent && e.getBoundingClientRect().top > innerHeight * 1.5);
+    if (!label) return null;
+    const probe = document.createElement('button');
+    probe.id = 'tab-probe';
+    label.before(probe);
+    probe.focus({ preventScroll: true });
+    return label.dataset.formas === 'area' ? 'Área' : 'Volume';
+  })()`);
+  if (!far) return problems;
+  await settleScroll(page);
+  for (const type of ['keyDown', 'keyUp']) {
+    await page.send('Input.dispatchKeyEvent', { type, key: 'Tab', code: 'Tab', windowsVirtualKeyCode: 9 });
+  }
+  await page.eval("document.getElementById('tab-probe').remove()");
+  if (!(await until(far))) problems.push('o Tab até um rótulo fora da tela não abriu o cartão das formas');
+  // A rolagem suave do foco leva uns 400 ms; o cartão continua aberto depois.
+  await new Promise((ok) => setTimeout(ok, 1200));
+  if ((await title()) !== far) problems.push('a rolagem causada pelo foco fechou o cartão das formas');
+  // O leitor rola com a roda: fecha.
+  await page.send('Input.dispatchMouseEvent', { type: 'mouseWheel', x: 640, y: 450, deltaX: 0, deltaY: 300 });
+  if (!(await until(null))) problems.push('a roda do mouse não fechou o cartão das formas aberto pelo Tab');
+  await page.eval('(() => { document.activeElement?.blur(); return true; })()');
+  // Pelo mouse: abre ao passar e a roda fecha.
+  const rect = await stableCenter(page, '[data-formas]');
+  await settleScroll(page);
+  await page.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: rect.x, y: rect.y });
+  let opened = false;
+  for (let i = 0; i < 20 && !opened; i++) {
+    opened = (await title()) !== null;
+    if (!opened) await new Promise((ok) => setTimeout(ok, 100));
+  }
+  if (!opened) problems.push('o cartão das formas não abriu pelo mouse (rolagem)');
+  await page.send('Input.dispatchMouseEvent', { type: 'mouseWheel', x: rect.x, y: rect.y, deltaX: 0, deltaY: 300 });
+  if (!(await until(null))) problems.push('rolar com o mouse não fechou o cartão das formas');
+  await page.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 2, y: 2 });
   return problems;
 }
 
