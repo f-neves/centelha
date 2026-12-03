@@ -170,7 +170,7 @@
       "borrao"
     ],
     "aliases": [],
-    "texto": "1× a cada 6 Ticks, faça um **ataque extra** a custo de Ticks reduzido: golpe antes que percebam.",
+    "texto": "1× a cada 6 Ticks, faça um **ataque extra** que ocupa só o Tick do Golpe, sem Preparo nem Recuperação: golpe antes que percebam. Continua sendo a ação extra da cota.",
     "pendente": false,
     "nivel": 5,
     "efeito": "estado"
@@ -227,7 +227,7 @@
       "cavalgar-o-vento"
     ],
     "aliases": [],
-    "texto": "O tempo parece congelar: **aja uma vez extra** na linha de Ticks neste intervalo.",
+    "texto": "O tempo parece congelar: a sua próxima ação inteira (Preparo, Golpe e Recuperação) acontece num só Tick. Ninguém vê o sinal, ninguém a interrompe e ninguém responde a ela com uma Reflexiva. Só vale para ação de Velocidade até 7, 1 vez por cena, e soma com o Ataque Relâmpago sem quebrar a cota.",
     "pendente": false,
     "nivel": 6,
     "efeito": "estado"
@@ -241,7 +241,7 @@
     "custo": {},
     "prereq": [],
     "aliases": [],
-    "texto": "Seus Punhos passam a valer como arma de classe média por inteiro: dano de **1d6 + Força** (sem o −2 dos Punhos), Quase-Acerto de classe média e Velocidade 6 (Preparo 2, Golpe 1, Recuperação 3). O Acerto e a Defesa de arma ficam os dos Punhos (+1 e +1). Substitui a linha dos Punhos (dano e classe) e soma com Golpe Pesado e Mão de Ferro.",
+    "texto": "Seus Punhos passam a valer como arma de classe média por inteiro: dano de **1d6 + Força** (sem o −2 dos Punhos), Quase-Acerto de classe média e Velocidade 6 (Preparo 2, Golpe 1, Recuperação 3). O Acerto e a Defesa de arma ficam os dos Punhos (+1 e +1). Substitui a linha dos Punhos (dano e classe) e soma com Golpe Pesado e Mão de Ferro. Os dois Punhos ficam médios e fazem par: cada mão bate 1d6 + Força, e a dupla usa o ciclo 7 da arma mais lenta.",
     "pendente": false,
     "nivel": 1,
     "efeito": "estado"
@@ -289,7 +289,7 @@
       "golpe-pesado"
     ],
     "aliases": [],
-    "texto": "Golpes desarmados contam como arma (sem penalidade contra armados) e **atravessam o zero mesmo contra quem pararia o Impacto nele** (o Inquebrantável e o que vier depois dele).",
+    "texto": "Golpes desarmados contam como arma.",
     "pendente": false,
     "nivel": 1,
     "efeito": "estado"
@@ -396,7 +396,7 @@
       "punho-que-parte-pedra"
     ],
     "aliases": [],
-    "texto": "Destrói estruturas, portões e muralhas com um golpe.",
+    "texto": "Destrói estruturas, portões e muralhas com um golpe. O golpe também atravessa o zero do Inquebrantável.",
     "pendente": false,
     "nivel": 5,
     "efeito": "estado"
@@ -467,7 +467,7 @@
       "tom-de-autoridade"
     ],
     "aliases": [],
-    "texto": "Influência + Intimidação contra a Defesa Mental: o alvo obedece uma ordem simples e não-autodestrutiva por uma ação (\"pare\", \"largue\", \"ajoelhe\").",
+    "texto": "Influência + Intimidação contra a Defesa Social: o alvo obedece uma ordem simples e não-autodestrutiva por uma ação (\"pare\", \"largue\", \"ajoelhe\").",
     "pendente": false,
     "nivel": 1,
     "efeito": "estado"
@@ -521,7 +521,7 @@
       "encarar"
     ],
     "aliases": [],
-    "texto": "Num confronto, quebra a coragem do alvo: ele se encolhe, foge ou se rende (vontade forte gasta Vontade para resistir).",
+    "texto": "Num confronto, quebra a coragem do alvo: ele se encolhe, foge ou se rende (vontade forte gasta Vontade para resistir). Dura 1 cena.",
     "pendente": false,
     "nivel": 3,
     "efeito": "estado"
@@ -559,7 +559,7 @@
       "voz-de-comando"
     ],
     "aliases": [],
-    "texto": "Uma ordem (contra a Defesa Mental) que o alvo deve gastar **Vontade a cada 6 Ticks** para resistir; pode compelir atos perigosos (não diretamente suicidas).",
+    "texto": "Uma ordem (contra a Defesa Mental) que o alvo deve gastar **Vontade a cada 6 Ticks** para resistir; pode compelir atos perigosos (não diretamente suicidas). Dura várias cenas.",
     "pendente": false,
     "nivel": 4,
     "efeito": "estado"
@@ -577,7 +577,7 @@
       "submissao"
     ],
     "aliases": [],
-    "texto": "Instila terror sobrenatural (contra a Defesa Mental); um grupo inteiro foge ou paralisa.",
+    "texto": "Instila terror sobrenatural (contra a Defesa Mental); um grupo inteiro foge ou paralisa. Dura várias cenas.",
     "pendente": false,
     "nivel": 4,
     "efeito": "estado"
@@ -616,7 +616,7 @@
       "comando-irresistivel"
     ],
     "aliases": [],
-    "texto": "Estilhaça a vontade do alvo (contra a Defesa Mental), deixando-o quebrado e dócil por um tempo.",
+    "texto": "Estilhaça a vontade do alvo (contra a Defesa Mental), deixando-o quebrado e dócil por horas.",
     "pendente": false,
     "nivel": 5,
     "efeito": "estado"
@@ -635,7 +635,7 @@
       "dominacao"
     ],
     "aliases": [],
-    "texto": "Sua ordem falada torna-se quase absoluta (contra a Defesa Mental); multidões e exércitos obedecem um decreto divino. Resistir custa vários pontos de Vontade.",
+    "texto": "Sua ordem falada torna-se quase absoluta (contra a Defesa Mental); multidões e exércitos obedecem um decreto divino. Dura 1 dia ou mais. A recusa custa 2 + Margem de Força de Vontade, com teto de 6.",
     "pendente": false,
     "nivel": 6,
     "efeito": "estado"
@@ -913,7 +913,7 @@
       "aguentar-o-tranco"
     ],
     "aliases": [],
-    "texto": "Golpe de Impacto derruba você e PARA em 0: só dano de outro tipo leva você abaixo do zero, na direção do limite.",
+    "texto": "Golpe de Impacto deixa você em 0 PV, desmaiado, e PARA ali: só dano de outro tipo leva você abaixo do zero.",
     "pendente": false,
     "nivel": 4,
     "efeito": "estado"
@@ -931,10 +931,10 @@
       "pele-de-pedra"
     ],
     "aliases": [],
-    "texto": "A pele apara golpes mundanos que não a penetram; imune a cortes leves.",
+    "texto": "+6 de Absorção contra Cortante e Perfurante (golpes mundanos). Enquanto ativa, substitui a Pele de Pedra nesses dois tipos: a Absorção não soma.",
     "pendente": false,
     "nivel": 4,
-    "efeito": "estado"
+    "efeito": "soak"
   },
   {
     "id": "fortaleza-viva",
@@ -950,7 +950,7 @@
       "carne-de-granito"
     ],
     "aliases": [],
-    "texto": "Imune a dano não-mágico por 6 Ticks.",
+    "texto": "Imune a dano mundano por 6 Ticks.",
     "pendente": false,
     "nivel": 5,
     "efeito": "estado"
@@ -1001,7 +1001,7 @@
       "mira-firme"
     ],
     "aliases": [],
-    "texto": "Saca e dispara num só gesto (reduz os Ticks do disparo).",
+    "texto": "Saca e dispara num só gesto: o saque não custa os 3 Ticks; entra no Preparo do tiro.",
     "pendente": false,
     "nivel": 1,
     "efeito": "estado"
@@ -1053,7 +1053,7 @@
       "tiro-rapido"
     ],
     "aliases": [],
-    "texto": "Dispara em 2 alvos próximos com penalidade reduzida.",
+    "texto": "Um disparo só, na Velocidade da arma, contra dois alvos a até 2 m um do outro; rola o acerto uma vez e compara com a Defesa de cada um, com −1d6 nos dois, sem o +2 de Velocidade.",
     "pendente": false,
     "nivel": 3,
     "efeito": "estado"
@@ -1143,7 +1143,7 @@
       "primeira-impressao"
     ],
     "aliases": [],
-    "texto": "Baixa um grau a hostilidade de alguém (ou grupo) ainda não violento.",
+    "texto": "Por uma cena, baixa um nível a hostilidade de alguém (ou grupo) ainda não violento: ele age como se a relação estivesse um nível acima, sem passar do Neutro. A régua fica onde estava.",
     "pendente": false,
     "nivel": 1,
     "efeito": "estado"
@@ -1234,7 +1234,7 @@
       "encantamento"
     ],
     "aliases": [],
-    "texto": "Altera de forma duradoura a disposição e a lealdade de alguém.",
+    "texto": "Altera a disposição e a lealdade de alguém: Ataque Social contra a Defesa Social do alvo e, se passar, vale como o ato de +3 na relação, uma vez por alvo.",
     "pendente": false,
     "nivel": 5,
     "efeito": "estado"
@@ -1406,7 +1406,7 @@
     "custo": {},
     "prereq": [],
     "aliases": [],
-    "texto": "Cura o dobro do normal (da cura que recebe de outra fonte; não dobra a própria Regeneração) e estabiliza sozinho ao cair.",
+    "texto": "Cura o dobro do normal (da cura que recebe de outra fonte; não dobra a própria Regeneração; no Tratar, o \"recupera\" dá 2 × Vigor em vez do Vigor, ainda até no máximo 1 PV) e, ao chegar a 0 PV ou menos, o Sangramento para sozinho, sem a jogada do Estabilizar.",
     "pendente": false,
     "nivel": 1,
     "efeito": "estado"
@@ -1442,7 +1442,7 @@
       "recuperacao-acelerada"
     ],
     "aliases": [],
-    "texto": "Recupera um punhado de PV de Impacto numa ação.",
+    "texto": "Recupera PV igual ao seu Vigor numa ação. Só em si.",
     "pendente": false,
     "nivel": 1,
     "efeito": "estado"
@@ -1494,7 +1494,7 @@
       "fechar-feridas"
     ],
     "aliases": [],
-    "texto": "Recupera PV igual ao seu Vigor a cada 6 Ticks. Soma com as Técnicas Recuperação Acelerada, Segundo Fôlego e Fechar Feridas.",
+    "texto": "Recupera PV igual ao seu Vigor a cada 6 Ticks. Soma com as Técnicas Recuperação Acelerada, Segundo Fôlego, Estancar e Fechar Feridas.",
     "pendente": false,
     "nivel": 4,
     "efeito": "estado"
@@ -1523,7 +1523,7 @@
     "nome": "Imortalidade Tênue",
     "caminho": "cerne-vital",
     "atributo": "vigor",
-    "tipo": "ativa",
+    "tipo": "reflexiva",
     "custo": {
       "energia": 6,
       "vontade": 2
@@ -1532,7 +1532,7 @@
       "recompor-se"
     ],
     "aliases": [],
-    "texto": "Volta de golpes que matariam e regenera membros; só a destruição total o mata.",
+    "texto": "Reflexiva, quando um golpe levaria você ao limite de morte. Em vez de morrer, você fica 1 PV acima do limite, desmaiado, e depois de uma hora volta a 1 PV e acorda. Uma vez por dia. Só a destruição do corpo (queimado até as cinzas, desfeito, esmagado sob uma muralha) mata você.",
     "pendente": false,
     "nivel": 6,
     "efeito": "estado"
@@ -1798,7 +1798,7 @@
       "danca-entre-laminas"
     ],
     "aliases": [],
-    "texto": "Vários ataques num só gesto, cada um a custo reduzido.",
+    "texto": "Uma Rajada em que cada golpe extra custa +1 de Velocidade, e não +2; o −1d6 acumulado continua.",
     "pendente": false,
     "nivel": 5,
     "efeito": "estado"
@@ -1938,7 +1938,7 @@
       "frenesi"
     ],
     "aliases": [],
-    "texto": "Em fúria, continua lutando mesmo abaixo de 0 PV até o fim da cena.",
+    "texto": "Em fúria, continua lutando abaixo de 0 PV até o limite de morte; ao fim da cena, desmaia.",
     "pendente": false,
     "nivel": 5,
     "efeito": "estado"
@@ -2203,7 +2203,7 @@
       "ler-a-situacao"
     ],
     "aliases": [],
-    "texto": "Pensa muitas vezes mais rápido; planeja em segundos, ganha ações mentais extras.",
+    "texto": "Pensa muitas vezes mais rápido: por uma cena, as ações mentais não custam Ticks.",
     "pendente": false,
     "nivel": 4,
     "efeito": "estado"
@@ -2452,7 +2452,7 @@
       "fingir"
     ],
     "aliases": [],
-    "texto": "Uma mentira que resiste a escrutínio (contra a Defesa Social ou o Olho da Verdade). Substitui a Técnica Mentira Sólida.",
+    "texto": "Uma mentira que resiste a escrutínio: contra leitura comum, a Defesa Social; contra o Olho da Verdade, a disputa de nível (só a Verdade Nua, nível 4, ou acima, a vê). Substitui a Técnica Mentira Sólida.",
     "pendente": false,
     "nivel": 3,
     "efeito": "estado"
@@ -2611,7 +2611,7 @@
       "levantamento-poderoso"
     ],
     "aliases": [],
-    "texto": "Agarra e esmaga um objeto ou membro.",
+    "texto": "Agarra um objeto e o esmaga: um Romper com +6 (trilha de Bônus, nível 3), sem gastar ação à parte. Contra o membro de alguém, é o dano comum de um golpe, sem localização.",
     "pendente": false,
     "nivel": 3,
     "efeito": "estado"
@@ -2792,7 +2792,7 @@
       "esmaga-pedra"
     ],
     "aliases": [],
-    "texto": "Bate o chão, abre fendas e derruba quem está perto.",
+    "texto": "Bate o chão: todos a sua volta, na área do Efeito Terremoto no grau 5 (a Explosão do grau 5, 6,5 m de diâmetro), ficam Caídos, sem jogada, como no Efeito; aliados também. As fendas são descrição.",
     "pendente": false,
     "nivel": 5,
     "efeito": "estado"
@@ -2861,7 +2861,7 @@
       "pegada-de-ferro"
     ],
     "aliases": [],
-    "texto": "Arremessa um inimigo agarrado (dano + afasta).",
+    "texto": "Solta o agarrado e o empurra pela regra do Empurrar (1 m mais 1 m por Margem da manutenção), com o dano do agarrão daquela manutenção.",
     "pendente": false,
     "nivel": 1,
     "efeito": "estado"
@@ -2879,7 +2879,7 @@
       "pegada-de-ferro"
     ],
     "aliases": [],
-    "texto": "Dano contínuo a quem está agarrado.",
+    "texto": "O dano base cai também no Igual, o único resultado em que o agarrão não machuca.",
     "pendente": false,
     "nivel": 3,
     "efeito": "estado"
@@ -2897,7 +2897,7 @@
       "imobilizar"
     ],
     "aliases": [],
-    "texto": "Usa o agarrado como escudo.",
+    "texto": "Contra quem ataca de fora, você tem a cobertura parcial (+2), e o golpe que erra você por até 2 acerta o agarrado.",
     "pendente": false,
     "nivel": 3,
     "efeito": "estado"
@@ -2916,7 +2916,7 @@
       "imobilizar"
     ],
     "aliases": [],
-    "texto": "Controla o corpo do oponente (sufoca, quebra membros).",
+    "texto": "A manutenção que supera soma +3d6; controla o corpo do oponente (sufoca).",
     "pendente": false,
     "nivel": 4,
     "efeito": "estado"
@@ -2935,7 +2935,7 @@
       "dominar"
     ],
     "aliases": [],
-    "texto": "Esmaga ossos e armaduras no abraço; parte armas e escudos.",
+    "texto": "A manutenção que supera parte a arma ou o escudo do agarrado (o objeto, pelo Romper) e ignora a Absorção da armadura dele.",
     "pendente": false,
     "nivel": 5,
     "efeito": "estado"
@@ -2954,7 +2954,7 @@
       "aperto-esmagador"
     ],
     "aliases": [],
-    "texto": "Agarra e esmaga criaturas de qualquer tamanho; nada escapa.",
+    "texto": "Agarra e esmaga criaturas de qualquer tamanho; o resultado Abaixo conta como Igual (o agarrado só se solta se você desistir).",
     "pendente": false,
     "nivel": 6,
     "efeito": "tamanho"
@@ -3202,7 +3202,7 @@
       "toque-preciso"
     ],
     "aliases": [],
-    "texto": "Várias ações manuais finas numa única ação. Substitui as Técnicas Mãos Borradas e Mãos Rápidas Demais no que se repete (várias ações manuais finas numa ação).",
+    "texto": "Várias ações manuais finas (pegar, guardar, abrir, trocar de mão) numa ação só, de Velocidade 4. Substitui as Técnicas Mãos Borradas e Mãos Rápidas Demais no que se repete (várias ações manuais finas numa ação).",
     "pendente": false,
     "nivel": 4,
     "efeito": "estado"
@@ -3519,7 +3519,7 @@
       "imunidade"
     ],
     "aliases": [],
-    "texto": "Sobrevive em ambientes mortais (sem ar, submerso, veneno no ar) por um tempo.",
+    "texto": "Sobrevive em ambientes mortais (sem ar, submerso, veneno no ar) por 1 dia ou mais.",
     "pendente": false,
     "nivel": 5,
     "efeito": "estado"
@@ -3622,7 +3622,7 @@
       "cerrar-os-dentes"
     ],
     "aliases": [],
-    "texto": "Ao chegar a 0 PV, fica de pé por mais 6 Ticks. Soma com a Técnica Segurar o Baque.",
+    "texto": "Ao chegar a 0 PV ou menos, fica de pé por mais 6 Ticks; o dano continua contando para o limite de morte; ao fim, desmaia no PV em que estiver. Soma com a Técnica Segurar o Baque, em sequência: o Baque segura até Crítico, e esta segura em 0.",
     "pendente": false,
     "nivel": 3,
     "efeito": "estado"
@@ -3641,7 +3641,7 @@
       "nao-vou-cair"
     ],
     "aliases": [],
-    "texto": "Age normalmente mesmo gravemente ferido por uma cena.",
+    "texto": "Por uma cena, age normalmente até Crítico.",
     "pendente": false,
     "nivel": 4,
     "efeito": "estado"
@@ -3670,7 +3670,7 @@
     "nome": "Recusa à Morte",
     "caminho": "carne-teimosa",
     "atributo": "vigor",
-    "tipo": "ativa",
+    "tipo": "reflexiva",
     "custo": {
       "energia": 6,
       "vontade": 2
@@ -3679,7 +3679,7 @@
       "ultimo-suspiro"
     ],
     "aliases": [],
-    "texto": "Adia a própria morte por pura vontade até terminar o que precisa.",
+    "texto": "Reflexiva, ao chegar a 0 PV ou menos. Até o fim da cena você não desmaia e não morre, qualquer que seja o PV, e age normalmente. No fim da cena, se o PV estiver no limite de morte ou abaixo, você morre; se não, desmaia.",
     "pendente": false,
     "nivel": 6,
     "efeito": "estado"
@@ -3711,7 +3711,7 @@
       "voz-de-lider"
     ],
     "aliases": [],
-    "texto": "Um aliado age no melhor momento (concede uma reação ou reposiciona a iniciativa).",
+    "texto": "Um aliado age no melhor momento: o próximo Preparo dele custa −2 Ticks (mín. 1).",
     "pendente": false,
     "nivel": 1,
     "efeito": "estado"
@@ -3784,7 +3784,7 @@
       "coordenar"
     ],
     "aliases": [],
-    "texto": "Comanda um grupo como uma unidade; concede ações coordenadas.",
+    "texto": "Comanda um grupo como uma unidade: o −2 do Coordenar vale para até 10 aliados.",
     "pendente": false,
     "nivel": 4,
     "efeito": "estado"
@@ -4553,7 +4553,7 @@
     },
     "prereq": [],
     "aliases": [],
-    "texto": "Planta um impulso simples que o alvo tende a seguir (contra a Defesa Social).",
+    "texto": "Planta um impulso simples que o alvo tende a seguir (contra a Defesa Mental). Dura 1 ação.",
     "pendente": false,
     "nivel": 1,
     "efeito": "estado"
@@ -4587,7 +4587,7 @@
       "sugestao"
     ],
     "aliases": [],
-    "texto": "Inclina uma decisão indecisa na direção que você quer.",
+    "texto": "Inclina uma decisão indecisa na direção que você quer. Dura 1 ação.",
     "pendente": false,
     "nivel": 1,
     "efeito": "estado"
@@ -4605,7 +4605,7 @@
       "sugestao"
     ],
     "aliases": [],
-    "texto": "Impõe um desejo passageiro que o alvo racionaliza como seu (contra a Defesa Mental). Substitui a Técnica Impulso Plantado.",
+    "texto": "Impõe um desejo que o alvo racionaliza como seu (contra a Defesa Mental). Dura 1 cena. Substitui a Técnica Impulso Plantado.",
     "pendente": false,
     "nivel": 3,
     "efeito": "estado"
@@ -4642,7 +4642,7 @@
       "fios-invisiveis"
     ],
     "aliases": [],
-    "texto": "Controla as ações do alvo por um curto tempo (contra a Defesa Mental; resistível com Vontade).",
+    "texto": "Controla as ações do alvo por uma cena (contra a Defesa Mental; resistível com Vontade).",
     "pendente": false,
     "nivel": 4,
     "efeito": "estado"
@@ -4661,7 +4661,7 @@
       "titereiro"
     ],
     "aliases": [],
-    "texto": "Altera o que o alvo deseja de forma duradoura (contra a Defesa Mental).",
+    "texto": "Altera o que o alvo deseja por 1 dia ou mais (contra a Defesa Mental).",
     "pendente": false,
     "nivel": 5,
     "efeito": "estado"
@@ -4680,7 +4680,7 @@
       "reescrever-desejos"
     ],
     "aliases": [],
-    "texto": "Domina um alvo por completo, corpo e vontade, como um fantoche (contra a Defesa Mental).",
+    "texto": "Domina um alvo por completo, corpo e vontade, como um fantoche (contra a Defesa Mental). Dura 1 dia ou mais.",
     "pendente": false,
     "nivel": 6,
     "efeito": "estado"
@@ -5177,7 +5177,7 @@
       "aura-sutil"
     ],
     "aliases": [],
-    "texto": "Impõe uma emoção a todos numa área por um tempo.",
+    "texto": "Impõe uma emoção a todos numa área por uma cena.",
     "pendente": false,
     "nivel": 3,
     "efeito": "estado"
@@ -5302,7 +5302,7 @@
       "face-neutra"
     ],
     "aliases": [],
-    "texto": "Mente sem nenhum sinal físico (contra o Olho da Verdade).",
+    "texto": "Mente sem nenhum sinal físico: quem a lê com uma Técnica do Olho da Verdade só a percebe com Técnica de nível maior que 1.",
     "pendente": false,
     "nivel": 1,
     "efeito": "estado"
@@ -5763,7 +5763,7 @@
       "ver-atraves"
     ],
     "aliases": [],
-    "texto": "Revela um disfarce ou mentira mundana (contra o Camaleão ou a Máscara). Substitui as Técnicas Farejar a Farsa e Ver Através (revelar é o passo seguinte de sentir e de notar).",
+    "texto": "Revela o disfarce ou a mentira de Técnica do Camaleão ou da Máscara de nível 1 e 2; a de nível 3 ou mais resiste. Substitui as Técnicas Farejar a Farsa e Ver Através (revelar é o passo seguinte de sentir e de notar).",
     "pendente": false,
     "nivel": 3,
     "efeito": "estado"
@@ -6190,7 +6190,7 @@
       "improvisar"
     ],
     "aliases": [],
-    "texto": "Conserta ou monta algo complexo numa fração do tempo.",
+    "texto": "Conserta ou monta algo complexo numa fração do tempo: faz a tarefa um degrau mais rápido na escada de intervalo do Cap. VIII (o dia vira hora).",
     "pendente": false,
     "nivel": 3,
     "efeito": "estado"
@@ -6617,7 +6617,7 @@
       "reacao"
     ],
     "aliases": [],
-    "texto": "Realiza uma ação mental e uma física quase simultâneas. Substitui a Técnica Duplo Tempo no que as duas fazem igual (uma ação mental e uma física quase simultâneas); a Duplo Tempo segue valendo como reação.",
+    "texto": "Uma ação mental sai junto da física, na sua vez, sem Ticks. Substitui a Técnica Duplo Tempo no que as duas fazem igual (uma ação mental junto da física); a Duplo Tempo segue valendo fora da vez.",
     "pendente": false,
     "nivel": 3,
     "efeito": "estado"
@@ -6655,7 +6655,7 @@
       "tempo-de-sobra"
     ],
     "aliases": [],
-    "texto": "Reage tão rápido que age várias vezes enquanto outros pensam.",
+    "texto": "Reage tão rápido que age enquanto outros pensam: uma ação extra, que conta na cota de uma a cada 6 Ticks.",
     "pendente": false,
     "nivel": 5,
     "efeito": "estado"
@@ -7063,7 +7063,7 @@
       "transe"
     ],
     "aliases": [],
-    "texto": "Blindagem contra intrusões e domínios mentais (contra a Fascinação ou a Marionete).",
+    "texto": "Blindagem contra intrusões e domínios mentais: barra Técnicas de Comando e de Marionete e Efeitos de Fascinação de nível até 4; os de nível 5 e 6 passam.",
     "pendente": false,
     "nivel": 4,
     "efeito": "estado"
@@ -7328,7 +7328,7 @@
       "pegada-de-ferro"
     ],
     "aliases": [],
-    "texto": "Enquanto segura o alvo, começa a comprimir: dano leve a cada 6 Ticks e o preso age com −1 até se soltar.",
+    "texto": "Enquanto segura o alvo, começa a comprimir: a manutenção que supera soma +1d6.",
     "pendente": false,
     "nivel": 2,
     "efeito": "estado"
@@ -7416,7 +7416,7 @@
       "aguentar-firme"
     ],
     "aliases": [],
-    "texto": "Quando cairia a um estado de ferimento pior, resiste por 6 Ticks e segue de pé como se não fosse.",
+    "texto": "Quando cairia a um estado de ferimento pior, até Crítico, resiste por 6 Ticks e segue de pé como se não fosse. Cair a 0 fica com o Não Vou Cair.",
     "pendente": false,
     "nivel": 2,
     "efeito": "estado"
@@ -7434,7 +7434,7 @@
       "recuperacao-acelerada"
     ],
     "aliases": [],
-    "texto": "Fecha um sangramento e recupera um punhado de PV numa ação; a carne já responde depressa.",
+    "texto": "Fecha um sangramento e recupera PV igual ao dobro do seu Vigor numa ação. Só em si.",
     "pendente": false,
     "nivel": 2,
     "efeito": "estado"
@@ -7468,7 +7468,7 @@
       "estomago-de-ferro"
     ],
     "aliases": [],
-    "texto": "Neutraliza um veneno ou toxina já no corpo e aguenta um ambiente hostil (frio, calor, ar rarefeito) por um tempo. Soma com a Técnica Aclimatação.",
+    "texto": "Neutraliza um veneno ou toxina já no corpo e aguenta um ambiente hostil (frio, calor, ar rarefeito) por horas. Soma com a Técnica Aclimatação.",
     "pendente": false,
     "nivel": 2,
     "efeito": "estado"
@@ -7629,7 +7629,7 @@
       "tom-de-autoridade"
     ],
     "aliases": [],
-    "texto": "Uma ordem curta que o alvo obedece por reflexo (contra a Defesa Mental); resistir custa Força de Vontade.",
+    "texto": "Uma ordem curta que o alvo obedece por reflexo (contra a Defesa Mental); resistir custa Força de Vontade. Dura 6 Ticks.",
     "pendente": false,
     "nivel": 2,
     "efeito": "estado"
@@ -7681,7 +7681,7 @@
       "sugestao"
     ],
     "aliases": [],
-    "texto": "Implanta um desejo passageiro que o alvo racionaliza como seu (contra a Defesa Mental).",
+    "texto": "Implanta um desejo que o alvo racionaliza como seu (contra a Defesa Mental). Dura 6 Ticks.",
     "pendente": false,
     "nivel": 2,
     "efeito": "estado"
@@ -7771,7 +7771,7 @@
       "primeira-impressao"
     ],
     "aliases": [],
-    "texto": "Baixa a hostilidade de uma pessoa ou grupo ainda não violento; suspende o conflito do momento.",
+    "texto": "Por uma cena, baixa um nível a hostilidade de uma pessoa ou grupo ainda não violento: ele age como se a relação estivesse um nível acima, sem passar do Neutro; suspende o conflito do momento. A régua fica onde estava.",
     "pendente": false,
     "nivel": 2,
     "efeito": "estado"
@@ -8071,7 +8071,7 @@
       "mente-rapida"
     ],
     "aliases": [],
-    "texto": "Resolve uma tarefa mental e uma física quase ao mesmo tempo, sem perder o momento de nenhuma.",
+    "texto": "Uma ação mental sai junto da física, fora da vez, sem Ticks.",
     "pendente": false,
     "nivel": 2,
     "efeito": "estado"

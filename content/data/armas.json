@@ -1799,7 +1799,7 @@
     "nome": "Punhos",
     "tipo": "arma",
     "peso": 0,
-    "descricao": "Socos e agarrões, com as mãos vazias (Briga); dano de Impacto (com a Técnica Mão de Ferro ele atravessa o zero mesmo contra quem pararia o Impacto nele, como o Inquebrantável). No Bloqueio, cada punho livre soma +1 (+2 com as duas mãos livres).",
+    "descricao": "Socos e agarrões, com as mãos vazias (Briga); dano de Impacto (com a Técnica Mão de Ferro ele conta como arma; atravessar o zero do Inquebrantável é do Quebra-Montanhas). No Bloqueio, cada punho livre soma +1 (+2 com as duas mãos livres).",
     "tags": [],
     "arma": {
       "classe": "leve",

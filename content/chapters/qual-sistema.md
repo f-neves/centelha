@@ -75,7 +75,7 @@ flowchart TD
   R2 -->|"Sim: um julgamento, uma sedução decisiva, quebrar um inimigo"| RC["Combate Social: o alvo gasta 1 + Margem de Vontade por lance (teto 4) para não ceder; se não segura, Cede e o pedido chega Margem níveis acima, só naquela cena; a Régua não anda"]
 ```
 
-**Nenhum dos dois move a régua.** A cena com dados compra **alcance** do pedido e vai embora; quem move a régua são os **atos** e o **cortejo com calma** (ver [Relações Sociais](/regras/relacoes-sociais)).
+**Nenhum dos dois move a régua** (a única exceção é o Coração nas Mãos, da Voz de Mel, em Relações Sociais). A cena com dados compra **alcance** do pedido e vai embora; quem move a régua são os **atos** e o **cortejo com calma** (ver [Relações Sociais](/regras/relacoes-sociais)).
 
 ---
 
@@ -112,7 +112,7 @@ flowchart TD
 - **Rola dado?** Só com oposição ou risco. Trivial, não. Pedido dentro do nível da relação, não.
 - **Ação comum:** o pool de Atributo + Habilidade (metade da soma em dados, +2 se a soma for ímpar; ver [Montando o Pool](/regras/coracao-do-sistema#montando-o-pool)) vs Dificuldade (5 fácil / 10 média / 15 difícil / 20 limite humano). O alvo é o **total dos dados somado**, não uma face que caiu; supera o alvo = sucesso; **cada 6 pontos** de folga acima dele = +1 Margem.
 - **Social x Mental:** passa pelo juízo = Social; contorna o juízo = Mental. (Ver [As Três Defesas](/regras/defesas).)
-- **Régua x Combate Social:** dia a dia = Régua, sem rolar dado; pedido acima do nível = jogada única, que compra **alcance** só naquela cena; cena grande e tensa = Combate Social (gastar Força de Vontade para não ceder). Nenhuma das duas move a régua: isso é dos atos e do cortejo. (Ver [Relações Sociais](/regras/relacoes-sociais).)
+- **Régua x Combate Social:** dia a dia = Régua, sem rolar dado; pedido acima do nível = jogada única, que compra **alcance** só naquela cena; cena grande e tensa = Combate Social (gastar Força de Vontade para não ceder). Nenhuma das duas move a régua: isso é dos atos e do cortejo (a única exceção é o Coração nas Mãos, da Voz de Mel). (Ver [Relações Sociais](/regras/relacoes-sociais).)
 - **Três medos:** intimidação = Social; medo mágico = Mental; medo da cena = Bravura (o teste da Virtude).
 - **Defesa física:** desviou = Esquiva; aparou = Bloqueio; vale a maior das que cabem (contra projétil rápido, só Esquiva ou escudo hábil).
 - **Percepção x Perspicácia:** o mundo = Percepção; as pessoas = Perspicácia.
