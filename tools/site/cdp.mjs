@@ -95,6 +95,18 @@ export async function serve(dist, base, opts = {}) {
   return { origin: `http://127.0.0.1:${port}`, close: () => new Promise((ok) => server.close(ok)) };
 }
 
+/**
+ * A largura do documento, se ele passa da largura emulada da tela (rola na
+ * horizontal), ou null. Compara com a largura pedida ao
+ * `Emulation.setDeviceMetricsOverride`, não com o `innerWidth`: no modo
+ * celular, o navegador afasta o zoom para caber um conteúdo largo, e o
+ * `innerWidth` cresce junto com o documento (a conta com ele nunca acusa).
+ */
+export async function horizontalOverflow(page, width) {
+  const doc = await page.eval('document.documentElement.scrollWidth');
+  return doc > width ? doc : null;
+}
+
 /** O executável do navegador: `BROWSER`, ou Chrome, ou Edge. */
 export function findBrowser() {
   const candidates = [
