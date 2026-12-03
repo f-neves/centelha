@@ -232,7 +232,8 @@ pub struct EffectPopup {
 /// tem nota); os outros mostram a nota.
 fn popup_note(p: &EffectParameter) -> Option<String> {
     let has_note = p.note.as_deref().is_some_and(|n| !n.is_empty());
-    if !has_note {
+    // o molde já pôs a nota no valor (`valorPar`): a nota pequena fica vazia
+    if !has_note || p.mold.as_deref().is_some_and(|m| !m.is_empty()) {
         return None;
     }
     Some(if p.kind == ParameterKind::Replaces {

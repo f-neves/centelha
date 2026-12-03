@@ -114,6 +114,12 @@ pub fn scale_text(p: &EffectParameter) -> String {
 /// ali: sob a Terra o Dano diz que o dado dobra ("Terra dobra o dado").
 /// `None` é o `undefined` de um parâmetro fixo sem valor.
 pub fn parameter_value(p: &EffectParameter, arts: &[&str]) -> Option<String> {
+    // o Efeito que usa um molde (T57, T58) diz qual é a régua dele na nota
+    if p.mold.as_deref().is_some_and(|m| !m.is_empty())
+        && let Some(note) = p.note.as_deref().filter(|n| !n.is_empty())
+    {
+        return Some(note.to_owned());
+    }
     if p.kind == ParameterKind::Fixed {
         return p.value.clone();
     }
@@ -224,5 +230,24 @@ mod tests {
         assert_eq!(parameter_value(&fixed, &[]).as_deref(), Some("Toque"));
         let other = parameter(json!({"nome": "Alvos", "tipo": "padrao"}));
         assert_eq!(parameter_value(&other, &[]).as_deref(), Some("normal"));
+        // o molde com nota: a nota é o valor, qualquer que seja o tipo
+        let mold = parameter(
+            json!({"nome": "Área", "tipo": "padrao", "molde": "explosao", "nota": "molde Explosão"}),
+        );
+        assert_eq!(
+            parameter_value(&mold, &[]).as_deref(),
+            Some("molde Explosão")
+        );
+        let mold_swap = parameter(
+            json!({"nome": "Área", "tipo": "substitui", "substitui": "area", "escala": ["1"],
+            "molde": "explosao", "nota": "molde Explosão"}),
+        );
+        assert_eq!(
+            parameter_value(&mold_swap, &[]).as_deref(),
+            Some("molde Explosão")
+        );
+        // molde sem nota segue a regra do tipo
+        let bare = parameter(json!({"nome": "Alvos", "tipo": "padrao", "molde": "explosao"}));
+        assert_eq!(parameter_value(&bare, &[]).as_deref(), Some("normal"));
     }
 }

@@ -1,8 +1,8 @@
 {
-"source": {"commit":"0dbd0389d5e14cd4ecf83c845f29147bcb66054d","commitDate":"2026-12-03T02:08:08-03:00","contentCommit":"0dbd0389d5e14cd4ecf83c845f29147bcb66054d","forced":false,"generator":"tools/parity/gen-references.mjs"},
+"source": {"commit":"d3e6235762bcae34ade9a95d123b5f227bbca7cb","commitDate":"2026-12-03T12:23:11-03:00","contentCommit":"d3e6235762bcae34ade9a95d123b5f227bbca7cb","forced":false,"generator":"tools/parity/gen-references.mjs"},
 "note": "Cada caso: fn, args e out. modProeza (src/lib/data.ts) e closure (o fecho dos pré-requisitos de src/components/ArvoreTecnicas.astro, recortado do arquivo; out = cadeia e XP). Montado por tools/parity/techniques.mjs.",
-"count": 572,
-"counts": {"modProeza":110,"closure":462},
+"count": 573,
+"counts": {"modProeza":110,"closure":463},
 "cases": [
 {"fn":"modProeza","args":["bonus",-1],"out":null},
 {"fn":"modProeza","args":["bonus",0],"out":null},
@@ -127,6 +127,7 @@
 {"fn":"closure","args":["passo-do-trovao"],"out":{"chain":["passo-do-trovao","mil-passos","corrida-vertical","salto-do-grilo","passo-veloz"],"xp":110}},
 {"fn":"closure","args":["cavalgar-o-vento"],"out":{"chain":["cavalgar-o-vento","mil-passos","corrida-vertical","salto-do-grilo","passo-veloz","borrao","esquiva-impossivel","reflexos-de-vento"],"xp":170}},
 {"fn":"closure","args":["velocidade-divina"],"out":{"chain":["velocidade-divina","cavalgar-o-vento","mil-passos","corrida-vertical","salto-do-grilo","passo-veloz","borrao","esquiva-impossivel","reflexos-de-vento","ataque-relampago"],"xp":235}},
+{"fn":"closure","args":["punho-como-arma-media"],"out":{"chain":["punho-como-arma-media"],"xp":10}},
 {"fn":"closure","args":["golpe-pesado"],"out":{"chain":["golpe-pesado"],"xp":10}},
 {"fn":"closure","args":["quebrar-guarda"],"out":{"chain":["quebrar-guarda","golpe-pesado"],"xp":20}},
 {"fn":"closure","args":["mao-de-ferro"],"out":{"chain":["mao-de-ferro","golpe-pesado"],"xp":20}},
