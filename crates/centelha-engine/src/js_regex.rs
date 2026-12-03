@@ -11,12 +11,47 @@
 //! ocorrências, em [`Regex::replace_all`]). O que sair disso é erro de
 //! construção (`panic` com a expressão): as expressões são fixas, do código.
 //!
+//! **A pilha.** O motor casa por retrocesso, e o texto que ele lê é de usuário:
+//! no navegador a pilha do WebAssembly tem 1 MiB, e um estouro derruba tudo.
+//! Por isso a repetição de um nó de largura 1 (`a*`, `[a-z]+`, `\s+`, `.{0,9}`)
+//! é um laço (conta quantos casam e tenta do maior para o menor), e o resto
+//! tem limite: a profundidade da recursão (`MAX_DEPTH`, que só passa de poucas
+//! dezenas quando um **grupo** se repete muitas vezes, como o `(-[a-z0-9]+)*`
+//! de um id com centenas de trechos) e o total de passos (`MAX_STEPS`, contra o
+//! tempo que o retrocesso polinomial leva). Passado um limite, a busca inteira
+//! **para e dá "não casa"** (nunca um resultado pela metade). O V8 não tem esse
+//! limite (ele casa um id de 40 mil caracteres, devagar); aqui esse id é
+//! recusado, o que para um id está certo. Nenhuma das expressões do contrato da
+//! criatura, sobre as fontes reais e sobre os textos da referência, chega perto
+//! do limite.
+//!
 //! Diferenças do JavaScript que não importam para estas expressões: o texto é
 //! lido por pontos de código (não por unidades UTF-16), e `\p{L}` é "letra do
 //! Unicode" pela tabela da biblioteca padrão (que também conta algumas marcas
-//! combinantes).
+//! combinantes). A caixa sob `i` segue as duas regras do JavaScript: sem `u`, o
+//! `toUpperCase` de um caractere só (e o sinal Kelvin, U+212A, **não** casa com
+//! `k`); com `u`, a dobra simples de caixa (e o Kelvin e o `s` longo casam com
+//! `k` e `s`).
+
+use std::cell::Cell;
 
 use crate::sheet::value::is_js_space;
+
+/// A recursão mais funda que uma busca aceita (cada nó casado em sequência e cada
+/// volta de um grupo somam um nível). As expressões do contrato da criatura
+/// ficam em poucas dezenas; o limite cabe folgado na pilha de 1 MiB do
+/// WebAssembly (os testes o provam numa thread de 1 MiB, sem otimização).
+const MAX_DEPTH: usize = 200;
+/// O total de passos de uma busca (contra o retrocesso polinomial).
+const MAX_STEPS: u64 = 50_000_000;
+
+/// O estado de uma busca: a profundidade, os passos, e se algum limite foi passado.
+#[derive(Default)]
+struct Search {
+    depth: Cell<usize>,
+    steps: Cell<u64>,
+    aborted: Cell<bool>,
+}
 
 #[derive(Debug, Clone)]
 enum ClassItem {
@@ -270,7 +305,7 @@ enum Escaped {
     Ch(char),
 }
 
-fn fold(c: char) -> char {
+fn single_lower(c: char) -> char {
     let mut lower = c.to_lowercase();
     match (lower.next(), lower.next()) {
         (Some(l), None) => l,
@@ -278,11 +313,33 @@ fn fold(c: char) -> char {
     }
 }
 
-fn upper(c: char) -> char {
+fn single_upper(c: char) -> char {
     let mut up = c.to_uppercase();
     match (up.next(), up.next()) {
         (Some(u), None) => u,
         _ => c,
+    }
+}
+
+/// `Canonicalize` sem `u`: o `toUpperCase` de um caractere só, a não ser que ele
+/// desça para o ASCII vindo de fora dele (o Kelvin não vira `K`).
+fn canon_plain(c: char) -> char {
+    let up = single_upper(c);
+    if (c as u32) >= 128 && (up as u32) < 128 {
+        c
+    } else {
+        up
+    }
+}
+
+/// `Canonicalize` com `u`: a dobra simples de caixa.
+fn canon_unicode(c: char) -> char {
+    match c {
+        '\u{17f}' => 's',
+        '\u{212a}' => 'k',
+        '\u{3c2}' => '\u{3c3}',
+        '\u{1e9e}' => '\u{df}',
+        c => single_lower(c),
     }
 }
 
@@ -335,14 +392,26 @@ impl Regex {
         }
     }
 
+    fn canon(&self, c: char) -> char {
+        if self.unicode {
+            canon_unicode(c)
+        } else {
+            canon_plain(c)
+        }
+    }
+
     fn class_has(&self, items: &[ClassItem], negated: bool, c: char) -> bool {
         let direct = |x: char| items.iter().any(|it| self.item_has(it, x));
-        let found = direct(c) || (self.icase && (direct(fold(c)) || direct(upper(c))));
+        let found = direct(c)
+            || (self.icase
+                && [single_lower(c), single_upper(c)]
+                    .into_iter()
+                    .any(|x| self.canon(x) == self.canon(c) && direct(x)));
         found != negated
     }
 
     fn same(&self, a: char, b: char) -> bool {
-        a == b || (self.icase && fold(a) == fold(b))
+        a == b || (self.icase && self.canon(a) == self.canon(b))
     }
 
     fn at_boundary(&self, t: &[char], i: usize) -> bool {
@@ -351,35 +420,109 @@ impl Regex {
         before != after
     }
 
-    fn step(&self, n: &Node, t: &[char], i: usize, k: &mut dyn FnMut(usize) -> bool) -> bool {
+    /// Um nó de largura 1 casa este caractere?
+    fn one(&self, n: &Node, c: char) -> Option<bool> {
         match n {
-            Node::Char(c) => i < t.len() && self.same(*c, t[i]) && k(i + 1),
-            Node::Any => {
-                i < t.len() && !matches!(t[i], '\n' | '\r' | '\u{2028}' | '\u{2029}') && k(i + 1)
-            }
-            Node::Class { items, negated } => {
-                i < t.len() && self.class_has(items, *negated, t[i]) && k(i + 1)
-            }
-            Node::Seq(items) => self.seq(items, t, i, k),
-            Node::Alt(branches) => branches.iter().any(|b| self.step(b, t, i, k)),
-            Node::Repeat { node, min, max } => self.repeat(node, *min, *max, 0, t, i, k),
-            Node::WordBoundary(want) => self.at_boundary(t, i) == *want && k(i),
-            Node::Start => i == 0 && k(i),
-            Node::End => i == t.len() && k(i),
-            Node::NotAhead(inner) => !self.step(inner, t, i, &mut |_| true) && k(i),
+            Node::Char(x) => Some(self.same(*x, c)),
+            Node::Any => Some(!matches!(c, '\n' | '\r' | '\u{2028}' | '\u{2029}')),
+            Node::Class { items, negated } => Some(self.class_has(items, *negated, c)),
+            _ => None,
         }
     }
 
-    fn seq(&self, items: &[Node], t: &[char], i: usize, k: &mut dyn FnMut(usize) -> bool) -> bool {
+    fn step(
+        &self,
+        q: &Search,
+        n: &Node,
+        t: &[char],
+        i: usize,
+        k: &mut dyn FnMut(usize) -> bool,
+    ) -> bool {
+        if q.aborted.get() {
+            return false;
+        }
+        if q.depth.get() >= MAX_DEPTH || q.steps.get() >= MAX_STEPS {
+            q.aborted.set(true);
+            return false;
+        }
+        q.steps.set(q.steps.get() + 1);
+        q.depth.set(q.depth.get() + 1);
+        let r = self.step_inner(q, n, t, i, k);
+        q.depth.set(q.depth.get() - 1);
+        r
+    }
+
+    fn step_inner(
+        &self,
+        q: &Search,
+        n: &Node,
+        t: &[char],
+        i: usize,
+        k: &mut dyn FnMut(usize) -> bool,
+    ) -> bool {
+        match n {
+            Node::Char(_) | Node::Any | Node::Class { .. } => {
+                i < t.len() && self.one(n, t[i]) == Some(true) && k(i + 1)
+            }
+            Node::Seq(items) => self.seq(q, items, t, i, k),
+            Node::Alt(branches) => branches.iter().any(|b| self.step(q, b, t, i, k)),
+            Node::Repeat { node, min, max } => {
+                if self.one(node, ' ').is_some() {
+                    // largura 1: conta o que casa e tenta do maior para o menor, sem recursão
+                    let mut run = 0;
+                    while run < *max
+                        && i + run < t.len()
+                        && self.one(node, t[i + run]) == Some(true)
+                    {
+                        run += 1;
+                    }
+                    q.steps.set(q.steps.get() + run as u64);
+                    if run < *min {
+                        return false;
+                    }
+                    let mut count = run;
+                    loop {
+                        if k(i + count) {
+                            return true;
+                        }
+                        if count == *min || q.aborted.get() {
+                            return false;
+                        }
+                        q.steps.set(q.steps.get() + 1);
+                        if q.steps.get() >= MAX_STEPS {
+                            q.aborted.set(true);
+                            return false;
+                        }
+                        count -= 1;
+                    }
+                }
+                self.repeat(q, node, *min, *max, 0, t, i, k)
+            }
+            Node::WordBoundary(want) => self.at_boundary(t, i) == *want && k(i),
+            Node::Start => i == 0 && k(i),
+            Node::End => i == t.len() && k(i),
+            Node::NotAhead(inner) => !self.step(q, inner, t, i, &mut |_| true) && k(i),
+        }
+    }
+
+    fn seq(
+        &self,
+        q: &Search,
+        items: &[Node],
+        t: &[char],
+        i: usize,
+        k: &mut dyn FnMut(usize) -> bool,
+    ) -> bool {
         match items.split_first() {
             None => k(i),
-            Some((first, rest)) => self.step(first, t, i, &mut |j| self.seq(rest, t, j, k)),
+            Some((first, rest)) => self.step(q, first, t, i, &mut |j| self.seq(q, rest, t, j, k)),
         }
     }
 
     #[allow(clippy::too_many_arguments)]
     fn repeat(
         &self,
+        q: &Search,
         node: &Node,
         min: usize,
         max: usize,
@@ -389,12 +532,12 @@ impl Regex {
         k: &mut dyn FnMut(usize) -> bool,
     ) -> bool {
         if count < max
-            && self.step(node, t, i, &mut |j| {
+            && self.step(q, node, t, i, &mut |j| {
                 // uma volta vazia depois do mínimo não adianta
                 if j == i && count >= min {
                     false
                 } else {
-                    self.repeat(node, min, max, count + 1, t, j, k)
+                    self.repeat(q, node, min, max, count + 1, t, j, k)
                 }
             })
         {
@@ -404,13 +547,19 @@ impl Regex {
     }
 
     /// O fim da primeira ocorrência que começa em `start` ou depois, com o início.
+    /// Passado um limite (ver o comentário do módulo), não acha nada.
     fn find_from(&self, t: &[char], start: usize) -> Option<(usize, usize)> {
+        let q = Search::default();
         for s in start..=t.len() {
             let mut end = None;
-            if self.step(&self.root, t, s, &mut |j| {
+            let found = self.step(&q, &self.root, t, s, &mut |j| {
                 end = Some(j);
                 true
-            }) {
+            });
+            if q.aborted.get() {
+                return None;
+            }
+            if found {
                 return end.map(|e| (s, e));
             }
         }
@@ -516,5 +665,81 @@ mod tests {
         );
         assert_eq!(Regex::new("a*", "g").replace_all("baac", "-"), "-b--c-");
         assert_eq!(Regex::new("x", "g").replace_all("abc", "-"), "abc");
+    }
+
+    /// Roda na pilha de 1 MiB do WebAssembly (e sem otimização, que gasta mais
+    /// pilha que a versão final): um estouro derruba o teste inteiro.
+    fn on_small_stack<R: Send + 'static>(f: impl FnOnce() -> R + Send + 'static) -> R {
+        std::thread::Builder::new()
+            .stack_size(1 << 20)
+            .spawn(f)
+            .unwrap()
+            .join()
+            .expect("a thread caiu (estouro de pilha ou pânico)")
+    }
+
+    #[test]
+    fn long_text_does_not_overflow_the_stack() {
+        on_small_stack(|| {
+            let id = Regex::new("^[a-z0-9]+(-[a-z0-9]+)*$", "");
+            // a repetição de largura 1 é um laço: o resultado certo, de qualquer tamanho
+            assert!(id.is_match(&"a".repeat(50_000)));
+            assert!(!id.is_match(&format!("{}!", "a".repeat(50_000))));
+            assert!(id.is_match(&format!("{}-b", "a".repeat(50_000))));
+            // o grupo que se repete: sem queda, e a recusa certa quando termina em erro
+            assert!(!id.is_match(&format!("{}!", "a-".repeat(1_000))));
+            assert!(!id.is_match(&format!("{}!", "a-".repeat(20_000))));
+            // um id com algumas dezenas de trechos casa
+            assert!(id.is_match(&format!("{}a", "a-".repeat(40))));
+            // o limite: o que passa dele não casa (o V8 casaria), sem queda
+            assert!(!id.is_match(&format!("{}a", "a-".repeat(20_000))));
+            // o `\s+` de um texto de usuário
+            let r = Regex::new(
+                r"\b(?:recupera|repõe)(?!\p{L})\s+(?:(?:o|os|a|as|um|uma)\s+)?(?:usos?|doses?)(?!\p{L})[^.;]{0,30}\b(?:por|a cada|em) horas?\b",
+                "iu",
+            );
+            assert!(!r.is_match(&format!("recupera{}", " ".repeat(20_000))));
+            assert!(r.is_match(&format!("recupera{}uso por hora", " ".repeat(20_000))));
+            // texto comprido sem ocorrência nenhuma, e a troca de todas
+            let g = Regex::new(r"\bsem (?:uso extra|usos? extras?)\b", "gi");
+            let long = format!(
+                "{} sem uso extra {}",
+                "palavra ".repeat(20_000),
+                "outra ".repeat(20_000)
+            );
+            assert_eq!(
+                g.replace_all(&long, "").len(),
+                long.len() - "sem uso extra".len()
+            );
+        });
+    }
+
+    #[test]
+    fn polynomial_and_exponential_backtracking_stop_at_the_limit() {
+        on_small_stack(|| {
+            // cúbico: passa dos 50 milhões de passos e para, sem queda
+            assert!(!Regex::new("a*a*a*b", "").is_match(&"a".repeat(2_000)));
+            // exponencial: a profundidade ou os passos cortam
+            assert!(!Regex::new("^(?:a|aa)*b", "").is_match(&"a".repeat(4_000)));
+            // o que casa logo casa
+            assert!(Regex::new("a*a*a*b", "").is_match(&format!("{}b", "a".repeat(30))));
+        });
+    }
+
+    #[test]
+    fn case_folding_follows_the_javascript_rules_for_kelvin() {
+        // sem `u` (a regra de `Canonicalize`): o sinal Kelvin não casa com `k`
+        assert!(!yes(r"\d+\s*ticks?\b", "i", "3 tic\u{212a}s"));
+        assert!(yes(r"\d+\s*ticks?\b", "i", "3 TICKS"));
+        assert!(!yes("[k]", "i", "\u{212a}"));
+        assert!(!yes("[a-z]", "i", "\u{212a}"));
+        assert!(yes("\u{e7}", "i", "\u{c7}"));
+        assert!(!yes("s", "i", "\u{17f}"));
+        // com `u` (a dobra simples de caixa): casa
+        assert!(yes(r"\d+\s*ticks?\b", "iu", "3 tic\u{212a}s"));
+        assert!(yes("[k]", "iu", "\u{212a}"));
+        assert!(yes("[a-z]", "iu", "\u{212a}"));
+        assert!(yes("s", "iu", "\u{17f}"));
+        assert!(yes("\u{e7}", "iu", "\u{c7}"));
     }
 }
