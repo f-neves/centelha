@@ -44,6 +44,7 @@ import { buildBestiaryCases, loadCardAppearance } from './bestiary.mjs';
 import { buildCollateCases, COLLATE_SEED } from './collate.mjs';
 import { buildArtsCases, ARTS_SEED } from './arts.mjs';
 import { buildImagesCases } from './images.mjs';
+import { buildRollerCases, loadRoller, ROLLER_SEED } from './roller.mjs';
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const OUT = path.join(REPO, 'tests', 'parity');
@@ -327,6 +328,15 @@ for (const c of imagesCases) {
   imagesCounts[c.fn] = (imagesCounts[c.fn] || 0) + 1;
 }
 
+// ----- o rolador de dados -----
+const roller = await loadRoller({
+  transform, file: path.join(SRC, 'src', 'components', 'RoladorDados.astro'), pool: motor.pool, semeadoDe: acaso.semeadoDe,
+});
+const rollerCases = buildRollerCases({ roller, semeadoDe: acaso.semeadoDe });
+for (const c of rollerCases.rolls) scanNumbers(c, `rolador(${c.in.atr},${c.in.hab},${c.in.esp},${c.in.bonus})`);
+for (const c of rollerCases.bonus) scanNumbers(c.out, `parseBonus(${c.text})`);
+for (const c of rollerCases.pools) scanNumbers(c.out, `pool(${c.args})`);
+
 // ----- a colação -----
 const collate = buildCollateCases({
   acaso,
@@ -450,6 +460,19 @@ write('bestiary-images.json', {
   cases: imagesCases,
 }, 'cases');
 console.log(`${imagesCases.length} casos do índice das imagens do bestiário`);
+write('roller.json', {
+  source,
+  note: 'rolls: o clique em Rolar do RoladorDados.astro (o script da fonte, sem mudança, num DOM de mentira); in = os textos dos campos '
+    + `e a semente do Mulberry32 (a de cada caso é ${ROLLER_SEED} mais o índice); poolLine = a linha Pool: da página; pool = dados e bônus lidos dela; `
+    + 'result = lido do HTML que a página monta (faces, índices descartados, +2 do pool, faces do Bônus, fixo, total, sucesso, Alvo e Margens). '
+    + 'roll false: só a linha do pool. bonus: o parseBonus sozinho. pools: o pool do motor.ts sozinho (args, out = dados, bonus, soma). Montado por tools/parity/roller.mjs. -0 gravado como "-0".',
+  seed: ROLLER_SEED,
+  counts: { rolls: rollerCases.rolls.length, bonus: rollerCases.bonus.length, pools: rollerCases.pools.length },
+  rolls: rollerCases.rolls,
+  bonus: rollerCases.bonus,
+  pools: rollerCases.pools,
+}, ['rolls', 'bonus', 'pools']);
+console.log(`${rollerCases.rolls.length} rolagens e ${rollerCases.bonus.length} leituras do Bônus do rolador`);
 write('sheet-editor.json', {
   source,
   note: 'As contas de src/lib/ficha-engine.ts, rodadas pelas funções internas do montarFicha num DOM falso '

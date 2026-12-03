@@ -181,3 +181,47 @@ fn reads_the_ancestries() {
     assert!(!get("elfo").adds_stamina_to_hp());
     assert_eq!(get("anao").attributes.get("perspicacia"), Some(&-1.0));
 }
+
+#[test]
+fn the_ancestries_bring_the_description_and_the_traits() {
+    let content = repo().join("content");
+    let list = centelha_data::load_ancestries(&content).unwrap_or_else(|e| panic!("{e}"));
+    let raw: serde_json::Value =
+        serde_json::from_str(&std::fs::read_to_string(content.join("data/racas.json")).unwrap())
+            .unwrap();
+    let raw = raw.as_array().unwrap();
+    assert_eq!(list.len(), raw.len());
+    for (a, r) in list.iter().zip(raw) {
+        assert_eq!(a.id, r["id"].as_str().unwrap());
+        // o texto de cada Raça sai igual ao do arquivo (sem tirar nem pôr)
+        assert_eq!(
+            a.description.as_deref(),
+            r["descricao"].as_str(),
+            "{}",
+            a.id
+        );
+        let traits: Vec<&str> = r["tracos"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|t| t.as_str().unwrap())
+            .collect();
+        assert_eq!(
+            a.traits.iter().map(String::as_str).collect::<Vec<_>>(),
+            traits,
+            "{}",
+            a.id
+        );
+        // e as 8 Raças trazem os dois (o dado de hoje não omite nenhum)
+        assert!(
+            a.description.as_deref().is_some_and(|d| !d.is_empty()),
+            "{}",
+            a.id
+        );
+        assert!(!a.traits.is_empty(), "{}", a.id);
+    }
+    // sem os campos, a Raça lê vazia (a ficha antiga e as mínimas)
+    let min = centelha_data::parse_ancestries(r#"[{"id": "x", "nome": "X"}]"#).unwrap();
+    assert_eq!(min[0].description, None);
+    assert!(min[0].traits.is_empty());
+}
