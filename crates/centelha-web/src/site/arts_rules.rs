@@ -419,8 +419,8 @@ pub fn ArtsRulesPage(base: String, data: RulesData) -> impl IntoView {
                 " de Luz e Sombra, que vaza para fora do volume comprado e muda a luz do lugar sem causar o efeito."
             </li>
             <li>
-                <strong>"Nove Efeitos ainda declaram Área."</strong>
-                " Os sete sem forma (Empurrão Elemental, Onde É Embaixo, Eco do Lugar, Dissipar, Sentir o Ermo, Legião e Hoste) esperam decisão própria, e o Inverno e o Semear o Ermo, que cobrem a arena inteira, ficam como estão. A Área só segue na tabela acima por causa deles. A Aura chama de "
+                <strong>"Dois Efeitos ainda declaram Área."</strong>
+                " O Inverno e o Semear o Ermo cobrem a arena inteira e esperam decisão própria; a Área só segue na tabela acima por causa deles. A Aura chama de "
                 <strong>"Volume"</strong>
                 " um parâmetro que é raio, e a escala própria da " <strong>"Neblina"</strong>
                 " (125 m³ no topo) precisa ser reconciliada com o gás da tabela acima (64 m³)."
@@ -496,7 +496,7 @@ pub fn ArtsRulesPage(base: String, data: RulesData) -> impl IntoView {
             </p>
             <p class="muted">
                 "A tabela abaixo vale para as " <strong>"Artes elementais"</strong>
-                " e, até cada uma ganhar régua própria, também para as universais: Alcance, Alvos, Área e as duas Durações saem daqui, e os parâmetros de efeito (Dano, Cura, Bônus, Absorção) estão em cada Efeito. A Cura é a exceção: tem régua própria ("
+                " e, até cada uma ganhar régua própria, também para as universais (que não têm chão: o improviso delas vai a alvos escolhidos, dentro do Alcance): Alcance, Alvos e as duas Durações saem daqui, e a Área só segue por causa do Inverno e do Semear o Ermo, e os parâmetros de efeito (Dano, Cura, Bônus, Absorção) estão em cada Efeito. A Cura é a exceção: tem régua própria ("
                 <a href="#cura">"A economia da Cura"</a> ")."
             </p>
             <div class="table-wrap">
