@@ -46,6 +46,7 @@ import { buildBestiaryEditorCases } from './bestiary-editor.mjs';
 import { buildCharacterWriteCases, loadWriteGuards, WRITE_USER, WRITE_TABLE, WRITE_TIME } from './character-write.mjs';
 import { buildArtsCases, ARTS_SEED } from './arts.mjs';
 import { buildImagesCases } from './images.mjs';
+import { buildRollerCases, loadRoller, ROLLER_SEED } from './roller.mjs';
 import { buildCardTextCases } from './card-text.mjs';
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
@@ -357,6 +358,14 @@ for (const c of bestiaryEditorCases) {
 loadWriteGuards(path.join(SRC, 'src', 'pages', 'ficha.astro'));
 const writeCases = buildCharacterWriteCases({ sheets, formato });
 for (const c of writeCases) scanNumbers(c.leitura, `leitura(${c.id})`);
+// ----- o rolador de dados -----
+const roller = await loadRoller({
+  transform, file: path.join(SRC, 'src', 'components', 'RoladorDados.astro'), pool: motor.pool, semeadoDe: acaso.semeadoDe,
+});
+const rollerCases = buildRollerCases({ roller, semeadoDe: acaso.semeadoDe });
+for (const c of rollerCases.rolls) scanNumbers(c, `rolador(${c.in.atr},${c.in.hab},${c.in.esp},${c.in.bonus})`);
+for (const c of rollerCases.bonus) scanNumbers(c.out, `parseBonus(${c.text})`);
+for (const c of rollerCases.pools) scanNumbers(c.out, `pool(${c.args})`);
 
 // ----- a colação -----
 const collate = buildCollateCases({
@@ -501,6 +510,19 @@ write('character-write.json', {
   cases: writeCases,
 }, 'cases');
 console.log(`${writeCases.length} fichas gravadas e lidas de volta`);
+write('roller.json', {
+  source,
+  note: 'rolls: o clique em Rolar do RoladorDados.astro (o script da fonte, sem mudança, num DOM de mentira); in = os textos dos campos '
+    + `e a semente do Mulberry32 (a de cada caso é ${ROLLER_SEED} mais o índice); poolLine = a linha Pool: da página; pool = dados e bônus lidos dela; `
+    + 'result = lido do HTML que a página monta (faces, índices descartados, +2 do pool, faces do Bônus, fixo, total, sucesso, Alvo e Margens). '
+    + 'roll false: só a linha do pool. bonus: o parseBonus sozinho. pools: o pool do motor.ts sozinho (args, out = dados, bonus, soma). Montado por tools/parity/roller.mjs. -0 gravado como "-0".',
+  seed: ROLLER_SEED,
+  counts: { rolls: rollerCases.rolls.length, bonus: rollerCases.bonus.length, pools: rollerCases.pools.length },
+  rolls: rollerCases.rolls,
+  bonus: rollerCases.bonus,
+  pools: rollerCases.pools,
+}, ['rolls', 'bonus', 'pools']);
+console.log(`${rollerCases.rolls.length} rolagens e ${rollerCases.bonus.length} leituras do Bônus do rolador`);
 write('card-text.json', {
   source,
   note: 'Cada caso: fn, args e out (src/lib/besta-card.ts). Os cards são os do content/data/monsters.json e as formas dele; null num argumento '
