@@ -103,10 +103,7 @@ fn insert_builds_the_request_supabase_js_builds() {
         Some("application/vnd.pgrst.object+json")
     );
     assert_eq!(r.header("Content-Type"), Some("application/json"));
-    assert_eq!(
-        r.header("Prefer"),
-        Some("missing=default, return=representation")
-    );
+    assert_eq!(r.header("Prefer"), Some("return=representation"));
     assert_eq!(
         r.body.as_deref(),
         Some(

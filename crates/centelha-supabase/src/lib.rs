@@ -41,6 +41,7 @@ mod client;
 mod config;
 mod error;
 mod http;
+mod mutation;
 mod query;
 mod rows;
 mod session;
@@ -51,6 +52,7 @@ pub use client::Client;
 pub use config::{Config, Session};
 pub use error::Error;
 pub use http::{Method, Request, Response, Transport};
+pub use mutation::{Count, Mutation, UpsertOptions, Written};
 pub use query::{Direction, PublicRelation, Relation, Select};
 pub use rows::{
     Character, CharacterStatus, MemberRole, Migration, PartyMember, Profile, Table, TableMember,
