@@ -348,3 +348,23 @@ No `grid` do Efeito: forma `shape`, âncora `anchor`, gatilho `trigger`, alvo `t
 | opção do seletor de itens | `ItemOption` | linha de modo de dano | `ModeLine` |
 | fonte do elemento (nenhuma, comum, com condição especial) | `ElementalSource` (`None`, `Common`, `Special`) | condição especial (da fonte) | `elemental_special_*` |
 
+
+## Página e editor do bestiário (acréscimo de 03/12, tarefa 026 do Backend)
+
+| Português | Inglês | Português | Inglês |
+|---|---|---|---|
+| rascunho da criatura | `draft` (`draft_gaps`, `DRAFT_TEXTS`) | prévia do editor | `preview` (`derived_preview`) |
+| rolagem do ataque | `attack_roll` / `AttackRoll` | nova criatura | `new_creature` |
+| fixar para comparar | `pin` (`toggle_pin`, `PinChange`, `PINS_MAX`) | filtros do bestiário | `CardFilters`, `FilterOptions` |
+| Tipo (o filtro da página, pela `categoria`) | `kinds` | terreno, clima | `terrain`, `climate` |
+| nome em inglês | `english_name` (`SortKey::EnglishName`) | régua de tamanho (`PORTES`) | `SIZE_RULER`, `size_rank` |
+| ordem da lista | `SortKey`, `sort_cards` | ids antigos | `OldIds` |
+| texto da busca (`data-txt`) | `search_text` | | |
+
+## Gravar a ficha (acréscimo de 03/12, tarefa 031 do Backend)
+
+| Português | Inglês | Português | Inglês |
+|---|---|---|---|
+| personagem novo (a linha a inserir) | `NewCharacter` | mudança do personagem | `CharacterUpdate` |
+| `atualizado_em` | `updated_at` | `mesa_id` (na linha do personagem) | `table_id` |
+| ficha na forma gravada | `for_saving` | ficha na forma de leitura | `for_reading` |

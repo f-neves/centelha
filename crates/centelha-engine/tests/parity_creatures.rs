@@ -8,81 +8,14 @@
 
 mod common;
 
-use centelha_engine::creature::{CreatureDerived, Defense, Soak, Tables, derive, with_form};
-use common::{compare, num, opt, repo};
-use serde_json::{Map, Value, json};
+use centelha_engine::bestiary_editor::derived_to_source_json;
+use centelha_engine::creature::{CreatureDerived, Tables, derive, with_form};
+use common::{compare, repo};
+use serde_json::Value;
 
-fn defense(d: Defense) -> Value {
-    match d {
-        Defense::Value(x) => num(x),
-        Defense::Immune => json!("imune"),
-    }
-}
-
-fn soak(s: &Soak) -> Value {
-    json!({ "impacto": num(s.impact), "corte": num(s.cut), "perfuracao": num(s.pierce) })
-}
-
-/// O objeto que o `criatura()` do TypeScript devolve.
+/// O objeto que o `criatura()` do TypeScript devolve (o motor o escreve).
 fn as_typescript(d: &CreatureDerived) -> Value {
-    let mut o = Map::new();
-    if let Some(s) = &d.swarm {
-        o.insert(
-            "enxame".into(),
-            json!({
-                "pvCheio": num(s.full_hp), "pv": num(s.hp), "individuos": num(s.individuals),
-                "minimo": num(s.minimum), "aindaEnxame": s.still_swarm,
-            }),
-        );
-    }
-    o.insert("pv".into(), opt(d.hp));
-    o.insert("pesoErguido".into(), opt(d.lifted_weight));
-    o.insert("faixa".into(), opt(d.mass_band));
-    o.insert(
-        "tamanho".into(),
-        d.size.map_or(Value::Null, |s| json!(s.id())),
-    );
-    o.insert(
-        "segundoTamanho".into(),
-        d.second_size.map_or(Value::Null, |s| json!(s.id())),
-    );
-    o.insert("esquiva".into(), num(d.dodge));
-    o.insert("bloqueio".into(), num(d.block));
-    o.insert("defesaMental".into(), defense(d.mental_defense));
-    o.insert("defesaSocial".into(), defense(d.social_defense));
-    o.insert("iniciativa".into(), num(d.initiative));
-    o.insert("energia".into(), num(d.energy));
-    o.insert("mana".into(), opt(d.mana));
-    o.insert("absorcao".into(), soak(&d.soak));
-    let attacks = d
-        .attacks
-        .iter()
-        .map(|a| {
-            json!({
-                "nome": a.name, "acerto": num(a.accuracy),
-                "habilidade": a.skill.as_ref().map_or(Value::Null, |s| json!(s)),
-                "velocidade": opt(a.speed), "danoMedio": opt(a.average_damage), "jogada": opt(a.roll),
-            })
-        })
-        .collect();
-    o.insert("ataques".into(), Value::Array(attacks));
-    if let Some(e) = &d.with_equipment {
-        let mut ce = Map::new();
-        ce.insert("esquiva".into(), num(e.dodge));
-        ce.insert("bloqueio".into(), num(e.block));
-        ce.insert("impacto".into(), num(e.soak.impact));
-        ce.insert("corte".into(), num(e.soak.cut));
-        ce.insert("perfuracao".into(), num(e.soak.pierce));
-        ce.insert("penalidade".into(), num(e.penalty));
-        if let Some(n) = e.pierce_level {
-            ce.insert("nivelPerfuracao".into(), num(n));
-        }
-        if let Some(n) = e.against_shots {
-            ce.insert("contraTiro".into(), num(n));
-        }
-        o.insert("comEquipamento".into(), Value::Object(ce));
-    }
-    Value::Object(o)
+    derived_to_source_json(d)
 }
 
 #[test]
