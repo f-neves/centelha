@@ -1,10 +1,11 @@
 //! Cliente tipado do Supabase do jogo (o mesmo banco do site atual, R2).
 //!
-//! Esta primeira parte só lê: `select` em tabelas e views do PostgREST e as
-//! funções `stable` que o site chama (`eh_admin` e `grupo_visivel`). O pedido
-//! é montado como dado ([`Request`]) e enviado por um [`Transport`]: o `fetch`
-//! do navegador no WebAssembly (`FetchTransport`), o `reqwest` no nativo
-//! (`ReqwestTransport`), ou respostas gravadas nos testes.
+//! Lê (`select` em tabelas e views do PostgREST e as funções `stable` que o site
+//! chama, `eh_admin` e `grupo_visivel`) e grava a ficha do jogador em
+//! `personagens` ([`Client::insert_character`], [`Client::update_character`]),
+//! como o site atual. O pedido é montado como dado ([`Request`]) e enviado por
+//! um [`Transport`]: o `fetch` do navegador no WebAssembly (`FetchTransport`), o
+//! `reqwest` no nativo (`ReqwestTransport`), ou respostas gravadas nos testes.
 //!
 //! Regras:
 //! - a URL e a chave `anon` chegam num [`Config`] montado por quem usa o
@@ -41,6 +42,7 @@ mod http;
 mod query;
 mod rows;
 mod transport;
+mod write;
 
 pub use client::Client;
 pub use config::{Config, Session};
@@ -54,3 +56,4 @@ pub use rows::{
 pub use transport::FetchTransport;
 #[cfg(not(target_arch = "wasm32"))]
 pub use transport::ReqwestTransport;
+pub use write::{CharacterUpdate, NewCharacter, character_concept, character_name, js_json};

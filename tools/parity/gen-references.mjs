@@ -42,6 +42,7 @@ import { buildTechniqueCases, loadTreeClosure } from './techniques.mjs';
 import { buildSheetEditorCases, loadSheetEditor } from './sheet-editor.mjs';
 import { buildBestiaryCases, loadCardAppearance } from './bestiary.mjs';
 import { buildCollateCases, COLLATE_SEED } from './collate.mjs';
+import { buildCharacterWriteCases, loadWriteGuards, WRITE_USER, WRITE_TABLE, WRITE_TIME } from './character-write.mjs';
 import { buildArtsCases, ARTS_SEED } from './arts.mjs';
 import { buildImagesCases } from './images.mjs';
 
@@ -327,6 +328,11 @@ for (const c of imagesCases) {
   imagesCounts[c.fn] = (imagesCounts[c.fn] || 0) + 1;
 }
 
+// ----- a ficha gravada na personagens e lida de volta -----
+loadWriteGuards(path.join(SRC, 'src', 'pages', 'ficha.astro'));
+const writeCases = buildCharacterWriteCases({ sheets, formato });
+for (const c of writeCases) scanNumbers(c.leitura, `leitura(${c.id})`);
+
 // ----- a colação -----
 const collate = buildCollateCases({
   acaso,
@@ -450,6 +456,16 @@ write('bestiary-images.json', {
   cases: imagesCases,
 }, 'cases');
 console.log(`${imagesCases.length} casos do índice das imagens do bestiário`);
+write('character-write.json', {
+  source,
+  note: 'Para cada ficha do lote de sheets.json (por id): ficha = o que a tela guarda e manda ao banco (fichaParaGravar, depois do '
+    + 'JSON.stringify e do JSON.parse do localStorage); nome e conceito = as colunas, pelo script de src/pages/ficha.astro; novo, mesa e '
+    + 'atualizar = o corpo do insert, do insert na mesa e do update, como o JSON.stringify do supabase-js os escreve; leitura = a ficha '
+    + `aberta de volta (fichaParaLeitura). Usuário ${WRITE_USER}, mesa ${WRITE_TABLE}, hora ${WRITE_TIME} (inventados). Montado por tools/parity/character-write.mjs.`,
+  count: writeCases.length,
+  cases: writeCases,
+}, 'cases');
+console.log(`${writeCases.length} fichas gravadas e lidas de volta`);
 write('sheet-editor.json', {
   source,
   note: 'As contas de src/lib/ficha-engine.ts, rodadas pelas funções internas do montarFicha num DOM falso '

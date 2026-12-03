@@ -184,6 +184,11 @@ fn sheets_match_typescript() {
         ];
         for (k, got) in outputs {
             fields += compare(&format!("{id}:{k}"), &got, &s[k], &mut diffs);
+            // a ficha lida e a gravada têm a ordem das chaves da fonte (ADR 0004):
+            // é o que faz a ficha gravada ser a mesma que o site atual grava
+            if matches!(k, "leitura" | "gravar") {
+                common::order_diffs(&got, &s[k], &format!("{id}:{k}"), &mut diffs);
+            }
         }
     }
     println!(
