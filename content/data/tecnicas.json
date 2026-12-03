@@ -233,6 +233,20 @@
     "efeito": "estado"
   },
   {
+    "id": "punho-como-arma-media",
+    "nome": "Punho como Arma Média",
+    "caminho": "punho-de-ferro",
+    "atributo": "forca",
+    "tipo": "passiva",
+    "custo": {},
+    "prereq": [],
+    "aliases": [],
+    "texto": "Seus Punhos passam a valer como arma de classe média por inteiro: dano de **1d6 + Força** (sem o −2 dos Punhos), Quase-Acerto de classe média e Velocidade 6 (Preparo 2, Golpe 1, Recuperação 3). O Acerto e a Defesa de arma ficam os dos Punhos (+1 e +1). Substitui a linha dos Punhos (dano e classe) e soma com Golpe Pesado e Mão de Ferro.",
+    "pendente": false,
+    "nivel": 1,
+    "efeito": "estado"
+  },
+  {
     "id": "golpe-pesado",
     "nome": "Golpe Pesado",
     "caminho": "punho-de-ferro",
@@ -7268,7 +7282,7 @@
       "inabalavel"
     ],
     "aliases": [],
-    "texto": "Você é fundamentalmente ilegível: leitura social e adivinhação mundana sobre suas intenções falham salvo Margem alta, e mantém quantas personas quiser sem esforço. Soma com as Técnicas Águas Profundas e Semblante Fechado: o −6 das Águas Profundas e a Margem alta daqui valem juntos.",
+    "texto": "Você é fundamentalmente ilegível: leitura social e adivinhação mundana sobre suas intenções falham salvo com uma Margem ou mais (6 acima da Defesa Social), e mantém quantas personas quiser sem esforço. Soma com as Técnicas Águas Profundas e Semblante Fechado: o −6 das Águas Profundas e a Margem exigida daqui valem juntos.",
     "pendente": false,
     "nivel": 4,
     "efeito": "estado"

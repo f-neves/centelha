@@ -1,5 +1,5 @@
 {
-"source": {"commit":"0dbd0389d5e14cd4ecf83c845f29147bcb66054d","commitDate":"2026-12-03T02:08:08-03:00","contentCommit":"0dbd0389d5e14cd4ecf83c845f29147bcb66054d","forced":false,"generator":"tools/parity/gen-references.mjs"},
+"source": {"commit":"d3e6235762bcae34ade9a95d123b5f227bbca7cb","commitDate":"2026-12-03T12:23:11-03:00","contentCommit":"d3e6235762bcae34ade9a95d123b5f227bbca7cb","forced":false,"generator":"tools/parity/gen-references.mjs"},
 "note": "cases: o auth-js do site atual (@supabase/auth-js, build CommonJS) com um window e um armazenamento de mentira, o fetch roteirizado, o relógio parado (agora = 1800000000 s) e sem renovação por relógio; cada cenário parte do texto guardado em sb-abcd-auth-token (stored) e roda os passos (getSession, signOut, url); cada passo registra session (o objeto ou null), requests (método, URL, cabeçalhos na ordem e corpo), storage (as chaves e os textos ao fim) e, em url, hashAssigned. O projeto é https://abcd.exemplo.invalid e a chave anon anon-de-teste (inventados). keys: a chave do armazenamento que o supabase-js escolhe para cada URL. Montado por tools/parity/session.mjs.",
 "nowSeconds": 1800000000,
 "counts": {"cases":200,"keys":9},

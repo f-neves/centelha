@@ -62,6 +62,10 @@ pub struct EffectParameter {
     /// `regua`: a régua da Duração (`breve`, `longa`).
     #[serde(rename = "regua", default)]
     pub ruler: Option<String>,
+    /// `molde`: a forma que mede o parâmetro (`explosao`), quando o Efeito usa um
+    /// molde em vez da régua; a `nota` então diz qual é a régua dele.
+    #[serde(rename = "molde", default)]
+    pub mold: Option<String>,
     #[serde(rename = "valor", default)]
     pub value: Option<String>,
     #[serde(rename = "pontos", default)]

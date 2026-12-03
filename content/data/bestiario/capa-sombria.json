@@ -126,7 +126,7 @@
       "duracao": "até o alvo se soltar ou ela soltar",
       "alcance": "o do corpo a corpo",
       "area": "um alvo",
-      "efeito": "na jogada de Agarrar do livro que acerta, envolve o alvo no próprio corpo: ele fica Agarrado e Cego, e a Mordida acerta sem jogada a cada 6 Ticks; quem ataca a capa enquanto ela envolve alguém faz metade do dano nela e metade na vítima. Cego aplica −1d6 nas ações de visão. Se souber do ataque, Esquiva −4 e Bloqueio −8. Se não souber, Surpreso, com Defesas 0",
+      "efeito": "na jogada de Agarrar do livro que acerta, envolve o alvo no próprio corpo: ele fica Agarrado e Cego, e a Mordida acerta sem jogada a cada 6 Ticks; quem ataca a capa enquanto ela envolve alguém faz metade do dano nela e metade na vítima. Cego aplica −2d6 nas ações de visão. Se souber do ataque, Esquiva −4 e Bloqueio −8. Se não souber, Surpreso, com Defesas 0",
       "dano": "o da Mordida",
       "resistencia": "corpo, para escapar, pela jogada de Agarrar do livro",
       "limiteDeUso": "um alvo envolvido por vez. Usar repetidamente causa esforço e pode levar ao cansaço. Sem custo"
