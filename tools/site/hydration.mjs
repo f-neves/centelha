@@ -83,7 +83,7 @@ const ORACLE = `(table, col, dir) => {
 const UNDO_ISLAND_VIEW = `(() => {
   const saved = [];
   document.querySelectorAll('.ef-grupo, .ef-grupo-tit, .ef-grupo-sub').forEach((e) => { saved.push([e, 'hidden', e.hidden]); e.hidden = false; });
-  document.querySelectorAll('details.ef-bloco').forEach((d) => { saved.push([d, 'open', d.open]); d.open = false; });
+  document.querySelectorAll('details.ef-bloco, details.tec-grupo').forEach((d) => { saved.push([d, 'open', d.open]); d.open = false; });
   window.__islandView = saved;
   return saved.length;
 })()`;
@@ -329,6 +329,7 @@ async function checkPage(contextId, rel, ctx) {
   // 4h. As Artes: o filtro e o marcador do catálogo; as abas, a âncora e a
   // troca de largura dos Efeitos.
   problems.push(...(await checkArtFilter(page)));
+  problems.push(...(await checkTechniqueFilter(page)));
   problems.push(...(await checkEffectTabs(page, url, contentBefore, newPage, opened)));
 
   // 4i. A busca (por último: escolher um resultado sai da página).
@@ -884,6 +885,43 @@ async function checkEffectTabs(page, url, contentBefore, newPage, opened) {
   }
   await phone.close();
   opened.splice(opened.indexOf(phone), 1);
+  return problems;
+}
+
+async function checkTechniqueFilter(page) {
+  const problems = [];
+  if (!(await page.eval("!!document.querySelector('.tec-row')"))) return problems;
+  const state = () => page.eval(`({
+    shown: [...document.querySelectorAll('.tec-row')].filter((r) => r.style.display !== 'none').length,
+    total: document.querySelectorAll('.tec-row').length,
+    count: document.querySelector('[data-f="count"]').textContent,
+    open: [...document.querySelectorAll('details.tec-grupo')].filter((g) => !g.hidden).every((g) => g.open),
+    hiddenGroups: [...document.querySelectorAll('details.tec-grupo')].filter((g) => g.hidden).length,
+  })`);
+  let s = await state();
+  if (s.shown !== s.total || s.count !== `${s.total} Técnicas` || !s.open) problems.push(`Técnicas, ao abrir na tela larga: ${JSON.stringify(s)}`);
+  await page.eval("window.scrollTo({ top: 0, behavior: 'instant' })");
+  await page.eval("document.querySelector('[data-f=\"q\"]').focus({ preventScroll: true })");
+  await page.send('Input.insertText', { text: 'escudo' });
+  await new Promise((ok) => setTimeout(ok, 150));
+  s = await state();
+  const expected = await page.eval("[...document.querySelectorAll('.tec-row')].filter((r) => r.dataset.nome.includes('escudo') || r.dataset.texto.includes('escudo')).length");
+  if (s.shown !== expected || !expected || s.count !== `${expected} Técnica${expected === 1 ? '' : 's'}` || !s.hiddenGroups) {
+    problems.push(`filtro das Técnicas pela busca: ${JSON.stringify(s)} (esperava ${expected})`);
+  }
+  // O Atributo restringe a lista de Proezas às dele.
+  const attr = await page.eval(`(() => {
+    const a = document.querySelector('[data-f="atributo"]');
+    a.value = a.options[1].value;
+    a.dispatchEvent(new Event('change'));
+    const opts = [...document.querySelectorAll('[data-f="caminho"] option')].filter((o) => o.dataset.atr);
+    return { value: a.value, wrong: opts.filter((o) => !o.hidden && o.dataset.atr !== a.value).length, kept: opts.filter((o) => !o.hidden).length };
+  })()`);
+  if (attr.wrong || !attr.kept) problems.push(`o Atributo não restringiu as Proezas: ${JSON.stringify(attr)}`);
+  if (!(await click(page, '[data-f="clear"]'))) problems.push('sem o Limpar das Técnicas');
+  await new Promise((ok) => setTimeout(ok, 150));
+  s = await state();
+  if (s.shown !== s.total || s.hiddenGroups) problems.push(`o Limpar das Técnicas não voltou tudo: ${JSON.stringify(s)}`);
   return problems;
 }
 

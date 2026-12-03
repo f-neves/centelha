@@ -190,10 +190,15 @@ impl<'a> Refs<'a> {
                     continue;
                 }
                 let start = html.len() - rest.len() - tag.len();
+                // Nada dentro de um link vira link: em HTML estático um `<a>`
+                // dentro de outro quebra a página (o site atual marca pelo DOM,
+                // onde o aninhado passa; aqui o leitor do HTML fecharia o de
+                // fora). A linha inteira das Técnicas é um link, por exemplo.
                 let skip_inside = classes(tag)
                     .iter()
                     .any(|c| SKIP_CLASSES.contains(&c.as_str()))
-                    || sortable.contains(&start);
+                    || sortable.contains(&start)
+                    || name == "a";
                 stack.push(Element {
                     name,
                     skip_inside,
@@ -502,9 +507,17 @@ mod tests {
     }
 
     #[test]
-    fn only_the_direct_parent_counts_like_the_current_site() {
-        // Dentro de <strong> dentro de <a>, o pai direto é <strong>: marca.
+    fn a_link_anywhere_above_stops_the_mark() {
+        // O site atual olha só o pai direto e marcaria aqui (pelo DOM); em
+        // HTML estático isso seria um link dentro de outro.
         let m = marked("<p><a href=\"#\"><strong>Pool</strong></a></p>");
+        assert!(m.marks.is_empty());
+    }
+
+    #[test]
+    fn nothing_inside_a_link_is_marked() {
+        let m = marked("<p><a href=\"/x\"><span>a Defesa</span></a> e a Defesa</p>");
+        assert!(m.html.contains("<a href=\"/x\"><span>a Defesa</span></a>"));
         assert_eq!(m.marks.len(), 1);
     }
 

@@ -19,6 +19,7 @@ pub mod shapes;
 pub mod shell;
 pub mod sort;
 pub mod tables;
+pub mod technique_filter;
 pub mod theme;
 pub mod toc;
 
