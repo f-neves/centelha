@@ -42,6 +42,31 @@ const HOOK_ARTES = String.raw`
     setEF: (o) => Object.assign(EF, o), arteD: () => ARTE_D, efeitoD: () => EFEITO_D,
   });`;
 
+// O gancho do painel de combate: as funções da fonte como estão, e três
+// remendos que só ACRESCENTAM uma linha cada, para expor as partes do
+// `renderCombate` e do `linhaPGR` antes de virarem texto (nenhum trecho da fonte
+// é copiado; se o ponto de entrada mudar, o gerador para).
+const HOOK_PAINEL = String.raw`
+  Object.assign(globalThis.__ficha, {
+    renderCombate: () => renderCombate(), statsConj: (c, trava) => statsConj(c, trava),
+    statsBlocos: (w) => statsBlocos(w), statsBlocosEscudo: (s) => statsBlocosEscudo(s),
+    statsBlocosArmadura: (a) => statsBlocosArmadura(a), optsItens: (sel, semVazio) => optsItens(sel, semVazio),
+  });`;
+const COMBATE_AT = "el('combate').innerHTML =";
+const COMBATE = String.raw`globalThis.__combate = {
+      nomeSet, nome: w.nome, rola: act.dados > 0, atk, dano, ticks: w.ticks, semDano: !!w.semDano,
+      modos: w.semDano ? null : modos.map((m) => ({ tipo: m.tipo ?? null, perf: m.perf ?? null, principal: !!m.principal })),
+      modoStr: w.semDano ? null : modoStr, temSec, blk: act.dist ? null : blk,
+      projetil: escudos.length ? (escudos.some((e) => e.vsProjetilRapido?.bloqueia) ? 'bloqueia' : 'pequeno') : 'nenhum',
+      notas: w.notas ?? null, pecas: pecas.map((p) => p.nome) };
+    el('combate').innerHTML =`;
+const PGR_ZERA_AT = 'function linhaPGR(w: any) {';
+const PGR_ZERA = String.raw`function linhaPGR(w: any) {
+    globalThis.__pgr = null;`;
+const PGR_AT = 'const extras = linhasComExtra(w, regras);';
+const PGR = String.raw`const extras = linhasComExtra(w, regras);
+    globalThis.__pgr = { preparo: a.preparo, golpes: a.golpes, recuperacao: a.recuperacao, ciclo: a.ciclo, teto,
+      extras: extras.map((e: any) => ({ id: e.id, nome: e.nome, preparo: e.preparo, golpes: e.golpes, recuperacao: e.recuperacao, ciclo: e.ciclo })) };`;
 const HOOK_AT = 'export function montarFicha(opts: FichaOpts) {';
 const HOOK = `
   globalThis.__ficha = {
@@ -236,8 +261,9 @@ export async function loadSheetEditor({ build, SRC }) {
         vel: amostra.map(vel), velNatacao: amostra.map(velNatacao) };
     })();
     ${FORCE_AT}`;
-  const text = patch(patch(patch(patch(patch(fs.readFileSync(file, 'utf8'), HOOK_AT, HOOK_AT + HOOK + HOOK2 + HOOK3 + HOOK4 + HOOK_FOTO + HOOK_ARTES), TOTAL_AT, TOTAL),
+  let text = patch(patch(patch(patch(patch(fs.readFileSync(file, 'utf8'), HOOK_AT, HOOK_AT + HOOK + HOOK2 + HOOK3 + HOOK4 + HOOK_FOTO + HOOK_ARTES + HOOK_PAINEL), TOTAL_AT, TOTAL),
     MOVE_AT, MOVE), FORCE_AT, FORCE), UID_AT, UID);
+  text = patch(patch(patch(text, COMBATE_AT, COMBATE), PGR_ZERA_AT, PGR_ZERA), PGR_AT, PGR);
   // o original de cada trecho copiado no gancho tem de estar na fonte, uma vez só
   const fonte = fs.readFileSync(file, 'utf8');
   for (const g of [...GUARDAS, ...GUARDAS3, ...GUARDAS4]) patch(fonte, g, g);
@@ -311,7 +337,7 @@ function techniquesFromHtml(html) {
   return out;
 }
 
-export function buildSheetEditorCases({ editor, sheets, races, attributes, techniques, arts, effects, pgr, tempo, forca, weapons, regras, equip }) {
+export function buildSheetEditorCases({ editor, sheets, races, attributes, techniques, arts, effects, pgr, tempo, forca, weapons, regras, equip, motor }) {
   const { hook, dom } = editor;
   const cases = [];
   const add = (fn, args, out) => cases.push({ fn, args, out: out === undefined ? null : out });
@@ -1270,6 +1296,82 @@ export function buildSheetEditorCases({ editor, sheets, races, attributes, techn
   for (const enq of enqsFoto) for (const [nw, nh] of naturais) for (const [cw, ch] of quadros) {
     add('fotoNoQuadro', [enq ?? null, nw, nh, cw, ch], fotoNoQuadro(enq, nw, nh, cw, ch));
   }
+
+
+  // ----- o painel de combate e o dos conjuntos, em dados -----
+  // As funções da fonte escrevem HTML; as partes do `renderCombate` e do
+  // `linhaPGR` saem pelos remendos de uma linha, e o resto vem do HTML.
+  add('MODO_NOME', [], motor.MODO_NOME);
+  add('MODO_ORDEM', [], motor.MODO_ORDEM);
+  add('SOAK_CATS', [], motor.SOAK_CATS);
+  const nDe = (t) => { const n = Number(String(t).replace('−', '-')); return Number.isFinite(n) ? n : String(t); };
+  const spans = (h) => [...String(h).matchAll(/<span class="eq-n[^"]*"><b>([^<]*)<\/b>([\s\S]*?)<\/span>/g)].map((m) => ({ rot: m[1], val: m[2] }));
+  const pega = (lista, rot) => lista.find((x) => x.rot === rot)?.val;
+  for (const w of equip.ARMAS) {
+    const sp = spans(hook.statsBlocos(w));
+    const ult = sp[3];
+    add('blocosArma', [w.id], {
+      veloc: nDe(pega(sp, 'Veloc.')), acerto: nDe(pega(sp, 'Acerto')), dano: pega(sp, 'Dano'),
+      ultimo: { rot: ult.rot, valor: nDe(String(ult.val).replace(' m', '')) },
+    });
+  }
+  for (const s of equip.ESCUDOS) {
+    const sp = spans(hook.statsBlocosEscudo(s));
+    const pr = pega(sp, 'Projétil');
+    add('blocosEscudo', [s.id], {
+      defesa: nDe(pega(sp, 'Defesa')), penalidade: nDe(pega(sp, 'Penalid.')),
+      projetil: pr === undefined ? null : { bonus: pr === 'hábil' ? 0 : nDe(pr.replace('hábil +', '')) },
+    });
+  }
+  for (const a of equip.ARMADURAS) {
+    const sp = spans(hook.statsBlocosArmadura(a));
+    const perf = String(pega(sp, 'Perf'));
+    add('blocosArmadura', [a.id], {
+      imp: nDe(pega(sp, 'Imp')), cor: nDe(pega(sp, 'Cor')), perf: nDe(perf.replace(/<i>.*$/, '')),
+      nivel: nDe((/<i>N([^<]*)<\/i>/.exec(perf) ?? [])[1]), pen: nDe(pega(sp, 'Pen')),
+    });
+  }
+  const opcoes = hook.optsItens('', true);
+  const grupos = opcoes.split('</optgroup>');
+  const lerOpcoes = (g) => [...g.matchAll(/<option value="([^"]*)"[^>]*>([\s\S]*?)<\/option>/g)].map((m) => ({ value: m[1], rotulo: m[2] }));
+  add('opcoesDeItens', [], { armas: lerOpcoes(grupos[0]), escudos: lerOpcoes(grupos[1]) });
+
+  // o painel: cada arma sozinha, com cada escudo e como segunda arma
+  const painel = (id, habil, inabil) => {
+    abrir(id);
+    globalThis.__uids = [];
+    const usa = (mao, valor) => {
+      globalThis.__uids = [];
+      onConjChange({ target: { closest: (sel) => (sel === 'select[data-conj-sel]' ? { dataset: { conjSel: `0:${mao}` }, value: valor } : null) } });
+      return globalThis.__uids[0] ?? '';
+    };
+    const u1 = habil ? usa('habil', habil) : '';
+    const u2 = inabil ? usa('inabil', inabil) : '';
+    globalThis.__combate = null; globalThis.__pgr = null;
+    hook.renderCombate();
+    const c = hook.calcConj(hook.conjAtivo());
+    const h = hook.statsConj(c, !!hook.it2H(c.habil));
+    const m = /<b>Acerto<\/b> ([\s\S]*?) · <b>Dano<\/b> ([\s\S]*?) · <b>Defesa<\/b> ([^ <]+)/.exec(h);
+    return { args: [id, habil ?? null, inabil ?? null, u1, u2], combate: structuredClone(globalThis.__combate), pgr: structuredClone(globalThis.__pgr),
+      conjunto: { acerto: m[1], dano: m[2], defesa: m[3], trava: h.includes('2 mãos: inábil travada'), reqForca: /sem a Força (\d+)/.test(h) ? Number(/sem a Força (\d+)/.exec(h)[1]) : null } };
+  };
+  const painelCase = (id, habil, inabil) => {
+    const r = painel(id, habil, inabil);
+    add('painelDeCombate', r.args, { combate: r.combate, pgr: r.pgr });
+    add('resumoDoConjunto', r.args, r.conjunto);
+  };
+  for (const id of ['equip-vazio', 'equip-misto', 'equip-segundo-em-uso', 'equip-ajustado', 'equip-sobras', 'equip-zero']) painelCase(id, null, null);
+  for (const w of equip.ARMAS) painelCase('equip-vazio', `a:${w.id}`, null);
+  for (const s of equip.ESCUDOS.filter((x) => x.id !== 'nenhum')) {
+    for (const w of equip.ARMAS.filter((_, i) => i % 4 === 0)) painelCase('equip-misto', `a:${w.id}`, `e:${s.id}`);
+  }
+  for (const w of equip.ARMAS.filter((x) => x.maos === 1)) painelCase('equip-misto', `a:${w1h}`, `a:${w.id}`);
+  for (const w of equip.ARMAS.filter((x) => x.maos === 2).slice(0, 8)) painelCase('equip-misto', `a:${w.id}`, `e:${escudoA}`);
+  // dois escudos (um que bloqueia o projétil rápido e outro que não), nas duas mãos
+  for (const [x, y] of [['broquel', 'redondo'], ['redondo', 'broquel'], ['redondo', 'paves'], ['broquel', 'targe']]) painelCase('equip-misto', `e:${x}`, `e:${y}`);
+  painelCase('equip-misto', 'c', null);
+  painelCase('equip-misto', 'c', 'ce');
+  painelCase('equip-misto', `a:${w1h}`, 'c');
 
   // as especialidades: o modal, uma operação por caso, sobre a lista dada
   const listas = [null, [], [{ s: 'a', v: 1 }], [{ s: 'a', v: 2 }, { s: 'b', v: 0 }], [{ s: 'a', v: 1 }, { s: 'b', v: 1 }, { s: 'c', v: 1 }]];

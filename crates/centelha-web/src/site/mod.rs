@@ -180,7 +180,7 @@ impl Site {
         let arts_rules = rules
             .arcane
             .clone()
-            .map(|arcane| arts_rules::RulesData::new(arcane, &arts));
+            .map(|arcane| arts_rules::RulesData::new(arcane, &rules, &arts));
         Ok(Site {
             base: normalize_base(base),
             chapters,

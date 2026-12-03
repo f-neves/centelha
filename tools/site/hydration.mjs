@@ -672,16 +672,21 @@ async function checkShapes(page) {
   if (!(await until(null))) problems.push('o cartão das formas não fechou ao tirar o mouse');
   // Teclado: um botão de prova logo antes do primeiro rótulo de Volume; o Tab
   // a partir dele chega ao rótulo e abre o cartão; Esc fecha.
+  // O rótulo vem para o meio da tela antes. Se ele estivesse fora da tela, o
+  // foco do Tab rolaria a página até ele (com rolagem suave, uns 400 ms), e a
+  // rolagem fecha o cartão logo depois de abrir: era a falha que aparecia às
+  // vezes, conforme onde o passo do mouse tinha deixado a página.
   await page.eval(`(() => {
     const label = [...document.querySelectorAll('[data-formas="volume"]')].find((e) => e.offsetParent) ?? document.querySelector('[data-formas="volume"]');
+    label.scrollIntoView({ block: 'center', behavior: 'instant' });
     const probe = document.createElement('button');
     probe.id = 'tab-probe';
     label.before(probe);
     probe.focus({ preventScroll: true });
     return true;
   })()`);
-  // Uma rolagem atrasada (do passo do mouse) fecharia o cartão logo depois
-  // de abrir: espera a página ficar 400 ms sem rolar antes do Tab.
+  // Uma rolagem atrasada (do passo do mouse, ou a de cima) fecharia o cartão
+  // logo depois de abrir: espera a página ficar 400 ms sem rolar antes do Tab.
   await settleScroll(page);
   for (const type of ['keyDown', 'keyUp']) {
     await page.send('Input.dispatchKeyEvent', { type, key: 'Tab', code: 'Tab', windowsVirtualKeyCode: 9 });
@@ -712,7 +717,10 @@ async function reloadAndWait(page) {
 
 /** Espera a página ficar 400 ms sem evento de rolagem (até 3 s). */
 async function settleScroll(page) {
-  await page.eval("(() => { if (!window.__scrolls) { window.__scrolls = { n: 0 }; addEventListener('scroll', () => { window.__scrolls.n++; window.__scrolls.at = performance.now(); }, true); } return true; })()");
+  // O evento de rolagem chega no quadro seguinte ao `scrollIntoView` (ou
+  // depois, com a máquina ocupada): o relógio começa quando o ouvinte entra,
+  // para "nenhuma rolagem ainda" não contar como "400 ms sem rolar".
+  await page.eval("(() => { if (!window.__scrolls) { window.__scrolls = { n: 0, at: performance.now() }; addEventListener('scroll', () => { window.__scrolls.n++; window.__scrolls.at = performance.now(); }, true); } return true; })()");
   for (let i = 0; i < 30; i++) {
     const quiet = await page.eval("performance.now() - (window.__scrolls.at ?? 0) > 400");
     if (quiet) return;
