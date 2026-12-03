@@ -87,6 +87,12 @@ pub struct ArcaneRules {
     /// `fonteElemental.desconto`: o desconto de quem conjura com o elemento
     /// ao alcance da mão.
     pub elemental_source_discount: Option<f64>,
+    /// `fonteElemental.condicaoEspecial.descontoExtra`: o que a condição
+    /// especial soma ao desconto da fonte comum.
+    pub elemental_special_extra: Option<f64>,
+    /// `fonteElemental.condicaoEspecial.tetoTotal`: o desconto total da fonte
+    /// que várias condições juntas não passam.
+    pub elemental_special_cap: Option<f64>,
     /// `esticar.tabela`: as linhas do esticar.
     pub stretch_table: Vec<StretchRow>,
     /// `improviso.manifestacao.numeros`.
@@ -136,6 +142,8 @@ impl TryFrom<RawArcane> for ArcaneRules {
             improvisation_cost: t.improvisation_cost,
             healing_cost_per_level: t.healing_cost_per_level,
             elemental_source_discount: t.elemental_source_discount,
+            elemental_special_extra: t.elemental_special_extra,
+            elemental_special_cap: t.elemental_special_cap,
             stretch_table: t.stretch_table,
             manifestation: t.manifestation,
             detour: t.detour,

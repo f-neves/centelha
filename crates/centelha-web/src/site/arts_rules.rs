@@ -9,7 +9,7 @@
 use centelha_data::Rules;
 use centelha_data::arcane::Node;
 use centelha_data::rules::ArcaneRules;
-use centelha_engine::casting::mana_paid;
+use centelha_engine::casting::{ElementalSource, mana_paid};
 use leptos::prelude::*;
 
 use super::arts::{Arts, number, shape_of};
@@ -58,8 +58,8 @@ impl RulesData {
                 .iter()
                 .map(|(_, _, total)| {
                     (
-                        mana_paid(rules, *total, 2.0, false),
-                        mana_paid(rules, *total, 4.0, false),
+                        mana_paid(rules, *total, 2.0, ElementalSource::None),
+                        mana_paid(rules, *total, 4.0, ElementalSource::None),
                     )
                 })
                 .collect(),
