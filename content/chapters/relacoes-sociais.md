@@ -15,7 +15,7 @@ Comece pela régua; as outras duas são escaladas dela.
 
 E há uma divisão que atravessa o capítulo inteiro, melhor dita de uma vez: **a cena com dados na mesa não move a régua.** Ela compra o que se consegue naquela cena, e nada além.
 
-Quem move a régua são os **atos** e o **cortejo com calma**; para baixo, mexem nela também, e só nos casos escritos mais adiante, cobrar favor, vencer feio (Ameaça e Chantagem) e o boato.
+Quem move a régua são os **atos** e o **cortejo com calma**; para baixo, mexem nela também, e só nos casos escritos mais adiante, cobrar favor, vencer feio (Ameaça e Chantagem), o boato e, no cortejo, a Firula Infeliz.
 
 ## A régua
 
@@ -60,7 +60,7 @@ Antes de qualquer rolagem, o Mestre olha o que você quer e compara com o nível
 
 ## Como a régua se move
 
-Relações mudam por **duas coisas**, sempre medidas em **passos** na régua: os **atos**, que saltam sozinhos, e os **gestos**, que só acumulam, e só no cortejo com calma. E há outras que a movem só para baixo: **cobrar favor gasta crédito**, vencer feio (Ameaça e Chantagem) e o boato (Rumor e fofoca).
+Relações mudam por **duas coisas**, sempre medidas em **passos** na régua: os **atos**, que saltam sozinhos, e os **gestos**, que só acumulam, e só no cortejo com calma. E há outras que a movem só para baixo: **cobrar favor gasta crédito**, vencer feio (Ameaça e Chantagem), o boato (Rumor e fofoca) e, no cortejo, a Firula Infeliz que derruba um passo.
 
 ### Atos valem mais que palavras
 
@@ -124,13 +124,13 @@ E repare no lado de baixo: **nenhuma linha da tabela de atos para em −1**, por
 
 ## Esfriar com o tempo
 
-Relação sem cuidado esfria. Sem contato, favores ou atos por uma **estação**, a régua **escorrega um passo** de volta em direção ao **repouso natural** daquela relação, e para lá. Para duas pessoas comuns, esse repouso é o Neutro. Para alguns povos, não é (a seguir).
+Relação sem cuidado esfria. Sem contato, favores ou atos por uma **estação**, a régua **escorrega um passo** rumo ao **Neutro**, e para lá, venha a relação de cima ou de baixo: o carinho esmaece, e a mágoa também. O Neutro é o repouso de toda relação abandonada, com qualquer povo.
 
 ## Onde cada relação começa: os povos
 
-Com um total desconhecido, a régua começa no **Neutro**, a menos que haja uma velha história entre os povos. Essa história é o **ponto de partida** e também o **repouso** para onde a relação volta quando abandonada. O ponto de partida de cada povo com os outros está descrito na página de [Raças](/regras/racas), junto da descrição de cada um.
+Com um total desconhecido, a régua começa no **Neutro**, a menos que haja uma velha história entre os povos. Essa história é o **ponto de partida**, e só vale para o primeiro encontro. O ponto de partida de cada povo com os outros está descrito na página de [Raças](/regras/racas), junto da descrição de cada um.
 
-Um ato forte fura a baseline (um elfo que salva a vida de um anão vira, sim, um amigo dele), mas se a relação for abandonada ela escorrega de volta àquela velha desconfiança, não ao Neutro. O ódio herdado é o repouso, não uma sentença.
+Um ato forte fura o ponto de partida (um elfo que salva a vida de um anão vira, sim, um amigo dele), e se a relação for abandonada ela escorrega rumo ao Neutro, não de volta àquela velha desconfiança: sem cuidado, até o ódio herdado se apaga com o tempo. Ele pesa no primeiro encontro, e não é sentença.
 
 <div class="callout exemplo"><span class="lbl">Exemplo</span>O cortesão Lírio quer que a Dama Vesna, uma desconhecida, o apresente ao Duque (favor de nível <strong>+2</strong>). Ela está no Neutro. O presente pensado que ele manda é <strong>gesto</strong>, e sozinho não move nada. Lírio então lhe presta um serviço de verdade (+2), um ato: são dois dos <strong>três passos</strong> que rompem o Neutro, e ele fica a um passo. O último sai de duas formas, e nenhuma delas é conversar: outro ato, ou o <strong>cortejo com calma</strong>, empilhando gestos até o passo cair. Rompido para <strong>+1 Simpatia</strong>, o pedido ainda está um nível acima: dá para esticá-lo na conversa, com <strong>6 de folga</strong> na jogada, ou seguir cortejando até <strong>+2 Apreço</strong>, e aí a apresentação sai sem rolagem nenhuma. Os atos abriram a porta; o tempo, ou a sorte de uma cena, terminam o serviço.</div>
 
@@ -232,9 +232,9 @@ Sem dado, os dois lados entram somados, sem multiplicador:
 
 <p class="formula">Defesa parada = Compostura + Sociabilidade + 2 × mín(Centelha, Sociabilidade) + termo da régua</p>
 
-<p class="formula">Tempo do passo = máx(1, Defesa parada − Ataque parado − gestos)</p>
+<p class="formula">Tempo do passo = máx(1, ⌈(Defesa parada − Ataque parado) ÷ (1 + gesto)⌉)</p>
 
-O **Tempo do passo** é quantos intervalos aquele passo da régua leva, e o `máx(1, …)` é o freio: por mais gesto que se empilhe, **nenhum passo sai em menos de um intervalo**. Não há teto de bônus decretado em lugar nenhum; o limite aparece sozinho aqui.
+O **Tempo do passo** é quantos intervalos aquele passo da régua leva, com o mesmo gesto em todo intervalo e arredondado para cima (⌈ ⌉); cada intervalo rende 1 ponto mais o gesto, como na seção dos gestos. O `máx(1, …)` é o freio: por mais gesto que se empilhe, **nenhum passo sai em menos de um intervalo**. Não há teto de bônus decretado em lugar nenhum; o limite aparece sozinho aqui.
 
 Compostura + Sociabilidade entram **sem o ×2** da Defesa Social (o 2 × mín(Centelha, Sociabilidade) entra inteiro, como lá) porque não há dado: o ×2 existe para casar com a média de um punhado de dados rolados, e um ataque parado vale a própria soma. É a mesma calibragem, não outro número. E repare que a **Centelha só entra de um lado**, o de quem resiste, pela mesma razão que ela não entra no modo Longa do capítulo de [Ações & Sistema](/regras/acoes-e-sistema): quem atravessa parede pelo trabalho longo é ofício, não fagulha.
 
@@ -278,21 +278,25 @@ O **gesto** é a Firula deste capítulo, lida com a régua daqui: um presente ce
 
 O salto para +4 no nível 3 é de propósito: a excelência paga dobrado. Um gesto que **desagrada** é uma **Firula Infeliz** e subtrai na mesma escala (−1 / −2 / −4).
 
-**A trava é o calendário: um gesto por intervalo.** Daí sai o resto, sem nenhuma regra nova: um passo aceita no máximo tantos gestos quantos forem os intervalos que ele leva. Empilhar gesto encurta o passo, encurtar o passo tira intervalo, e tirar intervalo tira onde caberia o gesto seguinte.
+**A trava é o calendário: um gesto por intervalo.** Cada intervalo rende **1 ponto**, o que o tempo já faz sozinho, **mais o valor do gesto daquele intervalo** (+0, +1, +2 ou +4 pela tabela acima). O passo fecha quando o saldo alcança o que falta, que é a Defesa parada menos o Ataque parado. Com o mesmo gesto em todo intervalo, a conta é direta: **intervalos = (Defesa parada − Ataque parado) ÷ (1 + gesto), arredondado para cima.** Empilhar gesto encurta o passo, e quanto mais alto o gesto, menos intervalos o passo leva, sempre, sem salto nem dente.
 
-Na prática se conta ao contrário, e o Mestre faz isso uma vez por passo: **empilhe o maior número de gestos que ainda caiba no Tempo que eles mesmos produzem.** Um passo que precisa de 15 pontos aceita três gestos de +4 (15 − 12 = 3 intervalos, e três gestos cabem em três intervalos); um quarto gesto deixaria o passo em um intervalo só, e um intervalo não segura quatro gestos. É isso que impede comprar afeto com um saco de moedas, e é o que a régua quer dizer quando diz que presentinho repetido vale cada vez menos.
+Um passo que falta 15 pontos, com gestos de +4, rende 5 por intervalo e fecha em 3 (15 ÷ 5). Um passo que falta 14 também fecha em 3 (14 ÷ 5 = 2,8, para cima): o alvo um pouco mais fácil nunca demora mais que o mais difícil. É isso que impede comprar afeto com um saco de moedas: só cabe **um gesto por intervalo**, então o dinheiro compra pressa só até o limite do calendário somado ao gesto, e presentinho repetido não acelera mais que isso.
 
-Gesto alto **custa dinheiro**, e o preço cresce rápido com o nível. O que ele compra é **pressa**, e o trade é real: um bruto reconquistando um Nêmesis gasta **81 intervalos** com carisma nenhum além do próprio, **42** empilhando gestos de +1, e **25** com gestos de +4. O que cada gesto custa em moeda o Mestre decide pela mesa e pelo mundo ⚑, porque o preço de um presente não é número de ficha.
+**A Firula Infeliz pode derrubar um passo.** Ela entra com o sinal trocado (−1, −2 ou −4), e pode deixar o saldo do passo **abaixo de zero**. Quando isso acontece, a relação **desce um passo** na régua e o passo de baixo **recomeça com saldo zero**: o excesso negativo se perde. Um gesto derruba no máximo **um** passo. Valem as regras de sempre: o teto de vidro segura a queda em −2 (Desafeto), e no Neutro a posição fica guardada, como acima (quem desce um passo a partir de +1 fica Neutro, a um passo de voltar).
 
-<div class="callout exemplo"><span class="lbl">Exemplo</span>Um sujeito mediano (<strong>ataque parado 7</strong>) corteja a Dama Vesna (<strong>defesa parada 11</strong>), que está no Neutro (termo zero). Sem gesto nenhum: 11 − 7 = <strong>4 intervalos por passo</strong>, e com o intervalo humano de 8 dias isso é um mês por passo. Com um gesto de nível 2 (+2) por intervalo: 11 − 7 − 2 = <strong>2 intervalos</strong>, e cabe um gesto só, porque dois gestos deixariam o passo em um intervalo e um intervalo não segura dois gestos. Dezesseis dias e um presente bem escolhido no lugar de um mês.</div>
+Gesto alto **custa dinheiro**, e o preço cresce rápido com o nível. O que ele compra é **pressa**, e o trade é real: um bruto reconquistando um Nêmesis gasta **81 intervalos** com carisma nenhum além do próprio, **42** empilhando gestos de +1, e **19** com gestos de +4. O que cada gesto custa em moeda o Mestre decide pela mesa e pelo mundo ⚑, porque o preço de um presente não é número de ficha.
+
+<div class="callout exemplo"><span class="lbl">Exemplo</span>Um sujeito mediano (<strong>ataque parado 7</strong>) corteja a Dama Vesna (<strong>defesa parada 11</strong>), que está no Neutro (termo zero). Sem gesto nenhum: 11 − 7 = <strong>4 intervalos por passo</strong>, e com o intervalo humano de 8 dias isso é um mês por passo. Com um gesto de nível 2 (+2) por intervalo, cada intervalo rende 1 + 2 = 3 pontos: 4 ÷ 3 = <strong>2 intervalos</strong> (arredondado para cima). Dezesseis dias e um presente bem escolhido no lugar de um mês.</div>
+
+<div class="callout exemplo"><span class="lbl">Exemplo</span>Lírio corteja um mercador que está em <strong>+1 (Simpatia)</strong>, com o passo rumo ao +2 recém-começado, em saldo 0. Ele leva um presente de mau gosto: Firula Infeliz de nível 2 (−2), e o intervalo rende 1 − 2 = −1, abaixo de zero: a relação desce um passo, para o Neutro, o passo de baixo recomeça em 0 e o −1 se perde. O mesmo gesto não derruba um segundo passo, e a relação fica a um passo de voltar à Simpatia.</div>
 
 ### Quando o alvo segura
 
 Cortejo não se sofre calado. O alvo que percebe e não quer ser movido **gasta Força de Vontade** para segurar, e o preço é por intervalo:
 
-<p class="formula">Custo por intervalo = 1 + [ máx(0, Ataque parado + gestos − Defesa parada) ÷ 6 ], com teto de 4 por intervalo</p>
+<p class="formula">Custo por intervalo = 1 + [ máx(0, Ataque parado + gesto do intervalo − Defesa parada) ÷ 6 ], com teto de 4 por intervalo</p>
 
-Quem vem com folga cobra mais caro: cada 6 pontos acima da Defesa parada somam 1 ao custo, até o teto de 4 por intervalo, o mesmo do Resistir (Cap. X, Resistir: gastar Força de Vontade). O teto vale por intervalo; a Força de Vontade presa continua somando de um intervalo para o outro, sem teto. E o `máx(0, …)` está ali porque sem ele um pretendente **pior** que a Defesa do alvo sairia de graça, com o custo caindo a zero.
+Quem vem com folga cobra mais caro: cada 6 pontos acima da Defesa parada somam 1 ao custo, até o teto de 4 por intervalo, o mesmo do Resistir (Cap. X, Resistir: gastar Força de Vontade). O teto vale por intervalo; a Força de Vontade presa continua somando de um intervalo para o outro, sem teto. E o `máx(0, …)` está ali porque sem ele um pretendente **pior** que a Defesa do alvo sairia de graça, com o custo caindo a zero. O gesto que entra na conta é o do próprio intervalo, e um gesto negativo (Firula Infeliz) só baixa a folga: o custo mínimo continua 1.
 
 **A Força de Vontade investida em segurar fica presa** enquanto o cortejo durar. Só volta quando ele acaba, ou quando o alvo desiste de segurar. Sem essa trava a regra seria nada: a Força de Vontade se recompõe a 1 ponto por noite de sono, e o intervalo tem 8 dias ou mais, então a reserva voltaria cheia entre um intervalo e o outro e qualquer custo sairia de graça. **Isto vale só para o cortejo longo**: no Combate Social a Força de Vontade continua como está, porque ali a cena não dura noites. Pelo mesmo motivo o custo por intervalo pode passar de 1 ponto: pagar para segurar é Resistir, e Resistir é um pagamento, fora do limite de 1 ponto de Força de Vontade por ação ou jogada (Resistir, acima); vale o teto de 4, por intervalo.
 
@@ -319,11 +323,11 @@ O cortejo não concede pedido: o que ele faz é **andar a régua**, um passo por
 ## Folha de referência
 
 - **Régua** −6 a +6, meio Neutro largo. O nível diz o que a pessoa faz por (ou contra) você. Pedido dentro do nível: de graça; acima: mova a régua até lá, ou compre **alcance** na cena.
-- **Move por:** atos (saltos fixos: +2 e +3 a seu favor, de −2 a −5 contra você) e gestos (só no cortejo, um por intervalo). Cobrar favor grande desce 1 passo. Sair do Neutro = 3 passos; **teto de vidro ±2** para tudo o que acumula, e só ato atravessa. Esfria 1 passo por estação.
-- **Cena com dado NÃO move a régua**, nem conversa nem duelo: rende **alcance do pedido**, +1 nível por 6 de folga, só naquela cena. Para baixo, só vencer feio (Ameaça e Chantagem) desce 1 passo.
+- **Move por:** atos (saltos fixos: +2 e +3 a seu favor, de −2 a −5 contra você) e gestos (só no cortejo, um por intervalo; a Firula Infeliz pode derrubar um passo). Cobrar favor grande desce 1 passo. Sair do Neutro = 3 passos; **teto de vidro ±2** para tudo o que acumula, e só ato atravessa. Esfria 1 passo por estação, rumo ao Neutro.
+- **Cena com dado NÃO move a régua**, nem conversa nem duelo: rende **alcance do pedido**, +1 nível por 6 de folga, só naquela cena. Para baixo, só vencer feio (Ameaça e Chantagem) desce 1 passo; no cortejo, a Firula Infeliz também pode.
 - **A história pesa:** remar contra o que o alvo já sente soma o nível à Defesa Social dele; remar a favor subtrai. ×1, sem teto (o próprio ±6 já é o limite). Zera no Neutro.
 - **Combate Social:** Ataque = [(Influência+Habilidade)/2]d6 (+2 ímpar) + Acerto da Abordagem + 2 × mín(Centelha, Habilidade), contra a Defesa Social (o número da ficha, mais o termo da história somado na hora, acima); quando a aparência importa, some o modificador da Aparência; **Margem** = [(atk−def)/6]. Iniciativa = 1d6 + Perspicácia + Sociabilidade, sem Centelha.
 - **Resistir:** para não ceder, gaste **1 + Margem** de Força de Vontade no lance (**teto 4**; é um pagamento, fora do limite de 1 ponto por ação); se não pagar, cede o ponto e o pedido chega **Margem** níveis acima. Não vale contra leitura (o +4 antes do teste vale).
-- **Influência Estendida** (o modo devagar, sem dado): Ataque parado = Influência + Habilidade; Defesa parada = Compostura + Sociabilidade + 2 × mín(Centelha, Sociabilidade) + termo da régua; **Tempo do passo = máx(1, defesa − ataque − gestos)**, em intervalos de **8 dias ×½ ×1 ×2 ×4** pela longevidade de quem corteja. Gestos 0/+1/+2/+4, **um por intervalo**. Quem resiste paga **1 + [máx(0, ataque + gestos − defesa) ÷ 6]** de Força de Vontade por intervalo (teto 4 por intervalo), e essa Força de Vontade fica **presa** até o cortejo acabar. Leitura vs Defesa Social (a com dado) para saber quanto falta.
+- **Influência Estendida** (o modo devagar, sem dado): Ataque parado = Influência + Habilidade; Defesa parada = Compostura + Sociabilidade + 2 × mín(Centelha, Sociabilidade) + termo da régua; **Tempo do passo = máx(1, ⌈(defesa − ataque) ÷ (1 + gesto)⌉)**, em intervalos de **8 dias ×½ ×1 ×2 ×4** pela longevidade de quem corteja. Gestos 0/+1/+2/+4, **um por intervalo**. Quem resiste paga **1 + [máx(0, ataque + gesto do intervalo − defesa) ÷ 6]** de Força de Vontade por intervalo (teto 4 por intervalo), e essa Força de Vontade fica **presa** até o cortejo acabar. Leitura vs Defesa Social (a com dado) para saber quanto falta.
 - **Ameaça, Chantagem, Ruptura, Rumor:** Ataque Social ou Longa como os outros. A Chantagem exige um Segredo e o gasta; vencer feio e o boato descem 1 passo e param em −2.
 - **Interrogar:** Ataque Social, Influência + Interrogatório, contra a Defesa Social; a pergunta é o pedido, medido a partir da relação, e segurar a língua é o Resistir (1 + Margem de Força de Vontade, teto 4). O prisioneiro hostil só fala sob tortura, por ato ou diante de interrogador muito forte. Tortura: só os testes de corpo e de Convicção de quem a sofre.

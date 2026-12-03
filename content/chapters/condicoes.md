@@ -55,7 +55,7 @@ Não fala, porque a fala é do corpo, e só usa uma Arte que não peça gesto ne
 
 Se o golpe pega a vítima no **Preparo** de uma ação, essa ação se perde, e a próxima começa o atraso da tabela depois do golpe. Fora do Preparo, a próxima ação começa esse mesmo atraso depois do momento em que começaria.
 
-Por ora, o caso do Preparo vale só no sistema P/G/R ([Combate Físico](/regras/combate), *Dois sistemas de tempo*); no sistema Normal, em que o golpe já foi rolado na declaração, o atordoamento no Preparo ainda não tem regra.
+Por ora, o caso do Preparo vale só no sistema P/G/R ([Combate Físico](/regras/combate), *Dois sistemas de tempo*); na versão simplificada, em que o golpe já foi rolado na declaração, o atordoamento no Preparo ainda não tem regra.
 
 Até essa ação começar, a vítima tem −4 nas Defesas Físicas. Ela pode se mover e não larga o que segura. Pagar 1 de Força de Vontade ignora o −4 pelo atordoamento inteiro (é um gasto próprio, e não o +4 numa Defesa), mas nada encurta o atraso. Um novo atordoamento enquanto ela ainda está Atordoada vale o maior dos dois, sem somar. Constructos e mortos-vivos não são atordoados.
 
@@ -107,4 +107,4 @@ Acorda ao sofrer qualquer dano, mesmo um acerto que a Absorção engole inteiro 
 
 ## O tempo
 
-**Retardado.** Cada ação sua tem 1 Tick a mais de Recuperação. **Acelerado:** 1 Tick a menos de Recuperação, até 0. Os dois se anulam, e duas aplicações do mesmo não somam. Por ora, os dois valem só no sistema P/G/R ([Combate Físico](/regras/combate), *Dois sistemas de tempo*); no sistema Normal ainda não têm regra.
+**Retardado.** Cada ação sua tem 1 Tick a mais de Recuperação. **Acelerado:** 1 Tick a menos de Recuperação, até 0. Os dois se anulam, e duas aplicações do mesmo não somam. Por ora, os dois valem só no sistema P/G/R ([Combate Físico](/regras/combate), *Dois sistemas de tempo*); na versão simplificada ainda não têm regra.

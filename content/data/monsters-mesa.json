@@ -23965,6 +23965,137 @@
   "segundoTamanho": "Miúdo"
  },
  {
+  "id": "incubo",
+  "nome": "Íncubo",
+  "nomeIngles": "Demon, Incubus",
+  "ameaca": 4,
+  "centelha": 4,
+  "categoria": "corruptor",
+  "categoriaNome": "Corruptor",
+  "tamanho": "Médio",
+  "imagens": [],
+  "semImagem": true,
+  "tipo": "elite",
+  "atributos": {
+   "forca": 3,
+   "destreza": 5,
+   "vigor": 6,
+   "percepcao": 4,
+   "inteligencia": 5,
+   "raciocinio": 5,
+   "influencia": 8,
+   "perspicacia": 7,
+   "compostura": 6
+  },
+  "virtudes": {
+   "bravura": 5,
+   "compaixao": 1,
+   "conviccao": 5,
+   "temperanca": 4,
+   "valor": 5
+  },
+  "vontade": 9,
+  "aparencia": 9,
+  "habilidades": {
+   "prontidao": 2,
+   "furtividade": 3,
+   "briga": 5,
+   "bloqueio": 0,
+   "esquiva": 1,
+   "atletismo": 2,
+   "integridade": 6,
+   "resistencia": 3,
+   "empatia": 3,
+   "persuasao": 4,
+   "manha": 4,
+   "sociabilidade": 4,
+   "politica": 2,
+   "ocultismo": 2
+  },
+  "habilidadesSec": {
+   "seducao": 5,
+   "disfarce": 4,
+   "voo": 2,
+   "musculatura": 1
+  },
+  "artes": [],
+  "tecnicas": [
+   {
+    "id": "encantamento",
+    "nome": "Encantamento",
+    "caminho": "voz-de-mel"
+   },
+   {
+    "id": "charme",
+    "nome": "Charme",
+    "caminho": "voz-de-mel"
+   }
+  ],
+  "combate": {
+   "pv": 43,
+   "energia": 21,
+   "defesa": 14,
+   "defesaSocial": 28,
+   "defesaMental": 28,
+   "absorcao": {
+    "impacto": 10,
+    "corte": 4,
+    "perfuracao": 4
+   },
+   "resistenciaPerfuracao": 0,
+   "fraquezas": [
+    "luz",
+    "sagrado"
+   ],
+   "resistencias": [
+    "corte",
+    "perfuracao",
+    "impacto"
+   ],
+   "iniciativa": "1d6 + 7",
+   "deslocamento": {
+    "batalha": 3,
+    "arranque": 5,
+    "corrida": 7
+   },
+   "ataques": [
+    {
+     "nome": "Garras",
+     "pool": "5d6 +9",
+     "dano": "1d6 +5 (C)",
+     "perfArma": null,
+     "speed": 5,
+     "classe": "leve",
+     "forcaInvestida": 3
+    }
+   ]
+  },
+  "ecologia": {
+   "tipo": "corruptor",
+   "terreno": [
+    "qualquer"
+   ],
+   "clima": [
+    "extraplanar"
+   ]
+  },
+  "corpo": {
+   "postura": "bípede, de pé, ereto; voa",
+   "apoio": "bipede",
+   "altura": 1.75,
+   "largura": 0.44,
+   "profundidade": 0.22,
+   "comprimento": null,
+   "massa": 59,
+   "area": 0.68,
+   "posturaDoTamanho": "silhueta de frente, de pé",
+   "medida": "1.75 m de altura",
+   "peso": "59 kg"
+  },
+  "formas": [],
+  "segundoTamanho": null
+ },
+ {
   "id": "janni",
   "nome": "Janni",
   "nomeIngles": "Janni",
@@ -36969,6 +37100,126 @@
    "area": 0.58,
    "posturaDoTamanho": "bípede, de pé",
    "medida": "1.5 m de altura",
+   "peso": "65 kg"
+  },
+  "formas": [],
+  "segundoTamanho": null
+ },
+ {
+  "id": "sereiano",
+  "nome": "Sereiano",
+  "nomeIngles": "Sereiano",
+  "ameaca": 1,
+  "centelha": 1,
+  "categoria": "humanoide",
+  "categoriaNome": "Humanoide",
+  "tamanho": "Médio",
+  "imagens": [],
+  "semImagem": true,
+  "tipo": "capanga",
+  "atributos": {
+   "forca": 3,
+   "destreza": 3,
+   "vigor": 4,
+   "percepcao": 2,
+   "inteligencia": 2,
+   "raciocinio": 2,
+   "influencia": 2,
+   "perspicacia": 2,
+   "compostura": 2
+  },
+  "virtudes": {
+   "bravura": 3,
+   "compaixao": 2,
+   "conviccao": 3,
+   "temperanca": 2,
+   "valor": 3
+  },
+  "vontade": 6,
+  "aparencia": 4,
+  "habilidades": {
+   "prontidao": 1,
+   "furtividade": 0,
+   "armas": 2,
+   "atirador": 2,
+   "briga": 1,
+   "bloqueio": 1,
+   "esquiva": 1,
+   "integridade": 2,
+   "sobrevivencia": 2
+  },
+  "habilidadesSec": {
+   "natacao": 4,
+   "musculatura": 0
+  },
+  "artes": [],
+  "tecnicas": [],
+  "combate": {
+   "pv": 37,
+   "energia": 9,
+   "defesa": 12,
+   "defesaSocial": 4,
+   "defesaMental": 12,
+   "absorcao": {
+    "impacto": 5,
+    "corte": 1,
+    "perfuracao": 1
+   },
+   "resistenciaPerfuracao": 0,
+   "defesaOutraArma": {
+    "arma": "Besta Média",
+    "armaPrincipal": "Tridente",
+    "bloqueio": 10,
+    "defesa": 10
+   },
+   "iniciativa": "1d6 + 3",
+   "deslocamento": {
+    "batalha": 3,
+    "arranque": 5,
+    "corrida": 7
+   },
+   "ataques": [
+    {
+     "nome": "Tridente",
+     "pool": "2d6+2 +3",
+     "dano": "1d6 +7 (P) · perf. 1",
+     "perfArma": 1,
+     "speed": 6,
+     "classe": "haste",
+     "forcaInvestida": 3
+    },
+    {
+     "nome": "Besta Média",
+     "pool": "2d6 +3",
+     "dano": "1d6 +5 (P) · perf. 1",
+     "perfArma": 1,
+     "speed": 12,
+     "classe": "distancia",
+     "forcaInvestida": 0
+    }
+   ]
+  },
+  "ecologia": {
+   "tipo": "humanoide",
+   "terreno": [
+    "aquático",
+    "litoral"
+   ],
+   "clima": [
+    "temperado"
+   ]
+  },
+  "corpo": {
+   "postura": "bípede, de pé",
+   "apoio": "bipede",
+   "altura": 1.65,
+   "largura": 0.41,
+   "profundidade": 0.21,
+   "comprimento": null,
+   "massa": 65,
+   "area": 0.61,
+   "posturaDoTamanho": "de frente",
+   "medida": "1.65 m de altura",
    "peso": "65 kg"
   },
   "formas": [],

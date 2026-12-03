@@ -1,0 +1,182 @@
+{
+  "id": "sereiano",
+  "idAntigo": "mon-sereiano",
+  "nome": "Sereiano",
+  "nomeIngles": "Sereiano",
+  "categoria": "humanoide",
+  "papel": "capanga",
+  "ameaca": 1,
+  "centelha": 1,
+  "corpo": {
+    "postura": "bípede, de pé",
+    "apoio": "bipede",
+    "altura": 1.65,
+    "largura": 0.41,
+    "profundidade": 0.21,
+    "comprimento": null,
+    "massa": 65,
+    "area": 0.61,
+    "posturaDoTamanho": "de frente"
+  },
+  "couraca": 0,
+  "atributos": {
+    "forca": 3,
+    "destreza": 3,
+    "vigor": 4,
+    "percepcao": 2,
+    "inteligencia": 2,
+    "raciocinio": 2,
+    "influencia": 2,
+    "perspicacia": 2,
+    "compostura": 2
+  },
+  "habilidades": {
+    "armas": 2,
+    "atirador": 2,
+    "briga": 1,
+    "bloqueio": 1,
+    "esquiva": 1,
+    "prontidao": 1,
+    "integridade": 2,
+    "sobrevivencia": 2
+  },
+  "habilidadesSec": {
+    "natacao": 4,
+    "musculatura": 0
+  },
+  "especialidades": {
+    "armas": [
+      {
+        "foco": "tridente, debaixo d'água",
+        "valor": 1,
+        "origem": "livro"
+      }
+    ]
+  },
+  "especialidadesSec": {},
+  "virtudes": {
+    "bravura": 3,
+    "compaixao": 2,
+    "conviccao": 3,
+    "temperanca": 2
+  },
+  "vontade": 6,
+  "aparencia": 4,
+  "deslocamento": {
+    "terra": {
+      "batalha": 3,
+      "arranque": 5,
+      "corrida": 7
+    },
+    "nado": {
+      "batalha": 5,
+      "arranque": 8,
+      "corrida": 12
+    }
+  },
+  "equipamento": {
+    "arsenal": [],
+    "armaduras": []
+  },
+  "artes": {},
+  "ataques": [
+    {
+      "nome": "Tridente",
+      "arma": "tridente",
+      "justificativa": "Estoca com as três pontas do tridente. Jogada: Destreza 3 + Armas 2 + 2 × o menor entre Centelha 1 e Armas 2 (2)"
+    },
+    {
+      "nome": "Besta Média",
+      "arma": "besta-media",
+      "justificativa": "O virote tem alcance efetivo de 60 m e máximo de 200 m. O atirador fica parado durante o preparo. Jogada de Percepção + Atirador: 2 + 2 + 2 × o menor entre Centelha 1 e Atirador 2 (2)"
+    }
+  ],
+  "habilidadesEspeciais": [
+    {
+      "nome": "Anfíbio",
+      "formas": "todas",
+      "classe": "regra da ficha",
+      "categoria": "inato",
+      "ativacao": "nenhuma; sempre ativo",
+      "duracao": "permanente",
+      "alcance": "o próprio corpo",
+      "area": "não se aplica",
+      "efeito": "respira na água e no ar",
+      "dano": "nenhum",
+      "resistencia": "nenhum",
+      "limiteDeUso": "nenhum. Sem custo"
+    },
+    {
+      "nome": "Guerreiro do mar",
+      "formas": "todas",
+      "classe": "livro",
+      "categoria": "inato",
+      "texto": "o tridente e a besta do livro, que servem debaixo d'água e na superfície (o Mestre decide o alcance da besta debaixo d'água)"
+    }
+  ],
+  "comoLuta": [
+    {
+      "nome": "anfíbio armado",
+      "formas": "todas",
+      "texto": "atira com a besta e chega perto com o tridente; luta na água e em terra."
+    }
+  ],
+  "sentidos": [
+    {
+      "nome": "visão na penumbra",
+      "descricao": "enxerga bem com pouca luz, nas profundezas",
+      "formas": "todas"
+    },
+    {
+      "nome": "audição e olfato",
+      "descricao": "os de um humano",
+      "formas": "todas"
+    }
+  ],
+  "fisiologia": {
+    "respiracao": "água e ar (Anfíbio)",
+    "prendeRespiracao": "não precisa",
+    "mente": "humanoide",
+    "tracos": "humanoide de pele azul, com barbatana no lugar da orelha, tridente e besta"
+  },
+  "aptidoes": {
+    "montaria": false,
+    "carga": false,
+    "tracao": false
+  },
+  "comportamento": {
+    "social": "a definir",
+    "atividade": "a definir",
+    "dieta": "a definir",
+    "caca": "a definir",
+    "dianteDeGente": "a definir"
+  },
+  "ecologia": {
+    "terreno": [
+      "aquático",
+      "litoral"
+    ],
+    "clima": [
+      "temperado"
+    ]
+  },
+  "descricao": "Humanoides anfíbios de pele azul e barbatana no lugar da orelha. Respiram na água e no ar e lutam com tridente e besta.",
+  "lore": [
+    {
+      "titulo": "Os sereianos",
+      "texto": "Raça de humanoides anfíbios, de pele azul e barbatana no lugar da orelha."
+    }
+  ],
+  "imagens": [],
+  "elementos": {
+    "fraquezas": [],
+    "resistencias": [],
+    "imunidades": []
+  },
+  "revisao": [
+    {
+      "campo": "ficha",
+      "motivo": "ficha provisória derivada do merfolk (atributos, Habilidades, ataques, Anfíbio e deslocamento na água), com o corpo e o deslocamento em terra do camponês assustado, porque o corpo do merfolk tem cauda de peixe; o autor ou a revisão ajustam números e lore depois"
+    }
+  ]
+}
