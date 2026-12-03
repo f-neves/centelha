@@ -6,8 +6,10 @@
 //! (`centelha_data::rules::ArcaneRules`: a árvore de texto por caminho e os
 //! campos tipados dos números). Os nomes das Artes vêm das Artes já lidas.
 
+use centelha_data::Rules;
 use centelha_data::arcane::Node;
 use centelha_data::rules::ArcaneRules;
+use centelha_engine::casting::mana_paid;
 use leptos::prelude::*;
 
 use super::arts::{Arts, number, shape_of};
@@ -34,10 +36,13 @@ pub struct RulesData {
     pub art_names: Vec<(String, String)>,
     pub art_count: usize,
     pub effect_count: usize,
+    /// O Mana pago em cada exemplo da conta, com Centelha 2 e 4, pelo motor
+    /// (`centelha_engine::casting::mana_paid`, sem a fonte do elemento).
+    pub example_mana: Vec<(f64, f64)>,
 }
 
 impl RulesData {
-    pub fn new(arcane: ArcaneRules, arts: &Arts) -> Self {
+    pub fn new(arcane: ArcaneRules, rules: &Rules, arts: &Arts) -> Self {
         let art_names = arts
             .elemental
             .iter()
@@ -49,6 +54,15 @@ impl RulesData {
             art_names,
             art_count: arts.art_count,
             effect_count: arts.effect_count,
+            example_mana: EXAMPLES
+                .iter()
+                .map(|(_, _, total)| {
+                    (
+                        mana_paid(rules, *total, 2.0, false),
+                        mana_paid(rules, *total, 4.0, false),
+                    )
+                })
+                .collect(),
         }
     }
 
@@ -150,10 +164,8 @@ const EXAMPLES: [(&str, &str, f64); 4] = [
     ),
 ];
 
-/// O Mana de uma conjuração de `points` pontos com a Centelha dada: o que
-/// passa da Centelha, ou "grátis" (a conta da tabela do site atual).
-fn mana_text(points: f64, spark: f64) -> String {
-    let mana = (points - spark).max(0.0);
+/// O Mana pago, como a tabela escreve: o número, ou "grátis" no zero.
+fn mana_text(mana: f64) -> String {
     if mana == 0.0 {
         "grátis".to_string()
     } else {
@@ -293,14 +305,15 @@ pub fn ArtsRulesPage(base: String, data: RulesData) -> impl IntoView {
 
     let examples = EXAMPLES
         .iter()
-        .map(|(desc, sum, total)| {
+        .zip(&d.example_mana)
+        .map(|((desc, sum, total), (spark2, spark4))| {
             view! {
                 <tr>
                     <td>{*desc}</td>
                     <td class="muted">{*sum}</td>
                     <td class="num">{number(*total)}</td>
-                    <td class="num">{mana_text(*total, 2.0)}</td>
-                    <td class="num">{mana_text(*total, 4.0)}</td>
+                    <td class="num">{mana_text(*spark2)}</td>
+                    <td class="num">{mana_text(*spark4)}</td>
                 </tr>
             }
         })
