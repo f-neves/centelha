@@ -84,6 +84,8 @@ const UNDO_ISLAND_VIEW = `(() => {
   const saved = [];
   document.querySelectorAll('.ef-grupo, .ef-grupo-tit, .ef-grupo-sub').forEach((e) => { saved.push([e, 'hidden', e.hidden]); e.hidden = false; });
   document.querySelectorAll('details.ef-bloco, details.tec-grupo').forEach((d) => { saved.push([d, 'open', d.open]); d.open = false; });
+  // O rolador escreve a linha do pool ao ligar: volta ao que o gerador escreveu.
+  document.querySelectorAll('[data-rd="pool"]').forEach((e) => { saved.push([e, 'textContent', e.textContent]); e.textContent = ''; });
   window.__islandView = saved;
   return saved.length;
 })()`;
@@ -330,6 +332,7 @@ async function checkPage(contextId, rel, ctx) {
   // troca de largura dos Efeitos.
   problems.push(...(await checkArtFilter(page)));
   problems.push(...(await checkTechniqueFilter(page)));
+  problems.push(...(await checkRoller(page)));
   problems.push(...(await checkFeatTree(page)));
   problems.push(...(await checkEffectTabs(page, url, contentBefore, newPage, opened)));
 
@@ -1150,6 +1153,40 @@ async function checkFeatTree(page) {
     return { bad: bad.slice(0, 3), checked, panels: panels.length };
   })()`);
   if (badges.bad.length) problems.push(`etiquetas do painel da árvore fora da ordem do site atual: ${badges.bad.join('; ')}`);
+  return problems;
+}
+
+/** O rolador: a linha do pool, e uma rolagem que confere a soma e o resumo. */
+async function checkRoller(page) {
+  const problems = [];
+  if (!(await page.eval("!!document.querySelector('.rolador')"))) return problems;
+  const pool0 = await page.eval("document.querySelector('[data-rd=\"pool\"]').textContent");
+  if (pool0 !== 'Pool: 3d6') problems.push(`rolador, pool ao abrir: ${pool0}`);
+  await page.eval(`(() => {
+    const set = (k, v) => { const i = document.querySelector('[data-rd="' + k + '"]'); i.value = v; i.dispatchEvent(new Event('input', { bubbles: true })); };
+    set('atr', '3'); set('hab', '4'); set('esp', '1'); set('bonus', '+1d6+2'); set('alvo', '5');
+    return true;
+  })()`);
+  const pool1 = await page.eval("document.querySelector('[data-rd=\"pool\"]').textContent");
+  if (pool1 !== 'Pool: 3d6 +2 · +1d6 descartando 1') problems.push(`rolador, pool depois dos campos: ${pool1}`);
+  await page.eval("document.querySelector('[data-rd=\"roll\"]').click()");
+  await new Promise((ok) => setTimeout(ok, 100));
+  const r = await page.eval(`(() => {
+    const out = document.querySelector('[data-rd="out"]');
+    const main = [...out.querySelectorAll('.die:not(.bonus)')];
+    const kept = main.filter((d) => !d.classList.contains('dropped')).reduce((s, d) => s + +d.textContent, 0);
+    const bonus = [...out.querySelectorAll('.die.bonus')].reduce((s, d) => s + +d.textContent, 0);
+    return {
+      hidden: out.hidden, main: main.length, dropped: out.querySelectorAll('.die.dropped').length,
+      bonusDice: out.querySelectorAll('.die.bonus').length, sum: kept + 2 + bonus + 2,
+      total: +out.querySelector('.rd-total').textContent, desc: out.querySelector('.muted').textContent,
+      res: out.querySelector('.rd-res')?.textContent ?? null,
+    };
+  })()`);
+  const want = { hidden: false, main: 4, dropped: 1, bonusDice: 1, desc: '(4d6 +2, −1 menor +1d6 +2)' };
+  if (Object.entries(want).some(([k, v]) => r[k] !== v) || r.sum !== r.total || !/^(Sucesso! supera 5|Falha: não supera 5)/.test(r.res ?? '')) {
+    problems.push(`rolador, rolagem: ${JSON.stringify(r)}`);
+  }
   return problems;
 }
 

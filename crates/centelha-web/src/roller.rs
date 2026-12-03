@@ -71,14 +71,12 @@ pub fn outcome_text(target: f64, success: bool, margins: f64) -> String {
     s
 }
 
-/// Um número como o JavaScript o escreve. Os do rolador são inteiros (ou
-/// enormes, que o `MAX_DICE` do motor barra antes de rolar).
+/// Um número do rolador: são todos inteiros (os dados, os campos pelo
+/// `field_number` e o fixo do Bônus).
 fn num(v: f64) -> String {
-    if v.fract() == 0.0 && v.abs() < 1e15 {
-        format!("{}", v as i64)
-    } else {
-        format!("{v}")
-    }
+    // Sem a formatação de ponto flutuante do Rust, que pesa no WebAssembly:
+    // o número sai como inteiro (um Bônus absurdo, além de 2^63, satura).
+    format!("{}", v as i64)
 }
 
 #[cfg(feature = "hydrate")]
@@ -250,6 +248,7 @@ mod tests {
 
     #[test]
     fn texts_like_the_current_site() {
+        // O plural do site atual é `Margem` + `s` ("2 Margems"): fica igual (regra 8).
         assert_eq!(pool_text(3.0, 0.0, 0.0), "Pool: 3d6");
         assert_eq!(
             pool_text(3.0, 2.0, 2.0),
@@ -262,7 +261,7 @@ mod tests {
         assert_eq!(summary(5, 0.0, 2.0, 0.0, 3.0), "5d6, \u{2212}2 menores +3");
         assert_eq!(
             outcome_text(10.0, true, 2.0),
-            "Sucesso! supera 10 \u{b7} 2 Margens (+2d6)"
+            "Sucesso! supera 10 \u{b7} 2 Margems (+2d6)"
         );
         assert_eq!(
             outcome_text(10.0, true, 1.0),
