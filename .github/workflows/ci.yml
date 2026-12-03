@@ -149,6 +149,9 @@ jobs:
       - name: Clippy das ilhas (hydrate, WebAssembly)
         run: cargo clippy -p centelha-web --lib --target wasm32-unknown-unknown --features hydrate -- -D warnings
 
+      - name: Clippy da ficha (sheet, WebAssembly)
+        run: cargo clippy -p centelha-web --lib --target wasm32-unknown-unknown --features sheet -- -D warnings
+
       - name: Testes do site (inclui a prova 1)
         run: cargo test -p centelha-web --features ssr
 
@@ -192,6 +195,13 @@ jobs:
       # a página aberta sem buscar não baixa nada do Pagefind.
       - name: Prova da busca
         run: node tools/ci/busca.mjs dist
+
+      # Nenhum texto escondido (`hidden`, `<template>`) entra no índice da busca
+      # sem estar também à vista na página (CONTRACTS, centelha-web, "Busca").
+      - name: Busca sem texto escondido
+        run: |
+          node tools/ci/busca-escondido.mjs --autoteste
+          node tools/ci/busca-escondido.mjs dist
 
       # As provas de navegador mais longas (a de hidratação e as capturas) rodam
       # nos jobs abaixo, em paralelo, com o dist/ montado aqui.

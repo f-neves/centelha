@@ -16,6 +16,7 @@ pub mod nav;
 pub mod pages;
 pub mod paths_pages;
 pub mod refs;
+pub mod sheet_page;
 mod slug;
 mod slug_table;
 pub mod techniques;
@@ -45,6 +46,20 @@ pub const DEFAULT_BASE: &str = "/centelha/";
 
 /// O nome dos arquivos do WebAssembly e do script de cola em `dist/pkg/`.
 pub const PKG_NAME: &str = "centelha_web";
+
+/// O WebAssembly próprio da ficha (feature `sheet`, ADR 0006 item 4): as
+/// ilhas comuns mais a ficha. Só `ficha/` o carrega; as outras páginas, o
+/// [`PKG_NAME`].
+pub const SHEET_PKG_NAME: &str = "centelha_ficha";
+
+/// O pacote que a página carrega: o da ficha em `ficha/`, o comum no resto.
+pub fn pkg_for(path: &str) -> &'static str {
+    if path == "ficha" {
+        SHEET_PKG_NAME
+    } else {
+        PKG_NAME
+    }
+}
 
 /// A folha de estilo do site, gravada em `dist/assets/site.css`.
 const STYLESHEET: &str = include_str!("../../style/site.css");
@@ -159,6 +174,8 @@ pub struct Site {
     equipment: equipment::Equipment,
     arts: arts::Arts,
     techniques: techniques::Techniques,
+    /// Os catálogos da ficha, como vão para a página.
+    sheet_data: Vec<(&'static str, String)>,
     paths: paths_pages::Paths,
     /// O ramo `arcano` das regras, para `artes/regras` (sem ele, a página não sai).
     arts_rules: Option<arts_rules::RulesData>,
@@ -194,6 +211,7 @@ impl Site {
             arts,
             arts_rules,
             techniques: techniques::load(content_dir, &rules)?,
+            sheet_data: sheet_page::load_data(content_dir)?,
             paths: paths_pages::load(content_dir, &rules)?,
             diagrams,
             content_dir: content_dir.to_path_buf(),
@@ -281,6 +299,25 @@ impl Site {
                 Some("Catálogo filtrável de armas, armaduras e escudos, com dano, Absorção e os trade-offs."),
                 move || view! { <EquipmentPage base=base.clone() equipment=equipment.clone()/> }.into_any(),
             ),
+        });
+        // A ficha (fatia 1): a casca, o XP, o Perfil e guardar. O `body`
+        // ganha a classe `page-ficha`, como no site atual (o véu e a textura
+        // vão para as folhas).
+        let (base, data) = (self.base.clone(), self.sheet_data.clone());
+        let html = self.document(
+            PageInfo {
+                path: "ficha".to_string(),
+                title: "Ficha de Personagem".to_string(),
+                wide: true,
+                toc: Vec::new(),
+                refs: true,
+            },
+            Some("Monte um personagem com XP ao vivo: atributos, habilidades, secundárias, Técnicas e Artes: tudo por bolinhas, com os derivados calculados."),
+            move || view! { <sheet_page::SheetPage base data/> }.into_any(),
+        );
+        pages.push(Page {
+            path: "ficha/index.html".to_string(),
+            html: html.replacen("<body>", "<body class=\"page-ficha\">", 1),
         });
         // As Proezas: o índice e uma página por Proeza.
         let (base, paths) = (self.base.clone(), self.paths.clone());
@@ -477,10 +514,11 @@ impl Site {
             format!("{} · Centelha", page.title)
         };
         let has_refs = page.refs;
+        let pkg = pkg_for(&page.path);
         let owner = Owner::new_root(Some(Arc::new(SsrSharedContext::new_islands())));
         let (scripts, mut body) = owner.with(move || {
             let options = LeptosOptions::builder()
-                .output_name(PKG_NAME)
+                .output_name(pkg)
                 .site_pkg_dir("pkg")
                 .build();
             let scripts = view! { <HydrationScripts options islands=true root/> }.to_html();
