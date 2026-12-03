@@ -1127,6 +1127,29 @@ async function checkFeatTree(page) {
   await new Promise((ok) => setTimeout(ok, 150));
   s = await state();
   if (s.shown.length || s.pressed.length || s.chain) problems.push(`o ✕ não fechou o painel da árvore: ${JSON.stringify(s)}`);
+  // As etiquetas do painel seguem o select() do site atual: Nível,
+  // modificador (title `rótulo: valor`, sem a unidade), tipo/custo, Rascunho;
+  // sem XP. A lista da mesma Técnica segue o TecnicaItem.
+  const badges = await page.eval(`(() => {
+    const panels = [...document.querySelectorAll('.arv-detalhe')];
+    const bad = [];
+    let checked = 0;
+    for (const p of panels) {
+      const list = [...p.querySelectorAll('.badge')];
+      const cls = list.map((b) => b.classList.contains('banda') ? 'nivel' : b.classList.contains('mod') ? 'mod' : b.classList.contains('pendente') ? 'rascunho' : /XP$/.test(b.textContent) ? 'xp' : 'tipo');
+      const want = ['nivel', 'mod', 'tipo', 'rascunho'].filter((k) => cls.includes(k));
+      if (cls.join() !== want.join()) bad.push(p.dataset.for + ': ' + cls.join());
+      const mod = p.querySelector('.badge.mod');
+      const item = document.getElementById(p.dataset.for)?.querySelector('.badge.mod');
+      if (mod) {
+        checked++;
+        const t = mod.getAttribute('title');
+        if (!t.endsWith(': ' + mod.textContent) || (item && !item.getAttribute('title').startsWith(t))) bad.push(p.dataset.for + ': title ' + t + ' | lista ' + item?.getAttribute('title'));
+      }
+    }
+    return { bad: bad.slice(0, 3), checked, panels: panels.length };
+  })()`);
+  if (badges.bad.length) problems.push(`etiquetas do painel da árvore fora da ordem do site atual: ${badges.bad.join('; ')}`);
   return problems;
 }
 

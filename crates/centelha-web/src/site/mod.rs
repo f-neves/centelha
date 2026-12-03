@@ -575,7 +575,7 @@ impl Site {
     /// (`src/pages/ref-index.json.ts`): por enquanto só o glossário. O painel
     /// dos fixados (`crate::bookmarks`) o baixa sob demanda.
     pub fn ref_index_json(&self) -> String {
-        let items: Vec<leptos::serde_json::Value> = self
+        let mut items: Vec<leptos::serde_json::Value> = self
             .glossary
             .iter()
             .map(|g| {
@@ -597,7 +597,6 @@ impl Site {
                 })
             })
             .collect();
-        let mut items = items;
         // As Proezas e as Técnicas, agora que as páginas delas existem.
         items.extend(self.paths.refs.iter().map(|r| {
             leptos::serde_json::json!({

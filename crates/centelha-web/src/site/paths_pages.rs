@@ -172,7 +172,9 @@ pub struct TechItem {
     pub xp: String,
     pub kind: &'static str,
     pub cost_tag: String,
-    pub modifier: Option<(String, String)>,
+    /// O modificador: o valor, o `title` da lista (`modProeza`, com a
+    /// unidade) e o do painel da árvore (`modOf`, `rótulo: valor`).
+    pub modifier: Option<(String, String, String)>,
     pub pending: bool,
     pub text_html: String,
     pub requires: Vec<TechLink>,
@@ -311,8 +313,17 @@ pub fn load(content_dir: &Path, rules: &Rules) -> Result<Paths, SiteError> {
         xp: number(centelha_engine::character::feat_cost(rules, t.level)),
         kind: t.kind.id(),
         cost_tag: cost_tag(t),
-        modifier: centelha_engine::technique::technique_modifier(rules, &t.effect, t.level)
-            .map(|m| (m.value, m.title)),
+        modifier: centelha_engine::technique::technique_modifier(rules, &t.effect, t.level).map(
+            |m| {
+                let label = rules
+                    .feat_scales
+                    .as_ref()
+                    .and_then(|f| f.tracks.get(&t.effect))
+                    .map_or("", |tr| tr.label.as_str());
+                let panel = format!("{label}: {}", m.value);
+                (m.value, m.title, panel)
+            },
+        ),
         pending: t.pending,
         text_html: bold(&t.text),
         requires: t.prereq.iter().map(|p| link(p, None)).collect(),
@@ -372,7 +383,7 @@ pub fn load(content_dir: &Path, rules: &Rules) -> Result<Paths, SiteError> {
                 .map(|t| {
                     let closure =
                         centelha_engine::technique::prerequisite_closure(&techniques, &t.id);
-                    let mut chain: Vec<&str> = std::iter::once(t.id.as_str())
+                    let chain: Vec<&str> = std::iter::once(t.id.as_str())
                         .chain(closure.iter().copied())
                         .collect();
                     // Pré-requisitos, pelo nível e depois pelo número de pré-requisitos.
@@ -399,8 +410,6 @@ pub fn load(content_dir: &Path, rules: &Rules) -> Result<Paths, SiteError> {
                         .map(|c| c.name.clone())
                         .collect::<Vec<_>>()
                         .join(" \u{2192} ");
-                    let size = chain.len();
-                    chain.clear();
                     TreeNode {
                         id: t.id.clone(),
                         name: t.name.clone(),
@@ -425,7 +434,7 @@ pub fn load(content_dir: &Path, rules: &Rules) -> Result<Paths, SiteError> {
                                 &techniques,
                                 &t.id,
                             )),
-                            chain_size: size,
+                            chain_size: chain.len(),
                             chain_names,
                         },
                     }
@@ -590,22 +599,39 @@ fn links(base: &str, list: Vec<TechLink>, sep: &'static str) -> impl IntoView + 
         .collect_view()
 }
 
-fn badges(t: &TechItem, with_xp: bool) -> impl IntoView + use<> {
+/// As etiquetas de uma Técnica na lista (`TecnicaItem`): Nível, XP,
+/// tipo/custo, modificador, Rascunho.
+fn badges(t: &TechItem) -> impl IntoView + use<> {
     let modifier = t
         .modifier
         .clone()
-        .map(|(v, title)| view! { <span class="badge mod" title=title>{v}</span> });
-    let xp = with_xp.then(|| {
-        view! { <span class="badge" title="Custo em XP para comprar esta Técnica">{format!("{} XP", t.xp)}</span> }
-    });
+        .map(|(v, title, _)| view! { <span class="badge mod" title=title>{v}</span> });
     let pending = t
         .pending
         .then(|| view! { <span class="badge pendente" title="Texto provisório: revisar">"Rascunho"</span> });
     view! {
         <span class="badge banda">{format!("Nível {}", t.level)}</span>
-        {xp}
+        <span class="badge" title="Custo em XP para comprar esta Técnica">{format!("{} XP", t.xp)}</span>
         <span class=format!("badge {}", t.kind)>{t.cost_tag.clone()}</span>
         {modifier}
+        {pending}
+    }
+}
+
+/// As etiquetas no painel da árvore (o `select()` de `ArvoreTecnicas.astro`):
+/// Nível, modificador (`rótulo: valor`), tipo/custo, Rascunho, sem XP.
+fn panel_badges(t: &TechItem) -> impl IntoView + use<> {
+    let modifier = t
+        .modifier
+        .clone()
+        .map(|(v, _, title)| view! { <span class="badge mod" title=title>{v}</span> });
+    let pending = t
+        .pending
+        .then(|| view! { <span class="badge pendente">"Rascunho"</span> });
+    view! {
+        <span class="badge banda">{format!("Nível {}", t.level)}</span>
+        {modifier}
+        <span class=format!("badge {}", t.kind)>{t.cost_tag.clone()}</span>
         {pending}
     }
 }
@@ -623,7 +649,7 @@ fn tech_item(base: &str, t: TechItem) -> impl IntoView + use<> {
         <div class="tec" id=t.id.clone() data-permalink="">
             <div class="tec-head">
                 <span class="tec-nome cinzel">{t.name.clone()}</span>
-                {badges(&t, true)}
+                {badges(&t)}
                 <button class="bm" data-bm=mark title="Marcar" aria-label=label>"☆"</button>
             </div>
             <p class="tec-eff" inner_html=t.text_html.clone()></p>
@@ -641,10 +667,10 @@ fn tree_panel(base: &str, id: &str, p: TreePanel) -> impl IntoView + use<> {
         view! { <p class="tec-meta">"Destrava: " {links(base, p.unlocks.clone(), " \u{b7} ")}</p> }
     });
     view! {
-        <div class="arv-detalhe panel no-gloss" data-for=id.to_string() hidden=true>
+        <div class="arv-detalhe panel no-gloss" data-for=id.to_string() hidden=true data-pagefind-ignore="">
             <button class="x" aria-label="Fechar">"✕"</button>
             <div class="cinzel" style="color: var(--accent-texto);font-size: var(--fs-corpo)">{p.item.name.clone()}</div>
-            <div style="margin:.2rem 0">{badges(&p.item, false)}</div>
+            <div style="margin:.2rem 0">{panel_badges(&p.item)}</div>
             <p inner_html=p.item.text_html.clone()></p>
             {requires}
             {unlocks}
@@ -717,6 +743,8 @@ pub fn PathPageView(base: String, page: PathPage) -> impl IntoView {
             }
         })
         .collect_view();
+    // A árvore e os painéis nascem no navegador no site atual e não entram
+    // na busca; aqui saem do índice (`data-pagefind-ignore`).
     view! {
         <p class="muted"><a href=nav::url(&base, "caminhos")>"← As Proezas"</a></p>
         <p class="muted cinzel" style="letter-spacing:.2em;text-transform:uppercase;font-size: var(--fs-micro);margin:0">
@@ -730,7 +758,7 @@ pub fn PathPageView(base: String, page: PathPage) -> impl IntoView {
             <p class="muted" style="margin-top:-.3rem;font-size: var(--fs-rotulo)">
                 "Cada linha é uma faixa de poder. As setas seguem os pré-requisitos. Clique num nó para ver o efeito e a cadeia de XP até ele."
             </p>
-            <div class="arv-wrap">
+            <div class="arv-wrap" data-pagefind-ignore="">
                 <svg class="arv-edges" aria-hidden="true"></svg>
                 <div class="arv-grid" data-caminho=page.id>{rows}</div>
             </div>
