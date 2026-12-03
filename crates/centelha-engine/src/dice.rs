@@ -53,9 +53,42 @@ fn clean(expr: &str) -> Vec<char> {
     out
 }
 
+/// O valor de uma sequência de dígitos ASCII (`parseInt(n, 10)`, `Number(n)`),
+/// somado dígito a dígito, **sem** o `parse::<f64>` da biblioteca padrão (o
+/// `dec2flt`, uns 19 KB no WebAssembly). Os dígitos se juntam num inteiro de 128
+/// bits (até 38 dígitos, e 39 quando cabem) e viram `f64` numa conta só, que
+/// arredonda para o par como o JavaScript: o mesmo número do `Number()` até aí.
+/// **Acima disso** (valores de 1e38 em diante, longe do `MAX_DICE`) os dígitos
+/// que sobram entram como potência de dez, e o último bit pode diferir do
+/// JavaScript; de uns 309 dígitos em diante dá infinito, como ele.
+fn decimal_value(digits: impl Iterator<Item = u8>) -> f64 {
+    let mut value: u128 = 0;
+    let mut rest = 0_i32;
+    for d in digits {
+        if rest == 0 && value <= (u128::MAX - u128::from(d)) / 10 {
+            value = value * 10 + u128::from(d);
+        } else {
+            rest += 1;
+        }
+    }
+    let mut x = value as f64;
+    while rest > 0 && x.is_finite() && x != 0.0 {
+        let step = rest.min(22);
+        x *= POWERS_OF_TEN[step as usize];
+        rest -= step;
+    }
+    x
+}
+
+/// As potências de dez que o `f64` guarda sem erro (1e0 a 1e22).
+const POWERS_OF_TEN: [f64; 23] = [
+    1e0, 1e1, 1e2, 1e3, 1e4, 1e5, 1e6, 1e7, 1e8, 1e9, 1e10, 1e11, 1e12, 1e13, 1e14, 1e15, 1e16,
+    1e17, 1e18, 1e19, 1e20, 1e21, 1e22,
+];
+
 /// Os números de uma sequência de dígitos ASCII (`parseInt(n, 10)`).
 fn digits_value(d: &[char]) -> f64 {
-    d.iter().collect::<String>().parse::<f64>().unwrap_or(0.0)
+    decimal_value(d.iter().map(|c| c.to_digit(10).unwrap_or(0) as u8))
 }
 
 /// `/(\d*)d6/gi` sobre o texto limpo: devolve o total de dados e o texto com
@@ -210,7 +243,7 @@ fn parse_int(text: &str) -> f64 {
         return f64::NAN;
     }
     let v = if radix == 10 {
-        digits.parse::<f64>().unwrap_or(f64::NAN)
+        decimal_value(digits.chars().map(|c| c.to_digit(10).unwrap_or(0) as u8))
     } else {
         digits.chars().fold(0.0, |a, c| {
             a * 16.0 + f64::from(c.to_digit(16).unwrap_or(0))
@@ -394,4 +427,96 @@ pub fn roll_check(
         total,
         outcome,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// O que o `Number(texto)` do Node dá (os bits do `f64`).
+    const NODE: [(&str, u64); 21] = [
+        ("0", 0x0000000000000000),
+        ("00", 0x0000000000000000),
+        ("007", 0x401c000000000000),
+        ("1", 0x3ff0000000000000),
+        ("10", 0x4024000000000000),
+        ("9007199254740991", 0x433fffffffffffff),
+        ("9007199254740992", 0x4340000000000000),
+        ("9007199254740993", 0x4340000000000000),
+        ("9007199254740994", 0x4340000000000001),
+        ("9007199254740995", 0x4340000000000002),
+        ("9007199254740997", 0x4340000000000002),
+        ("18014398509481985", 0x4350000000000000),
+        ("18014398509481987", 0x4350000000000001),
+        ("36028797018963969", 0x4360000000000000),
+        ("123456789012345678", 0x437b69b4ba630f35),
+        ("123456789012345678901234567890", 0x45f8ee90ff6c373e),
+        (
+            "340282366920938463463374607431768211455",
+            0x47f0000000000000,
+        ),
+        ("99999999999999999999999999999999999999", 0x47d2ced32a16a1b1),
+        ("99999999999999999999999999999999999998", 0x47d2ced32a16a1b1),
+        (
+            "100000000000000000000000000000000000000",
+            0x47d2ced32a16a1b1,
+        ),
+        (
+            "000000000000000000000000000000000000000000012345",
+            0x40c81c8000000000,
+        ),
+    ];
+
+    #[test]
+    fn digits_sum_to_the_same_number_as_javascript() {
+        for (text, bits) in NODE {
+            let chars: Vec<char> = text.chars().collect();
+            assert_eq!(digits_value(&chars).to_bits(), bits, "{text}");
+            // as duas portas: o fixo do Bônus e o campo do rolador
+            assert_eq!(parse_roll_bonus(text).flat.to_bits(), bits, "bônus {text}");
+            assert_eq!(parse_int(text).to_bits(), bits, "parseInt {text}");
+        }
+    }
+
+    #[test]
+    fn the_edges_of_the_reading() {
+        // texto vazio, só o sinal, zeros à esquerda, sinal e espaço
+        assert!(parse_int("").is_nan() && parse_int("-").is_nan() && parse_int("+").is_nan());
+        assert_eq!(field_number(""), 0.0);
+        assert_eq!(field_number("-"), 0.0);
+        assert_eq!(field_number("000"), 0.0);
+        assert_eq!(field_number("  +0012abc"), 12.0);
+        assert_eq!(
+            parse_int("-0009007199254740993").to_bits(),
+            (-9007199254740992.0_f64).to_bits()
+        );
+        assert_eq!(parse_roll_bonus("+00012d6-0003").dice, 12.0);
+        assert_eq!(parse_roll_bonus("+00012d6-0003").flat, -3.0);
+        assert_eq!(parse_roll_bonus("d").dice, 1.0);
+        // 2^53 e 2^53 + 1 pelo campo e pelo Bônus
+        assert_eq!(field_number("9007199254740992"), 9007199254740992.0);
+        assert_eq!(field_number("9007199254740993"), 9007199254740992.0);
+        assert_eq!(
+            parse_roll_bonus("-9007199254740993").flat,
+            -9007199254740992.0
+        );
+    }
+
+    #[test]
+    fn beyond_38_digits_the_value_stays_within_one_bit() {
+        // acima de 39 dígitos o último bit pode diferir do Number() do Node
+        for (text, node) in [
+            (format!("1{}", "0".repeat(50)), 0x4a511b0ec57e649a_u64),
+            ("12345678901234567890".repeat(3), 0x4c33aaf504e4bc1e_u64),
+        ] {
+            let got = parse_int(&text).to_bits();
+            assert!(got.abs_diff(node) <= 1, "{text}: {got:x} contra {node:x}");
+        }
+        // 308 zeros depois do 1 cabe; 309 já passa do maior f64 (infinito, como o JavaScript)
+        let big = parse_int(&format!("1{}", "0".repeat(308))).to_bits();
+        assert!(big.abs_diff(1e308_f64.to_bits()) <= 4, "{big:x}");
+        assert_eq!(parse_int(&format!("1{}", "0".repeat(309))), f64::INFINITY);
+        assert_eq!(parse_int(&format!("1{}", "0".repeat(400))), f64::INFINITY);
+        assert_eq!(parse_int(&"9".repeat(5000)), f64::INFINITY);
+    }
 }
