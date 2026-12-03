@@ -389,6 +389,10 @@ As classes CSS `arv-*`, `cam-*` e `tec-*` ficam em português por paridade com o
 | Bônus do rolador | `RollBonus`, `parse_roll_bonus` | dados do Bônus | `bonus_rolls` |
 | dados descartados (pela Especialidade) | `dropped` | pool (os dados, o +2 e a soma) | `Pool { dice, bonus, sum }` |
 | descrição da Raça | `description` | traços da Raça | `traits` |
+| ilha do rolador | `DiceRoller` (módulo `roller`) | painel do rolador | `RollerPanel` (com `compact`) |
+| página do rolador | `RollerPage` | linha do pool | `pool_text` |
+| resumo da rolagem | `summary` | linha do Alvo | `outcome_text` |
+| atributo dos campos do rolador | `data-rd` (como no site atual) | | |
 
 ## Textos do card do bestiário (acréscimo de 03/12, tarefa 033 do Backend)
 
