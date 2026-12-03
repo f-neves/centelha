@@ -27,6 +27,7 @@ mod migrate;
 mod near_miss;
 mod normalize;
 mod numbers;
+mod panel;
 mod pgr;
 mod photo;
 mod strength;
@@ -85,6 +86,12 @@ pub use numbers::{
     active_hand_set, average_damage_of_expr, combat_summary, db_summary, hand_item, hand_set,
     movement, player_mass, sheet_numbers, sheet_numbers_read, sheet_summary, sheet_summary_read,
     stack_armor,
+};
+pub use panel::{
+    ArmorBlocks, AttackPool, CombatPanel, Damage, DamageLine, FastProjectile, ItemOption, ModeLine,
+    SOAK_CATEGORIES, SetSummary, ShieldBlocks, SoakCategory, Timing, UNKNOWN_MODE_ORDER,
+    WeaponBlocks, WeaponLast, armor_blocks, combat_panel, damage_mode_name, damage_mode_order,
+    item_options, set_summary, shield_blocks, weapon_blocks,
 };
 pub use pgr::{ExtraLine, extra_lines, sheet_anatomy, sheet_flurry_cap};
 pub use photo::{

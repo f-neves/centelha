@@ -27,7 +27,7 @@
 import { appendFileSync, existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { dirname, join, resolve } from 'node:path';
-import { detectBase, launch, listPages, serve } from '../site/cdp.mjs';
+import { detectBase, horizontalOverflow, launch, listPages, serve } from '../site/cdp.mjs';
 
 const args = process.argv.slice(2);
 const opcao = (n) => (args.includes(n) ? args[args.indexOf(n) + 1] : null);
@@ -153,11 +153,8 @@ await emAbas(Math.min(ABAS, pages.length), () => filaRolagem.shift(), async (pag
   for (const tema of THEMES) {
     try {
       await abrir(page, rel, tema);
-      // Compara com a largura emulada, não com `innerWidth`: no modo celular, o
-      // navegador afasta o zoom para caber um conteúdo largo, e o `innerWidth`
-      // cresce junto com o documento.
-      const doc = await page.eval('document.documentElement.scrollWidth');
-      if (doc > SIZES[0].width) rolam.push(`${base}${rel} (${tema}): documento ${doc} px numa tela de ${SIZES[0].width} px`);
+      const doc = await horizontalOverflow(page, SIZES[0].width);
+      if (doc) rolam.push(`${base}${rel} (${tema}): documento ${doc} px numa tela de ${SIZES[0].width} px`);
     } catch (e) {
       erros.push(`${rel} (375, ${tema}): ${e.message}`);
     }
