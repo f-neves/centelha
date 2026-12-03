@@ -411,3 +411,13 @@ As classes CSS `arv-*`, `cam-*` e `tec-*` ficam em português por paridade com o
 | pacote da ficha (o segundo WebAssembly) | feature `sheet`, `centelha_ficha` (`SHEET_PKG_NAME`) | pacote de cada página | `pkg_for` |
 
 Os ids e classes da casca (`fdeck`, `xpbar`, `fx-bar` e os outros) ficam como no site atual, por paridade.
+
+## Validação da fonte da criatura (acréscimo de 03/12, tarefa 034 do Backend)
+
+| Português | Inglês | Português | Inglês |
+|---|---|---|---|
+| contrato da fonte (o `criaturaParaLeituraSchema`) | `SourceContract` | catálogos do contrato (Artes, Efeitos, vocabulário de elementos) | `SourceCatalogs` |
+| validar a fonte, o rascunho | `validate_source`, `validate_draft` | problema (do Zod) | `Issue` |
+| caminho do problema | `path`, `PathKey`, `path_text` | problemas de cada opção da união | `union_errors` |
+| expressão regular do JavaScript | `js_regex::Regex` | núcleo que repete o Zod (interno) | `zod_like` |
+| regras de poder da criatura (interno) | `bestiary_powers` | | |
