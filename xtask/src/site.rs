@@ -1,7 +1,8 @@
 //! `cargo xtask site`: monta o site estático em `dist/` (ADR 0003).
 //!
 //! 1. Confere as versões do `wasm-bindgen` e do `wasm-opt`.
-//! 2. Roda o gerador do `centelha-web` (feature `ssr`), que grava as páginas.
+//! 2. Roda o gerador do `centelha-web` (feature `ssr`), compilado sem
+//!    informação de depuração, que grava as páginas.
 //! 3. Compila a biblioteca do navegador para `wasm32-unknown-unknown`, duas
 //!    vezes: a comum (feature `hydrate`, `centelha_web`) e a da ficha
 //!    (feature `sheet`, `centelha_ficha`, só para `ficha/`; ADR 0006 item 4).
@@ -28,6 +29,9 @@ const WASM_BINDGEN_VERSION: &str = "0.2.130";
 const BINARYEN_VERSION: &str = "133";
 const PAGEFIND_VERSION: &str = "1.6.0";
 const PKG_NAME: &str = "centelha_web";
+/// A informação de depuração do gerador nativo (`CARGO_PROFILE_DEV_DEBUG`):
+/// nenhuma. Com ela, o linker passava de 7 GB ao recompilar o `centelha-web`.
+const GENERATOR_DEBUG: &str = "0";
 
 /// Os dois WebAssembly: a feature e o nome em `dist/pkg/` (o gerador escolhe
 /// qual a página carrega, em `centelha_web::site::pkg_for`).
@@ -220,10 +224,13 @@ pub fn run(args: &[String]) -> Result<(), String> {
             .map_err(|e| format!("{}: não apaguei ({e})", options.out.display()))?;
     }
 
-    // 2. As páginas.
+    // 2. As páginas. O gerador compila sem informação de depuração: com ela, o
+    // linker (a `centelha_web.dll` nativa e o `centelha-site.exe`) passava de
+    // 7 GB de memória ao recompilar o `centelha-web`. As páginas saem iguais.
     exec(
         Command::new(&cargo)
             .current_dir(&root)
+            .env("CARGO_PROFILE_DEV_DEBUG", GENERATOR_DEBUG)
             .args([
                 "run",
                 "--quiet",
