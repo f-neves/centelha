@@ -47,6 +47,7 @@ import { buildCharacterWriteCases, loadWriteGuards, WRITE_USER, WRITE_TABLE, WRI
 import { buildArtsCases, ARTS_SEED } from './arts.mjs';
 import { buildImagesCases } from './images.mjs';
 import { buildSourceCases, loadSourceSchema, SOURCE_SEED } from './source-contract.mjs';
+import { buildSessionCases, loadAuthJs, loadStorageKeys, SESSION_ANON, SESSION_KEY, SESSION_NOW_S, SESSION_URL } from './session.mjs';
 import { buildRollerCases, loadRoller, ROLLER_SEED } from './roller.mjs';
 import { buildCardTextCases } from './card-text.mjs';
 
@@ -334,6 +335,10 @@ for (const c of sourceCases.cases) if (c.out.data) scanNumbers(c.out.data, `font
 const skippedByHand = sourceCases.skipped.names.filter((n) => !/^(sorteio|poderes):/.test(n));
 if (skippedByHand.length) throw new Error(`casos escritos à mão que não rodaram: ${skippedByHand.join(', ')}`);
 
+// ----- a sessão do Supabase (o auth-js do site atual) -----
+const sessionCases = await buildSessionCases({ authJs: loadAuthJs(SRC), supabaseJs: loadStorageKeys(SRC) });
+if (sessionCases.threw.length) throw new Error(`cenários da sessão que o auth-js recusou: ${sessionCases.threw.join('; ')}`);
+
 // ----- a formatação dos Efeitos e o custo da conjuração -----
 const artsCases = buildArtsCases({
   fmt: await loadTs('src/lib/artes-fmt.ts'), grid: await loadTs('src/lib/artes-grid.ts'),
@@ -559,6 +564,18 @@ write('source-contract.json', {
   json: sourceCases.json,
 }, ['cases', 'draft', 'json']);
 console.log(`${sourceCases.cases.length} casos do contrato da fonte (${sourceCases.cases.filter((c) => c.out.ok).length} aceitos), ${sourceCases.draft.length} rascunhos, ${sourceCases.json.length} JSON; ${sourceCases.skipped.threw} sem caso`);
+write('session.json', {
+  source,
+  note: 'cases: o auth-js do site atual (@supabase/auth-js, build CommonJS) com um window e um armazenamento de mentira, o fetch roteirizado, o relógio parado '
+    + `(agora = ${SESSION_NOW_S} s) e sem renovação por relógio; cada cenário parte do texto guardado em ${SESSION_KEY} (stored) e roda os passos (getSession, signOut, url); `
+    + 'cada passo registra session (o objeto ou null), requests (método, URL, cabeçalhos na ordem e corpo), storage (as chaves e os textos ao fim) e, em url, hashAssigned. '
+    + `O projeto é ${SESSION_URL} e a chave anon ${SESSION_ANON} (inventados). keys: a chave do armazenamento que o supabase-js escolhe para cada URL. Montado por tools/parity/session.mjs.`,
+  nowSeconds: SESSION_NOW_S,
+  counts: { cases: sessionCases.cases.length, keys: sessionCases.keys.length },
+  cases: sessionCases.cases,
+  keys: sessionCases.keys,
+}, ['cases']);
+console.log(`${sessionCases.cases.length} cenários da sessão, ${sessionCases.keys.length} chaves do armazenamento`);
 write('sheet-editor.json', {
   source,
   note: 'As contas de src/lib/ficha-engine.ts, rodadas pelas funções internas do montarFicha num DOM falso '
