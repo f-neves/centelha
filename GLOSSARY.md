@@ -379,3 +379,13 @@ No `grid` do Efeito: forma `shape`, âncora `anchor`, gatilho `trigger`, alvo `t
 | índice dos fixados (`ref-index.json`) | `RefEntry` | ignorar na busca | `data-pagefind-ignore` |
 
 As classes CSS `arv-*`, `cam-*` e `tec-*` ficam em português por paridade com o site atual; não são identificadores do Rust.
+
+## Rolador de dados e a Raça (acréscimo de 03/12, tarefa 032 do Backend)
+
+| Português | Inglês | Português | Inglês |
+|---|---|---|---|
+| rolagem do teste | `roll_check`, `CheckRoll` | resultado contra o Alvo | `CheckOutcome` |
+| Alvo | `target` | Margens (do resultado) | `margins` |
+| Bônus do rolador | `RollBonus`, `parse_roll_bonus` | dados do Bônus | `bonus_rolls` |
+| dados descartados (pela Especialidade) | `dropped` | pool (os dados, o +2 e a soma) | `Pool { dice, bonus, sum }` |
+| descrição da Raça | `description` | traços da Raça | `traits` |
