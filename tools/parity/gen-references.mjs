@@ -42,6 +42,7 @@ import { buildTechniqueCases, loadTreeClosure } from './techniques.mjs';
 import { buildSheetEditorCases, loadSheetEditor } from './sheet-editor.mjs';
 import { buildBestiaryCases, loadCardAppearance } from './bestiary.mjs';
 import { buildCollateCases, COLLATE_SEED } from './collate.mjs';
+import { buildImagesCases } from './images.mjs';
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const OUT = path.join(REPO, 'tests', 'parity');
@@ -296,12 +297,22 @@ for (const c of sheetEditor.cases) {
 // ----- as contas da hora do card do bestiário -----
 const bestiaryCases = buildBestiaryCases({
   motor, vestida, regras: readData('regras.json'), monsters: readData('monsters.json'),
-  apMod: loadCardAppearance(path.join(SRC, 'src', 'components', 'BestaCard.astro')),
+  apMod: loadCardAppearance(path.join(SRC, 'src', 'components', 'BestaCard.astro'), motor),
 });
 const bestiaryCounts = {};
 for (const c of bestiaryCases) {
   scanNumbers(c.out, `${c.fn}(${JSON.stringify(c.args)})`);
   bestiaryCounts[c.fn] = (bestiaryCounts[c.fn] || 0) + 1;
+}
+
+// ----- o índice das imagens do bestiário -----
+const imagesCases = buildImagesCases({
+  lib: await loadTs('src/lib/bestiario-imagens.ts'), index: readData('bestiario-imagens.json'),
+});
+const imagesCounts = {};
+for (const c of imagesCases) {
+  scanNumbers(c.out, `${c.fn}(${JSON.stringify(c.args).slice(0, 80)})`);
+  imagesCounts[c.fn] = (imagesCounts[c.fn] || 0) + 1;
 }
 
 // ----- a colação -----
@@ -406,6 +417,15 @@ write('collate.json', {
   pairs: collate.pairs,
 }, 'pairs');
 console.log(`${collate.pairs.length} pares da colação (${collate.names} nomes)`);
+write('bestiary-images.json', {
+  source,
+  note: 'Cada caso: fn, args e out. lerIndice e imagensDe (src/lib/bestiario-imagens.ts) sobre o content/data/bestiario-imagens.json '
+    + 'e sobre valores malformados de propósito; imagensDeMalformado: o imagensDe do índice lido de cada valor malformado (args: o valor e a criatura). Montado por tools/parity/images.mjs. -0 gravado como "-0".',
+  count: imagesCases.length,
+  counts: imagesCounts,
+  cases: imagesCases,
+}, 'cases');
+console.log(`${imagesCases.length} casos do índice das imagens do bestiário`);
 write('sheet-editor.json', {
   source,
   note: 'As contas de src/lib/ficha-engine.ts, rodadas pelas funções internas do montarFicha num DOM falso '
@@ -426,7 +446,7 @@ console.log(`${sheetEditor.cases.length} casos da ficha interativa`);
 write('bestiary-card.json', {
   source,
   note: 'Cada caso: fn, args e out. linhaPVNaZona e massaDaConta (src/lib/motor.ts), poolComPenalidade '
-    + '(src/lib/defesa-vestida.ts) e apMod (a curva da Aparência de src/components/BestaCard.astro, recortada do arquivo). '
+    + '(src/lib/defesa-vestida.ts) e apMod (o aparenciaMod do motor, que o src/components/BestaCard.astro chama). '
     + 'null num argumento é o undefined. Montado por tools/parity/bestiary.mjs.',
   count: bestiaryCases.length,
   counts: bestiaryCounts,
@@ -442,5 +462,5 @@ if (differs.length) {
   console.log(`a fixture criaturas-esperado.json difere em ${differs.length} caso(s):`);
   for (const d of differs.slice(0, 20)) console.log('  ' + d);
 } else {
-  console.log('a fixture criaturas-esperado.json dá o mesmo resultado que content/ nas 324 criaturas');
+  console.log('a fixture criaturas-esperado.json dá o mesmo resultado que content/ nas criaturas que ela cobre');
 }

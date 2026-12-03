@@ -16,10 +16,11 @@
 //! crua (`serde_json::Value`), porque o card copia boa parte dela (textos, listas
 //! e o próprio JSON, em `edicao`).
 //!
-//! Mais as três contas que o card faz na hora, no navegador: a linha de PV na
-//! zona de transição ([`hp_line_in_zone`]), o pool com a penalidade do
-//! equipamento ([`pool_with_penalty`]) e o modificador da Aparência pela curva
-//! do próprio card ([`card_appearance_mod`]).
+//! Mais as duas contas que o card faz na hora, no navegador: a linha de PV na
+//! zona de transição ([`hp_line_in_zone`]) e o pool com a penalidade do
+//! equipamento ([`pool_with_penalty`]). O modificador da Aparência do card é o
+//! da regra (`character::appearance_mod`, a curva de `regras.json`): o card
+//! deixou de ter uma curva própria.
 
 use std::collections::{HashMap, HashSet};
 
@@ -217,24 +218,6 @@ fn rest_is_accuracy(rest: &str) -> Option<(char, f64)> {
     let n = cs.as_str().trim_start_matches(is_js_space);
     (!n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()))
         .then(|| (sign, jv::string_to_number(n)))
-}
-
-/// O modificador da Aparência pela curva do próprio card (`apMod`,
-/// `BestaCard.astro:47-48`): 1 dá -4, de 4 a 6 dá 0, 10 dá +4, e fora de 1 a 10
-/// extrapola um por ponto. **Não é a regra** (`character::appearance_mod`, a
-/// curva de `regras.json`); a diferença foi levada à equipe das regras. Um
-/// valor fracionário entre 1 e 10 não tem modificador.
-pub fn card_appearance_mod(n: f64) -> Option<f64> {
-    const CURVE: [f64; 10] = [-4.0, -2.0, -1.0, 0.0, 0.0, 0.0, 1.0, 2.0, 3.0, 4.0];
-    if n > 10.0 {
-        Some(4.0 + (n - 10.0))
-    } else if n < 1.0 {
-        Some(-5.0 - (0.0 - n))
-    } else if n.fract() == 0.0 {
-        Some(CURVE[n as usize - 1])
-    } else {
-        None
-    }
 }
 
 // ------------------------------------------------------------ textos e listas

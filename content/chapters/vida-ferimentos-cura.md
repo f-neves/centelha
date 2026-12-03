@@ -63,6 +63,8 @@ O **ataque à distância** também sofre, mesmo rolando Percepção: é a única
 
 A porcentagem é a Vida restante sobre o PV máximo, **arredondada para baixo**: com PV 43 e 26 de Vida, 60,47% conta como 60%, e o estado é Machucado. Com Vida acima de 0, ela nunca fica abaixo de 1%, que é Crítico.
 
+Quando uma Técnica ou um poder fala em **degrau** de penalidade de ferimento, é um estado desta tabela: Crítico vira Grave, Grave vira Machucado e Machucado vira Saudável, nas ações físicas e na Defesa Física.
+
 <p class="muted">A tabela para em Crítico, e só uma coisa passa dele sem cair em Incapacitado: a <strong>ressaca do Frenesi</strong> dos orcs e meio-orcs. Cada estado de ressaca além de Crítico soma mais −1d6 na ação física e −4 na Defesa Física, e nunca leva a Incapacitado. O degrau não existe fora dela (ver <a href="/centelha-rpg/regras/racas#frenesi">Frenesi</a>).</p>
 
 **O pool nunca desce abaixo de 1d6**, mesma trava do Desgaste (a penalidade que se acumula com a fome, o sono, o veneno e as outras ameaças do capítulo Resistir): Grave e Crítico tiram dado de verdade, mas nunca zeram a ação física por inteiro. O piso vale para quem tinha dado: quem já rolava zero dados (soma 1, o 2 fixo) continua no 2 fixo, e a penalidade não inventa um dado que não existia.

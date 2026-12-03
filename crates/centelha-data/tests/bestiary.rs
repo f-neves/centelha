@@ -1,4 +1,4 @@
-//! As 324 criaturas de content/ se leem sem erro, e os ids batem com a lista
+//! As criaturas de content/ se leem sem erro, e os ids batem com a lista
 //! gravada pelo gerador de referências (tests/parity/bestiary-ids.json).
 
 use std::path::{Path, PathBuf};

@@ -883,7 +883,7 @@
       "pele-curtida"
     ],
     "aliases": [],
-    "texto": "+4 de Absorção (todos os tipos) e reduz as penalidades de ferimento em 1. Enquanto ativa, substitui as Técnicas Pele Curtida, Tensionar e Couro Endurecido: a Absorção não soma. Soma com a Técnica Aguentar o Tranco: o Tranco zera o Machucado, e esta tira 1 dos estados piores.",
+    "texto": "+4 de Absorção (todos os tipos) e reduz as penalidades de ferimento em um degrau. Enquanto ativa, substitui as Técnicas Pele Curtida, Tensionar e Couro Endurecido: a Absorção não soma. Soma com a Técnica Aguentar o Tranco: o Tranco zera o Machucado, e esta tira um degrau dos estados piores.",
     "pendente": false,
     "nivel": 3,
     "efeito": "soak"
@@ -955,10 +955,10 @@
       "fortaleza-viva"
     ],
     "aliases": [],
-    "texto": "Quase indestrutível: reduz drasticamente todo dano e ignora ambientes mortais. Soma com as Técnicas Pele de Pedra, Couro Endurecido e Pele Curtida.",
+    "texto": "Quase indestrutível: +12 de Absorção (todos os tipos) e ignora ambientes mortais. Enquanto ativa, substitui as Técnicas Pele de Pedra, Pele Curtida, Tensionar e Couro Endurecido no que dão de Absorção: a Absorção não soma. A redução de um degrau nas penalidades de ferimento da Pele de Pedra continua.",
     "pendente": false,
     "nivel": 6,
-    "efeito": "estado"
+    "efeito": "soak"
   },
   {
     "id": "mira-firme",
@@ -969,10 +969,10 @@
     "custo": {},
     "prereq": [],
     "aliases": [],
-    "texto": "Gastando uma ação para mirar, +3 ao ataque à distância.",
+    "texto": "Ao mirar um ataque à distância, chega ao bônus máximo do Mirar um Tick antes: 1 Tick dá +2 e 2 Ticks dão +6.",
     "pendente": false,
     "nivel": 1,
-    "efeito": "bonus"
+    "efeito": "estado"
   },
   {
     "id": "tiro-rapido",
@@ -1253,7 +1253,7 @@
     "custo": {},
     "prereq": [],
     "aliases": [],
-    "texto": "+3 em testes de Percepção e na Percepção Passiva; nunca é pego totalmente de surpresa.",
+    "texto": "+3 em Prontidão, Investigação e na Percepção Passiva (as jogadas de notar; não no ataque com arco ou besta); nunca é pego totalmente de surpresa.",
     "pendente": false,
     "nivel": 1,
     "efeito": "bonus"
@@ -1410,7 +1410,7 @@
       "recuperacao-acelerada"
     ],
     "aliases": [],
-    "texto": "Ignora a penalidade de um ferimento por 6 Ticks.",
+    "texto": "Ignora um degrau de penalidade de ferimento por 6 Ticks.",
     "pendente": false,
     "nivel": 1,
     "efeito": "estado"
@@ -1803,10 +1803,10 @@
       "mil-cortes"
     ],
     "aliases": [],
-    "texto": "Cada ataque acha um ponto vital e cada defesa é impecável.",
+    "texto": "Cada ataque acha um ponto vital: ignora a armadura e a Absorção natural do alvo (Penetração). Cada defesa é impecável.",
     "pendente": false,
     "nivel": 6,
-    "efeito": "estado"
+    "efeito": "penetracao"
   },
   {
     "id": "furia",
@@ -1835,7 +1835,7 @@
       "furia"
     ],
     "aliases": [],
-    "texto": "Em fúria, ignora um nível de penalidade de ferimento.",
+    "texto": "Em fúria, ignora um degrau de penalidade de ferimento.",
     "pendente": false,
     "nivel": 1,
     "efeito": "estado"
@@ -1943,10 +1943,10 @@
       "nao-sentir-dor"
     ],
     "aliases": [],
-    "texto": "Uma tempestade de violência: dano massivo, imune a medo, quase imparável. Soma com a Técnica Fúria.",
+    "texto": "Uma tempestade de violência: +6d6 de dano corpo a corpo, imune a medo, quase imparável. Enquanto ativa, substitui as Técnicas Fúria e Investida Furiosa no dano: os dados de dano não somam, vale o +6d6. A penalidade de −1 na Defesa da Fúria continua.",
     "pendente": false,
     "nivel": 6,
-    "efeito": "estado"
+    "efeito": "dano"
   },
   {
     "id": "presenca-imponente",
@@ -3590,7 +3590,7 @@
       "aguentar-firme"
     ],
     "aliases": [],
-    "texto": "Reduz todas as penalidades de ferimento em 1. Soma com a Técnica Aguentar Firme: a Aguentar Firme zera o Machucado, e esta tira 1 dos estados piores.",
+    "texto": "Reduz todas as penalidades de ferimento em um degrau. Soma com a Técnica Aguentar Firme: a Aguentar Firme zera o Machucado, e esta tira um degrau dos estados piores.",
     "pendente": false,
     "nivel": 3,
     "efeito": "estado"
@@ -7384,7 +7384,7 @@
       "furia"
     ],
     "aliases": [],
-    "texto": "Em fúria, ignora mais um nível de penalidade de ferimento; a dor vira combustível em vez de freio.",
+    "texto": "Em fúria, ignora mais um degrau de penalidade de ferimento; a dor vira combustível em vez de freio.",
     "pendente": false,
     "nivel": 2,
     "efeito": "estado"
@@ -8107,7 +8107,7 @@
       "sentidos-apurados"
     ],
     "aliases": [],
-    "texto": "+4 em Percepção: capta o quase-imperceptível, um som fraco, um cheiro, um detalhe fora do lugar. Substitui a Técnica Sentidos Apurados: os +4 não somam com o +3; o nunca ser pego totalmente de surpresa da Sentidos Apurados continua.",
+    "texto": "+4 em Prontidão, Investigação e na Percepção Passiva (as jogadas de notar; não no ataque com arco ou besta): capta o quase-imperceptível, um som fraco, um cheiro, um detalhe fora do lugar. Substitui a Técnica Sentidos Apurados: os +4 não somam com o +3; o nunca ser pego totalmente de surpresa da Sentidos Apurados continua.",
     "pendente": false,
     "nivel": 2,
     "efeito": "bonus"
