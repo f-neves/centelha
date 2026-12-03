@@ -16,6 +16,7 @@ pub mod pages;
 pub mod refs;
 mod slug;
 mod slug_table;
+pub mod techniques;
 pub mod text;
 mod typography;
 
@@ -155,6 +156,7 @@ pub struct Site {
     scales: HashMap<String, leptos::serde_json::Value>,
     equipment: equipment::Equipment,
     arts: arts::Arts,
+    techniques: techniques::Techniques,
     diagrams: Diagrams,
     content_dir: PathBuf,
 }
@@ -179,6 +181,7 @@ impl Site {
             scales: glossary_scales(content_dir)?,
             equipment: equipment::load(content_dir, &skill_names(content_dir)?)?,
             arts: arts::load(content_dir, &centelha_data::load_rules(content_dir)?)?,
+            techniques: techniques::load(content_dir, &centelha_data::load_rules(content_dir)?)?,
             diagrams,
             content_dir: content_dir.to_path_buf(),
         })
@@ -264,6 +267,22 @@ impl Site {
                 equipment_page,
                 Some("Catálogo filtrável de armas, armaduras e escudos, com dano, Absorção e os trade-offs."),
                 move || view! { <EquipmentPage base=base.clone() equipment=equipment.clone()/> }.into_any(),
+            ),
+        });
+        // As Técnicas.
+        let (base, data) = (self.base.clone(), self.techniques.clone());
+        pages.push(Page {
+            path: "tecnicas/index.html".to_string(),
+            html: self.document(
+                PageInfo {
+                    path: "tecnicas".to_string(),
+                    title: "Técnicas".to_string(),
+                    wide: true,
+                    toc: Vec::new(),
+                    refs: true,
+                },
+                Some("Todas as Técnicas das Proezas, com filtros por atributo, caminho, nível, tipo e custo."),
+                move || view! { <techniques::TechniquesPage base data/> }.into_any(),
             ),
         });
         // As Artes: `artes/` leva às regras; o catálogo e os Efeitos.

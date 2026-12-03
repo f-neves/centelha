@@ -696,3 +696,50 @@ main table th.ord:hover, main table th.ord:focus-within { color: var(--accent-st
 .ef-aba:hover { color: var(--accent-texto); }
 .ef-aba[aria-selected='true'] { color: var(--accent-strong); border-bottom-color: var(--accent); }
 .ef-aba .muted { font-style: normal; font-size: var(--fs-micro); }
+
+/* ---------- Técnicas ----------
+   De src/pages/tecnicas.astro do site atual. O filtro tem outro desenho que o
+   de Equipamentos: as regras vão presas a ele (.f-row). */
+.filtros:has(> .f-row) { display: block; margin: 1rem 0 1.4rem; }
+.f-row { display: flex; gap: 1rem; flex-wrap: wrap; align-items: flex-end; margin-bottom: .6rem; }
+.f-row label { display: flex; flex-direction: column; font-size: var(--fs-micro); font-family: 'Cinzel', Georgia, serif; color: var(--ink-soft); gap: .2rem; }
+.f-row input { padding: .35rem .5rem; border: 1px solid var(--panel-border); border-radius: var(--r-sm); background: var(--bg); color: var(--ink); font-size: var(--fs-aux); min-width: 9rem; }
+.f-row select { min-width: 9rem; font-size: var(--fs-aux); }
+.f-row fieldset { border: 1px solid var(--panel-border); border-radius: var(--r-sm); padding: .3rem .6rem; display: flex; flex-wrap: wrap; align-items: center; }
+.f-row legend { font-family: 'Cinzel', Georgia, serif; font-size: var(--fs-micro); color: var(--ink-soft); padding: 0 .3rem; }
+.f-row .chk { flex-direction: row; align-items: center; gap: .25rem; display: inline-flex; width: auto; margin-right: .5rem; }
+.f-row .chk input { min-width: 0; width: auto; }
+.tec-list { display: flex; flex-direction: column; }
+.tec-grupo { border-bottom: 1px solid var(--rule); }
+.tg-sum { display: flex; align-items: center; gap: .7rem; min-height: 44px; padding: .3rem .2rem;
+  cursor: pointer; list-style: none; user-select: none; }
+.tg-sum::-webkit-details-marker { display: none; }
+.tg-sum::before { content: '\25B8'; color: var(--accent-texto); font-size: var(--fs-micro); transition: transform .12s; }
+.tec-grupo[open] > .tg-sum::before { transform: rotate(90deg); }
+.tg-sum:hover { background: var(--panel-2); }
+.tg-nome { color: var(--accent-texto); font-size: var(--fs-aux); }
+.tg-count { font-size: var(--fs-micro); margin-left: auto; }
+.tec-row { display: grid; grid-template-columns: minmax(9rem, 1.2fr) auto auto; gap: .5rem .7rem;
+  align-items: baseline; padding: .55rem .2rem .55rem 1.2rem; border-top: 1px solid var(--rule); text-decoration: none; color: inherit; }
+.tec-row:hover { background: var(--panel-2); }
+.tr-nome { color: var(--accent-texto); }
+.tr-cam { display: none; }
+.tr-eff { grid-column: 1 / -1; font-size: var(--fs-rotulo); color: var(--ink-soft); }
+@media (max-width: 640px) {
+  .tec-row { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem .5rem; }
+  .tr-nome { flex: 1 1 100%; }
+  .tr-eff { flex: 1 1 100%; }
+}
+
+/* ---------- Selos (badge) ----------
+   De src/styles/global.css do site atual. */
+
+/* badges */
+.badge { display: inline-block; font-size: var(--fs-micro); font-family: 'Cinzel', Georgia, serif; letter-spacing: .03em; padding: .1rem .5rem; border-radius: 999px; border: 1px solid var(--panel-border); color: var(--ink-soft); background: var(--panel-2); white-space: nowrap; }
+.badge.banda { background: var(--accent); color: var(--on-accent); border-color: transparent; }
+.badge.mod { border-color: var(--gold); color: var(--gold); font-weight: 600; }
+.badge.passiva { border-color: var(--gold); color: var(--gold); }
+.badge.ativa { border-color: var(--accent-soft); color: var(--accent-texto); }
+.badge.reflexiva { border-color: var(--accent-strong); color: var(--accent-strong); }
+.badge.pendente { background: #8a2b14; color: #fff; border-color: transparent; }
+
