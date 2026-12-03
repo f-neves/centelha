@@ -438,3 +438,13 @@ Os ids e classes da casca (`fdeck`, `xpbar`, `fx-bar` e os outros) ficam como no
 | parâmetros da URL | `parse_url_params` | | |
 
 `Session` (só o token de acesso, da primeira entrega) não é `StoredSession` (o objeto inteiro que o `supabase-js` guarda).
+
+## Vocabulário de elementos (acréscimo de 03/12, tarefa 036 do Backend)
+
+| Português | Inglês | Português | Inglês |
+|---|---|---|---|
+| vocabulário de elementos | `ElementVocabulary` | grupo do vocabulário | `ElementGroup` |
+| palavras, rótulo | `words`, `label` | ler o vocabulário | `parse_element_vocabulary`, `load_element_vocabulary` |
+| catálogos a partir dos leitores | `SourceCatalogs::from_catalogs` | | |
+
+Os campos `nome`, `palavras`, `grupos` e `rotulos` ficam como no arquivo, por paridade.
