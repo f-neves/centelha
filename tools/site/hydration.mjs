@@ -1135,12 +1135,21 @@ async function checkSheet(page) {
   if (fromLink.nome !== 'Do Link') problems.push(`ficha pelo link #p=: ${fromLink.nome}`);
   // Resetar: confirma, apaga a chave e limpa o endereço.
   await page.eval("document.getElementById('f-reset').click()");
-  await new Promise((ok) => setTimeout(ok, 200));
-  const confirm = await page.eval("(() => { const d = document.querySelector('dialog.ui-dlg[open]'); return d ? d.querySelector('.ui-dlg-tit').textContent : null; })()");
+  let confirm = null;
+  for (let i = 0; i < 30 && !confirm; i++) {
+    await new Promise((ok) => setTimeout(ok, 100));
+    confirm = await page.eval("(() => { const d = document.querySelector('dialog.ui-dlg[open]'); return d ? d.querySelector('.ui-dlg-tit').textContent : null; })()");
+  }
   if (confirm !== 'Limpar ficha') problems.push(`Resetar não pediu confirmação: ${confirm}`);
   await page.eval("document.querySelector('dialog.ui-dlg[open] .ui-dlg-ok')?.click()");
-  await new Promise((ok) => setTimeout(ok, 300));
-  const reset = await page.eval("({ nome: document.querySelector('.idrow .txt[data-id=\"nome\"]').value, hash: location.hash, spent: document.getElementById('xpSpent').textContent })");
+  // O diálogo fecha e só então a ficha se limpa: com 4 abas na CI isso pode
+  // passar de um quadro, então espera até 3 s.
+  let reset;
+  for (let i = 0; i < 30; i++) {
+    reset = await page.eval("({ nome: document.querySelector('.idrow .txt[data-id=\"nome\"]').value, hash: location.hash, spent: document.getElementById('xpSpent').textContent })");
+    if (reset.nome === '' && reset.hash === '') break;
+    await new Promise((ok) => setTimeout(ok, 100));
+  }
   if (reset.nome !== '' || reset.hash !== '') problems.push(`Resetar não limpou: ${JSON.stringify(reset)}`);
   return problems;
 }
