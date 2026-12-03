@@ -14,6 +14,7 @@ pub mod links;
 pub mod markdown;
 pub mod nav;
 pub mod pages;
+pub mod paths_pages;
 pub mod refs;
 mod slug;
 mod slug_table;
@@ -158,6 +159,7 @@ pub struct Site {
     equipment: equipment::Equipment,
     arts: arts::Arts,
     techniques: techniques::Techniques,
+    paths: paths_pages::Paths,
     /// O ramo `arcano` das regras, para `artes/regras` (sem ele, a página não sai).
     arts_rules: Option<arts_rules::RulesData>,
     diagrams: Diagrams,
@@ -192,6 +194,7 @@ impl Site {
             arts,
             arts_rules,
             techniques: techniques::load(content_dir, &rules)?,
+            paths: paths_pages::load(content_dir, &rules)?,
             diagrams,
             content_dir: content_dir.to_path_buf(),
         })
@@ -279,6 +282,46 @@ impl Site {
                 move || view! { <EquipmentPage base=base.clone() equipment=equipment.clone()/> }.into_any(),
             ),
         });
+        // As Proezas: o índice e uma página por Proeza.
+        let (base, paths) = (self.base.clone(), self.paths.clone());
+        pages.push(Page {
+            path: "caminhos/index.html".to_string(),
+            html: self.document_with_headings(
+                PageInfo {
+                    path: "caminhos".to_string(),
+                    title: "As Proezas".to_string(),
+                    wide: true,
+                    toc: Vec::new(),
+                    refs: true,
+                },
+                Some("As 50 Proezas e suas Técnicas, do mundano ao divino."),
+                move || {
+                    view! { <paths_pages::PathsIndexPage base=base.clone() paths=paths.clone()/> }
+                        .into_any()
+                },
+            ),
+        });
+        for page in &self.paths.pages {
+            let (base, page) = (self.base.clone(), page.clone());
+            let description = page.description.clone();
+            pages.push(Page {
+                path: format!("caminhos/{}/index.html", page.id),
+                html: self.document_with_headings(
+                    PageInfo {
+                        path: format!("caminhos/{}", page.id),
+                        title: page.title.clone(),
+                        wide: true,
+                        toc: Vec::new(),
+                        refs: true,
+                    },
+                    Some(&description),
+                    move || {
+                        view! { <paths_pages::PathPageView base=base.clone() page=page.clone()/> }
+                            .into_any()
+                    },
+                ),
+            });
+        }
         // As Técnicas.
         let (base, data) = (self.base.clone(), self.techniques.clone());
         pages.push(Page {
@@ -554,6 +597,20 @@ impl Site {
                 })
             })
             .collect();
+        let mut items = items;
+        // As Proezas e as Técnicas, agora que as páginas delas existem.
+        items.extend(self.paths.refs.iter().map(|r| {
+            leptos::serde_json::json!({
+                "id": r.id,
+                "tipo": r.kind,
+                "nome": r.name,
+                "url": nav::url(&self.base, &r.page),
+                "resumo": r.summary,
+                "caminho": r.path,
+                "termos": [r.name.clone()],
+                "autolink": r.autolink,
+            })
+        }));
         leptos::serde_json::to_string(&items).unwrap_or_else(|_| "[]".to_string())
     }
 

@@ -330,6 +330,7 @@ async function checkPage(contextId, rel, ctx) {
   // troca de largura dos Efeitos.
   problems.push(...(await checkArtFilter(page)));
   problems.push(...(await checkTechniqueFilter(page)));
+  problems.push(...(await checkFeatTree(page)));
   problems.push(...(await checkEffectTabs(page, url, contentBefore, newPage, opened)));
 
   // 4i. A busca (por último: escolher um resultado sai da página).
@@ -1033,6 +1034,43 @@ async function checkSearch(page, rel) {
   if (!(await until(`decodeURIComponent(location.hash.slice(1)) === ${JSON.stringify(hash)} && !!document.getElementById(${JSON.stringify(hash)})`, 10000))) {
     problems.push(`escolher ${target} não levou à âncora: ${await page.eval('location.href')}`);
   }
+  return problems;
+}
+
+async function checkFeatTree(page) {
+  const problems = [];
+  if (!(await page.eval("!!document.querySelector('.arv-node')"))) return problems;
+  const state = () => page.eval(`(() => {
+    const nodes = [...document.querySelectorAll('.arv-node')];
+    const edges = nodes.reduce((n, el) => n + el.dataset.prereq.split(' ').filter((p) => p && document.querySelector('.arv-node[data-id="' + p + '"]')).length, 0);
+    return {
+      shown: [...document.querySelectorAll('.arv-detalhe')].filter((p) => !p.hidden).map((p) => p.dataset.for),
+      pressed: nodes.filter((n) => n.getAttribute('aria-pressed') === 'true').map((n) => n.dataset.id),
+      chain: nodes.filter((n) => n.classList.contains('chain')).map((n) => n.dataset.id).sort().join(' '),
+      paths: document.querySelectorAll('.arv-edges path').length,
+      edges,
+    };
+  })()`);
+  let s = await state();
+  if (s.shown.length || s.pressed.length) problems.push(`árvore, ao abrir: ${JSON.stringify(s)}`);
+  if (s.paths !== s.edges) problems.push(`a árvore desenhou ${s.paths} setas, e os pré-requisitos da Proeza pedem ${s.edges}`);
+  // O nó com a maior cadeia: o painel dele aparece e a cadeia acende.
+  const target = await page.eval(`(() => {
+    const nodes = [...document.querySelectorAll('.arv-node')];
+    nodes.sort((a, b) => b.dataset.chain.split(' ').length - a.dataset.chain.split(' ').length);
+    return { id: nodes[0].dataset.id, chain: nodes[0].dataset.chain.split(' ').filter((c) => c !== nodes[0].dataset.id && document.querySelector('.arv-node[data-id="' + c + '"]')).sort().join(' ') };
+  })()`);
+  if (!(await click(page, `.arv-node[data-id="${target.id}"]`))) problems.push('sem nó para clicar na árvore');
+  await new Promise((ok) => setTimeout(ok, 150));
+  s = await state();
+  if (s.shown.join() !== target.id || s.pressed.join() !== target.id || s.chain !== target.chain) {
+    problems.push(`o clique no nó ${target.id} não mostrou o painel e a cadeia: ${JSON.stringify(s)} (cadeia esperada: ${target.chain})`);
+  }
+  // O ✕ fecha.
+  if (!(await click(page, `.arv-detalhe[data-for="${target.id}"] .x`))) problems.push('sem o ✕ do painel da árvore');
+  await new Promise((ok) => setTimeout(ok, 150));
+  s = await state();
+  if (s.shown.length || s.pressed.length || s.chain) problems.push(`o ✕ não fechou o painel da árvore: ${JSON.stringify(s)}`);
   return problems;
 }
 
