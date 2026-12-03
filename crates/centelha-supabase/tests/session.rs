@@ -11,8 +11,8 @@ use std::rc::Rc;
 use std::task::{Context, Poll, Waker};
 
 use centelha_supabase::{
-    Auth, Client, Config, Error, MemoryStorage, NoSession, Request, Response, SessionStorage,
-    SignOutError, Transport, UrlOutcome, storage_key,
+    Auth, AuthError, Client, Config, Error, MemoryStorage, NoSession, Request, Response,
+    SessionStorage, SignOutError, Transport, UrlOutcome, storage_key,
 };
 use serde_json::{Value, json};
 
@@ -146,9 +146,17 @@ fn the_session_behaves_like_the_auth_js_of_the_site() {
             let want = &step["out"];
             let tag = format!("{name} [{i}]");
             let mut sign_out: Option<Result<(), SignOutError>> = None;
+            let mut otp: Option<Result<(), AuthError>> = None;
             let mut hash_cleared = false;
             let session = match step["op"].as_str().unwrap() {
                 "getSession" => block_on(auth.session(&client, now)),
+                "otp" => {
+                    let email = step["email"].as_str().unwrap();
+                    otp = Some(block_on(
+                        client.send_login_link(email, step["redirectTo"].as_str()),
+                    ));
+                    Err(NoSession::Absent)
+                }
                 "signOut" => {
                     let res = block_on(auth.sign_out(&client, now));
                     sign_out = Some(res);
@@ -213,6 +221,29 @@ fn the_session_behaves_like_the_auth_js_of_the_site() {
                     diffs.push(format!(
                         "{tag}: limpar a hash {hash_cleared} contra {want_cleared}"
                     ));
+                }
+            }
+            if let Some(res) = otp {
+                let opaque = c["opaqueMessage"].as_bool().unwrap_or(false);
+                let want_err = &want["otpError"];
+                match (&res, want_err.is_null()) {
+                    (Ok(()), true) => {}
+                    (Err(e), false) => {
+                        let got = json!({
+                            "name": e.kind.name(),
+                            "message": if opaque { Value::Null } else { Value::String(e.message.clone()) },
+                            "status": e.status,
+                            "code": e.code,
+                        });
+                        let mut want_e = want_err.clone();
+                        if opaque {
+                            want_e["message"] = Value::Null;
+                        }
+                        if got != want_e {
+                            diffs.push(format!("{tag}: erro do link {got} contra {want_e}"));
+                        }
+                    }
+                    _ => diffs.push(format!("{tag}: o link deu {res:?} contra {want_err}")),
                 }
             }
             if let Some(res) = sign_out {

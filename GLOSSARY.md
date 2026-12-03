@@ -448,3 +448,14 @@ Os ids e classes da casca (`fdeck`, `xpbar`, `fx-bar` e os outros) ficam como no
 | catálogos a partir dos leitores | `SourceCatalogs::from_catalogs` | | |
 
 Os campos `nome`, `palavras`, `grupos` e `rotulos` ficam como no arquivo, por paridade.
+
+## Escritas do PostgREST (acréscimo de 03/12, tarefa 041 do Backend)
+
+| Português | Inglês | Português | Inglês |
+|---|---|---|---|
+| escrita | `Mutation` | resultado da escrita | `Written` |
+| inserir, atualizar, apagar | `insert`, `update`, `delete` | inserir ou atualizar | `upsert` |
+| conflito (`onConflict`) | `on_conflict` | padrão do banco (`defaultToNull: false`) | `missing_default` |
+| contagem | `Count` | uma linha, nenhuma ou uma | `single`, `maybe_single` |
+
+Os nomes de tabela e coluna (`personagens`, `mesa_membros` e os outros) ficam como no banco.
