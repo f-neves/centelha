@@ -1,12 +1,15 @@
-//! O cartão das referências do glossário: passar o mouse (ou focar pelo
-//! teclado) num termo marcado abre um cartão com o tipo, o nome, o resumo,
-//! "abrir →" e "📌 fixar"; o clique abre o detalhe num diálogo na própria
+//! O cartão das referências: passar o mouse (ou focar pelo teclado) num
+//! termo marcado, num link para um termo, Técnica, Arte ou Proeza, ou num nó
+//! da árvore de uma Proeza abre um cartão com o tipo, o nome, o resumo,
+//! "abrir →" e "📌 fixar"; o clique num termo marcado, ou num link para um
+//! `#id` de termo, Técnica ou Arte, abre o detalhe num diálogo na própria
 //! página.
 //!
 //! Port do cartão e do diálogo de `src/components/Referencias.astro` do site
-//! atual. A ilha não tem propriedades: lê os termos da página no
+//! atual. A ilha não tem propriedades: lê os itens da página no
 //! `<script type="application/json" id="ref-data">` que o gerador grava (só os
-//! termos que aparecem nela) e acha os termos marcados (`.ref`) no documento.
+//! que aparecem nela, cada um com o caminho por onde é achado: `via`, veja
+//! `Site::refs_json`).
 //! O "fixar" grava na mesma chave do site atual (`centelha:consulta`, no
 //! `sessionStorage`); o painel dos fixados vem com os marcadores, na fase 2.
 
@@ -17,6 +20,11 @@ use leptos::prelude::*;
 pub fn RefCards() -> impl IntoView {
     Effect::new(move |_| browser::start());
 }
+
+/// A chave do fixado (`tipo:id`) da entidade de um elemento da página, como
+/// o `entityFor` + `keyOf` do site atual; os marcadores realçam com ela.
+#[cfg(feature = "hydrate")]
+pub(crate) use browser::pinned_key;
 
 #[cfg(feature = "hydrate")]
 mod browser {
@@ -31,6 +39,8 @@ mod browser {
     /// O que o cartão e o diálogo mostram de um termo.
     struct Item {
         id: String,
+        /// `ref`, `hash` ou `path`.
+        via: String,
         kind: String,
         name: String,
         url: String,
@@ -60,32 +70,51 @@ mod browser {
         state: RefCell<State>,
     }
 
-    /// Onde o cartão abre: um termo marcado ou um link da página.
-    const SELECTOR: &str = "main a[href], main .ref";
+    /// Onde o cartão abre: um termo marcado, um link da página ou um nó da
+    /// árvore.
+    const SELECTOR: &str = "main a[href], main .ref, main .arv-node";
+    /// O que o teclado foca para abrir o cartão.
+    const FOCUS_SELECTOR: &str = "main .ref, main .arv-node";
+    /// Onde o clique abre o diálogo (o nó da árvore tem o painel dele).
+    const CLICK_SELECTOR: &str = "main a[href], main .ref";
     /// O tempo até o cartão sumir depois que o mouse sai (como no site atual).
     const HIDE_DELAY_MS: i32 = 240;
 
-    pub fn start() {
-        let Some(window) = web_sys::window() else {
-            return;
-        };
-        let Some(document) = window.document() else {
-            return;
-        };
-        let Some(data) = document.get_element_by_id("ref-data") else {
-            return;
-        };
+    thread_local! {
+        /// Os itens da página, lidos uma vez (o cartão e os marcadores usam).
+        static PAGE: RefCell<Option<Option<Rc<Cards>>>> = const { RefCell::new(None) };
+    }
+
+    fn page() -> Option<Rc<Cards>> {
+        PAGE.with(|p| p.borrow_mut().get_or_insert_with(read_page).clone())
+    }
+
+    fn read_page() -> Option<Rc<Cards>> {
+        let window = web_sys::window()?;
+        let document = window.document()?;
+        let data = document.get_element_by_id("ref-data")?;
         let items = parse(&data.text_content().unwrap_or_default());
         if items.is_empty() {
-            return;
+            return None;
         }
-        let cards = Rc::new(Cards {
+        Some(Rc::new(Cards {
             window,
             document,
             items,
             state: RefCell::new(State::default()),
-        });
-        listen(&cards);
+        }))
+    }
+
+    pub fn start() {
+        if let Some(cards) = page() {
+            listen(&cards);
+        }
+    }
+
+    pub fn pinned_key(el: &Element) -> Option<String> {
+        let cards = page()?;
+        let item = &cards.items[cards.item_for(el)?];
+        Some(format!("{}:{}", item.kind, item.id))
     }
 
     fn listen(cards: &Rc<Cards>) {
@@ -106,7 +135,7 @@ mod browser {
         }));
         let c = cards.clone();
         forget(window_event_listener(leptos::ev::focusin, move |e| {
-            if let Some(el) = closest(e.target(), "main .ref")
+            if let Some(el) = closest(e.target(), FOCUS_SELECTOR)
                 && let Some(i) = c.item_for(&el)
             {
                 c.cancel_hide();
@@ -123,6 +152,19 @@ mod browser {
         forget(window_event_listener(leptos::ev::keydown, move |e| {
             if e.key() == "Escape" {
                 c.hide();
+                return;
+            }
+            // A marca dentro de um link é um `<span role="button">`: o Enter e
+            // o Espaço nela fazem o que o clique faz (abrem o diálogo), como o
+            // `<a>` aninhado do site atual.
+            if matches!(e.key().as_str(), "Enter" | " ")
+                && let Some(el) = e.target().and_then(|t| t.dyn_into::<Element>().ok())
+                && el.matches("main .ref:not([href])").unwrap_or(false)
+                && let Some(i) = c.item_for_click(&el)
+            {
+                e.prevent_default();
+                c.hide();
+                c.open_modal(i);
                 return;
             }
             let typing = c
@@ -158,8 +200,8 @@ mod browser {
                     return;
                 }
             }
-            if let Some(el) = closest(Some(target.into()), SELECTOR)
-                && let Some(i) = c.item_for(&el)
+            if let Some(el) = closest(Some(target.into()), CLICK_SELECTOR)
+                && let Some(i) = c.item_for_click(&el)
             {
                 e.prevent_default();
                 c.hide();
@@ -169,17 +211,55 @@ mod browser {
     }
 
     impl Cards {
-        /// O termo de um elemento: o `data-ref` do termo marcado, ou o `#id`
-        /// de um link da página que aponta para um termo.
+        /// O item de um elemento, como o `entityFor` do site atual: o
+        /// `data-ref` do termo marcado; o `data-id` do nó da árvore; o `#id`
+        /// do link; o último trecho do caminho do link (uma Proeza).
         fn item_for(&self, el: &Element) -> Option<usize> {
-            let id = match el.get_attribute("data-ref") {
-                Some(id) => id,
-                None => {
-                    let href = el.get_attribute("href")?;
-                    href.split_once('#')?.1.to_string()
-                }
-            };
-            self.items.iter().position(|it| it.id == id)
+            if let Some(i) = el
+                .get_attribute("data-ref")
+                .and_then(|id| self.find("ref", &id))
+            {
+                return Some(i);
+            }
+            if let Some(i) = el
+                .get_attribute("data-id")
+                .and_then(|id| self.find("hash", &id))
+            {
+                return Some(i);
+            }
+            let href = el.get_attribute("href")?;
+            // Só os links do próprio site (o gerador escreve o caminho com a
+            // base, ou só o `#id`).
+            if !(href.starts_with('#') || href.starts_with('/') && !href.starts_with("//")) {
+                return None;
+            }
+            let (path, fragment) = href.split_once('#').unwrap_or((&href, ""));
+            if !fragment.is_empty()
+                && let Some(i) = self.find("hash", fragment)
+            {
+                return Some(i);
+            }
+            let segment = path.trim_end_matches('/').rsplit('/').next().unwrap_or("");
+            self.find("path", segment)
+        }
+
+        /// O item do clique: o termo marcado, ou o `#id` do link (o link para
+        /// uma Proeza segue para a página dela).
+        fn item_for_click(&self, el: &Element) -> Option<usize> {
+            if el.class_list().contains("ref") || el.has_attribute("data-ref") {
+                return el
+                    .get_attribute("data-ref")
+                    .and_then(|id| self.find("ref", &id));
+            }
+            let href = el.get_attribute("href")?;
+            let fragment = href.split_once('#')?.1;
+            self.find("hash", fragment)
+        }
+
+        fn find(&self, via: &str, id: &str) -> Option<usize> {
+            self.items
+                .iter()
+                .position(|it| it.via == via && it.id == id)
         }
 
         fn dialog(&self) -> Option<HtmlDialogElement> {
@@ -415,6 +495,7 @@ mod browser {
         list.iter()
             .map(|v| Item {
                 id: field(&v, "id"),
+                via: field(&v, "via"),
                 kind: field(&v, "kind"),
                 name: field(&v, "name"),
                 url: field(&v, "url"),

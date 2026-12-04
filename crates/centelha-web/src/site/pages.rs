@@ -467,7 +467,9 @@ pub fn GlossaryPage(entries: Vec<GlossaryEntry>) -> impl IntoView {
 /// cima, e o alvo saía de 80 a 455 px fora do lugar. Nos capítulos quem faz
 /// isso é a ilha do índice, que o glossário não tem. Se o leitor já rolou,
 /// clicou ou teclou, a página fica onde ele deixou. Vale também para a
-/// âncora trocada na própria página.
+/// âncora trocada na própria página, com uma segunda volta 300 ms depois:
+/// os verbetes que entram na tela no pulo ganham a altura real e empurram o
+/// alvo.
 const GLOSSARY_ANCHOR_SCRIPT: &str = r"(function () {
   var moved = false;
   function stop() { moved = true; }
@@ -486,6 +488,7 @@ const GLOSSARY_ANCHOR_SCRIPT: &str = r"(function () {
   addEventListener('hashchange', function () {
     moved = false;
     requestAnimationFrame(go);
+    setTimeout(go, 300);
   });
 })();";
 
