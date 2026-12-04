@@ -28,10 +28,13 @@
 //!   em vez de seguir o link.
 //!
 //! Duas diferenças de propósito:
-//! - o texto do desenho num `<svg>` (`text`, `tspan`) não é marcado. No site
-//!   atual o link entra dentro do `<tspan>`, onde o navegador não o desenha, e
-//!   o rótulo some. Os rótulos em HTML do `<foreignObject>` (os dos
-//!   fluxogramas) aparecem na tela e são marcados, como no site atual;
+//! - o texto do desenho num `<svg>` (`text`, `tspan`) e o do `<style>` dele
+//!   não são marcados. No site atual o link entra dentro do `<tspan>`, onde o
+//!   navegador não o desenha, e o rótulo some; e o `<style>` do svg também é
+//!   marcado, porque ali o `tagName` vem em minúscula e escapa do `SKIP`, mas
+//!   é CSS e não aparece (o gerador pula todo `<style>`). Os rótulos em HTML
+//!   do `<foreignObject>` (os dos fluxogramas) aparecem na tela e são
+//!   marcados, como no site atual;
 //! - os cabeçalhos que ordenam a tabela não são marcados. Ali o cabeçalho vira
 //!   um botão (`crate::tables`: em tabela com corpo e duas colunas ou mais,
 //!   toda coluna menos a última), e um link dentro dele seria um controle
