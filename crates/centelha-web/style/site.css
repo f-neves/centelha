@@ -1058,7 +1058,21 @@ html[data-theme='classico'][data-fundo="ficha"] body.page-ficha .sheet-frame {
   .idrow .txt { font-family: 'EB Garamond'; font-size: var(--fs-aux); border: none; border-bottom: 1px solid var(--rule); background: transparent; padding: .2rem; color: var(--ink); }
   .idrow .txt:focus { outline: none; border-bottom-color: var(--accent); }
 
-  /* h2.barh vem do global.css: definição única da barra de seção das páginas-ferramenta */
+  /* h2.barh: a barra de seção das páginas-ferramenta (a do global.css do site
+     atual). A segunda gramática de h2 do site, deliberada: o h2 editorial marca
+     capítulo de leitura; esta barra preenchida marca seção de página densa. */
+  h2.barh { background: var(--accent); color: var(--on-accent); font-family: 'Cinzel'; font-weight: 700;
+    font-size: var(--fs-rotulo); letter-spacing: .06em; text-transform: uppercase;
+    padding: .35rem .7rem; border: none; border-radius: var(--r-sm); margin: 1.5rem 0 .7rem; }
+  h2.barh small { font-weight: 400; text-transform: none; letter-spacing: 0; font-size: var(--fs-micro); opacity: .85; }
+  /* Na barra pintada de accent (a de seção e a de XP), o link e a marca herdam a cor de
+     contraste: sem isto a marca ficava teal sobre teal, invisível (global.css do site atual). */
+  .barh a, .barh .ref, .barh .anchor,
+  .xpbar a, .xpbar .ref, .xpbar .anchor {
+    color: var(--on-accent);
+    text-decoration-color: color-mix(in srgb, var(--on-accent) 55%, transparent);
+  }
+  .barh .ref:hover, .xpbar .ref:hover { color: var(--on-accent); opacity: .82; }
   h2.barh.barh-tog { cursor: pointer; user-select: none; }
   h2.barh.barh-tog .sec-caret { display: inline-block; width: 1em; font-size: .85em; }
   .sec-body.sec-hidden { display: none; }

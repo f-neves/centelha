@@ -45,13 +45,8 @@ use pages::{
 /// O caminho base de quem não diz outro (a prévia no GitHub Pages).
 pub const DEFAULT_BASE: &str = "/centelha/";
 
-/// O nome dos arquivos do WebAssembly e do script de cola em `dist/pkg/`.
-pub const PKG_NAME: &str = "centelha_web";
-
-/// O WebAssembly próprio da ficha (feature `sheet`, ADR 0006 item 4): as
-/// ilhas comuns mais a ficha. Só `ficha/` o carrega; as outras páginas, o
-/// [`PKG_NAME`].
-pub const SHEET_PKG_NAME: &str = "centelha_ficha";
+mod pkg_names;
+pub use pkg_names::{PKG_NAME, SHEET_PKG_NAME};
 
 /// O pacote que a página carrega: o da ficha em `ficha/`, o comum no resto.
 pub fn pkg_for(path: &str) -> &'static str {

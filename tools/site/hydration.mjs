@@ -95,9 +95,10 @@ const UNDO_ISLAND_VIEW = `(() => {
   document.querySelectorAll('details.ef-bloco, details.tec-grupo').forEach((d) => { saved.push([d, 'open', d.open]); d.open = false; });
   // O rolador escreve a linha do pool ao ligar: volta ao que o gerador escreveu.
   document.querySelectorAll('[data-rd="pool"]').forEach((e) => { saved.push([e, 'textContent', e.textContent]); e.textContent = ''; });
-  // A ficha escreve a barra de XP, o seletor e a linha da Raça a partir da
-  // ficha guardada: volta ao que o gerador escreveu.
-  for (const [sel, text] of [['#xpSpent', '0'], ['#xpRem', '1500'], ['#xpBreak', ''], ['#raca-info', ''], ['#raca-sel', '']]) {
+  // A ficha escreve a barra de XP, o seletor e a linha da Raça, as bolinhas
+  // e os Derivados a partir da ficha guardada: volta ao que o gerador
+  // escreveu.
+  for (const [sel, text] of [['#xpSpent', '0'], ['#xpRem', '1500'], ['#xpBreak', ''], ['#raca-info', ''], ['#raca-sel', ''], ['#attrs', ''], ['#power', ''], ['#derived', ''], ['#deriv-toggle', 'Expandir']]) {
     const e = document.querySelector(sel);
     if (e) { saved.push([e, 'innerHTML', e.innerHTML]); e.innerHTML = text; }
   }
@@ -1114,6 +1115,66 @@ async function checkSearch(page, rel) {
   return problems;
 }
 
+// As bolinhas da ficha: clique, setas, teto e piso; o XP e os Derivados
+// acompanham; recarregar volta igual.
+async function checkSheetDots(page, read) {
+  const problems = [];
+  const counts = await page.eval("[document.querySelectorAll('#attrs .dots').length, document.querySelectorAll('#power .dots').length, document.querySelectorAll('#attrs .rollv').length, document.querySelectorAll('#derived .derv').length]");
+  if (counts.join() !== '9,7,9,16') problems.push(`ficha, bolinhas e Derivados (Atributos, poder, rolar, Derivados): ${counts.join()}`);
+  const val = (key) => page.eval(`+document.querySelector('.dots[data-key="${key}"]').getAttribute('aria-valuenow')`);
+  const derived = (label) => page.eval(`[...document.querySelectorAll('#derived .derv')].find((r) => r.querySelector('.dl').textContent === ${JSON.stringify(label)})?.querySelector('.dv').textContent ?? null`);
+  const key = async (sel, k, code) => {
+    await page.eval(`document.querySelector(${JSON.stringify(sel)}).focus({ preventScroll: true })`);
+    for (const type of ['keyDown', 'keyUp']) await page.send('Input.dispatchKeyEvent', { type, key: k, code: k, windowsVirtualKeyCode: code });
+  };
+  // Clique: a Destreza vai a 4, o XP sobe e a Esquiva acompanha.
+  const s0 = await read();
+  const dodge0 = await derived('Defesa (Esquiva)');
+  await click(page, '.dots[data-key="destreza"] .dot[data-d="4"]');
+  await new Promise((ok) => setTimeout(ok, 100));
+  const s1 = await read();
+  const dodge1 = await derived('Defesa (Esquiva)');
+  if ((await val('destreza')) !== 4 || +s1.spent <= +s0.spent || dodge1 === dodge0) problems.push(`ficha, clique na bolinha: Destreza ${await val('destreza')}, XP ${s0.spent} \u2192 ${s1.spent}, Esquiva ${dodge0} \u2192 ${dodge1}`);
+  // Setas: a Vontade sobe uma; a Virtude no piso não desce.
+  const will = await val('willpower');
+  await key('.dots[data-key="willpower"]', 'ArrowRight', 39);
+  const virtue = await page.eval("document.querySelector('.dots[data-kind=\"virtue\"]').dataset.key");
+  await key(`.dots[data-key="${virtue}"]`, 'ArrowLeft', 37);
+  await key(`.dots[data-key="${virtue}"]`, 'ArrowLeft', 37);
+  if ((await val('willpower')) !== will + 1) problems.push(`ficha, seta na Vontade: ${will} \u2192 ${await val('willpower')}`);
+  if ((await val(virtue)) !== 1) problems.push(`ficha, a Virtude desceu do piso: ${await val(virtue)}`);
+  // O teto: a bolinha acima dele não responde.
+  const capped = await page.eval("(() => { const d = document.querySelector('#attrs .dot.cap'); return d ? d.parentElement.dataset.key : null; })()");
+  if (capped) {
+    const v = await val(capped);
+    await click(page, `.dots[data-key="${capped}"] .dot.cap`);
+    if ((await val(capped)) !== v) problems.push(`ficha, a bolinha acima do teto respondeu (${capped})`);
+  } else problems.push('ficha sem bolinha acima do teto');
+  // O piso: clicar na primeira bolinha leva ao piso, não abaixo.
+  const floor = await page.eval("+document.querySelector('.dots[data-key=\"forca\"]').getAttribute('aria-valuemin')");
+  await click(page, '.dots[data-key="forca"] .dot[data-d="1"]');
+  if ((await val('forca')) !== floor) problems.push(`ficha, o clique abaixo do piso: Força ${await val('forca')}, piso ${floor}`);
+  // Os Derivados contraem e expandem. Como no site atual, isso não vai para
+  // a ficha gravada (o `fichaParaGravar` tira o `derivCol`): ao abrir de
+  // novo, voltam contraídos.
+  const collapsed = () => page.eval("document.getElementById('derived').classList.contains('collapsed')");
+  const c0 = await collapsed();
+  await click(page, '#deriv-toggle');
+  if ((await collapsed()) === c0) problems.push('ficha, o botão dos Derivados não contraiu nem expandiu');
+  // Recarregar volta igual.
+  const before = { spent: (await read()).spent, destreza: await val('destreza'), willpower: await val('willpower'), forca: await val('forca'), collapsed: true, dodge: await derived('Defesa (Esquiva)') };
+  await reloadAndWait(page);
+  await page.waitFor("document.querySelectorAll('#derived .derv').length === 16", 10000).catch(() => {});
+  const after = { spent: (await read()).spent, destreza: await val('destreza'), willpower: await val('willpower'), forca: await val('forca'), collapsed: await collapsed(), dodge: await derived('Defesa (Esquiva)') };
+  if (JSON.stringify(before) !== JSON.stringify(after)) problems.push(`ficha, as bolinhas ao recarregar: antes ${JSON.stringify(before)}, depois ${JSON.stringify(after)}`);
+  // O botão de rolar leva o Atributo ao rolador da ficha.
+  await click(page, '.rollv[data-roll="attr:destreza"]');
+  await new Promise((ok) => setTimeout(ok, 100));
+  const atr = await page.eval("document.querySelector('[data-rd=\"atr\"]').value");
+  if (atr !== String(after.destreza)) problems.push(`ficha, o botão de rolar: o rolador ficou com ${atr}, a Destreza é ${after.destreza}`);
+  return problems;
+}
+
 async function checkSheet(page) {
   const problems = [];
   if (!(await page.eval("!!document.getElementById('ficha-regras')"))) return problems;
@@ -1139,6 +1200,7 @@ async function checkSheet(page) {
   await reloadAndWait(page);
   const after = await read();
   if (after.nome !== 'Kael' || after.race !== other || after.spent !== before.spent) problems.push(`ficha, ao recarregar: antes ${JSON.stringify({ ...before, stored: 0 })}, depois ${JSON.stringify({ ...after, stored: 0 })}`);
+  problems.push(...(await checkSheetDots(page, read)));
   // Pelo link #p=: a ficha do link ganha da guardada.
   const link = await page.eval(`(() => {
     const s = JSON.parse(localStorage.getItem('centelha:ficha'));
@@ -1152,6 +1214,24 @@ async function checkSheet(page) {
   }
   const fromLink = await read();
   if (fromLink.nome !== 'Do Link') problems.push(`ficha pelo link #p=: ${fromLink.nome}`);
+  // Resetar: o diálogo abre com o foco no Cancelar, e o clique no fundo
+  // fecha sem limpar (o `fecharNoFundo` do site atual).
+  const openReset = async () => {
+    await page.eval("document.getElementById('f-reset').click()");
+    for (let i = 0; i < 30; i++) {
+      if (await page.eval("!!document.querySelector('dialog.ui-dlg[open]')")) return true;
+      await new Promise((ok) => setTimeout(ok, 100));
+    }
+    return false;
+  };
+  if (await openReset()) {
+    const focused = await page.eval("document.activeElement?.className ?? ''");
+    if (!focused.includes('ui-dlg-cancelar')) problems.push(`Resetar: o foco não abriu no Cancelar (${focused})`);
+    for (const type of ['mousePressed', 'mouseReleased']) await page.send('Input.dispatchMouseEvent', { type, x: 3, y: 3, button: 'left', clickCount: 1 });
+    await new Promise((ok) => setTimeout(ok, 200));
+    const still = await page.eval("({ open: !!document.querySelector('dialog.ui-dlg[open]'), nome: document.querySelector('.idrow .txt[data-id=\"nome\"]').value })");
+    if (still.open || still.nome !== 'Do Link') problems.push(`Resetar: o clique no fundo ${still.open ? 'não fechou o diálogo' : 'limpou a ficha'}`);
+  } else problems.push('Resetar não abriu o diálogo');
   // Resetar: confirma, apaga a chave e limpa o endereço.
   await page.eval("document.getElementById('f-reset').click()");
   let confirm = null;

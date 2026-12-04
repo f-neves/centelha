@@ -23,6 +23,7 @@ pub mod shapes;
 pub mod sheet_editor;
 pub mod shell;
 pub mod sort;
+pub mod spark;
 pub mod tables;
 pub mod technique_filter;
 pub mod theme;

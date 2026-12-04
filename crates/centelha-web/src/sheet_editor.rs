@@ -1,12 +1,16 @@
-//! A ficha interativa, fatia 1: a barra de XP (orçamento, gasto, o que resta
-//! e as parcelas), o Perfil (nome, conceito, jogador e a Raça), Exportar,
-//! Importar, Resetar e guardar.
+//! A ficha interativa, fatias 1 e 2: a barra de XP (orçamento, gasto, o que
+//! resta e as parcelas), o Perfil (nome, conceito, jogador e a Raça),
+//! Exportar, Importar, Resetar e guardar; as bolinhas dos Atributos, da
+//! Centelha, das Virtudes, da Vontade e da Aparência (clique e setas do
+//! teclado), o botão de rolar de cada Atributo e os números dos Derivados.
 //!
 //! Port do que `src/lib/ficha-engine.ts` (`montarFicha`) e
 //! `src/pages/ficha.astro` do site atual fazem nessa parte. Toda conta é do
 //! motor (`centelha_engine::sheet`: `normalize_sheet`, `fresh_sheet`,
 //! `spent_xp`, `change_ancestry`, `set_identity_field`, `set_budget`,
-//! `trait_cap`, `for_saving`); a ilha só escreve o HTML. As tabelas do motor
+//! `trait_cap`, `trait_floor`, `trait_value`, `click_dot`, `step_trait`,
+//! `effective_appearance`, `sheet_numbers`, `movement`, `penalized_movement`,
+//! `for_saving`; `character::appearance_mod`); a ilha só escreve o HTML. As tabelas do motor
 //! saem dos catálogos que o gerador põe na página (`crate::site::sheet_page`).
 //!
 //! Guardar segue o site atual (R26): `localStorage`, chave `centelha:ficha`,
@@ -27,10 +31,13 @@ mod browser {
     use std::cell::RefCell;
     use std::rc::Rc;
 
+    use centelha_engine::character::appearance_mod;
     use centelha_engine::js::number_to_string as num;
     use centelha_engine::sheet::{
-        Catalog, EditorCatalogs, EditorTables, SheetTables, change_ancestry, for_saving,
-        fresh_sheet, normalize_sheet, set_budget, set_identity_field, spent_xp, trait_cap,
+        Catalog, EditorCatalogs, EditorTables, SheetTables, TraitKind, change_ancestry, click_dot,
+        effective_appearance, for_saving, fresh_sheet, movement, normalize_sheet,
+        penalized_movement, set_budget, set_identity_field, sheet_numbers, spent_xp, step_trait,
+        trait_cap, trait_floor, trait_value,
     };
     use leptos::serde_json::{self, Value};
     use wasm_bindgen::closure::Closure;
@@ -39,11 +46,20 @@ mod browser {
 
     const KEY: &str = "centelha:ficha";
 
+    /// Um item de catálogo: o id, o nome e o grupo (`fisico`, `social` ou
+    /// `mental` nos Atributos; vazio nas Virtudes).
+    struct Named {
+        id: String,
+        name: String,
+        group: String,
+    }
+
     struct Editor {
         document: Document,
         tables: EditorTables,
-        /// Os nomes dos Atributos por id.
-        attr_names: Vec<(String, String)>,
+        /// Os Atributos e as Virtudes, na ordem dos catálogos.
+        attributes: Vec<Named>,
+        virtues: Vec<Named>,
         sheet: RefCell<Value>,
         mass_chosen: RefCell<bool>,
     }
@@ -55,8 +71,26 @@ mod browser {
             .unwrap_or_default()
     }
 
-    /// As tabelas do motor e os nomes dos Atributos.
-    type Loaded = (EditorTables, Vec<(String, String)>);
+    /// As tabelas do motor, os Atributos e as Virtudes.
+    type Loaded = (EditorTables, Vec<Named>, Vec<Named>);
+
+    fn named(list: &Value) -> Vec<Named> {
+        list.as_array()
+            .map(|a| {
+                a.iter()
+                    .filter_map(|x| {
+                        let id = x.get("id")?.as_str()?;
+                        let text = |k: &str| x.get(k).and_then(Value::as_str);
+                        Some(Named {
+                            id: id.to_owned(),
+                            name: text("nome").unwrap_or(id).to_owned(),
+                            group: text("grupo").unwrap_or("").to_owned(),
+                        })
+                    })
+                    .collect()
+            })
+            .unwrap_or_default()
+    }
 
     fn tables(document: &Document) -> Option<Loaded> {
         let d = |id: &str| data(document, id);
@@ -72,43 +106,69 @@ mod browser {
             .ok()?,
         );
         let attributes = raw("ficha-atributos")?;
-        let attr_names = attributes
-            .as_array()
-            .map(|a| {
-                a.iter()
-                    .filter_map(|x| {
-                        let id = x.get("id")?.as_str()?;
-                        let name = x.get("nome").and_then(Value::as_str).unwrap_or(id);
-                        Some((id.to_owned(), name.to_owned()))
-                    })
-                    .collect()
-            })
-            .unwrap_or_default();
+        let virtues = raw("ficha-virtudes")?;
         let t = EditorTables::new(
             sheet,
             EditorCatalogs {
                 attributes: &attributes,
                 skills: &raw("ficha-habilidades")?,
                 secondary: &raw("ficha-secundarias")?,
-                virtues: &raw("ficha-virtudes")?,
+                virtues: &virtues,
                 backgrounds: &raw("ficha-antecedentes")?,
                 techniques: centelha_data::parse_techniques(&d("ficha-tecnicas")).ok()?,
                 arts: centelha_data::parse_arts(&d("ficha-artes")).ok()?,
                 effects: centelha_data::parse_effects(&d("ficha-efeitos")).ok()?,
             },
         );
-        Some((t, attr_names))
+        Some((t, named(&attributes), named(&virtues)))
     }
 
-    /// `novoUid`: `'p' + aleatório em base 36 + o fim do relógio`.
+    /// Um número em base 36, como o `toString(36)` do navegador.
+    fn base36(n: f64) -> String {
+        js_sys::Number::from(n)
+            .to_string_with_radix(36)
+            .ok()
+            .and_then(|s| s.as_string())
+            .unwrap_or_default()
+    }
+
+    /// `novoUid`: `'p' + Math.random().toString(36).slice(2, 9) +
+    /// Date.now().toString(36).slice(-3)`.
     fn new_uid() -> String {
-        js_sys::Function::new_no_args(
-            "return 'p' + Math.random().toString(36).slice(2, 9) + Date.now().toString(36).slice(-3)",
+        let random: String = base36(js_sys::Math::random())
+            .chars()
+            .skip(2)
+            .take(7)
+            .collect();
+        let clock = base36(js_sys::Date::now());
+        let tail: String = clock
+            .chars()
+            .skip(clock.chars().count().saturating_sub(3))
+            .collect();
+        format!("p{random}{tail}")
+    }
+
+    /// O `kind` das bolinhas desta fatia.
+    fn kind_of(kind: &str) -> Option<TraitKind> {
+        Some(match kind {
+            "attr" => TraitKind::Attribute,
+            "virtue" => TraitKind::Virtue,
+            "centelha" => TraitKind::Spark,
+            "willpower" => TraitKind::Willpower,
+            "aparencia" => TraitKind::Appearance,
+            _ => return None,
+        })
+    }
+
+    /// `trow`: o nome à esquerda, as bolinhas à direita.
+    fn trow(name: &str, right: &str) -> String {
+        format!(
+            "<div class=\"trow\"><span class=\"nm\">{name}</span><span class=\"tr-r\">{right}</span></div>"
         )
-        .call0(&JsValue::NULL)
-        .ok()
-        .and_then(|v| v.as_string())
-        .unwrap_or_else(|| "p0".to_owned())
+    }
+
+    fn signed(n: f64) -> String {
+        format!("{}{}", if n >= 0.0 { "+" } else { "" }, num(n))
     }
 
     /// O texto como o `JSON.stringify` do navegador o escreve (números sem
@@ -300,10 +360,10 @@ mod browser {
                         .iter()
                         .map(|(k, v)| {
                             let name = self
-                                .attr_names
+                                .attributes
                                 .iter()
-                                .find(|(id, _)| id == k)
-                                .map_or(k.as_str(), |(_, n)| n.as_str());
+                                .find(|a| &a.id == k)
+                                .map_or(k.as_str(), |a| a.name.as_str());
                             let cap = trait_cap(&self.tables, &sheet, "attr", Some(k));
                             format!(
                                 "{}{} {name} <small>(máx {})</small>",
@@ -359,11 +419,317 @@ mod browser {
             }
         }
 
+        /// `dotsHTML`: as bolinhas de uma trilha, de 1 a `max`. O teto e o
+        /// piso são os do motor (o piso do Atributo já com o ponto da Raça).
+        fn dots_html(&self, sheet: &Value, kind_name: &str, key: &str, max: u32) -> String {
+            let Some(kind) = kind_of(kind_name) else {
+                return String::new();
+            };
+            let cap = trait_cap(&self.tables, sheet, kind_name, Some(key));
+            let floor = trait_floor(&self.tables, sheet, kind, key);
+            let value = trait_value(sheet, kind, key);
+            let mut h = format!(
+                "<span class=\"dots\" data-kind=\"{kind_name}\" data-key=\"{key}\" tabindex=\"0\" role=\"slider\" aria-valuemin=\"{}\" aria-valuemax=\"{}\" aria-valuenow=\"{}\" aria-label=\"{} (use as setas)\">",
+                num(floor),
+                num(cap),
+                num(value),
+                key.replace('-', " ")
+            );
+            for d in 1..=max {
+                let d = f64::from(d);
+                let capped = d > cap;
+                let tip = if capped {
+                    " title=\"Limite de criação: ative 'Evolução' na barra de XP para passar daqui\""
+                } else {
+                    ""
+                };
+                let spark = if kind_name == "centelha" {
+                    crate::spark::spark_svg(d <= value)
+                } else {
+                    String::new()
+                };
+                h.push_str(&format!(
+                    "<span class=\"dot{}{}{}\" data-d=\"{}\"{tip}>{spark}</span>",
+                    if d <= value { " on" } else { "" },
+                    if d <= floor { " free" } else { "" },
+                    if capped { " cap" } else { "" },
+                    num(d)
+                ));
+            }
+            h.push_str("</span>");
+            h
+        }
+
+        /// `renderAttrs`: três colunas (Físicos, Sociais, Mentais), cada
+        /// Atributo com as bolinhas de 1 a 7 e o botão de rolar.
+        fn render_attrs(&self) {
+            let sheet = self.sheet.borrow();
+            let html: String = [("fisico", "Físicos"), ("social", "Sociais"), ("mental", "Mentais")]
+                .iter()
+                .map(|(group, title)| {
+                    let rows: String = self
+                        .attributes
+                        .iter()
+                        .filter(|a| a.group == *group)
+                        .map(|a| {
+                            let roll = format!(
+                                "<button class=\"rollv\" data-roll=\"attr:{}\" title=\"Enviar ao rolador\" aria-label=\"Rolar\">🎲</button>",
+                                a.id
+                            );
+                            trow(
+                                &a.name,
+                                &(self.dots_html(&sheet, "attr", &a.id, 7) + &roll),
+                            )
+                        })
+                        .collect();
+                    format!("<div><h3>{title}</h3>{rows}</div>")
+                })
+                .collect();
+            if let Some(e) = self.el("attrs") {
+                e.set_inner_html(&html);
+            }
+        }
+
+        /// O modificador da Aparência com a Raça (`aparenciaMod(apEfetiva)`).
+        fn appearance_text(&self, sheet: &Value) -> String {
+            let level = effective_appearance(
+                &self.tables,
+                sheet,
+                trait_value(sheet, TraitKind::Appearance, "aparencia"),
+            );
+            signed(appearance_mod(
+                self.tables.sheet_tables().rules(),
+                level,
+                None,
+            ))
+        }
+
+        /// `renderPower`: a Centelha, as Virtudes, a Vontade e a Aparência.
+        fn render_power(&self) {
+            let sheet = self.sheet.borrow();
+            let mut h = trow(
+                "<b>Centelha</b> <small>(0\u{2013}6)</small>",
+                &self.dots_html(&sheet, "centelha", "centelha", 6),
+            );
+            h.push_str("<h3>Virtudes</h3>");
+            for v in &self.virtues {
+                h.push_str(&trow(&v.name, &self.dots_html(&sheet, "virtue", &v.id, 6)));
+            }
+            h.push_str("<h3>Força de Vontade <small>(0\u{2013}12 \u{b7} piso 0 \u{b7} \u{d7}2)</small></h3>");
+            h.push_str(&trow(
+                "Vontade",
+                &self.dots_html(&sheet, "willpower", "willpower", 12),
+            ));
+            h.push_str(
+                "<h3>Aparência <small>(0\u{2013}12 \u{b7} piso 0 \u{b7} \u{d7}2)</small></h3>",
+            );
+            h.push_str(&trow(
+                &format!(
+                    "Aparência <span class=\"apmod\" title=\"Bônus/Penalidade na jogada social alinhada\">{}</span>",
+                    self.appearance_text(&sheet)
+                ),
+                &self.dots_html(&sheet, "aparencia", "aparencia", 12),
+            ));
+            if let Some(e) = self.el("power") {
+                e.set_inner_html(&h);
+            }
+        }
+
+        /// `refreshDots`: as bolinhas de uma trilha depois da mudança, sem
+        /// redesenhar (o foco do teclado fica onde está).
+        fn refresh_dots(&self, kind_name: &str, key: &str) {
+            let Some(kind) = kind_of(kind_name) else {
+                return;
+            };
+            let Ok(Some(span)) = self.document.query_selector(&format!(
+                ".dots[data-kind=\"{kind_name}\"][data-key=\"{key}\"]"
+            )) else {
+                return;
+            };
+            let sheet = self.sheet.borrow();
+            let floor = trait_floor(&self.tables, &sheet, kind, key);
+            let value = trait_value(&sheet, kind, key);
+            let _ = span.set_attribute("aria-valuenow", &num(value));
+            let Ok(dots) = span.query_selector_all(".dot") else {
+                return;
+            };
+            for i in 0..dots.length() {
+                let Some(dot) = dots.item(i).and_then(|n| n.dyn_into::<Element>().ok()) else {
+                    continue;
+                };
+                let d: f64 = dot
+                    .get_attribute("data-d")
+                    .and_then(|v| v.parse().ok())
+                    .unwrap_or(0.0);
+                let lit = d <= value;
+                let list = dot.class_list();
+                let _ = list.toggle_with_force("on", lit);
+                let _ = list.toggle_with_force("free", d <= floor);
+                // A faísca acesa e a apagada são markup diferente (o SMIL não
+                // se desliga por CSS).
+                if kind_name == "centelha" {
+                    let unlit = dot
+                        .query_selector("svg")
+                        .ok()
+                        .flatten()
+                        .is_some_and(|svg| svg.class_list().contains("apagada"));
+                    if unlit == lit {
+                        dot.set_inner_html(&crate::spark::spark_svg(lit));
+                    }
+                }
+            }
+        }
+
+        /// `renderDerived`: os números do motor, sem o balão de conta.
+        fn render_derived(&self) {
+            let sheet = self.sheet.borrow();
+            let t = self.tables.sheet_tables();
+            let n = sheet_numbers(t, &sheet);
+            let row = |label: &str, value: &str, extra: bool| {
+                format!(
+                    "<div class=\"derv{}\"><span class=\"dl\">{label}</span><span class=\"dv\">{value}</span></div>",
+                    if extra { " derv-extra" } else { "" }
+                )
+            };
+            let soak = format!(
+                "{} / {} / {}{}",
+                num(n.soak.impact),
+                num(n.soak.cut),
+                num(n.soak.pierce),
+                if n.armor.pierce_level != 0.0 {
+                    format!(" \u{b7} Nível {}", num(n.armor.pierce_level))
+                } else {
+                    String::new()
+                }
+            );
+            let attr = |k: &str| trait_value(&sheet, TraitKind::Attribute, k);
+            let skill = |k: &str| trait_value(&sheet, TraitKind::Skill, k);
+            let spark = trait_value(&sheet, TraitKind::Spark, "centelha");
+            let swimming = trait_value(&sheet, TraitKind::Secondary, "natacao");
+            let fraction = t
+                .ancestry_of(sheet.get("raca").unwrap_or(&Value::Null))
+                .and_then(|a| a.movement_fraction)
+                .unwrap_or(1.0);
+            let dz = movement(
+                t,
+                |k| match k {
+                    "forca" => Some(attr("forca")),
+                    "destreza" => Some(attr("destreza")),
+                    "vigor" => Some(attr("vigor")),
+                    "atletismo" => Some(skill("atletismo")),
+                    "centelha" => Some(spark),
+                    "natacao" => Some(swimming),
+                    _ => None,
+                },
+                fraction,
+            );
+            // A penalidade física: a das armaduras vestidas e a dos escudos.
+            let m = penalized_movement(&dz, n.armor.penalty + n.hands.penalty);
+            let mut html = String::new();
+            for (label, value, extra) in [
+                ("Pontos de Vida", num(n.hp), false),
+                ("Defesa (Esquiva)", num(n.dodge), false),
+                ("Defesa (Bloqueio)", num(n.block), false),
+                ("Defesa Social", num(n.social_defense), false),
+                ("Defesa Mental", num(n.mental_defense), false),
+                ("Absorção Imp/Cor/Perf", soak, false),
+                ("Energia", num(n.energy), true),
+                ("Mana", num(n.mana), true),
+                ("Iniciativa", n.initiative.text.clone(), true),
+                (
+                    "Desloc. de Batalha",
+                    format!("{} m/Tick", num(m.battle)),
+                    true,
+                ),
+                ("Vel. de Arranque", format!("{} m/s", num(m.dash)), true),
+                ("Vel. de Corrida", format!("{} m/s", num(m.run)), true),
+                ("Vel. de Natação", format!("{} m/s", num(m.swim)), true),
+                (
+                    "Salto Vertical",
+                    format!("{} cm", num(m.vertical_jump)),
+                    true,
+                ),
+                (
+                    "Salto Horiz. Parado",
+                    format!("{} m", num(m.standing_jump)),
+                    true,
+                ),
+                (
+                    "Salto Horiz. Correndo",
+                    format!("{} m", num(m.running_jump)),
+                    true,
+                ),
+            ] {
+                html.push_str(&row(label, &value, extra));
+            }
+            if let Some(e) = self.el("derived") {
+                e.set_inner_html(&html);
+            }
+        }
+
+        /// `applyDerivCol`: os Derivados contraídos (`derivCol`, guardado na
+        /// ficha) mostram só a primeira parte.
+        fn apply_deriv_col(&self) {
+            let collapsed = self
+                .sheet
+                .borrow()
+                .get("derivCol")
+                .is_some_and(|v| v.as_bool().unwrap_or(!v.is_null()));
+            if let Some(e) = self.el("derived") {
+                let _ = e.class_list().toggle_with_force("collapsed", collapsed);
+            }
+            if let Some(e) = self.el("deriv-toggle") {
+                e.set_text_content(Some(if collapsed { "Expandir" } else { "Contrair" }));
+            }
+        }
+
+        /// `recompute`: o XP, os Derivados e guardar.
+        fn recompute(&self) {
+            self.render_xp();
+            self.render_derived();
+            self.save();
+        }
+
+        /// Depois da mudança de uma trilha: as bolinhas, o modificador da
+        /// Aparência e o resto.
+        fn changed(&self, kind_name: &str, key: &str) {
+            self.refresh_dots(kind_name, key);
+            if kind_name == "aparencia"
+                && let Ok(Some(e)) = self.document.query_selector(".apmod")
+            {
+                let text = self.appearance_text(&self.sheet.borrow());
+                e.set_text_content(Some(&text));
+            }
+            self.recompute();
+        }
+
+        /// O botão de rolar: o valor do Atributo vai ao rolador da ficha, e a
+        /// tela rola até ele.
+        fn roll(&self, key: &str) {
+            let value = trait_value(&self.sheet.borrow(), TraitKind::Attribute, key);
+            if let Ok(Some(inp)) = self.document.query_selector("[data-rd=\"atr\"]")
+                && let Ok(inp) = inp.dyn_into::<HtmlInputElement>()
+            {
+                inp.set_value(&num(value));
+                if let Ok(ev) = web_sys::Event::new("input") {
+                    let _ = inp.dispatch_event(&ev);
+                }
+            }
+            if let Ok(Some(r)) = self.document.query_selector(".rolador") {
+                let options = web_sys::ScrollIntoViewOptions::new();
+                options.set_behavior(web_sys::ScrollBehavior::Smooth);
+                options.set_block(web_sys::ScrollLogicalPosition::Center);
+                r.scroll_into_view_with_scroll_into_view_options(&options);
+            }
+        }
+
         fn render_all(&self) {
             self.sync_inputs();
             self.render_race();
-            self.render_xp();
-            self.save();
+            self.render_attrs();
+            self.render_power();
+            self.recompute();
+            self.apply_deriv_col();
         }
     }
 
@@ -430,7 +796,39 @@ mod browser {
             }
             d.remove();
         });
+        close_on_backdrop(&dlg);
         let _ = dlg.show_modal();
+        // O foco no primeiro botão do pé (o Cancelar, quando há), como o
+        // `montar` do site atual.
+        if let Ok(Some(b)) = dlg.query_selector(".ui-dlg-ok, .ui-dlg-cancelar")
+            && let Ok(b) = b.dyn_into::<HtmlElement>()
+        {
+            let _ = b.focus();
+        }
+    }
+
+    /// `fecharNoFundo`: o clique no fundo fecha o diálogo, se o botão também
+    /// desceu no fundo (arrastar uma seleção de dentro para fora não fecha).
+    fn close_on_backdrop(dlg: &web_sys::HtmlDialogElement) {
+        let down = Rc::new(RefCell::new(false));
+        let d = dlg.clone();
+        let flag = down.clone();
+        listen(dlg, "pointerdown", move |ev| {
+            *flag.borrow_mut() = ev.target().is_some_and(|t| {
+                t.dyn_ref::<web_sys::Node>()
+                    .is_some_and(|n| n.is_same_node(Some(&d)))
+            });
+        });
+        let d = dlg.clone();
+        listen(dlg, "click", move |ev| {
+            let on_dialog = ev.target().is_some_and(|t| {
+                t.dyn_ref::<web_sys::Node>()
+                    .is_some_and(|n| n.is_same_node(Some(&d)))
+            });
+            if on_dialog && *down.borrow() {
+                d.close();
+            }
+        });
     }
 
     /// O aviso do piso racial (`uiPainel`), uma vez, depois de desenhar.
@@ -465,7 +863,13 @@ mod browser {
         }
         let d = dlg.clone();
         listen(&dlg, "close", move |_| d.remove());
+        close_on_backdrop(&dlg);
         let _ = dlg.show_modal();
+        if let Ok(Some(x)) = dlg.query_selector(".ui-dlg-x")
+            && let Ok(x) = x.dyn_into::<HtmlElement>()
+        {
+            let _ = x.focus();
+        }
     }
 
     /// O nome do arquivo exportado (`slug(nome)`).
@@ -506,14 +910,15 @@ mod browser {
         if document.get_element_by_id("ficha-regras").is_none() {
             return;
         }
-        let Some((tables, attr_names)) = tables(&document) else {
+        let Some((tables, attributes, virtues)) = tables(&document) else {
             web_sys::console::error_1(&"Ficha: os catálogos não abriram.".into());
             return;
         };
         let ed = Rc::new(Editor {
             document: document.clone(),
             tables,
-            attr_names,
+            attributes,
+            virtues,
             sheet: RefCell::new(Value::Null),
             mass_chosen: RefCell::new(false),
         });
@@ -550,7 +955,86 @@ mod browser {
             let input = b.clone().unchecked_into::<HtmlInputElement>();
             listen(&b, "input", move |_| {
                 set_budget(&mut e.sheet.borrow_mut(), &input.value());
-                e.render_xp();
+                e.recompute();
+            });
+        }
+
+        // As bolinhas (o clique e as setas) e o botão de rolar, delegados
+        // como no site atual.
+        {
+            let e = ed.clone();
+            listen(&document, "click", move |ev| {
+                let Some(t) = ev.target().and_then(|t| t.dyn_into::<Element>().ok()) else {
+                    return;
+                };
+                if let Ok(Some(dot)) = t.closest(".dots .dot") {
+                    if dot.class_list().contains("cap") {
+                        return;
+                    }
+                    let Some(span) = dot.parent_element() else {
+                        return;
+                    };
+                    let kind_name = span.get_attribute("data-kind").unwrap_or_default();
+                    let key = span.get_attribute("data-key").unwrap_or_default();
+                    let d: f64 = dot
+                        .get_attribute("data-d")
+                        .and_then(|v| v.parse().ok())
+                        .unwrap_or(0.0);
+                    if let Some(kind) = kind_of(&kind_name) {
+                        click_dot(&e.tables, &mut e.sheet.borrow_mut(), kind, &key, d);
+                        e.changed(&kind_name, &key);
+                    }
+                    return;
+                }
+                if let Ok(Some(b)) = t.closest(".rollv") {
+                    let roll = b.get_attribute("data-roll").unwrap_or_default();
+                    if let Some(key) = roll.strip_prefix("attr:") {
+                        e.roll(key);
+                    }
+                }
+            });
+        }
+        {
+            let e = ed.clone();
+            listen(&document, "keydown", move |ev| {
+                let Some(t) = ev.target().and_then(|t| t.dyn_into::<Element>().ok()) else {
+                    return;
+                };
+                let Ok(Some(span)) = t.closest(".dots") else {
+                    return;
+                };
+                let key_name = ev
+                    .dyn_ref::<web_sys::KeyboardEvent>()
+                    .map(|k| k.key())
+                    .unwrap_or_default();
+                let delta = match key_name.as_str() {
+                    "ArrowRight" | "ArrowUp" => 1.0,
+                    "ArrowLeft" | "ArrowDown" => -1.0,
+                    _ => return,
+                };
+                let kind_name = span.get_attribute("data-kind").unwrap_or_default();
+                let key = span.get_attribute("data-key").unwrap_or_default();
+                let Some(kind) = kind_of(&kind_name) else {
+                    return;
+                };
+                ev.prevent_default();
+                step_trait(&e.tables, &mut e.sheet.borrow_mut(), kind, &key, delta);
+                e.changed(&kind_name, &key);
+            });
+        }
+        if let Some(b) = ed.el("deriv-toggle") {
+            let e = ed.clone();
+            listen(&b, "click", move |_| {
+                {
+                    let mut sheet = e.sheet.borrow_mut();
+                    let collapsed = sheet
+                        .get("derivCol")
+                        .is_some_and(|v| v.as_bool().unwrap_or(!v.is_null()));
+                    if let Some(o) = sheet.as_object_mut() {
+                        o.insert("derivCol".to_owned(), Value::Bool(!collapsed));
+                    }
+                }
+                e.apply_deriv_col();
                 e.save();
             });
         }
@@ -565,9 +1049,10 @@ mod browser {
                     &select.value(),
                     chosen,
                 );
+                e.render_attrs();
+                e.render_power();
                 e.render_race();
-                e.render_xp();
-                e.save();
+                e.recompute();
             });
         }
 
