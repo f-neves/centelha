@@ -247,7 +247,7 @@ pub struct RefEntry {
 }
 
 /// `short`: até 170 caracteres, com reticências.
-fn short(s: &str) -> String {
+pub(super) fn short(s: &str) -> String {
     if s.chars().count() > 170 {
         let cut: String = s.chars().take(169).collect();
         format!("{cut}\u{2026}")

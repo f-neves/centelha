@@ -364,17 +364,17 @@ mod browser {
         }
     }
 
-    /// Realça no texto os termos fixados.
+    /// Realça no texto o que está fixado: os termos marcados, os links e os
+    /// nós da árvore, pela entidade de cada um (o `markPinned` do site atual).
     fn mark_pinned(document: &Document, keys: &[String]) {
-        let Ok(refs) = document.query_selector_all("main .ref[data-ref]") else {
+        let Ok(found) = document.query_selector_all("main a[href], main .ref, main .arv-node")
+        else {
             return;
         };
-        for i in 0..refs.length() {
-            if let Some(el) = refs.item(i).and_then(|n| n.dyn_into::<Element>().ok()) {
-                let key = format!("termo:{}", el.get_attribute("data-ref").unwrap_or_default());
-                let _ = el
-                    .class_list()
-                    .toggle_with_force("ref-pinned", keys.contains(&key));
+        for i in 0..found.length() {
+            if let Some(el) = found.item(i).and_then(|n| n.dyn_into::<Element>().ok()) {
+                let on = crate::cards::pinned_key(&el).is_some_and(|k| keys.contains(&k));
+                let _ = el.class_list().toggle_with_force("ref-pinned", on);
             }
         }
     }
