@@ -10,9 +10,9 @@
     },
     {
       "arquivo": "pkg/centelha_ficha_bg.wasm",
-      "base": 419384,
-      "teto": 427772,
-      "motivo": "o WebAssembly da ficha (ADR 0006, item 4), que só a página ficha/ baixa: 419.384 B no main 6a11a97 mais 2%"
+      "base": 454852,
+      "teto": 463949,
+      "motivo": "o WebAssembly da ficha (ADR 0006, item 4), que só a página ficha/ baixa: 454.852 B na fatia 2 da ficha (tarefa 022) mais 2%. A fatia 2 trouxe os Derivados, e com eles o sheet_numbers do motor (armas, escudos e armaduras da mão em uso), o deslocamento e a curva da Aparência: +33.935 B sobre os 420.917 B do main 263e76e (8,1%)"
     }
   ]
 }
