@@ -22,14 +22,16 @@
 //!   de até dois caracteres (sem os espaços das pontas);
 //! - o texto dentro de um link, quando o pai direto não é o `a` (um `strong`
 //!   ou `span` dentro dele), é marcado como no site atual, mas com
-//!   `<span class="ref" tabindex="0">`: um `<a>` dentro de outro não existe em
-//!   HTML. O cartão e o diálogo tratam o `.ref` pela classe (`crate::cards`),
-//!   e o clique na palavra abre o diálogo em vez de seguir o link.
+//!   `<span class="ref" role="button" tabindex="0">`: um `<a>` dentro de outro
+//!   não existe em HTML. O cartão e o diálogo tratam o `.ref` pela classe
+//!   (`crate::cards`): o clique na palavra, o Enter e o Espaço abrem o diálogo
+//!   em vez de seguir o link.
 //!
 //! Duas diferenças de propósito:
-//! - o texto dos diagramas (dentro de `<svg>`) não é marcado. No site atual o
-//!   link entra dentro do `<tspan>` do desenho, onde o navegador não o
-//!   desenha, e o rótulo some;
+//! - o texto do desenho num `<svg>` (`text`, `tspan`) não é marcado. No site
+//!   atual o link entra dentro do `<tspan>`, onde o navegador não o desenha, e
+//!   o rótulo some. Os rótulos em HTML do `<foreignObject>` (os dos
+//!   fluxogramas) aparecem na tela e são marcados, como no site atual;
 //! - os cabeçalhos que ordenam a tabela não são marcados. Ali o cabeçalho vira
 //!   um botão (`crate::tables`: em tabela com corpo e duas colunas ou mais,
 //!   toda coluna menos a última), e um link dentro dele seria um controle
@@ -112,6 +114,10 @@ struct Element {
     skip_inside: bool,
     /// Um `<a>`: a marca de dentro sai como `<span class="ref">`.
     link: bool,
+    /// `<svg>` e `<foreignObject>`: no desenho só o HTML do `foreignObject`
+    /// é marcado.
+    svg: bool,
+    foreign: bool,
     uid: usize,
 }
 
@@ -189,8 +195,8 @@ impl<'a> Refs<'a> {
                     }
                     continue;
                 }
-                // `<svg>`, `<script>` e `<style>` passam inteiros, sem marcar.
-                if matches!(name.as_str(), "svg" | "script" | "style") {
+                // `<script>` e `<style>` passam inteiros, sem marcar.
+                if matches!(name.as_str(), "script" | "style") {
                     let close = format!("</{name}");
                     let end = find_ci(rest, &close)
                         .map(|i| i + tag_len(&rest[i..]))
@@ -212,10 +218,14 @@ impl<'a> Refs<'a> {
                     .any(|c| SKIP_CLASSES.contains(&c.as_str()))
                     || sortable.contains(&start);
                 let link = name == "a";
+                let svg = name == "svg";
+                let foreign = name == "foreignobject";
                 stack.push(Element {
                     name,
                     skip_inside,
                     link,
+                    svg,
+                    foreign,
                     uid: next_uid,
                 });
                 next_uid += 1;
@@ -246,8 +256,13 @@ impl<'a> Refs<'a> {
             .last()
             .is_some_and(|p| SKIP.contains(&p.name.as_str()));
         let inside_skip = stack.iter().any(|e| e.skip_inside);
+        // No desenho, só o rótulo em HTML (`foreignObject`) aparece com a marca.
+        let svg_text = stack
+            .iter()
+            .rposition(|e| e.svg)
+            .is_some_and(|s| stack.iter().rposition(|e| e.foreign).is_none_or(|f| f < s));
         let text = decode_entities(raw);
-        if parent_skips || inside_skip || text.trim().chars().count() <= 2 {
+        if parent_skips || inside_skip || svg_text || text.trim().chars().count() <= 2 {
             out.html.push_str(raw);
             return;
         }
@@ -296,7 +311,7 @@ impl<'a> Refs<'a> {
             let matched: String = chars[start..start + len].iter().collect();
             if in_link {
                 out.html.push_str(&format!(
-                    "<span class=\"ref\" tabindex=\"0\" data-ref=\"{}\">{}</span>",
+                    "<span class=\"ref\" role=\"button\" tabindex=\"0\" data-ref=\"{}\">{}</span>",
                     escape_html(&e.id),
                     escape_html(&matched),
                 ));
@@ -588,7 +603,7 @@ mod tests {
         // sai como `<span class="ref">`, sem link dentro de link.
         let m = marked("<p><a href=\"#\"><strong>Pool</strong></a></p>");
         assert!(m.html.contains(
-            "<a href=\"#\"><strong><span class=\"ref\" tabindex=\"0\" data-ref=\"pool\">Pool</span></strong></a>"
+            "<a href=\"#\"><strong><span class=\"ref\" role=\"button\" tabindex=\"0\" data-ref=\"pool\">Pool</span></strong></a>"
         ));
         assert_eq!(m.marks.len(), 1);
         // Com o `a` como pai direto, nada.
@@ -601,7 +616,7 @@ mod tests {
         // seguinte, marca.
         let m =
             marked("<p><a href=\"/x\"><span>a Defesa</span></a> e a Defesa</p><p>Outra Defesa</p>");
-        assert!(m.html.contains("<span class=\"ref\" tabindex=\"0\" data-ref=\"defesa\">Defesa</span></span></a> e a Defesa</p>"));
+        assert!(m.html.contains("<span class=\"ref\" role=\"button\" tabindex=\"0\" data-ref=\"defesa\">Defesa</span></span></a> e a Defesa</p>"));
         assert_eq!(m.marks.len(), 2);
         assert!(m.html.contains("<p>Outra <a class=\"ref\""));
     }
@@ -631,8 +646,23 @@ mod tests {
 
     #[test]
     fn svg_text_and_short_text_are_left_alone() {
-        let m = marked("<figure><svg><text>Pool</text></svg></figure><p>Po</p>");
+        let m = marked("<figure><svg><style>.x{}</style><text>Pool</text></svg></figure><p>Po</p>");
         assert!(m.marks.is_empty());
+    }
+
+    #[test]
+    fn the_html_label_of_a_diagram_is_marked() {
+        // O rótulo do fluxograma (`foreignObject`) aparece na tela; o
+        // `<text>` do mesmo desenho, não.
+        let m = marked(
+            "<svg><g><text>Pool</text><foreignObject width=\"9\"><div><span class=\"nodeLabel\"><p>a Defesa</p></span></div></foreignObject><path d=\"M0\"/><text>Pool</text></g></svg>",
+        );
+        assert_eq!(m.marks.len(), 1);
+        assert!(m.html.contains("<p>a <a class=\"ref\""));
+        assert!(
+            m.html
+                .contains("</foreignObject><path d=\"M0\"/><text>Pool</text>")
+        );
     }
 
     #[test]

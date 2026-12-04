@@ -154,6 +154,19 @@ mod browser {
                 c.hide();
                 return;
             }
+            // A marca dentro de um link é um `<span role="button">`: o Enter e
+            // o Espaço nela fazem o que o clique faz (abrem o diálogo), como o
+            // `<a>` aninhado do site atual.
+            if matches!(e.key().as_str(), "Enter" | " ")
+                && let Some(el) = e.target().and_then(|t| t.dyn_into::<Element>().ok())
+                && el.matches("main .ref:not([href])").unwrap_or(false)
+                && let Some(i) = c.item_for_click(&el)
+            {
+                e.prevent_default();
+                c.hide();
+                c.open_modal(i);
+                return;
+            }
             let typing = c
                 .document
                 .active_element()
