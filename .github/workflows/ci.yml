@@ -332,6 +332,9 @@ jobs:
   prova2:
     name: Prova 2 (${{ matrix.modo }}, parte ${{ matrix.parte }} de 2)
     needs: site
+    # O Site depende do Plano, que fica pulado com a chave desligada: sem esta
+    # condição, o GitHub pula também quem depende do Site.
+    if: ${{ !cancelled() && needs.site.result == 'success' }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     strategy:
@@ -371,6 +374,9 @@ jobs:
   capturas:
     name: Capturas
     needs: site
+    # O Site depende do Plano, que fica pulado com a chave desligada: sem esta
+    # condição, o GitHub pula também quem depende do Site.
+    if: ${{ !cancelled() && needs.site.result == 'success' }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
