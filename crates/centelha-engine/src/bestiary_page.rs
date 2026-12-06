@@ -527,7 +527,7 @@ mod tests {
             json!({"centelha": -0.0}),
         ];
         assert_eq!(filter_options(&cards).sparks, [-0.0, 2.5, 3.0, 9.0, 10.0]);
-        assert!(filter_options(&[]).sparks.is_empty());
+        assert_eq!(filter_options(&[]).sparks, Vec::<f64>::new());
     }
 
     #[test]
