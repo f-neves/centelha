@@ -11,10 +11,10 @@
 //! `reorder`, `edit_piece_field`, `reset_piece` e o `mark_hand_use` do
 //! catálogo); aqui ficam o HTML e os eventos.
 //!
-//! Faltas em relação ao site atual, da fatia 10: a foto do jogador, o botão
-//! de ampliar e o de trocar a imagem no quadro, e o enquadramento no painel
-//! de ajuste. O quadro mostra só a arte do sistema (ou fica vazio na peça
-//! personalizada), inteira, sem corte (R31 e R32).
+//! O quadro da peça (a foto do jogador com o enquadramento, ou a arte do
+//! sistema inteira, sem corte, R31 e R32) e o bloco de enquadramento do painel
+//! vêm do `photo.rs`. Falta em relação ao site atual: o envio e a remoção do
+//! arquivo da foto, da fase 3.
 
 // Código novo: o pedantic vale aqui, por cima do `allow` do `sheet_editor`.
 #![deny(clippy::pedantic)]
@@ -663,7 +663,7 @@ impl Editor {
     }
 
     /// `painelMod`: o nome (só da peça personalizada), os campos e o
-    /// "restaurar". Falta (fatia 10): o bloco de enquadramento da foto.
+    /// "restaurar" e, na peça com foto, o bloco de enquadramento.
     fn panel_html(
         &self,
         key: &str,

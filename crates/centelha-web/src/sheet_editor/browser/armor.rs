@@ -8,9 +8,9 @@
 //! `combat_panel_from_catalog`, o ajuste de peça); aqui ficam o HTML, as frases de regra
 //! do Combate (copiadas do site atual) e os eventos.
 //!
-//! Faltas em relação ao site atual: a foto do jogador, o zoom e o
-//! enquadramento (fatia 10), como no arsenal; os Conjuntos escondidos
-//! (`#eq-conj-bloco`) ficam de fora desta fatia.
+//! O quadro da peça e o enquadramento da foto vêm do `photo.rs`, como no
+//! arsenal. Faltas em relação ao site atual: o envio e a remoção do arquivo
+//! da foto (fase 3) e os Conjuntos escondidos (`#eq-conj-bloco`).
 
 // Código novo: o pedantic vale aqui, por cima do `allow` do `sheet_editor`.
 #![deny(clippy::pedantic)]
