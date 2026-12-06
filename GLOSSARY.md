@@ -634,3 +634,13 @@ Nomes de classe e atributo do site atual que ficam por paridade: `bolsa`, `bolsa
 | regras da ficha | `SheetRules` (`parse_sheet_rules`, `sheet_rules_json`) | ramo arcano completo | `ArcaneFull` |
 | Vida pela massa | `hp_by_mass` | escala por Tamanho | `scale_by_size` |
 | peso erguido (criatura) | `creature_lift` | ordenação por inserção / por balde (motor) | `insertion_sort_by`, `stable_sort_by_small_key` |
+
+## Números de força (acréscimo de 06/12, tarefa 060 do Backend)
+
+| Português | Inglês | Português | Inglês |
+|---|---|---|---|
+| números de força | `StrengthNumbers`, `strength_numbers` | velocidade com carga | `speed_under_load` |
+| pesos da tabela de velocidade | `speed_table_weights` | peso mínimo do gráfico | `chart_min_weight` |
+| peso máximo erguido (P) | `max_kg` | ápice do arremesso | `apex` |
+| peso acima da cabeça | `overhead` | teto do arremesso | `cap` |
+| Vel. de Corrida e de Natação sem carga | `run`, `swim` | | |
