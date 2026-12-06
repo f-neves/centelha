@@ -98,7 +98,7 @@ const UNDO_ISLAND_VIEW = `(() => {
   // A ficha escreve a barra de XP, o seletor e a linha da Raça, as bolinhas
   // e os Derivados a partir da ficha guardada: volta ao que o gerador
   // escreveu.
-  for (const [sel, text] of [['#xpSpent', '0'], ['#xpRem', '1500'], ['#xpBreak', ''], ['#raca-info', ''], ['#raca-sel', ''], ['#attrs', ''], ['#power', ''], ['#skills', ''], ['#secondary', ''], ['#artes', ''], ['#efeitos-esp', ''], ['#antecedentes', ''], ['#eq-arsenal', ''], ['#eq-arsenal-add', ''], ['#derived', ''], ['#deriv-toggle', 'Expandir']]) {
+  for (const [sel, text] of [['#xpSpent', '0'], ['#xpRem', '1500'], ['#xpBreak', ''], ['#raca-info', ''], ['#raca-sel', ''], ['#attrs', ''], ['#power', ''], ['#skills', ''], ['#secondary', ''], ['#artes', ''], ['#efeitos-esp', ''], ['#antecedentes', ''], ['#eq-arsenal', ''], ['#eq-arsenal-add', ''], ['#eq-armaduras', ''], ['#eq-armaduras-add', ''], ['#eq-absorcao', ''], ['#combate', ''], ['#derived', ''], ['#deriv-toggle', 'Expandir']]) {
     const e = document.querySelector(sel);
     if (e) { saved.push([e, 'innerHTML', e.innerHTML]); e.innerHTML = text; }
   }
@@ -1600,6 +1600,141 @@ async function checkSheetArsenal(page, read) {
   return problems;
 }
 
+// As armaduras (fatia 8): adicionar pelo catálogo (a do livro e a
+// personalizada), o nome como texto, vestir e despir, o ajuste com a marca
+// de diferença e o restaurar, a ordem pelo teclado, a Absorção combinada e
+// o Combate mudando com a armadura, a arma e o escudo, excluir pela
+// confirmação da página e recarregar.
+async function checkSheetArmor(page, read) {
+  const problems = [];
+  const sleep = (ms) => new Promise((ok) => setTimeout(ok, ms));
+  await page.eval("(() => { history.replaceState(null, '', location.pathname); return true; })()");
+  await reloadAndWait(page);
+  await page.waitFor("!!document.querySelector('[data-arm-add]')", 10000).catch(() => {});
+  const cards = () => page.eval("[...document.querySelectorAll('#eq-armaduras .eq-peca')].map((c) => [c.querySelector('.eq-peca-nome').textContent, c.className, c.querySelector('.eq-vestir').textContent, [...c.querySelectorAll('.eq-n')].map((n) => n.textContent).join(' ')])");
+  const stored = () => page.eval("(JSON.parse(localStorage.getItem('centelha:ficha')).equipamento?.armaduras || []).map((p) => p.base + (p.vestida ? '+' : '-') + (p.nome ? ':' + p.nome : ''))");
+  const abs = () => page.eval("[...document.querySelectorAll('#eq-absorcao .abs-t')].map((t) => t.textContent).join(' | ') + ' | ' + document.querySelector('#eq-absorcao .abs-nota').textContent");
+  const combat = () => page.eval("[...document.querySelectorAll('#combate .cmb')].map((d) => d.textContent)");
+  const add = async (btn, v) => {
+    await click(page, btn);
+    await page.waitFor("!!document.querySelector('dialog.eq-catalogo[open]')", 5000).catch(() => {});
+    await click(page, `dialog.eq-catalogo .ui-dlg-op[data-v="${v}"]`);
+    await page.waitFor("!document.querySelector('dialog.eq-catalogo')", 5000).catch(() => {});
+  };
+  const typeIn = async (sel, text) => {
+    await page.eval(`(() => { const i = document.querySelector('${sel}'); i.focus(); i.select(); return true; })()`);
+    await page.send('Input.insertText', { text });
+    await sleep(80);
+  };
+  const n0 = (await cards()).length;
+  const card = (i) => `#eq-armaduras .eq-peca:nth-of-type(${n0 + i + 1})`;
+  await add('[data-arm-add]', 'couro');
+  let c = await cards();
+  if (c.length !== n0 + 1 || c[n0][0] !== 'Couro endurecido' || !c[n0][1].includes('vestida') || c[n0][2] !== '✓ Vestida') problems.push(`ficha, adicionar o Couro: ${JSON.stringify(c)}`);
+  if (!(await page.eval(`getComputedStyle(document.querySelector('${card(0)} .eq-arte.arte-couro')).backgroundImage.includes('armaduras.webp')`))) problems.push('ficha, a arte do Couro sem a folha armaduras.webp');
+  const a1 = await abs();
+  if (!a1.includes('1 peça vestida')) problems.push(`ficha, a Absorção com o Couro: ${a1}`);
+  if (!(await combat()).includes('Armadura: Couro endurecido.')) problems.push(`ficha, o Combate sem o Couro: ${JSON.stringify(await combat())}`);
+  // A personalizada nasce com o ajuste aberto; o nome entra como texto.
+  await add('[data-arm-add]', 'c');
+  const opened = await page.eval(`!document.querySelector('${card(1)} .eq-mod').hidden`);
+  await typeIn(`${card(1)} input[data-arm-nome]`, '<b>Gib</b> & cia');
+  await typeIn(`${card(1)} input[data-eqm$=":corte"]`, '9');
+  const focusKept = await page.eval(`document.activeElement === document.querySelector('${card(1)} input[data-eqm$=":corte"]')`);
+  c = await cards();
+  const a2 = await abs();
+  if (!opened || c[n0 + 1][0] !== '<b>Gib</b> & cia' || !focusKept || !a2.includes('Corte9') || !a2.includes('2 peças vestidas')) problems.push(`ficha, a armadura personalizada: aberta ${opened}, ${JSON.stringify(c[n0 + 1])}, foco ${focusKept}, ${a2}`);
+  if (await page.eval("!!document.querySelector('#eq-armaduras .eq-peca-nome b, #combate b b')")) problems.push('ficha, o nome da armadura entrou como HTML');
+  // Despir a personalizada: a Absorção volta à do Couro.
+  await click(page, `${card(1)} [data-arm-vestir]`);
+  c = await cards();
+  if (c[n0 + 1][1].includes('vestida') || c[n0 + 1][2] !== 'Vestir' || (await abs()) !== a1) problems.push(`ficha, despir: ${JSON.stringify(c[n0 + 1])}, ${await abs()}`);
+  // O ajuste do Couro: Impacto 9 marca a diferença; restaurar desfaz.
+  await click(page, `${card(0)} [data-eqm-tog]`);
+  await typeIn(`${card(0)} input[data-eqm$=":impacto"]`, '9');
+  const adj = await page.eval(`[document.querySelector('${card(0)}').classList.contains('ajustado'), document.querySelector('${card(0)} input[data-eqm$=":impacto"]').closest('.eqm-c').classList.contains('dif'), document.querySelector('${card(0)} .eq-n').textContent]`);
+  const a3 = await abs();
+  await click(page, `${card(0)} [data-eqm-reset]`);
+  const reset = await page.eval(`[document.querySelector('${card(0)}').classList.contains('ajustado'), !document.querySelector('${card(0)} .eq-mod').hidden]`);
+  if (adj.join() !== 'true,true,Imp9' || !a3.includes('Impacto9') || reset.join() !== 'false,true' || (await abs()) !== a1) problems.push(`ficha, ajustar o Couro: ${adj.join()}, ${a3}, restaurar ${reset.join()}, ${await abs()}`);
+  // A ordem pelo teclado.
+  await page.eval(`document.querySelector('${card(1)}').focus()`);
+  for (const type of ['keyDown', 'keyUp']) await page.send('Input.dispatchKeyEvent', { type, key: 'ArrowLeft', code: 'ArrowLeft', windowsVirtualKeyCode: 37 });
+  await sleep(80);
+  c = await cards();
+  const st = await stored();
+  if (c[n0][0] !== '<b>Gib</b> & cia' || st[n0] !== 'c-:<b>Gib</b> & cia') problems.push(`ficha, a ordem das armaduras: ${JSON.stringify(c)}, ${st}`);
+  // O Combate com a espada e o escudo.
+  await add('[data-ars-add]', 'a:espada-longa');
+  await click(page, '#eq-arsenal .eq-peca:last-of-type .eq-uso-op:nth-child(2)');
+  await add('[data-ars-add]', 'e:redondo');
+  await click(page, '#eq-arsenal .eq-peca:last-of-type .eq-uso-op:nth-child(3)');
+  const cb = await combat();
+  if (cb[0] !== 'Conjunto em uso: Espada Longa + Hoplon' || !cb[1].startsWith('Ataque: Espada Longa') || !cb.some((l) => l.startsWith('Projétil rápido: você tem escudo hábil')) || !cb.some((l) => l.startsWith('Defesa por Bloqueio'))) problems.push(`ficha, o Combate com espada e escudo: ${JSON.stringify(cb)}`);
+  // Excluir a personalizada: a confirmação da página; cancelar não tira.
+  await click(page, `${card(0)} [data-arm-rm]`);
+  await page.waitFor("!!document.querySelector('dialog.ui-dlg.perigo[open]')", 5000).catch(() => {});
+  const msg = await page.eval("document.querySelector('dialog.ui-dlg.perigo[open] .ui-dlg-msg')?.textContent || ''");
+  await click(page, 'dialog.ui-dlg.perigo[open] .ui-dlg-cancelar');
+  await sleep(100);
+  const kept = (await cards()).length;
+  await click(page, `${card(0)} [data-arm-rm]`);
+  await page.waitFor("!!document.querySelector('dialog.ui-dlg.perigo[open]')", 5000).catch(() => {});
+  await click(page, 'dialog.ui-dlg.perigo[open] .ui-dlg-ok');
+  await sleep(150);
+  c = await cards();
+  if (msg !== 'Descartar <b>Gib</b> & cia?' || kept !== n0 + 2 || c.length !== n0 + 1 || c[n0][0] !== 'Couro endurecido') problems.push(`ficha, excluir a armadura: "${msg}", ${kept}, ${JSON.stringify(c)}`);
+  // Recarregar volta igual.
+  const before = { cards: await cards(), stored: await stored(), abs: await abs(), combat: await combat(), spent: (await read()).spent };
+  await reloadAndWait(page);
+  await page.waitFor(`document.querySelectorAll('#eq-armaduras .eq-peca').length === ${n0 + 1}`, 10000).catch(() => {});
+  const after = { cards: await cards(), stored: await stored(), abs: await abs(), combat: await combat(), spent: (await read()).spent };
+  if (JSON.stringify(before) !== JSON.stringify(after)) problems.push(`ficha, as armaduras ao recarregar: antes ${JSON.stringify(before)}, depois ${JSON.stringify(after)}`);
+  return problems;
+}
+
+// Uma armadura e uma arma empunhada vindas de uma ficha importada (link #p=)
+// com HTML e aspas no nome, na Absorção da armadura, no nome e na descrição
+// da arma: nada nasce como elemento nem como atributo nas armaduras, na
+// Absorção nem no Combate.
+async function checkSheetArmorEvil(page) {
+  const problems = [];
+  const evil = '<img src=x onerror=window.__pwn=1 data-pwn>';
+  const quote = '"><b data-pwn onerror=window.__pwn=1>x</b>';
+  const link = await page.eval(`(() => {
+    const s = JSON.parse(localStorage.getItem('centelha:ficha'));
+    s.equipamento = s.equipamento || {};
+    s.equipamento.armaduras = [{ uid: 'mal2', base: 'couro', vestida: true, nome: ${JSON.stringify(evil)}, item: { origem: 'couro', nome: ${JSON.stringify(quote)}, tipo: 'armadura', tags: [], armadura: { classe: 'leve', soak: { impacto: ${JSON.stringify(quote)}, corte: 2, perfuracao: 1 }, resistPerf: 0, penalidade: 1 } } }];
+    const w = { uid: 'mal3', ref: 'a:espada-longa', item: { origem: 'espada-longa', nome: ${JSON.stringify(evil)}, tipo: 'arma', descricao: ${JSON.stringify(quote)}, tags: [], arma: { classe: 'media', atrib: 'destreza', pericia: 'armas', dado: 1, danoBonus: 0, acerto: 1, defesaArma: 1, maos: 1, ticks: 6, tipoDano: 'corte', pen: 0 } } };
+    s.equipamento.arsenal = [w];
+    s.equipamento.conjuntos = [{ ativo: true, maoHabil: w, maoInabil: { ref: 'nada' } }];
+    return '#p=' + btoa(unescape(encodeURIComponent(JSON.stringify(s))));
+  })()`);
+  await page.eval(`(() => { window.__old = true; location.hash = '${link}'; location.reload(); return true; })()`);
+  for (let i = 0; i < 300; i++) {
+    if (await page.eval("!window.__old && document.documentElement.dataset.islands === 'hydrated'").catch(() => false)) break;
+    await new Promise((ok) => setTimeout(ok, 100));
+  }
+  await page.waitFor("!!document.querySelector('#eq-armaduras [data-arm-peca=\"mal2\"]')", 10000).catch(() => {});
+  await page.eval("(() => { document.querySelectorAll('dialog[open]').forEach((d) => d.close()); document.querySelector('#eq-armaduras [data-arm-peca=\"mal2\"] [data-eqm-tog]')?.click(); return true; })()");
+  await new Promise((ok) => setTimeout(ok, 150));
+  const r = await page.eval(`(() => {
+    const boxes = ['eq-armaduras', 'eq-absorcao', 'combate'].map((id) => document.getElementById(id));
+    const c = document.querySelector('#eq-armaduras [data-arm-peca="mal2"]');
+    if (!c) return null;
+    const cmb = document.getElementById('combate').textContent;
+    return {
+      bad: boxes.reduce((n, b) => n + b.querySelectorAll('img, [data-pwn], [onerror]').length, 0),
+      nome: c.querySelector('.eq-peca-nome').textContent === ${JSON.stringify(evil)},
+      campo: c.querySelector('input[data-eqm="arm:mal2:impacto"]')?.getAttribute('value') === ${JSON.stringify(quote)},
+      combate: cmb.includes('Ataque: ' + ${JSON.stringify(evil)}) && cmb.includes(${JSON.stringify(quote)}) && cmb.includes('Armadura: ' + ${JSON.stringify(evil)}),
+      pwn: !!window.__pwn,
+    };
+  })()`);
+  if (!r || r.bad || !r.nome || !r.campo || !r.combate || r.pwn) problems.push(`ficha, armadura e arma com texto malicioso: ${JSON.stringify(r)}`);
+  return problems;
+}
+
 // Uma peça de catálogo cujo item guardado traz HTML e aspas no dado e no
 // acerto (ficha importada ou link #p=): nada nasce como elemento nem como
 // atributo em #eq-arsenal, nem no card nem no painel de ajuste aberto.
@@ -1701,8 +1836,10 @@ async function checkSheet(page) {
   problems.push(...(await checkSheetArts(page, read)));
   problems.push(...(await checkSheetBackgrounds(page, read)));
   problems.push(...(await checkSheetArsenal(page, read)));
+  problems.push(...(await checkSheetArmor(page, read)));
   problems.push(...(await checkSheetFloorNotice(page)));
   problems.push(...(await checkSheetArsenalEvil(page)));
+  problems.push(...(await checkSheetArmorEvil(page)));
   // Pelo link #p=: a ficha do link ganha da guardada.
   const link = await page.eval(`(() => {
     const s = JSON.parse(localStorage.getItem('centelha:ficha'));

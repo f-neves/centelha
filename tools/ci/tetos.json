@@ -10,9 +10,9 @@
     },
     {
       "arquivo": "pkg/centelha_ficha_bg.wasm",
-      "base": 542461,
-      "teto": 545000,
-      "motivo": "o WebAssembly da ficha (ADR 0006, item 4), que só a página ficha/ baixa: 542.461 B na fatia 7 da ficha (tarefa 029); teto de 545.000 B, folga de 0,5%, combinada na revisão da tarefa. A fatia 7 trouxe o arsenal: +38.311 B sobre os 504.150 B da fatia 6 (7,6%). Entram o motor do arsenal e do ajuste de peça (sheet::arsenal, o write_edit_field e o mark_hand_use do equip, item_options_from_catalog), a ilha que monta os cards, o catálogo de adicionar com filtro, o painel de ajuste e o arrasto com o teclado. As opções do catálogo saem do próprio Catalog (PR 143): pedir ao item_options as listas tipadas punha mais 26.777 B dos desserializadores de armas e escudos. A fatia 6 tinha posto +4.055 B (Antecedentes); a fatia 5, +25.687 B (Artes e Efeitos)"
+      "base": 532241,
+      "teto": 538000,
+      "motivo": "o WebAssembly da ficha (ADR 0006, item 4), que só a página ficha/ baixa: 532.241 B na fatia 8 da ficha (tarefa 030), teto de 538.000 B (folga de 1,1%). O teto anterior, 545.000 B, caiu com o PR 150 (sem serde_path_to_error no wasm32: a ficha foi de 541.404 B para 507.685 B no main b9364bb). A fatia 8 trouxe as armaduras, a Absorção combinada e o painel de Combate: +24.556 B sobre o main b9364bb (+63.277 B sem compressão), com o motor de armaduras, Combate e PGR entrando na ilha pela primeira vez (combat_panel_from_catalog, timeline::anatomy, os modos de dano, armor_bags) e a ilha que monta os cards, a Absorção e o Combate. O Combate lê as armas do Catalog (PR 152): o catálogo tipado de armas não entra no pacote. A fatia 7 tinha posto +38.311 B (o arsenal)"
     }
   ]
 }
