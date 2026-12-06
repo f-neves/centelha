@@ -289,6 +289,10 @@ pub fn size_from_label(label: Option<&str>) -> Size {
 /// `modificadorPorte`: o modificador de acerto pela diferença de Tamanho,
 /// `porteAcerto.reforma.porCategoria` por categoria. Corpo a corpo só o menor
 /// ganha; à distância vale nos dois sentidos.
+#[expect(
+    clippy::cast_precision_loss,
+    reason = "tamanho ou índice de lista pequena (muito abaixo de 2^53): exato em f64"
+)]
 pub fn size_modifier(rules: &Rules, attacker: Size, target: Size, ranged: bool) -> f64 {
     let t = &rules.size_accuracy;
     let (Some(ia), Some(ib)) = (

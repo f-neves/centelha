@@ -263,6 +263,10 @@ pub fn set_trait(t: &EditorTables, sheet: &mut Value, kind: TraitKind, key: &str
 /// `setDot`: o clique na bolinha `d` (de 1 em diante). Clicar no piso ou
 /// abaixo vai ao piso; clicar na bolinha que está acesa desce uma; senão o
 /// valor vira `d`. A bolinha acima do teto (`cap` na tela) não responde.
+#[expect(
+    clippy::float_cmp,
+    reason = "repete o `===` ou `!==` do TypeScript sobre números do JavaScript"
+)]
 pub fn click_dot(t: &EditorTables, sheet: &mut Value, kind: TraitKind, key: &str, d: f64) {
     if d > trait_cap(t, sheet, kind.source_name(), Some(key)) {
         return;
@@ -574,6 +578,10 @@ pub fn remove_specialty(sheet: &mut Value, scope: SpecialtyScope, key: &str, i: 
 
 /// O botão "+ Nova Especialidade": só entra se ainda cabe (menos que metade
 /// do nível).
+#[expect(
+    clippy::cast_precision_loss,
+    reason = "tamanho ou índice de lista pequena (muito abaixo de 2^53): exato em f64"
+)]
 pub fn add_specialty(sheet: &mut Value, scope: SpecialtyScope, key: &str) {
     let cap = (specialty_skill_level(sheet, scope, key) / 2.0).floor();
     let list = spec_list(sheet, scope, key);

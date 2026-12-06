@@ -96,6 +96,10 @@ const PUNCTUATION: &str = "_-,;:!?.'\"()[]{}@*/\\&#%`^+<=>|~$";
 /// A classe e o peso de base de um caractere: espaço (0); pontuação e símbolo
 /// ASCII (1, na ordem de `PUNCTUATION`); os outros símbolos (2, pelo ponto
 /// de código); algarismo (3); letra (4, pela letra de base).
+#[expect(
+    clippy::cast_possible_truncation,
+    reason = "posição dentro da lista fixa de pontuação (poucas dezenas)"
+)]
 pub fn primary_key(c: char) -> (u8, u32) {
     let base = fold(c);
     if base.is_whitespace() {

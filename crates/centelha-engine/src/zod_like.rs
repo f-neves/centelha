@@ -224,6 +224,10 @@ impl Schema {
         st.add("invalid_type", message);
     }
 
+    #[expect(
+        clippy::too_many_lines,
+        reason = "port de função grande do TypeScript: a mesma forma da fonte deixa a paridade legível"
+    )]
     fn parse(&self, data: Option<&Value>, st: &mut State) -> Res {
         match self {
             Schema::Str(checks) => {

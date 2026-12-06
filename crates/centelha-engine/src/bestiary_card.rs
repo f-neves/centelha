@@ -672,6 +672,18 @@ fn damage_sigla(kind: Option<&Value>) -> String {
 }
 
 /// `vistaPublicaCriatura`.
+#[expect(
+    clippy::many_single_char_names,
+    reason = "os nomes de uma letra (a, b, c...) são os da fonte TypeScript, para a paridade ler lado a lado"
+)]
+#[expect(
+    clippy::too_many_lines,
+    reason = "port de função grande do TypeScript: a mesma forma da fonte deixa a paridade legível"
+)]
+#[expect(
+    clippy::float_cmp,
+    reason = "repete o `===` ou `!==` do TypeScript sobre números do JavaScript"
+)]
 fn public_view(t: &CardTables, original: &Value, with_forms: bool) -> Result<View, CardError> {
     let rules = t.rules();
     let form_id = jv::get(original.get("formaPrincipal"), "id").and_then(Value::as_str);
@@ -1288,6 +1300,10 @@ fn public_view(t: &CardTables, original: &Value, with_forms: bool) -> Result<Vie
 
 /// `classeDoAtaque`: a classe de tempo do ataque pelo nome (a arma do
 /// catálogo, as palavras que decidem) ou pela Velocidade.
+#[expect(
+    clippy::float_cmp,
+    reason = "repete o `===` ou `!==` do TypeScript sobre números do JavaScript"
+)]
 fn attack_class(t: &CardTables, id: &str, name: &str, ticks: Option<f64>) -> String {
     if let Some((_, c)) = CLASS_OVERRIDE.iter().find(|(x, _)| *x == id) {
         return (*c).to_owned();
@@ -1406,6 +1422,14 @@ fn justifications(raw: Option<&Value>, form_id: Option<&Value>) -> Map<String, V
 }
 
 /// O `build` de `gen-monsters.mjs`: o card de uma criatura (ou de uma forma).
+#[expect(
+    clippy::too_many_lines,
+    reason = "port de função grande do TypeScript: a mesma forma da fonte deixa a paridade legível"
+)]
+#[expect(
+    clippy::many_single_char_names,
+    reason = "os nomes de uma letra (a, b, c...) são os da fonte TypeScript, para a paridade ler lado a lado"
+)]
 fn build(
     t: &CardTables,
     c: &Map<String, Value>,

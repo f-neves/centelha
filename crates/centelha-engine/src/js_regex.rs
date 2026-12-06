@@ -437,6 +437,10 @@ impl Regex {
         }
     }
 
+    #[expect(
+        clippy::many_single_char_names,
+        reason = "os nomes de uma letra (a, b, c...) são os da fonte TypeScript, para a paridade ler lado a lado"
+    )]
     fn step(
         &self,
         q: &Search,
@@ -459,6 +463,10 @@ impl Regex {
         r
     }
 
+    #[expect(
+        clippy::many_single_char_names,
+        reason = "os nomes de uma letra (a, b, c...) são os da fonte TypeScript, para a paridade ler lado a lado"
+    )]
     fn step_inner(
         &self,
         q: &Search,

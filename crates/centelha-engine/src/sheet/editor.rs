@@ -384,6 +384,15 @@ pub fn attribute_floor(t: &EditorTables, sheet: &Value, key: &str) -> f64 {
 /// (com a Raça, com sinal), `skill`, `skill2`, `virtue`, `centelha`, `ante`,
 /// `anten` (6), `willpower` e `aparencia` (12), e `arte2` (a Arte pela
 /// Centelha, `arcano.tetoNivelArte`). Outro valor dá 6.
+#[expect(
+    clippy::cast_precision_loss,
+    reason = "tamanho ou índice de lista pequena (muito abaixo de 2^53): exato em f64"
+)]
+#[expect(
+    clippy::cast_possible_truncation,
+    clippy::cast_sign_loss,
+    reason = "i é inteiro, não negativo e limitado ao tamanho da tabela (confere acima)"
+)]
 pub fn trait_cap(t: &EditorTables, sheet: &Value, kind: &str, key: Option<&str>) -> f64 {
     if kind == "arte2" {
         let tab: &[f64] = t
@@ -471,6 +480,15 @@ pub fn specialty_cap(skill_level: f64) -> f64 {
 /// `clampSpecs`: as especialidades na forma nomeada (`[{s, v}]`), com o
 /// formato antigo convertido (número solto, lista de nomes por nível) e os
 /// tetos aplicados.
+#[expect(
+    clippy::match_same_arms,
+    reason = "cada braço é um caso da fonte, na ordem dela"
+)]
+#[expect(
+    clippy::cast_possible_truncation,
+    clippy::cast_sign_loss,
+    reason = "cap é não negativo (confere acima) e o `as` trunca a fração como o `slice(0, cap)` do JavaScript"
+)]
 pub fn clamp_specialties(list: &Value, skill_level: f64) -> Vec<Specialty> {
     let cap = specialty_cap(skill_level);
     let mut out: Vec<Specialty> = Vec::new();

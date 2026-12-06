@@ -5,6 +5,11 @@
 
 /// `x >>> 0` do JavaScript (a operação ToUint32): trunca para inteiro e reduz
 /// módulo 2^32. `NaN` e infinitos dão 0.
+#[expect(
+    clippy::cast_possible_truncation,
+    clippy::cast_sign_loss,
+    reason = "r já está em [0, 2^32) pelo `rem_euclid` acima"
+)]
 pub fn to_uint32(x: f64) -> u32 {
     if !x.is_finite() {
         return 0;
@@ -16,6 +21,11 @@ pub fn to_uint32(x: f64) -> u32 {
 
 /// O tamanho que o `Array.from({ length })` dá a um número (`NaN` e negativo
 /// dão 0, a fração cai).
+#[expect(
+    clippy::cast_possible_truncation,
+    clippy::cast_sign_loss,
+    reason = "x é positivo aqui (NaN e menor ou igual a zero saem antes) e o `as` satura em vez de dar a volta"
+)]
 pub fn array_length(x: f64) -> usize {
     if x.is_nan() || x <= 0.0 {
         0
@@ -88,6 +98,10 @@ pub fn log10(x: f64) -> f64 {
 ///   `1e-304` ou acima de `e^709`), onde o arredondamento é o da `libm` (que
 ///   erra o último bit em algumas potências pequenas demais, abaixo de
 ///   `1e-304`).
+#[expect(
+    clippy::float_cmp,
+    reason = "compara com 0 e 1 exatos, como o `Math.pow` da fonte"
+)]
 pub fn pow(a: f64, b: f64) -> f64 {
     if !(a >= f64::MIN_POSITIVE && a.is_finite() && b.is_finite()) || b == 0.0 || a == 1.0 {
         return libm::pow(a, b);
@@ -118,6 +132,19 @@ pub fn pow(a: f64, b: f64) -> f64 {
 /// ou em cima do meio-ponto `m` entre os dois `f64` vizinhos conforme `a^p`
 /// está acima, abaixo ou igual a `m^q`, em inteiros sem limite de tamanho.
 /// No empate, fica o de mantissa par. `None` quando `b` não tem essa forma.
+#[expect(
+    clippy::many_single_char_names,
+    reason = "os nomes de uma letra (a, b, c...) são os da fonte TypeScript, para a paridade ler lado a lado"
+)]
+#[expect(
+    clippy::float_cmp,
+    reason = "confere que `b` é exatamente `p / q` (a doc da função)"
+)]
+#[expect(
+    clippy::cast_possible_truncation,
+    clippy::cast_sign_loss,
+    reason = "p está entre 1 e 64 (confere na mesma expressão)"
+)]
 fn exact_side(a: f64, b: f64, hi: f64, lo: f64) -> Option<f64> {
     if b.is_nan() || b <= 0.0 {
         return None;
@@ -160,6 +187,18 @@ fn exact_side(a: f64, b: f64, hi: f64, lo: f64) -> Option<f64> {
 /// o meio-ponto entre os dois `f64` vizinhos, em ponto fixo de 124 bits
 /// (o `ln(1 + u)` pela série). Quando a diferença fica dentro do erro da
 /// conta (`64 (|b| + 2)` vezes `2^-124`), não dá para decidir, e volta `None`.
+#[expect(
+    clippy::manual_midpoint,
+    reason = "repete o `/ 2` da fonte em ponto fixo, que arredonda para zero; o `midpoint` do inteiro com sinal já arredondou para baixo em outras versões"
+)]
+#[expect(
+    clippy::cast_possible_truncation,
+    reason = "eb é negativo e pequeno (b diferente de zero e |b| até 1024) e |b| cabe com folga em i128"
+)]
+#[expect(
+    clippy::cast_sign_loss,
+    reason = "eb é negativo e pequeno (b diferente de zero e |b| até 1024)"
+)]
 fn near_one_side(a: f64, b: f64, hi: f64, lo: f64) -> Option<f64> {
     if !((a - 1.0).abs() < 1.0 / 1_048_576.0 && b.abs() <= 1024.0 && b != 0.0) {
         return None;
@@ -204,6 +243,14 @@ mod fixed {
     }
 
     /// `(x × y) >> s`, com o produto em 256 bits (truncado na direção do zero).
+    #[expect(
+        clippy::many_single_char_names,
+        reason = "os nomes de uma letra (a, b, c...) são os da fonte TypeScript, para a paridade ler lado a lado"
+    )]
+    #[expect(
+        clippy::cast_possible_wrap,
+        reason = "o resultado fica abaixo de 2^127 no uso deste módulo (ponto fixo de 124 bits vezes uma mantissa de 53 bits); o sinal é tratado à parte"
+    )]
     pub(super) fn mul_shift(x: i128, y: i128, s: u32) -> i128 {
         let neg = (x < 0) != (y < 0);
         let (a, b) = (x.unsigned_abs(), y.unsigned_abs());
@@ -242,6 +289,10 @@ mod fixed {
 
 /// A mantissa inteira e o expoente de um `f64` normal positivo
 /// (`x = m × 2^e`).
+#[expect(
+    clippy::cast_possible_wrap,
+    reason = "o expoente do f64 tem 11 bits (0 a 2047)"
+)]
 fn mantissa(x: f64) -> (u64, i64) {
     let bits = x.to_bits();
     let m = (bits & ((1u64 << 52) - 1)) | (1u64 << 52);
@@ -261,6 +312,10 @@ mod big {
     }
 
     impl Big {
+        #[expect(
+            clippy::cast_possible_truncation,
+            reason = "pega os 32 bits baixos de propósito: os pedaços do inteiro grande são de 32 bits"
+        )]
         pub(super) fn from_u128(mut v: u128, exp: i64) -> Big {
             let mut limbs = Vec::new();
             while v > 0 {
@@ -270,6 +325,10 @@ mod big {
             Big { limbs, exp }
         }
 
+        #[expect(
+            clippy::cast_possible_truncation,
+            reason = "guarda os 32 bits baixos da soma parcial de propósito, e o resto segue no vai-um"
+        )]
         fn mul(&self, o: &Big) -> Big {
             let mut r = vec![0u32; self.limbs.len() + o.limbs.len()];
             for (i, &x) in self.limbs.iter().enumerate() {
@@ -308,6 +367,11 @@ mod big {
         }
 
         /// O mesmo valor com o expoente `e` (menor ou igual ao de agora).
+        #[expect(
+            clippy::cast_possible_truncation,
+            clippy::cast_sign_loss,
+            reason = "e é menor ou igual ao expoente atual (a doc da função), então a diferença não é negativa"
+        )]
         fn at(&self, e: i64) -> Vec<u32> {
             let shift = (self.exp - e) as usize;
             let (words, bits) = (shift / 32, shift % 32);
@@ -331,6 +395,10 @@ mod big {
         }
     }
 
+    #[expect(
+        clippy::many_single_char_names,
+        reason = "os nomes de uma letra (a, b, c...) são os da fonte TypeScript, para a paridade ler lado a lado"
+    )]
     pub(super) fn cmp(a: &Big, b: &Big) -> Ordering {
         let e = a.exp.min(b.exp);
         let (x, y) = (a.at(e), b.at(e));
@@ -361,6 +429,23 @@ fn near_midpoint(hi: f64, lo: f64) -> bool {
 /// `a` cabe em 128 bits: `a = m × 2^e` com `m` ímpar, `a^b = m^b × 2^(e b)`.
 /// O `u128 as f64` arredonda corretamente (par no empate), e a escala por
 /// potência de 2 é exata na faixa normal. `None` fora disso.
+#[expect(
+    clippy::many_single_char_names,
+    reason = "os nomes de uma letra (a, b, c...) são os da fonte TypeScript, para a paridade ler lado a lado"
+)]
+#[expect(
+    clippy::cast_possible_truncation,
+    clippy::cast_sign_loss,
+    reason = "b é inteiro entre 1 e 128 (confere acima)"
+)]
+#[expect(
+    clippy::cast_possible_wrap,
+    reason = "tz é no máximo 52 e n é no máximo 128: cabem em i32"
+)]
+#[expect(
+    clippy::cast_precision_loss,
+    reason = "o `u128 as f64` arredonda para o par como o JavaScript (a doc da função)"
+)]
 fn exact_integer_power(a: f64, b: f64) -> Option<f64> {
     if !((1.0..=128.0).contains(&b) && b.fract() == 0.0) {
         return None;
@@ -440,6 +525,10 @@ mod dd {
 
     /// `e^a`, com `|a.0|` até uns 709: `a = k ln 2 + r`, e a série de Taylor em
     /// `r / 2^8`, elevada ao quadrado oito vezes.
+    #[expect(
+        clippy::cast_possible_truncation,
+        reason = "k é o inteiro mais perto de a / ln 2, com |a| até uns 709: |k| fica em uns 1024"
+    )]
     pub(super) fn exp(a: Dd) -> Dd {
         let k = (a.0 / LN2.0).round();
         let r = add(a, neg(mul_f(LN2, k)));
@@ -471,6 +560,7 @@ mod dd {
 }
 
 /// `Math.max(a, b)`: `NaN` contamina, e `max(-0, 0)` é `0`.
+#[expect(clippy::float_cmp, reason = "repete o `Math.max` do JavaScript")]
 pub fn max(a: f64, b: f64) -> f64 {
     if a.is_nan() || b.is_nan() {
         f64::NAN
@@ -484,6 +574,7 @@ pub fn max(a: f64, b: f64) -> f64 {
 }
 
 /// `Math.min(a, b)`: `NaN` contamina, e `min(-0, 0)` é `-0`.
+#[expect(clippy::float_cmp, reason = "repete o `Math.min` do JavaScript")]
 pub fn min(a: f64, b: f64) -> f64 {
     if a.is_nan() || b.is_nan() {
         f64::NAN
@@ -614,6 +705,10 @@ mod tests {
     /// `s^j` de exatamente 54 bits é um meio-ponto entre dois `f64`, e o
     /// arredondamento correto é o par (o `u128 as f64`).
     #[test]
+    #[expect(
+        clippy::cast_precision_loss,
+        reason = "a < 2^53 é exato e r < 2^54 é arredondado pelo `as f64`, que é o que o teste compara"
+    )]
     fn pow_ties_with_fractional_exponent() {
         let mut n = 0;
         for (root, power, b) in [(2u32, 3u32, 1.5), (4, 5, 1.25), (2, 5, 2.5)] {

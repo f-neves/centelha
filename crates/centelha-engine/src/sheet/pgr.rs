@@ -24,6 +24,10 @@ fn text<'a>(w: &'a Value, k: &str) -> Option<&'a str> {
 /// `nome`, `ticks` e `classe`), pela régua do P/G/R, com a linha do livro por
 /// cima quando houver. A linha do livro vale pela arma citada com a mesma
 /// Velocidade; senão, pela única Velocidade do grupo da classe.
+#[expect(
+    clippy::float_cmp,
+    reason = "repete o `===` ou `!==` do TypeScript sobre números do JavaScript"
+)]
 pub fn sheet_anatomy(rules: &Rules, weapons: &[Weapon], w: &Value) -> Anatomy {
     let ticks = w
         .get("ticks")

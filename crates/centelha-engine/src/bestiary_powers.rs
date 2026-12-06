@@ -133,6 +133,10 @@ fn is_some_of(v: Option<&str>, list: &[&str]) -> bool {
 
 /// `validarPoderes(c, erro)`: os erros das regras de pagamento de cada poder da
 /// criatura (`c` é a fonte já conferida na forma). Os avisos não saem.
+#[expect(
+    clippy::too_many_lines,
+    reason = "port de função grande do TypeScript: a mesma forma da fonte deixa a paridade legível"
+)]
 pub(crate) fn validate_powers(c: &Value, ctx: &mut RefineCtx<'_>) {
     let p = patterns();
     let powers: &[Value] = c

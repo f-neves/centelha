@@ -191,6 +191,10 @@ fn mass_for_math(rules: &Rules, c: &Creature) -> Option<f64> {
 }
 
 /// A faixa de massa das manobras, de 1 a 7.
+#[expect(
+    clippy::cast_precision_loss,
+    reason = "tamanho ou índice de lista pequena (muito abaixo de 2^53): exato em f64"
+)]
 pub fn mass_band(rules: &Rules, kg: f64) -> f64 {
     let cuts = &rules.creature.mass_band.cuts_kg;
     match cuts.iter().position(|c| kg <= *c) {
@@ -318,6 +322,10 @@ pub fn carapace_soak(rules: &Rules, level: f64, profile: Option<CarapaceProfile>
 }
 
 /// O enxame no quadrado cheio.
+#[expect(
+    clippy::cast_precision_loss,
+    reason = "indivíduos por quadrado é um inteiro pequeno do dado (abaixo de 2^53)"
+)]
 fn swarm_state(rules: &Rules, c: &Creature, swarm: &Swarm) -> SwarmState {
     let full = swarm.individuals_per_square as f64;
     let present = full;
@@ -348,6 +356,10 @@ pub(crate) struct WeaponAttack {
 }
 
 /// A arma de outro Tamanho: +N d6 acima do Médio, bônus por categoria abaixo.
+#[expect(
+    clippy::cast_precision_loss,
+    reason = "tamanho ou índice de lista pequena (muito abaixo de 2^53): exato em f64"
+)]
 fn scale_by_size(rules: &Rules, size: Option<Size>) -> (f64, f64) {
     let Some(size) = size.filter(|s| *s != Size::Medium) else {
         return (0.0, 0.0);
@@ -435,6 +447,10 @@ fn bow_strength(rules: &Rules, ranged: bool, mult: f64, strength: f64) -> f64 {
 }
 
 /// O Atributo do projétil natural: o maior entre Vigor, Destreza e Percepção.
+#[expect(
+    clippy::many_single_char_names,
+    reason = "os nomes de uma letra (a, b, c...) são os da fonte TypeScript, para a paridade ler lado a lado"
+)]
 fn natural_projectile_attribute(c: &Creature) -> f64 {
     let a = &c.attributes;
     let (v, d, p) = (a.stamina, a.dexterity, a.perception);
@@ -558,6 +574,10 @@ pub(crate) fn weapon_dice_text(dice: f64, bonus: f64) -> String {
 }
 
 /// O número como texto, como o JavaScript escreve um inteiro (sem `.0`).
+#[expect(
+    clippy::cast_possible_truncation,
+    reason = "x é inteiro e abaixo de 1e15 (confere acima): o `as i64` é exato"
+)]
 fn js_number(x: f64) -> String {
     if x.fract() == 0.0 && x.abs() < 1e15 {
         format!("{}", x as i64)
@@ -569,6 +589,10 @@ fn js_number(x: f64) -> String {
 // ----- a criatura -----
 
 /// Os derivados de uma criatura (o `criatura()` do TypeScript).
+#[expect(
+    clippy::too_many_lines,
+    reason = "port de função grande do TypeScript: a mesma forma da fonte deixa a paridade legível"
+)]
 pub fn derive(t: &Tables, c: &Creature) -> CreatureDerived {
     let rules = &t.rules;
     let at = &c.attributes;

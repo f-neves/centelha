@@ -527,6 +527,14 @@ pub fn hand_set(t: &SheetTables, s: &Value, cj: &Value) -> HandSet {
 }
 
 /// `conjuntoPersonagem` com a Penalidade das armaduras já somada.
+#[expect(
+    clippy::many_single_char_names,
+    reason = "os nomes de uma letra (a, b, c...) são os da fonte TypeScript, para a paridade ler lado a lado"
+)]
+#[expect(
+    clippy::too_many_lines,
+    reason = "port de função grande do TypeScript: a mesma forma da fonte deixa a paridade legível"
+)]
 fn hand_set_with(t: &SheetTables, s: &Value, cj: &Value, armor_penalty: f64) -> HandSet {
     let at = coalesce(get(Some(s), "attrs"), None)
         .cloned()
@@ -699,6 +707,10 @@ fn hand_set_with(t: &SheetTables, s: &Value, cj: &Value, armor_penalty: f64) -> 
 
 /// `massaDoJogador`: a massa escrita no corpo, o peso escrito na identidade,
 /// ou o meio da faixa da Raça.
+#[expect(
+    clippy::manual_midpoint,
+    reason = "repete o `(a + b) / 2` da fonte: o `midpoint` do std trata o estouro de outro jeito, e a paridade é a conta do JavaScript"
+)]
 pub fn player_mass(t: &SheetTables, s: &Value) -> f64 {
     if let Some(Value::Number(n)) = get(get(Some(s), "corpo"), "massa")
         && let Some(x) = n.as_f64()
@@ -727,6 +739,19 @@ pub fn sheet_numbers(t: &SheetTables, sheet: &Value) -> SheetNumbers {
 /// `numerosPersonagem` da ficha já lida (a saída de `for_reading`), sem ler
 /// de novo: para quem recalcula a cada mudança da ficha aberta. Dá o mesmo
 /// que `sheet_numbers` da ficha crua.
+#[expect(
+    clippy::many_single_char_names,
+    reason = "os nomes de uma letra (a, b, c...) são os da fonte TypeScript, para a paridade ler lado a lado"
+)]
+#[expect(
+    clippy::too_many_lines,
+    reason = "port de função grande do TypeScript: a mesma forma da fonte deixa a paridade legível"
+)]
+#[expect(
+    clippy::cast_possible_truncation,
+    clippy::cast_sign_loss,
+    reason = "mana_level é inteiro e não negativo (confere acima) e o `get` recusa o que passar da tabela"
+)]
 pub fn sheet_numbers_read(t: &SheetTables, s: &Value) -> SheetNumbers {
     const MANA_ART_BONUS: [f64; 7] = [0.0, 1.0, 2.0, 3.0, 5.0, 8.0, 12.0];
     let sv = Some(s);
@@ -931,6 +956,14 @@ fn v8_sort(list: &mut [Value], cmp: impl Fn(&Value, &Value) -> f64) {
 
 /// `danoMedioDaExpr`: o dano médio de uma expressão (`2d6 +3`), contando os
 /// dados e o fixo. `None` quando não há nada a contar.
+#[expect(
+    clippy::many_single_char_names,
+    reason = "os nomes de uma letra (a, b, c...) são os da fonte TypeScript, para a paridade ler lado a lado"
+)]
+#[expect(
+    clippy::manual_midpoint,
+    reason = "repete o `(a + b) / 2` da fonte: o `midpoint` do std trata o estouro de outro jeito, e a paridade é a conta do JavaScript"
+)]
 pub fn average_damage_of_expr(expr: &str) -> Option<f64> {
     if expr.is_empty() {
         return None;
@@ -1056,6 +1089,18 @@ pub fn combat_summary(t: &SheetTables, sheet: &Value) -> CombatSummary {
 /// `combatePersonagem` com os números e as armaduras vestidas já contados
 /// (`sheet` é a ficha que o TypeScript recebe, de onde saem o passo, os
 /// Atributos e as Habilidades).
+#[expect(
+    clippy::too_many_lines,
+    reason = "port de função grande do TypeScript: a mesma forma da fonte deixa a paridade legível"
+)]
+#[expect(
+    clippy::many_single_char_names,
+    reason = "os nomes de uma letra (a, b, c...) são os da fonte TypeScript, para a paridade ler lado a lado"
+)]
+#[expect(
+    clippy::manual_midpoint,
+    reason = "repete o `(a + b) / 2` da fonte: o `midpoint` do std trata o estouro de outro jeito, e a paridade é a conta do JavaScript"
+)]
 fn combat_summary_with(
     t: &SheetTables,
     sheet: &Value,
@@ -1201,6 +1246,10 @@ pub fn sheet_summary(t: &SheetTables, sheet: &Value) -> SheetSummary {
 }
 
 /// `resumoFicha` da ficha já lida, sem ler de novo (como `sheet_numbers_read`).
+#[expect(
+    clippy::too_many_lines,
+    reason = "port de função grande do TypeScript: a mesma forma da fonte deixa a paridade legível"
+)]
 pub fn sheet_summary_read(t: &SheetTables, s: &Value) -> SheetSummary {
     let sv = Some(s);
     let attrs = get(sv, "attrs");
