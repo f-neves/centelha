@@ -10,9 +10,9 @@
     },
     {
       "arquivo": "pkg/centelha_ficha_bg.wasm",
-      "base": 532241,
-      "teto": 538000,
-      "motivo": "o WebAssembly da ficha (ADR 0006, item 4), que só a página ficha/ baixa: 532.241 B na fatia 8 da ficha (tarefa 030), teto de 538.000 B (folga de 1,1%). O teto anterior, 545.000 B, caiu com o PR 150 (sem serde_path_to_error no wasm32: a ficha foi de 541.404 B para 507.685 B no main b9364bb). A fatia 8 trouxe as armaduras, a Absorção combinada e o painel de Combate: +24.556 B sobre o main b9364bb (+63.277 B sem compressão), com o motor de armaduras, Combate e PGR entrando na ilha pela primeira vez (combat_panel_from_catalog, timeline::anatomy, os modos de dano, armor_bags) e a ilha que monta os cards, a Absorção e o Combate. O Combate lê as armas do Catalog (PR 152): o catálogo tipado de armas não entra no pacote. A fatia 7 tinha posto +38.311 B (o arsenal)"
+      "base": 555303,
+      "teto": 564000,
+      "motivo": "o WebAssembly da ficha (ADR 0006, item 4), que só a página ficha/ baixa: 555.303 B na fatia 9 da ficha (tarefa 031), teto de 564.000 B (folga de 1,6%). A fatia 9 trouxe as bolsas, a massa do corpo, a seção de Peso, Arremesso e Corrida e os dois gráficos de arremesso e velocidade por peso: +23.592 B sobre o main 5bc3668 (+65 KB sem compressão), quase tudo do próprio conteúdo da seção (o cabeçalho, as duas tabelas, o SVG de 240 pontos com as duas escalas e a leitura pelo ponteiro) e das contas de força do motor (throw_table_weights, a carga, as bolsas); o gráfico já não traz uma segunda cópia da ordenação, e o throw_table_weights deixou a do std (PR do Backend, -2.148 B). Na fatia 8 (tarefa 030) eram 532.241 B, com teto de 538.000 B. O teto anterior, 545.000 B, caiu com o PR 150 (sem serde_path_to_error no wasm32: a ficha foi de 541.404 B para 507.685 B no main b9364bb). A fatia 8 trouxe as armaduras, a Absorção combinada e o painel de Combate: +24.556 B sobre o main b9364bb (+63.277 B sem compressão), com o motor de armaduras, Combate e PGR entrando na ilha pela primeira vez (combat_panel_from_catalog, timeline::anatomy, os modos de dano, armor_bags) e a ilha que monta os cards, a Absorção e o Combate. O Combate lê as armas do Catalog (PR 152): o catálogo tipado de armas não entra no pacote. A fatia 7 tinha posto +38.311 B (o arsenal)"
     }
   ]
 }
