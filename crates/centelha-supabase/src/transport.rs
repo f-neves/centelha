@@ -24,9 +24,10 @@ impl Transport for FetchTransport {
         for (k, v) in &request.headers {
             b = b.header(k, v);
         }
-        let req = match request.body {
-            Some(body) => b.body(body),
-            None => b.build(),
+        let req = match (request.bytes, request.body) {
+            (Some(bytes), _) => b.body(js_sys::Uint8Array::from(bytes.as_slice())),
+            (None, Some(body)) => b.body(body),
+            (None, None) => b.build(),
         }
         .map_err(|e| Error::Transport(e.to_string()))?;
         let r = req
@@ -79,7 +80,9 @@ impl Transport for ReqwestTransport {
         for (k, v) in &request.headers {
             b = b.header(k, v);
         }
-        if let Some(body) = request.body {
+        if let Some(bytes) = request.bytes {
+            b = b.body(bytes);
+        } else if let Some(body) = request.body {
             b = b.body(body);
         }
         let r = b

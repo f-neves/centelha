@@ -39,6 +39,9 @@ pub struct Request {
     pub url: String,
     pub headers: Vec<(String, String)>,
     pub body: Option<String>,
+    /// O corpo em bytes (o envio de um arquivo, `multipart/form-data`). Quando
+    /// existe, vale no lugar de `body`.
+    pub bytes: Option<Vec<u8>>,
 }
 
 impl Request {
@@ -67,6 +70,10 @@ impl fmt::Debug for Request {
             .field(
                 "body",
                 &self.body.as_ref().map(|b| format!("<{} bytes>", b.len())),
+            )
+            .field(
+                "bytes",
+                &self.bytes.as_ref().map(|b| format!("<{} bytes>", b.len())),
             )
             .finish()
     }
@@ -146,6 +153,7 @@ mod tests {
                 ("Accept".into(), "application/json".into()),
             ],
             body: None,
+            bytes: None,
         };
         let shown = format!("{r:?}");
         assert!(

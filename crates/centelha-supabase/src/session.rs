@@ -329,6 +329,7 @@ pub fn refresh_request(config: &Config, refresh_token: &str) -> Request {
         url: format!("{}/auth/v1/token?grant_type=refresh_token", config.url()),
         headers: auth_headers(config, config.anon_key(), true),
         body: Some(js_json(&Value::Object(body))),
+        bytes: None,
     }
 }
 
@@ -339,6 +340,7 @@ pub fn user_request(config: &Config, access_token: &str) -> Request {
         url: format!("{}/auth/v1/user", config.url()),
         headers: auth_headers(config, access_token, false),
         body: None,
+        bytes: None,
     }
 }
 
@@ -349,6 +351,7 @@ pub fn sign_out_request(config: &Config, access_token: &str) -> Request {
         url: format!("{}/auth/v1/logout?scope=global", config.url()),
         headers: auth_headers(config, access_token, true),
         body: None,
+        bytes: None,
     }
 }
 
