@@ -114,9 +114,13 @@ fn the_data_meets_the_preconditions_of_the_row() {
         }
     }
     // quatro pares de criaturas têm o mesmo nome (a fêmea, a forma tardia, a grande e a do
-    // litoral): empatam em tudo no nome, e a ordem de chegada desempata. O `sort_cards`
-    // estável da página também os deixa na ordem em que nasceram, qualquer que seja o
-    // critério e o sentido, então os ranks (que seguem a ordem de chegada) dão a mesma ordem
+    // litoral): empatam no nome e diferem em PV. A regra do Rust é uma só: o par sai sempre
+    // na ordem de chegada (a ordem de nome A a Z em que o gerador passa a lista), qualquer
+    // que seja o critério e o sentido, e isso é determinístico. A página de hoje não faz
+    // igual: ela ordena no lugar a cada troca de critério, e o empate total guarda a ordem
+    // da ordenação anterior (quem ordena por PV e depois por Defesa vê o par na ordem do
+    // PV). Aceito como diferença conhecida; o `sort_cards` do motor, que recebe a lista
+    // sempre na mesma ordem, e os ranks dão a mesma ordem entre si
     assert_eq!(
         repeated,
         [

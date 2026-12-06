@@ -17,9 +17,9 @@ use std::cmp::Ordering;
 use serde_json::Value;
 
 use crate::collate;
+use crate::sheet::value::{to_js_string, to_number, truthy};
 
 mod row;
-use crate::sheet::value::{to_js_string, to_number, truthy};
 pub use row::{CardRanks, CardRow, RankedCard, matches_row, sort_ranked, sort_ranks};
 
 /// A chave do navegador em que a página guarda as criaturas fixadas
