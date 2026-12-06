@@ -21,6 +21,9 @@ pub fn RefCards() -> impl IntoView {
     Effect::new(move |_| browser::start());
 }
 
+/// O diálogo com um conteúdo de fora: o modal do traço da ficha.
+#[cfg(feature = "sheet")]
+pub(crate) use browser::open_payload;
 /// A chave do fixado (`tipo:id`) da entidade de um elemento da página, como
 /// o `entityFor` + `keyOf` do site atual; os marcadores realçam com ela.
 #[cfg(feature = "hydrate")]
@@ -379,10 +382,14 @@ mod browser {
         }
 
         fn open_modal(&self, i: usize) {
+            self.open_item(&self.items[i]);
+        }
+
+        /// O diálogo com o conteúdo de um item.
+        fn open_item(&self, item: &Item) {
             let Some(dialog) = self.dialog() else {
                 return;
             };
-            let item = &self.items[i];
             let mut html = format!(
                 "<div class=\"rm-head\"><span class=\"ref-tipo\">{}</span><b>{}</b></div>",
                 escape(&capitalize(&item.kind)),
@@ -490,6 +497,42 @@ mod browser {
         std::mem::forget(handle);
     }
 
+    /// O diálogo com um conteúdo de fora (o modal do traço da ficha): um
+    /// objeto com `kind`, `name`, `summary`, `levels` e `url`, nas chaves do
+    /// JSON da página.
+    #[cfg(feature = "sheet")]
+    pub(crate) fn open_payload(v: &wasm_bindgen::JsValue) {
+        if let Some(c) = page() {
+            c.open_item(&item_from(v));
+        }
+    }
+
+    /// Um item do JSON da página.
+    fn item_from(v: &wasm_bindgen::JsValue) -> Item {
+        Item {
+            id: field(v, "id"),
+            via: field(v, "via"),
+            kind: field(v, "kind"),
+            name: field(v, "name"),
+            url: field(v, "url"),
+            summary: field(v, "summary"),
+            levels: js_sys::Reflect::get(v, &"levels".into())
+                .ok()
+                .and_then(|n| n.dyn_into::<js_sys::Array>().ok())
+                .map_or_default(|levels| {
+                    levels
+                        .iter()
+                        .map(|l| Level {
+                            number: field(&l, "nivel"),
+                            label: field(&l, "rotulo"),
+                            text: field(&l, "texto"),
+                            conduct: field(&l, "conduta"),
+                        })
+                        .collect()
+                }),
+        }
+    }
+
     /// Os termos do JSON da página.
     fn parse(json: &str) -> Vec<Item> {
         let Ok(value) = js_sys::JSON::parse(json) else {
@@ -498,30 +541,7 @@ mod browser {
         let Ok(list) = value.dyn_into::<js_sys::Array>() else {
             return Vec::new();
         };
-        list.iter()
-            .map(|v| Item {
-                id: field(&v, "id"),
-                via: field(&v, "via"),
-                kind: field(&v, "kind"),
-                name: field(&v, "name"),
-                url: field(&v, "url"),
-                summary: field(&v, "summary"),
-                levels: js_sys::Reflect::get(&v, &"levels".into())
-                    .ok()
-                    .and_then(|n| n.dyn_into::<js_sys::Array>().ok())
-                    .map_or_default(|levels| {
-                        levels
-                            .iter()
-                            .map(|l| Level {
-                                number: field(&l, "nivel"),
-                                label: field(&l, "rotulo"),
-                                text: field(&l, "texto"),
-                                conduct: field(&l, "conduta"),
-                            })
-                            .collect()
-                    }),
-            })
-            .collect()
+        list.iter().map(|v| item_from(&v)).collect()
     }
 
     /// Um campo de texto (ou número, como texto) de um objeto do JSON.
