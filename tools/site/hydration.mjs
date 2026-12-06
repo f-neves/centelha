@@ -98,7 +98,7 @@ const UNDO_ISLAND_VIEW = `(() => {
   // A ficha escreve a barra de XP, o seletor e a linha da Raça, as bolinhas
   // e os Derivados a partir da ficha guardada: volta ao que o gerador
   // escreveu.
-  for (const [sel, text] of [['#xpSpent', '0'], ['#xpRem', '1500'], ['#xpBreak', ''], ['#raca-info', ''], ['#raca-sel', ''], ['#attrs', ''], ['#power', ''], ['#skills', ''], ['#secondary', ''], ['#derived', ''], ['#deriv-toggle', 'Expandir']]) {
+  for (const [sel, text] of [['#xpSpent', '0'], ['#xpRem', '1500'], ['#xpBreak', ''], ['#raca-info', ''], ['#raca-sel', ''], ['#attrs', ''], ['#power', ''], ['#skills', ''], ['#secondary', ''], ['#artes', ''], ['#efeitos-esp', ''], ['#derived', ''], ['#deriv-toggle', 'Expandir']]) {
     const e = document.querySelector(sel);
     if (e) { saved.push([e, 'innerHTML', e.innerHTML]); e.innerHTML = text; }
   }
@@ -1350,6 +1350,68 @@ async function checkSheetTechniques(page, read) {
   return problems;
 }
 
+// As Artes e os Efeitos Especiais (fatia 5): o teto pela Centelha, os
+// níveis impressos, o cartão da Arte, os Efeitos ao alcance, comprar pelo
+// cartão e devolver pela caixinha, o filtro, recolher e recarregar.
+async function checkSheetArts(page, read) {
+  const problems = [];
+  const sleep = (ms) => new Promise((ok) => setTimeout(ok, ms));
+  const art = (id) => page.eval(`(() => { const c = document.querySelector('.arte-nm[data-artepop="${id}"]').closest('.cam'); const d = c.querySelector('.dots'); return { now: d.getAttribute('aria-valuenow'), max: d.getAttribute('aria-valuemax'), print: (c.querySelector('.arte-print')?.textContent || '').slice(0, 40) }; })()`);
+  const head = () => page.eval("(document.querySelector('#efeitos-esp .ef-esp-head')?.textContent || '').replace(/\\s+/g, ' ').trim()");
+  const n = await page.eval("[document.querySelectorAll('#artes > div').length, document.querySelectorAll('#artes .cam').length]");
+  if (n.join() !== '3,24') problems.push(`ficha, Artes (colunas, Artes): ${n.join()}`);
+  // Centelha 1: teto 3.
+  if ((await page.eval("+document.querySelector('.dots[data-key=\"centelha\"]').getAttribute('aria-valuenow')")) !== 1) await click(page, '.dots[data-key="centelha"] .dot[data-d="1"]');
+  let fogo = await art('fogo');
+  if (fogo.max !== '3') problems.push(`ficha, o teto das Artes com Centelha 1: ${JSON.stringify(fogo)}`);
+  if (fogo.now === '0' && !(await page.eval("!!document.querySelector('#efeitos-esp .ef-vazio')"))) problems.push('ficha, os Efeitos sem a mensagem de lista vazia');
+  // Fogo 1: o nível impresso e os Efeitos ao alcance.
+  await click(page, '.dots[data-kind="arte2"][data-key="fogo"] .dot[data-d="1"]');
+  fogo = await art('fogo');
+  const groups = await page.eval("[...document.querySelectorAll('#efeitos-esp .ef-g-head')].map((h) => h.dataset.eftog).join()");
+  if (fogo.now !== '1' || !fogo.print.startsWith('1 · Faísca') || !groups.includes('fogo') || !/ao alcance · nenhum comprado/.test(await head())) problems.push(`ficha, Fogo 1: ${JSON.stringify(fogo)}, grupos ${groups}, ${await head()}`);
+  await click(page, '.dots[data-kind="arte2"][data-key="fogo"] .dot[data-d="4"]');
+  if ((await art('fogo')).now !== '1') problems.push('ficha, a Arte passou do teto');
+  // O cartão da Arte no hover.
+  const r = await stableCenter(page, '.arte-nm[data-artepop="fogo"]');
+  await sleep(250);
+  await page.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: r.x, y: r.y });
+  await sleep(150);
+  const pop = await page.eval("document.querySelector('.ficha-pop.arte-pop')?.textContent || ''");
+  if (!pop.startsWith('Fogonível 1')) problems.push(`ficha, o cartão da Arte: ${pop.slice(0, 60)}`);
+  await page.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 5, y: 5 });
+  await sleep(300);
+  // Comprar pelo cartão, devolver pela caixinha.
+  const card = '#efeitos-esp .ef-card[data-efkey^="fogo:"]';
+  const id = await page.eval(`document.querySelector('${card}').dataset.efbuy`);
+  const s0 = await read();
+  await click(page, `${card} .ef-c-tx`);
+  const s1 = await read();
+  const on = () => page.eval(`(() => { const c = document.querySelector('.ef-card[data-efkey="fogo:${id}"]'); return c.className + ' ' + c.querySelector('input').checked; })()`);
+  if ((await on()) !== 'ef-card on true' || +s1.spent <= +s0.spent || !/1 comprado ·/.test(await head())) problems.push(`ficha, comprar o Efeito ${id}: ${await on()}, XP ${s0.spent} → ${s1.spent}, ${await head()}`);
+  await click(page, `.ef-card[data-efkey="fogo:${id}"] input[data-efeito]`);
+  if ((await on()) !== 'ef-card false' || (await read()).spent !== s0.spent) problems.push(`ficha, devolver o Efeito pela caixinha: ${await on()}`);
+  await click(page, `.ef-card[data-efkey="fogo:${id}"] .ef-c-tx`);
+  // O filtro, um grupo e o Recolher todos.
+  await click(page, '#efeitos-esp .ef-so');
+  const only = await page.eval("[document.querySelector('[data-ef-so]').checked, document.querySelectorAll('#efeitos-esp .ef-card').length, document.querySelectorAll('#efeitos-esp .ef-card.on').length]");
+  await click(page, '#efeitos-esp .ef-so');
+  if (only.join() !== 'true,1,1') problems.push(`ficha, o filtro só os comprados: ${only.join()}`);
+  await click(page, '#efeitos-esp .ef-g-head[data-eftog="fogo"]');
+  const closed = await page.eval("[document.querySelector('.ef-g-head[data-eftog=\"fogo\"]').getAttribute('aria-expanded'), document.querySelector('.ef-g-head[data-eftog=\"fogo\"]').nextElementSibling.style.display]");
+  await click(page, '[data-ef-all]');
+  const all = await page.eval("[document.querySelector('[data-ef-all]').textContent, [...document.querySelectorAll('#efeitos-esp .ef-esp-list')].every((l) => l.style.display === 'none')]");
+  await click(page, '[data-ef-all]');
+  if (closed.join() !== 'false,none' || all.join() !== 'Expandir todos,true') problems.push(`ficha, recolher os Efeitos: ${closed.join()} / ${all.join()}`);
+  // Recarregar volta igual.
+  const before = { spent: (await read()).spent, fogo: await art('fogo'), head: await head() };
+  await reloadAndWait(page);
+  await page.waitFor("document.querySelectorAll('#efeitos-esp .ef-card.on').length > 0", 10000).catch(() => {});
+  const after = { spent: (await read()).spent, fogo: await art('fogo'), head: await head() };
+  if (JSON.stringify(before) !== JSON.stringify(after)) problems.push(`ficha, as Artes ao recarregar: antes ${JSON.stringify(before)}, depois ${JSON.stringify(after)}`);
+  return problems;
+}
+
 async function checkSheet(page) {
   const problems = [];
   if (!(await page.eval("!!document.getElementById('ficha-regras')"))) return problems;
@@ -1378,6 +1440,7 @@ async function checkSheet(page) {
   problems.push(...(await checkSheetDots(page, read)));
   problems.push(...(await checkSheetSkills(page, read)));
   problems.push(...(await checkSheetTechniques(page, read)));
+  problems.push(...(await checkSheetArts(page, read)));
   // Pelo link #p=: a ficha do link ganha da guardada.
   const link = await page.eval(`(() => {
     const s = JSON.parse(localStorage.getItem('centelha:ficha'));

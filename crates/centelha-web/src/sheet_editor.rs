@@ -32,6 +32,7 @@ mod browser {
     use std::rc::Rc;
 
     use centelha_data::Technique;
+    use centelha_engine::arts_fmt::Form;
     use centelha_engine::character::appearance_mod;
     use centelha_engine::js::number_to_string as num;
     use centelha_engine::sheet::{
@@ -42,6 +43,10 @@ mod browser {
         set_budget, set_free_secondary_name, set_identity_field, set_specialty_level,
         sheet_numbers, specialty_cap, specialty_count, specialty_skill_level, spent_xp, step_trait,
         technique_status, toggle_technique, trait_cap, trait_floor, trait_value,
+    };
+    use centelha_engine::sheet::{
+        EffectsBody, art_level, art_popup, art_print_lines, effect_card, effect_groups,
+        effect_popup, effects_body, effects_in_reach, toggle_effect,
     };
     use leptos::serde_json::{self, Value};
     use wasm_bindgen::closure::Closure;
@@ -71,6 +76,25 @@ mod browser {
         /// De quem é o modal aberto (`specPopFor`): a trilha, a chave e o nome
         /// que vai no título.
         spec_for: RefCell<Option<(SpecialtyScope, String, String)>>,
+        /// O estado de tela dos Efeitos (`EF` e `OPEN.ef` do site atual): o
+        /// filtro "só os comprados", o padrão do "Expandir todos" e a escolha
+        /// de cada grupo. Não vai para a ficha gravada.
+        only_bought: RefCell<bool>,
+        all_open: RefCell<bool>,
+        group_open: RefCell<std::collections::HashMap<String, bool>>,
+        /// O cartão flutuante da Arte ou do Efeito (`pop`).
+        pop: RefCell<Option<Pop>>,
+        pop_timer: RefCell<Option<i32>>,
+    }
+
+    /// O cartão aberto: o elemento, a chave (`arte:id` ou `efeito:id`), o
+    /// seletor da âncora (para reencontrá-la depois de redesenhar) e se o
+    /// toque o prendeu.
+    struct Pop {
+        el: HtmlElement,
+        key: String,
+        anchor: String,
+        pinned: bool,
     }
 
     struct Lists {
@@ -200,6 +224,7 @@ mod browser {
             "centelha" => TraitKind::Spark,
             "willpower" => TraitKind::Willpower,
             "aparencia" => TraitKind::Appearance,
+            "arte2" => TraitKind::Art,
             _ => return None,
         })
     }
@@ -1259,7 +1284,7 @@ mod browser {
         /// Depois da mudança de uma trilha: as bolinhas, o modificador da
         /// Aparência e o resto.
         fn changed(&self, kind_name: &str, key: &str) {
-            if kind_name == "skill" || kind_name == "skill2" {
+            if kind_name == "skill" || kind_name == "skill2" || kind_name == "arte2" {
                 // Como o `applyVal`: a seção inteira (o ✦ muda junto), e o
                 // foco volta à régua se estava nela.
                 let sel = format!(".dots[data-kind=\"{kind_name}\"][data-key=\"{key}\"]");
@@ -1267,10 +1292,10 @@ mod browser {
                     .document
                     .active_element()
                     .is_some_and(|a| a.matches(&sel).unwrap_or(false));
-                if kind_name == "skill" {
-                    self.render_skills();
-                } else {
-                    self.render_secondary();
+                match kind_name {
+                    "skill" => self.render_skills(),
+                    "skill2" => self.render_secondary(),
+                    _ => self.render_arts(),
                 }
                 if had_focus && let Ok(Some(span)) = self.document.query_selector(&sel) {
                     focus_quiet(&span);
@@ -1281,6 +1306,8 @@ mod browser {
             self.refresh_dots(kind_name, key);
             if kind_name == "centelha" {
                 self.refresh_techniques();
+                // A Centelha muda o teto das Artes (`porCentelha`).
+                self.render_arts();
             }
             if kind_name == "aparencia"
                 && let Ok(Some(e)) = self.document.query_selector(".apmod")
@@ -1319,9 +1346,404 @@ mod browser {
             self.render_skills();
             self.render_secondary();
             self.refresh_techniques();
+            self.render_arts();
             self.recompute();
             self.apply_deriv_col();
             self.apply_sec_col();
+        }
+
+        /// `renderArtes`: as Artes em três colunas, cada uma com as bolinhas
+        /// (teto pela Centelha) e os níveis alcançados impressos embaixo;
+        /// depois os Efeitos.
+        fn render_arts(&self) {
+            {
+                let sheet = self.sheet.borrow();
+                let arts = self.tables.arts();
+                let card = |a: &centelha_data::Art| {
+                    let lvl = art_level(&sheet, &a.id);
+                    let lines = art_print_lines(a, lvl);
+                    let print = if lines.is_empty() {
+                        String::new()
+                    } else {
+                        let l: String = lines
+                            .iter()
+                            .map(|l| {
+                                format!(
+                                    "<div class=\"fxline hi\">{} \u{b7} <b>{}</b>: {}</div>",
+                                    num(l.level),
+                                    l.name,
+                                    l.effect
+                                )
+                            })
+                            .collect();
+                        format!("<div class=\"arte-print\">{l}</div>")
+                    };
+                    format!(
+                        "<div class=\"cam\"><div class=\"cam-head\"><span class=\"cam-nm arte-nm\" data-artepop=\"{}\">{}</span>{}</div>{print}</div>",
+                        a.id,
+                        a.name,
+                        self.dots_html(&sheet, "arte2", &a.id, 6)
+                    )
+                };
+                // `col3`: três fatias seguidas de ceil(n/3).
+                let n = arts.len().div_ceil(3);
+                let cut = |i: usize| (i * n).min(arts.len());
+                let html: String = (0..3)
+                    .map(|i| {
+                        let col: String = arts[cut(i)..cut(i + 1)].iter().map(card).collect();
+                        format!("<div>{col}</div>")
+                    })
+                    .collect();
+                if let Some(e) = self.el("artes") {
+                    e.set_inner_html(&html);
+                }
+            }
+            self.relink_pop();
+            self.render_effects();
+        }
+
+        /// O rótulo de um parâmetro (`rotPar`): Área e Volume abrem o cartão
+        /// de formas.
+        fn param_label(name: &str, form: Option<Form>) -> String {
+            match form {
+                Some(f) => format!(
+                    "<span data-formas=\"{}\" tabindex=\"0\">{name}</span>",
+                    f.id()
+                ),
+                None => name.to_owned(),
+            }
+        }
+
+        /// `renderEfeitos`: o cabeçalho (o filtro, o "Expandir todos" e a
+        /// conta) e os grupos.
+        fn render_effects(&self) {
+            let Some(bx) = self.el("efeitos-esp") else {
+                return;
+            };
+            let header = {
+                let sheet = self.sheet.borrow();
+                let reach = effects_in_reach(&self.tables, &sheet).len();
+                let bought = self
+                    .tables
+                    .effects()
+                    .iter()
+                    .filter(|e| js_truthy(sheet.get("efeito").and_then(|g| g.get(&e.id))))
+                    .count();
+                let count = if bought > 0 {
+                    format!(
+                        "{reach} ao alcance \u{b7} {bought} comprado{} \u{b7} {} XP",
+                        if bought > 1 { "s" } else { "" },
+                        num(spent_xp(&self.tables, &sheet).effects)
+                    )
+                } else {
+                    format!("{reach} ao alcance \u{b7} nenhum comprado")
+                };
+                let tools = if reach > 0 {
+                    format!(
+                        "<label class=\"ef-so\"><input type=\"checkbox\" data-ef-so{} /> só os comprados</label><button type=\"button\" class=\"btn ef-all\" data-ef-all>{}</button>",
+                        if *self.only_bought.borrow() {
+                            " checked"
+                        } else {
+                            ""
+                        },
+                        if *self.all_open.borrow() {
+                            "Recolher todos"
+                        } else {
+                            "Expandir todos"
+                        }
+                    )
+                } else {
+                    String::new()
+                };
+                format!(
+                    "<div class=\"ef-esp-head\"><b>Efeitos Especiais</b>{tools}<span class=\"muted\">{count}</span></div>"
+                )
+            };
+            bx.set_inner_html(&format!(
+                "{header}<div class=\"ef-gs\">{}</div>",
+                self.effects_body_html()
+            ));
+            self.relink_pop();
+        }
+
+        /// `corpoEfeitos`: a mensagem de lista vazia ou um grupo por Arte,
+        /// cada um aberto ou recolhido, com os cartões.
+        fn effects_body_html(&self) -> String {
+            let sheet = self.sheet.borrow();
+            let only = *self.only_bought.borrow();
+            let summaries = match effects_body(&self.tables, &sheet, only) {
+                EffectsBody::Empty(msg) => {
+                    return format!("<div class=\"ef-vazio muted\">{msg}</div>");
+                }
+                EffectsBody::Groups(g) => g,
+            };
+            let groups = effect_groups(&self.tables, &sheet, only);
+            let all_open = *self.all_open.borrow();
+            let open_map = self.group_open.borrow();
+            let mut html = String::new();
+            for (g, sum) in groups.iter().zip(summaries.iter()) {
+                let open = open_map.get(&g.art.id).copied().unwrap_or(all_open);
+                let cards: String = g
+                    .effects
+                    .iter()
+                    .map(|e| {
+                        let c = effect_card(&self.tables, &sheet, e, &g.art.id);
+                        let also = if c.also_in.is_empty() {
+                            String::new()
+                        } else {
+                            format!(
+                                "<div class=\"ef-c-ar\">também em {}</div>",
+                                c.also_in.join(" \u{b7} ")
+                            )
+                        };
+                        let params: Vec<String> = c
+                            .parameters
+                            .iter()
+                            .map(|p| {
+                                let label = Self::param_label(&p.name, p.form);
+                                match &p.value {
+                                    Some(v) => format!("{label}: {v}"),
+                                    None => label,
+                                }
+                            })
+                            .collect();
+                        format!(
+                            "<div class=\"ef-card{on}\" data-efbuy=\"{id}\" data-efkey=\"{art}:{id}\">\n      <div class=\"ef-c-top\">\n        <input type=\"checkbox\" data-efeito=\"{id}\"{checked} aria-label=\"{name}\" />\n        <span class=\"ef-c-nm\" data-efpop=\"{id}\">{name}</span>\n        <span class=\"ef-i-nv\" title=\"exige a Arte no nível {lvl}\">{lvl}</span>\n        <span class=\"ef-c-xp\">{xp} XP</span>\n      </div>\n      {also}\n      <div class=\"ef-c-tx\">{text}</div>\n      <div class=\"ef-c-par muted\">{params}</div>\n    </div>",
+                            on = if c.bought { " on" } else { "" },
+                            id = c.id,
+                            art = g.art.id,
+                            checked = if c.bought { " checked" } else { "" },
+                            name = c.name,
+                            lvl = num(c.level),
+                            xp = num(c.xp),
+                            text = c.text,
+                            params = params.join(" \u{b7} ")
+                        )
+                    })
+                    .collect();
+                html.push_str(&format!(
+                    "<div class=\"ef-g\">\n        <button type=\"button\" class=\"ef-g-head\" data-eftog=\"{id}\" aria-expanded=\"{open}\">\n          <span class=\"chev\">{chev}</span><span class=\"ef-g-nm\">{name}</span>\n          <span class=\"ef-g-conta\">{count}</span>\n        </button>\n        <div class=\"ef-esp-list\" style=\"display:{display}\">{cards}</div>\n      </div>",
+                    id = g.art.id,
+                    chev = if open { "\u{25be}" } else { "\u{25b8}" },
+                    name = sum.art_name,
+                    count = sum.counter(),
+                    display = if open { "grid" } else { "none" }
+                ));
+            }
+            html
+        }
+
+        /// `pintaGruposEfeito`: só os grupos e o texto do botão, sem trocar o
+        /// cabeçalho (a caixinha do filtro mora nele).
+        fn paint_effect_groups(&self) {
+            let Ok(Some(gs)) = self.document.query_selector("#efeitos-esp .ef-gs") else {
+                self.render_effects();
+                return;
+            };
+            gs.set_inner_html(&self.effects_body_html());
+            if let Ok(Some(b)) = self.document.query_selector("[data-ef-all]") {
+                b.set_text_content(Some(if *self.all_open.borrow() {
+                    "Recolher todos"
+                } else {
+                    "Expandir todos"
+                }));
+            }
+            self.relink_pop();
+        }
+
+        /// O conteúdo do cartão (`conteudoArtePop` e `conteudoEfeitoPop`).
+        fn pop_html(&self, key: &str) -> Option<String> {
+            let sheet = self.sheet.borrow();
+            if let Some(id) = key.strip_prefix("arte:") {
+                let a = self.tables.arts().iter().find(|a| a.id == id)?;
+                let p = art_popup(&sheet, a);
+                let lines: String = p
+                    .lines
+                    .iter()
+                    .map(|l| {
+                        format!(
+                            "<div class=\"fxline{}\">{} \u{b7} <b>{}</b>: {}</div>",
+                            if l.reached { " hi" } else { "" },
+                            num(l.level),
+                            l.name,
+                            l.effect
+                        )
+                    })
+                    .collect();
+                return Some(format!(
+                    "<span class=\"ficha-pop-tit\">{}<small>{}</small></span>{lines}",
+                    p.title, p.level_label
+                ));
+            }
+            let id = key.strip_prefix("efeito:")?;
+            let e = self.tables.effects().iter().find(|e| e.id == id)?;
+            let p = effect_popup(&self.tables, &sheet, e);
+            let flavors: String = p
+                .flavors
+                .iter()
+                .map(|f| {
+                    format!(
+                        "<div class=\"ef-pop-sab\"><b>{}:</b> {}</div>",
+                        f.art, f.text
+                    )
+                })
+                .collect();
+            let params: String = p
+                .parameters
+                .iter()
+                .map(|q| {
+                    // o `${valorPar(...)}` da fonte: sem valor escreve "undefined"
+                    format!(
+                        "<div class=\"ef-pop-p\"><b>{}:</b> {}{}</div>",
+                        Self::param_label(&q.name, q.form),
+                        q.value.as_deref().unwrap_or("undefined"),
+                        q.note
+                            .as_deref()
+                            .map(|n| format!("<small>{n}</small>"))
+                            .unwrap_or_default()
+                    )
+                })
+                .collect();
+            let notes = p
+                .notes
+                .map(|n| format!("<div class=\"ef-pop-nota muted\">{n}</div>"))
+                .unwrap_or_default();
+            Some(format!(
+                "<span class=\"ficha-pop-tit\">{}<small>{}</small></span>\n      <div class=\"ef-pop-tx\">{}</div>{flavors}{params}{notes}",
+                p.title, p.header, p.text
+            ))
+        }
+
+        fn close_pop(&self) {
+            if let Some(p) = self.pop.borrow_mut().take() {
+                p.el.remove();
+            }
+        }
+
+        fn cancel_pop_close(&self) {
+            if let (Some(id), Some(w)) = (self.pop_timer.borrow_mut().take(), web_sys::window()) {
+                w.clear_timeout_with_handle(id);
+            }
+        }
+
+        /// `agendarPop`: fecha em 200 ms, se o cartão não está preso.
+        fn schedule_pop_close(self: &Rc<Self>) {
+            if self.pop.borrow().as_ref().is_some_and(|p| p.pinned) {
+                return;
+            }
+            self.cancel_pop_close();
+            let me = self.clone();
+            let cb = Closure::once_into_js(move || {
+                *me.pop_timer.borrow_mut() = None;
+                me.close_pop();
+            });
+            if let Some(w) = web_sys::window() {
+                *self.pop_timer.borrow_mut() = w
+                    .set_timeout_with_callback_and_timeout_and_arguments_0(cb.unchecked_ref(), 200)
+                    .ok();
+            }
+        }
+
+        /// `posicionarPop`: embaixo da âncora, sem sair da tela.
+        fn place_pop(&self, pop: &HtmlElement, anchor: &Element) {
+            let Some(w) = web_sys::window() else {
+                return;
+            };
+            let r = anchor.get_bounding_client_rect();
+            let sx = w.scroll_x().unwrap_or(0.0);
+            let sy = w.scroll_y().unwrap_or(0.0);
+            let style = pop.style();
+            let _ = style.set_property("left", "0px");
+            let _ = style.set_property("top", &format!("{}px", num(sy + r.bottom() + 6.0)));
+            let width = self
+                .document
+                .document_element()
+                .map_or(0.0, |d| f64::from(d.client_width()));
+            let max = sx + width - f64::from(pop.offset_width()) - 10.0;
+            let left = (sx + r.left()).min(max).max(8.0);
+            let _ = style.set_property("left", &format!("{}px", num(left)));
+        }
+
+        /// `abrirPop` pela âncora: o cabeçalho da Arte, ou o nome (ou o
+        /// cartão) do Efeito, que ancora no cartão inteiro.
+        fn open_pop_for(self: &Rc<Self>, el: &Element) {
+            let ds = |k: &str| el.get_attribute(k).filter(|v| !v.is_empty());
+            let (key, anchor_el, sel) =
+                if let Some(id) = ds("data-efpop").or_else(|| ds("data-efbuy")) {
+                    let card = el.closest(".ef-card").ok().flatten();
+                    let sel = card
+                        .as_ref()
+                        .and_then(|c| c.get_attribute("data-efkey"))
+                        .map_or_else(
+                            || format!(".ef-card[data-efbuy=\"{id}\"]"),
+                            |k| format!(".ef-card[data-efkey=\"{k}\"]"),
+                        );
+                    (
+                        format!("efeito:{id}"),
+                        card.unwrap_or_else(|| el.clone()),
+                        sel,
+                    )
+                } else if let Some(id) = ds("data-artepop") {
+                    (
+                        format!("arte:{id}"),
+                        el.clone(),
+                        format!(".arte-nm[data-artepop=\"{id}\"]"),
+                    )
+                } else {
+                    return;
+                };
+            if self.pop.borrow().as_ref().is_some_and(|p| p.key == key) {
+                return;
+            }
+            self.close_pop();
+            let Some(html) = self.pop_html(&key) else {
+                return;
+            };
+            let Ok(div) = self.document.create_element("div") else {
+                return;
+            };
+            let div: HtmlElement = div.unchecked_into();
+            div.set_class_name(if key.starts_with("arte:") {
+                "ficha-pop arte-pop"
+            } else {
+                "ficha-pop efeito-pop"
+            });
+            div.set_inner_html(&html);
+            let me = self.clone();
+            listen(&div, "mouseenter", move |_| me.cancel_pop_close());
+            let me = self.clone();
+            listen(&div, "mouseleave", move |_| me.schedule_pop_close());
+            if let Some(body) = self.document.body() {
+                let _ = body.append_child(&div);
+            }
+            self.place_pop(&div, &anchor_el);
+            *self.pop.borrow_mut() = Some(Pop {
+                el: div,
+                key,
+                anchor: sel,
+                pinned: false,
+            });
+        }
+
+        /// `religarPop`: depois de redesenhar, o cartão volta à âncora nova
+        /// com o conteúdo de agora, ou fecha se ela sumiu.
+        fn relink_pop(&self) {
+            let Some((key, sel, el)) = self
+                .pop
+                .borrow()
+                .as_ref()
+                .map(|p| (p.key.clone(), p.anchor.clone(), p.el.clone()))
+            else {
+                return;
+            };
+            let Ok(Some(anchor)) = self.document.query_selector(&sel) else {
+                self.close_pop();
+                return;
+            };
+            if let Some(html) = self.pop_html(&key) {
+                el.set_inner_html(&html);
+            }
+            self.place_pop(&el, &anchor);
         }
     }
 
@@ -1514,6 +1936,11 @@ mod browser {
             mass_chosen: RefCell::new(false),
             spec_pop: RefCell::new(None),
             spec_for: RefCell::new(None),
+            only_bought: RefCell::new(false),
+            all_open: RefCell::new(true),
+            group_open: RefCell::new(std::collections::HashMap::new()),
+            pop: RefCell::new(None),
+            pop_timer: RefCell::new(None),
         });
         let raised = ed.open(load());
         ed.render_all();
@@ -1565,6 +1992,13 @@ mod browser {
                 if e.spec_for.borrow().is_some() {
                     e.close_spec(false);
                 }
+                let inside = |sel: &str| t.closest(sel).ok().flatten();
+                // O cartão preso fecha no toque fora dele e fora das âncoras.
+                if e.pop.borrow().as_ref().is_some_and(|p| p.pinned)
+                    && inside(".arte-nm, [data-efpop], .ficha-pop").is_none()
+                {
+                    e.close_pop();
+                }
                 if let Ok(Some(dot)) = t.closest(".dots .dot") {
                     if dot.class_list().contains("cap") {
                         return;
@@ -1589,6 +2023,62 @@ mod browser {
                     if let Some(key) = roll.strip_prefix("attr:") {
                         e.roll(key);
                     }
+                    return;
+                }
+                // Os Efeitos: recolher um grupo, recolher todos, o filtro (que
+                // responde no `change`), prender o cartão e comprar, nessa
+                // ordem, como no site atual.
+                if let Some(g) = inside("[data-eftog]") {
+                    let id = g.get_attribute("data-eftog").unwrap_or_default();
+                    let all = *e.all_open.borrow();
+                    {
+                        let mut m = e.group_open.borrow_mut();
+                        let now = m.get(&id).copied().unwrap_or(all);
+                        m.insert(id, !now);
+                    }
+                    e.paint_effect_groups();
+                    return;
+                }
+                if inside("[data-ef-all]").is_some() {
+                    let now = !*e.all_open.borrow();
+                    *e.all_open.borrow_mut() = now;
+                    // o botão é de todos: as escolhas grupo a grupo caem junto
+                    e.group_open.borrow_mut().clear();
+                    e.paint_effect_groups();
+                    return;
+                }
+                if inside("[data-ef-so]").is_some() {
+                    return;
+                }
+                if let Some(anc) = inside(".arte-nm, [data-efpop]") {
+                    let ds = |k: &str| anc.get_attribute(k).filter(|v| !v.is_empty());
+                    let key = ds("data-efpop")
+                        .map(|id| format!("efeito:{id}"))
+                        .or_else(|| ds("data-artepop").map(|id| format!("arte:{id}")))
+                        .unwrap_or_default();
+                    let same = e
+                        .pop
+                        .borrow()
+                        .as_ref()
+                        .is_some_and(|p| p.pinned && p.key == key);
+                    if same {
+                        e.close_pop();
+                    } else {
+                        e.open_pop_for(&anc);
+                        if let Some(p) = e.pop.borrow_mut().as_mut() {
+                            p.pinned = true;
+                        }
+                    }
+                    return;
+                }
+                if let Some(card) = inside("[data-efeito], [data-efbuy]") {
+                    let id = card
+                        .get_attribute("data-efeito")
+                        .or_else(|| card.get_attribute("data-efbuy"))
+                        .unwrap_or_default();
+                    toggle_effect(&mut e.sheet.borrow_mut(), &id);
+                    e.render_effects();
+                    e.recompute();
                     return;
                 }
                 if let Ok(Some(p)) = t.closest(".tpill[data-tech]") {
@@ -1620,9 +2110,12 @@ mod browser {
                     .dyn_ref::<web_sys::KeyboardEvent>()
                     .map(|k| k.key())
                     .unwrap_or_default();
-                if key_name == "Escape" && e.spec_for.borrow().is_some() {
-                    e.close_spec(true);
-                    return;
+                if key_name == "Escape" {
+                    e.close_pop();
+                    if e.spec_for.borrow().is_some() {
+                        e.close_spec(true);
+                        return;
+                    }
                 }
                 // A pílula e o cabeçalho da Proeza também pelo teclado
                 // (melhoria: no site atual são só de mouse).
@@ -1701,6 +2194,48 @@ mod browser {
                 };
                 set_free_secondary_name(&mut e.sheet.borrow_mut(), &key, &inp.value());
                 e.save();
+            });
+        }
+
+        // O cartão da Arte e do Efeito: abre no mouse (a âncora é estreita:
+        // o cabeçalho da Arte, o nome do Efeito) e no foco (o cartão inteiro).
+        for (event, sel, open) in [
+            ("mouseover", ".arte-nm, [data-efpop]", true),
+            ("mouseout", ".arte-nm, [data-efpop]", false),
+            ("focusin", ".arte-nm, .ef-card", true),
+            ("focusout", ".arte-nm, .ef-card", false),
+        ] {
+            let e = ed.clone();
+            listen(&document, event, move |ev| {
+                let Some(h) = ev
+                    .target()
+                    .and_then(|t| t.dyn_into::<Element>().ok())
+                    .and_then(|t| t.closest(sel).ok().flatten())
+                else {
+                    return;
+                };
+                if open {
+                    e.cancel_pop_close();
+                    e.open_pop_for(&h);
+                } else {
+                    e.schedule_pop_close();
+                }
+            });
+        }
+        // O filtro "só os comprados" responde no `change` (a caixinha mora
+        // num `<label>`).
+        {
+            let e = ed.clone();
+            listen(&document, "change", move |ev| {
+                let Some(inp) = ev
+                    .target()
+                    .and_then(|t| t.dyn_into::<HtmlInputElement>().ok())
+                    .filter(|i| i.has_attribute("data-ef-so"))
+                else {
+                    return;
+                };
+                *e.only_bought.borrow_mut() = inp.checked();
+                e.paint_effect_groups();
             });
         }
 
