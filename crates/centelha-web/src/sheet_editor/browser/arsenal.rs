@@ -218,23 +218,6 @@ fn art_id(p: &Value) -> &str {
     }
 }
 
-/// O quadro da peça: a arte do sistema inteira, ou vazio. Falta (fatia 10):
-/// a foto do jogador, o botão de ampliar e o de trocar a imagem.
-pub(super) fn art_slot(class: &str, art: &str, name: &str) -> String {
-    if art.is_empty() {
-        return format!("<span class=\"eq-img {class}\" aria-hidden=\"true\"></span>");
-    }
-    format!(
-        "<div class=\"eq-img {class} arte\"><span class=\"eq-arte arte-{}\" role=\"img\" aria-label=\"{}\"></span></div>",
-        escape(art),
-        escape(if name.is_empty() {
-            "Arte da peça"
-        } else {
-            name
-        })
-    )
-}
-
 /// `campoMod`: um campo do painel de ajuste. A dica traz o valor do livro; a
 /// marca `dif` diz que o valor da peça é outro.
 pub(super) fn field_html(
@@ -658,7 +641,7 @@ impl Editor {
                     "<div class=\"eq-peca{}{}\" data-ars=\"{u}\" tabindex=\"0\" title=\"Arraste para reordenar (ou use as setas com o card em foco)\" aria-label=\"{n}: arraste ou use as setas para mudar a ordem\">{}<div class=\"eq-peca-corpo\"><div class=\"eq-peca-cab\"><div class=\"eq-peca-nome\">{n}</div>{}</div>{stats}{note}<div class=\"eq-uso\" role=\"radiogroup\" aria-label=\"Como {n} está empunhada\">{}{}{}</div><div class=\"eq-acoes\">{edit}<button type=\"button\" class=\"eq-rm\" data-ars-rm=\"{u}\" title=\"Descartar esta peça\" aria-label=\"Excluir {n}\">Excluir</button></div></div>{panel}</div>",
                     if role == "nada" { "" } else { " em-uso" },
                     if adjusted { " ajustado" } else { "" },
-                    art_slot(class, art_id(p), &name),
+                    super::photo::piece_slot(&key, p, class, &name, art_id(p), open.contains(&key)),
                     tags_html(it.weapon.as_ref(), "div"),
                     mark("nada", "guardada", false),
                     mark("habil", "mão hábil", false),
@@ -676,6 +659,7 @@ impl Editor {
         add_el.set_inner_html(
             "<div class=\"eq-add\"><button type=\"button\" class=\"btn eq-add-btn\" data-ars-add>\u{ff0b} Adicionar item</button></div>",
         );
+        self.frame_all();
     }
 
     /// `painelMod`: o nome (só da peça personalizada), os campos e o
@@ -718,8 +702,9 @@ impl Editor {
             .collect();
         let k = escape(key);
         format!(
-            "<div class=\"eq-mod\" data-eq-pan=\"{k}\"{}>{name}{body}<button type=\"button\" class=\"eqm-reset\" data-eqm-reset=\"{k}\">restaurar</button></div>",
-            if open { "" } else { " hidden" }
+            "<div class=\"eq-mod\" data-eq-pan=\"{k}\"{}>{name}{body}<button type=\"button\" class=\"eqm-reset\" data-eqm-reset=\"{k}\">restaurar</button>{}</div>",
+            if open { "" } else { " hidden" },
+            super::photo::frame_block(key, piece)
         )
     }
 
@@ -978,6 +963,9 @@ pub(super) fn bind(ed: &Rc<Editor>) {
                     pan.set_hidden(!open);
                 }
                 let _ = b.set_attribute("aria-expanded", if open { "true" } else { "false" });
+                if let Some(c) = e.el("eq-arsenal") {
+                    super::photo::toggle_frame_mode(&c, &key, open);
+                }
                 return;
             }
             if let Some(b) = inside("[data-eqm-reset]") {

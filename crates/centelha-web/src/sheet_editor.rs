@@ -31,7 +31,9 @@ mod browser {
     use std::fmt::Write as _;
     mod armor;
     mod arsenal;
+    mod photo;
     mod strength;
+    mod tabs;
 
     use std::cell::RefCell;
     use std::rc::Rc;
@@ -1363,7 +1365,9 @@ mod browser {
         /// `recompute`: o XP, os Derivados e guardar.
         fn recompute(&self) {
             self.render_xp();
+            self.update_fx_xp();
             self.render_derived();
+            self.update_vitals();
             self.render_combat();
             self.render_strength();
             self.save();
@@ -1403,6 +1407,42 @@ mod browser {
                 e.set_text_content(Some(&text));
             }
             self.recompute();
+        }
+
+        /// O botão de rolar de uma Habilidade (o caminho existe na fonte,
+        /// embora a ficha só desenhe o dos Atributos): a Habilidade vai ao
+        /// campo `hab`, a Especialidade volta a 0, e a tela rola até o rolador.
+        fn roll_skill(&self, key: &str) {
+            let value = trait_value(&self.sheet.borrow(), TraitKind::Skill, key);
+            let field = |n: &str| {
+                self.document
+                    .query_selector(&format!("[data-rd=\"{n}\"]"))
+                    .ok()
+                    .flatten()
+                    .and_then(|i| i.dyn_into::<HtmlInputElement>().ok())
+            };
+            let hab = field("hab");
+            if let Some(h) = &hab {
+                h.set_value(&num(value));
+            }
+            if let Some(s) = field("esp") {
+                s.set_value("0");
+            }
+            if let Some(h) = hab
+                && let Ok(ev) = web_sys::Event::new("input")
+            {
+                let _ = h.dispatch_event(&ev);
+            }
+            self.scroll_to_roller();
+        }
+
+        fn scroll_to_roller(&self) {
+            if let Ok(Some(r)) = self.document.query_selector(".rolador") {
+                let options = web_sys::ScrollIntoViewOptions::new();
+                options.set_behavior(web_sys::ScrollBehavior::Smooth);
+                options.set_block(web_sys::ScrollLogicalPosition::Center);
+                r.scroll_into_view_with_scroll_into_view_options(&options);
+            }
         }
 
         /// O botão de rolar: o valor do Atributo vai ao rolador da ficha, e a
@@ -2138,6 +2178,8 @@ mod browser {
         arsenal::bind(&ed);
         armor::bind(&ed);
         strength::bind(&ed);
+        photo::bind(&ed);
+        tabs::bind(&ed);
         if !raised.is_empty() {
             floor_notice(&document, &raised);
         }
@@ -2219,6 +2261,8 @@ mod browser {
                     let roll = b.get_attribute("data-roll").unwrap_or_default();
                     if let Some(key) = roll.strip_prefix("attr:") {
                         e.roll(key);
+                    } else if let Some((_, key)) = roll.split_once(':') {
+                        e.roll_skill(key);
                     }
                     return;
                 }

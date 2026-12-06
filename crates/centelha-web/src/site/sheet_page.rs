@@ -232,7 +232,8 @@ pub fn SheetPage(
         ("antec", "Antec"),
         ("equip", "Equip"),
         ("mochila", "Mochila"),
-        ("historia", "História"),
+        // A História mora na página do personagem salvo: aqui o botão não teria
+        // painel (o site atual o desenha e o script das abas o tira).
         ("rolar", "Rolar"),
     ]
     .into_iter()
