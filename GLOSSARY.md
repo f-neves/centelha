@@ -683,3 +683,11 @@ Nomes de classe e atributo do site atual que ficam por paridade: `eq-img`, `eq-f
 | texto das ilhas da ficha vazia | `island_texts`, `catalog_names` | lista que o gerador grava na raiz | `data-refs`, `push_with_refs` |
 | marcas de uma raiz (na ilha) | `RootRefs`, `root_refs` | embrulhar o nome com a marca | `link`, `word_at` |
 | lista das 97 marcas do site atual (prova) | `SHEET_REFS`, `SHEET_REF_ROOTS` | conferência das marcas e do enquadramento a 375 px | `checkSheetRefs`, `checkSheetFrame` |
+
+## Ficha, fatia 11, parte 2 (acréscimo de 06/12, tarefa 038 do Frontend)
+
+| Português | Inglês | Português | Inglês |
+|---|---|---|---|
+| frase da conta de um Derivado (balão) | `derived_rows`, `Row` | quantas linhas ficam à vista | `ALWAYS_SHOWN` |
+| balão de conta (na ilha) | `calc::bind`, `.calcpop` | frase no atributo da linha | `data-calc` |
+| conferência dos balões (P2) | `checkSheetDerived` | prova da frase nas 280 fichas | `tests/derived_calc.rs` |
