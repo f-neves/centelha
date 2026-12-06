@@ -7,12 +7,12 @@
 //!
 //! | função | argumentos | devolve | quem pode (conferido no banco) | exceções |
 //! |---|---|---|---|---|
-//! | `criar_mesa` (`migracao.sql:140`) | `p_nome`, `p_descricao` | a `mesas` criada | quem tem sessão; vira o mestre e o primeiro membro | `nao autenticado` |
-//! | `entrar_na_mesa` (`migracao.sql:153`) | `p_codigo` | a `mesas` do código | quem tem sessão; entra como jogador (se já está, nada muda) | `nao autenticado`, `codigo invalido` |
-//! | `regenerar_codigo` (`migracao-2.sql:63`) | `p_mesa` | o código novo (6 letras e números) | o mestre da mesa (`eh_mestre`) | `nao permitido` |
-//! | `excluir_minha_conta` (`migracao-3.sql:30`) | nenhum | nada | quem tem sessão; apaga a própria conta | `nao autenticado` |
-//! | `admin_listar_contas` (`migracao-3.sql:41`) | nenhum | as contas (`id`, `nome`, `email`, `is_admin`, `criado_em`) | só quem `eh_admin()` (para os outros a lista vem vazia) | nenhuma |
-//! | `admin_excluir_conta` (`migracao-3.sql:57`) | `p_uid` | nada | só quem `eh_admin()` | `nao permitido` |
+//! | `criar_mesa` (`migracao.sql:146`) | `p_nome`, `p_descricao` | a `mesas` criada | quem tem sessão; vira o mestre e o primeiro membro | `nao autenticado` |
+//! | `entrar_na_mesa` (`migracao.sql:158`) | `p_codigo` | a `mesas` do código | quem tem sessão; entra como jogador (se já está, nada muda) | `nao autenticado`, `codigo invalido` |
+//! | `regenerar_codigo` (`migracao-2.sql:66`) | `p_mesa` | o código novo (6 caracteres hexadecimais: 0 a 9 e A a F) | o mestre da mesa (`eh_mestre`) | `nao permitido` |
+//! | `excluir_minha_conta` (`migracao-3.sql:29`) | nenhum | nada | quem tem sessão; apaga a própria conta | `nao autenticado` |
+//! | `admin_listar_contas` (`migracao-3.sql:39`) | nenhum | as contas (`id`, `nome`, `email`, `is_admin`, `criado_em`) | só quem `eh_admin()` (para os outros a lista vem vazia) | nenhuma |
+//! | `admin_excluir_conta` (`migracao-3.sql:54`) | `p_uid` | nada | só quem `eh_admin()` | `nao permitido` |
 //!
 //! `admin_definir_senha` não está aqui: no Rust não há senha (R41).
 

@@ -232,12 +232,29 @@ fn the_rows_read_with_the_columns_the_migrations_create() {
         "ordem": 2, "criado_em": "2026-12-03T12:00:00+00:00"
     }))
     .unwrap();
+    assert_eq!(a.storage_path.as_deref(), Some("m1/mapa.png"));
     assert_eq!(
         (a.bucket.as_str(), a.category.as_str(), a.visible_to.len()),
         ("mesa", "mapa", 1)
     );
     assert_eq!(a.table_id.as_deref(), Some("m1"));
     assert!(a.visible_to_players && a.url.is_none());
+
+    // o anexo que é link: `storage_path` nulo (migracao-7.sql:11) e `url` preenchida
+    let link: Attachment = serde_json::from_value(json!({
+        "id": "a2", "mesa_id": null, "personagem_id": "p1", "dono_id": "u1", "nome": "ficha online",
+        "storage_path": null, "bucket": "personagens", "tipo": "link", "categoria": "",
+        "visivel_jogadores": false, "visivel_para": [], "url": "https://exemplo.invalid/a?b=c",
+        "meta": {}, "ordem": 0, "criado_em": "2026-12-03T12:00:00+00:00"
+    }))
+    .unwrap();
+    assert_eq!(link.storage_path, None);
+    assert_eq!(link.url.as_deref(), Some("https://exemplo.invalid/a?b=c"));
+    assert_eq!(link.character_id.as_deref(), Some("p1"));
+    // o que o site pede de um anexo sem a coluna também lê
+    let bare: Attachment =
+        serde_json::from_value(json!({ "id": "a3", "storage_path": null })).unwrap();
+    assert_eq!(bare.storage_path, None);
 
     let c: Clock = serde_json::from_value(json!({
         "id": "r1", "mesa_id": "m1", "nome": "A cheia", "segmentos": 6, "preenchidos": 2,
@@ -282,4 +299,95 @@ fn the_rows_read_with_the_columns_the_migrations_create() {
     assert_eq!((only.segments, only.filled, only.name.as_str()), (0, 0, ""));
     let few: TableNote = serde_json::from_value(json!({ "id": "n2", "titulo": "t" })).unwrap();
     assert!(!few.visible_to_players && few.body.is_empty());
+}
+
+fn client_with(r: &Value, responses: Vec<Value>) -> (Client<Script>, Session) {
+    let script = Script {
+        responses: RefCell::new(responses.into_iter().collect()),
+        requests: RefCell::new(Vec::new()),
+    };
+    (
+        Client::new(
+            Config::new("https://abcd.exemplo.invalid", r["anon"].as_str().unwrap()),
+            script,
+        ),
+        Session::new(r["token"].as_str().unwrap()),
+    )
+}
+
+#[test]
+fn every_function_sends_one_request_even_when_the_server_refuses_or_the_network_drops() {
+    let r = reference();
+    let table = json!({
+        "id": "m1", "nome": "A mesa", "descricao": "", "mestre_id": "u1",
+        "codigo_convite": "A1B2C3", "criado_em": "2026-12-03T12:00:00+00:00"
+    });
+    type Call = Box<dyn Fn(&Client<Script>, &Session)>;
+    let calls: Vec<(&str, Call, Value)> = vec![
+        (
+            "create_table",
+            Box::new(|c, s| {
+                let _ = block_on(c.create_table(s, "A mesa", ""));
+            }),
+            json!({"status": 200, "json": table}),
+        ),
+        (
+            "join_table",
+            Box::new(|c, s| {
+                let _ = block_on(c.join_table(s, "A1B2C3"));
+            }),
+            json!({"status": 200, "json": table}),
+        ),
+        (
+            "regenerate_invite_code",
+            Box::new(|c, s| {
+                let _ = block_on(c.regenerate_invite_code(s, "m1"));
+            }),
+            json!({"status": 200, "json": "D4E5F6"}),
+        ),
+        (
+            "delete_my_account",
+            Box::new(|c, s| {
+                let _ = block_on(c.delete_my_account(s));
+            }),
+            json!({"status": 204, "text": ""}),
+        ),
+        (
+            "list_accounts",
+            Box::new(|c, s| {
+                let _ = block_on(c.list_accounts(s));
+            }),
+            json!({"status": 200, "json": []}),
+        ),
+        (
+            "delete_account",
+            Box::new(|c, s| {
+                let _ = block_on(c.delete_account(s, "u1"));
+            }),
+            json!({"status": 204, "text": ""}),
+        ),
+    ];
+    let denied = json!({"status": 400, "json": {
+        "code": "P0001", "details": null, "hint": null, "message": "nao permitido"
+    }});
+    let jwt = json!({"status": 401, "json": {
+        "code": "PGRST301", "details": null, "hint": null, "message": "JWT expired"
+    }});
+    let down = json!({"status": 500, "text": "<html>erro</html>"});
+    let network = json!({"network": true});
+    for (name, call, ok) in &calls {
+        for (what, response) in [
+            ("sucesso", ok.clone()),
+            ("recusa do banco", denied.clone()),
+            ("JWT vencido", jwt.clone()),
+            ("servidor fora", down.clone()),
+            ("rede caída", network.clone()),
+        ] {
+            let (c, s) = client_with(&r, vec![response]);
+            call(&c, &s);
+            let sent = c.transport().requests.borrow();
+            assert_eq!(sent.len(), 1, "{name}, {what}: a chamada não se repete");
+            assert_eq!(sent[0].method.as_str(), "POST", "{name}, {what}");
+        }
+    }
 }

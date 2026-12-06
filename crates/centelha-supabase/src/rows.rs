@@ -164,8 +164,9 @@ pub struct Attachment {
     pub owner_id: String,
     #[serde(rename = "nome", default)]
     pub name: String,
+    /// O caminho no Storage; **nulo no anexo que é link** (`migracao-7.sql:11` tira o `not null`).
     #[serde(rename = "storage_path", default)]
-    pub storage_path: String,
+    pub storage_path: Option<String>,
     /// O balde do Storage (`personagens`, `mesa`, `itens`).
     #[serde(default)]
     pub bucket: String,
