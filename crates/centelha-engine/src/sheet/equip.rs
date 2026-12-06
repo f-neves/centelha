@@ -740,8 +740,8 @@ impl Catalog {
             };
             if let Value::Object(m) = p {
                 // `item` entra no fim, como na peça adicionada na sessão; na peça de
-                // armadura lida a fonte deixa a chave onde o `normalize` a criou (depois
-                // de `base`): ver o doc de `rename_armor`
+                // armadura lida a fonte deixa a chave onde o `normalize` a criou (entre
+                // `nome` e `vestida`): ver o doc de `rename_armor`
                 m.insert("item".into(), item);
                 m.shift_remove(key.key());
                 if is_str(m.get("ref"), CUSTOM_WEAPON) {

@@ -173,7 +173,10 @@ pub fn add_armor(sheet: &mut Value, base: &str, uid: &str) {
 /// e a peça tem o mesmo texto nos dois casos, então o motor não tem como saber qual
 /// vale. Diferença conhecida, registrada em `tests/parity/armor-name-order.json`
 /// (tarefa 055): a própria fonte muda a ordem ao recarregar a ficha. A mesma coisa vale
-/// para a chave `item` da peça de armadura.
+/// para a chave `item` da peça de armadura (na peça lida ela fica entre `nome` e `vestida`).
+/// `mod`, `img` e `enq` **não** têm a diferença no texto gravado: o `pecaNova` da fonte
+/// (`ficha-formato.ts:16-21`) os tira e os põe no fim como `ajuste`, `imagem` e
+/// `enquadramento`, em ordem fixa, e o `for_saving` (`sheet/format.rs`) faz o mesmo.
 pub fn rename_armor(sheet: &mut Value, uid: &str, name: &str) {
     let Some(Value::Array(a)) = sheet.get_mut("equip").and_then(|e| e.get_mut("armaduras")) else {
         return;
