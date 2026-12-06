@@ -126,16 +126,18 @@ fn js_number(n: &serde_json::Number) -> String {
     if x == 0.0 {
         return "0".into();
     }
-    let a = x.abs();
-    if (1e-6..1e21).contains(&a) {
+    let magnitude = x.abs();
+    if (1e-6..1e21).contains(&magnitude) {
         // o `Display` do Rust é a forma mais curta, sem expoente
         return format!("{x}");
     }
     // fora da faixa o JavaScript usa o expoente (`1e-7`, `1e+21`)
-    let s = format!("{x:e}");
-    match s.split_once('e') {
-        Some((m, e)) if !e.starts_with('-') => format!("{m}e+{e}"),
-        _ => s,
+    let text = format!("{x:e}");
+    match text.split_once('e') {
+        Some((mantissa, exponent)) if !exponent.starts_with('-') => {
+            format!("{mantissa}e+{exponent}")
+        }
+        _ => text,
     }
 }
 

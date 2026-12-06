@@ -584,7 +584,7 @@ fn is_dice(s: &str) -> bool {
     }
     match rest.as_bytes().first() {
         None => true,
-        Some(b'+') | Some(b'-') => digits(&rest[1..]),
+        Some(b'+' | b'-') => digits(&rest[1..]),
         Some(_) => false,
     }
 }

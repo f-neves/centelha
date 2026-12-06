@@ -75,6 +75,10 @@ impl<R: Relation> Select<R> {
     }
 
     /// `coluna = valor`.
+    #[expect(
+        clippy::needless_pass_by_value,
+        reason = "API pública do CONTRACTS.md: o chamador passa o valor (`.eq(\"id\", 5)`) como no postgrest-js"
+    )]
     pub fn eq(mut self, column: &str, value: impl ToString) -> Self {
         self.filters
             .push((column.to_owned(), format!("eq.{}", value.to_string())));

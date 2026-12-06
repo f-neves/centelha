@@ -164,7 +164,7 @@ impl Mutation {
     /// função que devolve `void` responde sem corpo (`data` é `null`); a que
     /// devolve texto, número ou objeto traz o valor em `data`.
     pub fn rpc(name: &str, args: Option<Value>) -> Self {
-        let body = args.unwrap_or_else(|| Value::Object(Default::default()));
+        let body = args.unwrap_or_else(|| Value::Object(serde_json::Map::default()));
         Mutation::new(&format!("rpc/{name}"), Verb::Rpc, Some(body))
     }
 
@@ -182,6 +182,10 @@ impl Mutation {
     }
 
     /// `coluna = valor`.
+    #[expect(
+        clippy::needless_pass_by_value,
+        reason = "API pública do CONTRACTS.md: o chamador passa o valor (`.eq(\"id\", 5)`) como no postgrest-js"
+    )]
     pub fn eq(mut self, column: &str, value: impl ToString) -> Self {
         self.params
             .push((column.to_owned(), format!("eq.{}", value.to_string())));
@@ -189,6 +193,10 @@ impl Mutation {
     }
 
     /// `coluna <> valor`.
+    #[expect(
+        clippy::needless_pass_by_value,
+        reason = "API pública do CONTRACTS.md: o chamador passa o valor (`.eq(\"id\", 5)`) como no postgrest-js"
+    )]
     pub fn neq(mut self, column: &str, value: impl ToString) -> Self {
         self.params
             .push((column.to_owned(), format!("neq.{}", value.to_string())));
