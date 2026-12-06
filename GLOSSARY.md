@@ -561,3 +561,12 @@ Os nomes seguem as palavras do banco: `sheet` nas funções `*_ficha`, `characte
 | criar vaga, gerar código novo da vaga | `create_slot`, `regenerate_slot_code` (aqui `slot` é a vaga do banco, não a mão da ficha) | atribuir ficha | `assign_sheet` |
 | gravar lances, XP inicial, revelar | `set_record_strikes`, `set_starting_xp`, `set_reveal` | papel do membro, tirar membro | `set_member_role` (`MemberRole::as_str`), `remove_member` |
 | apagar ficha | `delete_character` | | |
+
+## Ficha, fatia 6 (acréscimo de 06/12, tarefa 028 do Frontend)
+
+| Português | Inglês | Português | Inglês |
+|---|---|---|---|
+| Antecedente Único | unique background (kind `ante`) | Antecedente Nomeado | named background (kind `anten`) |
+| desenho dos Antecedentes | `render_backgrounds` | chave da instância nomeada | `id~uid` |
+| achar a régua pela chave | `dots_span` | aviso do piso racial | `floor_notice` |
+| classes e atributos do site atual (ficam por paridade) | `ante-bloco`, `ante-grupo`, `ante-cab`, `ante-nome`, `ante-rm`, `data-ante-add`, `data-ante-nome`, `data-ante-rm` | | |
