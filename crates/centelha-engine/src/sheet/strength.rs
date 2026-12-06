@@ -110,6 +110,22 @@ fn has(list: &[f64], v: f64) -> bool {
     list.iter().any(|&x| x == v || (x.is_nan() && v.is_nan()))
 }
 
+/// A ordenação por inserção, estável, dos poucos números da tabela de arremesso (no
+/// máximo 8 e 3): dá a mesma ordem que `sort_by(partial_cmp)` do std, inclusive para
+/// os iguais (`0` e `-0` ficam na ordem em que estavam), sem levar a ordenação
+/// genérica do std (uns 5 KB) para o WebAssembly da ficha. Não há `NaN` no domínio:
+/// o vetor dos pesos só recebe `v < cap` (falso para `NaN`), e os três da base são
+/// números do `Rules` e constantes.
+fn sort_small(list: &mut [f64]) {
+    for i in 1..list.len() {
+        let mut j = i;
+        while j > 0 && list[j - 1] > list[j] {
+            list.swap(j - 1, j);
+            j -= 1;
+        }
+    }
+}
+
 /// Os pesos da tabela de arremesso da ficha: o ápice, meio quilo e um quilo;
 /// oito pesos em progressão geométrica até o teto, arredondados para números
 /// que se dizem (meio quilo abaixo de 10, cinco quilos acima); três degraus no
@@ -135,7 +151,7 @@ pub fn throw_table_weights(rules: &Rules, max_kg: f64) -> Vec<f64> {
             out.push(v);
         }
     }
-    out.sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
+    sort_small(&mut out);
     let last = out.last().copied().unwrap_or(1.0);
     let gap = cap - last;
     let step = if gap >= 20.0 {
@@ -163,7 +179,7 @@ pub fn throw_table_weights(rules: &Rules, max_kg: f64) -> Vec<f64> {
             light.push(v);
         }
     }
-    light.sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
+    sort_small(&mut light);
     light
         .into_iter()
         .chain(out)
@@ -280,4 +296,57 @@ pub fn short_number(n: f64) -> String {
         js::number_to_string(js::round(n * 10.0) / 10.0)
     };
     s.replacen('.', ",", 1)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::sort_small;
+
+    /// Um gerador pequeno e fixo (xorshift), para o teste não depender de sorte.
+    fn next(state: &mut u64) -> u64 {
+        *state ^= *state << 13;
+        *state ^= *state >> 7;
+        *state ^= *state << 17;
+        *state
+    }
+
+    /// Um número de 0 a `n` menos um.
+    fn below(state: &mut u64, n: u64) -> usize {
+        usize::try_from(next(state) % n).unwrap_or(0)
+    }
+
+    #[test]
+    fn the_hand_written_sort_gives_the_std_order_on_random_vectors() {
+        let mut state = 0x9e37_79b9_7f4a_7c15_u64;
+        let pool = [
+            -0.0, 0.0, 0.5, 1.0, 1.5, 2.0, 2.5, 5.0, 10.0, 12.5, 40.0, 100.0,
+        ];
+        for round in 0..20_000 {
+            let len = below(&mut state, 10);
+            // muitos iguais de propósito (e o `0` com o `-0`): a estabilidade conta
+            let v: Vec<f64> = (0..len).map(|_| pool[below(&mut state, 12)]).collect();
+            let mut mine = v.clone();
+            sort_small(&mut mine);
+            let mut std_sorted = v.clone();
+            std_sorted.sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
+            // mesma ordem, e os iguais na mesma ordem (os bits distinguem o `-0` do `0`)
+            assert_eq!(
+                mine.iter().map(|x| x.to_bits()).collect::<Vec<_>>(),
+                std_sorted.iter().map(|x| x.to_bits()).collect::<Vec<_>>(),
+                "rodada {round}: {v:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn it_handles_the_edges() {
+        let mut empty: [f64; 0] = [];
+        sort_small(&mut empty);
+        let mut one = [3.0];
+        sort_small(&mut one);
+        assert_eq!(one, [3.0]);
+        let mut backwards = [8.0, 7.0, 6.0, 5.0, 4.0, 3.0, 2.0, 1.0];
+        sort_small(&mut backwards);
+        assert_eq!(backwards, [1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0]);
+    }
 }
