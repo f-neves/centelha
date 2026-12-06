@@ -31,6 +31,7 @@ mod browser {
     use std::fmt::Write as _;
     mod armor;
     mod arsenal;
+    mod calc;
     mod marks;
     mod photo;
     mod strength;
@@ -45,12 +46,12 @@ mod browser {
     use centelha_engine::js::number_to_string as num;
     use centelha_engine::sheet::{
         Catalog, EditorCatalogs, EditorTables, FREE_SECONDARY, SheetTables, SpecialtyScope,
-        TraitKind, add_specialty, change_ancestry, click_dot, close_specialties,
-        effective_appearance, for_saving, free_secondary_name, fresh_sheet, movement,
-        normalize_sheet, open_specialties, penalized_movement, remove_specialty, rename_specialty,
-        set_budget, set_free_secondary_name, set_identity_field, set_specialty_level,
-        sheet_numbers, specialty_cap, specialty_count, specialty_skill_level, spent_xp, step_trait,
-        technique_status, toggle_technique, trait_cap, trait_floor, trait_value,
+        TraitKind, add_specialty, change_ancestry, click_dot, close_specialties, derived_terms,
+        effective_appearance, for_saving, free_secondary_name, fresh_sheet, normalize_sheet,
+        open_specialties, remove_specialty, rename_specialty, set_budget, set_free_secondary_name,
+        set_identity_field, set_specialty_level, specialty_cap, specialty_count,
+        specialty_skill_level, spent_xp, step_trait, technique_status, toggle_technique, trait_cap,
+        trait_floor, trait_value,
     };
     use centelha_engine::sheet::{
         EffectsBody, art_level, art_popup, art_print_lines, effect_card, effect_groups,
@@ -1272,88 +1273,23 @@ mod browser {
             }
         }
 
-        /// `renderDerived`: os números do motor, sem o balão de conta.
+        /// `renderDerived`: os números do motor e, em cada valor, a frase da
+        /// conta (`data-calc`, o balão; `crate::derived_calc`), montados dos
+        /// termos do motor (`derived_terms`).
         fn render_derived(&self) {
-            let sheet = self.sheet.borrow();
-            let t = self.tables.sheet_tables();
-            let n = sheet_numbers(t, &sheet);
-            let row = |label: &str, value: &str, extra: bool| {
-                format!(
-                    "<div class=\"derv{}\"><span class=\"dl\">{label}</span><span class=\"dv\">{value}</span></div>",
-                    if extra { " derv-extra" } else { "" }
-                )
-            };
-            let soak = format!(
-                "{} / {} / {}{}",
-                num(n.soak.impact),
-                num(n.soak.cut),
-                num(n.soak.pierce),
-                if n.armor.pierce_level == 0.0 {
-                    String::new()
-                } else {
-                    format!(" \u{b7} Nível {}", num(n.armor.pierce_level))
-                }
-            );
-            let attr = |k: &str| trait_value(&sheet, TraitKind::Attribute, k);
-            let skill = |k: &str| trait_value(&sheet, TraitKind::Skill, k);
-            let spark = trait_value(&sheet, TraitKind::Spark, "centelha");
-            let swimming = trait_value(&sheet, TraitKind::Secondary, "natacao");
-            let fraction = t
-                .ancestry_of(sheet.get("raca").unwrap_or(&Value::Null))
-                .and_then(|a| a.movement_fraction)
-                .unwrap_or(1.0);
-            let dz = movement(
-                t,
-                |k| match k {
-                    "forca" => Some(attr("forca")),
-                    "destreza" => Some(attr("destreza")),
-                    "vigor" => Some(attr("vigor")),
-                    "atletismo" => Some(skill("atletismo")),
-                    "centelha" => Some(spark),
-                    "natacao" => Some(swimming),
-                    _ => None,
-                },
-                fraction,
-            );
-            // A penalidade física: a das armaduras vestidas e a dos escudos.
-            let m = penalized_movement(&dz, n.armor.penalty + n.hands.penalty);
-            let mut html = String::new();
-            for (label, value, extra) in [
-                ("Pontos de Vida", num(n.hp), false),
-                ("Defesa (Esquiva)", num(n.dodge), false),
-                ("Defesa (Bloqueio)", num(n.block), false),
-                ("Defesa Social", num(n.social_defense), false),
-                ("Defesa Mental", num(n.mental_defense), false),
-                ("Absorção Imp/Cor/Perf", soak, false),
-                ("Energia", num(n.energy), true),
-                ("Mana", num(n.mana), true),
-                ("Iniciativa", n.initiative.text.clone(), true),
-                (
-                    "Desloc. de Batalha",
-                    format!("{} m/Tick", num(m.battle)),
-                    true,
-                ),
-                ("Vel. de Arranque", format!("{} m/s", num(m.dash)), true),
-                ("Vel. de Corrida", format!("{} m/s", num(m.run)), true),
-                ("Vel. de Natação", format!("{} m/s", num(m.swim)), true),
-                (
-                    "Salto Vertical",
-                    format!("{} cm", num(m.vertical_jump)),
-                    true,
-                ),
-                (
-                    "Salto Horiz. Parado",
-                    format!("{} m", num(m.standing_jump)),
-                    true,
-                ),
-                (
-                    "Salto Horiz. Correndo",
-                    format!("{} m", num(m.running_jump)),
-                    true,
-                ),
-            ] {
-                html.push_str(&row(label, &value, extra));
-            }
+            let terms = derived_terms(self.tables.sheet_tables(), &self.sheet.borrow());
+            let html = crate::derived_calc::derived_rows(&terms)
+                .iter()
+                .enumerate()
+                .fold(String::new(), |mut out, (i, (label, value, calc))| {
+                    let _ = write!(
+                        out,
+                        "<div class=\"derv{}\"><span class=\"dl\">{label}</span><span class=\"dv\" data-calc=\"{}\">{value}</span></div>",
+                        if i < crate::derived_calc::ALWAYS_SHOWN { "" } else { " derv-extra" },
+                        escape(calc)
+                    );
+                    out
+                });
             if let Some(e) = self.el("derived") {
                 e.set_inner_html(&html);
             }
@@ -2163,6 +2099,7 @@ mod browser {
         strength::bind(&ed);
         photo::bind(&ed);
         tabs::bind(&ed);
+        calc::bind(&document);
         if !raised.is_empty() {
             floor_notice(&document, &raised);
         }

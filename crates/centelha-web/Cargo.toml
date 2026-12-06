@@ -27,6 +27,11 @@ name = "supabase_meta"
 path = "tests/supabase_meta.rs"
 required-features = ["ssr"]
 
+[[test]]
+name = "derived_calc"
+path = "tests/derived_calc.rs"
+required-features = ["ssr"]
+
 [features]
 # Sem features padrão; `ssr` e `hydrate` nunca juntas. `sheet` é o
 # WebAssembly próprio da ficha (ADR 0006, item 4): as ilhas comuns mais a

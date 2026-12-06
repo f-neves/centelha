@@ -21,6 +21,8 @@ pub mod art_filter;
 pub mod back_to_top;
 pub mod bookmarks;
 pub mod cards;
+#[cfg(any(feature = "ssr", feature = "sheet"))]
+pub mod derived_calc;
 pub mod effect_tabs;
 pub mod equipment_filter;
 pub mod feat_tree;
