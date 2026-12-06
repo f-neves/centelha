@@ -1,0 +1,153 @@
+{
+ "note": "A ordem dos nomes na ficha do site atual (renderSkills e renderSecondary de src/lib/ficha-engine.ts, localeCompare pt com sensitivity base), grupo a grupo, lida da página no navegador por tools/site/sheet-name-order.mjs.",
+ "skills": [
+  {
+   "group": "Combate",
+   "names": [
+    "Armas",
+    "Arremesso",
+    "Atirador",
+    "Bloqueio",
+    "Briga",
+    "Esquiva"
+   ]
+  },
+  {
+   "group": "Físicas",
+   "names": [
+    "Atletismo",
+    "Furtividade",
+    "Integridade",
+    "Prestidigitação",
+    "Prontidão",
+    "Resistência"
+   ]
+  },
+  {
+   "group": "Sociais",
+   "names": [
+    "Empatia",
+    "Manha",
+    "Oratória",
+    "Persuasão",
+    "Política",
+    "Sociabilidade"
+   ]
+  },
+  {
+   "group": "Saber",
+   "names": [
+    "Burocracia",
+    "Conhecimentos Gerais",
+    "Investigação",
+    "Ocultismo",
+    "Ofícios Gerais",
+    "Sobrevivência"
+   ]
+  }
+ ],
+ "secondary": [
+  {
+   "group": "Corpo",
+   "names": [
+    "Equilíbrio",
+    "Escalada",
+    "Escapismo",
+    "Ginástica",
+    "Halterofilismo",
+    "Malabarismo",
+    "Natação"
+   ]
+  },
+  {
+   "group": "Sociais",
+   "names": [
+    "Atuação",
+    "Disfarce",
+    "Etiqueta",
+    "Interrogatório",
+    "Intimidação",
+    "Lábia",
+    "Liderança",
+    "Negociação",
+    "Sedução"
+   ]
+  },
+  {
+   "group": "Conhecimento",
+   "names": [
+    "Acerto Arcano",
+    "Alquimia",
+    "Arquitetura",
+    "Astronomia",
+    "Bestiário",
+    "Ciências",
+    "Cura",
+    "Direito",
+    "Engenharia",
+    "Estratégia",
+    "Folclore",
+    "Genealogia",
+    "Geografia",
+    "Herbologia",
+    "História",
+    "Religião",
+    "Ritualismo",
+    "Veterinária"
+   ]
+  },
+  {
+   "group": "Ofício",
+   "names": [
+    "Adestramento",
+    "Agricultura",
+    "Alvenaria",
+    "Artesanato",
+    "Carpintaria",
+    "Cartografia",
+    "Cavalgar",
+    "Comerciante",
+    "Costura",
+    "Couraria",
+    "Escrivão",
+    "Ferreiro",
+    "Gastronomia",
+    "Joalheria",
+    "Navegação"
+   ]
+  },
+  {
+   "group": "Expressão",
+   "names": [
+    "Caligrafia",
+    "Canto",
+    "Contação de Histórias",
+    "Dança",
+    "Escultura",
+    "Performance",
+    "Pintura",
+    "Poesia",
+    "Tocar Instrumento"
+   ]
+  },
+  {
+   "group": "Subterfúgio",
+   "names": [
+    "Abrir Mecanismos",
+    "Ocultação",
+    "Submundo"
+   ]
+  },
+  {
+   "group": "Interior",
+   "names": [
+    "Autocontrole",
+    "Concentração",
+    "Energia Espiritual",
+    "Interpretação de Sonhos",
+    "Leitura Corporal",
+    "Meditação"
+   ]
+  }
+ ]
+}

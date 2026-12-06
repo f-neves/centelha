@@ -288,18 +288,6 @@ mod browser {
         )
     }
 
-    /// A ordem do `localeCompare(b, 'pt', {sensitivity: 'base'})`.
-    fn sort_pt(list: &mut [&Named]) {
-        let locales = js_sys::Array::of1(&JsValue::from("pt"));
-        let options = js_sys::Object::new();
-        let _ = js_sys::Reflect::set(&options, &"sensitivity".into(), &"base".into());
-        list.sort_by(|a, b| {
-            js_sys::JsString::from(a.name.as_str())
-                .locale_compare(&b.name, &locales, &options)
-                .cmp(&0)
-        });
-    }
-
     /// A letra da trilha da especialidade no `data-specbtn` (`p` ou `s`).
     fn scope_letter(scope: SpecialtyScope) -> &'static str {
         match scope {
@@ -787,7 +775,7 @@ mod browser {
                 if list.is_empty() {
                     continue;
                 }
-                sort_pt(&mut list);
+                crate::sort::sort_names(&mut list, |s| s.name.as_str());
                 let rows: Vec<String> = list
                     .iter()
                     .map(|s| {
@@ -836,7 +824,7 @@ mod browser {
                 if list.is_empty() {
                     continue;
                 }
-                sort_pt(&mut list);
+                crate::sort::sort_names(&mut list, |s| s.name.as_str());
                 let rows: Vec<String> = list
                     .iter()
                     .map(|s| row(&s.id, &refs.link(&s.name)))
