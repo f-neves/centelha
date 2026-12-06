@@ -10,9 +10,9 @@
     },
     {
       "arquivo": "pkg/centelha_ficha_bg.wasm",
-      "base": 470972,
-      "teto": 480391,
-      "motivo": "o WebAssembly da ficha (ADR 0006, item 4), que só a página ficha/ baixa: 470.972 B na fatia 3 da ficha (tarefa 025) mais 2%. A fatia 3 trouxe as Habilidades, as Secundárias, as livres e o modal de especialidades (as funções de especialidade do motor e a ordem alfabética do navegador): +16.120 B sobre os 454.852 B da fatia 2 (3,5%)"
+      "base": 500183,
+      "teto": 510187,
+      "motivo": "o WebAssembly da ficha (ADR 0006, item 4), que só a página ficha/ baixa: 500.183 B na fatia 5 da ficha (tarefa 027) mais 2%. A fatia 5 trouxe as Artes e os Efeitos Especiais: +25.687 B sobre os 474.496 B da fatia 4 (5,4%). O grosso é dado e motor que a fatia precisa: a leitura do artes.json e do efeitos.json (os tipos do centelha-data) e as funções de Arte do motor (cartões, parâmetros, molde); o código da ilha que monta o HTML e o cartão flutuante é perto de um quarto do acréscimo sem compressão. A fatia 4 tinha posto +3.524 B (Proezas e Técnicas)"
     }
   ]
 }
