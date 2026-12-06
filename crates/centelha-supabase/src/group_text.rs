@@ -10,7 +10,7 @@
 //!
 //! Paridade: `tests/parity/group-text.json`, gerado por `tools/parity/group-text.mjs`,
 //! que **corta cada trecho do arquivo da fonte** (e para se ele mudou) e o executa
-//! com 60 mensagens. Nenhum texto foi inventado: os que a fonte não troca ficam
+//! com 64 mensagens. Nenhum texto foi inventado: os que a fonte não troca ficam
 //! como a mensagem do banco, igual ao site.
 //!
 //! | função | quando (a mensagem casa, sem distinguir maiúscula de minúscula ASCII) | texto | fonte |
@@ -148,7 +148,7 @@ fn without_migration_14(m: &str) -> bool {
 }
 
 /// O que se mostra quando a exclusão da ficha não apagou linha nenhuma, ou seja,
-/// `Client::delete_character` voltou `false` (`grupo.astro:425`).
+/// [`crate::Client::delete_character`] voltou `false` (`grupo.astro:425`).
 pub fn delete_character_refused_text() -> &'static str {
     "O banco recusou a exclusão. Excluir a ficha de outra pessoa é permissão de mestre a partir da migração 13: rode supabase/migracao-13.sql no SQL Editor do Supabase."
 }

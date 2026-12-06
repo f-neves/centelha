@@ -34,7 +34,8 @@ fn each_text_is_the_one_the_source_snippet_gives_for_the_same_message() {
     let r = reference();
     let cases = r["cases"].as_array().unwrap();
     assert!(cases.len() >= 60, "só {} mensagens", cases.len());
-    let functions: [(&str, fn(&Error) -> String); 5] = [
+    type Text = fn(&Error) -> String;
+    let functions: [(&str, Text); 5] = [
         ("record_strikes", record_strikes_error_text),
         ("starting_xp", starting_xp_error_text),
         ("create_slot", create_slot_error_text),

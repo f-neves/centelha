@@ -41,6 +41,7 @@ const MESSAGES = [
   'Could not find the function public.reivindicar_ficha(p_codigo) in the schema cache',
   'Could not find the function public.criar_vaga(p_conceito, p_mesa, p_nome, p_vaga) in the schema cache',
   'function public.criar_vaga(uuid, text, text, text) does not exist', 'FUNCTION', 'Function',
+  'REIVINDICAR_FICHA', 'criar_vaga', 'Criar_Vaga', 'erro em reivindicar_ficha',
   "Could not find the 'gravar_lances' column of 'mesas' in the schema cache", 'column mesas.gravar_lances does not exist',
   "Could not find the 'xp_inicial' column of 'mesas' in the schema cache", 'column mesas.xp_inicial does not exist',
   "Could not find the 'revelar' column of 'mesas' in the schema cache", 'column mesas.revelar does not exist',
