@@ -50,6 +50,7 @@ import { buildSourceCases, loadSourceSchema, SOURCE_SEED } from './source-contra
 import { buildSessionCases, loadAuthJs, loadStorageKeys, SESSION_ANON, SESSION_KEY, SESSION_NOW_S, SESSION_URL } from './session.mjs';
 import { buildRollerCases, loadRoller, ROLLER_SEED } from './roller.mjs';
 import { buildCardTextCases } from './card-text.mjs';
+import { buildStorageCases, loadStorage, STORAGE_ANON, STORAGE_TOKEN, STORAGE_URL } from './storage.mjs';
 import { buildPostgrestReadCases, loadPostgrestRead, READ_ANON, READ_TOKEN, READ_URL } from './postgrest-read.mjs';
 import { buildPostgrestWriteCases, buildXpInputCases, loadPostgrest, WRITE_ANON, WRITE_TOKEN, WRITE_URL } from './postgrest-write.mjs';
 
@@ -347,6 +348,9 @@ const postgrestRead = await buildPostgrestReadCases({ postgrest: loadPostgrestRe
 const postgrestWrite = await buildPostgrestWriteCases({ postgrest: loadPostgrest(SRC) });
 const xpInputCases = buildXpInputCases(SRC);
 
+// ----- o Storage do Supabase (o storage-js do site atual) -----
+const storageCases = await buildStorageCases({ storage: loadStorage(SRC) });
+
 // ----- a formatação dos Efeitos e o custo da conjuração -----
 const artsCases = buildArtsCases({
   fmt: await loadTs('src/lib/artes-fmt.ts'), grid: await loadTs('src/lib/artes-grid.ts'),
@@ -608,6 +612,18 @@ write('postgrest-write.json', {
   xpInput: xpInputCases,
 }, ['cases']);
 console.log(`${postgrestWrite.cases.length} cenários das escritas do PostgREST`);
+write('storage.json', {
+  source,
+  note: 'cases: o storage-js do site atual (@supabase/storage-js, build CommonJS) com o fetch roteirizado; cada cenário é a operação (op: signedUrl, signedUrls, upload, remove, publicUrl), o balde, o caminho, o arquivo (file, em base64) e a resposta (responses); '
+    + 'out.request: o método, a URL passada ao fetch (url), a URL como o fetch a manda (wire, sem o fragmento), os cabeçalhos (minúsculos, em ordem alfabética), o corpo texto (body) ou os bytes do multipart em base64 com a fronteira trocada por BOUNDARY (multipart); out.result: data e error (name, message, status, statusCode, code), ou threw. '
+    + `O projeto é ${STORAGE_URL}, a chave anon ${STORAGE_ANON} e o token ${STORAGE_TOKEN} (inventados). Montado por tools/parity/storage.mjs.`,
+  url: STORAGE_URL,
+  anon: STORAGE_ANON,
+  token: STORAGE_TOKEN,
+  counts: { cases: storageCases.cases.length },
+  cases: storageCases.cases,
+}, ['cases']);
+console.log(`${storageCases.cases.length} cenários do Storage`);
 write('sheet-editor.json', {
   source,
   note: 'As contas de src/lib/ficha-engine.ts, rodadas pelas funções internas do montarFicha num DOM falso '
