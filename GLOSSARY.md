@@ -478,3 +478,20 @@ Os códigos do servidor (`over_email_send_rate_limit`, `otp_disabled` e afins) f
 | item do índice de referências | `RefTarget` | detalhe do diálogo (descrição e níveis) | `Detail` |
 | o que o índice lê | `Sources` | marcação das referências | `Refs`, `Mark`, `Marked` |
 | caminho por onde o cartão acha o item | `via` (`ref`, `hash`, `path`) | auto-link | `autolink` |
+
+## Ficha, fatia 2 (acréscimo de 05/12, tarefa 022 do Frontend)
+
+| Português | Inglês | Português | Inglês |
+|---|---|---|---|
+| bolinha, régua de bolinhas | `dot`, `dots` (`dots_html`, `refresh_dots`) | Derivados da ficha (a tela) | `render_derived`, `apply_deriv_col` |
+| faísca (o desenho; não é a Centelha, nível de poder) | `spark_svg` (módulo `spark`) | fecha no clique do fundo (`fecharNoFundo`) | `close_on_backdrop` |
+| nome dos pacotes do WebAssembly | `pkg_names` (`PKG_NAME`, `SHEET_PKG_NAME`) | | |
+
+## Ficha, fatia 3 (acréscimo de 05/12, tarefa 025 do Frontend)
+
+| Português | Inglês | Português | Inglês |
+|---|---|---|---|
+| Habilidades primárias (a tela) | `render_skills`, `group_html` | Secundárias (a tela) | `render_secondary` |
+| Secundária livre | `free secondary` (`FREE_SECONDARY`, `free_secondary_name`) | modal de especialidades | `spec_pop` (`open_spec`, `paint_spec`, `close_spec`) |
+| botão ✦ das especialidades | `spec_btn` | seção recolhível | `sec_col` (`apply_sec_col`) |
+| verdadeiro como o `!!` do JavaScript | `js_truthy` | ordem alfabética do navegador | `sort_pt` |

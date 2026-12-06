@@ -82,6 +82,7 @@ impl RefTarget {
 }
 
 /// Os dados que o índice lê além do glossário e das Proezas.
+#[derive(Debug)]
 pub struct Sources<'a> {
     pub base: &'a str,
     pub glossary: &'a [centelha_data::GlossaryEntry],

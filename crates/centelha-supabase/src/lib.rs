@@ -40,6 +40,7 @@
 mod client;
 mod config;
 mod error;
+mod flow;
 mod http;
 mod mutation;
 mod query;
@@ -51,6 +52,9 @@ mod write;
 pub use client::Client;
 pub use config::{Config, Session};
 pub use error::Error;
+pub use flow::{
+    SheetAction, flow_error_text, set_xp_mutation, sheet_action_mutation, xp_from_input,
+};
 pub use http::{Method, Request, Response, Transport};
 pub use mutation::{Count, Mutation, UpsertOptions, Written};
 pub use query::{Direction, PublicRelation, Relation, Select};

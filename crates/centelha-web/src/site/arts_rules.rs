@@ -29,7 +29,7 @@ fn show(node: Option<&Node>) -> String {
 }
 
 /// O que a página lê do ramo `arcano`, com o nome das Artes.
-#[derive(Clone)]
+#[derive(Clone, Debug)]
 pub struct RulesData {
     pub arcane: ArcaneRules,
     /// `(id, nome)` de cada Arte.

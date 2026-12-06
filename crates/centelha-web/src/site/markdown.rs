@@ -90,6 +90,7 @@ pub fn diagram_key(code: &str) -> String {
 }
 
 /// O que a conversão precisa saber do site.
+#[derive(Debug)]
 pub struct Markdown<'a> {
     /// O caminho base, com `/` no começo e no fim (`/centelha/` ou `/`).
     pub base: &'a str,
