@@ -495,6 +495,10 @@ mod browser {
         }
 
         /// O seletor e a linha da Raça (`renderRaca`).
+        #[expect(
+            clippy::format_collect,
+            reason = "o HTML da ficha é montado com map e collect, como no script do site atual; a troca por fold não muda a saída e só alonga o código"
+        )]
         fn render_race(&self) {
             let sheet = self.sheet.borrow();
             let current = sheet
@@ -636,6 +640,10 @@ mod browser {
 
         /// `renderAttrs`: três colunas (Físicos, Sociais, Mentais), cada
         /// Atributo com as bolinhas de 1 a 7 e o botão de rolar.
+        #[expect(
+            clippy::format_collect,
+            reason = "o HTML da ficha é montado com map e collect, como no script do site atual; a troca por fold não muda a saída e só alonga o código"
+        )]
         fn render_attrs(&self) {
             let sheet = self.sheet.borrow();
             let html: String = [("fisico", "Físicos"), ("social", "Sociais"), ("mental", "Mentais")]
@@ -712,6 +720,10 @@ mod browser {
 
         /// O botão ✦ das especialidades (`specBtn`): desligado enquanto a
         /// metade do nível não chega a 1.
+        #[expect(
+            clippy::unused_self,
+            reason = "método do Editor como os vizinhos que desenham botões; tirar o self mudaria os chamadores"
+        )]
         fn spec_btn(&self, sheet: &Value, scope: SpecialtyScope, key: &str) -> String {
             let level = specialty_skill_level(sheet, scope, key);
             let spec = match scope {
@@ -893,6 +905,14 @@ mod browser {
             clippy::expect_used,
             reason = "createElement(\"div\") só falha com nome de etiqueta inválido"
         )]
+        #[expect(
+            clippy::many_single_char_names,
+            reason = "atalhos curtos de um ouvinte pequeno, no estilo do resto do arquivo"
+        )]
+        #[expect(
+            clippy::cast_precision_loss,
+            reason = "o nível da especialidade é um índice de poucos pontos: a conversão é exata"
+        )]
         fn spec_pop_element(self: &Rc<Self>) -> HtmlElement {
             if let Some(p) = self.spec_pop.borrow().as_ref() {
                 return p.clone();
@@ -961,6 +981,14 @@ mod browser {
 
         /// Pinta o modal; `focus` é o campo de nome que recebe o foco
         /// (`usize::MAX`: o último).
+        #[expect(
+            clippy::cast_precision_loss,
+            reason = "o tamanho da lista é pequeno: a conversão é exata"
+        )]
+        #[expect(
+            clippy::cast_possible_truncation,
+            reason = "o índice de um campo da tela é pequeno e cabe em u32"
+        )]
         fn paint_spec(&self, focus: Option<usize>) {
             let Some((scope, key, name)) = self.spec_for.borrow().clone() else {
                 return;
@@ -1123,6 +1151,10 @@ mod browser {
 
         /// O cabeçalho da Proeza: abre ou recolhe a lista (como o `OPEN.cam`
         /// do site atual, fica só na tela).
+        #[expect(
+            clippy::unused_self,
+            reason = "método do Editor como os vizinhos que mexem na tela; tirar o self mudaria os chamadores"
+        )]
         fn set_path_open(&self, head: &Element, open: bool) {
             let _ = head.set_attribute("aria-expanded", if open { "true" } else { "false" });
             if let Ok(Some(chev)) = head.query_selector(".chev") {
@@ -1178,6 +1210,10 @@ mod browser {
 
         /// `refreshDots`: as bolinhas de uma trilha depois da mudança, sem
         /// redesenhar (o foco do teclado fica onde está).
+        #[expect(
+            clippy::similar_names,
+            reason = "os dois nomes descrevem coisas distintas e ficam claros no contexto"
+        )]
         fn refresh_dots(&self, kind_name: &str, key: &str) {
             let Some(kind) = kind_of(kind_name) else {
                 return;
@@ -1481,6 +1517,10 @@ mod browser {
         /// `renderArtes`: as Artes em três colunas, cada uma com as bolinhas
         /// (teto pela Centelha) e os níveis alcançados impressos embaixo;
         /// depois os Efeitos.
+        #[expect(
+            clippy::format_collect,
+            reason = "o HTML da ficha é montado com map e collect, como no script do site atual; a troca por fold não muda a saída e só alonga o código"
+        )]
         fn render_arts(&self) {
             {
                 let sheet = self.sheet.borrow();
@@ -1594,6 +1634,10 @@ mod browser {
 
         /// `corpoEfeitos`: a mensagem de lista vazia ou um grupo por Arte,
         /// cada um aberto ou recolhido, com os cartões.
+        #[expect(
+            clippy::format_collect,
+            reason = "o HTML da ficha é montado com map e collect, como no script do site atual; a troca por fold não muda a saída e só alonga o código"
+        )]
         fn effects_body_html(&self) -> String {
             let sheet = self.sheet.borrow();
             let only = *self.only_bought.borrow();
@@ -1679,6 +1723,10 @@ mod browser {
         }
 
         /// O conteúdo do cartão (`conteudoArtePop` e `conteudoEfeitoPop`).
+        #[expect(
+            clippy::format_collect,
+            reason = "o HTML da ficha é montado com map e collect, como no script do site atual; a troca por fold não muda a saída e só alonga o código"
+        )]
         fn pop_html(&self, key: &str) -> Option<String> {
             let sheet = self.sheet.borrow();
             if let Some(id) = key.strip_prefix("arte:") {
@@ -1974,6 +2022,10 @@ mod browser {
     /// Atributo na ficha (arquivo ou `#p=`), e um texto que não é número fica
     /// abaixo do piso e abre o aviso. Diferença de propósito: o site atual o
     /// escreve cru (`x.de`), e um texto com HTML vira elemento na página.
+    #[expect(
+        clippy::format_collect,
+        reason = "o HTML da ficha é montado com map e collect, como no script do site atual; a troca por fold não muda a saída e só alonga o código"
+    )]
     fn floor_notice(document: &Document, raised: &[(String, String, f64)]) {
         let Ok(dlg) = document.create_element("dialog") else {
             return;
@@ -2042,6 +2094,10 @@ mod browser {
         out
     }
 
+    #[expect(
+        clippy::too_many_lines,
+        reason = "liga os ouvintes da ficha em sequência, como o script do site atual; quebrar só pela lint espalharia a ordem"
+    )]
     pub(super) fn start() {
         let Some(window) = web_sys::window() else {
             return;

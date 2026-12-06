@@ -31,10 +31,6 @@ pub mod search_match;
 pub mod shapes;
 // A ficha só entra no WebAssembly dela (feature `sheet`); o gerador a desenha.
 #[cfg(any(feature = "ssr", feature = "sheet"))]
-#[allow(
-    clippy::pedantic,
-    reason = "o sheet_editor.rs entra na etapa 3b numa tarefa própria (047c), fora das fatias da ficha"
-)]
 pub mod sheet_editor;
 pub mod shell;
 pub mod sort;
