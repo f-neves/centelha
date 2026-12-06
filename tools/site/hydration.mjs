@@ -1490,12 +1490,23 @@ async function checkSheetTechniques(page, read) {
   // o clique nela não acontece. Espera a Proeza aberta, até 3 s, e o clique
   // que não acontece vira problema em vez de passar calado.
   await page.waitFor("(() => { const t = document.querySelector('[data-camtog=\"punho-de-ferro\"]'); return t.getAttribute('aria-expanded') === 'true' && t.nextElementSibling.style.display === 'block'; })()", 3000).catch(() => {});
+  // Para o relatório, se reprovar: os eventos do mouse e do clique, os nós
+  // trocados nas Técnicas e o estado da Proeza do clique em diante, em ms.
+  // Só observa; não muda a página.
+  await page.eval(`(() => { const t0 = performance.now(); const ms = () => Math.round(performance.now() - t0); const log = window.__p2tec = { ev: [], trocas: 0, primeiraTroca: null };
+    const desc = (n) => n && n.closest ? (n.closest('.tpill[data-tech]')?.dataset.tech ?? n.closest('[data-camtog]')?.dataset.camtog ?? n.tagName + '.' + n.className) : String(n);
+    const ev = (e) => log.ev.push([ms(), e.type, desc(e.target)]); for (const k of ['mousedown', 'mouseup', 'click']) addEventListener(k, ev, true);
+    const mo = new MutationObserver((ls) => { for (const l of ls) if (l.type === 'childList' && (l.removedNodes.length || l.addedNodes.length)) { log.trocas++; if (log.primeiraTroca === null) log.primeiraTroca = ms(); } });
+    mo.observe(document.getElementById('tecnicas'), { childList: true, subtree: true });
+    log.off = () => { for (const k of ['mousedown', 'mouseup', 'click']) removeEventListener(k, ev, true); mo.disconnect(); };
+    return true; })()`);
   if (!(await click(page, '.tpill[data-tech="golpe-pesado"]'))) problems.push('ficha, devolver o pré-requisito: a pílula do Golpe Pesado sem caixa para o clique');
   // No build de depuração com quatro abas o redesenho pode vir depois da
   // leitura: espera a marca (o mesmo critério, só sem pressa).
   await page.waitFor("document.querySelector('.tpill[data-tech=\"quebrar-guarda\"]')?.classList.contains('invalid')", 3000).catch(() => {});
   qg = await pill('quebrar-guarda');
-  if (qg.cls !== 'tpill on invalid' || !qg.title.includes('pré: Golpe Pesado')) problems.push(`ficha, devolver o pré-requisito: ${JSON.stringify(qg)}`);
+  const seen = await page.eval(`(() => { const l = window.__p2tec; l.off(); const h = document.querySelector('[data-camtog="punho-de-ferro"]'); const g = document.querySelector('.tpill[data-tech="golpe-pesado"]'); const r = g?.getBoundingClientRect(); return { ev: l.ev.slice(0, 8), trocas: l.trocas, primeiraTroca: l.primeiraTroca, proeza: [h?.getAttribute('aria-expanded'), h?.nextElementSibling?.style.display], golpe: g ? [g.className, Math.round(r.x + r.width / 2), Math.round(r.y + r.height / 2)] : null, scrollY: Math.round(scrollY) }; })()`);
+  if (qg.cls !== 'tpill on invalid' || !qg.title.includes('pré: Golpe Pesado')) problems.push(`ficha, devolver o pré-requisito: ${JSON.stringify(qg)}, ${JSON.stringify(seen)}`);
   return problems;
 }
 
