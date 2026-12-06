@@ -1,0 +1,316 @@
+//! A frase da conta de cada Derivado (o balão da ficha, `data-calc` do
+//! `renderDerived` em `src/lib/ficha-engine.ts` do site atual), montada só dos
+//! termos do motor (`centelha_engine::sheet::derived_terms`): o motor dá o dado,
+//! e a frase é da tela.
+//!
+//! A montagem veio do teste do motor (`crates/centelha-engine/tests/derived_terms.rs`),
+//! que a compara com a frase da fonte em 280 fichas; o teste do motor fica com a cópia
+//! dele (o motor não depende do site), e `tests/derived_calc.rs` confere esta com a
+//! mesma referência.
+
+use std::fmt::Write as _;
+
+use centelha_engine::js::number_to_string as num;
+use centelha_engine::sheet::{DerivedTerms, SparkTerm};
+
+/// Quantas linhas, do começo, ficam à vista com os Derivados contraídos: as
+/// outras levam `derv-extra`.
+pub const ALWAYS_SHOWN: usize = 6;
+
+/// O `truthy` do JavaScript para um número.
+fn truthy(x: f64) -> bool {
+    x != 0.0 && !x.is_nan()
+}
+
+/// `cNa`: `Centelha {bonus} (2×mín({spark}, {skill}))`.
+fn spark(term: &SparkTerm) -> String {
+    format!(
+        "Centelha {} (2×mín({}, {}))",
+        num(term.bonus),
+        num(term.spark),
+        num(term.skill)
+    )
+}
+
+fn armor_note(penalty: f64) -> String {
+    if truthy(penalty) {
+        format!(" − {} (Armadura)", num(penalty))
+    } else {
+        String::new()
+    }
+}
+
+/// Uma linha: o rótulo, o valor que ela mostra e a frase do balão.
+pub type Row = (&'static str, String, String);
+
+/// As 16 linhas do `renderDerived`, na ordem: o rótulo, o valor que a linha mostra e a
+/// frase do balão (`data-calc`), montados só dos termos.
+#[must_use]
+pub fn derived_rows(terms: &DerivedTerms) -> Vec<Row> {
+    let mut rows = defense_rows(terms);
+    rows.extend(pool_rows(terms));
+    rows.extend(movement_rows(terms));
+    rows
+}
+
+/// Pontos de Vida, as quatro Defesas e a Absorção.
+fn defense_rows(terms: &DerivedTerms) -> Vec<Row> {
+    let hp = &terms.hit_points;
+    let vitality = if hp.vitality {
+        format!(" + Vigor {} (Vitalidade)", num(hp.stamina))
+    } else {
+        String::new()
+    };
+    let dodge = &terms.dodge;
+    let shield = if truthy(dodge.shield_penalty) {
+        format!(" − {} (Escudo)", num(dodge.shield_penalty))
+    } else {
+        String::new()
+    };
+    let block = &terms.block;
+    let hands = block.hands.iter().fold(String::new(), |mut out, hand| {
+        let _ = write!(
+            out,
+            " {} {} ({})",
+            if hand.defense >= 0.0 { '+' } else { '−' },
+            num(hand.defense.abs()),
+            // Paridade: sem nome, a fonte escreve `undefined` (o nome que falta
+            // no item); a diferença está anotada e não se corrige aqui.
+            hand.name.as_deref().unwrap_or("undefined")
+        );
+        out
+    });
+    let social = &terms.social_defense;
+    let mental = &terms.mental_defense;
+    vec![
+        (
+            "Pontos de Vida",
+            num(hp.total),
+            format!(
+                "{} + Vigor {}×{}{vitality} = {}",
+                num(hp.base),
+                num(hp.stamina),
+                num(hp.stamina_mult),
+                num(hp.total)
+            ),
+        ),
+        (
+            "Defesa (Esquiva)",
+            num(dodge.total),
+            format!(
+                "(Destreza {} + Esquiva {})×2 + {}{}{shield} = {}",
+                num(dodge.dexterity),
+                num(dodge.dodge_skill),
+                spark(&dodge.spark),
+                armor_note(dodge.armor_penalty),
+                num(dodge.total)
+            ),
+        ),
+        (
+            "Defesa (Bloqueio)",
+            num(block.total),
+            format!(
+                "(Destreza {} + Bloqueio {})×2 + {}{hands}{} = {}",
+                num(block.dexterity),
+                num(block.block_skill),
+                spark(&block.spark),
+                armor_note(block.armor_penalty),
+                num(block.total)
+            ),
+        ),
+        (
+            "Defesa Social",
+            num(social.total),
+            format!(
+                "(Compostura {} + Sociabilidade {})×2 + {} = {}",
+                num(social.composure),
+                num(social.socializing),
+                spark(&social.spark),
+                num(social.total)
+            ),
+        ),
+        (
+            "Defesa Mental",
+            num(mental.total),
+            format!(
+                "Raciocínio {} + Integridade {} + Vontade {} + {} = {}",
+                num(mental.wits),
+                num(mental.integrity),
+                num(mental.willpower),
+                spark(&mental.spark),
+                num(mental.total)
+            ),
+        ),
+        soak_row(terms),
+    ]
+}
+
+/// A Absorção: o valor tem os três números (e o Nível de Perfuração).
+fn soak_row(terms: &DerivedTerms) -> Row {
+    let soak = &terms.soak;
+    let level = if truthy(soak.pierce_level) {
+        format!(" · Nível {}", num(soak.pierce_level))
+    } else {
+        String::new()
+    };
+    let impact_armor = if truthy(soak.armor_impact) {
+        format!(" + {} (armadura)", num(soak.armor_impact))
+    } else {
+        String::new()
+    };
+    let other_armor = if truthy(soak.armor_cut) || truthy(soak.armor_pierce) {
+        " + armadura"
+    } else {
+        ""
+    };
+    let resist = if truthy(soak.pierce_level) {
+        format!(" · Resist. Perfuração Nível {}", num(soak.pierce_level))
+    } else {
+        String::new()
+    };
+    (
+        "Absorção Imp/Cor/Perf",
+        format!(
+            "{} / {} / {}{level}",
+            num(soak.impact),
+            num(soak.cut),
+            num(soak.pierce)
+        ),
+        format!(
+            "Impacto {} = Vigor {} + Centelha {}{impact_armor} · Corte {} e Perfuração {} = Centelha {}{other_armor}{resist}",
+            num(soak.impact),
+            num(soak.stamina),
+            num(soak.spark),
+            num(soak.cut),
+            num(soak.pierce),
+            num(soak.spark)
+        ),
+    )
+}
+
+/// Energia, Mana e Iniciativa.
+fn pool_rows(terms: &DerivedTerms) -> Vec<Row> {
+    let energy = &terms.energy;
+    vec![
+        (
+            "Energia",
+            num(energy.total),
+            format!(
+                "(Vigor {} + Compostura {} + Raciocínio {} + Vontade {})÷2 + Centelha {}×2 = {}",
+                num(energy.stamina),
+                num(energy.composure),
+                num(energy.wits),
+                num(energy.willpower),
+                num(energy.spark),
+                num(energy.total)
+            ),
+        ),
+        (
+            "Mana",
+            num(terms.mana.total),
+            format!(
+                "Centelha {}×2 + Vontade {} = {}",
+                num(terms.mana.spark),
+                num(terms.mana.willpower),
+                num(terms.mana.total)
+            ),
+        ),
+        (
+            "Iniciativa",
+            terms.initiative.text.clone(),
+            format!(
+                "1d6 + Raciocínio {} + Prontidão {}",
+                num(terms.initiative.wits),
+                num(terms.initiative.alertness)
+            ),
+        ),
+    ]
+}
+
+/// O deslocamento, as velocidades e os saltos.
+fn movement_rows(terms: &DerivedTerms) -> Vec<Row> {
+    let mv = &terms.movement;
+    let note = if mv.fraction.to_bits() == 1.0f64.to_bits() {
+        ""
+    } else {
+        " × ⅔ · baixa estatura"
+    };
+    let half = if truthy(mv.half_penalty) {
+        format!(" − ½ penalidade ({})", num(mv.half_penalty))
+    } else {
+        String::new()
+    };
+    let (battle, dash, run, swim) = (&mv.battle, &mv.dash, &mv.run, &mv.swim);
+    let (vertical, standing, running) = (&mv.vertical_jump, &mv.standing_jump, &mv.running_jump);
+    vec![
+        (
+            "Desloc. de Batalha",
+            format!("{} m/Tick", num(battle.result)),
+            format!(
+                "2 + (Destreza {} + Atletismo {}) ÷ 4{note}{half} = {} m por Tick · o PRIMEIRO Tick é grátis durante outra ação (atacar, conjurar); daí em diante custa 1 Tick por Tick de movimento. Como o Tick é ~1 segundo, o número também é a sua velocidade em m/s: andar são 1,5 e correr passa de 5",
+                num(battle.dexterity),
+                num(battle.athletics),
+                num(battle.result)
+            ),
+        ),
+        (
+            "Vel. de Arranque",
+            format!("{} m/s", num(dash.result)),
+            format!(
+                "2 + Força {} ÷ 4 + Atletismo {} ÷ 4 + Destreza {} ÷ 2 · Ticks 1–3{note}{half}",
+                num(dash.strength),
+                num(dash.athletics),
+                num(dash.dexterity)
+            ),
+        ),
+        (
+            "Vel. de Corrida",
+            format!("{} m/s", num(run.result)),
+            format!(
+                "4 + Destreza {} × ¾ + Atletismo {} ÷ 2 · Tick 4+{note}{half}",
+                num(run.dexterity),
+                num(run.athletics)
+            ),
+        ),
+        (
+            "Vel. de Natação",
+            format!("{} m/s", num(swim.result)),
+            format!(
+                "1 + Vigor {} × ¾ + (Atletismo {} + Natação {}) ÷ 2{note} · água calma, sem rolar; água brava continua teste (cap. Corpo e Movimento)",
+                num(swim.stamina),
+                num(swim.athletics),
+                num(swim.swimming)
+            ),
+        ),
+        (
+            "Salto Vertical",
+            format!("{} cm", num(vertical.result)),
+            format!(
+                "Força {}×20 + Atletismo {}×10 + Destreza {}×4 + Centelha {}×50{note}",
+                num(vertical.strength),
+                num(vertical.athletics),
+                num(vertical.dexterity),
+                num(vertical.spark)
+            ),
+        ),
+        (
+            "Salto Horiz. Parado",
+            format!("{} m", num(standing.result)),
+            format!(
+                "(Força {} + Atletismo {} + Centelha {}) ÷ 2{note}{half}",
+                num(standing.strength),
+                num(standing.athletics),
+                num(standing.spark)
+            ),
+        ),
+        (
+            "Salto Horiz. Correndo",
+            format!("{} m", num(running.result)),
+            format!(
+                "Vel. de Corrida + Atletismo {} ÷ 2 + Centelha {}{note}{half}",
+                num(running.athletics),
+                num(running.spark)
+            ),
+        ),
+    ]
+}

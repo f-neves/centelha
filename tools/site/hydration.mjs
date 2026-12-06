@@ -63,7 +63,7 @@ if (!(shard[1] >= 1 && shard[0] >= 1 && shard[0] <= shard[1])) {
 const SHEET_PARTS = [
   [checkSheetDots, checkSheetSkills, checkSheetTechniques, checkSheetArts],
   [checkSheetBackgrounds, checkSheetArsenal],
-  [checkSheetArmor, checkSheetStrength, checkSheetEvil, checkSheetLinkReset],
+  [checkSheetArmor, checkSheetStrength, checkSheetEvil, checkSheetLinkReset, checkSheetDerived],
   [checkSheetPhoto, checkSheetRefs, checkSheetFrame],
 ];
 // As marcas do glossário na ficha vazia (fatia 11, parte 1): a lista do site
@@ -2261,6 +2261,47 @@ async function checkSheetFrame(page) {
   if (a.n !== 8 || a.cantos.length || a.cv) problems.push(`ficha, os cantos da moldura a 375 px: ${a.n} cantos, recortados por ${JSON.stringify(a.cantos)}, ${a.cv} blocos com content-visibility`);
   await page.eval("(() => { document.getElementById('fx-mais').click(); window.scrollTo(0, 0); return true; })()");
   await page.send('Emulation.setDeviceMetricsOverride', DESKTOP);
+  await reloadAndWait(page);
+  return problems;
+}
+
+// Os balões dos Derivados (fatia 11, parte 2): em três fichas da referência
+// (`tests/parity/derived-terms.json`, gerada do site atual), o rótulo, o valor
+// e o `data-calc` das 16 linhas, caractere a caractere: a ficha nova (a
+// página sem ficha guardada contra `nova-humano`), uma com armadura e escudo
+// (`arma/espada-longa`) e uma de Raça com fração de deslocamento (`raca/gnomo`).
+// E o balão: o mouse num valor mostra a frase no `.calcpop`, e sair esconde.
+async function checkSheetDerived(page) {
+  const problems = [];
+  const sleep = (ms) => new Promise((ok) => setTimeout(ok, ms));
+  const ref = JSON.parse(readFileSync(new URL('../../tests/parity/derived-terms.json', import.meta.url), 'utf8'));
+  const rowsOf = (id) => ref.cases.find((c) => c.id === id)?.rows;
+  const read = () => page.eval("[...document.querySelectorAll('#derived .derv')].map((d) => ({ label: d.querySelector('.dl').textContent, value: d.querySelector('.dv').textContent, calc: d.querySelector('.dv').getAttribute('data-calc') }))");
+  for (const id of ['nova-humano', 'arma/espada-longa', 'raca/gnomo']) {
+    const sheet = id === 'nova-humano' ? null : ref.cases.find((c) => c.id === id)?.sheet;
+    await page.eval(`(() => { ${sheet ? `localStorage.setItem('centelha:ficha', ${JSON.stringify(JSON.stringify(sheet))});` : "localStorage.removeItem('centelha:ficha');"} history.replaceState(null, '', location.pathname); return true; })()`);
+    await reloadAndWait(page);
+    await page.waitFor("document.querySelectorAll('#derived .derv').length === 16", 10000).catch(() => {});
+    const got = await read();
+    const want = rowsOf(id);
+    if (!want) { problems.push(`ficha, os Derivados: sem a ficha ${id} na referência`); continue; }
+    const i = want.findIndex((w, k) => !got[k] || got[k].label !== w.label || got[k].value !== w.value || got[k].calc !== w.calc);
+    if (got.length !== want.length || i >= 0) problems.push(`ficha, os Derivados de ${id}: ${got.length} linhas, a primeira diferente é a ${i}: ${JSON.stringify(got[i])} em vez de ${JSON.stringify(want[i])}`);
+  }
+  // O balão, pelo mouse (a ficha da Raça com fração está aberta, com os
+  // Derivados contraídos: a primeira linha fica à vista).
+  const sel = '#derived .derv:nth-child(1) .dv';
+  const rect = await stableCenter(page, sel);
+  if (!rect) return [...problems, 'ficha, o balão dos Derivados: o primeiro valor não está à vista'];
+  await settleScroll(page);
+  await page.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: rect.x, y: rect.y });
+  await sleep(150);
+  const open = await page.eval(`(() => { const c = document.querySelector('.calcpop'); return c && [getComputedStyle(c).display, c.textContent === document.querySelector('${sel}').getAttribute('data-calc'), c.children.length, c.parentElement === document.body]; })()`);
+  await page.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 1, y: 1 });
+  await sleep(150);
+  const shut = await page.eval("(() => { const c = document.querySelector('.calcpop'); return c && getComputedStyle(c).display; })()");
+  if (!open || open[0] !== 'block' || !open[1] || open[2] || !open[3] || shut !== 'none') problems.push(`ficha, o balão dos Derivados: aberto ${JSON.stringify(open)}, depois ${shut}`);
+  await page.eval("(() => { localStorage.removeItem('centelha:ficha'); return true; })()");
   await reloadAndWait(page);
   return problems;
 }
