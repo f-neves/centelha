@@ -582,3 +582,18 @@ Os nomes seguem as palavras do banco: `sheet` nas funções `*_ficha`, `characte
 | Português | Inglês | Português | Inglês |
 |---|---|---|---|
 | texto de erro do Grupo (ao lado do `flow_error_text`) | `record_strikes_error_text`, `starting_xp_error_text`, `create_slot_error_text`, `claim_sheet_error_text`, `set_reveal_error_text` | texto da exclusão de ficha recusada | `delete_character_refused_text` |
+
+## Ficha, fatia 7 (acréscimo de 06/12, tarefa 029 do Frontend)
+
+| Português | Inglês | Português | Inglês |
+|---|---|---|---|
+| arsenal | `arsenal` (`render_arsenal`, `redraw_arms`, `apply_order`) | peça | `piece` |
+| catálogo de adicionar (o `uiEscolher`) | `open_catalog`, `choose` | opção do catálogo | `Choice` |
+| card do catálogo | `catalog_card` | filtro (minúsculo, sem acento) | `bind_filter`, `fold` |
+| painel de ajuste (o `campoMod`) | `panel_html`, `field_html` | painéis abertos | `OpenPanels` |
+| achar elemento pelo atributo | `by_attr` | texto como o `${v}` do navegador | `js_text` |
+| arte da peça | `art_slot`, `art_id`, `EQUIPMENT_ART` | números do card | `weapon_blocks_html`, `shield_blocks_html` |
+| etiquetas da peça | `tags_html` | mão hábil e inábil | `HandRole::{Main, Off}` (`role_id`) |
+| arrasto | `bind_drag`, `DragState` | ordem pelo teclado | `bind_keyboard` |
+
+Nomes de classe e atributo do site atual que ficam por paridade: `eq-peca`, `eq-uso`, `eqm-c`, `eq-n`, `data-ars`, `data-ars-rm`, `data-ars-add`, `data-eqm`, `data-uso`.

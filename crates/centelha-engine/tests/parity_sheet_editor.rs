@@ -36,8 +36,9 @@ use centelha_engine::sheet::{
 };
 use centelha_engine::sheet::{
     Damage, FastProjectile, SOAK_CATEGORIES, WeaponLast, active_hand_set, armor_blocks,
-    combat_panel, damage_mode_name, damage_mode_order, hand_set, item_options,
-    item_options_from_catalog, set_summary, shield_blocks, signed_number, weapon_blocks,
+    combat_panel, combat_panel_from_catalog, damage_mode_name, damage_mode_order, hand_set,
+    item_options, item_options_from_catalog, set_summary, shield_blocks, signed_number,
+    weapon_blocks,
 };
 use centelha_engine::sheet::{
     SpecialtyScope, TraitKind, add_defense_specialty, add_named_background, add_specialty,
@@ -1554,6 +1555,11 @@ fn run_panel(ctx: &Ctx, inputs: &Value, name: &str, a: &[Value]) -> Option<Value
                 })
             } else {
                 let p = combat_panel(t.sheet_tables(), &ctx.weapons, &ctx.extras, &s);
+                // a forma que lê as armas do catálogo achatado dá o mesmo painel, e a referência vale para as duas
+                assert_eq!(
+                    combat_panel_from_catalog(t.sheet_tables(), &ctx.extras, &s),
+                    p
+                );
                 let combate = json!({
                     "nomeSet": p.set_name, "nome": p.weapon_name, "rola": p.rolls_dice,
                     "atk": p.attack.pool(), "dano": damage_line_text(&p.attack.damage),
