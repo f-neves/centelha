@@ -61,7 +61,7 @@ fn text_field(sheet: &Value, key: &str) -> String {
 }
 
 /// O espaço do `trim` do JavaScript.
-fn is_js_space(c: char) -> bool {
+pub(crate) fn is_js_space(c: char) -> bool {
     matches!(
         c,
         '\t' | '\n' | '\u{0b}' | '\u{0c}' | '\r' | ' ' | '\u{a0}' | '\u{1680}' | '\u{2000}'

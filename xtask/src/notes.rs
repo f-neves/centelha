@@ -16,6 +16,10 @@ pub(crate) const NAMES: &[&str] = &[concat!("Arqui", "teto"), concat!("Bestia", 
 const NEUTRAL: &str = "revisão";
 
 /// Campos (a chave JSON da linha) onde a troca é aceita, por arquivo.
+#[expect(
+    clippy::case_sensitive_file_extension_comparisons,
+    reason = "os nomes do bestiário vêm do conteúdo, em minúsculas; aceitar .JSON mudaria o que o sync lê"
+)]
 fn allowed_keys(rel: &str) -> &'static [&'static str] {
     if rel.starts_with("data/bestiario/") && rel.ends_with(".json") {
         &["motivo", "justificativa"]
@@ -75,7 +79,7 @@ fn find_names(line: &str) -> Vec<(usize, usize)> {
             from = end;
         }
     }
-    out.sort();
+    out.sort_unstable();
     out
 }
 
@@ -120,10 +124,9 @@ pub(crate) fn neutralize(rel: &str, text: &str) -> Result<(String, usize), Strin
             }
             // Sufixo `-N` (número da rodada de revisão): sai junto.
             let tail = &line[end..];
-            let digits = tail
-                .strip_prefix('-')
-                .map(|t| t.len() - t.trim_start_matches(|c: char| c.is_ascii_digit()).len())
-                .unwrap_or(0);
+            let digits = tail.strip_prefix('-').map_or(0, |t| {
+                t.len() - t.trim_start_matches(|c: char| c.is_ascii_digit()).len()
+            });
             let end = if digits > 0 { end + 1 + digits } else { end };
             // Depois do nome (e do `-N`), só fim de palavra: outro hífen, letra
             // ou dígito colado (`-RS`, `-5a`, `-5-6`) não é caso previsto.
@@ -143,8 +146,7 @@ pub(crate) fn neutralize(rel: &str, text: &str) -> Result<(String, usize), Strin
                 .char_indices()
                 .rev()
                 .find(|&(_, c)| !is_letter(c))
-                .map(|(i, c)| i + c.len_utf8())
-                .unwrap_or(0);
+                .map_or(0, |(i, c)| i + c.len_utf8());
             let word = &before[word_start..];
             let article = ARTICLES
                 .iter()

@@ -203,6 +203,19 @@ pub fn blow_damage(
 }
 
 /// A penalidade de dados do golpe desta vez (`penDados[golpeIndice] ?? 0`).
+#[expect(
+    clippy::cast_possible_truncation,
+    clippy::cast_sign_loss,
+    reason = "o `as` satura e a conferência seguinte (`i as f64 == index`) descarta o que não for um índice inteiro e não negativo"
+)]
+#[expect(
+    clippy::cast_precision_loss,
+    reason = "o índice vem de uma lista pequena (confere ida e volta na mesma linha)"
+)]
+#[expect(
+    clippy::float_cmp,
+    reason = "a comparação exata é a conferência de ida e volta do índice"
+)]
 fn blow_penalty(a: &StrikeAttacker, index: f64) -> f64 {
     let i = index as usize;
     if index >= 0.0 && index.fract() == 0.0 && (i as f64) == index {

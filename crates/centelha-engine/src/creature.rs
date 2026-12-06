@@ -191,6 +191,10 @@ fn mass_for_math(rules: &Rules, c: &Creature) -> Option<f64> {
 }
 
 /// A faixa de massa das manobras, de 1 a 7.
+#[expect(
+    clippy::cast_precision_loss,
+    reason = "tamanho ou índice de lista pequena (muito abaixo de 2^53): exato em f64"
+)]
 pub fn mass_band(rules: &Rules, kg: f64) -> f64 {
     let cuts = &rules.creature.mass_band.cuts_kg;
     match cuts.iter().position(|c| kg <= *c) {
@@ -318,6 +322,10 @@ pub fn carapace_soak(rules: &Rules, level: f64, profile: Option<CarapaceProfile>
 }
 
 /// O enxame no quadrado cheio.
+#[expect(
+    clippy::cast_precision_loss,
+    reason = "indivíduos por quadrado é um inteiro pequeno do dado (abaixo de 2^53)"
+)]
 fn swarm_state(rules: &Rules, c: &Creature, swarm: &Swarm) -> SwarmState {
     let full = swarm.individuals_per_square as f64;
     let present = full;
@@ -348,6 +356,10 @@ pub(crate) struct WeaponAttack {
 }
 
 /// A arma de outro Tamanho: +N d6 acima do Médio, bônus por categoria abaixo.
+#[expect(
+    clippy::cast_precision_loss,
+    reason = "tamanho ou índice de lista pequena (muito abaixo de 2^53): exato em f64"
+)]
 fn scale_by_size(rules: &Rules, size: Option<Size>) -> (f64, f64) {
     let Some(size) = size.filter(|s| *s != Size::Medium) else {
         return (0.0, 0.0);
@@ -435,6 +447,10 @@ fn bow_strength(rules: &Rules, ranged: bool, mult: f64, strength: f64) -> f64 {
 }
 
 /// O Atributo do projétil natural: o maior entre Vigor, Destreza e Percepção.
+#[expect(
+    clippy::many_single_char_names,
+    reason = "os nomes de uma letra (a, b, c...) são os da fonte TypeScript, para a paridade ler lado a lado"
+)]
 fn natural_projectile_attribute(c: &Creature) -> f64 {
     let a = &c.attributes;
     let (v, d, p) = (a.stamina, a.dexterity, a.perception);
@@ -461,6 +477,7 @@ pub(crate) fn roll_attribute(c: &Creature, skill: &str, natural: bool) -> f64 {
 /// A Habilidade da jogada: a de tiro e arremesso vem da arma ou do ataque; o
 /// resto é corpo a corpo, pela maior entre Briga e Armas.
 fn roll_skill(t: &Tables, c: &Creature, a: &Attack) -> Option<String> {
+    use centelha_data::bestiary::AttackClass::{Ranged, Thrown};
     let recorded: Option<&str> = match &a.weapon {
         Some(id) => t.weapon(id).map(|(_, w)| w.skill.as_str()),
         None => a.skill.as_deref(),
@@ -468,8 +485,7 @@ fn roll_skill(t: &Tables, c: &Creature, a: &Attack) -> Option<String> {
     if let Some(r) = recorded.filter(|r| RANGED.contains(r)) {
         return Some(r.to_string());
     }
-    use centelha_data::bestiary::AttackClass::{Ranged, Thrown};
-    if a.weapon.is_none() && matches!(a.class, Some(Ranged) | Some(Thrown)) {
+    if a.weapon.is_none() && matches!(a.class, Some(Ranged | Thrown)) {
         return None;
     }
     let get = |id: &str| {
@@ -558,6 +574,10 @@ pub(crate) fn weapon_dice_text(dice: f64, bonus: f64) -> String {
 }
 
 /// O número como texto, como o JavaScript escreve um inteiro (sem `.0`).
+#[expect(
+    clippy::cast_possible_truncation,
+    reason = "x é inteiro e abaixo de 1e15 (confere acima): o `as i64` é exato"
+)]
 fn js_number(x: f64) -> String {
     if x.fract() == 0.0 && x.abs() < 1e15 {
         format!("{}", x as i64)
@@ -569,6 +589,10 @@ fn js_number(x: f64) -> String {
 // ----- a criatura -----
 
 /// Os derivados de uma criatura (o `criatura()` do TypeScript).
+#[expect(
+    clippy::too_many_lines,
+    reason = "port de função grande do TypeScript: a mesma forma da fonte deixa a paridade legível"
+)]
 pub fn derive(t: &Tables, c: &Creature) -> CreatureDerived {
     let rules = &t.rules;
     let at = &c.attributes;
@@ -781,8 +805,8 @@ fn sec(c: &Creature, id: &str) -> f64 {
 /// `id` e o `name` passam a ser os da forma.
 pub fn with_form(main: &Creature, form: &Form) -> Creature {
     let mut out = main.clone();
-    out.id = form.id.clone();
-    out.name = form.name.clone();
+    out.id.clone_from(&form.id);
+    out.name.clone_from(&form.name);
     if let Some(p) = &form.body {
         let b = &mut out.body;
         if p.mass.is_some() {
@@ -807,10 +831,10 @@ pub fn with_form(main: &Creature, form: &Form) -> Creature {
             b.hp_line = p.hp_line;
         }
         if p.hp_line_reason.is_some() {
-            b.hp_line_reason = p.hp_line_reason.clone();
+            b.hp_line_reason.clone_from(&p.hp_line_reason);
         }
         if p.second_size.is_some() {
-            b.second_size = p.second_size.clone();
+            b.second_size.clone_from(&p.second_size);
         }
         // a área e a massa da forma valem por si: a escolha do Tamanho e da
         // linha de PV era da principal
@@ -850,13 +874,13 @@ pub fn with_form(main: &Creature, form: &Form) -> Creature {
     }
     if let Some(p) = &form.equipment {
         if let Some(v) = &p.arsenal {
-            out.equipment.arsenal = v.clone();
+            out.equipment.arsenal.clone_from(v);
         }
         if let Some(v) = &p.armors {
-            out.equipment.armors = v.clone();
+            out.equipment.armors.clone_from(v);
         }
         if p.poison.is_some() {
-            out.equipment.poison = p.poison.clone();
+            out.equipment.poison.clone_from(&p.poison);
         }
     }
     if let Some(arts) = &form.arts {
@@ -866,7 +890,7 @@ pub fn with_form(main: &Creature, form: &Form) -> Creature {
         }
     }
     if let Some(attacks) = &form.attacks {
-        out.attacks = attacks.clone();
+        out.attacks.clone_from(attacks);
     }
     out
 }

@@ -26,8 +26,7 @@ fn numeral() -> &'static str {
     nav::NAV
         .iter()
         .find(|n| n.slug == "artes/regras")
-        .map(|n| n.numeral)
-        .unwrap_or("")
+        .map_or("", |n| n.numeral)
 }
 
 /// A página de `artes/`, que leva às regras (como a do site atual, sem a
@@ -85,6 +84,10 @@ fn art_cards(cards: Vec<ArtCard>) -> impl IntoView {
 
 /// `artes/catalogo`: as Artes com os seis níveis e o filtro.
 #[component]
+#[expect(
+    clippy::needless_pass_by_value,
+    reason = "componente do Leptos: as props chegam por valor"
+)]
 pub fn ArtsCatalogPage(base: String, arts: Arts) -> impl IntoView {
     let count = arts.art_count;
     let chips = |list: &[ArtCard]| {
@@ -217,6 +220,14 @@ fn effect_blocks(blocks: Vec<EffectBlock>) -> impl IntoView {
 
 /// `artes/efeitos`: os Efeitos Especiais agrupados por Arte, com as abas.
 #[component]
+#[expect(
+    clippy::too_many_lines,
+    reason = "desenho de página: o view! segue a ordem do HTML do site atual"
+)]
+#[expect(
+    clippy::needless_pass_by_value,
+    reason = "componente do Leptos: as props chegam por valor"
+)]
 pub fn ArtsEffectsPage(base: String, arts: Arts) -> impl IntoView {
     let index = arts
         .effect_blocks_elemental

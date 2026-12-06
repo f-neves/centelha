@@ -3,6 +3,19 @@
 //! Mesma entrada, mesma saída que o motor TypeScript do site atual (paridade).
 //! As referências de paridade moram em `tests/parity/` na raiz do repositório.
 
+// Etapa 3 dos lints (ADR 0008): o grupo `pedantic` do clippy vale neste crate,
+// com as quatro lints que a ADR deixa de fora. O grupo é ligado aqui porque o
+// `[lints] workspace = true` do Cargo.toml não aceita acréscimo por crate.
+// Paridade: nenhuma correção muda uma conta; o que repete o JavaScript leva
+// `#[expect(lint, reason)]` com o motivo, e nunca `mul_add`.
+#![deny(clippy::pedantic)]
+#![allow(
+    clippy::module_name_repetitions,
+    clippy::missing_errors_doc,
+    clippy::must_use_candidate,
+    clippy::return_self_not_must_use
+)]
+
 pub mod arts_fmt;
 pub mod bestiary_card;
 pub mod bestiary_editor;

@@ -394,7 +394,7 @@ mod tests {
             art("agua", ""),
             art("terra", "poeira"),
         );
-        let list = flavors(&[&fire, &water, &earth], |id| id.to_uppercase());
+        let list = flavors(&[&fire, &water, &earth], str::to_uppercase);
         assert_eq!(
             list,
             vec![

@@ -45,6 +45,10 @@ pub(crate) fn get<'a>(v: Option<&'a Value>, k: &str) -> Option<&'a Value> {
 }
 
 /// `"12"` é índice de array; `"012"`, `"-1"` e `"1.5"` não são.
+#[expect(
+    clippy::cast_possible_truncation,
+    reason = "n < u32::MAX confere acima, e o usize tem ao menos 32 bits nos alvos"
+)]
 fn array_index(k: &str) -> Option<usize> {
     if k.is_empty() || (k.len() > 1 && k.starts_with('0')) || !k.bytes().all(|b| b.is_ascii_digit())
     {
@@ -77,6 +81,10 @@ pub(crate) fn or<'a>(a: Option<&'a Value>, b: Option<&'a Value>) -> Option<&'a V
 }
 
 /// `Number(v)`.
+#[expect(
+    clippy::match_same_arms,
+    reason = "cada braço é um caso do `Number(x)` da fonte, na ordem dela"
+)]
 pub(crate) fn to_number(v: Option<&Value>) -> f64 {
     match v {
         None => f64::NAN,
@@ -203,6 +211,10 @@ pub(crate) fn to_js_string(v: Option<&Value>) -> String {
 /// O número como o JSON o grava: inteiro quando é inteiro (e cabe com
 /// exatidão), `-0` como `-0.0`, e `NaN` ou infinito como `null` (o que o
 /// `JSON.stringify` escreve).
+#[expect(
+    clippy::cast_possible_truncation,
+    reason = "x é inteiro e abaixo de 2^53 (confere acima): o `as i64` é exato"
+)]
 pub(crate) fn num(x: f64) -> Value {
     if x == 0.0 && x.is_sign_negative() {
         return serde_json::Number::from_f64(x).map_or(Value::Null, Value::Number);
@@ -257,6 +269,10 @@ pub(crate) fn spread(v: Option<&Value>) -> Map<String, Value> {
 
 /// `===` entre dois valores (objetos e arrays só são iguais a si mesmos; aqui,
 /// por não haver identidade, nunca).
+#[expect(
+    clippy::match_same_arms,
+    reason = "cada braço é um caso do `===` da fonte, na ordem dela"
+)]
 pub(crate) fn strict_eq(a: Option<&Value>, b: Option<&Value>) -> bool {
     match (a, b) {
         (None, None) => true,

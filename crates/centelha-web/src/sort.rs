@@ -94,7 +94,7 @@ fn numbers_at(s: &[char], i: usize) -> Vec<(f64, usize)> {
         }
     }
     // Simples, com fração decimal opcional (vírgula ou ponto).
-    if matches!(s.get(lead_end), Some('.') | Some(',')) && digits(lead_end + 1) > lead_end + 1 {
+    if matches!(s.get(lead_end), Some('.' | ',')) && digits(lead_end + 1) > lead_end + 1 {
         let frac_end = digits(lead_end + 1);
         let int: String = s[i..lead_end].iter().collect();
         let frac: String = s[lead_end + 1..frac_end].iter().collect();
@@ -153,12 +153,12 @@ pub fn cell_value(raw: &str) -> Option<f64> {
     // O primeiro número do texto.
     for start in 0..chars.len() {
         let (negative, k) =
-            if chars[start] == '-' && chars.get(start + 1).is_some_and(|c| c.is_ascii_digit()) {
+            if chars[start] == '-' && chars.get(start + 1).is_some_and(char::is_ascii_digit) {
                 (true, start + 1)
             } else {
                 (false, start)
             };
-        if !chars.get(k).is_some_and(|c| c.is_ascii_digit()) {
+        if !chars.get(k).is_some_and(char::is_ascii_digit) {
             continue;
         }
         let mut end = k;
@@ -167,8 +167,8 @@ pub fn cell_value(raw: &str) -> Option<f64> {
         }
         let int: String = chars[k..end].iter().collect();
         let mut frac = String::new();
-        if matches!(chars.get(end), Some('.') | Some(','))
-            && chars.get(end + 1).is_some_and(|c| c.is_ascii_digit())
+        if matches!(chars.get(end), Some('.' | ','))
+            && chars.get(end + 1).is_some_and(char::is_ascii_digit)
         {
             let mut f = end + 1;
             while f < chars.len() && chars[f].is_ascii_digit() {

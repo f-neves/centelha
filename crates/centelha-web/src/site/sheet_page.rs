@@ -67,6 +67,10 @@ pub fn load_data(content_dir: &Path) -> Result<Vec<(&'static str, String)>, Site
 /// gasta antes, no "uma vez por bloco" do `<main>`, os termos que aparecem
 /// nesses nomes (Vigor, Defesa...), e aqui eles ficam marcados no texto das
 /// Técnicas (61 marcas contra 44 na ficha nova).
+#[expect(
+    clippy::format_collect,
+    reason = "monta o HTML dos grupos em poucas linhas; a troca por fold com write! não muda a saída e só alonga o código"
+)]
 pub fn techniques_html(
     content_dir: &Path,
     rules: &centelha_data::Rules,
@@ -151,7 +155,7 @@ fn pill_row(
     name_of: &dyn Fn(&str) -> String,
 ) -> String {
     let (class, title) = crate::technique_pill::pill_state(st, t.level, name_of);
-    let title = title.map(|t| format!(" title=\"{t}\"")).unwrap_or_default();
+    let title = title.map_or_default(|t| format!(" title=\"{t}\""));
     let desc = if t.text.is_empty() {
         String::new()
     } else {
@@ -204,6 +208,14 @@ fn section_title(sec: &'static str, children: impl IntoView) -> impl IntoView {
 
 /// `ficha/`.
 #[component]
+#[expect(
+    clippy::too_many_lines,
+    reason = "desenho de página: o view! segue a ordem do HTML do site atual"
+)]
+#[expect(
+    clippy::needless_pass_by_value,
+    reason = "componente do Leptos: as props chegam por valor"
+)]
 pub fn SheetPage(
     base: String,
     data: Vec<(&'static str, String)>,

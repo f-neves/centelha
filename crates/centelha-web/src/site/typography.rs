@@ -158,9 +158,7 @@ pub(crate) fn quotes(text: &[char]) -> Vec<char> {
         let previous = i.checked_sub(1).and_then(near).map(|p| tokens[p].kind);
         let next = near(i + 1).map(|j| tokens[j].kind);
         let next_next = near(i + 2).map(|j| tokens[j].kind);
-        let next_value: String = near(i + 1)
-            .map(|j| tokens[j].value.iter().collect())
-            .unwrap_or_default();
+        let next_value: String = near(i + 1).map_or_default(|j| tokens[j].value.iter().collect());
 
         let replacement = if next == Some(Kind::Mark) && next_next != Some(Kind::Word) {
             // Aspa seguida de pontuação fora de palavra: fecha.
@@ -170,7 +168,7 @@ pub(crate) fn quotes(text: &[char]) -> Vec<char> {
             && next_next == Some(Kind::Word)
         {
             // Duas aspas seguidas antes de uma palavra: as duas abrem.
-            let inner = if next_value == "\"" { 0 } else { 1 };
+            let inner = usize::from(next_value != "\"");
             tokens[i + 1].value = vec![open[inner]];
             open[quote]
         } else if next.is_some() && is_decade(&next_value) {

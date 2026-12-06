@@ -253,13 +253,17 @@ pub struct Training {
 /// valor que a ficha escreveu (zero também), o nome do catálogo (`names`, por
 /// id), ou o das quatro só de criatura, ou o próprio id, e em ordem alfabética
 /// do nome (a colação do português; no empate, a ordem da ficha).
+#[expect(
+    clippy::implicit_hasher,
+    reason = "função pública do CONTRACTS.md: a assinatura com o `HashMap` padrão não muda"
+)]
 pub fn training_of(creature: &Value, names: &HashMap<String, String>) -> Training {
     let list = |key: &str| {
         let mut skills: Vec<TrainedSkill> = creature
             .get(key)
             .filter(|v| truthy(v))
             .and_then(Value::as_object)
-            .map(|m| {
+            .map_or_default(|m| {
                 m.iter()
                     .map(|(id, v)| TrainedSkill {
                         id: id.clone(),
@@ -276,8 +280,7 @@ pub fn training_of(creature: &Value, names: &HashMap<String, String>) -> Trainin
                         value: to_number(Some(v)),
                     })
                     .collect()
-            })
-            .unwrap_or_default();
+            });
         skills.sort_by(|a, b| collate::compare(&a.name, &b.name));
         skills
     };
@@ -307,6 +310,10 @@ pub struct NaturalBase<'a> {
 
 /// `baseTxt`: ` · base: Fogo 2`, com o nome da Arte (`art_names`, por id) ou o
 /// próprio id; vazio sem `base`.
+#[expect(
+    clippy::implicit_hasher,
+    reason = "função pública do CONTRACTS.md: a assinatura com o `HashMap` padrão não muda"
+)]
 pub fn base_text(base: Option<NaturalBase<'_>>, art_names: &HashMap<String, String>) -> String {
     base.map_or_else(String::new, |b| {
         let name = art_names.get(b.art).map_or(b.art, String::as_str);
@@ -318,6 +325,11 @@ pub fn base_text(base: Option<NaturalBase<'_>>, art_names: &HashMap<String, Stri
 
 /// `toFixed(2)` do JavaScript: no meio exato (`0.125`) o número maior, não o
 /// par. Só para x >= 0 e abaixo de 1e21.
+#[expect(
+    clippy::cast_possible_truncation,
+    clippy::cast_sign_loss,
+    reason = "x é finito e não negativo aqui (confere acima) e vem de contas de regra muito abaixo de 2^63: o `as u64` é exato"
+)]
 fn to_fixed_2(x: f64) -> String {
     if !x.is_finite() || x >= 1e21 {
         return js::number_to_string(x);

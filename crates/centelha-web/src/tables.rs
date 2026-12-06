@@ -94,6 +94,10 @@ mod browser {
         }
     }
 
+    #[expect(
+        clippy::cast_possible_truncation,
+        reason = "o índice de uma coluna da tabela é pequeno"
+    )]
     fn cell_text(row: &HtmlTableRowElement, col: usize) -> String {
         row.cells()
             .item(col as u32)
@@ -133,7 +137,7 @@ mod browser {
         let rows_list = body.rows();
         let mut rows: Vec<(HtmlTableRowElement, String)> = (0..rows_list.length())
             .filter_map(|i| rows_list.item(i))
-            .map(|r| r.unchecked_into::<HtmlTableRowElement>())
+            .map(JsCast::unchecked_into::<HtmlTableRowElement>)
             .map(|r| {
                 let text = cell_text(&r, col);
                 (r, text)

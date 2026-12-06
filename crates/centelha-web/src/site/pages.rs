@@ -111,6 +111,18 @@ pub const REF_DATA_SLOT: &str = "__ref_data__";
 /// de configurações); os itens que dependem de login (Minha Conta, Admin,
 /// Preferências e o "Sair") ficam para a fase da conta.
 #[component]
+#[expect(
+    clippy::too_many_lines,
+    reason = "desenho de página: o view! segue a ordem do HTML do site atual"
+)]
+#[expect(
+    clippy::needless_pass_by_value,
+    reason = "componente do Leptos: as props chegam por valor"
+)]
+#[expect(
+    clippy::similar_names,
+    reason = "step e steps são o passo e a lista de passos da trilha"
+)]
 pub fn Layout(base: String, page: PageInfo, children: Children) -> impl IntoView {
     let page_base = base.clone();
     let path = page.path.clone();
@@ -309,6 +321,10 @@ pub struct HomeCounts {
 /// os contadores, os capítulos (da barra lateral), as ferramentas e a frase
 /// final da busca.
 #[component]
+#[expect(
+    clippy::needless_pass_by_value,
+    reason = "componente do Leptos: as props chegam por valor"
+)]
 pub fn HomePage(base: String, counts: HomeCounts) -> impl IntoView {
     let u = |path: &str| nav::url(&base, path);
     let counters = [
@@ -494,6 +510,10 @@ const GLOSSARY_ANCHOR_SCRIPT: &str = r"(function () {
 
 /// A página de "não encontrada", como `src/pages/404.astro` do site atual.
 #[component]
+#[expect(
+    clippy::needless_pass_by_value,
+    reason = "componente do Leptos: as props chegam por valor"
+)]
 pub fn NotFoundPage(base: String) -> impl IntoView {
     view! {
         <div class="not-found">
@@ -512,6 +532,14 @@ pub fn NotFoundPage(base: String) -> impl IntoView {
 /// `EquipmentFilter`) e as quatro tabelas. O contador sai do gerador com o
 /// número de armas sem filtro, que é o que o filtro escreve ao abrir.
 #[component]
+#[expect(
+    clippy::too_many_lines,
+    reason = "desenho de página: o view! segue a ordem do HTML do site atual"
+)]
+#[expect(
+    clippy::needless_pass_by_value,
+    reason = "componente do Leptos: as props chegam por valor"
+)]
 pub fn EquipmentPage(base: String, equipment: Equipment) -> impl IntoView {
     let weapon_rows = |rows: Vec<WeaponRow>| {
         rows.into_iter()

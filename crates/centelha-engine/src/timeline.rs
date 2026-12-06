@@ -167,6 +167,10 @@ pub fn weapon_class(weapons: &[Weapon], id_or_name: Option<&str>) -> TimeClass {
 
 /// `classeDeTempo`: a classe explícita, senão a do catálogo, senão pela
 /// Velocidade (5 ou menos leve, 6 média, o resto pesada; sem Velocidade, 5).
+#[expect(
+    clippy::float_cmp,
+    reason = "repete o `===` ou `!==` do TypeScript sobre números do JavaScript"
+)]
 pub fn time_class(
     weapons: &[Weapon],
     weapon: Option<&str>,
@@ -310,6 +314,10 @@ fn or_default(x: Option<f64>, d: f64) -> f64 {
 }
 
 /// `anatomia`: a régua limpa (sem o P/G/R do mestre, que é `with_override`).
+#[expect(
+    clippy::cast_precision_loss,
+    reason = "i é o índice de um golpe (poucos): exato em f64"
+)]
 pub fn anatomy(rules: &Rules, input: &AnatomyInput) -> Anatomy {
     let class = input.class;
     let speed = js::max(1.0, or_default(input.speed, 1.0));

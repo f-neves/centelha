@@ -287,6 +287,10 @@ impl Site {
     }
 
     /// Todas as páginas: a inicial, uma por capítulo e o glossário.
+    #[expect(
+        clippy::too_many_lines,
+        reason = "a lista de páginas do site, uma por linha: quebrar só pela lint espalharia a lista"
+    )]
     pub fn pages(&self) -> Vec<Page> {
         let mut pages = Vec::with_capacity(self.chapters.len() + 2);
         let base = self.base.clone();
@@ -686,8 +690,11 @@ impl Site {
     /// (`src/pages/ref-index.json.ts`): o índice inteiro (`ref_index`). O
     /// painel dos fixados (`crate::bookmarks`) o baixa sob demanda.
     pub fn ref_index_json(&self) -> String {
-        let items: Vec<leptos::serde_json::Value> =
-            self.ref_targets.iter().map(|t| t.to_json()).collect();
+        let items: Vec<leptos::serde_json::Value> = self
+            .ref_targets
+            .iter()
+            .map(ref_index::RefTarget::to_json)
+            .collect();
         leptos::serde_json::to_string(&items).unwrap_or_else(|_| "[]".to_string())
     }
 

@@ -570,3 +570,15 @@ Os nomes seguem as palavras do banco: `sheet` nas funções `*_ficha`, `characte
 | desenho dos Antecedentes | `render_backgrounds` | chave da instância nomeada | `id~uid` |
 | achar a régua pela chave | `dots_span` | aviso do piso racial | `floor_notice` |
 | classes e atributos do site atual (ficam por paridade) | `ante-bloco`, `ante-grupo`, `ante-cab`, `ante-nome`, `ante-rm`, `data-ante-add`, `data-ante-nome`, `data-ante-rm` | | |
+
+## Opções de itens (acréscimo de 06/12, tarefa 050 do Backend)
+
+| Português | Inglês | Português | Inglês |
+|---|---|---|---|
+| opções de itens lidas só do catálogo | `item_options_from_catalog` | ordem dos escudos no catálogo (interno) | `shield_order` |
+
+## Textos de erro do Grupo (acréscimo de 06/12, tarefa 049 do Backend)
+
+| Português | Inglês | Português | Inglês |
+|---|---|---|---|
+| texto de erro do Grupo (ao lado do `flow_error_text`) | `record_strikes_error_text`, `starting_xp_error_text`, `create_slot_error_text`, `claim_sheet_error_text`, `set_reveal_error_text` | texto da exclusão de ficha recusada | `delete_character_refused_text` |

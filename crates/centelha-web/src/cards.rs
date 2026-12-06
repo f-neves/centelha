@@ -29,6 +29,7 @@ pub(crate) use browser::pinned_key;
 #[cfg(feature = "hydrate")]
 mod browser {
     use std::cell::RefCell;
+    use std::fmt::Write as _;
     use std::rc::Rc;
 
     use leptos::prelude::window_event_listener;
@@ -82,6 +83,10 @@ mod browser {
 
     thread_local! {
         /// Os itens da página, lidos uma vez (o cartão e os marcadores usam).
+        #[expect(
+            clippy::option_option,
+            reason = "None é ainda não lido; Some(None) é lido e a página não tem itens"
+        )]
         static PAGE: RefCell<Option<Option<Rc<Cards>>>> = const { RefCell::new(None) };
     }
 
@@ -299,6 +304,10 @@ mod browser {
             state.current = None;
         }
 
+        #[expect(
+            clippy::cast_possible_truncation,
+            reason = "posição em pixels já arredondada: o valor cabe com folga e o número escrito é o mesmo"
+        )]
         fn show(self: &Rc<Self>, el: &Element, i: usize) {
             self.hide();
             let item = &self.items[i];
@@ -348,12 +357,10 @@ mod browser {
             let width = self
                 .document
                 .document_element()
-                .map(|d| f64::from(d.client_width()))
-                .unwrap_or(0.0);
+                .map_or(0.0, |d| f64::from(d.client_width()));
             let pop_width = pop
                 .dyn_ref::<HtmlElement>()
-                .map(|p| f64::from(p.offset_width()))
-                .unwrap_or(0.0);
+                .map_or(0.0, |p| f64::from(p.offset_width()));
             let left = (sx + rect.left())
                 .min(sx + width - pop_width - 10.0)
                 .max(8.0);
@@ -382,10 +389,7 @@ mod browser {
                 escape(&item.name)
             );
             if !item.summary.is_empty() {
-                html.push_str(&format!(
-                    "<p class=\"rm-desc\">{}</p>",
-                    escape(&item.summary)
-                ));
+                let _ = write!(html, "<p class=\"rm-desc\">{}</p>", escape(&item.summary));
             }
             if !item.levels.is_empty() {
                 html.push_str("<div class=\"rm-niveis\">");
@@ -403,18 +407,20 @@ mod browser {
                             escape(&n.conduct)
                         )
                     };
-                    html.push_str(&format!(
+                    let _ = write!(
+                        html,
                         "<div class=\"rm-lv\"><span class=\"rm-n\">{}</span><span>{label}{}{conduct}</span></div>",
                         escape(&n.number),
                         escape(&n.text)
-                    ));
+                    );
                 }
                 html.push_str("</div>");
             }
-            html.push_str(&format!(
+            let _ = write!(
+                html,
                 "<a class=\"rm-go\" href=\"{}\">ver no livro →</a>",
                 escape(&item.url)
-            ));
+            );
             if let Ok(Some(body)) = dialog.query_selector(".ref-modal-body") {
                 body.set_inner_html(&html);
             }
@@ -503,7 +509,7 @@ mod browser {
                 levels: js_sys::Reflect::get(&v, &"levels".into())
                     .ok()
                     .and_then(|n| n.dyn_into::<js_sys::Array>().ok())
-                    .map(|levels| {
+                    .map_or_default(|levels| {
                         levels
                             .iter()
                             .map(|l| Level {
@@ -513,13 +519,16 @@ mod browser {
                                 conduct: field(&l, "conduta"),
                             })
                             .collect()
-                    })
-                    .unwrap_or_default(),
+                    }),
             })
             .collect()
     }
 
     /// Um campo de texto (ou número, como texto) de um objeto do JSON.
+    #[expect(
+        clippy::cast_possible_truncation,
+        reason = "os números do JSON aqui são inteiros: o texto mostrado é o do JavaScript, sem fração"
+    )]
     fn field(v: &wasm_bindgen::JsValue, name: &str) -> String {
         let Ok(x) = js_sys::Reflect::get(v, &name.into()) else {
             return String::new();

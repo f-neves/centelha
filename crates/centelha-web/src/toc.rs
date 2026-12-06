@@ -213,6 +213,10 @@ mod browser {
     }
 
     /// Desfaz o `%XX` da âncora (os `id` têm letras acentuadas).
+    #[expect(
+        clippy::cast_possible_truncation,
+        reason = "dois dígitos hexadecimais: no máximo 255"
+    )]
     fn percent_decode(text: &str) -> String {
         let bytes = text.as_bytes();
         let mut out = Vec::with_capacity(bytes.len());
@@ -250,8 +254,7 @@ mod browser {
         let page = window
             .and_then(|w| w.document())
             .and_then(|d| d.body())
-            .map(|b| f64::from(b.scroll_height()))
-            .unwrap_or(0.0);
+            .map_or(0.0, |b| f64::from(b.scroll_height()));
         (height, page)
     }
 

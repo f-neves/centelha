@@ -17,6 +17,7 @@
 //! (`/centelha-rpg/`) nos `href` vira o caminho base deste site.
 
 use std::collections::HashMap;
+use std::fmt::Write as _;
 
 use pulldown_cmark::{
     CodeBlockKind, CowStr, Event, HeadingLevel, Options, Parser, Tag, TagEnd, TextMergeStream,
@@ -84,7 +85,7 @@ pub fn diagram_key(code: &str) -> String {
     let digest = Sha1::digest(normalized.trim_end().as_bytes());
     let mut hex = String::with_capacity(12);
     for byte in digest.iter().take(6) {
-        hex.push_str(&format!("{byte:02x}"));
+        let _ = write!(hex, "{byte:02x}");
     }
     hex
 }

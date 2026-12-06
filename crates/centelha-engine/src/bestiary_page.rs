@@ -69,8 +69,7 @@ fn text_of(v: Option<&Value>) -> String {
 pub fn search_text(card: &Value) -> String {
     let join = |v: Option<&Value>, f: &dyn Fn(&Value) -> String| {
         v.and_then(Value::as_array)
-            .map(|l| l.iter().map(f).collect::<Vec<_>>().join(" "))
-            .unwrap_or_default()
+            .map_or_default(|l| l.iter().map(f).collect::<Vec<_>>().join(" "))
     };
     let or_empty = |v: Option<&Value>| {
         if truthy(v) { text_of(v) } else { String::new() }
@@ -122,8 +121,7 @@ pub struct CardFilters {
 
 fn strings(v: Option<&Value>) -> Vec<String> {
     v.and_then(Value::as_array)
-        .map(|l| l.iter().map(|x| text_of(Some(x))).collect())
-        .unwrap_or_default()
+        .map_or_default(|l| l.iter().map(|x| text_of(Some(x))).collect())
 }
 
 /// Os ids que `poderes` cita num campo (`caminho` das Proezas, `arte` das

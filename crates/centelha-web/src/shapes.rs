@@ -12,7 +12,7 @@
 use leptos::prelude::*;
 
 /// A fonte dos desenhos, escondida (copiada do site atual).
-const SOURCE: &str = r##"<div id="formas-area" data-titulo="Área" data-nota="O mesmo tanto de chão, moldado de outro jeito. Cada forma tem a sua régua: a forma se escolhe, e ela decide as dimensões.">
+const SOURCE: &str = r#"<div id="formas-area" data-titulo="Área" data-nota="O mesmo tanto de chão, moldado de outro jeito. Cada forma tem a sua régua: a forma se escolhe, e ela decide as dimensões.">
 <figure><svg viewBox="0 0 64 52"><rect x="18" y="9" width="28" height="28" rx="1" /></svg><figcaption>Quadrado</figcaption></figure>
 <figure><svg viewBox="0 0 64 52"><rect x="6" y="14" width="52" height="18" rx="1" /></svg><figcaption>Retângulo</figcaption></figure>
 <figure><svg viewBox="0 0 64 52"><rect x="4" y="20" width="56" height="7" rx="1" /></svg><figcaption>Linha</figcaption></figure>
@@ -25,7 +25,7 @@ const SOURCE: &str = r##"<div id="formas-area" data-titulo="Área" data-nota="O 
 <figure><svg viewBox="0 0 64 52"><circle cx="32" cy="26" r="16" /><ellipse cx="32" cy="26" rx="16" ry="5.5" class="linha-fina" /></svg><figcaption>Esfera</figcaption></figure>
 <figure><svg viewBox="0 0 64 52"><path d="M14 34 A18 18 0 0 1 50 34 Z" /><ellipse cx="32" cy="34" rx="18" ry="5" class="linha-fina" /></svg><figcaption>Cúpula</figcaption></figure>
 <figure><svg viewBox="0 0 64 52"><path d="M18 16 V38 A14 5 0 0 0 46 38 V16" /><ellipse cx="32" cy="16" rx="14" ry="5" class="face-topo" /></svg><figcaption>Coluna</figcaption></figure>
-</div>"##;
+</div>"#;
 
 /// A fonte escondida dos desenhos e a ilha. Vai nas páginas que têm rótulos
 /// `data-formas`.
@@ -110,7 +110,7 @@ mod browser {
         }));
         let s = state.clone();
         forget(window_event_listener(leptos::ev::focusout, move |_| {
-            schedule(&s)
+            schedule(&s);
         }));
         let s = state.clone();
         forget(window_event_listener(leptos::ev::keydown, move |e| {
@@ -189,6 +189,10 @@ mod browser {
         state.borrow_mut().timer = timer;
     }
 
+    #[expect(
+        clippy::cast_possible_truncation,
+        reason = "posição em pixels já arredondada: o valor cabe com folga e o número escrito é o mesmo"
+    )]
     fn open(state: &Rc<RefCell<State>>, el: &Element) {
         let Some(window) = web_sys::window() else {
             return;
@@ -252,12 +256,10 @@ mod browser {
         let sy = window.scroll_y().unwrap_or(0.0);
         let width = document
             .document_element()
-            .map(|d| f64::from(d.client_width()))
-            .unwrap_or(0.0);
+            .map_or(0.0, |d| f64::from(d.client_width()));
         let pop_width = pop
             .dyn_ref::<HtmlElement>()
-            .map(|p| f64::from(p.offset_width()))
-            .unwrap_or(0.0);
+            .map_or(0.0, |p| f64::from(p.offset_width()));
         let max = sx + width - pop_width - 10.0;
         let left = (sx + r.left()).min(max).max(8.0).round() as i64;
         let top = (sy + r.bottom() + 6.0).round() as i64;

@@ -78,10 +78,10 @@ mod tests {
     #[test]
     fn lists_internal_links_without_a_page() {
         let pages = [
-            page(r##"<a href="/c/">x</a><a href="/c/ficha/">y</a><a href="/c/ficha/#a">z</a>"##),
-            page(r##"<a href="/c/ficha">sem barra</a><img src="/c/x.png"><a href="/c/y.png">"##),
-            page(r##"<a href="/c/regras/combate/">ok</a><a href="https://x.org/">fora</a>"##),
-            page(r##"<link href="/c/assets/site.css"><link href="/c/pkg/centelha_web.js">"##),
+            page(r#"<a href="/c/">x</a><a href="/c/ficha/">y</a><a href="/c/ficha/#a">z</a>"#),
+            page(r#"<a href="/c/ficha">sem barra</a><img src="/c/x.png"><a href="/c/y.png">"#),
+            page(r#"<a href="/c/regras/combate/">ok</a><a href="https://x.org/">fora</a>"#),
+            page(r#"<link href="/c/assets/site.css"><link href="/c/pkg/centelha_web.js">"#),
             page(r##"<a href="/c/regras/combate">sem barra</a><a href="#local">âncora</a>"##),
         ];
         let files = [

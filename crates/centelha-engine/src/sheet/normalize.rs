@@ -75,6 +75,14 @@ const BAG_ROWS: usize = 6;
 /// `new_uid` dá o `uid` de cada peça nova, na ordem em que a fonte o pede
 /// (uma por instância nomeada sem `u`, uma por armadura sem `uid`, uma por
 /// peça do arsenal sem `uid` e uma por arma de mão que não está no arsenal).
+#[expect(
+    clippy::too_many_lines,
+    reason = "port de função grande do TypeScript: a mesma forma da fonte deixa a paridade legível"
+)]
+#[expect(
+    clippy::many_single_char_names,
+    reason = "os nomes de uma letra (a, b, c...) são os da fonte TypeScript, para a paridade ler lado a lado"
+)]
 pub fn normalize_sheet(
     t: &EditorTables,
     input: &Value,
@@ -269,6 +277,10 @@ fn default_object(m: &mut Map<String, Value>, key: &str) {
 
 /// `(v || []).length` como número: `undefined` (o que não tem tamanho) é
 /// `NaN`.
+#[expect(
+    clippy::cast_precision_loss,
+    reason = "tamanho ou índice de lista pequena (muito abaixo de 2^53): exato em f64"
+)]
 fn length_or_empty(v: Option<&Value>) -> f64 {
     if !truthy(v) {
         return 0.0;
@@ -650,7 +662,7 @@ fn normalize_bag(b: &Value, default_name: &str) -> Value {
     };
     let mut name = text(b.get("nome"), default_name);
     if name == "Carroça" {
-        name = "Baú".to_owned();
+        "Baú".clone_into(&mut name);
     }
     let mut rows: Vec<Value> = match b.get("itens") {
         Some(Value::Array(a)) => a

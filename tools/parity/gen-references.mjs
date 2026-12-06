@@ -52,6 +52,7 @@ import { buildRollerCases, loadRoller, ROLLER_SEED } from './roller.mjs';
 import { buildCardTextCases } from './card-text.mjs';
 import { buildStorageCases, loadStorage, STORAGE_ANON, STORAGE_TOKEN, STORAGE_URL } from './storage.mjs';
 import { buildPostgrestReadCases, loadPostgrestRead, READ_ANON, READ_TOKEN, READ_URL } from './postgrest-read.mjs';
+import { buildGroupTextCases } from './group-text.mjs';
 import { buildPostgrestWriteCases, buildXpInputCases, loadPostgrest, WRITE_ANON, WRITE_TOKEN, WRITE_URL } from './postgrest-write.mjs';
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
@@ -612,6 +613,16 @@ write('postgrest-write.json', {
   xpInput: xpInputCases,
 }, ['cases']);
 console.log(`${postgrestWrite.cases.length} cenários das escritas do PostgREST`);
+const groupText = buildGroupTextCases(SRC);
+write('group-text.json', {
+  source,
+  note: 'places: cada texto de erro do Grupo da mesa, com o arquivo e a linha da fonte onde o trecho começa (o gerador corta o trecho, confere que ele ainda é o esperado e o executa); cases: a mensagem do banco (error.message do postgrest-js) e o texto que cada função devolve para ela (texts); fixed: o texto que não depende da mensagem. Montado por tools/parity/group-text.mjs.',
+  counts: { cases: groupText.cases.length, places: groupText.places.length },
+  places: groupText.places,
+  fixed: groupText.fixed,
+  cases: groupText.cases,
+}, ['cases']);
+console.log(`${groupText.cases.length} mensagens nos ${groupText.places.length} textos de erro do Grupo`);
 write('storage.json', {
   source,
   note: 'cases: o storage-js do site atual (@supabase/storage-js, build CommonJS) com o fetch roteirizado; cada cenário é a operação (op: signedUrl, signedUrls, upload, remove, publicUrl), o balde, o caminho, o arquivo (file, em base64) e a resposta (responses); '
