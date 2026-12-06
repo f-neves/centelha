@@ -252,8 +252,13 @@ fn draw(host: &Element, g: Graph) {
     let mut am: Vec<f64> = (0..=240u32)
         .map(|i| (g.w_at)(XB + (PW * f64::from(i)) / n))
         .collect();
-    am.extend(&g.marks);
-    am.sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
+    // os marcos entram no lugar, depois dos iguais: a amostra já vem em
+    // ordem (o `wAt` só cresce), e dá o mesmo que o `sort` estável da fonte
+    // sem trazer outra cópia da ordenação ao WebAssembly
+    for &m in &g.marks {
+        let at = am.iter().position(|&x| x > m).unwrap_or(am.len());
+        am.insert(at, m);
+    }
     let seq: Vec<String> = am
         .iter()
         .map(|&w| format!("{},{}", fixed1((g.xpos)(w)), fixed1(ypos((g.f)(w)))))
