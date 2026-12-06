@@ -1807,8 +1807,11 @@ async function checkSheetPhoto(page) {
   const l4 = await lb();
   if (!piece || l3.lb || !l3.arte.startsWith('eq-arte arte-') || Math.abs(l3.ar - piece) > 0.02 || !l3.cab || !l4.lb || l4.ov) problems.push(`ficha, a ampliação da arte: peça ${piece}, ${JSON.stringify([l3, l4])}`);
   // O 🎲 manda o Atributo ao rolador.
-  const roll = await page.eval("(() => { document.querySelector('[data-rd=\"atr\"]').value = ''; document.querySelector('#attrs .rollv').click(); return [scrollY, document.querySelector('[data-rd=\"atr\"]').value]; })()");
-  if (!roll || !(Number(roll[1]) > 0)) problems.push(`ficha, o 🎲: ${JSON.stringify(roll)}`);
+  await page.eval("(() => { document.querySelector('[data-rd=\"atr\"]').value = ''; document.querySelector('#attrs').scrollIntoView({ block: 'start', behavior: 'instant' }); document.querySelector('#attrs .rollv').click(); return true; })()");
+  // preenche o Atributo e rola até o rolador (que fica bem mais abaixo)
+  await page.waitFor("(() => { const b = document.querySelector('.rolador').getBoundingClientRect(); return b.top < innerHeight && b.bottom > 0; })()", 4000).catch(() => {});
+  const roll = await page.eval("(() => { const b = document.querySelector('.rolador').getBoundingClientRect(); return [document.querySelector('[data-rd=\"atr\"]').value, b.top < innerHeight && b.bottom > 0]; })()");
+  if (!roll || !(Number(roll[0]) > 0) || !roll[1]) problems.push(`ficha, o 🎲: ${JSON.stringify(roll)}`);
   // Vitais e barra fixa.
   const vit = await page.eval("[document.getElementById('fvitais').textContent, document.getElementById('fx-xp').textContent, document.getElementById('xpRem').textContent]");
   if (!/^PV.+Def.+En.+Mana/.test(vit[0]) || vit[0].includes('—') || vit[1] !== `Restam ${vit[2]} XP`) problems.push(`ficha, os vitais e a barra: ${JSON.stringify(vit)}`);

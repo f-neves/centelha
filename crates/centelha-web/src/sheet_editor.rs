@@ -1457,12 +1457,7 @@ mod browser {
                     let _ = inp.dispatch_event(&ev);
                 }
             }
-            if let Ok(Some(r)) = self.document.query_selector(".rolador") {
-                let options = web_sys::ScrollIntoViewOptions::new();
-                options.set_behavior(web_sys::ScrollBehavior::Smooth);
-                options.set_block(web_sys::ScrollLogicalPosition::Center);
-                r.scroll_into_view_with_scroll_into_view_options(&options);
-            }
+            self.scroll_to_roller();
         }
 
         fn render_all(&self) {
