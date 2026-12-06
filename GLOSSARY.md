@@ -697,3 +697,11 @@ Nomes de classe e atributo do site atual que ficam por paridade: `eq-img`, `eq-f
 | Português | Inglês | Português | Inglês |
 |---|---|---|---|
 | ordem dos nomes da ficha (uma função só) | `sort_names` | referência da ordem do site atual (gerada) | `sheet-name-order.json`, `sheet-name-order.mjs` |
+
+## Ficha, o modal do traço (acréscimo de 06/12, tarefa 041 do Frontend)
+
+| Português | Inglês | Português | Inglês |
+|---|---|---|---|
+| modal do traço (o que abre ao clicar no nome da linha) | `trait_modal::bind` | bloco de dados do traço na página | `ficha-traco`, `trait_data` |
+| abrir o diálogo com um item | `open_item` | abrir o diálogo com um conteúdo de fora | `open_payload` |
+| referência do modal (gerada) | `sheet-trait-modal.json`, `sheet-trait-modal.mjs` | conferência do modal (P2) | `checkSheetTraitModal` |
