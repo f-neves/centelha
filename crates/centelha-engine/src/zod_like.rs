@@ -224,6 +224,10 @@ impl Schema {
         st.add("invalid_type", message);
     }
 
+    #[expect(
+        clippy::too_many_lines,
+        reason = "port de função grande do TypeScript: a mesma forma da fonte deixa a paridade legível"
+    )]
     fn parse(&self, data: Option<&Value>, st: &mut State) -> Res {
         match self {
             Schema::Str(checks) => {
@@ -235,7 +239,7 @@ impl Schema {
                 let mut dirty = false;
                 for check in checks {
                     match check {
-                        StrCheck::Trim => v = v.trim_matches(is_js_space).to_owned(),
+                        StrCheck::Trim => v = v.trim_matches(is_js_space).into(),
                         StrCheck::Min(n) => {
                             if utf16_len(&v) < *n {
                                 st.add(
@@ -306,20 +310,21 @@ impl Schema {
                 }
                 finish(dirty, data.cloned())
             }
-            Schema::Bool => match data {
-                Some(Value::Bool(_)) => Res::Valid(data.cloned()),
-                _ => {
+            Schema::Bool => {
+                if let Some(Value::Bool(_)) = data {
+                    Res::Valid(data.cloned())
+                } else {
                     Self::type_issue("boolean", data, st);
                     Res::Aborted
                 }
-            },
+            }
             Schema::Lit(want) => {
                 if data.is_some_and(|d| literal_equal(d, want)) {
                     Res::Valid(data.cloned())
                 } else {
                     st.add(
                         "invalid_literal",
-                        format!("Invalid literal value, expected {}", want),
+                        format!("Invalid literal value, expected {want}"),
                     );
                     Res::Aborted
                 }

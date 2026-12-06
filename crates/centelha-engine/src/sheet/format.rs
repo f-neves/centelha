@@ -263,6 +263,10 @@ const READING_KEYS: [&str; 21] = [
 
 /// `fichaParaLeitura`: a ficha na forma de leitura, com o item inteiro em
 /// toda peça. Aceita as duas formas.
+#[expect(
+    clippy::too_many_lines,
+    reason = "port de função grande do TypeScript: a mesma forma da fonte deixa a paridade legível"
+)]
 pub fn for_reading(cat: &Catalog, input: &Value) -> Value {
     if !is_saved_form(input) {
         let mut v = input.clone();
@@ -422,6 +426,10 @@ fn breath_in_leftovers(out: &mut Value) {
 
 /// `fichaParaGravar`: a ficha na forma gravada (a do banco), com o item
 /// inteiro em toda peça. Aceita as duas formas.
+#[expect(
+    clippy::too_many_lines,
+    reason = "port de função grande do TypeScript: a mesma forma da fonte deixa a paridade legível"
+)]
 pub fn for_saving(cat: &Catalog, input: &Value) -> Value {
     if is_saved_form(input) {
         let mut v = input.clone();

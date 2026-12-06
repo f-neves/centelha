@@ -22,6 +22,11 @@ pub struct TechniqueModifier {
 /// `modProeza`: o modificador pela trilha de melhora e o nível. `None` na
 /// trilha `estado` (capacidade sem número), na trilha que não existe, no
 /// nível fora de 1 a 6 e no valor vazio ou de travessão.
+#[expect(
+    clippy::cast_possible_truncation,
+    clippy::cast_sign_loss,
+    reason = "i é inteiro e não negativo (confere acima) e o `get` recusa o que passar da trilha"
+)]
 pub fn technique_modifier(rules: &Rules, effect: &str, level: f64) -> Option<TechniqueModifier> {
     let track = rules.feat_scales.as_ref()?.tracks.get(effect)?;
     if effect == "estado" {

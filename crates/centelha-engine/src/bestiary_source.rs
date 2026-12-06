@@ -348,6 +348,10 @@ fn forms_mark() -> Schema {
 }
 
 /// `estruturaCriatura`: o contrato sem as regras que cruzam campos.
+#[expect(
+    clippy::too_many_lines,
+    reason = "port de função grande do TypeScript: a mesma forma da fonte deixa a paridade legível"
+)]
 fn structure(cat: &SourceCatalogs) -> Schema {
     let size = en(&[
         "minusculo",

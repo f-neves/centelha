@@ -67,6 +67,14 @@ fn clean(expr: &str) -> Vec<char> {
 /// pior caso foi de 5 ulps, com 262 dígitos. De uns 309 dígitos em diante dá
 /// infinito, como o JavaScript. São valores absurdos, muito além do `MAX_DICE`
 /// (o `num` do rolador cabe em 2^63); nenhuma conta de regra chega aqui.
+#[expect(
+    clippy::cast_precision_loss,
+    reason = "o JavaScript também arredonda o inteiro lido para f64; a doc da função mede onde a conta difere do `Number()`"
+)]
+#[expect(
+    clippy::cast_sign_loss,
+    reason = "`step` fica entre 1 e 22 (o menor entre 22 e um `rest` positivo)"
+)]
 fn decimal_value(digits: impl Iterator<Item = u8>) -> f64 {
     let mut value: u128 = 0;
     let mut rest = 0_i32;
@@ -93,6 +101,10 @@ const POWERS_OF_TEN: [f64; 23] = [
 ];
 
 /// Os números de uma sequência de dígitos ASCII (`parseInt(n, 10)`).
+#[expect(
+    clippy::cast_possible_truncation,
+    reason = "um dígito decimal (0 a 9) cabe em u8"
+)]
 fn digits_value(d: &[char]) -> f64 {
     decimal_value(d.iter().map(|c| c.to_digit(10).unwrap_or(0) as u8))
 }
@@ -209,6 +221,10 @@ pub struct Pool {
 /// `pool(atributo, habilidade)`. O `+2` vem só quando o resto da soma por 2 é
 /// exatamente 1 (`soma % 2 === 1`, como o `motor.ts`), então uma soma negativa
 /// não o recebe.
+#[expect(
+    clippy::float_cmp,
+    reason = "repete o `===` ou `!==` do TypeScript sobre números do JavaScript"
+)]
 pub fn pool(attribute: f64, skill: f64) -> Pool {
     let sum = attribute + skill;
     Pool {
@@ -233,6 +249,10 @@ pub enum RollError {
 /// `parseInt(texto)` do JavaScript (base 10, ou 16 com o prefixo `0x`): os
 /// espaços do começo caem, o sinal vale, e para no primeiro caractere que não é
 /// algarismo. Sem algarismo nenhum dá `NaN`.
+#[expect(
+    clippy::cast_possible_truncation,
+    reason = "um dígito decimal (0 a 9) cabe em u8"
+)]
 fn parse_int(text: &str) -> f64 {
     let t = text.trim_start_matches(is_js_space);
     let (negative, t) = match t.as_bytes().first() {
@@ -288,6 +308,10 @@ pub struct RollBonus {
 /// é ignorado, então `-1d6` soma um dado; `d`, `2d` e `d6` valem todos), e o
 /// fixo é a soma dos `[+-]?\d+` que sobram. Não é o [`DiceExpr::parse`], que
 /// exige o `6` e lê o sinal.
+#[expect(
+    clippy::many_single_char_names,
+    reason = "os nomes de uma letra (a, b, c...) são os da fonte TypeScript, para a paridade ler lado a lado"
+)]
 pub fn parse_roll_bonus(text: &str) -> RollBonus {
     if text.is_empty() {
         return RollBonus {
@@ -441,35 +465,41 @@ mod tests {
 
     /// O que o `Number(texto)` do Node dá (os bits do `f64`).
     const NODE: [(&str, u64); 21] = [
-        ("0", 0x0000000000000000),
-        ("00", 0x0000000000000000),
-        ("007", 0x401c000000000000),
-        ("1", 0x3ff0000000000000),
-        ("10", 0x4024000000000000),
-        ("9007199254740991", 0x433fffffffffffff),
-        ("9007199254740992", 0x4340000000000000),
-        ("9007199254740993", 0x4340000000000000),
-        ("9007199254740994", 0x4340000000000001),
-        ("9007199254740995", 0x4340000000000002),
-        ("9007199254740997", 0x4340000000000002),
-        ("18014398509481985", 0x4350000000000000),
-        ("18014398509481987", 0x4350000000000001),
-        ("36028797018963969", 0x4360000000000000),
-        ("123456789012345678", 0x437b69b4ba630f35),
-        ("123456789012345678901234567890", 0x45f8ee90ff6c373e),
+        ("0", 0x0000_0000_0000_0000),
+        ("00", 0x0000_0000_0000_0000),
+        ("007", 0x401c_0000_0000_0000),
+        ("1", 0x3ff0_0000_0000_0000),
+        ("10", 0x4024_0000_0000_0000),
+        ("9007199254740991", 0x433f_ffff_ffff_ffff),
+        ("9007199254740992", 0x4340_0000_0000_0000),
+        ("9007199254740993", 0x4340_0000_0000_0000),
+        ("9007199254740994", 0x4340_0000_0000_0001),
+        ("9007199254740995", 0x4340_0000_0000_0002),
+        ("9007199254740997", 0x4340_0000_0000_0002),
+        ("18014398509481985", 0x4350_0000_0000_0000),
+        ("18014398509481987", 0x4350_0000_0000_0001),
+        ("36028797018963969", 0x4360_0000_0000_0000),
+        ("123456789012345678", 0x437b_69b4_ba63_0f35),
+        ("123456789012345678901234567890", 0x45f8_ee90_ff6c_373e),
         (
             "340282366920938463463374607431768211455",
-            0x47f0000000000000,
+            0x47f0_0000_0000_0000,
         ),
-        ("99999999999999999999999999999999999999", 0x47d2ced32a16a1b1),
-        ("99999999999999999999999999999999999998", 0x47d2ced32a16a1b1),
+        (
+            "99999999999999999999999999999999999999",
+            0x47d2_ced3_2a16_a1b1,
+        ),
+        (
+            "99999999999999999999999999999999999998",
+            0x47d2_ced3_2a16_a1b1,
+        ),
         (
             "100000000000000000000000000000000000000",
-            0x47d2ced32a16a1b1,
+            0x47d2_ced3_2a16_a1b1,
         ),
         (
             "000000000000000000000000000000000000000000012345",
-            0x40c81c8000000000,
+            0x40c8_1c80_0000_0000,
         ),
     ];
 
@@ -494,17 +524,17 @@ mod tests {
         assert_eq!(field_number("  +0012abc"), 12.0);
         assert_eq!(
             parse_int("-0009007199254740993").to_bits(),
-            (-9007199254740992.0_f64).to_bits()
+            (-9_007_199_254_740_992.0_f64).to_bits()
         );
         assert_eq!(parse_roll_bonus("+00012d6-0003").dice, 12.0);
         assert_eq!(parse_roll_bonus("+00012d6-0003").flat, -3.0);
         assert_eq!(parse_roll_bonus("d").dice, 1.0);
         // 2^53 e 2^53 + 1 pelo campo e pelo Bônus
-        assert_eq!(field_number("9007199254740992"), 9007199254740992.0);
-        assert_eq!(field_number("9007199254740993"), 9007199254740992.0);
+        assert_eq!(field_number("9007199254740992"), 9_007_199_254_740_992.0);
+        assert_eq!(field_number("9007199254740993"), 9_007_199_254_740_992.0);
         assert_eq!(
             parse_roll_bonus("-9007199254740993").flat,
-            -9007199254740992.0
+            -9_007_199_254_740_992.0
         );
     }
 
@@ -513,12 +543,12 @@ mod tests {
         // acima de 3,4e38 o resultado pode diferir do Number() do Node: medido, até
         // 5 ulps (262 dígitos); o teste aceita 8
         for (text, node) in [
-            (format!("1{}", "0".repeat(50)), 0x4a511b0ec57e649a_u64),
-            ("12345678901234567890".repeat(3), 0x4c33aaf504e4bc1e_u64),
-            (format!("1{}", "0".repeat(259)), 0x75b4cffe4e7708c0_u64),
-            ("12345678901234567890".repeat(13), 0x75b9b1c50156176d_u64),
-            ("9".repeat(260), 0x75ea03fde214caf1_u64),
-            ("7".repeat(262), 0x764f9dbd6d6b0bf6_u64),
+            (format!("1{}", "0".repeat(50)), 0x4a51_1b0e_c57e_649a_u64),
+            ("12345678901234567890".repeat(3), 0x4c33_aaf5_04e4_bc1e_u64),
+            (format!("1{}", "0".repeat(259)), 0x75b4_cffe_4e77_08c0_u64),
+            ("12345678901234567890".repeat(13), 0x75b9_b1c5_0156_176d_u64),
+            ("9".repeat(260), 0x75ea_03fd_e214_caf1_u64),
+            ("7".repeat(262), 0x764f_9dbd_6d6b_0bf6_u64),
         ] {
             let got = parse_int(&text).to_bits();
             assert!(

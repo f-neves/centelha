@@ -102,6 +102,10 @@ pub fn load_bands(rules: &Rules, max_kg: f64) -> Vec<LoadBand> {
 }
 
 /// `includes` do JavaScript entre números (o `NaN` acha o `NaN`).
+#[expect(
+    clippy::float_cmp,
+    reason = "repete o `===` ou `!==` do TypeScript sobre números do JavaScript"
+)]
 fn has(list: &[f64], v: f64) -> bool {
     list.iter().any(|&x| x == v || (x.is_nan() && v.is_nan()))
 }

@@ -353,6 +353,10 @@ fn is_letter(c: char) -> bool {
 impl Regex {
     /// Compila a expressão (`source` é o texto entre as barras) com as opções
     /// (`flags`: `i`, `u`, `g`, em qualquer ordem).
+    ///
+    /// # Panics
+    ///
+    /// Com uma expressão ou uma opção que o JavaScript recusaria (o `new RegExp` lança).
     pub fn new(source: &str, flags: &str) -> Regex {
         let chars: Vec<char> = source.chars().collect();
         let mut p = Parser {
@@ -433,6 +437,10 @@ impl Regex {
         }
     }
 
+    #[expect(
+        clippy::many_single_char_names,
+        reason = "os nomes de uma letra (a, b, c...) são os da fonte TypeScript, para a paridade ler lado a lado"
+    )]
     fn step(
         &self,
         q: &Search,
@@ -455,6 +463,10 @@ impl Regex {
         r
     }
 
+    #[expect(
+        clippy::many_single_char_names,
+        reason = "os nomes de uma letra (a, b, c...) são os da fonte TypeScript, para a paridade ler lado a lado"
+    )]
     fn step_inner(
         &self,
         q: &Search,

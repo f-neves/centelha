@@ -88,6 +88,10 @@ fn object(v: &mut Value) -> &mut Map<String, Value> {
 ///
 /// O texto que não é número (a barra nunca o dá) deixaria o zoom em `NaN`, que
 /// o JSON grava como `null`.
+#[expect(
+    clippy::float_cmp,
+    reason = "repete o `===` ou `!==` do TypeScript sobre números do JavaScript"
+)]
 pub fn set_photo_zoom(sheet: &mut Value, key: &str, text: &str) {
     let Some(piece) = piece_mut(sheet, key) else {
         return;

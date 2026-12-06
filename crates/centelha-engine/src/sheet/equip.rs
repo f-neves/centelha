@@ -103,12 +103,11 @@ fn by_id(
     for x in list {
         let id = property_key(get(Some(x), "id"));
         let v = f(x);
-        match index.get(&id) {
-            Some(&i) => order[i].1 = v,
-            None => {
-                index.insert(id.clone(), order.len());
-                order.push((id, v));
-            }
+        if let Some(&i) = index.get(&id) {
+            order[i].1 = v;
+        } else {
+            index.insert(id.clone(), order.len());
+            order.push((id, v));
         }
     }
     (order, index)
