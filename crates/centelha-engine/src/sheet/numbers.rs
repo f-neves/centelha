@@ -731,6 +731,30 @@ pub fn player_mass(t: &SheetTables, s: &Value) -> f64 {
     }
 }
 
+/// A linha do PV da Raça: a base, o multiplicador do Vigor (pelo Tamanho da Raça) e o
+/// bônus de Vitalidade (o Vigor de novo, para a Raça que o tem; senão 0).
+pub(super) fn hp_line(
+    t: &SheetTables,
+    ancestry_id: Option<&Value>,
+    stamina: f64,
+) -> (f64, f64, f64) {
+    let ancestry = t.ancestry(ancestry_id);
+    let size = ancestry
+        .and_then(|r| r.size)
+        .unwrap_or(centelha_data::bestiary::Size::Medium);
+    let vitality = if ancestry.is_some_and(centelha_data::Ancestry::adds_stamina_to_hp) {
+        stamina
+    } else {
+        0.0
+    };
+    let pv = &t.rules.derived.pv;
+    let (base, mult) = match pv.by_size.as_ref().and_then(|m| m.get(&size)) {
+        Some(row) => (row.base, row.stamina_mult),
+        None => (pv.base, pv.stamina_mult),
+    };
+    (base, mult, vitality)
+}
+
 /// `numerosPersonagem`: os números da ficha. Aceita as duas formas da ficha.
 pub fn sheet_numbers(t: &SheetTables, sheet: &Value) -> SheetNumbers {
     sheet_numbers_read(t, &for_reading(&t.catalog, sheet))
@@ -783,21 +807,8 @@ pub fn sheet_numbers_read(t: &SheetTables, s: &Value) -> SheetNumbers {
     );
 
     // personagem(): o PV pelo Tamanho da Raça e o peso erguido pela massa
-    let ancestry = t.ancestry(get(sv, "raca"));
-    let size = ancestry
-        .and_then(|r| r.size)
-        .unwrap_or(centelha_data::bestiary::Size::Medium);
     let stamina = num_or(get(a, "vigor"), 0.0);
-    let vitality = if ancestry.is_some_and(centelha_data::Ancestry::adds_stamina_to_hp) {
-        stamina
-    } else {
-        0.0
-    };
-    let pv = &t.rules.derived.pv;
-    let (hp_base, hp_mult) = match pv.by_size.as_ref().and_then(|m| m.get(&size)) {
-        Some(row) => (row.base, row.stamina_mult),
-        None => (pv.base, pv.stamina_mult),
-    };
+    let (hp_base, hp_mult, vitality) = hp_line(t, get(sv, "raca"), stamina);
     let hp = hp_base + stamina * hp_mult + vitality;
     let lifted = lifted_weight(
         &t.rules,
