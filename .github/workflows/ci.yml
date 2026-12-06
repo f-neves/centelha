@@ -58,7 +58,6 @@ jobs:
       site: ${{ steps.plano.outputs.site }}
       release: ${{ steps.plano.outputs.release }}
       depuracao: ${{ steps.plano.outputs.depuracao }}
-      modos: ${{ steps.plano.outputs.modos }}
       capturas: ${{ steps.plano.outputs.capturas }}
     steps:
       - name: Baixar o repositório
@@ -86,10 +85,9 @@ jobs:
             if [ -n "$outros" ]; then site=true; else site=false; fi
             echo "arquivos fora de docs/ e dos .md da raiz:"; echo "${outros:-(nenhum)}"
           fi
-          if [ "$release" = true ]; then modos='["release"]'; else modos='["depuracao"]'; fi
           {
             echo "site=$site"; echo "release=$release"; echo "depuracao=$depuracao"
-            echo "modos=$modos"; echo "capturas=$capturas"
+            echo "capturas=$capturas"
           } | tee -a "$GITHUB_OUTPUT"
 
   verificar:
@@ -160,14 +158,17 @@ jobs:
   # capturas rodam nos jobs "Prova 2" e "Capturas", com os dois `dist/`.
   # Job próprio, em paralelo ao "Verificar", com o cache do Cargo à parte:
   # os conjuntos de features do site não disputam a pasta `target` do outro.
+  #
+  # Os passos marcados com `&nome` são os mesmos no job "Site e provas" (modo
+  # economia), por referência (`*nome`): mudar aqui muda lá.
   site:
     name: Site
     needs: plano
-    # Com a chave desligada o Plano é pulado e o Site roda como sempre.
-    if: ${{ !cancelled() && needs.plano.result != 'failure' && needs.plano.outputs.site != 'false' }}
+    # Com a chave ligada, quem roda é o "Site e provas".
+    if: ${{ !cancelled() && needs.plano.result == 'skipped' }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
-    env:
+    env: &site-env
       SITE_BASE_PATH: /centelha/
       SITE_SEARCH: "1"
       # O job todo sem informação de depuração, como o gerador do `cargo xtask
@@ -176,16 +177,19 @@ jobs:
       # guarda esses.
       CARGO_PROFILE_DEV_DEBUG: "0"
     steps:
-      - name: Baixar o repositório
+      - &baixar
+        name: Baixar o repositório
         uses: actions/checkout@v7.0.1
 
-      - name: Instalar o Rust (versão do rust-toolchain.toml)
+      - &rust
+        name: Instalar o Rust (versão do rust-toolchain.toml)
         run: |
           rustup toolchain install
           rustc --version
           cargo --version
 
-      - name: Cache de compilação
+      - &cache
+        name: Cache de compilação
         uses: Swatinem/rust-cache@v2.9.3
         with:
           shared-key: site
@@ -193,48 +197,58 @@ jobs:
 
       # Binários prontos das releases oficiais, com SHA-256 conferido no
       # script; o cache é pela versão (a chave muda quando o script muda).
-      - name: Cache das ferramentas do site
+      - &cache-ferramentas
+        name: Cache das ferramentas do site
         uses: actions/cache@v6.1.0
         with:
           path: ~/.centelha-ferramentas
           key: ferramentas-${{ runner.os }}-${{ hashFiles('tools/ci/ferramentas.sh') }}
 
-      - name: Ferramentas do site (wasm-bindgen, wasm-opt, Pagefind)
+      - &ferramentas
+        name: Ferramentas do site (wasm-bindgen, wasm-opt, Pagefind)
         run: |
           sh tools/ci/ferramentas.sh ~/.centelha-ferramentas
           echo "WASM_BINDGEN=$HOME/.centelha-ferramentas/bin/wasm-bindgen" >> "$GITHUB_ENV"
           echo "WASM_OPT=$HOME/.centelha-ferramentas/bin/wasm-opt" >> "$GITHUB_ENV"
           echo "PAGEFIND=$HOME/.centelha-ferramentas/bin/pagefind" >> "$GITHUB_ENV"
 
-      - name: Node
+      - &node
+        name: Node
         uses: actions/setup-node@v7.1.0
         with:
           node-version: 24
 
-      - name: Versões do Node e do Chrome
+      - &versoes
+        name: Versões do Node e do Chrome
         run: |
           node --version
           google-chrome --version
 
-      - name: Clippy do gerador (ssr)
+      - &clippy-ssr
+        name: Clippy do gerador (ssr)
         run: cargo clippy -p centelha-web --all-targets --features ssr -- -D warnings
 
-      - name: Clippy das ilhas (hydrate, WebAssembly)
+      - &clippy-hydrate
+        name: Clippy das ilhas (hydrate, WebAssembly)
         run: cargo clippy -p centelha-web --lib --target wasm32-unknown-unknown --features hydrate -- -D warnings
 
-      - name: Clippy da ficha (sheet, WebAssembly)
+      - &clippy-sheet
+        name: Clippy da ficha (sheet, WebAssembly)
         run: cargo clippy -p centelha-web --lib --target wasm32-unknown-unknown --features sheet -- -D warnings
 
-      - name: Testes do site (inclui a prova 1)
+      - &testes
+        name: Testes do site (inclui a prova 1)
         run: cargo test -p centelha-web --features ssr
 
-      - name: Montar o site (release)
+      - &montar
+        name: Montar o site (release)
         run: cargo xtask site
 
       # O tamanho do site no resumo da execução, contra o último main medido.
       # O main guarda a medida no cache (um arquivo pequeno); o PR lê a mais
       # nova pelo prefixo da chave. Só mostra: não falha por tamanho.
-      - name: Medida do último main
+      - &medida-main
+        name: Medida do último main
         if: github.ref != 'refs/heads/main'
         uses: actions/cache/restore@v6.1.0
         with:
@@ -242,14 +256,17 @@ jobs:
           key: tamanho-main-${{ github.sha }}
           restore-keys: tamanho-main-
 
-      - name: Tamanho do site
+      - &tamanho
+        name: Tamanho do site
         run: node tools/ci/tamanho.mjs dist --ref .tamanho/main.json --out .tamanho/atual.json
 
-      - name: Preparar a medida do main
+      - &preparar-medida
+        name: Preparar a medida do main
         if: github.ref == 'refs/heads/main'
         run: cp .tamanho/atual.json .tamanho/main.json
 
-      - name: Guardar a medida do main
+      - &guardar-medida
+        name: Guardar a medida do main
         if: github.ref == 'refs/heads/main'
         uses: actions/cache/save@v6.1.0
         with:
@@ -258,27 +275,32 @@ jobs:
 
       # O teto de cada WebAssembly (gzip -9 -n) em tools/ci/tetos.json: passou
       # dele, o passo falha. Subir o teto é uma linha no diff, com o motivo.
-      - name: Teto do WebAssembly
+      - &teto
+        name: Teto do WebAssembly
         run: |
           node tools/ci/teto.mjs --autoteste
           node tools/ci/teto.mjs dist
 
       # Todo href e src interno do dist/ cai num arquivo e num id que existem.
       # Link para página ainda não portada só entra na lista do resumo.
-      - name: Links internos
+      - &links
+        name: Links internos
         run: node tools/ci/links.mjs dist
 
-      - name: Prova das ilhas sem página portada (página de teste fora do dist)
+      - &ilhas
+        name: Prova das ilhas sem página portada (página de teste fora do dist)
         run: node tools/site/islands-test.mjs dist
 
       # O índice do Pagefind acha "Iniciativa" no combate com a âncora certa, e
       # a página aberta sem buscar não baixa nada do Pagefind.
-      - name: Prova da busca
+      - &busca
+        name: Prova da busca
         run: node tools/ci/busca.mjs dist
 
       # Nenhum texto escondido (`hidden`, `<template>`) entra no índice da busca
       # sem estar também à vista na página (CONTRACTS, centelha-web, "Busca").
-      - name: Busca sem texto escondido
+      - &busca-escondido
+        name: Busca sem texto escondido
         run: |
           node tools/ci/busca-escondido.mjs --autoteste
           node tools/ci/busca-escondido.mjs dist
@@ -286,7 +308,6 @@ jobs:
       # As provas de navegador mais longas (a de hidratação e as capturas) rodam
       # nos jobs abaixo, em paralelo, com o dist/ montado aqui.
       - name: Guardar o dist (release)
-        if: needs.plano.outputs.release != 'false'
         uses: actions/upload-artifact@v7.0.2
         with:
           name: dist-release
@@ -295,11 +316,9 @@ jobs:
           include-hidden-files: true
 
       - name: Montar o site (WebAssembly de depuração)
-        if: needs.plano.outputs.depuracao != 'false'
         run: cargo xtask site --dev
 
       - name: Guardar o dist (depuração)
-        if: needs.plano.outputs.depuracao != 'false'
         uses: actions/upload-artifact@v7.0.2
         with:
           name: dist-depuracao
@@ -310,19 +329,19 @@ jobs:
   # A prova 2 do ADR 0003 (hidratação), em release e em depuração, cada uma
   # dividida em duas partes que rodam ao mesmo tempo: juntas, são todas as
   # páginas, com as mesmas conferências (HYDRATION_SHARD em hydration.mjs).
-  # No modo economia, um modo só (release fora do main, depuração no main),
-  # numa parte só: as mesmas páginas e conferências, num job.
   prova2:
-    name: Prova 2 (${{ matrix.modo }}, parte ${{ matrix.parte }} de ${{ needs.plano.outputs.modos && 1 || 2 }})
-    needs: [plano, site]
+    name: Prova 2 (${{ matrix.modo }}, parte ${{ matrix.parte }} de 2)
+    needs: site
+    # O Site depende do Plano, que fica pulado com a chave desligada: sem esta
+    # condição, o GitHub pula também quem depende do Site.
     if: ${{ !cancelled() && needs.site.result == 'success' }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
-        modo: ${{ fromJSON(needs.plano.outputs.modos || '["release","depuracao"]') }}
-        parte: ${{ fromJSON(needs.plano.outputs.modos && '[1]' || '[1,2]') }}
+        modo: [release, depuracao]
+        parte: [1, 2]
     steps:
       - name: Baixar o repositório
         uses: actions/checkout@v7.0.1
@@ -345,7 +364,7 @@ jobs:
 
       - name: Prova de hidratação
         env:
-          HYDRATION_SHARD: ${{ matrix.parte }}/${{ needs.plano.outputs.modos && 1 || 2 }}
+          HYDRATION_SHARD: ${{ matrix.parte }}/2
         run: node tools/site/hydration.mjs dist
 
   # Capturas de página inteira (375 e 1280 px, três temas) num artefato de
@@ -354,8 +373,10 @@ jobs:
   # contra o último main, inteiras, das menores para as maiores.
   capturas:
     name: Capturas
-    needs: [plano, site]
-    if: ${{ !cancelled() && needs.site.result == 'success' && needs.plano.outputs.capturas != 'false' }}
+    needs: site
+    # O Site depende do Plano, que fica pulado com a chave desligada: sem esta
+    # condição, o GitHub pula também quem depende do Site.
+    if: ${{ !cancelled() && needs.site.result == 'success' }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -404,3 +425,73 @@ jobs:
         with:
           path: .capturas/main.json
           key: capturas-main-${{ github.sha }}
+
+  # Modo economia (docs/ci-economia.md): o Site, a prova 2 e as capturas num
+  # job só, sem enviar e baixar o dist/ nem preparar outras máquinas. Os
+  # passos do Site são os mesmos (por referência); depois deles, fora do main,
+  # a prova 2 de release e as capturas; no main, a prova 2 de depuração.
+  site-provas:
+    name: Site e provas (economia)
+    needs: plano
+    if: ${{ !cancelled() && needs.plano.result == 'success' && needs.plano.outputs.site == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env: *site-env
+    steps:
+      - *baixar
+      - *rust
+      - *cache
+      - *cache-ferramentas
+      - *ferramentas
+      - *node
+      - *versoes
+      - *clippy-ssr
+      - *clippy-hydrate
+      - *clippy-sheet
+      - *testes
+      - *montar
+      - *medida-main
+      - *tamanho
+      - *preparar-medida
+      - *guardar-medida
+      - *teto
+      - *links
+      - *ilhas
+      - *busca
+      - *busca-escondido
+
+      - name: Prova de hidratação (release)
+        if: needs.plano.outputs.release == 'true'
+        run: node tools/site/hydration.mjs dist
+
+      # Os quatro abaixo repetem passos das Capturas e do Site com outra
+      # condição (a referência `*nome` não deixa trocar o `if`).
+      - name: Marcas das páginas do último main
+        if: needs.plano.outputs.capturas == 'true' && github.ref != 'refs/heads/main'
+        uses: actions/cache/restore@v6.1.0
+        with:
+          path: .capturas/main.json
+          key: capturas-main-${{ github.sha }}
+          restore-keys: capturas-main-
+
+      - name: Capturas e rolagem horizontal
+        if: needs.plano.outputs.capturas == 'true'
+        run: node tools/ci/capturas.mjs dist capturas --ref .capturas/main.json --marcas .capturas/atual.json
+
+      - name: Enviar as capturas
+        if: needs.plano.outputs.capturas == 'true' && (success() || failure())
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: capturas
+          path: capturas/
+          retention-days: 7
+          if-no-files-found: ignore
+          compression-level: 0
+
+      - name: Montar o site (WebAssembly de depuração)
+        if: needs.plano.outputs.depuracao == 'true'
+        run: cargo xtask site --dev
+
+      - name: Prova de hidratação (depuração)
+        if: needs.plano.outputs.depuracao == 'true'
+        run: node tools/site/hydration.mjs dist
