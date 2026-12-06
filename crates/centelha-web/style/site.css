@@ -471,11 +471,17 @@ tbody tr:nth-child(even) { background: color-mix(in srgb, var(--accent) 5%, tran
      `getBoundingClientRect`, e um `resize` com a árvore fora da tela as
      media na altura guardada, 10 px a menos;
    · as abas dos Efeitos (`.ef-abas`): o sublinhado da aba ativa passa 1 px
-     da caixa e era cortado.
+     da caixa e era cortado;
+   · os blocos da ficha (`.fdeck`, `.sheet-frame`, `.fx-bar`, `.eq-lb`, só
+     dela): a contenção faz do quadro o contêiner dos descendentes `fixed`, e
+     no celular o painel do ⋯ (`#painel`) se posicionava e era recortado pelo
+     quadro, e não pela janela; ela também cortava os cantos da moldura
+     (`.corner`, a -3px do quadro) e atrasava o teste de toque logo depois de
+     rolar. A ficha é uma tela de instrumento, não prosa longa.
    Os 27 verbetes têm altura própria, medida do mesmo jeito: 8,4 em a
    1280 px e 14,7 em a 375 px. */
-.chapter-body > :not(h2, h3, h4, .cinzel), article.wide > :not(section, h1, .lead, .lead + *, ul, ol, h2, h3, h4, .cinzel, .home-head, .arv-wrap, .ef-abas), article.wide > section > :not(ul, ol, h2, h3, h4, .cinzel, .arv-wrap, .ef-abas) { content-visibility: auto; contain-intrinsic-size: auto 7em; }
-@media (max-width: 900px) { .chapter-body > :not(h2, h3, h4, .cinzel), article.wide > :not(section, h1, .lead, .lead + *, ul, ol, h2, h3, h4, .cinzel, .home-head, .arv-wrap, .ef-abas), article.wide > section > :not(ul, ol, h2, h3, h4, .cinzel, .arv-wrap, .ef-abas) { contain-intrinsic-size: auto 13em; } }
+.chapter-body > :not(h2, h3, h4, .cinzel), article.wide > :not(section, h1, .lead, .lead + *, ul, ol, h2, h3, h4, .cinzel, .home-head, .arv-wrap, .ef-abas, .fdeck, .sheet-frame, .fx-bar, .eq-lb), article.wide > section > :not(ul, ol, h2, h3, h4, .cinzel, .arv-wrap, .ef-abas) { content-visibility: auto; contain-intrinsic-size: auto 7em; }
+@media (max-width: 900px) { .chapter-body > :not(h2, h3, h4, .cinzel), article.wide > :not(section, h1, .lead, .lead + *, ul, ol, h2, h3, h4, .cinzel, .home-head, .arv-wrap, .ef-abas, .fdeck, .sheet-frame, .fx-bar, .eq-lb), article.wide > section > :not(ul, ol, h2, h3, h4, .cinzel, .arv-wrap, .ef-abas) { contain-intrinsic-size: auto 13em; } }
 /* A contenção também separa a margem de baixo do último item da margem da
    lista (antes elas colapsavam, e valia a maior): nestes blocos a da lista já
    é a maior, então zerar a do último item deixa a altura como era. */

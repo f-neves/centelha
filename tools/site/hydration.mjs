@@ -64,7 +64,7 @@ const SHEET_PARTS = [
   [checkSheetDots, checkSheetSkills, checkSheetTechniques, checkSheetArts],
   [checkSheetBackgrounds, checkSheetArsenal],
   [checkSheetArmor, checkSheetStrength, checkSheetEvil, checkSheetLinkReset],
-  [checkSheetPhoto],
+  [checkSheetPhoto, checkSheetFrame],
 ];
 // (a `404.html` é arquivo, não pasta com `index.html`)
 const isSheet = (rel) => readFileSync(rel.endsWith('.html') ? join(dist, rel) : join(dist, rel, 'index.html'), 'utf8').includes('id="ficha-regras"');
@@ -2134,6 +2134,38 @@ async function checkSheetFloorNotice(page) {
 // importada) numa ficha só: um link #p= com os cinco casos, um recarregar
 // só, e cada conferência com o critério de antes. A ordem do plantio
 // importa: o arsenal do primeiro caso recebe a arma empunhada do segundo.
+// A 375 px, a ficha fora do layout preguiçoso (`content-visibility: auto`,
+// que faz do quadro o contêiner dos `fixed` e recorta a pintura): o painel do
+// ⋯ fica preso à janela (o mesmo lugar depois de rolar, dentro da tela, sem
+// ancestral que o recorte) e os oito cantos da moldura saem inteiros.
+async function checkSheetFrame(page) {
+  const problems = [];
+  const sleep = (ms) => new Promise((ok) => setTimeout(ok, ms));
+  await page.send('Emulation.setDeviceMetricsOverride', PHONE);
+  await reloadAndWait(page);
+  await page.waitFor("document.body.classList.contains('ficha-abas') && !!document.getElementById('fx-mais')", 10000).catch(() => {});
+  const READ = `(() => {
+    const clips = (e) => { const out = []; for (let a = e.parentElement; a && a !== document.documentElement; a = a.parentElement) { const s = getComputedStyle(a); if (s.contentVisibility === 'auto' || /paint|strict|content/.test(s.contain) || s.overflow !== 'visible') { const A = a.getBoundingClientRect(), B = e.getBoundingClientRect(); if (B.left < A.left - 0.5 || B.top < A.top - 0.5 || B.right > A.right + 0.5 || B.bottom > A.bottom + 0.5) out.push((a.className || a.tagName).toString().split(' ')[0]); } } return out; };
+    const p = document.getElementById('painel'); const b = p.getBoundingClientRect();
+    return { rect: [b.left, b.top, b.right, b.bottom].map(Math.round), tela: [innerWidth, innerHeight], pos: getComputedStyle(p).position, painel: clips(p),
+      cantos: [...document.querySelectorAll('.sheet-frame .corner')].map((c) => clips(c).join()).filter(Boolean), n: document.querySelectorAll('.sheet-frame .corner').length,
+      cv: [...document.querySelectorAll('.fdeck, .sheet-frame, .fx-bar, .eq-lb')].filter((e) => getComputedStyle(e).contentVisibility === 'auto').length };
+  })()`;
+  await page.eval("(() => { window.scrollTo(0, 0); document.getElementById('fx-mais').click(); return true; })()");
+  await sleep(400);
+  const a = await page.eval(READ);
+  await page.eval('window.scrollTo(0, 1500)');
+  await sleep(400);
+  const b = await page.eval(READ);
+  const inside = (r, t) => r[0] >= 0 && r[1] >= 0 && r[2] <= t[0] && r[3] <= t[1] && r[2] > r[0] && r[3] > r[1];
+  if (a.pos !== 'fixed' || !inside(a.rect, a.tela) || JSON.stringify(a.rect) !== JSON.stringify(b.rect) || a.painel.length || b.painel.length) problems.push(`ficha, o painel do ⋯ a 375 px não ficou preso à janela: ${JSON.stringify([a, b])}`);
+  if (a.n !== 8 || a.cantos.length || a.cv) problems.push(`ficha, os cantos da moldura a 375 px: ${a.n} cantos, recortados por ${JSON.stringify(a.cantos)}, ${a.cv} blocos com content-visibility`);
+  await page.eval("(() => { document.getElementById('fx-mais').click(); window.scrollTo(0, 0); return true; })()");
+  await page.send('Emulation.setDeviceMetricsOverride', DESKTOP);
+  await reloadAndWait(page);
+  return problems;
+}
+
 async function checkSheetEvil(page) {
   const problems = [];
   const link = await page.eval(`(() => {
