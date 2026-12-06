@@ -10,7 +10,7 @@
 //! função só, [`blow_damage`]: no site atual a mesma conta aparece repetida
 //! no Grid (`grid.astro`, no lance rolado à mão e no dano que desce a Vida).
 
-use centelha_data::Rules;
+use centelha_data::SheetRules;
 
 use crate::character::{DamageMode, pierce_gate_opens};
 use crate::dice::{DiceExpr, roll_expr, sum_total};
@@ -150,7 +150,7 @@ pub fn effective_defense(target: &StrikeTarget) -> Option<f64> {
 /// existe nesse modo), quando o Nível de Perfuração da arma não vence o do
 /// alvo (sem o do alvo, 0).
 pub fn blow_slips(
-    rules: &Rules,
+    rules: &SheetRules,
     gate_on: bool,
     weapon_pierce: Option<f64>,
     pierce_level: Option<f64>,

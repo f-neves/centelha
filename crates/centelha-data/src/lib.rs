@@ -90,7 +90,9 @@ pub use paths::load_paths;
 pub use paths::parse_paths;
 #[cfg(not(target_arch = "wasm32"))]
 pub use rules::load_rules;
-pub use rules::{Rules, parse_rules};
+#[cfg(not(target_arch = "wasm32"))]
+pub use rules::sheet_rules_json;
+pub use rules::{Rules, SheetRules, parse_rules, parse_sheet_rules};
 #[cfg(not(target_arch = "wasm32"))]
 pub use shields::load_shields;
 pub use shields::{FastProjectile, Shield, ShieldStats, parse_shields};

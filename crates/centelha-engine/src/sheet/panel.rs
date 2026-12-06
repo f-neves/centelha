@@ -29,6 +29,7 @@ use super::text::{damage_text, shield_stats, signed_number, weapon_stats};
 use super::value::{self as jv, to_js_string, truthy};
 use super::{SheetTables, for_reading};
 use crate::js;
+use crate::small_sort::insertion_sort_by;
 use crate::timeline::{self, TimeClass};
 
 /// `x || 0` de um número: `NaN`, 0 e -0 dão 0.
@@ -271,7 +272,9 @@ fn modes_of(weapon: &Value) -> Vec<ModeLine> {
         })
         .collect();
     // estável: os modos iguais ficam na ordem do arquivo
-    lines.sort_by_key(|l| l.mode.map_or(UNKNOWN_MODE_ORDER, damage_mode_order));
+    // (no máximo 3 modos: a inserção estável, sem a ordenação do std no WebAssembly)
+    let order = |l: &ModeLine| l.mode.map_or(UNKNOWN_MODE_ORDER, damage_mode_order);
+    insertion_sort_by(&mut lines, |a, b| order(a) > order(b));
     lines
 }
 

@@ -42,17 +42,28 @@ pub const DATA_FILES: [(&str, &str); 14] = [
 ];
 
 /// O texto de cada catálogo, pronto para ir dentro de um `<script>` (`</`
-/// vira `<\/`, que o JSON lê igual).
+/// vira `<\/`, que o JSON lê igual). As regras vão **enxutas**: só o que a ilha
+/// da ficha lê, que é o `SheetRules` lido do `regras.json` e serializado (a ilha
+/// o lê de volta com `parse_sheet_rules`). Não há uma segunda lista de campos:
+/// o próprio tipo diz o que entra.
 pub fn load_data(content_dir: &Path) -> Result<Vec<(&'static str, String)>, SiteError> {
     DATA_FILES
         .iter()
         .map(|(id, file)| {
             let path = content_dir.join("data").join(file);
             let text = std::fs::read_to_string(&path).map_err(super::io_error(&path))?;
+            let text = if *id == RULES_ID {
+                centelha_data::sheet_rules_json(&centelha_data::parse_sheet_rules(&text)?)
+            } else {
+                text
+            };
             Ok((*id, text.replace("</", "<\\/")))
         })
         .collect()
 }
+
+/// O `id` do bloco das regras.
+const RULES_ID: &str = "ficha-regras";
 
 /// As Proezas e as Técnicas da ficha (`renderCaminhos`), na ficha nova:
 /// um grupo por Atributo (a ordem do arquivo), as Proezas em três colunas

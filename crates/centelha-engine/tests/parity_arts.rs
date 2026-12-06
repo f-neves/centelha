@@ -216,13 +216,13 @@ fn the_source_discount_adds_to_the_spark() {
 fn the_special_discount_stops_at_the_cap() {
     let content = repo().join("content");
     let mut rules = centelha_data::load_rules(&content).unwrap();
-    let arcane = rules.arcane.as_mut().unwrap();
+    let arcane = rules.sheet.arcane.as_mut().unwrap();
     arcane.elemental_special_extra = Some(5.0);
     assert_eq!(
         elemental_source_discount(&rules, ElementalSource::Special),
         2.0
     );
-    let arcane = rules.arcane.as_mut().unwrap();
+    let arcane = rules.sheet.arcane.as_mut().unwrap();
     arcane.elemental_special_extra = None;
     arcane.elemental_special_cap = None;
     assert_eq!(

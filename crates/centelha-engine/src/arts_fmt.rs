@@ -8,6 +8,8 @@
 use centelha_data::effects::{EffectParameter, ParameterKind};
 use serde_json::Value;
 
+use crate::small_sort::insertion_sort_by;
+
 /// Até a Duração o parâmetro diz a forma do Efeito; daí para frente é a
 /// execução (a jogada e a Dificuldade). É o `PAR_FORMA` da fonte.
 pub const PARAMETER_FORM: u8 = 4;
@@ -95,7 +97,8 @@ pub fn rank(p: &EffectParameter) -> u8 {
 /// do arquivo (a ordenação é estável e o desempate é o índice).
 pub fn order_parameters(parameters: &[EffectParameter]) -> Vec<&EffectParameter> {
     let mut list: Vec<(usize, &EffectParameter)> = parameters.iter().enumerate().collect();
-    list.sort_by_key(|(i, p)| (rank(p), *i));
+    // (poucos parâmetros: a inserção estável, sem a ordenação do std no WebAssembly)
+    insertion_sort_by(&mut list, |a, b| (rank(a.1), a.0) > (rank(b.1), b.0));
     list.into_iter().map(|(_, p)| p).collect()
 }
 

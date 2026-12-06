@@ -37,7 +37,7 @@ pub(crate) mod value;
 
 use std::collections::HashMap;
 
-use centelha_data::{Ancestry, Rules};
+use centelha_data::{Ancestry, SheetRules};
 use serde_json::Value;
 
 pub use armor_bags::{
@@ -144,7 +144,7 @@ impl std::error::Error for SheetError {}
 /// equipamento.
 #[derive(Debug, Clone)]
 pub struct SheetTables {
-    rules: Rules,
+    rules: SheetRules,
     ancestries: HashMap<String, Ancestry>,
     /// Os ids na ordem do arquivo (uma vez cada).
     ancestry_order: Vec<String>,
@@ -154,7 +154,7 @@ pub struct SheetTables {
 impl SheetTables {
     /// Monta as tabelas. A Raça repetida fica com a última (como o
     /// `Object.fromEntries` do TypeScript).
-    pub fn new(rules: Rules, ancestries: Vec<Ancestry>, catalog: Catalog) -> Self {
+    pub fn new(rules: impl Into<SheetRules>, ancestries: Vec<Ancestry>, catalog: Catalog) -> Self {
         let mut ancestry_order: Vec<String> = Vec::new();
         for a in &ancestries {
             if !ancestry_order.contains(&a.id) {
@@ -163,14 +163,14 @@ impl SheetTables {
         }
         let ancestries = ancestries.into_iter().map(|a| (a.id.clone(), a)).collect();
         SheetTables {
-            rules,
+            rules: rules.into(),
             ancestries,
             ancestry_order,
             catalog,
         }
     }
 
-    pub fn rules(&self) -> &Rules {
+    pub fn rules(&self) -> &SheetRules {
         &self.rules
     }
 
