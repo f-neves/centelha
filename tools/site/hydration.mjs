@@ -2297,15 +2297,15 @@ async function checkSheetDerived(page) {
   const rect = await stableCenter(page, sel);
   if (!rect) return [...problems, 'ficha, o balão dos Derivados: o primeiro valor não está à vista'];
   await settleScroll(page);
-  // O ponteiro sai do lugar antes: se já estivesse em cima do valor (de um
-  // passo anterior na mesma aba), mover para o mesmo ponto não daria
-  // mouseover. As esperas são pelo estado final, sem sono fixo.
+  // Os eventos vão direto ao valor, sem o ponteiro de verdade: as partes da
+  // ficha rodam em abas ao mesmo tempo, e o ponteiro de uma aba atrapalhava o
+  // `mouseover` da outra. As esperas são pelo estado final, sem sono fixo.
   const display = "(() => { const c = document.querySelector('.calcpop'); return c ? getComputedStyle(c).display : null; })()";
-  await page.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 1, y: 1 });
-  await page.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: rect.x, y: rect.y });
+  const fire = (type) => page.eval(`(() => { document.querySelector('${sel}').dispatchEvent(new MouseEvent('${type}', { bubbles: true })); return true; })()`);
+  await fire('mouseover');
   await page.waitFor(`${display} === 'block'`, 3000).catch(() => {});
   const open = await page.eval(`(() => { const c = document.querySelector('.calcpop'); return c && [getComputedStyle(c).display, c.textContent === document.querySelector('${sel}').getAttribute('data-calc'), c.children.length, c.parentElement === document.body]; })()`);
-  await page.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 1, y: 1 });
+  await fire('mouseout');
   await page.waitFor(`${display} === 'none'`, 3000).catch(() => {});
   const shut = await page.eval("(() => { const c = document.querySelector('.calcpop'); return c && getComputedStyle(c).display; })()");
   if (!open || open[0] !== 'block' || !open[1] || open[2] || !open[3] || shut !== 'none') problems.push(`ficha, o balão dos Derivados: aberto ${JSON.stringify(open)}, depois ${shut}`);
@@ -2319,9 +2319,10 @@ async function checkSheetDerived(page) {
 // (`tools/site/sheet-trait-modal.json`, gerado do site atual por
 // `tools/site/sheet-trait-modal.mjs`; os endereços com a base daqui e sem a
 // barra final). Um traço de cada tipo pelo nome (o clique cai no `.nm`, fora
-// da marca); dois pela marca dentro do nome, com o mouse: abre o modal do
+// da marca); dois pela marca dentro do nome: abre o modal do
 // traço, não o glossário, e a página não sai do lugar. E clicar no campo do
-// nome da Secundária livre não abre nada.
+// nome da Secundária livre não abre nada. Os cliques são de DOM, sem o
+// ponteiro de verdade (as partes rodam em abas ao mesmo tempo).
 async function checkSheetTraitModal(page) {
   const problems = [];
   const ref = JSON.parse(readFileSync(new URL('./sheet-trait-modal.json', import.meta.url), 'utf8'));
@@ -2356,17 +2357,17 @@ async function checkSheetTraitModal(page) {
   for (const [label, sel] of [['Habilidade', '.dots[data-kind="skill"][data-key="armas"]'], ['Centelha', '.dots[data-kind="centelha"]']]) {
     const mark = `${sel}`;
     await page.eval(`(() => { document.querySelector(${JSON.stringify(mark)}).closest('.trow').querySelector('.nm a.ref')?.setAttribute('data-p2-mark', ''); return true; })()`);
-    if (!(await click(page, '[data-p2-mark]'))) { problems.push(`ficha, o modal do traço de ${label}: sem a marca no nome`); continue; }
+    // O clique de DOM na marca segue o link, como o do mouse, se ninguém o impedir.
+    if (!(await page.eval("(() => { const a = document.querySelector('[data-p2-mark]'); a?.click(); return !!a; })()"))) { problems.push(`ficha, o modal do traço de ${label}: sem a marca no nome`); continue; }
     await page.waitFor(isOpen, 3000).catch(() => {});
     same(await page.eval(TRAIT_READ_MODAL), ref.traits.find((t) => t.label === label).modal, `${label}, pela marca`);
     if ((await page.eval('location.href')) !== href) problems.push(`ficha, a marca de ${label} saiu da página`);
     await page.eval(`(() => { document.querySelector('[data-p2-mark]')?.removeAttribute('data-p2-mark'); return true; })()`);
-    await page.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 2, y: 2 });
     await page.eval(close);
   }
   // O campo do nome da Secundária livre: clicar nele é para escrever.
   await page.eval(`(() => { document.querySelector('.dots[data-kind="skill2"][data-key="livre-1"]').closest('.trow').querySelector('.nm input').setAttribute('data-p2-free', ''); return true; })()`);
-  if (await click(page, '[data-p2-free]')) {
+  if (await page.eval("(() => { const i = document.querySelector('[data-p2-free]'); i?.click(); return !!i; })()")) {
     // O estado final esperado é o diálogo fechado: espera um quadro e confere.
     await page.eval('new Promise((ok) => requestAnimationFrame(() => requestAnimationFrame(() => ok(true))))');
     if (await page.eval(isOpen)) problems.push('ficha, clicar no campo do nome da Secundária livre abriu o modal');
