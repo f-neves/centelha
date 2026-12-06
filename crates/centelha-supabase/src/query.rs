@@ -159,6 +159,7 @@ fn build(config: &Config, query: &str, name: &str, bearer: &str, shape: Shape) -
         url: format!("{}?{query}", config.rest(name)),
         headers,
         body: None,
+        bytes: None,
     }
 }
 
