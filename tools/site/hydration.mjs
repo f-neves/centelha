@@ -1361,6 +1361,9 @@ async function checkSheetTechniques(page, read) {
   if (JSON.stringify(before) !== JSON.stringify(after)) problems.push(`ficha, as Técnicas ao recarregar: antes ${JSON.stringify(before)}, depois ${JSON.stringify(after)}`);
   await click(page, '[data-camtog="punho-de-ferro"] .chev');
   await click(page, '.tpill[data-tech="golpe-pesado"]');
+  // No build de depuração com quatro abas o redesenho pode vir depois da
+  // leitura: espera a marca (o mesmo critério, só sem pressa).
+  await page.waitFor("document.querySelector('.tpill[data-tech=\"quebrar-guarda\"]')?.classList.contains('invalid')", 3000).catch(() => {});
   qg = await pill('quebrar-guarda');
   if (qg.cls !== 'tpill on invalid' || !qg.title.includes('pré: Golpe Pesado')) problems.push(`ficha, devolver o pré-requisito: ${JSON.stringify(qg)}`);
   return problems;
