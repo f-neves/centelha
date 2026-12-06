@@ -3,6 +3,13 @@
 //! `mesa:*` do tests/parity/postgrest-write.json), entendem a resposta, e as
 //! linhas se leem com as colunas que as migrações criam. Sem rede.
 
+#![allow(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic,
+    reason = "arquivo de teste: a falha do teste é o aviso"
+)]
+
 use std::cell::RefCell;
 use std::collections::VecDeque;
 use std::future::Future;
