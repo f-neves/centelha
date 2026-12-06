@@ -2197,11 +2197,13 @@ async function checkSheetRefs(page) {
   // (os vitais só aparecem no celular: a marca deles está na lista acima)
   for (const [root, id] of [['xpBreak', 'virtude'], ['attrs', 'forca'], ['power', 'compaixao'], ['skills', 'armas'], ['secondary', 'sec-acerto-arcano'], ['forca-arremesso', 'ticks']]) {
     const sel = `#${root} a.ref[data-ref="${id}"]`;
-    // Os eventos vão direto à marca, sem o ponteiro de verdade: as partes da
-    // ficha rodam em abas ao mesmo tempo, e o ponteiro de uma aba atrapalhava
-    // o `mouseover` da outra na CI.
-    const fire = (type) => page.eval(`(() => { const a = document.querySelector('${sel}'); if (!a) return false; a.scrollIntoView({ block: 'center', behavior: 'instant' }); a.dispatchEvent(new MouseEvent('${type}', { bubbles: true })); return true; })()`);
-    if (!(await fire('mouseover'))) { problems.push(`ficha, sem a marca ${sel}`); continue; }
+    // Os eventos vão direto à marca, sem o ponteiro de verdade (as partes da
+    // ficha rodam em abas ao mesmo tempo). A rolagem fecha o cartão, como no
+    // site atual: a marca vem à vista e a rolagem assenta antes do mouseover.
+    if (!(await page.eval(`(() => { const a = document.querySelector('${sel}'); a?.scrollIntoView({ block: 'center', behavior: 'instant' }); return !!a; })()`))) { problems.push(`ficha, sem a marca ${sel}`); continue; }
+    await settleScroll(page);
+    const fire = (type) => page.eval(`(() => { document.querySelector('${sel}').dispatchEvent(new MouseEvent('${type}', { bubbles: true })); return true; })()`);
+    await fire('mouseover');
     await page.waitFor(`document.querySelector('.ref-pop')?.textContent.includes(${JSON.stringify(names[id] ?? '')}) ?? false`, 3000).catch(() => {});
     const pop = await page.eval("document.querySelector('.ref-pop')?.textContent ?? ''");
     if (!names[id] || !pop.includes(names[id])) problems.push(`ficha, o cartão de ${sel}: ${JSON.stringify(pop.slice(0, 120))}, esperado ${names[id]}`);
