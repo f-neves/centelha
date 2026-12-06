@@ -202,9 +202,10 @@ process.exit(failures ? 1 : 0);
 async function runPage(contextId, rel) {
   // As abas abertas, os problemas e as mensagens do console e as exceções da
   // página: as mensagens entram no fim mesmo se a prova parar no meio.
-  const ctx = { opened: [], problems: [], messages: [], offs: [] };
+  const ctx = { opened: [], problems: [], messages: [], offs: [], times: [] };
   let summary = '';
   let timer;
+  const pageStarted = Date.now();
   const timeout = new Promise((_, fail) => {
     timer = setTimeout(() => fail(new Error(`a página passou de ${PAGE_TIMEOUT_MS} ms`)), PAGE_TIMEOUT_MS);
   });
@@ -219,7 +220,10 @@ async function runPage(contextId, rel) {
   }
   // 5. Console limpo.
   const problems = [...ctx.problems, ...ctx.messages];
-  return { rel, problems, summary };
+  // O tempo da página e, na ficha, o de cada conferência (em segundos).
+  const took = `em ${((Date.now() - pageStarted) / 1000).toFixed(1)} s`
+    + (ctx.times.length ? `; ${ctx.times.join(', ')}` : '');
+  return { rel, problems, summary: summary ? `${summary}, ${took}` : took };
 }
 
 async function checkPage(contextId, rel, ctx) {
@@ -360,7 +364,7 @@ async function checkPage(contextId, rel, ctx) {
   problems.push(...(await checkArtFilter(page)));
   problems.push(...(await checkTechniqueFilter(page)));
   problems.push(...(await checkRoller(page)));
-  problems.push(...(await checkSheet(page)));
+  problems.push(...(await checkSheet(page, ctx.times)));
   problems.push(...(await checkWasm(page)));
   problems.push(...(await checkFeatTree(page)));
   problems.push(...(await checkEffectTabs(page, url, contentBefore, newPage, opened)));
@@ -1805,8 +1809,9 @@ async function checkSheetFloorNotice(page) {
   return problems;
 }
 
-async function checkSheet(page) {
+async function checkSheet(page, times) {
   const problems = [];
+  const t0 = Date.now();
   if (!(await page.eval("!!document.getElementById('ficha-regras')"))) return problems;
   const read = () => page.eval(`({
     spent: document.getElementById('xpSpent').textContent,
@@ -1830,16 +1835,11 @@ async function checkSheet(page) {
   await reloadAndWait(page);
   const after = await read();
   if (after.nome !== 'Kael' || after.race !== other || after.spent !== before.spent) problems.push(`ficha, ao recarregar: antes ${JSON.stringify({ ...before, stored: 0 })}, depois ${JSON.stringify({ ...after, stored: 0 })}`);
-  problems.push(...(await checkSheetDots(page, read)));
-  problems.push(...(await checkSheetSkills(page, read)));
-  problems.push(...(await checkSheetTechniques(page, read)));
-  problems.push(...(await checkSheetArts(page, read)));
-  problems.push(...(await checkSheetBackgrounds(page, read)));
-  problems.push(...(await checkSheetArsenal(page, read)));
-  problems.push(...(await checkSheetArmor(page, read)));
-  problems.push(...(await checkSheetFloorNotice(page)));
-  problems.push(...(await checkSheetArsenalEvil(page)));
-  problems.push(...(await checkSheetArmorEvil(page)));
+  for (const f of [checkSheetDots, checkSheetSkills, checkSheetTechniques, checkSheetArts, checkSheetBackgrounds, checkSheetArsenal, checkSheetArmor, checkSheetFloorNotice, checkSheetArsenalEvil, checkSheetArmorEvil]) {
+    const t = Date.now();
+    problems.push(...(await f(page, read)));
+    times.push(`${f.name.replace('checkSheet', '')} ${((Date.now() - t) / 1000).toFixed(1)}`);
+  }
   // Pelo link #p=: a ficha do link ganha da guardada.
   const link = await page.eval(`(() => {
     const s = JSON.parse(localStorage.getItem('centelha:ficha'));
@@ -1889,6 +1889,7 @@ async function checkSheet(page) {
     await new Promise((ok) => setTimeout(ok, 100));
   }
   if (reset.nome !== '' || reset.hash !== '') problems.push(`Resetar não limpou: ${JSON.stringify(reset)}`);
+  times.unshift(`ficha ${((Date.now() - t0) / 1000).toFixed(1)}`);
   return problems;
 }
 
