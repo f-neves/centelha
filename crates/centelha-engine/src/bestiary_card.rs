@@ -45,6 +45,13 @@ pub struct CardTables {
     art_names: HashMap<String, String>,
 }
 
+// À mão: as tabelas de dentro não têm Debug (nem precisam); o nome basta.
+impl std::fmt::Debug for CardTables {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("CardTables").finish_non_exhaustive()
+    }
+}
+
 /// O que pode faltar para montar o card.
 #[derive(Debug, Clone, PartialEq)]
 pub enum CardError {
