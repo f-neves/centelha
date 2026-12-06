@@ -1459,7 +1459,9 @@ async function checkSheetArts(page, read) {
   const r = await stableCenter(page, '.arte-nm[data-artepop="fogo"]');
   await sleep(250);
   await page.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: r.x, y: r.y });
-  await sleep(150);
+  // O cartão abre por um temporizador do hover: espera o texto dele (até 3 s);
+  // se não vier, o critério de baixo reprova com o que houver.
+  await page.waitFor("(document.querySelector('.ficha-pop.arte-pop')?.textContent || '').startsWith('Fogonível 1')", 3000).catch(() => {});
   const pop = await page.eval("document.querySelector('.ficha-pop.arte-pop')?.textContent || ''");
   if (!pop.startsWith('Fogonível 1')) problems.push(`ficha, o cartão da Arte: ${pop.slice(0, 60)}`);
   await page.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 5, y: 5 });
@@ -1662,7 +1664,8 @@ async function checkSheetArsenal(page, read) {
   await click(page, `${card} [data-ars-rm]`);
   await page.waitFor("!!document.querySelector('dialog.ui-dlg.perigo[open]')", 5000).catch(() => {});
   await click(page, 'dialog.ui-dlg.perigo[open] .ui-dlg-ok');
-  await sleep(150);
+  // A peça sai quando o diálogo fecha: espera a contagem final (até 3 s).
+  await page.waitFor(`document.querySelectorAll('#eq-arsenal .eq-peca').length === ${n0 + 2}`, 3000).catch(() => {});
   c = await cards();
   if (msg !== 'Descartar Espada Longa? Ela está empunhada, e a mão fica livre.' || kept !== n0 + 3 || c.length !== n0 + 2 || c[n0][0] !== 'Hoplon') problems.push(`ficha, excluir com a confirmação: "${msg}", ${kept}, ${JSON.stringify(c)}`);
   // Recarregar volta igual.
@@ -1755,7 +1758,8 @@ async function checkSheetArmor(page, read) {
   await click(page, `${card(0)} [data-arm-rm]`);
   await page.waitFor("!!document.querySelector('dialog.ui-dlg.perigo[open]')", 5000).catch(() => {});
   await click(page, 'dialog.ui-dlg.perigo[open] .ui-dlg-ok');
-  await sleep(150);
+  // A armadura sai quando o diálogo fecha: espera a contagem final (até 3 s).
+  await page.waitFor(`document.querySelectorAll('#eq-armaduras .eq-peca').length === ${n0 + 1}`, 3000).catch(() => {});
   c = await cards();
   if (msg !== 'Descartar <b>Gib</b> & cia?' || kept !== n0 + 2 || c.length !== n0 + 1 || c[n0][0] !== 'Couro endurecido') problems.push(`ficha, excluir a armadura: "${msg}", ${kept}, ${JSON.stringify(c)}`);
   // Recarregar volta igual.
@@ -1788,7 +1792,10 @@ async function checkSheetArmorEvil(page) {
   const quote = '"><b data-pwn onerror=window.__pwn=1>x</b>';
   await page.waitFor("!!document.querySelector('#eq-armaduras [data-arm-peca=\"mal2\"]')", 10000).catch(() => {});
   await page.eval("(() => { document.querySelectorAll('dialog[open]').forEach((d) => d.close()); document.querySelector('#eq-armaduras [data-arm-peca=\"mal2\"] [data-eqm-tog]')?.click(); return true; })()");
-  await new Promise((ok) => setTimeout(ok, 150));
+  // Espera o ajuste aberto (até 3 s) e mais 50 ms, para ainda pegar um
+  // elemento malicioso que nasça depois.
+  await page.waitFor("document.querySelector('#eq-armaduras [data-arm-peca=\"mal2\"] .eq-mod')?.hidden === false", 3000).catch(() => {});
+  await new Promise((ok) => setTimeout(ok, 50));
   const r = await page.eval(`(() => {
     const boxes = ['eq-armaduras', 'eq-absorcao', 'combate'].map((id) => document.getElementById(id));
     const c = document.querySelector('#eq-armaduras [data-arm-peca="mal2"]');
@@ -1980,7 +1987,9 @@ async function checkSheetStrength(page) {
   await click(page, '[data-arm-add]');
   await page.waitFor("!!document.querySelector('dialog.eq-catalogo[open]')", 5000).catch(() => {});
   await click(page, 'dialog.eq-catalogo .ui-dlg-op[data-v="malha"]');
-  await sleep(150);
+  // O catálogo fecha e a carga muda: espera os dois (até 3 s), como o `add`
+  // das outras conferências.
+  await page.waitFor(`!document.querySelector('dialog.eq-catalogo') && document.querySelector('[data-fa-carga]').placeholder !== ${JSON.stringify(load1)}`, 3000).catch(() => {});
   const load2 = await ph();
   if (load2 === load1) problems.push(`ficha, a carga sem a armadura vestida: ${load2}`);
   const v0 = await page.eval("document.querySelector('[data-fa-velatual]').textContent");
@@ -2062,7 +2071,10 @@ async function checkSheetArsenalEvil(page) {
   // o aviso do piso abre por cima (a mesma ficha traz os Atributos maliciosos)
   await page.eval("(() => { document.querySelectorAll('dialog[open]').forEach((d) => d.close()); return true; })()");
   await page.eval("(() => { document.querySelector('#eq-arsenal [data-ars=\"mal1\"] [data-eqm-tog]')?.click(); return true; })()");
-  await new Promise((ok) => setTimeout(ok, 150));
+  // Espera o ajuste aberto (até 3 s) e mais 50 ms, para ainda pegar um
+  // elemento malicioso que nasça depois.
+  await page.waitFor("document.querySelector('#eq-arsenal [data-ars=\"mal1\"] .eq-mod')?.hidden === false", 3000).catch(() => {});
+  await new Promise((ok) => setTimeout(ok, 50));
   const r = await page.eval(`(() => {
     const c = document.querySelector('#eq-arsenal [data-ars="mal1"]');
     if (!c) return null;
@@ -2210,7 +2222,10 @@ async function checkSheetLinkReset(page, read) {
     const focused = await page.eval("document.activeElement?.className ?? ''");
     if (!focused.includes('ui-dlg-cancelar')) problems.push(`Resetar: o foco não abriu no Cancelar (${focused})`);
     for (const type of ['mousePressed', 'mouseReleased']) await page.send('Input.dispatchMouseEvent', { type, x: 3, y: 3, button: 'left', clickCount: 1 });
-    await new Promise((ok) => setTimeout(ok, 200));
+    // Espera o diálogo fechar (até 3 s) e mais 50 ms, para ainda pegar uma
+    // limpeza atrasada da ficha.
+    await page.waitFor("!document.querySelector('dialog.ui-dlg[open]')", 3000).catch(() => {});
+    await new Promise((ok) => setTimeout(ok, 50));
     const still = await page.eval("({ open: !!document.querySelector('dialog.ui-dlg[open]'), nome: document.querySelector('.idrow .txt[data-id=\"nome\"]').value })");
     if (still.open || still.nome !== 'Do Link') problems.push(`Resetar: o clique no fundo ${still.open ? 'não fechou o diálogo' : 'limpou a ficha'}`);
   } else problems.push('Resetar não abriu o diálogo');
