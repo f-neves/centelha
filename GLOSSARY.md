@@ -494,7 +494,7 @@ Os códigos do servidor (`over_email_send_rate_limit`, `otp_disabled` e afins) f
 | Habilidades primárias (a tela) | `render_skills`, `group_html` | Secundárias (a tela) | `render_secondary` |
 | Secundária livre | `free secondary` (`FREE_SECONDARY`, `free_secondary_name`) | modal de especialidades | `spec_pop` (`open_spec`, `paint_spec`, `close_spec`) |
 | botão ✦ das especialidades | `spec_btn` | seção recolhível | `sec_col` (`apply_sec_col`) |
-| verdadeiro como o `!!` do JavaScript | `js_truthy` | ordem alfabética do navegador | `sort_pt` |
+| verdadeiro como o `!!` do JavaScript | `js_truthy` | ordem alfabética dos nomes da ficha | `sort_names` |
 
 ## Fluxo da ficha e XP (acréscimo de 05/12, tarefa 042 do Backend)
 
@@ -691,3 +691,9 @@ Nomes de classe e atributo do site atual que ficam por paridade: `eq-img`, `eq-f
 | frase da conta de um Derivado (balão) | `derived_rows`, `Row` | quantas linhas ficam à vista | `ALWAYS_SHOWN` |
 | balão de conta (na ilha) | `calc::bind`, `.calcpop` | frase no atributo da linha | `data-calc` |
 | conferência dos balões (P2) | `checkSheetDerived` | prova da frase nas 280 fichas | `tests/derived_calc.rs` |
+
+## Ficha, ordem dos nomes (acréscimo de 06/12, tarefa 039 do Frontend)
+
+| Português | Inglês | Português | Inglês |
+|---|---|---|---|
+| ordem dos nomes da ficha (uma função só) | `sort_names` | referência da ordem do site atual (gerada) | `sheet-name-order.json`, `sheet-name-order.mjs` |
