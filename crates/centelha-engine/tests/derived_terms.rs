@@ -367,9 +367,23 @@ fn the_terms_write_the_phrase_the_source_writes_on_every_sheet() {
 fn the_results_are_the_numbers_of_the_sheet_bit_for_bit() {
     let t = tables();
     let reference = read_reference("derived-terms.json");
-    for c in reference["cases"].as_array().unwrap() {
-        let id = c["id"].as_str().unwrap();
-        let sheet: &Value = &c["sheet"];
+    let mut sheets: Vec<(String, Value)> = reference["cases"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|c| (c["id"].as_str().unwrap().to_owned(), c["sheet"].clone()))
+        .collect();
+    // e as fichas da referência da ficha interativa (as 293, depois do `normalize`)
+    let editor = read_reference("sheet-editor.json");
+    let inputs = editor["inputs"].as_object().unwrap();
+    assert_eq!(inputs.len(), 293);
+    sheets.extend(
+        inputs
+            .iter()
+            .map(|(id, x)| (format!("editor/{id}"), x["ficha"].clone())),
+    );
+    for (id, sheet) in &sheets {
+        let sheet: &Value = sheet;
         let terms = derived_terms(&t, sheet);
         let n = sheet_numbers_read(&t, sheet);
         let same = |a: f64, b: f64, what: &str| {
