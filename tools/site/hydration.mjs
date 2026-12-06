@@ -27,13 +27,17 @@
 // As páginas rodam em `HYDRATION_TABS` abas ao mesmo tempo (padrão 4), cada
 // aba num contexto de navegador próprio. A saída sai na ordem das páginas; uma
 // página que lança erro ou passa de `HYDRATION_PAGE_TIMEOUT_MS` (padrão 120 s)
-// falha com o motivo, e as outras seguem.
+// falha com o motivo, e as outras seguem. A ficha entra na fila em partes
+// (`SHEET_PARTS`), cada uma com aba e limite próprios, e conta como uma
+// página por parte. A linha de cada página diz o tempo dela; a da ficha, o de
+// cada conferência.
 //
 // Sai com código 1 se qualquer página falhar. Só Node 22+ e um navegador
 // (`BROWSER` aponta outro executável; `BROWSER_ARGS` acrescenta argumentos,
 // como `--no-sandbox` no Linux do CI).
 
-import { resolve } from 'node:path';
+import { readFileSync } from 'node:fs';
+import { join, resolve } from 'node:path';
 import { detectBase, launch, listPages, serve } from './cdp.mjs';
 
 const dist = resolve(process.argv[2] ?? 'dist');
@@ -48,7 +52,24 @@ if (!(shard[1] >= 1 && shard[0] >= 1 && shard[0] <= shard[1])) {
   console.error(`HYDRATION_SHARD inválido: ${process.env.HYDRATION_SHARD} (use i/n, 1 <= i <= n)`);
   process.exit(2);
 }
-const pages = allPages.filter((_, i) => i % shard[1] === shard[0] - 1);
+// A ficha (a página com `#ficha-regras`) é a mais longa da prova: as
+// conferências dela se dividem em partes (`SHEET_PARTS`), e cada parte vira
+// uma entrada da fila, com aba, contexto e limite de tempo próprios. A
+// primeira parte roda com as conferências de toda página; as outras abrem a
+// ficha limpa e só conferem a ficha (e o console). Juntas, são as mesmas
+// conferências; as partes caem em abas e partes do CI diferentes.
+// As partes se equilibram pelo tempo medido (a linha da ficha na saída mostra
+// o de cada conferência).
+const SHEET_PARTS = [
+  [checkSheetDots, checkSheetSkills, checkSheetTechniques, checkSheetArts],
+  [checkSheetBackgrounds, checkSheetArsenal],
+  [checkSheetArmor, checkSheetStrength, checkSheetEvil, checkSheetLinkReset],
+  [checkSheetPhoto],
+];
+// (a `404.html` é arquivo, não pasta com `index.html`)
+const isSheet = (rel) => readFileSync(rel.endsWith('.html') ? join(dist, rel) : join(dist, rel, 'index.html'), 'utf8').includes('id="ficha-regras"');
+const entries = allPages.flatMap((rel) => (isSheet(rel) ? SHEET_PARTS.map((_, part) => ({ rel, part })) : [{ rel, part: null }]));
+const pages = entries.filter((_, i) => i % shard[1] === shard[0] - 1);
 const THEMES = ['classico', 'escuro', 'legivel'];
 // O texto inteiro do conteúdo, visível ou não.
 const CONTENT = "document.querySelector('main').textContent";
@@ -145,7 +166,7 @@ const CHAPTERS_WITHOUT_TERMS = ['regras/custo-montarias-e-viagens/'];
 
 const tabs = Math.min(TABS, pages.length) || 1;
 console.log(`hidratação: ${pages.length} páginas de ${dist} (base ${base}), navegador ${browser.executable}, ${tabs} abas`
-  + `${shard[1] > 1 ? `, parte ${shard[0]} de ${shard[1]} (de ${allPages.length} páginas)` : ''}`);
+  + `${shard[1] > 1 ? `, parte ${shard[0]} de ${shard[1]} (de ${entries.length} páginas)` : ''}`);
 
 // As linhas saem na ordem das páginas, como na prova em série: cada resultado
 // espera os de antes dele.
@@ -179,11 +200,11 @@ await Promise.all(Array.from({ length: tabs }, async () => {
 }));
 flush();
 
-if (pages.some((r) => r.startsWith('regras/')) && pagesWithTerms === 0) {
+if (pages.some((e) => e.rel.startsWith('regras/')) && pagesWithTerms === 0) {
   failures++;
   console.log('FALHA nenhuma página com termo do glossário marcado (o cartão não foi conferido)');
 }
-if (pages.includes('') && pagesWithLinkedTerms === 0) {
+if (pages.some((e) => e.rel === '') && pagesWithLinkedTerms === 0) {
   failures++;
   console.log('FALHA nenhuma marca dentro de link conferida pelo Enter (a inicial tem várias)');
 }
@@ -199,17 +220,20 @@ process.exit(failures ? 1 : 0);
  * conferência que lança, a página que passa do tempo) vira problema desta
  * página, e as abas dela fecham; as outras seguem.
  */
-async function runPage(contextId, rel) {
+async function runPage(contextId, { rel, part }) {
   // As abas abertas, os problemas e as mensagens do console e as exceções da
   // página: as mensagens entram no fim mesmo se a prova parar no meio.
-  const ctx = { opened: [], problems: [], messages: [], offs: [] };
+  const ctx = { opened: [], problems: [], messages: [], offs: [], times: [] };
+  const label = part === null ? rel : `${rel} [ficha, parte ${part + 1} de ${SHEET_PARTS.length}]`;
   let summary = '';
   let timer;
+  const pageStarted = Date.now();
   const timeout = new Promise((_, fail) => {
     timer = setTimeout(() => fail(new Error(`a página passou de ${PAGE_TIMEOUT_MS} ms`)), PAGE_TIMEOUT_MS);
   });
   try {
-    summary = await Promise.race([checkPage(contextId, rel, ctx), timeout]);
+    const run = part ? checkSheetPart(contextId, rel, ctx, part) : checkPage(contextId, rel, ctx, part ?? 0);
+    summary = await Promise.race([run, timeout]);
   } catch (e) {
     ctx.problems.push(`a prova parou nesta página: ${e.message}`);
   } finally {
@@ -219,36 +243,30 @@ async function runPage(contextId, rel) {
   }
   // 5. Console limpo.
   const problems = [...ctx.problems, ...ctx.messages];
-  return { rel, problems, summary };
+  // O tempo da página e, na ficha, o de cada conferência (em segundos).
+  const took = `em ${((Date.now() - pageStarted) / 1000).toFixed(1)} s`
+    + (ctx.times.length ? `; ${ctx.times.join(', ')}` : '');
+  return { rel: label, problems, summary: summary ? `${summary}, ${took}` : took };
 }
 
-async function checkPage(contextId, rel, ctx) {
-  const { problems, opened, messages } = ctx;
-  const url = `${server.origin}${base}${rel}`;
-  const newPage = async () => {
-    const p = await browser.newPage({ browserContextId: contextId, newWindow: true });
-    opened.push(p);
-    // A aba se comporta como a da frente (foco, eventos de foco e teclado),
-    // mesmo com outras abertas ao mesmo tempo.
-    await p.send('Emulation.setFocusEmulationEnabled', { enabled: true });
-    return p;
-  };
+/** Uma aba nova no contexto, fechada no fim da página. */
+async function newTab(contextId, ctx) {
+  const p = await browser.newPage({ browserContextId: contextId, newWindow: true });
+  ctx.opened.push(p);
+  // A aba se comporta como a da frente (foco, eventos de foco e teclado),
+  // mesmo com outras abertas ao mesmo tempo.
+  await p.send('Emulation.setFocusEmulationEnabled', { enabled: true });
+  return p;
+}
 
-  // 1. Sem JavaScript.
-  const plain = await newPage();
-  await plain.send('Page.enable');
-  await plain.send('Runtime.enable');
-  await plain.send('Emulation.setScriptExecutionDisabled', { value: true });
-  await plain.send('Emulation.setDeviceMetricsOverride', DESKTOP);
-  await plain.goto(url);
-  await plain.eval(ALL_VISIBLE);
-  const before = await plain.eval('document.body.innerText');
-  const contentBefore = await plain.eval(CONTENT);
-  await plain.close();
-  opened.splice(opened.indexOf(plain), 1);
-
-  // 2. Com JavaScript e as ilhas.
-  const page = await newPage();
+/**
+ * Abre `url` com o JavaScript ligado, guardando as mensagens do console e as
+ * exceções em `ctx.messages`, e espera as ilhas hidratarem. Devolve a aba e
+ * o tempo da hidratação.
+ */
+async function openWithIslands(contextId, ctx, url) {
+  const { messages } = ctx;
+  const page = await newTab(contextId, ctx);
   const on = (method, fn) => ctx.offs.push(page.on(method, fn));
   on('Runtime.consoleAPICalled', (p) => {
     if (['error', 'warning', 'assert'].includes(p.type)) {
@@ -261,8 +279,8 @@ async function checkPage(contextId, rel, ctx) {
   });
   on('Log.entryAdded', (p) => {
     // O campo numérico do ajuste com o texto malicioso que a própria
-    // conferência planta (checkSheetArsenalEvil): o navegador avisa que não
-    // lê o valor, e é isso mesmo.
+    // conferência planta (checkSheetEvil): o navegador avisa que não lê o
+    // valor, e é isso mesmo.
     if (p.entry.text.includes('cannot be parsed') && p.entry.text.includes('window.__pwn')) return;
     if (['error', 'warning'].includes(p.entry.level)) messages.push(`log.${p.entry.level}: ${p.entry.text} ${p.entry.url ?? ''}`);
   });
@@ -280,9 +298,41 @@ async function checkPage(contextId, rel, ctx) {
   try {
     await page.waitFor("document.documentElement.dataset.islands === 'hydrated'", 30000);
   } catch (e) {
-    problems.push(`as ilhas não hidrataram: ${e.message}`);
+    ctx.problems.push(`as ilhas não hidrataram: ${e.message}`);
   }
-  const hydrateMs = Date.now() - started;
+  return { page, hydrateMs: Date.now() - started };
+}
+
+/**
+ * Uma parte da ficha depois da primeira: a ficha aberta limpa, num contexto
+ * próprio, só com as conferências da parte (e o console limpo, em `runPage`).
+ */
+async function checkSheetPart(contextId, rel, ctx, part) {
+  const { page, hydrateMs } = await openWithIslands(contextId, ctx, `${server.origin}${base}${rel}`);
+  ctx.problems.push(...(await checkSheet(page, ctx.times, part)));
+  return `ilhas em ${hydrateMs} ms`;
+}
+
+async function checkPage(contextId, rel, ctx, sheetPart) {
+  const { problems, opened } = ctx;
+  const url = `${server.origin}${base}${rel}`;
+  const newPage = () => newTab(contextId, ctx);
+
+  // 1. Sem JavaScript.
+  const plain = await newPage();
+  await plain.send('Page.enable');
+  await plain.send('Runtime.enable');
+  await plain.send('Emulation.setScriptExecutionDisabled', { value: true });
+  await plain.send('Emulation.setDeviceMetricsOverride', DESKTOP);
+  await plain.goto(url);
+  await plain.eval(ALL_VISIBLE);
+  const before = await plain.eval('document.body.innerText');
+  const contentBefore = await plain.eval(CONTENT);
+  await plain.close();
+  opened.splice(opened.indexOf(plain), 1);
+
+  // 2. Com JavaScript e as ilhas.
+  const { page, hydrateMs } = await openWithIslands(contextId, ctx, url);
   await new Promise((ok) => setTimeout(ok, 150));
   // As abas dos Efeitos mudam o que se vê depois de montar (de propósito, como
   // no site atual): confere esse estado e o desfaz só para comparar o texto.
@@ -360,7 +410,7 @@ async function checkPage(contextId, rel, ctx) {
   problems.push(...(await checkArtFilter(page)));
   problems.push(...(await checkTechniqueFilter(page)));
   problems.push(...(await checkRoller(page)));
-  problems.push(...(await checkSheet(page)));
+  problems.push(...(await checkSheet(page, ctx.times, sheetPart)));
   problems.push(...(await checkWasm(page)));
   problems.push(...(await checkFeatTree(page)));
   problems.push(...(await checkEffectTabs(page, url, contentBefore, newPage, opened)));
@@ -1697,24 +1747,21 @@ async function checkSheetArmor(page, read) {
 // com HTML e aspas no nome, na Absorção da armadura, no nome e na descrição
 // da arma: nada nasce como elemento nem como atributo nas armaduras, na
 // Absorção nem no Combate.
+// (A ficha maliciosa: `plantArmorEvil`, em `checkSheetEvil`.)
+function plantArmorEvil() {
+  const evil = '<img src=x onerror=window.__pwn=1 data-pwn>';
+  const quote = '"><b data-pwn onerror=window.__pwn=1>x</b>';
+  return `
+    s.equipamento = s.equipamento || {};
+    s.equipamento.armaduras = [{ uid: 'mal2', base: 'couro', vestida: true, nome: ${JSON.stringify(evil)}, item: { origem: 'couro', nome: ${JSON.stringify(quote)}, tipo: 'armadura', tags: [], armadura: { classe: 'leve', soak: { impacto: ${JSON.stringify(quote)}, corte: 2, perfuracao: 1 }, resistPerf: 0, penalidade: 1 } } }];
+    const w = { uid: 'mal3', ref: 'a:espada-longa', item: { origem: 'espada-longa', nome: ${JSON.stringify(evil)}, tipo: 'arma', descricao: ${JSON.stringify(quote)}, tags: [], arma: { classe: 'media', atrib: 'destreza', pericia: 'armas', dado: 1, danoBonus: 0, acerto: 1, defesaArma: 1, maos: 1, ticks: 6, tipoDano: 'corte', pen: 0 } } };
+    s.equipamento.arsenal = [...(s.equipamento.arsenal || []), w];
+    s.equipamento.conjuntos = [{ ativo: true, maoHabil: w, maoInabil: { ref: 'nada' } }];`;
+}
 async function checkSheetArmorEvil(page) {
   const problems = [];
   const evil = '<img src=x onerror=window.__pwn=1 data-pwn>';
   const quote = '"><b data-pwn onerror=window.__pwn=1>x</b>';
-  const link = await page.eval(`(() => {
-    const s = JSON.parse(localStorage.getItem('centelha:ficha'));
-    s.equipamento = s.equipamento || {};
-    s.equipamento.armaduras = [{ uid: 'mal2', base: 'couro', vestida: true, nome: ${JSON.stringify(evil)}, item: { origem: 'couro', nome: ${JSON.stringify(quote)}, tipo: 'armadura', tags: [], armadura: { classe: 'leve', soak: { impacto: ${JSON.stringify(quote)}, corte: 2, perfuracao: 1 }, resistPerf: 0, penalidade: 1 } } }];
-    const w = { uid: 'mal3', ref: 'a:espada-longa', item: { origem: 'espada-longa', nome: ${JSON.stringify(evil)}, tipo: 'arma', descricao: ${JSON.stringify(quote)}, tags: [], arma: { classe: 'media', atrib: 'destreza', pericia: 'armas', dado: 1, danoBonus: 0, acerto: 1, defesaArma: 1, maos: 1, ticks: 6, tipoDano: 'corte', pen: 0 } } };
-    s.equipamento.arsenal = [w];
-    s.equipamento.conjuntos = [{ ativo: true, maoHabil: w, maoInabil: { ref: 'nada' } }];
-    return '#p=' + btoa(unescape(encodeURIComponent(JSON.stringify(s))));
-  })()`);
-  await page.eval(`(() => { window.__old = true; location.hash = '${link}'; location.reload(); return true; })()`);
-  for (let i = 0; i < 300; i++) {
-    if (await page.eval("!window.__old && document.documentElement.dataset.islands === 'hydrated'").catch(() => false)) break;
-    await new Promise((ok) => setTimeout(ok, 100));
-  }
   await page.waitFor("!!document.querySelector('#eq-armaduras [data-arm-peca=\"mal2\"]')", 10000).catch(() => {});
   await page.eval("(() => { document.querySelectorAll('dialog[open]').forEach((d) => d.close()); document.querySelector('#eq-armaduras [data-arm-peca=\"mal2\"] [data-eqm-tog]')?.click(); return true; })()");
   await new Promise((ok) => setTimeout(ok, 150));
@@ -1735,9 +1782,9 @@ async function checkSheetArmorEvil(page) {
   return problems;
 }
 
-// A foto da peça (fatia 10) entra na ficha guardada logo antes de um
-// recarregamento que já existe (o do começo da prova da força): a primeira
-// peça do arsenal ganha uma imagem do próprio site com enquadramento.
+// A foto da peça (fatia 10) entra na ficha guardada antes de recarregar: a
+// primeira peça do arsenal ganha uma imagem do próprio site com
+// enquadramento, e uma Cota de malha dá a arte do sistema para a ampliação.
 async function seedSheetPhoto(page) {
   await page.eval(`(() => {
     const s = JSON.parse(localStorage.getItem('centelha:ficha'));
@@ -1745,18 +1792,21 @@ async function seedSheetPhoto(page) {
     eq.arsenal = eq.arsenal && eq.arsenal.length ? eq.arsenal : [{ uid: 'foto1', ref: 'a:espada-longa' }];
     eq.arsenal[0].imagem = location.pathname.replace(/ficha\\/?$/, '') + 'assets/equipamento/escudos.webp';
     eq.arsenal[0].enquadramento = { zoom: 2, x: 0.5, y: -0.3 };
+    eq.armaduras = [...(eq.armaduras || []), { uid: 'foto2', base: 'malha', vestida: false }];
     localStorage.setItem('centelha:ficha', JSON.stringify(s));
     return true;
   })()`);
 }
 
 // A fatia 10: o quadro da foto com o enquadramento guardado, a barra de zoom,
-// o arrasto, o recarregar (o único a mais), o reenquadrar, a ampliação da foto
+// o arrasto, o recarregar, o reenquadrar, a ampliação da foto
 // e da arte (inteira, fecha com Esc e no fundo), o 🎲 no rolador, as abas a
 // 375 px com o teclado, os vitais e a barra fixa.
 async function checkSheetPhoto(page) {
   const problems = [];
   const sleep = (ms) => new Promise((ok) => setTimeout(ok, ms));
+  await seedSheetPhoto(page);
+  await reloadAndWait(page);
   const quad = '#eq-arsenal .eq-img.tem';
   await page.waitFor(`!!document.querySelector('${quad} .eq-foto') && document.querySelector('${quad} .eq-foto').complete`, 10000).catch(() => {});
   await sleep(150);
@@ -1838,30 +1888,27 @@ async function checkSheetPhoto(page) {
   return problems;
 }
 
-// A foto vinda de um link #p=: `javascript:`, `data:` e o caminho de outro
-// servidor não viram `src` (a peça mostra a arte); a aspa no endereço do
-// próprio site fica dentro do atributo.
+// A foto vinda de um link #p= (plantada no `checkSheetEvil`): `javascript:`,
+// `data:` e o caminho de outro servidor não viram `src` (a peça mostra a
+// arte); a aspa no endereço do próprio site fica dentro do atributo. A aspa
+// vai na consulta de uma imagem que existe, para o carregamento não falhar.
+function photoEvil() {
+  return "location.pathname.split('ficha')[0] + 'assets/equipamento/escudos.webp?\"><b data-pwn onerror=window.__pwn=1>x</b>'";
+}
+function plantPhotoEvil() {
+  return `
+    const wp = (uid, imagem) => ({ uid, ref: 'a:espada-longa', imagem, enquadramento: { zoom: 2, x: 1, y: 1 } });
+    s.equipamento.arsenal = [...(s.equipamento.arsenal || []), wp('img1', 'javascript:window.__pwn=1'), wp('img2', 'data:image/svg+xml,<svg onload=window.__pwn=1>'), wp('img3', '//x.invalid/a.webp'), wp('img4', ${photoEvil()})];`;
+}
 async function checkSheetPhotoEvil(page) {
   const problems = [];
-  // a aspa vai na consulta de uma imagem que existe: o carregamento não falha
-  const quote = await page.eval(`location.pathname.split('ficha')[0] + 'assets/equipamento/escudos.webp?"><b data-pwn onerror=window.__pwn=1>x</b>'`);
-  const link = await page.eval(`(() => {
-    const s = JSON.parse(localStorage.getItem('centelha:ficha'));
-    const w = (uid, imagem) => ({ uid, ref: 'a:espada-longa', imagem, enquadramento: { zoom: 2, x: 1, y: 1 } });
-    s.equipamento = s.equipamento || {};
-    s.equipamento.arsenal = [w('img1', 'javascript:window.__pwn=1'), w('img2', 'data:image/svg+xml,<svg onload=window.__pwn=1>'), w('img3', '//x.invalid/a.webp'), w('img4', ${JSON.stringify(quote)})];
-    return '#p=' + btoa(unescape(encodeURIComponent(JSON.stringify(s))));
-  })()`);
-  await page.eval(`(() => { window.__old = true; location.hash = '${link}'; location.reload(); return true; })()`);
-  for (let i = 0; i < 300; i++) {
-    if (await page.eval("!window.__old && document.documentElement.dataset.islands === 'hydrated'").catch(() => false)) break;
-    await new Promise((ok) => setTimeout(ok, 100));
-  }
-  await page.waitFor("document.querySelectorAll('#eq-arsenal .eq-img').length >= 4", 10000).catch(() => {});
+  await page.waitFor("!!document.querySelector('#eq-arsenal [data-ars=\"img4\"]')", 10000).catch(() => {});
   const r = await page.eval(`(() => {
+    const quote = ${photoEvil()};
     const b = document.getElementById('eq-arsenal');
     const imgs = [...b.querySelectorAll('img')];
-    return { n: imgs.length, src: imgs[0]?.getAttribute('src') === ${JSON.stringify(quote)}, zoom: b.querySelector('[data-eq-zoom]')?.getAttribute('data-eq-zoom') === ${JSON.stringify(quote)}, arte: ['img1', 'img2', 'img3'].filter((u) => b.querySelector('[data-ars="' + u + '"] > .eq-img.arte')).length, bad: b.querySelectorAll('[data-pwn], [onerror], [onload]').length, pwn: !!window.__pwn };
+    const q = b.querySelector('[data-eq-quadro="ars:img4"]');
+    return { n: imgs.length, src: q?.querySelector('img')?.getAttribute('src') === quote, zoom: q?.querySelector('[data-eq-zoom]')?.getAttribute('data-eq-zoom') === quote, arte: ['img1', 'img2', 'img3'].filter((u) => b.querySelector('[data-ars="' + u + '"] > .eq-img.arte')).length, bad: b.querySelectorAll('[data-pwn], [onerror], [onload]').length, pwn: !!window.__pwn };
   })()`);
   if (!r || r.n !== 1 || !r.src || !r.zoom || r.arte !== 3 || r.bad || r.pwn) problems.push(`ficha, a foto com endereço malicioso: ${JSON.stringify(r)}`);
   return problems;
@@ -1945,21 +1992,17 @@ async function checkSheetStrength(page) {
 // Bolsas e carga de uma ficha importada (link #p=) com HTML e aspas no nome
 // da bolsa, no item, no peso, no preço, no total e na carga atual: nada nasce
 // como elemento nem como atributo nas bolsas nem na seção de força.
+function plantStrengthEvil() {
+  const evil = '<img src=x onerror=window.__pwn=1 data-pwn>';
+  const quote = '"><b data-pwn onerror=window.__pwn=1>x</b>';
+  return `
+    s.bolsas = [{ nome: ${JSON.stringify(evil)}, pesoTotal: ${JSON.stringify(quote)}, itens: [{ item: ${JSON.stringify(evil)}, peso: ${JSON.stringify(quote)}, preco: ${JSON.stringify(quote)} }] }];
+    s.cargaAtual = ${JSON.stringify(quote)};`;
+}
 async function checkSheetStrengthEvil(page) {
   const problems = [];
   const evil = '<img src=x onerror=window.__pwn=1 data-pwn>';
   const quote = '"><b data-pwn onerror=window.__pwn=1>x</b>';
-  const link = await page.eval(`(() => {
-    const s = JSON.parse(localStorage.getItem('centelha:ficha'));
-    s.bolsas = [{ nome: ${JSON.stringify(evil)}, pesoTotal: ${JSON.stringify(quote)}, itens: [{ item: ${JSON.stringify(evil)}, peso: ${JSON.stringify(quote)}, preco: ${JSON.stringify(quote)} }] }];
-    s.cargaAtual = ${JSON.stringify(quote)};
-    return '#p=' + btoa(unescape(encodeURIComponent(JSON.stringify(s))));
-  })()`);
-  await page.eval(`(() => { window.__old = true; location.hash = '${link}'; location.reload(); return true; })()`);
-  for (let i = 0; i < 300; i++) {
-    if (await page.eval("!window.__old && document.documentElement.dataset.islands === 'hydrated'").catch(() => false)) break;
-    await new Promise((ok) => setTimeout(ok, 100));
-  }
   await page.waitFor("!!document.querySelector('#eq-bolsas [data-bolsa-nome=\"0\"]')", 10000).catch(() => {});
   const r = await page.eval(`(() => {
     const boxes = ['eq-bolsas', 'forca-arremesso'].map((id) => document.getElementById(id));
@@ -1980,23 +2023,19 @@ async function checkSheetStrengthEvil(page) {
 // Uma peça de catálogo cujo item guardado traz HTML e aspas no dado e no
 // acerto (ficha importada ou link #p=): nada nasce como elemento nem como
 // atributo em #eq-arsenal, nem no card nem no painel de ajuste aberto.
+function plantArsenalEvil() {
+  const dice = '<img src=x onerror=window.__pwn=1 data-pwn>';
+  const acc = '"><b data-pwn onerror=window.__pwn=1>x</b>';
+  return `
+    s.equipamento = s.equipamento || {};
+    s.equipamento.arsenal = [{ uid: 'mal1', ref: 'a:espada-longa', item: { origem: 'espada-longa', nome: 'Espada Longa', tipo: 'arma', tags: [], arma: { classe: 'media', atrib: 'destreza', pericia: 'armas', dado: ${JSON.stringify(dice)}, danoBonus: 0, acerto: ${JSON.stringify(acc)}, defesaArma: 1, maos: 1, ticks: 6, tipoDano: 'corte', pen: 0 } } }];`;
+}
 async function checkSheetArsenalEvil(page) {
   const problems = [];
   const dice = '<img src=x onerror=window.__pwn=1 data-pwn>';
   const acc = '"><b data-pwn onerror=window.__pwn=1>x</b>';
-  const link = await page.eval(`(() => {
-    const s = JSON.parse(localStorage.getItem('centelha:ficha'));
-    s.equipamento = s.equipamento || {};
-    s.equipamento.arsenal = [{ uid: 'mal1', ref: 'a:espada-longa', item: { origem: 'espada-longa', nome: 'Espada Longa', tipo: 'arma', tags: [], arma: { classe: 'media', atrib: 'destreza', pericia: 'armas', dado: ${JSON.stringify(dice)}, danoBonus: 0, acerto: ${JSON.stringify(acc)}, defesaArma: 1, maos: 1, ticks: 6, tipoDano: 'corte', pen: 0 } } }];
-    return '#p=' + btoa(unescape(encodeURIComponent(JSON.stringify(s))));
-  })()`);
-  await page.eval(`(() => { window.__old = true; location.hash = '${link}'; location.reload(); return true; })()`);
-  for (let i = 0; i < 300; i++) {
-    if (await page.eval("!window.__old && document.documentElement.dataset.islands === 'hydrated'").catch(() => false)) break;
-    await new Promise((ok) => setTimeout(ok, 100));
-  }
   await page.waitFor("!!document.querySelector('#eq-arsenal [data-ars=\"mal1\"]')", 10000).catch(() => {});
-  // o aviso do piso pode abrir por cima (a ficha guardada vem da conferência anterior)
+  // o aviso do piso abre por cima (a mesma ficha traz os Atributos maliciosos)
   await page.eval("(() => { document.querySelectorAll('dialog[open]').forEach((d) => d.close()); return true; })()");
   await page.eval("(() => { document.querySelector('#eq-arsenal [data-ars=\"mal1\"] [data-eqm-tog]')?.click(); return true; })()");
   await new Promise((ok) => setTimeout(ok, 150));
@@ -2006,7 +2045,7 @@ async function checkSheetArsenalEvil(page) {
     const box = document.getElementById('eq-arsenal');
     const field = (k) => c.querySelector('input[data-eqm="ars:mal1:' + k + '"]')?.getAttribute('value');
     return {
-      bad: box.querySelectorAll('img, [data-pwn], [onerror], b b, .eq-n b:not(:first-child)').length,
+      bad: box.querySelectorAll('img:not([data-eq-foto="ars:img4"]), [data-pwn], [onerror], b b, .eq-n b:not(:first-child)').length,
       open: !c.querySelector('.eq-mod').hidden,
       dano: c.querySelectorAll('.eq-n')[2]?.textContent.includes('<img src=x'),
       dado: field('dado') === ${JSON.stringify(dice)},
@@ -2021,20 +2060,17 @@ async function checkSheetArsenalEvil(page) {
 // O aviso do piso racial com um Atributo de texto malicioso vindo do link
 // #p=: o texto fica abaixo do piso e abre o aviso, que o mostra como texto,
 // sem elemento nem atributo novo.
+// sem aspas: o aviso mostra o valor em JSON, e aspas sairiam com barra
+function floorEvil() {
+  return '<img src=x onerror=window.__pwn=1 data-pwn>';
+}
+function plantFloorNotice() {
+  return `
+    for (const k of Object.keys(s.atributos || {})) s.atributos[k] = ${JSON.stringify(floorEvil())};`;
+}
 async function checkSheetFloorNotice(page) {
   const problems = [];
-  // sem aspas: o aviso mostra o valor em JSON, e aspas sairiam com barra
-  const evil = '<img src=x onerror=window.__pwn=1 data-pwn>';
-  const link = await page.eval(`(() => {
-    const s = JSON.parse(localStorage.getItem('centelha:ficha'));
-    for (const k of Object.keys(s.atributos || {})) s.atributos[k] = ${JSON.stringify(evil)};
-    return '#p=' + btoa(unescape(encodeURIComponent(JSON.stringify(s))));
-  })()`);
-  await page.eval(`(() => { window.__old = true; location.hash = '${link}'; location.reload(); return true; })()`);
-  for (let i = 0; i < 300; i++) {
-    if (await page.eval("!window.__old && document.documentElement.dataset.islands === 'hydrated'").catch(() => false)) break;
-    await new Promise((ok) => setTimeout(ok, 100));
-  }
+  const evil = floorEvil();
   await page.waitFor("!!document.querySelector('dialog.ui-dlg-painel[open]')", 10000).catch(() => {});
   const r = await page.eval(`(() => {
     const d = document.querySelector('dialog.ui-dlg-painel[open]');
@@ -2047,8 +2083,40 @@ async function checkSheetFloorNotice(page) {
   return problems;
 }
 
-async function checkSheet(page) {
+// As conferências malignas (texto com HTML e aspas vindo de uma ficha
+// importada) numa ficha só: um link #p= com os cinco casos, um recarregar
+// só, e cada conferência com o critério de antes. A ordem do plantio
+// importa: o arsenal do primeiro caso recebe a arma empunhada do segundo.
+async function checkSheetEvil(page) {
   const problems = [];
+  const link = await page.eval(`(() => {
+    const s = JSON.parse(localStorage.getItem('centelha:ficha'));
+    ${plantFloorNotice()}
+    ${plantArsenalEvil()}
+    ${plantArmorEvil()}
+    ${plantStrengthEvil()}
+    ${plantPhotoEvil()}
+    return '#p=' + btoa(unescape(encodeURIComponent(JSON.stringify(s))));
+  })()`);
+  await page.eval(`(() => { window.__old = true; location.hash = '${link}'; location.reload(); return true; })()`);
+  for (let i = 0; i < 300; i++) {
+    if (await page.eval("!window.__old && document.documentElement.dataset.islands === 'hydrated'").catch(() => false)) break;
+    await new Promise((ok) => setTimeout(ok, 100));
+  }
+  // o aviso do piso primeiro: as outras fecham os diálogos abertos
+  problems.push(...(await checkSheetFloorNotice(page)));
+  problems.push(...(await checkSheetArsenalEvil(page)));
+  problems.push(...(await checkSheetArmorEvil(page)));
+  problems.push(...(await checkSheetStrengthEvil(page)));
+  problems.push(...(await checkSheetPhotoEvil(page)));
+  return problems;
+}
+
+
+/** As conferências da parte `part` da ficha (nada, fora da ficha). */
+async function checkSheet(page, times, part) {
+  const problems = [];
+  const t0 = Date.now();
   if (!(await page.eval("!!document.getElementById('ficha-regras')"))) return problems;
   const read = () => page.eval(`({
     spent: document.getElementById('xpSpent').textContent,
@@ -2060,33 +2128,37 @@ async function checkSheet(page) {
     nome: document.querySelector('.idrow .txt[data-id="nome"]').value,
     stored: localStorage.getItem('centelha:ficha'),
   })`);
-  let s = await read();
+  // A ficha pronta: a barra de XP escrita e a ficha guardada (na primeira
+  // parte as conferências de toda página já deram esse tempo; nas outras, a
+  // ficha acabou de abrir).
+  if (part > 0) await page.waitFor("document.getElementById('xpBreak').textContent.startsWith('Atrib ') && !!localStorage.getItem('centelha:ficha')", 10000).catch(() => {});
+  const s = await read();
   if (!s.options || !s.brk.startsWith('Atrib ') || !s.stored) problems.push(`ficha, ao abrir: ${JSON.stringify({ ...s, stored: !!s.stored })}`);
-  // Nome e Raça: mudam, guardam e voltam iguais ao recarregar.
-  await page.eval("(() => { const i = document.querySelector('.idrow .txt[data-id=\"nome\"]'); i.focus(); return true; })()");
-  await page.send('Input.insertText', { text: 'Kael' });
-  const other = await page.eval("(() => { const s = document.getElementById('raca-sel'); const o = [...s.options].find((x) => x.value !== s.value); s.value = o.value; s.dispatchEvent(new Event('change')); return o.value; })()");
-  await new Promise((ok) => setTimeout(ok, 200));
-  const before = await read();
-  if (before.nome !== 'Kael' || before.race !== other || JSON.parse(before.stored).nome !== 'Kael') problems.push(`ficha, nome e Raça: ${JSON.stringify({ ...before, stored: before.stored?.slice(0, 80) })}`);
-  await reloadAndWait(page);
-  const after = await read();
-  if (after.nome !== 'Kael' || after.race !== other || after.spent !== before.spent) problems.push(`ficha, ao recarregar: antes ${JSON.stringify({ ...before, stored: 0 })}, depois ${JSON.stringify({ ...after, stored: 0 })}`);
-  problems.push(...(await checkSheetDots(page, read)));
-  problems.push(...(await checkSheetSkills(page, read)));
-  problems.push(...(await checkSheetTechniques(page, read)));
-  problems.push(...(await checkSheetArts(page, read)));
-  problems.push(...(await checkSheetBackgrounds(page, read)));
-  problems.push(...(await checkSheetArsenal(page, read)));
-  problems.push(...(await checkSheetArmor(page, read)));
-  await seedSheetPhoto(page);
-  problems.push(...(await checkSheetStrength(page)));
-  problems.push(...(await checkSheetPhoto(page)));
-  problems.push(...(await checkSheetFloorNotice(page)));
-  problems.push(...(await checkSheetArsenalEvil(page)));
-  problems.push(...(await checkSheetArmorEvil(page)));
-  problems.push(...(await checkSheetStrengthEvil(page)));
-  problems.push(...(await checkSheetPhotoEvil(page)));
+  if (part === 0) {
+    // Nome e Raça: mudam, guardam e voltam iguais ao recarregar.
+    await page.eval("(() => { const i = document.querySelector('.idrow .txt[data-id=\"nome\"]'); i.focus(); return true; })()");
+    await page.send('Input.insertText', { text: 'Kael' });
+    const other = await page.eval("(() => { const s = document.getElementById('raca-sel'); const o = [...s.options].find((x) => x.value !== s.value); s.value = o.value; s.dispatchEvent(new Event('change')); return o.value; })()");
+    await new Promise((ok) => setTimeout(ok, 200));
+    const before = await read();
+    if (before.nome !== 'Kael' || before.race !== other || JSON.parse(before.stored).nome !== 'Kael') problems.push(`ficha, nome e Raça: ${JSON.stringify({ ...before, stored: before.stored?.slice(0, 80) })}`);
+    await reloadAndWait(page);
+    const after = await read();
+    if (after.nome !== 'Kael' || after.race !== other || after.spent !== before.spent) problems.push(`ficha, ao recarregar: antes ${JSON.stringify({ ...before, stored: 0 })}, depois ${JSON.stringify({ ...after, stored: 0 })}`);
+  }
+  for (const f of SHEET_PARTS[part]) {
+    const t = Date.now();
+    problems.push(...(await f(page, read)));
+    times.push(`${f.name.replace('checkSheet', '')} ${((Date.now() - t) / 1000).toFixed(1)}`);
+  }
+  times.unshift(`ficha ${((Date.now() - t0) / 1000).toFixed(1)}`);
+  return problems;
+}
+
+// O link #p= ganha da ficha guardada; o Resetar abre o diálogo, o clique no
+// fundo fecha sem limpar, e o confirmar limpa a ficha e o endereço.
+async function checkSheetLinkReset(page, read) {
+  const problems = [];
   // Pelo link #p=: a ficha do link ganha da guardada.
   const link = await page.eval(`(() => {
     const s = JSON.parse(localStorage.getItem('centelha:ficha'));
