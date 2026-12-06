@@ -10,9 +10,9 @@
     },
     {
       "arquivo": "pkg/centelha_ficha_bg.wasm",
-      "base": 551715,
+      "base": 551623,
       "teto": 560000,
-      "motivo": "o WebAssembly da ficha (ADR 0006, item 4), que só a página ficha/ baixa: 551.715 B na fatia 10, com a ilha de força pelas funções do motor (tarefa 033), teto de 560.000 B (folga de 8.285 B, 1,5%). O histórico das medidas fica no git."
+      "motivo": "o WebAssembly da ficha (ADR 0006, item 4), que só a página ficha/ baixa: 551.623 B na fatia 10 (tarefa 034), teto de 560.000 B (folga de 8.377 B, 1,5%). O histórico das medidas fica no git."
     }
   ]
 }
