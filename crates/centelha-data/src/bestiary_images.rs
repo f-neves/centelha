@@ -92,6 +92,10 @@ fn is_webp_name(s: &str) -> bool {
             .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '-'))
 }
 
+#[expect(
+    clippy::cast_precision_loss,
+    reason = "a posição é um índice numa lista do JSON, muito abaixo de 2^53: a conversão é exata"
+)]
 fn valid_image(raw: &Value, position: usize) -> Option<CreatureImage> {
     let o = raw.as_object()?;
     let file = o.get("arquivo")?.as_str().filter(|s| is_webp_name(s))?;
@@ -218,9 +222,7 @@ impl BestiaryImages {
 /// Lê `bestiario-imagens.json` a partir do texto. JSON inválido vale como
 /// índice ausente.
 pub fn parse_bestiary_images(json: &str) -> BestiaryImages {
-    serde_json::from_str::<Value>(json)
-        .map(|v| BestiaryImages::from_value(&v))
-        .unwrap_or_default()
+    serde_json::from_str::<Value>(json).map_or_default(|v| BestiaryImages::from_value(&v))
 }
 
 /// Lê `<content_dir>/data/bestiario-imagens.json` (só no nativo). Arquivo
@@ -228,8 +230,7 @@ pub fn parse_bestiary_images(json: &str) -> BestiaryImages {
 #[cfg(not(target_arch = "wasm32"))]
 pub fn load_bestiary_images(content_dir: &std::path::Path) -> BestiaryImages {
     std::fs::read_to_string(content_dir.join("data").join("bestiario-imagens.json"))
-        .map(|t| parse_bestiary_images(&t))
-        .unwrap_or_default()
+        .map_or_default(|t| parse_bestiary_images(&t))
 }
 
 #[cfg(test)]

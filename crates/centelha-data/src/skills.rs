@@ -94,7 +94,7 @@ mod tests {
     #[test]
     fn secondary_levels_may_be_missing() {
         let json = r#"[{"id":"escapismo","nome":"Escapismo","grupo":"corpo","descricao":"x"}]"#;
-        assert!(parse_secondary_skills(json).unwrap()[0].levels.is_empty());
+        assert_eq!(parse_secondary_skills(json).unwrap()[0].levels, Vec::new());
     }
 
     #[test]
