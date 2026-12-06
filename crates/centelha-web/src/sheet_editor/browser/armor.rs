@@ -233,7 +233,8 @@ impl Editor {
             row("Corte", &num(a.cut), "", ""),
             row("Perfuração", &num(a.pierce), &level, ""),
             row("Penalidade", &escape(&a.penalty), "", "pen"),
-            escape(&a.note)
+            // a "Absorção" da nota vira marca, como o auto-link do site atual
+            self.root_refs("eq-absorcao").link(&a.note)
         ));
     }
 

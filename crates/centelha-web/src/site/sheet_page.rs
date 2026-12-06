@@ -87,6 +87,8 @@ const RULES_ID: &str = "ficha-regras";
 /// - os nomes dos Atributos, de Centelha, das Virtudes, da Vontade e da
 ///   Aparência, das Habilidades primárias e das Secundárias do catálogo (as
 ///   livres são campo de texto);
+/// - a "Absorção" da nota da Absorção combinada (só aparece com armadura
+///   vestida: a ficha vazia não tem a marca, a cheia tem, como no site atual);
 /// - os cabeçalhos das tabelas de força, cada um no seu `th`.
 ///
 /// O que a ilha escreve e o que está aqui têm de bater: a P2 confere as
@@ -162,6 +164,16 @@ pub fn island_texts(data: &[(&str, String)]) -> Vec<IslandText> {
                 true,
                 &all,
             )),
+        ),
+        // A nota da Absorção combinada (`render_absorption`): na ficha vazia é
+        // "Nada vestido.", e com armadura vestida leva "Absorção". A nota é um
+        // `<p>`, bloco próprio (o `soak` já foi gasto na grade de Técnicas).
+        root(
+            "eq-absorcao",
+            vec![IslandPiece {
+                text: "Absorção".to_owned(),
+                own_block: true,
+            }],
         ),
         root(
             "forca-arremesso",
@@ -368,10 +380,30 @@ fn frame(children: impl IntoView) -> impl IntoView {
     view! { <div class="sheet-frame">{corners}{children}</div> }
 }
 
+/// As seções da ficha no "Nesta página" (`crate::toc`), na ordem da página:
+/// a âncora do `h2` e o título. O título é só o nome da seção, sem o `<small>`
+/// nem o rótulo dos botões (no site atual a lista copia o `textContent` do
+/// `h2` e leva "Expandir" e o "▾" grudados: diferença de propósito). As
+/// âncoras levam `secao-` para não bater com os ids da ilha.
+pub const SECTIONS: [(&str, &str); 12] = [
+    ("secao-atributos", "Atributos"),
+    ("secao-centelha", "Centelha, Virtudes & Vontade"),
+    ("secao-derivados", "Derivados"),
+    ("secao-habilidades", "Habilidades"),
+    ("secao-secundarias", "Habilidades Secundárias"),
+    ("secao-proezas", "Proezas & Técnicas"),
+    ("secao-artes", "Arcano · Artes"),
+    ("secao-antecedentes", "Antecedentes"),
+    ("secao-equipamento", "Equipamento"),
+    ("secao-mochila", "Mochila & Bagagem"),
+    ("secao-peso", "Peso, Arremesso e Corrida"),
+    ("secao-rolar", "Rolar"),
+];
+
 /// Um título de seção recolhível (`h2.barh-tog`).
-fn section_title(sec: &'static str, children: impl IntoView) -> impl IntoView {
+fn section_title(sec: &'static str, id: &'static str, children: impl IntoView) -> impl IntoView {
     view! {
-        <h2 class="barh barh-tog" data-sec=sec><span class="sec-caret">"▾"</span> " " {children}</h2>
+        <h2 class="barh barh-tog" id=id data-sec=sec><span class="sec-caret">"▾"</span> " " {children}</h2>
     }
 }
 
@@ -442,17 +474,17 @@ pub fn SheetPage(
             <div class="raca-info" id="raca-info"></div>
         </div>
         <div class="ftab" data-ftab="atrib">
-            <h2 class="barh">"Atributos " <small>"(piso 1 · 5 + nível×5: 15/20/25/30/35)"</small></h2>
+            <h2 class="barh" id="secao-atributos">"Atributos " <small>"(piso 1 · 5 + nível×5: 15/20/25/30/35)"</small></h2>
             <div class="cols3" id="attrs"></div>
         </div>
         <div class="ftab" data-ftab="perfil">
             <div class="cols2">
                 <div>
-                    <h2 class="barh">"Centelha, Virtudes & Vontade"</h2>
+                    <h2 class="barh" id="secao-centelha">"Centelha, Virtudes & Vontade"</h2>
                     <div id="power"></div>
                 </div>
                 <div>
-                    <h2 class="barh">
+                    <h2 class="barh" id="secao-derivados">
                         "Derivados " <small>"(calculados)"</small>
                         <button class="deriv-toggle" id="deriv-toggle" type="button">"Expandir"</button>
                     </h2>
@@ -461,24 +493,24 @@ pub fn SheetPage(
             </div>
         </div>
         <div class="ftab" data-ftab="hab">
-            {section_title("skills", view! {
+            {section_title("skills", "secao-habilidades", view! {
                 "Habilidades " <small>"(piso 0 · 4 + nível×2: 6/8/10/12/14/16 · especialidade 8 + nível×4: 12/16/20 · até [nível÷2] por Habilidade)"</small>
             })}
             <div class="sec-body" id="sec-skills"><div class="hgrupos" id="skills"></div></div>
-            {section_title("secondary", view! {
+            {section_title("secondary", "secao-secundarias", view! {
                 <span class="so-desktop">"Habilidades "</span> "Secundárias " <small>"(metade da primária: 3/4/5/6/7/8 · esp. 6/8/10 · até [nível÷2])"</small>
             })}
             <div class="sec-body" id="sec-secondary"><div class="hgrupos" id="secondary"></div></div>
         </div>
         <div class="ftab" data-ftab="proezas">
-            {section_title("tecnicas", view! { "Proezas & Técnicas " <small>"(custo em XP)"</small> })}
+            {section_title("tecnicas", "secao-proezas", view! { "Proezas & Técnicas " <small>"(custo em XP)"</small> })}
             <div class="sec-body" id="sec-tecnicas">
                 <div class="cam-tools"><button class="btn" id="cam-all">"Expandir todos"</button></div>
                 <div id="tecnicas" inner_html=techniques></div>
             </div>
         </div>
         <div class="ftab" data-ftab="artes">
-            {section_title("artes", view! {
+            {section_title("artes", "secao-artes", view! {
                 "Arcano · Artes " <small>"(10 + nível×5 · nível máximo: Centelha + 2, até 6)"</small>
             })}
             <div class="sec-body" id="sec-artes">
@@ -487,7 +519,7 @@ pub fn SheetPage(
             </div>
         </div>
         <div class="ftab" data-ftab="antec">
-            {section_title("antecedentes", view! {
+            {section_title("antecedentes", "secao-antecedentes", view! {
                 "Antecedentes " <small>"(o que você tem no mundo · não custa XP)"</small>
             })}
             <div class="sec-body" id="sec-antecedentes">
@@ -505,7 +537,7 @@ pub fn SheetPage(
     };
     let second = view! {
         <div class="ftab" data-ftab="equip">
-            <h2 class="barh">"Equipamento " <small>"(não custa XP · ajusta ataque, Defesa e Absorção)"</small></h2>
+            <h2 class="barh" id="secao-equipamento">"Equipamento " <small>"(não custa XP · ajusta ataque, Defesa e Absorção)"</small></h2>
             <p class="equip-nota muted">
                 "Cada arma traz " <strong>"guardada · mão hábil · mão inábil"</strong>
                 ", e é isso que o Acerto e o Dano leem. Empunhar na hábil desequipa a arma que estava lá; uma arma de "
@@ -538,11 +570,11 @@ pub fn SheetPage(
             <div class="panel" id="combate"></div>
         </div>
         <div class="ftab" data-ftab="mochila">
-            <h2 class="barh">"Mochila & Bagagem " <small>"(o que o personagem carrega · não custa XP)"</small></h2>
+            <h2 class="barh" id="secao-mochila">"Mochila & Bagagem " <small>"(o que o personagem carrega · não custa XP)"</small></h2>
             <div class="equip-bolsas" id="eq-bolsas"></div>
         </div>
         <div class="ftab" data-ftab="rolar">
-            <h2 class="barh">
+            <h2 class="barh" id="secao-peso">
                 "Peso, Arremesso e Corrida "
                 <small>"(o que se ergue, o quanto longe se joga e o quanto se anda com peso · não custa XP)"</small>
             </h2>
@@ -552,7 +584,7 @@ pub fn SheetPage(
             </label>
             <p class="muted" id="corpo-massa-nota"></p>
             <div class="panel" id="forca-arremesso"></div>
-            <h2 class="barh">"Rolar"</h2>
+            <h2 class="barh" id="secao-rolar">"Rolar"</h2>
             <RollerPanel compact=true/>
         </div>
     };
