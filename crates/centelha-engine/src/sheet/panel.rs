@@ -535,6 +535,33 @@ pub fn item_options(
     (weapon_options, shield_options)
 }
 
+/// `item_options` lendo só o catálogo: o mesmo resultado, opção por opção, sem
+/// pedir as listas tipadas (`Weapon` e `Shield`), que levam os desserializadores
+/// do `centelha-data` para o WebAssembly da ficha. O catálogo guarda as peças
+/// na ordem dos arquivos; as armas só de criatura e o escudo `nenhum` ficam
+/// de fora.
+pub fn item_options_from_catalog(catalog: &Catalog) -> (Vec<ItemOption>, Vec<ItemOption>) {
+    let weapon_options = catalog
+        .weapon_entries()
+        .filter(|(_, flat)| !truthy(flat.get("soCriatura")))
+        .map(|(id, w)| ItemOption {
+            value: format!("a:{id}"),
+            name: to_js_string(w.get("nome")),
+            stats: weapon_stats(w),
+        })
+        .collect();
+    let shield_options = catalog
+        .shield_entries()
+        .filter(|(id, _)| *id != "nenhum")
+        .map(|(id, s)| ItemOption {
+            value: format!("e:{id}"),
+            name: to_js_string(s.get("nome")),
+            stats: shield_stats(s),
+        })
+        .collect();
+    (weapon_options, shield_options)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
