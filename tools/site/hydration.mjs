@@ -145,6 +145,11 @@ const PHONE = { width: 375, height: 812, deviceScaleFactor: 1, mobile: true };
 const TABS = Math.max(1, Number.parseInt(process.env.HYDRATION_TABS ?? '4', 10) || 1);
 // Uma página que trava não segura as outras: passou disto, falha com o motivo.
 const PAGE_TIMEOUT_MS = Number.parseInt(process.env.HYDRATION_PAGE_TIMEOUT_MS ?? '120000', 10);
+// Uma página (ou parte da ficha) que passa disto ainda passa, mas sai com um
+// aviso (`HYDRATION_SLOW_MS`, padrão 80 s, dois terços do limite): no CI, uma
+// anotação `::warning::` do GitHub; fora dele, a mesma mensagem no console.
+const SLOW_MS = Number.parseInt(process.env.HYDRATION_SLOW_MS ?? '80000', 10);
+const IN_CI = process.env.GITHUB_ACTIONS === 'true';
 
 const server = await serve(dist, base);
 // Abas em segundo plano não podem ter o relógio nem o desenho freados.
@@ -179,6 +184,11 @@ const flush = () => {
       console.log(`FALHA ${base}${r.rel}\n  ${r.problems.join('\n  ')}`);
     } else {
       console.log(`ok    ${base}${r.rel} (${r.summary})`);
+    }
+    if (r.ms > SLOW_MS) {
+      const hint = r.part === null ? '' : '; abra mais uma lista em SHEET_PARTS (tools/site/hydration.mjs) e passe conferências para ela';
+      const msg = `${base}${r.rel} levou ${(r.ms / 1000).toFixed(1)} s, acima do aviso de ${(SLOW_MS / 1000).toFixed(0)} s (o limite é ${(PAGE_TIMEOUT_MS / 1000).toFixed(0)} s)${hint}`;
+      console.log(IN_CI ? `::warning title=Prova 2: página lenta::${msg}` : `AVISO ${msg}`);
     }
   }
 };
@@ -245,7 +255,7 @@ async function runPage(contextId, { rel, part }) {
   // O tempo da página e, na ficha, o de cada conferência (em segundos).
   const took = `em ${((Date.now() - pageStarted) / 1000).toFixed(1)} s`
     + (ctx.times.length ? `; ${ctx.times.join(', ')}` : '');
-  return { rel: label, problems, summary: summary ? `${summary}, ${took}` : took };
+  return { rel: label, part, ms: Date.now() - pageStarted, problems, summary: summary ? `${summary}, ${took}` : took };
 }
 
 /** Uma aba nova no contexto, fechada no fim da página. */
