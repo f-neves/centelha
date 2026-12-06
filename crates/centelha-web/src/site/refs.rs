@@ -27,6 +27,12 @@
 //!   (`crate::cards`): o clique na palavra, o Enter e o Espaço abrem o diálogo
 //!   em vez de seguir o link.
 //!
+//! O texto que uma ilha escreve depois (os nomes dos traços na ficha) também
+//! entra na regra: o gerador recebe esse texto (`IslandText`) e, ao passar pela
+//! raiz que a ilha preenche, gasta os ids ali, na mesma posição em que o site
+//! atual os encontraria, e escreve na raiz a lista do que a ilha deve marcar
+//! (`data-refs`, veja `crate::sheet_editor`).
+//!
 //! Duas diferenças de propósito:
 //! - o texto do desenho num `<svg>` (`text`, `tspan`) e o do `<style>` dele
 //!   não são marcados. No site atual o link entra dentro do `<tspan>`, onde o
@@ -83,6 +89,21 @@ const VOID: &[&str] = &[
 pub struct Mark {
     pub id: String,
     pub text: String,
+}
+
+/// Um trecho de texto que uma ilha escreve dentro de uma raiz.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct IslandPiece {
+    pub text: String,
+    /// Num bloco só dele (um `th`, por exemplo); senão, no bloco da raiz.
+    pub own_block: bool,
+}
+
+/// O texto que uma ilha escreve na raiz de `id` igual a `root`, na ordem.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct IslandText {
+    pub root: String,
+    pub pieces: Vec<IslandPiece>,
 }
 
 /// A marcação de um trecho de HTML.
@@ -167,6 +188,18 @@ impl<'a> Refs<'a> {
     /// `sortable_tables` diz se a página tem a ilha que ordena as tabelas (os
     /// capítulos); sem ela (Equipamentos), os cabeçalhos são marcados.
     pub fn mark(&self, html: &str, sortable_tables: bool) -> Marked {
+        self.mark_with_islands(html, sortable_tables, &[])
+    }
+
+    /// Como `mark`, com o texto que as ilhas escrevem depois: na etiqueta de
+    /// abertura de cada raiz, os ids do texto dela são gastos ali e a lista
+    /// `[[texto, id, endereço], ...]` vai para o atributo `data-refs`.
+    pub fn mark_with_islands(
+        &self,
+        html: &str,
+        sortable_tables: bool,
+        islands: &[IslandText],
+    ) -> Marked {
         let mut out = Marked {
             html: String::with_capacity(html.len() + html.len() / 8),
             marks: Vec::new(),
@@ -201,9 +234,25 @@ impl<'a> Refs<'a> {
             {
                 let len = tag_len(rest);
                 let tag = &rest[..len];
-                out.html.push_str(tag);
                 rest = &rest[len..];
                 let (closing, name) = tag_name(tag);
+                let island = (!closing)
+                    .then(|| attr(tag, "id"))
+                    .flatten()
+                    .and_then(|id| islands.iter().find(|i| i.root == id));
+                match island {
+                    Some(island) => {
+                        let block = stack
+                            .iter()
+                            .rev()
+                            .find(|e| BLOCK.contains(&e.name.as_str()))
+                            .map_or(0, |e| e.uid);
+                        let list =
+                            self.spend_island(island, block, &mut used, &mut next_uid, &mut out);
+                        push_with_refs(&mut out.html, tag, &list);
+                    }
+                    None => out.html.push_str(tag),
+                }
                 if closing {
                     if let Some(pos) = stack.iter().rposition(|e| e.name == name) {
                         stack.truncate(pos);
@@ -257,6 +306,71 @@ impl<'a> Refs<'a> {
         out
     }
 
+    /// Gasta os ids do texto de uma ilha e devolve a lista (em JSON) do que
+    /// ela marca. `block` é o bloco onde a raiz está.
+    fn spend_island(
+        &self,
+        island: &IslandText,
+        block: usize,
+        used: &mut HashMap<usize, HashSet<usize>>,
+        next_uid: &mut usize,
+        out: &mut Marked,
+    ) -> String {
+        let mut list = Vec::new();
+        for piece in &island.pieces {
+            if piece.text.trim().chars().count() <= 2 {
+                continue;
+            }
+            let scope = if piece.own_block {
+                *next_uid += 1;
+                *next_uid
+            } else {
+                block
+            };
+            let chars: Vec<char> = piece.text.chars().collect();
+            for (start, len, entry) in self.hits(&chars, used.entry(scope).or_default()) {
+                let e = &self.targets[entry];
+                let matched: String = chars[start..start + len].iter().collect();
+                list.push(leptos::serde_json::json!([matched, e.id, e.url]));
+                out.marks.push(Mark {
+                    id: e.id.clone(),
+                    text: matched,
+                });
+            }
+        }
+        leptos::serde_json::Value::Array(list).to_string()
+    }
+
+    /// As ocorrências a marcar num texto (uma por id ainda livre no bloco,
+    /// sem sobrepor), em ordem: `(início, tamanho, item)`, em caracteres.
+    fn hits(&self, chars: &[char], used: &mut HashSet<usize>) -> Vec<(usize, usize, usize)> {
+        let folded: Vec<char> = chars.iter().map(|&c| fold_char(c)).collect();
+        let mut taken = vec![false; folded.len()];
+        let mut hits: Vec<(usize, usize, usize)> = Vec::new();
+        for needle in &self.needles {
+            if used.contains(&needle.key) {
+                continue;
+            }
+            let n = &needle.folded;
+            let mut from = 0;
+            while let Some(i) = find(&folded, n, from) {
+                let end = i + n.len();
+                let before = if i == 0 { ' ' } else { folded[i - 1] };
+                let after = folded.get(end).copied().unwrap_or(' ');
+                let overlap = taken[i..end].iter().any(|&t| t);
+                if !overlap && !is_word(before) && !is_word(after) {
+                    taken[i..end].iter_mut().for_each(|t| *t = true);
+                    hits.push((i, n.len(), needle.entry));
+                    used.insert(needle.key);
+                    break;
+                }
+                from = i + 1;
+            }
+        }
+        hits.sort_unstable();
+        hits
+    }
+
     fn mark_text(
         &self,
         raw: &str,
@@ -284,36 +398,12 @@ impl<'a> Refs<'a> {
             .rev()
             .find(|e| BLOCK.contains(&e.name.as_str()))
             .map_or(0, |e| e.uid);
-        let used = used.entry(block).or_default();
         let chars: Vec<char> = text.chars().collect();
-        let folded: Vec<char> = chars.iter().map(|&c| fold_char(c)).collect();
-        let mut taken = vec![false; folded.len()];
-        let mut hits: Vec<(usize, usize, usize)> = Vec::new();
-        for needle in &self.needles {
-            if used.contains(&needle.key) {
-                continue;
-            }
-            let n = &needle.folded;
-            let mut from = 0;
-            while let Some(i) = find(&folded, n, from) {
-                let end = i + n.len();
-                let before = if i == 0 { ' ' } else { folded[i - 1] };
-                let after = folded.get(end).copied().unwrap_or(' ');
-                let overlap = taken[i..end].iter().any(|&t| t);
-                if !overlap && !is_word(before) && !is_word(after) {
-                    taken[i..end].iter_mut().for_each(|t| *t = true);
-                    hits.push((i, n.len(), needle.entry));
-                    used.insert(needle.key);
-                    break;
-                }
-                from = i + 1;
-            }
-        }
+        let hits = self.hits(&chars, used.entry(block).or_default());
         if hits.is_empty() {
             out.html.push_str(raw);
             return;
         }
-        hits.sort_unstable();
         let mut pos = 0;
         for (start, len, entry) in hits {
             let e = &self.targets[entry];
@@ -468,6 +558,35 @@ fn tag_name(tag: &str) -> (bool, String) {
     (closing, name.to_ascii_lowercase())
 }
 
+/// A etiqueta de abertura com o atributo `data-refs` (a lista, escapada).
+fn push_with_refs(out: &mut String, tag: &str, list: &str) {
+    let end = tag.len() - if tag.ends_with("/>") { 2 } else { 1 };
+    let _ = write!(
+        out,
+        "{} data-refs=\"{}\"{}",
+        &tag[..end],
+        escape_html(list),
+        &tag[end..]
+    );
+}
+
+/// O valor do atributo `name` (entre aspas) de uma etiqueta de abertura.
+fn attr<'t>(tag: &'t str, name: &str) -> Option<&'t str> {
+    let mut from = 0;
+    while let Some(i) = tag[from..].find(name) {
+        let at = from + i;
+        from = at + name.len();
+        let before = tag[..at].chars().next_back();
+        if !before.is_some_and(char::is_whitespace) {
+            continue;
+        }
+        let rest = tag[from..].strip_prefix('=')?;
+        let q = rest.chars().next().filter(|c| matches!(c, '"' | '\''))?;
+        return rest[1..].split(q).next();
+    }
+    None
+}
+
 /// As classes de uma etiqueta de abertura.
 fn classes(tag: &str) -> Vec<String> {
     let lower = tag.to_ascii_lowercase();
@@ -564,6 +683,43 @@ mod tests {
         assert!(m.html.contains(
             "href=\"/b/termo/#integridade\" data-ref=\"integridade\">Integridade</a> e honra."
         ));
+    }
+
+    #[test]
+    fn island_text_spends_its_ids_at_the_root_and_lists_them() {
+        // O texto da ilha na raiz `#r` gasta `defesa` no bloco da página: o
+        // texto de fora de bloco que vem depois não marca de novo, o de um
+        // `th` (bloco próprio) marca, e a lista vai escapada no `data-refs`.
+        let g = glossary();
+        let islands = [IslandText {
+            root: "r".into(),
+            pieces: vec![
+                IslandPiece {
+                    text: "Defesa".into(),
+                    own_block: false,
+                },
+                IslandPiece {
+                    text: "Velocidade".into(),
+                    own_block: true,
+                },
+                IslandPiece {
+                    text: "PV".into(),
+                    own_block: false,
+                },
+            ],
+        }];
+        let m = Refs::new(&g).mark_with_islands(
+            "<div id=\"r\"></div><div>Defesa e velocidade.</div>",
+            true,
+            &islands,
+        );
+        assert!(m.html.starts_with(
+            "<div id=\"r\" data-refs=\"[[&quot;Defesa&quot;,&quot;defesa&quot;,&quot;/b/glossario/#defesa&quot;],[&quot;Velocidade&quot;,&quot;ticks&quot;,&quot;/b/glossario/#ticks&quot;]]\"></div>"
+        ));
+        assert!(m.html.ends_with(
+            "<div>Defesa e <a class=\"ref\" href=\"/b/glossario/#ticks\" data-ref=\"ticks\">velocidade</a>.</div>"
+        ));
+        assert_eq!(m.ids().into_iter().collect::<Vec<_>>(), ["defesa", "ticks"]);
     }
 
     #[test]

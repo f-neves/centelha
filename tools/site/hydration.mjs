@@ -64,8 +64,47 @@ const SHEET_PARTS = [
   [checkSheetDots, checkSheetSkills, checkSheetTechniques, checkSheetArts],
   [checkSheetBackgrounds, checkSheetArsenal],
   [checkSheetArmor, checkSheetStrength, checkSheetEvil, checkSheetLinkReset],
-  [checkSheetPhoto],
+  [checkSheetPhoto, checkSheetRefs],
 ];
+// As marcas do glossário na ficha vazia (fatia 11, parte 1): a lista do site
+// atual, tirada do `dist-real` com a ficha sem `localStorage`, na ordem do
+// DOM, como `id|texto` e, nas que a ilha escreve, `|raiz`. O gerador gasta
+// os ids na raiz de cada trecho da ilha (`IslandText`), e a ilha embrulha o
+// que está no `data-refs` da raiz.
+const SHEET_REFS = [
+  "mana|Mana|fvitais", "virtude|Virtudes|xpBreak", "vontade|Vontade|xpBreak", "banda|nível",
+  "forca|Força|attrs", "destreza|Destreza|attrs", "vigor|Vigor|attrs", "influencia|Influência|attrs",
+  "perspicacia|Perspicácia|attrs", "compostura|Compostura|attrs", "percepcao|Percepção|attrs",
+  "inteligencia|Inteligência|attrs", "raciocinio|Raciocínio|attrs", "centelha|Centelha|power",
+  "compaixao|Compaixão|power", "conviccao|Convicção|power", "temperanca|Temperança|power",
+  "bravura|Bravura|power", "especialidade|especialidade", "armas|Armas|skills", "arremesso|Arremesso|skills",
+  "atirador|Atirador|skills", "defesa|Bloqueio|skills", "briga|Briga|skills", "esquiva|Esquiva|skills",
+  "atletismo|Atletismo|skills", "furtividade|Furtividade|skills", "integridade|Integridade|skills",
+  "prestidigitacao|Prestidigitação|skills", "prontidao|Prontidão|skills", "resistencia|Resistência|skills",
+  "empatia|Empatia|skills", "manha|Manha|skills", "oratoria|Oratória|skills", "persuasao|Persuasão|skills",
+  "politica|Política|skills", "sociabilidade|Sociabilidade|skills", "burocracia|Burocracia|skills",
+  "conhecimentos|Conhecimentos Gerais|skills", "investigacao|Investigação|skills",
+  "ocultismo|Ocultismo|skills", "oficios-gerais|Ofícios Gerais|skills", "sobrevivencia|Sobrevivência|skills",
+  "sec-acerto-arcano|Acerto Arcano|secondary", "sec-contacao-de-historias|Contação de Histórias|secondary",
+  "sec-tocar-instrumento|Tocar Instrumento|secondary", "sec-abrir-mecanismos|Abrir Mecanismos|secondary",
+  "sec-energia-espiritual|Energia Espiritual|secondary",
+  "sec-interpretacao-de-sonhos|Interpretação de Sonhos|secondary",
+  "sec-leitura-corporal|Leitura Corporal|secondary", "punho-de-ferro|Punho de Ferro", "ticks|Velocidade",
+  "tecnica|Técnica", "margem|Margem", "soak|Absorção", "modos-de-dano|Impacto",
+  "quebra-muralhas|Quebra-Muralhas", "pool|pool", "dificuldade|Dificuldade", "penetracao|Penetração",
+  "bloqueio|Bloqueio", "agarrao-do-urso|Agarrão do Urso", "firula|Firula", "porte|tamanho",
+  "sangue-fervente|Sangue Fervente", "defesa-social|Defesa Social", "energia|Energia", "mao-veloz|Mão Veloz",
+  "olho-de-aguia|Olho de Águia", "danca-da-lamina|Dança da Lâmina", "valor-passivo|Percepção Passiva",
+  "pele-de-pedra|Pele de Pedra", "coracao-incansavel|Coração Incansável", "sangue-imune|Sangue Imune",
+  "carne-teimosa|Carne Teimosa", "cerne-vital|Cerne Vital", "voz-de-mel|Voz de Mel", "lenda-viva|Lenda Viva",
+  "arte|arte", "defesa-mental|Defesa Mental", "serpente-das-palavras|Serpente das Palavras",
+  "leitor-de-almas|Leitor de Almas", "olho-da-verdade|Olho da Verdade", "beleza-cativante|Beleza Cativante",
+  "mascara-impassivel|Máscara Impassível", "porte-inabalavel|Porte Inabalável", "olho-agucado|Olho Aguçado",
+  "vinculo-animal|Vínculo Animal", "mente-afiada|Mente Afiada", "reflexo-mental|Reflexo Mental",
+  "iniciativa|Iniciativa", "caminho|Proeza", "leitura-fria|Leitura Fria", "mente-serena|Mente Serena",
+  "banda|nível", "forca|Força", "ticks|Velocidade|forca-arremesso",
+];
+const SHEET_REF_ROOTS = '#fvitais, #xpBreak, #attrs, #power, #skills, #secondary, #forca-arremesso';
 // (a `404.html` é arquivo, não pasta com `index.html`)
 const isSheet = (rel) => readFileSync(rel.endsWith('.html') ? join(dist, rel) : join(dist, rel, 'index.html'), 'utf8').includes('id="ficha-regras"');
 const entries = allPages.flatMap((rel) => (isSheet(rel) ? SHEET_PARTS.map((_, part) => ({ rel, part })) : [{ rel, part: null }]));
@@ -614,6 +653,9 @@ async function checkCards(page, rel) {
     return problems;
   }
   pagesWithTerms++;
+  // O primeiro termo que aparece na tela (na ficha, o primeiro é o dos vitais,
+  // que só aparecem no celular).
+  await page.eval("(() => { const a = [...document.querySelectorAll('main .ref')].find((e) => e.getClientRects().length); a?.setAttribute('data-p2-ref', ''); return true; })()");
   await page.eval("window.scrollTo({ top: 0, behavior: 'instant' })");
   const pop = () => page.eval("document.querySelector('.ref-pop b')?.textContent ?? null");
   // Espera o cartão mostrar `want` (o nome, ou null para fechado), até 2 s.
@@ -625,12 +667,12 @@ async function checkCards(page, rel) {
     return false;
   };
   const name = await page.eval(`(() => {
-    const a = document.querySelector('main .ref');
+    const a = document.querySelector('[data-p2-ref]');
     const data = JSON.parse(document.getElementById('ref-data').textContent);
     return data.find((d) => d.id === a.dataset.ref && (d.via ?? 'ref') === 'ref')?.name ?? null;
   })()`);
   // Mouse: passar por cima abre; sair fecha.
-  const rect = await stableCenter(page, 'main .ref');
+  const rect = await stableCenter(page, '[data-p2-ref]');
   // A rolagem fecha o cartão (como no site atual): espera o evento de
   // rolagem do scrollIntoView passar antes de mover o mouse.
   await new Promise((ok) => setTimeout(ok, 200));
@@ -639,14 +681,14 @@ async function checkCards(page, rel) {
   await page.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 2, y: 2 });
   if (!(await popIs(null))) problems.push('o cartão não fechou ao tirar o mouse');
   // Teclado: o foco abre; Esc fecha.
-  await page.eval("document.querySelector('main .ref').focus({ preventScroll: true })");
+  await page.eval("document.querySelector('[data-p2-ref]').focus({ preventScroll: true })");
   if (!(await popIs(name))) problems.push('o cartão não abriu pelo foco');
   for (const type of ['keyDown', 'keyUp']) {
     await page.send('Input.dispatchKeyEvent', { type, key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
   }
   if (!(await popIs(null))) problems.push('Esc não fechou o cartão');
   // Clique: abre o diálogo do termo; Esc fecha.
-  if (!(await click(page, 'main .ref'))) {
+  if (!(await click(page, '[data-p2-ref]'))) {
     problems.push('sem termo para clicar');
     return problems;
   }
@@ -948,7 +990,9 @@ async function checkBackToTop(page) {
 async function checkBookmarks(page, rel) {
   const problems = [];
   if (!(await page.eval("!!document.querySelector('main .ref')"))) return problems;
-  const id = await page.eval("document.querySelector('main .ref').dataset.ref");
+  // O primeiro termo que aparece na tela (como em `checkCards`).
+  await page.eval("(() => { const a = [...document.querySelectorAll('main .ref')].find((e) => e.getClientRects().length); a?.setAttribute('data-p2-ref', ''); return true; })()");
+  const id = await page.eval("document.querySelector('[data-p2-ref]').dataset.ref");
   const here = await page.eval('location.pathname');
   await page.eval("window.scrollTo({ top: 0, behavior: 'instant' })");
   // A rolagem fecha o cartão, e o evento dela chega um quadro depois: espera
@@ -956,7 +1000,7 @@ async function checkBookmarks(page, rel) {
   await new Promise((ok) => setTimeout(ok, 300));
   // O termo pode já estar com o foco (o passo do cartão o deixou assim), e
   // focar de novo não dispara o evento: tira o foco antes.
-  await page.eval("(() => { document.activeElement?.blur(); document.querySelector('main .ref').focus({ preventScroll: true }); return true; })()");
+  await page.eval("(() => { document.activeElement?.blur(); document.querySelector('[data-p2-ref]').focus({ preventScroll: true }); return true; })()");
   // Sem fixados, o índice dos fixados não é baixado.
   const fetched = "performance.getEntriesByType('resource').some((e) => e.name.endsWith('/ref-index.json'))";
   if (await page.eval(fetched)) problems.push('o ref-index.json foi baixado sem nenhum termo fixado');
@@ -2124,6 +2168,63 @@ async function checkSheetFloorNotice(page) {
 // importada) numa ficha só: um link #p= com os cinco casos, um recarregar
 // só, e cada conferência com o critério de antes. A ordem do plantio
 // importa: o arsenal do primeiro caso recebe a arma empunhada do segundo.
+async function checkSheetRefs(page) {
+  const problems = [];
+  const sleep = (ms) => new Promise((ok) => setTimeout(ok, ms));
+  await page.eval("(() => { localStorage.removeItem('centelha:ficha'); history.replaceState(null, '', location.pathname); return true; })()");
+  await reloadAndWait(page);
+  await page.waitFor("!!document.querySelector('#forca-arremesso th a.ref') && !!document.querySelector('#fvitais a.ref')", 10000).catch(() => {});
+  const list = () => page.eval(`[...document.querySelectorAll('main a.ref[data-ref]')].map((a) => { const r = a.closest('${SHEET_REF_ROOTS}'); return a.dataset.ref + '|' + a.textContent + (r ? '|' + r.id : ''); })`);
+  const same = (got, label) => {
+    if (JSON.stringify(got) === JSON.stringify(SHEET_REFS)) return;
+    const i = SHEET_REFS.findIndex((x, k) => got[k] !== x);
+    problems.push(`ficha, as marcas ${label}: ${got.length} de ${SHEET_REFS.length}, a primeira diferente na posição ${i}: ${got[i]} em vez de ${SHEET_REFS[i]}`);
+  };
+  same(await list(), 'da ficha vazia');
+  // O cartão do hover num nome de cada trecho: o nome do item do ref-data.
+  const names = await page.eval("Object.fromEntries(JSON.parse(document.getElementById('ref-data').textContent).map((x) => [x.id, x.name]))");
+  // (os vitais só aparecem no celular: a marca deles está na lista acima)
+  for (const [root, id] of [['xpBreak', 'virtude'], ['attrs', 'forca'], ['power', 'compaixao'], ['skills', 'armas'], ['secondary', 'sec-acerto-arcano'], ['forca-arremesso', 'ticks']]) {
+    const sel = `#${root} a.ref[data-ref="${id}"]`;
+    const rect = await stableCenter(page, sel);
+    if (!rect) { problems.push(`ficha, sem a marca ${sel}`); continue; }
+    await page.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: rect.x, y: rect.y });
+    await page.waitFor("!!document.querySelector('.ref-pop')", 3000).catch(() => {});
+    const pop = await page.eval("document.querySelector('.ref-pop')?.textContent ?? ''");
+    if (!names[id] || !pop.includes(names[id])) problems.push(`ficha, o cartão de ${sel}: ${JSON.stringify(pop.slice(0, 120))}, esperado ${names[id]}`);
+    await page.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 1, y: 1 });
+    await page.waitFor("!document.querySelector('.ref-pop')", 3000).catch(() => {});
+  }
+  // O clique abre o diálogo com a régua, sem sair da página.
+  const path = await page.eval('location.pathname');
+  await click(page, '#attrs a.ref[data-ref="forca"]');
+  await page.waitFor("document.querySelector('.ref-modal')?.open", 3000).catch(() => {});
+  const dlg = await page.eval("(() => { const m = document.querySelector('.ref-modal'); return [m.open, m.querySelector('.ref-modal-body b')?.textContent, m.querySelectorAll('.rm-niveis .rm-lv').length, location.pathname]; })()");
+  if (!dlg[0] || dlg[1] !== 'Força' || dlg[2] !== 6 || dlg[3] !== path) problems.push(`ficha, o clique em Força: ${JSON.stringify(dlg)}`);
+  await page.eval("(() => { document.querySelector('.ref-modal').close(); return true; })()");
+  // Diferença de propósito: a marca sobrevive ao redesenho (no site atual o
+  // clique numa bolinha apaga as dos vitais, do XP e da tabela de força).
+  const xp = () => page.eval("document.getElementById('xpSpent').textContent");
+  const xp0 = await xp();
+  await click(page, '#attrs .dots[data-key="forca"] .dot:nth-child(3)');
+  await sleep(200);
+  const after = await list();
+  if ((await xp()) === xp0) problems.push(`ficha, o clique na bolinha de Força não mudou o XP: ${xp0}`);
+  same(after, 'depois de redesenhar');
+  // Escape: o nome de uma Secundária livre igual a um nome marcado, com HTML,
+  // fica no campo, sem marca e sem virar elemento.
+  const evil = '<b data-pwn>Acerto Arcano</b>';
+  await page.eval("(() => { const i = document.querySelector('[data-livre=\"livre-1\"]'); i.focus(); i.select(); return true; })()");
+  await page.send('Input.insertText', { text: evil });
+  await page.eval("(() => { const i = document.querySelector('[data-livre=\"livre-1\"]'); i.dispatchEvent(new Event('change', { bubbles: true })); i.blur(); return true; })()");
+  await sleep(200);
+  await reloadAndWait(page);
+  await page.waitFor("!!document.querySelector('[data-livre=\"livre-1\"]')", 10000).catch(() => {});
+  const free = await page.eval("[document.querySelector('[data-livre=\"livre-1\"]').value, !!document.querySelector('main [data-pwn]'), document.querySelectorAll('#secondary a.ref[data-ref=\"sec-acerto-arcano\"]').length]");
+  if (free[0] !== evil || free[1] || free[2] !== 1) problems.push(`ficha, a Secundária livre com HTML: ${JSON.stringify(free)}`);
+  return problems;
+}
+
 async function checkSheetEvil(page) {
   const problems = [];
   const link = await page.eval(`(() => {

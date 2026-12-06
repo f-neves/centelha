@@ -531,9 +531,14 @@ impl Editor {
                 fmt_kg(w)
             );
         }
+        // os cabeçalhos levam a marca do glossário que o gerador reservou
+        // (`super::marks`): no site atual, "Velocidade" vira marca
+        let refs = self.root_refs("forca-arremesso");
         let table = |head: &str, body: &str| {
             format!(
-                "<table class=\"fa-tbl\"><colgroup><col style=\"width:40%\"/><col style=\"width:60%\"/></colgroup><thead><tr><th>Peso</th><th>{head}</th></tr></thead><tbody>{body}</tbody></table>"
+                "<table class=\"fa-tbl\"><colgroup><col style=\"width:40%\"/><col style=\"width:60%\"/></colgroup><thead><tr><th>{}</th><th>{}</th></tr></thead><tbody>{body}</tbody></table>",
+                refs.link("Peso"),
+                refs.link(head)
             )
         };
         // a régua linear: os múltiplos de 5% de P, de 5% a 75%
