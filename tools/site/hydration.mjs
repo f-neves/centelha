@@ -39,7 +39,7 @@
 import { readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { detectBase, launch, listPages, serve } from './cdp.mjs';
-import { READ_MODAL as TRAIT_READ_MODAL, PREPARE as TRAIT_PREPARE, clickName as traitClickName } from './sheet-trait-modal.mjs';
+import { READ_MODAL as TRAIT_READ_MODAL, PREPARE as TRAIT_PREPARE, clickName as traitClickName, NAME_NOMEADO as TRAIT_NAME_NOMEADO } from './sheet-trait-modal.mjs';
 
 const dist = resolve(process.argv[2] ?? 'dist');
 const base = detectBase(dist);
@@ -2179,6 +2179,19 @@ async function checkSheetFloorNotice(page) {
 
 // As marcas do glossário da ficha vazia contra `SHEET_REFS`, o cartão do
 // hover, o diálogo, o redesenho e o escape (fatia 11, parte 1).
+/** O centro de `sel` depois de a rolagem assentar, conferido com
+ * `elementFromPoint`: se o ponto não cai no alvo, rola de novo e espera. */
+async function pointOf(page, sel, rect) {
+  let at = rect;
+  for (let i = 0; i < 5; i++) {
+    await settleScroll(page);
+    const hit = await page.eval(`(() => { const e = document.querySelector(${JSON.stringify(sel)}); const h = document.elementFromPoint(${at.x}, ${at.y}); return !!e && (e === h || e.contains(h)); })()`);
+    if (hit) return at;
+    at = (await stableCenter(page, sel)) ?? at;
+  }
+  return at;
+}
+
 async function checkSheetRefs(page) {
   const problems = [];
   const sleep = (ms) => new Promise((ok) => setTimeout(ok, ms));
@@ -2197,17 +2210,17 @@ async function checkSheetRefs(page) {
   // (os vitais só aparecem no celular: a marca deles está na lista acima)
   for (const [root, id] of [['xpBreak', 'virtude'], ['attrs', 'forca'], ['power', 'compaixao'], ['skills', 'armas'], ['secondary', 'sec-acerto-arcano'], ['forca-arremesso', 'ticks']]) {
     const sel = `#${root} a.ref[data-ref="${id}"]`;
-    // Os eventos vão direto à marca, sem o ponteiro de verdade (as partes da
-    // ficha rodam em abas ao mesmo tempo). A rolagem fecha o cartão, como no
-    // site atual: a marca vem à vista e a rolagem assenta antes do mouseover.
-    if (!(await page.eval(`(() => { const a = document.querySelector('${sel}'); a?.scrollIntoView({ block: 'center', behavior: 'instant' }); return !!a; })()`))) { problems.push(`ficha, sem a marca ${sel}`); continue; }
-    await settleScroll(page);
-    const fire = (type) => page.eval(`(() => { document.querySelector('${sel}').dispatchEvent(new MouseEvent('${type}', { bubbles: true })); return true; })()`);
-    await fire('mouseover');
+    // O ponteiro de verdade. A rolagem fecha o cartão, como no site atual: a
+    // marca vem à vista, a rolagem assenta e o ponto é conferido antes do
+    // hover (se não for da marca, rola de novo e espera).
+    const rect = await stableCenter(page, sel);
+    if (!rect) { problems.push(`ficha, sem a marca ${sel}`); continue; }
+    const at = await pointOf(page, sel, rect);
+    await page.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: at.x, y: at.y });
     await page.waitFor(`document.querySelector('.ref-pop')?.textContent.includes(${JSON.stringify(names[id] ?? '')}) ?? false`, 3000).catch(() => {});
     const pop = await page.eval("document.querySelector('.ref-pop')?.textContent ?? ''");
     if (!names[id] || !pop.includes(names[id])) problems.push(`ficha, o cartão de ${sel}: ${JSON.stringify(pop.slice(0, 120))}, esperado ${names[id]}`);
-    await fire('mouseout');
+    await page.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 1, y: 1 });
     await page.waitFor("!document.querySelector('.ref-pop')", 3000).catch(() => {});
   }
   // O clique abre o diálogo com a régua, sem sair da página (no nome de um
@@ -2302,15 +2315,16 @@ async function checkSheetDerived(page) {
   const rect = await stableCenter(page, sel);
   if (!rect) return [...problems, 'ficha, o balão dos Derivados: o primeiro valor não está à vista'];
   await settleScroll(page);
-  // Os eventos vão direto ao valor, sem o ponteiro de verdade: as partes da
-  // ficha rodam em abas ao mesmo tempo, e o ponteiro de uma aba atrapalhava o
-  // `mouseover` da outra. As esperas são pelo estado final, sem sono fixo.
+  // O ponteiro de verdade, depois de a rolagem assentar, e só num ponto que
+  // é do valor (se não for, rola de novo e espera). As esperas são pelo
+  // estado final, sem sono fixo.
   const display = "(() => { const c = document.querySelector('.calcpop'); return c ? getComputedStyle(c).display : null; })()";
-  const fire = (type) => page.eval(`(() => { document.querySelector('${sel}').dispatchEvent(new MouseEvent('${type}', { bubbles: true })); return true; })()`);
-  await fire('mouseover');
+  const at = await pointOf(page, sel, rect);
+  await page.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 1, y: 1 });
+  await page.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: at.x, y: at.y });
   await page.waitFor(`${display} === 'block'`, 3000).catch(() => {});
   const open = await page.eval(`(() => { const c = document.querySelector('.calcpop'); return c && [getComputedStyle(c).display, c.textContent === document.querySelector('${sel}').getAttribute('data-calc'), c.children.length, c.parentElement === document.body]; })()`);
-  await fire('mouseout');
+  await page.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 1, y: 1 });
   await page.waitFor(`${display} === 'none'`, 3000).catch(() => {});
   const shut = await page.eval("(() => { const c = document.querySelector('.calcpop'); return c && getComputedStyle(c).display; })()");
   if (!open || open[0] !== 'block' || !open[1] || open[2] || !open[3] || shut !== 'none') problems.push(`ficha, o balão dos Derivados: aberto ${JSON.stringify(open)}, depois ${shut}`);
@@ -2324,10 +2338,11 @@ async function checkSheetDerived(page) {
 // (`tools/site/sheet-trait-modal.json`, gerado do site atual por
 // `tools/site/sheet-trait-modal.mjs`; os endereços com a base daqui e sem a
 // barra final). Um traço de cada tipo pelo nome (o clique cai no `.nm`, fora
-// da marca); dois pela marca dentro do nome: abre o modal do
+// da marca); dois pela marca dentro do nome, com o mouse: abre o modal do
 // traço, não o glossário, e a página não sai do lugar. E clicar no campo do
-// nome da Secundária livre não abre nada. Os cliques são de DOM, sem o
-// ponteiro de verdade (as partes rodam em abas ao mesmo tempo).
+// nome da Secundária livre não abre nada, com o mouse. Nos 12 pelo nome o
+// clique é de DOM; o Nomeado ganha um nome digitado antes, e o modal tem de
+// mostrar o do catálogo.
 async function checkSheetTraitModal(page) {
   const problems = [];
   const ref = JSON.parse(readFileSync(new URL('./sheet-trait-modal.json', import.meta.url), 'utf8'));
@@ -2350,6 +2365,8 @@ async function checkSheetTraitModal(page) {
   await page.waitFor("document.querySelectorAll('#skills .trow').length > 0", 10000);
   await page.eval(TRAIT_PREPARE);
   await page.waitFor("!!document.querySelector('.dots[data-kind=\"anten\"]')", 5000).catch(() => {});
+  // Um nome digitado no Nomeado: o modal tem de mostrar o do catálogo.
+  if (!(await page.eval(TRAIT_NAME_NOMEADO))) problems.push('ficha, o modal do traço: sem o campo do nome do Nomeado');
   for (const t of ref.traits) {
     if (!(await page.eval(traitClickName(t)))) { problems.push(`ficha, o modal do traço: sem a linha de ${t.label}`); continue; }
     await page.waitFor(isOpen, 3000).catch(() => {});
@@ -2362,17 +2379,17 @@ async function checkSheetTraitModal(page) {
   for (const [label, sel] of [['Habilidade', '.dots[data-kind="skill"][data-key="armas"]'], ['Centelha', '.dots[data-kind="centelha"]']]) {
     const mark = `${sel}`;
     await page.eval(`(() => { document.querySelector(${JSON.stringify(mark)}).closest('.trow').querySelector('.nm a.ref')?.setAttribute('data-p2-mark', ''); return true; })()`);
-    // O clique de DOM na marca segue o link, como o do mouse, se ninguém o impedir.
-    if (!(await page.eval("(() => { const a = document.querySelector('[data-p2-mark]'); a?.click(); return !!a; })()"))) { problems.push(`ficha, o modal do traço de ${label}: sem a marca no nome`); continue; }
+    if (!(await click(page, '[data-p2-mark]'))) { problems.push(`ficha, o modal do traço de ${label}: sem a marca no nome`); continue; }
     await page.waitFor(isOpen, 3000).catch(() => {});
     same(await page.eval(TRAIT_READ_MODAL), ref.traits.find((t) => t.label === label).modal, `${label}, pela marca`);
     if ((await page.eval('location.href')) !== href) problems.push(`ficha, a marca de ${label} saiu da página`);
     await page.eval(`(() => { document.querySelector('[data-p2-mark]')?.removeAttribute('data-p2-mark'); return true; })()`);
+    await page.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 2, y: 2 });
     await page.eval(close);
   }
   // O campo do nome da Secundária livre: clicar nele é para escrever.
   await page.eval(`(() => { document.querySelector('.dots[data-kind="skill2"][data-key="livre-1"]').closest('.trow').querySelector('.nm input').setAttribute('data-p2-free', ''); return true; })()`);
-  if (await page.eval("(() => { const i = document.querySelector('[data-p2-free]'); i?.click(); return !!i; })()")) {
+  if (await click(page, '[data-p2-free]')) {
     // O estado final esperado é o diálogo fechado: espera um quadro e confere.
     await page.eval('new Promise((ok) => requestAnimationFrame(() => requestAnimationFrame(() => ok(true))))');
     if (await page.eval(isOpen)) problems.push('ficha, clicar no campo do nome da Secundária livre abriu o modal');

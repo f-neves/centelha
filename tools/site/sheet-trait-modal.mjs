@@ -50,6 +50,16 @@ export const PREPARE = `(() => {
   return true;
 })()`;
 
+/** O nome digitado no Nomeado, depois de a instância existir: o modal mostra
+ * o do catálogo mesmo assim (só a livre usa o nome digitado). */
+export const NOMEADO_TYPED = 'Velho Corvo';
+export const NAME_NOMEADO = `(() => {
+  const i = document.querySelector('.dots[data-kind="anten"]')?.closest('.trow')?.querySelector('.nm input');
+  if (!i) return false;
+  i.value = ${JSON.stringify(NOMEADO_TYPED)}; i.dispatchEvent(new Event('input', { bubbles: true }));
+  return true;
+})()`;
+
 /** Abre o modal pelo nome (o clique cai no próprio `.nm`, fora da marca). */
 export const clickName = (t) => `(() => {
   const m = document.querySelector('.ref-modal'); if (m?.open) m.close();
@@ -74,6 +84,7 @@ if (process.argv[1] && resolve(process.argv[1]) === resolve(new URL(import.meta.
   await page.waitFor("document.querySelectorAll('#skills .trow').length > 0 && typeof window.refModal === 'function'", 30000);
   await page.eval(PREPARE);
   await page.waitFor("!!document.querySelector('.dots[data-kind=\"anten\"]')", 10000);
+  if (!(await page.eval(NAME_NOMEADO))) throw new Error('sem o campo do nome do Nomeado');
   const out = [];
   for (const t of TRAITS) {
     if (!(await page.eval(clickName(t)))) throw new Error(`sem a linha de ${t.label}`);
@@ -83,7 +94,7 @@ if (process.argv[1] && resolve(process.argv[1]) === resolve(new URL(import.meta.
   await browser.close();
   await server.close();
   writeFileSync('tools/site/sheet-trait-modal.json', JSON.stringify({
-    note: 'O modal do traço da ficha do site atual (openTraitModal de src/lib/ficha-engine.ts), aberto pelo nome, num traço de cada tipo. Gerado por tools/site/sheet-trait-modal.mjs a partir do dist do site atual; os endereços estão com a base dele.',
+    note: 'O modal do traço da ficha do site atual (openTraitModal de src/lib/ficha-engine.ts), aberto pelo nome, num traço de cada tipo, com um nome digitado na livre-1 e outro no Nomeado. Gerado por tools/site/sheet-trait-modal.mjs a partir do dist do site atual; os endereços estão com a base dele.',
     base,
     traits: out,
   }, null, 1) + '\n');

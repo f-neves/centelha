@@ -10,9 +10,9 @@
     },
     {
       "arquivo": "pkg/centelha_ficha_bg.wasm",
-      "base": 559381,
+      "base": 559383,
       "teto": 560000,
-      "motivo": "o WebAssembly da ficha (ADR 0006, item 4), que só a página ficha/ baixa: 559.381 B com o modal do traço (tarefa 041; os dados vêm da página, no bloco ficha-traco), teto de 560.000 B (folga de 619 B, 0,1%). O histórico das medidas fica no git."
+      "motivo": "o WebAssembly da ficha (ADR 0006, item 4), que só a página ficha/ baixa: 559.383 B com o modal do traço (tarefas 041 e 041b; os dados vêm da página, no bloco ficha-traco), teto de 560.000 B (folga de 617 B, 0,1%). O histórico das medidas fica no git."
     }
   ]
 }

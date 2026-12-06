@@ -65,10 +65,13 @@ fn payload(document: &Document, nm: &Element) -> Option<Object> {
     if text(&entry, "fonte").is_some() && !item.is_object() {
         return None;
     }
+    // Só a Secundária livre usa o nome digitado (o `nomeLivre`); o Antecedente
+    // Nomeado, que também tem campo no nome, mostra o do catálogo.
     let typed = nm
         .query_selector("input")
         .ok()
         .flatten()
+        .filter(|_| free)
         .and_then(|i| i.dyn_into::<HtmlInputElement>().ok())
         .map(|i| i.value().trim().to_owned())
         .filter(|s| !s.is_empty());
