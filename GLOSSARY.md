@@ -674,3 +674,12 @@ Nomes de classe e atributo do site atual que ficam por paridade: `eq-img`, `eq-f
 | Energia | `EnergyTerms` | Mana | `ManaTerms` |
 | Iniciativa | `InitiativeTerms` | deslocamentos e saltos | `MovementTerms` |
 | Batalha, Arranque, Corrida, Natação | `BattleTerms`, `DashTerms`, `RunTerms`, `SwimTerms` | Salto Vertical, Salto Parado, Salto Correndo | `VerticalJumpTerms`, `StandingJumpTerms`, `RunningJumpTerms` |
+
+## Ficha, fatia 11, parte 1 (acréscimo de 06/12, tarefas 035 e 036 do Frontend)
+
+| Português | Inglês | Português | Inglês |
+|---|---|---|---|
+| texto da ilha (o que uma ilha escreve depois, dito ao gerador) | `IslandText`, `IslandPiece` | marcação com o texto da ilha | `Refs::mark_with_islands`, `spend_island`, `hits` |
+| texto das ilhas da ficha vazia | `island_texts`, `catalog_names` | lista que o gerador grava na raiz | `data-refs`, `push_with_refs` |
+| marcas de uma raiz (na ilha) | `RootRefs`, `root_refs` | embrulhar o nome com a marca | `link`, `word_at` |
+| lista das 97 marcas do site atual (prova) | `SHEET_REFS`, `SHEET_REF_ROOTS` | conferência das marcas e do enquadramento a 375 px | `checkSheetRefs`, `checkSheetFrame` |
