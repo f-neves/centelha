@@ -237,6 +237,7 @@ impl Editor {
                     },
                 )
         };
+        let refs = self.root_refs("fvitais");
         let mut html = String::new();
         for (k, v) in [
             ("PV", pick(&|l| l.contains("pontos de vida"))),
@@ -244,7 +245,12 @@ impl Editor {
             ("En", pick(&|l| l.starts_with("energia"))),
             ("Mana", pick(&|l| l.starts_with("mana"))),
         ] {
-            let _ = write!(html, "<span><b>{k}</b>{}</span>", super::escape(&v));
+            let _ = write!(
+                html,
+                "<span><b>{}</b>{}</span>",
+                refs.link(k),
+                super::escape(&v)
+            );
         }
         vit.set_inner_html(&html);
     }

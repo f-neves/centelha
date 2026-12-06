@@ -17,10 +17,12 @@ use leptos::prelude::*;
 
 use super::SiteError;
 use super::nav;
+use super::refs::{IslandPiece, IslandText};
 use super::roller::RollerPanel;
 use crate::roller::DiceRoller;
 use crate::shapes::Shapes;
 use crate::sheet_editor::SheetEditor;
+use leptos::serde_json::Value as Json;
 
 /// Os catálogos que a ilha lê: o `id` do `<script>` e o arquivo de
 /// `content/data/`.
@@ -74,6 +76,154 @@ pub fn load_data(content_dir: &Path) -> Result<Vec<(&'static str, String)>, Site
 /// O `id` do bloco das regras.
 const RULES_ID: &str = "ficha-regras";
 
+/// O texto que a ilha da ficha escreve nas raízes de fora de bloco do
+/// `<main>`, para a marcação de referências gastar os ids na posição certa e
+/// dizer à ilha o que marcar (`refs::IslandText`; a ilha lê o `data-refs` em
+/// `sheet_editor::browser::marks`). É o texto da ficha vazia, como o site
+/// atual o encontra no ocioso:
+/// - os vitais (`update_vitals`): os quatro rótulos;
+/// - o detalhe de XP (`render_xp`): as cinco parcelas fixas (as outras só
+///   aparecem com XP gasto nelas);
+/// - os nomes dos Atributos, de Centelha, das Virtudes, da Vontade e da
+///   Aparência, das Habilidades primárias e das Secundárias do catálogo (as
+///   livres são campo de texto);
+/// - os cabeçalhos das tabelas de força, cada um no seu `th`.
+///
+/// O que a ilha escreve e o que está aqui têm de bater: a P2 confere as
+/// marcas da ficha vazia com as do site atual, uma a uma.
+pub fn island_texts(data: &[(&str, String)]) -> Vec<IslandText> {
+    let names = |id, groups, sorted, keep: &dyn Fn(&Json) -> bool| {
+        catalog_names(data, id, groups, sorted, keep)
+    };
+    let all = |_: &Json| true;
+    // As primárias: o catálogo sem as marcadas `secundaria` (como a ilha).
+    let primary = |h: &Json| {
+        h.get("secundaria")
+            .is_none_or(|v| v.is_null() || *v == Json::Bool(false))
+    };
+    let page = |texts: Vec<String>| -> Vec<IslandPiece> {
+        texts
+            .into_iter()
+            .map(|text| IslandPiece {
+                text,
+                own_block: false,
+            })
+            .collect()
+    };
+    let words = |w: &[&str]| w.iter().map(|s| (*s).to_owned()).collect::<Vec<_>>();
+    let mut power = vec!["Centelha".to_owned()];
+    power.extend(names("ficha-virtudes", &[], false, &all));
+    power.extend(words(&["Vontade", "Aparência"]));
+    let root = |root: &str, pieces: Vec<IslandPiece>| IslandText {
+        root: root.to_owned(),
+        pieces,
+    };
+    vec![
+        root("fvitais", page(words(&["PV", "Def", "En", "Mana"]))),
+        root(
+            "xpBreak",
+            page(vec![
+                "Atrib 0 \u{b7} Habilidades 0 \u{b7} Virtudes 0 \u{b7} Vontade 0 \u{b7} Aparência 0"
+                    .to_owned(),
+            ]),
+        ),
+        root(
+            "attrs",
+            page(names(
+                "ficha-atributos",
+                &["fisico", "social", "mental"],
+                false,
+                &all,
+            )),
+        ),
+        root("power", page(power)),
+        root(
+            "skills",
+            page(names(
+                "ficha-habilidades",
+                &["combate", "fisica", "social", "saber", "tecnica"],
+                true,
+                &primary,
+            )),
+        ),
+        root(
+            "secondary",
+            page(names(
+                "ficha-secundarias",
+                &[
+                    "corpo",
+                    "sociais",
+                    "conhecimento",
+                    "oficio",
+                    "expressao",
+                    "subterfugio",
+                    "interior",
+                ],
+                true,
+                &all,
+            )),
+        ),
+        root(
+            "forca-arremesso",
+            ["Peso", "Alcance", "Peso", "Velocidade"]
+                .iter()
+                .map(|t| IslandPiece {
+                    text: (*t).to_owned(),
+                    own_block: true,
+                })
+                .collect(),
+        ),
+    ]
+}
+
+/// Os nomes de um catálogo de `data`, na ordem em que a ilha os desenha:
+/// grupo a grupo, na ordem de `groups` (sem grupos, a ordem do arquivo), e
+/// dentro do grupo na ordem do arquivo ou, com `sorted`, em ordem alfabética
+/// sem acento nem caixa (o `localeCompare` de base). A ordem importa: um nome
+/// pode gastar o id que o seguinte usaria (Bloqueio gasta `defesa` antes de
+/// Esquiva).
+fn catalog_names(
+    data: &[(&str, String)],
+    id: &str,
+    groups: &[&str],
+    sorted: bool,
+    keep: &dyn Fn(&Json) -> bool,
+) -> Vec<String> {
+    let list: Vec<Json> = data
+        .iter()
+        .find(|(k, _)| *k == id)
+        .and_then(|(_, text)| leptos::serde_json::from_str::<Json>(text).ok())
+        .and_then(|v| v.as_array().cloned())
+        .unwrap_or_default();
+    let items: Vec<(String, String)> = list
+        .iter()
+        .filter(|x| keep(x))
+        .filter_map(|x| {
+            let key = x.get("id")?.as_str()?;
+            let name = x.get("nome").and_then(Json::as_str).unwrap_or(key);
+            let group = x.get("grupo").and_then(Json::as_str).unwrap_or("");
+            Some((group.to_owned(), name.to_owned()))
+        })
+        .collect();
+    if groups.is_empty() {
+        return items.into_iter().map(|(_, n)| n).collect();
+    }
+    groups
+        .iter()
+        .flat_map(|g| {
+            let mut list: Vec<String> = items
+                .iter()
+                .filter(|(group, _)| group == g)
+                .map(|(_, n)| n.clone())
+                .collect();
+            if sorted {
+                list.sort_by_cached_key(|n| super::refs::fold(n));
+            }
+            list
+        })
+        .collect()
+}
+
 /// As Proezas e as Técnicas da ficha (`renderCaminhos`), na ficha nova:
 /// um grupo por Atributo (a ordem do arquivo), as Proezas em três colunas
 /// (a ordem do `caminhos.json`, só as que têm Técnica), cada uma recolhida,
@@ -85,10 +235,9 @@ const RULES_ID: &str = "ficha-regras";
 /// O estado escrito é o da ficha nova (`technique_status` sem nada
 /// comprado e Centelha 0), o mesmo que a ilha mostra ao abrir sem ficha.
 ///
-/// Diferença enquanto a fatia 11 não marca os nomes dos traços: o site atual
-/// gasta antes, no "uma vez por bloco" do `<main>`, os termos que aparecem
-/// nesses nomes (Vigor, Defesa...), e aqui eles ficam marcados no texto das
-/// Técnicas (61 marcas contra 44 na ficha nova).
+/// Os nomes dos traços, que vêm antes no `<main>`, gastam no "uma vez por
+/// bloco" os termos que aparecem neles (Vigor, Defesa...): a marcação recebe
+/// esse texto em `island_texts`, e aqui ficam as 44 marcas do site atual.
 pub fn techniques_html(
     content_dir: &Path,
     rules: &centelha_data::Rules,
