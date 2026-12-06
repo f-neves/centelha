@@ -1885,23 +1885,33 @@ async function checkSheetPhoto(page) {
   await reloadAndWait(page);
   const quad = '#eq-arsenal .eq-img.tem';
   await page.waitFor(`!!document.querySelector('${quad} .eq-foto') && document.querySelector('${quad} .eq-foto').complete`, 10000).catch(() => {});
-  await sleep(150);
+  // A foto enquadrada (o critério do f0 logo abaixo), até 3 s.
+  const styled = (z) => `(() => { const q = document.querySelector('${quad}'); const i = q?.querySelector('.eq-foto'); const tx = i?.style.getPropertyValue('--tx') || ''; return i.style.getPropertyValue('--z') === '${z}' && q.classList.contains('desloca') && tx.endsWith('px') && tx !== '0px'; })()`;
+  await page.waitFor(styled('2'), 3000).catch(() => {});
   const frame = () => page.eval(`(() => { const q = document.querySelector('${quad}'); const i = q?.querySelector('.eq-foto'); const e = JSON.parse(localStorage.getItem('centelha:ficha')).equipamento.arsenal[0].enquadramento;
     return q && { cls: q.className, z: i.style.getPropertyValue('--z'), tx: i.style.getPropertyValue('--tx'), ty: i.style.getPropertyValue('--ty'), enq: e ? [e.zoom, e.x, e.y] : null, out: q.closest('.eq-peca, [data-ars-peca]')?.querySelector('[data-enq-v]')?.textContent }; })()`);
   const f0 = await frame();
   if (!f0 || f0.z !== '2' || !f0.cls.includes('desloca') || f0.tx === '0px' || !f0.tx.endsWith('px')) problems.push(`ficha, a foto guardada não abriu enquadrada: ${JSON.stringify(f0)}`);
   await page.eval(`(() => { document.querySelector('${quad}').closest('[data-ars-peca], .eq-peca').querySelector('[data-eqm-tog]').click(); return true; })()`);
-  await sleep(150);
+  // o ajuste aberto põe a foto em enquadramento
+  await page.waitFor(`!!document.querySelector('${quad}.enq') && !!document.querySelector('#eq-arsenal input[data-enq-z]')`, 3000).catch(() => {});
   await page.eval(`(() => { const r = document.querySelector('#eq-arsenal input[data-enq-z]'); r.value = '300'; r.dispatchEvent(new Event('input', { bubbles: true })); return true; })()`);
-  await sleep(100);
+  await page.waitFor(styled('3'), 3000).catch(() => {});
   const f1 = await frame();
   if (!f1 || !f1.cls.includes('enq') || f1.z !== '3' || !f1.enq || f1.enq[0] !== 3 || f1.out !== '300%') problems.push(`ficha, o zoom da foto: ${JSON.stringify(f1)}`);
   const r = await stableCenter(page, `${quad}.enq`);
   if (r) {
+    // O quadro da ficha (`.sheet-frame`) tem `content-visibility: auto`: logo
+    // depois de rolar até a foto, antes de o navegador desenhar um quadro, o
+    // conteúdo dele ainda está pulado e o clique cai no próprio quadro, não
+    // na foto. Espera o ponto do clique cair na foto, até 3 s (como um dedo,
+    // que só toca no que já está desenhado).
+    await page.waitFor(`document.elementFromPoint(${r.x}, ${r.y})?.closest('.eq-img.enq') === document.querySelector('${quad}')`, 3000).catch(() => {});
     await page.send('Input.dispatchMouseEvent', { type: 'mousePressed', x: r.x, y: r.y, button: 'left', clickCount: 1 });
     for (let k = 1; k <= 4; k++) await page.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: r.x - 10 * k, y: r.y + 5 * k, button: 'left', buttons: 1 });
     await page.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: r.x - 40, y: r.y + 20, button: 'left', clickCount: 1 });
-    await sleep(150);
+    // o enquadramento guardado muda e o quadro solta (o critério de baixo), até 3 s
+    await page.waitFor(`(() => { const e = JSON.parse(localStorage.getItem('centelha:ficha')).equipamento.arsenal[0].enquadramento; return !!e && e.x !== ${JSON.stringify(f1?.enq?.[1] ?? null)} && e.y !== ${JSON.stringify(f1?.enq?.[2] ?? null)} && !document.querySelector('${quad}').classList.contains('puxando'); })()`, 3000).catch(() => {});
   }
   const f2 = await frame();
   if (!f2 || !f2.enq || f2.enq[1] === f1.enq?.[1] || f2.enq[2] === f1.enq?.[2] || f2.tx === f1.tx || f2.cls.includes('puxando')) problems.push(`ficha, o arrasto da foto: antes ${JSON.stringify(f1)}, depois ${JSON.stringify(f2)}`);
