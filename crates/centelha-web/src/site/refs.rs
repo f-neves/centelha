@@ -43,6 +43,7 @@
 //!   que não ordenam são marcadas, como no site atual.
 
 use std::collections::{BTreeSet, HashMap, HashSet};
+use std::fmt::Write as _;
 
 use super::escape_html;
 use super::ref_index::RefTarget;
@@ -119,6 +120,10 @@ impl std::fmt::Debug for Refs<'_> {
     }
 }
 
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "o estado de uma etiqueta aberta, um sinal por caso; um enum não cobre combinações como link dentro de svg"
+)]
 struct Element {
     name: String,
     skip_inside: bool,
@@ -177,7 +182,7 @@ impl<'a> Refs<'a> {
         let mut rest = html;
         while !rest.is_empty() {
             if let Some(after) = rest.strip_prefix("<!--") {
-                let end = after.find("-->").map(|i| i + 3).unwrap_or(after.len());
+                let end = after.find("-->").map_or(after.len(), |i| i + 3);
                 let len = 4 + end;
                 out.html.push_str(&rest[..len]);
                 rest = &rest[len..];
@@ -186,7 +191,7 @@ impl<'a> Refs<'a> {
             // `<!>` (a marca vazia que o Leptos põe entre trechos) e `<!doctype>`
             // passam inteiros.
             if rest.starts_with("<!") {
-                let len = rest.find('>').map(|i| i + 1).unwrap_or(rest.len());
+                let len = rest.find('>').map_or(rest.len(), |i| i + 1);
                 out.html.push_str(&rest[..len]);
                 rest = &rest[len..];
                 continue;
@@ -208,9 +213,7 @@ impl<'a> Refs<'a> {
                 // `<script>` e `<style>` passam inteiros, sem marcar.
                 if matches!(name.as_str(), "script" | "style") {
                     let close = format!("</{name}");
-                    let end = find_ci(rest, &close)
-                        .map(|i| i + tag_len(&rest[i..]))
-                        .unwrap_or(rest.len());
+                    let end = find_ci(rest, &close).map_or(rest.len(), |i| i + tag_len(&rest[i..]));
                     out.html.push_str(&rest[..end]);
                     rest = &rest[end..];
                     continue;
@@ -246,8 +249,7 @@ impl<'a> Refs<'a> {
                 .char_indices()
                 .skip(1)
                 .find(|&(_, c)| c == '<')
-                .map(|(i, _)| i)
-                .unwrap_or(rest.len());
+                .map_or(rest.len(), |(i, _)| i);
             let raw = &rest[..end];
             rest = &rest[end..];
             self.mark_text(raw, &stack, &mut used, &mut out);
@@ -281,8 +283,7 @@ impl<'a> Refs<'a> {
             .iter()
             .rev()
             .find(|e| BLOCK.contains(&e.name.as_str()))
-            .map(|e| e.uid)
-            .unwrap_or(0);
+            .map_or(0, |e| e.uid);
         let used = used.entry(block).or_default();
         let chars: Vec<char> = text.chars().collect();
         let folded: Vec<char> = chars.iter().map(|&c| fold_char(c)).collect();
@@ -320,18 +321,20 @@ impl<'a> Refs<'a> {
             out.html.push_str(&escape_html(&piece));
             let matched: String = chars[start..start + len].iter().collect();
             if in_link {
-                out.html.push_str(&format!(
+                let _ = write!(
+                    out.html,
                     "<span class=\"ref\" role=\"button\" tabindex=\"0\" data-ref=\"{}\">{}</span>",
                     escape_html(&e.id),
                     escape_html(&matched),
-                ));
+                );
             } else {
-                out.html.push_str(&format!(
+                let _ = write!(
+                    out.html,
                     "<a class=\"ref\" href=\"{}\" data-ref=\"{}\">{}</a>",
                     escape_html(&e.url),
                     escape_html(&e.id),
                     escape_html(&matched),
-                ));
+                );
             }
             out.marks.push(Mark {
                 id: e.id.clone(),
@@ -355,8 +358,7 @@ fn sortable_headers(html: &str) -> HashSet<usize> {
         let table = from + t;
         let end = lower[table..]
             .find("</table")
-            .map(|e| table + e)
-            .unwrap_or(lower.len());
+            .map_or(lower.len(), |e| table + e);
         from = end.max(table + 1);
         let inner = &lower[table..end];
         let (Some(head), Some(_)) = (inner.find("<thead"), inner.find("<tbody")) else {
@@ -368,8 +370,7 @@ fn sortable_headers(html: &str) -> HashSet<usize> {
         let row_start = head + tr;
         let row_end = inner[row_start..]
             .find("</tr")
-            .map(|e| row_start + e)
-            .unwrap_or(inner.len());
+            .map_or(inner.len(), |e| row_start + e);
         let row = &inner[row_start..row_end];
         let mut cells = Vec::new();
         let mut k = 0;
@@ -435,6 +436,10 @@ fn find(hay: &[char], needle: &[char], from: usize) -> Option<usize> {
 }
 
 /// O tamanho de uma etiqueta que começa em `s` (até o `>` fora de aspas).
+#[expect(
+    clippy::match_same_arms,
+    reason = "o braço de dentro das aspas fica explícito; juntar com o último só mudaria a leitura"
+)]
 fn tag_len(s: &str) -> usize {
     let mut quote: Option<char> = None;
     for (i, c) in s.char_indices() {
@@ -487,7 +492,7 @@ mod tests {
 
     fn target(id: &str, kind: &str, term: &str, aliases: &[&str], autolink: bool) -> RefTarget {
         let mut terms = vec![term.to_string()];
-        terms.extend(aliases.iter().map(|s| s.to_string()));
+        terms.extend(aliases.iter().map(ToString::to_string));
         RefTarget {
             id: id.into(),
             kind: kind.into(),
@@ -617,7 +622,7 @@ mod tests {
         ));
         assert_eq!(m.marks.len(), 1);
         // Com o `a` como pai direto, nada.
-        assert!(marked("<p><a href=\"#\">Pool</a></p>").marks.is_empty());
+        assert_eq!(marked("<p><a href=\"#\">Pool</a></p>").marks, []);
     }
 
     #[test]
@@ -657,7 +662,7 @@ mod tests {
     #[test]
     fn svg_text_and_short_text_are_left_alone() {
         let m = marked("<figure><svg><style>.x{}</style><text>Pool</text></svg></figure><p>Po</p>");
-        assert!(m.marks.is_empty());
+        assert_eq!(m.marks, []);
     }
 
     #[test]

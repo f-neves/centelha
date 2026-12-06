@@ -49,6 +49,10 @@ impl SessionStorage for BrowserStorage {
 }
 
 /// O instante de agora em milissegundos (`Date.now()`), o `now_ms` do [`Auth`].
+#[expect(
+    clippy::cast_possible_truncation,
+    reason = "Date.now() é um inteiro em milissegundos, bem dentro do i64"
+)]
 pub fn now_ms() -> i64 {
     js_sys::Date::now() as i64
 }

@@ -37,6 +37,10 @@ pub fn RollerPanel(#[prop(optional)] compact: bool) -> impl IntoView {
 
 /// `rolador/`.
 #[component]
+#[expect(
+    clippy::needless_pass_by_value,
+    reason = "componente do Leptos: as props chegam por valor"
+)]
 pub fn RollerPage(base: String) -> impl IntoView {
     let heart = nav::url(&base, "regras/coracao-do-sistema");
     view! {

@@ -82,16 +82,9 @@ mod browser {
         fn apply(&self) {
             let text = self
                 .input("q")
-                .map(|i| i.value().trim().to_lowercase())
-                .unwrap_or_default();
-            let attribute = self
-                .select("atributo")
-                .map(|s| s.value())
-                .unwrap_or_default();
-            let path = self
-                .select("caminho")
-                .map(|s| s.value())
-                .unwrap_or_default();
+                .map_or_default(|i| i.value().trim().to_lowercase());
+            let attribute = self.select("atributo").map_or_default(|s| s.value());
+            let path = self.select("caminho").map_or_default(|s| s.value());
             let levels = self.checked("nivel");
             let kinds = self.checked("tipo");
             let filtering = !text.is_empty()
@@ -144,10 +137,7 @@ mod browser {
 
         /// A Proeza restrita ao Atributo escolhido.
         fn restrict_paths(&self) {
-            let attribute = self
-                .select("atributo")
-                .map(|s| s.value())
-                .unwrap_or_default();
+            let attribute = self.select("atributo").map_or_default(|s| s.value());
             let Some(select) = self.select("caminho") else {
                 return;
             };

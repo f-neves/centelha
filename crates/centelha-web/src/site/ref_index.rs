@@ -95,6 +95,10 @@ pub struct Sources<'a> {
 }
 
 /// O índice inteiro, na ordem do site atual.
+#[expect(
+    clippy::too_many_lines,
+    reason = "monta o índice das referências passo a passo, na ordem do script do site atual"
+)]
 pub fn build(content_dir: &Path, src: &Sources) -> Result<Vec<RefTarget>, SiteError> {
     let attributes = centelha_data::load_attributes(content_dir)?;
     let skills = centelha_data::load_skills(content_dir)?;
@@ -212,8 +216,7 @@ pub fn build(content_dir: &Path, src: &Sources) -> Result<Vec<RefTarget>, SiteEr
         attributes
             .iter()
             .find(|a| a.id == id)
-            .map(|a| a.name.clone())
-            .unwrap_or_else(|| id.to_string())
+            .map_or_else(|| id.to_string(), |a| a.name.clone())
     };
     for a in &arts {
         let levels: Vec<&str> = a.levels.iter().map(|l| l.name.as_str()).collect();

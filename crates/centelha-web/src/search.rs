@@ -5,7 +5,7 @@
 //! resultados.
 //!
 //! Port de `src/components/Busca.astro` do site atual, que fala com o
-//! `pagefind.js` direto (sem o PagefindUI). A marcação sai pronta do gerador
+//! `pagefind.js` direto (sem o `PagefindUI`). A marcação sai pronta do gerador
 //! (`crate::site::pages`); a ilha não tem propriedades e só liga os
 //! ouvintes. O índice do Pagefind só é baixado quando o leitor abre a caixa.
 //! O modo e o Aa ficam no `localStorage`, chave `centelha-busca`, JSON
@@ -186,7 +186,7 @@ mod browser {
             let _ = li.append_child(&h);
             let p = document.create_element("p").ok()?;
             p.set_class_name("busca-res-trecho");
-            let marked: &[usize] = matched.map(|(_, v)| v.accepted.as_slice()).unwrap_or(&[]);
+            let marked: &[usize] = matched.map_or(&[], |(_, v)| v.accepted.as_slice());
             match (matched, marked.first()) {
                 (Some((words, _)), Some(&first)) => {
                     p.set_inner_html(&excerpt(words, marked, first, 12, 28));
@@ -196,8 +196,7 @@ mod browser {
             let _ = li.append_child(&p);
             let subs: Vec<JsValue> = get(data, "sub_results")
                 .dyn_into::<Array>()
-                .map(|a| a.iter().collect())
-                .unwrap_or_default();
+                .map_or_default(|a| a.iter().collect());
             let mut subs: Vec<JsValue> = subs
                 .into_iter()
                 .filter(|s| get(s, "anchor").is_truthy())
@@ -219,8 +218,7 @@ mod browser {
                     sa.set_text_content(Some(&text(s, "title")));
                     let sp = document.create_element("p").ok()?;
                     let in_sub: Vec<usize> = numbers(&get(s, "locations"))
-                        .map(|l| safe(&l))
-                        .unwrap_or_default()
+                        .map_or_default(|l| safe(&l))
                         .into_iter()
                         .filter(|i| marked.contains(i))
                         .collect();
@@ -241,6 +239,11 @@ mod browser {
     }
 
     /// `locaisSeguros`.
+    #[expect(
+        clippy::cast_possible_truncation,
+        clippy::cast_sign_loss,
+        reason = "o filtro de cima só deixa passar inteiros finitos e não negativos"
+    )]
     fn safe(locs: &[f64]) -> Vec<usize> {
         locs.iter()
             .filter(|i| i.fract() == 0.0 && i.is_finite() && **i >= 0.0)
@@ -252,7 +255,17 @@ mod browser {
         let Some(aa) = ui.state.borrow().active else {
             return;
         };
-        let remaining = if !aa {
+        let remaining = if aa {
+            let mut s = ui.state.borrow_mut();
+            let end = (s.next + BATCH).min(s.queue.len());
+            for m in &s.queue[s.next..end] {
+                if let Some(li) = ui.item(&m.data, Some((&m.words, &m.verdict))) {
+                    let _ = ui.list.append_child(&li);
+                }
+            }
+            s.next = end;
+            s.queue.len() - end
+        } else {
             let (batch, total) = {
                 let mut s = ui.state.borrow_mut();
                 let end = (s.next + BATCH).min(s.candidates.len());
@@ -273,16 +286,6 @@ mod browser {
                 }
             }
             total - ui.state.borrow().next
-        } else {
-            let mut s = ui.state.borrow_mut();
-            let end = (s.next + BATCH).min(s.queue.len());
-            for m in &s.queue[s.next..end] {
-                if let Some(li) = ui.item(&m.data, Some((&m.words, &m.verdict))) {
-                    let _ = ui.list.append_child(&li);
-                }
-            }
-            s.next = end;
-            s.queue.len() - end
         };
         ui.more.set_hidden(remaining == 0);
         if remaining > 0 {
@@ -291,6 +294,10 @@ mod browser {
         }
     }
 
+    #[expect(
+        clippy::too_many_lines,
+        reason = "a busca segue o passo a passo do script do site atual; quebrar só pela lint espalharia a ordem"
+    )]
     async fn search(ui: Rc<Ui>) {
         let mine = {
             let mut s = ui.state.borrow_mut();
@@ -353,12 +360,11 @@ mod browser {
         ui.list.set_inner_html("");
         let candidates: Vec<JsValue> = get(&resp, "results")
             .dyn_into::<Array>()
-            .map(|a| a.iter().collect())
-            .unwrap_or_default();
+            .map_or_default(|a| a.iter().collect());
         {
             let mut s = ui.state.borrow_mut();
             s.active = Some(aa);
-            s.candidates = candidates.clone();
+            s.candidates.clone_from(&candidates);
             s.queue.clear();
             s.next = 0;
         }
@@ -465,6 +471,15 @@ mod browser {
             .ok()
     }
 
+    #[expect(
+        clippy::too_many_lines,
+        reason = "liga os ouvintes da busca em sequência, como o script do site atual"
+    )]
+    #[expect(
+        clippy::cast_possible_truncation,
+        clippy::cast_possible_wrap,
+        reason = "a lista de paradas do teclado tem poucas dezenas de itens"
+    )]
     pub(super) fn start() {
         let Some(document) = web_sys::window().and_then(|w| w.document()) else {
             return;
@@ -592,7 +607,7 @@ mod browser {
                 let tag = a.tag_name();
                 let editable = a
                     .dyn_ref::<HtmlElement>()
-                    .is_some_and(|h| h.is_content_editable());
+                    .is_some_and(HtmlElement::is_content_editable);
                 let in_field = matches!(tag.as_str(), "INPUT" | "TEXTAREA" | "SELECT") || editable;
                 // A / é texto quando se digita num campo, inclusive o da busca aberta.
                 let inside = u.dialog.contains(Some(a));

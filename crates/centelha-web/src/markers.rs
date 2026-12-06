@@ -31,8 +31,7 @@ mod browser {
             .and_then(|s| s.get_item(KEY).ok().flatten())
             .and_then(|t| js_sys::JSON::parse(&t).ok())
             .and_then(|v| v.dyn_into::<js_sys::Array>().ok())
-            .map(|a| a.iter().filter_map(|x| x.as_string()).collect())
-            .unwrap_or_default();
+            .map_or_default(|a| a.iter().filter_map(|x| x.as_string()).collect());
         let mut seen = std::collections::HashSet::new();
         list.into_iter()
             .filter(|k| seen.insert(k.clone()))
