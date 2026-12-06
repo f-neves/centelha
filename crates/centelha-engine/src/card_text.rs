@@ -489,6 +489,43 @@ pub fn uses_text(uses: &Value) -> String {
     }
 }
 
+/// O `title` da linha da Couraça: com perfil da cobertura (o nível e o perfil já estão somados
+/// na Absorção) ou sem ele (o perfil entra na conta quando a ficha o disser).
+pub fn carapace_title(has_profile: bool) -> &'static str {
+    if has_profile {
+        "O nível de Couraça da pele (0 a 12) e o perfil da cobertura (R49): já somados na Absorção."
+    } else {
+        "O nível de Couraça da pele (0 a 12). A ficha ainda não diz o perfil da cobertura (R49), e por isso ele não entra na conta."
+    }
+}
+
+/// O texto da Couraça no card: o nível e, com perfil, `, <perfil por extenso>` (`3, couro`).
+/// Perfil vazio vale sem perfil. **Perfil fora da tabela escreve `, undefined`, como o card
+/// da fonte** (paridade: a fonte indexa a tabela e escreve o resultado ausente); o dado de
+/// hoje só traz `rigida`, `couro` e `mole`, e a decisão do texto para outro perfil é da tela.
+pub fn carapace_text(level: f64, profile: Option<&str>) -> String {
+    let mut out = js::number_to_string(level);
+    if let Some(key) = profile.filter(|k| !k.is_empty()) {
+        out.push_str(", ");
+        out.push_str(carapace_profile_label(key).unwrap_or("undefined"));
+    }
+    out
+}
+
+/// O `pn-meta` da linha do poder natural: o uso por extenso e, quando o poder tem
+/// `resiste` e não é `nenhum`, ` · resiste <contra o quê>`. Recebe o poder inteiro (o
+/// `{ tipo: "natural", usos, resiste, ... }` da criatura).
+pub fn natural_meta_text(power: &Value) -> String {
+    let mut out = uses_text(power.get("usos").unwrap_or(&Value::Null));
+    if let Some(r) = power.get("resiste").filter(|v| truthy(v))
+        && r.as_str() != Some("nenhum")
+    {
+        out.push_str(" · resiste ");
+        out.push_str(&resists_label(&to_js_string(Some(r))));
+    }
+    out
+}
+
 /// `stars`: a Ameaça em losangos, `n` cheios e o resto vazios, em seis posições. Acima de
 /// 6 a fonte lança erro (`repeat` com número negativo); aqui vale 6 (a Ameaça do dado vai
 /// de 1 a 6).

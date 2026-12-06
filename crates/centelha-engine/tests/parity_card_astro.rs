@@ -17,8 +17,8 @@ use std::collections::HashMap;
 
 use centelha_engine::bestiary_page::filter_options;
 use centelha_engine::card_text::{
-    CARAPACE_PROFILE_LABELS, RESISTS_LABELS, USE_PERIODS, carapace_profile_label, resists_label,
-    threat_stars, uses_text,
+    CARAPACE_PROFILE_LABELS, RESISTS_LABELS, USE_PERIODS, carapace_profile_label, carapace_text,
+    carapace_title, natural_meta_text, resists_label, threat_stars, uses_text,
 };
 use common::{compare, repo};
 use serde_json::{Value, json};
@@ -51,6 +51,14 @@ fn the_card_astro_texts_match_the_source() {
                 .and_then(carapace_profile_label)
                 .map_or(Value::Null, |l| json!(l)),
             "resiste" => json!(resists_label(a[0].as_str().unwrap())),
+            "couraca" => {
+                let profile = a[1].as_str();
+                json!({
+                    "title": carapace_title(profile.is_some_and(|k| !k.is_empty())),
+                    "texto": carapace_text(a[0].as_f64().unwrap(), profile),
+                })
+            }
+            "pnMeta" => json!(natural_meta_text(&a[0])),
             "usos" => {
                 let text = uses_text(&a[0]);
                 if !text.is_empty() {
@@ -91,6 +99,11 @@ fn the_card_astro_texts_match_the_source() {
     );
     assert!(
         counts["usos"] > 2500 && counts["resiste"] >= 10,
+        "{counts:?}"
+    );
+    // a Couraça de cada criatura e forma que tem nível (194) mais a grade de 81, e a grade do poder natural
+    assert!(
+        counts["couraca"] >= 194 + 81 && counts["pnMeta"] >= 169,
         "{counts:?}"
     );
     assert!(with_text > 2000, "{with_text}");
