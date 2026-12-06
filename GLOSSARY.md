@@ -370,6 +370,14 @@ No `grid` do Efeito: forma `shape`, âncora `anchor`, gatilho `trigger`, alvo `t
 | cálculo dos ranks | `sort_ranks` | ordem da ilha | `sort_ranked` |
 | item da lista ordenada | `RankedCard` | prefixo dos atributos de rank | `data-ord-*` |
 
+## Textos do `BestaCard.astro` e Centelhas do filtro (acréscimo de 06/12, tarefa 065 do Backend)
+
+| Português | Inglês | Português | Inglês |
+|---|---|---|---|
+| uso do poder natural por extenso | `uses_text` | período de uso | `USE_PERIODS` |
+| contra o que resiste | `RESISTS_LABELS`, `resists_label` | perfil da cobertura da Couraça | `CARAPACE_PROFILE_LABELS`, `carapace_profile_label` |
+| Ameaça em losangos | `threat_stars` | Centelhas do filtro | `FilterOptions::sparks` |
+
 ## Gravar a ficha (acréscimo de 03/12, tarefa 031 do Backend)
 
 | Português | Inglês | Português | Inglês |
