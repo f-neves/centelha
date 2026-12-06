@@ -227,13 +227,13 @@ impl Editor {
                     test(&l)
                 })
                 .map_or_else(
-                    || "—".to_owned(),
+                    || "{2014}".to_owned(),
                     |d| {
                         d.query_selector(".dv")
                             .ok()
                             .flatten()
                             .and_then(|v| v.text_content())
-                            .unwrap_or_else(|| "—".to_owned())
+                            .unwrap_or_else(|| "{2014}".to_owned())
                     },
                 )
         };
