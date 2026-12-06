@@ -115,6 +115,10 @@ fn keep_list(kind: Kind) -> &'static [&'static [u8; 4]] {
 
 /// Devolve a imagem sem os blocos de metadado. Os blocos mantidos saem com
 /// os mesmos bytes, na mesma ordem.
+#[expect(
+    clippy::cast_possible_truncation,
+    reason = "o formato limita o tamanho do bloco a 32 bits; as imagens do conteúdo ficam muito abaixo disso"
+)]
 pub(crate) fn strip(kind: Kind, bytes: &[u8]) -> Result<Vec<u8>, String> {
     let keep = keep_list(kind);
     let chunks = chunks_of(kind, bytes)?;
@@ -181,6 +185,10 @@ pub(crate) fn non_pixel_bytes(kind: Kind, bytes: &[u8]) -> Result<Vec<u8>, Strin
 mod tests {
     use super::*;
 
+    #[expect(
+        clippy::cast_possible_truncation,
+        reason = "o formato limita o tamanho do bloco a 32 bits; as imagens do conteúdo ficam muito abaixo disso"
+    )]
     fn webp_with(chunks: &[(&[u8; 4], &[u8])]) -> Vec<u8> {
         let mut v = b"RIFF\0\0\0\0WEBP".to_vec();
         for (tag, data) in chunks {
@@ -219,6 +227,10 @@ mod tests {
 
     #[test]
     fn png_strip_drops_text_and_provenance() {
+        #[expect(
+            clippy::cast_possible_truncation,
+            reason = "o formato limita o tamanho do bloco a 32 bits; as imagens do teste têm poucos bytes"
+        )]
         fn chunk(tag: [u8; 4], data: &[u8]) -> Vec<u8> {
             let mut v = (data.len() as u32).to_be_bytes().to_vec();
             v.extend_from_slice(&tag);

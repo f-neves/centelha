@@ -105,6 +105,10 @@ fn is_inline_end(tag: TagEnd) -> bool {
 
 /// O fim de uma etiqueta que começa em `s[0] == '<'`, respeitando aspas nos
 /// atributos. `None` quando o `<` não abre etiqueta.
+#[expect(
+    clippy::match_same_arms,
+    reason = "o braço de dentro das aspas fica explícito; juntar com o último só mudaria a leitura"
+)]
 fn tag_end(s: &str) -> Option<usize> {
     let mut chars = s.char_indices().skip(1);
     let (_, first) = chars.next()?;

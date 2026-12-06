@@ -218,6 +218,14 @@ fn weapon_row(w: &Value, skills: &dyn Fn(&str) -> String, ranged: bool) -> Weapo
 /// provisório quando o `centelha-data` tiver esses campos, ou quando o motor
 /// montar o `Catalog` a partir dos tipos do `centelha-data`; a lista e a ordem
 /// já vêm dos leitores dele.
+#[expect(
+    clippy::too_many_lines,
+    reason = "lê o equipamento passo a passo, na ordem do script do site atual"
+)]
+#[expect(
+    clippy::cast_possible_wrap,
+    reason = "a posição numa lista de poucas classes: cabe em i64"
+)]
 pub fn load(content_dir: &Path, skill_names: &[(String, String)]) -> Result<Equipment, SiteError> {
     let read = |name: &str| -> Result<String, SiteError> {
         let path = content_dir.join("data").join(name);

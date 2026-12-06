@@ -88,6 +88,10 @@ pub struct Arts {
 }
 
 /// Um número do JSON como o JavaScript o escreve (`3`, e não `3.0`).
+#[expect(
+    clippy::cast_possible_truncation,
+    reason = "só chega ao as i64 o inteiro abaixo de 1e15: o texto mostrado é o do JavaScript"
+)]
 pub fn number(n: f64) -> String {
     if n.fract() == 0.0 && n.abs() < 1e15 {
         format!("{}", n as i64)

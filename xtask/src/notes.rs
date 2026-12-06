@@ -16,6 +16,10 @@ pub(crate) const NAMES: &[&str] = &[concat!("Arqui", "teto"), concat!("Bestia", 
 const NEUTRAL: &str = "revisão";
 
 /// Campos (a chave JSON da linha) onde a troca é aceita, por arquivo.
+#[expect(
+    clippy::case_sensitive_file_extension_comparisons,
+    reason = "os nomes do bestiário vêm do conteúdo, em minúsculas; aceitar .JSON mudaria o que o sync lê"
+)]
 fn allowed_keys(rel: &str) -> &'static [&'static str] {
     if rel.starts_with("data/bestiario/") && rel.ends_with(".json") {
         &["motivo", "justificativa"]

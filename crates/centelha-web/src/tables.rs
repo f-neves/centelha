@@ -94,6 +94,10 @@ mod browser {
         }
     }
 
+    #[expect(
+        clippy::cast_possible_truncation,
+        reason = "o índice de uma coluna da tabela é pequeno"
+    )]
     fn cell_text(row: &HtmlTableRowElement, col: usize) -> String {
         row.cells()
             .item(col as u32)

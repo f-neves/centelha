@@ -71,6 +71,10 @@ fn mark_path(gap: f64, narrow: f64) -> String {
     d.trim_end().to_string()
 }
 
+#[expect(
+    clippy::cast_possible_truncation,
+    reason = "cada canal da cor fica entre 0 e 255 depois do arredondamento"
+)]
 fn color(m: f64) -> String {
     let c: Vec<String> = GOLD
         .iter()
@@ -123,6 +127,14 @@ fn animate(attribute: &str, values: &str, times: &str) -> String {
 
 /// O selo: animado (`moving`) ou parado no pico, com os anéis na fase 0,3
 /// (o quadro que o site atual mostra para quem pede menos movimento).
+#[expect(
+    clippy::too_many_lines,
+    reason = "desenho do selo: o SVG segue a ordem do site atual"
+)]
+#[expect(
+    clippy::cast_precision_loss,
+    reason = "k vai de 0 a STEPS, um número pequeno: a conversão é exata"
+)]
 fn seal(moving: bool) -> String {
     let still = frame(1.0);
     let (frames, times) = if moving {

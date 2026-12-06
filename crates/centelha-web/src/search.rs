@@ -239,6 +239,11 @@ mod browser {
     }
 
     /// `locaisSeguros`.
+    #[expect(
+        clippy::cast_possible_truncation,
+        clippy::cast_sign_loss,
+        reason = "o filtro de cima só deixa passar inteiros finitos e não negativos"
+    )]
     fn safe(locs: &[f64]) -> Vec<usize> {
         locs.iter()
             .filter(|i| i.fract() == 0.0 && i.is_finite() && **i >= 0.0)
@@ -289,6 +294,10 @@ mod browser {
         }
     }
 
+    #[expect(
+        clippy::too_many_lines,
+        reason = "a busca segue o passo a passo do script do site atual; quebrar só pela lint espalharia a ordem"
+    )]
     async fn search(ui: Rc<Ui>) {
         let mine = {
             let mut s = ui.state.borrow_mut();
@@ -462,6 +471,15 @@ mod browser {
             .ok()
     }
 
+    #[expect(
+        clippy::too_many_lines,
+        reason = "liga os ouvintes da busca em sequência, como o script do site atual"
+    )]
+    #[expect(
+        clippy::cast_possible_truncation,
+        clippy::cast_possible_wrap,
+        reason = "a lista de paradas do teclado tem poucas dezenas de itens"
+    )]
     pub(super) fn start() {
         let Some(document) = web_sys::window().and_then(|w| w.document()) else {
             return;

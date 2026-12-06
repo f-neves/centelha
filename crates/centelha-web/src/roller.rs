@@ -74,6 +74,10 @@ pub fn outcome_text(target: f64, success: bool, margins: f64) -> String {
 
 /// Um número do rolador: são todos inteiros (os dados, os campos pelo
 /// `field_number` e o fixo do Bônus).
+#[expect(
+    clippy::cast_possible_truncation,
+    reason = "o número mostrado sai como inteiro, como no site atual; acima de 2^63 satura, como diz o comentário"
+)]
 fn num(v: f64) -> String {
     // Sem a formatação de ponto flutuante do Rust, que pesa no WebAssembly:
     // o número sai como inteiro (um Bônus absurdo, além de 2^63, satura).
@@ -109,6 +113,11 @@ mod browser {
         field_number(&value(root, key))
     }
 
+    #[expect(
+        clippy::cast_possible_truncation,
+        clippy::cast_sign_loss,
+        reason = "Math.random() fica em [0, 1): o produto é não negativo e cabe em u32"
+    )]
     fn seed() -> u32 {
         let mut buf = [0u8; 4];
         let ok = web_sys::window()

@@ -213,6 +213,10 @@ mod browser {
     }
 
     /// Desfaz o `%XX` da âncora (os `id` têm letras acentuadas).
+    #[expect(
+        clippy::cast_possible_truncation,
+        reason = "dois dígitos hexadecimais: no máximo 255"
+    )]
     fn percent_decode(text: &str) -> String {
         let bytes = text.as_bytes();
         let mut out = Vec::with_capacity(bytes.len());

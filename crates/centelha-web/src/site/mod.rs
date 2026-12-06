@@ -265,6 +265,10 @@ impl Site {
     }
 
     /// Todas as páginas: a inicial, uma por capítulo e o glossário.
+    #[expect(
+        clippy::too_many_lines,
+        reason = "a lista de páginas do site, uma por linha: quebrar só pela lint espalharia a lista"
+    )]
     pub fn pages(&self) -> Vec<Page> {
         let mut pages = Vec::with_capacity(self.chapters.len() + 2);
         let base = self.base.clone();

@@ -174,6 +174,10 @@ fn repo_root() -> PathBuf {
         .to_path_buf()
 }
 
+#[expect(
+    clippy::too_many_lines,
+    reason = "os passos da cópia do conteúdo em ordem; quebrar só pela lint espalharia a sequência"
+)]
 pub(crate) fn run(args: &[String]) -> Result<(), String> {
     let allow_dirty = args.iter().any(|a| a == "--allow-dirty");
     let origin = std::env::var("RPG_SYSTEM_DIR")
@@ -396,6 +400,10 @@ fn walk(dir: &Path) -> Result<Vec<PathBuf>, String> {
     Ok(out)
 }
 
+#[expect(
+    clippy::cast_precision_loss,
+    reason = "só formata o tamanho para leitura, com uma casa"
+)]
 fn human(bytes: u64) -> String {
     if bytes >= 1 << 20 {
         format!("{:.1} MB", bytes as f64 / (1u64 << 20) as f64)

@@ -268,6 +268,15 @@ pub struct Paths {
     pub refs: Vec<RefEntry>,
 }
 
+#[expect(
+    clippy::too_many_lines,
+    reason = "lê as trilhas passo a passo, na ordem do script do site atual"
+)]
+#[expect(
+    clippy::cast_possible_truncation,
+    clippy::float_cmp,
+    reason = "os níveis são poucos e inteiros: a conversão é exata e a igualdade exata é a do site atual"
+)]
 pub fn load(content_dir: &Path, rules: &Rules) -> Result<Paths, SiteError> {
     let paths = centelha_data::load_paths(content_dir)?;
     let techniques = centelha_data::load_techniques(content_dir)?;
@@ -502,6 +511,10 @@ const KICKER_STYLE: &str =
 
 /// `caminhos/`.
 #[component]
+#[expect(
+    clippy::needless_pass_by_value,
+    reason = "componente do Leptos: as props chegam por valor"
+)]
 pub fn PathsIndexPage(base: String, paths: Paths) -> impl IntoView {
     let numeral = nav::NAV
         .iter()
@@ -630,6 +643,10 @@ fn panel_badges(t: &TechItem) -> impl IntoView + use<> {
     }
 }
 
+#[expect(
+    clippy::needless_pass_by_value,
+    reason = "no molde dos componentes da página: o dado entra por valor no view!"
+)]
 fn tech_item(base: &str, t: TechItem) -> impl IntoView + use<> {
     let requires = (!t.requires.is_empty()).then(|| {
         view! { <p class="tec-meta">"Requer: " {links(base, t.requires.clone(), " + ")}</p> }
@@ -653,6 +670,10 @@ fn tech_item(base: &str, t: TechItem) -> impl IntoView + use<> {
     }
 }
 
+#[expect(
+    clippy::needless_pass_by_value,
+    reason = "no molde dos componentes da página: o dado entra por valor no view!"
+)]
 fn tree_panel(base: &str, id: &str, p: TreePanel) -> impl IntoView + use<> {
     let requires = (!p.prerequisites.is_empty()).then(|| {
         view! { <p class="tec-meta"><strong>"Pré-Requisitos:"</strong> " " {links(base, p.prerequisites.clone(), " \u{b7} ")}</p> }
@@ -681,6 +702,10 @@ fn tree_panel(base: &str, id: &str, p: TreePanel) -> impl IntoView + use<> {
 
 /// `caminhos/<proeza>/`.
 #[component]
+#[expect(
+    clippy::needless_pass_by_value,
+    reason = "componente do Leptos: as props chegam por valor"
+)]
 pub fn PathPageView(base: String, page: PathPage) -> impl IntoView {
     let kicker = format!(
         "Trilha {} \u{b7} {}{}",

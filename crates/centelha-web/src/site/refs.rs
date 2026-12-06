@@ -120,6 +120,10 @@ impl std::fmt::Debug for Refs<'_> {
     }
 }
 
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "o estado de uma etiqueta aberta, um sinal por caso; um enum não cobre combinações como link dentro de svg"
+)]
 struct Element {
     name: String,
     skip_inside: bool,
@@ -432,6 +436,10 @@ fn find(hay: &[char], needle: &[char], from: usize) -> Option<usize> {
 }
 
 /// O tamanho de uma etiqueta que começa em `s` (até o `>` fora de aspas).
+#[expect(
+    clippy::match_same_arms,
+    reason = "o braço de dentro das aspas fica explícito; juntar com o último só mudaria a leitura"
+)]
 fn tag_len(s: &str) -> usize {
     let mut quote: Option<char> = None;
     for (i, c) in s.char_indices() {

@@ -178,6 +178,14 @@ const KICKER_STYLE: &str =
 
 /// `artes/regras`.
 #[component]
+#[expect(
+    clippy::too_many_lines,
+    reason = "desenho de página: o view! segue a ordem do HTML do site atual"
+)]
+#[expect(
+    clippy::needless_pass_by_value,
+    reason = "componente do Leptos: as props chegam por valor"
+)]
 pub fn ArtsRulesPage(base: String, data: RulesData) -> impl IntoView {
     let u = |path: &str| nav::url(&base, path);
     let numeral = nav::NAV

@@ -83,6 +83,10 @@ mod browser {
 
     thread_local! {
         /// Os itens da página, lidos uma vez (o cartão e os marcadores usam).
+        #[expect(
+            clippy::option_option,
+            reason = "None é ainda não lido; Some(None) é lido e a página não tem itens"
+        )]
         static PAGE: RefCell<Option<Option<Rc<Cards>>>> = const { RefCell::new(None) };
     }
 
@@ -300,6 +304,10 @@ mod browser {
             state.current = None;
         }
 
+        #[expect(
+            clippy::cast_possible_truncation,
+            reason = "posição em pixels já arredondada: o valor cabe com folga e o número escrito é o mesmo"
+        )]
         fn show(self: &Rc<Self>, el: &Element, i: usize) {
             self.hide();
             let item = &self.items[i];
@@ -517,6 +525,10 @@ mod browser {
     }
 
     /// Um campo de texto (ou número, como texto) de um objeto do JSON.
+    #[expect(
+        clippy::cast_possible_truncation,
+        reason = "os números do JSON aqui são inteiros: o texto mostrado é o do JavaScript, sem fração"
+    )]
     fn field(v: &wasm_bindgen::JsValue, name: &str) -> String {
         let Ok(x) = js_sys::Reflect::get(v, &name.into()) else {
             return String::new();

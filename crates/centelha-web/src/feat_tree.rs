@@ -52,6 +52,10 @@ mod browser {
         }
 
         /// As setas, com as da cadeia realçadas.
+        #[expect(
+            clippy::cast_possible_truncation,
+            reason = "posição em pixels já arredondada: o valor cabe com folga e o número escrito é o mesmo"
+        )]
         fn draw(&self, highlight: &[String]) {
             self.svg.set_inner_html("");
             let Some(wrap) = self.svg.parent_element() else {

@@ -222,6 +222,10 @@ fn repo_root() -> PathBuf {
         .to_path_buf()
 }
 
+#[expect(
+    clippy::too_many_lines,
+    reason = "os passos da montagem do site em ordem; quebrar só pela lint espalharia a sequência"
+)]
 pub(crate) fn run(args: &[String]) -> Result<(), String> {
     let root = repo_root();
     let options = parse(args, &root)?;

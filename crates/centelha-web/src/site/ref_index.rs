@@ -95,6 +95,10 @@ pub struct Sources<'a> {
 }
 
 /// O índice inteiro, na ordem do site atual.
+#[expect(
+    clippy::too_many_lines,
+    reason = "monta o índice das referências passo a passo, na ordem do script do site atual"
+)]
 pub fn build(content_dir: &Path, src: &Sources) -> Result<Vec<RefTarget>, SiteError> {
     let attributes = centelha_data::load_attributes(content_dir)?;
     let skills = centelha_data::load_skills(content_dir)?;

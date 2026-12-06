@@ -205,6 +205,13 @@ pub struct Verdict {
 
 /// `filtrarCaixa`. `locations` é `None` quando o campo falta (ou não é lista);
 /// cada posição vem como `f64`, como o JSON a traz.
+#[expect(
+    clippy::cast_precision_loss,
+    clippy::cast_possible_truncation,
+    clippy::cast_sign_loss,
+    clippy::float_cmp,
+    reason = "os locais vêm do índice como números do JSON e já foram conferidos (inteiros, finitos, não negativos, abaixo do total de palavras); a igualdade exata é o !== do site atual"
+)]
 pub fn filter_case(
     words: &[String],
     locations: Option<&[f64]>,
@@ -436,6 +443,11 @@ mod tests {
 
     /// O resto dos casos de `scripts/test-busca.mjs` do site atual.
     #[test]
+    #[expect(
+        clippy::many_single_char_names,
+        clippy::too_many_lines,
+        reason = "teste com os casos do site atual em sequência, com atalhos de uma letra"
+    )]
     fn remaining_cases_of_the_current_site() {
         let fr = |p: &[&str], l: &[f64], d: &str, m: Mode| {
             let lowered: Vec<String> = p.iter().map(|s| s.to_lowercase()).collect();

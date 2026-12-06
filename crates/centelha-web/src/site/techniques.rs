@@ -107,6 +107,11 @@ pub(super) fn bold(text: &str) -> String {
 }
 
 /// Lê as Técnicas, as Proezas e os Atributos e monta a página.
+#[expect(
+    clippy::cast_possible_truncation,
+    clippy::cast_sign_loss,
+    reason = "o nível vem do JSON, inteiro e não negativo"
+)]
 pub fn load(content_dir: &Path, rules: &Rules) -> Result<Techniques, SiteError> {
     let techniques = centelha_data::load_techniques(content_dir)?;
     let paths = centelha_data::load_paths(content_dir)?;
@@ -175,6 +180,10 @@ pub fn count_text(n: usize) -> String {
 
 /// `tecnicas/`.
 #[component]
+#[expect(
+    clippy::needless_pass_by_value,
+    reason = "componente do Leptos: as props chegam por valor"
+)]
 pub fn TechniquesPage(base: String, data: Techniques) -> impl IntoView {
     let attributes = data
         .attributes

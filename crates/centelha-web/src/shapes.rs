@@ -189,6 +189,10 @@ mod browser {
         state.borrow_mut().timer = timer;
     }
 
+    #[expect(
+        clippy::cast_possible_truncation,
+        reason = "posição em pixels já arredondada: o valor cabe com folga e o número escrito é o mesmo"
+    )]
     fn open(state: &Rc<RefCell<State>>, el: &Element) {
         let Some(window) = web_sys::window() else {
             return;

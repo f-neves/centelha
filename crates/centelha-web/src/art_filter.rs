@@ -92,6 +92,10 @@ mod browser {
         e.style().get_property_value("display").unwrap_or_default() != "none"
     }
 
+    #[expect(
+        clippy::similar_names,
+        reason = "os nomes seguem as chaves do dataset do site atual e não se confundem no contexto"
+    )]
     fn apply(document: &Document) {
         let text = search(document).map_or_default(|i| i.value().trim().to_lowercase());
         let all_boxes = boxes(document);
