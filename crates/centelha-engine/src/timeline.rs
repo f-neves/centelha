@@ -309,7 +309,7 @@ fn or_default(x: Option<f64>, d: f64) -> f64 {
     }
 }
 
-/// `anatomia`: a régua limpa (sem o P/G/R do mestre, que é [`with_override`]).
+/// `anatomia`: a régua limpa (sem o P/G/R do mestre, que é `with_override`).
 pub fn anatomy(rules: &Rules, input: &AnatomyInput) -> Anatomy {
     let class = input.class;
     let speed = js::max(1.0, or_default(input.speed, 1.0));

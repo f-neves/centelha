@@ -563,6 +563,13 @@ pub struct Auth<S> {
     cooldown: RefCell<Option<Cooldown>>,
 }
 
+// À mão: o derive mostraria o token de renovação guardado no intervalo de espera.
+impl<S> std::fmt::Debug for Auth<S> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Auth").finish_non_exhaustive()
+    }
+}
+
 impl<S: SessionStorage> Auth<S> {
     pub fn new(storage: S) -> Self {
         Auth {

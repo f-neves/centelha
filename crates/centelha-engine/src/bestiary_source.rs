@@ -11,7 +11,7 @@
 //! semMassa`, as dos poderes). O site atual mostra a lista de problemas do Zod
 //! em JSON, na tela do editor; o texto de cada mensagem é este.
 //!
-//! O contrato é código nosso (o núcleo em [`crate::zod_like`] e as expressões
+//! O contrato é código nosso (o núcleo em `zod_like` e as expressões
 //! em [`crate::js_regex`]); os catálogos que o contrato lê (as Artes, os
 //! Efeitos e o vocabulário de elementos) chegam em [`SourceCatalogs`].
 
@@ -913,6 +913,13 @@ fn check_current(c: &Value, ctx: &mut RefineCtx<'_>) {
 pub struct SourceContract {
     previous: Schema,
     current: Schema,
+}
+
+// À mão: as tabelas de dentro não têm Debug (nem precisam); o nome basta.
+impl std::fmt::Debug for SourceContract {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("SourceContract").finish_non_exhaustive()
+    }
 }
 
 impl SourceContract {
