@@ -52,6 +52,7 @@ mod client;
 mod config;
 mod error;
 mod flow;
+mod group;
 mod group_text;
 mod http;
 mod mutation;
@@ -68,6 +69,12 @@ pub use config::{Config, Session};
 pub use error::Error;
 pub use flow::{
     SheetAction, flow_error_text, set_xp_mutation, sheet_action_mutation, xp_from_input,
+};
+pub use group::{
+    assign_sheet_mutation, claim_sheet_mutation, create_slot_mutation, delete_character_mutation,
+    regenerate_slot_code_mutation, release_sheet_mutation, remove_member_mutation,
+    set_member_role_mutation, set_record_strikes_mutation, set_reveal_mutation,
+    set_starting_xp_mutation,
 };
 pub use group_text::{
     claim_sheet_error_text, create_slot_error_text, delete_character_refused_text,
