@@ -2197,16 +2197,19 @@ async function checkSheetRefs(page) {
   // (os vitais só aparecem no celular: a marca deles está na lista acima)
   for (const [root, id] of [['xpBreak', 'virtude'], ['attrs', 'forca'], ['power', 'compaixao'], ['skills', 'armas'], ['secondary', 'sec-acerto-arcano'], ['forca-arremesso', 'ticks']]) {
     const sel = `#${root} a.ref[data-ref="${id}"]`;
-    const rect = await stableCenter(page, sel);
-    if (!rect) { problems.push(`ficha, sem a marca ${sel}`); continue; }
-    await page.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: rect.x, y: rect.y });
-    await page.waitFor("!!document.querySelector('.ref-pop')", 3000).catch(() => {});
+    // Os eventos vão direto à marca, sem o ponteiro de verdade: as partes da
+    // ficha rodam em abas ao mesmo tempo, e o ponteiro de uma aba atrapalhava
+    // o `mouseover` da outra na CI.
+    const fire = (type) => page.eval(`(() => { const a = document.querySelector('${sel}'); if (!a) return false; a.scrollIntoView({ block: 'center', behavior: 'instant' }); a.dispatchEvent(new MouseEvent('${type}', { bubbles: true })); return true; })()`);
+    if (!(await fire('mouseover'))) { problems.push(`ficha, sem a marca ${sel}`); continue; }
+    await page.waitFor(`document.querySelector('.ref-pop')?.textContent.includes(${JSON.stringify(names[id] ?? '')}) ?? false`, 3000).catch(() => {});
     const pop = await page.eval("document.querySelector('.ref-pop')?.textContent ?? ''");
     if (!names[id] || !pop.includes(names[id])) problems.push(`ficha, o cartão de ${sel}: ${JSON.stringify(pop.slice(0, 120))}, esperado ${names[id]}`);
-    await page.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 1, y: 1 });
+    await fire('mouseout');
     await page.waitFor("!document.querySelector('.ref-pop')", 3000).catch(() => {});
   }
-  // O clique abre o diálogo com a régua, sem sair da página.
+  // O clique abre o diálogo com a régua, sem sair da página (no nome de um
+  // traço é o modal do traço, igual ao verbete no caso da Força).
   const path = await page.eval('location.pathname');
   await click(page, '#attrs a.ref[data-ref="forca"]');
   await page.waitFor("document.querySelector('.ref-modal')?.open", 3000).catch(() => {});
