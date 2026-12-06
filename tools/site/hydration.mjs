@@ -2227,7 +2227,11 @@ async function checkSheetRefs(page) {
     await page.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: rect.x, y: rect.y });
     await page.waitFor("!!document.querySelector('.ref-pop')", 3000).catch(() => {});
     const pop = await page.eval("document.querySelector('.ref-pop')?.textContent ?? ''");
-    if (!names[id] || !pop.includes(names[id])) problems.push(`ficha, o cartão de ${sel}: ${JSON.stringify(pop.slice(0, 120))}, esperado ${names[id]}`);
+    if (!names[id] || !pop.includes(names[id])) {
+      // Para o relatório: o que está no ponto do hover agora.
+      const at = await page.eval(`(() => { const h = document.elementFromPoint(${rect.x}, ${rect.y}); const a = document.querySelector('${sel}'); const r = a.getBoundingClientRect(); return { ponto: [${Math.round(rect.x)}, ${Math.round(rect.y)}], agora: [Math.round(r.x + r.width / 2), Math.round(r.y + r.height / 2)], alvo: h ? h.outerHTML.slice(0, 100) : null, rolagem: Math.round(scrollY) }; })()`);
+      problems.push(`ficha, o cartão de ${sel}: ${JSON.stringify(pop.slice(0, 120))}, esperado ${names[id]}, ${JSON.stringify(at)}`);
+    }
     await page.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 1, y: 1 });
     await page.waitFor("!document.querySelector('.ref-pop')", 3000).catch(() => {});
   }
@@ -2330,11 +2334,13 @@ async function checkSheetDerived(page) {
   await page.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: rect.x, y: rect.y });
   // Espera o balão à vista, até 3 s; o critério de baixo é o mesmo.
   await page.waitFor("(() => { const c = document.querySelector('.calcpop'); return !!c && getComputedStyle(c).display === 'block'; })()", 3000).catch(() => {});
+  // Para o relatório, se reprovar: o que está no ponto do hover agora.
+  const at = await page.eval(`(() => { const h = document.elementFromPoint(${rect.x}, ${rect.y}); const v = document.querySelector('${sel}'); const r = v.getBoundingClientRect(); return { ponto: [${Math.round(rect.x)}, ${Math.round(rect.y)}], agora: [Math.round(r.x + r.width / 2), Math.round(r.y + r.height / 2)], alvo: h ? h.outerHTML.slice(0, 100) : null, calc: (v.getAttribute('data-calc') || '').length, rolagem: Math.round(scrollY) }; })()`);
   const open = await page.eval(`(() => { const c = document.querySelector('.calcpop'); return c && [getComputedStyle(c).display, c.textContent === document.querySelector('${sel}').getAttribute('data-calc'), c.children.length, c.parentElement === document.body]; })()`);
   await page.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 1, y: 1 });
   await page.waitFor("(() => { const c = document.querySelector('.calcpop'); return !!c && getComputedStyle(c).display === 'none'; })()", 3000).catch(() => {});
   const shut = await page.eval("(() => { const c = document.querySelector('.calcpop'); return c && getComputedStyle(c).display; })()");
-  if (!open || open[0] !== 'block' || !open[1] || open[2] || !open[3] || shut !== 'none') problems.push(`ficha, o balão dos Derivados: aberto ${JSON.stringify(open)}, depois ${shut}`);
+  if (!open || open[0] !== 'block' || !open[1] || open[2] || !open[3] || shut !== 'none') problems.push(`ficha, o balão dos Derivados: aberto ${JSON.stringify(open)}, depois ${shut}, ${JSON.stringify(at)}`);
   await page.eval("(() => { localStorage.removeItem('centelha:ficha'); return true; })()");
   await reloadAndWait(page);
   return problems;
