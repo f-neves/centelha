@@ -517,3 +517,11 @@ Os nomes seguem as palavras do banco: `sheet` nas funções `*_ficha`, `characte
 | conta (retorno do `admin_listar_contas`) | `Account` | criar mesa, entrar na mesa | `create_table`, `join_table` |
 | gerar código de convite novo | `regenerate_invite_code` | excluir a própria conta, excluir conta (admin) | `delete_my_account`, `delete_account` |
 | listar contas (admin) | `list_accounts` | filtro "diferente de" | `neq` |
+
+## Ficha, fatia 4 (acréscimo de 06/12, tarefa 026 do Frontend)
+
+| Português | Inglês | Português | Inglês |
+|---|---|---|---|
+| grade de Proezas escrita pelo gerador | `techniques_html` | pílula da Técnica | `technique_pill` (`pill_state`, `pill_inner`) |
+| estado das pílulas | `refresh_techniques` | comprar ou devolver pela pílula | `click_technique` |
+| abrir ou recolher a Proeza | `set_path_open` | grupo de Proezas por Atributo (classe do site atual) | `camgrupo` |
