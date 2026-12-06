@@ -662,6 +662,12 @@ write('sheet-editor.json', {
   cases: sheetEditor.cases,
 }, 'cases');
 console.log(`${sheetEditor.cases.length} casos da ficha interativa`);
+write('derived-terms.json', {
+  source,
+  note: 'As frases dos balões dos Derivados (o `data-calc` do renderDerived de src/lib/ficha-engine.ts), por ficha: sheet (a ficha inteira depois do prepare) e rows (label, value e calc de cada Derivado, na ordem em que a tela os escreve). Montado por tools/parity/sheet-editor.mjs.',
+  count: sheetEditor.derivedPhrases.length,
+  cases: sheetEditor.derivedPhrases,
+}, 'cases');
 write('bestiary-card.json', {
   source,
   note: 'Cada caso: fn, args e out. linhaPVNaZona e massaDaConta (src/lib/motor.ts), poolComPenalidade '

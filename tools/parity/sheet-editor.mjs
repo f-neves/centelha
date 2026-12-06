@@ -1494,6 +1494,20 @@ export function buildSheetEditorCases({ editor, sheets, races, attributes, techn
     }
   }
 
+  // os balões dos Derivados: o `renderDerived` de cada ficha inteira, com a ficha (o
+  // estado depois do `prepare`) e, por linha, o rótulo, o valor e a frase do `data-calc`
+  // (sem o escape do HTML). Vão para `derived-terms.json`, e nenhum caso novo entra aqui. No fim da função: cada `prepare` gasta os identificadores novos, e os casos de antes não podem mudar.
+  const unescape = (s) => s.replace(/&quot;/g, '"').replace(/&gt;/g, '>').replace(/&lt;/g, '<').replace(/&amp;/g, '&');
+  const derivedPhrases = [];
+  for (const x of inputs) {
+    x.prepare();
+    hook.renderDerived();
+    const html = String(dom.elements.derived?.innerHTML ?? '');
+    const rows = [...html.matchAll(/<div class="derv(?: derv-extra)?"><span class="dl">([^<]*)<\/span><span class="dv" data-calc="([^"]*)">([^<]*)<\/span><\/div>/g)]
+      .map((r) => ({ label: r[1], value: r[3], calc: unescape(r[2]) }));
+    derivedPhrases.push({ id: x.id, sheet: structuredClone(hook.getS()), rows });
+  }
+
   return { inputs: Object.fromEntries([...inputs.map((x) => [x.id, { ficha: x.s, massaEscolhida: x.chosen }]),
-    ...Object.entries(estados).map(([id, s]) => [id, { ficha: s, massaEscolhida: false }])]), cases };
+    ...Object.entries(estados).map(([id, s]) => [id, { ficha: s, massaEscolhida: false }])]), cases, derivedPhrases };
 }
