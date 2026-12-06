@@ -482,10 +482,17 @@ async function stableCenter(page, selector) {
     const r = await page.eval(`(() => {
       const el = document.querySelector(${JSON.stringify(selector)});
       if (!el) return null;
-      if (${i} === 0) el.scrollIntoView({ block: 'center', behavior: 'instant' });
       // O primeiro pedaço: um link que quebra de linha tem o meio da caixa
       // entre as duas linhas, fora dele.
-      const r = el.getClientRects()[0] ?? el.getBoundingClientRect();
+      const box = () => el.getClientRects()[0] ?? el.getBoundingClientRect();
+      // Rola na primeira vez e de novo sempre que o meio está fora da janela:
+      // depois de um recarregar, o navegador restaura a rolagem de antes
+      // quando a página termina de carregar, e no build de depuração isso
+      // chegava depois do scrollIntoView (o meio ficava estável, mas fora da
+      // tela, e o mouse ia para um ponto sem elemento).
+      const out = (b) => { const cx = b.x + b.width / 2, cy = b.y + b.height / 2; return cx < 0 || cy < 0 || cx > innerWidth || cy > innerHeight; };
+      if (${i} === 0 || out(box())) el.scrollIntoView({ block: 'center', behavior: 'instant' });
+      const r = box();
       return r.width && r.height ? { x: r.x + r.width / 2, y: r.y + r.height / 2 } : null;
     })()`);
     if (!r) return null;
@@ -2216,13 +2223,16 @@ async function checkSheetRefs(page) {
   // (os vitais só aparecem no celular: a marca deles está na lista acima)
   for (const [root, id] of [['xpBreak', 'virtude'], ['attrs', 'forca'], ['power', 'compaixao'], ['skills', 'armas'], ['secondary', 'sec-acerto-arcano'], ['forca-arremesso', 'ticks']]) {
     const sel = `#${root} a.ref[data-ref="${id}"]`;
-    const rect = await stableCenter(page, sel);
+    let rect = await stableCenter(page, sel);
     if (!rect) { problems.push(`ficha, sem a marca ${sel}`); continue; }
     // O cartão fecha em qualquer evento de rolagem da janela, e o do
     // scrollIntoView do stableCenter chega um quadro depois (no build de
     // depuração, às vezes depois do mouseover): o cartão abria e fechava na
     // hora. Espera a rolagem assentar e o ponto cair na marca antes do hover.
     await settleScroll(page);
+    // (a rolagem restaurada pode ter vindo agora: mede de novo, e o
+    // stableCenter rola outra vez se o meio saiu da janela)
+    rect = (await stableCenter(page, sel)) ?? rect;
     await page.waitFor(`(() => { const a = document.querySelector('${sel.replace(/'/g, "\\'")}'); const h = document.elementFromPoint(${rect.x}, ${rect.y}); return !!a && (a === h || a.contains(h)); })()`, 3000).catch(() => {});
     await page.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: rect.x, y: rect.y });
     await page.waitFor("!!document.querySelector('.ref-pop')", 3000).catch(() => {});
@@ -2323,9 +2333,12 @@ async function checkSheetDerived(page) {
   // O balão, pelo mouse (a ficha da Raça com fração está aberta, com os
   // Derivados contraídos: a primeira linha fica à vista).
   const sel = '#derived .derv:nth-child(1) .dv';
-  const rect = await stableCenter(page, sel);
+  let rect = await stableCenter(page, sel);
   if (!rect) return [...problems, 'ficha, o balão dos Derivados: o primeiro valor não está à vista'];
   await settleScroll(page);
+  // A rolagem restaurada do recarregar pode ter vindo agora: mede de novo
+  // (o stableCenter rola outra vez se o meio saiu da janela).
+  rect = (await stableCenter(page, sel)) ?? rect;
   // O ponteiro sai antes para o canto: se ele já estava parado sobre esse
   // ponto (o recarregar redesenha a página por baixo dele), mover para o
   // mesmo lugar não gera mouseover, e o balão não tem por que abrir.
