@@ -53,6 +53,7 @@ import { buildCardTextCases } from './card-text.mjs';
 import { buildStorageCases, loadStorage, STORAGE_ANON, STORAGE_TOKEN, STORAGE_URL } from './storage.mjs';
 import { buildPostgrestReadCases, loadPostgrestRead, READ_ANON, READ_TOKEN, READ_URL } from './postgrest-read.mjs';
 import { buildGroupTextCases } from './group-text.mjs';
+import { buildArmorNameOrderCases } from './armor-name-order.mjs';
 import { buildPostgrestWriteCases, buildXpInputCases, loadPostgrest, WRITE_ANON, WRITE_TOKEN, WRITE_URL } from './postgrest-write.mjs';
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
@@ -623,6 +624,15 @@ write('group-text.json', {
   cases: groupText.cases,
 }, ['cases']);
 console.log(`${groupText.cases.length} mensagens nos ${groupText.places.length} textos de erro do Grupo`);
+const armorNameOrder = buildArmorNameOrderCases(SRC);
+write('armor-name-order.json', {
+  source,
+  note: 'places: os trechos da fonte (arquivo, linha, âncora) que o gerador corta, confere e executa; cases: a peça de armadura (beforeMemory e afterMemory: o texto da peça em memória, antes e depois de renomear, na forma de leitura que o motor vê; before e after: o texto como a tela grava (forma gravada); names: os nomes escritos no campo, em ordem; afterKeys: as chaves em ordem). path: a (adicionada nesta sessão), b (gravada, lida de novo), c (ficha antiga ou peça lida com item e ajuste). Montado por tools/parity/armor-name-order.mjs.',
+  counts: { cases: armorNameOrder.cases.length, places: armorNameOrder.places.length },
+  places: armorNameOrder.places,
+  cases: armorNameOrder.cases,
+}, ['cases']);
+console.log(`${armorNameOrder.cases.length} caminhos da ordem do nome da armadura`);
 write('storage.json', {
   source,
   note: 'cases: o storage-js do site atual (@supabase/storage-js, build CommonJS) com o fetch roteirizado; cada cenário é a operação (op: signedUrl, signedUrls, upload, remove, publicUrl), o balde, o caminho, o arquivo (file, em base64) e a resposta (responses); '
