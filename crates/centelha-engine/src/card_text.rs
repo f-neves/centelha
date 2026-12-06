@@ -335,7 +335,10 @@ fn to_fixed_2(x: f64) -> String {
         return js::number_to_string(x);
     }
     let eighths = x * 8.0;
-    if eighths.fract() == 0.0 && (eighths as u64) % 2 == 1 {
+    // Só abaixo de 2^53 um f64 tem oitavos ímpares; de lá para cima todo f64 é par, o
+    // meio exato não existe e o `as u64` saturaria em `u64::MAX` (ímpar), caindo
+    // no ramo errado (e o `+ 1` abaixo estouraria).
+    if eighths.fract() == 0.0 && eighths < 9_007_199_254_740_992.0 && (eighths as u64) % 2 == 1 {
         // 0.125 e companhia: o meio exato sobe
         let n = (x * 100.0).floor() as u64 + 1;
         return format!("{}.{:02}", n / 100, n % 100);
@@ -414,6 +417,30 @@ mod tests {
         assert_eq!(to_fixed_2(2.5), "2.50");
         assert_eq!(to_fixed_2(1.005), "1.00"); // o 1.005 é 1.00499...
         assert_eq!(to_fixed_2(3.0), "3.00");
+    }
+
+    /// Os valores enormes: os textos são os do `Number.prototype.toFixed(2)` do
+    /// Node (conferidos com ele). Abaixo de 1e21 o `toFixed` escreve todos os
+    /// dígitos; a partir de 1e21 ele passa a notação científica, como a função.
+    #[test]
+    fn huge_values_never_take_the_exact_middle_branch() {
+        for (x, want) in [
+            (2.5e18, "2500000000000000000.00"),
+            (2.3e18, "2300000000000000000.00"),
+            (1e19, "10000000000000000000.00"),
+            (1e20, "100000000000000000000.00"),
+            // 9007199254740993 não existe em f64: é 2^53
+            (9_007_199_254_740_993.0, "9007199254740992.00"),
+            (9_223_372_036_854_775_808.0, "9223372036854775808.00"),
+            (18_446_744_073_709_551_616.0, "18446744073709551616.00"),
+            (1e21, "1e+21"),
+            // negativos: o `toFixed` põe o sinal, e o ramo do meio exato não vale
+            (-2.5e18, "-2500000000000000000.00"),
+            // a fronteira dos oitavos (2^50): de 2^50 para cima não há meio exato
+            (1_125_899_906_842_624.0, "1125899906842624.00"),
+        ] {
+            assert_eq!(to_fixed_2(x), want, "{x}");
+        }
         assert_eq!(comma_fixed(1.5), "1,5");
         assert_eq!(comma_fixed(2.0), "2");
     }
