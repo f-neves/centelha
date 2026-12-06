@@ -52,6 +52,128 @@ pub fn load_data(content_dir: &Path) -> Result<Vec<(&'static str, String)>, Site
         .collect()
 }
 
+/// As Proezas e as Técnicas da ficha (`renderCaminhos`), na ficha nova:
+/// um grupo por Atributo (a ordem do arquivo), as Proezas em três colunas
+/// (a ordem do `caminhos.json`, só as que têm Técnica), cada uma recolhida,
+/// com as Técnicas por nível em pílulas e o texto embaixo.
+///
+/// O site atual escreve isto no navegador; aqui o gerador escreve, para o
+/// texto passar pela marcação de referências da página (o cartão dos termos,
+/// como o auto-link do site atual), e a ilha só troca o estado das pílulas.
+/// O estado escrito é o da ficha nova (`technique_status` sem nada
+/// comprado e Centelha 0), o mesmo que a ilha mostra ao abrir sem ficha.
+///
+/// Diferença enquanto a fatia 11 não marca os nomes dos traços: o site atual
+/// gasta antes, no "uma vez por bloco" do `<main>`, os termos que aparecem
+/// nesses nomes (Vigor, Defesa...), e aqui eles ficam marcados no texto das
+/// Técnicas (61 marcas contra 44 na ficha nova).
+pub fn techniques_html(
+    content_dir: &Path,
+    rules: &centelha_data::Rules,
+) -> Result<String, SiteError> {
+    let techniques = centelha_data::load_techniques(content_dir)?;
+    let paths = centelha_data::load_paths(content_dir)?;
+    let attributes = centelha_data::load_attributes(content_dir)?;
+    let fresh = leptos::serde_json::json!({});
+    let name_of = |id: &str| -> String {
+        techniques
+            .iter()
+            .find(|t| t.id == id)
+            .map_or(id, |t| t.name.as_str())
+            .to_owned()
+    };
+    let card = |path: &centelha_data::paths::Path| {
+        let mut list: Vec<&centelha_data::Technique> =
+            techniques.iter().filter(|t| t.path == path.id).collect();
+        list.sort_by(|a, b| a.level.total_cmp(&b.level));
+        let rows: String = list
+            .iter()
+            .map(|t| {
+                let st = centelha_engine::sheet::technique_status(&fresh, t);
+                pill_row(t, &st, rules, &name_of)
+            })
+            .collect();
+        format!(
+            "<div class=\"cam\"><div class=\"cam-head\" data-camtog=\"{id}\" role=\"button\" tabindex=\"0\" aria-expanded=\"false\"><span class=\"chev\">\u{25b8}</span><span class=\"cam-nm\">{name}</span></div><div class=\"cam-body\" style=\"display:none\">{rows}</div></div>",
+            id = path.id,
+            name = path.name
+        )
+    };
+    let with_techniques: Vec<&centelha_data::paths::Path> = paths
+        .iter()
+        .filter(|p| techniques.iter().any(|t| t.path == p.id))
+        .collect();
+    let mut groups: Vec<(String, Vec<&centelha_data::paths::Path>)> = attributes
+        .iter()
+        .map(|a| {
+            (
+                a.name.clone(),
+                with_techniques
+                    .iter()
+                    .copied()
+                    .filter(|p| p.attribute == a.id)
+                    .collect(),
+            )
+        })
+        .collect();
+    let loose: Vec<&centelha_data::paths::Path> = with_techniques
+        .iter()
+        .copied()
+        .filter(|p| !attributes.iter().any(|a| a.id == p.attribute))
+        .collect();
+    if !loose.is_empty() {
+        groups.push(("Outras".to_string(), loose));
+    }
+    Ok(groups
+        .iter()
+        .filter(|(_, ids)| !ids.is_empty())
+        .map(|(name, ids)| {
+            // `col3`: três fatias seguidas de ceil(n/3).
+            let n = ids.len().div_ceil(3);
+            let cols: String = ids
+                .chunks(n.max(1))
+                .chain(std::iter::repeat_n(&[][..], 3))
+                .take(3)
+                .map(|c| format!("<div>{}</div>", c.iter().map(|p| card(p)).collect::<String>()))
+                .collect();
+            format!("<section class=\"camgrupo\"><h3>{name}</h3><div class=\"cols3\">{cols}</div></section>")
+        })
+        .collect())
+}
+
+/// A pílula de uma Técnica no estado dado (`renderCaminhos`): a classe, o
+/// motivo do bloqueio no `title`, o cadeado e o custo. A ilha usa a mesma
+/// função de texto (`pill_inner`) ao trocar o estado.
+fn pill_row(
+    t: &centelha_data::Technique,
+    st: &centelha_engine::sheet::TechniqueStatus,
+    rules: &centelha_data::Rules,
+    name_of: &dyn Fn(&str) -> String,
+) -> String {
+    let (class, title) = crate::technique_pill::pill_state(st, t.level, name_of);
+    let title = title.map(|t| format!(" title=\"{t}\"")).unwrap_or_default();
+    let desc = if t.text.is_empty() {
+        String::new()
+    } else {
+        format!(
+            "<div class=\"tdesc\">{}</div>",
+            super::techniques::bold(&t.text)
+        )
+    };
+    format!(
+        "<div class=\"techrow\"><span class=\"{class}\" data-tech=\"{id}\"{title} role=\"button\" tabindex=\"0\" aria-pressed=\"{pressed}\" aria-disabled=\"{disabled}\">{inner}</span>{desc}</div>",
+        id = t.id,
+        pressed = st.owned,
+        disabled = !st.owned && !st.ok,
+        inner = crate::technique_pill::pill_inner(
+            &t.name,
+            t.level,
+            centelha_engine::character::feat_cost(rules, t.level),
+            st
+        )
+    )
+}
+
 /// A moldura de uma folha (`MolduraFicha.astro`): a borda e a filigrana dos
 /// quatro cantos.
 fn frame(children: impl IntoView) -> impl IntoView {
@@ -82,7 +204,11 @@ fn section_title(sec: &'static str, children: impl IntoView) -> impl IntoView {
 
 /// `ficha/`.
 #[component]
-pub fn SheetPage(base: String, data: Vec<(&'static str, String)>) -> impl IntoView {
+pub fn SheetPage(
+    base: String,
+    data: Vec<(&'static str, String)>,
+    techniques: String,
+) -> impl IntoView {
     let tabs = [
         ("atrib", "Atrib"),
         ("perfil", "Perfil"),
@@ -166,7 +292,7 @@ pub fn SheetPage(base: String, data: Vec<(&'static str, String)>) -> impl IntoVi
             {section_title("tecnicas", view! { "Proezas & Técnicas " <small>"(custo em XP)"</small> })}
             <div class="sec-body" id="sec-tecnicas">
                 <div class="cam-tools"><button class="btn" id="cam-all">"Expandir todos"</button></div>
-                <div id="tecnicas"></div>
+                <div id="tecnicas" inner_html=techniques></div>
             </div>
         </div>
         <div class="ftab" data-ftab="artes">

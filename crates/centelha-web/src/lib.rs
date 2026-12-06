@@ -26,6 +26,8 @@ pub mod sort;
 pub mod spark;
 pub mod tables;
 pub mod technique_filter;
+#[cfg(any(feature = "ssr", feature = "sheet"))]
+pub mod technique_pill;
 pub mod theme;
 pub mod toc;
 

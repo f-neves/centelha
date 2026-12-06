@@ -31,6 +31,7 @@ mod browser {
     use std::cell::RefCell;
     use std::rc::Rc;
 
+    use centelha_data::Technique;
     use centelha_engine::character::appearance_mod;
     use centelha_engine::js::number_to_string as num;
     use centelha_engine::sheet::{
@@ -40,7 +41,7 @@ mod browser {
         normalize_sheet, open_specialties, penalized_movement, remove_specialty, rename_specialty,
         set_budget, set_free_secondary_name, set_identity_field, set_specialty_level,
         sheet_numbers, specialty_cap, specialty_count, specialty_skill_level, spent_xp, step_trait,
-        trait_cap, trait_floor, trait_value,
+        technique_status, toggle_technique, trait_cap, trait_floor, trait_value,
     };
     use leptos::serde_json::{self, Value};
     use wasm_bindgen::closure::Closure;
@@ -77,6 +78,8 @@ mod browser {
         virtues: Vec<Named>,
         skills: Vec<Named>,
         secondary: Vec<Named>,
+        /// As Técnicas (`tecnicas.json`), para o estado das pílulas.
+        techniques: Vec<Technique>,
     }
 
     fn data(document: &Document, id: &str) -> String {
@@ -124,6 +127,7 @@ mod browser {
         let virtues = raw("ficha-virtudes")?;
         let skills = raw("ficha-habilidades")?;
         let secondary = raw("ficha-secundarias")?;
+        let techniques = centelha_data::parse_techniques(&d("ficha-tecnicas")).ok()?;
         let t = EditorTables::new(
             sheet,
             EditorCatalogs {
@@ -132,7 +136,7 @@ mod browser {
                 secondary: &secondary,
                 virtues: &virtues,
                 backgrounds: &raw("ficha-antecedentes")?,
-                techniques: centelha_data::parse_techniques(&d("ficha-tecnicas")).ok()?,
+                techniques: techniques.clone(),
                 arts: centelha_data::parse_arts(&d("ficha-artes")).ok()?,
                 effects: centelha_data::parse_effects(&d("ficha-efeitos")).ok()?,
             },
@@ -156,6 +160,7 @@ mod browser {
             virtues: named(&virtues),
             skills: named(&primary),
             secondary: named(&secondary),
+            techniques,
         };
         Some((t, lists))
     }
@@ -983,6 +988,94 @@ mod browser {
             }
         }
 
+        /// O estado das pílulas das Técnicas (`renderCaminhos`): a classe, o
+        /// motivo do bloqueio, o cadeado e o `aria-*`. O gerador escreveu a
+        /// grade (com as marcas do cartão); aqui só o que muda com a ficha.
+        /// Diferença de propósito: o site atual redesenha a grade inteira a
+        /// cada compra e perde as marcas do auto-link; aqui elas ficam.
+        fn refresh_techniques(&self) {
+            let Ok(pills) = self
+                .document
+                .query_selector_all("#tecnicas .tpill[data-tech]")
+            else {
+                return;
+            };
+            let sheet = self.sheet.borrow();
+            let list = &self.lists.techniques;
+            let name_of = |id: &str| -> String {
+                list.iter()
+                    .find(|t| t.id == id)
+                    .map_or(id, |t| t.name.as_str())
+                    .to_owned()
+            };
+            let rules = self.tables.sheet_tables().rules();
+            for i in 0..pills.length() {
+                let Some(pill) = pills.item(i).and_then(|n| n.dyn_into::<Element>().ok()) else {
+                    continue;
+                };
+                let id = pill.get_attribute("data-tech").unwrap_or_default();
+                let Some(t) = list.iter().find(|t| t.id == id) else {
+                    continue;
+                };
+                let st = technique_status(&sheet, t);
+                let (class, title) = crate::technique_pill::pill_state(&st, t.level, &name_of);
+                if pill.class_name() != class {
+                    pill.set_class_name(&class);
+                }
+                match title {
+                    Some(title) => {
+                        let _ = pill.set_attribute("title", &title);
+                    }
+                    None => {
+                        let _ = pill.remove_attribute("title");
+                    }
+                }
+                let _ = pill.set_attribute("aria-pressed", if st.owned { "true" } else { "false" });
+                let _ = pill.set_attribute(
+                    "aria-disabled",
+                    if !st.owned && !st.ok { "true" } else { "false" },
+                );
+                let inner = crate::technique_pill::pill_inner(
+                    &t.name,
+                    t.level,
+                    centelha_engine::character::feat_cost(rules, t.level),
+                    &st,
+                );
+                if pill.inner_html() != inner {
+                    pill.set_inner_html(&inner);
+                }
+            }
+        }
+
+        /// A pílula clicada: compra ou devolve (`toggle_technique`; a
+        /// bloqueada não responde).
+        fn click_technique(&self, id: &str) {
+            let Some(t) = self.lists.techniques.iter().find(|t| t.id == id) else {
+                return;
+            };
+            if toggle_technique(&mut self.sheet.borrow_mut(), t) {
+                self.refresh_techniques();
+                self.recompute();
+            }
+        }
+
+        /// O cabeçalho da Proeza: abre ou recolhe a lista (como o `OPEN.cam`
+        /// do site atual, fica só na tela).
+        fn set_path_open(&self, head: &Element, open: bool) {
+            let _ = head.set_attribute("aria-expanded", if open { "true" } else { "false" });
+            if let Ok(Some(chev)) = head.query_selector(".chev") {
+                chev.set_text_content(Some(if open { "\u{25be}" } else { "\u{25b8}" }));
+            }
+            if let Some(body) = head
+                .next_element_sibling()
+                .and_then(|b| b.dyn_into::<HtmlElement>().ok())
+            {
+                let _ = body
+                    .style()
+                    .set_property("display", if open { "block" } else { "none" });
+            }
+        }
+
         /// `applySecCol`: as seções recolhidas (`secCol`) escondem o corpo e
         /// viram a seta.
         fn apply_sec_col(&self) {
@@ -1186,6 +1279,9 @@ mod browser {
                 return;
             }
             self.refresh_dots(kind_name, key);
+            if kind_name == "centelha" {
+                self.refresh_techniques();
+            }
             if kind_name == "aparencia"
                 && let Ok(Some(e)) = self.document.query_selector(".apmod")
             {
@@ -1222,6 +1318,7 @@ mod browser {
             self.render_power();
             self.render_skills();
             self.render_secondary();
+            self.refresh_techniques();
             self.recompute();
             self.apply_deriv_col();
             self.apply_sec_col();
@@ -1494,6 +1591,15 @@ mod browser {
                     }
                     return;
                 }
+                if let Ok(Some(p)) = t.closest(".tpill[data-tech]") {
+                    e.click_technique(&p.get_attribute("data-tech").unwrap_or_default());
+                    return;
+                }
+                if let Ok(Some(h)) = t.closest("[data-camtog]") {
+                    let open = h.get_attribute("aria-expanded").as_deref() != Some("true");
+                    e.set_path_open(&h, open);
+                    return;
+                }
                 if let Ok(Some(b)) = t.closest("[data-specbtn]") {
                     let v = b.get_attribute("data-specbtn").unwrap_or_default();
                     if let Some((scope, key)) = v.split_once(':')
@@ -1516,6 +1622,18 @@ mod browser {
                     .unwrap_or_default();
                 if key_name == "Escape" && e.spec_for.borrow().is_some() {
                     e.close_spec(true);
+                    return;
+                }
+                // A pílula e o cabeçalho da Proeza também pelo teclado
+                // (melhoria: no site atual são só de mouse).
+                if (key_name == "Enter" || key_name == " ")
+                    && t.matches(".tpill[data-tech], [data-camtog]")
+                        .unwrap_or(false)
+                {
+                    ev.prevent_default();
+                    if let Some(h) = t.dyn_ref::<HtmlElement>() {
+                        h.click();
+                    }
                     return;
                 }
                 let Ok(Some(span)) = t.closest(".dots") else {
@@ -1583,6 +1701,29 @@ mod browser {
                 };
                 set_free_secondary_name(&mut e.sheet.borrow_mut(), &key, &inp.value());
                 e.save();
+            });
+        }
+
+        // "Expandir todos" / "Recolher todos" das Proezas.
+        if let Some(b) = ed.el("cam-all") {
+            let e = ed.clone();
+            let all_open = Rc::new(RefCell::new(false));
+            let button = b.clone();
+            listen(&b, "click", move |_| {
+                let open = !*all_open.borrow();
+                *all_open.borrow_mut() = open;
+                if let Ok(heads) = e.document.query_selector_all("#tecnicas [data-camtog]") {
+                    for i in 0..heads.length() {
+                        if let Some(h) = heads.item(i).and_then(|n| n.dyn_into::<Element>().ok()) {
+                            e.set_path_open(&h, open);
+                        }
+                    }
+                }
+                button.set_text_content(Some(if open {
+                    "Recolher todos"
+                } else {
+                    "Expandir todos"
+                }));
             });
         }
 

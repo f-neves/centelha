@@ -57,6 +57,7 @@ mod mutation;
 mod query;
 mod rows;
 mod session;
+mod table_rpc;
 mod transport;
 mod write;
 
@@ -70,7 +71,8 @@ pub use http::{Method, Request, Response, Transport};
 pub use mutation::{Count, Mutation, UpsertOptions, Written};
 pub use query::{Direction, PublicRelation, Relation, Select};
 pub use rows::{
-    Character, CharacterStatus, MemberRole, Migration, PartyMember, Profile, Table, TableMember,
+    Account, Attachment, Character, CharacterStatus, CharacterXp, Clock, MemberRole, Migration,
+    PartyMember, PlaySession, Profile, Table, TableCreature, TableMember, TableNote,
 };
 pub use session::{
     Auth, AuthError, AuthErrorKind, EXPIRY_MARGIN_MS, LoginLinkProblem, MemoryStorage, NoSession,
@@ -78,6 +80,10 @@ pub use session::{
     classify_login_link_error, has_expired, login_link_message, login_link_sent_message,
     login_link_url_error, parse_stored, parse_url_params, refresh_request,
     sign_in_with_otp_request, sign_out_request, storage_key, user_request,
+};
+pub use table_rpc::{
+    create_table_mutation, delete_account_mutation, delete_my_account_mutation,
+    join_table_mutation, list_accounts_mutation, regenerate_invite_code_mutation,
 };
 #[cfg(target_arch = "wasm32")]
 pub use transport::FetchTransport;

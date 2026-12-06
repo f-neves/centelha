@@ -1293,6 +1293,63 @@ async function checkSheetSkills(page, read) {
   return problems;
 }
 
+// As Proezas e as Técnicas: as pílulas (bloqueio por Centelha e por
+// pré-requisito), comprar e devolver pelo clique e pelo teclado, o XP, abrir
+// a Proeza, o "Expandir todos", as marcas do cartão que ficam depois da
+// compra e recarregar.
+async function checkSheetTechniques(page, read) {
+  const problems = [];
+  const sleep = (ms) => new Promise((ok) => setTimeout(ok, ms));
+  const counts = await page.eval("[document.querySelectorAll('#tecnicas .camgrupo').length, document.querySelectorAll('#tecnicas .cam').length, document.querySelectorAll('#tecnicas .tpill').length]");
+  if (counts[0] < 5 || counts[1] < 20 || counts[2] < 100) problems.push(`ficha, Proezas (grupos, Proezas, Técnicas): ${counts.join()}`);
+  const pill = (id) => page.eval(`(() => { const p = document.querySelector('.tpill[data-tech="${id}"]'); return { cls: p.className, title: p.getAttribute('title') || '', text: p.textContent.trim(), pressed: p.getAttribute('aria-pressed') }; })()`);
+  const refs = () => page.eval("document.querySelectorAll('#tecnicas .ref[data-ref]').length");
+  const refs0 = await refs();
+  if (!refs0) problems.push('ficha, as Técnicas sem nenhuma marca do cartão');
+  // Centelha 1.
+  if ((await page.eval("+document.querySelector('.dots[data-key=\"centelha\"]').getAttribute('aria-valuenow')")) !== 1) await click(page, '.dots[data-key="centelha"] .dot[data-d="1"]');
+  await sleep(50);
+  let gp = await pill('golpe-pesado'), qg = await pill('quebrar-guarda'), st = await pill('soco-trovejante');
+  if (gp.cls !== 'tpill' || gp.text.startsWith('🔒')) problems.push(`ficha, Golpe Pesado com Centelha 1: ${JSON.stringify(gp)}`);
+  if (!qg.cls.includes('locked') || !qg.title.includes('pré: Golpe Pesado')) problems.push(`ficha, Quebrar Guarda sem o pré-requisito: ${JSON.stringify(qg)}`);
+  if (!st.title.includes('Centelha 3')) problems.push(`ficha, Soco Trovejante com Centelha 1: ${JSON.stringify(st)}`);
+  // Abrir a Proeza (clique) e comprar.
+  await click(page, '[data-camtog="punho-de-ferro"] .chev');
+  const open = await page.eval("[document.querySelector('[data-camtog=\"punho-de-ferro\"]').getAttribute('aria-expanded'), document.querySelector('[data-camtog=\"punho-de-ferro\"]').nextElementSibling.style.display]");
+  if (open.join() !== 'true,block') problems.push(`ficha, abrir a Proeza: ${open.join()}`);
+  const s0 = await read();
+  await click(page, '.tpill[data-tech="golpe-pesado"]');
+  const s1 = await read();
+  gp = await pill('golpe-pesado'); qg = await pill('quebrar-guarda');
+  if (gp.cls !== 'tpill on' || gp.pressed !== 'true' || +s1.spent <= +s0.spent) problems.push(`ficha, comprar Golpe Pesado: ${JSON.stringify(gp)}, XP ${s0.spent} → ${s1.spent}`);
+  if (qg.cls !== 'tpill') problems.push(`ficha, Quebrar Guarda depois do pré-requisito: ${JSON.stringify(qg)}`);
+  // A bloqueada não responde; Enter compra.
+  await click(page, '.tpill[data-tech="soco-trovejante"]');
+  if ((await pill('soco-trovejante')).cls !== 'tpill locked') problems.push('ficha, a Técnica bloqueada respondeu ao clique');
+  await page.eval("document.querySelector('.tpill[data-tech=\"quebrar-guarda\"]').focus({ preventScroll: true })");
+  for (const type of ['keyDown', 'keyUp']) await page.send('Input.dispatchKeyEvent', { type, key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13 });
+  await sleep(50);
+  if ((await pill('quebrar-guarda')).cls !== 'tpill on') problems.push(`ficha, Enter na pílula: ${JSON.stringify(await pill('quebrar-guarda'))}`);
+  if ((await refs()) !== refs0) problems.push(`ficha, as marcas das Técnicas mudaram depois da compra: ${refs0} → ${await refs()}`);
+  // Expandir todos e recolher.
+  await click(page, '#cam-all');
+  const all = await page.eval("[document.getElementById('cam-all').textContent, [...document.querySelectorAll('#tecnicas .cam-body')].every((b) => b.style.display === 'block')]");
+  await click(page, '#cam-all');
+  const none = await page.eval("[document.getElementById('cam-all').textContent, [...document.querySelectorAll('#tecnicas .cam-body')].every((b) => b.style.display === 'none')]");
+  if (all.join() !== 'Recolher todos,true' || none.join() !== 'Expandir todos,true') problems.push(`ficha, Expandir todos: ${all.join()} / ${none.join()}`);
+  // Recarregar volta igual; devolver o pré-requisito deixa a outra inválida.
+  const before = { spent: (await read()).spent, gp: await pill('golpe-pesado'), qg: await pill('quebrar-guarda') };
+  await reloadAndWait(page);
+  await page.waitFor("document.querySelector('.tpill[data-tech=\"golpe-pesado\"]')?.classList.contains('on')", 10000).catch(() => {});
+  const after = { spent: (await read()).spent, gp: await pill('golpe-pesado'), qg: await pill('quebrar-guarda') };
+  if (JSON.stringify(before) !== JSON.stringify(after)) problems.push(`ficha, as Técnicas ao recarregar: antes ${JSON.stringify(before)}, depois ${JSON.stringify(after)}`);
+  await click(page, '[data-camtog="punho-de-ferro"] .chev');
+  await click(page, '.tpill[data-tech="golpe-pesado"]');
+  qg = await pill('quebrar-guarda');
+  if (qg.cls !== 'tpill on invalid' || !qg.title.includes('pré: Golpe Pesado')) problems.push(`ficha, devolver o pré-requisito: ${JSON.stringify(qg)}`);
+  return problems;
+}
+
 async function checkSheet(page) {
   const problems = [];
   if (!(await page.eval("!!document.getElementById('ficha-regras')"))) return problems;
@@ -1320,6 +1377,7 @@ async function checkSheet(page) {
   if (after.nome !== 'Kael' || after.race !== other || after.spent !== before.spent) problems.push(`ficha, ao recarregar: antes ${JSON.stringify({ ...before, stored: 0 })}, depois ${JSON.stringify({ ...after, stored: 0 })}`);
   problems.push(...(await checkSheetDots(page, read)));
   problems.push(...(await checkSheetSkills(page, read)));
+  problems.push(...(await checkSheetTechniques(page, read)));
   // Pelo link #p=: a ficha do link ganha da guardada.
   const link = await page.eval(`(() => {
     const s = JSON.parse(localStorage.getItem('centelha:ficha'));

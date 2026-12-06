@@ -170,6 +170,8 @@ pub struct Site {
     techniques: techniques::Techniques,
     /// Os catálogos da ficha, como vão para a página.
     sheet_data: Vec<(&'static str, String)>,
+    /// As Proezas e as Técnicas da ficha nova (`sheet_page::techniques_html`).
+    sheet_techniques: String,
     paths: paths_pages::Paths,
     /// O índice de referências (o cartão, a marcação e o `ref-index.json`).
     ref_targets: Vec<ref_index::RefTarget>,
@@ -226,6 +228,7 @@ impl Site {
             arts_rules,
             techniques: techniques::load(content_dir, &rules)?,
             sheet_data: sheet_page::load_data(content_dir)?,
+            sheet_techniques: sheet_page::techniques_html(content_dir, &rules)?,
             paths,
             ref_targets,
             diagrams,
@@ -334,7 +337,11 @@ impl Site {
         // A ficha (fatia 1): a casca, o XP, o Perfil e guardar. O `body`
         // ganha a classe `page-ficha`, como no site atual (o véu e a textura
         // vão para as folhas).
-        let (base, data) = (self.base.clone(), self.sheet_data.clone());
+        let (base, data, techniques) = (
+            self.base.clone(),
+            self.sheet_data.clone(),
+            self.sheet_techniques.clone(),
+        );
         let html = self.document(
             PageInfo {
                 path: "ficha".to_string(),
@@ -344,7 +351,7 @@ impl Site {
                 refs: true,
             },
             Some("Monte um personagem com XP ao vivo: atributos, habilidades, secundárias, Técnicas e Artes: tudo por bolinhas, com os derivados calculados."),
-            move || view! { <sheet_page::SheetPage base data/> }.into_any(),
+            move || view! { <sheet_page::SheetPage base data techniques/> }.into_any(),
         );
         pages.push(Page {
             path: "ficha/index.html".to_string(),
