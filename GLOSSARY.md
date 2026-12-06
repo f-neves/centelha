@@ -506,3 +506,22 @@ Os códigos do servidor (`over_email_send_rate_limit`, `otp_disabled` e afins) f
 | texto do erro do fluxo | `flow_error_text` | | |
 
 Os nomes seguem as palavras do banco: `sheet` nas funções `*_ficha`, `character` na tabela `personagem_xp` e nas escritas de `personagens`.
+
+## Tabelas e funções da mesa (acréscimo de 06/12, tarefa 045 do Backend)
+
+| Português | Inglês | Português | Inglês |
+|---|---|---|---|
+| XP do personagem (`personagem_xp`) | `CharacterXp` | anexo, handout (`arquivos`) | `Attachment` |
+| relógio da mesa | `Clock` | sessão do diário (não é a sessão do login) | `PlaySession` |
+| nota da mesa | `TableNote` | criatura da mesa | `TableCreature` |
+| conta (retorno do `admin_listar_contas`) | `Account` | criar mesa, entrar na mesa | `create_table`, `join_table` |
+| gerar código de convite novo | `regenerate_invite_code` | excluir a própria conta, excluir conta (admin) | `delete_my_account`, `delete_account` |
+| listar contas (admin) | `list_accounts` | filtro "diferente de" | `neq` |
+
+## Ficha, fatia 4 (acréscimo de 06/12, tarefa 026 do Frontend)
+
+| Português | Inglês | Português | Inglês |
+|---|---|---|---|
+| grade de Proezas escrita pelo gerador | `techniques_html` | pílula da Técnica | `technique_pill` (`pill_state`, `pill_inner`) |
+| estado das pílulas | `refresh_techniques` | comprar ou devolver pela pílula | `click_technique` |
+| abrir ou recolher a Proeza | `set_path_open` | grupo de Proezas por Atributo (classe do site atual) | `camgrupo` |

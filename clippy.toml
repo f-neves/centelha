@@ -14,3 +14,6 @@ allow-unwrap-in-tests = true
 allow-expect-in-tests = true
 allow-panic-in-tests = true
 allow-indexing-slicing-in-tests = true
+
+# Nomes de produto do Supabase, escritos assim na documentação (não são código).
+doc-valid-idents = ["PostgREST", "GoTrue", ".."]

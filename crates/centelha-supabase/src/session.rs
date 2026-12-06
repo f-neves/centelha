@@ -277,6 +277,10 @@ fn js_truthy(v: &Value) -> bool {
 }
 
 /// A sessão já passou da margem (`expires_at ? expires_at * 1000 - agora < 90 s : false`).
+#[expect(
+    clippy::cast_precision_loss,
+    reason = "o instante em milissegundos fica muito abaixo de 2^53, como o Date.now() do JavaScript, que já é f64"
+)]
 pub fn has_expired(session: &StoredSession, now_ms: i64) -> bool {
     let Some(v) = session.raw.get("expires_at").filter(|v| js_truthy(v)) else {
         return false;
@@ -285,6 +289,10 @@ pub fn has_expired(session: &StoredSession, now_ms: i64) -> bool {
 }
 
 /// O token de acesso ainda vale agora (`expires_at && expires_at * 1000 > agora`).
+#[expect(
+    clippy::cast_precision_loss,
+    reason = "o instante em milissegundos fica muito abaixo de 2^53, como o Date.now() do JavaScript, que já é f64"
+)]
 fn access_token_still_valid(session: &StoredSession, now_ms: i64) -> bool {
     session
         .raw
@@ -448,6 +456,10 @@ fn session_from_token_response(
                 session_not_found: false,
             });
         };
+        #[expect(
+            clippy::cast_precision_loss,
+            reason = "o instante em milissegundos fica muito abaixo de 2^53, como o Date.now() do JavaScript, que já é f64"
+        )]
         let at = js_round(now_ms as f64 / 1000.0) + expires_in;
         map.insert("expires_at".into(), number(at));
     }
@@ -458,6 +470,10 @@ fn js_round(x: f64) -> f64 {
     (x + 0.5).floor()
 }
 
+#[expect(
+    clippy::cast_possible_truncation,
+    reason = "só chega ao `as i64` o inteiro com módulo abaixo de 2^53: a conversão é exata"
+)]
 fn number(x: f64) -> Value {
     if x.fract() == 0.0 && x.abs() < 9_007_199_254_740_992.0 {
         Value::from(x as i64)
@@ -734,6 +750,10 @@ impl<S: SessionStorage> Auth<S> {
         ) else {
             return UrlOutcome::Failed("No session defined in URL".to_owned());
         };
+        #[expect(
+            clippy::cast_precision_loss,
+            reason = "o instante em milissegundos fica muito abaixo de 2^53, como o Date.now() do JavaScript, que já é f64"
+        )]
         let time_now = js_round(now_ms as f64 / 1000.0);
         let expires_in_n = parse_int(expires_in);
         let expires_at_n = get("expires_at").map_or(time_now + expires_in_n, |v| parse_int(v));

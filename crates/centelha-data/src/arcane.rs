@@ -142,10 +142,18 @@ impl<'de> Visitor<'de> for NodeVisitor {
         Ok(Node::Bool(v))
     }
 
+    #[expect(
+        clippy::cast_precision_loss,
+        reason = "o número do JSON vira f64 como o Number do JavaScript: acima de 2^53 a perda é a mesma de lá"
+    )]
     fn visit_i64<E: de::Error>(self, v: i64) -> Result<Node, E> {
         Ok(Node::Number(v as f64))
     }
 
+    #[expect(
+        clippy::cast_precision_loss,
+        reason = "o número do JSON vira f64 como o Number do JavaScript: acima de 2^53 a perda é a mesma de lá"
+    )]
     fn visit_u64<E: de::Error>(self, v: u64) -> Result<Node, E> {
         Ok(Node::Number(v as f64))
     }
@@ -327,52 +335,50 @@ pub(crate) fn typed(tree: &Node) -> Result<Typed, String> {
             });
         }
     }
-    let manifestation = match tree.get("improviso.manifestacao.numeros") {
-        None => None,
-        Some(_) => {
-            let p = "improviso.manifestacao.numeros";
-            let n = |k: &str| need_number(tree, &format!("{p}.{k}"));
-            let openings = tree
-                .list(&format!("{p}.aberturas"))
-                .ok_or("arcano.improviso.manifestacao.numeros.aberturas: esperava uma lista")?
-                .iter()
-                .map(|x| {
-                    x.as_number()
-                        .ok_or("arcano.improviso.manifestacao.numeros.aberturas: esperava números")
-                })
-                .collect::<Result<Vec<_>, _>>()?;
-            Some(ManifestationNumbers {
-                openings,
-                default_opening: n("aberturaPadrao")?,
-                min_slices: n("fatiasMinimo")?,
-                slices_per_level: n("fatiasPorNivel")?,
-                side_state: SideState {
-                    earth: n("estadoNoLado.terra")?,
-                    metal: n("estadoNoLado.metal")?,
-                    air: n("estadoNoLado.ar")?,
-                    mist: n("estadoNoLado.nevoa")?,
-                    default: n("estadoNoLado.padrao")?,
-                },
-                min_base_height: n("alturaMinimaBase")?,
+    let manifestation = if tree.get("improviso.manifestacao.numeros").is_none() {
+        None
+    } else {
+        let p = "improviso.manifestacao.numeros";
+        let n = |k: &str| need_number(tree, &format!("{p}.{k}"));
+        let openings = tree
+            .list(&format!("{p}.aberturas"))
+            .ok_or("arcano.improviso.manifestacao.numeros.aberturas: esperava uma lista")?
+            .iter()
+            .map(|x| {
+                x.as_number()
+                    .ok_or("arcano.improviso.manifestacao.numeros.aberturas: esperava números")
             })
-        }
+            .collect::<Result<Vec<_>, _>>()?;
+        Some(ManifestationNumbers {
+            openings,
+            default_opening: n("aberturaPadrao")?,
+            min_slices: n("fatiasMinimo")?,
+            slices_per_level: n("fatiasPorNivel")?,
+            side_state: SideState {
+                earth: n("estadoNoLado.terra")?,
+                metal: n("estadoNoLado.metal")?,
+                air: n("estadoNoLado.ar")?,
+                mist: n("estadoNoLado.nevoa")?,
+                default: n("estadoNoLado.padrao")?,
+            },
+            min_base_height: n("alturaMinimaBase")?,
+        })
     };
-    let detour = match tree.get("tempoDaArte.area.desvio.numeros") {
-        None => None,
-        Some(_) => {
-            let p = "tempoDaArte.area.desvio.numeros";
-            let n = |k: &str| need_number(tree, &format!("{p}.{k}"));
-            Some(DetourNumbers {
-                ticks_per_meter: n("ticksPorMetro")?,
-                min_meters: n("metrosMinimo")?,
-                base_difficulty: n("difBase")?,
-                difficulty_per_meter: n("difPorMetro")?,
-                no_damage_factor: n("fatorDanoNenhum")?,
-                identified_bonus: n("bonusIdentificou")?,
-                identified_margin_bonus: n("bonusIdentificouMargem")?,
-                half_fraction: n("fracaoMetade")?,
-            })
-        }
+    let detour = if tree.get("tempoDaArte.area.desvio.numeros").is_none() {
+        None
+    } else {
+        let p = "tempoDaArte.area.desvio.numeros";
+        let n = |k: &str| need_number(tree, &format!("{p}.{k}"));
+        Some(DetourNumbers {
+            ticks_per_meter: n("ticksPorMetro")?,
+            min_meters: n("metrosMinimo")?,
+            base_difficulty: n("difBase")?,
+            difficulty_per_meter: n("difPorMetro")?,
+            no_damage_factor: n("fatorDanoNenhum")?,
+            identified_bonus: n("bonusIdentificou")?,
+            identified_margin_bonus: n("bonusIdentificouMargem")?,
+            half_fraction: n("fracaoMetade")?,
+        })
     };
     Ok(Typed {
         improvisation_cost,
@@ -442,6 +448,6 @@ mod tests {
         assert_eq!(t.elemental_source_discount, None);
         assert_eq!(t.elemental_special_extra, None);
         assert_eq!(t.elemental_special_cap, None);
-        assert!(t.stretch_table.is_empty());
+        assert_eq!(t.stretch_table, []);
     }
 }
