@@ -7,6 +7,7 @@ use centelha_data::rules::PgrRow;
 use centelha_data::{Rules, Weapon};
 use serde_json::Value;
 
+use super::equip::Catalog;
 use super::value as jv;
 use crate::timeline::{self, Anatomy, AnatomyInput, TimeClass, TimeSystem};
 
@@ -24,11 +25,41 @@ fn text<'a>(w: &'a Value, k: &str) -> Option<&'a str> {
 /// `nome`, `ticks` e `classe`), pela régua do P/G/R, com a linha do livro por
 /// cima quando houver. A linha do livro vale pela arma citada com a mesma
 /// Velocidade; senão, pela única Velocidade do grupo da classe.
+pub fn sheet_anatomy(rules: &Rules, weapons: &[Weapon], w: &Value) -> Anatomy {
+    anatomy_with(rules, w, |name, ticks, explicit| {
+        timeline::time_class(weapons, name, ticks, explicit)
+    })
+}
+
+/// [`sheet_anatomy`] com a classe de tempo lida do `Catalog` achatado da ficha,
+/// sem as armas tipadas (o mesmo resultado, a mesma regra de casar por id ou
+/// por nome).
+pub fn sheet_anatomy_from_catalog(rules: &Rules, catalog: &Catalog, w: &Value) -> Anatomy {
+    anatomy_with(rules, w, |name, ticks, explicit| {
+        timeline::time_class_with(explicit, catalog_class(catalog, name), ticks)
+    })
+}
+
+/// A classe da arma do catálogo achatado, pelo id ou pelo nome: `leve` quando a
+/// arma não diz a classe, e `None` quando ela não está no catálogo.
+pub(super) fn catalog_class(catalog: &Catalog, id_or_name: Option<&str>) -> Option<TimeClass> {
+    let weapon = catalog.weapon_by_id_or_name(id_or_name?)?;
+    Some(
+        text(weapon, "classe")
+            .and_then(TimeClass::from_id)
+            .unwrap_or(TimeClass::Light),
+    )
+}
+
 #[expect(
     clippy::float_cmp,
     reason = "repete o `===` ou `!==` do TypeScript sobre números do JavaScript"
 )]
-pub fn sheet_anatomy(rules: &Rules, weapons: &[Weapon], w: &Value) -> Anatomy {
+pub(super) fn anatomy_with(
+    rules: &Rules,
+    w: &Value,
+    class_of: impl Fn(Option<&str>, Option<f64>, Option<&str>) -> TimeClass,
+) -> Anatomy {
     let ticks = w
         .get("ticks")
         .filter(|x| !x.is_null())
@@ -36,7 +67,7 @@ pub fn sheet_anatomy(rules: &Rules, weapons: &[Weapon], w: &Value) -> Anatomy {
     let speed = ticks.unwrap_or(5.0);
     let id = text(w, "id").filter(|s| !s.is_empty());
     let name_or_id = id.or_else(|| text(w, "nome"));
-    let class = timeline::time_class(weapons, name_or_id, ticks, text(w, "classe"));
+    let class = class_of(name_or_id, ticks, text(w, "classe"));
     let mut a = timeline::anatomy(
         rules,
         &AnatomyInput {
@@ -125,16 +156,28 @@ pub fn extra_lines(rules: &Rules, extras: &Value, w: &Value) -> Vec<ExtraLine> {
 /// `tetoDaRajada` pela classe de tempo da arma da ficha: quantos golpes a
 /// rajada dá.
 pub fn sheet_flurry_cap(rules: &Rules, weapons: &[Weapon], w: &Value) -> f64 {
+    flurry_cap_with(rules, w, |name, ticks, explicit| {
+        timeline::time_class(weapons, name, ticks, explicit)
+    })
+}
+
+/// [`sheet_flurry_cap`] com a classe de tempo lida do `Catalog` achatado.
+pub fn sheet_flurry_cap_from_catalog(rules: &Rules, catalog: &Catalog, w: &Value) -> f64 {
+    flurry_cap_with(rules, w, |name, ticks, explicit| {
+        timeline::time_class_with(explicit, catalog_class(catalog, name), ticks)
+    })
+}
+
+pub(super) fn flurry_cap_with(
+    rules: &Rules,
+    w: &Value,
+    class_of: impl Fn(Option<&str>, Option<f64>, Option<&str>) -> TimeClass,
+) -> f64 {
     let ticks = w
         .get("ticks")
         .filter(|x| !x.is_null())
         .map(|x| jv::to_number(Some(x)));
     let id = text(w, "id").filter(|s| !s.is_empty());
-    let class = timeline::time_class(
-        weapons,
-        id.or_else(|| text(w, "nome")),
-        ticks,
-        text(w, "classe"),
-    );
+    let class = class_of(id.or_else(|| text(w, "nome")), ticks, text(w, "classe"));
     timeline::flurry_cap(rules, class)
 }
