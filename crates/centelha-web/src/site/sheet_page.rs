@@ -10,6 +10,7 @@
 //! Exportar, Importar, Resetar e de guardar. As bolinhas e o resto das seções
 //! entram nas próximas fatias.
 
+use std::fmt::Write as _;
 use std::path::Path;
 
 use leptos::prelude::*;
@@ -88,10 +89,6 @@ const RULES_ID: &str = "ficha-regras";
 /// gasta antes, no "uma vez por bloco" do `<main>`, os termos que aparecem
 /// nesses nomes (Vigor, Defesa...), e aqui eles ficam marcados no texto das
 /// Técnicas (61 marcas contra 44 na ficha nova).
-#[expect(
-    clippy::format_collect,
-    reason = "monta o HTML dos grupos em poucas linhas; a troca por fold com write! não muda a saída e só alonga o código"
-)]
 pub fn techniques_html(
     content_dir: &Path,
     rules: &centelha_data::Rules,
@@ -152,18 +149,20 @@ pub fn techniques_html(
     Ok(groups
         .iter()
         .filter(|(_, ids)| !ids.is_empty())
-        .map(|(name, ids)| {
+        .fold(String::new(), |mut out, (name, ids)| {
             // `col3`: três fatias seguidas de ceil(n/3).
             let n = ids.len().div_ceil(3);
-            let cols: String = ids
+            let cols = ids
                 .chunks(n.max(1))
                 .chain(std::iter::repeat_n(&[][..], 3))
                 .take(3)
-                .map(|c| format!("<div>{}</div>", c.iter().map(|p| card(p)).collect::<String>()))
-                .collect();
-            format!("<section class=\"camgrupo\"><h3>{name}</h3><div class=\"cols3\">{cols}</div></section>")
-        })
-        .collect())
+                .fold(String::new(), |mut cols, c| {
+                    let _ = write!(cols, "<div>{}</div>", c.iter().map(|p| card(p)).collect::<String>());
+                    cols
+                });
+            let _ = write!(out, "<section class=\"camgrupo\"><h3>{name}</h3><div class=\"cols3\">{cols}</div></section>");
+            out
+        }))
 }
 
 /// A pílula de uma Técnica no estado dado (`renderCaminhos`): a classe, o

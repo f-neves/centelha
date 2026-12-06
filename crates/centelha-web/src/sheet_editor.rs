@@ -499,10 +499,6 @@ mod browser {
         }
 
         /// O seletor e a linha da Raça (`renderRaca`).
-        #[expect(
-            clippy::format_collect,
-            reason = "o HTML da ficha é montado com map e collect, como no script do site atual; a troca por fold não muda a saída e só alonga o código"
-        )]
         fn render_race(&self) {
             let sheet = self.sheet.borrow();
             let current = sheet
@@ -516,10 +512,10 @@ mod browser {
                 .and_then(|e| e.dyn_into::<HtmlSelectElement>().ok())
             {
                 if sel.length() == 0 {
-                    let options: String = races
-                        .ancestries()
-                        .map(|r| format!("<option value=\"{}\">{}</option>", r.id, r.name))
-                        .collect();
+                    let options: String = races.ancestries().fold(String::new(), |mut out, r| {
+                        let _ = write!(out, "<option value=\"{}\">{}</option>", r.id, r.name);
+                        out
+                    });
                     sel.set_inner_html(&options);
                 }
                 sel.set_value(&current);
@@ -644,15 +640,11 @@ mod browser {
 
         /// `renderAttrs`: três colunas (Físicos, Sociais, Mentais), cada
         /// Atributo com as bolinhas de 1 a 7 e o botão de rolar.
-        #[expect(
-            clippy::format_collect,
-            reason = "o HTML da ficha é montado com map e collect, como no script do site atual; a troca por fold não muda a saída e só alonga o código"
-        )]
         fn render_attrs(&self) {
             let sheet = self.sheet.borrow();
-            let html: String = [("fisico", "Físicos"), ("social", "Sociais"), ("mental", "Mentais")]
+            let html = [("fisico", "Físicos"), ("social", "Sociais"), ("mental", "Mentais")]
                 .iter()
-                .map(|(group, title)| {
+                .fold(String::new(), |mut out, (group, title)| {
                     let rows: String = self
                         .lists
                         .attributes
@@ -669,9 +661,9 @@ mod browser {
                             )
                         })
                         .collect();
-                    format!("<div><h3>{title}</h3>{rows}</div>")
-                })
-                .collect();
+                    let _ = write!(out, "<div><h3>{title}</h3>{rows}</div>");
+                    out
+                });
             if let Some(e) = self.el("attrs") {
                 e.set_inner_html(&html);
             }
@@ -1558,10 +1550,6 @@ mod browser {
         /// `renderArtes`: as Artes em três colunas, cada uma com as bolinhas
         /// (teto pela Centelha) e os níveis alcançados impressos embaixo;
         /// depois os Efeitos.
-        #[expect(
-            clippy::format_collect,
-            reason = "o HTML da ficha é montado com map e collect, como no script do site atual; a troca por fold não muda a saída e só alonga o código"
-        )]
         fn render_arts(&self) {
             {
                 let sheet = self.sheet.borrow();
@@ -1572,17 +1560,16 @@ mod browser {
                     let print = if lines.is_empty() {
                         String::new()
                     } else {
-                        let l: String = lines
-                            .iter()
-                            .map(|l| {
-                                format!(
-                                    "<div class=\"fxline hi\">{} \u{b7} <b>{}</b>: {}</div>",
-                                    num(l.level),
-                                    l.name,
-                                    l.effect
-                                )
-                            })
-                            .collect();
+                        let l = lines.iter().fold(String::new(), |mut out, l| {
+                            let _ = write!(
+                                out,
+                                "<div class=\"fxline hi\">{} \u{b7} <b>{}</b>: {}</div>",
+                                num(l.level),
+                                l.name,
+                                l.effect
+                            );
+                            out
+                        });
                         format!("<div class=\"arte-print\">{l}</div>")
                     };
                     format!(
@@ -1595,12 +1582,11 @@ mod browser {
                 // `col3`: três fatias seguidas de ceil(n/3).
                 let n = arts.len().div_ceil(3);
                 let cut = |i: usize| (i * n).min(arts.len());
-                let html: String = (0..3)
-                    .map(|i| {
-                        let col: String = arts[cut(i)..cut(i + 1)].iter().map(card).collect();
-                        format!("<div>{col}</div>")
-                    })
-                    .collect();
+                let html = (0..3).fold(String::new(), |mut out, i| {
+                    let col: String = arts[cut(i)..cut(i + 1)].iter().map(card).collect();
+                    let _ = write!(out, "<div>{col}</div>");
+                    out
+                });
                 if let Some(e) = self.el("artes") {
                     e.set_inner_html(&html);
                 }
@@ -1675,10 +1661,6 @@ mod browser {
 
         /// `corpoEfeitos`: a mensagem de lista vazia ou um grupo por Arte,
         /// cada um aberto ou recolhido, com os cartões.
-        #[expect(
-            clippy::format_collect,
-            reason = "o HTML da ficha é montado com map e collect, como no script do site atual; a troca por fold não muda a saída e só alonga o código"
-        )]
         fn effects_body_html(&self) -> String {
             let sheet = self.sheet.borrow();
             let only = *self.only_bought.borrow();
@@ -1694,10 +1676,7 @@ mod browser {
             let mut html = String::new();
             for (g, sum) in groups.iter().zip(summaries.iter()) {
                 let open = open_map.get(&g.art.id).copied().unwrap_or(all_open);
-                let cards: String = g
-                    .effects
-                    .iter()
-                    .map(|e| {
+                let cards = g.effects.iter().fold(String::new(), |mut out, e| {
                         let c = effect_card(&self.tables, &sheet, e, &g.art.id);
                         let also = if c.also_in.is_empty() {
                             String::new()
@@ -1718,7 +1697,8 @@ mod browser {
                                 }
                             })
                             .collect();
-                        format!(
+                        let _ = write!(
+                            out,
                             "<div class=\"ef-card{on}\" data-efbuy=\"{id}\" data-efkey=\"{art}:{id}\">\n      <div class=\"ef-c-top\">\n        <input type=\"checkbox\" data-efeito=\"{id}\"{checked} aria-label=\"{name}\" />\n        <span class=\"ef-c-nm\" data-efpop=\"{id}\">{name}</span>\n        <span class=\"ef-i-nv\" title=\"exige a Arte no nível {lvl}\">{lvl}</span>\n        <span class=\"ef-c-xp\">{xp} XP</span>\n      </div>\n      {also}\n      <div class=\"ef-c-tx\">{text}</div>\n      <div class=\"ef-c-par muted\">{params}</div>\n    </div>",
                             on = if c.bought { " on" } else { "" },
                             id = c.id,
@@ -1729,9 +1709,9 @@ mod browser {
                             xp = num(c.xp),
                             text = c.text,
                             params = params.join(" \u{b7} ")
-                        )
-                    })
-                    .collect();
+                        );
+                        out
+                    });
                 let _ = write!(
                     html,
                     "<div class=\"ef-g\">\n        <button type=\"button\" class=\"ef-g-head\" data-eftog=\"{id}\" aria-expanded=\"{open}\">\n          <span class=\"chev\">{chev}</span><span class=\"ef-g-nm\">{name}</span>\n          <span class=\"ef-g-conta\">{count}</span>\n        </button>\n        <div class=\"ef-esp-list\" style=\"display:{display}\">{cards}</div>\n      </div>",
@@ -1764,28 +1744,22 @@ mod browser {
         }
 
         /// O conteúdo do cartão (`conteudoArtePop` e `conteudoEfeitoPop`).
-        #[expect(
-            clippy::format_collect,
-            reason = "o HTML da ficha é montado com map e collect, como no script do site atual; a troca por fold não muda a saída e só alonga o código"
-        )]
         fn pop_html(&self, key: &str) -> Option<String> {
             let sheet = self.sheet.borrow();
             if let Some(id) = key.strip_prefix("arte:") {
                 let a = self.tables.arts().iter().find(|a| a.id == id)?;
                 let p = art_popup(&sheet, a);
-                let lines: String = p
-                    .lines
-                    .iter()
-                    .map(|l| {
-                        format!(
-                            "<div class=\"fxline{}\">{} \u{b7} <b>{}</b>: {}</div>",
-                            if l.reached { " hi" } else { "" },
-                            num(l.level),
-                            l.name,
-                            l.effect
-                        )
-                    })
-                    .collect();
+                let lines = p.lines.iter().fold(String::new(), |mut out, l| {
+                    let _ = write!(
+                        out,
+                        "<div class=\"fxline{}\">{} \u{b7} <b>{}</b>: {}</div>",
+                        if l.reached { " hi" } else { "" },
+                        num(l.level),
+                        l.name,
+                        l.effect
+                    );
+                    out
+                });
                 return Some(format!(
                     "<span class=\"ficha-pop-tit\">{}<small>{}</small></span>{lines}",
                     p.title, p.level_label
@@ -1794,31 +1768,27 @@ mod browser {
             let id = key.strip_prefix("efeito:")?;
             let e = self.tables.effects().iter().find(|e| e.id == id)?;
             let p = effect_popup(&self.tables, &sheet, e);
-            let flavors: String = p
-                .flavors
-                .iter()
-                .map(|f| {
-                    format!(
-                        "<div class=\"ef-pop-sab\"><b>{}:</b> {}</div>",
-                        f.art, f.text
-                    )
-                })
-                .collect();
-            let params: String = p
-                .parameters
-                .iter()
-                .map(|q| {
-                    // o `${valorPar(...)}` da fonte: sem valor escreve "undefined"
-                    format!(
-                        "<div class=\"ef-pop-p\"><b>{}:</b> {}{}</div>",
-                        Self::param_label(&q.name, q.form),
-                        q.value.as_deref().unwrap_or("undefined"),
-                        q.note
-                            .as_deref()
-                            .map_or_default(|n| format!("<small>{n}</small>"))
-                    )
-                })
-                .collect();
+            let flavors = p.flavors.iter().fold(String::new(), |mut out, f| {
+                let _ = write!(
+                    out,
+                    "<div class=\"ef-pop-sab\"><b>{}:</b> {}</div>",
+                    f.art, f.text
+                );
+                out
+            });
+            let params = p.parameters.iter().fold(String::new(), |mut out, q| {
+                // o `${valorPar(...)}` da fonte: sem valor escreve "undefined"
+                let _ = write!(
+                    out,
+                    "<div class=\"ef-pop-p\"><b>{}:</b> {}{}</div>",
+                    Self::param_label(&q.name, q.form),
+                    q.value.as_deref().unwrap_or("undefined"),
+                    q.note
+                        .as_deref()
+                        .map_or_default(|n| format!("<small>{n}</small>"))
+                );
+                out
+            });
             let notes = p
                 .notes
                 .map_or_default(|n| format!("<div class=\"ef-pop-nota muted\">{n}</div>"));
@@ -2063,26 +2033,23 @@ mod browser {
     /// Atributo na ficha (arquivo ou `#p=`), e um texto que não é número fica
     /// abaixo do piso e abre o aviso. Diferença de propósito: o site atual o
     /// escreve cru (`x.de`), e um texto com HTML vira elemento na página.
-    #[expect(
-        clippy::format_collect,
-        reason = "o HTML da ficha é montado com map e collect, como no script do site atual; a troca por fold não muda a saída e só alonga o código"
-    )]
     fn floor_notice(document: &Document, raised: &[(String, String, f64)]) {
         let Ok(dlg) = document.create_element("dialog") else {
             return;
         };
         dlg.set_class_name("ui-dlg ui-dlg-painel");
-        let items: String = raised
+        let items = raised
             .iter()
-            .map(|(name, from, to)| {
-                format!(
+            .fold(String::new(), |mut out, (name, from, to)| {
+                let _ = write!(
+                    out,
                     "<li><strong>{}</strong>: {} \u{2192} {}</li>",
                     escape(name),
                     escape(from),
                     num(*to)
-                )
-            })
-            .collect();
+                );
+                out
+            });
         dlg.set_inner_html(&format!(
             "<div class=\"ui-dlg-form\"><div class=\"ui-dlg-head\"><h2 class=\"ui-dlg-tit\">A sua raça passou a dar estes pontos de graça</h2><button type=\"button\" class=\"ui-dlg-x\" aria-label=\"Fechar\">✕</button></div><div class=\"ui-dlg-corpo\"><p>O <code>+1</code> racial deixou de ser só teto e passou a ser também <strong>piso</strong>: o Atributo que a sua raça bonifica <strong>começa em 2</strong>, e você não paga por esse ponto.</p><p>A sua ficha estava abaixo desse piso e subiu:</p><ul>{items}</ul><p class=\"muted\">O XP foi recalculado junto, e você deve ter sobrado com mais do que tinha. Nada mais mudou.</p></div></div>"
         ));

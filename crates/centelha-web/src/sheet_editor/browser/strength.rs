@@ -4,10 +4,10 @@
 //! Port de `renderBolsas`, `renderForca` e dos ouvintes de `#eq-bolsas` e de
 //! `#corpo-massa` em `src/lib/ficha-engine.ts`. Toda conta de regra é do motor
 //! (`centelha_engine::sheet`: as funções das bolsas, `set_body_mass`,
-//! `player_mass`, `sheet_numbers`, `movement`, `penalized_speed`,
-//! `throw_reserve`, `throw_range`, `throw_cap`, `overhead_lift`,
-//! `throw_table_weights`, `load_bands`, `load_speed_fraction`,
-//! `carried_load`, `current_load`, `weight_from_text`, `short_number`); aqui
+//! `player_mass`, os números de força em `strength_numbers`, a velocidade com
+//! carga em `speed_under_load`, `speed_table_weights`, `chart_min_weight`,
+//! `throw_range`, `throw_table_weights`, `load_bands`, `carried_load`,
+//! `current_load`, `weight_from_text`, `short_number`); aqui
 //! ficam o HTML, o desenho dos gráficos (a escala dos eixos e os pontos em
 //! pixels, copiados do site atual) e os eventos.
 
