@@ -20,14 +20,18 @@ pub struct Price {
 }
 
 /// Lê o valor inteiro e os campos tipados dele. Um erro nos campos diz o
-/// caminho dentro da peça (`arma.dado`, por exemplo).
+/// caminho dentro da peça (`arma.dado`, por exemplo; no `wasm32` sem o caminho).
 pub(crate) fn read_item<'de, D, T>(d: D) -> Result<(T, Value), D::Error>
 where
     D: Deserializer<'de>,
     T: DeserializeOwned,
 {
     let value = Value::deserialize(d)?;
+    #[cfg(not(target_arch = "wasm32"))]
     let fields: T = serde_path_to_error::deserialize(value.clone())
         .map_err(|e| de::Error::custom(format!("{}: {}", e.path(), e.inner())))?;
+    // no `wasm32` sem o caminho (o `serde_path_to_error` não entra no WebAssembly)
+    #[cfg(target_arch = "wasm32")]
+    let fields: T = serde_json::from_value(value.clone()).map_err(de::Error::custom)?;
     Ok((fields, value))
 }

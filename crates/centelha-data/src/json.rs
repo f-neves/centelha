@@ -4,13 +4,22 @@ use serde::de::DeserializeOwned;
 
 use crate::DataError;
 
-/// Lê um valor do texto do JSON. O erro diz o caminho dentro do JSON.
+/// Lê um valor do texto do JSON. O erro diz o caminho dentro do JSON (no
+/// `wasm32` o caminho vem vazio: o `serde_path_to_error` não entra no
+/// WebAssembly, e o motivo é o mesmo texto do `serde_json`).
 pub(crate) fn parse<T: DeserializeOwned>(json: &str) -> Result<T, DataError> {
     let mut de = serde_json::Deserializer::from_str(json);
+    #[cfg(not(target_arch = "wasm32"))]
     let value: T = serde_path_to_error::deserialize(&mut de).map_err(|e| DataError::Json {
         file: None,
         path: e.path().to_string(),
         reason: e.inner().to_string(),
+    })?;
+    #[cfg(target_arch = "wasm32")]
+    let value: T = T::deserialize(&mut de).map_err(|e| DataError::Json {
+        file: None,
+        path: String::new(),
+        reason: e.to_string(),
     })?;
     de.end().map_err(|e| DataError::Json {
         file: None,

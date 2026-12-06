@@ -10,6 +10,11 @@ publish.workspace = true
 serde = { version = "1.0.229", features = ["derive"] }
 # preserve_order: o envelope da peça guarda as chaves na ordem do arquivo (ADR 0004)
 serde_json = { version = "1.0.154", features = ["float_roundtrip", "preserve_order"] }
+
+# O caminho do erro de leitura só serve no nativo (a ferramenta de build e os testes). No
+# navegador os dados vêm do próprio site, já validados, e a biblioteca custa uns 35 KB
+# de gzip no WebAssembly da ficha.
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 serde_path_to_error = "0.1.20"
 
 [lints]
