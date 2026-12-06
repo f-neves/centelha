@@ -66,6 +66,20 @@ export async function buildPostgrestReadCases({ postgrest }) {
   add('site:membros', { table: 'mesa_membros', columns: 'papel, user_id', chain: [['eq', 'mesa_id', MID]] });
   add('site:fichas-da-mesa', { table: 'personagens', columns: 'dono_id, vaga', chain: [['eq', 'mesa_id', MID]] });
   add('site:migracoes', { table: 'migracoes', columns: '*', chain: [['order', 'numero', { ascending: false }], ['limit', 5]] });
+  // as tabelas da mesa (B2): as colunas vêm do que o site pede, na ordem select, filtros, ordem, limite
+  add('tabelas:xp-do-personagem', { table: 'personagem_xp', columns: 'xp', chain: [['eq', 'personagem_id', MID], ['maybeSingle']] });
+  add('tabelas:arquivos-da-mesa', { table: 'arquivos', columns: '*', chain: [['eq', 'mesa_id', MID], ['eq', 'bucket', 'mesa'], ['order', 'criado_em', { ascending: false }]] });
+  add('tabelas:arquivos-que-nao-sao-mapas', { table: 'arquivos', columns: 'visivel_jogadores', chain: [['eq', 'mesa_id', MID], ['eq', 'bucket', 'mesa'], ['neq', 'categoria', 'mapa']] });
+  add('tabelas:arquivos-do-personagem', { table: 'arquivos', columns: '*', chain: [['eq', 'personagem_id', MID], ['order', 'criado_em', { ascending: false }]] });
+  add('tabelas:relogios', { table: 'mesa_relogios', columns: '*', chain: [['eq', 'mesa_id', MID], ['order', 'ordem']] });
+  add('tabelas:sessoes', { table: 'mesa_sessoes', columns: '*', chain: [['eq', 'mesa_id', MID], ['order', 'numero', { ascending: false }]] });
+  add('tabelas:ultima-sessao', { table: 'mesa_sessoes', columns: 'numero', chain: [['eq', 'mesa_id', MID], ['order', 'numero', { ascending: false }], ['limit', 1]] });
+  add('tabelas:notas', { table: 'mesa_notas', columns: 'id, titulo, corpo, visivel_jogadores', chain: [['eq', 'mesa_id', MID], ['order', 'ordem']] });
+  add('tabelas:criaturas', { table: 'mesa_criaturas', columns: '*', chain: [['eq', 'mesa_id', MID], ['order', 'ordem']] });
+  add('tabelas:criaturas-ja-na-mesa', { table: 'mesa_criaturas', columns: 'monstro_id', chain: [['eq', 'mesa_id', MID], ['in', 'monstro_id', ['goblin', 'orc, o grande']]] });
+  add('tabelas:contagem-de-criaturas', { table: 'mesa_criaturas', columns: '*', options: { count: 'exact', head: true }, chain: [['eq', 'mesa_id', MID]] });
+  add('tabelas:neq-e-eq', { table: 'arquivos', columns: 'id', chain: [['neq', 'categoria', 'mapa'], ['eq', 'mesa_id', MID]] });
+  add('tabelas:neq-com-texto', { table: 'arquivos', columns: 'id', chain: [['neq', 'nome', 'a b&c=d#e']] });
   // formas a mais
   add('forma:sem-colunas', { table: 'mesas', columns: undefined, chain: [] });
   add('forma:colunas-com-espaco', { table: 'mesas', columns: ' id , nome , "a b" ', chain: [] });
