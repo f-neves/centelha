@@ -1430,7 +1430,9 @@ async function checkSheetTechniques(page, read) {
   if (!refs0) problems.push('ficha, as Técnicas sem nenhuma marca do cartão');
   // Centelha 1.
   if ((await page.eval("+document.querySelector('.dots[data-key=\"centelha\"]').getAttribute('aria-valuenow')")) !== 1) await click(page, '.dots[data-key="centelha"] .dot[data-d="1"]');
-  await sleep(50);
+  // O redesenho da régua vem depois do clique (no build de depuração, às
+  // vezes depois de 50 ms): espera o valor, até 3 s, com o mesmo critério.
+  await page.waitFor("document.querySelector('.dots[data-key=\"centelha\"]').getAttribute('aria-valuenow') === '1'", 3000).catch(() => {});
   const spark = await page.eval("document.querySelector('.dots[data-key=\"centelha\"]').getAttribute('aria-valuenow')");
   if (spark !== '1') problems.push(`ficha, a Centelha não foi a 1 antes das Técnicas: ${spark}`);
   let gp = await pill('golpe-pesado'), qg = await pill('quebrar-guarda'), st = await pill('soco-trovejante');
@@ -1468,7 +1470,11 @@ async function checkSheetTechniques(page, read) {
   const after = { spent: (await read()).spent, gp: await pill('golpe-pesado'), qg: await pill('quebrar-guarda') };
   if (JSON.stringify(before) !== JSON.stringify(after)) problems.push(`ficha, as Técnicas ao recarregar: antes ${JSON.stringify(before)}, depois ${JSON.stringify(after)}`);
   await click(page, '[data-camtog="punho-de-ferro"] .chev');
-  await click(page, '.tpill[data-tech="golpe-pesado"]');
+  // A Proeza abre no redesenho seguinte: antes dele a pílula não tem caixa e
+  // o clique nela não acontece. Espera a Proeza aberta, até 3 s, e o clique
+  // que não acontece vira problema em vez de passar calado.
+  await page.waitFor("(() => { const t = document.querySelector('[data-camtog=\"punho-de-ferro\"]'); return t.getAttribute('aria-expanded') === 'true' && t.nextElementSibling.style.display === 'block'; })()", 3000).catch(() => {});
+  if (!(await click(page, '.tpill[data-tech="golpe-pesado"]'))) problems.push('ficha, devolver o pré-requisito: a pílula do Golpe Pesado sem caixa para o clique');
   // No build de depuração com quatro abas o redesenho pode vir depois da
   // leitura: espera a marca (o mesmo critério, só sem pressa).
   await page.waitFor("document.querySelector('.tpill[data-tech=\"quebrar-guarda\"]')?.classList.contains('invalid')", 3000).catch(() => {});
@@ -1658,8 +1664,15 @@ async function checkSheetArsenal(page, read) {
   const kf = await page.eval("document.activeElement?.querySelector('.eq-peca-nome')?.textContent");
   if (c[n0][0] !== 'Hoplon' || kf !== 'Hoplon' || (await stored())[n0] !== 'e:redondo') problems.push(`ficha, a ordem pelo teclado: ${JSON.stringify(c)}, foco ${kf}, guardado ${await stored()}`);
   // A ordem pelo arrasto: a espada (agora a segunda) volta para antes do escudo.
-  const from = await stableCenter(page, `#eq-arsenal .eq-peca:nth-of-type(${n0 + 2}) .eq-peca-nome`);
-  const to = await stableCenter(page, `#eq-arsenal .eq-peca:nth-of-type(${n0 + 1}) .eq-peca-nome`);
+  // O stableCenter rola até o elemento: medir o destino depois rolava a
+  // página de novo, e a origem medida antes podia ficar fora da espada (o
+  // arrasto nem começava). Rola uma vez, mede as duas sem rolar e só aperta
+  // quando o ponto da origem cai na espada (até 3 s).
+  await stableCenter(page, `#eq-arsenal .eq-peca:nth-of-type(${n0 + 2}) .eq-peca-nome`);
+  const centerNow = (s) => page.eval(`(() => { const r = document.querySelector('${s}').getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()`);
+  const from = await centerNow(`#eq-arsenal .eq-peca:nth-of-type(${n0 + 2}) .eq-peca-nome`);
+  const to = await centerNow(`#eq-arsenal .eq-peca:nth-of-type(${n0 + 1}) .eq-peca-nome`);
+  await page.waitFor(`document.elementFromPoint(${from.x}, ${from.y})?.closest('.eq-peca')?.querySelector('.eq-peca-nome')?.textContent === 'Espada Longa'`, 3000).catch(() => {});
   const mouse = (type, x, y) => page.send('Input.dispatchMouseEvent', { type, x, y, button: 'left', buttons: type === 'mouseReleased' ? 0 : 1, clickCount: 1 });
   await mouse('mousePressed', from.x, from.y);
   for (let i = 1; i <= 12; i++) { await mouse('mouseMoved', from.x + (to.x - from.x) * i / 12, from.y + (to.y - from.y) * i / 12); await sleep(30); }
@@ -1786,10 +1799,19 @@ async function checkSheetArmor(page, read) {
   const st = await stored();
   if (c[n0][0] !== '<b>Gib</b> & cia' || st[n0] !== 'c-:<b>Gib</b> & cia') problems.push(`ficha, a ordem das armaduras: ${JSON.stringify(c)}, ${st}`);
   // O Combate com a espada e o escudo.
+  // A peça nova entra no arsenal depois que o catálogo fecha: antes dela, o
+  // "último card" é o anterior, e a mão ia para a peça errada (no CI em
+  // depuração, "Conjunto em uso:  + Hoplon"). Espera a peça no fim, até 3 s.
+  const lastIs = (name) => page.waitFor(`document.querySelector('#eq-arsenal .eq-peca:last-of-type .eq-peca-nome')?.textContent === ${JSON.stringify(name)}`, 3000).catch(() => {});
   await add('[data-ars-add]', 'a:espada-longa');
+  await lastIs('Espada Longa');
   await click(page, '#eq-arsenal .eq-peca:last-of-type .eq-uso-op:nth-child(2)');
   await add('[data-ars-add]', 'e:redondo');
+  await lastIs('Hoplon');
   await click(page, '#eq-arsenal .eq-peca:last-of-type .eq-uso-op:nth-child(3)');
+  // O Combate se refaz depois do clique da mão: espera o conjunto em uso,
+  // até 3 s; o critério de baixo é o mesmo.
+  await page.waitFor("[...document.querySelectorAll('#combate .cmb')][0]?.textContent === 'Conjunto em uso: Espada Longa + Hoplon'", 3000).catch(() => {});
   const cb = await combat();
   if (cb[0] !== 'Conjunto em uso: Espada Longa + Hoplon' || !cb[1].startsWith('Ataque: Espada Longa') || !cb.some((l) => l.startsWith('Projétil rápido: você tem escudo hábil')) || !cb.some((l) => l.startsWith('Defesa por Bloqueio'))) problems.push(`ficha, o Combate com espada e escudo: ${JSON.stringify(cb)}`);
   // Excluir a personalizada: a confirmação da página; cancelar não tira.
@@ -2196,6 +2218,12 @@ async function checkSheetRefs(page) {
     const sel = `#${root} a.ref[data-ref="${id}"]`;
     const rect = await stableCenter(page, sel);
     if (!rect) { problems.push(`ficha, sem a marca ${sel}`); continue; }
+    // O cartão fecha em qualquer evento de rolagem da janela, e o do
+    // scrollIntoView do stableCenter chega um quadro depois (no build de
+    // depuração, às vezes depois do mouseover): o cartão abria e fechava na
+    // hora. Espera a rolagem assentar e o ponto cair na marca antes do hover.
+    await settleScroll(page);
+    await page.waitFor(`(() => { const a = document.querySelector('${sel.replace(/'/g, "\\'")}'); const h = document.elementFromPoint(${rect.x}, ${rect.y}); return !!a && (a === h || a.contains(h)); })()`, 3000).catch(() => {});
     await page.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: rect.x, y: rect.y });
     await page.waitFor("!!document.querySelector('.ref-pop')", 3000).catch(() => {});
     const pop = await page.eval("document.querySelector('.ref-pop')?.textContent ?? ''");
@@ -2294,11 +2322,17 @@ async function checkSheetDerived(page) {
   const rect = await stableCenter(page, sel);
   if (!rect) return [...problems, 'ficha, o balão dos Derivados: o primeiro valor não está à vista'];
   await settleScroll(page);
+  // O ponteiro sai antes para o canto: se ele já estava parado sobre esse
+  // ponto (o recarregar redesenha a página por baixo dele), mover para o
+  // mesmo lugar não gera mouseover, e o balão não tem por que abrir.
+  await page.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 1, y: 1 });
+  await page.waitFor(`(() => { const v = document.querySelector('${sel}'); const h = document.elementFromPoint(${rect.x}, ${rect.y}); return !!v && (v === h || v.contains(h)); })()`, 3000).catch(() => {});
   await page.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: rect.x, y: rect.y });
-  await sleep(150);
+  // Espera o balão à vista, até 3 s; o critério de baixo é o mesmo.
+  await page.waitFor("(() => { const c = document.querySelector('.calcpop'); return !!c && getComputedStyle(c).display === 'block'; })()", 3000).catch(() => {});
   const open = await page.eval(`(() => { const c = document.querySelector('.calcpop'); return c && [getComputedStyle(c).display, c.textContent === document.querySelector('${sel}').getAttribute('data-calc'), c.children.length, c.parentElement === document.body]; })()`);
   await page.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 1, y: 1 });
-  await sleep(150);
+  await page.waitFor("(() => { const c = document.querySelector('.calcpop'); return !!c && getComputedStyle(c).display === 'none'; })()", 3000).catch(() => {});
   const shut = await page.eval("(() => { const c = document.querySelector('.calcpop'); return c && getComputedStyle(c).display; })()");
   if (!open || open[0] !== 'block' || !open[1] || open[2] || !open[3] || shut !== 'none') problems.push(`ficha, o balão dos Derivados: aberto ${JSON.stringify(open)}, depois ${shut}`);
   await page.eval("(() => { localStorage.removeItem('centelha:ficha'); return true; })()");
