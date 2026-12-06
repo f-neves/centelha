@@ -31,6 +31,7 @@ mod browser {
     use std::fmt::Write as _;
     mod armor;
     mod arsenal;
+    mod strength;
 
     use std::cell::RefCell;
     use std::rc::Rc;
@@ -1364,6 +1365,7 @@ mod browser {
             self.render_xp();
             self.render_derived();
             self.render_combat();
+            self.render_strength();
             self.save();
         }
 
@@ -1435,6 +1437,7 @@ mod browser {
             self.render_backgrounds();
             self.render_arsenal();
             self.render_armor();
+            self.render_bags();
             self.recompute();
             self.apply_deriv_col();
             self.apply_sec_col();
@@ -2134,6 +2137,7 @@ mod browser {
         ed.render_all();
         arsenal::bind(&ed);
         armor::bind(&ed);
+        strength::bind(&ed);
         if !raised.is_empty() {
             floor_notice(&document, &raised);
         }
@@ -2155,6 +2159,9 @@ mod browser {
                         set_identity_field(&mut e.sheet.borrow_mut(), &field, &input.value());
                     if let Some(chosen) = changed {
                         *e.mass_chosen.borrow_mut() = chosen;
+                        if field == "peso" {
+                            e.render_strength();
+                        }
                     }
                     e.save();
                 });
