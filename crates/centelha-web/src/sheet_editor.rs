@@ -1140,7 +1140,7 @@ mod browser {
                 .sheet
                 .borrow()
                 .get("derivCol")
-                .is_some_and(|v| v.as_bool().unwrap_or(!v.is_null()));
+                .is_some_and(|v| js_truthy(Some(v)));
             if let Some(e) = self.el("derived") {
                 let _ = e.class_list().toggle_with_force("collapsed", collapsed);
             }
@@ -1534,9 +1534,7 @@ mod browser {
             listen(&b, "click", move |_| {
                 {
                     let mut sheet = e.sheet.borrow_mut();
-                    let collapsed = sheet
-                        .get("derivCol")
-                        .is_some_and(|v| v.as_bool().unwrap_or(!v.is_null()));
+                    let collapsed = sheet.get("derivCol").is_some_and(|v| js_truthy(Some(v)));
                     if let Some(o) = sheet.as_object_mut() {
                         o.insert("derivCol".to_owned(), Value::Bool(!collapsed));
                     }
@@ -1600,9 +1598,7 @@ mod browser {
                                 *col = Value::Object(Default::default());
                             }
                             if let Some(c) = col.as_object_mut() {
-                                let now = c
-                                    .get(&sec)
-                                    .is_some_and(|v| js_truthy(Some(v)));
+                                let now = c.get(&sec).is_some_and(|v| js_truthy(Some(v)));
                                 c.insert(sec.clone(), Value::Bool(!now));
                             }
                         }
