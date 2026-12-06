@@ -824,6 +824,10 @@ mod browser {
 
         /// O elemento do modal; na primeira vez nasce no `body` com os
         /// ouvintes (o clique dentro não sobe ao documento).
+        #[expect(
+            clippy::expect_used,
+            reason = "createElement(\"div\") só falha com nome de etiqueta inválido"
+        )]
         fn spec_pop_element(self: &Rc<Self>) -> HtmlElement {
             if let Some(p) = self.spec_pop.borrow().as_ref() {
                 return p.clone();

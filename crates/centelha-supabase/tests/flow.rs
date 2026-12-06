@@ -1,6 +1,12 @@
 //! O fluxo da ficha e o XP: as funções tipadas montam exatamente o pedido que o
 //! `postgrest-js` do site atual manda (cenários `fluxo:*` e `xp:definir` do
 //! tests/parity/postgrest-write.json), e o texto do erro é o do site. Sem rede.
+#![allow(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic,
+    reason = "arquivo de teste: a falha do teste é o aviso"
+)]
 
 use std::cell::RefCell;
 use std::future::Future;
