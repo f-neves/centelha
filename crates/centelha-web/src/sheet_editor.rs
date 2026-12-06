@@ -28,6 +28,7 @@ pub fn SheetEditor() -> impl IntoView {
 
 #[cfg(feature = "hydrate")]
 mod browser {
+    mod armor;
     mod arsenal;
 
     use std::cell::RefCell;
@@ -1333,6 +1334,7 @@ mod browser {
         fn recompute(&self) {
             self.render_xp();
             self.render_derived();
+            self.render_combat();
             self.save();
         }
 
@@ -1403,6 +1405,7 @@ mod browser {
             self.render_arts();
             self.render_backgrounds();
             self.render_arsenal();
+            self.render_armor();
             self.recompute();
             self.apply_deriv_col();
             self.apply_sec_col();
@@ -2083,6 +2086,7 @@ mod browser {
         let raised = ed.open(load());
         ed.render_all();
         arsenal::bind(&ed);
+        armor::bind(&ed);
         if !raised.is_empty() {
             floor_notice(&document, &raised);
         }

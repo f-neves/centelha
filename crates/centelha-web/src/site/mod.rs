@@ -102,6 +102,10 @@ const EQUIPMENT_ART: &[(&str, &[u8])] = &[
         "escudos.webp",
         include_bytes!("../../art/equipamento/escudos.webp"),
     ),
+    (
+        "armaduras.webp",
+        include_bytes!("../../art/equipamento/armaduras.webp"),
+    ),
 ];
 
 /// A fonte pré-carregada: a do texto corrido, que aparece na primeira tela.

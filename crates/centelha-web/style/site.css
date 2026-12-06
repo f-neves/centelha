@@ -1738,7 +1738,7 @@ html[data-theme='classico'][data-fundo="ficha"] body.page-ficha .sheet-frame {
   .ui-dlg.eq-catalogo .ui-dlg-soltas .eqp-nota { -webkit-line-clamp: 2; }
   /* A arte das armas e dos escudos: o `arte-equip.css` do site atual
      (gerado por `scripts/gen-arte-equip.mjs`), com as folhas em
-     `assets/equipamento/`. As armaduras entram com a fatia 8. */
+     `assets/equipamento/`. */
   /* O quadro se vira sozinho com a largura que o card der. */
   .eq-arte { display: block; width: min(100%, var(--arte-w));
     aspect-ratio: var(--arte-ar); background-repeat: no-repeat; }
@@ -1781,6 +1781,16 @@ html[data-theme='classico'][data-fundo="ficha"] body.page-ficha .sheet-frame {
   .arte-besta-grande { background-image: url('equipamento/distancia.webp'); background-size: 400% 200%; background-position: 33.3333% 100%; }
   .arte-bumerangue { background-image: url('equipamento/distancia.webp'); background-size: 400% 200%; background-position: 66.6667% 100%; }
   .arte-rede { background-image: url('equipamento/distancia.webp'); background-size: 400% 200%; background-position: 100% 100%; }
+
+  /* Armaduras: 8 peças, grade 4×2, célula 448×672px */
+  .arte-gambeson { background-image: url('equipamento/armaduras.webp'); background-size: 400% 200%; background-position: 0% 0%; }
+  .arte-couro { background-image: url('equipamento/armaduras.webp'); background-size: 400% 200%; background-position: 33.3333% 0%; }
+  .arte-malha { background-image: url('equipamento/armaduras.webp'); background-size: 400% 200%; background-position: 66.6667% 0%; }
+  .arte-brigandina { background-image: url('equipamento/armaduras.webp'); background-size: 400% 200%; background-position: 100% 0%; }
+  .arte-lamelar { background-image: url('equipamento/armaduras.webp'); background-size: 400% 200%; background-position: 0% 100%; }
+  .arte-placa-transicao { background-image: url('equipamento/armaduras.webp'); background-size: 400% 200%; background-position: 33.3333% 100%; }
+  .arte-placa-municao { background-image: url('equipamento/armaduras.webp'); background-size: 400% 200%; background-position: 66.6667% 100%; }
+  .arte-placa-completa { background-image: url('equipamento/armaduras.webp'); background-size: 400% 200%; background-position: 100% 100%; }
 
   /* Escudos: 7 peças, grade 4×2, célula 512×512px */
   .arte-broquel { background-image: url('equipamento/escudos.webp'); background-size: 400% 200%; background-position: 0% 0%; }
