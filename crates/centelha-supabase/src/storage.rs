@@ -196,6 +196,13 @@ fn final_path(bucket: &str, path: &str) -> String {
     format!("{bucket}/{}", path.trim_start_matches('/'))
 }
 
+/// O byte como `%XX` (maiúsculas), no fim do texto.
+fn push_percent(out: &mut String, b: u8) {
+    use std::fmt::Write as _;
+    // escrever num `String` não falha
+    let _ = write!(out, "%{b:02X}");
+}
+
 /// `encodeURI` do JavaScript.
 pub fn encode_uri(s: &str) -> String {
     let mut out = String::with_capacity(s.len());
@@ -203,7 +210,7 @@ pub fn encode_uri(s: &str) -> String {
         if b.is_ascii_alphanumeric() || b"-_.!~*'();/?:@&=+$,#".contains(&b) {
             out.push(char::from(b));
         } else {
-            out.push_str(&format!("%{b:02X}"));
+            push_percent(&mut out, b);
         }
     }
     out
@@ -228,26 +235,23 @@ fn wire_path(path: &str) -> String {
     let segments: Vec<&str> = path.split('/').collect();
     let last = segments.len().saturating_sub(1);
     for (i, seg) in segments.iter().enumerate().skip(1) {
-        match dot_segment(seg) {
-            Some(up) => {
-                if up && !out.is_empty() {
-                    out.pop();
-                }
-                if i == last {
-                    out.push(String::new());
+        if let Some(up) = dot_segment(seg) {
+            if up && !out.is_empty() {
+                out.pop();
+            }
+            if i == last {
+                out.push(String::new());
+            }
+        } else {
+            let mut e = String::new();
+            for b in seg.bytes() {
+                if b <= 0x20 || b >= 0x7f || b"\"<>^`{}".contains(&b) {
+                    push_percent(&mut e, b);
+                } else {
+                    e.push(char::from(b));
                 }
             }
-            None => {
-                let mut e = String::new();
-                for b in seg.bytes() {
-                    if b <= 0x20 || b >= 0x7f || b"\"<>^`{}".contains(&b) {
-                        e.push_str(&format!("%{b:02X}"));
-                    } else {
-                        e.push(char::from(b));
-                    }
-                }
-                out.push(e);
-            }
+            out.push(e);
         }
     }
     format!("/{}", out.join("/"))
@@ -258,7 +262,7 @@ fn wire_query(query: &str) -> String {
     let mut e = String::new();
     for b in query.bytes() {
         if b <= 0x20 || b >= 0x7f || b"\"'<>".contains(&b) {
-            e.push_str(&format!("%{b:02X}"));
+            push_percent(&mut e, b);
         } else {
             e.push(char::from(b));
         }
