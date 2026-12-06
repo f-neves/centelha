@@ -104,7 +104,7 @@ mod browser {
         target.scroll_into_view_with_bool(true);
     }
 
-    pub fn start() {
+    pub(super) fn start() {
         let Some(window) = web_sys::window() else {
             return;
         };
@@ -162,5 +162,5 @@ mod browser {
 
 #[cfg(not(feature = "hydrate"))]
 mod browser {
-    pub fn start() {}
+    pub(super) fn start() {}
 }

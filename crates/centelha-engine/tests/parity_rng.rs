@@ -1,4 +1,10 @@
 //! Paridade do Mulberry32 com o TypeScript (tests/parity/mulberry32.json).
+#![allow(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic,
+    reason = "arquivo de teste: a falha do teste é o aviso"
+)]
 
 use std::path::Path;
 

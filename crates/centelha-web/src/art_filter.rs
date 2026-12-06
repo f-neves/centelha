@@ -48,7 +48,7 @@ mod browser {
         collect(document.query_selector_all("[data-fa=\"arte\"]"))
     }
 
-    pub fn start() {
+    pub(super) fn start() {
         let Some(document) = web_sys::window().and_then(|w| w.document()) else {
             return;
         };
@@ -128,5 +128,5 @@ mod browser {
 
 #[cfg(not(feature = "hydrate"))]
 mod browser {
-    pub fn start() {}
+    pub(super) fn start() {}
 }

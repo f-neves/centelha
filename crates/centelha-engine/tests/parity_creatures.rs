@@ -5,6 +5,12 @@
 //! chaves, `null` onde o TypeScript escreve `null`, chave ausente onde ele não
 //! escreve) e comparada folha por folha: número por `to_bits()` (o gerador
 //! grava -0 como o texto `"-0"`), texto e booleano por igualdade.
+#![allow(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic,
+    reason = "arquivo de teste: a falha do teste é o aviso"
+)]
 
 mod common;
 

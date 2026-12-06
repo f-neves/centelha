@@ -10,7 +10,7 @@
 
 /// Os nomes trocados, montados por partes para que este arquivo não seja ele
 /// mesmo um achado da varredura.
-pub const NAMES: &[&str] = &[concat!("Arqui", "teto"), concat!("Bestia", "rista")];
+pub(crate) const NAMES: &[&str] = &[concat!("Arqui", "teto"), concat!("Bestia", "rista")];
 
 /// O termo neutro que entra no lugar.
 const NEUTRAL: &str = "revisão";
@@ -91,7 +91,7 @@ fn line_key(line: &str) -> Option<&str> {
 
 /// Troca os nomes de um arquivo de texto. Devolve o texto novo e quantas
 /// trocas fez, ou erro com o lugar quando o nome aparece fora do previsto.
-pub fn neutralize(rel: &str, text: &str) -> Result<(String, usize), String> {
+pub(crate) fn neutralize(rel: &str, text: &str) -> Result<(String, usize), String> {
     let keys = allowed_keys(rel);
     let mut out = String::with_capacity(text.len());
     let mut count = 0;
@@ -109,7 +109,10 @@ pub fn neutralize(rel: &str, text: &str) -> Result<(String, usize), String> {
                  a troca não é feita às cegas (ADR 0005)"
             ));
         }
-        let value_start = line.find(':').expect("a linha tem chave") + 1;
+        let value_start = line
+            .find(':')
+            .ok_or_else(|| format!("{place}: linha sem chave"))?
+            + 1;
         let mut hits = Vec::new();
         for (start, end) in names {
             if start < value_start {

@@ -1,6 +1,12 @@
 //! Os ids antigos de `content/` conversam com o bestiário: cada id novo existe,
 //! e nenhum id antigo é o id de uma criatura de hoje (senão o link velho nunca
 //! seria desviado, e o id atual valeria por si).
+#![allow(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic,
+    reason = "arquivo de teste: a falha do teste é o aviso"
+)]
 
 use std::path::{Path, PathBuf};
 

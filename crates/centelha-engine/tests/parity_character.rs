@@ -6,6 +6,12 @@
 //! Cada caso traz o nome da função do TypeScript, os argumentos e a saída. O
 //! teste chama a função Rust do mesmo nome com os mesmos argumentos, escreve a
 //! saída na forma do TypeScript e compara folha por folha.
+#![allow(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic,
+    reason = "arquivo de teste: a falha do teste é o aviso"
+)]
 
 mod common;
 

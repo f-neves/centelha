@@ -92,7 +92,7 @@ mod browser {
     }
 
     /// Abre ou fecha a gaveta e diz ao botão do menu se ela está aberta.
-    pub fn set_drawer(open: bool) {
+    pub(super) fn set_drawer(open: bool) {
         let Some(document) = document() else { return };
         if let Some(body) = document.body() {
             let _ = body.class_list().toggle_with_force("drawer-open", open);
@@ -103,7 +103,7 @@ mod browser {
     }
 
     /// Esc fecha a gaveta (o ouvinte vive enquanto a página viver).
-    pub fn close_drawer_on_escape() {
+    pub(super) fn close_drawer_on_escape() {
         let handle = window_event_listener(leptos::ev::keydown, |e| {
             if e.key() == "Escape" {
                 set_drawer(false);
@@ -113,7 +113,7 @@ mod browser {
     }
 
     /// Recolhe ou expande a barra lateral e grava a escolha.
-    pub fn set_sidebar_collapsed(collapsed: bool) {
+    pub(super) fn set_sidebar_collapsed(collapsed: bool) {
         if let Some(root) = document().and_then(|d| d.document_element()) {
             let _ = root
                 .class_list()
@@ -128,7 +128,7 @@ mod browser {
 
 #[cfg(not(feature = "hydrate"))]
 mod browser {
-    pub fn set_drawer(_open: bool) {}
-    pub fn close_drawer_on_escape() {}
-    pub fn set_sidebar_collapsed(_collapsed: bool) {}
+    pub(super) fn set_drawer(_open: bool) {}
+    pub(super) fn close_drawer_on_escape() {}
+    pub(super) fn set_sidebar_collapsed(_collapsed: bool) {}
 }

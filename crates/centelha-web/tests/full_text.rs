@@ -6,6 +6,12 @@
 //! origem dizem, depois das mesmas trocas (diagramas, caminho base,
 //! pontuação). Na página inicial, confere numeral, título e resumo de cada
 //! capítulo, em ordem. Roda com os dois caminhos base (`/centelha/` e `/`).
+#![allow(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic,
+    reason = "arquivo de teste: a falha do teste é o aviso"
+)]
 
 use std::path::{Path, PathBuf};
 

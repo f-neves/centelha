@@ -21,7 +21,7 @@ mod browser {
     use wasm_bindgen::closure::Closure;
     use web_sys::{Document, HtmlElement, HtmlInputElement};
 
-    pub fn start() {
+    pub(super) fn start() {
         let Some(document) = web_sys::window().and_then(|w| w.document()) else {
             return;
         };
@@ -110,5 +110,5 @@ mod browser {
 
 #[cfg(not(feature = "hydrate"))]
 mod browser {
-    pub fn start() {}
+    pub(super) fn start() {}
 }

@@ -3,6 +3,12 @@
 //! elemento por extenso, a locomoção, as Habilidades de treino, o pool e o dano
 //! do ataque, a Justificativa, o `base` do poder natural e a nota da linha de
 //! PV, sobre os 326 cards e as 20 formas do `monsters.json` e sobre casos de borda.
+#![allow(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic,
+    reason = "arquivo de teste: a falha do teste é o aviso"
+)]
 
 mod common;
 

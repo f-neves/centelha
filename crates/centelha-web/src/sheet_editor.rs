@@ -824,6 +824,10 @@ mod browser {
 
         /// O elemento do modal; na primeira vez nasce no `body` com os
         /// ouvintes (o clique dentro não sobe ao documento).
+        #[expect(
+            clippy::expect_used,
+            reason = "createElement(\"div\") só falha com nome de etiqueta inválido"
+        )]
         fn spec_pop_element(self: &Rc<Self>) -> HtmlElement {
             if let Some(p) = self.spec_pop.borrow().as_ref() {
                 return p.clone();
@@ -1391,7 +1395,7 @@ mod browser {
         out
     }
 
-    pub fn start() {
+    pub(super) fn start() {
         let Some(window) = web_sys::window() else {
             return;
         };
@@ -1732,5 +1736,5 @@ mod browser {
 
 #[cfg(not(feature = "hydrate"))]
 mod browser {
-    pub fn start() {}
+    pub(super) fn start() {}
 }
