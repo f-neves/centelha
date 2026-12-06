@@ -552,3 +552,12 @@ Os nomes seguem as palavras do banco: `sheet` nas funções `*_ficha`, `characte
 | armazenamento do navegador (`localStorage`) | `BrowserStorage` | configuração da página (lida dos `<meta>`) | `page_config` |
 | agora, em milissegundos | `now_ms` | configuração quando há as duas variáveis | `Config::from_optional` |
 | os `<meta>` do Supabase no head | `supabase_meta` | variáveis e nomes dos `<meta>` | `SUPABASE_ENV_URL`, `SUPABASE_ENV_ANON`, `SUPABASE_META_URL`, `SUPABASE_META_ANON` |
+
+## Grupo no cliente (acréscimo de 06/12, tarefa 048 do Backend)
+
+| Português | Inglês | Português | Inglês |
+|---|---|---|---|
+| reivindicar (a ficha pela vaga) | `claim` (`claim_sheet`) | liberar (devolver a ficha para vaga) | `release` (`release_sheet`) |
+| criar vaga, gerar código novo da vaga | `create_slot`, `regenerate_slot_code` (aqui `slot` é a vaga do banco, não a mão da ficha) | atribuir ficha | `assign_sheet` |
+| gravar lances, XP inicial, revelar | `set_record_strikes`, `set_starting_xp`, `set_reveal` | papel do membro, tirar membro | `set_member_role` (`MemberRole::as_str`), `remove_member` |
+| apagar ficha | `delete_character` | | |

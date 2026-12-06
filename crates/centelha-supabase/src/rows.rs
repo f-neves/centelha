@@ -59,6 +59,16 @@ pub enum MemberRole {
     Player,
 }
 
+impl MemberRole {
+    /// O texto da coluna `papel` (`mestre` ou `jogador`).
+    pub fn as_str(self) -> &'static str {
+        match self {
+            MemberRole::GameMaster => "mestre",
+            MemberRole::Player => "jogador",
+        }
+    }
+}
+
 /// `mesa_membros`: quem está em qual mesa.
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 pub struct TableMember {
