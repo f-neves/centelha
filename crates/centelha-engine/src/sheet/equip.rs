@@ -64,6 +64,9 @@ pub struct Catalog {
     weapon_index: HashMap<String, usize>,
     armors: HashMap<String, Value>,
     shields: HashMap<String, Value>,
+    /// Os ids dos escudos na ordem do arquivo (`Object.values(ESCUDO)`); o id
+    /// repetido fica na posição do primeiro.
+    shield_order: Vec<String>,
     /// `BRUTO`: os envelopes como estão no JSON, por tipo e id.
     raw: [HashMap<String, Value>; 3],
 }
@@ -132,11 +135,14 @@ impl Catalog {
         );
         let (weapons_flat, weapon_index) = by_id(&w, flatten_catalog);
         let map = |l: &[Value], f: fn(&Value) -> Value| by_id(l, f).0.into_iter().collect();
+        let (shields_flat, _) = by_id(&s, flatten_catalog);
+        let shield_order = shields_flat.iter().map(|(id, _)| id.clone()).collect();
         Ok(Catalog {
             weapons: weapons_flat,
             weapon_index,
             armors: map(&a, flatten_catalog),
-            shields: map(&s, flatten_catalog),
+            shields: shields_flat.into_iter().collect(),
+            shield_order,
             raw: [
                 map(&w, Value::clone),
                 map(&s, Value::clone),
@@ -184,6 +190,19 @@ impl Catalog {
     /// A arma achatada pelo id (`ARMA[id]`).
     pub fn weapon(&self, id: &str) -> Option<&Value> {
         self.weapon_index.get(id).map(|&i| &self.weapons[i].1)
+    }
+
+    /// As armas achatadas na ordem do arquivo, cada uma com o id (`Object.entries(ARMA)`,
+    /// inclusive as só de criatura).
+    pub(crate) fn weapon_entries(&self) -> impl Iterator<Item = (&str, &Value)> {
+        self.weapons.iter().map(|(id, w)| (id.as_str(), w))
+    }
+
+    /// Os escudos achatados na ordem do arquivo, cada um com o id (`Object.entries(ESCUDO)`).
+    pub(crate) fn shield_entries(&self) -> impl Iterator<Item = (&str, &Value)> {
+        self.shield_order
+            .iter()
+            .filter_map(|id| self.shields.get(id).map(|s| (id.as_str(), s)))
     }
 
     /// A armadura achatada pelo id (`ARMADURA[id]`).
