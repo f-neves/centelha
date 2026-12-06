@@ -9,6 +9,7 @@
 //! valendo, e o sumário sai pronto.
 
 use std::collections::HashSet;
+use std::fmt::Write as _;
 
 use crate::toc::TocEntry;
 
@@ -111,7 +112,7 @@ pub fn add_ids(html: &str) -> (String, Vec<TocEntry>) {
         };
         out.push_str(&rest[..at + 3]);
         if !attrs.contains(" id=\"") {
-            out.push_str(&format!(" id=\"{id}\""));
+            let _ = write!(out, " id=\"{id}\"");
         }
         out.push_str(&rest[at + 3..open_end]);
         rest = &rest[open_end..];

@@ -334,7 +334,7 @@ mod tests {
     use super::*;
 
     fn w(list: &[&str]) -> Vec<String> {
-        list.iter().map(|s| s.to_string()).collect()
+        list.iter().map(ToString::to_string).collect()
     }
 
     fn v(words: &[&str], locs: &[f64], typed: &str) -> Verdict {
@@ -445,11 +445,11 @@ mod tests {
         let t = |s: &str| tokens(s);
         assert_eq!(t("  armadura  "), ["armadura"]);
         assert_eq!(t("arma armadura"), ["arma", "armadura"]);
-        assert!(t("\"").is_empty());
-        assert!(t("\"\" \"\"").is_empty());
-        assert!(t("!!! ???").is_empty());
-        assert!(t("").is_empty());
-        assert!(t("   ").is_empty());
+        assert_eq!(t("\""), Vec::<String>::new());
+        assert_eq!(t("\"\" \"\""), Vec::<String>::new());
+        assert_eq!(t("!!! ???"), Vec::<String>::new());
+        assert_eq!(t(""), Vec::<String>::new());
+        assert_eq!(t("   "), Vec::<String>::new());
         assert_eq!(
             t("\"defesa contra projéteis\""),
             ["defesa", "contra", "projéteis"]
@@ -474,7 +474,7 @@ mod tests {
         assert!(!v(&k, &[1.0], "KAEL").ok);
         assert!(v(&k, &[5.0], "Uldun").ok && !v(&k, &[5.0], "uldun").ok);
         assert_eq!(v(&k, &[1.0], "Kael").accepted, [1]);
-        assert!(v(&k, &[1.0], "kael").accepted.is_empty());
+        assert_eq!(v(&k, &[1.0], "kael").accepted, Vec::<usize>::new());
         assert!(fr(&["A", "Absorção"], &[1.0], "absorcao", Mode::Words).ok);
         let lut = ["A", "luta", "luta.", "lutar", "lutador;", "lutando.", "fim"];
         let rl = v(&lut, &[1.0, 2.0, 3.0, 4.0, 5.0], "lutando");

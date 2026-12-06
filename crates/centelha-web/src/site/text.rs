@@ -82,7 +82,7 @@ pub fn events_to_text(events: &[Event<'_>]) -> String {
             Event::Html(h) | Event::InlineHtml(h) => pseudo.push_str(h),
             Event::SoftBreak | Event::HardBreak | Event::Rule => pseudo.push('\n'),
             Event::Start(tag) if !is_inline_tag(tag) => pseudo.push('\n'),
-            Event::End(tag) if !is_inline_end(tag) => pseudo.push('\n'),
+            Event::End(tag) if !is_inline_end(*tag) => pseudo.push('\n'),
             _ => {}
         }
     }
@@ -96,7 +96,7 @@ fn is_inline_tag(tag: &Tag<'_>) -> bool {
     )
 }
 
-fn is_inline_end(tag: &TagEnd) -> bool {
+fn is_inline_end(tag: TagEnd) -> bool {
     matches!(
         tag,
         TagEnd::Emphasis | TagEnd::Strong | TagEnd::Strikethrough | TagEnd::Link | TagEnd::Image

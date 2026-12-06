@@ -43,6 +43,7 @@
 //!   que não ordenam são marcadas, como no site atual.
 
 use std::collections::{BTreeSet, HashMap, HashSet};
+use std::fmt::Write as _;
 
 use super::escape_html;
 use super::ref_index::RefTarget;
@@ -316,18 +317,20 @@ impl<'a> Refs<'a> {
             out.html.push_str(&escape_html(&piece));
             let matched: String = chars[start..start + len].iter().collect();
             if in_link {
-                out.html.push_str(&format!(
+                let _ = write!(
+                    out.html,
                     "<span class=\"ref\" role=\"button\" tabindex=\"0\" data-ref=\"{}\">{}</span>",
                     escape_html(&e.id),
                     escape_html(&matched),
-                ));
+                );
             } else {
-                out.html.push_str(&format!(
+                let _ = write!(
+                    out.html,
                     "<a class=\"ref\" href=\"{}\" data-ref=\"{}\">{}</a>",
                     escape_html(&e.url),
                     escape_html(&e.id),
                     escape_html(&matched),
-                ));
+                );
             }
             out.marks.push(Mark {
                 id: e.id.clone(),
@@ -481,7 +484,7 @@ mod tests {
 
     fn target(id: &str, kind: &str, term: &str, aliases: &[&str], autolink: bool) -> RefTarget {
         let mut terms = vec![term.to_string()];
-        terms.extend(aliases.iter().map(|s| s.to_string()));
+        terms.extend(aliases.iter().map(ToString::to_string));
         RefTarget {
             id: id.into(),
             kind: kind.into(),
@@ -611,7 +614,7 @@ mod tests {
         ));
         assert_eq!(m.marks.len(), 1);
         // Com o `a` como pai direto, nada.
-        assert!(marked("<p><a href=\"#\">Pool</a></p>").marks.is_empty());
+        assert_eq!(marked("<p><a href=\"#\">Pool</a></p>").marks, []);
     }
 
     #[test]
@@ -651,7 +654,7 @@ mod tests {
     #[test]
     fn svg_text_and_short_text_are_left_alone() {
         let m = marked("<figure><svg><style>.x{}</style><text>Pool</text></svg></figure><p>Po</p>");
-        assert!(m.marks.is_empty());
+        assert_eq!(m.marks, []);
     }
 
     #[test]

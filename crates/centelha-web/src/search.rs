@@ -186,7 +186,7 @@ mod browser {
             let _ = li.append_child(&h);
             let p = document.create_element("p").ok()?;
             p.set_class_name("busca-res-trecho");
-            let marked: &[usize] = matched.map(|(_, v)| v.accepted.as_slice()).unwrap_or(&[]);
+            let marked: &[usize] = matched.map_or(&[], |(_, v)| v.accepted.as_slice());
             match (matched, marked.first()) {
                 (Some((words, _)), Some(&first)) => {
                     p.set_inner_html(&excerpt(words, marked, first, 12, 28));
@@ -355,7 +355,7 @@ mod browser {
         {
             let mut s = ui.state.borrow_mut();
             s.active = Some(aa);
-            s.candidates = candidates.clone();
+            s.candidates.clone_from(&candidates);
             s.queue.clear();
             s.next = 0;
         }

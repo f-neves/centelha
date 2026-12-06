@@ -219,21 +219,21 @@ mod tests {
 
     #[test]
     fn png_strip_drops_text_and_provenance() {
-        fn chunk(tag: &[u8; 4], data: &[u8]) -> Vec<u8> {
+        fn chunk(tag: [u8; 4], data: &[u8]) -> Vec<u8> {
             let mut v = (data.len() as u32).to_be_bytes().to_vec();
-            v.extend_from_slice(tag);
+            v.extend_from_slice(&tag);
             v.extend_from_slice(data);
             v.extend_from_slice(&[1, 2, 3, 4]); // CRC fictício: a limpeza não o recalcula
             v
         }
-        let ihdr = chunk(b"IHDR", &[0; 13]);
-        let idat = chunk(b"IDAT", b"zzz");
-        let iend = chunk(b"IEND", &[]);
+        let ihdr = chunk(*b"IHDR", &[0; 13]);
+        let idat = chunk(*b"IDAT", b"zzz");
+        let iend = chunk(*b"IEND", &[]);
         let mut original = PNG_SIGNATURE.to_vec();
         for c in [
             &ihdr,
-            &chunk(b"tEXt", b"Software\0x"),
-            &chunk(b"caBX", b"jumb"),
+            &chunk(*b"tEXt", b"Software\0x"),
+            &chunk(*b"caBX", b"jumb"),
             &idat,
             &iend,
         ] {

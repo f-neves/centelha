@@ -28,6 +28,7 @@ pub fn Bookmarks() -> impl IntoView {
 #[cfg(feature = "hydrate")]
 mod browser {
     use std::cell::{Cell, RefCell};
+    use std::fmt::Write as _;
     use std::rc::Rc;
 
     use wasm_bindgen::JsCast;
@@ -244,7 +245,8 @@ mod browser {
             html.push_str("<input class=\"cs-filter\" type=\"search\" placeholder=\"filtrar fixados…\" aria-label=\"Filtrar fixados\">");
         }
         for it in &list {
-            html.push_str(&format!(
+            let _ = write!(
+                html,
                 "<div class=\"cs-card\" data-txt=\"{}\"><span class=\"ref-tipo\">{}</span><a href=\"{}\"><b>{}</b></a><button class=\"cs-x\" type=\"button\" aria-label=\"Remover\" data-k=\"{}\">✕</button><span class=\"cs-resumo\">{}</span></div>",
                 escape(&format!("{} {} {}", it.name, it.kind, it.summary).to_lowercase()),
                 escape(&capitalize(&it.kind)),
@@ -252,7 +254,7 @@ mod browser {
                 escape(&it.name),
                 escape(&it.key),
                 escape(&it.summary),
-            ));
+            );
         }
         panel.set_inner_html(&html);
         wire(document, &panel, items);
@@ -343,13 +345,14 @@ mod browser {
             .iter()
             .filter_map(|k| items.iter().find(|i| &i.key == k))
         {
-            html.push_str(&format!(
+            let _ = write!(
+                html,
                 "<div class=\"rm-col\"><span class=\"ref-tipo\">{}</span><b class=\"rm-cnome\">{}</b><p class=\"rm-cdesc\">{}</p><a class=\"rm-go\" href=\"{}\">abrir →</a></div>",
                 escape(&capitalize(&it.kind)),
                 escape(&it.name),
                 escape(&it.summary),
                 escape(&it.url),
-            ));
+            );
         }
         html.push_str("</div>");
         if let Ok(Some(body)) = dialog.query_selector(".ref-modal-body") {
