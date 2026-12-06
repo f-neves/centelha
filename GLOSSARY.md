@@ -570,3 +570,9 @@ Os nomes seguem as palavras do banco: `sheet` nas funções `*_ficha`, `characte
 | desenho dos Antecedentes | `render_backgrounds` | chave da instância nomeada | `id~uid` |
 | achar a régua pela chave | `dots_span` | aviso do piso racial | `floor_notice` |
 | classes e atributos do site atual (ficam por paridade) | `ante-bloco`, `ante-grupo`, `ante-cab`, `ante-nome`, `ante-rm`, `data-ante-add`, `data-ante-nome`, `data-ante-rm` | | |
+
+## Opções de itens (acréscimo de 06/12, tarefa 050 do Backend)
+
+| Português | Inglês | Português | Inglês |
+|---|---|---|---|
+| opções de itens lidas só do catálogo | `item_options_from_catalog` | ordem dos escudos no catálogo (interno) | `shield_order` |
