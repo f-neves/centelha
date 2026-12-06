@@ -1981,6 +1981,11 @@ mod browser {
     }
 
     /// O aviso do piso racial (`uiPainel`), uma vez, depois de desenhar.
+    ///
+    /// O valor de antes (`from`) vai escapado: é o texto original do
+    /// Atributo na ficha (arquivo ou `#p=`), e um texto que não é número fica
+    /// abaixo do piso e abre o aviso. Diferença de propósito: o site atual o
+    /// escreve cru (`x.de`), e um texto com HTML vira elemento na página.
     fn floor_notice(document: &Document, raised: &[(String, String, f64)]) {
         let Ok(dlg) = document.create_element("dialog") else {
             return;
@@ -1992,7 +1997,7 @@ mod browser {
                 format!(
                     "<li><strong>{}</strong>: {} \u{2192} {}</li>",
                     escape(name),
-                    from,
+                    escape(from),
                     num(*to)
                 )
             })

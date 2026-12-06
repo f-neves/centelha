@@ -33,8 +33,9 @@
 //! conferem** (existem para a paridade com os caminhos especiais): use os métodos do
 //! [`Client`] e [`public_url`].
 //!
-//! Diferença de propósito: uma resposta sem `signedURL` é erro (o `storage-js` devolveria
-//! `<url>undefined`).
+//! Diferenças de propósito: uma resposta sem `signedURL` é erro (o `storage-js` devolveria
+//! `<url>undefined`); no lote, um `signedURL` que não é texto (um número, por exemplo) vira
+//! `None` (o `storage-js` escreveria `<url>5`).
 //!
 //! O caminho é `<id da pasta>/<arquivo>`: `<personagem_id>/...` em `personagens`,
 //! `<mesa_id>/...` em `mesa`, `<user.id>/...` em `itens`.
@@ -701,13 +702,11 @@ impl<T: Transport> Client<T> {
                 let signed = only_truthy(d.get("signedURL"));
                 SignedUrl {
                     path: d.get("path").and_then(Value::as_str).map(str::to_owned),
-                    signed_url: signed.map(|v| {
-                        encode_uri(&format!(
-                            "{}{}",
-                            storage_url(self.config()),
-                            js_text(Some(v))
-                        ))
-                    }),
+                    // só texto vale: o `storage-js` escreveria `<url>5` com um número
+                    // (diferença de propósito)
+                    signed_url: signed
+                        .and_then(Value::as_str)
+                        .map(|v| encode_uri(&format!("{}{v}", storage_url(self.config())))),
                     error: d.get("error").and_then(Value::as_str).map(str::to_owned),
                 }
             })
