@@ -4,6 +4,17 @@
 //! normalmente é o `cargo xtask site`, que depois grava o WebAssembly em
 //! `<out>/pkg/`.
 
+// Etapa 3 dos lints (ADR 0008): o grupo `pedantic` do clippy vale neste crate,
+// com as quatro lints que a ADR deixa de fora. O grupo é ligado aqui porque o
+// `[lints] workspace = true` do Cargo.toml não aceita acréscimo por crate.
+#![warn(clippy::pedantic)]
+#![allow(
+    clippy::module_name_repetitions,
+    clippy::missing_errors_doc,
+    clippy::must_use_candidate,
+    clippy::return_self_not_must_use
+)]
+
 use std::path::PathBuf;
 use std::process::ExitCode;
 

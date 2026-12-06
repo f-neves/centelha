@@ -259,7 +259,7 @@ mod tests {
     fn historic_commits_skip_only_role_words() {
         let role = concat!("merge do ramo arqui", "teto/x");
         assert_eq!(text_terms_with(role.as_bytes(), true).len(), 1);
-        assert!(text_terms_with(role.as_bytes(), false).is_empty());
+        assert_eq!(text_terms_with(role.as_bytes(), false), Vec::<&str>::new());
         let trace = concat!("feito com cha", "tgpt");
         assert_eq!(text_terms_with(trace.as_bytes(), false).len(), 1);
         assert_eq!(WORDS.len() - ROLE_WORDS, 2);

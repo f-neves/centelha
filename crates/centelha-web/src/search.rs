@@ -5,7 +5,7 @@
 //! resultados.
 //!
 //! Port de `src/components/Busca.astro` do site atual, que fala com o
-//! `pagefind.js` direto (sem o PagefindUI). A marcação sai pronta do gerador
+//! `pagefind.js` direto (sem o `PagefindUI`). A marcação sai pronta do gerador
 //! (`crate::site::pages`); a ilha não tem propriedades e só liga os
 //! ouvintes. O índice do Pagefind só é baixado quando o leitor abre a caixa.
 //! O modo e o Aa ficam no `localStorage`, chave `centelha-busca`, JSON
@@ -196,8 +196,7 @@ mod browser {
             let _ = li.append_child(&p);
             let subs: Vec<JsValue> = get(data, "sub_results")
                 .dyn_into::<Array>()
-                .map(|a| a.iter().collect())
-                .unwrap_or_default();
+                .map_or_default(|a| a.iter().collect());
             let mut subs: Vec<JsValue> = subs
                 .into_iter()
                 .filter(|s| get(s, "anchor").is_truthy())
@@ -219,8 +218,7 @@ mod browser {
                     sa.set_text_content(Some(&text(s, "title")));
                     let sp = document.create_element("p").ok()?;
                     let in_sub: Vec<usize> = numbers(&get(s, "locations"))
-                        .map(|l| safe(&l))
-                        .unwrap_or_default()
+                        .map_or_default(|l| safe(&l))
                         .into_iter()
                         .filter(|i| marked.contains(i))
                         .collect();
@@ -252,7 +250,17 @@ mod browser {
         let Some(aa) = ui.state.borrow().active else {
             return;
         };
-        let remaining = if !aa {
+        let remaining = if aa {
+            let mut s = ui.state.borrow_mut();
+            let end = (s.next + BATCH).min(s.queue.len());
+            for m in &s.queue[s.next..end] {
+                if let Some(li) = ui.item(&m.data, Some((&m.words, &m.verdict))) {
+                    let _ = ui.list.append_child(&li);
+                }
+            }
+            s.next = end;
+            s.queue.len() - end
+        } else {
             let (batch, total) = {
                 let mut s = ui.state.borrow_mut();
                 let end = (s.next + BATCH).min(s.candidates.len());
@@ -273,16 +281,6 @@ mod browser {
                 }
             }
             total - ui.state.borrow().next
-        } else {
-            let mut s = ui.state.borrow_mut();
-            let end = (s.next + BATCH).min(s.queue.len());
-            for m in &s.queue[s.next..end] {
-                if let Some(li) = ui.item(&m.data, Some((&m.words, &m.verdict))) {
-                    let _ = ui.list.append_child(&li);
-                }
-            }
-            s.next = end;
-            s.queue.len() - end
         };
         ui.more.set_hidden(remaining == 0);
         if remaining > 0 {
@@ -353,8 +351,7 @@ mod browser {
         ui.list.set_inner_html("");
         let candidates: Vec<JsValue> = get(&resp, "results")
             .dyn_into::<Array>()
-            .map(|a| a.iter().collect())
-            .unwrap_or_default();
+            .map_or_default(|a| a.iter().collect());
         {
             let mut s = ui.state.borrow_mut();
             s.active = Some(aa);
@@ -592,7 +589,7 @@ mod browser {
                 let tag = a.tag_name();
                 let editable = a
                     .dyn_ref::<HtmlElement>()
-                    .is_some_and(|h| h.is_content_editable());
+                    .is_some_and(HtmlElement::is_content_editable);
                 let in_field = matches!(tag.as_str(), "INPUT" | "TEXTAREA" | "SELECT") || editable;
                 // A / é texto quando se digita num campo, inclusive o da busca aberta.
                 let inside = u.dialog.contains(Some(a));

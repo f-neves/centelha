@@ -348,12 +348,10 @@ mod browser {
             let width = self
                 .document
                 .document_element()
-                .map(|d| f64::from(d.client_width()))
-                .unwrap_or(0.0);
+                .map_or(0.0, |d| f64::from(d.client_width()));
             let pop_width = pop
                 .dyn_ref::<HtmlElement>()
-                .map(|p| f64::from(p.offset_width()))
-                .unwrap_or(0.0);
+                .map_or(0.0, |p| f64::from(p.offset_width()));
             let left = (sx + rect.left())
                 .min(sx + width - pop_width - 10.0)
                 .max(8.0);
@@ -503,7 +501,7 @@ mod browser {
                 levels: js_sys::Reflect::get(&v, &"levels".into())
                     .ok()
                     .and_then(|n| n.dyn_into::<js_sys::Array>().ok())
-                    .map(|levels| {
+                    .map_or_default(|levels| {
                         levels
                             .iter()
                             .map(|l| Level {
@@ -513,8 +511,7 @@ mod browser {
                                 conduct: field(&l, "conduta"),
                             })
                             .collect()
-                    })
-                    .unwrap_or_default(),
+                    }),
             })
             .collect()
     }

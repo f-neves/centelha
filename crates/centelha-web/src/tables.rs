@@ -133,7 +133,7 @@ mod browser {
         let rows_list = body.rows();
         let mut rows: Vec<(HtmlTableRowElement, String)> = (0..rows_list.length())
             .filter_map(|i| rows_list.item(i))
-            .map(|r| r.unchecked_into::<HtmlTableRowElement>())
+            .map(JsCast::unchecked_into::<HtmlTableRowElement>)
             .map(|r| {
                 let text = cell_text(&r, col);
                 (r, text)

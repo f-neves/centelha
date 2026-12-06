@@ -250,8 +250,7 @@ mod browser {
         let page = window
             .and_then(|w| w.document())
             .and_then(|d| d.body())
-            .map(|b| f64::from(b.scroll_height()))
-            .unwrap_or(0.0);
+            .map_or(0.0, |b| f64::from(b.scroll_height()));
         (height, page)
     }
 

@@ -184,8 +184,7 @@ fn effect_block(art: &Art, arts: &[Art], effects: &[Effect], rules: &Rules) -> E
                     .map(|x| {
                         arts.iter()
                             .find(|a| a.id == x.id)
-                            .map(|a| a.name.clone())
-                            .unwrap_or_else(|| "undefined".to_string())
+                            .map_or_else(|| "undefined".to_string(), |a| a.name.clone())
                     })
                     .collect();
                 format!("Também em {}", names.join(", "))

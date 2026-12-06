@@ -135,8 +135,7 @@ mod browser {
             .and_then(|s| s.get_item(KEY).ok().flatten())
             .and_then(|t| js_sys::JSON::parse(&t).ok())
             .and_then(|v| v.dyn_into::<js_sys::Array>().ok())
-            .map(|a| a.iter().filter_map(|x| x.as_string()).collect())
-            .unwrap_or_default()
+            .map_or_default(|a| a.iter().filter_map(|x| x.as_string()).collect())
     }
 
     fn save(list: &[String]) {
@@ -213,19 +212,18 @@ mod browser {
             }
             return;
         }
-        let panel = match existing {
-            Some(p) => p,
-            None => {
-                let Ok(p) = document.create_element("aside") else {
-                    return;
-                };
-                p.set_id("consulta");
-                let _ = p.set_attribute("aria-label", "Consulta fixada");
-                if let Some(body) = document.body() {
-                    let _ = body.append_child(&p);
-                }
-                p
+        let panel = if let Some(p) = existing {
+            p
+        } else {
+            let Ok(p) = document.create_element("aside") else {
+                return;
+            };
+            p.set_id("consulta");
+            let _ = p.set_attribute("aria-label", "Consulta fixada");
+            if let Some(body) = document.body() {
+                let _ = body.append_child(&p);
             }
+            p
         };
         let can_compare = list.len() >= 2
             && document
@@ -305,8 +303,7 @@ mod browser {
                 let q = e
                     .target()
                     .and_then(|t| t.dyn_into::<HtmlInputElement>().ok())
-                    .map(|i| i.value().to_lowercase())
-                    .unwrap_or_default();
+                    .map_or_default(|i| i.value().to_lowercase());
                 if let Ok(cards) = p.query_selector_all(".cs-card") {
                     for i in 0..cards.length() {
                         if let Some(card) =

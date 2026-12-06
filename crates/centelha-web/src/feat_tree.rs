@@ -78,7 +78,7 @@ mod browser {
                     let y1 = (ra.bottom() - w.top()).round() as i32;
                     let x2 = (rb.left() + rb.width() / 2.0 - w.left()).round() as i32;
                     let y2 = (rb.top() - w.top()).round() as i32;
-                    let my = (y1 + y2) / 2;
+                    let my = i32::midpoint(y1, y2);
                     let Ok(path) = self.document.create_element_ns(Some(SVG), "path") else {
                         continue;
                     };
@@ -208,7 +208,7 @@ mod browser {
             let t = tree.clone();
             let done = Closure::once_into_js(move |_: wasm_bindgen::JsValue| t.redraw());
             if let Ok(then) = js_sys::Reflect::get(&ready, &"then".into())
-                .and_then(|f| f.dyn_into::<js_sys::Function>())
+                .and_then(JsCast::dyn_into::<js_sys::Function>)
             {
                 let _ = then.call1(&ready, &done);
             }

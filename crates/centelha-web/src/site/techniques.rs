@@ -115,8 +115,7 @@ pub fn load(content_dir: &Path, rules: &Rules) -> Result<Techniques, SiteError> 
         paths
             .iter()
             .find(|p| p.id == id)
-            .map(|p| p.name.clone())
-            .unwrap_or_else(|| id.to_string())
+            .map_or_else(|| id.to_string(), |p| p.name.clone())
     };
     let mut sorted: Vec<&Technique> = techniques.iter().collect();
     // Pela Proeza (colação `pt`) e depois pelo nível; o empate fica na ordem

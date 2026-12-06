@@ -99,7 +99,7 @@ mod browser {
     }
 
     fn value(root: &Element, key: &str) -> String {
-        field(root, key).map(|i| i.value()).unwrap_or_default()
+        field(root, key).map_or_default(|i| i.value())
     }
 
     fn number(root: &Element, key: &str) -> f64 {
@@ -177,16 +177,13 @@ mod browser {
                         num(flat.abs())
                     ));
                 }
-                let res = r
-                    .outcome
-                    .map(|o| {
-                        let class = if o.success { "ok" } else { "fail" };
-                        format!(
-                            "<p class=\"rd-res {class}\">{}</p>",
-                            outcome_text(o.target, o.success, o.margins)
-                        )
-                    })
-                    .unwrap_or_default();
+                let res = r.outcome.map_or_default(|o| {
+                    let class = if o.success { "ok" } else { "fail" };
+                    format!(
+                        "<p class=\"rd-res {class}\">{}</p>",
+                        outcome_text(o.target, o.success, o.margins)
+                    )
+                });
                 let desc = summary(r.rolls.len(), r.pool.bonus, r.specialty, r.bonus.dice, flat);
                 format!(
                     "<div class=\"rd-dice\">{main}{extra}</div><div><span class=\"rd-total\">{}</span> <span class=\"muted\">({desc})</span></div>{res}",

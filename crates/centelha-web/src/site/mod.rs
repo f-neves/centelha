@@ -658,8 +658,11 @@ impl Site {
     /// (`src/pages/ref-index.json.ts`): o índice inteiro (`ref_index`). O
     /// painel dos fixados (`crate::bookmarks`) o baixa sob demanda.
     pub fn ref_index_json(&self) -> String {
-        let items: Vec<leptos::serde_json::Value> =
-            self.ref_targets.iter().map(|t| t.to_json()).collect();
+        let items: Vec<leptos::serde_json::Value> = self
+            .ref_targets
+            .iter()
+            .map(ref_index::RefTarget::to_json)
+            .collect();
         leptos::serde_json::to_string(&items).unwrap_or_else(|_| "[]".to_string())
     }
 

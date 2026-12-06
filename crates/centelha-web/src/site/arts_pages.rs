@@ -26,8 +26,7 @@ fn numeral() -> &'static str {
     nav::NAV
         .iter()
         .find(|n| n.slug == "artes/regras")
-        .map(|n| n.numeral)
-        .unwrap_or("")
+        .map_or("", |n| n.numeral)
 }
 
 /// A página de `artes/`, que leva às regras (como a do site atual, sem a

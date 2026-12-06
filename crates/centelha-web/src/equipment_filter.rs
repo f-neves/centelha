@@ -64,8 +64,7 @@ mod browser {
             .ok()
             .flatten()
             .and_then(|e| e.dyn_into::<HtmlInputElement>().ok())
-            .map(|i| i.value().trim().to_lowercase())
-            .unwrap_or_default();
+            .map_or_default(|i| i.value().trim().to_lowercase());
         let classes = checked(document, "classe");
         let tags = checked(document, "tag");
         let mut count = 0;
@@ -87,18 +86,12 @@ mod browser {
         // Filtrar por classe esvazia uma das tabelas: some com ela e com o
         // título, para não sobrar um cabeçalho de uma lista que não existe.
         for block in all::<HtmlElement>(document, "[data-bloco]") {
-            let alive = block
-                .query_selector_all("tr[data-arma]")
-                .ok()
-                .map(|rows| {
-                    (0..rows.length())
-                        .filter_map(|i| rows.item(i))
-                        .filter_map(|n| n.dyn_into::<HtmlElement>().ok())
-                        .any(|r| {
-                            r.style().get_property_value("display").unwrap_or_default() != "none"
-                        })
-                })
-                .unwrap_or(false);
+            let alive = block.query_selector_all("tr[data-arma]").is_ok_and(|rows| {
+                (0..rows.length())
+                    .filter_map(|i| rows.item(i))
+                    .filter_map(|n| n.dyn_into::<HtmlElement>().ok())
+                    .any(|r| r.style().get_property_value("display").unwrap_or_default() != "none")
+            });
             block.set_hidden(!alive);
         }
         if let Ok(Some(counter)) = document.query_selector(".ef-count") {

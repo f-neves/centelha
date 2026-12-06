@@ -6,6 +6,17 @@
 //! hidratam no navegador (feature `hydrate`, biblioteca `cdylib`). As duas
 //! features nunca se combinam (ADR 0003).
 
+// Etapa 3 dos lints (ADR 0008): o grupo `pedantic` do clippy vale neste crate,
+// com as quatro lints que a ADR deixa de fora. O grupo é ligado aqui porque o
+// `[lints] workspace = true` do Cargo.toml não aceita acréscimo por crate.
+#![warn(clippy::pedantic)]
+#![allow(
+    clippy::module_name_repetitions,
+    clippy::missing_errors_doc,
+    clippy::must_use_candidate,
+    clippy::return_self_not_must_use
+)]
+
 pub mod art_filter;
 pub mod back_to_top;
 pub mod bookmarks;
@@ -20,6 +31,10 @@ pub mod search_match;
 pub mod shapes;
 // A ficha só entra no WebAssembly dela (feature `sheet`); o gerador a desenha.
 #[cfg(any(feature = "ssr", feature = "sheet"))]
+#[allow(
+    clippy::pedantic,
+    reason = "o sheet_editor.rs entra na etapa 3b numa tarefa própria (047c), fora das fatias da ficha"
+)]
 pub mod sheet_editor;
 pub mod shell;
 pub mod sort;

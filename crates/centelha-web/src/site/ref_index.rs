@@ -212,8 +212,7 @@ pub fn build(content_dir: &Path, src: &Sources) -> Result<Vec<RefTarget>, SiteEr
         attributes
             .iter()
             .find(|a| a.id == id)
-            .map(|a| a.name.clone())
-            .unwrap_or_else(|| id.to_string())
+            .map_or_else(|| id.to_string(), |a| a.name.clone())
     };
     for a in &arts {
         let levels: Vec<&str> = a.levels.iter().map(|l| l.name.as_str()).collect();

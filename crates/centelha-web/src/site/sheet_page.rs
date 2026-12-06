@@ -151,7 +151,7 @@ fn pill_row(
     name_of: &dyn Fn(&str) -> String,
 ) -> String {
     let (class, title) = crate::technique_pill::pill_state(st, t.level, name_of);
-    let title = title.map(|t| format!(" title=\"{t}\"")).unwrap_or_default();
+    let title = title.map_or_default(|t| format!(" title=\"{t}\""));
     let desc = if t.text.is_empty() {
         String::new()
     } else {

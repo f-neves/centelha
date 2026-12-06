@@ -14,7 +14,7 @@ pub fn html_to_text(html: &str) -> String {
         raw.push_str(&rest[..lt]);
         rest = &rest[lt..];
         if let Some(after) = rest.strip_prefix("<!--") {
-            rest = after.find("-->").map(|end| &after[end + 3..]).unwrap_or("");
+            rest = after.find("-->").map_or("", |end| &after[end + 3..]);
             continue;
         }
         let Some(gt) = tag_end(rest) else {
@@ -28,7 +28,7 @@ pub fn html_to_text(html: &str) -> String {
         let name: String = tag
             .trim_start_matches('/')
             .chars()
-            .take_while(|c| c.is_ascii_alphanumeric())
+            .take_while(char::is_ascii_alphanumeric)
             .collect::<String>()
             .to_ascii_lowercase();
         if !tag.starts_with('/') && (name == "script" || name == "style") {
@@ -37,7 +37,7 @@ pub fn html_to_text(html: &str) -> String {
             rest = match lower.find(&close) {
                 Some(pos) => {
                     let after = &rest[pos..];
-                    after.find('>').map(|g| &after[g + 1..]).unwrap_or("")
+                    after.find('>').map_or("", |g| &after[g + 1..])
                 }
                 None => "",
             };
@@ -140,18 +140,15 @@ pub fn decode_entities(text: &str) -> String {
             .find(';')
             .filter(|&end| end <= 10)
             .and_then(|end| {
-                let name = &rest[1..1 + end];
+                let name = &rest[1..=end];
                 decode_one(name).map(|c| (c, end + 2))
             });
-        match decoded {
-            Some((c, used)) => {
-                out.push(c);
-                rest = &rest[used..];
-            }
-            None => {
-                out.push('&');
-                rest = &rest[1..];
-            }
+        if let Some((c, used)) = decoded {
+            out.push(c);
+            rest = &rest[used..];
+        } else {
+            out.push('&');
+            rest = &rest[1..];
         }
     }
     out.push_str(rest);

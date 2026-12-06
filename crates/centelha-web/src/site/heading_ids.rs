@@ -91,25 +91,23 @@ pub fn add_ids(html: &str) -> (String, Vec<TocEntry>) {
         let close = format!("</{}>", &tag[1..]);
         let body_end = rest[open_end..]
             .find(&close)
-            .map(|i| open_end + i)
-            .unwrap_or(rest.len());
+            .map_or(rest.len(), |i| open_end + i);
         let text = text_of(&rest[open_end + 1..body_end]).trim().to_string();
         let level = if tag == "<h2" { 2 } else { 3 };
-        let id = match attrs.split_once(" id=\"") {
-            Some((_, v)) => v.split('"').next().unwrap_or("").to_string(),
-            None => {
-                let base = Some(slug(&text))
-                    .filter(|s| !s.is_empty())
-                    .unwrap_or_else(|| "sec".to_string());
-                let mut id = base.clone();
-                let mut n = 2;
-                while seen.contains(&id) {
-                    id = format!("{base}-{n}");
-                    n += 1;
-                }
-                seen.insert(id.clone());
-                id
+        let id = if let Some((_, v)) = attrs.split_once(" id=\"") {
+            v.split('"').next().unwrap_or("").to_string()
+        } else {
+            let base = Some(slug(&text))
+                .filter(|s| !s.is_empty())
+                .unwrap_or_else(|| "sec".to_string());
+            let mut id = base.clone();
+            let mut n = 2;
+            while seen.contains(&id) {
+                id = format!("{base}-{n}");
+                n += 1;
             }
+            seen.insert(id.clone());
+            id
         };
         out.push_str(&rest[..at + 3]);
         if !attrs.contains(" id=\"") {

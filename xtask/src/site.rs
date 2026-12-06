@@ -263,8 +263,7 @@ pub(crate) fn run(args: &[String]) -> Result<(), String> {
     // 3 a 5. Os WebAssembly das ilhas: o comum e o da ficha.
     let profile = if options.dev { "debug" } else { "release" };
     let target_dir = std::env::var_os("CARGO_TARGET_DIR")
-        .map(|dir| root.join(dir))
-        .unwrap_or_else(|| root.join("target"));
+        .map_or_else(|| root.join("target"), |dir| root.join(dir));
     let wasm = target_dir
         .join("wasm32-unknown-unknown")
         .join(profile)
@@ -335,7 +334,7 @@ pub(crate) fn run(args: &[String]) -> Result<(), String> {
         );
     }
 
-    let size = |p: &Path| std::fs::metadata(p).map(|m| m.len()).unwrap_or(0);
+    let size = |p: &Path| std::fs::metadata(p).map_or(0, |m| m.len());
     for (_, name) in PACKAGES {
         println!(
             "site em {}: WebAssembly {name} {} B ({}), cola {} B",
