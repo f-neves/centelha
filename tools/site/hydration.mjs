@@ -1735,6 +1735,135 @@ async function checkSheetArmorEvil(page) {
   return problems;
 }
 
+// A foto da peça (fatia 10) entra na ficha guardada logo antes de um
+// recarregamento que já existe (o do começo da prova da força): a primeira
+// peça do arsenal ganha uma imagem do próprio site com enquadramento.
+async function seedSheetPhoto(page) {
+  await page.eval(`(() => {
+    const s = JSON.parse(localStorage.getItem('centelha:ficha'));
+    const eq = (s.equipamento = s.equipamento || {});
+    eq.arsenal = eq.arsenal && eq.arsenal.length ? eq.arsenal : [{ uid: 'foto1', ref: 'a:espada-longa' }];
+    eq.arsenal[0].imagem = location.pathname.replace(/ficha\\/?$/, '') + 'assets/equipamento/escudos.webp';
+    eq.arsenal[0].enquadramento = { zoom: 2, x: 0.5, y: -0.3 };
+    localStorage.setItem('centelha:ficha', JSON.stringify(s));
+    return true;
+  })()`);
+}
+
+// A fatia 10: o quadro da foto com o enquadramento guardado, a barra de zoom,
+// o arrasto, o recarregar (o único a mais), o reenquadrar, a ampliação da foto
+// e da arte (inteira, fecha com Esc e no fundo), o 🎲 no rolador, as abas a
+// 375 px com o teclado, os vitais e a barra fixa.
+async function checkSheetPhoto(page) {
+  const problems = [];
+  const sleep = (ms) => new Promise((ok) => setTimeout(ok, ms));
+  const quad = '#eq-arsenal .eq-img.tem';
+  await page.waitFor(`!!document.querySelector('${quad} .eq-foto') && document.querySelector('${quad} .eq-foto').complete`, 10000).catch(() => {});
+  await sleep(150);
+  const frame = () => page.eval(`(() => { const q = document.querySelector('${quad}'); const i = q?.querySelector('.eq-foto'); const e = JSON.parse(localStorage.getItem('centelha:ficha')).equipamento.arsenal[0].enquadramento;
+    return q && { cls: q.className, z: i.style.getPropertyValue('--z'), tx: i.style.getPropertyValue('--tx'), ty: i.style.getPropertyValue('--ty'), enq: e ? [e.zoom, e.x, e.y] : null, out: q.closest('.eq-peca, [data-ars-peca]')?.querySelector('[data-enq-v]')?.textContent }; })()`);
+  const f0 = await frame();
+  if (!f0 || f0.z !== '2' || !f0.cls.includes('desloca') || f0.tx === '0px' || !f0.tx.endsWith('px')) problems.push(`ficha, a foto guardada não abriu enquadrada: ${JSON.stringify(f0)}`);
+  await page.eval(`(() => { document.querySelector('${quad}').closest('[data-ars-peca], .eq-peca').querySelector('[data-eqm-tog]').click(); return true; })()`);
+  await sleep(150);
+  await page.eval(`(() => { const r = document.querySelector('#eq-arsenal input[data-enq-z]'); r.value = '300'; r.dispatchEvent(new Event('input', { bubbles: true })); return true; })()`);
+  await sleep(100);
+  const f1 = await frame();
+  if (!f1 || !f1.cls.includes('enq') || f1.z !== '3' || !f1.enq || f1.enq[0] !== 3 || f1.out !== '300%') problems.push(`ficha, o zoom da foto: ${JSON.stringify(f1)}`);
+  const r = await stableCenter(page, `${quad}.enq`);
+  if (r) {
+    await page.send('Input.dispatchMouseEvent', { type: 'mousePressed', x: r.x, y: r.y, button: 'left', clickCount: 1 });
+    for (let k = 1; k <= 4; k++) await page.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: r.x - 10 * k, y: r.y + 5 * k, button: 'left', buttons: 1 });
+    await page.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: r.x - 40, y: r.y + 20, button: 'left', clickCount: 1 });
+    await sleep(150);
+  }
+  const f2 = await frame();
+  if (!f2 || !f2.enq || f2.enq[1] === f1.enq?.[1] || f2.enq[2] === f1.enq?.[2] || f2.tx === f1.tx || f2.cls.includes('puxando')) problems.push(`ficha, o arrasto da foto: antes ${JSON.stringify(f1)}, depois ${JSON.stringify(f2)}`);
+  await reloadAndWait(page);
+  await page.waitFor(`!!document.querySelector('${quad} .eq-foto') && document.querySelector('${quad} .eq-foto').complete`, 10000).catch(() => {});
+  await sleep(150);
+  const f3 = await frame();
+  if (!f3 || f3.z !== '3' || f3.tx !== f2.tx || f3.ty !== f2.ty || JSON.stringify(f3.enq) !== JSON.stringify(f2.enq)) problems.push(`ficha, o enquadramento ao recarregar: antes ${JSON.stringify(f2)}, depois ${JSON.stringify(f3)}`);
+  await page.eval(`(() => { document.querySelector('${quad}').closest('[data-ars-peca], .eq-peca').querySelector('[data-eqm-tog]').click(); document.querySelector('#eq-arsenal [data-enq-reset]').click(); return true; })()`);
+  await sleep(100);
+  const f4 = await frame();
+  if (!f4 || f4.z !== '1' || f4.enq !== null || f4.out !== '100%') problems.push(`ficha, o reenquadrar: ${JSON.stringify(f4)}`);
+  // A ampliação: a foto, Esc; a arte inteira (na proporção da peça), o fundo.
+  const lb = () => page.eval(`(() => { const lb = document.getElementById('eq-lightbox'), i = document.getElementById('eq-lb-img'), a = document.getElementById('eq-lb-arte'); const b = a.getBoundingClientRect();
+    return { lb: lb.hidden, img: i.hidden ? '' : i.getAttribute('src'), arte: a.hidden ? '' : a.className, ar: b.height ? b.width / b.height : 0, cab: b.bottom <= innerHeight && b.right <= innerWidth, cap: document.getElementById('eq-lb-cap').textContent, ov: document.body.style.overflow }; })()`);
+  await page.eval(`(() => { document.querySelector('${quad} .eq-img-zoom').click(); return true; })()`);
+  await sleep(100);
+  const l1 = await lb();
+  await page.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
+  await page.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
+  await sleep(100);
+  const l2 = await lb();
+  if (l1.lb || !l1.img.endsWith('escudos.webp') || !l1.cap || l1.ov !== 'hidden' || !l2.lb || l2.ov) problems.push(`ficha, a ampliação da foto: ${JSON.stringify([l1, l2])}`);
+  const piece = await page.eval("(() => { const z = document.querySelector('#eq-armaduras [data-eq-zoom-arte]'); if (!z) return null; const b = z.closest('.eq-img').querySelector('.eq-arte').getBoundingClientRect(); z.click(); return b.width / b.height; })()");
+  await sleep(150);
+  const l3 = await lb();
+  await page.eval("(() => { document.getElementById('eq-lightbox').click(); return true; })()");
+  await sleep(100);
+  const l4 = await lb();
+  if (!piece || l3.lb || !l3.arte.startsWith('eq-arte arte-') || Math.abs(l3.ar - piece) > 0.02 || !l3.cab || !l4.lb || l4.ov) problems.push(`ficha, a ampliação da arte: peça ${piece}, ${JSON.stringify([l3, l4])}`);
+  // O 🎲 manda o Atributo ao rolador.
+  const roll = await page.eval("(() => { document.querySelector('[data-rd=\"atr\"]').value = ''; document.querySelector('#attrs .rollv').click(); return [scrollY, document.querySelector('[data-rd=\"atr\"]').value]; })()");
+  if (!roll || !(Number(roll[1]) > 0)) problems.push(`ficha, o 🎲: ${JSON.stringify(roll)}`);
+  // Vitais e barra fixa.
+  const vit = await page.eval("[document.getElementById('fvitais').textContent, document.getElementById('fx-xp').textContent, document.getElementById('xpRem').textContent]");
+  if (!/^PV.+Def.+En.+Mana/.test(vit[0]) || vit[0].includes('—') || vit[1] !== `Restam ${vit[2]} XP`) problems.push(`ficha, os vitais e a barra: ${JSON.stringify(vit)}`);
+  // As abas a 375 px: ARIA, clique, teclado; e de volta à mesa.
+  await page.send('Emulation.setDeviceMetricsOverride', PHONE);
+  await sleep(400);
+  const tabs = () => page.eval(`(() => { const on = [...document.querySelectorAll('.ftab.on')].map((t) => t.dataset.ftab); const sel = document.querySelector('.ftab-bar [aria-selected="true"]');
+    return { abas: document.body.classList.contains('ficha-abas'), on: [...new Set(on)].join(), sel: sel?.id, foco: document.activeElement?.id, hist: !!document.querySelector('.ftab-bar [data-ftab="historia"]'), aria: [...document.querySelectorAll('.ftab-bar button')].every((b) => b.id === 'ftab-bt-' + b.dataset.ftab && (b.getAttribute('aria-controls') || '').split(' ').every((id) => document.getElementById(id)?.getAttribute('aria-labelledby') === b.id)), fita: !document.querySelector('.ftab-fita')?.hidden, last: [...document.querySelectorAll('.ftab-bar button')].pop()?.id }; })()`);
+  const t0 = await tabs();
+  await click(page, '#ftab-bt-equip');
+  await sleep(300);
+  const t1 = await tabs();
+  await page.eval("document.getElementById('ftab-bt-equip').focus()");
+  for (const [key, code] of [['ArrowRight', 39], ['End', 35]]) {
+    await page.send('Input.dispatchKeyEvent', { type: 'keyDown', key, code: key, windowsVirtualKeyCode: code });
+    await page.send('Input.dispatchKeyEvent', { type: 'keyUp', key, code: key, windowsVirtualKeyCode: code });
+    await sleep(150);
+  }
+  const t2 = await tabs();
+  await page.send('Emulation.setDeviceMetricsOverride', DESKTOP);
+  await sleep(300);
+  const t3 = await tabs();
+  if (!t0.abas || t0.on !== 'atrib' || t0.hist || !t0.aria || !t0.fita || t1.on !== 'equip' || t1.sel !== 'ftab-bt-equip' || t2.sel !== t2.last || t2.foco !== t2.sel || t3.abas || t3.on.split(',').length < 5) problems.push(`ficha, as abas do celular: ${JSON.stringify([t0, t1, t2, t3])}`);
+  return problems;
+}
+
+// A foto vinda de um link #p=: `javascript:`, `data:` e o caminho de outro
+// servidor não viram `src` (a peça mostra a arte); a aspa no endereço do
+// próprio site fica dentro do atributo.
+async function checkSheetPhotoEvil(page) {
+  const problems = [];
+  // a aspa vai na consulta de uma imagem que existe: o carregamento não falha
+  const quote = await page.eval(`location.pathname.split('ficha')[0] + 'assets/equipamento/escudos.webp?"><b data-pwn onerror=window.__pwn=1>x</b>'`);
+  const link = await page.eval(`(() => {
+    const s = JSON.parse(localStorage.getItem('centelha:ficha'));
+    const w = (uid, imagem) => ({ uid, ref: 'a:espada-longa', imagem, enquadramento: { zoom: 2, x: 1, y: 1 } });
+    s.equipamento = s.equipamento || {};
+    s.equipamento.arsenal = [w('img1', 'javascript:window.__pwn=1'), w('img2', 'data:image/svg+xml,<svg onload=window.__pwn=1>'), w('img3', '//x.invalid/a.webp'), w('img4', ${JSON.stringify(quote)})];
+    return '#p=' + btoa(unescape(encodeURIComponent(JSON.stringify(s))));
+  })()`);
+  await page.eval(`(() => { window.__old = true; location.hash = '${link}'; location.reload(); return true; })()`);
+  for (let i = 0; i < 300; i++) {
+    if (await page.eval("!window.__old && document.documentElement.dataset.islands === 'hydrated'").catch(() => false)) break;
+    await new Promise((ok) => setTimeout(ok, 100));
+  }
+  await page.waitFor("document.querySelectorAll('#eq-arsenal .eq-img').length >= 4", 10000).catch(() => {});
+  const r = await page.eval(`(() => {
+    const b = document.getElementById('eq-arsenal');
+    const imgs = [...b.querySelectorAll('img')];
+    return { n: imgs.length, src: imgs[0]?.getAttribute('src') === ${JSON.stringify(quote)}, zoom: b.querySelector('[data-eq-zoom]')?.getAttribute('data-eq-zoom') === ${JSON.stringify(quote)}, arte: ['img1', 'img2', 'img3'].filter((u) => b.querySelector('[data-ars="' + u + '"] > .eq-img.arte')).length, bad: b.querySelectorAll('[data-pwn], [onerror], [onload]').length, pwn: !!window.__pwn };
+  })()`);
+  if (!r || r.n !== 1 || !r.src || !r.zoom || r.arte !== 3 || r.bad || r.pwn) problems.push(`ficha, a foto com endereço malicioso: ${JSON.stringify(r)}`);
+  return problems;
+}
+
 // As bolsas, a massa e a seção de Peso, Arremesso e Corrida (fatia 9): o
 // nome da bolsa como texto, as linhas (peso, + linha, remover), a carga
 // mudando com a bolsa e com a armadura, a massa escrita e apagada, a carga
@@ -1947,11 +2076,14 @@ async function checkSheet(page) {
   problems.push(...(await checkSheetBackgrounds(page, read)));
   problems.push(...(await checkSheetArsenal(page, read)));
   problems.push(...(await checkSheetArmor(page, read)));
+  await seedSheetPhoto(page);
   problems.push(...(await checkSheetStrength(page)));
+  problems.push(...(await checkSheetPhoto(page)));
   problems.push(...(await checkSheetFloorNotice(page)));
   problems.push(...(await checkSheetArsenalEvil(page)));
   problems.push(...(await checkSheetArmorEvil(page)));
   problems.push(...(await checkSheetStrengthEvil(page)));
+  problems.push(...(await checkSheetPhotoEvil(page)));
   // Pelo link #p=: a ficha do link ganha da guardada.
   const link = await page.eval(`(() => {
     const s = JSON.parse(localStorage.getItem('centelha:ficha'));
