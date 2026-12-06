@@ -377,6 +377,8 @@ No `grid` do Efeito: forma `shape`, âncora `anchor`, gatilho `trigger`, alvo `t
 | uso do poder natural por extenso | `uses_text` | período de uso | `USE_PERIODS` |
 | contra o que resiste | `RESISTS_LABELS`, `resists_label` | perfil da cobertura da Couraça | `CARAPACE_PROFILE_LABELS`, `carapace_profile_label` |
 | Ameaça em losangos | `threat_stars` | Centelhas do filtro | `FilterOptions::sparks` |
+| título da linha da Couraça (065a) | `carapace_title` | texto da Couraça, nível e perfil (065a) | `carapace_text` |
+| linha de meta do poder natural (065a) | `natural_meta_text` | | |
 
 ## Gravar a ficha (acréscimo de 03/12, tarefa 031 do Backend)
 
