@@ -347,6 +347,12 @@ async function openWithIslands(contextId, ctx, url) {
       source: `localStorage.setItem('centelha:config', ${JSON.stringify(process.env.CENTELHA_CONFIG)});`,
     });
   }
+  // Os últimos deslocamentos de layout, com a hora e o que se mexeu, em toda
+  // página que esta aba abrir: entram no rastro do clique que não chegou
+  // (`click`). Só observa.
+  await page.send('Page.addScriptToEvaluateOnNewDocument', {
+    source: "window.__p2shifts = []; try { new PerformanceObserver((l) => { for (const e of l.getEntries()) { window.__p2shifts.push([Math.round(e.startTime), +e.value.toFixed(3), e.hadRecentInput, (e.sources || []).slice(0, 2).map((s) => (s.node && s.node.nodeType === 1 ? s.node.tagName + '.' + (typeof s.node.className === 'string' ? s.node.className.split(' ')[0] : '') : '#') + ' ' + Math.round(s.previousRect.y) + '>' + Math.round(s.currentRect.y))]); if (window.__p2shifts.length > 6) window.__p2shifts.shift(); } }).observe({ type: 'layout-shift', buffered: true }); } catch {}",
+  });
   await page.send('Emulation.setDeviceMetricsOverride', DESKTOP);
   await page.goto(url);
   const started = Date.now();
@@ -533,12 +539,16 @@ async function click(page, selector) {
     const f = (e) => { const el = document.querySelector(sel); log.push([Math.round(performance.now() - t0), e.type, !!el && (el === e.target || el.contains(e.target)), e.target && e.target.tagName ? e.target.tagName + '.' + (e.target.className || '') : String(e.target)]); };
     for (const k of ['pointerdown', 'mousedown', 'mouseup', 'click']) addEventListener(k, f, true);
     window.__p2clickOff = () => { for (const k of ['pointerdown', 'mousedown', 'mouseup', 'click']) removeEventListener(k, f, true); };
+    window.__p2clickT0 = Math.round(t0);
+    const el = document.querySelector(sel); const b = el && el.getBoundingClientRect();
+    window.__p2clickAntes = { scrollY: Math.round(scrollY), alvo: b ? [Math.round(b.x + b.width / 2), Math.round(b.y + b.height / 2)] : null };
     return true; })()`).catch(() => {});
   for (const type of ['mousePressed', 'mouseReleased']) {
     await page.send('Input.dispatchMouseEvent', { type, x: rect.x, y: rect.y, button: 'left', clickCount: 1 });
   }
-  const trace = await page.eval('(() => { window.__p2clickOff?.(); return window.__p2click ?? null; })()').catch(() => null);
-  const landed = trace && trace.some((e) => e[1] === 'click' && e[2]);
+  const trace = await page.eval(`(() => { window.__p2clickOff?.(); const el = document.querySelector(${JSON.stringify(selector)}); const b = el && el.getBoundingClientRect();
+    return { eventos: window.__p2click ?? null, antes: window.__p2clickAntes, depois: { scrollY: Math.round(scrollY), alvo: b ? [Math.round(b.x + b.width / 2), Math.round(b.y + b.height / 2)] : null }, t0: window.__p2clickT0, deslocamentos: window.__p2shifts ?? null }; })()`).catch(() => null);
+  const landed = trace?.eventos && trace.eventos.some((e) => e[1] === 'click' && e[2]);
   if (!landed) {
     const notes = clickNotes.get(page) ?? [];
     notes.push(`o clique em ${selector} (${Math.round(rect.x)}, ${Math.round(rect.y)}) não chegou como click no alvo: ${JSON.stringify(trace)}`);
