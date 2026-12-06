@@ -146,7 +146,8 @@ fn auth_error_of(r: &Response) -> AuthError {
 
 fn transport_error(e: &Error) -> AuthError {
     let message = match e {
-        Error::Transport(m) => m.clone(),
+        // o auth-js escreve só a mensagem do erro de rede (`Failed to fetch`)
+        Error::Transport { message, .. } => message.clone(),
         other => other.to_string(),
     };
     AuthError::new(AuthErrorKind::RetryableFetch, message, Some(0))

@@ -19,16 +19,20 @@ pub fn js_error_text(name: &str, message: &str) -> String {
     }
 }
 
-/// O erro do `gloo-net` como `Error::Transport`: o erro do JavaScript pelo nome e
-/// pela mensagem (o texto do site), e os outros pelo texto do próprio erro.
+/// O erro do `gloo-net` como `Error::Transport`: o erro do JavaScript com o nome e a
+/// mensagem separados (cada biblioteca do site escreve de um jeito), e os outros
+/// pelo texto do próprio erro, com o nome vazio.
 #[cfg(target_arch = "wasm32")]
 fn network_error(e: &gloo_net::Error) -> Error {
     // (o `gloo_net::Error` ganha uma variante a mais quando outro crate liga a feature `json`)
-    Error::Transport(if let gloo_net::Error::JsError(js) = e {
-        js_error_text(&js.name, &js.message)
+    if let gloo_net::Error::JsError(js) = e {
+        Error::Transport {
+            name: js.name.clone(),
+            message: js.message.clone(),
+        }
     } else {
-        e.to_string()
-    })
+        Error::transport(e.to_string())
+    }
 }
 
 /// O `fetch` do navegador.
@@ -109,7 +113,7 @@ impl Transport for ReqwestTransport {
         let r = b
             .send()
             .await
-            .map_err(|e| Error::Transport(e.without_url().to_string()))?;
+            .map_err(|e| Error::transport(e.without_url().to_string()))?;
         let status = r.status().as_u16();
         let headers = r
             .headers()
@@ -119,7 +123,7 @@ impl Transport for ReqwestTransport {
         let body = r
             .text()
             .await
-            .map_err(|e| Error::Transport(e.without_url().to_string()))?;
+            .map_err(|e| Error::transport(e.without_url().to_string()))?;
         Ok(Response {
             status,
             headers,
