@@ -233,6 +233,15 @@ struct Graph {
     back: String,
 }
 
+/// O `clientX` do ponteiro com a fração (o `client_x` do `web_sys` é
+/// inteiro, e o do navegador num `PointerEvent` não é).
+fn client_x(p: &PointerEvent) -> f64 {
+    js_sys::Reflect::get(p, &"clientX".into())
+        .ok()
+        .and_then(|v| v.as_f64())
+        .unwrap_or_else(|| f64::from(p.client_x()))
+}
+
 /// `desenha`: o SVG do gráfico e a leitura pelo ponteiro.
 #[expect(
     clippy::too_many_lines,
@@ -366,7 +375,7 @@ fn draw(host: &Element, g: Graph) {
         let read = read.clone();
         listen(&svg, "pointermove", move |ev| {
             if let Some(p) = ev.dyn_ref::<PointerEvent>() {
-                read(f64::from(p.client_x()));
+                read(client_x(p));
             }
         });
     }
@@ -378,7 +387,7 @@ fn draw(host: &Element, g: Graph) {
                 if p.pointer_type() != "mouse" {
                     let _ = s.set_pointer_capture(p.pointer_id());
                 }
-                read(f64::from(p.client_x()));
+                read(client_x(p));
             }
         });
     }

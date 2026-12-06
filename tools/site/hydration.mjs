@@ -98,7 +98,7 @@ const UNDO_ISLAND_VIEW = `(() => {
   // A ficha escreve a barra de XP, o seletor e a linha da Raça, as bolinhas
   // e os Derivados a partir da ficha guardada: volta ao que o gerador
   // escreveu.
-  for (const [sel, text] of [['#xpSpent', '0'], ['#xpRem', '1500'], ['#xpBreak', ''], ['#raca-info', ''], ['#raca-sel', ''], ['#attrs', ''], ['#power', ''], ['#skills', ''], ['#secondary', ''], ['#artes', ''], ['#efeitos-esp', ''], ['#antecedentes', ''], ['#eq-arsenal', ''], ['#eq-arsenal-add', ''], ['#eq-armaduras', ''], ['#eq-armaduras-add', ''], ['#eq-absorcao', ''], ['div.panel#combate', ''], ['#derived', ''], ['#deriv-toggle', 'Expandir']]) {
+  for (const [sel, text] of [['#xpSpent', '0'], ['#xpRem', '1500'], ['#xpBreak', ''], ['#raca-info', ''], ['#raca-sel', ''], ['#attrs', ''], ['#power', ''], ['#skills', ''], ['#secondary', ''], ['#artes', ''], ['#efeitos-esp', ''], ['#antecedentes', ''], ['#eq-arsenal', ''], ['#eq-arsenal-add', ''], ['#eq-armaduras', ''], ['#eq-armaduras-add', ''], ['#eq-absorcao', ''], ['div.panel#combate', ''], ['#eq-bolsas', ''], ['#corpo-massa-nota', ''], ['#forca-arremesso', ''], ['#derived', ''], ['#deriv-toggle', 'Expandir']]) {
     const e = document.querySelector(sel);
     if (e) { saved.push([e, 'innerHTML', e.innerHTML]); e.innerHTML = text; }
   }
@@ -1735,6 +1735,116 @@ async function checkSheetArmorEvil(page) {
   return problems;
 }
 
+// As bolsas, a massa e a seção de Peso, Arremesso e Corrida (fatia 9): o
+// nome da bolsa como texto, as linhas (peso, + linha, remover), a carga
+// mudando com a bolsa e com a armadura, a massa escrita e apagada, a carga
+// escrita à mão sem perder o foco, os dois gráficos e recarregar.
+async function checkSheetStrength(page) {
+  const problems = [];
+  const sleep = (ms) => new Promise((ok) => setTimeout(ok, ms));
+  await page.eval("(() => { history.replaceState(null, '', location.pathname); return true; })()");
+  await reloadAndWait(page);
+  await page.waitFor("!!document.querySelector('#eq-bolsas .bolsa') && !!document.querySelector('#forca-arremesso .fa-head')", 10000).catch(() => {});
+  const typeIn = async (sel, text) => {
+    await page.eval(`(() => { const i = document.querySelector('${sel}'); i.focus(); i.select(); return true; })()`);
+    if (text) await page.send('Input.insertText', { text });
+    else await page.eval(`(() => { const i = document.querySelector('${sel}'); i.value = ''; i.dispatchEvent(new Event('input', { bubbles: true })); return true; })()`);
+    await sleep(80);
+  };
+  const ph = () => page.eval("document.querySelector('[data-fa-carga]').placeholder");
+  const rows = (i) => page.eval(`document.querySelectorAll('#eq-bolsas .bolsa:nth-of-type(${i + 1}) tbody tr').length`);
+  const stored = () => page.eval("JSON.stringify(JSON.parse(localStorage.getItem('centelha:ficha')).bolsas)");
+  const load0 = await ph();
+  await typeIn('[data-bolsa-nome="0"]', '<b>Saco</b> & cia');
+  await typeIn('[data-bolsa="0:0:peso"]', '2,5');
+  const focusKept = await page.eval("document.activeElement === document.querySelector('[data-bolsa=\"0:0:peso\"]')");
+  const load1 = await ph();
+  const kgOf = (t) => Number(String(t).replace(',', '.'));
+  if (Math.abs(kgOf(load1) - kgOf(load0) - 2.5) > 0.05 || !focusKept || !(await stored()).includes('"nome":"<b>Saco</b> & cia"')) problems.push(`ficha, a bolsa: carga ${load0} e ${load1}, foco ${focusKept}, ${await stored()}`);
+  if (await page.eval("!!document.querySelector('#eq-bolsas b')")) problems.push('ficha, o nome da bolsa entrou como HTML');
+  const r0 = await rows(1);
+  await click(page, '[data-bolsa-add="1"]');
+  const r1 = await rows(1);
+  await click(page, '[data-bolsa-rm="1:0"]');
+  const r2 = await rows(1);
+  if (r1 !== r0 + 1 || r2 !== r0) problems.push(`ficha, + linha e remover: ${r0}, ${r1}, ${r2}`);
+  await typeIn('#corpo-massa', '90');
+  const m1 = await page.eval("[document.querySelector('#forca-arremesso .fa-linha').textContent, document.getElementById('corpo-massa-nota').textContent]");
+  await typeIn('#corpo-massa', '');
+  const m2 = await page.eval("[document.querySelector('#forca-arremesso .fa-linha').textContent, document.getElementById('corpo-massa-nota').textContent]");
+  if (!m1[0].includes('Massa 90 kg') || !m1[1].startsWith('Massa escrita por você') || m2[0].includes('Massa 90 kg') || !m2[1].startsWith('Campo vazio')) problems.push(`ficha, a massa: ${JSON.stringify([m1, m2])}`);
+  // A armadura vestida pesa na carga.
+  await click(page, '[data-arm-add]');
+  await page.waitFor("!!document.querySelector('dialog.eq-catalogo[open]')", 5000).catch(() => {});
+  await click(page, 'dialog.eq-catalogo .ui-dlg-op[data-v="malha"]');
+  await sleep(150);
+  const load2 = await ph();
+  if (load2 === load1) problems.push(`ficha, a carga sem a armadura vestida: ${load2}`);
+  const v0 = await page.eval("document.querySelector('[data-fa-velatual]').textContent");
+  await typeIn('[data-fa-carga]', '60');
+  const carga = await page.eval("[document.activeElement === document.querySelector('[data-fa-carga]'), document.querySelector('[data-fa-velatual]').textContent, JSON.parse(localStorage.getItem('centelha:ficha')).cargaAtual]");
+  if (!carga[0] || carga[1] === v0 || carga[2] !== '60') problems.push(`ficha, a carga atual: ${JSON.stringify(carga)}, antes ${v0}`);
+  // Os gráficos.
+  await click(page, '[data-fa-graf="arremesso"]');
+  const g1 = await page.eval("(() => { const d = document.querySelector('dialog.fa-painel[open]'); return d && [d.querySelector('.ui-dlg-tit').textContent, d.querySelector('polyline.curve').getAttribute('points').split(' ').length, d.querySelector('[data-fa-esc=\"lin\"]').getAttribute('aria-pressed')]; })()");
+  await click(page, 'dialog.fa-painel[open] [data-fa-esc="log"]');
+  const g2 = await page.eval("document.querySelector('dialog.fa-painel[open] [data-fa-esc=\"log\"]')?.getAttribute('aria-pressed')");
+  await click(page, 'dialog.fa-painel[open] .ui-dlg-x');
+  await click(page, '[data-fa-graf="velocidade"]');
+  const g3 = await page.eval("(() => { const d = document.querySelector('dialog.fa-painel[open]'); return d && [d.querySelector('.ui-dlg-tit').textContent, d.querySelector('polyline.curve').getAttribute('points').split(' ').length]; })()");
+  await click(page, 'dialog.fa-painel[open] .ui-dlg-x');
+  await page.waitFor("!document.querySelector('dialog.fa-painel')", 3000).catch(() => {});
+  if (!g1 || !g1[0].startsWith('Arremesso × Peso · FAA') || g1[1] !== 242 || g1[2] !== 'true' || g2 !== 'true' || !g3 || !g3[0].startsWith('Velocidade × Peso · P') || g3[1] !== 245 || (await page.eval("!!document.querySelector('dialog.fa-painel')"))) problems.push(`ficha, os gráficos: ${JSON.stringify([g1, g2, g3])}`);
+  // Recarregar volta igual.
+  const snap = () => page.eval("[document.getElementById('eq-bolsas').innerHTML, [...document.querySelectorAll('#eq-bolsas input')].map((i) => i.value).join('|'), document.getElementById('forca-arremesso').innerHTML.replace(/<a class=\"ref\"[^>]*>([^<]*)<\\/a>/g, '$1').replace(/(data-fa-carga=\"\") value=\"[^\"]*\"/, '$1'), document.querySelector('[data-fa-carga]').value, document.getElementById('corpo-massa-nota').textContent]");
+  const before = await snap();
+  await reloadAndWait(page);
+  await page.waitFor("!!document.querySelector('#forca-arremesso .fa-head')", 10000).catch(() => {});
+  const after = await snap();
+  if (JSON.stringify(before) !== JSON.stringify(after)) {
+    const [x, y] = [JSON.stringify(before), JSON.stringify(after)];
+    let i = 0;
+    while (i < x.length && x[i] === y[i]) i++;
+    problems.push(`ficha, as bolsas e a força ao recarregar: antes ...${x.slice(Math.max(0, i - 200), i + 200)}, depois ...${y.slice(Math.max(0, i - 200), i + 200)}`);
+  }
+  return problems;
+}
+
+// Bolsas e carga de uma ficha importada (link #p=) com HTML e aspas no nome
+// da bolsa, no item, no peso, no preço, no total e na carga atual: nada nasce
+// como elemento nem como atributo nas bolsas nem na seção de força.
+async function checkSheetStrengthEvil(page) {
+  const problems = [];
+  const evil = '<img src=x onerror=window.__pwn=1 data-pwn>';
+  const quote = '"><b data-pwn onerror=window.__pwn=1>x</b>';
+  const link = await page.eval(`(() => {
+    const s = JSON.parse(localStorage.getItem('centelha:ficha'));
+    s.bolsas = [{ nome: ${JSON.stringify(evil)}, pesoTotal: ${JSON.stringify(quote)}, itens: [{ item: ${JSON.stringify(evil)}, peso: ${JSON.stringify(quote)}, preco: ${JSON.stringify(quote)} }] }];
+    s.cargaAtual = ${JSON.stringify(quote)};
+    return '#p=' + btoa(unescape(encodeURIComponent(JSON.stringify(s))));
+  })()`);
+  await page.eval(`(() => { window.__old = true; location.hash = '${link}'; location.reload(); return true; })()`);
+  for (let i = 0; i < 300; i++) {
+    if (await page.eval("!window.__old && document.documentElement.dataset.islands === 'hydrated'").catch(() => false)) break;
+    await new Promise((ok) => setTimeout(ok, 100));
+  }
+  await page.waitFor("!!document.querySelector('#eq-bolsas [data-bolsa-nome=\"0\"]')", 10000).catch(() => {});
+  const r = await page.eval(`(() => {
+    const boxes = ['eq-bolsas', 'forca-arremesso'].map((id) => document.getElementById(id));
+    const v = (sel) => document.querySelector(sel)?.getAttribute('value');
+    return {
+      bad: boxes.reduce((n, b) => n + b.querySelectorAll('img, [data-pwn], [onerror]').length, 0),
+      nome: v('[data-bolsa-nome="0"]') === ${JSON.stringify(evil)},
+      aria: document.querySelector('[data-bolsa-peso="0"]')?.getAttribute('aria-label') === 'Peso total de ' + ${JSON.stringify(evil)} + ', em quilos',
+      campos: v('[data-bolsa="0:0:item"]') === ${JSON.stringify(evil)} && v('[data-bolsa="0:0:peso"]') === ${JSON.stringify(quote)} && v('[data-bolsa="0:0:preco"]') === ${JSON.stringify(quote)} && v('[data-bolsa-peso="0"]') === ${JSON.stringify(quote)},
+      carga: v('[data-fa-carga]') === ${JSON.stringify(quote)},
+      pwn: !!window.__pwn,
+    };
+  })()`);
+  if (!r || r.bad || !r.nome || !r.aria || !r.campos || !r.carga || r.pwn) problems.push(`ficha, bolsas e carga com texto malicioso: ${JSON.stringify(r)}`);
+  return problems;
+}
+
 // Uma peça de catálogo cujo item guardado traz HTML e aspas no dado e no
 // acerto (ficha importada ou link #p=): nada nasce como elemento nem como
 // atributo em #eq-arsenal, nem no card nem no painel de ajuste aberto.
@@ -1837,9 +1947,11 @@ async function checkSheet(page) {
   problems.push(...(await checkSheetBackgrounds(page, read)));
   problems.push(...(await checkSheetArsenal(page, read)));
   problems.push(...(await checkSheetArmor(page, read)));
+  problems.push(...(await checkSheetStrength(page)));
   problems.push(...(await checkSheetFloorNotice(page)));
   problems.push(...(await checkSheetArsenalEvil(page)));
   problems.push(...(await checkSheetArmorEvil(page)));
+  problems.push(...(await checkSheetStrengthEvil(page)));
   // Pelo link #p=: a ficha do link ganha da guardada.
   const link = await page.eval(`(() => {
     const s = JSON.parse(localStorage.getItem('centelha:ficha'));
