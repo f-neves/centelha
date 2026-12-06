@@ -470,3 +470,11 @@ Os nomes de tabela e coluna (`personagens`, `mesa_membros` e os outros) ficam co
 | conta que não existe | `UnknownAccount` | | |
 
 Os códigos do servidor (`over_email_send_rate_limit`, `otp_disabled` e afins) ficam como ele os manda.
+
+## Índice e marcação das referências (acréscimo de 05/12, tarefa 020 do Frontend)
+
+| Português | Inglês | Português | Inglês |
+|---|---|---|---|
+| item do índice de referências | `RefTarget` | detalhe do diálogo (descrição e níveis) | `Detail` |
+| o que o índice lê | `Sources` | marcação das referências | `Refs`, `Mark`, `Marked` |
+| caminho por onde o cartão acha o item | `via` (`ref`, `hash`, `path`) | auto-link | `autolink` |
