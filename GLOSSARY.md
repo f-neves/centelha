@@ -644,3 +644,14 @@ Nomes de classe e atributo do site atual que ficam por paridade: `bolsa`, `bolsa
 | peso máximo erguido (P) | `max_kg` | ápice do arremesso | `apex` |
 | peso acima da cabeça | `overhead` | teto do arremesso | `cap` |
 | Vel. de Corrida e de Natação sem carga | `run`, `swim` | | |
+
+## Ficha, fatia 10 (acréscimo de 06/12, tarefa 032 do Frontend)
+
+| Português | Inglês | Português | Inglês |
+|---|---|---|---|
+| foto da peça | `photo` (`piece_slot`, `frame_block`, `safe_url`, `frame_photo`, `frame_all`, `toggle_frame_mode`) | ampliação | `bind_lightbox` |
+| arrasto da foto | `Drag`, `start_drag` | abas | `Tabs` (`setup`, `go`, `apply`, `center`, `move_ribbon`, `mark_ends`) |
+| vitais | `update_vitals` | barra fixa | `update_fx_xp`, `bind_fx` |
+| rolar Habilidade | `roll_skill` | rolar até o rolador | `scroll_to_roller` |
+
+Nomes de classe e atributo do site atual que ficam por paridade: `eq-img`, `eq-foto`, `eq-img-zoom`, `eqm-enq`, `data-eq-quadro`, `data-enq-z`, `data-enq-reset`, `data-eq-zoom`, `data-eq-zoom-arte`, `ftab-bar`, `ftab`, `ftab-fita`, `fx-bar`, `fvitais`.
