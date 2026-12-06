@@ -103,9 +103,10 @@ pub use photo::{
     reset_photo_frame, set_photo_zoom,
 };
 pub use strength::{
-    LoadBand, bag_weight, carried_load, current_load, load_bands, load_speed_fraction,
-    overhead_lift, penalized_speed, piece_weight, short_number, throw_cap, throw_range,
-    throw_reserve, throw_table_weights, weight_from_text,
+    LoadBand, StrengthNumbers, bag_weight, carried_load, chart_min_weight, current_load,
+    load_bands, load_speed_fraction, overhead_lift, penalized_speed, piece_weight, short_number,
+    speed_table_weights, speed_under_load, strength_numbers, throw_cap, throw_range, throw_reserve,
+    throw_table_weights, weight_from_text,
 };
 pub use text::{armor_stats, damage_text, shield_stats, signed_number, weapon_stats};
 pub use traits::{
