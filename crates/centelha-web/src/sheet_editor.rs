@@ -34,9 +34,12 @@ mod browser {
     use centelha_engine::character::appearance_mod;
     use centelha_engine::js::number_to_string as num;
     use centelha_engine::sheet::{
-        Catalog, EditorCatalogs, EditorTables, SheetTables, TraitKind, change_ancestry, click_dot,
-        effective_appearance, for_saving, fresh_sheet, movement, normalize_sheet,
-        penalized_movement, set_budget, set_identity_field, sheet_numbers, spent_xp, step_trait,
+        Catalog, EditorCatalogs, EditorTables, FREE_SECONDARY, SheetTables, SpecialtyScope,
+        TraitKind, add_specialty, change_ancestry, click_dot, close_specialties,
+        effective_appearance, for_saving, free_secondary_name, fresh_sheet, movement,
+        normalize_sheet, open_specialties, penalized_movement, remove_specialty, rename_specialty,
+        set_budget, set_free_secondary_name, set_identity_field, set_specialty_level,
+        sheet_numbers, specialty_cap, specialty_count, specialty_skill_level, spent_xp, step_trait,
         trait_cap, trait_floor, trait_value,
     };
     use leptos::serde_json::{self, Value};
@@ -57,11 +60,23 @@ mod browser {
     struct Editor {
         document: Document,
         tables: EditorTables,
-        /// Os Atributos e as Virtudes, na ordem dos catálogos.
-        attributes: Vec<Named>,
-        virtues: Vec<Named>,
+        /// Os catálogos que a tela escreve: Atributos, Virtudes, Habilidades
+        /// primárias e Secundárias, na ordem dos arquivos.
+        lists: Lists,
         sheet: RefCell<Value>,
         mass_chosen: RefCell<bool>,
+        /// O modal de especialidades (`specPop`), criado na primeira vez.
+        spec_pop: RefCell<Option<HtmlElement>>,
+        /// De quem é o modal aberto (`specPopFor`): a trilha, a chave e o nome
+        /// que vai no título.
+        spec_for: RefCell<Option<(SpecialtyScope, String, String)>>,
+    }
+
+    struct Lists {
+        attributes: Vec<Named>,
+        virtues: Vec<Named>,
+        skills: Vec<Named>,
+        secondary: Vec<Named>,
     }
 
     fn data(document: &Document, id: &str) -> String {
@@ -71,8 +86,8 @@ mod browser {
             .unwrap_or_default()
     }
 
-    /// As tabelas do motor, os Atributos e as Virtudes.
-    type Loaded = (EditorTables, Vec<Named>, Vec<Named>);
+    /// As tabelas do motor e os catálogos da tela.
+    type Loaded = (EditorTables, Lists);
 
     fn named(list: &Value) -> Vec<Named> {
         list.as_array()
@@ -107,12 +122,14 @@ mod browser {
         );
         let attributes = raw("ficha-atributos")?;
         let virtues = raw("ficha-virtudes")?;
+        let skills = raw("ficha-habilidades")?;
+        let secondary = raw("ficha-secundarias")?;
         let t = EditorTables::new(
             sheet,
             EditorCatalogs {
                 attributes: &attributes,
-                skills: &raw("ficha-habilidades")?,
-                secondary: &raw("ficha-secundarias")?,
+                skills: &skills,
+                secondary: &secondary,
                 virtues: &virtues,
                 backgrounds: &raw("ficha-antecedentes")?,
                 techniques: centelha_data::parse_techniques(&d("ficha-tecnicas")).ok()?,
@@ -120,7 +137,27 @@ mod browser {
                 effects: centelha_data::parse_effects(&d("ficha-efeitos")).ok()?,
             },
         );
-        Some((t, named(&attributes), named(&virtues)))
+        // As Habilidades primárias: o catálogo sem as marcadas `secundaria`.
+        let primary = Value::Array(
+            skills
+                .as_array()
+                .map(|a| {
+                    a.iter()
+                        .filter(|h| {
+                            !matches!(h.get("secundaria"), Some(v) if !v.is_null() && *v != Value::Bool(false))
+                        })
+                        .cloned()
+                        .collect()
+                })
+                .unwrap_or_default(),
+        );
+        let lists = Lists {
+            attributes: named(&attributes),
+            virtues: named(&virtues),
+            skills: named(&primary),
+            secondary: named(&secondary),
+        };
+        Some((t, lists))
     }
 
     /// Um número em base 36, como o `toString(36)` do navegador.
@@ -152,6 +189,8 @@ mod browser {
     fn kind_of(kind: &str) -> Option<TraitKind> {
         Some(match kind {
             "attr" => TraitKind::Attribute,
+            "skill" => TraitKind::Skill,
+            "skill2" => TraitKind::Secondary,
             "virtue" => TraitKind::Virtue,
             "centelha" => TraitKind::Spark,
             "willpower" => TraitKind::Willpower,
@@ -165,6 +204,72 @@ mod browser {
         format!(
             "<div class=\"trow\"><span class=\"nm\">{name}</span><span class=\"tr-r\">{right}</span></div>"
         )
+    }
+
+    /// `grupoHTML`: o título do grupo e a grade de três colunas que desce
+    /// cada coluna em ordem alfabética (`--l3` e `--l2`: as linhas em três e
+    /// em duas colunas).
+    fn group_html(title: &str, rows: &[String]) -> String {
+        let n = rows.len().max(1);
+        format!(
+            "<section class=\"hgrupo\"><h3>{title}</h3><div class=\"hgrid\" style=\"--l3:{};--l2:{}\">{}</div></section>",
+            n.div_ceil(3),
+            n.div_ceil(2),
+            rows.concat()
+        )
+    }
+
+    /// A ordem do `localeCompare(b, 'pt', {sensitivity: 'base'})`.
+    fn sort_pt(list: &mut [&Named]) {
+        let locales = js_sys::Array::of1(&JsValue::from("pt"));
+        let options = js_sys::Object::new();
+        let _ = js_sys::Reflect::set(&options, &"sensitivity".into(), &"base".into());
+        list.sort_by(|a, b| {
+            js_sys::JsString::from(a.name.as_str())
+                .locale_compare(&b.name, &locales, &options)
+                .cmp(&0)
+        });
+    }
+
+    /// A letra da trilha da especialidade no `data-specbtn` (`p` ou `s`).
+    fn scope_letter(scope: SpecialtyScope) -> &'static str {
+        match scope {
+            SpecialtyScope::Primary => "p",
+            SpecialtyScope::Secondary => "s",
+        }
+    }
+
+    fn scope_of(letter: &str) -> Option<SpecialtyScope> {
+        match letter {
+            "p" => Some(SpecialtyScope::Primary),
+            "s" => Some(SpecialtyScope::Secondary),
+            _ => None,
+        }
+    }
+
+    /// Um número do `data-*` (`+texto`).
+    fn int_attr(e: &Element, name: &str) -> Option<usize> {
+        e.get_attribute(name)?.parse().ok()
+    }
+
+    fn focus_quiet(e: &Element) {
+        if let Some(h) = e.dyn_ref::<HtmlElement>() {
+            let options = web_sys::FocusOptions::new();
+            options.set_prevent_scroll(true);
+            let _ = h.focus_with_options(&options);
+        }
+    }
+
+    /// O `!!valor` do JavaScript: falso para `undefined`, `null`, `false`,
+    /// `0`, `NaN` e `""`.
+    fn js_truthy(v: Option<&Value>) -> bool {
+        match v {
+            None | Some(Value::Null) => false,
+            Some(Value::Bool(b)) => *b,
+            Some(Value::Number(n)) => n.as_f64().is_some_and(|f| f != 0.0 && !f.is_nan()),
+            Some(Value::String(t)) => !t.is_empty(),
+            Some(_) => true,
+        }
     }
 
     fn signed(n: f64) -> String {
@@ -360,6 +465,7 @@ mod browser {
                         .iter()
                         .map(|(k, v)| {
                             let name = self
+                                .lists
                                 .attributes
                                 .iter()
                                 .find(|a| &a.id == k)
@@ -421,6 +527,9 @@ mod browser {
 
         /// `dotsHTML`: as bolinhas de uma trilha, de 1 a `max`. O teto e o
         /// piso são os do motor (o piso do Atributo já com o ponto da Raça).
+        /// Diferença de propósito: o `dotsHTML` do site atual desenha o
+        /// Atributo com piso 1 fixo e só mostra o piso da Raça depois do
+        /// primeiro `refreshDots`; aqui o piso certo já vem na primeira tela.
         fn dots_html(&self, sheet: &Value, kind_name: &str, key: &str, max: u32) -> String {
             let Some(kind) = kind_of(kind_name) else {
                 return String::new();
@@ -468,6 +577,7 @@ mod browser {
                 .iter()
                 .map(|(group, title)| {
                     let rows: String = self
+                        .lists
                         .attributes
                         .iter()
                         .filter(|a| a.group == *group)
@@ -512,7 +622,7 @@ mod browser {
                 &self.dots_html(&sheet, "centelha", "centelha", 6),
             );
             h.push_str("<h3>Virtudes</h3>");
-            for v in &self.virtues {
+            for v in &self.lists.virtues {
                 h.push_str(&trow(&v.name, &self.dots_html(&sheet, "virtue", &v.id, 6)));
             }
             h.push_str("<h3>Força de Vontade <small>(0\u{2013}12 \u{b7} piso 0 \u{b7} \u{d7}2)</small></h3>");
@@ -532,6 +642,365 @@ mod browser {
             ));
             if let Some(e) = self.el("power") {
                 e.set_inner_html(&h);
+            }
+        }
+
+        /// O botão ✦ das especialidades (`specBtn`): desligado enquanto a
+        /// metade do nível não chega a 1.
+        fn spec_btn(&self, sheet: &Value, scope: SpecialtyScope, key: &str) -> String {
+            let level = specialty_skill_level(sheet, scope, key);
+            let spec = match scope {
+                SpecialtyScope::Primary => "spec",
+                SpecialtyScope::Secondary => "spec2",
+            };
+            let count = specialty_count(
+                sheet
+                    .get(spec)
+                    .and_then(|g| g.get(key))
+                    .unwrap_or(&Value::Null),
+            );
+            let off = specialty_cap(level) <= 0.0;
+            let title = if off {
+                "Especialidades (requer nível 2+)".to_owned()
+            } else if count != 0.0 {
+                format!("Especialidades ({})", num(count))
+            } else {
+                "Especialidades".to_owned()
+            };
+            format!(
+                "<button class=\"specbtn{}\" data-specbtn=\"{}:{key}\"{} title=\"{title}\" aria-label=\"Especialidades\">\u{2726}</button>",
+                if count != 0.0 { " has" } else { "" },
+                scope_letter(scope),
+                if off { " disabled" } else { "" }
+            )
+        }
+
+        /// `renderSkills`: as Habilidades primárias em grupos, em ordem
+        /// alfabética, com as bolinhas de 0 a 6 e o ✦.
+        fn render_skills(&self) {
+            let sheet = self.sheet.borrow();
+            let mut html = String::new();
+            for (group, title) in [
+                ("combate", "Combate"),
+                ("fisica", "Físicas"),
+                ("social", "Sociais"),
+                ("saber", "Saber"),
+                ("tecnica", "Técnicas"),
+            ] {
+                let mut list: Vec<&Named> = self
+                    .lists
+                    .skills
+                    .iter()
+                    .filter(|s| s.group == group)
+                    .collect();
+                if list.is_empty() {
+                    continue;
+                }
+                sort_pt(&mut list);
+                let rows: Vec<String> = list
+                    .iter()
+                    .map(|s| {
+                        trow(
+                            &s.name,
+                            &(self.dots_html(&sheet, "skill", &s.id, 6)
+                                + &self.spec_btn(&sheet, SpecialtyScope::Primary, &s.id)),
+                        )
+                    })
+                    .collect();
+                html.push_str(&group_html(title, &rows));
+            }
+            if let Some(e) = self.el("skills") {
+                e.set_inner_html(&html);
+            }
+        }
+
+        /// `renderSecondary`: as Secundárias do livro em grupos e as três
+        /// livres no fim, com o nome num campo de texto.
+        fn render_secondary(&self) {
+            let sheet = self.sheet.borrow();
+            let mut html = String::new();
+            let row = |key: &str, name: &str| {
+                trow(
+                    name,
+                    &(self.dots_html(&sheet, "skill2", key, 6)
+                        + &self.spec_btn(&sheet, SpecialtyScope::Secondary, key)),
+                )
+            };
+            for (group, title) in [
+                ("corpo", "Corpo"),
+                ("sociais", "Sociais"),
+                ("conhecimento", "Conhecimento"),
+                ("oficio", "Ofício"),
+                ("expressao", "Expressão"),
+                ("subterfugio", "Subterfúgio"),
+                ("interior", "Interior"),
+            ] {
+                let mut list: Vec<&Named> = self
+                    .lists
+                    .secondary
+                    .iter()
+                    .filter(|s| s.group == group)
+                    .collect();
+                if list.is_empty() {
+                    continue;
+                }
+                sort_pt(&mut list);
+                let rows: Vec<String> = list.iter().map(|s| row(&s.id, &s.name)).collect();
+                html.push_str(&group_html(title, &rows));
+            }
+            let free: Vec<String> = FREE_SECONDARY
+                .iter()
+                .map(|k| {
+                    let input = format!(
+                        "<input class=\"livre-nm\" type=\"text\" data-livre=\"{k}\" value=\"{}\" aria-label=\"Nome da secundária livre\">",
+                        escape(&free_secondary_name(&sheet, k))
+                    );
+                    row(k, &input)
+                })
+                .collect();
+            html.push_str(&group_html("Livres", &free));
+            if let Some(e) = self.el("secondary") {
+                e.set_inner_html(&html);
+            }
+        }
+
+        /// O modal de especialidades (`openSpecPop`), embaixo do ✦: um campo
+        /// de nome, três quadradinhos e o ✕ por especialidade, o "+ Nova" e o
+        /// Fechar. O foco vai ao primeiro nome.
+        fn open_spec(self: &Rc<Self>, scope: SpecialtyScope, key: &str) {
+            if !open_specialties(&mut self.sheet.borrow_mut(), scope, key) {
+                return;
+            }
+            let Ok(Some(anchor)) = self
+                .document
+                .query_selector(&format!("[data-specbtn=\"{}:{key}\"]", scope_letter(scope)))
+            else {
+                return;
+            };
+            // Na Secundária livre o nome está num campo.
+            let target = anchor
+                .closest(".trow")
+                .ok()
+                .flatten()
+                .and_then(|r| r.query_selector(".nm").ok().flatten());
+            let typed = target
+                .as_ref()
+                .and_then(|t| t.query_selector("input").ok().flatten())
+                .and_then(|i| i.dyn_into::<HtmlInputElement>().ok())
+                .map(|i| i.value().trim().to_owned())
+                .filter(|v| !v.is_empty());
+            let name = typed
+                .or_else(|| {
+                    target
+                        .and_then(|t| t.text_content())
+                        .map(|t| t.trim().to_owned())
+                        .filter(|t| !t.is_empty())
+                })
+                .unwrap_or_else(|| "Habilidade".to_owned());
+            let pop = self.spec_pop_element();
+            let _ = pop.style().set_property("display", "block");
+            let _ = pop.set_attribute("aria-label", &format!("Especialidades de {name}"));
+            *self.spec_for.borrow_mut() = Some((scope, key.to_owned(), name));
+            // A posição antes de pintar (senão o foco rola até o modal sem
+            // lugar ainda).
+            let r = anchor.get_bounding_client_rect();
+            if let Some(w) = web_sys::window() {
+                let sx = w.scroll_x().unwrap_or(0.0);
+                let sy = w.scroll_y().unwrap_or(0.0);
+                let width = self
+                    .document
+                    .document_element()
+                    .map_or(0.0, |d| f64::from(d.client_width()));
+                let left = (sx + r.left()).min(sx + width - 260.0 - 8.0).max(8.0);
+                let _ = pop
+                    .style()
+                    .set_property("left", &format!("{}px", num(left)));
+                let _ = pop
+                    .style()
+                    .set_property("top", &format!("{}px", num(sy + r.bottom() + 6.0)));
+            }
+            self.paint_spec(Some(0));
+        }
+
+        /// O elemento do modal; na primeira vez nasce no `body` com os
+        /// ouvintes (o clique dentro não sobe ao documento).
+        fn spec_pop_element(self: &Rc<Self>) -> HtmlElement {
+            if let Some(p) = self.spec_pop.borrow().as_ref() {
+                return p.clone();
+            }
+            let pop: HtmlElement = self
+                .document
+                .create_element("div")
+                .expect("div")
+                .unchecked_into();
+            pop.set_class_name("specpop");
+            let _ = pop.set_attribute("role", "dialog");
+            if let Some(body) = self.document.body() {
+                let _ = body.append_child(&pop);
+            }
+            let e = self.clone();
+            listen(&pop, "click", move |ev| {
+                ev.stop_propagation();
+                let Some(t) = ev.target().and_then(|t| t.dyn_into::<Element>().ok()) else {
+                    return;
+                };
+                let Some((scope, key, _)) = e.spec_for.borrow().clone() else {
+                    return;
+                };
+                let hit = |sel: &str| t.closest(sel).ok().flatten();
+                if hit("[data-specpop-close]").is_some() {
+                    e.close_spec(true);
+                } else if let Some(sq) = hit("[data-spsq]") {
+                    if sq.class_list().contains("dis") {
+                        return;
+                    }
+                    let v = sq.get_attribute("data-spsq").unwrap_or_default();
+                    let mut parts = v.split(':').map(|p| p.parse::<usize>().unwrap_or(0));
+                    let (i, d) = (parts.next().unwrap_or(0), parts.next().unwrap_or(0));
+                    set_specialty_level(&mut e.sheet.borrow_mut(), scope, &key, i, d as f64);
+                    e.paint_spec(None);
+                    e.recompute();
+                } else if let Some(b) = hit("[data-sprm]") {
+                    let i = int_attr(&b, "data-sprm").unwrap_or(usize::MAX);
+                    remove_specialty(&mut e.sheet.borrow_mut(), scope, &key, i);
+                    e.paint_spec(Some(usize::MAX));
+                    e.recompute();
+                } else if hit("[data-spadd]").is_some() {
+                    add_specialty(&mut e.sheet.borrow_mut(), scope, &key);
+                    e.paint_spec(Some(usize::MAX));
+                }
+            });
+            let e = self.clone();
+            listen(&pop, "input", move |ev| {
+                let Some(inp) = ev
+                    .target()
+                    .and_then(|t| t.dyn_into::<HtmlInputElement>().ok())
+                else {
+                    return;
+                };
+                let (Some(i), Some((scope, key, _))) =
+                    (int_attr(&inp, "data-spname"), e.spec_for.borrow().clone())
+                else {
+                    return;
+                };
+                rename_specialty(&mut e.sheet.borrow_mut(), scope, &key, i, &inp.value());
+                e.save();
+            });
+            *self.spec_pop.borrow_mut() = Some(pop.clone());
+            pop
+        }
+
+        /// Pinta o modal; `focus` é o campo de nome que recebe o foco
+        /// (`usize::MAX`: o último).
+        fn paint_spec(&self, focus: Option<usize>) {
+            let Some((scope, key, name)) = self.spec_for.borrow().clone() else {
+                return;
+            };
+            let Some(pop) = self.spec_pop.borrow().clone() else {
+                return;
+            };
+            let sheet = self.sheet.borrow();
+            let cap = specialty_cap(specialty_skill_level(&sheet, scope, &key));
+            let spec = match scope {
+                SpecialtyScope::Primary => "spec",
+                SpecialtyScope::Secondary => "spec2",
+            };
+            let list: Vec<Value> = sheet
+                .get(spec)
+                .and_then(|g| g.get(&key))
+                .and_then(Value::as_array)
+                .cloned()
+                .unwrap_or_default();
+            drop(sheet);
+            let mut rows = String::new();
+            for (i, e) in list.iter().enumerate() {
+                let v = e.get("v").and_then(Value::as_f64).unwrap_or(0.0);
+                let s = e.get("s").and_then(Value::as_str).unwrap_or("");
+                let mut sq = String::new();
+                for d in 1..=3 {
+                    let d = f64::from(d);
+                    sq.push_str(&format!(
+                        "<span class=\"sq{}{}\" data-spsq=\"{i}:{}\" title=\"Nível {}\"></span>",
+                        if d <= v { " on" } else { "" },
+                        if d > cap { " dis" } else { "" },
+                        num(d),
+                        num(d)
+                    ));
+                }
+                rows.push_str(&format!(
+                    "<div class=\"specpop-row\"><input data-spname=\"{i}\" value=\"{}\" placeholder=\"nome da especialidade\" /><span class=\"specpop-sq\">{sq}</span><button class=\"spec-x\" data-sprm=\"{i}\" title=\"Remover\" aria-label=\"Remover\">×</button></div>",
+                    escape(s)
+                ));
+            }
+            let add = if (list.len() as f64) < cap {
+                "<button class=\"spec-add\" data-spadd type=\"button\">+ Nova Especialidade</button>"
+            } else {
+                ""
+            };
+            pop.set_inner_html(&format!(
+                "<div class=\"specpop-h\">Especialidades \u{b7} {} <small>(até {} \u{b7} nível até {})</small></div>{rows}{add}<div class=\"specpop-f\"><button class=\"btn\" data-specpop-close type=\"button\">Fechar</button></div>",
+                escape(&name),
+                num(cap),
+                num(cap)
+            ));
+            if let Some(i) = focus
+                && let Ok(inputs) = pop.query_selector_all("input[data-spname]")
+                && inputs.length() > 0
+            {
+                let idx = (i as u32).min(inputs.length() - 1);
+                if let Some(inp) = inputs.item(idx).and_then(|n| n.dyn_into::<Element>().ok()) {
+                    focus_quiet(&inp);
+                }
+            }
+        }
+
+        /// `closeSpecPop`: esconde o modal, tira as especialidades de nível
+        /// zero e redesenha a seção. `refocus`: o foco volta ao ✦ (pelo
+        /// Fechar ou pelo Esc; o clique fora deixa o foco onde clicou).
+        fn close_spec(&self, refocus: bool) {
+            let Some((scope, key, _)) = self.spec_for.borrow_mut().take() else {
+                return;
+            };
+            if let Some(p) = self.spec_pop.borrow().as_ref() {
+                let _ = p.style().set_property("display", "none");
+            }
+            close_specialties(&mut self.sheet.borrow_mut(), scope, &key);
+            match scope {
+                SpecialtyScope::Primary => self.render_skills(),
+                SpecialtyScope::Secondary => self.render_secondary(),
+            }
+            self.recompute();
+            if refocus
+                && let Ok(Some(b)) = self
+                    .document
+                    .query_selector(&format!("[data-specbtn=\"{}:{key}\"]", scope_letter(scope)))
+            {
+                focus_quiet(&b);
+            }
+        }
+
+        /// `applySecCol`: as seções recolhidas (`secCol`) escondem o corpo e
+        /// viram a seta.
+        fn apply_sec_col(&self) {
+            let sheet = self.sheet.borrow();
+            let Ok(list) = self.document.query_selector_all("h2.barh-tog") else {
+                return;
+            };
+            for i in 0..list.length() {
+                let Some(h) = list.item(i).and_then(|n| n.dyn_into::<Element>().ok()) else {
+                    continue;
+                };
+                let sec = h.get_attribute("data-sec").unwrap_or_default();
+                let col = sheet
+                    .get("secCol")
+                    .and_then(|c| c.get(&sec))
+                    .is_some_and(|v| js_truthy(Some(v)));
+                if let Some(body) = self.el(&format!("sec-{sec}")) {
+                    let _ = body.class_list().toggle_with_force("sec-hidden", col);
+                }
+                if let Ok(Some(c)) = h.query_selector(".sec-caret") {
+                    c.set_text_content(Some(if col { "\u{25b8}" } else { "\u{25be}" }));
+                }
             }
         }
 
@@ -674,7 +1143,7 @@ mod browser {
                 .sheet
                 .borrow()
                 .get("derivCol")
-                .is_some_and(|v| v.as_bool().unwrap_or(!v.is_null()));
+                .is_some_and(|v| js_truthy(Some(v)));
             if let Some(e) = self.el("derived") {
                 let _ = e.class_list().toggle_with_force("collapsed", collapsed);
             }
@@ -693,6 +1162,25 @@ mod browser {
         /// Depois da mudança de uma trilha: as bolinhas, o modificador da
         /// Aparência e o resto.
         fn changed(&self, kind_name: &str, key: &str) {
+            if kind_name == "skill" || kind_name == "skill2" {
+                // Como o `applyVal`: a seção inteira (o ✦ muda junto), e o
+                // foco volta à régua se estava nela.
+                let sel = format!(".dots[data-kind=\"{kind_name}\"][data-key=\"{key}\"]");
+                let had_focus = self
+                    .document
+                    .active_element()
+                    .is_some_and(|a| a.matches(&sel).unwrap_or(false));
+                if kind_name == "skill" {
+                    self.render_skills();
+                } else {
+                    self.render_secondary();
+                }
+                if had_focus && let Ok(Some(span)) = self.document.query_selector(&sel) {
+                    focus_quiet(&span);
+                }
+                self.recompute();
+                return;
+            }
             self.refresh_dots(kind_name, key);
             if kind_name == "aparencia"
                 && let Ok(Some(e)) = self.document.query_selector(".apmod")
@@ -728,8 +1216,11 @@ mod browser {
             self.render_race();
             self.render_attrs();
             self.render_power();
+            self.render_skills();
+            self.render_secondary();
             self.recompute();
             self.apply_deriv_col();
+            self.apply_sec_col();
         }
     }
 
@@ -910,17 +1401,18 @@ mod browser {
         if document.get_element_by_id("ficha-regras").is_none() {
             return;
         }
-        let Some((tables, attributes, virtues)) = tables(&document) else {
+        let Some((tables, lists)) = tables(&document) else {
             web_sys::console::error_1(&"Ficha: os catálogos não abriram.".into());
             return;
         };
         let ed = Rc::new(Editor {
             document: document.clone(),
             tables,
-            attributes,
-            virtues,
+            lists,
             sheet: RefCell::new(Value::Null),
             mass_chosen: RefCell::new(false),
+            spec_pop: RefCell::new(None),
+            spec_for: RefCell::new(None),
         });
         let raised = ed.open(load());
         ed.render_all();
@@ -967,6 +1459,11 @@ mod browser {
                 let Some(t) = ev.target().and_then(|t| t.dyn_into::<Element>().ok()) else {
                     return;
                 };
+                // O clique fora fecha o modal de especialidades (o de dentro
+                // não chega aqui).
+                if e.spec_for.borrow().is_some() {
+                    e.close_spec(false);
+                }
                 if let Ok(Some(dot)) = t.closest(".dots .dot") {
                     if dot.class_list().contains("cap") {
                         return;
@@ -991,6 +1488,15 @@ mod browser {
                     if let Some(key) = roll.strip_prefix("attr:") {
                         e.roll(key);
                     }
+                    return;
+                }
+                if let Ok(Some(b)) = t.closest("[data-specbtn]") {
+                    let v = b.get_attribute("data-specbtn").unwrap_or_default();
+                    if let Some((scope, key)) = v.split_once(':')
+                        && let Some(scope) = scope_of(scope)
+                    {
+                        e.open_spec(scope, key);
+                    }
                 }
             });
         }
@@ -1000,13 +1506,17 @@ mod browser {
                 let Some(t) = ev.target().and_then(|t| t.dyn_into::<Element>().ok()) else {
                     return;
                 };
-                let Ok(Some(span)) = t.closest(".dots") else {
-                    return;
-                };
                 let key_name = ev
                     .dyn_ref::<web_sys::KeyboardEvent>()
                     .map(|k| k.key())
                     .unwrap_or_default();
+                if key_name == "Escape" && e.spec_for.borrow().is_some() {
+                    e.close_spec(true);
+                    return;
+                }
+                let Ok(Some(span)) = t.closest(".dots") else {
+                    return;
+                };
                 let delta = match key_name.as_str() {
                     "ArrowRight" | "ArrowUp" => 1.0,
                     "ArrowLeft" | "ArrowDown" => -1.0,
@@ -1027,9 +1537,7 @@ mod browser {
             listen(&b, "click", move |_| {
                 {
                     let mut sheet = e.sheet.borrow_mut();
-                    let collapsed = sheet
-                        .get("derivCol")
-                        .is_some_and(|v| v.as_bool().unwrap_or(!v.is_null()));
+                    let collapsed = sheet.get("derivCol").is_some_and(|v| js_truthy(Some(v)));
                     if let Some(o) = sheet.as_object_mut() {
                         o.insert("derivCol".to_owned(), Value::Bool(!collapsed));
                     }
@@ -1054,6 +1562,54 @@ mod browser {
                 e.render_race();
                 e.recompute();
             });
+        }
+
+        // O nome da Secundária livre: só grava (redesenhar tiraria o foco).
+        if let Some(sec) = ed.el("secondary") {
+            let e = ed.clone();
+            listen(&sec, "input", move |ev| {
+                let Some(inp) = ev
+                    .target()
+                    .and_then(|t| t.dyn_into::<HtmlInputElement>().ok())
+                else {
+                    return;
+                };
+                let Some(key) = inp.get_attribute("data-livre") else {
+                    return;
+                };
+                set_free_secondary_name(&mut e.sheet.borrow_mut(), &key, &inp.value());
+                e.save();
+            });
+        }
+
+        // As seções recolhíveis (Habilidades, Secundárias e as de baixo).
+        if let Ok(list) = document.query_selector_all("h2.barh-tog") {
+            for i in 0..list.length() {
+                let Some(h) = list.item(i).and_then(|n| n.dyn_into::<Element>().ok()) else {
+                    continue;
+                };
+                let e = ed.clone();
+                let sec = h.get_attribute("data-sec").unwrap_or_default();
+                listen(&h, "click", move |_| {
+                    {
+                        let mut sheet = e.sheet.borrow_mut();
+                        if let Some(o) = sheet.as_object_mut() {
+                            let col = o
+                                .entry("secCol")
+                                .or_insert_with(|| Value::Object(Default::default()));
+                            if !col.is_object() {
+                                *col = Value::Object(Default::default());
+                            }
+                            if let Some(c) = col.as_object_mut() {
+                                let now = c.get(&sec).is_some_and(|v| js_truthy(Some(v)));
+                                c.insert(sec.clone(), Value::Bool(!now));
+                            }
+                        }
+                    }
+                    e.apply_sec_col();
+                    e.save();
+                });
+            }
         }
 
         // Exportar: o JSON da ficha gravada, com dois espaços.

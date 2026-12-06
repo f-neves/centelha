@@ -98,7 +98,7 @@ const UNDO_ISLAND_VIEW = `(() => {
   // A ficha escreve a barra de XP, o seletor e a linha da Raça, as bolinhas
   // e os Derivados a partir da ficha guardada: volta ao que o gerador
   // escreveu.
-  for (const [sel, text] of [['#xpSpent', '0'], ['#xpRem', '1500'], ['#xpBreak', ''], ['#raca-info', ''], ['#raca-sel', ''], ['#attrs', ''], ['#power', ''], ['#derived', ''], ['#deriv-toggle', 'Expandir']]) {
+  for (const [sel, text] of [['#xpSpent', '0'], ['#xpRem', '1500'], ['#xpBreak', ''], ['#raca-info', ''], ['#raca-sel', ''], ['#attrs', ''], ['#power', ''], ['#skills', ''], ['#secondary', ''], ['#derived', ''], ['#deriv-toggle', 'Expandir']]) {
     const e = document.querySelector(sel);
     if (e) { saved.push([e, 'innerHTML', e.innerHTML]); e.innerHTML = text; }
   }
@@ -1217,6 +1217,82 @@ async function checkSheetDots(page, read) {
   return problems;
 }
 
+// As Habilidades, as Secundárias e o modal de especialidades: bolinhas,
+// setas, o teto das especialidades, abrir, nomear, acrescentar, tirar, Esc e
+// clique fora; o nome da livre; recolher a seção; recarregar volta igual.
+async function checkSheetSkills(page, read) {
+  const problems = [];
+  const sleep = (ms) => new Promise((ok) => setTimeout(ok, ms));
+  const counts = await page.eval("[document.querySelectorAll('#skills .dots').length, document.querySelectorAll('#secondary .dots').length, document.querySelectorAll('#skills .hgrupo').length, document.querySelectorAll('#secondary .hgrupo').length, document.querySelectorAll('[data-livre]').length]");
+  if (counts.join() !== '24,70,4,8,3') problems.push(`ficha, Habilidades (primárias, Secundárias, grupos, grupos, livres): ${counts.join()}`);
+  const val = (kind, key) => page.eval(`+document.querySelector('.dots[data-kind="${kind}"][data-key="${key}"]').getAttribute('aria-valuenow')`);
+  const btn = (spec) => page.eval(`(() => { const b = document.querySelector('[data-specbtn="${spec}"]'); return b.disabled ? 'off' : b.title; })()`);
+  const active = () => page.eval("(() => { const a = document.activeElement; return a ? (a.dataset.key || a.dataset.specbtn || (a.dataset.spname != null ? 'nome ' + a.dataset.spname : '') || a.tagName) : null; })()");
+  const pop = () => page.eval("(() => { const p = document.querySelector('.specpop'); if (!p || p.style.display === 'none') return null; return { head: p.querySelector('.specpop-h').textContent, rows: [...p.querySelectorAll('.specpop-row')].map((r) => r.querySelector('input').value + ':' + r.querySelectorAll('.sq.on').length), add: !!p.querySelector('[data-spadd]') }; })()");
+  const key = async (sel, k, code) => {
+    await page.eval(`document.querySelector(${JSON.stringify(sel)}).focus({ preventScroll: true })`);
+    for (const type of ['keyDown', 'keyUp']) await page.send('Input.dispatchKeyEvent', { type, key: k, code: k, windowsVirtualKeyCode: code });
+    await sleep(50);
+  };
+  const briga = '.dots[data-kind="skill"][data-key="briga"]';
+  // Clique e seta: a Briga vai a 4 e a 5, o XP sobe, o foco fica na régua.
+  const s0 = await read();
+  await click(page, `${briga} .dot[data-d="4"]`);
+  await key(briga, 'ArrowRight', 39);
+  const s1 = await read();
+  if ((await val('skill', 'briga')) !== 5 || +s1.spent <= +s0.spent) problems.push(`ficha, Briga com clique e seta: ${await val('skill', 'briga')}, XP ${s0.spent} → ${s1.spent}`);
+  if ((await active()) !== 'briga') problems.push(`ficha, o foco depois da seta na Habilidade: ${await active()}`);
+  if ((await btn('p:briga')) !== 'Especialidades') problems.push(`ficha, o ✦ da Briga no nível 5: ${await btn('p:briga')}`);
+  // O modal: abre com o foco no nome; o quadradinho acima do teto não responde.
+  await click(page, '[data-specbtn="p:briga"]');
+  let p = await pop();
+  if (!p || !p.head.includes('Briga') || !p.head.includes('até 2') || (await active()) !== 'nome 0') problems.push(`ficha, abrir o modal: ${JSON.stringify(p)}, foco ${await active()}`);
+  await click(page, '.specpop [data-spsq="0:3"]');
+  await click(page, '.specpop [data-spsq="0:2"]');
+  await page.eval("document.querySelector('.specpop input[data-spname=\"0\"]').focus()");
+  await page.send('Input.insertText', { text: 'socos' });
+  await click(page, '.specpop [data-spadd]');
+  if ((await active()) !== 'nome 1') problems.push(`ficha, o foco depois do "+ Nova": ${await active()}`);
+  p = await pop();
+  if (JSON.stringify(p?.rows) !== '["socos:2",":0"]' || p.add) problems.push(`ficha, quadradinho, nome e "+ Nova" (teto 2): ${JSON.stringify(p)}`);
+  await click(page, '.specpop [data-sprm="1"]');
+  p = await pop();
+  if (JSON.stringify(p?.rows) !== '["socos:2"]') problems.push(`ficha, tirar a especialidade: ${JSON.stringify(p)}`);
+  const s2 = await read();
+  if (+s2.spent <= +s1.spent) problems.push(`ficha, o XP da especialidade: ${s1.spent} → ${s2.spent}`);
+  // Esc fecha e devolve o foco ao ✦.
+  for (const type of ['keyDown', 'keyUp']) await page.send('Input.dispatchKeyEvent', { type, key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
+  await sleep(50);
+  if ((await pop()) || (await active()) !== 'p:briga' || (await btn('p:briga')) !== 'Especialidades (2)') problems.push(`ficha, Esc no modal: ${JSON.stringify(await pop())}, foco ${await active()}, ${await btn('p:briga')}`);
+  // Descer a Briga a 2 recorta a especialidade ao novo teto (1).
+  for (let i = 0; i < 3; i++) await key(briga, 'ArrowLeft', 37);
+  if ((await btn('p:briga')) !== 'Especialidades (1)') problems.push(`ficha, o teto da especialidade ao descer a Briga: ${await btn('p:briga')}`);
+  // A Secundária livre: nome escrito, bolinhas, e o modal com o nome dela;
+  // o clique fora fecha.
+  await page.eval("(() => { const i = document.querySelector('[data-livre=\"livre-1\"]'); i.focus(); return true; })()");
+  await page.send('Input.insertText', { text: 'Pescar' });
+  await click(page, '.dots[data-kind="skill2"][data-key="livre-1"] .dot[data-d="2"]');
+  await click(page, '[data-specbtn="s:livre-1"]');
+  p = await pop();
+  if (!p?.head.includes('Pescar')) problems.push(`ficha, o modal da livre: ${JSON.stringify(p)}`);
+  await click(page, '#xpBudget');
+  if (await pop()) problems.push('ficha, o clique fora não fechou o modal');
+  // Recolher e abrir as Secundárias.
+  const hidden = () => page.eval("document.getElementById('sec-secondary').classList.contains('sec-hidden')");
+  await click(page, 'h2.barh-tog[data-sec="secondary"]');
+  const h1 = await hidden();
+  await click(page, 'h2.barh-tog[data-sec="secondary"]');
+  if (!h1 || (await hidden())) problems.push(`ficha, recolher as Secundárias: ${h1}, ${await hidden()}`);
+  // Recarregar volta igual.
+  const snap = async () => ({ spent: (await read()).spent, briga: await val('skill', 'briga'), spec: await btn('p:briga'), livre: await page.eval("document.querySelector('[data-livre=\"livre-1\"]').value"), livreV: await val('skill2', 'livre-1') });
+  const before = await snap();
+  await reloadAndWait(page);
+  await page.waitFor("document.querySelectorAll('#skills .dots').length === 24", 10000).catch(() => {});
+  const after = await snap();
+  if (JSON.stringify(before) !== JSON.stringify(after)) problems.push(`ficha, as Habilidades ao recarregar: antes ${JSON.stringify(before)}, depois ${JSON.stringify(after)}`);
+  return problems;
+}
+
 async function checkSheet(page) {
   const problems = [];
   if (!(await page.eval("!!document.getElementById('ficha-regras')"))) return problems;
@@ -1243,6 +1319,7 @@ async function checkSheet(page) {
   const after = await read();
   if (after.nome !== 'Kael' || after.race !== other || after.spent !== before.spent) problems.push(`ficha, ao recarregar: antes ${JSON.stringify({ ...before, stored: 0 })}, depois ${JSON.stringify({ ...after, stored: 0 })}`);
   problems.push(...(await checkSheetDots(page, read)));
+  problems.push(...(await checkSheetSkills(page, read)));
   // Pelo link #p=: a ficha do link ganha da guardada.
   const link = await page.eval(`(() => {
     const s = JSON.parse(localStorage.getItem('centelha:ficha'));

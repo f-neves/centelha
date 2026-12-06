@@ -486,3 +486,23 @@ Os códigos do servidor (`over_email_send_rate_limit`, `otp_disabled` e afins) f
 | bolinha, régua de bolinhas | `dot`, `dots` (`dots_html`, `refresh_dots`) | Derivados da ficha (a tela) | `render_derived`, `apply_deriv_col` |
 | faísca (o desenho; não é a Centelha, nível de poder) | `spark_svg` (módulo `spark`) | fecha no clique do fundo (`fecharNoFundo`) | `close_on_backdrop` |
 | nome dos pacotes do WebAssembly | `pkg_names` (`PKG_NAME`, `SHEET_PKG_NAME`) | | |
+
+## Ficha, fatia 3 (acréscimo de 05/12, tarefa 025 do Frontend)
+
+| Português | Inglês | Português | Inglês |
+|---|---|---|---|
+| Habilidades primárias (a tela) | `render_skills`, `group_html` | Secundárias (a tela) | `render_secondary` |
+| Secundária livre | `free secondary` (`FREE_SECONDARY`, `free_secondary_name`) | modal de especialidades | `spec_pop` (`open_spec`, `paint_spec`, `close_spec`) |
+| botão ✦ das especialidades | `spec_btn` | seção recolhível | `sec_col` (`apply_sec_col`) |
+| verdadeiro como o `!!` do JavaScript | `js_truthy` | ordem alfabética do navegador | `sort_pt` |
+
+## Fluxo da ficha e XP (acréscimo de 05/12, tarefa 042 do Backend)
+
+| Português | Inglês | Português | Inglês |
+|---|---|---|---|
+| ação do fluxo da ficha | `SheetAction` (`change_sheet_status`) | enviar, cancelar o envio | `Submit`, `CancelSubmission` |
+| aprovar, devolver com recado, reabrir | `Approve`, `ReturnToDraft { note }`, `Reopen` | recado de devolução (`revisao_nota`) | `note` |
+| chamar uma função do banco | `rpc` | caixa de XP | `xp_from_input` (`set_character_xp`) |
+| texto do erro do fluxo | `flow_error_text` | | |
+
+Os nomes seguem as palavras do banco: `sheet` nas funções `*_ficha`, `character` na tabela `personagem_xp` e nas escritas de `personagens`.
