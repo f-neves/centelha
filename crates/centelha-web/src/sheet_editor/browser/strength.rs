@@ -20,10 +20,10 @@ use std::rc::Rc;
 
 use centelha_engine::js::{self, number_to_string as num};
 use centelha_engine::sheet::{
-    LoadBand, TraitKind, add_bag_row, carried_load, current_load, load_bands, load_speed_fraction,
-    movement, overhead_lift, penalized_speed, player_mass, remove_bag_row, rename_bag,
-    set_bag_cell, set_bag_total, set_body_mass, sheet_numbers, short_number, throw_cap,
-    throw_range, throw_reserve, throw_table_weights, trait_value, weight_from_text,
+    LoadBand, StrengthNumbers, add_bag_row, carried_load, chart_min_weight, current_load,
+    load_bands, player_mass, remove_bag_row, rename_bag, set_bag_cell, set_bag_total,
+    set_body_mass, short_number, speed_table_weights, speed_under_load, strength_numbers,
+    throw_range, throw_table_weights, weight_from_text,
 };
 use leptos::serde_json::{Value, json};
 use wasm_bindgen::JsCast;
@@ -78,27 +78,6 @@ fn fixed1(x: f64) -> String {
     } else {
         s
     }
-}
-
-/// Os números de força do personagem, lidos do motor uma vez por desenho.
-#[derive(Clone, Copy)]
-struct Nums {
-    mass: f64,
-    strength: f64,
-    athletics: f64,
-    lifting: f64,
-    throwing: f64,
-    /// A Força aplicada ao arremesso.
-    faa: f64,
-    /// O peso máximo erguido (P).
-    max_kg: f64,
-    overhead: f64,
-    cap: f64,
-    apex: f64,
-    /// A Velocidade de Corrida com a penalidade, sem carga.
-    run: f64,
-    /// A Velocidade de Natação, sem carga.
-    swim: f64,
 }
 
 // ---------------------------------------------------------------- o quadro
@@ -405,67 +384,12 @@ fn draw(host: &Element, g: Graph) {
 
 impl Editor {
     /// Os números de força do motor.
-    fn strength_nums(&self) -> Nums {
-        let sheet = self.sheet.borrow();
-        let t = self.tables.sheet_tables();
-        let rules = t.rules();
-        let attr = |k: &str| trait_value(&sheet, TraitKind::Attribute, k);
-        let skill = |k: &str| trait_value(&sheet, TraitKind::Skill, k);
-        let (strength, athletics, throwing) =
-            (attr("forca"), skill("atletismo"), skill("arremesso"));
-        let n = sheet_numbers(t, &sheet);
-        let max_kg = n.lifted_weight;
-        let fraction = t
-            .ancestry_of(sheet.get("raca").unwrap_or(&Value::Null))
-            .and_then(|a| a.movement_fraction)
-            .unwrap_or(1.0);
-        // A base em metros por segundo é a mesma Vel. de Corrida dos
-        // Derivados, com a mesma penalidade (armaduras e escudos).
-        let spark = trait_value(&sheet, TraitKind::Spark, "centelha");
-        let run = movement(
-            t,
-            |k| match k {
-                "forca" => Some(strength),
-                "destreza" => Some(attr("destreza")),
-                "atletismo" => Some(athletics),
-                "centelha" => Some(spark),
-                _ => None,
-            },
-            fraction,
-        )
-        .run;
-        let swimming = trait_value(&sheet, TraitKind::Secondary, "natacao");
-        let swim = movement(
-            t,
-            |k| match k {
-                "vigor" => Some(attr("vigor")),
-                "atletismo" => Some(athletics),
-                "natacao" => Some(swimming),
-                _ => None,
-            },
-            fraction,
-        )
-        .swim;
-        Nums {
-            mass: player_mass(t, &sheet),
-            strength,
-            athletics,
-            lifting: trait_value(&sheet, TraitKind::Secondary, "halterofilismo"),
-            throwing,
-            faa: throw_reserve(strength, athletics, throwing),
-            max_kg,
-            overhead: overhead_lift(rules, max_kg),
-            cap: throw_cap(rules, max_kg),
-            apex: rules.strength.throw.apex_kg.unwrap_or(f64::NAN),
-            run: js::max(0.0, penalized_speed(run, n.armor.penalty + n.hands.penalty)),
-            swim: js::max(0.0, swim),
-        }
+    fn strength_nums(&self) -> StrengthNumbers {
+        strength_numbers(self.tables.sheet_tables(), &self.sheet.borrow())
     }
 
-    fn speed_at(&self, nm: Nums, w: f64, water: bool) -> f64 {
-        let rules = self.tables.sheet_tables().rules();
-        let base = if water { nm.swim } else { nm.run };
-        base * load_speed_fraction(rules, w, nm.max_kg, water)
+    fn speed_at(&self, nm: &StrengthNumbers, w: f64, water: bool) -> f64 {
+        speed_under_load(self.tables.sheet_tables().rules(), nm, w, water)
     }
 
     /// `renderBolsas`: cada bolsa é uma tabela Item / Peso / Preço.
@@ -580,7 +504,7 @@ impl Editor {
         let t = self.tables.sheet_tables();
         let rules = t.rules();
         let bands = load_bands(rules, nm.max_kg);
-        let dist = |w: f64| throw_range(rules, nm.faa, w, nm.max_kg);
+        let dist = |w: f64| throw_range(rules, nm.reserve, w, nm.max_kg);
         let mut rows = String::new();
         for w in throw_table_weights(rules, nm.max_kg) {
             let d = dist(w);
@@ -614,9 +538,8 @@ impl Editor {
         };
         // a régua linear: os múltiplos de 5% de P, de 5% a 75%
         let mut rows_v = String::new();
-        for i in 1..=15u32 {
-            let w = nm.max_kg * (f64::from(i) / 20.0);
-            let v = self.speed_at(nm, w, false);
+        for w in speed_table_weights(nm.max_kg) {
+            let v = self.speed_at(&nm, w, false);
             let speed = if v > 0.0 {
                 format!("{} m/s", short_number(v))
             } else {
@@ -666,7 +589,7 @@ impl Editor {
                 "Distância de Arremesso",
                 &format!(
                     "FAA {} = Força {}×2 + Atletismo {} + Arremesso {}",
-                    num(nm.faa),
+                    num(nm.reserve),
                     num(nm.strength),
                     num(nm.athletics),
                     num(nm.throwing)
@@ -695,8 +618,8 @@ impl Editor {
                 true
             ),
             short_number(carried),
-            short_number(self.speed_at(nm, load, false)),
-            short_number(self.speed_at(nm, load, true)),
+            short_number(self.speed_at(&nm, load, false)),
+            short_number(self.speed_at(&nm, load, true)),
         );
         bx.set_inner_html(&format!(
             "<div class=\"fa-wrap\">{head}<div class=\"fa-curvas\" role=\"group\" aria-label=\"Gráficos\"><button type=\"button\" data-fa-graf=\"arremesso\">Arremesso × Peso</button><button type=\"button\" data-fa-graf=\"velocidade\">Velocidade × Peso</button></div><div class=\"fa-tbls\"><div class=\"fa-tblbox\"><span class=\"fa-tbltit\">Arremesso</span>{}</div><div class=\"fa-tblbox\"><span class=\"fa-tbltit\">Deslocamento com carga</span>{}</div></div></div>",
@@ -721,7 +644,7 @@ impl Editor {
                 if let Ok(Some(b)) = bx.query_selector(sel) {
                     b.set_text_content(Some(&format!(
                         "{} m/s",
-                        short_number(self.speed_at(nm, load, water))
+                        short_number(self.speed_at(&nm, load, water))
                     )));
                 }
             }
@@ -765,10 +688,10 @@ fn panel(ed: &Editor, title: &str) -> Option<Element> {
 }
 
 /// `grafArremesso`: as duas escalas, a normal e a logarítmica.
-fn throw_graph(ed: &Rc<Editor>, host: &Element, nm: Nums, log: bool) {
+fn throw_graph(ed: &Rc<Editor>, host: &Element, nm: StrengthNumbers, log: bool) {
     let rules = ed.tables.sheet_tables().rules();
     let (cap, apex) = (nm.cap, nm.apex);
-    let w_min = js::min(0.02, apex / 5.0);
+    let w_min = chart_min_weight(apex);
     let ln_w0 = w_min.ln();
     let span = cap.ln() - ln_w0;
     let xpos: Curve = Rc::new(move |w: f64| {
@@ -815,8 +738,9 @@ fn throw_graph(ed: &Rc<Editor>, host: &Element, nm: Nums, log: bool) {
         "<div class=\"fa-curvas\" role=\"group\" aria-label=\"Escala do gráfico\">{buttons}</div><div class=\"fa-graf\"></div>"
     ));
     let e = ed.clone();
-    let f: Curve =
-        Rc::new(move |w: f64| throw_range(e.tables.sheet_tables().rules(), nm.faa, w, nm.max_kg));
+    let f: Curve = Rc::new(move |w: f64| {
+        throw_range(e.tables.sheet_tables().rules(), nm.reserve, w, nm.max_kg)
+    });
     let xa = fixed1(xpos(apex));
     let back = format!(
         "{}<line class=\"fa-bandsep\" x1=\"{xa}\" y1=\"{}\" x2=\"{xa}\" y2=\"{}\"/><text class=\"fa-bandlbl\" x=\"{}\" y=\"{}\">ápice {} kg</text>",
@@ -854,14 +778,14 @@ fn throw_graph(ed: &Rc<Editor>, host: &Element, nm: Nums, log: bool) {
 }
 
 /// `grafVelocidade`: o eixo vai até o peso máximo.
-fn speed_graph(ed: &Rc<Editor>, host: &Element, nm: Nums) {
+fn speed_graph(ed: &Rc<Editor>, host: &Element, nm: StrengthNumbers) {
     let rules = ed.tables.sheet_tables().rules();
     let max_kg = nm.max_kg;
     let bands = load_bands(rules, max_kg);
     let xpos: Curve = Rc::new(move |w: f64| XB + (js::min(js::max(w, 0.0), max_kg) / max_kg) * PW);
     let w_at: Curve = Rc::new(move |x: f64| js::max(0.0, js::min(1.0, (x - XB) / PW)) * max_kg);
     let e = ed.clone();
-    let f: Curve = Rc::new(move |w: f64| e.speed_at(nm, w, false));
+    let f: Curve = Rc::new(move |w: f64| e.speed_at(&nm, w, false));
     let heavy = bands.get(3).map_or(f64::NAN, |b| b.to);
     let back = format!(
         "{}<text class=\"fa-bandlbl\" x=\"{}\" y=\"{}\" text-anchor=\"end\">para em {} kg</text>",
@@ -897,7 +821,7 @@ fn open_graph(ed: &Rc<Editor>, which: &str) {
         .get(3)
         .map_or(f64::NAN, |b| b.to);
     let title = if throw {
-        format!("Arremesso × Peso · FAA {}", num(nm.faa))
+        format!("Arremesso × Peso · FAA {}", num(nm.reserve))
     } else {
         format!("Velocidade × Peso · P {}", kg(nm.max_kg))
     };
