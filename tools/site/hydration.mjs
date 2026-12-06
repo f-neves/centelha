@@ -260,6 +260,10 @@ async function checkPage(contextId, rel, ctx) {
     messages.push(`exceção: ${d.exception?.description ?? d.text}`);
   });
   on('Log.entryAdded', (p) => {
+    // O campo numérico do ajuste com o texto malicioso que a própria
+    // conferência planta (checkSheetArsenalEvil): o navegador avisa que não
+    // lê o valor, e é isso mesmo.
+    if (p.entry.text.includes('cannot be parsed') && p.entry.text.includes('window.__pwn')) return;
     if (['error', 'warning'].includes(p.entry.level)) messages.push(`log.${p.entry.level}: ${p.entry.text} ${p.entry.url ?? ''}`);
   });
   await page.send('Page.enable');
@@ -1596,6 +1600,47 @@ async function checkSheetArsenal(page, read) {
   return problems;
 }
 
+// Uma peça de catálogo cujo item guardado traz HTML e aspas no dado e no
+// acerto (ficha importada ou link #p=): nada nasce como elemento nem como
+// atributo em #eq-arsenal, nem no card nem no painel de ajuste aberto.
+async function checkSheetArsenalEvil(page) {
+  const problems = [];
+  const dice = '<img src=x onerror=window.__pwn=1 data-pwn>';
+  const acc = '"><b data-pwn onerror=window.__pwn=1>x</b>';
+  const link = await page.eval(`(() => {
+    const s = JSON.parse(localStorage.getItem('centelha:ficha'));
+    s.equipamento = s.equipamento || {};
+    s.equipamento.arsenal = [{ uid: 'mal1', ref: 'a:espada-longa', item: { origem: 'espada-longa', nome: 'Espada Longa', tipo: 'arma', tags: [], arma: { classe: 'media', atrib: 'destreza', pericia: 'armas', dado: ${JSON.stringify(dice)}, danoBonus: 0, acerto: ${JSON.stringify(acc)}, defesaArma: 1, maos: 1, ticks: 6, tipoDano: 'corte', pen: 0 } } }];
+    return '#p=' + btoa(unescape(encodeURIComponent(JSON.stringify(s))));
+  })()`);
+  await page.eval(`(() => { window.__old = true; location.hash = '${link}'; location.reload(); return true; })()`);
+  for (let i = 0; i < 300; i++) {
+    if (await page.eval("!window.__old && document.documentElement.dataset.islands === 'hydrated'").catch(() => false)) break;
+    await new Promise((ok) => setTimeout(ok, 100));
+  }
+  await page.waitFor("!!document.querySelector('#eq-arsenal [data-ars=\"mal1\"]')", 10000).catch(() => {});
+  // o aviso do piso pode abrir por cima (a ficha guardada vem da conferência anterior)
+  await page.eval("(() => { document.querySelectorAll('dialog[open]').forEach((d) => d.close()); return true; })()");
+  await page.eval("(() => { document.querySelector('#eq-arsenal [data-ars=\"mal1\"] [data-eqm-tog]')?.click(); return true; })()");
+  await new Promise((ok) => setTimeout(ok, 150));
+  const r = await page.eval(`(() => {
+    const c = document.querySelector('#eq-arsenal [data-ars="mal1"]');
+    if (!c) return null;
+    const box = document.getElementById('eq-arsenal');
+    const field = (k) => c.querySelector('input[data-eqm="ars:mal1:' + k + '"]')?.getAttribute('value');
+    return {
+      bad: box.querySelectorAll('img, [data-pwn], [onerror], b b, .eq-n b:not(:first-child)').length,
+      open: !c.querySelector('.eq-mod').hidden,
+      dano: c.querySelectorAll('.eq-n')[2]?.textContent.includes('<img src=x'),
+      dado: field('dado') === ${JSON.stringify(dice)},
+      acerto: field('acerto') === ${JSON.stringify(acc)},
+      pwn: !!window.__pwn,
+    };
+  })()`);
+  if (!r || r.bad || !r.open || !r.dano || !r.dado || !r.acerto || r.pwn) problems.push(`ficha, uma peça com dado e acerto maliciosos: ${JSON.stringify(r)}`);
+  return problems;
+}
+
 // O aviso do piso racial com um Atributo de texto malicioso vindo do link
 // #p=: o texto fica abaixo do piso e abre o aviso, que o mostra como texto,
 // sem elemento nem atributo novo.
@@ -1657,6 +1702,7 @@ async function checkSheet(page) {
   problems.push(...(await checkSheetBackgrounds(page, read)));
   problems.push(...(await checkSheetArsenal(page, read)));
   problems.push(...(await checkSheetFloorNotice(page)));
+  problems.push(...(await checkSheetArsenalEvil(page)));
   // Pelo link #p=: a ficha do link ganha da guardada.
   const link = await page.eval(`(() => {
     const s = JSON.parse(localStorage.getItem('centelha:ficha'));

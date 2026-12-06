@@ -16,8 +16,12 @@
 //! de ajuste. O quadro mostra só a arte do sistema (ou fica vazio na peça
 //! personalizada), inteira, sem corte (R31 e R32).
 
+// Código novo: o pedantic vale aqui, por cima do `allow` do `sheet_editor`.
+#![deny(clippy::pedantic)]
+
 use std::cell::{Cell, RefCell};
 use std::collections::HashSet;
+use std::fmt::Write as _;
 use std::rc::Rc;
 
 use centelha_engine::js::number_to_string as num;
@@ -79,6 +83,21 @@ fn by_attr(root: &Element, attr: &str, value: &str) -> Option<Element> {
         .find(|e| e.get_attribute(attr).as_deref() == Some(value))
 }
 
+/// Uma coordenada da tela, em pixels CSS, no `f32` do `elementFromPoint`.
+#[expect(clippy::cast_possible_truncation, reason = "pixels CSS cabem no f32")]
+fn css_px(v: f64) -> f32 {
+    v as f32
+}
+
+/// Uma duração em milissegundos para o `setTimeout`.
+#[expect(
+    clippy::cast_possible_truncation,
+    reason = "as durações das animações, em milissegundos, cabem no i32"
+)]
+fn ms_i32(ms: f64) -> i32 {
+    ms as i32
+}
+
 fn role_id(role: HandRole) -> &'static str {
     match role {
         HandRole::None => "nada",
@@ -111,7 +130,10 @@ fn weapon_blocks_html(w: &Value) -> String {
     format!(
         "<div class=\"eq-nums\"><span class=\"eq-n\"><b>Veloc.</b>{speed}</span><span class=\"eq-n\"><b>Acerto</b>{}</span><span class=\"eq-n\"><b>Dano</b>{}</span>{last}</div>",
         signed_number(b.accuracy),
-        b.damage.as_deref().unwrap_or("não causa dano")
+        // o dano é o `dado` da peça escrito como texto, e a peça de
+        // catálogo guardada na ficha (importada ou `#p=`) pode trazer
+        // qualquer texto: escapado (o site atual o interpola cru)
+        escape(b.damage.as_deref().unwrap_or("não causa dano"))
     )
 }
 
@@ -123,17 +145,14 @@ fn shield_blocks_html(s: &Value) -> String {
     } else {
         format!("\u{2212}{}", num(b.penalty))
     };
-    let fast = b
-        .fast_projectile_bonus
-        .map(|x| {
-            let bonus = if x == 0.0 {
-                String::new()
-            } else {
-                format!(" +{}", num(x))
-            };
-            format!("<span class=\"eq-n\"><b>Projétil</b>hábil{bonus}</span>")
-        })
-        .unwrap_or_default();
+    let fast = b.fast_projectile_bonus.map_or_default(|x| {
+        let bonus = if x == 0.0 {
+            String::new()
+        } else {
+            format!(" +{}", num(x))
+        };
+        format!("<span class=\"eq-n\"><b>Projétil</b>hábil{bonus}</span>")
+    });
     format!(
         "<div class=\"eq-nums\"><span class=\"eq-n def\"><b>Defesa</b>{}</span><span class=\"eq-n pen\"><b>Penalid.</b>{penalty}</span>{fast}</div>",
         signed_number(b.defense)
@@ -144,12 +163,11 @@ fn tags_html(w: Option<&Value>, tag: &str) -> String {
     let tags: Vec<String> = w
         .and_then(|w| w.get("tags"))
         .and_then(Value::as_array)
-        .map(|a| {
+        .map_or_default(|a| {
             a.iter()
                 .map(|t| format!("<span class=\"eq-tag\">{}</span>", escape(&js_text(t))))
                 .collect()
-        })
-        .unwrap_or_default();
+        });
     if tags.is_empty() {
         String::new()
     } else {
@@ -216,13 +234,15 @@ fn field_html(key: &str, f: &EditField, item: Option<&Value>, origin: Option<&Va
             let mut ops = String::new();
             if f.optional {
                 let none = v.as_ref().is_none_or(Value::is_null);
-                ops.push_str(&format!(
+                let _ = write!(
+                    ops,
                     "<option value=\"\"{}>nenhum</option>",
                     if none { " selected" } else { "" }
-                ));
+                );
             }
             for (value, text) in f.options {
-                ops.push_str(&format!(
+                let _ = write!(
+                    ops,
                     "<option value=\"{value}\"{}>{}</option>",
                     if current == Some(*value) {
                         " selected"
@@ -230,7 +250,7 @@ fn field_html(key: &str, f: &EditField, item: Option<&Value>, origin: Option<&Va
                         ""
                     },
                     escape(text)
-                ));
+                );
             }
             format!(
                 "<label class=\"eqm-c{dif}\" data-eqm-c=\"{k}\"><span>{label}</span><select data-eqm=\"{k}\" title=\"{tip}\">{ops}</select></label>"
@@ -242,10 +262,9 @@ fn field_html(key: &str, f: &EditField, item: Option<&Value>, origin: Option<&Va
         ),
         FieldKind::Number => format!(
             "<label class=\"eqm-c{dif}\" data-eqm-c=\"{k}\"><span>{label}</span><input type=\"number\" data-eqm=\"{k}\" value=\"{}\" min=\"{}\" max=\"{}\" step=\"{}\" title=\"{tip}\" /></label>",
-            v.as_ref()
-                .filter(|x| !x.is_null())
-                .map(js_text)
-                .unwrap_or_default(),
+            // o valor vem da ficha e pode ser texto: escapado (o site
+            // atual o interpola cru)
+            escape(&v.as_ref().filter(|x| !x.is_null()).map_or_default(js_text)),
             num(f.min),
             num(f.max),
             num(f.step.unwrap_or(1.0))
@@ -313,7 +332,7 @@ fn options_html(options: &[Choice]) -> String {
         if o.group != current {
             current = o.group;
             if let Some(g) = current {
-                out.push_str(&format!("<h3 class=\"ui-dlg-grupo\">{}</h3>", escape(g)));
+                let _ = write!(out, "<h3 class=\"ui-dlg-grupo\">{}</h3>", escape(g));
             }
         }
         let name = fold(&o.label);
@@ -323,7 +342,8 @@ fn options_html(options: &[Choice]) -> String {
             o.search,
             o.group.unwrap_or("")
         ));
-        out.push_str(&format!(
+        let _ = write!(
+            out,
             "<button type=\"button\" class=\"btn ui-dlg-op{}\" data-v=\"{}\" data-nome=\"{}\" data-busca=\"{}\">{}</button>",
             if o.group.is_some() {
                 ""
@@ -334,7 +354,7 @@ fn options_html(options: &[Choice]) -> String {
             escape(&name),
             escape(&format!("{name} {rest}")),
             o.html
-        ));
+        );
     }
     if !closed {
         out.push_str("</div>");
@@ -343,13 +363,11 @@ fn options_html(options: &[Choice]) -> String {
 }
 
 fn elements(root: &Element, sel: &str) -> Vec<HtmlElement> {
-    root.query_selector_all(sel)
-        .map(|l| {
-            (0..l.length())
-                .filter_map(|i| l.item(i).and_then(|n| n.dyn_into::<HtmlElement>().ok()))
-                .collect()
-        })
-        .unwrap_or_default()
+    root.query_selector_all(sel).map_or_default(|l| {
+        (0..l.length())
+            .filter_map(|i| l.item(i).and_then(|n| n.dyn_into::<HtmlElement>().ok()))
+            .collect()
+    })
 }
 
 /// `uiEscolher` com filtro: a lista de opções em botões; `on_pick` recebe o
@@ -571,15 +589,9 @@ impl Editor {
                     )
                 };
                 let stats = if it.kind == HandKind::Shield {
-                    it.shield
-                        .as_ref()
-                        .map(shield_blocks_html)
-                        .unwrap_or_default()
+                    it.shield.as_ref().map_or_default(shield_blocks_html)
                 } else {
-                    it.weapon
-                        .as_ref()
-                        .map(weapon_blocks_html)
-                        .unwrap_or_default()
+                    it.weapon.as_ref().map_or_default(weapon_blocks_html)
                 };
                 let note = if is_custom_piece(Some(p)) {
                     format!(
@@ -597,16 +609,16 @@ impl Editor {
                 } else {
                     "<span></span>".to_owned()
                 };
-                let panel = fields
-                    .as_ref()
-                    .map(|f| self.panel_html(&key, &uid, p, &it, f, open.contains(&key)))
-                    .unwrap_or_default();
+                let panel = fields.as_ref().map_or_default(|f| {
+                    self.panel_html(&key, &uid, p, &it, f, open.contains(&key))
+                });
                 let class = if it.kind == HandKind::Shield {
                     "escudo"
                 } else {
                     "arma"
                 };
-                cards.push_str(&format!(
+                let _ = write!(
+                    cards,
                     "<div class=\"eq-peca{}{}\" data-ars=\"{u}\" tabindex=\"0\" title=\"Arraste para reordenar (ou use as setas com o card em foco)\" aria-label=\"{n}: arraste ou use as setas para mudar a ordem\">{}<div class=\"eq-peca-corpo\"><div class=\"eq-peca-cab\"><div class=\"eq-peca-nome\">{n}</div>{}</div>{stats}{note}<div class=\"eq-uso\" role=\"radiogroup\" aria-label=\"Como {n} está empunhada\">{}{}{}</div><div class=\"eq-acoes\">{edit}<button type=\"button\" class=\"eq-rm\" data-ars-rm=\"{u}\" title=\"Descartar esta peça\" aria-label=\"Excluir {n}\">Excluir</button></div></div>{panel}</div>",
                     if role == "nada" { "" } else { " em-uso" },
                     if adjusted { " ajustado" } else { "" },
@@ -615,7 +627,7 @@ impl Editor {
                     mark("nada", "guardada", false),
                     mark("habil", "mão hábil", false),
                     mark("inabil", "mão inábil", is_two_handed_item(&it)),
-                ));
+                );
             }
             if cards.is_empty() {
                 cards.push_str(
@@ -650,13 +662,11 @@ impl Editor {
                 .as_ref()
                 .and_then(|b| b.get("nome"))
                 .filter(|n| !n.is_null())
-                .map(js_text)
-                .unwrap_or_default();
+                .map_or_default(js_text);
             let value = piece
                 .get("nome")
                 .filter(|n| super::js_truthy(Some(n)))
-                .map(js_text)
-                .unwrap_or_default();
+                .map_or_default(js_text);
             format!(
                 "<label class=\"eqm-c eqm-nome\"><span>Nome</span><input type=\"text\" class=\"eq-nome-in\" data-ars-nome=\"{}\" value=\"{}\" placeholder=\"{}\" aria-label=\"Nome desta peça\" /></label>",
                 escape(uid),
@@ -685,14 +695,12 @@ impl Editor {
     }
 
     fn arsenal_uids(&self) -> Vec<String> {
-        self.el("eq-arsenal")
-            .map(|c| {
-                elements(&c, "[data-ars]")
-                    .iter()
-                    .filter_map(|e| e.get_attribute("data-ars"))
-                    .collect()
-            })
-            .unwrap_or_default()
+        self.el("eq-arsenal").map_or_default(|c| {
+            elements(&c, "[data-ars]")
+                .iter()
+                .filter_map(|e| e.get_attribute("data-ars"))
+                .collect()
+        })
     }
 
     /// Guardar a ordem é guardar a ordem do array: quem lê a ficha recebe as
@@ -741,6 +749,10 @@ impl Editor {
             && inp.type_() == "text"
         {
             inp.set_value(raw);
+            #[expect(
+                clippy::cast_possible_truncation,
+                reason = "o texto de um campo não passa de u32 unidades UTF-16"
+            )]
             let end = raw.encode_utf16().count() as u32;
             super::focus_quiet(&fresh);
             let _ = inp.set_selection_range(end, end);
@@ -788,8 +800,7 @@ fn open_catalog(ed: &Rc<Editor>) {
     ];
     let text = |v: Option<&Value>| {
         v.filter(|x| super::js_truthy(Some(x)))
-            .map(js_text)
-            .unwrap_or_default()
+            .map_or_default(js_text)
     };
     for o in &ed.lists.weapon_options {
         let id = o.value.get(2..).unwrap_or("");
@@ -800,8 +811,7 @@ fn open_catalog(ed: &Rc<Editor>) {
         let tags: Vec<String> = w
             .get("tags")
             .and_then(Value::as_array)
-            .map(|a| a.iter().map(js_text).collect())
-            .unwrap_or_default();
+            .map_or_default(|a| a.iter().map(js_text).collect());
         options.push(Choice {
             value: o.value.clone(),
             label: o.name.clone(),
@@ -858,6 +868,10 @@ fn open_catalog(ed: &Rc<Editor>) {
 /// Os ouvintes do arsenal: adicionar, excluir (com a confirmação da
 /// página), ajustar, restaurar, o marcador de mão, o nome, os campos do
 /// ajuste e a ordem.
+#[expect(
+    clippy::too_many_lines,
+    reason = "um ouvinte por gesto, na ordem do site atual; partir espalharia os clones do Editor"
+)]
 pub(super) fn bind(ed: &Rc<Editor>) {
     let document = ed.document.clone();
     {
@@ -1192,7 +1206,7 @@ impl DragState {
         let Some(target) = self
             .ed
             .document
-            .element_from_point(x as f32, y as f32)
+            .element_from_point(css_px(x), css_px(y))
             .and_then(|s| s.closest("[data-ars]").ok().flatten())
         else {
             return;
@@ -1428,7 +1442,7 @@ impl DragState {
             let cb = Closure::once_into_js(move || g.remove());
             let _ = w.set_timeout_with_callback_and_timeout_and_arguments_0(
                 cb.unchecked_ref(),
-                ms as i32,
+                ms_i32(ms),
             );
         }
         let uids = self.ed.arsenal_uids();
@@ -1461,6 +1475,11 @@ fn copy_values(from: &Element, to: &Element) {
 /// Reordenar por arrasto, com mouse, caneta e toque (eventos de ponteiro).
 /// Pega em qualquer ponto do card, menos nos controles; nasce depois de um
 /// limiar (uns pixels no mouse, um segurar parado no toque).
+#[expect(
+    clippy::too_many_lines,
+    clippy::many_single_char_names,
+    reason = "o arrasto é uma máquina de estados só; os nomes curtos são os clones do estado para cada fechamento"
+)]
 fn bind_drag(ed: &Rc<Editor>, cont: &Element) {
     let smooth = !web_sys::window()
         .and_then(|w| {
