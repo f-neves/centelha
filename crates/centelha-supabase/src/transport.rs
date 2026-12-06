@@ -4,6 +4,33 @@
 use crate::Error;
 use crate::http::{Method, Request, Response, Transport};
 
+/// O texto de um erro de rede do navegador como o site atual o mostra: o
+/// `String(err)` do JavaScript, que é o `Error.prototype.toString`: o nome, dois
+/// pontos e a mensagem (`TypeError: Failed to fetch` no Chrome quando o servidor
+/// não responde); só a mensagem se o nome é vazio, só o nome se a mensagem é vazia.
+/// É o mesmo texto que o `postgrest-js` põe em `error.message` numa falha de rede
+/// (`${name}: ${message}`). O auth-js escreve só a mensagem (`Failed to fetch`):
+/// quem mostra o erro do login decide qual dos dois quer.
+pub fn js_error_text(name: &str, message: &str) -> String {
+    match (name.is_empty(), message.is_empty()) {
+        (true, _) => message.to_owned(),
+        (false, true) => name.to_owned(),
+        (false, false) => format!("{name}: {message}"),
+    }
+}
+
+/// O erro do `gloo-net` como `Error::Transport`: o erro do JavaScript pelo nome e
+/// pela mensagem (o texto do site), e os outros pelo texto do próprio erro.
+#[cfg(target_arch = "wasm32")]
+fn network_error(e: &gloo_net::Error) -> Error {
+    // (o `gloo_net::Error` ganha uma variante a mais quando outro crate liga a feature `json`)
+    Error::Transport(if let gloo_net::Error::JsError(js) = e {
+        js_error_text(&js.name, &js.message)
+    } else {
+        e.to_string()
+    })
+}
+
 /// O `fetch` do navegador.
 #[cfg(target_arch = "wasm32")]
 #[derive(Debug, Clone, Copy, Default)]
@@ -29,21 +56,15 @@ impl Transport for FetchTransport {
             (None, Some(body)) => b.body(body),
             (None, None) => b.build(),
         }
-        .map_err(|e| Error::Transport(e.to_string()))?;
-        let r = req
-            .send()
-            .await
-            .map_err(|e| Error::Transport(e.to_string()))?;
+        .map_err(|e| network_error(&e))?;
+        let r = req.send().await.map_err(|e| network_error(&e))?;
         let headers = r
             .headers()
             .entries()
             .map(|(k, v)| (k.to_ascii_lowercase(), v))
             .collect();
         let status = r.status();
-        let body = r
-            .text()
-            .await
-            .map_err(|e| Error::Transport(e.to_string()))?;
+        let body = r.text().await.map_err(|e| network_error(&e))?;
         Ok(Response {
             status,
             headers,
