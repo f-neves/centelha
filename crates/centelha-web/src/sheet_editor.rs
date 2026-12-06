@@ -165,7 +165,7 @@ mod browser {
         let d = |id: &str| data(document, id);
         let raw = |id: &str| serde_json::from_str::<Value>(&d(id)).ok();
         let sheet = SheetTables::new(
-            centelha_data::parse_rules(&d("ficha-regras")).ok()?,
+            centelha_data::parse_sheet_rules(&d("ficha-regras")).ok()?,
             centelha_data::parse_ancestries(&d("ficha-racas")).ok()?,
             Catalog::from_json(
                 &d("ficha-armas"),

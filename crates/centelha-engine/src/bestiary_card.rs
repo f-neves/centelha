@@ -141,7 +141,7 @@ pub fn hp_line_in_zone(
     line: Option<HpLine>,
 ) -> Option<HpLineInZone> {
     let (kg, line) = (kg?, line?);
-    let rows = &rules.derived.pv.mass.table;
+    let rows = &rules.hp_by_mass.table;
     let z = rows
         .iter()
         .position(|r| r.zone_kg.is_some_and(|z| kg >= z[0] && kg <= z[1]))?;

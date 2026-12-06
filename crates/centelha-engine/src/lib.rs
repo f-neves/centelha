@@ -32,6 +32,7 @@ pub mod js;
 pub mod js_regex;
 pub mod rng;
 pub mod sheet;
+mod small_sort;
 pub mod strike;
 pub mod technique;
 pub mod timeline;

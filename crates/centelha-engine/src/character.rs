@@ -9,7 +9,7 @@
 //! `modificadorPorte`, `levantamentoDaArte`, `jogadaDaManobra`). Quem confere é
 //! o teste de paridade contra `tests/parity/character.json`.
 
-use centelha_data::Rules;
+use centelha_data::SheetRules;
 use centelha_data::bestiary::Size;
 use centelha_data::rules::{XpKind, XpTrack};
 
@@ -17,18 +17,18 @@ use crate::js;
 
 // ----- XP -----
 
-fn track<'a>(rules: &'a Rules, key: &str) -> Option<&'a XpTrack> {
+fn track<'a>(rules: &'a SheetRules, key: &str) -> Option<&'a XpTrack> {
     rules.xp.track(key)
 }
 
 /// `pisoXp`: o nível que já vem pago na trilha. `None` quando a trilha não
 /// existe (o TypeScript quebra).
-pub fn xp_floor(rules: &Rules, key: &str) -> Option<f64> {
+pub fn xp_floor(rules: &SheetRules, key: &str) -> Option<f64> {
     track(rules, key).map(|t| t.floor)
 }
 
 /// `precoNivel`: o preço de um nível isolado, com o piso e a trilha grátis.
-pub fn level_price(rules: &Rules, key: &str, level: f64) -> Option<f64> {
+pub fn level_price(rules: &SheetRules, key: &str, level: f64) -> Option<f64> {
     track(rules, key).map(|t| price(t, level))
 }
 
@@ -42,7 +42,7 @@ fn price(t: &XpTrack, level: f64) -> f64 {
 
 /// `custoPontos`: o custo para levar o traço de `from` (o piso, quando
 /// `None`) até `to`. Na trilha `flat`, só o preço do nível pedido.
-pub fn xp_cost(rules: &Rules, key: &str, from: Option<f64>, to: f64) -> Option<f64> {
+pub fn xp_cost(rules: &SheetRules, key: &str, from: Option<f64>, to: f64) -> Option<f64> {
     let t = track(rules, key)?;
     let from = from.unwrap_or(t.floor);
     Some(match t.kind {
@@ -67,27 +67,27 @@ pub fn xp_cost(rules: &Rules, key: &str, from: Option<f64>, to: f64) -> Option<f
 }
 
 /// O custo de uma trilha que a leitura das regras garante (`XP_NAMED`).
-fn named_cost(rules: &Rules, key: &str, level: f64) -> f64 {
+fn named_cost(rules: &SheetRules, key: &str, level: f64) -> f64 {
     xp_cost(rules, key, None, level).unwrap_or(0.0)
 }
 
 /// `custoTecnica`: a Proeza, pelo preço do nível, sem acumular.
-pub fn feat_cost(rules: &Rules, level: f64) -> f64 {
+pub fn feat_cost(rules: &SheetRules, level: f64) -> f64 {
     named_cost(rules, "tecnica", level)
 }
 
 /// `custoArte`: acumulado, por Arte.
-pub fn art_cost(rules: &Rules, level: f64) -> f64 {
+pub fn art_cost(rules: &SheetRules, level: f64) -> f64 {
     named_cost(rules, "arte", level)
 }
 
 /// `custoEfeito`: o Efeito de uma Arte, pelo preço do nível, sem acumular.
-pub fn effect_cost(rules: &Rules, level: f64) -> f64 {
+pub fn effect_cost(rules: &SheetRules, level: f64) -> f64 {
     named_cost(rules, "efeito", level)
 }
 
 /// `custoEspecialidade`: acumulado, uma trilha por escopo.
-pub fn specialty_cost(rules: &Rules, level: f64, secondary: bool) -> f64 {
+pub fn specialty_cost(rules: &SheetRules, level: f64, secondary: bool) -> f64 {
     let key = if secondary {
         "especialidadeSecundaria"
     } else {
@@ -101,7 +101,7 @@ pub fn specialty_cost(rules: &Rules, level: f64, secondary: bool) -> f64 {
 /// `aparenciaMod`: o modificador da Aparência pela curva. `mask` é a
 /// Compostura de quem mascara o próprio modificador: cada ponto o leva em
 /// direção a zero, sem passar dele (0, `NaN` e `None` não mascaram).
-pub fn appearance_mod(rules: &Rules, level: f64, mask: Option<f64>) -> f64 {
+pub fn appearance_mod(rules: &SheetRules, level: f64, mask: Option<f64>) -> f64 {
     let base = rules
         .appearance
         .curve
@@ -129,7 +129,7 @@ pub fn natural_soak(stamina: f64, category: &str) -> f64 {
 /// `soak`: a Absorção de um modo: a do corpo, mais a Centelha
 /// (`dano.centelhaNoSoak` por ponto), mais a da armadura.
 pub fn mode_soak(
-    rules: &Rules,
+    rules: &SheetRules,
     stamina: f64,
     spark: f64,
     mode: DamageMode,
@@ -147,7 +147,7 @@ pub fn mode_soak(
 /// do portão (o Perfurante) são barrados, quando o Nível de Perfuração da arma
 /// é menor que o da armadura.
 pub fn pierce_gate_opens(
-    rules: &Rules,
+    rules: &SheetRules,
     mode: DamageMode,
     weapon_pierce: f64,
     pierce_level: f64,
@@ -170,7 +170,7 @@ pub fn pierce_gate_opens(
 /// dividido por `morte.limiteDivisor`, arredondado para cima com Centelha e
 /// para baixo sem ela (Centelha desconhecida conta como tendo). `None` sem PV
 /// máximo positivo: sem PV máximo não há limite.
-pub fn death_limit(rules: &Rules, max_hp: Option<f64>, spark: Option<f64>) -> Option<f64> {
+pub fn death_limit(rules: &SheetRules, max_hp: Option<f64>, spark: Option<f64>) -> Option<f64> {
     let max_hp = max_hp.filter(|p| *p > 0.0)?;
     let m = rules.death.as_ref();
     let divisor = m
@@ -199,7 +199,7 @@ pub fn death_limit(rules: &Rules, max_hp: Option<f64>, spark: Option<f64>) -> Op
 /// `passouDoLimite`: a Vida chegou ao limite da morte ou abaixo dele. Sem
 /// limite ou sem Vida, não passou.
 pub fn past_death_limit(
-    rules: &Rules,
+    rules: &SheetRules,
     life: Option<f64>,
     max_hp: Option<f64>,
     spark: Option<f64>,
@@ -293,7 +293,7 @@ pub fn size_from_label(label: Option<&str>) -> Size {
     clippy::cast_precision_loss,
     reason = "tamanho ou índice de lista pequena (muito abaixo de 2^53): exato em f64"
 )]
-pub fn size_modifier(rules: &Rules, attacker: Size, target: Size, ranged: bool) -> f64 {
+pub fn size_modifier(rules: &SheetRules, attacker: Size, target: Size, ranged: bool) -> f64 {
     let t = &rules.size_accuracy;
     let (Some(ia), Some(ib)) = (
         t.order.iter().position(|s| *s == attacker),
@@ -313,7 +313,7 @@ pub fn size_modifier(rules: &Rules, attacker: Size, target: Size, ranged: bool) 
 /// `levantamentoDaArte`: o peso que a Arte de força ergue, em kg, pela tabela
 /// `forca.levantamento` no FAH `nível × 7 − 2` (preso entre 3 e 40). `None`
 /// quando o FAH não está na tabela (nível `NaN`).
-pub fn art_lifting(rules: &Rules, level: f64) -> Option<f64> {
+pub fn art_lifting(rules: &SheetRules, level: f64) -> Option<f64> {
     let fah = js::max(3.0, js::min(40.0, js::round(level * 7.0 - 2.0)));
     rules
         .strength

@@ -61,7 +61,7 @@ fn kind(n: &Node) -> &'static str {
 #[test]
 fn every_page_path_is_read_with_its_type() {
     let rules = load_rules(&content()).unwrap();
-    let arcane = rules.arcane.as_ref().unwrap();
+    let arcane = rules.arcane_full.as_ref().unwrap();
     let paths = expected_paths();
     assert_eq!(paths.len(), 143);
     for (path, want) in &paths {
@@ -88,7 +88,7 @@ fn every_page_path_is_read_with_its_type() {
 #[test]
 fn a_missing_path_is_none() {
     let rules = load_rules(&content()).unwrap();
-    let a = rules.arcane.as_ref().unwrap();
+    let a = rules.arcane_full.as_ref().unwrap();
     for p in [
         "nao-existe",
         "improviso.nao-existe",
@@ -106,7 +106,7 @@ fn a_missing_path_is_none() {
 #[test]
 fn the_typed_numbers_have_the_json_values() {
     let rules = load_rules(&content()).unwrap();
-    let a = rules.arcane.as_ref().unwrap();
+    let a = rules.arcane_full.as_ref().unwrap();
     assert_eq!(
         a.improvisation_cost,
         Some(ImprovisationCost {
@@ -191,7 +191,7 @@ fn same(node: &Node, value: &Value, at: &str) {
 #[test]
 fn the_tree_is_the_json_untouched() {
     let rules = load_rules(&content()).unwrap();
-    let a = rules.arcane.as_ref().unwrap();
+    let a = rules.arcane_full.as_ref().unwrap();
     let raw: Value =
         serde_json::from_str(&std::fs::read_to_string(content().join("data/regras.json")).unwrap())
             .unwrap();
@@ -230,7 +230,7 @@ fn the_tree_is_the_json_untouched() {
 #[test]
 fn the_null_and_the_flag_of_the_data_are_kept() {
     let rules = load_rules(&content()).unwrap();
-    let a = rules.arcane.as_ref().unwrap();
+    let a = rules.arcane_full.as_ref().unwrap();
     assert_eq!(
         a.get("moldes.lista.3.curvavel").and_then(Node::as_bool),
         Some(true)

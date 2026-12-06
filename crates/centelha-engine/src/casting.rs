@@ -12,7 +12,7 @@
 //!
 //! Quem confere é `tests/parity/arts.json`.
 
-use centelha_data::Rules;
+use centelha_data::SheetRules;
 use centelha_data::effects::{Effect, ParameterKind};
 
 /// O custo da Cura por grau, se o livro não disser.
@@ -77,7 +77,7 @@ pub enum ElementalSource {
 ///
 /// Então a especial vale `min(desconto + descontoExtra, tetoTotal)`. Número
 /// que falta no dado vale 0.
-pub fn elemental_source_discount(rules: &Rules, source: ElementalSource) -> f64 {
+pub fn elemental_source_discount(rules: &SheetRules, source: ElementalSource) -> f64 {
     let arcane = rules.arcane.as_ref();
     let common = arcane
         .and_then(|a| a.elemental_source_discount)
@@ -105,7 +105,7 @@ pub fn elemental_source_discount(rules: &Rules, source: ElementalSource) -> f64 
 /// fonte comum paga o mesmo que a Centelha 4 sem fonte, e com a condição
 /// especial a fonte vale até dois níveis de Centelha (`zeraCusto`). Só a regra
 /// escrita tem a fonte: no TypeScript o `custoDe` recebe a Centelha pronta.
-pub fn mana_paid(rules: &Rules, total: f64, spark: f64, source: ElementalSource) -> f64 {
+pub fn mana_paid(rules: &SheetRules, total: f64, spark: f64, source: ElementalSource) -> f64 {
     (total - (spark + elemental_source_discount(rules, source))).max(0.0)
 }
 
@@ -119,7 +119,7 @@ pub fn mana_paid(rules: &Rules, total: f64, spark: f64, source: ElementalSource)
 /// - O parâmetro fixo que cobra Mana (`custaMana`) cobra por nível da Arte.
 /// - O Efeito de ação livre custa Mana como qualquer outro.
 pub fn casting_cost(
-    rules: &Rules,
+    rules: &SheetRules,
     effect: Option<&Effect>,
     art_level: f64,
     choices: &[(&str, f64)],

@@ -4,7 +4,7 @@
 
 use std::collections::{HashMap, HashSet};
 
-use centelha_data::{Rules, Technique};
+use centelha_data::{SheetRules, Technique};
 
 use crate::character::feat_cost;
 
@@ -27,7 +27,11 @@ pub struct TechniqueModifier {
     clippy::cast_sign_loss,
     reason = "i é inteiro e não negativo (confere acima) e o `get` recusa o que passar da trilha"
 )]
-pub fn technique_modifier(rules: &Rules, effect: &str, level: f64) -> Option<TechniqueModifier> {
+pub fn technique_modifier(
+    rules: &SheetRules,
+    effect: &str,
+    level: f64,
+) -> Option<TechniqueModifier> {
     let track = rules.feat_scales.as_ref()?.tracks.get(effect)?;
     if effect == "estado" {
         return None;
@@ -87,7 +91,7 @@ pub fn prerequisite_closure<'a>(techniques: &'a [Technique], id: &str) -> Vec<&'
 
 /// O XP da cadeia de uma Técnica: o custo dela e o de cada pré-requisito do
 /// fecho, pelo nível (uma Técnica fora da lista custa o nível 0).
-pub fn chain_xp(rules: &Rules, techniques: &[Technique], id: &str) -> f64 {
+pub fn chain_xp(rules: &SheetRules, techniques: &[Technique], id: &str) -> f64 {
     let by_id = by_id(techniques);
     let cost = |x: &str| feat_cost(rules, by_id.get(x).map_or(0.0, |t| t.level));
     std::iter::once(id)

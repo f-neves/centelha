@@ -18,6 +18,7 @@ use super::numbers::Movement;
 use super::value::{self as jv, num, truthy};
 use crate::character::{art_cost, effect_cost, feat_cost, specialty_cost, xp_cost, xp_floor};
 use crate::js;
+use crate::small_sort::insertion_sort_by;
 
 /// As três Secundárias em branco do fim da lista (`LIVRES`).
 pub const FREE_SECONDARY: [&str; 3] = ["livre-1", "livre-2", "livre-3"];
@@ -602,11 +603,14 @@ pub fn effects_in_reach<'a>(t: &'a EditorTables, sheet: &Value) -> Vec<&'a Effec
                 .any(|a| jv::num_or0(jv::get(sheet.get("arte"), &a.id)) >= e.level)
         })
         .collect();
-    list.sort_by(|a, b| {
+    // (os Efeitos do catálogo, `efeitos.json`: a lista é do conteúdo e uns 140 hoje;
+    // a ficha só escolhe quais cabem, nunca acrescenta item)
+    insertion_sort_by(&mut list, |a, b| {
         a.level
             .partial_cmp(&b.level)
             .unwrap_or(Ordering::Equal)
             .then_with(|| crate::collate::compare(&a.name, &b.name))
+            == Ordering::Greater
     });
     list
 }
