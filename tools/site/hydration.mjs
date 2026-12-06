@@ -64,6 +64,7 @@ const SHEET_PARTS = [
   [checkSheetDots, checkSheetSkills, checkSheetTechniques, checkSheetArts],
   [checkSheetBackgrounds, checkSheetArsenal],
   [checkSheetArmor, checkSheetStrength, checkSheetEvil, checkSheetLinkReset],
+  [checkSheetPhoto],
 ];
 // (a `404.html` é arquivo, não pasta com `index.html`)
 const isSheet = (rel) => readFileSync(rel.endsWith('.html') ? join(dist, rel) : join(dist, rel, 'index.html'), 'utf8').includes('id="ficha-regras"');
@@ -118,7 +119,7 @@ const UNDO_ISLAND_VIEW = `(() => {
   // A ficha escreve a barra de XP, o seletor e a linha da Raça, as bolinhas
   // e os Derivados a partir da ficha guardada: volta ao que o gerador
   // escreveu.
-  for (const [sel, text] of [['#xpSpent', '0'], ['#xpRem', '1500'], ['#xpBreak', ''], ['#raca-info', ''], ['#raca-sel', ''], ['#attrs', ''], ['#power', ''], ['#skills', ''], ['#secondary', ''], ['#artes', ''], ['#efeitos-esp', ''], ['#antecedentes', ''], ['#eq-arsenal', ''], ['#eq-arsenal-add', ''], ['#eq-armaduras', ''], ['#eq-armaduras-add', ''], ['#eq-absorcao', ''], ['div.panel#combate', ''], ['#eq-bolsas', ''], ['#corpo-massa-nota', ''], ['#forca-arremesso', ''], ['#derived', ''], ['#deriv-toggle', 'Expandir']]) {
+  for (const [sel, text] of [['#xpSpent', '0'], ['#xpRem', '1500'], ['#xpBreak', ''], ['#raca-info', ''], ['#raca-sel', ''], ['#attrs', ''], ['#power', ''], ['#skills', ''], ['#secondary', ''], ['#artes', ''], ['#efeitos-esp', ''], ['#antecedentes', ''], ['#eq-arsenal', ''], ['#eq-arsenal-add', ''], ['#eq-armaduras', ''], ['#eq-armaduras-add', ''], ['#eq-absorcao', ''], ['div.panel#combate', ''], ['#eq-bolsas', ''], ['#corpo-massa-nota', ''], ['#forca-arremesso', ''], ['#fvitais', ''], ['#fx-xp', ''], ['#derived', ''], ['#deriv-toggle', 'Expandir']]) {
     const e = document.querySelector(sel);
     if (e) { saved.push([e, 'innerHTML', e.innerHTML]); e.innerHTML = text; }
   }
@@ -1618,6 +1619,12 @@ async function checkSheetArsenal(page, read) {
   for (let i = 1; i <= 12; i++) { await mouse('mouseMoved', from.x + (to.x - from.x) * i / 12, from.y + (to.y - from.y) * i / 12); await sleep(30); }
   await sleep(250);
   await mouse('mouseMoved', to.x - 2, to.y);
+  // A vaga muda num quadro de animação, com a troca animada (FLIP) dos cards:
+  // com a máquina ocupada, 100 ms fixos podiam soltar antes do quadro, e a
+  // espada ficava onde estava (no CI, o ajuste de baixo achava o escudo, sem
+  // Acerto). Solta quando a espada já está na vaga, até 3 s; o critério de
+  // baixo continua o mesmo.
+  await page.waitFor(`[...document.querySelectorAll('#eq-arsenal .eq-peca .eq-peca-nome')].map((e) => e.textContent).indexOf('Espada Longa') === ${n0}`, 3000).catch(() => {});
   await sleep(100);
   await mouse('mouseReleased', to.x - 2, to.y);
   // O fantasma sai por um temporizador do pouso (a animação e um setTimeout),
@@ -1632,6 +1639,11 @@ async function checkSheetArsenal(page, read) {
   await click(page, `${card} [data-eqm-tog]`);
   const opened = await page.eval(`[!document.querySelector('${card} .eq-mod').hidden, document.querySelector('${card} [data-eqm-tog]').getAttribute('aria-expanded')]`);
   const acc = `${card} input[data-eqm$=":acerto"]`;
+  // sem o campo (a peça não é a espada), a conferência para com a ordem lida
+  if (!(await page.eval(`!!document.querySelector('${acc}')`))) {
+    problems.push(`ficha, o ajuste da espada: sem o campo de Acerto no card ${n0 + 1}, ${JSON.stringify(await cards())}`);
+    return problems;
+  }
   await page.eval(`(() => { const i = document.querySelector('${acc}'); i.focus(); i.select(); return true; })()`);
   await page.send('Input.insertText', { text: '3' });
   await sleep(50);
@@ -1794,6 +1806,138 @@ async function checkSheetArmorEvil(page) {
   return problems;
 }
 
+// A foto da peça (fatia 10) entra na ficha guardada antes de recarregar: a
+// primeira peça do arsenal ganha uma imagem do próprio site com
+// enquadramento, e uma Cota de malha dá a arte do sistema para a ampliação.
+async function seedSheetPhoto(page) {
+  await page.eval(`(() => {
+    const s = JSON.parse(localStorage.getItem('centelha:ficha'));
+    const eq = (s.equipamento = s.equipamento || {});
+    eq.arsenal = eq.arsenal && eq.arsenal.length ? eq.arsenal : [{ uid: 'foto1', ref: 'a:espada-longa' }];
+    eq.arsenal[0].imagem = location.pathname.replace(/ficha\\/?$/, '') + 'assets/equipamento/escudos.webp';
+    eq.arsenal[0].enquadramento = { zoom: 2, x: 0.5, y: -0.3 };
+    eq.armaduras = [...(eq.armaduras || []), { uid: 'foto2', base: 'malha', vestida: false }];
+    localStorage.setItem('centelha:ficha', JSON.stringify(s));
+    return true;
+  })()`);
+}
+
+// A fatia 10: o quadro da foto com o enquadramento guardado, a barra de zoom,
+// o arrasto, o recarregar, o reenquadrar, a ampliação da foto
+// e da arte (inteira, fecha com Esc e no fundo), o 🎲 no rolador, as abas a
+// 375 px com o teclado, os vitais e a barra fixa.
+async function checkSheetPhoto(page) {
+  const problems = [];
+  const sleep = (ms) => new Promise((ok) => setTimeout(ok, ms));
+  await seedSheetPhoto(page);
+  await reloadAndWait(page);
+  const quad = '#eq-arsenal .eq-img.tem';
+  await page.waitFor(`!!document.querySelector('${quad} .eq-foto') && document.querySelector('${quad} .eq-foto').complete`, 10000).catch(() => {});
+  await sleep(150);
+  const frame = () => page.eval(`(() => { const q = document.querySelector('${quad}'); const i = q?.querySelector('.eq-foto'); const e = JSON.parse(localStorage.getItem('centelha:ficha')).equipamento.arsenal[0].enquadramento;
+    return q && { cls: q.className, z: i.style.getPropertyValue('--z'), tx: i.style.getPropertyValue('--tx'), ty: i.style.getPropertyValue('--ty'), enq: e ? [e.zoom, e.x, e.y] : null, out: q.closest('.eq-peca, [data-ars-peca]')?.querySelector('[data-enq-v]')?.textContent }; })()`);
+  const f0 = await frame();
+  if (!f0 || f0.z !== '2' || !f0.cls.includes('desloca') || f0.tx === '0px' || !f0.tx.endsWith('px')) problems.push(`ficha, a foto guardada não abriu enquadrada: ${JSON.stringify(f0)}`);
+  await page.eval(`(() => { document.querySelector('${quad}').closest('[data-ars-peca], .eq-peca').querySelector('[data-eqm-tog]').click(); return true; })()`);
+  await sleep(150);
+  await page.eval(`(() => { const r = document.querySelector('#eq-arsenal input[data-enq-z]'); r.value = '300'; r.dispatchEvent(new Event('input', { bubbles: true })); return true; })()`);
+  await sleep(100);
+  const f1 = await frame();
+  if (!f1 || !f1.cls.includes('enq') || f1.z !== '3' || !f1.enq || f1.enq[0] !== 3 || f1.out !== '300%') problems.push(`ficha, o zoom da foto: ${JSON.stringify(f1)}`);
+  const r = await stableCenter(page, `${quad}.enq`);
+  if (r) {
+    await page.send('Input.dispatchMouseEvent', { type: 'mousePressed', x: r.x, y: r.y, button: 'left', clickCount: 1 });
+    for (let k = 1; k <= 4; k++) await page.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: r.x - 10 * k, y: r.y + 5 * k, button: 'left', buttons: 1 });
+    await page.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: r.x - 40, y: r.y + 20, button: 'left', clickCount: 1 });
+    await sleep(150);
+  }
+  const f2 = await frame();
+  if (!f2 || !f2.enq || f2.enq[1] === f1.enq?.[1] || f2.enq[2] === f1.enq?.[2] || f2.tx === f1.tx || f2.cls.includes('puxando')) problems.push(`ficha, o arrasto da foto: antes ${JSON.stringify(f1)}, depois ${JSON.stringify(f2)}`);
+  await reloadAndWait(page);
+  await page.waitFor(`!!document.querySelector('${quad} .eq-foto') && document.querySelector('${quad} .eq-foto').complete`, 10000).catch(() => {});
+  await sleep(150);
+  const f3 = await frame();
+  if (!f3 || f3.z !== '3' || f3.tx !== f2.tx || f3.ty !== f2.ty || JSON.stringify(f3.enq) !== JSON.stringify(f2.enq)) problems.push(`ficha, o enquadramento ao recarregar: antes ${JSON.stringify(f2)}, depois ${JSON.stringify(f3)}`);
+  await page.eval(`(() => { document.querySelector('${quad}').closest('[data-ars-peca], .eq-peca').querySelector('[data-eqm-tog]').click(); document.querySelector('#eq-arsenal [data-enq-reset]').click(); return true; })()`);
+  await sleep(100);
+  const f4 = await frame();
+  if (!f4 || f4.z !== '1' || f4.enq !== null || f4.out !== '100%') problems.push(`ficha, o reenquadrar: ${JSON.stringify(f4)}`);
+  // A ampliação: a foto, Esc; a arte inteira (na proporção da peça), o fundo.
+  const lb = () => page.eval(`(() => { const lb = document.getElementById('eq-lightbox'), i = document.getElementById('eq-lb-img'), a = document.getElementById('eq-lb-arte'); const b = a.getBoundingClientRect();
+    return { lb: lb.hidden, img: i.hidden ? '' : i.getAttribute('src'), arte: a.hidden ? '' : a.className, ar: b.height ? b.width / b.height : 0, cab: b.bottom <= innerHeight && b.right <= innerWidth, cap: document.getElementById('eq-lb-cap').textContent, ov: document.body.style.overflow }; })()`);
+  await page.eval(`(() => { document.querySelector('${quad} .eq-img-zoom').click(); return true; })()`);
+  await sleep(100);
+  const l1 = await lb();
+  await page.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
+  await page.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
+  await sleep(100);
+  const l2 = await lb();
+  if (l1.lb || !l1.img.endsWith('escudos.webp') || !l1.cap || l1.ov !== 'hidden' || !l2.lb || l2.ov) problems.push(`ficha, a ampliação da foto: ${JSON.stringify([l1, l2])}`);
+  const piece = await page.eval("(() => { const z = document.querySelector('#eq-armaduras [data-eq-zoom-arte]'); if (!z) return null; const b = z.closest('.eq-img').querySelector('.eq-arte').getBoundingClientRect(); z.click(); return b.width / b.height; })()");
+  await sleep(150);
+  const l3 = await lb();
+  await page.eval("(() => { document.getElementById('eq-lightbox').click(); return true; })()");
+  await sleep(100);
+  const l4 = await lb();
+  if (!piece || l3.lb || !l3.arte.startsWith('eq-arte arte-') || Math.abs(l3.ar - piece) > 0.02 || !l3.cab || !l4.lb || l4.ov) problems.push(`ficha, a ampliação da arte: peça ${piece}, ${JSON.stringify([l3, l4])}`);
+  // O 🎲 manda o Atributo ao rolador.
+  await page.eval("(() => { document.querySelector('[data-rd=\"atr\"]').value = ''; document.querySelector('#attrs').scrollIntoView({ block: 'start', behavior: 'instant' }); document.querySelector('#attrs .rollv').click(); return true; })()");
+  // preenche o Atributo e rola até o rolador (que fica bem mais abaixo)
+  await page.waitFor("(() => { const b = document.querySelector('.rolador').getBoundingClientRect(); return b.top < innerHeight && b.bottom > 0; })()", 4000).catch(() => {});
+  const roll = await page.eval("(() => { const b = document.querySelector('.rolador').getBoundingClientRect(); return [document.querySelector('[data-rd=\"atr\"]').value, b.top < innerHeight && b.bottom > 0]; })()");
+  if (!roll || !(Number(roll[0]) > 0) || !roll[1]) problems.push(`ficha, o 🎲: ${JSON.stringify(roll)}`);
+  // Vitais e barra fixa.
+  const vit = await page.eval("[document.getElementById('fvitais').textContent, document.getElementById('fx-xp').textContent, document.getElementById('xpRem').textContent]");
+  if (!/^PV.+Def.+En.+Mana/.test(vit[0]) || vit[0].includes('—') || vit[1] !== `Restam ${vit[2]} XP`) problems.push(`ficha, os vitais e a barra: ${JSON.stringify(vit)}`);
+  // As abas a 375 px: ARIA, clique, teclado; e de volta à mesa.
+  await page.send('Emulation.setDeviceMetricsOverride', PHONE);
+  await sleep(400);
+  const tabs = () => page.eval(`(() => { const on = [...document.querySelectorAll('.ftab.on')].map((t) => t.dataset.ftab); const sel = document.querySelector('.ftab-bar [aria-selected="true"]');
+    return { abas: document.body.classList.contains('ficha-abas'), on: [...new Set(on)].join(), sel: sel?.id, foco: document.activeElement?.id, hist: !!document.querySelector('.ftab-bar [data-ftab="historia"]'), aria: [...document.querySelectorAll('.ftab-bar button')].every((b) => b.id === 'ftab-bt-' + b.dataset.ftab && (b.getAttribute('aria-controls') || '').split(' ').every((id) => document.getElementById(id)?.getAttribute('aria-labelledby') === b.id)), fita: !document.querySelector('.ftab-fita')?.hidden, last: [...document.querySelectorAll('.ftab-bar button')].pop()?.id }; })()`);
+  const t0 = await tabs();
+  await click(page, '#ftab-bt-equip');
+  await sleep(300);
+  const t1 = await tabs();
+  await page.eval("document.getElementById('ftab-bt-equip').focus()");
+  for (const [key, code] of [['ArrowRight', 39], ['End', 35]]) {
+    await page.send('Input.dispatchKeyEvent', { type: 'keyDown', key, code: key, windowsVirtualKeyCode: code });
+    await page.send('Input.dispatchKeyEvent', { type: 'keyUp', key, code: key, windowsVirtualKeyCode: code });
+    await sleep(150);
+  }
+  const t2 = await tabs();
+  await page.send('Emulation.setDeviceMetricsOverride', DESKTOP);
+  await sleep(300);
+  const t3 = await tabs();
+  if (!t0.abas || t0.on !== 'atrib' || t0.hist || !t0.aria || !t0.fita || t1.on !== 'equip' || t1.sel !== 'ftab-bt-equip' || t2.sel !== t2.last || t2.foco !== t2.sel || t3.abas || t3.on.split(',').length < 5) problems.push(`ficha, as abas do celular: ${JSON.stringify([t0, t1, t2, t3])}`);
+  return problems;
+}
+
+// A foto vinda de um link #p= (plantada no `checkSheetEvil`): `javascript:`,
+// `data:` e o caminho de outro servidor não viram `src` (a peça mostra a
+// arte); a aspa no endereço do próprio site fica dentro do atributo. A aspa
+// vai na consulta de uma imagem que existe, para o carregamento não falhar.
+function photoEvil() {
+  return "location.pathname.split('ficha')[0] + 'assets/equipamento/escudos.webp?\"><b data-pwn onerror=window.__pwn=1>x</b>'";
+}
+function plantPhotoEvil() {
+  return `
+    const wp = (uid, imagem) => ({ uid, ref: 'a:espada-longa', imagem, enquadramento: { zoom: 2, x: 1, y: 1 } });
+    s.equipamento.arsenal = [...(s.equipamento.arsenal || []), wp('img1', 'javascript:window.__pwn=1'), wp('img2', 'data:image/svg+xml,<svg onload=window.__pwn=1>'), wp('img3', '//x.invalid/a.webp'), wp('img4', ${photoEvil()})];`;
+}
+async function checkSheetPhotoEvil(page) {
+  const problems = [];
+  await page.waitFor("!!document.querySelector('#eq-arsenal [data-ars=\"img4\"]')", 10000).catch(() => {});
+  const r = await page.eval(`(() => {
+    const quote = ${photoEvil()};
+    const b = document.getElementById('eq-arsenal');
+    const imgs = [...b.querySelectorAll('img')];
+    const q = b.querySelector('[data-eq-quadro="ars:img4"]');
+    return { n: imgs.length, src: q?.querySelector('img')?.getAttribute('src') === quote, zoom: q?.querySelector('[data-eq-zoom]')?.getAttribute('data-eq-zoom') === quote, arte: ['img1', 'img2', 'img3'].filter((u) => b.querySelector('[data-ars="' + u + '"] > .eq-img.arte')).length, bad: b.querySelectorAll('[data-pwn], [onerror], [onload]').length, pwn: !!window.__pwn };
+  })()`);
+  if (!r || r.n !== 1 || !r.src || !r.zoom || r.arte !== 3 || r.bad || r.pwn) problems.push(`ficha, a foto com endereço malicioso: ${JSON.stringify(r)}`);
+  return problems;
+}
+
 // As bolsas, a massa e a seção de Peso, Arremesso e Corrida (fatia 9): o
 // nome da bolsa como texto, as linhas (peso, + linha, remover), a carga
 // mudando com a bolsa e com a armadura, a massa escrita e apagada, a carga
@@ -1925,7 +2069,7 @@ async function checkSheetArsenalEvil(page) {
     const box = document.getElementById('eq-arsenal');
     const field = (k) => c.querySelector('input[data-eqm="ars:mal1:' + k + '"]')?.getAttribute('value');
     return {
-      bad: box.querySelectorAll('img, [data-pwn], [onerror], b b, .eq-n b:not(:first-child)').length,
+      bad: box.querySelectorAll('img:not([data-eq-foto="ars:img4"]), [data-pwn], [onerror], b b, .eq-n b:not(:first-child)').length,
       open: !c.querySelector('.eq-mod').hidden,
       dano: c.querySelectorAll('.eq-n')[2]?.textContent.includes('<img src=x'),
       dado: field('dado') === ${JSON.stringify(dice)},
@@ -1964,7 +2108,7 @@ async function checkSheetFloorNotice(page) {
 }
 
 // As conferências malignas (texto com HTML e aspas vindo de uma ficha
-// importada) numa ficha só: um link #p= com os quatro casos, um recarregar
+// importada) numa ficha só: um link #p= com os cinco casos, um recarregar
 // só, e cada conferência com o critério de antes. A ordem do plantio
 // importa: o arsenal do primeiro caso recebe a arma empunhada do segundo.
 async function checkSheetEvil(page) {
@@ -1975,6 +2119,7 @@ async function checkSheetEvil(page) {
     ${plantArsenalEvil()}
     ${plantArmorEvil()}
     ${plantStrengthEvil()}
+    ${plantPhotoEvil()}
     return '#p=' + btoa(unescape(encodeURIComponent(JSON.stringify(s))));
   })()`);
   await page.eval(`(() => { window.__old = true; location.hash = '${link}'; location.reload(); return true; })()`);
@@ -1987,6 +2132,7 @@ async function checkSheetEvil(page) {
   problems.push(...(await checkSheetArsenalEvil(page)));
   problems.push(...(await checkSheetArmorEvil(page)));
   problems.push(...(await checkSheetStrengthEvil(page)));
+  problems.push(...(await checkSheetPhotoEvil(page)));
   return problems;
 }
 
