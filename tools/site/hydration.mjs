@@ -1804,12 +1804,13 @@ async function checkSheetArmorEvil(page) {
     return {
       bad: boxes.reduce((n, b) => n + b.querySelectorAll('img, [data-pwn], [onerror]').length, 0),
       nome: c.querySelector('.eq-peca-nome').textContent === ${JSON.stringify(evil)},
+      open: !c.querySelector('.eq-mod').hidden,
       campo: c.querySelector('input[data-eqm="arm:mal2:impacto"]')?.getAttribute('value') === ${JSON.stringify(quote)},
       combate: cmb.includes('Ataque: ' + ${JSON.stringify(evil)}) && cmb.includes(${JSON.stringify(quote)}) && cmb.includes('Armadura: ' + ${JSON.stringify(evil)}),
       pwn: !!window.__pwn,
     };
   })()`);
-  if (!r || r.bad || !r.nome || !r.campo || !r.combate || r.pwn) problems.push(`ficha, armadura e arma com texto malicioso: ${JSON.stringify(r)}`);
+  if (!r || r.bad || !r.open || !r.nome || !r.campo || !r.combate || r.pwn) problems.push(`ficha, armadura e arma com texto malicioso: ${JSON.stringify(r)}`);
   return problems;
 }
 
