@@ -83,7 +83,7 @@ pub fn cost_tag(t: &Technique) -> String {
 }
 
 /// O `**negrito**` do texto em `<strong>` (o `set:html` do site atual).
-fn bold(text: &str) -> String {
+pub(super) fn bold(text: &str) -> String {
     let mut out = String::with_capacity(text.len() + 16);
     let mut rest = text;
     while let Some(start) = rest.find("**") {

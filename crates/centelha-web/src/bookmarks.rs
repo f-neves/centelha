@@ -10,9 +10,9 @@
 //! fixados no texto. A ilha não tem propriedades: os dados dos termos vêm do
 //! `ref-index.json` (o mesmo endereço e o mesmo formato do site atual), baixado
 //! só quando há fixados, ao abrir a página ou ao fixar o primeiro. O endereço
-//! está no `<meta name="centelha-ref-index">` da página. Um item fixado no
-//! site atual que ainda não existe aqui (uma Técnica, uma Arte) fica fora do
-//! painel até entrar no índice, sem sair da lista gravada.
+//! está no `<meta name="centelha-ref-index">` da página. Um item fixado que
+//! não está no índice (um id que mudou de nome, por exemplo) fica fora do
+//! painel, sem sair da lista gravada.
 
 use leptos::prelude::*;
 
