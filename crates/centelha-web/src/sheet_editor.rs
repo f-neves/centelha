@@ -594,12 +594,17 @@ mod browser {
             let cap = trait_cap(&self.tables, sheet, kind_name, Some(key));
             let floor = trait_floor(&self.tables, sheet, kind, key);
             let value = trait_value(sheet, kind, key);
+            // A chave vai escapada: nos Antecedentes Nomeados ela é `id~uid`, e o
+            // `uid` vem da ficha (arquivo ou `#p=`). Diferença de propósito: o
+            // `dotsHTML` do site atual a escreve crua, e um `uid` com aspas
+            // injeta atributo e código na página.
             let mut h = format!(
-                "<span class=\"dots\" data-kind=\"{kind_name}\" data-key=\"{key}\" tabindex=\"0\" role=\"slider\" aria-valuemin=\"{}\" aria-valuemax=\"{}\" aria-valuenow=\"{}\" aria-label=\"{} (use as setas)\">",
+                "<span class=\"dots\" data-kind=\"{kind_name}\" data-key=\"{}\" tabindex=\"0\" role=\"slider\" aria-valuemin=\"{}\" aria-valuemax=\"{}\" aria-valuenow=\"{}\" aria-label=\"{} (use as setas)\">",
+                escape(key),
                 num(floor),
                 num(cap),
                 num(value),
-                key.replace('-', " ")
+                escape(&key.replace('-', " "))
             );
             for d in 1..=max {
                 let d = f64::from(d);
@@ -1153,15 +1158,26 @@ mod browser {
             }
         }
 
+        /// A régua de uma trilha, achada pelo atributo e não por um seletor
+        /// com a chave dentro: a chave pode vir da ficha (`id~uid`) com aspas
+        /// ou colchetes, que quebrariam o seletor e calariam a régua.
+        fn dots_span(&self, kind_name: &str, key: &str) -> Option<Element> {
+            let list = self
+                .document
+                .query_selector_all(&format!(".dots[data-kind=\"{kind_name}\"]"))
+                .ok()?;
+            (0..list.length())
+                .filter_map(|i| list.item(i).and_then(|n| n.dyn_into::<Element>().ok()))
+                .find(|e| e.get_attribute("data-key").as_deref() == Some(key))
+        }
+
         /// `refreshDots`: as bolinhas de uma trilha depois da mudança, sem
         /// redesenhar (o foco do teclado fica onde está).
         fn refresh_dots(&self, kind_name: &str, key: &str) {
             let Some(kind) = kind_of(kind_name) else {
                 return;
             };
-            let Ok(Some(span)) = self.document.query_selector(&format!(
-                ".dots[data-kind=\"{kind_name}\"][data-key=\"{key}\"]"
-            )) else {
+            let Some(span) = self.dots_span(kind_name, key) else {
                 return;
             };
             let sheet = self.sheet.borrow();
@@ -1314,17 +1330,16 @@ mod browser {
             if kind_name == "skill" || kind_name == "skill2" || kind_name == "arte2" {
                 // Como o `applyVal`: a seção inteira (o ✦ muda junto), e o
                 // foco volta à régua se estava nela.
-                let sel = format!(".dots[data-kind=\"{kind_name}\"][data-key=\"{key}\"]");
-                let had_focus = self
-                    .document
-                    .active_element()
-                    .is_some_and(|a| a.matches(&sel).unwrap_or(false));
+                let had_focus = self.document.active_element().is_some_and(|a| {
+                    self.dots_span(kind_name, key)
+                        .is_some_and(|s| s.is_same_node(Some(&a)))
+                });
                 match kind_name {
                     "skill" => self.render_skills(),
                     "skill2" => self.render_secondary(),
                     _ => self.render_arts(),
                 }
-                if had_focus && let Ok(Some(span)) = self.document.query_selector(&sel) {
+                if had_focus && let Some(span) = self.dots_span(kind_name, key) {
                     focus_quiet(&span);
                 }
                 self.recompute();

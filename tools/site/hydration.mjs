@@ -1451,6 +1451,29 @@ async function checkSheetBackgrounds(page, read) {
   await page.waitFor(`document.querySelectorAll('[data-ante-nome^="${id}~"]').length === ${count0 + 1}`, 10000).catch(() => {});
   const after = { spent: (await read()).spent, rows: await rows(), v: await page.eval(`document.querySelector('.dots[data-kind="ante"][data-key="${uni}"]').getAttribute('aria-valuenow')`) };
   if (JSON.stringify(before) !== JSON.stringify(after)) problems.push(`ficha, os Antecedentes ao recarregar: antes ${JSON.stringify(before)}, depois ${JSON.stringify(after)}`);
+  // Um uid malicioso vindo do link #p=: nenhum atributo nem elemento novo nasce
+  // na seção, e a régua dele continua respondendo ao clique.
+  const evil = 'x" onmouseover="window.__pwn=1" data-pwn="<i>z</i>';
+  const link = await page.eval(`(() => {
+    const s = JSON.parse(localStorage.getItem('centelha:ficha'));
+    s.antecedentesNomeados = s.antecedentesNomeados || {};
+    s.antecedentesNomeados['${id}'] = [{ uid: ${JSON.stringify(evil)}, nome: 'Mal', valor: 1 }];
+    return '#p=' + btoa(unescape(encodeURIComponent(JSON.stringify(s))));
+  })()`);
+  await page.eval(`(() => { window.__old = true; location.hash = '${link}'; location.reload(); return true; })()`);
+  for (let i = 0; i < 300; i++) {
+    if (await page.eval("!window.__old && document.documentElement.dataset.islands === 'hydrated'").catch(() => false)) break;
+    await sleep(100);
+  }
+  await page.waitFor("document.querySelectorAll('#antecedentes .dots[data-kind=\"anten\"]').length > 0", 10000).catch(() => {});
+  const bad = await page.eval("[document.querySelectorAll('#antecedentes [onmouseover], #antecedentes [data-pwn], #antecedentes i').length, document.querySelectorAll('#antecedentes .dots[data-kind=\"anten\"]').length]");
+  const evilKey = `${id}~${evil}`;
+  const evilNow = () => page.eval(`[...document.querySelectorAll('#antecedentes .dots[data-kind="anten"]')].find((d) => d.dataset.key === ${JSON.stringify(evilKey)})?.getAttribute('aria-valuenow') ?? null`);
+  const v0 = await evilNow();
+  const found = await page.eval(`(() => { const d = [...document.querySelectorAll('#antecedentes .dots[data-kind="anten"]')].find((d) => d.dataset.key === ${JSON.stringify(evilKey)}); if (d) d.setAttribute('data-p2-evil', ''); return !!d; })()`);
+  if (found) await click(page, '[data-p2-evil] .dot[data-d="3"]');
+  const v1 = await evilNow();
+  if (bad[0] !== 0 || bad[1] !== 1 || v0 !== '1' || v1 !== '3') problems.push(`ficha, o uid malicioso do link: injetados ${bad[0]}, réguas ${bad[1]}, valor ${v0} → ${v1}`);
   return problems;
 }
 
