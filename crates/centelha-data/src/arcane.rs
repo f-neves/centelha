@@ -8,7 +8,7 @@
 //!
 //! O texto sai exatamente como está no JSON: sem `trim`, sem troca de
 //! caractere. A árvore guarda as chaves de `arcano` fora o `tetoNivelArte`,
-//! que tem campo próprio em [`crate::rules::ArcaneRules`].
+//! que tem campo próprio em [`crate::rules::ArcaneFull`].
 
 use std::fmt;
 

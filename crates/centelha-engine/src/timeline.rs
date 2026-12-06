@@ -9,7 +9,7 @@
 //! Os padrões das chaves ausentes são os do TypeScript (`?? 2`, `?? -4`...),
 //! escritos junto de cada leitura.
 
-use centelha_data::Rules;
+use centelha_data::SheetRules;
 use centelha_data::Weapon;
 use centelha_data::bestiary::AttackClass;
 use centelha_data::rules::FlurryRules;
@@ -216,7 +216,7 @@ pub fn weapon_speed(weapons: &[Weapon], id_or_name: Option<&str>, default: f64) 
 
 /// `preparoDe`: o Preparo pela tabela `combate.pgr.preparo`, entre 0 e a
 /// Velocidade menos 1; zero no sistema normal e na classe sem linha.
-pub fn windup_of(rules: &Rules, class: TimeClass, speed: f64, system: TimeSystem) -> f64 {
+pub fn windup_of(rules: &SheetRules, class: TimeClass, speed: f64, system: TimeSystem) -> f64 {
     if system.physics() != Physics::Pgr {
         return 0.0;
     }
@@ -235,12 +235,12 @@ pub fn windup_of(rules: &Rules, class: TimeClass, speed: f64, system: TimeSystem
     js::max(0.0, js::min(p, js::max(0.0, speed - 1.0)))
 }
 
-fn flurry(rules: &Rules) -> Option<&FlurryRules> {
+fn flurry(rules: &SheetRules) -> Option<&FlurryRules> {
     rules.combat.flurry.as_ref()
 }
 
 /// `tetoDaRajada`: o teto de golpes da rajada pela classe (sem linha, 1).
-pub fn flurry_cap(rules: &Rules, class: TimeClass) -> f64 {
+pub fn flurry_cap(rules: &SheetRules, class: TimeClass) -> f64 {
     flurry(rules)
         .and_then(|f| f.cap.as_ref())
         .and_then(|t| t.get(class.id()).copied().flatten())
@@ -248,7 +248,7 @@ pub fn flurry_cap(rules: &Rules, class: TimeClass) -> f64 {
 }
 
 /// `cicloExtraDaDupla`: os Ticks que o ciclo cresce na empunhadura dupla.
-pub fn dual_wield_extra_cycle(rules: &Rules, class: TimeClass, system: TimeSystem) -> f64 {
+pub fn dual_wield_extra_cycle(rules: &SheetRules, class: TimeClass, system: TimeSystem) -> f64 {
     let d = rules.combat.dual_wield.as_ref();
     if system.physics() != Physics::Pgr {
         return d.and_then(|d| d.extra_cycle_normal).unwrap_or(0.0);
@@ -330,7 +330,7 @@ fn or_default(x: Option<f64>, d: f64) -> f64 {
     clippy::cast_precision_loss,
     reason = "i é o índice de um golpe (poucos): exato em f64"
 )]
-pub fn anatomy(rules: &Rules, input: &AnatomyInput) -> Anatomy {
+pub fn anatomy(rules: &SheetRules, input: &AnatomyInput) -> Anatomy {
     let class = input.class;
     let speed = js::max(1.0, or_default(input.speed, 1.0));
     let windup = windup_of(rules, class, speed, input.system);

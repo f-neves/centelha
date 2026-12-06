@@ -12,9 +12,9 @@
 mod common;
 
 use centelha_engine::sheet::{
-    Catalog, EditorCatalogs, EditorTables, SheetTables, combat_panel, combat_panel_from_catalog,
-    set_hand_piece, sheet_anatomy, sheet_anatomy_from_catalog, sheet_flurry_cap,
-    sheet_flurry_cap_from_catalog,
+    Catalog, EditorCatalogs, EditorTables, SheetTables, UNKNOWN_MODE_ORDER, combat_panel,
+    combat_panel_from_catalog, damage_mode_order, set_hand_piece, sheet_anatomy,
+    sheet_anatomy_from_catalog, sheet_flurry_cap, sheet_flurry_cap_from_catalog,
 };
 use common::{read_reference, repo};
 use serde_json::{Value, json};
@@ -192,10 +192,14 @@ fn the_panel_is_the_same_for_a_custom_weapon_with_speed_5_6_8_and_an_explicit_cl
             if let Some(c) = class {
                 item["classe"] = json!(c);
             }
-            sheet["arsenal"][0]["item"] = item;
+            sheet["arsenal"][0]["item"] = item.clone();
+            sheet["conjuntos"][0]["habil"]["item"] = item;
             let typed = combat_panel(t.sheet_tables(), &weapons, &extras, &sheet);
             let from_catalog = combat_panel_from_catalog(t.sheet_tables(), &extras, &sheet);
             assert_eq!(from_catalog, typed, "Velocidade {ticks}, classe {class:?}");
+            // a peça personalizada está mesmo em uso (e não os punhos)
+            assert_eq!(typed.weapon_name, "Minha arma", "Velocidade {ticks}");
+            assert_eq!(typed.speed, f64::from(ticks));
             seen_timing += usize::from(typed.timing.is_some());
         }
     }
@@ -223,4 +227,53 @@ fn a_weapon_without_class_in_the_catalog_is_light() {
             "{ticks}"
         );
     }
+}
+
+/// O painel de uma arma com `n` modos, e quanto levou.
+fn panel_with_modes(n: usize) -> (centelha_engine::sheet::CombatPanel, std::time::Duration) {
+    let extras: Value = serde_json::from_str(&read("armas-extras.json")).unwrap();
+    let reference = read_reference("sheet-editor.json");
+    let t = tables(false);
+    let mut sheet = reference["inputs"]["equip-vazio"]["ficha"].clone();
+    set_hand_piece(&t, &mut sheet, 0, "habil", "a:c", "u1");
+    let modes: Vec<Value> = (0..n)
+        .map(|i| {
+            let kind = ["perfurante", "corte", "impacto", "fogo"][i % 4];
+            json!({"tipo": kind, "perf": i, "principal": i % 7 == 0})
+        })
+        .collect();
+    let item = json!({
+        "nome": "Muitos modos", "dado": 1, "danoBonus": 0, "acerto": -2, "defesaArma": 0,
+        "maos": 1, "ticks": 5, "atrib": "forca", "pericia": "briga", "tags": [],
+        "tipoDano": "impacto", "forcaMult": 1, "modos": modes,
+    });
+    sheet["arsenal"][0]["item"] = item.clone();
+    sheet["conjuntos"][0]["habil"]["item"] = item;
+    let started = std::time::Instant::now();
+    let panel = combat_panel_from_catalog(t.sheet_tables(), &extras, &sheet);
+    (panel, started.elapsed())
+}
+
+#[test]
+fn a_weapon_with_a_hundred_thousand_modes_from_the_sheet_makes_the_panel_in_linear_time() {
+    // os modos vêm da ficha (o `#p=` e o arquivo importado): nenhuma conta pode ser O(n²).
+    // O custo por modo é fixo (clonar, achatar, escrever as linhas); a razão entre 100 mil
+    // e 25 mil é 4 se for linear e 16 se for quadrático.
+    let (_, small) = panel_with_modes(25_000);
+    let (panel, big) = panel_with_modes(100_000);
+    assert!(
+        big.as_secs_f64() < small.as_secs_f64() * 8.0 + 0.5,
+        "25 mil: {small:?}, 100 mil: {big:?}"
+    );
+    let lines = panel.modes.expect("a arma causa dano");
+    assert_eq!(lines.len(), 100_000);
+    // impacto primeiro, depois corte, perfurante e o que não se conhece; e os iguais na ordem
+    let mut last = 0;
+    for l in &lines {
+        let order = l.mode.map_or(UNKNOWN_MODE_ORDER, damage_mode_order);
+        assert!(order >= last);
+        last = order;
+    }
+    assert_eq!(lines[0].pierce_level, Some(2.0));
+    assert_eq!(lines[1].pierce_level, Some(6.0));
 }

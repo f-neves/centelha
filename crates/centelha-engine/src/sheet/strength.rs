@@ -5,19 +5,20 @@
 //! e na água, as faixas de carga, os pesos da tabela de arremesso, e a carga
 //! que a ficha leva (as bolsas, o arsenal e a armadura vestida).
 
-use centelha_data::Rules;
+use centelha_data::SheetRules;
 use serde_json::Value;
 
 use super::Catalog;
 use super::value::{self as jv, is_js_space};
 use crate::js;
+use crate::small_sort::insertion_sort_by;
 
 /// `alcanceArremesso`: até onde vai um objeto de `weight_kg`, pela Força
 /// aplicada (`reserve`, o FAA) e pelo peso máximo erguido (`max_kg`). O
 /// objeto acima do teto do arremesso (uma fração do peso máximo) não voa;
 /// abaixo do ápice a velocidade do braço satura; perto do teto o alcance cai
 /// até zero.
-pub fn throw_range(rules: &Rules, reserve: f64, weight_kg: f64, max_kg: f64) -> f64 {
+pub fn throw_range(rules: &SheetRules, reserve: f64, weight_kg: f64, max_kg: f64) -> f64 {
     let f = &rules.strength.throw;
     let get = |x: Option<f64>| x.unwrap_or(f64::NAN);
     let cap_kg = max_kg * get(f.cap_fraction);
@@ -52,19 +53,19 @@ pub fn throw_reserve(strength: f64, athletics: f64, throwing: f64) -> f64 {
 }
 
 /// O que se ergue acima da cabeça: uma fração do peso máximo.
-pub fn overhead_lift(rules: &Rules, max_kg: f64) -> f64 {
+pub fn overhead_lift(rules: &SheetRules, max_kg: f64) -> f64 {
     max_kg * get(rules.strength.load.overhead_fraction)
 }
 
 /// O teto do arremesso: acima dele o objeto não sai da mão.
-pub fn throw_cap(rules: &Rules, max_kg: f64) -> f64 {
+pub fn throw_cap(rules: &SheetRules, max_kg: f64) -> f64 {
     max_kg * get(rules.strength.throw.cap_fraction)
 }
 
 /// A velocidade com carga, em fração da sem carga (`velFrac` e
 /// `velFracAgua`): `1 - (peso / máximo / corte)^expoente`, sem ficar abaixo de
 /// zero. Na água o corte e o expoente são outros.
-pub fn load_speed_fraction(rules: &Rules, weight_kg: f64, max_kg: f64, water: bool) -> f64 {
+pub fn load_speed_fraction(rules: &SheetRules, weight_kg: f64, max_kg: f64, water: bool) -> f64 {
     let l = &rules.strength.load;
     let (cut, exp) = if water {
         (get(l.water_cut), get(l.water_exponent))
@@ -84,7 +85,7 @@ pub struct LoadBand {
 
 /// As cinco faixas de carga: Mínima até um oitavo do máximo, Leve até um
 /// quarto, Média até a metade, Pesada até o corte, Máxima até o máximo.
-pub fn load_bands(rules: &Rules, max_kg: f64) -> Vec<LoadBand> {
+pub fn load_bands(rules: &SheetRules, max_kg: f64) -> Vec<LoadBand> {
     let min = max_kg / 8.0;
     let light = max_kg / 4.0;
     let medium = max_kg / 2.0;
@@ -115,22 +116,16 @@ fn has(list: &[f64], v: f64) -> bool {
 /// os iguais (`0` e `-0` ficam na ordem em que estavam), sem levar a ordenação
 /// genérica do std (uns 5 KB) para o WebAssembly da ficha. Não há `NaN` no domínio:
 /// o vetor dos pesos só recebe `v < cap` (falso para `NaN`), e os três da base são
-/// números do `Rules` e constantes.
+/// números do `SheetRules` e constantes.
 fn sort_small(list: &mut [f64]) {
-    for i in 1..list.len() {
-        let mut j = i;
-        while j > 0 && list[j - 1] > list[j] {
-            list.swap(j - 1, j);
-            j -= 1;
-        }
-    }
+    insertion_sort_by(list, |a, b| a > b);
 }
 
 /// Os pesos da tabela de arremesso da ficha: o ápice, meio quilo e um quilo;
 /// oito pesos em progressão geométrica até o teto, arredondados para números
 /// que se dizem (meio quilo abaixo de 10, cinco quilos acima); três degraus no
 /// vão até o teto; e o teto.
-pub fn throw_table_weights(rules: &Rules, max_kg: f64) -> Vec<f64> {
+pub fn throw_table_weights(rules: &SheetRules, max_kg: f64) -> Vec<f64> {
     let cap = throw_cap(rules, max_kg);
     let apex = get(rules.strength.throw.apex_kg);
     let clean = |v: f64| js::round(v * 1000.0) / 1000.0;

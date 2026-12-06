@@ -13,7 +13,7 @@ use centelha_data::bestiary::{
 };
 use centelha_data::shields::ShieldStats;
 use centelha_data::weapons::WeaponStats;
-use centelha_data::{Armor, Rules, Shield, Weapon};
+use centelha_data::{Armor, Rules, SheetRules, Shield, Weapon};
 
 use crate::js;
 
@@ -205,7 +205,7 @@ pub fn mass_band(rules: &Rules, kg: f64) -> f64 {
 
 /// O PV pela massa, com a escolha da linha na zona de transição.
 pub fn hp_from_mass(rules: &Rules, kg: f64, stamina: f64, line: Option<HpLine>) -> f64 {
-    let rows = &rules.derived.pv.mass.table;
+    let rows = &rules.hp_by_mass.table;
     let mut i = rows
         .iter()
         .position(|r| r.up_to_kg.is_none_or(|top| kg <= top))
@@ -235,13 +235,13 @@ pub fn hp_from_size(rules: &Rules, stamina: f64, size: Size) -> f64 {
 
 /// O peso erguido pela R15, em kg, com duas casas.
 pub fn lifted_weight(
-    rules: &Rules,
+    rules: &SheetRules,
     kg: f64,
     strength: f64,
     weightlifting: f64,
     musculature: f64,
 ) -> f64 {
-    let p = &rules.creature.lifted_weight;
+    let p = &rules.creature_lift.lifted_weight;
     let l = js::log10(kg / p.curve_mass_kg);
     let curve = p.curve_a * js::pow(10.0, p.curve_b * l - p.curve_c * l * l);
     let f_ref = if kg < p.strength_ref_below_kg {
@@ -365,7 +365,7 @@ fn scale_by_size(rules: &Rules, size: Option<Size>) -> (f64, f64) {
         return (0.0, 0.0);
     };
     let k = size_index(size) as f64 - size_index(Size::Medium) as f64;
-    let e = &rules.combat.scale_by_size;
+    let e = &rules.scale_by_size;
     if k > 0.0 {
         (k * e.dice_per_size_above, 0.0)
     } else {

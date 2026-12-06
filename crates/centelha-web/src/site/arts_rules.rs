@@ -3,12 +3,12 @@
 //! Port de `src/pages/artes/regras.astro` do site atual. O texto fixo da
 //! página está aqui; o texto e as tabelas que vêm do livro saem do ramo
 //! `arcano` de `regras.json` pelo leitor do `centelha-data`
-//! (`centelha_data::rules::ArcaneRules`: a árvore de texto por caminho e os
+//! (`centelha_data::rules::ArcaneFull`: a árvore de texto por caminho e os
 //! campos tipados dos números). Os nomes das Artes vêm das Artes já lidas.
 
 use centelha_data::Rules;
 use centelha_data::arcane::Node;
-use centelha_data::rules::ArcaneRules;
+use centelha_data::rules::ArcaneFull;
 use centelha_engine::casting::{ElementalSource, mana_paid};
 use leptos::prelude::*;
 
@@ -31,7 +31,7 @@ fn show(node: Option<&Node>) -> String {
 /// O que a página lê do ramo `arcano`, com o nome das Artes.
 #[derive(Clone, Debug)]
 pub struct RulesData {
-    pub arcane: ArcaneRules,
+    pub arcane: ArcaneFull,
     /// `(id, nome)` de cada Arte.
     pub art_names: Vec<(String, String)>,
     pub art_count: usize,
@@ -42,7 +42,7 @@ pub struct RulesData {
 }
 
 impl RulesData {
-    pub fn new(arcane: ArcaneRules, rules: &Rules, arts: &Arts) -> Self {
+    pub fn new(arcane: ArcaneFull, rules: &Rules, arts: &Arts) -> Self {
         let art_names = arts
             .elemental
             .iter()

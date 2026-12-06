@@ -228,7 +228,7 @@ impl Site {
         let rules = centelha_data::load_rules(content_dir)?;
         let arts = arts::load(content_dir, &rules)?;
         let arts_rules = rules
-            .arcane
+            .arcane_full
             .clone()
             .map(|arcane| arts_rules::RulesData::new(arcane, &rules, &arts));
         let base = normalize_base(base);

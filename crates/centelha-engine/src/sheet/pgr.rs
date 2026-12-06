@@ -4,7 +4,7 @@
 //! quando não tem; e as linhas a mais do item extra (o atlatl da azagaia).
 
 use centelha_data::rules::PgrRow;
-use centelha_data::{Rules, Weapon};
+use centelha_data::{SheetRules, Weapon};
 use serde_json::Value;
 
 use super::equip::Catalog;
@@ -25,7 +25,7 @@ fn text<'a>(w: &'a Value, k: &str) -> Option<&'a str> {
 /// `nome`, `ticks` e `classe`), pela régua do P/G/R, com a linha do livro por
 /// cima quando houver. A linha do livro vale pela arma citada com a mesma
 /// Velocidade; senão, pela única Velocidade do grupo da classe.
-pub fn sheet_anatomy(rules: &Rules, weapons: &[Weapon], w: &Value) -> Anatomy {
+pub fn sheet_anatomy(rules: &SheetRules, weapons: &[Weapon], w: &Value) -> Anatomy {
     anatomy_with(rules, w, |name, ticks, explicit| {
         timeline::time_class(weapons, name, ticks, explicit)
     })
@@ -34,7 +34,7 @@ pub fn sheet_anatomy(rules: &Rules, weapons: &[Weapon], w: &Value) -> Anatomy {
 /// [`sheet_anatomy`] com a classe de tempo lida do `Catalog` achatado da ficha,
 /// sem as armas tipadas (o mesmo resultado, a mesma regra de casar por id ou
 /// por nome).
-pub fn sheet_anatomy_from_catalog(rules: &Rules, catalog: &Catalog, w: &Value) -> Anatomy {
+pub fn sheet_anatomy_from_catalog(rules: &SheetRules, catalog: &Catalog, w: &Value) -> Anatomy {
     anatomy_with(rules, w, |name, ticks, explicit| {
         timeline::time_class_with(explicit, catalog_class(catalog, name), ticks)
     })
@@ -56,7 +56,7 @@ pub(super) fn catalog_class(catalog: &Catalog, id_or_name: Option<&str>) -> Opti
     reason = "repete o `===` ou `!==` do TypeScript sobre números do JavaScript"
 )]
 pub(super) fn anatomy_with(
-    rules: &Rules,
+    rules: &SheetRules,
     w: &Value,
     class_of: impl Fn(Option<&str>, Option<f64>, Option<&str>) -> TimeClass,
 ) -> Anatomy {
@@ -118,7 +118,7 @@ pub struct ExtraLine {
 
 /// `linhasComExtra`: as linhas dos itens extras (`armas-extras.json`, cru)
 /// que aceitam esta arma (`so`) e têm linha em `combate.pgr.reforma.tiro`.
-pub fn extra_lines(rules: &Rules, extras: &Value, w: &Value) -> Vec<ExtraLine> {
+pub fn extra_lines(rules: &SheetRules, extras: &Value, w: &Value) -> Vec<ExtraLine> {
     let shot: &[PgrRow] = rules
         .combat
         .pgr
@@ -155,21 +155,21 @@ pub fn extra_lines(rules: &Rules, extras: &Value, w: &Value) -> Vec<ExtraLine> {
 
 /// `tetoDaRajada` pela classe de tempo da arma da ficha: quantos golpes a
 /// rajada dá.
-pub fn sheet_flurry_cap(rules: &Rules, weapons: &[Weapon], w: &Value) -> f64 {
+pub fn sheet_flurry_cap(rules: &SheetRules, weapons: &[Weapon], w: &Value) -> f64 {
     flurry_cap_with(rules, w, |name, ticks, explicit| {
         timeline::time_class(weapons, name, ticks, explicit)
     })
 }
 
 /// [`sheet_flurry_cap`] com a classe de tempo lida do `Catalog` achatado.
-pub fn sheet_flurry_cap_from_catalog(rules: &Rules, catalog: &Catalog, w: &Value) -> f64 {
+pub fn sheet_flurry_cap_from_catalog(rules: &SheetRules, catalog: &Catalog, w: &Value) -> f64 {
     flurry_cap_with(rules, w, |name, ticks, explicit| {
         timeline::time_class_with(explicit, catalog_class(catalog, name), ticks)
     })
 }
 
 pub(super) fn flurry_cap_with(
-    rules: &Rules,
+    rules: &SheetRules,
     w: &Value,
     class_of: impl Fn(Option<&str>, Option<f64>, Option<&str>) -> TimeClass,
 ) -> f64 {
