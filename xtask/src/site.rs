@@ -28,14 +28,17 @@ use std::process::Command;
 const WASM_BINDGEN_VERSION: &str = "0.2.130";
 const BINARYEN_VERSION: &str = "133";
 const PAGEFIND_VERSION: &str = "1.6.0";
-const PKG_NAME: &str = "centelha_web";
+// Os nomes dos pacotes vêm do mesmo arquivo que o gerador lê.
+#[path = "../../crates/centelha-web/src/site/pkg_names.rs"]
+mod pkg_names;
+use pkg_names::{PKG_NAME, SHEET_PKG_NAME};
 /// A informação de depuração do gerador nativo (`CARGO_PROFILE_DEV_DEBUG`):
 /// nenhuma. Com ela, o linker passava de 7 GB ao recompilar o `centelha-web`.
 const GENERATOR_DEBUG: &str = "0";
 
 /// Os dois WebAssembly: a feature e o nome em `dist/pkg/` (o gerador escolhe
 /// qual a página carrega, em `centelha_web::site::pkg_for`).
-const PACKAGES: &[(&str, &str)] = &[("hydrate", PKG_NAME), ("sheet", "centelha_ficha")];
+const PACKAGES: &[(&str, &str)] = &[("hydrate", PKG_NAME), ("sheet", SHEET_PKG_NAME)];
 const WASM_FEATURES: &[&str] = &[
     "--enable-bulk-memory",
     "--enable-nontrapping-float-to-int",
