@@ -161,9 +161,9 @@ impl DiceExpr {
 /// dado, o ajuste não cria dado.
 pub fn adjusted_dice(base: f64, extra: f64) -> f64 {
     if base > 0.0 {
-        crate::js::max(1.0, base + extra)
+        js::max(1.0, base + extra)
     } else {
-        crate::js::max(0.0, base + extra)
+        js::max(0.0, base + extra)
     }
 }
 

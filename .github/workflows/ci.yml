@@ -130,6 +130,13 @@ jobs:
       - name: Clippy
         run: cargo clippy --workspace --all-targets -- -D warnings
 
+      # Os links da documentação (broken_intra_doc_links em deny no Cargo.toml)
+      # e qualquer outro aviso do rustdoc derrubam o passo.
+      - name: Documentação (rustdoc sem aviso)
+        env:
+          RUSTDOCFLAGS: -D warnings
+        run: cargo doc --workspace --no-deps
+
       - name: Testes
         run: cargo test --workspace
 

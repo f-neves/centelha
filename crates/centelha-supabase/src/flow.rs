@@ -16,9 +16,15 @@
 //! |---|---|---|---|
 //! | enviar | `enviar_ficha(p_id)` | o dono (`dono_id = auth.uid()`) | `rascunho` para `enviado` |
 //! | cancelar o envio | `cancelar_envio(p_id)` | o dono | `enviado` para `rascunho` |
-//! | aprovar | `aprovar_ficha(p_id)` | o mestre da mesa (`eh_mestre(mesa_id)`; a ficha tem de ter mesa) | qualquer estado para `aprovado` (grava `aprovado_em`, `aprovado_por`, limpa `revisao_nota`) |
+//! | aprovar | `aprovar_ficha(p_id)` | o mestre da mesa (`eh_mestre(mesa_id)`; a ficha tem de ter mesa) | qualquer estado para `aprovado` (grava `aprovado_em`, `aprovado_por`, limpa `revisao_nota`); o banco não exige `enviado` antes |
 //! | devolver | `devolver_ficha(p_id, p_nota)` | o mestre da mesa | qualquer estado para `rascunho` (grava `revisao_nota`) |
 //! | reabrir | `reabrir_ficha(p_id)` | o mestre da mesa | qualquer estado para `rascunho` (limpa `revisao_nota`) |
+//!
+//! O que o site atual mostra ao mestre: em `personagem.astro` o Aprovar aparece
+//! em `rascunho` e `enviado` e some em `aprovado`, o Devolver só em `enviado` e
+//! o Reabrir só em `aprovado` (`personagem.astro:419-433`); no Grupo, Aprovar e
+//! Devolver só em `enviado` e Reabrir só em `aprovado` (`mesa/grupo.astro:333-337`).
+//! A tela do Rust não deve supor que o banco trava o resto.
 //!
 //! O `personagem_xp` só o mestre da mesa escreve (`xp_insert` e `xp_update`,
 //! migração 1; `xp_select`, migração 26: o dono e o mestre leem).

@@ -179,6 +179,13 @@ pub struct Site {
     content_dir: PathBuf,
 }
 
+// À mão: as tabelas de dentro não têm Debug (nem precisam); o nome basta.
+impl fmt::Debug for Site {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("Site").finish_non_exhaustive()
+    }
+}
+
 impl Site {
     /// Lê os capítulos, o glossário, os diagramas e os números da página
     /// inicial. `base` passa por [`normalize_base`].

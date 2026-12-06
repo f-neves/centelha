@@ -41,6 +41,13 @@ pub struct EditorTables {
     effects: Vec<Effect>,
 }
 
+// À mão: as tabelas de dentro não têm Debug (nem precisam); o nome basta.
+impl std::fmt::Debug for EditorTables {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("EditorTables").finish_non_exhaustive()
+    }
+}
+
 fn ids(v: &Value, keep: impl Fn(&Value) -> bool) -> Vec<String> {
     v.as_array()
         .map(|a| {
@@ -75,6 +82,7 @@ fn names(v: &Value) -> Vec<String> {
 /// `virtudes.json` e o `antecedentes.json`, e as Técnicas, as Artes e os Efeitos
 /// já lidos. O id de cada Secundária é o da ficha (o `slug` do nome, na
 /// fonte; hoje os dois coincidem).
+#[derive(Debug)]
 pub struct EditorCatalogs<'a> {
     pub attributes: &'a Value,
     pub skills: &'a Value,

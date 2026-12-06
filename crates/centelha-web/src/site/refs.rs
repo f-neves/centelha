@@ -112,6 +112,13 @@ pub struct Refs<'a> {
     needles: Vec<Needle>,
 }
 
+// À mão: as tabelas de dentro não têm Debug (nem precisam); o nome basta.
+impl std::fmt::Debug for Refs<'_> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Refs").finish_non_exhaustive()
+    }
+}
+
 struct Element {
     name: String,
     skip_inside: bool,

@@ -26,6 +26,7 @@ pub trait DiceSource {
 }
 
 /// `fonteRolada`: rola pelo Mulberry32.
+#[derive(Debug)]
 pub struct RolledDice<'a>(pub &'a mut Mulberry32);
 
 impl DiceSource for RolledDice<'_> {
