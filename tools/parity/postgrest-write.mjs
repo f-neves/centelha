@@ -253,6 +253,10 @@ export async function buildPostgrestWriteCases({ postgrest }) {
         'corpo-nulo': text(200, 'null'), 'jwt-vencido': jwtOut, 'servidor-500': down, 'rede': { network: true },
       },
     },
+    'reivindicar-ficha-minuscula': {
+      call: { rpc: 'reivindicar_ficha', args: { p_codigo: 'a1b2c3 ' } },
+      replies: { 'ok': ok(200, PID) },
+    },
     'regerar-codigo-vaga': {
       call: { rpc: 'regerar_codigo_vaga', args: { p_id: PID } },
       replies: {

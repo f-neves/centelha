@@ -141,23 +141,28 @@ fn radix_value(digits: &str, radix: u32) -> Option<f64> {
     Some(v)
 }
 
-/// A gravação do XP: `from('personagem_xp').upsert({ personagem_id, xp,
-/// definido_por, atualizado_em }, { onConflict: 'personagem_id' })`. `xp` é o
-/// número como o JavaScript o manda (em geral um inteiro); `set_by` é o `id` do
-/// mestre (`user.id`) e `at` o instante em ISO 8601 (`new Date().toISOString()`).
+/// O número como o `JSON.stringify` o escreve: o inteiro sem fração (`10`, e não
+/// `10.0`) e, fora disso, o decimal; o que não é finito vira `null`.
 #[expect(
     clippy::cast_possible_truncation,
     reason = "só chega ao `as i64` o inteiro com módulo abaixo de 2^53: a conversão é exata"
 )]
-pub fn set_xp_mutation(character_id: &str, xp: f64, set_by: &str, at: &str) -> Mutation {
-    let xp = if xp.fract() == 0.0 && xp.abs() < 9_007_199_254_740_992.0 {
-        Value::from(xp as i64)
+pub(crate) fn js_number_value(n: f64) -> Value {
+    if n.fract() == 0.0 && n.abs() < 9_007_199_254_740_992.0 {
+        Value::from(n as i64)
     } else {
-        serde_json::Number::from_f64(xp).map_or(Value::Null, Value::Number)
-    };
+        serde_json::Number::from_f64(n).map_or(Value::Null, Value::Number)
+    }
+}
+
+/// A gravação do XP: `from('personagem_xp').upsert({ personagem_id, xp,
+/// definido_por, atualizado_em }, { onConflict: 'personagem_id' })`. `xp` é o
+/// número como o JavaScript o manda (em geral um inteiro); `set_by` é o `id` do
+/// mestre (`user.id`) e `at` o instante em ISO 8601 (`new Date().toISOString()`).
+pub fn set_xp_mutation(character_id: &str, xp: f64, set_by: &str, at: &str) -> Mutation {
     let row = json!({
         "personagem_id": character_id,
-        "xp": xp,
+        "xp": js_number_value(xp),
         "definido_por": set_by,
         "atualizado_em": at,
     });
