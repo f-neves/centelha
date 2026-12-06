@@ -408,6 +408,102 @@ pub fn hp_line_text(zone: Option<&HpLineInZone>, hp: f64, reason: Option<&str>) 
     )
 }
 
+// ------------------------------------------------ o que o `BestaCard.astro` escreve
+
+/// `PERIODO`: o período de uso de um poder natural, por extenso.
+pub const USE_PERIODS: [(&str, &str); 7] = [
+    ("ticks", "Ticks"),
+    ("cena", "cena"),
+    ("hora", "hora"),
+    ("dia", "dia"),
+    ("avontade", "à vontade"),
+    ("passivo", "passivo"),
+    ("golpe", "por golpe"),
+];
+
+/// `RESISTE`: contra o que o poder natural permite resistir.
+pub const RESISTS_LABELS: [(&str, &str); 4] = [
+    ("esquiva", "Esquiva"),
+    ("corpo", "corpo"),
+    ("mente", "mente"),
+    ("nenhum", "nenhuma"),
+];
+
+/// `RESISTE[k] ?? k`: o rótulo, ou a própria chave quando não há.
+pub fn resists_label(key: &str) -> String {
+    RESISTS_LABELS
+        .iter()
+        .find(|(k, _)| *k == key)
+        .map_or_else(|| key.to_owned(), |(_, label)| (*label).to_owned())
+}
+
+/// O perfil da cobertura da Couraça, por extenso (o objeto que o card escreve em linha
+/// ao lado da Couraça).
+pub const CARAPACE_PROFILE_LABELS: [(&str, &str); 3] =
+    [("rigida", "rígida"), ("couro", "couro"), ("mole", "mole")];
+
+/// O rótulo do perfil da Couraça, ou `None` para uma chave que não está na tabela (o card
+/// escreveria `undefined`: o dado de hoje só traz as três).
+pub fn carapace_profile_label(key: &str) -> Option<&'static str> {
+    CARAPACE_PROFILE_LABELS
+        .iter()
+        .find(|(k, _)| *k == key)
+        .map(|(_, label)| *label)
+}
+
+/// `usosTxt`: o uso de um poder natural por extenso: `1×/dia`, `à vontade`, `passivo`,
+/// `por golpe`, `por cena` (sem quantidade) e a recarga entre parênteses. Sem uso (`null`,
+/// ausente, falso, `0`, texto vazio) é vazio.
+///
+/// Só as chaves de `USE_PERIODS` têm rótulo; outra palavra sai como veio, como na fonte.
+/// Fora do domínio (o dado não traz): um período que seja nome de propriedade de
+/// `Object.prototype` (`constructor`, `toString`...), que o JavaScript acharia na tabela.
+pub fn uses_text(uses: &Value) -> String {
+    if !truthy(uses) {
+        return String::new();
+    }
+    let field = |k: &str| uses.get(k);
+    let period = field("periodo");
+    // `PERIODO[u.periodo]`: a chave é o texto do valor
+    let period_key = to_js_string(period);
+    let label = |key: &str| {
+        USE_PERIODS
+            .iter()
+            .find(|(k, _)| *k == key)
+            .map_or_else(|| to_js_string(period), |(_, label)| (*label).to_owned())
+    };
+    if matches!(
+        period.and_then(Value::as_str),
+        Some("avontade" | "passivo" | "golpe")
+    ) {
+        return label(&period_key);
+    }
+    let quantity = field("quantidade").filter(|v| truthy(v));
+    let base = match quantity {
+        Some(q) => format!("{}×/{}", to_js_string(Some(q)), label(&period_key)),
+        None => format!("por {}", label(&period_key)),
+    };
+    match field("recarga").filter(|v| truthy(v)) {
+        Some(r) => format!("{base} ({})", to_js_string(Some(r))),
+        None => base,
+    }
+}
+
+/// `stars`: a Ameaça em losangos, `n` cheios e o resto vazios, em seis posições. Acima de
+/// 6 a fonte lança erro (`repeat` com número negativo); aqui vale 6 (a Ameaça do dado vai
+/// de 1 a 6).
+pub fn threat_stars(level: u32) -> String {
+    let full = level.min(6);
+    let mut out = String::new();
+    for _ in 0..full {
+        out.push('◆');
+    }
+    for _ in full..6 {
+        out.push('◇');
+    }
+    out
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

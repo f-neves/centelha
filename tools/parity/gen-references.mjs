@@ -54,6 +54,7 @@ import { buildStorageCases, loadStorage, STORAGE_ANON, STORAGE_TOKEN, STORAGE_UR
 import { buildPostgrestReadCases, loadPostgrestRead, READ_ANON, READ_TOKEN, READ_URL } from './postgrest-read.mjs';
 import { buildGroupTextCases } from './group-text.mjs';
 import { buildArmorNameOrderCases } from './armor-name-order.mjs';
+import { buildCardAstroCases } from './card-astro.mjs';
 import { buildPostgrestWriteCases, buildXpInputCases, loadPostgrest, WRITE_ANON, WRITE_TOKEN, WRITE_URL } from './postgrest-write.mjs';
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
@@ -624,6 +625,25 @@ write('group-text.json', {
   cases: groupText.cases,
 }, ['cases']);
 console.log(`${groupText.cases.length} mensagens nos ${groupText.places.length} textos de erro do Grupo`);
+const cardAstro = buildCardAstroCases({ srcDir: SRC, monsters: readData('monsters.json') });
+const cardAstroCounts = {};
+for (const c of cardAstro.cases) {
+  scanNumbers(c.out, `card-astro:${c.fn}(${JSON.stringify(c.args).slice(0, 80)})`);
+  cardAstroCounts[c.fn] = (cardAstroCounts[c.fn] || 0) + 1;
+}
+write('card-astro.json', {
+  source,
+  note: 'Cada caso: fn, args e out (e id quando é de uma criatura ou forma). Os textos que o BestaCard.astro escreve sozinho (a Ameaça em losangos, '
+    + 'o uso do poder natural, o "resiste" e o perfil da Couraça): places são os trechos da fonte que o gerador corta, confere e executa; os cards '
+    + 'são os do content/data/monsters.json e as formas dele (nenhum tem poder natural hoje, então os usos vêm de uma grade). null num argumento '
+    + 'que o texto chama de undefined. Montado por tools/parity/card-astro.mjs. -0 gravado como "-0".',
+  count: cardAstro.cases.length,
+  counts: cardAstroCounts,
+  naturals: cardAstro.naturals,
+  places: cardAstro.places,
+  cases: cardAstro.cases,
+}, 'cases');
+console.log(`${cardAstro.cases.length} casos dos textos do BestaCard.astro`);
 const armorNameOrder = buildArmorNameOrderCases(SRC);
 write('armor-name-order.json', {
   source,
