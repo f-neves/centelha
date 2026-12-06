@@ -145,6 +145,10 @@ fn radix_value(digits: &str, radix: u32) -> Option<f64> {
 /// definido_por, atualizado_em }, { onConflict: 'personagem_id' })`. `xp` é o
 /// número como o JavaScript o manda (em geral um inteiro); `set_by` é o `id` do
 /// mestre (`user.id`) e `at` o instante em ISO 8601 (`new Date().toISOString()`).
+#[expect(
+    clippy::cast_possible_truncation,
+    reason = "só chega ao `as i64` o inteiro com módulo abaixo de 2^53: a conversão é exata"
+)]
 pub fn set_xp_mutation(character_id: &str, xp: f64, set_by: &str, at: &str) -> Mutation {
     let xp = if xp.fract() == 0.0 && xp.abs() < 9_007_199_254_740_992.0 {
         Value::from(xp as i64)

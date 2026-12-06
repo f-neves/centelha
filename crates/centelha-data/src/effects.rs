@@ -78,6 +78,10 @@ pub struct EffectParameter {
 
 /// O bloco `grid` do Efeito.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "espelha as chaves booleanas do JSON do conteúdo; outra forma mudaria a API pública"
+)]
 pub struct EffectGrid {
     #[serde(rename = "forma")]
     pub shape: String,

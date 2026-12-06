@@ -7,6 +7,17 @@
 //! A leitura a partir de texto (`parse_*`) funciona em WebAssembly. A leitura a
 //! partir de pasta (`load_*`) existe só no nativo.
 
+// Etapa 3 dos lints (ADR 0008): o grupo `pedantic` do clippy vale neste crate,
+// com as quatro lints que a ADR deixa de fora. O grupo é ligado aqui porque o
+// `[lints] workspace = true` do Cargo.toml não aceita acréscimo por crate.
+#![deny(clippy::pedantic)]
+#![allow(
+    clippy::module_name_repetitions,
+    clippy::missing_errors_doc,
+    clippy::must_use_candidate,
+    clippy::return_self_not_must_use
+)]
+
 pub mod ancestry;
 pub mod arcane;
 pub mod armor;
