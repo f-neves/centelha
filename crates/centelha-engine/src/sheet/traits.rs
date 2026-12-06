@@ -311,13 +311,12 @@ pub fn remove_named_background(sheet: &mut Value, key: &str) {
     let kept: Vec<Value> = group(sheet, "anteNom")
         .get(id)
         .and_then(Value::as_array)
-        .map(|a| {
+        .map_or_default(|a| {
             a.iter()
                 .filter(|x| !strict_eq(x.get("u"), uid.as_ref()))
                 .cloned()
                 .collect()
-        })
-        .unwrap_or_default();
+        });
     group(sheet, "anteNom").insert(id.to_owned(), Value::Array(kept));
 }
 

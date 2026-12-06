@@ -259,7 +259,7 @@ pub fn training_of(creature: &Value, names: &HashMap<String, String>) -> Trainin
             .get(key)
             .filter(|v| truthy(v))
             .and_then(Value::as_object)
-            .map(|m| {
+            .map_or_default(|m| {
                 m.iter()
                     .map(|(id, v)| TrainedSkill {
                         id: id.clone(),
@@ -276,8 +276,7 @@ pub fn training_of(creature: &Value, names: &HashMap<String, String>) -> Trainin
                         value: to_number(Some(v)),
                     })
                     .collect()
-            })
-            .unwrap_or_default();
+            });
         skills.sort_by(|a, b| collate::compare(&a.name, &b.name));
         skills
     };

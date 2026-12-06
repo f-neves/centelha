@@ -49,32 +49,28 @@ impl std::fmt::Debug for EditorTables {
 }
 
 fn ids(v: &Value, keep: impl Fn(&Value) -> bool) -> Vec<String> {
-    v.as_array()
-        .map(|a| {
-            a.iter()
-                .filter(|x| keep(x))
-                .filter_map(|x| x.get("id").and_then(Value::as_str).map(str::to_owned))
-                .collect()
-        })
-        .unwrap_or_default()
+    v.as_array().map_or_default(|a| {
+        a.iter()
+            .filter(|x| keep(x))
+            .filter_map(|x| x.get("id").and_then(Value::as_str).map(str::to_owned))
+            .collect()
+    })
 }
 
 /// O nome de cada item (`nome || id`), na ordem do arquivo.
 fn names(v: &Value) -> Vec<String> {
-    v.as_array()
-        .map(|a| {
-            a.iter()
-                .filter_map(|x| {
-                    let id = x.get("id").and_then(Value::as_str)?;
-                    let name = x
-                        .get("nome")
-                        .and_then(Value::as_str)
-                        .filter(|n| !n.is_empty());
-                    Some(name.unwrap_or(id).to_owned())
-                })
-                .collect()
-        })
-        .unwrap_or_default()
+    v.as_array().map_or_default(|a| {
+        a.iter()
+            .filter_map(|x| {
+                let id = x.get("id").and_then(Value::as_str)?;
+                let name = x
+                    .get("nome")
+                    .and_then(Value::as_str)
+                    .filter(|n| !n.is_empty());
+                Some(name.unwrap_or(id).to_owned())
+            })
+            .collect()
+    })
 }
 
 /// Os catálogos crus dos traços, para [`EditorTables::new`]: o

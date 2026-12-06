@@ -35,7 +35,7 @@ impl Mulberry32 {
         let mut t = self.state;
         // Math.imul é a multiplicação de 32 bits que descarta o excesso
         t = (t ^ (t >> 15)).wrapping_mul(t | 1);
-        t ^= t.wrapping_add((t ^ (t >> 7)).wrapping_mul(t | 61));
+        t ^= t.wrapping_add((t ^ (t >> 7)).wrapping_mul(t | 0x3d));
         t ^ (t >> 14)
     }
 

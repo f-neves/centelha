@@ -581,15 +581,15 @@ fn hand_set_with(t: &SheetTables, s: &Value, cj: &Value, armor_penalty: f64) -> 
     let two_hands_atk = matches!(get(a, "maos"), Some(Value::Number(n)) if n.as_f64() == Some(2.0));
     let mut versions = Vec::new();
     if !ranged && versatile(&main) {
-        versions.push(if off.kind != HandKind::Nothing {
-            DamageVersion {
-                label: String::new(),
-                bonus: db + strength * mult_of(a, fm.one_hand) + c,
-            }
-        } else {
+        versions.push(if off.kind == HandKind::Nothing {
             DamageVersion {
                 label: "2 mãos".into(),
                 bonus: db + strength * fm.two_hands + c,
+            }
+        } else {
+            DamageVersion {
+                label: String::new(),
+                bonus: db + strength * mult_of(a, fm.one_hand) + c,
             }
         });
     } else {
@@ -657,10 +657,10 @@ fn hand_set_with(t: &SheetTables, s: &Value, cj: &Value, armor_penalty: f64) -> 
         hands_def
     };
     let main_mult = if !ranged && versatile(&main) {
-        if off.kind != HandKind::Nothing {
-            mult_of(a, fm.one_hand)
-        } else {
+        if off.kind == HandKind::Nothing {
             fm.two_hands
+        } else {
+            mult_of(a, fm.one_hand)
         }
     } else if ranged {
         mult_of(a, 1.0)
@@ -728,6 +728,7 @@ pub fn sheet_numbers(t: &SheetTables, sheet: &Value) -> SheetNumbers {
 /// de novo: para quem recalcula a cada mudança da ficha aberta. Dá o mesmo
 /// que `sheet_numbers` da ficha crua.
 pub fn sheet_numbers_read(t: &SheetTables, s: &Value) -> SheetNumbers {
+    const MANA_ART_BONUS: [f64; 7] = [0.0, 1.0, 2.0, 3.0, 5.0, 8.0, 12.0];
     let sv = Some(s);
     let at = coalesce(coalesce(get(sv, "attrs"), get(sv, "atributos")), None)
         .cloned()
@@ -762,7 +763,7 @@ pub fn sheet_numbers_read(t: &SheetTables, s: &Value) -> SheetNumbers {
         .and_then(|r| r.size)
         .unwrap_or(centelha_data::bestiary::Size::Medium);
     let stamina = num_or(get(a, "vigor"), 0.0);
-    let vitality = if ancestry.is_some_and(|r| r.adds_stamina_to_hp()) {
+    let vitality = if ancestry.is_some_and(centelha_data::Ancestry::adds_stamina_to_hp) {
         stamina
     } else {
         0.0
@@ -824,7 +825,6 @@ pub fn sheet_numbers_read(t: &SheetTables, s: &Value) -> SheetNumbers {
         0.0,
         js::min(6.0, num_or0(get(get(sv, "arte"), "manipulacao-mana"))),
     );
-    const MANA_ART_BONUS: [f64; 7] = [0.0, 1.0, 2.0, 3.0, 5.0, 8.0, 12.0];
     let art = if mana_level.fract() == 0.0 && mana_level >= 0.0 {
         MANA_ART_BONUS
             .get(mana_level as usize)
@@ -889,7 +889,7 @@ fn mode_order(m: &Value) -> f64 {
 }
 
 /// O `Array.prototype.sort` do V8 para listas curtas (a sequência inicial e
-/// a inserção binária do TimSort), com a mesma regra do comparador: `NaN`
+/// a inserção binária do `TimSort`), com a mesma regra do comparador: `NaN`
 /// conta como empate. Mesmo com comparador incoerente o resultado é o do V8.
 fn v8_sort(list: &mut [Value], cmp: impl Fn(&Value, &Value) -> f64) {
     let n = list.len();
@@ -941,28 +941,25 @@ pub fn average_damage_of_expr(expr: &str) -> Option<f64> {
     let mut rest = String::new();
     let mut i = 0;
     while i < t.len() {
-        match match_dice(&t, i) {
-            Some((end, count, faces)) => {
-                let n = parse_int(
-                    &count
-                        .chars()
-                        .filter(|c| !super::value::is_js_space(*c))
-                        .collect::<String>(),
-                );
-                let faces = parse_int(&faces).filter(|f| *f != 0.0).unwrap_or(6.0);
-                let q = match n {
-                    Some(n) if n != 0.0 => n,
-                    _ => 1.0,
-                };
-                total += q * ((faces + 1.0) / 2.0);
-                found = true;
-                rest.push(' ');
-                i = end;
-            }
-            None => {
-                rest.push(t[i]);
-                i += 1;
-            }
+        if let Some((end, count, faces)) = match_dice(&t, i) {
+            let n = parse_int(
+                &count
+                    .chars()
+                    .filter(|c| !super::value::is_js_space(*c))
+                    .collect::<String>(),
+            );
+            let faces = parse_int(&faces).filter(|f| *f != 0.0).unwrap_or(6.0);
+            let q = match n {
+                Some(n) if n != 0.0 => n,
+                _ => 1.0,
+            };
+            total += q * ((faces + 1.0) / 2.0);
+            found = true;
+            rest.push(' ');
+            i = end;
+        } else {
+            rest.push(t[i]);
+            i += 1;
         }
     }
     // o fixo: o que sobra depois de tirar os grupos de dado
@@ -1051,7 +1048,7 @@ pub fn combat_summary(t: &SheetTables, sheet: &Value) -> CombatSummary {
     combat_summary_with(
         t,
         sheet,
-        sheet_numbers_read(t, &read),
+        &sheet_numbers_read(t, &read),
         &t.catalog.worn_armor_read(&read),
     )
 }
@@ -1062,7 +1059,7 @@ pub fn combat_summary(t: &SheetTables, sheet: &Value) -> CombatSummary {
 fn combat_summary_with(
     t: &SheetTables,
     sheet: &Value,
-    n: SheetNumbers,
+    n: &SheetNumbers,
     armors: &[Value],
 ) -> CombatSummary {
     let a = &n.hands;
@@ -1070,21 +1067,20 @@ fn combat_summary_with(
     let attack = format!(
         "{}d6{}{}",
         js::number_to_string(a.dice),
-        if or0(a.roll_bonus) != 0.0 { "+2" } else { "" },
-        if or0(a.flat) != 0.0 {
-            format!(" {}", signed_number(a.flat))
-        } else {
+        if or0(a.roll_bonus) == 0.0 { "" } else { "+2" },
+        if or0(a.flat) == 0.0 {
             String::new()
+        } else {
+            format!(" {}", signed_number(a.flat))
         }
     );
-    let mut modes: Vec<Value> = match get(w, "modos") {
-        Some(Value::Array(m)) => m.clone(),
-        _ => {
-            let mut m = Map::new();
-            super::value::set(&mut m, "tipo", get(w, "tipoDano").cloned());
-            m.insert("principal".into(), json!(true));
-            vec![Value::Object(m)]
-        }
+    let mut modes: Vec<Value> = if let Some(Value::Array(m)) = get(w, "modos") {
+        m.clone()
+    } else {
+        let mut m = Map::new();
+        super::value::set(&mut m, "tipo", get(w, "tipoDano").cloned());
+        m.insert("principal".into(), json!(true));
+        vec![Value::Object(m)]
     };
     v8_sort(&mut modes, |x, y| mode_order(x) - mode_order(y));
     let chosen = get(w, "fichaModo");
@@ -1102,10 +1098,10 @@ fn combat_summary_with(
     let damage = format!(
         "{}d6{}{}",
         to_js_string(get(w, "dado")),
-        if or0(ap) != 0.0 {
-            format!(" {}", signed_number(ap))
-        } else {
+        if or0(ap) == 0.0 {
             String::new()
+        } else {
+            format!(" {}", signed_number(ap))
         },
         if sigla.is_empty() {
             String::new()
@@ -1216,7 +1212,7 @@ pub fn sheet_summary_read(t: &SheetTables, s: &Value) -> SheetSummary {
     let nums = sheet_numbers_read(t, s);
     let armors = t.catalog.worn_armor_read(s);
     let arm = stack_armor(&armors);
-    let combat = combat_summary_with(t, s, nums.clone(), &armors);
+    let combat = combat_summary_with(t, s, &nums, &armors);
     let passive = |id: &'static str, name: &'static str, a: f64, h: f64| {
         let Pool { dice, bonus, .. } = pool(a, h);
         Passive {
@@ -1228,10 +1224,10 @@ pub fn sheet_summary_read(t: &SheetTables, s: &Value) -> SheetSummary {
             text: format!(
                 "{}d6{}",
                 js::number_to_string(dice),
-                if bonus != 0.0 {
-                    format!(" + {}", js::number_to_string(bonus))
-                } else {
+                if bonus == 0.0 {
                     String::new()
+                } else {
+                    format!(" + {}", js::number_to_string(bonus))
                 }
             ),
         }

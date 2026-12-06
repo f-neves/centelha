@@ -353,6 +353,10 @@ fn is_letter(c: char) -> bool {
 impl Regex {
     /// Compila a expressão (`source` é o texto entre as barras) com as opções
     /// (`flags`: `i`, `u`, `g`, em qualquer ordem).
+    ///
+    /// # Panics
+    ///
+    /// Com uma expressão ou uma opção que o JavaScript recusaria (o `new RegExp` lança).
     pub fn new(source: &str, flags: &str) -> Regex {
         let chars: Vec<char> = source.chars().collect();
         let mut p = Parser {

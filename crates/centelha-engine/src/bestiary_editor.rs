@@ -254,7 +254,7 @@ mod tests {
             with[k] = Value::Null;
         }
         // `null` conta como escrito
-        assert!(draft_gaps(&with).is_empty());
+        assert_eq!(draft_gaps(&with), Vec::<&str>::new());
     }
 
     #[test]

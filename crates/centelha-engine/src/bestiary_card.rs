@@ -1054,12 +1054,15 @@ fn public_view(t: &CardTables, original: &Value, with_forms: bool) -> Result<Vie
     let size = r.size.map(size_label);
     let body = c.get("corpo");
     let measure = {
+        use std::fmt::Write as _;
         let mut s = format!("{} m de altura", to_js_string(jv::get(body, "altura")));
         if truthy(jv::get(body, "comprimento")) {
-            s.push_str(&format!(
+            // escrever num `String` não falha
+            let _ = write!(
+                s,
                 ", {} m de comprimento",
                 to_js_string(jv::get(body, "comprimento"))
-            ));
+            );
         }
         s
     };
@@ -1163,16 +1166,12 @@ fn public_view(t: &CardTables, original: &Value, with_forms: bool) -> Result<Vie
     stat.insert("tecnicas".into(), Value::Array(tech_ids));
     stat.insert(
         "artes".into(),
-        Value::Array(
-            obj(c.get("artes"))
-                .map(|m| {
-                    jv::keys(m)
-                        .into_iter()
-                        .map(|k| json!({"id": k, "nivel": m[k.as_str()]}))
-                        .collect()
-                })
-                .unwrap_or_default(),
-        ),
+        Value::Array(obj(c.get("artes")).map_or_default(|m| {
+            jv::keys(m)
+                .into_iter()
+                .map(|k| json!({"id": k, "nivel": m[k.as_str()]}))
+                .collect()
+        })),
     );
     put(&mut stat, "vestida", worn);
     put(&mut stat, "defesaOutraArma", other_defense);

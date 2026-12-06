@@ -106,10 +106,10 @@ impl DamageLine {
         } else {
             format!("{}: ", self.label)
         };
-        let bonus = if or_zero(self.bonus) != 0.0 {
-            format!(" {}", signed_number(self.bonus))
-        } else {
+        let bonus = if or_zero(self.bonus) == 0.0 {
             String::new()
+        } else {
+            format!(" {}", signed_number(self.bonus))
         };
         format!("{label}{}d6{bonus}", js::number_to_string(self.dice))
     }

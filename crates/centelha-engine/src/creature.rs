@@ -461,6 +461,7 @@ pub(crate) fn roll_attribute(c: &Creature, skill: &str, natural: bool) -> f64 {
 /// A Habilidade da jogada: a de tiro e arremesso vem da arma ou do ataque; o
 /// resto é corpo a corpo, pela maior entre Briga e Armas.
 fn roll_skill(t: &Tables, c: &Creature, a: &Attack) -> Option<String> {
+    use centelha_data::bestiary::AttackClass::{Ranged, Thrown};
     let recorded: Option<&str> = match &a.weapon {
         Some(id) => t.weapon(id).map(|(_, w)| w.skill.as_str()),
         None => a.skill.as_deref(),
@@ -468,8 +469,7 @@ fn roll_skill(t: &Tables, c: &Creature, a: &Attack) -> Option<String> {
     if let Some(r) = recorded.filter(|r| RANGED.contains(r)) {
         return Some(r.to_string());
     }
-    use centelha_data::bestiary::AttackClass::{Ranged, Thrown};
-    if a.weapon.is_none() && matches!(a.class, Some(Ranged) | Some(Thrown)) {
+    if a.weapon.is_none() && matches!(a.class, Some(Ranged | Thrown)) {
         return None;
     }
     let get = |id: &str| {
@@ -781,8 +781,8 @@ fn sec(c: &Creature, id: &str) -> f64 {
 /// `id` e o `name` passam a ser os da forma.
 pub fn with_form(main: &Creature, form: &Form) -> Creature {
     let mut out = main.clone();
-    out.id = form.id.clone();
-    out.name = form.name.clone();
+    out.id.clone_from(&form.id);
+    out.name.clone_from(&form.name);
     if let Some(p) = &form.body {
         let b = &mut out.body;
         if p.mass.is_some() {
@@ -807,10 +807,10 @@ pub fn with_form(main: &Creature, form: &Form) -> Creature {
             b.hp_line = p.hp_line;
         }
         if p.hp_line_reason.is_some() {
-            b.hp_line_reason = p.hp_line_reason.clone();
+            b.hp_line_reason.clone_from(&p.hp_line_reason);
         }
         if p.second_size.is_some() {
-            b.second_size = p.second_size.clone();
+            b.second_size.clone_from(&p.second_size);
         }
         // a área e a massa da forma valem por si: a escolha do Tamanho e da
         // linha de PV era da principal
@@ -850,13 +850,13 @@ pub fn with_form(main: &Creature, form: &Form) -> Creature {
     }
     if let Some(p) = &form.equipment {
         if let Some(v) = &p.arsenal {
-            out.equipment.arsenal = v.clone();
+            out.equipment.arsenal.clone_from(v);
         }
         if let Some(v) = &p.armors {
-            out.equipment.armors = v.clone();
+            out.equipment.armors.clone_from(v);
         }
         if p.poison.is_some() {
-            out.equipment.poison = p.poison.clone();
+            out.equipment.poison.clone_from(&p.poison);
         }
     }
     if let Some(arts) = &form.arts {
@@ -866,7 +866,7 @@ pub fn with_form(main: &Creature, form: &Form) -> Creature {
         }
     }
     if let Some(attacks) = &form.attacks {
-        out.attacks = attacks.clone();
+        out.attacks.clone_from(attacks);
     }
     out
 }

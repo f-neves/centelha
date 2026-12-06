@@ -208,15 +208,14 @@ pub fn clean_arsenal(t: &EditorTables, sheet: &mut Value) {
     let used: Vec<Value> = sheet
         .get("conjuntos")
         .and_then(Value::as_array)
-        .map(|sets| {
+        .map_or_default(|sets| {
             sets.iter()
                 .flat_map(|cj| ["habil", "inabil"].map(|h| cj.get(h).and_then(|s| s.get("uid"))))
                 .flatten()
                 .filter(|u| truthy(Some(u)))
                 .cloned()
                 .collect()
-        })
-        .unwrap_or_default();
+        });
     let cat = t.sheet_tables().catalog();
     let list: Vec<Value> = sheet
         .get("arsenal")
@@ -282,13 +281,12 @@ pub fn remove_from_arsenal(t: &EditorTables, sheet: &mut Value, uid: &str) {
     let kept: Vec<Value> = sheet
         .get("arsenal")
         .and_then(Value::as_array)
-        .map(|a| {
+        .map_or_default(|a| {
             a.iter()
                 .filter(|p| !strict_eq(p.get("uid"), Some(&json!(uid))))
                 .cloned()
                 .collect()
-        })
-        .unwrap_or_default();
+        });
     obj(sheet).insert("arsenal".into(), Value::Array(kept));
     cat.sync_slots(sheet);
 }

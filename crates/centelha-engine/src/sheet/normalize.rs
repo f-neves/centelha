@@ -650,7 +650,7 @@ fn normalize_bag(b: &Value, default_name: &str) -> Value {
     };
     let mut name = text(b.get("nome"), default_name);
     if name == "Carroça" {
-        name = "Baú".to_owned();
+        "Baú".clone_into(&mut name);
     }
     let mut rows: Vec<Value> = match b.get("itens") {
         Some(Value::Array(a)) => a

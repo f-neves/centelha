@@ -161,7 +161,7 @@ fn exact_side(a: f64, b: f64, hi: f64, lo: f64) -> Option<f64> {
 /// (o `ln(1 + u)` pela série). Quando a diferença fica dentro do erro da
 /// conta (`64 (|b| + 2)` vezes `2^-124`), não dá para decidir, e volta `None`.
 fn near_one_side(a: f64, b: f64, hi: f64, lo: f64) -> Option<f64> {
-    if !((a - 1.0).abs() < 1.0 / 1048576.0 && b.abs() <= 1024.0 && b != 0.0) {
+    if !((a - 1.0).abs() < 1.0 / 1_048_576.0 && b.abs() <= 1024.0 && b != 0.0) {
         return None;
     }
     let next = if (lo > 0.0) == (hi > 0.0) {
@@ -539,7 +539,7 @@ mod tests {
             (1.5e-7, "1.5e-7"),
             (1e-7, "1e-7"),
             (1e-6, "0.000001"),
-            (123456789012345680000.0, "123456789012345680000"),
+            (123_456_789_012_345_680_000.0, "123456789012345680000"),
             (f64::NAN, "NaN"),
             (f64::NEG_INFINITY, "-Infinity"),
         ];
@@ -562,28 +562,28 @@ mod tests {
     #[test]
     fn pow_like_javascript() {
         for (a, b, want) in [
-            (20.0, 0.4, 3.3144540173399872),
+            (20.0, 0.4, 3.314_454_017_339_987_2),
             (2.0, 0.5, std::f64::consts::SQRT_2),
-            (10.0, -0.7, 0.19952623149688797),
-            (0.1, 0.15, 0.7079457843841379),
-            (1.5, 2.5, 2.7556759606310752),
-            (7.0, 0.7, 3.9045287771227217),
+            (10.0, -0.7, 0.199_526_231_496_887_97),
+            (0.1, 0.15, 0.707_945_784_384_137_9),
+            (1.5, 2.5, 2.755_675_960_631_075_2),
+            (7.0, 0.7, 3.904_528_777_122_721_7),
             (2.0, 10.0, 1024.0),
             // base subnormal: pela `libm`
-            (5e-324, 0.5, 2.2227587494850775e-162),
-            (1e-310, 0.5, 9.999999999999986e-156),
+            (5e-324, 0.5, 2.222_758_749_485_077_5e-162),
+            (1e-310, 0.5, 9.999_999_999_999_986e-156),
             (0.5, 1074.0, 5e-324),
             (2.0, -1074.0, 5e-324),
             (1e-310, 2.0, 0.0),
             // potência inteira com empate exato: o par
-            (5.0, 23.0, 11920928955078124.0),
-            (7.0, 19.0, 11398895185373144.0),
-            (3.0, 35.0, 50031545098999704.0),
-            (5.0, 22.0, 2384185791015625.0),
-            (2.5, 10.0, 9536.7431640625),
-            (1.5, 40.0, 11057332.320940012),
+            (5.0, 23.0, 11_920_928_955_078_124.0),
+            (7.0, 19.0, 11_398_895_185_373_144.0),
+            (3.0, 35.0, 50_031_545_098_999_704.0),
+            (5.0, 22.0, 2_384_185_791_015_625.0),
+            (2.5, 10.0, 9_536.743_164_062_5),
+            (1.5, 40.0, 11_057_332.320_940_012),
             (9.0, 0.5, 3.0),
-            (3.0, -2.0, 0.1111111111111111),
+            (3.0, -2.0, 0.111_111_111_111_111_1),
             (0.0, 0.5, 0.0),
             (-8.0, 2.0, 64.0),
         ] {
@@ -594,17 +594,17 @@ mod tests {
         // resultado exatamente no meio-ponto): o par, como o arredondamento
         // correto e o Node
         for (a, b, want) in [
-            (60219687609.0, 1.5, 14777730680185772.0),
-            (43315183129.0, 1.5, 9014885858356868.0),
-            (68184176641.0, 1.5, 17804320388674560.0),
-            (2634129.0, 2.5, 11261405560364344.0),
+            (60_219_687_609.0, 1.5, 14_777_730_680_185_772.0),
+            (43_315_183_129.0, 1.5, 9_014_885_858_356_868.0),
+            (68_184_176_641.0, 1.5, 17_804_320_388_674_560.0),
+            (2_634_129.0, 2.5, 11_261_405_560_364_344.0),
         ] {
             assert_eq!(pow(a, b).to_bits(), f64::to_bits(want), "{a} ** {b}");
         }
         // empates em que o Node sai do par (dá ...8002); o Rust fica com o
         // arredondamento correto
-        assert_eq!(pow(2563201.0, 2.5), 10518568985608000.0);
-        assert_eq!(pow(6569999366401.0, 1.25), 10518568985608000.0);
+        assert_eq!(pow(2_563_201.0, 2.5), 10_518_568_985_608_000.0);
+        assert_eq!(pow(6_569_999_366_401.0, 1.25), 10_518_568_985_608_000.0);
         // onde o V8 erra o arredondamento, o Rust fica com o correto
         // (`Math.pow(10, 23)` dá 1.0000000000000001e+23 no Node)
         assert_eq!(pow(10.0, 23.0), 1e23);
@@ -643,11 +643,11 @@ mod tests {
         assert_eq!(pow(x, 1.5), x);
         // 1,1 não é 11/10 em f64: a conta exata não vale, e a base perto de 1
         // decide pelos logaritmos em ponto fixo
-        assert_eq!(pow(0.9999999999999994, 1.1), 0.9999999999999993);
-        assert_eq!(pow(0.9999999999999994, 0.9), 0.9999999999999994);
+        assert_eq!(pow(0.999_999_999_999_999_4, 1.1), 0.999_999_999_999_999_3);
+        assert_eq!(pow(0.999_999_999_999_999_4, 0.9), 0.999_999_999_999_999_4);
         assert_eq!(
             1.0 - pow(91.9425 / 122.59 / 0.75, 1.5),
-            1.1102230246251565e-16
+            1.110_223_024_625_156_5e-16
         );
     }
 
@@ -673,29 +673,29 @@ mod tests {
         let cases = [
             // a < 1, b < 0: o valor passa de 1
             (
-                f(0x3feffffffffffffe),
+                f(0x3fef_ffff_ffff_fffe),
                 -0.7,
-                f(0x3ff0000000000000),
-                f(0x3ff0000000000001),
+                f(0x3ff0_0000_0000_0000),
+                f(0x3ff0_0000_0000_0001),
             ),
             (
-                f(0x3feffffffffffff9),
+                f(0x3fef_ffff_ffff_fff9),
                 -1.1,
-                f(0x3ff0000000000003),
-                f(0x3ff0000000000004),
+                f(0x3ff0_0000_0000_0003),
+                f(0x3ff0_0000_0000_0004),
             ),
             // a > 1, b < 0: o valor fica abaixo de 1
             (
-                f(0x3ff0000000000009),
+                f(0x3ff0_0000_0000_0009),
                 -0.7,
-                f(0x3feffffffffffff3),
-                f(0x3feffffffffffff3),
+                f(0x3fef_ffff_ffff_fff3),
+                f(0x3fef_ffff_ffff_fff3),
             ),
             (
-                f(0x3ff0000000000003),
+                f(0x3ff0_0000_0000_0003),
                 -1.1,
-                f(0x3feffffffffffff9),
-                f(0x3feffffffffffff9),
+                f(0x3fef_ffff_ffff_fff9),
+                f(0x3fef_ffff_ffff_fff9),
             ),
         ];
         for (a, b, hi, want) in cases {
@@ -708,8 +708,8 @@ mod tests {
     /// meio-ponto entre `1 + 5e` e `1 + 6e`, e o correto sobe.
     #[test]
     fn near_one_base_above_one() {
-        let a = f(0x3ff0000000000005);
-        assert_eq!(pow(a, 1.1), f(0x3ff0000000000006));
+        let a = f(0x3ff0_0000_0000_0005);
+        assert_eq!(pow(a, 1.1), f(0x3ff0_0000_0000_0006));
     }
 
     /// O corte de `2^-20`: a base logo dentro entra no ramo, a base no corte
@@ -717,26 +717,26 @@ mod tests {
     #[test]
     fn near_one_cutoff_is_two_to_the_minus_20() {
         let inside = [
-            (f(0x3ff0000080000000), f(0x3ff00000a666672e)), // 1 + 2^-21
-            (f(0x3ff00000ffffffff), f(0x3ff000014ccccfea)), // 1 + 2^-20 - 2^-52
-            (f(0x3feffffe00000001), f(0x3feffffd66666ca5)), // 1 - 2^-20 + 2^-53
+            (f(0x3ff0_0000_8000_0000), f(0x3ff0_0000_a666_672e)), // 1 + 2^-21
+            (f(0x3ff0_0000_ffff_ffff), f(0x3ff0_0001_4ccc_cfea)), // 1 + 2^-20 - 2^-52
+            (f(0x3fef_fffe_0000_0001), f(0x3fef_fffd_6666_6ca5)), // 1 - 2^-20 + 2^-53
         ];
         for (a, want) in inside {
             assert_eq!(near_one_side(a, 1.3, want, LO), Some(want), "{a:e}");
         }
         // no corte (`|a - 1| = 2^-20`, e a conta é `<`): fora
-        for a in [f(0x3ff0000100000000), f(0x3feffffe00000000)] {
+        for a in [f(0x3ff0_0001_0000_0000), f(0x3fef_fffe_0000_0000)] {
             assert_eq!(
-                near_one_side(a, 1.3, f(0x3ff0000000000000), LO),
+                near_one_side(a, 1.3, f(0x3ff0_0000_0000_0000), LO),
                 None,
                 "{a:e}"
             );
         }
         // e o limite de `|b|`: 1024 entra, acima não; zero não
-        let a = f(0x3ff0000000000003);
-        assert!(near_one_side(a, 1024.0, f(0x3ff0000000000000), LO).is_some());
-        assert_eq!(near_one_side(a, 1024.5, f(0x3ff0000000000000), LO), None);
-        assert_eq!(near_one_side(a, 0.0, f(0x3ff0000000000000), LO), None);
+        let a = f(0x3ff0_0000_0000_0003);
+        assert!(near_one_side(a, 1024.0, f(0x3ff0_0000_0000_0000), LO).is_some());
+        assert_eq!(near_one_side(a, 1024.5, f(0x3ff0_0000_0000_0000), LO), None);
+        assert_eq!(near_one_side(a, 0.0, f(0x3ff0_0000_0000_0000), LO), None);
     }
 
     /// A tolerância: quando o valor cai dentro do erro da conta do meio-ponto,
@@ -762,13 +762,23 @@ mod tests {
     fn exact_side_numerator_up_to_64() {
         let cases = [
             // (a, b, o f64 logo abaixo do valor, o lado correto)
-            (1.7, 4.125, f(0x4021d9884bd038fb), f(0x4021d9884bd038fb)),
-            (1.3, 3.9375, f(0x40067a28da3e5454), f(0x40067a28da3e5455)),
             (
-                1.0000001,
+                1.7,
+                4.125,
+                f(0x4021_d988_4bd0_38fb),
+                f(0x4021_d988_4bd0_38fb),
+            ),
+            (
+                1.3,
+                3.9375,
+                f(0x4006_7a28_da3e_5454),
+                f(0x4006_7a28_da3e_5455),
+            ),
+            (
+                1.000_000_1,
                 64.0,
-                f(0x3ff00006b5fe0968),
-                f(0x3ff00006b5fe0969),
+                f(0x3ff0_0006_b5fe_0968),
+                f(0x3ff0_0006_b5fe_0969),
             ),
         ];
         for (a, b, hi, want) in cases {
@@ -776,7 +786,7 @@ mod tests {
         }
         for b in [4.0625, 64.5, 65.0] {
             assert_eq!(
-                exact_side(1.7, b, f(0x4021d9884bd038fb), LO),
+                exact_side(1.7, b, f(0x4021_d988_4bd0_38fb), LO),
                 None,
                 "b = {b}"
             );
@@ -794,7 +804,10 @@ mod tests {
     /// o que não é inteiro e o que está fora de 1 a 128.
     #[test]
     fn exact_integer_power_alone() {
-        assert_eq!(exact_integer_power(3.0, 64.0), Some(f(0x4645ab6a57c7bc99)));
+        assert_eq!(
+            exact_integer_power(3.0, 64.0),
+            Some(f(0x4645_ab6a_57c7_bc99))
+        );
         assert_eq!(exact_integer_power(3.0, 1.0), Some(3.0));
         // 3 tem 2 bits: 65 * 2 passa de 128
         assert_eq!(exact_integer_power(3.0, 65.0), None);
@@ -804,7 +817,7 @@ mod tests {
             assert_eq!(exact_integer_power(3.0, b), None, "b = {b}");
         }
         // e o `pow` o usa: o mesmo valor
-        assert_eq!(pow(3.0, 64.0), f(0x4645ab6a57c7bc99));
+        assert_eq!(pow(3.0, 64.0), f(0x4645_ab6a_57c7_bc99));
     }
 
     #[test]
@@ -814,11 +827,11 @@ mod tests {
             (-2.5, -2.0),
             (1.5, 2.0),
             (-1.5, -1.0),
-            (0.49999999999999994, 0.0),
-            (-0.5000000000000001, -1.0),
-            (4503599627370497.0, 4503599627370497.0),
+            (0.499_999_999_999_999_94, 0.0),
+            (-0.500_000_000_000_000_1, -1.0),
+            (4_503_599_627_370_497.0, 4_503_599_627_370_497.0),
             (-7.0, -7.0),
-            (1234.565 * 100.0, 123457.0),
+            (1234.565 * 100.0, 123_457.0),
         ];
         for (x, want) in cases {
             assert_eq!(round(x).to_bits(), f64::to_bits(want), "round({x})");

@@ -185,7 +185,7 @@ mod tests {
     use super::*;
 
     fn sorted(words: &[&str]) -> Vec<String> {
-        let mut v: Vec<String> = words.iter().map(|s| s.to_string()).collect();
+        let mut v: Vec<String> = words.iter().map(ToString::to_string).collect();
         v.sort_by(|a, b| compare(a, b));
         v
     }
