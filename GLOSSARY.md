@@ -604,3 +604,13 @@ Nomes de classe e atributo do site atual que ficam por paridade: `eq-peca`, `eq-
 |---|---|---|---|
 | painel de combate lido só do catálogo | `combat_panel_from_catalog` | anatomia e teto da rajada lidos do catálogo | `sheet_anatomy_from_catalog`, `sheet_flurry_cap_from_catalog` |
 | miolo da classe de tempo | `time_class_with` | arma do catálogo por id ou nome | `Catalog::weapon_by_id_or_name` |
+
+## Ficha, fatia 8 (acréscimo de 06/12, tarefa 030 do Frontend)
+
+| Português | Inglês | Português | Inglês |
+|---|---|---|---|
+| armadura | `armor` (`render_armor`, `refresh_armor`, `apply_armor_order`, `edit_armor_field`, `piece_title`) | Absorção combinada | `render_absorption` |
+| painel de Combate | `render_combat`, `combat_html` | armadura personalizada | `CUSTOM` (`"c"`) |
+| ordem pelo teclado e arrasto | `Order`, `ARMOR_ORDER`, `ARSENAL_ORDER`, `order_uids` | dados do módulo | `Data`, `with_data` |
+
+Nomes de classe e atributo do site atual que ficam por paridade: `eq-peca arm`, `eq-vestir`, `eq-n`, `abs-t`, `abs-nota`, `cmb`, `data-arm-peca`, `data-arm-nums`, `data-arm-vestir`, `data-arm-rm`, `data-arm-nome`, `data-arm-add`.
