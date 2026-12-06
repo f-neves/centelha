@@ -48,6 +48,9 @@ mod browser {
         EffectsBody, art_level, art_popup, art_print_lines, effect_card, effect_groups,
         effect_popup, effects_body, effects_in_reach, toggle_effect,
     };
+    use centelha_engine::sheet::{
+        add_named_background, named_instance, remove_named_background, rename_named_background,
+    };
     use leptos::serde_json::{self, Value};
     use wasm_bindgen::closure::Closure;
     use wasm_bindgen::{JsCast, JsValue};
@@ -104,6 +107,10 @@ mod browser {
         secondary: Vec<Named>,
         /// As Técnicas (`tecnicas.json`), para o estado das pílulas.
         techniques: Vec<Technique>,
+        /// Os Antecedentes Únicos e os Nomeados (`formato` no
+        /// `antecedentes.json`), na ordem do catálogo.
+        backgrounds_unique: Vec<Named>,
+        backgrounds_named: Vec<Named>,
     }
 
     fn data(document: &Document, id: &str) -> String {
@@ -115,6 +122,21 @@ mod browser {
 
     /// As tabelas do motor e os catálogos da tela.
     type Loaded = (EditorTables, Lists);
+
+    /// Os itens de um `formato` (os Antecedentes `unico` e `nomeado`).
+    fn named_where(list: &Value, format: &str) -> Vec<Named> {
+        let only = Value::Array(
+            list.as_array()
+                .map(|a| {
+                    a.iter()
+                        .filter(|x| x.get("formato").and_then(Value::as_str) == Some(format))
+                        .cloned()
+                        .collect()
+                })
+                .unwrap_or_default(),
+        );
+        named(&only)
+    }
 
     fn named(list: &Value) -> Vec<Named> {
         list.as_array()
@@ -152,6 +174,7 @@ mod browser {
         let skills = raw("ficha-habilidades")?;
         let secondary = raw("ficha-secundarias")?;
         let techniques = centelha_data::parse_techniques(&d("ficha-tecnicas")).ok()?;
+        let backgrounds = raw("ficha-antecedentes")?;
         let t = EditorTables::new(
             sheet,
             EditorCatalogs {
@@ -159,7 +182,7 @@ mod browser {
                 skills: &skills,
                 secondary: &secondary,
                 virtues: &virtues,
-                backgrounds: &raw("ficha-antecedentes")?,
+                backgrounds: &backgrounds,
                 techniques: techniques.clone(),
                 arts: centelha_data::parse_arts(&d("ficha-artes")).ok()?,
                 effects: centelha_data::parse_effects(&d("ficha-efeitos")).ok()?,
@@ -185,6 +208,8 @@ mod browser {
             skills: named(&primary),
             secondary: named(&secondary),
             techniques,
+            backgrounds_unique: named_where(&backgrounds, "unico"),
+            backgrounds_named: named_where(&backgrounds, "nomeado"),
         };
         Some((t, lists))
     }
@@ -225,6 +250,8 @@ mod browser {
             "willpower" => TraitKind::Willpower,
             "aparencia" => TraitKind::Appearance,
             "arte2" => TraitKind::Art,
+            "ante" => TraitKind::Background,
+            "anten" => TraitKind::NamedBackground,
             _ => return None,
         })
     }
@@ -1347,9 +1374,86 @@ mod browser {
             self.render_secondary();
             self.refresh_techniques();
             self.render_arts();
+            self.render_backgrounds();
             self.recompute();
             self.apply_deriv_col();
             self.apply_sec_col();
+        }
+
+        /// `renderAntecedentes`: os Únicos numa linha cada, como uma Virtude;
+        /// os Nomeados em grupos, cada um com o botão "+ Nome" e as
+        /// instâncias (campo de nome, régua e remover), pela chave `id~uid`.
+        ///
+        /// O nome do Nomeado entra pelo `value` do campo, depois do HTML,
+        /// e nunca como HTML.
+        ///
+        /// Falta em relação ao site atual: o clique no nome da linha não
+        /// abre o cartão do traço (`openTraitModal`), aqui nem em nenhum
+        /// outro traço da ficha.
+        fn render_backgrounds(&self) {
+            let Some(target) = self.el("antecedentes") else {
+                return;
+            };
+            let names: Vec<(String, String)> = {
+                let sheet = self.sheet.borrow();
+                let mut h = String::from(
+                    "<div class=\"ante-bloco\"><h3>Únicos <small>(um valor cada)</small></h3>",
+                );
+                for a in &self.lists.backgrounds_unique {
+                    h.push_str(&trow(&a.name, &self.dots_html(&sheet, "ante", &a.id, 6)));
+                }
+                h.push_str("</div><div class=\"ante-bloco\"><h3>Nomeados <small>(quantos quiser, cada um com o seu nome e a sua régua)</small></h3>");
+                let mut names = Vec::new();
+                for a in &self.lists.backgrounds_named {
+                    h.push_str(&format!(
+                        "<div class=\"ante-grupo\"><div class=\"ante-cab\"><span class=\"ante-tit\">{name}</span><button class=\"btn ante-add\" data-ante-add=\"{id}\" type=\"button\">+ {name}</button></div>",
+                        name = a.name,
+                        id = a.id
+                    ));
+                    let list = sheet
+                        .get("anteNom")
+                        .and_then(|g| g.get(&a.id))
+                        .and_then(Value::as_array)
+                        .cloned()
+                        .unwrap_or_default();
+                    if list.is_empty() {
+                        h.push_str("<p class=\"muted ante-vazio\">Nenhum comprado.</p>");
+                    }
+                    for i in &list {
+                        let uid = i.get("u").and_then(Value::as_str).unwrap_or_default();
+                        let key = format!("{}~{uid}", a.id);
+                        let input = format!(
+                            "<input class=\"ante-nome\" data-ante-nome=\"{}\" value=\"\" placeholder=\"quem, o quê, onde\" maxlength=\"40\">",
+                            escape(&key)
+                        );
+                        let rm = format!(
+                            "<button class=\"ante-rm\" data-ante-rm=\"{}\" title=\"Remover\" aria-label=\"Remover\">\u{2715}</button>",
+                            escape(&key)
+                        );
+                        h.push_str(&trow(
+                            &input,
+                            &(self.dots_html(&sheet, "anten", &key, 6) + &rm),
+                        ));
+                        let n = i.get("n").and_then(Value::as_str).unwrap_or_default();
+                        names.push((key, n.to_owned()));
+                    }
+                    h.push_str("</div>");
+                }
+                h.push_str("</div>");
+                target.set_inner_html(&h);
+                names
+            };
+            if let Ok(inputs) = target.query_selector_all("[data-ante-nome]") {
+                for (i, (_, n)) in (0..inputs.length()).zip(names.iter()) {
+                    if let Some(inp) = inputs
+                        .item(i)
+                        .and_then(|x| x.dyn_into::<HtmlInputElement>().ok())
+                    {
+                        // pelo atributo, como o `value="..."` da fonte, mas como texto
+                        let _ = inp.set_attribute("value", n);
+                    }
+                }
+            }
         }
 
         /// `renderArtes`: as Artes em três colunas, cada uma com as bolinhas
@@ -2025,6 +2129,32 @@ mod browser {
                     }
                     return;
                 }
+                // Antecedentes Nomeados: criar (o `uid` sorteado aqui, como a
+                // fonte) e remover.
+                if let Some(b) = inside("[data-ante-add]") {
+                    let id = b.get_attribute("data-ante-add").unwrap_or_default();
+                    add_named_background(&mut e.sheet.borrow_mut(), &id, &new_uid());
+                    e.render_backgrounds();
+                    e.recompute();
+                    // o foco vai ao campo de nome recém-criado
+                    if let Ok(list) = e
+                        .document
+                        .query_selector_all(&format!("[data-ante-nome^=\"{id}~\"]"))
+                        && let Some(last) = list
+                            .item(list.length().saturating_sub(1))
+                            .and_then(|n| n.dyn_into::<HtmlElement>().ok())
+                    {
+                        let _ = last.focus();
+                    }
+                    return;
+                }
+                if let Some(b) = inside("[data-ante-rm]") {
+                    let key = b.get_attribute("data-ante-rm").unwrap_or_default();
+                    remove_named_background(&mut e.sheet.borrow_mut(), &key);
+                    e.render_backgrounds();
+                    e.recompute();
+                    return;
+                }
                 // Os Efeitos: recolher um grupo, recolher todos, o filtro (que
                 // responde no `change`), prender o cartão e comprar, nessa
                 // ordem, como no site atual.
@@ -2193,6 +2323,28 @@ mod browser {
                     return;
                 };
                 set_free_secondary_name(&mut e.sheet.borrow_mut(), &key, &inp.value());
+                e.save();
+            });
+        }
+
+        // O nome do Nomeado guarda a cada tecla, sem redesenhar (o foco
+        // ficaria para trás); o XP não depende do nome.
+        {
+            let e = ed.clone();
+            listen(&document, "input", move |ev| {
+                let Some(inp) = ev
+                    .target()
+                    .and_then(|t| t.dyn_into::<HtmlInputElement>().ok())
+                else {
+                    return;
+                };
+                let Some(key) = inp.get_attribute("data-ante-nome") else {
+                    return;
+                };
+                if named_instance(&e.sheet.borrow(), &key).is_none() {
+                    return;
+                }
+                rename_named_background(&mut e.sheet.borrow_mut(), &key, &inp.value());
                 e.save();
             });
         }
