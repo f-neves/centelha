@@ -534,3 +534,13 @@ Os nomes seguem as palavras do banco: `sheet` nas funções `*_ficha`, `characte
 | repintar só os grupos de Efeitos | `paint_effect_groups` | cartão flutuante da Arte ou do Efeito | `Pop` (`open_pop_for`, `relink_pop`, `place_pop`, `close_pop`, `schedule_pop_close`, `pop_html`) |
 | rótulo do parâmetro que abre o cartão de formas | `param_label` | estado de tela dos Efeitos | `only_bought`, `all_open`, `group_open` |
 | recolher um grupo de Efeitos (atributo do site atual) | `data-eftog` | | |
+
+## Storage (acréscimo de 06/12, tarefa 046 do Backend)
+
+| Português | Inglês | Português | Inglês |
+|---|---|---|---|
+| balde (`personagens`, `mesa`, `itens`) | `Bucket::{Characters, Table, Items}` (`Table` aqui é o balde, não a linha da mesa) | caminho no balde | `path` |
+| conferir o caminho | `validate_path` | entrada recusada pelo cliente | `InvalidInput` |
+| URL assinada | `signed_url` (`create_signed_url`, `create_signed_urls`, `expires_in`) | URL pública | `public_url`, `public_url_unchecked` |
+| enviar arquivo | `upload_file`, `FileUpload`, `Uploaded`, `upsert`, `content_type` | remover arquivos | `remove_files` |
+| erro do Storage | `StorageError`, `StorageErrorKind` (`Api`, `Unknown`, `InvalidInput`) | | |
