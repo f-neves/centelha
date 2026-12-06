@@ -107,4 +107,5 @@ pub use table_rpc::{
 pub use transport::FetchTransport;
 #[cfg(not(target_arch = "wasm32"))]
 pub use transport::ReqwestTransport;
+pub use transport::js_error_text;
 pub use write::{CharacterUpdate, NewCharacter, character_concept, character_name, js_json};
