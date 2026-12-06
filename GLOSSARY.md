@@ -661,3 +661,16 @@ Nomes de classe e atributo do site atual que ficam por paridade: `eq-img`, `eq-f
 | Português | Inglês | Português | Inglês |
 |---|---|---|---|
 | texto do erro JavaScript | `js_error_text` | erro de transporte (nome, mensagem) | `Error::Transport { name, message }`, `Error::transport` |
+
+## Termos dos Derivados (acréscimo de 06/12, tarefa 062 do Backend)
+
+| Português | Inglês | Português | Inglês |
+|---|---|---|---|
+| termos dos Derivados | `DerivedTerms`, `derived_terms` | parcela de Centelha | `SparkTerm` |
+| Defesa da mão | `HandDefense` | meia Penalidade | `half_penalty` |
+| PV | `HitPointTerms` | Esquiva | `DodgeTerms` |
+| Bloqueio | `BlockTerms` | Defesa Social | `SocialDefenseTerms` |
+| Defesa Mental | `MentalDefenseTerms` | Absorção | `SoakTerms` |
+| Energia | `EnergyTerms` | Mana | `ManaTerms` |
+| Iniciativa | `InitiativeTerms` | deslocamentos e saltos | `MovementTerms` |
+| Batalha, Arranque, Corrida, Natação | `BattleTerms`, `DashTerms`, `RunTerms`, `SwimTerms` | Salto Vertical, Salto Parado, Salto Correndo | `VerticalJumpTerms`, `StandingJumpTerms`, `RunningJumpTerms` |

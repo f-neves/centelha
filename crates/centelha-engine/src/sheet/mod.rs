@@ -19,6 +19,7 @@
 mod armor_bags;
 mod arsenal;
 mod arts;
+mod derived_terms;
 mod editor;
 mod equip;
 mod format;
@@ -57,6 +58,12 @@ pub use arts::{
     PopupParameter, ShortParameter, art_level, art_lines, art_name, art_popup, art_print_lines,
     arts_reached, effect_card, effect_groups, effect_popup, effects_body, short_parameters,
     short_parameters_text,
+};
+pub use derived_terms::{
+    BattleTerms, BlockTerms, DashTerms, DerivedTerms, DodgeTerms, EnergyTerms, HandDefense,
+    HitPointTerms, InitiativeTerms, ManaTerms, MentalDefenseTerms, MovementTerms, RunTerms,
+    RunningJumpTerms, SoakTerms, SocialDefenseTerms, SparkTerm, StandingJumpTerms, SwimTerms,
+    VerticalJumpTerms, derived_terms,
 };
 pub use editor::{
     EditorCatalogs, EditorTables, FREE_SECONDARY, FRESH_BUDGET, PenalizedMovement, Specialty,
