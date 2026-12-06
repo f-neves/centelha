@@ -31,6 +31,13 @@ unreachable = "deny"
 broken_intra_doc_links = "deny"
 private_intra_doc_links = "warn"
 
+# Informação de depuração só com as linhas: o backtrace de pânico continua
+# com função, arquivo e linha, e o target de teste cai de 13 para 3,6 GB, com
+# a recompilação do centelha-web de 123 para 16 s. Perde-se a inspeção de
+# variáveis locais, argumentos e tipos num depurador.
+[profile.dev]
+debug = "line-tables-only"
+
 [profile.release]
 lto = "thin"
 codegen-units = 1

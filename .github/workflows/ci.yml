@@ -110,6 +110,10 @@ jobs:
       - name: Cache de compilação
         uses: Swatinem/rust-cache@v2.9.3
         with:
+          # A chave do rust-cache não vê os [profile] do Cargo.toml: quando o
+          # perfil muda, troque o prefixo (o padrão é v0-rust), senão o main
+          # acha a chave antiga, não grava a nova, e todo CI recompila.
+          prefix-key: v1-rust
           save-if: ${{ github.ref == 'refs/heads/main' }}
 
       - name: Formatação
