@@ -65,7 +65,8 @@ const SHEET_PARTS = [
   [checkSheetBackgrounds, checkSheetArsenal],
   [checkSheetArmor, checkSheetStrength, checkSheetEvil, checkSheetLinkReset],
 ];
-const isSheet = (rel) => readFileSync(join(dist, rel, 'index.html'), 'utf8').includes('id="ficha-regras"');
+// (a `404.html` é arquivo, não pasta com `index.html`)
+const isSheet = (rel) => readFileSync(rel.endsWith('.html') ? join(dist, rel) : join(dist, rel, 'index.html'), 'utf8').includes('id="ficha-regras"');
 const entries = allPages.flatMap((rel) => (isSheet(rel) ? SHEET_PARTS.map((_, part) => ({ rel, part })) : [{ rel, part: null }]));
 const pages = entries.filter((_, i) => i % shard[1] === shard[0] - 1);
 const THEMES = ['classico', 'escuro', 'legivel'];
