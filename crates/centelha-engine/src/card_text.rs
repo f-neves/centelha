@@ -325,6 +325,14 @@ pub fn base_text(base: Option<NaturalBase<'_>>, art_names: &HashMap<String, Stri
 
 /// `toFixed(2)` do JavaScript: no meio exato (`0.125`) o número maior, não o
 /// par. Só para x >= 0 e abaixo de 1e21.
+///
+/// Limites conhecidos (nenhuma conta de regra chega neles): o meio exato usa
+/// `x * 100`, que só é exato até uns 9e13; acima disso, e até 2^53, o último
+/// dígito pode sair diferente do `toFixed` (`1125899906842623.875` dá `.85`, o
+/// JavaScript dá `.88`). Para `x` negativo o empate não sobe (`(-0.125).toFixed(2)`
+/// é `-0.13`; aqui cai no `format!`, que arredonda para o par), o que o "só para
+/// x >= 0" já cobre. A partir de 2^53 não há meio exato e o `format!` escreve o
+/// valor.
 #[expect(
     clippy::cast_possible_truncation,
     clippy::cast_sign_loss,
@@ -417,6 +425,8 @@ mod tests {
         assert_eq!(to_fixed_2(2.5), "2.50");
         assert_eq!(to_fixed_2(1.005), "1.00"); // o 1.005 é 1.00499...
         assert_eq!(to_fixed_2(3.0), "3.00");
+        assert_eq!(comma_fixed(1.5), "1,5");
+        assert_eq!(comma_fixed(2.0), "2");
     }
 
     /// Os valores enormes: os textos são os do `Number.prototype.toFixed(2)` do
@@ -441,7 +451,5 @@ mod tests {
         ] {
             assert_eq!(to_fixed_2(x), want, "{x}");
         }
-        assert_eq!(comma_fixed(1.5), "1,5");
-        assert_eq!(comma_fixed(2.0), "2");
     }
 }
