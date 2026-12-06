@@ -182,6 +182,29 @@ export async function buildPostgrestWriteCases({ postgrest }) {
       'rede': { network: true },
     })) add(`fluxo:${n}:${rn}`, { ...c, responses: [r] });
   }
+  // as funções da mesa e da conta (mesas.astro:112 e 123, mesa-core.ts:645, conta.astro:60, admin.astro:41 a 73)
+  const mesaFns = {
+    'criar-mesa': { rpc: 'criar_mesa', args: { p_nome: 'A mesa', p_descricao: 'Cenário, tom,\nhorário' } },
+    'criar-mesa-sem-descricao': { rpc: 'criar_mesa', args: { p_nome: '', p_descricao: '' } },
+    'entrar-na-mesa': { rpc: 'entrar_na_mesa', args: { p_codigo: 'a1b2c3 ' } },
+    'regenerar-codigo': { rpc: 'regenerar_codigo', args: { p_mesa: MID } },
+    'excluir-minha-conta': { rpc: 'excluir_minha_conta', args: undefined },
+    'listar-contas': { rpc: 'admin_listar_contas', args: undefined },
+    'excluir-conta': { rpc: 'admin_excluir_conta', args: { p_uid: UID } },
+  };
+  const mesaRow = { id: MID, nome: 'A mesa', descricao: '', mestre_id: UID, codigo_convite: 'A1B2C3', criado_em: '2026-12-03T12:00:00+00:00' };
+  const mesaReplies = {
+    'criar-mesa': { 'ok': ok(200, mesaRow), 'nao-autenticado': pg(400, 'P0001', 'nao autenticado'), 'jwt-vencido': { status: 401, json: { code: 'PGRST301', details: null, hint: null, message: 'JWT expired' } }, 'rede': { network: true } },
+    'criar-mesa-sem-descricao': { 'ok': ok(200, { ...mesaRow, nome: 'Mesa sem nome' }) },
+    'entrar-na-mesa': { 'ok': ok(200, mesaRow), 'codigo-invalido': pg(400, 'P0001', 'codigo invalido'), 'nao-autenticado': pg(400, 'P0001', 'nao autenticado'), 'corpo-lista': ok(200, [mesaRow]) },
+    'regenerar-codigo': { 'ok': ok(200, 'D4E5F6'), 'nao-permitido': pg(400, 'P0001', 'nao permitido'), 'corpo-objeto': ok(200, { a: 1 }) },
+    'excluir-minha-conta': { 'ok': empty(204), 'nao-autenticado': pg(400, 'P0001', 'nao autenticado') },
+    'listar-contas': { 'ok': ok(200, [{ id: UID, nome: 'Jogador', email: 'jogador@exemplo.invalid', is_admin: false, criado_em: '2026-01-01T00:00:00+00:00' }]), 'vazia': ok(200, []), 'sem-corpo': empty(200), 'jwt-vencido': { status: 401, json: { code: 'PGRST301', details: null, hint: null, message: 'JWT expired' } } },
+    'excluir-conta': { 'ok': empty(204), 'nao-permitido': pg(400, 'P0001', 'nao permitido') },
+  };
+  for (const [n, c] of Object.entries(mesaFns)) {
+    for (const [rn, r] of Object.entries(mesaReplies[n])) add(`mesa:${n}:${rn}`, { ...c, responses: [r] });
+  }
   add('fluxo:sem-argumentos', { rpc: 'f', args: undefined, responses: [empty(204)] });
   add('fluxo:argumentos-nulos', { rpc: 'f', args: null, responses: [empty(204)] });
   add('fluxo:argumentos-vazios', { rpc: 'f', args: {}, responses: [empty(204)] });
