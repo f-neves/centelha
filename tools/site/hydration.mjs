@@ -98,7 +98,7 @@ const UNDO_ISLAND_VIEW = `(() => {
   // A ficha escreve a barra de XP, o seletor e a linha da Raça, as bolinhas
   // e os Derivados a partir da ficha guardada: volta ao que o gerador
   // escreveu.
-  for (const [sel, text] of [['#xpSpent', '0'], ['#xpRem', '1500'], ['#xpBreak', ''], ['#raca-info', ''], ['#raca-sel', ''], ['#attrs', ''], ['#power', ''], ['#skills', ''], ['#secondary', ''], ['#artes', ''], ['#efeitos-esp', ''], ['#derived', ''], ['#deriv-toggle', 'Expandir']]) {
+  for (const [sel, text] of [['#xpSpent', '0'], ['#xpRem', '1500'], ['#xpBreak', ''], ['#raca-info', ''], ['#raca-sel', ''], ['#attrs', ''], ['#power', ''], ['#skills', ''], ['#secondary', ''], ['#artes', ''], ['#efeitos-esp', ''], ['#antecedentes', ''], ['#derived', ''], ['#deriv-toggle', 'Expandir']]) {
     const e = document.querySelector(sel);
     if (e) { saved.push([e, 'innerHTML', e.innerHTML]); e.innerHTML = text; }
   }
@@ -1412,6 +1412,48 @@ async function checkSheetArts(page, read) {
   return problems;
 }
 
+// Os Antecedentes (fatia 6): os Únicos com a régua; os Nomeados criados,
+// com nome (como texto), régua e remover; recarregar volta igual.
+async function checkSheetBackgrounds(page, read) {
+  const problems = [];
+  const sleep = (ms) => new Promise((ok) => setTimeout(ok, ms));
+  const n = await page.eval("[document.querySelectorAll('#antecedentes .ante-bloco').length, document.querySelectorAll('#antecedentes .dots[data-kind=\"ante\"]').length, document.querySelectorAll('#antecedentes .ante-grupo').length]");
+  if (n[0] !== 2 || n[1] < 2 || n[2] < 5) problems.push(`ficha, Antecedentes (blocos, Únicos, Nomeados): ${n.join()}`);
+  const uni = await page.eval("document.querySelector('#antecedentes .dots[data-kind=\"ante\"]').dataset.key");
+  await click(page, `.dots[data-kind="ante"][data-key="${uni}"] .dot[data-d="2"]`);
+  const v = await page.eval(`document.querySelector('.dots[data-kind="ante"][data-key="${uni}"]').getAttribute('aria-valuenow')`);
+  if (v !== '2') problems.push(`ficha, o Antecedente Único ${uni}: ${v}`);
+  // Dois Nomeados do mesmo Antecedente.
+  const id = await page.eval("document.querySelector('[data-ante-add]').dataset.anteAdd");
+  const rows = () => page.eval(`[...document.querySelectorAll('[data-ante-nome^="${id}~"]')].map((i) => [i.dataset.anteNome, i.value, i.closest('.trow').querySelector('.dots').getAttribute('aria-valuenow')])`);
+  const count0 = (await rows()).length;
+  await click(page, `[data-ante-add="${id}"]`);
+  const focused = await page.eval("document.activeElement?.dataset?.anteNome || ''");
+  await page.send('Input.insertText', { text: '<b>Ana</b> & Cia' });
+  await click(page, `[data-ante-add="${id}"]`);
+  await page.send('Input.insertText', { text: 'Tom' });
+  await sleep(50);
+  let r = await rows();
+  if (r.length !== count0 + 2 || focused !== r[count0][0] || r[count0][1] !== '<b>Ana</b> & Cia' || r[count0 + 1][1] !== 'Tom') problems.push(`ficha, criar dois Nomeados: ${JSON.stringify(r)}, foco ${focused}`);
+  if (await page.eval("!!document.querySelector('#antecedentes b')")) problems.push('ficha, o nome do Nomeado entrou como HTML');
+  // A régua sobe e desce.
+  await click(page, `.dots[data-kind="anten"][data-key="${r[count0 + 1][0]}"] .dot[data-d="3"]`);
+  await click(page, `.dots[data-kind="anten"][data-key="${r[count0 + 1][0]}"] .dot[data-d="2"]`);
+  r = await rows();
+  if (r[count0 + 1][2] !== '2') problems.push(`ficha, a régua do Nomeado: ${JSON.stringify(r[count0 + 1])}`);
+  // Remover o primeiro novo; o outro fica.
+  await click(page, `[data-ante-rm="${r[count0][0]}"]`);
+  r = await rows();
+  if (r.length !== count0 + 1 || r[count0][1] !== 'Tom') problems.push(`ficha, remover o Nomeado: ${JSON.stringify(r)}`);
+  // Recarregar volta igual.
+  const before = { spent: (await read()).spent, rows: await rows(), v };
+  await reloadAndWait(page);
+  await page.waitFor(`document.querySelectorAll('[data-ante-nome^="${id}~"]').length === ${count0 + 1}`, 10000).catch(() => {});
+  const after = { spent: (await read()).spent, rows: await rows(), v: await page.eval(`document.querySelector('.dots[data-kind="ante"][data-key="${uni}"]').getAttribute('aria-valuenow')`) };
+  if (JSON.stringify(before) !== JSON.stringify(after)) problems.push(`ficha, os Antecedentes ao recarregar: antes ${JSON.stringify(before)}, depois ${JSON.stringify(after)}`);
+  return problems;
+}
+
 async function checkSheet(page) {
   const problems = [];
   if (!(await page.eval("!!document.getElementById('ficha-regras')"))) return problems;
@@ -1441,6 +1483,7 @@ async function checkSheet(page) {
   problems.push(...(await checkSheetSkills(page, read)));
   problems.push(...(await checkSheetTechniques(page, read)));
   problems.push(...(await checkSheetArts(page, read)));
+  problems.push(...(await checkSheetBackgrounds(page, read)));
   // Pelo link #p=: a ficha do link ganha da guardada.
   const link = await page.eval(`(() => {
     const s = JSON.parse(localStorage.getItem('centelha:ficha'));
