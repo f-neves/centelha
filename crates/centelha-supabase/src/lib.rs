@@ -57,6 +57,7 @@ mod mutation;
 mod query;
 mod rows;
 mod session;
+mod storage;
 mod table_rpc;
 mod transport;
 mod write;
@@ -80,6 +81,11 @@ pub use session::{
     classify_login_link_error, has_expired, login_link_message, login_link_sent_message,
     login_link_url_error, parse_stored, parse_url_params, refresh_request,
     sign_in_with_otp_request, sign_out_request, storage_key, user_request,
+};
+pub use storage::{
+    Bucket, FileUpload, SignedUrl, StorageError, StorageErrorKind, Uploaded, public_url,
+    public_url_unchecked, remove_request, signed_url_request, signed_urls_request, upload_request,
+    validate_path,
 };
 pub use table_rpc::{
     create_table_mutation, delete_account_mutation, delete_my_account_mutation,

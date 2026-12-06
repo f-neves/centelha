@@ -143,6 +143,7 @@ pub(crate) fn rpc_request(config: &Config, session: &Session, name: &str, args: 
         url: config.rest(&format!("rpc/{name}")),
         headers,
         body: Some(crate::write::js_json(args)),
+        bytes: None,
     }
 }
 
