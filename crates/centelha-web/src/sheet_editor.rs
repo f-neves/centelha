@@ -28,6 +28,7 @@ pub fn SheetEditor() -> impl IntoView {
 
 #[cfg(feature = "hydrate")]
 mod browser {
+    use std::fmt::Write as _;
     mod arsenal;
 
     use std::cell::RefCell;
@@ -133,35 +134,29 @@ mod browser {
 
     /// Os itens de um `formato` (os Antecedentes `unico` e `nomeado`).
     fn named_where(list: &Value, format: &str) -> Vec<Named> {
-        let only = Value::Array(
-            list.as_array()
-                .map(|a| {
-                    a.iter()
-                        .filter(|x| x.get("formato").and_then(Value::as_str) == Some(format))
-                        .cloned()
-                        .collect()
-                })
-                .unwrap_or_default(),
-        );
+        let only = Value::Array(list.as_array().map_or_default(|a| {
+            a.iter()
+                .filter(|x| x.get("formato").and_then(Value::as_str) == Some(format))
+                .cloned()
+                .collect()
+        }));
         named(&only)
     }
 
     fn named(list: &Value) -> Vec<Named> {
-        list.as_array()
-            .map(|a| {
-                a.iter()
-                    .filter_map(|x| {
-                        let id = x.get("id")?.as_str()?;
-                        let text = |k: &str| x.get(k).and_then(Value::as_str);
-                        Some(Named {
-                            id: id.to_owned(),
-                            name: text("nome").unwrap_or(id).to_owned(),
-                            group: text("grupo").unwrap_or("").to_owned(),
-                        })
+        list.as_array().map_or_default(|a| {
+            a.iter()
+                .filter_map(|x| {
+                    let id = x.get("id")?.as_str()?;
+                    let text = |k: &str| x.get(k).and_then(Value::as_str);
+                    Some(Named {
+                        id: id.to_owned(),
+                        name: text("nome").unwrap_or(id).to_owned(),
+                        group: text("grupo").unwrap_or("").to_owned(),
                     })
-                    .collect()
-            })
-            .unwrap_or_default()
+                })
+                .collect()
+        })
     }
 
     fn tables(document: &Document) -> Option<Loaded> {
@@ -200,15 +195,14 @@ mod browser {
         let primary = Value::Array(
             skills
                 .as_array()
-                .map(|a| {
+                .map_or_default(|a| {
                     a.iter()
                         .filter(|h| {
                             !matches!(h.get("secundaria"), Some(v) if !v.is_null() && *v != Value::Bool(false))
                         })
                         .cloned()
                         .collect()
-                })
-                .unwrap_or_default(),
+                }),
         );
         let (weapon_options, shield_options) =
             centelha_engine::sheet::item_options_from_catalog(t.sheet_tables().catalog());
@@ -407,21 +401,18 @@ mod browser {
         }
 
         fn open(&self, loaded: Option<Value>) -> Vec<(String, String, f64)> {
-            match loaded.filter(Value::is_object) {
-                Some(v) => {
-                    let n = normalize_sheet(&self.tables, &v, &mut new_uid);
-                    *self.sheet.borrow_mut() = n.sheet;
-                    *self.mass_chosen.borrow_mut() = n.mass_chosen;
-                    n.raised
-                        .into_iter()
-                        .map(|r| (r.name, js_stringify(&r.from, false), r.to))
-                        .collect()
-                }
-                None => {
-                    *self.sheet.borrow_mut() = fresh_sheet(&self.tables);
-                    *self.mass_chosen.borrow_mut() = false;
-                    Vec::new()
-                }
+            if let Some(v) = loaded.filter(Value::is_object) {
+                let n = normalize_sheet(&self.tables, &v, &mut new_uid);
+                *self.sheet.borrow_mut() = n.sheet;
+                *self.mass_chosen.borrow_mut() = n.mass_chosen;
+                n.raised
+                    .into_iter()
+                    .map(|r| (r.name, js_stringify(&r.from, false), r.to))
+                    .collect()
+            } else {
+                *self.sheet.borrow_mut() = fresh_sheet(&self.tables);
+                *self.mass_chosen.borrow_mut() = false;
+                Vec::new()
             }
         }
 
@@ -495,7 +486,7 @@ mod browser {
                 ("Raça", x.ancestry),
             ] {
                 if v != 0.0 {
-                    text.push_str(&format!(" \u{b7} {label} {}", num(v)));
+                    let _ = write!(text, " \u{b7} {label} {}", num(v));
                 }
             }
             if let Some(e) = self.el("xpBreak") {
@@ -504,6 +495,10 @@ mod browser {
         }
 
         /// O seletor e a linha da Raça (`renderRaca`).
+        #[expect(
+            clippy::format_collect,
+            reason = "o HTML da ficha é montado com map e collect, como no script do site atual; a troca por fold não muda a saída e só alonga o código"
+        )]
         fn render_race(&self) {
             let sheet = self.sheet.borrow();
             let current = sheet
@@ -554,8 +549,7 @@ mod browser {
                     let cost = a
                         .cost
                         .filter(|c| *c != 0.0)
-                        .map(|c| format!("<b>{} XP</b> \u{b7} ", num(c)))
-                        .unwrap_or_default();
+                        .map_or_default(|c| format!("<b>{} XP</b> \u{b7} ", num(c)));
                     let mod_text = if mods.is_empty() {
                         String::new()
                     } else {
@@ -631,13 +625,14 @@ mod browser {
                 } else {
                     String::new()
                 };
-                h.push_str(&format!(
+                let _ = write!(
+                    h,
                     "<span class=\"dot{}{}{}\" data-d=\"{}\"{tip}>{spark}</span>",
                     if d <= value { " on" } else { "" },
                     if d <= floor { " free" } else { "" },
                     if capped { " cap" } else { "" },
                     num(d)
-                ));
+                );
             }
             h.push_str("</span>");
             h
@@ -645,6 +640,10 @@ mod browser {
 
         /// `renderAttrs`: três colunas (Físicos, Sociais, Mentais), cada
         /// Atributo com as bolinhas de 1 a 7 e o botão de rolar.
+        #[expect(
+            clippy::format_collect,
+            reason = "o HTML da ficha é montado com map e collect, como no script do site atual; a troca por fold não muda a saída e só alonga o código"
+        )]
         fn render_attrs(&self) {
             let sheet = self.sheet.borrow();
             let html: String = [("fisico", "Físicos"), ("social", "Sociais"), ("mental", "Mentais")]
@@ -721,6 +720,10 @@ mod browser {
 
         /// O botão ✦ das especialidades (`specBtn`): desligado enquanto a
         /// metade do nível não chega a 1.
+        #[expect(
+            clippy::unused_self,
+            reason = "método do Editor como os vizinhos que desenham botões; tirar o self mudaria os chamadores"
+        )]
         fn spec_btn(&self, sheet: &Value, scope: SpecialtyScope, key: &str) -> String {
             let level = specialty_skill_level(sheet, scope, key);
             let spec = match scope {
@@ -743,7 +746,7 @@ mod browser {
             };
             format!(
                 "<button class=\"specbtn{}\" data-specbtn=\"{}:{key}\"{} title=\"{title}\" aria-label=\"Especialidades\">\u{2726}</button>",
-                if count != 0.0 { " has" } else { "" },
+                if count == 0.0 { "" } else { " has" },
                 scope_letter(scope),
                 if off { " disabled" } else { "" }
             )
@@ -902,6 +905,14 @@ mod browser {
             clippy::expect_used,
             reason = "createElement(\"div\") só falha com nome de etiqueta inválido"
         )]
+        #[expect(
+            clippy::many_single_char_names,
+            reason = "atalhos curtos de um ouvinte pequeno, no estilo do resto do arquivo"
+        )]
+        #[expect(
+            clippy::cast_precision_loss,
+            reason = "o nível da especialidade é um índice de poucos pontos: a conversão é exata"
+        )]
         fn spec_pop_element(self: &Rc<Self>) -> HtmlElement {
             if let Some(p) = self.spec_pop.borrow().as_ref() {
                 return p.clone();
@@ -970,6 +981,14 @@ mod browser {
 
         /// Pinta o modal; `focus` é o campo de nome que recebe o foco
         /// (`usize::MAX`: o último).
+        #[expect(
+            clippy::cast_precision_loss,
+            reason = "o tamanho da lista é pequeno: a conversão é exata"
+        )]
+        #[expect(
+            clippy::cast_possible_truncation,
+            reason = "o índice de um campo da tela é pequeno e cabe em u32"
+        )]
         fn paint_spec(&self, focus: Option<usize>) {
             let Some((scope, key, name)) = self.spec_for.borrow().clone() else {
                 return;
@@ -997,18 +1016,20 @@ mod browser {
                 let mut sq = String::new();
                 for d in 1..=3 {
                     let d = f64::from(d);
-                    sq.push_str(&format!(
+                    let _ = write!(
+                        sq,
                         "<span class=\"sq{}{}\" data-spsq=\"{i}:{}\" title=\"Nível {}\"></span>",
                         if d <= v { " on" } else { "" },
                         if d > cap { " dis" } else { "" },
                         num(d),
                         num(d)
-                    ));
+                    );
                 }
-                rows.push_str(&format!(
+                let _ = write!(
+                    rows,
                     "<div class=\"specpop-row\"><input data-spname=\"{i}\" value=\"{}\" placeholder=\"nome da especialidade\" /><span class=\"specpop-sq\">{sq}</span><button class=\"spec-x\" data-sprm=\"{i}\" title=\"Remover\" aria-label=\"Remover\">×</button></div>",
                     escape(s)
-                ));
+                );
             }
             let add = if (list.len() as f64) < cap {
                 "<button class=\"spec-add\" data-spadd type=\"button\">+ Nova Especialidade</button>"
@@ -1130,6 +1151,10 @@ mod browser {
 
         /// O cabeçalho da Proeza: abre ou recolhe a lista (como o `OPEN.cam`
         /// do site atual, fica só na tela).
+        #[expect(
+            clippy::unused_self,
+            reason = "método do Editor como os vizinhos que mexem na tela; tirar o self mudaria os chamadores"
+        )]
         fn set_path_open(&self, head: &Element, open: bool) {
             let _ = head.set_attribute("aria-expanded", if open { "true" } else { "false" });
             if let Ok(Some(chev)) = head.query_selector(".chev") {
@@ -1185,6 +1210,10 @@ mod browser {
 
         /// `refreshDots`: as bolinhas de uma trilha depois da mudança, sem
         /// redesenhar (o foco do teclado fica onde está).
+        #[expect(
+            clippy::similar_names,
+            reason = "os dois nomes descrevem coisas distintas e ficam claros no contexto"
+        )]
         fn refresh_dots(&self, kind_name: &str, key: &str) {
             let Some(kind) = kind_of(kind_name) else {
                 return;
@@ -1242,10 +1271,10 @@ mod browser {
                 num(n.soak.impact),
                 num(n.soak.cut),
                 num(n.soak.pierce),
-                if n.armor.pierce_level != 0.0 {
-                    format!(" \u{b7} Nível {}", num(n.armor.pierce_level))
-                } else {
+                if n.armor.pierce_level == 0.0 {
                     String::new()
+                } else {
+                    format!(" \u{b7} Nível {}", num(n.armor.pierce_level))
                 }
             );
             let attr = |k: &str| trait_value(&sheet, TraitKind::Attribute, k);
@@ -1433,11 +1462,12 @@ mod browser {
                 h.push_str("</div><div class=\"ante-bloco\"><h3>Nomeados <small>(quantos quiser, cada um com o seu nome e a sua régua)</small></h3>");
                 let mut names = Vec::new();
                 for a in &self.lists.backgrounds_named {
-                    h.push_str(&format!(
+                    let _ = write!(
+                        h,
                         "<div class=\"ante-grupo\"><div class=\"ante-cab\"><span class=\"ante-tit\">{name}</span><button class=\"btn ante-add\" data-ante-add=\"{id}\" type=\"button\">+ {name}</button></div>",
                         name = a.name,
                         id = a.id
-                    ));
+                    );
                     let list = sheet
                         .get("anteNom")
                         .and_then(|g| g.get(&a.id))
@@ -1487,6 +1517,10 @@ mod browser {
         /// `renderArtes`: as Artes em três colunas, cada uma com as bolinhas
         /// (teto pela Centelha) e os níveis alcançados impressos embaixo;
         /// depois os Efeitos.
+        #[expect(
+            clippy::format_collect,
+            reason = "o HTML da ficha é montado com map e collect, como no script do site atual; a troca por fold não muda a saída e só alonga o código"
+        )]
         fn render_arts(&self) {
             {
                 let sheet = self.sheet.borrow();
@@ -1600,6 +1634,10 @@ mod browser {
 
         /// `corpoEfeitos`: a mensagem de lista vazia ou um grupo por Arte,
         /// cada um aberto ou recolhido, com os cartões.
+        #[expect(
+            clippy::format_collect,
+            reason = "o HTML da ficha é montado com map e collect, como no script do site atual; a troca por fold não muda a saída e só alonga o código"
+        )]
         fn effects_body_html(&self) -> String {
             let sheet = self.sheet.borrow();
             let only = *self.only_bought.borrow();
@@ -1653,14 +1691,15 @@ mod browser {
                         )
                     })
                     .collect();
-                html.push_str(&format!(
+                let _ = write!(
+                    html,
                     "<div class=\"ef-g\">\n        <button type=\"button\" class=\"ef-g-head\" data-eftog=\"{id}\" aria-expanded=\"{open}\">\n          <span class=\"chev\">{chev}</span><span class=\"ef-g-nm\">{name}</span>\n          <span class=\"ef-g-conta\">{count}</span>\n        </button>\n        <div class=\"ef-esp-list\" style=\"display:{display}\">{cards}</div>\n      </div>",
                     id = g.art.id,
                     chev = if open { "\u{25be}" } else { "\u{25b8}" },
                     name = sum.art_name,
                     count = sum.counter(),
                     display = if open { "grid" } else { "none" }
-                ));
+                );
             }
             html
         }
@@ -1684,6 +1723,10 @@ mod browser {
         }
 
         /// O conteúdo do cartão (`conteudoArtePop` e `conteudoEfeitoPop`).
+        #[expect(
+            clippy::format_collect,
+            reason = "o HTML da ficha é montado com map e collect, como no script do site atual; a troca por fold não muda a saída e só alonga o código"
+        )]
         fn pop_html(&self, key: &str) -> Option<String> {
             let sheet = self.sheet.borrow();
             if let Some(id) = key.strip_prefix("arte:") {
@@ -1731,15 +1774,13 @@ mod browser {
                         q.value.as_deref().unwrap_or("undefined"),
                         q.note
                             .as_deref()
-                            .map(|n| format!("<small>{n}</small>"))
-                            .unwrap_or_default()
+                            .map_or_default(|n| format!("<small>{n}</small>"))
                     )
                 })
                 .collect();
             let notes = p
                 .notes
-                .map(|n| format!("<div class=\"ef-pop-nota muted\">{n}</div>"))
-                .unwrap_or_default();
+                .map_or_default(|n| format!("<div class=\"ef-pop-nota muted\">{n}</div>"));
             Some(format!(
                 "<span class=\"ficha-pop-tit\">{}<small>{}</small></span>\n      <div class=\"ef-pop-tx\">{}</div>{flavors}{params}{notes}",
                 p.title, p.header, p.text
@@ -1900,14 +1941,12 @@ mod browser {
             return;
         };
         dlg.set_class_name(if danger { "ui-dlg perigo" } else { "ui-dlg" });
-        let cancel_html = cancel
-            .map(|c| {
-                format!(
-                    "<button type=\"button\" class=\"btn ui-dlg-cancelar\">{}</button>",
-                    escape(c)
-                )
-            })
-            .unwrap_or_default();
+        let cancel_html = cancel.map_or_default(|c| {
+            format!(
+                "<button type=\"button\" class=\"btn ui-dlg-cancelar\">{}</button>",
+                escape(c)
+            )
+        });
         dlg.set_inner_html(&format!(
             "<form method=\"dialog\" class=\"ui-dlg-form\"><div class=\"ui-dlg-head\"><h2 class=\"ui-dlg-tit\">{}</h2><button type=\"button\" class=\"ui-dlg-x\" aria-label=\"Fechar\">✕</button></div><div class=\"ui-dlg-corpo\"><p class=\"ui-dlg-msg\">{}</p></div><div class=\"ui-dlg-pe\">{cancel_html}<button type=\"submit\" class=\"btn {} ui-dlg-ok\">{}</button></div></form>",
             escape(title),
@@ -1983,6 +2022,10 @@ mod browser {
     /// Atributo na ficha (arquivo ou `#p=`), e um texto que não é número fica
     /// abaixo do piso e abre o aviso. Diferença de propósito: o site atual o
     /// escreve cru (`x.de`), e um texto com HTML vira elemento na página.
+    #[expect(
+        clippy::format_collect,
+        reason = "o HTML da ficha é montado com map e collect, como no script do site atual; a troca por fold não muda a saída e só alonga o código"
+    )]
     fn floor_notice(document: &Document, raised: &[(String, String, f64)]) {
         let Ok(dlg) = document.create_element("dialog") else {
             return;
@@ -2051,6 +2094,10 @@ mod browser {
         out
     }
 
+    #[expect(
+        clippy::too_many_lines,
+        reason = "liga os ouvintes da ficha em sequência, como o script do site atual; quebrar só pela lint espalharia a ordem"
+    )]
     pub(super) fn start() {
         let Some(window) = web_sys::window() else {
             return;
@@ -2273,8 +2320,7 @@ mod browser {
                 };
                 let key_name = ev
                     .dyn_ref::<web_sys::KeyboardEvent>()
-                    .map(|k| k.key())
-                    .unwrap_or_default();
+                    .map_or_default(web_sys::KeyboardEvent::key);
                 if key_name == "Escape" {
                     e.close_pop();
                     if e.spec_for.borrow().is_some() {
@@ -2463,9 +2509,9 @@ mod browser {
                         if let Some(o) = sheet.as_object_mut() {
                             let col = o
                                 .entry("secCol")
-                                .or_insert_with(|| Value::Object(Default::default()));
+                                .or_insert_with(|| Value::Object(serde_json::Map::default()));
                             if !col.is_object() {
-                                *col = Value::Object(Default::default());
+                                *col = Value::Object(serde_json::Map::default());
                             }
                             if let Some(c) = col.as_object_mut() {
                                 let now = c.get(&sec).is_some_and(|v| js_truthy(Some(v)));
@@ -2492,8 +2538,7 @@ mod browser {
                     .and_then(|g| g.get("nome"))
                     .and_then(Value::as_str)
                     .filter(|n| !n.is_empty())
-                    .map(file_slug)
-                    .unwrap_or_else(|| "ficha".to_owned());
+                    .map_or_else(|| "ficha".to_owned(), file_slug);
                 let parts = js_sys::Array::of1(&JsValue::from(text));
                 let options = web_sys::BlobPropertyBag::new();
                 options.set_type("application/json");
