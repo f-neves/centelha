@@ -19,6 +19,9 @@ use serde_json::Value;
 use crate::collate;
 use crate::sheet::value::{to_js_string, to_number, truthy};
 
+mod row;
+pub use row::{CardRanks, CardRow, RankedCard, matches_row, sort_ranked, sort_ranks};
+
 /// A chave do navegador em que a página guarda as criaturas fixadas
 /// (`PIN_KEY`): uma lista de ids em JSON, na ordem em que foram fixadas. O site
 /// atual usa a mesma chave (R26).
