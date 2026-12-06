@@ -5,7 +5,7 @@
 //! Toda conta é do motor (`centelha_engine::sheet`: `add_armor`,
 //! `rename_armor`, `toggle_armor_worn`, `remove_armor`, `armor_piece`,
 //! `armor_blocks`, `armor_stats`, `penalty_text`, `absorption_panel`,
-//! `combat_panel`, o ajuste de peça); aqui ficam o HTML, as frases de regra
+//! `combat_panel_from_catalog`, o ajuste de peça); aqui ficam o HTML, as frases de regra
 //! do Combate (copiadas do site atual) e os eventos.
 //!
 //! Faltas em relação ao site atual: a foto do jogador, o zoom e o
@@ -19,12 +19,11 @@ use std::cell::OnceCell;
 use std::fmt::Write as _;
 use std::rc::Rc;
 
-use centelha_data::Weapon;
 use centelha_engine::js::number_to_string as num;
 use centelha_engine::sheet::{
     ARMOR_EDIT_FIELDS, Damage, FastProjectile, absorption_panel, add_armor, armor_blocks,
-    armor_piece, armor_stats, combat_panel, edit_field_base, edit_piece_field, penalty_text,
-    remove_armor, rename_armor, reorder, reset_piece, same_field, toggle_armor_worn,
+    armor_piece, armor_stats, combat_panel_from_catalog, edit_field_base, edit_piece_field,
+    penalty_text, remove_armor, rename_armor, reorder, reset_piece, same_field, toggle_armor_worn,
 };
 use leptos::serde_json::Value;
 use wasm_bindgen::JsCast;
@@ -41,8 +40,6 @@ const CUSTOM: &str = "c";
 
 /// O que o Combate e o catálogo de armaduras leem da página, uma vez só.
 struct Data {
-    /// O catálogo de armas tipado: o `combat_panel` lê dele a classe de tempo.
-    weapons: Vec<Weapon>,
     /// O `armas-extras.json`, cru (as linhas "Com ..." do No tempo).
     extras: Value,
     /// Os ids das armaduras na ordem do arquivo (o catálogo de adicionar).
@@ -58,7 +55,6 @@ fn script_text(document: &Document, id: &str) -> Option<String> {
 }
 
 fn load(document: &Document) -> Option<Data> {
-    let weapons = centelha_data::parse_weapons(&script_text(document, "ficha-armas")?).ok()?;
     let extras: Value =
         leptos::serde_json::from_str(&script_text(document, "ficha-armas-extras")?).ok()?;
     let armors: Value =
@@ -68,11 +64,7 @@ fn load(document: &Document) -> Option<Data> {
             .filter_map(|x| x.get("id").and_then(Value::as_str).map(str::to_owned))
             .collect()
     });
-    Some(Data {
-        weapons,
-        extras,
-        armor_ids,
-    })
+    Some(Data { extras, armor_ids })
 }
 
 fn with_data<R>(document: &Document, f: impl FnOnce(&Data) -> R) -> Option<R> {
@@ -317,16 +309,15 @@ impl Editor {
 
     /// `renderCombate`: o conjunto em uso, o Ataque, os Modos, No tempo, a
     /// Defesa por Bloqueio, o projétil rápido, as notas da arma e a armadura
-    /// vestida. Os números e os nomes vêm do `combat_panel`; as frases de
+    /// vestida. Os números e os nomes vêm do `combat_panel_from_catalog`; as frases de
     /// regra são as do site atual, palavra por palavra.
     pub(super) fn render_combat(&self) {
         let Some(box_el) = self.el("combate") else {
             return;
         };
         let Some(html) = with_data(&self.document, |d| {
-            let c = combat_panel(
+            let c = combat_panel_from_catalog(
                 self.tables.sheet_tables(),
-                &d.weapons,
                 &d.extras,
                 &self.sheet.borrow(),
             );
