@@ -167,21 +167,33 @@ pub fn weapon_class(weapons: &[Weapon], id_or_name: Option<&str>) -> TimeClass {
 
 /// `classeDeTempo`: a classe explícita, senão a do catálogo, senão pela
 /// Velocidade (5 ou menos leve, 6 média, o resto pesada; sem Velocidade, 5).
-#[expect(
-    clippy::float_cmp,
-    reason = "repete o `===` ou `!==` do TypeScript sobre números do JavaScript"
-)]
 pub fn time_class(
     weapons: &[Weapon],
     weapon: Option<&str>,
     speed: Option<f64>,
     explicit: Option<&str>,
 ) -> TimeClass {
+    let in_catalog = catalog_weapon(weapons, weapon).map(|_| weapon_class(weapons, weapon));
+    time_class_with(explicit, in_catalog, speed)
+}
+
+/// O miolo do [`time_class`], para quem acha a arma no catálogo de outro jeito
+/// (o `Catalog` achatado da ficha): `in_catalog` é a classe da arma achada, ou
+/// `None` quando ela não está no catálogo.
+#[expect(
+    clippy::float_cmp,
+    reason = "repete o `===` ou `!==` do TypeScript sobre números do JavaScript"
+)]
+pub fn time_class_with(
+    explicit: Option<&str>,
+    in_catalog: Option<TimeClass>,
+    speed: Option<f64>,
+) -> TimeClass {
     if let Some(c) = explicit.and_then(TimeClass::explicit) {
         return c;
     }
-    if catalog_weapon(weapons, weapon).is_some() {
-        return weapon_class(weapons, weapon);
+    if let Some(c) = in_catalog {
+        return c;
     }
     let v = speed.unwrap_or(5.0);
     if v <= 5.0 {
