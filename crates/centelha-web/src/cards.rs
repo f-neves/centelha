@@ -105,13 +105,13 @@ mod browser {
         }))
     }
 
-    pub fn start() {
+    pub(super) fn start() {
         if let Some(cards) = page() {
             listen(&cards);
         }
     }
 
-    pub fn pinned_key(el: &Element) -> Option<String> {
+    pub(crate) fn pinned_key(el: &Element) -> Option<String> {
         let cards = page()?;
         let item = &cards.items[cards.item_for(el)?];
         Some(format!("{}:{}", item.kind, item.id))
@@ -552,5 +552,5 @@ mod browser {
 
 #[cfg(not(feature = "hydrate"))]
 mod browser {
-    pub fn start() {}
+    pub(super) fn start() {}
 }

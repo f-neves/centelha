@@ -185,6 +185,10 @@ pub fn trait_value(sheet: &Value, kind: TraitKind, key: &str) -> f64 {
 
 // ------------------------------------------------------------ a bolinha
 
+#[expect(
+    clippy::unreachable,
+    reason = "o valor acabou de virar objeto na linha de cima: o outro braço não acontece"
+)]
 fn obj(v: &mut Value) -> &mut Map<String, Value> {
     if !v.is_object() {
         *v = Value::Object(Map::new());
@@ -497,6 +501,10 @@ pub fn specialty_skill_level(sheet: &Value, scope: SpecialtyScope, key: &str) ->
     num_or0(sheet.get(scope.skills_key()).and_then(|g| g.get(key)))
 }
 
+#[expect(
+    clippy::unreachable,
+    reason = "o valor acabou de virar lista nas linhas de cima: o outro braço não acontece"
+)]
 fn spec_list<'a>(sheet: &'a mut Value, scope: SpecialtyScope, key: &str) -> &'a mut Vec<Value> {
     let g = group(sheet, scope.spec_key());
     let v = g.entry(key.to_owned()).or_insert(Value::Null);

@@ -75,7 +75,7 @@ mod browser {
     }
 
     /// Liga os ouvintes. Rodam enquanto a página viver.
-    pub fn enhance() {
+    pub(super) fn enhance() {
         let (Some(details), Some(fab), Some(panel)) = (
             by_id::<HtmlDetailsElement>("otp"),
             by_id::<HtmlElement>("otp-fab"),
@@ -270,5 +270,5 @@ mod browser {
 
 #[cfg(not(feature = "hydrate"))]
 mod browser {
-    pub fn enhance() {}
+    pub(super) fn enhance() {}
 }

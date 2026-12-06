@@ -7,6 +7,12 @@
 //! `normalize` da fonte e o `massaEscolhida` que ele deixou). O teste para no
 //! primeiro caso diferente. `SHEET_EDITOR_REFERENCE` aponta para uma cópia da
 //! referência, no teste negativo.
+#![allow(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic,
+    reason = "arquivo de teste: a falha do teste é o aviso"
+)]
 
 mod common;
 

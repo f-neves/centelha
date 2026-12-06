@@ -23,12 +23,12 @@ const PIXEL_CHUNKS: &[&[u8; 4]] = &[b"VP8 ", b"VP8L", b"ALPH", b"ANMF", b"IDAT",
 const PNG_SIGNATURE: &[u8; 8] = b"\x89PNG\r\n\x1a\n";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Kind {
+pub(crate) enum Kind {
     Webp,
     Png,
 }
 
-pub fn kind_of(path: &std::path::Path) -> Option<Kind> {
+pub(crate) fn kind_of(path: &std::path::Path) -> Option<Kind> {
     match path.extension()?.to_str()?.to_ascii_lowercase().as_str() {
         "webp" => Some(Kind::Webp),
         "png" => Some(Kind::Png),
@@ -42,6 +42,11 @@ struct Chunk<'a> {
     data: &'a [u8],
 }
 
+/// Os quatro bytes a partir de `at` (quem chama já conferiu o tamanho).
+fn four(bytes: &[u8], at: usize) -> [u8; 4] {
+    [bytes[at], bytes[at + 1], bytes[at + 2], bytes[at + 3]]
+}
+
 fn webp_chunks(bytes: &[u8]) -> Result<Vec<Chunk<'_>>, String> {
     if bytes.len() < 12 || &bytes[0..4] != b"RIFF" || &bytes[8..12] != b"WEBP" {
         return Err("não é um WebP (cabeçalho RIFF/WEBP ausente)".into());
@@ -52,9 +57,8 @@ fn webp_chunks(bytes: &[u8]) -> Result<Vec<Chunk<'_>>, String> {
         if pos + 8 > bytes.len() {
             return Err("WebP truncado no cabeçalho de um bloco".into());
         }
-        let tag: [u8; 4] = bytes[pos..pos + 4].try_into().expect("4 bytes");
-        let size =
-            u32::from_le_bytes(bytes[pos + 4..pos + 8].try_into().expect("4 bytes")) as usize;
+        let tag: [u8; 4] = four(bytes, pos);
+        let size = u32::from_le_bytes(four(bytes, pos + 4)) as usize;
         let start = pos + 8;
         let end = start
             .checked_add(size)
@@ -79,8 +83,8 @@ fn png_chunks(bytes: &[u8]) -> Result<Vec<Chunk<'_>>, String> {
         if pos + 12 > bytes.len() {
             return Err("PNG truncado no cabeçalho de um bloco".into());
         }
-        let size = u32::from_be_bytes(bytes[pos..pos + 4].try_into().expect("4 bytes")) as usize;
-        let tag: [u8; 4] = bytes[pos + 4..pos + 8].try_into().expect("4 bytes");
+        let size = u32::from_be_bytes(four(bytes, pos)) as usize;
+        let tag: [u8; 4] = four(bytes, pos + 4);
         let start = pos + 8;
         let end = start
             .checked_add(size)
@@ -111,7 +115,7 @@ fn keep_list(kind: Kind) -> &'static [&'static [u8; 4]] {
 
 /// Devolve a imagem sem os blocos de metadado. Os blocos mantidos saem com
 /// os mesmos bytes, na mesma ordem.
-pub fn strip(kind: Kind, bytes: &[u8]) -> Result<Vec<u8>, String> {
+pub(crate) fn strip(kind: Kind, bytes: &[u8]) -> Result<Vec<u8>, String> {
     let keep = keep_list(kind);
     let chunks = chunks_of(kind, bytes)?;
     let mut out = Vec::with_capacity(bytes.len());
@@ -140,9 +144,8 @@ pub fn strip(kind: Kind, bytes: &[u8]) -> Result<Vec<u8>, String> {
             let mut pos = 8;
             // Copia cada bloco mantido do original, com o CRC original.
             while pos < bytes.len() {
-                let size =
-                    u32::from_be_bytes(bytes[pos..pos + 4].try_into().expect("4 bytes")) as usize;
-                let tag: [u8; 4] = bytes[pos + 4..pos + 8].try_into().expect("4 bytes");
+                let size = u32::from_be_bytes(four(bytes, pos)) as usize;
+                let tag: [u8; 4] = four(bytes, pos + 4);
                 let end = pos + 12 + size;
                 if keep.contains(&&tag) {
                     out.extend_from_slice(&bytes[pos..end]);
@@ -156,7 +159,7 @@ pub fn strip(kind: Kind, bytes: &[u8]) -> Result<Vec<u8>, String> {
 
 /// Confere que a imagem só tem blocos permitidos e devolve o conteúdo dos
 /// blocos que não são pixel, para a varredura de texto.
-pub fn non_pixel_bytes(kind: Kind, bytes: &[u8]) -> Result<Vec<u8>, String> {
+pub(crate) fn non_pixel_bytes(kind: Kind, bytes: &[u8]) -> Result<Vec<u8>, String> {
     let keep = keep_list(kind);
     let mut out = Vec::new();
     for c in chunks_of(kind, bytes)? {

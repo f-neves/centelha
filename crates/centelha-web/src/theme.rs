@@ -103,12 +103,12 @@ mod browser {
     }
 
     /// O tema que está em `<html data-theme>`.
-    pub fn applied_theme() -> Option<Theme> {
+    pub(super) fn applied_theme() -> Option<Theme> {
         Theme::from_key(&root()?.dataset().get("theme")?)
     }
 
     /// Aplica o tema e grava a escolha (sem `localStorage`, só aplica).
-    pub fn apply_theme(theme: Theme) {
+    pub(super) fn apply_theme(theme: Theme) {
         if let Some(root) = root() {
             let _ = root.dataset().set("theme", theme.key());
         }
@@ -120,7 +120,7 @@ mod browser {
     /// Marca no documento que as ilhas hidrataram: `<html data-islands>` e a
     /// marca de desempenho `island-hydrated` (as provas e a medida de abertura
     /// leem as duas).
-    pub fn mark_hydrated() {
+    pub(super) fn mark_hydrated() {
         if let Some(root) = root() {
             let _ = root.dataset().set("islands", "hydrated");
         }
@@ -134,13 +134,13 @@ mod browser {
 mod browser {
     use super::Theme;
 
-    pub fn applied_theme() -> Option<Theme> {
+    pub(super) fn applied_theme() -> Option<Theme> {
         None
     }
 
-    pub fn apply_theme(_theme: Theme) {}
+    pub(super) fn apply_theme(_theme: Theme) {}
 
-    pub fn mark_hydrated() {}
+    pub(super) fn mark_hydrated() {}
 }
 
 #[cfg(test)]

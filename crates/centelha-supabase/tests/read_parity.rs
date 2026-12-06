@@ -2,6 +2,12 @@
 //! (tests/parity/postgrest-read.json, de tools/parity/postgrest-read.mjs): o
 //! método, a URL (as colunas, os filtros, a ordem e o limite), os cabeçalhos
 //! (`Accept` só no `single`) e o corpo de cada leitura e de cada função. Sem rede.
+#![allow(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic,
+    reason = "arquivo de teste: a falha do teste é o aviso"
+)]
 
 use std::cell::RefCell;
 use std::future::Future;

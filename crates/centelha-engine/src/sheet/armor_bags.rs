@@ -13,6 +13,10 @@ use super::numbers::stack_armor;
 use super::value::{is_str, num, strict_eq, truthy};
 use crate::js;
 
+#[expect(
+    clippy::unreachable,
+    reason = "o valor acabou de virar objeto na linha de cima: o outro braço não acontece"
+)]
 fn obj(v: &mut Value) -> &mut Map<String, Value> {
     if !v.is_object() {
         *v = Value::Object(Map::new());

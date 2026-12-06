@@ -160,7 +160,9 @@ pub fn derived_preview(tables: &CardTables, source: &Value) -> Result<Value, Edi
     let derived = derive(tables.creature_tables(), &creature);
     let card = bestiary_card(tables, &copy).map_err(|e| EditorError::Invalid(format!("{e:?}")))?;
     let mut out = derived_to_source_json(&derived);
-    let o = out.as_object_mut().expect("o derivado é um objeto");
+    let o = out
+        .as_object_mut()
+        .ok_or_else(|| EditorError::Invalid("o derivado não é um objeto".into()))?;
     o.insert("defesa".into(), card["combate"]["defesa"].clone());
     o.insert(
         "vontade".into(),

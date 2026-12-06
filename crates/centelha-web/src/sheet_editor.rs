@@ -900,7 +900,7 @@ mod browser {
         out
     }
 
-    pub fn start() {
+    pub(super) fn start() {
         let Some(window) = web_sys::window() else {
             return;
         };
@@ -1176,5 +1176,5 @@ mod browser {
 
 #[cfg(not(feature = "hydrate"))]
 mod browser {
-    pub fn start() {}
+    pub(super) fn start() {}
 }

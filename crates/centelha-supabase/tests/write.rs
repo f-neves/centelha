@@ -2,6 +2,12 @@
 //! (`tests/fixtures/gravar-*.json`, feitas à mão com uuids inventados) e contra a
 //! referência `tests/parity/character-write.json` (os corpos que o site atual
 //! manda, escritos pelo TypeScript). Sem rede.
+#![allow(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic,
+    reason = "arquivo de teste: a falha do teste é o aviso"
+)]
 
 use std::cell::RefCell;
 use std::future::Future;

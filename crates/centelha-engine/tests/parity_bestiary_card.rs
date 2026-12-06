@@ -8,6 +8,12 @@
 //! - As três contas que o card faz na hora (a linha de PV na zona, o pool com a
 //!   penalidade e a Aparência do card) contra `tests/parity/bestiary-card.json`,
 //!   de `tools/parity/bestiary.mjs`.
+#![allow(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic,
+    reason = "arquivo de teste: a falha do teste é o aviso"
+)]
 
 mod common;
 

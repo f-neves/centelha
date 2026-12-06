@@ -3,6 +3,12 @@
 //! o método, a URL (a consulta na ordem das chamadas), os cabeçalhos e o corpo de
 //! cada `insert`, `upsert`, `update` e `delete`, e o que cada resposta vira
 //! (`data`, `count`, `status`, `error`). Sem rede.
+#![allow(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic,
+    reason = "arquivo de teste: a falha do teste é o aviso"
+)]
 
 use std::cell::RefCell;
 use std::collections::VecDeque;

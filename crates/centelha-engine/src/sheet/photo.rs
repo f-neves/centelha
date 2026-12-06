@@ -67,6 +67,10 @@ fn piece_mut<'a>(sheet: &'a mut Value, key: &str) -> Option<&'a mut Value> {
         .find(|p| is_str(p.get("uid"), uid))
 }
 
+#[expect(
+    clippy::unreachable,
+    reason = "o valor acabou de virar objeto na linha de cima: o outro braço não acontece"
+)]
 fn object(v: &mut Value) -> &mut Map<String, Value> {
     if !v.is_object() {
         *v = Value::Object(Map::new());

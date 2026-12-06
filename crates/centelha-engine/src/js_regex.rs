@@ -102,6 +102,10 @@ struct Parser<'a> {
 }
 
 impl Parser<'_> {
+    #[expect(
+        clippy::panic,
+        reason = "as expressões vêm do código do motor, não de quem usa o site: uma que o leitor não aceita é erro de programação, pego nos testes"
+    )]
     fn fail(&self, why: &str) -> ! {
         panic!("expressão regular não aceita ({why}): /{}/", self.text)
     }
@@ -124,10 +128,9 @@ impl Parser<'_> {
         while self.eat('|') {
             branches.push(self.seq());
         }
-        if branches.len() == 1 {
-            branches.pop().unwrap()
-        } else {
-            Node::Alt(branches)
+        match <[Node; 1]>::try_from(branches) {
+            Ok([only]) => only,
+            Err(branches) => Node::Alt(branches),
         }
     }
 

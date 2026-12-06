@@ -3,6 +3,12 @@
 //! verdade na referência, com o Mulberry32 de uma semente por caso, e o Rust
 //! rola com a mesma semente. Confere o pool, a linha "Pool:", os números dos
 //! campos, a Especialidade (e o empate), o campo Bônus, o Alvo e as Margens.
+#![allow(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic,
+    reason = "arquivo de teste: a falha do teste é o aviso"
+)]
 
 mod common;
 

@@ -1,5 +1,11 @@
 //! As criaturas de content/ se leem sem erro, e os ids batem com a lista
 //! gravada pelo gerador de referências (tests/parity/bestiary-ids.json).
+#![allow(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic,
+    reason = "arquivo de teste: a falha do teste é o aviso"
+)]
 
 use std::path::{Path, PathBuf};
 

@@ -977,7 +977,10 @@ impl SourceContract {
         }
         let mark = || Value::from("(falta)");
         let mut copy = c.clone();
-        let map = copy.as_object_mut().expect("objeto");
+        // Já conferido acima (`c.is_object()`); o caminho do `else` é o mesmo de lá.
+        let Some(map) = copy.as_object_mut() else {
+            return self.validate_source(c);
+        };
         if gaps.contains(&"fisiologia") {
             let mut f = Map::new();
             for k in ["respiracao", "mente", "tracos"] {

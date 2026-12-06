@@ -5,6 +5,12 @@
 //! mesma ordem), sobre as fontes de `content/` e sobre fontes mudadas (uma
 //! recusa por regra, os poderes em combinações e mudanças sorteadas); mais o
 //! rascunho (`validarRascunho`) e o `paraJson`.
+#![allow(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic,
+    reason = "arquivo de teste: a falha do teste é o aviso"
+)]
 
 mod common;
 

@@ -7,3 +7,10 @@ disallowed-methods = [
     { path = "serde_json::map::OccupiedEntry::remove", reason = "muda a ordem das chaves; use shift_remove" },
     { path = "serde_json::map::OccupiedEntry::remove_entry", reason = "muda a ordem das chaves; use shift_remove_entry" },
 ]
+
+# Em teste, unwrap, expect, panic e índice direto seguem livres (as lints de
+# falha explícita valem só para o código que vai para o site e o app).
+allow-unwrap-in-tests = true
+allow-expect-in-tests = true
+allow-panic-in-tests = true
+allow-indexing-slicing-in-tests = true
