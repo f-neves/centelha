@@ -41,6 +41,10 @@ import { join, resolve } from 'node:path';
 import { detectBase, launch, listPages, serve } from './cdp.mjs';
 import { READ_MODAL as TRAIT_READ_MODAL, PREPARE as TRAIT_PREPARE, clickName as traitClickName, NAME_NOMEADO as TRAIT_NAME_NOMEADO } from './sheet-trait-modal.mjs';
 
+// Os cliques que não chegaram ao alvo, por aba (`click`): entram no relatório
+// da página só se ela reprovar, junto com o problema que causaram.
+const clickNotes = new WeakMap();
+
 const dist = resolve(process.argv[2] ?? 'dist');
 const base = detectBase(dist);
 // `PAGES` (caminhos separados por vírgula) limita a prova a essas páginas.
@@ -293,6 +297,7 @@ async function runPage(contextId, { rel, part }) {
   }
   // 5. Console limpo.
   const problems = [...ctx.problems, ...ctx.messages];
+  if (problems.length) for (const p of ctx.opened) for (const n of clickNotes.get(p) ?? []) problems.push(`(diagnóstico) ${n}`);
   // O tempo da página e, na ficha, o de cada conferência (em segundos).
   const took = `em ${((Date.now() - pageStarted) / 1000).toFixed(1)} s`
     + (ctx.times.length ? `; ${ctx.times.join(', ')}` : '');
@@ -522,8 +527,22 @@ async function click(page, selector) {
     await new Promise((ok) => setTimeout(ok, 350));
     rect = (await stableCenter(page, selector)) ?? rect;
   }
+  // Para o relatório, se a página reprovar: os eventos que o aperto gerou e
+  // onde caíram. Só observa (os ouvintes saem logo depois).
+  await page.eval(`(() => { const sel = ${JSON.stringify(selector)}; const log = window.__p2click = []; const t0 = performance.now();
+    const f = (e) => { const el = document.querySelector(sel); log.push([Math.round(performance.now() - t0), e.type, !!el && (el === e.target || el.contains(e.target)), e.target && e.target.tagName ? e.target.tagName + '.' + (e.target.className || '') : String(e.target)]); };
+    for (const k of ['pointerdown', 'mousedown', 'mouseup', 'click']) addEventListener(k, f, true);
+    window.__p2clickOff = () => { for (const k of ['pointerdown', 'mousedown', 'mouseup', 'click']) removeEventListener(k, f, true); };
+    return true; })()`).catch(() => {});
   for (const type of ['mousePressed', 'mouseReleased']) {
     await page.send('Input.dispatchMouseEvent', { type, x: rect.x, y: rect.y, button: 'left', clickCount: 1 });
+  }
+  const trace = await page.eval('(() => { window.__p2clickOff?.(); return window.__p2click ?? null; })()').catch(() => null);
+  const landed = trace && trace.some((e) => e[1] === 'click' && e[2]);
+  if (!landed) {
+    const notes = clickNotes.get(page) ?? [];
+    notes.push(`o clique em ${selector} (${Math.round(rect.x)}, ${Math.round(rect.y)}) não chegou como click no alvo: ${JSON.stringify(trace)}`);
+    clickNotes.set(page, notes);
   }
   return true;
 }
