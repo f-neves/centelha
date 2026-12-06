@@ -1619,6 +1619,12 @@ async function checkSheetArsenal(page, read) {
   for (let i = 1; i <= 12; i++) { await mouse('mouseMoved', from.x + (to.x - from.x) * i / 12, from.y + (to.y - from.y) * i / 12); await sleep(30); }
   await sleep(250);
   await mouse('mouseMoved', to.x - 2, to.y);
+  // A vaga muda num quadro de animação, com a troca animada (FLIP) dos cards:
+  // com a máquina ocupada, 100 ms fixos podiam soltar antes do quadro, e a
+  // espada ficava onde estava (no CI, o ajuste de baixo achava o escudo, sem
+  // Acerto). Solta quando a espada já está na vaga, até 3 s; o critério de
+  // baixo continua o mesmo.
+  await page.waitFor(`[...document.querySelectorAll('#eq-arsenal .eq-peca .eq-peca-nome')].map((e) => e.textContent).indexOf('Espada Longa') === ${n0}`, 3000).catch(() => {});
   await sleep(100);
   await mouse('mouseReleased', to.x - 2, to.y);
   // O fantasma sai por um temporizador do pouso (a animação e um setTimeout),
@@ -1633,6 +1639,11 @@ async function checkSheetArsenal(page, read) {
   await click(page, `${card} [data-eqm-tog]`);
   const opened = await page.eval(`[!document.querySelector('${card} .eq-mod').hidden, document.querySelector('${card} [data-eqm-tog]').getAttribute('aria-expanded')]`);
   const acc = `${card} input[data-eqm$=":acerto"]`;
+  // sem o campo (a peça não é a espada), a conferência para com a ordem lida
+  if (!(await page.eval(`!!document.querySelector('${acc}')`))) {
+    problems.push(`ficha, o ajuste da espada: sem o campo de Acerto no card ${n0 + 1}, ${JSON.stringify(await cards())}`);
+    return problems;
+  }
   await page.eval(`(() => { const i = document.querySelector('${acc}'); i.focus(); i.select(); return true; })()`);
   await page.send('Input.insertText', { text: '3' });
   await sleep(50);
