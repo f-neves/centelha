@@ -993,9 +993,9 @@ fn run_arsenal(ctx: &Ctx, inputs: &Value, name: &str, a: &[Value], want: &Value)
             None => Value::Null,
         },
         "papelDaPeca" => json!(match piece_role(&sheet(0), text(1)) {
-            centelha_engine::sheet::HandRole::None => "nada",
-            centelha_engine::sheet::HandRole::Main => "habil",
-            centelha_engine::sheet::HandRole::Off => "inabil",
+            HandRole::None => "nada",
+            HandRole::Main => "habil",
+            HandRole::Off => "inabil",
         }),
         "it2H" => {
             let p = piece(&sheet(0), text(1));
@@ -1066,9 +1066,9 @@ fn run_arsenal(ctx: &Ctx, inputs: &Value, name: &str, a: &[Value], want: &Value)
             sheet(0),
             |s| {
                 let role = match text(2) {
-                    "habil" => centelha_engine::sheet::HandRole::Main,
-                    "inabil" => centelha_engine::sheet::HandRole::Off,
-                    _ => centelha_engine::sheet::HandRole::None,
+                    "habil" => HandRole::Main,
+                    "inabil" => HandRole::Off,
+                    _ => HandRole::None,
                 };
                 cat.mark_hand_use(s, text(1), role);
             },
@@ -1154,7 +1154,7 @@ fn run_arsenal(ctx: &Ctx, inputs: &Value, name: &str, a: &[Value], want: &Value)
 }
 
 /// Todos os campos editáveis (a arma, os da D-259, o escudo e a armadura).
-fn all_fields() -> Vec<centelha_engine::sheet::EditField> {
+fn all_fields() -> Vec<EditField> {
     use centelha_engine::sheet::{
         ARMOR_EDIT_FIELDS, SHIELD_EDIT_FIELDS, WEAPON_EDIT_FIELDS, WEAPON_MORE_FIELDS,
     };

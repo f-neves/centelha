@@ -459,3 +459,30 @@ Os campos `nome`, `palavras`, `grupos` e `rotulos` ficam como no arquivo, por pa
 | contagem | `Count` | uma linha, nenhuma ou uma | `single`, `maybe_single` |
 
 Os nomes de tabela e coluna (`personagens`, `mesa_membros` e os outros) ficam como no banco.
+
+## Entrar por link (acréscimo de 03/12, tarefa 043 do Backend)
+
+| Português | Inglês | Português | Inglês |
+|---|---|---|---|
+| link de entrada | `login_link` (`send_login_link`) | erro de autenticação | `AuthError`, `AuthErrorKind` |
+| problema do link | `LoginLinkProblem` | endereço recusado | `AddressRefused` |
+| cedo demais (esperar) | `TooSoon` | limite do projeto | `ProjectLimit` |
+| conta que não existe | `UnknownAccount` | | |
+
+Os códigos do servidor (`over_email_send_rate_limit`, `otp_disabled` e afins) ficam como ele os manda.
+
+## Índice e marcação das referências (acréscimo de 05/12, tarefa 020 do Frontend)
+
+| Português | Inglês | Português | Inglês |
+|---|---|---|---|
+| item do índice de referências | `RefTarget` | detalhe do diálogo (descrição e níveis) | `Detail` |
+| o que o índice lê | `Sources` | marcação das referências | `Refs`, `Mark`, `Marked` |
+| caminho por onde o cartão acha o item | `via` (`ref`, `hash`, `path`) | auto-link | `autolink` |
+
+## Ficha, fatia 2 (acréscimo de 05/12, tarefa 022 do Frontend)
+
+| Português | Inglês | Português | Inglês |
+|---|---|---|---|
+| bolinha, régua de bolinhas | `dot`, `dots` (`dots_html`, `refresh_dots`) | Derivados da ficha (a tela) | `render_derived`, `apply_deriv_col` |
+| faísca (o desenho; não é a Centelha, nível de poder) | `spark_svg` (módulo `spark`) | fecha no clique do fundo (`fecharNoFundo`) | `close_on_backdrop` |
+| nome dos pacotes do WebAssembly | `pkg_names` (`PKG_NAME`, `SHEET_PKG_NAME`) | | |

@@ -17,6 +17,11 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
+    inputs:
+      economia:
+        description: "Simular o modo economia (CI_ECONOMIA=1): a conferência no mesmo job da publicação"
+        type: boolean
+        default: false
 
 # Permissões por job: montar só lê o repositório; publicar escreve no Pages.
 permissions: {}
@@ -93,6 +98,9 @@ jobs:
     permissions:
       pages: write
       id-token: write
+      # Para a conferência, quando ela roda aqui (modo economia).
+      contents: read
+      actions: read
     environment:
       name: github-pages
       url: ${{ steps.deploy.outputs.page_url }}
@@ -103,6 +111,41 @@ jobs:
         id: deploy
         uses: actions/deploy-pages@v5.0.1
 
+      # Modo economia (docs/ci-economia.md): a mesma conferência do job
+      # "Conferir a prévia", aqui, sem um job a mais (cada job arredonda para
+      # cima ao minuto).
+      - name: Baixar o repositório (conferência)
+        if: vars.CI_ECONOMIA == '1' || inputs.economia
+        uses: actions/checkout@v7.0.1
+
+      - name: Node (conferência)
+        if: vars.CI_ECONOMIA == '1' || inputs.economia
+        uses: actions/setup-node@v7.1.0
+        with:
+          node-version: 24
+
+      - name: Baixar e abrir o artefato publicado
+        if: vars.CI_ECONOMIA == '1' || inputs.economia
+        uses: actions/download-artifact@v8.0.2
+        with:
+          name: github-pages
+          path: artefato
+
+      - name: Cada arquivo no ar
+        if: vars.CI_ECONOMIA == '1' || inputs.economia
+        env:
+          URL: ${{ steps.deploy.outputs.page_url }}
+        run: |
+          mkdir publicado
+          tar -xf artefato/artifact.tar -C publicado
+          node tools/ci/previa.mjs publicado "$URL" --espera 300
+
+      - name: A busca no ar
+        if: vars.CI_ECONOMIA == '1' || inputs.economia
+        env:
+          URL: ${{ steps.deploy.outputs.page_url }}
+        run: node tools/ci/busca.mjs --url "$URL"
+
   # A prévia no ar: cada arquivo do artefato publicado responde 200 com o mesmo
   # SHA-256 (o Pages pode levar alguns segundos: o script tenta de novo, com
   # limite), o WebAssembly com o tipo certo, o 404 com a página do site, e a
@@ -110,6 +153,8 @@ jobs:
   conferir:
     name: Conferir a prévia
     needs: publicar
+    # No modo economia a conferência roda no job "Publicar".
+    if: ${{ !(vars.CI_ECONOMIA == '1' || inputs.economia) }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
