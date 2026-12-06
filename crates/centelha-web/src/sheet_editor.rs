@@ -31,6 +31,7 @@ mod browser {
     use std::fmt::Write as _;
     mod armor;
     mod arsenal;
+    mod marks;
     mod photo;
     mod strength;
     mod tabs;
@@ -472,12 +473,18 @@ mod browser {
                 e.set_text_content(Some(&num(rem)));
                 e.set_class_name(if rem < 0.0 { "rem neg" } else { "rem ok" });
             }
+            let refs = self.root_refs("xpBreak");
             let mut text = format!(
-                "Atrib {} \u{b7} Habilidades {} \u{b7} Virtudes {} \u{b7} Vontade {} \u{b7} Aparência {}",
+                "{} {} \u{b7} {} {} \u{b7} {} {} \u{b7} {} {} \u{b7} {} {}",
+                refs.link("Atrib"),
                 num(x.attributes),
+                refs.link("Habilidades"),
                 num(x.skills + x.specialties),
+                refs.link("Virtudes"),
                 num(x.virtues),
+                refs.link("Vontade"),
                 num(x.willpower),
+                refs.link("Aparência"),
                 num(x.appearance)
             );
             for (label, v) in [
@@ -490,7 +497,7 @@ mod browser {
                 ("Raça", x.ancestry),
             ] {
                 if v != 0.0 {
-                    let _ = write!(text, " \u{b7} {label} {}", num(v));
+                    let _ = write!(text, " \u{b7} {} {}", refs.link(label), num(v));
                 }
             }
             if let Some(e) = self.el("xpBreak") {
@@ -642,6 +649,7 @@ mod browser {
         /// Atributo com as bolinhas de 1 a 7 e o botão de rolar.
         fn render_attrs(&self) {
             let sheet = self.sheet.borrow();
+            let refs = self.root_refs("attrs");
             let html = [("fisico", "Físicos"), ("social", "Sociais"), ("mental", "Mentais")]
                 .iter()
                 .fold(String::new(), |mut out, (group, title)| {
@@ -656,7 +664,7 @@ mod browser {
                                 a.id
                             );
                             trow(
-                                &a.name,
+                                &refs.link(&a.name),
                                 &(self.dots_html(&sheet, "attr", &a.id, 7) + &roll),
                             )
                         })
@@ -686,17 +694,24 @@ mod browser {
         /// `renderPower`: a Centelha, as Virtudes, a Vontade e a Aparência.
         fn render_power(&self) {
             let sheet = self.sheet.borrow();
+            let refs = self.root_refs("power");
             let mut h = trow(
-                "<b>Centelha</b> <small>(0\u{2013}6)</small>",
+                &format!(
+                    "<b>{}</b> <small>(0\u{2013}6)</small>",
+                    refs.link("Centelha")
+                ),
                 &self.dots_html(&sheet, "centelha", "centelha", 6),
             );
             h.push_str("<h3>Virtudes</h3>");
             for v in &self.lists.virtues {
-                h.push_str(&trow(&v.name, &self.dots_html(&sheet, "virtue", &v.id, 6)));
+                h.push_str(&trow(
+                    &refs.link(&v.name),
+                    &self.dots_html(&sheet, "virtue", &v.id, 6),
+                ));
             }
             h.push_str("<h3>Força de Vontade <small>(0\u{2013}12 \u{b7} piso 0 \u{b7} \u{d7}2)</small></h3>");
             h.push_str(&trow(
-                "Vontade",
+                &refs.link("Vontade"),
                 &self.dots_html(&sheet, "willpower", "willpower", 12),
             ));
             h.push_str(
@@ -704,7 +719,8 @@ mod browser {
             );
             h.push_str(&trow(
                 &format!(
-                    "Aparência <span class=\"apmod\" title=\"Bônus/Penalidade na jogada social alinhada\">{}</span>",
+                    "{} <span class=\"apmod\" title=\"Bônus/Penalidade na jogada social alinhada\">{}</span>",
+                    refs.link("Aparência"),
                     self.appearance_text(&sheet)
                 ),
                 &self.dots_html(&sheet, "aparencia", "aparencia", 12),
@@ -752,6 +768,7 @@ mod browser {
         /// alfabética, com as bolinhas de 0 a 6 e o ✦.
         fn render_skills(&self) {
             let sheet = self.sheet.borrow();
+            let refs = self.root_refs("skills");
             let mut html = String::new();
             for (group, title) in [
                 ("combate", "Combate"),
@@ -774,7 +791,7 @@ mod browser {
                     .iter()
                     .map(|s| {
                         trow(
-                            &s.name,
+                            &refs.link(&s.name),
                             &(self.dots_html(&sheet, "skill", &s.id, 6)
                                 + &self.spec_btn(&sheet, SpecialtyScope::Primary, &s.id)),
                         )
@@ -791,6 +808,7 @@ mod browser {
         /// livres no fim, com o nome num campo de texto.
         fn render_secondary(&self) {
             let sheet = self.sheet.borrow();
+            let refs = self.root_refs("secondary");
             let mut html = String::new();
             let row = |key: &str, name: &str| {
                 trow(
@@ -818,7 +836,10 @@ mod browser {
                     continue;
                 }
                 sort_pt(&mut list);
-                let rows: Vec<String> = list.iter().map(|s| row(&s.id, &s.name)).collect();
+                let rows: Vec<String> = list
+                    .iter()
+                    .map(|s| row(&s.id, &refs.link(&s.name)))
+                    .collect();
                 html.push_str(&group_html(title, &rows));
             }
             let free: Vec<String> = FREE_SECONDARY
