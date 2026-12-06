@@ -181,6 +181,7 @@ pub fn sign_in_with_otp_request(
         url,
         headers: auth_headers(config, config.anon_key(), true),
         body: Some(js_json(&body)),
+        bytes: None,
     }
 }
 

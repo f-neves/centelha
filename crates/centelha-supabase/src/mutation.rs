@@ -269,6 +269,7 @@ impl Mutation {
             url,
             headers,
             body: self.body.as_ref().map(js_json),
+            bytes: None,
         }
     }
 
