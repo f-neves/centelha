@@ -1,0 +1,23 @@
+# 0008 · Lints do workspace: mais rígidos, em etapas, sem tocar na paridade
+
+Data: 05/12/2026. Estado: aceita.
+
+## Contexto
+Até aqui o workspace tinha `unsafe_code = "forbid"` e `clippy::all` em aviso, com o CI tratando aviso como erro. O autor mandou como referência uma configuração mais rígida: todo o `clippy::pedantic` em erro, `nursery` em aviso, e as falhas sempre explícitas (sem `unwrap`, `expect`, `panic`, indexação direta nem aritmética que possa estourar fora de teste). A medida da tarefa 044 da Infraestrutura (alvo nativo, fora de teste) deu: `pedantic` 322, `nursery` 697, `arithmetic_side_effects` 344, `indexing_slicing` 259, `unreachable_pub` 64, e as de falha explícita de 1 a 13 cada. A maior parte do peso das quatro maiores (de 71% a 87%) está no `centelha-engine` e no `centelha-web`, boa parte em código de conta.
+
+O motor é um port com paridade obrigatória contra o TypeScript (R7). Trocar `+` por `checked_*` ou `saturating_*`, um `as` por outra conversão, ou `a * b + c` por `mul_add` pode mudar o resultado em borda, e a referência de paridade não se edita para passar.
+
+## Decisão
+1. **Etapas, cada uma numa tarefa, com o CI verde e a paridade igual no fim:**
+   - etapa 1 (PR 120): `unused_qualifications`, `unused_import_braces`, `trivial_casts`, `trivial_numeric_casts`, `missing_debug_implementations`, `clippy::todo`, `clippy::unimplemented`, e o `rustdoc` (`broken_intra_doc_links` em erro, `private_intra_doc_links` em aviso, `cargo doc` com `-D warnings` no CI);
+   - etapa 2: `unwrap_used`, `expect_used`, `panic`, `unreachable` em erro, liberados em teste pelo `clippy.toml`; `unreachable_pub` e `single_use_lifetimes`;
+   - etapa 3: `clippy::pedantic`, crate por crate (primeiro `centelha-supabase` e `centelha-data`), com `module_name_repetitions`, `missing_errors_doc`, `must_use_candidate` e `return_self_not_must_use` liberados;
+   - etapa 4: `indexing_slicing` e `arithmetic_side_effects`, caso a caso, com a paridade como prova de cada troca.
+2. **Exceção no ponto, com motivo.** Quando a regra não cabe (um invariante de verdade, uma exigência do Leptos), `#[expect(lint, reason = "...")]` no item, com o porquê em português. Nada de `allow` amplo por módulo ou por crate. A única exceção é o código que só roda em teste e não vai ao site nem ao app: os arquivos de teste de integração (`tests/`) e os exemplos (`examples/`) levam no topo um `#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic, reason = "...")]`, porque o `allow-*-in-tests` do `clippy.toml` só cobre as funções `#[test]` e os módulos `#[cfg(test)]`, não as funções de apoio desses arquivos.
+3. **O que não entra nunca no motor:** `clippy::suboptimal_flops` (o `mul_add` arredonda uma vez só e o JavaScript arredonda duas; a conta muda) e qualquer troca de conversão numérica (`cast_*`) que a paridade não confirme. O `nursery` entra só lint por lint, as mecânicas (`use_self`, `missing_const_for_fn`), nunca o grupo inteiro.
+4. **Comportamento observável não muda por lint.** Um `panic` que hoje nunca dispara pode virar erro tipado; uma saída que hoje sai não muda. Assinatura pública listada no `CONTRACTS.md` só muda com o contrato junto.
+
+## Consequências
+- Cada etapa custa uma tarefa e um PR; as etapas 3 e 4 podem levar várias.
+- Código novo nasce já dentro das etapas ligadas.
+- A configuração de referência fica fora do repositório; esta ADR guarda o que foi decidido dela.
