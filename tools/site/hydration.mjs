@@ -949,9 +949,15 @@ async function checkShapesScroll(page, title, until) {
   return problems;
 }
 
-/** Recarrega e espera a página nova hidratar (e não a velha, ainda na tela). */
+/**
+ * Recarrega e espera a página nova hidratar (e não a velha, ainda na tela).
+ * Antes, volta ao topo: o navegador restaura a rolagem de antes do recarregar
+ * depois do load, e no build de depuração essa rolagem chegava no meio da
+ * conferência seguinte (o clique e o hover iam para um ponto que já tinha
+ * saído do lugar). Restaurar o topo não rola nada.
+ */
 async function reloadAndWait(page) {
-  await page.eval('(() => { window.__old = true; location.reload(); return true; })()');
+  await page.eval('(() => { window.scrollTo(0, 0); window.__old = true; location.reload(); return true; })()');
   const ready = "!window.__old && document.readyState === 'complete' && document.documentElement.dataset.islands === 'hydrated'";
   for (let i = 0; i < 300; i++) {
     // No meio da troca de documento, a avaliação pode falhar: tenta de novo.
