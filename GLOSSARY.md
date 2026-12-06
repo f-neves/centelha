@@ -506,3 +506,11 @@ Os códigos do servidor (`over_email_send_rate_limit`, `otp_disabled` e afins) f
 | texto do erro do fluxo | `flow_error_text` | | |
 
 Os nomes seguem as palavras do banco: `sheet` nas funções `*_ficha`, `character` na tabela `personagem_xp` e nas escritas de `personagens`.
+
+## Ficha, fatia 4 (acréscimo de 06/12, tarefa 026 do Frontend)
+
+| Português | Inglês | Português | Inglês |
+|---|---|---|---|
+| grade de Proezas escrita pelo gerador | `techniques_html` | pílula da Técnica | `technique_pill` (`pill_state`, `pill_inner`) |
+| estado das pílulas | `refresh_techniques` | comprar ou devolver pela pílula | `click_technique` |
+| abrir ou recolher a Proeza | `set_path_open` | grupo de Proezas por Atributo (classe do site atual) | `camgrupo` |
