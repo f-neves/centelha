@@ -10,9 +10,9 @@
     },
     {
       "arquivo": "pkg/centelha_ficha_bg.wasm",
-      "base": 500183,
-      "teto": 510187,
-      "motivo": "o WebAssembly da ficha (ADR 0006, item 4), que só a página ficha/ baixa: 500.183 B na fatia 5 da ficha (tarefa 027) mais 2%. A fatia 5 trouxe as Artes e os Efeitos Especiais: +25.687 B sobre os 474.496 B da fatia 4 (5,4%). A leitura do artes.json e do efeitos.json (parse_arts, parse_effects) já estava no pacote desde a fatia 1; o acréscimo é o motor de Artes e Efeitos (sheet::arts, arts_fmt: cartões, parâmetros, molde) e o código da ilha que monta o HTML e o cartão flutuante (+66.354 B sem compressão). A fatia 4 tinha posto +3.524 B (Proezas e Técnicas)"
+      "base": 542461,
+      "teto": 545000,
+      "motivo": "o WebAssembly da ficha (ADR 0006, item 4), que só a página ficha/ baixa: 542.461 B na fatia 7 da ficha (tarefa 029); teto de 545.000 B, folga de 0,5%, combinada na revisão da tarefa. A fatia 7 trouxe o arsenal: +38.311 B sobre os 504.150 B da fatia 6 (7,6%). Entram o motor do arsenal e do ajuste de peça (sheet::arsenal, o write_edit_field e o mark_hand_use do equip, item_options_from_catalog), a ilha que monta os cards, o catálogo de adicionar com filtro, o painel de ajuste e o arrasto com o teclado. As opções do catálogo saem do próprio Catalog (PR 143): pedir ao item_options as listas tipadas punha mais 26.777 B dos desserializadores de armas e escudos. A fatia 6 tinha posto +4.055 B (Antecedentes); a fatia 5, +25.687 B (Artes e Efeitos)"
     }
   ]
 }

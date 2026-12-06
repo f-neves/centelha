@@ -115,7 +115,7 @@ mod browser {
         /// `antecedentes.json`), na ordem do catálogo.
         backgrounds_unique: Vec<Named>,
         backgrounds_named: Vec<Named>,
-        /// O seletor de adicionar ao arsenal (`item_options`): as armas e
+        /// O seletor de adicionar ao arsenal (`item_options_from_catalog`): as armas e
         /// os escudos do catálogo com os números ao lado do nome.
         weapon_options: Vec<centelha_engine::sheet::ItemOption>,
         shield_options: Vec<centelha_engine::sheet::ItemOption>,
@@ -210,11 +210,8 @@ mod browser {
                 })
                 .unwrap_or_default(),
         );
-        let (weapon_options, shield_options) = centelha_engine::sheet::item_options(
-            t.sheet_tables().catalog(),
-            &centelha_data::parse_weapons(&d("ficha-armas")).ok()?,
-            &centelha_data::parse_shields(&d("ficha-escudos")).ok()?,
-        );
+        let (weapon_options, shield_options) =
+            centelha_engine::sheet::item_options_from_catalog(t.sheet_tables().catalog());
         let lists = Lists {
             attributes: named(&attributes),
             virtues: named(&virtues),
