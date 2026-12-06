@@ -544,3 +544,11 @@ Os nomes seguem as palavras do banco: `sheet` nas funções `*_ficha`, `characte
 | URL assinada | `signed_url` (`create_signed_url`, `create_signed_urls`, `expires_in`) | URL pública | `public_url`, `public_url_unchecked` |
 | enviar arquivo | `upload_file`, `FileUpload`, `Uploaded`, `upsert`, `content_type` | remover arquivos | `remove_files` |
 | erro do Storage | `StorageError`, `StorageErrorKind` (`Api`, `Unknown`, `InvalidInput`) | | |
+
+## O cliente do Supabase no site (acréscimo de 06/12, tarefa 047 do Backend)
+
+| Português | Inglês | Português | Inglês |
+|---|---|---|---|
+| armazenamento do navegador (`localStorage`) | `BrowserStorage` | configuração da página (lida dos `<meta>`) | `page_config` |
+| agora, em milissegundos | `now_ms` | configuração quando há as duas variáveis | `Config::from_optional` |
+| os `<meta>` do Supabase no head | `supabase_meta` | variáveis e nomes dos `<meta>` | `SUPABASE_ENV_URL`, `SUPABASE_ENV_ANON`, `SUPABASE_META_URL`, `SUPABASE_META_ANON` |
