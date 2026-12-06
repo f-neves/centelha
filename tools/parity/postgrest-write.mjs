@@ -183,6 +183,7 @@ export async function buildPostgrestWriteCases({ postgrest }) {
     })) add(`fluxo:${n}:${rn}`, { ...c, responses: [r] });
   }
   add('fluxo:sem-argumentos', { rpc: 'f', args: undefined, responses: [empty(204)] });
+  add('fluxo:argumentos-nulos', { rpc: 'f', args: null, responses: [empty(204)] });
   add('fluxo:argumentos-vazios', { rpc: 'f', args: {}, responses: [empty(204)] });
   add('fluxo:argumentos-aninhados', { rpc: 'f', args: { a: 1.0, b: 1e21, c: { d: [1, null, { e: 'x' }] }, f: null }, responses: [ok(200, { x: 1 })] });
   add('fluxo:devolve-texto', { rpc: 'regenerar_codigo', args: { p_mesa: MID }, responses: [ok(200, 'A1B2C3')] });

@@ -158,13 +158,13 @@ impl Mutation {
     }
 
     /// `rpc(nome, args)`: chama uma função do banco com os argumentos (um
-    /// objeto, na ordem em que o site os escreve; sem argumentos vai `{}`). A
+    /// objeto, na ordem em que o site os escreve). Sem argumentos (`None`) vai
+    /// `{}`, como o `args = {}` do `postgrest-js`; `Some(Value::Null)` manda
+    /// `null`, como o `rpc(nome, null)` dele. A
     /// função que devolve `void` responde sem corpo (`data` é `null`); a que
     /// devolve texto, número ou objeto traz o valor em `data`.
     pub fn rpc(name: &str, args: Option<Value>) -> Self {
-        let body = args
-            .filter(|a| !a.is_null())
-            .unwrap_or_else(|| Value::Object(Default::default()));
+        let body = args.unwrap_or_else(|| Value::Object(Default::default()));
         Mutation::new(&format!("rpc/{name}"), Verb::Rpc, Some(body))
     }
 
