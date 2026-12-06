@@ -21,6 +21,12 @@ name = "full_text"
 path = "tests/full_text.rs"
 required-features = ["ssr"]
 
+# O `<head>` com o Supabase só quando as duas variáveis de build chegam.
+[[test]]
+name = "supabase_meta"
+path = "tests/supabase_meta.rs"
+required-features = ["ssr"]
+
 [features]
 # Sem features padrão; `ssr` e `hydrate` nunca juntas. `sheet` é o
 # WebAssembly próprio da ficha (ADR 0006, item 4): as ilhas comuns mais a
@@ -28,11 +34,15 @@ required-features = ["ssr"]
 ssr = ["leptos/ssr", "dep:centelha-data", "dep:centelha-engine", "dep:pulldown-cmark", "dep:sha1", "dep:hydration_context"]
 hydrate = ["leptos/hydrate", "dep:centelha-engine", "dep:wasm-bindgen", "dep:wasm-bindgen-futures", "dep:web-sys", "dep:js-sys"]
 sheet = ["hydrate", "dep:centelha-data"]
+# O cliente do Supabase no navegador (a sessão no `localStorage`, a configuração
+# da página). Sem tela: a primeira ilha que o usar liga a feature no pacote dela.
+supabase = ["hydrate", "dep:centelha-supabase"]
 
 [dependencies]
 leptos = { workspace = true, features = ["islands"] }
 centelha-data = { path = "../centelha-data", optional = true }
 centelha-engine = { path = "../centelha-engine", optional = true }
+centelha-supabase = { path = "../centelha-supabase", optional = true }
 pulldown-cmark = { workspace = true, optional = true }
 sha1 = { workspace = true, optional = true }
 hydration_context = { workspace = true, optional = true }
