@@ -28,11 +28,12 @@ impl Config {
 
     /// A configuração, quando as duas partes chegaram (o site lê as variáveis de
     /// build: sem uma delas, ou com uma em branco, não há cliente). Tira os
-    /// espaços das pontas e exige `http://` ou `https://` no endereço.
+    /// espaços das pontas e exige `https://` no endereço; `http://` só vale para
+    /// `localhost` e `127.0.0.1` (o Supabase local), com porta se houver.
     pub fn from_optional(url: Option<&str>, anon_key: Option<&str>) -> Option<Config> {
         let url = url?.trim();
         let anon_key = anon_key?.trim();
-        let valid_url = url.starts_with("https://") || url.starts_with("http://");
+        let valid_url = url.starts_with("https://") || is_local_http(url);
         (valid_url && !anon_key.is_empty()).then(|| Config::new(url, anon_key))
     }
 
@@ -49,6 +50,21 @@ impl Config {
     pub(crate) fn rest(&self, path: &str) -> String {
         format!("{}/rest/v1/{path}", self.url)
     }
+}
+
+/// `http://localhost` ou `http://127.0.0.1`, com porta e caminho se houver, e sem
+/// usuário no endereço (`http://localhost@outro.invalid` aponta para outro lugar).
+fn is_local_http(url: &str) -> bool {
+    let Some(rest) = url.strip_prefix("http://") else {
+        return false;
+    };
+    let authority = rest.split(['/', '?', '#']).next().unwrap_or_default();
+    let (host, port) = match authority.split_once(':') {
+        Some((host, port)) => (host, Some(port)),
+        None => (authority, None),
+    };
+    let port_ok = port.is_none_or(|p| !p.is_empty() && p.bytes().all(|b| b.is_ascii_digit()));
+    port_ok && (host == "localhost" || host == "127.0.0.1")
 }
 
 impl fmt::Debug for Config {
@@ -107,7 +123,41 @@ mod tests {
         let ok = ok.unwrap();
         assert_eq!(ok.url(), "https://exemplo.invalid");
         assert_eq!(ok.anon_key(), "chave");
-        assert!(Config::from_optional(Some("http://localhost:54321"), Some("k")).is_some());
+        for local in [
+            "http://localhost",
+            "http://localhost:54321",
+            "http://127.0.0.1:54321/",
+            "http://127.0.0.1",
+            "https://localhost:54321",
+        ] {
+            assert!(
+                Config::from_optional(Some(local), Some("k")).is_some(),
+                "{local}"
+            );
+        }
+        // `http://` fora do computador local não vale: a chave e a sessão iriam sem proteção
+        for remote in [
+            "http://exemplo.invalid",
+            "http://abcd.exemplo.invalid:80",
+            "http://localhost.exemplo.invalid",
+            "http://localhost@exemplo.invalid",
+            "http://127.0.0.1@exemplo.invalid",
+            "http://127.0.0.10",
+            "http://127.0.0.1.exemplo.invalid",
+            "http://localhost:",
+            "http://localhost:80a",
+            "http://localhost:80@exemplo.invalid",
+            "http://[::1]:54321",
+            "http://exemplo.invalid/localhost",
+            "http://exemplo.invalid?localhost",
+            "http://exemplo.invalid#localhost",
+            "http://",
+        ] {
+            assert!(
+                Config::from_optional(Some(remote), Some("k")).is_none(),
+                "{remote}"
+            );
+        }
         for (url, key) in [
             (None, Some("k")),
             (Some("https://exemplo.invalid"), None),

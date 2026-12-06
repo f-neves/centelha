@@ -205,6 +205,99 @@ export async function buildPostgrestWriteCases({ postgrest }) {
   for (const [n, c] of Object.entries(mesaFns)) {
     for (const [rn, r] of Object.entries(mesaReplies[n])) add(`mesa:${n}:${rn}`, { ...c, responses: [r] });
   }
+  // as funções e as escritas do Grupo (mesa/grupo.astro; as cinco funções são da migracao-12.sql)
+  const jwtOut = { status: 401, json: { code: 'PGRST301', details: null, hint: null, message: 'JWT expired' } };
+  const down = text(500, '<html>erro</html>');
+  const slotRow = {
+    id: PID, dono_id: UID, mesa_id: MID, nome: 'Kael', conceito: 'Ladino', ficha: {}, vaga: 'Guerreiro', codigo_vaga: 'A1B2C3',
+    status: 'rascunho', atualizado_em: '2026-12-06T12:00:00+00:00',
+  };
+  const groupFns = {
+    // mesa/grupo.astro:571, 612, 457, 464 e 628, 448
+    'criar-vaga': {
+      call: { rpc: 'criar_vaga', args: { p_mesa: MID, p_nome: 'Kael', p_conceito: 'Ladino', p_vaga: 'Guerreiro' } },
+      replies: {
+        'ok': ok(200, slotRow), 'nao-permitido': pg(400, 'P0001', 'nao permitido'), 'sem-codigo': pg(400, 'P0001', 'nao consegui gerar um codigo'),
+        'funcao-nao-existe': pg(404, 'PGRST202', 'Could not find the function public.criar_vaga(p_conceito, p_mesa, p_nome, p_vaga) in the schema cache'),
+        'corpo-lista': ok(200, [slotRow]), 'jwt-vencido': jwtOut, 'servidor-500': down, 'rede': { network: true },
+      },
+    },
+    'criar-vaga-vazia': {
+      call: { rpc: 'criar_vaga', args: { p_mesa: MID, p_nome: '', p_conceito: '', p_vaga: 'Vaga' } },
+      replies: { 'ok': ok(200, { ...slotRow, nome: 'Ficha sem nome', conceito: '', vaga: 'Vaga' }) },
+    },
+    'atribuir-ficha': {
+      call: { rpc: 'atribuir_ficha', args: { p_id: PID, p_user: UID } },
+      replies: {
+        'ok-sem-corpo': empty(204), 'ok-null': text(200, 'null'), 'nao-permitido': pg(400, 'P0001', 'nao permitido'),
+        'fora-da-mesa': pg(400, 'P0001', 'essa pessoa nao esta na mesa'), 'id-invalido': pg(400, '22P02', 'invalid input syntax for type uuid: "x"'),
+        'jwt-vencido': jwtOut, 'servidor-500': down, 'rede': { network: true },
+      },
+    },
+    'liberar-ficha': {
+      call: { rpc: 'liberar_ficha', args: { p_id: PID, p_vaga: 'Vaga' } },
+      replies: {
+        'ok': ok(200, 'D4E5F6'), 'nao-permitido': pg(400, 'P0001', 'nao permitido'), 'corpo-objeto': ok(200, { a: 1 }),
+        'jwt-vencido': jwtOut, 'servidor-500': down, 'rede': { network: true },
+      },
+    },
+    'liberar-ficha-com-rotulo': {
+      call: { rpc: 'liberar_ficha', args: { p_id: PID, p_vaga: 'Arqueira de Ç"\\\n' } },
+      replies: { 'ok': ok(200, 'D4E5F6') },
+    },
+    'reivindicar-ficha': {
+      call: { rpc: 'reivindicar_ficha', args: { p_codigo: 'A1B2C3' } },
+      replies: {
+        'ok': ok(200, PID), 'codigo-invalido': pg(400, 'P0001', 'codigo invalido ou ficha ja assumida'),
+        'fora-da-mesa': pg(400, 'P0001', 'entre na mesa antes de assumir a ficha'), 'nao-autenticado': pg(400, 'P0001', 'nao autenticado'),
+        'corpo-nulo': text(200, 'null'), 'jwt-vencido': jwtOut, 'servidor-500': down, 'rede': { network: true },
+      },
+    },
+    'reivindicar-ficha-minuscula': {
+      call: { rpc: 'reivindicar_ficha', args: { p_codigo: 'a1b2c3 ' } },
+      replies: { 'ok': ok(200, PID) },
+    },
+    'regerar-codigo-vaga': {
+      call: { rpc: 'regerar_codigo_vaga', args: { p_id: PID } },
+      replies: {
+        'ok': ok(200, 'D4E5F6'), 'nao-permitido': pg(400, 'P0001', 'nao permitido'), 'nao-e-vaga': pg(400, 'P0001', 'essa ficha nao e uma vaga'),
+        'corpo-objeto': ok(200, { a: 1 }), 'jwt-vencido': jwtOut, 'servidor-500': down, 'rede': { network: true },
+      },
+    },
+  };
+  for (const [n, g] of Object.entries(groupFns)) {
+    for (const [rn, r] of Object.entries(g.replies)) add(`grupo:${n}:${rn}`, { ...g.call, responses: [r] });
+  }
+  // as escritas do Grupo nas tabelas (mesa/grupo.astro:224, 238, 714, 720, 423; mesa-revelacao.ts:162)
+  const groupReveal = { vida: 'estado', ficha: 'fisico', energiaColegas: true };
+  const groupWrites = {
+    'gravar-lances-ligar': { table: 'mesas', verb: 'update', values: { gravar_lances: true }, chain: [['eq', 'id', MID]] },
+    'gravar-lances-desligar': { table: 'mesas', verb: 'update', values: { gravar_lances: false }, chain: [['eq', 'id', MID]] },
+    'xp-inicial': { table: 'mesas', verb: 'update', values: { xp_inicial: 10 }, chain: [['eq', 'id', MID]] },
+    'xp-inicial-zero': { table: 'mesas', verb: 'update', values: { xp_inicial: 0 }, chain: [['eq', 'id', MID]] },
+    'xp-inicial-fracao': { table: 'mesas', verb: 'update', values: { xp_inicial: 1.5 }, chain: [['eq', 'id', MID]] },
+    'revelar': { table: 'mesas', verb: 'update', values: { revelar: groupReveal }, chain: [['eq', 'id', MID]] },
+    'revelar-vazio': { table: 'mesas', verb: 'update', values: { revelar: {} }, chain: [['eq', 'id', MID]] },
+    'membro-promover': { table: 'mesa_membros', verb: 'update', values: { papel: 'mestre' }, chain: [['eq', 'mesa_id', MID], ['eq', 'user_id', UID]] },
+    'membro-rebaixar': { table: 'mesa_membros', verb: 'update', values: { papel: 'jogador' }, chain: [['eq', 'mesa_id', MID], ['eq', 'user_id', UID]] },
+    'membro-tirar': { table: 'mesa_membros', verb: 'delete', chain: [['eq', 'mesa_id', MID], ['eq', 'user_id', UID]] },
+    'ficha-excluir': { table: 'personagens', verb: 'delete', chain: [['eq', 'id', PID], ['select', 'id']] },
+  };
+  const rls = (t) => pg(403, '42501', `new row violates row-level security policy for table "${t}"`);
+  for (const [n, c] of Object.entries(groupWrites)) {
+    const deleted = n === 'ficha-excluir';
+    const replies = {
+      'ok': deleted ? ok(200, [{ id: PID }]) : empty(204),
+      'policy-esconde': deleted ? ok(200, []) : empty(204),
+      'recusado': rls(c.table), 'jwt-vencido': jwtOut, 'servidor-500': down, 'rede': { network: true },
+    };
+    if (n.startsWith('gravar-lances') || n.startsWith('xp-inicial')) {
+      const col = n.startsWith('gravar') ? 'gravar_lances' : 'xp_inicial';
+      replies['coluna-nao-existe'] = pg(400, 'PGRST204', `Could not find the '${col}' column of 'mesas' in the schema cache`);
+    }
+    if (n === 'xp-inicial-fracao') replies['inteiro-invalido'] = pg(400, '22P02', 'invalid input syntax for type integer: "1.5"');
+    for (const [rn, r] of Object.entries(replies)) add(`grupo:${n}:${rn}`, { ...c, responses: [r] });
+  }
   add('fluxo:sem-argumentos', { rpc: 'f', args: undefined, responses: [empty(204)] });
   add('fluxo:argumentos-nulos', { rpc: 'f', args: null, responses: [empty(204)] });
   add('fluxo:argumentos-vazios', { rpc: 'f', args: {}, responses: [empty(204)] });
