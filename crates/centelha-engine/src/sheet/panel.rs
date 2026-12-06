@@ -29,7 +29,7 @@ use super::text::{damage_text, shield_stats, signed_number, weapon_stats};
 use super::value::{self as jv, to_js_string, truthy};
 use super::{SheetTables, for_reading};
 use crate::js;
-use crate::small_sort::insertion_sort_by;
+use crate::small_sort::stable_sort_by_small_key;
 use crate::timeline::{self, TimeClass};
 
 /// `x || 0` de um número: `NaN`, 0 e -0 dão 0.
@@ -257,7 +257,7 @@ fn modes_of(weapon: &Value) -> Vec<ModeLine> {
             "principal": true,
         })],
     };
-    let mut lines: Vec<ModeLine> = raw
+    let lines: Vec<ModeLine> = raw
         .iter()
         .map(|m| ModeLine {
             mode: m
@@ -271,11 +271,12 @@ fn modes_of(weapon: &Value) -> Vec<ModeLine> {
             primary: truthy(m.get("principal")),
         })
         .collect();
-    // estável: os modos iguais ficam na ordem do arquivo
-    // (no máximo 3 modos: a inserção estável, sem a ordenação do std no WebAssembly)
-    let order = |l: &ModeLine| l.mode.map_or(UNKNOWN_MODE_ORDER, damage_mode_order);
-    insertion_sort_by(&mut lines, |a, b| order(a) > order(b));
-    lines
+    // estável: os modos iguais ficam na ordem do arquivo. Os modos vêm da ficha (o
+    // `#p=` e o arquivo importado podem trazer milhares), então a ordenação é por
+    // balde, O(n): a chave só vale 0, 1, 2 (os modos que se conhecem) ou 9 (o resto).
+    stable_sort_by_small_key(lines, |l| {
+        l.mode.map_or(UNKNOWN_MODE_ORDER, damage_mode_order)
+    })
 }
 
 fn timing_of(

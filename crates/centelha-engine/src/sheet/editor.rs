@@ -603,7 +603,8 @@ pub fn effects_in_reach<'a>(t: &'a EditorTables, sheet: &Value) -> Vec<&'a Effec
                 .any(|a| jv::num_or0(jv::get(sheet.get("arte"), &a.id)) >= e.level)
         })
         .collect();
-    // (dezenas de Efeitos: a inserção estável, sem a ordenação do std no WebAssembly)
+    // (os Efeitos do catálogo, `efeitos.json`: a lista é do conteúdo e não passa de dezenas;
+    // a ficha só escolhe quais cabem, nunca acrescenta item)
     insertion_sort_by(&mut list, |a, b| {
         a.level
             .partial_cmp(&b.level)

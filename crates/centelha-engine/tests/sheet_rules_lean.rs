@@ -28,7 +28,7 @@ fn tables(lean: bool) -> SheetTables {
     let content = repo().join("content");
     let rules = centelha_data::load_rules(&content).unwrap();
     let sheet = if lean {
-        let json = centelha_data::sheet_rules_json(&rules.sheet);
+        let json = centelha_data::sheet_rules_json(&rules.sheet).unwrap();
         centelha_data::parse_sheet_rules(&json).unwrap()
     } else {
         rules.sheet.clone()

@@ -42,10 +42,10 @@ fn the_sheet_part_read_alone_is_the_sheet_part_of_the_full_rules() {
 #[test]
 fn the_lean_json_reads_back_equal_and_writes_the_same_text() {
     let sheet = parse_sheet_rules(&text()).unwrap();
-    let lean = sheet_rules_json(&sheet);
+    let lean = sheet_rules_json(&sheet).unwrap();
     let back = parse_sheet_rules(&lean).unwrap();
     assert_eq!(back, sheet);
-    assert_eq!(sheet_rules_json(&back), lean);
+    assert_eq!(sheet_rules_json(&back).unwrap(), lean);
     // e é bem menor que o arquivo inteiro
     assert!(
         lean.len() * 2 < text().len(),
@@ -58,7 +58,8 @@ fn the_lean_json_reads_back_equal_and_writes_the_same_text() {
 #[test]
 fn the_lean_json_has_only_what_the_sheet_type_reads() {
     let lean: Value =
-        serde_json::from_str(&sheet_rules_json(&parse_sheet_rules(&text()).unwrap())).unwrap();
+        serde_json::from_str(&sheet_rules_json(&parse_sheet_rules(&text()).unwrap()).unwrap())
+            .unwrap();
     let keys = |v: &Value| -> Vec<String> { v.as_object().unwrap().keys().cloned().collect() };
     let mut top = keys(&lean);
     top.sort();

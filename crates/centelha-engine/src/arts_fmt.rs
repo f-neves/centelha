@@ -97,7 +97,8 @@ pub fn rank(p: &EffectParameter) -> u8 {
 /// do arquivo (a ordenação é estável e o desempate é o índice).
 pub fn order_parameters(parameters: &[EffectParameter]) -> Vec<&EffectParameter> {
     let mut list: Vec<(usize, &EffectParameter)> = parameters.iter().enumerate().collect();
-    // (poucos parâmetros: a inserção estável, sem a ordenação do std no WebAssembly)
+    // (os parâmetros de um Efeito do catálogo, `efeitos.json`: no máximo uns dez, e vêm do
+    // conteúdo, nunca da ficha)
     insertion_sort_by(&mut list, |a, b| (rank(a.1), a.0) > (rank(b.1), b.0));
     list.into_iter().map(|(_, p)| p).collect()
 }

@@ -53,7 +53,15 @@ pub fn load_data(content_dir: &Path) -> Result<Vec<(&'static str, String)>, Site
             let path = content_dir.join("data").join(file);
             let text = std::fs::read_to_string(&path).map_err(super::io_error(&path))?;
             let text = if *id == RULES_ID {
-                centelha_data::sheet_rules_json(&centelha_data::parse_sheet_rules(&text)?)
+                centelha_data::sheet_rules_json(&centelha_data::parse_sheet_rules(&text)?).map_err(
+                    |e| {
+                        SiteError::Data(centelha_data::DataError::Json {
+                            file: Some("regras.json".to_owned()),
+                            path: String::new(),
+                            reason: format!("o JSON enxuto das regras não se escreveu: {e}"),
+                        })
+                    },
+                )?
             } else {
                 text
             };

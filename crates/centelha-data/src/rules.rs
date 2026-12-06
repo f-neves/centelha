@@ -1109,7 +1109,7 @@ fn check_sheet_rules(rules: &SheetRules) -> Result<(), DataError> {
 /// serializado (as chaves do arquivo, sem os `null` de campo que falta). É o
 /// que a ilha lê de volta com [`parse_sheet_rules`].
 #[cfg(not(target_arch = "wasm32"))]
-pub fn sheet_rules_json(sheet: &SheetRules) -> String {
+pub fn sheet_rules_json(sheet: &SheetRules) -> Result<String, serde_json::Error> {
     fn strip(v: &mut serde_json::Value) {
         match v {
             serde_json::Value::Object(m) => {
@@ -1120,9 +1120,9 @@ pub fn sheet_rules_json(sheet: &SheetRules) -> String {
             _ => {}
         }
     }
-    let mut v = serde_json::to_value(sheet).unwrap_or(serde_json::Value::Null);
+    let mut v = serde_json::to_value(sheet)?;
     strip(&mut v);
-    v.to_string()
+    Ok(v.to_string())
 }
 
 /// Lê `<content_dir>/data/regras.json` (só no nativo).
