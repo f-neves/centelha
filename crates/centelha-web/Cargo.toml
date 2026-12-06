@@ -32,6 +32,11 @@ name = "derived_calc"
 path = "tests/derived_calc.rs"
 required-features = ["ssr"]
 
+[[test]]
+name = "sheet_name_order"
+path = "tests/sheet_name_order.rs"
+required-features = ["ssr"]
+
 [features]
 # Sem features padrão; `ssr` e `hydrate` nunca juntas. `sheet` é o
 # WebAssembly próprio da ficha (ADR 0006, item 4): as ilhas comuns mais a
