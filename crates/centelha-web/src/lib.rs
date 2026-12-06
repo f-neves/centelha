@@ -33,6 +33,18 @@ pub mod toc;
 
 #[cfg(feature = "ssr")]
 pub mod site;
+// O cliente do Supabase no navegador: só no pacote que o pedir (feature `supabase`).
+#[cfg(feature = "supabase")]
+pub mod supabase;
+
+/// As variáveis de build com o endereço do projeto Supabase e a chave `anon`
+/// (as mesmas do site atual). O gerador as lê e grava nas páginas; sem as
+/// duas, as páginas saem sem o cliente e nada muda.
+pub const SUPABASE_ENV_URL: &str = "PUBLIC_SUPABASE_URL";
+pub const SUPABASE_ENV_ANON: &str = "PUBLIC_SUPABASE_ANON_KEY";
+/// Os `<meta name>` do `<head>` que levam as duas ao navegador.
+pub const SUPABASE_META_URL: &str = "centelha-supabase-url";
+pub const SUPABASE_META_ANON: &str = "centelha-supabase-anon";
 
 /// Ponto de entrada do navegador: o script de carga das ilhas chama esta
 /// função depois de iniciar o WebAssembly e, em seguida, hidrata cada ilha.
