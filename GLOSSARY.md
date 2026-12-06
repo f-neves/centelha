@@ -361,6 +361,15 @@ No `grid` do Efeito: forma `shape`, âncora `anchor`, gatilho `trigger`, alvo `t
 | ordem da lista | `SortKey`, `sort_cards` | ids antigos | `OldIds` |
 | texto da busca (`data-txt`) | `search_text` | | |
 
+## Linha e ordem do bestiário (acréscimo de 06/12, tarefa 064 do Backend)
+
+| Português | Inglês | Português | Inglês |
+|---|---|---|---|
+| linha do card | `CardRow` (`from_card`, `attributes`, `from_attributes`) | filtro sobre a linha | `matches_row` |
+| rank de ordem por critério | `CardRanks::by_key` | rank de desempate | `CardRanks::tie` |
+| cálculo dos ranks | `sort_ranks` | ordem da ilha | `sort_ranked` |
+| item da lista ordenada | `RankedCard` | prefixo dos atributos de rank | `data-ord-*` |
+
 ## Gravar a ficha (acréscimo de 03/12, tarefa 031 do Backend)
 
 | Português | Inglês | Português | Inglês |
