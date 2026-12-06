@@ -9,8 +9,9 @@ use std::pin::pin;
 use std::task::{Context, Poll, Waker};
 
 use centelha_supabase::{
-    Character, Client, Config, Direction, Error, Migration, Profile, Relation, Request, Response,
-    Select, Session, Table, TableMember, Transport,
+    Attachment, Character, CharacterXp, Client, Clock, Config, Direction, Error, Migration,
+    PlaySession, Profile, Relation, Request, Response, Select, Session, Table, TableCreature,
+    TableMember, TableNote, Transport,
 };
 use serde_json::{Value, json};
 
@@ -79,6 +80,7 @@ fn run<R: Relation>(sc: &Value, client: &Client<Empty>, session: &Session) {
         let step = step.as_array().unwrap();
         q = match step[0].as_str().unwrap() {
             "eq" => q.eq(step[1].as_str().unwrap(), text(&step[2])),
+            "neq" => q.neq(step[1].as_str().unwrap(), text(&step[2])),
             "in" => q.is_in(
                 step[1].as_str().unwrap(),
                 step[2].as_array().unwrap().iter().map(text),
@@ -152,6 +154,12 @@ fn the_reads_behave_like_the_postgrest_js_of_the_site() {
                 "mesa_membros" => run::<TableMember>(c, &client, &session),
                 "personagens" => run::<Character>(c, &client, &session),
                 "migracoes" => run::<Migration>(c, &client, &session),
+                "personagem_xp" => run::<CharacterXp>(c, &client, &session),
+                "arquivos" => run::<Attachment>(c, &client, &session),
+                "mesa_relogios" => run::<Clock>(c, &client, &session),
+                "mesa_sessoes" => run::<PlaySession>(c, &client, &session),
+                "mesa_notas" => run::<TableNote>(c, &client, &session),
+                "mesa_criaturas" => run::<TableCreature>(c, &client, &session),
                 other => panic!("tabela {other}"),
             }
         }
