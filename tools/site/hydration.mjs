@@ -1621,7 +1621,10 @@ async function checkSheetArsenal(page, read) {
   await mouse('mouseMoved', to.x - 2, to.y);
   await sleep(100);
   await mouse('mouseReleased', to.x - 2, to.y);
-  await sleep(300);
+  // O fantasma sai por um temporizador do pouso (a animação e um setTimeout),
+  // que atrasa com a máquina ocupada: espera ele sumir, até 3 s, e o critério
+  // de baixo continua exigindo zero fantasmas.
+  await page.waitFor("document.querySelectorAll('.eq-fantasma').length === 0", 3000).catch(() => {});
   c = await cards();
   const ghost = await page.eval("document.querySelectorAll('.eq-fantasma').length");
   if (c[n0][0] !== 'Espada Longa' || (await stored())[n0] !== 'a:espada-longa' || ghost) problems.push(`ficha, a ordem pelo arrasto: ${JSON.stringify(c)}, guardado ${await stored()}, fantasmas ${ghost}`);
