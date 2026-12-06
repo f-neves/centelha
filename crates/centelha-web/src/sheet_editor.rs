@@ -36,6 +36,7 @@ mod browser {
     mod photo;
     mod strength;
     mod tabs;
+    mod trait_modal;
 
     use std::cell::RefCell;
     use std::rc::Rc;
@@ -2088,6 +2089,7 @@ mod browser {
         photo::bind(&ed);
         tabs::bind(&ed);
         calc::bind(&document);
+        trait_modal::bind(&document);
         if !raised.is_empty() {
             floor_notice(&document, &raised);
         }

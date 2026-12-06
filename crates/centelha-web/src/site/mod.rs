@@ -19,6 +19,7 @@ pub mod ref_index;
 pub mod refs;
 pub mod roller;
 pub mod sheet_page;
+pub mod sheet_traits;
 mod slug;
 mod slug_table;
 pub mod techniques;
@@ -244,6 +245,9 @@ impl Site {
                 paths: &paths.refs,
             },
         )?;
+        // Os catálogos da ficha e, no fim, o bloco do modal do traço (que leva a base).
+        let mut sheet_data = sheet_page::load_data(content_dir)?;
+        sheet_data.push(("ficha-traco", sheet_traits::trait_data(content_dir, &base)?));
         Ok(Site {
             base,
             chapters,
@@ -253,7 +257,7 @@ impl Site {
             arts,
             arts_rules,
             techniques: techniques::load(content_dir, &rules)?,
-            sheet_data: sheet_page::load_data(content_dir)?,
+            sheet_data,
             sheet_techniques: sheet_page::techniques_html(content_dir, &rules)?,
             paths,
             ref_targets,

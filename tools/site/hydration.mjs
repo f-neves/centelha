@@ -39,6 +39,7 @@
 import { readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { detectBase, launch, listPages, serve } from './cdp.mjs';
+import { READ_MODAL as TRAIT_READ_MODAL, PREPARE as TRAIT_PREPARE, clickName as traitClickName } from './sheet-trait-modal.mjs';
 
 const dist = resolve(process.argv[2] ?? 'dist');
 const base = detectBase(dist);
@@ -64,7 +65,7 @@ const SHEET_PARTS = [
   [checkSheetDots, checkSheetSkills, checkSheetTechniques, checkSheetArts],
   [checkSheetBackgrounds, checkSheetArsenal],
   [checkSheetArmor, checkSheetStrength, checkSheetEvil, checkSheetLinkReset, checkSheetDerived],
-  [checkSheetPhoto, checkSheetRefs, checkSheetFrame],
+  [checkSheetPhoto, checkSheetRefs, checkSheetFrame, checkSheetTraitModal],
 ];
 // As marcas do glossário na ficha vazia (fatia 11, parte 1): a lista do site
 // atual, tirada do `dist-real` com a ficha sem `localStorage`, na ordem do
@@ -653,9 +654,11 @@ async function checkCards(page, rel) {
     return problems;
   }
   pagesWithTerms++;
-  // O primeiro termo que aparece na tela (na ficha, o primeiro é o dos vitais,
-  // que só aparecem no celular).
-  await page.eval("(() => { const a = [...document.querySelectorAll('main .ref')].find((e) => e.getClientRects().length); a?.setAttribute('data-p2-ref', ''); return true; })()");
+  // O primeiro termo que aparece na tela, fora do nome de um traço da ficha:
+  // ali o clique abre o modal do traço, não o do glossário (como no site
+  // atual; `checkSheetTraitModal`). Na ficha é o "Mana" dos vitais, que só
+  // aparecem no celular; no desktop, o "Virtudes" do detalhe do XP.
+  await page.eval("(() => { const a = [...document.querySelectorAll('main .ref')].find((e) => e.getClientRects().length && !e.closest('.trow .nm')); a?.setAttribute('data-p2-ref', ''); return true; })()");
   await page.eval("window.scrollTo({ top: 0, behavior: 'instant' })");
   const pop = () => page.eval("document.querySelector('.ref-pop b')?.textContent ?? null");
   // Espera o cartão mostrar `want` (o nome, ou null para fechado), até 2 s.
@@ -2301,6 +2304,69 @@ async function checkSheetDerived(page) {
   await sleep(150);
   const shut = await page.eval("(() => { const c = document.querySelector('.calcpop'); return c && getComputedStyle(c).display; })()");
   if (!open || open[0] !== 'block' || !open[1] || open[2] || !open[3] || shut !== 'none') problems.push(`ficha, o balão dos Derivados: aberto ${JSON.stringify(open)}, depois ${shut}`);
+  await page.eval("(() => { localStorage.removeItem('centelha:ficha'); return true; })()");
+  await reloadAndWait(page);
+  return problems;
+}
+
+// O modal do traço: clicar no nome de uma linha de traço abre o diálogo das
+// marcas com tipo, nome, descrição, níveis e endereço, iguais aos do site atual
+// (`tools/site/sheet-trait-modal.json`, gerado do site atual por
+// `tools/site/sheet-trait-modal.mjs`; os endereços com a base daqui e sem a
+// barra final). Um traço de cada tipo pelo nome (o clique cai no `.nm`, fora
+// da marca); dois pela marca dentro do nome, com o mouse: abre o modal do
+// traço, não o glossário, e a página não sai do lugar. E clicar no campo do
+// nome da Secundária livre não abre nada.
+async function checkSheetTraitModal(page) {
+  const problems = [];
+  const ref = JSON.parse(readFileSync(new URL('./sheet-trait-modal.json', import.meta.url), 'utf8'));
+  const norm = (u) => (u ?? '').replace(ref.base, '/').replace(base, '/').replace(/\/(#|$)/, '$1');
+  const same = (got, want, label) => {
+    if (!got) { problems.push(`ficha, o modal do traço de ${label}: não abriu`); return; }
+    for (const k of ['tipo', 'nome', 'descricao']) {
+      if (got[k] !== want[k]) problems.push(`ficha, o modal do traço de ${label}: ${k} ${JSON.stringify(got[k])} em vez de ${JSON.stringify(want[k])}`);
+    }
+    if (JSON.stringify(got.niveis) !== JSON.stringify(want.niveis)) {
+      const i = want.niveis.findIndex((w, j) => JSON.stringify(w) !== JSON.stringify(got.niveis[j]));
+      problems.push(`ficha, o modal do traço de ${label}: ${got.niveis.length} níveis, o ${i} é ${JSON.stringify(got.niveis[i])} em vez de ${JSON.stringify(want.niveis[i])}`);
+    }
+    if (norm(got.url) !== norm(want.url)) problems.push(`ficha, o modal do traço de ${label}: url ${got.url} em vez de ${want.url}`);
+  };
+  const isOpen = "document.querySelector('.ref-modal')?.open === true";
+  const close = "(() => { const m = document.querySelector('.ref-modal'); if (m?.open) m.close(); return true; })()";
+  await page.eval("(() => { localStorage.removeItem('centelha:ficha'); history.replaceState(null, '', location.pathname); return true; })()");
+  await reloadAndWait(page);
+  await page.waitFor("document.querySelectorAll('#skills .trow').length > 0", 10000);
+  await page.eval(TRAIT_PREPARE);
+  await page.waitFor("!!document.querySelector('.dots[data-kind=\"anten\"]')", 5000).catch(() => {});
+  for (const t of ref.traits) {
+    if (!(await page.eval(traitClickName(t)))) { problems.push(`ficha, o modal do traço: sem a linha de ${t.label}`); continue; }
+    await page.waitFor(isOpen, 3000).catch(() => {});
+    same(await page.eval(TRAIT_READ_MODAL), t.modal, t.label);
+    await page.eval(close);
+  }
+  // Pela marca, com o mouse: a Habilidade (verbete igual ao modal) e a
+  // Centelha (o verbete do glossário é outro: o modal do traço tem de ganhar).
+  const href = await page.eval('location.href');
+  for (const [label, sel] of [['Habilidade', '.dots[data-kind="skill"][data-key="armas"]'], ['Centelha', '.dots[data-kind="centelha"]']]) {
+    const mark = `${sel}`;
+    await page.eval(`(() => { document.querySelector(${JSON.stringify(mark)}).closest('.trow').querySelector('.nm a.ref')?.setAttribute('data-p2-mark', ''); return true; })()`);
+    if (!(await click(page, '[data-p2-mark]'))) { problems.push(`ficha, o modal do traço de ${label}: sem a marca no nome`); continue; }
+    await page.waitFor(isOpen, 3000).catch(() => {});
+    same(await page.eval(TRAIT_READ_MODAL), ref.traits.find((t) => t.label === label).modal, `${label}, pela marca`);
+    if ((await page.eval('location.href')) !== href) problems.push(`ficha, a marca de ${label} saiu da página`);
+    await page.eval(`(() => { document.querySelector('[data-p2-mark]')?.removeAttribute('data-p2-mark'); return true; })()`);
+    await page.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 2, y: 2 });
+    await page.eval(close);
+  }
+  // O campo do nome da Secundária livre: clicar nele é para escrever.
+  await page.eval(`(() => { document.querySelector('.dots[data-kind="skill2"][data-key="livre-1"]').closest('.trow').querySelector('.nm input').setAttribute('data-p2-free', ''); return true; })()`);
+  if (await click(page, '[data-p2-free]')) {
+    // O estado final esperado é o diálogo fechado: espera um quadro e confere.
+    await page.eval('new Promise((ok) => requestAnimationFrame(() => requestAnimationFrame(() => ok(true))))');
+    if (await page.eval(isOpen)) problems.push('ficha, clicar no campo do nome da Secundária livre abriu o modal');
+  } else problems.push('ficha, sem o campo do nome da Secundária livre');
+  await page.eval(close);
   await page.eval("(() => { localStorage.removeItem('centelha:ficha'); return true; })()");
   await reloadAndWait(page);
   return problems;

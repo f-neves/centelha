@@ -1,0 +1,614 @@
+{
+ "note": "O modal do traço da ficha do site atual (openTraitModal de src/lib/ficha-engine.ts), aberto pelo nome, num traço de cada tipo. Gerado por tools/site/sheet-trait-modal.mjs a partir do dist do site atual; os endereços estão com a base dele.",
+ "base": "/centelha-rpg/",
+ "traits": [
+  {
+   "label": "Atributo",
+   "kind": "attr",
+   "key": "forca",
+   "modal": {
+    "tipo": "Atributo",
+    "nome": "Força",
+    "descricao": "O poder bruto do corpo: o quanto você ergue, empurra, arromba e machuca com o peso do golpe. Aparece sempre que a resposta depende de músculo e não de jeito, seja levantar um portão de ferro, segurar a corda que escorrega, derrubar uma porta a ombradas ou prender quem se debate. Em combate é a Força que faz um golpe doer, e fora dele é ela que decide quanto peso você carrega sem virar lesma e a que distância você joga alguma coisa. Não confunda com Vigor: a Força é o pico do esforço (o quanto você consegue de uma vez), o Vigor é a duração dele.",
+    "niveis": [
+     [
+      "1",
+      "Fraco",
+      "Fraco · Perde a queda de braço para quase qualquer adulto e cansa carregando a própria bagagem."
+     ],
+     [
+      "2",
+      "Comum",
+      "Comum · A força de quem não treina; ergue um saco de grãos, empurra a carroça atolada com ajuda."
+     ],
+     [
+      "3",
+      "Forte",
+      "Forte · O braço de quem trabalha pesado; arromba uma porta comum em algumas ombradas."
+     ],
+     [
+      "4",
+      "Excepcional",
+      "Excepcional · Força de atleta; ergue outra pessoa acima da cabeça e ainda anda com ela."
+     ],
+     [
+      "5",
+      "Pico humano",
+      "Pico humano · Um dos mais fortes que já viveram; entorta uma barra de ferro com as mãos."
+     ],
+     [
+      "6",
+      "Ápice absoluto",
+      "Ápice absoluto · Força que vira história de taverna; arranca a porta dos gonzos e a usa de escudo."
+     ]
+    ],
+    "url": "/centelha-rpg/regras/atributos"
+   }
+  },
+  {
+   "label": "Habilidade",
+   "kind": "skill",
+   "key": "armas",
+   "modal": {
+    "tipo": "Habilidade",
+    "nome": "Armas",
+    "descricao": "O treino de lutar com uma arma na mão, qualquer arma branca: adaga, espada, machado, maça, lança, martelo, montante, de uma ou de duas mãos. É uma Habilidade só para todas porque o que muda de uma arma para a outra (peso, alcance, tipo de dano, número de mãos) é propriedade da arma, e não do lutador. O que separa o duelista do brutamontes é o Atributo que ele usa (Destreza ou Força, à escolha de quem ataca) e a Especialidade em que treinou. Cobre atacar, aparar com a própria lâmina e brigar em formação. Não cobre lutar de mãos vazias, que é Briga, nem lançar a arma, que é Arremesso. Junto com a sua defesa preferida, é a Habilidade mais rolada de qualquer personagem que entre em combate.",
+    "niveis": [
+     [
+      "0",
+      "Leigo",
+      "Leigo · Nunca empunhou nada: segura a espada com força demais e o gume não morde."
+     ],
+     [
+      "1",
+      "Iniciado",
+      "Iniciado · A guarda que a milícia ensina numa semana; sabe pelo menos o lado certo da lâmina."
+     ],
+     [
+      "2",
+      "Competente",
+      "Competente · Soldado de linha: luta na formação e sobrevive ao primeiro choque."
+     ],
+     [
+      "3",
+      "Profissional",
+      "Profissional · Veterano de campanha; ganha a maioria dos duelos contra quem não é soldado."
+     ],
+     [
+      "4",
+      "Perito",
+      "Perito · Mestre de armas de uma guarnição: ensina, e o que ensina funciona."
+     ],
+     [
+      "5",
+      "Mestre",
+      "Mestre · Um dos melhores gumes do reino; duelistas viajam para enfrentá-lo."
+     ],
+     [
+      "6",
+      "Lendário",
+      "Lendário · A espada de que se fala em canção: desarma três homens antes de o quarto sacar."
+     ]
+    ],
+    "url": "/centelha-rpg/regras/habilidades"
+   }
+  },
+  {
+   "label": "Secundária do catálogo",
+   "kind": "skill2",
+   "key": "equilibrio",
+   "modal": {
+    "tipo": "Habilidade secundária",
+    "nome": "Equilíbrio",
+    "descricao": "Manter-se de pé onde não se deveria: viga, corrimão, telhado inclinado, corda bamba, convés no mar bravo, gelo. Também é o que segura você quando o chão treme, quando alguém empurra ou quando o cavalo empina.",
+    "niveis": [
+     [
+      "0",
+      "Leigo",
+      "Leigo · Tropeça no chão plano."
+     ],
+     [
+      "1",
+      "Iniciado",
+      "Iniciado · Anda num muro baixo, devagar."
+     ],
+     [
+      "2",
+      "Competente",
+      "Competente · Atravessa uma viga larga sem pensar."
+     ],
+     [
+      "3",
+      "Profissional",
+      "Profissional · Corre em telhado inclinado e em convés no mar bravo."
+     ],
+     [
+      "4",
+      "Perito",
+      "Perito · Luta de pé numa viga estreita."
+     ],
+     [
+      "5",
+      "Mestre",
+      "Mestre · Corda bamba sobre a praça, sem vara."
+     ],
+     [
+      "6",
+      "Lendário",
+      "Lendário · Fica de pé onde não há onde ficar de pé."
+     ]
+    ],
+    "url": "/centelha-rpg/regras/habilidades-secundarias#sec-equilibrio"
+   }
+  },
+  {
+   "label": "Secundária sem níveis",
+   "kind": "skill2",
+   "key": "escapismo",
+   "modal": {
+    "tipo": "Habilidade secundária",
+    "nome": "Escapismo",
+    "descricao": "Soltar-se do que prende: corda, algema, saco, corrente, rede e o que a Arte de prender fecha em volta. É virar o pulso, encolher a mão para fora do ferro, achar a ponta do nó e sair sem arrebentar nada. Serve a quem está Preso (rede, Arte de prender) e a quem está Imobilizado sem agarrão (amarrado, preso em gelo) e tenta se soltar sozinho. O Agarrado não rola nada, e o agarrão do corpo a corpo não é Escapismo: tem regra própria em Combate. Fica ao lado da Ginástica, que é passar por um vão: o Escapismo é a técnica de quem já está preso. Soltar-se de dentro é Escapismo; abrir o fecho com gazua é Abrir Mecanismos. A regra de escapar de cada estado (Preso, Agarrado, Imobilizado) está em Corpo e Movimento e em Combate.",
+    "niveis": [
+     [
+      "0",
+      "Leigo",
+      "Leigo · Sem treino: só o talento bruto do Atributo, e mal. Erra o que um treinado acerta."
+     ],
+     [
+      "1",
+      "Iniciado",
+      "Iniciado · Noções básicas; o aprendiz. Resolve o trivial com sorte."
+     ],
+     [
+      "2",
+      "Competente",
+      "Competente · O profissional comum da área; faz bem o cotidiano."
+     ],
+     [
+      "3",
+      "Profissional",
+      "Profissional · Confiável e respeitado; vence a maioria dos desafios médios sem suar."
+     ],
+     [
+      "4",
+      "Perito",
+      "Perito · Referência regional; resolve o que trava os outros."
+     ],
+     [
+      "5",
+      "Mestre",
+      "Mestre · Um dos melhores que existem; faz o que poucos sequer sonham."
+     ],
+     [
+      "6",
+      "Lendário",
+      "Lendário · O ápice absoluto do ofício; um nome que entra para a história da arte. Faz o que os próprios Mestres consideram impossível."
+     ]
+    ],
+    "url": "/centelha-rpg/regras/habilidades-secundarias#sec-escapismo"
+   }
+  },
+  {
+   "label": "Secundária livre com nome",
+   "kind": "skill2",
+   "key": "livre-1",
+   "typed": "Navegar <b>às</b> estrelas",
+   "modal": {
+    "tipo": "Habilidade secundária",
+    "nome": "Navegar <b>às</b> estrelas",
+    "descricao": "Uma Secundária criada nesta mesa, fora do catálogo sugerido. Vale exatamente como qualquer outra: custa metade de uma primária, aceita Especialidade e segue a mesma escala de competência.",
+    "niveis": [
+     [
+      "0",
+      "Leigo",
+      "Leigo · Sem treino: só o talento bruto do Atributo, e mal. Erra o que um treinado acerta."
+     ],
+     [
+      "1",
+      "Iniciado",
+      "Iniciado · Noções básicas; o aprendiz. Resolve o trivial com sorte."
+     ],
+     [
+      "2",
+      "Competente",
+      "Competente · O profissional comum da área; faz bem o cotidiano."
+     ],
+     [
+      "3",
+      "Profissional",
+      "Profissional · Confiável e respeitado; vence a maioria dos desafios médios sem suar."
+     ],
+     [
+      "4",
+      "Perito",
+      "Perito · Referência regional; resolve o que trava os outros."
+     ],
+     [
+      "5",
+      "Mestre",
+      "Mestre · Um dos melhores que existem; faz o que poucos sequer sonham."
+     ],
+     [
+      "6",
+      "Lendário",
+      "Lendário · O ápice absoluto do ofício; um nome que entra para a história da arte. Faz o que os próprios Mestres consideram impossível."
+     ]
+    ],
+    "url": "/centelha-rpg/regras/habilidades-secundarias"
+   }
+  },
+  {
+   "label": "Secundária livre vazia",
+   "kind": "skill2",
+   "key": "livre-2",
+   "modal": {
+    "tipo": "Habilidade secundária",
+    "nome": "Secundária livre",
+    "descricao": "Uma Secundária criada nesta mesa, fora do catálogo sugerido. Vale exatamente como qualquer outra: custa metade de uma primária, aceita Especialidade e segue a mesma escala de competência.",
+    "niveis": [
+     [
+      "0",
+      "Leigo",
+      "Leigo · Sem treino: só o talento bruto do Atributo, e mal. Erra o que um treinado acerta."
+     ],
+     [
+      "1",
+      "Iniciado",
+      "Iniciado · Noções básicas; o aprendiz. Resolve o trivial com sorte."
+     ],
+     [
+      "2",
+      "Competente",
+      "Competente · O profissional comum da área; faz bem o cotidiano."
+     ],
+     [
+      "3",
+      "Profissional",
+      "Profissional · Confiável e respeitado; vence a maioria dos desafios médios sem suar."
+     ],
+     [
+      "4",
+      "Perito",
+      "Perito · Referência regional; resolve o que trava os outros."
+     ],
+     [
+      "5",
+      "Mestre",
+      "Mestre · Um dos melhores que existem; faz o que poucos sequer sonham."
+     ],
+     [
+      "6",
+      "Lendário",
+      "Lendário · O ápice absoluto do ofício; um nome que entra para a história da arte. Faz o que os próprios Mestres consideram impossível."
+     ]
+    ],
+    "url": "/centelha-rpg/regras/habilidades-secundarias"
+   }
+  },
+  {
+   "label": "Virtude",
+   "kind": "virtue",
+   "key": "compaixao",
+   "modal": {
+    "tipo": "Virtude",
+    "nome": "Compaixão",
+    "descricao": "O que você faz com a dor dos outros: o impulso de poupar, socorrer e cuidar, e o peso que sobra em quem escolhe não fazer nada. É a Virtude que mais decide cena fora do combate, porque quase toda escolha difícil de uma campanha passa por ela: matar o prisioneiro ou não, gastar a última bandagem em quem não é do grupo, entregar o refugiado para salvar a aldeia. Não confunda com Empatia: a Empatia entende o que o outro está sentindo, a Compaixão decide o que você faz com isso. Resiste à crueldade.",
+    "niveis": [
+     [
+      "1",
+      "Fria",
+      "Fria · O sofrimento alheio não pesa, e a crueldade não deixa resto.Conduta: Ajuda só quando convém, e não perde o sono por quem fica para trás."
+     ],
+     [
+      "2",
+      "Reservada",
+      "Reservada · Vale para os seus, e quase nada para estranhos.Conduta: Protege sangue, bando e juramentados; estranhos que se virem."
+     ],
+     [
+      "3",
+      "Gentil",
+      "Gentil · Trata bem quem cruza o caminho e hesita antes de ferir inocente.Conduta: Não maltrata os indefesos e estende a mão a quem encontra ferido."
+     ],
+     [
+      "4",
+      "Altruísta",
+      "Altruísta · Custa caro e se paga assim mesmo: o bem alheio vem antes do próprio conforto.Conduta: Não passa ao largo de quem sofre, mesmo quando parar atrapalha o plano."
+     ],
+     [
+      "5",
+      "Santa",
+      "Santa · A misericórdia deixa de escolher o alvo e alcança até quem não merece.Conduta: Socorre todo sofrimento ao alcance, amigo ou inimigo, a um custo às vezes terrível."
+     ],
+     [
+      "6",
+      "Abnegação total",
+      "Abnegação total · A dor do mundo é a sua, e não há limite ao que se dá por ela.Conduta: Dá tudo, até a própria vida, por qualquer ser que sofra, sem hesitar nem cobrar."
+     ]
+    ],
+    "url": "/centelha-rpg/regras/aparencia-virtudes-vontade"
+   }
+  },
+  {
+   "label": "Centelha",
+   "kind": "centelha",
+   "modal": {
+    "tipo": "Traço",
+    "nome": "Centelha",
+    "descricao": "O nível de poder pessoal. A régua vai de 0 a 12, mas o personagem para em 6 (Semideus): acima disso não se destrava Proeza nenhuma, e os degraus divinos são do bestiário. Destrava os níveis das Proezas e dimensiona Energia e Mana.",
+    "niveis": [
+     [
+      "0",
+      "Mortal",
+      "Mortal · Pessoa comum, cerca de 95% da população. Sem acesso a Proezas; conjura Artes com a Mana, uma reserva própria com o valor da Força de Vontade. Tem Energia, mas não a usa: ela serve às Proezas."
+     ],
+     [
+      "1",
+      "Tocado",
+      "Tocado · A fagulha acendeu: refino sobre-humano, ainda dentro do possível. Proezas de nível 1; a Energia passa a servir e a Mana cresce."
+     ],
+     [
+      "2",
+      "Desperto",
+      "Desperto · A Centelha firma-se: o que era lampejo vira força consciente. Um degrau acima do Tocado, ainda no limiar do herói. Proezas até o nível 2."
+     ],
+     [
+      "3",
+      "Herói",
+      "Herói · Façanhas sobre-humanas que assombram mortais. Proezas até o nível 3."
+     ],
+     [
+      "4",
+      "Campeão",
+      "Campeão · Feitos conhecidos em muitos lugares; começa a quebrar as leis da física. Proezas até o nível 4."
+     ],
+     [
+      "5",
+      "Lendário",
+      "Lendário · Há lendas sobre ele; mudou o rumo de nações. Proezas até o nível 5."
+     ],
+     [
+      "6",
+      "Semideus",
+      "Semideus · Material de fábula, venerado como divindade. Proezas até o nível 6 (teto). É AQUI QUE O JOGADOR PARA: a régua segue até 12, mas os degraus acima são da ficção e do bestiário."
+     ],
+     [
+      "7",
+      "Divino · a nomear",
+      "Divino · a nomear · Onde o jogador para e a ficção continua: o primeiro degrau que nenhum personagem alcança. Não destrava Proeza nenhuma (o teto de nível de Proeza é 6), e daí para cima a Centelha só engorda ataque, as três Defesas, Energia e Mana. Anjo maior, senhor demoníaco, dragão ancestral."
+     ],
+     [
+      "8",
+      "Divino · a nomear",
+      "Divino · a nomear · A presença pesa no lugar antes de o ser agir. Ainda uma criatura do mundo, mas uma que exércitos não detêm."
+     ],
+     [
+      "9",
+      "Divino · a nomear",
+      "Divino · a nomear · Poder de escala regional: o que ele decide muda o mapa. É onde estão o Balor, o Solar e o Grande Wyrm."
+     ],
+     [
+      "10",
+      "Divino · a nomear",
+      "Divino · a nomear · Calamidade nomeada. Existe uma por era, e o mundo se organiza em volta dela. É o degrau do Tarrasque."
+     ],
+     [
+      "11",
+      "Divino · a nomear",
+      "Divino · a nomear · Força cosmológica menor: um princípio do mundo com vontade própria."
+     ],
+     [
+      "12",
+      "Divino · a nomear",
+      "Divino · a nomear · O teto real da régua. Divindade plena, entidade cósmica: o que não se enfrenta, se negocia ou se sobrevive."
+     ]
+    ],
+    "url": "/centelha-rpg/regras/centelha"
+   }
+  },
+  {
+   "label": "Força de Vontade",
+   "kind": "willpower",
+   "modal": {
+    "tipo": "Traço",
+    "nome": "Força de Vontade",
+    "descricao": "Reserva de determinação (0 a 12, piso 0, custo ×2 por nível). Gasta-se para potencializar ações, resistir a medo e manipulação, e conjurar.",
+    "niveis": [
+     [
+      "0",
+      "Sem reserva",
+      "Sem reserva · Não há nada a queimar: nenhuma ação turbinada, nenhuma resistência extra, nenhuma conjuração que peça Força de Vontade. O piso grátis, de quem não investe nada."
+     ],
+     [
+      "1",
+      "Frágil",
+      "Frágil · Vontade fraca: cede fácil ao medo, à manipulação e ao cansaço, e a reserva acaba na primeira cena dura."
+     ],
+     [
+      "5",
+      "Heroica",
+      "Heroica · Reserva sólida de um herói. Gasta-se para potencializar ações, resistir a medo/manipulação e conjurar."
+     ],
+     [
+      "7",
+      "Férrea",
+      "Férrea · Determinação acima do comum; raramente se esgota numa cena."
+     ],
+     [
+      "9",
+      "Lendária",
+      "Lendária · Vontade que dobra o destino; um poço fundo de combustível heroico."
+     ],
+     [
+      "12",
+      "Titânica",
+      "Titânica · Vontade no teto humano: um poço quase inesgotável de combustível heroico."
+     ]
+    ],
+    "url": "/centelha-rpg/regras/aparencia-virtudes-vontade"
+   }
+  },
+  {
+   "label": "Aparência",
+   "kind": "aparencia",
+   "modal": {
+    "tipo": "Traço",
+    "nome": "Aparência",
+    "descricao": "Traço próprio (0 a 12, piso 0, custo ×2 por nível). Modificador direcional na jogada social: ajuda alinhado (seduzir, impressionar) e atrapalha invertido (intimidar). A Compostura mascara parte dele.",
+    "niveis": [
+     [
+      "0",
+      "Monstruoso (−6)",
+      "Monstruoso (−6) · Provoca horror ou repulsa imediata em quem olha; o piso grátis, de quem não investe nada. −6 nas jogadas sociais alinhadas, e +6 ao INTIMIDAR."
+     ],
+     [
+      "1",
+      "Deformado (−5)",
+      "Deformado (−5) · Repulsivo ou desfigurado. −5 nas jogadas sociais alinhadas, mas +5 ao INTIMIDAR."
+     ],
+     [
+      "2",
+      "Repulsivo (−4)",
+      "Repulsivo (−4) · Causa desconforto imediato em quem olha."
+     ],
+     [
+      "3",
+      "Muito feio (−3)",
+      "Muito feio (−3) · Destoa na multidão pela falta de graça."
+     ],
+     [
+      "4",
+      "Feio (−2)",
+      "Feio (−2) · Pouco atraente, sem chamar atenção pelo bem."
+     ],
+     [
+      "5",
+      "Sem graça (−1)",
+      "Sem graça (−1) · Discreto, um pouco aquém do comum, sem chamar atenção por isso."
+     ],
+     [
+      "6",
+      "Comum",
+      "Comum · Aparência mediana, sem bônus nem ônus."
+     ],
+     [
+      "7",
+      "Bonito (+1)",
+      "Bonito (+1) · Atraente; chama olhares."
+     ],
+     [
+      "8",
+      "Atraente (+2)",
+      "Atraente (+2) · Chama atenção com facilidade; um rosto que as pessoas notam e comentam."
+     ],
+     [
+      "9",
+      "Beleza (+3)",
+      "Beleza (+3) · Beleza marcante; abre portas."
+     ],
+     [
+      "10",
+      "Beleza universal (+4)",
+      "Beleza universal (+4) · Quem o vê não esquece."
+     ],
+     [
+      "11",
+      "Extraordinário (+5)",
+      "Extraordinário (+5) · Beleza quase sobrenatural; para conversas num salão."
+     ],
+     [
+      "12",
+      "Ápice (+6)",
+      "Ápice (+6) · O auge do que um rosto humano alcança; presença de tirar o fôlego."
+     ]
+    ],
+    "url": "/centelha-rpg/regras/aparencia-virtudes-vontade"
+   }
+  },
+  {
+   "label": "Antecedente",
+   "kind": "ante",
+   "key": "recursos",
+   "modal": {
+    "tipo": "Antecedente",
+    "nome": "Recursos",
+    "descricao": "Sua renda e o seu patrimônio: o que você compra, veste, monta e mantém sem precisar rolar nem pedir favor. Cobre dinheiro vivo, propriedades, crédito e padrão de vida.",
+    "niveis": [
+     [
+      "1",
+      "Remediado",
+      "Remediado · Tem o que comer e onde dormir; uma arma decente, roupa simples. Uma despesa grande dói."
+     ],
+     [
+      "2",
+      "Confortável",
+      "Confortável · Artesão bem posto ou soldado veterano: boa arma, talvez um cavalo, alguma poupança."
+     ],
+     [
+      "3",
+      "Próspero",
+      "Próspero · Mercador estabelecido, cavaleiro com terras pequenas: criados, montaria, armadura de qualidade, crédito na cidade."
+     ],
+     [
+      "4",
+      "Rico",
+      "Rico · Casa senhorial, vários empregados, luxo real; banca uma expedição, compra silêncio, empresta alto."
+     ],
+     [
+      "5",
+      "Fortuna de nobre",
+      "Fortuna de nobre · Casa senhorial, uma escolta armada e crédito com a coroa; pesa na economia de uma região."
+     ],
+     [
+      "6",
+      "Fortuna de reino",
+      "Fortuna de reino · Paço, domínio e uma guarda armada; pesa na economia de um reino."
+     ]
+    ],
+    "url": "/centelha-rpg/regras/antecedentes"
+   }
+  },
+  {
+   "label": "Antecedente Nomeado",
+   "kind": "anten",
+   "modal": {
+    "tipo": "Antecedente",
+    "nome": "Aliados",
+    "descricao": "Poucos indivíduos capazes e leais que agem **por você** de coração, não por salário. Cada aliado é concedido à parte, com nome e cara. O nível mede a **capacidade** do aliado combinada com a **dedicação** dele.",
+    "niveis": [
+     [
+      "1",
+      "",
+      "Um par competente e leal: um companheiro de armas comum, um artesão de confiança, um batedor."
+     ],
+     [
+      "2",
+      "",
+      "Alguém capaz e bem posto: um oficial, um mercador influente no bairro, um duelista respeitado."
+     ],
+     [
+      "3",
+      "",
+      "Uma figura de peso local: um capitão da guarda, um nobre menor, um feiticeiro de Centelha 1 a 2."
+     ],
+     [
+      "4",
+      "",
+      "Poder regional: um comandante, um magistrado, um herói de Centelha alta que atende ao seu chamado."
+     ],
+     [
+      "5",
+      "",
+      "Uma figura de peso no mundo: um general, um arquimago, um senhor de terras que arrisca muito por você."
+     ],
+     [
+      "6",
+      "",
+      "Um dos maiores poderes vivos: um rei, um arquimago lendário, uma figura que move o mundo por você."
+     ]
+    ],
+    "url": "/centelha-rpg/regras/antecedentes"
+   }
+  }
+ ]
+}
