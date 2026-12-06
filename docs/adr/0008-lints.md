@@ -21,3 +21,9 @@ O motor é um port com paridade obrigatória contra o TypeScript (R7). Trocar `+
 - Cada etapa custa uma tarefa e um PR; as etapas 3 e 4 podem levar várias.
 - Código novo nasce já dentro das etapas ligadas.
 - A configuração de referência fica fora do repositório; esta ADR guarda o que foi decidido dela.
+
+## Andamento
+- Etapa 1: ligada no PR 120.
+- Etapa 2: ligada no PR 126.
+- Etapa 3a: `clippy::pedantic` em `deny` no `centelha-data` e no `centelha-supabase` (PR 128), pelo topo do `lib.rs` de cada um, com quatro `allow` (`module_name_repetitions`, `missing_errors_doc`, `must_use_candidate`, `return_self_not_must_use`); `doc-valid-idents` no `clippy.toml` com `PostgREST` e `GoTrue`. 14 exceções no ponto, com motivo.
+- Etapa 3b (`xtask` e `centelha-web`): em andamento. O `centelha-engine` fica para uma tarefa própria.

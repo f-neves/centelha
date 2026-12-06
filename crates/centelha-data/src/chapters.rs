@@ -113,8 +113,7 @@ pub fn load_chapters(content_dir: &std::path::Path) -> Result<Vec<Chapter>, Data
         let text = std::fs::read_to_string(&path).map_err(|e| io(&path, e))?;
         let name = path
             .file_name()
-            .map(|n| n.to_string_lossy().into_owned())
-            .unwrap_or_default();
+            .map_or_default(|n| n.to_string_lossy().into_owned());
         let slug = name.trim_end_matches(".md");
         let chapter =
             parse_chapter(slug, &text).map_err(|e| e.in_file(format!("chapters/{name}")))?;
@@ -163,7 +162,7 @@ fn quoted(value: &str) -> Result<String, String> {
                 other => {
                     return Err(format!(
                         "escape não aceito: \\{}",
-                        other.map(String::from).unwrap_or_default()
+                        other.map_or_default(String::from)
                     ));
                 }
             },

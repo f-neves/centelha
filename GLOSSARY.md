@@ -525,3 +525,12 @@ Os nomes seguem as palavras do banco: `sheet` nas funções `*_ficha`, `characte
 | grade de Proezas escrita pelo gerador | `techniques_html` | pílula da Técnica | `technique_pill` (`pill_state`, `pill_inner`) |
 | estado das pílulas | `refresh_techniques` | comprar ou devolver pela pílula | `click_technique` |
 | abrir ou recolher a Proeza | `set_path_open` | grupo de Proezas por Atributo (classe do site atual) | `camgrupo` |
+
+## Ficha, fatia 5 (acréscimo de 06/12, tarefa 027 do Frontend)
+
+| Português | Inglês | Português | Inglês |
+|---|---|---|---|
+| Artes na ficha | `render_arts` | Efeitos na ficha | `render_effects`, `effects_body_html` |
+| repintar só os grupos de Efeitos | `paint_effect_groups` | cartão flutuante da Arte ou do Efeito | `Pop` (`open_pop_for`, `relink_pop`, `place_pop`, `close_pop`, `schedule_pop_close`, `pop_html`) |
+| rótulo do parâmetro que abre o cartão de formas | `param_label` | estado de tela dos Efeitos | `only_bought`, `all_open`, `group_open` |
+| recolher um grupo de Efeitos (atributo do site atual) | `data-eftog` | | |
