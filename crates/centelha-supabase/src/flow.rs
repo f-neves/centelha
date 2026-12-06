@@ -78,7 +78,8 @@ pub fn sheet_action_mutation(character_id: &str, action: SheetAction<'_>) -> Mut
 pub fn flow_error_text(e: &Error) -> String {
     let message = match e {
         Error::Http { message, .. } => message.clone(),
-        Error::Transport(m) | Error::Decode(m) => m.clone(),
+        Error::Transport { name, message } => crate::js_error_text(name, message),
+        Error::Decode(m) => m.clone(),
     };
     format!("Erro: {message}")
 }

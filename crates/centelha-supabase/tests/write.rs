@@ -204,7 +204,7 @@ fn the_write_errors_come_back_and_nothing_is_retried() {
 #[test]
 fn a_transport_failure_and_a_reply_without_id_are_errors() {
     let sheet = json!({});
-    let c = client(Err(Error::Transport("sem rede".into())));
+    let c = client(Err(Error::transport("sem rede")));
     let new = NewCharacter {
         owner_id: USER,
         table_id: None,
@@ -212,7 +212,7 @@ fn a_transport_failure_and_a_reply_without_id_are_errors() {
     };
     assert_eq!(
         block_on(c.insert_character(&session(), &new)),
-        Err(Error::Transport("sem rede".into()))
+        Err(Error::transport("sem rede"))
     );
     let c = client(Ok(fixture("gravar-sem-id.json")));
     assert!(matches!(

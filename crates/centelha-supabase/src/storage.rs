@@ -185,7 +185,8 @@ fn api_error(status: u16, body: &str) -> StorageError {
 
 fn transport_error(e: &Error) -> StorageError {
     unknown(match e {
-        Error::Transport(m) => m.clone(),
+        // o storage-js escreve só a mensagem do erro de rede (`Failed to fetch`)
+        Error::Transport { message, .. } => message.clone(),
         other => other.to_string(),
     })
 }

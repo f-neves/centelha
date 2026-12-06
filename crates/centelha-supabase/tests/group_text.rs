@@ -47,7 +47,7 @@ fn each_text_is_the_one_the_source_snippet_gives_for_the_same_message() {
         // a mensagem chega do mesmo jeito num erro do banco, do transporte ou da leitura
         let errors = [
             http(message),
-            Error::Transport(message.into()),
+            Error::transport(message),
             Error::Decode(message.into()),
         ];
         for (name, f) in functions {

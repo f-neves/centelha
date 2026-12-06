@@ -266,7 +266,7 @@ fn is_admin_is_true_only_for_a_true_answer() {
             "{f}"
         );
     }
-    let down = client(Err(Error::Transport("sem rede".into())));
+    let down = client(Err(Error::transport("sem rede")));
     assert!(!block_on(down.is_admin(Some(&session()))));
     // sem sessão, nem pergunta
     let c = client(Ok(fixture("eh_admin-sim.json")));
