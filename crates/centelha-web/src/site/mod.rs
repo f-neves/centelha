@@ -82,6 +82,28 @@ const FONTS: &[(&str, &[u8])] = &[
     ),
 ];
 
+/// As folhas da arte das armas e dos escudos, gravadas em
+/// `dist/assets/equipamento/` byte a byte (as classes `.arte-<id>` da folha de
+/// estilo recortam cada peça delas). As da armadura entram com a fatia 8.
+const EQUIPMENT_ART: &[(&str, &[u8])] = &[
+    (
+        "laminas.webp",
+        include_bytes!("../../art/equipamento/laminas.webp"),
+    ),
+    (
+        "haste.webp",
+        include_bytes!("../../art/equipamento/haste.webp"),
+    ),
+    (
+        "distancia.webp",
+        include_bytes!("../../art/equipamento/distancia.webp"),
+    ),
+    (
+        "escudos.webp",
+        include_bytes!("../../art/equipamento/escudos.webp"),
+    ),
+];
+
 /// A fonte pré-carregada: a do texto corrido, que aparece na primeira tela.
 /// As outras carregam quando a página pede.
 const PRELOADED_FONT: &str = "eb-garamond-latin-400-normal.woff2";
@@ -619,6 +641,12 @@ impl Site {
             let path = fonts.join(name);
             std::fs::write(&path, bytes).map_err(io_error(&path))?;
         }
+        let art = assets.join("equipamento");
+        std::fs::create_dir_all(&art).map_err(io_error(&art))?;
+        for (name, bytes) in EQUIPMENT_ART {
+            let path = art.join(name);
+            std::fs::write(&path, bytes).map_err(io_error(&path))?;
+        }
         let index = out_dir.join("ref-index.json");
         std::fs::write(&index, self.ref_index_json()).map_err(io_error(&index))?;
         self.copy_public_files(out_dir)?;
@@ -759,6 +787,11 @@ impl Site {
         let mut files: Vec<String> = pages.iter().map(|p| p.path.clone()).collect();
         files.push("assets/site.css".to_string());
         files.extend(FONTS.iter().map(|(name, _)| format!("assets/fonts/{name}")));
+        files.extend(
+            EQUIPMENT_ART
+                .iter()
+                .map(|(name, _)| format!("assets/equipamento/{name}")),
+        );
         let public = self.content_dir.join("public");
         for entry in std::fs::read_dir(&public).map_err(io_error(&public))? {
             let entry = entry.map_err(io_error(&public))?;
