@@ -4,6 +4,12 @@
 //! migrações, com uuids e nomes inventados. A de `migracoes` é a resposta de
 //! verdade do banco à chave `anon` (só o corpo, sem endereço nem chave). A
 //! configuração daqui é inventada (`exemplo.invalid`).
+#![allow(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic,
+    reason = "arquivo de teste: a falha do teste é o aviso"
+)]
 
 use std::cell::RefCell;
 use std::future::Future;

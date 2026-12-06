@@ -3,6 +3,12 @@
 //! mensagem em português que a tela mostra, e o retorno do link com erro vira a
 //! mensagem de link vencido. Os textos são novos do Rust (o site atual não tem
 //! entrada por link): este teste os fixa. Sem rede.
+#![allow(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic,
+    reason = "arquivo de teste: a falha do teste é o aviso"
+)]
 
 use centelha_supabase::{
     AuthError, AuthErrorKind, Config, LoginLinkProblem, classify_login_link_error,

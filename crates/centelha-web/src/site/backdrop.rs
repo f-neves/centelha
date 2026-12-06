@@ -34,7 +34,7 @@ const PALE: [f64; 3] = [248.0, 236.0, 192.0];
 const STEPS: usize = 12;
 
 /// O HTML do fundo, igual em todas as páginas.
-pub static BACKDROP_HTML: LazyLock<String> = LazyLock::new(build);
+pub(super) static BACKDROP_HTML: LazyLock<String> = LazyLock::new(build);
 
 fn lerp(a: f64, b: f64, t: f64) -> f64 {
     a + (b - a) * t

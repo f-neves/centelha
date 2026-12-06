@@ -52,13 +52,13 @@ mod browser {
         }
     }
 
-    pub fn start() {
+    pub(super) fn start() {
         update();
         std::mem::forget(window_event_listener(leptos::ev::scroll, |_| update()));
     }
 
     /// Rola até o alto e tira a âncora do endereço.
-    pub fn to_top() {
+    pub(super) fn to_top() {
         let Some(window) = web_sys::window() else {
             return;
         };
@@ -80,6 +80,6 @@ mod browser {
 
 #[cfg(not(feature = "hydrate"))]
 mod browser {
-    pub fn start() {}
-    pub fn to_top() {}
+    pub(super) fn start() {}
+    pub(super) fn to_top() {}
 }

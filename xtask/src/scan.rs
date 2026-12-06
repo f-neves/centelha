@@ -63,7 +63,7 @@ const BINARY_MARKERS: &[&str] = &[
 
 /// Um achado: onde e qual termo.
 #[derive(Debug)]
-pub struct Finding {
+pub(crate) struct Finding {
     pub place: String,
     pub term: String,
 }
@@ -118,7 +118,7 @@ fn find(hay: &[u8], needle: &[u8], whole_word: bool) -> bool {
 }
 
 /// Varre um texto (mensagem de commit, nome de arquivo).
-pub fn scan_text(place: &str, text: &str) -> Vec<Finding> {
+pub(crate) fn scan_text(place: &str, text: &str) -> Vec<Finding> {
     text_terms(text.to_ascii_lowercase().as_bytes())
         .into_iter()
         .map(|term| Finding {
@@ -130,7 +130,7 @@ pub fn scan_text(place: &str, text: &str) -> Vec<Finding> {
 
 /// Varre um arquivo pelo conteúdo: imagem pelo metadado, texto pelos termos,
 /// binário pelos marcadores.
-pub fn scan_file(place: &str, path: &Path, bytes: &[u8]) -> Vec<Finding> {
+pub(crate) fn scan_file(place: &str, path: &Path, bytes: &[u8]) -> Vec<Finding> {
     let mut out = scan_text(&format!("{place} (nome)"), place);
     if let Some(kind) = images::kind_of(path) {
         match images::non_pixel_bytes(kind, bytes) {
@@ -184,7 +184,7 @@ fn git(args: &[&str]) -> Result<Vec<u8>, String> {
 
 /// `cargo xtask scan`: arquivos versionados (conteúdo e nome) e mensagens de
 /// todos os commits do ramo atual. `--no-commits` pula as mensagens.
-pub fn run(args: &[String]) -> Result<(), String> {
+pub(crate) fn run(args: &[String]) -> Result<(), String> {
     let with_commits = !args.iter().any(|a| a == "--no-commits");
     let mut findings = Vec::new();
     let files = git(&["ls-files", "-z"])?;

@@ -8,6 +8,12 @@
 //! por folha, como nas criaturas. Os números e o resumo saem também das
 //! variantes que recebem a ficha já lida (`sheet_numbers_read`,
 //! `sheet_summary_read`), comparados com a mesma referência.
+#![allow(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic,
+    reason = "arquivo de teste: a falha do teste é o aviso"
+)]
 
 mod common;
 

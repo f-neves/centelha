@@ -4,6 +4,12 @@
 //! chaves na mesma ordem, e o que o site gravou abre igual no Rust
 //! (`for_reading`). Os corpos dos pedidos são conferidos no `centelha-supabase`
 //! (tests/write.rs), que não depende deste crate.
+#![allow(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic,
+    reason = "arquivo de teste: a falha do teste é o aviso"
+)]
 
 mod common;
 

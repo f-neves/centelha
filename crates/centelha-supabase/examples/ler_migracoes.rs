@@ -5,6 +5,12 @@
 //! `CENTELHA_SUPABASE_ANON_KEY` e não são mostrados. Com um caminho como
 //! argumento, grava a resposta como fixture (só a situação, o
 //! `content-range` e o corpo).
+#![allow(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic,
+    reason = "arquivo de teste: a falha do teste é o aviso"
+)]
 
 use centelha_supabase::{
     Client, Config, Direction, Error, Migration, Request, ReqwestTransport, Response, Select,

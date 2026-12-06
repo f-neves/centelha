@@ -48,11 +48,11 @@ pub struct PieceKind {
 }
 
 /// O id da armadura personalizada e o `ref` da arma personalizada.
-pub const CUSTOM_ARMOR: &str = "c";
+pub(super) const CUSTOM_ARMOR: &str = "c";
 /// O `ref` da arma personalizada.
-pub const CUSTOM_WEAPON: &str = "c";
+pub(super) const CUSTOM_WEAPON: &str = "c";
 /// O `ref` do escudo personalizado.
-pub const CUSTOM_SHIELD: &str = "ce";
+pub(super) const CUSTOM_SHIELD: &str = "ce";
 
 /// O catálogo de equipamento como a ficha o lê: o envelope de cada peça e a
 /// versão achatada (o bloco de números junto da raiz).

@@ -1,6 +1,12 @@
 //! A lista do bestiário sobre o dado de `content/`: a ordem de partida é a
 //! ordem do arquivo (a do `localeCompare('pt')` que o build usa), as opções dos
 //! filtros saem do dado e a busca acha o que está nos textos.
+#![allow(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic,
+    reason = "arquivo de teste: a falha do teste é o aviso"
+)]
 
 use centelha_engine::bestiary_page::{
     CardFilters, SortKey, filter_options, matches_filters, search_text, sort_cards,

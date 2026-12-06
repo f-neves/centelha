@@ -1,6 +1,12 @@
 //! Os campos de armas, armaduras e escudos que as páginas e as contas leem:
 //! uma peça de cada para ver o valor, e as contagens do `content/` para ver
 //! que nenhum campo se perde.
+#![allow(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic,
+    reason = "arquivo de teste: a falha do teste é o aviso"
+)]
 
 use std::path::PathBuf;
 

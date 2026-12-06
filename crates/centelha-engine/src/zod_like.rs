@@ -59,11 +59,11 @@ impl Issue {
 }
 
 /// Uma regra de texto por expressão: aceita o texto?
-pub type TextCheck = fn(&str) -> bool;
+pub(crate) type TextCheck = fn(&str) -> bool;
 
 /// Uma regra que o texto confere, na ordem em que o contrato a escreveu.
 #[derive(Clone)]
-pub enum StrCheck {
+pub(crate) enum StrCheck {
     /// `.trim()`: o valor de saída perde os espaços das pontas.
     Trim,
     /// `.min(n)`.
@@ -74,7 +74,7 @@ pub enum StrCheck {
 
 /// Uma regra de número, na ordem do contrato.
 #[derive(Clone, Copy)]
-pub enum NumCheck {
+pub(crate) enum NumCheck {
     Int,
     Finite,
     /// `.min(n)` ou `.nonnegative()` (inclusivo) e `.positive()` (exclusivo).
@@ -84,14 +84,14 @@ pub enum NumCheck {
 
 /// O que um `refine` ou `superRefine` pode fazer: dar um problema (`custom`) num
 /// caminho relativo ao do valor que ele confere.
-pub struct RefineCtx<'a> {
+pub(crate) struct RefineCtx<'a> {
     path: &'a [PathKey],
     issues: &'a mut Vec<Issue>,
     added: bool,
 }
 
 impl RefineCtx<'_> {
-    pub fn add(&mut self, relative: &[PathKey], message: impl Into<String>) {
+    pub(crate) fn add(&mut self, relative: &[PathKey], message: impl Into<String>) {
         let mut path = self.path.to_vec();
         path.extend_from_slice(relative);
         self.issues.push(Issue {
@@ -105,11 +105,11 @@ impl RefineCtx<'_> {
 }
 
 /// Um `refine` ou `superRefine`: lê o valor de saída e dá os problemas dele.
-pub type Refine = fn(&Value, &mut RefineCtx<'_>);
+pub(crate) type Refine = fn(&Value, &mut RefineCtx<'_>);
 
 /// O contrato, como árvore.
 #[derive(Clone)]
-pub enum Schema {
+pub(crate) enum Schema {
     Str(Vec<StrCheck>),
     Num(Vec<NumCheck>),
     Bool,
@@ -177,7 +177,7 @@ fn joined(values: &[String], separator: &str) -> String {
 
 /// As chaves de um objeto na ordem das propriedades do JavaScript: os índices
 /// (`"0"`, `"12"`) em ordem crescente, depois as outras como vieram.
-pub fn js_key_order(map: &Map<String, Value>) -> Vec<&String> {
+pub(crate) fn js_key_order(map: &Map<String, Value>) -> Vec<&String> {
     let index = |k: &str| -> Option<u64> {
         let canonical = k == "0" || (!k.starts_with('0') && !k.is_empty());
         (canonical && k.bytes().all(|b| b.is_ascii_digit()))
@@ -203,7 +203,7 @@ fn utf16_len(s: &str) -> usize {
 
 impl Schema {
     /// `schema.safeParse(data)`: o valor de saída, ou todos os problemas.
-    pub fn safe_parse(&self, data: &Value) -> Result<Value, Vec<Issue>> {
+    pub(crate) fn safe_parse(&self, data: &Value) -> Result<Value, Vec<Issue>> {
         let mut st = State {
             path: Vec::new(),
             issues: Vec::new(),

@@ -1,6 +1,12 @@
 //! O índice das imagens do bestiário contra o TypeScript
 //! (tests/parity/bestiary-images.json, de tools/parity/images.mjs) e contra
 //! o conteúdo: cada criatura do índice existe no bestiário.
+#![allow(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic,
+    reason = "arquivo de teste: a falha do teste é o aviso"
+)]
 
 use std::path::{Path, PathBuf};
 

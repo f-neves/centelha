@@ -30,6 +30,10 @@ const BINARYEN_VERSION: &str = "133";
 const PAGEFIND_VERSION: &str = "1.6.0";
 // Os nomes dos pacotes vêm do mesmo arquivo que o gerador lê.
 #[path = "../../crates/centelha-web/src/site/pkg_names.rs"]
+#[expect(
+    unreachable_pub,
+    reason = "o arquivo é o mesmo do centelha-web, onde as constantes saem do crate (site::PKG_NAME)"
+)]
 mod pkg_names;
 use pkg_names::{PKG_NAME, SHEET_PKG_NAME};
 /// A informação de depuração do gerador nativo (`CARGO_PROFILE_DEV_DEBUG`):
@@ -207,6 +211,10 @@ fn drop_ready_made_ui(dir: &Path) -> Result<(), String> {
 }
 
 /// Raiz deste repositório (onde está o `Cargo.toml` do workspace).
+#[expect(
+    clippy::expect_used,
+    reason = "o xtask mora numa pasta da raiz do repositório: o CARGO_MANIFEST_DIR sempre tem pai"
+)]
 fn repo_root() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR"))
         .parent()
@@ -214,7 +222,7 @@ fn repo_root() -> PathBuf {
         .to_path_buf()
 }
 
-pub fn run(args: &[String]) -> Result<(), String> {
+pub(crate) fn run(args: &[String]) -> Result<(), String> {
     let root = repo_root();
     let options = parse(args, &root)?;
     check_out(&options.out, &root)?;
