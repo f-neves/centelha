@@ -17,6 +17,7 @@
 // O `X-Client-Info` do `supabase-js` não entra: o cliente é o do PostgREST,
 // com `apikey` e `Authorization` como o `supabase-js` os põe.
 
+import fs from 'node:fs';
 import { createRequire } from 'node:module';
 import path from 'node:path';
 
@@ -54,11 +55,15 @@ async function runOne(PostgrestClient, sc) {
   };
   const client = new PostgrestClient(WRITE_URL, { headers: { apikey: WRITE_ANON, Authorization: `Bearer ${WRITE_TOKEN}` }, fetch: fetcher });
   const o = sc.options ?? {};
-  let q = client.from(sc.table);
-  if (sc.verb === 'insert') q = q.insert(sc.values, o);
-  else if (sc.verb === 'upsert') q = q.upsert(sc.values, o);
-  else if (sc.verb === 'update') q = q.update(sc.values, o);
-  else q = q.delete(o);
+  let q;
+  if (sc.rpc) q = client.rpc(sc.rpc, sc.args);
+  else {
+    q = client.from(sc.table);
+    if (sc.verb === 'insert') q = q.insert(sc.values, o);
+    else if (sc.verb === 'upsert') q = q.upsert(sc.values, o);
+    else if (sc.verb === 'update') q = q.update(sc.values, o);
+    else q = q.delete(o);
+  }
   for (const [m, ...args] of sc.chain ?? []) q = q[m](...args);
   const res = await q;
   const e = res.error;
@@ -76,6 +81,20 @@ async function runOne(PostgrestClient, sc) {
       error,
     },
   };
+}
+
+const XP_LINE = 'const xp = Math.max(0, +xpInput.value || 0);';
+
+/** O XP da caixa do mestre: a linha do `personagem.astro` com o texto de cada caso. */
+export function buildXpInputCases(srcDir) {
+  const file = fs.readFileSync(`${srcDir}/src/pages/personagem.astro`, 'utf8');
+  if (!file.includes(XP_LINE)) throw new Error(`o trecho do personagem.astro mudou: ${XP_LINE}`);
+  const run = new Function('v', `const xpInput = { value: v };\n${XP_LINE}\nreturn xp;`);
+  const texts = ['', ' ', '0', '-0', '12', '120', '-5', 'abc', '1.5', '.5', '5.', '1e3', '1E3', '1e', '0x10', '0X1f', '-0x10', '+0x10', '0b101', '0o17', '0x', '+7', '-', '+', ' 8 ', '\t9\n', '\u00a05', '\u20285', '\u0085', '\u0085 5', '\ufeff6', '1_0', '1 0', 'Infinity', '-Infinity', '+Infinity', 'infinity', '1e400', '-1e400', 'NaN', '٣', '１２', '1,5', '2147483647', '2147483648', '9007199254740993', '0.0000001', '00012', '1.', '++1', '1e+2', '1e-2', '0.1e1', 'true', 'null', '[]', '{}'];
+  return texts.map((text) => {
+    const out = run(text);
+    return { text, out: Number.isFinite(out) ? out : String(out) };
+  });
 }
 
 export async function buildPostgrestWriteCases({ postgrest }) {
@@ -140,6 +159,40 @@ export async function buildPostgrestWriteCases({ postgrest }) {
     'arquivos:apagar': { table: 'arquivos', verb: 'delete', chain: [['eq', 'id', MID]], responses: [empty()] },
   };
   for (const [n, c] of Object.entries(calls)) add(`chamada:${n}`, c);
+
+  // as funções do fluxo da ficha (personagem.astro:404, mesa/grupo.astro:399-412) e o XP em fração
+  const flow = {
+    'enviar': { rpc: 'enviar_ficha', args: { p_id: PID } },
+    'cancelar-envio': { rpc: 'cancelar_envio', args: { p_id: PID } },
+    'aprovar': { rpc: 'aprovar_ficha', args: { p_id: PID } },
+    'devolver': { rpc: 'devolver_ficha', args: { p_id: PID, p_nota: 'O que precisa mudar: a Vida.' } },
+    'devolver-sem-recado': { rpc: 'devolver_ficha', args: { p_id: PID, p_nota: '' } },
+    'devolver-recado-com-texto': { rpc: 'devolver_ficha', args: { p_id: PID, p_nota: 'ç"\\\n\u2028😀 <b>' } },
+    'reabrir': { rpc: 'reabrir_ficha', args: { p_id: PID } },
+  };
+  for (const [n, c] of Object.entries(flow)) {
+    for (const [rn, r] of Object.entries({
+      'ok-sem-corpo': empty(204), 'ok-200-vazio': empty(200), 'ok-null': text(200, 'null'),
+      'nao-permitido': pg(400, 'P0001', 'nao permitido'),
+      'sem-permissao': pg(403, '42501', 'permission denied for function aprovar_ficha'),
+      'jwt-vencido': { status: 401, json: { code: 'PGRST301', details: null, hint: null, message: 'JWT expired' } },
+      'id-invalido': pg(400, '22P02', 'invalid input syntax for type uuid: "x"'),
+      'funcao-nao-existe': pg(404, 'PGRST202', 'Could not find the function public.enviar_ficha(p_id) in the schema cache'),
+      'servidor-500': text(500, '<html>erro</html>'),
+      'rede': { network: true },
+    })) add(`fluxo:${n}:${rn}`, { ...c, responses: [r] });
+  }
+  add('fluxo:sem-argumentos', { rpc: 'f', args: undefined, responses: [empty(204)] });
+  add('fluxo:argumentos-nulos', { rpc: 'f', args: null, responses: [empty(204)] });
+  add('fluxo:argumentos-vazios', { rpc: 'f', args: {}, responses: [empty(204)] });
+  add('fluxo:argumentos-aninhados', { rpc: 'f', args: { a: 1.0, b: 1e21, c: { d: [1, null, { e: 'x' }] }, f: null }, responses: [ok(200, { x: 1 })] });
+  add('fluxo:devolve-texto', { rpc: 'regenerar_codigo', args: { p_mesa: MID }, responses: [ok(200, 'A1B2C3')] });
+  add('fluxo:devolve-objeto', { rpc: 'criar_mesa', args: { p_nome: 'A mesa', p_descricao: '' }, responses: [ok(200, { id: MID, nome: 'A mesa' })] });
+  add('fluxo:devolve-lista', { rpc: 'f', args: { a: 1 }, chain: [['select']], responses: [ok(200, [{ id: 1 }])] });
+  add('xp:definir-fracao', { table: 'personagem_xp', verb: 'upsert', values: { personagem_id: PID, xp: 1.5, definido_por: UID, atualizado_em: '2026-12-03T12:00:00.000Z' }, options: { onConflict: 'personagem_id' }, responses: [pg(400, '22P02', 'invalid input syntax for type integer: "1.5"')] });
+  add('xp:definir-zero', { table: 'personagem_xp', verb: 'upsert', values: { personagem_id: PID, xp: 0, definido_por: UID, atualizado_em: '2026-12-03T12:00:00.000Z' }, options: { onConflict: 'personagem_id' }, responses: [empty()] });
+  add('xp:definir-grande', { table: 'personagem_xp', verb: 'upsert', values: { personagem_id: PID, xp: 2147483648, definido_por: UID, atualizado_em: '2026-12-03T12:00:00.000Z' }, options: { onConflict: 'personagem_id' }, responses: [pg(400, '22003', 'value "2147483648" is out of range for type integer')] });
+  add('xp:definir-e-nao-e-mestre', { table: 'personagem_xp', verb: 'upsert', values: { personagem_id: PID, xp: 5, definido_por: UID, atualizado_em: '2026-12-03T12:00:00.000Z' }, options: { onConflict: 'personagem_id' }, responses: [pg(403, '42501', 'new row violates row-level security policy for table "personagem_xp"')] });
 
   // 2) formas que o site não usa hoje mas as fatias podem pedir
   add('forma:inserir-lista', { table: 't', verb: 'insert', values: [{ a: 1, b: 'x' }, { b: 'y', c: null }], chain: [['select']], responses: [ok(201, [{ a: 1 }, { a: 2 }])] });
