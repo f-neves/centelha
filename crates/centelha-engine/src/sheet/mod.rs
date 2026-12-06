@@ -90,11 +90,14 @@ pub use numbers::{
 pub use panel::{
     ArmorBlocks, AttackPool, CombatPanel, CombatTiming, Damage, DamageLine, FastProjectile,
     ItemOption, ModeLine, SOAK_CATEGORIES, SetSummary, ShieldBlocks, SoakCategory,
-    UNKNOWN_MODE_ORDER, WeaponBlocks, WeaponLast, armor_blocks, combat_panel, damage_mode_name,
-    damage_mode_order, item_options, item_options_from_catalog, set_summary, shield_blocks,
-    weapon_blocks,
+    UNKNOWN_MODE_ORDER, WeaponBlocks, WeaponLast, armor_blocks, combat_panel,
+    combat_panel_from_catalog, damage_mode_name, damage_mode_order, item_options,
+    item_options_from_catalog, set_summary, shield_blocks, weapon_blocks,
 };
-pub use pgr::{ExtraLine, extra_lines, sheet_anatomy, sheet_flurry_cap};
+pub use pgr::{
+    ExtraLine, extra_lines, sheet_anatomy, sheet_anatomy_from_catalog, sheet_flurry_cap,
+    sheet_flurry_cap_from_catalog,
+};
 pub use photo::{
     PhotoFrame, PhotoPlacement, ZOOM_MAX, photo_frame, photo_placement, photo_zoom,
     reset_photo_frame, set_photo_zoom,

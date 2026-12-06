@@ -597,3 +597,10 @@ Os nomes seguem as palavras do banco: `sheet` nas funções `*_ficha`, `characte
 | arrasto | `bind_drag`, `DragState` | ordem pelo teclado | `bind_keyboard` |
 
 Nomes de classe e atributo do site atual que ficam por paridade: `eq-peca`, `eq-uso`, `eqm-c`, `eq-n`, `data-ars`, `data-ars-rm`, `data-ars-add`, `data-eqm`, `data-uso`.
+
+## Lidas do catálogo (acréscimo de 06/12, tarefas 053 e 054 do Backend)
+
+| Português | Inglês | Português | Inglês |
+|---|---|---|---|
+| painel de combate lido só do catálogo | `combat_panel_from_catalog` | anatomia e teto da rajada lidos do catálogo | `sheet_anatomy_from_catalog`, `sheet_flurry_cap_from_catalog` |
+| miolo da classe de tempo | `time_class_with` | arma do catálogo por id ou nome | `Catalog::weapon_by_id_or_name` |

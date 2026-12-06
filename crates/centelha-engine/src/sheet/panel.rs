@@ -24,11 +24,12 @@ use super::hands::{DualAttack, dual_attack, pool_text};
 use super::numbers::{
     DamageVersion, HandItem, HandKind, HandSet, active_hand_set, hand_set, sheet_numbers_read,
 };
-use super::pgr::{ExtraLine, extra_lines, sheet_anatomy, sheet_flurry_cap};
+use super::pgr::{ExtraLine, anatomy_with, catalog_class, extra_lines, flurry_cap_with};
 use super::text::{damage_text, shield_stats, signed_number, weapon_stats};
 use super::value::{self as jv, to_js_string, truthy};
 use super::{SheetTables, for_reading};
 use crate::js;
+use crate::timeline::{self, TimeClass};
 
 /// `x || 0` de um número: `NaN`, 0 e -0 dão 0.
 fn or_zero(x: f64) -> f64 {
@@ -276,12 +277,12 @@ fn modes_of(weapon: &Value) -> Vec<ModeLine> {
 
 fn timing_of(
     t: &SheetTables,
-    weapons: &[Weapon],
     extras: &Value,
     weapon: &Value,
+    class_of: &impl Fn(Option<&str>, Option<f64>, Option<&str>) -> TimeClass,
 ) -> Option<CombatTiming> {
     let rules = t.rules();
-    let a = sheet_anatomy(rules, weapons, weapon);
+    let a = anatomy_with(rules, weapon, class_of);
     if a.cycle <= 1.0 {
         return None;
     }
@@ -290,7 +291,7 @@ fn timing_of(
         blows: a.blows,
         recovery: a.recovery,
         cycle: a.cycle,
-        flurry_cap: sheet_flurry_cap(rules, weapons, weapon),
+        flurry_cap: flurry_cap_with(rules, weapon, class_of),
         extras: extra_lines(rules, extras, weapon),
     })
 }
@@ -303,6 +304,26 @@ pub fn combat_panel(
     weapons: &[Weapon],
     extras: &Value,
     sheet: &Value,
+) -> CombatPanel {
+    combat_panel_with(t, extras, sheet, &|name, ticks, explicit| {
+        timeline::time_class(weapons, name, ticks, explicit)
+    })
+}
+
+/// [`combat_panel`] lendo as armas só do `Catalog` achatado de `t` (a classe de
+/// tempo da arma), sem o catálogo tipado: o mesmo painel, e a ilha da ficha não
+/// precisa dos desserializadores de `Weapon`.
+pub fn combat_panel_from_catalog(t: &SheetTables, extras: &Value, sheet: &Value) -> CombatPanel {
+    combat_panel_with(t, extras, sheet, &|name, ticks, explicit| {
+        timeline::time_class_with(explicit, catalog_class(&t.catalog, name), ticks)
+    })
+}
+
+fn combat_panel_with(
+    t: &SheetTables,
+    extras: &Value,
+    sheet: &Value,
+    class_of: &impl Fn(Option<&str>, Option<f64>, Option<&str>) -> TimeClass,
 ) -> CombatPanel {
     let cj = active_hand_set(t, sheet);
     let act = hand_set(t, sheet, &cj);
@@ -351,7 +372,7 @@ pub fn combat_panel(
         speed: jv::to_number(w.get("ticks")),
         has_secondary: modes.as_ref().is_some_and(|m| m.iter().any(|l| !l.primary)),
         modes,
-        timing: timing_of(t, weapons, extras, w),
+        timing: timing_of(t, extras, w, class_of),
         block: (!act.ranged).then(|| sheet_numbers_read(t, &read).block),
         fast_projectile,
         weapon_notes: notes,
