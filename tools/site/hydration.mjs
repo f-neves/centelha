@@ -2232,25 +2232,12 @@ async function checkSheetRefs(page) {
   // (os vitais só aparecem no celular: a marca deles está na lista acima)
   for (const [root, id] of [['xpBreak', 'virtude'], ['attrs', 'forca'], ['power', 'compaixao'], ['skills', 'armas'], ['secondary', 'sec-acerto-arcano'], ['forca-arremesso', 'ticks']]) {
     const sel = `#${root} a.ref[data-ref="${id}"]`;
-    let rect = await stableCenter(page, sel);
+    const rect = await stableCenter(page, sel);
     if (!rect) { problems.push(`ficha, sem a marca ${sel}`); continue; }
-    // O cartão fecha em qualquer evento de rolagem da janela, e o do
-    // scrollIntoView do stableCenter chega um quadro depois (no build de
-    // depuração, às vezes depois do mouseover): o cartão abria e fechava na
-    // hora. Espera a rolagem assentar e o ponto cair na marca antes do hover.
-    await settleScroll(page);
-    // (a rolagem restaurada pode ter vindo agora: mede de novo, e o
-    // stableCenter rola outra vez se o meio saiu da janela)
-    rect = (await stableCenter(page, sel)) ?? rect;
-    await page.waitFor(`(() => { const a = document.querySelector('${sel.replace(/'/g, "\\'")}'); const h = document.elementFromPoint(${rect.x}, ${rect.y}); return !!a && (a === h || a.contains(h)); })()`, 3000).catch(() => {});
     await page.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: rect.x, y: rect.y });
     await page.waitFor("!!document.querySelector('.ref-pop')", 3000).catch(() => {});
     const pop = await page.eval("document.querySelector('.ref-pop')?.textContent ?? ''");
-    if (!names[id] || !pop.includes(names[id])) {
-      // Para o relatório: o que está no ponto do hover agora.
-      const at = await page.eval(`(() => { const h = document.elementFromPoint(${rect.x}, ${rect.y}); const a = document.querySelector('${sel}'); const r = a.getBoundingClientRect(); return { ponto: [${Math.round(rect.x)}, ${Math.round(rect.y)}], agora: [Math.round(r.x + r.width / 2), Math.round(r.y + r.height / 2)], alvo: h ? h.outerHTML.slice(0, 100) : null, rolagem: Math.round(scrollY) }; })()`);
-      problems.push(`ficha, o cartão de ${sel}: ${JSON.stringify(pop.slice(0, 120))}, esperado ${names[id]}, ${JSON.stringify(at)}`);
-    }
+    if (!names[id] || !pop.includes(names[id])) problems.push(`ficha, o cartão de ${sel}: ${JSON.stringify(pop.slice(0, 120))}, esperado ${names[id]}`);
     await page.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 1, y: 1 });
     await page.waitFor("!document.querySelector('.ref-pop')", 3000).catch(() => {});
   }
@@ -2342,27 +2329,16 @@ async function checkSheetDerived(page) {
   // O balão, pelo mouse (a ficha da Raça com fração está aberta, com os
   // Derivados contraídos: a primeira linha fica à vista).
   const sel = '#derived .derv:nth-child(1) .dv';
-  let rect = await stableCenter(page, sel);
+  const rect = await stableCenter(page, sel);
   if (!rect) return [...problems, 'ficha, o balão dos Derivados: o primeiro valor não está à vista'];
   await settleScroll(page);
-  // A rolagem restaurada do recarregar pode ter vindo agora: mede de novo
-  // (o stableCenter rola outra vez se o meio saiu da janela).
-  rect = (await stableCenter(page, sel)) ?? rect;
-  // O ponteiro sai antes para o canto: se ele já estava parado sobre esse
-  // ponto (o recarregar redesenha a página por baixo dele), mover para o
-  // mesmo lugar não gera mouseover, e o balão não tem por que abrir.
-  await page.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 1, y: 1 });
-  await page.waitFor(`(() => { const v = document.querySelector('${sel}'); const h = document.elementFromPoint(${rect.x}, ${rect.y}); return !!v && (v === h || v.contains(h)); })()`, 3000).catch(() => {});
   await page.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: rect.x, y: rect.y });
-  // Espera o balão à vista, até 3 s; o critério de baixo é o mesmo.
-  await page.waitFor("(() => { const c = document.querySelector('.calcpop'); return !!c && getComputedStyle(c).display === 'block'; })()", 3000).catch(() => {});
-  // Para o relatório, se reprovar: o que está no ponto do hover agora.
-  const at = await page.eval(`(() => { const h = document.elementFromPoint(${rect.x}, ${rect.y}); const v = document.querySelector('${sel}'); const r = v.getBoundingClientRect(); return { ponto: [${Math.round(rect.x)}, ${Math.round(rect.y)}], agora: [Math.round(r.x + r.width / 2), Math.round(r.y + r.height / 2)], alvo: h ? h.outerHTML.slice(0, 100) : null, calc: (v.getAttribute('data-calc') || '').length, rolagem: Math.round(scrollY) }; })()`);
+  await sleep(150);
   const open = await page.eval(`(() => { const c = document.querySelector('.calcpop'); return c && [getComputedStyle(c).display, c.textContent === document.querySelector('${sel}').getAttribute('data-calc'), c.children.length, c.parentElement === document.body]; })()`);
   await page.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 1, y: 1 });
-  await page.waitFor("(() => { const c = document.querySelector('.calcpop'); return !!c && getComputedStyle(c).display === 'none'; })()", 3000).catch(() => {});
+  await sleep(150);
   const shut = await page.eval("(() => { const c = document.querySelector('.calcpop'); return c && getComputedStyle(c).display; })()");
-  if (!open || open[0] !== 'block' || !open[1] || open[2] || !open[3] || shut !== 'none') problems.push(`ficha, o balão dos Derivados: aberto ${JSON.stringify(open)}, depois ${shut}, ${JSON.stringify(at)}`);
+  if (!open || open[0] !== 'block' || !open[1] || open[2] || !open[3] || shut !== 'none') problems.push(`ficha, o balão dos Derivados: aberto ${JSON.stringify(open)}, depois ${shut}`);
   await page.eval("(() => { localStorage.removeItem('centelha:ficha'); return true; })()");
   await reloadAndWait(page);
   return problems;
