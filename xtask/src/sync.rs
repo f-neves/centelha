@@ -162,6 +162,10 @@ fn git_in(dir: &Path, args: &[&str]) -> Result<String, String> {
 }
 
 /// Raiz deste repositório (onde está o `Cargo.toml` do workspace).
+#[expect(
+    clippy::expect_used,
+    reason = "o xtask mora numa pasta da raiz do repositório: o CARGO_MANIFEST_DIR sempre tem pai"
+)]
 fn repo_root() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR"))
         .parent()
@@ -169,7 +173,7 @@ fn repo_root() -> PathBuf {
         .to_path_buf()
 }
 
-pub fn run(args: &[String]) -> Result<(), String> {
+pub(crate) fn run(args: &[String]) -> Result<(), String> {
     let allow_dirty = args.iter().any(|a| a == "--allow-dirty");
     let origin = std::env::var("RPG_SYSTEM_DIR")
         .map(PathBuf::from)
@@ -314,7 +318,7 @@ pub fn run(args: &[String]) -> Result<(), String> {
     for path in walk(&staging)? {
         let rel = path
             .strip_prefix(&staging)
-            .expect("dentro")
+            .map_err(|e| format!("{} fora de {}: {e}", path.display(), staging.display()))?
             .to_string_lossy()
             .replace('\\', "/");
         let data = fs::read(&path).map_err(|e| format!("ler {}: {e}", path.display()))?;

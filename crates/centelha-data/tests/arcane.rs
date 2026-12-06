@@ -1,5 +1,11 @@
 //! O ramo `arcano` de `regras.json`: os 143 caminhos que a página das regras
 //! das Artes lê, os números tipados e o texto igual ao do arquivo.
+#![allow(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic,
+    reason = "arquivo de teste: a falha do teste é o aviso"
+)]
 
 use std::path::Path;
 

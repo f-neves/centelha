@@ -2,6 +2,12 @@
 //! TypeScript (tests/parity/bestiary-editor.json, de
 //! tools/parity/bestiary-editor.mjs): o rascunho novo, os textos que faltam,
 //! os valores da prévia e a rolagem de cada ataque.
+#![allow(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic,
+    reason = "arquivo de teste: a falha do teste é o aviso"
+)]
 
 mod common;
 

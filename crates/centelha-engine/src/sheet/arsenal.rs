@@ -180,6 +180,10 @@ pub fn reorder(list: &[Value], uids: &[String]) -> Vec<Value> {
     out
 }
 
+#[expect(
+    clippy::unreachable,
+    reason = "o valor acabou de virar objeto na linha de cima: o outro braço não acontece"
+)]
 fn obj(v: &mut Value) -> &mut Map<String, Value> {
     if !v.is_object() {
         *v = Value::Object(Map::new());

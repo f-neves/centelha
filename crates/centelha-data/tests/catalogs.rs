@@ -1,5 +1,11 @@
 //! Os quatro catálogos da ficha e das páginas de catálogo se leem de
 //! content/, com as contagens de hoje e as ligações entre eles.
+#![allow(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic,
+    reason = "arquivo de teste: a falha do teste é o aviso"
+)]
 
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};

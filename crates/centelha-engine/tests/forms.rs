@@ -4,6 +4,12 @@
 //! PV, e a massa ou a linha apagam o porquê da linha). Os valores esperados
 //! foram conferidos rodando o `comForma()` e o `criatura()` da fonte nos
 //! mesmos quatro casos.
+#![allow(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic,
+    reason = "arquivo de teste: a falha do teste é o aviso"
+)]
 
 mod common;
 

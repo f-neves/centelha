@@ -1,5 +1,11 @@
 //! As escalas de Centelha e de Força de Vontade de `regras.json` se leem do
 //! content/ de hoje, na ordem do arquivo.
+#![allow(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic,
+    reason = "arquivo de teste: a falha do teste é o aviso"
+)]
 
 use std::path::Path;
 

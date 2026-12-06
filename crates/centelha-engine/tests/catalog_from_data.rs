@@ -1,6 +1,12 @@
 //! O catálogo da ficha montado pelos tipos do `centelha-data` é o mesmo que o
 //! montado pelo texto dos arquivos, para o `content/` inteiro: as peças
 //! achatadas, os envelopes e a ordem das chaves de cada um.
+#![allow(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic,
+    reason = "arquivo de teste: a falha do teste é o aviso"
+)]
 
 mod common;
 

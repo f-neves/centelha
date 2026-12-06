@@ -1,5 +1,11 @@
 //! Paridade da colação com o `localeCompare` do Node (tests/parity/collate.json,
 //! de tools/parity/collate.mjs): o sinal de cada par nas três comparações.
+#![allow(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic,
+    reason = "arquivo de teste: a falha do teste é o aviso"
+)]
 
 mod common;
 

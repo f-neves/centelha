@@ -2,6 +2,12 @@
 //! tools/parity/session.mjs): o que se lê do armazenamento, o que se renova e se
 //! guarda (o texto, byte a byte), o que se apaga, o retorno pela URL e o sair,
 //! com respostas roteirizadas e o relógio dado. Sem rede e sem senha.
+#![allow(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic,
+    reason = "arquivo de teste: a falha do teste é o aviso"
+)]
 
 use std::cell::RefCell;
 use std::collections::{BTreeMap, VecDeque};

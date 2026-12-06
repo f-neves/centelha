@@ -352,13 +352,14 @@ pub fn load(content_dir: &Path, rules: &Rules) -> Result<Paths, SiteError> {
             description: p.description.clone(),
             count: mine.len(),
         };
-        let group = match index.iter_mut().find(|(t, _)| *t == track) {
-            Some(g) => g,
+        let at = match index.iter().position(|(t, _)| *t == track) {
+            Some(i) => i,
             None => {
                 index.push((track, Vec::new()));
-                index.last_mut().expect("trilha")
+                index.len() - 1
             }
         };
+        let group = &mut index[at];
         match group.1.iter_mut().find(|(a, _, _)| *a == p.attribute) {
             Some(a) => a.2.push(card),
             None => group

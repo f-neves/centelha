@@ -192,19 +192,19 @@ fn near_one_side(a: f64, b: f64, hi: f64, lo: f64) -> Option<f64> {
 /// Ponto fixo com 124 bits depois da vírgula em `i128`, só o que o
 /// [`near_one_side`] usa.
 mod fixed {
-    pub const FRAC: u32 = 124;
-    pub const ONE: i128 = 1 << FRAC;
+    pub(super) const FRAC: u32 = 124;
+    pub(super) const ONE: i128 = 1 << FRAC;
 
     /// Um `f64` entre 0,5 e 2 com a mantissa cabendo em 124 bits de fração
     /// (múltiplo de `2^-124`), exato.
-    pub fn from_f64(x: f64) -> i128 {
+    pub(super) fn from_f64(x: f64) -> i128 {
         let (m, e) = super::mantissa(x);
         let shift = e + i64::from(FRAC);
         i128::from(m) << shift
     }
 
     /// `(x × y) >> s`, com o produto em 256 bits (truncado na direção do zero).
-    pub fn mul_shift(x: i128, y: i128, s: u32) -> i128 {
+    pub(super) fn mul_shift(x: i128, y: i128, s: u32) -> i128 {
         let neg = (x < 0) != (y < 0);
         let (a, b) = (x.unsigned_abs(), y.unsigned_abs());
         let (a1, a0) = (a >> 64, a & u128::from(u64::MAX));
@@ -227,7 +227,7 @@ mod fixed {
     }
 
     /// `ln(1 + u)` pela série, para `|u|` abaixo de `2^-20`.
-    pub fn ln1p(u: i128) -> i128 {
+    pub(super) fn ln1p(u: i128) -> i128 {
         let mut sum = 0i128;
         let mut term = u;
         let mut n = 1i128;
@@ -255,13 +255,13 @@ mod big {
     use std::cmp::Ordering;
 
     /// `limbs × 2^exp`, com os pedaços de 32 bits do menos significativo.
-    pub struct Big {
+    pub(super) struct Big {
         limbs: Vec<u32>,
         exp: i64,
     }
 
     impl Big {
-        pub fn from_u128(mut v: u128, exp: i64) -> Big {
+        pub(super) fn from_u128(mut v: u128, exp: i64) -> Big {
             let mut limbs = Vec::new();
             while v > 0 {
                 limbs.push(v as u32);
@@ -296,7 +296,7 @@ mod big {
             }
         }
 
-        pub fn pow(&self, n: u32) -> Big {
+        pub(super) fn pow(&self, n: u32) -> Big {
             let mut r = Big {
                 limbs: vec![1],
                 exp: 0,
@@ -331,7 +331,7 @@ mod big {
         }
     }
 
-    pub fn cmp(a: &Big, b: &Big) -> Ordering {
+    pub(super) fn cmp(a: &Big, b: &Big) -> Ordering {
         let e = a.exp.min(b.exp);
         let (x, y) = (a.at(e), b.at(e));
         x.len()
@@ -392,7 +392,7 @@ fn exact_integer_power(a: f64, b: f64) -> Option<f64> {
 mod dd {
     /// `(alto, baixo)`.
     #[derive(Clone, Copy)]
-    pub struct Dd(pub f64, pub f64);
+    pub(super) struct Dd(pub f64, pub f64);
 
     fn two_sum(a: f64, b: f64) -> Dd {
         let s = a + b;
@@ -410,7 +410,7 @@ mod dd {
         Dd(p, libm::fma(a, b, -p))
     }
 
-    pub fn add(a: Dd, b: Dd) -> Dd {
+    pub(super) fn add(a: Dd, b: Dd) -> Dd {
         let s = two_sum(a.0, b.0);
         quick(s.0, s.1 + a.1 + b.1)
     }
@@ -419,12 +419,12 @@ mod dd {
         Dd(-a.0, -a.1)
     }
 
-    pub fn mul(a: Dd, b: Dd) -> Dd {
+    pub(super) fn mul(a: Dd, b: Dd) -> Dd {
         let p = two_prod(a.0, b.0);
         quick(p.0, p.1 + a.0 * b.1 + a.1 * b.0)
     }
 
-    pub fn mul_f(a: Dd, b: f64) -> Dd {
+    pub(super) fn mul_f(a: Dd, b: f64) -> Dd {
         let p = two_prod(a.0, b);
         quick(p.0, p.1 + a.1 * b)
     }
@@ -440,7 +440,7 @@ mod dd {
 
     /// `e^a`, com `|a.0|` até uns 709: `a = k ln 2 + r`, e a série de Taylor em
     /// `r / 2^8`, elevada ao quadrado oito vezes.
-    pub fn exp(a: Dd) -> Dd {
+    pub(super) fn exp(a: Dd) -> Dd {
         let k = (a.0 / LN2.0).round();
         let r = add(a, neg(mul_f(LN2, k)));
         let r = Dd(r.0 / 256.0, r.1 / 256.0);
@@ -462,7 +462,7 @@ mod dd {
 
     /// `ln x` para `x` positivo e finito: o `log` da `libm` e um passo de
     /// Newton com a exponencial acima.
-    pub fn ln(x: f64) -> Dd {
+    pub(super) fn ln(x: f64) -> Dd {
         let l0 = libm::log(x);
         let e = exp(Dd(l0, 0.0));
         let diff = add(Dd(x, 0.0), neg(e));

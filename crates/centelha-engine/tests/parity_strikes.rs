@@ -10,6 +10,12 @@
 //! O portão da Perfuração e o piso do raspão (`blow_damage`, `blow_slips`)
 //! não têm função no TypeScript (moram no Grid); os casos deles estão no fim,
 //! com a conta do Grid.
+#![allow(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic,
+    reason = "arquivo de teste: a falha do teste é o aviso"
+)]
 
 mod common;
 

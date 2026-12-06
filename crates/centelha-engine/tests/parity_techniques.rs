@@ -1,6 +1,12 @@
 //! Paridade das contas das Técnicas com o TypeScript
 //! (tests/parity/techniques.json, de tools/parity/techniques.mjs): o
 //! modificador pela trilha e o fecho dos pré-requisitos com o XP da cadeia.
+#![allow(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic,
+    reason = "arquivo de teste: a falha do teste é o aviso"
+)]
 
 mod common;
 

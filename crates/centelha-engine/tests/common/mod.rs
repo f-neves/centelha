@@ -1,29 +1,34 @@
 //! O que os testes de paridade dividem: a leitura das referências e a
 //! comparação folha por folha.
-
+#![allow(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic,
+    reason = "arquivo de teste: a falha do teste é o aviso"
+)]
 #![allow(dead_code)]
 
 use std::path::{Path, PathBuf};
 
 use serde_json::Value;
 
-pub fn repo() -> PathBuf {
+pub(crate) fn repo() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
 }
 
-pub fn read_reference(name: &str) -> Value {
+pub(crate) fn read_reference(name: &str) -> Value {
     let text = std::fs::read_to_string(repo().join("tests/parity").join(name)).unwrap();
     serde_json::from_str(&text).unwrap()
 }
 
 /// Um número da saída do Rust como o JSON da referência o guarda.
-pub fn num(x: f64) -> Value {
+pub(crate) fn num(x: f64) -> Value {
     Value::Number(
         serde_json::Number::from_f64(x).unwrap_or_else(|| panic!("número não finito: {x}")),
     )
 }
 
-pub fn opt(x: Option<f64>) -> Value {
+pub(crate) fn opt(x: Option<f64>) -> Value {
     x.map_or(Value::Null, num)
 }
 
@@ -41,7 +46,7 @@ fn reference_number(v: &Value) -> Option<f64> {
 /// diferenças. Número por `to_bits()` (0 e -0 são diferentes); texto, booleano
 /// e `null` por igualdade; objeto pelas mesmas chaves (a ordem não conta);
 /// array pelo mesmo tamanho e item a item.
-pub fn compare(path: &str, got: &Value, want: &Value, diffs: &mut Vec<String>) -> usize {
+pub(crate) fn compare(path: &str, got: &Value, want: &Value, diffs: &mut Vec<String>) -> usize {
     match (got, want) {
         (Value::Object(g), Value::Object(w)) => {
             let mut n = 0;
@@ -52,7 +57,8 @@ pub fn compare(path: &str, got: &Value, want: &Value, diffs: &mut Vec<String>) -
                         diffs.push(format!("{path}.{k}: falta no Rust (TypeScript: {b})"))
                     }
                     (Some(a), None) => diffs.push(format!("{path}.{k}: sobra no Rust ({a})")),
-                    (None, None) => unreachable!(),
+                    // A chave vem de um dos dois lados: este caso não acontece.
+                    (None, None) => {}
                 }
             }
             n
@@ -89,7 +95,7 @@ pub fn compare(path: &str, got: &Value, want: &Value, diffs: &mut Vec<String>) -
 }
 
 /// O teste do comparador: ele acha cada tipo de diferença.
-pub fn check_comparator() {
+pub(crate) fn check_comparator() {
     use serde_json::json;
     let mut diffs = Vec::new();
     let want = json!({"pv": 37, "zero": "-0", "tamanho": "medio", "mana": null, "ataques": [{"jogada": 7}]});
@@ -118,7 +124,7 @@ pub fn check_comparator() {
 
 /// As chaves de cada objeto na mesma ordem (a da fonte), em toda a árvore: o
 /// `compare` não olha a ordem, e a da ficha faz parte do formato (ADR 0004).
-pub fn order_diffs(got: &Value, want: &Value, path: &str, diffs: &mut Vec<String>) {
+pub(crate) fn order_diffs(got: &Value, want: &Value, path: &str, diffs: &mut Vec<String>) {
     match (got, want) {
         (Value::Object(g), Value::Object(w)) => {
             let (gk, wk): (Vec<&String>, Vec<&String>) = (g.keys().collect(), w.keys().collect());
@@ -143,7 +149,7 @@ pub fn order_diffs(got: &Value, want: &Value, path: &str, diffs: &mut Vec<String
 
 /// O valor como o `JSON.stringify` o escreve (os números inteiros sem `.0`, o
 /// `-0` como `0`), para refazer o caminho que a tela faz até o banco.
-pub fn js_stringify(v: &Value) -> String {
+pub(crate) fn js_stringify(v: &Value) -> String {
     match v {
         Value::Number(n) => match n.as_f64() {
             Some(x) if x.fract() == 0.0 && x.abs() < 1e15 => format!("{}", x as i64),

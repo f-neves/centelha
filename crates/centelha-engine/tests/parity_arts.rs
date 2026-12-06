@@ -1,6 +1,12 @@
 //! Paridade da formatação dos Efeitos (`artes-fmt.ts`) e do custo da
 //! conjuração (`custoDe`, de `artes-grid.ts`) com o TypeScript
 //! (tests/parity/arts.json, de tools/parity/arts.mjs).
+#![allow(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic,
+    reason = "arquivo de teste: a falha do teste é o aviso"
+)]
 
 mod common;
 
