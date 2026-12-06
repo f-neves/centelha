@@ -2254,10 +2254,20 @@ async function checkSheetRefs(page) {
     const rect = await stableCenter(page, sel);
     if (!rect) { problems.push(`ficha, sem a marca ${sel}`); continue; }
     const at = await pointOf(page, sel, rect);
+    // Para o relatório, se reprovar: o que acontece do hover em diante (as
+    // rolagens, o mouseover nas marcas e o cartão entrando e saindo), em ms
+    // desde o hover. Só observa; não muda a página.
+    await page.eval(`(() => { const t0 = performance.now(); const ms = () => Math.round(performance.now() - t0); const log = window.__p2refs = { rolagens: [], over: [], cartao: [] };
+      const sc = () => log.rolagens.push([ms(), Math.round(scrollY)]); addEventListener('scroll', sc, true);
+      const ov = (e) => { const a = e.target.closest && e.target.closest('a.ref'); log.over.push([ms(), a ? a.dataset.ref : e.target.tagName]); }; addEventListener('mouseover', ov, true);
+      const mo = new MutationObserver((ls) => { for (const l of ls) { for (const n of l.addedNodes) if (n.classList?.contains('ref-pop')) log.cartao.push([ms(), 'abriu']); for (const n of l.removedNodes) if (n.classList?.contains('ref-pop')) log.cartao.push([ms(), 'fechou']); } }); mo.observe(document.body, { childList: true });
+      log.off = () => { removeEventListener('scroll', sc, true); removeEventListener('mouseover', ov, true); mo.disconnect(); };
+      return true; })()`);
     await page.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: at.x, y: at.y });
     await page.waitFor(`document.querySelector('.ref-pop')?.textContent.includes(${JSON.stringify(names[id] ?? '')}) ?? false`, 3000).catch(() => {});
     const pop = await page.eval("document.querySelector('.ref-pop')?.textContent ?? ''");
-    if (!names[id] || !pop.includes(names[id])) problems.push(`ficha, o cartão de ${sel}: ${JSON.stringify(pop.slice(0, 120))}, esperado ${names[id]}`);
+    const seen = await page.eval(`(() => { const l = window.__p2refs; l.off(); const a = document.querySelector('${sel}'); const r = a.getBoundingClientRect(); const h = document.elementFromPoint(${at.x}, ${at.y}); return { ponto: [${Math.round(at.x)}, ${Math.round(at.y)}], centro: [Math.round(r.x + r.width / 2), Math.round(r.y + r.height / 2)], alvo: h ? h.outerHTML.slice(0, 80) : null, scrollY: Math.round(scrollY), rolagens: l.rolagens.slice(0, 8), nRolagens: l.rolagens.length, over: l.over.slice(0, 6), cartao: l.cartao.slice(0, 6) }; })()`);
+    if (!names[id] || !pop.includes(names[id])) problems.push(`ficha, o cartão de ${sel}: ${JSON.stringify(pop.slice(0, 120))}, esperado ${names[id]}, ${JSON.stringify(seen)}`);
     await page.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 1, y: 1 });
     await page.waitFor("!document.querySelector('.ref-pop')", 3000).catch(() => {});
   }
