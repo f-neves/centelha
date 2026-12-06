@@ -603,7 +603,7 @@ pub fn effects_in_reach<'a>(t: &'a EditorTables, sheet: &Value) -> Vec<&'a Effec
                 .any(|a| jv::num_or0(jv::get(sheet.get("arte"), &a.id)) >= e.level)
         })
         .collect();
-    // (os Efeitos do catálogo, `efeitos.json`: a lista é do conteúdo e não passa de dezenas;
+    // (os Efeitos do catálogo, `efeitos.json`: a lista é do conteúdo e uns 140 hoje;
     // a ficha só escolhe quais cabem, nunca acrescenta item)
     insertion_sort_by(&mut list, |a, b| {
         a.level
