@@ -164,7 +164,19 @@ pub fn add_armor(sheet: &mut Value, base: &str, uid: &str) {
 }
 
 /// O campo de nome da peça: sem texto, a peça perde o nome (volta ao do livro).
-/// A chave `nome`, quando falta, entra onde a fonte a deixa (depois de `base`).
+///
+/// A chave `nome`, quando falta, entra **depois de `base`**: é a ordem da peça
+/// **lida** (o `normalize` da fonte refaz cada peça com `nome` logo depois de
+/// `base`, `ficha-engine.ts:403-408`; vazio, o `undefined` some do JSON). Numa peça
+/// **adicionada nesta sessão** e renomeada (ou vinda de ficha antiga, só com o id) a
+/// fonte põe `nome` no **fim**, depois de `vestida` (`ficha-engine.ts:2712` e `:2722`),
+/// e a peça tem o mesmo texto nos dois casos, então o motor não tem como saber qual
+/// vale. Diferença conhecida, registrada em `tests/parity/armor-name-order.json`
+/// (tarefa 055): a própria fonte muda a ordem ao recarregar a ficha. A mesma coisa vale
+/// para a chave `item` da peça de armadura (na peça lida ela fica entre `nome` e `vestida`).
+/// `mod`, `img` e `enq` **não** têm a diferença no texto gravado: o `pecaNova` da fonte
+/// (`ficha-formato.ts:16-21`) os tira e os põe no fim como `ajuste`, `imagem` e
+/// `enquadramento`, em ordem fixa, e o `for_saving` (`sheet/format.rs`) faz o mesmo.
 pub fn rename_armor(sheet: &mut Value, uid: &str, name: &str) {
     let Some(Value::Array(a)) = sheet.get_mut("equip").and_then(|e| e.get_mut("armaduras")) else {
         return;
@@ -178,9 +190,9 @@ pub fn rename_armor(sheet: &mut Value, uid: &str, name: &str) {
     } else if p.contains_key("nome") {
         p.insert("nome".into(), json!(name));
     } else {
-        // a fonte monta cada peça de armadura com `nome` logo depois de `base`
-        // (vazio, o `undefined` some do JSON), então o nome escrito depois cai
-        // ali, e não no fim
+        // a ordem da peça lida: o `normalize` da fonte cria a chave `nome` logo depois
+        // de `base` (vazia, o `undefined` some do JSON), então o nome escrito depois cai
+        // ali. Numa peça adicionada na sessão a fonte o põe no fim (ver o doc acima).
         let pos = |k: &str| p.keys().position(|x| x == k);
         let at = pos("base").or_else(|| pos("uid")).map_or(0, |i| i + 1);
         p.shift_insert(at, "nome".into(), json!(name));
