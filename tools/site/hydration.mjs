@@ -395,8 +395,19 @@ async function stableCenter(page, selector) {
 
 /** Clica no meio do elemento, como um dedo (sem `element.click()`). */
 async function click(page, selector) {
-  const rect = await stableCenter(page, selector);
+  let rect = await stableCenter(page, selector);
   if (!rect) return false;
+  // A rolagem do scrollIntoView passa o ponteiro parado por cima de outra
+  // coisa, e o Chrome refaz o hover: um cartão de hover (o da Arte, o do
+  // Efeito) pode abrir em cima do alvo e engolir o clique. Se o ponto não é
+  // do alvo, o ponteiro sai para o canto e o cartão fecha.
+  for (let i = 0; i < 3; i++) {
+    const own = await page.eval(`(() => { const e = document.querySelector(${JSON.stringify(selector)}); const h = document.elementFromPoint(${rect.x}, ${rect.y}); return !!e && (e === h || e.contains(h)); })()`);
+    if (own) break;
+    await page.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 1, y: 1 });
+    await new Promise((ok) => setTimeout(ok, 350));
+    rect = (await stableCenter(page, selector)) ?? rect;
+  }
   for (const type of ['mousePressed', 'mouseReleased']) {
     await page.send('Input.dispatchMouseEvent', { type, x: rect.x, y: rect.y, button: 'left', clickCount: 1 });
   }
