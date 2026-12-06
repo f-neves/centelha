@@ -35,7 +35,7 @@
 //! | [`set_reveal_mutation`] | `mesa-revelacao.ts:162` | `update mesas set revelar where id` | o mestre |
 //! | [`set_member_role_mutation`] | `grupo.astro:714` | `update mesa_membros set papel where mesa_id and user_id` | o mestre (`membros_update`, `migracao.sql:209`) |
 //! | [`remove_member_mutation`] | `grupo.astro:720` | `delete mesa_membros where mesa_id and user_id` | o mestre ou o próprio membro (`membros_delete`, `migracao-26.sql:93`) |
-//! | [`delete_character_mutation`] | `grupo.astro:423` | `delete personagens where id` e `select id` | o dono ou o mestre da mesa (`pers_delete`, `migracao-13.sql:26`) |
+//! | [`delete_character_mutation`] | `grupo.astro:423` | `delete personagens where id` e `select id` | o dono ou o mestre da mesa (`pers_delete`, `migracao-26.sql:118`) |
 //!
 //! Um `update` ou `delete` que a policy esconde **não dá erro**: o PostgREST
 //! responde 204 e nada muda. Só o `delete` de ficha pede as linhas de volta
