@@ -7,6 +7,7 @@
 //! `crypto.getRandomValues` do navegador a cada clique.
 
 use leptos::prelude::*;
+use std::fmt::Write as _;
 
 /// Liga os painéis do rolador. Não desenha nada no gerador.
 #[island]
@@ -22,7 +23,7 @@ pub fn pool_text(dice: f64, bonus: f64, specialty: f64) -> String {
     }
     if specialty != 0.0 {
         let e = num(specialty);
-        s.push_str(&format!(" \u{b7} +{e}d6 descartando {e}"));
+        let _ = write!(s, " \u{b7} +{e}d6 descartando {e}");
     }
     s
 }
@@ -41,16 +42,16 @@ pub fn summary(
     }
     if specialty != 0.0 {
         let plural = if specialty > 1.0 { "es" } else { "" };
-        s.push_str(&format!(", \u{2212}{} menor{plural}", num(specialty)));
+        let _ = write!(s, ", \u{2212}{} menor{plural}", num(specialty));
     }
     if bonus_dice != 0.0 {
-        s.push_str(&format!(" +{}d6", num(bonus_dice)));
+        let _ = write!(s, " +{}d6", num(bonus_dice));
     }
     if flat != 0.0 {
         if flat > 0.0 {
-            s.push_str(&format!(" +{}", num(flat)));
+            let _ = write!(s, " +{}", num(flat));
         } else {
-            s.push_str(&format!(" {}", num(flat)));
+            let _ = write!(s, " {}", num(flat));
         }
     }
     s
@@ -66,13 +67,17 @@ pub fn outcome_text(target: f64, success: bool, margins: f64) -> String {
     if margins != 0.0 {
         let plural = if margins > 1.0 { "s" } else { "" };
         let m = num(margins);
-        s.push_str(&format!(" \u{b7} {m} Margem{plural} (+{m}d6)"));
+        let _ = write!(s, " \u{b7} {m} Margem{plural} (+{m}d6)");
     }
     s
 }
 
 /// Um número do rolador: são todos inteiros (os dados, os campos pelo
 /// `field_number` e o fixo do Bônus).
+#[expect(
+    clippy::cast_possible_truncation,
+    reason = "o número mostrado sai como inteiro, como no site atual; acima de 2^63 satura, como diz o comentário"
+)]
 fn num(v: f64) -> String {
     // Sem a formatação de ponto flutuante do Rust, que pesa no WebAssembly:
     // o número sai como inteiro (um Bônus absurdo, além de 2^63, satura).
@@ -81,6 +86,8 @@ fn num(v: f64) -> String {
 
 #[cfg(feature = "hydrate")]
 mod browser {
+    use std::fmt::Write as _;
+
     use centelha_engine::dice::{RollError, field_number, pool, roll_check, target_field};
     use centelha_engine::rng::Mulberry32;
     use wasm_bindgen::JsCast;
@@ -99,13 +106,18 @@ mod browser {
     }
 
     fn value(root: &Element, key: &str) -> String {
-        field(root, key).map(|i| i.value()).unwrap_or_default()
+        field(root, key).map_or_default(|i| i.value())
     }
 
     fn number(root: &Element, key: &str) -> f64 {
         field_number(&value(root, key))
     }
 
+    #[expect(
+        clippy::cast_possible_truncation,
+        clippy::cast_sign_loss,
+        reason = "Math.random() fica em [0, 1): o produto é não negativo e cabe em u32"
+    )]
     fn seed() -> u32 {
         let mut buf = [0u8; 4];
         let ok = web_sys::window()
@@ -172,21 +184,19 @@ mod browser {
                 let flat = r.bonus.flat;
                 if flat != 0.0 {
                     let sign = if flat > 0.0 { "+" } else { "\u{2212}" };
-                    extra.push_str(&format!(
+                    let _ = write!(
+                        extra,
                         "<span class=\"sep plus\">{sign}{}</span>",
                         num(flat.abs())
-                    ));
+                    );
                 }
-                let res = r
-                    .outcome
-                    .map(|o| {
-                        let class = if o.success { "ok" } else { "fail" };
-                        format!(
-                            "<p class=\"rd-res {class}\">{}</p>",
-                            outcome_text(o.target, o.success, o.margins)
-                        )
-                    })
-                    .unwrap_or_default();
+                let res = r.outcome.map_or_default(|o| {
+                    let class = if o.success { "ok" } else { "fail" };
+                    format!(
+                        "<p class=\"rd-res {class}\">{}</p>",
+                        outcome_text(o.target, o.success, o.margins)
+                    )
+                });
                 let desc = summary(r.rolls.len(), r.pool.bonus, r.specialty, r.bonus.dice, flat);
                 format!(
                     "<div class=\"rd-dice\">{main}{extra}</div><div><span class=\"rd-total\">{}</span> <span class=\"muted\">({desc})</span></div>{res}",

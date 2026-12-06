@@ -6,6 +6,17 @@
 //!   atrás de termos proibidos.
 //! - `site`: monta o site estático em `dist/` (páginas, WebAssembly e cola).
 
+// Etapa 3 dos lints (ADR 0008): o grupo `pedantic` do clippy vale neste crate,
+// com as quatro lints que a ADR deixa de fora. O grupo é ligado aqui porque o
+// `[lints] workspace = true` do Cargo.toml não aceita acréscimo por crate.
+#![deny(clippy::pedantic)]
+#![allow(
+    clippy::module_name_repetitions,
+    clippy::missing_errors_doc,
+    clippy::must_use_candidate,
+    clippy::return_self_not_must_use
+)]
+
 mod images;
 mod notes;
 mod scan;

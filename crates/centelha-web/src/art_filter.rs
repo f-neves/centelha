@@ -92,15 +92,17 @@ mod browser {
         e.style().get_property_value("display").unwrap_or_default() != "none"
     }
 
+    #[expect(
+        clippy::similar_names,
+        reason = "os nomes seguem as chaves do dataset do site atual e não se confundem no contexto"
+    )]
     fn apply(document: &Document) {
-        let text = search(document)
-            .map(|i| i.value().trim().to_lowercase())
-            .unwrap_or_default();
+        let text = search(document).map_or_default(|i| i.value().trim().to_lowercase());
         let all_boxes = boxes(document);
         let ids: Vec<String> = all_boxes
             .iter()
             .filter(|c| c.checked())
-            .map(|c| c.value())
+            .map(HtmlInputElement::value)
             .collect();
         for card in collect::<HtmlElement>(document.query_selector_all(".arte[data-cat]")) {
             let txt = card.dataset().get("txt").unwrap_or_default();

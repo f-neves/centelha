@@ -179,16 +179,12 @@ fn weapon_row(w: &Value, skills: &dyn Fn(&str) -> String, ranged: bool) -> Weapo
     } else {
         defense
     };
-    let tags: Vec<String> = w
-        .get("tags")
-        .and_then(Value::as_array)
-        .map(|t| {
-            t.iter()
-                .filter_map(Value::as_str)
-                .map(str::to_string)
-                .collect()
-        })
-        .unwrap_or_default();
+    let tags: Vec<String> = w.get("tags").and_then(Value::as_array).map_or_default(|t| {
+        t.iter()
+            .filter_map(Value::as_str)
+            .map(str::to_string)
+            .collect()
+    });
     let skill_id = match w.get("pericia") {
         Some(Value::String(s)) => s.clone(),
         Some(other) => text(other.get("id")),
@@ -222,6 +218,14 @@ fn weapon_row(w: &Value, skills: &dyn Fn(&str) -> String, ranged: bool) -> Weapo
 /// provisório quando o `centelha-data` tiver esses campos, ou quando o motor
 /// montar o `Catalog` a partir dos tipos do `centelha-data`; a lista e a ordem
 /// já vêm dos leitores dele.
+#[expect(
+    clippy::too_many_lines,
+    reason = "lê o equipamento passo a passo, na ordem do script do site atual"
+)]
+#[expect(
+    clippy::cast_possible_wrap,
+    reason = "a posição numa lista de poucas classes: cabe em i64"
+)]
 pub fn load(content_dir: &Path, skill_names: &[(String, String)]) -> Result<Equipment, SiteError> {
     let read = |name: &str| -> Result<String, SiteError> {
         let path = content_dir.join("data").join(name);
@@ -240,8 +244,7 @@ pub fn load(content_dir: &Path, skill_names: &[(String, String)]) -> Result<Equi
         skill_names
             .iter()
             .find(|(k, _)| k == id)
-            .map(|(_, v)| v.clone())
-            .unwrap_or_else(|| id.to_string())
+            .map_or_else(|| id.to_string(), |(_, v)| v.clone())
     };
 
     // As armas da loja (sem as só de criatura), por classe e depois pelo nome.
@@ -255,8 +258,7 @@ pub fn load(content_dir: &Path, skill_names: &[(String, String)]) -> Result<Equi
         CLASS_ORDER
             .iter()
             .position(|x| *x == c)
-            .map(|i| i as i64)
-            .unwrap_or(-1)
+            .map_or(-1, |i| i as i64)
     };
     list.sort_by(|a, b| {
         class_rank(a).cmp(&class_rank(b)).then_with(|| {

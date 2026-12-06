@@ -28,6 +28,7 @@ pub fn Bookmarks() -> impl IntoView {
 #[cfg(feature = "hydrate")]
 mod browser {
     use std::cell::{Cell, RefCell};
+    use std::fmt::Write as _;
     use std::rc::Rc;
 
     use wasm_bindgen::JsCast;
@@ -135,8 +136,7 @@ mod browser {
             .and_then(|s| s.get_item(KEY).ok().flatten())
             .and_then(|t| js_sys::JSON::parse(&t).ok())
             .and_then(|v| v.dyn_into::<js_sys::Array>().ok())
-            .map(|a| a.iter().filter_map(|x| x.as_string()).collect())
-            .unwrap_or_default()
+            .map_or_default(|a| a.iter().filter_map(|x| x.as_string()).collect())
     }
 
     fn save(list: &[String]) {
@@ -213,19 +213,18 @@ mod browser {
             }
             return;
         }
-        let panel = match existing {
-            Some(p) => p,
-            None => {
-                let Ok(p) = document.create_element("aside") else {
-                    return;
-                };
-                p.set_id("consulta");
-                let _ = p.set_attribute("aria-label", "Consulta fixada");
-                if let Some(body) = document.body() {
-                    let _ = body.append_child(&p);
-                }
-                p
+        let panel = if let Some(p) = existing {
+            p
+        } else {
+            let Ok(p) = document.create_element("aside") else {
+                return;
+            };
+            p.set_id("consulta");
+            let _ = p.set_attribute("aria-label", "Consulta fixada");
+            if let Some(body) = document.body() {
+                let _ = body.append_child(&p);
             }
+            p
         };
         let can_compare = list.len() >= 2
             && document
@@ -246,7 +245,8 @@ mod browser {
             html.push_str("<input class=\"cs-filter\" type=\"search\" placeholder=\"filtrar fixados…\" aria-label=\"Filtrar fixados\">");
         }
         for it in &list {
-            html.push_str(&format!(
+            let _ = write!(
+                html,
                 "<div class=\"cs-card\" data-txt=\"{}\"><span class=\"ref-tipo\">{}</span><a href=\"{}\"><b>{}</b></a><button class=\"cs-x\" type=\"button\" aria-label=\"Remover\" data-k=\"{}\">✕</button><span class=\"cs-resumo\">{}</span></div>",
                 escape(&format!("{} {} {}", it.name, it.kind, it.summary).to_lowercase()),
                 escape(&capitalize(&it.kind)),
@@ -254,7 +254,7 @@ mod browser {
                 escape(&it.name),
                 escape(&it.key),
                 escape(&it.summary),
-            ));
+            );
         }
         panel.set_inner_html(&html);
         wire(document, &panel, items);
@@ -305,8 +305,7 @@ mod browser {
                 let q = e
                     .target()
                     .and_then(|t| t.dyn_into::<HtmlInputElement>().ok())
-                    .map(|i| i.value().to_lowercase())
-                    .unwrap_or_default();
+                    .map_or_default(|i| i.value().to_lowercase());
                 if let Ok(cards) = p.query_selector_all(".cs-card") {
                     for i in 0..cards.length() {
                         if let Some(card) =
@@ -346,13 +345,14 @@ mod browser {
             .iter()
             .filter_map(|k| items.iter().find(|i| &i.key == k))
         {
-            html.push_str(&format!(
+            let _ = write!(
+                html,
                 "<div class=\"rm-col\"><span class=\"ref-tipo\">{}</span><b class=\"rm-cnome\">{}</b><p class=\"rm-cdesc\">{}</p><a class=\"rm-go\" href=\"{}\">abrir →</a></div>",
                 escape(&capitalize(&it.kind)),
                 escape(&it.name),
                 escape(&it.summary),
                 escape(&it.url),
-            ));
+            );
         }
         html.push_str("</div>");
         if let Ok(Some(body)) = dialog.query_selector(".ref-modal-body") {

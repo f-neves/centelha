@@ -8,6 +8,7 @@
 //! Única mudança no texto copiado: os nomes de papel das notas de revisão do
 //! bestiário (ADR 0005, módulo `notes`).
 
+use std::fmt::Write as _;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -173,6 +174,10 @@ fn repo_root() -> PathBuf {
         .to_path_buf()
 }
 
+#[expect(
+    clippy::too_many_lines,
+    reason = "os passos da cópia do conteúdo em ordem; quebrar só pela lint espalharia a sequência"
+)]
 pub(crate) fn run(args: &[String]) -> Result<(), String> {
     let allow_dirty = args.iter().any(|a| a == "--allow-dirty");
     let origin = std::env::var("RPG_SYSTEM_DIR")
@@ -336,24 +341,26 @@ pub(crate) fn run(args: &[String]) -> Result<(), String> {
 
     let mut origem = String::new();
     origem.push_str("Origem do conteúdo desta pasta (gerado por `cargo xtask sync-content`; não editar à mão).\n\n");
-    origem.push_str(&format!("commit: {commit}\n"));
-    origem.push_str(&format!("data do commit: {commit_date}\n"));
+    let _ = writeln!(origem, "commit: {commit}");
+    let _ = writeln!(origem, "data do commit: {commit_date}");
     if !dirty.trim().is_empty() {
         origem.push_str("atenção: copiado com mudanças não commitadas na origem\n");
     }
-    origem.push_str(&format!("arquivos: {files} ({})\n", human(bytes_total)));
-    origem.push_str(&format!("imagens com metadado removido: {stripped}\n"));
-    origem.push_str(&format!(
-        "nomes de papel trocados por \"revisão\" nas notas (ADR 0005): {renamed}\n"
-    ));
-    origem.push_str(&format!(
+    let _ = writeln!(origem, "arquivos: {files} ({})", human(bytes_total));
+    let _ = writeln!(origem, "imagens com metadado removido: {stripped}");
+    let _ = writeln!(
+        origem,
+        "nomes de papel trocados por \"revisão\" nas notas (ADR 0005): {renamed}"
+    );
+    let _ = write!(
+        origem,
         "galeria do bestiário: amostra de {} criaturas ({}), {} arquivos; {gallery_left_out} arquivos da galeria ficaram fora\n\n",
         GALLERY_SAMPLE.len(),
         GALLERY_SAMPLE.join(", "),
         expected.len()
-    ));
+    );
     for line in &per_source {
-        origem.push_str(&format!("- {line}\n"));
+        let _ = writeln!(origem, "- {line}");
     }
     fs::write(staging.join("ORIGEM.txt"), origem).map_err(|e| format!("gravar ORIGEM.txt: {e}"))?;
 
@@ -393,6 +400,10 @@ fn walk(dir: &Path) -> Result<Vec<PathBuf>, String> {
     Ok(out)
 }
 
+#[expect(
+    clippy::cast_precision_loss,
+    reason = "só formata o tamanho para leitura, com uma casa"
+)]
 fn human(bytes: u64) -> String {
     if bytes >= 1 << 20 {
         format!("{:.1} MB", bytes as f64 / (1u64 << 20) as f64)

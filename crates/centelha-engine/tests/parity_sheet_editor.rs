@@ -36,8 +36,8 @@ use centelha_engine::sheet::{
 };
 use centelha_engine::sheet::{
     Damage, FastProjectile, SOAK_CATEGORIES, WeaponLast, active_hand_set, armor_blocks,
-    combat_panel, damage_mode_name, damage_mode_order, hand_set, item_options, set_summary,
-    shield_blocks, signed_number, weapon_blocks,
+    combat_panel, damage_mode_name, damage_mode_order, hand_set, item_options,
+    item_options_from_catalog, set_summary, shield_blocks, signed_number, weapon_blocks,
 };
 use centelha_engine::sheet::{
     SpecialtyScope, TraitKind, add_defense_specialty, add_named_background, add_specialty,
@@ -1523,7 +1523,10 @@ fn run_panel(ctx: &Ctx, inputs: &Value, name: &str, a: &[Value]) -> Option<Value
             })
         }
         "opcoesDeItens" => {
-            let (weapons, shields) = item_options(cat, &ctx.weapons, &ctx.shields);
+            // as duas formas dão o mesmo resultado, e a referência vale para as duas
+            let typed = item_options(cat, &ctx.weapons, &ctx.shields);
+            let (weapons, shields) = item_options_from_catalog(cat);
+            assert_eq!((weapons.clone(), shields.clone()), typed);
             let list = |l: Vec<centelha_engine::sheet::ItemOption>| -> Vec<Value> {
                 l.iter()
                     .map(|o| json!({"value": o.value, "rotulo": o.label()}))

@@ -59,7 +59,7 @@ fn mark_path(gap: f64, narrow: f64) -> String {
     ];
     let mut d = String::new();
     for k in 0..6 {
-        let a = k as f64 * PI / 3.0;
+        let a = f64::from(k) * PI / 3.0;
         let (ca, sa) = (a.cos(), a.sin());
         for (i, (x, y)) in base.iter().enumerate() {
             let px = CX + x * ca - y * sa;
@@ -71,6 +71,10 @@ fn mark_path(gap: f64, narrow: f64) -> String {
     d.trim_end().to_string()
 }
 
+#[expect(
+    clippy::cast_possible_truncation,
+    reason = "cada canal da cor fica entre 0 e 255 depois do arredondamento"
+)]
 fn color(m: f64) -> String {
     let c: Vec<String> = GOLD
         .iter()
@@ -123,6 +127,14 @@ fn animate(attribute: &str, values: &str, times: &str) -> String {
 
 /// O selo: animado (`moving`) ou parado no pico, com os anéis na fase 0,3
 /// (o quadro que o site atual mostra para quem pede menos movimento).
+#[expect(
+    clippy::too_many_lines,
+    reason = "desenho do selo: o SVG segue a ordem do site atual"
+)]
+#[expect(
+    clippy::cast_precision_loss,
+    reason = "k vai de 0 a STEPS, um número pequeno: a conversão é exata"
+)]
 fn seal(moving: bool) -> String {
     let still = frame(1.0);
     let (frames, times) = if moving {
@@ -193,7 +205,7 @@ fn seal(moving: bool) -> String {
         if moving {
             let (r0, o0, w0) = ring(0.0);
             let (r1, o1, w1) = ring(1.0);
-            let begin = -(i as f64) * SECONDS / 2.0;
+            let begin = -f64::from(i) * SECONDS / 2.0;
             let anim = |attr: &str, a: f64, b: f64| {
                 format!(
                     "<animate attributeName=\"{attr}\" values=\"{a:.1};{b:.1}\" dur=\"{SECONDS}s\" begin=\"{begin}s\" repeatCount=\"indefinite\"/>"
@@ -210,7 +222,7 @@ fn seal(moving: bool) -> String {
                 anim("stroke-width", w0, w1),
             );
         } else {
-            let (r, o, w) = ring((0.3 + i as f64 * 0.5) % 1.0);
+            let (r, o, w) = ring((0.3 + f64::from(i) * 0.5) % 1.0);
             let _ = write!(
                 svg,
                 "<circle cx=\"512\" cy=\"512\" stroke=\"#e9cf86\" r=\"{r:.1}\" opacity=\"{o:.3}\" stroke-width=\"{w:.2}\"/>"

@@ -122,12 +122,11 @@ fn icon_path(name: &str) -> Option<&'static str> {
 /// O SVG de um ícone (`Icone.astro`), ou nada.
 pub fn icon(name: &str, size: u32) -> String {
     icon_path(name)
-        .map(|p| {
+        .map_or_default(|p| {
             format!(
                 r#"<svg class="icone" width="{size}" height="{size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">{p}</svg>"#
             )
         })
-        .unwrap_or_default()
 }
 
 /// O `**negrito**` em `<strong>`.
@@ -269,6 +268,15 @@ pub struct Paths {
     pub refs: Vec<RefEntry>,
 }
 
+#[expect(
+    clippy::too_many_lines,
+    reason = "lê as trilhas passo a passo, na ordem do script do site atual"
+)]
+#[expect(
+    clippy::cast_possible_truncation,
+    clippy::float_cmp,
+    reason = "os níveis são poucos e inteiros: a conversão é exata e a igualdade exata é a do site atual"
+)]
 pub fn load(content_dir: &Path, rules: &Rules) -> Result<Paths, SiteError> {
     let paths = centelha_data::load_paths(content_dir)?;
     let techniques = centelha_data::load_techniques(content_dir)?;
@@ -277,16 +285,14 @@ pub fn load(content_dir: &Path, rules: &Rules) -> Result<Paths, SiteError> {
         attributes
             .iter()
             .find(|a| a.id == id)
-            .map(|a| a.name.clone())
-            .unwrap_or_else(|| id.to_string())
+            .map_or_else(|| id.to_string(), |a| a.name.clone())
     };
     let by_id: HashMap<&str, &Technique> = techniques.iter().map(|t| (t.id.as_str(), t)).collect();
     let path_name = |id: &str| {
         paths
             .iter()
             .find(|p| p.id == id)
-            .map(|p| p.name.clone())
-            .unwrap_or_default()
+            .map_or_default(|p| p.name.clone())
     };
     // `destrava`: o que cada Técnica destrava, na ordem do arquivo.
     let mut unlocks: HashMap<&str, Vec<&str>> = HashMap::new();
@@ -297,10 +303,10 @@ pub fn load(content_dir: &Path, rules: &Rules) -> Result<Paths, SiteError> {
     }
     let link = |id: &str, from_path: Option<&str>| {
         let t = by_id.get(id);
-        let path = t.map(|t| t.path.as_str()).unwrap_or("");
+        let path = t.map_or("", |t| t.path.as_str());
         TechLink {
             href: format!("{}#{id}", nav_path(path)),
-            name: t.map(|t| t.name.clone()).unwrap_or_else(|| id.to_string()),
+            name: t.map_or_else(|| id.to_string(), |t| t.name.clone()),
             other_path: from_path
                 .filter(|p| t.is_some() && *p != path)
                 .map(|_| path_name(path)),
@@ -329,8 +335,7 @@ pub fn load(content_dir: &Path, rules: &Rules) -> Result<Paths, SiteError> {
         requires: t.prereq.iter().map(|p| link(p, None)).collect(),
         unlocks: unlocks
             .get(t.id.as_str())
-            .map(|l| l.iter().map(|d| link(d, None)).collect())
-            .unwrap_or_default(),
+            .map_or_default(|l| l.iter().map(|d| link(d, None)).collect()),
     };
 
     let mut index: Vec<(&'static str, Vec<AttributeGroup>)> = Vec::new();
@@ -352,12 +357,11 @@ pub fn load(content_dir: &Path, rules: &Rules) -> Result<Paths, SiteError> {
             description: p.description.clone(),
             count: mine.len(),
         };
-        let at = match index.iter().position(|(t, _)| *t == track) {
-            Some(i) => i,
-            None => {
-                index.push((track, Vec::new()));
-                index.len() - 1
-            }
+        let at = if let Some(i) = index.iter().position(|(t, _)| *t == track) {
+            i
+        } else {
+            index.push((track, Vec::new()));
+            index.len() - 1
         };
         let group = &mut index[at];
         match group.1.iter_mut().find(|(a, _, _)| *a == p.attribute) {
@@ -426,10 +430,9 @@ pub fn load(content_dir: &Path, rules: &Rules) -> Result<Paths, SiteError> {
                         panel: TreePanel {
                             item: item(t),
                             prerequisites: pre.iter().map(|c| link(&c.id, Some(&p.id))).collect(),
-                            unlocks: unlocks
-                                .get(t.id.as_str())
-                                .map(|l| l.iter().map(|d| link(d, Some(&p.id))).collect())
-                                .unwrap_or_default(),
+                            unlocks: unlocks.get(t.id.as_str()).map_or_default(|l| {
+                                l.iter().map(|d| link(d, Some(&p.id))).collect()
+                            }),
                             chain_xp: number(centelha_engine::technique::chain_xp(
                                 rules,
                                 &techniques,
@@ -508,12 +511,15 @@ const KICKER_STYLE: &str =
 
 /// `caminhos/`.
 #[component]
+#[expect(
+    clippy::needless_pass_by_value,
+    reason = "componente do Leptos: as props chegam por valor"
+)]
 pub fn PathsIndexPage(base: String, paths: Paths) -> impl IntoView {
     let numeral = nav::NAV
         .iter()
         .find(|n| n.slug == "caminhos")
-        .map(|n| n.numeral)
-        .unwrap_or("");
+        .map_or("", |n| n.numeral);
     let u = |p: &str| nav::url(&base, p);
     let sections = paths
         .index
@@ -637,6 +643,10 @@ fn panel_badges(t: &TechItem) -> impl IntoView + use<> {
     }
 }
 
+#[expect(
+    clippy::needless_pass_by_value,
+    reason = "no molde dos componentes da página: o dado entra por valor no view!"
+)]
 fn tech_item(base: &str, t: TechItem) -> impl IntoView + use<> {
     let requires = (!t.requires.is_empty()).then(|| {
         view! { <p class="tec-meta">"Requer: " {links(base, t.requires.clone(), " + ")}</p> }
@@ -660,6 +670,10 @@ fn tech_item(base: &str, t: TechItem) -> impl IntoView + use<> {
     }
 }
 
+#[expect(
+    clippy::needless_pass_by_value,
+    reason = "no molde dos componentes da página: o dado entra por valor no view!"
+)]
 fn tree_panel(base: &str, id: &str, p: TreePanel) -> impl IntoView + use<> {
     let requires = (!p.prerequisites.is_empty()).then(|| {
         view! { <p class="tec-meta"><strong>"Pré-Requisitos:"</strong> " " {links(base, p.prerequisites.clone(), " \u{b7} ")}</p> }
@@ -688,6 +702,10 @@ fn tree_panel(base: &str, id: &str, p: TreePanel) -> impl IntoView + use<> {
 
 /// `caminhos/<proeza>/`.
 #[component]
+#[expect(
+    clippy::needless_pass_by_value,
+    reason = "componente do Leptos: as props chegam por valor"
+)]
 pub fn PathPageView(base: String, page: PathPage) -> impl IntoView {
     let kicker = format!(
         "Trilha {} \u{b7} {}{}",

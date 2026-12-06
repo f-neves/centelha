@@ -71,10 +71,7 @@ impl RulesData {
     }
 
     fn list(&self, path: &str) -> Vec<Node> {
-        self.arcane
-            .list(path)
-            .map(<[Node]>::to_vec)
-            .unwrap_or_default()
+        self.arcane.list(path).map_or_default(<[Node]>::to_vec)
     }
 
     fn strings(&self, path: &str) -> Vec<String> {
@@ -85,8 +82,7 @@ impl RulesData {
         self.art_names
             .iter()
             .find(|(k, _)| k == id)
-            .map(|(_, v)| v.clone())
-            .unwrap_or_else(|| id.to_string())
+            .map_or_else(|| id.to_string(), |(_, v)| v.clone())
     }
 }
 
@@ -182,13 +178,20 @@ const KICKER_STYLE: &str =
 
 /// `artes/regras`.
 #[component]
+#[expect(
+    clippy::too_many_lines,
+    reason = "desenho de página: o view! segue a ordem do HTML do site atual"
+)]
+#[expect(
+    clippy::needless_pass_by_value,
+    reason = "componente do Leptos: as props chegam por valor"
+)]
 pub fn ArtsRulesPage(base: String, data: RulesData) -> impl IntoView {
     let u = |path: &str| nav::url(&base, path);
     let numeral = nav::NAV
         .iter()
         .find(|n| n.slug == "artes/regras")
-        .map(|n| n.numeral)
-        .unwrap_or("");
+        .map_or("", |n| n.numeral);
     let d = &data;
 
     // Os parâmetros por grau.
@@ -243,8 +246,7 @@ pub fn ArtsRulesPage(base: String, data: RulesData) -> impl IntoView {
         .map(|m| {
             let scale = m
                 .list("escala")
-                .map(|l| l.iter().map(|n| show(Some(n))).collect())
-                .unwrap_or_default();
+                .map_or_default(|l| l.iter().map(|n| show(Some(n))).collect());
             let hex = m.list("hexagonos").map(|l| {
                 let cells = l
                     .iter()
@@ -322,14 +324,11 @@ pub fn ArtsRulesPage(base: String, data: RulesData) -> impl IntoView {
         .list("fonteElemental.abundancia")
         .into_iter()
         .map(|a| {
-            let levels = a
-                .list("niveis")
-                .map(|l| {
-                    l.iter()
-                        .map(|n| view! { <td class="ab-cel">{show(Some(n))}</td> })
-                        .collect_view()
-                })
-                .unwrap_or_default();
+            let levels = a.list("niveis").map_or_default(|l| {
+                l.iter()
+                    .map(|n| view! { <td class="ab-cel">{show(Some(n))}</td> })
+                    .collect_view()
+            });
             view! { <tr><td><strong>{d.art_name(&field(&a, "arte"))}</strong></td>{levels}</tr> }
         })
         .collect_view();
@@ -348,16 +347,8 @@ pub fn ArtsRulesPage(base: String, data: RulesData) -> impl IntoView {
     .into_iter()
     .map(|(name, path)| view! { <tr><td><strong>{name}</strong></td>{cells(d.strings(path))}</tr> })
     .collect_view();
-    let healing_cost = d
-        .arcane
-        .healing_cost_per_level
-        .map(number)
-        .unwrap_or_default();
-    let source_discount = d
-        .arcane
-        .elemental_source_discount
-        .map(number)
-        .unwrap_or_default();
+    let healing_cost = d.arcane.healing_cost_per_level.map_or_default(number);
+    let source_discount = d.arcane.elemental_source_discount.map_or_default(number);
     let stretch = d
         .arcane
         .stretch_table

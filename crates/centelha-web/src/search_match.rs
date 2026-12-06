@@ -205,6 +205,13 @@ pub struct Verdict {
 
 /// `filtrarCaixa`. `locations` é `None` quando o campo falta (ou não é lista);
 /// cada posição vem como `f64`, como o JSON a traz.
+#[expect(
+    clippy::cast_precision_loss,
+    clippy::cast_possible_truncation,
+    clippy::cast_sign_loss,
+    clippy::float_cmp,
+    reason = "os locais vêm do índice como números do JSON e já foram conferidos (inteiros, finitos, não negativos, abaixo do total de palavras); a igualdade exata é o !== do site atual"
+)]
 pub fn filter_case(
     words: &[String],
     locations: Option<&[f64]>,
@@ -334,7 +341,7 @@ mod tests {
     use super::*;
 
     fn w(list: &[&str]) -> Vec<String> {
-        list.iter().map(|s| s.to_string()).collect()
+        list.iter().map(ToString::to_string).collect()
     }
 
     fn v(words: &[&str], locs: &[f64], typed: &str) -> Verdict {
@@ -436,6 +443,11 @@ mod tests {
 
     /// O resto dos casos de `scripts/test-busca.mjs` do site atual.
     #[test]
+    #[expect(
+        clippy::many_single_char_names,
+        clippy::too_many_lines,
+        reason = "teste com os casos do site atual em sequência, com atalhos de uma letra"
+    )]
     fn remaining_cases_of_the_current_site() {
         let fr = |p: &[&str], l: &[f64], d: &str, m: Mode| {
             let lowered: Vec<String> = p.iter().map(|s| s.to_lowercase()).collect();
@@ -445,11 +457,11 @@ mod tests {
         let t = |s: &str| tokens(s);
         assert_eq!(t("  armadura  "), ["armadura"]);
         assert_eq!(t("arma armadura"), ["arma", "armadura"]);
-        assert!(t("\"").is_empty());
-        assert!(t("\"\" \"\"").is_empty());
-        assert!(t("!!! ???").is_empty());
-        assert!(t("").is_empty());
-        assert!(t("   ").is_empty());
+        assert_eq!(t("\""), Vec::<String>::new());
+        assert_eq!(t("\"\" \"\""), Vec::<String>::new());
+        assert_eq!(t("!!! ???"), Vec::<String>::new());
+        assert_eq!(t(""), Vec::<String>::new());
+        assert_eq!(t("   "), Vec::<String>::new());
         assert_eq!(
             t("\"defesa contra projéteis\""),
             ["defesa", "contra", "projéteis"]
@@ -474,7 +486,7 @@ mod tests {
         assert!(!v(&k, &[1.0], "KAEL").ok);
         assert!(v(&k, &[5.0], "Uldun").ok && !v(&k, &[5.0], "uldun").ok);
         assert_eq!(v(&k, &[1.0], "Kael").accepted, [1]);
-        assert!(v(&k, &[1.0], "kael").accepted.is_empty());
+        assert_eq!(v(&k, &[1.0], "kael").accepted, Vec::<usize>::new());
         assert!(fr(&["A", "Absorção"], &[1.0], "absorcao", Mode::Words).ok);
         let lut = ["A", "luta", "luta.", "lutar", "lutador;", "lutando.", "fim"];
         let rl = v(&lut, &[1.0, 2.0, 3.0, 4.0, 5.0], "lutando");
