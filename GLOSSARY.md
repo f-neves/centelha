@@ -655,3 +655,9 @@ Nomes de classe e atributo do site atual que ficam por paridade: `bolsa`, `bolsa
 | rolar Habilidade | `roll_skill` | rolar até o rolador | `scroll_to_roller` |
 
 Nomes de classe e atributo do site atual que ficam por paridade: `eq-img`, `eq-foto`, `eq-img-zoom`, `eqm-enq`, `data-eq-quadro`, `data-enq-z`, `data-enq-reset`, `data-eq-zoom`, `data-eq-zoom-arte`, `ftab-bar`, `ftab`, `ftab-fita`, `fx-bar`, `fvitais`.
+
+## Erro de rede (acréscimo de 06/12, tarefas 061 e 061b do Backend)
+
+| Português | Inglês | Português | Inglês |
+|---|---|---|---|
+| texto do erro JavaScript | `js_error_text` | erro de transporte (nome, mensagem) | `Error::Transport { name, message }`, `Error::transport` |
