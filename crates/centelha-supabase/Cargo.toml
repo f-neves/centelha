@@ -15,7 +15,7 @@ serde_json = { version = "1.0.154", features = ["float_roundtrip", "preserve_ord
 
 [target.'cfg(target_arch = "wasm32")'.dependencies]
 gloo-net = { version = "0.8.0", default-features = false, features = ["http"] }
-js-sys = "0.3.107"
+js-sys = { workspace = true }
 
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 reqwest = { version = "0.13.5", default-features = false, features = ["rustls"] }

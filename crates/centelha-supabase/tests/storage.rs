@@ -18,7 +18,9 @@ use std::pin::pin;
 use std::task::{Context, Poll, Waker};
 
 use centelha_supabase::{
-    Client, Config, Error, FileUpload, Request, Response, Session, StorageError, public_url,
+    Bucket, Client, Config, Error, FileUpload, Request, Response, Session, StorageError,
+    StorageErrorKind, public_url, public_url_unchecked, remove_request, signed_url_request,
+    signed_urls_request, upload_request, validate_path,
 };
 use serde_json::{Value, json};
 
@@ -171,6 +173,69 @@ fn error_json(e: &StorageError, opaque: bool) -> Value {
     })
 }
 
+/// O pedido que o `storage-js` montaria, pela função crua (sem conferir nada).
+fn raw_request(config: &Config, session: &Session, c: &Value) -> Option<Request> {
+    let bucket = c["bucket"].as_str().unwrap();
+    let strs = |k: &str| -> Vec<String> {
+        c[k].as_array()
+            .unwrap()
+            .iter()
+            .map(|p| p.as_str().unwrap().to_owned())
+            .collect()
+    };
+    match c["op"].as_str().unwrap() {
+        "signedUrl" => Some(signed_url_request(
+            config,
+            session,
+            bucket,
+            c["path"].as_str().unwrap(),
+            3600,
+        )),
+        "signedUrls" => {
+            let owned = strs("paths");
+            let paths: Vec<&str> = owned.iter().map(String::as_str).collect();
+            Some(signed_urls_request(config, session, bucket, &paths, 3600))
+        }
+        "remove" => {
+            let owned = strs("paths");
+            let paths: Vec<&str> = owned.iter().map(String::as_str).collect();
+            Some(remove_request(config, session, bucket, &paths))
+        }
+        "upload" => {
+            let f = &c["file"];
+            let bytes = unbase64(f["b64"].as_str().unwrap());
+            let file = FileUpload {
+                file_name: f["name"].as_str().unwrap_or(""),
+                content_type: f["type"].as_str().unwrap(),
+                bytes: &bytes,
+            };
+            Some(
+                upload_request(
+                    config,
+                    session,
+                    bucket,
+                    c["path"].as_str().unwrap(),
+                    &file,
+                    c["upsert"].as_bool().unwrap_or(false),
+                )
+                .0,
+            )
+        }
+        _ => None,
+    }
+}
+
+/// Os caminhos do cenário.
+fn paths_of(c: &Value) -> Vec<String> {
+    if let Some(p) = c["path"].as_str() {
+        return vec![p.to_owned()];
+    }
+    c["paths"]
+        .as_array()
+        .map(|a| a.iter().map(|p| p.as_str().unwrap().to_owned()).collect())
+        .unwrap_or_default()
+}
+
 #[test]
 fn the_storage_behaves_like_the_storage_js_of_the_site() {
     let r = reference();
@@ -179,21 +244,47 @@ fn the_storage_behaves_like_the_storage_js_of_the_site() {
     let config = Config::new(r["url"].as_str().unwrap(), r["anon"].as_str().unwrap());
     let session = Session::new(r["token"].as_str().unwrap());
     let mut diffs: Vec<String> = Vec::new();
-    let mut requests_checked = 0;
+    let (mut parity_requests, mut refused) = (0, 0);
     for c in cases {
         let name = c["name"].as_str().unwrap();
         let opaque = c["opaqueMessage"].as_bool().unwrap_or(false);
         let bucket = c["bucket"].as_str().unwrap();
         let op = c["op"].as_str().unwrap();
         let out = &c["out"];
-        // a URL pública não tem rede
+        let paths = paths_of(c);
+        let paths_ok = paths.iter().all(|p| validate_path(p).is_ok());
+        let bucket_enum = Bucket::from_name(bucket);
+        // a URL pública não tem rede: a crua é a do `storage-js`; a conferida, a mesma quando passa
         if op == "publicUrl" {
-            let got = public_url(&config, bucket, c["path"].as_str().unwrap());
+            let path = c["path"].as_str().unwrap();
+            let got = public_url_unchecked(&config, bucket, path);
             if json!(got) != out["result"]["data"]["publicUrl"] {
                 diffs.push(format!("{name}: {got} contra {}", out["result"]["data"]));
             }
+            match (bucket_enum, paths_ok) {
+                (Some(b), true) => {
+                    if public_url(&config, b, path).as_deref() != Ok(got.as_str()) {
+                        diffs.push(format!("{name}: a URL pública conferida difere"));
+                    }
+                }
+                (Some(b), false) => match public_url(&config, b, path) {
+                    Err(e) if e.kind == StorageErrorKind::InvalidInput => refused += 1,
+                    other => diffs.push(format!("{name}: devia recusar o caminho: {other:?}")),
+                },
+                (None, _) => {}
+            }
             continue;
         }
+        // o pedido que o `storage-js` monta: pela função crua, sempre
+        let raw = raw_request(&config, &session, c).unwrap();
+        parity_requests += 1;
+        let got_req = request_json(&raw);
+        let want_req = want_request(out);
+        if got_req != want_req {
+            diffs.push(format!("{name}: pedido {got_req} contra {want_req}"));
+        }
+        // o método do Client: com balde e caminhos bons faz o pedido e entende a resposta;
+        // senão, recusa sem enviar nada
         let client = Client::new(
             config.clone(),
             Script {
@@ -203,71 +294,28 @@ fn the_storage_behaves_like_the_storage_js_of_the_site() {
                 requests: RefCell::new(Vec::new()),
             },
         );
-        // o resultado, no formato da referência: Ok(data) ou Err(erro)
-        let got: Result<Value, StorageError> = match op {
-            "signedUrl" => block_on(client.create_signed_url(
-                &session,
-                bucket,
-                c["path"].as_str().unwrap(),
-                3600,
-            ))
-            .map(|u| json!({"signedUrl": u})),
-            "signedUrls" => {
-                let paths: Vec<&str> = c["paths"]
-                    .as_array()
-                    .unwrap()
-                    .iter()
-                    .map(|p| p.as_str().unwrap())
-                    .collect();
-                block_on(client.create_signed_urls(&session, bucket, &paths, 3600)).map(|v| {
-                    Value::Array(
-                        v.iter()
-                            .map(|s| {
-                                json!({"path": s.path, "signedUrl": s.signed_url, "error": s.error})
-                            })
-                            .collect(),
-                    )
-                })
+        let Some(bucket_enum) = bucket_enum.filter(|_| paths_ok) else {
+            // o balde que não existe nem entra no tipo; o caminho ruim o método recusa
+            if let Some(b) = Bucket::from_name(bucket) {
+                let res = run(&client, &session, op, b, c);
+                match res {
+                    Err(e) if e.kind == StorageErrorKind::InvalidInput => refused += 1,
+                    other => diffs.push(format!("{name}: devia recusar o caminho: {other:?}")),
+                }
+                if !client.transport().requests.borrow().is_empty() {
+                    diffs.push(format!("{name}: a recusa mandou um pedido"));
+                }
             }
-            "remove" => {
-                let paths: Vec<&str> = c["paths"]
-                    .as_array()
-                    .unwrap()
-                    .iter()
-                    .map(|p| p.as_str().unwrap())
-                    .collect();
-                block_on(client.remove_files(&session, bucket, &paths))
-            }
-            "upload" => {
-                let f = &c["file"];
-                let bytes = unbase64(f["b64"].as_str().unwrap());
-                let file = FileUpload {
-                    file_name: f["name"].as_str().unwrap_or(""),
-                    content_type: f["type"].as_str().unwrap(),
-                    bytes: &bytes,
-                };
-                block_on(client.upload_file(
-                    &session,
-                    bucket,
-                    c["path"].as_str().unwrap(),
-                    &file,
-                    c["upsert"].as_bool().unwrap_or(false),
-                ))
-                .map(|u| json!({"path": u.path, "id": u.id, "fullPath": u.full_path}))
-            }
-            other => panic!("{name}: operação {other}"),
+            continue;
         };
-        // o pedido
+        let got = run(&client, &session, op, bucket_enum, c);
         let sent = client.transport().requests.borrow();
         if sent.len() != 1 {
             diffs.push(format!("{name}: {} pedidos", sent.len()));
             continue;
         }
-        requests_checked += 1;
-        let got_req = request_json(&sent[0]);
-        let want_req = want_request(out);
-        if got_req != want_req {
-            diffs.push(format!("{name}: pedido {got_req} contra {want_req}"));
+        if request_json(&sent[0]) != want_req {
+            diffs.push(format!("{name}: pedido do Client difere do da função crua"));
         }
         // o resultado
         let want = &out["result"];
@@ -276,6 +324,14 @@ fn the_storage_behaves_like_the_storage_js_of_the_site() {
                 diffs.push(format!(
                     "{name}: o storage-js lançou e o Rust devolveu {got:?}"
                 ));
+            }
+            continue;
+        }
+        // sem `signedURL` o `storage-js` escreve uma URL que não assina nada; o Rust recusa
+        if op == "signedUrl" && want["error"].is_null() && !signed_url_is_a_string(c) {
+            match &got {
+                Err(e) if e.kind == StorageErrorKind::Unknown => {}
+                other => diffs.push(format!("{name}: devia ser erro, deu {other:?}")),
             }
             continue;
         }
@@ -325,11 +381,63 @@ fn the_storage_behaves_like_the_storage_js_of_the_site() {
     }
     assert!(
         diffs.is_empty(),
-        "{} diferenças em {} cenários ({requests_checked} com pedido), as primeiras:\n{}",
+        "{} diferenças em {} cenários ({parity_requests} pedidos, {refused} recusas), as primeiras:\n{}",
         diffs.len(),
         cases.len(),
         diffs.iter().take(8).cloned().collect::<Vec<_>>().join("\n")
     );
+    assert!(refused > 40, "{refused}");
+}
+
+/// A resposta do cenário traz uma `signedURL` que é texto não vazio?
+fn signed_url_is_a_string(c: &Value) -> bool {
+    c["responses"][0]["json"]["signedURL"]
+        .as_str()
+        .is_some_and(|s| !s.is_empty())
+}
+
+/// Roda a operação do cenário pelo método do `Client`, no formato da referência: `Ok(data)` ou o erro.
+fn run(
+    client: &Client<Script>,
+    session: &Session,
+    op: &str,
+    bucket: Bucket,
+    c: &Value,
+) -> Result<Value, StorageError> {
+    let paths_owned = paths_of(c);
+    let paths: Vec<&str> = paths_owned.iter().map(String::as_str).collect();
+    match op {
+        "signedUrl" => block_on(client.create_signed_url(session, bucket, paths[0], 3600))
+            .map(|u| json!({"signedUrl": u})),
+        "signedUrls" => {
+            block_on(client.create_signed_urls(session, bucket, &paths, 3600)).map(|v| {
+                Value::Array(
+                v.iter()
+                    .map(|s| json!({"path": s.path, "signedUrl": s.signed_url, "error": s.error}))
+                    .collect(),
+            )
+            })
+        }
+        "remove" => block_on(client.remove_files(session, bucket, &paths)),
+        "upload" => {
+            let f = &c["file"];
+            let bytes = unbase64(f["b64"].as_str().unwrap());
+            let file = FileUpload {
+                file_name: f["name"].as_str().unwrap_or(""),
+                content_type: f["type"].as_str().unwrap(),
+                bytes: &bytes,
+            };
+            block_on(client.upload_file(
+                session,
+                bucket,
+                paths[0],
+                &file,
+                c["upsert"].as_bool().unwrap_or(false),
+            ))
+            .map(|u| json!({"path": u.path, "id": u.id, "fullPath": u.full_path}))
+        }
+        other => panic!("operação {other}"),
+    }
 }
 
 #[test]
@@ -341,8 +449,7 @@ fn the_request_never_shows_the_token_nor_the_file() {
         content_type: "image/png",
         bytes: b"conteudo-do-arquivo",
     };
-    let (req, clean) =
-        centelha_supabase::upload_request(&config, &session, "mesa", "/a//b.png", &file, false);
+    let (req, clean) = upload_request(&config, &session, "mesa", "/a//b.png", &file, false);
     assert_eq!(clean, "a/b.png");
     let shown = format!("{req:?}");
     for secret in ["token-secreto", "chave-anon-secreta", "conteudo-do-arquivo"] {
@@ -355,4 +462,124 @@ fn the_request_never_shows_the_token_nor_the_file() {
         req.header("Content-Type")
             .is_some_and(|c| c.starts_with("multipart/form-data; boundary="))
     );
+}
+
+fn fresh_client() -> (Client<Script>, Session) {
+    (
+        Client::new(
+            Config::new("https://abcd.exemplo.invalid", "anon-de-teste"),
+            Script {
+                responses: RefCell::new(VecDeque::new()),
+                requests: RefCell::new(Vec::new()),
+            },
+        ),
+        Session::new("token-de-teste"),
+    )
+}
+
+#[test]
+fn every_method_refuses_a_path_that_escapes_the_bucket_without_sending_anything() {
+    let bad = [
+        "",
+        "/a/b.png",
+        "a//b.png",
+        "a/b/",
+        "../b.png",
+        "a/../b.png",
+        "a/./b.png",
+        "a/..",
+        "a/%2e%2e/b.png",
+        "a/%2E/b.png",
+        "a/.%2e/b.png",
+        "a/%2e./b.png",
+        "a\\b.png",
+        "a/b\nc.png",
+        "a/b\rc.png",
+        "a/b\u{1}c.png",
+        "a/b\u{7f}c.png",
+        "a/b#c.png",
+        "a/b?c.png",
+        "a%2fb.png",
+        "a%5Cb.png",
+    ];
+    let file = FileUpload {
+        file_name: "a.png",
+        content_type: "image/png",
+        bytes: b"x",
+    };
+    for bucket in [Bucket::Characters, Bucket::Table, Bucket::Items] {
+        for path in bad {
+            let (c, s) = fresh_client();
+            let results = [
+                block_on(c.create_signed_url(&s, bucket, path, 3600)).map(|_| ()),
+                block_on(c.create_signed_urls(&s, bucket, &["ok/a.png", path], 3600)).map(|_| ()),
+                block_on(c.upload_file(&s, bucket, path, &file, true)).map(|_| ()),
+                block_on(c.remove_files(&s, bucket, &[path])).map(|_| ()),
+                public_url(c.config(), bucket, path).map(|_| ()),
+            ];
+            for (i, res) in results.iter().enumerate() {
+                let e = res.as_ref().unwrap_err();
+                assert_eq!(
+                    e.kind,
+                    StorageErrorKind::InvalidInput,
+                    "{bucket:?} {path:?} método {i}"
+                );
+                assert!(e.status.is_none());
+            }
+            assert!(
+                c.transport().requests.borrow().is_empty(),
+                "{bucket:?} {path:?}: a recusa mandou um pedido"
+            );
+        }
+    }
+}
+
+#[test]
+fn a_good_path_passes_and_the_file_type_cannot_open_another_header() {
+    for ok in [
+        "a/b.png",
+        "00000000-0000-4000-8000-000000000031/retrato-1.webp",
+        "a b/ç ã 😀.png",
+        "a/b%20c.png",
+        "a/..b/c...png",
+        "x",
+    ] {
+        assert!(validate_path(ok).is_ok(), "{ok:?}");
+    }
+    let (c, s) = fresh_client();
+    for kind in [
+        "image/png\r\nX-Evil: 1",
+        "image/png\n",
+        "image/png\u{0}",
+        "a\tb",
+    ] {
+        let file = FileUpload {
+            file_name: "a.png",
+            content_type: kind,
+            bytes: b"x",
+        };
+        let e = block_on(c.upload_file(&s, Bucket::Table, "a/b.png", &file, false)).unwrap_err();
+        assert_eq!(e.kind, StorageErrorKind::InvalidInput, "{kind:?}");
+    }
+    assert!(c.transport().requests.borrow().is_empty());
+    assert_eq!(Bucket::from_name("personagens"), Some(Bucket::Characters));
+    assert_eq!(Bucket::from_name("mesa"), Some(Bucket::Table));
+    assert_eq!(Bucket::from_name("itens"), Some(Bucket::Items));
+    assert_eq!(Bucket::from_name("meu balde"), None);
+    assert_eq!(Bucket::from_name("../mesa"), None);
+}
+
+#[test]
+fn the_signed_urls_never_show_in_debug() {
+    let s = centelha_supabase::SignedUrl {
+        path: Some("a".into()),
+        signed_url: Some("https://abcd.exemplo.invalid/x?token=segredo-do-token".into()),
+        error: None,
+    };
+    let shown = format!("{s:?}");
+    assert!(
+        !shown.contains("segredo-do-token") && !shown.contains("https://"),
+        "{shown}"
+    );
+    assert!(shown.contains("<oculta>"), "{shown}");
 }

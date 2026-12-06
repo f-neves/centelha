@@ -20,6 +20,22 @@
 //! | ler (URL pública) | `itens` | qualquer um (balde público, `itens_leitura`, `migracao-10.sql:28`) |
 //! | enviar, trocar e remover | `itens` | quem tem sessão e a primeira pasta é o próprio `id` (`itens_envio`, `itens_troca`, `itens_remocao`, `migracao-10.sql:32-43`); balde de 2 MB, só `image/jpeg`, `png`, `webp`, `gif` e `avif` |
 //!
+//! As chamadas do site atual que isto cobre (balde, página e linha): `personagens`
+//! em `personagem.astro:458, 468, 475, 488, 532, 538` e `mesas.astro:182`; `mesa` em
+//! `mesa/arquivos.astro:89, 152, 169`, `mesa/mapas.astro:173, 251`, `mesa-mapas.ts:148,
+//! 157, 164, 200` e `mesa/grid.astro:3748` (a URL assinada por 6 horas) e `12676` (o
+//! envio, que é do Grid, fase 5); `itens` em `mesa-core.ts:405, 407` e `imagens-item.ts:46,
+//! 52, 68`; e `mesa-core.ts:364, 384`, com o balde que a página escolhe.
+//!
+//! **O caminho é conferido** pelos métodos do [`Client`] ([`validate_path`]): o `storage-js`
+//! não escapa o caminho, e o analisador de URL do `fetch` resolveria `..` e cortaria no
+//! `#`, saindo da pasta do balde. As funções `*_request` e [`public_url_unchecked`] **não
+//! conferem** (existem para a paridade com os caminhos especiais): use os métodos do
+//! [`Client`] e [`public_url`].
+//!
+//! Diferença de propósito: uma resposta sem `signedURL` é erro (o `storage-js` devolveria
+//! `<url>undefined`).
+//!
 //! O caminho é `<id da pasta>/<arquivo>`: `<personagem_id>/...` em `personagens`,
 //! `<mesa_id>/...` em `mesa`, `<user.id>/...` em `itens`.
 
@@ -41,6 +57,9 @@ pub enum StorageErrorKind {
     Api,
     /// `StorageUnknownError`: a rede caiu, ou a resposta boa não era o esperado.
     Unknown,
+    /// O caminho, o balde ou o tipo do arquivo não passou na conferência do
+    /// cliente: nada foi enviado. Não existe no `storage-js`.
+    InvalidInput,
 }
 
 impl StorageErrorKind {
@@ -49,6 +68,7 @@ impl StorageErrorKind {
         match self {
             StorageErrorKind::Api => "StorageApiError",
             StorageErrorKind::Unknown => "StorageUnknownError",
+            StorageErrorKind::InvalidInput => "StorageInvalidInput",
         }
     }
 }
@@ -169,6 +189,94 @@ fn transport_error(e: &Error) -> StorageError {
     })
 }
 
+// ------------------------------------------------------------ o balde e o caminho
+
+/// Os três baldes do site (R10 do mapa: `personagens`, `mesa` e `itens`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Bucket {
+    /// `personagens` (privado): retratos e anexos das fichas.
+    Characters,
+    /// `mesa` (privado): handouts e mapas da mesa.
+    Table,
+    /// `itens` (público): imagens das peças.
+    Items,
+}
+
+impl Bucket {
+    /// O nome no banco.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Bucket::Characters => "personagens",
+            Bucket::Table => "mesa",
+            Bucket::Items => "itens",
+        }
+    }
+
+    /// O balde que tem esse nome no banco, se for um dos três.
+    pub fn from_name(name: &str) -> Option<Bucket> {
+        [Bucket::Characters, Bucket::Table, Bucket::Items]
+            .into_iter()
+            .find(|b| b.as_str() == name)
+    }
+}
+
+fn invalid(message: impl Into<String>) -> StorageError {
+    StorageError {
+        kind: StorageErrorKind::InvalidInput,
+        message: message.into(),
+        status: None,
+        status_code: None,
+        code: None,
+    }
+}
+
+/// Confere o caminho de um arquivo **antes** de montar o pedido: o analisador de
+/// URL do `fetch` resolve `.` e `..` e corta no `#`, então um caminho com eles
+/// sairia da pasta do balde (ou até do balde). Recusa o vazio, a barra no
+/// começo, o segmento vazio (barra dupla ou no fim), `.` e `..` (também como
+/// `%2e`), a barra invertida, a barra codificada (`%2f`, `%5c`), o caractere de
+/// controle e o `#` e o `?`.
+///
+/// # Errors
+/// `StorageErrorKind::InvalidInput` com o motivo.
+pub fn validate_path(path: &str) -> Result<(), StorageError> {
+    if path.is_empty() {
+        return Err(invalid("o caminho do arquivo está vazio"));
+    }
+    if path.starts_with('/') {
+        return Err(invalid("o caminho não começa com barra"));
+    }
+    if path.chars().any(char::is_control) {
+        return Err(invalid("o caminho tem caractere de controle"));
+    }
+    if path.contains(['\\', '#', '?']) {
+        return Err(invalid("o caminho tem barra invertida, # ou ?"));
+    }
+    for seg in path.split('/') {
+        if seg.is_empty() {
+            return Err(invalid(
+                "o caminho tem segmento vazio (barra dupla ou no fim)",
+            ));
+        }
+        if dot_segment(seg).is_some() {
+            return Err(invalid("o caminho tem . ou .. (o URL o resolveria)"));
+        }
+        let low = seg.to_ascii_lowercase();
+        if low.contains("%2f") || low.contains("%5c") {
+            return Err(invalid("o caminho tem barra codificada"));
+        }
+    }
+    Ok(())
+}
+
+/// O tipo do conteúdo vai num cabeçalho do multipart: sem caractere de controle (CR e LF abririam outro cabeçalho).
+fn validate_content_type(content_type: &str) -> Result<(), StorageError> {
+    if content_type.chars().any(char::is_control) {
+        return Err(invalid("o tipo do arquivo tem caractere de controle"));
+    }
+    Ok(())
+}
+
 // ------------------------------------------------------------ os caminhos
 
 /// `_removeEmptyFolders`: tira a barra do começo e a do fim e junta as repetidas.
@@ -204,7 +312,7 @@ fn push_percent(out: &mut String, b: u8) {
 }
 
 /// `encodeURI` do JavaScript.
-pub fn encode_uri(s: &str) -> String {
+pub(crate) fn encode_uri(s: &str) -> String {
     let mut out = String::with_capacity(s.len());
     for b in s.bytes() {
         if b.is_ascii_alphanumeric() || b"-_.!~*'();/?:@&=+$,#".contains(&b) {
@@ -299,12 +407,23 @@ fn storage_url(config: &Config) -> String {
 }
 
 /// A URL pública de um arquivo de balde público (`getPublicUrl`): sem rede.
-pub fn public_url(config: &Config, bucket: &str, path: &str) -> String {
+/// **Sem conferir o balde nem o caminho** (a paridade com o `storage-js` precisa
+/// dos caminhos especiais): use [`public_url`].
+pub fn public_url_unchecked(config: &Config, bucket: &str, path: &str) -> String {
     encode_uri(&format!(
         "{}/object/public/{}",
         storage_url(config),
         final_path(bucket, path)
     ))
+}
+
+/// A URL pública de um arquivo, depois de conferir o caminho ([`validate_path`]).
+///
+/// # Errors
+/// `StorageErrorKind::InvalidInput` se o caminho não passa.
+pub fn public_url(config: &Config, bucket: Bucket, path: &str) -> Result<String, StorageError> {
+    validate_path(path)?;
+    Ok(public_url_unchecked(config, bucket.as_str(), path))
 }
 
 // ------------------------------------------------------------ os pedidos
@@ -315,6 +434,9 @@ fn json_headers(config: &Config, session: &Session) -> Vec<(String, String)> {
     h
 }
 
+/// **Sem validação** do balde nem do caminho (a paridade com o `storage-js` precisa
+/// dos caminhos especiais): use os métodos do [`Client`].
+///
 /// `createSignedUrl(caminho, expiresIn)`: `POST /storage/v1/object/sign/<balde>/<caminho>`.
 pub fn signed_url_request(
     config: &Config,
@@ -336,6 +458,8 @@ pub fn signed_url_request(
     }
 }
 
+/// **Sem validação**; use os métodos do [`Client`].
+///
 /// `createSignedUrls(caminhos, expiresIn)`: `POST /storage/v1/object/sign/<balde>`.
 pub fn signed_urls_request(
     config: &Config,
@@ -354,6 +478,8 @@ pub fn signed_urls_request(
     }
 }
 
+/// **Sem validação**; use os métodos do [`Client`].
+///
 /// `remove(caminhos)`: `DELETE /storage/v1/object/<balde>` com `{ prefixes }`.
 pub fn remove_request(config: &Config, session: &Session, bucket: &str, paths: &[&str]) -> Request {
     let url = api_url(config, &format!("/object/{bucket}"));
@@ -398,6 +524,9 @@ fn form_escape(s: &str) -> String {
         .replace('"', "%22")
 }
 
+/// **Sem validação** do balde, do caminho nem do tipo do arquivo; use os métodos do
+/// [`Client`].
+///
 /// `upload(caminho, arquivo, { upsert })` com um `File` ou `Blob`: `POST
 /// /storage/v1/object/<balde>/<caminho>`, `x-upsert` com o `upsert`, e o corpo
 /// `multipart/form-data` com `cacheControl` (`3600`) e o arquivo no campo de nome
@@ -469,14 +598,25 @@ pub struct Uploaded {
     pub full_path: Option<String>,
 }
 
-/// Uma URL assinada de um lote (`createSignedUrls`).
-#[derive(Debug, Clone, PartialEq)]
+/// Uma URL assinada de um lote (`createSignedUrls`). O `Debug` não mostra a URL
+/// (ela leva o token de acesso ao arquivo).
+#[derive(Clone, PartialEq)]
 pub struct SignedUrl {
     pub path: Option<String>,
     /// A URL inteira, pronta para o `<img>`; `None` quando o servidor não assinou o arquivo.
     pub signed_url: Option<String>,
     /// Por que o servidor não assinou (arquivo que não existe, por exemplo).
     pub error: Option<String>,
+}
+
+impl std::fmt::Debug for SignedUrl {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("SignedUrl")
+            .field("path", &self.path)
+            .field("signed_url", &self.signed_url.as_ref().map(|_| "<oculta>"))
+            .field("error", &self.error)
+            .finish()
+    }
 }
 
 /// O corpo bom, em JSON (um corpo que não é JSON é erro desconhecido, como no `storage-js`).
@@ -505,13 +645,14 @@ impl<T: Transport> Client<T> {
     pub async fn create_signed_url(
         &self,
         session: &Session,
-        bucket: &str,
+        bucket: Bucket,
         path: &str,
         expires_in: u64,
     ) -> Result<String, StorageError> {
+        validate_path(path)?;
         let r = send(
             self,
-            signed_url_request(self.config(), session, bucket, path, expires_in),
+            signed_url_request(self.config(), session, bucket.as_str(), path, expires_in),
         )
         .await?;
         let data = ok_json(&r)?;
@@ -519,25 +660,31 @@ impl<T: Transport> Client<T> {
             // o `data.signedURL` do `storage-js` lança com o corpo `null`
             return Err(unknown("o corpo da resposta é null"));
         }
-        // `${url}${data.signedURL}`: o que falta vira "undefined", como no JavaScript
-        let signed = js_text(data.get("signedURL"));
-        Ok(encode_uri(&format!(
-            "{}{signed}",
-            storage_url(self.config())
-        )))
+        // o `storage-js` escreveria `<url>undefined` (ou `<url>`) sem `signedURL`: uma URL
+        // que não assina nada. Aqui é erro (diferença de propósito).
+        match data.get("signedURL") {
+            Some(Value::String(signed)) if !signed.is_empty() => Ok(encode_uri(&format!(
+                "{}{signed}",
+                storage_url(self.config())
+            ))),
+            _ => Err(unknown("a resposta não traz a URL assinada (signedURL)")),
+        }
     }
 
     /// As URLs assinadas de vários arquivos do mesmo balde, na ordem pedida.
     pub async fn create_signed_urls(
         &self,
         session: &Session,
-        bucket: &str,
+        bucket: Bucket,
         paths: &[&str],
         expires_in: u64,
     ) -> Result<Vec<SignedUrl>, StorageError> {
+        for path in paths {
+            validate_path(path)?;
+        }
         let r = send(
             self,
-            signed_urls_request(self.config(), session, bucket, paths, expires_in),
+            signed_urls_request(self.config(), session, bucket.as_str(), paths, expires_in),
         )
         .await?;
         let Value::Array(items) = ok_json(&r)? else {
@@ -571,12 +718,15 @@ impl<T: Transport> Client<T> {
     pub async fn upload_file(
         &self,
         session: &Session,
-        bucket: &str,
+        bucket: Bucket,
         path: &str,
         file: &FileUpload<'_>,
         upsert: bool,
     ) -> Result<Uploaded, StorageError> {
-        let (request, clean) = upload_request(self.config(), session, bucket, path, file, upsert);
+        validate_path(path)?;
+        validate_content_type(file.content_type)?;
+        let (request, clean) =
+            upload_request(self.config(), session, bucket.as_str(), path, file, upsert);
         let r = send(self, request).await?;
         let data = ok_json(&r)?;
         if data.is_null() {
@@ -595,10 +745,17 @@ impl<T: Transport> Client<T> {
     pub async fn remove_files(
         &self,
         session: &Session,
-        bucket: &str,
+        bucket: Bucket,
         paths: &[&str],
     ) -> Result<Value, StorageError> {
-        let r = send(self, remove_request(self.config(), session, bucket, paths)).await?;
+        for path in paths {
+            validate_path(path)?;
+        }
+        let r = send(
+            self,
+            remove_request(self.config(), session, bucket.as_str(), paths),
+        )
+        .await?;
         ok_json(&r)
     }
 }

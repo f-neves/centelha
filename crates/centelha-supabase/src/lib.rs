@@ -83,8 +83,9 @@ pub use session::{
     sign_in_with_otp_request, sign_out_request, storage_key, user_request,
 };
 pub use storage::{
-    FileUpload, SignedUrl, StorageError, StorageErrorKind, Uploaded, encode_uri, public_url,
-    remove_request, signed_url_request, signed_urls_request, upload_request,
+    Bucket, FileUpload, SignedUrl, StorageError, StorageErrorKind, Uploaded, public_url,
+    public_url_unchecked, remove_request, signed_url_request, signed_urls_request, upload_request,
+    validate_path,
 };
 pub use table_rpc::{
     create_table_mutation, delete_account_mutation, delete_my_account_mutation,
