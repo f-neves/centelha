@@ -343,9 +343,11 @@ fn the_storage_behaves_like_the_storage_js_of_the_site() {
                         items
                             .iter()
                             .map(|d| {
+                                // só texto vale como URL assinada (o `storage-js` escreve `<url>5` com um número)
+                                let text = d.get("signedURL").is_none_or(Value::is_string);
                                 json!({
                                     "path": d.get("path").cloned().unwrap_or(Value::Null),
-                                    "signedUrl": d["signedUrl"],
+                                    "signedUrl": if text { d["signedUrl"].clone() } else { Value::Null },
                                     "error": d.get("error").cloned().unwrap_or(Value::Null),
                                 })
                             })
