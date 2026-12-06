@@ -570,6 +570,7 @@ impl Site {
         let description =
             description.unwrap_or("Centelha: sistema de RPG de mesa em d6, do mortal ao semideus.");
         let b = &self.base;
+        let supabase = supabase_meta_from_env();
         format!(
             "<!DOCTYPE html>\n\
 <html lang=\"pt-BR\" data-theme=\"escuro\">\n\
@@ -589,7 +590,7 @@ impl Site {
 <link rel=\"preload\" href=\"{b}assets/fonts/{PRELOADED_FONT}\" as=\"font\" type=\"font/woff2\" crossorigin>\n\
 <link rel=\"stylesheet\" href=\"{b}assets/site.css\">\n\
 <meta name=\"centelha-ref-index\" content=\"{b}ref-index.json\">\n\
-{scripts}\n\
+{supabase}{scripts}\n\
 </head>\n\
 <body>\n{body}\n</body>\n\
 </html>\n",
@@ -891,6 +892,35 @@ pub fn escape_html(text: &str) -> String {
         }
     }
     out
+}
+
+/// Os dois `<meta>` que levam o endereço do projeto Supabase e a chave `anon` ao
+/// navegador (`<head>` de toda página). Vazio quando falta uma das duas, ou a
+/// uma está em branco, ou o endereço não é `http(s)://`: a página sai como
+/// sempre, sem o cliente. As duas são públicas por desenho (a segurança é a RLS).
+pub fn supabase_meta(url: Option<&str>, anon: Option<&str>) -> String {
+    let (Some(url), Some(anon)) = (url.map(str::trim), anon.map(str::trim)) else {
+        return String::new();
+    };
+    let valid_url = url.starts_with("https://") || url.starts_with("http://");
+    if !valid_url || anon.is_empty() {
+        return String::new();
+    }
+    format!(
+        "<meta name=\"{}\" content=\"{}\">\n<meta name=\"{}\" content=\"{}\">\n",
+        crate::SUPABASE_META_URL,
+        escape_html(url),
+        crate::SUPABASE_META_ANON,
+        escape_html(anon)
+    )
+}
+
+/// [`supabase_meta`] com as variáveis de build `PUBLIC_SUPABASE_URL` e
+/// `PUBLIC_SUPABASE_ANON_KEY`.
+fn supabase_meta_from_env() -> String {
+    let url = std::env::var(crate::SUPABASE_ENV_URL).ok();
+    let anon = std::env::var(crate::SUPABASE_ENV_ANON).ok();
+    supabase_meta(url.as_deref(), anon.as_deref())
 }
 
 /// O `HydrationScripts` do Leptos põe um `<link rel="preload">` do `.wasm`, mas
