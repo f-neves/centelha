@@ -53,7 +53,7 @@ impl Transport for Script {
             .pop_front()
             .expect("o cenário não esperava este pedido");
         if !r["network"].is_null() {
-            return Err(Error::Transport("Failed to fetch".into()));
+            return Err(Error::transport("Failed to fetch"));
         }
         let body = match r.get("text") {
             Some(t) => t.as_str().unwrap().to_owned(),
@@ -181,7 +181,7 @@ fn every_call_sends_the_request_the_site_sends_and_reads_the_answer_the_same_way
                 );
                 assert_eq!(w.data, want["data"], "{name}");
             }
-            (Err(Error::Transport(_)), e) if e["transport"] == json!(true) => {}
+            (Err(Error::Transport { .. }), e) if e["transport"] == json!(true) => {}
             (
                 Err(Error::Http {
                     status,
@@ -354,7 +354,7 @@ fn every_function_fails_the_same_way_with_an_expired_token_a_server_down_or_no_n
         );
         assert_eq!(
             run(&name("rede")).unwrap_err(),
-            Error::Transport("Failed to fetch".into()),
+            Error::transport("Failed to fetch"),
             "{function}: rede caída"
         );
     }

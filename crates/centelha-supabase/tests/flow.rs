@@ -204,7 +204,7 @@ fn the_error_text_is_the_one_the_site_shows() {
     };
     assert_eq!(flow_error_text(&denied), "Erro: nao permitido");
     assert_eq!(
-        flow_error_text(&Error::Transport("Failed to fetch".into())),
+        flow_error_text(&Error::transport("Failed to fetch")),
         "Erro: Failed to fetch"
     );
 }
@@ -256,9 +256,9 @@ fn the_client_changes_the_status_and_the_request_is_the_scenario_one() {
         "a recusa não se repete"
     );
     // a rede caiu
-    let c = client(Err(Error::Transport("Failed to fetch".into())));
+    let c = client(Err(Error::transport("Failed to fetch")));
     let e = block_on(c.change_sheet_status(&session(), PID, SheetAction::Submit)).unwrap_err();
-    assert_eq!(e, Error::Transport("Failed to fetch".into()));
+    assert_eq!(e, Error::transport("Failed to fetch"));
     assert_eq!(flow_error_text(&e), "Erro: Failed to fetch");
     assert_eq!(c.transport().seen.borrow().len(), 1);
 }
@@ -289,8 +289,8 @@ fn the_client_writes_the_xp_and_the_request_is_the_scenario_one() {
     assert!(matches!(&e, Error::Http { status: 400, .. }));
     assert_eq!(only_request(&c), want_request(&r, "xp:definir-fracao"));
     // a rede caiu
-    let c = client(Err(Error::Transport("Failed to fetch".into())));
+    let c = client(Err(Error::transport("Failed to fetch")));
     let e = block_on(c.set_character_xp(&session(), PID, 5.0, UID, at)).unwrap_err();
-    assert_eq!(e, Error::Transport("Failed to fetch".into()));
+    assert_eq!(e, Error::transport("Failed to fetch"));
     assert_eq!(c.transport().seen.borrow().len(), 1);
 }

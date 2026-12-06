@@ -44,7 +44,7 @@ impl Transport for Script {
             || json!({"status": 599, "json": {"message": "pedido que o cenário não esperava"}}),
         );
         if !r["network"].is_null() {
-            return Err(Error::Transport("Failed to fetch".into()));
+            return Err(Error::transport("Failed to fetch"));
         }
         let body = match r.get("text") {
             Some(t) => t.as_str().unwrap().to_owned(),
@@ -185,7 +185,7 @@ fn the_writes_behave_like_the_postgrest_js_of_the_site() {
                 "data": null, "count": null, "status": status,
                 "error": {"transport": false, "message": message, "code": code},
             }),
-            Err(Error::Transport(_)) => json!({
+            Err(Error::Transport { .. }) => json!({
                 "data": null, "count": null, "status": 0,
                 "error": {"transport": true, "message": "", "code": null},
             }),

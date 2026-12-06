@@ -72,7 +72,7 @@ impl Transport for Script {
             || json!({"status": 599, "json": {"msg": "pedido que o cenário não esperava"}}),
         );
         if r["network"] == json!(true) {
-            return Err(Error::Transport("Failed to fetch".into()));
+            return Err(Error::transport("Failed to fetch"));
         }
         let body = match r.get("text") {
             Some(t) => t.as_str().unwrap().to_owned(),

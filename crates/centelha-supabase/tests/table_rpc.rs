@@ -48,7 +48,7 @@ impl Transport for Script {
             .pop_front()
             .expect("o cenário não esperava este pedido");
         if !r["network"].is_null() {
-            return Err(Error::Transport("Failed to fetch".into()));
+            return Err(Error::transport("Failed to fetch"));
         }
         let body = match r.get("text") {
             Some(t) => t.as_str().unwrap().to_owned(),
@@ -217,7 +217,7 @@ fn the_functions_understand_what_the_server_answers() {
     let (c, s) = client_for(&r, "mesa:criar-mesa:rede");
     assert!(matches!(
         block_on(c.create_table(&s, "x", "")),
-        Err(Error::Transport(_))
+        Err(Error::Transport { .. })
     ));
 }
 

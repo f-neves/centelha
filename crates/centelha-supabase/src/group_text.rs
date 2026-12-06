@@ -35,14 +35,18 @@
 //! site de hoje diz; a tela do Rust pode escolher outra redação, mas então a
 //! paridade deixa de valer para ela.
 
+use std::borrow::Cow;
+
 use crate::error::Error;
 use crate::write::is_js_space;
 
-/// A mensagem do erro, como o site a lê em `error.message`.
-fn message(e: &Error) -> &str {
+/// A mensagem do erro, como o site a lê em `error.message` (o erro de rede do
+/// `postgrest-js` é `nome: mensagem`).
+fn message(e: &Error) -> Cow<'_, str> {
     match e {
-        Error::Http { message, .. } => message,
-        Error::Transport(m) | Error::Decode(m) => m,
+        Error::Http { message, .. } => Cow::Borrowed(message),
+        Error::Transport { name, message } => Cow::Owned(crate::js_error_text(name, message)),
+        Error::Decode(m) => Cow::Borrowed(m),
     }
 }
 
@@ -61,7 +65,8 @@ fn prefixed(message: &str) -> String {
 
 /// Ligar ou desligar a gravação dos lances falhou (`grupo.astro:227`).
 pub fn record_strikes_error_text(e: &Error) -> String {
-    let m = message(e);
+    let message = message(e);
+    let m = message.as_ref();
     if has(m, "gravar_lances") {
         "A coluna gravar_lances ainda não existe. Rode supabase/migracao-30.sql.".to_owned()
     } else {
@@ -71,7 +76,8 @@ pub fn record_strikes_error_text(e: &Error) -> String {
 
 /// Gravar o XP inicial falhou (`grupo.astro:239`).
 pub fn starting_xp_error_text(e: &Error) -> String {
-    let m = message(e);
+    let message = message(e);
+    let m = message.as_ref();
     if has(m, "xp_inicial") {
         "A coluna xp_inicial ainda não existe. Rode supabase/migracao-8.sql.".to_owned()
     } else {
@@ -81,7 +87,8 @@ pub fn starting_xp_error_text(e: &Error) -> String {
 
 /// Criar a vaga falhou (`grupo.astro:576`).
 pub fn create_slot_error_text(e: &Error) -> String {
-    let m = message(e);
+    let message = message(e);
+    let m = message.as_ref();
     if has(m, "criar_vaga") || has(m, "function") {
         "As fichas de vaga chegam com a migração 12. Rode supabase/migracao-12.sql no SQL Editor."
             .to_owned()
@@ -93,7 +100,8 @@ pub fn create_slot_error_text(e: &Error) -> String {
 /// Assumir a vaga pelo código falhou (`grupo.astro:632`). Sem `Erro:` na frente:
 /// o texto vai para a linha de erro do diálogo do código.
 pub fn claim_sheet_error_text(e: &Error) -> String {
-    let m = message(e);
+    let message = message(e);
+    let m = message.as_ref();
     if has(m, "function") || has(m, "reivindicar_ficha") {
         "As fichas de vaga chegam com a migração 12.".to_owned()
     } else if has(m, "codigo invalido") || has(m, "ja assumida") {
@@ -122,7 +130,8 @@ fn strip_prefix(m: &str) -> String {
 
 /// Gravar o que a mesa revela falhou (`mesa-revelacao.ts:164`).
 pub fn set_reveal_error_text(e: &Error) -> String {
-    let m = message(e);
+    let message = message(e);
+    let m = message.as_ref();
     if without_migration_14(m) {
         "O painel de revelação chega com a migração 14. Rode supabase/migracao-14.sql no SQL Editor do Supabase."
             .to_owned()

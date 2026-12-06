@@ -4,11 +4,18 @@ use std::fmt;
 
 use serde::Deserialize;
 
+use crate::transport::js_error_text;
+
 /// O que pode dar errado numa leitura.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Error {
-    /// O pedido não chegou ou a resposta não voltou (rede, navegador).
-    Transport(String),
+    /// O pedido não chegou ou a resposta não voltou (rede, navegador). `name` e
+    /// `message` são o nome e a mensagem do erro do JavaScript, separados, porque
+    /// as bibliotecas do site escrevem de jeitos diferentes: o `postgrest-js` põe
+    /// `nome: mensagem` (`TypeError: Failed to fetch`; é o [`js_error_text`]), e o
+    /// Storage e a sessão põem só a mensagem (`Failed to fetch`). Um erro que não
+    /// vem do JavaScript (o do nativo) leva o texto inteiro em `message` e `name` vazio.
+    Transport { name: String, message: String },
     /// O servidor respondeu com erro. `code` e `message` vêm do corpo do
     /// PostgREST quando ele é o JSON de erro (`PGRST116`, `42501`...); senão
     /// `code` é `None` e `message` é o corpo.
@@ -21,10 +28,23 @@ pub enum Error {
     Decode(String),
 }
 
+impl Error {
+    /// Um erro de rede que não vem de um erro do JavaScript: o texto inteiro é a
+    /// mensagem, e o nome fica vazio.
+    pub fn transport(message: impl Into<String>) -> Error {
+        Error::Transport {
+            name: String::new(),
+            message: message.into(),
+        }
+    }
+}
+
 impl fmt::Display for Error {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Error::Transport(m) => write!(f, "falha no envio: {m}"),
+            Error::Transport { name, message } => {
+                write!(f, "falha no envio: {}", js_error_text(name, message))
+            }
             Error::Http {
                 status,
                 code: Some(c),
