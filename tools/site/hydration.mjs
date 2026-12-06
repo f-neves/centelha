@@ -98,7 +98,7 @@ const UNDO_ISLAND_VIEW = `(() => {
   // A ficha escreve a barra de XP, o seletor e a linha da Raça, as bolinhas
   // e os Derivados a partir da ficha guardada: volta ao que o gerador
   // escreveu.
-  for (const [sel, text] of [['#xpSpent', '0'], ['#xpRem', '1500'], ['#xpBreak', ''], ['#raca-info', ''], ['#raca-sel', ''], ['#attrs', ''], ['#power', ''], ['#skills', ''], ['#secondary', ''], ['#artes', ''], ['#efeitos-esp', ''], ['#antecedentes', ''], ['#derived', ''], ['#deriv-toggle', 'Expandir']]) {
+  for (const [sel, text] of [['#xpSpent', '0'], ['#xpRem', '1500'], ['#xpBreak', ''], ['#raca-info', ''], ['#raca-sel', ''], ['#attrs', ''], ['#power', ''], ['#skills', ''], ['#secondary', ''], ['#artes', ''], ['#efeitos-esp', ''], ['#antecedentes', ''], ['#eq-arsenal', ''], ['#eq-arsenal-add', ''], ['#derived', ''], ['#deriv-toggle', 'Expandir']]) {
     const e = document.querySelector(sel);
     if (e) { saved.push([e, 'innerHTML', e.innerHTML]); e.innerHTML = text; }
   }
@@ -260,6 +260,10 @@ async function checkPage(contextId, rel, ctx) {
     messages.push(`exceção: ${d.exception?.description ?? d.text}`);
   });
   on('Log.entryAdded', (p) => {
+    // O campo numérico do ajuste com o texto malicioso que a própria
+    // conferência planta (checkSheetArsenalEvil): o navegador avisa que não
+    // lê o valor, e é isso mesmo.
+    if (p.entry.text.includes('cannot be parsed') && p.entry.text.includes('window.__pwn')) return;
     if (['error', 'warning'].includes(p.entry.level)) messages.push(`log.${p.entry.level}: ${p.entry.text} ${p.entry.url ?? ''}`);
   });
   await page.send('Page.enable');
@@ -1361,6 +1365,9 @@ async function checkSheetTechniques(page, read) {
   if (JSON.stringify(before) !== JSON.stringify(after)) problems.push(`ficha, as Técnicas ao recarregar: antes ${JSON.stringify(before)}, depois ${JSON.stringify(after)}`);
   await click(page, '[data-camtog="punho-de-ferro"] .chev');
   await click(page, '.tpill[data-tech="golpe-pesado"]');
+  // No build de depuração com quatro abas o redesenho pode vir depois da
+  // leitura: espera a marca (o mesmo critério, só sem pressa).
+  await page.waitFor("document.querySelector('.tpill[data-tech=\"quebrar-guarda\"]')?.classList.contains('invalid')", 3000).catch(() => {});
   qg = await pill('quebrar-guarda');
   if (qg.cls !== 'tpill on invalid' || !qg.title.includes('pré: Golpe Pesado')) problems.push(`ficha, devolver o pré-requisito: ${JSON.stringify(qg)}`);
   return problems;
@@ -1493,6 +1500,147 @@ async function checkSheetBackgrounds(page, read) {
   return problems;
 }
 
+// O arsenal (fatia 7): adicionar pelo catálogo do site (arma, escudo e a
+// peça personalizada), o nome como texto, a mão, a ordem pelo teclado e pelo
+// arrasto, o ajuste com a marca de diferença e o restaurar, excluir pela
+// confirmação da página e recarregar.
+async function checkSheetArsenal(page, read) {
+  const problems = [];
+  const sleep = (ms) => new Promise((ok) => setTimeout(ok, ms));
+  const cards = () => page.eval("[...document.querySelectorAll('#eq-arsenal .eq-peca')].map((c) => [c.querySelector('.eq-peca-nome').textContent, c.className, [...c.querySelectorAll('input[data-uso]')].findIndex((i) => i.checked)])");
+  const stored = () => page.eval("(JSON.parse(localStorage.getItem('centelha:ficha')).equipamento?.arsenal || []).map((p) => p.ref + (p.nome ? ':' + p.nome : ''))");
+  const add = async (v) => {
+    await click(page, '[data-ars-add]');
+    await page.waitFor("!!document.querySelector('dialog.eq-catalogo[open]')", 5000).catch(() => {});
+    await click(page, `dialog.eq-catalogo .ui-dlg-op[data-v="${v}"]`);
+    await page.waitFor("!document.querySelector('dialog.eq-catalogo')", 5000).catch(() => {});
+  };
+  // A conferência anterior abriu a ficha por um link #p=, que ganharia da
+  // guardada no recarregar do fim: o endereço volta a ser só a página.
+  await page.eval("(() => { history.replaceState(null, '', location.pathname); return true; })()");
+  const n0 = (await cards()).length;
+  // O filtro do catálogo: o nome manda, a descrição entra quando nome nenhum casa.
+  await click(page, '[data-ars-add]');
+  await page.waitFor("!!document.querySelector('dialog.eq-catalogo[open]')", 5000).catch(() => {});
+  await page.send('Input.insertText', { text: 'lanca' });
+  await sleep(50);
+  const f = await page.eval("[[...document.querySelectorAll('dialog.eq-catalogo .ui-dlg-op')].filter((o) => !o.hidden).map((o) => o.dataset.v).join(), document.activeElement.className]");
+  await click(page, 'dialog.eq-catalogo .ui-dlg-cancelar');
+  await page.waitFor("!document.querySelector('dialog.eq-catalogo')", 5000).catch(() => {});
+  if (f[0] !== 'c,ce,a:lanca,a:lanca-longa' || f[1] !== 'ui-dlg-filtro') problems.push(`ficha, o filtro do catálogo: ${f.join(' / ')}`);
+  if ((await cards()).length !== n0) problems.push('ficha, cancelar o catálogo adicionou uma peça');
+  await add('a:espada-longa');
+  await add('e:redondo');
+  await add('c');
+  const focus = await page.eval("document.activeElement?.classList.contains('eq-nome-in')");
+  await page.send('Input.insertText', { text: '<b>Faca</b> & cia' });
+  await sleep(50);
+  let c = await cards();
+  if (c.length !== n0 + 3 || c[n0][0] !== 'Espada Longa' || c[n0 + 2][0] !== '<b>Faca</b> & cia' || !focus) problems.push(`ficha, adicionar ao arsenal: ${JSON.stringify(c)}, foco no nome ${focus}`);
+  if (await page.eval("!!document.querySelector('#eq-arsenal .eq-peca-nome b')")) problems.push('ficha, o nome da peça entrou como HTML');
+  if (!(await page.eval("getComputedStyle(document.querySelector('#eq-arsenal .eq-arte.arte-espada-longa')).backgroundImage.includes('laminas.webp')"))) problems.push('ficha, a arte da Espada Longa sem a folha laminas.webp');
+  // A mão: a espada na hábil, o escudo na inábil.
+  await click(page, `#eq-arsenal .eq-peca:nth-of-type(${n0 + 1}) .eq-uso-op:nth-child(2)`);
+  await click(page, `#eq-arsenal .eq-peca:nth-of-type(${n0 + 2}) .eq-uso-op:nth-child(3)`);
+  c = await cards();
+  if (c[n0][2] !== 1 || c[n0 + 1][2] !== 2 || !c[n0][1].includes('em-uso')) problems.push(`ficha, a mão das peças: ${JSON.stringify(c)}`);
+  // A ordem pelo teclado: o escudo uma casa para a esquerda, e o foco fica nele.
+  await page.eval(`document.querySelector('#eq-arsenal .eq-peca:nth-of-type(${n0 + 2})').focus()`);
+  for (const type of ['keyDown', 'keyUp']) await page.send('Input.dispatchKeyEvent', { type, key: 'ArrowLeft', code: 'ArrowLeft', windowsVirtualKeyCode: 37 });
+  await sleep(50);
+  c = await cards();
+  const kf = await page.eval("document.activeElement?.querySelector('.eq-peca-nome')?.textContent");
+  if (c[n0][0] !== 'Hoplon' || kf !== 'Hoplon' || (await stored())[n0] !== 'e:redondo') problems.push(`ficha, a ordem pelo teclado: ${JSON.stringify(c)}, foco ${kf}, guardado ${await stored()}`);
+  // A ordem pelo arrasto: a espada (agora a segunda) volta para antes do escudo.
+  const from = await stableCenter(page, `#eq-arsenal .eq-peca:nth-of-type(${n0 + 2}) .eq-peca-nome`);
+  const to = await stableCenter(page, `#eq-arsenal .eq-peca:nth-of-type(${n0 + 1}) .eq-peca-nome`);
+  const mouse = (type, x, y) => page.send('Input.dispatchMouseEvent', { type, x, y, button: 'left', buttons: type === 'mouseReleased' ? 0 : 1, clickCount: 1 });
+  await mouse('mousePressed', from.x, from.y);
+  for (let i = 1; i <= 12; i++) { await mouse('mouseMoved', from.x + (to.x - from.x) * i / 12, from.y + (to.y - from.y) * i / 12); await sleep(30); }
+  await sleep(250);
+  await mouse('mouseMoved', to.x - 2, to.y);
+  await sleep(100);
+  await mouse('mouseReleased', to.x - 2, to.y);
+  await sleep(300);
+  c = await cards();
+  const ghost = await page.eval("document.querySelectorAll('.eq-fantasma').length");
+  if (c[n0][0] !== 'Espada Longa' || (await stored())[n0] !== 'a:espada-longa' || ghost) problems.push(`ficha, a ordem pelo arrasto: ${JSON.stringify(c)}, guardado ${await stored()}, fantasmas ${ghost}`);
+  // O ajuste: abrir, mudar o Acerto (marca a diferença), restaurar.
+  const card = `#eq-arsenal .eq-peca:nth-of-type(${n0 + 1})`;
+  await click(page, `${card} [data-eqm-tog]`);
+  const opened = await page.eval(`[!document.querySelector('${card} .eq-mod').hidden, document.querySelector('${card} [data-eqm-tog]').getAttribute('aria-expanded')]`);
+  const acc = `${card} input[data-eqm$=":acerto"]`;
+  await page.eval(`(() => { const i = document.querySelector('${acc}'); i.focus(); i.select(); return true; })()`);
+  await page.send('Input.insertText', { text: '3' });
+  await sleep(50);
+  const adj = await page.eval(`[document.querySelector('${card}').classList.contains('ajustado'), document.querySelector('${acc}').closest('.eqm-c').classList.contains('dif'), document.activeElement === document.querySelector('${acc}'), document.querySelector('${card} .eq-n:nth-child(2)').textContent]`);
+  if (opened.join() !== 'true,true' || adj.join() !== 'true,true,true,Acerto+3') problems.push(`ficha, ajustar o Acerto: aberto ${opened.join()}, ${adj.join()}`);
+  await click(page, `${card} [data-eqm-reset]`);
+  const reset = await page.eval(`[document.querySelector('${card}').classList.contains('ajustado'), document.querySelector('${card} .eq-n:nth-child(2)').textContent, !document.querySelector('${card} .eq-mod').hidden]`);
+  if (reset.join() !== 'false,Acerto+1,true') problems.push(`ficha, restaurar: ${reset.join()}`);
+  // Excluir a espada empunhada: a confirmação da página avisa, cancelar não tira.
+  await click(page, `${card} [data-ars-rm]`);
+  await page.waitFor("!!document.querySelector('dialog.ui-dlg.perigo[open]')", 5000).catch(() => {});
+  const msg = await page.eval("document.querySelector('dialog.ui-dlg.perigo[open] .ui-dlg-msg')?.textContent || ''");
+  await click(page, 'dialog.ui-dlg.perigo[open] .ui-dlg-cancelar');
+  await sleep(100);
+  const kept = (await cards()).length;
+  await click(page, `${card} [data-ars-rm]`);
+  await page.waitFor("!!document.querySelector('dialog.ui-dlg.perigo[open]')", 5000).catch(() => {});
+  await click(page, 'dialog.ui-dlg.perigo[open] .ui-dlg-ok');
+  await sleep(150);
+  c = await cards();
+  if (msg !== 'Descartar Espada Longa? Ela está empunhada, e a mão fica livre.' || kept !== n0 + 3 || c.length !== n0 + 2 || c[n0][0] !== 'Hoplon') problems.push(`ficha, excluir com a confirmação: "${msg}", ${kept}, ${JSON.stringify(c)}`);
+  // Recarregar volta igual.
+  const before = { cards: await cards(), stored: await stored(), spent: (await read()).spent };
+  await reloadAndWait(page);
+  await page.waitFor(`document.querySelectorAll('#eq-arsenal .eq-peca').length === ${n0 + 2}`, 10000).catch(() => {});
+  const after = { cards: await cards(), stored: await stored(), spent: (await read()).spent };
+  if (JSON.stringify(before) !== JSON.stringify(after)) problems.push(`ficha, o arsenal ao recarregar: antes ${JSON.stringify(before)}, depois ${JSON.stringify(after)}`);
+  return problems;
+}
+
+// Uma peça de catálogo cujo item guardado traz HTML e aspas no dado e no
+// acerto (ficha importada ou link #p=): nada nasce como elemento nem como
+// atributo em #eq-arsenal, nem no card nem no painel de ajuste aberto.
+async function checkSheetArsenalEvil(page) {
+  const problems = [];
+  const dice = '<img src=x onerror=window.__pwn=1 data-pwn>';
+  const acc = '"><b data-pwn onerror=window.__pwn=1>x</b>';
+  const link = await page.eval(`(() => {
+    const s = JSON.parse(localStorage.getItem('centelha:ficha'));
+    s.equipamento = s.equipamento || {};
+    s.equipamento.arsenal = [{ uid: 'mal1', ref: 'a:espada-longa', item: { origem: 'espada-longa', nome: 'Espada Longa', tipo: 'arma', tags: [], arma: { classe: 'media', atrib: 'destreza', pericia: 'armas', dado: ${JSON.stringify(dice)}, danoBonus: 0, acerto: ${JSON.stringify(acc)}, defesaArma: 1, maos: 1, ticks: 6, tipoDano: 'corte', pen: 0 } } }];
+    return '#p=' + btoa(unescape(encodeURIComponent(JSON.stringify(s))));
+  })()`);
+  await page.eval(`(() => { window.__old = true; location.hash = '${link}'; location.reload(); return true; })()`);
+  for (let i = 0; i < 300; i++) {
+    if (await page.eval("!window.__old && document.documentElement.dataset.islands === 'hydrated'").catch(() => false)) break;
+    await new Promise((ok) => setTimeout(ok, 100));
+  }
+  await page.waitFor("!!document.querySelector('#eq-arsenal [data-ars=\"mal1\"]')", 10000).catch(() => {});
+  // o aviso do piso pode abrir por cima (a ficha guardada vem da conferência anterior)
+  await page.eval("(() => { document.querySelectorAll('dialog[open]').forEach((d) => d.close()); return true; })()");
+  await page.eval("(() => { document.querySelector('#eq-arsenal [data-ars=\"mal1\"] [data-eqm-tog]')?.click(); return true; })()");
+  await new Promise((ok) => setTimeout(ok, 150));
+  const r = await page.eval(`(() => {
+    const c = document.querySelector('#eq-arsenal [data-ars="mal1"]');
+    if (!c) return null;
+    const box = document.getElementById('eq-arsenal');
+    const field = (k) => c.querySelector('input[data-eqm="ars:mal1:' + k + '"]')?.getAttribute('value');
+    return {
+      bad: box.querySelectorAll('img, [data-pwn], [onerror], b b, .eq-n b:not(:first-child)').length,
+      open: !c.querySelector('.eq-mod').hidden,
+      dano: c.querySelectorAll('.eq-n')[2]?.textContent.includes('<img src=x'),
+      dado: field('dado') === ${JSON.stringify(dice)},
+      acerto: field('acerto') === ${JSON.stringify(acc)},
+      pwn: !!window.__pwn,
+    };
+  })()`);
+  if (!r || r.bad || !r.open || !r.dano || !r.dado || !r.acerto || r.pwn) problems.push(`ficha, uma peça com dado e acerto maliciosos: ${JSON.stringify(r)}`);
+  return problems;
+}
+
 // O aviso do piso racial com um Atributo de texto malicioso vindo do link
 // #p=: o texto fica abaixo do piso e abre o aviso, que o mostra como texto,
 // sem elemento nem atributo novo.
@@ -1552,7 +1700,9 @@ async function checkSheet(page) {
   problems.push(...(await checkSheetTechniques(page, read)));
   problems.push(...(await checkSheetArts(page, read)));
   problems.push(...(await checkSheetBackgrounds(page, read)));
+  problems.push(...(await checkSheetArsenal(page, read)));
   problems.push(...(await checkSheetFloorNotice(page)));
+  problems.push(...(await checkSheetArsenalEvil(page)));
   // Pelo link #p=: a ficha do link ganha da guardada.
   const link = await page.eval(`(() => {
     const s = JSON.parse(localStorage.getItem('centelha:ficha'));

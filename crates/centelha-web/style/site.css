@@ -1736,6 +1736,60 @@ html[data-theme='classico'][data-fundo="ficha"] body.page-ficha .sheet-frame {
   .ui-dlg.eq-catalogo .ui-dlg-soltas .ui-dlg-op { flex-direction: row; align-items: center; gap: .8rem; }
   .ui-dlg.eq-catalogo .ui-dlg-soltas .eqp-arte { width: 7rem; flex: none; height: 5rem; }
   .ui-dlg.eq-catalogo .ui-dlg-soltas .eqp-nota { -webkit-line-clamp: 2; }
+  /* A arte das armas e dos escudos: o `arte-equip.css` do site atual
+     (gerado por `scripts/gen-arte-equip.mjs`), com as folhas em
+     `assets/equipamento/`. As armaduras entram com a fatia 8. */
+  /* O quadro se vira sozinho com a largura que o card der. */
+  .eq-arte { display: block; width: min(100%, var(--arte-w));
+    aspect-ratio: var(--arte-ar); background-repeat: no-repeat; }
+
+  /* Quanto a peça pode ocupar em cada lugar da ficha. */
+  .eq-img.arma { --arte-ar: 320 / 640; --arte-w: 160px; }
+  .eq-img.armadura { --arte-ar: 448 / 672; --arte-w: 213px; }
+  .eq-img.escudo { --arte-ar: 512 / 512; --arte-w: 320px; }
+  /* espelho pequeno do conjunto de mãos */
+  .conj-peca .eq-img.arma { --arte-w: 44px; }
+  .conj-peca .eq-img.escudo { --arte-w: 88px; }
+
+  /* Lâminas e machados: 9 peças, grade 3×3, célula 320×640px */
+  .arte-adaga { background-image: url('equipamento/laminas.webp'); background-size: 300% 300%; background-position: 0% 0%; }
+  .arte-adaga-de-arremesso { background-image: url('equipamento/laminas.webp'); background-size: 300% 300%; background-position: 50% 0%; }
+  .arte-espada-curta { background-image: url('equipamento/laminas.webp'); background-size: 300% 300%; background-position: 100% 0%; }
+  .arte-espada-longa { background-image: url('equipamento/laminas.webp'); background-size: 300% 300%; background-position: 0% 50%; }
+  .arte-espada-serrilhada { background-image: url('equipamento/laminas.webp'); background-size: 300% 300%; background-position: 50% 50%; }
+  .arte-montante { background-image: url('equipamento/laminas.webp'); background-size: 300% 300%; background-position: 100% 50%; }
+  .arte-machado { background-image: url('equipamento/laminas.webp'); background-size: 300% 300%; background-position: 0% 100%; }
+  .arte-machado-de-arremesso { background-image: url('equipamento/laminas.webp'); background-size: 300% 300%; background-position: 50% 100%; }
+  .arte-picareta-de-guerra { background-image: url('equipamento/laminas.webp'); background-size: 300% 300%; background-position: 100% 100%; }
+
+  /* Impacto, haste e arremesso: 8 peças, grade 4×2, célula 320×640px */
+  .arte-maca { background-image: url('equipamento/haste.webp'); background-size: 400% 200%; background-position: 0% 0%; }
+  .arte-martelo-de-guerra { background-image: url('equipamento/haste.webp'); background-size: 400% 200%; background-position: 33.3333% 0%; }
+  .arte-lanca { background-image: url('equipamento/haste.webp'); background-size: 400% 200%; background-position: 66.6667% 0%; }
+  .arte-alabarda { background-image: url('equipamento/haste.webp'); background-size: 400% 200%; background-position: 100% 0%; }
+  .arte-azagaia { background-image: url('equipamento/haste.webp'); background-size: 400% 200%; background-position: 0% 100%; }
+  .arte-pilum { background-image: url('equipamento/haste.webp'); background-size: 400% 200%; background-position: 33.3333% 100%; }
+  .arte-funda { background-image: url('equipamento/haste.webp'); background-size: 400% 200%; background-position: 66.6667% 100%; }
+  .arte-plumbata { background-image: url('equipamento/haste.webp'); background-size: 400% 200%; background-position: 100% 100%; }
+
+  /* Armas de distância: 8 peças, grade 4×2, célula 320×640px */
+  .arte-arco-curto { background-image: url('equipamento/distancia.webp'); background-size: 400% 200%; background-position: 0% 0%; }
+  .arte-arco-longo { background-image: url('equipamento/distancia.webp'); background-size: 400% 200%; background-position: 33.3333% 0%; }
+  .arte-arco-composto { background-image: url('equipamento/distancia.webp'); background-size: 400% 200%; background-position: 66.6667% 0%; }
+  .arte-besta-pequena { background-image: url('equipamento/distancia.webp'); background-size: 400% 200%; background-position: 100% 0%; }
+  .arte-besta-media { background-image: url('equipamento/distancia.webp'); background-size: 400% 200%; background-position: 0% 100%; }
+  .arte-besta-grande { background-image: url('equipamento/distancia.webp'); background-size: 400% 200%; background-position: 33.3333% 100%; }
+  .arte-bumerangue { background-image: url('equipamento/distancia.webp'); background-size: 400% 200%; background-position: 66.6667% 100%; }
+  .arte-rede { background-image: url('equipamento/distancia.webp'); background-size: 400% 200%; background-position: 100% 100%; }
+
+  /* Escudos: 7 peças, grade 4×2, célula 512×512px */
+  .arte-broquel { background-image: url('equipamento/escudos.webp'); background-size: 400% 200%; background-position: 0% 0%; }
+  .arte-targe { background-image: url('equipamento/escudos.webp'); background-size: 400% 200%; background-position: 33.3333% 0%; }
+  .arte-redondo { background-image: url('equipamento/escudos.webp'); background-size: 400% 200%; background-position: 66.6667% 0%; }
+  .arte-heater { background-image: url('equipamento/escudos.webp'); background-size: 400% 200%; background-position: 100% 0%; }
+  .arte-kite { background-image: url('equipamento/escudos.webp'); background-size: 400% 200%; background-position: 0% 100%; }
+  .arte-scutum { background-image: url('equipamento/escudos.webp'); background-size: 400% 200%; background-position: 33.3333% 100%; }
+  .arte-paves { background-image: url('equipamento/escudos.webp'); background-size: 400% 200%; background-position: 66.6667% 100%; }
   #add-conjunto { margin-bottom: .8rem; }
   .calcpop { position: absolute; z-index: 60; max-width: 280px; background: var(--panel); color: var(--ink); border: 1px solid var(--accent); border-radius: var(--r-md); padding: .45rem .6rem; box-shadow: 0 4px 14px var(--shadow); font-size: var(--fs-rotulo); line-height: 1.4; font-family: 'EB Garamond'; }
   .derv .dv[data-calc] { cursor: help; border-bottom: 1px dotted var(--accent-soft); }

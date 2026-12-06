@@ -28,6 +28,8 @@ pub fn SheetEditor() -> impl IntoView {
 
 #[cfg(feature = "hydrate")]
 mod browser {
+    mod arsenal;
+
     use std::cell::RefCell;
     use std::rc::Rc;
 
@@ -88,6 +90,8 @@ mod browser {
         /// O cartão flutuante da Arte ou do Efeito (`pop`).
         pop: RefCell<Option<Pop>>,
         pop_timer: RefCell<Option<i32>>,
+        /// Os painéis de ajuste abertos do arsenal.
+        open_panels: arsenal::OpenPanels,
     }
 
     /// O cartão aberto: o elemento, a chave (`arte:id` ou `efeito:id`), o
@@ -111,6 +115,10 @@ mod browser {
         /// `antecedentes.json`), na ordem do catálogo.
         backgrounds_unique: Vec<Named>,
         backgrounds_named: Vec<Named>,
+        /// O seletor de adicionar ao arsenal (`item_options_from_catalog`): as armas e
+        /// os escudos do catálogo com os números ao lado do nome.
+        weapon_options: Vec<centelha_engine::sheet::ItemOption>,
+        shield_options: Vec<centelha_engine::sheet::ItemOption>,
     }
 
     fn data(document: &Document, id: &str) -> String {
@@ -202,6 +210,8 @@ mod browser {
                 })
                 .unwrap_or_default(),
         );
+        let (weapon_options, shield_options) =
+            centelha_engine::sheet::item_options_from_catalog(t.sheet_tables().catalog());
         let lists = Lists {
             attributes: named(&attributes),
             virtues: named(&virtues),
@@ -210,6 +220,8 @@ mod browser {
             techniques,
             backgrounds_unique: named_where(&backgrounds, "unico"),
             backgrounds_named: named_where(&backgrounds, "nomeado"),
+            weapon_options,
+            shield_options,
         };
         Some((t, lists))
     }
@@ -1390,6 +1402,7 @@ mod browser {
             self.refresh_techniques();
             self.render_arts();
             self.render_backgrounds();
+            self.render_arsenal();
             self.recompute();
             self.apply_deriv_col();
             self.apply_sec_col();
@@ -2065,9 +2078,11 @@ mod browser {
             group_open: RefCell::new(std::collections::HashMap::new()),
             pop: RefCell::new(None),
             pop_timer: RefCell::new(None),
+            open_panels: RefCell::new(std::collections::HashSet::new()),
         });
         let raised = ed.open(load());
         ed.render_all();
+        arsenal::bind(&ed);
         if !raised.is_empty() {
             floor_notice(&document, &raised);
         }
