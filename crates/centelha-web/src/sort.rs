@@ -188,6 +188,17 @@ pub fn is_empty_cell(s: &str) -> bool {
     matches!(s, "" | "\u{2014}" | "\u{2013}")
 }
 
+/// A ordem dos nomes que a ficha ordena (as Habilidades e as Secundárias,
+/// dentro de cada grupo): o `localeCompare(b, 'pt', { sensitivity: 'base' })`
+/// do site atual, pela colação do motor (`centelha_engine::collate::compare_base`).
+/// O gerador (as marcas do glossário na raiz) e a ilha (o desenho) usam esta
+/// função, e por isso as duas ordens não se separam. Estável, como o `sort`
+/// do JavaScript: nomes que empatam ficam na ordem do arquivo.
+#[cfg(any(feature = "ssr", feature = "hydrate"))]
+pub fn sort_names<T>(list: &mut [T], name: impl Fn(&T) -> &str) {
+    list.sort_by(|a, b| centelha_engine::collate::compare_base(name(a), name(b)));
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

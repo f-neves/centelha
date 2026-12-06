@@ -178,8 +178,8 @@ pub fn island_texts(data: &[(&str, String)]) -> Vec<IslandText> {
 
 /// Os nomes de um catálogo de `data`, na ordem em que a ilha os desenha:
 /// grupo a grupo, na ordem de `groups` (sem grupos, a ordem do arquivo), e
-/// dentro do grupo na ordem do arquivo ou, com `sorted`, em ordem alfabética
-/// sem acento nem caixa (o `localeCompare` de base). A ordem importa: um nome
+/// dentro do grupo na ordem do arquivo ou, com `sorted`, na ordem da ilha
+/// (`crate::sort::sort_names`, a mesma função). A ordem importa: um nome
 /// pode gastar o id que o seguinte usaria (Bloqueio gasta `defesa` antes de
 /// Esquiva).
 fn catalog_names(
@@ -217,7 +217,7 @@ fn catalog_names(
                 .map(|(_, n)| n.clone())
                 .collect();
             if sorted {
-                list.sort_by_cached_key(|n| super::refs::fold(n));
+                crate::sort::sort_names(&mut list, String::as_str);
             }
             list
         })
