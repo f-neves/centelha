@@ -614,3 +614,15 @@ Nomes de classe e atributo do site atual que ficam por paridade: `eq-peca`, `eq-
 | ordem pelo teclado e arrasto | `Order`, `ARMOR_ORDER`, `ARSENAL_ORDER`, `order_uids` | dados do módulo | `Data`, `with_data` |
 
 Nomes de classe e atributo do site atual que ficam por paridade: `eq-peca arm`, `eq-vestir`, `eq-n`, `abs-t`, `abs-nota`, `cmb`, `data-arm-peca`, `data-arm-nums`, `data-arm-vestir`, `data-arm-rm`, `data-arm-nome`, `data-arm-add`.
+
+## Ficha, fatia 9 (acréscimo de 06/12, tarefa 031 do Frontend)
+
+| Português | Inglês | Português | Inglês |
+|---|---|---|---|
+| bolsa | `bag` (`render_bags`, `on_bag_input`, `on_bag_click`) | massa do corpo | `mass` (`render_mass`, `on_mass_input`) |
+| seção de força | `render_strength` | Carga atual | `edit_load` |
+| gráfico | `Graph`, `draw`, `throw_graph`, `speed_graph`, `open_graph`, `panel` | escala dos eixos | `nice_step`, `round_top`, `y_marks`, `linear_ticks` |
+| faixas ao fundo | `band_back`, `BAND_OPACITY` | formatação | `fmt_kg`, `kg`, `fixed1`, `client_x` |
+| números de força | `Nums`, `strength_nums`, `speed_at` | ordenação de poucos elementos (motor) | `sort_small` |
+
+Nomes de classe e atributo do site atual que ficam por paridade: `bolsa`, `bolsa-tbl`, `fa-wrap`, `fa-head`, `fa-linha`, `fa-chart`, `data-bolsa`, `data-bolsa-nome`, `data-bolsa-peso`, `data-bolsa-add`, `data-bolsa-rm`, `data-fa-carga`, `data-fa-graf`, `data-fa-esc`.
