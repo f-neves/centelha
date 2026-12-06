@@ -401,9 +401,12 @@ async function click(page, selector) {
   // coisa, e o Chrome refaz o hover: um cartão de hover (o da Arte, o do
   // Efeito) pode abrir em cima do alvo e engolir o clique. Se o ponto não é
   // do alvo, o ponteiro sai para o canto e o cartão fecha.
-  for (let i = 0; i < 3; i++) {
-    const own = await page.eval(`(() => { const e = document.querySelector(${JSON.stringify(selector)}); const h = document.elementFromPoint(${rect.x}, ${rect.y}); return !!e && (e === h || e.contains(h)); })()`);
-    if (own) break;
+  // Se depois de três tentativas o ponto ainda é de outro elemento, a prova
+  // para e diz quem cobre o alvo, em vez de clicar no lugar errado.
+  for (let i = 0; ; i++) {
+    const cover = await page.eval(`(() => { const e = document.querySelector(${JSON.stringify(selector)}); const h = document.elementFromPoint(${rect.x}, ${rect.y}); return !e || e === h || e.contains(h) ? '' : (h ? h.outerHTML.slice(0, 160) : 'nada'); })()`);
+    if (!cover) break;
+    if (i === 3) throw new Error(`o clique em ${selector} cairia em ${cover}`);
     await page.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 1, y: 1 });
     await new Promise((ok) => setTimeout(ok, 350));
     rect = (await stableCenter(page, selector)) ?? rect;
@@ -1320,6 +1323,8 @@ async function checkSheetTechniques(page, read) {
   // Centelha 1.
   if ((await page.eval("+document.querySelector('.dots[data-key=\"centelha\"]').getAttribute('aria-valuenow')")) !== 1) await click(page, '.dots[data-key="centelha"] .dot[data-d="1"]');
   await sleep(50);
+  const spark = await page.eval("document.querySelector('.dots[data-key=\"centelha\"]').getAttribute('aria-valuenow')");
+  if (spark !== '1') problems.push(`ficha, a Centelha não foi a 1 antes das Técnicas: ${spark}`);
   let gp = await pill('golpe-pesado'), qg = await pill('quebrar-guarda'), st = await pill('soco-trovejante');
   if (gp.cls !== 'tpill' || gp.text.startsWith('🔒')) problems.push(`ficha, Golpe Pesado com Centelha 1: ${JSON.stringify(gp)}`);
   if (!qg.cls.includes('locked') || !qg.title.includes('pré: Golpe Pesado')) problems.push(`ficha, Quebrar Guarda sem o pré-requisito: ${JSON.stringify(qg)}`);
@@ -1488,6 +1493,35 @@ async function checkSheetBackgrounds(page, read) {
   return problems;
 }
 
+// O aviso do piso racial com um Atributo de texto malicioso vindo do link
+// #p=: o texto fica abaixo do piso e abre o aviso, que o mostra como texto,
+// sem elemento nem atributo novo.
+async function checkSheetFloorNotice(page) {
+  const problems = [];
+  // sem aspas: o aviso mostra o valor em JSON, e aspas sairiam com barra
+  const evil = '<img src=x onerror=window.__pwn=1 data-pwn>';
+  const link = await page.eval(`(() => {
+    const s = JSON.parse(localStorage.getItem('centelha:ficha'));
+    for (const k of Object.keys(s.atributos || {})) s.atributos[k] = ${JSON.stringify(evil)};
+    return '#p=' + btoa(unescape(encodeURIComponent(JSON.stringify(s))));
+  })()`);
+  await page.eval(`(() => { window.__old = true; location.hash = '${link}'; location.reload(); return true; })()`);
+  for (let i = 0; i < 300; i++) {
+    if (await page.eval("!window.__old && document.documentElement.dataset.islands === 'hydrated'").catch(() => false)) break;
+    await new Promise((ok) => setTimeout(ok, 100));
+  }
+  await page.waitFor("!!document.querySelector('dialog.ui-dlg-painel[open]')", 10000).catch(() => {});
+  const r = await page.eval(`(() => {
+    const d = document.querySelector('dialog.ui-dlg-painel[open]');
+    if (!d) return null;
+    const out = { items: d.querySelectorAll('li').length, bad: d.querySelectorAll('img, [data-pwn], [onerror]').length, text: d.querySelector('li')?.textContent.includes(${JSON.stringify(evil)}), pwn: !!window.__pwn };
+    d.close();
+    return out;
+  })()`);
+  if (!r || !r.items || r.bad || !r.text || r.pwn) problems.push(`ficha, o aviso do piso com um Atributo de texto malicioso: ${JSON.stringify(r)}`);
+  return problems;
+}
+
 async function checkSheet(page) {
   const problems = [];
   if (!(await page.eval("!!document.getElementById('ficha-regras')"))) return problems;
@@ -1518,6 +1552,7 @@ async function checkSheet(page) {
   problems.push(...(await checkSheetTechniques(page, read)));
   problems.push(...(await checkSheetArts(page, read)));
   problems.push(...(await checkSheetBackgrounds(page, read)));
+  problems.push(...(await checkSheetFloorNotice(page)));
   // Pelo link #p=: a ficha do link ganha da guardada.
   const link = await page.eval(`(() => {
     const s = JSON.parse(localStorage.getItem('centelha:ficha'));
