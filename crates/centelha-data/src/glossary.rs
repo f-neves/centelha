@@ -57,7 +57,10 @@ mod tests {
     #[test]
     fn aliases_may_be_missing() {
         let json = r#"[{"id":"pool","termo":"Pool","definicao":"Os dados."}]"#;
-        assert!(parse_glossary(json).unwrap()[0].aliases.is_empty());
+        assert_eq!(
+            parse_glossary(json).unwrap()[0].aliases,
+            Vec::<String>::new()
+        );
     }
 
     fn invalid_reason(json: &str) -> String {
