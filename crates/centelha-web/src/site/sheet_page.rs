@@ -62,6 +62,11 @@ pub fn load_data(content_dir: &Path) -> Result<Vec<(&'static str, String)>, Site
 /// como o auto-link do site atual), e a ilha só troca o estado das pílulas.
 /// O estado escrito é o da ficha nova (`technique_status` sem nada
 /// comprado e Centelha 0), o mesmo que a ilha mostra ao abrir sem ficha.
+///
+/// Diferença enquanto a fatia 11 não marca os nomes dos traços: o site atual
+/// gasta antes, no "uma vez por bloco" do `<main>`, os termos que aparecem
+/// nesses nomes (Vigor, Defesa...), e aqui eles ficam marcados no texto das
+/// Técnicas (61 marcas contra 44 na ficha nova).
 pub fn techniques_html(
     content_dir: &Path,
     rules: &centelha_data::Rules,
