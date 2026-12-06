@@ -410,7 +410,7 @@ impl Editor {
             for (j, l) in rows.iter().enumerate() {
                 let _ = write!(
                     lines,
-                    "<tr>\n        <td><input value=\"{}\" data-bolsa=\"{i}:{j}:item\" placeholder=\"—\" aria-label=\"Item\" /></td>\n        <td><input value=\"{}\" data-bolsa=\"{i}:{j}:peso\" inputmode=\"decimal\" aria-label=\"Peso\" /></td>\n        <td><input value=\"{}\" data-bolsa=\"{i}:{j}:preco\" inputmode=\"decimal\" aria-label=\"Preço\" /></td>\n        <td class=\"bl-x\"><button type=\"button\" data-bolsa-rm=\"{i}:{j}\" title=\"Remover esta linha\" aria-label=\"Remover a linha {}\">×</button></td>\n      </tr>",
+                    "<tr>\n        <td><input value=\"{}\" data-bolsa=\"{i}:{j}:item\" aria-label=\"Item\" /></td>\n        <td><input value=\"{}\" data-bolsa=\"{i}:{j}:peso\" inputmode=\"decimal\" aria-label=\"Peso\" /></td>\n        <td><input value=\"{}\" data-bolsa=\"{i}:{j}:preco\" inputmode=\"decimal\" aria-label=\"Preço\" /></td>\n        <td class=\"bl-x\"><button type=\"button\" data-bolsa-rm=\"{i}:{j}\" title=\"Remover esta linha\" aria-label=\"Remover a linha {}\">×</button></td>\n      </tr>",
                     text(l.get("item")),
                     text(l.get("peso")),
                     text(l.get("preco")),
