@@ -1620,6 +1620,9 @@ async function checkSheetBackgrounds(page, read) {
   const v0 = await evilNow();
   const found = await page.eval(`(() => { const d = [...document.querySelectorAll('#antecedentes .dots[data-kind="anten"]')].find((d) => d.dataset.key === ${JSON.stringify(evilKey)}); if (d) d.setAttribute('data-p2-evil', ''); return !!d; })()`);
   if (found) await click(page, '[data-p2-evil] .dot[data-d="3"]');
+  // O redesenho pode vir depois do clique no build de depuração: espera o
+  // valor 3, até 3 s (o mesmo critério).
+  if (found) await page.waitFor(`[...document.querySelectorAll('#antecedentes .dots[data-kind="anten"]')].find((d) => d.dataset.key === ${JSON.stringify(evilKey)})?.getAttribute('aria-valuenow') === '3'`, 3000).catch(() => {});
   const v1 = await evilNow();
   if (bad[0] !== 0 || bad[1] !== 1 || v0 !== '1' || v1 !== '3') problems.push(`ficha, o uid malicioso do link: injetados ${bad[0]}, réguas ${bad[1]}, valor ${v0} → ${v1}`);
   return problems;
