@@ -43,8 +43,39 @@ use super::{Editor, dialog, escape, listen, new_uid};
 /// ajuste abertos (`modAberto`), pela chave `ars:<uid>`.
 pub(super) type OpenPanels = RefCell<HashSet<String>>;
 
+/// Uma lista de cards que se reordena (`ativarArrasto`): o atributo que leva
+/// o `uid` de cada card e o que grava a ordem nova.
+#[derive(Clone, Copy)]
+pub(super) struct Order {
+    /// `data-ars` (arsenal) ou `data-arm-peca` (armaduras).
+    pub attr: &'static str,
+    /// O seletor do card (`[data-ars]`).
+    pub sel: &'static str,
+    /// Grava a ordem dos `uid` e redesenha.
+    pub apply: fn(&Editor, &[String]),
+}
+
+/// A ordem do arsenal.
+const ARSENAL_ORDER: Order = Order {
+    attr: "data-ars",
+    sel: "[data-ars]",
+    apply: Editor::apply_order,
+};
+
+/// Os `uid` dos cards de uma lista, na ordem da tela.
+fn order_uids(cont: &Element, order: Order) -> Vec<String> {
+    elements(cont, order.sel)
+        .iter()
+        .filter(|c| {
+            c.parent_element()
+                .is_some_and(|p| p.is_same_node(Some(cont)))
+        })
+        .filter_map(|c| c.get_attribute(order.attr))
+        .collect()
+}
+
 /// O valor como o `${v}` do navegador.
-fn js_text(v: &Value) -> String {
+pub(super) fn js_text(v: &Value) -> String {
     match v {
         Value::Null => "null".to_owned(),
         Value::Bool(b) => b.to_string(),
@@ -76,7 +107,7 @@ fn fold(s: &str) -> String {
 
 /// A primeira descendente de `root` com `attr` igual a `value`, sem pôr o
 /// valor num seletor (ele vem da ficha e pode ter aspas).
-fn by_attr(root: &Element, attr: &str, value: &str) -> Option<Element> {
+pub(super) fn by_attr(root: &Element, attr: &str, value: &str) -> Option<Element> {
     let list = root.query_selector_all(&format!("[{attr}]")).ok()?;
     (0..list.length())
         .filter_map(|i| list.item(i).and_then(|n| n.dyn_into::<Element>().ok()))
@@ -189,7 +220,7 @@ fn art_id(p: &Value) -> &str {
 
 /// O quadro da peça: a arte do sistema inteira, ou vazio. Falta (fatia 10):
 /// a foto do jogador, o botão de ampliar e o de trocar a imagem.
-fn art_slot(class: &str, art: &str, name: &str) -> String {
+pub(super) fn art_slot(class: &str, art: &str, name: &str) -> String {
     if art.is_empty() {
         return format!("<span class=\"eq-img {class}\" aria-hidden=\"true\"></span>");
     }
@@ -206,7 +237,12 @@ fn art_slot(class: &str, art: &str, name: &str) -> String {
 
 /// `campoMod`: um campo do painel de ajuste. A dica traz o valor do livro; a
 /// marca `dif` diz que o valor da peça é outro.
-fn field_html(key: &str, f: &EditField, item: Option<&Value>, origin: Option<&Value>) -> String {
+pub(super) fn field_html(
+    key: &str,
+    f: &EditField,
+    item: Option<&Value>,
+    origin: Option<&Value>,
+) -> String {
     let v = edit_field_base(item, f);
     let orig = if origin.is_some() {
         edit_field_base(origin, f)
@@ -273,18 +309,18 @@ fn field_html(key: &str, f: &EditField, item: Option<&Value>, origin: Option<&Va
 }
 
 /// Uma opção do catálogo de adicionar (`Opcao` do `uiEscolher`).
-struct Choice {
-    value: String,
-    label: String,
-    note: String,
+pub(super) struct Choice {
+    pub value: String,
+    pub label: String,
+    pub note: String,
     /// O cabeçalho; a opção sem grupo é uma ação ("criar o seu") e vem antes.
-    group: Option<&'static str>,
-    search: String,
-    html: String,
+    pub group: Option<&'static str>,
+    pub search: String,
+    pub html: String,
 }
 
 /// `cardCatalogo`: o card da peça no catálogo, sem os controles.
-fn catalog_card(
+pub(super) fn catalog_card(
     id: &str,
     name: &str,
     class: &str,
@@ -362,7 +398,7 @@ fn options_html(options: &[Choice]) -> String {
     out
 }
 
-fn elements(root: &Element, sel: &str) -> Vec<HtmlElement> {
+pub(super) fn elements(root: &Element, sel: &str) -> Vec<HtmlElement> {
     root.query_selector_all(sel).map_or_default(|l| {
         (0..l.length())
             .filter_map(|i| l.item(i).and_then(|n| n.dyn_into::<HtmlElement>().ok()))
@@ -372,7 +408,7 @@ fn elements(root: &Element, sel: &str) -> Vec<HtmlElement> {
 
 /// `uiEscolher` com filtro: a lista de opções em botões; `on_pick` recebe o
 /// valor escolhido (fechar, cancelar ou o Esc não chamam nada).
-fn choose(
+pub(super) fn choose(
     document: &Document,
     title: &str,
     options: &[Choice],
@@ -694,18 +730,9 @@ impl Editor {
         self.recompute();
     }
 
-    fn arsenal_uids(&self) -> Vec<String> {
-        self.el("eq-arsenal").map_or_default(|c| {
-            elements(&c, "[data-ars]")
-                .iter()
-                .filter_map(|e| e.get_attribute("data-ars"))
-                .collect()
-        })
-    }
-
     /// Guardar a ordem é guardar a ordem do array: quem lê a ficha recebe as
     /// peças na sequência que o jogador escolheu.
-    fn apply_order(&self, uids: &[String]) {
+    pub(super) fn apply_order(&self, uids: &[String]) {
         {
             let mut sheet = self.sheet.borrow_mut();
             let list = sheet
@@ -1035,14 +1062,15 @@ pub(super) fn bind(ed: &Rc<Editor>) {
         });
     }
     if let Some(cont) = ed.el("eq-arsenal") {
-        bind_keyboard(ed, &cont);
-        bind_drag(ed, &cont);
+        bind_keyboard(ed, &cont, ARSENAL_ORDER);
+        bind_drag(ed, &cont, ARSENAL_ORDER);
     }
 }
 
 /// O teclado: com o card em foco, as setas o movem uma casa.
-fn bind_keyboard(ed: &Rc<Editor>, cont: &Element) {
+pub(super) fn bind_keyboard(ed: &Rc<Editor>, cont: &Element, order: Order) {
     let e = ed.clone();
+    let list = cont.clone();
     listen(cont, "keydown", move |ev| {
         let Some(k) = ev.dyn_ref::<web_sys::KeyboardEvent>() else {
             return;
@@ -1050,7 +1078,7 @@ fn bind_keyboard(ed: &Rc<Editor>, cont: &Element) {
         let Some(card) = ev.target().and_then(|t| t.dyn_into::<Element>().ok()) else {
             return;
         };
-        let Some(uid) = card.get_attribute("data-ars") else {
+        let Some(uid) = card.get_attribute(order.attr) else {
             return;
         };
         let step: isize = match k.key().as_str() {
@@ -1059,7 +1087,7 @@ fn bind_keyboard(ed: &Rc<Editor>, cont: &Element) {
             _ => return,
         };
         ev.prevent_default();
-        let mut uids = e.arsenal_uids();
+        let mut uids = order_uids(&list, order);
         let Some(i) = uids.iter().position(|u| *u == uid) else {
             return;
         };
@@ -1067,11 +1095,9 @@ fn bind_keyboard(ed: &Rc<Editor>, cont: &Element) {
             return;
         };
         uids.swap(i, j);
-        e.apply_order(&uids);
+        (order.apply)(&e, &uids);
         // o card foi redesenhado: o foco volta à mesma peça
-        if let Some(c) = e
-            .el("eq-arsenal")
-            .and_then(|c| by_attr(&c, "data-ars", &uid))
+        if let Some(c) = by_attr(&list, order.attr, &uid)
             && let Some(h) = c.dyn_ref::<HtmlElement>()
         {
             let _ = h.focus();
@@ -1103,6 +1129,7 @@ type EventSlot = RefCell<Option<Closure<dyn FnMut(web_sys::Event)>>>;
 struct DragState {
     ed: Rc<Editor>,
     cont: Element,
+    order: Order,
     now: RefCell<Option<Drag>>,
     /// A trava do FLIP: enquanto os cards voam, ninguém mede nada.
     lock_until: Cell<f64>,
@@ -1145,7 +1172,7 @@ fn animate(el: &Element, from: &str, to: &str, duration: f64, fade: bool) -> Opt
 
 impl DragState {
     fn cards(&self) -> Vec<HtmlElement> {
-        elements(&self.cont, "[data-ars]")
+        elements(&self.cont, self.order.sel)
             .into_iter()
             .filter(|c| {
                 c.parent_element()
@@ -1207,7 +1234,7 @@ impl DragState {
             .ed
             .document
             .element_from_point(css_px(x), css_px(y))
-            .and_then(|s| s.closest("[data-ars]").ok().flatten())
+            .and_then(|s| s.closest(self.order.sel).ok().flatten())
         else {
             return;
         };
@@ -1445,8 +1472,8 @@ impl DragState {
                 ms_i32(ms),
             );
         }
-        let uids = self.ed.arsenal_uids();
-        self.ed.apply_order(&uids);
+        let uids = order_uids(&self.cont, self.order);
+        (self.order.apply)(&self.ed, &uids);
         // o arrasto que termina em cima de um botão não pode apertá-lo
         self.swallow_until.set(now_ms() + 60.0);
     }
@@ -1480,7 +1507,7 @@ fn copy_values(from: &Element, to: &Element) {
     clippy::many_single_char_names,
     reason = "o arrasto é uma máquina de estados só; os nomes curtos são os clones do estado para cada fechamento"
 )]
-fn bind_drag(ed: &Rc<Editor>, cont: &Element) {
+pub(super) fn bind_drag(ed: &Rc<Editor>, cont: &Element, order: Order) {
     let smooth = !web_sys::window()
         .and_then(|w| {
             w.match_media("(prefers-reduced-motion: reduce)")
@@ -1491,6 +1518,7 @@ fn bind_drag(ed: &Rc<Editor>, cont: &Element) {
     let st = Rc::new(DragState {
         ed: ed.clone(),
         cont: cont.clone(),
+        order,
         now: RefCell::new(None),
         lock_until: Cell::new(0.0),
         swallow_until: Cell::new(0.0),
@@ -1566,7 +1594,7 @@ fn bind_drag(ed: &Rc<Editor>, cont: &Element) {
             return;
         };
         let Some(card) = t
-            .closest("[data-ars]")
+            .closest(s.order.sel)
             .ok()
             .flatten()
             .and_then(|c| c.dyn_into::<HtmlElement>().ok())

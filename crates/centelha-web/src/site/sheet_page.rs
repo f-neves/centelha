@@ -23,12 +23,14 @@ use crate::sheet_editor::SheetEditor;
 
 /// Os catálogos que a ilha lê: o `id` do `<script>` e o arquivo de
 /// `content/data/`.
-pub const DATA_FILES: [(&str, &str); 13] = [
+pub const DATA_FILES: [(&str, &str); 14] = [
     ("ficha-regras", "regras.json"),
     ("ficha-racas", "racas.json"),
     ("ficha-armas", "armas.json"),
     ("ficha-armaduras", "armaduras.json"),
     ("ficha-escudos", "escudos.json"),
+    // os itens extras que mudam a arma (o atlatl), para o "No tempo" do Combate
+    ("ficha-armas-extras", "armas-extras.json"),
     ("ficha-atributos", "atributos.json"),
     ("ficha-habilidades", "habilidades.json"),
     ("ficha-secundarias", "habilidades-secundarias.json"),
