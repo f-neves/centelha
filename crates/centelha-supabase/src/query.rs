@@ -81,6 +81,13 @@ impl<R: Relation> Select<R> {
         self
     }
 
+    /// `coluna <> valor`.
+    pub fn neq(mut self, column: &str, value: impl ToString) -> Self {
+        self.filters
+            .push((column.to_owned(), format!("neq.{}", value.to_string())));
+        self
+    }
+
     /// `coluna` em uma lista. O valor com vírgula ou parêntese vai entre
     /// aspas, como no `supabase-js`.
     pub fn is_in<V: ToString>(mut self, column: &str, values: impl IntoIterator<Item = V>) -> Self {

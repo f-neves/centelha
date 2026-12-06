@@ -137,6 +137,173 @@ pub struct Character {
     pub table: Option<Table>,
 }
 
+/// `personagem_xp`: o XP que o mestre da mesa deu ao personagem (`migracao.sql`).
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+pub struct CharacterXp {
+    #[serde(rename = "personagem_id", default)]
+    pub character_id: String,
+    #[serde(default)]
+    pub xp: i64,
+    /// Quem definiu (o mestre); some se a conta dele foi excluída.
+    #[serde(rename = "definido_por", default)]
+    pub set_by: Option<String>,
+    #[serde(rename = "atualizado_em", default)]
+    pub updated_at: String,
+}
+
+/// `arquivos`: os anexos do jogador e os handouts do mestre (arquivo no Storage ou link).
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+pub struct Attachment {
+    #[serde(default)]
+    pub id: String,
+    #[serde(rename = "mesa_id", default)]
+    pub table_id: Option<String>,
+    #[serde(rename = "personagem_id", default)]
+    pub character_id: Option<String>,
+    #[serde(rename = "dono_id", default)]
+    pub owner_id: String,
+    #[serde(rename = "nome", default)]
+    pub name: String,
+    #[serde(rename = "storage_path", default)]
+    pub storage_path: String,
+    /// O balde do Storage (`personagens`, `mesa`, `itens`).
+    #[serde(default)]
+    pub bucket: String,
+    #[serde(rename = "tipo", default)]
+    pub kind: String,
+    /// `mapa` para os mapas da mesa; vazio nos demais.
+    #[serde(rename = "categoria", default)]
+    pub category: String,
+    #[serde(rename = "visivel_jogadores", default)]
+    pub visible_to_players: bool,
+    /// Os jogadores que veem (quando não é para todos).
+    #[serde(rename = "visivel_para", default)]
+    pub visible_to: Vec<String>,
+    /// O endereço, quando o anexo é um link e não um arquivo.
+    #[serde(default)]
+    pub url: Option<String>,
+    #[serde(default)]
+    pub meta: Value,
+    #[serde(rename = "ordem", default)]
+    pub order: i64,
+    #[serde(rename = "criado_em", default)]
+    pub created_at: String,
+}
+
+/// `mesa_relogios`: os relógios da campanha (o que avança sozinho).
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+pub struct Clock {
+    #[serde(default)]
+    pub id: String,
+    #[serde(rename = "mesa_id", default)]
+    pub table_id: String,
+    #[serde(rename = "nome", default)]
+    pub name: String,
+    #[serde(rename = "segmentos", default)]
+    pub segments: i64,
+    #[serde(rename = "preenchidos", default)]
+    pub filled: i64,
+    #[serde(rename = "cor", default)]
+    pub color: String,
+    #[serde(rename = "nota", default)]
+    pub note: String,
+    #[serde(rename = "visivel_jogadores", default)]
+    pub visible_to_players: bool,
+    #[serde(rename = "ordem", default)]
+    pub order: i64,
+    #[serde(rename = "criado_em", default)]
+    pub created_at: String,
+}
+
+/// `mesa_sessoes`: o diário de sessões da mesa.
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+pub struct PlaySession {
+    #[serde(default)]
+    pub id: String,
+    #[serde(rename = "mesa_id", default)]
+    pub table_id: String,
+    #[serde(rename = "numero", default)]
+    pub number: i64,
+    #[serde(rename = "titulo", default)]
+    pub title: String,
+    /// A data (`AAAA-MM-DD`), quando o mestre pôs.
+    #[serde(rename = "data", default)]
+    pub date: Option<String>,
+    #[serde(rename = "resumo", default)]
+    pub summary: String,
+    #[serde(rename = "notas", default)]
+    pub notes: String,
+    #[serde(rename = "ganchos", default)]
+    pub hooks: String,
+    #[serde(default)]
+    pub xp: i64,
+    #[serde(rename = "visivel_jogadores", default)]
+    pub visible_to_players: bool,
+    #[serde(rename = "criado_em", default)]
+    pub created_at: String,
+}
+
+/// `mesa_notas`: as notas rápidas do mestre.
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+pub struct TableNote {
+    #[serde(default)]
+    pub id: String,
+    #[serde(rename = "mesa_id", default)]
+    pub table_id: String,
+    #[serde(rename = "titulo", default)]
+    pub title: String,
+    #[serde(rename = "corpo", default)]
+    pub body: String,
+    #[serde(rename = "visivel_jogadores", default)]
+    pub visible_to_players: bool,
+    #[serde(rename = "ordem", default)]
+    pub order: i64,
+    #[serde(rename = "criado_em", default)]
+    pub created_at: String,
+}
+
+/// `mesa_criaturas`: as criaturas do bestiário que o mestre trouxe para a mesa.
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+pub struct TableCreature {
+    #[serde(default)]
+    pub id: String,
+    #[serde(rename = "mesa_id", default)]
+    pub table_id: String,
+    /// O `id` da criatura no bestiário (texto do jogo).
+    #[serde(rename = "monstro_id", default)]
+    pub creature_id: String,
+    #[serde(rename = "notas", default)]
+    pub notes: String,
+    #[serde(rename = "apelido", default)]
+    pub nickname: String,
+    /// A variante da casa: o que vale só nesta mesa.
+    #[serde(rename = "dados", default)]
+    pub data: Value,
+    #[serde(rename = "grupo", default)]
+    pub group: String,
+    #[serde(rename = "visivel_jogadores", default)]
+    pub visible_to_players: bool,
+    #[serde(rename = "ordem", default)]
+    pub order: i64,
+    #[serde(rename = "criado_em", default)]
+    pub created_at: String,
+}
+
+/// Uma conta, como a `admin_listar_contas` a devolve (só o admin vê).
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+pub struct Account {
+    #[serde(default)]
+    pub id: String,
+    #[serde(rename = "nome", default)]
+    pub name: String,
+    #[serde(default)]
+    pub email: String,
+    #[serde(default)]
+    pub is_admin: bool,
+    #[serde(rename = "criado_em", default)]
+    pub created_at: String,
+}
+
 /// `migracoes`: as migrações aplicadas no banco. A única tabela que o banco
 /// abre à chave `anon`.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
@@ -188,6 +355,24 @@ impl Relation for TableMember {
 }
 impl Relation for Character {
     const NAME: &'static str = "personagens";
+}
+impl Relation for CharacterXp {
+    const NAME: &'static str = "personagem_xp";
+}
+impl Relation for Attachment {
+    const NAME: &'static str = "arquivos";
+}
+impl Relation for Clock {
+    const NAME: &'static str = "mesa_relogios";
+}
+impl Relation for PlaySession {
+    const NAME: &'static str = "mesa_sessoes";
+}
+impl Relation for TableNote {
+    const NAME: &'static str = "mesa_notas";
+}
+impl Relation for TableCreature {
+    const NAME: &'static str = "mesa_criaturas";
 }
 impl Relation for Migration {
     const NAME: &'static str = "migracoes";
