@@ -51,7 +51,7 @@ import { buildSessionCases, loadAuthJs, loadStorageKeys, SESSION_ANON, SESSION_K
 import { buildRollerCases, loadRoller, ROLLER_SEED } from './roller.mjs';
 import { buildCardTextCases } from './card-text.mjs';
 import { buildPostgrestReadCases, loadPostgrestRead, READ_ANON, READ_TOKEN, READ_URL } from './postgrest-read.mjs';
-import { buildPostgrestWriteCases, loadPostgrest, WRITE_ANON, WRITE_TOKEN, WRITE_URL } from './postgrest-write.mjs';
+import { buildPostgrestWriteCases, buildXpInputCases, loadPostgrest, WRITE_ANON, WRITE_TOKEN, WRITE_URL } from './postgrest-write.mjs';
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const OUT = path.join(REPO, 'tests', 'parity');
@@ -345,6 +345,7 @@ if (sessionCases.threw.length) throw new Error(`cenários da sessão que o auth-
 const postgrestRead = await buildPostgrestReadCases({ postgrest: loadPostgrestRead(SRC) });
 // ----- as escritas do PostgREST (o postgrest-js do site atual) -----
 const postgrestWrite = await buildPostgrestWriteCases({ postgrest: loadPostgrest(SRC) });
+const xpInputCases = buildXpInputCases(SRC);
 
 // ----- a formatação dos Efeitos e o custo da conjuração -----
 const artsCases = buildArtsCases({
@@ -602,8 +603,9 @@ write('postgrest-write.json', {
   url: WRITE_URL,
   anon: WRITE_ANON,
   token: WRITE_TOKEN,
-  counts: { cases: postgrestWrite.cases.length },
+  counts: { cases: postgrestWrite.cases.length, xpInput: xpInputCases.length },
   cases: postgrestWrite.cases,
+  xpInput: xpInputCases,
 }, ['cases']);
 console.log(`${postgrestWrite.cases.length} cenários das escritas do PostgREST`);
 write('sheet-editor.json', {

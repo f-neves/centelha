@@ -58,9 +58,13 @@ pub struct UpsertOptions<'a> {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Verb {
     Insert,
-    Upsert { ignore_duplicates: bool },
+    Upsert {
+        ignore_duplicates: bool,
+    },
     Update,
     Delete,
+    /// `rpc(nome, args)`: uma função do banco que faz efeito (`POST /rpc/<nome>`).
+    Rpc,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -153,6 +157,17 @@ impl Mutation {
         Mutation::new(table, Verb::Delete, None)
     }
 
+    /// `rpc(nome, args)`: chama uma função do banco com os argumentos (um
+    /// objeto, na ordem em que o site os escreve; sem argumentos vai `{}`). A
+    /// função que devolve `void` responde sem corpo (`data` é `null`); a que
+    /// devolve texto, número ou objeto traz o valor em `data`.
+    pub fn rpc(name: &str, args: Option<Value>) -> Self {
+        let body = args
+            .filter(|a| !a.is_null())
+            .unwrap_or_else(|| Value::Object(Default::default()));
+        Mutation::new(&format!("rpc/{name}"), Verb::Rpc, Some(body))
+    }
+
     /// `{ count }`: o servidor conta as linhas (`Prefer: count=...`).
     pub fn count(mut self, mode: Count) -> Self {
         self.count = Some(mode);
@@ -239,7 +254,7 @@ impl Mutation {
         }
         Request {
             method: match self.verb {
-                Verb::Insert | Verb::Upsert { .. } => Method::Post,
+                Verb::Insert | Verb::Upsert { .. } | Verb::Rpc => Method::Post,
                 Verb::Update => Method::Patch,
                 Verb::Delete => Method::Delete,
             },
