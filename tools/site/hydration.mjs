@@ -98,7 +98,7 @@ const UNDO_ISLAND_VIEW = `(() => {
   // A ficha escreve a barra de XP, o seletor e a linha da Raça, as bolinhas
   // e os Derivados a partir da ficha guardada: volta ao que o gerador
   // escreveu.
-  for (const [sel, text] of [['#xpSpent', '0'], ['#xpRem', '1500'], ['#xpBreak', ''], ['#raca-info', ''], ['#raca-sel', ''], ['#attrs', ''], ['#power', ''], ['#skills', ''], ['#secondary', ''], ['#artes', ''], ['#efeitos-esp', ''], ['#derived', ''], ['#deriv-toggle', 'Expandir']]) {
+  for (const [sel, text] of [['#xpSpent', '0'], ['#xpRem', '1500'], ['#xpBreak', ''], ['#raca-info', ''], ['#raca-sel', ''], ['#attrs', ''], ['#power', ''], ['#skills', ''], ['#secondary', ''], ['#artes', ''], ['#efeitos-esp', ''], ['#antecedentes', ''], ['#derived', ''], ['#deriv-toggle', 'Expandir']]) {
     const e = document.querySelector(sel);
     if (e) { saved.push([e, 'innerHTML', e.innerHTML]); e.innerHTML = text; }
   }
@@ -395,8 +395,22 @@ async function stableCenter(page, selector) {
 
 /** Clica no meio do elemento, como um dedo (sem `element.click()`). */
 async function click(page, selector) {
-  const rect = await stableCenter(page, selector);
+  let rect = await stableCenter(page, selector);
   if (!rect) return false;
+  // A rolagem do scrollIntoView passa o ponteiro parado por cima de outra
+  // coisa, e o Chrome refaz o hover: um cartão de hover (o da Arte, o do
+  // Efeito) pode abrir em cima do alvo e engolir o clique. Se o ponto não é
+  // do alvo, o ponteiro sai para o canto e o cartão fecha.
+  // Se depois de três tentativas o ponto ainda é de outro elemento, a prova
+  // para e diz quem cobre o alvo, em vez de clicar no lugar errado.
+  for (let i = 0; ; i++) {
+    const cover = await page.eval(`(() => { const e = document.querySelector(${JSON.stringify(selector)}); const h = document.elementFromPoint(${rect.x}, ${rect.y}); return !e || e === h || e.contains(h) ? '' : (h ? h.outerHTML.slice(0, 160) : 'nada'); })()`);
+    if (!cover) break;
+    if (i === 3) throw new Error(`o clique em ${selector} cairia em ${cover}`);
+    await page.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 1, y: 1 });
+    await new Promise((ok) => setTimeout(ok, 350));
+    rect = (await stableCenter(page, selector)) ?? rect;
+  }
   for (const type of ['mousePressed', 'mouseReleased']) {
     await page.send('Input.dispatchMouseEvent', { type, x: rect.x, y: rect.y, button: 'left', clickCount: 1 });
   }
@@ -1309,6 +1323,8 @@ async function checkSheetTechniques(page, read) {
   // Centelha 1.
   if ((await page.eval("+document.querySelector('.dots[data-key=\"centelha\"]').getAttribute('aria-valuenow')")) !== 1) await click(page, '.dots[data-key="centelha"] .dot[data-d="1"]');
   await sleep(50);
+  const spark = await page.eval("document.querySelector('.dots[data-key=\"centelha\"]').getAttribute('aria-valuenow')");
+  if (spark !== '1') problems.push(`ficha, a Centelha não foi a 1 antes das Técnicas: ${spark}`);
   let gp = await pill('golpe-pesado'), qg = await pill('quebrar-guarda'), st = await pill('soco-trovejante');
   if (gp.cls !== 'tpill' || gp.text.startsWith('🔒')) problems.push(`ficha, Golpe Pesado com Centelha 1: ${JSON.stringify(gp)}`);
   if (!qg.cls.includes('locked') || !qg.title.includes('pré: Golpe Pesado')) problems.push(`ficha, Quebrar Guarda sem o pré-requisito: ${JSON.stringify(qg)}`);
@@ -1412,6 +1428,100 @@ async function checkSheetArts(page, read) {
   return problems;
 }
 
+// Os Antecedentes (fatia 6): os Únicos com a régua; os Nomeados criados,
+// com nome (como texto), régua e remover; recarregar volta igual.
+async function checkSheetBackgrounds(page, read) {
+  const problems = [];
+  const sleep = (ms) => new Promise((ok) => setTimeout(ok, ms));
+  const n = await page.eval("[document.querySelectorAll('#antecedentes .ante-bloco').length, document.querySelectorAll('#antecedentes .dots[data-kind=\"ante\"]').length, document.querySelectorAll('#antecedentes .ante-grupo').length]");
+  if (n[0] !== 2 || n[1] < 2 || n[2] < 5) problems.push(`ficha, Antecedentes (blocos, Únicos, Nomeados): ${n.join()}`);
+  const uni = await page.eval("document.querySelector('#antecedentes .dots[data-kind=\"ante\"]').dataset.key");
+  await click(page, `.dots[data-kind="ante"][data-key="${uni}"] .dot[data-d="2"]`);
+  const v = await page.eval(`document.querySelector('.dots[data-kind="ante"][data-key="${uni}"]').getAttribute('aria-valuenow')`);
+  if (v !== '2') problems.push(`ficha, o Antecedente Único ${uni}: ${v}`);
+  // Dois Nomeados do mesmo Antecedente.
+  const id = await page.eval("document.querySelector('[data-ante-add]').dataset.anteAdd");
+  const rows = () => page.eval(`[...document.querySelectorAll('[data-ante-nome^="${id}~"]')].map((i) => [i.dataset.anteNome, i.value, i.closest('.trow').querySelector('.dots').getAttribute('aria-valuenow')])`);
+  const count0 = (await rows()).length;
+  await click(page, `[data-ante-add="${id}"]`);
+  const focused = await page.eval("document.activeElement?.dataset?.anteNome || ''");
+  await page.send('Input.insertText', { text: '<b>Ana</b> & Cia' });
+  await click(page, `[data-ante-add="${id}"]`);
+  await page.send('Input.insertText', { text: 'Tom' });
+  await sleep(50);
+  let r = await rows();
+  if (r.length !== count0 + 2 || focused !== r[count0][0] || r[count0][1] !== '<b>Ana</b> & Cia' || r[count0 + 1][1] !== 'Tom') problems.push(`ficha, criar dois Nomeados: ${JSON.stringify(r)}, foco ${focused}`);
+  if (await page.eval("!!document.querySelector('#antecedentes b')")) problems.push('ficha, o nome do Nomeado entrou como HTML');
+  // A régua sobe e desce.
+  await click(page, `.dots[data-kind="anten"][data-key="${r[count0 + 1][0]}"] .dot[data-d="3"]`);
+  await click(page, `.dots[data-kind="anten"][data-key="${r[count0 + 1][0]}"] .dot[data-d="2"]`);
+  r = await rows();
+  if (r[count0 + 1][2] !== '2') problems.push(`ficha, a régua do Nomeado: ${JSON.stringify(r[count0 + 1])}`);
+  // Remover o primeiro novo; o outro fica.
+  await click(page, `[data-ante-rm="${r[count0][0]}"]`);
+  r = await rows();
+  if (r.length !== count0 + 1 || r[count0][1] !== 'Tom') problems.push(`ficha, remover o Nomeado: ${JSON.stringify(r)}`);
+  // Recarregar volta igual.
+  const before = { spent: (await read()).spent, rows: await rows(), v };
+  await reloadAndWait(page);
+  await page.waitFor(`document.querySelectorAll('[data-ante-nome^="${id}~"]').length === ${count0 + 1}`, 10000).catch(() => {});
+  const after = { spent: (await read()).spent, rows: await rows(), v: await page.eval(`document.querySelector('.dots[data-kind="ante"][data-key="${uni}"]').getAttribute('aria-valuenow')`) };
+  if (JSON.stringify(before) !== JSON.stringify(after)) problems.push(`ficha, os Antecedentes ao recarregar: antes ${JSON.stringify(before)}, depois ${JSON.stringify(after)}`);
+  // Um uid malicioso vindo do link #p=: nenhum atributo nem elemento novo nasce
+  // na seção, e a régua dele continua respondendo ao clique.
+  const evil = 'x" onmouseover="window.__pwn=1" data-pwn="<i>z</i>';
+  const link = await page.eval(`(() => {
+    const s = JSON.parse(localStorage.getItem('centelha:ficha'));
+    s.antecedentesNomeados = s.antecedentesNomeados || {};
+    s.antecedentesNomeados['${id}'] = [{ uid: ${JSON.stringify(evil)}, nome: 'Mal', valor: 1 }];
+    return '#p=' + btoa(unescape(encodeURIComponent(JSON.stringify(s))));
+  })()`);
+  await page.eval(`(() => { window.__old = true; location.hash = '${link}'; location.reload(); return true; })()`);
+  for (let i = 0; i < 300; i++) {
+    if (await page.eval("!window.__old && document.documentElement.dataset.islands === 'hydrated'").catch(() => false)) break;
+    await sleep(100);
+  }
+  await page.waitFor("document.querySelectorAll('#antecedentes .dots[data-kind=\"anten\"]').length > 0", 10000).catch(() => {});
+  const bad = await page.eval("[document.querySelectorAll('#antecedentes [onmouseover], #antecedentes [data-pwn], #antecedentes i').length, document.querySelectorAll('#antecedentes .dots[data-kind=\"anten\"]').length]");
+  const evilKey = `${id}~${evil}`;
+  const evilNow = () => page.eval(`[...document.querySelectorAll('#antecedentes .dots[data-kind="anten"]')].find((d) => d.dataset.key === ${JSON.stringify(evilKey)})?.getAttribute('aria-valuenow') ?? null`);
+  const v0 = await evilNow();
+  const found = await page.eval(`(() => { const d = [...document.querySelectorAll('#antecedentes .dots[data-kind="anten"]')].find((d) => d.dataset.key === ${JSON.stringify(evilKey)}); if (d) d.setAttribute('data-p2-evil', ''); return !!d; })()`);
+  if (found) await click(page, '[data-p2-evil] .dot[data-d="3"]');
+  const v1 = await evilNow();
+  if (bad[0] !== 0 || bad[1] !== 1 || v0 !== '1' || v1 !== '3') problems.push(`ficha, o uid malicioso do link: injetados ${bad[0]}, réguas ${bad[1]}, valor ${v0} → ${v1}`);
+  return problems;
+}
+
+// O aviso do piso racial com um Atributo de texto malicioso vindo do link
+// #p=: o texto fica abaixo do piso e abre o aviso, que o mostra como texto,
+// sem elemento nem atributo novo.
+async function checkSheetFloorNotice(page) {
+  const problems = [];
+  // sem aspas: o aviso mostra o valor em JSON, e aspas sairiam com barra
+  const evil = '<img src=x onerror=window.__pwn=1 data-pwn>';
+  const link = await page.eval(`(() => {
+    const s = JSON.parse(localStorage.getItem('centelha:ficha'));
+    for (const k of Object.keys(s.atributos || {})) s.atributos[k] = ${JSON.stringify(evil)};
+    return '#p=' + btoa(unescape(encodeURIComponent(JSON.stringify(s))));
+  })()`);
+  await page.eval(`(() => { window.__old = true; location.hash = '${link}'; location.reload(); return true; })()`);
+  for (let i = 0; i < 300; i++) {
+    if (await page.eval("!window.__old && document.documentElement.dataset.islands === 'hydrated'").catch(() => false)) break;
+    await new Promise((ok) => setTimeout(ok, 100));
+  }
+  await page.waitFor("!!document.querySelector('dialog.ui-dlg-painel[open]')", 10000).catch(() => {});
+  const r = await page.eval(`(() => {
+    const d = document.querySelector('dialog.ui-dlg-painel[open]');
+    if (!d) return null;
+    const out = { items: d.querySelectorAll('li').length, bad: d.querySelectorAll('img, [data-pwn], [onerror]').length, text: d.querySelector('li')?.textContent.includes(${JSON.stringify(evil)}), pwn: !!window.__pwn };
+    d.close();
+    return out;
+  })()`);
+  if (!r || !r.items || r.bad || !r.text || r.pwn) problems.push(`ficha, o aviso do piso com um Atributo de texto malicioso: ${JSON.stringify(r)}`);
+  return problems;
+}
+
 async function checkSheet(page) {
   const problems = [];
   if (!(await page.eval("!!document.getElementById('ficha-regras')"))) return problems;
@@ -1441,6 +1551,8 @@ async function checkSheet(page) {
   problems.push(...(await checkSheetSkills(page, read)));
   problems.push(...(await checkSheetTechniques(page, read)));
   problems.push(...(await checkSheetArts(page, read)));
+  problems.push(...(await checkSheetBackgrounds(page, read)));
+  problems.push(...(await checkSheetFloorNotice(page)));
   // Pelo link #p=: a ficha do link ganha da guardada.
   const link = await page.eval(`(() => {
     const s = JSON.parse(localStorage.getItem('centelha:ficha'));
