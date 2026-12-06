@@ -527,6 +527,9 @@ mod browser {
 
         /// `dotsHTML`: as bolinhas de uma trilha, de 1 a `max`. O teto e o
         /// piso são os do motor (o piso do Atributo já com o ponto da Raça).
+        /// Diferença de propósito: o `dotsHTML` do site atual desenha o
+        /// Atributo com piso 1 fixo e só mostra o piso da Raça depois do
+        /// primeiro `refreshDots`; aqui o piso certo já vem na primeira tela.
         fn dots_html(&self, sheet: &Value, kind_name: &str, key: &str, max: u32) -> String {
             let Some(kind) = kind_of(kind_name) else {
                 return String::new();
