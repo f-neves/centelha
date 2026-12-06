@@ -53,6 +53,7 @@ mod config;
 mod error;
 mod flow;
 mod group;
+mod group_text;
 mod http;
 mod mutation;
 mod query;
@@ -74,6 +75,10 @@ pub use group::{
     regenerate_slot_code_mutation, release_sheet_mutation, remove_member_mutation,
     set_member_role_mutation, set_record_strikes_mutation, set_reveal_mutation,
     set_starting_xp_mutation,
+};
+pub use group_text::{
+    claim_sheet_error_text, create_slot_error_text, delete_character_refused_text,
+    record_strikes_error_text, set_reveal_error_text, starting_xp_error_text,
 };
 pub use http::{Method, Request, Response, Transport};
 pub use mutation::{Count, Mutation, UpsertOptions, Written};
