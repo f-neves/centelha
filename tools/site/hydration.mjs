@@ -2297,11 +2297,16 @@ async function checkSheetDerived(page) {
   const rect = await stableCenter(page, sel);
   if (!rect) return [...problems, 'ficha, o balão dos Derivados: o primeiro valor não está à vista'];
   await settleScroll(page);
+  // O ponteiro sai do lugar antes: se já estivesse em cima do valor (de um
+  // passo anterior na mesma aba), mover para o mesmo ponto não daria
+  // mouseover. As esperas são pelo estado final, sem sono fixo.
+  const display = "(() => { const c = document.querySelector('.calcpop'); return c ? getComputedStyle(c).display : null; })()";
+  await page.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 1, y: 1 });
   await page.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: rect.x, y: rect.y });
-  await sleep(150);
+  await page.waitFor(`${display} === 'block'`, 3000).catch(() => {});
   const open = await page.eval(`(() => { const c = document.querySelector('.calcpop'); return c && [getComputedStyle(c).display, c.textContent === document.querySelector('${sel}').getAttribute('data-calc'), c.children.length, c.parentElement === document.body]; })()`);
   await page.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 1, y: 1 });
-  await sleep(150);
+  await page.waitFor(`${display} === 'none'`, 3000).catch(() => {});
   const shut = await page.eval("(() => { const c = document.querySelector('.calcpop'); return c && getComputedStyle(c).display; })()");
   if (!open || open[0] !== 'block' || !open[1] || open[2] || !open[3] || shut !== 'none') problems.push(`ficha, o balão dos Derivados: aberto ${JSON.stringify(open)}, depois ${shut}`);
   await page.eval("(() => { localStorage.removeItem('centelha:ficha'); return true; })()");
