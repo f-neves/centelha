@@ -2,7 +2,7 @@
 ordem: 18
 numeral: "X"
 titulo: "Relações Sociais"
-resumo: "O lado social do jogo em três marchas: a régua de disposição do dia a dia, o duelo de vontade quando a aposta é alta (Combate Social), e o cortejo com calma (Influência Estendida), que é o único lugar onde a conversa move a régua."
+resumo: "O lado social do jogo em três marchas: a régua de disposição do dia a dia, o duelo de vontade quando a aposta é alta (Combate Social), e o cortejo com calma (Influência Estendida), que é o único lugar onde a conversa move a régua (fora o Coração nas Mãos, da Voz de Mel)."
 ---
 
 O lado social do jogo tem **três marchas**, da mais leve à mais pesada:
@@ -13,7 +13,7 @@ O lado social do jogo tem **três marchas**, da mais leve à mais pesada:
 
 Comece pela régua; as outras duas são escaladas dela.
 
-E há uma divisão que atravessa o capítulo inteiro, melhor dita de uma vez: **a cena com dados na mesa não move a régua.** Ela compra o que se consegue naquela cena, e nada além.
+E há uma divisão que atravessa o capítulo inteiro, melhor dita de uma vez: **a cena com dados na mesa não move a régua** (a única exceção é o Coração nas Mãos, da Voz de Mel, adiante). Ela compra o que se consegue naquela cena, e nada além.
 
 Quem move a régua são os **atos** e o **cortejo com calma**; para baixo, mexem nela também, e só nos casos escritos mais adiante, cobrar favor, vencer feio (Ameaça e Chantagem), o boato e, no cortejo, a Firula Infeliz.
 
@@ -71,12 +71,14 @@ O que mais move uma relação são **feitos**, não conversa. Cada um empurra um
 | Um serviço grande, defender você em público | +2 | Um insulto público, um prejuízo | −2 |
 | | | Ter sido controlado e perceber | −2 |
 | Salvar a vida, um sacrifício pesado | +3 | Uma traição | −3 |
-| | | Uma traição grave | −4 |
+| Coração nas Mãos (Técnica da Voz de Mel), uma vez por alvo | +3 | Uma traição grave | −4 |
 | | | O imperdoável (matar quem ele ama, arruiná-lo) | −5 |
 
 **Ter sido controlado e perceber** conta quando um efeito contra a Defesa Mental (uma ordem obedecida sem querer, uma emoção plantada; Cap. XI) é percebido pelo alvo: quando o efeito acaba e ele se lembra, ou quando alguém lhe conta, e o Mestre decide.
 
 Vale uma vez por controle, e vale para quem controlou, não para quem só convenceu: persuasão e sedução que passaram pelo juízo do alvo não contam, porque ali ele continuou dono da decisão. É ato: salta na hora, sem rolar, e atravessa o teto de vidro.
+
+**O Coração nas Mãos** (Técnica de nível 5 da Voz de Mel) é a jogada que move a régua: um Ataque Social contra a Defesa Social do alvo e, passando, vale como o ato de **+3**, uma vez por alvo, e o "uma vez" não volta depois de uma traição. Como a jogada passa pelo juízo do alvo, o "ter sido controlado e perceber" (−2) não vale quando ele descobre. A relação esfria como qualquer outra.
 
 A fronteira entre **ato** e **gesto** é uma pergunta só: *"este feito muda como ela te vê, sozinho?"*. Se muda, é ato, e vale o salto da tabela, na hora, sem rolar nada. Se apenas **ajuda** a mudar, é gesto: um presente, um favor pequeno, uma cortesia, uma desfeita, uma grosseria.
 
@@ -86,7 +88,7 @@ Presentinhos repetidos e baratos **valem cada vez menos**: não dá para comprar
 
 ### Conversa compra a cena, não o vínculo
 
-Uma boa conversa **não move a régua**. Ela usa a jogada de influência (o seu **Ataque Social** contra a **Defesa Social** da pessoa), e o que ela rende é **alcance do pedido**: a cada **6 pontos de folga** na jogada, o pedido pode chegar **um nível acima** da relação de hoje, na tabela de "Pedir as coisas", e só naquela cena. Um sucesso apertado rende o favor **no nível em que a relação já está**.
+Uma boa conversa **não move a régua** (a única exceção é o Coração nas Mãos, da Voz de Mel, adiante). Ela usa a jogada de influência (o seu **Ataque Social** contra a **Defesa Social** da pessoa), e o que ela rende é **alcance do pedido**: a cada **6 pontos de folga** na jogada, o pedido pode chegar **um nível acima** da relação de hoje, na tabela de "Pedir as coisas", e só naquela cena. Um sucesso apertado rende o favor **no nível em que a relação já está**.
 
 Amanhã a régua está onde estava. Não é que a conversa não valha: é que ela ganha a cena, e vínculo se constrói com **tempo** (o cortejo) ou com **feito** (os atos).
 
@@ -116,7 +118,7 @@ O meio da régua é **largo de propósito**: do centro até a primeira Simpatia 
 
 A ficha abre uma segunda porta: um Antecedente em contexto (Reputação, Contato, Posição, e o Refúgio em casa; [Cap. VII](/regras/antecedentes)) desconta passos desses três, pela metade do nível do traço (para baixo), e só o nível 6 desconta os três e já começa a relação em +1 (Simpatia). Dali para cima valem as regras de sempre: o teto de vidro de ±2 segura o que acumula, e só ato atravessa.
 
-Isso modela uma verdade simples: **o difícil é deixar de ser um estranho.** Conversa nenhuma tira alguém do Neutro, por boa que seja, porque em cena a régua não anda. Um **ato** tira: um "serviço grande" (+2) já leva quase todo o caminho; "salvar a vida" (+3) rompe de uma vez. Sem ato, o caminho é o **cortejo com calma**, gesto sobre gesto, e ele leva o tempo que leva.
+Isso modela uma verdade simples: **o difícil é deixar de ser um estranho.** Conversa nenhuma tira alguém do Neutro, por boa que seja, porque em cena a régua não anda (a única exceção é o Coração nas Mãos, da Voz de Mel). Um **ato** tira: um "serviço grande" (+2) já leva quase todo o caminho; "salvar a vida" (+3) rompe de uma vez. Sem ato, o caminho é o **cortejo com calma**, gesto sobre gesto, e ele leva o tempo que leva.
 
 **O teto de vidro é ±2, e ele é o segundo teto.** Tudo o que **acumula** (gesto e cortejo) para em **+2 (Apreço)** de um lado e em **−2 (Desafeto)** do outro. Só **ato** atravessa dali: para que uma pessoa **arrisque a vida por você** (+3 e acima), ou queira sua ruína (−3 e abaixo), é preciso um **vínculo** de verdade, um laço que nasce de histórias vividas juntos, não de favores contados. Amizade profunda, lealdade e ódio de morte se conquistam na aventura, não na conversa.
 
@@ -220,7 +222,7 @@ Plantar boato é Longa (Influência + Manha, intervalo de dia; Cap. VIII, Social
 
 ## Cortejo com calma: a Influência Estendida
 
-*(o modo devagar, e o único lugar do jogo onde conversa move a régua)*
+*(o modo devagar, e o único lugar do jogo onde conversa move a régua, fora o Coração nas Mãos)*
 
 Quando não há pressa nem plateia (um cortejo de meses, uma amizade cultivada, um vassalo trabalhado com paciência), **não se rola nada**. Troca-se **tempo** por régua: cada passo custa um número de **intervalos**, e o que encurta esse número é o seu carisma e os seus **gestos**. Numa cena tensa ao vivo, volta o Combate Social com dados, e ali a régua para de andar.
 
@@ -312,7 +314,7 @@ Quantos intervalos a Força de Vontade do alvo compra, com o pretendente empilha
 
 Leia a tabela de baixo para cima: contra alvo forte a resistência **empata em todas as colunas**, porque o excedente nunca chega a 6 e o custo nunca sai de 1. Quem resiste por muita Compostura já resistia pelo Tempo do passo; segurar com Força de Vontade é o que salva quem era fácil.
 
-**A leitura** ("já é o suficiente?") continua rolando dado, e **exige acesso ao alvo**: você rola **Perspicácia + Empatia** contra a Defesa Social dele: a **com dado**, e **sem o termo da história**, porque ler não aquece nem esfria o vínculo, e o termo só existe em cima de um ataque que rema contra ou a favor do que o alvo já sente. No sucesso você sabe **se o passo já caiu**; a cada **6 de folga**, o Mestre te diz **um intervalo** do que ainda falta. O cortejo é confiável e a leitura não é: ler mal faz parar cedo, ou gastar gesto à toa.
+**A leitura** ("já é o suficiente?") continua rolando dado, e **exige acesso ao alvo**: você rola **Perspicácia + Empatia** contra a Defesa Social dele: a **com dado**, e **sem o termo da história**, porque ler não aquece nem esfria o vínculo, e o termo só existe em cima de um ataque que rema contra ou a favor do que o alvo já sente. No sucesso você sabe se o passo já caiu. Com 6 de folga, o Mestre diz também se o passo fecha no próximo intervalo, com o gesto que você disser que vai dar; a cada 6 a mais, o olho alcança um intervalo mais longe (com 12, se fecha em até dois; com 18, em até três). Se você der um gesto diferente do anunciado, a resposta deixa de valer. O cortejo é confiável e a leitura não é: ler mal faz parar cedo, ou gastar gesto à toa.
 
 O cortejo não concede pedido: o que ele faz é **andar a régua**, um passo por vez, respeitando o **teto de vidro** (±2 para o que acumula) e o **favor alugado**. Pedido é a régua que responde, e ela responde depois.
 
@@ -324,10 +326,10 @@ O cortejo não concede pedido: o que ele faz é **andar a régua**, um passo por
 
 - **Régua** −6 a +6, meio Neutro largo. O nível diz o que a pessoa faz por (ou contra) você. Pedido dentro do nível: de graça; acima: mova a régua até lá, ou compre **alcance** na cena.
 - **Move por:** atos (saltos fixos: +2 e +3 a seu favor, de −2 a −5 contra você) e gestos (só no cortejo, um por intervalo; a Firula Infeliz pode derrubar um passo). Cobrar favor grande desce 1 passo. Sair do Neutro = 3 passos; **teto de vidro ±2** para tudo o que acumula, e só ato atravessa. Esfria 1 passo por estação, rumo ao Neutro.
-- **Cena com dado NÃO move a régua**, nem conversa nem duelo: rende **alcance do pedido**, +1 nível por 6 de folga, só naquela cena. Para baixo, só vencer feio (Ameaça e Chantagem) desce 1 passo; no cortejo, a Firula Infeliz também pode.
+- **Cena com dado NÃO move a régua**, nem conversa nem duelo (a única exceção é o Coração nas Mãos, da Voz de Mel): rende **alcance do pedido**, +1 nível por 6 de folga, só naquela cena. Para baixo, só vencer feio (Ameaça e Chantagem) desce 1 passo; no cortejo, a Firula Infeliz também pode.
 - **A história pesa:** remar contra o que o alvo já sente soma o nível à Defesa Social dele; remar a favor subtrai. ×1, sem teto (o próprio ±6 já é o limite). Zera no Neutro.
 - **Combate Social:** Ataque = [(Influência+Habilidade)/2]d6 (+2 ímpar) + Acerto da Abordagem + 2 × mín(Centelha, Habilidade), contra a Defesa Social (o número da ficha, mais o termo da história somado na hora, acima); quando a aparência importa, some o modificador da Aparência; **Margem** = [(atk−def)/6]. Iniciativa = 1d6 + Perspicácia + Sociabilidade, sem Centelha.
 - **Resistir:** para não ceder, gaste **1 + Margem** de Força de Vontade no lance (**teto 4**; é um pagamento, fora do limite de 1 ponto por ação); se não pagar, cede o ponto e o pedido chega **Margem** níveis acima. Não vale contra leitura (o +4 antes do teste vale).
-- **Influência Estendida** (o modo devagar, sem dado): Ataque parado = Influência + Habilidade; Defesa parada = Compostura + Sociabilidade + 2 × mín(Centelha, Sociabilidade) + termo da régua; **Tempo do passo = máx(1, ⌈(defesa − ataque) ÷ (1 + gesto)⌉)**, em intervalos de **8 dias ×½ ×1 ×2 ×4** pela longevidade de quem corteja. Gestos 0/+1/+2/+4, **um por intervalo**. Quem resiste paga **1 + [máx(0, ataque + gesto do intervalo − defesa) ÷ 6]** de Força de Vontade por intervalo (teto 4 por intervalo), e essa Força de Vontade fica **presa** até o cortejo acabar. Leitura vs Defesa Social (a com dado) para saber quanto falta.
+- **Influência Estendida** (o modo devagar, sem dado): Ataque parado = Influência + Habilidade; Defesa parada = Compostura + Sociabilidade + 2 × mín(Centelha, Sociabilidade) + termo da régua; **Tempo do passo = máx(1, ⌈(defesa − ataque) ÷ (1 + gesto)⌉)**, em intervalos de **8 dias ×½ ×1 ×2 ×4** pela longevidade de quem corteja. Gestos 0/+1/+2/+4, **um por intervalo**. Quem resiste paga **1 + [máx(0, ataque + gesto do intervalo − defesa) ÷ 6]** de Força de Vontade por intervalo (teto 4 por intervalo), e essa Força de Vontade fica **presa** até o cortejo acabar. Leitura vs Defesa Social (a com dado): no sucesso você sabe se o passo já caiu; com 6 de folga, se fecha no próximo intervalo, com o gesto que você disser que vai dar; a cada 6 a mais, o olho alcança um intervalo mais longe (com 12, até dois; com 18, até três). Gesto diferente do anunciado: a resposta deixa de valer.
 - **Ameaça, Chantagem, Ruptura, Rumor:** Ataque Social ou Longa como os outros. A Chantagem exige um Segredo e o gasta; vencer feio e o boato descem 1 passo e param em −2.
 - **Interrogar:** Ataque Social, Influência + Interrogatório, contra a Defesa Social; a pergunta é o pedido, medido a partir da relação, e segurar a língua é o Resistir (1 + Margem de Força de Vontade, teto 4). O prisioneiro hostil só fala sob tortura, por ato ou diante de interrogador muito forte. Tortura: só os testes de corpo e de Convicção de quem a sofre.

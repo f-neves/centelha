@@ -979,13 +979,13 @@
       {
         "nivel": 5,
         "nome": "Praga",
-        "efeito": "doença e murchez numa área",
+        "efeito": "doença e murchez nos alvos escolhidos",
         "custo": {
           "mana": 5
         },
         "exemplos": [
           "apodrecer um homem forte em minutos",
-          "matar tudo que é vivo numa área pequena"
+          "matar os seres vivos que escolher, dentro do Alcance"
         ]
       },
       {
@@ -1049,7 +1049,7 @@
         },
         "exemplos": [
           "o alvo o vê como amigo antigo",
-          "acalmar uma sala inteira"
+          "acalmar as pessoas que escolher na sala"
         ]
       },
       {
@@ -1416,7 +1416,7 @@
           "mana": 5
         },
         "exemplos": [
-          "dobrar a gravidade de uma área",
+          "dobrar a gravidade sobre os alvos escolhidos",
           "voar por telecinesia"
         ]
       },
@@ -1512,7 +1512,7 @@
           "mana": 6
         },
         "exemplos": [
-          "mudar a substância de tudo numa área"
+          "mudar a substância do que escolher, dentro do Alcance"
         ]
       }
     ],
@@ -1569,7 +1569,7 @@
       {
         "nivel": 4,
         "nome": "Bolha Temporal",
-        "efeito": "acelera ou retarda área pequena",
+        "efeito": "acelera ou retarda os alvos escolhidos",
         "custo": {
           "mana": 4
         },
@@ -1738,7 +1738,7 @@
       {
         "nivel": 4,
         "nome": "Refúgio",
-        "efeito": "área segura que repele ameaças",
+        "efeito": "protege os alvos escolhidos, repelindo ameaças",
         "custo": {
           "mana": 4
         },

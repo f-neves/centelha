@@ -469,8 +469,40 @@ pub fn GlossaryPage(entries: Vec<GlossaryEntry>) -> impl IntoView {
             <em>"willpower"</em> " e chegue a Força de Vontade."
         </p>
         <dl class="gloss-list no-gloss">{items}</dl>
+        <script inner_html=GLOSSARY_ANCHOR_SCRIPT></script>
     }
 }
+
+/// Leva de novo ao verbete da âncora (`glossario/#penetracao`) depois das
+/// fontes e do `load`. Os verbetes têm layout preguiçoso (`content-visibility`
+/// no `site.css`): o navegador rola para o alvo com a altura estimada dos de
+/// cima, e o alvo saía de 80 a 455 px fora do lugar. Nos capítulos quem faz
+/// isso é a ilha do índice, que o glossário não tem. Se o leitor já rolou,
+/// clicou ou teclou, a página fica onde ele deixou. Vale também para a
+/// âncora trocada na própria página, com uma segunda volta 300 ms depois:
+/// os verbetes que entram na tela no pulo ganham a altura real e empurram o
+/// alvo.
+const GLOSSARY_ANCHOR_SCRIPT: &str = r"(function () {
+  var moved = false;
+  function stop() { moved = true; }
+  ['wheel', 'touchstart', 'keydown', 'mousedown'].forEach(function (e) {
+    addEventListener(e, stop, { passive: true });
+  });
+  function go() {
+    var target = null;
+    try { target = document.getElementById(decodeURIComponent(location.hash.slice(1))); } catch (e) {}
+    if (target && !moved) target.scrollIntoView({ behavior: 'instant' });
+  }
+  if (location.hash) {
+    document.fonts.ready.then(function () { requestAnimationFrame(go); });
+    addEventListener('load', go);
+  }
+  addEventListener('hashchange', function () {
+    moved = false;
+    requestAnimationFrame(go);
+    setTimeout(go, 300);
+  });
+})();";
 
 /// A página de "não encontrada", como `src/pages/404.astro` do site atual.
 #[component]

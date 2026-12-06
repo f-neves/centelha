@@ -32,6 +32,17 @@ impl<T: Transport> Client<T> {
         self.transport.send(request).await
     }
 
+    /// Faz a escrita (`insert`, `upsert`, `update` ou `delete`) com a sessão do
+    /// usuário. A escrita não se repete: uma falha no meio vira o erro.
+    pub async fn write(
+        &self,
+        session: &Session,
+        mutation: &crate::Mutation,
+    ) -> Result<crate::Written, Error> {
+        let r = self.send(mutation.request(&self.config, session)).await?;
+        mutation.finish(&r)
+    }
+
     /// As linhas da leitura, com a sessão do usuário.
     pub async fn select<R: Relation>(
         &self,
@@ -126,13 +137,12 @@ impl<T: Transport> Client<T> {
 /// O pedido de uma função `stable` (`POST /rest/v1/rpc/<nome>`).
 pub(crate) fn rpc_request(config: &Config, session: &Session, name: &str, args: &Value) -> Request {
     let mut headers = auth_headers(config, session.access_token());
-    headers.push(("Accept".into(), "application/json".into()));
     headers.push(("Content-Type".into(), "application/json".into()));
     Request {
         method: Method::Post,
         url: config.rest(&format!("rpc/{name}")),
         headers,
-        body: Some(args.to_string()),
+        body: Some(crate::write::js_json(args)),
     }
 }
 

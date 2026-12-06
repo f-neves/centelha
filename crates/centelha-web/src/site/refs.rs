@@ -1,41 +1,51 @@
-//! As referências do glossário no corpo do texto, marcadas no gerador.
+//! As referências no corpo do texto, marcadas no gerador.
 //!
 //! Port do auto-link de `src/components/Referencias.astro` do site atual, que
-//! faz isto no navegador depois de baixar um índice de 68 KB. Aqui o gerador
-//! marca o HTML pronto do capítulo com a mesma regra, e o texto da página não
-//! muda (o termo só ganha um `<a>` em volta):
+//! faz isto no navegador depois de baixar o índice de referências. Aqui o
+//! gerador marca o HTML pronto da página com a mesma regra, e o texto da
+//! página não muda (o nome só ganha um `<a class="ref">` em volta, ou um
+//! `<span class="ref">` quando já está dentro de um link):
 //!
-//! - os termos mais longos primeiro (o nome do termo e os sinônimos, na ordem
-//!   do glossário), sem acento e sem caixa, só em palavra inteira (antes e
+//! - procura os itens do índice com auto-link (`super::ref_index`: os termos
+//!   do glossário, os Atributos, as Habilidades, as Virtudes, e as
+//!   Habilidades secundárias e as Proezas de nome com mais de uma palavra);
+//! - os nomes mais longos primeiro (o nome e os sinônimos; no empate, a ordem
+//!   do índice), sem acento e sem caixa, só em palavra inteira (antes e
 //!   depois, nada de `a` a `z` nem algarismo), sem sobrepor;
-//! - cada termo uma vez por bloco (`p`, `li`, `td`, `th`, `blockquote`,
+//! - cada id uma vez por bloco (`p`, `li`, `td`, `th`, `blockquote`,
 //!   `figcaption`, `dd`, `dt`, `caption`, `summary`, `h5`, `h6`; fora deles, o
-//!   bloco é a página);
+//!   bloco é a página). Vale por id: dois itens de id igual (a Integridade é
+//!   termo do glossário e Habilidade) contam como um;
 //! - pula o texto cujo pai direto é `a`, `code`, `pre`, botão, campo de
 //!   formulário, `h1` a `h4`, `script`, `style`, `option` ou `label`, o que
 //!   estiver dentro de `.ref`, `.no-gloss`, `.arv-node` ou `.badge`, e o texto
-//!   de até dois caracteres (sem os espaços das pontas).
+//!   de até dois caracteres (sem os espaços das pontas);
+//! - o texto dentro de um link, quando o pai direto não é o `a` (um `strong`
+//!   ou `span` dentro dele), é marcado como no site atual, mas com
+//!   `<span class="ref" role="button" tabindex="0">`: um `<a>` dentro de outro
+//!   não existe em HTML. O cartão e o diálogo tratam o `.ref` pela classe
+//!   (`crate::cards`): o clique na palavra, o Enter e o Espaço abrem o diálogo
+//!   em vez de seguir o link.
 //!
 //! Duas diferenças de propósito:
-//! - o texto dos diagramas (dentro de `<svg>`) não é marcado. No site atual o
-//!   link entra dentro do `<tspan>` do desenho, onde o navegador não o
-//!   desenha, e o rótulo some;
+//! - o texto do desenho num `<svg>` (`text`, `tspan`) e o do `<style>` dele
+//!   não são marcados. No site atual o link entra dentro do `<tspan>`, onde o
+//!   navegador não o desenha, e o rótulo some; e o `<style>` do svg também é
+//!   marcado, porque ali o `tagName` vem em minúscula e escapa do `SKIP`, mas
+//!   é CSS e não aparece (o gerador pula todo `<style>`). Os rótulos em HTML
+//!   do `<foreignObject>` (os dos fluxogramas) aparecem na tela e são
+//!   marcados, como no site atual;
 //! - os cabeçalhos que ordenam a tabela não são marcados. Ali o cabeçalho vira
 //!   um botão (`crate::tables`: em tabela com corpo e duas colunas ou mais,
 //!   toda coluna menos a última), e um link dentro dele seria um controle
 //!   dentro de outro: o clique ordenava e abria o diálogo do termo ao mesmo
 //!   tempo, e o teclado ficava preso no diálogo. A última coluna e as tabelas
 //!   que não ordenam são marcadas, como no site atual.
-//!
-//! Primeira etapa: só os termos do glossário. Atributos, Habilidades,
-//! Virtudes, Caminhos, Técnicas e Artes entram com os módulos da fase 2.
 
 use std::collections::{BTreeSet, HashMap, HashSet};
 
-use centelha_data::GlossaryEntry;
-
 use super::escape_html;
-use super::nav;
+use super::ref_index::RefTarget;
 use super::text::decode_entities;
 
 /// Pai direto que faz o texto ser pulado.
@@ -90,43 +100,55 @@ impl Marked {
 
 struct Needle {
     folded: Vec<char>,
+    /// O item do índice.
     entry: usize,
+    /// O primeiro item com o mesmo id (a chave do "uma vez por bloco").
+    key: usize,
 }
 
-/// O glossário pronto para marcar.
+/// O índice pronto para marcar.
 pub struct Refs<'a> {
-    base: &'a str,
-    entries: &'a [GlossaryEntry],
+    targets: &'a [RefTarget],
     needles: Vec<Needle>,
 }
 
 struct Element {
     name: String,
     skip_inside: bool,
+    /// Um `<a>`: a marca de dentro sai como `<span class="ref">`.
+    link: bool,
+    /// `<svg>` e `<foreignObject>`: no desenho só o HTML do `foreignObject`
+    /// é marcado.
+    svg: bool,
+    foreign: bool,
     uid: usize,
 }
 
 impl<'a> Refs<'a> {
-    /// `entries` na ordem do arquivo (a ordem de desempate entre termos do
-    /// mesmo tamanho, como no site atual).
-    pub fn new(base: &'a str, entries: &'a [GlossaryEntry]) -> Refs<'a> {
+    /// `targets` na ordem do índice (a ordem de desempate entre nomes do
+    /// mesmo tamanho, como no site atual). Só os de auto-link marcam.
+    pub fn new(targets: &'a [RefTarget]) -> Refs<'a> {
         let mut needles = Vec::new();
-        for (i, e) in entries.iter().enumerate() {
-            for needle in std::iter::once(&e.term).chain(e.aliases.iter()) {
+        for (i, t) in targets.iter().enumerate() {
+            if !t.autolink {
+                continue;
+            }
+            let key = targets.iter().position(|o| o.id == t.id).unwrap_or(i);
+            for needle in &t.terms {
                 let folded = fold(needle);
                 if !folded.is_empty() {
-                    needles.push(Needle { folded, entry: i });
+                    needles.push(Needle {
+                        folded,
+                        entry: i,
+                        key,
+                    });
                 }
             }
         }
         // Ordenação estável, do mais longo para o mais curto (o tamanho do
         // termo original, que no português é o mesmo do termo sem acento).
         needles.sort_by_key(|n| std::cmp::Reverse(n.folded.len()));
-        Refs {
-            base,
-            entries,
-            needles,
-        }
+        Refs { targets, needles }
     }
 
     /// Marca o HTML de um capítulo.
@@ -176,8 +198,8 @@ impl<'a> Refs<'a> {
                     }
                     continue;
                 }
-                // `<svg>`, `<script>` e `<style>` passam inteiros, sem marcar.
-                if matches!(name.as_str(), "svg" | "script" | "style") {
+                // `<script>` e `<style>` passam inteiros, sem marcar.
+                if matches!(name.as_str(), "script" | "style") {
                     let close = format!("</{name}");
                     let end = find_ci(rest, &close)
                         .map(|i| i + tag_len(&rest[i..]))
@@ -190,18 +212,23 @@ impl<'a> Refs<'a> {
                     continue;
                 }
                 let start = html.len() - rest.len() - tag.len();
-                // Nada dentro de um link vira link: em HTML estático um `<a>`
-                // dentro de outro quebra a página (o site atual marca pelo DOM,
-                // onde o aninhado passa; aqui o leitor do HTML fecharia o de
-                // fora). A linha inteira das Técnicas é um link, por exemplo.
+                // Dentro de um link a marca não pode ser outro `<a>`: em HTML
+                // estático o leitor fecharia o de fora (o site atual marca pelo
+                // DOM, onde o aninhado passa). Ela sai como `<span>`. A linha
+                // inteira das Técnicas é um link, por exemplo.
                 let skip_inside = classes(tag)
                     .iter()
                     .any(|c| SKIP_CLASSES.contains(&c.as_str()))
-                    || sortable.contains(&start)
-                    || name == "a";
+                    || sortable.contains(&start);
+                let link = name == "a";
+                let svg = name == "svg";
+                let foreign = name == "foreignobject";
                 stack.push(Element {
                     name,
                     skip_inside,
+                    link,
+                    svg,
+                    foreign,
                     uid: next_uid,
                 });
                 next_uid += 1;
@@ -232,11 +259,17 @@ impl<'a> Refs<'a> {
             .last()
             .is_some_and(|p| SKIP.contains(&p.name.as_str()));
         let inside_skip = stack.iter().any(|e| e.skip_inside);
+        // No desenho, só o rótulo em HTML (`foreignObject`) aparece com a marca.
+        let svg_text = stack
+            .iter()
+            .rposition(|e| e.svg)
+            .is_some_and(|s| stack.iter().rposition(|e| e.foreign).is_none_or(|f| f < s));
         let text = decode_entities(raw);
-        if parent_skips || inside_skip || text.trim().chars().count() <= 2 {
+        if parent_skips || inside_skip || svg_text || text.trim().chars().count() <= 2 {
             out.html.push_str(raw);
             return;
         }
+        let in_link = stack.iter().any(|e| e.link);
         let block = stack
             .iter()
             .rev()
@@ -249,7 +282,7 @@ impl<'a> Refs<'a> {
         let mut taken = vec![false; folded.len()];
         let mut hits: Vec<(usize, usize, usize)> = Vec::new();
         for needle in &self.needles {
-            if used.contains(&needle.entry) {
+            if used.contains(&needle.key) {
                 continue;
             }
             let n = &needle.folded;
@@ -262,7 +295,7 @@ impl<'a> Refs<'a> {
                 if !overlap && !is_word(before) && !is_word(after) {
                     taken[i..end].iter_mut().for_each(|t| *t = true);
                     hits.push((i, n.len(), needle.entry));
-                    used.insert(needle.entry);
+                    used.insert(needle.key);
                     break;
                 }
                 from = i + 1;
@@ -275,16 +308,24 @@ impl<'a> Refs<'a> {
         hits.sort_unstable();
         let mut pos = 0;
         for (start, len, entry) in hits {
-            let e = &self.entries[entry];
+            let e = &self.targets[entry];
             let piece: String = chars[pos..start].iter().collect();
             out.html.push_str(&escape_html(&piece));
             let matched: String = chars[start..start + len].iter().collect();
-            out.html.push_str(&format!(
-                "<a class=\"ref\" href=\"{}\" data-ref=\"{}\">{}</a>",
-                nav::url(self.base, &format!("glossario#{}", e.id)),
-                escape_html(&e.id),
-                escape_html(&matched),
-            ));
+            if in_link {
+                out.html.push_str(&format!(
+                    "<span class=\"ref\" role=\"button\" tabindex=\"0\" data-ref=\"{}\">{}</span>",
+                    escape_html(&e.id),
+                    escape_html(&matched),
+                ));
+            } else {
+                out.html.push_str(&format!(
+                    "<a class=\"ref\" href=\"{}\" data-ref=\"{}\">{}</a>",
+                    escape_html(&e.url),
+                    escape_html(&e.id),
+                    escape_html(&matched),
+                ));
+            }
             out.marks.push(Mark {
                 id: e.id.clone(),
                 text: matched,
@@ -437,16 +478,27 @@ fn find_ci(hay: &str, needle: &str) -> Option<usize> {
 mod tests {
     use super::*;
 
-    fn entry(id: &str, term: &str, aliases: &[&str]) -> GlossaryEntry {
-        GlossaryEntry {
+    fn target(id: &str, kind: &str, term: &str, aliases: &[&str], autolink: bool) -> RefTarget {
+        let mut terms = vec![term.to_string()];
+        terms.extend(aliases.iter().map(|s| s.to_string()));
+        RefTarget {
             id: id.into(),
-            term: term.into(),
-            aliases: aliases.iter().map(|s| s.to_string()).collect(),
-            definition: format!("def {id}"),
+            kind: kind.into(),
+            name: term.into(),
+            url: format!("/b/{kind}/#{id}"),
+            summary: format!("def {id}"),
+            path: None,
+            terms,
+            autolink,
+            detail: None,
         }
     }
 
-    fn glossary() -> Vec<GlossaryEntry> {
+    fn entry(id: &str, term: &str, aliases: &[&str]) -> RefTarget {
+        target(id, "glossario", term, aliases, true)
+    }
+
+    fn glossary() -> Vec<RefTarget> {
         vec![
             entry("ticks", "Ticks", &["velocidade", "linha do tempo"]),
             entry("defesa", "Defesa", &["esquiva"]),
@@ -457,7 +509,49 @@ mod tests {
 
     fn marked(html: &str) -> Marked {
         let g = glossary();
-        Refs::new("/b/", &g).mark(html, true)
+        Refs::new(&g).mark(html, true)
+    }
+
+    #[test]
+    fn other_kinds_mark_with_their_own_address() {
+        let mut t = glossary();
+        t.push(target("forca", "atributo", "Força", &[], true));
+        t.push(target(
+            "danca-da-lamina",
+            "caminho",
+            "Dança da Lâmina",
+            &[],
+            true,
+        ));
+        t.push(target("vento", "caminho", "Vento", &[], false));
+        let m = Refs::new(&t).mark("<p>A Força, o Vento e a dança da lâmina.</p>", true);
+        assert_eq!(
+            m.ids().into_iter().collect::<Vec<_>>(),
+            ["danca-da-lamina", "forca"]
+        );
+        assert!(
+            m.html.contains(
+                "<a class=\"ref\" href=\"/b/atributo/#forca\" data-ref=\"forca\">Força</a>"
+            )
+        );
+        assert!(m.html.contains(
+            "href=\"/b/caminho/#danca-da-lamina\" data-ref=\"danca-da-lamina\">dança da lâmina</a>"
+        ));
+    }
+
+    #[test]
+    fn the_same_id_counts_once_per_block_and_the_first_wins_a_tie() {
+        // A Integridade é termo e Habilidade: o mesmo tamanho desempata pela
+        // ordem do índice (o termo), e o id não volta no mesmo bloco.
+        let t = vec![
+            target("integridade", "termo", "Integridade", &["honra"], true),
+            target("integridade", "habilidade", "Integridade", &[], true),
+        ];
+        let m = Refs::new(&t).mark("<p>Integridade e honra.</p><p>A honra.</p>", true);
+        assert_eq!(m.marks.len(), 2);
+        assert!(m.html.contains(
+            "href=\"/b/termo/#integridade\" data-ref=\"integridade\">Integridade</a> e honra."
+        ));
     }
 
     #[test]
@@ -507,18 +601,27 @@ mod tests {
     }
 
     #[test]
-    fn a_link_anywhere_above_stops_the_mark() {
-        // O site atual olha só o pai direto e marcaria aqui (pelo DOM); em
-        // HTML estático isso seria um link dentro de outro.
+    fn inside_a_link_the_mark_is_a_span() {
+        // O site atual olha só o pai direto e marca pelo DOM; aqui a marca
+        // sai como `<span class="ref">`, sem link dentro de link.
         let m = marked("<p><a href=\"#\"><strong>Pool</strong></a></p>");
-        assert!(m.marks.is_empty());
+        assert!(m.html.contains(
+            "<a href=\"#\"><strong><span class=\"ref\" role=\"button\" tabindex=\"0\" data-ref=\"pool\">Pool</span></strong></a>"
+        ));
+        assert_eq!(m.marks.len(), 1);
+        // Com o `a` como pai direto, nada.
+        assert!(marked("<p><a href=\"#\">Pool</a></p>").marks.is_empty());
     }
 
     #[test]
-    fn nothing_inside_a_link_is_marked() {
-        let m = marked("<p><a href=\"/x\"><span>a Defesa</span></a> e a Defesa</p>");
-        assert!(m.html.contains("<a href=\"/x\"><span>a Defesa</span></a>"));
-        assert_eq!(m.marks.len(), 1);
+    fn a_mark_inside_a_link_spends_the_id_in_the_block() {
+        // A Defesa de depois, no mesmo bloco, fica sem marca; no bloco
+        // seguinte, marca.
+        let m =
+            marked("<p><a href=\"/x\"><span>a Defesa</span></a> e a Defesa</p><p>Outra Defesa</p>");
+        assert!(m.html.contains("<span class=\"ref\" role=\"button\" tabindex=\"0\" data-ref=\"defesa\">Defesa</span></span></a> e a Defesa</p>"));
+        assert_eq!(m.marks.len(), 2);
+        assert!(m.html.contains("<p>Outra <a class=\"ref\""));
     }
 
     #[test]
@@ -546,8 +649,23 @@ mod tests {
 
     #[test]
     fn svg_text_and_short_text_are_left_alone() {
-        let m = marked("<figure><svg><text>Pool</text></svg></figure><p>Po</p>");
+        let m = marked("<figure><svg><style>.x{}</style><text>Pool</text></svg></figure><p>Po</p>");
         assert!(m.marks.is_empty());
+    }
+
+    #[test]
+    fn the_html_label_of_a_diagram_is_marked() {
+        // O rótulo do fluxograma (`foreignObject`) aparece na tela; o
+        // `<text>` do mesmo desenho, não.
+        let m = marked(
+            "<svg><g><text>Pool</text><foreignObject width=\"9\"><div><span class=\"nodeLabel\"><p>a Defesa</p></span></div></foreignObject><path d=\"M0\"/><text>Pool</text></g></svg>",
+        );
+        assert_eq!(m.marks.len(), 1);
+        assert!(m.html.contains("<p>a <a class=\"ref\""));
+        assert!(
+            m.html
+                .contains("</foreignObject><path d=\"M0\"/><text>Pool</text>")
+        );
     }
 
     #[test]

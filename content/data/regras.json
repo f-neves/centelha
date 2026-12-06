@@ -1346,7 +1346,7 @@
       "desconto": "nível de Centelha, por conjuração",
       "mana": "total de pontos − Centelha (mínimo 0; zero = grátis e ilimitado)",
       "tetoPorParametro": "nível da Arte (Efeitos Especiais podem passar disso, ver `efeitos`)",
-      "escopo": "Os valores abaixo valem para as Artes ELEMENTAIS e, até cada uma ganhar régua própria, também para as universais. A Cura tem régua própria.",
+      "escopo": "Os valores abaixo valem para as Artes ELEMENTAIS e, até cada uma ganhar régua própria, também para as universais (Alcance, Alvos e Duração; sem chão). A Cura tem régua própria.",
       "graus": {
         "nota": "Graus 0 a 6. O grau 0 é o piso de todo parâmetro e é GRÁTIS: toque, uma manifestação mínima do elemento, nenhum alvo designado, nenhum dano e instantâneo. Um feitiço com tudo no grau 0 custa zero pontos, e é assim que se acende uma vela ou se gela uma bebida.",
         "notaTurno": "A PONTE para quem quiser jogar por turnos, e só isso: 1 turno = 1 rodada = 6 Ticks. Turno e rodada são o ciclo em que todos agem, como no D&D, e não são nenhum dos três sistemas que este livro declara (`combate.sistemas`), que são todos de Tick. Desde a `M-04b` as escadas e o texto contam SÓ em Ticks; esta linha existe para a mesa que preferir o outro relógio converter de volta. A régua breve inteira cabe dentro de uma briga: o nível 6 são 300 Ticks, cinco minutos. Passou disso, é caso da régua longa.",
@@ -1405,7 +1405,7 @@
           "1 mês"
         ],
         "notaDano": "Terra dobra o dado: cada nível de dano dela vale 2d6. Ar e Sombra não têm parâmetro de dano no improviso; o dano deles fica nos Efeitos que o declaram.",
-        "notaArea": "O nível compra um DIÂMETRO, e a área é a do círculo que ele desenha (grau 3 = 2 m de diâmetro = 3,1 m² de chão). Em círculo, o raio é sempre metade do diâmetro comprado. Esta régua é a dos Efeitos que ainda declaram Área: os sete sem forma (Empurrão Elemental, Onde É Embaixo, Eco do Lugar, Dissipar, Sentir o Ermo, Legião e Hoste) e os dois de arena inteira (Inverno e Semear o Ermo). Ela está de saída: o chão dos demais Efeitos já se compra por MOLDE, com régua por forma e no mesmo grau do Efeito (T57 e T58, 02/12/2026). As zonas e a Fenda usam a Explosão (grau 3 = 3,5 m de diâmetro), as auras usam a Aura (grau 3 = 1,5 m de raio). O Terremoto também vai para a Explosão no livro (T58), mas o dado que o Grid lê dele segue com a escala própria até o Grid ser refeito (N42).",
+        "notaArea": "O nível compra um DIÂMETRO, e a área é a do círculo que ele desenha (grau 3 = 2 m de diâmetro = 3,1 m² de chão). Em círculo, o raio é sempre metade do diâmetro comprado. Esta régua é a dos Efeitos que ainda declaram Área: só o Inverno e o Semear o Ermo, que cobrem a arena inteira (os sete que não tinham forma saíram dela, T65: Onde É Embaixo, Hoste e Eco do Lugar na Explosão; Sentir o Ermo, Empurrão, Dissipar e Legião sem Área). Ela está de saída: o chão dos demais Efeitos já se compra por MOLDE, com régua por forma e no mesmo grau do Efeito (T57 e T58, 02/12/2026). As zonas e a Fenda usam a Explosão (grau 3 = 3,5 m de diâmetro), as auras usam a Aura (grau 3 = 1,5 m de raio). O Terremoto também vai para a Explosão no livro (T58), mas o dado que o Grid lê dele segue com a escala própria até o Grid ser refeito (N42).",
         "notaAlcance": "O toque é o grau 0 e é grátis: nenhum efeito paga para acontecer na própria mão. Quem CRIA algo para ser arremessado (uma bola de neve) não paga Alcance: o objeto voa até acertar, e se o alvo estiver longe pode precisar de Duração. Já o projétil que sai da mão e voa sozinho paga Alcance, e a jogada é Percepção + Acerto Arcano.",
         "volume": [
           "0,02x0,02x0,02",
@@ -1526,7 +1526,7 @@
           "Improvisar área é coisa de linha de frente: sem alcance, quem quer área precisa estar a distância de toque.",
           "Uma flecha de fogo para atirar com arco é Efeito Especial mesmo sendo pequena, porque persiste sem concentração e é entregue a outra coisa."
         ],
-        "escopo": "Escrito para as Artes elementais, onde 'manifestação do elemento' quer dizer alguma coisa concreta. As universais não manifestam elemento e usam a tabela dos parâmetros para Alcance, Alvos, Área e Duração; a Cura usa a régua dela.",
+        "escopo": "Escrito para as Artes elementais, onde 'manifestação do elemento' quer dizer alguma coisa concreta. As universais não manifestam elemento e usam a tabela dos parâmetros para Alcance, Alvos e Duração; a Cura usa a régua dela. O improviso delas não tem chão: vai a alvos escolhidos, dentro do Alcance, e o que pega \"todos que estiverem num pedaço de chão\" é Efeito Especial. Sentir à distância é lido pelo Alcance: até onde a percepção chega.",
         "grauZero": "Com tudo no grau 0 o feitiço custa zero pontos e é o elemento apenas se manifestando: acender ou apagar uma vela, gelar uma bebida, umedecer uma superfície, faíscas, iluminar como uma tocha, suprimir a luz de uma tocha, assoprar folhas. Dura um Tick. Quem tem Centelha 1 paga a Duração 1 com o desconto e sustenta por 6 Ticks, e é sustentando de 6 em 6 Ticks que a vela vira lareira e a bebida vira gelo. O preço não é Mana, é a ação: sustentar é concentração."
       },
       "manifestacao": {
@@ -1626,7 +1626,7 @@
           "Não ganha alcance com o nível da Arte: o nível segue só como teto do grau do parâmetro.",
           "Não manifesta volume de nenhuma outra maneira. A fatia é a geometria inteira do improviso, e toda forma fora dela, num ponto escolhido, em parede, em reta, em bloco que se carregue, é Efeito Especial."
         ],
-        "escopo": "Escrito para as Artes elementais. Cura, Fascinação, Adivinhação, Conjuração e Metamorfose não manifestam elemento, e a fatia não quer dizer nada nelas: quando pedem chão, usam a régua de Área da tabela dos parâmetros.",
+        "escopo": "Escrito para as Artes elementais. As universais não manifestam elemento, e a fatia não quer dizer nada nelas: elas não têm chão, agem por Alvos e Alcance, como a Cura já fazia.",
         "emAvaliacao": [
           "O QUE A MATÉRIA DENTRO DA FATIA FAZ EM NÚMERO: a regra diz quanto elemento aparece e onde, e não diz o que 75 m³ de chama fazem além do parâmetro de Dano, nem o que a espessura de uma fatia de Terra aguenta antes de ceder."
         ],
@@ -2815,7 +2815,7 @@
     "notaCouraca": "A couraca NAO e bandeira, e nao por esquecimento: a Absorcao de cada criatura ja sai do motor com a Couraca somada pelo nivel e pelo perfil (R49, D-328; src/lib/motor.ts, absorcaoDaCouraca) e vem pronta no monsters-mesa.json. Uma bandeira de tempo de execucao a somaria DUAS VEZES. A antiga couraca de porte, por tamanho, saiu do gerador em 5da94c0d. O que a bateria mede no lugar dela e o eixo do elenco: criatura grande contra criatura media."
   },
   "social": {
-    "nota": "A Régua de Relação e os dois modos, decisão de 18-19/09/2026 (ver o capítulo X, relacoes-sociais.md). O modo RÁPIDO (com dado) não move a régua: a Margem compra alcance do pedido, +1 nível por 6 de folga, só naquela cena. O modo DEVAGAR é o único lugar onde a conversa move a régua. Atos movem nos dois, com passo fixo e sem rolagem.",
+    "nota": "A Régua de Relação e os dois modos, decisão de 18-19/09/2026 (ver o capítulo X, relacoes-sociais.md). O modo RÁPIDO (com dado) não move a régua (a única exceção é o Coração nas Mãos, da Voz de Mel): a Margem compra alcance do pedido, +1 nível por 6 de folga, só naquela cena. O modo DEVAGAR é o único lugar onde a conversa move a régua, fora o Coração nas Mãos. Atos movem nos dois, com passo fixo e sem rolagem.",
     "regua": {
       "min": -6,
       "max": 6,

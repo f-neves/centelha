@@ -135,6 +135,11 @@ async function runScenario(authJs, sc) {
           await client.initializePromise;
           const { data } = await client.getSession();
           result = { session: data.session };
+        } else if (step.op === 'otp') {
+          // o link de entrada por e-mail, como o Rust o pede: sem criar conta, com o endereço da página de retorno
+          await client.initializePromise;
+          const { error } = await client.signInWithOtp({ email: step.email, options: { shouldCreateUser: false, ...(step.redirectTo !== undefined ? { emailRedirectTo: step.redirectTo } : {}) } });
+          result = { session: null, otpError: error ? { name: error.name, message: error.message, status: error.status ?? null, code: error.code ?? null } : null };
         } else if (step.op === 'signOut') {
           await client.initializePromise;
           const { error } = await client.signOut();
@@ -146,6 +151,7 @@ async function runScenario(authJs, sc) {
       await settle();
       const entry = { session: result.session ? JSON.parse(JSON.stringify(result.session)) : null, requests, storage: Object.fromEntries(store) };
       if (step.op === 'signOut') entry.signOutError = result.signOutError;
+      if (step.op === 'otp') entry.otpError = result.otpError;
       if (step.op === 'url') entry.hashAssigned = hashSets.splice(0);
       out.push(entry);
     }
@@ -387,6 +393,67 @@ export async function buildSessionCases({ authJs, supabaseJs, semeadoDe }) {
   add('sair:400-sessao-nao-achada-code-com-cabecalho', { stored: stored(), steps: [{ op: 'signOut', responses: [{ ...fail(400, { code: 'session_not_found', msg: 'x' }), headers: newApi }] }] });
   add('sair:400-sessao-nao-achada-code-numero-com-cabecalho', { stored: stored(), steps: [{ op: 'signOut', responses: [{ ...fail(400, { code: 400, error_code: 'session_not_found', msg: 'x' }), headers: newApi }] }] });
   add('sair:400-outro-codigo', { stored: stored(), steps: [{ op: 'signOut', responses: [{ ...fail(400, { code: 'bad_jwt', error_code: 'session_not_found_x', msg: 'x' }), headers: newApi }] }] });
+  // a versão da API do cabeçalho só vale como data AAAA-MM-DD inteira (parseResponseAPIVersion); o resto não conta
+  for (const v of ['2024-01-01', '2030-06-15', '2023-12-31', '1999-12-31', 'abc', '2025-13-01', '2025-00-10', '2025-01-32', '2025-01-00', '2025-1-1', '2025-01-01T00', '2025-01-01 ', '3025-01-01', '2024-01-0a', '']) {
+    add(`sair:versao-da-api:${v || 'vazia'}`, { stored: stored(), steps: [{ op: 'signOut', responses: [{ ...fail(400, { code: 'session_not_found', error_code: 'outro', msg: 'x' }), headers: { 'x-supabase-api-version': v } }] }] });
+  }
+  // entrar por link no e-mail (R41): o pedido do link, as respostas, e o retorno do link na página
+  const otp = (responses, extra = {}) => ({ op: 'otp', email: 'jogador@exemplo.invalid', redirectTo: 'https://site.exemplo.invalid/entrar', responses, ...extra });
+  const lk = (status, code, msg) => fail(status, { code: status, error_code: code, msg });
+  const linkReplies = {
+    'enviado': ok({}),
+    'enviado-com-corpo': ok({ message_id: 'abc' }),
+    'enviado-lista': ok([]),
+    'enviado-sem-conteudo': { status: 204 },
+    'limite-por-endereco': lk(429, 'over_email_send_rate_limit', 'For security purposes, you can only request this after 52 seconds.'),
+    'limite-por-endereco-60': lk(429, 'over_email_send_rate_limit', 'For security purposes, you can only request this after 60 seconds.'),
+    'limite-do-projeto': lk(429, 'over_email_send_rate_limit', 'email rate limit exceeded'),
+    'limite-sem-codigo': fail(429, { msg: 'email rate limit exceeded' }),
+    'endereco-invalido': lk(400, 'email_address_invalid', 'Email address "x" is invalid'),
+    'endereco-nao-autorizado': lk(400, 'email_address_not_authorized', 'Email address "x@exemplo.invalid" cannot be used as it is not authorized'),
+    'formato-invalido': lk(400, 'validation_failed', 'Unable to validate email address: invalid format'),
+    'conta-nao-existe': lk(422, 'otp_disabled', 'Signups not allowed for otp'),
+    'usuario-nao-achado': lk(404, 'user_not_found', 'User not found'),
+    'servidor-500': lk(500, 'unexpected_failure', 'Error sending magic link email'),
+    'servidor-502-html': html(502),
+    'msg-e-message': fail(400, { msg: 'da msg', message: 'da message' }),
+    'sem-codigo-conta-nao-existe': fail(404, { msg: 'User not found' }),
+    'api-nova-code-texto': { status: 429, json: { code: 'over_email_send_rate_limit', error_code: 'outro', msg: 'email rate limit exceeded' }, headers: { 'x-supabase-api-version': '2024-01-01' } },
+    'api-velha-code-texto': { status: 429, json: { code: 'over_email_send_rate_limit', error_code: 'outro', msg: 'email rate limit exceeded' }, headers: { 'x-supabase-api-version': '2023-12-31' } },
+    'so-message': fail(400, { message: 'texto de message' }),
+    'so-error-description': fail(400, { error: 'e', error_description: 'descrição' }),
+    'so-error': fail(400, { error: 'só error' }),
+    'corpo-lista': fail(400, [1]),
+    'corpo-texto-json': fail(400, 'x'),
+    'servidor-503': lk(503, 'unexpected_failure', 'indisponível'),
+    'rede': network,
+    'corpo-texto': { status: 200, text: 'isto não é json' },
+    'recusa-sem-json': { status: 400, text: 'Bad Request' },
+  };
+  for (const [n, r] of Object.entries(linkReplies)) {
+    add(`link:pedir:${n}`, { stored: stored(), steps: [otp([r])] });
+  }
+  add('link:pedir:sem-retorno', { steps: [otp([ok({})], { redirectTo: undefined })] });
+  add('link:pedir:retorno-vazio', { steps: [otp([ok({})], { redirectTo: '' })] });
+  add('link:pedir:retorno-com-texto', { steps: [otp([ok({})], { redirectTo: 'https://s.exemplo.invalid/ç ã?x=ü+ß#h' })] });
+  add('link:pedir:e-mail-com-texto', { steps: [otp([ok({})], { email: ' Ç"\\+x@Exemplo.invalid ' })] });
+  add('link:pedir:nao-mexe-na-sessao', { stored: stored(), steps: [otp([ok({})]), getStep([])] });
+  const linkHash = (extra = '', over = {}) => esc(`access_token=acesso-do-link&expires_in=3600&refresh_token=renova-do-link&token_type=bearer&type=magiclink${extra}`);
+  add('link:volta:magiclink', { steps: [{ op: 'url', href: linkHash(), responses: [userOk] }] });
+  add('link:volta:magiclink-com-expires_at', { steps: [{ op: 'url', href: linkHash(`&expires_at=${SESSION_NOW_S + 3600}`), responses: [userOk] }] });
+  add('link:volta:por-cima-da-guardada', { stored: stored(), steps: [{ op: 'url', href: linkHash(), responses: [userOk] }] });
+  add('link:volta:usuario-recusado', { steps: [{ op: 'url', href: linkHash(), responses: [fail(401, { code: 401, error_code: 'bad_jwt', msg: 'invalid JWT' })] }] });
+  add('link:volta:usuario-recusado-guardada', { stored: stored(), steps: [{ op: 'url', href: linkHash(), responses: [fail(401, { code: 401, error_code: 'bad_jwt', msg: 'invalid JWT' })] }] });
+  add('link:volta:rede-caida', { steps: [{ op: 'url', href: linkHash(), responses: [network] }] });
+  add('link:volta:sem-access_token', { steps: [{ op: 'url', href: esc('expires_in=3600&refresh_token=r&token_type=bearer&type=magiclink'), responses: [] }] });
+  add('link:volta:sem-refresh_token', { steps: [{ op: 'url', href: esc('access_token=a&expires_in=3600&token_type=bearer&type=magiclink'), responses: [] }] });
+  add('link:volta:expires_in-estranho', { steps: [{ op: 'url', href: esc('access_token=a&expires_in=abc&refresh_token=r&token_type=bearer&type=magiclink'), responses: [userOk] }] });
+  add('link:volta:expires_in-negativo', { steps: [{ op: 'url', href: esc('access_token=a&expires_in=-5&refresh_token=r&token_type=bearer&type=magiclink'), responses: [userOk] }] });
+  add('link:volta:erro-link-vencido', { steps: [{ op: 'url', href: esc('error=access_denied&error_code=otp_expired&error_description=Email+link+is+invalid+or+has+expired'), responses: [] }] });
+  add('link:volta:erro-link-vencido-guardada', { stored: stored(), steps: [{ op: 'url', href: esc('error=access_denied&error_code=otp_expired&error_description=Email+link+is+invalid+or+has+expired'), responses: [] }] });
+  add('link:volta:erro-sem-descricao', { steps: [{ op: 'url', href: esc('error=server_error&error_code=unexpected_failure'), responses: [] }] });
+  add('link:volta:erro-com-hash-e-consulta', { steps: [{ op: 'url', href: `https://site.exemplo.invalid/entrar?error=access_denied&error_description=x#access_token=a&expires_in=3600&refresh_token=r&token_type=bearer`, responses: [userOk] }] });
+  add('link:volta:json-do-usuario-quebrado', { steps: [{ op: 'url', href: linkHash(), responses: [{ status: 200, text: 'x' }] }] });
   add('sair:sem-sessao', { stored: null, steps: [{ op: 'signOut', responses: [] }] });
   add('sair:sessao-invalida', { stored: '5', steps: [{ op: 'signOut', responses: [] }] });
   add('sair:perto-do-vencimento', { stored: stored({ expires_at: SESSION_NOW_S + 10 }), steps: [{ op: 'signOut', responses: [ok(tokenBody()), { status: 204 }] }] });
@@ -403,8 +470,10 @@ export async function buildSessionCases({ authJs, supabaseJs, semeadoDe }) {
       name: sc.name,
       stored: sc.stored === undefined ? null : sc.stored,
       extraStorage: sc.extraStorage ?? {},
+      ...(r.out.some((o) => /Unexpected (token|end)|is not valid JSON|JSON input/.test(o.otpError?.message ?? '')) ? { opaqueMessage: true } : {}),
       steps: sc.steps.map((s, i) => ({
         op: s.op, ...(s.now !== undefined ? { now: s.now } : {}), ...(s.href ? { href: s.href } : {}),
+        ...(s.email !== undefined ? { email: s.email } : {}), ...(s.redirectTo !== undefined ? { redirectTo: s.redirectTo } : {}),
         responses: s.responses ?? [], ...(s.during ? { during: s.during } : {}),
         out: r.out[i],
       })),
