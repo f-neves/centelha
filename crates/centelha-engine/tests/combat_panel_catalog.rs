@@ -84,9 +84,9 @@ fn the_anatomy_and_the_flurry_cap_agree_for_every_weapon_and_every_way_to_name_i
             // sem id: acha pelo nome do catálogo
             // (a classe explícita do item, que o item achatado traz, sairia na frente: tira-se)
             let mut no_id = flat.clone();
-            no_id.as_object_mut().unwrap().remove("id");
+            no_id.as_object_mut().unwrap().shift_remove("id");
             variants.push(no_id.clone());
-            no_id.as_object_mut().unwrap().remove("classe");
+            no_id.as_object_mut().unwrap().shift_remove("classe");
             variants.push(no_id.clone());
             let mut named_with_speed = no_id.clone();
             named_with_speed["ticks"] = json!(5);
