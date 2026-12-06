@@ -8,8 +8,10 @@
 use centelha_data::SheetRules;
 use serde_json::Value;
 
-use super::Catalog;
+use super::numbers::{movement, player_mass, sheet_numbers};
+use super::traits::{TraitKind, trait_value};
 use super::value::{self as jv, is_js_space};
+use super::{Catalog, SheetTables};
 use crate::js;
 use crate::small_sort::insertion_sort_by;
 
@@ -291,6 +293,106 @@ pub fn short_number(n: f64) -> String {
         js::number_to_string(js::round(n * 10.0) / 10.0)
     };
     s.replacen('.', ",", 1)
+}
+
+/// Os números de força da ficha (o que o quadro de Força e o gráfico do arremesso
+/// leem): a massa, os traços, a Força aplicada ao arremesso, o peso máximo
+/// erguido e o que sai dele, e as velocidades de Corrida e de Natação sem carga.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct StrengthNumbers {
+    pub mass: f64,
+    pub strength: f64,
+    pub athletics: f64,
+    pub lifting: f64,
+    pub throwing: f64,
+    /// A Força aplicada ao arremesso (o FAA, [`throw_reserve`]).
+    pub reserve: f64,
+    /// O peso máximo erguido (P).
+    pub max_kg: f64,
+    /// O peso erguido acima da cabeça.
+    pub overhead: f64,
+    /// O teto do arremesso.
+    pub cap: f64,
+    /// O ápice do arremesso (`NaN` se a regra não o diz).
+    pub apex: f64,
+    /// A Velocidade de Corrida com a penalidade de armaduras e mãos, sem carga.
+    pub run: f64,
+    /// A Velocidade de Natação, sem carga.
+    pub swim: f64,
+}
+
+/// Os números de força da ficha. A base em metros por segundo é a mesma Vel. de
+/// Corrida dos Derivados, com a mesma penalidade (armaduras e escudos).
+pub fn strength_numbers(t: &SheetTables, sheet: &Value) -> StrengthNumbers {
+    let rules = t.rules();
+    let attr = |k: &str| trait_value(sheet, TraitKind::Attribute, k);
+    let skill = |k: &str| trait_value(sheet, TraitKind::Skill, k);
+    let (strength, athletics, throwing) = (attr("forca"), skill("atletismo"), skill("arremesso"));
+    let n = sheet_numbers(t, sheet);
+    let max_kg = n.lifted_weight;
+    let fraction = t
+        .ancestry_of(sheet.get("raca").unwrap_or(&Value::Null))
+        .and_then(|a| a.movement_fraction)
+        .unwrap_or(1.0);
+    let spark = trait_value(sheet, TraitKind::Spark, "centelha");
+    let run = movement(
+        t,
+        |k| match k {
+            "forca" => Some(strength),
+            "destreza" => Some(attr("destreza")),
+            "atletismo" => Some(athletics),
+            "centelha" => Some(spark),
+            _ => None,
+        },
+        fraction,
+    )
+    .run;
+    let swimming = trait_value(sheet, TraitKind::Secondary, "natacao");
+    let swim = movement(
+        t,
+        |k| match k {
+            "vigor" => Some(attr("vigor")),
+            "atletismo" => Some(athletics),
+            "natacao" => Some(swimming),
+            _ => None,
+        },
+        fraction,
+    )
+    .swim;
+    StrengthNumbers {
+        mass: player_mass(t, sheet),
+        strength,
+        athletics,
+        lifting: trait_value(sheet, TraitKind::Secondary, "halterofilismo"),
+        throwing,
+        reserve: throw_reserve(strength, athletics, throwing),
+        max_kg,
+        overhead: overhead_lift(rules, max_kg),
+        cap: throw_cap(rules, max_kg),
+        apex: rules.strength.throw.apex_kg.unwrap_or(f64::NAN),
+        run: js::max(0.0, penalized_speed(run, n.armor.penalty + n.hands.penalty)),
+        swim: js::max(0.0, swim),
+    }
+}
+
+/// A velocidade (m/s) com `w` quilos de carga: a base (Natação na água, Corrida
+/// em terra) vezes a fração da carga ([`load_speed_fraction`]).
+pub fn speed_under_load(rules: &SheetRules, n: &StrengthNumbers, w: f64, water: bool) -> f64 {
+    let base = if water { n.swim } else { n.run };
+    base * load_speed_fraction(rules, w, n.max_kg, water)
+}
+
+/// Os pesos da tabela de velocidade com carga: os múltiplos de 5% de P, de 5% a
+/// 75% (a régua linear).
+pub fn speed_table_weights(max_kg: f64) -> Vec<f64> {
+    (1..=15_u32)
+        .map(|i| max_kg * (f64::from(i) / 20.0))
+        .collect()
+}
+
+/// O menor peso do gráfico do arremesso na escala logarítmica: `min(0,02, ápice / 5)`.
+pub fn chart_min_weight(apex: f64) -> f64 {
+    js::min(0.02, apex / 5.0)
 }
 
 #[cfg(test)]
