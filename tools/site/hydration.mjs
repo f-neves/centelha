@@ -1611,9 +1611,11 @@ async function checkSheetBackgrounds(page, read) {
     s.antecedentesNomeados['${id}'] = [{ uid: ${JSON.stringify(evil)}, nome: 'Mal', valor: 1 }];
     return '#p=' + btoa(unescape(encodeURIComponent(JSON.stringify(s))));
   })()`);
-  await page.eval(`(() => { window.__old = true; location.hash = '${link}'; location.reload(); return true; })()`);
+  // Volta ao topo antes, como no reloadAndWait (a rolagem restaurada chega
+  // depois do load), e espera o load terminar.
+  await page.eval(`(() => { window.scrollTo(0, 0); window.__old = true; location.hash = '${link}'; location.reload(); return true; })()`);
   for (let i = 0; i < 300; i++) {
-    if (await page.eval("!window.__old && document.documentElement.dataset.islands === 'hydrated'").catch(() => false)) break;
+    if (await page.eval("!window.__old && document.readyState === 'complete' && document.documentElement.dataset.islands === 'hydrated'").catch(() => false)) break;
     await sleep(100);
   }
   await page.waitFor("document.querySelectorAll('#antecedentes .dots[data-kind=\"anten\"]').length > 0", 10000).catch(() => {});
@@ -1621,8 +1623,17 @@ async function checkSheetBackgrounds(page, read) {
   const evilKey = `${id}~${evil}`;
   const evilNow = () => page.eval(`[...document.querySelectorAll('#antecedentes .dots[data-kind="anten"]')].find((d) => d.dataset.key === ${JSON.stringify(evilKey)})?.getAttribute('aria-valuenow') ?? null`);
   const v0 = await evilNow();
-  const found = await page.eval(`(() => { const d = [...document.querySelectorAll('#antecedentes .dots[data-kind="anten"]')].find((d) => d.dataset.key === ${JSON.stringify(evilKey)}); if (d) d.setAttribute('data-p2-evil', ''); return !!d; })()`);
-  if (found) await click(page, '[data-p2-evil] .dot[data-d="3"]');
+  const mark = () => page.eval(`(() => { const d = [...document.querySelectorAll('#antecedentes .dots[data-kind="anten"]')].find((d) => d.dataset.key === ${JSON.stringify(evilKey)}); if (d) d.setAttribute('data-p2-evil', ''); return !!d; })()`);
+  const found = await mark();
+  // Um redesenho entre a marca e o clique troca a régua por outra sem a
+  // marca, e o clique não acontece (passava calado, com valor 1 → 1): marca
+  // de novo, até três vezes, e o clique que não acontece vira problema.
+  let clicked = false;
+  for (let i = 0; found && !clicked && i < 3; i++) {
+    if (i) { await sleep(300); await mark(); }
+    clicked = await click(page, '[data-p2-evil] .dot[data-d="3"]');
+  }
+  if (found && !clicked) problems.push('ficha, o uid malicioso do link: a régua sem caixa para o clique');
   // O redesenho pode vir depois do clique no build de depuração: espera o
   // valor 3, até 3 s (o mesmo critério).
   if (found) await page.waitFor(`[...document.querySelectorAll('#antecedentes .dots[data-kind="anten"]')].find((d) => d.dataset.key === ${JSON.stringify(evilKey)})?.getAttribute('aria-valuenow') === '3'`, 3000).catch(() => {});
