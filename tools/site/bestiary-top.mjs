@@ -92,10 +92,48 @@ const ARTICLES = { do: 'da', Do: 'Da', pelo: 'pela', Pelo: 'Pela', da: 'da', Da:
  * sobrar o nome inteiro (sem letra colada, em qualquer caixa), devolve o texto
  * como veio, e a comparação com a referência acusa. */
 export function neutralize(text) {
-  const names = ROLE_NAMES.join('|');
-  const re = new RegExp(`(^|[^\\p{L}])(\\p{L}+) (?:${names})(?:-[0-9]+)?(?![\\p{L}0-9-])`, 'giu');
-  const out = text.replace(re, (all, pre, word) => (Object.hasOwn(ARTICLES, word) ? `${pre}${ARTICLES[word]} revisão` : all));
-  return new RegExp(`(?<!\\p{L})(?:${names})(?!\\p{L})`, 'iu').test(out) ? text : out;
+  const out = swapNames(text);
+  return hasName(out) ? text : out;
+}
+
+/** Cada `<artigo> <nome>[-N]` da tabela trocado, sem o tudo ou nada. */
+function swapNames(text) {
+  const re = new RegExp(`(^|[^\\p{L}])(\\p{L}+) (?:${ROLE_NAMES.join('|')})(?:-[0-9]+)?(?![\\p{L}0-9-])`, 'giu');
+  return text.replace(re, (all, pre, word) => (Object.hasOwn(ARTICLES, word) ? `${pre}${ARTICLES[word]} revisão` : all));
+}
+
+/** O nome inteiro no texto (sem letra colada, em qualquer caixa): a mesma
+ * fronteira do tudo ou nada do `neutralize`. */
+export function hasName(text) {
+  return new RegExp(`(?<!\\p{L})(?:${ROLE_NAMES.join('|')})(?!\\p{L})`, 'iu').test(text);
+}
+
+/** O texto com cada nome trocado por `{A}`, `{B}`..., para mensagens. */
+function maskNames(text) {
+  return ROLE_NAMES.reduce((acc, n, i) => acc.replace(new RegExp(n, 'giu'), `{${String.fromCharCode(65 + i)}}`), text);
+}
+
+/** A troca nos cards, campo a campo: cada `string` do objeto passa pelo
+ * `neutralize` sozinha. Aplicar no JSON do todo não serve: uma sobra
+ * devolveria o arquivo inteiro com o nome, e o `\n` do `JSON.stringify` cola a
+ * letra seguinte ao artigo (`nDo`). Se o nome sobrar num campo, lança um erro
+ * com o card, o caminho do campo e a palavra antes do nome, sem o nome. */
+export function neutralizeCards(cards) {
+  const walk = (v, id, path) => {
+    if (typeof v === 'string') {
+      const out = neutralize(v);
+      if (hasName(out)) {
+        // a palavra antes da primeira ocorrência que a troca não pegou
+        const at = new RegExp(`(\\S*)\\s*(?<!\\p{L})(?:${ROLE_NAMES.join('|')})(?!\\p{L})`, 'iu').exec(swapNames(v));
+        throw new Error(maskNames(`card ${id}, campo ${path}: nome de papel sem troca (palavra antes: "${at?.[1] ?? ''}"); a troca não é feita às cegas (ADR 0005)`));
+      }
+      return out;
+    }
+    if (Array.isArray(v)) return v.map((x, i) => walk(x, id, `${path}[${i}]`));
+    if (v && typeof v === 'object') return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, walk(x, id, path ? `${path}.${k}` : k)]));
+    return v;
+  };
+  return cards.map((c) => walk(c, c?.id ?? '?', ''));
 }
 
 /** A impressão do texto do painel: o FNV-1a de 32 bits do texto sem os
@@ -187,7 +225,13 @@ if (process.argv[1] && resolve(process.argv[1]) === resolve(new URL(import.meta.
   await browser.close();
   await server.close();
   if (!cards?.length) throw new Error('sem cards na página');
-  const neutral = JSON.parse(neutralize(JSON.stringify(cards)));
+  let neutral;
+  try {
+    neutral = neutralizeCards(cards);
+  } catch (e) {
+    console.error(`FALHA ${e.message}; o arquivo não foi gravado`);
+    process.exit(1);
+  }
   for (const c of neutral) {
     c.painel = panelPrint(c.painel);
     c.formas = printBlocks('formas', c.formas);
