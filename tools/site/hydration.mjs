@@ -1703,7 +1703,7 @@ async function checkSheetDots(page, read) {
   const s0 = await read();
   const dodge0 = await derived('Defesa (Esquiva)');
   await click(page, '.dots[data-key="destreza"] .dot[data-d="4"]');
-  // A Destreza em 4, o XP e a Esquiva acompanhando (at\u00e9 3 s).
+  // A Destreza em 4, o XP e a Esquiva acompanhando (até 3 s).
   let s1, dodge1;
   if ((await untilTrue(async () => {
     s1 = await read();
@@ -2435,7 +2435,7 @@ async function checkSheetPhoto(page) {
   if (!roll || !(Number(roll[0]) > 0) || !roll[1]) problems.push(`ficha, o 🎲: ${JSON.stringify(roll)}`);
   // Vitais e barra fixa.
   const vit = await page.eval("[document.getElementById('fvitais').textContent, document.getElementById('fx-xp').textContent, document.getElementById('xpRem').textContent]");
-  if (!/^PV.+Def.+En.+Mana/.test(vit[0]) || vit[0].includes('—') || vit[1] !== `Restam ${vit[2]} XP`) problems.push(`ficha, os vitais e a barra: ${JSON.stringify(vit)}`);
+  if (!/^PV.+Def.+En.+Mana/.test(vit[0]) || vit[0].includes('\u2014') || vit[1] !== `Restam ${vit[2]} XP`) problems.push(`ficha, os vitais e a barra: ${JSON.stringify(vit)}`);
   // As abas a 375 px: ARIA, clique, teclado; e de volta à mesa.
   await page.send('Emulation.setDeviceMetricsOverride', PHONE);
   const tabs = () => page.eval(`(() => { const on = [...document.querySelectorAll('.ftab.on')].map((t) => t.dataset.ftab); const sel = document.querySelector('.ftab-bar [aria-selected="true"]');
