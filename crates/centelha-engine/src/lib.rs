@@ -30,6 +30,8 @@ pub mod creature;
 pub mod dice;
 pub mod js;
 pub mod js_regex;
+pub mod pt_number;
+pub mod reward;
 pub mod rng;
 pub mod sheet;
 mod small_sort;
