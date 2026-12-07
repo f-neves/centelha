@@ -21,6 +21,10 @@ pub fn RefCards() -> impl IntoView {
     Effect::new(move |_| browser::start());
 }
 
+/// O foco de ilha num elemento que pode estar fora da janela, sem rolagem
+/// suave (tarefa 057). Só a ficha o usa.
+#[cfg(feature = "sheet")]
+pub(crate) use browser::focus_steady;
 /// Abre o diálogo do termo sem rolar a página (o `openNoScroll` do site
 /// atual); a comparação dos fixados também o usa.
 #[cfg(feature = "hydrate")]
@@ -496,6 +500,36 @@ mod browser {
         options.set_prevent_scroll(true);
         let _ = dialog.focus_with_options(&options);
         restore_scroll(window.clone(), dialog.clone(), sx, sy, 0);
+    }
+
+    /// O foco de ilha num elemento que pode estar fora da janela (tarefa
+    /// 057). O `focus()` simples deixa a rolagem para o navegador, e com o
+    /// `scroll-behavior: smooth` da folha a página anda por alguns quadros
+    /// até o elemento: um clique dado nesse meio cai noutro lugar. Aqui o foco
+    /// vem com `preventScroll` e, se o elemento não está inteiro na janela, a
+    /// página salta até ele na hora (`nearest`, `instant`). O site atual usa o
+    /// `focus()` simples (`ficha-engine.ts:2496`, o nome da peça livre).
+    #[cfg(feature = "sheet")]
+    pub(crate) fn focus_steady(el: &HtmlElement) {
+        let options = web_sys::FocusOptions::new();
+        options.set_prevent_scroll(true);
+        let _ = el.focus_with_options(&options);
+        let Some(window) = web_sys::window() else {
+            return;
+        };
+        let size = |v: Result<wasm_bindgen::JsValue, wasm_bindgen::JsValue>| {
+            v.ok().and_then(|v| v.as_f64()).unwrap_or(0.0)
+        };
+        let (w, h) = (size(window.inner_width()), size(window.inner_height()));
+        let r = el.get_bounding_client_rect();
+        let inside = r.top() >= 0.0 && r.left() >= 0.0 && r.bottom() <= h && r.right() <= w;
+        if !inside {
+            let options = web_sys::ScrollIntoViewOptions::new();
+            options.set_block(web_sys::ScrollLogicalPosition::Nearest);
+            options.set_inline(web_sys::ScrollLogicalPosition::Nearest);
+            options.set_behavior(web_sys::ScrollBehavior::Instant);
+            el.scroll_into_view_with_scroll_into_view_options(&options);
+        }
     }
 
     /// Uma devolução da rolagem, e a seguinte no próximo quadro, até a

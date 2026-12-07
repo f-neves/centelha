@@ -2094,7 +2094,8 @@ mod browser {
                     add_named_background(&mut e.sheet.borrow_mut(), &id, &new_uid());
                     e.render_backgrounds();
                     e.recompute();
-                    // o foco vai ao campo de nome recém-criado
+                    // o foco vai ao campo de nome recém-criado, que pode
+                    // nascer fora da janela: sem rolagem suave
                     if let Ok(list) = e
                         .document
                         .query_selector_all(&format!("[data-ante-nome^=\"{id}~\"]"))
@@ -2102,7 +2103,7 @@ mod browser {
                             .item(list.length().saturating_sub(1))
                             .and_then(|n| n.dyn_into::<HtmlElement>().ok())
                     {
-                        let _ = last.focus();
+                        crate::cards::focus_steady(&last);
                     }
                     return;
                 }
