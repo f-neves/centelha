@@ -2455,7 +2455,10 @@ async function checkSheetLayoutShift(page) {
   await page.send('Page.removeScriptToEvaluateOnNewDocument', { identifier });
   const s = await page.eval('window.__p2ls ?? null');
   if (!ok || !s) return [`ficha, o layout-shift ao abrir: a ilha não ficou pronta e parada em 10 s (${JSON.stringify(s)})`];
-  return s.total <= LIMIT ? [] : [`ficha, o layout-shift ao abrir: ${s.total.toFixed(3)}, acima de ${LIMIT} (${s.list.join(' | ')})`];
+  if (s.total <= LIMIT) return [];
+  // O estado da página, para achar a causa (tema, barra lateral, fundo, alturas).
+  const why = await page.eval(`[document.documentElement.dataset.theme, document.documentElement.dataset.fundo ?? '-', document.documentElement.className, innerWidth + 'x' + innerHeight, ...['painel', 'raca-info', 'attrs', 'power', 'derived'].map((id) => { const e = document.getElementById(id); const r = e.getBoundingClientRect(); return id + ' ' + Math.round(r.top + scrollY) + '/' + r.height.toFixed(1); }), 'derived ' + document.getElementById('derived').className].join(', ')`);
+  return [`ficha, o layout-shift ao abrir: ${s.total.toFixed(3)}, acima de ${LIMIT} (${s.list.join(' | ')}) [${why}]`];
 }
 
 // O modal do traço: clicar no nome de uma linha de traço abre o diálogo das

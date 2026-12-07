@@ -1116,7 +1116,11 @@ html[data-theme='classico'][data-fundo="ficha"] body.page-ficha .sheet-frame {
      Centelha e os Derivados; quando a ilha os preenchia, o que vinha abaixo
      descia uns 214px de uma vez, logo depois de a página abrir (layout-shift
      0,46 em 1280px). Os números são os da ficha vazia em cada faixa da grade
-     (três colunas de Atributos acima de 1200px, duas até lá). Só valem com o
+     (três colunas de Atributos acima de 1200px, duas até lá); nos Derivados, a
+     altura contraída, que é como eles abrem com ficha guardada (a sobra, na
+     primeira visita, cresce abaixo da coluna da Centelha, fora da tela). Na
+     dúvida, a reserva fica abaixo: crescer empurra só o que vem depois, e
+     encolher traria para a tela o que estava abaixo. Só valem com o
      bloco vazio (`:empty`): desenhado, o bloco tem a altura do que tem, e a
      ficha cheia não fica cortada nem com buraco. No celular (até 900px) a
      ficha vira abas e o desenho é outro. */
@@ -1125,7 +1129,7 @@ html[data-theme='classico'][data-fundo="ficha"] body.page-ficha .sheet-frame {
     #raca-info:empty { min-height: 3.275rem; }
     #attrs:empty { min-height: 7.95rem; }
     #power:empty { min-height: 20.2rem; }
-    #derived:empty { min-height: 43.7rem; }
+    #derived:empty { min-height: 17.2rem; }
   }
   @media (min-width: 901px) and (max-width: 1200px) {
     #raca-info:empty { min-height: 4.37rem; }
