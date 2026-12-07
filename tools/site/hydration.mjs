@@ -104,16 +104,17 @@ if (!(shard[1] >= 1 && shard[0] >= 1 && shard[0] <= shard[1])) {
 // escuro, o fundo decorativo (`.cfundo`) desenhado sem GPU no CI deixa as
 // conferências de muitos cliques de 2 a 3 vezes mais lentas que no legível
 // (tarefa 061: a parte 4 ia de 22 s no legível a 49 s no clássico, em release).
-// Por isso o modal do traço, sozinho de 17 a 24 s fora do legível, tem parte
-// própria.
+// Por isso o modal do traço (de 17 a 24 s fora do legível) saiu da parte 4, e
+// as Artes saíram da parte 1, que leva também as conferências de toda página e
+// chegou a 78 s, perto do aviso: as duas formam a quinta parte.
 // O `checkSheet` chama o `sheetHideOnThisPage` antes de todas elas (ver a
 // função); o "Nesta página" é conferido antes dele, na parte 2.
 const SHEET_PARTS = [
-  [checkSheetDots, checkSheetSkills, checkSheetTechniques, checkSheetArts],
+  [checkSheetDots, checkSheetSkills, checkSheetTechniques],
   [checkSheetBackgrounds, checkSheetArsenal, checkSheetTheadRef, checkSheetFullRefs, checkSheetLayoutShift, checkSheetLayoutShiftMid, checkSheetLayoutShiftPhone],
   [checkSheetIslands, checkSheetArmor, checkSheetStrength, checkSheetEvil, checkSheetLinkReset, checkSheetDerived],
   [checkSheetPhoto, checkSheetRefs, checkSheetFrame],
-  [checkSheetTraitModal],
+  [checkSheetArts, checkSheetTraitModal],
 ];
 // As marcas do glossário na ficha vazia (fatia 11, parte 1): a lista do site
 // atual, tirada do `dist-real` com a ficha sem `localStorage`, na ordem do
