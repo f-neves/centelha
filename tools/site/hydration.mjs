@@ -2720,8 +2720,10 @@ async function checkSheetIslands(page) {
 
 // O layout-shift do recarregar até a página pronta e parada (tarefas 044 e
 // 046), pelo `PerformanceObserver` posto no documento novo. Mede do alto da
-// página, como quem abre: o recarregar volta à rolagem de antes, e as
-// conferências anteriores deixam a página no meio (no CI, com a tela no meio
+// página, como quem abre: o recarregar não devolve a rolagem (o
+// `reloadAndWait` desliga a restauração, `scrollRestoration = 'manual'`), mas
+// as conferências anteriores deixam a página no meio, e a prova sobe ao topo
+// antes de recarregar (no CI, com a tela no meio
 // da ficha, entravam na conta as seções de baixo). Com `cold`, o cache do
 // navegador fica desligado durante a medida, para as fontes chegarem como na
 // primeira visita (na mesma aba elas já estariam na memória e a troca da
