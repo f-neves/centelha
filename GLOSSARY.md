@@ -794,5 +794,8 @@ Nomes de classe e atributo do site atual que ficam por paridade: `eq-img`, `eq-f
 | Português | Inglês | Português | Inglês |
 |---|---|---|---|
 | topo da página do bestiário | `PageTop`, `intro_view` | painel de filtros (só HTML) | `filters_view` |
-| opções da Centelha do painel | `SPARK_OPTIONS` | atributos de cada card | `attributes`, `SKIPPED_ATTRS` |
+| opções da Centelha do painel | `SPARK_OPTIONS` | atributos de cada card | `CardRow::attributes`, `CardRanks::attributes` |
 | leitura das marcas da página viva | `READ_REFS` | espera pelo fim da montagem (P2) | `waitBestiaryMounted` |
+| atributos que a referência pula | `SKIPPED_ATTRS` | | |
+
+`SKIPPED_ATTRS` e `READ_REFS` são de `tools/site/bestiary-top.mjs`.
