@@ -2153,7 +2153,11 @@ async function checkSheetArsenal(page, read) {
   await add('a:espada-longa');
   await add('e:redondo');
   await add('c');
-  const focus = await page.eval("document.activeElement?.classList.contains('eq-nome-in')");
+  // A ilha foca o nome da peça livre, fora da janela: a página assenta antes
+  // de a prova ler o foco e digitar, para a rolagem até o campo não cair no
+  // clique seguinte (tarefa 065).
+  await settleScroll(page);
+  const focus =await page.eval("document.activeElement?.classList.contains('eq-nome-in')");
   await page.send('Input.insertText', { text: '<b>Faca</b> & cia' });
   await sleep(50);
   let c = await cards();
