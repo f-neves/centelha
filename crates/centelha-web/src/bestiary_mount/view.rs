@@ -307,9 +307,9 @@ impl View {
             .filter(|c| {
                 // MUTAÇÃO 056 (andar): ignora o filtro
                 c.query_selector(".arte img[data-full]")
-                        .ok()
-                        .flatten()
-                        .is_some()
+                    .ok()
+                    .flatten()
+                    .is_some()
             })
             .map(Element::from)
             .collect()
