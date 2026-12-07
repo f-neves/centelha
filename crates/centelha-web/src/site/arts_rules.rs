@@ -194,7 +194,8 @@ pub fn ArtsRulesPage(base: String, data: RulesData) -> impl IntoView {
         .map_or("", |n| n.numeral);
     let d = &data;
 
-    // Os parâmetros por grau.
+    // Os parâmetros por grau. A Área saiu da tabela: nenhum Efeito a declara
+    // mais (virou molde).
     let grade_rows = [
         ("Alcance", "improviso.graus.alcance", ""),
         (
@@ -206,11 +207,6 @@ pub fn ArtsRulesPage(base: String, data: RulesData) -> impl IntoView {
             "Volume \u{b7} matéria",
             "improviso.graus.volume",
             "lado, no Efeito Especial",
-        ),
-        (
-            "Área",
-            "improviso.graus.area",
-            "diâmetro, no Efeito Especial",
         ),
         ("Alvos", "improviso.graus.alvos", ""),
         ("Dano", "improviso.graus.dano", ""),
@@ -386,7 +382,7 @@ pub fn ArtsRulesPage(base: String, data: RulesData) -> impl IntoView {
             </li>
             <li>"Treze Efeitos " <strong>"elementais"</strong> " ainda estão sem número."</li>
             <li>
-                <strong>"Área × Volume está em revisão."</strong>
+                <strong>"O Volume está em revisão."</strong>
                 " A escada de Volume, a tabela de estado da matéria e o corte entre corpo e jurisdição podem mudar juntos."
             </li>
             {manifestation
@@ -410,8 +406,7 @@ pub fn ArtsRulesPage(base: String, data: RulesData) -> impl IntoView {
                 " de Luz e Sombra, que vaza para fora do volume comprado e muda a luz do lugar sem causar o efeito."
             </li>
             <li>
-                <strong>"Dois Efeitos ainda declaram Área."</strong>
-                " O Inverno e o Semear o Ermo cobrem a arena inteira e esperam decisão própria; a Área só segue na tabela acima por causa deles. A Aura chama de "
+                "A Aura chama de "
                 <strong>"Volume"</strong>
                 " um parâmetro que é raio, e a escala própria da " <strong>"Neblina"</strong>
                 " (125 m³ no topo) precisa ser reconciliada com o gás da tabela acima (64 m³)."
@@ -487,7 +482,7 @@ pub fn ArtsRulesPage(base: String, data: RulesData) -> impl IntoView {
             </p>
             <p class="muted">
                 "A tabela abaixo vale para as " <strong>"Artes elementais"</strong>
-                " e, até cada uma ganhar régua própria, também para as universais (que não têm chão: o improviso delas vai a alvos escolhidos, dentro do Alcance): Alcance, Alvos e as duas Durações saem daqui, e a Área só segue por causa do Inverno e do Semear o Ermo, e os parâmetros de efeito (Dano, Cura, Bônus, Absorção) estão em cada Efeito. A Cura é a exceção: tem régua própria ("
+                " e, até cada uma ganhar régua própria, também para as universais (que não têm chão: o improviso delas vai a alvos escolhidos, dentro do Alcance): Alcance, Alvos e as duas Durações saem daqui, e os parâmetros de efeito (Dano, Cura, Bônus, Absorção) estão em cada Efeito. A Cura é a exceção: tem régua própria ("
                 <a href="#cura">"A economia da Cura"</a> ")."
             </p>
             <div class="table-wrap">
@@ -501,7 +496,7 @@ pub fn ArtsRulesPage(base: String, data: RulesData) -> impl IntoView {
             </div>
             <p class="muted">{format!("A régua da matéria em números redondos: {anchors}.")}</p>
             <div class="callout regra">
-                <span class="lbl">"Área ou Volume, nunca as duas"</span> " " {d.t("improviso.graus.notaAreaOuVolume")}
+                <span class="lbl">"Volume ou molde, nunca os dois"</span> " " {d.t("improviso.graus.notaAreaOuVolume")}
             </div>
             <p>{d.t("improviso.graus.volumePorEstado.nota")}</p>
             {map_table(
@@ -539,9 +534,9 @@ pub fn ArtsRulesPage(base: String, data: RulesData) -> impl IntoView {
                 <span class="lbl">"O que sai de graça"</span> " " {d.t("improviso.combinacoes.grauZero")}
             </div>
             <p>
-                <strong>"Sustentar cobra a cada 6 Ticks."</strong>
+                <strong>"Sustentar custa a ação a cada 6 Ticks."</strong>
                 {format!(
-                    " Cada janela de 6 Ticks gasta a ação daquele lance e não cobra Mana: a Duração se paga uma vez, na conjuração. A janela não se soma à Duração comprada: é a Duração sendo sustentada, e quem para de sustentar perde o resto. A janela é de 6 Ticks mesmo quando a conjuração levou 5, porque é a régua da Duração (6, 12, 24 Ticks) que a define. Sustentar {}, {}, e {}. Ao sofrer dano, {}.",
+                    " Cada janela de 6 Ticks gasta a ação daquele lance e não cobra Mana: a Duração se paga uma vez, na conjuração. A janela não se soma à Duração comprada: é a Duração sendo sustentada, e quem para de sustentar perde o resto. A janela é de 6 Ticks mesmo quando a conjuração levou 5, porque é a régua da Duração (6, 12, 24 Ticks) que a define. Sustentar {}, {}, e {}. Ao sofrer dano, {}. O mesmo vale no Preparo da conjuração: o Mana sai da reserva na declaração, e por isso se perde se a conjuração cai ou se você desiste dela.",
                     d.t("improviso.combinacoes.concentracao.acao"),
                     d.t("improviso.combinacoes.concentracao.posicao"),
                     d.t("improviso.combinacoes.concentracao.defesa"),
@@ -766,6 +761,17 @@ pub fn ArtsRulesPage(base: String, data: RulesData) -> impl IntoView {
                 <strong>"A estação."</strong> " " {d.t("fonteElemental.condicaoEspecial.estacao")} " (Ver "
                 <a href=u("regras/habilidades")>"Firulas"</a> ".)"
             </p>
+            <div class="callout regra">
+                <span class="lbl">"Noite fina e véu grosso"</span>
+                " Nas noites marcadas do céu (o compasso de 48 dias, as soleiras e as oito noites), cada região tem um sinal. Onde a noite é fina, toda conjuração ganha "
+                <strong>"+1"</strong>
+                " de desconto, somado à sua Centelha; onde é grossa, o desconto cai 1 (a conjuração custa 1 a mais). Numa data de cicatriz, as Artes do tema dela ganham mais "
+                <strong>"+1"</strong>
+                ". O pulso do mês (cheia e nova) fica só na ficção. Vale em conjuração rolada ou não, e só toca quem conjura: Proezas e criaturas ficam de fora. O Mestre carrega uma linha por região, e não um cálculo por cena. A noite da soleira é do calendário, e a estação é da Firula (acima): a mesma noite não paga duas vezes. O desconto do calendário tem "
+                <strong>"teto próprio de +2"</strong>
+                " (a noite fina +1 e a cicatriz +1), separado e acima do teto +2 da fonte do elemento e da condição especial; o véu grosso segue como −1 no desconto, fora desse teto. No total, os acréscimos de desconto (fonte, condição e calendário) chegam a no máximo "
+                <strong>"+4"</strong> ", além da Centelha."
+            </div>
             <p><strong>"A fonte se gasta."</strong> " " {d.t("fonteElemental.consumo")}</p>
             <p>
                 <strong>"O que fica no mundo."</strong>
@@ -854,9 +860,14 @@ fn ResistSection(base: String) -> impl IntoView {
                         <td>"dardo de fogo, raio, lança de gelo"</td>
                     </tr>
                     <tr>
+                        <td><strong>"Ataque sem dano"</strong></td>
+                        <td><strong>"Defesa"</strong> " para acertar (Esquiva; não se bloqueia); não há dano a descontar"</td>
+                        <td>"a paralisia por choque (o Efeito Paralisia)"</td>
+                    </tr>
+                    <tr>
                         <td><strong>"Corpo e veneno"</strong></td>
                         <td><strong>"Vigor + Resistência"</strong> " (fortitude)"</td>
-                        <td>"transmutação, doença, frio que enrijece, paralisia"</td>
+                        <td>"transmutação, doença, frio que enrijece"</td>
                     </tr>
                     <tr>
                         <td><strong>"Mente e alma"</strong></td>
@@ -886,12 +897,12 @@ fn ResistSection(base: String) -> impl IntoView {
             "; uma Arte da mente usada sem Efeito (as Sugestões, Simpatias e Encantos do catálogo) pede a Habilidade que a intenção declarada pedir, escolhida pelo Mestre como em qualquer cena social."
         </p>
         <p>
-            "O nível da Arte não entra na jogada: compra o tamanho do efeito (Alvos, Área, Duração). O total é comparado à Defesa que o Efeito nomeia na linha "
+            "O nível da Arte não entra na jogada: compra o tamanho do efeito (Alvos, Alcance, Volume, Duração). O total é comparado à Defesa que o Efeito nomeia na linha "
             <strong>"Dificuldade"</strong> ": a " <strong>"Defesa Social"</strong>
             " nos Efeitos que persuadem (Boa Impressão), a " <strong>"Defesa Mental"</strong>
-            " nos que impõem, plantam ou apagam algo na cabeça do alvo (ver "
+            " nos que impõem, plantam ou apagam algo na cabeça do alvo e nos de sorte imposta ao alvo (o Azar Marcado e o Destino Torto) (ver "
             <a href=u("regras/defesas")>"As Três Defesas"</a>
-            "). Com projétil, o efeito que sai da mão e voa até o alvo, a jogada é Percepção + Acerto Arcano, contra a Defesa Mental."
+            "). Com projétil, o efeito que sai da mão e voa até o alvo, a jogada é Percepção + Acerto Arcano. Contra qual Defesa depende do Efeito: o dardo de fogo, o raio e a lança de gelo, que causam dano, vão contra a Defesa Física (Esquiva, ou Bloqueio se deixaram matéria no mundo), como na tabela acima; o projétil que impõe algo à mente vai contra a Defesa Mental."
         </p>
         <p>
             <strong>"Mirar a Arte."</strong>
@@ -922,7 +933,8 @@ fn ResistSection(base: String) -> impl IntoView {
             " A jogada de uma Arte soma 2 × o menor entre a sua Centelha e a Habilidade da jogada, como toda jogada do livro: no efeito mirado, Percepção + Acerto Arcano + 2 × o menor entre a Centelha e o Acerto Arcano (Acerto Arcano 0 dá bônus 0); na Arte que toca a mente sem projétil, o mesmo com a Habilidade social do Efeito."
         </p>
         <p>
-            "O dano soma a sua Centelha inteira, uma vez por pulso, em toda Arte que causa dano. O alvo usa as próprias regras: as Defesas já trazem a Centelha dele, e jogadas como Vigor + Resistência somam 2 × o menor entre a Centelha e a Habilidade usada. O desconto de Mana é outra conta: a Centelha inteira, tirada do total de pontos. O mortal (Centelha 0) não soma nada em nenhuma das três. Exemplo: Veil, Centelha 4, Percepção 3 e Acerto Arcano 3, rola 3d6 + 6; com Acerto Arcano 0 rolaria 1d6 + 2."
+            "O dano soma a sua Centelha inteira, uma vez por pulso, em toda Arte que causa dano. O alvo usa as próprias regras: as Defesas já trazem a Centelha dele, e jogadas como Vigor + Resistência somam 2 × o menor entre a Centelha e a Habilidade usada. O desconto de Mana é outra conta: a Centelha inteira, tirada do total de pontos. O mortal (Centelha 0) não soma nada em nenhuma das três. Exemplo: Veil, Centelha 4, Percepção 3 e Acerto Arcano 3, rola 3d6 + 6; com Acerto Arcano 0 rolaria 1d6 + 2 (o +2 vem da soma ímpar, a regra do "
+            <a href=u("regras/coracao-do-sistema")>"Cap. I"</a> ")."
         </p>
         <p>
             <strong>"Área é a exceção da primeira linha."</strong>
@@ -933,7 +945,7 @@ fn ResistSection(base: String) -> impl IntoView {
         <p>
             "Bloquear uma Arte segue o mesmo critério da armadura. O que deixou matéria no mundo se bloqueia como a arma de arremesso do mesmo tamanho, pelo "
             <a href=u("regras/combate")>"Cap. IX"</a>
-            ": o Projétil Conjurado de Gelo, Água ou Terra, do tamanho de flecha, virote, dardo ou adaga, é projétil rápido, e só se bloqueia com escudo hábil e estando apto; a lança de gelo arremessada e a pedra grande (a da Terra, a do Arremesso de Forças) são lentas, e se bloqueiam com arma, escudo ou mão. Fogo, raio, luz, sombra e o gelo que evapora ao acertar não se bloqueiam: contra eles, só Esquiva. Quando o Efeito diz que é imbloqueável (a Prisão, a Paralisia), vale o Efeito."
+            ": o Projétil Conjurado de Gelo, Água ou Terra, do tamanho de flecha, virote, dardo ou adaga, é projétil rápido, e só se bloqueia com escudo hábil e estando apto; a lança de gelo arremessada e a pedra grande (a da Terra, a do Arremesso) são lentas, e se bloqueiam com arma, escudo ou mão. Fogo, raio, luz, sombra e o gelo que evapora ao acertar não se bloqueiam: contra eles, só Esquiva. Quando o Efeito diz que é imbloqueável (a Prisão, a Paralisia), vale o Efeito."
         </p>
         <p>"Nos Efeitos com Ataque, a Dificuldade é a de resistir ao efeito secundário; o Mestre pede o teste que fizer sentido."</p>
         <p class="muted">
@@ -997,7 +1009,7 @@ fn TailSection(
             " Não é preciso anunciar de saída até onde vai. No " <strong>"Tick do Golpe de cada ciclo"</strong>
             " você escolhe: soltar o efeito agora, ou segurar e subir mais um nível de um parâmetro. O Golpe do ciclo n cai no Tick "
             <strong>"n × V − 1"</strong>
-            ", em que V é a Velocidade da conjuração: numa ação de Velocidade 5, você decide no Tick 4; se esticar, decide de novo no 9, e outra vez no 14. Quem interromper você no meio leva a conjuração junto. Só o ciclo final leva Recuperação, e o sinal esticado dura T − 1 Ticks (T é a Velocidade esticada: 9 Ticks quando a ação passa a 10)."
+            ", em que V é a Velocidade da conjuração: numa ação de Velocidade 5, você decide no Tick 4; se esticar, decide de novo no 9, e outra vez no 14. Quem interromper você no meio leva a conjuração junto (a interrupção é a do golpe no Preparo: dano acima do limiar e teste falhado). Só o ciclo final leva Recuperação, e o sinal esticado dura T − 1 Ticks (T é a Velocidade esticada: 9 Ticks quando a ação passa a 10)."
         </div>
         <p class="muted">
             "O Tick em que você decide esticar ainda é Preparo (−2 na Defesa), e só o Tick em que a Arte sai é Golpe (−4). Quem segura no Tick 4 da Velocidade 5 não tem Recuperação no 5: esse Tick já é Preparo do ciclo seguinte."
@@ -1050,7 +1062,7 @@ fn TailSection(
         <p>
             "Vários feiticeiros que conheçam a Arte " <strong>"cooperam"</strong>
             ", somando Mana e Força de Vontade. Não há recuo mágico (" <em>"backlash"</em>
-            ") e não há jogada de conjurar o Ritual: ele não falha por dado. Falha só se for interrompido, como no esticar (quem interromper você no meio leva a conjuração junto), e aí se perdem o tempo e o Mana investidos. Se o efeito for mirado, a jogada de ataque dele rola normalmente, quando ele sai."
+            ") e não há jogada de conjurar o Ritual: ele não falha por dado. Falha só se for interrompido, como no esticar (quem interromper você no meio leva a conjuração junto; dano no meio do Ritual pede o teste do golpe no Preparo), e aí se perdem o tempo e o Mana investidos. Se o efeito for mirado, a jogada de ataque dele rola normalmente, quando ele sai."
         </p>
 
         <h2 id="mana-volta">"Quando o Mana volta"</h2>

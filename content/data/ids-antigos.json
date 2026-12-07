@@ -295,5 +295,12 @@
   "mon-yellow-musk-creeper": "trepadeira-de-almiscar-amarelo",
   "mon-yeth-hound": "cao-yeth",
   "mon-yeti": "yeti",
-  "mon-zumbi-humano": "zumbi-humano"
+  "mon-zumbi-humano": "zumbi-humano",
+  "mon-medium-water-elemental": "elemental-da-agua-medio",
+  "mon-medium-earth-elemental": "elemental-da-terra-medio",
+  "mon-medium-air-elemental": "elemental-do-ar-medio",
+  "mon-medium-fire-elemental": "elemental-do-fogo-medio",
+  "mon-large-water-elemental": "elemental-da-agua-grande",
+  "mon-large-air-elemental": "elemental-do-ar-grande",
+  "mon-large-fire-elemental": "elemental-do-fogo-grande"
 }

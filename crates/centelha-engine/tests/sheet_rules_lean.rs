@@ -1,7 +1,7 @@
 //! As contas da ficha dão o mesmo resultado com as tabelas montadas pelo `Rules`
 //! completo e pelo JSON enxuto que o gerador escreve na página (o que a ilha lê):
 //! se a ilha precisar de um campo que o `SheetRules` não tem, a conta muda e o
-//! teste reprova. Sobre as 293 fichas da referência de paridade e os valores de
+//! teste reprova. Sobre as 294 fichas da referência de paridade e os valores de
 //! Força das tabelas de erguer e de arremesso.
 #![allow(
     clippy::unwrap_used,

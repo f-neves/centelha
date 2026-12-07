@@ -6,7 +6,7 @@
 //   novaCriatura      o rascunho que "Nova criatura" abre (chaves na ordem)
 //   faltasDoRascunho  quais dos três textos faltam, em fontes com e sem cada um
 //                     (a chave ausente falta; `null` conta como escrito)
-//   derivados         os valores da prévia: cada uma das 326 fontes; fontes sem os
+//   derivados         os valores da prévia: cada uma das 333 fontes; fontes sem os
 //                     textos do autor (os marcadores); fontes com um valor mudado
 //                     (Vigor, Força, Centelha, Vontade, Couraça, massa)
 //   rolagemAtaque     o pool e o dano de cada ataque de cada fonte

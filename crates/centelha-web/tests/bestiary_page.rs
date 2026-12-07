@@ -118,7 +118,7 @@ fn bestiary_page_has_every_card_without_webassembly() {
     let data = centelha_web::site::bestiary::load(&content, "/centelha/").unwrap();
     let list = cards(&html);
     assert_eq!(list.len(), data.cards.len(), "um card por criatura");
-    assert_eq!(list.len(), 326);
+    assert_eq!(list.len(), 333);
 
     // As 40 abertas, com o texto inteiro; as outras, cada uma no seu template,
     // com o card inteiro (o painel e o rodapé com os cartões).
@@ -164,7 +164,7 @@ fn bestiary_page_has_every_card_without_webassembly() {
     let block = &block[..block.find("</script>").unwrap()];
     let ids = centelha_data::load_old_ids(&content).unwrap();
     assert_eq!(centelha_data::parse_old_ids(block).unwrap(), ids);
-    assert_eq!(ids.len(), 297, "o arquivo inteiro");
+    assert_eq!(ids.len(), 304, "o arquivo inteiro");
     let page_ids: std::collections::HashSet<&str> =
         list.iter().map(|(a, _, _)| get(a, "id")).collect();
     for (old, new) in ids.iter() {
@@ -247,8 +247,8 @@ fn the_island_target_rule_is_old_ids_resolve() {
     };
     let on_page = |id: &str| page.contains(id);
 
-    // Os 297 pares: cada id antigo cai no novo.
-    assert_eq!(ids.len(), 297);
+    // Os 304 pares: cada id antigo cai no novo.
+    assert_eq!(ids.len(), 304);
     for (old, new) in ids.iter() {
         assert_eq!(both(old, &on_page).as_deref(), Some(new), "{old}");
     }
@@ -269,7 +269,7 @@ fn the_island_target_rule_is_old_ids_resolve() {
     // `JSON.parse` do navegador, o último.
     let text = std::fs::read_to_string(content.join("data/ids-antigos.json")).unwrap();
     let keys = object_keys(&text);
-    assert_eq!(keys.len(), 297);
+    assert_eq!(keys.len(), 304);
     let unique: std::collections::HashSet<&String> = keys.iter().collect();
     assert_eq!(
         unique.len(),

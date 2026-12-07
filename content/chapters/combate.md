@@ -20,6 +20,8 @@ Antes dos detalhes, o esqueleto de uma briga, do começo ao fim:
 
 <div class="callout exemplo"><span class="lbl">Exemplo</span>Sora ataca um bandido de <strong>Defesa 20</strong>. Seu pool de ataque dá <strong>5d6+9</strong> (Destreza 6 + Armas 5, mais o acerto da espada e a Centelha); ela rola 17 nos dados e soma <strong>26</strong>. 26 supera 20 → acerta, com diferença de 6, exatamente <strong>uma Margem</strong>, então o dano ganha <strong>+1d6</strong>. Ela rola o dano da espada (1d6) + a Margem (1d6) + a Força + a Centelha, desconta a Absorção do bandido, e o que sobra abre ferimento.</div>
 
+O **Quase-Acerto** (errar por pouco ainda raspa) é **regra opcional**: o Mestre decide se a mesa a usa, e o que o livro diz sobre raspão vale quando ela usa.
+
 No osso, é só isso. O resto do capítulo são as camadas que dão profundidade tática: **quando** agir, **como** se mover, **usar a posição** e **desencadear Técnicas**.
 
 ## A linha do tempo: Ticks, Velocidade e Iniciativa
@@ -59,7 +61,7 @@ Cada ação tem uma **Velocidade**, quantos Ticks ela custa antes de você poder
 | 9 a 15 | Ação demorada | recarregar uma besta |
 | 5 a 7 (esticada: 10 em diante) | Arte | conjurar uma Arte: 5 a 7 Ticks, pela escada de As Artes; esticar a conjuração a leva a duas, três ou quatro vezes essa Velocidade (10, 15 e 20 na Velocidade 5) |
 
-<p class="muted">Armas leves agem mais vezes e defendem melhor; as pesadas batem como um trovão, mas deixam você exposto entre os golpes. A arma define o seu estilo. A tabela é uma <strong>lista de exemplos</strong>, não um contrato: o "Tipo de ação" é só orientação de leitura, e a Velocidade real de cada arma está no catálogo de <a href="/centelha-rpg/regras/armas-e-armaduras">Armas &amp; Armaduras</a>.</p>
+<p class="muted">Armas leves agem mais vezes e defendem melhor: acertam mais (Acerto +2), guardam melhor (+1 no Bloqueio), expõem menos (1 Tick de Preparo) e perdem contra armadura de propósito; as pesadas batem como um trovão, mas deixam você exposto entre os golpes. A arma define o seu estilo. A tabela é uma <strong>lista de exemplos</strong>, não um contrato: o "Tipo de ação" é só orientação de leitura, e a Velocidade real de cada arma está no catálogo de <a href="/centelha-rpg/regras/armas-e-armaduras">Armas &amp; Armaduras</a>.</p>
 
 <p class="muted"><strong>A tabela não termina no 7.</strong> Ela desenha a faixa em que quase tudo cai, e não um teto: a Velocidade é só quantos Ticks a ação custa, e nada impede uma de custar mais. As <strong>bestas</strong> são o caso concreto (9, 12 e 15, pela recarga), e as Artes esticadas passam de 7 pela escada do capítulo das Artes. Acima de 7 a diferença não é de regra, é de exposição: quem se compromete por doze Ticks fica doze Ticks com a escada de Defesa aberta em cima.</p>
 
@@ -143,15 +145,19 @@ Na Recuperação já não dá para desistir, mas dá para **pagar**: quem já ag
 
 Na Recuperação também cabem uma Técnica **Reflexiva** (0 Ticks, paga em Energia; uma Reflexiva e uma ação fora de hora no mesmo gatilho cabem as duas, uma de cada, porque são moedas diferentes), andar a 1 Tick por metro e os testes de ação (pulo, acrobacia, ajudar), a **−1d6**. O **ataque** fora de hora é a exceção: rola sem penalidade. O −1d6 não soma à escada do desvio de área, e sair da área vale também no Tick do Golpe. Falar, largar um item e olhar em volta ficam com o Mestre. A dívida acaba com a cena: luta nova, iniciativa nova.
 
-**O espelho.** O ataque fora de hora que acerta alguém no Preparo atrasa a ação dele em tantos Ticks quantos o atacante pagou (o espelho). Se o golpe ainda causar dano, o alvo faz o teste de quem recebe dano no Preparo (regra à parte, ainda sem números neste capítulo): se falha, perde a ação e o atraso deixa de importar; se passa, segue com a ação atrasada. O espelho vale quando o golpe **acerta**, e não só quando fere: pagar para interromper continua valendo alguma coisa mesmo quando o golpe bate na armadura ou é uma Manobra.
+**O espelho.** O ataque fora de hora que acerta alguém no Preparo atrasa a ação dele em tantos Ticks quantos o atacante pagou (o espelho). Se o golpe ainda causar dano, o alvo faz o teste do golpe no Preparo (o limiar e o teste, mais abaixo, em "O golpe no Preparo"): se falha, perde a ação e o atraso deixa de importar; se passa, segue com a ação atrasada. O espelho vale quando o golpe **acerta**, e não só quando fere: pagar para interromper continua valendo alguma coisa mesmo quando o golpe bate na armadura ou é uma Manobra.
 
 **Duas áreas na mesma janela.** Cada área que pega o personagem pode ser desviada, pagando os Ticks de novo, e os Ticks se somam à dívida. O desvio de área **não conta na trava de uma por ação; os Ticks se somam**: quem desviou de uma área ainda pode desviar da segunda e ainda pode fazer a sua ação fora de hora. A exceção vale também para quem ainda não entrou na luta.
 
 **Desistir no Preparo.** No Preparo ainda dá para desistir: quem desiste fica livre no Tick de agora e perde os Ticks de Preparo que já gastou e o que já pagou (o Mana de uma Arte, por exemplo); o que só seria pago mais tarde, no Golpe ou na Recuperação, não se perde. Desiste-se só para mover (1 Tick por metro), para desviar de uma área (o desvio de emergência, com a jogada de Destreza + Esquiva) ou para se interpor, nunca para atacar. No Golpe não se desiste: o braço já está caindo.
 
-**Interpor-se.** Interpor-se é entrar na frente de um golpe que ia num aliado e levá-lo no lugar dele, em seis pontos. **1.** O acerto e o dano já resolvidos contra o aliado passam inteiros para quem se interpôs, e a Absorção que vale é a dele; não se rola o acerto de novo. **2.** Não há teste: pagando os Ticks e estando ao alcance, a interposição acontece. **3.** No corpo a corpo, quem se interpõe precisa estar ao alcance da arma do agressor (na prática, junto dele); à distância, precisa terminar dentro do alcance da arma, na linha entre o atirador e o aliado (na mesa presencial o Mestre julga a linha). **4.** O escudo de quem se interpõe não entra, porque o acerto não é rolado de novo. **5.** Vale um golpe só, o que disparou a interposição. **6.** Há duas portas, com dois preços: no Preparo, interpor-se é uma das saídas de desistir, a 1 Tick por metro, perdendo o próprio Preparo; na Recuperação, é uma ação fora de hora, que custa a distância em metros, no mínimo 2 Ticks, paga em dívida e uma por ação. O Interpor não vale contra área (não há golpe a interceptar), e o golpe que já saiu com tempo de voo cai na decisão do Mestre. O **aliado à frente** da Vantagem tática é outra coisa: ele só tapa o alvo (+2 na Defesa), e ninguém leva o golpe.
+**Interpor-se.** Interpor-se é entrar na frente de um golpe que ia num aliado e levá-lo no lugar dele, em seis pontos. **1.** O acerto e o dano já resolvidos contra o aliado passam inteiros para quem se interpôs, e a Absorção que vale é a dele; não se rola o acerto de novo. **2.** Não há teste: pagando os Ticks e estando ao alcance, a interposição acontece. **3.** No corpo a corpo, quem se interpõe precisa estar ao alcance da arma do agressor (na prática, junto dele); à distância, precisa terminar dentro do alcance da arma, na linha entre o atirador e o aliado (na mesa presencial o Mestre julga a linha). **4.** O escudo de quem se interpõe não entra, porque o acerto não é rolado de novo. **5.** Vale um golpe só, o que disparou a interposição. **6.** Há duas portas, com dois preços: no Preparo, interpor-se é uma das saídas de desistir, a 1 Tick por metro, perdendo o próprio Preparo; na Recuperação, é uma ação fora de hora, que custa a distância em metros, no mínimo 2 Ticks, paga em dívida e uma por ação. **Quem está livre**, nem no Preparo nem na Recuperação, também se interpõe, sem teste: paga em Ticks a distância até o aliado (1 por metro, no mínimo 2) e, pago, fica livre; se os Ticks que sobram antes de o golpe cair não bastam, o Interpor não acontece e o golpe cai no alvo original. O Interpor não vale contra área (não há golpe a interceptar), e o golpe que já saiu com tempo de voo cai na decisão do Mestre. O **aliado à frente** da Vantagem tática é outra coisa: ele só tapa o alvo (+2 na Defesa), e ninguém leva o golpe.
 
 *Exemplo.* Um inimigo vai golpear Sora, que conjura, e Bram, no Preparo da besta a 2 m do inimigo, desiste do Preparo e anda os 2 m (2 Ticks) até ficar ao alcance dele: o golpe que ia em Sora cai em Bram, com a Absorção de Bram, e o escudo dele não entra.
+
+**O golpe no Preparo.** Ao sofrer dano no Preparo de qualquer ação (golpe, tiro, movimento, Arte), ou enquanto sustenta uma Arte, o personagem compara o dano sofrido (o que passou da Absorção) com o seu **limiar**: (Atributo + Habilidade) × 2 + 2 × o menor entre a Centelha e a Habilidade, com o par que ele escolher, o maior entre Vigor, Compostura e Raciocínio mais o maior entre Resistência e Concentração. Dano até o limiar: **sem teste**. Acima do limiar, há teste: a jogada de sempre com o mesmo par (a Centelha soma como sempre), contra Dificuldade igual ao dano sofrido; passa quem supera, e empatar é falhar. A Força de Vontade entra como +1d6 antes da jogada. **Falhando, a ação cai** e perde os Ticks e o que já foi pago; o que só seria pago mais tarde (no Golpe ou na Recuperação) não se perde. Na Arte, o Mana sai da reserva na declaração, então se perde (desistir no Preparo também o perde), e no feitiço sustentado nada volta. O Ritual segue a mesma regra: dano no meio dele pede o teste. Dano no próprio Tick do Golpe não desfaz a ação, que já saiu.
+
+Só o **dano** pede o teste: Derrubar, Empurrar e o clarão seguem as próprias regras (o Impacto do Empurrar contra a parede é dano e conta). O golpe que pode atordoar resolve o atordoamento antes: quem ficou Atordoado já perdeu a ação, e quem não ficou testa continuar. O limiar existe para que ninguém seja interrompido o tempo todo, o não combatente inclusive, e o Mestre pode não usar a regra, ou usar outro limiar. *Exemplos* (Atributo + Habilidade, Centelha): um não combatente (2 + 1, Centelha 0) tem limiar 6; um personagem médio (3 + 3, Centelha 2), 16; um forte (4 + 4, Centelha 3), 22; um muito forte (5 + 5, Centelha 5), 30. O médio que leva 9 de dano no Preparo segue sem teste; se levasse 19, rolaria o par contra 19. A regra vale no P/G/R.
 
 ## O ataque: acertar e a Margem
 
@@ -219,11 +225,11 @@ Na regra básica, a dupla ganha **um Tick de Golpe para cada mão**, as duas a �
 |---|:---:|:---:|:---:|:---:|
 | Par de armas leves | 1 | 2 | 2 | 5 |
 | Arma média na mão hábil | 2 | 2 | 3 | 7 |
-| Par de médias (só os Punhos com a Técnica Punho como Arma Média) | 2 | 2 | 3 | 7 |
+| Par de médias (só os Punhos com a Técnica Punhos Temperados) | 2 | 2 | 3 | 7 |
 
 No par de leves o segundo Golpe **come um Tick de Recuperação**, e o ciclo não muda; com arma média na mão hábil o ciclo **cresce 1**. Segurando a segunda arma (ou o escudo) **sem golpear com ela**, o Tick do Golpe fica a **−2** em vez de −4: a outra mão continua guardando. Os dois golpes contam, os dois, como ataques feitos para a Guarda sob pressão. O tempo é a identidade da dupla, e os dados são o preço dela.
 
-**Dois Punhos contam como duas armas leves**, cada um com as estatísticas dos Punhos (1/1/3). Fazem par para a empunhadura dupla (a linha do par de leves), para a Rajada (teto de 3 golpes, o da classe leve), para o Bloqueio (+1 cada) e contam como **2 ataques** para a Guarda sob pressão. **Só as mãos fazem par**: os dois punhos e qualquer mão que conta como arma (a Mão de Ferro, por exemplo). Com a Técnica **Punho como Arma Média** (Punho de Ferro), os dois Punhos ficam médios e fazem par: cada mão bate 1d6 + Força, e a dupla usa o ciclo 7 da arma mais lenta (a linha "par de médias" da tabela). Chute, mordida, cauda e patas de animal seguem a regra de que nada dá ataque extra sem dizer que dá: são opções de ataque, não um par.
+**Dois Punhos contam como duas armas leves**, cada um com as estatísticas dos Punhos (1/1/3). Fazem par para a empunhadura dupla (a linha do par de leves) e para o Bloqueio (+1 cada), e contam como **2 ataques** para a Guarda sob pressão. A Rajada de Punhos é de um Punho só golpeando de novo (teto de 3 golpes, o da classe leve; com a Técnica Punhos Temperados, o da classe média: 6, 8 e 10) e não acumula com a empunhadura dupla. **Só as mãos fazem par**: os dois punhos e qualquer mão que conta como arma (a Mão de Ferro, por exemplo). Com a Técnica **Punhos Temperados** (Punho de Ferro), os dois Punhos ficam médios e fazem par: cada mão bate 1d6 + Força, e a dupla usa o ciclo 7 da arma mais lenta (a linha "par de médias" da tabela). Chute, mordida, cauda e patas de animal seguem a regra de que nada dá ataque extra sem dizer que dá: são opções de ataque, não um par.
 
 A dupla de armas de Velocidades diferentes fica a critério do Mestre: o ciclo é o da arma **mais lenta** das duas, em qualquer mão que ela esteja. Uma adaga na mão hábil e uma espada longa na inábil têm o ciclo da dupla com a espada, 7 Ticks (a Velocidade 6 dela mais 1, como na tabela acima), como se ela estivesse na mão hábil. Esse é o básico: 7. Na versão simplificada, a dupla tem a Velocidade da arma mais lenta, 6.
 
@@ -255,7 +261,7 @@ Total que supera: o alvo fica **Agarrado**, e quem agarrou **controla**. Errar a
 
 * **Preso:** não se desloca, mas age. Vem da boleadeira, da Rede e da Arte de prender, e tem dois perfis. **Pela tabela de restrição** (a boleadeira e a Arte de prender, parcial nas pernas): Esquiva −4. **Pela Rede**, que tem regra própria ([Armas & Armaduras](/regras/armas-e-armaduras)): −2 na Esquiva e −2 no Bloqueio, e mais −1 em cada por grau de Margem do lançamento, sem teto. Para se soltar da boleadeira e da Rede: Força + Atletismo (secundária Escapismo, pela regra da primária e da secundária, em [Ações & Sistema](/regras/acoes-e-sistema)) contra o total do lançamento, uma tentativa por ação; da Arte de prender, contra a Dificuldade do Efeito ([Corpo e Movimento](/regras/acoes-corpo-e-movimento), Cap. VIII). Tudo o que gruda ou enreda à distância (a teia, o fio que laça) usa o Preso da Rede; Agarrado é só do corpo a corpo.
 * **Agarrado:** o agarrão acima; não age. O agarrão comum só gera Agarrado: não prende (Preso) nem imobiliza.
-* **Imobilizado:** o que a Técnica Imobilizar e as parecidas causam, e o estado de quem está amarrado ou preso em gelo. Nenhum movimento, não age (nem com Firula) e, conforme o tipo de imobilização, nem grita. A Esquiva e o Bloqueio dele ficam **zerados** (não a Defesa de agarrão), como em *Corpo, total* (ver *Restrição de corpo e de lugar*). Quem está imobilizado sem agarrão (amarrado, preso em gelo) pode tentar se soltar sozinho (das amarras, pela jogada de *Escapar de amarras* em [Corpo e Movimento](/regras/acoes-corpo-e-movimento)), e essa tentativa sofre a penalidade para agir que o tipo de imobilização der; se a fonte não disser, o Mestre decide pelo aperto (a corda frouxa pesa menos que o gelo até o peito). O Imobilizar cobra a manutenção se o alvo estiver tentando se libertar.
+* **Imobilizado:** o que a Técnica Chave de Braço e as parecidas causam, e o estado de quem está amarrado ou preso em gelo. Nenhum movimento, não age (nem com Firula) e, conforme o tipo de imobilização, nem grita. A Esquiva e o Bloqueio dele ficam **zerados** (não a Defesa de agarrão), como em *Corpo, total* (ver *Restrição de corpo e de lugar*). Quem está imobilizado sem agarrão (amarrado, preso em gelo) pode tentar se soltar sozinho (das amarras, pela jogada de *Escapar de amarras* em [Corpo e Movimento](/regras/acoes-corpo-e-movimento)), e essa tentativa sofre a penalidade para agir que o tipo de imobilização der; se a fonte não disser, o Mestre decide pelo aperto (a corda frouxa pesa menos que o gelo até o peito). A Chave de Braço cobra a manutenção se o alvo estiver tentando se libertar.
 
 **Deslocamento no agarrão.** Quem mantém o agarrão pode se deslocar levando a presa, à metade do Deslocamento de Batalha, se ela couber no peso que arrasta. É o movimento da manutenção: o agarrado não ganha com isso nenhuma jogada.
 
@@ -267,7 +273,28 @@ Há duas saídas: abrir uma ferida por dentro, de tantos PV quanto a ficha diz (
 
 **Empurrar.** Ataque comum, contra a Defesa do alvo. O alvo recua 1 m mais 1 m por Margem, afastando-se de quem empurra. Se o recuo o leva a uma borda, valem [Cair](/regras/acoes-corpo-e-movimento) e Agarrar a borda, no Cap. VIII. Se o recuo termina contra algo que não cede (parede, rocha, tronco), o alvo sofre 1d6 de Impacto a mais, uma vez por ação, e esse dano passa pela Absorção, como todo dano; prensar contra o obstáculo pede manter um agarrão.
 
-**Empurrar um corpo contra outro.** Se o recuo leva o alvo contra outro corpo: **1.** quem está no caminho pode sair da frente antes (livre, pelo próprio passo; no meio de uma ação, pelo desvio de emergência, 1 Tick por metro), e saiu, o corpo segue o recuo; **2.** se não sai, há disputa: quem empurrou rola de novo (Força ou Destreza) + Briga pelo corpo que voa, contra o (Força ou Destreza) + Briga de quem é atingido, e as Massas das Manobras valem entre os dois corpos; **3.** quem é atingido vence ou empata e segura: o corpo bate, sofre o 1d6 de Impacto de quem bate no que não cede e cai uma casa antes; **4.** quem empurrou vence: o atingido fica Caído, e os dois ficam no chão no mesmo lugar (vencendo por 6 ou mais, os dois seguem o resto do recuo e caem no fim dele); **5.** cada empurrão faz no máximo uma colisão: se o resto do recuo encontra outro corpo ou parede, os dois param ali; **6.** a criatura grande bate na primeira que toca. Os Efeitos de Arte que empurram (Empurrão, Onda, Maremoto, Tromba e outros) não têm jogada de força de quem conjura: por enquanto o corpo atirado bate e cai uma casa antes.
+**Empurrar um corpo contra outro.** Se o recuo leva o alvo contra outro corpo: **1.** quem está no caminho pode sair da frente antes (livre, pelo próprio passo; no meio de uma ação, pelo desvio de emergência, 1 Tick por metro), e saiu, o corpo segue o recuo; **2.** se não sai, há disputa: quem empurrou rola de novo (Força ou Destreza) + Briga pelo corpo que voa, contra o (Força ou Destreza) + Briga de quem é atingido, e as Massas das Manobras valem entre os dois corpos; **3.** quem é atingido vence ou empata e segura: o corpo bate, sofre o 1d6 de Impacto de quem bate no que não cede e cai uma casa antes; **4.** quem empurrou vence: o atingido fica Caído, e os dois ficam no chão no mesmo lugar (vencendo por 6 ou mais, os dois seguem o resto do recuo e caem no fim dele); **5.** cada empurrão faz no máximo uma colisão: se o resto do recuo encontra outro corpo ou parede, os dois param ali; **6.** a criatura grande bate na primeira que toca.
+
+**Empurrado em linha por Arte.** Os Efeitos de Arte que empurram (Empurrão, Onda, Maremoto, Tromba e outros) não têm a disputa acima, porque quem conjura não rola Força. Quando o corpo que voa encontra outro pelo caminho, quem está no caminho pode sair da frente (ponto 1 acima). Se não sai, **resiste**: testa **Força + Briga** contra uma Dificuldade que é **10 vezes a razão** entre a massa de quem voa e a massa de quem resiste, mais **2 por metro** que ainda faltava percorrer. Empate falha.
+
+* **Passou:** o alvo segura quem voa, que para ali.
+* **Falhou:** o alvo é empurrado junto, e a distância que faltava continua para os dois.
+* **Razão acima de 4:** ninguém segura, e o arremessado passa por cima.
+
+Para não haver conta na mesa, a parte da razão vem numa tabela, e o Mestre soma os 2 por metro:
+
+| Massa de quem voa ÷ massa de quem resiste | Dificuldade (sem a distância) |
+|---|:--:|
+| até ¼ | 3 |
+| até ½ | 5 |
+| até 1 | 10 |
+| até 2 | 20 |
+| até 4 | 40 |
+| mais de 4 | ninguém segura |
+
+*Exemplo:* um ogro de 200 kg é atirado contra um soldado de 80 kg, e faltavam 4 m para ele parar. A razão é 200 ÷ 80 = 2,5, que dá 25; os 4 m dão 8; a Dificuldade do soldado é **33** (Força + Briga). Quem usa a tabela em vez da conta lê a faixa "até 4" e fica com 40 + 8 = 48: a tabela arredonda a razão para o teto da faixa.
+
+Isto vale só para o empurrão por Arte. A disputa do empurrão com as mãos, acima, fica como está (as faixas de massa). A conta manda: a tabela é só um atalho de mesa, e o Mestre que a usa acerta pelo teto da faixa. No empurrado por Arte não vale o 1d6 de Impacto da disputa com as mãos: o dano é o da Arte.
 
 ### Massa nas Manobras
 
@@ -328,7 +355,7 @@ O modo **Perfurante** tem um **Nível de Perfuração** (0–3) e enfrenta o **N
 - Se o Nível de Perfuração da arma for **menor** que o da armadura, o golpe **resvala, dano 0** (nem rola).
 - Se for **igual ou maior**, o gate abre: rola o dano e subtrai a **Absorção de Perfuração** (baixa, ao furar, encontra pouca proteção).
 
-**Cortante e Impacto não passam pelo gate**: sempre subtraem a absorção direto. É por isso que a placa completa (Nível 3) é à prova de qualquer golpe Perfurante de arma de mão ou de tiro (a estocada da espada, a flecha, a lança, a besta e a picareta param em N0–N2). O Corte ainda arranha contra a Absorção de Corte dela, e quem realmente entra é o Impacto, a perfuração nível 3+ (cerco, magia), a Proeza ou a feitiçaria. O **Nível nunca soma** ao empilhar armaduras: vale sempre o maior.
+**Cortante e Impacto não passam pelo gate**: sempre subtraem a absorção direto. É por isso que a placa completa (Nível 3) é à prova de qualquer golpe Perfurante sem Técnica, de arma de mão ou de tiro (a estocada da espada, a flecha, a lança, a besta e a picareta param em N0–N2). O Corte ainda arranha contra a Absorção de Corte dela, e quem realmente entra é o Impacto, a perfuração nível 3+ (cerco, magia), a Proeza ou a feitiçaria. O **Nível nunca soma** ao empilhar armaduras: vale sempre o maior.
 
 ### Couraça
 
@@ -352,7 +379,7 @@ Cada arma tem um **modo principal** (sem custo) e, às vezes, **secundários**: 
 
 ## Quase-Acerto
 
-Errar por pouco ainda raspa o alvo. Como o **Quase-Acerto** funciona em detalhe (a Margem do raspão, os valores por classe de arma e de armadura, e os modificadores que o afetam) é o assunto do capítulo próprio, [Quase-Acerto](/regras/quase-acerto) (Cap. XII).
+Errar por pouco ainda raspa o alvo (regra opcional, a critério do Mestre). Como o **Quase-Acerto** funciona em detalhe (a Margem do raspão, os valores por classe de arma e de armadura, e os modificadores que o afetam) é o assunto do capítulo próprio, [Quase-Acerto](/regras/quase-acerto) (Cap. XII).
 
 ## Esquivar ou Bloquear
 
@@ -406,7 +433,7 @@ O jogo tem **um só número de andar em combate**, e ele serve para duas coisas:
 
 <p class="formula">Deslocamento de Batalha (m por Tick) = 2 + (Destreza + Atletismo) ÷ 4</p>
 
-- **O primeiro Tick é de graça durante outra ação** (atacar, conjurar), em qualquer direção e sem gastar a vez. É o arqueiro que recua e dispara, o duelista que circula enquanto golpeia.
+- **O primeiro Tick é de graça durante outra ação** (atacar, conjurar), em qualquer direção e sem gastar a vez. É o arqueiro que recua e dispara, o duelista que circula enquanto golpeia. É a regra da versão simplificada e das ações sem Preparo: no P/G/R, o Preparo pode ser andado inteiro (ver *Investida*, o Preparo andando), e quem ataca acompanha o alvo que se afastou.
 - **Para ir além, cada Tick a mais rende outro tanto.** Não há ação separada nem tabela: andar cobra Tick como qualquer outra coisa, e você para quando quiser.
 
 O Centelha **não tem ataque de oportunidade nem zona de controle**, de propósito: sair do alcance já custa Ticks e deixa o atacante com o golpe no ar.
@@ -454,6 +481,8 @@ Investir é **gastar o Preparo correndo** em vez de andando. Não é ação nova
 | **Preparo investindo** | velocidade atual da Corrida por Tick (Arranque nos 3 primeiros Ticks, Corrida depois, como no Salto correndo) | −2 **a mais** | a Força **mais uma vez**, sem dado a mais |
 
 **A Força a mais é da ação de Investida, e não do golpe.** Quem investe soma a Força **mais uma vez** no dano do golpe que fecha a corrida, e nenhum dado a mais: com uma mão ou com o corpo, a Força vai de **× 1 para × 2**; com arma de duas mãos (o montante, o martelo de guerra, a versátil empunhada com as duas), de **× 2 para × 3**. O mesmo golpe, dado parado ou andando, soma a Força como sempre. Vale para o personagem e para a criatura: a marrada do touro, o pisão do elefante e o mergulho da águia somam a Força uma vez no golpe comum e duas quando ele vem numa Investida.
+
+**Acompanhar o alvo que se afastou.** Nos Ticks de Preparo que faltam, quem ataca anda atrás do alvo um Deslocamento de Batalha por Tick, sem custo novo: é o Preparo andando (correndo, é a própria Investida, com o −2 a mais). No Tick do Golpe, o golpe cai no alvo declarado se ele estiver ao alcance; se não, em outro que esteja (corpo a corpo, junto de você; arremesso e tiro, qualquer um no alcance da arma), como a Rajada já faz; sem ninguém, sai no ar e a Recuperação vem inteira. A posição que vale no próprio Tick do Golpe é a do começo dele. Contra alguém surpreso ou distraído, o Mestre diz se a surpresa vale para o novo alvo.
 
 Como toda arma tem ao menos 1 Tick de Preparo, **toda arma investe**, a leve também, com a Força mais uma vez. O que se cobre depende do Preparo, e a Sora (4 m por Tick andando, 7 m por Tick no Arranque) mostra a escala:
 
@@ -601,6 +630,8 @@ Quando dois golpes caem no **mesmo Tick**, os dois atacantes estão abertos ao m
 
 <p class="muted">Vale a pena dizer por que a regra é essa: se a guarda de quem ainda não narrou a jogada contasse como inteira, a jogada certa seria sempre <em>deixar o outro atacar primeiro</em>, e a vantagem de ter rolado bem na Iniciativa se voltaria contra quem a ganhou.</p>
 
+O Tick é um instante só. Tudo o que sai no mesmo Tick é lido como o mundo estava quando as declarações terminaram: o ferimento, a condição, a queda, a posição e a Guarda sob pressão que nascem no Tick só valem do Tick seguinte em diante. Quem é derrubado ou morto num Tick ainda dá o golpe que saía naquele Tick (a morte dos dois é possível), e o que estava agendado para depois morre com ele. As exceções são as que o capítulo já escreve: a interposição e o desvio de área no Tick do Golpe, em que a dependência vence a ordem. A versão simplificada não muda, porque nela tudo resolve na declaração.
+
 ### Tamanho: o grande é fácil de acertar, o pequeno é difícil
 
 O tamanho conta na **jogada de acerto** dos **ataques físicos**: cada **categoria de tamanho** de diferença (Minúsculo · Miúdo · Pequeno · Médio · Grande · Enorme · Imenso · Colossal) soma **+3**, **sem teto**. O corpo a corpo e a distância fazem a conta de jeitos diferentes:
@@ -634,7 +665,7 @@ Isso é **só no acerto**: não muda a Defesa passiva do alvo, não é modificad
 
 Cada inimigo extra desgasta a sua guarda, e cada golpe que **você** desfere também.
 
-<div class="callout regra"><span class="lbl">Guarda sob pressão</span>Cada ataque que você <strong>faz ou recebe</strong> reduz sua <strong>Esquiva e Bloqueio em −2</strong> (cada golpe de uma Rajada e cada Manobra é um ataque), e o efeito <strong>acumula até a sua próxima ação</strong>: quando você age, a guarda se refaz e o acúmulo zera. <strong>O golpe não desconta a si mesmo:</strong> o primeiro ataque recebido bate na Defesa cheia, e o segundo já pega −2. <strong>Sem teto:</strong> ninguém desvia de uma dúzia de golpes. Atacar te expõe (e atacar com as <strong>duas mãos</strong>, o dobro); ser cercado te expõe muito mais. Um único oponente brilhante resiste a alguns fracos, mas a maré da multidão acaba furando qualquer guarda.</div>
+<div class="callout regra"><span class="lbl">Guarda sob pressão</span>Cada ataque que você <strong>faz ou recebe</strong> reduz sua <strong>Esquiva e Bloqueio em −2</strong> (cada golpe de uma Rajada e cada Manobra é um ataque), e o efeito <strong>acumula até a sua próxima ação</strong>: quando você age, a guarda se refaz e o acúmulo zera. <strong>O golpe não desconta a si mesmo:</strong> o primeiro ataque recebido bate na Defesa cheia, e o segundo já pega −2, desde que não caia no mesmo Tick: a Guarda sob pressão que nasce num Tick só vale do Tick seguinte em diante. <strong>Sem teto:</strong> ninguém desvia de uma dúzia de golpes. Atacar te expõe (e atacar com as <strong>duas mãos</strong>, o dobro); ser cercado te expõe muito mais. Um único oponente brilhante resiste a alguns fracos, mas a maré da multidão acaba furando qualquer guarda.</div>
 
 Na regra básica, o tiro com tempo de voo conta como **recebido** no Tick da **chegada** (ver *Distância e tempo de voo*), e não no do Golpe.
 
@@ -674,6 +705,8 @@ As Técnicas das Proezas entram na luta por **dois medidores independentes**: a 
 | **Ativa suplementar** | +0 | Turbina uma ação que você já vai fazer (*"seu golpe ganha +2d6"*). Dobra junto com o ataque; você só paga a Energia. |
 | **Ativa independente** | própria | A Técnica **é** a ação (um deslocamento, um grito em área). Custa Velocidade pelo nível: **5** (níveis 1–3), **6** (nível 4), **7** (níveis 5–6). |
 
+A Técnica reflexiva de Defesa se declara depois que o golpe é visto e antes de o atacante rolar, e soma ao número fixo da Defesa. No P/G/R, isso é do Preparo do atacante até o Tick do Golpe; na versão simplificada, que rola ao declarar, é junto da declaração do golpe. Na Rajada, decide-se golpe a golpe; no tiro com tempo de voo, antes do Golpe; contra ataque surpresa e contra o Golpe Velado não há o que ver, e a Técnica não se declara.
+
 ### Combos: concentrar num golpe só
 
 Numa única ação você pode **empilhar várias Técnicas suplementares** sobre o mesmo golpe, mas cada acréscimo encarece. A **k-ésima** Técnica somada à ação cobra uma **sobretaxa de +(k−1) de Energia** (a 2ª custa +1, a 3ª +2, a 4ª +3…).
@@ -688,11 +721,12 @@ Algumas ativas são **guardas que você assume**: paga a Energia **uma vez** e a
 
 ### Empilhar Proezas: o que não soma
 
-Proezas dão bônus, e bônus que se somam sem limite quebram o combate. Quatro travas mantêm o número no lugar:
+Proezas dão bônus, e bônus que se somam sem limite quebram o combate. Cinco travas mantêm o número no lugar:
 
 - **Absorção de Proeza** não soma entre passivas: vale a **maior** de cada tipo de dano (Impacto, Corte, Perfuração). Bônus reflexivos ou de cena (como Tensionar) entram por cima só naquele golpe. A Absorção de Proeza soma normalmente com a da **armadura** e com a **natural** (Vigor/Centelha).
 - **Defesa reflexiva** de Proeza (Aparar, Reflexos de Vento, Voz Calma, +3) conta para o **teto de +6** dos bônus de Defesa: não empilha além disso com cobertura e Defesa total.
 - **Ação extra** não acumula: no máximo **uma ação extra a cada 6 Ticks**, não importa de quantas fontes (Proeza ou Arte). Os vários "aja de novo" não se somam.
 - **Ignorar a Absorção da armadura** (Punho que Parte Pedra, Esmagar) afeta só a parte da **armadura**; a Absorção **natural** do alvo continua valendo.
+- **Iniciativa** de Proeza não soma entre Técnicas: vale o **maior** bônus.
 
 **Ação mental** é a que não move o corpo nem pede fala: lembrar, calcular, decidir, ler a situação. Cada Técnica que fala em ação mental, em desconto de Ticks ou em ação extra diz em qual dessas três ela cai, e só a ação extra conta na cota de uma a cada 6 Ticks.

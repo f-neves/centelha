@@ -99,8 +99,9 @@ export const READ_TOP = `(async () => {
   });
 })()`;
 
-/** O topo da página (fatia 4), do HTML gravado: o \`.lead\` e os avisos, bloco a
- * bloco, e o painel de filtros, controle a controle. */
+/** O topo da página (fatia 4), do HTML gravado: o \`.lead\` e os avisos (que na
+ * fonte 0f0c6e3e saíram para a página do guia) e o link do guia, bloco a bloco,
+ * e o painel de filtros, controle a controle. */
 export const READ_PAGE = `(async () => {
   const html = await (await fetch(location.href)).text();
   const doc = new DOMParser().parseFromString(html, 'text/html');
@@ -110,7 +111,7 @@ export const READ_PAGE = `(async () => {
   const f = doc.querySelector('main .filtros');
   const opts = (s) => (s ? [...s.options].map((o) => [o.value, norm(o.textContent)]) : null);
   return {
-    topo: [...doc.querySelectorAll('main p.lead, main .callout')].map((e) => [cls(e), norm(e.textContent), links(e)]),
+    topo: [...doc.querySelectorAll('main p.lead, main p.guia-link, main .callout')].map((e) => [cls(e), norm(e.textContent), links(e)]),
     filtros: f && {
       classe: f.className,
       controles: [...f.children].map((c) => {
@@ -391,7 +392,7 @@ if (process.argv[1] && resolve(process.argv[1]) === resolve(new URL(import.meta.
     c.refs = printField('refs', c.refs);
   }
   writeFileSync('tools/site/bestiary-top.json', JSON.stringify({
-    note: 'O bestiário do site atual: o topo da página (o .lead, os avisos e o painel de filtros, do HTML gravado, e as marcas do glossário de fora da lista, da página viva) e o card de cada criatura (BestaCard.astro), do HTML gravado, na ordem da página, com os atributos que o filtro e a ordem leem e as marcas do glossário da página viva (depois do auto-link). Os nomes de papel das notas vão trocados por revisão, como na cópia do conteúdo (ADR 0005); do painel, do data-txt e das marcas, só a impressão. Gerado por tools/site/bestiary-top.mjs a partir do dist do site atual.',
+    note: 'O bestiário do site atual: o topo da página (o .lead e os avisos até a fonte 30d35272, o link do guia desde a 0f0c6e3e, e o painel de filtros, do HTML gravado, e as marcas do glossário de fora da lista, da página viva) e o card de cada criatura (BestaCard.astro), do HTML gravado, na ordem da página, com os atributos que o filtro e a ordem leem e as marcas do glossário da página viva (depois do auto-link). Os nomes de papel das notas vão trocados por revisão, como na cópia do conteúdo (ADR 0005); do painel, do data-txt e das marcas, só a impressão. Gerado por tools/site/bestiary-top.mjs a partir do dist do site atual.',
     pagina,
     count: neutral.length,
     cards: neutral,

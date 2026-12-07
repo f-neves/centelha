@@ -569,7 +569,7 @@ pub fn PathsIndexPage(base: String, paths: Paths) -> impl IntoView {
         <h1>"As Proezas"</h1>
         <p class="lead">
             "Tudo o que um personagem aprende de extraordinário (uma manobra marcial, um dom social, um sentido sobre-humano) é uma "
-            <a href=u("glossario#tecnica") class="no-gloss">"Técnica"</a> " de um " <strong>"Proeza"</strong>
+            <a href=u("glossario#tecnica") class="no-gloss">"Técnica"</a> " de uma " <strong>"Proeza"</strong>
             ". Cada Proeza é uma árvore temática que cresce do mundano ao divino, e só floresce em quem tem "
             <strong>"Centelha"</strong> "."
         </p>
@@ -577,7 +577,9 @@ pub fn PathsIndexPage(base: String, paths: Paths) -> impl IntoView {
             <span class="lbl">"Como ler"</span>
             "Cada Técnica traz o nível (1 a 6, a faixa de poder), o tipo (passiva, ativa, reflexiva) e o custo em Energia ou Força de Vontade. Uma Técnica de nível "
             <em>"N"</em> " exige Centelha ≥ " <em>"N"</em>
-            ". Ative pagando o custo em Energia indicado; passivas são grátis. A Técnica ativa que diz "
+            ". Ative pagando o custo em Energia indicado; passivas são grátis. O custo em Energia segue o nível: a Técnica ativa ou reflexiva de nível "
+            <em>"N"</em> " custa " <em>"N"</em>
+            " de Energia, e a de nível 5 soma 1 de Força de Vontade, e a de nível 6, 2. Dezessete Técnicas têm outro custo, de propósito, e cada uma o diz na própria linha: Salto do Grilo (2 de Energia); Corrida Vertical (3 de Energia); Ataque Relâmpago (5 de Energia); Passo do Trovão (5 de Energia); Cavalgar o Vento (6 de Energia); Velocidade Divina (6 de Energia e 1 de Vontade); Quebra-Montanhas (5 de Energia); Onda de Choque (5 de Energia); Punho do Cataclismo (6 de Energia e 1 de Vontade); Comando Irresistível (4 de Energia e 1 de Vontade); Ler o Fio (5 de Energia); Levantamento Poderoso (2 de Energia); Brecha Emocional (4 de Energia); Antecipar o Gesto (5 de Energia e 1 de Vontade); Coração Aberto (6 de Energia e 1 de Vontade); Inabalável (5 de Energia e 1 de Vontade); Arranhão que Conta (5 de Energia). A Técnica ativa que diz "
             <em>"contra a Defesa"</em>
             " de alguém se rola com o Atributo do Caminho mais a Habilidade-âncora dele (onde a âncora é dupla, a que a cena pede), contra a Defesa escrita, salvo a Técnica que escreve a própria jogada; a que não diz "
             <em>"contra"</em>
@@ -585,7 +587,9 @@ pub fn PathsIndexPage(base: String, paths: Paths) -> impl IntoView {
             <strong>"☆"</strong> " ao lado de cada uma é o botão de " <a href=u("marcadores")>"marcador"</a>
             ", para guardar as que interessam. A duração de uma Técnica, quando o texto a dá, lê-se na régua de Duração do "
             <a href=u("regras/centelha")>"Cap. V"</a>
-            ": 1 ação, 6 Ticks, 1 cena, várias cenas, horas, 1 dia ou mais. A Técnica que impõe algo à mente (as de Comando e de Marionete) também se recusa pagando 1 + Margem de Força de Vontade, com teto de 4, fora do limite de 1 ponto por ação; a Técnica que escreve outro preço de resistir (Comando Irresistível, Palavra de Lei) cobra o que escreve (a Palavra de Lei: 2 + Margem de Força de Vontade, com teto de 6, a única recusa acima do teto de 4). Com Margem 1 ou mais, quem paga só 1 deixa a Técnica pegar, mas a duração dela desce um grau na régua de Duração das Proezas (1 ação, 6 Ticks, 1 cena, várias cenas, horas, 1 dia ou mais); na Técnica que já está em 1 ação, pagar 1 a anula. O Requer de uma Técnica pode ser de outra Proeza, e cada Técnica da cadeia se compra pelo preço do próprio nível."
+            ": 1 ação, 6 Ticks, 1 cena, várias cenas, horas, 1 dia ou mais. Toda Técnica que impõe algo à mente (as de Comando e de Marionete e as outras que impõem medo, obediência, emoção ou pedido ao alvo, como Campo Emocional, Encanto Irresistível, Coro de Sussurros, Semblante de Deus, Majestade, Presença Avassaladora e Aura Avassaladora) também se recusa pagando 1 + Margem de Força de Vontade, com teto de 4, fora do limite de 1 ponto por ação; a Técnica que escreve outro preço de resistir (Comando Irresistível, Palavra de Lei) cobra o que escreve (a Palavra de Lei: 2 + Margem de Força de Vontade, com teto de 6, a única recusa acima do teto de 4). Com Margem 1 ou mais, quem paga só 1 deixa a Técnica pegar, mas a duração dela desce um grau na régua de Duração das Proezas (1 ação, 6 Ticks, 1 cena, várias cenas, horas, 1 dia ou mais); na Técnica que já está em 1 ação, pagar 1 a anula. O Requer de uma Técnica pode ser de outra Proeza, e cada Técnica da cadeia se compra pelo preço do próprio nível. Quando uma Técnica diz \"Substitui\" outra, o bônus da nova toma o lugar do da antiga na hora de somar, e o custo em Energia é o da Técnica que se ativa. O \"Substitui\" não cria pré-requisito: a Técnica pede o que está no Requer dela, e quando a antiga não está lá, quem não a tem usa a nova do mesmo jeito, sem nada a substituir. O bônus de Defesa de uma Técnica reflexiva entra no teto de +6 dos bônus de Defesa ("
+            <a href=u("regras/combate")>"Cap. IX"</a>
+            "). Técnicas de Proezas diferentes que dão o mesmo efeito não somam: vale a maior."
         </div>
         {sections}
     }

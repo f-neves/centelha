@@ -1,0 +1,218 @@
+{
+  "id": "elemental-do-fogo-grande",
+  "idAntigo": "mon-large-fire-elemental",
+  "nome": "Elemental do Fogo (Grande)",
+  "nomeIngles": "Elemental, Large Fire",
+  "categoria": "elemental",
+  "papel": "elite",
+  "ameaca": 4,
+  "centelha": 3,
+  "corpo": {
+    "postura": "de pé, silhueta humanoide de chamas que não toca o chão de verdade",
+    "apoio": "bipede",
+    "altura": 3,
+    "largura": 0.75,
+    "profundidade": 0.38,
+    "comprimento": null,
+    "semMassa": true,
+    "volume": 0.3656,
+    "area": 2,
+    "posturaDoTamanho": "de frente",
+    "naoErgue": true
+  },
+  "couraca": 0,
+  "atributos": {
+    "forca": 4,
+    "destreza": 6,
+    "vigor": 6,
+    "percepcao": 2,
+    "inteligencia": 1,
+    "raciocinio": 2,
+    "influencia": 2,
+    "perspicacia": 2,
+    "compostura": 2
+  },
+  "habilidades": {
+    "briga": 5,
+    "bloqueio": 0,
+    "esquiva": 1,
+    "atletismo": 2,
+    "integridade": 2,
+    "prontidao": 1,
+    "sobrevivencia": 1,
+    "resistencia": 0
+  },
+  "habilidadesSec": {
+    "musculatura": 0
+  },
+  "especialidades": {
+    "atletismo": [
+      {
+        "foco": "correr",
+        "valor": 1,
+        "origem": "livro"
+      }
+    ]
+  },
+  "especialidadesSec": {},
+  "virtudes": {
+    "bravura": 3,
+    "compaixao": 1,
+    "conviccao": 3,
+    "temperanca": 1
+  },
+  "vontade": 8,
+  "aparencia": 5,
+  "deslocamento": {
+    "terra": {
+      "batalha": 5,
+      "arranque": 8,
+      "corrida": 12
+    }
+  },
+  "equipamento": {
+    "arsenal": [],
+    "armaduras": []
+  },
+  "artes": {},
+  "ataques": [
+    {
+      "nome": "Pancada flamejante",
+      "parte": "braco-de-chama",
+      "classe": "pesada",
+      "pgr": [
+        3,
+        1,
+        3
+      ],
+      "dado": "2d6",
+      "multiplicadorForca": 1,
+      "tipoDano": "fogo",
+      "nivelPerfuracao": null,
+      "acerto": 0,
+      "bloqueiaComoArma": null,
+      "justificativa": "Pancada flamejante do Elemental Pequeno na classe do tamanho: Pesada (Velocidade 7, D-241), 2d6, Força × 1; interpolada, a conferir. Jogada, pela Destreza (o maior entre Força e Destreza, D-208 e D-258): Destreza 6 + Briga 5 + 2 × o menor entre Centelha 3 e Briga 5 (6)"
+    }
+  ],
+  "habilidadesEspeciais": [
+    {
+      "nome": "Toque em chamas",
+      "formas": "todas",
+      "classe": "regra da ficha",
+      "ataque": "Pancada flamejante",
+      "categoria": "inato",
+      "ativacao": "a Pancada flamejante que fere",
+      "duracao": "até alguém gastar uma ação para apagar o fogo, ou 18 Ticks",
+      "alcance": "toque",
+      "area": "um alvo",
+      "efeito": "a roupa, o cabelo ou o pelo do alvo pegam fogo",
+      "dano": "1d6, fogo, a cada 6 Ticks enquanto queima",
+      "resistencia": "corpo, contra a jogada da pancada; quem passa não pega fogo",
+      "limiteDeUso": "um por golpe. Sem custo"
+    },
+    {
+      "nome": "Incendeia",
+      "formas": "todas",
+      "classe": "regra da ficha",
+      "categoria": "inato",
+      "ativacao": "tocar ou atravessar material que queima (palha, pano, madeira seca, óleo)",
+      "duracao": "o fogo segue por conta própria, como fogo comum",
+      "alcance": "toque",
+      "area": "o que ele tocou",
+      "efeito": "o material pega fogo; ele não escolhe não incendiar",
+      "dano": "o do fogo comum, a critério do Mestre",
+      "resistencia": "nenhum",
+      "limiteDeUso": "nenhum. Sem custo"
+    },
+    {
+      "nome": "feito de chama pura",
+      "formas": "todas",
+      "classe": "regra da ficha",
+      "categoria": "inato",
+      "ativacao": "contínua",
+      "duracao": "permanente",
+      "alcance": "o próprio corpo",
+      "area": "a criatura",
+      "efeito": "Não se cansa. Ignora veneno e doença. Demais efeitos que peçam teste de corpo usam o teste normal",
+      "dano": "nenhum",
+      "resistencia": "nenhuma",
+      "limiteDeUso": "Contínuo, sem custo"
+    }
+  ],
+  "comoLuta": [
+    {
+      "nome": "veloz como labareda",
+      "formas": "todas",
+      "texto": "corre de alvo em alvo e se espalha pelo que queima, sem se importar com amigo ou inimigo."
+    }
+  ],
+  "sentidos": [
+    {
+      "nome": "visão e audição",
+      "descricao": "as de um humano",
+      "formas": "todas"
+    }
+  ],
+  "fisiologia": {
+    "mente": "simples; obedece a quem o conjurou e, solto, só quer queimar",
+    "tracos": "chama viva na forma de um homem pequeno; deixa fumaça e cinza por onde passa",
+    "tipoCorpo": "elemental"
+  },
+  "aptidoes": {
+    "montaria": false,
+    "carga": false,
+    "tracao": false
+  },
+  "comportamento": {
+    "social": "sozinho, ou com quem o conjurou",
+    "atividade": "qualquer hora",
+    "dieta": "o que queima",
+    "caca": "não caça: queima o que alcança",
+    "dianteDeGente": "ataca, se solto"
+  },
+  "ecologia": {
+    "terreno": [
+      "qualquer"
+    ],
+    "clima": [
+      "extraplanar"
+    ]
+  },
+  "descricao": "Fragmento de um plano onde tudo arde: corre como labareda, incendeia o que toca e só se apaga com água ou gelo.",
+  "lore": [
+    {
+      "titulo": "Fragmento do incêndio eterno",
+      "texto": "Arrancado de um plano onde tudo arde sem se consumir, deixa um rastro de fumaça e cinzas por onde passa."
+    },
+    {
+      "titulo": "Fome de queimar",
+      "texto": "Não distingue amigo de inimigo quando solto perto de algo inflamável; sua natureza é simplesmente consumir."
+    }
+  ],
+  "imagens": [],
+  "elementos": {
+    "fraquezas": [
+      {
+        "tipo": "agua",
+        "formas": "todas"
+      },
+      {
+        "tipo": "gelo",
+        "formas": "todas"
+      }
+    ],
+    "resistencias": [],
+    "imunidades": [
+      {
+        "tipo": "fogo",
+        "formas": "todas"
+      }
+    ]
+  },
+  "revisao": [
+    {
+      "campo": "ficha",
+      "motivo": "ficha provisória, por interpolação a partir do Pequeno (decisão do autor, 06/12/2026, D-511), e não pelo SRD: o tamanho vem da razão do Pequeno (1,2 m) para o Grande da Terra (3 m) (altura × 2.5, área × 6.25, massa ou volume pelo cubo da razão), Força, Vigor e Destreza pelos deltas do Pathfinder SRD entre os tamanhos (Str 10 para 14, Con 10 para 14, Dex 13 para 21) com as taxas do par Pequeno e Grande da Terra, Briga, Vontade, Centelha e Ameaça pelo mesmo degrau do Grande da Terra, ataque na classe do tamanho. Falta o teste de ordem do Passo 6, a conferência do Desafio na bancada (T23) e o ajuste dos poderes ao tamanho (Queimar e Vórtice não foram escalados); o deslocamento é o do Pequeno, porque o SRD dá a mesma velocidade nos três tamanhos"
+    }
+  ]
+}

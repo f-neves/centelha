@@ -7,7 +7,7 @@ resumo: "O que se ganha e o que se gasta: as moedas, a renda por faixa de Recurs
 
 O dinheiro mede tempo e trabalho. Este capítulo reúne **o que se ganha**, **o que se gasta** e **como a qualidade muda o preço** de uma arma ou armadura, do raspão de cobre do servo ao lavor de joias da relíquia nobre, em cinco páginas: esta, com a moeda, a renda e o custo de vida; <a href="/centelha-rpg/regras/custo-servicos">Serviços e Contratação</a>; <a href="/centelha-rpg/regras/custo-mercadorias">Mercadorias</a>; <a href="/centelha-rpg/regras/custo-qualidade-e-equipamento">Qualidade e Equipamento</a>; e <a href="/centelha-rpg/regras/custo-montarias-e-viagens">Montarias, Veículos e Viagens</a>. 
 
-Os preços são do mundo **mundano**: sem Centelha, Proeza ou Arte. O que o sobre-humano custa, e a diferença de preço entre regiões, ficam para depois.
+Os preços são do mundo **mundano**: sem Centelha, Proeza ou Arte. O que o sobre-humano custa, e a diferença de preço entre regiões, ficam para depois (os venenos são a exceção: o custo na origem e a Dificuldade de obtenção, perto e longe, estão em [Resistir](/regras/acoes-resistir)).
 
 ## Moedas & Conversão
 

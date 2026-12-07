@@ -1,5 +1,5 @@
 //! A linha do card e os ranks de ordem (`bestiary_page::{CardRow, matches_row, sort_ranks,
-//! sort_ranked}`) contra o `matches_filters` e o `sort_cards`, sobre as 326 criaturas de
+//! sort_ranked}`) contra o `matches_filters` e o `sort_cards`, sobre as 333 criaturas de
 //! `content/data/monsters.json` (o card, com paridade total contra o `bestiary_card`).
 #![allow(
     clippy::unwrap_used,
@@ -89,7 +89,7 @@ fn without_accents(s: &str) -> String {
 #[test]
 fn the_data_meets_the_preconditions_of_the_row() {
     let cards = cards();
-    assert_eq!(cards.len(), 326);
+    assert_eq!(cards.len(), 333);
     let mut names = BTreeSet::new();
     let mut repeated = Vec::new();
     for c in &cards {
@@ -345,7 +345,7 @@ fn a_row_without_the_image_is_what_only_without_image_asks_for() {
         .filter(|r| matches_row(r, &f))
         .count();
     assert_eq!(without, cards.iter().filter(|c| !has_image(c)).count());
-    assert_eq!(without, 42);
+    assert_eq!(without, 49);
 }
 
 // ------------------------------------------------------------- os ranks
@@ -507,7 +507,7 @@ fn the_ranks_of_each_key_are_dense_and_the_tie_breaker_is_a_permutation() {
     let ranks = sort_ranks(&refs);
     let mut tie: Vec<u32> = ranks.iter().map(|r| r.tie).collect();
     tie.sort_unstable();
-    assert_eq!(tie, (0..326).collect::<Vec<u32>>());
+    assert_eq!(tie, (0..333).collect::<Vec<u32>>());
     for k in 0..6 {
         let used: BTreeSet<u32> = ranks.iter().map(|r| r.by_key[k]).collect();
         let max = *used.iter().max().unwrap();
