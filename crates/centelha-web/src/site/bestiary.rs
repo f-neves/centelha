@@ -1,20 +1,22 @@
-//! A página `bestiario/` (fatia 1): o esqueleto e o topo de cada card.
+//! A página `bestiario/`: o esqueleto e o card fechado (fatias 1 e 2).
 //!
 //! Port do `BestaCard.astro` e da lista de `src/pages/bestiario.astro` do site
 //! atual. O gerador lê as fontes de `content/data/bestiario/`, roda o
 //! `bestiary_card` do motor (a mesma visão do `monsters.json`) e escreve, em
 //! cada card, a arte, a Ameaça, a Centelha, o nome, os selos, o porte, o
 //! deslocamento, a descrição, o `dl.besta-stats`, a nota da linha de PV e a
-//! linha "Com o equipamento", com o HTML e as classes do card do site atual.
-//! Nenhum número é feito aqui: os do card vêm do motor, e os textos do
-//! `card_text`.
+//! linha "Com o equipamento" (fatia 1); e, abaixo do topo, Fraqueza, Resiste
+//! e Imune, os Atributos, a Vontade, a Aparência, as Virtudes, o Veneno, os
+//! ataques, os poderes naturais, o Como luta e os Sentidos (fatia 2), com o
+//! HTML e as classes do card do site atual. Nenhum número é feito aqui: os do
+//! card vêm do motor, e os textos do `card_text`. Os espaços entre as partes
+//! seguem os que o Astro deixa no HTML, para o texto sair igual.
 //!
 //! Como no site atual, as 40 primeiras criaturas vão abertas e as outras
 //! dentro de `<template class="besta-adiada">` (o texto continua no HTML para
-//! a busca e a Prova 1; quem as monta é a ilha, numa fatia seguinte). O resto
-//! do card (Atributos, ataques, poderes), o rodapé e os `<template>` dos
-//! cartões ficam para as fatias seguintes: o card já tem o lugar deles (a
-//! `section` do painel e o fim do `.besta-corpo`).
+//! a busca e a Prova 1; quem as monta é a ilha, numa fatia seguinte). O
+//! rodapé e os `<template>` dos cartões ficam para a fatia 3: o lugar deles é
+//! o fim do `.besta-corpo`.
 //!
 //! Ficam de fora até a ilha chegar, por não fazerem nada sem ela: o botão de
 //! fixar, a lupa e o selo "N imagens" do carrossel, o `title` que promete o
@@ -26,7 +28,9 @@ use std::path::Path;
 
 use centelha_data::bestiary::HpLine;
 use centelha_data::bestiary_images::{BestiaryImages, DEFAULT_STYLE, MAX_CAROUSEL};
-use centelha_engine::bestiary_card::{CardTables, bestiary_card, card_mass, hp_line_in_zone};
+use centelha_engine::bestiary_card::{
+    CardTables, bestiary_card, card_mass, hp_line_in_zone, pool_with_penalty,
+};
 use centelha_engine::bestiary_page::{climate_label, terrain_label};
 use centelha_engine::card_text;
 use centelha_engine::creature::Tables;
@@ -99,6 +103,58 @@ pub struct CardTop {
     pub stats: Vec<Stat>,
     pub hp_note: String,
     pub worn: Option<String>,
+    /// O resto do card fechado (fatia 2).
+    pub rest: CardRest,
+}
+
+/// Uma linha de elemento (Fraqueza, Resiste, Imune): o rótulo, o `title`, a
+/// classe dos selos e os elementos por extenso.
+#[derive(Debug, Clone)]
+pub struct ElementLine {
+    pub label: &'static str,
+    pub title: &'static str,
+    pub class: &'static str,
+    pub elements: Vec<String>,
+}
+
+/// Um ataque do card fechado.
+#[derive(Debug, Clone)]
+pub struct Attack {
+    pub name: String,
+    /// `None` quando o ataque não tem jogada (área).
+    pub pool: Option<String>,
+    /// O pool com a Penalidade do equipamento, quando a criatura o veste.
+    pub worn_pool: Option<String>,
+    pub damage: String,
+    pub speed: String,
+    pub note: Option<String>,
+    pub justification: Option<String>,
+}
+
+/// A Vontade, a Aparência (o nível e o modificador) e as Virtudes.
+#[derive(Debug, Clone)]
+pub struct Traits {
+    pub will: String,
+    pub appearance: String,
+    pub appearance_mod: String,
+    pub virtues: String,
+}
+
+/// Fraqueza, Resiste e Imune, os Atributos, os traços, o Veneno, os ataques,
+/// os poderes naturais, o Como luta e os Sentidos, como o `BestaCard.astro`.
+#[derive(Debug, Clone, Default)]
+pub struct CardRest {
+    pub elements: Vec<ElementLine>,
+    /// O nome cheio, a sigla e o valor de cada Atributo, quando a criatura os tem.
+    pub attributes: Option<Vec<(&'static str, &'static str, String)>>,
+    pub traits: Option<Traits>,
+    pub poison: Option<String>,
+    pub attacks: Vec<Attack>,
+    /// O nome, o uso (e contra o quê se resiste) e a descrição.
+    pub natural_powers: Vec<(String, String, Option<String>)>,
+    /// O nome e o texto de cada linha.
+    pub how_it_fights: Vec<(String, String)>,
+    pub senses: Vec<(String, String)>,
 }
 
 /// A página: os cards na ordem de escrita (nome de A a Z).
@@ -358,6 +414,127 @@ fn stats(card: &Value) -> Vec<Stat> {
     out
 }
 
+/// A lista de objetos `chave` da criatura (vazia quando não há).
+fn objects<'a>(card: &'a Value, key: &str) -> &'a [Value] {
+    card.get(key)
+        .and_then(Value::as_array)
+        .map_or(&[], Vec::as_slice)
+}
+
+/// Os ataques do card fechado, com o pool sem e com o equipamento.
+fn attacks(card: &Value, c: &Value) -> Vec<Attack> {
+    let worn = c.get("vestida").filter(|v| truthy(Some(v)));
+    let justification = card.get("justificativaDosAtaques");
+    objects(c, "ataques")
+        .iter()
+        .map(|a| {
+            let name = text(a.get("nome"));
+            let pool = text(a.get("pool"));
+            Attack {
+                pool: (!truthy(a.get("semJogada"))).then(|| card_text::format_pool(&pool)),
+                worn_pool: worn.map(|w| {
+                    let penalty = w.get("penalidade").and_then(Value::as_f64).unwrap_or(0.0);
+                    card_text::format_pool(&pool_with_penalty(&pool, penalty))
+                }),
+                damage: card_text::format_damage(&text(a.get("dano"))),
+                speed: text(a.get("speed")),
+                note: a
+                    .get("notas")
+                    .filter(|v| truthy(Some(v)))
+                    .map(|v| text(Some(v))),
+                justification: justification
+                    .and_then(|j| j.get(&name))
+                    .filter(|v| truthy(Some(v)))
+                    .map(|v| card_text::justification_text(&text(Some(v)))),
+                name,
+            }
+        })
+        .collect()
+}
+
+/// O resto do card fechado, com as condições do `BestaCard.astro`: cada parte
+/// só sai quando o dado existe.
+fn rest(card: &Value, tables: &CardTables) -> CardRest {
+    let c = card.get("combate").unwrap_or(&Value::Null);
+    let elements = card_text::ELEMENT_LINES
+        .iter()
+        .zip(["el-fra", "el-res", "el-imu"])
+        .filter_map(|((key, label, title), class)| {
+            let list = c
+                .get(*key)
+                .and_then(Value::as_array)
+                .filter(|a| !a.is_empty())?;
+            Some(ElementLine {
+                label,
+                title,
+                class,
+                elements: list
+                    .iter()
+                    .map(|k| card_text::element_label(&text(Some(k))))
+                    .collect(),
+            })
+        })
+        .collect();
+    let attributes = card.get("atributos").filter(|v| truthy(Some(v))).map(|a| {
+        card_text::ATTRIBUTE_LABELS
+            .iter()
+            .map(|(key, short, full)| (*full, *short, text(a.get(*key))))
+            .collect()
+    });
+    let traits = card.get("virtudes").filter(|v| truthy(Some(v))).map(|v| {
+        // `appearance_text` dá "N (+M)": o nível no `tr-v` e o modificador no `<small>`
+        let appearance = card
+            .get("aparencia")
+            .and_then(Value::as_f64)
+            .map_or_default(|level| {
+                card_text::appearance_text(tables.creature_tables().rules(), level)
+            });
+        let (level, modifier) = appearance.split_once(' ').unwrap_or((&appearance, ""));
+        Traits {
+            will: text(card.get("vontade")),
+            appearance: level.to_string(),
+            appearance_mod: modifier.to_string(),
+            virtues: card_text::virtues_text(v),
+        }
+    });
+    let attacks = attacks(card, c);
+    let natural_powers = objects(card, "poderes")
+        .iter()
+        .filter(|p| p.get("tipo").and_then(Value::as_str) == Some("natural"))
+        .map(|p| {
+            (
+                text(p.get("nome")),
+                card_text::natural_meta_text(p),
+                p.get("descricao")
+                    .filter(|v| truthy(Some(v)))
+                    .map(|v| text(Some(v))),
+            )
+        })
+        .collect();
+    CardRest {
+        elements,
+        attributes,
+        traits,
+        poison: c
+            .get("veneno")
+            .filter(|v| truthy(Some(v)))
+            .map(|v| text(Some(v))),
+        attacks,
+        natural_powers,
+        how_it_fights: objects(card, "comoLuta")
+            .iter()
+            .map(|x| (text(x.get("nome")), text(x.get("texto"))))
+            .collect(),
+        senses: objects(card, "sentidos")
+            .iter()
+            .map(|x| {
+                let class = card_text::sense_class_text(x.get("classe"));
+                (text(x.get("nome")), text(x.get("descricao")) + &class)
+            })
+            .collect(),
+    }
+}
+
 /// A nota da linha de PV, quando a massa cai na zona de transição.
 fn hp_note(card: &Value, tables: &CardTables) -> String {
     let body = card.get("corpo").filter(|v| truthy(Some(v)));
@@ -468,6 +645,7 @@ fn card_top(
             .map(|v| text(Some(v))),
         stats: stats(card),
         hp_note: hp_note(card, tables),
+        rest: rest(card, tables),
         worn,
         name,
     })
@@ -504,6 +682,136 @@ fn picture(art: Option<Art>, name: &str, eager: bool) -> AnyView {
         />
     }
     .into_any()
+}
+
+/// As linhas de Fraqueza, Resiste e Imune.
+fn elements_view(lines: Vec<ElementLine>) -> impl IntoView {
+    (!lines.is_empty()).then(|| {
+        let lines = lines
+            .into_iter()
+            .map(|l| {
+                let class = format!("el {}", l.class);
+                let elements = l
+                    .elements
+                    .into_iter()
+                    .map(|e| view! { <span class=class.clone()>{e}</span> })
+                    .collect_view();
+                view! {
+                    " "
+                    <span class="el-linha" title=l.title>
+                        " " <span class="el-lbl">{l.label}</span> " " {elements} " "
+                    </span>
+                }
+            })
+            .collect_view();
+        view! { <div class="besta-elem">{lines} " "</div> }
+    })
+}
+
+/// Os Atributos e os traços (Vontade, Aparência, Virtudes).
+fn attributes_view(rest: &mut CardRest) -> impl IntoView + use<> {
+    let attributes = rest.attributes.take().map(|list| {
+        let cells = list
+            .into_iter()
+            .map(|(full, short, value)| {
+                view! {
+                    <span class="atr" title=full>
+                        <span class="atr-nm"><span class="atr-ab">{short}</span><span class="atr-full">{full}</span></span>
+                        <span class="atr-v">{value}</span>
+                    </span>
+                }
+            })
+            .collect_view();
+        view! {
+            <div class="besta-atrib">
+                " " <span class="atr-lbl">"Atributos"</span> " " <div class="atr-grid">" " {cells} " "</div> " "
+            </div>
+        }
+    });
+    let traits = rest.traits.take().map(|t| {
+        view! {
+            <div class="besta-tracos">
+                " "
+                <div class="tr-linha">
+                    " " <span class="tr"><span class="tr-nm">"Vontade"</span><span class="tr-v">{t.will}</span></span> " "
+                    <span class="tr">
+                        <span class="tr-nm">"Aparência"</span>
+                        <span class="tr-v">{t.appearance} " " <small class="tr-mod">{t.appearance_mod}</small></span>
+                    </span> " "
+                </div> " "
+                <div class="tr-virt" title=card_text::VIRTUES_TITLE>
+                    " " <span class="tr-nm">"Virtudes"</span> " " <span class="tr-vv">{t.virtues}</span> " "
+                </div> " "
+            </div>
+        }
+    });
+    view! { {attributes} {traits} }
+}
+
+/// Um ataque: o nome, as jogadas e as notas.
+fn attack_view(a: Attack) -> impl IntoView {
+    let roll = match a.pool {
+        Some(pool) => view! { "Ataque: " <b>{pool}</b> }.into_any(),
+        None => "Sem jogada de ataque (área: quem está nela se defende)".into_any(),
+    };
+    let worn = a
+        .worn_pool
+        .map(|p| view! { " sem o equipamento · " <b>{p}</b> " com" });
+    view! {
+        <li>
+            <span class="atk-nome">{a.name}</span>
+            <span class="atk-rolls">{roll} {worn} " · Dano " <b>{a.damage}</b> " · Velocidade " {a.speed}</span>
+            {a.note.map(|n| view! { <span class="atk-nota muted">{n}</span> })}
+            {a.justification.map(|j| view! { <span class="atk-nota atk-just muted">{j}</span> })}
+        </li>
+    }
+}
+
+/// O Veneno, os ataques, os poderes naturais, o Como luta e os Sentidos.
+fn combat_view(rest: CardRest) -> impl IntoView {
+    let poison = rest.poison.map(|p| {
+        view! { <p class="ib-ref besta-veneno"><b>"Veneno no equipamento:"</b> " " {p} "."</p> }
+    });
+    let attacks = rest.attacks.into_iter().map(attack_view).collect_view();
+    let powers = (!rest.natural_powers.is_empty()).then(|| {
+        let items = rest
+            .natural_powers
+            .into_iter()
+            .map(|(name, meta, desc)| {
+                view! {
+                    <li>
+                        " " <span class="pn-nome">{name}</span> " " <span class="pn-meta">{meta}</span> " "
+                        {desc.map(|d| view! { <span class="pn-desc muted">{d}</span> })} " "
+                    </li>
+                }
+            })
+            .collect_view();
+        view! { <ul class="besta-poderes">{items}</ul> }
+    });
+    let list = |title: &'static str, items: Vec<(String, String)>| {
+        (!items.is_empty()).then(|| {
+            let items = items
+                .into_iter()
+                .map(|(name, body)| view! { <li><b>{name} ":"</b> " " {body}</li> })
+                .collect_view();
+            view! { <h4>{title}</h4><ul>{items}</ul> }
+        })
+    };
+    view! {
+        {poison}
+        <ul class="besta-atk">{attacks}</ul>
+        {powers}
+        {list("Como luta", rest.how_it_fights)}
+        {list("Sentidos", rest.senses)}
+    }
+}
+
+/// O resto do card fechado, abaixo do topo. Sai como `AnyView`: o tipo do card
+/// inteiro passava do limite de recursão do compilador.
+fn rest_view(mut rest: CardRest) -> AnyView {
+    let elements = elements_view(std::mem::take(&mut rest.elements));
+    let attributes = attributes_view(&mut rest);
+    view! { {elements} {attributes} {combat_view(rest)} }.into_any()
 }
 
 /// Um card (o topo e o lugar do resto).
@@ -579,6 +887,7 @@ fn card_view(c: CardTop, eager: bool) -> impl IntoView {
     let worn = c.worn.map(|w| {
         view! { <p class="ib-ref besta-vestida"><b>"Com o equipamento:"</b> {w}</p> }
     });
+    let rest = rest_view(c.rest);
     view! {
         <article class="besta" id=c.id>
             <figure class=figure_class>
@@ -599,6 +908,7 @@ fn card_view(c: CardTop, eager: bool) -> impl IntoView {
                     <dl class="besta-stats">{stats}</dl>
                     {hp_note}
                     {worn}
+                    {rest}
                 </section>
             </div>
         </article>

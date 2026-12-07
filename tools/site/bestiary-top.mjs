@@ -8,7 +8,11 @@
 // O que entra, de cada card: a Ameaça e a Centelha (texto e `title`), o nome,
 // os selos, as linhas de porte (Tamanho, Segundo Tamanho, Desloc.), a
 // descrição, o `dl.besta-stats` (rótulo, valor e `title` de cada linha), a
-// nota da linha de PV e a linha "Com o equipamento". Fica de fora o selo
+// nota da linha de PV e a linha "Com o equipamento" (fatia 1); Fraqueza,
+// Resiste e Imune (com o `title`), os Atributos, a Vontade, a Aparência, as
+// Virtudes (com o `title`), o Veneno, os ataques, os poderes naturais, o Como
+// luta e os Sentidos (fatia 2); e a impressão do texto inteiro do painel, para
+// pegar o que ficar solto entre as partes. Fica de fora o selo
 // "Sem imagem": ele depende de haver arquivo de imagem, e o site atual tem a
 // galeria inteira, que aqui só chega com o domínio (R43).
 import { writeFileSync } from 'node:fs';
@@ -44,9 +48,48 @@ export const READ_TOP = `(async () => {
       stats: [...(sec?.querySelectorAll(':scope > .besta-stats > div') ?? [])].map((d) => [norm(d.querySelector('dt')?.textContent), norm(d.querySelector('dd')?.textContent), d.title || '']),
       linhapv: one('.besta-linhapv'),
       vestida: one('.besta-vestida'),
+      // a fatia 2: o resto do card fechado
+      elementos: [...(sec?.querySelectorAll(':scope > .besta-elem > .el-linha') ?? [])].map((l) => [norm(l.textContent), l.title]),
+      atributos: [...(sec?.querySelectorAll(':scope > .besta-atrib .atr') ?? [])].map((x) => [x.title, norm(x.querySelector('.atr-ab')?.textContent), norm(x.querySelector('.atr-full')?.textContent), norm(x.querySelector('.atr-v')?.textContent)]),
+      tracos: one('.besta-tracos > .tr-linha'),
+      virtudes: (() => { const v = sec?.querySelector(':scope > .besta-tracos > .tr-virt'); return v ? [norm(v.textContent), v.title] : null; })(),
+      veneno: one('.besta-veneno'),
+      ataques: [...(sec?.querySelectorAll(':scope > .besta-atk > li') ?? [])].map((li) => [...li.children].map((x) => [x.className, norm(x.textContent)])),
+      poderes: [...(sec?.querySelectorAll(':scope > .besta-poderes > li') ?? [])].map((li) => [...li.children].map((x) => [x.className, norm(x.textContent)])),
+      listas: [...(sec?.querySelectorAll(':scope > h4') ?? [])].map((h) => [norm(h.textContent), [...(h.nextElementSibling?.matches('ul') ? h.nextElementSibling.children : [])].map((li) => norm(li.textContent))]),
+      // o texto inteiro do painel, em ordem (pega texto solto, como um "0" do
+      // JSX); a referência guarda só a impressão dele (\`panelPrint\`)
+      painel: (() => { if (!sec) return ''; const c = sec.cloneNode(true); c.querySelectorAll('.sem-img').forEach((b) => b.remove()); return norm(c.textContent); })(),
     };
   });
 })()`;
+
+// A cópia do conteúdo troca, nas notas de revisão do bestiário, o nome de
+// papel por "revisão", com o artigo no feminino (ADR 0005, `xtask/src/notes.rs`).
+// O site atual tem o nome; a referência leva a mesma troca, para comparar com o
+// que o `content/` dá. Os nomes vão montados por partes, como no `notes.rs`.
+const ROLE_NAMES = ['Arqui' + 'teto', 'Bestia' + 'rista'];
+const ARTICLES = { do: 'da', Do: 'Da', pelo: 'pela', Pelo: 'Pela', da: 'da', Da: 'Da', pela: 'pela', Pela: 'Pela', a: 'a', A: 'A', o: 'a', O: 'A' };
+
+/** A troca do `notes.rs`: `<artigo> <nome>[-N]` vira `<artigo no feminino> revisão`. */
+export function neutralize(text) {
+  const re = new RegExp(`(^|[^\\p{L}])(\\p{L}+) (?:${ROLE_NAMES.join('|')})(?:-[0-9]+)?(?![\\p{L}0-9-])`, 'giu');
+  return text.replace(re, (all, pre, word) => (word in ARTICLES ? `${pre}${ARTICLES[word]} revisão` : all));
+}
+
+/** A impressão do texto do painel: o FNV-1a de 32 bits do texto sem os
+ * espaços (os que ficam entre os blocos o Astro deixa onde quer, e os de
+ * dentro de cada linha os outros campos já conferem). A referência guarda só
+ * ela, para não repetir o texto inteiro de cada card; quando ela difere e
+ * nenhum outro campo, o que mudou está fora das partes conhecidas. */
+export function panelPrint(text) {
+  let h = 0x811c9dc5;
+  for (const ch of text.replace(/\s+/g, '')) {
+    h ^= ch.codePointAt(0);
+    h = Math.imul(h, 0x01000193) >>> 0;
+  }
+  return h.toString(16).padStart(8, '0');
+}
 
 /** As diferenças entre dois topos, uma linha por campo, no máximo `max`. */
 export function diffTops(want, got, max = 30) {
@@ -65,7 +108,11 @@ export function diffTops(want, got, max = 30) {
     const g = byId.get(w.id);
     if (!g) continue;
     for (const k of Object.keys(w)) {
-      if (JSON.stringify(w[k]) !== JSON.stringify(g[k])) out.push(`${w.id}.${k}: ${JSON.stringify(w[k])} no site atual, ${JSON.stringify(g[k])} aqui`);
+      if (k === 'painel') {
+        if (w[k] !== panelPrint(g[k] ?? '')) out.push(`${w.id}.painel: o texto do painel difere do site atual (${JSON.stringify((g[k] ?? '').slice(0, 200))}...)`);
+      } else if (JSON.stringify(w[k]) !== JSON.stringify(g[k])) {
+        out.push(`${w.id}.${k}: ${JSON.stringify(w[k])} no site atual, ${JSON.stringify(g[k])} aqui`);
+      }
     }
   }
   return out.slice(0, max).concat(out.length > max ? [`... e mais ${out.length - max}`] : []);
@@ -84,10 +131,12 @@ if (process.argv[1] && resolve(process.argv[1]) === resolve(new URL(import.meta.
   await browser.close();
   await server.close();
   if (!cards?.length) throw new Error('sem cards na página');
+  const neutral = JSON.parse(neutralize(JSON.stringify(cards)));
+  for (const c of neutral) c.painel = panelPrint(c.painel);
   writeFileSync('tools/site/bestiary-top.json', JSON.stringify({
-    note: 'O topo de cada card do bestiário do site atual (BestaCard.astro), lido do HTML gravado, na ordem da página. Gerado por tools/site/bestiary-top.mjs a partir do dist do site atual.',
-    count: cards.length,
-    cards,
+    note: 'O card fechado de cada criatura do bestiário do site atual (BestaCard.astro), lido do HTML gravado, na ordem da página, com os nomes de papel das notas trocados por revisão, como na cópia do conteúdo (ADR 0005); do painel, só a impressão (panelPrint). Gerado por tools/site/bestiary-top.mjs a partir do dist do site atual.',
+    count: neutral.length,
+    cards: neutral,
   }, null, 0) + '\n');
   console.log(`${cards.length} cards`);
 }

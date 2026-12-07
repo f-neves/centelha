@@ -463,7 +463,7 @@ async function checkPage(contextId, rel, ctx, sheetPart) {
   // 4c2. O pulo ao abrir, num capítulo (antes do "Nesta página", que deixa
   // âncora no endereço e faria o recarregar rolar até ela).
   if (rel === 'regras/combate/') problems.push(...(await checkChapterLayoutShift(page)));
-  // 4c3. O bestiário: o topo dos cards contra o site atual, e as artes.
+  // 4c3. O bestiário: o card fechado contra o site atual, e as artes.
   if (rel === 'bestiario/') problems.push(...(await checkBestiaryTop(page)), ...(await checkBestiaryArt(page)));
 
   // 4d. O "Nesta página".
@@ -2683,16 +2683,19 @@ async function checkChapterLayoutShift(page) {
   return s.total <= LIMIT ? [] : [`capítulo, o layout-shift ao abrir: ${s.total.toFixed(3)}, acima de ${LIMIT} (${s.list.join(' | ')})`];
 }
 
-// O topo dos cards do bestiário (tarefa 047): o texto de cada card, lido do
-// HTML gravado (as abertas e as de `<template>`), igual ao do site atual
+// O card fechado do bestiário (tarefas 047 e 048): o texto de cada card, lido
+// do HTML gravado (as abertas e as de `<template>`), igual ao do site atual
 // (`tools/site/bestiary-top.json`, de `tools/site/bestiary-top.mjs`), na mesma
 // ordem: Ameaça, Centelha, nome, selos, porte, deslocamento, descrição, os
-// atributos de combate, a nota de PV e "Com o equipamento".
+// atributos de combate, a nota de PV e "Com o equipamento"; Fraqueza, Resiste
+// e Imune, os Atributos, a Vontade, a Aparência, as Virtudes, o Veneno, os
+// ataques, os poderes naturais, o Como luta e os Sentidos; e a impressão do
+// texto inteiro do painel.
 async function checkBestiaryTop(page) {
   const ref = JSON.parse(readFileSync(new URL('./bestiary-top.json', import.meta.url), 'utf8'));
   const got = await page.eval(BESTIARY_READ_TOP);
-  if (!got) return ['bestiário, o topo dos cards: sem a lista na página'];
-  return bestiaryDiffTops(ref.cards, got).map((d) => `bestiário, o topo dos cards: ${d}`);
+  if (!got) return ['bestiário, o card fechado: sem a lista na página'];
+  return bestiaryDiffTops(ref.cards, got).map((d) => `bestiário, o card fechado: ${d}`);
 }
 
 // As artes do bestiário (tarefa 047, ADR 0006, item 2): cada imagem aberta
