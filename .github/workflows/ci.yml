@@ -37,6 +37,10 @@ on:
         description: "Repetir só estas partes da ficha na P2 (de 1 a 5, separadas por vírgula; vazio não repete)"
         type: string
         default: ""
+      ficha_conferencias:
+        description: "Com ficha_parte, rodar só estas conferências da ficha nas partes pedidas (nomes como Arsenal, separados por vírgula; vazio roda todas)"
+        type: string
+        default: ""
       paginas:
         description: "Repetir estas páginas na P2 (caminhos como artes/regras/, separados por vírgula; vazio não repete). Com ficha_parte junto, valem estas páginas, e ficha_parte só conta se a ficha estiver nelas"
         type: string
@@ -419,7 +423,7 @@ jobs:
   # Serve para medir uma oscilação. Cada página começa do mesmo estado da
   # rodada normal (contexto limpo e o mesmo tema de partida).
   repetir-ficha:
-    name: Repetir (${{ matrix.modo }}, ${{ inputs.paginas || 'ficha' }} ${{ inputs.ficha_parte }})
+    name: Repetir (${{ matrix.modo }}, ${{ inputs.paginas || 'ficha' }} ${{ inputs.ficha_parte }} ${{ inputs.ficha_conferencias }})
     needs: site
     if: ${{ !cancelled() && needs.site.result == 'success' && (inputs.ficha_parte != '' || inputs.paginas != '') }}
     runs-on: ubuntu-latest
@@ -447,6 +451,7 @@ jobs:
         env:
           PAGES: ${{ inputs.paginas || 'ficha/' }}
           SHEET_PART: ${{ inputs.ficha_parte }}
+          SHEET_CHECK: ${{ inputs.ficha_conferencias }}
           SHEET_REPEAT: ${{ inputs.repeticoes }}
           PAGE_REPEAT: ${{ inputs.repeticoes }}
           P2_CLICK_LOG: "1"
