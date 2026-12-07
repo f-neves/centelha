@@ -3886,7 +3886,11 @@ async function arsenalFocusRun(page, label, where) {
       // depois do que vier por último, a lista ou o botão (a ordem muda no
       // celular): a peça nova nasce acima do espaço
       (list.compareDocumentPosition(add) & Node.DOCUMENT_POSITION_FOLLOWING ? add : list).after(gap);
-      scrollTo({ top: scrollY + gap.getBoundingClientRect().top + Math.round(innerHeight / 2), behavior: 'instant' });
+      // a peça nova empurra o espaço para baixo (no celular, sem a âncora
+      // da rolagem, mais de 1000 px com o painel aberto): a janela fica bem
+      // no fundo dele
+      gap.style.height = (4 * innerHeight) + 'px';
+      scrollTo({ top: scrollY + gap.getBoundingClientRect().top + 2 * innerHeight, behavior: 'instant' });
     }
     const w = window.__p2foco = { scrolls: 0 };
     addEventListener('scroll', () => { w.scrolls++; }, { passive: true });
