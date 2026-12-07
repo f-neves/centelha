@@ -319,20 +319,21 @@ const flush = () => {
 
 let next = 0;
 const runStarted = Date.now();
+// Um contexto do navegador por aba de trabalho, reaproveitado de página em
+// página: com um contexto novo por página (tarefa 060), cada página começava
+// sem nada aquecido no navegador (as ilhas da ficha hidratavam em 0,9 s, e não
+// em 0,3 s), e a P2 ficou de 2 a 4 vezes mais lenta. O armazenamento é limpo
+// no começo de cada página (`newTab`).
 await Promise.all(Array.from({ length: tabs }, async () => {
-  while (next < pages.length) {
-    const i = next++;
-    // Cada página num contexto novo do navegador: armazenamento limpo
-    // (localStorage, sessionStorage, cookies), e não o que a página anterior
-    // da mesma aba deixou (o tema trocado no passo 4, por exemplo). O
-    // servidor manda `no-store`, então não há cache a perder.
-    const { browserContextId } = await browser.send('Target.createBrowserContext');
-    try {
+  const { browserContextId } = await browser.send('Target.createBrowserContext');
+  try {
+    while (next < pages.length) {
+      const i = next++;
       results[i] = await runPage(browserContextId, pages[i]);
-    } finally {
-      await browser.send('Target.disposeBrowserContext', { browserContextId }).catch(() => {});
+      flush();
     }
-    flush();
+  } finally {
+    await browser.send('Target.disposeBrowserContext', { browserContextId }).catch(() => {});
   }
 }));
 flush();
@@ -398,9 +399,15 @@ async function newTab(contextId, ctx) {
   // A aba se comporta como a da frente (foco, eventos de foco e teclado),
   // mesmo com outras abertas ao mesmo tempo.
   await p.send('Emulation.setFocusEmulationEnabled', { enabled: true });
-  // O tema de partida, gravado antes do primeiro script da página e só se o
-  // contexto (novo a cada página) ainda não tiver tema: a troca do passo 4
-  // continua valendo nas abas e recargas seguintes.
+  // Na primeira aba da página, antes de abrir qualquer endereço: apaga o que
+  // as páginas anteriores do contexto gravaram na origem da prova
+  // (localStorage, cookies, IndexedDB, service workers e Cache Storage; o
+  // sessionStorage já é de cada aba). Sem isso, a página herdaria o tema
+  // trocado no passo 4 da anterior.
+  if (ctx.opened.length === 1) await p.send('Storage.clearDataForOrigin', { origin: server.origin, storageTypes: 'local_storage,cookies,indexeddb,service_workers,cache_storage' });
+  // O tema de partida, gravado antes do primeiro script da página e só se a
+  // origem ainda não tiver tema: a troca do passo 4 continua valendo nas abas
+  // e recargas seguintes da mesma página.
   if (ctx.theme) await p.send('Page.addScriptToEvaluateOnNewDocument', { source: `try { if (localStorage.getItem('tema') === null) localStorage.setItem('tema', '${ctx.theme}'); } catch {}` });
   return p;
 }
