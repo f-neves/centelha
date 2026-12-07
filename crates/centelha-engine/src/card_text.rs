@@ -20,6 +20,7 @@ use crate::collate;
 use crate::js;
 use crate::sheet::value::{to_js_string, to_number};
 use centelha_data::bestiary::HpLine;
+use centelha_data::rules::SheetRules;
 
 // ------------------------------------------------------------ as tabelas
 
@@ -524,6 +525,98 @@ pub fn natural_meta_text(power: &Value) -> String {
         out.push_str(&resists_label(&to_js_string(Some(r))));
     }
     out
+}
+
+/// As três linhas de elemento do card fechado, na ordem em que o card as escreve: a chave
+/// do `combate` (`fraquezas`, `resistencias`, `imunidades`), o rótulo e o `title` (a frase
+/// de regra, que a tela mostra ao passar o mouse).
+pub const ELEMENT_LINES: [(&str, &str, &str); 3] = [
+    (
+        "fraquezas",
+        "Fraqueza",
+        "Dano deste tipo não é absorvido por nada (nem armadura, nem Absorção natural, nem Centelha) e é agravado: não fecha com descanso nem com a Habilidade Cura (salvo quando o tipo é a fraqueza da Regeneração da criatura: aí vale a regeneração).",
+    ),
+    (
+        "resistencias",
+        "Resiste",
+        "Dano deste tipo cai pela metade, arredondando para cima, depois da armadura e antes da Absorção.",
+    ),
+    ("imunidades", "Imune", "Dano deste tipo é zero."),
+];
+
+/// As quatro Virtudes da linha dos traços: a chave **do card** (a Bravura é `valor`, como a
+/// fonte a lê), a sigla e o nome.
+pub const VIRTUE_LABELS: [(&str, &str, &str); 4] = [
+    ("compaixao", "Comp", "Compaixão"),
+    ("conviccao", "Conv", "Convicção"),
+    ("temperanca", "Temp", "Temperança"),
+    ("valor", "Brav", "Bravura"),
+];
+
+/// O `title` da linha das Virtudes.
+pub const VIRTUES_TITLE: &str = "Virtudes: Compaixão · Convicção · Temperança · Bravura";
+
+/// O valor de um `{expr}` do JSX da fonte como texto: ausente, nulo e booleano não escrevem
+/// nada, número e texto saem como o JavaScript os escreve.
+fn jsx_text(v: Option<&Value>) -> String {
+    match v {
+        None | Some(Value::Null | Value::Bool(_)) => String::new(),
+        other => to_js_string(other),
+    }
+}
+
+/// A linha das Virtudes: `Comp 3 · Conv 2 · Temp 4 · Brav 5`, pelas chaves do card
+/// (`VIRTUE_LABELS`). Virtude ausente ou nula fica em branco (`Comp  · Conv 2 ...`), como o
+/// JSX da fonte; chave que não é das quatro (a `bravura` do card, por exemplo) é ignorada. O
+/// card só escreve a linha quando a criatura tem o objeto `virtudes`: sem ele, a tela não
+/// chama isto.
+pub fn virtues_text(virtues: &Value) -> String {
+    VIRTUE_LABELS
+        .iter()
+        .map(|(key, short, _)| format!("{short} {}", jsx_text(virtues.get(key))))
+        .collect::<Vec<_>>()
+        .join(" · ")
+}
+
+/// A Aparência no card: `N (+M)`, com o modificador da curva do livro (`appearance_mod`) e o
+/// sinal de mais quando ele é 0 ou maior; o menos vem no próprio número, como o JavaScript o
+/// escreve. Nível fora da curva vale modificador 0.
+pub fn appearance_text(rules: &SheetRules, level: f64) -> String {
+    let modifier = crate::character::appearance_mod(rules, level, None);
+    format!(
+        "{} ({}{})",
+        js::number_to_string(level),
+        if modifier >= 0.0 { "+" } else { "" },
+        js::number_to_string(modifier)
+    )
+}
+
+/// A palavra-marca da classe de um poder sem regra escrita (`sem regra ainda`).
+///
+/// **Divergência conhecida:** na fonte fixada do conteúdo (`30d35272`) a classe sai só como
+/// texto, ` (classe)` nos Sentidos e ` (sem regra ainda)` nos Poderes. O rpg-system mais
+/// novo desenha um selo (`.sem-regra`, com `title`: "Este poder ainda não tem regra
+/// escrita: o Mestre decide como ele funciona."); ele entra aqui, com a referência, quando a
+/// cópia do conteúdo subir para um commit que o tenha.
+pub const NO_RULE_LABEL: &str = "sem regra ainda";
+
+/// O que a linha dos Sentidos escreve depois da descrição: ` (classe)` quando a criatura
+/// tem classe (verdadeira no JavaScript), nada quando não tem.
+pub fn sense_class_text(class: Option<&Value>) -> String {
+    match class.filter(|v| truthy(v)) {
+        Some(v) => format!(" ({})", to_js_string(Some(v))),
+        None => String::new(),
+    }
+}
+
+/// O que a linha dos Poderes (`habilidadesEspeciais`) escreve depois do texto: ` (sem regra
+/// ainda)` quando a classe é exatamente [`NO_RULE_LABEL`], nada nos outros casos.
+pub fn power_class_text(class: Option<&Value>) -> String {
+    if class.and_then(Value::as_str) == Some(NO_RULE_LABEL) {
+        format!(" ({NO_RULE_LABEL})")
+    } else {
+        String::new()
+    }
 }
 
 /// `stars`: a Ameaça em losangos, `n` cheios e o resto vazios, em seis posições. Acima de

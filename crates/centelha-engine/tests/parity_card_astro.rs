@@ -17,8 +17,10 @@ use std::collections::HashMap;
 
 use centelha_engine::bestiary_page::filter_options;
 use centelha_engine::card_text::{
-    CARAPACE_PROFILE_LABELS, RESISTS_LABELS, USE_PERIODS, carapace_profile_label, carapace_text,
-    carapace_title, natural_meta_text, resists_label, threat_stars, uses_text,
+    CARAPACE_PROFILE_LABELS, ELEMENT_LINES, RESISTS_LABELS, USE_PERIODS, VIRTUE_LABELS,
+    VIRTUES_TITLE, appearance_text, carapace_profile_label, carapace_text, carapace_title,
+    natural_meta_text, power_class_text, resists_label, sense_class_text, threat_stars, uses_text,
+    virtues_text,
 };
 use common::{compare, repo};
 use serde_json::{Value, json};
@@ -32,6 +34,7 @@ fn the_card_astro_texts_match_the_source() {
     let r = common::read_reference("card-astro.json");
     let cases = r["cases"].as_array().unwrap();
     assert_eq!(cases.len() as u64, r["count"].as_u64().unwrap());
+    let rules = centelha_data::load_rules(&repo().join("content")).unwrap();
     let (mut diffs, mut fields) = (Vec::new(), 0);
     let mut counts: HashMap<String, usize> = HashMap::new();
     let mut with_text = 0;
@@ -59,6 +62,15 @@ fn the_card_astro_texts_match_the_source() {
                 })
             }
             "pnMeta" => json!(natural_meta_text(&a[0])),
+            "tabelasCard" => json!({
+                "ELEMENT_LINES": ELEMENT_LINES.iter().map(|(k, l, t)| json!([k, l, t])).collect::<Vec<_>>(),
+                "VIRTUES": VIRTUE_LABELS.iter().map(|(k, s, n)| json!([k, s, n])).collect::<Vec<_>>(),
+                "VIRTUES_TITLE": VIRTUES_TITLE,
+            }),
+            "virtudes" => json!(virtues_text(&a[0])),
+            "aparencia" => json!(appearance_text(&rules, a[0].as_f64().unwrap())),
+            "sentido" => json!(sense_class_text(Some(&a[0]))),
+            "poderClasse" => json!(power_class_text(Some(&a[0]))),
             "usos" => {
                 let text = uses_text(&a[0]);
                 if !text.is_empty() {
@@ -104,6 +116,15 @@ fn the_card_astro_texts_match_the_source() {
     // a Couraça de cada criatura e forma que tem nível (194) mais a grade de 81, e a grade do poder natural
     assert!(
         counts["couraca"] >= 194 + 81 && counts["pnMeta"] >= 169,
+        "{counts:?}"
+    );
+    // o 069: as Virtudes e a Aparência de cada criatura e forma (346) mais a grade, os Sentidos e os Poderes
+    assert!(
+        counts["virtudes"] >= 346 && counts["aparencia"] >= 346 + 20,
+        "{counts:?}"
+    );
+    assert!(
+        counts["sentido"] >= 600 && counts["poderClasse"] >= 1400 && counts["tabelasCard"] == 1,
         "{counts:?}"
     );
     assert!(with_text > 2000, "{with_text}");

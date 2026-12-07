@@ -625,7 +625,10 @@ write('group-text.json', {
   cases: groupText.cases,
 }, ['cases']);
 console.log(`${groupText.cases.length} mensagens nos ${groupText.places.length} textos de erro do Grupo`);
-const cardAstro = buildCardAstroCases({ srcDir: SRC, monsters: readData('monsters.json') });
+const cardAstro = buildCardAstroCases({
+  srcDir: SRC, monsters: readData('monsters.json'),
+  apMod: loadCardAppearance(path.join(SRC, 'src', 'components', 'BestaCard.astro'), motor),
+});
 const cardAstroCounts = {};
 for (const c of cardAstro.cases) {
   scanNumbers(c.out, `card-astro:${c.fn}(${JSON.stringify(c.args).slice(0, 80)})`);
