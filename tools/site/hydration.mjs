@@ -106,13 +106,16 @@ if (!(shard[1] >= 1 && shard[0] >= 1 && shard[0] <= shard[1])) {
 // (tarefa 061: a parte 4 ia de 22 s no legível a 49 s no clássico, em release).
 // Por isso o modal do traço (de 17 a 24 s fora do legível) saiu da parte 4, e
 // as Artes saíram da parte 1, que leva também as conferências de toda página e
-// chegou a 78 s, perto do aviso: as duas formam a quinta parte.
+// chegou a 78 s, perto do aviso: as duas formam a quinta parte. A parte 2
+// chegou a 73,8 s em 10 repetições por build (depuração, quatro abas na
+// ficha); a marca do cabeçalho e as marcas da ficha cheia (até 5 s) passaram
+// para a parte 3, que não passou de 32,5 s.
 // O `checkSheet` chama o `sheetHideOnThisPage` antes de todas elas (ver a
 // função); o "Nesta página" é conferido antes dele, na parte 2.
 const SHEET_PARTS = [
   [checkSheetDots, checkSheetSkills, checkSheetTechniques],
-  [checkSheetBackgrounds, checkSheetArsenal, checkSheetTheadRef, checkSheetFullRefs, checkSheetLayoutShift, checkSheetLayoutShiftMid, checkSheetLayoutShiftPhone],
-  [checkSheetIslands, checkSheetArmor, checkSheetStrength, checkSheetEvil, checkSheetLinkReset, checkSheetDerived],
+  [checkSheetBackgrounds, checkSheetArsenal, checkSheetLayoutShift, checkSheetLayoutShiftMid, checkSheetLayoutShiftPhone],
+  [checkSheetIslands, checkSheetArmor, checkSheetStrength, checkSheetEvil, checkSheetLinkReset, checkSheetDerived, checkSheetTheadRef, checkSheetFullRefs],
   [checkSheetPhoto, checkSheetRefs, checkSheetFrame],
   [checkSheetArts, checkSheetTraitModal],
 ];
