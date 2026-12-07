@@ -3312,11 +3312,19 @@ async function checkBestiaryViewer(page, part) {
 
   await shift('#aboleth .arte img');
   // a faísca fora da tela fica parada, a da tela anda (o observador responde
-  // depois da rolagem: espera a condição, até 5 s). A rolagem leva ao meio da
-  // tela a primeira faísca animada abaixo de 6000 px: um ponto fixo da página
-  // pode cair entre fichas sem faísca animada, conforme o conteúdo.
-  const sparkY = await page.eval(`(() => { const s = ${sparks}.map((e) => e.getBoundingClientRect().top + scrollY).filter((y) => y > 6000).sort((a, b) => a - b)[0]; return s === undefined ? 9000 : Math.round(s - innerHeight / 2); })()`);
-  await page.eval(bestiaryScrollTo(sparkY));
+  // depois da rolagem: espera a condição, até 5 s). A rolagem põe no meio da
+  // tela a ficha da primeira faísca animada abaixo de 6000 px, pelo próprio
+  // elemento: as fichas fora da tela têm altura estimada (content-visibility),
+  // e a posição calculada antes da rolagem anda quando elas ganham a altura de
+  // verdade. Repete até haver faísca na tela (até 5 vezes).
+  for (let i = 0; i < 5; i++) {
+    const near = await page.eval(`(() => { const all = ${sparks}; const t = all.find((e) => e.getBoundingClientRect().top + scrollY > 6000) ?? all[all.length - 1]; if (!t) return false; t.closest('.besta')?.scrollIntoView({ block: 'center', behavior: 'instant' }); return true; })()`);
+    if (!near) break;
+    await page.eval(frames);
+    await page.eval(frames);
+    const onScreen = await page.eval(`${sparks}.some((e) => { const b = e.getBoundingClientRect(); return b.bottom > 0 && b.top < innerHeight; })`);
+    if (onScreen) break;
+  }
   const SPARKS = `(() => { const r = { on: 0, onPaused: 0, off: 0, offRunning: 0 }; for (const s of ${sparks}) { const b = s.getBoundingClientRect(); if (b.bottom > -150 && b.top < innerHeight + 150) { r.on++; if (s.animationsPaused() || s.classList.contains('fora-de-vista')) r.onPaused++; } else if (b.bottom < -260 || b.top > innerHeight + 260) { r.off++; if (!s.animationsPaused() || !s.classList.contains('fora-de-vista')) r.offRunning++; } } return r; })()`;
   await page.waitFor(`(() => { const r = ${SPARKS}; return r.on && r.off && !r.onPaused && !r.offRunning; })()`, 5000).catch(() => {});
   const sp = await page.eval(SPARKS);
