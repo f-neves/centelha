@@ -179,11 +179,20 @@ const entries = allPages.flatMap((rel) => (isSheet(rel) ? sheetOnly.flatMap((par
 // na última parte, e as outras se dividem entre as demais: o CI dá ao
 // bestiário uma parte própria (tarefa 053: o roteiro dos filtros o levou a uns
 // 73 s em depuração, e ele somava com a ficha e o resto da fila).
+// `HYDRATION_ALONE_PARTS=k` (padrão 1) dá a elas as k últimas partes, uma
+// entrada por parte em rodízio: o bestiário tem três entradas (a página, o
+// visor e o cartão, tarefa 054), e juntas numa máquina de 2 núcleos, em
+// depuração, passavam de 70 s cada.
 const alone = (process.env.HYDRATION_ALONE ?? '').split(',').filter(Boolean);
+const aloneParts = Math.max(1, Number.parseInt(process.env.HYDRATION_ALONE_PARTS ?? '1', 10) || 1);
+if (alone.length && shard[1] > 1 && aloneParts >= shard[1]) {
+  console.error(`HYDRATION_ALONE_PARTS=${aloneParts} não deixa parte para as outras páginas (HYDRATION_SHARD=${shard.join('/')})`);
+  process.exit(2);
+}
 const pages = alone.length && shard[1] > 1
-  ? (shard[0] === shard[1]
-    ? entries.filter((e) => alone.includes(e.rel))
-    : entries.filter((e) => !alone.includes(e.rel)).filter((_, i) => i % (shard[1] - 1) === shard[0] - 1))
+  ? (shard[0] > shard[1] - aloneParts
+    ? entries.filter((e) => alone.includes(e.rel)).filter((_, i) => i % aloneParts === shard[0] - (shard[1] - aloneParts) - 1)
+    : entries.filter((e) => !alone.includes(e.rel)).filter((_, i) => i % (shard[1] - aloneParts) === shard[0] - 1))
   : entries.filter((_, i) => i % shard[1] === shard[0] - 1);
 const THEMES = ['classico', 'escuro', 'legivel'];
 // O tema de partida de cada página: pelo lugar dela na lista completa da
