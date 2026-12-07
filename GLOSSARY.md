@@ -788,3 +788,14 @@ Nomes de classe e atributo do site atual que ficam por paridade: `eq-img`, `eq-f
 | fim do card (seletor, formas, rodapé, cartões) | `CardFoot` | outra forma da criatura | `FormPanel` |
 | cartão dos Poderes | `Mech` | nomes de Artes, Habilidades e Técnicas | `Names` |
 | painel escondido permitido na busca | `PAINEIS_PERMITIDOS` | impressão do texto de um bloco | `printBlocks` |
+
+## Bestiário, fatia 4 (acréscimo de 07/12, tarefa 050 do Frontend)
+
+| Português | Inglês | Português | Inglês |
+|---|---|---|---|
+| topo da página do bestiário | `PageTop`, `intro_view` | painel de filtros (só HTML) | `filters_view` |
+| opções da Centelha do painel | `SPARK_OPTIONS` | atributos de cada card | `CardRow::attributes`, `CardRanks::attributes` |
+| leitura das marcas da página viva | `READ_REFS` | espera pelo fim da montagem (P2) | `waitBestiaryMounted` |
+| atributos que a referência pula | `SKIPPED_ATTRS` | | |
+
+`SKIPPED_ATTRS` e `READ_REFS` são de `tools/site/bestiary-top.mjs`.
