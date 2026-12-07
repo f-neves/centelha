@@ -4297,7 +4297,7 @@
      "efeito": "Peçonha de aranha gigante. Aplicar os parâmetros de Veneno e doença",
      "dano": "apenas o pool do veneno",
      "resistencia": "Vigor + Resistência pelo relógio do veneno",
-     "limiteDeUso": "O corpo guarda 3 doses e produz 1 dose em 4 horas. Cada uso gasta 1 dose"
+     "limiteDeUso": "O corpo guarda 3 doses e produz 1 dose em 4 horas. Cada uso gasta 1 dose. A carcaça rende as doses que sobraram, extraídas com Sobrevivência ou Cura contra a Dificuldade 15"
     },
     {
      "nome": "agarrar",
@@ -4538,7 +4538,7 @@
   "habilidadesEspeciais": [
    {
     "nome": "Peçonha de aranha gigante",
-    "descricao": "Peçonha de aranha gigante. Aplicar os parâmetros de Veneno e doença. Ativação: Presas (quelíceras) ao causar ao menos 1 PV depois da Absorção. Duração: até o fim do efeito do veneno. Alcance: toque. Área: um alvo. Dano: apenas o pool do veneno. Resistência: Vigor + Resistência pelo relógio do veneno. Limite de uso: O corpo guarda 3 doses e produz 1 dose em 4 horas. Cada uso gasta 1 dose",
+    "descricao": "Peçonha de aranha gigante. Aplicar os parâmetros de Veneno e doença. Ativação: Presas (quelíceras) ao causar ao menos 1 PV depois da Absorção. Duração: até o fim do efeito do veneno. Alcance: toque. Área: um alvo. Dano: apenas o pool do veneno. Resistência: Vigor + Resistência pelo relógio do veneno. Limite de uso: O corpo guarda 3 doses e produz 1 dose em 4 horas. Cada uso gasta 1 dose. A carcaça rende as doses que sobraram, extraídas com Sobrevivência ou Cura contra a Dificuldade 15",
     "classe": "regra da ficha",
     "texto": "Peçonha de aranha gigante. Aplicar os parâmetros de Veneno e doença",
     "campos": [
@@ -4568,7 +4568,7 @@
      },
      {
       "rotulo": "Limite de uso",
-      "valor": "O corpo guarda 3 doses e produz 1 dose em 4 horas. Cada uso gasta 1 dose"
+      "valor": "O corpo guarda 3 doses e produz 1 dose em 4 horas. Cada uso gasta 1 dose. A carcaça rende as doses que sobraram, extraídas com Sobrevivência ou Cura contra a Dificuldade 15"
      }
     ]
    },
@@ -8063,7 +8063,7 @@
      "duracao": "permanente",
      "alcance": "o corpo da vítima",
      "area": "um corpo",
-     "efeito": "a alma se ergue como assombração no fim da cena, sob o comando dela, até ela ser destruída; então fica livre",
+     "efeito": "a alma se ergue como assombração no fim da cena, sob o comando dela, até ela ser destruída; então fica livre. O criador comanda no máximo 3 crias, tantas quanto a Centelha dela; passado o teto, a vítima não se ergue.",
      "dano": "nenhum",
      "resistencia": "nenhum",
      "limiteDeUso": "um por vítima. Sem custo"
@@ -8402,9 +8402,9 @@
    },
    {
     "nome": "Cria súditos",
-    "descricao": "a alma se ergue como assombração no fim da cena, sob o comando dela, até ela ser destruída; então fica livre. Ativação: a vítima morre com o PV máximo reduzido pelo Dreno de vida. Duração: permanente. Alcance: o corpo da vítima. Área: um corpo. Dano: nenhum. Resistência: nenhum. Limite de uso: um por vítima. Sem custo",
+    "descricao": "a alma se ergue como assombração no fim da cena, sob o comando dela, até ela ser destruída; então fica livre. O criador comanda no máximo 3 crias, tantas quanto a Centelha dela; passado o teto, a vítima não se ergue. Ativação: a vítima morre com o PV máximo reduzido pelo Dreno de vida. Duração: permanente. Alcance: o corpo da vítima. Área: um corpo. Dano: nenhum. Resistência: nenhum. Limite de uso: um por vítima. Sem custo",
     "classe": "regra da ficha",
-    "texto": "a alma se ergue como assombração no fim da cena, sob o comando dela, até ela ser destruída; então fica livre",
+    "texto": "a alma se ergue como assombração no fim da cena, sob o comando dela, até ela ser destruída; então fica livre. O criador comanda no máximo 3 crias, tantas quanto a Centelha dela; passado o teto, a vítima não se ergue",
     "campos": [
      {
       "rotulo": "Ativação",
@@ -14116,6 +14116,20 @@
      "classe": "sem regra ainda",
      "categoria": "inato",
      "efeito": "o espelho ou a superfície que reflete vira o olhar contra ele mesmo"
+    },
+    {
+     "nome": "Glândula de hálito",
+     "formas": "todas",
+     "classe": "regra da ficha",
+     "categoria": "substancia",
+     "ativacao": "colhida da carcaça; o basilisco vivo não a usa em luta",
+     "duracao": "até o fim do efeito do veneno",
+     "alcance": "não se aplica",
+     "area": "não se aplica",
+     "efeito": "Hálito de basilisco, o veneno do catálogo. A glândula se colhe da carcaça (Sobrevivência ou Cura contra a Dificuldade da tabela), e o basilisco vivo não a usa. Aplicar os parâmetros de Veneno e doença",
+     "dano": "apenas o pool do veneno",
+     "resistencia": "Vigor + Resistência pelo relógio do veneno",
+     "limiteDeUso": "O corpo guarda 1 dose e produz 1 dose por dia. A carcaça rende o saldo (0 ou 1)"
     }
    ],
    "comoLuta": [
@@ -14343,6 +14357,42 @@
     "nome": "reflexo traidor",
     "descricao": "o espelho ou a superfície que reflete vira o olhar contra ele mesmo",
     "classe": "sem regra ainda"
+   },
+   {
+    "nome": "Glândula de hálito",
+    "descricao": "Hálito de basilisco, o veneno do catálogo. A glândula se colhe da carcaça (Sobrevivência ou Cura contra a Dificuldade da tabela), e o basilisco vivo não a usa. Aplicar os parâmetros de Veneno e doença. Ativação: colhida da carcaça; o basilisco vivo não a usa em luta. Duração: até o fim do efeito do veneno. Alcance: não se aplica. Área: não se aplica. Dano: apenas o pool do veneno. Resistência: Vigor + Resistência pelo relógio do veneno. Limite de uso: O corpo guarda 1 dose e produz 1 dose por dia. A carcaça rende o saldo (0 ou 1)",
+    "classe": "regra da ficha",
+    "texto": "Hálito de basilisco, o veneno do catálogo. A glândula se colhe da carcaça (Sobrevivência ou Cura contra a Dificuldade da tabela), e o basilisco vivo não a usa. Aplicar os parâmetros de Veneno e doença",
+    "campos": [
+     {
+      "rotulo": "Ativação",
+      "valor": "colhida da carcaça; o basilisco vivo não a usa em luta"
+     },
+     {
+      "rotulo": "Duração",
+      "valor": "até o fim do efeito do veneno"
+     },
+     {
+      "rotulo": "Alcance",
+      "valor": "não se aplica"
+     },
+     {
+      "rotulo": "Área",
+      "valor": "não se aplica"
+     },
+     {
+      "rotulo": "Dano",
+      "valor": "apenas o pool do veneno"
+     },
+     {
+      "rotulo": "Resistência",
+      "valor": "Vigor + Resistência pelo relógio do veneno"
+     },
+     {
+      "rotulo": "Limite de uso",
+      "valor": "O corpo guarda 1 dose e produz 1 dose por dia. A carcaça rende o saldo (0 ou 1)"
+     }
+    ]
    }
   ],
   "comoLuta": [
@@ -16544,7 +16594,7 @@
      "regra": "agarrar"
     },
     {
-     "nome": "Imobilizar",
+     "nome": "Chave de Braço",
      "formas": "todas",
      "classe": "livro",
      "tecnica": {
@@ -16807,7 +16857,7 @@
     "regra": "agarrar"
    },
    {
-    "nome": "Imobilizar",
+    "nome": "Chave de Braço",
     "descricao": "Técnica do livro, nível 1",
     "classe": "livro"
    },
@@ -36092,7 +36142,7 @@
      "texto": "o abraço só vem depois que as duas garras acertam o mesmo alvo"
     },
     {
-     "nome": "Imobilizar",
+     "nome": "Chave de Braço",
      "formas": "todas",
      "classe": "livro",
      "tecnica": {
@@ -36377,7 +36427,7 @@
     "regra": "agarrar"
    },
    {
-    "nome": "Imobilizar",
+    "nome": "Chave de Braço",
     "descricao": "Técnica do livro, nível 1",
     "classe": "livro"
    },
@@ -44056,7 +44106,7 @@
     "esquiva": 2,
     "atletismo": 3,
     "furtividade": 0,
-    "integridade": 7,
+    "integridade": 6,
     "prontidao": 3,
     "resistencia": 4,
     "sociabilidade": 2,
@@ -44365,7 +44415,7 @@
    "bloqueio": 2,
    "esquiva": 2,
    "atletismo": 3,
-   "integridade": 7,
+   "integridade": 6,
    "resistencia": 4,
    "sociabilidade": 2,
    "ocultismo": 3
@@ -44391,7 +44441,7 @@
    "energia": 28,
    "defesa": 24,
    "defesaSocial": 22,
-   "defesaMental": 35,
+   "defesaMental": 34,
    "absorcao": {
     "impacto": 18,
     "corte": 9,
@@ -62993,6 +63043,1056 @@
  },
  {
   "edicao": {
+   "id": "elemental-da-agua-grande",
+   "idAntigo": "mon-large-water-elemental",
+   "nome": "Elemental da Água (Grande)",
+   "nomeIngles": "Elemental, Large Water",
+   "categoria": "elemental",
+   "papel": "elite",
+   "ameaca": 4,
+   "centelha": 3,
+   "corpo": {
+    "postura": "de pé, silhueta humanoide de água que escorre e se refaz",
+    "apoio": "bipede",
+    "altura": 3,
+    "largura": 0.75,
+    "profundidade": 0.38,
+    "comprimento": null,
+    "massa": 365.6,
+    "area": 2,
+    "posturaDoTamanho": "de pé, sem o vórtice"
+   },
+   "couraca": 0,
+   "atributos": {
+    "forca": 7,
+    "destreza": 3,
+    "vigor": 7,
+    "percepcao": 2,
+    "inteligencia": 1,
+    "raciocinio": 2,
+    "influencia": 2,
+    "perspicacia": 2,
+    "compostura": 2
+   },
+   "habilidades": {
+    "briga": 5,
+    "bloqueio": 0,
+    "esquiva": 0,
+    "integridade": 2,
+    "prontidao": 1,
+    "sobrevivencia": 1,
+    "resistencia": 0
+   },
+   "habilidadesSec": {
+    "natacao": 3,
+    "musculatura": 1
+   },
+   "especialidades": {},
+   "especialidadesSec": {},
+   "virtudes": {
+    "bravura": 3,
+    "compaixao": 1,
+    "conviccao": 3,
+    "temperanca": 2
+   },
+   "vontade": 8,
+   "aparencia": 5,
+   "deslocamento": {
+    "terra": {
+     "batalha": 2,
+     "arranque": 3,
+     "corrida": 5
+    },
+    "nado": {
+     "batalha": 9
+    }
+   },
+   "equipamento": {
+    "arsenal": [],
+    "armaduras": []
+   },
+   "artes": {},
+   "ataques": [
+    {
+     "nome": "Pancada de água",
+     "parte": "braco-de-agua",
+     "classe": "pesada",
+     "pgr": [
+      3,
+      1,
+      3
+     ],
+     "dado": "2d6",
+     "multiplicadorForca": 1,
+     "tipoDano": "impacto",
+     "nivelPerfuracao": 0,
+     "acerto": 0,
+     "bloqueiaComoArma": null,
+     "justificativa": "Pancada de água do Elemental Pequeno na classe do tamanho: Pesada (Velocidade 7, D-241), 2d6, Força × 1; interpolada, a conferir. Jogada: Força 7 + Briga 5 + 2 × o menor entre Centelha 3 e Briga 5 (6)"
+    }
+   ],
+   "habilidadesEspeciais": [
+    {
+     "nome": "Vórtice",
+     "formas": "todas",
+     "classe": "regra da ficha",
+     "base": {
+      "arte": "agua",
+      "nivel": 2
+     },
+     "categoria": "magia",
+     "ativacao": "uma ação, Velocidade 5, dentro da água ou sobre ela. O efeito sai no Tick do Golpe",
+     "duracao": "até 18 Ticks, ou até ele desfazer com outra ação",
+     "alcance": "o próprio corpo",
+     "area": "quem está a até 1 m dele",
+     "efeito": "vira um redemoinho de água que suga quem está perto; quem é sugado fica Agarrado dentro dele e Confuso enquanto estiver lá, e sai quando o vórtice se desfaz ou quando vence a manobra para se soltar. Enquanto Confuso, declara a ação e rola 1d6. Com 1 a 3, faz o declarado. Com 4 ou 5, o Mestre escolhe ação e alvo. Com 6, perde a ação",
+     "dano": "o da Pancada de água a quem está dentro, a cada 6 Ticks",
+     "resistencia": "esquiva, contra Força + Briga dele; quem passa não é sugado",
+     "limiteDeUso": "Usos grátis: 1 por cena. Cada uso extra custa 1 de Energia"
+    },
+    {
+     "nome": "Encharcar",
+     "formas": "todas",
+     "classe": "regra da ficha",
+     "categoria": "inato",
+     "ativacao": "o toque ou a Pancada de água",
+     "duracao": "instantânea",
+     "alcance": "toque",
+     "area": "um objeto, ou um alvo",
+     "efeito": "encharca tochas, pergaminhos e outros itens sensíveis à água, e apaga fogo pequeno (uma tocha, uma fogueira pequena, ou a condição Em chamas de quem ele toca)",
+     "dano": "nenhum",
+     "resistencia": "nenhum",
+     "limiteDeUso": "nenhum. Sem custo"
+    },
+    {
+     "nome": "Domínio da água",
+     "formas": "todas",
+     "classe": "regra da ficha",
+     "categoria": "inato",
+     "ativacao": "nenhuma; vale enquanto ele está dentro da água",
+     "duracao": "enquanto estiver na água",
+     "alcance": "o próprio corpo",
+     "area": "não se aplica",
+     "efeito": "não se afoga e quase não se deixa arrastar: +3 contra Agarrar, Derrubar e Empurrar, como uma faixa de massa a mais; quem o ataca de dentro da água tira 2 do dano do golpe",
+     "dano": "nenhum",
+     "resistencia": "nenhum",
+     "limiteDeUso": "nenhum. Sem custo"
+    },
+    {
+     "nome": "feito de água pura",
+     "formas": "todas",
+     "classe": "regra da ficha",
+     "categoria": "inato",
+     "ativacao": "contínua",
+     "duracao": "permanente",
+     "alcance": "o próprio corpo",
+     "area": "a criatura",
+     "efeito": "Não se cansa. Ignora veneno e doença. Demais efeitos que peçam teste de corpo usam o teste normal",
+     "dano": "nenhum",
+     "resistencia": "nenhuma",
+     "limiteDeUso": "Contínuo, sem custo"
+    }
+   ],
+   "comoLuta": [
+    {
+     "nome": "onda com vontade",
+     "formas": "todas",
+     "texto": "luta de dentro da água sempre que pode, suga o alvo no vórtice e apaga tochas e fogueiras; em terra é lento e só cumpre a ordem."
+    }
+   ],
+   "sentidos": [
+    {
+     "nome": "visão e audição",
+     "descricao": "as de um humano",
+     "formas": "todas"
+    }
+   ],
+   "fisiologia": {
+    "mente": "simples; obedece a quem o conjurou e, solto, volta ao próprio plano",
+    "tracos": "água limpa na forma de um homem pequeno, que escorre o tempo todo e se refaz; deixa o chão molhado por onde passa",
+    "tipoCorpo": "elemental"
+   },
+   "aptidoes": {
+    "montaria": false,
+    "carga": false,
+    "tracao": false
+   },
+   "comportamento": {
+    "social": "sozinho, ou com quem o conjurou",
+    "atividade": "qualquer hora",
+    "caca": "não caça",
+    "dianteDeGente": "cumpre a ordem de quem o trouxe; não odeia nem ama"
+   },
+   "ecologia": {
+    "terreno": [
+     "aquático"
+    ],
+    "clima": [
+     "extraplanar"
+    ]
+   },
+   "descricao": "Fragmento de um plano de água: rápido no mar e lento em terra, suga quem chega perto num vórtice, encharca o que toca e apaga o fogo.",
+   "lore": [
+    {
+     "titulo": "Onda com vontade",
+     "texto": "Convocado das águas de outro plano, assume forma líquida que nunca para de se mover, mesmo em repouso aparente."
+    },
+    {
+     "titulo": "Frieza sem malícia",
+     "texto": "Não odeia nem ama; apenas cumpre a vontade de quem o trouxe até se libertar do vínculo."
+    }
+   ],
+   "imagens": [],
+   "elementos": {
+    "fraquezas": [],
+    "resistencias": [],
+    "imunidades": []
+   }
+  },
+  "id": "elemental-da-agua-grande",
+  "nome": "Elemental da Água (Grande)",
+  "nomeIngles": "Elemental, Large Water",
+  "categoria": "elemental",
+  "categoriaNome": "Elemental",
+  "tipo": "elite",
+  "conceito": "Elemental Grande",
+  "descricao": "Fragmento de um plano de água: rápido no mar e lento em terra, suga quem chega perto num vórtice, encharca o que toca e apaga o fogo.",
+  "tags": [
+   "elemental",
+   "centelha"
+  ],
+  "ameaca": 4,
+  "centelha": 3,
+  "tamanho": "Grande",
+  "corpo": {
+   "postura": "de pé, silhueta humanoide de água que escorre e se refaz",
+   "apoio": "bipede",
+   "altura": 3,
+   "largura": 0.75,
+   "profundidade": 0.38,
+   "comprimento": null,
+   "massa": 365.6,
+   "area": 2,
+   "posturaDoTamanho": "de pé, sem o vórtice",
+   "medida": "3 m de altura",
+   "peso": "365.6 kg"
+  },
+  "ecologia": {
+   "tipo": "elemental",
+   "terreno": [
+    "aquático"
+   ],
+   "clima": [
+    "extraplanar"
+   ]
+  },
+  "imagens": [],
+  "semImagem": true,
+  "atributos": {
+   "forca": 7,
+   "destreza": 3,
+   "vigor": 7,
+   "percepcao": 2,
+   "inteligencia": 1,
+   "raciocinio": 2,
+   "influencia": 2,
+   "perspicacia": 2,
+   "compostura": 2
+  },
+  "habilidades": {
+   "prontidao": 1,
+   "furtividade": 0,
+   "briga": 5,
+   "bloqueio": 0,
+   "esquiva": 0,
+   "integridade": 2,
+   "sobrevivencia": 1,
+   "resistencia": 0
+  },
+  "habilidadesSec": {
+   "natacao": 3,
+   "musculatura": 1
+  },
+  "vontade": 8,
+  "aparencia": 5,
+  "virtudes": {
+   "bravura": 3,
+   "compaixao": 1,
+   "conviccao": 3,
+   "temperanca": 2,
+   "valor": 3
+  },
+  "combate": {
+   "pv": 58,
+   "energia": 15,
+   "defesa": 6,
+   "defesaSocial": 8,
+   "defesaMental": 16,
+   "absorcao": {
+    "impacto": 10,
+    "corte": 3,
+    "perfuracao": 3
+   },
+   "resistenciaPerfuracao": 0,
+   "iniciativa": "1d6 + 3",
+   "deslocamento": {
+    "batalha": 2,
+    "arranque": 3,
+    "corrida": 5
+   },
+   "ataques": [
+    {
+     "nome": "Pancada de água",
+     "pool": "6d6 +6",
+     "dano": "2d6 +10 (I)",
+     "perfArma": null,
+     "speed": 7,
+     "classe": "pesada",
+     "forcaInvestida": 7
+    }
+   ]
+  },
+  "justificativaDosAtaques": {
+   "Pancada de água": "Pancada de água do Elemental Pequeno na classe do tamanho: Pesada (Velocidade 7, D-241), 2d6, Força × 1; interpolada, a conferir. Jogada: Força 7 + Briga 5 + 2 × o menor entre Centelha 3 e Briga 5 (6)"
+  },
+  "habilidadesEspeciais": [
+   {
+    "nome": "Vórtice",
+    "descricao": "vira um redemoinho de água que suga quem está perto; quem é sugado fica Agarrado dentro dele e Confuso enquanto estiver lá, e sai quando o vórtice se desfaz ou quando vence a manobra para se soltar. Enquanto Confuso, declara a ação e rola 1d6. Com 1 a 3, faz o declarado. Com 4 ou 5, o Mestre escolhe ação e alvo. Com 6, perde a ação. Ativação: uma ação, Velocidade 5, dentro da água ou sobre ela. O efeito sai no Tick do Golpe. Duração: até 18 Ticks, ou até ele desfazer com outra ação. Alcance: o próprio corpo. Área: quem está a até 1 m dele. Dano: o da Pancada de água a quem está dentro, a cada 6 Ticks. Resistência: esquiva, contra Força + Briga dele; quem passa não é sugado. Limite de uso: Usos grátis: 1 por cena. Cada uso extra custa 1 de Energia",
+    "classe": "regra da ficha",
+    "base": {
+     "arte": "agua",
+     "nivel": 2
+    },
+    "texto": "vira um redemoinho de água que suga quem está perto; quem é sugado fica Agarrado dentro dele e Confuso enquanto estiver lá, e sai quando o vórtice se desfaz ou quando vence a manobra para se soltar. Enquanto Confuso, declara a ação e rola 1d6. Com 1 a 3, faz o declarado. Com 4 ou 5, o Mestre escolhe ação e alvo. Com 6, perde a ação",
+    "campos": [
+     {
+      "rotulo": "Ativação",
+      "valor": "uma ação, Velocidade 5, dentro da água ou sobre ela. O efeito sai no Tick do Golpe"
+     },
+     {
+      "rotulo": "Duração",
+      "valor": "até 18 Ticks, ou até ele desfazer com outra ação"
+     },
+     {
+      "rotulo": "Alcance",
+      "valor": "o próprio corpo"
+     },
+     {
+      "rotulo": "Área",
+      "valor": "quem está a até 1 m dele"
+     },
+     {
+      "rotulo": "Dano",
+      "valor": "o da Pancada de água a quem está dentro, a cada 6 Ticks"
+     },
+     {
+      "rotulo": "Resistência",
+      "valor": "esquiva, contra Força + Briga dele; quem passa não é sugado"
+     },
+     {
+      "rotulo": "Limite de uso",
+      "valor": "Usos grátis: 1 por cena. Cada uso extra custa 1 de Energia"
+     }
+    ]
+   },
+   {
+    "nome": "Encharcar",
+    "descricao": "encharca tochas, pergaminhos e outros itens sensíveis à água, e apaga fogo pequeno (uma tocha, uma fogueira pequena, ou a condição Em chamas de quem ele toca). Ativação: o toque ou a Pancada de água. Duração: instantânea. Alcance: toque. Área: um objeto, ou um alvo. Dano: nenhum. Resistência: nenhum. Limite de uso: nenhum. Sem custo",
+    "classe": "regra da ficha",
+    "texto": "encharca tochas, pergaminhos e outros itens sensíveis à água, e apaga fogo pequeno (uma tocha, uma fogueira pequena, ou a condição Em chamas de quem ele toca)",
+    "campos": [
+     {
+      "rotulo": "Ativação",
+      "valor": "o toque ou a Pancada de água"
+     },
+     {
+      "rotulo": "Duração",
+      "valor": "instantânea"
+     },
+     {
+      "rotulo": "Alcance",
+      "valor": "toque"
+     },
+     {
+      "rotulo": "Área",
+      "valor": "um objeto, ou um alvo"
+     },
+     {
+      "rotulo": "Dano",
+      "valor": "nenhum"
+     },
+     {
+      "rotulo": "Resistência",
+      "valor": "nenhum"
+     },
+     {
+      "rotulo": "Limite de uso",
+      "valor": "nenhum. Sem custo"
+     }
+    ]
+   },
+   {
+    "nome": "Domínio da água",
+    "descricao": "não se afoga e quase não se deixa arrastar: +3 contra Agarrar, Derrubar e Empurrar, como uma faixa de massa a mais; quem o ataca de dentro da água tira 2 do dano do golpe. Ativação: nenhuma; vale enquanto ele está dentro da água. Duração: enquanto estiver na água. Alcance: o próprio corpo. Área: não se aplica. Dano: nenhum. Resistência: nenhum. Limite de uso: nenhum. Sem custo",
+    "classe": "regra da ficha",
+    "texto": "não se afoga e quase não se deixa arrastar: +3 contra Agarrar, Derrubar e Empurrar, como uma faixa de massa a mais; quem o ataca de dentro da água tira 2 do dano do golpe",
+    "campos": [
+     {
+      "rotulo": "Ativação",
+      "valor": "nenhuma; vale enquanto ele está dentro da água"
+     },
+     {
+      "rotulo": "Duração",
+      "valor": "enquanto estiver na água"
+     },
+     {
+      "rotulo": "Alcance",
+      "valor": "o próprio corpo"
+     },
+     {
+      "rotulo": "Área",
+      "valor": "não se aplica"
+     },
+     {
+      "rotulo": "Dano",
+      "valor": "nenhum"
+     },
+     {
+      "rotulo": "Resistência",
+      "valor": "nenhum"
+     },
+     {
+      "rotulo": "Limite de uso",
+      "valor": "nenhum. Sem custo"
+     }
+    ]
+   },
+   {
+    "nome": "feito de água pura",
+    "descricao": "Não se cansa. Ignora veneno e doença. Demais efeitos que peçam teste de corpo usam o teste normal. Ativação: contínua. Duração: permanente. Alcance: o próprio corpo. Área: a criatura. Dano: nenhum. Resistência: nenhuma. Limite de uso: Contínuo, sem custo",
+    "classe": "regra da ficha",
+    "texto": "Não se cansa. Ignora veneno e doença. Demais efeitos que peçam teste de corpo usam o teste normal",
+    "campos": [
+     {
+      "rotulo": "Ativação",
+      "valor": "contínua"
+     },
+     {
+      "rotulo": "Duração",
+      "valor": "permanente"
+     },
+     {
+      "rotulo": "Alcance",
+      "valor": "o próprio corpo"
+     },
+     {
+      "rotulo": "Área",
+      "valor": "a criatura"
+     },
+     {
+      "rotulo": "Dano",
+      "valor": "nenhum"
+     },
+     {
+      "rotulo": "Resistência",
+      "valor": "nenhuma"
+     },
+     {
+      "rotulo": "Limite de uso",
+      "valor": "Contínuo, sem custo"
+     }
+    ]
+   }
+  ],
+  "comoLuta": [
+   {
+    "nome": "onda com vontade",
+    "texto": "luta de dentro da água sempre que pode, suga o alvo no vórtice e apaga tochas e fogueiras; em terra é lento e só cumpre a ordem."
+   }
+  ],
+  "sentidos": [
+   {
+    "nome": "visão e audição",
+    "descricao": "as de um humano"
+   }
+  ],
+  "segundoTamanho": null,
+  "formas": [],
+  "poderes": [],
+  "locomocao": {
+   "terra": 2,
+   "natacao": 9
+  },
+  "tecnicas": [],
+  "artes": [],
+  "lore": [
+   {
+    "titulo": "Onda com vontade",
+    "texto": "Convocado das águas de outro plano, assume forma líquida que nunca para de se mover, mesmo em repouso aparente."
+   },
+   {
+    "titulo": "Frieza sem malícia",
+    "texto": "Não odeia nem ama; apenas cumpre a vontade de quem o trouxe até se libertar do vínculo."
+   }
+  ]
+ },
+ {
+  "edicao": {
+   "id": "elemental-da-agua-medio",
+   "idAntigo": "mon-medium-water-elemental",
+   "nome": "Elemental da Água (Médio)",
+   "nomeIngles": "Elemental, Medium Water",
+   "categoria": "elemental",
+   "papel": "soldado",
+   "ameaca": 3,
+   "centelha": 2,
+   "corpo": {
+    "postura": "de pé, silhueta humanoide de água que escorre e se refaz",
+    "apoio": "bipede",
+    "altura": 1.9,
+    "largura": 0.47,
+    "profundidade": 0.24,
+    "comprimento": null,
+    "massa": 92.5,
+    "area": 0.8,
+    "posturaDoTamanho": "de pé, sem o vórtice",
+    "segundoTamanho": {
+     "area": 2.25,
+     "posturaDoTamanho": "com o vórtice ativo"
+    }
+   },
+   "couraca": 0,
+   "atributos": {
+    "forca": 4,
+    "destreza": 3,
+    "vigor": 5,
+    "percepcao": 2,
+    "inteligencia": 1,
+    "raciocinio": 2,
+    "influencia": 2,
+    "perspicacia": 2,
+    "compostura": 2
+   },
+   "habilidades": {
+    "briga": 4,
+    "bloqueio": 0,
+    "esquiva": 0,
+    "integridade": 2,
+    "prontidao": 1,
+    "sobrevivencia": 1,
+    "resistencia": 0
+   },
+   "habilidadesSec": {
+    "natacao": 3,
+    "musculatura": 1
+   },
+   "especialidades": {},
+   "especialidadesSec": {},
+   "virtudes": {
+    "bravura": 3,
+    "compaixao": 1,
+    "conviccao": 3,
+    "temperanca": 2
+   },
+   "vontade": 7,
+   "aparencia": 5,
+   "deslocamento": {
+    "terra": {
+     "batalha": 2,
+     "arranque": 3,
+     "corrida": 5
+    },
+    "nado": {
+     "batalha": 9
+    }
+   },
+   "equipamento": {
+    "arsenal": [],
+    "armaduras": []
+   },
+   "artes": {},
+   "ataques": [
+    {
+     "nome": "Pancada de água",
+     "parte": "braco-de-agua",
+     "classe": "media",
+     "pgr": [
+      2,
+      1,
+      3
+     ],
+     "dado": "1d6",
+     "multiplicadorForca": 1,
+     "tipoDano": "impacto",
+     "nivelPerfuracao": 0,
+     "acerto": 0,
+     "bloqueiaComoArma": null,
+     "justificativa": "Pancada de água do Elemental Pequeno na classe do tamanho: Média (Velocidade 6), 1d6, Força × 1; interpolada, a conferir. Jogada: Força 4 + Briga 4 + 2 × o menor entre Centelha 2 e Briga 4 (4)"
+    }
+   ],
+   "habilidadesEspeciais": [
+    {
+     "nome": "Posturas de combate",
+     "formas": "todas",
+     "classe": "regra da ficha",
+     "categoria": "inato",
+     "ativacao": "contínua",
+     "duracao": "permanente",
+     "alcance": "o próprio corpo",
+     "area": "a criatura",
+     "efeito": "Médio: de pé, sem o vórtice. Grande: com o vórtice ativo. Vale o Tamanho da postura atual. Cada troca entre essas posturas custa 1 Tick e vale até ser desfeita. A postura ativa não dispensa a ativação, a duração e os usos do poder correspondente",
+     "dano": "nenhum",
+     "resistencia": "nenhuma",
+     "limiteDeUso": "contínuo, sem custo"
+    },
+    {
+     "nome": "Vórtice",
+     "formas": "todas",
+     "classe": "regra da ficha",
+     "base": {
+      "arte": "agua",
+      "nivel": 2
+     },
+     "categoria": "magia",
+     "ativacao": "uma ação, Velocidade 5, dentro da água ou sobre ela. O efeito sai no Tick do Golpe",
+     "duracao": "até 18 Ticks, ou até ele desfazer com outra ação",
+     "alcance": "o próprio corpo",
+     "area": "quem está a até 1 m dele",
+     "efeito": "vira um redemoinho de água que suga quem está perto; quem é sugado fica Agarrado dentro dele e Confuso enquanto estiver lá, e sai quando o vórtice se desfaz ou quando vence a manobra para se soltar. Enquanto Confuso, declara a ação e rola 1d6. Com 1 a 3, faz o declarado. Com 4 ou 5, o Mestre escolhe ação e alvo. Com 6, perde a ação",
+     "dano": "o da Pancada de água a quem está dentro, a cada 6 Ticks",
+     "resistencia": "esquiva, contra Força + Briga dele; quem passa não é sugado",
+     "limiteDeUso": "Usos grátis: 1 por cena. Cada uso extra custa 1 de Energia"
+    },
+    {
+     "nome": "Encharcar",
+     "formas": "todas",
+     "classe": "regra da ficha",
+     "categoria": "inato",
+     "ativacao": "o toque ou a Pancada de água",
+     "duracao": "instantânea",
+     "alcance": "toque",
+     "area": "um objeto, ou um alvo",
+     "efeito": "encharca tochas, pergaminhos e outros itens sensíveis à água, e apaga fogo pequeno (uma tocha, uma fogueira pequena, ou a condição Em chamas de quem ele toca)",
+     "dano": "nenhum",
+     "resistencia": "nenhum",
+     "limiteDeUso": "nenhum. Sem custo"
+    },
+    {
+     "nome": "Domínio da água",
+     "formas": "todas",
+     "classe": "regra da ficha",
+     "categoria": "inato",
+     "ativacao": "nenhuma; vale enquanto ele está dentro da água",
+     "duracao": "enquanto estiver na água",
+     "alcance": "o próprio corpo",
+     "area": "não se aplica",
+     "efeito": "não se afoga e quase não se deixa arrastar: +3 contra Agarrar, Derrubar e Empurrar, como uma faixa de massa a mais; quem o ataca de dentro da água tira 2 do dano do golpe",
+     "dano": "nenhum",
+     "resistencia": "nenhum",
+     "limiteDeUso": "nenhum. Sem custo"
+    },
+    {
+     "nome": "feito de água pura",
+     "formas": "todas",
+     "classe": "regra da ficha",
+     "categoria": "inato",
+     "ativacao": "contínua",
+     "duracao": "permanente",
+     "alcance": "o próprio corpo",
+     "area": "a criatura",
+     "efeito": "Não se cansa. Ignora veneno e doença. Demais efeitos que peçam teste de corpo usam o teste normal",
+     "dano": "nenhum",
+     "resistencia": "nenhuma",
+     "limiteDeUso": "Contínuo, sem custo"
+    }
+   ],
+   "comoLuta": [
+    {
+     "nome": "onda com vontade",
+     "formas": "todas",
+     "texto": "luta de dentro da água sempre que pode, suga o alvo no vórtice e apaga tochas e fogueiras; em terra é lento e só cumpre a ordem."
+    }
+   ],
+   "sentidos": [
+    {
+     "nome": "visão e audição",
+     "descricao": "as de um humano",
+     "formas": "todas"
+    }
+   ],
+   "fisiologia": {
+    "mente": "simples; obedece a quem o conjurou e, solto, volta ao próprio plano",
+    "tracos": "água limpa na forma de um homem pequeno, que escorre o tempo todo e se refaz; deixa o chão molhado por onde passa",
+    "tipoCorpo": "elemental"
+   },
+   "aptidoes": {
+    "montaria": false,
+    "carga": false,
+    "tracao": false
+   },
+   "comportamento": {
+    "social": "sozinho, ou com quem o conjurou",
+    "atividade": "qualquer hora",
+    "caca": "não caça",
+    "dianteDeGente": "cumpre a ordem de quem o trouxe; não odeia nem ama"
+   },
+   "ecologia": {
+    "terreno": [
+     "aquático"
+    ],
+    "clima": [
+     "extraplanar"
+    ]
+   },
+   "descricao": "Fragmento de um plano de água: rápido no mar e lento em terra, suga quem chega perto num vórtice, encharca o que toca e apaga o fogo.",
+   "lore": [
+    {
+     "titulo": "Onda com vontade",
+     "texto": "Convocado das águas de outro plano, assume forma líquida que nunca para de se mover, mesmo em repouso aparente."
+    },
+    {
+     "titulo": "Frieza sem malícia",
+     "texto": "Não odeia nem ama; apenas cumpre a vontade de quem o trouxe até se libertar do vínculo."
+    }
+   ],
+   "imagens": [],
+   "elementos": {
+    "fraquezas": [],
+    "resistencias": [],
+    "imunidades": []
+   }
+  },
+  "id": "elemental-da-agua-medio",
+  "nome": "Elemental da Água (Médio)",
+  "nomeIngles": "Elemental, Medium Water",
+  "categoria": "elemental",
+  "categoriaNome": "Elemental",
+  "tipo": "soldado",
+  "conceito": "Elemental Médio",
+  "descricao": "Fragmento de um plano de água: rápido no mar e lento em terra, suga quem chega perto num vórtice, encharca o que toca e apaga o fogo.",
+  "tags": [
+   "elemental",
+   "centelha"
+  ],
+  "ameaca": 3,
+  "centelha": 2,
+  "tamanho": "Médio",
+  "corpo": {
+   "postura": "de pé, silhueta humanoide de água que escorre e se refaz",
+   "apoio": "bipede",
+   "altura": 1.9,
+   "largura": 0.47,
+   "profundidade": 0.24,
+   "comprimento": null,
+   "massa": 92.5,
+   "area": 0.8,
+   "posturaDoTamanho": "de pé, sem o vórtice",
+   "segundoTamanho": {
+    "area": 2.25,
+    "posturaDoTamanho": "com o vórtice ativo"
+   },
+   "medida": "1.9 m de altura",
+   "peso": "92.5 kg"
+  },
+  "ecologia": {
+   "tipo": "elemental",
+   "terreno": [
+    "aquático"
+   ],
+   "clima": [
+    "extraplanar"
+   ]
+  },
+  "imagens": [],
+  "semImagem": true,
+  "atributos": {
+   "forca": 4,
+   "destreza": 3,
+   "vigor": 5,
+   "percepcao": 2,
+   "inteligencia": 1,
+   "raciocinio": 2,
+   "influencia": 2,
+   "perspicacia": 2,
+   "compostura": 2
+  },
+  "habilidades": {
+   "prontidao": 1,
+   "furtividade": 0,
+   "briga": 4,
+   "bloqueio": 0,
+   "esquiva": 0,
+   "integridade": 2,
+   "sobrevivencia": 1,
+   "resistencia": 0
+  },
+  "habilidadesSec": {
+   "natacao": 3,
+   "musculatura": 1
+  },
+  "vontade": 7,
+  "aparencia": 5,
+  "virtudes": {
+   "bravura": 3,
+   "compaixao": 1,
+   "conviccao": 3,
+   "temperanca": 2,
+   "valor": 3
+  },
+  "combate": {
+   "pv": 40,
+   "energia": 12,
+   "defesa": 6,
+   "defesaSocial": 8,
+   "defesaMental": 15,
+   "absorcao": {
+    "impacto": 7,
+    "corte": 2,
+    "perfuracao": 2
+   },
+   "resistenciaPerfuracao": 0,
+   "iniciativa": "1d6 + 3",
+   "deslocamento": {
+    "batalha": 2,
+    "arranque": 3,
+    "corrida": 5
+   },
+   "ataques": [
+    {
+     "nome": "Pancada de água",
+     "pool": "4d6 +4",
+     "dano": "1d6 +6 (I)",
+     "perfArma": null,
+     "speed": 6,
+     "classe": "media",
+     "forcaInvestida": 4
+    }
+   ]
+  },
+  "justificativaDosAtaques": {
+   "Pancada de água": "Pancada de água do Elemental Pequeno na classe do tamanho: Média (Velocidade 6), 1d6, Força × 1; interpolada, a conferir. Jogada: Força 4 + Briga 4 + 2 × o menor entre Centelha 2 e Briga 4 (4)"
+  },
+  "habilidadesEspeciais": [
+   {
+    "nome": "Posturas de combate",
+    "descricao": "Médio: de pé, sem o vórtice. Grande: com o vórtice ativo. Vale o Tamanho da postura atual. Cada troca entre essas posturas custa 1 Tick e vale até ser desfeita. A postura ativa não dispensa a ativação, a duração e os usos do poder correspondente. Ativação: contínua. Duração: permanente. Alcance: o próprio corpo. Área: a criatura. Dano: nenhum. Resistência: nenhuma. Limite de uso: contínuo, sem custo",
+    "classe": "regra da ficha",
+    "texto": "Médio: de pé, sem o vórtice. Grande: com o vórtice ativo. Vale o Tamanho da postura atual. Cada troca entre essas posturas custa 1 Tick e vale até ser desfeita. A postura ativa não dispensa a ativação, a duração e os usos do poder correspondente",
+    "campos": [
+     {
+      "rotulo": "Ativação",
+      "valor": "contínua"
+     },
+     {
+      "rotulo": "Duração",
+      "valor": "permanente"
+     },
+     {
+      "rotulo": "Alcance",
+      "valor": "o próprio corpo"
+     },
+     {
+      "rotulo": "Área",
+      "valor": "a criatura"
+     },
+     {
+      "rotulo": "Dano",
+      "valor": "nenhum"
+     },
+     {
+      "rotulo": "Resistência",
+      "valor": "nenhuma"
+     },
+     {
+      "rotulo": "Limite de uso",
+      "valor": "contínuo, sem custo"
+     }
+    ]
+   },
+   {
+    "nome": "Vórtice",
+    "descricao": "vira um redemoinho de água que suga quem está perto; quem é sugado fica Agarrado dentro dele e Confuso enquanto estiver lá, e sai quando o vórtice se desfaz ou quando vence a manobra para se soltar. Enquanto Confuso, declara a ação e rola 1d6. Com 1 a 3, faz o declarado. Com 4 ou 5, o Mestre escolhe ação e alvo. Com 6, perde a ação. Ativação: uma ação, Velocidade 5, dentro da água ou sobre ela. O efeito sai no Tick do Golpe. Duração: até 18 Ticks, ou até ele desfazer com outra ação. Alcance: o próprio corpo. Área: quem está a até 1 m dele. Dano: o da Pancada de água a quem está dentro, a cada 6 Ticks. Resistência: esquiva, contra Força + Briga dele; quem passa não é sugado. Limite de uso: Usos grátis: 1 por cena. Cada uso extra custa 1 de Energia",
+    "classe": "regra da ficha",
+    "base": {
+     "arte": "agua",
+     "nivel": 2
+    },
+    "texto": "vira um redemoinho de água que suga quem está perto; quem é sugado fica Agarrado dentro dele e Confuso enquanto estiver lá, e sai quando o vórtice se desfaz ou quando vence a manobra para se soltar. Enquanto Confuso, declara a ação e rola 1d6. Com 1 a 3, faz o declarado. Com 4 ou 5, o Mestre escolhe ação e alvo. Com 6, perde a ação",
+    "campos": [
+     {
+      "rotulo": "Ativação",
+      "valor": "uma ação, Velocidade 5, dentro da água ou sobre ela. O efeito sai no Tick do Golpe"
+     },
+     {
+      "rotulo": "Duração",
+      "valor": "até 18 Ticks, ou até ele desfazer com outra ação"
+     },
+     {
+      "rotulo": "Alcance",
+      "valor": "o próprio corpo"
+     },
+     {
+      "rotulo": "Área",
+      "valor": "quem está a até 1 m dele"
+     },
+     {
+      "rotulo": "Dano",
+      "valor": "o da Pancada de água a quem está dentro, a cada 6 Ticks"
+     },
+     {
+      "rotulo": "Resistência",
+      "valor": "esquiva, contra Força + Briga dele; quem passa não é sugado"
+     },
+     {
+      "rotulo": "Limite de uso",
+      "valor": "Usos grátis: 1 por cena. Cada uso extra custa 1 de Energia"
+     }
+    ]
+   },
+   {
+    "nome": "Encharcar",
+    "descricao": "encharca tochas, pergaminhos e outros itens sensíveis à água, e apaga fogo pequeno (uma tocha, uma fogueira pequena, ou a condição Em chamas de quem ele toca). Ativação: o toque ou a Pancada de água. Duração: instantânea. Alcance: toque. Área: um objeto, ou um alvo. Dano: nenhum. Resistência: nenhum. Limite de uso: nenhum. Sem custo",
+    "classe": "regra da ficha",
+    "texto": "encharca tochas, pergaminhos e outros itens sensíveis à água, e apaga fogo pequeno (uma tocha, uma fogueira pequena, ou a condição Em chamas de quem ele toca)",
+    "campos": [
+     {
+      "rotulo": "Ativação",
+      "valor": "o toque ou a Pancada de água"
+     },
+     {
+      "rotulo": "Duração",
+      "valor": "instantânea"
+     },
+     {
+      "rotulo": "Alcance",
+      "valor": "toque"
+     },
+     {
+      "rotulo": "Área",
+      "valor": "um objeto, ou um alvo"
+     },
+     {
+      "rotulo": "Dano",
+      "valor": "nenhum"
+     },
+     {
+      "rotulo": "Resistência",
+      "valor": "nenhum"
+     },
+     {
+      "rotulo": "Limite de uso",
+      "valor": "nenhum. Sem custo"
+     }
+    ]
+   },
+   {
+    "nome": "Domínio da água",
+    "descricao": "não se afoga e quase não se deixa arrastar: +3 contra Agarrar, Derrubar e Empurrar, como uma faixa de massa a mais; quem o ataca de dentro da água tira 2 do dano do golpe. Ativação: nenhuma; vale enquanto ele está dentro da água. Duração: enquanto estiver na água. Alcance: o próprio corpo. Área: não se aplica. Dano: nenhum. Resistência: nenhum. Limite de uso: nenhum. Sem custo",
+    "classe": "regra da ficha",
+    "texto": "não se afoga e quase não se deixa arrastar: +3 contra Agarrar, Derrubar e Empurrar, como uma faixa de massa a mais; quem o ataca de dentro da água tira 2 do dano do golpe",
+    "campos": [
+     {
+      "rotulo": "Ativação",
+      "valor": "nenhuma; vale enquanto ele está dentro da água"
+     },
+     {
+      "rotulo": "Duração",
+      "valor": "enquanto estiver na água"
+     },
+     {
+      "rotulo": "Alcance",
+      "valor": "o próprio corpo"
+     },
+     {
+      "rotulo": "Área",
+      "valor": "não se aplica"
+     },
+     {
+      "rotulo": "Dano",
+      "valor": "nenhum"
+     },
+     {
+      "rotulo": "Resistência",
+      "valor": "nenhum"
+     },
+     {
+      "rotulo": "Limite de uso",
+      "valor": "nenhum. Sem custo"
+     }
+    ]
+   },
+   {
+    "nome": "feito de água pura",
+    "descricao": "Não se cansa. Ignora veneno e doença. Demais efeitos que peçam teste de corpo usam o teste normal. Ativação: contínua. Duração: permanente. Alcance: o próprio corpo. Área: a criatura. Dano: nenhum. Resistência: nenhuma. Limite de uso: Contínuo, sem custo",
+    "classe": "regra da ficha",
+    "texto": "Não se cansa. Ignora veneno e doença. Demais efeitos que peçam teste de corpo usam o teste normal",
+    "campos": [
+     {
+      "rotulo": "Ativação",
+      "valor": "contínua"
+     },
+     {
+      "rotulo": "Duração",
+      "valor": "permanente"
+     },
+     {
+      "rotulo": "Alcance",
+      "valor": "o próprio corpo"
+     },
+     {
+      "rotulo": "Área",
+      "valor": "a criatura"
+     },
+     {
+      "rotulo": "Dano",
+      "valor": "nenhum"
+     },
+     {
+      "rotulo": "Resistência",
+      "valor": "nenhuma"
+     },
+     {
+      "rotulo": "Limite de uso",
+      "valor": "Contínuo, sem custo"
+     }
+    ]
+   }
+  ],
+  "comoLuta": [
+   {
+    "nome": "onda com vontade",
+    "texto": "luta de dentro da água sempre que pode, suga o alvo no vórtice e apaga tochas e fogueiras; em terra é lento e só cumpre a ordem."
+   }
+  ],
+  "sentidos": [
+   {
+    "nome": "visão e audição",
+    "descricao": "as de um humano"
+   }
+  ],
+  "segundoTamanho": "Grande",
+  "formas": [],
+  "poderes": [],
+  "locomocao": {
+   "terra": 2,
+   "natacao": 9
+  },
+  "tecnicas": [],
+  "artes": [],
+  "lore": [
+   {
+    "titulo": "Onda com vontade",
+    "texto": "Convocado das águas de outro plano, assume forma líquida que nunca para de se mover, mesmo em repouso aparente."
+   },
+   {
+    "titulo": "Frieza sem malícia",
+    "texto": "Não odeia nem ama; apenas cumpre a vontade de quem o trouxe até se libertar do vínculo."
+   }
+  ]
+ },
+ {
+  "edicao": {
    "id": "elemental-da-agua-pequeno",
    "idAntigo": "mon-small-water-elemental",
    "nome": "Elemental da Água (Pequeno)",
@@ -63612,9 +64712,9 @@
    "aparencia": 5,
    "deslocamento": {
     "terra": {
-     "batalha": 3,
-     "arranque": 5,
-     "corrida": 7
+     "batalha": 2,
+     "arranque": 3,
+     "corrida": 5
     },
     "escavacao": {
      "batalha": 2
@@ -63679,7 +64779,7 @@
      "limiteDeUso": "um por golpe. Sem custo"
     },
     {
-     "nome": "Pele de Pedra",
+     "nome": "Casca Grossa",
      "formas": "todas",
      "classe": "livro",
      "tecnica": {
@@ -63881,9 +64981,9 @@
    ],
    "iniciativa": "1d6 + 3",
    "deslocamento": {
-    "batalha": 3,
-    "arranque": 5,
-    "corrida": 7
+    "batalha": 2,
+    "arranque": 3,
+    "corrida": 5
    },
    "ataques": [
     {
@@ -63978,7 +65078,7 @@
     ]
    },
    {
-    "nome": "Pele de Pedra",
+    "nome": "Casca Grossa",
     "descricao": "Técnica do livro, nível 3",
     "classe": "livro"
    },
@@ -64035,7 +65135,7 @@
   "formas": [],
   "poderes": [],
   "locomocao": {
-   "terra": 3,
+   "terra": 2,
    "escavacao": 2
   },
   "tecnicas": [
@@ -64058,6 +65158,497 @@
    {
     "titulo": "No mundo de Centelha",
     "texto": "Raramente visto fora de rituais antigos ou minas profundas do White Wall, um elemental da terra desperto é tomado pelo povo comum como sinal de que a montanha acordou zangada, mais um argumento das igrejas supressoras contra quem ainda ousa invocar tais forças."
+   }
+  ]
+ },
+ {
+  "edicao": {
+   "id": "elemental-da-terra-medio",
+   "idAntigo": "mon-medium-earth-elemental",
+   "nome": "Elemental da Terra (Médio)",
+   "nomeIngles": "Elemental, Medium Earth",
+   "categoria": "elemental",
+   "papel": "soldado",
+   "ameaca": 3,
+   "centelha": 2,
+   "corpo": {
+    "postura": "de pé, atarracado",
+    "apoio": "bipede",
+    "altura": 1.9,
+    "largura": 0.6,
+    "profundidade": 0.24,
+    "comprimento": null,
+    "massa": 312.3,
+    "area": 1,
+    "posturaDoTamanho": "de frente"
+   },
+   "couraca": 9,
+   "perfilCouraca": "rigida",
+   "atributos": {
+    "forca": 8,
+    "destreza": 2,
+    "vigor": 7,
+    "percepcao": 2,
+    "inteligencia": 1,
+    "raciocinio": 2,
+    "influencia": 2,
+    "perspicacia": 2,
+    "compostura": 2
+   },
+   "habilidades": {
+    "briga": 4,
+    "bloqueio": 2,
+    "esquiva": 0,
+    "furtividade": 2,
+    "integridade": 2,
+    "prontidao": 1,
+    "sobrevivencia": 1,
+    "resistencia": 0
+   },
+   "habilidadesSec": {
+    "musculatura": 3
+   },
+   "especialidades": {
+    "prontidao": [
+     {
+      "foco": "sentir tremores pela pedra",
+      "valor": 2,
+      "origem": "natural"
+     }
+    ],
+    "furtividade": [
+     {
+      "foco": "parado como rocha",
+      "valor": 1,
+      "origem": "livro"
+     }
+    ]
+   },
+   "especialidadesSec": {},
+   "virtudes": {
+    "bravura": 3,
+    "compaixao": 1,
+    "conviccao": 3,
+    "temperanca": 3
+   },
+   "vontade": 7,
+   "aparencia": 5,
+   "deslocamento": {
+    "terra": {
+     "batalha": 2,
+     "arranque": 3,
+     "corrida": 5
+    },
+    "escavacao": {
+     "batalha": 2
+    }
+   },
+   "equipamento": {
+    "arsenal": [],
+    "armaduras": []
+   },
+   "artes": {},
+   "ataques": [
+    {
+     "nome": "Pancada de pedra",
+     "parte": "braco-de-pedra",
+     "classe": "media",
+     "pgr": [
+      2,
+      1,
+      3
+     ],
+     "dado": "1d6",
+     "multiplicadorForca": 1,
+     "tipoDano": "impacto",
+     "nivelPerfuracao": 0,
+     "acerto": 0,
+     "bloqueiaComoArma": 1,
+     "justificativa": "Pancada de pedra do Elemental Pequeno na classe do tamanho: Média (Velocidade 6), 1d6, Força × 1; interpolada, a conferir. Jogada: Força 8 + Briga 4 + 2 × o menor entre Centelha 2 e Briga 4 (4)"
+    }
+   ],
+   "habilidadesEspeciais": [
+    {
+     "nome": "Deslizar na pedra",
+     "formas": "todas",
+     "classe": "regra da ficha",
+     "base": {
+      "arte": "terra",
+      "nivel": 2
+     },
+     "categoria": "inato",
+     "ativacao": "parte do movimento dele",
+     "duracao": "enquanto se move",
+     "alcance": "o próprio corpo",
+     "area": "não se aplica",
+     "efeito": "cava pela terra e atravessa a rocha como se fosse água, à velocidade da Escavação, sem abrir túnel nem deixar rastro; dentro da pedra, quem está fora não o vê nem o ataca",
+     "dano": "nenhum",
+     "resistencia": "nenhum",
+     "limiteDeUso": "à vontade. Sem custo"
+    },
+    {
+     "nome": "Domínio da terra",
+     "formas": "todas",
+     "classe": "regra da ficha",
+     "categoria": "inato",
+     "ativacao": "nenhuma; vale enquanto ele toca o chão",
+     "duracao": "enquanto tocar o chão",
+     "alcance": "o próprio corpo",
+     "area": "não se aplica",
+     "efeito": "+3 para Derrubar e Empurrar quem também toca o chão, e +3 contra ser derrubado ou empurrado, como uma faixa de massa a mais. Contra quem voa ou nada, nada disso vale",
+     "dano": "nenhum",
+     "resistencia": "nenhum",
+     "limiteDeUso": "nenhum. Sem custo"
+    },
+    {
+     "nome": "feito de pedra viva",
+     "formas": "todas",
+     "classe": "regra da ficha",
+     "categoria": "inato",
+     "ativacao": "contínua",
+     "duracao": "permanente",
+     "alcance": "o próprio corpo",
+     "area": "a criatura",
+     "efeito": "Não se cansa. Ignora veneno e doença. Demais efeitos que peçam teste de corpo usam o teste normal",
+     "dano": "nenhum",
+     "resistencia": "nenhuma",
+     "limiteDeUso": "Contínuo, sem custo"
+    }
+   ],
+   "comoLuta": [
+    {
+     "nome": "paciência de montanha",
+     "formas": "todas",
+     "texto": "espera imóvel como rocha, ou dentro da pedra, até o alvo chegar perto; sai do chão ao lado dele, derruba quem pisa a terra e bate com o braço de pedra."
+    }
+   ],
+   "sentidos": [
+    {
+     "nome": "tremor",
+     "descricao": "percebe o movimento pela terra e pela pedra em volta, a até 18 m, mesmo sem enxergar",
+     "formas": "todas"
+    },
+    {
+     "nome": "visão e audição",
+     "descricao": "as de um humano",
+     "formas": "todas"
+    }
+   ],
+   "fisiologia": {
+    "camuflagem": "parado, passa por um monte de pedras; dentro da rocha, não se vê",
+    "mente": "simples; obedece a quem o conjurou e, solto, volta ao próprio plano",
+    "tracos": "pedra cinzenta e rachada na forma de um homem baixo e largo, com terra e cascalho caindo das juntas",
+    "tipoCorpo": "elemental"
+   },
+   "aptidoes": {
+    "montaria": false,
+    "carga": false,
+    "tracao": false
+   },
+   "comportamento": {
+    "social": "sozinho, ou com quem o conjurou",
+    "atividade": "qualquer hora",
+    "caca": "não caça",
+    "dianteDeGente": "cumpre a ordem de quem o trouxe; espera o momento certo"
+   },
+   "ecologia": {
+    "terreno": [
+     "subterrâneo",
+     "montanha"
+    ],
+    "clima": [
+     "extraplanar"
+    ]
+   },
+   "descricao": "Fragmento vivo da pedra de outro plano: atravessa a rocha como se fosse água, espera imóvel e derruba quem pisa a terra. Lento e pesado, bate como um bloco de pedra.",
+   "lore": [
+    {
+     "titulo": "Osso do mundo",
+     "texto": "Fragmento vivo da própria pedra fundamental, move-se devagar mas com força capaz de rachar muralhas."
+    },
+    {
+     "titulo": "Paciência de montanha",
+     "texto": "Onde outros elementais agem por impulso, o da terra espera, imóvel como rocha, até o momento certo de atacar."
+    }
+   ],
+   "imagens": [],
+   "elementos": {
+    "fraquezas": [
+     {
+      "tipo": "agua",
+      "formas": "todas"
+     }
+    ],
+    "resistencias": [
+     {
+      "tipo": "fogo",
+      "formas": "todas"
+     }
+    ],
+    "imunidades": []
+   }
+  },
+  "id": "elemental-da-terra-medio",
+  "nome": "Elemental da Terra (Médio)",
+  "nomeIngles": "Elemental, Medium Earth",
+  "categoria": "elemental",
+  "categoriaNome": "Elemental",
+  "tipo": "soldado",
+  "conceito": "Elemental Médio",
+  "descricao": "Fragmento vivo da pedra de outro plano: atravessa a rocha como se fosse água, espera imóvel e derruba quem pisa a terra. Lento e pesado, bate como um bloco de pedra.",
+  "tags": [
+   "elemental",
+   "centelha"
+  ],
+  "ameaca": 3,
+  "centelha": 2,
+  "tamanho": "Médio",
+  "corpo": {
+   "postura": "de pé, atarracado",
+   "apoio": "bipede",
+   "altura": 1.9,
+   "largura": 0.6,
+   "profundidade": 0.24,
+   "comprimento": null,
+   "massa": 312.3,
+   "area": 1,
+   "posturaDoTamanho": "de frente",
+   "medida": "1.9 m de altura",
+   "peso": "312.3 kg"
+  },
+  "ecologia": {
+   "tipo": "elemental",
+   "terreno": [
+    "subterrâneo",
+    "montanha"
+   ],
+   "clima": [
+    "extraplanar"
+   ]
+  },
+  "imagens": [],
+  "semImagem": true,
+  "atributos": {
+   "forca": 8,
+   "destreza": 2,
+   "vigor": 7,
+   "percepcao": 2,
+   "inteligencia": 1,
+   "raciocinio": 2,
+   "influencia": 2,
+   "perspicacia": 2,
+   "compostura": 2
+  },
+  "habilidades": {
+   "prontidao": 1,
+   "furtividade": 2,
+   "briga": 4,
+   "bloqueio": 2,
+   "esquiva": 0,
+   "integridade": 2,
+   "sobrevivencia": 1,
+   "resistencia": 0
+  },
+  "habilidadesSec": {
+   "musculatura": 3
+  },
+  "vontade": 7,
+  "aparencia": 5,
+  "virtudes": {
+   "bravura": 3,
+   "compaixao": 1,
+   "conviccao": 3,
+   "temperanca": 3,
+   "valor": 3
+  },
+  "combate": {
+   "pv": 58,
+   "energia": 13,
+   "defesa": 13,
+   "defesaSocial": 8,
+   "defesaMental": 15,
+   "absorcao": {
+    "impacto": 14,
+    "corte": 11,
+    "perfuracao": 11
+   },
+   "resistenciaPerfuracao": 0,
+   "couraca": 9,
+   "perfilCouraca": "rigida",
+   "fraquezas": [
+    "agua"
+   ],
+   "resistencias": [
+    "fogo"
+   ],
+   "iniciativa": "1d6 + 3",
+   "deslocamento": {
+    "batalha": 2,
+    "arranque": 3,
+    "corrida": 5
+   },
+   "ataques": [
+    {
+     "nome": "Pancada de pedra",
+     "pool": "6d6 +4",
+     "dano": "1d6 +10 (I)",
+     "perfArma": null,
+     "speed": 6,
+     "classe": "media",
+     "forcaInvestida": 8
+    }
+   ]
+  },
+  "justificativaDosAtaques": {
+   "Pancada de pedra": "Pancada de pedra do Elemental Pequeno na classe do tamanho: Média (Velocidade 6), 1d6, Força × 1; interpolada, a conferir. Jogada: Força 8 + Briga 4 + 2 × o menor entre Centelha 2 e Briga 4 (4)"
+  },
+  "habilidadesEspeciais": [
+   {
+    "nome": "Deslizar na pedra",
+    "descricao": "cava pela terra e atravessa a rocha como se fosse água, à velocidade da Escavação, sem abrir túnel nem deixar rastro; dentro da pedra, quem está fora não o vê nem o ataca. Ativação: parte do movimento dele. Duração: enquanto se move. Alcance: o próprio corpo. Área: não se aplica. Dano: nenhum. Resistência: nenhum. Limite de uso: à vontade. Sem custo",
+    "classe": "regra da ficha",
+    "base": {
+     "arte": "terra",
+     "nivel": 2
+    },
+    "texto": "cava pela terra e atravessa a rocha como se fosse água, à velocidade da Escavação, sem abrir túnel nem deixar rastro; dentro da pedra, quem está fora não o vê nem o ataca",
+    "campos": [
+     {
+      "rotulo": "Ativação",
+      "valor": "parte do movimento dele"
+     },
+     {
+      "rotulo": "Duração",
+      "valor": "enquanto se move"
+     },
+     {
+      "rotulo": "Alcance",
+      "valor": "o próprio corpo"
+     },
+     {
+      "rotulo": "Área",
+      "valor": "não se aplica"
+     },
+     {
+      "rotulo": "Dano",
+      "valor": "nenhum"
+     },
+     {
+      "rotulo": "Resistência",
+      "valor": "nenhum"
+     },
+     {
+      "rotulo": "Limite de uso",
+      "valor": "à vontade. Sem custo"
+     }
+    ]
+   },
+   {
+    "nome": "Domínio da terra",
+    "descricao": "+3 para Derrubar e Empurrar quem também toca o chão, e +3 contra ser derrubado ou empurrado, como uma faixa de massa a mais. Contra quem voa ou nada, nada disso vale. Ativação: nenhuma; vale enquanto ele toca o chão. Duração: enquanto tocar o chão. Alcance: o próprio corpo. Área: não se aplica. Dano: nenhum. Resistência: nenhum. Limite de uso: nenhum. Sem custo",
+    "classe": "regra da ficha",
+    "texto": "+3 para Derrubar e Empurrar quem também toca o chão, e +3 contra ser derrubado ou empurrado, como uma faixa de massa a mais. Contra quem voa ou nada, nada disso vale",
+    "campos": [
+     {
+      "rotulo": "Ativação",
+      "valor": "nenhuma; vale enquanto ele toca o chão"
+     },
+     {
+      "rotulo": "Duração",
+      "valor": "enquanto tocar o chão"
+     },
+     {
+      "rotulo": "Alcance",
+      "valor": "o próprio corpo"
+     },
+     {
+      "rotulo": "Área",
+      "valor": "não se aplica"
+     },
+     {
+      "rotulo": "Dano",
+      "valor": "nenhum"
+     },
+     {
+      "rotulo": "Resistência",
+      "valor": "nenhum"
+     },
+     {
+      "rotulo": "Limite de uso",
+      "valor": "nenhum. Sem custo"
+     }
+    ]
+   },
+   {
+    "nome": "feito de pedra viva",
+    "descricao": "Não se cansa. Ignora veneno e doença. Demais efeitos que peçam teste de corpo usam o teste normal. Ativação: contínua. Duração: permanente. Alcance: o próprio corpo. Área: a criatura. Dano: nenhum. Resistência: nenhuma. Limite de uso: Contínuo, sem custo",
+    "classe": "regra da ficha",
+    "texto": "Não se cansa. Ignora veneno e doença. Demais efeitos que peçam teste de corpo usam o teste normal",
+    "campos": [
+     {
+      "rotulo": "Ativação",
+      "valor": "contínua"
+     },
+     {
+      "rotulo": "Duração",
+      "valor": "permanente"
+     },
+     {
+      "rotulo": "Alcance",
+      "valor": "o próprio corpo"
+     },
+     {
+      "rotulo": "Área",
+      "valor": "a criatura"
+     },
+     {
+      "rotulo": "Dano",
+      "valor": "nenhum"
+     },
+     {
+      "rotulo": "Resistência",
+      "valor": "nenhuma"
+     },
+     {
+      "rotulo": "Limite de uso",
+      "valor": "Contínuo, sem custo"
+     }
+    ]
+   }
+  ],
+  "comoLuta": [
+   {
+    "nome": "paciência de montanha",
+    "texto": "espera imóvel como rocha, ou dentro da pedra, até o alvo chegar perto; sai do chão ao lado dele, derruba quem pisa a terra e bate com o braço de pedra."
+   }
+  ],
+  "sentidos": [
+   {
+    "nome": "tremor",
+    "descricao": "percebe o movimento pela terra e pela pedra em volta, a até 18 m, mesmo sem enxergar"
+   },
+   {
+    "nome": "visão e audição",
+    "descricao": "as de um humano"
+   }
+  ],
+  "segundoTamanho": null,
+  "formas": [],
+  "poderes": [],
+  "locomocao": {
+   "terra": 2,
+   "escavacao": 2
+  },
+  "tecnicas": [],
+  "artes": [],
+  "lore": [
+   {
+    "titulo": "Osso do mundo",
+    "texto": "Fragmento vivo da própria pedra fundamental, move-se devagar mas com força capaz de rachar muralhas."
+   },
+   {
+    "titulo": "Paciência de montanha",
+    "texto": "Onde outros elementais agem por impulso, o da terra espera, imóvel como rocha, até o momento certo de atacar."
    }
   ]
  },
@@ -64549,6 +66140,990 @@
    {
     "titulo": "Paciência de montanha",
     "texto": "Onde outros elementais agem por impulso, o da terra espera, imóvel como rocha, até o momento certo de atacar."
+   }
+  ]
+ },
+ {
+  "edicao": {
+   "id": "elemental-do-ar-grande",
+   "idAntigo": "mon-large-air-elemental",
+   "nome": "Elemental do Ar (Grande)",
+   "nomeIngles": "Elemental, Large Air",
+   "categoria": "elemental",
+   "papel": "elite",
+   "ameaca": 4,
+   "centelha": 3,
+   "corpo": {
+    "postura": "redemoinho em pé, que gira sem tocar o chão",
+    "apoio": "outro",
+    "altura": 3,
+    "largura": 0.75,
+    "profundidade": 0.38,
+    "comprimento": null,
+    "semMassa": true,
+    "volume": 0.3656,
+    "area": 2,
+    "posturaDoTamanho": "o núcleo, sem o redemoinho"
+   },
+   "couraca": 0,
+   "atributos": {
+    "forca": 7,
+    "destreza": 6,
+    "vigor": 7,
+    "percepcao": 2,
+    "inteligencia": 1,
+    "raciocinio": 2,
+    "influencia": 2,
+    "perspicacia": 2,
+    "compostura": 2
+   },
+   "habilidades": {
+    "briga": 5,
+    "bloqueio": 0,
+    "esquiva": 1,
+    "integridade": 2,
+    "prontidao": 1,
+    "sobrevivencia": 1,
+    "resistencia": 0
+   },
+   "habilidadesSec": {
+    "voo": 3,
+    "musculatura": 0
+   },
+   "especialidades": {},
+   "especialidadesSec": {},
+   "virtudes": {
+    "bravura": 3,
+    "compaixao": 1,
+    "conviccao": 3,
+    "temperanca": 2
+   },
+   "vontade": 8,
+   "aparencia": 5,
+   "deslocamento": {
+    "voo": {
+     "batalha": 10,
+     "arranque": 16,
+     "corrida": 23
+    }
+   },
+   "equipamento": {
+    "arsenal": [],
+    "armaduras": []
+   },
+   "artes": {},
+   "ataques": [
+    {
+     "nome": "Pancada de vento",
+     "parte": "rajada-do-redemoinho",
+     "classe": "pesada",
+     "pgr": [
+      3,
+      1,
+      3
+     ],
+     "dado": "2d6",
+     "multiplicadorForca": 1,
+     "tipoDano": "impacto",
+     "nivelPerfuracao": 0,
+     "acerto": 0,
+     "bloqueiaComoArma": null,
+     "justificativa": "Pancada de vento do Elemental Pequeno na classe do tamanho: Pesada (Velocidade 7, D-241), 2d6, Força × 1; interpolada, a conferir. Jogada: Força 7 + Briga 5 + 2 × o menor entre Centelha 3 e Briga 5 (6)"
+    }
+   ],
+   "habilidadesEspeciais": [
+    {
+     "nome": "Redemoinho",
+     "formas": "todas",
+     "classe": "regra da ficha",
+     "base": {
+      "arte": "vento",
+      "nivel": 2,
+      "efeito": "tromba"
+     },
+     "categoria": "magia",
+     "ativacao": "uma ação, Velocidade 5. O efeito sai no Tick do Golpe",
+     "duracao": "até 18 Ticks, ou até ele desfazer com outra ação",
+     "alcance": "o próprio corpo, que se move enquanto gira",
+     "area": "o espaço por onde ele passa, até 1,2 m de largura",
+     "efeito": "vira um pequeno tornado; quem ele atravessa é puxado para dentro e fica Agarrado, girando, até o redemoinho acabar ou até vencer a manobra para se soltar. Quem está duas faixas de massa ou mais acima dele não é puxado",
+     "dano": "o da Pancada de vento a quem está dentro, a cada 6 Ticks",
+     "resistencia": "esquiva, contra Destreza + Briga dele; quem passa não é puxado",
+     "limiteDeUso": "Usos grátis: 1 por cena. Cada uso extra custa 1 de Energia"
+    },
+    {
+     "nome": "Domínio do ar",
+     "formas": "todas",
+     "classe": "regra da ficha",
+     "categoria": "inato",
+     "ativacao": "nenhuma; sempre ativa",
+     "duracao": "permanente",
+     "alcance": "o próprio corpo",
+     "area": "não se aplica",
+     "efeito": "o vento em volta desvia os projéteis: +2 na Defesa contra flecha, virote, pedra e o que se arremessa",
+     "dano": "nenhum",
+     "resistencia": "nenhum",
+     "limiteDeUso": "nenhum. Sem custo"
+    },
+    {
+     "nome": "feito de vento",
+     "formas": "todas",
+     "classe": "regra da ficha",
+     "categoria": "inato",
+     "ativacao": "contínua",
+     "duracao": "permanente",
+     "alcance": "o próprio corpo",
+     "area": "a criatura",
+     "efeito": "Não se cansa. Ignora veneno e doença. Demais efeitos que peçam teste de corpo usam o teste normal",
+     "dano": "nenhum",
+     "resistencia": "nenhuma",
+     "limiteDeUso": "Contínuo, sem custo"
+    }
+   ],
+   "comoLuta": [
+    {
+     "nome": "sopro vivo",
+     "formas": "todas",
+     "texto": "gira em volta do alvo mais leve, puxa para o redemoinho e sobe; nunca para quieto. Solto do vínculo, volta furioso ao próprio plano."
+    }
+   ],
+   "sentidos": [
+    {
+     "nome": "visão e audição",
+     "descricao": "as de um humano",
+     "formas": "todas"
+    }
+   ],
+   "fisiologia": {
+    "camuflagem": "quase transparente; vê-se pela poeira e pelas folhas que levanta",
+    "mente": "simples; obedece a quem o conjurou enquanto o vínculo se sustenta",
+    "tracos": "redemoinho de vento de 1,2 m, com poeira, folhas e areia girando; assobia por onde passa",
+    "tipoCorpo": "elemental"
+   },
+   "aptidoes": {
+    "montaria": false,
+    "carga": false,
+    "tracao": false
+   },
+   "comportamento": {
+    "social": "sozinho, ou com quem o conjurou",
+    "atividade": "qualquer hora",
+    "caca": "não caça",
+    "dianteDeGente": "obedece enquanto o vínculo dura; rompido o elo, volta furioso ao próprio plano"
+   },
+   "ecologia": {
+    "terreno": [
+     "céu",
+     "qualquer"
+    ],
+    "clima": [
+     "extraplanar"
+    ]
+   },
+   "descricao": "Redemoinho com vontade própria: voa rápido e sem errar, puxa quem é leve para dentro do tornado e desvia as flechas. Lâmina e ponta passam pelo vento.",
+   "lore": [
+    {
+     "titulo": "Sopro vivo",
+     "texto": "Convocado de planos distantes, o elemental do ar é um turbilhão com vontade própria, sempre em movimento, nunca em repouso."
+    },
+    {
+     "titulo": "Servo relutante",
+     "texto": "Obedece a quem o convocou apenas enquanto o vínculo mágico se sustenta; rompido o elo, volta furioso ao próprio plano."
+    }
+   ],
+   "imagens": [],
+   "elementos": {
+    "fraquezas": [],
+    "resistencias": [
+     {
+      "tipo": "corte",
+      "formas": "todas"
+     },
+     {
+      "tipo": "perfuracao",
+      "formas": "todas"
+     }
+    ],
+    "imunidades": []
+   }
+  },
+  "id": "elemental-do-ar-grande",
+  "nome": "Elemental do Ar (Grande)",
+  "nomeIngles": "Elemental, Large Air",
+  "categoria": "elemental",
+  "categoriaNome": "Elemental",
+  "tipo": "elite",
+  "conceito": "Elemental Grande",
+  "descricao": "Redemoinho com vontade própria: voa rápido e sem errar, puxa quem é leve para dentro do tornado e desvia as flechas. Lâmina e ponta passam pelo vento.",
+  "tags": [
+   "elemental",
+   "centelha"
+  ],
+  "ameaca": 4,
+  "centelha": 3,
+  "tamanho": "Grande",
+  "corpo": {
+   "postura": "redemoinho em pé, que gira sem tocar o chão",
+   "apoio": "outro",
+   "altura": 3,
+   "largura": 0.75,
+   "profundidade": 0.38,
+   "comprimento": null,
+   "semMassa": true,
+   "volume": 0.3656,
+   "area": 2,
+   "posturaDoTamanho": "o núcleo, sem o redemoinho",
+   "medida": "3 m de altura",
+   "peso": "sem massa"
+  },
+  "ecologia": {
+   "tipo": "elemental",
+   "terreno": [
+    "céu",
+    "qualquer"
+   ],
+   "clima": [
+    "extraplanar"
+   ]
+  },
+  "imagens": [],
+  "semImagem": true,
+  "atributos": {
+   "forca": 7,
+   "destreza": 6,
+   "vigor": 7,
+   "percepcao": 2,
+   "inteligencia": 1,
+   "raciocinio": 2,
+   "influencia": 2,
+   "perspicacia": 2,
+   "compostura": 2
+  },
+  "habilidades": {
+   "prontidao": 1,
+   "furtividade": 0,
+   "briga": 5,
+   "bloqueio": 0,
+   "esquiva": 1,
+   "integridade": 2,
+   "sobrevivencia": 1,
+   "resistencia": 0
+  },
+  "habilidadesSec": {
+   "voo": 3,
+   "musculatura": 0
+  },
+  "vontade": 8,
+  "aparencia": 5,
+  "virtudes": {
+   "bravura": 3,
+   "compaixao": 1,
+   "conviccao": 3,
+   "temperanca": 2,
+   "valor": 3
+  },
+  "combate": {
+   "pv": 58,
+   "energia": 15,
+   "defesa": 16,
+   "defesaSocial": 8,
+   "defesaMental": 16,
+   "absorcao": {
+    "impacto": 10,
+    "corte": 3,
+    "perfuracao": 3
+   },
+   "resistenciaPerfuracao": 0,
+   "resistencias": [
+    "corte",
+    "perfuracao"
+   ],
+   "iniciativa": "1d6 + 3",
+   "deslocamento": {
+    "batalha": 10,
+    "arranque": 16,
+    "corrida": 23
+   },
+   "ataques": [
+    {
+     "nome": "Pancada de vento",
+     "pool": "6d6 +6",
+     "dano": "2d6 +10 (I)",
+     "perfArma": null,
+     "speed": 7,
+     "classe": "pesada",
+     "forcaInvestida": 7
+    }
+   ]
+  },
+  "justificativaDosAtaques": {
+   "Pancada de vento": "Pancada de vento do Elemental Pequeno na classe do tamanho: Pesada (Velocidade 7, D-241), 2d6, Força × 1; interpolada, a conferir. Jogada: Força 7 + Briga 5 + 2 × o menor entre Centelha 3 e Briga 5 (6)"
+  },
+  "habilidadesEspeciais": [
+   {
+    "nome": "Redemoinho",
+    "descricao": "vira um pequeno tornado; quem ele atravessa é puxado para dentro e fica Agarrado, girando, até o redemoinho acabar ou até vencer a manobra para se soltar. Quem está duas faixas de massa ou mais acima dele não é puxado. Ativação: uma ação, Velocidade 5. O efeito sai no Tick do Golpe. Duração: até 18 Ticks, ou até ele desfazer com outra ação. Alcance: o próprio corpo, que se move enquanto gira. Área: o espaço por onde ele passa, até 1,2 m de largura. Dano: o da Pancada de vento a quem está dentro, a cada 6 Ticks. Resistência: esquiva, contra Destreza + Briga dele; quem passa não é puxado. Limite de uso: Usos grátis: 1 por cena. Cada uso extra custa 1 de Energia",
+    "classe": "regra da ficha",
+    "base": {
+     "arte": "vento",
+     "nivel": 2,
+     "efeito": "tromba"
+    },
+    "texto": "vira um pequeno tornado; quem ele atravessa é puxado para dentro e fica Agarrado, girando, até o redemoinho acabar ou até vencer a manobra para se soltar. Quem está duas faixas de massa ou mais acima dele não é puxado",
+    "campos": [
+     {
+      "rotulo": "Ativação",
+      "valor": "uma ação, Velocidade 5. O efeito sai no Tick do Golpe"
+     },
+     {
+      "rotulo": "Duração",
+      "valor": "até 18 Ticks, ou até ele desfazer com outra ação"
+     },
+     {
+      "rotulo": "Alcance",
+      "valor": "o próprio corpo, que se move enquanto gira"
+     },
+     {
+      "rotulo": "Área",
+      "valor": "o espaço por onde ele passa, até 1,2 m de largura"
+     },
+     {
+      "rotulo": "Dano",
+      "valor": "o da Pancada de vento a quem está dentro, a cada 6 Ticks"
+     },
+     {
+      "rotulo": "Resistência",
+      "valor": "esquiva, contra Destreza + Briga dele; quem passa não é puxado"
+     },
+     {
+      "rotulo": "Limite de uso",
+      "valor": "Usos grátis: 1 por cena. Cada uso extra custa 1 de Energia"
+     }
+    ]
+   },
+   {
+    "nome": "Domínio do ar",
+    "descricao": "o vento em volta desvia os projéteis: +2 na Defesa contra flecha, virote, pedra e o que se arremessa. Ativação: nenhuma; sempre ativa. Duração: permanente. Alcance: o próprio corpo. Área: não se aplica. Dano: nenhum. Resistência: nenhum. Limite de uso: nenhum. Sem custo",
+    "classe": "regra da ficha",
+    "texto": "o vento em volta desvia os projéteis: +2 na Defesa contra flecha, virote, pedra e o que se arremessa",
+    "campos": [
+     {
+      "rotulo": "Ativação",
+      "valor": "nenhuma; sempre ativa"
+     },
+     {
+      "rotulo": "Duração",
+      "valor": "permanente"
+     },
+     {
+      "rotulo": "Alcance",
+      "valor": "o próprio corpo"
+     },
+     {
+      "rotulo": "Área",
+      "valor": "não se aplica"
+     },
+     {
+      "rotulo": "Dano",
+      "valor": "nenhum"
+     },
+     {
+      "rotulo": "Resistência",
+      "valor": "nenhum"
+     },
+     {
+      "rotulo": "Limite de uso",
+      "valor": "nenhum. Sem custo"
+     }
+    ]
+   },
+   {
+    "nome": "feito de vento",
+    "descricao": "Não se cansa. Ignora veneno e doença. Demais efeitos que peçam teste de corpo usam o teste normal. Ativação: contínua. Duração: permanente. Alcance: o próprio corpo. Área: a criatura. Dano: nenhum. Resistência: nenhuma. Limite de uso: Contínuo, sem custo",
+    "classe": "regra da ficha",
+    "texto": "Não se cansa. Ignora veneno e doença. Demais efeitos que peçam teste de corpo usam o teste normal",
+    "campos": [
+     {
+      "rotulo": "Ativação",
+      "valor": "contínua"
+     },
+     {
+      "rotulo": "Duração",
+      "valor": "permanente"
+     },
+     {
+      "rotulo": "Alcance",
+      "valor": "o próprio corpo"
+     },
+     {
+      "rotulo": "Área",
+      "valor": "a criatura"
+     },
+     {
+      "rotulo": "Dano",
+      "valor": "nenhum"
+     },
+     {
+      "rotulo": "Resistência",
+      "valor": "nenhuma"
+     },
+     {
+      "rotulo": "Limite de uso",
+      "valor": "Contínuo, sem custo"
+     }
+    ]
+   }
+  ],
+  "comoLuta": [
+   {
+    "nome": "sopro vivo",
+    "texto": "gira em volta do alvo mais leve, puxa para o redemoinho e sobe; nunca para quieto. Solto do vínculo, volta furioso ao próprio plano."
+   }
+  ],
+  "sentidos": [
+   {
+    "nome": "visão e audição",
+    "descricao": "as de um humano"
+   }
+  ],
+  "segundoTamanho": null,
+  "formas": [],
+  "poderes": [],
+  "locomocao": {
+   "terra": null,
+   "voo": 10
+  },
+  "tecnicas": [],
+  "artes": [],
+  "lore": [
+   {
+    "titulo": "Sopro vivo",
+    "texto": "Convocado de planos distantes, o elemental do ar é um turbilhão com vontade própria, sempre em movimento, nunca em repouso."
+   },
+   {
+    "titulo": "Servo relutante",
+    "texto": "Obedece a quem o convocou apenas enquanto o vínculo mágico se sustenta; rompido o elo, volta furioso ao próprio plano."
+   }
+  ]
+ },
+ {
+  "edicao": {
+   "id": "elemental-do-ar-medio",
+   "idAntigo": "mon-medium-air-elemental",
+   "nome": "Elemental do Ar (Médio)",
+   "nomeIngles": "Elemental, Medium Air",
+   "categoria": "elemental",
+   "papel": "soldado",
+   "ameaca": 3,
+   "centelha": 2,
+   "corpo": {
+    "postura": "redemoinho em pé, que gira sem tocar o chão",
+    "apoio": "outro",
+    "altura": 1.9,
+    "largura": 0.47,
+    "profundidade": 0.24,
+    "comprimento": null,
+    "semMassa": true,
+    "volume": 0.0925,
+    "area": 0.8,
+    "posturaDoTamanho": "o núcleo, sem o redemoinho",
+    "segundoTamanho": {
+     "area": 2.25,
+     "posturaDoTamanho": "com o redemoinho ativo"
+    }
+   },
+   "couraca": 0,
+   "atributos": {
+    "forca": 4,
+    "destreza": 6,
+    "vigor": 5,
+    "percepcao": 2,
+    "inteligencia": 1,
+    "raciocinio": 2,
+    "influencia": 2,
+    "perspicacia": 2,
+    "compostura": 2
+   },
+   "habilidades": {
+    "briga": 4,
+    "bloqueio": 0,
+    "esquiva": 1,
+    "integridade": 2,
+    "prontidao": 1,
+    "sobrevivencia": 1,
+    "resistencia": 0
+   },
+   "habilidadesSec": {
+    "voo": 3,
+    "musculatura": 0
+   },
+   "especialidades": {},
+   "especialidadesSec": {},
+   "virtudes": {
+    "bravura": 3,
+    "compaixao": 1,
+    "conviccao": 3,
+    "temperanca": 2
+   },
+   "vontade": 7,
+   "aparencia": 5,
+   "deslocamento": {
+    "voo": {
+     "batalha": 10,
+     "arranque": 16,
+     "corrida": 23
+    }
+   },
+   "equipamento": {
+    "arsenal": [],
+    "armaduras": []
+   },
+   "artes": {},
+   "ataques": [
+    {
+     "nome": "Pancada de vento",
+     "parte": "rajada-do-redemoinho",
+     "classe": "media",
+     "pgr": [
+      2,
+      1,
+      3
+     ],
+     "dado": "1d6",
+     "multiplicadorForca": 1,
+     "tipoDano": "impacto",
+     "nivelPerfuracao": 0,
+     "acerto": 0,
+     "bloqueiaComoArma": null,
+     "justificativa": "Pancada de vento do Elemental Pequeno na classe do tamanho: Média (Velocidade 6), 1d6, Força × 1; interpolada, a conferir. Jogada, pela Destreza (o maior entre Força e Destreza, D-208 e D-258): Destreza 6 + Briga 4 + 2 × o menor entre Centelha 2 e Briga 4 (4)"
+    }
+   ],
+   "habilidadesEspeciais": [
+    {
+     "nome": "Posturas de combate",
+     "formas": "todas",
+     "classe": "regra da ficha",
+     "categoria": "inato",
+     "ativacao": "contínua",
+     "duracao": "permanente",
+     "alcance": "o próprio corpo",
+     "area": "a criatura",
+     "efeito": "Médio: o núcleo, sem o redemoinho. Grande: com o redemoinho ativo. Vale o Tamanho da postura atual. Cada troca entre essas posturas custa 1 Tick e vale até ser desfeita. A postura ativa não dispensa a ativação, a duração e os usos do poder correspondente",
+     "dano": "nenhum",
+     "resistencia": "nenhuma",
+     "limiteDeUso": "contínuo, sem custo"
+    },
+    {
+     "nome": "Redemoinho",
+     "formas": "todas",
+     "classe": "regra da ficha",
+     "base": {
+      "arte": "vento",
+      "nivel": 2,
+      "efeito": "tromba"
+     },
+     "categoria": "magia",
+     "ativacao": "uma ação, Velocidade 5. O efeito sai no Tick do Golpe",
+     "duracao": "até 18 Ticks, ou até ele desfazer com outra ação",
+     "alcance": "o próprio corpo, que se move enquanto gira",
+     "area": "o espaço por onde ele passa, até 1,2 m de largura",
+     "efeito": "vira um pequeno tornado; quem ele atravessa é puxado para dentro e fica Agarrado, girando, até o redemoinho acabar ou até vencer a manobra para se soltar. Quem está duas faixas de massa ou mais acima dele não é puxado",
+     "dano": "o da Pancada de vento a quem está dentro, a cada 6 Ticks",
+     "resistencia": "esquiva, contra Destreza + Briga dele; quem passa não é puxado",
+     "limiteDeUso": "Usos grátis: 1 por cena. Cada uso extra custa 1 de Energia"
+    },
+    {
+     "nome": "Domínio do ar",
+     "formas": "todas",
+     "classe": "regra da ficha",
+     "categoria": "inato",
+     "ativacao": "nenhuma; sempre ativa",
+     "duracao": "permanente",
+     "alcance": "o próprio corpo",
+     "area": "não se aplica",
+     "efeito": "o vento em volta desvia os projéteis: +2 na Defesa contra flecha, virote, pedra e o que se arremessa",
+     "dano": "nenhum",
+     "resistencia": "nenhum",
+     "limiteDeUso": "nenhum. Sem custo"
+    },
+    {
+     "nome": "feito de vento",
+     "formas": "todas",
+     "classe": "regra da ficha",
+     "categoria": "inato",
+     "ativacao": "contínua",
+     "duracao": "permanente",
+     "alcance": "o próprio corpo",
+     "area": "a criatura",
+     "efeito": "Não se cansa. Ignora veneno e doença. Demais efeitos que peçam teste de corpo usam o teste normal",
+     "dano": "nenhum",
+     "resistencia": "nenhuma",
+     "limiteDeUso": "Contínuo, sem custo"
+    }
+   ],
+   "comoLuta": [
+    {
+     "nome": "sopro vivo",
+     "formas": "todas",
+     "texto": "gira em volta do alvo mais leve, puxa para o redemoinho e sobe; nunca para quieto. Solto do vínculo, volta furioso ao próprio plano."
+    }
+   ],
+   "sentidos": [
+    {
+     "nome": "visão e audição",
+     "descricao": "as de um humano",
+     "formas": "todas"
+    }
+   ],
+   "fisiologia": {
+    "camuflagem": "quase transparente; vê-se pela poeira e pelas folhas que levanta",
+    "mente": "simples; obedece a quem o conjurou enquanto o vínculo se sustenta",
+    "tracos": "redemoinho de vento de 1,2 m, com poeira, folhas e areia girando; assobia por onde passa",
+    "tipoCorpo": "elemental"
+   },
+   "aptidoes": {
+    "montaria": false,
+    "carga": false,
+    "tracao": false
+   },
+   "comportamento": {
+    "social": "sozinho, ou com quem o conjurou",
+    "atividade": "qualquer hora",
+    "caca": "não caça",
+    "dianteDeGente": "obedece enquanto o vínculo dura; rompido o elo, volta furioso ao próprio plano"
+   },
+   "ecologia": {
+    "terreno": [
+     "céu",
+     "qualquer"
+    ],
+    "clima": [
+     "extraplanar"
+    ]
+   },
+   "descricao": "Redemoinho com vontade própria: voa rápido e sem errar, puxa quem é leve para dentro do tornado e desvia as flechas. Lâmina e ponta passam pelo vento.",
+   "lore": [
+    {
+     "titulo": "Sopro vivo",
+     "texto": "Convocado de planos distantes, o elemental do ar é um turbilhão com vontade própria, sempre em movimento, nunca em repouso."
+    },
+    {
+     "titulo": "Servo relutante",
+     "texto": "Obedece a quem o convocou apenas enquanto o vínculo mágico se sustenta; rompido o elo, volta furioso ao próprio plano."
+    }
+   ],
+   "imagens": [],
+   "elementos": {
+    "fraquezas": [],
+    "resistencias": [
+     {
+      "tipo": "corte",
+      "formas": "todas"
+     },
+     {
+      "tipo": "perfuracao",
+      "formas": "todas"
+     }
+    ],
+    "imunidades": []
+   }
+  },
+  "id": "elemental-do-ar-medio",
+  "nome": "Elemental do Ar (Médio)",
+  "nomeIngles": "Elemental, Medium Air",
+  "categoria": "elemental",
+  "categoriaNome": "Elemental",
+  "tipo": "soldado",
+  "conceito": "Elemental Médio",
+  "descricao": "Redemoinho com vontade própria: voa rápido e sem errar, puxa quem é leve para dentro do tornado e desvia as flechas. Lâmina e ponta passam pelo vento.",
+  "tags": [
+   "elemental",
+   "centelha"
+  ],
+  "ameaca": 3,
+  "centelha": 2,
+  "tamanho": "Médio",
+  "corpo": {
+   "postura": "redemoinho em pé, que gira sem tocar o chão",
+   "apoio": "outro",
+   "altura": 1.9,
+   "largura": 0.47,
+   "profundidade": 0.24,
+   "comprimento": null,
+   "semMassa": true,
+   "volume": 0.0925,
+   "area": 0.8,
+   "posturaDoTamanho": "o núcleo, sem o redemoinho",
+   "segundoTamanho": {
+    "area": 2.25,
+    "posturaDoTamanho": "com o redemoinho ativo"
+   },
+   "medida": "1.9 m de altura",
+   "peso": "sem massa"
+  },
+  "ecologia": {
+   "tipo": "elemental",
+   "terreno": [
+    "céu",
+    "qualquer"
+   ],
+   "clima": [
+    "extraplanar"
+   ]
+  },
+  "imagens": [],
+  "semImagem": true,
+  "atributos": {
+   "forca": 4,
+   "destreza": 6,
+   "vigor": 5,
+   "percepcao": 2,
+   "inteligencia": 1,
+   "raciocinio": 2,
+   "influencia": 2,
+   "perspicacia": 2,
+   "compostura": 2
+  },
+  "habilidades": {
+   "prontidao": 1,
+   "furtividade": 0,
+   "briga": 4,
+   "bloqueio": 0,
+   "esquiva": 1,
+   "integridade": 2,
+   "sobrevivencia": 1,
+   "resistencia": 0
+  },
+  "habilidadesSec": {
+   "voo": 3,
+   "musculatura": 0
+  },
+  "vontade": 7,
+  "aparencia": 5,
+  "virtudes": {
+   "bravura": 3,
+   "compaixao": 1,
+   "conviccao": 3,
+   "temperanca": 2,
+   "valor": 3
+  },
+  "combate": {
+   "pv": 40,
+   "energia": 12,
+   "defesa": 16,
+   "defesaSocial": 8,
+   "defesaMental": 15,
+   "absorcao": {
+    "impacto": 7,
+    "corte": 2,
+    "perfuracao": 2
+   },
+   "resistenciaPerfuracao": 0,
+   "resistencias": [
+    "corte",
+    "perfuracao"
+   ],
+   "iniciativa": "1d6 + 3",
+   "deslocamento": {
+    "batalha": 10,
+    "arranque": 16,
+    "corrida": 23
+   },
+   "ataques": [
+    {
+     "nome": "Pancada de vento",
+     "pool": "5d6 +4",
+     "dano": "1d6 +6 (I)",
+     "perfArma": null,
+     "speed": 6,
+     "classe": "media",
+     "forcaInvestida": 4
+    }
+   ]
+  },
+  "justificativaDosAtaques": {
+   "Pancada de vento": "Pancada de vento do Elemental Pequeno na classe do tamanho: Média (Velocidade 6), 1d6, Força × 1; interpolada, a conferir. Jogada, pela Destreza (o maior entre Força e Destreza, D-208 e D-258): Destreza 6 + Briga 4 + 2 × o menor entre Centelha 2 e Briga 4 (4)"
+  },
+  "habilidadesEspeciais": [
+   {
+    "nome": "Posturas de combate",
+    "descricao": "Médio: o núcleo, sem o redemoinho. Grande: com o redemoinho ativo. Vale o Tamanho da postura atual. Cada troca entre essas posturas custa 1 Tick e vale até ser desfeita. A postura ativa não dispensa a ativação, a duração e os usos do poder correspondente. Ativação: contínua. Duração: permanente. Alcance: o próprio corpo. Área: a criatura. Dano: nenhum. Resistência: nenhuma. Limite de uso: contínuo, sem custo",
+    "classe": "regra da ficha",
+    "texto": "Médio: o núcleo, sem o redemoinho. Grande: com o redemoinho ativo. Vale o Tamanho da postura atual. Cada troca entre essas posturas custa 1 Tick e vale até ser desfeita. A postura ativa não dispensa a ativação, a duração e os usos do poder correspondente",
+    "campos": [
+     {
+      "rotulo": "Ativação",
+      "valor": "contínua"
+     },
+     {
+      "rotulo": "Duração",
+      "valor": "permanente"
+     },
+     {
+      "rotulo": "Alcance",
+      "valor": "o próprio corpo"
+     },
+     {
+      "rotulo": "Área",
+      "valor": "a criatura"
+     },
+     {
+      "rotulo": "Dano",
+      "valor": "nenhum"
+     },
+     {
+      "rotulo": "Resistência",
+      "valor": "nenhuma"
+     },
+     {
+      "rotulo": "Limite de uso",
+      "valor": "contínuo, sem custo"
+     }
+    ]
+   },
+   {
+    "nome": "Redemoinho",
+    "descricao": "vira um pequeno tornado; quem ele atravessa é puxado para dentro e fica Agarrado, girando, até o redemoinho acabar ou até vencer a manobra para se soltar. Quem está duas faixas de massa ou mais acima dele não é puxado. Ativação: uma ação, Velocidade 5. O efeito sai no Tick do Golpe. Duração: até 18 Ticks, ou até ele desfazer com outra ação. Alcance: o próprio corpo, que se move enquanto gira. Área: o espaço por onde ele passa, até 1,2 m de largura. Dano: o da Pancada de vento a quem está dentro, a cada 6 Ticks. Resistência: esquiva, contra Destreza + Briga dele; quem passa não é puxado. Limite de uso: Usos grátis: 1 por cena. Cada uso extra custa 1 de Energia",
+    "classe": "regra da ficha",
+    "base": {
+     "arte": "vento",
+     "nivel": 2,
+     "efeito": "tromba"
+    },
+    "texto": "vira um pequeno tornado; quem ele atravessa é puxado para dentro e fica Agarrado, girando, até o redemoinho acabar ou até vencer a manobra para se soltar. Quem está duas faixas de massa ou mais acima dele não é puxado",
+    "campos": [
+     {
+      "rotulo": "Ativação",
+      "valor": "uma ação, Velocidade 5. O efeito sai no Tick do Golpe"
+     },
+     {
+      "rotulo": "Duração",
+      "valor": "até 18 Ticks, ou até ele desfazer com outra ação"
+     },
+     {
+      "rotulo": "Alcance",
+      "valor": "o próprio corpo, que se move enquanto gira"
+     },
+     {
+      "rotulo": "Área",
+      "valor": "o espaço por onde ele passa, até 1,2 m de largura"
+     },
+     {
+      "rotulo": "Dano",
+      "valor": "o da Pancada de vento a quem está dentro, a cada 6 Ticks"
+     },
+     {
+      "rotulo": "Resistência",
+      "valor": "esquiva, contra Destreza + Briga dele; quem passa não é puxado"
+     },
+     {
+      "rotulo": "Limite de uso",
+      "valor": "Usos grátis: 1 por cena. Cada uso extra custa 1 de Energia"
+     }
+    ]
+   },
+   {
+    "nome": "Domínio do ar",
+    "descricao": "o vento em volta desvia os projéteis: +2 na Defesa contra flecha, virote, pedra e o que se arremessa. Ativação: nenhuma; sempre ativa. Duração: permanente. Alcance: o próprio corpo. Área: não se aplica. Dano: nenhum. Resistência: nenhum. Limite de uso: nenhum. Sem custo",
+    "classe": "regra da ficha",
+    "texto": "o vento em volta desvia os projéteis: +2 na Defesa contra flecha, virote, pedra e o que se arremessa",
+    "campos": [
+     {
+      "rotulo": "Ativação",
+      "valor": "nenhuma; sempre ativa"
+     },
+     {
+      "rotulo": "Duração",
+      "valor": "permanente"
+     },
+     {
+      "rotulo": "Alcance",
+      "valor": "o próprio corpo"
+     },
+     {
+      "rotulo": "Área",
+      "valor": "não se aplica"
+     },
+     {
+      "rotulo": "Dano",
+      "valor": "nenhum"
+     },
+     {
+      "rotulo": "Resistência",
+      "valor": "nenhum"
+     },
+     {
+      "rotulo": "Limite de uso",
+      "valor": "nenhum. Sem custo"
+     }
+    ]
+   },
+   {
+    "nome": "feito de vento",
+    "descricao": "Não se cansa. Ignora veneno e doença. Demais efeitos que peçam teste de corpo usam o teste normal. Ativação: contínua. Duração: permanente. Alcance: o próprio corpo. Área: a criatura. Dano: nenhum. Resistência: nenhuma. Limite de uso: Contínuo, sem custo",
+    "classe": "regra da ficha",
+    "texto": "Não se cansa. Ignora veneno e doença. Demais efeitos que peçam teste de corpo usam o teste normal",
+    "campos": [
+     {
+      "rotulo": "Ativação",
+      "valor": "contínua"
+     },
+     {
+      "rotulo": "Duração",
+      "valor": "permanente"
+     },
+     {
+      "rotulo": "Alcance",
+      "valor": "o próprio corpo"
+     },
+     {
+      "rotulo": "Área",
+      "valor": "a criatura"
+     },
+     {
+      "rotulo": "Dano",
+      "valor": "nenhum"
+     },
+     {
+      "rotulo": "Resistência",
+      "valor": "nenhuma"
+     },
+     {
+      "rotulo": "Limite de uso",
+      "valor": "Contínuo, sem custo"
+     }
+    ]
+   }
+  ],
+  "comoLuta": [
+   {
+    "nome": "sopro vivo",
+    "texto": "gira em volta do alvo mais leve, puxa para o redemoinho e sobe; nunca para quieto. Solto do vínculo, volta furioso ao próprio plano."
+   }
+  ],
+  "sentidos": [
+   {
+    "nome": "visão e audição",
+    "descricao": "as de um humano"
+   }
+  ],
+  "segundoTamanho": "Grande",
+  "formas": [],
+  "poderes": [],
+  "locomocao": {
+   "terra": null,
+   "voo": 10
+  },
+  "tecnicas": [],
+  "artes": [],
+  "lore": [
+   {
+    "titulo": "Sopro vivo",
+    "texto": "Convocado de planos distantes, o elemental do ar é um turbilhão com vontade própria, sempre em movimento, nunca em repouso."
+   },
+   {
+    "titulo": "Servo relutante",
+    "texto": "Obedece a quem o convocou apenas enquanto o vínculo mágico se sustenta; rompido o elo, volta furioso ao próprio plano."
    }
   ]
  },
@@ -65070,6 +67645,944 @@
    {
     "titulo": "Servo relutante",
     "texto": "Obedece a quem o convocou apenas enquanto o vínculo mágico se sustenta; rompido o elo, volta furioso ao próprio plano."
+   }
+  ]
+ },
+ {
+  "edicao": {
+   "id": "elemental-do-fogo-grande",
+   "idAntigo": "mon-large-fire-elemental",
+   "nome": "Elemental do Fogo (Grande)",
+   "nomeIngles": "Elemental, Large Fire",
+   "categoria": "elemental",
+   "papel": "elite",
+   "ameaca": 4,
+   "centelha": 3,
+   "corpo": {
+    "postura": "de pé, silhueta humanoide de chamas que não toca o chão de verdade",
+    "apoio": "bipede",
+    "altura": 3,
+    "largura": 0.75,
+    "profundidade": 0.38,
+    "comprimento": null,
+    "semMassa": true,
+    "volume": 0.3656,
+    "area": 2,
+    "posturaDoTamanho": "de frente",
+    "naoErgue": true
+   },
+   "couraca": 0,
+   "atributos": {
+    "forca": 4,
+    "destreza": 6,
+    "vigor": 6,
+    "percepcao": 2,
+    "inteligencia": 1,
+    "raciocinio": 2,
+    "influencia": 2,
+    "perspicacia": 2,
+    "compostura": 2
+   },
+   "habilidades": {
+    "briga": 5,
+    "bloqueio": 0,
+    "esquiva": 1,
+    "atletismo": 2,
+    "integridade": 2,
+    "prontidao": 1,
+    "sobrevivencia": 1,
+    "resistencia": 0
+   },
+   "habilidadesSec": {
+    "musculatura": 0
+   },
+   "especialidades": {
+    "atletismo": [
+     {
+      "foco": "correr",
+      "valor": 1,
+      "origem": "livro"
+     }
+    ]
+   },
+   "especialidadesSec": {},
+   "virtudes": {
+    "bravura": 3,
+    "compaixao": 1,
+    "conviccao": 3,
+    "temperanca": 1
+   },
+   "vontade": 8,
+   "aparencia": 5,
+   "deslocamento": {
+    "terra": {
+     "batalha": 5,
+     "arranque": 8,
+     "corrida": 12
+    }
+   },
+   "equipamento": {
+    "arsenal": [],
+    "armaduras": []
+   },
+   "artes": {},
+   "ataques": [
+    {
+     "nome": "Pancada flamejante",
+     "parte": "braco-de-chama",
+     "classe": "pesada",
+     "pgr": [
+      3,
+      1,
+      3
+     ],
+     "dado": "2d6",
+     "multiplicadorForca": 1,
+     "tipoDano": "fogo",
+     "nivelPerfuracao": null,
+     "acerto": 0,
+     "bloqueiaComoArma": null,
+     "justificativa": "Pancada flamejante do Elemental Pequeno na classe do tamanho: Pesada (Velocidade 7, D-241), 2d6, Força × 1; interpolada, a conferir. Jogada, pela Destreza (o maior entre Força e Destreza, D-208 e D-258): Destreza 6 + Briga 5 + 2 × o menor entre Centelha 3 e Briga 5 (6)"
+    }
+   ],
+   "habilidadesEspeciais": [
+    {
+     "nome": "Toque em chamas",
+     "formas": "todas",
+     "classe": "regra da ficha",
+     "ataque": "Pancada flamejante",
+     "categoria": "inato",
+     "ativacao": "a Pancada flamejante que fere",
+     "duracao": "até alguém gastar uma ação para apagar o fogo, ou 18 Ticks",
+     "alcance": "toque",
+     "area": "um alvo",
+     "efeito": "a roupa, o cabelo ou o pelo do alvo pegam fogo",
+     "dano": "1d6, fogo, a cada 6 Ticks enquanto queima",
+     "resistencia": "corpo, contra a jogada da pancada; quem passa não pega fogo",
+     "limiteDeUso": "um por golpe. Sem custo"
+    },
+    {
+     "nome": "Incendeia",
+     "formas": "todas",
+     "classe": "regra da ficha",
+     "categoria": "inato",
+     "ativacao": "tocar ou atravessar material que queima (palha, pano, madeira seca, óleo)",
+     "duracao": "o fogo segue por conta própria, como fogo comum",
+     "alcance": "toque",
+     "area": "o que ele tocou",
+     "efeito": "o material pega fogo; ele não escolhe não incendiar",
+     "dano": "o do fogo comum, a critério do Mestre",
+     "resistencia": "nenhum",
+     "limiteDeUso": "nenhum. Sem custo"
+    },
+    {
+     "nome": "feito de chama pura",
+     "formas": "todas",
+     "classe": "regra da ficha",
+     "categoria": "inato",
+     "ativacao": "contínua",
+     "duracao": "permanente",
+     "alcance": "o próprio corpo",
+     "area": "a criatura",
+     "efeito": "Não se cansa. Ignora veneno e doença. Demais efeitos que peçam teste de corpo usam o teste normal",
+     "dano": "nenhum",
+     "resistencia": "nenhuma",
+     "limiteDeUso": "Contínuo, sem custo"
+    }
+   ],
+   "comoLuta": [
+    {
+     "nome": "veloz como labareda",
+     "formas": "todas",
+     "texto": "corre de alvo em alvo e se espalha pelo que queima, sem se importar com amigo ou inimigo."
+    }
+   ],
+   "sentidos": [
+    {
+     "nome": "visão e audição",
+     "descricao": "as de um humano",
+     "formas": "todas"
+    }
+   ],
+   "fisiologia": {
+    "mente": "simples; obedece a quem o conjurou e, solto, só quer queimar",
+    "tracos": "chama viva na forma de um homem pequeno; deixa fumaça e cinza por onde passa",
+    "tipoCorpo": "elemental"
+   },
+   "aptidoes": {
+    "montaria": false,
+    "carga": false,
+    "tracao": false
+   },
+   "comportamento": {
+    "social": "sozinho, ou com quem o conjurou",
+    "atividade": "qualquer hora",
+    "dieta": "o que queima",
+    "caca": "não caça: queima o que alcança",
+    "dianteDeGente": "ataca, se solto"
+   },
+   "ecologia": {
+    "terreno": [
+     "qualquer"
+    ],
+    "clima": [
+     "extraplanar"
+    ]
+   },
+   "descricao": "Fragmento de um plano onde tudo arde: corre como labareda, incendeia o que toca e só se apaga com água ou gelo.",
+   "lore": [
+    {
+     "titulo": "Fragmento do incêndio eterno",
+     "texto": "Arrancado de um plano onde tudo arde sem se consumir, deixa um rastro de fumaça e cinzas por onde passa."
+    },
+    {
+     "titulo": "Fome de queimar",
+     "texto": "Não distingue amigo de inimigo quando solto perto de algo inflamável; sua natureza é simplesmente consumir."
+    }
+   ],
+   "imagens": [],
+   "elementos": {
+    "fraquezas": [
+     {
+      "tipo": "agua",
+      "formas": "todas"
+     },
+     {
+      "tipo": "gelo",
+      "formas": "todas"
+     }
+    ],
+    "resistencias": [],
+    "imunidades": [
+     {
+      "tipo": "fogo",
+      "formas": "todas"
+     }
+    ]
+   }
+  },
+  "id": "elemental-do-fogo-grande",
+  "nome": "Elemental do Fogo (Grande)",
+  "nomeIngles": "Elemental, Large Fire",
+  "categoria": "elemental",
+  "categoriaNome": "Elemental",
+  "tipo": "elite",
+  "conceito": "Elemental Grande",
+  "descricao": "Fragmento de um plano onde tudo arde: corre como labareda, incendeia o que toca e só se apaga com água ou gelo.",
+  "tags": [
+   "elemental",
+   "centelha"
+  ],
+  "ameaca": 4,
+  "centelha": 3,
+  "tamanho": "Grande",
+  "corpo": {
+   "postura": "de pé, silhueta humanoide de chamas que não toca o chão de verdade",
+   "apoio": "bipede",
+   "altura": 3,
+   "largura": 0.75,
+   "profundidade": 0.38,
+   "comprimento": null,
+   "semMassa": true,
+   "volume": 0.3656,
+   "area": 2,
+   "posturaDoTamanho": "de frente",
+   "naoErgue": true,
+   "medida": "3 m de altura",
+   "peso": "sem massa"
+  },
+  "ecologia": {
+   "tipo": "elemental",
+   "terreno": [
+    "qualquer"
+   ],
+   "clima": [
+    "extraplanar"
+   ]
+  },
+  "imagens": [],
+  "semImagem": true,
+  "atributos": {
+   "forca": 4,
+   "destreza": 6,
+   "vigor": 6,
+   "percepcao": 2,
+   "inteligencia": 1,
+   "raciocinio": 2,
+   "influencia": 2,
+   "perspicacia": 2,
+   "compostura": 2
+  },
+  "habilidades": {
+   "prontidao": 1,
+   "furtividade": 0,
+   "briga": 5,
+   "bloqueio": 0,
+   "esquiva": 1,
+   "atletismo": 2,
+   "integridade": 2,
+   "sobrevivencia": 1,
+   "resistencia": 0
+  },
+  "habilidadesSec": {
+   "musculatura": 0
+  },
+  "vontade": 8,
+  "aparencia": 5,
+  "virtudes": {
+   "bravura": 3,
+   "compaixao": 1,
+   "conviccao": 3,
+   "temperanca": 1,
+   "valor": 3
+  },
+  "combate": {
+   "pv": 54,
+   "energia": 15,
+   "defesa": 16,
+   "defesaSocial": 8,
+   "defesaMental": 16,
+   "absorcao": {
+    "impacto": 9,
+    "corte": 3,
+    "perfuracao": 3
+   },
+   "resistenciaPerfuracao": 0,
+   "fraquezas": [
+    "agua",
+    "gelo"
+   ],
+   "imunidades": [
+    "fogo"
+   ],
+   "iniciativa": "1d6 + 3",
+   "deslocamento": {
+    "batalha": 5,
+    "arranque": 8,
+    "corrida": 12
+   },
+   "ataques": [
+    {
+     "nome": "Pancada flamejante",
+     "pool": "5d6+2 +6",
+     "dano": "2d6 +7 (fogo)",
+     "perfArma": null,
+     "speed": 7,
+     "classe": "pesada",
+     "forcaInvestida": 4
+    }
+   ]
+  },
+  "justificativaDosAtaques": {
+   "Pancada flamejante": "Pancada flamejante do Elemental Pequeno na classe do tamanho: Pesada (Velocidade 7, D-241), 2d6, Força × 1; interpolada, a conferir. Jogada, pela Destreza (o maior entre Força e Destreza, D-208 e D-258): Destreza 6 + Briga 5 + 2 × o menor entre Centelha 3 e Briga 5 (6)"
+  },
+  "habilidadesEspeciais": [
+   {
+    "nome": "Toque em chamas",
+    "descricao": "a roupa, o cabelo ou o pelo do alvo pegam fogo. Ativação: a Pancada flamejante que fere. Duração: até alguém gastar uma ação para apagar o fogo, ou 18 Ticks. Alcance: toque. Área: um alvo. Dano: 1d6, fogo, a cada 6 Ticks enquanto queima. Resistência: corpo, contra a jogada da pancada; quem passa não pega fogo. Limite de uso: um por golpe. Sem custo",
+    "classe": "regra da ficha",
+    "texto": "a roupa, o cabelo ou o pelo do alvo pegam fogo",
+    "campos": [
+     {
+      "rotulo": "Ativação",
+      "valor": "a Pancada flamejante que fere"
+     },
+     {
+      "rotulo": "Duração",
+      "valor": "até alguém gastar uma ação para apagar o fogo, ou 18 Ticks"
+     },
+     {
+      "rotulo": "Alcance",
+      "valor": "toque"
+     },
+     {
+      "rotulo": "Área",
+      "valor": "um alvo"
+     },
+     {
+      "rotulo": "Dano",
+      "valor": "1d6, fogo, a cada 6 Ticks enquanto queima"
+     },
+     {
+      "rotulo": "Resistência",
+      "valor": "corpo, contra a jogada da pancada; quem passa não pega fogo"
+     },
+     {
+      "rotulo": "Limite de uso",
+      "valor": "um por golpe. Sem custo"
+     }
+    ]
+   },
+   {
+    "nome": "Incendeia",
+    "descricao": "o material pega fogo; ele não escolhe não incendiar. Ativação: tocar ou atravessar material que queima (palha, pano, madeira seca, óleo). Duração: o fogo segue por conta própria, como fogo comum. Alcance: toque. Área: o que ele tocou. Dano: o do fogo comum, a critério do Mestre. Resistência: nenhum. Limite de uso: nenhum. Sem custo",
+    "classe": "regra da ficha",
+    "texto": "o material pega fogo; ele não escolhe não incendiar",
+    "campos": [
+     {
+      "rotulo": "Ativação",
+      "valor": "tocar ou atravessar material que queima (palha, pano, madeira seca, óleo)"
+     },
+     {
+      "rotulo": "Duração",
+      "valor": "o fogo segue por conta própria, como fogo comum"
+     },
+     {
+      "rotulo": "Alcance",
+      "valor": "toque"
+     },
+     {
+      "rotulo": "Área",
+      "valor": "o que ele tocou"
+     },
+     {
+      "rotulo": "Dano",
+      "valor": "o do fogo comum, a critério do Mestre"
+     },
+     {
+      "rotulo": "Resistência",
+      "valor": "nenhum"
+     },
+     {
+      "rotulo": "Limite de uso",
+      "valor": "nenhum. Sem custo"
+     }
+    ]
+   },
+   {
+    "nome": "feito de chama pura",
+    "descricao": "Não se cansa. Ignora veneno e doença. Demais efeitos que peçam teste de corpo usam o teste normal. Ativação: contínua. Duração: permanente. Alcance: o próprio corpo. Área: a criatura. Dano: nenhum. Resistência: nenhuma. Limite de uso: Contínuo, sem custo",
+    "classe": "regra da ficha",
+    "texto": "Não se cansa. Ignora veneno e doença. Demais efeitos que peçam teste de corpo usam o teste normal",
+    "campos": [
+     {
+      "rotulo": "Ativação",
+      "valor": "contínua"
+     },
+     {
+      "rotulo": "Duração",
+      "valor": "permanente"
+     },
+     {
+      "rotulo": "Alcance",
+      "valor": "o próprio corpo"
+     },
+     {
+      "rotulo": "Área",
+      "valor": "a criatura"
+     },
+     {
+      "rotulo": "Dano",
+      "valor": "nenhum"
+     },
+     {
+      "rotulo": "Resistência",
+      "valor": "nenhuma"
+     },
+     {
+      "rotulo": "Limite de uso",
+      "valor": "Contínuo, sem custo"
+     }
+    ]
+   }
+  ],
+  "comoLuta": [
+   {
+    "nome": "veloz como labareda",
+    "texto": "corre de alvo em alvo e se espalha pelo que queima, sem se importar com amigo ou inimigo."
+   }
+  ],
+  "sentidos": [
+   {
+    "nome": "visão e audição",
+    "descricao": "as de um humano"
+   }
+  ],
+  "segundoTamanho": null,
+  "formas": [],
+  "poderes": [],
+  "locomocao": {
+   "terra": 5
+  },
+  "tecnicas": [],
+  "artes": [],
+  "lore": [
+   {
+    "titulo": "Fragmento do incêndio eterno",
+    "texto": "Arrancado de um plano onde tudo arde sem se consumir, deixa um rastro de fumaça e cinzas por onde passa."
+   },
+   {
+    "titulo": "Fome de queimar",
+    "texto": "Não distingue amigo de inimigo quando solto perto de algo inflamável; sua natureza é simplesmente consumir."
+   }
+  ]
+ },
+ {
+  "edicao": {
+   "id": "elemental-do-fogo-medio",
+   "idAntigo": "mon-medium-fire-elemental",
+   "nome": "Elemental do Fogo (Médio)",
+   "nomeIngles": "Elemental, Medium Fire",
+   "categoria": "elemental",
+   "papel": "soldado",
+   "ameaca": 3,
+   "centelha": 2,
+   "corpo": {
+    "postura": "de pé, silhueta humanoide de chamas que não toca o chão de verdade",
+    "apoio": "bipede",
+    "altura": 1.9,
+    "largura": 0.47,
+    "profundidade": 0.24,
+    "comprimento": null,
+    "semMassa": true,
+    "volume": 0.0925,
+    "area": 0.8,
+    "posturaDoTamanho": "de frente",
+    "naoErgue": true
+   },
+   "couraca": 0,
+   "atributos": {
+    "forca": 2,
+    "destreza": 4,
+    "vigor": 6,
+    "percepcao": 2,
+    "inteligencia": 1,
+    "raciocinio": 2,
+    "influencia": 2,
+    "perspicacia": 2,
+    "compostura": 2
+   },
+   "habilidades": {
+    "briga": 4,
+    "bloqueio": 0,
+    "esquiva": 1,
+    "atletismo": 2,
+    "integridade": 2,
+    "prontidao": 1,
+    "sobrevivencia": 1,
+    "resistencia": 0
+   },
+   "habilidadesSec": {
+    "musculatura": 0
+   },
+   "especialidades": {
+    "atletismo": [
+     {
+      "foco": "correr",
+      "valor": 1,
+      "origem": "livro"
+     }
+    ]
+   },
+   "especialidadesSec": {},
+   "virtudes": {
+    "bravura": 3,
+    "compaixao": 1,
+    "conviccao": 3,
+    "temperanca": 1
+   },
+   "vontade": 7,
+   "aparencia": 5,
+   "deslocamento": {
+    "terra": {
+     "batalha": 5,
+     "arranque": 8,
+     "corrida": 12
+    }
+   },
+   "equipamento": {
+    "arsenal": [],
+    "armaduras": []
+   },
+   "artes": {},
+   "ataques": [
+    {
+     "nome": "Pancada flamejante",
+     "parte": "braco-de-chama",
+     "classe": "media",
+     "pgr": [
+      2,
+      1,
+      3
+     ],
+     "dado": "1d6",
+     "multiplicadorForca": 1,
+     "tipoDano": "fogo",
+     "nivelPerfuracao": null,
+     "acerto": 0,
+     "bloqueiaComoArma": null,
+     "justificativa": "Pancada flamejante do Elemental Pequeno na classe do tamanho: Média (Velocidade 6), 1d6, Força × 1; interpolada, a conferir. Jogada, pela Destreza (o maior entre Força e Destreza, D-208 e D-258): Destreza 4 + Briga 4 + 2 × o menor entre Centelha 2 e Briga 4 (4)"
+    }
+   ],
+   "habilidadesEspeciais": [
+    {
+     "nome": "Toque em chamas",
+     "formas": "todas",
+     "classe": "regra da ficha",
+     "ataque": "Pancada flamejante",
+     "categoria": "inato",
+     "ativacao": "a Pancada flamejante que fere",
+     "duracao": "até alguém gastar uma ação para apagar o fogo, ou 18 Ticks",
+     "alcance": "toque",
+     "area": "um alvo",
+     "efeito": "a roupa, o cabelo ou o pelo do alvo pegam fogo",
+     "dano": "1d6, fogo, a cada 6 Ticks enquanto queima",
+     "resistencia": "corpo, contra a jogada da pancada; quem passa não pega fogo",
+     "limiteDeUso": "um por golpe. Sem custo"
+    },
+    {
+     "nome": "Incendeia",
+     "formas": "todas",
+     "classe": "regra da ficha",
+     "categoria": "inato",
+     "ativacao": "tocar ou atravessar material que queima (palha, pano, madeira seca, óleo)",
+     "duracao": "o fogo segue por conta própria, como fogo comum",
+     "alcance": "toque",
+     "area": "o que ele tocou",
+     "efeito": "o material pega fogo; ele não escolhe não incendiar",
+     "dano": "o do fogo comum, a critério do Mestre",
+     "resistencia": "nenhum",
+     "limiteDeUso": "nenhum. Sem custo"
+    },
+    {
+     "nome": "feito de chama pura",
+     "formas": "todas",
+     "classe": "regra da ficha",
+     "categoria": "inato",
+     "ativacao": "contínua",
+     "duracao": "permanente",
+     "alcance": "o próprio corpo",
+     "area": "a criatura",
+     "efeito": "Não se cansa. Ignora veneno e doença. Demais efeitos que peçam teste de corpo usam o teste normal",
+     "dano": "nenhum",
+     "resistencia": "nenhuma",
+     "limiteDeUso": "Contínuo, sem custo"
+    }
+   ],
+   "comoLuta": [
+    {
+     "nome": "veloz como labareda",
+     "formas": "todas",
+     "texto": "corre de alvo em alvo e se espalha pelo que queima, sem se importar com amigo ou inimigo."
+    }
+   ],
+   "sentidos": [
+    {
+     "nome": "visão e audição",
+     "descricao": "as de um humano",
+     "formas": "todas"
+    }
+   ],
+   "fisiologia": {
+    "mente": "simples; obedece a quem o conjurou e, solto, só quer queimar",
+    "tracos": "chama viva na forma de um homem pequeno; deixa fumaça e cinza por onde passa",
+    "tipoCorpo": "elemental"
+   },
+   "aptidoes": {
+    "montaria": false,
+    "carga": false,
+    "tracao": false
+   },
+   "comportamento": {
+    "social": "sozinho, ou com quem o conjurou",
+    "atividade": "qualquer hora",
+    "dieta": "o que queima",
+    "caca": "não caça: queima o que alcança",
+    "dianteDeGente": "ataca, se solto"
+   },
+   "ecologia": {
+    "terreno": [
+     "qualquer"
+    ],
+    "clima": [
+     "extraplanar"
+    ]
+   },
+   "descricao": "Fragmento de um plano onde tudo arde: corre como labareda, incendeia o que toca e só se apaga com água ou gelo.",
+   "lore": [
+    {
+     "titulo": "Fragmento do incêndio eterno",
+     "texto": "Arrancado de um plano onde tudo arde sem se consumir, deixa um rastro de fumaça e cinzas por onde passa."
+    },
+    {
+     "titulo": "Fome de queimar",
+     "texto": "Não distingue amigo de inimigo quando solto perto de algo inflamável; sua natureza é simplesmente consumir."
+    }
+   ],
+   "imagens": [],
+   "elementos": {
+    "fraquezas": [
+     {
+      "tipo": "agua",
+      "formas": "todas"
+     },
+     {
+      "tipo": "gelo",
+      "formas": "todas"
+     }
+    ],
+    "resistencias": [],
+    "imunidades": [
+     {
+      "tipo": "fogo",
+      "formas": "todas"
+     }
+    ]
+   }
+  },
+  "id": "elemental-do-fogo-medio",
+  "nome": "Elemental do Fogo (Médio)",
+  "nomeIngles": "Elemental, Medium Fire",
+  "categoria": "elemental",
+  "categoriaNome": "Elemental",
+  "tipo": "soldado",
+  "conceito": "Elemental Médio",
+  "descricao": "Fragmento de um plano onde tudo arde: corre como labareda, incendeia o que toca e só se apaga com água ou gelo.",
+  "tags": [
+   "elemental",
+   "centelha"
+  ],
+  "ameaca": 3,
+  "centelha": 2,
+  "tamanho": "Médio",
+  "corpo": {
+   "postura": "de pé, silhueta humanoide de chamas que não toca o chão de verdade",
+   "apoio": "bipede",
+   "altura": 1.9,
+   "largura": 0.47,
+   "profundidade": 0.24,
+   "comprimento": null,
+   "semMassa": true,
+   "volume": 0.0925,
+   "area": 0.8,
+   "posturaDoTamanho": "de frente",
+   "naoErgue": true,
+   "medida": "1.9 m de altura",
+   "peso": "sem massa"
+  },
+  "ecologia": {
+   "tipo": "elemental",
+   "terreno": [
+    "qualquer"
+   ],
+   "clima": [
+    "extraplanar"
+   ]
+  },
+  "imagens": [],
+  "semImagem": true,
+  "atributos": {
+   "forca": 2,
+   "destreza": 4,
+   "vigor": 6,
+   "percepcao": 2,
+   "inteligencia": 1,
+   "raciocinio": 2,
+   "influencia": 2,
+   "perspicacia": 2,
+   "compostura": 2
+  },
+  "habilidades": {
+   "prontidao": 1,
+   "furtividade": 0,
+   "briga": 4,
+   "bloqueio": 0,
+   "esquiva": 1,
+   "atletismo": 2,
+   "integridade": 2,
+   "sobrevivencia": 1,
+   "resistencia": 0
+  },
+  "habilidadesSec": {
+   "musculatura": 0
+  },
+  "vontade": 7,
+  "aparencia": 5,
+  "virtudes": {
+   "bravura": 3,
+   "compaixao": 1,
+   "conviccao": 3,
+   "temperanca": 1,
+   "valor": 3
+  },
+  "combate": {
+   "pv": 43,
+   "energia": 12,
+   "defesa": 12,
+   "defesaSocial": 8,
+   "defesaMental": 15,
+   "absorcao": {
+    "impacto": 8,
+    "corte": 2,
+    "perfuracao": 2
+   },
+   "resistenciaPerfuracao": 0,
+   "fraquezas": [
+    "agua",
+    "gelo"
+   ],
+   "imunidades": [
+    "fogo"
+   ],
+   "iniciativa": "1d6 + 3",
+   "deslocamento": {
+    "batalha": 5,
+    "arranque": 8,
+    "corrida": 12
+   },
+   "ataques": [
+    {
+     "nome": "Pancada flamejante",
+     "pool": "4d6 +4",
+     "dano": "1d6 +4 (fogo)",
+     "perfArma": null,
+     "speed": 6,
+     "classe": "media",
+     "forcaInvestida": 2
+    }
+   ]
+  },
+  "justificativaDosAtaques": {
+   "Pancada flamejante": "Pancada flamejante do Elemental Pequeno na classe do tamanho: Média (Velocidade 6), 1d6, Força × 1; interpolada, a conferir. Jogada, pela Destreza (o maior entre Força e Destreza, D-208 e D-258): Destreza 4 + Briga 4 + 2 × o menor entre Centelha 2 e Briga 4 (4)"
+  },
+  "habilidadesEspeciais": [
+   {
+    "nome": "Toque em chamas",
+    "descricao": "a roupa, o cabelo ou o pelo do alvo pegam fogo. Ativação: a Pancada flamejante que fere. Duração: até alguém gastar uma ação para apagar o fogo, ou 18 Ticks. Alcance: toque. Área: um alvo. Dano: 1d6, fogo, a cada 6 Ticks enquanto queima. Resistência: corpo, contra a jogada da pancada; quem passa não pega fogo. Limite de uso: um por golpe. Sem custo",
+    "classe": "regra da ficha",
+    "texto": "a roupa, o cabelo ou o pelo do alvo pegam fogo",
+    "campos": [
+     {
+      "rotulo": "Ativação",
+      "valor": "a Pancada flamejante que fere"
+     },
+     {
+      "rotulo": "Duração",
+      "valor": "até alguém gastar uma ação para apagar o fogo, ou 18 Ticks"
+     },
+     {
+      "rotulo": "Alcance",
+      "valor": "toque"
+     },
+     {
+      "rotulo": "Área",
+      "valor": "um alvo"
+     },
+     {
+      "rotulo": "Dano",
+      "valor": "1d6, fogo, a cada 6 Ticks enquanto queima"
+     },
+     {
+      "rotulo": "Resistência",
+      "valor": "corpo, contra a jogada da pancada; quem passa não pega fogo"
+     },
+     {
+      "rotulo": "Limite de uso",
+      "valor": "um por golpe. Sem custo"
+     }
+    ]
+   },
+   {
+    "nome": "Incendeia",
+    "descricao": "o material pega fogo; ele não escolhe não incendiar. Ativação: tocar ou atravessar material que queima (palha, pano, madeira seca, óleo). Duração: o fogo segue por conta própria, como fogo comum. Alcance: toque. Área: o que ele tocou. Dano: o do fogo comum, a critério do Mestre. Resistência: nenhum. Limite de uso: nenhum. Sem custo",
+    "classe": "regra da ficha",
+    "texto": "o material pega fogo; ele não escolhe não incendiar",
+    "campos": [
+     {
+      "rotulo": "Ativação",
+      "valor": "tocar ou atravessar material que queima (palha, pano, madeira seca, óleo)"
+     },
+     {
+      "rotulo": "Duração",
+      "valor": "o fogo segue por conta própria, como fogo comum"
+     },
+     {
+      "rotulo": "Alcance",
+      "valor": "toque"
+     },
+     {
+      "rotulo": "Área",
+      "valor": "o que ele tocou"
+     },
+     {
+      "rotulo": "Dano",
+      "valor": "o do fogo comum, a critério do Mestre"
+     },
+     {
+      "rotulo": "Resistência",
+      "valor": "nenhum"
+     },
+     {
+      "rotulo": "Limite de uso",
+      "valor": "nenhum. Sem custo"
+     }
+    ]
+   },
+   {
+    "nome": "feito de chama pura",
+    "descricao": "Não se cansa. Ignora veneno e doença. Demais efeitos que peçam teste de corpo usam o teste normal. Ativação: contínua. Duração: permanente. Alcance: o próprio corpo. Área: a criatura. Dano: nenhum. Resistência: nenhuma. Limite de uso: Contínuo, sem custo",
+    "classe": "regra da ficha",
+    "texto": "Não se cansa. Ignora veneno e doença. Demais efeitos que peçam teste de corpo usam o teste normal",
+    "campos": [
+     {
+      "rotulo": "Ativação",
+      "valor": "contínua"
+     },
+     {
+      "rotulo": "Duração",
+      "valor": "permanente"
+     },
+     {
+      "rotulo": "Alcance",
+      "valor": "o próprio corpo"
+     },
+     {
+      "rotulo": "Área",
+      "valor": "a criatura"
+     },
+     {
+      "rotulo": "Dano",
+      "valor": "nenhum"
+     },
+     {
+      "rotulo": "Resistência",
+      "valor": "nenhuma"
+     },
+     {
+      "rotulo": "Limite de uso",
+      "valor": "Contínuo, sem custo"
+     }
+    ]
+   }
+  ],
+  "comoLuta": [
+   {
+    "nome": "veloz como labareda",
+    "texto": "corre de alvo em alvo e se espalha pelo que queima, sem se importar com amigo ou inimigo."
+   }
+  ],
+  "sentidos": [
+   {
+    "nome": "visão e audição",
+    "descricao": "as de um humano"
+   }
+  ],
+  "segundoTamanho": null,
+  "formas": [],
+  "poderes": [],
+  "locomocao": {
+   "terra": 5
+  },
+  "tecnicas": [],
+  "artes": [],
+  "lore": [
+   {
+    "titulo": "Fragmento do incêndio eterno",
+    "texto": "Arrancado de um plano onde tudo arde sem se consumir, deixa um rastro de fumaça e cinzas por onde passa."
+   },
+   {
+    "titulo": "Fome de queimar",
+    "texto": "Não distingue amigo de inimigo quando solto perto de algo inflamável; sua natureza é simplesmente consumir."
    }
   ]
  },
@@ -71671,7 +75184,7 @@
      "duracao": "permanente",
      "alcance": "o corpo da vítima",
      "area": "um corpo",
-     "efeito": "a alma se ergue como espectro no fim da cena, sob o comando dele, até ele ser destruído; então fica livre",
+     "efeito": "a alma se ergue como espectro no fim da cena, sob o comando dele, até ele ser destruído; então fica livre. O criador comanda no máximo 4 crias, tantas quanto a Centelha dele; passado o teto, a vítima não se ergue.",
      "dano": "nenhum",
      "resistencia": "nenhum",
      "limiteDeUso": "um por vítima. Sem custo"
@@ -72044,9 +75557,9 @@
    },
    {
     "nome": "Cria espectros",
-    "descricao": "a alma se ergue como espectro no fim da cena, sob o comando dele, até ele ser destruído; então fica livre. Ativação: a vítima morre com pelo menos um dreno de nível. Duração: permanente. Alcance: o corpo da vítima. Área: um corpo. Dano: nenhum. Resistência: nenhum. Limite de uso: um por vítima. Sem custo",
+    "descricao": "a alma se ergue como espectro no fim da cena, sob o comando dele, até ele ser destruído; então fica livre. O criador comanda no máximo 4 crias, tantas quanto a Centelha dele; passado o teto, a vítima não se ergue. Ativação: a vítima morre com pelo menos um dreno de nível. Duração: permanente. Alcance: o corpo da vítima. Área: um corpo. Dano: nenhum. Resistência: nenhum. Limite de uso: um por vítima. Sem custo",
     "classe": "regra da ficha",
-    "texto": "a alma se ergue como espectro no fim da cena, sob o comando dele, até ele ser destruído; então fica livre",
+    "texto": "a alma se ergue como espectro no fim da cena, sob o comando dele, até ele ser destruído; então fica livre. O criador comanda no máximo 4 crias, tantas quanto a Centelha dele; passado o teto, a vítima não se ergue",
     "campos": [
      {
       "rotulo": "Ativação",
@@ -76426,7 +79939,7 @@
     "esquiva": 2,
     "atletismo": 3,
     "furtividade": 1,
-    "integridade": 7,
+    "integridade": 6,
     "prontidao": 3,
     "resistencia": 4,
     "empatia": 4,
@@ -76831,7 +80344,7 @@
    "bloqueio": 0,
    "esquiva": 2,
    "atletismo": 3,
-   "integridade": 7,
+   "integridade": 6,
    "resistencia": 4,
    "empatia": 4,
    "conhecimentos": 4,
@@ -76858,7 +80371,7 @@
    "energia": 29,
    "defesa": 24,
    "defesaSocial": 14,
-   "defesaMental": 37,
+   "defesaMental": 36,
    "absorcao": {
     "impacto": 16,
     "corte": 7,
@@ -81588,7 +85101,7 @@
     "bloqueio": 3,
     "esquiva": 2,
     "prontidao": 4,
-    "integridade": 7,
+    "integridade": 6,
     "sobrevivencia": 0,
     "sociabilidade": 3,
     "atirador": 4,
@@ -82032,7 +85545,7 @@
    "briga": 0,
    "bloqueio": 3,
    "esquiva": 2,
-   "integridade": 7,
+   "integridade": 6,
    "sobrevivencia": 0,
    "sociabilidade": 3,
    "atirador": 4,
@@ -82058,7 +85571,7 @@
    "energia": 26,
    "defesa": 25,
    "defesaSocial": 26,
-   "defesaMental": 36,
+   "defesaMental": 35,
    "absorcao": {
     "impacto": 11,
     "corte": 6,
@@ -82464,7 +85977,7 @@
       "briga": 0,
       "bloqueio": 3,
       "esquiva": 2,
-      "integridade": 7,
+      "integridade": 6,
       "sobrevivencia": 0,
       "sociabilidade": 3,
       "atirador": 4,
@@ -82490,7 +86003,7 @@
       "energia": 26,
       "defesa": 24,
       "defesaSocial": 26,
-      "defesaMental": 36,
+      "defesaMental": 35,
       "absorcao": {
        "impacto": 11,
        "corte": 6,
@@ -112541,7 +116054,7 @@
     "bloqueio": 0,
     "esquiva": 2,
     "atletismo": 2,
-    "integridade": 7,
+    "integridade": 6,
     "prontidao": 3,
     "atirador": 4
    },
@@ -112898,7 +116411,7 @@
    "bloqueio": 0,
    "esquiva": 2,
    "atletismo": 2,
-   "integridade": 7,
+   "integridade": 6,
    "atirador": 4
   },
   "habilidadesSec": {
@@ -112920,7 +116433,7 @@
    "energia": 29,
    "defesa": 22,
    "defesaSocial": 14,
-   "defesaMental": 33,
+   "defesaMental": 32,
    "absorcao": {
     "impacto": 24,
     "corte": 16,
@@ -113300,7 +116813,7 @@
     "bloqueio": 0,
     "esquiva": 2,
     "atletismo": 2,
-    "integridade": 8,
+    "integridade": 6,
     "prontidao": 4,
     "atirador": 5
    },
@@ -113737,7 +117250,7 @@
    "bloqueio": 0,
    "esquiva": 2,
    "atletismo": 2,
-   "integridade": 8,
+   "integridade": 6,
    "atirador": 5
   },
   "habilidadesSec": {
@@ -113758,7 +117271,7 @@
    "energia": 31,
    "defesa": 24,
    "defesaSocial": 16,
-   "defesaMental": 36,
+   "defesaMental": 34,
    "absorcao": {
     "impacto": 26,
     "corte": 17,
@@ -127730,7 +131243,7 @@
      "duracao": "o servo, permanente; o fôlego dele, 6 Ticks",
      "alcance": "o corpo da vítima",
      "area": "um corpo",
-     "efeito": "a vítima se ergue na hora como um morto-vivo rápido sob o comando dele, e a explosão de energia negra o fecha e o acelera por um instante",
+     "efeito": "a vítima se ergue na hora como um morto-vivo rápido sob o comando dele, e a explosão de energia negra o fecha e o acelera por um instante. O criador comanda no máximo 4 crias, tantas quanto a Centelha dele; passado o teto, a vítima não se ergue.",
      "dano": "nenhum; ele recupera 1d6 + Centelha PV e fica Acelerado por 6 Ticks",
      "resistencia": "nenhum",
      "limiteDeUso": "Usos grátis: 1 por cena. Cada uso extra custa 1 de Energia"
@@ -127994,14 +131507,14 @@
    },
    {
     "nome": "Cria servos ao matar",
-    "descricao": "a vítima se ergue na hora como um morto-vivo rápido sob o comando dele, e a explosão de energia negra o fecha e o acelera por um instante. Ativação: um humanoide morre pelos golpes dele, em ação de Velocidade 6. O efeito sai no Tick do Golpe. Duração: o servo, permanente; o fôlego dele, 6 Ticks. Alcance: o corpo da vítima. Área: um corpo. Dano: nenhum; ele recupera 1d6 + Centelha PV e fica Acelerado por 6 Ticks. Resistência: nenhum. Limite de uso: Usos grátis: 1 por cena. Cada uso extra custa 1 de Energia",
+    "descricao": "a vítima se ergue na hora como um morto-vivo rápido sob o comando dele, e a explosão de energia negra o fecha e o acelera por um instante. O criador comanda no máximo 4 crias, tantas quanto a Centelha dele; passado o teto, a vítima não se ergue. Ativação: um humanoide morre pelos golpes dele, em ação de Velocidade 6. O efeito sai no Tick do Golpe. Duração: o servo, permanente; o fôlego dele, 6 Ticks. Alcance: o corpo da vítima. Área: um corpo. Dano: nenhum; ele recupera 1d6 + Centelha PV e fica Acelerado por 6 Ticks. Resistência: nenhum. Limite de uso: Usos grátis: 1 por cena. Cada uso extra custa 1 de Energia",
     "classe": "regra da ficha",
     "base": {
      "arte": "morte",
      "nivel": 4,
      "efeito": "servo-de-ossos"
     },
-    "texto": "a vítima se ergue na hora como um morto-vivo rápido sob o comando dele, e a explosão de energia negra o fecha e o acelera por um instante",
+    "texto": "a vítima se ergue na hora como um morto-vivo rápido sob o comando dele, e a explosão de energia negra o fecha e o acelera por um instante. O criador comanda no máximo 4 crias, tantas quanto a Centelha dele; passado o teto, a vítima não se ergue",
     "campos": [
      {
       "rotulo": "Ativação",
@@ -144048,7 +147561,7 @@
     "bloqueio": 3,
     "esquiva": 1,
     "prontidao": 5,
-    "integridade": 8,
+    "integridade": 7,
     "sobrevivencia": 0,
     "sociabilidade": 4,
     "armas": 5,
@@ -144377,7 +147890,7 @@
    "briga": 3,
    "bloqueio": 3,
    "esquiva": 1,
-   "integridade": 8,
+   "integridade": 7,
    "sobrevivencia": 0,
    "sociabilidade": 4,
    "armas": 5,
@@ -144401,7 +147914,7 @@
    "energia": 31,
    "defesa": 20,
    "defesaSocial": 32,
-   "defesaMental": 41,
+   "defesaMental": 40,
    "absorcao": {
     "impacto": 15,
     "corte": 7,
@@ -155549,7 +159062,7 @@
      "texto": "aperta a presa com o corpo"
     },
     {
-     "nome": "Imobilizar",
+     "nome": "Chave de Braço",
      "formas": "todas",
      "classe": "livro",
      "tecnica": {
@@ -155877,7 +159390,7 @@
     "regra": "agarrar"
    },
    {
-    "nome": "Imobilizar",
+    "nome": "Chave de Braço",
     "descricao": "Técnica do livro, nível 1",
     "classe": "livro"
    },
@@ -161252,7 +164765,7 @@
      "duracao": "permanente",
      "alcance": "o corpo da vítima",
      "area": "um corpo",
-     "efeito": "a alma se ergue como sombra no fim da cena, presa ao mesmo destino",
+     "efeito": "a alma se ergue como sombra no fim da cena, presa ao mesmo destino. A sombra mantém no máximo 2 crias, tantas quanto a Centelha dela; passado o teto, a vítima não se ergue.",
      "dano": "nenhum",
      "resistencia": "nenhum",
      "limiteDeUso": "um por vítima. Sem custo"
@@ -161574,9 +165087,9 @@
    },
    {
     "nome": "Cria sombras",
-    "descricao": "a alma se ergue como sombra no fim da cena, presa ao mesmo destino. Ativação: a vítima morre com a Força reduzida pelo Dreno de Força, ou cai a Força 0 por ele. Duração: permanente. Alcance: o corpo da vítima. Área: um corpo. Dano: nenhum. Resistência: nenhum. Limite de uso: um por vítima. Sem custo",
+    "descricao": "a alma se ergue como sombra no fim da cena, presa ao mesmo destino. A sombra mantém no máximo 2 crias, tantas quanto a Centelha dela; passado o teto, a vítima não se ergue. Ativação: a vítima morre com a Força reduzida pelo Dreno de Força, ou cai a Força 0 por ele. Duração: permanente. Alcance: o corpo da vítima. Área: um corpo. Dano: nenhum. Resistência: nenhum. Limite de uso: um por vítima. Sem custo",
     "classe": "regra da ficha",
-    "texto": "a alma se ergue como sombra no fim da cena, presa ao mesmo destino",
+    "texto": "a alma se ergue como sombra no fim da cena, presa ao mesmo destino. A sombra mantém no máximo 2 crias, tantas quanto a Centelha dela; passado o teto, a vítima não se ergue",
     "campos": [
      {
       "rotulo": "Ativação",
@@ -169198,7 +172711,7 @@
     "esquiva": 1,
     "atletismo": 3,
     "furtividade": 1,
-    "integridade": 7,
+    "integridade": 6,
     "prontidao": 3,
     "resistencia": 3,
     "empatia": 4,
@@ -169525,7 +173038,7 @@
    "bloqueio": 1,
    "esquiva": 1,
    "atletismo": 3,
-   "integridade": 7,
+   "integridade": 6,
    "resistencia": 3,
    "empatia": 4,
    "sociabilidade": 0,
@@ -169549,7 +173062,7 @@
    "energia": 21,
    "defesa": 15,
    "defesaSocial": 14,
-   "defesaMental": 29,
+   "defesaMental": 28,
    "absorcao": {
     "impacto": 11,
     "corte": 5,
@@ -176363,7 +179876,7 @@
      "duracao": "permanente",
      "alcance": "o corpo da vítima",
      "area": "um corpo",
-     "efeito": "a vítima se ergue como wight na cena seguinte, sob o comando dele, até ele ser destruído; então fica livre",
+     "efeito": "a vítima se ergue como wight na cena seguinte, sob o comando dele, até ele ser destruído; então fica livre. O criador comanda no máximo 2 crias, tantas quanto a Centelha dele; passado o teto, a vítima não se ergue.",
      "dano": "nenhum",
      "resistencia": "nenhum",
      "limiteDeUso": "um por vítima. Sem custo"
@@ -176623,9 +180136,9 @@
    },
    {
     "nome": "Cria servos",
-    "descricao": "a vítima se ergue como wight na cena seguinte, sob o comando dele, até ele ser destruído; então fica livre. Ativação: um humanoide morre com o PV máximo reduzido pelo Dreno de vida. Duração: permanente. Alcance: o corpo da vítima. Área: um corpo. Dano: nenhum. Resistência: nenhum. Limite de uso: um por vítima. Sem custo",
+    "descricao": "a vítima se ergue como wight na cena seguinte, sob o comando dele, até ele ser destruído; então fica livre. O criador comanda no máximo 2 crias, tantas quanto a Centelha dele; passado o teto, a vítima não se ergue. Ativação: um humanoide morre com o PV máximo reduzido pelo Dreno de vida. Duração: permanente. Alcance: o corpo da vítima. Área: um corpo. Dano: nenhum. Resistência: nenhum. Limite de uso: um por vítima. Sem custo",
     "classe": "regra da ficha",
-    "texto": "a vítima se ergue como wight na cena seguinte, sob o comando dele, até ele ser destruído; então fica livre",
+    "texto": "a vítima se ergue como wight na cena seguinte, sob o comando dele, até ele ser destruído; então fica livre. O criador comanda no máximo 2 crias, tantas quanto a Centelha dele; passado o teto, a vítima não se ergue",
     "campos": [
      {
       "rotulo": "Ativação",

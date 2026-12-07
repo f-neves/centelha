@@ -64,9 +64,9 @@
   "aparencia": 5,
   "deslocamento": {
     "terra": {
-      "batalha": 3,
-      "arranque": 5,
-      "corrida": 7
+      "batalha": 2,
+      "arranque": 3,
+      "corrida": 5
     },
     "escavacao": {
       "batalha": 2
@@ -131,7 +131,7 @@
       "limiteDeUso": "um por golpe. Sem custo"
     },
     {
-      "nome": "Pele de Pedra",
+      "nome": "Casca Grossa",
       "formas": "todas",
       "classe": "livro",
       "tecnica": {
@@ -259,6 +259,10 @@
     {
       "campo": "couraca",
       "motivo": "nível 9, pedra maciça, como o golem de pedra"
+    },
+    {
+      "campo": "deslocamento.terra",
+      "motivo": "a fonte (SRD, Large Earth Elemental) dá 20 ft com escavação 20 ft, e não 30 ft: a Terra Pequena de 20 ft anda 2, 3 e 5, e o Grande, pela mesma conta de ft ÷ 10, também; era 3, 5 e 7 (D-511). A Força 10 e o Vigor 7 ficam até a revisão refazer o teste de ordem com Força 24 e Constituição 17 do SRD (eram 26 e 21)"
     }
   ]
 }

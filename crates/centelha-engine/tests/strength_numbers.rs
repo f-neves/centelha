@@ -1,7 +1,7 @@
 //! Os números de força que a ilha da fatia 9 monta no navegador, agora no motor:
 //! `strength_numbers`, `speed_under_load`, `speed_table_weights` e `chart_min_weight`
 //! dão os mesmos bits que a conta da ilha (copiada aqui, sem mudar, como referência)
-//! sobre as 293 fichas da referência de paridade, com a Força de 1 a 10, nos pesos
+//! sobre as 294 fichas da referência de paridade, com a Força de 1 a 10, nos pesos
 //! da tabela e em 50 pesos espalhados, em terra e na água.
 #![allow(
     clippy::unwrap_used,

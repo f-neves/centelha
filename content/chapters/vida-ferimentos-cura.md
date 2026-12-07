@@ -73,6 +73,8 @@ A única exceção é o teste para entrar no [Frenesi](/regras/racas#frenesi): a
 
 <div class="callout regra"><span class="lbl">As duas moedas, lado a lado no mesmo degrau</span>O jogo penaliza de dois jeitos: o <strong>ponto</strong> sai do <strong>total</strong> depois que os dados pararam de rolar, o <strong>dado</strong> sai do <strong>pool</strong>, antes de rolar. Nenhuma categoria converte um no outro, mas o Ferimento agora atravessa os dois: <strong>Machucado é ponto</strong> (−2 no total, sem tirar dado da mão), <strong>Grave e Crítico são dado</strong> (−1d6 e −2d6 do pool), a mesma moeda que até aqui era exclusiva do <strong>Desgaste</strong> (fome, sede, sono, veneno, exaustão, no capítulo <a href="/centelha-rpg/regras/acoes-resistir">Resistir</a>). Um personagem Grave ou Crítico <strong>e</strong> com Desgaste ao mesmo tempo (ferido e envenenado, por exemplo) tem as duas fontes cortando do <strong>mesmo</strong> pool, somando direto, com o piso comum em 1d6.</div>
 
+O teto de 4 é só do Desgaste. O ferimento soma por cima, do mesmo pool, e só o piso de 1d6 segura o personagem: quem está em Desgaste 3 e leva um golpe Grave perde 4d6, e quem não tem tantos dados rola 1d6. Penalidades de fontes diferentes somam quando todas pesam na ação; o Mestre diz quais pesam. Ferimento, cansaço, veneno, doença, cegueira e as outras somam assim, desde que façam sentido para o que o personagem faz (o Cego, por exemplo, soma por fora, com o mesmo piso).
+
 ## Queda e Morte
 
 Chegar a **0 PV ou menos** deixa você **Incapacitado**: fora da briga, e ainda vivo. Chegar a Incapacitado normalmente deixa **Inconsciente**, e esse desmaio não tem teste: nem a Resistência o evita. As exceções são as Proezas que mantêm de pé em 0 PV ou menos (Não Vou Cair, Último Suspiro, Não Sentir Dor) e o Mestre.
@@ -96,7 +98,7 @@ O Sangramento é lento de propósito: há tempo de reagir antes que mate.
 Há duas formas de começar a sangrar:
 
 - **Ferimento muito grave**: cair ao estado **Grave** (ou pior) por dano de **corte ou perfuração** abre um **Sangramento 1**.
-- **Arma ou poder próprio para isso**: armas com a tag **Sangramento** (lâminas serrilhadas, garras) e certas Técnicas/Artes que rasgam carne abrem um **Sangramento igual à Margem do golpe** (máximo 3), em qualquer estado.
+- **Arma ou poder próprio para isso**: armas com a tag **Sangramento** (lâminas serrilhadas, garras) e certas Técnicas/Artes que rasgam carne abrem um **Sangramento igual à Margem do golpe** (máximo 3), em qualquer estado. A exceção é o raspão que sangra, da Técnica do Quase-Acerto: abre Sangramento 1, sem Margem.
 
 Sangramentos não se somam livremente: vale o **maior**, e cada fonte adicional acrescenta apenas +1 (teto **5**).
 

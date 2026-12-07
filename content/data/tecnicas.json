@@ -170,7 +170,7 @@
       "borrao"
     ],
     "aliases": [],
-    "texto": "1× a cada 6 Ticks, faça um **ataque extra** que ocupa só o Tick do Golpe, sem Preparo nem Recuperação: golpe antes que percebam. Continua sendo a ação extra da cota.",
+    "texto": "1× a cada 6 Ticks, faça um **ataque extra** que ocupa só o Tick do Golpe, sem Preparo nem Recuperação: golpe antes que percebam. Continua sendo a ação extra da cota (uma a cada 6 Ticks, Cap. IX).",
     "pendente": false,
     "nivel": 5,
     "efeito": "estado"
@@ -227,21 +227,21 @@
       "cavalgar-o-vento"
     ],
     "aliases": [],
-    "texto": "O tempo parece congelar: a sua próxima ação inteira (Preparo, Golpe e Recuperação) acontece num só Tick. Ninguém vê o sinal, ninguém a interrompe e ninguém responde a ela com uma Reflexiva. Só vale para ação de Velocidade até 7, 1 vez por cena, e soma com o Ataque Relâmpago sem quebrar a cota.",
+    "texto": "O tempo parece congelar: a sua próxima ação inteira (Preparo, Golpe e Recuperação) acontece num só Tick. Ninguém vê o sinal, ninguém a interrompe e ninguém responde a ela com uma Reflexiva. Só vale para ação de Velocidade até 7, 1 vez por cena, e soma com o Ataque Relâmpago sem quebrar a cota (uma ação extra a cada 6 Ticks, Cap. IX).",
     "pendente": false,
     "nivel": 6,
     "efeito": "estado"
   },
   {
     "id": "punho-como-arma-media",
-    "nome": "Punho como Arma Média",
+    "nome": "Punhos Temperados",
     "caminho": "punho-de-ferro",
     "atributo": "forca",
     "tipo": "passiva",
     "custo": {},
     "prereq": [],
     "aliases": [],
-    "texto": "Seus Punhos passam a valer como arma de classe média por inteiro: dano de **1d6 + Força** (sem o −2 dos Punhos), Quase-Acerto de classe média e Velocidade 6 (Preparo 2, Golpe 1, Recuperação 3). O Acerto e a Defesa de arma ficam os dos Punhos (+1 e +1). Substitui a linha dos Punhos (dano e classe) e soma com Golpe Pesado e Mão de Ferro. Os dois Punhos ficam médios e fazem par: cada mão bate 1d6 + Força, e a dupla usa o ciclo 7 da arma mais lenta.",
+    "texto": "Seus Punhos passam a valer como arma de classe média por inteiro: dano de **1d6 + Força** (sem o −2 dos Punhos), Quase-Acerto de classe média e Velocidade 6 (Preparo 2, Golpe 1, Recuperação 3). O Acerto e a Defesa de arma ficam os dos Punhos (+1 e +1). Substitui a linha dos Punhos (dano e classe) e soma com Golpe Pesado e Mão de Ferro. Os dois Punhos ficam médios e fazem par: cada mão bate 1d6 + Força, e a dupla usa o ciclo 7 da arma mais lenta. Na Rajada, o teto dos Punhos é o da classe média: 6, 8 e 10 Ticks.",
     "pendente": false,
     "nivel": 1,
     "efeito": "estado"
@@ -396,7 +396,7 @@
       "punho-que-parte-pedra"
     ],
     "aliases": [],
-    "texto": "Destrói estruturas, portões e muralhas com um golpe. O golpe também atravessa o zero do Inquebrantável.",
+    "texto": "Destrói estruturas, portões e muralhas com um golpe. O golpe também atravessa o zero do Inquebrantável (a Técnica de Pele de Pedra, nível 4).",
     "pendente": false,
     "nivel": 5,
     "efeito": "estado"
@@ -467,7 +467,7 @@
       "tom-de-autoridade"
     ],
     "aliases": [],
-    "texto": "Influência + Intimidação contra a Defesa Social: o alvo obedece uma ordem simples e não-autodestrutiva por uma ação (\"pare\", \"largue\", \"ajoelhe\").",
+    "texto": "Influência + Intimidação contra a Defesa Mental: o alvo obedece uma ordem simples e não-autodestrutiva por uma ação (\"pare\", \"largue\", \"ajoelhe\").",
     "pendente": false,
     "nivel": 1,
     "efeito": "estado"
@@ -485,7 +485,7 @@
       "tom-de-autoridade"
     ],
     "aliases": [],
-    "texto": "Um olhar que faz um alvo de vontade fraca hesitar, recuar ou congelar por um instante.",
+    "texto": "Um olhar que faz um alvo de vontade fraca hesitar, recuar ou congelar por um instante (contra a Defesa Mental).",
     "pendente": false,
     "nivel": 1,
     "efeito": "estado"
@@ -521,7 +521,7 @@
       "encarar"
     ],
     "aliases": [],
-    "texto": "Num confronto, quebra a coragem do alvo: ele se encolhe, foge ou se rende (vontade forte gasta Vontade para resistir). Dura 1 cena.",
+    "texto": "Contra a Defesa Mental, quebra a coragem do alvo: ele se encolhe, foge ou se rende (vontade forte gasta Vontade para resistir). Dura 1 cena.",
     "pendente": false,
     "nivel": 3,
     "efeito": "estado"
@@ -701,7 +701,7 @@
       "instinto-de-sobrevivencia"
     ],
     "aliases": [],
-    "texto": "**+6 na Iniciativa**; 1×/cena, obrigue o atacante a refazer o acerto contra você. Soma com a Proeza do Destino.",
+    "texto": "**+6 na Iniciativa**; 1×/cena, obrigue o atacante a refazer o acerto contra você. Soma com Tente novamente (a Técnica de nível 5 de Presságio).",
     "pendente": false,
     "nivel": 3,
     "efeito": "bonus"
@@ -781,7 +781,7 @@
   },
   {
     "id": "caminho-do-destino",
-    "nome": "Proeza do Destino",
+    "nome": "Tente novamente",
     "caminho": "pressagio",
     "atributo": "raciocinio",
     "tipo": "ativa",
@@ -831,7 +831,7 @@
       "ler-o-fio"
     ],
     "aliases": [],
-    "texto": "Verdadeira precognição: faça ao Mestre uma pergunta significativa sobre o futuro e receba uma resposta enigmática, porém verdadeira, ou reescreva um resultado uma vez. Soma com a Proeza do Destino (reescrever um resultado não é refazer a rolagem).",
+    "texto": "Verdadeira precognição: faça ao Mestre uma pergunta significativa sobre o futuro e receba uma resposta enigmática, porém verdadeira, ou reescreva um resultado uma vez. Soma com Tente novamente (reescrever um resultado não é refazer a rolagem).",
     "pendente": false,
     "nivel": 6,
     "efeito": "estado"
@@ -886,7 +886,7 @@
   },
   {
     "id": "pele-de-pedra",
-    "nome": "Pele de Pedra",
+    "nome": "Casca Grossa",
     "caminho": "pele-de-pedra",
     "atributo": "vigor",
     "tipo": "ativa",
@@ -931,7 +931,7 @@
       "pele-de-pedra"
     ],
     "aliases": [],
-    "texto": "+6 de Absorção contra Cortante e Perfurante (golpes mundanos). Enquanto ativa, substitui a Pele de Pedra nesses dois tipos: a Absorção não soma.",
+    "texto": "+6 de Absorção contra Cortante e Perfurante (golpes mundanos). Enquanto ativa, substitui a Casca Grossa nesses dois tipos: a Absorção não soma.",
     "pendente": false,
     "nivel": 4,
     "efeito": "soak"
@@ -969,7 +969,7 @@
       "fortaleza-viva"
     ],
     "aliases": [],
-    "texto": "Quase indestrutível: +12 de Absorção (todos os tipos) e ignora ambientes mortais. Enquanto ativa, substitui as Técnicas Pele de Pedra, Pele Curtida, Tensionar e Couro Endurecido no que dão de Absorção: a Absorção não soma. A redução de um degrau nas penalidades de ferimento da Pele de Pedra continua.",
+    "texto": "Quase indestrutível: +12 de Absorção (todos os tipos) e ignora ambientes mortais. Enquanto ativa, substitui as Técnicas Casca Grossa, Pele Curtida, Tensionar e Couro Endurecido no que dão de Absorção: a Absorção não soma. A redução de um degrau nas penalidades de ferimento da Casca Grossa continua.",
     "pendente": false,
     "nivel": 6,
     "efeito": "soak"
@@ -1023,6 +1023,22 @@
     "efeito": "estado"
   },
   {
+    "id": "disparo-penetrante",
+    "nome": "Disparo Penetrante",
+    "caminho": "olho-de-aguia",
+    "atributo": "destreza",
+    "tipo": "passiva",
+    "custo": {},
+    "prereq": [
+      "mira-firme"
+    ],
+    "aliases": [],
+    "texto": "Seus disparos Perfurantes têm +1 de Nível de Perfuração (até 3).",
+    "pendente": false,
+    "nivel": 2,
+    "efeito": "estado"
+  },
+  {
     "id": "tiro-perfurante",
     "nome": "Tiro Perfurante",
     "caminho": "olho-de-aguia",
@@ -1039,6 +1055,24 @@
     "pendente": false,
     "nivel": 3,
     "efeito": "penetracao"
+  },
+  {
+    "id": "disparo-rompe-placa",
+    "nome": "Disparo Rompe-Placa",
+    "caminho": "olho-de-aguia",
+    "atributo": "destreza",
+    "tipo": "ativa",
+    "custo": {
+      "energia": 4
+    },
+    "prereq": [
+      "disparo-penetrante"
+    ],
+    "aliases": [],
+    "texto": "Num disparo, +2 de Nível de Perfuração (até 3). Substitui a Técnica Disparo Penetrante nesse disparo.",
+    "pendente": false,
+    "nivel": 4,
+    "efeito": "estado"
   },
   {
     "id": "disparo-multiplo",
@@ -1532,7 +1566,7 @@
       "recompor-se"
     ],
     "aliases": [],
-    "texto": "Reflexiva, quando um golpe levaria você ao limite de morte. Em vez de morrer, você fica 1 PV acima do limite, desmaiado, e depois de uma hora volta a 1 PV e acorda. Uma vez por dia. Só a destruição do corpo (queimado até as cinzas, desfeito, esmagado sob uma muralha) mata você.",
+    "texto": "Reflexiva, quando um golpe levaria você ao limite de morte. Em vez de morrer, você fica 1 PV acima do limite, desmaiado, e depois de uma hora volta a 1 PV e acorda. Uma vez por dia; gasto o uso do dia, a morte comum volta até o dia seguinte. Com o uso do dia ainda disponível, só a destruição do corpo (queimado até as cinzas, desfeito, esmagado sob uma muralha) mata você.",
     "pendente": false,
     "nivel": 6,
     "efeito": "estado"
@@ -1779,7 +1813,7 @@
       "desarme"
     ],
     "aliases": [],
-    "texto": "Não sofre desgaste de defesa contra vários atacantes por 6 Ticks.",
+    "texto": "Não sofre a Guarda sob pressão contra vários atacantes por 6 Ticks.",
     "pendente": false,
     "nivel": 4,
     "efeito": "estado"
@@ -1817,7 +1851,7 @@
       "mil-cortes"
     ],
     "aliases": [],
-    "texto": "Cada ataque acha um ponto vital: ignora a armadura e a Absorção natural do alvo (Penetração). Cada defesa é impecável.",
+    "texto": "Cada ataque acha um ponto vital: ignora a armadura (o Nível de Perfuração dela também) e a Absorção natural do alvo (Penetração). Cada defesa é impecável.",
     "pendente": false,
     "nivel": 6,
     "efeito": "penetracao"
@@ -1833,7 +1867,7 @@
     },
     "prereq": [],
     "aliases": [],
-    "texto": "Entra em fúria: +1d6 de dano corpo-a-corpo, −1 na Defesa enquanto durar.",
+    "texto": "Entra em fúria: +1d6 de dano corpo a corpo e −1 em Esquiva e em Bloqueio. A fúria dura pela cena enquanto for alimentada, pela regra do Frenesi (Raças, Quanto dura): a janela de (Força de Vontade) Ticks, os três gatilhos e o teste de manutenção (Vigor + Resistência contra 5, 10, 15, 20). Falhar encerra a fúria. Sair por vontade própria é de graça. Entrar de novo na mesma cena custa a Energia de novo, e o teste seguinte continua na banda em que o último parou.",
     "pendente": false,
     "nivel": 1,
     "efeito": "dano"
@@ -1883,7 +1917,7 @@
       "furia"
     ],
     "aliases": [],
-    "texto": "Cada inimigo derrubado prolonga a fúria e devolve um pouco de Energia.",
+    "texto": "Cada inimigo que você leva a 0 PV em fúria devolve 1 de Energia, a queda dele não obriga ao teste de manutenção, e o próximo teste desce uma banda (mínimo 5).",
     "pendente": false,
     "nivel": 3,
     "efeito": "estado"
@@ -1957,7 +1991,7 @@
       "nao-sentir-dor"
     ],
     "aliases": [],
-    "texto": "Uma tempestade de violência: +6d6 de dano corpo a corpo, imune a medo, quase imparável. Enquanto ativa, substitui as Técnicas Fúria e Investida Furiosa no dano: os dados de dano não somam, vale o +6d6. A penalidade de −1 na Defesa da Fúria continua.",
+    "texto": "Uma tempestade de violência: +6d6 de dano corpo a corpo, imune a medo, quase imparável. Enquanto ativa, substitui as Técnicas Fúria e Investida Furiosa no dano: os dados de dano não somam, vale o +6d6. A penalidade de −1 na Esquiva e no Bloqueio da Fúria continua.",
     "pendente": false,
     "nivel": 6,
     "efeito": "dano"
@@ -2309,7 +2343,7 @@
       "acalmar-fera"
     ],
     "aliases": [],
-    "texto": "Vincula-se a um animal que o acompanha e obedece comandos simples.",
+    "texto": "Imbui o seu Aliado Animal (o Antecedente do mesmo nome) de Centelha até o fim da cena: ele tem a sua Centelha em tudo que a Centelha soma (ataque, Defesas, dano, Absorção, raspão e a massa nas Manobras, Cap. IX). Vale no animal do seu Aliado Animal, a até 8 m, e dura a cena sem sustentar; quem tem mais de uma instância do Antecedente escolhe uma por uso.",
     "pendente": false,
     "nivel": 3,
     "efeito": "estado"
@@ -2346,7 +2380,7 @@
       "falar-com-os-animais"
     ],
     "aliases": [],
-    "texto": "Comanda um grupo de animais como aliados coordenados.",
+    "texto": "Imbui de Centelha até 10 animais de Ameaça até 2 (a do Bestiário, que está em recalibração) que estejam com você (os do Chamado, os que você acalmou), até o fim da cena; eles lutam como um esquadrão, pela Regra de Horda.",
     "pendente": false,
     "nivel": 4,
     "efeito": "estado"
@@ -2656,7 +2690,7 @@
   },
   {
     "id": "atlas",
-    "nome": "Atlas",
+    "nome": "Céu nas Costas",
     "caminho": "atlas",
     "atributo": "forca",
     "tipo": "ativa",
@@ -2799,7 +2833,7 @@
   },
   {
     "id": "quebra-muralhas",
-    "nome": "Quebra-Muralhas",
+    "nome": "Derrubar Torres",
     "caminho": "quebra-muralhas",
     "atributo": "forca",
     "tipo": "ativa",
@@ -2832,7 +2866,7 @@
   },
   {
     "id": "imobilizar",
-    "nome": "Imobilizar",
+    "nome": "Chave de Braço",
     "caminho": "agarrao-do-urso",
     "atributo": "forca",
     "tipo": "ativa",
@@ -2879,7 +2913,7 @@
       "pegada-de-ferro"
     ],
     "aliases": [],
-    "texto": "O dano base cai também no Igual, o único resultado em que o agarrão não machuca.",
+    "texto": "O dano base cai também no Igual (o resultado da manutenção do agarrão, Cap. IX), o único em que o agarrão não machuca.",
     "pendente": false,
     "nivel": 3,
     "efeito": "estado"
@@ -2954,7 +2988,7 @@
       "aperto-esmagador"
     ],
     "aliases": [],
-    "texto": "Agarra e esmaga criaturas de qualquer tamanho; o resultado Abaixo conta como Igual (o agarrado só se solta se você desistir).",
+    "texto": "Agarra e esmaga criaturas de qualquer tamanho; o resultado Abaixo da manutenção do agarrão (Cap. IX) conta como Igual (o agarrado só se solta se você desistir).",
     "pendente": false,
     "nivel": 6,
     "efeito": "tamanho"
@@ -3972,7 +4006,7 @@
   },
   {
     "id": "centelha",
-    "nome": "Centelha",
+    "nome": "Fole",
     "caminho": "brasa",
     "atributo": "influencia",
     "tipo": "passiva",
@@ -4140,7 +4174,7 @@
       "trama"
     ],
     "aliases": [],
-    "texto": "Insinua uma ideia que o alvo crê ser sua.",
+    "texto": "Insinua uma ideia que o alvo crê ser sua (contra a Defesa Mental).",
     "pendente": false,
     "nivel": 1,
     "efeito": "estado"
@@ -4239,7 +4273,7 @@
   },
   {
     "id": "teia",
-    "nome": "Teia",
+    "nome": "Bastidores",
     "caminho": "teia",
     "atributo": "influencia",
     "tipo": "ativa",
@@ -4375,7 +4409,7 @@
       "palavras-de-veludo"
     ],
     "aliases": [],
-    "texto": "Sela acordos que o alvo se sente compelido a cumprir.",
+    "texto": "Sela acordos que o alvo se sente compelido a cumprir (contra a Defesa Social).",
     "pendente": false,
     "nivel": 5,
     "efeito": "estado"
@@ -4401,7 +4435,7 @@
   },
   {
     "id": "sussurro",
-    "nome": "Sussurro",
+    "nome": "Indireta",
     "caminho": "sussurro",
     "atributo": "influencia",
     "tipo": "passiva",
@@ -4499,7 +4533,7 @@
       "boato"
     ],
     "aliases": [],
-    "texto": "Corrói a confiança e a sanidade de um alvo ao longo da cena.",
+    "texto": "Corrói a confiança e a sanidade de um alvo ao longo da cena (contra a Defesa Mental).",
     "pendente": false,
     "nivel": 4,
     "efeito": "estado"
@@ -4587,7 +4621,7 @@
       "sugestao"
     ],
     "aliases": [],
-    "texto": "Inclina uma decisão indecisa na direção que você quer. Dura 1 ação.",
+    "texto": "Inclina uma decisão indecisa na direção que você quer (contra a Defesa Mental). Dura 1 ação.",
     "pendente": false,
     "nivel": 1,
     "efeito": "estado"
@@ -4668,7 +4702,7 @@
   },
   {
     "id": "marionete",
-    "nome": "Marionete",
+    "nome": "Fantoche",
     "caminho": "marionete",
     "atributo": "influencia",
     "tipo": "ativa",
@@ -4785,7 +4819,7 @@
       "olhar-cativante"
     ],
     "aliases": [],
-    "texto": "O alvo, encantado, cede a pedidos razoáveis.",
+    "texto": "O alvo, encantado, cede a pedidos razoáveis (contra a Defesa Social).",
     "pendente": false,
     "nivel": 4,
     "efeito": "estado"
@@ -4830,7 +4864,7 @@
   },
   {
     "id": "porte",
-    "nome": "Porte",
+    "nome": "Envergadura",
     "caminho": "semblante",
     "atributo": "compostura",
     "tipo": "passiva",
@@ -4928,7 +4962,7 @@
       "encarar-a-morte"
     ],
     "aliases": [],
-    "texto": "Inimigos comuns congelam ou fogem diante de você.",
+    "texto": "Inimigos comuns congelam ou fogem diante de você (contra a Defesa Mental).",
     "pendente": false,
     "nivel": 4,
     "efeito": "estado"
@@ -4947,7 +4981,7 @@
       "presenca-avassaladora"
     ],
     "aliases": [],
-    "texto": "Irradia autoridade divina; multidões se ajoelham ou tremem.",
+    "texto": "Irradia autoridade divina; multidões se ajoelham ou tremem (contra a Defesa Mental).",
     "pendente": false,
     "nivel": 5,
     "efeito": "estado"
@@ -4973,7 +5007,7 @@
   },
   {
     "id": "disfarce",
-    "nome": "Disfarce",
+    "nome": "Caracterização",
     "caminho": "camaleao",
     "atributo": "compostura",
     "tipo": "passiva",
@@ -5233,7 +5267,7 @@
       "mare-emocional"
     ],
     "aliases": [],
-    "texto": "A emoção irradiada torna-se quase irresistível numa grande área.",
+    "texto": "A emoção irradiada torna-se quase irresistível numa grande área (contra a Defesa Mental).",
     "pendente": false,
     "nivel": 5,
     "efeito": "estado"
@@ -5462,6 +5496,22 @@
     "texto": "Age normalmente em emboscadas; não pode ser pego de surpresa. Soma com a Técnica Sempre Alerta: esta garante agir normalmente em emboscada, e a Sempre Alerta continua evitando o flanqueio.",
     "pendente": false,
     "nivel": 3,
+    "efeito": "estado"
+  },
+  {
+    "id": "prumo-perfeito",
+    "nome": "Prumo Perfeito",
+    "caminho": "sentinela",
+    "atributo": "percepcao",
+    "tipo": "passiva",
+    "custo": {},
+    "prereq": [
+      "aprumo"
+    ],
+    "aliases": [],
+    "texto": "Você não sofre contrapé, entre no Tick que entrar. Substitui a Técnica Aprumo.",
+    "pendente": false,
+    "nivel": 4,
     "efeito": "estado"
   },
   {
@@ -5913,7 +5963,7 @@
   },
   {
     "id": "comunhao",
-    "nome": "Comunhão",
+    "nome": "Voz dos Espíritos",
     "caminho": "comunhao",
     "atributo": "percepcao",
     "tipo": "ativa",
@@ -6599,7 +6649,7 @@
       "mente-rapida"
     ],
     "aliases": [],
-    "texto": "Age sempre entre os primeiros. Substitui a Técnica Mente Rápida na Iniciativa (agir entre os primeiros já inclui o +3).",
+    "texto": "**+6 na Iniciativa**; pensa e reage antes dos outros. Substitui a Técnica Mente Rápida (os +6 não somam com o +3).",
     "pendente": false,
     "nivel": 3,
     "efeito": "estado"
@@ -6948,7 +6998,7 @@
   },
   {
     "id": "leitor-de-almas",
-    "nome": "Leitor de Almas",
+    "nome": "Conhecer por Inteiro",
     "caminho": "leitura-fria",
     "atributo": "raciocinio",
     "tipo": "ativa",
@@ -7063,7 +7113,7 @@
       "transe"
     ],
     "aliases": [],
-    "texto": "Blindagem contra intrusões e domínios mentais: barra Técnicas de Comando e de Marionete e Efeitos de Fascinação de nível até 4; os de nível 5 e 6 passam.",
+    "texto": "Blindagem contra intrusões e domínios mentais: barra as Técnicas que impõem algo à mente (as de Comando e de Marionete e as outras da regra da recusa) e os Efeitos de Fascinação de nível até 4; os de nível 5 e 6 passam. Dura uma cena.",
     "pendente": false,
     "nivel": 4,
     "efeito": "estado"
@@ -7119,7 +7169,7 @@
       "olhar-perspicaz"
     ],
     "aliases": [],
-    "texto": "Quando alguém lhe mente, role **Perspicácia + Empatia** contra a Defesa Social do alvo; o sucesso revela <em>que houve</em> mentira (não o conteúdo).",
+    "texto": "Quando alguém lhe mente, role **Perspicácia + Empatia** contra a Defesa Social do alvo; o sucesso revela que houve mentira (não o conteúdo).",
     "pendente": false,
     "nivel": 1,
     "efeito": "estado"
@@ -7230,7 +7280,7 @@
       "semblante-fechado"
     ],
     "aliases": [],
-    "texto": "Assume uma persona (humor, status aparente) e a sustenta pela cena; **+6** para enganar sobre quem você é (soma à Compostura contra Perspicácia).",
+    "texto": "Assume uma persona (humor, status aparente) e a sustenta pela cena; **+6** para enganar sobre quem você é (soma à sua Defesa Social contra a Perspicácia de quem lê).",
     "pendente": false,
     "nivel": 3,
     "efeito": "bonus"
@@ -7265,7 +7315,7 @@
       "mascara-sustentada"
     ],
     "aliases": [],
-    "texto": "Ignora uma penalidade social ou de medo a cada 6 Ticks; provocações e Influência que **dependam de te abalar** falham se não superarem sua Compostura por 6+.",
+    "texto": "Ignora uma penalidade social ou de medo a cada 6 Ticks; provocações e Influência que **dependam de te abalar** falham se não superarem sua Defesa Social por 6+.",
     "pendente": false,
     "nivel": 3,
     "efeito": "estado"
@@ -7508,6 +7558,56 @@
     "texto": "Suas duas mãos golpeiam como uma só. Golpeando com as duas armas, a Defesa no Tick do Golpe fica em −2, e não em −4: o mesmo alívio que quem golpeia com uma só já tem.",
     "pendente": false,
     "nivel": 2,
+    "efeito": "estado"
+  },
+  {
+    "id": "estocada-penetrante",
+    "nome": "Estocada Penetrante",
+    "caminho": "danca-da-lamina",
+    "atributo": "destreza",
+    "tipo": "passiva",
+    "custo": {},
+    "prereq": [
+      "postura-fluida"
+    ],
+    "aliases": [],
+    "texto": "Seus golpes Perfurantes corpo a corpo (a estocada do florete, da lança, da adaga, o modo Perfurante das espadas) têm +1 de Nível de Perfuração (até 3).",
+    "pendente": false,
+    "nivel": 2,
+    "efeito": "estado"
+  },
+  {
+    "id": "estocada-rompe-placa",
+    "nome": "Estocada Rompe-Placa",
+    "caminho": "danca-da-lamina",
+    "atributo": "destreza",
+    "tipo": "ativa",
+    "custo": {
+      "energia": 4
+    },
+    "prereq": [
+      "estocada-penetrante"
+    ],
+    "aliases": [],
+    "texto": "Num golpe Perfurante corpo a corpo, +2 de Nível de Perfuração (até 3). Substitui a Técnica Estocada Penetrante nesse golpe.",
+    "pendente": false,
+    "nivel": 4,
+    "efeito": "estado"
+  },
+  {
+    "id": "guarda-fechada",
+    "nome": "Guarda Fechada",
+    "caminho": "danca-da-lamina",
+    "atributo": "destreza",
+    "tipo": "passiva",
+    "custo": {},
+    "prereq": [
+      "postura-fluida"
+    ],
+    "aliases": [],
+    "texto": "Raspões contra você não causam dano, salvo os de quem tem Técnica de raspão de nível maior que 4. A Guarda anula também o Sangramento dos raspões de nível até 4; o raspão de nível 5 (o Arranhão que Conta) a fura.",
+    "pendente": false,
+    "nivel": 4,
     "efeito": "estado"
   },
   {
@@ -8161,6 +8261,22 @@
     "efeito": "estado"
   },
   {
+    "id": "aprumo",
+    "nome": "Aprumo",
+    "caminho": "sentinela",
+    "atributo": "percepcao",
+    "tipo": "passiva",
+    "custo": {},
+    "prereq": [
+      "vigilancia"
+    ],
+    "aliases": [],
+    "texto": "Você sofre um degrau de contrapé (a tabela de entrada, Cap. IX) a menos: quem entraria no Tick 2 com −1d6 entra inteiro, e no Tick 3, com −1d6. O Tick de entrada não muda.",
+    "pendente": false,
+    "nivel": 2,
+    "efeito": "estado"
+  },
+  {
     "id": "domar-o-instinto",
     "nome": "Domar o Instinto",
     "caminho": "vinculo-animal",
@@ -8194,6 +8310,180 @@
     "texto": "Uma ação para sentir as tensões, alianças e o humor dominante de um ambiente social.",
     "pendente": false,
     "nivel": 2,
+    "efeito": "estado"
+  },
+  {
+    "id": "folga-no-erro",
+    "nome": "Folga no Erro",
+    "caminho": "fio-da-navalha",
+    "atributo": "destreza",
+    "tipo": "passiva",
+    "custo": {},
+    "prereq": [],
+    "aliases": [],
+    "texto": "Sua Margem de Quase-Acerto soma +3. Vale em qualquer ataque seu que raspe: corpo a corpo, tiro, arremesso e Punhos.",
+    "pendente": false,
+    "nivel": 1,
+    "efeito": "estado"
+  },
+  {
+    "id": "folga-larga",
+    "nome": "Folga Larga",
+    "caminho": "fio-da-navalha",
+    "atributo": "destreza",
+    "tipo": "passiva",
+    "custo": {},
+    "prereq": [
+      "folga-no-erro"
+    ],
+    "aliases": [],
+    "texto": "Sua Margem de Quase-Acerto soma +6. Substitui a Técnica Folga no Erro.",
+    "pendente": false,
+    "nivel": 3,
+    "efeito": "estado"
+  },
+  {
+    "id": "folga-total",
+    "nome": "Folga Total",
+    "caminho": "fio-da-navalha",
+    "atributo": "destreza",
+    "tipo": "passiva",
+    "custo": {},
+    "prereq": [
+      "folga-larga"
+    ],
+    "aliases": [],
+    "texto": "Sua Margem de Quase-Acerto soma +9. Substitui a Técnica Folga Larga.",
+    "pendente": false,
+    "nivel": 4,
+    "efeito": "estado"
+  },
+  {
+    "id": "arranhao",
+    "nome": "Arranhão",
+    "caminho": "fio-da-navalha",
+    "atributo": "destreza",
+    "tipo": "passiva",
+    "custo": {},
+    "prereq": [],
+    "aliases": [],
+    "texto": "Seu raspão soma +2. Vale em qualquer ataque seu que raspe: corpo a corpo, tiro, arremesso e Punhos.",
+    "pendente": false,
+    "nivel": 1,
+    "efeito": "estado"
+  },
+  {
+    "id": "arranhao-fundo",
+    "nome": "Arranhão Fundo",
+    "caminho": "fio-da-navalha",
+    "atributo": "destreza",
+    "tipo": "passiva",
+    "custo": {},
+    "prereq": [
+      "arranhao"
+    ],
+    "aliases": [],
+    "texto": "Seu raspão soma +3. Substitui a Técnica Arranhão.",
+    "pendente": false,
+    "nivel": 2,
+    "efeito": "estado"
+  },
+  {
+    "id": "arranhao-cruel",
+    "nome": "Arranhão Cruel",
+    "caminho": "fio-da-navalha",
+    "atributo": "destreza",
+    "tipo": "passiva",
+    "custo": {},
+    "prereq": [
+      "arranhao-fundo"
+    ],
+    "aliases": [],
+    "texto": "Seu raspão soma +4. Substitui a Técnica Arranhão Fundo.",
+    "pendente": false,
+    "nivel": 3,
+    "efeito": "estado"
+  },
+  {
+    "id": "arranhao-duro",
+    "nome": "Arranhão Duro",
+    "caminho": "fio-da-navalha",
+    "atributo": "destreza",
+    "tipo": "passiva",
+    "custo": {},
+    "prereq": [
+      "arranhao-cruel"
+    ],
+    "aliases": [],
+    "texto": "Seu raspão soma +6. Substitui a Técnica Arranhão Cruel.",
+    "pendente": false,
+    "nivel": 4,
+    "efeito": "estado"
+  },
+  {
+    "id": "arranhao-brutal",
+    "nome": "Arranhão Brutal",
+    "caminho": "fio-da-navalha",
+    "atributo": "destreza",
+    "tipo": "passiva",
+    "custo": {},
+    "prereq": [
+      "arranhao-duro"
+    ],
+    "aliases": [],
+    "texto": "Seu raspão soma +9. Substitui a Técnica Arranhão Duro.",
+    "pendente": false,
+    "nivel": 5,
+    "efeito": "estado"
+  },
+  {
+    "id": "arranhao-mortal",
+    "nome": "Arranhão Mortal",
+    "caminho": "fio-da-navalha",
+    "atributo": "destreza",
+    "tipo": "passiva",
+    "custo": {},
+    "prereq": [
+      "arranhao-brutal"
+    ],
+    "aliases": [],
+    "texto": "Seu raspão soma +12. Substitui a Técnica Arranhão Brutal.",
+    "pendente": false,
+    "nivel": 6,
+    "efeito": "estado"
+  },
+  {
+    "id": "arranhao-que-sangra",
+    "nome": "Arranhão que Sangra",
+    "caminho": "fio-da-navalha",
+    "atributo": "destreza",
+    "tipo": "passiva",
+    "custo": {},
+    "prereq": [
+      "arranhao"
+    ],
+    "aliases": [],
+    "texto": "Seu raspão de Corte ou Perfuração abre Sangramento 1 no alvo. Raspões seus no mesmo alvo não somam entre si.",
+    "pendente": false,
+    "nivel": 3,
+    "efeito": "estado"
+  },
+  {
+    "id": "arranhao-que-conta",
+    "nome": "Arranhão que Conta",
+    "caminho": "fio-da-navalha",
+    "atributo": "destreza",
+    "tipo": "reflexiva",
+    "custo": {
+      "energia": 5
+    },
+    "prereq": [
+      "arranhao-duro"
+    ],
+    "aliases": [],
+    "texto": "Quando você raspa, o raspão vira acerto de Margem 0: vale o maior entre o dano do golpe e o raspão, e dispara o que pede acerto.",
+    "pendente": false,
+    "nivel": 5,
     "efeito": "estado"
   }
 ]

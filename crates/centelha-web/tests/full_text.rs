@@ -72,8 +72,8 @@ fn check_site(base: &str) {
     let pages = site.write(&out).expect("o site se grava");
     // A inicial, os capítulos, o glossário, Equipamentos, as quatro das Artes
     // (o redirecionamento, as regras, o catálogo e os Efeitos), as Técnicas, o rolador, o índice das
-    // Proezas, as 50 Proezas, a ficha, o bestiário e a de não encontrada.
-    assert_eq!(pages.len(), site.chapters().len() + 12 + 51);
+    // Proezas, as 51 Proezas, a ficha, o bestiário e a de não encontrada.
+    assert_eq!(pages.len(), site.chapters().len() + 12 + 52);
     // Os Efeitos saem inteiros no HTML, sem WebAssembly: os 189 cartões.
     let effects = std::fs::read_to_string(out.join("artes/efeitos/index.html")).expect("Efeitos");
     assert_eq!(effects.matches("class=\"panel efeito\"").count(), 189);
@@ -294,11 +294,11 @@ fn bestiary_art_has_its_size_and_is_never_cut() {
         images += 1;
     }
     assert_eq!(images, 284, "as criaturas com imagem");
-    assert_eq!(html.matches("class=\"capitular cinzel\"").count(), 42);
-    assert_eq!(html.matches("<article class=\"besta\" ").count(), 326);
+    assert_eq!(html.matches("class=\"capitular cinzel\"").count(), 49);
+    assert_eq!(html.matches("<article class=\"besta\" ").count(), 333);
     assert_eq!(
         html.matches("<template class=\"besta-adiada\">").count(),
-        326 - 40
+        333 - 40
     );
 
     let css = std::fs::read_to_string(out.join("assets/site.css")).unwrap();

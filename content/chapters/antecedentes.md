@@ -199,7 +199,7 @@ Dito de outro jeito: um Antecedente **encurta o caminho até a relação**, não
 
 ### Aliado Animal
 
-*Nomeado.* Um companheiro animal ou espírito ligado a você: um lobo, um falcão, um cavalo de guerra, um familiar. Diferente do Séquito (gente), é uma criatura vinculada. O nível mede o poder dela.
+*Nomeado.* Um companheiro animal ou espírito ligado a você: um lobo, um falcão, um cavalo de guerra, um familiar. Diferente do Séquito (gente), é uma criatura vinculada. O nível mede o poder dela. O animal vinculado obedece comandos simples como um animal adestrado; truque novo se ensina com Adestramento.
 
 | Nível | O que significa |
 |:---:|---|

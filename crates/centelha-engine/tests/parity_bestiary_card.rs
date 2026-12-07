@@ -86,8 +86,8 @@ fn cards_match_monsters_json() {
         .map(|m| (m["id"].as_str().unwrap(), m))
         .collect();
     let all = sources();
-    assert_eq!(all.len(), 326);
-    assert_eq!(by_id.len(), 326);
+    assert_eq!(all.len(), 333);
+    assert_eq!(by_id.len(), 333);
     let (mut fields, mut forms) = (0, 0);
     for (id, src) in &all {
         let got = bestiary_card(&t, src).unwrap_or_else(|e| panic!("{id}: {e:?}"));

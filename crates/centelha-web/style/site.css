@@ -2274,4 +2274,6 @@ html[data-theme='classico'][data-fundo="ficha"] body.page-ficha .sheet-frame {
 .besta .hab-campos { list-style: none; padding: 0; margin: .2rem 0 0; display: flex; flex-direction: column; gap: .08rem; }
 .besta .hab-campos li { padding-left: 0; border-left: none; }
 .besta .hab-campos .hc-rot { font-weight: 600; color: var(--ink); }
+/* o poder da criatura que ainda não tem regra escrita: marca à vista, sem esconder o poder */
+.sem-regra { display: inline-block; margin-left: .3rem; padding: 0 .4rem; border: 1px dashed var(--panel-border); border-radius: var(--r-sm); font-family: 'Cinzel'; font-size: var(--fs-micro); color: var(--ink-soft); white-space: nowrap; cursor: help; }
 @media (prefers-reduced-motion: reduce) { .besta, .besta .arte img { transition: none; animation: none; } .besta:hover { transform: none; } }

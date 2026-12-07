@@ -141,11 +141,29 @@ export function buildCardAstroCases({ srcDir, monsters, apMod }) {
   if (virtKeys.length !== 4 || virtKeys.includes(undefined) || virtSiglas.length !== 4 || virtNames.length !== 4) throw new Error('as Virtudes não têm quatro chaves, siglas e nomes');
   const virtudesLines = virtKeys.map((k, n) => [k, virtSiglas[n], virtNames[n]]);
   const aparenciaParts = [...mixed(virtSpans[1]), ...mixed(virtSpans[2])];
-  const senseExpr = sensesLine.match(/\{x\.descricao\}\{(x\.classe \? [^}]*)\}<\/li>/)?.[1];
-  const powerExpr = powersLine.match(/\{(h\.classe === 'sem regra ainda' \? [^}]*)\}<\/li>/)?.[1];
+  const senseExpr = sensesLine.match(/\{x\.descricao\}\{(x\.classe === 'sem regra ainda' \? [^}]*)\}<\/li>/)?.[1];
+  const powerExpr = powersLine.match(/\{(h\.classe === 'sem regra ainda' && [^}]*)\}<\/li>/)?.[1];
   if (!senseExpr || !powerExpr) throw new Error('não achei a expressão da classe nos Sentidos ou nos Poderes');
-  const senseClass = new Function('x', `return (${senseExpr});`);
-  const powerClass = new Function('h', `return (${powerExpr});`);
+  // O selo: `<> <span class="sem-regra" title="...">sem regra ainda</span></>`. O JSX do trecho vira um objeto
+  // `{ selo: { title, texto } }` (o espaço antes do `<span>` é texto do fragmento e vem com ele); o resto da
+  // expressão é JavaScript e roda como está.
+  const SEAL = /<> <span class="sem-regra" title="([^"]*)">([^<]*)<\/span><\/>/g;
+  const sealed = (expr, what) => {
+    const found = [...expr.matchAll(SEAL)];
+    if (found.length !== 1) throw new Error(`esperava um selo sem-regra ${what}, achei ${found.length}`);
+    const [whole, title, texto] = found[0];
+    return expr.replace(whole, `({ selo: { title: ${JSON.stringify(title)}, texto: ${JSON.stringify(texto)} } })`);
+  };
+  const classOut = (v) => (v !== null && typeof v === 'object' ? v : jsxText(v));
+  // O FormaCriatura.astro (as outras formas) escreve a mesma expressão nas duas linhas: se uma delas mudar, o gerador para.
+  const formaLines = fs.readFileSync(`${srcDir}/src/components/FormaCriatura.astro`, 'utf8').split('\n');
+  for (const [expr, what] of [[senseExpr, 'dos Sentidos'], [powerExpr.replace(/\bh\.classe/g, 'x.classe'), 'dos Poderes']]) {
+    const at = formaLines.findIndex((l) => l.includes(`{${expr}}</li>`));
+    if (at < 0) throw new Error(`o FormaCriatura.astro não tem a expressão da classe ${what} igual à do BestaCard.astro`);
+    places.push({ what: `a classe ${what}, igual no FormaCriatura.astro`, file: 'src/components/FormaCriatura.astro', line: at + 1, anchor: expr, lines: 1 });
+  }
+  const senseClass = new Function('x', `return (${sealed(senseExpr, 'nos Sentidos')});`);
+  const powerClass = new Function('h', `return (${sealed(powerExpr, 'nos Poderes')});`);
 
   const strip = (code) => code.replace(/: Record<string, string>/g, '').replace(/\(n: number\)/g, '(n)').replace(/\(u: any\)/g, '(u)');
   const src = new Function(`${strip(starsCode)}\n${strip(usosCode)}\n${strip(resisteCode)}\nreturn { stars, PERIODO, usosTxt, RESISTE };`)();
@@ -249,10 +267,10 @@ export function buildCardAstroCases({ srcDir, monsters, apMod }) {
   for (const { id, v } of views) if (typeof v.aparencia === 'number') add('aparencia', [v.aparencia], aparencia(v.aparencia), id);
   for (const n of [-5, -1, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 20, 2.5, 0.5, -0.5, 1e21]) add('aparencia', [n], aparencia(n));
   // a classe do Sentido e do Poder: o que a linha escreve depois da descrição
-  const senses = (c) => senseClass(c === null ? {} : { classe: c });
-  const powers = (c) => powerClass(c === null ? {} : { classe: c });
-  for (const { id, v } of views) for (const x of v.sentidos || []) add('sentido', [x.classe ?? null], senseClass(x), id);
-  for (const { id, v } of views) for (const x of v.habilidadesEspeciais || []) add('poderClasse', [x.classe ?? null], powerClass(x), id);
+  const senses = (c) => classOut(senseClass(c === null ? {} : { classe: c }));
+  const powers = (c) => classOut(powerClass(c === null ? {} : { classe: c }));
+  for (const { id, v } of views) for (const x of v.sentidos || []) add('sentido', [x.classe ?? null], classOut(senseClass(x)), id);
+  for (const { id, v } of views) for (const x of v.habilidadesEspeciais || []) add('poderClasse', [x.classe ?? null], classOut(powerClass(x)), id);
   for (const c of [null, '', 'sem regra ainda', 'Sem regra ainda', 'sem regra ainda ', 'passiva', ' ', 'a', 0, 5, 2.5, true, false, 'sem regra', 'a (b)']) {
     add('sentido', [c], senses(c));
     add('poderClasse', [c], powers(c));

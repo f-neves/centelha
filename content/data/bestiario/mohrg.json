@@ -153,7 +153,7 @@
       "duracao": "o servo, permanente; o fôlego dele, 6 Ticks",
       "alcance": "o corpo da vítima",
       "area": "um corpo",
-      "efeito": "a vítima se ergue na hora como um morto-vivo rápido sob o comando dele, e a explosão de energia negra o fecha e o acelera por um instante",
+      "efeito": "a vítima se ergue na hora como um morto-vivo rápido sob o comando dele, e a explosão de energia negra o fecha e o acelera por um instante. O criador comanda no máximo 4 crias, tantas quanto a Centelha dele; passado o teto, a vítima não se ergue.",
       "dano": "nenhum; ele recupera 1d6 + Centelha PV e fica Acelerado por 6 Ticks",
       "resistencia": "nenhum",
       "limiteDeUso": "Usos grátis: 1 por cena. Cada uso extra custa 1 de Energia"

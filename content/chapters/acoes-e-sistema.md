@@ -170,12 +170,12 @@ Acumulada e Longa declaram um terceiro número: **em que ritmo o progresso acont
 | **Minuto** | dezenas de segundos | arrombar a fechadura, fazer um curativo completo |
 | **Hora** | uma sentada | vasculhar a biblioteca, decifrar a página, costurar o ferimento |
 | **Dia** | uma jornada | marcha forçada, caçar e forragear, rastrear a caravana |
-| **Semana** (8 dias, em Uldun) | uma empreitada | forjar a espada, a viagem entre cidades, o treino |
+| **Semana** (8 dias, em Uldun) | uma empreitada | a sela e o arreio, a viagem entre cidades, o treino |
 | **Estação** | uma obra | erguer o muro, administrar a terra |
 
 Os degraus estão longe uns dos outros de propósito, e é isso que faz a escolha ser fácil: **nenhuma tarefa fica entre dois degraus**. O Mestre narra quarenta minutos ou uma hora e meia à vontade; o que a ficha declara é o degrau.
 
-O degrau também revela o modo. Tick e minuto são território de Acumulada, porque ali o dado tem função; semana e estação são território de Longa, porque ninguém rola trinta vezes por uma espada. Hora e dia aceitam os dois.
+O degrau também revela o modo. Tick e minuto são território de Acumulada, porque ali o dado tem função; semana e estação são território de Longa, porque ninguém rola trinta vezes por uma sela. Hora e dia aceitam os dois.
 
 O **Tick é o mesmo do Combate**, cerca de um segundo, e é por isso que uma ação deste capítulo acontece no meio de uma luta sem tradução nenhuma. Em [Relações Sociais](/regras/relacoes-sociais) o cortejo com calma tem intervalo próprio, de 8 dias ajustado pela longevidade de quem corteja, e não usa esta escada.
 
@@ -201,7 +201,7 @@ Tarefas em que cada pessoa a mais é trabalho extra completo: cavar um buraco, c
 
 Servir de auxiliar numa tarefa que **outra pessoa realiza**, em **apoio numa jogada única**, numa ação que não se divide: ajudar uma cirurgia, abrir uma fechadura, dar aula. O ajudante rola contra **metade da Dificuldade** (arredondado para cima); a cada **6 pontos** acima disso, concede **+1** à jogada de quem está realizando a tarefa.
 
-Numa jogada estendida, pode-se usar a média do ajudante (3 por dado, como na Longa) em vez de rolar a cada intervalo. Há um limite de ajudantes por tarefa, a critério do Mestre.
+Numa ação indivisível que se estende por intervalos (a cirurgia longa, a aula), o ajudante pode usar a média dele (3 por dado, como na Longa) em vez de rolar a cada intervalo. Há um limite de ajudantes por tarefa, a critério do Mestre.
 
 O trabalho **divisível**, uma Longa com Acúmulo, não usa esta regra: quem ajuda a fabricar uma peça trabalha sob **condução**, e quem ajuda numa obra trabalha sob **direção**, as duas em [Ofício e Mundo](/regras/acoes-oficio-e-mundo).
 

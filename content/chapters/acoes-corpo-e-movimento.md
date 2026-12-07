@@ -300,6 +300,26 @@ A **Funda** e o **atlatl** dobram a Máxima final: calcula-se a Máxima normal p
 | **20** | 75 m | 57 m | 43 m | 30 m |
 | **24** | 85 m | 65 m | 49 m | 34 m |
 
+**Uma mão ou duas.** O que sai de uma mão e o que sai com as duas dependem do formato e do peso.
+
+**Sai de uma mão:**
+
+- **O que tem por onde pegar** (alça, cabo, gargalo, argola, correia, espaldar): o balde, a lanterna, o jarro pelo gargalo, o odre, o martelo, a panela, o banquinho pela perna, a cadeira pelo espaldar, o alforje ou a mochila pela alça.
+- **O que assenta na palma e sai empurrado do ombro:** a pedra redonda até o tamanho da cabeça de quem lança, a bola de ferro, o queijo pequeno.
+- **O que é mole e a mão fecha em volta:** o saco pela boca, a trouxa, o manto enrolado, a galinha.
+
+**Sai com as duas:**
+
+- **O que é largo e rígido e não tem pega:** o barril, o baú, o caixote, a pedra maior que a cabeça, a roda de carroça.
+- **O que é comprido e pesado:** a tora, a viga, o banco comprido, a escada de mão.
+- **Gente e bicho de porte**, dentro do teto de P/4: o gnomo de 25 kg sai das duas mãos de um humano de Força 3; o adulto de 70 kg só sai das duas mãos de um humano de Força 6 com Halterofilismo 4 ou mais (com Halterofilismo 0, o teto dele é 55 kg).
+
+**O peso vem depois do formato:** o que passa de P/8 (o fim da faixa Mínima da carga) sai com as duas, seja qual for o formato.
+
+**A descrição muda a mão.** A Firula pode mudar como o objeto sai: amarrar uma corda no barrilete e girá-lo com uma mão, enfiar os dedos na fenda da pedra grande, girar o saco pela boca. A palavra final é do Mestre.
+
+**Lançar com as duas o que sairia de uma** vai à metade da Máxima. Quem lança com as duas não segura escudo nem arma naquele golpe.
+
 **A Máxima não é a Efetiva.** A **Efetiva** é um número da arma (coluna Efetiva em [Armas & Armaduras](/regras/armas-e-armaduras)): até ela você acerta sem a distância atrapalhar, seja quem for, e além dela a mira custa −3 por meia Efetiva.
 
 A Efetiva pode passar da Máxima: com FAA 2 e um pilum de 2 kg a Máxima é de uns 8,6 m, contra 12 m de Efetiva, e quem arremessa joga sempre sem penalidade. Já a Máxima é o teto de verdade: passou dela, o objeto cai antes e não há jogada a fazer.
