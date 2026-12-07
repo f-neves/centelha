@@ -3868,6 +3868,10 @@ async function arsenalFocusRun(page, label, where) {
   }
   await click(page, '[data-ars-add]');
   if ((await until(page, "!!document.querySelector('dialog.eq-catalogo[open]')")) === null) return [say('o catálogo não abriu')];
+  // o catálogo abre sem rolar a página (\`open_no_scroll\`), devolvendo a
+  // rolagem por até três quadros: a prova só rola depois deles, senão a
+  // devolução a desfaz
+  await page.eval('new Promise((ok) => { let n = 0; const f = () => (++n > 5 ? ok(true) : requestAnimationFrame(f)); requestAnimationFrame(f); })');
   const ready = await page.eval(`(() => {
     const list = document.getElementById('eq-arsenal');
     const add = document.getElementById('eq-arsenal-add');
