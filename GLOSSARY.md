@@ -799,3 +799,12 @@ Nomes de classe e atributo do site atual que ficam por paridade: `eq-img`, `eq-f
 | atributos que a referência pula | `SKIPPED_ATTRS` | | |
 
 `SKIPPED_ATTRS` e `READ_REFS` são de `tools/site/bestiary-top.mjs`.
+
+## Bestiário, fatia 5 (acréscimo de 07/12, tarefa 051 do Frontend)
+
+| Português | Inglês | Português | Inglês |
+|---|---|---|---|
+| pacote do bestiário | `centelha_bestiario`, `BESTIARY_PKG_NAME` | ilha da montagem das fichas adiadas | `BestiaryMount` |
+| fim da montagem | `data-bestiario-montado` | bloco dos ids antigos | `ids-antigos`, `OLD_IDS_ID` |
+| conferência das ilhas do bestiário (P2) | `checkBestiaryIslands` | conferência do permalink (P2) | `checkBestiaryPermalinks` |
+| regra do alvo do endereço (ilha) | `resolve_target` | sonda do pulo de leiaute (P2) | `BESTIARY_SHIFT_PROBE` |
