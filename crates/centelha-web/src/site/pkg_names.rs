@@ -14,3 +14,7 @@ pub const SHEET_PKG_NAME: &str = "centelha_ficha";
 /// 06/12): as ilhas comuns que a página usa mais a montagem das fichas
 /// adiadas. Só `bestiario/` o carrega.
 pub const BESTIARY_PKG_NAME: &str = "centelha_bestiario";
+
+/// O WebAssembly próprio do editor do bestiário (feature `bestiary-editor`): as ilhas comuns mais o
+/// motor do editor (o contrato da fonte, a prévia e o card). Só `bestiario/editor/` o carrega.
+pub const BESTIARY_EDITOR_PKG_NAME: &str = "centelha_bestiario_editor";
