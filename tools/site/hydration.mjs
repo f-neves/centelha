@@ -41,6 +41,11 @@ import { join, resolve } from 'node:path';
 import { detectBase, launch, listPages, serve } from './cdp.mjs';
 import { READ_MODAL as TRAIT_READ_MODAL, PREPARE as TRAIT_PREPARE, clickName as traitClickName, NAME_NOMEADO as TRAIT_NAME_NOMEADO } from './sheet-trait-modal.mjs';
 
+// Diagnóstico da tarefa 056: tirar quando o caso do clique perdido nas Técnicas fechar ou ficar 2 semanas sem repetir.
+// Os cliques que não chegaram ao alvo, por aba (`click`): entram no relatório
+// da página só se ela reprovar, junto com o problema que causaram.
+const clickNotes = new WeakMap();
+
 const dist = resolve(process.argv[2] ?? 'dist');
 const base = detectBase(dist);
 // `PAGES` (caminhos separados por vírgula) limita a prova a essas páginas.
@@ -295,6 +300,8 @@ async function runPage(contextId, { rel, part }) {
   }
   // 5. Console limpo.
   const problems = [...ctx.problems, ...ctx.messages];
+  // Diagnóstico da tarefa 056: tirar quando o caso do clique perdido nas Técnicas fechar ou ficar 2 semanas sem repetir.
+  if (problems.length) for (const p of ctx.opened) for (const n of clickNotes.get(p) ?? []) problems.push(`(diagnóstico) ${n}`);
   // O tempo da página e, na ficha, o de cada conferência (em segundos).
   const took = `em ${((Date.now() - pageStarted) / 1000).toFixed(1)} s`
     + (ctx.times.length ? `; ${ctx.times.join(', ')}` : '');
@@ -344,6 +351,13 @@ async function openWithIslands(contextId, ctx, url) {
       source: `localStorage.setItem('centelha:config', ${JSON.stringify(process.env.CENTELHA_CONFIG)});`,
     });
   }
+  // Diagnóstico da tarefa 056: tirar quando o caso do clique perdido nas Técnicas fechar ou ficar 2 semanas sem repetir.
+  // Os últimos deslocamentos de layout, com a hora e o que se mexeu, em toda
+  // página que esta aba abrir: entram no rastro do clique que não chegou
+  // (`click`). Só observa.
+  await page.send('Page.addScriptToEvaluateOnNewDocument', {
+    source: "window.__p2shifts = []; try { new PerformanceObserver((l) => { for (const e of l.getEntries()) { window.__p2shifts.push([Math.round(e.startTime), +e.value.toFixed(3), e.hadRecentInput, (e.sources || []).slice(0, 2).map((s) => (s.node && s.node.nodeType === 1 ? s.node.tagName + '.' + (typeof s.node.className === 'string' ? s.node.className.split(' ')[0] : '') : '#') + ' ' + Math.round(s.previousRect.y) + '>' + Math.round(s.currentRect.y))]); if (window.__p2shifts.length > 6) window.__p2shifts.shift(); } }).observe({ type: 'layout-shift', buffered: true }); } catch {}",
+  });
   await page.send('Emulation.setDeviceMetricsOverride', DESKTOP);
   await page.goto(url);
   const started = Date.now();
@@ -352,7 +366,9 @@ async function openWithIslands(contextId, ctx, url) {
   } catch (e) {
     ctx.problems.push(`as ilhas não hidrataram: ${e.message}`);
   }
-  return { page, hydrateMs: Date.now() - started };
+  const hydrateMs = Date.now() - started;
+  await sheetDrawn(page).catch((e) => ctx.problems.push(e.message));
+  return { page, hydrateMs };
 }
 
 /**
@@ -485,10 +501,17 @@ async function stableCenter(page, selector) {
     const r = await page.eval(`(() => {
       const el = document.querySelector(${JSON.stringify(selector)});
       if (!el) return null;
-      if (${i} === 0) el.scrollIntoView({ block: 'center', behavior: 'instant' });
       // O primeiro pedaço: um link que quebra de linha tem o meio da caixa
       // entre as duas linhas, fora dele.
-      const r = el.getClientRects()[0] ?? el.getBoundingClientRect();
+      const box = () => el.getClientRects()[0] ?? el.getBoundingClientRect();
+      // Rola na primeira vez e de novo sempre que o meio está fora da janela:
+      // depois de um recarregar, o navegador restaura a rolagem de antes
+      // quando a página termina de carregar, e no build de depuração isso
+      // chegava depois do scrollIntoView (o meio ficava estável, mas fora da
+      // tela, e o mouse ia para um ponto sem elemento).
+      const out = (b) => { const cx = b.x + b.width / 2, cy = b.y + b.height / 2; return cx < 0 || cy < 0 || cx > innerWidth || cy > innerHeight; };
+      if (${i} === 0 || out(box())) el.scrollIntoView({ block: 'center', behavior: 'instant' });
+      const r = box();
       return r.width && r.height ? { x: r.x + r.width / 2, y: r.y + r.height / 2 } : null;
     })()`);
     if (!r) return null;
@@ -517,8 +540,27 @@ async function click(page, selector) {
     await new Promise((ok) => setTimeout(ok, 350));
     rect = (await stableCenter(page, selector)) ?? rect;
   }
+  // Diagnóstico da tarefa 056: tirar quando o caso do clique perdido nas Técnicas fechar ou ficar 2 semanas sem repetir.
+  // Para o relatório, se a página reprovar: os eventos que o aperto gerou e
+  // onde caíram. Só observa (os ouvintes saem logo depois).
+  await page.eval(`(() => { const sel = ${JSON.stringify(selector)}; const log = window.__p2click = []; const t0 = performance.now();
+    const f = (e) => { const el = document.querySelector(sel); log.push([Math.round(performance.now() - t0), e.type, !!el && (el === e.target || el.contains(e.target)), e.target && e.target.tagName ? e.target.tagName + '.' + (e.target.className || '') : String(e.target)]); };
+    for (const k of ['pointerdown', 'mousedown', 'mouseup', 'click']) addEventListener(k, f, true);
+    window.__p2clickOff = () => { for (const k of ['pointerdown', 'mousedown', 'mouseup', 'click']) removeEventListener(k, f, true); };
+    window.__p2clickT0 = Math.round(t0);
+    const el = document.querySelector(sel); const b = el && el.getBoundingClientRect();
+    window.__p2clickAntes = { scrollY: Math.round(scrollY), alvo: b ? [Math.round(b.x + b.width / 2), Math.round(b.y + b.height / 2)] : null };
+    return true; })()`).catch(() => {});
   for (const type of ['mousePressed', 'mouseReleased']) {
     await page.send('Input.dispatchMouseEvent', { type, x: rect.x, y: rect.y, button: 'left', clickCount: 1 });
+  }
+  const trace = await page.eval(`(() => { window.__p2clickOff?.(); const el = document.querySelector(${JSON.stringify(selector)}); const b = el && el.getBoundingClientRect();
+    return { eventos: window.__p2click ?? null, antes: window.__p2clickAntes, depois: { scrollY: Math.round(scrollY), alvo: b ? [Math.round(b.x + b.width / 2), Math.round(b.y + b.height / 2)] : null }, t0: window.__p2clickT0, deslocamentos: window.__p2shifts ?? null }; })()`).catch(() => null);
+  const landed = trace?.eventos && trace.eventos.some((e) => e[1] === 'click' && e[2]);
+  if (!landed) {
+    const notes = clickNotes.get(page) ?? [];
+    notes.push(`o clique em ${selector} (${Math.round(rect.x)}, ${Math.round(rect.y)}) não chegou como click no alvo: ${JSON.stringify(trace)}`);
+    clickNotes.set(page, notes);
   }
   return true;
 }
@@ -947,16 +989,39 @@ async function checkShapesScroll(page, title, until) {
   return problems;
 }
 
-/** Recarrega e espera a página nova hidratar (e não a velha, ainda na tela). */
+/**
+ * Recarrega e espera a página nova hidratar (e não a velha, ainda na tela).
+ * O navegador restaura a rolagem de antes do recarregar depois do load, e
+ * com a rolagem suave da página isso vira uma animação de meio segundo que
+ * chegava no meio da conferência seguinte (no CI, o aperto caiu na bolinha e
+ * o soltar, com a página 935 px adiante, em outro elemento). Voltar ao topo
+ * antes não basta (medido: 2 de 3 recargas restauraram mesmo assim); a prova
+ * desliga a restauração (`scrollRestoration = 'manual'`), que ela não confere.
+ */
 async function reloadAndWait(page) {
-  await page.eval('(() => { window.__old = true; location.reload(); return true; })()');
+  await page.eval("(() => { history.scrollRestoration = 'manual'; window.scrollTo(0, 0); window.__old = true; location.reload(); return true; })()");
   const ready = "!window.__old && document.readyState === 'complete' && document.documentElement.dataset.islands === 'hydrated'";
   for (let i = 0; i < 300; i++) {
     // No meio da troca de documento, a avaliação pode falhar: tenta de novo.
-    if (await page.eval(ready).catch(() => false)) return;
+    if (await page.eval(ready).catch(() => false)) return sheetDrawn(page);
     await new Promise((ok) => setTimeout(ok, 100));
   }
   throw new Error('a página recarregada não hidratou em 30 s');
+}
+
+/**
+ * Na ficha, espera a própria ficha desenhar: a marca das ilhas vem do seletor
+ * de tema, e a ficha desenha depois dela (medido: 70 a 330 ms depois, nos
+ * dois builds, e o desenho desloca a página). O sinal é o seletor de raça,
+ * que só a ficha preenche. Fora da ficha, não espera nada.
+ */
+async function sheetDrawn(page) {
+  if (!(await page.eval("!!document.getElementById('ficha-regras')").catch(() => false))) return;
+  try {
+    await page.waitFor("document.querySelectorAll('#raca-sel option').length > 0", 10000);
+  } catch {
+    throw new Error('a ficha não desenhou em 10 s depois da marca das ilhas');
+  }
 }
 
 /** Espera a página ficar 400 ms sem evento de rolagem (até 3 s). */
@@ -965,6 +1030,12 @@ async function settleScroll(page) {
   // depois, com a máquina ocupada): o relógio começa quando o ouvinte entra,
   // para "nenhuma rolagem ainda" não contar como "400 ms sem rolar".
   await page.eval("(() => { if (!window.__scrolls) { window.__scrolls = { n: 0, at: performance.now() }; addEventListener('scroll', () => { window.__scrolls.n++; window.__scrolls.at = performance.now(); }, true); } return true; })()");
+  // Da segunda vez em diante o relógio já vem da rolagem anterior, e a do
+  // scrollIntoView de agora ainda não chegou (ela sai no próximo quadro): sem
+  // esperar o quadro, a conta dava "400 ms sem rolar" na hora, o hover vinha
+  // antes da rolagem e a rolagem fechava o cartão logo depois de abrir. Dois
+  // quadros entregam a rolagem pendente (até 3 s, se o quadro demorar).
+  await page.eval('new Promise((ok) => { const t = setTimeout(() => ok(false), 3000); requestAnimationFrame(() => requestAnimationFrame(() => { clearTimeout(t); ok(true); })); })');
   for (let i = 0; i < 30; i++) {
     const quiet = await page.eval("performance.now() - (window.__scrolls.at ?? 0) > 400");
     if (quiet) return;
@@ -1435,7 +1506,9 @@ async function checkSheetTechniques(page, read) {
   if (!refs0) problems.push('ficha, as Técnicas sem nenhuma marca do cartão');
   // Centelha 1.
   if ((await page.eval("+document.querySelector('.dots[data-key=\"centelha\"]').getAttribute('aria-valuenow')")) !== 1) await click(page, '.dots[data-key="centelha"] .dot[data-d="1"]');
-  await sleep(50);
+  // O redesenho da régua vem depois do clique (no build de depuração, às
+  // vezes depois de 50 ms): espera o valor, até 3 s, com o mesmo critério.
+  await page.waitFor("document.querySelector('.dots[data-key=\"centelha\"]').getAttribute('aria-valuenow') === '1'", 3000).catch(() => {});
   const spark = await page.eval("document.querySelector('.dots[data-key=\"centelha\"]').getAttribute('aria-valuenow')");
   if (spark !== '1') problems.push(`ficha, a Centelha não foi a 1 antes das Técnicas: ${spark}`);
   let gp = await pill('golpe-pesado'), qg = await pill('quebrar-guarda'), st = await pill('soco-trovejante');
@@ -1473,12 +1546,28 @@ async function checkSheetTechniques(page, read) {
   const after = { spent: (await read()).spent, gp: await pill('golpe-pesado'), qg: await pill('quebrar-guarda') };
   if (JSON.stringify(before) !== JSON.stringify(after)) problems.push(`ficha, as Técnicas ao recarregar: antes ${JSON.stringify(before)}, depois ${JSON.stringify(after)}`);
   await click(page, '[data-camtog="punho-de-ferro"] .chev');
-  await click(page, '.tpill[data-tech="golpe-pesado"]');
+  // A Proeza abre no redesenho seguinte: antes dele a pílula não tem caixa e
+  // o clique nela não acontece. Espera a Proeza aberta, até 3 s, e o clique
+  // que não acontece vira problema em vez de passar calado.
+  await page.waitFor("(() => { const t = document.querySelector('[data-camtog=\"punho-de-ferro\"]'); return t.getAttribute('aria-expanded') === 'true' && t.nextElementSibling.style.display === 'block'; })()", 3000).catch(() => {});
+  // Diagnóstico da tarefa 056: tirar quando o caso do clique perdido nas Técnicas fechar ou ficar 2 semanas sem repetir.
+  // Para o relatório, se reprovar: os eventos do mouse e do clique, os nós
+  // trocados nas Técnicas e o estado da Proeza do clique em diante, em ms.
+  // Só observa; não muda a página.
+  await page.eval(`(() => { const t0 = performance.now(); const ms = () => Math.round(performance.now() - t0); const log = window.__p2tec = { ev: [], trocas: 0, primeiraTroca: null };
+    const desc = (n) => n && n.closest ? (n.closest('.tpill[data-tech]')?.dataset.tech ?? n.closest('[data-camtog]')?.dataset.camtog ?? n.tagName + '.' + n.className) : String(n);
+    const ev = (e) => log.ev.push([ms(), e.type, desc(e.target)]); for (const k of ['mousedown', 'mouseup', 'click']) addEventListener(k, ev, true);
+    const mo = new MutationObserver((ls) => { for (const l of ls) if (l.type === 'childList' && (l.removedNodes.length || l.addedNodes.length)) { log.trocas++; if (log.primeiraTroca === null) log.primeiraTroca = ms(); } });
+    mo.observe(document.getElementById('tecnicas'), { childList: true, subtree: true });
+    log.off = () => { for (const k of ['mousedown', 'mouseup', 'click']) removeEventListener(k, ev, true); mo.disconnect(); };
+    return true; })()`);
+  if (!(await click(page, '.tpill[data-tech="golpe-pesado"]'))) problems.push('ficha, devolver o pré-requisito: a pílula do Golpe Pesado sem caixa para o clique');
   // No build de depuração com quatro abas o redesenho pode vir depois da
   // leitura: espera a marca (o mesmo critério, só sem pressa).
   await page.waitFor("document.querySelector('.tpill[data-tech=\"quebrar-guarda\"]')?.classList.contains('invalid')", 3000).catch(() => {});
   qg = await pill('quebrar-guarda');
-  if (qg.cls !== 'tpill on invalid' || !qg.title.includes('pré: Golpe Pesado')) problems.push(`ficha, devolver o pré-requisito: ${JSON.stringify(qg)}`);
+  const seen = await page.eval(`(() => { const l = window.__p2tec; l.off(); const h = document.querySelector('[data-camtog="punho-de-ferro"]'); const g = document.querySelector('.tpill[data-tech="golpe-pesado"]'); const r = g?.getBoundingClientRect(); return { ev: l.ev.slice(0, 8), trocas: l.trocas, primeiraTroca: l.primeiraTroca, proeza: [h?.getAttribute('aria-expanded'), h?.nextElementSibling?.style.display], golpe: g ? [g.className, Math.round(r.x + r.width / 2), Math.round(r.y + r.height / 2)] : null, scrollY: Math.round(scrollY) }; })()`);
+  if (qg.cls !== 'tpill on invalid' || !qg.title.includes('pré: Golpe Pesado')) problems.push(`ficha, devolver o pré-requisito: ${JSON.stringify(qg)}, ${JSON.stringify(seen)}`);
   return problems;
 }
 
@@ -1594,18 +1683,33 @@ async function checkSheetBackgrounds(page, read) {
     s.antecedentesNomeados['${id}'] = [{ uid: ${JSON.stringify(evil)}, nome: 'Mal', valor: 1 }];
     return '#p=' + btoa(unescape(encodeURIComponent(JSON.stringify(s))));
   })()`);
-  await page.eval(`(() => { window.__old = true; location.hash = '${link}'; location.reload(); return true; })()`);
+  // Volta ao topo antes, como no reloadAndWait (a rolagem restaurada chega
+  // depois do load), e espera o load terminar.
+  await page.eval(`(() => { history.scrollRestoration = 'manual'; window.scrollTo(0, 0); window.__old = true; location.hash = '${link}'; location.reload(); return true; })()`);
   for (let i = 0; i < 300; i++) {
-    if (await page.eval("!window.__old && document.documentElement.dataset.islands === 'hydrated'").catch(() => false)) break;
+    if (await page.eval("!window.__old && document.readyState === 'complete' && document.documentElement.dataset.islands === 'hydrated'").catch(() => false)) break;
     await sleep(100);
   }
+  await sheetDrawn(page);
   await page.waitFor("document.querySelectorAll('#antecedentes .dots[data-kind=\"anten\"]').length > 0", 10000).catch(() => {});
   const bad = await page.eval("[document.querySelectorAll('#antecedentes [onmouseover], #antecedentes [data-pwn], #antecedentes i').length, document.querySelectorAll('#antecedentes .dots[data-kind=\"anten\"]').length]");
   const evilKey = `${id}~${evil}`;
   const evilNow = () => page.eval(`[...document.querySelectorAll('#antecedentes .dots[data-kind="anten"]')].find((d) => d.dataset.key === ${JSON.stringify(evilKey)})?.getAttribute('aria-valuenow') ?? null`);
   const v0 = await evilNow();
-  const found = await page.eval(`(() => { const d = [...document.querySelectorAll('#antecedentes .dots[data-kind="anten"]')].find((d) => d.dataset.key === ${JSON.stringify(evilKey)}); if (d) d.setAttribute('data-p2-evil', ''); return !!d; })()`);
-  if (found) await click(page, '[data-p2-evil] .dot[data-d="3"]');
+  const mark = () => page.eval(`(() => { const d = [...document.querySelectorAll('#antecedentes .dots[data-kind="anten"]')].find((d) => d.dataset.key === ${JSON.stringify(evilKey)}); if (d) d.setAttribute('data-p2-evil', ''); return !!d; })()`);
+  const found = await mark();
+  // Um redesenho entre a marca e o clique troca a régua por outra sem a
+  // marca, e o clique não acontece (passava calado, com valor 1 → 1): marca
+  // de novo, até três vezes, e o clique que não acontece vira problema.
+  let clicked = false;
+  for (let i = 0; found && !clicked && i < 3; i++) {
+    if (i) { await sleep(300); await mark(); }
+    clicked = await click(page, '[data-p2-evil] .dot[data-d="3"]');
+  }
+  if (found && !clicked) problems.push('ficha, o uid malicioso do link: a régua sem caixa para o clique');
+  // O redesenho pode vir depois do clique no build de depuração: espera o
+  // valor 3, até 3 s (o mesmo critério).
+  if (found) await page.waitFor(`[...document.querySelectorAll('#antecedentes .dots[data-kind="anten"]')].find((d) => d.dataset.key === ${JSON.stringify(evilKey)})?.getAttribute('aria-valuenow') === '3'`, 3000).catch(() => {});
   const v1 = await evilNow();
   if (bad[0] !== 0 || bad[1] !== 1 || v0 !== '1' || v1 !== '3') problems.push(`ficha, o uid malicioso do link: injetados ${bad[0]}, réguas ${bad[1]}, valor ${v0} → ${v1}`);
   return problems;
@@ -1663,8 +1767,15 @@ async function checkSheetArsenal(page, read) {
   const kf = await page.eval("document.activeElement?.querySelector('.eq-peca-nome')?.textContent");
   if (c[n0][0] !== 'Hoplon' || kf !== 'Hoplon' || (await stored())[n0] !== 'e:redondo') problems.push(`ficha, a ordem pelo teclado: ${JSON.stringify(c)}, foco ${kf}, guardado ${await stored()}`);
   // A ordem pelo arrasto: a espada (agora a segunda) volta para antes do escudo.
-  const from = await stableCenter(page, `#eq-arsenal .eq-peca:nth-of-type(${n0 + 2}) .eq-peca-nome`);
-  const to = await stableCenter(page, `#eq-arsenal .eq-peca:nth-of-type(${n0 + 1}) .eq-peca-nome`);
+  // O stableCenter rola até o elemento: medir o destino depois rolava a
+  // página de novo, e a origem medida antes podia ficar fora da espada (o
+  // arrasto nem começava). Rola uma vez, mede as duas sem rolar e só aperta
+  // quando o ponto da origem cai na espada (até 3 s).
+  await stableCenter(page, `#eq-arsenal .eq-peca:nth-of-type(${n0 + 2}) .eq-peca-nome`);
+  const centerNow = (s) => page.eval(`(() => { const r = document.querySelector('${s}').getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()`);
+  const from = await centerNow(`#eq-arsenal .eq-peca:nth-of-type(${n0 + 2}) .eq-peca-nome`);
+  const to = await centerNow(`#eq-arsenal .eq-peca:nth-of-type(${n0 + 1}) .eq-peca-nome`);
+  await page.waitFor(`document.elementFromPoint(${from.x}, ${from.y})?.closest('.eq-peca')?.querySelector('.eq-peca-nome')?.textContent === 'Espada Longa'`, 3000).catch(() => {});
   const mouse = (type, x, y) => page.send('Input.dispatchMouseEvent', { type, x, y, button: 'left', buttons: type === 'mouseReleased' ? 0 : 1, clickCount: 1 });
   await mouse('mousePressed', from.x, from.y);
   for (let i = 1; i <= 12; i++) { await mouse('mouseMoved', from.x + (to.x - from.x) * i / 12, from.y + (to.y - from.y) * i / 12); await sleep(30); }
@@ -1791,10 +1902,19 @@ async function checkSheetArmor(page, read) {
   const st = await stored();
   if (c[n0][0] !== '<b>Gib</b> & cia' || st[n0] !== 'c-:<b>Gib</b> & cia') problems.push(`ficha, a ordem das armaduras: ${JSON.stringify(c)}, ${st}`);
   // O Combate com a espada e o escudo.
+  // A peça nova entra no arsenal depois que o catálogo fecha: antes dela, o
+  // "último card" é o anterior, e a mão ia para a peça errada (no CI em
+  // depuração, "Conjunto em uso:  + Hoplon"). Espera a peça no fim, até 3 s.
+  const lastIs = (name) => page.waitFor(`document.querySelector('#eq-arsenal .eq-peca:last-of-type .eq-peca-nome')?.textContent === ${JSON.stringify(name)}`, 3000).catch(() => {});
   await add('[data-ars-add]', 'a:espada-longa');
+  await lastIs('Espada Longa');
   await click(page, '#eq-arsenal .eq-peca:last-of-type .eq-uso-op:nth-child(2)');
   await add('[data-ars-add]', 'e:redondo');
+  await lastIs('Hoplon');
   await click(page, '#eq-arsenal .eq-peca:last-of-type .eq-uso-op:nth-child(3)');
+  // O Combate se refaz depois do clique da mão: espera o conjunto em uso,
+  // até 3 s; o critério de baixo é o mesmo.
+  await page.waitFor("[...document.querySelectorAll('#combate .cmb')][0]?.textContent === 'Conjunto em uso: Espada Longa + Hoplon'", 3000).catch(() => {});
   const cb = await combat();
   if (cb[0] !== 'Conjunto em uso: Espada Longa + Hoplon' || !cb[1].startsWith('Ataque: Espada Longa') || !cb.some((l) => l.startsWith('Projétil rápido: você tem escudo hábil')) || !cb.some((l) => l.startsWith('Defesa por Bloqueio'))) problems.push(`ficha, o Combate com espada e escudo: ${JSON.stringify(cb)}`);
   // Excluir a personalizada: a confirmação da página; cancelar não tira.
@@ -2218,10 +2338,21 @@ async function checkSheetRefs(page) {
     const rect = await stableCenter(page, sel);
     if (!rect) { problems.push(`ficha, sem a marca ${sel}`); continue; }
     const at = await pointOf(page, sel, rect);
+    // Diagnóstico da tarefa 056: tirar quando o caso do clique perdido nas Técnicas fechar ou ficar 2 semanas sem repetir.
+    // Para o relatório, se reprovar: o que acontece do hover em diante (as
+    // rolagens, o mouseover nas marcas e o cartão entrando e saindo), em ms
+    // desde o hover. Só observa; não muda a página.
+    await page.eval(`(() => { const t0 = performance.now(); const ms = () => Math.round(performance.now() - t0); const log = window.__p2refs = { rolagens: [], over: [], cartao: [] };
+      const sc = () => log.rolagens.push([ms(), Math.round(scrollY)]); addEventListener('scroll', sc, true);
+      const ov = (e) => { const a = e.target.closest && e.target.closest('a.ref'); log.over.push([ms(), a ? a.dataset.ref : e.target.tagName]); }; addEventListener('mouseover', ov, true);
+      const mo = new MutationObserver((ls) => { for (const l of ls) { for (const n of l.addedNodes) if (n.classList?.contains('ref-pop')) log.cartao.push([ms(), 'abriu']); for (const n of l.removedNodes) if (n.classList?.contains('ref-pop')) log.cartao.push([ms(), 'fechou']); } }); mo.observe(document.body, { childList: true });
+      log.off = () => { removeEventListener('scroll', sc, true); removeEventListener('mouseover', ov, true); mo.disconnect(); };
+      return true; })()`);
     await page.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: at.x, y: at.y });
     await page.waitFor(`document.querySelector('.ref-pop')?.textContent.includes(${JSON.stringify(names[id] ?? '')}) ?? false`, 3000).catch(() => {});
     const pop = await page.eval("document.querySelector('.ref-pop')?.textContent ?? ''");
-    if (!names[id] || !pop.includes(names[id])) problems.push(`ficha, o cartão de ${sel}: ${JSON.stringify(pop.slice(0, 120))}, esperado ${names[id]}`);
+    const seen = await page.eval(`(() => { const l = window.__p2refs; l.off(); const a = document.querySelector('${sel}'); const r = a.getBoundingClientRect(); const h = document.elementFromPoint(${at.x}, ${at.y}); return { ponto: [${Math.round(at.x)}, ${Math.round(at.y)}], centro: [Math.round(r.x + r.width / 2), Math.round(r.y + r.height / 2)], alvo: h ? h.outerHTML.slice(0, 80) : null, scrollY: Math.round(scrollY), rolagens: l.rolagens.slice(0, 8), nRolagens: l.rolagens.length, over: l.over.slice(0, 6), cartao: l.cartao.slice(0, 6) }; })()`);
+    if (!names[id] || !pop.includes(names[id])) problems.push(`ficha, o cartão de ${sel}: ${JSON.stringify(pop.slice(0, 120))}, esperado ${names[id]}, ${JSON.stringify(seen)}`);
     await page.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 1, y: 1 });
     await page.waitFor("!document.querySelector('.ref-pop')", 3000).catch(() => {});
   }
