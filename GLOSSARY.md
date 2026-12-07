@@ -841,3 +841,13 @@ Nomes de classe e atributo do site atual que ficam por paridade: `eq-img`, `eq-f
 | voltar ao topo (bestiário) | `#ao-topo`, `bind_back_to_top` | faíscas pausadas fora da tela | `Sparks`, `fora-de-vista` |
 | roteiro do visor e do cartão (P2) | `bestiary-viewer.mjs`, `runViewer` | conferência do visor (P2) | `checkBestiaryViewer` |
 | partes do bestiário na P2 | `HYDRATION_ALONE_PARTS` | entrada do visor e do cartão | `viewer` |
+
+## Editor do bestiário, o pacote (acréscimo de 07/12, tarefa 073 do Backend)
+
+| Português | Inglês | Português | Inglês |
+|---|---|---|---|
+| editor (o que a tela chama) | `Editor`, `EditorData` | problema da validação (caminho e mensagem) | `Problem` |
+| blocos de dados enxutos do editor | `EditorBlocks`, `editor_blocks` | textos dos blocos | `EditorTexts` |
+| ler pares e ids dos blocos | `parse_pairs`, `parse_ids` | tabelas do card pelos dados enxutos | `from_lean` |
+| arquivos de fonte por criatura | `creature_files`, `CREATURE_DIR` | fonte editável da criatura | `edicao` |
+| pacote do editor | `bestiary-editor`, `BESTIARY_EDITOR_PKG_NAME` | ids dos blocos de dados na página | `EDITOR_DATA_IDS` |
