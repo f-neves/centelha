@@ -738,3 +738,9 @@ Nomes de classe e atributo do site atual que ficam por paridade: `eq-img`, `eq-f
 | Português | Inglês | Português | Inglês |
 |---|---|---|---|
 | conferência do pulo da página ao desenhar (P2) | `checkSheetLayoutShift` | soma dos deslocamentos de layout (limite 0,1) | `layout-shift`, `PerformanceObserver` |
+
+## Ficha, o pacote sem as ilhas alheias (acréscimo de 06/12, tarefa 045 do Frontend)
+
+| Português | Inglês | Português | Inglês |
+|---|---|---|---|
+| conferência das ilhas do pacote da ficha (P2) | `checkSheetIslands` | ilha que a ficha não usa e sai do pacote | `#[cfg(not(feature = "sheet"))]` |
