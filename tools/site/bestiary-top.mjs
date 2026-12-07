@@ -72,10 +72,15 @@ export const READ_TOP = `(async () => {
 export const ROLE_NAMES = ['Arqui' + 'teto', 'Bestia' + 'rista'];
 const ARTICLES = { do: 'da', Do: 'Da', pelo: 'pela', Pelo: 'Pela', da: 'da', Da: 'Da', pela: 'pela', Pela: 'Pela', a: 'a', A: 'A', o: 'a', O: 'A' };
 
-/** A troca do `notes.rs`: `<artigo> <nome>[-N]` vira `<artigo no feminino> revisão`. */
+/** A troca do `notes.rs`: `<artigo> <nome>[-N]` vira `<artigo no feminino> revisão`.
+ * Tudo ou nada, como o `notes.rs`, que aborta a cópia: se depois da troca
+ * sobrar o nome inteiro (sem letra colada, em qualquer caixa), devolve o texto
+ * como veio, e a comparação com a referência acusa. */
 export function neutralize(text) {
-  const re = new RegExp(`(^|[^\\p{L}])(\\p{L}+) (?:${ROLE_NAMES.join('|')})(?:-[0-9]+)?(?![\\p{L}0-9-])`, 'giu');
-  return text.replace(re, (all, pre, word) => (word in ARTICLES ? `${pre}${ARTICLES[word]} revisão` : all));
+  const names = ROLE_NAMES.join('|');
+  const re = new RegExp(`(^|[^\\p{L}])(\\p{L}+) (?:${names})(?:-[0-9]+)?(?![\\p{L}0-9-])`, 'giu');
+  const out = text.replace(re, (all, pre, word) => (Object.hasOwn(ARTICLES, word) ? `${pre}${ARTICLES[word]} revisão` : all));
+  return new RegExp(`(?<!\\p{L})(?:${names})(?!\\p{L})`, 'iu').test(out) ? text : out;
 }
 
 /** A impressão do texto do painel: o FNV-1a de 32 bits do texto sem os

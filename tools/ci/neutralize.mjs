@@ -10,6 +10,7 @@ import { ROLE_NAMES, neutralize } from '../site/bestiary-top.mjs';
 
 const file = process.argv[2] || new URL('../parity/neutralize-cases.txt', import.meta.url);
 const names = [];
+const base = [];
 const problems = [];
 let cases = 0;
 readFileSync(file, 'utf8').split(/\r?\n/).forEach((raw, i) => {
@@ -18,9 +19,14 @@ readFileSync(file, 'utf8').split(/\r?\n/).forEach((raw, i) => {
   const parts = line.split('|').map((s) => s.trim());
   const place = `linha ${i + 1}: ${parts[1]}`;
   if (parts.length !== 3) return problems.push(`linha ${i + 1}: esperava 3 partes`);
-  if (parts[0] === 'nome') return names.push([`{${parts[1]}}`, parts[2].replaceAll('+', '')]);
+  if (parts[0] === 'nome') {
+    // {A} é o nome; {a} e {AA}, calculados, são ele em caixa baixa e alta.
+    const [k, v] = [parts[1], parts[2].replaceAll('+', '')];
+    base.push(v);
+    return names.push([`{${k}}`, v], [`{${k.toLowerCase()}}`, v.toLowerCase()], [`{${k}${k}}`, v.toUpperCase()]);
+  }
   const fill = (s) => names.reduce((acc, [k, v]) => acc.replaceAll(k, v), s);
-  // As mensagens de falha mostram {A} e {B} no lugar dos nomes.
+  // As mensagens de falha mostram os marcadores no lugar dos nomes.
   const mask = (s) => names.reduce((acc, [k, v]) => acc.replaceAll(v, k), s);
   const text = fill(parts[1]);
   const got = neutralize(text);
@@ -33,7 +39,7 @@ readFileSync(file, 'utf8').split(/\r?\n/).forEach((raw, i) => {
   }
   cases++;
 });
-if (JSON.stringify(names.map(([, v]) => v)) !== JSON.stringify(ROLE_NAMES)) problems.push('os nomes da lista e os do bestiary-top.mjs diferem');
+if (JSON.stringify(base) !== JSON.stringify(ROLE_NAMES)) problems.push('os nomes da lista e os do bestiary-top.mjs diferem');
 if (cases < 30) problems.push(`só ${cases} casos`);
 if (problems.length) {
   for (const p of problems) console.error(`FALHA ${p}`);
