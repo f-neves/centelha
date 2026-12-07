@@ -94,8 +94,16 @@ const P2_WATCH_READ = `(() => { const w = window.__p2watch; window.__p2watchOff?
 
 const dist = resolve(process.argv[2] ?? 'dist');
 const base = detectBase(dist);
-// `PAGES` (caminhos separados por vírgula) limita a prova a essas páginas.
-const allPages = process.env.PAGES ? process.env.PAGES.split(',') : listPages(dist);
+// `PAGES` (caminhos separados por vírgula) limita a prova a essas páginas. No
+// bestiário, `bestiario/[visor]` (ou `[cartão]`, `[cartão 2]`, `[página]`)
+// roda só aquela entrada: o Repetir mede uma entrada sem as outras.
+const pageItems = process.env.PAGES ? process.env.PAGES.split(',') : null;
+const onlyEntry = new Map();
+for (const item of pageItems ?? []) {
+  const m = item.match(/^(.*?)\[(.+)\]$/);
+  if (m) onlyEntry.set(m[1], m[2]);
+}
+const allPages = pageItems ? [...new Set(pageItems.map((p) => p.replace(/\[.*\]$/, '')))] : listPages(dist);
 // `HYDRATION_SHARD=i/n` roda só a parte i de n (as páginas de posição i, i+n,
 // i+2n... na lista): o CI divide a prova em jobs paralelos, e juntas as partes
 // são todas as páginas, com as mesmas conferências.
@@ -196,10 +204,11 @@ if (sheetChecks) {
 // `PAGE_REPEAT=n` faz o mesmo com as outras páginas (com `PAGES`, para medir uma
 // oscilação numa página só).
 const pageRepeat = Math.max(1, Number.parseInt(process.env.PAGE_REPEAT ?? '1', 10) || 1);
-// O bestiário tem mais duas entradas (`viewer`, tarefa 054), cada uma com aba
-// e limite próprios: o visor com o voltar ao topo, e o cartão flutuante.
+// O bestiário tem mais três entradas (`viewer`, tarefas 054 e 055), cada uma com
+// aba e limite próprios: o visor com o voltar ao topo, e o cartão flutuante em
+// duas metades das criaturas (`CARD_PARTS` em bestiary-viewer.mjs).
 // Numa entrada só com a página, o CI em depuração levava 108 s.
-const entries = allPages.flatMap((rel) => (isSheet(rel) ? sheetOnly.flatMap((part) => Array.from({ length: sheetRepeat }, () => ({ rel, part }))) : Array.from({ length: pageRepeat }, () => (rel === 'bestiario/' ? [{ rel, part: null }, { rel, part: null, viewer: 'visor' }, { rel, part: null, viewer: 'cartão' }] : [{ rel, part: null }])).flat()));
+const entries = allPages.flatMap((rel) => (isSheet(rel) ? sheetOnly.flatMap((part) => Array.from({ length: sheetRepeat }, () => ({ rel, part }))) : Array.from({ length: pageRepeat }, () => (rel === 'bestiario/' ? [{ rel, part: null }, { rel, part: null, viewer: 'visor' }, { rel, part: null, viewer: 'cartão' }, { rel, part: null, viewer: 'cartão 2' }].filter((e) => !onlyEntry.has(rel) || (e.viewer ?? 'página') === onlyEntry.get(rel)) : [{ rel, part: null }])).flat()));
 // `HYDRATION_ALONE` (caminhos separados por vírgula) põe essas páginas sozinhas
 // na última parte, e as outras se dividem entre as demais: o CI dá ao
 // bestiário uma parte própria (tarefa 053: o roteiro dos filtros o levou a uns
@@ -430,7 +439,7 @@ async function runPage(contextId, { rel, part, viewer }) {
   // O tema de partida (`startTheme`): toda aba da página começa nele, até o
   // passo 4 trocar.
   const ctx = { opened: [], problems: [], messages: [], offs: [], times: [], theme: startTheme(rel, part), themeChecked: false };
-  const label = viewer ? `${rel} [${viewer === 'visor' ? 'visor e topo' : 'cartão'}]` : part === null ? rel : `${rel} [ficha, parte ${part + 1} de ${SHEET_PARTS.length}]`;
+  const label = viewer ? `${rel} [${viewer === 'visor' ? 'visor e topo' : viewer}]` : part === null ? rel : `${rel} [ficha, parte ${part + 1} de ${SHEET_PARTS.length}]`;
   let summary = '';
   let timer;
   const pageStarted = Date.now();
@@ -1190,12 +1199,19 @@ async function checkShapes(page) {
     }
     return false;
   };
-  const rect = await stableCenter(page, '[data-formas="area"]');
+  // Pelo mouse, no rótulo de Volume (toda página com o cartão das formas tem
+  // um). Desde a cópia 0f0c6e3e a Área saiu da tabela dos graus de
+  // artes/regras (nenhum Efeito a declara mais), e lá o único rótulo é o de
+  // Volume, como no site atual: a Área de volta nessa página é diferença da
+  // fonte, e a prova a aponta. A página de teste das ilhas tem os dois de
+  // propósito.
+  if (await page.eval("location.pathname.endsWith('/artes/regras/') && !!document.querySelector('[data-formas=\"area\"]')")) problems.push('artes/regras: o rótulo da Área voltou ao cartão das formas (saiu da fonte em 0f0c6e3e)');
+  const rect = await stableCenter(page, '[data-formas="volume"]');
   // A rolagem do stableCenter fecharia o cartão logo depois de abrir pelo
   // mouse (como no site atual): espera a página parar de rolar.
   await settleScroll(page);
   await page.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: rect.x, y: rect.y });
-  if (!(await until('Área'))) problems.push('o cartão das formas não abriu pelo mouse');
+  if (!(await until('Volume'))) problems.push('o cartão das formas não abriu pelo mouse (rótulo de Volume)');
   await page.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 2, y: 2 });
   if (!(await until(null))) problems.push('o cartão das formas não fechou ao tirar o mouse');
   // Teclado: um botão de prova logo antes do primeiro rótulo de Volume; o Tab
@@ -3273,7 +3289,7 @@ async function checkBestiaryViewer(page, part) {
   const frames = 'new Promise((ok) => requestAnimationFrame(() => requestAnimationFrame(() => ok(true))))';
   await page.waitFor("!document.querySelector('template.besta-adiada') && document.documentElement.hasAttribute('data-bestiario-montado')", 20000).catch(() => {});
   const ref = JSON.parse(readFileSync(new URL('./bestiary-viewer.json', import.meta.url), 'utf8'));
-  const parts = part === 'cartão' ? ['cartão'] : ['visor', 'topo'];
+  const parts = part === 'visor' ? ['visor', 'topo'] : [part];
   const got = await bestiaryRunViewer(page, parts);
   for (const d of bestiaryDiffViewer(bestiaryStepsOf(ref.steps, parts), got).diffs.slice(0, 20)) say(`o ${parts.join(' e o ')}: ${d}`);
   // abrir e fechar não pulam (layout-shift)
@@ -3302,16 +3318,29 @@ async function checkBestiaryViewer(page, part) {
     await shift('#aboleth .besta-foot .besta-mech');
     return problems;
   }
+  // a segunda metade do cartão só compara os passos dela
+  if (part !== 'visor') return problems;
 
   await shift('#aboleth .arte img');
-  // a faísca fora da tela fica parada, a da tela anda (o observador responde
-  // depois da rolagem: espera a condição, até 5 s)
-  await page.eval(bestiaryScrollTo(9000));
+  // a faísca fora da tela fica parada, a da tela anda. A mira fica dentro da
+  // espera: a cada leitura, se nenhuma faísca está à vista, a ficha da
+  // primeira faísca animada abaixo de 6000 px vem ao meio da tela pelo próprio
+  // elemento (as fichas fora da tela têm altura estimada, com
+  // content-visibility, e a posição anda quando elas ganham a altura de
+  // verdade), e o observador responde depois da rolagem. Até 5 s.
   const SPARKS = `(() => { const r = { on: 0, onPaused: 0, off: 0, offRunning: 0 }; for (const s of ${sparks}) { const b = s.getBoundingClientRect(); if (b.bottom > -150 && b.top < innerHeight + 150) { r.on++; if (s.animationsPaused() || s.classList.contains('fora-de-vista')) r.onPaused++; } else if (b.bottom < -260 || b.top > innerHeight + 260) { r.off++; if (!s.animationsPaused() || !s.classList.contains('fora-de-vista')) r.offRunning++; } } return r; })()`;
-  await page.waitFor(`(() => { const r = ${SPARKS}; return r.on && r.off && !r.onPaused && !r.offRunning; })()`, 5000).catch(() => {});
-  const sp = await page.eval(SPARKS);
-  if (!sp.on || !sp.off) say(`as faíscas: a conferência não achou faísca na tela e fora dela (${JSON.stringify(sp)})`);
-  if (sp.onPaused || sp.offRunning) say(`as faíscas: ${sp.onPaused} paradas na tela e ${sp.offRunning} rodando fora dela (${JSON.stringify(sp)})`);
+  const AIM = `(() => { const all = ${sparks}; const t = all.find((e) => e.getBoundingClientRect().top + scrollY > 6000) ?? all[all.length - 1]; const card = t?.closest('.besta'); if (!t || !card) return null; const seen = all.some((e) => { const b = e.getBoundingClientRect(); return b.bottom > 0 && b.top < innerHeight; }); if (!seen) card.scrollIntoView({ block: 'center', behavior: 'instant' }); return { ficha: card.id, scrollY: Math.round(scrollY), altura: document.documentElement.scrollHeight, faisca: Math.round(t.getBoundingClientRect().top), overflow: getComputedStyle(document.body).overflow, visor: !document.getElementById('lightbox')?.hidden }; })()`;
+  let sp = null;
+  let aim = null;
+  const sparksTook = await untilTrue(async () => {
+    aim = await page.eval(AIM);
+    sp = await page.eval(SPARKS);
+    return sp.on > 0 && sp.off > 0 && !sp.onPaused && !sp.offRunning;
+  }, 5000);
+  if (sparksTook === null) {
+    if (!sp.on || !sp.off) say(late(`as faíscas: a conferência não achou faísca na tela e fora dela (${JSON.stringify(sp)}; a mira: ${JSON.stringify(aim)})`, 5000));
+    else say(late(`as faíscas: ${sp.onPaused} paradas na tela e ${sp.offRunning} rodando fora dela (${JSON.stringify(sp)})`, 5000));
+  }
 
   // a moldura cabe na janela no celular, em 1024 px e na tela larga, sem
   // cortar a imagem
