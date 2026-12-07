@@ -2786,6 +2786,20 @@ async function checkBestiaryArt(page) {
 // nome da Secundária livre não abre nada, com o mouse. Nos 12 pelo nome o
 // clique é de DOM; o Nomeado ganha um nome digitado antes, e o modal tem de
 // mostrar o do catálogo.
+// Ao abrir o diálogo das marcas, a página guarda a rolagem e a devolve logo
+// depois e de novo em temporizadores de 0, 16 e 50 ms (`open_item`, em
+// `crates/centelha-web/src/cards.rs`), para o foco do diálogo não rolar a
+// página. A prova fecha o diálogo na hora e rola até o próximo alvo; com a
+// máquina ocupada, esses temporizadores saíam centenas de ms depois, já no
+// clique seguinte, e um deles caiu entre o apertar e o soltar (a página voltou
+// 26 px e o clique se perdeu: tarefa 058). Um temporizador de 50 ms marcado
+// depois de o diálogo abrir só roda depois dos da página com espera igual ou
+// menor (a ordem dos temporizadores na especificação do HTML): esperar por ele
+// é esperar a última devolução, e não um tempo.
+function refModalRestored(page) {
+  return page.eval("new Promise((ok) => setTimeout(() => ok(true), 50))").catch(() => false);
+}
+
 async function checkSheetTraitModal(page) {
   const problems = [];
   const ref = JSON.parse(readFileSync(new URL('./sheet-trait-modal.json', import.meta.url), 'utf8'));
@@ -2813,6 +2827,7 @@ async function checkSheetTraitModal(page) {
   for (const t of ref.traits) {
     if (!(await page.eval(traitClickName(t)))) { problems.push(`ficha, o modal do traço: sem a linha de ${t.label}`); continue; }
     await page.waitFor(isOpen, 3000).catch(() => {});
+    await refModalRestored(page);
     same(await page.eval(TRAIT_READ_MODAL), t.modal, t.label);
     await page.eval(close);
   }
@@ -2824,6 +2839,7 @@ async function checkSheetTraitModal(page) {
     await page.eval(`(() => { document.querySelector(${JSON.stringify(mark)}).closest('.trow').querySelector('.nm a.ref')?.setAttribute('data-p2-mark', ''); return true; })()`);
     if (!(await click(page, '[data-p2-mark]'))) { problems.push(`ficha, o modal do traço de ${label}: sem a marca no nome`); continue; }
     await page.waitFor(isOpen, 3000).catch(() => {});
+    await refModalRestored(page);
     same(await page.eval(TRAIT_READ_MODAL), ref.traits.find((t) => t.label === label).modal, `${label}, pela marca`);
     if ((await page.eval('location.href')) !== href) problems.push(`ficha, a marca de ${label} saiu da página`);
     await page.eval(`(() => { document.querySelector('[data-p2-mark]')?.removeAttribute('data-p2-mark'); return true; })()`);
