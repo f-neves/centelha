@@ -1,0 +1,176 @@
+//! A página do bestiário sem WebAssembly (Prova 1 do ADR 0003, tarefa 050).
+//!
+//! Gera o site numa pasta temporária e confere, no HTML gravado:
+//! - as 40 primeiras fichas abertas, com o texto inteiro de cada uma, e as 286
+//!   outras em `<template class="besta-adiada">`, cada uma com o card inteiro;
+//! - que a página não traz ilha própria nem o WebAssembly da ficha (o comum do
+//!   leiaute, o tema e a busca, carrega em todas as páginas);
+//! - os `data-ord-*` de cada card contra o `sort_ranks` do motor, refeito a
+//!   partir dos atributos que o card escreve (nome, nome em inglês, PV, Defesa,
+//!   Centelha e Ameaça), na ordem da página.
+//!
+//! A imagem nunca cortada continua no `full_text.rs`
+//! (`bestiary_art_has_its_size_and_is_never_cut`).
+#![allow(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic,
+    reason = "arquivo de teste: a falha do teste é o aviso"
+)]
+
+use std::path::{Path, PathBuf};
+
+use centelha_engine::bestiary_page::{CardRanks, sort_ranks};
+use centelha_web::site::Site;
+use centelha_web::site::bestiary::OPEN_CARDS;
+use centelha_web::site::text::html_to_text;
+use leptos::serde_json::{Value, json};
+
+fn content_dir() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../content")
+}
+
+/// As entidades que o gerador escreve nos atributos.
+fn unescape(s: &str) -> String {
+    s.replace("&quot;", "\"")
+        .replace("&lt;", "<")
+        .replace("&gt;", ">")
+        .replace("&#39;", "'")
+        .replace("&amp;", "&")
+}
+
+/// Os atributos de uma etiqueta de abertura (o texto depois do nome), em ordem.
+fn attributes(tag: &str) -> Vec<(String, String)> {
+    let mut out = Vec::new();
+    let mut rest = tag.trim_start();
+    while !rest.is_empty() && !rest.starts_with('>') {
+        let end = rest
+            .find(|c: char| c == '=' || c.is_whitespace() || c == '>')
+            .unwrap_or(rest.len());
+        let name = rest[..end].to_string();
+        rest = &rest[end..];
+        let value = if let Some(after) = rest.strip_prefix("=\"") {
+            let close = after.find('"').unwrap();
+            let v = unescape(&after[..close]);
+            rest = &after[close + 1..];
+            v
+        } else {
+            String::new()
+        };
+        out.push((name, value));
+        rest = rest.trim_start();
+    }
+    out
+}
+
+/// O fim da etiqueta de abertura que começa em `html[0..]` (o `>` fora das aspas).
+fn tag_end(html: &str) -> usize {
+    let mut quoted = false;
+    for (i, c) in html.char_indices() {
+        match c {
+            '"' => quoted = !quoted,
+            '>' if !quoted => return i,
+            _ => {}
+        }
+    }
+    panic!("etiqueta sem fim");
+}
+
+/// Um card da página: os atributos, o HTML inteiro e se está adiado.
+type Card = (Vec<(String, String)>, String, bool);
+
+/// Cada `<article class="besta">` da página, em ordem: os atributos e o HTML do
+/// card inteiro, e se ele está em `<template class="besta-adiada">`.
+fn cards(html: &str) -> Vec<Card> {
+    const OPEN: &str = "<article class=\"besta\" ";
+    let mut out = Vec::new();
+    let mut at = 0;
+    while let Some(i) = html[at..].find(OPEN) {
+        let start = at + i;
+        let head_end = start + tag_end(&html[start..]);
+        let attrs = attributes(&html[start + OPEN.len()..head_end]);
+        // o card termina no `</article>` do mesmo nível (não há `<article>` dentro)
+        let end = head_end + html[head_end..].find("</article>").unwrap() + "</article>".len();
+        let deferred = html[..start].ends_with("<template class=\"besta-adiada\">");
+        out.push((attrs, html[start..end].to_string(), deferred));
+        at = end;
+    }
+    out
+}
+
+fn get<'a>(attrs: &'a [(String, String)], name: &str) -> &'a str {
+    attrs
+        .iter()
+        .find(|(n, _)| n == name)
+        .map_or_else(|| panic!("sem {name}"), |(_, v)| v.as_str())
+}
+
+#[test]
+fn bestiary_page_has_every_card_without_webassembly() {
+    let content = content_dir();
+    let site = Site::load(&content, "/centelha/").unwrap();
+    let out = std::env::temp_dir().join(format!("centelha-bestiary-page-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&out);
+    site.write(&out).unwrap();
+    let html = std::fs::read_to_string(out.join("bestiario/index.html")).unwrap();
+    let data = centelha_web::site::bestiary::load(&content, "/centelha/").unwrap();
+    let list = cards(&html);
+    assert_eq!(list.len(), data.cards.len(), "um card por criatura");
+    assert_eq!(list.len(), 326);
+
+    // As 40 abertas, com o texto inteiro; as outras, cada uma no seu template,
+    // com o card inteiro (o painel e o rodapé com os cartões).
+    for (n, ((attrs, card, deferred), want)) in list.iter().zip(&data.cards).enumerate() {
+        assert_eq!(get(attrs, "id"), want.id, "a ordem da página, posição {n}");
+        assert_eq!(*deferred, n >= OPEN_CARDS, "{}: aberta ou adiada", want.id);
+        let text = html_to_text(card);
+        assert!(text.contains(&want.name), "{}: sem o nome", want.id);
+        if let Some(d) = &want.description {
+            assert!(text.contains(d.as_str()), "{}: sem a descrição", want.id);
+        }
+        for part in ["besta-stats", "besta-foot", "treino-tpl"] {
+            assert!(card.contains(part), "{}: sem {part}", want.id);
+        }
+    }
+    let open_part = &html[..html.find("<template class=\"besta-adiada\">").unwrap()];
+    assert_eq!(
+        open_part.matches("<article class=\"besta\" ").count(),
+        OPEN_CARDS
+    );
+
+    // Nenhuma ilha nem WebAssembly próprios da página.
+    let main = &html[html.find("<main").unwrap()..html.find("</main>").unwrap()];
+    assert!(!main.contains("<leptos-island"), "ilha no corpo da página");
+    assert!(!html.contains("centelha_ficha"), "o WebAssembly da ficha");
+
+    // Os `data-ord-*` contra o `sort_ranks`, refeito dos atributos do card.
+    let number = |v: &str| -> Value { v.parse::<f64>().map_or(Value::Null, |x| json!(x)) };
+    let rebuilt: Vec<Value> = list
+        .iter()
+        .map(|(a, _, _)| {
+            json!({
+                "nome": get(a, "data-nome"),
+                "nomeIngles": get(a, "data-en"),
+                "combate": {"pv": number(get(a, "data-pv")), "defesa": number(get(a, "data-defesa"))},
+                "centelha": number(get(a, "data-centelha")),
+                "ameaca": number(get(a, "data-ameaca")),
+            })
+        })
+        .collect();
+    let ranks = sort_ranks(&rebuilt.iter().collect::<Vec<_>>());
+    for ((attrs, _, _), want) in list.iter().zip(&ranks) {
+        let got = CardRanks::from_attributes(
+            attrs
+                .iter()
+                .filter(|(n, _)| n.starts_with("data-ord-"))
+                .map(|(n, v)| (n.as_str(), v.as_str())),
+        );
+        assert_eq!(&got, want, "{}: os data-ord-*", get(attrs, "id"));
+        for name in CardRanks::ATTRIBUTES {
+            get(attrs, name);
+        }
+    }
+    // Os ranks não são todos iguais (a prova não passa em branco).
+    assert!(ranks.iter().any(|r| r.by_key[2] > 0) && ranks.iter().any(|r| r.tie > 300));
+    let _ = std::fs::remove_dir_all(&out);
+}
