@@ -60,6 +60,7 @@ mod query;
 mod rows;
 mod session;
 mod storage;
+mod table_creatures;
 mod table_rpc;
 mod transport;
 mod write;
@@ -98,6 +99,11 @@ pub use storage::{
     Bucket, FileUpload, SignedUrl, StorageError, StorageErrorKind, Uploaded, public_url,
     public_url_unchecked, remove_request, signed_url_request, signed_urls_request, upload_request,
     validate_path,
+};
+pub use table_creatures::{
+    ConfirmNotice, Notice, accounts_off_notice, add_creature_mutation, creature_tables_query,
+    is_duplicate_error, load_tables_error_text, master_tables_query, masters_tables,
+    no_tables_notice, order_tables, remove_creature_mutation, sign_in_prompt, sign_in_url,
 };
 pub use table_rpc::{
     create_table_mutation, delete_account_mutation, delete_my_account_mutation,
