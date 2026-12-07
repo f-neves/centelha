@@ -15,6 +15,7 @@ pub mod equipment;
 pub mod heading_ids;
 pub mod links;
 pub mod markdown;
+pub mod marker_data;
 pub mod nav;
 pub mod pages;
 pub mod paths_pages;
