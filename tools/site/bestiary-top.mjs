@@ -117,7 +117,8 @@ function maskNames(text) {
  * `neutralize` sozinha. Aplicar no JSON do todo não serve: uma sobra
  * devolveria o arquivo inteiro com o nome, e o `\n` do `JSON.stringify` cola a
  * letra seguinte ao artigo (`nDo`). Se o nome sobrar num campo, lança um erro
- * com o card, o caminho do campo e a palavra antes do nome, sem o nome. */
+ * com o card, o caminho do campo e a palavra antes do nome, sem o nome; o
+ * nome numa chave também é erro. */
 export function neutralizeCards(cards) {
   const walk = (v, id, path) => {
     if (typeof v === 'string') {
@@ -130,7 +131,14 @@ export function neutralizeCards(cards) {
       return out;
     }
     if (Array.isArray(v)) return v.map((x, i) => walk(x, id, `${path}[${i}]`));
-    if (v && typeof v === 'object') return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, walk(x, id, path ? `${path}.${k}` : k)]));
+    if (v && typeof v === 'object') {
+      return Object.fromEntries(Object.entries(v).map(([k, x]) => {
+        const at = path ? `${path}.${k}` : k;
+        // a chave não se troca (o READ_TOP as fixa): o nome numa delas é erro
+        if (hasName(k)) throw new Error(maskNames(`card ${id}, chave ${at}: nome de papel numa chave; a troca não é feita às cegas (ADR 0005)`));
+        return [k, walk(x, id, at)];
+      }));
+    }
     return v;
   };
   return cards.map((c) => walk(c, c?.id ?? '?', ''));
