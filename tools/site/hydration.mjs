@@ -2441,6 +2441,12 @@ async function checkSheetLayoutShift(page) {
   const LIMIT = 0.1;
   const js = "(() => { window.__p2ls = { total: 0, last: performance.now(), list: [] }; new PerformanceObserver((l) => { for (const e of l.getEntries()) { const s = window.__p2ls; s.total += e.value; s.last = performance.now(); if (e.value > 0.01) s.list.push(e.value.toFixed(3) + ' ' + (e.sources || []).map((x) => { const n = x.node && x.node.nodeType === 1 ? x.node : x.node?.parentElement; return n ? n.tagName.toLowerCase() + (n.id ? '#' + n.id : '') + (typeof n.className === 'string' && n.className ? '.' + n.className.trim().split(/\s+/).join('.') : '') + ' ' + Math.round(x.previousRect.y) + '>' + Math.round(x.currentRect.y) : '?'; }).slice(0, 3).join(', ')); } }).observe({ type: 'layout-shift', buffered: true }); })();";
   const { identifier } = await page.send('Page.addScriptToEvaluateOnNewDocument', { source: js });
+  // Do alto da página, como quem abre a ficha: o recarregar volta à rolagem de
+  // antes, e as conferências anteriores deixam a página no meio (no CI, com a
+  // tela no meio da ficha, entravam na conta as seções de baixo, que a
+  // reserva não cobre).
+  await page.eval("(() => { window.scrollTo({ top: 0, behavior: 'instant' }); return true; })()");
+  await page.waitFor('scrollY === 0', 3000).catch(() => {});
   await reloadAndWait(page);
   // Pronta: a ilha desenhou (o detalhe de XP e as opções da Raça) e a página
   // está 500 ms sem deslocar.
