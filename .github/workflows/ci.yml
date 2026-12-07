@@ -437,6 +437,14 @@ jobs:
           HYDRATION_ALONE_PARTS: 4
         run: node tools/site/hydration.mjs dist
 
+      # O texto das páginas do Rust contra o do site atual (tarefa 066), só na
+      # parte 1 de cada build; roda mesmo se a hidratação falhar. As listas das
+      # páginas ficam no próprio script.
+      - name: Texto das páginas contra o site atual
+        if: ${{ !cancelled() && matrix.parte == 1 }}
+        # o caminho base sai do próprio dist (detectBase), como na hidratação
+        run: node tools/site/pagina-texto-dist.mjs dist --content content
+
   # Só por "Run workflow", com a caixa ficha_parte ou paginas preenchida: a P2
   # só na ficha (nas partes pedidas) ou só nas páginas pedidas, cada uma
   # repetida n vezes, nos dois builds, com cada clique anotado (P2_CLICK_LOG).
