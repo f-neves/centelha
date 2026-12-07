@@ -571,3 +571,54 @@ fn the_path_and_art_filters_agree_on_creatures_that_have_such_powers() {
     }
     assert!(yes > 5 && no > 5, "{yes} {no}");
 }
+
+#[test]
+fn the_terrain_filter_compares_by_the_list_and_not_by_the_words() {
+    // R35: o terreno "qualquer; pântano e imundície" é UM item da lista, e o filtro compara
+    // item a item. A caixa com esse nome acha quem o tem, e a caixa "pântano" não acha quem
+    // só o tem dentro desse item. O site atual separa por espaço e nunca acha a primeira
+    // caixa; a diferença é a exceção nomeada `terreno: qualquer; pântano e imundície` do
+    // roteiro dos filtros (`tools/site/hydration.mjs`, P2 da fatia 6), que hoje não age
+    // porque o conteúdo fixado não tem essa caixa. Linhas sintéticas: não depende de `content/`.
+    const COMPOSED: &str = "qualquer; pântano e imundície";
+    let cards = vec![
+        json!({"id": "a", "nome": "A", "ecologia": {"terreno": [COMPOSED]}}),
+        json!({"id": "b", "nome": "B", "ecologia": {"terreno": ["pântano"]}}),
+        json!({"id": "c", "nome": "C", "ecologia": {"terreno": [COMPOSED, "floresta"]}}),
+        json!({"id": "d", "nome": "D"}),
+    ];
+    let rows = island_rows(&cards);
+    let ask = |terrain: &str| {
+        let f = CardFilters {
+            terrains: vec![terrain.into()],
+            ..CardFilters::default()
+        };
+        let by_row: Vec<&str> = rows
+            .iter()
+            .filter(|r| matches_row(r, &f))
+            .map(|r| r.id.as_str())
+            .collect();
+        let by_card: Vec<&str> = cards
+            .iter()
+            .filter(|c| matches_filters(c, &f, true))
+            .map(|c| c["id"].as_str().unwrap())
+            .collect();
+        assert_eq!(by_row, by_card, "{terrain:?}: a linha e o card dão igual");
+        by_row.join(",")
+    };
+    assert_eq!(ask(COMPOSED), "a,c");
+    assert_eq!(ask("pântano"), "b");
+    assert_eq!(ask("floresta"), "c");
+    assert_eq!(ask("imundície"), "");
+    // as duas caixas marcadas juntas: o `ou` da lista
+    let f = CardFilters {
+        terrains: vec![COMPOSED.into(), "pântano".into()],
+        ..CardFilters::default()
+    };
+    let both: Vec<&str> = rows
+        .iter()
+        .filter(|r| matches_row(r, &f))
+        .map(|r| r.id.as_str())
+        .collect();
+    assert_eq!(both, ["a", "b", "c"]);
+}
