@@ -780,3 +780,11 @@ Nomes de classe e atributo do site atual que ficam por paridade: `eq-img`, `eq-f
 | resto do card fechado | `CardRest` | linha de elemento (Fraqueza, Resiste, Imune) | `ElementLine` |
 | ataque do card | `Attack` | traços (Vontade, Aparência, Virtudes) | `Traits` |
 | troca do nome de papel na referência | `neutralize` | impressão do texto do painel | `panelPrint` |
+
+## Bestiário, fatia 3 (acréscimo de 07/12, tarefa 049 do Frontend)
+
+| Português | Inglês | Português | Inglês |
+|---|---|---|---|
+| fim do card (seletor, formas, rodapé, cartões) | `CardFoot` | outra forma da criatura | `FormPanel` |
+| cartão dos Poderes | `Mech` | nomes de Artes, Habilidades e Técnicas | `Names` |
+| painel escondido permitido na busca | `PAINEIS_PERMITIDOS` | impressão do texto de um bloco | `printBlocks` |
