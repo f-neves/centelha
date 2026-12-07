@@ -62,8 +62,35 @@ impl std::fmt::Debug for Editor {
     }
 }
 
+/// A coluna do erro em caracteres: o `column()` do `serde_json` conta bytes, e com uma letra acentuada antes do
+/// erro na mesma linha o número ficaria maior que o que a pessoa vê.
+fn char_column(text: &str, line: usize, byte_column: usize) -> usize {
+    let before = byte_column.saturating_sub(1);
+    text.lines()
+        .nth(line.saturating_sub(1))
+        .map_or(byte_column, |l| {
+            l.char_indices().take_while(|(i, _)| *i < before).count() + 1
+        })
+}
+
+/// Lê o JSON de `what` (a fonte ou um catálogo). O erro diz onde: o `JSON.parse` do site atual
+/// escreve em inglês e conforme o navegador, e o `serde_json`, em inglês também; a frase é nova.
 fn read(text: &str, what: &str) -> Result<Value, String> {
-    serde_json::from_str(text).map_err(|e| format!("{what}: {e}"))
+    use serde_json::error::Category;
+    serde_json::from_str(text).map_err(|e| {
+        let (line, column) = (e.line(), char_column(text, e.line(), e.column()));
+        match e.classify() {
+            Category::Eof => {
+                format!("{what}: o JSON termina antes de fechar (linha {line}, coluna {column})")
+            }
+            Category::Syntax => {
+                format!("{what}: erro de sintaxe no JSON (linha {line}, coluna {column})")
+            }
+            Category::Data | Category::Io => {
+                format!("{what}: o texto não é um JSON válido (linha {line}, coluna {column})")
+            }
+        }
+    })
 }
 
 fn problems(issues: &[centelha_engine::bestiary_source::Issue]) -> Vec<Problem> {
@@ -96,7 +123,7 @@ impl Editor {
             centelha_data::editor_data::parse_pairs(data.techniques).map_err(data_error)?,
             arts,
         )
-        .map_err(|e| format!("{e:?}"))?;
+        .map_err(|e| e.to_string())?;
         let contract = SourceContract::new(&SourceCatalogs {
             art_ids,
             effect_ids: centelha_data::editor_data::parse_ids(data.effects).map_err(data_error)?,
@@ -147,13 +174,13 @@ impl Editor {
         let v = read(source, "fonte")?;
         editor::derived_preview(&self.tables, &v)
             .map(|d| editor::to_json(&d))
-            .map_err(|e| format!("{e:?}"))
+            .map_err(|e| e.to_string())
     }
 
     /// O pool e o dano do ataque de nome `name`.
     pub fn attack(&self, source: &str, name: &str) -> Result<AttackRoll, String> {
         let v = read(source, "fonte")?;
-        editor::attack_roll(&self.tables, &v, name).map_err(|e| format!("{e:?}"))
+        editor::attack_roll(&self.tables, &v, name).map_err(|e| e.to_string())
     }
 
     /// O card da criatura, em JSON.
@@ -161,7 +188,7 @@ impl Editor {
         let v = read(source, "fonte")?;
         bestiary_card(&self.tables, &v)
             .map(|c| editor::to_json(&c))
-            .map_err(|e| format!("{e:?}"))
+            .map_err(|e| e.to_string())
     }
 
     /// O JSON para copiar e exportar, depois do contrato inteiro.
