@@ -109,9 +109,19 @@ const EQUIPMENT_ART: &[(&str, &[u8])] = &[
     ),
 ];
 
-/// A fonte pré-carregada: a do texto corrido, que aparece na primeira tela.
-/// As outras carregam quando a página pede.
-const PRELOADED_FONT: &str = "eb-garamond-latin-400-normal.woff2";
+/// As fontes pré-carregadas: as quatro, todas da primeira tela (o texto
+/// corrido, o negrito, o itálico da marca e a Cinzel dos títulos, botões e
+/// números da ficha). Sem a pré-carga, a fonte chegava depois da primeira
+/// pintura, e a troca da fonte de reserva quebrava as linhas de outro jeito:
+/// os botões do tema, o negrito do primeiro parágrafo dos capítulos e os
+/// números da barra de XP empurravam a página (diferença de propósito: o site
+/// atual só pré-carrega a do texto). Juntas somam uns 98 KB.
+const PRELOADED_FONTS: [&str; 4] = [
+    "eb-garamond-latin-400-normal.woff2",
+    "eb-garamond-latin-600-normal.woff2",
+    "eb-garamond-latin-400-italic.woff2",
+    "cinzel-latin-wght-normal.woff2",
+];
 
 /// O script do `<head>`, antes da primeira pintura: tema, barra lateral
 /// recolhida e preferências de diagramação (veja o comentário em `head.js`).
@@ -370,7 +380,13 @@ impl Site {
         });
         // A ficha (fatia 1): a casca, o XP, o Perfil e guardar. O `body`
         // ganha a classe `page-ficha`, como no site atual (o véu e a textura
-        // vão para as folhas).
+        // vão para as folhas). O script logo depois do `<body>` põe o modo de
+        // abas (`ficha-abas`) antes da primeira pintura, em vez de esperar a
+        // ilha: no celular a página nasce já em abas, na aba Atributos, e não
+        // se rearruma quando a ilha chega (o layout-shift era 0,98 em 375px).
+        // As regras de `ficha-abas` só valem até 900px, e a ilha segue dona
+        // da classe e da troca de abas. Sem JavaScript o script não roda e a
+        // ficha fica empilhada, como antes.
         let (base, data, techniques) = (
             self.base.clone(),
             self.sheet_data.clone(),
@@ -397,7 +413,11 @@ impl Site {
         );
         pages.push(Page {
             path: "ficha/index.html".to_string(),
-            html: html.replacen("<body>", "<body class=\"page-ficha\">", 1),
+            html: html.replacen(
+                "<body>",
+                "<body class=\"page-ficha\">\n<script>document.body.classList.add('ficha-abas')</script>",
+                1,
+            ),
         });
         // As Proezas: o índice e uma página por Proeza.
         let (base, paths) = (self.base.clone(), self.paths.clone());
@@ -613,6 +633,15 @@ impl Site {
             description.unwrap_or("Centelha: sistema de RPG de mesa em d6, do mortal ao semideus.");
         let b = &self.base;
         let supabase = supabase_meta_from_env();
+        let mut preloads = String::new();
+        for f in PRELOADED_FONTS {
+            let _ = fmt::Write::write_fmt(
+                &mut preloads,
+                format_args!(
+                    "<link rel=\"preload\" href=\"{b}assets/fonts/{f}\" as=\"font\" type=\"font/woff2\" crossorigin>\n"
+                ),
+            );
+        }
         format!(
             "<!DOCTYPE html>\n\
 <html lang=\"pt-BR\" data-theme=\"escuro\">\n\
@@ -629,8 +658,7 @@ impl Site {
 <link rel=\"apple-touch-icon\" href=\"{b}icon-192-v2.png\">\n\
 <meta name=\"theme-color\" content=\"#0B3B47\">\n\
 <script>{HEAD_SCRIPT}</script>\n\
-<link rel=\"preload\" href=\"{b}assets/fonts/{PRELOADED_FONT}\" as=\"font\" type=\"font/woff2\" crossorigin>\n\
-<link rel=\"stylesheet\" href=\"{b}assets/site.css\">\n\
+{preloads}<link rel=\"stylesheet\" href=\"{b}assets/site.css\">\n\
 <meta name=\"centelha-ref-index\" content=\"{b}ref-index.json\">\n\
 {supabase}{scripts}\n\
 </head>\n\

@@ -66,13 +66,13 @@ if (!(shard[1] >= 1 && shard[0] >= 1 && shard[0] <= shard[1])) {
 // conferências; as partes caem em abas e partes do CI diferentes.
 // As partes se equilibram pelo tempo medido (a linha da ficha na saída mostra
 // o de cada conferência).
-// O `sheetHideOnThisPage` vem antes das conferências com o ponteiro de
-// verdade (ver a função); o "Nesta página" é conferido antes dele.
+// O `checkSheet` chama o `sheetHideOnThisPage` antes de todas elas (ver a
+// função); o "Nesta página" é conferido antes dele, na parte 2.
 const SHEET_PARTS = [
-  [sheetHideOnThisPage, checkSheetDots, checkSheetSkills, checkSheetTechniques, checkSheetArts],
-  [checkSheetOnThisPage, sheetHideOnThisPage, checkSheetBackgrounds, checkSheetArsenal, checkSheetTheadRef, checkSheetFullRefs, checkSheetLayoutShift],
-  [sheetHideOnThisPage, checkSheetIslands, checkSheetArmor, checkSheetStrength, checkSheetEvil, checkSheetLinkReset, checkSheetDerived],
-  [sheetHideOnThisPage, checkSheetPhoto, checkSheetRefs, checkSheetFrame, checkSheetTraitModal],
+  [checkSheetDots, checkSheetSkills, checkSheetTechniques, checkSheetArts],
+  [checkSheetBackgrounds, checkSheetArsenal, checkSheetTheadRef, checkSheetFullRefs, checkSheetLayoutShift, checkSheetLayoutShiftMid, checkSheetLayoutShiftPhone],
+  [checkSheetIslands, checkSheetArmor, checkSheetStrength, checkSheetEvil, checkSheetLinkReset, checkSheetDerived],
+  [checkSheetPhoto, checkSheetRefs, checkSheetFrame, checkSheetTraitModal],
 ];
 // As marcas do glossário na ficha vazia (fatia 11, parte 1): a lista do site
 // atual, tirada do `dist-real` com a ficha sem `localStorage`, na ordem do
@@ -458,6 +458,10 @@ async function checkPage(contextId, rel, ctx, sheetPart) {
   // muda a âncora, e a página rola de novo até ela por um segundo e meio, o
   // que fecha o cartão).
   problems.push(...(await checkCards(page, rel)));
+
+  // 4c2. O pulo ao abrir, num capítulo (antes do "Nesta página", que deixa
+  // âncora no endereço e faria o recarregar rolar até ela).
+  if (rel === 'regras/combate/') problems.push(...(await checkChapterLayoutShift(page)));
 
   // 4d. O "Nesta página".
   problems.push(...(await checkToc(page)));
@@ -2588,34 +2592,92 @@ async function checkSheetIslands(page) {
   return problems;
 }
 
-// O pulo da ficha ao desenhar (tarefa 044): do recarregar até a ilha pronta,
-// a soma do layout-shift da página (`PerformanceObserver`) fica abaixo de 0,1,
-// o limite do navegador para "bom". Antes da reserva de altura em `site.css`
-// (os blocos que o gerador deixa vazios), a ficha somava 0,52 em 1280px, quase
-// tudo num quadro em que o `.cols2` descia 214px. A soma conta também o que não
-// é da ilha (a fonte, a coluna de navegação), por isso o limite não é zero.
-async function checkSheetLayoutShift(page) {
-  const LIMIT = 0.1;
-  const js = "(() => { window.__p2ls = { total: 0, last: performance.now(), list: [] }; new PerformanceObserver((l) => { for (const e of l.getEntries()) { const s = window.__p2ls; s.total += e.value; s.last = performance.now(); if (e.value > 0.01) s.list.push(e.value.toFixed(3) + ' ' + (e.sources || []).map((x) => { const n = x.node && x.node.nodeType === 1 ? x.node : x.node?.parentElement; return n ? n.tagName.toLowerCase() + (n.id ? '#' + n.id : '') + (typeof n.className === 'string' && n.className ? '.' + n.className.trim().split(/\s+/).join('.') : '') + ' ' + Math.round(x.previousRect.y) + '>' + Math.round(x.currentRect.y) : '?'; }).slice(0, 3).join(', ')); } }).observe({ type: 'layout-shift', buffered: true }); })();";
+// O layout-shift do recarregar até a página pronta e parada (tarefas 044 e
+// 046), pelo `PerformanceObserver` posto no documento novo. Mede do alto da
+// página, como quem abre: o recarregar volta à rolagem de antes, e as
+// conferências anteriores deixam a página no meio (no CI, com a tela no meio
+// da ficha, entravam na conta as seções de baixo). Com `cold`, o cache do
+// navegador fica desligado durante a medida, para as fontes chegarem como na
+// primeira visita (na mesma aba elas já estariam na memória e a troca da
+// fonte de reserva não apareceria). Devolve a soma, a parte em que o que
+// mexe está no `.cols2` da ficha, e os deslocamentos acima de 0,01.
+async function measureShift(page, ready, cold = false) {
+  const js = "(() => { window.__p2ls = { total: 0, cols2: 0, last: performance.now(), list: [] }; new PerformanceObserver((l) => { for (const e of l.getEntries()) { const s = window.__p2ls; const nodes = (e.sources || []).map((x) => x.node && x.node.nodeType === 1 ? x.node : x.node?.parentElement); s.total += e.value; if (nodes.some((n) => n?.closest?.('.cols2'))) s.cols2 += e.value; s.last = performance.now(); if (e.value > 0.01) s.list.push(e.value.toFixed(3) + ' ' + (e.sources || []).map((x, k) => { const n = nodes[k]; return n ? n.tagName.toLowerCase() + (n.id ? '#' + n.id : '') + (typeof n.className === 'string' && n.className ? '.' + n.className.trim().split(/\\s+/).join('.') : '') + ' ' + Math.round(x.previousRect.y) + '>' + Math.round(x.currentRect.y) : '?'; }).slice(0, 3).join(', ')); } }).observe({ type: 'layout-shift', buffered: true }); })();";
   const { identifier } = await page.send('Page.addScriptToEvaluateOnNewDocument', { source: js });
-  // Do alto da página, como quem abre a ficha: o recarregar volta à rolagem de
-  // antes, e as conferências anteriores deixam a página no meio (no CI, com a
-  // tela no meio da ficha, entravam na conta as seções de baixo, que a
-  // reserva não cobre).
+  if (cold) {
+    await page.send('Network.enable');
+    await page.send('Network.setCacheDisabled', { cacheDisabled: true });
+  }
   await page.eval("(() => { window.scrollTo({ top: 0, behavior: 'instant' }); return true; })()");
   await page.waitFor('scrollY === 0', 3000).catch(() => {});
   await reloadAndWait(page);
-  // Pronta: a ilha desenhou (o detalhe de XP e as opções da Raça) e a página
-  // está 500 ms sem deslocar.
-  const ready = "(document.getElementById('xpBreak')?.textContent || '').startsWith('Atrib ') && document.getElementById('raca-sel')?.options.length > 0 && !!window.__p2ls && performance.now() - window.__p2ls.last > 500";
-  const ok = await page.waitFor(ready, 10000).then(() => true, () => false);
+  // Pronta: o critério de quem chama, as fontes carregadas e 500 ms sem deslocar.
+  const ok = await page.waitFor(`(${ready}) && document.fonts.status === 'loaded' && !!window.__p2ls && performance.now() - window.__p2ls.last > 500`, 10000).then(() => true, () => false);
   await page.send('Page.removeScriptToEvaluateOnNewDocument', { identifier });
+  if (cold) await page.send('Network.setCacheDisabled', { cacheDisabled: false });
   const s = await page.eval('window.__p2ls ?? null');
-  if (!ok || !s) return [`ficha, o layout-shift ao abrir: a ilha não ficou pronta e parada em 10 s (${JSON.stringify(s)})`];
+  return ok && s ? s : null;
+}
+
+// A ficha pronta: a ilha desenhou o detalhe de XP e as opções da Raça.
+function sheetReady() { return "(document.getElementById('xpBreak')?.textContent || '').startsWith('Atrib ') && document.getElementById('raca-sel')?.options.length > 0"; }
+
+// O estado da ficha, para achar a causa de um pulo (tema, fundo, alturas).
+function sheetWhy() { return `[document.documentElement.dataset.theme, document.documentElement.dataset.fundo ?? '-', document.documentElement.className, innerWidth + 'x' + innerHeight, ...['painel', 'raca-info', 'attrs', 'power', 'derived'].map((id) => { const e = document.getElementById(id); const r = e.getBoundingClientRect(); return id + ' ' + Math.round(r.top + scrollY) + '/' + r.height.toFixed(1); }), 'derived ' + document.getElementById('derived').className].join(', ')`; }
+
+// O pulo da ficha ao desenhar (tarefa 044), em 1280px: a soma fica abaixo de
+// 0,1, o limite do navegador para "bom". Antes da reserva de altura em
+// `site.css` (os blocos que o gerador deixa vazios), a ficha somava 0,52, quase
+// tudo num quadro em que o `.cols2` descia 214px.
+async function checkSheetLayoutShift(page) {
+  const LIMIT = 0.1;
+  const s = await measureShift(page, sheetReady());
+  if (!s) return ['ficha, o layout-shift ao abrir: a ilha não ficou pronta e parada em 10 s'];
   if (s.total <= LIMIT) return [];
-  // O estado da página, para achar a causa (tema, barra lateral, fundo, alturas).
-  const why = await page.eval(`[document.documentElement.dataset.theme, document.documentElement.dataset.fundo ?? '-', document.documentElement.className, innerWidth + 'x' + innerHeight, ...['painel', 'raca-info', 'attrs', 'power', 'derived'].map((id) => { const e = document.getElementById(id); const r = e.getBoundingClientRect(); return id + ' ' + Math.round(r.top + scrollY) + '/' + r.height.toFixed(1); }), 'derived ' + document.getElementById('derived').className].join(', ')`);
-  return [`ficha, o layout-shift ao abrir: ${s.total.toFixed(3)}, acima de ${LIMIT} (${s.list.join(' | ')}) [${why}]`];
+  return [`ficha, o layout-shift ao abrir: ${s.total.toFixed(3)}, acima de ${LIMIT} (${s.list.join(' | ')}) [${await page.eval(sheetWhy())}]`];
+}
+
+// A ficha a 1024px (tarefa 046): na faixa de 901 a 1200px a reserva de altura
+// tem outros números (duas colunas de Atributos). Conta só o que mexe no
+// `.cols2`, sem a fonte nem a barra lateral, e reprova acima de 0,01.
+async function checkSheetLayoutShiftMid(page) {
+  const LIMIT = 0.01;
+  await page.send('Emulation.setDeviceMetricsOverride', { ...DESKTOP, width: 1024 });
+  const s = await measureShift(page, sheetReady());
+  const why = s && s.cols2 > LIMIT ? await page.eval(sheetWhy()) : '';
+  await page.send('Emulation.setDeviceMetricsOverride', DESKTOP);
+  await reloadAndWait(page);
+  if (!s) return ['ficha a 1024px, o layout-shift ao abrir: a ilha não ficou pronta e parada em 10 s'];
+  return s.cols2 <= LIMIT ? [] : [`ficha a 1024px, o layout-shift do .cols2 ao abrir: ${s.cols2.toFixed(3)}, acima de ${LIMIT} (${s.list.join(' | ')}) [${why}]`];
+}
+
+// A ficha no celular (tarefa 046): o modo de abas nasce no gerador (o script
+// logo depois do `<body>` e a aba Atributos já `on`), e a página não se
+// rearruma quando a ilha chega. Era 0,98 (o mesmo do site atual); reprova
+// acima de 0,05. Com o cache desligado, como na primeira visita.
+async function checkSheetLayoutShiftPhone(page) {
+  const LIMIT = 0.05;
+  await page.send('Emulation.setDeviceMetricsOverride', PHONE);
+  const s = await measureShift(page, sheetReady(), true);
+  const tabs = s ? await page.eval("[document.body.classList.contains('ficha-abas'), [...document.querySelectorAll('.ftab.on')].map((t) => t.dataset.ftab).join()]") : null;
+  await page.send('Emulation.setDeviceMetricsOverride', DESKTOP);
+  await reloadAndWait(page);
+  if (!s) return ['ficha a 375px, o layout-shift ao abrir: a ilha não ficou pronta e parada em 10 s'];
+  const problems = [];
+  if (!tabs[0] || tabs[1] !== 'atrib') problems.push(`ficha a 375px, o modo de abas ao abrir: ${JSON.stringify(tabs)}`);
+  if (s.total > LIMIT) problems.push(`ficha a 375px, o layout-shift ao abrir: ${s.total.toFixed(3)}, acima de ${LIMIT} (${s.list.join(' | ')})`);
+  return problems;
+}
+
+// O pulo de um capítulo (tarefa 046), com o cache desligado: sem a pré-carga
+// das quatro fontes, a troca da fonte de reserva quebrava de outro jeito o
+// negrito do primeiro parágrafo e os botões do tema, e o Combate somava 0,23
+// em 1280px. Reprova acima de 0,05.
+async function checkChapterLayoutShift(page) {
+  const LIMIT = 0.05;
+  const s = await measureShift(page, "document.documentElement.dataset.islands === 'hydrated'", true);
+  if (!s) return ['capítulo, o layout-shift ao abrir: a página não ficou pronta e parada em 10 s'];
+  return s.total <= LIMIT ? [] : [`capítulo, o layout-shift ao abrir: ${s.total.toFixed(3)}, acima de ${LIMIT} (${s.list.join(' | ')})`];
 }
 
 // O modal do traço: clicar no nome de uma linha de traço abre o diálogo das
@@ -2736,6 +2798,10 @@ async function checkSheet(page, times, part) {
   if (part > 0) await page.waitFor("document.getElementById('xpBreak').textContent.startsWith('Atrib ') && !!localStorage.getItem('centelha:ficha')", 10000).catch(() => {});
   const s = await read();
   if (!s.options || !s.brk.startsWith('Atrib ') || !s.stored) problems.push(`ficha, ao abrir: ${JSON.stringify({ ...s, stored: !!s.stored })}`);
+  // O "Nesta página" e a âncora saem do caminho do ponteiro, logo ao abrir a
+  // ficha (ver `sheetHideOnThisPage`); na parte 2 ele é conferido antes.
+  if (part === 1) problems.push(...(await checkSheetOnThisPage(page)));
+  await sheetHideOnThisPage(page);
   if (part === 0) {
     // Nome e Raça: mudam, guardam e voltam iguais ao recarregar.
     await page.eval("(() => { const i = document.querySelector('.idrow .txt[data-id=\"nome\"]'); i.focus(); return true; })()");
