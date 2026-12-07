@@ -402,7 +402,7 @@ fn the_comparison_notices_a_key_the_lean_data_lost() {
     rules["combate"]["pgr"]["reforma"]
         .as_object_mut()
         .unwrap()
-        .remove("rajada")
+        .shift_remove("rajada")
         .unwrap();
     assert!(differs(&EditorBlocks {
         rules: rules.to_string(),
@@ -418,7 +418,7 @@ fn the_comparison_notices_a_key_the_lean_data_lost() {
         let mut weapons: Vec<Value> = serde_json::from_str(&good.weapons).unwrap();
         for w in &mut weapons {
             if let Some(m) = w.get_mut(edit.0).and_then(Value::as_object_mut) {
-                m.remove(edit.1);
+                m.shift_remove(edit.1);
             }
         }
         // `classe` é obrigatória no tipo: sem ela a leitura falha, o que o teste também nota
