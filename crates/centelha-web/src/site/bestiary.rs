@@ -1,0 +1,631 @@
+//! A página `bestiario/` (fatia 1): o esqueleto e o topo de cada card.
+//!
+//! Port do `BestaCard.astro` e da lista de `src/pages/bestiario.astro` do site
+//! atual. O gerador lê as fontes de `content/data/bestiario/`, roda o
+//! `bestiary_card` do motor (a mesma visão do `monsters.json`) e escreve, em
+//! cada card, a arte, a Ameaça, a Centelha, o nome, os selos, o porte, o
+//! deslocamento, a descrição, o `dl.besta-stats`, a nota da linha de PV e a
+//! linha "Com o equipamento", com o HTML e as classes do card do site atual.
+//! Nenhum número é feito aqui: os do card vêm do motor, e os textos do
+//! `card_text`.
+//!
+//! Como no site atual, as 40 primeiras criaturas vão abertas e as outras
+//! dentro de `<template class="besta-adiada">` (o texto continua no HTML para
+//! a busca e a Prova 1; quem as monta é a ilha, numa fatia seguinte). O resto
+//! do card (Atributos, ataques, poderes), o rodapé e os `<template>` dos
+//! cartões ficam para as fatias seguintes: o card já tem o lugar deles (a
+//! `section` do painel e o fim do `.besta-corpo`).
+//!
+//! Ficam de fora até a ilha chegar, por não fazerem nada sem ela: o botão de
+//! fixar, a lupa e o selo "N imagens" do carrossel, o `title` que promete o
+//! clique na arte e os atributos que só o visor lê (`data-full`, `data-nome`,
+//! `data-legenda`, `data-galeria`).
+
+use std::fmt::Write as _;
+use std::path::Path;
+
+use centelha_data::bestiary::HpLine;
+use centelha_data::bestiary_images::{BestiaryImages, DEFAULT_STYLE, MAX_CAROUSEL};
+use centelha_engine::bestiary_card::{CardTables, bestiary_card, card_mass, hp_line_in_zone};
+use centelha_engine::bestiary_page::{climate_label, terrain_label};
+use centelha_engine::card_text;
+use centelha_engine::creature::Tables;
+use centelha_engine::js;
+use leptos::prelude::*;
+use leptos::serde_json::Value;
+
+use super::SiteError;
+use super::pages::Spark;
+
+/// Quantas criaturas vão abertas na página; as outras, em `<template>`.
+pub const OPEN_CARDS: usize = 40;
+
+/// As da primeira fileira (três colunas na tela larga) carregam a imagem sem
+/// esperar a rolagem (ADR 0006, item 2); as outras, com `loading="lazy"`.
+const EAGER_CARDS: usize = 3;
+
+/// A pasta das imagens do carrossel (`NOME_PASTA_GALERIA`).
+pub const GALLERY_DIR: &str = "bestiario-galeria";
+
+/// As pastas de `content/public/` que a página usa e que o gerador copia.
+pub const IMAGE_DIRS: [&str; 2] = ["bestiario", GALLERY_DIR];
+
+/// A arte de um card.
+#[derive(Debug, Clone)]
+pub struct Art {
+    pub src: String,
+    pub width: u32,
+    pub height: u32,
+    /// O `srcset` e os `sizes`, só da imagem do índice.
+    pub srcset: Option<(String, String)>,
+}
+
+/// Uma linha do `dl.besta-stats`: o rótulo, o valor (pedaços de texto e de
+/// `<small>`) e o `title` da linha.
+#[derive(Debug, Clone)]
+pub struct Stat {
+    pub label: &'static str,
+    pub value: Vec<Piece>,
+    pub title: Option<&'static str>,
+}
+
+/// Um pedaço do valor: texto corrido ou miúdo (`<small>`).
+#[derive(Debug, Clone)]
+pub enum Piece {
+    Text(String),
+    Small(String),
+}
+
+/// O topo de um card, pronto para desenhar.
+#[derive(Debug, Clone)]
+pub struct CardTop {
+    pub id: String,
+    pub name: String,
+    pub english_name: Option<String>,
+    pub art: Option<Art>,
+    pub threat: u32,
+    pub spark: String,
+    pub has_spark: bool,
+    pub panel: String,
+    pub category: Option<String>,
+    pub terrains: Vec<String>,
+    pub climates: Vec<String>,
+    pub no_image: bool,
+    /// O tamanho, a medida e o peso.
+    pub size: Option<(String, String, String)>,
+    pub second_size: Option<String>,
+    pub locomotion: Vec<String>,
+    pub description: Option<String>,
+    pub stats: Vec<Stat>,
+    pub hp_note: String,
+    pub worn: Option<String>,
+}
+
+/// A página: os cards na ordem de escrita (nome de A a Z).
+#[derive(Debug, Clone)]
+pub struct Bestiary {
+    pub cards: Vec<CardTop>,
+}
+
+/// O valor como o JSX o escreve: texto como está, número como o JavaScript,
+/// nada para `null`.
+fn text(v: Option<&Value>) -> String {
+    match v {
+        Some(Value::String(s)) => s.clone(),
+        Some(Value::Number(n)) => js::number_to_string(n.as_f64().unwrap_or(f64::NAN)),
+        Some(Value::Bool(b)) => b.to_string(),
+        _ => String::new(),
+    }
+}
+
+/// Verdadeiro como no JavaScript (o `&&` do JSX).
+fn truthy(v: Option<&Value>) -> bool {
+    match v {
+        None | Some(Value::Null) => false,
+        Some(Value::Bool(b)) => *b,
+        Some(Value::Number(n)) => n.as_f64().is_some_and(|x| x != 0.0 && !x.is_nan()),
+        Some(Value::String(s)) => !s.is_empty(),
+        Some(_) => true,
+    }
+}
+
+fn str_list(v: Option<&Value>) -> Vec<String> {
+    v.and_then(Value::as_array)
+        .map_or_default(|a| a.iter().map(|x| text(Some(x))).collect())
+}
+
+/// A largura e a altura de um WebP, lidas do cabeçalho (`VP8 `, `VP8L` ou
+/// `VP8X`).
+pub fn webp_size(bytes: &[u8]) -> Option<(u32, u32)> {
+    if bytes.len() < 30 || &bytes[0..4] != b"RIFF" || &bytes[8..12] != b"WEBP" {
+        return None;
+    }
+    let le16 = |i: usize| u32::from(bytes[i]) | (u32::from(bytes[i + 1]) << 8);
+    let le24 = |i: usize| le16(i) | (u32::from(bytes[i + 2]) << 16);
+    match &bytes[12..16] {
+        b"VP8 " => {
+            (bytes[23..26] == [0x9d, 0x01, 0x2a]).then(|| (le16(26) & 0x3fff, le16(28) & 0x3fff))
+        }
+        b"VP8L" => {
+            if bytes[20] != 0x2f {
+                return None;
+            }
+            let bits = u32::from_le_bytes([bytes[21], bytes[22], bytes[23], bytes[24]]);
+            Some(((bits & 0x3fff) + 1, ((bits >> 14) & 0x3fff) + 1))
+        }
+        b"VP8X" => Some((le24(24) + 1, le24(27) + 1)),
+        _ => None,
+    }
+}
+
+fn image_size(path: &Path) -> Result<(u32, u32), SiteError> {
+    let bytes = std::fs::read(path).map_err(super::io_error(path))?;
+    webp_size(&bytes).ok_or_else(|| {
+        SiteError::Bestiary(format!("{}: não é um WebP que se leia", path.display()))
+    })
+}
+
+fn raw(content_dir: &Path, name: &str) -> Result<Value, SiteError> {
+    let path = content_dir.join("data").join(name);
+    let text = std::fs::read_to_string(&path).map_err(super::io_error(&path))?;
+    leptos::serde_json::from_str(&text)
+        .map_err(|e| SiteError::Bestiary(format!("{}: {e}", path.display())))
+}
+
+/// As fontes de `content/data/bestiario/`, em ordem de arquivo (o caminho do
+/// `load_bestiary` do `centelha-data`).
+fn sources(content_dir: &Path) -> Result<Vec<Value>, SiteError> {
+    let dir = content_dir.join("data").join("bestiario");
+    let mut files = Vec::new();
+    for entry in std::fs::read_dir(&dir).map_err(super::io_error(&dir))? {
+        let path = entry.map_err(super::io_error(&dir))?.path();
+        if path.extension().is_some_and(|x| x == "json") {
+            files.push(path);
+        }
+    }
+    files.sort();
+    files
+        .iter()
+        .map(|p| {
+            let text = std::fs::read_to_string(p).map_err(super::io_error(p))?;
+            leptos::serde_json::from_str(&text)
+                .map_err(|e| SiteError::Bestiary(format!("{}: {e}", p.display())))
+        })
+        .collect()
+}
+
+/// Lê as fontes, monta os cards pelo motor e prepara o topo de cada um.
+pub fn load(content_dir: &Path, base: &str) -> Result<Bestiary, SiteError> {
+    let creature = Tables::new(
+        centelha_data::load_rules(content_dir)?,
+        centelha_data::load_weapons(content_dir)?,
+        centelha_data::load_armors(content_dir)?,
+        centelha_data::load_shields(content_dir)?,
+    );
+    let tables = CardTables::new(
+        creature,
+        raw(content_dir, "armas.json")?,
+        raw(content_dir, "regras.json")?,
+        &raw(content_dir, "habilidades.json")?,
+        &centelha_data::load_techniques(content_dir)?,
+        &centelha_data::load_arts(content_dir)?,
+    )
+    .map_err(|e| SiteError::Bestiary(format!("{e:?}")))?;
+    let mut cards = Vec::new();
+    for source in sources(content_dir)? {
+        let card = bestiary_card(&tables, &source)
+            .map_err(|e| SiteError::Bestiary(format!("{}: {e:?}", text(source.get("id")))))?;
+        cards.push(card);
+    }
+    // A ordem da página: o nome, como o `localeCompare('pt')`. O site atual
+    // ordena o `monsters.json`, em que as quatro criaturas de nome repetido
+    // (Crocodilo-do-nilo e a fêmea, por exemplo) vêm na ordem do id; a ordem
+    // dos arquivos poria `-femea.json` antes de `.json`.
+    cards.sort_by(|a, b| {
+        centelha_engine::collate::compare(&text(a.get("nome")), &text(b.get("nome")))
+            .then_with(|| text(a.get("id")).cmp(&text(b.get("id"))))
+    });
+    let images = centelha_data::load_bestiary_images(content_dir);
+    let public = content_dir.join("public");
+    let cards = cards
+        .iter()
+        .map(|c| card_top(c, &tables, &images, &public, base))
+        .collect::<Result<Vec<_>, _>>()?;
+    Ok(Bestiary { cards })
+}
+
+/// A arte do card: a principal do índice (a `_01`, com a miniatura no
+/// `srcset`) quando o arquivo existe; senão a `imagens[0]` da criatura; senão
+/// nada (o capitular).
+fn art(
+    card: &Value,
+    images: &BestiaryImages,
+    public: &Path,
+    base: &str,
+) -> Result<Option<Art>, SiteError> {
+    let id = text(card.get("id"));
+    let gallery = public.join(GALLERY_DIR);
+    let exists = |f: &str| gallery.join(f).is_file();
+    let found = images.images_of(&id, DEFAULT_STYLE, MAX_CAROUSEL, Some(&exists));
+    if let Some(main) = found.all.first() {
+        let (width, height) = image_size(&gallery.join(&main.file))?;
+        let folder = format!("{base}{GALLERY_DIR}/");
+        return Ok(Some(Art {
+            src: format!("{folder}{}", main.file),
+            width,
+            height,
+            srcset: Some((
+                format!(
+                    "{folder}{} 384w, {folder}{} 1200w",
+                    main.thumbnail, main.file
+                ),
+                "(max-width: 700px) calc(100vw - 2rem), 28rem".to_string(),
+            )),
+        }));
+    }
+    let first = card
+        .get("imagens")
+        .and_then(Value::as_array)
+        .and_then(|a| a.first())
+        .filter(|v| truthy(Some(v)));
+    let Some(first) = first else {
+        return Ok(None);
+    };
+    let path = text(Some(first));
+    let (width, height) = image_size(&public.join(path.trim_start_matches('/')))?;
+    Ok(Some(Art {
+        src: format!("{base}{path}"),
+        width,
+        height,
+        srcset: None,
+    }))
+}
+
+/// O `dl.besta-stats`, linha a linha, como o `BestaCard.astro`.
+fn stats(card: &Value) -> Vec<Stat> {
+    let c = card.get("combate").unwrap_or(&Value::Null);
+    let at = |path: &[&str]| path.iter().try_fold(c, |v, k| v.get(*k));
+    let t = |path: &[&str]| text(at(path));
+    let worn = c.get("vestida").filter(|v| truthy(Some(v)));
+    let stat = |label, value| Stat {
+        label,
+        value,
+        title: None,
+    };
+    let mut out = vec![stat(
+        if truthy(card.get("enxame")) {
+            "PV por quadrado"
+        } else {
+            "PV"
+        },
+        vec![Piece::Text(t(&["pv"]))],
+    )];
+    let mut defense = vec![Piece::Text(t(&["defesa"]))];
+    if let Some(other) = c.get("defesaOutraArma").filter(|v| truthy(Some(v))) {
+        defense.push(Piece::Small(format!(
+            " c/ {}",
+            text(other.get("armaPrincipal"))
+        )));
+        defense.push(Piece::Text(format!(" · {}", text(other.get("defesa")))));
+        defense.push(Piece::Small(format!(" c/ {}", text(other.get("arma")))));
+    }
+    if let Some(w) = worn {
+        defense.push(Piece::Text(format!(" · {}", text(w.get("defesa")))));
+        defense.push(Piece::Small(" c/ equip.".to_string()));
+    }
+    out.push(stat("Defesa", defense));
+    out.push(stat("Def. Social", vec![Piece::Text(t(&["defesaSocial"]))]));
+    out.push(stat("Def. Mental", vec![Piece::Text(t(&["defesaMental"]))]));
+    let mut absorption = format!(
+        "{}/{}/{}",
+        t(&["absorcao", "impacto"]),
+        t(&["absorcao", "corte"]),
+        t(&["absorcao", "perfuracao"])
+    );
+    if truthy(c.get("resistenciaPerfuracao")) {
+        let _ = write!(absorption, "·N{}", t(&["resistenciaPerfuracao"]));
+    }
+    let mut absorption = vec![Piece::Text(absorption)];
+    if let Some(w) = worn {
+        let a = |k: &str| text(w.get("absorcao").and_then(|x| x.get(k)));
+        let mut s = format!(" · {}/{}/{}", a("impacto"), a("corte"), a("perfuracao"));
+        if truthy(w.get("nivel")) {
+            let _ = write!(s, "·N{}", text(w.get("nivel")));
+        }
+        absorption.push(Piece::Text(s));
+        absorption.push(Piece::Small(" c/ equip.".to_string()));
+    }
+    out.push(stat("Absorção", absorption));
+    let carapace = c.get("couraca").and_then(Value::as_f64).unwrap_or(0.0);
+    if carapace > 0.0 {
+        let profile = c
+            .get("perfilCouraca")
+            .filter(|v| truthy(Some(v)))
+            .map(|v| text(Some(v)));
+        out.push(Stat {
+            label: "Couraça",
+            value: vec![Piece::Text(card_text::carapace_text(
+                carapace,
+                profile.as_deref(),
+            ))],
+            title: Some(card_text::carapace_title(profile.is_some())),
+        });
+    }
+    out.push(stat("Iniciativa", vec![Piece::Text(t(&["iniciativa"]))]));
+    if c.get("energia").is_some_and(|v| !v.is_null()) {
+        out.push(stat("Energia", vec![Piece::Text(t(&["energia"]))]));
+    }
+    out
+}
+
+/// A nota da linha de PV, quando a massa cai na zona de transição.
+fn hp_note(card: &Value, tables: &CardTables) -> String {
+    let body = card.get("corpo").filter(|v| truthy(Some(v)));
+    let Some(body) = body.filter(|_| !truthy(card.get("enxame"))) else {
+        return String::new();
+    };
+    let rules = tables.creature_tables().rules();
+    let line = match body.get("linhaPV").and_then(Value::as_str) {
+        Some("acima") => Some(HpLine::Above),
+        Some("abaixo") => Some(HpLine::Below),
+        _ => None,
+    };
+    let stamina = card
+        .get("atributos")
+        .and_then(|a| a.get("vigor"))
+        .and_then(Value::as_f64)
+        .unwrap_or(0.0);
+    let zone = hp_line_in_zone(rules, card_mass(rules, body), stamina, line);
+    let hp = card
+        .get("combate")
+        .and_then(|c| c.get("pv"))
+        .and_then(Value::as_f64)
+        .unwrap_or(f64::NAN);
+    card_text::hp_line_text(
+        zone.as_ref(),
+        hp,
+        body.get("linhaPVMotivo").and_then(Value::as_str),
+    )
+}
+
+fn card_top(
+    card: &Value,
+    tables: &CardTables,
+    images: &BestiaryImages,
+    public: &Path,
+    base: &str,
+) -> Result<CardTop, SiteError> {
+    let name = text(card.get("nome"));
+    let english = card
+        .get("nomeIngles")
+        .filter(|v| truthy(Some(v)))
+        .map(|v| text(Some(v)))
+        .filter(|en| en.to_lowercase() != name.to_lowercase());
+    let art = art(card, images, public, base)?;
+    let ecology = card.get("ecologia");
+    let combat = card.get("combate").unwrap_or(&Value::Null);
+    let worn = combat.get("vestida").filter(|v| truthy(Some(v))).map(|w| {
+        format!(
+            " Esquiva {}, Bloqueio {}, contra tiro {}, Penalidade −{}. Na mesa, o Mestre escolhe qual usar; sem escolha, vale a maior Defesa.",
+            text(w.get("esquiva")),
+            text(w.get("bloqueio")),
+            text(w.get("contraTiro")),
+            text(w.get("penalidade")),
+        )
+    });
+    let size = card.get("tamanho").filter(|v| truthy(Some(v))).map(|s| {
+        let body = card.get("corpo");
+        (
+            text(Some(s)),
+            text(body.and_then(|b| b.get("medida"))),
+            text(body.and_then(|b| b.get("peso"))),
+        )
+    });
+    let spark = card.get("centelha").and_then(Value::as_f64).unwrap_or(0.0);
+    #[expect(
+        clippy::cast_possible_truncation,
+        clippy::cast_sign_loss,
+        reason = "a Ameaça é um inteiro de 0 a 6 no dado"
+    )]
+    let threat = card.get("ameaca").and_then(Value::as_f64).unwrap_or(0.0) as u32;
+    Ok(CardTop {
+        id: text(card.get("id")),
+        english_name: english,
+        no_image: truthy(card.get("semImagem")) && art.as_ref().is_none_or(|a| a.srcset.is_none()),
+        art,
+        threat,
+        spark: text(card.get("centelha")),
+        has_spark: spark > 0.0,
+        panel: card
+            .get("formaPrincipal")
+            .and_then(|f| f.get("id"))
+            .filter(|v| truthy(Some(v)))
+            .map_or_else(|| "principal".to_string(), |v| text(Some(v))),
+        category: card.get("categoria").filter(|v| truthy(Some(v))).map(|_| {
+            let label = card.get("categoriaNome").filter(|v| truthy(Some(v)));
+            text(label.or(card.get("categoria")))
+        }),
+        terrains: str_list(ecology.and_then(|e| e.get("terreno")))
+            .iter()
+            .map(|t| terrain_label(t).to_string())
+            .collect(),
+        climates: str_list(ecology.and_then(|e| e.get("clima")))
+            .iter()
+            .map(|t| climate_label(t).to_string())
+            .collect(),
+        size,
+        second_size: card
+            .get("segundoTamanho")
+            .filter(|v| truthy(Some(v)))
+            .map(|v| text(Some(v))),
+        locomotion: card_text::locomotion_of(card)
+            .iter()
+            .map(card_text::Locomotion::text)
+            .collect(),
+        description: card
+            .get("descricao")
+            .filter(|v| truthy(Some(v)))
+            .map(|v| text(Some(v))),
+        stats: stats(card),
+        hp_note: hp_note(card, tables),
+        worn,
+        name,
+    })
+}
+
+fn pieces(value: Vec<Piece>) -> impl IntoView {
+    value
+        .into_iter()
+        .map(|p| match p {
+            Piece::Text(t) => t.into_any(),
+            Piece::Small(t) => view! { <small>{t}</small> }.into_any(),
+        })
+        .collect_view()
+}
+
+/// A imagem da arte, ou o capitular quando a criatura não tem.
+fn picture(art: Option<Art>, name: &str, eager: bool) -> AnyView {
+    let Some(a) = art else {
+        let initial = name.trim().chars().next().map_or_default(String::from);
+        return view! { <span class="capitular cinzel" aria-hidden="true">{initial}</span> }
+            .into_any();
+    };
+    let (srcset, sizes) = a.srcset.map_or((None, None), |(s, z)| (Some(s), Some(z)));
+    view! {
+        <img
+            src=a.src
+            alt=format!("Ilustração de {name}")
+            loading=(!eager).then_some("lazy")
+            decoding="async"
+            srcset=srcset
+            sizes=sizes
+            width=a.width
+            height=a.height
+        />
+    }
+    .into_any()
+}
+
+/// Um card (o topo e o lugar do resto).
+fn card_view(c: CardTop, eager: bool) -> impl IntoView {
+    let figure_class = if c.art.is_some() {
+        "arte"
+    } else {
+        "arte sem-arte"
+    };
+    let picture = picture(c.art, &c.name, eager);
+    let threat_title = format!("Ameaça {}/6", c.threat);
+    let spark = c.has_spark.then(|| {
+        let title = format!("Centelha {}", c.spark);
+        view! { <span class="arte-cent" title=title><Spark/> " " {c.spark.clone()}</span> }
+    });
+    let english = c
+        .english_name
+        .map(|en| view! { <span class="besta-nome-en">" (" {en} ")"</span> });
+    let badges = view! {
+        <div class="besta-badges">
+            {c.category.map(|cat| view! { <span class="badge cat">{cat}</span> })}
+            {c.terrains.into_iter().map(|t| view! { <span class="badge terr">{t}</span> }).collect_view()}
+            {c.climates.into_iter().map(|t| view! { <span class="badge clima">{t}</span> }).collect_view()}
+            {c.no_image.then(|| view! { <span class="badge sem-img" title="Arte ainda não adicionada">"Sem imagem"</span> })}
+        </div>
+    };
+    let size = c.size.map(|(cat, measure, weight)| {
+        view! {
+            <p class="besta-porte">
+                <span class="pt-lbl">"Tamanho"</span>
+                <span class="pt-cat">{cat}</span>
+                <span class="pt-sep">"·"</span>
+                {measure}
+                <span class="pt-sep">"·"</span>
+                {weight}
+            </p>
+        }
+    });
+    let second = c
+        .second_size
+        .map(|s| view! { <p class="besta-porte">"Segundo Tamanho: " {s}</p> });
+    let locomotion = (!c.locomotion.is_empty()).then(|| {
+        let modes = c
+            .locomotion
+            .into_iter()
+            .enumerate()
+            .map(|(n, m)| {
+                view! {
+                    {(n > 0).then(|| view! { <span class="pt-sep">"·"</span> })}
+                    <span>{m}</span>
+                }
+            })
+            .collect_view();
+        view! { <p class="besta-porte besta-loco"><span class="pt-lbl">"Desloc."</span>{modes}</p> }
+    });
+    let description = c
+        .description
+        .map(|d| view! { <p class="besta-con muted">{d}</p> });
+    let stats = c
+        .stats
+        .into_iter()
+        .map(|s| {
+            view! {
+                <div title=s.title>
+                    <dt>{s.label}</dt>
+                    <dd>{pieces(s.value)}</dd>
+                </div>
+            }
+        })
+        .collect_view();
+    let hp_note = (!c.hp_note.is_empty())
+        .then(|| view! { <p class="ib-ref muted besta-linhapv">{c.hp_note}</p> });
+    let worn = c.worn.map(|w| {
+        view! { <p class="ib-ref besta-vestida"><b>"Com o equipamento:"</b> {w}</p> }
+    });
+    view! {
+        <article class="besta" id=c.id>
+            <figure class=figure_class>
+                {picture}
+                <span class="arte-ameaca" title=threat_title>{card_text::threat_stars(c.threat)}</span>
+                {spark}
+            </figure>
+            <div class="besta-corpo">
+                <header class="besta-head">
+                    <span class="besta-nome cinzel">{c.name}{english}</span>
+                </header>
+                <section data-forma-painel=c.panel>
+                    {badges}
+                    {size}
+                    {second}
+                    {locomotion}
+                    {description}
+                    <dl class="besta-stats">{stats}</dl>
+                    {hp_note}
+                    {worn}
+                </section>
+            </div>
+        </article>
+    }
+}
+
+/// A página do bestiário.
+#[component]
+#[expect(
+    clippy::needless_pass_by_value,
+    reason = "componente do Leptos: as props chegam por valor"
+)]
+pub fn BestiaryPage(data: Bestiary) -> impl IntoView {
+    let mut cards = data.cards.clone().into_iter().enumerate();
+    let open = cards
+        .by_ref()
+        .take(OPEN_CARDS)
+        .map(|(n, c)| card_view(c, n < EAGER_CARDS))
+        .collect_view();
+    let deferred = cards
+        .map(|(_, c)| view! { <template class="besta-adiada">{card_view(c, false)}</template> })
+        .collect_view();
+    view! {
+        <h1>"Bestiário & NPCs"</h1>
+        <div class="besta-list" data-abertas=OPEN_CARDS>
+            {open}
+            {deferred}
+        </div>
+    }
+}

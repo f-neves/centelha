@@ -8,6 +8,7 @@ pub mod arts;
 pub mod arts_pages;
 pub mod arts_rules;
 mod backdrop;
+pub mod bestiary;
 pub mod equipment;
 pub mod heading_ids;
 pub mod links;
@@ -152,6 +153,8 @@ pub enum SiteError {
         path: PathBuf,
         source: std::io::Error,
     },
+    /// O bestiário não se montou (uma fonte, um card do motor ou uma imagem).
+    Bestiary(String),
 }
 
 impl fmt::Display for SiteError {
@@ -161,6 +164,7 @@ impl fmt::Display for SiteError {
             SiteError::Diagrams(e) => write!(f, "{e}"),
             SiteError::Equipment(e) => write!(f, "{e}"),
             SiteError::Io { path, source } => write!(f, "{}: {source}", path.display()),
+            SiteError::Bestiary(e) => write!(f, "bestiário: {e}"),
         }
     }
 }
@@ -172,6 +176,7 @@ impl std::error::Error for SiteError {
             SiteError::Diagrams(e) => Some(e),
             SiteError::Equipment(e) => Some(e),
             SiteError::Io { source, .. } => Some(source),
+            SiteError::Bestiary(_) => None,
         }
     }
 }
@@ -210,6 +215,8 @@ pub struct Site {
     /// As Proezas e as Técnicas da ficha nova (`sheet_page::techniques_html`).
     sheet_techniques: String,
     paths: paths_pages::Paths,
+    /// O bestiário: o topo de cada card, na ordem da página.
+    bestiary: bestiary::Bestiary,
     /// O índice de referências (o cartão, a marcação e o `ref-index.json`).
     ref_targets: Vec<ref_index::RefTarget>,
     /// O ramo `arcano` das regras, para `artes/regras` (sem ele, a página não sai).
@@ -256,6 +263,7 @@ impl Site {
             },
         )?;
         // Os catálogos da ficha e, no fim, o bloco do modal do traço (que leva a base).
+        let bestiary = bestiary::load(content_dir, &base)?;
         let mut sheet_data = sheet_page::load_data(content_dir)?;
         sheet_data.push(("ficha-traco", sheet_traits::trait_data(content_dir, &base)?));
         Ok(Site {
@@ -270,6 +278,7 @@ impl Site {
             sheet_data,
             sheet_techniques: sheet_page::techniques_html(content_dir, &rules)?,
             paths,
+            bestiary,
             ref_targets,
             diagrams,
             content_dir: content_dir.to_path_buf(),
@@ -417,6 +426,22 @@ impl Site {
                 "<body>",
                 "<body class=\"page-ficha\">\n<script>document.body.classList.add('ficha-abas')</script>",
                 1,
+            ),
+        });
+        // O bestiário (fatia 1): a lista e o topo de cada card.
+        let data = self.bestiary.clone();
+        pages.push(Page {
+            path: "bestiario/index.html".to_string(),
+            html: self.document(
+                PageInfo {
+                    path: "bestiario".to_string(),
+                    title: "Bestiário & NPCs".to_string(),
+                    wide: true,
+                    toc: Vec::new(),
+                    refs: true,
+                },
+                Some("Adversários prontos para o Mestre, do goblin ao dragão ancião, com blocos de combate calculados, arte de referência e poderes naturais ou Artes de verdade, conforme cada criatura."),
+                move || view! { <bestiary::BestiaryPage data=data.clone()/> }.into_any(),
             ),
         });
         // As Proezas: o índice e uma página por Proeza.
@@ -699,6 +724,7 @@ impl Site {
         let index = out_dir.join("ref-index.json");
         std::fs::write(&index, self.ref_index_json()).map_err(io_error(&index))?;
         self.copy_public_files(out_dir)?;
+        self.copy_bestiary_images(out_dir)?;
         Ok(pages)
     }
 
@@ -860,7 +886,32 @@ impl Site {
                 files.push(entry.file_name().to_string_lossy().into_owned());
             }
         }
+        for dir in bestiary::IMAGE_DIRS {
+            let folder = public.join(dir);
+            for entry in std::fs::read_dir(&folder).map_err(io_error(&folder))? {
+                let entry = entry.map_err(io_error(&folder))?;
+                files.push(format!("{dir}/{}", entry.file_name().to_string_lossy()));
+            }
+        }
         Ok(links::missing_links(&self.base, pages, &files))
+    }
+
+    /// Copia as imagens do bestiário (`content/public/bestiario/` e a amostra
+    /// da galeria), como estão, byte a byte.
+    fn copy_bestiary_images(&self, out_dir: &Path) -> Result<(), SiteError> {
+        for dir in bestiary::IMAGE_DIRS {
+            let from = self.content_dir.join("public").join(dir);
+            let to = out_dir.join(dir);
+            std::fs::create_dir_all(&to).map_err(io_error(&to))?;
+            for entry in std::fs::read_dir(&from).map_err(io_error(&from))? {
+                let entry = entry.map_err(io_error(&from))?;
+                if entry.path().is_file() {
+                    let target = to.join(entry.file_name());
+                    std::fs::copy(entry.path(), &target).map_err(io_error(&target))?;
+                }
+            }
+        }
+        Ok(())
     }
 
     /// Copia os arquivos soltos de `content/public/` (ícones e manifesto)

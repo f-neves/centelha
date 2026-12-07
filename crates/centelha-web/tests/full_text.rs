@@ -72,8 +72,8 @@ fn check_site(base: &str) {
     let pages = site.write(&out).expect("o site se grava");
     // A inicial, os capítulos, o glossário, Equipamentos, as quatro das Artes
     // (o redirecionamento, as regras, o catálogo e os Efeitos), as Técnicas, o rolador, o índice das
-    // Proezas, as 50 Proezas, a ficha e a de não encontrada.
-    assert_eq!(pages.len(), site.chapters().len() + 11 + 51);
+    // Proezas, as 50 Proezas, a ficha, o bestiário e a de não encontrada.
+    assert_eq!(pages.len(), site.chapters().len() + 12 + 51);
     // Os Efeitos saem inteiros no HTML, sem WebAssembly: os 189 cartões.
     let effects = std::fs::read_to_string(out.join("artes/efeitos/index.html")).expect("Efeitos");
     assert_eq!(effects.matches("class=\"panel efeito\"").count(), 189);
@@ -263,4 +263,63 @@ fn every_chapter_is_in_the_sidebar() {
         let item = item.unwrap_or_else(|| panic!("{}: fora da barra lateral", chapter.slug));
         assert_eq!(item.numeral, chapter.numeral, "{}", chapter.slug);
     }
+}
+
+/// O bestiário (ADR 0006, item 2): cada `<img>` da página (as abertas e as das
+/// `<template>`) tem `width` e `height` iguais aos do arquivo, que o gerador
+/// copiou; o quadro é 3:2 e a imagem fica inteira (`object-fit: contain`, a
+/// altura do quadro), nunca `cover` nem `height: auto`. As 42 criaturas sem
+/// imagem ficam com o capitular.
+#[test]
+fn bestiary_art_has_its_size_and_is_never_cut() {
+    let site = Site::load(&content_dir(), "/centelha/").unwrap();
+    let out = temp_out("bestiario");
+    site.write(&out).unwrap();
+    let html = std::fs::read_to_string(out.join("bestiario/index.html")).unwrap();
+    let attr = |tag: &str, name: &str| -> Option<String> {
+        let key = format!(" {name}=\"");
+        let start = tag.find(&key)? + key.len();
+        Some(tag[start..start + tag[start..].find('"')?].to_string())
+    };
+    let mut images = 0;
+    for piece in html.split("<img ").skip(1) {
+        let tag = format!(" {}", &piece[..piece.find('>').unwrap()]);
+        let tag = tag.as_str();
+        let src = attr(tag, "src").unwrap();
+        let file = out.join(src.trim_start_matches("/centelha/"));
+        let size = centelha_web::site::bestiary::webp_size(&std::fs::read(&file).unwrap()).unwrap();
+        let w: u32 = attr(tag, "width").expect("sem width").parse().unwrap();
+        let h: u32 = attr(tag, "height").expect("sem height").parse().unwrap();
+        assert_eq!((w, h), size, "{src}");
+        images += 1;
+    }
+    assert_eq!(images, 284, "as criaturas com imagem");
+    assert_eq!(html.matches("class=\"capitular cinzel\"").count(), 42);
+    assert_eq!(html.matches(" class=\"besta\">").count(), 326);
+    assert_eq!(
+        html.matches("<template class=\"besta-adiada\">").count(),
+        326 - 40
+    );
+
+    let css = std::fs::read_to_string(out.join("assets/site.css")).unwrap();
+    let rule = |selector: &str| -> String {
+        let start = css
+            .find(&format!("{selector} {{"))
+            .unwrap_or_else(|| panic!("sem {selector}"));
+        css[start..start + css[start..].find('}').unwrap()].to_string()
+    };
+    let frame = rule(".besta .arte");
+    assert!(frame.contains("aspect-ratio: 3 / 2"), "{frame}");
+    let img = rule(".besta .arte img");
+    assert!(
+        img.contains("object-fit: contain") && img.contains("height: 100%"),
+        "{img}"
+    );
+    for bad in ["object-fit: cover", "height: auto"] {
+        assert!(
+            !frame.contains(bad) && !img.contains(bad),
+            "{bad} no quadro"
+        );
+    }
+    let _ = std::fs::remove_dir_all(&out);
 }
