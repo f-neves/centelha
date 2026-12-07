@@ -244,11 +244,13 @@ mod tests {
 
     /// A lista de casos que a cópia em JavaScript (o `neutralize` de
     /// `tools/site/bestiary-top.mjs`) também roda, em `tools/ci/neutralize.mjs`.
-    /// As mensagens de falha mostram `{A}` e `{B}` no lugar dos nomes.
+    /// `{A}` é o nome; `{a}` e `{AA}`, calculados, são ele em caixa baixa e
+    /// alta. As mensagens de falha mostram os marcadores no lugar dos nomes.
     #[test]
     fn shared_cases() {
         let list = include_str!("../../tools/parity/neutralize-cases.txt");
         let mut names: Vec<(String, String)> = Vec::new();
+        let mut base: Vec<String> = Vec::new();
         let mut cases = 0;
         for (n, raw) in list.lines().enumerate() {
             let line = raw.trim();
@@ -258,7 +260,11 @@ mod tests {
             let parts: Vec<&str> = line.split('|').map(str::trim).collect();
             assert_eq!(parts.len(), 3, "linha {}: esperava 3 partes", n + 1);
             if parts[0] == "nome" {
-                names.push((format!("{{{}}}", parts[1]), parts[2].replace('+', "")));
+                let (k, v) = (parts[1], parts[2].replace('+', ""));
+                names.push((format!("{{{k}}}"), v.clone()));
+                names.push((format!("{{{}}}", k.to_lowercase()), v.to_lowercase()));
+                names.push((format!("{{{k}{k}}}"), v.to_uppercase()));
+                base.push(v);
                 continue;
             }
             let fill = |s: &str| {
@@ -295,10 +301,7 @@ mod tests {
             cases += 1;
         }
         assert!(
-            names
-                .iter()
-                .map(|(_, v)| v.as_str())
-                .eq(NAMES.iter().copied()),
+            base.iter().map(String::as_str).eq(NAMES.iter().copied()),
             "os nomes da lista e os do notes.rs diferem"
         );
         assert!(cases >= 30, "só {cases} casos");

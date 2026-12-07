@@ -6,7 +6,9 @@
 #     `node tools/ci/neutralize.mjs`, no CI.
 #
 # Linhas `nome`: cada nome trocado, montado por partes (`+`), para que o nome
-# inteiro não apareça no repositório. `{A}` e `{B}` nos casos são esses nomes.
+# inteiro não apareça no repositório. `{A}` e `{B}` nos casos são esses nomes;
+# `{a}`, `{b}` (caixa baixa) e `{AA}`, `{BB}` (caixa alta) são calculados pelos
+# dois executores a partir deles, sem linha própria.
 #
 # Casos: `tipo | texto | saída`, com o texto como valor de um campo previsto
 # (o notes.rs só troca nos campos previstos; o campo não é desta lista).
@@ -35,10 +37,16 @@ troca | O {A} sugere 2 m | A revisão sugere 2 m
 troca | da {B}-5, depois | da revisão, depois
 troca | (estimativa do {A}-12) | (estimativa da revisão)
 troca | Do {A}-3: 2 m | Da revisão: 2 m
-# Pontuação colada, caixa do nome, dois nomes na mesma frase.
+# Pontuação colada, dois nomes na mesma frase.
 troca | Era 1,0 m (estimativa do {A}); pelo {A}; da {B}. | Era 1,0 m (estimativa da revisão); pela revisão; da revisão.
 troca | estimativa do {A}, sem fonte | estimativa da revisão, sem fonte
 troca | Conta do {A}. | Conta da revisão.
+# A caixa do nome não importa (a do artigo, sim: ela está na tabela).
+troca | estimativa do {a} | estimativa da revisão
+troca | estimativa do {AA} | estimativa da revisão
+troca | Pela {b}-2, 2 m | Pela revisão, 2 m
+troca | segundo a {BB}. | segundo a revisão.
+troca | do {AA}; pelo {a} | da revisão; pela revisão
 
 # Não troca: o nome dentro de outra palavra.
 igual | Arquitetura antiga | Arquitetura antiga
@@ -56,3 +64,11 @@ aborta | do {A}-5a |
 aborta | do {A}-5-6 |
 aborta | do {A}5 |
 aborta | do  {A} |
+aborta | do {a}-RS |
+# Tudo ou nada: uma ocorrência prevista e outra não, no mesmo texto.
+aborta | do {A}; segundo {A} |
+aborta | segundo {B}; da {B} |
+aborta | do {A}; {BB} disse |
+# A palavra antes do nome é procurada só na tabela, não nas chaves herdadas.
+aborta | constructor {A} |
+aborta | toString {b} |
