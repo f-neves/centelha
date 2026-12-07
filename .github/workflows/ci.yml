@@ -38,7 +38,7 @@ on:
         type: string
         default: ""
       paginas:
-        description: "Repetir estas páginas na P2 (caminhos como artes/regras/, separados por vírgula; vazio não repete)"
+        description: "Repetir estas páginas na P2 (caminhos como artes/regras/, separados por vírgula; vazio não repete). Com ficha_parte junto, valem estas páginas, e ficha_parte só conta se a ficha estiver nelas"
         type: string
         default: ""
       repeticoes:
@@ -412,7 +412,8 @@ jobs:
   # Só por "Run workflow", com a caixa ficha_parte ou paginas preenchida: a P2
   # só na ficha (nas partes pedidas) ou só nas páginas pedidas, cada uma
   # repetida n vezes, nos dois builds, com cada clique anotado (P2_CLICK_LOG).
-  # Serve para medir uma oscilação.
+  # Serve para medir uma oscilação. Cada página começa do mesmo estado da
+  # rodada normal (contexto limpo e o mesmo tema de partida).
   repetir-ficha:
     name: Repetir (${{ matrix.modo }}, ${{ inputs.paginas || 'ficha' }} ${{ inputs.ficha_parte }})
     needs: site

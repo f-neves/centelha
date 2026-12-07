@@ -165,6 +165,16 @@ const pageRepeat = Math.max(1, Number.parseInt(process.env.PAGE_REPEAT ?? '1', 1
 const entries = allPages.flatMap((rel) => (isSheet(rel) ? sheetOnly.flatMap((part) => Array.from({ length: sheetRepeat }, () => ({ rel, part }))) : Array.from({ length: pageRepeat }, () => ({ rel, part: null }))));
 const pages = entries.filter((_, i) => i % shard[1] === shard[0] - 1);
 const THEMES = ['classico', 'escuro', 'legivel'];
+// O tema de partida de cada página: pelo lugar dela na lista completa da
+// prova (todas as páginas de `dist`, a ficha contada por parte), rodando os
+// três temas. Cada tema cobre sempre o mesmo terço, e uma página repetida
+// (`PAGES`, `PAGE_REPEAT`, `SHEET_PART`) começa no mesmo tema da rodada
+// normal. Uma página fora da lista (não deve haver) cai num tema pelo nome.
+const fullOrder = listPages(dist).flatMap((rel) => (isSheet(rel) ? SHEET_PARTS.map((_, part) => `${rel}|${part}`) : [`${rel}|null`]));
+function startTheme(rel, part) {
+  const i = fullOrder.indexOf(`${rel}|${part}`);
+  return THEMES[(i >= 0 ? i : [...rel].reduce((h, c) => h + c.charCodeAt(0), 0)) % THEMES.length];
+}
 // O texto inteiro do conteúdo, visível ou não.
 const CONTENT = "document.querySelector('main').textContent";
 // A regra de ordenação do site atual (src/pages/regras/[slug].astro), como
@@ -291,15 +301,19 @@ const flush = () => {
 let next = 0;
 const runStarted = Date.now();
 await Promise.all(Array.from({ length: tabs }, async () => {
-  const { browserContextId } = await browser.send('Target.createBrowserContext');
-  try {
-    while (next < pages.length) {
-      const i = next++;
+  while (next < pages.length) {
+    const i = next++;
+    // Cada página num contexto novo do navegador: armazenamento limpo
+    // (localStorage, sessionStorage, cookies), e não o que a página anterior
+    // da mesma aba deixou (o tema trocado no passo 4, por exemplo). O
+    // servidor manda `no-store`, então não há cache a perder.
+    const { browserContextId } = await browser.send('Target.createBrowserContext');
+    try {
       results[i] = await runPage(browserContextId, pages[i]);
-      flush();
+    } finally {
+      await browser.send('Target.disposeBrowserContext', { browserContextId }).catch(() => {});
     }
-  } finally {
-    await browser.send('Target.disposeBrowserContext', { browserContextId }).catch(() => {});
+    flush();
   }
 }));
 flush();
@@ -327,7 +341,9 @@ process.exit(failures ? 1 : 0);
 async function runPage(contextId, { rel, part }) {
   // As abas abertas, os problemas e as mensagens do console e as exceções da
   // página: as mensagens entram no fim mesmo se a prova parar no meio.
-  const ctx = { opened: [], problems: [], messages: [], offs: [], times: [] };
+  // O tema de partida (`startTheme`): toda aba da página começa nele, até o
+  // passo 4 trocar.
+  const ctx = { opened: [], problems: [], messages: [], offs: [], times: [], theme: startTheme(rel, part), themeChecked: false };
   const label = part === null ? rel : `${rel} [ficha, parte ${part + 1} de ${SHEET_PARTS.length}]`;
   let summary = '';
   let timer;
@@ -352,7 +368,8 @@ async function runPage(contextId, { rel, part }) {
   // O tempo da página e, na ficha, o de cada conferência (em segundos).
   const took = `em ${((Date.now() - pageStarted) / 1000).toFixed(1)} s`
     + (ctx.times.length ? `; ${ctx.times.join(', ')}` : '');
-  return { rel: label, part, ms: Date.now() - pageStarted, problems, summary: summary ? `${summary}, ${took}` : took };
+  const start = `tema de partida ${ctx.theme}`;
+  return { rel: label, part, ms: Date.now() - pageStarted, problems, summary: summary ? `${summary}, ${took}, ${start}` : `${took}, ${start}` };
 }
 
 /** Uma aba nova no contexto, fechada no fim da página. */
@@ -362,6 +379,10 @@ async function newTab(contextId, ctx) {
   // A aba se comporta como a da frente (foco, eventos de foco e teclado),
   // mesmo com outras abertas ao mesmo tempo.
   await p.send('Emulation.setFocusEmulationEnabled', { enabled: true });
+  // O tema de partida, gravado antes do primeiro script da página e só se o
+  // contexto (novo a cada página) ainda não tiver tema: a troca do passo 4
+  // continua valendo nas abas e recargas seguintes.
+  if (ctx.theme) await p.send('Page.addScriptToEvaluateOnNewDocument', { source: `try { if (localStorage.getItem('tema') === null) localStorage.setItem('tema', '${ctx.theme}'); } catch {}` });
   return p;
 }
 
@@ -419,6 +440,12 @@ async function openWithIslands(contextId, ctx, url) {
     ctx.problems.push(`as ilhas não hidrataram: ${e.message}`);
   }
   const hydrateMs = Date.now() - started;
+  // A primeira aba com JavaScript da página começa no tema de partida.
+  if (!ctx.themeChecked) {
+    ctx.themeChecked = true;
+    const theme = await page.eval('document.documentElement.dataset.theme').catch(() => null);
+    if (theme !== ctx.theme) ctx.problems.push(`a página começou no tema ${theme}, e não no de partida (${ctx.theme}): o estado da página anterior passou`);
+  }
   await sheetDrawn(page).catch((e) => ctx.problems.push(e.message));
   return { page, hydrateMs };
 }
@@ -1148,7 +1175,10 @@ async function checkBackToTop(page) {
   if (!(await page.eval("!!document.getElementById('topo-btn')"))) return problems;
   const hidden = () => page.eval("document.getElementById('topo-btn').hidden");
   await page.eval("window.scrollTo({ top: 0, behavior: 'instant' })");
-  await new Promise((ok) => setTimeout(ok, 200));
+  // O botão só se esconde no evento de rolagem, que chega no quadro seguinte;
+  // com as outras abas trabalhando, isso passava dos 200 ms fixos de antes
+  // (tarefa 060: 3 de 60 em artes/regras). Espera o quadro e a página quieta.
+  await settleScroll(page);
   if (!(await hidden())) problems.push('o voltar ao topo aparece no alto da página');
   await page.eval("window.scrollTo({ top: innerHeight * 2.5, behavior: 'instant' })");
   // O evento de rolagem chega no quadro seguinte, que demora com as outras
@@ -2690,8 +2720,10 @@ async function checkSheetIslands(page) {
 
 // O layout-shift do recarregar até a página pronta e parada (tarefas 044 e
 // 046), pelo `PerformanceObserver` posto no documento novo. Mede do alto da
-// página, como quem abre: o recarregar volta à rolagem de antes, e as
-// conferências anteriores deixam a página no meio (no CI, com a tela no meio
+// página, como quem abre: o recarregar não devolve a rolagem (o
+// `reloadAndWait` desliga a restauração, `scrollRestoration = 'manual'`), mas
+// as conferências anteriores deixam a página no meio, e a prova sobe ao topo
+// antes de recarregar (no CI, com a tela no meio
 // da ficha, entravam na conta as seções de baixo). Com `cold`, o cache do
 // navegador fica desligado durante a medida, para as fontes chegarem como na
 // primeira visita (na mesma aba elas já estariam na memória e a troca da
