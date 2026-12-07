@@ -156,7 +156,7 @@
     "nome": "Machado",
     "tipo": "arma",
     "preco": {
-      "pc": 300
+      "pc": 160
     },
     "peso": 1.2,
     "descricao": "Corte pesado; pode bater de chapa (impacto) contra placa.",
@@ -838,7 +838,7 @@
       "pc": 950
     },
     "peso": 7,
-    "descricao": "Arbalesta de manivela: o virote pesado (N2) fura malha e brigandina, mas ainda resvala na placa completa (N3). Recarga muito lenta (15 Ticks) e PARADO: o Preparo dela não admite deslocamento, nem o primeiro Tick de graça. Alcance longo; o dano bruto derruba homem e cavalo.",
+    "descricao": "Arbalesta de manivela: o virote pesado (N2) fura malha e brigandina, mas ainda resvala na placa completa (N3), salvo Técnica que suba o Nível. Recarga muito lenta (15 Ticks) e PARADO: o Preparo dela não admite deslocamento, nem o primeiro Tick de graça. Alcance longo; o dano bruto derruba homem e cavalo.",
     "tags": [
       "munição",
       "recarga",
@@ -921,7 +921,7 @@
     "nome": "Machado de Arremesso",
     "tipo": "arma",
     "preco": {
-      "pc": 80
+      "pc": 75
     },
     "peso": 0.7,
     "descricao": "Machado curto e pesado que gira no ar; golpe forte de curto alcance. Recuperável.",
@@ -1470,7 +1470,7 @@
     "nome": "Machadinha",
     "tipo": "arma",
     "preco": {
-      "pc": 80
+      "pc": 75
     },
     "peso": 0.8,
     "descricao": "Machado leve de uma mão, rápido no giro; corta (principal) ou bate de chapa (impacto) contra placa.",
@@ -1507,7 +1507,7 @@
     "nome": "Machado Pesado",
     "tipo": "arma",
     "preco": {
-      "pc": 650
+      "pc": 530
     },
     "peso": 3,
     "descricao": "Machado de duas mãos, golpe pesado e lento; corta com força ou bate de chapa (impacto) contra placa.",

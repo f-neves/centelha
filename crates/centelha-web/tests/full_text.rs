@@ -72,8 +72,9 @@ fn check_site(base: &str) {
     let pages = site.write(&out).expect("o site se grava");
     // A inicial, os capítulos, o glossário, Equipamentos, as quatro das Artes
     // (o redirecionamento, as regras, o catálogo e os Efeitos), as Técnicas, o rolador, o índice das
-    // Proezas, as 50 Proezas, a ficha, o bestiário e a de não encontrada.
-    assert_eq!(pages.len(), site.chapters().len() + 12 + 51);
+    // Proezas, as 51 Proezas, a ficha, o bestiário, o guia do bestiário e a de
+    // não encontrada.
+    assert_eq!(pages.len(), site.chapters().len() + 13 + 52);
     // Os Efeitos saem inteiros no HTML, sem WebAssembly: os 189 cartões.
     let effects = std::fs::read_to_string(out.join("artes/efeitos/index.html")).expect("Efeitos");
     assert_eq!(effects.matches("class=\"panel efeito\"").count(), 189);
@@ -268,7 +269,7 @@ fn every_chapter_is_in_the_sidebar() {
 /// O bestiário (ADR 0006, item 2): cada `<img>` da página (as abertas e as das
 /// `<template>`) tem `width` e `height` iguais aos do arquivo, que o gerador
 /// copiou; o quadro é 3:2 e a imagem fica inteira (`object-fit: contain`, a
-/// altura do quadro), nunca `cover` nem `height: auto`. As 42 criaturas sem
+/// altura do quadro), nunca `cover` nem `height: auto`. As 49 criaturas sem
 /// imagem ficam com o capitular.
 #[test]
 fn bestiary_art_has_its_size_and_is_never_cut() {
@@ -298,11 +299,41 @@ fn bestiary_art_has_its_size_and_is_never_cut() {
         images += 1;
     }
     assert_eq!(images, 284, "as criaturas com imagem");
-    assert_eq!(html.matches("class=\"capitular cinzel\"").count(), 42);
-    assert_eq!(html.matches("<article class=\"besta\" ").count(), 326);
+    assert_eq!(html.matches("class=\"capitular cinzel\"").count(), 49);
+    // O selo `.sem-regra` (o `BestaCard.astro`): um por Sentido ou Poder de criatura ou forma cuja
+    // classe é "sem regra ainda", com o `title` da fonte, e nenhuma linha que termine no texto "(sem regra ainda)".
+    let monsters: Vec<leptos::serde_json::Value> = leptos::serde_json::from_str(
+        &std::fs::read_to_string(content_dir().join("data/monsters.json")).unwrap(),
+    )
+    .unwrap();
+    let pending = |c: &leptos::serde_json::Value| {
+        ["sentidos", "habilidadesEspeciais"]
+            .iter()
+            .filter_map(|k| c[k].as_array())
+            .flatten()
+            .filter(|x| x["classe"] == "sem regra ainda")
+            .count()
+    };
+    let seals: usize = monsters
+        .iter()
+        .map(|c| {
+            pending(c)
+                + c["formas"]
+                    .as_array()
+                    .map_or(0, |f| f.iter().map(|f| pending(&f["criatura"])).sum())
+        })
+        .sum();
+    assert_eq!(seals, 74, "a fonte tem 74 itens sem regra ainda");
+    let seal = format!(
+        "title=\"{}\" class=\"sem-regra\">sem regra ainda</span>",
+        centelha_engine::card_text::NO_RULE_TITLE
+    );
+    assert_eq!(html.matches(&seal).count(), seals);
+    assert_eq!(html.matches("(sem regra ainda)</li>").count(), 0);
+    assert_eq!(html.matches("<article class=\"besta\" ").count(), 333);
     assert_eq!(
         html.matches("<template class=\"besta-adiada\">").count(),
-        326 - 40
+        333 - 40
     );
 
     let css = std::fs::read_to_string(out.join("assets/site.css")).unwrap();

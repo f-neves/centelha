@@ -298,15 +298,15 @@ mod tests {
         assert_eq!(cost_tag(&technique("reflexiva", "{}")), "reflexiva");
     }
 
-    /// A página inteira: as 462 linhas e os 50 grupos do site atual.
+    /// A página inteira: as 480 linhas e os 51 grupos do site atual.
     #[test]
     fn page_has_every_technique_and_group() {
         let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../content");
         let rules = centelha_data::load_rules(&dir).expect("regras");
         let data = load(&dir, &rules).expect("Técnicas");
         let html = view! { <TechniquesPage base="/b/".to_string() data/> }.to_html();
-        assert_eq!(html.matches("class=\"tec-row\"").count(), 462);
-        assert_eq!(html.matches("class=\"tec-grupo\"").count(), 50);
+        assert_eq!(html.matches("class=\"tec-row\"").count(), 480);
+        assert_eq!(html.matches("class=\"tec-grupo\"").count(), 51);
     }
 
     #[test]

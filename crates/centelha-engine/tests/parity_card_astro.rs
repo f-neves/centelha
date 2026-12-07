@@ -17,16 +17,26 @@ use std::collections::HashMap;
 
 use centelha_engine::bestiary_page::filter_options;
 use centelha_engine::card_text::{
-    CARAPACE_PROFILE_LABELS, ELEMENT_LINES, RESISTS_LABELS, USE_PERIODS, VIRTUE_LABELS,
-    VIRTUES_TITLE, appearance_text, carapace_profile_label, carapace_text, carapace_title,
-    natural_meta_text, power_class_text, resists_label, sense_class_text, threat_stars, uses_text,
-    virtues_text,
+    CARAPACE_PROFILE_LABELS, ClassMark, ELEMENT_LINES, NO_RULE_LABEL, NO_RULE_TITLE,
+    RESISTS_LABELS, USE_PERIODS, VIRTUE_LABELS, VIRTUES_TITLE, appearance_text,
+    carapace_profile_label, carapace_text, carapace_title, natural_meta_text, power_class,
+    resists_label, sense_class, threat_stars, uses_text, virtues_text,
 };
 use common::{compare, repo};
 use serde_json::{Value, json};
 
 fn pairs(t: &[(&str, &str)]) -> Value {
     Value::Object(t.iter().map(|(k, v)| ((*k).to_owned(), json!(v))).collect())
+}
+
+/// A classe como a referência a escreve: o texto (vazio quando não há nada) ou o selo, com o
+/// `title` e a palavra que o `<span class="sem-regra">` leva.
+fn class_json(mark: &ClassMark) -> Value {
+    match mark {
+        ClassMark::None => json!(""),
+        ClassMark::Text(t) => json!(t),
+        ClassMark::Seal => json!({"selo": {"title": NO_RULE_TITLE, "texto": NO_RULE_LABEL}}),
+    }
 }
 
 #[test]
@@ -69,8 +79,8 @@ fn the_card_astro_texts_match_the_source() {
             }),
             "virtudes" => json!(virtues_text(&a[0])),
             "aparencia" => json!(appearance_text(&rules, a[0].as_f64().unwrap())),
-            "sentido" => json!(sense_class_text(Some(&a[0]))),
-            "poderClasse" => json!(power_class_text(Some(&a[0]))),
+            "sentido" => class_json(&sense_class(Some(&a[0]))),
+            "poderClasse" => class_json(&power_class(Some(&a[0]))),
             "usos" => {
                 let text = uses_text(&a[0]);
                 if !text.is_empty() {
@@ -104,9 +114,9 @@ fn the_card_astro_texts_match_the_source() {
         diffs.len(),
         diffs[..diffs.len().min(30)].join("\n")
     );
-    // o que o teste cobre: toda criatura e forma (346) tem Ameaça e perfil, e a grade de usos é grande
+    // o que o teste cobre: toda criatura e forma (353) tem Ameaça e perfil, e a grade de usos é grande
     assert!(
-        counts["stars"] >= 346 + 7 && counts["perfil"] >= 346,
+        counts["stars"] >= 353 + 7 && counts["perfil"] >= 353,
         "{counts:?}"
     );
     assert!(
@@ -118,9 +128,9 @@ fn the_card_astro_texts_match_the_source() {
         counts["couraca"] >= 194 + 81 && counts["pnMeta"] >= 169,
         "{counts:?}"
     );
-    // o 069: as Virtudes e a Aparência de cada criatura e forma (346) mais a grade, os Sentidos e os Poderes
+    // o 069: as Virtudes e a Aparência de cada criatura e forma (353) mais a grade, os Sentidos e os Poderes
     assert!(
-        counts["virtudes"] >= 346 && counts["aparencia"] >= 346 + 20,
+        counts["virtudes"] >= 353 && counts["aparencia"] >= 353 + 20,
         "{counts:?}"
     );
     assert!(
@@ -155,7 +165,7 @@ fn every_creature_and_form_has_a_threat_in_the_six_positions_and_a_known_profile
             }
         }
     }
-    assert_eq!(views, 346);
+    assert_eq!(views, 353);
     // acima de 6 a fonte lança erro; aqui vale 6
     assert_eq!(threat_stars(9), threat_stars(6));
 }

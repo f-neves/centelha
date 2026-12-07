@@ -7,6 +7,8 @@ resumo: "Errar por pouco ainda raspa: a válvula de dano que mantém o combate v
 
 No [Combate](/regras/combate), um ataque acerta quando a soma supera a Defesa. Mas **errar por pouco não é errar de tudo**: a lâmina ainda roça, a flecha ainda risca o couro.
 
+O Quase-Acerto é **regra opcional**: o Mestre decide se a mesa a usa, e o que o livro diz sobre raspão vale quando ela usa.
+
 O **Quase-Acerto** é essa válvula: um pingo de dano garantido que impede que duelos entre guardas altas (ou contra placa pesada) virem horas de zeros. É também o que dá identidade tátil a cada arma: a leve *nica* o tempo todo, de raspão; a pesada nica raramente, mas fundo.
 
 ## Como funciona
@@ -23,7 +25,7 @@ Se você errou por **um valor menor ou igual à Margem**, é um raspão. O rasp�
 
 <p class="formula">Dano do raspão = Dano QA da arma − Redução QA da armadura + Centelha do atacante − Centelha do alvo (mínimo 0)</p>
 
-O dano do raspão **ignora a Absorção normal** (o desconto que a armadura e o corpo fazem no dano de um golpe; o raspão já é o que sobra de um golpe que quase não conectou) e **não rola dados**: é um valor fixo. Não abre Margem de dano ([Combate](/regras/combate)) nem dispara Sangramento ([Vida, Ferimentos & Cura](/regras/vida-ferimentos-cura)) por si só: é só o arranhão.
+O dano do raspão **ignora a Absorção normal** (o desconto que a armadura e o corpo fazem no dano de um golpe; o raspão já é o que sobra de um golpe que quase não conectou) e **não rola dados**: é um valor fixo. Não abre Margem de dano ([Combate](/regras/combate)) nem dispara Sangramento ([Vida, Ferimentos & Cura](/regras/vida-ferimentos-cura)) por si só: é só o arranhão. Mas ele **inocula** o veneno da lâmina, sempre ([Resistir & Desgaste](/regras/acoes-resistir)).
 
 A Centelha entra dos dois lados. Quem golpeia com a fagulha acesa arranha mais fundo mesmo num raspão; quem já Despertou ([Cap. V](/regras/centelha)) sente menos o arranhão, porque a Centelha do alvo desconta ponto a ponto (o Vigor não entra nessa conta).
 
@@ -88,6 +90,8 @@ Em troca, a **Redução** come o dano do raspão. Resultado: o cavaleiro de plac
 
 <div class="callout"><span class="lbl">Empilhar</span>Ao usar mais de uma peça de armadura, <strong>some</strong> os Bônus de Quase-Acerto. A Redução do raspão não se soma: use só a <strong>maior</strong> Redução entre elas.</div>
 
+Quem veste uma armadura por baixo de outra (uma camisa de malha sob uma placa) soma os Bônus de Quase-Acerto das duas e usa a maior Redução do raspão; a peça de baixo não acrescenta mais nada ao raspão. Se a peça de baixo não couber sob a outra, o Mestre diz. *Exemplo:* a camisa de malha (Bônus +1, Redução 1) sob a placa completa (Bônus +3, Redução 5) dá Bônus +4 e Redução 5.
+
 ## Modificadores
 
 A Margem e o dano do raspão são o ponto de partida; várias coisas os ajustam:
@@ -97,4 +101,23 @@ A Margem e o dano do raspão são o ponto de partida; várias coisas os ajustam:
 - **Proezas**: Técnicas podem ampliar a Margem, transformar raspões em golpes de verdade, fazer o raspão sangrar, ou (na defesa) anular o Quase-Acerto contra o portador. São o caminho do herói para fazer da válvula uma arma.
 - **Magia (Feitiçaria)**: feitiços podem conceder os mesmos efeitos por uma cena (afiar, amaldiçoar a guarda do alvo, blindar contra raspões) ou criar raspões a partir de efeitos que normalmente nem rolam para acertar.
 
-<p class="muted">Em todos os casos, o raspão continua <strong>ignorando a Absorção normal</strong> e sendo um valor fixo: os modificadores mexem na Margem, no Dano do raspão ou na Redução, não na natureza do Quase-Acerto.</p>
+<p class="muted">Em todos os casos, o raspão continua <strong>ignorando a Absorção normal</strong> e sendo um valor fixo: os modificadores mexem na Margem, no Dano do raspão ou na Redução, não na natureza do Quase-Acerto, salvo as Técnicas do Caminho Fio da Navalha, que fazem o raspão sangrar e valer como acerto.</p>
+
+## O Caminho do raspão
+
+A Proeza **Fio da Navalha**, de Destreza e âncora Armas / Atirador, é para quem faz do raspão a arma. Vale em qualquer ataque que raspe: corpo a corpo, tiro, arremesso e Punhos, e só quando a mesa usa o Quase-Acerto. Tem duas linhas, que não pedem uma à outra: a **linha da Margem** e a **linha do raspão**. Em cada linha, cada degrau substitui o anterior. Dois ramos saem da linha do raspão e não são degrau: o raspão que sangra e o raspão que conta como acerto.
+
+<div class="table-wrap">
+
+| Nível | Margem de QA | Raspão | Outros degraus |
+|:---:|:---:|:---:|---|
+| 1 | +3 | +2 | |
+| 2 | | +3 | |
+| 3 | +6 | +4 | **o raspão que sangra** (passiva): seu raspão de Corte ou Perfuração abre Sangramento 1; raspões seus no mesmo alvo não somam entre si |
+| 4 | +9 | +6 | |
+| 5 | | +9 | **o raspão que conta como acerto** (reflexiva, 5 de Energia): o raspão vira acerto de Margem 0; vale o maior entre o dano do golpe e o raspão, e dispara o que pede acerto |
+| 6 | | +12 | |
+
+</div>
+
+A coluna do raspão diz "seu raspão soma +N". O raspão continua ignorando a Absorção, inclusive a de Proeza. Em Dança da Lâmina há uma Técnica de nível 4 que se defende disso: **raspões contra você não causam dano, salvo os de quem tem Técnica de raspão de nível maior que 4**. A Guarda anula também o Sangramento dos raspões de nível até 4; o raspão de nível 5 (o Arranhão que Conta) a fura.

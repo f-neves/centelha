@@ -53,6 +53,10 @@ on:
         description: "No job de repetir, desacelerar a CPU de cada aba tantas vezes (1 não desacelera)"
         type: string
         default: "1"
+      abas:
+        description: "Quantas abas ao mesmo tempo nas repetições (1 para medir uma entrada como ela roda na Prova 2, sozinha na parte)"
+        type: string
+        default: "4"
 
 permissions:
   contents: read
@@ -385,12 +389,12 @@ jobs:
           include-hidden-files: true
 
   # A prova 2 do ADR 0003 (hidratação), em release e em depuração, cada uma
-  # dividida em cinco partes que rodam ao mesmo tempo: juntas, são todas as
+  # dividida em seis partes que rodam ao mesmo tempo: juntas, são todas as
   # páginas, com as mesmas conferências (HYDRATION_SHARD em hydration.mjs). As
-  # três últimas são só o bestiário, uma entrada em cada: a página, o visor e
-  # o cartão (HYDRATION_ALONE, tarefas 053 e 054).
+  # quatro últimas são só o bestiário, uma entrada em cada: a página, o visor
+  # e as duas metades do cartão (HYDRATION_ALONE, tarefas 053, 054 e 055).
   prova2:
-    name: Prova 2 (${{ matrix.modo }}, parte ${{ matrix.parte }} de 5)
+    name: Prova 2 (${{ matrix.modo }}, parte ${{ matrix.parte }} de 6)
     needs: site
     # O Site depende do Plano, que fica pulado com a chave desligada: sem esta
     # condição, o GitHub pula também quem depende do Site.
@@ -401,7 +405,7 @@ jobs:
       fail-fast: false
       matrix:
         modo: [release, depuracao]
-        parte: [1, 2, 3, 4, 5]
+        parte: [1, 2, 3, 4, 5, 6]
     steps:
       - name: Baixar o repositório
         uses: actions/checkout@v7.0.1
@@ -424,9 +428,9 @@ jobs:
 
       - name: Prova de hidratação
         env:
-          HYDRATION_SHARD: ${{ matrix.parte }}/5
+          HYDRATION_SHARD: ${{ matrix.parte }}/6
           HYDRATION_ALONE: bestiario/
-          HYDRATION_ALONE_PARTS: 3
+          HYDRATION_ALONE_PARTS: 4
         run: node tools/site/hydration.mjs dist
 
   # Só por "Run workflow", com a caixa ficha_parte ou paginas preenchida: a P2
@@ -466,6 +470,7 @@ jobs:
           SHEET_CHECK: ${{ inputs.ficha_conferencias }}
           SHEET_REPEAT: ${{ inputs.repeticoes }}
           PAGE_REPEAT: ${{ inputs.repeticoes }}
+          HYDRATION_TABS: ${{ inputs.abas }}
           P2_CLICK_LOG: "1"
           P2_CPU: ${{ inputs.cpu }}
         run: node tools/site/hydration.mjs dist

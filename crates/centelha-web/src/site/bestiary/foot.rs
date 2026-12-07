@@ -13,7 +13,7 @@ use std::fmt::Write as _;
 
 use centelha_data::{Art, Technique};
 use centelha_engine::bestiary_card::CardTables;
-use centelha_engine::card_text::{self, NaturalBase};
+use centelha_engine::card_text::{self, ClassMark, NaturalBase};
 use leptos::prelude::*;
 use leptos::serde_json::Value;
 
@@ -73,7 +73,7 @@ pub struct Power {
     pub name: String,
     pub body: PowerBody,
     pub base: String,
-    pub class: String,
+    pub class: ClassMark,
 }
 
 /// Os poderes e se algum deles tem `base` (a nota do `base` vem antes da
@@ -174,7 +174,7 @@ fn powers(creature: &Value, names: &Names) -> Powers {
                     }),
                     &names.arts,
                 ),
-                class: card_text::power_class_text(h.get("classe")),
+                class: card_text::power_class(h.get("classe")),
             }
         })
         .collect();
@@ -333,6 +333,22 @@ fn non_empty(s: String) -> Option<String> {
     (!s.is_empty()).then_some(s)
 }
 
+/// O que a linha escreve depois do texto por causa da classe: o texto da classe, ou o selo
+/// `.sem-regra` (um espaço e o `<span>` com o `title`), ou nada.
+pub fn class_view(mark: ClassMark) -> Option<AnyView> {
+    match mark {
+        ClassMark::None => None,
+        ClassMark::Text(t) => Some(t.into_any()),
+        ClassMark::Seal => Some(
+            view! {
+                " "
+                <span class="sem-regra" title=card_text::NO_RULE_TITLE>{card_text::NO_RULE_LABEL}</span>
+            }
+            .into_any(),
+        ),
+    }
+}
+
 /// A lista dos poderes; `colon` é o desenho das outras formas (`<b>nome:</b>`).
 fn powers_view(p: Powers, colon: bool, class: Option<&'static str>) -> impl IntoView {
     let note = p
@@ -359,7 +375,7 @@ fn powers_view(p: Powers, colon: bool, class: Option<&'static str>) -> impl Into
             } else {
                 x.name
             };
-            view! { <li><b>{name}</b> " " {body} {non_empty(x.base)} {non_empty(x.class)}</li> }
+            view! { <li><b>{name}</b> " " {body} {non_empty(x.base)} {class_view(x.class)}</li> }
         })
         .collect_view();
     view! { {note} <ul class=class>{items}</ul> }
@@ -423,11 +439,13 @@ fn mech_view(m: Mech) -> impl IntoView {
     view! { <template class="mech-tpl">{powers} {system} {tech}</template> }
 }
 
-fn list_view(title: &'static str, items: Vec<(String, String)>) -> impl IntoView {
+fn list_view(title: &'static str, items: Vec<(String, String, ClassMark)>) -> impl IntoView {
     (!items.is_empty()).then(|| {
         let items = items
             .into_iter()
-            .map(|(name, body)| view! { <li><b>{name} ":"</b> " " {body}</li> })
+            .map(|(name, body, mark)| {
+                view! { <li><b>{name} ":"</b> " " {body} {class_view(mark)}</li> }
+            })
             .collect_view();
         view! { <h4>{title}</h4><ul>{items}</ul> }
     })

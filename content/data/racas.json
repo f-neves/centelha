@@ -78,7 +78,7 @@
     "tracos": [
       "Aparência Universal: descendentes das fadas, não sofrem penalidade de Aparência ao lidar com outros povos.",
       "Sentidos naturais aguçados: em ambiente natural, concentrando-se por 6 Ticks, +1d6 em Percepção (visão/audição) e enxerga o dobro, por uma cena.",
-      "Resiliência Mental: controle mental contra o elfo tem +4 de dificuldade, ou o elfo recebe +1d6 para resistir."
+      "Resiliência Mental: contra efeito de mente o +4 soma na Defesa Mental do elfo, e o +1d6 vale só onde há rolagem de resistir."
     ],
     "massaKg": [
       42,
@@ -157,7 +157,7 @@
     "atributos": {},
     "aparenciaMod": 0,
     "aparenciaUniversal": true,
-    "longevidade": "padrao",
+    "longevidade": "longa",
     "bonusCondicional": [
       {
         "bonus": "+2",
@@ -167,7 +167,7 @@
     "descricao": "Filhos de humano e elfa, mais élficos na aparência; inférteis. Vivem até 200 anos.",
     "tracos": [
       "Aparência Universal: herda o fascínio élfico; não sofre penalidade de Aparência entre povos.",
-      "Resiliência Mental (menor): +2 para resistir a controle mental."
+      "Resiliência Mental (menor): +2 na Defesa Mental contra efeito de mente, e nas rolagens de resistir a ele."
     ],
     "massaKg": [
       50,

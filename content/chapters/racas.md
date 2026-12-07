@@ -81,7 +81,7 @@ Pesam **42–65 kg** e medem **1,40–1,70 m**. Atingem a idade adulta aos **25 
 - **`−1` teto de Vigor** (máx 5, piso normal): corpo frágil.
 - **Aparência Universal**, descendentes das fadas, sua beleza atrai quase toda raça: ao lidar com outras raças humanoides, o modificador negativo de Aparência do elfo (Aparência de 0 a 5) não conta: vale 0. É só a Aparência: as relações entre os povos, na Régua de Relação, abaixo, continuam como estão.
 - **Sentidos Naturais Aguçados**: em ambiente natural, concentrando-se por 6 Ticks inteiros, faz testes de **Percepção** de visão ou audição com **+1d6** e **enxerga o dobro da distância** de um humano. Dura uma cena, enquanto permanecer no ambiente natural.
-- **Resiliência Mental**, naturalmente resistente a controle mental: qualquer efeito do tipo contra o elfo tem a **dificuldade aumentada em +4**, ou o elfo recebe **+1d6** para resistir (o que for melhor para ele).
+- **Resiliência Mental**, naturalmente resistente a controle mental: contra efeito de mente o **+4** soma na Defesa Mental do elfo, e o **+1d6** vale só onde há rolagem de resistir.
 - **Relações Sociais:** tratam a maioria dos outros povos como inferiores, desde o ponto de partida: **−1 (Antipatia)** com Humano, Halfling e Meio-Orc. Duas exceções para pior: o **Orc**, que consideram bestas, leva **−2 (Desafeto)**; o **Meio-Elfo**, sangue que julgam diluído, também leva **−2 (Desafeto)**. Uma exceção para melhor: o **Gnomo**, cujo talento ilusório os diverte, ganha **+1 (Simpatia)**. Pelo Anão carregam **−3 (Rancor)**, o mesmo ódio antigo que o Anão devolve em **−4**.
 
 ### Gnomo
@@ -120,7 +120,7 @@ Altura e peso puxam ao elfo: **1,60–1,90 m** e **50–90 kg**. Têm poucos pel
 - **Vida pelo Tamanho Médio**: a Vida é 25 + Vigor × 3.
 - **Sem deslocamento de tetos**: herdam o equilíbrio físico humano.
 - **Aparência Universal**, o sangue feérico se reflete na aparência: ao lidar com outras raças humanoides, o modificador negativo de Aparência do meio-elfo (Aparência de 0 a 5) não conta: vale 0. É só a Aparência: as relações entre os povos, na Régua de Relação, abaixo, continuam como estão.
-- **Resiliência Mental**, versão mais branda da do ancestral élfico: **+2** para resistir a qualquer efeito de controle mental.
+- **Resiliência Mental**, versão mais branda da do ancestral élfico: **+2** na Defesa Mental contra efeito de mente, e nas rolagens de resistir a ele.
 - **Relações Sociais:** herdam o pior do lado élfico (o Elfo os trata com **−2 (Desafeto)**, mais frio que a velha mágoa sugeriria) e o melhor do lado humano: Humano e Anão os recebem com **+1 (Simpatia)**, o Anão por pena de uma origem que sabe nascida de violência. Orc, Gnomo e Halfling tratam o meio-elfo como **Neutro**.
 
 ### Meio-Orc
@@ -222,11 +222,13 @@ O teste é o mesmo seja ele forçado, seja por vontade própria; o que muda é o
 
 </div>
 
-<p class="muted">Chance de ENTRAR em fúria, em porcentagem, rolando a Temperança limpa: sem ferimento, sem Força de Vontade, sem Firula.</p>
+<p class="muted">Chance de ENTRAR em fúria, em porcentagem, rolando a Temperança limpa: sem ferimento, sem Força de Vontade, sem Firula. T1 a T6 é o nível de Temperança de quem tenta segurar a fúria; a Dificuldade vem da tabela de situações acima.</p>
 
 Entrar não custa nada além do teste: é traço racial, e não Técnica paga.
 
 **O Frenesi racial não é a fúria do Caminho Sangue Fervente.** As Técnicas daquele [Caminho](/caminhos) que pedem estar "em fúria" (Ignorar Ferimentos, Fúria Redobrada, Sede de Sangue, Não Sentir Dor) só valem na fúria da Técnica **Fúria**, e não nesta. E a Técnica que o Caminho chama de **Frenesi** é outra coisa, com o mesmo nome: ataques repetidos sem a penalidade de múltiplos ataques, e não o traço do orc.
+
+O orc que tem a Técnica **Fúria** pode estar nas duas fúrias ao mesmo tempo: os efeitos somam (−3 em Esquiva e em Bloqueio), um teste só serve às duas, na banda mais alta, e falhar encerra as duas; a ressaca é só a do Frenesi.
 
 ### Quanto dura
 

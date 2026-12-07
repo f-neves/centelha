@@ -118,6 +118,20 @@
       "classe": "sem regra ainda",
       "categoria": "inato",
       "efeito": "o espelho ou a superfície que reflete vira o olhar contra ele mesmo"
+    },
+    {
+      "nome": "Glândula de hálito",
+      "formas": "todas",
+      "classe": "regra da ficha",
+      "categoria": "substancia",
+      "ativacao": "colhida da carcaça; o basilisco vivo não a usa em luta",
+      "duracao": "até o fim do efeito do veneno",
+      "alcance": "não se aplica",
+      "area": "não se aplica",
+      "efeito": "Hálito de basilisco, o veneno do catálogo. A glândula se colhe da carcaça (Sobrevivência ou Cura contra a Dificuldade da tabela), e o basilisco vivo não a usa. Aplicar os parâmetros de Veneno e doença",
+      "dano": "apenas o pool do veneno",
+      "resistencia": "Vigor + Resistência pelo relógio do veneno",
+      "limiteDeUso": "O corpo guarda 1 dose e produz 1 dose por dia. A carcaça rende o saldo (0 ou 1)"
     }
   ],
   "comoLuta": [

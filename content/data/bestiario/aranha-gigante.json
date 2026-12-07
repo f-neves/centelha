@@ -121,7 +121,7 @@
       "efeito": "Peçonha de aranha gigante. Aplicar os parâmetros de Veneno e doença",
       "dano": "apenas o pool do veneno",
       "resistencia": "Vigor + Resistência pelo relógio do veneno",
-      "limiteDeUso": "O corpo guarda 3 doses e produz 1 dose em 4 horas. Cada uso gasta 1 dose"
+      "limiteDeUso": "O corpo guarda 3 doses e produz 1 dose em 4 horas. Cada uso gasta 1 dose. A carcaça rende as doses que sobraram, extraídas com Sobrevivência ou Cura contra a Dificuldade 15"
     },
     {
       "nome": "agarrar",

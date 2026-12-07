@@ -35,6 +35,14 @@
     "definicao": "Cada 6 pontos acima do alvo é uma Margem: em combate vira +1d6 de dano; fora dele, um efeito melhor."
   },
   {
+    "id": "margem-qa",
+    "termo": "Margem de Quase-Acerto",
+    "aliases": [
+      "Margem de QA"
+    ],
+    "definicao": "Quanto o atacante pode faltar para acertar e ainda arrancar um raspão: Bônus QA da arma + Bônus QA da armadura do alvo. Quem erra por um valor menor ou igual a ela causa o raspão. Não é a Margem dos graus de sucesso. O Quase-Acerto é regra opcional do Mestre."
+  },
+  {
     "id": "dificuldade",
     "termo": "Dificuldade",
     "aliases": [
@@ -73,7 +81,7 @@
       "r.perf",
       "gate"
     ],
-    "definicao": "Nível de Perfuração da arma (0–3) vs Resistência à Perfuração da armadura. Só vale para o modo Perfurante: se a Perfuração da arma for menor que a Resistência, o golpe resvala (dano 0); se for igual ou maior, o gate abre e rola-se o dano menos a absorção. Cortante e Impacto não passam pelo gate. Não confundir com a Penetração, que é efeito de Técnica."
+    "definicao": "Nível de Perfuração da arma (0–3) vs Resistência à Perfuração da armadura. Só vale para o modo Perfurante: se a Perfuração da arma for menor que a Resistência, o golpe resvala (dano 0); se for igual ou maior, o gate abre e rola-se o dano menos a absorção. Cortante e Impacto não passam pelo gate. O Nível sobe só por Técnica que diga isso. Não confundir com a Penetração, que é efeito de Técnica."
   },
   {
     "id": "penetracao",
@@ -87,7 +95,6 @@
     "id": "defesa",
     "termo": "Defesa",
     "aliases": [
-      "esquiva",
       "bloqueio"
     ],
     "definicao": "Valor fixo e passivo que o atacante precisa superar: (Destreza + Habilidade) × 2 + 2 × mín(Centelha, Habilidade), mais a Especialidade quando o escopo nomeado dela se aplicar (ela não é parcela fixa: o portão dela é a situação). Vem por Esquiva ou por Bloqueio (arma, escudo ou, sem nada nas mãos, o corpo: ver Luta desarmada, no Cap. XIII). Contra projéteis rápidos (flecha, virote, bala de funda, Shuriken, Mini-faca, Kunai, Adaga de Arremesso) não se bloqueia com arma nem com a mão: só Esquiva, ou Bloqueio com escudo hábil (cobre ≥30% do corpo, médio+ para um usuário Médio) estando apto a manejá-lo. Arremessos lentos (lança, machado, pedra grande) bloqueiam normalmente."
@@ -166,7 +173,7 @@
   },
   {
     "id": "banda",
-    "termo": "Nível",
+    "termo": "Nível de Técnica",
     "aliases": [
       "faixa de poder",
       "banda"
@@ -178,9 +185,10 @@
     "termo": "Proeza",
     "aliases": [
       "subcaminho",
-      "trilha de técnicas"
+      "trilha de técnicas",
+      "Caminho"
     ],
-    "definicao": "Árvore temática de Técnicas ancorada num atributo, do mundano ao divino."
+    "definicao": "Árvore temática de Técnicas ancorada num atributo, do mundano ao divino. Caminho é o mesmo que Proeza; a Trilha (Corpo, Mente ou Voz) é o grupo a que a Proeza pertence."
   },
   {
     "id": "tecnica",

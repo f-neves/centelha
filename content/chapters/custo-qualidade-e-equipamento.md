@@ -7,7 +7,7 @@ resumo: "O catálogo de armas, armaduras, escudos e munição, e como a qualidad
 
 <p class="muted">Parte do capítulo <strong>Custo de Serviço &amp; Itens</strong>. O conserto de armas, armaduras e escudos está em <a href="/centelha-rpg/regras/armas-e-armaduras#integridade-do-equipamento">Armas &amp; Armaduras</a> (Integridade); o reparo de outros objetos, em <a href="/centelha-rpg/regras/acoes-oficio-e-mundo">Ofício e Mundo</a>. A moeda, a renda e o custo de vida estão em <a href="/centelha-rpg/regras/custo-de-servico-e-itens">Moeda, Renda e Custo de Vida</a>.</p>
 
-<div class="callout"><span class="lbl">Provisório</span>Os nomes das armaduras já foram <strong>traduzidos</strong> e alinhados ao vocabulário de <a href="/centelha-rpg/regras/armas-e-armaduras">Armas &amp; Armaduras</a> (Cap. XIII): Couro, Camisa de malha, Peitoral, Cota de malha, Lamelar, Peitoral reforçado, Placa articulada, Malha completa, Placa completa. Duas ainda aparecem no catálogo com o nome de trabalho: Gambeson (acolchoado) e Brigandina / coat of plates. Quase toda arma e armadura de lá tem preço aqui (menos Punhos e Nenhuma); ainda sem preço: Shuriken, Mini-faca, Kunai, Boleadeira, o Bumerangue de caça e os bumerangues Cortantes. Também sem preço, e só no catálogo de Equipamentos: Florete, Forcado e Tridente. As <strong>listas</strong> também não batem por completo: o catálogo traz armas que o Cap. XIII não descreve (Machadinha, Machado Pesado, Martelo, Bastão, Lança Longa, Glaive, Sabre, Maça Estrela, Chicote, Corrente Farpada). O Bastão é a arma leve de madeira, e não o Bordão (o Cajado), que é da Haste média. Os <strong>preços</strong> são provisórios: use como referência de ordem de grandeza; a reconciliação final vem depois. O preço das três bestas (Pequena 300 pc, Média 550 pc e Grande 950 pc) é de catálogo, sem conta de fabricação: a tabela de fabricação tem uma linha só para "Arco longo, besta", e a Grande é peça de arsenal.</div>
+<div class="callout"><span class="lbl">Provisório</span>Os nomes das armaduras já foram <strong>traduzidos</strong> e alinhados ao vocabulário de <a href="/centelha-rpg/regras/armas-e-armaduras">Armas &amp; Armaduras</a> (Cap. XIII): Couro, Camisa de malha, Gibão acolchoado, Brigandina sobre malha, Peitoral, Cota de malha, Lamelar, Peitoral reforçado, Placa articulada, Malha completa, Placa completa. Quase toda arma e armadura de lá tem preço aqui (menos Punhos e Nenhuma); ainda sem preço: Shuriken, Mini-faca, Kunai, Boleadeira, o Bumerangue de caça e os bumerangues Cortantes. Também sem preço, e só no catálogo de Equipamentos: Florete, Forcado e Tridente. As <strong>listas</strong> também não batem por completo: o catálogo traz armas que o Cap. XIII não descreve (Machadinha, Machado Pesado, Martelo, Bastão, Lança Longa, Glaive, Sabre, Maça Estrela, Chicote, Corrente Farpada). O Bastão é a arma leve de madeira, e não o Bordão (o Cajado), que é da Haste média. Os <strong>preços</strong> são provisórios: use como referência de ordem de grandeza; a reconciliação final vem depois. O preço das três bestas (Pequena 300 pc, Média 550 pc e Grande 950 pc) é de catálogo, sem conta de fabricação: a tabela de fabricação tem uma linha só para "Arco longo, besta", e a Grande é peça de arsenal.</div>
 
 ## Qualidade de Itens
 
@@ -17,8 +17,8 @@ Uma arma ou armadura não é só "a peça": cada **ponto de qualidade** a mais o
 
 | Qualidade | Preço (× Comum) | Pontos |
 |---|:---:|:---:|
-| Sucata | até ⅙× | −2 |
-| Tosca | até ⅓× | −1 |
+| Sucata | até ⅙× (arredondado para baixo ao múltiplo de 5) | −2 |
+| Tosca | até ⅓× (arredondado para cima ao múltiplo de 5) | −1 |
 | Comum | 1× (base) | 0 |
 | Boa | 5× | +1 |
 | Ótima | 30× | +2 |
@@ -81,11 +81,13 @@ Cada ponto compra um efeito. A soma dos modificadores tem de **fechar no orçame
 
 <p class="muted">Não há como deixar a arma <strong>mais rápida</strong> (−1 de Velocidade) só com melhoria de qualidade. O peso e o alcance já estão na tabela, como qualquer outra linha. Outras melhorias do mesmo tipo, que a tabela não lista, ficam a critério do Mestre, a +1 cada.</p>
 
-<div class="callout exemplo"><span class="lbl">Machado (base 300 pc)</span>Um <strong>Machado Sucata</strong> sai por até <strong>50 pc</strong>; <strong>Tosco</strong> por até <strong>100 pc</strong>; <strong>Bom</strong> por <strong>1.500 pc</strong>; <strong>Ótimo</strong> por <strong>9.000 pc</strong>; <strong>Excelente</strong> por <strong>21.000 pc</strong>; uma <strong>Relíquia</strong> a partir de <strong>30.000 pc</strong>. Cada preço é a base vezes o multiplicador da tabela de Qualidade (a Relíquia, pelo piso). Um Machado <strong>Bom</strong> (+1) pode vir com <strong>+1 de Dano</strong> ou <strong>+2 de Acerto</strong>; um <em>Ótimo</em> (+2) com <strong>+1 de Dano</strong> e <strong>+2 de Acerto</strong> ou <strong>+1 de Bloqueio</strong>.</div>
+<div class="callout exemplo"><span class="lbl">Machado (base 160 pc)</span>Um <strong>Machado Sucata</strong> sai por até <strong>25 pc</strong>; <strong>Tosco</strong> por até <strong>55 pc</strong>; <strong>Bom</strong> por <strong>800 pc</strong>; <strong>Ótimo</strong> por <strong>4.800 pc</strong>; <strong>Excelente</strong> por <strong>11.200 pc</strong>; uma <strong>Relíquia</strong> a partir de <strong>16.000 pc</strong>. Cada preço é a base vezes o multiplicador da tabela de Qualidade (a Relíquia, pelo piso). Um Machado <strong>Bom</strong> (+1) pode vir com <strong>+1 de Dano</strong> ou <strong>+2 de Acerto</strong>; um <em>Ótimo</em> (+2) com <strong>+1 de Dano</strong> e <strong>+2 de Acerto</strong> ou <strong>+1 de Bloqueio</strong>.</div>
 
 ## Catálogo de Equipamento
 
-<p class="muted">Preço <strong>base</strong> (qualidade Comum). Munição vendida em maços. Clique no cabeçalho <strong>Preço</strong> para ordenar.</p>
+<p class="muted">Preço <strong>base</strong> (qualidade Comum). Flechas e Virotes são vendidos em maços de 10; o preço dos demais itens, a Adaga de Arremesso e a Plumbata inclusive, é o de uma unidade. Clique no cabeçalho <strong>Preço</strong> para ordenar.</p>
+
+O machado custa de metade a três quartos da espada do mesmo tamanho: a espada pede mais técnica, mais trabalho e metal melhor. Quanto menor o machado, mais perto da metade.
 
 <!-- gen:catalogo-equipamento -->
 
@@ -103,16 +105,16 @@ Cada ponto compra um efeito. A soma dos modificadores tem de **fechar no orçame
 | Bastão | 40 pc |
 | Chicote | 20 pc |
 | Espada Curta | 150 pc |
-| Machadinha | 80 pc |
+| Machadinha | 75 pc |
 | Sabre | 170 pc |
 | Espada Longa | 250 pc |
 | Espada Serrilhada | 250 pc |
 | Maça | 250 pc |
 | Maça Estrela | 320 pc |
-| Machado | 300 pc |
+| Machado | 160 pc |
 | Martelo | 250 pc |
 | Picareta de Guerra | 240 pc |
-| Machado Pesado | 650 pc |
+| Machado Pesado | 530 pc |
 | Martelo de Guerra | 600 pc |
 | Montante | 700 pc |
 | Alabarda | 280 pc |
@@ -131,7 +133,7 @@ Cada ponto compra um efeito. A soma dos modificadores tem de **fechar no orçame
 | Azagaia | 65 pc |
 | Bumerangue de retorno | 30 pc |
 | Funda | 10 pc |
-| Machado de Arremesso | 80 pc |
+| Machado de Arremesso | 75 pc |
 | Pilum | 50 pc |
 | Plumbata | 35 pc |
 | Rede | 30 pc |
@@ -152,14 +154,14 @@ Cada ponto compra um efeito. A soma dos modificadores tem de **fechar no orçame
 |---|:---:|:---:|
 | Camisa de malha | Leve | 900 pc |
 | Couro endurecido | Leve | 130 pc |
-| Gambeson (acolchoado) | Leve | 140 pc |
+| Gibão acolchoado | Leve | 140 pc |
 | Peitoral | Leve | 280 pc |
-| Brigandina / coat of plates | Média | 680 pc |
+| Brigandina sobre malha | Média | 1.600 pc |
 | Cota de malha | Média | 1.300 pc |
 | Lamelar | Média | 700 pc |
 | Malha completa | Pesada | 1.800 pc |
 | Peitoral reforçado | Pesada | 900 pc |
-| Placa articulada | Pesada | 1.400 pc |
+| Placa articulada | Pesada | 2.300 pc |
 | Placa completa | Pesada | 3.600 pc |
 | Placa de munição | Pesada | 1.400 pc |
 | Placa de transição | Pesada | 2.100 pc |

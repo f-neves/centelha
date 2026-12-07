@@ -592,30 +592,44 @@ pub fn appearance_text(rules: &SheetRules, level: f64) -> String {
 }
 
 /// A palavra-marca da classe de um poder sem regra escrita (`sem regra ainda`).
-///
-/// **Divergência conhecida:** na fonte fixada do conteúdo (`30d35272`) a classe sai só como
-/// texto, ` (classe)` nos Sentidos e ` (sem regra ainda)` nos Poderes. O rpg-system mais
-/// novo desenha um selo (`.sem-regra`, com `title`: "Este poder ainda não tem regra
-/// escrita: o Mestre decide como ele funciona."); ele entra aqui, com a referência, quando a
-/// cópia do conteúdo subir para um commit que o tenha.
 pub const NO_RULE_LABEL: &str = "sem regra ainda";
 
-/// O que a linha dos Sentidos escreve depois da descrição: ` (classe)` quando a criatura
-/// tem classe (verdadeira no JavaScript), nada quando não tem.
-pub fn sense_class_text(class: Option<&Value>) -> String {
+/// O `title` do selo `.sem-regra` (o que o `BestaCard.astro` e o `FormaCriatura.astro`
+/// escrevem quando a classe é [`NO_RULE_LABEL`]).
+pub const NO_RULE_TITLE: &str =
+    "Este poder ainda não tem regra escrita: o Mestre decide como ele funciona.";
+
+/// O que a linha de um Sentido ou de um Poder escreve depois da descrição, por causa da classe.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ClassMark {
+    /// Nada.
+    None,
+    /// O texto da classe, com o espaço e os parênteses (` (passiva)`): só os Sentidos o têm.
+    Text(String),
+    /// O selo (`span.sem-regra` com o `title` de [`NO_RULE_TITLE`] e o texto [`NO_RULE_LABEL`]),
+    /// depois de um espaço, quando a classe é exatamente [`NO_RULE_LABEL`].
+    Seal,
+}
+
+/// A classe de um Sentido: o selo quando é "sem regra ainda", ` (classe)` quando a criatura tem
+/// outra classe (verdadeira no JavaScript), nada quando não tem.
+pub fn sense_class(class: Option<&Value>) -> ClassMark {
+    if class.and_then(Value::as_str) == Some(NO_RULE_LABEL) {
+        return ClassMark::Seal;
+    }
     match class.filter(|v| truthy(v)) {
-        Some(v) => format!(" ({})", to_js_string(Some(v))),
-        None => String::new(),
+        Some(v) => ClassMark::Text(format!(" ({})", to_js_string(Some(v)))),
+        None => ClassMark::None,
     }
 }
 
-/// O que a linha dos Poderes (`habilidadesEspeciais`) escreve depois do texto: ` (sem regra
-/// ainda)` quando a classe é exatamente [`NO_RULE_LABEL`], nada nos outros casos.
-pub fn power_class_text(class: Option<&Value>) -> String {
+/// A classe de um Poder (`habilidadesEspeciais`): o selo quando é exatamente [`NO_RULE_LABEL`],
+/// nada nos outros casos.
+pub fn power_class(class: Option<&Value>) -> ClassMark {
     if class.and_then(Value::as_str) == Some(NO_RULE_LABEL) {
-        format!(" ({NO_RULE_LABEL})")
+        ClassMark::Seal
     } else {
-        String::new()
+        ClassMark::None
     }
 }
 
