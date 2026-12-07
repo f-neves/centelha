@@ -242,6 +242,68 @@ mod tests {
         assert_eq!(neutralize("data/bestiario/x.json", &text).unwrap().1, 1);
     }
 
+    /// A lista de casos que a cópia em JavaScript (o `neutralize` de
+    /// `tools/site/bestiary-top.mjs`) também roda, em `tools/ci/neutralize.mjs`.
+    /// As mensagens de falha mostram `{A}` e `{B}` no lugar dos nomes.
+    #[test]
+    fn shared_cases() {
+        let list = include_str!("../../tools/parity/neutralize-cases.txt");
+        let mut names: Vec<(String, String)> = Vec::new();
+        let mut cases = 0;
+        for (n, raw) in list.lines().enumerate() {
+            let line = raw.trim();
+            if line.is_empty() || line.starts_with('#') {
+                continue;
+            }
+            let parts: Vec<&str> = line.split('|').map(str::trim).collect();
+            assert_eq!(parts.len(), 3, "linha {}: esperava 3 partes", n + 1);
+            if parts[0] == "nome" {
+                names.push((format!("{{{}}}", parts[1]), parts[2].replace('+', "")));
+                continue;
+            }
+            let fill = |s: &str| {
+                names
+                    .iter()
+                    .fold(s.to_owned(), |acc, (k, v)| acc.replace(k, v))
+            };
+            let mask = |s: &str| {
+                names
+                    .iter()
+                    .fold(s.to_owned(), |acc, (k, v)| acc.replace(v, k))
+            };
+            let text = fill(parts[1]);
+            let got = neutralize(
+                "data/bestiario/x.json",
+                &format!("  \"motivo\": \"{text}\"\n"),
+            );
+            let place = format!("linha {}: {}", n + 1, parts[1]);
+            let value = |out: &str| mask(out.trim_end().trim_start_matches("  \"motivo\": "));
+            match (parts[0], got) {
+                ("troca", Ok((out, count))) => {
+                    assert!(count > 0, "{place}: não trocou");
+                    assert_eq!(value(&out), format!("\"{}\"", parts[2]), "{place}");
+                }
+                ("igual", Ok((out, count))) => {
+                    assert_eq!(count, 0, "{place}: trocou");
+                    assert_eq!(value(&out), format!("\"{}\"", parts[1]), "{place}");
+                }
+                ("troca" | "igual", Err(e)) => panic!("{place}: abortou ({e})"),
+                ("aborta", Ok((out, _))) => panic!("{place}: não abortou ({})", value(&out)),
+                ("aborta", Err(_)) => {}
+                (other, _) => panic!("{place}: tipo desconhecido \"{other}\""),
+            }
+            cases += 1;
+        }
+        assert!(
+            names
+                .iter()
+                .map(|(_, v)| v.as_str())
+                .eq(NAMES.iter().copied()),
+            "os nomes da lista e os do notes.rs diferem"
+        );
+        assert!(cases >= 30, "só {cases} casos");
+    }
+
     #[test]
     fn stops_on_unknown_agreement() {
         let text = format!("  \"motivo\": \"segundo {}\"\n", a());

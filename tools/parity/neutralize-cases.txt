@@ -1,0 +1,58 @@
+# Casos da troca do nome de papel nas notas de revisão (ADR 0005).
+#
+# A troca existe em dois lugares, e os dois rodam esta lista:
+#   - xtask/src/notes.rs (a cópia do conteúdo): `cargo test -p xtask`;
+#   - neutralize de tools/site/bestiary-top.mjs (a referência do bestiário):
+#     `node tools/ci/neutralize.mjs`, no CI.
+#
+# Linhas `nome`: cada nome trocado, montado por partes (`+`), para que o nome
+# inteiro não apareça no repositório. `{A}` e `{B}` nos casos são esses nomes.
+#
+# Casos: `tipo | texto | saída`, com o texto como valor de um campo previsto
+# (o notes.rs só troca nos campos previstos; o campo não é desta lista).
+#   troca  : os dois lados trocam e dão a saída;
+#   igual  : os dois lados deixam o texto como está;
+#   aborta : o Rust aborta a cópia (caso não previsto); o JS deixa como está.
+
+nome | A | Arqui+teto
+nome | B | Bestia+rista
+
+# Cada artigo da tabela, no meio da frase.
+troca | estimativa do {A} | estimativa da revisão
+troca | conta pelo {A} | conta pela revisão
+troca | leitura da {B} | leitura da revisão
+troca | feita pela {B} | feita pela revisão
+troca | segundo a {B} | segundo a revisão
+troca | como o {A} mediu | como a revisão mediu
+# Cada artigo da tabela, no começo da frase.
+troca | Do {A}: 2 m | Da revisão: 2 m
+troca | Pelo {A}, 2 m | Pela revisão, 2 m
+troca | Da {B}: 2 m | Da revisão: 2 m
+troca | Pela {B}, 2 m | Pela revisão, 2 m
+troca | A {B} sugere 2 m | A revisão sugere 2 m
+troca | O {A} sugere 2 m | A revisão sugere 2 m
+# Com o sufixo `-N` (a rodada de revisão), que sai junto.
+troca | da {B}-5, depois | da revisão, depois
+troca | (estimativa do {A}-12) | (estimativa da revisão)
+troca | Do {A}-3: 2 m | Da revisão: 2 m
+# Pontuação colada, caixa do nome, dois nomes na mesma frase.
+troca | Era 1,0 m (estimativa do {A}); pelo {A}; da {B}. | Era 1,0 m (estimativa da revisão); pela revisão; da revisão.
+troca | estimativa do {A}, sem fonte | estimativa da revisão, sem fonte
+troca | Conta do {A}. | Conta da revisão.
+
+# Não troca: o nome dentro de outra palavra.
+igual | Arquitetura antiga | Arquitetura antiga
+igual | do {A}mor | do {A}mor
+igual | super{A} da casa | super{A} da casa
+
+# O Rust aborta: concordância fora da tabela, nome sem palavra antes,
+# sufixo não previsto, espaço duplo.
+aborta | segundo {A} |
+aborta | DO {A} |
+aborta | dos {A} |
+aborta | {A} disse 2 m |
+aborta | do {A}-RS |
+aborta | do {A}-5a |
+aborta | do {A}-5-6 |
+aborta | do {A}5 |
+aborta | do  {A} |
