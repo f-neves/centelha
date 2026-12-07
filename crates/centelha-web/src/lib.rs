@@ -18,29 +18,36 @@
 )]
 
 // As ilhas que a página `ficha/` não usa ficam fora do WebAssembly dela
-// (`#[cfg(not(feature = "sheet"))]`): cada `#[island]` é uma exportação do
-// pacote, e sem o corte todas entram em todos. O gerador (`ssr`) e o pacote
-// comum (`hydrate`) seguem com todas. A P2 confere que a ficha não pede ilha
-// que o pacote dela não tem (`checkSheetIslands`).
-#[cfg(not(feature = "sheet"))]
+// (`#[cfg(not(feature = "sheet"))]`), e as que `bestiario/` não usa, fora do
+// dele (feature `bestiary`): cada `#[island]` é uma exportação do pacote, e
+// sem o corte todas entram em todos. O gerador (`ssr`) e o pacote comum
+// (`hydrate`) seguem com todas, menos as próprias da ficha e do bestiário. A
+// P2 confere que a página não pede ilha que o pacote dela não tem
+// (`checkSheetIslands`, `checkBestiaryIslands`).
+#[cfg(not(any(feature = "sheet", feature = "bestiary")))]
 pub mod art_filter;
-#[cfg(not(feature = "sheet"))]
+#[cfg(not(any(feature = "sheet", feature = "bestiary")))]
 pub mod back_to_top;
+// A montagem do bestiário só entra no WebAssembly dele (feature `bestiary`).
+#[cfg(any(feature = "ssr", feature = "bestiary"))]
+pub mod bestiary_mount;
 pub mod bookmarks;
 pub mod cards;
 #[cfg(any(feature = "ssr", feature = "sheet"))]
 pub mod derived_calc;
-#[cfg(not(feature = "sheet"))]
+#[cfg(not(any(feature = "sheet", feature = "bestiary")))]
 pub mod effect_tabs;
-#[cfg(not(feature = "sheet"))]
+#[cfg(not(any(feature = "sheet", feature = "bestiary")))]
 pub mod equipment_filter;
-#[cfg(not(feature = "sheet"))]
+#[cfg(not(any(feature = "sheet", feature = "bestiary")))]
 pub mod feat_tree;
-#[cfg(not(feature = "sheet"))]
+#[cfg(not(any(feature = "sheet", feature = "bestiary")))]
 pub mod markers;
+#[cfg(not(feature = "bestiary"))]
 pub mod roller;
 pub mod search;
 pub mod search_match;
+#[cfg(not(feature = "bestiary"))]
 pub mod shapes;
 // A ficha só entra no WebAssembly dela (feature `sheet`); o gerador a desenha.
 #[cfg(any(feature = "ssr", feature = "sheet"))]
@@ -48,13 +55,14 @@ pub mod sheet_editor;
 pub mod shell;
 pub mod sort;
 pub mod spark;
-#[cfg(not(feature = "sheet"))]
+#[cfg(not(any(feature = "sheet", feature = "bestiary")))]
 pub mod tables;
-#[cfg(not(feature = "sheet"))]
+#[cfg(not(any(feature = "sheet", feature = "bestiary")))]
 pub mod technique_filter;
 #[cfg(any(feature = "ssr", feature = "sheet"))]
 pub mod technique_pill;
 pub mod theme;
+#[cfg(not(feature = "bestiary"))]
 pub mod toc;
 
 #[cfg(feature = "ssr")]

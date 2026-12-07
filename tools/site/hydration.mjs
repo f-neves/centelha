@@ -185,6 +185,23 @@ const ALL_VISIBLE = `(() => {
   }
   return true;
 })()`;
+// As fichas adiadas do bestiário postas na página, na ordem, como a ilha da
+// montagem faz (para a leitura sem JavaScript).
+const EXPAND_DEFERRED = `(() => { for (const t of document.querySelectorAll('template.besta-adiada')) t.replaceWith(t.content); return true; })()`;
+// O fim da montagem do bestiário (ver `waitBestiaryMounted`).
+const BESTIARY_MOUNTED = "document.documentElement.hasAttribute('data-bestiario-montado')";
+// A lista do bestiário (ver `checkBestiaryMount`).
+const BESTIARY_LIST = "(() => { const l = document.querySelector('.besta-list'); return l ? { ids: [...l.querySelectorAll(':scope > article.besta')].map((a) => a.id), left: document.querySelectorAll('template.besta-adiada').length, cv: l.classList.contains('sem-cv') } : null; })()";
+// As ilhas que a página pede e as que o pacote dela tem (ver `checkSheetIslands`).
+const ISLANDS_IN_PACKAGE = `(async () => {
+  const loader = [...document.scripts].find((s) => s.textContent.includes('Could not find WASM function'));
+  const args = loader && loader.textContent.match(/[(]"([^"]*)", "([^"]*)", "([^"]*)"/);
+  if (!args) return null;
+  const mod = await import(args[1] + '/' + args[2] + '/' + args[3] + '.js');
+  const asked = [...new Set([...document.querySelectorAll('leptos-island[data-component]')].map((e) => e.dataset.component))];
+  const islands = Object.keys(mod).filter((k) => /_[0-9]+$/.test(k) && typeof mod[k] === 'function').map((k) => k.replace(/_[0-9]+$/, ''));
+  return { pkg: args[3], asked: asked.length, missing: asked.filter((id) => typeof mod[id] !== 'function'), islands };
+})()`;
 const DESKTOP = { width: 1280, height: 900, deviceScaleFactor: 1, mobile: false };
 const PHONE = { width: 375, height: 812, deviceScaleFactor: 1, mobile: true };
 
@@ -395,6 +412,9 @@ async function checkPage(contextId, rel, ctx, sheetPart) {
   await plain.send('Emulation.setDeviceMetricsOverride', DESKTOP);
   await plain.goto(url);
   await plain.eval(ALL_VISIBLE);
+  // O bestiário monta as fichas adiadas (fatia 5): sem JavaScript, o texto a
+  // comparar é o de todas elas, tiradas do `<template>` aqui.
+  if (rel === 'bestiario/') await plain.eval(EXPAND_DEFERRED);
   const before = await plain.eval('document.body.innerText');
   const contentBefore = await plain.eval(CONTENT);
   await plain.close();
@@ -403,7 +423,7 @@ async function checkPage(contextId, rel, ctx, sheetPart) {
   // 2. Com JavaScript e as ilhas.
   const { page, hydrateMs } = await openWithIslands(contextId, ctx, url);
   await new Promise((ok) => setTimeout(ok, 150));
-  if (rel === 'bestiario/') await waitBestiaryMounted(page);
+  if (rel === 'bestiario/') problems.push(...(await waitBestiaryMounted(page)));
   // As abas dos Efeitos mudam o que se vê depois de montar (de propósito, como
   // no site atual): confere esse estado e o desfaz só para comparar o texto.
   problems.push(...(await checkTabsMounted(page)));
@@ -465,7 +485,12 @@ async function checkPage(contextId, rel, ctx, sheetPart) {
   // âncora no endereço e faria o recarregar rolar até ela).
   if (rel === 'regras/combate/') problems.push(...(await checkChapterLayoutShift(page)));
   // 4c3. O bestiário: o card fechado contra o site atual, e as artes.
-  if (rel === 'bestiario/') problems.push(...(await checkBestiaryTop(page)), ...(await checkBestiaryArt(page)));
+  if (rel === 'bestiario/') {
+    problems.push(...(await checkBestiaryTop(page)), ...(await checkBestiaryArt(page)));
+    problems.push(...(await checkBestiaryMount(page)), ...(await checkBestiaryIslands(page)));
+    problems.push(...(await checkBestiaryLayoutShift(page)));
+    problems.push(...(await checkBestiaryPermalinks(contextId, ctx, url)));
+  }
 
   // 4d. O "Nesta página".
   problems.push(...(await checkToc(page)));
@@ -2578,15 +2603,7 @@ async function checkSheetFullRefs(page) {
 // corte vale: as oito ilhas de fora não estão no pacote.
 async function checkSheetIslands(page) {
   const SHEET_LEFT_OUT = ['ArtFilter', 'BackToTop', 'EffectTabs', 'EquipmentFilter', 'FeatTree', 'Markers', 'TechniqueFilter', 'TableSorter'];
-  const r = await page.eval(`(async () => {
-    const loader = [...document.scripts].find((s) => s.textContent.includes('Could not find WASM function'));
-    const args = loader && loader.textContent.match(/[(]"([^"]*)", "([^"]*)", "([^"]*)"/);
-    if (!args) return null;
-    const mod = await import(args[1] + '/' + args[2] + '/' + args[3] + '.js');
-    const asked = [...new Set([...document.querySelectorAll('leptos-island[data-component]')].map((e) => e.dataset.component))];
-    const islands = Object.keys(mod).filter((k) => /_[0-9]+$/.test(k) && typeof mod[k] === 'function').map((k) => k.replace(/_[0-9]+$/, ''));
-    return { pkg: args[3], asked: asked.length, missing: asked.filter((id) => typeof mod[id] !== 'function'), islands };
-  })()`);
+  const r = await page.eval(ISLANDS_IN_PACKAGE);
   if (!r) return ['ficha, sem o carregador das ilhas na página'];
   const problems = [];
   if (r.pkg !== 'centelha_ficha') problems.push(`ficha, o carregador importa ${r.pkg}, e não o centelha_ficha`);
@@ -2685,18 +2702,135 @@ async function checkChapterLayoutShift(page) {
 }
 
 // O fim da montagem do bestiário (ADR 0006, item 3): a ilha da página monta as
-// fichas adiadas em fatias e marca o fim em `<html data-bestiario-montado>`; a
-// comparação do texto espera por ele. O atributo só nasce na fatia 6 (a
-// montagem aos poucos). Até lá não há quem o ponha, e a espera não pode
-// travar: com fichas ainda em `<template class="besta-adiada">` e sem ilha da
-// página, segue na hora; com a ilha, espera no máximo 10 s e segue (a fatia 6
-// troca o "segue" por uma falha, quando o atributo passar a ser obrigatório).
+// fichas adiadas em fatias e marca o fim em `<html data-bestiario-montado>`.
+// Desde a fatia 5 (tarefa 051) o atributo é obrigatório: sem ele em 10 s, a
+// página reprova.
 async function waitBestiaryMounted(page) {
-  const mounted = "document.documentElement.hasAttribute('data-bestiario-montado')";
-  const island = "!!document.querySelector('main leptos-island')";
-  if (await page.eval(mounted)) return;
-  if (!(await page.eval(island))) return;
-  for (let i = 0; i < 100 && !(await page.eval(mounted)); i++) await new Promise((ok) => setTimeout(ok, 100));
+  for (let i = 0; i < 100; i++) {
+    if (await page.eval(BESTIARY_MOUNTED).catch(() => false)) return [];
+    await new Promise((ok) => setTimeout(ok, 100));
+  }
+  const left = await page.eval("document.querySelectorAll('template.besta-adiada').length").catch(() => '?');
+  return [`bestiário, a montagem: sem o data-bestiario-montado em 10 s (${left} fichas ainda adiadas)`];
+}
+
+// As fichas do bestiário depois da montagem (fatia 5): os 326 cards da
+// referência na lista, na ordem dela, sem nenhum `<template class="besta-adiada">`.
+function bestiaryOrder(got, label) {
+  const ref = JSON.parse(readFileSync(new URL('./bestiary-top.json', import.meta.url), 'utf8'));
+  const want = ref.cards.map((c) => c.id);
+  if (!got) return [`bestiário, ${label}: sem a lista`];
+  const problems = [];
+  if (got.left) problems.push(`bestiário, ${label}: ${got.left} fichas ainda em <template class="besta-adiada">`);
+  if (got.ids.length !== want.length) problems.push(`bestiário, ${label}: ${got.ids.length} cards na lista, e não ${want.length}`);
+  const at = want.findIndex((id, i) => got.ids[i] !== id);
+  if (at >= 0) problems.push(`bestiário, ${label}: na posição ${at}, ${got.ids[at]} em vez de ${want[at]}`);
+  return problems;
+}
+async function checkBestiaryMount(page) {
+  const got = await page.eval(BESTIARY_LIST);
+  const problems = bestiaryOrder(got, 'a montagem');
+  if (got?.cv) problems.push('bestiário, a montagem: o .sem-cv sem permalink no endereço');
+  return problems;
+}
+
+// As ilhas do bestiário e o pacote dele (fatia 5): toda ilha que a página
+// pede está no `centelha_bestiario`, e o corte vale (as ilhas que a página não
+// usa ficam fora), como na ficha.
+async function checkBestiaryIslands(page) {
+  const LEFT_OUT = ['ArtFilter', 'BackToTop', 'EffectTabs', 'EquipmentFilter', 'FeatTree', 'Markers', 'TechniqueFilter', 'TableSorter', 'DiceRoller', 'ShapesPopover', 'OnThisPageControls', 'SheetEditor'];
+  const r = await page.eval(ISLANDS_IN_PACKAGE);
+  if (!r) return ['bestiário, sem o carregador das ilhas na página'];
+  const problems = [];
+  if (r.pkg !== 'centelha_bestiario') problems.push(`bestiário, o carregador importa ${r.pkg}, e não o centelha_bestiario`);
+  if (!r.asked || r.missing.length) problems.push(`bestiário, ilhas que a página pede e o pacote ${r.pkg} não tem: ${r.missing.join(', ') || '(a página não pede nenhuma)'}`);
+  if (!r.islands.includes('BestiaryMount')) problems.push('bestiário, o pacote sem a ilha da montagem');
+  const extra = LEFT_OUT.filter((n) => r.islands.includes(n));
+  if (extra.length) problems.push(`bestiário, ilhas que a página não usa e seguem no pacote: ${extra.join(', ')}`);
+  return problems;
+}
+
+// O pulo da página enquanto monta (fatia 5), do recarregar ao fim da montagem
+// e parada, com o cache desligado: o limite dos capítulos, 0,05. Sem `#id`.
+async function checkBestiaryLayoutShift(page) {
+  const LIMIT = 0.05;
+  const s = await measureShift(page, BESTIARY_MOUNTED, true);
+  if (!s) return ['bestiário, o layout-shift ao montar: a página não ficou montada e parada em 10 s'];
+  return s.total <= LIMIT ? [] : [`bestiário, o layout-shift ao montar: ${s.total.toFixed(3)}, acima de ${LIMIT} (${s.list.join(' | ')})`];
+}
+
+// O permalink do bestiário (fatia 5), cada caso numa aba própria aberta com o
+// `#id` no endereço: tudo montado de uma vez, na ordem.
+// - A última criatura da lista: a página rola até ela (o topo do card no alto
+//   da janela, parado), sem o `content-visibility` (`.sem-cv`), e o `:target`
+//   é ela. Mede também o pulo, com o limite dos capítulos.
+// - Um id antigo (`ids-antigos`), o de card novo mais abaixo na lista: o
+//   endereço passa a mostrar o id novo e a página rola até ele.
+// - Um id que não existe: nada quebra (o console limpo entra em `runPage`), a
+//   página fica no alto e sem o `.sem-cv`.
+async function checkBestiaryPermalinks(contextId, ctx, url) {
+  const problems = [];
+  const ref = JSON.parse(readFileSync(new URL('./bestiary-top.json', import.meta.url), 'utf8'));
+  const ids = ref.cards.map((c) => c.id);
+  const open = async (hash) => {
+    const { page } = await openWithIslands(contextId, ctx, `${url}#${hash}`);
+    const wait = await waitBestiaryMounted(page);
+    // o rolar (suave, pela folha) começa no quadro seguinte ao fim: espera a
+    // posição ficar parada por meio segundo
+    let last = null;
+    let still = 0;
+    for (let i = 0; i < 100 && still < 5; i++) {
+      await new Promise((ok) => setTimeout(ok, 100));
+      const y = await page.eval('scrollY');
+      still = y === last ? still + 1 : 0;
+      last = y;
+    }
+    return { page, wait };
+  };
+  const at = (page, id) => page.eval(`(() => { const e = document.getElementById(${JSON.stringify(id)}); if (!e) return null; const m = parseFloat(getComputedStyle(e).scrollMarginTop) || 0; return { top: Math.round(e.getBoundingClientRect().top - m), target: document.querySelector(':target')?.id ?? null, hash: decodeURIComponent(location.hash.slice(1)), y: Math.round(scrollY) }; })()`);
+  const close = async (page) => { await page.close(); ctx.opened.splice(ctx.opened.indexOf(page), 1); };
+
+  // A última criatura.
+  const last = ids[ids.length - 1];
+  {
+    const { page, wait } = await open(last);
+    problems.push(...wait.map((w) => `${w} (permalink #${last})`));
+    problems.push(...bestiaryOrder(await page.eval(BESTIARY_LIST), `o permalink #${last}`));
+    const r = await at(page, last);
+    if (!r || Math.abs(r.top) > 2 || r.y < 10000) problems.push(`bestiário, o permalink #${last}: não rolou até o card (${JSON.stringify(r)})`);
+    if (r && r.target !== last) problems.push(`bestiário, o permalink #${last}: o :target é ${r.target}`);
+    if (!(await page.eval("document.querySelector('.besta-list').classList.contains('sem-cv')"))) problems.push(`bestiário, o permalink #${last}: sem o .sem-cv`);
+    const LIMIT = 0.05;
+    const card = `document.getElementById(${JSON.stringify(last)})`;
+    const s = await measureShift(page, `${BESTIARY_MOUNTED} && Math.abs(${card}.getBoundingClientRect().top - (parseFloat(getComputedStyle(${card}).scrollMarginTop) || 0)) <= 2`, true);
+    if (!s) problems.push(`bestiário, o layout-shift do permalink #${last}: a página não ficou montada e parada no card em 10 s`);
+    else if (s.total > LIMIT) problems.push(`bestiário, o layout-shift do permalink #${last}: ${s.total.toFixed(3)}, acima de ${LIMIT} (${s.list.join(' | ')})`);
+    await close(page);
+  }
+
+  // Um id antigo: o do card novo mais abaixo na lista.
+  const old = JSON.parse(readFileSync(new URL('../../content/data/ids-antigos.json', import.meta.url), 'utf8'));
+  const [oldId, newId] = Object.entries(old).filter(([, n]) => ids.includes(n)).sort((a, b) => ids.indexOf(b[1]) - ids.indexOf(a[1]))[0];
+  {
+    const { page, wait } = await open(oldId);
+    problems.push(...wait.map((w) => `${w} (permalink #${oldId})`));
+    const r = await at(page, newId);
+    if (!r || r.hash !== newId) problems.push(`bestiário, o id antigo #${oldId}: o endereço mostra #${r?.hash}, e não #${newId}`);
+    if (!r || Math.abs(r.top) > 2 || r.y < 1000) problems.push(`bestiário, o id antigo #${oldId}: não rolou até #${newId} (${JSON.stringify(r)})`);
+    await close(page);
+  }
+
+  // Um id que não existe.
+  {
+    const missing = 'nao-existe-criatura';
+    const { page, wait } = await open(missing);
+    problems.push(...wait.map((w) => `${w} (permalink #${missing})`));
+    problems.push(...bestiaryOrder(await page.eval(BESTIARY_LIST), `o permalink #${missing}`));
+    const r = await page.eval("({ y: Math.round(scrollY), cv: document.querySelector('.besta-list').classList.contains('sem-cv'), hash: location.hash })");
+    if (r.y !== 0 || r.cv || r.hash !== `#${missing}`) problems.push(`bestiário, o permalink #${missing}: ${JSON.stringify(r)}`);
+    await close(page);
+  }
+  return problems;
 }
 
 // O card fechado do bestiário (tarefas 047 e 048): o texto de cada card, lido
@@ -2745,7 +2879,8 @@ async function checkBestiaryArt(page) {
     return { n: figs.length, bad };
   })()`);
   const problems = r.bad.slice(0, 10).map((b) => `bestiário, a arte: ${b}`);
-  if (r.n !== 40) problems.push(`bestiário, a arte: ${r.n} cards abertos, e não 40`);
+  // depois da montagem (fatia 5), as 326
+  if (r.n !== 326) problems.push(`bestiário, a arte: ${r.n} cards na lista, e não 326`);
   return problems;
 }
 
@@ -3050,11 +3185,11 @@ async function checkRoller(page) {
   return problems;
 }
 
-/** Cada página baixa um WebAssembly só: `ficha/` o dela, o resto o comum. */
+/** Cada página baixa um WebAssembly só: `ficha/` e `bestiario/` o seu, o resto o comum. */
 async function checkWasm(page) {
   const got = await page.eval("performance.getEntriesByType('resource').map((r) => r.name.split('?')[0]).filter((n) => n.endsWith('.wasm') && n.includes('/pkg/')).map((n) => n.split('/').pop())");
-  const sheet = await page.eval("!!document.getElementById('ficha-regras')");
-  const want = sheet ? 'centelha_ficha_bg.wasm' : 'centelha_web_bg.wasm';
+  const [sheet, bestiary] = await page.eval("[!!document.getElementById('ficha-regras'), !!document.querySelector('.besta-list')]");
+  const want = sheet ? 'centelha_ficha_bg.wasm' : bestiary ? 'centelha_bestiario_bg.wasm' : 'centelha_web_bg.wasm';
   if (got.length !== 1 || got[0] !== want) return [`WebAssembly baixado: ${JSON.stringify(got)}; esperado só ${want}`];
   return [];
 }

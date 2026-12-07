@@ -337,6 +337,15 @@ if (process.argv[1] && resolve(process.argv[1]) === resolve(new URL(import.meta.
     await new Promise((ok) => setTimeout(ok, 500));
     refs = await page.eval(READ_REFS);
     const n = refs.topo.length + Object.values(refs.cards).reduce((s, l) => s + l.length, 0);
+    // O HTML do site atual não tem marca nenhuma: marca com ficha ainda adiada
+    // é o auto-link que rodou antes de a montagem acabar, e a referência sairia
+    // parcial (as adiadas sem marca). Não grava.
+    if (refs.adiadas > 0 && n > 0) {
+      await browser.close();
+      await server.close();
+      console.error(`FALHA o auto-link rodou antes da montagem (${n} marcas com ${refs.adiadas} fichas ainda adiadas); o arquivo não foi gravado`);
+      process.exit(1);
+    }
     still = refs.adiadas === 0 && n > 0 && n === last ? still + 1 : 0;
     last = n;
   }

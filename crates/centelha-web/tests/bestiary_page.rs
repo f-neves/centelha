@@ -3,8 +3,10 @@
 //! Gera o site numa pasta temporária e confere, no HTML gravado:
 //! - as 40 primeiras fichas abertas, com o texto inteiro de cada uma, e as 286
 //!   outras em `<template class="besta-adiada">`, cada uma com o card inteiro;
-//! - que a página não traz ilha própria nem o WebAssembly da ficha (o comum do
-//!   leiaute, o tema e a busca, carrega em todas as páginas);
+//! - que o corpo da página tem uma ilha só, a da montagem (fatia 5), e que a
+//!   página carrega o WebAssembly do bestiário, e não o da ficha nem o comum;
+//! - o bloco dos ids antigos igual ao `content/data/ids-antigos.json`, e cada id
+//!   antigo levando, pelo `OldIds::resolve`, a um card da página;
 //! - os `data-ord-*` de cada card contra o `sort_ranks` do motor, refeito a
 //!   partir dos atributos que o card escreve (nome, nome em inglês, PV, Defesa,
 //!   Centelha e Ameaça), na ordem da página.
@@ -138,10 +140,41 @@ fn bestiary_page_has_every_card_without_webassembly() {
         OPEN_CARDS
     );
 
-    // Nenhuma ilha nem WebAssembly próprios da página.
+    // Uma ilha só no corpo, a da montagem, e o WebAssembly do bestiário.
     let main = &html[html.find("<main").unwrap()..html.find("</main>").unwrap()];
-    assert!(!main.contains("<leptos-island"), "ilha no corpo da página");
+    assert_eq!(
+        main.matches("<leptos-island").count(),
+        1,
+        "uma ilha no corpo"
+    );
+    assert!(main.contains("<leptos-island data-component=\"BestiaryMount_"));
+    assert!(
+        html.contains("/pkg/centelha_bestiario.js"),
+        "o WebAssembly do bestiário"
+    );
     assert!(!html.contains("centelha_ficha"), "o WebAssembly da ficha");
+    assert!(
+        !html.contains("/pkg/centelha_web.js"),
+        "o WebAssembly comum"
+    );
+
+    // Os ids antigos: o bloco é o arquivo, e cada id antigo cai num card.
+    let open_tag = "<script type=\"application/json\" id=\"ids-antigos\">";
+    let block = &html[html.find(open_tag).unwrap() + open_tag.len()..];
+    let block = &block[..block.find("</script>").unwrap()];
+    let ids = centelha_data::load_old_ids(&content).unwrap();
+    assert_eq!(centelha_data::parse_old_ids(block).unwrap(), ids);
+    assert_eq!(ids.len(), 297, "o arquivo inteiro");
+    let page_ids: std::collections::HashSet<&str> =
+        list.iter().map(|(a, _, _)| get(a, "id")).collect();
+    for (old, new) in ids.iter() {
+        assert!(!page_ids.contains(old), "{old}: id antigo que ainda é card");
+        assert_eq!(
+            ids.resolve(old, |id| page_ids.contains(id)),
+            Some(new),
+            "{old}"
+        );
+    }
 
     // Os `data-ord-*` contra o `sort_ranks`, refeito dos atributos do card.
     let number = |v: &str| -> Value { v.parse::<f64>().map_or(Value::Null, |x| json!(x)) };

@@ -2095,6 +2095,9 @@ html[data-theme='classico'][data-fundo="ficha"] body.page-ficha .sheet-frame {
    vão presas ao `.besta`, e o quadro desfaz o que o `.arte` do catálogo põe. */
 .besta-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(20rem, 1fr)); gap: 1.15rem; }
 .besta { content-visibility: auto; contain-intrinsic-size: auto 420px; }
+/* Chegando por permalink o adiamento sai, para a conta de onde a ficha está ser
+   exata (a ilha da montagem põe o .sem-cv; fatia 5). */
+.besta-list.sem-cv .besta { content-visibility: visible; }
 /* O painel de filtros do bestiário (fatia 4), como o do bestiario.astro. A folha
    é uma só e o `.filtros` também é o das Artes, das Técnicas e de Equipamentos:
    o que é só do bestiário vai preso ao painel que tem o contador (`.bf-count`).

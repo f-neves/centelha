@@ -44,12 +44,15 @@ path = "tests/sheet_name_order.rs"
 required-features = ["ssr"]
 
 [features]
-# Sem features padrão; `ssr` e `hydrate` nunca juntas. `sheet` é o
+# Sem features padrão; `ssr` e `hydrate` nunca juntas (nem `sheet` com `bestiary`). `sheet` é o
 # WebAssembly próprio da ficha (ADR 0006, item 4): as ilhas comuns mais a
 # ficha e o motor dela; só a página `ficha/` o carrega.
 ssr = ["leptos/ssr", "dep:centelha-data", "dep:centelha-engine", "dep:pulldown-cmark", "dep:sha1", "dep:hydration_context"]
 hydrate = ["leptos/hydrate", "dep:centelha-engine", "dep:wasm-bindgen", "dep:wasm-bindgen-futures", "dep:web-sys", "dep:js-sys"]
 sheet = ["hydrate", "dep:centelha-data"]
+# O WebAssembly próprio do bestiário (ADR 0006, nota de 06/12): as ilhas comuns
+# que a página usa mais a montagem das fichas adiadas; só `bestiario/` o carrega.
+bestiary = ["hydrate"]
 # O cliente do Supabase no navegador (a sessão no `localStorage`, a configuração
 # da página). Sem tela: a primeira ilha que o usar liga a feature no pacote dela.
 supabase = ["hydrate", "dep:centelha-supabase"]
@@ -66,7 +69,7 @@ wasm-bindgen = { workspace = true, optional = true }
 js-sys = { workspace = true, optional = true }
 # A mesma versão que o Leptos já traz (Cargo.lock): as promessas do Pagefind na busca.
 wasm-bindgen-futures = { version = "=0.4.80", optional = true }
-web-sys = { workspace = true, optional = true, features = ["AddEventListenerOptions", "Blob", "BlobPropertyBag", "Crypto", "CssStyleDeclaration", "CustomEvent", "CustomEventInit", "Document", "DomRect", "DomStringMap", "DomTokenList", "Element", "Event", "EventTarget", "File", "FileList", "FileReader", "FocusEvent", "FocusOptions", "History", "HtmlCollection", "HtmlDetailsElement", "HtmlDialogElement", "HtmlElement", "HtmlImageElement", "HtmlInputElement", "HtmlOptionElement", "HtmlSelectElement", "HtmlTableElement", "HtmlTableRowElement", "HtmlTableSectionElement", "KeyboardEvent", "Location", "MediaQueryList", "MouseEvent", "Node", "NodeList", "Performance", "PointerEvent", "Response", "ScrollBehavior", "ScrollIntoViewOptions", "ScrollLogicalPosition", "ScrollToOptions", "Selection", "Storage", "Url", "Window", "console"] }
+web-sys = { workspace = true, optional = true, features = ["AddEventListenerOptions", "Blob", "BlobPropertyBag", "Crypto", "CssStyleDeclaration", "CustomEvent", "CustomEventInit", "Document", "DocumentFragment", "DomRect", "DomStringMap", "DomTokenList", "Element", "Event", "EventTarget", "File", "FileList", "FileReader", "FocusEvent", "FocusOptions", "History", "HtmlCollection", "HtmlDetailsElement", "HtmlDialogElement", "HtmlElement", "HtmlImageElement", "HtmlInputElement", "HtmlOptionElement", "HtmlSelectElement", "HtmlTableElement", "HtmlTableRowElement", "HtmlTableSectionElement", "HtmlTemplateElement", "KeyboardEvent", "Location", "MediaQueryList", "MouseEvent", "Node", "NodeList", "Performance", "PointerEvent", "Response", "ScrollBehavior", "ScrollIntoViewOptions", "ScrollLogicalPosition", "ScrollToOptions", "Selection", "Storage", "Url", "Window", "console"] }
 
 [lints]
 workspace = true
