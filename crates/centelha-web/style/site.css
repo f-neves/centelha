@@ -2088,7 +2088,8 @@ html[data-theme='classico'][data-fundo="ficha"] body.page-ficha .sheet-frame {
 /* ---------- Bestiário: a lista e o topo do card ----------
    De src/pages/bestiario.astro e src/components/BestaCard.astro do site atual
    (fatia 1: a lista, a arte, a Ameaça, a Centelha, o nome, os selos, o porte e
-   os atributos de combate; as regras do resto do card entram com ele). Lá a
+   os atributos de combate; fatia 2: o resto do card fechado; as do rodapé
+   entram com ele). Lá a
    folha só ia para a página do bestiário; aqui a folha é uma só, e `.arte` já
    é o card do catálogo das Artes e o quadro de Equipamentos: as regras da arte
    vão presas ao `.besta`, e o quadro desfaz o que o `.arte` do catálogo põe. */
@@ -2168,4 +2169,46 @@ html[data-theme='classico'][data-fundo="ficha"] body.page-ficha .sheet-frame {
 .besta-stats dt { font-family: 'Cinzel', Georgia, serif; color: var(--accent-strong); font-size: var(--fs-micro); text-transform: uppercase; letter-spacing: .04em; }
 .besta-stats dd { margin: 0; font-size: var(--fs-aux); font-variant-numeric: tabular-nums; font-weight: 600; }
 .besta-loco { color: var(--ink-soft); }
+/* O resto do card fechado (fatia 2). Presas ao `.besta`: `.tr` é também o
+   canto do quadro da ficha (`.sheet-frame .corner.tr`). */
+.besta .besta-atrib { margin: 0 0 .55rem; }
+.besta .atr-lbl { font-family: 'Cinzel', Georgia, serif; font-size: var(--fs-micro); text-transform: uppercase; letter-spacing: .04em; color: var(--accent-strong); }
+/* colunas: Físico | Social | Mental (ordem de coluna, não de linha) */
+.besta .atr-grid { display: grid; grid-template-rows: repeat(3, auto); grid-auto-flow: column; gap: .2rem .4rem; margin-top: .3rem; }
+.besta .atr { display: flex; align-items: baseline; justify-content: space-between; gap: .3rem; padding: .1rem .4rem; border-radius: var(--r-sm); background: color-mix(in srgb, var(--accent) 6%, transparent); }
+.besta .atr-nm { font-family: 'Cinzel', Georgia, serif; font-size: var(--fs-micro); color: var(--ink-soft); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.besta .atr-ab { text-transform: uppercase; letter-spacing: .02em; }
+.besta .atr-full { display: none; font-size: var(--fs-micro); letter-spacing: 0; }
+.besta .atr-v { font-variant-numeric: tabular-nums; font-weight: 700; font-size: var(--fs-aux); color: var(--accent-strong); }
+/* O nome por extenso quando o card comporta, não quando a janela comporta: o
+   card é o contêiner da consulta. */
+@container (min-width: 22.5rem) {
+  .besta .atr-ab { display: none; }
+  .besta .atr-full { display: inline; }
+}
+.besta .besta-elem { margin: 0 0 .55rem; display: flex; flex-direction: column; gap: .25rem; }
+.besta .el-linha { display: flex; align-items: center; flex-wrap: wrap; gap: .25rem; }
+.besta .el-lbl { font-family: 'Cinzel', Georgia, serif; font-size: var(--fs-micro); text-transform: uppercase; letter-spacing: .04em; color: var(--accent-strong); margin-right: .1rem; }
+.besta .el { font-size: var(--fs-micro); padding: .05rem .4rem; border-radius: var(--r-sm); border: 1px solid transparent; white-space: nowrap; }
+.besta .el-fra { color: var(--dano, #d98a6a); border-color: color-mix(in srgb, var(--dano, #d98a6a) 45%, transparent); background: color-mix(in srgb, var(--dano, #d98a6a) 10%, transparent); }
+.besta .el-res { color: var(--ink-soft); border-color: color-mix(in srgb, var(--accent) 35%, transparent); background: color-mix(in srgb, var(--accent) 8%, transparent); }
+.besta .el-imu { color: var(--gold); border-color: color-mix(in srgb, var(--gold) 45%, transparent); background: color-mix(in srgb, var(--gold) 12%, transparent); }
+.besta .besta-tracos { margin: 0 0 .55rem; display: flex; flex-direction: column; gap: .28rem; }
+.besta .tr-linha { display: flex; gap: .4rem; }
+.besta .tr { flex: 1; display: flex; align-items: baseline; justify-content: space-between; gap: .3rem; padding: .1rem .4rem; border-radius: var(--r-sm); background: color-mix(in srgb, var(--accent) 6%, transparent); }
+.besta .tr-nm { font-family: 'Cinzel', Georgia, serif; font-size: var(--fs-micro); text-transform: uppercase; letter-spacing: .03em; color: var(--ink-soft); }
+.besta .tr-v { font-variant-numeric: tabular-nums; font-weight: 700; font-size: var(--fs-aux); color: var(--accent-strong); }
+.besta .tr-mod { font-weight: 600; font-size: var(--fs-micro); color: var(--ink-soft); }
+.besta .tr-virt { display: flex; align-items: baseline; gap: .45rem; padding: .1rem .4rem; }
+.besta .tr-vv { font-variant-numeric: tabular-nums; font-size: var(--fs-micro); color: var(--ink-soft); }
+.besta .besta-atk { list-style: none; padding: 0; margin: 0 0 .5rem; font-size: var(--fs-rotulo); display: flex; flex-direction: column; gap: .3rem; }
+.besta .besta-atk li { display: flex; flex-direction: column; gap: .05rem; padding-left: .7rem; border-left: 2px solid color-mix(in srgb, var(--accent) 45%, transparent); }
+.besta .atk-nome { font-family: 'Cinzel', Georgia, serif; font-size: var(--fs-micro); color: var(--ink); }
+.besta .atk-rolls b { color: var(--accent-strong); }
+.besta .atk-nota { font-size: var(--fs-micro); font-style: italic; }
+.besta .besta-poderes { list-style: none; padding: 0; margin: 0 0 .5rem; font-size: var(--fs-rotulo); display: flex; flex-direction: column; gap: .3rem; }
+.besta .besta-poderes li { display: flex; flex-direction: column; gap: .05rem; padding-left: .7rem; border-left: 2px solid color-mix(in srgb, var(--gold) 55%, transparent); }
+.besta .pn-nome { font-family: 'Cinzel', Georgia, serif; font-size: var(--fs-micro); color: var(--ink); }
+.besta .pn-meta { font-size: var(--fs-micro); color: var(--accent-strong); text-transform: capitalize; }
+.besta .pn-desc { font-size: var(--fs-micro); font-style: italic; }
 @media (prefers-reduced-motion: reduce) { .besta, .besta .arte img { transition: none; animation: none; } .besta:hover { transform: none; } }
