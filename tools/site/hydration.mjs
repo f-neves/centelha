@@ -2022,21 +2022,33 @@ async function checkSheetArsenal(page, read) {
   // quando o ponto da origem cai na espada (até 3 s).
   await stableCenter(page, `#eq-arsenal .eq-peca:nth-of-type(${n0 + 2}) .eq-peca-nome`);
   const centerNow = (s) => page.eval(`(() => { const r = document.querySelector('${s}').getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()`);
-  const from = await centerNow(`#eq-arsenal .eq-peca:nth-of-type(${n0 + 2}) .eq-peca-nome`);
-  const to = await centerNow(`#eq-arsenal .eq-peca:nth-of-type(${n0 + 1}) .eq-peca-nome`);
-  await page.waitFor(`document.elementFromPoint(${from.x}, ${from.y})?.closest('.eq-peca')?.querySelector('.eq-peca-nome')?.textContent === 'Espada Longa'`, 3000).catch(() => {});
+  // A origem e o destino medidos de novo quando o ponto da origem já cai na
+  // espada (até 3 s): uma mudança de leiaute entre a medida e o aperto
+  // deixava o aperto fora dela, e o arrasto nem começava (tarefas 056 e 061).
+  const fromSel = `#eq-arsenal .eq-peca:nth-of-type(${n0 + 2}) .eq-peca-nome`;
+  const toSel = `#eq-arsenal .eq-peca:nth-of-type(${n0 + 1}) .eq-peca-nome`;
+  let from;
+  let to;
+  const onSword = await untilTrue(async () => {
+    from = await centerNow(fromSel);
+    to = await centerNow(toSel);
+    return page.eval(`document.elementFromPoint(${from.x}, ${from.y})?.closest('.eq-peca')?.querySelector('.eq-peca-nome')?.textContent === 'Espada Longa'`);
+  });
+  if (onSword === null) problems.push(late(`ficha, o arrasto: o ponto da origem (${Math.round(from.x)}, ${Math.round(from.y)}) não caiu na espada`));
   const mouse = (type, x, y) => page.send('Input.dispatchMouseEvent', { type, x, y, button: 'left', buttons: type === 'mouseReleased' ? 0 : 1, clickCount: 1 });
   await mouse('mousePressed', from.x, from.y);
   for (let i = 1; i <= 12; i++) { await mouse('mouseMoved', from.x + (to.x - from.x) * i / 12, from.y + (to.y - from.y) * i / 12); await sleep(30); }
-  await sleep(250);
+  // O arrasto começou: o card da espada virou vaga (`arrastando`).
+  if ((await until(page, "!!document.querySelector('#eq-arsenal .eq-peca.arrastando')")) === null) {
+    problems.push(late(`ficha, o arrasto não começou (aperto em ${Math.round(from.x)}, ${Math.round(from.y)}: ${await page.eval(`document.elementFromPoint(${from.x}, ${from.y})?.outerHTML.slice(0, 120) ?? null`)})`));
+  }
   await mouse('mouseMoved', to.x - 2, to.y);
   // A vaga muda num quadro de animação, com a troca animada (FLIP) dos cards:
-  // com a máquina ocupada, 100 ms fixos podiam soltar antes do quadro, e a
-  // espada ficava onde estava (no CI, o ajuste de baixo achava o escudo, sem
-  // Acerto). Solta quando a espada já está na vaga, até 3 s; o critério de
-  // baixo continua o mesmo.
-  await page.waitFor(`[...document.querySelectorAll('#eq-arsenal .eq-peca .eq-peca-nome')].map((e) => e.textContent).indexOf('Espada Longa') === ${n0}`, 3000).catch(() => {});
-  await sleep(100);
+  // solta quando a espada já está na vaga (até 3 s) e mais dois quadros.
+  if ((await until(page, `[...document.querySelectorAll('#eq-arsenal .eq-peca .eq-peca-nome')].map((e) => e.textContent).indexOf('Espada Longa') === ${n0}`)) === null) {
+    problems.push(late(`ficha, o arrasto não levou a espada à vaga ${n0 + 1}: ${JSON.stringify(await cards())}`));
+  }
+  await page.eval('new Promise((ok) => requestAnimationFrame(() => requestAnimationFrame(() => ok(true))))');
   await mouse('mouseReleased', to.x - 2, to.y);
   // O fantasma sai por um temporizador do pouso (a animação e um setTimeout),
   // que atrasa com a máquina ocupada: espera ele sumir, até 3 s, e o critério
