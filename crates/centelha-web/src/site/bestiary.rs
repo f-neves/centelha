@@ -19,11 +19,11 @@
 //! o fim do `.besta-corpo`.
 //!
 //! O botão de fixar entrou com a ilha dos filtros (fatia 6). O visor, o
-//! cartão flutuante e o voltar ao topo entraram na fatia 7: a arte das
-//! criaturas sem carrossel leva `data-full`, `data-nome` e `data-legenda`.
-//! Ficam de fora até o carrossel chegar (fatia 8), por não fazerem nada sem
-//! ele: a lupa e o selo "N imagens", o `title` que promete o clique na arte e
-//! o `data-galeria`.
+//! cartão flutuante e o voltar ao topo entraram na fatia 7: a arte leva
+//! `data-full`, `data-nome` e `data-legenda`. O carrossel veio na fatia 8: a
+//! criatura com duas imagens ou mais no índice leva a lupa, o selo
+//! "N imagens", o `title` que promete o clique na arte e o `data-galeria`, e
+//! a página, a caixa `#galeria` e os botões de andar entre criaturas.
 
 use std::fmt::Write as _;
 use std::path::Path;
@@ -73,9 +73,33 @@ pub struct Art {
     pub srcset: Option<(String, String)>,
     /// A legenda da imagem do índice (`data-legenda`, o `alt` do visor).
     pub caption: Option<String>,
-    /// A criatura tem duas imagens ou mais no índice: o clique abre o
-    /// carrossel (fatia 8), e a arte fica sem os atributos do visor.
-    pub gallery: bool,
+    /// A criatura tem duas imagens ou mais no índice: o `data-galeria` (o
+    /// JSON que o carrossel lê) e quantas são. O clique na arte abre o
+    /// carrossel (fatia 8).
+    pub gallery: Option<(String, usize)>,
+}
+
+/// O `data-galeria` do `BestaCard.astro`: `{ base, total, itens }`, com cada
+/// item como `[arquivo, mini, legenda, sexo]` (o sexo `null` quando a imagem
+/// não diz), no formato do `JSON.stringify`.
+fn gallery_json(base: &str, all: &[centelha_data::bestiary_images::CreatureImage]) -> String {
+    let items: Vec<Value> = all
+        .iter()
+        .map(|x| {
+            Value::Array(vec![
+                Value::from(x.file.as_str()),
+                Value::from(x.thumbnail.as_str()),
+                Value::from(x.caption.as_str()),
+                x.sex.map_or(Value::Null, |s| Value::from(s.id())),
+            ])
+        })
+        .collect();
+    let mut out = String::from("{\"base\":");
+    out.push_str(&Value::from(base).to_string());
+    let _ = write!(out, ",\"total\":{},\"itens\":", all.len());
+    out.push_str(&Value::Array(items).to_string());
+    out.push('}');
+    out
 }
 
 /// Uma linha do `dl.besta-stats`: o rótulo, o valor (pedaços de texto e de
@@ -386,7 +410,8 @@ fn art(
                 "(max-width: 700px) calc(100vw - 2rem), 28rem".to_string(),
             )),
             caption: Some(main.caption.clone()),
-            gallery: found.total() >= 2,
+            gallery: (found.total() >= 2)
+                .then(|| (gallery_json(&folder, &found.all), found.total())),
         }));
     }
     let first = card
@@ -405,7 +430,7 @@ fn art(
         height,
         srcset: None,
         caption: None,
-        gallery: false,
+        gallery: None,
     }))
 }
 
@@ -757,6 +782,21 @@ fn stats_view(stats: Vec<Stat>) -> impl IntoView {
         .collect_view()
 }
 
+/// Os botões de andar entre criaturas do visor (`lb`) e do carrossel
+/// (`gal`); a ilha escreve o nome da vizinha, o `title` e o `aria-label`.
+fn creature_nav(prefix: &'static str) -> impl IntoView {
+    view! {
+        <nav class="crt-nav" aria-label="Trocar de criatura">
+            <button type="button" class="crt-btn crt-ant" id=format!("{prefix}-crt-ant") aria-keyshortcuts="Shift+ArrowLeft">
+                <span class="crt-rot">"‹ Criatura anterior"</span><span class="crt-nome"></span>
+            </button>
+            <button type="button" class="crt-btn crt-prox" id=format!("{prefix}-crt-prox") aria-keyshortcuts="Shift+ArrowRight">
+                <span class="crt-rot">"Próxima criatura ›"</span><span class="crt-nome"></span>
+            </button>
+        </nav>
+    }
+}
+
 /// A imagem da arte, ou o capitular quando a criatura não tem.
 fn picture(art: Option<Art>, name: &str, eager: bool) -> AnyView {
     let Some(a) = art else {
@@ -765,25 +805,34 @@ fn picture(art: Option<Art>, name: &str, eager: bool) -> AnyView {
             .into_any();
     };
     let (srcset, sizes) = a.srcset.map_or((None, None), |(s, z)| (Some(s), Some(z)));
-    // O visor (fatia 7) só nas criaturas sem carrossel: a imagem inteira
-    // (`data-full`), o nome e a legenda, como o `BestaCard.astro`. As de
-    // carrossel ganham os delas na fatia 8.
-    let viewer = (!a.gallery).then(|| a.src.clone());
-    let caption = a.caption.filter(|_| !a.gallery);
+    // O visor (fatia 7): a imagem inteira (`data-full`), o nome e a legenda;
+    // e o carrossel (fatia 8): o `data-galeria`, o `title`, o selo e a lupa,
+    // como o `BestaCard.astro`.
+    let (gallery, total) = a.gallery.map_or((None, None), |(g, n)| (Some(g), Some(n)));
+    let marks = total.map(|n| {
+        view! {
+            <span class="arte-selo" aria-hidden="true">{format!("{n} imagens")}</span>
+            " "
+            <button class="arte-lupa" type="button" title="Ver as imagens" aria-label=format!("Ver as {n} imagens")>"⌕"</button>
+        }
+    });
     view! {
         <img
-            src=a.src
+            src=a.src.clone()
             alt=format!("Ilustração de {name}")
             loading=(!eager).then_some("lazy")
             decoding="async"
-            data-full=viewer.clone()
-            data-nome=viewer.map(|_| name.to_string())
+            data-full=a.src
+            data-nome=name.to_string()
             srcset=srcset
             sizes=sizes
-            data-legenda=caption
+            data-legenda=a.caption
+            data-galeria=gallery
+            title=total.map(|n| format!("Clique para ver as {n} imagens"))
             width=a.width
             height=a.height
         />
+        {marks}
     }
     .into_any()
 }
@@ -1061,16 +1110,42 @@ pub fn BestiaryPage(data: Bestiary) -> impl IntoView {
             {open}
             {deferred}
         </div>
-        // O visor da arte, o voltar ao topo e o cartão flutuante (fatia 7),
-        // como o `bestiario.astro`. O visor sai sem o andar entre criaturas
-        // e o carrossel (fatia 8). O cartão é um `<dialog>` aberto com
-        // `showModal`, para o Tab ficar dentro dele; no site atual é um `div`.
+        // O visor da arte, o voltar ao topo e o cartão flutuante (fatia 7), e
+        // o carrossel e o andar entre criaturas (fatia 8), como o
+        // `bestiario.astro`. O cartão é um `<dialog>` aberto com `showModal`,
+        // para o Tab ficar dentro dele; no site atual é um `div`.
         <div class="lightbox" id="lightbox" hidden>
             <button class="lb-fechar" aria-label="Fechar">"✕"</button>
             <figure>
                 <span class="lb-moldura"><img id="lb-img" alt=""/></span>
                 <figcaption id="lb-cap" class="cinzel"></figcaption>
+                {creature_nav("lb")}
             </figure>
+        </div>
+        // O carrossel: vazio até alguém abrir; a ilha o preenche com o
+        // `data-galeria` do card.
+        <div class="galeria" id="galeria" hidden role="dialog" aria-modal="true" aria-labelledby="gal-nome">
+            <div class="gal-caixa">
+                <header class="gal-topo">
+                    <h2 class="cinzel" id="gal-nome"></h2>
+                    <button class="gal-voltar" id="gal-voltar" type="button" hidden>"← Voltar ao carrossel"</button>
+                    <button class="gal-fechar" id="gal-fechar" type="button" aria-label="Fechar">"✕"</button>
+                </header>
+                {creature_nav("gal")}
+                <div class="gal-corpo" id="gal-corpo">
+                    <div class="gal-palco">
+                        <figure class="gal-quadro" id="gal-quadro">
+                            <img id="gal-img" alt="" decoding="async"/>
+                            <button class="gal-seta gal-ant" id="gal-ant" type="button" aria-label="Imagem anterior">"‹"</button>
+                            <button class="gal-seta gal-prox" id="gal-prox" type="button" aria-label="Próxima imagem">"›"</button>
+                        </figure>
+                        <p class="gal-meta"><span class="gal-cont" id="gal-cont"></span></p>
+                    </div>
+                    <div class="gal-minis" id="gal-minis"></div>
+                </div>
+                <p class="gal-todas-wrap"><button class="gal-todas" id="gal-todas" type="button" hidden></button></p>
+                <div class="gal-grade" id="gal-grade" hidden></div>
+            </div>
         </div>
         <button id="ao-topo" class="ao-topo" aria-label="Voltar ao topo" title="Voltar ao topo" hidden>"↑"</button>
         <dialog class="infobox" id="infobox" aria-labelledby="ib-nome">
