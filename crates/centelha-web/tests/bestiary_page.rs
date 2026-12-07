@@ -3,8 +3,10 @@
 //! Gera o site numa pasta temporária e confere, no HTML gravado:
 //! - as 40 primeiras fichas abertas, com o texto inteiro de cada uma, e as 286
 //!   outras em `<template class="besta-adiada">`, cada uma com o card inteiro;
-//! - que a página não traz ilha própria nem o WebAssembly da ficha (o comum do
-//!   leiaute, o tema e a busca, carrega em todas as páginas);
+//! - que o corpo da página tem uma ilha só, a da montagem (fatia 5), e que a
+//!   página carrega o WebAssembly do bestiário, e não o da ficha nem o comum;
+//! - o bloco dos ids antigos igual ao `content/data/ids-antigos.json`, e cada id
+//!   antigo levando, pelo `OldIds::resolve`, a um card da página;
 //! - os `data-ord-*` de cada card contra o `sort_ranks` do motor, refeito a
 //!   partir dos atributos que o card escreve (nome, nome em inglês, PV, Defesa,
 //!   Centelha e Ameaça), na ordem da página.
@@ -138,10 +140,41 @@ fn bestiary_page_has_every_card_without_webassembly() {
         OPEN_CARDS
     );
 
-    // Nenhuma ilha nem WebAssembly próprios da página.
+    // Uma ilha só no corpo, a da montagem, e o WebAssembly do bestiário.
     let main = &html[html.find("<main").unwrap()..html.find("</main>").unwrap()];
-    assert!(!main.contains("<leptos-island"), "ilha no corpo da página");
+    assert_eq!(
+        main.matches("<leptos-island").count(),
+        1,
+        "uma ilha no corpo"
+    );
+    assert!(main.contains("<leptos-island data-component=\"BestiaryMount_"));
+    assert!(
+        html.contains("/pkg/centelha_bestiario.js"),
+        "o WebAssembly do bestiário"
+    );
     assert!(!html.contains("centelha_ficha"), "o WebAssembly da ficha");
+    assert!(
+        !html.contains("/pkg/centelha_web.js"),
+        "o WebAssembly comum"
+    );
+
+    // Os ids antigos: o bloco é o arquivo, e cada id antigo cai num card.
+    let open_tag = "<script type=\"application/json\" id=\"ids-antigos\">";
+    let block = &html[html.find(open_tag).unwrap() + open_tag.len()..];
+    let block = &block[..block.find("</script>").unwrap()];
+    let ids = centelha_data::load_old_ids(&content).unwrap();
+    assert_eq!(centelha_data::parse_old_ids(block).unwrap(), ids);
+    assert_eq!(ids.len(), 297, "o arquivo inteiro");
+    let page_ids: std::collections::HashSet<&str> =
+        list.iter().map(|(a, _, _)| get(a, "id")).collect();
+    for (old, new) in ids.iter() {
+        assert!(!page_ids.contains(old), "{old}: id antigo que ainda é card");
+        assert_eq!(
+            ids.resolve(old, |id| page_ids.contains(id)),
+            Some(new),
+            "{old}"
+        );
+    }
 
     // Os `data-ord-*` contra o `sort_ranks`, refeito dos atributos do card.
     let number = |v: &str| -> Value { v.parse::<f64>().map_or(Value::Null, |x| json!(x)) };
@@ -173,4 +206,74 @@ fn bestiary_page_has_every_card_without_webassembly() {
     // Os ranks não são todos iguais (a prova não passa em branco).
     assert!(ranks.iter().any(|r| r.by_key[2] > 0) && ranks.iter().any(|r| r.tie > 300));
     let _ = std::fs::remove_dir_all(&out);
+}
+
+/// As chaves do objeto de texto para texto do `ids-antigos.json`, na ordem do
+/// arquivo, com as repetidas (o `serde_json` guardaria só uma).
+fn object_keys(json: &str) -> Vec<String> {
+    let mut strings = Vec::new();
+    let mut chars = json.chars();
+    while let Some(c) = chars.next() {
+        if c != '"' {
+            continue;
+        }
+        let mut s = String::new();
+        while let Some(c) = chars.next() {
+            match c {
+                '"' => break,
+                '\\' => s.extend(chars.next()),
+                _ => s.push(c),
+            }
+        }
+        strings.push(s);
+    }
+    strings.into_iter().step_by(2).collect()
+}
+
+/// A regra do alvo da ilha da montagem (`resolve_target`) contra o
+/// `OldIds::resolve`, com os ids da página e o arquivo dos ids antigos.
+#[test]
+fn the_island_target_rule_is_old_ids_resolve() {
+    use centelha_web::bestiary_mount::resolve_target;
+    let content = content_dir();
+    let ids = centelha_data::load_old_ids(&content).unwrap();
+    let data = centelha_web::site::bestiary::load(&content, "/centelha/").unwrap();
+    let page: std::collections::HashSet<String> = data.cards.iter().map(|c| c.id.clone()).collect();
+    let both = |requested: &str, exists: &dyn Fn(&str) -> bool| {
+        let island = resolve_target(requested, exists, |old| ids.new_id(old).map(String::from));
+        let engine = ids.resolve(requested, exists).map(String::from);
+        assert_eq!(island, engine, "{requested}");
+        island
+    };
+    let on_page = |id: &str| page.contains(id);
+
+    // Os 297 pares: cada id antigo cai no novo.
+    assert_eq!(ids.len(), 297);
+    for (old, new) in ids.iter() {
+        assert_eq!(both(old, &on_page).as_deref(), Some(new), "{old}");
+    }
+    // Um id que existe na página e também é antigo vale por si.
+    let with_old = |id: &str| id == "mon-aasimar" || page.contains(id);
+    assert_eq!(
+        both("mon-aasimar", &with_old).as_deref(),
+        Some("mon-aasimar")
+    );
+    // Um id que existe e não é antigo, e um que não existe.
+    assert_eq!(both("aasimar", &on_page).as_deref(), Some("aasimar"));
+    assert_eq!(both("nao-existe-criatura", &on_page), None);
+    // Um id antigo cujo novo não existe na página.
+    let without_new = |id: &str| id != "aasimar" && page.contains(id);
+    assert_eq!(both("mon-aasimar", &without_new), None);
+
+    // As chaves são únicas: o `new_id` do motor pega o primeiro par, e o
+    // `JSON.parse` do navegador, o último.
+    let text = std::fs::read_to_string(content.join("data/ids-antigos.json")).unwrap();
+    let keys = object_keys(&text);
+    assert_eq!(keys.len(), 297);
+    let unique: std::collections::HashSet<&String> = keys.iter().collect();
+    assert_eq!(
+        unique.len(),
+        keys.len(),
+        "chave repetida no ids-antigos.json"
+    );
 }

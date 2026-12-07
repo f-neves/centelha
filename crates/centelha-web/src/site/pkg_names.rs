@@ -1,5 +1,5 @@
-// Os nomes dos dois WebAssembly em `dist/pkg/`, num lugar só: o gerador os
-// lê daqui (`site::PKG_NAME`, `site::SHEET_PKG_NAME`) e o `xtask` inclui este
+// Os nomes dos WebAssembly em `dist/pkg/`, num lugar só: o gerador os
+// lê daqui (`site::PKG_NAME`, `site::SHEET_PKG_NAME`, `site::BESTIARY_PKG_NAME`) e o `xtask` inclui este
 // mesmo arquivo (`#[path]`) para gravar os pacotes com esses nomes.
 
 /// O nome dos arquivos do WebAssembly e do script de cola em `dist/pkg/`.
@@ -9,3 +9,8 @@ pub const PKG_NAME: &str = "centelha_web";
 /// ilhas comuns mais a ficha. Só `ficha/` o carrega; as outras páginas, o
 /// [`PKG_NAME`].
 pub const SHEET_PKG_NAME: &str = "centelha_ficha";
+
+/// O WebAssembly próprio do bestiário (feature `bestiary`, ADR 0006, nota de
+/// 06/12): as ilhas comuns que a página usa mais a montagem das fichas
+/// adiadas. Só `bestiario/` o carrega.
+pub const BESTIARY_PKG_NAME: &str = "centelha_bestiario";

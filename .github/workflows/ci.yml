@@ -268,6 +268,10 @@ jobs:
       # A feature `supabase` (o cliente no navegador) ainda não entra em pacote
       # nenhum; o CI a compila para ela não quebrar calada. Sem segredo: compila
       # sem as variáveis `PUBLIC_SUPABASE_*`.
+      - &clippy-bestiary
+        name: Clippy do bestiário (bestiary, WebAssembly)
+        run: cargo clippy -p centelha-web --lib --target wasm32-unknown-unknown --features bestiary -- -D warnings
+
       - &clippy-supabase
         name: Clippy do Supabase no site (supabase, WebAssembly)
         run: cargo clippy -p centelha-web --lib --target wasm32-unknown-unknown --features supabase -- -D warnings
@@ -529,6 +533,7 @@ jobs:
       - *clippy-ssr
       - *clippy-hydrate
       - *clippy-sheet
+      - *clippy-bestiary
       - *clippy-supabase
       - *doc-supabase
       - *testes

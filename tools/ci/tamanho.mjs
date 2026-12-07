@@ -64,6 +64,9 @@ const itens = [
   // O WebAssembly próprio da ficha (só `ficha/` o baixa).
   medir('WebAssembly da ficha (`pkg/centelha_ficha_bg.wasm`)', [join(dist, 'pkg', 'centelha_ficha_bg.wasm')]),
   medir('cola JS da ficha (`pkg/centelha_ficha.js`)', [join(dist, 'pkg', 'centelha_ficha.js')]),
+  // O WebAssembly próprio do bestiário (só `bestiario/` o baixa).
+  medir('WebAssembly do bestiário (`pkg/centelha_bestiario_bg.wasm`)', [join(dist, 'pkg', 'centelha_bestiario_bg.wasm')]),
+  medir('cola JS do bestiário (`pkg/centelha_bestiario.js`)', [join(dist, 'pkg', 'centelha_bestiario.js')]),
   medir('HTML do combate (`regras/combate/index.html`)', [join(dist, 'regras', 'combate', 'index.html')]),
   // Cada arquivo com gzip à parte (é como o servidor manda), somados.
   medir('índice da busca (`pagefind/`, todos os arquivos)', existsSync(pagefind) ? arquivos(pagefind) : []),

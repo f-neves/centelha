@@ -49,14 +49,15 @@ use pages::{
 pub const DEFAULT_BASE: &str = "/centelha/";
 
 mod pkg_names;
-pub use pkg_names::{PKG_NAME, SHEET_PKG_NAME};
+pub use pkg_names::{BESTIARY_PKG_NAME, PKG_NAME, SHEET_PKG_NAME};
 
-/// O pacote que a página carrega: o da ficha em `ficha/`, o comum no resto.
+/// O pacote que a página carrega: o da ficha em `ficha/`, o do bestiário em
+/// `bestiario/`, o comum no resto.
 pub fn pkg_for(path: &str) -> &'static str {
-    if path == "ficha" {
-        SHEET_PKG_NAME
-    } else {
-        PKG_NAME
+    match path {
+        "ficha" => SHEET_PKG_NAME,
+        "bestiario" => BESTIARY_PKG_NAME,
+        _ => PKG_NAME,
     }
 }
 

@@ -43,6 +43,7 @@ use leptos::tachys::html::attribute::any_attribute;
 
 use super::SiteError;
 use super::pages::Spark;
+use crate::bestiary_mount::{BestiaryMount, OLD_IDS_ID};
 
 pub mod foot;
 pub mod top;
@@ -176,6 +177,9 @@ pub struct Bestiary {
     pub top: top::PageTop,
     /// O caminho base dos links do topo.
     pub base: String,
+    /// Os ids antigos (`content/data/ids-antigos.json`), em JSON, para o bloco
+    /// que a ilha da montagem lê (fatia 5).
+    pub old_ids: String,
 }
 
 /// O valor como o JSX o escreve: texto como está, número como o JavaScript,
@@ -343,6 +347,7 @@ pub fn load(content_dir: &Path, base: &str) -> Result<Bestiary, SiteError> {
         cards,
         top,
         base: base.to_string(),
+        old_ids: old_ids_json(&centelha_data::load_old_ids(content_dir)?),
     })
 }
 
@@ -993,6 +998,16 @@ fn card_view(c: CardTop, eager: bool) -> impl IntoView {
     }
 }
 
+/// O bloco dos ids antigos: um objeto do id antigo para o novo, na ordem do
+/// arquivo, com o `<` escapado (o texto vai dentro de um `<script>`).
+pub fn old_ids_json(ids: &centelha_data::OldIds) -> String {
+    let pairs = ids
+        .iter()
+        .map(|(old, new)| format!("{}:{}", Value::from(old), Value::from(new)))
+        .collect::<Vec<_>>();
+    format!("{{{}}}", pairs.join(",")).replace('<', r"\u003c")
+}
+
 /// A página do bestiário.
 #[component]
 #[expect(
@@ -1017,5 +1032,7 @@ pub fn BestiaryPage(data: Bestiary) -> impl IntoView {
             {open}
             {deferred}
         </div>
+        <script type="application/json" id=OLD_IDS_ID inner_html=data.old_ids.clone()></script>
+        <BestiaryMount/>
     }
 }
