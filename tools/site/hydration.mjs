@@ -171,7 +171,16 @@ const sheetRepeat = Math.max(1, Number.parseInt(process.env.SHEET_REPEAT ?? '1',
 // oscilação numa página só).
 const pageRepeat = Math.max(1, Number.parseInt(process.env.PAGE_REPEAT ?? '1', 10) || 1);
 const entries = allPages.flatMap((rel) => (isSheet(rel) ? sheetOnly.flatMap((part) => Array.from({ length: sheetRepeat }, () => ({ rel, part }))) : Array.from({ length: pageRepeat }, () => ({ rel, part: null }))));
-const pages = entries.filter((_, i) => i % shard[1] === shard[0] - 1);
+// `HYDRATION_ALONE` (caminhos separados por vírgula) põe essas páginas sozinhas
+// na última parte, e as outras se dividem entre as demais: o CI dá ao
+// bestiário uma parte própria (tarefa 053: o roteiro dos filtros o levou a uns
+// 73 s em depuração, e ele somava com a ficha e o resto da fila).
+const alone = (process.env.HYDRATION_ALONE ?? '').split(',').filter(Boolean);
+const pages = alone.length && shard[1] > 1
+  ? (shard[0] === shard[1]
+    ? entries.filter((e) => alone.includes(e.rel))
+    : entries.filter((e) => !alone.includes(e.rel)).filter((_, i) => i % (shard[1] - 1) === shard[0] - 1))
+  : entries.filter((_, i) => i % shard[1] === shard[0] - 1);
 const THEMES = ['classico', 'escuro', 'legivel'];
 // O tema de partida de cada página: pelo lugar dela na lista completa da
 // prova (todas as páginas de `dist`, a ficha contada por parte), rodando os
