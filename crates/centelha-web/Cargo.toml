@@ -23,6 +23,11 @@ required-features = ["ssr"]
 
 # A página do bestiário sem WebAssembly (Prova 1, tarefa 050).
 [[test]]
+name = "bestiary_editor"
+path = "tests/bestiary_editor.rs"
+required-features = ["ssr"]
+
+[[test]]
 name = "bestiary_page"
 path = "tests/bestiary_page.rs"
 required-features = ["ssr"]
@@ -53,6 +58,9 @@ sheet = ["hydrate", "dep:centelha-data"]
 # O WebAssembly próprio do bestiário (ADR 0006, nota de 06/12): as ilhas comuns
 # que a página usa mais a montagem das fichas adiadas; só `bestiario/` o carrega.
 bestiary = ["hydrate"]
+# O pacote da página `bestiario/editor/` (ADR 0006): as ilhas comuns mais o motor do editor. Não se combina com
+# `sheet` nem com `bestiary` (o `lib.rs` recusa a combinação na compilação).
+bestiary-editor = ["hydrate", "dep:centelha-data"]
 # O cliente do Supabase no navegador (a sessão no `localStorage`, a configuração
 # da página). Sem tela: a primeira ilha que o usar liga a feature no pacote dela.
 supabase = ["hydrate", "dep:centelha-supabase"]

@@ -9,6 +9,7 @@ pub mod arts_pages;
 pub mod arts_rules;
 mod backdrop;
 pub mod bestiary;
+pub mod editor_data;
 pub mod equipment;
 pub mod heading_ids;
 pub mod links;
@@ -49,7 +50,7 @@ use pages::{
 pub const DEFAULT_BASE: &str = "/centelha/";
 
 mod pkg_names;
-pub use pkg_names::{BESTIARY_PKG_NAME, PKG_NAME, SHEET_PKG_NAME};
+pub use pkg_names::{BESTIARY_EDITOR_PKG_NAME, BESTIARY_PKG_NAME, PKG_NAME, SHEET_PKG_NAME};
 
 /// O pacote que a página carrega: o da ficha em `ficha/`, o do bestiário em
 /// `bestiario/`, o comum no resto.
@@ -57,6 +58,7 @@ pub fn pkg_for(path: &str) -> &'static str {
     match path {
         "ficha" => SHEET_PKG_NAME,
         "bestiario" => BESTIARY_PKG_NAME,
+        "bestiario/editor" => BESTIARY_EDITOR_PKG_NAME,
         _ => PKG_NAME,
     }
 }
