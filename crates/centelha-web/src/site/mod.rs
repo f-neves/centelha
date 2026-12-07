@@ -381,7 +381,15 @@ impl Site {
                 path: "ficha".to_string(),
                 title: "Ficha de Personagem".to_string(),
                 wide: true,
-                toc: Vec::new(),
+                // O "Nesta página" das seções (no celular as abas o escondem).
+                toc: sheet_page::SECTIONS
+                    .iter()
+                    .map(|&(id, text)| crate::toc::TocEntry {
+                        id: id.to_string(),
+                        level: 2,
+                        text: text.to_string(),
+                    })
+                    .collect(),
                 refs: true,
             },
             Some("Monte um personagem com XP ao vivo: atributos, habilidades, secundárias, Técnicas e Artes: tudo por bolinhas, com os derivados calculados."),

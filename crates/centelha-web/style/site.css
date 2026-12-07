@@ -400,6 +400,10 @@ a.btn { display: inline-block; }
 table { width: 100%; border-collapse: collapse; margin: 1em 0; font-size: var(--fs-aux); }
 thead th { background: var(--accent-strong); color: var(--on-accent-strong); font-family: 'Cinzel', Georgia, serif; font-weight: 600; font-size: var(--fs-rotulo); text-align: center; vertical-align: middle; padding: .5rem .6rem; }
 thead th a, thead th a:hover { color: var(--on-accent-strong); text-decoration: underline; }
+/* a marca do glossário no cabeçalho: sem isto o `.ref` ganha da regra de cima e
+   sai na cor de destaque sobre o fundo de destaque (ilegível); como no site atual */
+thead th .ref, thead th .anchor { color: var(--on-accent-strong); text-decoration-color: color-mix(in srgb, var(--on-accent-strong) 55%, transparent); }
+thead th .ref:hover { color: var(--on-accent-strong); opacity: .82; }
 tbody td, tbody th { padding: .42rem .6rem; border-bottom: 1px solid var(--rule); vertical-align: middle; text-align: center; }
 tbody th { font-family: 'Cinzel', Georgia, serif; font-weight: 600; color: var(--accent-strong); font-size: var(--fs-rotulo); }
 tbody tr:nth-child(even) { background: color-mix(in srgb, var(--accent) 5%, transparent); }

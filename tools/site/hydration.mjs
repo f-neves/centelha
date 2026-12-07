@@ -61,11 +61,13 @@ if (!(shard[1] >= 1 && shard[0] >= 1 && shard[0] <= shard[1])) {
 // conferências; as partes caem em abas e partes do CI diferentes.
 // As partes se equilibram pelo tempo medido (a linha da ficha na saída mostra
 // o de cada conferência).
+// O `sheetHideOnThisPage` vem antes das conferências com o ponteiro de
+// verdade (ver a função); o "Nesta página" é conferido antes dele.
 const SHEET_PARTS = [
-  [checkSheetDots, checkSheetSkills, checkSheetTechniques, checkSheetArts],
-  [checkSheetBackgrounds, checkSheetArsenal],
-  [checkSheetArmor, checkSheetStrength, checkSheetEvil, checkSheetLinkReset, checkSheetDerived],
-  [checkSheetPhoto, checkSheetRefs, checkSheetFrame, checkSheetTraitModal],
+  [sheetHideOnThisPage, checkSheetDots, checkSheetSkills, checkSheetTechniques, checkSheetArts],
+  [checkSheetOnThisPage, sheetHideOnThisPage, checkSheetBackgrounds, checkSheetArsenal, checkSheetTheadRef, checkSheetFullRefs],
+  [sheetHideOnThisPage, checkSheetArmor, checkSheetStrength, checkSheetEvil, checkSheetLinkReset, checkSheetDerived],
+  [sheetHideOnThisPage, checkSheetPhoto, checkSheetRefs, checkSheetFrame, checkSheetTraitModal],
 ];
 // As marcas do glossário na ficha vazia (fatia 11, parte 1): a lista do site
 // atual, tirada do `dist-real` com a ficha sem `localStorage`, na ordem do
@@ -2328,6 +2330,102 @@ async function checkSheetDerived(page) {
   await page.waitFor(`${display} === 'none'`, 3000).catch(() => {});
   const shut = await page.eval("(() => { const c = document.querySelector('.calcpop'); return c && getComputedStyle(c).display; })()");
   if (!open || open[0] !== 'block' || !open[1] || open[2] || !open[3] || shut !== 'none') problems.push(`ficha, o balão dos Derivados: aberto ${JSON.stringify(open)}, depois ${shut}`);
+  await page.eval("(() => { localStorage.removeItem('centelha:ficha'); return true; })()");
+  await reloadAndWait(page);
+  return problems;
+}
+
+// O "Nesta página" fica fixo no canto de baixo e volta à vista quando a
+// página rola para cima (como no site atual). Nas conferências da ficha com o
+// ponteiro de verdade, ele deslizava por cima do alvo depois de o ponto ser
+// conferido, e o clique ou o hover caíam nele (em laço local, 4 de 6 rodadas
+// falharam em Dots, no rolador e no cartão das marcas; sem ele, 6 de 6
+// passaram). Esta função o esconde na aba da parte, também depois de
+// recarregar; o próprio "Nesta página" é conferido antes dela
+// (`checkSheetOnThisPage`).
+// Tira também a âncora do endereço: o `checkToc` da parte 1 escolhe um
+// título, e a ilha do "Nesta página" rola de novo até a âncora no primeiro
+// segundo e meio depois de cada recarga (o `hold_anchor` de `toc.rs`), o que
+// movia a página entre a medida e o clique das conferências seguintes (no CI,
+// as partes 1 das duas provas falharam no clique logo depois de recarregar).
+async function sheetHideOnThisPage(page) {
+  await page.eval("(() => { history.replaceState(null, '', location.pathname + location.search); return true; })()");
+  const js = "(() => { const add = () => { if (document.getElementById('p2-sem-otp')) return; const s = document.createElement('style'); s.id = 'p2-sem-otp'; s.textContent = '#otp { display: none !important; }'; document.head.appendChild(s); }; if (document.head) add(); else document.addEventListener('DOMContentLoaded', add); return true; })()";
+  await page.send('Page.addScriptToEvaluateOnNewDocument', { source: js });
+  await page.eval(js);
+  return [];
+}
+
+// O "Nesta página" da ficha (tarefa 043): as 12 seções, com o título limpo
+// (sem o <small> nem o rótulo dos botões, diferença de propósito com o site
+// atual), cada uma levando ao seu h2; abre pelo botão e fecha ao escolher.
+// No celular as abas fazem o papel dele, e ele fica escondido.
+async function checkSheetOnThisPage(page) {
+  const problems = [];
+  const SHEET_SECTIONS = [
+    ['secao-atributos', 'Atributos'], ['secao-centelha', 'Centelha, Virtudes & Vontade'],
+    ['secao-derivados', 'Derivados'], ['secao-habilidades', 'Habilidades'],
+    ['secao-secundarias', 'Habilidades Secundárias'], ['secao-proezas', 'Proezas & Técnicas'],
+    ['secao-artes', 'Arcano · Artes'], ['secao-antecedentes', 'Antecedentes'],
+    ['secao-equipamento', 'Equipamento'], ['secao-mochila', 'Mochila & Bagagem'],
+    ['secao-peso', 'Peso, Arremesso e Corrida'], ['secao-rolar', 'Rolar'],
+  ];
+  const got = await page.eval("[...document.querySelectorAll('#otp-panel a')].map((a) => [a.getAttribute('href'), a.textContent.trim(), document.getElementById(a.dataset.id)?.tagName ?? null])");
+  const want = SHEET_SECTIONS.map(([id, text]) => [`#${id}`, text, 'H2']);
+  if (JSON.stringify(got) !== JSON.stringify(want)) {
+    const i = want.findIndex((w, k) => JSON.stringify(w) !== JSON.stringify(got[k]));
+    problems.push(`ficha, "Nesta página": ${got.length} de ${want.length} entradas, a ${i} é ${JSON.stringify(got[i])} em vez de ${JSON.stringify(want[i])}`);
+    return problems;
+  }
+  await page.eval('(() => { window.scrollTo(0, 0); return true; })()');
+  if (!(await click(page, '#otp-fab'))) return [...problems, 'ficha, "Nesta página": o botão não está à vista'];
+  if (!(await page.waitFor("document.getElementById('otp').open === true", 3000).then(() => true, () => false))) problems.push('ficha, "Nesta página": o botão não abriu a lista');
+  if (!(await click(page, '#otp-panel a[href="#secao-antecedentes"]'))) return [...problems, 'ficha, "Nesta página": a entrada Antecedentes não está à vista'];
+  const at = "(() => { const t = document.getElementById('secao-antecedentes').getBoundingClientRect().top; return location.hash === '#secao-antecedentes' && t >= -2 && t < innerHeight / 2 && !document.getElementById('otp').open; })()";
+  if (!(await page.waitFor(at, 5000).then(() => true, () => false))) {
+    const s = await page.eval("[location.hash, Math.round(document.getElementById('secao-antecedentes').getBoundingClientRect().top), document.getElementById('otp').open]");
+    problems.push(`ficha, "Nesta página": a entrada Antecedentes não levou à seção (hash, topo, aberta): ${JSON.stringify(s)}`);
+  }
+  await page.eval("(() => { history.replaceState(null, '', location.pathname); window.scrollTo(0, 0); return true; })()");
+  return problems;
+}
+
+// A marca do glossário no cabeçalho da tabela (tarefa 043): o "Velocidade"
+// do deslocamento com carga tem a cor do texto do cabeçalho, legível sobre o
+// fundo de destaque. O contraste sai do estilo computado (WCAG), sem pixel.
+async function checkSheetTheadRef(page) {
+  const sel = '#forca-arremesso thead th a.ref';
+  if (!(await page.waitFor(`!!document.querySelector('${sel}')`, 5000).then(() => true, () => false))) return [`ficha, sem a marca ${sel}`];
+  const c = await page.eval(`(() => {
+    const a = document.querySelector('${sel}'), th = a.closest('th');
+    const rgb = (s) => s.match(/[0-9.]+/g).slice(0, 3).map(Number);
+    const lum = ([r, g, b]) => { const f = (v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }; return 0.2126 * f(r) + 0.7152 * f(g) + 0.0722 * f(b); };
+    const fg = lum(rgb(getComputedStyle(a).color)), bg = lum(rgb(getComputedStyle(th).backgroundColor));
+    return { ratio: (Math.max(fg, bg) + 0.05) / (Math.min(fg, bg) + 0.05), color: getComputedStyle(a).color, th: getComputedStyle(th).color, bg: getComputedStyle(th).backgroundColor };
+  })()`);
+  return c.ratio >= 4.5 && c.color === c.th ? [] : [`ficha, a marca no cabeçalho da tabela: contraste ${c.ratio.toFixed(2)} (cor ${c.color}, a do cabeçalho ${c.th}, fundo ${c.bg})`];
+}
+
+// As marcas da ficha cheia (tarefa 043): a `formato/arsenal-gravada` da
+// referência de paridade tem armadura vestida, e a nota da Absorção combinada
+// ganha a marca "Absorção", como no site atual. A lista do site atual com
+// essa ficha é a da ficha vazia (`SHEET_REFS`) mais essa marca, antes do
+// cabeçalho da tabela de deslocamento.
+async function checkSheetFullRefs(page) {
+  const problems = [];
+  const roots = '#fvitais, #xpBreak, #attrs, #power, #skills, #secondary, #eq-absorcao, #forca-arremesso';
+  const sheets = JSON.parse(readFileSync(new URL('../../tests/parity/sheets.json', import.meta.url), 'utf8')).sheets;
+  const full = sheets.find((s) => s.id === 'formato/arsenal-gravada').ficha;
+  const want = [...SHEET_REFS];
+  want.splice(want.indexOf('ticks|Velocidade|forca-arremesso'), 0, 'soak|Absorção|eq-absorcao');
+  await page.eval(`(() => { localStorage.setItem('centelha:ficha', ${JSON.stringify(JSON.stringify(full))}); history.replaceState(null, '', location.pathname); return true; })()`);
+  await reloadAndWait(page);
+  await page.waitFor("!!document.querySelector('#eq-absorcao .abs-nota') && !!document.querySelector('#forca-arremesso th a.ref')", 10000).catch(() => {});
+  const got = await page.eval(`[...document.querySelectorAll('main a.ref[data-ref]')].map((a) => { const r = a.closest('${roots}'); return a.dataset.ref + '|' + a.textContent + (r ? '|' + r.id : ''); })`);
+  if (JSON.stringify(got) !== JSON.stringify(want)) {
+    const i = want.findIndex((x, k) => got[k] !== x);
+    problems.push(`ficha, as marcas da ficha cheia: ${got.length} de ${want.length}, a primeira diferente na posição ${i}: ${got[i]} em vez de ${want[i]}`);
+  }
   await page.eval("(() => { localStorage.removeItem('centelha:ficha'); return true; })()");
   await reloadAndWait(page);
   return problems;
