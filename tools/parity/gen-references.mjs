@@ -58,6 +58,7 @@ import { buildCardAstroCases } from './card-astro.mjs';
 import { buildCreatureFiles } from './creature-files.mjs';
 import { buildProbabilityCases } from './probabilities.mjs';
 import { buildRewardCases } from './reward.mjs';
+import { buildMarkerCases } from './markers.mjs';
 import { buildPostgrestWriteCases, buildXpInputCases, loadPostgrest, WRITE_ANON, WRITE_TOKEN, WRITE_URL } from './postgrest-write.mjs';
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
@@ -760,3 +761,18 @@ write('reward.json', {
   cases: reward.cases,
 }, 'cases');
 console.log(`${reward.cases.length} casos da conta e dos textos da recompensa`);
+// A lista da página `marcadores/` (src/pages/marcadores.astro), cortada do script da página e executada.
+const markers = await buildMarkerCases({
+  srcDir: SRC, transform,
+  tecnicas: JSON.parse(fs.readFileSync(path.join(SRC, 'src', 'data', 'tecnicas.json'), 'utf8')),
+  artes: JSON.parse(fs.readFileSync(path.join(SRC, 'src', 'data', 'artes.json'), 'utf8')),
+});
+write('markers.json', {
+  source,
+  note: 'A lista da página marcadores/ (src/pages/marcadores.astro): places é o trecho do script da página que o gerador corta, confere e executa; cases são o HTML que a função render escreve em #mk-out para cada lista de marcadores (args), com a base /centelha-rpg; data é o que a lista lê de cada Técnica (id, nome, caminho, nível) e de cada Arte (id, nome, categoria), na ordem dos arquivos. Montado por tools/parity/markers.mjs.',
+  count: markers.cases.length,
+  places: markers.places,
+  data: markers.data,
+  cases: markers.cases,
+}, 'cases');
+console.log(`${markers.cases.length} listas da página dos marcadores`);
