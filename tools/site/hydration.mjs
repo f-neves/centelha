@@ -3827,29 +3827,54 @@ function firstDiff(a, b) {
   return `    antes:  ${JSON.stringify(a.slice(from, i + 80))}\n    depois: ${JSON.stringify(b.slice(from, i + 80))}`;
 }
 
-// O foco da ilha sem rolagem suave (tarefa 057). Ao criar a peça livre do
-// Arsenal, a ilha dá foco ao nome; o `focus()` simples deixava a rolagem para
-// o navegador, e com o `scroll-behavior: smooth` a página andava por alguns
-// quadros, e o clique seguinte perdia o alvo (a P2 da ficha caiu assim no
-// Arsenal; tarefas 064 e 065 da Infra). Com a página no topo e um espaço de
-// duas janelas posto antes do Arsenal, a peça nova nasce abaixo da janela:
-// - o nome fica com o foco e, já no primeiro quadro depois do foco, inteiro
-//   na janela;
+// O foco da ilha sem rolagem suave (tarefas 057 e 057b). Ao criar a peça
+// livre do Arsenal, a ilha dá foco ao nome; o `focus()` simples deixava a
+// rolagem para o navegador, e com o `scroll-behavior: smooth` a página andava
+// por alguns quadros, e o clique seguinte perdia o alvo (a P2 da ficha caiu
+// assim no Arsenal; tarefas 064 e 065 da Infra). Três rodadas: na tela larga
+// com a peça nascendo abaixo da janela, e no celular nascendo abaixo e acima
+// (um espaço de duas janelas posto antes do Arsenal, com a página no topo, ou
+// depois do "Adicionar item", com a página dentro dele). Em cada uma:
+// - no primeiro quadro depois do foco, o nome tem o foco, está inteiro na
+//   janela e não está coberto: o `elementFromPoint` no centro dele devolve
+//   ele mesmo (no celular, a `.topbar` e o `.fdeck` em cima e a `.fx-bar`
+//   embaixo cobririam um campo encostado na borda);
 // - do quadro seguinte em diante, nenhum evento de rolagem e a página parada
 //   (600 ms). O evento do salto instantâneo chega até esse quadro; a rolagem
 //   suave segue por muitos quadros.
 async function checkSheetArsenalFocus(page) {
   const problems = [];
+  const runs = [['na tela larga, nascendo abaixo', DESKTOP, 'abaixo'], ['no celular, nascendo abaixo', PHONE, 'abaixo'], ['no celular, nascendo acima', PHONE, 'acima']];
+  try {
+    for (const [label, metrics, where] of runs) {
+      await page.send('Emulation.setDeviceMetricsOverride', metrics);
+      await page.eval('new Promise((ok) => requestAnimationFrame(() => requestAnimationFrame(() => ok(true))))');
+      problems.push(...(await arsenalFocusRun(page, label, where)));
+    }
+  } finally {
+    await page.send('Emulation.setDeviceMetricsOverride', DESKTOP);
+  }
+  return problems;
+}
+
+async function arsenalFocusRun(page, label, where) {
+  const say = (m) => `ficha, o foco do nome da peça livre ${label}: ${m}`;
   await click(page, '[data-ars-add]');
-  if ((await until(page, "!!document.querySelector('dialog.eq-catalogo[open]')")) === null) return ['ficha, o foco do nome da peça livre: o catálogo não abriu'];
+  if ((await until(page, "!!document.querySelector('dialog.eq-catalogo[open]')")) === null) return [say('o catálogo não abriu')];
   const ready = await page.eval(`(() => {
     const list = document.getElementById('eq-arsenal');
-    if (!list) return false;
+    const add = document.getElementById('eq-arsenal-add');
+    if (!list || !add) return false;
     const gap = document.createElement('div');
     gap.id = 'p2-foco-espaco';
     gap.style.height = (2 * innerHeight) + 'px';
-    list.before(gap);
-    scrollTo({ top: 0, behavior: 'instant' });
+    if (${JSON.stringify(where)} === 'abaixo') {
+      list.before(gap);
+      scrollTo({ top: 0, behavior: 'instant' });
+    } else {
+      add.after(gap);
+      scrollTo({ top: scrollY + gap.getBoundingClientRect().top + Math.round(innerHeight / 2), behavior: 'instant' });
+    }
     const w = window.__p2foco = { scrolls: 0 };
     addEventListener('scroll', () => { w.scrolls++; }, { passive: true });
     w.done = new Promise((ok) => {
@@ -3857,12 +3882,14 @@ async function checkSheetArsenalFocus(page) {
         if (!e.target.classList?.contains('eq-nome-in')) return;
         removeEventListener('focusin', on, true);
         const r0 = e.target.getBoundingClientRect();
-        const born = r0.top < 0 || r0.bottom > innerHeight;
+        const born = ${JSON.stringify(where)} === 'abaixo' ? r0.top > innerHeight : r0.bottom < 0;
         const at0 = [Math.round(r0.top), Math.round(innerHeight), Math.round(scrollY)];
         requestAnimationFrame(() => {
           const i = document.activeElement;
           const r = i.getBoundingClientRect();
-          const first = { focused: !!i.classList.contains('eq-nome-in'), inView: r.top >= 0 && r.bottom <= innerHeight };
+          const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+          const cover = !hit || i.contains(hit) ? '' : (hit.closest('.topbar, .fdeck, .fx-bar')?.className || hit.className || hit.tagName);
+          const first = { focused: !!i.classList.contains('eq-nome-in'), inView: r.top >= 0 && r.bottom <= innerHeight, cover, top: Math.round(r.top) };
           // o evento do próprio salto chega até o quadro seguinte: a conta
           // começa nele
           requestAnimationFrame(() => {
@@ -3876,14 +3903,13 @@ async function checkSheetArsenalFocus(page) {
     });
     return true;
   })()`);
-  if (!ready) return ['ficha, o foco do nome da peça livre: sem o botão de adicionar'];
+  if (!ready) return [say('sem o Arsenal ou o botão de adicionar')];
   await click(page, 'dialog.eq-catalogo .ui-dlg-op[data-v="c"]');
   const r = await page.eval("Promise.race([window.__p2foco.done, new Promise((ok) => setTimeout(() => ok(null), 5000))])");
   await page.eval("(() => { document.getElementById('p2-foco-espaco')?.remove(); return true; })()");
-  if (!r) problems.push('ficha, o foco do nome da peça livre: o nome não ganhou o foco em 5 s');
-  else {
-    if (!r.born) problems.push(`ficha, o foco do nome da peça livre: o nome nasceu à vista, e a prova não prova nada (${JSON.stringify(r)})`);
-    if (!r.focused || !r.inView || r.later || r.moved) problems.push(`ficha, o foco do nome da peça livre: no primeiro quadro, foco ${r.focused} e inteiro na janela ${r.inView}; depois dele, ${r.later} eventos de rolagem e a página andou ${r.moved} px (deve ficar parada)`);
-  }
+  if (!r) return [say('o nome não ganhou o foco em 5 s')];
+  const problems = [];
+  if (!r.born) problems.push(say(`o nome nasceu à vista, e a prova não prova nada (${JSON.stringify(r)})`));
+  if (!r.focused || !r.inView || r.cover || r.later || r.moved) problems.push(say(`no primeiro quadro, foco ${r.focused}, inteiro na janela ${r.inView} (topo em ${r.top} px), coberto por "${r.cover}"; depois dele, ${r.later} eventos de rolagem e a página andou ${r.moved} px (deve ficar parada e à vista)`));
   return problems;
 }

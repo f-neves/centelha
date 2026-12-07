@@ -10,7 +10,7 @@
     },
     {
       "arquivo": "pkg/centelha_ficha_bg.wasm",
-      "base": 426839,
+      "base": 427292,
       "teto": 436000,
       "motivo": "o WebAssembly da ficha (ADR 0006, item 4), que só a página ficha/ baixa: 426.839 B com gzip, medida do CI. Soma duas mudanças: as oito ilhas que a página não usa ficam fora do pacote (tarefa 045, PR 204; de 559.405 para 531.688 B) e o pacote compila com `opt-level = \"z\"` (tarefa 067; mais uns 20%). Teto de 436.000 B: a base mais 2%, arredondado ao milhar. O `teto.mjs` mede o tamanho, não o nível de otimização: quem mostra que o pacote saiu com `z` é a tabela de tamanho do job Site. O histórico das medidas fica no git."
     },

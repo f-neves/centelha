@@ -502,14 +502,22 @@ mod browser {
         restore_scroll(window.clone(), dialog.clone(), sx, sy, 0);
     }
 
-    /// O foco de ilha num elemento que pode estar fora da janela (tarefa
-    /// 057). O `focus()` simples deixa a rolagem para o navegador, e com o
-    /// `scroll-behavior: smooth` da folha a página anda por alguns quadros
-    /// até o elemento: um clique dado nesse meio cai noutro lugar. Aqui o foco
-    /// vem com `preventScroll` e, se o elemento não está inteiro na janela, a
-    /// página salta até ele na hora (`nearest`, `instant`). O site atual usa o
-    /// `focus()` simples (`ficha-engine.ts:2496`, o nome da peça livre).
+    /// O foco de ilha num elemento que pode estar fora da janela (tarefas
+    /// 057 e 057b). O `focus()` simples deixa a rolagem para o navegador, e
+    /// com o `scroll-behavior: smooth` da folha a página anda por alguns
+    /// quadros até o elemento: um clique dado nesse meio cai noutro lugar.
+    /// Aqui o foco vem com `preventScroll` e, se o elemento não está à vista,
+    /// a página salta até ele na hora (`instant`), com ele no meio da janela
+    /// (`center`; `start` se for mais alto que ela), longe das barras fixas
+    /// do alto e do pé. "À vista" é inteiro dentro do `visualViewport` (o
+    /// teclado virtual encolhe a janela) e não coberto: o
+    /// `elementFromPoint` no centro dele devolve ele mesmo. O site atual usa
+    /// o `focus()` simples (`ficha-engine.ts:2496`, o nome da peça livre).
     #[cfg(feature = "sheet")]
+    #[expect(
+        clippy::cast_possible_truncation,
+        reason = "coordenadas da janela, em px: cabem em f32 com folga"
+    )]
     pub(crate) fn focus_steady(el: &HtmlElement) {
         let options = web_sys::FocusOptions::new();
         options.set_prevent_scroll(true);
@@ -517,19 +525,51 @@ mod browser {
         let Some(window) = web_sys::window() else {
             return;
         };
-        let size = |v: Result<wasm_bindgen::JsValue, wasm_bindgen::JsValue>| {
-            v.ok().and_then(|v| v.as_f64()).unwrap_or(0.0)
+        let num = |v: Result<wasm_bindgen::JsValue, wasm_bindgen::JsValue>| {
+            v.ok().as_ref().and_then(wasm_bindgen::JsValue::as_f64)
         };
-        let (w, h) = (size(window.inner_width()), size(window.inner_height()));
-        let r = el.get_bounding_client_rect();
-        let inside = r.top() >= 0.0 && r.left() >= 0.0 && r.bottom() <= h && r.right() <= w;
-        if !inside {
-            let options = web_sys::ScrollIntoViewOptions::new();
-            options.set_block(web_sys::ScrollLogicalPosition::Nearest);
-            options.set_inline(web_sys::ScrollLogicalPosition::Nearest);
-            options.set_behavior(web_sys::ScrollBehavior::Instant);
-            el.scroll_into_view_with_scroll_into_view_options(&options);
+        let vv = js_sys::Reflect::get(&window, &"visualViewport".into())
+            .ok()
+            .filter(wasm_bindgen::JsValue::is_object);
+        let prop = |k: &str| {
+            vv.as_ref()
+                .and_then(|v| num(js_sys::Reflect::get(v, &k.into())))
+        };
+        let top = prop("offsetTop").unwrap_or(0.0);
+        let left = prop("offsetLeft").unwrap_or(0.0);
+        let height = prop("height")
+            .or_else(|| num(window.inner_height()))
+            .unwrap_or(0.0);
+        let width = prop("width")
+            .or_else(|| num(window.inner_width()))
+            .unwrap_or(0.0);
+        let rect = el.get_bounding_client_rect();
+        let inside = rect.top() >= top
+            && rect.left() >= left
+            && rect.bottom() <= top + height
+            && rect.right() <= left + width;
+        let uncovered = || {
+            let (cx, cy) = (
+                rect.left() + rect.width() / 2.0,
+                rect.top() + rect.height() / 2.0,
+            );
+            window
+                .document()
+                .and_then(|d| d.element_from_point(cx as f32, cy as f32))
+                .is_some_and(|hit| el.contains(Some(&hit)))
+        };
+        if inside && uncovered() {
+            return;
         }
+        let options = web_sys::ScrollIntoViewOptions::new();
+        options.set_block(if rect.height() > height {
+            web_sys::ScrollLogicalPosition::Start
+        } else {
+            web_sys::ScrollLogicalPosition::Center
+        });
+        options.set_inline(web_sys::ScrollLogicalPosition::Nearest);
+        options.set_behavior(web_sys::ScrollBehavior::Instant);
+        el.scroll_into_view_with_scroll_into_view_options(&options);
     }
 
     /// Uma devolução da rolagem, e a seguinte no próximo quadro, até a
