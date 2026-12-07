@@ -1067,14 +1067,23 @@ async function checkToc(page) {
     problems.push(late(`o "Nesta página" não abriu (antes do clique: ${JSON.stringify(fabState)})`));
   }
   const id = await page.eval("document.querySelector('#otp-panel a')?.dataset.id ?? null");
+  // A ilha do sumário segura a âncora com temporizadores de 0 a 1500 ms,
+  // marcados no evento `hashchange` (`hold_anchor`, em toc.rs), que chega
+  // depois do clique. Um ouvinte do mesmo evento, posto depois do da ilha,
+  // marca um temporizador de 1500 ms que roda depois do último dela (a ordem
+  // dos temporizadores no HTML, como na tarefa 058): `checkTables` espera
+  // ele. Marcar no clique, antes do evento, deixava o último da ilha para
+  // depois (tarefa 063: a página rolava de volta entre a subida até o
+  // cabeçalho da tabela e o clique nele).
+  await page.eval(`(() => {
+    window.__p2tocHold = decodeURIComponent(location.hash) === ${JSON.stringify(`#${id}`)}
+      ? Promise.resolve(true)
+      : new Promise((ok) => addEventListener('hashchange', () => setTimeout(() => ok(true), 1500), { once: true }));
+    return true;
+  })()`);
   if (!(await click(page, '#otp-panel a'))) {
     problems.push('sem título no "Nesta página"');
   } else {
-    // A ilha do sumário segura a âncora com temporizadores de 0 a 1500 ms
-    // depois da escolha (`hold_anchor`, em toc.rs). Um temporizador de 1500
-    // ms marcado agora roda depois do último deles (a ordem dos
-    // temporizadores no HTML, como na tarefa 058): `checkTables` espera ele.
-    await page.eval('(() => { window.__p2tocHold = new Promise((ok) => setTimeout(() => ok(true), 1500)); return true; })()');
     const went = await until(page, `!document.getElementById('otp').open && decodeURIComponent(location.hash) === ${JSON.stringify(`#${id}`)}`);
     const after = await page.eval("({ open: document.getElementById('otp').open, hash: decodeURIComponent(location.hash) })");
     if (went === null) problems.push(late(`escolher um título não levou a ele (${JSON.stringify(after)})`));
