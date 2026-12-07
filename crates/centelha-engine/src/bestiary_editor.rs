@@ -18,7 +18,7 @@
 
 use serde_json::{Map, Value, json};
 
-use crate::bestiary_card::{CardTables, bestiary_card};
+use crate::bestiary_card::{CardError, CardTables, bestiary_card};
 use crate::creature::{CreatureDerived, Defense, Soak, derive};
 use crate::sheet::value::num;
 
@@ -32,11 +32,38 @@ const MISSING_MARK: &str = "(falta)";
 /// O que o editor não consegue calcular.
 #[derive(Debug, Clone, PartialEq)]
 pub enum EditorError {
-    /// A fonte não tem a forma de uma criatura (o motivo, em texto).
-    Invalid(String),
+    /// A fonte não tem a forma de uma criatura (o erro de leitura dos dados).
+    Invalid(centelha_data::DataError),
+    /// O card da criatura não se monta.
+    Card(CardError),
     /// O ataque pedido não está na fonte.
     UnknownAttack(String),
+    /// Os valores calculados não vieram como um objeto (não acontece com as tabelas do site).
+    Derived,
 }
+
+/// A frase que a tela mostra. `UnknownAttack` é a do site atual (`src/lib/bestia-editor.ts:35`,
+/// "Ataque não encontrado na fonte"); as outras são novas: o site atual deixa o erro estourar no
+/// console, e o `JSON.parse` e o `zod` dele falam em inglês e em JSON cru.
+impl std::fmt::Display for EditorError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            EditorError::Invalid(e) => match e.path() {
+                "" | "." => write!(f, "a fonte não tem a forma de uma criatura: {}", e.reason()),
+                path => write!(
+                    f,
+                    "a fonte não tem a forma de uma criatura, em {path}: {}",
+                    e.reason()
+                ),
+            },
+            EditorError::Card(e) => e.fmt(f),
+            EditorError::UnknownAttack(_) => f.write_str("Ataque não encontrado na fonte"),
+            EditorError::Derived => f.write_str("os valores calculados não vieram como um objeto"),
+        }
+    }
+}
+
+impl std::error::Error for EditorError {}
 
 /// `faltasDoRascunho`: quais dos três textos faltam (a chave ausente; `null`
 /// conta como escrito).
@@ -155,14 +182,12 @@ pub fn derived_to_source_json(d: &CreatureDerived) -> Value {
 /// rascunho sem os três textos é calculado com marcadores no lugar.
 pub fn derived_preview(tables: &CardTables, source: &Value) -> Result<Value, EditorError> {
     let copy = draft_with_placeholders(source);
-    let creature = centelha_data::parse_creature(&copy.to_string())
-        .map_err(|e| EditorError::Invalid(e.to_string()))?;
+    let creature =
+        centelha_data::parse_creature(&copy.to_string()).map_err(EditorError::Invalid)?;
     let derived = derive(tables.creature_tables(), &creature);
-    let card = bestiary_card(tables, &copy).map_err(|e| EditorError::Invalid(format!("{e:?}")))?;
+    let card = bestiary_card(tables, &copy).map_err(EditorError::Card)?;
     let mut out = derived_to_source_json(&derived);
-    let o = out
-        .as_object_mut()
-        .ok_or_else(|| EditorError::Invalid("o derivado não é um objeto".into()))?;
+    let o = out.as_object_mut().ok_or(EditorError::Derived)?;
     o.insert("defesa".into(), card["combate"]["defesa"].clone());
     o.insert(
         "vontade".into(),
@@ -186,7 +211,7 @@ pub fn attack_roll(
     source: &Value,
     name: &str,
 ) -> Result<AttackRoll, EditorError> {
-    let card = bestiary_card(tables, source).map_err(|e| EditorError::Invalid(format!("{e:?}")))?;
+    let card = bestiary_card(tables, source).map_err(EditorError::Card)?;
     let attack = card["combate"]["ataques"]
         .as_array()
         .and_then(|l| l.iter().find(|a| a["nome"].as_str() == Some(name)))
@@ -275,5 +300,53 @@ mod tests {
     #[test]
     fn the_export_uses_two_spaces() {
         assert_eq!(to_json(&json!({"a": [1]})), "{\n  \"a\": [\n    1\n  ]\n}");
+    }
+
+    #[test]
+    fn each_error_reads_as_a_sentence() {
+        let shape = centelha_data::parse_creature("{}").unwrap_err();
+        let at = centelha_data::parse_creature(r#"{"id": 3}"#).unwrap_err();
+        let cases: [(EditorError, &str); 6] = [
+            (
+                EditorError::UnknownAttack("Garra".into()),
+                "Ataque não encontrado na fonte",
+            ),
+            (
+                EditorError::Derived,
+                "os valores calculados não vieram como um objeto",
+            ),
+            (
+                EditorError::Card(CardError::NoMovement("lobo".into())),
+                "lobo: deslocamento ausente",
+            ),
+            (
+                EditorError::Card(CardError::MissingReference(
+                    "Mordida: Técnica x não está no catálogo".into(),
+                )),
+                "Mordida: Técnica x não está no catálogo",
+            ),
+            (
+                EditorError::Card(CardError::Tables("armas.json não é uma lista".into())),
+                "os catálogos do editor estão errados (armas.json não é uma lista)",
+            ),
+            (
+                EditorError::Card(CardError::Creature("lobo: faltou x".into())),
+                "a fonte não tem a forma de uma criatura (lobo: faltou x)",
+            ),
+        ];
+        for (e, want) in cases {
+            assert_eq!(e.to_string(), want);
+            assert!(!e.to_string().contains("Card("), "{e:?}");
+        }
+        assert!(
+            EditorError::Invalid(shape)
+                .to_string()
+                .starts_with("a fonte não tem a forma de uma criatura: ")
+        );
+        let text = EditorError::Invalid(at).to_string();
+        assert!(
+            text.starts_with("a fonte não tem a forma de uma criatura, em "),
+            "{text}"
+        );
     }
 }
