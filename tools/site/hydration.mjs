@@ -3234,7 +3234,8 @@ async function checkBestiaryViewer(page, part) {
       await page.eval(frames);
       // as três formas: deitada (aboleth), em pé (medusa) e quadrada (corvo)
       for (const id of ['aboleth', 'medusa', 'corvo']) {
-        if ((await bestiaryClickAt(page, `#${id} .arte img`)) !== true) { say(`o visor em ${m.width} px: o clique na arte de ${id} não caiu nela`); continue; }
+        const hit = await bestiaryClickAt(page, `#${id} .arte img`);
+        if (hit !== true) { say(`o visor em ${m.width} px: o clique na arte de ${id} não caiu nela (${hit})`); continue; }
         const f = (await page.eval(BESTIARY_READ_VIEWER(id))).frame;
         if (!f || !f.inFrame || !f.inWindow || !f.ratio || f.fit !== 'contain') say(`o visor em ${m.width} px, ${id}: a imagem não cabe inteira (${JSON.stringify(f)})`);
         await bestiaryPress(page, 'Escape', 'Escape', 27);

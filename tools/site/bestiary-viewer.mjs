@@ -118,12 +118,14 @@ export async function clickAt(page, selector) {
   // O site atual às vezes anda entre a medida e o clique (as fichas com
   // `content-visibility` ganham a altura de verdade ao entrar na tela): o
   // clique cai noutro lugar. Aí fecha o que ele tenha aberto (Esc) e tenta de
-  // novo, até três vezes; o resultado é o da última.
+  // novo, até três vezes; o resultado é o da última. Coberto também tenta de
+  // novo, sem o Esc: o que cobre pode estar só de passagem (a página se
+  // rearruma depois de a janela mudar de tamanho).
   let r;
   for (let i = 0; i < 3; i++) {
     r = await clickOnce(page, selector);
-    if (r === true || r === false || r.startsWith('coberto')) return r;
-    await press(page, 'Escape', 'Escape', 27);
+    if (r === true || r === false) return r;
+    if (!r.startsWith('coberto')) await press(page, 'Escape', 'Escape', 27);
   }
   return r;
 }
