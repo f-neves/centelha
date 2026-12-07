@@ -79,7 +79,9 @@ export const READ_PAGE = `(async (rel, base) => {
       if (n.nodeType !== 1 || SKIP.has(n.tagName.toUpperCase()) || hidden(n)) return;
       if (n.tagName === 'BR') { t += ' '; return; }
       const start = t.length;
+      t += '\u0001';
       n.childNodes.forEach(walk);
+      t += '\u0001';
       // a marca do glossário (a.ref) o site atual põe no navegador e o Rust escreve no HTML: não é link do texto
       if (n.tagName === 'A' && n.getAttribute('href') != null && !n.matches('a.ref[data-ref]')) links.push([norm(t.slice(start)), path(n.getAttribute('href'))]);
     };
