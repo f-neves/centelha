@@ -35,7 +35,7 @@ use super::view::{Lightbox, by_id, focus_now, is_target, listen};
 pub(super) const MAX_IN_CAROUSEL: usize = 8;
 
 /// O arrasto mínimo, em px, que troca a imagem.
-const SWIPE_PX: f64 = 40.0;
+const SWIPE_PX: f64 = 38.0; // MUTAÇÃO 056 (toque)
 
 /// Por quanto tempo, depois de um arrasto, o clique na imagem não abre o visor.
 const CLICK_AFTER_SWIPE_MS: f64 = 400.0;
@@ -275,7 +275,7 @@ impl Gallery {
             .borrow()
             .data
             .as_ref()
-            .map_or(0, |d| d.items.len());
+            .map_or(0, |d| d.items.len().min(MAX_IN_CAROUSEL)); // MUTAÇÃO 056 (todas)
         for k in 0..len {
             let Some((src, mini, caption)) = self.item(k) else {
                 continue;
@@ -400,7 +400,7 @@ impl Gallery {
             }
             let forward = match k.key().as_str() {
                 "ArrowLeft" => false,
-                "ArrowRight" => true,
+                "ArrowRight" => return, // MUTAÇÃO 056 (carrossel)
                 _ => return,
             };
             ev.prevent_default();
