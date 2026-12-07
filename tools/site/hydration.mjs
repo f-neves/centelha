@@ -361,7 +361,9 @@ async function openWithIslands(contextId, ctx, url) {
   } catch (e) {
     ctx.problems.push(`as ilhas não hidrataram: ${e.message}`);
   }
-  return { page, hydrateMs: Date.now() - started };
+  const hydrateMs = Date.now() - started;
+  await sheetDrawn(page).catch((e) => ctx.problems.push(e.message));
+  return { page, hydrateMs };
 }
 
 /**
@@ -993,10 +995,25 @@ async function reloadAndWait(page) {
   const ready = "!window.__old && document.readyState === 'complete' && document.documentElement.dataset.islands === 'hydrated'";
   for (let i = 0; i < 300; i++) {
     // No meio da troca de documento, a avaliação pode falhar: tenta de novo.
-    if (await page.eval(ready).catch(() => false)) return;
+    if (await page.eval(ready).catch(() => false)) return sheetDrawn(page);
     await new Promise((ok) => setTimeout(ok, 100));
   }
   throw new Error('a página recarregada não hidratou em 30 s');
+}
+
+/**
+ * Na ficha, espera a própria ficha desenhar: a marca das ilhas vem do seletor
+ * de tema, e a ficha desenha depois dela (medido: 70 a 330 ms depois, nos
+ * dois builds, e o desenho desloca a página). O sinal é o seletor de raça,
+ * que só a ficha preenche. Fora da ficha, não espera nada.
+ */
+async function sheetDrawn(page) {
+  if (!(await page.eval("!!document.getElementById('ficha-regras')").catch(() => false))) return;
+  try {
+    await page.waitFor("document.querySelectorAll('#raca-sel option').length > 0", 10000);
+  } catch {
+    throw new Error('a ficha não desenhou em 10 s depois da marca das ilhas');
+  }
 }
 
 /** Espera a página ficar 400 ms sem evento de rolagem (até 3 s). */
@@ -1005,6 +1022,12 @@ async function settleScroll(page) {
   // depois, com a máquina ocupada): o relógio começa quando o ouvinte entra,
   // para "nenhuma rolagem ainda" não contar como "400 ms sem rolar".
   await page.eval("(() => { if (!window.__scrolls) { window.__scrolls = { n: 0, at: performance.now() }; addEventListener('scroll', () => { window.__scrolls.n++; window.__scrolls.at = performance.now(); }, true); } return true; })()");
+  // Da segunda vez em diante o relógio já vem da rolagem anterior, e a do
+  // scrollIntoView de agora ainda não chegou (ela sai no próximo quadro): sem
+  // esperar o quadro, a conta dava "400 ms sem rolar" na hora, o hover vinha
+  // antes da rolagem e a rolagem fechava o cartão logo depois de abrir. Dois
+  // quadros entregam a rolagem pendente (até 3 s, se o quadro demorar).
+  await page.eval('new Promise((ok) => { const t = setTimeout(() => ok(false), 3000); requestAnimationFrame(() => requestAnimationFrame(() => { clearTimeout(t); ok(true); })); })');
   for (let i = 0; i < 30; i++) {
     const quiet = await page.eval("performance.now() - (window.__scrolls.at ?? 0) > 400");
     if (quiet) return;
@@ -1658,6 +1681,7 @@ async function checkSheetBackgrounds(page, read) {
     if (await page.eval("!window.__old && document.readyState === 'complete' && document.documentElement.dataset.islands === 'hydrated'").catch(() => false)) break;
     await sleep(100);
   }
+  await sheetDrawn(page);
   await page.waitFor("document.querySelectorAll('#antecedentes .dots[data-kind=\"anten\"]').length > 0", 10000).catch(() => {});
   const bad = await page.eval("[document.querySelectorAll('#antecedentes [onmouseover], #antecedentes [data-pwn], #antecedentes i').length, document.querySelectorAll('#antecedentes .dots[data-kind=\"anten\"]').length]");
   const evilKey = `${id}~${evil}`;
