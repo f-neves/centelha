@@ -47,6 +47,40 @@ import { READ_MODAL as TRAIT_READ_MODAL, PREPARE as TRAIT_PREPARE, clickName as 
 // da página só se ela reprovar, junto com o problema que causaram.
 const clickNotes = new WeakMap();
 
+// Diagnóstico da tarefa 058 (o vigia, até o P2_WATCH_READ): tirar junto com o diagnóstico da tarefa 056, quando o caso do clique perdido nas Técnicas fechar ou ficar 2 semanas sem repetir: se nenhuma falha da P2 anotada no registro se repetir até 20/12/2026, sai o PR que tira os dois.
+// As chamadas que rolam a página ou dão foco, em toda página da prova
+// (`openWithIslands`), com a hora, o alvo e o começo da pilha (`<anonymous>`
+// é a própria prova). Só anota e chama a original.
+const P2_DESC = "(e) => !e ? '-' : e === document ? 'document' : e.nodeType === 1 ? e.tagName + (e.id ? '#' + e.id : '') + (typeof e.className === 'string' && e.className ? '.' + e.className.trim().split(/\\s+/)[0] : '') : '#'";
+const P2_SCROLL_CALLS = `window.__p2calls = []; (() => {
+  const d = ${P2_DESC};
+  const log = (name, el) => { const s = (new Error().stack || '').split('\\n').slice(3, 5).map((l) => l.trim().replace(/^at /, '').slice(0, 90)).join(' < '); window.__p2calls.push([Math.round(performance.now()), name, d(el), s]); if (window.__p2calls.length > 60) window.__p2calls.shift(); };
+  const wrap = (obj, key, name) => { const f = obj && obj[key]; if (typeof f !== 'function') return; obj[key] = function (...a) { log(name, this === window ? null : this); return f.apply(this, a); }; };
+  for (const k of ['scrollIntoView', 'scrollTo', 'scrollBy', 'scroll']) wrap(Element.prototype, k, 'el.' + k);
+  for (const k of ['scrollTo', 'scrollBy', 'scroll']) wrap(window, k, k);
+  wrap(HTMLElement.prototype, 'focus', 'focus');
+  wrap(window.HTMLDialogElement && HTMLDialogElement.prototype, 'showModal', 'dialog.showModal');
+  wrap(window.HTMLDialogElement && HTMLDialogElement.prototype, 'close', 'dialog.close');
+  const st = Object.getOwnPropertyDescriptor(Element.prototype, 'scrollTop');
+  if (st && st.set) Object.defineProperty(Element.prototype, 'scrollTop', { ...st, set(v) { log('scrollTop=' + Math.round(v), this); st.set.call(this, v); } });
+})();`;
+// Em volta de cada clique (`click`): cada evento de rolagem (hora, scrollY,
+// o elemento com foco) e cada bloco de `main` que mudou de altura (hora,
+// alvo, altura antes e depois, topo na página).
+const P2_WATCH_START = `(() => { window.__p2watchOff?.(); const d = ${P2_DESC}; const t0 = performance.now();
+  const w = window.__p2watch = { t0: Math.round(t0), rolagens: [], alturas: [] };
+  const on = () => { if (w.rolagens.length < 40) w.rolagens.push([Math.round(performance.now() - t0), Math.round(scrollY), d(document.activeElement)]); };
+  addEventListener('scroll', on, true);
+  const seen = new WeakMap();
+  const ro = new ResizeObserver((es) => { for (const e of es) { const h = Math.round(e.borderBoxSize?.[0]?.blockSize ?? e.contentRect.height); const old = seen.get(e.target); seen.set(e.target, h); if (old !== undefined && old !== h && w.alturas.length < 40) w.alturas.push([Math.round(performance.now() - t0), d(e.target), old + '>' + h, Math.round(e.target.getBoundingClientRect().top + scrollY)]); } });
+  for (const el of document.querySelectorAll('main section, main details, main div, main h2, main h3, main ul, main table')) ro.observe(el);
+  window.__p2watchOff = () => { removeEventListener('scroll', on, true); ro.disconnect(); window.__p2watchOff = null; };
+  return true; })()`;
+// O que o vigia juntou desde o começo do clique, com as chamadas do
+// `P2_SCROLL_CALLS` na mesma régua de tempo; desliga o vigia.
+const P2_WATCH_READ = `(() => { const w = window.__p2watch; window.__p2watchOff?.(); if (!w) return null;
+  return { aperto: w.aperto ?? null, rolagens: w.rolagens, alturas: w.alturas, chamadas: (window.__p2calls || []).filter((c) => c[0] >= w.t0).map((c) => [c[0] - w.t0, c[1], c[2], c[3]]) }; })()`;
+
 const dist = resolve(process.argv[2] ?? 'dist');
 const base = detectBase(dist);
 // `PAGES` (caminhos separados por vírgula) limita a prova a essas páginas.
@@ -116,7 +150,16 @@ const SHEET_REFS = [
 const SHEET_REF_ROOTS = '#fvitais, #xpBreak, #attrs, #power, #skills, #secondary, #forca-arremesso';
 // (a `404.html` é arquivo, não pasta com `index.html`)
 const isSheet = (rel) => readFileSync(rel.endsWith('.html') ? join(dist, rel) : join(dist, rel, 'index.html'), 'utf8').includes('id="ficha-regras"');
-const entries = allPages.flatMap((rel) => (isSheet(rel) ? SHEET_PARTS.map((_, part) => ({ rel, part })) : [{ rel, part: null }]));
+// `SHEET_PART` (números de 1 a 4, separados por vírgula) roda só essas partes
+// da ficha, e `SHEET_REPEAT=n` repete cada uma n vezes: para medir uma
+// oscilação (o job "Repetir a ficha" do CI, por "Run workflow").
+const sheetOnly = process.env.SHEET_PART ? process.env.SHEET_PART.split(',').map((n) => Number(n) - 1) : SHEET_PARTS.map((_, i) => i);
+if (sheetOnly.some((p) => !SHEET_PARTS[p])) {
+  console.error(`SHEET_PART inválido: ${process.env.SHEET_PART} (use de 1 a ${SHEET_PARTS.length})`);
+  process.exit(2);
+}
+const sheetRepeat = Math.max(1, Number.parseInt(process.env.SHEET_REPEAT ?? '1', 10) || 1);
+const entries = allPages.flatMap((rel) => (isSheet(rel) ? sheetOnly.flatMap((part) => Array.from({ length: sheetRepeat }, () => ({ rel, part }))) : [{ rel, part: null }]));
 const pages = entries.filter((_, i) => i % shard[1] === shard[0] - 1);
 const THEMES = ['classico', 'escuro', 'legivel'];
 // O texto inteiro do conteúdo, visível ou não.
@@ -359,6 +402,11 @@ async function openWithIslands(contextId, ctx, url) {
   await page.send('Page.addScriptToEvaluateOnNewDocument', {
     source: "window.__p2shifts = []; try { new PerformanceObserver((l) => { for (const e of l.getEntries()) { window.__p2shifts.push([Math.round(e.startTime), +e.value.toFixed(3), e.hadRecentInput, (e.sources || []).slice(0, 2).map((s) => (s.node && s.node.nodeType === 1 ? s.node.tagName + '.' + (typeof s.node.className === 'string' ? s.node.className.split(' ')[0] : '') : '#') + ' ' + Math.round(s.previousRect.y) + '>' + Math.round(s.currentRect.y))]); if (window.__p2shifts.length > 6) window.__p2shifts.shift(); } }).observe({ type: 'layout-shift', buffered: true }); } catch {}",
   });
+  // Diagnóstico da tarefa 058: tirar junto com o diagnóstico da tarefa 056, quando o caso do clique perdido nas Técnicas fechar ou ficar 2 semanas sem repetir: se nenhuma falha da P2 anotada no registro se repetir até 20/12/2026, sai o PR que tira os dois.
+  // Quem rola a página: as chamadas que rolam ou dão foco (da página ou da
+  // prova), com a hora, o alvo e o começo da pilha; entram no rastro do
+  // clique que não chegou.
+  await page.send('Page.addScriptToEvaluateOnNewDocument', { source: P2_SCROLL_CALLS });
   await page.send('Emulation.setDeviceMetricsOverride', DESKTOP);
   await page.goto(url);
   const started = Date.now();
@@ -532,6 +580,7 @@ async function stableCenter(page, selector) {
 
 /** Clica no meio do elemento, como um dedo (sem `element.click()`). */
 async function click(page, selector) {
+  await page.eval(P2_WATCH_START).catch(() => {});
   let rect = await stableCenter(page, selector);
   if (!rect) return false;
   // A rolagem do scrollIntoView passa o ponteiro parado por cima de outra
@@ -556,6 +605,7 @@ async function click(page, selector) {
     for (const k of ['pointerdown', 'mousedown', 'mouseup', 'click']) addEventListener(k, f, true);
     window.__p2clickOff = () => { for (const k of ['pointerdown', 'mousedown', 'mouseup', 'click']) removeEventListener(k, f, true); };
     window.__p2clickT0 = Math.round(t0);
+    if (window.__p2watch) window.__p2watch.aperto = Math.round(t0 - window.__p2watch.t0);
     const el = document.querySelector(sel); const b = el && el.getBoundingClientRect();
     window.__p2clickAntes = { scrollY: Math.round(scrollY), alvo: b ? [Math.round(b.x + b.width / 2), Math.round(b.y + b.height / 2)] : null };
     return true; })()`).catch(() => {});
@@ -564,6 +614,9 @@ async function click(page, selector) {
   }
   const trace = await page.eval(`(() => { window.__p2clickOff?.(); const el = document.querySelector(${JSON.stringify(selector)}); const b = el && el.getBoundingClientRect();
     return { eventos: window.__p2click ?? null, antes: window.__p2clickAntes, depois: { scrollY: Math.round(scrollY), alvo: b ? [Math.round(b.x + b.width / 2), Math.round(b.y + b.height / 2)] : null }, t0: window.__p2clickT0, deslocamentos: window.__p2shifts ?? null }; })()`).catch(() => null);
+  const watch = await page.eval(P2_WATCH_READ).catch(() => null);
+  if (trace) trace.vigia = watch;
+  if (process.env.P2_CLICK_LOG && trace) console.log(`clique em ${selector}: scrollY ${trace.antes?.scrollY} -> ${trace.depois?.scrollY}, ${JSON.stringify(watch)}`);
   const landed = trace?.eventos && trace.eventos.some((e) => e[1] === 'click' && e[2]);
   if (!landed) {
     const notes = clickNotes.get(page) ?? [];
@@ -2759,6 +2812,23 @@ async function checkBestiaryArt(page) {
 // nome da Secundária livre não abre nada, com o mouse. Nos 12 pelo nome o
 // clique é de DOM; o Nomeado ganha um nome digitado antes, e o modal tem de
 // mostrar o do catálogo.
+// Ao abrir o diálogo das marcas, a página guarda a rolagem e a devolve logo
+// depois e de novo em temporizadores de 0, 16 e 50 ms (`open_item`, em
+// `crates/centelha-web/src/cards.rs`), para o foco do diálogo não rolar a
+// página. A prova fecha o diálogo na hora e rola até o próximo alvo; com a
+// máquina ocupada, esses temporizadores saíam centenas de ms depois, já no
+// clique seguinte, e um deles caiu entre o apertar e o soltar (a página voltou
+// 26 px e o clique se perdeu: tarefa 058). Um temporizador de 50 ms marcado
+// depois de o diálogo abrir só roda depois dos da página com espera igual ou
+// menor (a ordem dos temporizadores na especificação do HTML): esperar por ele
+// é esperar a última devolução, e não um tempo. Antes dele, quatro quadros
+// (requestAnimationFrame): a devolução pode passar a ser por quadro, com
+// preventScroll, como no site atual, e a espera cobre as duas formas. Se o
+// quadro não vier em 3 s (aba parada), segue para o temporizador.
+function refModalRestored(page) {
+  return page.eval("new Promise((ok) => { let n = 0; const go = () => setTimeout(() => ok(true), 50); const t = setTimeout(go, 3000); const f = () => { if (++n === 4) { clearTimeout(t); go(); } else requestAnimationFrame(f); }; requestAnimationFrame(f); })").catch(() => false);
+}
+
 async function checkSheetTraitModal(page) {
   const problems = [];
   const ref = JSON.parse(readFileSync(new URL('./sheet-trait-modal.json', import.meta.url), 'utf8'));
@@ -2786,6 +2856,7 @@ async function checkSheetTraitModal(page) {
   for (const t of ref.traits) {
     if (!(await page.eval(traitClickName(t)))) { problems.push(`ficha, o modal do traço: sem a linha de ${t.label}`); continue; }
     await page.waitFor(isOpen, 3000).catch(() => {});
+    await refModalRestored(page);
     same(await page.eval(TRAIT_READ_MODAL), t.modal, t.label);
     await page.eval(close);
   }
@@ -2797,6 +2868,7 @@ async function checkSheetTraitModal(page) {
     await page.eval(`(() => { document.querySelector(${JSON.stringify(mark)}).closest('.trow').querySelector('.nm a.ref')?.setAttribute('data-p2-mark', ''); return true; })()`);
     if (!(await click(page, '[data-p2-mark]'))) { problems.push(`ficha, o modal do traço de ${label}: sem a marca no nome`); continue; }
     await page.waitFor(isOpen, 3000).catch(() => {});
+    await refModalRestored(page);
     same(await page.eval(TRAIT_READ_MODAL), ref.traits.find((t) => t.label === label).modal, `${label}, pela marca`);
     if ((await page.eval('location.href')) !== href) problems.push(`ficha, a marca de ${label} saiu da página`);
     await page.eval(`(() => { document.querySelector('[data-p2-mark]')?.removeAttribute('data-p2-mark'); return true; })()`);

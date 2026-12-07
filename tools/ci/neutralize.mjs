@@ -74,8 +74,17 @@ try {
 } catch (e) {
   problems.push(`cards, card normal: lançou (${e.message})`);
 }
+// 4. O nome numa chave do objeto: erro com o card e a chave, sem o nome.
+try {
+  neutralizeCards([{ id: 'corvo', extra: { [`nota do ${A}`]: 'x' } }]);
+  problems.push('cards, chave: não lançou o erro');
+} catch (e) {
+  const want = 'card corvo, chave extra.nota do {A}: nome de papel numa chave';
+  if (ROLE_NAMES.some((n) => e.message.toLowerCase().includes(n.toLowerCase()))) problems.push('cards, chave: o nome aparece na mensagem do erro');
+  else if (!e.message.startsWith(want)) problems.push(`cards, chave: mensagem "${e.message}", esperava começar por "${want}"`);
+}
 if (problems.length) {
   for (const p of problems) console.error(`FALHA ${p}`);
   process.exit(1);
 }
-console.log(`neutralize: ${cases} casos, o mesmo resultado do notes.rs; a troca nos cards: 3 conferências`);
+console.log(`neutralize: ${cases} casos, o mesmo resultado do notes.rs; a troca nos cards: 4 conferências`);
