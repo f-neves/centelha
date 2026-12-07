@@ -1037,7 +1037,7 @@ pub fn BestiaryPage(data: Bestiary) -> impl IntoView {
         .collect_view();
     view! {
         <h1>"Bestiário & NPCs"</h1>
-        {top::intro_view(&data.base, data.top.weak, data.top.total)}
+        {top::guide_link_view(&data.base)}
         {top::filters_view(data.top.options.clone())}
         <div class="besta-list" data-abertas=OPEN_CARDS>
             {open}
