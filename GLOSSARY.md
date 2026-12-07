@@ -772,3 +772,11 @@ Nomes de classe e atributo do site atual que ficam por paridade: `eq-img`, `eq-f
 | arte do card | `Art`, `webp_size` | linha do `dl.besta-stats` | `Stat`, `Piece` |
 | cards abertos na página | `OPEN_CARDS` | card adiado (em `<template>`) | `besta-adiada` |
 | conferência do topo contra o site atual (P2) | `checkBestiaryTop`, `READ_TOP` | conferência da arte (P2) | `checkBestiaryArt` |
+
+## Bestiário, fatia 2 (acréscimo de 07/12, tarefa 048 do Frontend)
+
+| Português | Inglês | Português | Inglês |
+|---|---|---|---|
+| resto do card fechado | `CardRest` | linha de elemento (Fraqueza, Resiste, Imune) | `ElementLine` |
+| ataque do card | `Attack` | traços (Vontade, Aparência, Virtudes) | `Traits` |
+| troca do nome de papel na referência | `neutralize` | impressão do texto do painel | `panelPrint` |
