@@ -3815,8 +3815,8 @@ function firstDiff(a, b) {
 // Arsenal, a ilha dá foco ao nome; o `focus()` simples deixava a rolagem para
 // o navegador, e com o `scroll-behavior: smooth` a página andava por alguns
 // quadros, e o clique seguinte perdia o alvo (a P2 da ficha caiu assim no
-// Arsenal; tarefas 064 e 065 da Infra). Com a página rolada até o "Adicionar
-// item" no alto da janela, a peça nova nasce acima dela, fora da janela:
+// Arsenal; tarefas 064 e 065 da Infra). Com a página no topo e um espaço de
+// duas janelas posto antes do Arsenal, a peça nova nasce abaixo da janela:
 // - o nome fica com o foco e, já no primeiro quadro depois do foco, inteiro
 //   na janela;
 // - depois desse quadro, nenhum evento de rolagem e a página parada (600 ms).
@@ -3825,9 +3825,13 @@ async function checkSheetArsenalFocus(page) {
   await click(page, '[data-ars-add]');
   if ((await until(page, "!!document.querySelector('dialog.eq-catalogo[open]')")) === null) return ['ficha, o foco do nome da peça livre: o catálogo não abriu'];
   const ready = await page.eval(`(() => {
-    const b = document.querySelector('[data-ars-add]');
-    if (!b) return false;
-    scrollTo({ top: scrollY + b.getBoundingClientRect().top - 8, behavior: 'instant' });
+    const list = document.getElementById('eq-arsenal');
+    if (!list) return false;
+    const gap = document.createElement('div');
+    gap.id = 'p2-foco-espaco';
+    gap.style.height = (2 * innerHeight) + 'px';
+    list.before(gap);
+    scrollTo({ top: 0, behavior: 'instant' });
     const w = window.__p2foco = { scrolls: 0 };
     addEventListener('scroll', () => { w.scrolls++; }, { passive: true });
     w.done = new Promise((ok) => {
@@ -3836,12 +3840,13 @@ async function checkSheetArsenalFocus(page) {
         removeEventListener('focusin', on, true);
         const r0 = e.target.getBoundingClientRect();
         const born = r0.top < 0 || r0.bottom > innerHeight;
+        const at0 = [Math.round(r0.top), Math.round(innerHeight), Math.round(scrollY)];
         requestAnimationFrame(() => {
           const i = document.activeElement;
           const r = i.getBoundingClientRect();
           const at = w.scrolls;
           const y = scrollY;
-          setTimeout(() => ok({ born, focused: !!i.classList.contains('eq-nome-in'), inView: r.top >= 0 && r.bottom <= innerHeight, later: w.scrolls - at, moved: Math.round(scrollY - y) }), 600);
+          setTimeout(() => ok({ born, at0, focused: !!i.classList.contains('eq-nome-in'), inView: r.top >= 0 && r.bottom <= innerHeight, later: w.scrolls - at, moved: Math.round(scrollY - y) }), 600);
         });
       };
       addEventListener('focusin', on, true);
@@ -3851,6 +3856,7 @@ async function checkSheetArsenalFocus(page) {
   if (!ready) return ['ficha, o foco do nome da peça livre: sem o botão de adicionar'];
   await click(page, 'dialog.eq-catalogo .ui-dlg-op[data-v="c"]');
   const r = await page.eval("Promise.race([window.__p2foco.done, new Promise((ok) => setTimeout(() => ok(null), 5000))])");
+  await page.eval("(() => { document.getElementById('p2-foco-espaco')?.remove(); return true; })()");
   if (!r) problems.push('ficha, o foco do nome da peça livre: o nome não ganhou o foco em 5 s');
   else {
     if (!r.born) problems.push(`ficha, o foco do nome da peça livre: o nome nasceu à vista, e a prova não prova nada (${JSON.stringify(r)})`);
