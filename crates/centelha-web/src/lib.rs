@@ -28,9 +28,11 @@
 pub mod art_filter;
 #[cfg(not(any(feature = "sheet", feature = "bestiary")))]
 pub mod back_to_top;
-// Cada pacote é um só dos três cortes: a ficha (`sheet`), o bestiário (`bestiary`) ou o editor do
+// Cada pacote é um só dos três cortes (o `xtask` tem um teste que confere os três pares): a ficha (`sheet`), o bestiário (`bestiary`) ou o editor do
 // bestiário (`bestiary-editor`). Combinar dois deixaria as ilhas cortadas de um e o motor do outro no
 // mesmo WebAssembly, que nenhuma página carrega: a compilação recusa.
+#[cfg(all(feature = "sheet", feature = "bestiary"))]
+compile_error!("as features `sheet` e `bestiary` não se combinam: cada uma é um pacote próprio");
 #[cfg(all(feature = "bestiary-editor", feature = "sheet"))]
 compile_error!(
     "as features `bestiary-editor` e `sheet` não se combinam: cada uma é um pacote próprio"
