@@ -34,7 +34,7 @@ on:
         type: boolean
         default: false
       ficha_parte:
-        description: "Repetir só estas partes da ficha na P2 (de 1 a 4, separadas por vírgula; vazio não repete)"
+        description: "Repetir só estas partes da ficha na P2 (de 1 a 5, separadas por vírgula; vazio não repete)"
         type: string
         default: ""
       paginas:
