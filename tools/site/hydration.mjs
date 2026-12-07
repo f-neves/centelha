@@ -1001,34 +1001,29 @@ async function checkToc(page) {
   const problems = [];
   const has = await page.eval("!!document.getElementById('otp')");
   if (!has) return problems;
-  await page.eval("window.scrollTo({ top: 0, behavior: 'instant' })");
-  // Uma rolagem que ainda estava andando (o foco devolvido ao termo pelo
-  // diálogo, no passo anterior) desceria a página de novo e esconderia o
-  // botão: espera a página parar de rolar.
-  await settleScroll(page);
-  // Ao descer a página o botão some (otp-hidden, sem receber clique); no alto
-  // ele volta quando a ilha trata a rolagem, o que pode demorar numa máquina
-  // lenta. Espera ele voltar antes de clicar.
-  try {
-    await page.waitFor("!document.getElementById('otp-fab').classList.contains('otp-hidden')", 5000);
-  } catch { /* segue; a conferência abaixo diz o que houve */ }
-  // O ponteiro sai de cima do texto (o passo anterior o deixou sobre um termo).
+  // O ponteiro sai de cima do texto (o passo anterior o deixou sobre um termo),
+  // e o cartão do termo fecha (até 3 s; se não fechar, o estado abaixo mostra).
   await page.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 2, y: 2 });
-  // O cartão do termo fecha quando o ponteiro sai: espera ele sumir (até 3 s;
-  // se não sumir, o estado antes do clique, abaixo, mostra).
   await until(page, "!document.querySelector('.ref-pop')");
-  await settleScroll(page);
-  // Tirar o `otp-hidden` devolve o botão com uma transição (ele sobe de baixo
-  // da tela). Com a máquina ocupada (várias abas ao mesmo tempo no CI), a
-  // transição pode não ter andado ainda: espera o botão à mostra e recebendo
-  // o clique no meio dele (até 5 s), como o botão do menu em `checkShell`.
-  try {
-    await page.waitFor(`(() => {
-      const f = document.getElementById('otp-fab');
-      const r = f.getBoundingClientRect();
-      return document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)?.closest('#otp-fab') === f;
-    })()`, 5000);
-  } catch { /* segue; a conferência abaixo diz o que houve */ }
+  // No alto, o botão volta (a ilha tira o `otp-hidden` no evento de rolagem) e
+  // sobe de baixo da tela com uma transição. A página fechou um diálogo no
+  // passo anterior, e a rolagem que ela devolve pode chegar depois da subida e
+  // descer a página de novo, escondendo o botão: sobe, espera parar, e se não
+  // ficou no alto sobe de novo (até 3 vezes); então espera o botão à mostra e
+  // recebendo o clique no meio dele (até 5 s).
+  const fabReady = `(() => {
+    const f = document.getElementById('otp-fab');
+    if (f.classList.contains('otp-hidden')) return false;
+    const r = f.getBoundingClientRect();
+    return document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)?.closest('#otp-fab') === f;
+  })()`;
+  let fabAt = null;
+  for (let k = 0; k < 3 && fabAt === null; k++) {
+    await page.eval("window.scrollTo({ top: 0, behavior: 'instant' })");
+    await settleScroll(page);
+    if (!(await page.eval('scrollY === 0'))) continue;
+    fabAt = await until(page, fabReady, 5000);
+  }
   const fabState = await page.eval(`(() => {
     const f = document.getElementById('otp-fab');
     const r = f.getBoundingClientRect();
@@ -1038,6 +1033,10 @@ async function checkToc(page) {
       rect: [r.x, r.y, r.width, r.height].map(Math.round), tela: [innerWidth, innerHeight], foco: document.hasFocus(), visivel: document.visibilityState,
     };
   })()`);
+  if (fabAt === null) {
+    problems.push(late(`o botão do "Nesta página" não ficou à mostra no alto da página (${JSON.stringify(fabState)})`, 5000));
+    return problems;
+  }
   if (!(await click(page, '#otp-fab'))) return ['sem o botão do "Nesta página"'];
   if ((await until(page, "document.getElementById('otp').open")) === null) {
     problems.push(late(`o "Nesta página" não abriu (antes do clique: ${JSON.stringify(fabState)})`));
