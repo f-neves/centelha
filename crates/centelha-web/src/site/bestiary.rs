@@ -41,6 +41,8 @@ use leptos::serde_json::Value;
 use super::SiteError;
 use super::pages::Spark;
 
+pub mod foot;
+
 /// Quantas criaturas vão abertas na página; as outras, em `<template>`.
 pub const OPEN_CARDS: usize = 40;
 
@@ -105,6 +107,8 @@ pub struct CardTop {
     pub worn: Option<String>,
     /// O resto do card fechado (fatia 2).
     pub rest: CardRest,
+    /// O seletor de Forma, as outras formas, o rodapé e os cartões (fatia 3).
+    pub foot: foot::CardFoot,
 }
 
 /// Uma linha de elemento (Fraqueza, Resiste, Imune): o rótulo, o `title`, a
@@ -252,6 +256,17 @@ fn sources(content_dir: &Path) -> Result<Vec<Value>, SiteError> {
 
 /// Lê as fontes, monta os cards pelo motor e prepara o topo de cada um.
 pub fn load(content_dir: &Path, base: &str) -> Result<Bestiary, SiteError> {
+    let techniques = centelha_data::load_techniques(content_dir)?;
+    let arts = centelha_data::load_arts(content_dir)?;
+    let names = foot::Names::new(
+        &techniques,
+        &arts,
+        &[
+            raw(content_dir, "habilidades.json")?,
+            raw(content_dir, "habilidades-secundarias.json")?,
+        ],
+        base,
+    );
     let creature = Tables::new(
         centelha_data::load_rules(content_dir)?,
         centelha_data::load_weapons(content_dir)?,
@@ -263,8 +278,8 @@ pub fn load(content_dir: &Path, base: &str) -> Result<Bestiary, SiteError> {
         raw(content_dir, "armas.json")?,
         raw(content_dir, "regras.json")?,
         &raw(content_dir, "habilidades.json")?,
-        &centelha_data::load_techniques(content_dir)?,
-        &centelha_data::load_arts(content_dir)?,
+        &techniques,
+        &arts,
     )
     .map_err(|e| SiteError::Bestiary(format!("{e:?}")))?;
     let mut cards = Vec::new();
@@ -285,7 +300,7 @@ pub fn load(content_dir: &Path, base: &str) -> Result<Bestiary, SiteError> {
     let public = content_dir.join("public");
     let cards = cards
         .iter()
-        .map(|c| card_top(c, &tables, &images, &public, base))
+        .map(|c| card_top(c, &tables, &names, &images, &public, base))
         .collect::<Result<Vec<_>, _>>()?;
     Ok(Bestiary { cards })
 }
@@ -337,8 +352,10 @@ fn art(
     }))
 }
 
-/// O `dl.besta-stats`, linha a linha, como o `BestaCard.astro`.
-fn stats(card: &Value) -> Vec<Stat> {
+/// O `dl.besta-stats`, linha a linha, como o `BestaCard.astro`. Nas outras
+/// formas (`form`), como o `FormaCriatura.astro`: a Absorção sem o `·N` da
+/// resistência à perfuração e sem o nível do equipamento.
+fn stats(card: &Value, form: bool) -> Vec<Stat> {
     let c = card.get("combate").unwrap_or(&Value::Null);
     let at = |path: &[&str]| path.iter().try_fold(c, |v, k| v.get(*k));
     let t = |path: &[&str]| text(at(path));
@@ -378,14 +395,14 @@ fn stats(card: &Value) -> Vec<Stat> {
         t(&["absorcao", "corte"]),
         t(&["absorcao", "perfuracao"])
     );
-    if truthy(c.get("resistenciaPerfuracao")) {
+    if !form && truthy(c.get("resistenciaPerfuracao")) {
         let _ = write!(absorption, "·N{}", t(&["resistenciaPerfuracao"]));
     }
     let mut absorption = vec![Piece::Text(absorption)];
     if let Some(w) = worn {
         let a = |k: &str| text(w.get("absorcao").and_then(|x| x.get(k)));
         let mut s = format!(" · {}/{}/{}", a("impacto"), a("corte"), a("perfuracao"));
-        if truthy(w.get("nivel")) {
+        if !form && truthy(w.get("nivel")) {
             let _ = write!(s, "·N{}", text(w.get("nivel")));
         }
         absorption.push(Piece::Text(s));
@@ -568,6 +585,7 @@ fn hp_note(card: &Value, tables: &CardTables) -> String {
 fn card_top(
     card: &Value,
     tables: &CardTables,
+    names: &foot::Names,
     images: &BestiaryImages,
     public: &Path,
     base: &str,
@@ -643,9 +661,10 @@ fn card_top(
             .get("descricao")
             .filter(|v| truthy(Some(v)))
             .map(|v| text(Some(v))),
-        stats: stats(card),
+        stats: stats(card, false),
         hp_note: hp_note(card, tables),
         rest: rest(card, tables),
+        foot: foot::card_foot(card, tables, names),
         worn,
         name,
     })
@@ -657,6 +676,22 @@ fn pieces(value: Vec<Piece>) -> impl IntoView {
         .map(|p| match p {
             Piece::Text(t) => t.into_any(),
             Piece::Small(t) => view! { <small>{t}</small> }.into_any(),
+        })
+        .collect_view()
+}
+
+/// As linhas do `dl.besta-stats`, com o espaço que o Astro deixa entre elas.
+fn stats_view(stats: Vec<Stat>) -> impl IntoView {
+    stats
+        .into_iter()
+        .map(|s| {
+            view! {
+                " "
+                <div title=s.title>
+                    <dt>{s.label}</dt>
+                    <dd>{pieces(s.value)}</dd>
+                </div>
+            }
         })
         .collect_view()
 }
@@ -870,24 +905,14 @@ fn card_view(c: CardTop, eager: bool) -> impl IntoView {
     let description = c
         .description
         .map(|d| view! { <p class="besta-con muted">{d}</p> });
-    let stats = c
-        .stats
-        .into_iter()
-        .map(|s| {
-            view! {
-                <div title=s.title>
-                    <dt>{s.label}</dt>
-                    <dd>{pieces(s.value)}</dd>
-                </div>
-            }
-        })
-        .collect_view();
+    let stats = stats_view(c.stats);
     let hp_note = (!c.hp_note.is_empty())
         .then(|| view! { <p class="ib-ref muted besta-linhapv">{c.hp_note}</p> });
     let worn = c.worn.map(|w| {
         view! { <p class="ib-ref besta-vestida"><b>"Com o equipamento:"</b> {w}</p> }
     });
     let rest = rest_view(c.rest);
+    let (select, after) = foot::foot_views(c.foot, &c.name);
     view! {
         <article class="besta" id=c.id>
             <figure class=figure_class>
@@ -899,6 +924,7 @@ fn card_view(c: CardTop, eager: bool) -> impl IntoView {
                 <header class="besta-head">
                     <span class="besta-nome cinzel">{c.name}{english}</span>
                 </header>
+                {select}
                 <section data-forma-painel=c.panel>
                     {badges}
                     {size}
@@ -910,6 +936,7 @@ fn card_view(c: CardTop, eager: bool) -> impl IntoView {
                     {worn}
                     {rest}
                 </section>
+                {after}
             </div>
         </article>
     }
