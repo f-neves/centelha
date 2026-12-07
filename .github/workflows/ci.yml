@@ -131,6 +131,12 @@ jobs:
           node tools/ci/origem.mjs --autoteste
           node tools/ci/origem.mjs
 
+      # A troca do nome de papel existe em duas cópias: o notes.rs (o teste
+      # shared_cases, no cargo test) e o neutralize da referência do
+      # bestiário. As duas rodam tools/parity/neutralize-cases.txt.
+      - name: Troca do nome de papel (cópia em JavaScript)
+        run: node tools/ci/neutralize.mjs
+
       - name: Clippy
         run: cargo clippy --workspace --all-targets -- -D warnings
 
