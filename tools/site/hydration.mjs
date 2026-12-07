@@ -159,7 +159,10 @@ if (sheetOnly.some((p) => !SHEET_PARTS[p])) {
   process.exit(2);
 }
 const sheetRepeat = Math.max(1, Number.parseInt(process.env.SHEET_REPEAT ?? '1', 10) || 1);
-const entries = allPages.flatMap((rel) => (isSheet(rel) ? sheetOnly.flatMap((part) => Array.from({ length: sheetRepeat }, () => ({ rel, part }))) : [{ rel, part: null }]));
+// `PAGE_REPEAT=n` faz o mesmo com as outras páginas (com `PAGES`, para medir uma
+// oscilação numa página só).
+const pageRepeat = Math.max(1, Number.parseInt(process.env.PAGE_REPEAT ?? '1', 10) || 1);
+const entries = allPages.flatMap((rel) => (isSheet(rel) ? sheetOnly.flatMap((part) => Array.from({ length: sheetRepeat }, () => ({ rel, part }))) : Array.from({ length: pageRepeat }, () => ({ rel, part: null }))));
 const pages = entries.filter((_, i) => i % shard[1] === shard[0] - 1);
 const THEMES = ['classico', 'escuro', 'legivel'];
 // O texto inteiro do conteúdo, visível ou não.
@@ -1027,12 +1030,48 @@ async function checkShapesScroll(page, title, until) {
   }
   await page.eval("document.getElementById('tab-probe').remove()");
   if (!(await until(far))) problems.push('o Tab até um rótulo fora da tela não abriu o cartão das formas');
-  // A rolagem suave do foco leva uns 400 ms; o cartão continua aberto depois.
-  await new Promise((ok) => setTimeout(ok, 1200));
+  // O foco rola a página até o rótulo, com rolagem suave. Com a máquina
+  // ocupada, essa rolagem começava a até 1,2 s do Tab e ainda corria quando a
+  // roda chegava: a animação levava a página ao destino dela, a roda não
+  // rolava nada depois disso, e o cartão (que pela R37 só fecha com rolagem
+  // do leitor) ficava aberto (tarefa 059). Espera o rótulo na tela e a página
+  // 400 ms sem rolar; o cartão continua aberto depois.
+  try {
+    await page.waitFor("(() => { const e = document.activeElement; if (!e || !e.matches('[data-formas]')) return false; const r = e.getBoundingClientRect(); return r.top >= 0 && r.bottom <= innerHeight; })()", 10000);
+  } catch {
+    problems.push('o foco do Tab não trouxe o rótulo das formas para a tela em 10 s');
+  }
+  await settleScroll(page);
   if ((await title()) !== far) problems.push('a rolagem causada pelo foco fechou o cartão das formas');
   // O leitor rola com a roda: fecha.
-  await page.send('Input.dispatchMouseEvent', { type: 'mouseWheel', x: 640, y: 450, deltaX: 0, deltaY: 300 });
-  if (!(await until(null))) problems.push('a roda do mouse não fechou o cartão das formas aberto pelo Tab');
+  // Diagnóstico da tarefa 059: tirar junto com o diagnóstico da tarefa 056, quando o caso do clique perdido nas Técnicas fechar ou ficar 2 semanas sem repetir: se nenhuma falha da P2 anotada no registro se repetir até 20/12/2026, sai o PR que tira os dois.
+  // Antes da roda: a rolagem, quanto falta até o fim, o que está sob o ponto
+  // (e se rola por conta própria); depois: as rolagens (de quem) e as rodas
+  // que chegaram. Entra na mensagem se o cartão não fechar.
+  await page.eval(`(() => { const d = ${P2_DESC}; const el = document.elementFromPoint(640, 450); let own = null; for (let e = el; e && e !== document.documentElement; e = e.parentElement) { const s = getComputedStyle(e); if (/(auto|scroll)/.test(s.overflowY) && e.scrollHeight > e.clientHeight) { own = d(e) + ' ' + e.scrollTop + '/' + (e.scrollHeight - e.clientHeight); break; } }
+    const pop = document.querySelector('.formas-pop'); const r = pop && pop.getBoundingClientRect();
+    const w = window.__p2wheel = { antes: { scrollY: Math.round(scrollY), max: Math.round(document.documentElement.scrollHeight - innerHeight), ponto: d(el), rolavel: own, cartao: r ? [Math.round(r.top), Math.round(r.bottom)] : null }, t0: performance.now(), rolagens: [], rodas: [] };
+    const on = (e) => { if (w.rolagens.length < 20) w.rolagens.push([Math.round(performance.now() - w.t0), e.target === document ? 'document' : d(e.target), Math.round(scrollY)]); };
+    const wh = (e) => { if (w.rodas.length < 5) w.rodas.push([Math.round(performance.now() - w.t0), d(e.target), e.defaultPrevented]); };
+    addEventListener('scroll', on, true); addEventListener('wheel', wh, true);
+    w.off = () => { removeEventListener('scroll', on, true); removeEventListener('wheel', wh, true); };
+    return true; })()`).catch(() => {});
+  // Gira para o lado que tem espaço (no fim da página, a roda para baixo não
+  // rolaria), e confere que o cartão fechou porque a página rolou.
+  const [y0, room] = await page.eval('[Math.round(scrollY), Math.round(document.documentElement.scrollHeight - innerHeight - scrollY)]');
+  await page.send('Input.dispatchMouseEvent', { type: 'mouseWheel', x: 640, y: 450, deltaX: 0, deltaY: room >= 300 ? 300 : -300 });
+  const closed = await until(null);
+  const moved = (await page.eval('Math.round(scrollY)')) !== y0;
+  if (!closed || !moved) {
+    const w = await page.eval('(() => { const w = window.__p2wheel; w?.off?.(); return w ? { antes: w.antes, depois: Math.round(scrollY), rolagens: w.rolagens, rodas: w.rodas } : null; })()').catch(() => null);
+    const what = !moved && !closed ? 'a roda do mouse não rolou a página (o cartão das formas aberto pelo Tab ficou aberto, como na R37)'
+      : !moved ? 'o cartão das formas aberto pelo Tab fechou com a roda sem a página rolar'
+        : 'a página rolou com a roda e o cartão das formas aberto pelo Tab não fechou';
+    problems.push(`${what}: ${JSON.stringify(w)}`);
+  } else {
+    const w = await page.eval('(() => { const w = window.__p2wheel; w?.off?.(); return w ? { antes: w.antes, depois: Math.round(scrollY), rolagens: w.rolagens.length, rodas: w.rodas.length } : null; })()').catch(() => null);
+    if (process.env.P2_CLICK_LOG) console.log(`roda nas formas: ${JSON.stringify(w)}`);
+  }
   await page.eval('(() => { document.activeElement?.blur(); return true; })()');
   // Pelo mouse: abre ao passar e a roda fecha.
   const rect = await stableCenter(page, '[data-formas]');
