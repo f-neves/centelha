@@ -201,15 +201,16 @@ pub fn encounter_challenge(
         })
         .collect();
     let equivalents = with_eq.iter().fold(0.0, |s, l| s + l.2);
-    // os equivalentes são somas de potências de 1/4, exatas em ponto flutuante; a folga só protege o log
-    let magnitude = (equivalents.log2() + 1e-9).floor();
+    // os equivalentes são somas de potências de 1/4, exatas em ponto flutuante; a folga só protege o log. O
+    // `libm::log2` é o mesmo código no nativo e no WebAssembly (o `f64::log2` do std não é)
+    let magnitude = (libm::log2(equivalents) + 1e-9).floor();
     Ok(Encounter {
         lines: with_eq,
         strongest,
         equivalents,
         magnitude,
         challenge: strongest + magnitude * p.challenge_per_doubling,
-        exact: strongest + equivalents.log2() * p.challenge_per_doubling,
+        exact: strongest + libm::log2(equivalents) * p.challenge_per_doubling,
     })
 }
 

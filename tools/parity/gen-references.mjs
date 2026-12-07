@@ -56,6 +56,7 @@ import { buildGroupTextCases } from './group-text.mjs';
 import { buildArmorNameOrderCases } from './armor-name-order.mjs';
 import { buildCardAstroCases } from './card-astro.mjs';
 import { buildCreatureFiles } from './creature-files.mjs';
+import { buildProbabilityCases } from './probabilities.mjs';
 import { buildRewardCases } from './reward.mjs';
 import { buildPostgrestWriteCases, buildXpInputCases, loadPostgrest, WRITE_ANON, WRITE_TOKEN, WRITE_URL } from './postgrest-write.mjs';
 
@@ -727,6 +728,22 @@ write('creature-files.json', {
 }, 'files');
 console.log(`${creatureFiles.files.length} arquivos de criatura (dados/criatura)`);
 
+// As probabilidades da Área do Mestre (src/pages/mestre.astro), cortadas da página e executadas.
+const probabilities = await buildProbabilityCases({
+  srcDir: SRC, transform, regras: JSON.parse(fs.readFileSync(path.join(SRC, 'src', 'data', 'regras.json'), 'utf8')),
+});
+const probabilityCounts = {};
+for (const c of probabilities.cases) probabilityCounts[c.fn] = (probabilityCounts[c.fn] || 0) + 1;
+write('probabilities.json', {
+  source,
+  note: 'As probabilidades da Área do Mestre (src/pages/mestre.astro): places são os trechos da fonte que o gerador corta, confere e executa; cases são as funções (distN, totais, pGE, pSucesso, dadosStr, alvo), cada uma com args e out; tables são as tabelas da página (as chances por Soma, a régua Fácil/Média/Difícil, o mapa de sucesso com as cores, a legenda, os degraus de regras.dificuldade e as duas listas de exemplos). Montado por tools/parity/probabilities.mjs.',
+  count: probabilities.cases.length,
+  counts: probabilityCounts,
+  places: probabilities.places,
+  tables: probabilities.tables,
+  cases: probabilities.cases,
+}, 'cases');
+console.log(`${probabilities.cases.length} casos das probabilidades da Área do Mestre`);
 // A conta da bolsa da Calculadora de Recompensa (src/lib/recompensa.ts) e os textos do componente, executados.
 const rewardModule = await loadTs('src/lib/recompensa.ts');
 const rewardData = (name) => JSON.parse(fs.readFileSync(path.join(SRC, 'src', 'data', name), 'utf8'));

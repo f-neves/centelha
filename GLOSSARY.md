@@ -386,8 +386,8 @@ No `grid` do Efeito: forma `shape`, âncora `anchor`, gatilho `trigger`, alvo `t
 |---|---|---|---|
 | linhas de elemento (Fraqueza, Resiste, Imune) | `ELEMENT_LINES` | siglas e nomes das Virtudes | `VIRTUE_LABELS`, `VIRTUES_TITLE` |
 | linha das Virtudes | `virtues_text` | Aparência com o modificador | `appearance_text` |
-| marca de poder sem regra | `NO_RULE_LABEL` | classe do Sentido | `sense_class_text` |
-| classe do Poder | `power_class_text` | | |
+| marca de poder sem regra | `NO_RULE_LABEL`, `NO_RULE_TITLE` | classe do Sentido | `sense_class` |
+| classe do Poder | `power_class` | selo, texto ou nada da classe | `ClassMark` (`None`, `Text`, `Seal`) |
 
 Nota: no card, a chave da Bravura é `valor`, não `bravura`.
 
@@ -794,7 +794,7 @@ Nomes de classe e atributo do site atual que ficam por paridade: `eq-img`, `eq-f
 | Português | Inglês | Português | Inglês |
 |---|---|---|---|
 | topo da página do bestiário | `PageTop`, `intro_view` | painel de filtros (só HTML) | `filters_view` |
-| opções da Centelha do painel | `SPARK_OPTIONS` | atributos de cada card | `CardRow::attributes`, `CardRanks::attributes` |
+| opções da Centelha do painel | `FilterOptions::sparks` (até o PR 240, `SPARK_OPTIONS`) | atributos de cada card | `CardRow::attributes`, `CardRanks::attributes` |
 | leitura das marcas da página viva | `READ_REFS` | espera pelo fim da montagem (P2) | `waitBestiaryMounted` |
 | atributos que a referência pula | `SKIPPED_ATTRS` | | |
 
@@ -851,3 +851,11 @@ Nomes de classe e atributo do site atual que ficam por paridade: `eq-img`, `eq-f
 | ler pares e ids dos blocos | `parse_pairs`, `parse_ids` | tabelas do card pelos dados enxutos | `from_lean` |
 | arquivos de fonte por criatura | `creature_files`, `CREATURE_DIR` | fonte editável da criatura | `edicao` |
 | pacote do editor | `bestiary-editor`, `BESTIARY_EDITOR_PKG_NAME` | ids dos blocos de dados na página | `EDITOR_DATA_IDS` |
+
+## A cópia do conteúdo de 07/12 (tarefas 071 do Backend e 055 do Frontend)
+
+| Português | Inglês | Português | Inglês |
+|---|---|---|---|
+| desenho da classe no card (selo ou texto) | `class_view` | selo de poder sem regra | `.sem-regra` |
+| guia do bestiário (página) | `guide_view`, `bestiario/guia` | link para o guia no topo | `.guia-link` |
+| metades do roteiro do cartão (P2) | `CARD_PARTS`, `CARD_IDS` | abas do job de repetir | `HYDRATION_TABS` |
