@@ -161,7 +161,7 @@ jobs:
         run: cargo doc --workspace --no-deps
 
       - name: Testes
-        run: cargo test --workspace
+        run: cargo test --workspace --no-fail-fast
 
       # A paridade já roda dentro de "Testes"; este passo a repete com nome
       # próprio. Falha se não houver nenhum `tests/parity_*.rs`.
@@ -172,7 +172,7 @@ jobs:
             echo "::error::nenhum teste de paridade (crates/*/tests/parity_*.rs)"
             exit 1
           fi
-          cargo test --workspace --test 'parity_*'
+          cargo test --workspace --no-fail-fast --test 'parity_*'
 
       - name: Build para WebAssembly
         run: cargo build -p centelha-engine -p centelha-data --target wasm32-unknown-unknown
@@ -281,7 +281,7 @@ jobs:
 
       - &testes
         name: Testes do site (inclui a prova 1)
-        run: cargo test -p centelha-web --features ssr
+        run: cargo test -p centelha-web --features ssr --no-fail-fast
 
       - &montar
         name: Montar o site (release)
