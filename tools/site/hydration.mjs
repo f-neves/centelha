@@ -40,6 +40,7 @@ import { readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { detectBase, launch, listPages, serve } from './cdp.mjs';
 import { READ_PAGE as BESTIARY_READ_PAGE, READ_REFS as BESTIARY_READ_REFS, READ_TOP as BESTIARY_READ_TOP, diffPage as bestiaryDiffPage, diffTops as bestiaryDiffTops } from './bestiary-top.mjs';
+import { diffScript as bestiaryDiffScript, runScript as bestiaryRunScript } from './bestiary-filters.mjs';
 import { READ_MODAL as TRAIT_READ_MODAL, PREPARE as TRAIT_PREPARE, clickName as traitClickName, NAME_NOMEADO as TRAIT_NAME_NOMEADO } from './sheet-trait-modal.mjs';
 
 // Diagnóstico da tarefa 056: tirar quando o caso do clique perdido nas Técnicas fechar ou ficar 2 semanas sem repetir.
@@ -220,6 +221,8 @@ const UNDO_ISLAND_VIEW = `(() => {
   document.querySelectorAll('details.ef-bloco, details.tec-grupo').forEach((d) => { saved.push([d, 'open', d.open]); d.open = false; });
   // O rolador escreve a linha do pool ao ligar: volta ao que o gerador escreveu.
   document.querySelectorAll('[data-rd="pool"]').forEach((e) => { saved.push([e, 'textContent', e.textContent]); e.textContent = ''; });
+  // O contador do bestiário (fatia 6): o gerador o deixa vazio, como a fonte.
+  document.querySelectorAll('.bf-count').forEach((e) => { saved.push([e, 'textContent', e.textContent]); e.textContent = ''; });
   // A ficha escreve a barra de XP, o seletor e a linha da Raça, as bolinhas
   // e os Derivados a partir da ficha guardada: volta ao que o gerador
   // escreveu.
@@ -260,6 +263,9 @@ const ISLANDS_IN_PACKAGE = `(async () => {
   const islands = Object.keys(mod).filter((k) => /_[0-9]+$/.test(k) && typeof mod[k] === 'function').map((k) => k.replace(/_[0-9]+$/, ''));
   return { pkg: args[3], asked: asked.length, missing: asked.filter((id) => typeof mod[id] !== 'function'), islands };
 })()`;
+// As exceções dos filtros do bestiário (ver `checkBestiaryFilters`).
+const BESTIARY_SAME_NAME = [['crocodilo-do-nilo', 'crocodilo-do-nilo-femea'], ['leao-das-cavernas', 'leao-das-cavernas-tardio'], ['lula-de-humboldt', 'lula-de-humboldt-grande'], ['urso-pardo', 'urso-pardo-litoral']];
+const BESTIARY_FILTER_EXCEPTIONS = { 'terreno: qualquer; pântano e imundície': 'R35' };
 const DESKTOP = { width: 1280, height: 900, deviceScaleFactor: 1, mobile: false };
 const PHONE = { width: 375, height: 812, deviceScaleFactor: 1, mobile: true };
 
@@ -583,7 +589,7 @@ async function checkPage(contextId, rel, ctx, sheetPart) {
   // 4c3. O bestiário: o card fechado contra o site atual, e as artes.
   if (rel === 'bestiario/') {
     // o tempo de cada conferência entra na linha da página
-    for (const [name, f] of [['Top', () => checkBestiaryTop(page)], ['Art', () => checkBestiaryArt(page)], ['Mount', () => checkBestiaryMount(page)], ['Islands', () => checkBestiaryIslands(page)], ['Permalinks', () => checkBestiaryPermalinks(contextId, ctx, url)]]) {
+    for (const [name, f] of [['Top', () => checkBestiaryTop(page)], ['Art', () => checkBestiaryArt(page)], ['Mount', () => checkBestiaryMount(page)], ['Islands', () => checkBestiaryIslands(page)], ['Permalinks', () => checkBestiaryPermalinks(contextId, ctx, url)], ['Filters', () => checkBestiaryFilters(page)]]) {
       const t = Date.now();
       problems.push(...(await f()));
       ctx.times.push(`bestiário ${name} ${((Date.now() - t) / 1000).toFixed(1)}`);
@@ -2985,6 +2991,29 @@ async function checkBestiaryPermalinks(contextId, ctx, url) {
   await page.close();
   ctx.opened.splice(ctx.opened.indexOf(page), 1);
   return problems;
+}
+
+// Os filtros do bestiário (fatia 6, tarefa 053): o roteiro fixo de
+// `tools/site/bestiary-filters.mjs` (cada caixa de cada filtro, cada
+// Centelha, combinações, a busca com e sem acento, cada ordem nos dois
+// sentidos, fixar, o aviso do limite, desfixar, recarregar com fixadas, e
+// filtro e ordem durante a montagem), passo a passo contra o do site atual
+// (`tools/site/bestiary-filters.json`): os ids à vista na ordem, o contador,
+// as fixadas gravadas e o botão de cada uma, a seta e o aviso.
+// - Os quatro pares de criaturas com o mesmo nome não comparam a ordem entre
+//   si (diferença aceita no CONTRACTS, `bestiary_page`: aqui saem na ordem de
+//   chegada; no site atual, na da ordenação anterior). O lugar do par na
+//   lista ainda se compara.
+// - R35: a caixa de terreno "qualquer; pântano e imundície", se o conteúdo a
+//   tiver, não se compara: aqui ela acha quem tem o terreno, e o site atual
+//   nunca acha.
+async function checkBestiaryFilters(page) {
+  const ref = JSON.parse(readFileSync(new URL('./bestiary-filters.json', import.meta.url), 'utf8'));
+  const got = await bestiaryRunScript(page, {
+    reload: () => reloadAndWait(page),
+    slow: (rate) => page.send('Emulation.setCPUThrottlingRate', { rate: rate || 1 }),
+  });
+  return bestiaryDiffScript(ref.steps, got, { exceptions: BESTIARY_FILTER_EXCEPTIONS, pairs: BESTIARY_SAME_NAME }).slice(0, 20).map((d) => `bestiário, os filtros: ${d}`);
 }
 
 // O card fechado do bestiário (tarefas 047 e 048): o texto de cada card, lido

@@ -64,6 +64,8 @@ pub mod technique_pill;
 pub mod theme;
 #[cfg(not(feature = "bestiary"))]
 pub mod toc;
+#[cfg(any(feature = "sheet", feature = "bestiary"))]
+mod ui_dialog;
 
 #[cfg(feature = "ssr")]
 pub mod site;

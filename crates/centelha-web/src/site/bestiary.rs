@@ -18,10 +18,11 @@
 //! rodapé e os `<template>` dos cartões ficam para a fatia 3: o lugar deles é
 //! o fim do `.besta-corpo`.
 //!
-//! Ficam de fora até a ilha chegar, por não fazerem nada sem ela: o botão de
-//! fixar, a lupa e o selo "N imagens" do carrossel, o `title` que promete o
-//! clique na arte e os atributos que só o visor lê (`data-full`, `data-nome`,
-//! `data-legenda`, `data-galeria`).
+//! O botão de fixar entrou com a ilha dos filtros (fatia 6). Ficam de fora
+//! até a ilha do visor chegar, por não fazerem nada sem ela: a lupa e o selo
+//! "N imagens" do carrossel, o `title` que promete o clique na arte e os
+//! atributos que só o visor lê (`data-full`, `data-nome`, `data-legenda`,
+//! `data-galeria`).
 
 use std::fmt::Write as _;
 use std::path::Path;
@@ -975,6 +976,11 @@ fn card_view(c: CardTop, eager: bool) -> impl IntoView {
                 {picture}
                 <span class="arte-ameaca" title=threat_title>{card_text::threat_stars(c.threat)}</span>
                 {spark}
+                // Fixar para comparar (fatia 6): nasce "não fixado"; a ilha
+                // acende as fixadas guardadas no navegador.
+                <button class="besta-pin" type="button" aria-pressed="false" title="Fixar para comparar">
+                    <span class="besta-pin-ic" aria-hidden="true">"☆"</span>
+                </button>
             </figure>
             <div class="besta-corpo">
                 <header class="besta-head">
