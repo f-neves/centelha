@@ -36,6 +36,7 @@ mod error;
 pub mod glossary;
 mod json;
 pub mod levels;
+pub mod markers;
 pub mod paths;
 pub mod rules;
 pub mod shields;
@@ -86,6 +87,11 @@ pub use error::DataError;
 pub use glossary::load_glossary;
 pub use glossary::{GlossaryEntry, parse_glossary};
 pub use levels::LevelText;
+pub use markers::{
+    MarkerArt, MarkerBlocks, MarkerTechnique, parse_marker_arts, parse_marker_techniques,
+};
+#[cfg(not(target_arch = "wasm32"))]
+pub use markers::{load_marker_blocks, marker_blocks};
 #[cfg(not(target_arch = "wasm32"))]
 pub use paths::load_paths;
 pub use paths::parse_paths;
