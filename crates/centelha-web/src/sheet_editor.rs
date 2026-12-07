@@ -9,7 +9,7 @@
 //! motor (`centelha_engine::sheet`: `normalize_sheet`, `fresh_sheet`,
 //! `spent_xp`, `change_ancestry`, `set_identity_field`, `set_budget`,
 //! `trait_cap`, `trait_floor`, `trait_value`, `click_dot`, `step_trait`,
-//! `effective_appearance`, `sheet_numbers`, `movement`, `penalized_movement`,
+//! `effective_appearance`, `derived_terms`,
 //! `for_saving`; `character::appearance_mod`); a ilha só escreve o HTML. As tabelas do motor
 //! saem dos catálogos que o gerador põe na página (`crate::site::sheet_page`).
 //!

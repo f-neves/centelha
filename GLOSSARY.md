@@ -724,3 +724,17 @@ Nomes de classe e atributo do site atual que ficam por paridade: `eq-img`, `eq-f
 | modal do traço (o que abre ao clicar no nome da linha) | `trait_modal::bind` | bloco de dados do traço na página | `ficha-traco`, `trait_data` |
 | abrir o diálogo com um item | `open_item` | abrir o diálogo com um conteúdo de fora | `open_payload` |
 | referência do modal (gerada) | `sheet-trait-modal.json`, `sheet-trait-modal.mjs` | conferência do modal (P2) | `checkSheetTraitModal` |
+
+## Ficha, as faltas finais (acréscimo de 06/12, tarefa 043 do Frontend)
+
+| Português | Inglês | Português | Inglês |
+|---|---|---|---|
+| seções da ficha no "Nesta página" | `SECTIONS`, `section_title` | raiz da nota da Absorção combinada | `eq-absorcao` |
+| conferência do "Nesta página" (P2) | `checkSheetOnThisPage` | esconder o botão fixo nas conferências (P2) | `sheetHideOnThisPage` |
+| conferência da marca no cabeçalho (P2) | `checkSheetTheadRef` | conferência das marcas da ficha cheia (P2) | `checkSheetFullRefs` |
+
+## Ficha, sem pulo ao desenhar (acréscimo de 06/12, tarefa 044 do Frontend)
+
+| Português | Inglês | Português | Inglês |
+|---|---|---|---|
+| conferência do pulo da página ao desenhar (P2) | `checkSheetLayoutShift` | soma dos deslocamentos de layout (limite 0,1) | `layout-shift`, `PerformanceObserver` |
