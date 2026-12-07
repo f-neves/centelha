@@ -91,6 +91,10 @@ pub mod site;
 #[cfg(feature = "supabase")]
 pub mod supabase;
 
+// SONDA da tarefa 077 (parte B): as exportações da conta dentro deste pacote.
+#[cfg(feature = "conta")]
+pub use centelha_conta::account::{conta_mesas, conta_salvar};
+
 /// As variáveis de build com o endereço do projeto Supabase e a chave `anon`
 /// (as mesmas do site atual). O gerador as lê e grava nas páginas; sem as
 /// duas, as páginas saem sem o cliente e nada muda.

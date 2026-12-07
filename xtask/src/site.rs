@@ -44,11 +44,15 @@ const GENERATOR_DEBUG: &str = "0";
 
 /// Os WebAssembly: a feature e o nome em `dist/pkg/` (o gerador escolhe qual a
 /// página carrega, em `centelha_web::site::pkg_for`).
-const PACKAGES: &[(&str, &str)] = &[
-    ("hydrate", PKG_NAME),
-    ("sheet", SHEET_PKG_NAME),
-    ("bestiary", BESTIARY_PKG_NAME),
-    ("bestiary-editor", BESTIARY_EDITOR_PKG_NAME),
+const PACKAGES: &[(&str, &str, &str, &str)] = &[
+    ("centelha-web", "hydrate", "centelha_web", PKG_NAME),
+    ("centelha-web", "sheet", "centelha_web", SHEET_PKG_NAME),
+    ("centelha-web", "bestiary", "centelha_web", BESTIARY_PKG_NAME),
+    ("centelha-web", "bestiary-editor", "centelha_web", BESTIARY_EDITOR_PKG_NAME),
+    // SONDA da tarefa 077 (parte B): o pacote da conta, sozinho, vazio e dentro do bestiário.
+    ("centelha-conta", "", "centelha_conta", "centelha_conta"),
+    ("centelha-conta", "vazio", "centelha_conta", "centelha_conta_vazio"),
+    ("centelha-web", "bestiary,conta", "centelha_web", "centelha_bestiario_conta"),
 ];
 const WASM_FEATURES: &[&str] = &[
     "--enable-bulk-memory",
@@ -275,29 +279,27 @@ pub(crate) fn run(args: &[String]) -> Result<(), String> {
     let profile = if options.dev { "debug" } else { "release" };
     let target_dir = std::env::var_os("CARGO_TARGET_DIR")
         .map_or_else(|| root.join("target"), |dir| root.join(dir));
-    let wasm = target_dir
-        .join("wasm32-unknown-unknown")
-        .join(profile)
-        .join(format!("{PKG_NAME}.wasm"));
     let pkg = options.out.join("pkg");
-    for (feature, name) in PACKAGES {
+    for (krate, feature, stem, name) in PACKAGES {
+        let wasm = target_dir
+            .join("wasm32-unknown-unknown")
+            .join(profile)
+            .join(format!("{stem}.wasm"));
         let mut build = Command::new(&cargo);
         build.current_dir(&root).args([
             "build",
             "-p",
-            "centelha-web",
+            krate,
             "--lib",
             "--target",
             "wasm32-unknown-unknown",
-            "--features",
-            feature,
         ]);
+        if !feature.is_empty() {
+            build.args(["--features", feature]);
+        }
         if !options.dev {
             build.arg("--release");
-            // Todo pacote WebAssembly compila com `opt-level = "z"`: o `wasm-opt -Oz` sozinho
-            // deixa o código que o `rustc` já inlinou e desenrolou (nível 3). O ganho medido é
-            // de uns 20% com gzip no pacote da ficha e de uns 7% no comum (as bases estão em
-            // `tools/ci/tetos.json`). O perfil do workspace, o gerador e o `--dev` não mudam.
+            // Todo pacote WebAssembly compila com `opt-level = "z"`.
             build.env("CARGO_PROFILE_RELEASE_OPT_LEVEL", "z");
         }
         exec(&mut build, &format!("compilação do WebAssembly ({name})"))?;
@@ -351,7 +353,7 @@ pub(crate) fn run(args: &[String]) -> Result<(), String> {
     }
 
     let size = |p: &Path| std::fs::metadata(p).map_or(0, |m| m.len());
-    for (_, name) in PACKAGES {
+    for (_, _, _, name) in PACKAGES {
         println!(
             "site em {}: WebAssembly {name} {} B ({}), cola {} B",
             options.out.display(),

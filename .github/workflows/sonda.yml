@@ -1,0 +1,50 @@
+# SONDA da tarefa 077 (parte B). Descartável: só existe neste ramo e mede o segundo pacote carregado no clique.
+name: Sonda do segundo pacote
+
+on:
+  push:
+    branches: [backend/sonda-segundo-pacote]
+  workflow_dispatch:
+
+jobs:
+  sonda:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      SITE_BASE_PATH: /centelha/
+      CARGO_PROFILE_DEV_DEBUG: "0"
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - name: Instalar o Rust (versão do rust-toolchain.toml)
+        run: |
+          rustup toolchain install
+          rustc --version
+      - uses: Swatinem/rust-cache@v2.9.3
+        with:
+          shared-key: site
+          save-if: false
+      - uses: actions/cache@v6.1.0
+        with:
+          path: ~/.centelha-ferramentas
+          key: ferramentas-${{ runner.os }}-${{ hashFiles('tools/ci/ferramentas.sh') }}
+      - name: Ferramentas do site (wasm-bindgen, wasm-opt)
+        run: |
+          sh tools/ci/ferramentas.sh ~/.centelha-ferramentas
+          echo "WASM_BINDGEN=$HOME/.centelha-ferramentas/bin/wasm-bindgen" >> "$GITHUB_ENV"
+          echo "WASM_OPT=$HOME/.centelha-ferramentas/bin/wasm-opt" >> "$GITHUB_ENV"
+          echo "PAGEFIND=$HOME/.centelha-ferramentas/bin/pagefind" >> "$GITHUB_ENV"
+      - uses: actions/setup-node@v7.1.0
+        with:
+          node-version: 24
+      - name: Montar o site (release)
+        run: cargo xtask site
+      - name: A sonda do clique
+        run: |
+          google-chrome --version
+          node tools/site/sonda-clique.mjs dist | tee sonda-clique.txt
+      - uses: actions/upload-artifact@v7.0.2
+        with:
+          name: sonda-clique
+          path: |
+            sonda-clique.txt
+            sonda-clique.json

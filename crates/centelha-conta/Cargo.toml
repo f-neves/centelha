@@ -1,0 +1,25 @@
+[package]
+name = "centelha-conta"
+description = "SONDA (tarefa 077, parte B): o código da conta que o bestiário baixa só no clique. Descartável."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[features]
+# O pacote vazio: só a exportação `conta_ping`, para medir o que cada pacote WebAssembly custa por existir.
+vazio = []
+
+[dependencies]
+centelha-supabase = { path = "../centelha-supabase" }
+serde_json = { version = "1.0.154", features = ["float_roundtrip", "preserve_order"] }
+wasm-bindgen = { workspace = true }
+js-sys = { workspace = true }
+wasm-bindgen-futures = { version = "=0.4.80" }
+web-sys = { workspace = true, features = ["Document", "Element", "Storage", "Window"] }
+
+[lints]
+workspace = true
