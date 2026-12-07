@@ -3849,6 +3849,7 @@ async function checkSheetArsenalFocus(page) {
     for (const [label, metrics, where] of runs) {
       await page.send('Emulation.setDeviceMetricsOverride', metrics);
       await page.eval('new Promise((ok) => requestAnimationFrame(() => requestAnimationFrame(() => ok(true))))');
+      if (metrics === PHONE && (await until(page, "document.body.classList.contains('ficha-abas')")) === null) { problems.push(`ficha, o foco do nome da peça livre ${label}: a ficha não entrou no modo de abas`); continue; }
       problems.push(...(await arsenalFocusRun(page, label, where)));
     }
   } finally {
@@ -3859,6 +3860,12 @@ async function checkSheetArsenalFocus(page) {
 
 async function arsenalFocusRun(page, label, where) {
   const say = (m) => `ficha, o foco do nome da peça livre ${label}: ${m}`;
+  // No celular (até 900 px), a ficha anda por abas: a do Arsenal primeiro.
+  const tab = await page.eval("(() => { if (!document.body.classList.contains('ficha-abas')) return ''; const t = document.getElementById('eq-arsenal')?.closest('.ftab'); return t && !t.classList.contains('on') ? t.dataset.ftab : ''; })()");
+  if (tab) {
+    await click(page, `button[data-ftab="${tab}"]`);
+    if ((await until(page, "!!document.getElementById('eq-arsenal')?.closest('.ftab.on')")) === null) return [say(`a aba ${tab}, a do Arsenal, não abriu`)];
+  }
   await click(page, '[data-ars-add]');
   if ((await until(page, "!!document.querySelector('dialog.eq-catalogo[open]')")) === null) return [say('o catálogo não abriu')];
   const ready = await page.eval(`(() => {
