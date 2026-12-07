@@ -2170,6 +2170,24 @@ html[data-theme='classico'][data-fundo="ficha"] body.page-ficha .sheet-frame {
   color: #fff; background: color-mix(in srgb, var(--accent-strong) 90%, #000);
   box-shadow: 0 2px 5px rgba(0,0,0,.4);
 }
+/* Fixar para comparar (fatia 6): o canto de cima à direita da imagem, como no site atual. */
+.besta .besta-pin {
+  position: absolute; right: .5rem; top: .5rem; z-index: 3;
+  width: 2.1rem; height: 2.1rem; display: flex; align-items: center; justify-content: center;
+  border: none; border-radius: 50%; cursor: pointer;
+  background: color-mix(in srgb, #1a120a 55%, transparent);
+  color: #f3e8cf; font-size: var(--fs-h3); line-height: 1;
+  box-shadow: 0 2px 5px rgba(0,0,0,.4);
+  transition: background .15s, color .15s, transform .15s;
+}
+.besta .besta-pin:hover { background: color-mix(in srgb, #1a120a 75%, transparent); transform: scale(1.08); }
+.besta .besta-pin.ativo { background: var(--gold); color: #1a120a; }
+.besta .besta-pin.ativo:hover { background: color-mix(in srgb, var(--gold) 85%, #000); }
+/* a marca no card inteiro, para achar as fixadas numa lista comprida */
+.besta.fixada {
+  border-color: var(--gold);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--gold) 55%, transparent);
+}
 .besta-corpo { display: flex; flex-direction: column; padding: .7rem .9rem .85rem; }
 .besta-head { display: flex; flex-wrap: wrap; gap: .38rem; align-items: center; }
 .besta-nome { font-size: var(--fs-corpo); color: var(--accent-texto); line-height: 1.15; }
