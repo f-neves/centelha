@@ -187,10 +187,11 @@ if (sheetChecks) {
 // `PAGE_REPEAT=n` faz o mesmo com as outras páginas (com `PAGES`, para medir uma
 // oscilação numa página só).
 const pageRepeat = Math.max(1, Number.parseInt(process.env.PAGE_REPEAT ?? '1', 10) || 1);
-// O bestiário tem mais duas entradas (`viewer`, tarefa 054), cada uma com aba
-// e limite próprios: o visor com o voltar ao topo, e o cartão flutuante.
+// O bestiário tem mais três entradas (`viewer`, tarefas 054 e 055), cada uma com
+// aba e limite próprios: o visor com o voltar ao topo, e o cartão flutuante em
+// duas metades das criaturas (`CARD_PARTS` em bestiary-viewer.mjs).
 // Numa entrada só com a página, o CI em depuração levava 108 s.
-const entries = allPages.flatMap((rel) => (isSheet(rel) ? sheetOnly.flatMap((part) => Array.from({ length: sheetRepeat }, () => ({ rel, part }))) : Array.from({ length: pageRepeat }, () => (rel === 'bestiario/' ? [{ rel, part: null }, { rel, part: null, viewer: 'visor' }, { rel, part: null, viewer: 'cartão' }] : [{ rel, part: null }])).flat()));
+const entries = allPages.flatMap((rel) => (isSheet(rel) ? sheetOnly.flatMap((part) => Array.from({ length: sheetRepeat }, () => ({ rel, part }))) : Array.from({ length: pageRepeat }, () => (rel === 'bestiario/' ? [{ rel, part: null }, { rel, part: null, viewer: 'visor' }, { rel, part: null, viewer: 'cartão' }, { rel, part: null, viewer: 'cartão 2' }] : [{ rel, part: null }])).flat()));
 // `HYDRATION_ALONE` (caminhos separados por vírgula) põe essas páginas sozinhas
 // na última parte, e as outras se dividem entre as demais: o CI dá ao
 // bestiário uma parte própria (tarefa 053: o roteiro dos filtros o levou a uns
@@ -421,7 +422,7 @@ async function runPage(contextId, { rel, part, viewer }) {
   // O tema de partida (`startTheme`): toda aba da página começa nele, até o
   // passo 4 trocar.
   const ctx = { opened: [], problems: [], messages: [], offs: [], times: [], theme: startTheme(rel, part), themeChecked: false };
-  const label = viewer ? `${rel} [${viewer === 'visor' ? 'visor e topo' : 'cartão'}]` : part === null ? rel : `${rel} [ficha, parte ${part + 1} de ${SHEET_PARTS.length}]`;
+  const label = viewer ? `${rel} [${viewer === 'visor' ? 'visor e topo' : viewer}]` : part === null ? rel : `${rel} [ficha, parte ${part + 1} de ${SHEET_PARTS.length}]`;
   let summary = '';
   let timer;
   const pageStarted = Date.now();
@@ -3244,7 +3245,7 @@ async function checkBestiaryViewer(page, part) {
   const frames = 'new Promise((ok) => requestAnimationFrame(() => requestAnimationFrame(() => ok(true))))';
   await page.waitFor("!document.querySelector('template.besta-adiada') && document.documentElement.hasAttribute('data-bestiario-montado')", 20000).catch(() => {});
   const ref = JSON.parse(readFileSync(new URL('./bestiary-viewer.json', import.meta.url), 'utf8'));
-  const parts = part === 'cartão' ? ['cartão'] : ['visor', 'topo'];
+  const parts = part === 'visor' ? ['visor', 'topo'] : [part];
   const got = await bestiaryRunViewer(page, parts);
   for (const d of bestiaryDiffViewer(bestiaryStepsOf(ref.steps, parts), got).diffs.slice(0, 20)) say(`o ${parts.join(' e o ')}: ${d}`);
   // abrir e fechar não pulam (layout-shift)
