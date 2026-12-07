@@ -399,8 +399,8 @@ impl Gallery {
                 return;
             }
             let forward = match k.key().as_str() {
-                // MUTAÇÃO 056 (carrossel): a seta → volta
-                "ArrowLeft" | "ArrowRight" => false,
+                "ArrowLeft" => false,
+                "ArrowRight" => true,
                 _ => return,
             };
             ev.prevent_default();

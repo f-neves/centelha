@@ -305,11 +305,11 @@ impl View {
         (0..found.length())
             .filter_map(|i| found.get(i)?.dyn_into::<HtmlElement>().ok())
             .filter(|c| {
-                // MUTAÇÃO 056 (andar): ignora o filtro
-                c.query_selector(".arte img[data-full]")
-                    .ok()
-                    .flatten()
-                    .is_some()
+                c.style().get_property_value("display").unwrap_or_default() != "none"
+                    && c.query_selector(".arte img[data-full]")
+                        .ok()
+                        .flatten()
+                        .is_some()
             })
             .map(Element::from)
             .collect()
