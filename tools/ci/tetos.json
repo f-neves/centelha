@@ -1,12 +1,12 @@
 {
   "medida": "gzip -9 -n, em bytes (o método do ADR 0003 e da tabela do tamanho.mjs)",
-  "folga": "2% sobre o main de 03/12/2026 (6a11a97, depois do PR 93): o bastante para mudanças pequenas e para a variação de um build a outro, pouco para um crate novo entrar calado (o rolador do PR 88 pôs uns 24 KB no comum, 17%)",
+  "folga": "2% sobre a base de cada pacote (a medida do CI), arredondado para cima ao milhar seguinte: o bastante para mudanças pequenas e para a variação de um build a outro, pouco para um crate novo entrar calado (o rolador do PR 88 pôs uns 24 KB no comum, 17%)",
   "pacotes": [
     {
       "arquivo": "pkg/centelha_web_bg.wasm",
-      "base": 139474,
-      "teto": 142264,
-      "motivo": "o WebAssembly comum, que todas as páginas baixam: 139.474 B no main 6a11a97 mais 2%"
+      "base": 131180,
+      "teto": 134000,
+      "motivo": "o WebAssembly comum, que todas as páginas baixam: 131.180 B com gzip, medida do CI, com `opt-level = \"z\"` (tarefa 068; eram 140.713 B no nível 3, -6,8%). Teto de 134.000 B: a base mais 2%, arredondado ao milhar. O `teto.mjs` mede o tamanho, não o nível de otimização: quem mostra que o pacote saiu com `z` é a tabela de tamanho do job Site."
     },
     {
       "arquivo": "pkg/centelha_ficha_bg.wasm",

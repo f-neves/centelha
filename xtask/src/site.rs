@@ -287,13 +287,11 @@ pub(crate) fn run(args: &[String]) -> Result<(), String> {
         ]);
         if !options.dev {
             build.arg("--release");
-            // Só o pacote da ficha compila com `opt-level = "z"`: o `wasm-opt -Oz` sozinho
-            // deixa o código que o `rustc` já inlinou e desenrolou (nível 3). O ganho medido
-            // é de uns 20% com gzip (a base de `tools/ci/tetos.json` é a medida de hoje); o
-            // perfil do workspace e o pacote comum não mudam.
-            if *feature == "sheet" {
-                build.env("CARGO_PROFILE_RELEASE_OPT_LEVEL", "z");
-            }
+            // Todo pacote WebAssembly compila com `opt-level = "z"`: o `wasm-opt -Oz` sozinho
+            // deixa o código que o `rustc` já inlinou e desenrolou (nível 3). O ganho medido é
+            // de uns 20% com gzip no pacote da ficha e de uns 7% no comum (as bases estão em
+            // `tools/ci/tetos.json`). O perfil do workspace, o gerador e o `--dev` não mudam.
+            build.env("CARGO_PROFILE_RELEASE_OPT_LEVEL", "z");
         }
         exec(&mut build, &format!("compilação do WebAssembly ({name})"))?;
 
