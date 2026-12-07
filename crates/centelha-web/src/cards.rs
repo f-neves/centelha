@@ -562,11 +562,9 @@ mod browser {
             return;
         }
         let options = web_sys::ScrollIntoViewOptions::new();
-        options.set_block(if rect.height() > height {
-            web_sys::ScrollLogicalPosition::Start
-        } else {
-            web_sys::ScrollLogicalPosition::Center
-        });
+        // MUTAÇÃO 057b: o nearest da primeira versão
+        let _ = height;
+        options.set_block(web_sys::ScrollLogicalPosition::Nearest);
         options.set_inline(web_sys::ScrollLogicalPosition::Nearest);
         options.set_behavior(web_sys::ScrollBehavior::Instant);
         el.scroll_into_view_with_scroll_into_view_options(&options);
