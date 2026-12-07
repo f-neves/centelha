@@ -207,3 +207,73 @@ fn bestiary_page_has_every_card_without_webassembly() {
     assert!(ranks.iter().any(|r| r.by_key[2] > 0) && ranks.iter().any(|r| r.tie > 300));
     let _ = std::fs::remove_dir_all(&out);
 }
+
+/// As chaves do objeto de texto para texto do `ids-antigos.json`, na ordem do
+/// arquivo, com as repetidas (o `serde_json` guardaria só uma).
+fn object_keys(json: &str) -> Vec<String> {
+    let mut strings = Vec::new();
+    let mut chars = json.chars();
+    while let Some(c) = chars.next() {
+        if c != '"' {
+            continue;
+        }
+        let mut s = String::new();
+        while let Some(c) = chars.next() {
+            match c {
+                '"' => break,
+                '\\' => s.extend(chars.next()),
+                _ => s.push(c),
+            }
+        }
+        strings.push(s);
+    }
+    strings.into_iter().step_by(2).collect()
+}
+
+/// A regra do alvo da ilha da montagem (`resolve_target`) contra o
+/// `OldIds::resolve`, com os ids da página e o arquivo dos ids antigos.
+#[test]
+fn the_island_target_rule_is_old_ids_resolve() {
+    use centelha_web::bestiary_mount::resolve_target;
+    let content = content_dir();
+    let ids = centelha_data::load_old_ids(&content).unwrap();
+    let data = centelha_web::site::bestiary::load(&content, "/centelha/").unwrap();
+    let page: std::collections::HashSet<String> = data.cards.iter().map(|c| c.id.clone()).collect();
+    let both = |requested: &str, exists: &dyn Fn(&str) -> bool| {
+        let island = resolve_target(requested, exists, |old| ids.new_id(old).map(String::from));
+        let engine = ids.resolve(requested, exists).map(String::from);
+        assert_eq!(island, engine, "{requested}");
+        island
+    };
+    let on_page = |id: &str| page.contains(id);
+
+    // Os 297 pares: cada id antigo cai no novo.
+    assert_eq!(ids.len(), 297);
+    for (old, new) in ids.iter() {
+        assert_eq!(both(old, &on_page).as_deref(), Some(new), "{old}");
+    }
+    // Um id que existe na página e também é antigo vale por si.
+    let with_old = |id: &str| id == "mon-aasimar" || page.contains(id);
+    assert_eq!(
+        both("mon-aasimar", &with_old).as_deref(),
+        Some("mon-aasimar")
+    );
+    // Um id que existe e não é antigo, e um que não existe.
+    assert_eq!(both("aasimar", &on_page).as_deref(), Some("aasimar"));
+    assert_eq!(both("nao-existe-criatura", &on_page), None);
+    // Um id antigo cujo novo não existe na página.
+    let without_new = |id: &str| id != "aasimar" && page.contains(id);
+    assert_eq!(both("mon-aasimar", &without_new), None);
+
+    // As chaves são únicas: o `new_id` do motor pega o primeiro par, e o
+    // `JSON.parse` do navegador, o último.
+    let text = std::fs::read_to_string(content.join("data/ids-antigos.json")).unwrap();
+    let keys = object_keys(&text);
+    assert_eq!(keys.len(), 297);
+    let unique: std::collections::HashSet<&String> = keys.iter().collect();
+    assert_eq!(
+        unique.len(),
+        keys.len(),
+        "chave repetida no ids-antigos.json"
+    );
+}

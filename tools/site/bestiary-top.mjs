@@ -333,6 +333,12 @@ if (process.argv[1] && resolve(process.argv[1]) === resolve(new URL(import.meta.
   // fichas adiadas do site atual não montam
   const page = await browser.newPage({ newWindow: true });
   await page.send('Page.enable');
+  // A primeira marca do glossário, vista por um observador posto antes dos
+  // scripts da página: quantas fichas ainda estavam adiadas quando ela entrou.
+  // A amostra de 500 ms do laço abaixo só vê o que cai nela.
+  await page.send('Page.addScriptToEvaluateOnNewDocument', {
+    source: "window.__primeiraMarca = null; new MutationObserver((l, o) => { if (document.querySelector('main a.ref')) { window.__primeiraMarca = document.querySelectorAll('template.besta-adiada').length; o.disconnect(); } }).observe(document, { childList: true, subtree: true });",
+  });
   await page.goto(`${server.origin}${base}bestiario/`);
   const cards = await page.eval(READ_TOP);
   const top = await page.eval(READ_PAGE);
@@ -357,8 +363,13 @@ if (process.argv[1] && resolve(process.argv[1]) === resolve(new URL(import.meta.
     still = refs.adiadas === 0 && n > 0 && n === last ? still + 1 : 0;
     last = n;
   }
+  const firstMark = await page.eval('window.__primeiraMarca');
   await browser.close();
   await server.close();
+  if (firstMark > 0) {
+    console.error(`FALHA o auto-link rodou antes da montagem (a primeira marca entrou com ${firstMark} fichas ainda adiadas); o arquivo não foi gravado`);
+    process.exit(1);
+  }
   if (!cards?.length) throw new Error('sem cards na página');
   if (still < 4) throw new Error(`as marcas do site atual não pararam de mudar (${refs?.adiadas} fichas ainda adiadas: o script da página rodou? confira o BASE, ${base})`);
   for (const c of cards) c.refs = refs.cards[c.id] ?? [];

@@ -31,6 +31,24 @@ pub const MOUNTED_ATTRIBUTE: &str = "data-bestiario-montado";
 /// Quantas fichas adiadas entram por quadro, como no site atual.
 pub const PER_FRAME: usize = 24;
 
+/// `alvoDoEndereco`: o id do card a mostrar para o `#id` pedido. O pedido vale
+/// se existe na página (`exists`), e nunca é desviado; só quando não existe, o
+/// id novo do bloco de ids antigos (`new_id`), se ele existe na página. A
+/// mesma regra do `OldIds::resolve` (`centelha_data::bestiary_ids`), sem o
+/// `serde_json` no pacote: o navegador a chama com o `getElementById` e o
+/// `JSON.parse` do bloco, e um teste nativo a prende ao `OldIds::resolve`
+/// (`tests/bestiary_page.rs`).
+pub fn resolve_target(
+    requested: &str,
+    exists: impl Fn(&str) -> bool,
+    new_id: impl FnOnce(&str) -> Option<String>,
+) -> Option<String> {
+    if exists(requested) {
+        return Some(requested.to_string());
+    }
+    new_id(requested).filter(|id| exists(id))
+}
+
 /// A ilha da página do bestiário (sem desenho).
 #[island]
 pub fn BestiaryMount() -> impl IntoView {
@@ -93,14 +111,13 @@ mod browser {
             .filter(|s| !s.is_empty())
     }
 
-    /// `alvoDoEndereco`: o id do card a mostrar. O pedido vale se existe na
-    /// página; só quando não existe, o id novo, se o bloco o conhece e ele
-    /// existe (a regra do `OldIds::resolve`).
+    /// O alvo do endereço, pela [`super::resolve_target`].
     fn target(document: &Document, requested: &str) -> Option<String> {
-        if document.get_element_by_id(requested).is_some() {
-            return Some(requested.to_string());
-        }
-        new_id(document, requested).filter(|id| document.get_element_by_id(id).is_some())
+        super::resolve_target(
+            requested,
+            |id| document.get_element_by_id(id).is_some(),
+            |old| new_id(document, old),
+        )
     }
 
     pub(super) fn start() {
