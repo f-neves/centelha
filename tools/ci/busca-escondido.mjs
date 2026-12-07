@@ -28,7 +28,9 @@
 // página indexada ou nenhum trecho escondido conferido (o site tem centenas).
 // Um formato novo do Pagefind não a deixa passar em branco.
 //
-// O que o site atual também indexa vai numa lista explícita (`PERMITIDOS`),
+// O que o site atual também indexa vai numa lista explícita (`PERMITIDOS`, por
+// trecho, e `PAINEIS_PERMITIDOS`, por painel escondido inteiro: hoje as outras
+// formas das criaturas no bestiário),
 // com o motivo (hoje: a fonte dos desenhos das formas e o botão de voltar ao
 // topo nas páginas das Artes, e os blocos escondidos da ficha). A regra é a do CONTRACTS (centelha-web,
 // "Busca"): o que nasce no navegador leva `data-pagefind-ignore`.
@@ -58,6 +60,17 @@ const PERMITIDOS = [
   ...['imprimir', 'link', FORMAS, 'conjuntos de armas', 'só um fica em uso por vez', '+ conjunto de armas']
     .map((trecho) => ({ pagina: '/ficha/', trecho, motivo: 'o site atual indexa a ficha com estes trechos escondidos' })),
 ];
+// Painéis escondidos inteiros que o site atual também indexa: { pagina, atributo, motivo }.
+// O texto de um elemento escondido com o atributo (e o de tudo dentro dele) não
+// é conferido nessa página. Vale para conteúdo que nasce no gerador, não no
+// navegador.
+const PAINEIS_PERMITIDOS = [
+  {
+    pagina: '/bestiario/',
+    atributo: 'data-forma-painel',
+    motivo: 'as outras formas de cada criatura (o FormaCriatura.astro), escondidas até o seletor de Forma: o site atual também as indexa',
+  },
+];
 
 const VAZIOS = new Set(['area', 'base', 'br', 'col', 'embed', 'hr', 'img', 'input', 'link', 'meta', 'source', 'track', 'wbr']);
 const entidades = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ', '#39': "'" };
@@ -73,7 +86,7 @@ const escapar = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 const temPalavras = (texto, trecho) => new RegExp(`(^|[^\\p{L}\\p{N}])${escapar(trecho)}($|[^\\p{L}\\p{N}])`, 'u').test(texto);
 
 /** O texto à vista, os blocos escondidos e os nós escondidos de uma página. */
-function separar(html) {
+function separar(html, atributos = []) {
   const inicio = html.search(/<body[\s>]/i);
   const corpo = html.slice(inicio >= 0 ? inicio : 0);
   const pilha = [];
@@ -89,7 +102,9 @@ function separar(html) {
       if (topo?.cru) continue;
       const texto = desfazer(m[5]);
       if (!texto.trim()) continue;
-      if (topo?.escondido) {
+      // O painel permitido conta como à vista: o que ele já põe no índice não
+      // é texto novo quando se repete noutro bloco escondido.
+      if (topo?.escondido && !topo.livre) {
         nos.push(texto);
         bloco?.push(texto);
       } else {
@@ -116,9 +131,10 @@ function separar(html) {
     const proprio = nome === 'template' || /(^|\s)hidden(\s|=|$)/i.test(m[3]);
     const escondido = Boolean(pai?.escondido) || proprio;
     const raiz = proprio && !pai?.escondido;
-    if (raiz) bloco = [];
+    const livre = Boolean(pai?.livre) || (raiz && atributos.some((a) => new RegExp(`(^|\\s)${escapar(a)}(\\s|=|$)`, 'i').test(m[3])));
+    if (raiz && !livre) bloco = [];
     const cru = Boolean(pai?.cru) || nome === 'script' || nome === 'style';
-    pilha.push({ nome, escondido, cru, raiz });
+    pilha.push({ nome, escondido, cru, raiz: raiz && !livre, livre });
     if (nome === 'script' || nome === 'style') {
       const fim = corpo.toLowerCase().indexOf(`</${nome}`, re.lastIndex);
       re.lastIndex = fim < 0 ? corpo.length : fim;
@@ -181,7 +197,7 @@ export function conferir(dist) {
       continue;
     }
     paginas++;
-    const p = separar(readFileSync(arq, 'utf8'));
+    const p = separar(readFileSync(arq, 'utf8'), PAINEIS_PERMITIDOS.filter((x) => x.pagina === url).map((x) => x.atributo));
     const indexado = desfazer(frag.content);
     const indexadoCompacto = compacto(indexado);
     const indexadoNormal = normal(indexado);
@@ -269,6 +285,21 @@ function autoteste() {
     {
       nome: 'deve passar: trecho permitido sozinho ("Link" escondido na /ficha/, que o site atual também indexa)',
       paginas: [{ url: '/ficha/', html: `${visivel}<button hidden>Link</button>`, content: 'Fúria. Em fúria, ignora um degrau de penalidade de ferimento. Link' }],
+      espera: null,
+    },
+    {
+      nome: 'painel de forma escondido fora do /bestiario/ (o atributo só vale lá)',
+      paginas: [{ url: '/a/', html: `${visivel}<section data-forma-painel="lobo" hidden><p>Mordida maldita do lobo.</p></section>`, content: 'Fúria. Em fúria, ignora um degrau de penalidade de ferimento. Mordida maldita do lobo.' }],
+      espera: /\/a\/: texto escondido no índice: "mordida maldita do lobo\."/,
+    },
+    {
+      nome: 'cartão escondido no /bestiario/ fora de um painel de forma',
+      paginas: [{ url: '/bestiario/', html: `${visivel}<section data-forma-painel="lobo" hidden><p>Mordida maldita do lobo.</p></section><div hidden><p>Senha do mestre guardada</p></div>`, content: 'Fúria. Em fúria, ignora um degrau de penalidade de ferimento. Mordida maldita do lobo. Senha do mestre guardada' }],
+      espera: /\/bestiario\/: texto escondido no índice: "senha do mestre guardada"/,
+    },
+    {
+      nome: 'deve passar: painel de forma escondido no /bestiario/, que o site atual também indexa',
+      paginas: [{ url: '/bestiario/', html: `${visivel}<section data-forma-painel="lobo" hidden><p>Mordida maldita do lobo.</p></section><template><p>Em fúria, ignora um degrau de penalidade de ferimento.</p></template>`, content: 'Fúria. Em fúria, ignora um degrau de penalidade de ferimento. Mordida maldita do lobo.' }],
       espera: null,
     },
     {

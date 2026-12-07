@@ -11,8 +11,11 @@
 // nota da linha de PV e a linha "Com o equipamento" (fatia 1); Fraqueza,
 // Resiste e Imune (com o `title`), os Atributos, a Vontade, a Aparência, as
 // Virtudes (com o `title`), o Veneno, os ataques, os poderes naturais, o Como
-// luta e os Sentidos (fatia 2); e a impressão do texto inteiro do painel, para
-// pegar o que ficar solto entre as partes. Fica de fora o selo
+// luta e os Sentidos (fatia 2); a impressão do texto inteiro do painel, para
+// pegar o que ficar solto entre as partes; o seletor de Forma, as outras formas
+// e os cartões do rodapé (os três `<template>`), bloco a bloco, com os links e
+// a impressão do texto de cada bloco, e os botões do rodapé (fatia 3). Fica de
+// fora o selo
 // "Sem imagem": ele depende de haver arquivo de imagem, e o site atual tem a
 // galeria inteira, que aqui só chega com o domínio (R43).
 import { writeFileSync } from 'node:fs';
@@ -25,6 +28,11 @@ export const READ_TOP = `(async () => {
   const html = await (await fetch(location.href)).text();
   const doc = new DOMParser().parseFromString(html, 'text/html');
   const norm = (t) => (t || '').replace(/\\s+/g, ' ').trim();
+  // um bloco: a etiqueta com as classes, o texto e os links (sem a base). As
+  // marcas do glossário não contam: nas outras formas, que ficam no main vivo, o
+  // site atual as põe depois, no idle; nos cartões não há nenhuma (o auto-link
+  // não entra no \`<template>\` e o modal só clona), o que \`marcas\` confere.
+  const blk = (e) => [e.tagName.toLowerCase() + (e.className ? '.' + e.className.trim().split(/ +/).join('.') : ''), norm(e.textContent), [...e.querySelectorAll('a[href]:not(.ref)')].map((x) => x.getAttribute('href').replace(/^\\/[^/]+\\//, ''))];
   const list = doc.querySelector('.besta-list');
   if (!list) return null;
   const cards = [];
@@ -60,6 +68,13 @@ export const READ_TOP = `(async () => {
       // o texto inteiro do painel, em ordem (pega texto solto, como um "0" do
       // JSX); a referência guarda só a impressão dele (\`panelPrint\`)
       painel: (() => { if (!sec) return ''; const c = sec.cloneNode(true); c.querySelectorAll('.sem-img').forEach((b) => b.remove()); return norm(c.textContent); })(),
+      // a fatia 3: o seletor de Forma, as outras formas, o rodapé e os cartões
+      seletor: (() => { const l = a.querySelector('.besta-corpo > label'); const s = l?.querySelector('select'); return l ? [norm(l.firstChild?.textContent), s?.getAttribute('aria-label') ?? '', [...(s?.options ?? [])].map((o) => [o.value, norm(o.textContent)])] : null; })(),
+      formas: [...a.querySelectorAll('.besta-corpo > section[data-forma-painel]')].slice(1).map((f) => [f.dataset.formaPainel, f.hasAttribute('hidden'), [...f.children].map(blk)]),
+      rodape: [...a.querySelectorAll('.besta-foot > button')].map((b) => [b.className, norm(b.textContent), b.title || '']),
+      cartoes: [...a.querySelectorAll('.besta-foot template')].map((t) => [t.className, [...t.content.children].map(blk)]),
+      // as marcas do glossário dentro dos cartões: zero no site atual
+      marcas: [...a.querySelectorAll('.besta-foot template')].reduce((n, t) => n + t.content.querySelectorAll('a.ref').length, 0),
     };
   });
 })()`;
@@ -97,6 +112,25 @@ export function panelPrint(text) {
   return h.toString(16).padStart(8, '0');
 }
 
+/** A impressão de um texto com os espaços (FNV-1a de 32 bits). */
+function textPrint(text) {
+  let h = 0x811c9dc5;
+  for (const ch of text) {
+    h ^= ch.codePointAt(0);
+    h = Math.imul(h, 0x01000193) >>> 0;
+  }
+  return h.toString(16).padStart(8, '0');
+}
+
+/** As formas e os cartões com o texto de cada bloco trocado pela impressão
+ * dele (a referência não repete o texto longo dos poderes e da história). */
+export function printBlocks(key, value) {
+  const blocks = (list) => list.map(([tag, text, links]) => [tag, textPrint(text), links]);
+  if (key === 'formas') return value.map(([id, hidden, list]) => [id, hidden, blocks(list)]);
+  if (key === 'cartoes') return value.map(([cls, list]) => [cls, blocks(list)]);
+  return value;
+}
+
 /** As diferenças entre dois topos, uma linha por campo, no máximo `max`. */
 export function diffTops(want, got, max = 30) {
   const out = [];
@@ -116,6 +150,22 @@ export function diffTops(want, got, max = 30) {
     for (const k of Object.keys(w)) {
       if (k === 'painel') {
         if (w[k] !== panelPrint(g[k] ?? '')) out.push(`${w.id}.painel: o texto do painel difere do site atual (${JSON.stringify((g[k] ?? '').slice(0, 200))}...)`);
+      } else if (k === 'formas' || k === 'cartoes') {
+        const mine = printBlocks(k, g[k] ?? []);
+        if (JSON.stringify(w[k]) !== JSON.stringify(mine)) {
+          // aponta o primeiro bloco que difere, com o texto daqui
+          const flat = (v) => (k === 'formas' ? v.flatMap(([id, , l]) => l.map((b) => [id, ...b])) : v.flatMap(([c, l]) => l.map((b) => [c, ...b])));
+          const fw = flat(w[k]); const fg = flat(mine); const raw = flat(g[k] ?? []);
+          const at = fw.findIndex((b, i) => JSON.stringify(b) !== JSON.stringify(fg[i]));
+          if (at < 0 && fw.length === fg.length) {
+            // os blocos batem: difere a lista das formas ou o `hidden` de alguma
+            const head = (v) => v.map(([id, hidden]) => [id, hidden]);
+            out.push(`${w.id}.${k}: ${JSON.stringify(head(w[k]))} no site atual, ${JSON.stringify(head(mine))} aqui (forma e se está escondida)`);
+            continue;
+          }
+          const here = at < 0 ? '' : JSON.stringify(raw[at] ?? null).slice(0, 300);
+          out.push(`${w.id}.${k}: difere do site atual no bloco ${at} (${JSON.stringify(fw[at] ?? null)} lá; ${here} aqui; ${fw.length} blocos lá, ${fg.length} aqui)`);
+        }
       } else if (JSON.stringify(w[k]) !== JSON.stringify(g[k])) {
         out.push(`${w.id}.${k}: ${JSON.stringify(w[k])} no site atual, ${JSON.stringify(g[k])} aqui`);
       }
@@ -138,7 +188,11 @@ if (process.argv[1] && resolve(process.argv[1]) === resolve(new URL(import.meta.
   await server.close();
   if (!cards?.length) throw new Error('sem cards na página');
   const neutral = JSON.parse(neutralize(JSON.stringify(cards)));
-  for (const c of neutral) c.painel = panelPrint(c.painel);
+  for (const c of neutral) {
+    c.painel = panelPrint(c.painel);
+    c.formas = printBlocks('formas', c.formas);
+    c.cartoes = printBlocks('cartoes', c.cartoes);
+  }
   writeFileSync('tools/site/bestiary-top.json', JSON.stringify({
     note: 'O card fechado de cada criatura do bestiário do site atual (BestaCard.astro), lido do HTML gravado, na ordem da página, com os nomes de papel das notas trocados por revisão, como na cópia do conteúdo (ADR 0005); do painel, só a impressão (panelPrint). Gerado por tools/site/bestiary-top.mjs a partir do dist do site atual.',
     count: neutral.length,
