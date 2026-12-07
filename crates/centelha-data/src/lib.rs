@@ -29,6 +29,7 @@ pub mod bestiary_images;
 mod catalog_item;
 pub mod chapters;
 mod damage_mode;
+pub mod difficulty;
 pub mod editor_data;
 pub mod effects;
 pub mod element_vocab;
@@ -75,6 +76,9 @@ pub use catalog_item::Price;
 pub use chapters::load_chapters;
 pub use chapters::{Chapter, parse_chapter};
 pub use damage_mode::DamageMode;
+#[cfg(not(target_arch = "wasm32"))]
+pub use difficulty::load_difficulty;
+pub use difficulty::{DifficultyStep, parse_difficulty};
 #[cfg(not(target_arch = "wasm32"))]
 pub use effects::load_effects;
 pub use effects::{Effect, parse_effects};
