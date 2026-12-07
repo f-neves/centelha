@@ -1157,12 +1157,16 @@ async function checkShapes(page) {
     }
     return false;
   };
-  const rect = await stableCenter(page, '[data-formas="area"]');
+  // Pelo mouse, no rótulo de Área; desde a cópia 0f0c6e3e a Área saiu da
+  // tabela dos graus de artes/regras (nenhum Efeito a declara mais), e o
+  // rótulo é o de Volume, como no site atual.
+  const [shape, shapeTitle] = (await page.eval("!!document.querySelector('[data-formas=\"area\"]')")) ? ['area', 'Área'] : ['volume', 'Volume'];
+  const rect = await stableCenter(page, `[data-formas="${shape}"]`);
   // A rolagem do stableCenter fecharia o cartão logo depois de abrir pelo
   // mouse (como no site atual): espera a página parar de rolar.
   await settleScroll(page);
   await page.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: rect.x, y: rect.y });
-  if (!(await until('Área'))) problems.push('o cartão das formas não abriu pelo mouse');
+  if (!(await until(shapeTitle))) problems.push(`o cartão das formas não abriu pelo mouse (rótulo de ${shapeTitle})`);
   await page.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 2, y: 2 });
   if (!(await until(null))) problems.push('o cartão das formas não fechou ao tirar o mouse');
   // Teclado: um botão de prova logo antes do primeiro rótulo de Volume; o Tab
