@@ -49,6 +49,10 @@ on:
         description: "Quantas vezes repetir cada parte da ficha ou cada página"
         type: string
         default: "30"
+      cpu:
+        description: "No job de repetir, desacelerar a CPU de cada aba tantas vezes (1 não desacelera)"
+        type: string
+        default: "1"
 
 permissions:
   contents: read
@@ -459,6 +463,7 @@ jobs:
           SHEET_REPEAT: ${{ inputs.repeticoes }}
           PAGE_REPEAT: ${{ inputs.repeticoes }}
           P2_CLICK_LOG: "1"
+          P2_CPU: ${{ inputs.cpu }}
         run: node tools/site/hydration.mjs dist
 
   # Capturas de página inteira (375 e 1280 px, três temas) num artefato de
