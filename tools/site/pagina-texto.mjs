@@ -78,19 +78,20 @@ export const READ_PAGE = `(async (rel, base) => {
       if (n.nodeType === 3) { t += n.nodeValue; return; }
       if (n.nodeType !== 1 || SKIP.has(n.tagName.toUpperCase()) || hidden(n)) return;
       if (n.tagName === 'BR') { t += ' '; return; }
+      // a marca do glossário (a.ref) o site atual põe no navegador e o Rust escreve no HTML: não é elemento do texto
+      if (n.tagName === 'A' && n.matches('a.ref[data-ref]')) { n.childNodes.forEach(walk); return; }
       const start = t.length;
       t += '\u0001';
       n.childNodes.forEach(walk);
       t += '\u0001';
-      // a marca do glossário (a.ref) o site atual põe no navegador e o Rust escreve no HTML: não é link do texto
-      if (n.tagName === 'A' && n.getAttribute('href') != null && !n.matches('a.ref[data-ref]')) links.push([norm(t.slice(start)), path(n.getAttribute('href'))]);
+      if (n.tagName === 'A' && n.getAttribute('href') != null) links.push([norm(t.slice(start + 1, t.length - 1)), path(n.getAttribute('href'))]);
     };
     nodes.forEach(walk);
     return { t: norm(t), l: links };
   };
   const push = (e, nodes, kind) => {
     const { t, l } = textOf(nodes);
-    if (t) blocos.push({ k: kind || e.tagName.toLowerCase(), c: cls(e), t, ...(l.length ? { l } : {}) });
+    if (t.replace(/\u0001/g, '').trim()) blocos.push({ k: kind || e.tagName.toLowerCase(), c: cls(e), t, ...(l.length ? { l } : {}) });
   };
   const visit = (e) => {
     let run = [];
@@ -152,6 +153,33 @@ export async function readPages(dist, base, pages) {
   return out;
 }
 
+/** O texto de um bloco sem os marcadores de fronteira de elemento. */
+export const plain = (t) => t.replace(/\u0001/g, '');
+
+/**
+ * O texto traz um marcador (U+0001) onde um elemento começa ou acaba. Dois textos são o mesmo quando têm as mesmas
+ * letras e os mesmos espaços (a sequência de espaços e as pontas valem um espaço só). Por padrão o espaço que encosta
+ * num marcador de um dos lados é opcional (o Astro escreve um espaço entre os elementos e o gerador do Rust nem sempre):
+ * a palavra colada dentro do mesmo texto ("Vidae" no lugar de "Vida e") reprova. Com `spaces` (--espacos) o espaço entre
+ * os elementos também conta, como está escrito.
+ */
+export function sameText(x, y, spaces = false) {
+  const tidy = (t) => plain(t).replace(/\s+/g, ' ').trim();
+  if (tidy(x) === tidy(y)) return true;
+  if (spaces) return false;
+  const loose = (t) => {
+    const pieces = t.replace(/\s+/g, ' ').split('\u0001');
+    const last = pieces.length - 1;
+    const body = pieces
+      .map((q, j) => (j > 0 ? q.trimStart() : q))
+      .map((q, j) => (j < last ? q.trimEnd() : q))
+      .map((q) => q.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))
+      .join('\\s*');
+    return new RegExp('^' + body.trim() + '$');
+  };
+  return loose(x).test(tidy(y)) || loose(y).test(tidy(x));
+}
+
 /** Compara a leitura de uma página com a referência: uma frase por diferença. */
 export function comparePage(name, want, got, { classes = false, spaces = false, data = null } = {}) {
   const diffs = [];
@@ -160,28 +188,29 @@ export function comparePage(name, want, got, { classes = false, spaces = false, 
   // o contador do Rust fica fora da comparação com o site atual e se confere contra o dado
   const counter = COUNTERS[name];
   if (counter) {
-    const isCounter = (b) => b.k === 'p' && counter.re.test(b.t);
+    const isCounter = (b) => b.k === 'p' && counter.re.test(plain(b.t));
     const mine = got.blocos.filter(isCounter);
     want = { ...want, blocos: want.blocos.filter((b) => !isCounter(b)) };
     got = { ...got, blocos: got.blocos.filter((b) => !isCounter(b)) };
+    // o contador do Rust sem o dado para conferir é falha: quem chama sem `data` não pula a conferência do número
+    if (mine.length && !data) diffs.push(`${name}: o contador do Rust não se confere sem o dado do content/ (passe data)`);
     if (data) {
       const n = counter.expected(data);
       if (mine.length !== 1) diffs.push(`${name}: esperava um contador, achei ${mine.length}`);
-      else if (Number(counter.re.exec(mine[0].t)[1]) !== n) diffs.push(`${name}: o contador diz ${JSON.stringify(mine[0].t)} e o dado tem ${n}`);
+      else if (Number(counter.re.exec(plain(mine[0].t))[1]) !== n) diffs.push(`${name}: o contador diz ${JSON.stringify(plain(mine[0].t))} e o dado tem ${n}`);
     }
   }
-  // sem `spaces`, o espaço entre os elementos não conta (o Astro escreve um, o gerador do Rust nem sempre)
-  const fold = (t) => (spaces ? t : t.replace(/\s+/g, ''));
-  const foldLinks = (l) => (l ?? []).map(([t, h]) => [fold(t), h]);
-  const key = (b) => (classes ? `${b.k}.${b.c} ${fold(b.t)}` : `${b.k} ${fold(b.t)}`);
+  const same = (x, y) => sameText(x, y, spaces);
+  const sameLinks = (x, y) => (x ?? []).length === (y ?? []).length && (x ?? []).every(([t, h], j) => y[j][1] === h && same(t, y[j][0]));
+  const sameBlock = (x, y) => x.k === y.k && (!classes || x.c === y.c) && same(x.t, y.t);
   const a = want.blocos, b = got.blocos;
   const n = Math.min(a.length, b.length);
   let shown = 0;
   for (let i = 0; i < n && shown < 5; i++) {
-    if (key(a[i]) !== key(b[i])) {
-      diffs.push(`${name}: bloco ${i}: no site atual ${JSON.stringify(a[i].t.slice(0, 110))} (${a[i].k}), aqui ${JSON.stringify(b[i].t.slice(0, 110))} (${b[i].k})`);
+    if (!sameBlock(a[i], b[i])) {
+      diffs.push(`${name}: bloco ${i}: no site atual ${JSON.stringify(plain(a[i].t).slice(0, 110))} (${a[i].k}), aqui ${JSON.stringify(plain(b[i].t).slice(0, 110))} (${b[i].k})`);
       shown++;
-    } else if (JSON.stringify(foldLinks(a[i].l)) !== JSON.stringify(foldLinks(b[i].l))) {
+    } else if (!sameLinks(a[i].l, b[i].l)) {
       diffs.push(`${name}: bloco ${i}: os links diferem: no site atual ${JSON.stringify(a[i].l ?? []).slice(0, 140)}, aqui ${JSON.stringify(b[i].l ?? []).slice(0, 140)}`);
       shown++;
     }
