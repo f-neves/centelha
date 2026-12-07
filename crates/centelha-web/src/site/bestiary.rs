@@ -18,11 +18,12 @@
 //! rodapé e os `<template>` dos cartões ficam para a fatia 3: o lugar deles é
 //! o fim do `.besta-corpo`.
 //!
-//! O botão de fixar entrou com a ilha dos filtros (fatia 6). Ficam de fora
-//! até a ilha do visor chegar, por não fazerem nada sem ela: a lupa e o selo
-//! "N imagens" do carrossel, o `title` que promete o clique na arte e os
-//! atributos que só o visor lê (`data-full`, `data-nome`, `data-legenda`,
-//! `data-galeria`).
+//! O botão de fixar entrou com a ilha dos filtros (fatia 6). O visor, o
+//! cartão flutuante e o voltar ao topo entraram na fatia 7: a arte das
+//! criaturas sem carrossel leva `data-full`, `data-nome` e `data-legenda`.
+//! Ficam de fora até o carrossel chegar (fatia 8), por não fazerem nada sem
+//! ele: a lupa e o selo "N imagens", o `title` que promete o clique na arte e
+//! o `data-galeria`.
 
 use std::fmt::Write as _;
 use std::path::Path;
@@ -70,6 +71,11 @@ pub struct Art {
     pub height: u32,
     /// O `srcset` e os `sizes`, só da imagem do índice.
     pub srcset: Option<(String, String)>,
+    /// A legenda da imagem do índice (`data-legenda`, o `alt` do visor).
+    pub caption: Option<String>,
+    /// A criatura tem duas imagens ou mais no índice: o clique abre o
+    /// carrossel (fatia 8), e a arte fica sem os atributos do visor.
+    pub gallery: bool,
 }
 
 /// Uma linha do `dl.besta-stats`: o rótulo, o valor (pedaços de texto e de
@@ -379,6 +385,8 @@ fn art(
                 ),
                 "(max-width: 700px) calc(100vw - 2rem), 28rem".to_string(),
             )),
+            caption: Some(main.caption.clone()),
+            gallery: found.total() >= 2,
         }));
     }
     let first = card
@@ -396,6 +404,8 @@ fn art(
         width,
         height,
         srcset: None,
+        caption: None,
+        gallery: false,
     }))
 }
 
@@ -755,14 +765,22 @@ fn picture(art: Option<Art>, name: &str, eager: bool) -> AnyView {
             .into_any();
     };
     let (srcset, sizes) = a.srcset.map_or((None, None), |(s, z)| (Some(s), Some(z)));
+    // O visor (fatia 7) só nas criaturas sem carrossel: a imagem inteira
+    // (`data-full`), o nome e a legenda, como o `BestaCard.astro`. As de
+    // carrossel ganham os delas na fatia 8.
+    let viewer = (!a.gallery).then(|| a.src.clone());
+    let caption = a.caption.filter(|_| !a.gallery);
     view! {
         <img
             src=a.src
             alt=format!("Ilustração de {name}")
             loading=(!eager).then_some("lazy")
             decoding="async"
+            data-full=viewer.clone()
+            data-nome=viewer.map(|_| name.to_string())
             srcset=srcset
             sizes=sizes
+            data-legenda=caption
             width=a.width
             height=a.height
         />
@@ -1043,6 +1061,31 @@ pub fn BestiaryPage(data: Bestiary) -> impl IntoView {
             {open}
             {deferred}
         </div>
+        // O visor da arte, o voltar ao topo e o cartão flutuante (fatia 7),
+        // como o `bestiario.astro`. O visor sai sem o andar entre criaturas
+        // e o carrossel (fatia 8). O cartão é um `<dialog>` aberto com
+        // `showModal`, para o Tab ficar dentro dele; no site atual é um `div`.
+        <div class="lightbox" id="lightbox" hidden>
+            <button class="lb-fechar" aria-label="Fechar">"✕"</button>
+            <figure>
+                <span class="lb-moldura"><img id="lb-img" alt=""/></span>
+                <figcaption id="lb-cap" class="cinzel"></figcaption>
+            </figure>
+        </div>
+        <button id="ao-topo" class="ao-topo" aria-label="Voltar ao topo" title="Voltar ao topo" hidden>"↑"</button>
+        <dialog class="infobox" id="infobox" aria-labelledby="ib-nome">
+            <div class="ib-card">
+                <button class="ib-fechar" aria-label="Fechar">"✕"</button>
+                <header class="ib-head">
+                    <img class="ib-art" id="ib-art" alt=""/>
+                    <div class="ib-head-txt">
+                        <h3 id="ib-nome" class="cinzel"></h3>
+                        <p class="ib-sub" id="ib-sub"></p>
+                    </div>
+                </header>
+                <div class="ib-body" id="ib-body"></div>
+            </div>
+        </dialog>
         <script type="application/json" id=OLD_IDS_ID inner_html=data.old_ids.clone()></script>
         <BestiaryMount/>
     }
