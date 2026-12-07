@@ -16,9 +16,9 @@
     },
     {
       "arquivo": "pkg/centelha_bestiario_editor_bg.wasm",
-      "base": 0,
-      "teto": 420000,
-      "motivo": "provisório: a medida do CI ainda não veio"
+      "base": 392688,
+      "teto": 401000,
+      "motivo": "o WebAssembly do editor do bestiário (tarefa 073, decisão do autor de 07/12/2026: página própria `bestiario/editor/`), que só essa página baixa: as ilhas comuns (131.121 B) mais o motor do editor, com `opt-level = \"z\"`. 392.688 B com gzip, medida do CI do PR 247 (a sonda da tarefa 072 media 403.064 B com os dados inteiros dentro do código; os dados do editor vão para a página, enxutos). Teto de 401.000 B: a base mais 2% (400.542 B), arredondado ao milhar seguinte. Pelo `serde_json` e pelos tipos de dados, o motor tem um corte barato que não foi aplicado (relatório 073): ler a criatura por um caminho só (uns 22 KB)."
     },
     {
       "arquivo": "pkg/centelha_bestiario_bg.wasm",
