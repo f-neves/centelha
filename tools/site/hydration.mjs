@@ -123,8 +123,8 @@ const SHEET_PARTS = [
 // os ids na raiz de cada trecho da ilha (`IslandText`), e a ilha embrulha o
 // que está no `data-refs` da raiz.
 const SHEET_REFS = [
-  "mana|Mana|fvitais", "virtude|Virtudes|xpBreak", "vontade|Vontade|xpBreak", "banda|nível",
-  "forca|Força|attrs", "destreza|Destreza|attrs", "vigor|Vigor|attrs", "influencia|Influência|attrs",
+  "mana|Mana|fvitais", "virtude|Virtudes|xpBreak", "vontade|Vontade|xpBreak", "forca|Força|attrs",
+  "destreza|Destreza|attrs", "vigor|Vigor|attrs", "influencia|Influência|attrs",
   "perspicacia|Perspicácia|attrs", "compostura|Compostura|attrs", "percepcao|Percepção|attrs",
   "inteligencia|Inteligência|attrs", "raciocinio|Raciocínio|attrs", "centelha|Centelha|power",
   "compaixao|Compaixão|power", "conviccao|Convicção|power", "temperanca|Temperança|power",
@@ -141,19 +141,20 @@ const SHEET_REFS = [
   "sec-energia-espiritual|Energia Espiritual|secondary",
   "sec-interpretacao-de-sonhos|Interpretação de Sonhos|secondary",
   "sec-leitura-corporal|Leitura Corporal|secondary", "punho-de-ferro|Punho de Ferro", "ticks|Velocidade",
-  "tecnica|Técnica", "margem|Margem", "soak|Absorção", "modos-de-dano|Impacto",
+  "tecnica|Técnica", "margem|Margem", "soak|Absorção", "modos-de-dano|Impacto", "pele-de-pedra|Pele de Pedra",
   "quebra-muralhas|Quebra-Muralhas", "pool|pool", "dificuldade|Dificuldade", "penetracao|Penetração",
   "bloqueio|Bloqueio", "agarrao-do-urso|Agarrão do Urso", "firula|Firula", "porte|tamanho",
-  "sangue-fervente|Sangue Fervente", "defesa-social|Defesa Social", "energia|Energia", "mao-veloz|Mão Veloz",
-  "olho-de-aguia|Olho de Águia", "danca-da-lamina|Dança da Lâmina", "valor-passivo|Percepção Passiva",
-  "pele-de-pedra|Pele de Pedra", "coracao-incansavel|Coração Incansável", "sangue-imune|Sangue Imune",
+  "sangue-fervente|Sangue Fervente", "energia|Energia", "banda|banda", "defesa-social|Defesa Social",
+  "caminho|caminho", "mao-veloz|Mão Veloz", "olho-de-aguia|Olho de Águia", "perfuracao|Nível de Perfuração",
+  "danca-da-lamina|Dança da Lâmina", "valor-passivo|Percepção Passiva", "fio-da-navalha|Fio da Navalha",
+  "margem-qa|Margem de Quase-Acerto", "coracao-incansavel|Coração Incansável", "sangue-imune|Sangue Imune",
   "carne-teimosa|Carne Teimosa", "cerne-vital|Cerne Vital", "voz-de-mel|Voz de Mel", "lenda-viva|Lenda Viva",
   "arte|arte", "defesa-mental|Defesa Mental", "serpente-das-palavras|Serpente das Palavras",
   "leitor-de-almas|Leitor de Almas", "olho-da-verdade|Olho da Verdade", "beleza-cativante|Beleza Cativante",
   "mascara-impassivel|Máscara Impassível", "porte-inabalavel|Porte Inabalável", "olho-agucado|Olho Aguçado",
   "vinculo-animal|Vínculo Animal", "mente-afiada|Mente Afiada", "reflexo-mental|Reflexo Mental",
-  "iniciativa|Iniciativa", "caminho|Proeza", "leitura-fria|Leitura Fria", "mente-serena|Mente Serena",
-  "banda|nível", "forca|Força", "ticks|Velocidade|forca-arremesso",
+  "iniciativa|Iniciativa", "leitura-fria|Leitura Fria", "mente-serena|Mente Serena", "forca|Força",
+  "ticks|Velocidade|forca-arremesso",
 ];
 const SHEET_REF_ROOTS = '#fvitais, #xpBreak, #attrs, #power, #skills, #secondary, #forca-arremesso';
 // (a `404.html` é arquivo, não pasta com `index.html`)

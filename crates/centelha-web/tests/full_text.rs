@@ -268,7 +268,7 @@ fn every_chapter_is_in_the_sidebar() {
 /// O bestiário (ADR 0006, item 2): cada `<img>` da página (as abertas e as das
 /// `<template>`) tem `width` e `height` iguais aos do arquivo, que o gerador
 /// copiou; o quadro é 3:2 e a imagem fica inteira (`object-fit: contain`, a
-/// altura do quadro), nunca `cover` nem `height: auto`. As 42 criaturas sem
+/// altura do quadro), nunca `cover` nem `height: auto`. As 49 criaturas sem
 /// imagem ficam com o capitular.
 #[test]
 fn bestiary_art_has_its_size_and_is_never_cut() {
@@ -295,6 +295,36 @@ fn bestiary_art_has_its_size_and_is_never_cut() {
     }
     assert_eq!(images, 284, "as criaturas com imagem");
     assert_eq!(html.matches("class=\"capitular cinzel\"").count(), 49);
+    // O selo `.sem-regra` (o `BestaCard.astro`): um por Sentido ou Poder de criatura ou forma cuja
+    // classe é "sem regra ainda", com o `title` da fonte, e nenhuma linha que termine no texto "(sem regra ainda)".
+    let monsters: Vec<leptos::serde_json::Value> = leptos::serde_json::from_str(
+        &std::fs::read_to_string(content_dir().join("data/monsters.json")).unwrap(),
+    )
+    .unwrap();
+    let pending = |c: &leptos::serde_json::Value| {
+        ["sentidos", "habilidadesEspeciais"]
+            .iter()
+            .filter_map(|k| c[k].as_array())
+            .flatten()
+            .filter(|x| x["classe"] == "sem regra ainda")
+            .count()
+    };
+    let seals: usize = monsters
+        .iter()
+        .map(|c| {
+            pending(c)
+                + c["formas"]
+                    .as_array()
+                    .map_or(0, |f| f.iter().map(|f| pending(&f["criatura"])).sum())
+        })
+        .sum();
+    assert_eq!(seals, 74, "a fonte tem 74 itens sem regra ainda");
+    let seal = format!(
+        "title=\"{}\" class=\"sem-regra\">sem regra ainda</span>",
+        centelha_engine::card_text::NO_RULE_TITLE
+    );
+    assert_eq!(html.matches(&seal).count(), seals);
+    assert_eq!(html.matches("(sem regra ainda)</li>").count(), 0);
     assert_eq!(html.matches("<article class=\"besta\" ").count(), 333);
     assert_eq!(
         html.matches("<template class=\"besta-adiada\">").count(),
