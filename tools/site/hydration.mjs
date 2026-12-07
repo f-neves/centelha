@@ -438,6 +438,10 @@ async function runPage(contextId, { rel, part }) {
   // O tempo da página e, na ficha, o de cada conferência (em segundos).
   const took = `em ${((Date.now() - pageStarted) / 1000).toFixed(1)} s`
     + (ctx.reopenMs !== undefined ? `, reabrir ${ctx.reopenMs} ms` : '')
+    + (() => {
+      const w = ctx.opened.reduce((a, p) => ({ ms: a.ms + (p.waits?.ms ?? 0), expired: a.expired + (p.waits?.expired ?? 0) }), { ms: 0, expired: 0 });
+      return w.ms ? `, esperas ${w.ms} ms (${w.expired} no limite)` : '';
+    })()
     + (ctx.times.length ? `; ${ctx.times.join(', ')}` : '');
   const start = `tema de partida ${ctx.theme}`;
   return { rel: label, part, ms: Date.now() - pageStarted, problems, summary: summary ? `${summary}, ${took}, ${start}` : `${took}, ${start}` };
@@ -1305,10 +1309,23 @@ async function sheetDrawn(page) {
 async function until(page, expr, ms = 3000) {
   const started = Date.now();
   for (;;) {
-    if (await page.eval(expr).catch(() => false)) return Date.now() - started;
-    if (Date.now() - started >= ms) return null;
+    if (await page.eval(expr).catch(() => false)) return noteWait(page, started, false);
+    if (Date.now() - started >= ms) return noteWait(page, started, true);
     await new Promise((ok) => setTimeout(ok, 25));
   }
+}
+
+/**
+ * Soma na aba o tempo de `until` e de `settleScroll`, e conta as esperas que
+ * foram até o limite (tarefa 063): a linha da página mostra
+ * `esperas N ms (K no limite)`. Devolve o que `until` devolve.
+ */
+function noteWait(page, started, expired) {
+  const w = (page.waits ??= { ms: 0, expired: 0 });
+  const took = Date.now() - started;
+  w.ms += took;
+  if (expired) w.expired++;
+  return expired ? null : took;
 }
 
 /**
@@ -1340,12 +1357,14 @@ async function settleScroll(page) {
   // esperar o quadro, a conta dava "400 ms sem rolar" na hora, o hover vinha
   // antes da rolagem e a rolagem fechava o cartão logo depois de abrir. Dois
   // quadros entregam a rolagem pendente (até 3 s, se o quadro demorar).
+  const started = Date.now();
   await page.eval('new Promise((ok) => { const t = setTimeout(() => ok(false), 3000); requestAnimationFrame(() => requestAnimationFrame(() => { clearTimeout(t); ok(true); })); })');
   for (let i = 0; i < 30; i++) {
     const quiet = await page.eval("performance.now() - (window.__scrolls.at ?? 0) > 400");
-    if (quiet) return;
+    if (quiet) return void noteWait(page, started, false);
     await new Promise((ok) => setTimeout(ok, 100));
   }
+  noteWait(page, started, true);
 }
 
 async function checkBackToTop(page) {
