@@ -67,6 +67,10 @@ pub mod toc;
 #[cfg(any(feature = "sheet", feature = "bestiary"))]
 mod ui_dialog;
 
+// A sonda do editor do bestiário (tarefa 072, ramo descartável).
+#[cfg(feature = "sonda")]
+pub mod sonda_editor;
+
 #[cfg(feature = "ssr")]
 pub mod site;
 // O cliente do Supabase no navegador: só no pacote que o pedir (feature `supabase`).

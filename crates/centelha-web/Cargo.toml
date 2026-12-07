@@ -53,6 +53,8 @@ sheet = ["hydrate", "dep:centelha-data"]
 # O WebAssembly próprio do bestiário (ADR 0006, nota de 06/12): as ilhas comuns
 # que a página usa mais a montagem das fichas adiadas; só `bestiario/` o carrega.
 bestiary = ["hydrate"]
+# Sonda da tarefa 072 (só no ramo descartável): as exportações do editor do bestiário.
+sonda = ["dep:wasm-bindgen", "dep:centelha-engine", "dep:centelha-data"]
 # O cliente do Supabase no navegador (a sessão no `localStorage`, a configuração
 # da página). Sem tela: a primeira ilha que o usar liga a feature no pacote dela.
 supabase = ["hydrate", "dep:centelha-supabase"]

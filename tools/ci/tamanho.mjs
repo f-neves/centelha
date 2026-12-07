@@ -67,6 +67,10 @@ const itens = [
   // O WebAssembly próprio do bestiário (só `bestiario/` o baixa).
   medir('WebAssembly do bestiário (`pkg/centelha_bestiario_bg.wasm`)', [join(dist, 'pkg', 'centelha_bestiario_bg.wasm')]),
   medir('cola JS do bestiário (`pkg/centelha_bestiario.js`)', [join(dist, 'pkg', 'centelha_bestiario.js')]),
+  // A sonda do editor do bestiário (tarefa 072): sozinha, dentro do pacote do bestiário e dentro do comum.
+  medir('SONDA sozinha (`pkg/centelha_sonda_bg.wasm`)', [join(dist, 'pkg', 'centelha_sonda_bg.wasm')]),
+  medir('SONDA no bestiário (`pkg/centelha_sonda_bestiario_bg.wasm`)', [join(dist, 'pkg', 'centelha_sonda_bestiario_bg.wasm')]),
+  medir('SONDA no comum (`pkg/centelha_sonda_comum_bg.wasm`)', [join(dist, 'pkg', 'centelha_sonda_comum_bg.wasm')]),
   medir('HTML do combate (`regras/combate/index.html`)', [join(dist, 'regras', 'combate', 'index.html')]),
   // Cada arquivo com gzip à parte (é como o servidor manda), somados.
   medir('índice da busca (`pagefind/`, todos os arquivos)', existsSync(pagefind) ? arquivos(pagefind) : []),

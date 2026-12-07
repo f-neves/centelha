@@ -48,6 +48,10 @@ const PACKAGES: &[(&str, &str)] = &[
     ("hydrate", PKG_NAME),
     ("sheet", SHEET_PKG_NAME),
     ("bestiary", BESTIARY_PKG_NAME),
+    // A sonda do editor (tarefa 072): sozinha, dentro do pacote do bestiário e dentro do comum.
+    ("sonda", "centelha_sonda"),
+    ("bestiary,sonda", "centelha_sonda_bestiario"),
+    ("hydrate,sonda", "centelha_sonda_comum"),
 ];
 const WASM_FEATURES: &[&str] = &[
     "--enable-bulk-memory",
