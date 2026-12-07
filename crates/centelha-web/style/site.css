@@ -1111,6 +1111,31 @@ html[data-theme='classico'][data-fundo="ficha"] body.page-ficha .sheet-frame {
   /* Uma coluna no celular. O corte casa com o modo de abas (body.ficha-abas), em
      vez dos 760px de antes, que deixavam três colunas apertadas em 768px. */
   @media (max-width: 900px) { .cols3, .cols2 { grid-template-columns: minmax(0, 1fr); } }
+  /* A altura que a ilha da ficha vai ocupar, guardada antes de ela desenhar. O
+     gerador deixa vazios o detalhe de XP, a nota da Raça, os Atributos, a
+     Centelha e os Derivados; quando a ilha os preenchia, o que vinha abaixo
+     descia uns 214px de uma vez, logo depois de a página abrir (layout-shift
+     0,46 em 1280px). Os números são os da ficha vazia em cada faixa da grade
+     (três colunas de Atributos acima de 1200px, duas até lá); nos Derivados, a
+     altura contraída, que é como eles abrem com ficha guardada (a sobra, na
+     primeira visita, cresce abaixo da coluna da Centelha, fora da tela). Na
+     dúvida, a reserva fica abaixo: crescer empurra só o que vem depois, e
+     encolher traria para a tela o que estava abaixo. Só valem com o
+     bloco vazio (`:empty`): desenhado, o bloco tem a altura do que tem, e a
+     ficha cheia não fica cortada nem com buraco. No celular (até 900px) a
+     ficha vira abas e o desenho é outro. */
+  @media (min-width: 901px) {
+    .xpbar .breakdown:empty { display: block; min-height: 1lh; }
+    #raca-info:empty { min-height: 3.275rem; }
+    #attrs:empty { min-height: 7.95rem; }
+    #power:empty { min-height: 20.2rem; }
+    #derived:empty { min-height: 17.2rem; }
+  }
+  @media (min-width: 901px) and (max-width: 1200px) {
+    #raca-info:empty { min-height: 4.37rem; }
+    #attrs:empty { min-height: 16.2rem; }
+    #power:empty { min-height: 21.8rem; }
+  }
 
   /* Habilidades: cada grupo pega a largura toda e se abre em três colunas próprias, em
      vez de os grupos disputarem três colunas fixas. O `grid-auto-flow: column` sobre um
