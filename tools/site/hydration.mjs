@@ -399,6 +399,7 @@ async function runPage(contextId, { rel, part }) {
   try {
     const run = part ? checkSheetPart(contextId, rel, ctx, part) : checkPage(contextId, rel, ctx, part ?? 0);
     summary = await Promise.race([run, timeout]);
+    if (ctx.reopen) await Promise.race([reopenTheme(contextId, ctx), timeout]);
   } catch (e) {
     ctx.problems.push(`a prova parou nesta página: ${e.message}`);
   } finally {
@@ -415,6 +416,23 @@ async function runPage(contextId, { rel, part }) {
     + (ctx.times.length ? `; ${ctx.times.join(', ')}` : '');
   const start = `tema de partida ${ctx.theme}`;
   return { rel: label, part, ms: Date.now() - pageStarted, problems, summary: summary ? `${summary}, ${took}, ${start}` : `${took}, ${start}` };
+}
+
+/**
+ * O tema escolhido no passo 4 volta quando a página abre de novo (gravar e
+ * ler, tarefa 061): uma aba nova do mesmo contexto abre o endereço, e o
+ * script do <head> escreve o `data-theme` do `localStorage`.
+ */
+async function reopenTheme(contextId, ctx) {
+  const { theme, url } = ctx.reopen;
+  const again = await newTab(contextId, ctx);
+  await again.send('Page.enable');
+  await again.send('Emulation.setDeviceMetricsOverride', DESKTOP);
+  await again.goto(`${server.origin}${url}`);
+  if ((await until(again, `document.documentElement.dataset.theme === ${JSON.stringify(theme)}`, 10000)) === null) {
+    const seen = await again.eval('document.documentElement.dataset.theme ?? null').catch(() => null);
+    ctx.problems.push(late(`a página aberta de novo não voltou no tema ${theme} escolhido (veio ${seen})`, 10000));
+  }
 }
 
 /** Uma aba nova no contexto, fechada no fim da página. */
@@ -586,22 +604,11 @@ async function checkPage(contextId, rel, ctx, sheetPart) {
     if (contentAfterClick !== contentBefore) {
       problems.push(`o textContent do conteúdo mudou ao trocar o tema:\n${firstDiff(contentBefore, contentAfterClick)}`);
     }
-    // O tema gravado volta na próxima abertura: outra aba do mesmo contexto
-    // (como recarregar, sem perder o estado desta) abre a página e lê o
-    // `data-theme` que o script do <head> escreve do `localStorage`.
-    const again = await newTab(contextId, ctx);
-    await again.send('Page.enable');
-    await again.send('Emulation.setDeviceMetricsOverride', DESKTOP);
-    await again.goto(await page.eval('location.href'));
-    const reopened = await until(again, `document.documentElement.dataset.theme === ${JSON.stringify(target)}`, 10000);
-    if (reopened === null) {
-      const seen = await again.eval('document.documentElement.dataset.theme ?? null').catch(() => null);
-      problems.push(late(`a página aberta de novo não voltou no tema ${target} escolhido (veio ${seen})`, 10000));
-    }
-    await again.close().catch(() => {});
-    // A aba nova veio para a frente e deixou esta escondida (sem desenho, e o
-    // ponto de cada clique caía em nada): esta volta para a frente.
-    await page.send('Page.bringToFront');
+    // O tema gravado volta na próxima abertura: no fim da página, outra aba
+    // do mesmo contexto abre o endereço e lê o `data-theme` (`reopenTheme`).
+    // No fim, e não aqui: a aba nova vem para a frente e mexe no hover e no
+    // desenho desta, e as conferências seguintes erravam o clique.
+    ctx.reopen = { theme: target, url: await page.eval('location.pathname') };
   }
 
   await page.eval(REDO_ISLAND_VIEW);
