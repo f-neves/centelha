@@ -831,3 +831,4 @@ Nomes de classe e atributo do site atual que ficam por paridade: `eq-img`, `eq-f
 |---|---|---|---|
 | esperar até a condição valer (P2) | `until`, `untilTrue` | condição que não chegou a tempo (P2) | `late` |
 | reabrir a página e conferir o tema (P2) | `reopenTheme` | rodar só uma conferência da ficha (CI) | `SHEET_CHECK` |
+| somar o tempo das esperas por aba (P2; acréscimo da tarefa 063) | `noteWait` | campos da linha de cada página (P2) | `reabrir N ms`, `esperas N ms (K no limite)` |
