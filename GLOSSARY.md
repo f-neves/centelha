@@ -763,3 +763,12 @@ Nomes de classe e atributo do site atual que ficam por paridade: `eq-img`, `eq-f
 | conferência do pulo da ficha a 1024 px (P2) | `checkSheetLayoutShiftMid` | conferência do pulo da ficha no celular (P2) | `checkSheetLayoutShiftPhone` |
 | conferência do pulo de um capítulo (P2) | `checkChapterLayoutShift` | medida comum do pulo (P2) | `measureShift` |
 | fontes pré-carregadas | `PRELOADED_FONTS` | modo de abas já no gerador | `ficha-abas`, `ftab on` |
+
+## Bestiário, fatia 1 (acréscimo de 07/12, tarefa 047 do Frontend)
+
+| Português | Inglês | Português | Inglês |
+|---|---|---|---|
+| página do bestiário | `BestiaryPage`, `Bestiary` | topo do card | `CardTop` |
+| arte do card | `Art`, `webp_size` | linha do `dl.besta-stats` | `Stat`, `Piece` |
+| cards abertos na página | `OPEN_CARDS` | card adiado (em `<template>`) | `besta-adiada` |
+| conferência do topo contra o site atual (P2) | `checkBestiaryTop`, `READ_TOP` | conferência da arte (P2) | `checkBestiaryArt` |
