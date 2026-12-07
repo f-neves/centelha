@@ -408,6 +408,139 @@ pub fn hp_line_text(zone: Option<&HpLineInZone>, hp: f64, reason: Option<&str>) 
     )
 }
 
+// ------------------------------------------------ o que o `BestaCard.astro` escreve
+
+/// `PERIODO`: o período de uso de um poder natural, por extenso.
+pub const USE_PERIODS: [(&str, &str); 7] = [
+    ("ticks", "Ticks"),
+    ("cena", "cena"),
+    ("hora", "hora"),
+    ("dia", "dia"),
+    ("avontade", "à vontade"),
+    ("passivo", "passivo"),
+    ("golpe", "por golpe"),
+];
+
+/// `RESISTE`: contra o que o poder natural permite resistir.
+pub const RESISTS_LABELS: [(&str, &str); 4] = [
+    ("esquiva", "Esquiva"),
+    ("corpo", "corpo"),
+    ("mente", "mente"),
+    ("nenhum", "nenhuma"),
+];
+
+/// `RESISTE[k] ?? k`: o rótulo, ou a própria chave quando não há.
+pub fn resists_label(key: &str) -> String {
+    RESISTS_LABELS
+        .iter()
+        .find(|(k, _)| *k == key)
+        .map_or_else(|| key.to_owned(), |(_, label)| (*label).to_owned())
+}
+
+/// O perfil da cobertura da Couraça, por extenso (o objeto que o card escreve em linha
+/// ao lado da Couraça).
+pub const CARAPACE_PROFILE_LABELS: [(&str, &str); 3] =
+    [("rigida", "rígida"), ("couro", "couro"), ("mole", "mole")];
+
+/// O rótulo do perfil da Couraça, ou `None` para uma chave que não está na tabela (o card
+/// escreveria `undefined`: o dado de hoje só traz as três).
+pub fn carapace_profile_label(key: &str) -> Option<&'static str> {
+    CARAPACE_PROFILE_LABELS
+        .iter()
+        .find(|(k, _)| *k == key)
+        .map(|(_, label)| *label)
+}
+
+/// `usosTxt`: o uso de um poder natural por extenso: `1×/dia`, `à vontade`, `passivo`,
+/// `por golpe`, `por cena` (sem quantidade) e a recarga entre parênteses. Sem uso (`null`,
+/// ausente, falso, `0`, texto vazio) é vazio.
+///
+/// Só as chaves de `USE_PERIODS` têm rótulo; outra palavra sai como veio, como na fonte.
+/// Fora do domínio (o dado não traz): um período que seja nome de propriedade de
+/// `Object.prototype` (`constructor`, `toString`...), que o JavaScript acharia na tabela.
+pub fn uses_text(uses: &Value) -> String {
+    if !truthy(uses) {
+        return String::new();
+    }
+    let field = |k: &str| uses.get(k);
+    let period = field("periodo");
+    // `PERIODO[u.periodo]`: a chave é o texto do valor
+    let period_key = to_js_string(period);
+    let label = |key: &str| {
+        USE_PERIODS
+            .iter()
+            .find(|(k, _)| *k == key)
+            .map_or_else(|| to_js_string(period), |(_, label)| (*label).to_owned())
+    };
+    if matches!(
+        period.and_then(Value::as_str),
+        Some("avontade" | "passivo" | "golpe")
+    ) {
+        return label(&period_key);
+    }
+    let quantity = field("quantidade").filter(|v| truthy(v));
+    let base = match quantity {
+        Some(q) => format!("{}×/{}", to_js_string(Some(q)), label(&period_key)),
+        None => format!("por {}", label(&period_key)),
+    };
+    match field("recarga").filter(|v| truthy(v)) {
+        Some(r) => format!("{base} ({})", to_js_string(Some(r))),
+        None => base,
+    }
+}
+
+/// O `title` da linha da Couraça: com perfil da cobertura (o nível e o perfil já estão somados
+/// na Absorção) ou sem ele (o perfil entra na conta quando a ficha o disser).
+pub fn carapace_title(has_profile: bool) -> &'static str {
+    if has_profile {
+        "O nível de Couraça da pele (0 a 12) e o perfil da cobertura (R49): já somados na Absorção."
+    } else {
+        "O nível de Couraça da pele (0 a 12). A ficha ainda não diz o perfil da cobertura (R49), e por isso ele não entra na conta."
+    }
+}
+
+/// O texto da Couraça no card: o nível e, com perfil, `, <perfil por extenso>` (`3, couro`).
+/// Perfil vazio vale sem perfil. **Perfil fora da tabela escreve `, undefined`, como o card
+/// da fonte** (paridade: a fonte indexa a tabela e escreve o resultado ausente); o dado de
+/// hoje só traz `rigida`, `couro` e `mole`, e a decisão do texto para outro perfil é da tela.
+pub fn carapace_text(level: f64, profile: Option<&str>) -> String {
+    let mut out = js::number_to_string(level);
+    if let Some(key) = profile.filter(|k| !k.is_empty()) {
+        out.push_str(", ");
+        out.push_str(carapace_profile_label(key).unwrap_or("undefined"));
+    }
+    out
+}
+
+/// O `pn-meta` da linha do poder natural: o uso por extenso e, quando o poder tem
+/// `resiste` e não é `nenhum`, ` · resiste <contra o quê>`. Recebe o poder inteiro (o
+/// `{ tipo: "natural", usos, resiste, ... }` da criatura).
+pub fn natural_meta_text(power: &Value) -> String {
+    let mut out = uses_text(power.get("usos").unwrap_or(&Value::Null));
+    if let Some(r) = power.get("resiste").filter(|v| truthy(v))
+        && r.as_str() != Some("nenhum")
+    {
+        out.push_str(" · resiste ");
+        out.push_str(&resists_label(&to_js_string(Some(r))));
+    }
+    out
+}
+
+/// `stars`: a Ameaça em losangos, `n` cheios e o resto vazios, em seis posições. Acima de
+/// 6 a fonte lança erro (`repeat` com número negativo); aqui vale 6 (a Ameaça do dado vai
+/// de 1 a 6).
+pub fn threat_stars(level: u32) -> String {
+    let full = level.min(6);
+    let mut out = String::new();
+    for _ in 0..full {
+        out.push('◆');
+    }
+    for _ in full..6 {
+        out.push('◇');
+    }
+    out
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

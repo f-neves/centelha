@@ -19,6 +19,9 @@ use serde_json::Value;
 use crate::collate;
 use crate::sheet::value::{to_js_string, to_number, truthy};
 
+mod row;
+pub use row::{CardRanks, CardRow, RankedCard, matches_row, sort_ranked, sort_ranks};
+
 /// A chave do navegador em que a página guarda as criaturas fixadas
 /// (`PIN_KEY`): uma lista de ids em JSON, na ordem em que foram fixadas. O site
 /// atual usa a mesma chave (R26).
@@ -356,6 +359,9 @@ pub struct FilterOptions {
     pub terrains: Vec<(String, String)>,
     /// Chave e nome de cada clima, pelo nome.
     pub climates: Vec<(String, String)>,
+    /// Os valores de Centelha que existem no dado, sem repetir, do menor ao maior (o
+    /// `centelhasUsadas` da página: hoje 0 a 7, 9 e 10, e o Tarrasque tem 10).
+    pub sparks: Vec<f64>,
 }
 
 fn unique(list: impl Iterator<Item = String>) -> Vec<String> {
@@ -397,11 +403,20 @@ pub fn filter_options(cards: &[Value]) -> FilterOptions {
     kinds.sort_by(|a, b| collate::compare(a, b));
     let mut sizes = unique(field("tamanho"));
     sizes.sort_by_key(|s| size_rank(s));
+    // `[...new Set(i.centelha).filter(n => n != null)].sort((a, b) => a - b)`: só os números
+    let mut sparks: Vec<f64> = Vec::new();
+    for spark in cards.iter().filter_map(|c| c.get("centelha")?.as_f64()) {
+        if !sparks.contains(&spark) {
+            sparks.push(spark);
+        }
+    }
+    sparks.sort_by(f64::total_cmp);
     FilterOptions {
         kinds,
         sizes,
         terrains: labelled(unique(eco("terreno")), terrain_label),
         climates: labelled(unique(eco("clima")), climate_label),
+        sparks,
     }
 }
 
@@ -494,6 +509,25 @@ mod tests {
         assert_eq!(ids(&list), ["d", "a", "b", "c"]);
         sort_cards(&mut list, SortKey::Name, -1, &[]);
         assert_eq!(ids(&list), ["d", "c", "b", "a"]);
+    }
+
+    #[test]
+    fn the_sparks_are_the_numbers_that_exist_sorted_without_repeats() {
+        let cards = [
+            json!({"centelha": 3}),
+            json!({"centelha": 0}),
+            json!({"centelha": 10}),
+            json!({"centelha": 3}),
+            json!({"centelha": 2.5}),
+            // sem Centelha, nula ou que não é número: fora (o `n != null` e a ordem numérica)
+            json!({"centelha": null}),
+            json!({}),
+            json!({"centelha": "7"}),
+            json!({"centelha": 9}),
+            json!({"centelha": -0.0}),
+        ];
+        assert_eq!(filter_options(&cards).sparks, [-0.0, 2.5, 3.0, 9.0, 10.0]);
+        assert_eq!(filter_options(&[]).sparks, Vec::<f64>::new());
     }
 
     #[test]

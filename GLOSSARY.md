@@ -361,6 +361,25 @@ No `grid` do Efeito: forma `shape`, âncora `anchor`, gatilho `trigger`, alvo `t
 | ordem da lista | `SortKey`, `sort_cards` | ids antigos | `OldIds` |
 | texto da busca (`data-txt`) | `search_text` | | |
 
+## Linha e ordem do bestiário (acréscimo de 06/12, tarefa 064 do Backend)
+
+| Português | Inglês | Português | Inglês |
+|---|---|---|---|
+| linha do card | `CardRow` (`from_card`, `attributes`, `from_attributes`) | filtro sobre a linha | `matches_row` |
+| rank de ordem por critério | `CardRanks::by_key` | rank de desempate | `CardRanks::tie` |
+| cálculo dos ranks | `sort_ranks` | ordem da ilha | `sort_ranked` |
+| item da lista ordenada | `RankedCard` | prefixo dos atributos de rank | `data-ord-*` |
+
+## Textos do `BestaCard.astro` e Centelhas do filtro (acréscimo de 06/12, tarefa 065 do Backend)
+
+| Português | Inglês | Português | Inglês |
+|---|---|---|---|
+| uso do poder natural por extenso | `uses_text` | período de uso | `USE_PERIODS` |
+| contra o que resiste | `RESISTS_LABELS`, `resists_label` | perfil da cobertura da Couraça | `CARAPACE_PROFILE_LABELS`, `carapace_profile_label` |
+| Ameaça em losangos | `threat_stars` | Centelhas do filtro | `FilterOptions::sparks` |
+| título da linha da Couraça (065a) | `carapace_title` | texto da Couraça, nível e perfil (065a) | `carapace_text` |
+| linha de meta do poder natural (065a) | `natural_meta_text` | | |
+
 ## Gravar a ficha (acréscimo de 03/12, tarefa 031 do Backend)
 
 | Português | Inglês | Português | Inglês |
@@ -697,3 +716,11 @@ Nomes de classe e atributo do site atual que ficam por paridade: `eq-img`, `eq-f
 | Português | Inglês | Português | Inglês |
 |---|---|---|---|
 | ordem dos nomes da ficha (uma função só) | `sort_names` | referência da ordem do site atual (gerada) | `sheet-name-order.json`, `sheet-name-order.mjs` |
+
+## Ficha, o modal do traço (acréscimo de 06/12, tarefa 041 do Frontend)
+
+| Português | Inglês | Português | Inglês |
+|---|---|---|---|
+| modal do traço (o que abre ao clicar no nome da linha) | `trait_modal::bind` | bloco de dados do traço na página | `ficha-traco`, `trait_data` |
+| abrir o diálogo com um item | `open_item` | abrir o diálogo com um conteúdo de fora | `open_payload` |
+| referência do modal (gerada) | `sheet-trait-modal.json`, `sheet-trait-modal.mjs` | conferência do modal (P2) | `checkSheetTraitModal` |
