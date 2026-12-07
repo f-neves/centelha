@@ -1199,11 +1199,13 @@ async function checkShapes(page) {
     }
     return false;
   };
-  // Pelo mouse, no rótulo de Volume: desde a cópia 0f0c6e3e a Área saiu da
-  // tabela dos graus de artes/regras (nenhum Efeito a declara mais), e o
-  // único rótulo com cartão das formas é o de Volume, como no site atual. A
-  // Área de volta na página é diferença da fonte, e a prova a aponta.
-  if (await page.eval("!!document.querySelector('[data-formas=\"area\"]')")) problems.push('o rótulo da Área voltou ao cartão das formas (saiu da fonte em 0f0c6e3e)');
+  // Pelo mouse, no rótulo de Volume (toda página com o cartão das formas tem
+  // um). Desde a cópia 0f0c6e3e a Área saiu da tabela dos graus de
+  // artes/regras (nenhum Efeito a declara mais), e lá o único rótulo é o de
+  // Volume, como no site atual: a Área de volta nessa página é diferença da
+  // fonte, e a prova a aponta. A página de teste das ilhas tem os dois de
+  // propósito.
+  if (await page.eval("location.pathname.endsWith('/artes/regras/') && !!document.querySelector('[data-formas=\"area\"]')")) problems.push('artes/regras: o rótulo da Área voltou ao cartão das formas (saiu da fonte em 0f0c6e3e)');
   const rect = await stableCenter(page, '[data-formas="volume"]');
   // A rolagem do stableCenter fecharia o cartão logo depois de abrir pelo
   // mouse (como no site atual): espera a página parar de rolar.
