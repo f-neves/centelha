@@ -28,8 +28,10 @@ export const READ_TOP = `(async () => {
   const html = await (await fetch(location.href)).text();
   const doc = new DOMParser().parseFromString(html, 'text/html');
   const norm = (t) => (t || '').replace(/\\s+/g, ' ').trim();
-  // um bloco: a etiqueta com as classes, o texto e os links (sem a base; as
-  // marcas do glossário, que o gerador põe e o site atual põe ao abrir, não contam)
+  // um bloco: a etiqueta com as classes, o texto e os links (sem a base). As
+  // marcas do glossário não contam: nas outras formas, que ficam no main vivo, o
+  // site atual as põe depois, no idle; nos cartões não há nenhuma (o auto-link
+  // não entra no \`<template>\` e o modal só clona), o que \`marcas\` confere.
   const blk = (e) => [e.tagName.toLowerCase() + (e.className ? '.' + e.className.trim().split(/ +/).join('.') : ''), norm(e.textContent), [...e.querySelectorAll('a[href]:not(.ref)')].map((x) => x.getAttribute('href').replace(/^\\/[^/]+\\//, ''))];
   const list = doc.querySelector('.besta-list');
   if (!list) return null;
@@ -70,7 +72,9 @@ export const READ_TOP = `(async () => {
       seletor: (() => { const l = a.querySelector('.besta-corpo > label'); const s = l?.querySelector('select'); return l ? [norm(l.firstChild?.textContent), s?.getAttribute('aria-label') ?? '', [...(s?.options ?? [])].map((o) => [o.value, norm(o.textContent)])] : null; })(),
       formas: [...a.querySelectorAll('.besta-corpo > section[data-forma-painel]')].slice(1).map((f) => [f.dataset.formaPainel, f.hasAttribute('hidden'), [...f.children].map(blk)]),
       rodape: [...a.querySelectorAll('.besta-foot > button')].map((b) => [b.className, norm(b.textContent), b.title || '']),
-      cartoes: [...a.querySelectorAll('.besta-foot > template')].map((t) => [t.className, [...t.content.children].map(blk)]),
+      cartoes: [...a.querySelectorAll('.besta-foot template')].map((t) => [t.className, [...t.content.children].map(blk)]),
+      // as marcas do glossário dentro dos cartões: zero no site atual
+      marcas: [...a.querySelectorAll('.besta-foot template')].reduce((n, t) => n + t.content.querySelectorAll('a.ref').length, 0),
     };
   });
 })()`;

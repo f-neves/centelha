@@ -567,9 +567,9 @@ pub fn foot_views(foot: CardFoot, name: &str) -> (AnyView, AnyView) {
                 title="Separar esta criatura para o bestiário de uma campanha sua">
                 <span class="i-ic" aria-hidden="true">"⌂"</span> " Adicionar à Mesa"
             </button>
-            {foot.mech.map(mech_view)}
-            {training}
-            {lore}
+            // Os cartões sem as marcas do glossário, como no site atual: lá o
+            // auto-link roda sobre a página viva e não entra no `<template>`.
+            <div class="no-gloss">{foot.mech.map(mech_view)} {training} {lore}</div>
         </div>
     };
     (select.into_any(), after.into_any())
