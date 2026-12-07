@@ -870,4 +870,4 @@ Nomes de classe e atributo do site atual que ficam por paridade: `eq-img`, `eq-f
 | desafio do encontro | `encounter_challenge` | número no formato pt-BR | `pt_number` |
 | parâmetros da Recompensa, faixa de renda | `RewardParams`, `IncomeBand` | lista dos marcadores | `marker_list`, `MarkerList` |
 | blocos enxutos dos marcadores | `MarkerBlocks`, `marker_blocks` | texto das páginas por blocos (P2) | `pagina-texto.mjs`, `comparePage` |
-| contadores escritos na geração (exceção) | `COUNTERS` | texto de um bloco sem os marcadores | `plain` |
+| contadores escritos na geração (exceção) | `COUNTERS` | texto de um bloco sem os marcadores, e a comparação | `plain`, `sameText` |
