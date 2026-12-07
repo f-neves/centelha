@@ -744,3 +744,11 @@ Nomes de classe e atributo do site atual que ficam por paridade: `eq-img`, `eq-f
 | Português | Inglês | Português | Inglês |
 |---|---|---|---|
 | conferência das ilhas do pacote da ficha (P2) | `checkSheetIslands` | ilha que a ficha não usa e sai do pacote | `#[cfg(not(feature = "sheet"))]` |
+
+## Ficha, os pulos que sobraram (acréscimo de 06/12, tarefa 046 do Frontend)
+
+| Português | Inglês | Português | Inglês |
+|---|---|---|---|
+| conferência do pulo da ficha a 1024 px (P2) | `checkSheetLayoutShiftMid` | conferência do pulo da ficha no celular (P2) | `checkSheetLayoutShiftPhone` |
+| conferência do pulo de um capítulo (P2) | `checkChapterLayoutShift` | medida comum do pulo (P2) | `measureShift` |
+| fontes pré-carregadas | `PRELOADED_FONTS` | modo de abas já no gerador | `ficha-abas`, `ftab on` |

@@ -208,10 +208,10 @@ fn no_link_to_the_source_site_is_left() {
 }
 
 /// As fontes saem em `assets/fonts/` byte a byte, cada `url()` da folha de
-/// estilo tem o seu arquivo, e só a fonte do texto corrido é pré-carregada,
-/// com o caminho base.
+/// estilo tem o seu arquivo, e as quatro fontes, todas da primeira tela, são
+/// pré-carregadas, com o caminho base.
 #[test]
-fn fonts_are_copied_as_is_and_one_is_preloaded() {
+fn fonts_are_copied_as_is_and_preloaded() {
     let site = Site::load(&content_dir(), "/centelha/").unwrap();
     let out = temp_out("fontes");
     site.write(&out).unwrap();
@@ -236,10 +236,17 @@ fn fonts_are_copied_as_is_and_one_is_preloaded() {
     }
 
     let home = std::fs::read_to_string(out.join("index.html")).unwrap();
-    assert_eq!(home.matches("as=\"font\"").count(), 1);
-    assert!(home.contains(
-        "<link rel=\"preload\" href=\"/centelha/assets/fonts/eb-garamond-latin-400-normal.woff2\" as=\"font\" type=\"font/woff2\" crossorigin>"
-    ));
+    assert_eq!(home.matches("as=\"font\"").count(), 4);
+    for font in [
+        "eb-garamond-latin-400-normal.woff2",
+        "eb-garamond-latin-600-normal.woff2",
+        "eb-garamond-latin-400-italic.woff2",
+        "cinzel-latin-wght-normal.woff2",
+    ] {
+        assert!(home.contains(&format!(
+            "<link rel=\"preload\" href=\"/centelha/assets/fonts/{font}\" as=\"font\" type=\"font/woff2\" crossorigin>"
+        )));
+    }
     let _ = std::fs::remove_dir_all(&out);
 }
 
