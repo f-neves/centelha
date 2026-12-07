@@ -991,13 +991,15 @@ async function checkShapesScroll(page, title, until) {
 
 /**
  * Recarrega e espera a página nova hidratar (e não a velha, ainda na tela).
- * Antes, volta ao topo: o navegador restaura a rolagem de antes do recarregar
- * depois do load, e no build de depuração essa rolagem chegava no meio da
- * conferência seguinte (o clique e o hover iam para um ponto que já tinha
- * saído do lugar). Restaurar o topo não rola nada.
+ * O navegador restaura a rolagem de antes do recarregar depois do load, e
+ * com a rolagem suave da página isso vira uma animação de meio segundo que
+ * chegava no meio da conferência seguinte (no CI, o aperto caiu na bolinha e
+ * o soltar, com a página 935 px adiante, em outro elemento). Voltar ao topo
+ * antes não basta (medido: 2 de 3 recargas restauraram mesmo assim); a prova
+ * desliga a restauração (`scrollRestoration = 'manual'`), que ela não confere.
  */
 async function reloadAndWait(page) {
-  await page.eval('(() => { window.scrollTo(0, 0); window.__old = true; location.reload(); return true; })()');
+  await page.eval("(() => { history.scrollRestoration = 'manual'; window.scrollTo(0, 0); window.__old = true; location.reload(); return true; })()");
   const ready = "!window.__old && document.readyState === 'complete' && document.documentElement.dataset.islands === 'hydrated'";
   for (let i = 0; i < 300; i++) {
     // No meio da troca de documento, a avaliação pode falhar: tenta de novo.
@@ -1683,7 +1685,7 @@ async function checkSheetBackgrounds(page, read) {
   })()`);
   // Volta ao topo antes, como no reloadAndWait (a rolagem restaurada chega
   // depois do load), e espera o load terminar.
-  await page.eval(`(() => { window.scrollTo(0, 0); window.__old = true; location.hash = '${link}'; location.reload(); return true; })()`);
+  await page.eval(`(() => { history.scrollRestoration = 'manual'; window.scrollTo(0, 0); window.__old = true; location.hash = '${link}'; location.reload(); return true; })()`);
   for (let i = 0; i < 300; i++) {
     if (await page.eval("!window.__old && document.readyState === 'complete' && document.documentElement.dataset.islands === 'hydrated'").catch(() => false)) break;
     await sleep(100);
