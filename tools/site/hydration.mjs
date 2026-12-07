@@ -2343,7 +2343,13 @@ async function checkSheetDerived(page) {
 // passaram). Esta função o esconde na aba da parte, também depois de
 // recarregar; o próprio "Nesta página" é conferido antes dela
 // (`checkSheetOnThisPage`).
+// Tira também a âncora do endereço: o `checkToc` da parte 1 escolhe um
+// título, e a ilha do "Nesta página" rola de novo até a âncora no primeiro
+// segundo e meio depois de cada recarga (o `hold_anchor` de `toc.rs`), o que
+// movia a página entre a medida e o clique das conferências seguintes (no CI,
+// as partes 1 das duas provas falharam no clique logo depois de recarregar).
 async function sheetHideOnThisPage(page) {
+  await page.eval("(() => { history.replaceState(null, '', location.pathname + location.search); return true; })()");
   const js = "(() => { const add = () => { if (document.getElementById('p2-sem-otp')) return; const s = document.createElement('style'); s.id = 'p2-sem-otp'; s.textContent = '#otp { display: none !important; }'; document.head.appendChild(s); }; if (document.head) add(); else document.addEventListener('DOMContentLoaded', add); return true; })()";
   await page.send('Page.addScriptToEvaluateOnNewDocument', { source: js });
   await page.eval(js);
