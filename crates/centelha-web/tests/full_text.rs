@@ -286,6 +286,10 @@ fn bestiary_art_has_its_size_and_is_never_cut() {
     for piece in html.split("<img ").skip(1) {
         let tag = format!(" {}", &piece[..piece.find('>').unwrap()]);
         let tag = tag.as_str();
+        // o visor e o cartão flutuante (fatia 7) começam sem imagem
+        if tag.contains(" id=\"lb-img\"") || tag.contains(" id=\"ib-art\"") {
+            continue;
+        }
         let src = attr(tag, "src").unwrap();
         let file = out.join(src.trim_start_matches("/centelha/"));
         let size = centelha_web::site::bestiary::webp_size(&std::fs::read(&file).unwrap()).unwrap();
