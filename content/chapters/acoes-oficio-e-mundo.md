@@ -132,7 +132,7 @@ A ajuda da [Régua Comum](/regras/acoes-e-sistema) (o ajudante contra metade da 
 
 A condução **herda os modificadores**. Oficina e material são circunstâncias da tarefa e valem para todos que trabalham nela; o **+4** de quem não tem o ofício específico é pessoal, e pesa só sobre quem não o tem. Cada artesão conduz até **dez** ajudantes, como na direção de obra. Sob condução, os aprendizes dispensam o Requisito 3 da espada, e cada um soma o que a sua média passar da Dificuldade que a oficina deixou.
 
-**O braçal, que não tem o ofício, não soma na espada em nenhuma oficina**: na de mestre, a Dificuldade dele é 7 − 4 + 4 = 7, e a média 6 não passa dela. Os aprendizes, de Habilidade 1 ou 2, somam numa oficina de mestre; numa bem equipada, só os de soma 4 ou mais.
+**O braçal, que não tem o ofício, não soma na espada em nenhuma oficina com material corrente**: na de mestre, a Dificuldade dele é 7 − 4 + 4 = 7, e a média 6 não passa dela. Os aprendizes, de Habilidade 1 ou 2, somam numa oficina de mestre; numa bem equipada, só os de soma 4 ou mais.
 
 **Direção de obra.** Esta regra é de **obra**, e não de fabricação.
 
@@ -145,6 +145,8 @@ O braçal tem média 6, e numa obra de Dificuldade 11 ele contribuiria com um n�
 Quem pensa é o mestre; o ajudante executa serviço simples, e serviço simples é Dificuldade 4 em qualquer obra. Cada supervisor dirige até **dez** ajudantes, e passar disso exige contramestres, que é como as obras grandes de fato se organizavam. O ajudante nunca contribui para a qualidade. Na fabricação, a Dificuldade 4 não vale: quem ajuda trabalha sob condução, contra a Dificuldade da peça.
 
 **Apressar.** Dobrar a jornada do próprio ofício rende um intervalo extra a cada dois, e custa **+2 na Dificuldade** pelo cansaço e pela pressa. Vale a pena em peça fácil e é ruinoso em peça fina.
+
+**Tirar o material do mundo.** Tirar o material do mundo (caçar e abater, cortar lenha, colher erva, minerar) é trabalho como outro: para vender, é Ganhar a vida com a Habilidade que cobre o trabalho (Sobrevivência, Herbologia, Agricultura, Couraria para curtir; quem minera sem ofício trabalha na faixa de serviço simples); para usar na própria peça, o que se tira vale o preço da mercadoria e substitui o material. O Mestre põe Requisito e Dificuldade pela linha da tabela que mais se parecer. Exemplo: uma semana de caça rende as peles que o curtidor transforma em couro, e o couro vale o preço do catálogo.
 
 ## As tabelas de referência
 
@@ -173,7 +175,7 @@ O tempo da última coluna é o do **oficial**, o artesão comum de vila (soma 6,
 |---|---|:--:|:--:|:--:|:--:|:--:|
 | Porta, banco, mesa tosca, cerca de 20 m | Carpintaria, Gerais | 1 | 4 | 2 | 4 | 1 dia |
 | Escudo | Carpintaria | 1 | 4 | 2 | 6 | 1,5 dia |
-| Gambeson | Costura | 1 | 4 | 3 | 20 | 4,5 dias |
+| Gibão acolchoado | Costura | 1 | 4 | 3 | 20 | 4,5 dias |
 | Faca, machado, ponta de lança | Ferreiro | 2 | 4 | 6 | 3 | 2 dias |
 | Sela, arreio, bota, couro endurecido | Couraria | 2 | 7 | 3 | 9 | 6 dias |
 | Móvel bem-acabado, arca | Carpintaria | 3 | 7 | 3 | 8 | 5,5 dias |
@@ -182,6 +184,8 @@ O tempo da última coluna é o do **oficial**, o artesão comum de vila (soma 6,
 | Carroça | Carpintaria | 3 | 7 | 4 | 20 | 12 dias |
 | Anel, broche, peça de joalheria | Joalheria | 4 | 11 | 3 | 6 | fechada ao oficial |
 | Fechadura, engenho, autômato de corda | Ferreiro | 5 | 11 | 4 | 10 | fechada ao oficial |
+
+Na linha "Faca, machado, ponta de lança", o machado é a ferramenta de uma mão (Machadinha, Machado de Arremesso); o Machado e o Machado Pesado são armas de guerra e entram na linha da espada; o machado de guerra leva de metade a três quartos do tempo da espada.
 
 ### Escala de semanas
 

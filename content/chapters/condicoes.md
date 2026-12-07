@@ -32,6 +32,8 @@ Condições diferentes, de origens diferentes, somam todas: quem está com medo,
 
 **Amedrontado.** O medo tomou conta. −2 em todas as jogadas (não nas Defesas), e você não avança em direção à fonte do medo. Enquanto ela estiver à vista, Recompor não encerra o estado. Quem **falha no teste de Bravura** diante do medo da cena fica Amedrontado. O estado dura até o fim da cena, ou até a fonte do medo sair da vista e você fazer um Recompor. O Amedrontado que vem de um poder dura o que o poder disser.
 
+**Em pânico.** −4 em todas as jogadas (não nas Defesas), e só age para fugir.
+
 **Enfurecido.** A criatura está em fúria. Vale o que a fúria dá e o que ela tira, como no [Frenesi](/regras/racas#frenesi) (Raças): +2 no resultado dos testes de ação física, menos o tiro; −2 em Esquiva e em Bloqueio; só ações físicas; não pode ser convencida a nada. 
 
 Do bloco *O que a fúria dá e o que ela tira* valem também o +1 na soma dos cálculos de ação física (distância de salto, deslocamento, capacidade de carga), que não é o mesmo +2: um vale no teste, o outro no número calculado e o Intimidar como ação Reflexiva; se alguém consegue acalmá-la, o Mestre decide. A ficha diz o que a faz entrar, quando ela sai e se ignora as penalidades de ferimento. O Frenesi do orc e do meio-orc e a Técnica Fúria do Caminho Sangue Fervente seguem a regra própria de cada um.

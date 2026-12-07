@@ -79,7 +79,7 @@ Você tem duas maneiras de se defender e usa a que couber. Na ficha as duas apar
 
 - **Defesa Social** = ( Compostura + Sociabilidade ) × 2 + 2 × menor(Centelha, Sociabilidade) + Especialidade
 
-Nas **criaturas de Inteligência 1** (regra de criatura: feras, bichos de instinto e outras), troca-se **Sociabilidade por Sobrevivência**: uma criatura de instinto não tem trato social, mas sente o perigo.
+Nas **criaturas de Inteligência 1**, e nas de **Inteligência 2 que são animais** (o corvo, o elefante, o gigantopiteco, o golfinho, o gorila, o macaco, a orca, o polvo e o polvo-gigante; regra de criatura), troca-se **Sociabilidade por Sobrevivência**: uma criatura de instinto não tem trato social, mas sente o perigo.
 
 ### Defesa Mental
 
@@ -119,7 +119,7 @@ Uma defesa só existe se houver o que defender. Usa-se a **Inteligência** da cr
 | Inteligência | Exemplos | Social | Mental |
 |---|---|:---:|:---:|
 | **0** | objeto, planta, limo, constructo, morto-vivo sem mente | imune ("-") | imune ("-") |
-| **1** | criaturas de Inteligência 1 (feras, bichos e outras) | tem (Sobrevivência no lugar de Sociabilidade) | tem (sente medo, mágico ou não) |
+| **1** | criaturas de Inteligência 1, e de Inteligência 2 se forem animais | tem (Sobrevivência no lugar de Sociabilidade) | tem (sente medo, mágico ou não) |
 | **2+** | gente e seres pensantes | tem | tem |
 
 **Imune** quer dizer que o ataque **não funciona**, não que ele acerta de graça. Uma mente fraca tem um número baixo, nunca "-". (Exceção: certas magias de controle específicas conseguem mexer até com coisas sem mente, como animar um objeto.)
@@ -128,7 +128,7 @@ Uma defesa só existe se houver o que defender. Usa-se a **Inteligência** da cr
 
 - **Física · Esquiva** = (Des + Esquiva)×2 + 2×menor(Centelha, Esquiva) + Esp.
 - **Física · Bloqueio** = (Des + Bloqueio)×2 + 2×menor(Centelha, Bloqueio) + Esp + defesa da arma.
-- **Social** = (Compostura + Sociabilidade)×2 + 2×menor(Centelha, Sociabilidade) + Esp. Criaturas de Inteligência 1 usam Sobrevivência.
+- **Social** = (Compostura + Sociabilidade)×2 + 2×menor(Centelha, Sociabilidade) + Esp. Criaturas de Inteligência 1, ou de 2 se forem animais, usam Sobrevivência.
 - **Mental** = Raciocínio + Integridade + Força de Vontade + 2×menor(Centelha, Integridade) + Esp (soma simples).
 - **Centelha** = 2 × mín(Centelha, Habilidade) em cada defesa e no ataque; Habilidade 0 dá 0. **Esp.** é a [Especialidade](#especialidade-o-foco-que-só-vale-às-vezes), que só vale na situação dela.
 - **Social** = te mover ou te ler. **Mental** = invadir/impor na sua mente. **Medo da cena** = Bravura.

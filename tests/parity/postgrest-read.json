@@ -1,5 +1,5 @@
 {
-"source": {"commit":"30d3527299fc3aab1fbe471ebf7f8194628aa2f0","commitDate":"2026-12-03T17:01:21-03:00","contentCommit":"30d3527299fc3aab1fbe471ebf7f8194628aa2f0","forced":false,"generator":"tools/parity/gen-references.mjs"},
+"source": {"commit":"0f0c6e3e720d465e7f32c3bda9a115cc97d5feae","commitDate":"2026-12-07T02:15:25-03:00","contentCommit":"0f0c6e3e720d465e7f32c3bda9a115cc97d5feae","forced":false,"generator":"tools/parity/gen-references.mjs"},
 "note": "cases: o postgrest-js do site atual (@supabase/postgrest-js, build CommonJS) com o fetch de mentira; cada cenário é a chamada (table, columns, options e a cadeia chain na ordem do site, ou rpc e args) e out.request: o método, a URL, os cabeçalhos (nomes em minúsculas, em ordem alfabética) e o corpo. O projeto é https://abcd.exemplo.invalid/rest/v1 e a chave anon anon-de-teste, o token token-de-teste (inventados). Montado por tools/parity/postgrest-read.mjs.",
 "url": "https://abcd.exemplo.invalid/rest/v1",
 "anon": "anon-de-teste",

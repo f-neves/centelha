@@ -23,14 +23,14 @@
   },
   {
     "id": "gambeson",
-    "nome": "Gambeson (acolchoado)",
+    "nome": "Gibão acolchoado",
     "tipo": "armadura",
     "preco": {
       "pc": 140
     },
     "peso": 3.5,
     "acesso": 9,
-    "descricao": "O que quase todo mundo vestia. Vinte a trinta camadas de linho. Bom contra corte e a melhor camada leve contra impacto; ponta passa fácil (Nível 0). Base sob qualquer outra armadura.",
+    "descricao": "O que quase todo mundo vestia (também dito gambeson). Vinte a trinta camadas de linho. Bom contra corte e a melhor camada leve contra impacto; ponta passa fácil (Nível 0). Base sob qualquer outra armadura.",
     "tags": [],
     "arma": null,
     "armadura": {
@@ -98,14 +98,14 @@
   },
   {
     "id": "brigandina",
-    "nome": "Brigandina / coat of plates",
+    "nome": "Brigandina sobre malha",
     "tipo": "armadura",
     "preco": {
-      "pc": 680
+      "pc": 1600
     },
-    "peso": 9,
+    "peso": 16,
     "acesso": 6,
-    "descricao": "Placas pequenas rebitadas em tecido, sobre malha. Melhor custo-benefício do período: defesa tipo-placa com acesso médio. Ponto fraco nas frestas.",
+    "descricao": "Placas pequenas rebitadas em tecido, sobre malha: a peça já vem com a camisa de malha por baixo, e por isso o preço e o peso somam os da Camisa. Defesa tipo-placa com acesso médio. Ponto fraco nas frestas.",
     "tags": [],
     "arma": null,
     "armadura": {
@@ -298,7 +298,7 @@
     "nome": "Placa articulada",
     "tipo": "armadura",
     "preco": {
-      "pc": 1400
+      "pc": 2300
     },
     "peso": 20,
     "descricao": "",

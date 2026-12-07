@@ -22,7 +22,7 @@
     "atributo": "forca",
     "habilidade_ancora": "Armas",
     "descricao": "destruir estruturas e defesas",
-    "nota": "Aqui objeto e estrutura se resolvem pelo **Romper** (Força + Atletismo, Cap. VIII, Feito de força): não têm PV nem Absorção, cedem ou não cedem. Pancada Destrutiva, Abrir Brecha, Esmaga-Pedra e Quebra-Muralhas somam um bônus ao Romper de um golpe, e só uma delas entra por jogada; a passiva Demolidor soma por cima."
+    "nota": "Aqui objeto e estrutura se resolvem pelo **Romper** (Força + Atletismo, Cap. VIII, Feito de força): não têm PV nem Absorção, cedem ou não cedem. Pancada Destrutiva, Abrir Brecha, Esmaga-Pedra e Derrubar Torres somam um bônus ao Romper de um golpe, e só uma delas entra por jogada; a passiva Demolidor soma por cima."
   },
   {
     "id": "agarrao-do-urso",
@@ -119,7 +119,7 @@
     "nome": "Carne Teimosa",
     "trilha": "corpo",
     "atributo": "vigor",
-    "habilidade_ancora": "Resistência / Convicção",
+    "habilidade_ancora": "Resistência",
     "descricao": "ignorar ferimentos, recusar-se a cair"
   },
   {
@@ -401,5 +401,13 @@
     "atributo": "compostura",
     "habilidade_ancora": "Sociabilidade",
     "descricao": "a calma que nada atravessa nem revela"
+  },
+  {
+    "id": "fio-da-navalha",
+    "nome": "Fio da Navalha",
+    "trilha": "corpo",
+    "atributo": "destreza",
+    "habilidade_ancora": "Armas / Atirador",
+    "descricao": "o raspão que vira arma"
   }
 ]

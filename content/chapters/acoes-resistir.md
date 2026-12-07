@@ -63,13 +63,30 @@ A bebida forte é a exceção declarada: tem pool 0, nada a drenar, e o Desgaste
 | Peçonha de aranha gigante | 18 | Tick (sangue) | 1 minuto | 4 (Destreza) | atributo | Desgaste 1 |
 | Hálito de basilisco | 22 | minuto (inalado) | 1 minuto | 48 (PV) | pv | Desgaste 1 |
 
+**Onde se acha cada veneno.** O catálogo ganha, em cada veneno, a origem da base, onde ela se acha, o custo na origem e as duas Dificuldades de obtenção.
+
+| Veneno | Base | Onde se acha a base (perto) | Custo na origem | Dif perto | Dif longe |
+|---|---|---|:-:|:-:|:-:|
+| Bebida forte do senhor local | grão ou fruta, destilado | em toda terra; cada lugar tem a sua | 7 pc | sem jogada | sem jogada |
+| Cicuta | planta | beira de estrada, pasto úmido, margem de rio | 15 pc | 5 | 10 |
+| Peçonha de víbora | bicho comum (jararaca) | zona rural e periferia de cidade | 30 pc | 10 | 15 |
+| Curare | planta (cipó, cozido) | mata quente e fechada | 30 pc | 10 | 20 |
+| Peçonha de aranha gigante | criatura (aranha-gigante) | chão alagado da mata | 170 pc | 15 | 20 |
+| Hálito de basilisco | criatura (basilisco) | ruínas, cavernas e minas | 4.300 pc | 20 | 25 |
+
+**Obter um veneno.** Achar quem venda é Manha, com o Atributo que a descrição pedir (em geral Influência ou Raciocínio); quem tem Submundo soma pela regra da maior e da menor. Uma jogada por lugar e por semana (o limite de achar quem venda; colher a base com a própria mão, mais abaixo, tem outro limite, o da jogada por dia). **Perto** é a região de onde a base sai, e as vilas e cidades que vivem dela; **longe** é fora dela, em outra região ou outro reino, onde o veneno só chega trazido por alguém. Perto, quem prefere tirar a base com a própria mão rola a mesma Dificuldade com Herbologia (planta) ou Sobrevivência (cobra) e prepara a dose pela linha "Emplastro, tintura, tinta"; a peçonha da aranha e o hálito do basilisco saem da caçada. O custo é o da origem; o preço, e se o vendedor aceita, o Mestre decide. A lei de cada lugar, o Mestre diz.
+
+**Doses por obtenção.** O que a base rende depende de como se obtém. **Peçonha de víbora:** uma jogada de Sobrevivência por dia de colheita, na Dificuldade da tabela, dá 1 dose por sucesso e mais 1 por Margem. **Curare:** a jogada de Herbologia, na Dificuldade da tabela, dá 1 dose por sucesso e mais 1 por Margem, e o preparo da dose leva o tempo da linha "Emplastro, tintura, tinta"; não há outro tempo à parte. **Peçonha de aranha gigante:** o corpo da aranha guarda 3 doses (a ficha dela), e a carcaça rende as que sobraram da luta, extraídas com Sobrevivência ou Cura contra a Dificuldade da tabela (15); a aranha que picou muito rende menos. **Hálito de basilisco:** o corpo guarda 1 dose e produz 1 por dia, e a carcaça rende o saldo, 0 ou 1; o hálito é uma glândula que se colhe da carcaça, e o basilisco vivo não o usa em luta. **Custo por dose:** a bolsa da caçada (pela [calculadora de recompensa](/recompensa), no desafio da criatura) dividida pelas doses que o corpo rende; com 1 dose por corpo, o hálito fica nos 4.300 pc da tabela, que seguem provisórios até a tabela de desafio do 4 em diante ser fechada. A peçonha da aranha segue nos 170 pc da tabela até a conta ser refeita, para que quem aplicar a divisão não chegue a outro número.
+
 **Quatro vias de entrada: toque, sangue, inalado, ingerido.** Cada veneno tem a via em que costuma chegar (a coluna Início já reflete isso: picada ou lâmina é sangue, hálito é inalado, bebida é ingerido).
 
 **Toque em pele intacta abate 4 da Potência** antes de calcular a Potência efetiva, o mesmo peso que a Circunstância abaixo dá à dose dobrada ou direto no sangue (+4). **Se o ponto de contato tem ferimento aberto ou mucosa exposta, o abatimento não se aplica**: o toque passa a valer como via sangue.
 
-**Quando o veneno entra.** Picada, ferrão ou lâmina envenenada inoculam quando o golpe causa pelo menos 1 PV depois da Absorção. Se a armadura segurou tudo, o veneno não entrou.
+**Quando o veneno entra.** Picada, ferrão ou lâmina envenenada inoculam quando o golpe causa pelo menos 1 PV depois da Absorção, e o raspão do Quase-Acerto inocula sempre, porque ele ignora a Absorção. Se a armadura segurou o golpe inteiro e não houve raspão, o veneno não entrou.
 
 **Envenenar uma arma** é uma ação de Velocidade 5. Quem tem Cura ou um Ofício ligado a venenos faz isso sem risco; quem não tem testa **Destreza contra 10** e, se falhar, é exposto ao próprio veneno. A dose vale até o primeiro golpe que inocula, ou até o fim da cena.
+
+**Frasco de veneno arremessado.** Arma de Arremesso leve improvisada (Velocidade 4, Efetiva 8 m). Mira-se o chão junto à vítima: Destreza ou Força + Arremesso contra Dificuldade 10, sem Defesa. Ao quebrar, a dose inalada atinge quem estiver no metro em volta, naquele Tick e no seguinte; quem declarou prender a respiração antes de o frasco quebrar fica de fora. Errar por menos de 6 quebra o frasco a 1d6 m do ponto; por 6 ou mais, o frasco não quebra.
 
 **Atributo drenado volta a um ponto por dia de descanso**, salvo o Curare, que se resolve pela duração declarada (uma cena) em vez de recuperação diária. O Curare tem uma rolagem só: pela régua de resistir, tira de 0 a 3 de Destreza, de uma vez, pela cena (Destreza 0 deixa Paralisado).
 

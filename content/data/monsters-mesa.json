@@ -4075,7 +4075,7 @@
   "tecnicas": [
    {
     "id": "imobilizar",
-    "nome": "Imobilizar",
+    "nome": "Chave de Braço",
     "caminho": "agarrao-do-urso"
    }
   ],
@@ -9057,7 +9057,7 @@
   "tecnicas": [
    {
     "id": "imobilizar",
-    "nome": "Imobilizar",
+    "nome": "Chave de Braço",
     "caminho": "agarrao-do-urso"
    }
   ],
@@ -10865,7 +10865,7 @@
    "bloqueio": 2,
    "esquiva": 2,
    "atletismo": 3,
-   "integridade": 7,
+   "integridade": 6,
    "resistencia": 4,
    "sociabilidade": 2,
    "ocultismo": 3
@@ -10890,7 +10890,7 @@
    "energia": 28,
    "defesa": 24,
    "defesaSocial": 22,
-   "defesaMental": 35,
+   "defesaMental": 34,
    "absorcao": {
     "impacto": 18,
     "corte": 9,
@@ -14810,6 +14810,216 @@
   "segundoTamanho": null
  },
  {
+  "id": "elemental-da-agua-grande",
+  "nome": "Elemental da Água (Grande)",
+  "nomeIngles": "Elemental, Large Water",
+  "ameaca": 4,
+  "centelha": 3,
+  "categoria": "elemental",
+  "categoriaNome": "Elemental",
+  "tamanho": "Grande",
+  "imagens": [],
+  "semImagem": true,
+  "tipo": "elite",
+  "atributos": {
+   "forca": 7,
+   "destreza": 3,
+   "vigor": 7,
+   "percepcao": 2,
+   "inteligencia": 1,
+   "raciocinio": 2,
+   "influencia": 2,
+   "perspicacia": 2,
+   "compostura": 2
+  },
+  "virtudes": {
+   "bravura": 3,
+   "compaixao": 1,
+   "conviccao": 3,
+   "temperanca": 2,
+   "valor": 3
+  },
+  "vontade": 8,
+  "aparencia": 5,
+  "habilidades": {
+   "prontidao": 1,
+   "furtividade": 0,
+   "briga": 5,
+   "bloqueio": 0,
+   "esquiva": 0,
+   "integridade": 2,
+   "sobrevivencia": 1,
+   "resistencia": 0
+  },
+  "habilidadesSec": {
+   "natacao": 3,
+   "musculatura": 1
+  },
+  "artes": [],
+  "tecnicas": [],
+  "combate": {
+   "pv": 58,
+   "energia": 15,
+   "defesa": 6,
+   "defesaSocial": 8,
+   "defesaMental": 16,
+   "absorcao": {
+    "impacto": 10,
+    "corte": 3,
+    "perfuracao": 3
+   },
+   "resistenciaPerfuracao": 0,
+   "iniciativa": "1d6 + 3",
+   "deslocamento": {
+    "batalha": 2,
+    "arranque": 3,
+    "corrida": 5
+   },
+   "ataques": [
+    {
+     "nome": "Pancada de água",
+     "pool": "6d6 +6",
+     "dano": "2d6 +10 (I)",
+     "perfArma": null,
+     "speed": 7,
+     "classe": "pesada",
+     "forcaInvestida": 7
+    }
+   ]
+  },
+  "ecologia": {
+   "tipo": "elemental",
+   "terreno": [
+    "aquático"
+   ],
+   "clima": [
+    "extraplanar"
+   ]
+  },
+  "corpo": {
+   "postura": "de pé, silhueta humanoide de água que escorre e se refaz",
+   "apoio": "bipede",
+   "altura": 3,
+   "largura": 0.75,
+   "profundidade": 0.38,
+   "comprimento": null,
+   "massa": 365.6,
+   "area": 2,
+   "posturaDoTamanho": "de pé, sem o vórtice",
+   "medida": "3 m de altura",
+   "peso": "365.6 kg"
+  },
+  "formas": [],
+  "segundoTamanho": null
+ },
+ {
+  "id": "elemental-da-agua-medio",
+  "nome": "Elemental da Água (Médio)",
+  "nomeIngles": "Elemental, Medium Water",
+  "ameaca": 3,
+  "centelha": 2,
+  "categoria": "elemental",
+  "categoriaNome": "Elemental",
+  "tamanho": "Médio",
+  "imagens": [],
+  "semImagem": true,
+  "tipo": "soldado",
+  "atributos": {
+   "forca": 4,
+   "destreza": 3,
+   "vigor": 5,
+   "percepcao": 2,
+   "inteligencia": 1,
+   "raciocinio": 2,
+   "influencia": 2,
+   "perspicacia": 2,
+   "compostura": 2
+  },
+  "virtudes": {
+   "bravura": 3,
+   "compaixao": 1,
+   "conviccao": 3,
+   "temperanca": 2,
+   "valor": 3
+  },
+  "vontade": 7,
+  "aparencia": 5,
+  "habilidades": {
+   "prontidao": 1,
+   "furtividade": 0,
+   "briga": 4,
+   "bloqueio": 0,
+   "esquiva": 0,
+   "integridade": 2,
+   "sobrevivencia": 1,
+   "resistencia": 0
+  },
+  "habilidadesSec": {
+   "natacao": 3,
+   "musculatura": 1
+  },
+  "artes": [],
+  "tecnicas": [],
+  "combate": {
+   "pv": 40,
+   "energia": 12,
+   "defesa": 6,
+   "defesaSocial": 8,
+   "defesaMental": 15,
+   "absorcao": {
+    "impacto": 7,
+    "corte": 2,
+    "perfuracao": 2
+   },
+   "resistenciaPerfuracao": 0,
+   "iniciativa": "1d6 + 3",
+   "deslocamento": {
+    "batalha": 2,
+    "arranque": 3,
+    "corrida": 5
+   },
+   "ataques": [
+    {
+     "nome": "Pancada de água",
+     "pool": "4d6 +4",
+     "dano": "1d6 +6 (I)",
+     "perfArma": null,
+     "speed": 6,
+     "classe": "media",
+     "forcaInvestida": 4
+    }
+   ]
+  },
+  "ecologia": {
+   "tipo": "elemental",
+   "terreno": [
+    "aquático"
+   ],
+   "clima": [
+    "extraplanar"
+   ]
+  },
+  "corpo": {
+   "postura": "de pé, silhueta humanoide de água que escorre e se refaz",
+   "apoio": "bipede",
+   "altura": 1.9,
+   "largura": 0.47,
+   "profundidade": 0.24,
+   "comprimento": null,
+   "massa": 92.5,
+   "area": 0.8,
+   "posturaDoTamanho": "de pé, sem o vórtice",
+   "segundoTamanho": {
+    "area": 2.25,
+    "posturaDoTamanho": "com o vórtice ativo"
+   },
+   "medida": "1.9 m de altura",
+   "peso": "92.5 kg"
+  },
+  "formas": [],
+  "segundoTamanho": "Grande"
+ },
+ {
   "id": "elemental-da-agua-pequeno",
   "nome": "Elemental da Água (Pequeno)",
   "nomeIngles": "Elemental, Water",
@@ -14968,7 +15178,7 @@
   "tecnicas": [
    {
     "id": "pele-de-pedra",
-    "nome": "Pele de Pedra",
+    "nome": "Casca Grossa",
     "caminho": "pele-de-pedra"
    }
   ],
@@ -14993,9 +15203,9 @@
    ],
    "iniciativa": "1d6 + 3",
    "deslocamento": {
-    "batalha": 3,
-    "arranque": 5,
-    "corrida": 7
+    "batalha": 2,
+    "arranque": 3,
+    "corrida": 5
    },
    "ataques": [
     {
@@ -15031,6 +15241,117 @@
    "posturaDoTamanho": "de frente",
    "medida": "3 m de altura",
    "peso": "1234 kg"
+  },
+  "formas": [],
+  "segundoTamanho": null
+ },
+ {
+  "id": "elemental-da-terra-medio",
+  "nome": "Elemental da Terra (Médio)",
+  "nomeIngles": "Elemental, Medium Earth",
+  "ameaca": 3,
+  "centelha": 2,
+  "categoria": "elemental",
+  "categoriaNome": "Elemental",
+  "tamanho": "Médio",
+  "imagens": [],
+  "semImagem": true,
+  "tipo": "soldado",
+  "atributos": {
+   "forca": 8,
+   "destreza": 2,
+   "vigor": 7,
+   "percepcao": 2,
+   "inteligencia": 1,
+   "raciocinio": 2,
+   "influencia": 2,
+   "perspicacia": 2,
+   "compostura": 2
+  },
+  "virtudes": {
+   "bravura": 3,
+   "compaixao": 1,
+   "conviccao": 3,
+   "temperanca": 3,
+   "valor": 3
+  },
+  "vontade": 7,
+  "aparencia": 5,
+  "habilidades": {
+   "prontidao": 1,
+   "furtividade": 2,
+   "briga": 4,
+   "bloqueio": 2,
+   "esquiva": 0,
+   "integridade": 2,
+   "sobrevivencia": 1,
+   "resistencia": 0
+  },
+  "habilidadesSec": {
+   "musculatura": 3
+  },
+  "artes": [],
+  "tecnicas": [],
+  "combate": {
+   "pv": 58,
+   "energia": 13,
+   "defesa": 13,
+   "defesaSocial": 8,
+   "defesaMental": 15,
+   "absorcao": {
+    "impacto": 14,
+    "corte": 11,
+    "perfuracao": 11
+   },
+   "resistenciaPerfuracao": 0,
+   "couraca": 9,
+   "perfilCouraca": "rigida",
+   "fraquezas": [
+    "agua"
+   ],
+   "resistencias": [
+    "fogo"
+   ],
+   "iniciativa": "1d6 + 3",
+   "deslocamento": {
+    "batalha": 2,
+    "arranque": 3,
+    "corrida": 5
+   },
+   "ataques": [
+    {
+     "nome": "Pancada de pedra",
+     "pool": "6d6 +4",
+     "dano": "1d6 +10 (I)",
+     "perfArma": null,
+     "speed": 6,
+     "classe": "media",
+     "forcaInvestida": 8
+    }
+   ]
+  },
+  "ecologia": {
+   "tipo": "elemental",
+   "terreno": [
+    "subterrâneo",
+    "montanha"
+   ],
+   "clima": [
+    "extraplanar"
+   ]
+  },
+  "corpo": {
+   "postura": "de pé, atarracado",
+   "apoio": "bipede",
+   "altura": 1.9,
+   "largura": 0.6,
+   "profundidade": 0.24,
+   "comprimento": null,
+   "massa": 312.3,
+   "area": 1,
+   "posturaDoTamanho": "de frente",
+   "medida": "1.9 m de altura",
+   "peso": "312.3 kg"
   },
   "formas": [],
   "segundoTamanho": null
@@ -15147,6 +15468,228 @@
   "segundoTamanho": null
  },
  {
+  "id": "elemental-do-ar-grande",
+  "nome": "Elemental do Ar (Grande)",
+  "nomeIngles": "Elemental, Large Air",
+  "ameaca": 4,
+  "centelha": 3,
+  "categoria": "elemental",
+  "categoriaNome": "Elemental",
+  "tamanho": "Grande",
+  "imagens": [],
+  "semImagem": true,
+  "tipo": "elite",
+  "atributos": {
+   "forca": 7,
+   "destreza": 6,
+   "vigor": 7,
+   "percepcao": 2,
+   "inteligencia": 1,
+   "raciocinio": 2,
+   "influencia": 2,
+   "perspicacia": 2,
+   "compostura": 2
+  },
+  "virtudes": {
+   "bravura": 3,
+   "compaixao": 1,
+   "conviccao": 3,
+   "temperanca": 2,
+   "valor": 3
+  },
+  "vontade": 8,
+  "aparencia": 5,
+  "habilidades": {
+   "prontidao": 1,
+   "furtividade": 0,
+   "briga": 5,
+   "bloqueio": 0,
+   "esquiva": 1,
+   "integridade": 2,
+   "sobrevivencia": 1,
+   "resistencia": 0
+  },
+  "habilidadesSec": {
+   "voo": 3,
+   "musculatura": 0
+  },
+  "artes": [],
+  "tecnicas": [],
+  "combate": {
+   "pv": 58,
+   "energia": 15,
+   "defesa": 16,
+   "defesaSocial": 8,
+   "defesaMental": 16,
+   "absorcao": {
+    "impacto": 10,
+    "corte": 3,
+    "perfuracao": 3
+   },
+   "resistenciaPerfuracao": 0,
+   "resistencias": [
+    "corte",
+    "perfuracao"
+   ],
+   "iniciativa": "1d6 + 3",
+   "deslocamento": {
+    "batalha": 10,
+    "arranque": 16,
+    "corrida": 23
+   },
+   "ataques": [
+    {
+     "nome": "Pancada de vento",
+     "pool": "6d6 +6",
+     "dano": "2d6 +10 (I)",
+     "perfArma": null,
+     "speed": 7,
+     "classe": "pesada",
+     "forcaInvestida": 7
+    }
+   ]
+  },
+  "ecologia": {
+   "tipo": "elemental",
+   "terreno": [
+    "céu",
+    "qualquer"
+   ],
+   "clima": [
+    "extraplanar"
+   ]
+  },
+  "corpo": {
+   "postura": "redemoinho em pé, que gira sem tocar o chão",
+   "apoio": "outro",
+   "altura": 3,
+   "largura": 0.75,
+   "profundidade": 0.38,
+   "comprimento": null,
+   "semMassa": true,
+   "volume": 0.3656,
+   "area": 2,
+   "posturaDoTamanho": "o núcleo, sem o redemoinho",
+   "medida": "3 m de altura",
+   "peso": "sem massa"
+  },
+  "formas": [],
+  "segundoTamanho": null
+ },
+ {
+  "id": "elemental-do-ar-medio",
+  "nome": "Elemental do Ar (Médio)",
+  "nomeIngles": "Elemental, Medium Air",
+  "ameaca": 3,
+  "centelha": 2,
+  "categoria": "elemental",
+  "categoriaNome": "Elemental",
+  "tamanho": "Médio",
+  "imagens": [],
+  "semImagem": true,
+  "tipo": "soldado",
+  "atributos": {
+   "forca": 4,
+   "destreza": 6,
+   "vigor": 5,
+   "percepcao": 2,
+   "inteligencia": 1,
+   "raciocinio": 2,
+   "influencia": 2,
+   "perspicacia": 2,
+   "compostura": 2
+  },
+  "virtudes": {
+   "bravura": 3,
+   "compaixao": 1,
+   "conviccao": 3,
+   "temperanca": 2,
+   "valor": 3
+  },
+  "vontade": 7,
+  "aparencia": 5,
+  "habilidades": {
+   "prontidao": 1,
+   "furtividade": 0,
+   "briga": 4,
+   "bloqueio": 0,
+   "esquiva": 1,
+   "integridade": 2,
+   "sobrevivencia": 1,
+   "resistencia": 0
+  },
+  "habilidadesSec": {
+   "voo": 3,
+   "musculatura": 0
+  },
+  "artes": [],
+  "tecnicas": [],
+  "combate": {
+   "pv": 40,
+   "energia": 12,
+   "defesa": 16,
+   "defesaSocial": 8,
+   "defesaMental": 15,
+   "absorcao": {
+    "impacto": 7,
+    "corte": 2,
+    "perfuracao": 2
+   },
+   "resistenciaPerfuracao": 0,
+   "resistencias": [
+    "corte",
+    "perfuracao"
+   ],
+   "iniciativa": "1d6 + 3",
+   "deslocamento": {
+    "batalha": 10,
+    "arranque": 16,
+    "corrida": 23
+   },
+   "ataques": [
+    {
+     "nome": "Pancada de vento",
+     "pool": "5d6 +4",
+     "dano": "1d6 +6 (I)",
+     "perfArma": null,
+     "speed": 6,
+     "classe": "media",
+     "forcaInvestida": 4
+    }
+   ]
+  },
+  "ecologia": {
+   "tipo": "elemental",
+   "terreno": [
+    "céu",
+    "qualquer"
+   ],
+   "clima": [
+    "extraplanar"
+   ]
+  },
+  "corpo": {
+   "postura": "redemoinho em pé, que gira sem tocar o chão",
+   "apoio": "outro",
+   "altura": 1.9,
+   "largura": 0.47,
+   "profundidade": 0.24,
+   "comprimento": null,
+   "semMassa": true,
+   "volume": 0.0925,
+   "area": 0.8,
+   "posturaDoTamanho": "o núcleo, sem o redemoinho",
+   "segundoTamanho": {
+    "area": 2.25,
+    "posturaDoTamanho": "com o redemoinho ativo"
+   },
+   "medida": "1.9 m de altura",
+   "peso": "sem massa"
+  },
+  "formas": [],
+  "segundoTamanho": "Grande"
+ },
+ {
   "id": "elemental-do-ar-pequeno",
   "nome": "Elemental do Ar (Pequeno)",
   "nomeIngles": "Elemental, Air",
@@ -15258,6 +15801,230 @@
   },
   "formas": [],
   "segundoTamanho": "Médio"
+ },
+ {
+  "id": "elemental-do-fogo-grande",
+  "nome": "Elemental do Fogo (Grande)",
+  "nomeIngles": "Elemental, Large Fire",
+  "ameaca": 4,
+  "centelha": 3,
+  "categoria": "elemental",
+  "categoriaNome": "Elemental",
+  "tamanho": "Grande",
+  "imagens": [],
+  "semImagem": true,
+  "tipo": "elite",
+  "atributos": {
+   "forca": 4,
+   "destreza": 6,
+   "vigor": 6,
+   "percepcao": 2,
+   "inteligencia": 1,
+   "raciocinio": 2,
+   "influencia": 2,
+   "perspicacia": 2,
+   "compostura": 2
+  },
+  "virtudes": {
+   "bravura": 3,
+   "compaixao": 1,
+   "conviccao": 3,
+   "temperanca": 1,
+   "valor": 3
+  },
+  "vontade": 8,
+  "aparencia": 5,
+  "habilidades": {
+   "prontidao": 1,
+   "furtividade": 0,
+   "briga": 5,
+   "bloqueio": 0,
+   "esquiva": 1,
+   "atletismo": 2,
+   "integridade": 2,
+   "sobrevivencia": 1,
+   "resistencia": 0
+  },
+  "habilidadesSec": {
+   "musculatura": 0
+  },
+  "artes": [],
+  "tecnicas": [],
+  "combate": {
+   "pv": 54,
+   "energia": 15,
+   "defesa": 16,
+   "defesaSocial": 8,
+   "defesaMental": 16,
+   "absorcao": {
+    "impacto": 9,
+    "corte": 3,
+    "perfuracao": 3
+   },
+   "resistenciaPerfuracao": 0,
+   "fraquezas": [
+    "agua",
+    "gelo"
+   ],
+   "imunidades": [
+    "fogo"
+   ],
+   "iniciativa": "1d6 + 3",
+   "deslocamento": {
+    "batalha": 5,
+    "arranque": 8,
+    "corrida": 12
+   },
+   "ataques": [
+    {
+     "nome": "Pancada flamejante",
+     "pool": "5d6+2 +6",
+     "dano": "2d6 +7 (fogo)",
+     "perfArma": null,
+     "speed": 7,
+     "classe": "pesada",
+     "forcaInvestida": 4
+    }
+   ]
+  },
+  "ecologia": {
+   "tipo": "elemental",
+   "terreno": [
+    "qualquer"
+   ],
+   "clima": [
+    "extraplanar"
+   ]
+  },
+  "corpo": {
+   "postura": "de pé, silhueta humanoide de chamas que não toca o chão de verdade",
+   "apoio": "bipede",
+   "altura": 3,
+   "largura": 0.75,
+   "profundidade": 0.38,
+   "comprimento": null,
+   "semMassa": true,
+   "volume": 0.3656,
+   "area": 2,
+   "posturaDoTamanho": "de frente",
+   "naoErgue": true,
+   "medida": "3 m de altura",
+   "peso": "sem massa"
+  },
+  "formas": [],
+  "segundoTamanho": null
+ },
+ {
+  "id": "elemental-do-fogo-medio",
+  "nome": "Elemental do Fogo (Médio)",
+  "nomeIngles": "Elemental, Medium Fire",
+  "ameaca": 3,
+  "centelha": 2,
+  "categoria": "elemental",
+  "categoriaNome": "Elemental",
+  "tamanho": "Médio",
+  "imagens": [],
+  "semImagem": true,
+  "tipo": "soldado",
+  "atributos": {
+   "forca": 2,
+   "destreza": 4,
+   "vigor": 6,
+   "percepcao": 2,
+   "inteligencia": 1,
+   "raciocinio": 2,
+   "influencia": 2,
+   "perspicacia": 2,
+   "compostura": 2
+  },
+  "virtudes": {
+   "bravura": 3,
+   "compaixao": 1,
+   "conviccao": 3,
+   "temperanca": 1,
+   "valor": 3
+  },
+  "vontade": 7,
+  "aparencia": 5,
+  "habilidades": {
+   "prontidao": 1,
+   "furtividade": 0,
+   "briga": 4,
+   "bloqueio": 0,
+   "esquiva": 1,
+   "atletismo": 2,
+   "integridade": 2,
+   "sobrevivencia": 1,
+   "resistencia": 0
+  },
+  "habilidadesSec": {
+   "musculatura": 0
+  },
+  "artes": [],
+  "tecnicas": [],
+  "combate": {
+   "pv": 43,
+   "energia": 12,
+   "defesa": 12,
+   "defesaSocial": 8,
+   "defesaMental": 15,
+   "absorcao": {
+    "impacto": 8,
+    "corte": 2,
+    "perfuracao": 2
+   },
+   "resistenciaPerfuracao": 0,
+   "fraquezas": [
+    "agua",
+    "gelo"
+   ],
+   "imunidades": [
+    "fogo"
+   ],
+   "iniciativa": "1d6 + 3",
+   "deslocamento": {
+    "batalha": 5,
+    "arranque": 8,
+    "corrida": 12
+   },
+   "ataques": [
+    {
+     "nome": "Pancada flamejante",
+     "pool": "4d6 +4",
+     "dano": "1d6 +4 (fogo)",
+     "perfArma": null,
+     "speed": 6,
+     "classe": "media",
+     "forcaInvestida": 2
+    }
+   ]
+  },
+  "ecologia": {
+   "tipo": "elemental",
+   "terreno": [
+    "qualquer"
+   ],
+   "clima": [
+    "extraplanar"
+   ]
+  },
+  "corpo": {
+   "postura": "de pé, silhueta humanoide de chamas que não toca o chão de verdade",
+   "apoio": "bipede",
+   "altura": 1.9,
+   "largura": 0.47,
+   "profundidade": 0.24,
+   "comprimento": null,
+   "semMassa": true,
+   "volume": 0.0925,
+   "area": 0.8,
+   "posturaDoTamanho": "de frente",
+   "naoErgue": true,
+   "medida": "1.9 m de altura",
+   "peso": "sem massa"
+  },
+  "formas": [],
+  "segundoTamanho": null
  },
  {
   "id": "elemental-do-fogo-pequeno",
@@ -18030,7 +18797,7 @@
    "bloqueio": 0,
    "esquiva": 2,
    "atletismo": 3,
-   "integridade": 7,
+   "integridade": 6,
    "resistencia": 4,
    "empatia": 4,
    "conhecimentos": 4,
@@ -18050,7 +18817,7 @@
    "energia": 29,
    "defesa": 24,
    "defesaSocial": 14,
-   "defesaMental": 37,
+   "defesaMental": 36,
    "absorcao": {
     "impacto": 16,
     "corte": 7,
@@ -19160,7 +19927,7 @@
    "briga": 0,
    "bloqueio": 3,
    "esquiva": 2,
-   "integridade": 7,
+   "integridade": 6,
    "sobrevivencia": 0,
    "sociabilidade": 3,
    "atirador": 4,
@@ -19200,7 +19967,7 @@
    "energia": 26,
    "defesa": 25,
    "defesaSocial": 26,
-   "defesaMental": 36,
+   "defesaMental": 35,
    "absorcao": {
     "impacto": 11,
     "corte": 6,
@@ -19295,7 +20062,7 @@
       "briga": 0,
       "bloqueio": 3,
       "esquiva": 2,
-      "integridade": 7,
+      "integridade": 6,
       "sobrevivencia": 0,
       "sociabilidade": 3,
       "atirador": 4,
@@ -19335,7 +20102,7 @@
       "energia": 26,
       "defesa": 24,
       "defesaSocial": 26,
-      "defesaMental": 36,
+      "defesaMental": 35,
       "absorcao": {
        "impacto": 11,
        "corte": 6,
@@ -26575,7 +27342,7 @@
    "bloqueio": 0,
    "esquiva": 2,
    "atletismo": 2,
-   "integridade": 7,
+   "integridade": 6,
    "atirador": 4
   },
   "habilidadesSec": {
@@ -26590,7 +27357,7 @@
    "energia": 29,
    "defesa": 22,
    "defesaSocial": 14,
-   "defesaMental": 33,
+   "defesaMental": 32,
    "absorcao": {
     "impacto": 24,
     "corte": 16,
@@ -26710,7 +27477,7 @@
    "bloqueio": 0,
    "esquiva": 2,
    "atletismo": 2,
-   "integridade": 8,
+   "integridade": 6,
    "atirador": 5
   },
   "habilidadesSec": {
@@ -26724,7 +27491,7 @@
    "energia": 31,
    "defesa": 24,
    "defesaSocial": 16,
-   "defesaMental": 36,
+   "defesaMental": 34,
    "absorcao": {
     "impacto": 26,
     "corte": 17,
@@ -33859,7 +34626,7 @@
    "briga": 3,
    "bloqueio": 3,
    "esquiva": 1,
-   "integridade": 8,
+   "integridade": 7,
    "sobrevivencia": 0,
    "sociabilidade": 4,
    "armas": 5,
@@ -33897,7 +34664,7 @@
    "energia": 31,
    "defesa": 20,
    "defesaSocial": 32,
-   "defesaMental": 41,
+   "defesaMental": 40,
    "absorcao": {
     "impacto": 15,
     "corte": 7,
@@ -36701,7 +37468,7 @@
   "tecnicas": [
    {
     "id": "imobilizar",
-    "nome": "Imobilizar",
+    "nome": "Chave de Braço",
     "caminho": "agarrao-do-urso"
    }
   ],
@@ -40096,7 +40863,7 @@
    "bloqueio": 1,
    "esquiva": 1,
    "atletismo": 3,
-   "integridade": 7,
+   "integridade": 6,
    "resistencia": 3,
    "empatia": 4,
    "sociabilidade": 0,
@@ -40119,7 +40886,7 @@
    "energia": 21,
    "defesa": 15,
    "defesaSocial": 14,
-   "defesaMental": 29,
+   "defesaMental": 28,
    "absorcao": {
     "impacto": 11,
     "corte": 5,

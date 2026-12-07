@@ -11,11 +11,11 @@ resumo: "As cinco categorias de poder que uma criatura tem além das Artes e das
 
 A **base** de um poder é um Efeito Especial de Arte num nível ("base: Vento 3"): o poder funciona como um efeito daquele tipo e daquela força. Não é conjuração, não gasta Mana e não dá a Arte a quem tem o poder. O limite de compra, só até o nível que você tem na Arte, é regra de personagem: o poder inato de uma criatura pode imitar um Efeito de nível acima do que a criatura tem na Arte.
 
-Isso é a ativação: o uso grátis não custa nada; os usos extras, quando a ficha diz, custam Energia ou Mana, como nas categorias abaixo. Os números do poder são os da ficha, que pode fugir um pouco do efeito; o nível da base serve de referência de potência e dá a Velocidade. Todo poder pertence a uma de cinco categorias.
+Isso é a ativação: o uso grátis não custa nada; os usos extras, quando a ficha diz, custam Energia ou Mana, como nas categorias abaixo. Os números do poder são os da ficha, que pode fugir um pouco do efeito; onde um poder de área diz "esquiva", é a jogada de sair da área, com a Dificuldade da ficha no lugar de 5 + 5 × os metros; o nível da base serve de referência de potência e dá a Velocidade. Todo poder pertence a uma de cinco categorias.
 
 ## As cinco categorias
 
-**Substâncias produzidas.** Veneno, tinta, ácido, teia, sopro: o que o corpo fabrica. A ficha diz quantas doses o corpo guarda e quanto tempo leva para produzir cada nova dose. A criatura só usa o que já foi produzido, gasta apenas a substância, e nada acelera a produção.
+**Substâncias produzidas.** Veneno, tinta, ácido, teia, sopro: o que o corpo fabrica. A ficha diz quantas doses o corpo guarda e quanto tempo leva para produzir cada nova dose. A criatura só usa o que já foi produzido, gasta apenas a substância, e nada acelera a produção. O corpo morto guarda o saldo: a carcaça rende as doses que sobraram.
 
 **Poderes inatos.** O que é da natureza da criatura: sentidos, auras, corpo incorpóreo, mudar de forma, atravessar a pedra. Não gastam nada e, em geral, não têm limite de uso ou estão sempre ativos. O Mestre pode cobrar um degrau de Desgaste de quem usa um poder inato ativo sem parar (por exemplo, mudar de forma várias vezes na mesma cena); a aura passiva não cansa.
 

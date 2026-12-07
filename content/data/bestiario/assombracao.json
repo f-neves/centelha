@@ -143,7 +143,7 @@
       "duracao": "permanente",
       "alcance": "o corpo da vítima",
       "area": "um corpo",
-      "efeito": "a alma se ergue como assombração no fim da cena, sob o comando dela, até ela ser destruída; então fica livre",
+      "efeito": "a alma se ergue como assombração no fim da cena, sob o comando dela, até ela ser destruída; então fica livre. O criador comanda no máximo 3 crias, tantas quanto a Centelha dela; passado o teto, a vítima não se ergue.",
       "dano": "nenhum",
       "resistencia": "nenhum",
       "limiteDeUso": "um por vítima. Sem custo"
