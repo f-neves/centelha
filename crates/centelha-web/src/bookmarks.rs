@@ -359,8 +359,9 @@ mod browser {
             body.set_inner_html(&html);
         }
         let _ = dialog.class_list().add_1("wide");
-        if !dialog.open() {
-            let _ = dialog.show_modal();
+        // sem rolar a página, como o `compareModal` do site atual
+        if let Some(window) = web_sys::window() {
+            crate::cards::open_no_scroll(&window, &dialog);
         }
     }
 

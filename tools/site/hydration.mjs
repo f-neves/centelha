@@ -101,14 +101,21 @@ if (!(shard[1] >= 1 && shard[0] >= 1 && shard[0] <= shard[1])) {
 // ficha limpa e só conferem a ficha (e o console). Juntas, são as mesmas
 // conferências; as partes caem em abas e partes do CI diferentes.
 // As partes se equilibram pelo tempo medido (a linha da ficha na saída mostra
-// o de cada conferência).
+// o de cada conferência). O tempo depende do tema de partida: no clássico e no
+// escuro, o fundo decorativo (`.cfundo`) desenhado sem GPU no CI deixa as
+// conferências de muitos cliques de 2 a 3 vezes mais lentas que no legível
+// (tarefa 061: a parte 4 ia de 22 s no legível a 49 s no clássico, em release).
+// Por isso o modal do traço (de 17 a 24 s fora do legível) saiu da parte 4, e
+// as Artes saíram da parte 1, que leva também as conferências de toda página e
+// chegou a 78 s, perto do aviso: as duas formam a quinta parte.
 // O `checkSheet` chama o `sheetHideOnThisPage` antes de todas elas (ver a
 // função); o "Nesta página" é conferido antes dele, na parte 2.
 const SHEET_PARTS = [
-  [checkSheetDots, checkSheetSkills, checkSheetTechniques, checkSheetArts],
+  [checkSheetDots, checkSheetSkills, checkSheetTechniques],
   [checkSheetBackgrounds, checkSheetArsenal, checkSheetTheadRef, checkSheetFullRefs, checkSheetLayoutShift, checkSheetLayoutShiftMid, checkSheetLayoutShiftPhone],
   [checkSheetIslands, checkSheetArmor, checkSheetStrength, checkSheetEvil, checkSheetLinkReset, checkSheetDerived],
-  [checkSheetPhoto, checkSheetRefs, checkSheetFrame, checkSheetTraitModal],
+  [checkSheetPhoto, checkSheetRefs, checkSheetFrame],
+  [checkSheetArts, checkSheetTraitModal, checkSheetModalNoScroll],
 ];
 // As marcas do glossário na ficha vazia (fatia 11, parte 1): a lista do site
 // atual, tirada do `dist-real` com a ficha sem `localStorage`, na ordem do
@@ -151,7 +158,7 @@ const SHEET_REFS = [
 const SHEET_REF_ROOTS = '#fvitais, #xpBreak, #attrs, #power, #skills, #secondary, #forca-arremesso';
 // (a `404.html` é arquivo, não pasta com `index.html`)
 const isSheet = (rel) => readFileSync(rel.endsWith('.html') ? join(dist, rel) : join(dist, rel, 'index.html'), 'utf8').includes('id="ficha-regras"');
-// `SHEET_PART` (números de 1 a 4, separados por vírgula) roda só essas partes
+// `SHEET_PART` (números de 1 ao total de `SHEET_PARTS`, separados por vírgula) roda só essas partes
 // da ficha, e `SHEET_REPEAT=n` repete cada uma n vezes: para medir uma
 // oscilação (o job "Repetir a ficha" do CI, por "Run workflow").
 const sheetOnly = process.env.SHEET_PART ? process.env.SHEET_PART.split(',').map((n) => Number(n) - 1) : SHEET_PARTS.map((_, i) => i);
@@ -3092,6 +3099,44 @@ async function checkBestiaryArt(page) {
 // quadro não vier em 3 s (aba parada), segue para o temporizador.
 function refModalRestored(page) {
   return page.eval("new Promise((ok) => { let n = 0; const go = () => setTimeout(() => ok(true), 50); const t = setTimeout(go, 3000); const f = () => { if (++n === 4) { clearTimeout(t); go(); } else requestAnimationFrame(f); }; requestAnimationFrame(f); })").catch(() => false);
+}
+
+// O modal das marcas abre sem rolar a página (tarefa 052), como o
+// `openNoScroll` do site atual: foco no próprio diálogo com `preventScroll` e
+// a rolagem devolvida na hora e por até três quadros. Com a página no meio da
+// ficha e a linha da Habilidade Armas na tela:
+// - um clique no nome abre o modal do traço; do clique até a última
+//   devolução, a página não tem nenhum evento de rolagem nem sai do lugar;
+// - o modal aberto e fechado no mesmo instante, e a página rolada 200 px logo
+//   depois (o leitor, ou o próximo clique da prova): 150 ms depois, a página
+//   segue onde o leitor a deixou. As devoluções param quando o diálogo fecha;
+//   antes, temporizadores de 0, 16 e 50 ms a puxavam de volta, e numa máquina
+//   ocupada um deles caía entre o apertar e o soltar do clique seguinte
+//   (tarefa 058).
+async function checkSheetModalNoScroll(page) {
+  const row = `document.querySelector('.dots[data-kind="skill"][data-key="armas"]')?.closest('.trow')?.querySelector('.nm')`;
+  const close = "(() => { const m = document.querySelector('.ref-modal'); if (m?.open) m.close(); return true; })()";
+  await page.eval(close);
+  if (!(await page.eval(`(() => { const n = ${row}; if (!n) return false; n.scrollIntoView({ block: 'center', behavior: 'instant' }); return true; })()`))) return ['ficha, o modal sem rolar: sem a linha de Armas'];
+  // a rolagem assentada (sem evento por 300 ms)
+  await page.eval("new Promise((ok) => { let t = setTimeout(done, 300); function done() { removeEventListener('scroll', on); ok(true); } function on() { clearTimeout(t); t = setTimeout(done, 300); } addEventListener('scroll', on, { passive: true }); setTimeout(done, 3000); })");
+  // O foco do diálogo, anotado (no Chromium o diálogo fixo não rola nem sem o
+  // `preventScroll`: a opção é conferida na chamada).
+  const y0 = await page.eval(`(() => { window.__p2ms = []; window.__p2msOn = () => window.__p2ms.push(Math.round(scrollY)); addEventListener('scroll', window.__p2msOn, { passive: true }); window.__p2focus = []; const f = HTMLElement.prototype.focus; window.__p2focusOrig = f; HTMLElement.prototype.focus = function (o) { window.__p2focus.push([this.tagName, !!o?.preventScroll]); return f.call(this, o); }; const y = scrollY; ${row}.click(); return y; })()`);
+  await page.waitFor("document.querySelector('.ref-modal')?.open === true", 3000).catch(() => {});
+  await refModalRestored(page);
+  const r = await page.eval("(() => { removeEventListener('scroll', window.__p2msOn); HTMLElement.prototype.focus = window.__p2focusOrig; return { open: document.querySelector('.ref-modal')?.open === true, y: scrollY, events: window.__p2ms, focus: window.__p2focus }; })()");
+  await page.eval(close);
+  const problems = [];
+  if (!r.open) problems.push('ficha, o modal sem rolar: o clique no nome de Armas não abriu o modal');
+  if (r.events.length || Math.round(r.y) !== Math.round(y0)) problems.push(`ficha, o modal sem rolar: a página rolou ao abrir (de ${Math.round(y0)} para ${Math.round(r.y)}; scrollY nos eventos: ${r.events.slice(0, 8).join(', ') || 'nenhum'})`);
+  const dlgFocus = r.focus.filter(([tag]) => tag === 'DIALOG');
+  if (r.open && (!dlgFocus.length || dlgFocus.some(([, prevent]) => !prevent))) problems.push(`ficha, o modal sem rolar: o foco do diálogo sem o preventScroll (${JSON.stringify(r.focus)})`);
+  // Aberto, fechado e a página rolada pelo leitor, no mesmo instante.
+  const late = await page.eval(`new Promise((ok) => { const y = scrollY; ${row}.click(); const m = document.querySelector('.ref-modal'); const opened = m?.open === true; m?.close(); window.scrollTo({ top: y + 200, behavior: 'instant' }); const want = scrollY; setTimeout(() => ok({ opened, want: Math.round(want), y: Math.round(scrollY) }), 150); })`);
+  if (!late.opened) problems.push('ficha, o modal sem rolar: o segundo clique no nome de Armas não abriu o modal');
+  else if (late.y !== late.want) problems.push(`ficha, o modal sem rolar: depois de fechado, o modal puxou a página de volta (de ${late.want} para ${late.y})`);
+  return problems;
 }
 
 async function checkSheetTraitModal(page) {
