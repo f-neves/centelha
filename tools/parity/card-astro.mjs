@@ -145,7 +145,7 @@ export function buildCardAstroCases({ srcDir, monsters, apMod }) {
   const powerExpr = powersLine.match(/\{(h\.classe === 'sem regra ainda' && [^}]*)\}<\/li>/)?.[1];
   if (!senseExpr || !powerExpr) throw new Error('não achei a expressão da classe nos Sentidos ou nos Poderes');
   // O selo: `<> <span class="sem-regra" title="...">sem regra ainda</span></>`. O JSX do trecho vira um objeto
-  // `{ selo: { title, texto } }` (o espaço antes do `<span>` é texto do fragmento e vem com ele); o resto da
+  // `{ selo: { title, texto } }` (o espaço antes do `<span>` é texto do fragmento, e fica de fora do objeto: quem desenha o selo escreve o espaço antes dele); o resto da
   // expressão é JavaScript e roda como está.
   const SEAL = /<> <span class="sem-regra" title="([^"]*)">([^<]*)<\/span><\/>/g;
   const sealed = (expr, what) => {

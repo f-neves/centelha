@@ -19,7 +19,7 @@
 //                       (como o card a monta), uma grade de massas em volta de
 //                       cada zona e massas de borda do `massaTxt`
 //
-// Os cards são os do content/data/monsters.json (as 326 criaturas e as 20
+// Os cards são os do content/data/monsters.json (as 333 criaturas e as 20
 // formas): `i` do BestaCard.astro e `f.criatura` do FormaCriatura.astro.
 
 export function buildCardTextCases({ card, motor, monsters, skillNames, artNames, regras }) {
