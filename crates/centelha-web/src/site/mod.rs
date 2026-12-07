@@ -9,6 +9,7 @@ pub mod arts_pages;
 pub mod arts_rules;
 mod backdrop;
 pub mod bestiary;
+pub mod creature_files;
 pub mod editor_data;
 pub mod equipment;
 pub mod heading_ids;
@@ -728,6 +729,8 @@ impl Site {
         std::fs::write(&index, self.ref_index_json()).map_err(io_error(&index))?;
         self.copy_public_files(out_dir)?;
         self.copy_bestiary_images(out_dir)?;
+        // o card completo de cada criatura, que o editor do bestiário busca ao abrir uma
+        creature_files::write_creature_files(&self.content_dir, out_dir)?;
         Ok(pages)
     }
 

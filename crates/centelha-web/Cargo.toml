@@ -28,6 +28,11 @@ path = "tests/bestiary_editor.rs"
 required-features = ["ssr"]
 
 [[test]]
+name = "creature_files"
+path = "tests/creature_files.rs"
+required-features = ["ssr"]
+
+[[test]]
 name = "bestiary_page"
 path = "tests/bestiary_page.rs"
 required-features = ["ssr"]

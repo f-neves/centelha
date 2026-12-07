@@ -55,6 +55,7 @@ import { buildPostgrestReadCases, loadPostgrestRead, READ_ANON, READ_TOKEN, READ
 import { buildGroupTextCases } from './group-text.mjs';
 import { buildArmorNameOrderCases } from './armor-name-order.mjs';
 import { buildCardAstroCases } from './card-astro.mjs';
+import { buildCreatureFiles } from './creature-files.mjs';
 import { buildPostgrestWriteCases, buildXpInputCases, loadPostgrest, WRITE_ANON, WRITE_TOKEN, WRITE_URL } from './postgrest-write.mjs';
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
@@ -712,3 +713,15 @@ if (differs.length) {
 } else {
   console.log('a fixture criaturas-esperado.json dá o mesmo resultado que content/ nas criaturas que ela cobre');
 }
+
+// Os arquivos `dados/criatura/<id>.json` (o card completo que o editor do bestiário busca), pela rota do site atual.
+const creatureRoute = await loadTs('src/pages/dados/criatura/[id].json.ts');
+const creatureFiles = await buildCreatureFiles(creatureRoute, readData('monsters.json'));
+write('creature-files.json', {
+  source,
+  note: 'O texto que o GET da rota src/pages/dados/criatura/[id].json.ts devolve para cada criatura (o mesmo que o astro build grava em dist/dados/criatura/): files tem o id, o tamanho em bytes e o SHA-1 do texto, na ordem do monsters.json; samples tem o texto inteiro de três criaturas. Montado por tools/parity/creature-files.mjs.',
+  count: creatureFiles.files.length,
+  files: creatureFiles.files,
+  samples: creatureFiles.samples,
+}, 'files');
+console.log(`${creatureFiles.files.length} arquivos de criatura (dados/criatura)`);
