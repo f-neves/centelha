@@ -63,7 +63,7 @@ pub fn pt_number(n: f64, min_fraction: usize, max_fraction: usize) -> String {
     }
     let mut out = String::from(sign);
     for (i, d) in digits.iter().enumerate() {
-        if i > 0 && (digits.len() - i) % 3 == 0 {
+        if i > 0 && (digits.len() - i).is_multiple_of(3) {
             out.push('.');
         }
         out.push(char::from(b'0' + d));

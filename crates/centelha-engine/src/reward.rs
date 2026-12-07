@@ -57,7 +57,7 @@ pub fn max_challenge(p: &RewardParams) -> f64 {
         .fold(f64::NEG_INFINITY, |m, c| js::max(m, c.challenge))
 }
 
-fn find_challenge<'a>(rows: &'a [ChallengeRow], challenge: f64) -> Option<&'a ChallengeRow> {
+fn find_challenge(rows: &[ChallengeRow], challenge: f64) -> Option<&ChallengeRow> {
     #[expect(
         clippy::float_cmp,
         reason = "repete o `===` da fonte: só há degraus exatos"
@@ -103,14 +103,14 @@ pub struct SkillValue {
 /// degraus, a interpolação geométrica dos vizinhos, arredondada pela régua; abaixo do primeiro, o piso;
 /// acima do último (o desafio 9), erro, sem extrapolar.
 pub fn skill_value(difficulty: f64, p: &RewardParams) -> Result<SkillValue, RewardError> {
-    let l = &p.skill;
+    let rows = &p.skill;
     if !difficulty.is_finite() || difficulty < 0.0 {
         return Err(RewardError(format!(
             "Dificuldade {} não tem valor",
             n(difficulty)
         )));
     }
-    let first = l[0];
+    let first = rows[0];
     if difficulty < first.from {
         return Ok(SkillValue {
             pc: first.price.pc,
@@ -120,9 +120,9 @@ pub fn skill_value(difficulty: f64, p: &RewardParams) -> Result<SkillValue, Rewa
             to: first,
         });
     }
-    if let Some(inside) = l
+    if let Some(inside) = rows
         .iter()
-        .find(|s| difficulty >= s.from && difficulty <= s.to)
+        .find(|r| difficulty >= r.from && difficulty <= r.to)
     {
         return Ok(SkillValue {
             pc: inside.price.pc,
@@ -132,8 +132,8 @@ pub fn skill_value(difficulty: f64, p: &RewardParams) -> Result<SkillValue, Rewa
             to: *inside,
         });
     }
-    let Some(i) = l.iter().position(|s| s.from > difficulty) else {
-        let last = l[l.len() - 1];
+    let Some(next) = rows.iter().position(|r| r.from > difficulty) else {
+        let last = rows[rows.len() - 1];
         return Err(RewardError(format!(
             "a tabela de perícia vai até a Dificuldade {} (desafio {}): {} não tem valor",
             n(last.to),
@@ -141,18 +141,18 @@ pub fn skill_value(difficulty: f64, p: &RewardParams) -> Result<SkillValue, Rewa
             n(difficulty)
         )));
     };
-    let (a, b) = (l[i - 1], l[i]);
-    let t = (difficulty - a.to) / (b.from - a.to);
+    let (lower, upper) = (rows[next - 1], rows[next]);
+    let frac = (difficulty - lower.to) / (upper.from - lower.to);
     let pc = round_purse(
-        a.price.pc * js::pow(b.price.pc / a.price.pc, t),
+        lower.price.pc * js::pow(upper.price.pc / lower.price.pc, frac),
         &p.rounding,
     )?;
     Ok(SkillValue {
         pc,
         challenge: None,
         how: SkillHow::Between,
-        from: a,
-        to: b,
+        from: lower,
+        to: upper,
     })
 }
 
@@ -396,11 +396,9 @@ fn leftover_text(r: &Reward) -> String {
     }
 }
 
-/// O recibo passo a passo (as linhas da lista), com `group` o "Quantos vão de fato" da entrada.
-pub fn receipt(r: &Reward, entry: &RewardEntry, p: &RewardParams) -> Vec<String> {
-    let group = js::max(1.0, entry.group);
-    let leftover = leftover_text(r);
-    let challenge_line = r.challenge_value.map(|v| {
+/// "Confronto: desafio 1, 95 pc" (com " (meio degrau)" nos meios degraus).
+fn challenge_line(r: &Reward) -> Option<String> {
+    r.challenge_value.map(|v| {
         let c = r.challenge.unwrap_or(f64::NAN);
         format!(
             "Confronto: desafio {}{}, {}",
@@ -412,8 +410,12 @@ pub fn receipt(r: &Reward, entry: &RewardEntry, p: &RewardParams) -> Vec<String>
             },
             pc(v)
         )
-    });
-    let skill_line = r.skill.map(|s| {
+    })
+}
+
+/// "Habilidade: Dificuldade 15, degrau 15 (desafio 2), 95 pc".
+fn skill_line(r: &Reward) -> Option<String> {
+    r.skill.map(|s| {
         let how = match s.how {
             SkillHow::Step => format!(
                 "degrau {}{}",
@@ -435,7 +437,15 @@ pub fn receipt(r: &Reward, entry: &RewardEntry, p: &RewardParams) -> Vec<String>
             two(r.difficulty.unwrap_or(f64::NAN)),
             pc(s.pc)
         )
-    });
+    })
+}
+
+/// O recibo passo a passo (as linhas da lista), com `group` o "Quantos vão de fato" da entrada.
+pub fn receipt(r: &Reward, entry: &RewardEntry, p: &RewardParams) -> Vec<String> {
+    let group = js::max(1.0, entry.group);
+    let leftover = leftover_text(r);
+    let challenge_line = challenge_line(r);
+    let skill_line = skill_line(r);
     let both = challenge_line.is_some() && skill_line.is_some();
     let mut items: Vec<String> = [challenge_line, skill_line].into_iter().flatten().collect();
     items.push(format!(

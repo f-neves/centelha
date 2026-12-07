@@ -95,8 +95,8 @@ pub use reward::{
     parse_income, parse_reward_params,
 };
 #[cfg(not(target_arch = "wasm32"))]
-#[cfg(not(target_arch = "wasm32"))]
 pub use reward::{load_income, load_reward_params};
+#[cfg(not(target_arch = "wasm32"))]
 pub use rules::load_rules;
 #[cfg(not(target_arch = "wasm32"))]
 pub use rules::sheet_rules_json;

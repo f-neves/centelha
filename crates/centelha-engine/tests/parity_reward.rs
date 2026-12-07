@@ -30,17 +30,14 @@ fn row_json(r: &SkillRow) -> Value {
     json!({"dif_de": num(r.from), "dif_ate": num(r.to), "desafio": opt(r.challenge), "preco": {"pc": num(r.price.pc)}})
 }
 
-/// A linha como a fonte a escreve, sem o `por` (que o tipo não guarda).
-fn without_per(mut v: Value) -> Value {
-    if let Some(o) = v.as_object_mut() {
-        o.remove("por");
-        for key in ["de", "ate"] {
-            if let Some(Value::Object(m)) = o.get_mut(key) {
-                m.remove("por");
-            }
+/// Tira o `por` (que o tipo não guarda) das linhas da Habilidade da referência: `x` é a própria
+/// Habilidade (`valorDaPericia`) ou o resultado da bolsa, que a leva em `pericia`.
+fn strip_per(x: &mut Value) {
+    for key in ["de", "ate"] {
+        if let Some(Value::Object(row)) = x.get_mut(key) {
+            row.shift_remove("por");
         }
     }
-    v
 }
 
 fn skill_json(s: &SkillValue) -> Value {
@@ -167,23 +164,14 @@ fn the_calculation_and_the_texts_match_the_current_site() {
             )),
             other => panic!("função desconhecida: {other}"),
         };
-        let want = if f == "valorDaPericia" || f == "calcularRecompensa" {
-            let mut w = c["out"].clone();
-            if let Some(ok) = w.get_mut("ok") {
-                *ok = without_per(ok.clone());
-                if let Some(Value::Object(m)) = ok.get_mut("pericia") {
-                    m.remove("por");
-                    for key in ["de", "ate"] {
-                        if let Some(Value::Object(row)) = m.get_mut(key) {
-                            row.remove("por");
-                        }
-                    }
-                }
+        let mut want = c["out"].clone();
+        if let Some(ok) = want.get_mut("ok") {
+            if f == "valorDaPericia" {
+                strip_per(ok);
+            } else if let Some(skill) = ok.get_mut("pericia") {
+                strip_per(skill);
             }
-            w
-        } else {
-            c["out"].clone()
-        };
+        }
         fields += compare(
             &format!(
                 "{f}[{i}] {}",
