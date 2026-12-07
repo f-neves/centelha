@@ -19,15 +19,25 @@
 //! - ao fechar, o foco volta a quem abriu (a lupa, ou a arte), sem rolagem
 //!   suave.
 //!
-//! Como no site atual, a caixa é um `div` com `role="dialog"` e
-//! `aria-modal`: o Tab não fica preso nela.
+//! Diferenças de propósito (tarefa 058):
+//! - a caixa é um `<dialog>` aberto com `showModal`: o Tab fica preso nela, a
+//!   página de trás fica inerte e o `Esc` é o do navegador (fecha o diálogo
+//!   de cima, o visor antes do carrossel). No site atual é um `div` com
+//!   `aria-modal`, e o Tab sai para a página;
+//! - ao fechar, o foco vai para a lupa do card também quando o carrossel
+//!   abriu pelo clique na arte (no atual, para o `body`);
+//! - a imagem grande tem `srcset` com a miniatura (384 px) e o arquivo (1200
+//!   px), os dois que o índice já tem: no celular, o navegador baixa a
+//!   miniatura. O `data-galeria` não muda;
+//! - o arrasto só vale com um dedo do começo ao fim, e o `touchcancel`
+//!   descarta o gesto (no atual, a pinça podia trocar a imagem).
 
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
 use wasm_bindgen::JsCast;
 use wasm_bindgen::closure::Closure;
-use web_sys::{Document, Element, HtmlElement, HtmlImageElement};
+use web_sys::{Document, Element, HtmlDialogElement, HtmlElement, HtmlImageElement};
 
 use super::view::{Lightbox, by_id, focus_now, is_target, listen};
 
@@ -39,6 +49,12 @@ const SWIPE_PX: f64 = 40.0;
 
 /// Por quanto tempo, depois de um arrasto, o clique na imagem não abre o visor.
 const CLICK_AFTER_SWIPE_MS: f64 = 400.0;
+
+/// A largura da imagem grande no quadro: a caixa (até 980 px, menos 1 rem de
+/// margem e de enchimento de cada lado), menos a coluna das miniaturas acima
+/// de 700 px.
+const FRAME_SIZES: &str =
+    "(max-width: 700px) calc(100vw - 4rem), min(calc(100vw - 12.5rem), 51rem)";
 
 /// Uma imagem do `data-galeria`: o arquivo, a miniatura e a legenda.
 struct Item {
@@ -100,7 +116,7 @@ struct State {
 pub(super) struct Gallery {
     document: Document,
     lightbox: Lightbox,
-    root: HtmlElement,
+    root: HtmlDialogElement,
     name: Element,
     frame: Element,
     image: HtmlImageElement,
@@ -116,6 +132,9 @@ pub(super) struct Gallery {
     open: Cell<bool>,
     grid_mode: Cell<bool>,
     touch_start: Cell<(f64, f64)>,
+    /// O gesto vale: começou com um dedo só e não passou a dois nem foi
+    /// cancelado.
+    touch_ok: Cell<bool>,
     swiped_at: Cell<f64>,
 }
 
@@ -141,6 +160,7 @@ impl Gallery {
             open: Cell::new(false),
             grid_mode: Cell::new(false),
             touch_start: Cell::new((0.0, 0.0)),
+            touch_ok: Cell::new(false),
             swiped_at: Cell::new(0.0),
         });
         g.bind();
@@ -196,9 +216,11 @@ impl Gallery {
         }
         let idx = i % n;
         self.index.set(idx);
-        let Some((src, _, caption)) = self.item(idx) else {
+        let Some((src, mini, caption)) = self.item(idx) else {
             return;
         };
+        self.image.set_sizes(FRAME_SIZES);
+        self.image.set_srcset(&format!("{mini} 384w, {src} 1200w"));
         self.image.set_src(&src);
         let alt = if caption.is_empty() {
             let st = self.state.borrow();
@@ -334,7 +356,9 @@ impl Gallery {
         self.build_thumbnails();
         self.set_grid(false);
         self.show(0);
-        self.root.set_hidden(false);
+        if !self.root.open() {
+            let _ = self.root.show_modal();
+        }
         self.open.set(true);
         super::view::body_overflow(&self.document, "hidden");
         let _ = self.close_button.focus();
@@ -346,8 +370,9 @@ impl Gallery {
         if !self.open.get() {
             return;
         }
-        self.root.set_hidden(true);
         self.open.set(false);
+        self.root.close();
+        let _ = self.image.remove_attribute("srcset");
         let _ = self.image.remove_attribute("src");
         self.thumbnails.set_text_content(None);
         self.grid.set_text_content(None);
@@ -381,7 +406,15 @@ impl Gallery {
                 g.close(false);
             }
         });
-        // O teclado: com o visor aberto, o teclado é dele.
+        // O `Esc` é o do navegador (fecha o diálogo de cima); se foi ele que
+        // fechou o carrossel, a limpeza e o foco vêm aqui.
+        let g = self.clone();
+        listen(&self.root, "close", move |_| {
+            if g.open.get() && !g.root.open() {
+                g.close(false);
+            }
+        });
+        // As setas: com o visor aberto, o teclado é dele.
         let g = self.clone();
         listen(&self.document, "keydown", move |ev| {
             if !g.open.get() || g.lightbox.is_open() {
@@ -390,10 +423,6 @@ impl Gallery {
             let Some(k) = ev.dyn_ref::<web_sys::KeyboardEvent>() else {
                 return;
             };
-            if k.key() == "Escape" {
-                g.close(false);
-                return;
-            }
             // Shift com a seta é a criatura vizinha (`view.rs`)
             if g.grid_mode.get() || k.shift_key() {
                 return;
@@ -406,13 +435,32 @@ impl Gallery {
             ev.prevent_default();
             g.step(forward);
         });
-        // O arrasto no quadro troca a imagem.
+        self.bind_touch();
+        // O clique na imagem grande abre o visor.
+        let g = self.clone();
+        listen(&self.image, "click", move |_| {
+            if js_sys::Date::now() - g.swiped_at.get() < CLICK_AFTER_SWIPE_MS {
+                return;
+            }
+            let Some((src, _, caption)) = g.item(g.index.get()) else {
+                return;
+            };
+            let name = g.state.borrow().name.clone();
+            g.lightbox.open(&src, &name, &caption);
+        });
+    }
+
+    /// O arrasto no quadro troca a imagem.
+    fn bind_touch(self: &Rc<Self>) {
         let passive = web_sys::AddEventListenerOptions::new();
         passive.set_passive(true);
         let g = self.clone();
         let start =
             Closure::<dyn FnMut(web_sys::TouchEvent)>::new(move |e: web_sys::TouchEvent| {
-                if let Some(t) = e.touches().get(0) {
+                // um segundo dedo desfaz o gesto
+                let one = e.touches().length() == 1;
+                g.touch_ok.set(one);
+                if one && let Some(t) = e.touches().get(0) {
                     g.touch_start
                         .set((f64::from(t.client_x()), f64::from(t.client_y())));
                 }
@@ -427,6 +475,13 @@ impl Gallery {
         start.forget();
         let g = self.clone();
         let end = Closure::<dyn FnMut(web_sys::TouchEvent)>::new(move |e: web_sys::TouchEvent| {
+            // só o fim de um gesto de um dedo, que não passou a dois
+            if !g.touch_ok.replace(false)
+                || e.touches().length() > 0
+                || e.changed_touches().length() != 1
+            {
+                return;
+            }
             let Some(t) = e.changed_touches().get(0) else {
                 return;
             };
@@ -446,17 +501,19 @@ impl Gallery {
                 &passive,
             );
         end.forget();
-        // O clique na imagem grande abre o visor.
+        // o `touchcancel` descarta o gesto
         let g = self.clone();
-        listen(&self.image, "click", move |_| {
-            if js_sys::Date::now() - g.swiped_at.get() < CLICK_AFTER_SWIPE_MS {
-                return;
-            }
-            let Some((src, _, caption)) = g.item(g.index.get()) else {
-                return;
-            };
-            let name = g.state.borrow().name.clone();
-            g.lightbox.open(&src, &name, &caption);
-        });
+        let cancel =
+            Closure::<dyn FnMut(web_sys::TouchEvent)>::new(move |_: web_sys::TouchEvent| {
+                g.touch_ok.set(false);
+            });
+        let _ = self
+            .frame
+            .add_event_listener_with_callback_and_add_event_listener_options(
+                "touchcancel",
+                cancel.as_ref().unchecked_ref(),
+                &passive,
+            );
+        cancel.forget();
     }
 }
