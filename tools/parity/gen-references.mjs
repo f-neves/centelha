@@ -56,6 +56,8 @@ import { buildGroupTextCases } from './group-text.mjs';
 import { buildArmorNameOrderCases } from './armor-name-order.mjs';
 import { buildCardAstroCases } from './card-astro.mjs';
 import { buildCreatureFiles } from './creature-files.mjs';
+import { buildProbabilityCases } from './probabilities.mjs';
+import { buildRewardCases } from './reward.mjs';
 import { buildPostgrestWriteCases, buildXpInputCases, loadPostgrest, WRITE_ANON, WRITE_TOKEN, WRITE_URL } from './postgrest-write.mjs';
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
@@ -725,3 +727,36 @@ write('creature-files.json', {
   samples: creatureFiles.samples,
 }, 'files');
 console.log(`${creatureFiles.files.length} arquivos de criatura (dados/criatura)`);
+
+// As probabilidades da Área do Mestre (src/pages/mestre.astro), cortadas da página e executadas.
+const probabilities = await buildProbabilityCases({
+  srcDir: SRC, transform, regras: JSON.parse(fs.readFileSync(path.join(SRC, 'src', 'data', 'regras.json'), 'utf8')),
+});
+const probabilityCounts = {};
+for (const c of probabilities.cases) probabilityCounts[c.fn] = (probabilityCounts[c.fn] || 0) + 1;
+write('probabilities.json', {
+  source,
+  note: 'As probabilidades da Área do Mestre (src/pages/mestre.astro): places são os trechos da fonte que o gerador corta, confere e executa; cases são as funções (distN, totais, pGE, pSucesso, dadosStr, alvo), cada uma com args e out; tables são as tabelas da página (as chances por Soma, a régua Fácil/Média/Difícil, o mapa de sucesso com as cores, a legenda, os degraus de regras.dificuldade e as duas listas de exemplos). Montado por tools/parity/probabilities.mjs.',
+  count: probabilities.cases.length,
+  counts: probabilityCounts,
+  places: probabilities.places,
+  tables: probabilities.tables,
+  cases: probabilities.cases,
+}, 'cases');
+console.log(`${probabilities.cases.length} casos das probabilidades da Área do Mestre`);
+// A conta da bolsa da Calculadora de Recompensa (src/lib/recompensa.ts) e os textos do componente, executados.
+const rewardModule = await loadTs('src/lib/recompensa.ts');
+const rewardData = (name) => JSON.parse(fs.readFileSync(path.join(SRC, 'src', 'data', name), 'utf8'));
+const reward = await buildRewardCases({ srcDir: SRC, rec: rewardModule, transform, REC: rewardData('recompensas.json'), RENDA: rewardData('renda.json') });
+const rewardCounts = {};
+for (const c of reward.cases) rewardCounts[c.fn] = (rewardCounts[c.fn] || 0) + 1;
+write('reward.json', {
+  source,
+  note: 'A conta da bolsa (src/lib/recompensa.ts, executada) e os textos da Calculadora de Recompensa (o script de src/components/CalculadoraRecompensa.astro, cortado e executado): places são os trechos que o gerador corta e confere; cases são arred, valorDoDesafio, valorDaPericia, desafioDoEncontro e calcularRecompensa (com a mensagem do erro quando a conta recusa), textos (a linha da bolsa e o recibo), estimar, semValor e ptNumber (toLocaleString pt-BR do Node); juntar é a tabela "Quanto quem paga consegue juntar" de src/pages/recompensa.astro. Montado por tools/parity/reward.mjs.',
+  count: reward.cases.length,
+  counts: { ...rewardCounts, ...reward.counts },
+  places: reward.places,
+  juntar: reward.juntar,
+  cases: reward.cases,
+}, 'cases');
+console.log(`${reward.cases.length} casos da conta e dos textos da recompensa`);

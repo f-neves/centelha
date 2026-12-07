@@ -29,6 +29,7 @@ pub mod bestiary_images;
 mod catalog_item;
 pub mod chapters;
 mod damage_mode;
+pub mod difficulty;
 pub mod editor_data;
 pub mod effects;
 pub mod element_vocab;
@@ -37,6 +38,7 @@ pub mod glossary;
 mod json;
 pub mod levels;
 pub mod paths;
+pub mod reward;
 pub mod rules;
 pub mod shields;
 pub mod skills;
@@ -76,6 +78,9 @@ pub use chapters::load_chapters;
 pub use chapters::{Chapter, parse_chapter};
 pub use damage_mode::DamageMode;
 #[cfg(not(target_arch = "wasm32"))]
+pub use difficulty::load_difficulty;
+pub use difficulty::{DifficultyStep, parse_difficulty};
+#[cfg(not(target_arch = "wasm32"))]
 pub use effects::load_effects;
 pub use effects::{Effect, parse_effects};
 #[cfg(not(target_arch = "wasm32"))]
@@ -89,6 +94,12 @@ pub use levels::LevelText;
 #[cfg(not(target_arch = "wasm32"))]
 pub use paths::load_paths;
 pub use paths::parse_paths;
+pub use reward::{
+    ChallengeRow, Copper, IncomeBand, Job, Multiplier, RewardParams, Rounding, SkillRow,
+    parse_income, parse_reward_params,
+};
+#[cfg(not(target_arch = "wasm32"))]
+pub use reward::{load_income, load_reward_params};
 #[cfg(not(target_arch = "wasm32"))]
 pub use rules::load_rules;
 #[cfg(not(target_arch = "wasm32"))]
