@@ -17,15 +17,26 @@
     clippy::return_self_not_must_use
 )]
 
+// As ilhas que a página `ficha/` não usa ficam fora do WebAssembly dela
+// (`#[cfg(not(feature = "sheet"))]`): cada `#[island]` é uma exportação do
+// pacote, e sem o corte todas entram em todos. O gerador (`ssr`) e o pacote
+// comum (`hydrate`) seguem com todas. A P2 confere que a ficha não pede ilha
+// que o pacote dela não tem (`checkSheetIslands`).
+#[cfg(not(feature = "sheet"))]
 pub mod art_filter;
+#[cfg(not(feature = "sheet"))]
 pub mod back_to_top;
 pub mod bookmarks;
 pub mod cards;
 #[cfg(any(feature = "ssr", feature = "sheet"))]
 pub mod derived_calc;
+#[cfg(not(feature = "sheet"))]
 pub mod effect_tabs;
+#[cfg(not(feature = "sheet"))]
 pub mod equipment_filter;
+#[cfg(not(feature = "sheet"))]
 pub mod feat_tree;
+#[cfg(not(feature = "sheet"))]
 pub mod markers;
 pub mod roller;
 pub mod search;
@@ -37,7 +48,9 @@ pub mod sheet_editor;
 pub mod shell;
 pub mod sort;
 pub mod spark;
+#[cfg(not(feature = "sheet"))]
 pub mod tables;
+#[cfg(not(feature = "sheet"))]
 pub mod technique_filter;
 #[cfg(any(feature = "ssr", feature = "sheet"))]
 pub mod technique_pill;

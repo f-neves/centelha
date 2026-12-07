@@ -10,9 +10,9 @@
     },
     {
       "arquivo": "pkg/centelha_ficha_bg.wasm",
-      "base": 446262,
+      "base": 531688,
       "teto": 560000,
-      "motivo": "o WebAssembly da ficha (ADR 0006, item 4), que só a página ficha/ baixa: 446.262 B com `opt-level = \"z\"` só nesse pacote (tarefa 067; era 559.384 B no nível 3, -20%). O teto fica em 560.000 B por ora (será refeito depois de tirar do pacote as ilhas que a ficha não usa). O histórico das medidas fica no git."
+      "motivo": "o WebAssembly da ficha (ADR 0006, item 4), que só a página ficha/ baixa: 531.688 B sem as oito ilhas que a página não usa (tarefa 045; eram 559.405 B). O teto segue em 560.000 B até juntar este corte com o do opt z; com 2% sobre a base nova, seria 542.322 B. O histórico das medidas fica no git."
     }
   ]
 }
