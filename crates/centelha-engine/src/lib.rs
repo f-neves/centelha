@@ -30,6 +30,7 @@ pub mod creature;
 pub mod dice;
 pub mod js;
 pub mod js_regex;
+pub mod probabilities;
 pub mod rng;
 pub mod sheet;
 mod small_sort;
