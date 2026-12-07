@@ -16,9 +16,9 @@
     },
     {
       "arquivo": "pkg/centelha_bestiario_bg.wasm",
-      "base": 104385,
-      "teto": 107000,
-      "motivo": "o WebAssembly do bestiário (ADR 0006, nota de 06/12), que só a página bestiario/ baixa: as ilhas comuns que a página usa mais a da página do bestiário, com `opt-level = \"z\"`. 104.385 B com gzip, medida do CI do PR 235. A fatia 6 (tarefa 053) pôs os filtros, a busca, a ordem, o contador e as fixadas na ilha, com o aviso do limite (o diálogo da ficha, agora em `ui_dialog`): uns 7,1 KB sobre os 97.301 B da fatia 5 (PR 226), dentro da estimativa do mapa (5 a 7 KB) por pouco, e acima do teto de 100.000 B. Teto de 107.000 B: a base mais 2% (106.473 B), arredondado ao milhar seguinte."
+      "base": 109690,
+      "teto": 112000,
+      "motivo": "o WebAssembly do bestiário (ADR 0006, nota de 06/12), que só a página bestiario/ baixa: as ilhas comuns que a página usa mais a da página do bestiário, com `opt-level = \"z\"`. 109.690 B com gzip, medida do CI do PR 238 em a6f70d7. A fatia 7 (tarefa 054) pôs na ilha o visor da arte, o cartão flutuante, o voltar ao topo (411 B; a ilha comum com limite por página custaria uns 16,8 KB) e a pausa das faíscas fora da tela: uns 5,3 KB sobre os 104.385 B da fatia 6 (PR 235), acima do teto de 107.000 B. Teto de 112.000 B: a base mais 2% (111.884 B), arredondado ao milhar seguinte."
     }
   ]
 }

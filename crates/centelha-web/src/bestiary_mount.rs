@@ -87,6 +87,9 @@ pub fn BestiaryMount() -> impl IntoView {
 }
 
 #[cfg(feature = "hydrate")]
+mod view;
+
+#[cfg(feature = "hydrate")]
 mod browser {
     use std::cell::{Cell, RefCell};
     use std::rc::Rc;
@@ -138,6 +141,8 @@ mod browser {
         pins: RefCell<Vec<String>>,
         /// O sentido da ordem: `1` cresce, `-1` decresce.
         dir: Cell<i32>,
+        /// As faíscas das fichas, pausadas fora da tela.
+        sparks: super::view::Sparks,
     }
 
     fn listen(target: &web_sys::EventTarget, event: &str, f: impl FnMut(web_sys::Event) + 'static) {
@@ -192,6 +197,9 @@ mod browser {
             let content = t.content();
             let card = content.query_selector(".besta").ok().flatten();
             let _ = t.replace_with_with_node_1(&content);
+            if let Some(card) = &card {
+                self.sparks.watch(card);
+            }
             if let Some(card) = card.and_then(Card::read) {
                 self.cards.borrow_mut().push(card);
             }
@@ -435,6 +443,7 @@ mod browser {
         let Ok(Some(list)) = document.query_selector(".besta-list") else {
             return;
         };
+        let sparks = super::view::start(&window, &document, &list);
         let page = Rc::new(Page {
             window,
             document,
@@ -442,6 +451,7 @@ mod browser {
             cards: RefCell::new(Vec::new()),
             pins: RefCell::new(Vec::new()),
             dir: Cell::new(1),
+            sparks,
         });
         let pins = page.read_pins();
         // Uma fixada pode estar entre as adiadas: monta só ela agora, antes da
