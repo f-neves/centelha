@@ -107,13 +107,16 @@ if (!(shard[1] >= 1 && shard[0] >= 1 && shard[0] <= shard[1])) {
 // (tarefa 061: a parte 4 ia de 22 s no legível a 49 s no clássico, em release).
 // Por isso o modal do traço (de 17 a 24 s fora do legível) saiu da parte 4, e
 // as Artes saíram da parte 1, que leva também as conferências de toda página e
-// chegou a 78 s, perto do aviso: as duas formam a quinta parte.
+// chegou a 78 s, perto do aviso: as duas formam a quinta parte. A parte 2
+// chegou a 73,8 s em 10 repetições por build (depuração, quatro abas na
+// ficha); a marca do cabeçalho e as marcas da ficha cheia (até 5 s) passaram
+// para a parte 3, que não passou de 32,5 s.
 // O `checkSheet` chama o `sheetHideOnThisPage` antes de todas elas (ver a
 // função); o "Nesta página" é conferido antes dele, na parte 2.
 const SHEET_PARTS = [
   [checkSheetDots, checkSheetSkills, checkSheetTechniques],
-  [checkSheetBackgrounds, checkSheetArsenal, checkSheetTheadRef, checkSheetFullRefs, checkSheetLayoutShift, checkSheetLayoutShiftMid, checkSheetLayoutShiftPhone],
-  [checkSheetIslands, checkSheetArmor, checkSheetStrength, checkSheetEvil, checkSheetLinkReset, checkSheetDerived],
+  [checkSheetBackgrounds, checkSheetArsenal, checkSheetLayoutShift, checkSheetLayoutShiftMid, checkSheetLayoutShiftPhone],
+  [checkSheetIslands, checkSheetArmor, checkSheetStrength, checkSheetEvil, checkSheetLinkReset, checkSheetDerived, checkSheetTheadRef, checkSheetFullRefs],
   [checkSheetPhoto, checkSheetRefs, checkSheetFrame],
   [checkSheetArts, checkSheetTraitModal, checkSheetModalNoScroll],
 ];
@@ -168,6 +171,18 @@ if (sheetOnly.some((p) => !SHEET_PARTS[p])) {
   process.exit(2);
 }
 const sheetRepeat = Math.max(1, Number.parseInt(process.env.SHEET_REPEAT ?? '1', 10) || 1);
+// `SHEET_CHECK` (nomes sem o `checkSheet`, como `Arsenal`, separados por vírgula)
+// roda, nas partes escolhidas, só essas conferências da ficha: para medir uma
+// oscilação numa conferência só (tarefa 061). A abertura da ficha roda sempre.
+const sheetChecks = process.env.SHEET_CHECK ? process.env.SHEET_CHECK.split(',').map((s) => s.trim()) : null;
+if (sheetChecks) {
+  const known = SHEET_PARTS.flat().map((f) => f.name.replace('checkSheet', ''));
+  const unknown = sheetChecks.filter((c) => !known.includes(c));
+  if (unknown.length) {
+    console.error(`SHEET_CHECK inválido: ${unknown.join(', ')} (as conferências são ${known.join(', ')})`);
+    process.exit(2);
+  }
+}
 // `PAGE_REPEAT=n` faz o mesmo com as outras páginas (com `PAGES`, para medir uma
 // oscilação numa página só).
 const pageRepeat = Math.max(1, Number.parseInt(process.env.PAGE_REPEAT ?? '1', 10) || 1);
@@ -341,6 +356,9 @@ const flush = () => {
 };
 
 let next = 0;
+// O custo direto do contexto novo por página (tarefa 061): o tempo de criar e
+// descartar, somado em todas as abas.
+let contextMs = 0;
 const runStarted = Date.now();
 await Promise.all(Array.from({ length: tabs }, async () => {
   while (next < pages.length) {
@@ -349,11 +367,15 @@ await Promise.all(Array.from({ length: tabs }, async () => {
     // (localStorage, sessionStorage, cookies), e não o que a página anterior
     // da mesma aba deixou (o tema trocado no passo 4, por exemplo). O
     // servidor manda `no-store`, então não há cache a perder.
+    let mark = Date.now();
     const { browserContextId } = await browser.send('Target.createBrowserContext');
+    contextMs += Date.now() - mark;
     try {
       results[i] = await runPage(browserContextId, pages[i]);
     } finally {
+      mark = Date.now();
       await browser.send('Target.disposeBrowserContext', { browserContextId }).catch(() => {});
+      contextMs += Date.now() - mark;
     }
     flush();
   }
@@ -371,7 +393,7 @@ if (pages.some((e) => e.rel === '') && pagesWithLinkedTerms === 0) {
 
 await browser.close();
 await server.close();
-console.log(`(${((Date.now() - runStarted) / 1000).toFixed(1)} s com ${tabs} abas)`);
+console.log(`(${((Date.now() - runStarted) / 1000).toFixed(1)} s com ${tabs} abas; criar e descartar os ${pages.length} contextos somou ${(contextMs / 1000).toFixed(2)} s, ${(contextMs / Math.max(1, pages.length)).toFixed(0)} ms por página)`);
 console.log(failures ? `${failures} de ${pages.length} páginas falharam` : `todas as ${pages.length} páginas passaram`);
 process.exit(failures ? 1 : 0);
 
@@ -396,6 +418,7 @@ async function runPage(contextId, { rel, part }) {
   try {
     const run = part ? checkSheetPart(contextId, rel, ctx, part) : checkPage(contextId, rel, ctx, part ?? 0);
     summary = await Promise.race([run, timeout]);
+    if (ctx.reopen) await Promise.race([reopenTheme(contextId, ctx), timeout]);
   } catch (e) {
     ctx.problems.push(`a prova parou nesta página: ${e.message}`);
   } finally {
@@ -412,6 +435,23 @@ async function runPage(contextId, { rel, part }) {
     + (ctx.times.length ? `; ${ctx.times.join(', ')}` : '');
   const start = `tema de partida ${ctx.theme}`;
   return { rel: label, part, ms: Date.now() - pageStarted, problems, summary: summary ? `${summary}, ${took}, ${start}` : `${took}, ${start}` };
+}
+
+/**
+ * O tema escolhido no passo 4 volta quando a página abre de novo (gravar e
+ * ler, tarefa 061): uma aba nova do mesmo contexto abre o endereço, e o
+ * script do <head> escreve o `data-theme` do `localStorage`.
+ */
+async function reopenTheme(contextId, ctx) {
+  const { theme, url } = ctx.reopen;
+  const again = await newTab(contextId, ctx);
+  await again.send('Page.enable');
+  await again.send('Emulation.setDeviceMetricsOverride', DESKTOP);
+  await again.goto(`${server.origin}${url}`);
+  if ((await until(again, `document.documentElement.dataset.theme === ${JSON.stringify(theme)}`, 10000)) === null) {
+    const seen = await again.eval('document.documentElement.dataset.theme ?? null').catch(() => null);
+    ctx.problems.push(late(`a página aberta de novo não voltou no tema ${theme} escolhido (veio ${seen})`, 10000));
+  }
 }
 
 /** Uma aba nova no contexto, fechada no fim da página. */
@@ -583,6 +623,11 @@ async function checkPage(contextId, rel, ctx, sheetPart) {
     if (contentAfterClick !== contentBefore) {
       problems.push(`o textContent do conteúdo mudou ao trocar o tema:\n${firstDiff(contentBefore, contentAfterClick)}`);
     }
+    // O tema gravado volta na próxima abertura: no fim da página, outra aba
+    // do mesmo contexto abre o endereço e lê o `data-theme` (`reopenTheme`).
+    // No fim, e não aqui: a aba nova vem para a frente e mexe no hover e no
+    // desenho desta, e as conferências seguintes erravam o clique.
+    ctx.reopen = { theme: target, url: await page.eval('location.pathname') };
   }
 
   await page.eval(REDO_ISLAND_VIEW);
@@ -770,8 +815,13 @@ async function checkTables(page) {
   const problems = [];
   // O passo anterior escolhe um título no "Nesta página", e a página rola de
   // novo até a âncora por um segundo e meio (a ilha do sumário segura a
-  // âncora no lugar); um clique nesse meio-tempo cairia noutro ponto.
-  await new Promise((r) => setTimeout(r, 1700));
+  // âncora no lugar); um clique nesse meio-tempo cairia noutro ponto. Espera
+  // o último temporizador dela (`checkToc` marca um depois dele, até 5 s) e
+  // a rolagem assentar.
+  if ((await page.eval('Promise.race([window.__p2tocHold ?? true, new Promise((ok) => setTimeout(() => ok(false), 5000))])')) === false) {
+    problems.push(late('tabelas: a âncora do "Nesta página" não terminou de ser segurada', 5000));
+  }
+  await settleScroll(page);
   const count = await page.eval("[...document.querySelectorAll('main table')].filter((t) => t.querySelector('th.ord')).length");
   for (let t = 0; t < Math.min(2, count); t++) {
     const sel = `[...document.querySelectorAll('main table')].filter((t) => t.querySelector('th.ord'))[${t}]`;
@@ -812,9 +862,10 @@ async function checkTables(page) {
       const th = ${sel}.tHead.rows[0].cells[${first}];
       const r = th.getBoundingClientRect();
       const x = r.right - 4, y = r.y + r.height / 2;
-      return { x, y, onTh: document.elementFromPoint(x, y) === th };
+      const hit = document.elementFromPoint(x, y);
+      return { x, y, onTh: hit === th, hit: hit ? hit.outerHTML.slice(0, 120) : null, scrollY: Math.round(scrollY) };
     })()`);
-    if (!rect.onTh) problems.push(`${label}: o canto direito do cabeçalho não é o próprio <th>`);
+    if (!rect.onTh) problems.push(`${label}: o canto direito do cabeçalho não é o próprio <th> (em ${Math.round(rect.x)}, ${Math.round(rect.y)}, scrollY ${rect.scrollY}, está ${rect.hit})`);
     let want = await expected(first, 'asc');
     for (const type of ['mousePressed', 'mouseReleased']) {
       await page.send('Input.dispatchMouseEvent', { type, x: rect.x, y: rect.y, button: 'left', clickCount: 1 });
@@ -881,7 +932,7 @@ async function checkCards(page, rel) {
   const rect = await stableCenter(page, '[data-p2-ref]');
   // A rolagem fecha o cartão (como no site atual): espera o evento de
   // rolagem do scrollIntoView passar antes de mover o mouse.
-  await new Promise((ok) => setTimeout(ok, 200));
+  await settleScroll(page);
   await page.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: rect.x, y: rect.y });
   if (!(await popIs(name))) problems.push(`o cartão não abriu pelo mouse (esperava ${name}, veio ${await pop()})`);
   await page.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 2, y: 2 });
@@ -898,9 +949,9 @@ async function checkCards(page, rel) {
     problems.push('sem termo para clicar');
     return problems;
   }
-  await new Promise((ok) => setTimeout(ok, 150));
+  const opened = await until(page, `document.querySelector('.ref-modal').open && document.querySelector('.ref-modal .rm-head b')?.textContent === ${JSON.stringify(name)}`);
   const modal = await page.eval("({ open: document.querySelector('.ref-modal').open, name: document.querySelector('.ref-modal .rm-head b')?.textContent ?? null, url: location.href })");
-  if (!modal.open || modal.name !== name) problems.push(`o clique não abriu o diálogo do termo: ${JSON.stringify(modal)}`);
+  if (opened === null) problems.push(late(`o clique não abriu o diálogo do termo ${name} (${JSON.stringify(modal)})`));
   // O ponteiro ficou em cima do termo clicado: ao fechar o diálogo, o
   // navegador manda um mouseover para ele, e o cartão reabriria depois do Esc
   // seguinte. Tira o ponteiro de cima antes.
@@ -908,8 +959,7 @@ async function checkCards(page, rel) {
   for (const type of ['keyDown', 'keyUp']) {
     await page.send('Input.dispatchKeyEvent', { type, key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
   }
-  await new Promise((ok) => setTimeout(ok, 150));
-  if (await page.eval("document.querySelector('.ref-modal').open")) problems.push('Esc não fechou o diálogo');
+  if ((await until(page, "!document.querySelector('.ref-modal').open")) === null) problems.push(late('Esc não fechou o diálogo'));
   // Fechar o diálogo devolve o foco ao termo, e o foco abre o cartão de novo
   // (como no site atual); mais um Esc fecha, para o passo seguinte achar a
   // tela limpa. Antes, espera o foco voltar.
@@ -944,15 +994,15 @@ async function checkCards(page, rel) {
     for (const type of ['keyDown', 'keyUp']) {
       await page.send('Input.dispatchKeyEvent', { type, key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13 });
     }
-    await new Promise((ok) => setTimeout(ok, 150));
+    const openedByEnter = await until(page, `document.querySelector('.ref-modal').open && document.querySelector('.ref-modal .rm-head b')?.textContent === ${JSON.stringify(inner)}`);
     const m = await page.eval("({ open: document.querySelector('.ref-modal').open, name: document.querySelector('.ref-modal .rm-head b')?.textContent ?? null, url: location.href })");
-    if (!m.open || m.name !== inner || m.url !== before) problems.push(`o Enter na marca dentro de link não abriu o diálogo: ${JSON.stringify(m)}`);
+    if (openedByEnter === null) problems.push(late(`o Enter na marca dentro de link não abriu o diálogo de ${inner} (${JSON.stringify(m)})`));
+    else if (m.url !== before) problems.push(`o Enter na marca dentro de link seguiu o link: ${JSON.stringify(m)}`);
     await page.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 2, y: 2 });
     for (const type of ['keyDown', 'keyUp']) {
       await page.send('Input.dispatchKeyEvent', { type, key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
     }
-    await new Promise((ok) => setTimeout(ok, 150));
-    if (await page.eval("document.querySelector('.ref-modal').open")) problems.push('Esc não fechou o diálogo aberto pelo Enter');
+    if ((await until(page, "!document.querySelector('.ref-modal').open")) === null) problems.push(late('Esc não fechou o diálogo aberto pelo Enter'));
     for (let i = 0; i < 10; i++) {
       if (await page.eval("!!document.querySelector('.ref-pop')")) break;
       await new Promise((ok) => setTimeout(ok, 100));
@@ -970,27 +1020,29 @@ async function checkToc(page) {
   const problems = [];
   const has = await page.eval("!!document.getElementById('otp')");
   if (!has) return problems;
-  await page.eval("window.scrollTo({ top: 0, behavior: 'instant' })");
-  // Ao descer a página o botão some (otp-hidden, sem receber clique); no alto
-  // ele volta quando a ilha trata a rolagem, o que pode demorar numa máquina
-  // lenta. Espera ele voltar antes de clicar.
-  try {
-    await page.waitFor("!document.getElementById('otp-fab').classList.contains('otp-hidden')", 5000);
-  } catch { /* segue; a conferência abaixo diz o que houve */ }
-  // O ponteiro sai de cima do texto (o passo anterior o deixou sobre um termo).
+  // O ponteiro sai de cima do texto (o passo anterior o deixou sobre um termo),
+  // e o cartão do termo fecha (até 3 s; se não fechar, o estado abaixo mostra).
   await page.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 2, y: 2 });
-  await new Promise((ok) => setTimeout(ok, 300));
-  // Tirar o `otp-hidden` devolve o botão com uma transição (ele sobe de baixo
-  // da tela). Com a máquina ocupada (várias abas ao mesmo tempo no CI), a
-  // transição pode não ter andado ainda: espera o botão à mostra e recebendo
-  // o clique no meio dele (até 5 s), como o botão do menu em `checkShell`.
-  try {
-    await page.waitFor(`(() => {
-      const f = document.getElementById('otp-fab');
-      const r = f.getBoundingClientRect();
-      return document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)?.closest('#otp-fab') === f;
-    })()`, 5000);
-  } catch { /* segue; a conferência abaixo diz o que houve */ }
+  await until(page, "!document.querySelector('.ref-pop')");
+  // No alto, o botão volta (a ilha tira o `otp-hidden` no evento de rolagem) e
+  // sobe de baixo da tela com uma transição. A página fechou um diálogo no
+  // passo anterior, e a rolagem que ela devolve pode chegar depois da subida e
+  // descer a página de novo, escondendo o botão: sobe, espera parar, e se não
+  // ficou no alto sobe de novo (até 3 vezes); então espera o botão à mostra e
+  // recebendo o clique no meio dele (até 5 s).
+  const fabReady = `(() => {
+    const f = document.getElementById('otp-fab');
+    if (f.classList.contains('otp-hidden')) return false;
+    const r = f.getBoundingClientRect();
+    return document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)?.closest('#otp-fab') === f;
+  })()`;
+  let fabAt = null;
+  for (let k = 0; k < 3 && fabAt === null; k++) {
+    await page.eval("window.scrollTo({ top: 0, behavior: 'instant' })");
+    await settleScroll(page);
+    if (!(await page.eval('scrollY === 0'))) continue;
+    fabAt = await until(page, fabReady, 5000);
+  }
   const fabState = await page.eval(`(() => {
     const f = document.getElementById('otp-fab');
     const r = f.getBoundingClientRect();
@@ -1000,17 +1052,26 @@ async function checkToc(page) {
       rect: [r.x, r.y, r.width, r.height].map(Math.round), tela: [innerWidth, innerHeight], foco: document.hasFocus(), visivel: document.visibilityState,
     };
   })()`);
+  if (fabAt === null) {
+    problems.push(late(`o botão do "Nesta página" não ficou à mostra no alto da página (${JSON.stringify(fabState)})`, 5000));
+    return problems;
+  }
   if (!(await click(page, '#otp-fab'))) return ['sem o botão do "Nesta página"'];
-  if (!(await page.eval("document.getElementById('otp').open"))) {
-    problems.push(`o "Nesta página" não abriu (antes do clique: ${JSON.stringify(fabState)})`);
+  if ((await until(page, "document.getElementById('otp').open")) === null) {
+    problems.push(late(`o "Nesta página" não abriu (antes do clique: ${JSON.stringify(fabState)})`));
   }
   const id = await page.eval("document.querySelector('#otp-panel a')?.dataset.id ?? null");
   if (!(await click(page, '#otp-panel a'))) {
     problems.push('sem título no "Nesta página"');
   } else {
-    await new Promise((ok) => setTimeout(ok, 150));
+    // A ilha do sumário segura a âncora com temporizadores de 0 a 1500 ms
+    // depois da escolha (`hold_anchor`, em toc.rs). Um temporizador de 1500
+    // ms marcado agora roda depois do último deles (a ordem dos
+    // temporizadores no HTML, como na tarefa 058): `checkTables` espera ele.
+    await page.eval('(() => { window.__p2tocHold = new Promise((ok) => setTimeout(() => ok(true), 1500)); return true; })()');
+    const went = await until(page, `!document.getElementById('otp').open && decodeURIComponent(location.hash) === ${JSON.stringify(`#${id}`)}`);
     const after = await page.eval("({ open: document.getElementById('otp').open, hash: decodeURIComponent(location.hash) })");
-    if (after.open || after.hash !== `#${id}`) problems.push(`escolher um título não levou a ele: ${JSON.stringify(after)}`);
+    if (went === null) problems.push(late(`escolher um título não levou a ele (${JSON.stringify(after)})`));
   }
   return problems;
 }
@@ -1028,18 +1089,18 @@ async function checkFilter(page) {
   if (s.visible !== s.total || s.count !== `${s.total} armas`) problems.push(`filtro, ao abrir: ${JSON.stringify(s)}`);
   // Busca pelo teclado: digitar "adaga" no campo.
   await page.eval("document.querySelector('[data-ef=\"q\"]').focus({ preventScroll: true })");
-  await page.send('Input.insertText', { text: 'adaga' });
-  await new Promise((ok) => setTimeout(ok, 100));
-  s = await state();
   const expected = await page.eval("[...document.querySelectorAll('tr[data-arma]')].filter((r) => r.dataset.txt.includes('adaga')).length");
-  if (s.visible !== expected || s.count !== `${expected} arma${expected === 1 ? '' : 's'}`) problems.push(`filtro pela busca: ${JSON.stringify(s)} (esperava ${expected})`);
+  await page.send('Input.insertText', { text: 'adaga' });
+  if ((await untilTrue(async () => { s = await state(); return s.visible === expected && s.count === `${expected} arma${expected === 1 ? '' : 's'}`; })) === null) {
+    problems.push(late(`filtro pela busca: ${JSON.stringify(s)} (esperava ${expected})`));
+  }
   // Limpa a busca e marca a classe "distancia" pelo mouse: a tabela de corpo a corpo some.
   await page.eval("(() => { const q = document.querySelector('[data-ef=\"q\"]'); q.value = ''; q.dispatchEvent(new Event('input')); return true; })()");
-  if (!(await click(page, '[data-ef="classe"][value="distancia"]'))) problems.push('sem a caixa da classe Distância');
-  await new Promise((ok) => setTimeout(ok, 100));
-  s = await state();
   const ranged = await page.eval("document.querySelectorAll('tr[data-arma][data-classe=\"distancia\"]').length");
-  if (s.visible !== ranged || s.hiddenBlocks !== 1) problems.push(`filtro pela classe: ${JSON.stringify(s)} (esperava ${ranged} e um bloco escondido)`);
+  if (!(await click(page, '[data-ef="classe"][value="distancia"]'))) problems.push('sem a caixa da classe Distância');
+  if ((await untilTrue(async () => { s = await state(); return s.visible === ranged && s.hiddenBlocks === 1; })) === null) {
+    problems.push(late(`filtro pela classe: ${JSON.stringify(s)} (esperava ${ranged} e um bloco escondido)`));
+  }
   await click(page, '[data-ef="classe"][value="distancia"]');
   return problems;
 }
@@ -1219,6 +1280,40 @@ async function sheetDrawn(page) {
   }
 }
 
+/**
+ * Espera a expressão `expr` ficar verdadeira na página, até `ms`. Devolve os
+ * ms que levou, ou null se não chegou no prazo: quem chama diz no problema o
+ * que faltou e o prazo (`late`). Troca as esperas fixas que liam o estado
+ * logo depois de um evento (tarefa 061): a leitura sai assim que o estado
+ * chega, e não antes nem muito depois.
+ */
+async function until(page, expr, ms = 3000) {
+  const started = Date.now();
+  for (;;) {
+    if (await page.eval(expr).catch(() => false)) return Date.now() - started;
+    if (Date.now() - started >= ms) return null;
+    await new Promise((ok) => setTimeout(ok, 25));
+  }
+}
+
+/**
+ * Como `until`, com a condição do lado da prova: `test` lê o estado (pode
+ * guardar a última leitura para a mensagem) e diz se ele já chegou.
+ */
+async function untilTrue(test, ms = 3000) {
+  const started = Date.now();
+  for (;;) {
+    if (await test()) return Date.now() - started;
+    if (Date.now() - started >= ms) return null;
+    await new Promise((ok) => setTimeout(ok, 25));
+  }
+}
+
+/** O texto do problema quando `until` não chegou: o que faltou e o prazo. */
+function late(what, ms = 3000) {
+  return `${what}: não chegou em ${ms} ms`;
+}
+
 /** Espera a página ficar 400 ms sem evento de rolagem (até 3 s). */
 async function settleScroll(page) {
   // O evento de rolagem chega no quadro seguinte ao `scrollIntoView` (ou
@@ -1298,9 +1393,10 @@ async function checkBookmarks(page, rel) {
   })`);
   if (!name || !panel.names.includes(name) || !panel.pinned) problems.push(`a tecla f não fixou o termo no painel: ${JSON.stringify({ name, ...panel })}`);
   if (!(await click(page, '#consulta .cs-x'))) problems.push('sem o ✕ no painel dos fixados');
-  await new Promise((ok) => setTimeout(ok, 200));
-  const after = await page.eval("({ panel: !!document.getElementById('consulta'), stored: sessionStorage.getItem('centelha:consulta') })");
-  if (after.panel || after.stored !== '[]') problems.push(`o ✕ não tirou o termo do painel: ${JSON.stringify(after)}`);
+  let after;
+  if ((await untilTrue(async () => { after = await page.eval("({ panel: !!document.getElementById('consulta'), stored: sessionStorage.getItem('centelha:consulta') })"); return !after.panel && after.stored === '[]'; })) === null) {
+    problems.push(late(`o ✕ não tirou o termo do painel: ${JSON.stringify(after)}`));
+  }
   // Num capítulo só (é lento): o download que falha tenta de novo no próximo
   // fixado, e a página aberta já com um fixado na sessão mostra o painel.
   if (rel !== 'regras/combate/') return problems;
@@ -1417,12 +1513,10 @@ async function checkTechniqueFilter(page) {
   if (s.shown !== s.total || s.count !== `${s.total} Técnicas` || !s.open) problems.push(`Técnicas, ao abrir na tela larga: ${JSON.stringify(s)}`);
   await page.eval("window.scrollTo({ top: 0, behavior: 'instant' })");
   await page.eval("document.querySelector('[data-f=\"q\"]').focus({ preventScroll: true })");
-  await page.send('Input.insertText', { text: 'escudo' });
-  await new Promise((ok) => setTimeout(ok, 150));
-  s = await state();
   const expected = await page.eval("[...document.querySelectorAll('.tec-row')].filter((r) => r.dataset.nome.includes('escudo') || r.dataset.texto.includes('escudo')).length");
-  if (s.shown !== expected || !expected || s.count !== `${expected} Técnica${expected === 1 ? '' : 's'}` || !s.hiddenGroups) {
-    problems.push(`filtro das Técnicas pela busca: ${JSON.stringify(s)} (esperava ${expected})`);
+  await page.send('Input.insertText', { text: 'escudo' });
+  if ((await untilTrue(async () => { s = await state(); return s.shown === expected && expected > 0 && s.count === `${expected} Técnica${expected === 1 ? '' : 's'}` && s.hiddenGroups > 0; })) === null) {
+    problems.push(late(`filtro das Técnicas pela busca: ${JSON.stringify(s)} (esperava ${expected})`));
   }
   // O Atributo restringe a lista de Proezas às dele.
   const attr = await page.eval(`(() => {
@@ -1434,9 +1528,9 @@ async function checkTechniqueFilter(page) {
   })()`);
   if (attr.wrong || !attr.kept) problems.push(`o Atributo não restringiu as Proezas: ${JSON.stringify(attr)}`);
   if (!(await click(page, '[data-f="clear"]'))) problems.push('sem o Limpar das Técnicas');
-  await new Promise((ok) => setTimeout(ok, 150));
-  s = await state();
-  if (s.shown !== s.total || s.hiddenGroups) problems.push(`o Limpar das Técnicas não voltou tudo: ${JSON.stringify(s)}`);
+  if ((await untilTrue(async () => { s = await state(); return s.shown === s.total && !s.hiddenGroups; })) === null) {
+    problems.push(late(`o Limpar das Técnicas não voltou tudo: ${JSON.stringify(s)}`));
+  }
   return problems;
 }
 
@@ -1451,11 +1545,12 @@ async function checkArtFilter(page) {
   const total = await page.eval("document.querySelectorAll('.arte[data-cat]').length");
   await page.eval("window.scrollTo({ top: 0, behavior: 'instant' })");
   await page.eval("document.querySelector('[data-fa=\"q\"]').focus({ preventScroll: true })");
-  await page.send('Input.insertText', { text: 'cura' });
-  await new Promise((ok) => setTimeout(ok, 100));
-  let s = await state();
   const expected = await page.eval("[...document.querySelectorAll('.arte[data-cat]')].filter((c) => c.dataset.txt.includes('cura')).map((c) => c.id)");
-  if (JSON.stringify(s.shown) !== JSON.stringify(expected) || !expected.length) problems.push(`filtro das Artes pela busca: ${JSON.stringify(s)} (esperava ${expected})`);
+  await page.send('Input.insertText', { text: 'cura' });
+  let s;
+  if ((await untilTrue(async () => { s = await state(); return JSON.stringify(s.shown) === JSON.stringify(expected) && expected.length > 0; })) === null) {
+    problems.push(late(`filtro das Artes pela busca: ${JSON.stringify(s)} (esperava ${expected})`));
+  }
   if (!(await click(page, '#limpar-filtros'))) problems.push('sem o Limpar');
   s = await state();
   if (s.shown.length !== total) problems.push(`o Limpar não voltou tudo: ${s.shown.length} de ${total}`);
@@ -1971,21 +2066,33 @@ async function checkSheetArsenal(page, read) {
   // quando o ponto da origem cai na espada (até 3 s).
   await stableCenter(page, `#eq-arsenal .eq-peca:nth-of-type(${n0 + 2}) .eq-peca-nome`);
   const centerNow = (s) => page.eval(`(() => { const r = document.querySelector('${s}').getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()`);
-  const from = await centerNow(`#eq-arsenal .eq-peca:nth-of-type(${n0 + 2}) .eq-peca-nome`);
-  const to = await centerNow(`#eq-arsenal .eq-peca:nth-of-type(${n0 + 1}) .eq-peca-nome`);
-  await page.waitFor(`document.elementFromPoint(${from.x}, ${from.y})?.closest('.eq-peca')?.querySelector('.eq-peca-nome')?.textContent === 'Espada Longa'`, 3000).catch(() => {});
+  // A origem e o destino medidos de novo quando o ponto da origem já cai na
+  // espada (até 3 s): uma mudança de leiaute entre a medida e o aperto
+  // deixava o aperto fora dela, e o arrasto nem começava (tarefas 056 e 061).
+  const fromSel = `#eq-arsenal .eq-peca:nth-of-type(${n0 + 2}) .eq-peca-nome`;
+  const toSel = `#eq-arsenal .eq-peca:nth-of-type(${n0 + 1}) .eq-peca-nome`;
+  let from;
+  let to;
+  const onSword = await untilTrue(async () => {
+    from = await centerNow(fromSel);
+    to = await centerNow(toSel);
+    return page.eval(`document.elementFromPoint(${from.x}, ${from.y})?.closest('.eq-peca')?.querySelector('.eq-peca-nome')?.textContent === 'Espada Longa'`);
+  });
+  if (onSword === null) problems.push(late(`ficha, o arrasto: o ponto da origem (${Math.round(from.x)}, ${Math.round(from.y)}) não caiu na espada`));
   const mouse = (type, x, y) => page.send('Input.dispatchMouseEvent', { type, x, y, button: 'left', buttons: type === 'mouseReleased' ? 0 : 1, clickCount: 1 });
   await mouse('mousePressed', from.x, from.y);
   for (let i = 1; i <= 12; i++) { await mouse('mouseMoved', from.x + (to.x - from.x) * i / 12, from.y + (to.y - from.y) * i / 12); await sleep(30); }
-  await sleep(250);
+  // O arrasto começou: o card da espada virou vaga (`arrastando`).
+  if ((await until(page, "!!document.querySelector('#eq-arsenal .eq-peca.arrastando')")) === null) {
+    problems.push(late(`ficha, o arrasto não começou (aperto em ${Math.round(from.x)}, ${Math.round(from.y)}: ${await page.eval(`document.elementFromPoint(${from.x}, ${from.y})?.outerHTML.slice(0, 120) ?? null`)})`));
+  }
   await mouse('mouseMoved', to.x - 2, to.y);
   // A vaga muda num quadro de animação, com a troca animada (FLIP) dos cards:
-  // com a máquina ocupada, 100 ms fixos podiam soltar antes do quadro, e a
-  // espada ficava onde estava (no CI, o ajuste de baixo achava o escudo, sem
-  // Acerto). Solta quando a espada já está na vaga, até 3 s; o critério de
-  // baixo continua o mesmo.
-  await page.waitFor(`[...document.querySelectorAll('#eq-arsenal .eq-peca .eq-peca-nome')].map((e) => e.textContent).indexOf('Espada Longa') === ${n0}`, 3000).catch(() => {});
-  await sleep(100);
+  // solta quando a espada já está na vaga (até 3 s) e mais dois quadros.
+  if ((await until(page, `[...document.querySelectorAll('#eq-arsenal .eq-peca .eq-peca-nome')].map((e) => e.textContent).indexOf('Espada Longa') === ${n0}`)) === null) {
+    problems.push(late(`ficha, o arrasto não levou a espada à vaga ${n0 + 1}: ${JSON.stringify(await cards())}`));
+  }
+  await page.eval('new Promise((ok) => requestAnimationFrame(() => requestAnimationFrame(() => ok(true))))');
   await mouse('mouseReleased', to.x - 2, to.y);
   // O fantasma sai por um temporizador do pouso (a animação e um setTimeout),
   // que atrasa com a máquina ocupada: espera ele sumir, até 3 s, e o critério
@@ -2514,7 +2621,6 @@ async function pointOf(page, sel, rect) {
 
 async function checkSheetRefs(page) {
   const problems = [];
-  const sleep = (ms) => new Promise((ok) => setTimeout(ok, ms));
   await page.eval("(() => { localStorage.removeItem('centelha:ficha'); history.replaceState(null, '', location.pathname); return true; })()");
   await reloadAndWait(page);
   await page.waitFor("!!document.querySelector('#forca-arremesso th a.ref') && !!document.querySelector('#fvitais a.ref')", 10000).catch(() => {});
@@ -2567,9 +2673,11 @@ async function checkSheetRefs(page) {
   const xp = () => page.eval("document.getElementById('xpSpent').textContent");
   const xp0 = await xp();
   await click(page, '#attrs .dots[data-key="forca"] .dot:nth-child(3)');
-  await sleep(200);
-  const after = await list();
-  if ((await xp()) === xp0) problems.push(`ficha, o clique na bolinha de Força não mudou o XP: ${xp0}`);
+  // O XP muda quando a ficha redesenha; as marcas vêm no mesmo desenho (se não
+  // vierem em 3 s, a comparação abaixo mostra a diferença).
+  if ((await untilTrue(async () => (await xp()) !== xp0)) === null) problems.push(late(`ficha, o clique na bolinha de Força não mudou o XP (${xp0})`));
+  let after;
+  await untilTrue(async () => JSON.stringify(after = await list()) === JSON.stringify(SHEET_REFS));
   same(after, 'depois de redesenhar');
   // Escape: o nome de uma Secundária livre igual a um nome marcado, com HTML,
   // fica no campo, sem marca e sem virar elemento.
@@ -2577,7 +2685,10 @@ async function checkSheetRefs(page) {
   await page.eval("(() => { const i = document.querySelector('[data-livre=\"livre-1\"]'); i.focus(); i.select(); return true; })()");
   await page.send('Input.insertText', { text: evil });
   await page.eval("(() => { const i = document.querySelector('[data-livre=\"livre-1\"]'); i.dispatchEvent(new Event('change', { bubbles: true })); i.blur(); return true; })()");
-  await sleep(200);
+  // O nome gravado na ficha guardada, antes de recarregar.
+  if ((await until(page, `(localStorage.getItem('centelha:ficha') ?? '').includes(${JSON.stringify(JSON.stringify(evil).slice(1, -1))})`)) === null) {
+    problems.push(late('ficha, o nome da Secundária livre não foi guardado'));
+  }
   await reloadAndWait(page);
   await page.waitFor("!!document.querySelector('[data-livre=\"livre-1\"]')", 10000).catch(() => {});
   const free = await page.eval("[document.querySelector('[data-livre=\"livre-1\"]').value, !!document.querySelector('main [data-pwn]'), document.querySelectorAll('#secondary a.ref[data-ref=\"sec-acerto-arcano\"]').length]");
@@ -2591,7 +2702,6 @@ async function checkSheetRefs(page) {
 // ancestral que o recorte) e os oito cantos da moldura saem inteiros.
 async function checkSheetFrame(page) {
   const problems = [];
-  const sleep = (ms) => new Promise((ok) => setTimeout(ok, ms));
   await page.send('Emulation.setDeviceMetricsOverride', PHONE);
   await reloadAndWait(page);
   await page.waitFor("document.body.classList.contains('ficha-abas') && !!document.getElementById('fx-mais')", 10000).catch(() => {});
@@ -2602,13 +2712,18 @@ async function checkSheetFrame(page) {
       cantos: [...document.querySelectorAll('.sheet-frame .corner')].map((c) => clips(c).join()).filter(Boolean), n: document.querySelectorAll('.sheet-frame .corner').length,
       cv: [...document.querySelectorAll('.fdeck, .sheet-frame, .fx-bar, .eq-lb')].filter((e) => getComputedStyle(e).contentVisibility === 'auto').length };
   })()`;
-  await page.eval("(() => { window.scrollTo(0, 0); document.getElementById('fx-mais').click(); return true; })()");
-  await sleep(400);
-  const a = await page.eval(READ);
-  await page.eval('window.scrollTo(0, 1500)');
-  await sleep(400);
-  const b = await page.eval(READ);
   const inside = (r, t) => r[0] >= 0 && r[1] >= 0 && r[2] <= t[0] && r[3] <= t[1] && r[2] > r[0] && r[3] > r[1];
+  await page.eval("(() => { window.scrollTo(0, 0); document.getElementById('fx-mais').click(); return true; })()");
+  // O painel aberto: preso à janela e dentro dela.
+  let a;
+  if ((await untilTrue(async () => { a = await page.eval(READ); return a.pos === 'fixed' && inside(a.rect, a.tela); })) === null) {
+    problems.push(late(`ficha, o painel do ⋯ a 375 px não abriu preso à janela: ${JSON.stringify(a)}`));
+  }
+  await page.eval("window.scrollTo({ top: 1500, behavior: 'instant' })");
+  // A rolagem feita e desenhada: o scrollY chegou e passaram dois quadros.
+  if ((await until(page, 'Math.abs(scrollY - 1500) < 1 || scrollY >= document.documentElement.scrollHeight - innerHeight - 1')) === null) problems.push(late('ficha, a rolagem a 1500 px com o painel do ⋯ aberto'));
+  await page.eval('new Promise((ok) => requestAnimationFrame(() => requestAnimationFrame(() => ok(true))))');
+  const b = await page.eval(READ);
   if (a.pos !== 'fixed' || !inside(a.rect, a.tela) || JSON.stringify(a.rect) !== JSON.stringify(b.rect) || a.painel.length || b.painel.length) problems.push(`ficha, o painel do ⋯ a 375 px não ficou preso à janela: ${JSON.stringify([a, b])}`);
   if (a.n !== 8 || a.cantos.length || a.cv) problems.push(`ficha, os cantos da moldura a 375 px: ${a.n} cantos, recortados por ${JSON.stringify(a.cantos)}, ${a.cv} blocos com content-visibility`);
   await page.eval("(() => { document.getElementById('fx-mais').click(); window.scrollTo(0, 0); return true; })()");
@@ -3268,14 +3383,16 @@ async function checkSheet(page, times, part) {
     await page.eval("(() => { const i = document.querySelector('.idrow .txt[data-id=\"nome\"]'); i.focus(); return true; })()");
     await page.send('Input.insertText', { text: 'Kael' });
     const other = await page.eval("(() => { const s = document.getElementById('raca-sel'); const o = [...s.options].find((x) => x.value !== s.value); s.value = o.value; s.dispatchEvent(new Event('change')); return o.value; })()");
-    await new Promise((ok) => setTimeout(ok, 200));
-    const before = await read();
-    if (before.nome !== 'Kael' || before.race !== other || JSON.parse(before.stored).nome !== 'Kael') problems.push(`ficha, nome e Raça: ${JSON.stringify({ ...before, stored: before.stored?.slice(0, 80) })}`);
+    let before;
+    if ((await untilTrue(async () => { before = await read(); return before.nome === 'Kael' && before.race === other && JSON.parse(before.stored ?? '{}').nome === 'Kael'; })) === null) {
+      problems.push(late(`ficha, nome e Raça: ${JSON.stringify({ ...before, stored: before.stored?.slice(0, 80) })}`));
+    }
     await reloadAndWait(page);
     const after = await read();
     if (after.nome !== 'Kael' || after.race !== other || after.spent !== before.spent) problems.push(`ficha, ao recarregar: antes ${JSON.stringify({ ...before, stored: 0 })}, depois ${JSON.stringify({ ...after, stored: 0 })}`);
   }
   for (const f of SHEET_PARTS[part]) {
+    if (sheetChecks && !sheetChecks.includes(f.name.replace('checkSheet', ''))) continue;
     const t = Date.now();
     problems.push(...(await f(page, read)));
     times.push(`${f.name.replace('checkSheet', '')} ${((Date.now() - t) / 1000).toFixed(1)}`);
@@ -3367,16 +3484,14 @@ async function checkFeatTree(page) {
     return { id: nodes[0].dataset.id, chain: nodes[0].dataset.chain.split(' ').filter((c) => c !== nodes[0].dataset.id && document.querySelector('.arv-node[data-id="' + c + '"]')).sort().join(' ') };
   })()`);
   if (!(await click(page, `.arv-node[data-id="${target.id}"]`))) problems.push('sem nó para clicar na árvore');
-  await new Promise((ok) => setTimeout(ok, 150));
-  s = await state();
-  if (s.shown.join() !== target.id || s.pressed.join() !== target.id || s.chain !== target.chain) {
-    problems.push(`o clique no nó ${target.id} não mostrou o painel e a cadeia: ${JSON.stringify(s)} (cadeia esperada: ${target.chain})`);
+  if ((await untilTrue(async () => { s = await state(); return s.shown.join() === target.id && s.pressed.join() === target.id && s.chain === target.chain; })) === null) {
+    problems.push(late(`o clique no nó ${target.id} não mostrou o painel e a cadeia: ${JSON.stringify(s)} (cadeia esperada: ${target.chain})`));
   }
   // O ✕ fecha.
   if (!(await click(page, `.arv-detalhe[data-for="${target.id}"] .x`))) problems.push('sem o ✕ do painel da árvore');
-  await new Promise((ok) => setTimeout(ok, 150));
-  s = await state();
-  if (s.shown.length || s.pressed.length || s.chain) problems.push(`o ✕ não fechou o painel da árvore: ${JSON.stringify(s)}`);
+  if ((await untilTrue(async () => { s = await state(); return !s.shown.length && !s.pressed.length && !s.chain; })) === null) {
+    problems.push(late(`o ✕ não fechou o painel da árvore: ${JSON.stringify(s)}`));
+  }
   // As etiquetas do painel seguem o select() do site atual: Nível,
   // modificador (title `rótulo: valor`, sem a unidade), tipo/custo, Rascunho;
   // sem XP. A lista da mesma Técnica segue o TecnicaItem.
@@ -3422,7 +3537,11 @@ async function checkRoller(page) {
   const pool1 = await page.eval("document.querySelector('[data-rd=\"pool\"]').textContent");
   if (pool1 !== 'Pool: 3d6 +2 · +1d6 descartando 1') problems.push(`rolador, pool depois dos campos: ${pool1}`);
   await page.eval("document.querySelector('[data-rd=\"roll\"]').click()");
-  await new Promise((ok) => setTimeout(ok, 100));
+  // O resultado aparece com o total escrito.
+  if ((await until(page, "(() => { const o = document.querySelector('[data-rd=\"out\"]'); return !o.hidden && !!o.querySelector('.rd-total')?.textContent; })()")) === null) {
+    problems.push(late('rolador, o resultado da rolagem não apareceu'));
+    return problems;
+  }
   const r = await page.eval(`(() => {
     const out = document.querySelector('[data-rd="out"]');
     const main = [...out.querySelectorAll('.die:not(.bonus)')];
