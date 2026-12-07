@@ -21,6 +21,12 @@ name = "full_text"
 path = "tests/full_text.rs"
 required-features = ["ssr"]
 
+# A página do bestiário sem WebAssembly (Prova 1, tarefa 050).
+[[test]]
+name = "bestiary_page"
+path = "tests/bestiary_page.rs"
+required-features = ["ssr"]
+
 # O `<head>` com o Supabase só quando as duas variáveis de build chegam.
 [[test]]
 name = "supabase_meta"

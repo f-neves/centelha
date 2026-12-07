@@ -295,7 +295,7 @@ fn bestiary_art_has_its_size_and_is_never_cut() {
     }
     assert_eq!(images, 284, "as criaturas com imagem");
     assert_eq!(html.matches("class=\"capitular cinzel\"").count(), 42);
-    assert_eq!(html.matches(" class=\"besta\">").count(), 326);
+    assert_eq!(html.matches("<article class=\"besta\" ").count(), 326);
     assert_eq!(
         html.matches("<template class=\"besta-adiada\">").count(),
         326 - 40

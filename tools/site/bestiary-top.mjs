@@ -3,7 +3,9 @@
 // HTML gravado (as 40 abertas e as que estão em `<template>`). A P2
 // (`checkBestiaryTop`, em `hydration.mjs`) lê a página em Rust com o mesmo
 // `READ_TOP` e compara.
-//   node tools/site/bestiary-top.mjs <dist do site atual>   (BASE no ambiente)
+//   BASE=/centelha-rpg/ node tools/site/bestiary-top.mjs <dist do site atual>
+// (o BASE certo importa desde a fatia 4: sem ele o script da página não roda, as
+// fichas adiadas não montam e o auto-link não marca nada)
 //
 // O que entra, de cada card: a Ameaça e a Centelha (texto e `title`), o nome,
 // os selos, as linhas de porte (Tamanho, Segundo Tamanho, Desloc.), a
@@ -21,6 +23,17 @@
 import { writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { detectBase, launch, serve } from './cdp.mjs';
+
+/** Os 15 atributos do card que o filtro e a ordem leem (`CardRow::ATTRIBUTES`, na
+ * ordem do motor). */
+export const ROW_ATTRS = ['id', 'data-tipo', 'data-porte', 'data-centelha', 'data-terreno', 'data-clima', 'data-caminhos', 'data-artes', 'data-txt', 'data-nome', 'data-en', 'data-pv', 'data-defesa', 'data-ameaca', 'data-semimg'];
+/** Os atributos do `<article>` que a comparação pula, por nome:
+ * - `data-permalink`, `data-categoria` e `data-besta`, do site atual: nada os lê
+ *   (o permalink está desligado no `Base.astro`, e nenhum script da fonte olha a
+ *   categoria ou o `data-besta`, um JSON só com o id);
+ * - os `data-ord-*` daqui (`CardRanks::ATTRIBUTES`), que o site atual não tem:
+ *   um teste do gerador os confere contra o `sort_ranks`. */
+export const SKIPPED_ATTRS = ['data-permalink', 'data-categoria', 'data-besta', 'data-ord-nome', 'data-ord-en', 'data-ord-pv', 'data-ord-defesa', 'data-ord-centelha', 'data-ord-ameaca', 'data-ord-desempate'];
 
 /** Lê o HTML gravado da página (não o DOM vivo, que a ilha monta e reordena)
  * e devolve o topo de cada card, em ordem. */
@@ -75,8 +88,56 @@ export const READ_TOP = `(async () => {
       cartoes: [...a.querySelectorAll('.besta-foot template')].map((t) => [t.className, [...t.content.children].map(blk)]),
       // as marcas do glossário dentro dos cartões: zero no site atual
       marcas: [...a.querySelectorAll('.besta-foot template')].reduce((n, t) => n + t.content.querySelectorAll('a.ref').length, 0),
+      // a fatia 4: os 15 atributos do CardRow, em ordem, e os outros que o
+      // \`<article>\` tiver fora das listas (nenhum, nos dois lados)
+      dados: ${JSON.stringify(ROW_ATTRS)}.map((n) => [n, a.getAttribute(n)]),
+      // o \`data-semimg\` diz o mesmo que o selo "Sem imagem" (os dois dependem de
+      // haver o arquivo da imagem; o valor não se compara, ver \`printField\`)
+      semimg: (a.getAttribute('data-semimg') === '1') === !!a.querySelector('.badge.sem-img'),
+      outros: a.getAttributeNames().filter((n) => n !== 'class' && !${JSON.stringify([...ROW_ATTRS, ...SKIPPED_ATTRS])}.includes(n)),
     };
   });
+})()`;
+
+/** O topo da página (fatia 4), do HTML gravado: o \`.lead\` e os avisos, bloco a
+ * bloco, e o painel de filtros, controle a controle. */
+export const READ_PAGE = `(async () => {
+  const html = await (await fetch(location.href)).text();
+  const doc = new DOMParser().parseFromString(html, 'text/html');
+  const norm = (t) => (t || '').replace(/\\s+/g, ' ').trim();
+  const cls = (e) => e.tagName.toLowerCase() + (e.className ? '.' + e.className.trim().split(/ +/).join('.') : '');
+  const links = (e) => [...e.querySelectorAll('a[href]:not(.ref)')].map((x) => x.getAttribute('href').replace(/^\\/[^/]+\\//, ''));
+  const f = doc.querySelector('main .filtros');
+  const opts = (s) => (s ? [...s.options].map((o) => [o.value, norm(o.textContent)]) : null);
+  return {
+    topo: [...doc.querySelectorAll('main p.lead, main .callout')].map((e) => [cls(e), norm(e.textContent), links(e)]),
+    filtros: f && {
+      classe: f.className,
+      controles: [...f.children].map((c) => {
+        if (c.tagName === 'FIELDSET') return ['fieldset.' + c.className, norm(c.querySelector('legend')?.textContent), [...c.querySelectorAll('input')].map((i) => [i.type, i.dataset.bf ?? '', i.value, norm(i.parentElement.textContent)])];
+        if (c.tagName === 'LABEL') return ['label.' + c.className, norm(c.firstChild?.textContent), [...c.querySelectorAll('input, select, button')].map((x) => [x.tagName.toLowerCase(), x.id || x.dataset.bf || '', x.getAttribute('type') ?? '', x.getAttribute('placeholder') ?? x.title ?? '', opts(x.tagName === 'SELECT' ? x : null) ?? norm(x.textContent)])];
+        return [cls(c), c.id, norm(c.textContent), c.getAttribute('type') ?? ''];
+      }),
+    },
+  };
+})()`;
+
+/** As marcas do glossário (\`a.ref\`) da página viva (fatia 4): as de fora da
+ * lista e as de cada card, em ordem, \`data-ref:texto\`, contando as fichas que
+ * ainda estão em \`<template class="besta-adiada">\`. No site atual, o auto-link
+ * roda uma vez no idle, sobre o main vivo, depois de as fichas adiadas estarem
+ * montadas: o gerador da referência espera por ele. Os cartões do rodapé não
+ * entram (o auto-link não entra no \`<template>\`, e \`marcas\` já confere). */
+export const READ_REFS = `(() => {
+  const list = document.querySelector('.besta-list');
+  if (!list) return null;
+  const key = (a) => a.dataset.ref + ':' + a.textContent;
+  const topo = [...document.querySelectorAll('main a.ref')].filter((a) => !list.contains(a)).map(key);
+  const arts = [...list.querySelectorAll('article.besta')];
+  for (const t of list.querySelectorAll('template.besta-adiada')) arts.push(...t.content.querySelectorAll('article.besta'));
+  const cards = {};
+  for (const a of arts) cards[a.id] = [...a.querySelectorAll('a.ref')].map(key);
+  return { topo, cards, adiadas: list.querySelectorAll('template.besta-adiada').length };
 })()`;
 
 // A cópia do conteúdo troca, nas notas de revisão do bestiário, o nome de
@@ -169,6 +230,37 @@ export function printBlocks(key, value) {
   return value;
 }
 
+/** Os campos longos da fatia 4 como a referência os guarda: o `data-txt` pela
+ * impressão (o resto dos atributos como está), e as marcas pela conta e pela
+ * impressão da lista. */
+export function printField(key, value) {
+  // O `data-semimg` vai sem o valor, como o selo "Sem imagem" (fora desde a
+  // fatia 1): ele depende de haver o arquivo da imagem, e o site atual tem a
+  // galeria inteira, que aqui só chega com o domínio (R43). O campo `semimg`
+  // confere que o atributo e o selo dizem o mesmo.
+  if (key === 'dados') return value.map(([n, v]) => [n, n === 'data-semimg' ? null : n === 'data-txt' && v != null ? textPrint(v) : v]);
+  if (key === 'refs') return [value.length, textPrint(value.join('|'))];
+  return value;
+}
+
+/** As diferenças do topo da página (o `.lead`, os avisos, o painel de filtros e as
+ * marcas de fora da lista), uma linha por parte. */
+export function diffPage(want, got, refs) {
+  const out = [];
+  const w = want.topo; const g = got?.topo ?? [];
+  for (let i = 0; i < Math.max(w.length, g.length); i++) {
+    if (JSON.stringify(w[i]) !== JSON.stringify(g[i])) out.push(`o topo, bloco ${i}: ${JSON.stringify(w[i] ?? null).slice(0, 300)} no site atual, ${JSON.stringify(g[i] ?? null).slice(0, 300)} aqui`);
+  }
+  const wf = want.filtros; const gf = got?.filtros;
+  if (JSON.stringify(wf?.classe) !== JSON.stringify(gf?.classe)) out.push(`o painel de filtros: classe ${JSON.stringify(wf?.classe)} no site atual, ${JSON.stringify(gf?.classe)} aqui`);
+  const wc = wf?.controles ?? []; const gc = gf?.controles ?? [];
+  for (let i = 0; i < Math.max(wc.length, gc.length); i++) {
+    if (JSON.stringify(wc[i]) !== JSON.stringify(gc[i])) out.push(`o painel de filtros, controle ${i}: ${JSON.stringify(wc[i] ?? null).slice(0, 400)} no site atual, ${JSON.stringify(gc[i] ?? null).slice(0, 400)} aqui`);
+  }
+  if (JSON.stringify(want.refs) !== JSON.stringify(refs)) out.push(`as marcas fora da lista: ${want.refs.join(', ')} no site atual, ${(refs ?? []).join(', ')} aqui`);
+  return out;
+}
+
 /** As diferenças entre dois topos, uma linha por campo, no máximo `max`. */
 export function diffTops(want, got, max = 30) {
   const out = [];
@@ -204,6 +296,17 @@ export function diffTops(want, got, max = 30) {
           const here = at < 0 ? '' : JSON.stringify(raw[at] ?? null).slice(0, 300);
           out.push(`${w.id}.${k}: difere do site atual no bloco ${at} (${JSON.stringify(fw[at] ?? null)} lá; ${here} aqui; ${fw.length} blocos lá, ${fg.length} aqui)`);
         }
+      } else if (k === 'dados' || k === 'refs') {
+        const mine = printField(k, g[k] ?? []);
+        if (JSON.stringify(w[k]) !== JSON.stringify(mine)) {
+          if (k === 'refs') {
+            out.push(`${w.id}.refs: ${w[k][0]} marcas no site atual (impressão ${w[k][1]}), ${mine[0]} aqui: ${(g[k] ?? []).join(', ').slice(0, 300)}`);
+          } else {
+            const at = w[k].findIndex((x, i) => JSON.stringify(x) !== JSON.stringify(mine[i]));
+            const raw = (g[k] ?? [])[at];
+            out.push(`${w.id}.dados: ${JSON.stringify(w[k][at])} no site atual, ${JSON.stringify(raw?.[0] === 'data-txt' ? [raw[0], (raw[1] ?? '').slice(0, 200) + '...'] : raw)} aqui`);
+          }
+        }
       } else if (JSON.stringify(w[k]) !== JSON.stringify(g[k])) {
         out.push(`${w.id}.${k}: ${JSON.stringify(w[k])} no site atual, ${JSON.stringify(g[k])} aqui`);
       }
@@ -218,16 +321,36 @@ if (process.argv[1] && resolve(process.argv[1]) === resolve(new URL(import.meta.
   const base = process.env.BASE || detectBase(resolve(dist));
   const server = await serve(resolve(dist), base);
   const browser = await launch();
-  const page = await browser.newPage();
+  // numa janela própria: numa aba de fundo o requestAnimationFrame para, e as
+  // fichas adiadas do site atual não montam
+  const page = await browser.newPage({ newWindow: true });
   await page.send('Page.enable');
   await page.goto(`${server.origin}${base}bestiario/`);
   const cards = await page.eval(READ_TOP);
+  const top = await page.eval(READ_PAGE);
+  // As marcas: espera o auto-link do site atual (no idle, depois de montadas as
+  // fichas adiadas) e a conta parar de mudar por 2 s.
+  let refs = null;
+  let last = -1;
+  let still = 0;
+  for (let i = 0; i < 120 && still < 4; i++) {
+    await new Promise((ok) => setTimeout(ok, 500));
+    refs = await page.eval(READ_REFS);
+    const n = refs.topo.length + Object.values(refs.cards).reduce((s, l) => s + l.length, 0);
+    still = refs.adiadas === 0 && n > 0 && n === last ? still + 1 : 0;
+    last = n;
+  }
   await browser.close();
   await server.close();
   if (!cards?.length) throw new Error('sem cards na página');
+  if (still < 4) throw new Error(`as marcas do site atual não pararam de mudar (${refs?.adiadas} fichas ainda adiadas: o script da página rodou? confira o BASE, ${base})`);
+  for (const c of cards) c.refs = refs.cards[c.id] ?? [];
   let neutral;
+  let pagina;
   try {
     neutral = neutralizeCards(cards);
+    [pagina] = neutralizeCards([{ id: 'topo da página', ...top, refs: refs.topo }]);
+    delete pagina.id;
   } catch (e) {
     console.error(`FALHA ${e.message}; o arquivo não foi gravado`);
     process.exit(1);
@@ -236,9 +359,12 @@ if (process.argv[1] && resolve(process.argv[1]) === resolve(new URL(import.meta.
     c.painel = panelPrint(c.painel);
     c.formas = printBlocks('formas', c.formas);
     c.cartoes = printBlocks('cartoes', c.cartoes);
+    c.dados = printField('dados', c.dados);
+    c.refs = printField('refs', c.refs);
   }
   writeFileSync('tools/site/bestiary-top.json', JSON.stringify({
-    note: 'O card fechado de cada criatura do bestiário do site atual (BestaCard.astro), lido do HTML gravado, na ordem da página, com os nomes de papel das notas trocados por revisão, como na cópia do conteúdo (ADR 0005); do painel, só a impressão (panelPrint). Gerado por tools/site/bestiary-top.mjs a partir do dist do site atual.',
+    note: 'O bestiário do site atual: o topo da página (o .lead, os avisos e o painel de filtros, do HTML gravado, e as marcas do glossário de fora da lista, da página viva) e o card de cada criatura (BestaCard.astro), do HTML gravado, na ordem da página, com os atributos que o filtro e a ordem leem e as marcas do glossário da página viva (depois do auto-link). Os nomes de papel das notas vão trocados por revisão, como na cópia do conteúdo (ADR 0005); do painel, do data-txt e das marcas, só a impressão. Gerado por tools/site/bestiary-top.mjs a partir do dist do site atual.',
+    pagina,
     count: neutral.length,
     cards: neutral,
   }, null, 0) + '\n');
