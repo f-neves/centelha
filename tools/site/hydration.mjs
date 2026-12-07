@@ -1002,6 +1002,10 @@ async function checkToc(page) {
   const has = await page.eval("!!document.getElementById('otp')");
   if (!has) return problems;
   await page.eval("window.scrollTo({ top: 0, behavior: 'instant' })");
+  // Uma rolagem que ainda estava andando (o foco devolvido ao termo pelo
+  // diálogo, no passo anterior) desceria a página de novo e esconderia o
+  // botão: espera a página parar de rolar.
+  await settleScroll(page);
   // Ao descer a página o botão some (otp-hidden, sem receber clique); no alto
   // ele volta quando a ilha trata a rolagem, o que pode demorar numa máquina
   // lenta. Espera ele voltar antes de clicar.
@@ -1013,6 +1017,7 @@ async function checkToc(page) {
   // O cartão do termo fecha quando o ponteiro sai: espera ele sumir (até 3 s;
   // se não sumir, o estado antes do clique, abaixo, mostra).
   await until(page, "!document.querySelector('.ref-pop')");
+  await settleScroll(page);
   // Tirar o `otp-hidden` devolve o botão com uma transição (ele sobe de baixo
   // da tela). Com a máquina ocupada (várias abas ao mesmo tempo no CI), a
   // transição pode não ter andado ainda: espera o botão à mostra e recebendo
