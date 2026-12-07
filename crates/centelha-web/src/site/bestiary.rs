@@ -1123,8 +1123,10 @@ pub fn BestiaryPage(data: Bestiary) -> impl IntoView {
             </figure>
         </div>
         // O carrossel: vazio até alguém abrir; a ilha o preenche com o
-        // `data-galeria` do card.
-        <div class="galeria" id="galeria" hidden role="dialog" aria-modal="true" aria-labelledby="gal-nome">
+        // `data-galeria` do card. Fora do índice da busca: os rótulos dos
+        // botões não são texto da página (no site atual, o "← Voltar ao
+        // carrossel" entra no índice, escondido).
+        <div class="galeria" id="galeria" hidden role="dialog" aria-modal="true" aria-labelledby="gal-nome" data-pagefind-ignore="all">
             <div class="gal-caixa">
                 <header class="gal-topo">
                     <h2 class="cinzel" id="gal-nome"></h2>
