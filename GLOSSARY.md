@@ -832,3 +832,12 @@ Nomes de classe e atributo do site atual que ficam por paridade: `eq-img`, `eq-f
 | esperar até a condição valer (P2) | `until`, `untilTrue` | condição que não chegou a tempo (P2) | `late` |
 | reabrir a página e conferir o tema (P2) | `reopenTheme` | rodar só uma conferência da ficha (CI) | `SHEET_CHECK` |
 | somar na aba o tempo do `until` e do `settleScroll` (P2; o `untilTrue` não entra na soma; acréscimo da tarefa 063) | `noteWait` | campos da linha de cada página (P2) | `reabrir N ms`, `esperas N ms (K no limite)` |
+
+## Bestiário, fatia 7 (acréscimo de 07/12, tarefa 054 do Frontend)
+
+| Português | Inglês | Português | Inglês |
+|---|---|---|---|
+| visor da arte | `#lightbox`, `View` | cartão flutuante | `#infobox`, `open_card` |
+| voltar ao topo (bestiário) | `#ao-topo`, `bind_back_to_top` | faíscas pausadas fora da tela | `Sparks`, `fora-de-vista` |
+| roteiro do visor e do cartão (P2) | `bestiary-viewer.mjs`, `runViewer` | conferência do visor (P2) | `checkBestiaryViewer` |
+| partes do bestiário na P2 | `HYDRATION_ALONE_PARTS` | entrada do visor e do cartão | `viewer` |
