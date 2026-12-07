@@ -599,6 +599,9 @@ async function checkPage(contextId, rel, ctx, sheetPart) {
       problems.push(late(`a página aberta de novo não voltou no tema ${target} escolhido (veio ${seen})`, 10000));
     }
     await again.close().catch(() => {});
+    // A aba nova veio para a frente e deixou esta escondida (sem desenho, e o
+    // ponto de cada clique caía em nada): esta volta para a frente.
+    await page.send('Page.bringToFront');
   }
 
   await page.eval(REDO_ISLAND_VIEW);
