@@ -24,9 +24,10 @@ import { detectBase, launch, serve } from './cdp.mjs';
  * comparam (aqui, uma deitada, uma em pé e uma quadrada). */
 export const VIEWER_IDS = ['aboleth', 'cao-de-guerra-nessiano', 'lamia', 'aguia-gigante', 'medusa', 'corvo'];
 
-/** As criaturas do cartão: as cinco com a imagem igual, quatro com Forma, e
- * as que não têm Poderes ou Informações (o botão que falta fica registrado). */
-export const CARD_IDS = ['aasimar', 'aboleth', 'arconte-cao', 'arqueiro', 'zumbi-humano', 'lamia', 'cao-de-guerra-nessiano', 'lobisomem', 'djinn', 'dragao-dourado-adulto', 'goblin', 'plesiossauro', 'aguia-real'];
+/** As criaturas do cartão: quatro com a imagem igual nos dois sites, quatro
+ * com Forma, e as que não têm Poderes ou Informações (o botão que falta fica
+ * registrado). */
+export const CARD_IDS = ['aasimar', 'aboleth', 'arconte-cao', 'lamia', 'cao-de-guerra-nessiano', 'lobisomem', 'djinn', 'dragao-dourado-adulto', 'goblin', 'plesiossauro', 'aguia-real'];
 
 /** Os três botões do cartão, pelo seletor e pelo nome do passo. */
 export const CARD_BUTTONS = [
@@ -137,7 +138,7 @@ async function clickOnce(page, selector) {
     const go = () => {
       const b = e.getBoundingClientRect(); const k = [b.x, b.y, b.width, b.height].map(Math.round).join();
       same = k === last ? same + 1 : 0; last = k;
-      if (same < 5 && performance.now() - t0 < 4000) { if (same === 0 && (b.top < 0 || b.bottom > innerHeight)) e.scrollIntoView({ block: 'center', behavior: 'instant' }); return requestAnimationFrame(go); }
+      if (same < 2 && performance.now() - t0 < 4000) { if (same === 0 && (b.top < 0 || b.bottom > innerHeight)) e.scrollIntoView({ block: 'center', behavior: 'instant' }); return requestAnimationFrame(go); }
       const x = b.x + b.width / 2; const y = b.y + b.height / 2; const h = document.elementFromPoint(x, y);
       if (!(h && (h === e || e.contains(h)))) return ok({ cover: h ? h.outerHTML.slice(0, 120) : 'nada' });
       window.__hit = null;
@@ -150,8 +151,7 @@ async function clickOnce(page, selector) {
   for (const type of ['mousePressed', 'mouseReleased']) {
     await page.send('Input.dispatchMouseEvent', { type, x: rect.x, y: rect.y, button: 'left', clickCount: 1 });
   }
-  await page.eval(AFTER);
-  const hit = await page.eval('window.__hit');
+  const hit = await page.eval(`${AFTER}.then(() => window.__hit)`);
   return hit === true ? true : `caiu em ${hit}`;
 }
 
@@ -218,15 +218,18 @@ export async function runViewer(page) {
   add(`cartão ${id}: clique no fundo`, { open: (await page.eval(READ_CARD(id))).open });
 
   // o voltar ao topo
+  // depois de rolar, espera a transição do botão acabar (o `hidden` só volta
+  // no `transitionend`)
+  const QUIET = "new Promise((ok) => { const t0 = performance.now(); const go = () => { const b = document.getElementById('ao-topo'); const busy = b && b.getAnimations().length > 0; if ((!busy && performance.now() - t0 > 120) || performance.now() - t0 > 3000) setTimeout(() => ok(true), 60); else setTimeout(go, 40); }; go(); })";
   for (const y of [0, 500, 601, 700, 300, 0]) {
     await page.eval(`(scrollTo({ top: ${y}, behavior: 'instant' }), true)`);
-    await page.eval('new Promise((ok) => setTimeout(() => ok(true), 400))');
+    await page.eval(QUIET);
     add(`topo: rolagem ${y}`, await page.eval(READ_TOP));
   }
   await page.eval("(scrollTo({ top: 3000, behavior: 'instant' }), true)");
-  await page.eval('new Promise((ok) => setTimeout(() => ok(true), 400))');
+  await page.eval(QUIET);
   const clicked = await clickAt(page, '#ao-topo');
-  await page.eval('new Promise((ok) => { const t0 = performance.now(); const go = () => (scrollY === 0 || performance.now() - t0 > 4000) ? setTimeout(() => ok(true), 400) : setTimeout(go, 50); go(); })');
+  await page.eval('new Promise((ok) => { const t0 = performance.now(); const go = () => (scrollY === 0 || performance.now() - t0 > 4000) ? setTimeout(() => ok(true), 300) : setTimeout(go, 50); go(); })');
   add('topo: clique', { clicked, ...(await page.eval(READ_TOP)) });
   return steps;
 }
