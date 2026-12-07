@@ -815,3 +815,19 @@ Nomes de classe e atributo do site atual que ficam por paridade: `eq-img`, `eq-f
 |---|---|---|---|
 | abrir o diálogo sem rolar a página | `open_no_scroll` | devolver a rolagem por quadros | `restore_scroll` |
 | conferência do modal sem rolar (P2) | `checkSheetModalNoScroll` | espera da última devolução (P2) | `refModalRestored` |
+
+## Bestiário, fatia 6 (acréscimo de 07/12, tarefa 053 do Frontend)
+
+| Português | Inglês | Português | Inglês |
+|---|---|---|---|
+| texto do contador de adversários | `count_text` | aviso do limite de fixadas | `pins_full_text` |
+| diálogo comum (ficha e bestiário) | `ui_dialog`, `dialog` | fechar no fundo | `close_on_backdrop` |
+| roteiro dos filtros (P2) | `bestiary-filters.mjs`, `runScript` | conferência dos filtros (P2) | `checkBestiaryFilters`, `diffScript` |
+| parte própria da P2 | `HYDRATION_ALONE` | botão de fixar | `.besta-pin` |
+
+## Esperas por condição na P2 (acréscimo de 07/12, tarefa 061 da Infraestrutura)
+
+| Português | Inglês | Português | Inglês |
+|---|---|---|---|
+| esperar até a condição valer (P2) | `until`, `untilTrue` | condição que não chegou a tempo (P2) | `late` |
+| reabrir a página e conferir o tema (P2) | `reopenTheme` | rodar só uma conferência da ficha (CI) | `SHEET_CHECK` |
