@@ -26,8 +26,9 @@ export const VIEWER_IDS = ['aboleth', 'cao-de-guerra-nessiano', 'lamia', 'aguia-
 
 /** As criaturas do cartão: quatro com a imagem igual nos dois sites, quatro
  * com Forma, e as que não têm Poderes ou Informações (o botão que falta fica
- * registrado). */
-export const CARD_IDS = ['aasimar', 'aboleth', 'arconte-cao', 'lamia', 'cao-de-guerra-nessiano', 'lobisomem', 'djinn', 'dragao-dourado-adulto', 'goblin', 'plesiossauro', 'aguia-real'];
+ * registrado). Desde a cópia 0f0c6e3e, também uma com o selo "sem regra ainda"
+ * (bodak) e um dos elementais novos (elemental-do-fogo-grande). */
+export const CARD_IDS = ['aasimar', 'aboleth', 'arconte-cao', 'lamia', 'cao-de-guerra-nessiano', 'lobisomem', 'djinn', 'dragao-dourado-adulto', 'goblin', 'plesiossauro', 'aguia-real', 'bodak', 'elemental-do-fogo-grande'];
 
 /** Os três botões do cartão, pelo seletor e pelo nome do passo. */
 export const CARD_BUTTONS = [
