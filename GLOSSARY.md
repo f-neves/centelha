@@ -859,3 +859,15 @@ Nomes de classe e atributo do site atual que ficam por paridade: `eq-img`, `eq-f
 | desenho da classe no card (selo ou texto) | `class_view` | selo de poder sem regra | `.sem-regra` |
 | guia do bestiário (página) | `guide_view`, `bestiario/guia` | link para o guia no topo | `.guia-link` |
 | metades do roteiro do cartão (P2) | `CARD_PARTS`, `CARD_IDS` | abas do job de repetir | `HYDRATION_TABS` |
+
+## Páginas públicas: o motor (acréscimo de 07/12, tarefa 075 do Backend)
+
+| Português | Inglês | Português | Inglês |
+|---|---|---|---|
+| probabilidades da Área do Mestre | `probabilities` | chance de pelo menos X, e de sucesso | `at_least`, `success` |
+| régua de Dificuldade (dado) | `DifficultyStep`, `parse_difficulty` | mapa de calor das chances | `heat_rows`, `heat_color` |
+| Recompensa (conta) | `reward`, `calculate` | recibo da conta, passo a passo | `receipt`, `purse_line` |
+| desafio do encontro | `encounter_challenge` | número no formato pt-BR | `pt_number` |
+| parâmetros da Recompensa, faixa de renda | `RewardParams`, `IncomeBand` | lista dos marcadores | `marker_list`, `MarkerList` |
+| blocos enxutos dos marcadores | `MarkerBlocks`, `marker_blocks` | texto das páginas por blocos (P2) | `pagina-texto.mjs`, `comparePage` |
+| contadores escritos na geração (exceção) | `COUNTERS` | texto de um bloco sem os marcadores | `plain` |
