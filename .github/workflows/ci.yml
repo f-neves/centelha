@@ -49,6 +49,10 @@ on:
         description: "Quantas vezes repetir cada parte da ficha ou cada página"
         type: string
         default: "30"
+      abas:
+        description: "Quantas abas ao mesmo tempo nas repetições (1 para medir uma entrada como ela roda na Prova 2, sozinha na parte)"
+        type: string
+        default: "4"
 
 permissions:
   contents: read
@@ -458,6 +462,7 @@ jobs:
           SHEET_CHECK: ${{ inputs.ficha_conferencias }}
           SHEET_REPEAT: ${{ inputs.repeticoes }}
           PAGE_REPEAT: ${{ inputs.repeticoes }}
+          HYDRATION_TABS: ${{ inputs.abas }}
           P2_CLICK_LOG: "1"
         run: node tools/site/hydration.mjs dist
 
