@@ -808,3 +808,10 @@ Nomes de classe e atributo do site atual que ficam por paridade: `eq-img`, `eq-f
 | fim da montagem | `data-bestiario-montado` | bloco dos ids antigos | `ids-antigos`, `OLD_IDS_ID` |
 | conferência das ilhas do bestiário (P2) | `checkBestiaryIslands` | conferência do permalink (P2) | `checkBestiaryPermalinks` |
 | regra do alvo do endereço (ilha) | `resolve_target` | sonda do pulo de leiaute (P2) | `BESTIARY_SHIFT_PROBE` |
+
+## O modal sem rolar (acréscimo de 07/12, tarefa 052 do Frontend)
+
+| Português | Inglês | Português | Inglês |
+|---|---|---|---|
+| abrir o diálogo sem rolar a página | `open_no_scroll` | devolver a rolagem por quadros | `restore_scroll` |
+| conferência do modal sem rolar (P2) | `checkSheetModalNoScroll` | espera da última devolução (P2) | `refModalRestored` |
