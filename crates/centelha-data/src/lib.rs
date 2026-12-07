@@ -29,6 +29,7 @@ pub mod bestiary_images;
 mod catalog_item;
 pub mod chapters;
 mod damage_mode;
+pub mod editor_data;
 pub mod effects;
 pub mod element_vocab;
 mod error;

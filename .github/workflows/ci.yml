@@ -276,6 +276,10 @@ jobs:
         name: Clippy do bestiário (bestiary, WebAssembly)
         run: cargo clippy -p centelha-web --lib --target wasm32-unknown-unknown --features bestiary -- -D warnings
 
+      - &clippy-bestiary-editor
+        name: Clippy do editor do bestiário (bestiary-editor, WebAssembly)
+        run: cargo clippy -p centelha-web --lib --target wasm32-unknown-unknown --features bestiary-editor -- -D warnings
+
       - &clippy-supabase
         name: Clippy do Supabase no site (supabase, WebAssembly)
         run: cargo clippy -p centelha-web --lib --target wasm32-unknown-unknown --features supabase -- -D warnings
@@ -543,6 +547,7 @@ jobs:
       - *clippy-hydrate
       - *clippy-sheet
       - *clippy-bestiary
+      - *clippy-bestiary-editor
       - *clippy-supabase
       - *doc-supabase
       - *testes
