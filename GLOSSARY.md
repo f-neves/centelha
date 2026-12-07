@@ -380,6 +380,17 @@ No `grid` do Efeito: forma `shape`, âncora `anchor`, gatilho `trigger`, alvo `t
 | título da linha da Couraça (065a) | `carapace_title` | texto da Couraça, nível e perfil (065a) | `carapace_text` |
 | linha de meta do poder natural (065a) | `natural_meta_text` | | |
 
+## Textos de regra do card fechado (acréscimo de 07/12, tarefa 069 do Backend)
+
+| Português | Inglês | Português | Inglês |
+|---|---|---|---|
+| linhas de elemento (Fraqueza, Resiste, Imune) | `ELEMENT_LINES` | siglas e nomes das Virtudes | `VIRTUE_LABELS`, `VIRTUES_TITLE` |
+| linha das Virtudes | `virtues_text` | Aparência com o modificador | `appearance_text` |
+| marca de poder sem regra | `NO_RULE_LABEL` | classe do Sentido | `sense_class_text` |
+| classe do Poder | `power_class_text` | | |
+
+Nota: no card, a chave da Bravura é `valor`, não `bravura`.
+
 ## Gravar a ficha (acréscimo de 03/12, tarefa 031 do Backend)
 
 | Português | Inglês | Português | Inglês |
