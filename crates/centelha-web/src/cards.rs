@@ -21,6 +21,10 @@ pub fn RefCards() -> impl IntoView {
     Effect::new(move |_| browser::start());
 }
 
+/// Abre o diálogo do termo sem rolar a página (o `openNoScroll` do site
+/// atual); a comparação dos fixados também o usa.
+#[cfg(feature = "hydrate")]
+pub(crate) use browser::open_no_scroll;
 /// O diálogo com um conteúdo de fora: o modal do traço da ficha.
 #[cfg(feature = "sheet")]
 pub(crate) use browser::open_payload;
@@ -431,26 +435,7 @@ mod browser {
             if let Ok(Some(body)) = dialog.query_selector(".ref-modal-body") {
                 body.set_inner_html(&html);
             }
-            if dialog.open() {
-                return;
-            }
-            // Abre sem rolar a página: o diálogo puxa o foco, e o navegador
-            // rolaria até ele.
-            let sx = self.window.scroll_x().unwrap_or(0.0);
-            let sy = self.window.scroll_y().unwrap_or(0.0);
-            let _ = dialog.show_modal();
-            let _ = dialog.focus();
-            self.window.scroll_to_with_x_and_y(sx, sy);
-            for delay in [0, 16, 50] {
-                let window = self.window.clone();
-                let again = Closure::once_into_js(move || window.scroll_to_with_x_and_y(sx, sy));
-                let _ = self
-                    .window
-                    .set_timeout_with_callback_and_timeout_and_arguments_0(
-                        again.unchecked_ref(),
-                        delay,
-                    );
-            }
+            open_no_scroll(&self.window, &dialog);
         }
 
         /// Grava o termo nos fixados (a mesma chave e o mesmo formato do site
@@ -491,6 +476,40 @@ mod browser {
             .closest(selector)
             .ok()
             .flatten()
+    }
+
+    /// O `openNoScroll` do site atual (`Referencias.astro`): abre o diálogo
+    /// sem rolar a página. O `showModal()` foca um descendente e o navegador
+    /// rolaria até ele; o foco vai para o próprio diálogo (fixo, já na tela)
+    /// com `preventScroll`, e a rolagem de antes é devolvida na hora e por até
+    /// três quadros. Diferente do atual, a devolução para quando o diálogo
+    /// fecha: com o `preventScroll` ela não tem o que desfazer, e assim não
+    /// pega a rolagem do leitor depois do fechamento.
+    pub(crate) fn open_no_scroll(window: &Window, dialog: &HtmlDialogElement) {
+        if dialog.open() {
+            return;
+        }
+        let sx = window.scroll_x().unwrap_or(0.0);
+        let sy = window.scroll_y().unwrap_or(0.0);
+        let _ = dialog.show_modal();
+        let options = web_sys::FocusOptions::new();
+        options.set_prevent_scroll(true);
+        let _ = dialog.focus_with_options(&options);
+        restore_scroll(window.clone(), dialog.clone(), sx, sy, 0);
+    }
+
+    /// Uma devolução da rolagem, e a seguinte no próximo quadro, até a
+    /// quarta (a primeira na hora, as outras em três `requestAnimationFrame`).
+    fn restore_scroll(window: Window, dialog: HtmlDialogElement, sx: f64, sy: f64, n: u32) {
+        if !dialog.open() {
+            return;
+        }
+        window.scroll_to_with_x_and_y(sx, sy);
+        if n < 3 {
+            leptos::prelude::request_animation_frame(move || {
+                restore_scroll(window, dialog, sx, sy, n + 1);
+            });
+        }
     }
 
     fn forget<T>(handle: T) {
