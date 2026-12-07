@@ -118,6 +118,11 @@ fn the_errors_the_screen_shows_are_sentences_and_not_debug_output() {
         Editor::gaps("[1,").unwrap_err(),
         "fonte: o JSON termina antes de fechar (linha 1, coluna 3)"
     );
+    // a coluna conta caracteres, não bytes: o "ã" e o "é" antes do erro ocupam dois bytes cada
+    assert_eq!(
+        say(e.card(r#"{"nome": "ação é", x}"#)),
+        "fonte: erro de sintaxe no JSON (linha 1, coluna 20)"
+    );
     // o ataque que a fonte não tem: a frase do site atual (`src/lib/bestia-editor.ts:35`)
     assert_eq!(
         e.attack(&aasimar, "Não existe").unwrap_err(),
