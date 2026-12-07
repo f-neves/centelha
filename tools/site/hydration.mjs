@@ -586,7 +586,7 @@ async function checkPage(contextId, rel, ctx, sheetPart) {
   }
 
   await page.eval(REDO_ISLAND_VIEW);
-  // No bestiário montado (326 fichas, uns 270.000 px), a folha que desliga o
+  // No bestiário montado (333 fichas, uns 270.000 px), a folha que desliga o
   // `content-visibility` faz cada leiaute seguinte (a gaveta no celular, o
   // cartão, a rolagem) dispor a página inteira: sai depois da comparação do
   // texto.
@@ -2881,7 +2881,7 @@ async function waitBestiaryMounted(page) {
   return [`bestiário, a montagem: sem o data-bestiario-montado em 10 s (${left} fichas ainda adiadas)`];
 }
 
-// As fichas do bestiário depois da montagem (fatia 5): os 326 cards da
+// As fichas do bestiário depois da montagem (fatia 5): os 333 cards da
 // referência na lista, na ordem dela, sem nenhum `<template class="besta-adiada">`.
 function bestiaryOrder(got, label) {
   const ref = JSON.parse(readFileSync(new URL('./bestiary-top.json', import.meta.url), 'utf8'));
@@ -2918,7 +2918,7 @@ async function checkBestiaryIslands(page) {
 }
 
 // O pulo do bestiário (fatia 5), medido no próprio carregamento da aba, sem
-// recarregar (a página tem 4,8 MB e 326 fichas, e cada carga a mais pesa nas
+// recarregar (a página tem 4,8 MB e 333 fichas, e cada carga a mais pesa nas
 // outras abas da prova): a soma do `layout-shift` desde o começo do documento
 // (`BESTIARY_SHIFT_PROBE`, posto pelo `openWithIslands`) até a página montada,
 // com as fontes carregadas e 500 ms sem pulo. O limite é o dos capítulos, 0,05.
@@ -3079,8 +3079,8 @@ async function checkBestiaryArt(page) {
     return { n: figs.length, bad };
   })()`);
   const problems = r.bad.slice(0, 10).map((b) => `bestiário, a arte: ${b}`);
-  // depois da montagem (fatia 5), as 326
-  if (r.n !== 326) problems.push(`bestiário, a arte: ${r.n} cards na lista, e não 326`);
+  // depois da montagem (fatia 5), as 333
+  if (r.n !== 333) problems.push(`bestiário, a arte: ${r.n} cards na lista, e não 333`);
   return problems;
 }
 
