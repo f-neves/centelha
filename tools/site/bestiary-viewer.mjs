@@ -274,7 +274,13 @@ export function diffViewer(want, got, { skip = [] } = {}) {
     const at = `passo "${want[i].step}"`;
     if (want[i].step !== got[i].step) { out.push(`passo ${i}: "${got[i].step}" em vez de "${want[i].step}"`); break; }
     const otherArt = ('cardArt' in w && w.cardArt !== g.cardArt) || ('cardFull' in w && w.cardFull !== g.cardFull);
-    if (otherArt) contentSkips++;
+    if (otherArt) {
+      contentSkips++;
+      // a imagem é outra nos dois sites, mas tem de ser a do próprio card: o
+      // visor mostra o `data-full` dele, e o cartão, a arte dele
+      if (w.src != null && g.src !== g.cardFull) out.push(`${at}: o visor mostra ${JSON.stringify(g.src)}, e o data-full do card é ${JSON.stringify(g.cardFull)}`);
+      if (w.art && (!g.art || g.art[0] !== g.cardArt)) out.push(`${at}: o cartão mostra ${JSON.stringify(g.art?.[0])}, e a arte do card é ${JSON.stringify(g.cardArt)}`);
+    }
     for (const k of Object.keys(w)) {
       if (skip.includes(k) || k === 'cardArt' || k === 'cardFull') continue;
       if (otherArt && ['src', 'alt', 'art', 'frame'].includes(k)) {

@@ -3175,7 +3175,8 @@ async function checkBestiaryFilters(page) {
 // site atual (`bestiary-viewer.json`), e o que aqui é diferente de propósito,
 // sem referência. No cartão: o foco volta ao botão que o abriu, e o Tab não
 // sai dele. No visor: a faísca fora da tela fica parada e a da tela anda; a
-// moldura cabe na janela no celular e na tela larga; e, com movimento
+// moldura cabe na janela no celular, em 1024 px e na tela larga, nas três
+// formas de imagem; e, com movimento
 // reduzido, nenhuma faísca animada à vista nem rodando, e o voltar ao topo
 // some ao voltar ao alto. Nos dois, abrir e fechar não pulam.
 async function checkBestiaryViewer(page, part) {
@@ -3225,12 +3226,14 @@ async function checkBestiaryViewer(page, part) {
   if (!sp.on || !sp.off) say(`as faíscas: a conferência não achou faísca na tela e fora dela (${JSON.stringify(sp)})`);
   if (sp.onPaused || sp.offRunning) say(`as faíscas: ${sp.onPaused} paradas na tela e ${sp.offRunning} rodando fora dela (${JSON.stringify(sp)})`);
 
-  // a moldura cabe na janela no celular e na tela larga, sem cortar a imagem
+  // a moldura cabe na janela no celular, em 1024 px e na tela larga, sem
+  // cortar a imagem
   try {
-    for (const m of [PHONE, { ...DESKTOP, width: 1440 }]) {
+    for (const m of [PHONE, { ...DESKTOP, width: 1024 }, { ...DESKTOP, width: 1440 }]) {
       await page.send('Emulation.setDeviceMetricsOverride', m);
       await page.eval(frames);
-      for (const id of ['aboleth', 'medusa']) {
+      // as três formas: deitada (aboleth), em pé (medusa) e quadrada (corvo)
+      for (const id of ['aboleth', 'medusa', 'corvo']) {
         if ((await bestiaryClickAt(page, `#${id} .arte img`)) !== true) { say(`o visor em ${m.width} px: o clique na arte de ${id} não caiu nela`); continue; }
         const f = (await page.eval(BESTIARY_READ_VIEWER(id))).frame;
         if (!f || !f.inFrame || !f.inWindow || !f.ratio || f.fit !== 'contain') say(`o visor em ${m.width} px, ${id}: a imagem não cabe inteira (${JSON.stringify(f)})`);
