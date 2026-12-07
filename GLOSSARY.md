@@ -732,3 +732,9 @@ Nomes de classe e atributo do site atual que ficam por paridade: `eq-img`, `eq-f
 | seções da ficha no "Nesta página" | `SECTIONS`, `section_title` | raiz da nota da Absorção combinada | `eq-absorcao` |
 | conferência do "Nesta página" (P2) | `checkSheetOnThisPage` | esconder o botão fixo nas conferências (P2) | `sheetHideOnThisPage` |
 | conferência da marca no cabeçalho (P2) | `checkSheetTheadRef` | conferência das marcas da ficha cheia (P2) | `checkSheetFullRefs` |
+
+## Ficha, sem pulo ao desenhar (acréscimo de 06/12, tarefa 044 do Frontend)
+
+| Português | Inglês | Português | Inglês |
+|---|---|---|---|
+| conferência do pulo da página ao desenhar (P2) | `checkSheetLayoutShift` | soma dos deslocamentos de layout (limite 0,1) | `layout-shift`, `PerformanceObserver` |
