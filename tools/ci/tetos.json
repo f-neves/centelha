@@ -16,9 +16,9 @@
     },
     {
       "arquivo": "pkg/centelha_bestiario_bg.wasm",
-      "base": 97284,
+      "base": 97301,
       "teto": 100000,
-      "motivo": "o WebAssembly do bestiário (ADR 0006, nota de 06/12), que só a página bestiario/ baixa: as ilhas comuns que a página usa mais a da montagem das fichas adiadas (tarefa 051, PR 226), com `opt-level = \"z\"`. 97.284 B com gzip, medida do CI; a ilha da montagem é uns 1,9 KB disso. Teto de 100.000 B: a base mais 2% (99.230 B), arredondado ao milhar seguinte."
+      "motivo": "o WebAssembly do bestiário (ADR 0006, nota de 06/12), que só a página bestiario/ baixa: as ilhas comuns que a página usa mais a da montagem das fichas adiadas (tarefa 051, PR 226), com `opt-level = \"z\"`. 97.301 B com gzip, medida do CI (com a regra do alvo fora da cola, +17 B); a ilha da montagem é uns 1,9 KB disso. Teto de 100.000 B: a base mais 2% (99.247 B), arredondado ao milhar seguinte."
     }
   ]
 }
