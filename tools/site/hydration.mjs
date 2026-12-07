@@ -761,6 +761,30 @@ async function stableCenter(page, selector) {
   return last;
 }
 
+/**
+ * Dá o foco a um campo como quem o toca: se ele está fora da janela, a página
+ * rola até ele de uma vez, e o foco vem sem rolar (`preventScroll`).
+ *
+ * O `focus()` sem `preventScroll` num campo fora da janela começa uma rolagem
+ * suave (o site tem `html { scroll-behavior: smooth }`), e um scrollIntoView
+ * instantâneo feito logo depois (o do `click` seguinte) não a cancela de
+ * todo: a página ainda anda depois dele, com o alvo já medido como parado
+ * (tarefa 064; numa página sintética, o foco seguido do scrollIntoView 30 a
+ * 80 ms depois tirou a página do lugar em 39 de 40 vezes, e assim, em 0 de
+ * 60). Na ficha, parte 3, em depuração, isso tirava o botão dos gráficos e o
+ * do Arsenal de baixo do clique.
+ */
+async function focusSteady(page, selector, select = false) {
+  await page.eval(`(() => {
+    const i = document.querySelector(${JSON.stringify(selector)});
+    const r = i.getBoundingClientRect();
+    if (r.top < 0 || r.bottom > innerHeight) i.scrollIntoView({ block: 'center', behavior: 'instant' });
+    i.focus({ preventScroll: true });
+    if (${select}) i.select();
+    return true;
+  })()`);
+}
+
 /** Clica no meio do elemento, como um dedo (sem `element.click()`). */
 async function click(page, selector) {
   await page.eval(P2_WATCH_START).catch(() => {});
@@ -1813,7 +1837,7 @@ async function checkSheetSkills(page, read) {
   if (!p || !p.head.includes('Briga') || !p.head.includes('até 2') || (await active()) !== 'nome 0') problems.push(`ficha, abrir o modal: ${JSON.stringify(p)}, foco ${await active()}`);
   await click(page, '.specpop [data-spsq="0:3"]');
   await click(page, '.specpop [data-spsq="0:2"]');
-  await page.eval("document.querySelector('.specpop input[data-spname=\"0\"]').focus()");
+  await focusSteady(page, '.specpop input[data-spname="0"]');
   await page.send('Input.insertText', { text: 'socos' });
   await click(page, '.specpop [data-spadd]');
   if ((await active()) !== 'nome 1') problems.push(`ficha, o foco depois do "+ Nova": ${await active()}`);
@@ -1833,7 +1857,7 @@ async function checkSheetSkills(page, read) {
   if ((await btn('p:briga')) !== 'Especialidades (1)') problems.push(`ficha, o teto da especialidade ao descer a Briga: ${await btn('p:briga')}`);
   // A Secundária livre: nome escrito, bolinhas, e o modal com o nome dela;
   // o clique fora fecha.
-  await page.eval("(() => { const i = document.querySelector('[data-livre=\"livre-1\"]'); i.focus(); return true; })()");
+  await focusSteady(page, '[data-livre="livre-1"]');
   await page.send('Input.insertText', { text: 'Pescar' });
   await click(page, '.dots[data-kind="skill2"][data-key="livre-1"] .dot[data-d="2"]');
   await click(page, '[data-specbtn="s:livre-1"]');
@@ -2133,7 +2157,7 @@ async function checkSheetArsenal(page, read) {
   c = await cards();
   if (c[n0][2] !== 1 || c[n0 + 1][2] !== 2 || !c[n0][1].includes('em-uso')) problems.push(`ficha, a mão das peças: ${JSON.stringify(c)}`);
   // A ordem pelo teclado: o escudo uma casa para a esquerda, e o foco fica nele.
-  await page.eval(`document.querySelector('#eq-arsenal .eq-peca:nth-of-type(${n0 + 2})').focus()`);
+  await focusSteady(page, `#eq-arsenal .eq-peca:nth-of-type(${n0 + 2})`);
   for (const type of ['keyDown', 'keyUp']) await page.send('Input.dispatchKeyEvent', { type, key: 'ArrowLeft', code: 'ArrowLeft', windowsVirtualKeyCode: 37 });
   await sleep(50);
   c = await cards();
@@ -2191,7 +2215,7 @@ async function checkSheetArsenal(page, read) {
     problems.push(`ficha, o ajuste da espada: sem o campo de Acerto no card ${n0 + 1}, ${JSON.stringify(await cards())}`);
     return problems;
   }
-  await page.eval(`(() => { const i = document.querySelector('${acc}'); i.focus(); i.select(); return true; })()`);
+  await focusSteady(page, acc, true);
   await page.send('Input.insertText', { text: '3' });
   await sleep(50);
   const adj = await page.eval(`[document.querySelector('${card}').classList.contains('ajustado'), document.querySelector('${acc}').closest('.eqm-c').classList.contains('dif'), document.activeElement === document.querySelector('${acc}'), document.querySelector('${card} .eq-n:nth-child(2)').textContent]`);
@@ -2247,7 +2271,7 @@ async function checkSheetArmor(page, read) {
     await page.waitFor("!document.querySelector('dialog.eq-catalogo')", 5000).catch(() => {});
   };
   const typeIn = async (sel, text) => {
-    await page.eval(`(() => { const i = document.querySelector('${sel}'); i.focus(); i.select(); return true; })()`);
+    await focusSteady(page, sel, true);
     await page.send('Input.insertText', { text });
     await sleep(80);
   };
@@ -2283,7 +2307,7 @@ async function checkSheetArmor(page, read) {
   const reset = await page.eval(`[document.querySelector('${card(0)}').classList.contains('ajustado'), !document.querySelector('${card(0)} .eq-mod').hidden]`);
   if (adj.join() !== 'true,true,Imp9' || !a3.includes('Impacto9') || reset.join() !== 'false,true' || (await abs()) !== a1) problems.push(`ficha, ajustar o Couro: ${adj.join()}, ${a3}, restaurar ${reset.join()}, ${await abs()}`);
   // A ordem pelo teclado.
-  await page.eval(`document.querySelector('${card(1)}').focus()`);
+  await focusSteady(page, card(1));
   for (const type of ['keyDown', 'keyUp']) await page.send('Input.dispatchKeyEvent', { type, key: 'ArrowLeft', code: 'ArrowLeft', windowsVirtualKeyCode: 37 });
   await sleep(80);
   c = await cards();
@@ -2473,7 +2497,7 @@ async function checkSheetPhoto(page) {
   await settled(tabs, (t) => t.abas && t.on === 'atrib' && !t.hist && t.aria && t.fita, (t) => `ficha, as abas do celular a 375 px: ${J(t)}`);
   await click(page, '#ftab-bt-equip');
   await settled(tabs, (t) => t.on === 'equip' && t.sel === 'ftab-bt-equip', (t) => `ficha, o clique na aba do equipamento: ${J(t)}`);
-  await page.eval("document.getElementById('ftab-bt-equip').focus()");
+  await focusSteady(page, '#ftab-bt-equip');
   const key = async (key, code) => {
     for (const type of ['keyDown', 'keyUp']) await page.send('Input.dispatchKeyEvent', { type, key, code: key, windowsVirtualKeyCode: code });
   };
@@ -2523,7 +2547,7 @@ async function checkSheetStrength(page) {
   await reloadAndWait(page);
   await page.waitFor("!!document.querySelector('#eq-bolsas .bolsa') && !!document.querySelector('#forca-arremesso .fa-head')", 10000).catch(() => {});
   const typeIn = async (sel, text) => {
-    await page.eval(`(() => { const i = document.querySelector('${sel}'); i.focus(); i.select(); return true; })()`);
+    await focusSteady(page, sel, true);
     if (text) await page.send('Input.insertText', { text });
     else await page.eval(`(() => { const i = document.querySelector('${sel}'); i.value = ''; i.dispatchEvent(new Event('input', { bubbles: true })); return true; })()`);
     await sleep(80);
@@ -2764,7 +2788,7 @@ async function checkSheetRefs(page) {
   // Escape: o nome de uma Secundária livre igual a um nome marcado, com HTML,
   // fica no campo, sem marca e sem virar elemento.
   const evil = '<b data-pwn>Acerto Arcano</b>';
-  await page.eval("(() => { const i = document.querySelector('[data-livre=\"livre-1\"]'); i.focus(); i.select(); return true; })()");
+  await focusSteady(page, '[data-livre="livre-1"]', true);
   await page.send('Input.insertText', { text: evil });
   await page.eval("(() => { const i = document.querySelector('[data-livre=\"livre-1\"]'); i.dispatchEvent(new Event('change', { bubbles: true })); i.blur(); return true; })()");
   // O nome gravado na ficha guardada, antes de recarregar.
@@ -3560,7 +3584,7 @@ async function checkSheet(page, times, part) {
   await sheetHideOnThisPage(page);
   if (part === 0) {
     // Nome e Raça: mudam, guardam e voltam iguais ao recarregar.
-    await page.eval("(() => { const i = document.querySelector('.idrow .txt[data-id=\"nome\"]'); i.focus(); return true; })()");
+    await focusSteady(page, '.idrow .txt[data-id="nome"]');
     await page.send('Input.insertText', { text: 'Kael' });
     const other = await page.eval("(() => { const s = document.getElementById('raca-sel'); const o = [...s.options].find((x) => x.value !== s.value); s.value = o.value; s.dispatchEvent(new Event('change')); return o.value; })()");
     let before;
