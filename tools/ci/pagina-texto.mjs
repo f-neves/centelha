@@ -1,0 +1,39 @@
+// Confere a comparação de `tools/site/pagina-texto.mjs` (o que ela chama de igual e de diferente) sobre leituras
+// de mentira, sem navegador, e que a referência `tools/site/pagina-texto.json` está inteira: as páginas que o
+// gerador lê, cada uma com título e blocos, sem a troca do nome de papel por fazer.
+//   node tools/ci/pagina-texto.mjs
+import { readFileSync } from 'node:fs';
+import { PAGES, comparePage } from '../site/pagina-texto.mjs';
+import { hasName } from '../site/bestiary-top.mjs';
+
+const problems = [];
+const check = (ok, what) => { if (!ok) problems.push(what); };
+const page = (blocos, titulo = 'T') => ({ titulo, blocos });
+const b = (t, k = 'p', c = '', l) => ({ k, c, t, ...(l ? { l } : {}) });
+
+const base = page([b('Um', 'h1'), b('Dois  textos', 'p', 'lead', [['x', 'a/b#c']])]);
+check(comparePage('p', base, JSON.parse(JSON.stringify(base))).length === 0, 'páginas iguais passam');
+check(comparePage('p', base, page([b('Um', 'h1'), b('Doistextos', 'p', 'lead', [['x', 'a/b#c']])])).length === 0, 'o espaço entre os elementos não conta por padrão');
+check(comparePage('p', base, page([b('Um', 'h1'), b('Doistextos', 'p', 'lead', [['x', 'a/b#c']])]), { spaces: true }).length > 0, 'com --espacos, o espaço conta');
+check(comparePage('p', base, page([b('Um', 'h1'), b('Dois textos!', 'p', 'lead', [['x', 'a/b#c']])])).length > 0, 'um texto diferente reprova');
+check(comparePage('p', base, page([b('Um', 'h1'), b('Dois textos', 'p', 'lead', [['x', 'a/b#d']])])).length > 0, 'um link diferente reprova');
+check(comparePage('p', base, page([b('Um', 'h1')])).length > 0, 'um bloco a menos reprova');
+check(comparePage('p', base, page([b('Um', 'h1'), b('Dois textos', 'p', 'lead', [['x', 'a/b#c']])], 'Outro')).length > 0, 'o título diferente reprova');
+check(comparePage('p', base, page([b('Um', 'h1'), b('Dois textos', 'div', 'lead', [['x', 'a/b#c']])])).length > 0, 'a tag diferente reprova');
+check(comparePage('p', base, page([b('Um', 'h1'), b('Dois textos', 'p', 'outra', [['x', 'a/b#c']])])).length === 0, 'a classe só conta com --classes');
+check(comparePage('p', base, page([b('Um', 'h1'), b('Dois textos', 'p', 'outra', [['x', 'a/b#c']])]), { classes: true }).length > 0, 'com --classes, a classe conta');
+check(comparePage('p', base, { erro: 'HTTP 404' }).length === 1, 'a página que não abre reprova');
+
+const ref = JSON.parse(readFileSync(new URL('../site/pagina-texto.json', import.meta.url), 'utf8'));
+for (const rel of PAGES) {
+  const name = rel || '(inicial)';
+  const p = ref.paginas[name];
+  check(p && !p.erro && p.titulo && p.blocos.length > 0, `a referência não tem a página ${name}`);
+}
+check(!hasName(JSON.stringify(ref.paginas)), 'a referência tem nome de papel');
+
+if (problems.length) {
+  for (const p of problems) console.error(`FALHA ${p}`);
+  process.exit(1);
+}
+console.log(`ok: ${12} comparações e ${PAGES.length} páginas na referência`);

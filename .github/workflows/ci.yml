@@ -157,6 +157,10 @@ jobs:
       - name: Troca do nome de papel (cópia em JavaScript)
         run: node tools/ci/neutralize.mjs
 
+      # A comparação do `pagina-texto.mjs` (o texto das páginas do site atual contra o do Rust) e a referência dele.
+      - name: Texto das páginas (comparação e referência)
+        run: node tools/ci/pagina-texto.mjs
+
       - name: Clippy
         run: cargo clippy --workspace --all-targets -- -D warnings
 
