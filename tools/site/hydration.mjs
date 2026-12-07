@@ -94,8 +94,16 @@ const P2_WATCH_READ = `(() => { const w = window.__p2watch; window.__p2watchOff?
 
 const dist = resolve(process.argv[2] ?? 'dist');
 const base = detectBase(dist);
-// `PAGES` (caminhos separados por vírgula) limita a prova a essas páginas.
-const allPages = process.env.PAGES ? process.env.PAGES.split(',') : listPages(dist);
+// `PAGES` (caminhos separados por vírgula) limita a prova a essas páginas. No
+// bestiário, `bestiario/[visor]` (ou `[cartão]`, `[cartão 2]`, `[página]`)
+// roda só aquela entrada: o Repetir mede uma entrada sem as outras.
+const pageItems = process.env.PAGES ? process.env.PAGES.split(',') : null;
+const onlyEntry = new Map();
+for (const item of pageItems ?? []) {
+  const m = item.match(/^(.*?)\[(.+)\]$/);
+  if (m) onlyEntry.set(m[1], m[2]);
+}
+const allPages = pageItems ? [...new Set(pageItems.map((p) => p.replace(/\[.*\]$/, '')))] : listPages(dist);
 // `HYDRATION_SHARD=i/n` roda só a parte i de n (as páginas de posição i, i+n,
 // i+2n... na lista): o CI divide a prova em jobs paralelos, e juntas as partes
 // são todas as páginas, com as mesmas conferências.
@@ -200,7 +208,7 @@ const pageRepeat = Math.max(1, Number.parseInt(process.env.PAGE_REPEAT ?? '1', 1
 // aba e limite próprios: o visor com o voltar ao topo, e o cartão flutuante em
 // duas metades das criaturas (`CARD_PARTS` em bestiary-viewer.mjs).
 // Numa entrada só com a página, o CI em depuração levava 108 s.
-const entries = allPages.flatMap((rel) => (isSheet(rel) ? sheetOnly.flatMap((part) => Array.from({ length: sheetRepeat }, () => ({ rel, part }))) : Array.from({ length: pageRepeat }, () => (rel === 'bestiario/' ? [{ rel, part: null }, { rel, part: null, viewer: 'visor' }, { rel, part: null, viewer: 'cartão' }, { rel, part: null, viewer: 'cartão 2' }] : [{ rel, part: null }])).flat()));
+const entries = allPages.flatMap((rel) => (isSheet(rel) ? sheetOnly.flatMap((part) => Array.from({ length: sheetRepeat }, () => ({ rel, part }))) : Array.from({ length: pageRepeat }, () => (rel === 'bestiario/' ? [{ rel, part: null }, { rel, part: null, viewer: 'visor' }, { rel, part: null, viewer: 'cartão' }, { rel, part: null, viewer: 'cartão 2' }].filter((e) => !onlyEntry.has(rel) || (e.viewer ?? 'página') === onlyEntry.get(rel)) : [{ rel, part: null }])).flat()));
 // `HYDRATION_ALONE` (caminhos separados por vírgula) põe essas páginas sozinhas
 // na última parte, e as outras se dividem entre as demais: o CI dá ao
 // bestiário uma parte própria (tarefa 053: o roteiro dos filtros o levou a uns
