@@ -1354,7 +1354,7 @@
         "nome": "Área",
         "tipo": "padrao",
         "molde": "explosao",
-        "nota": "molde Explosão: 0,5 m · 1 m · 2 m · 3,5 m · 5 m · 6,5 m · 8 m (de diâmetro), no mesmo grau do Efeito"
+        "nota": "molde Explosão: 0,5 m · 1 m · 2 m · 3,5 m · 5 m · 6,5 m · 8 m (de diâmetro), no mesmo grau do Efeito, até o grau 4 (5 m)"
       },
       {
         "nome": "Dano",
@@ -1366,7 +1366,7 @@
         "regua": "breve"
       }
     ],
-    "efeito": "Luz que não deixa sombra na área: cega, revela e queima sem parar, enquanto durar. Fere a todos; quem teme a luz leva o dano inteiro, e os outros, a metade.",
+    "efeito": "Luz que não deixa sombra na área: cega, revela e queima sem parar, enquanto durar. Fere a todos; quem teme a luz leva o dano inteiro, e os outros, a metade. A Explosão vai até o grau 4 (5 m).",
     "grid": {
       "forma": "zona",
       "ancora": "ponto",
@@ -1596,7 +1596,7 @@
         "nome": "Área",
         "tipo": "padrao",
         "molde": "explosao",
-        "nota": "molde Explosão: 0,5 m · 1 m · 2 m · 3,5 m · 5 m · 6,5 m · 8 m (de diâmetro), no mesmo grau do Efeito; a Linha, de pelo menos 1 metro de largura, até o alvo, é a opção escrita aqui"
+        "nota": "molde Explosão: 0,5 m · 1 m · 2 m · 3,5 m · 5 m · 6,5 m · 8 m (de diâmetro), no mesmo grau do Efeito, até o grau 4 (5 m), e o teto vale também para a Linha; a Linha, de pelo menos 1 metro de largura, sai do ponto do toque e vai até o comprimento que o grau compra, é a opção escrita aqui"
       },
       {
         "nome": "Profundidade",
@@ -1632,7 +1632,7 @@
         "valor": "(maior grau investido) × 5"
       }
     ],
-    "efeito": "O chão se abre. Quem está na área cai dentro da fenda e precisa escalar para sair, e o que estava construído em cima racha junto. Só funciona em terreno feito predominantemente de terra ou de pedra.",
+    "efeito": "O chão se abre. Quem está na área cai dentro da fenda e precisa escalar para sair, e o que estava construído em cima racha junto. Só funciona em terreno feito predominantemente de terra ou de pedra. A Explosão vai até o grau 4 (5 m), e o teto vale também para a Linha.",
     "notas": "A cada 5 pontos abaixo da Dificuldade, o alvo cai 1 metro, até o limite da Profundidade.",
     "grid": {
       "forma": "zona",
@@ -2205,7 +2205,7 @@
         "nome": "Área",
         "tipo": "padrao",
         "molde": "explosao",
-        "nota": "molde Explosão: 0,5 m · 1 m · 2 m · 3,5 m · 5 m · 6,5 m · 8 m (de diâmetro), no mesmo grau do Efeito"
+        "nota": "molde Explosão: 0,5 m · 1 m · 2 m · 3,5 m · 5 m · 6,5 m · 8 m (de diâmetro), no mesmo grau do Efeito, até o grau 4 (5 m)"
       },
       {
         "nome": "Duração",
@@ -2223,7 +2223,7 @@
         "valor": "Defesa Mental do alvo"
       }
     ],
-    "efeito": "Uma aura de terror cobre a área. Quem não aguenta foge, e quem aguenta luta pior enquanto estiver dentro. Bicho e gente comum saem correndo sem pensar.",
+    "efeito": "Uma aura de terror cobre a área. Quem não aguenta foge, e quem aguenta luta pior enquanto estiver dentro. Bicho e gente comum saem correndo sem pensar. A Explosão vai até o grau 4 (5 m).",
     "grid": {
       "forma": "zona",
       "ancora": "ponto",
@@ -3608,7 +3608,7 @@
         "nome": "Área",
         "tipo": "padrao",
         "molde": "explosao",
-        "nota": "molde Explosão: 0,5 m · 1 m · 2 m · 3,5 m · 5 m · 6,5 m · 8 m (de diâmetro), no mesmo grau do Efeito"
+        "nota": "molde Explosão: 0,5 m · 1 m · 2 m · 3,5 m · 5 m · 6,5 m · 8 m (de diâmetro), no mesmo grau do Efeito, até o grau 4 (5 m)"
       },
       {
         "nome": "Efeito",
@@ -3621,7 +3621,7 @@
         "regua": "breve"
       }
     ],
-    "efeito": "Dentro da área o tempo corre mais rápido ou mais devagar, e você escolhe qual ao conjurar. Quem está dentro age no ritmo de dentro; atravessar a borda custa uma ação de reajuste.",
+    "efeito": "Dentro da área o tempo corre mais rápido ou mais devagar, e você escolhe qual ao conjurar. Quem está dentro age no ritmo de dentro; atravessar a borda custa uma ação de reajuste. A Explosão vai até o grau 4 (5 m).",
     "grid": {
       "forma": "zona",
       "ancora": "ponto",
@@ -3949,7 +3949,7 @@
         "nome": "Área",
         "tipo": "padrao",
         "molde": "explosao",
-        "nota": "molde Explosão: 0,5 m · 1 m · 2 m · 3,5 m · 5 m · 6,5 m · 8 m (de diâmetro), no mesmo grau do Efeito"
+        "nota": "molde Explosão: 0,5 m · 1 m · 2 m · 3,5 m · 5 m · 6,5 m · 8 m (de diâmetro), no mesmo grau do Efeito, até o grau 4 (5 m)"
       },
       {
         "nome": "Duração",
@@ -3967,7 +3967,7 @@
         "valor": "Defesa Mental do alvo"
       }
     ],
-    "efeito": "Um círculo desenhado que uma categoria de criatura não atravessa: mortos-vivos, espíritos, feras, corruptores. Você escolhe a categoria ao traçar. Quebrar a linha desfaz tudo, e quem está dentro pode quebrá-la por descuido.",
+    "efeito": "Um círculo desenhado que uma categoria de criatura não atravessa: mortos-vivos, espíritos, feras, corruptores. Você escolhe a categoria ao traçar. Quebrar a linha desfaz tudo, e quem está dentro pode quebrá-la por descuido. A Explosão vai até o grau 4 (5 m).",
     "grid": {
       "forma": "zona",
       "ancora": "ponto",
@@ -4543,7 +4543,9 @@
       },
       {
         "nome": "Área",
-        "tipo": "padrao"
+        "tipo": "padrao",
+        "molde": "explosao",
+        "nota": "molde Explosão: 0,5 m · 1 m · 2 m · 3,5 m · 5 m · 6,5 m · 8 m (de diâmetro), no mesmo grau do Efeito"
       },
       {
         "nome": "Duração",
@@ -4818,8 +4820,8 @@
       {
         "nome": "Área",
         "tipo": "padrao",
-        "molde": "aura",
-        "nota": "molde Aura: 0,25 m · 0,5 m · 1 m · 1,5 m · 2 m · 2,5 m · 3 m (de raio), no mesmo grau do Efeito"
+        "molde": "explosao",
+        "nota": "molde Explosão: 0,5 m · 1 m · 2 m · 3,5 m · 5 m · 6,5 m · 8 m (de diâmetro), no mesmo grau do Efeito, nascida onde você está ao conjurar e parada ali"
       },
       {
         "nome": "Duração",
@@ -4827,7 +4829,7 @@
         "regua": "breve"
       }
     ],
-    "efeito": "Faz o meio-dia dentro da área, seja qual for a hora. Não existe sombra ali, nada se esconde e nenhuma treva conjurada resiste. Quem tem fraqueza a luz ou ao sagrado queima como se estivesse a céu aberto.",
+    "efeito": "Faz o meio-dia dentro da área, seja qual for a hora. Não existe sombra ali, nada se esconde e nenhuma treva conjurada resiste. Quem tem fraqueza a luz ou ao sagrado queima como se estivesse a céu aberto. A área nasce onde você está ao conjurar e fica parada ali.",
     "grid": {
       "forma": "aura",
       "ancora": "conjurador",
@@ -4865,8 +4867,8 @@
       {
         "nome": "Área",
         "tipo": "padrao",
-        "molde": "aura",
-        "nota": "molde Aura: 0,25 m · 0,5 m · 1 m · 1,5 m · 2 m · 2,5 m · 3 m (de raio), no mesmo grau do Efeito"
+        "molde": "explosao",
+        "nota": "molde Explosão: 0,5 m · 1 m · 2 m · 3,5 m · 5 m · 6,5 m · 8 m (de diâmetro), no mesmo grau do Efeito, nascida onde você está ao conjurar e parada ali"
       },
       {
         "nome": "Duração",
@@ -4874,7 +4876,7 @@
         "regua": "breve"
       }
     ],
-    "efeito": "Apaga toda a luz da área, mágica ou não: tocha, sol, feitiço. Ninguém enxerga nada lá dentro, exceto você e quem você escolher ao conjurar. Quem está dentro e não enxerga fica Cego.",
+    "efeito": "Apaga toda a luz da área, mágica ou não: tocha, sol, feitiço. Ninguém enxerga nada lá dentro, exceto você e quem você escolher ao conjurar. Quem está dentro e não enxerga fica Cego. A área nasce onde você está ao conjurar e fica parada ali.",
     "grid": {
       "forma": "aura",
       "ancora": "conjurador",
@@ -5556,8 +5558,8 @@
       {
         "nome": "Área",
         "tipo": "padrao",
-        "molde": "aura",
-        "nota": "molde Aura: 0,25 m · 0,5 m · 1 m · 1,5 m · 2 m · 2,5 m · 3 m (de raio), no mesmo grau do Efeito"
+        "molde": "explosao",
+        "nota": "molde Explosão: 0,5 m · 1 m · 2 m · 3,5 m · 5 m · 6,5 m · 8 m (de diâmetro), no mesmo grau do Efeito, nascida onde você está ao conjurar e parada ali"
       },
       {
         "nome": "Duração",
@@ -5565,7 +5567,8 @@
         "regua": "breve"
       }
     ],
-    "efeito": "A região se volta contra quem você apontar: bicho ataca, cipó prende, o caminho se fecha, o rio muda de humor. Não é comando, é a mata concordando com você.",
+    "efeito": "A região se volta contra quem você apontar: bicho ataca, cipó prende, o caminho se fecha, o rio muda de humor. Não é comando, é a mata concordando com você. A área nasce onde você está ao conjurar e fica parada ali.",
+    "notas": "Em região maior que a Explosão do grau 6, o tamanho fica com o Mestre.",
     "grid": {
       "forma": "aura",
       "ancora": "conjurador",
@@ -6033,8 +6036,8 @@
       {
         "nome": "Área",
         "tipo": "padrao",
-        "molde": "aura",
-        "nota": "molde Aura: 0,25 m · 0,5 m · 1 m · 1,5 m · 2 m · 2,5 m · 3 m (de raio), no mesmo grau do Efeito"
+        "molde": "explosao",
+        "nota": "molde Explosão: 0,5 m · 1 m · 2 m · 3,5 m · 5 m · 6,5 m · 8 m (de diâmetro), no mesmo grau do Efeito, nascida onde você está ao conjurar e parada ali"
       },
       {
         "nome": "Duração",
@@ -6042,7 +6045,7 @@
         "regua": "breve"
       }
     ],
-    "efeito": "A sombra engole toda a luz que entrar na área: tocha apaga, feitiço de luz se desfaz, e o dia lá dentro vira crepúsculo. Só se enxerga o que estiver encostado. No escuro total, quem está dentro fica Cego; onde sobra penumbra, Ofuscado, a critério do Mestre.",
+    "efeito": "A sombra engole toda a luz que entrar na área: tocha apaga, feitiço de luz se desfaz, e o dia lá dentro vira crepúsculo. Só se enxerga o que estiver encostado. No escuro total, quem está dentro fica Cego; onde sobra penumbra, Ofuscado, a critério do Mestre. A área nasce onde você está ao conjurar e fica parada ali.",
     "grid": {
       "forma": "aura",
       "ancora": "conjurador",
@@ -7050,7 +7053,7 @@
         "nome": "Área",
         "tipo": "padrao",
         "molde": "explosao",
-        "nota": "molde Explosão: 0,5 m · 1 m · 2 m · 3,5 m · 5 m · 6,5 m · 8 m (de diâmetro), no mesmo grau do Efeito"
+        "nota": "molde Explosão: 0,5 m · 1 m · 2 m · 3,5 m · 5 m · 6,5 m · 8 m (de diâmetro), no mesmo grau do Efeito, até o grau 3 (3,5 m)"
       },
       {
         "nome": "Absorção",
@@ -7074,7 +7077,7 @@
         "regua": "breve"
       }
     ],
-    "efeito": "Um campo protetor cobrindo a área. Quem está dentro soma a Absorção contra qualquer ataque vindo de fora, físico ou arcano. Quem está dentro e ataca alguém de dentro não ganha nada.",
+    "efeito": "Um campo protetor cobrindo a área. Quem está dentro soma a Absorção contra qualquer ataque vindo de fora, físico ou arcano. Quem está dentro e ataca alguém de dentro não ganha nada. A Explosão vai até o grau 3 (3,5 m).",
     "grid": {
       "forma": "zona",
       "ancora": "ponto",
@@ -7315,7 +7318,8 @@
       {
         "nome": "Área",
         "tipo": "padrao",
-        "nota": "um nível acima da Área, porque é terreno e não alvo"
+        "molde": "explosao",
+        "nota": "molde Explosão: 0,5 m · 1 m · 2 m · 3,5 m · 5 m · 6,5 m · 8 m (de diâmetro), no mesmo grau do Efeito"
       },
       {
         "nome": "Duração",
@@ -7325,7 +7329,7 @@
       }
     ],
     "efeito": "Transforma um ermo em mata: capim onde havia areia, árvore onde havia pedra, água onde o chão estava seco. Leva dias para fechar, não um instante, e fica. O que nasce dali em diante é vida comum, e morre se ninguém cuidar.",
-    "notas": "É o Efeito que muda um lugar no mapa, não uma cena. O Mestre decide quanto tempo a mata leva para valer como mata.",
+    "notas": "É o Efeito que muda um lugar no mapa, não uma cena. O Mestre decide quanto tempo a mata leva para valer como mata. Em região maior que a Explosão do grau 6, o tamanho fica com o Mestre.",
     "grid": {
       "forma": "zona",
       "ancora": "ponto",

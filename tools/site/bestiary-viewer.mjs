@@ -26,8 +26,9 @@ export const VIEWER_IDS = ['aboleth', 'cao-de-guerra-nessiano', 'lamia', 'aguia-
 
 /** As criaturas do cartão: quatro com a imagem igual nos dois sites, quatro
  * com Forma, e as que não têm Poderes ou Informações (o botão que falta fica
- * registrado). */
-export const CARD_IDS = ['aasimar', 'aboleth', 'arconte-cao', 'lamia', 'cao-de-guerra-nessiano', 'lobisomem', 'djinn', 'dragao-dourado-adulto', 'goblin', 'plesiossauro', 'aguia-real'];
+ * registrado). Desde a cópia 0f0c6e3e, também uma com o selo "sem regra ainda"
+ * (bodak) e um dos elementais novos (elemental-do-fogo-grande). */
+export const CARD_IDS = ['aasimar', 'aboleth', 'arconte-cao', 'lamia', 'cao-de-guerra-nessiano', 'lobisomem', 'djinn', 'dragao-dourado-adulto', 'goblin', 'plesiossauro', 'aguia-real', 'bodak', 'elemental-do-fogo-grande'];
 
 /** Os três botões do cartão, pelo seletor e pelo nome do passo. */
 export const CARD_BUTTONS = [
@@ -182,7 +183,13 @@ export const SCROLL_TO = (y) => `new Promise((ok) => {
 })`;
 
 /** As partes do roteiro, na ordem: o visor, o cartão e o voltar ao topo. */
-export const PARTS = ['visor', 'cartão', 'topo'];
+/** As criaturas de cada parte do cartão: a primeira metade de `CARD_IDS` (com o
+ * ✕ e o fundo) e a segunda. Em depuração, o cartão inteiro numa entrada só da
+ * P2 passou de 60 s (73,5 s no CI da tarefa 055, com 13 criaturas). */
+const CARD_HALF = Math.ceil(CARD_IDS.length / 2);
+export const CARD_PARTS = { 'cartão': CARD_IDS.slice(0, CARD_HALF), 'cartão 2': CARD_IDS.slice(CARD_HALF) };
+
+export const PARTS = ['visor', 'cartão', 'cartão 2', 'topo'];
 
 /** O roteiro, na página `page` já aberta no bestiário (1280 x 900), só com
  * as partes pedidas (`PARTS`; o nome de cada passo começa pelo da parte).
@@ -197,13 +204,22 @@ export async function runViewer(page, parts = PARTS) {
     if (process.env.P2_CLICK_LOG) { console.log(`passo "${step}": ${Date.now() - t} ms`); t = Date.now(); }
   };
   if (parts.includes('visor')) await runLightbox(page, add);
-  if (parts.includes('cartão')) await runCard(page, add);
+  const cardIds = ['cartão', 'cartão 2'].filter((p) => parts.includes(p)).flatMap((p) => CARD_PARTS[p]);
+  if (cardIds.length) await runCard(page, add, cardIds, parts.includes('cartão'));
   if (parts.includes('topo')) await runTop(page, add);
   return steps;
 }
 
+/** A parte de um passo: o começo do nome, e no cartão, a metade da criatura. */
+function partOf(step) {
+  const part = step.split(/[ :]/)[0];
+  if (part !== 'cartão') return part;
+  const id = step.slice('cartão '.length).split(/[ :]/)[0];
+  return CARD_PARTS['cartão 2'].includes(id) ? 'cartão 2' : 'cartão';
+}
+
 /** Os passos de `steps` das partes pedidas (para comparar uma parte só). */
-export const stepsOf = (steps, parts) => steps.filter((s) => parts.some((p) => s.step.startsWith(`${p} `) || s.step.startsWith(`${p}:`)));
+export const stepsOf = (steps, parts) => steps.filter((s) => parts.includes(partOf(s.step)));
 
 // o visor: abre pela arte, fecha no Esc; abre de novo, fecha no ✕ e no fundo
 async function runLightbox(page, add) {
@@ -230,9 +246,10 @@ async function runLightbox(page, add) {
   await escape(page);
 }
 
-// o cartão: os três botões de cada criatura, fechando no Esc
-async function runCard(page, add) {
-  for (const id of CARD_IDS) {
+// o cartão: os três botões de cada criatura de `ids`, fechando no Esc; com
+// `close`, também o ✕ e o fundo
+async function runCard(page, add, ids, close) {
+  for (const id of ids) {
     for (const [name, button] of CARD_BUTTONS) {
       const sel = `#${id} ${button}`;
       const exists = await page.eval(`!!document.querySelector(${JSON.stringify(sel)})`);
@@ -244,6 +261,7 @@ async function runCard(page, add) {
       add(`cartão ${id} ${name}: Esc`, { open: s.open, children: s.children, overflow: s.overflow });
     }
   }
+  if (!close) return;
   // fecha no ✕ e no fundo
   const id = CARD_IDS[0];
   await clickAt(page, `#${id} ${CARD_BUTTONS[0][1]}`);

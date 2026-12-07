@@ -74,42 +74,36 @@
     },
     {
       "nivel": 7,
-      "rotulo": "Divino · a nomear",
-      "provisorio": true,
+      "rotulo": "Ascendido",
       "texto": "Onde o jogador para e a ficção continua: o primeiro degrau que nenhum personagem alcança. Não destrava Proeza nenhuma (o teto de nível de Proeza é 6), e daí para cima a Centelha só engorda ataque, as três Defesas, Energia e Mana. Anjo maior, senhor demoníaco, dragão ancestral."
     },
     {
       "nivel": 8,
-      "rotulo": "Divino · a nomear",
-      "provisorio": true,
+      "rotulo": "Patrono",
       "texto": "A presença pesa no lugar antes de o ser agir. Ainda uma criatura do mundo, mas uma que exércitos não detêm."
     },
     {
       "nivel": 9,
-      "rotulo": "Divino · a nomear",
-      "provisorio": true,
+      "rotulo": "Potestade",
       "texto": "Poder de escala regional: o que ele decide muda o mapa. É onde estão o Balor, o Solar e o Grande Wyrm."
     },
     {
       "nivel": 10,
-      "rotulo": "Divino · a nomear",
-      "provisorio": true,
+      "rotulo": "Titã",
       "texto": "Calamidade nomeada. Existe uma por era, e o mundo se organiza em volta dela. É o degrau do Tarrasque."
     },
     {
       "nivel": 11,
-      "rotulo": "Divino · a nomear",
-      "provisorio": true,
+      "rotulo": "Divindade",
       "texto": "Força cosmológica menor: um princípio do mundo com vontade própria."
     },
     {
       "nivel": 12,
-      "rotulo": "Divino · a nomear",
-      "provisorio": true,
+      "rotulo": "Primordial",
       "texto": "O teto real da régua. Divindade plena, entidade cósmica: o que não se enfrenta, se negocia ou se sobrevive."
     }
   ],
-  "notaEscalaCentelha": "A régua vai de 0 a 12, e o 12 é o teto real (`M-08`). O TETO DO JOGADOR é 6, e a razão é mecânica e não de gosto: acima de 6 a Centelha não destrava Proeza nenhuma, porque o nível máximo de Proeza é 6 e o portão é 'o nível N exige Centelha >= N'. Do 7 para cima ela só engorda ataque, as três Defesas, Energia e Mana, que é o que convém a um deus e não a um personagem. Os RÓTULOS dos degraus 7 a 12 estão marcados como `provisorio`: nomeá-los é worldbuilding e voltará à mesa como decisão de lore. Os degraus 7, 9 e 10 existem porque o bestiário já os usa: dez criaturas passam de 6, e as dez são `tipo: chefe` com `ameaça: 6`.",
+  "notaEscalaCentelha": "A régua vai de 0 a 12, e o 12 é o teto real (`M-08`). O TETO DO JOGADOR é 6, e a razão é mecânica e não de gosto: acima de 6 a Centelha não destrava Proeza nenhuma, porque o nível máximo de Proeza é 6 e o portão é 'o nível N exige Centelha >= N'. Do 7 para cima ela só engorda ataque, as três Defesas, Energia e Mana (e, na criatura, as Habilidades que passam de 6 pela regra abaixo), que é o que convém a um deus e não a um personagem. No bestiário, as Habilidades da criatura são limitadas pela Centelha: até a Centelha 6, o teto é 6; para cada ponto de Centelha acima de 6, a criatura pode ter uma Habilidade acima de 6, até o nível da Centelha (Centelha 7, uma Habilidade até 7; Centelha 8, até duas Habilidades até 8; Centelha 9, até três até 9, e assim por diante). A regra é de criatura: o personagem segue com o teto 6. Os rótulos dos degraus 7 a 12 são os que o autor escreveu (T122, D-486): 7 Ascendido, 8 Patrono, 9 Potestade, 10 Titã, 11 Divindade, 12 Primordial. Os degraus 7, 9 e 10 existem porque o bestiário já os usa: dez criaturas passam de 6, e as dez são `tipo: chefe` com `ameaça: 6`.",
   "escalasProeza": {
     "nota": "Cada Técnica cresce conforme seu nível (1 a 6). O TIPO de melhora define a trilha e a escala. A maioria das Técnicas é 'estado' (uma capacidade, sem número). Os valores abaixo somam por cima do 2*menor(Centelha,Habilidade) que já pesa em ataque e nas 4 defesas (Reforma da Centelha, 28/09/2026).",
     "trilhas": {
@@ -1405,7 +1399,7 @@
           "1 mês"
         ],
         "notaDano": "Terra dobra o dado: cada nível de dano dela vale 2d6. Ar e Sombra não têm parâmetro de dano no improviso; o dano deles fica nos Efeitos que o declaram.",
-        "notaArea": "O nível compra um DIÂMETRO, e a área é a do círculo que ele desenha (grau 3 = 2 m de diâmetro = 3,1 m² de chão). Em círculo, o raio é sempre metade do diâmetro comprado. Esta régua é a dos Efeitos que ainda declaram Área: só o Inverno e o Semear o Ermo, que cobrem a arena inteira (os sete que não tinham forma saíram dela, T65: Onde É Embaixo, Hoste e Eco do Lugar na Explosão; Sentir o Ermo, Empurrão, Dissipar e Legião sem Área). Ela está de saída: o chão dos demais Efeitos já se compra por MOLDE, com régua por forma e no mesmo grau do Efeito (T57 e T58, 02/12/2026). As zonas e a Fenda usam a Explosão (grau 3 = 3,5 m de diâmetro), as auras usam a Aura (grau 3 = 1,5 m de raio). O Terremoto também vai para a Explosão no livro (T58), mas o dado que o Grid lê dele segue com a escala própria até o Grid ser refeito (N42).",
+        "notaArea": "A régua de graus da Área saiu desta tabela (T127): o chão de todo Efeito se compra por MOLDE, com régua por forma e no mesmo grau do Efeito (T57 e T58). Na ficha de cada Efeito, a linha que ainda se chama \"Área\" é o molde dele. As zonas, o Inverno e o Semear o Ermo usam a Explosão (grau 3 = 3,5 m de diâmetro; no grau 6, 8 m, e região maior que isso fica com o Mestre). Seis Efeitos têm o teto da Explosão escrito no próprio verbete: a Barreira, no grau 3 (3,5 m), e a Aurora, a Bolha Temporal, a Mortalha, o Círculo e a Fenda, no grau 4 (5 m). As auras usam a Aura (grau 3 = 1,5 m de raio). A régua velha da Área ficou nos dados sem Efeito que a declare. O Terremoto também está na Explosão no livro (T58), mas o dado que o Grid lê dele segue com a escala própria até o Grid ser refeito (N42); o Inverno e o Semear o Ermo seguem cobrindo a arena inteira no Grid de hoje, e o livro manda (N52).",
         "notaAlcance": "O toque é o grau 0 e é grátis: nenhum efeito paga para acontecer na própria mão. Quem CRIA algo para ser arremessado (uma bola de neve) não paga Alcance: o objeto voa até acertar, e se o alvo estiver longe pode precisar de Duração. Já o projétil que sai da mão e voa sozinho paga Alcance, e a jogada é Percepção + Acerto Arcano.",
         "volume": [
           "0,02x0,02x0,02",
@@ -1425,7 +1419,7 @@
           "5 m",
           "6 m"
         ],
-        "notaVolumeImproviso": "O Volume tem DUAS RÉGUAS, como a Duração tem breve e longa, e o efeito usa uma ou a outra, nunca as duas. A régua da MANIFESTAÇÃO vale para o improviso: ela compra o lado da base de n × n da geometria em fatias, e mede elemento que sai do feiticeiro, ocupa o espaço e some (a labareda, o jorro, a lufada). A régua da MATÉRIA vale para o Efeito Especial: ela compra um lado de 2 cm a 2 m, mede elemento que passa a existir e fica (a lança de gelo que se pega, o bloco de pedra, o painel do Muro), e está calibrada como massa, com 169 kg de pedra no grau 3 e 10,8 t no grau 6. A distância entre as duas não é erro de calibragem, é a distância entre as duas coisas: fabricar um litro de gelo que dura e se carrega é caro, soprar 289 litros de chama que vivem um Tick e apagam é barato. O fator de estado também tem duas versões, uma para cada régua, e elas não dão o mesmo número. Na matéria ele multiplica o volume (a tabela de estados, abaixo); no improviso ele multiplica o lado da base (Terra metade do lado, Vento e névoa o dobro, o resto igual), e por isso a Terra improvisada fica com um oitavo do volume, e não com a metade, e o Fogo improvisado não dobra. Pedra não vira tapete, névoa vira.",
+        "notaVolumeImproviso": "O Volume tem DUAS RÉGUAS, como a Duração tem breve e longa, e o efeito usa uma ou a outra, nunca as duas. A régua da MANIFESTAÇÃO vale para o improviso: ela compra o lado da base de n × n da geometria em fatias, e mede elemento que sai do feiticeiro, ocupa o espaço e some (a labareda, o jorro, a lufada). A régua da MATÉRIA vale para o Efeito Especial: ela compra um lado de 2 cm a 2 m, mede elemento que passa a existir e fica (a lança de gelo que se pega, o bloco de pedra, o painel do Muro), e está calibrada como massa, com 169 kg de pedra no grau 3 e 10,8 t no grau 6. A distância entre as duas não é erro de calibragem, é a distância entre as duas coisas: fabricar um litro de gelo que dura e se carrega é caro, soprar uma nuvem de chama de um grau mais alto, que vive um Tick e apaga, é barato. O fator de estado também tem duas versões, uma para cada régua, e elas não dão o mesmo número. Na matéria ele multiplica o volume (a tabela de estados, abaixo); no improviso ele multiplica o lado da base (Terra metade do lado, Vento e névoa o dobro, o resto igual), e por isso a Terra improvisada fica com um oitavo do volume, e não com a metade, e o Fogo improvisado não dobra. Pedra não vira tapete, névoa vira.",
         "volumeAncora": [
           "8 cm³, um caroço",
           "1 litro",
@@ -1436,9 +1430,9 @@
           "8 m³"
         ],
         "notaVolume": "Esta é a régua da MATÉRIA, e ela vale só para o Efeito Especial que cria elemento que fica e se pega. O Volume compra um LADO e o que se ganha é o cubo daquele lado, mas ele perdeu o direito de virar forma: a forma agora é o molde. Lido como massa ele está calibrado, e o que parecia pequeno era pergunta de chão feita a uma régua de massa: em pedra, o grau 3 são 169 kg, o grau 4 são 1,4 t e o grau 6 são 10,8 t; em gelo, com 10 cm de espessura e 2 m de altura, o grau 4 dá cinco metros de muro.",
-        "notaAreaOuVolume": "Área e Volume são as DUAS RÉGUAS do mesmo parâmetro, como Duração breve e Duração longa: o efeito usa uma ou a outra, nunca as duas, e custam o mesmo em pontos. Não é escolha de otimização do jogador, é o que o efeito faz que decide. VOLUME mede só a MATÉRIA que o Efeito cria e que FICA e se pega: a pedra levantada, a água parada, a Neblina. O chão, a região onde o Efeito pega quem está dentro, é MOLDE (Explosão, Leque, Linha, Muralha, Aura), no mesmo grau do Efeito: as Lascas e o Sopro do Norte são Leque, o Clarão Cegante é Aura, a Onda, a Tromba, o Maremoto, o Sarçal e a Aurora são Explosão, o Escudo de Força é Muralha. Teste de mesa: o Efeito deixa matéria que se segura, ou varre e muda a regra de um lugar? Se a pergunta que ele responde é 'quanta matéria ficou ali?', é Volume. Se é 'quem está dentro?', é molde. ESCOPO: este corte é dos EFEITOS ESPECIAIS. O improviso não escolhe entre Área e Volume, porque ele tem uma geometria só, que é a manifestação em fatias: lá o Volume compra o lado da base, e qualquer outra manifestação de volume é Efeito Especial.",
+        "notaAreaOuVolume": "A matéria e o chão são coisas diferentes: o efeito que deixa matéria usa o Volume, e o que pega quem está dentro usa um molde, nunca os dois no mesmo efeito (a Área saiu da tabela, T127). Não é escolha de otimização do jogador, é o que o efeito faz que decide. VOLUME mede só a MATÉRIA que o Efeito cria e que FICA e se pega: a pedra levantada, a água parada, a Neblina. O chão, a região onde o Efeito pega quem está dentro, é MOLDE (Explosão, Leque, Linha, Muralha e a Aura; a Cadeia é molde de alvos, não de chão), no mesmo grau do Efeito: as Lascas e o Sopro do Norte são Leque, o Clarão Cegante é Aura, a Onda, a Tromba, o Maremoto, o Sarçal e a Aurora são Explosão, o Escudo de Força é Muralha. Teste de mesa: o Efeito deixa matéria que se segura, ou varre e muda a regra de um lugar? Se a pergunta que ele responde é 'quanta matéria ficou ali?', é Volume. Se é 'quem está dentro?', é molde. ESCOPO: este corte é dos EFEITOS ESPECIAIS. O improviso não escolhe entre Área e Volume, porque ele tem uma geometria só, que é a manifestação em fatias: lá o Volume compra o lado da base, e qualquer outra manifestação de volume é Efeito Especial.",
         "volumePorEstado": {
-          "nota": "O Volume mede corpo, e um metro cúbico de pedra, de água, de chama e de névoa são quantidades de esforço muito diferentes. O multiplicador vale só para o VOLUME DA MATÉRIA, o dos Efeitos: a Área é jurisdição e não depende do material, e o improviso tem o fator de estado dele, que incide no LADO DA BASE (Terra metade do lado, Vento e névoa o dobro, o resto igual). As duas exceções do dano são as mesmas, em direções opostas: a Terra dobra o dado e divide o volume, o Vento não tem dano no improviso e multiplica o volume por oito.",
+          "nota": "O Volume mede corpo, e um metro cúbico de pedra, de água, de chama e de névoa são quantidades de esforço muito diferentes. O multiplicador vale só para o VOLUME DA MATÉRIA, o dos Efeitos: o molde (o chão do Efeito) é jurisdição e não depende do material, e o improviso tem o fator de estado dele, que incide no LADO DA BASE (Terra metade do lado, Vento e névoa o dobro, o resto igual). As duas exceções do dano são as mesmas, em direções opostas: a Terra dobra o dado e divide o volume, o Vento não tem dano no improviso e multiplica o volume por oito.",
           "tabela": [
             {
               "estado": "Sólido",
@@ -1518,8 +1512,8 @@
           "acao": "gasta a ação do lance",
           "posicao": "o conjurador não sai do lugar",
           "defesa": "defender-se é permitido, porque proibir defesa faria de sustentar um suicídio",
-          "aoSofrerDano": "teste de Compostura + Concentração contra Dificuldade 10 para segurar (a Força de Vontade entra só como +1d6 antes da jogada, 1 ponto por ação); falhando, o efeito cai",
-          "aRevisar": "a dificuldade do teste (fixa ou crescendo com o tamanho do golpe), e a Habilidade definitiva da concentração, a rever junto com o papel da Tradição (T31)"
+          "aoSofrerDano": "vale a regra geral do golpe no Preparo, em Combate (Três fases): dano até o limiar não pede teste, e acima dele o teste do par (o maior entre Vigor, Compostura e Raciocínio mais o maior entre Resistência e Concentração) contra Dificuldade igual ao dano sofrido, com a Força de Vontade como +1d6 antes da jogada; falhando, o efeito cai e nada volta",
+          "aRevisar": "a Habilidade definitiva da concentração, a rever junto com o papel da Tradição (T31, ADIADO)"
         },
         "consequencias": [
           "O improviso não tem bola de fogo: pôr uma explosão num ponto escolhido só sai com Efeito Especial comprado.",
@@ -1856,9 +1850,9 @@
       "cuboide": "O cuboide não é proibido: ele ganha nome. O cuboide comprido é a Muralha, e a Muralha tem régua calibrada para ser comprida; o cuboide maciço é matéria, e matéria é Volume em m³. O abuso morre por construção e não por proibição, porque não sobra medida livre para trocar: quem escolhe as dimensões é o molde.",
       "volume": "A régua do Volume fica exatamente como está (8 cm³ a 8 m³) para os Efeitos que criam matéria: lida como matéria ela está calibrada, e o grau 3 são 169 kg de pedra, o grau 4 são 1,4 t e o grau 6 são 10,8 t. O que ela ganhou foi MOLDE: a quantidade comprada é a mesma, e o molde diz em que forma ela aparece. Pedra não vira tapete e névoa vira, e isso continua sendo o fator de estado, não uma medida livre.",
       "hexagonosNota": "Os hexágonos são coluna de leitura, não unidade: a régua é em metros, e o molde ancora onde o efeito nasce.",
-      "aRevisar": "A escola está fechada; as réguas acima são provisórias.",
+      "aRevisar": "A escolha dos moldes está fechada; as réguas acima são provisórias.",
       "porForma": {
-        "nota": "A forma que o Efeito declara já diz o molde dele. A `zona`, que era a genérica que engordou, usa a Explosão no mesmo grau do Efeito, e a Fenda também, com a Linha como opção escrita no verbete (T58, 02/12/2026). O Terremoto também está na Explosão no livro (T58); o Grid segue com a escala própria dele (N42).",
+        "nota": "Dia, Noite, Devorar a Luz e A Mata Levanta declaram aura, mas passaram à Explosão, nascida onde quem conjura está e parada ali (T126, 04/12/2026); o Grid de hoje os desenha como aura (N52). A forma que o Efeito declara já diz o molde dos demais. A `zona`, que era a genérica que engordou, usa a Explosão no mesmo grau do Efeito, e a Fenda também, com a Linha como opção escrita no verbete (T58, 02/12/2026). O Terremoto também está na Explosão no livro (T58); o Grid segue com a escala própria dele (N42).",
         "zona": "explosao",
         "cone": "leque",
         "linha": "linha",
@@ -2112,11 +2106,10 @@
           },
           "direcoes": "As três direções valem, e todas cobram. Sair pelos lados, jogar-se ao chão (quando a faixa do elemento não encosta no piso) ou saltar por cima (quando ela é rasteira) são a mesma conta: o que importa é quantos metros faltam para o corpo ficar fora, e cada metro é um Tick. É aqui que as duas alturas da manifestação deixam de ser enfeite: faixa que sobe do chão obriga a sair pelos lados ou a saltar, faixa com o pé a um metro do chão se resolve caindo, e cair é barato. Onde o feiticeiro pousa a base decide qual saída ele deixa aberta."
         },
-        "contraOPasso": "Um molde só prende, sem jogada, quem não tenta sair; quem o atravessa num Tick gasta o Tick e rola, mesmo estando livre. O Deslocamento de Batalha humano vai de 2 a 5 m por Tick (fórmula: 2 + (Des + Atl) ÷ 4), e a escada do lado da base (0,5 · 1 · 2 · 3 · 4 · 5 · 6 m) ainda a atravessa, só que mais acima: os três primeiros graus ficaram MENORES QUE O PASSO DE TODO MUNDO e só pegam quem está preso, surpreso ou sem vez; o grau 4 pega o camponês e o aventureiro; o 5 empata com o herói; e só o 6 passa dele. O piso de 2 m do passo é o preço disso, e foi escolhido de olhos abertos."
+        "contraOPasso": "Um molde só prende, sem jogada, quem não tenta sair; quem o atravessa num Tick gasta o Tick e rola, mesmo estando livre. O Deslocamento de Batalha humano vai de 2 a 5 m por Tick (fórmula: 2 + (Des + Atl) ÷ 4), e a escada do lado da base (0,5 · 1 · 2 · 3 · 4 · 5 · 6 m) ainda a atravessa, só que mais acima: os três primeiros graus ficaram MENORES QUE O PASSO DE TODO MUNDO e só pegam quem está preso, surpreso ou sem vez; o grau 4 pega o camponês e o aventureiro (no empate de 4 m com 4 m, quem resiste perde o empate); o 5 empata com o herói; e só o 6 passa dele. O piso de 2 m do passo é o preço disso, e foi escolhido de olhos abertos."
       },
       "aRevisar": [
         "A calibragem de 5 + 5 × metros no desvio precisa de mesa: a forma está decidida e os números são provisórios. Os dois botões são o 5 (que move todo mundo) e o 5 por metro (que move só quem está fundo).",
-        "Se o teste de concentração (O que o improviso pode combinar) vale também para o PREPARO, e se o Mana volta quando o feitiço cai.",
         "Os números de ficar parado (o teste de Bravura ou Temperança) ainda não passaram por mesa.",
         "Proezas de Destreza são o lugar da exceção, e não como \"rolar para desviar\": como SAIR MAIS BARATO, com menos Ticks por metro, um Deslocamento de Batalha maior contra área ou o direito comprado de se mover fora da vez sem teste."
       ]

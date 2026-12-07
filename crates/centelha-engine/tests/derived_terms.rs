@@ -373,10 +373,10 @@ fn the_results_are_the_numbers_of_the_sheet_bit_for_bit() {
         .iter()
         .map(|c| (c["id"].as_str().unwrap().to_owned(), c["sheet"].clone()))
         .collect();
-    // e as fichas da referência da ficha interativa (as 293, depois do `normalize`)
+    // e as fichas da referência da ficha interativa (as 294, depois do `normalize`)
     let editor = read_reference("sheet-editor.json");
     let inputs = editor["inputs"].as_object().unwrap();
-    assert_eq!(inputs.len(), 293);
+    assert_eq!(inputs.len(), 294);
     sheets.extend(
         inputs
             .iter()

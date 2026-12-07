@@ -1,13 +1,13 @@
 {
  "source": {
-  "commit": "30d3527299fc3aab1fbe471ebf7f8194628aa2f0",
-  "commitDate": "2026-12-03T17:01:21-03:00",
-  "contentCommit": "30d3527299fc3aab1fbe471ebf7f8194628aa2f0",
+  "commit": "0f0c6e3e720d465e7f32c3bda9a115cc97d5feae",
+  "commitDate": "2026-12-07T02:15:25-03:00",
+  "contentCommit": "0f0c6e3e720d465e7f32c3bda9a115cc97d5feae",
   "forced": false,
   "generator": "tools/parity/gen-references.mjs"
  },
  "note": "criatura() do motor para cada content/data/bestiario/<id>.json; forms: criatura(comForma(principal, forma))",
- "count": 326,
+ "count": 333,
  "creatures": {
   "aasimar": {
    "derived": {
@@ -3143,7 +3143,7 @@
     "segundoTamanho": null,
     "esquiva": 24,
     "bloqueio": 24,
-    "defesaMental": 35,
+    "defesaMental": 34,
     "defesaSocial": 22,
     "iniciativa": 8,
     "energia": 28,
@@ -4226,6 +4226,68 @@
     ]
    }
   },
+  "elemental-da-agua-grande": {
+   "derived": {
+    "pv": 58,
+    "pesoErguido": 574.9,
+    "faixa": 4,
+    "tamanho": "grande",
+    "segundoTamanho": null,
+    "esquiva": 6,
+    "bloqueio": 6,
+    "defesaMental": 16,
+    "defesaSocial": 8,
+    "iniciativa": 3,
+    "energia": 15,
+    "mana": null,
+    "absorcao": {
+     "impacto": 10,
+     "corte": 3,
+     "perfuracao": 3
+    },
+    "ataques": [
+     {
+      "nome": "Pancada de água",
+      "acerto": 0,
+      "habilidade": "briga",
+      "velocidade": 7,
+      "danoMedio": 17,
+      "jogada": 18
+     }
+    ]
+   }
+  },
+  "elemental-da-agua-medio": {
+   "derived": {
+    "pv": 40,
+    "pesoErguido": 212.59,
+    "faixa": 3,
+    "tamanho": "medio",
+    "segundoTamanho": "grande",
+    "esquiva": 6,
+    "bloqueio": 6,
+    "defesaMental": 15,
+    "defesaSocial": 8,
+    "iniciativa": 3,
+    "energia": 12,
+    "mana": null,
+    "absorcao": {
+     "impacto": 7,
+     "corte": 2,
+     "perfuracao": 2
+    },
+    "ataques": [
+     {
+      "nome": "Pancada de água",
+      "acerto": 0,
+      "habilidade": "briga",
+      "velocidade": 6,
+      "danoMedio": 9.5,
+      "jogada": 12
+     }
+    ]
+   }
+  },
   "elemental-da-agua-pequeno": {
    "derived": {
     "pv": 26,
@@ -4288,6 +4350,37 @@
     ]
    }
   },
+  "elemental-da-terra-medio": {
+   "derived": {
+    "pv": 58,
+    "pesoErguido": 1034.32,
+    "faixa": 4,
+    "tamanho": "medio",
+    "segundoTamanho": null,
+    "esquiva": 4,
+    "bloqueio": 12,
+    "defesaMental": 15,
+    "defesaSocial": 8,
+    "iniciativa": 3,
+    "energia": 13,
+    "mana": null,
+    "absorcao": {
+     "impacto": 14,
+     "corte": 11,
+     "perfuracao": 11
+    },
+    "ataques": [
+     {
+      "nome": "Pancada de pedra",
+      "acerto": 0,
+      "habilidade": "briga",
+      "velocidade": 6,
+      "danoMedio": 13.5,
+      "jogada": 16
+     }
+    ]
+   }
+  },
   "elemental-da-terra-pequeno": {
    "derived": {
     "pv": 34,
@@ -4319,6 +4412,68 @@
     ]
    }
   },
+  "elemental-do-ar-grande": {
+   "derived": {
+    "pv": 58,
+    "pesoErguido": 472.24,
+    "faixa": 4,
+    "tamanho": "grande",
+    "segundoTamanho": null,
+    "esquiva": 16,
+    "bloqueio": 12,
+    "defesaMental": 16,
+    "defesaSocial": 8,
+    "iniciativa": 3,
+    "energia": 15,
+    "mana": null,
+    "absorcao": {
+     "impacto": 10,
+     "corte": 3,
+     "perfuracao": 3
+    },
+    "ataques": [
+     {
+      "nome": "Pancada de vento",
+      "acerto": 0,
+      "habilidade": "briga",
+      "velocidade": 7,
+      "danoMedio": 17,
+      "jogada": 18
+     }
+    ]
+   }
+  },
+  "elemental-do-ar-medio": {
+   "derived": {
+    "pv": 40,
+    "pesoErguido": 175.56,
+    "faixa": 3,
+    "tamanho": "medio",
+    "segundoTamanho": "grande",
+    "esquiva": 16,
+    "bloqueio": 12,
+    "defesaMental": 15,
+    "defesaSocial": 8,
+    "iniciativa": 3,
+    "energia": 12,
+    "mana": null,
+    "absorcao": {
+     "impacto": 7,
+     "corte": 2,
+     "perfuracao": 2
+    },
+    "ataques": [
+     {
+      "nome": "Pancada de vento",
+      "acerto": 0,
+      "habilidade": "briga",
+      "velocidade": 6,
+      "danoMedio": 9.5,
+      "jogada": 14
+     }
+    ]
+   }
+  },
   "elemental-do-ar-pequeno": {
    "derived": {
     "pv": 26,
@@ -4346,6 +4501,68 @@
       "velocidade": 5,
       "danoMedio": 5.5,
       "jogada": 11
+     }
+    ]
+   }
+  },
+  "elemental-do-fogo-grande": {
+   "derived": {
+    "pv": 54,
+    "pesoErguido": null,
+    "faixa": 4,
+    "tamanho": "grande",
+    "segundoTamanho": null,
+    "esquiva": 16,
+    "bloqueio": 12,
+    "defesaMental": 16,
+    "defesaSocial": 8,
+    "iniciativa": 3,
+    "energia": 15,
+    "mana": null,
+    "absorcao": {
+     "impacto": 9,
+     "corte": 3,
+     "perfuracao": 3
+    },
+    "ataques": [
+     {
+      "nome": "Pancada flamejante",
+      "acerto": 0,
+      "habilidade": "briga",
+      "velocidade": 7,
+      "danoMedio": 14,
+      "jogada": 17
+     }
+    ]
+   }
+  },
+  "elemental-do-fogo-medio": {
+   "derived": {
+    "pv": 43,
+    "pesoErguido": null,
+    "faixa": 3,
+    "tamanho": "medio",
+    "segundoTamanho": null,
+    "esquiva": 12,
+    "bloqueio": 8,
+    "defesaMental": 15,
+    "defesaSocial": 8,
+    "iniciativa": 3,
+    "energia": 12,
+    "mana": null,
+    "absorcao": {
+     "impacto": 8,
+     "corte": 2,
+     "perfuracao": 2
+    },
+    "ataques": [
+     {
+      "nome": "Pancada flamejante",
+      "acerto": 0,
+      "habilidade": "briga",
+      "velocidade": 6,
+      "danoMedio": 7.5,
+      "jogada": 12
      }
     ]
    }
@@ -5192,7 +5409,7 @@
     "segundoTamanho": "enorme",
     "esquiva": 24,
     "bloqueio": 16,
-    "defesaMental": 37,
+    "defesaMental": 36,
     "defesaSocial": 14,
     "iniciativa": 10,
     "energia": 29,
@@ -5543,7 +5760,7 @@
     "segundoTamanho": null,
     "esquiva": 20,
     "bloqueio": 24,
-    "defesaMental": 36,
+    "defesaMental": 35,
     "defesaSocial": 26,
     "iniciativa": 10,
     "energia": 26,
@@ -5573,7 +5790,7 @@
      "segundoTamanho": null,
      "esquiva": 20,
      "bloqueio": 24,
-     "defesaMental": 36,
+     "defesaMental": 35,
      "defesaSocial": 26,
      "iniciativa": 10,
      "energia": 26,
@@ -7724,7 +7941,7 @@
     "segundoTamanho": null,
     "esquiva": 22,
     "bloqueio": 14,
-    "defesaMental": 33,
+    "defesaMental": 32,
     "defesaSocial": 14,
     "iniciativa": 6,
     "energia": 29,
@@ -7771,7 +7988,7 @@
     "segundoTamanho": null,
     "esquiva": 24,
     "bloqueio": 16,
-    "defesaMental": 36,
+    "defesaMental": 34,
     "defesaSocial": 16,
     "iniciativa": 9,
     "energia": 31,
@@ -9823,7 +10040,7 @@
     "segundoTamanho": "enorme",
     "esquiva": 14,
     "bloqueio": 22,
-    "defesaMental": 41,
+    "defesaMental": 40,
     "defesaSocial": 32,
     "iniciativa": 12,
     "energia": 31,
@@ -11674,7 +11891,7 @@
     "segundoTamanho": null,
     "esquiva": 14,
     "bloqueio": 14,
-    "defesaMental": 29,
+    "defesaMental": 28,
     "defesaSocial": 14,
     "iniciativa": 8,
     "energia": 21,

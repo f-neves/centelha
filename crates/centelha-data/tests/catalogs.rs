@@ -25,7 +25,7 @@ fn reads_the_four_catalogs() {
     let effects = load_effects(&c).unwrap();
     assert_eq!(
         (techniques.len(), paths.len(), arts.len(), effects.len()),
-        (462, 50, 24, 140)
+        (480, 51, 24, 140)
     );
 
     // cada Técnica aponta para um Caminho que existe, e cada pré-requisito

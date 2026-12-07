@@ -14,7 +14,11 @@
       "tipo": null,
       "atributo": null,
       "duracao": null,
-      "penalidadeMinima": { "efeito": "desgaste", "valor": 1 }
+      "penalidadeMinima": { "efeito": "desgaste", "valor": 1 },
+      "base": "grão ou fruta, destilado",
+      "ondeSeAcha": "em toda terra; cada lugar tem a sua",
+      "custoNaOrigem": { "pc": 7 },
+      "dificuldadeObter": { "perto": "sem jogada", "longe": "sem jogada" }
     },
     {
       "id": "cicuta",
@@ -27,7 +31,11 @@
       "tipo": "atributo",
       "atributo": "vigor",
       "duracao": null,
-      "penalidadeMinima": { "efeito": "desgaste", "valor": 1 }
+      "penalidadeMinima": { "efeito": "desgaste", "valor": 1 },
+      "base": "planta",
+      "ondeSeAcha": "beira de estrada, pasto úmido, margem de rio",
+      "custoNaOrigem": { "pc": 15 },
+      "dificuldadeObter": { "perto": 5, "longe": 10 }
     },
     {
       "id": "peconha-de-vibora",
@@ -40,7 +48,11 @@
       "tipo": "pv",
       "atributo": null,
       "duracao": null,
-      "penalidadeMinima": { "efeito": "desgaste", "valor": 1 }
+      "penalidadeMinima": { "efeito": "desgaste", "valor": 1 },
+      "base": "bicho comum (jararaca)",
+      "ondeSeAcha": "zona rural e periferia de cidade",
+      "custoNaOrigem": { "pc": 30 },
+      "dificuldadeObter": { "perto": 10, "longe": 15 }
     },
     {
       "id": "curare",
@@ -53,7 +65,11 @@
       "tipo": "atributo",
       "atributo": "destreza",
       "duracao": "1 cena",
-      "penalidadeMinima": { "efeito": "desgaste", "valor": 1 }
+      "penalidadeMinima": { "efeito": "desgaste", "valor": 1 },
+      "base": "planta (cipó, cozido)",
+      "ondeSeAcha": "mata quente e fechada",
+      "custoNaOrigem": { "pc": 30 },
+      "dificuldadeObter": { "perto": 10, "longe": 20 }
     },
     {
       "id": "peconha-de-aranha-gigante",
@@ -66,7 +82,11 @@
       "tipo": "atributo",
       "atributo": "destreza",
       "duracao": null,
-      "penalidadeMinima": { "efeito": "desgaste", "valor": 1 }
+      "penalidadeMinima": { "efeito": "desgaste", "valor": 1 },
+      "base": "criatura (aranha-gigante)",
+      "ondeSeAcha": "chão alagado da mata",
+      "custoNaOrigem": { "pc": 170 },
+      "dificuldadeObter": { "perto": 15, "longe": 20 }
     },
     {
       "id": "halito-de-basilisco",
@@ -79,7 +99,11 @@
       "tipo": "pv",
       "atributo": null,
       "duracao": null,
-      "penalidadeMinima": { "efeito": "desgaste", "valor": 1 }
+      "penalidadeMinima": { "efeito": "desgaste", "valor": 1 },
+      "base": "criatura (basilisco)",
+      "ondeSeAcha": "ruínas, cavernas e minas",
+      "custoNaOrigem": { "pc": 4300 },
+      "dificuldadeObter": { "perto": 20, "longe": 25 }
     }
   ]
 }

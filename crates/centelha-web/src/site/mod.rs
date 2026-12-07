@@ -448,6 +448,23 @@ impl Site {
                 move || view! { <bestiary::BestiaryPage data=data.clone()/> }.into_any(),
             ),
         });
+        // O guia do bestiário, "Como ler as fichas" (`bestiario/guia.astro`): o
+        // texto que saiu do topo do bestiário na fonte nova (tarefa 055).
+        let (base, top) = (self.base.clone(), self.bestiary.top.clone());
+        pages.push(Page {
+            path: "bestiario/guia/index.html".to_string(),
+            html: self.document(
+                PageInfo {
+                    path: "bestiario/guia".to_string(),
+                    title: "Como ler as fichas do Bestiário".to_string(),
+                    wide: false,
+                    toc: Vec::new(),
+                    refs: true,
+                },
+                Some("O que as fichas do Bestiário mostram e como lê-las: ataque e dano prontos, poderes, dano e sopro, valores médios, fraqueza e resistência, regra de Horda."),
+                move || bestiary::top::guide_view(&base, top.weak, top.total),
+            ),
+        });
         // As Proezas: o índice e uma página por Proeza.
         let (base, paths) = (self.base.clone(), self.paths.clone());
         pages.push(Page {
@@ -460,7 +477,7 @@ impl Site {
                     toc: Vec::new(),
                     refs: true,
                 },
-                Some("As 50 Proezas e suas Técnicas, do mundano ao divino."),
+                Some("As Proezas e suas Técnicas, do mundano ao divino."),
                 move || {
                     view! { <paths_pages::PathsIndexPage base=base.clone() paths=paths.clone()/> }
                         .into_any()

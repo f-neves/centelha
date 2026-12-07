@@ -36,7 +36,7 @@ use centelha_engine::bestiary_card::{
 use centelha_engine::bestiary_page::{
     CardRow, climate_label, filter_options, sort_ranks, terrain_label,
 };
-use centelha_engine::card_text;
+use centelha_engine::card_text::{self, ClassMark};
 use centelha_engine::creature::Tables;
 use centelha_engine::js;
 use leptos::prelude::*;
@@ -171,9 +171,9 @@ pub struct CardRest {
     pub attacks: Vec<Attack>,
     /// O nome, o uso (e contra o quê se resiste) e a descrição.
     pub natural_powers: Vec<(String, String, Option<String>)>,
-    /// O nome e o texto de cada linha.
-    pub how_it_fights: Vec<(String, String)>,
-    pub senses: Vec<(String, String)>,
+    /// O nome, o texto e a marca de classe de cada linha (o Como luta não tem classe).
+    pub how_it_fights: Vec<(String, String, ClassMark)>,
+    pub senses: Vec<(String, String, ClassMark)>,
 }
 
 /// A página: os cards na ordem de escrita (nome de A a Z).
@@ -597,13 +597,16 @@ fn rest(card: &Value, tables: &CardTables) -> CardRest {
         natural_powers,
         how_it_fights: objects(card, "comoLuta")
             .iter()
-            .map(|x| (text(x.get("nome")), text(x.get("texto"))))
+            .map(|x| (text(x.get("nome")), text(x.get("texto")), ClassMark::None))
             .collect(),
         senses: objects(card, "sentidos")
             .iter()
             .map(|x| {
-                let class = card_text::sense_class_text(x.get("classe"));
-                (text(x.get("nome")), text(x.get("descricao")) + &class)
+                (
+                    text(x.get("nome")),
+                    text(x.get("descricao")),
+                    card_text::sense_class(x.get("classe")),
+                )
             })
             .collect(),
     }
@@ -889,11 +892,13 @@ fn combat_view(rest: CardRest) -> impl IntoView {
             .collect_view();
         view! { <ul class="besta-poderes">{items}</ul> }
     });
-    let list = |title: &'static str, items: Vec<(String, String)>| {
+    let list = |title: &'static str, items: Vec<(String, String, ClassMark)>| {
         (!items.is_empty()).then(|| {
             let items = items
                 .into_iter()
-                .map(|(name, body)| view! { <li><b>{name} ":"</b> " " {body}</li> })
+                .map(|(name, body, mark)| {
+                    view! { <li><b>{name} ":"</b> " " {body} {foot::class_view(mark)}</li> }
+                })
                 .collect_view();
             view! { <h4>{title}</h4><ul>{items}</ul> }
         })
@@ -1050,7 +1055,7 @@ pub fn BestiaryPage(data: Bestiary) -> impl IntoView {
         .collect_view();
     view! {
         <h1>"Bestiário & NPCs"</h1>
-        {top::intro_view(&data.base, data.top.weak, data.top.total)}
+        {top::guide_link_view(&data.base)}
         {top::filters_view(data.top.options.clone())}
         <div class="besta-list" data-abertas=OPEN_CARDS>
             {open}

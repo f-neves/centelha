@@ -112,7 +112,7 @@
       "duracao": "permanente",
       "alcance": "o corpo da vítima",
       "area": "um corpo",
-      "efeito": "a vítima se ergue como wight na cena seguinte, sob o comando dele, até ele ser destruído; então fica livre",
+      "efeito": "a vítima se ergue como wight na cena seguinte, sob o comando dele, até ele ser destruído; então fica livre. O criador comanda no máximo 2 crias, tantas quanto a Centelha dele; passado o teto, a vítima não se ergue.",
       "dano": "nenhum",
       "resistencia": "nenhum",
       "limiteDeUso": "um por vítima. Sem custo"

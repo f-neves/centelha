@@ -18,7 +18,7 @@
     {
       "id": "imobilizado", "nome": "Imobilizado", "icone": "⛓", "grupo": "posicao", "cor": "perigo",
       "defesa": -4, "zeraDefesa": true,
-      "nota": "Imobilizar, amarrado, preso em gelo: não age, nem com Firula; Esquiva e Bloqueio 0 (livro, Combate Físico; não a Defesa de agarrão). O Grid e a aba Combate ainda aplicam −4, até lerem a marca de Defesa zerada.",
+      "nota": "Chave de Braço, amarrado, preso em gelo: não age, nem com Firula; Esquiva e Bloqueio 0 (livro, Combate Físico; não a Defesa de agarrão). O Grid e a aba Combate ainda aplicam −4, até lerem a marca de Defesa zerada.",
       "fonte": "combateTatico · surpreso, cego ou imobilizado"
     },
     {
@@ -221,7 +221,7 @@
     {
       "id": "em-panico", "nome": "Em pânico", "icone": "😱", "grupo": "mente", "cor": "perigo",
       "acao": -4,
-      "nota": "Lembrete de mesa, sem regra no livro. Foge pelo caminho mais curto. Só age para se afastar."
+      "nota": "−4 em todas as jogadas (não nas Defesas), e só age para fugir (T116, D-481, em Condições). O campo `acao` não mudou: o painel e o Grid conferem com o livro quando forem refeitos (N51)."
     },
     {
       "id": "dominado", "nome": "Dominado", "icone": "🕸", "grupo": "mente", "cor": "arcano",
@@ -244,7 +244,7 @@
     {
       "id": "concentrando", "nome": "Concentrando", "icone": "◈", "grupo": "arcano", "cor": "arcano",
       "dados": -1,
-      "nota": "Feitiço guardado: Raciocínio conta um nível abaixo e −1d6 em rolagens que o usem. Efeito sustentado: gasta a ação de cada janela de 6 Ticks, não sai do lugar, e ao sofrer dano testa Compostura + Concentração contra 10.",
+      "nota": "Feitiço guardado: Raciocínio conta um nível abaixo e −1d6 em rolagens que o usem. Efeito sustentado: gasta a ação de cada janela de 6 Ticks, não sai do lugar, e ao sofrer dano vale a regra do golpe no Preparo (Combate, Três fases): até o limiar, sem teste; acima, o teste do par contra Dificuldade igual ao dano, e falhando o efeito cai e nada volta.",
       "fonte": "artes · guardar um feitiço"
     },
 

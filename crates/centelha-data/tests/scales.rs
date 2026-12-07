@@ -24,7 +24,22 @@ fn reads_the_spark_and_willpower_scales() {
         (spark[0].label.as_str(), spark[6].label.as_str()),
         ("Mortal", "Semideus")
     );
-    assert!(!spark[6].provisional && spark[7].provisional);
+    // os degraus 7 a 12 deixaram de ser provisórios (T122, D-486: os rótulos são do autor)
+    assert!(spark.iter().all(|s| !s.provisional));
+    assert_eq!(
+        spark[7..]
+            .iter()
+            .map(|s| s.label.as_str())
+            .collect::<Vec<_>>(),
+        [
+            "Ascendido",
+            "Patrono",
+            "Potestade",
+            "Titã",
+            "Divindade",
+            "Primordial"
+        ]
+    );
     assert!(spark.iter().all(|s| !s.text.is_empty()));
 
     let will = &rules.willpower_scale;

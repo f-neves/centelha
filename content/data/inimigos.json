@@ -6157,7 +6157,7 @@
     ],
     "pv": 70,
     "defesa": 24,
-    "defesaMental": 35,
+    "defesaMental": 34,
     "defesaSocial": 22,
     "vontade": 11,
     "soak": {
@@ -6234,7 +6234,7 @@
       "bloqueio": 2,
       "esquiva": 2,
       "atletismo": 3,
-      "integridade": 7,
+      "integridade": 6,
       "resistencia": 4,
       "sociabilidade": 2,
       "ocultismo": 3,
@@ -8499,6 +8499,138 @@
     }
   },
   {
+    "id": "elemental-da-agua-grande",
+    "nome": "Elemental da Água (Grande)",
+    "tipo": "elite",
+    "categoria": "elemental",
+    "ameaca": 4,
+    "centelha": 3,
+    "conceito": "",
+    "descricao": "Fragmento de um plano de água: rápido no mar e lento em terra, suga quem chega perto num vórtice, encharca o que toca e apaga o fogo.",
+    "tags": [
+      "elemental"
+    ],
+    "pv": 58,
+    "defesa": 6,
+    "defesaMental": 16,
+    "defesaSocial": 8,
+    "vontade": 8,
+    "soak": {
+      "impacto": 10,
+      "corte": 3,
+      "perfuracao": 3
+    },
+    "resistPerf": 0,
+    "iniciativa": "1d6 + 3",
+    "atributos": {
+      "forca": 7,
+      "destreza": 3,
+      "vigor": 7,
+      "percepcao": 2,
+      "inteligencia": 1,
+      "raciocinio": 2,
+      "influencia": 2,
+      "perspicacia": 2,
+      "compostura": 2
+    },
+    "ataques": [
+      {
+        "nome": "Pancada de água",
+        "atrib": "forca",
+        "pericia": "briga",
+        "dado": 2,
+        "tipo": "impacto",
+        "classe": "pesada",
+        "ticks": 7,
+        "acerto": 0,
+        "pool": "6d6 +6",
+        "dano": "2d6 +10 (I)",
+        "perfArma": null,
+        "forcaInvestida": 7
+      }
+    ],
+    "tecnicas": [],
+    "artes": [],
+    "pericias": {
+      "prontidao": 1,
+      "furtividade": 0,
+      "briga": 5,
+      "bloqueio": 0,
+      "esquiva": 0,
+      "integridade": 2,
+      "sobrevivencia": 1,
+      "resistencia": 0,
+      "natacao": 3,
+      "musculatura": 1
+    }
+  },
+  {
+    "id": "elemental-da-agua-medio",
+    "nome": "Elemental da Água (Médio)",
+    "tipo": "soldado",
+    "categoria": "elemental",
+    "ameaca": 3,
+    "centelha": 2,
+    "conceito": "",
+    "descricao": "Fragmento de um plano de água: rápido no mar e lento em terra, suga quem chega perto num vórtice, encharca o que toca e apaga o fogo.",
+    "tags": [
+      "elemental"
+    ],
+    "pv": 40,
+    "defesa": 6,
+    "defesaMental": 15,
+    "defesaSocial": 8,
+    "vontade": 7,
+    "soak": {
+      "impacto": 7,
+      "corte": 2,
+      "perfuracao": 2
+    },
+    "resistPerf": 0,
+    "iniciativa": "1d6 + 3",
+    "atributos": {
+      "forca": 4,
+      "destreza": 3,
+      "vigor": 5,
+      "percepcao": 2,
+      "inteligencia": 1,
+      "raciocinio": 2,
+      "influencia": 2,
+      "perspicacia": 2,
+      "compostura": 2
+    },
+    "ataques": [
+      {
+        "nome": "Pancada de água",
+        "atrib": "forca",
+        "pericia": "briga",
+        "dado": 1,
+        "tipo": "impacto",
+        "classe": "media",
+        "ticks": 6,
+        "acerto": 0,
+        "pool": "4d6 +4",
+        "dano": "1d6 +6 (I)",
+        "perfArma": null,
+        "forcaInvestida": 4
+      }
+    ],
+    "tecnicas": [],
+    "artes": [],
+    "pericias": {
+      "prontidao": 1,
+      "furtividade": 0,
+      "briga": 4,
+      "bloqueio": 0,
+      "esquiva": 0,
+      "integridade": 2,
+      "sobrevivencia": 1,
+      "resistencia": 0,
+      "natacao": 3,
+      "musculatura": 1
+    }
+  },
+  {
     "id": "elemental-da-agua-pequeno",
     "nome": "Elemental da Água (Pequeno)",
     "tipo": "soldado",
@@ -8633,6 +8765,71 @@
     }
   },
   {
+    "id": "elemental-da-terra-medio",
+    "nome": "Elemental da Terra (Médio)",
+    "tipo": "soldado",
+    "categoria": "elemental",
+    "ameaca": 3,
+    "centelha": 2,
+    "conceito": "",
+    "descricao": "Fragmento vivo da pedra de outro plano: atravessa a rocha como se fosse água, espera imóvel e derruba quem pisa a terra. Lento e pesado, bate como um bloco de pedra.",
+    "tags": [
+      "elemental"
+    ],
+    "pv": 58,
+    "defesa": 13,
+    "defesaMental": 15,
+    "defesaSocial": 8,
+    "vontade": 7,
+    "soak": {
+      "impacto": 14,
+      "corte": 11,
+      "perfuracao": 11
+    },
+    "resistPerf": 0,
+    "iniciativa": "1d6 + 3",
+    "atributos": {
+      "forca": 8,
+      "destreza": 2,
+      "vigor": 7,
+      "percepcao": 2,
+      "inteligencia": 1,
+      "raciocinio": 2,
+      "influencia": 2,
+      "perspicacia": 2,
+      "compostura": 2
+    },
+    "ataques": [
+      {
+        "nome": "Pancada de pedra",
+        "atrib": "forca",
+        "pericia": "briga",
+        "dado": 1,
+        "tipo": "impacto",
+        "classe": "media",
+        "ticks": 6,
+        "acerto": 0,
+        "pool": "6d6 +4",
+        "dano": "1d6 +10 (I)",
+        "perfArma": null,
+        "forcaInvestida": 8
+      }
+    ],
+    "tecnicas": [],
+    "artes": [],
+    "pericias": {
+      "prontidao": 1,
+      "furtividade": 2,
+      "briga": 4,
+      "bloqueio": 2,
+      "esquiva": 0,
+      "integridade": 2,
+      "sobrevivencia": 1,
+      "resistencia": 0,
+      "musculatura": 3
+    }
+  },
+  {
     "id": "elemental-da-terra-pequeno",
     "nome": "Elemental da Terra (Pequeno)",
     "tipo": "soldado",
@@ -8698,6 +8895,138 @@
     }
   },
   {
+    "id": "elemental-do-ar-grande",
+    "nome": "Elemental do Ar (Grande)",
+    "tipo": "elite",
+    "categoria": "elemental",
+    "ameaca": 4,
+    "centelha": 3,
+    "conceito": "",
+    "descricao": "Redemoinho com vontade própria: voa rápido e sem errar, puxa quem é leve para dentro do tornado e desvia as flechas. Lâmina e ponta passam pelo vento.",
+    "tags": [
+      "elemental"
+    ],
+    "pv": 58,
+    "defesa": 16,
+    "defesaMental": 16,
+    "defesaSocial": 8,
+    "vontade": 8,
+    "soak": {
+      "impacto": 10,
+      "corte": 3,
+      "perfuracao": 3
+    },
+    "resistPerf": 0,
+    "iniciativa": "1d6 + 3",
+    "atributos": {
+      "forca": 7,
+      "destreza": 6,
+      "vigor": 7,
+      "percepcao": 2,
+      "inteligencia": 1,
+      "raciocinio": 2,
+      "influencia": 2,
+      "perspicacia": 2,
+      "compostura": 2
+    },
+    "ataques": [
+      {
+        "nome": "Pancada de vento",
+        "atrib": "forca",
+        "pericia": "briga",
+        "dado": 2,
+        "tipo": "impacto",
+        "classe": "pesada",
+        "ticks": 7,
+        "acerto": 0,
+        "pool": "6d6 +6",
+        "dano": "2d6 +10 (I)",
+        "perfArma": null,
+        "forcaInvestida": 7
+      }
+    ],
+    "tecnicas": [],
+    "artes": [],
+    "pericias": {
+      "prontidao": 1,
+      "furtividade": 0,
+      "briga": 5,
+      "bloqueio": 0,
+      "esquiva": 1,
+      "integridade": 2,
+      "sobrevivencia": 1,
+      "resistencia": 0,
+      "voo": 3,
+      "musculatura": 0
+    }
+  },
+  {
+    "id": "elemental-do-ar-medio",
+    "nome": "Elemental do Ar (Médio)",
+    "tipo": "soldado",
+    "categoria": "elemental",
+    "ameaca": 3,
+    "centelha": 2,
+    "conceito": "",
+    "descricao": "Redemoinho com vontade própria: voa rápido e sem errar, puxa quem é leve para dentro do tornado e desvia as flechas. Lâmina e ponta passam pelo vento.",
+    "tags": [
+      "elemental"
+    ],
+    "pv": 40,
+    "defesa": 16,
+    "defesaMental": 15,
+    "defesaSocial": 8,
+    "vontade": 7,
+    "soak": {
+      "impacto": 7,
+      "corte": 2,
+      "perfuracao": 2
+    },
+    "resistPerf": 0,
+    "iniciativa": "1d6 + 3",
+    "atributos": {
+      "forca": 4,
+      "destreza": 6,
+      "vigor": 5,
+      "percepcao": 2,
+      "inteligencia": 1,
+      "raciocinio": 2,
+      "influencia": 2,
+      "perspicacia": 2,
+      "compostura": 2
+    },
+    "ataques": [
+      {
+        "nome": "Pancada de vento",
+        "atrib": "destreza",
+        "pericia": "briga",
+        "dado": 1,
+        "tipo": "impacto",
+        "classe": "media",
+        "ticks": 6,
+        "acerto": 0,
+        "pool": "5d6 +4",
+        "dano": "1d6 +6 (I)",
+        "perfArma": null,
+        "forcaInvestida": 4
+      }
+    ],
+    "tecnicas": [],
+    "artes": [],
+    "pericias": {
+      "prontidao": 1,
+      "furtividade": 0,
+      "briga": 4,
+      "bloqueio": 0,
+      "esquiva": 1,
+      "integridade": 2,
+      "sobrevivencia": 1,
+      "resistencia": 0,
+      "voo": 3,
+      "musculatura": 0
+    }
+  },
+  {
     "id": "elemental-do-ar-pequeno",
     "nome": "Elemental do Ar (Pequeno)",
     "tipo": "soldado",
@@ -8760,6 +9089,138 @@
       "sobrevivencia": 1,
       "resistencia": 0,
       "voo": 3,
+      "musculatura": 0
+    }
+  },
+  {
+    "id": "elemental-do-fogo-grande",
+    "nome": "Elemental do Fogo (Grande)",
+    "tipo": "elite",
+    "categoria": "elemental",
+    "ameaca": 4,
+    "centelha": 3,
+    "conceito": "",
+    "descricao": "Fragmento de um plano onde tudo arde: corre como labareda, incendeia o que toca e só se apaga com água ou gelo.",
+    "tags": [
+      "elemental"
+    ],
+    "pv": 54,
+    "defesa": 16,
+    "defesaMental": 16,
+    "defesaSocial": 8,
+    "vontade": 8,
+    "soak": {
+      "impacto": 9,
+      "corte": 3,
+      "perfuracao": 3
+    },
+    "resistPerf": 0,
+    "iniciativa": "1d6 + 3",
+    "atributos": {
+      "forca": 4,
+      "destreza": 6,
+      "vigor": 6,
+      "percepcao": 2,
+      "inteligencia": 1,
+      "raciocinio": 2,
+      "influencia": 2,
+      "perspicacia": 2,
+      "compostura": 2
+    },
+    "ataques": [
+      {
+        "nome": "Pancada flamejante",
+        "atrib": "destreza",
+        "pericia": "briga",
+        "dado": 2,
+        "tipo": "fogo",
+        "classe": "pesada",
+        "ticks": 7,
+        "acerto": 0,
+        "pool": "5d6+2 +6",
+        "dano": "2d6 +7 (fogo)",
+        "perfArma": null,
+        "forcaInvestida": 4
+      }
+    ],
+    "tecnicas": [],
+    "artes": [],
+    "pericias": {
+      "prontidao": 1,
+      "furtividade": 0,
+      "briga": 5,
+      "bloqueio": 0,
+      "esquiva": 1,
+      "atletismo": 2,
+      "integridade": 2,
+      "sobrevivencia": 1,
+      "resistencia": 0,
+      "musculatura": 0
+    }
+  },
+  {
+    "id": "elemental-do-fogo-medio",
+    "nome": "Elemental do Fogo (Médio)",
+    "tipo": "soldado",
+    "categoria": "elemental",
+    "ameaca": 3,
+    "centelha": 2,
+    "conceito": "",
+    "descricao": "Fragmento de um plano onde tudo arde: corre como labareda, incendeia o que toca e só se apaga com água ou gelo.",
+    "tags": [
+      "elemental"
+    ],
+    "pv": 43,
+    "defesa": 12,
+    "defesaMental": 15,
+    "defesaSocial": 8,
+    "vontade": 7,
+    "soak": {
+      "impacto": 8,
+      "corte": 2,
+      "perfuracao": 2
+    },
+    "resistPerf": 0,
+    "iniciativa": "1d6 + 3",
+    "atributos": {
+      "forca": 2,
+      "destreza": 4,
+      "vigor": 6,
+      "percepcao": 2,
+      "inteligencia": 1,
+      "raciocinio": 2,
+      "influencia": 2,
+      "perspicacia": 2,
+      "compostura": 2
+    },
+    "ataques": [
+      {
+        "nome": "Pancada flamejante",
+        "atrib": "destreza",
+        "pericia": "briga",
+        "dado": 1,
+        "tipo": "fogo",
+        "classe": "media",
+        "ticks": 6,
+        "acerto": 0,
+        "pool": "4d6 +4",
+        "dano": "1d6 +4 (fogo)",
+        "perfArma": null,
+        "forcaInvestida": 2
+      }
+    ],
+    "tecnicas": [],
+    "artes": [],
+    "pericias": {
+      "prontidao": 1,
+      "furtividade": 0,
+      "briga": 4,
+      "bloqueio": 0,
+      "esquiva": 1,
+      "atletismo": 2,
+      "integridade": 2,
+      "sobrevivencia": 1,
+      "resistencia": 0,
       "musculatura": 0
     }
   },
@@ -10499,7 +10960,7 @@
     ],
     "pv": 66,
     "defesa": 24,
-    "defesaMental": 37,
+    "defesaMental": 36,
     "defesaSocial": 14,
     "vontade": 11,
     "soak": {
@@ -10573,7 +11034,7 @@
       "bloqueio": 0,
       "esquiva": 2,
       "atletismo": 3,
-      "integridade": 7,
+      "integridade": 6,
       "resistencia": 4,
       "empatia": 4,
       "conhecimentos": 4,
@@ -11250,7 +11711,7 @@
     ],
     "pv": 40,
     "defesa": 25,
-    "defesaMental": 36,
+    "defesaMental": 35,
     "defesaSocial": 26,
     "vontade": 11,
     "soak": {
@@ -11316,7 +11777,7 @@
       "briga": 0,
       "bloqueio": 3,
       "esquiva": 2,
-      "integridade": 7,
+      "integridade": 6,
       "sobrevivencia": 0,
       "sociabilidade": 3,
       "atirador": 4,
@@ -15851,7 +16312,7 @@
     ],
     "pv": 105,
     "defesa": 22,
-    "defesaMental": 33,
+    "defesaMental": 32,
     "defesaSocial": 14,
     "vontade": 11,
     "soak": {
@@ -15926,7 +16387,7 @@
       "bloqueio": 0,
       "esquiva": 2,
       "atletismo": 2,
-      "integridade": 7,
+      "integridade": 6,
       "atirador": 4,
       "escalada": 3,
       "natacao": 3,
@@ -15947,7 +16408,7 @@
     ],
     "pv": 105,
     "defesa": 24,
-    "defesaMental": 36,
+    "defesaMental": 34,
     "defesaSocial": 16,
     "vontade": 11,
     "soak": {
@@ -16036,7 +16497,7 @@
       "bloqueio": 0,
       "esquiva": 2,
       "atletismo": 2,
-      "integridade": 8,
+      "integridade": 6,
       "atirador": 5,
       "natacao": 4,
       "musculatura": 4
@@ -20217,7 +20678,7 @@
     ],
     "pv": 62,
     "defesa": 20,
-    "defesaMental": 41,
+    "defesaMental": 40,
     "defesaSocial": 32,
     "vontade": 12,
     "soak": {
@@ -20283,7 +20744,7 @@
       "briga": 3,
       "bloqueio": 3,
       "esquiva": 1,
-      "integridade": 8,
+      "integridade": 7,
       "sobrevivencia": 0,
       "sociabilidade": 4,
       "armas": 5,
@@ -24251,7 +24712,7 @@
     ],
     "pv": 54,
     "defesa": 15,
-    "defesaMental": 29,
+    "defesaMental": 28,
     "defesaSocial": 14,
     "vontade": 9,
     "soak": {
@@ -24327,7 +24788,7 @@
       "bloqueio": 1,
       "esquiva": 1,
       "atletismo": 3,
-      "integridade": 7,
+      "integridade": 6,
       "resistencia": 3,
       "empatia": 4,
       "sociabilidade": 0,

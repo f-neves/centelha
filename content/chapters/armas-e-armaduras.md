@@ -19,7 +19,7 @@ Antes do catálogo, o que cada número de uma arma quer dizer, e onde ele entra 
 - **Acerto**: um bônus que **soma no seu pool de ataque** (a leve mira melhor; a pesada, pior).
 - **Def. (Defesa da Arma)**: quanto a arma acrescenta ao seu **Bloqueio**.
 - **Mãos**: uma ou duas; algumas são *Versáteis* e servem nas duas formas.
-- **Modos**: os **modos de ataque** da arma (Impacto, Cortante, Perfurante). A maioria das armas tem **mais de um**, e você escolhe por golpe conforme o alvo. Um deles é o **principal** (sem custo); os **secundários** saem com **−2 ao acerto e −1d6 no dano**. O modo **Perfurante** carrega um **Nível de Perfuração**, escrito **(N0)–(N2)**. Ver *Os três modos de dano* em [Combate](/regras/combate).
+- **Modos**: os **modos de ataque** da arma (Impacto, Cortante, Perfurante). A maioria das armas tem **mais de um**, e você escolhe por golpe conforme o alvo. Um deles é o **principal** (sem custo); os **secundários** saem com **−2 ao acerto e −1d6 no dano**. O modo **Perfurante** carrega um **Nível de Perfuração**, escrito **(N0)–(N2)**. Ver *Os três modos de dano* em [Combate](/regras/combate). Não confunda com a **Penetração**, a trilha de Absorção ignorada de [Centelha](/regras/centelha): ela diz quanto da Absorção do alvo é ignorada, e o Nível de Perfuração diz se a ponta vence a armadura.
 - **Quase-Acerto**: errar por pouco ainda raspa. O valor é **fixo pela classe** (peso) da arma e da armadura; veja o capítulo [Quase-Acerto](/regras/quase-acerto).
 
 <div class="callout exemplo"><span class="lbl">Lendo uma arma</span>O <strong>Machado</strong> é <em>Média · Versátil</em>: <strong>Velocidade 6</strong> (ataque médio), <strong>1d6</strong> de dado de dano + Força, <strong>+1</strong> no pool de ataque e nenhum bônus no Bloqueio. Como é <em>Versátil</em>, empunhado a duas mãos ele soma <strong>Força×2</strong> no dano (em vez de Força×1), o mesmo machado em dois estilos.</div>
@@ -49,11 +49,11 @@ Antes do catálogo, o que cada número de uma arma quer dizer, e onde ele entra 
 
 </div>
 
-**Armas de outro tamanho.** Uma arma feita para um corpo maior ou menor muda só o dado de dano base: **+1d6 por categoria de Tamanho acima de Médio**, e **−2 por categoria abaixo**. A espada pesada (2d6) feita para um Grande dá 3d6; para um Enorme, 4d6. A Força segue a regra de sempre: ×1 com uma mão, ×2 com duas.
+**Armas de outro tamanho.** Uma arma feita para um corpo maior ou menor muda só o dado de dano base: **+1d6 por categoria de Tamanho acima de Médio**, e **−2 por categoria abaixo**. A espada pesada (2d6) feita para um Grande dá 3d6; para um Enorme, 4d6. A Força segue a regra de sempre: ×1 com uma mão, ×2 com duas. O peso também muda: o dobro por categoria acima de Médio e a metade por categoria abaixo. O montante de um Grande pesa 5,6 kg; o de um Enorme, 11,2 kg.
 
 A rocha que uma criatura arremessa (arma improvisada da ficha dela) segue a mesma régua pelo tamanho dela: a pedra de mão dá 1d6−4, a que um humano arremessa, 1d6, e cada categoria acima soma +1d6.
 
-**Quem empunha.** O dano é da arma, não de quem a segura. O que muda com o corpo é a classe: para quem é uma categoria maior, a arma fica um degrau mais leve (a espada longa, Média, de um humano é uma arma Leve para um ogro); para quem é uma categoria menor, um degrau mais pesada (a adaga, Leve, de um ogro é uma arma Média para um humano). Além da Pesada, o Mestre julga se o personagem consegue usá-la.
+**Quem empunha.** O dano é da arma, não de quem a segura. O que muda com o corpo é a classe: para quem é uma categoria maior, a arma fica um degrau mais leve (a espada longa, Média, de um humano é uma arma Leve para um ogro); para quem é uma categoria menor, um degrau mais pesada (a adaga, Leve, de um ogro é uma arma Média para um humano). Quem empunha usa uma arma de até um vigésimo do seu peso máximo P (Levantar Peso) com as duas mãos, e de até um quadragésimo com uma. A classe da arma diz quantas mãos ela pede; o peso diz se você consegue usá-la. *Exemplo:* um humano de Força 3 (P 123 kg) usa até 6,2 kg com as duas mãos e 3,1 kg com uma. O que a arma vira além da Pesada (Velocidade, Preparo, Acerto) continua com o Mestre.
 
 ## Tags
 
@@ -140,7 +140,7 @@ A rocha que uma criatura arremessa (arma improvisada da ficha dela) segue a mesm
 | Arco Composto | Distância | ★P(N1) | 7 | 1d6+2 | +0 | 70 m | 2 | Munição, **caro**. Com **Força 4+**, soma **Força×2** e o `+2`; **abaixo disso rende como um Arco Longo** (Força×1, sem o `+2`). Resvala na placa |
 | Besta Pequena | Distância | ★P(N1) | 9 | 1d6+2 | +1 | 40 m | 2 | Munição, recarga **parado**. Não usa Força (mecanismo). Máxima 100 m |
 | Besta Média | Distância | ★P(N1) | 12 | 1d6+4 | +1 | 60 m | 2 | Munição, recarga **parado**. Não usa Força; o virote (N1) fura couro e malha, resvala na placa. Máxima 200 m |
-| Besta Grande | Distância | ★P(N2) | 15 | 1d6+8 | +1 | 80 m | 2 | Munição, recarga **parado**, pesada. Arbalesta; o virote pesado (N2) fura malha, brigandina e as placas de N 2; dano bruto altíssimo, mas resvala na placa completa (N 3). Máxima 300 m |
+| Besta Grande | Distância | ★P(N2) | 15 | 1d6+8 | +1 | 80 m | 2 | Munição, recarga **parado**, pesada. Arbalesta; o virote pesado (N2) fura malha, brigandina e as placas de N 2; dano bruto altíssimo, mas resvala na placa completa (N 3), salvo Técnica que suba o Nível. Máxima 300 m |
 
 </div>
 
@@ -203,12 +203,13 @@ A **Penalidade** incide nas ações físicas. O efeito da armadura no **Quase-Ac
 | Armadura | Classe | Impacto | Corte | Perfuração (Nível) | Penalidade |
 |---|:---:|:---:|:---:|:---:|:---:|
 | Nenhuma | — | 0 | 0 | 0 / N 0 | 0 |
-| Gambeson | leve | 3 | 4 | 1 / N 0 | −1 |
+| Gibão acolchoado | leve | 3 | 4 | 1 / N 0 | −1 |
 | Couro endurecido | leve | 2 | 2 | 1 / N 1 | −1 |
 | Peitoral | leve | 3 | 3 | 1 / N 1 | −1 |
 | Camisa de malha | leve | 1 | 5 | 1 / N 1 | −1 |
 | Cota de malha | média | 1 | 6 | 1 / N 1 | −2 |
-| Brigandina | média | 4 | 6 | 3 / N 1 | −2 |
+| Brigandina sobre malha | média | 4 | 6 | 3 / N 1 | −2 |
+| Brigandina | leve | 4 | 5 | 2 / N 0 | −1 |
 | Lamelar | média | 3 | 6 | 3 / N 1 | −2 |
 | Peitoral reforçado | pesada | 4 | 7 | 2 / N 1 | −2 |
 | Placa articulada | pesada | 4 | 8 | 3 / N 2 | −2 |
@@ -222,6 +223,8 @@ A **Penalidade** incide nas ações físicas. O efeito da armadura no **Quase-Ac
 <p class="muted"><strong>Penalidade:</strong> incide em qualquer ação física, incluindo <strong>Ataque, Esquiva, Bloqueio, Deslocamento e Salto</strong> (no Deslocamento, na Corrida e nos Saltos, só a metade dela, arredondada para baixo: −1 m a cada 2 pontos nas medidas horizontais; no <a href="/centelha-rpg/regras/combate#salto-velocidade-3">Salto Vertical</a>, −10 cm a cada 2 pontos, até o mínimo de 0); para <strong>Furtividade e atividades delicadas, dobra</strong> (na Furtividade, esse dobro é a própria Circunstância da armadura na Dificuldade, +4 nas de −2 e +6 nas de −3, e é uma cobrança só: não se tira também do total). Na natação, a Circunstância da armadura (Cap. VIII, Nadar) também substitui a Penalidade.</p>
 
 <p class="muted"><strong>Empilhar:</strong> dá para vestir mais de uma peça (gambeson sob malha, p.ex.): vale a <strong>maior Absorção de cada categoria</strong>, o <strong>maior Nível</strong> (a Resistência à Perfuração NUNCA soma) e a <strong>soma das Penalidades</strong>. A placa te torna um tanque, mas mais fácil de acertar e furtivo péssimo. Armadura não reduz o Bloqueio diretamente, mas a Penalidade dela, sim.</p>
+
+<p class="muted"><strong>Brigandina.</strong> Placas pequenas, sem malha por baixo, rebitadas em tecido. Ponto fraco nas frestas: a ponta fina acha o vão. Pesa 9 kg, custa 680 pc, tem acesso 6 e é peça leve (Bônus de Quase-Acerto +1, Redução 1). A <strong>Brigandina sobre malha</strong>, a do catálogo de preços (1.600 pc, 16 kg, classe média), já vem com a camisa de malha por baixo. A Brigandina vestida sobre a Camisa de malha é a Brigandina sobre malha: use a linha dela, e não a conta do Empilhar. A malha fecha as frestas das placas.</p>
 
 ## Escudos
 
@@ -237,11 +240,13 @@ Contra **projéteis rápidos** (flecha, virote, bala de funda, Shuriken, Mini-fa
 | Targe | +1 | não | 0 | duelista, cobertura limitada; ineficaz contra projéteis |
 | Hoplon | +2 | bloqueia | −1 | o melhor todo-terreno barato |
 | Heater | +3 | bloqueia | −2 | cobre o tronco, a pé ou a cavalo |
-| Kite | +3 | bloqueia | −2 | muita cobertura, pesado |
-| Scutum | +3 | bloqueia | −3 | brilha em formação (testudo) |
+| Kite | +3 | bloqueia (+1) | −2 | muita cobertura, pesado; contra projéteis rápidos, mais +1 somado aos +3 do escudo |
+| Scutum | +3 | bloqueia (+2) | −3 | brilha em formação (testudo); contra projéteis rápidos, mais +2 somados aos +3 do escudo |
 | Pavês | +3 | bloqueia (+3) | −4 | parede portátil do besteiro: contra projéteis rápidos, mais +3 somados aos +3 do escudo (+6 no Bloqueio) |
 
 </div>
+
+Contra projéteis rápidos, os escudos grandes formam uma escada: o Heater não soma nada, o Kite soma +1, o Scutum +2 e o Pavês +3 (cada um sobre o Bloqueio do próprio escudo). O Heater é o leve e barato, o Kite cobre mais, o Scutum cobre quase tudo e o Pavês é a parede.
 
 ## Integridade do equipamento
 
@@ -264,7 +269,7 @@ O que uma criatura ou uma Arte estraga de propósito (a ferrugem, a corrosão, o
 A pedra-papel-tesoura sai dos números acima. **Os números desta lista são só os da ARMADURA**, direto da tabela: a [Absorção natural](/regras/combate) do defensor soma por cima, e ela não é igual nos três modos. Contra **Impacto** o corpo entra inteiro (**Vigor + Centelha**); contra **Corte** e **Perfuração** entra **só a Centelha**, porque a carne não para o fio nem a ponta.
 
 - **Placa completa × Corte** = **8** de Absorção: uma espada de topo abre poucos pontos; uma lâmina leve, quase nada. **Ninguém corta placa de leve**, mas um golpe forte ainda arranha.
-- **Placa × Perfurante nível 0–2** (flecha, arco, lança, adaga, qualquer besta, picareta) = **resvala**: o Nível 3 não é vencido. A placa completa é à prova de qualquer arma de mão ou de tiro perfurante.
+- **Placa × Perfurante nível 0–2** (flecha, arco, lança, adaga, qualquer besta, picareta) = **resvala**: o Nível 3 não é vencido. A placa completa é à prova de qualquer arma de mão ou de tiro perfurante, salvo Técnica que suba o Nível de Perfuração (as Penetrantes e as Rompe-Placa).
 - **Placa × Impacto** (maça, martelo) = **4** de Absorção, a menor das três (empatada com a Perfuração, também 4). **Mas é justamente aqui que o corpo devolve o que a placa não segura**, e a vantagem do malho é menor do que estes números sozinhos sugerem: ver o quadro abaixo.
 - **Placa × Perfuração nível 3+** (cerco, aríete, magia, armas épicas, Proeza) = o gate abre, e aí a placa só tem **4** de Absorção de Perfuração: dificílimo de furar, mas quando fura, fura fundo.
 - Sem armadura, o **corte** brilha; a **malha** mata o corte mas cede ao impacto; cada armadura tem seu furo.
