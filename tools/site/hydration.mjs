@@ -3305,9 +3305,18 @@ async function checkBestiaryGallery(page, part) {
   await page.waitFor("!document.querySelector('template.besta-adiada') && document.documentElement.hasAttribute('data-bestiario-montado')", 20000).catch(() => {});
   const ref = JSON.parse(readFileSync(new URL('./bestiary-gallery.json', import.meta.url), 'utf8'));
   const parts = part === 'carrossel' ? ['carrossel', 'toque'] : ['andar', 'todas'];
+  // o srcset antes do roteiro: depois dele, as imagens grandes já estão no
+  // cache, e o navegador as usa em qualquer largura
+  if (part === 'carrossel') problems.push(...(await checkGallerySrcset(page)));
   const got = await bestiaryRunGallery(page, parts);
-  for (const d of bestiaryDiffGallery(bestiaryGalleryStepsOf(ref.steps, parts), got).diffs.slice(0, 20)) say(`o ${parts.join(' e o ')}: ${d}`);
-  const shown = "(() => { const g = document.getElementById('galeria'); return !!g && !g.hidden; })()";
+  const diff = bestiaryDiffGallery(bestiaryGalleryStepsOf(ref.steps, parts), got);
+  for (const d of diff.diffs.slice(0, 20)) say(`o ${parts.join(' e o ')}: ${d}`);
+  // as exceções de propósito (tarefa 058) têm de aparecer: sem elas, a prova
+  // do comportamento novo não rodou
+  if (part === 'carrossel' && !diff.exceptions['Tab preso']) say('o carrossel: o passo do Tab não foi conferido (exceção "Tab preso")');
+  if (!diff.exceptions['foco na lupa']) say(`o ${parts.join(' e o ')}: nenhum passo com o foco na lupa (exceção "foco na lupa")`);
+  if (part === 'carrossel') problems.push(...(await checkGalleryDialogs(page)));
+  const shown = "(() => { const g = document.getElementById('galeria'); return !!g && g.open; })()";
   // A imagem inteira: `object-fit: contain`, a caixa da imagem dentro do
   // quadro (ou da célula), e o quadro na largura da janela.
   const FIT = `(() => {
@@ -3367,6 +3376,124 @@ async function checkBestiaryGallery(page, part) {
   return problems;
 }
 
+// O `srcset` da imagem grande do carrossel (tarefa 058, diferença de
+// propósito: no site atual ela é sempre o arquivo inteiro). A imagem escolhida
+// é a menor que cobre a caixa: no celular (375 px, densidade 1), a miniatura
+// de 384 px; em 1440 px, o arquivo de 1200 px. Cada largura numa criatura
+// ainda não aberta, para o cache não escolher por ela.
+async function checkGallerySrcset(page) {
+  const problems = [];
+  const chosen = "(() => { const i = document.getElementById('gal-img'); return i && i.complete && i.currentSrc ? [i.currentSrc.split('/').pop(), Math.round(i.getBoundingClientRect().width)] : null; })()";
+  try {
+    for (const [m, id, want] of [[PHONE, 'zumbi-humano', /_mini\.webp$/], [{ ...DESKTOP, width: 1440 }, 'arconte-cao', /_\d+\.webp$/]]) {
+      await page.send('Emulation.setDeviceMetricsOverride', m);
+      const hit = await bestiaryClickAt(page, `#${id} .arte-lupa`);
+      const got = (await until(page, `(${chosen}) !== null`, 8000)) === null ? null : await page.eval(chosen);
+      if (hit !== true || !got) problems.push(`bestiário, o srcset do carrossel em ${m.width} px: o carrossel do ${id} não abriu, ou a imagem não carregou (${hit})`);
+      else if (!want.test(got[0])) problems.push(`bestiário, o srcset do carrossel em ${m.width} px: a imagem escolhida foi ${got[0]} para uma caixa de ${got[1]} px (devia ser a ${m.width < 700 ? 'miniatura de 384 px' : 'grande, de 1200 px'})`);
+      await bestiaryPress(page, 'Escape', 'Escape', 27);
+    }
+  } finally {
+    await page.send('Emulation.setDeviceMetricsOverride', DESKTOP);
+  }
+  return problems;
+}
+
+// O carrossel e o visor como diálogos (tarefa 058, diferenças de propósito):
+// - o foco volta à lupa do aasimar, aberto pela arte e pela lupa, fechado
+//   pelo ✕, pelo fundo e pelo `Esc` (no site atual, aberto pela arte, ia
+//   para o `body`);
+// - cinco Tabs com o carrossel aberto não saem dele;
+// - a criatura de uma imagem só abre o visor pela lupa, com o teclado; cinco
+//   Tabs não saem do visor, e o `Esc` devolve o foco à lupa;
+// - a contagem do carrossel e a legenda do visor são regiões vivas;
+// - o arrasto com dois dedos (a pinça) e o arrasto cancelado não trocam a
+//   imagem, e o de um dedo troca.
+async function checkGalleryDialogs(page) {
+  const problems = [];
+  const say = (m) => problems.push(`bestiário, ${m}`);
+  const open = (id) => `!!document.getElementById(${JSON.stringify(id)})?.open`;
+  const focusIs = (sel) => page.eval(`(() => { const e = document.activeElement; return e === document.querySelector(${JSON.stringify(sel)}) ? true : (e === document.body ? 'body' : e.tagName.toLowerCase() + '.' + e.className); })()`);
+  const lens = '#aasimar .arte-lupa';
+  for (const [how, opener] of [['pela arte', '#aasimar .arte img'], ['pela lupa', lens]]) {
+    for (const [by, close] of [['no ✕', () => bestiaryClickAt(page, '#gal-fechar')], ['no fundo', async () => { for (const type of ['mousePressed', 'mouseReleased']) await page.send('Input.dispatchMouseEvent', { type, x: 6, y: 450, button: 'left', clickCount: 1 }); }], ['no Esc', () => bestiaryPress(page, 'Escape', 'Escape', 27)]]) {
+      await bestiaryClickAt(page, opener);
+      if ((await until(page, open('galeria'))) === null) { say(`o foco ao fechar: o carrossel não abriu ${how}`); continue; }
+      await close();
+      if ((await until(page, `!(${open('galeria')})`)) === null) { say(`o foco ao fechar: o carrossel aberto ${how} não fechou ${by}`); continue; }
+      const f = await focusIs(lens);
+      if (f !== true) say(`o foco ao fechar o carrossel aberto ${how}, ${by}: em ${f}, e não na lupa do aasimar`);
+    }
+  }
+  const tabs = async (root) => {
+    const out = [];
+    for (let i = 0; i < 5; i++) {
+      await bestiaryPress(page, 'Tab', 'Tab', 9);
+      out.push(await page.eval(`!!document.activeElement?.closest('#${root}')`));
+    }
+    return out;
+  };
+  await bestiaryClickAt(page, lens);
+  if ((await until(page, open('galeria'))) === null) say('o Tab: o carrossel não abriu');
+  else {
+    const t = await tabs('galeria');
+    if (t.includes(false)) say(`o Tab saiu do carrossel aberto (dentro a cada Tab: ${t.join(', ')})`);
+  }
+  await bestiaryPress(page, 'Escape', 'Escape', 27);
+  // a criatura de uma imagem só, pelo teclado
+  const single = await page.eval("(() => { const c = [...document.querySelectorAll('.besta')].find((c) => c.querySelector('.arte img[data-full]:not([data-galeria])') && c.querySelector('.arte-lupa')); if (!c) return null; const l = c.querySelector('.arte-lupa'); l.scrollIntoView({ block: 'center', behavior: 'instant' }); l.focus({ preventScroll: true }); return c.id; })()");
+  if (!single) say('a lupa da criatura de uma imagem só: nenhuma criatura sem carrossel tem lupa');
+  else {
+    for (const type of ['keyDown', 'keyUp']) await page.send('Input.dispatchKeyEvent', { type, key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13, ...(type === 'keyDown' ? { text: '\r' } : {}) });
+    if ((await until(page, open('lightbox'))) === null) say(`a lupa do ${single}: o Enter não abriu o visor`);
+    else {
+      const t = await tabs('lightbox');
+      if (t.includes(false)) say(`o Tab saiu do visor aberto (dentro a cada Tab: ${t.join(', ')})`);
+      await bestiaryPress(page, 'Escape', 'Escape', 27);
+      if ((await until(page, `!(${open('lightbox')})`)) === null) say(`o visor do ${single} não fechou no Esc`);
+      const f = await focusIs(`#${single} .arte-lupa`);
+      if (f !== true) say(`o foco ao fechar o visor do ${single} pelo Esc: em ${f}, e não na lupa`);
+    }
+  }
+  const live = await page.eval("[document.getElementById('gal-cont')?.getAttribute('aria-live'), document.getElementById('lb-cap')?.getAttribute('aria-live')]");
+  if (live[0] !== 'polite' || live[1] !== 'polite') say(`as regiões vivas: a contagem do carrossel com aria-live ${live[0]}, a legenda do visor com ${live[1]} (as duas "polite")`);
+  // o toque: a pinça e o arrasto cancelado não trocam; um dedo troca
+  await page.send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 2 });
+  try {
+    await bestiaryClickAt(page, '#arqueiro .arte-lupa');
+    if ((await until(page, open('galeria'))) === null) say('o toque: o carrossel do arqueiro não abriu');
+    else {
+      const box = await page.eval("(() => { const b = document.getElementById('gal-quadro').getBoundingClientRect(); return { x: Math.round(b.x + b.width / 2), y: Math.round(b.y + b.height / 2) }; })()");
+      const count = () => page.eval("document.getElementById('gal-cont').textContent");
+      const touch = (type, points) => page.send('Input.dispatchTouchEvent', { type, touchPoints: points });
+      const after = () => page.eval('new Promise((ok) => requestAnimationFrame(() => requestAnimationFrame(() => ok(true))))');
+      const c0 = await count();
+      await touch('touchStart', [{ x: box.x, y: box.y, id: 0 }, { x: box.x + 30, y: box.y, id: 1 }]);
+      await touch('touchMove', [{ x: box.x - 60, y: box.y, id: 0 }, { x: box.x + 90, y: box.y, id: 1 }]);
+      await touch('touchEnd', []);
+      await after();
+      const c1 = await count();
+      await touch('touchStart', [{ x: box.x, y: box.y, id: 0 }]);
+      await touch('touchMove', [{ x: box.x - 60, y: box.y + 2, id: 0 }]);
+      await touch('touchCancel', []);
+      await after();
+      const c2 = await count();
+      await touch('touchStart', [{ x: box.x, y: box.y, id: 0 }]);
+      await touch('touchMove', [{ x: box.x - 60, y: box.y + 2, id: 0 }]);
+      await touch('touchEnd', []);
+      await after();
+      const c3 = await count();
+      if (c1 !== c0) say(`o toque: a pinça trocou a imagem (${c0} → ${c1})`);
+      if (c2 !== c0) say(`o toque: o arrasto cancelado trocou a imagem (${c0} → ${c2})`);
+      if (c3 === c2) say(`o toque: o arrasto de um dedo, de 60 px, não trocou a imagem (${c2})`);
+      await bestiaryPress(page, 'Escape', 'Escape', 27);
+    }
+  } finally {
+    await page.send('Emulation.setTouchEmulationEnabled', { enabled: false });
+  }
+  return problems;
+}
+
 // O visor da arte, o cartão flutuante, o voltar ao topo e as faíscas do
 // bestiário (fatia 7, tarefa 054), em duas entradas próprias da prova (`part`:
 // 'visor', com o voltar ao topo, ou 'cartão'; cada uma numa aba nova, sem
@@ -3387,7 +3514,10 @@ async function checkBestiaryViewer(page, part) {
   const ref = JSON.parse(readFileSync(new URL('./bestiary-viewer.json', import.meta.url), 'utf8'));
   const parts = part === 'visor' ? ['visor', 'topo'] : [part];
   const got = await bestiaryRunViewer(page, parts);
-  for (const d of bestiaryDiffViewer(bestiaryStepsOf(ref.steps, parts), got).diffs.slice(0, 20)) say(`o ${parts.join(' e o ')}: ${d}`);
+  const vdiff = bestiaryDiffViewer(bestiaryStepsOf(ref.steps, parts), got);
+  for (const d of vdiff.diffs.slice(0, 20)) say(`o ${parts.join(' e o ')}: ${d}`);
+  // a diferença de propósito do foco (tarefa 058) tem de aparecer no visor
+  if (part === 'visor' && !vdiff.focusOnLens) say('o visor: nenhum passo com o foco na lupa ao fechar (tarefa 058)');
   // abrir e fechar não pulam (layout-shift)
   const shift = async (open) => {
     await page.eval("(() => { window.__p2vcls = 0; new PerformanceObserver((l) => { for (const e of l.getEntries()) if (!e.hadRecentInput) window.__p2vcls += e.value; }).observe({ type: 'layout-shift' }); return true; })()");
