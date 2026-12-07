@@ -606,8 +606,8 @@ pub enum ClassMark {
     None,
     /// O texto da classe, com o espaço e os parênteses (` (passiva)`): só os Sentidos o têm.
     Text(String),
-    /// O selo `<span class="sem-regra" title="[`NO_RULE_TITLE`]">sem regra ainda</span>`, depois
-    /// de um espaço, quando a classe é exatamente [`NO_RULE_LABEL`].
+    /// O selo (`span.sem-regra` com o `title` de [`NO_RULE_TITLE`] e o texto [`NO_RULE_LABEL`]),
+    /// depois de um espaço, quando a classe é exatamente [`NO_RULE_LABEL`].
     Seal,
 }
 
