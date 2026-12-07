@@ -850,4 +850,4 @@ Nomes de classe e atributo do site atual que ficam por paridade: `eq-img`, `eq-f
 | blocos de dados enxutos do editor | `EditorBlocks`, `editor_blocks` | textos dos blocos | `EditorTexts` |
 | ler pares e ids dos blocos | `parse_pairs`, `parse_ids` | tabelas do card pelos dados enxutos | `from_lean` |
 | arquivos de fonte por criatura | `creature_files`, `CREATURE_DIR` | fonte editável da criatura | `edicao` |
-| pacote do editor | `bestiary-editor`, `BESTIARY_EDITOR_PKG_NAME` | rolagem de ataque do editor | `AttackRoll` |
+| pacote do editor | `bestiary-editor`, `BESTIARY_EDITOR_PKG_NAME` | ids dos blocos de dados na página | `EDITOR_DATA_IDS` |
