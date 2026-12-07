@@ -47,10 +47,10 @@ import { READ_MODAL as TRAIT_READ_MODAL, PREPARE as TRAIT_PREPARE, clickName as 
 // da página só se ela reprovar, junto com o problema que causaram.
 const clickNotes = new WeakMap();
 
-// Diagnóstico da tarefa 058, com a mesma condição de saída: as chamadas que
-// rolam a página ou dão foco, em toda página da prova (`openWithIslands`), com
-// a hora, o alvo e o começo da pilha (`<anonymous>` é a própria prova). Só
-// anota e chama a original.
+// Diagnóstico da tarefa 058 (o vigia, até o P2_WATCH_READ): tirar junto com o diagnóstico da tarefa 056, quando o caso do clique perdido nas Técnicas fechar ou ficar 2 semanas sem repetir: se nenhuma falha da P2 anotada no registro se repetir até 20/12/2026, sai o PR que tira os dois.
+// As chamadas que rolam a página ou dão foco, em toda página da prova
+// (`openWithIslands`), com a hora, o alvo e o começo da pilha (`<anonymous>`
+// é a própria prova). Só anota e chama a original.
 const P2_DESC = "(e) => !e ? '-' : e === document ? 'document' : e.nodeType === 1 ? e.tagName + (e.id ? '#' + e.id : '') + (typeof e.className === 'string' && e.className ? '.' + e.className.trim().split(/\\s+/)[0] : '') : '#'";
 const P2_SCROLL_CALLS = `window.__p2calls = []; (() => {
   const d = ${P2_DESC};
@@ -402,9 +402,10 @@ async function openWithIslands(contextId, ctx, url) {
   await page.send('Page.addScriptToEvaluateOnNewDocument', {
     source: "window.__p2shifts = []; try { new PerformanceObserver((l) => { for (const e of l.getEntries()) { window.__p2shifts.push([Math.round(e.startTime), +e.value.toFixed(3), e.hadRecentInput, (e.sources || []).slice(0, 2).map((s) => (s.node && s.node.nodeType === 1 ? s.node.tagName + '.' + (typeof s.node.className === 'string' ? s.node.className.split(' ')[0] : '') : '#') + ' ' + Math.round(s.previousRect.y) + '>' + Math.round(s.currentRect.y))]); if (window.__p2shifts.length > 6) window.__p2shifts.shift(); } }).observe({ type: 'layout-shift', buffered: true }); } catch {}",
   });
-  // Diagnóstico da tarefa 058 (mesma saída da 056): quem rola a página. As
-  // chamadas que rolam ou dão foco (da página ou da prova), com a hora, o
-  // alvo e o começo da pilha; entram no rastro do clique que não chegou.
+  // Diagnóstico da tarefa 058: tirar junto com o diagnóstico da tarefa 056, quando o caso do clique perdido nas Técnicas fechar ou ficar 2 semanas sem repetir: se nenhuma falha da P2 anotada no registro se repetir até 20/12/2026, sai o PR que tira os dois.
+  // Quem rola a página: as chamadas que rolam ou dão foco (da página ou da
+  // prova), com a hora, o alvo e o começo da pilha; entram no rastro do
+  // clique que não chegou.
   await page.send('Page.addScriptToEvaluateOnNewDocument', { source: P2_SCROLL_CALLS });
   await page.send('Emulation.setDeviceMetricsOverride', DESKTOP);
   await page.goto(url);
@@ -2820,9 +2821,12 @@ async function checkBestiaryArt(page) {
 // 26 px e o clique se perdeu: tarefa 058). Um temporizador de 50 ms marcado
 // depois de o diálogo abrir só roda depois dos da página com espera igual ou
 // menor (a ordem dos temporizadores na especificação do HTML): esperar por ele
-// é esperar a última devolução, e não um tempo.
+// é esperar a última devolução, e não um tempo. Antes dele, quatro quadros
+// (requestAnimationFrame): a devolução pode passar a ser por quadro, com
+// preventScroll, como no site atual, e a espera cobre as duas formas. Se o
+// quadro não vier em 3 s (aba parada), segue para o temporizador.
 function refModalRestored(page) {
-  return page.eval("new Promise((ok) => setTimeout(() => ok(true), 50))").catch(() => false);
+  return page.eval("new Promise((ok) => { let n = 0; const go = () => setTimeout(() => ok(true), 50); const t = setTimeout(go, 3000); const f = () => { if (++n === 4) { clearTimeout(t); go(); } else requestAnimationFrame(f); }; requestAnimationFrame(f); })").catch(() => false);
 }
 
 async function checkSheetTraitModal(page) {

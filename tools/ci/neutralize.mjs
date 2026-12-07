@@ -82,7 +82,8 @@ try {
   const want = 'card corvo, chave extra.nota do {A}: nome de papel numa chave';
   if (ROLE_NAMES.some((n) => e.message.toLowerCase().includes(n.toLowerCase()))) problems.push('cards, chave: o nome aparece na mensagem do erro');
   else if (!e.message.startsWith(want)) problems.push(`cards, chave: mensagem "${e.message}", esperava começar por "${want}"`);
-}if (problems.length) {
+}
+if (problems.length) {
   for (const p of problems) console.error(`FALHA ${p}`);
   process.exit(1);
 }
