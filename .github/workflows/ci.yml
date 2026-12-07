@@ -49,6 +49,10 @@ on:
         description: "Quantas vezes repetir cada parte da ficha ou cada página"
         type: string
         default: "30"
+      cpu:
+        description: "No job de repetir, desacelerar a CPU de cada aba tantas vezes (1 não desacelera)"
+        type: string
+        default: "1"
       abas:
         description: "Quantas abas ao mesmo tempo nas repetições (1 para medir uma entrada como ela roda na Prova 2, sozinha na parte)"
         type: string
@@ -468,6 +472,7 @@ jobs:
           PAGE_REPEAT: ${{ inputs.repeticoes }}
           HYDRATION_TABS: ${{ inputs.abas }}
           P2_CLICK_LOG: "1"
+          P2_CPU: ${{ inputs.cpu }}
         run: node tools/site/hydration.mjs dist
 
   # Capturas de página inteira (375 e 1280 px, três temas) num artefato de

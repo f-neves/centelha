@@ -75,7 +75,8 @@ const P2_WATCH_START = `(() => { window.__p2watchOff?.(); const d = ${P2_DESC}; 
   const on = () => { if (w.rolagens.length < 40) w.rolagens.push([Math.round(performance.now() - t0), Math.round(scrollY), d(document.activeElement), document.documentElement.scrollHeight, fr()]); };
   addEventListener('scroll', on, true);
   // Tarefa 064: a altura do documento, o topo do elemento com foco e os
-  // deslocamentos de layout (com a fonte) durante o clique.
+  // deslocamentos de layout (com a fonte) durante o clique. Diagnóstico:
+  // tirar junto com os da 056 em 20/12/2026, se nenhuma falha da P2 voltar.
   w.inicio = [Math.round(scrollY), document.documentElement.scrollHeight, d(document.activeElement), fr()];
   w.desloc = [];
   const po = new PerformanceObserver((l) => { for (const e of l.getEntries()) if (w.desloc.length < 20) w.desloc.push([Math.round(e.startTime - t0), +e.value.toFixed(4), e.hadRecentInput, (e.sources || []).slice(0, 3).map((s) => d(s.node && s.node.nodeType === 1 ? s.node : s.node?.parentElement) + ' ' + Math.round(s.previousRect.y) + '>' + Math.round(s.currentRect.y) + ' h' + Math.round(s.previousRect.height) + '>' + Math.round(s.currentRect.height))]); });
@@ -83,7 +84,8 @@ const P2_WATCH_START = `(() => { window.__p2watchOff?.(); const d = ${P2_DESC}; 
   const seen = new WeakMap();
   const ro = new ResizeObserver((es) => { for (const e of es) { const h = Math.round(e.borderBoxSize?.[0]?.blockSize ?? e.contentRect.height); const old = seen.get(e.target); seen.set(e.target, h); if (old !== undefined && old !== h && w.alturas.length < 40) w.alturas.push([Math.round(performance.now() - t0), d(e.target), old + '>' + h, Math.round(e.target.getBoundingClientRect().top + scrollY)]); } });
   for (const el of document.querySelectorAll('main section, main details, main div, main h2, main h3, main ul, main table')) ro.observe(el);
-  // Tarefa 064: também o que fica fora do main (os filhos do body) e o próprio documento.
+  // Tarefa 064: também o que fica fora do main (os filhos do body) e o próprio
+  // documento. Sai com o resto do diagnóstico da 064, em 20/12/2026.
   for (const el of [document.documentElement, ...document.body.children]) ro.observe(el);
   window.__p2watchOff = () => { removeEventListener('scroll', on, true); ro.disconnect(); po.disconnect(); window.__p2watchOff = null; };
   return true; })()`;
@@ -201,6 +203,7 @@ if (sheetChecks) {
     process.exit(2);
   }
 }
+const cpuRate = Math.max(1, Number(process.env.P2_CPU ?? '1') || 1);
 // `PAGE_REPEAT=n` faz o mesmo com as outras páginas (com `PAGES`, para medir uma
 // oscilação numa página só).
 const pageRepeat = Math.max(1, Number.parseInt(process.env.PAGE_REPEAT ?? '1', 10) || 1);
@@ -500,6 +503,9 @@ async function reopenTheme(contextId, ctx) {
 async function newTab(contextId, ctx) {
   const p = await browser.newPage({ browserContextId: contextId, newWindow: true });
   ctx.opened.push(p);
+  // `P2_CPU=n` desacelera a CPU de cada aba n vezes (o job de repetir, para
+  // pôr à prova uma corrida que só aparece com a máquina ocupada; tarefa 065).
+  if (cpuRate > 1) await p.send('Emulation.setCPUThrottlingRate', { rate: cpuRate });
   // A aba se comporta como a da frente (foco, eventos de foco e teclado),
   // mesmo com outras abertas ao mesmo tempo.
   await p.send('Emulation.setFocusEmulationEnabled', { enabled: true });
@@ -1063,7 +1069,7 @@ async function checkCards(page, rel) {
   })()`);
   if (inner) {
     const before = await page.eval('location.href');
-    await page.eval("document.querySelector('[data-enter-probe]').focus()");
+    await focusSteady(page, '[data-enter-probe]');
     if (!(await page.eval("document.activeElement?.hasAttribute('data-enter-probe') ?? false"))) problems.push('a marca dentro de link não recebeu o foco');
     for (const type of ['keyDown', 'keyUp']) {
       await page.send('Input.dispatchKeyEvent', { type, key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13 });
@@ -1745,11 +1751,14 @@ async function checkSearch(page, rel) {
   await until("document.querySelector('.busca-modal').open", 1000);
   await page.send('Input.insertText', { text: 'iniciativa' });
   await until("document.querySelectorAll('.busca-subs a').length > 0", 15000);
-  const target = await page.eval("(() => { const a = [...document.querySelectorAll('.busca-subs a')].find((x) => x.getAttribute('href').includes('#')); if (!a) return null; a.focus(); return a.getAttribute('href'); })()");
+  const target = await page.eval("(() => { const a = [...document.querySelectorAll('.busca-subs a')].find((x) => x.getAttribute('href').includes('#')); if (!a) return null; a.dataset.p2Alvo = ''; return a.getAttribute('href'); })()");
   if (!target) {
     problems.push('nenhum resultado com seção (âncora) para "iniciativa"');
     return problems;
   }
+  // O resultado fica num diálogo fixo e quase sempre já está à vista; o foco
+  // vem sem rolar mesmo assim, como nos outros (tarefa 065).
+  await focusSteady(page, '[data-p2-alvo]');
   await key('Enter', 'Enter', 13, '\r');
   const hash = decodeURIComponent(target.split('#')[1]);
   if (!(await until(`decodeURIComponent(location.hash.slice(1)) === ${JSON.stringify(hash)} && !!document.getElementById(${JSON.stringify(hash)})`, 10000))) {
@@ -2161,9 +2170,16 @@ async function checkSheetArsenal(page, read) {
   await add('a:espada-longa');
   await add('e:redondo');
   await add('c');
-  const focus = await page.eval("document.activeElement?.classList.contains('eq-nome-in')");
+  // A ilha foca o nome da peça livre, fora da janela: a página assenta antes
+  // de a prova ler o foco e digitar, para a rolagem até o campo não cair no
+  // clique seguinte (tarefa 065).
+  await settleScroll(page);
+  const focus =await page.eval("document.activeElement?.classList.contains('eq-nome-in')");
   await page.send('Input.insertText', { text: '<b>Faca</b> & cia' });
   await sleep(50);
+  // O navegador pode rolar até o cursor do nome depois da digitação: a
+  // página assenta de novo antes do clique na mão (tarefa 065).
+  await settleScroll(page);
   let c = await cards();
   if (c.length !== n0 + 3 || c[n0][0] !== 'Espada Longa' || c[n0 + 2][0] !== '<b>Faca</b> & cia' || !focus) problems.push(`ficha, adicionar ao arsenal: ${JSON.stringify(c)}, foco no nome ${focus}`);
   if (await page.eval("!!document.querySelector('#eq-arsenal .eq-peca-nome b')")) problems.push('ficha, o nome da peça entrou como HTML');
@@ -2836,7 +2852,7 @@ async function checkSheetFrame(page) {
       cv: [...document.querySelectorAll('.fdeck, .sheet-frame, .fx-bar, .eq-lb')].filter((e) => getComputedStyle(e).contentVisibility === 'auto').length };
   })()`;
   const inside = (r, t) => r[0] >= 0 && r[1] >= 0 && r[2] <= t[0] && r[3] <= t[1] && r[2] > r[0] && r[3] > r[1];
-  await page.eval("(() => { window.scrollTo(0, 0); document.getElementById('fx-mais').click(); return true; })()");
+  await page.eval("(() => { window.scrollTo({ top: 0, behavior: 'instant' }); document.getElementById('fx-mais').click(); return true; })()");
   // O painel aberto: preso à janela e dentro dela.
   let a;
   if ((await untilTrue(async () => { a = await page.eval(READ); return a.pos === 'fixed' && inside(a.rect, a.tela); })) === null) {
@@ -2849,7 +2865,7 @@ async function checkSheetFrame(page) {
   const b = await page.eval(READ);
   if (a.pos !== 'fixed' || !inside(a.rect, a.tela) || JSON.stringify(a.rect) !== JSON.stringify(b.rect) || a.painel.length || b.painel.length) problems.push(`ficha, o painel do ⋯ a 375 px não ficou preso à janela: ${JSON.stringify([a, b])}`);
   if (a.n !== 8 || a.cantos.length || a.cv) problems.push(`ficha, os cantos da moldura a 375 px: ${a.n} cantos, recortados por ${JSON.stringify(a.cantos)}, ${a.cv} blocos com content-visibility`);
-  await page.eval("(() => { document.getElementById('fx-mais').click(); window.scrollTo(0, 0); return true; })()");
+  await page.eval("(() => { document.getElementById('fx-mais').click(); window.scrollTo({ top: 0, behavior: 'instant' }); return true; })()");
   await page.send('Emulation.setDeviceMetricsOverride', DESKTOP);
   await reloadAndWait(page);
   return problems;
@@ -2944,7 +2960,7 @@ async function checkSheetOnThisPage(page) {
     problems.push(`ficha, "Nesta página": ${got.length} de ${want.length} entradas, a ${i} é ${JSON.stringify(got[i])} em vez de ${JSON.stringify(want[i])}`);
     return problems;
   }
-  await page.eval('(() => { window.scrollTo(0, 0); return true; })()');
+  await page.eval("(() => { window.scrollTo({ top: 0, behavior: 'instant' }); return true; })()");
   if (!(await click(page, '#otp-fab'))) return [...problems, 'ficha, "Nesta página": o botão não está à vista'];
   if (!(await page.waitFor("document.getElementById('otp').open === true", 3000).then(() => true, () => false))) problems.push('ficha, "Nesta página": o botão não abriu a lista');
   if (!(await click(page, '#otp-panel a[href="#secao-antecedentes"]'))) return [...problems, 'ficha, "Nesta página": a entrada Antecedentes não está à vista'];
@@ -2953,7 +2969,7 @@ async function checkSheetOnThisPage(page) {
     const s = await page.eval("[location.hash, Math.round(document.getElementById('secao-antecedentes').getBoundingClientRect().top), document.getElementById('otp').open]");
     problems.push(`ficha, "Nesta página": a entrada Antecedentes não levou à seção (hash, topo, aberta): ${JSON.stringify(s)}`);
   }
-  await page.eval("(() => { history.replaceState(null, '', location.pathname); window.scrollTo(0, 0); return true; })()");
+  await page.eval("(() => { history.replaceState(null, '', location.pathname); window.scrollTo({ top: 0, behavior: 'instant' }); return true; })()");
   return problems;
 }
 

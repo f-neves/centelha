@@ -57,6 +57,8 @@ import { buildArmorNameOrderCases } from './armor-name-order.mjs';
 import { buildCardAstroCases } from './card-astro.mjs';
 import { buildCreatureFiles } from './creature-files.mjs';
 import { buildProbabilityCases } from './probabilities.mjs';
+import { buildRewardCases } from './reward.mjs';
+import { buildMarkerCases } from './markers.mjs';
 import { buildPostgrestWriteCases, buildXpInputCases, loadPostgrest, WRITE_ANON, WRITE_TOKEN, WRITE_URL } from './postgrest-write.mjs';
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
@@ -743,3 +745,34 @@ write('probabilities.json', {
   cases: probabilities.cases,
 }, 'cases');
 console.log(`${probabilities.cases.length} casos das probabilidades da Área do Mestre`);
+// A conta da bolsa da Calculadora de Recompensa (src/lib/recompensa.ts) e os textos do componente, executados.
+const rewardModule = await loadTs('src/lib/recompensa.ts');
+const rewardData = (name) => JSON.parse(fs.readFileSync(path.join(SRC, 'src', 'data', name), 'utf8'));
+const reward = await buildRewardCases({ srcDir: SRC, rec: rewardModule, transform, REC: rewardData('recompensas.json'), RENDA: rewardData('renda.json') });
+const rewardCounts = {};
+for (const c of reward.cases) rewardCounts[c.fn] = (rewardCounts[c.fn] || 0) + 1;
+write('reward.json', {
+  source,
+  note: 'A conta da bolsa (src/lib/recompensa.ts, executada) e os textos da Calculadora de Recompensa (o script de src/components/CalculadoraRecompensa.astro, cortado e executado): places são os trechos que o gerador corta e confere; cases são arred, valorDoDesafio, valorDaPericia, desafioDoEncontro e calcularRecompensa (com a mensagem do erro quando a conta recusa), textos (a linha da bolsa e o recibo), estimar, semValor e ptNumber (toLocaleString pt-BR do Node); juntar é a tabela "Quanto quem paga consegue juntar" de src/pages/recompensa.astro. Montado por tools/parity/reward.mjs.',
+  count: reward.cases.length,
+  counts: { ...rewardCounts, ...reward.counts },
+  places: reward.places,
+  juntar: reward.juntar,
+  cases: reward.cases,
+}, 'cases');
+console.log(`${reward.cases.length} casos da conta e dos textos da recompensa`);
+// A lista da página `marcadores/` (src/pages/marcadores.astro), cortada do script da página e executada.
+const markers = await buildMarkerCases({
+  srcDir: SRC, transform,
+  tecnicas: JSON.parse(fs.readFileSync(path.join(SRC, 'src', 'data', 'tecnicas.json'), 'utf8')),
+  artes: JSON.parse(fs.readFileSync(path.join(SRC, 'src', 'data', 'artes.json'), 'utf8')),
+});
+write('markers.json', {
+  source,
+  note: 'A lista da página marcadores/ (src/pages/marcadores.astro): places é o trecho do script da página que o gerador corta, confere e executa; cases são o HTML que a função render escreve em #mk-out para cada lista de marcadores (args), com a base /centelha-rpg; data é o que a lista lê de cada Técnica (id, nome, caminho, nível) e de cada Arte (id, nome, categoria), na ordem dos arquivos. Montado por tools/parity/markers.mjs.',
+  count: markers.cases.length,
+  places: markers.places,
+  data: markers.data,
+  cases: markers.cases,
+}, 'cases');
+console.log(`${markers.cases.length} listas da página dos marcadores`);
