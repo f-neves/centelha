@@ -79,7 +79,8 @@ export const READ_TOP = `(async () => {
 // papel por "revisão", com o artigo no feminino (ADR 0005, `xtask/src/notes.rs`).
 // O site atual tem o nome; a referência leva a mesma troca, para comparar com o
 // que o `content/` dá. Os nomes vão montados por partes, como no `notes.rs`.
-const ROLE_NAMES = ['Arqui' + 'teto', 'Bestia' + 'rista'];
+// As duas cópias rodam a mesma lista, `tools/parity/neutralize-cases.txt`.
+export const ROLE_NAMES = ['Arqui' + 'teto', 'Bestia' + 'rista'];
 const ARTICLES = { do: 'da', Do: 'Da', pelo: 'pela', Pelo: 'Pela', da: 'da', Da: 'Da', pela: 'pela', Pela: 'Pela', a: 'a', A: 'A', o: 'a', O: 'A' };
 
 /** A troca do `notes.rs`: `<artigo> <nome>[-N]` vira `<artigo no feminino> revisão`. */
