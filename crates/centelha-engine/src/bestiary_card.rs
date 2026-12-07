@@ -65,6 +65,25 @@ pub enum CardError {
     Tables(String),
 }
 
+/// A frase que a tela mostra. `MissingReference` já traz a frase pronta (a do gerador do site
+/// atual, `gen-monsters.mjs:25`: "<nome>: Técnica <id> não está no catálogo"); `NoMovement` é a do
+/// `gen-monsters.mjs:136` ("<id>: deslocamento ausente"). As outras duas não existem no site atual
+/// (ele deixa o erro estourar no console): a frase é nova.
+impl std::fmt::Display for CardError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            CardError::Creature(why) => {
+                write!(f, "a fonte não tem a forma de uma criatura ({why})")
+            }
+            CardError::MissingReference(text) => f.write_str(text),
+            CardError::NoMovement(id) => write!(f, "{id}: deslocamento ausente"),
+            CardError::Tables(why) => write!(f, "os catálogos do editor estão errados ({why})"),
+        }
+    }
+}
+
+impl std::error::Error for CardError {}
+
 impl CardTables {
     /// `weapons` e `rules` são o `armas.json` e o `regras.json` crus; `skills`
     /// é o `habilidades.json` cru (as Habilidades primárias, pelo id).

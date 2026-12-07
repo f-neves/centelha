@@ -99,3 +99,56 @@ fn a_broken_source_says_where() {
     assert!(e.validate("{", false).is_err());
     assert!(Editor::gaps("{").is_err());
 }
+
+#[test]
+fn the_errors_the_screen_shows_are_sentences_and_not_debug_output() {
+    let e = editor();
+    let aasimar = source("aasimar");
+    let say = |r: Result<String, String>| r.unwrap_err();
+    // o texto que não é JSON: onde, em português (a fonte e os catálogos)
+    assert_eq!(
+        say(e.preview("{")),
+        "fonte: o JSON termina antes de fechar (linha 1, coluna 1)"
+    );
+    assert_eq!(
+        say(e.card("{ nome }")),
+        "fonte: erro de sintaxe no JSON (linha 1, coluna 3)"
+    );
+    assert_eq!(
+        Editor::gaps("[1,").unwrap_err(),
+        "fonte: o JSON termina antes de fechar (linha 1, coluna 3)"
+    );
+    // o ataque que a fonte não tem: a frase do site atual (`src/lib/bestia-editor.ts:35`)
+    assert_eq!(
+        e.attack(&aasimar, "Não existe").unwrap_err(),
+        "Ataque não encontrado na fonte"
+    );
+    // JSON que não tem a forma de uma criatura
+    let shape = say(e.preview("{}"));
+    assert!(
+        shape.starts_with("a fonte não tem a forma de uma criatura"),
+        "{shape}"
+    );
+    let shape = say(e.card("{}"));
+    assert!(
+        shape.starts_with("a fonte não tem a forma de uma criatura"),
+        "{shape}"
+    );
+    // a Técnica que o catálogo não tem: a frase do gerador do site atual (`scripts/gen-monsters.mjs:25`)
+    let mut v: Value = serde_json::from_str(&source("aguia-gigante")).unwrap();
+    let i = v["habilidadesEspeciais"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .position(|h| h["tecnica"].is_object())
+        .unwrap();
+    v["habilidadesEspeciais"][i]["tecnica"]["id"] = Value::from("tecnica-que-nao-existe");
+    let missing = say(e.card(&v.to_string()));
+    assert_eq!(
+        missing,
+        format!(
+            "{}: Técnica tecnica-que-nao-existe não está no catálogo",
+            v["habilidadesEspeciais"][i]["nome"].as_str().unwrap()
+        )
+    );
+}
