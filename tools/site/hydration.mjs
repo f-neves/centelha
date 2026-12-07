@@ -66,7 +66,7 @@ if (!(shard[1] >= 1 && shard[0] >= 1 && shard[0] <= shard[1])) {
 const SHEET_PARTS = [
   [sheetHideOnThisPage, checkSheetDots, checkSheetSkills, checkSheetTechniques, checkSheetArts],
   [checkSheetOnThisPage, sheetHideOnThisPage, checkSheetBackgrounds, checkSheetArsenal, checkSheetTheadRef, checkSheetFullRefs],
-  [sheetHideOnThisPage, checkSheetArmor, checkSheetStrength, checkSheetEvil, checkSheetLinkReset, checkSheetDerived],
+  [sheetHideOnThisPage, checkSheetIslands, checkSheetArmor, checkSheetStrength, checkSheetEvil, checkSheetLinkReset, checkSheetDerived],
   [sheetHideOnThisPage, checkSheetPhoto, checkSheetRefs, checkSheetFrame, checkSheetTraitModal],
 ];
 // As marcas do glossário na ficha vazia (fatia 11, parte 1): a lista do site
@@ -2428,6 +2428,32 @@ async function checkSheetFullRefs(page) {
   }
   await page.eval("(() => { localStorage.removeItem('centelha:ficha'); return true; })()");
   await reloadAndWait(page);
+  return problems;
+}
+
+// As ilhas da ficha e o pacote dela (tarefa 045): o WebAssembly da ficha
+// (`centelha_ficha`) deixa de fora as ilhas que a página não usa. Toda ilha
+// que a página pede (`leptos-island[data-component]`) tem de estar no pacote
+// que o carregador dela importa; sem isso o carregador só avisa no console
+// ("Could not find WASM function") e a ilha fica morta. Confere também que o
+// corte vale: as oito ilhas de fora não estão no pacote.
+async function checkSheetIslands(page) {
+  const SHEET_LEFT_OUT = ['ArtFilter', 'BackToTop', 'EffectTabs', 'EquipmentFilter', 'FeatTree', 'Markers', 'TechniqueFilter', 'TableSorter'];
+  const r = await page.eval(`(async () => {
+    const loader = [...document.scripts].find((s) => s.textContent.includes('Could not find WASM function'));
+    const args = loader && loader.textContent.match(/[(]"([^"]*)", "([^"]*)", "([^"]*)"/);
+    if (!args) return null;
+    const mod = await import(args[1] + '/' + args[2] + '/' + args[3] + '.js');
+    const asked = [...new Set([...document.querySelectorAll('leptos-island[data-component]')].map((e) => e.dataset.component))];
+    const islands = Object.keys(mod).filter((k) => /_[0-9]+$/.test(k) && typeof mod[k] === 'function').map((k) => k.replace(/_[0-9]+$/, ''));
+    return { pkg: args[3], asked: asked.length, missing: asked.filter((id) => typeof mod[id] !== 'function'), islands };
+  })()`);
+  if (!r) return ['ficha, sem o carregador das ilhas na página'];
+  const problems = [];
+  if (r.pkg !== 'centelha_ficha') problems.push(`ficha, o carregador importa ${r.pkg}, e não o centelha_ficha`);
+  if (!r.asked || r.missing.length) problems.push(`ficha, ilhas que a página pede e o pacote ${r.pkg} não tem: ${r.missing.join(', ') || '(a página não pede nenhuma)'}`);
+  const extra = SHEET_LEFT_OUT.filter((n) => r.islands.includes(n));
+  if (extra.length) problems.push(`ficha, ilhas que a página não usa e seguem no pacote: ${extra.join(', ')}`);
   return problems;
 }
 
