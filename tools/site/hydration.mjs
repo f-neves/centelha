@@ -41,6 +41,7 @@ import { join, resolve } from 'node:path';
 import { detectBase, launch, listPages, serve } from './cdp.mjs';
 import { READ_PAGE as BESTIARY_READ_PAGE, READ_REFS as BESTIARY_READ_REFS, READ_TOP as BESTIARY_READ_TOP, diffPage as bestiaryDiffPage, diffTops as bestiaryDiffTops } from './bestiary-top.mjs';
 import { diffScript as bestiaryDiffScript, runScript as bestiaryRunScript } from './bestiary-filters.mjs';
+import { READ_VIEWER as BESTIARY_READ_VIEWER, clickAt as bestiaryClickAt, diffViewer as bestiaryDiffViewer, press as bestiaryPress, runViewer as bestiaryRunViewer } from './bestiary-viewer.mjs';
 import { READ_MODAL as TRAIT_READ_MODAL, PREPARE as TRAIT_PREPARE, clickName as traitClickName, NAME_NOMEADO as TRAIT_NAME_NOMEADO } from './sheet-trait-modal.mjs';
 
 // Diagnóstico da tarefa 056: tirar quando o caso do clique perdido nas Técnicas fechar ou ficar 2 semanas sem repetir.
@@ -170,7 +171,9 @@ const sheetRepeat = Math.max(1, Number.parseInt(process.env.SHEET_REPEAT ?? '1',
 // `PAGE_REPEAT=n` faz o mesmo com as outras páginas (com `PAGES`, para medir uma
 // oscilação numa página só).
 const pageRepeat = Math.max(1, Number.parseInt(process.env.PAGE_REPEAT ?? '1', 10) || 1);
-const entries = allPages.flatMap((rel) => (isSheet(rel) ? sheetOnly.flatMap((part) => Array.from({ length: sheetRepeat }, () => ({ rel, part }))) : Array.from({ length: pageRepeat }, () => ({ rel, part: null }))));
+// O bestiário tem uma segunda entrada, o visor e o cartão (`viewer`, tarefa
+// 054), com aba e limite próprios: as duas juntas passavam de 80 s.
+const entries = allPages.flatMap((rel) => (isSheet(rel) ? sheetOnly.flatMap((part) => Array.from({ length: sheetRepeat }, () => ({ rel, part }))) : Array.from({ length: pageRepeat }, () => (rel === 'bestiario/' ? [{ rel, part: null }, { rel, part: null, viewer: true }] : [{ rel, part: null }])).flat()));
 // `HYDRATION_ALONE` (caminhos separados por vírgula) põe essas páginas sozinhas
 // na última parte, e as outras se dividem entre as demais: o CI dá ao
 // bestiário uma parte própria (tarefa 053: o roteiro dos filtros o levou a uns
@@ -379,13 +382,13 @@ process.exit(failures ? 1 : 0);
  * conferência que lança, a página que passa do tempo) vira problema desta
  * página, e as abas dela fecham; as outras seguem.
  */
-async function runPage(contextId, { rel, part }) {
+async function runPage(contextId, { rel, part, viewer }) {
   // As abas abertas, os problemas e as mensagens do console e as exceções da
   // página: as mensagens entram no fim mesmo se a prova parar no meio.
   // O tema de partida (`startTheme`): toda aba da página começa nele, até o
   // passo 4 trocar.
   const ctx = { opened: [], problems: [], messages: [], offs: [], times: [], theme: startTheme(rel, part), themeChecked: false };
-  const label = part === null ? rel : `${rel} [ficha, parte ${part + 1} de ${SHEET_PARTS.length}]`;
+  const label = viewer ? `${rel} [visor e cartão]` : part === null ? rel : `${rel} [ficha, parte ${part + 1} de ${SHEET_PARTS.length}]`;
   let summary = '';
   let timer;
   const pageStarted = Date.now();
@@ -393,7 +396,7 @@ async function runPage(contextId, { rel, part }) {
     timer = setTimeout(() => fail(new Error(`a página passou de ${PAGE_TIMEOUT_MS} ms`)), PAGE_TIMEOUT_MS);
   });
   try {
-    const run = part ? checkSheetPart(contextId, rel, ctx, part) : checkPage(contextId, rel, ctx, part ?? 0);
+    const run = viewer ? checkBestiaryViewerPart(contextId, rel, ctx) : part ? checkSheetPart(contextId, rel, ctx, part) : checkPage(contextId, rel, ctx, part ?? 0);
     summary = await Promise.race([run, timeout]);
   } catch (e) {
     ctx.problems.push(`a prova parou nesta página: ${e.message}`);
@@ -502,6 +505,14 @@ async function openWithIslands(contextId, ctx, url) {
 async function checkSheetPart(contextId, rel, ctx, part) {
   const { page, hydrateMs } = await openWithIslands(contextId, ctx, `${server.origin}${base}${rel}`);
   ctx.problems.push(...(await checkSheet(page, ctx.times, part)));
+  return `ilhas em ${hydrateMs} ms`;
+}
+
+async function checkBestiaryViewerPart(contextId, rel, ctx) {
+  const { page, hydrateMs } = await openWithIslands(contextId, ctx, `${server.origin}${base}${rel}`);
+  const t = Date.now();
+  ctx.problems.push(...(await checkBestiaryViewer(page)));
+  ctx.times.push(`bestiário Viewer ${((Date.now() - t) / 1000).toFixed(1)}`);
   return `ilhas em ${hydrateMs} ms`;
 }
 
@@ -3030,6 +3041,83 @@ async function checkBestiaryFilters(page) {
     slow: (rate) => page.send('Emulation.setCPUThrottlingRate', { rate: rate || 1 }),
   });
   return bestiaryDiffScript(ref.steps, got, { exceptions: BESTIARY_FILTER_EXCEPTIONS, pairs: BESTIARY_SAME_NAME }).slice(0, 20).map((d) => `bestiário, os filtros: ${d}`);
+}
+
+// O visor da arte, o cartão flutuante, o voltar ao topo e as faíscas do
+// bestiário (fatia 7, tarefa 054), numa entrada própria da prova (uma aba
+// nova, sem fixadas): o roteiro de `bestiary-viewer.mjs` comparado com o do
+// site atual (`bestiary-viewer.json`), e o que aqui é diferente de propósito,
+// sem referência: o foco volta ao botão que abriu o cartão; o Tab não sai do
+// cartão; a faísca fora da tela fica parada e a da tela anda; a moldura do
+// visor cabe na janela no celular e na tela larga; abrir e fechar não pulam;
+// e, com movimento reduzido, nenhuma faísca animada à vista nem rodando.
+async function checkBestiaryViewer(page) {
+  const problems = [];
+  const say = (m) => problems.push(`bestiário, ${m}`);
+  const sparks = `[...document.querySelectorAll('.besta svg.centelha-spark.animated')]`;
+  await page.waitFor("!document.querySelector('template.besta-adiada') && document.documentElement.hasAttribute('data-bestiario-montado')", 20000).catch(() => {});
+  const ref = JSON.parse(readFileSync(new URL('./bestiary-viewer.json', import.meta.url), 'utf8'));
+  const got = await bestiaryRunViewer(page);
+  for (const d of bestiaryDiffViewer(ref.steps, got).diffs.slice(0, 20)) say(`o visor e o cartão: ${d}`);
+
+  // o foco volta ao botão de origem, e o Tab fica no cartão
+  const focus = "(() => { const e = document.activeElement; return !e || e === document.body ? 'body' : e.closest('#infobox') ? 'cartão' : e.matches('#aboleth .besta-foot .besta-mech') ? 'origem' : e.outerHTML.slice(0, 80); })()";
+  if ((await bestiaryClickAt(page, '#aboleth .besta-foot .besta-mech')) === true) {
+    const seen = [];
+    for (let i = 0; i < 5; i++) { await bestiaryPress(page, 'Tab', 'Tab', 9); seen.push(await page.eval(focus)); }
+    // depois do último botão o foco passa pela barra do navegador (`body` na
+    // página) e volta ao cartão
+    if (seen.some((f) => f !== 'cartão' && f !== 'body')) say(`o Tab saiu do cartão: ${JSON.stringify(seen)}`);
+    await bestiaryPress(page, 'Escape', 'Escape', 27);
+    const after = await page.eval(focus);
+    if (after !== 'origem') say(`o cartão fechou e o foco foi para ${after}, e não para o botão que o abriu`);
+  } else say('o cartão: o clique em Poderes do aboleth não caiu no botão');
+
+  // abrir e fechar não pulam (layout-shift), visor e cartão
+  await page.eval("(() => { window.__p2vcls = 0; new PerformanceObserver((l) => { for (const e of l.getEntries()) if (!e.hadRecentInput) window.__p2vcls += e.value; }).observe({ type: 'layout-shift' }); return true; })()");
+  await bestiaryClickAt(page, '#aboleth .arte img');
+  await bestiaryPress(page, 'Escape', 'Escape', 27);
+  await bestiaryClickAt(page, '#aboleth .besta-foot .besta-mech');
+  await bestiaryPress(page, 'Escape', 'Escape', 27);
+  await page.eval('new Promise((ok) => setTimeout(() => ok(true), 200))');
+  const cls = await page.eval('window.__p2vcls');
+  if (cls > 0.001) say(`abrir e fechar o visor e o cartão pulam a página: layout-shift ${cls.toFixed(4)}`);
+
+  // a faísca fora da tela fica parada, a da tela anda
+  await page.eval("(scrollTo({ top: 9000, behavior: 'instant' }), true)");
+  await page.eval('new Promise((ok) => setTimeout(() => ok(true), 400))');
+  const sp = await page.eval(`(() => { const r = { on: 0, onPaused: 0, off: 0, offRunning: 0 }; for (const s of ${sparks}) { const b = s.getBoundingClientRect(); if (b.bottom > -150 && b.top < innerHeight + 150) { r.on++; if (s.animationsPaused() || s.classList.contains('fora-de-vista')) r.onPaused++; } else if (b.bottom < -260 || b.top > innerHeight + 260) { r.off++; if (!s.animationsPaused() || !s.classList.contains('fora-de-vista')) r.offRunning++; } } return r; })()`);
+  if (!sp.on || !sp.off) say(`as faíscas: a conferência não achou faísca na tela e fora dela (${JSON.stringify(sp)})`);
+  if (sp.onPaused || sp.offRunning) say(`as faíscas: ${sp.onPaused} paradas na tela e ${sp.offRunning} rodando fora dela (${JSON.stringify(sp)})`);
+
+  // a moldura cabe na janela no celular e na tela larga, sem cortar a imagem
+  try {
+    for (const m of [PHONE, { ...DESKTOP, width: 1440 }]) {
+      await page.send('Emulation.setDeviceMetricsOverride', m);
+      await page.eval('new Promise((ok) => setTimeout(() => ok(true), 200))');
+      for (const id of ['aboleth', 'medusa']) {
+        if ((await bestiaryClickAt(page, `#${id} .arte img`)) !== true) { say(`o visor em ${m.width} px: o clique na arte de ${id} não caiu nela`); continue; }
+        const f = (await page.eval(BESTIARY_READ_VIEWER(id))).frame;
+        if (!f || !f.inFrame || !f.inWindow || !f.ratio || f.fit !== 'contain') say(`o visor em ${m.width} px, ${id}: a imagem não cabe inteira (${JSON.stringify(f)})`);
+        await bestiaryPress(page, 'Escape', 'Escape', 27);
+      }
+    }
+  } finally {
+    await page.send('Emulation.setDeviceMetricsOverride', DESKTOP);
+  }
+  // por último (recarrega a página): com movimento reduzido, nenhuma faísca
+  // animada à vista nem rodando
+  await page.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] });
+  try {
+    await reloadAndWait(page);
+    await page.waitFor("!document.querySelector('template.besta-adiada') && document.documentElement.hasAttribute('data-bestiario-montado')", 20000).catch(() => {});
+    const r = await page.eval(`(() => { const all = ${sparks}; return { total: all.length, running: all.filter((s) => !s.animationsPaused()).length, shown: all.filter((s) => getComputedStyle(s).display !== 'none').length }; })()`);
+    if (!r.total) say('as faíscas: nenhuma faísca animada nas fichas');
+    if (r.running || r.shown) say(`as faíscas com movimento reduzido: ${r.running} rodando e ${r.shown} à vista, de ${r.total}`);
+  } finally {
+    await page.send('Emulation.setEmulatedMedia', { features: [] });
+  }
+  return problems;
 }
 
 // O card fechado do bestiário (tarefas 047 e 048): o texto de cada card, lido
