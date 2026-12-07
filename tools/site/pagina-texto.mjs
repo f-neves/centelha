@@ -16,7 +16,7 @@
 //   gerar a referência, do `dist` do site atual:
 //     BASE=/centelha-rpg/ node tools/site/pagina-texto.mjs <dist do site atual> [--pages a,b,c] [--out arquivo]
 //   conferir o `dist` do Rust contra a referência (a lista de diferenças, uma por linha; sai com 1 se houver):
-//     BASE=/centelha/ node tools/site/pagina-texto.mjs <dist do Rust> --compare [tools/site/pagina-texto.json] [--pages a,b,c] [--classes] [--espacos]
+//     BASE=/centelha/ node tools/site/pagina-texto.mjs <dist do Rust> --compare [tools/site/pagina-texto.json] [--pages a,b,c] [--classes] [--espacos] [--content content]
 //
 // Por padrão a conferência não conta o espaço entre os blocos de texto (`--espacos` conta) nem as classes (`--classes` conta).
 //
@@ -36,6 +36,17 @@ export const PAGES = [
   '', 'artes/regras', 'artes/catalogo', 'artes/efeitos', 'caminhos', 'tecnicas', 'equipamentos', 'glossario',
   'rolador', 'bestiario/guia', '404.html',
 ];
+
+/**
+ * Os contadores que o Rust escreve na geração e o site atual deixa vazios até o JavaScript os preencher
+ * ("480 Técnicas", "47 armas"). **Exceção nomeada** (decisão de 07/12/2026: é melhor
+ * que a linha vazia): a linha não se compara com o site atual, e o número do Rust se confere contra o dado
+ * (a contagem do catálogo, `--content`).
+ */
+export const COUNTERS = {
+  tecnicas: { re: /^(\d+) Técnicas$/, expected: (data) => data('tecnicas.json').length },
+  equipamentos: { re: /^(\d+) armas$/, expected: (data) => data('armas.json').filter((w) => !w.soCriatura).length },
+};
 
 /** O leitor, dentro da página: devolve `{ titulo, blocos }` do HTML que o `fetch` traz. */
 export const READ_PAGE = `(async (rel, base) => {
@@ -140,12 +151,26 @@ export async function readPages(dist, base, pages) {
 }
 
 /** Compara a leitura de uma página com a referência: uma frase por diferença. */
-export function comparePage(name, want, got, { classes = false, spaces = false } = {}) {
+export function comparePage(name, want, got, { classes = false, spaces = false, data = null } = {}) {
   const diffs = [];
   if (got.erro) return [`${name}: ${got.erro}`];
   if (want.erro) return [`${name}: a referência não tem a página (${want.erro})`];
+  // o contador do Rust fica fora da comparação com o site atual e se confere contra o dado
+  const counter = COUNTERS[name];
+  if (counter) {
+    const isCounter = (b) => b.k === 'p' && counter.re.test(b.t);
+    const mine = got.blocos.filter(isCounter);
+    want = { ...want, blocos: want.blocos.filter((b) => !isCounter(b)) };
+    got = { ...got, blocos: got.blocos.filter((b) => !isCounter(b)) };
+    if (data) {
+      const n = counter.expected(data);
+      if (mine.length !== 1) diffs.push(`${name}: esperava um contador, achei ${mine.length}`);
+      else if (Number(counter.re.exec(mine[0].t)[1]) !== n) diffs.push(`${name}: o contador diz ${JSON.stringify(mine[0].t)} e o dado tem ${n}`);
+    }
+  }
   // sem `spaces`, o espaço entre os elementos não conta (o Astro escreve um, o gerador do Rust nem sempre)
   const fold = (t) => (spaces ? t : t.replace(/\s+/g, ''));
+  const foldLinks = (l) => (l ?? []).map(([t, h]) => [fold(t), h]);
   const key = (b) => (classes ? `${b.k}.${b.c} ${fold(b.t)}` : `${b.k} ${fold(b.t)}`);
   const a = want.blocos, b = got.blocos;
   const n = Math.min(a.length, b.length);
@@ -154,7 +179,7 @@ export function comparePage(name, want, got, { classes = false, spaces = false }
     if (key(a[i]) !== key(b[i])) {
       diffs.push(`${name}: bloco ${i}: no site atual ${JSON.stringify(a[i].t.slice(0, 110))} (${a[i].k}), aqui ${JSON.stringify(b[i].t.slice(0, 110))} (${b[i].k})`);
       shown++;
-    } else if (JSON.stringify(a[i].l ?? []) !== JSON.stringify(b[i].l ?? [])) {
+    } else if (JSON.stringify(foldLinks(a[i].l)) !== JSON.stringify(foldLinks(b[i].l))) {
       diffs.push(`${name}: bloco ${i}: os links diferem: no site atual ${JSON.stringify(a[i].l ?? []).slice(0, 140)}, aqui ${JSON.stringify(b[i].l ?? []).slice(0, 140)}`);
       shown++;
     }
@@ -178,10 +203,12 @@ if (process.argv[1] && resolve(process.argv[1]) === resolve(fileURLToPath(import
     const given = opt('--compare');
     const file = given && !given.startsWith('--') ? given : refPath;
     const ref = JSON.parse(readFileSync(file, 'utf8'));
+    const contentDir = opt('--content') || fileURLToPath(new URL('../../content/', import.meta.url));
+    const data = (name) => JSON.parse(readFileSync(resolve(contentDir, 'data', name), 'utf8'));
     let total = 0;
     for (const rel of pages) {
       const name = rel || '(inicial)';
-      const ds = comparePage(name, ref.paginas[name] ?? { erro: 'ausente' }, got[name], { classes: flag('--classes'), spaces: flag('--espacos') });
+      const ds = comparePage(name, ref.paginas[name] ?? { erro: 'ausente' }, got[name], { classes: flag('--classes'), spaces: flag('--espacos'), data });
       if (!ds.length) console.log(`ok   ${name} (${got[name].blocos?.length ?? 0} blocos)`);
       for (const d of ds) console.log(`DIFF ${d}`);
       total += ds.length;

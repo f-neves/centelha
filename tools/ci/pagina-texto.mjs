@@ -24,6 +24,13 @@ check(comparePage('p', base, page([b('Um', 'h1'), b('Dois textos', 'p', 'outra',
 check(comparePage('p', base, page([b('Um', 'h1'), b('Dois textos', 'p', 'outra', [['x', 'a/b#c']])]), { classes: true }).length > 0, 'com --classes, a classe conta');
 check(comparePage('p', base, { erro: 'HTTP 404' }).length === 1, 'a página que não abre reprova');
 
+// os contadores do Rust: fora da comparação com o site atual, e conferidos contra o dado
+const withCounter = (n) => page([b('Técnicas', 'h1'), b(`${n} Técnicas`, 'p')]);
+const dataOf = () => Array.from({ length: 480 });
+check(comparePage('tecnicas', page([b('Técnicas', 'h1')]), withCounter(480), { data: dataOf }).length === 0, 'o contador do Rust igual ao dado passa, sem linha no site atual');
+check(comparePage('tecnicas', page([b('Técnicas', 'h1')]), withCounter(479), { data: dataOf }).length === 1, 'o contador diferente do dado reprova');
+check(comparePage('tecnicas', page([b('Técnicas', 'h1')]), page([b('Técnicas', 'h1')]), { data: dataOf }).length === 1, 'sem contador reprova');
+
 const ref = JSON.parse(readFileSync(new URL('../site/pagina-texto.json', import.meta.url), 'utf8'));
 for (const rel of PAGES) {
   const name = rel || '(inicial)';
@@ -36,4 +43,4 @@ if (problems.length) {
   for (const p of problems) console.error(`FALHA ${p}`);
   process.exit(1);
 }
-console.log(`ok: ${12} comparações e ${PAGES.length} páginas na referência`);
+console.log(`ok: ${15} comparações e ${PAGES.length} páginas na referência`);
