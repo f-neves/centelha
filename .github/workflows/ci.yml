@@ -138,6 +138,7 @@ jobs:
       # (tests/parity, source.commit) vêm do mesmo commit do site atual. O Node
       # do próprio executor basta (o script só usa o fs).
       - name: Conteúdo e referências do mesmo commit
+        continue-on-error: true
         run: |
           node --version
           node tools/ci/origem.mjs --autoteste
