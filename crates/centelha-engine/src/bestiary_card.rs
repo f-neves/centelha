@@ -101,6 +101,30 @@ impl CardTables {
         })
     }
 
+    /// Como [`CardTables::new`], sobre os dados enxutos do editor
+    /// (`centelha_data::editor_data`): o `armas.json` e o `regras.json` só com o que o card lê, os
+    /// ids das Habilidades primárias e os pares `(id, nome)` das Técnicas e das Artes.
+    pub fn from_lean(
+        creature: Tables,
+        weapons: Value,
+        rules: Value,
+        primary_skills: Vec<String>,
+        techniques: Vec<(String, String)>,
+        arts: Vec<(String, String)>,
+    ) -> Result<Self, CardError> {
+        let Value::Array(weapons) = weapons else {
+            return Err(CardError::Tables("armas.json não é uma lista".into()));
+        };
+        Ok(CardTables {
+            creature,
+            weapons,
+            rules,
+            primary_skills: primary_skills.into_iter().collect(),
+            technique_names: techniques.into_iter().collect(),
+            art_names: arts.into_iter().collect(),
+        })
+    }
+
     pub fn creature_tables(&self) -> &Tables {
         &self.creature
     }
