@@ -159,7 +159,10 @@ if (sheetOnly.some((p) => !SHEET_PARTS[p])) {
   process.exit(2);
 }
 const sheetRepeat = Math.max(1, Number.parseInt(process.env.SHEET_REPEAT ?? '1', 10) || 1);
-const entries = allPages.flatMap((rel) => (isSheet(rel) ? sheetOnly.flatMap((part) => Array.from({ length: sheetRepeat }, () => ({ rel, part }))) : [{ rel, part: null }]));
+// `PAGE_REPEAT=n` faz o mesmo com as outras páginas (com `PAGES`, para medir uma
+// oscilação numa página só).
+const pageRepeat = Math.max(1, Number.parseInt(process.env.PAGE_REPEAT ?? '1', 10) || 1);
+const entries = allPages.flatMap((rel) => (isSheet(rel) ? sheetOnly.flatMap((part) => Array.from({ length: sheetRepeat }, () => ({ rel, part }))) : Array.from({ length: pageRepeat }, () => ({ rel, part: null }))));
 const pages = entries.filter((_, i) => i % shard[1] === shard[0] - 1);
 const THEMES = ['classico', 'escuro', 'legivel'];
 // O texto inteiro do conteúdo, visível ou não.
@@ -1031,8 +1034,26 @@ async function checkShapesScroll(page, title, until) {
   await new Promise((ok) => setTimeout(ok, 1200));
   if ((await title()) !== far) problems.push('a rolagem causada pelo foco fechou o cartão das formas');
   // O leitor rola com a roda: fecha.
+  // Diagnóstico da tarefa 059: tirar junto com o diagnóstico da tarefa 056, quando o caso do clique perdido nas Técnicas fechar ou ficar 2 semanas sem repetir: se nenhuma falha da P2 anotada no registro se repetir até 20/12/2026, sai o PR que tira os dois.
+  // Antes da roda: a rolagem, quanto falta até o fim, o que está sob o ponto
+  // (e se rola por conta própria); depois: as rolagens (de quem) e as rodas
+  // que chegaram. Entra na mensagem se o cartão não fechar.
+  await page.eval(`(() => { const d = ${P2_DESC}; const el = document.elementFromPoint(640, 450); let own = null; for (let e = el; e && e !== document.documentElement; e = e.parentElement) { const s = getComputedStyle(e); if (/(auto|scroll)/.test(s.overflowY) && e.scrollHeight > e.clientHeight) { own = d(e) + ' ' + e.scrollTop + '/' + (e.scrollHeight - e.clientHeight); break; } }
+    const pop = document.querySelector('.formas-pop'); const r = pop && pop.getBoundingClientRect();
+    const w = window.__p2wheel = { antes: { scrollY: Math.round(scrollY), max: Math.round(document.documentElement.scrollHeight - innerHeight), ponto: d(el), rolavel: own, cartao: r ? [Math.round(r.top), Math.round(r.bottom)] : null }, t0: performance.now(), rolagens: [], rodas: [] };
+    const on = (e) => { if (w.rolagens.length < 20) w.rolagens.push([Math.round(performance.now() - w.t0), e.target === document ? 'document' : d(e.target), Math.round(scrollY)]); };
+    const wh = (e) => { if (w.rodas.length < 5) w.rodas.push([Math.round(performance.now() - w.t0), d(e.target), e.defaultPrevented]); };
+    addEventListener('scroll', on, true); addEventListener('wheel', wh, true);
+    w.off = () => { removeEventListener('scroll', on, true); removeEventListener('wheel', wh, true); };
+    return true; })()`).catch(() => {});
   await page.send('Input.dispatchMouseEvent', { type: 'mouseWheel', x: 640, y: 450, deltaX: 0, deltaY: 300 });
-  if (!(await until(null))) problems.push('a roda do mouse não fechou o cartão das formas aberto pelo Tab');
+  if (!(await until(null))) {
+    const w = await page.eval('(() => { const w = window.__p2wheel; w?.off?.(); return w ? { antes: w.antes, depois: Math.round(scrollY), rolagens: w.rolagens, rodas: w.rodas } : null; })()').catch(() => null);
+    problems.push(`a roda do mouse não fechou o cartão das formas aberto pelo Tab: ${JSON.stringify(w)}`);
+  } else {
+    const w = await page.eval('(() => { const w = window.__p2wheel; w?.off?.(); return w ? { antes: w.antes, depois: Math.round(scrollY), rolagens: w.rolagens.length, rodas: w.rodas.length } : null; })()').catch(() => null);
+    if (process.env.P2_CLICK_LOG) console.log(`roda nas formas: ${JSON.stringify(w)}`);
+  }
   await page.eval('(() => { document.activeElement?.blur(); return true; })()');
   // Pelo mouse: abre ao passar e a roda fecha.
   const rect = await stableCenter(page, '[data-formas]');

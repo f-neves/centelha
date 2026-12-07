@@ -37,8 +37,12 @@ on:
         description: "Repetir só estas partes da ficha na P2 (de 1 a 4, separadas por vírgula; vazio não repete)"
         type: string
         default: ""
+      paginas:
+        description: "Repetir estas páginas na P2 (caminhos como artes/regras/, separados por vírgula; vazio não repete)"
+        type: string
+        default: ""
       repeticoes:
-        description: "Quantas vezes repetir cada parte da ficha"
+        description: "Quantas vezes repetir cada parte da ficha ou cada página"
         type: string
         default: "30"
 
@@ -405,13 +409,14 @@ jobs:
           HYDRATION_SHARD: ${{ matrix.parte }}/2
         run: node tools/site/hydration.mjs dist
 
-  # Só por "Run workflow", com a caixa ficha_parte preenchida: a P2 só na
-  # ficha, nas partes pedidas, cada uma repetida n vezes, nos dois builds,
-  # com cada clique anotado (P2_CLICK_LOG). Serve para medir uma oscilação.
+  # Só por "Run workflow", com a caixa ficha_parte ou paginas preenchida: a P2
+  # só na ficha (nas partes pedidas) ou só nas páginas pedidas, cada uma
+  # repetida n vezes, nos dois builds, com cada clique anotado (P2_CLICK_LOG).
+  # Serve para medir uma oscilação.
   repetir-ficha:
-    name: Repetir a ficha (${{ matrix.modo }}, partes ${{ inputs.ficha_parte }})
+    name: Repetir (${{ matrix.modo }}, ${{ inputs.paginas || 'ficha' }} ${{ inputs.ficha_parte }})
     needs: site
-    if: ${{ !cancelled() && needs.site.result == 'success' && inputs.ficha_parte != '' }}
+    if: ${{ !cancelled() && needs.site.result == 'success' && (inputs.ficha_parte != '' || inputs.paginas != '') }}
     runs-on: ubuntu-latest
     timeout-minutes: 60
     strategy:
@@ -433,11 +438,12 @@ jobs:
           name: dist-${{ matrix.modo }}
           path: dist
 
-      - name: Prova de hidratação, só a ficha, repetida
+      - name: Prova de hidratação, só as páginas pedidas, repetida
         env:
-          PAGES: ficha/
+          PAGES: ${{ inputs.paginas || 'ficha/' }}
           SHEET_PART: ${{ inputs.ficha_parte }}
           SHEET_REPEAT: ${{ inputs.repeticoes }}
+          PAGE_REPEAT: ${{ inputs.repeticoes }}
           P2_CLICK_LOG: "1"
         run: node tools/site/hydration.mjs dist
 
