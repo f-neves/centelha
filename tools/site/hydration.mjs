@@ -3819,7 +3819,9 @@ function firstDiff(a, b) {
 // duas janelas posto antes do Arsenal, a peça nova nasce abaixo da janela:
 // - o nome fica com o foco e, já no primeiro quadro depois do foco, inteiro
 //   na janela;
-// - depois desse quadro, nenhum evento de rolagem e a página parada (600 ms).
+// - do quadro seguinte em diante, nenhum evento de rolagem e a página parada
+//   (600 ms). O evento do salto instantâneo chega até esse quadro; a rolagem
+//   suave segue por muitos quadros.
 async function checkSheetArsenalFocus(page) {
   const problems = [];
   await click(page, '[data-ars-add]');
@@ -3844,9 +3846,14 @@ async function checkSheetArsenalFocus(page) {
         requestAnimationFrame(() => {
           const i = document.activeElement;
           const r = i.getBoundingClientRect();
-          const at = w.scrolls;
-          const y = scrollY;
-          setTimeout(() => ok({ born, at0, focused: !!i.classList.contains('eq-nome-in'), inView: r.top >= 0 && r.bottom <= innerHeight, later: w.scrolls - at, moved: Math.round(scrollY - y) }), 600);
+          const first = { focused: !!i.classList.contains('eq-nome-in'), inView: r.top >= 0 && r.bottom <= innerHeight };
+          // o evento do próprio salto chega até o quadro seguinte: a conta
+          // começa nele
+          requestAnimationFrame(() => {
+            const at = w.scrolls;
+            const y = scrollY;
+            setTimeout(() => ok({ born, at0, ...first, later: w.scrolls - at, moved: Math.round(scrollY - y) }), 600);
+          });
         });
       };
       addEventListener('focusin', on, true);
