@@ -290,6 +290,11 @@ html:not([data-barra='nativa']) ::-webkit-scrollbar-corner { background: var(--s
 
 .sidebar-theme { margin-top: 1rem; }
 .theme-switcher { display: flex; gap: .3rem; flex-wrap: wrap; }
+/* Na barra lateral do desktop, duas colunas fixas (Clássico e Escuro, e o
+   Legível embaixo), que é como os três botões ficam com a Cinzel. Com o
+   `flex-wrap`, a fonte de reserva cabia numa linha só, e a quebra vinha quando
+   a Cinzel chegava, empurrando o sumário 39px depois da primeira pintura. */
+@media (min-width: 901px) { .sidebar .theme-switcher { display: grid; grid-template-columns: repeat(2, max-content); justify-items: start; } }
 .theme-switcher .btn { padding: .3rem .6rem; }
 .theme-switcher .btn[aria-pressed='true'] { background: var(--accent); color: var(--on-accent); border-color: transparent; }
 
@@ -1903,6 +1908,14 @@ html[data-theme='classico'][data-fundo="ficha"] body.page-ficha .sheet-frame {
 
     body.ficha-abas .ftab { display: none; }
     body.ficha-abas .ftab.on { display: block; }
+    /* Antes da ilha (o modo de abas nasce no gerador): a folha sem a aba em uso
+       já sai sem moldura, como a `.moldura-vazia` que a ilha põe depois, e os
+       vitais guardam a linha deles (um espaço) até a ilha escrever. Sem isso a
+       página descia quando a ilha chegava. */
+    body.ficha-abas .sheet-frame:not(:has(.ftab.on)) { border: 0; padding: 0; margin-top: 0; box-shadow: none; }
+    body.ficha-abas .sheet-frame:not(:has(.ftab.on))::before,
+    body.ficha-abas .sheet-frame:not(:has(.ftab.on)) > .corner { display: none; }
+    #fvitais:empty::before { content: '\a0'; }
 
     /* As barras que abrem e fecham traziam a conta do custo em XP no <small>:
        "piso 0 · 4 + nível×2: 6/8/10/12/14/16 · especialidade 8 + nível×4…". Numa

@@ -473,7 +473,9 @@ pub fn SheetPage(
             </div>
             <div class="raca-info" id="raca-info"></div>
         </div>
-        <div class="ftab" data-ftab="atrib">
+        // `on` já no gerador: é a aba em uso quando a ficha abre no celular
+        // (a primeira da barra), e o modo de abas nasce antes da ilha.
+        <div class="ftab on" data-ftab="atrib">
             <h2 class="barh" id="secao-atributos">"Atributos " <small>"(piso 1 · 5 + nível×5: 15/20/25/30/35)"</small></h2>
             <div class="cols3" id="attrs"></div>
         </div>
