@@ -3274,11 +3274,16 @@ async function checkBestiaryViewer(page, part) {
     await shift('#aboleth .besta-foot .besta-mech');
     return problems;
   }
+  // a segunda metade do cartão só compara os passos dela
+  if (part !== 'visor') return problems;
 
   await shift('#aboleth .arte img');
   // a faísca fora da tela fica parada, a da tela anda (o observador responde
-  // depois da rolagem: espera a condição, até 5 s)
-  await page.eval(bestiaryScrollTo(9000));
+  // depois da rolagem: espera a condição, até 5 s). A rolagem leva ao meio da
+  // tela a primeira faísca animada abaixo de 6000 px: um ponto fixo da página
+  // pode cair entre fichas sem faísca animada, conforme o conteúdo.
+  const sparkY = await page.eval(`(() => { const s = ${sparks}.map((e) => e.getBoundingClientRect().top + scrollY).filter((y) => y > 6000).sort((a, b) => a - b)[0]; return s === undefined ? 9000 : Math.round(s - innerHeight / 2); })()`);
+  await page.eval(bestiaryScrollTo(sparkY));
   const SPARKS = `(() => { const r = { on: 0, onPaused: 0, off: 0, offRunning: 0 }; for (const s of ${sparks}) { const b = s.getBoundingClientRect(); if (b.bottom > -150 && b.top < innerHeight + 150) { r.on++; if (s.animationsPaused() || s.classList.contains('fora-de-vista')) r.onPaused++; } else if (b.bottom < -260 || b.top > innerHeight + 260) { r.off++; if (!s.animationsPaused() || !s.classList.contains('fora-de-vista')) r.offRunning++; } } return r; })()`;
   await page.waitFor(`(() => { const r = ${SPARKS}; return r.on && r.off && !r.onPaused && !r.offRunning; })()`, 5000).catch(() => {});
   const sp = await page.eval(SPARKS);
