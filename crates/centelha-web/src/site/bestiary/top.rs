@@ -71,7 +71,11 @@ fn boxes(legend: &'static str, key: &'static str, options: Vec<(String, String)>
 /// O número como o JavaScript o escreve (`String(n)`): o Rust já escreve o
 /// inteiro sem `.0`, e só o `-0` precisa virar `0`.
 fn js_number(n: f64) -> String {
-    if n == 0.0 { "0".to_string() } else { format!("{n}") }
+    if n == 0.0 {
+        "0".to_string()
+    } else {
+        format!("{n}")
+    }
 }
 
 /// O painel de filtros, só o HTML. O "Nova criatura" fica escondido pelo CSS
@@ -87,8 +91,8 @@ pub fn filters_view(options: FilterOptions) -> AnyView {
         .sparks
         .iter()
         .map(|&n| {
-            let n = js_number(n);
-            view! { <option value=n.clone()>{n}</option> }
+            let (value, label) = (js_number(n), js_number(n));
+            view! { <option value=value>{label}</option> }
         })
         .collect_view();
     let same = |v: Vec<String>| v.into_iter().map(|x| (x.clone(), x)).collect::<Vec<_>>();
