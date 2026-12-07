@@ -125,6 +125,7 @@ export async function clickAt(page, selector) {
   for (let i = 0; i < 3; i++) {
     r = await clickOnce(page, selector);
     if (r === true || r === false) return r;
+    if (process.env.P2_CLICK_LOG) console.log(`clique em ${selector}, tentativa ${i + 1}: ${r}`);
     if (!r.startsWith('coberto')) await press(page, 'Escape', 'Escape', 27);
   }
   return r;
@@ -189,7 +190,12 @@ export const PARTS = ['visor', 'cartão', 'topo'];
 export async function runViewer(page, parts = PARTS) {
   await page.eval(SETTLED);
   const steps = [];
-  const add = (step, state) => steps.push({ step, state });
+  // com P2_CLICK_LOG, o tempo de cada passo (desde o anterior)
+  let t = Date.now();
+  const add = (step, state) => {
+    steps.push({ step, state });
+    if (process.env.P2_CLICK_LOG) { console.log(`passo "${step}": ${Date.now() - t} ms`); t = Date.now(); }
+  };
   if (parts.includes('visor')) await runLightbox(page, add);
   if (parts.includes('cartão')) await runCard(page, add);
   if (parts.includes('topo')) await runTop(page, add);
