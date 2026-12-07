@@ -2095,7 +2095,25 @@ html[data-theme='classico'][data-fundo="ficha"] body.page-ficha .sheet-frame {
    vão presas ao `.besta`, e o quadro desfaz o que o `.arte` do catálogo põe. */
 .besta-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(20rem, 1fr)); gap: 1.15rem; }
 .besta { content-visibility: auto; contain-intrinsic-size: auto 420px; }
+/* O painel de filtros do bestiário (fatia 4), como o do bestiario.astro. A folha
+   é uma só e o `.filtros` também é o das Artes, das Técnicas e de Equipamentos:
+   o que é só do bestiário vai preso ao painel que tem o contador (`.bf-count`).
+   O "Nova criatura" fica escondido até o editor existir, como o Editar. */
+.filtros:has(> .bf-count) > label { display: flex; flex-direction: column; gap: .25rem; }
+.filtros:has(> .bf-count) input[type='search'] { font-family: 'EB Garamond', Georgia, serif; font-size: var(--fs-aux); }
+.filtros:has(> .bf-count) .busca input { min-width: 13rem; }
+.filtros:has(> .bf-count) select { min-width: 11rem; font-size: var(--fs-aux); }
+.filtros:has(> .bf-count) fieldset { max-width: 100%; }
+.filtros:has(> .bf-count) .cats { display: flex; flex-wrap: wrap; gap: .1rem .4rem; }
+.filtros:has(> .bf-count) .chk { margin-right: .4rem; font-family: 'EB Garamond', Georgia, serif; font-size: var(--fs-rotulo); color: var(--ink); }
+.filtros .bf-count { width: 100%; margin: 0; }
+.filtros .ord-row { display: flex; gap: .3rem; align-items: stretch; }
+.filtros #ord-dir { padding: 0 .55rem; border: 1px solid var(--panel-border); border-radius: var(--r-sm); background: var(--bg); color: var(--accent-strong); cursor: pointer; font-size: var(--fs-aux); line-height: 1; display: flex; align-items: center; transition: background .15s, border-color .15s; }
+.filtros #ord-dir:hover { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 10%, var(--bg)); }
+.filtros #ord-dir .ord-arw { font-weight: 700; }
+.filtros button.besta-nova { display: none !important; }
 @media (min-width: 1400px) {
+  .filtros:has(> .bf-count),
   .besta-list {
     --larg-bestia: min(100rem, calc(100vw - 23rem));
     width: var(--larg-bestia);

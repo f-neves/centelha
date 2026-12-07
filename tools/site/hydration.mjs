@@ -39,7 +39,7 @@
 import { readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { detectBase, launch, listPages, serve } from './cdp.mjs';
-import { READ_TOP as BESTIARY_READ_TOP, diffTops as bestiaryDiffTops } from './bestiary-top.mjs';
+import { READ_PAGE as BESTIARY_READ_PAGE, READ_REFS as BESTIARY_READ_REFS, READ_TOP as BESTIARY_READ_TOP, diffPage as bestiaryDiffPage, diffTops as bestiaryDiffTops } from './bestiary-top.mjs';
 import { READ_MODAL as TRAIT_READ_MODAL, PREPARE as TRAIT_PREPARE, clickName as traitClickName, NAME_NOMEADO as TRAIT_NAME_NOMEADO } from './sheet-trait-modal.mjs';
 
 // Diagnóstico da tarefa 056: tirar quando o caso do clique perdido nas Técnicas fechar ou ficar 2 semanas sem repetir.
@@ -450,6 +450,7 @@ async function checkPage(contextId, rel, ctx, sheetPart) {
   // 2. Com JavaScript e as ilhas.
   const { page, hydrateMs } = await openWithIslands(contextId, ctx, url);
   await new Promise((ok) => setTimeout(ok, 150));
+  if (rel === 'bestiario/') await waitBestiaryMounted(page);
   // As abas dos Efeitos mudam o que se vê depois de montar (de propósito, como
   // no site atual): confere esse estado e o desfaz só para comparar o texto.
   problems.push(...(await checkTabsMounted(page)));
@@ -2735,6 +2736,21 @@ async function checkChapterLayoutShift(page) {
   return s.total <= LIMIT ? [] : [`capítulo, o layout-shift ao abrir: ${s.total.toFixed(3)}, acima de ${LIMIT} (${s.list.join(' | ')})`];
 }
 
+// O fim da montagem do bestiário (ADR 0006, item 3): a ilha da página monta as
+// fichas adiadas em fatias e marca o fim em `<html data-bestiario-montado>`; a
+// comparação do texto espera por ele. O atributo só nasce na fatia 6 (a
+// montagem aos poucos). Até lá não há quem o ponha, e a espera não pode
+// travar: com fichas ainda em `<template class="besta-adiada">` e sem ilha da
+// página, segue na hora; com a ilha, espera no máximo 10 s e segue (a fatia 6
+// troca o "segue" por uma falha, quando o atributo passar a ser obrigatório).
+async function waitBestiaryMounted(page) {
+  const mounted = "document.documentElement.hasAttribute('data-bestiario-montado')";
+  const island = "!!document.querySelector('main leptos-island')";
+  if (await page.eval(mounted)) return;
+  if (!(await page.eval(island))) return;
+  for (let i = 0; i < 100 && !(await page.eval(mounted)); i++) await new Promise((ok) => setTimeout(ok, 100));
+}
+
 // O card fechado do bestiário (tarefas 047 e 048): o texto de cada card, lido
 // do HTML gravado (as abertas e as de `<template>`), igual ao do site atual
 // (`tools/site/bestiary-top.json`, de `tools/site/bestiary-top.mjs`), na mesma
@@ -2742,12 +2758,21 @@ async function checkChapterLayoutShift(page) {
 // atributos de combate, a nota de PV e "Com o equipamento"; Fraqueza, Resiste
 // e Imune, os Atributos, a Vontade, a Aparência, as Virtudes, o Veneno, os
 // ataques, os poderes naturais, o Como luta e os Sentidos; e a impressão do
-// texto inteiro do painel.
+// texto inteiro do painel. Desde a fatia 4 (tarefa 050), também o topo da
+// página (o `.lead`, os avisos e o painel de filtros), os 15 atributos de cada
+// card e as marcas do glossário, por card e de fora da lista.
 async function checkBestiaryTop(page) {
   const ref = JSON.parse(readFileSync(new URL('./bestiary-top.json', import.meta.url), 'utf8'));
   const got = await page.eval(BESTIARY_READ_TOP);
   if (!got) return ['bestiário, o card fechado: sem a lista na página'];
-  return bestiaryDiffTops(ref.cards, got).map((d) => `bestiário, o card fechado: ${d}`);
+  // As marcas daqui saem do gerador: a página viva tem as mesmas do HTML.
+  const refs = await page.eval(BESTIARY_READ_REFS);
+  for (const c of got) c.refs = refs?.cards[c.id] ?? [];
+  const top = await page.eval(BESTIARY_READ_PAGE);
+  return [
+    ...bestiaryDiffPage(ref.pagina, top, refs?.topo).map((d) => `bestiário, ${d}`),
+    ...bestiaryDiffTops(ref.cards, got).map((d) => `bestiário, o card fechado: ${d}`),
+  ];
 }
 
 // As artes do bestiário (tarefa 047, ADR 0006, item 2): cada imagem aberta

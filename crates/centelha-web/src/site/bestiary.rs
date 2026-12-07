@@ -31,17 +31,21 @@ use centelha_data::bestiary_images::{BestiaryImages, DEFAULT_STYLE, MAX_CAROUSEL
 use centelha_engine::bestiary_card::{
     CardTables, bestiary_card, card_mass, hp_line_in_zone, pool_with_penalty,
 };
-use centelha_engine::bestiary_page::{climate_label, terrain_label};
+use centelha_engine::bestiary_page::{
+    CardRow, climate_label, filter_options, sort_ranks, terrain_label,
+};
 use centelha_engine::card_text;
 use centelha_engine::creature::Tables;
 use centelha_engine::js;
 use leptos::prelude::*;
 use leptos::serde_json::Value;
+use leptos::tachys::html::attribute::any_attribute;
 
 use super::SiteError;
 use super::pages::Spark;
 
 pub mod foot;
+pub mod top;
 
 /// Quantas criaturas vão abertas na página; as outras, em `<template>`.
 pub const OPEN_CARDS: usize = 40;
@@ -109,6 +113,9 @@ pub struct CardTop {
     pub rest: CardRest,
     /// O seletor de Forma, as outras formas, o rodapé e os cartões (fatia 3).
     pub foot: foot::CardFoot,
+    /// Os atributos do `<article>` que o filtro e a ordem leem (fatia 4): os 15
+    /// do `CardRow` e os `data-ord-*` do `CardRanks`, sem nenhum escrito à mão.
+    pub attributes: Vec<(&'static str, String)>,
 }
 
 /// Uma linha de elemento (Fraqueza, Resiste, Imune): o rótulo, o `title`, a
@@ -165,6 +172,10 @@ pub struct CardRest {
 #[derive(Debug, Clone)]
 pub struct Bestiary {
     pub cards: Vec<CardTop>,
+    /// O topo da página: as contas do aviso e as opções dos filtros (fatia 4).
+    pub top: top::PageTop,
+    /// O caminho base dos links do topo.
+    pub base: String,
 }
 
 /// O valor como o JSX o escreve: texto como está, número como o JavaScript,
@@ -298,11 +309,41 @@ pub fn load(content_dir: &Path, base: &str) -> Result<Bestiary, SiteError> {
     });
     let images = centelha_data::load_bestiary_images(content_dir);
     let public = content_dir.join("public");
+    // A conta do aviso de Fraqueza e Resistência, como a fonte: quem tem uma ou
+    // outra, sem contar as imunidades.
+    let weak = cards
+        .iter()
+        .filter(|c| {
+            let combat = c.get("combate");
+            ["fraquezas", "resistencias"].iter().any(|k| {
+                combat
+                    .and_then(|x| x.get(*k))
+                    .and_then(Value::as_array)
+                    .is_some_and(|a| !a.is_empty())
+            })
+        })
+        .count();
+    let top = top::PageTop {
+        weak,
+        total: cards.len(),
+        options: filter_options(&cards),
+    };
+    let ranks = sort_ranks(&cards.iter().collect::<Vec<_>>());
     let cards = cards
         .iter()
-        .map(|c| card_top(c, &tables, &names, &images, &public, base))
-        .collect::<Result<Vec<_>, _>>()?;
-    Ok(Bestiary { cards })
+        .zip(ranks)
+        .map(|(c, r)| {
+            let mut top = card_top(c, &tables, &names, &images, &public, base)?;
+            top.attributes = CardRow::from_card(c, !top.no_image).attributes();
+            top.attributes.extend(r.attributes());
+            Ok(top)
+        })
+        .collect::<Result<Vec<_>, SiteError>>()?;
+    Ok(Bestiary {
+        cards,
+        top,
+        base: base.to_string(),
+    })
 }
 
 /// A arte do card: a principal do índice (a `_01`, com a miniatura no
@@ -665,6 +706,7 @@ fn card_top(
         hp_note: hp_note(card, tables),
         rest: rest(card, tables),
         foot: foot::card_foot(card, tables, names),
+        attributes: Vec::new(),
         worn,
         name,
     })
@@ -913,8 +955,17 @@ fn card_view(c: CardTop, eager: bool) -> impl IntoView {
     });
     let rest = rest_view(c.rest);
     let (select, after) = foot::foot_views(c.foot, &c.name);
+    // A classe primeiro, depois os atributos do filtro e da ordem: `<article
+    // class="besta" id=... data-...>`, como no site atual.
+    let attributes: Vec<any_attribute::AnyAttribute> =
+        std::iter::once(("class", "besta".to_string()))
+            .chain(c.attributes)
+            .map(|(name, value)| {
+                leptos::attr::custom::custom_attribute(name, value).into_any_attr()
+            })
+            .collect();
     view! {
-        <article class="besta" id=c.id>
+        <article {..attributes}>
             <figure class=figure_class>
                 {picture}
                 <span class="arte-ameaca" title=threat_title>{card_text::threat_stars(c.threat)}</span>
@@ -960,6 +1011,8 @@ pub fn BestiaryPage(data: Bestiary) -> impl IntoView {
         .collect_view();
     view! {
         <h1>"Bestiário & NPCs"</h1>
+        {top::intro_view(&data.base, data.top.weak, data.top.total)}
+        {top::filters_view(data.top.options.clone())}
         <div class="besta-list" data-abertas=OPEN_CARDS>
             {open}
             {deferred}
