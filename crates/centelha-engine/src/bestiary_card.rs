@@ -66,8 +66,8 @@ pub enum CardError {
 }
 
 /// A frase que a tela mostra. `MissingReference` já traz a frase pronta (a do gerador do site
-/// atual, `gen-monsters.mjs:25`: "<nome>: Técnica <id> não está no catálogo"); `NoMovement` é a do
-/// `gen-monsters.mjs:136` ("<id>: deslocamento ausente"). As outras duas não existem no site atual
+/// atual, `gen-monsters.mjs:25`: `"<nome>: Técnica <id> não está no catálogo"`); `NoMovement` é a do
+/// `gen-monsters.mjs:136` (`"<id>: deslocamento ausente"`). As outras duas não existem no site atual
 /// (ele deixa o erro estourar no console): a frase é nova.
 impl std::fmt::Display for CardError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
