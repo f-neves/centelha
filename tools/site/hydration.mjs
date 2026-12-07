@@ -65,7 +65,7 @@ if (!(shard[1] >= 1 && shard[0] >= 1 && shard[0] <= shard[1])) {
 // verdade (ver a função); o "Nesta página" é conferido antes dele.
 const SHEET_PARTS = [
   [sheetHideOnThisPage, checkSheetDots, checkSheetSkills, checkSheetTechniques, checkSheetArts],
-  [checkSheetOnThisPage, sheetHideOnThisPage, checkSheetBackgrounds, checkSheetArsenal, checkSheetTheadRef, checkSheetFullRefs],
+  [checkSheetOnThisPage, sheetHideOnThisPage, checkSheetBackgrounds, checkSheetArsenal, checkSheetTheadRef, checkSheetFullRefs, checkSheetLayoutShift],
   [sheetHideOnThisPage, checkSheetArmor, checkSheetStrength, checkSheetEvil, checkSheetLinkReset, checkSheetDerived],
   [sheetHideOnThisPage, checkSheetPhoto, checkSheetRefs, checkSheetFrame, checkSheetTraitModal],
 ];
@@ -2429,6 +2429,27 @@ async function checkSheetFullRefs(page) {
   await page.eval("(() => { localStorage.removeItem('centelha:ficha'); return true; })()");
   await reloadAndWait(page);
   return problems;
+}
+
+// O pulo da ficha ao desenhar (tarefa 044): do recarregar até a ilha pronta,
+// a soma do layout-shift da página (`PerformanceObserver`) fica abaixo de 0,1,
+// o limite do navegador para "bom". Antes da reserva de altura em `site.css`
+// (os blocos que o gerador deixa vazios), a ficha somava 0,52 em 1280px, quase
+// tudo num quadro em que o `.cols2` descia 214px. A soma conta também o que não
+// é da ilha (a fonte, a coluna de navegação), por isso o limite não é zero.
+async function checkSheetLayoutShift(page) {
+  const LIMIT = 0.1;
+  const js = "(() => { window.__p2ls = { total: 0, last: performance.now(), list: [] }; new PerformanceObserver((l) => { for (const e of l.getEntries()) { const s = window.__p2ls; s.total += e.value; s.last = performance.now(); if (e.value > 0.01) s.list.push(e.value.toFixed(3) + ' ' + (e.sources || []).map((x) => { const n = x.node && x.node.nodeType === 1 ? x.node : x.node?.parentElement; return n ? n.tagName.toLowerCase() + (n.id ? '#' + n.id : '') + (typeof n.className === 'string' && n.className ? '.' + n.className.trim().split(/\s+/).join('.') : '') + ' ' + Math.round(x.previousRect.y) + '>' + Math.round(x.currentRect.y) : '?'; }).slice(0, 3).join(', ')); } }).observe({ type: 'layout-shift', buffered: true }); })();";
+  const { identifier } = await page.send('Page.addScriptToEvaluateOnNewDocument', { source: js });
+  await reloadAndWait(page);
+  // Pronta: a ilha desenhou (o detalhe de XP e as opções da Raça) e a página
+  // está 500 ms sem deslocar.
+  const ready = "(document.getElementById('xpBreak')?.textContent || '').startsWith('Atrib ') && document.getElementById('raca-sel')?.options.length > 0 && !!window.__p2ls && performance.now() - window.__p2ls.last > 500";
+  const ok = await page.waitFor(ready, 10000).then(() => true, () => false);
+  await page.send('Page.removeScriptToEvaluateOnNewDocument', { identifier });
+  const s = await page.eval('window.__p2ls ?? null');
+  if (!ok || !s) return [`ficha, o layout-shift ao abrir: a ilha não ficou pronta e parada em 10 s (${JSON.stringify(s)})`];
+  return s.total <= LIMIT ? [] : [`ficha, o layout-shift ao abrir: ${s.total.toFixed(3)}, acima de ${LIMIT} (${s.list.join(' | ')})`];
 }
 
 // O modal do traço: clicar no nome de uma linha de traço abre o diálogo das
