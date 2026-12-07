@@ -1175,7 +1175,10 @@ async function checkBackToTop(page) {
   if (!(await page.eval("!!document.getElementById('topo-btn')"))) return problems;
   const hidden = () => page.eval("document.getElementById('topo-btn').hidden");
   await page.eval("window.scrollTo({ top: 0, behavior: 'instant' })");
-  await new Promise((ok) => setTimeout(ok, 200));
+  // O botão só se esconde no evento de rolagem, que chega no quadro seguinte;
+  // com as outras abas trabalhando, isso passava dos 200 ms fixos de antes
+  // (tarefa 060: 3 de 60 em artes/regras). Espera o quadro e a página quieta.
+  await settleScroll(page);
   if (!(await hidden())) problems.push('o voltar ao topo aparece no alto da página');
   await page.eval("window.scrollTo({ top: innerHeight * 2.5, behavior: 'instant' })");
   // O evento de rolagem chega no quadro seguinte, que demora com as outras
