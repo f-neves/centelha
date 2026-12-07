@@ -39,6 +39,7 @@
 import { readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { detectBase, launch, listPages, serve } from './cdp.mjs';
+import { READ_TOP as BESTIARY_READ_TOP, diffTops as bestiaryDiffTops } from './bestiary-top.mjs';
 import { READ_MODAL as TRAIT_READ_MODAL, PREPARE as TRAIT_PREPARE, clickName as traitClickName, NAME_NOMEADO as TRAIT_NAME_NOMEADO } from './sheet-trait-modal.mjs';
 
 // Diagnóstico da tarefa 056: tirar quando o caso do clique perdido nas Técnicas fechar ou ficar 2 semanas sem repetir.
@@ -462,6 +463,8 @@ async function checkPage(contextId, rel, ctx, sheetPart) {
   // 4c2. O pulo ao abrir, num capítulo (antes do "Nesta página", que deixa
   // âncora no endereço e faria o recarregar rolar até ela).
   if (rel === 'regras/combate/') problems.push(...(await checkChapterLayoutShift(page)));
+  // 4c3. O bestiário: o topo dos cards contra o site atual, e as artes.
+  if (rel === 'bestiario/') problems.push(...(await checkBestiaryTop(page)), ...(await checkBestiaryArt(page)));
 
   // 4d. O "Nesta página".
   problems.push(...(await checkToc(page)));
@@ -2673,6 +2676,44 @@ async function checkSheetLayoutShiftPhone(page) {
 // das quatro fontes, a troca da fonte de reserva quebrava de outro jeito o
 // negrito do primeiro parágrafo e os botões do tema, e o Combate somava 0,23
 // em 1280px. Reprova acima de 0,05.
+// O topo dos cards do bestiário (tarefa 047): o texto de cada card, lido do
+// HTML gravado (as abertas e as de `<template>`), igual ao do site atual
+// (`tools/site/bestiary-top.json`, de `tools/site/bestiary-top.mjs`), na mesma
+// ordem: Ameaça, Centelha, nome, selos, porte, deslocamento, descrição, os
+// atributos de combate, a nota de PV e "Com o equipamento".
+async function checkBestiaryTop(page) {
+  const ref = JSON.parse(readFileSync(new URL('./bestiary-top.json', import.meta.url), 'utf8'));
+  const got = await page.eval(BESTIARY_READ_TOP);
+  if (!got) return ['bestiário, o topo dos cards: sem a lista na página'];
+  return bestiaryDiffTops(ref.cards, got).map((d) => `bestiário, o topo dos cards: ${d}`);
+}
+
+// As artes do bestiário (tarefa 047, ADR 0006, item 2): cada imagem aberta
+// tem `width` e `height` no HTML, fica inteira no quadro (`object-fit:
+// contain`, a altura do quadro, nunca `auto`) e o quadro é 3:2; o capitular
+// fica no quadro das que não têm imagem.
+async function checkBestiaryArt(page) {
+  const r = await page.eval(`(() => {
+    const bad = [];
+    const figs = [...document.querySelectorAll('.besta-list > .besta > figure.arte')];
+    for (const f of figs) {
+      const id = f.closest('.besta').id;
+      const b = f.getBoundingClientRect();
+      if (Math.abs(b.width / b.height - 1.5) > 0.02) bad.push(id + ': quadro ' + b.width.toFixed(1) + 'x' + b.height.toFixed(1));
+      const img = f.querySelector('img');
+      if (!img) { if (!f.querySelector('.capitular')) bad.push(id + ': sem imagem e sem capitular'); continue; }
+      if (!(+img.getAttribute('width') > 0 && +img.getAttribute('height') > 0)) bad.push(id + ': sem width e height');
+      const cs = getComputedStyle(img);
+      if (cs.objectFit !== 'contain') bad.push(id + ': object-fit ' + cs.objectFit);
+      if (Math.abs(img.getBoundingClientRect().height - b.height) > 1.5) bad.push(id + ': a imagem não ocupa a altura do quadro');
+    }
+    return { n: figs.length, bad };
+  })()`);
+  const problems = r.bad.slice(0, 10).map((b) => `bestiário, a arte: ${b}`);
+  if (r.n !== 40) problems.push(`bestiário, a arte: ${r.n} cards abertos, e não 40`);
+  return problems;
+}
+
 async function checkChapterLayoutShift(page) {
   const LIMIT = 0.05;
   const s = await measureShift(page, "document.documentElement.dataset.islands === 'hydrated'", true);
