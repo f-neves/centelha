@@ -332,12 +332,30 @@ fn bind_back_to_top(window: &Window, document: &Document) {
         move || {
             if w.scroll_y().unwrap_or(0.0) > 600.0 {
                 b.set_hidden(false);
-                let b = b.clone();
+                let (w, b) = (w.clone(), b.clone());
                 leptos::prelude::request_animation_frame(move || {
-                    let _ = b.class_list().add_1("show");
+                    // a rolagem pode ter voltado antes do quadro
+                    if w.scroll_y().unwrap_or(0.0) > 600.0 {
+                        let _ = b.class_list().add_1("show");
+                    }
                 });
-            } else {
+            } else if !b.hidden() {
                 let _ = b.class_list().remove_1("show");
+                // O `hidden` volta no `transitionend`, como no site atual. Mas
+                // sem transição não há o evento, e o botão ficava invisível e
+                // clicável: com movimento reduzido (`transition: none`), ou
+                // quando o `show` sai antes de o navegador desenhá-lo. Se a
+                // opacidade já é 0 logo depois de tirar a classe, nada vai
+                // animar: esconde agora.
+                let faded = w
+                    .get_computed_style(&b)
+                    .ok()
+                    .flatten()
+                    .and_then(|c| c.get_property_value("opacity").ok())
+                    .is_some_and(|o| o.trim() == "0");
+                if faded {
+                    b.set_hidden(true);
+                }
             }
         }
     };

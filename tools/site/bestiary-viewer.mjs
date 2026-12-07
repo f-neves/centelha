@@ -164,13 +164,41 @@ export async function press(page, key, code, keyCode, shift = false) {
 
 const escape = (page) => press(page, 'Escape', 'Escape', 27);
 
-/** O roteiro, na página `page` já aberta no bestiário (1280 x 900). Devolve
- * os passos: `{ step, state }`. */
-export async function runViewer(page) {
+/** Rola até `y` e espera a página reagir, por condição e não por tempo: o
+ * evento `scroll` (a ilha ouve o mesmo, e antes), dois quadros (o `show` entra
+ * num `requestAnimationFrame`), o fim das transições do botão e mais dois
+ * quadros (o `transitionend`, que devolve o `hidden`, sai no quadro seguinte
+ * ao fim). Teto de 5 s, para não travar se nada acontecer. */
+export const SCROLL_TO = (y) => `new Promise((ok) => {
+  const b = document.getElementById('ao-topo'); const t0 = performance.now();
+  const frames = (f) => requestAnimationFrame(() => requestAnimationFrame(f));
+  const settle = () => frames(function go() { if (!b || !b.getAnimations().length || performance.now() - t0 > 5000) frames(() => ok(Math.round(scrollY))); else requestAnimationFrame(go); });
+  if (Math.round(scrollY) === ${y}) return settle();
+  addEventListener('scroll', settle, { once: true });
+  scrollTo({ top: ${y}, behavior: 'instant' });
+})`;
+
+/** As partes do roteiro, na ordem: o visor, o cartão e o voltar ao topo. */
+export const PARTS = ['visor', 'cartão', 'topo'];
+
+/** O roteiro, na página `page` já aberta no bestiário (1280 x 900), só com
+ * as partes pedidas (`PARTS`; o nome de cada passo começa pelo da parte).
+ * Devolve os passos: `{ step, state }`. */
+export async function runViewer(page, parts = PARTS) {
   await page.eval(SETTLED);
   const steps = [];
   const add = (step, state) => steps.push({ step, state });
-  // o visor: abre pela arte, fecha no Esc; abre de novo, fecha no ✕ e no fundo
+  if (parts.includes('visor')) await runLightbox(page, add);
+  if (parts.includes('cartão')) await runCard(page, add);
+  if (parts.includes('topo')) await runTop(page, add);
+  return steps;
+}
+
+/** Os passos de `steps` das partes pedidas (para comparar uma parte só). */
+export const stepsOf = (steps, parts) => steps.filter((s) => parts.some((p) => s.step.startsWith(`${p} `) || s.step.startsWith(`${p}:`)));
+
+// o visor: abre pela arte, fecha no Esc; abre de novo, fecha no ✕ e no fundo
+async function runLightbox(page, add) {
   for (const id of VIEWER_IDS) {
     const sel = `#${id} .arte img`;
     const clicked = await clickAt(page, sel);
@@ -192,8 +220,10 @@ export async function runViewer(page) {
   await clickAt(page, '#lightbox figcaption');
   add(`visor ${first}: clique na legenda`, await page.eval(READ_VIEWER(first)));
   await escape(page);
+}
 
-  // o cartão: os três botões de cada criatura, fechando no Esc
+// o cartão: os três botões de cada criatura, fechando no Esc
+async function runCard(page, add) {
   for (const id of CARD_IDS) {
     for (const [name, button] of CARD_BUTTONS) {
       const sel = `#${id} ${button}`;
@@ -216,22 +246,19 @@ export async function runViewer(page) {
   }
   await page.eval(AFTER);
   add(`cartão ${id}: clique no fundo`, { open: (await page.eval(READ_CARD(id))).open });
+}
 
-  // o voltar ao topo
-  // depois de rolar, espera a transição do botão acabar (o `hidden` só volta
-  // no `transitionend`)
-  const QUIET = "new Promise((ok) => { const t0 = performance.now(); const go = () => { const b = document.getElementById('ao-topo'); const busy = b && b.getAnimations().length > 0; if ((!busy && performance.now() - t0 > 120) || performance.now() - t0 > 3000) setTimeout(() => ok(true), 60); else setTimeout(go, 40); }; go(); })";
+// o voltar ao topo: escondido até 600 px, à vista depois; o clique rola ao alto
+async function runTop(page, add) {
   for (const y of [0, 500, 601, 700, 300, 0]) {
-    await page.eval(`(scrollTo({ top: ${y}, behavior: 'instant' }), true)`);
-    await page.eval(QUIET);
+    await page.eval(SCROLL_TO(y));
     add(`topo: rolagem ${y}`, await page.eval(READ_TOP));
   }
-  await page.eval("(scrollTo({ top: 3000, behavior: 'instant' }), true)");
-  await page.eval(QUIET);
+  await page.eval(SCROLL_TO(3000));
   const clicked = await clickAt(page, '#ao-topo');
-  await page.eval('new Promise((ok) => { const t0 = performance.now(); const go = () => (scrollY === 0 || performance.now() - t0 > 4000) ? setTimeout(() => ok(true), 300) : setTimeout(go, 50); go(); })');
+  // a rolagem suave até 0, e o botão some no fim dela
+  await page.eval("new Promise((ok) => { const t0 = performance.now(); const b = document.getElementById('ao-topo'); const frames = (f) => requestAnimationFrame(() => requestAnimationFrame(f)); (function go() { if ((scrollY === 0 && !b.getAnimations().length) || performance.now() - t0 > 6000) frames(() => ok(true)); else requestAnimationFrame(go); })(); })");
   add('topo: clique', { clicked, ...(await page.eval(READ_TOP)) });
-  return steps;
 }
 
 /** As diferenças entre a referência e a página, por passo. Onde a imagem da
