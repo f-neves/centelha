@@ -22,7 +22,7 @@
       {
         "nivel": 2,
         "nome": "Chama Aderente",
-        "efeito": "dardo de fogo mais forte (1d6) que gruda e queima por alguns instantes; acende à distância",
+        "efeito": "dardo de fogo (1d6) que gruda e queima por alguns instantes; acende à distância",
         "custo": {
           "mana": 2
         },
@@ -43,19 +43,19 @@
         "exemplos": [
           "jato de fogo em leque, 2d6",
           "incendiar uma porta ou um monte de palha a 4 m",
-          "sustentar uma parede baixa de chamas por 12 ou 24 Ticks"
+          "sustentar o leque de chamas por 12 ou 24 Ticks"
         ]
       },
       {
         "nivel": 4,
         "nome": "Bola de Fogo",
-        "efeito": "Efeito em recalibração: explosão em área (3d6); parede de chamas",
+        "efeito": "Efeito em recalibração: explosão de fogo (3d6) ou leque largo de chamas",
         "custo": {
           "mana": 4
         },
         "exemplos": [
-          "explosão que pega quatro inimigos juntos",
-          "parede de chamas fechando um corredor",
+          "explosão de fogo que pega os inimigos que estão juntos",
+          "leque largo de chamas barrando a passagem",
           "deixar uma grade de metal em brasa"
         ]
       },
@@ -236,7 +236,7 @@
       {
         "nivel": 4,
         "nome": "Corrente",
-        "efeito": "o Efeito Corrente, que salta de corpo em corpo (1d6 por nível)",
+        "efeito": "o Efeito Corrente, que salta de corpo em corpo",
         "custo": {
           "mana": 4
         },
@@ -530,8 +530,8 @@
           "mana": 5
         },
         "exemplos": [
-          "derrubar a parede de uma fortaleza",
-          "abrir um fosso em volta de si"
+          "dobrar uma grade ou uma lâmina de ferro com as mãos",
+          "moldar uma ponte de metal sobre um vão"
         ]
       },
       {
@@ -542,6 +542,8 @@
           "mana": 6
         },
         "exemplos": [
+          "derrubar a parede de uma fortaleza",
+          "abrir um fosso em volta de si",
           "rasgar o chão de um vale",
           "fazer a montanha responder"
         ]
@@ -749,7 +751,7 @@
       {
         "nivel": 1,
         "nome": "Sarar",
-        "efeito": "estanca sangramento, cura dano leve",
+        "efeito": "estanca sangramento, cura 2 PV",
         "custo": {
           "mana": 1
         },
@@ -762,7 +764,7 @@
       {
         "nivel": 2,
         "nome": "Restaurar",
-        "efeito": "cura dano leve a moderado e neutraliza um veneno fraco no corpo",
+        "efeito": "cura 1d6 PV e neutraliza um veneno fraco no corpo",
         "custo": {
           "mana": 2
         },
@@ -775,7 +777,7 @@
       {
         "nivel": 3,
         "nome": "Fechar Feridas",
-        "efeito": "cura moderado; suspende a dor",
+        "efeito": "cura 1d6+2 PV; suspende a dor",
         "custo": {
           "mana": 3
         },
@@ -788,7 +790,7 @@
       {
         "nivel": 4,
         "nome": "Restauração",
-        "efeito": "ferimentos graves, doenças, venenos",
+        "efeito": "cura 2d6 PV, doenças, venenos",
         "custo": {
           "mana": 4
         },
@@ -861,7 +863,8 @@
         },
         "exemplos": [
           "fazer a semente virar planta na hora",
-          "sustentar alguém um dia sem comer nem beber"
+          "sustentar alguém um dia sem comer nem beber",
+          "fazer um pomar florescer fora de época"
         ]
       },
       {
@@ -872,8 +875,8 @@
           "mana": 3
         },
         "exemplos": [
-          "vigor emprestado que dura a cena",
-          "fazer um pomar florescer fora de época"
+          "plantas que se enroscam e prendem os alvos",
+          "erguer uma barreira de trepadeiras"
         ]
       },
       {
@@ -884,6 +887,7 @@
           "mana": 4
         },
         "exemplos": [
+          "vigor emprestado que dura a cena",
           "acelerar a cura natural de um grupo por dias",
           "devolver juventude a um animal velho"
         ]
@@ -972,8 +976,8 @@
           "mana": 4
         },
         "exemplos": [
-          "apagar a vida de vários seres pequenos",
-          "praga que consome uma plantação"
+          "levantar um cadáver para lutar ao seu lado por uma cena",
+          "pôr medo em quem vê o morto andar"
         ]
       },
       {
@@ -1061,7 +1065,7 @@
         },
         "exemplos": [
           "uma ordem que só a Defesa Mental e a Força de Vontade seguram",
-          "calar uma multidão"
+          "calar os que escolher numa discussão"
         ]
       },
       {
@@ -1085,7 +1089,7 @@
         },
         "exemplos": [
           "reescrever memória e lealdade",
-          "virar uma cidade a seu favor"
+          "virar dez pessoas a seu favor"
         ]
       }
     ],
@@ -1160,8 +1164,8 @@
           "mana": 5
         },
         "exemplos": [
-          "fazer uma pergunta ao mundo e receber resposta",
-          "rever um acontecimento antigo inteiro"
+          "observar um lugar conhecido como se estivesse lá",
+          "acompanhar uma conversa à distância, em tempo real"
         ]
       },
       {
@@ -1172,8 +1176,9 @@
           "mana": 6
         },
         "exemplos": [
-          "enxergar o que ainda não foi decidido",
-          "ler o destino de uma pessoa"
+          "fazer uma pergunta ao mundo e receber resposta",
+          "rever um acontecimento antigo inteiro",
+          "enxergar o que ainda não foi decidido"
         ]
       }
     ],
@@ -1223,7 +1228,8 @@
         },
         "exemplos": [
           "virar uma disputa importante",
-          "achar o que estava perdido"
+          "achar o que estava perdido",
+          "maldição de azar que segue a pessoa por dias"
         ]
       },
       {
@@ -1234,8 +1240,7 @@
           "mana": 4
         },
         "exemplos": [
-          "sorte que dura a cena inteira",
-          "o acaso arranja a saída"
+          "obrigar um alvo a repetir uma jogada que já deu certo"
         ]
       },
       {
@@ -1246,7 +1251,8 @@
           "mana": 5
         },
         "exemplos": [
-          "maldição de azar que segue a pessoa por dias"
+          "sorte que dura a cena inteira",
+          "o acaso arranja a saída"
         ]
       },
       {
@@ -1285,7 +1291,7 @@
         },
         "exemplos": [
           "chamar um objeto simples e pequeno",
-          "fazer surgir uma corda ou uma tocha"
+          "mover uma corda ou uma tocha à mão"
         ]
       },
       {
@@ -1296,7 +1302,8 @@
           "mana": 2
         },
         "exemplos": [
-          "conjurar ferramenta ou arma simples pela cena"
+          "trazer à mão uma ferramenta que está à vista",
+          "puxar uma arma que está a poucos passos"
         ]
       },
       {
@@ -1307,7 +1314,8 @@
           "mana": 3
         },
         "exemplos": [
-          "invocar um servo menor que obedece por um tempo"
+          "atravessar uma sala num passo",
+          "passar de um telhado a outro à vista"
         ]
       },
       {
@@ -1318,8 +1326,8 @@
           "mana": 4
         },
         "exemplos": [
-          "erguer o que não existia: ponte, muro, escada",
-          "conjurar arma de guerra que dura a luta"
+          "trazer à mão um objeto que está longe",
+          "abrir uma fenda curta para passar uma coisa de um lado a outro"
         ]
       },
       {
@@ -1330,7 +1338,8 @@
           "mana": 5
         },
         "exemplos": [
-          "invocar aliado poderoso por uma cena"
+          "abrir um portal entre dois lugares próximos",
+          "passar um grupo pequeno de um lado a outro"
         ]
       },
       {
@@ -1341,7 +1350,7 @@
           "mana": 6
         },
         "exemplos": [
-          "fazer surgir o que só existia na ideia"
+          "levar um grupo inteiro a um lugar distante num só passo"
         ]
       }
     ],
@@ -1393,7 +1402,9 @@
         },
         "exemplos": [
           "prender um alvo no lugar com a mão invisível",
-          "erguer o próprio peso do chão"
+          "erguer o próprio peso do chão",
+          "voar por telecinesia",
+          "erguer uma carroça"
         ]
       },
       {
@@ -1404,8 +1415,8 @@
           "mana": 4
         },
         "exemplos": [
-          "erguer uma carroça",
-          "pesar sobre um grupo e derrubá-lo"
+          "erguer uma barreira invisível à frente do grupo",
+          "empurrar um alvo com um impacto de força"
         ]
       },
       {
@@ -1416,8 +1427,9 @@
           "mana": 5
         },
         "exemplos": [
-          "dobrar a gravidade sobre os alvos escolhidos",
-          "voar por telecinesia"
+          "esmagar um alvo ou um objeto sob um peso invisível",
+          "amassar um escudo ou uma porta de ferro",
+          "pesar sobre um grupo e derrubá-lo"
         ]
       },
       {
@@ -1428,6 +1440,7 @@
           "mana": 6
         },
         "exemplos": [
+          "dobrar a gravidade sobre os alvos escolhidos",
           "mover o que uma vila inteira não moveria"
         ]
       }
@@ -1490,7 +1503,8 @@
           "mana": 4
         },
         "exemplos": [
-          "transformar pedra em água, madeira em vidro"
+          "moldar um objeto simples em outra forma",
+          "criar um item simples com o material à mão"
         ]
       },
       {
@@ -1501,6 +1515,7 @@
           "mana": 5
         },
         "exemplos": [
+          "transformar pedra em água, madeira em vidro",
           "refazer um objeto inteiro em outra coisa"
         ]
       },
@@ -1563,7 +1578,8 @@
         },
         "exemplos": [
           "acelerar um aliado pela cena",
-          "retardar um inimigo"
+          "retardar um inimigo",
+          "parar um objeto no ar"
         ]
       },
       {
@@ -1574,8 +1590,8 @@
           "mana": 4
         },
         "exemplos": [
-          "parar um objeto no ar",
-          "esticar um minuto de trabalho em dez"
+          "esticar um minuto de trabalho em dez",
+          "acelerar os aliados dentro da bolha e retardar os inimigos"
         ]
       },
       {
@@ -1716,7 +1732,7 @@
       {
         "nivel": 2,
         "nome": "Anteparo",
-        "efeito": "escudo pessoal que absorve um golpe e dissipa magia de baixo nível ao redor",
+        "efeito": "escudo pessoal que absorve um golpe e dissipa magia de baixo nível sobre um alvo",
         "custo": {
           "mana": 2
         },
@@ -1727,7 +1743,7 @@
       {
         "nivel": 3,
         "nome": "Barreira",
-        "efeito": "campo protetor contra ataques",
+        "efeito": "campo protetor contra ataques (o Efeito Barreira); no improviso, protege os alvos escolhidos",
         "custo": {
           "mana": 3
         },

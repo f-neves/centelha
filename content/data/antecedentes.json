@@ -320,7 +320,7 @@
     "ordem": 10,
     "nome": "Aliado Animal",
     "formato": "nomeado",
-    "descricao": "Um companheiro animal ou espírito ligado a você: um lobo, um falcão, um cavalo de guerra, um familiar. Diferente do Séquito (gente), é uma criatura vinculada. O nível mede o poder dela.",
+    "descricao": "Um companheiro animal ou espírito ligado a você: um lobo, um falcão, um cavalo de guerra, um familiar. Diferente do Séquito (gente), é uma criatura vinculada. O nível mede o poder dela. O animal vinculado obedece comandos simples como um animal adestrado; truque novo se ensina com Adestramento.",
     "niveis": [
       {
         "nivel": 1,

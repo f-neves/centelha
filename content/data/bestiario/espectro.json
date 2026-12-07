@@ -160,7 +160,7 @@
       "duracao": "permanente",
       "alcance": "o corpo da vítima",
       "area": "um corpo",
-      "efeito": "a alma se ergue como espectro no fim da cena, sob o comando dele, até ele ser destruído; então fica livre",
+      "efeito": "a alma se ergue como espectro no fim da cena, sob o comando dele, até ele ser destruído; então fica livre. O criador comanda no máximo 4 crias, tantas quanto a Centelha dele; passado o teto, a vítima não se ergue.",
       "dano": "nenhum",
       "resistencia": "nenhum",
       "limiteDeUso": "um por vítima. Sem custo"

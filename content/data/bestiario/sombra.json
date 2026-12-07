@@ -141,7 +141,7 @@
       "duracao": "permanente",
       "alcance": "o corpo da vítima",
       "area": "um corpo",
-      "efeito": "a alma se ergue como sombra no fim da cena, presa ao mesmo destino",
+      "efeito": "a alma se ergue como sombra no fim da cena, presa ao mesmo destino. A sombra mantém no máximo 2 crias, tantas quanto a Centelha dela; passado o teto, a vítima não se ergue.",
       "dano": "nenhum",
       "resistencia": "nenhum",
       "limiteDeUso": "um por vítima. Sem custo"
