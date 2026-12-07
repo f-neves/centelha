@@ -14,6 +14,13 @@
 //   perfil   o perfil da Couraça de cada card (e de borda); out = o texto, ou null (undefined)
 //   couraca  o `title` e o conteúdo do `<dd>` da Couraça (a linha inteira do JSX, executada): de cada
 //            criatura e forma (nível e perfil) e de uma grade de níveis × perfis (com os de fora da tabela)
+//   tabelasCard  as três linhas de elemento (chave, rótulo e title), as Virtudes (chave, sigla e nome) e o title das Virtudes
+//   virtudes     a linha "Comp 3 · Conv 2 · Temp 4 · Brav 5" (o JSX da linha das Virtudes, executado): de cada criatura
+//                e forma e de uma grade (ausentes, nulas, chave de fora)
+//   aparencia    "N (+M)" da Aparência (o JSX da linha, executado, com o `aparenciaMod` do motor): de cada criatura e
+//                forma e de uma grade (negativa, zero, positiva, fora da curva)
+//   sentido      o que a linha dos Sentidos escreve depois da descrição (a expressão da classe, executada)
+//   poderClasse  o mesmo na linha dos Poderes (`habilidadesEspeciais`)
 //   pnMeta   o `pn-meta` da linha do poder natural (a linha inteira do JSX, executada): o uso mais
 //            " · resiste X", numa grade de usos × resiste (ausente, nulo, `nenhum`, de fora da tabela)
 //
@@ -35,7 +42,7 @@ function cut(srcDir, anchor, count, mustEndWith) {
   return { code, line: hits[0] + 1 };
 }
 
-export function buildCardAstroCases({ srcDir, monsters }) {
+export function buildCardAstroCases({ srcDir, monsters, apMod }) {
   const places = [];
   const take = (anchor, count, end, what) => {
     const { code, line } = cut(srcDir, anchor, count, end);
@@ -87,6 +94,58 @@ export function buildCardAstroCases({ srcDir, monsters }) {
   if (!metaMatch) throw new Error('não achei o pn-meta na linha do poder natural');
   const metaParts = children(metaMatch[1]).map((e) => new Function('p', 'usosTxt', 'RESISTE', `return (${e});`));
   const pnMeta = (p) => metaParts.map((f) => jsxText(f(p, src.usosTxt, src.RESISTE))).join('');
+
+  // Os trechos do 069: as linhas de elemento, as Virtudes com a Aparência, os Sentidos e os Poderes.
+  const elemBlock = take('i.combate.fraquezas?.length || i.combate.resistencias?.length', 22, ')}', 'as três linhas de elemento (Fraqueza, Resiste, Imune)');
+  const virtBlock = take('{i.virtudes && (', 12, ')}', 'a Vontade, a Aparência e as Virtudes');
+  const sensesLine = take('(i.sentidos || []).length > 0', 1, '</>}', 'os Sentidos');
+  const powersLine = take("h.classe === 'sem regra ainda'", 1, '</ul>', 'os Poderes (habilidadesEspeciais) do cartão');
+
+  // O texto misto do JSX: pedaços de texto e `{expr}`, em ordem (chave com par, sem olhar o texto das expressões).
+  const mixed = (inner) => {
+    const parts = [];
+    let i = 0;
+    while (i < inner.length) {
+      if (inner[i] !== '{') {
+        let j = i;
+        while (j < inner.length && inner[j] !== '{') j++;
+        parts.push({ text: inner.slice(i, j) });
+        i = j;
+        continue;
+      }
+      let depth = 0;
+      let j = i;
+      for (; j < inner.length; j++) {
+        if (inner[j] === '{') depth++;
+        else if (inner[j] === '}' && --depth === 0) break;
+      }
+      if (depth !== 0) throw new Error(`o JSX tem chave sem par: ${inner.slice(i, i + 30)}`);
+      parts.push({ expr: inner.slice(i + 1, j) });
+      i = j + 1;
+    }
+    return parts;
+  };
+  const render = (parts, scope) => parts.map((p) => ('text' in p ? p.text : jsxText(new Function(...Object.keys(scope), `return (${p.expr});`)(...Object.values(scope))))).join('');
+
+  const lineRe = /i\.combate\.([a-z]+)\?\.length && \(\s*<span class="el-linha" title="([^"]*)">\s*<span class="el-lbl">([^<]*)<\/span>/g;
+  const elementLines = [...elemBlock.matchAll(lineRe)].map((m) => [m[1], m[3], m[2]]);
+  if (elementLines.length !== 3) throw new Error(`esperava 3 linhas de elemento, achei ${elementLines.length}`);
+  const virtTitle = virtBlock.match(/<div class="tr-virt" title="([^"]*)">/)?.[1];
+  const virtInner = virtBlock.match(/<span class="tr-vv">(.*?)<\/span>/)?.[1];
+  const virtSpans = virtBlock.match(/<span class="tr-nm">Aparência<\/span><span class="tr-v">(.*?)<small class="tr-mod">(.*?)<\/small><\/span>/);
+  if (!virtTitle || !virtInner || !virtSpans) throw new Error('não achei o title, a linha das Virtudes ou a Aparência no bloco das Virtudes');
+  const virtParts = mixed(virtInner);
+  const virtKeys = virtParts.filter((p) => p.expr).map((p) => p.expr.match(/^i\.virtudes\.(\w+)$/)?.[1]);
+  const virtSiglas = virtParts.filter((p) => p.text).map((p) => p.text.replace(/ · /g, '').trim()).filter(Boolean);
+  const virtNames = virtTitle.replace(/^Virtudes: /, '').split(' · ');
+  if (virtKeys.length !== 4 || virtKeys.includes(undefined) || virtSiglas.length !== 4 || virtNames.length !== 4) throw new Error('as Virtudes não têm quatro chaves, siglas e nomes');
+  const virtudesLines = virtKeys.map((k, n) => [k, virtSiglas[n], virtNames[n]]);
+  const aparenciaParts = [...mixed(virtSpans[1]), ...mixed(virtSpans[2])];
+  const senseExpr = sensesLine.match(/\{x\.descricao\}\{(x\.classe \? [^}]*)\}<\/li>/)?.[1];
+  const powerExpr = powersLine.match(/\{(h\.classe === 'sem regra ainda' \? [^}]*)\}<\/li>/)?.[1];
+  if (!senseExpr || !powerExpr) throw new Error('não achei a expressão da classe nos Sentidos ou nos Poderes');
+  const senseClass = new Function('x', `return (${senseExpr});`);
+  const powerClass = new Function('h', `return (${powerExpr});`);
 
   const strip = (code) => code.replace(/: Record<string, string>/g, '').replace(/\(n: number\)/g, '(n)').replace(/\(u: any\)/g, '(u)');
   const src = new Function(`${strip(starsCode)}\n${strip(usosCode)}\n${strip(resisteCode)}\nreturn { stars, PERIODO, usosTxt, RESISTE };`)();
@@ -174,6 +233,29 @@ export function buildCardAstroCases({ srcDir, monsters }) {
   }
   for (const { id, v } of views) {
     for (const p of v.poderes || []) if (p.tipo === 'natural') add('pnMeta', [p], pnMeta(p), id);
+  }
+
+  // ---- o 069: as tabelas e os textos do card fechado (casos novos, no fim)
+  add('tabelasCard', [], { ELEMENT_LINES: elementLines, VIRTUES: virtudesLines, VIRTUES_TITLE: virtTitle });
+  // as Virtudes: de cada criatura e forma, e uma grade (ausentes, nulas, com a chave de fora, texto e número)
+  const virtudes = (v) => render(virtParts, { i: { virtudes: v } });
+  for (const { id, v } of views) if (v.virtudes) add('virtudes', [v.virtudes], virtudes(v.virtudes), id);
+  const virtudesGrade = [{}, { compaixao: 3 }, { compaixao: null, conviccao: 2, temperanca: 4, valor: 5 }, { bravura: 6 },
+    { bravura: 6, valor: 2 }, { compaixao: 1, conviccao: 2, temperanca: 3, valor: 4, extra: 9 }, { compaixao: 0, conviccao: -1, temperanca: 2.5, valor: 1e21 },
+    { compaixao: '3', valor: true }, { conviccao: false, temperanca: 'x' }, { valor: 0 }];
+  for (const v of virtudesGrade) add('virtudes', [v], virtudes(v));
+  // a Aparência: "N (+M)" de cada criatura e forma, e uma grade de níveis dentro e fora da curva
+  const aparencia = (n) => render(aparenciaParts, { i: { aparencia: n }, apMod });
+  for (const { id, v } of views) if (typeof v.aparencia === 'number') add('aparencia', [v.aparencia], aparencia(v.aparencia), id);
+  for (const n of [-5, -1, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 20, 2.5, 0.5, -0.5, 1e21]) add('aparencia', [n], aparencia(n));
+  // a classe do Sentido e do Poder: o que a linha escreve depois da descrição
+  const senses = (c) => senseClass(c === null ? {} : { classe: c });
+  const powers = (c) => powerClass(c === null ? {} : { classe: c });
+  for (const { id, v } of views) for (const x of v.sentidos || []) add('sentido', [x.classe ?? null], senseClass(x), id);
+  for (const { id, v } of views) for (const x of v.habilidadesEspeciais || []) add('poderClasse', [x.classe ?? null], powerClass(x), id);
+  for (const c of [null, '', 'sem regra ainda', 'Sem regra ainda', 'sem regra ainda ', 'passiva', ' ', 'a', 0, 5, 2.5, true, false, 'sem regra', 'a (b)']) {
+    add('sentido', [c], senses(c));
+    add('poderClasse', [c], powers(c));
   }
 
   return { places, cases, naturals };
