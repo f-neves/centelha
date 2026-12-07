@@ -796,8 +796,13 @@ async function checkTables(page) {
   const problems = [];
   // O passo anterior escolhe um título no "Nesta página", e a página rola de
   // novo até a âncora por um segundo e meio (a ilha do sumário segura a
-  // âncora no lugar); um clique nesse meio-tempo cairia noutro ponto.
-  await new Promise((r) => setTimeout(r, 1700));
+  // âncora no lugar); um clique nesse meio-tempo cairia noutro ponto. Espera
+  // o último temporizador dela (`checkToc` marca um depois dele, até 5 s) e
+  // a rolagem assentar.
+  if ((await page.eval('Promise.race([window.__p2tocHold ?? true, new Promise((ok) => setTimeout(() => ok(false), 5000))])')) === false) {
+    problems.push(late('tabelas: a âncora do "Nesta página" não terminou de ser segurada', 5000));
+  }
+  await settleScroll(page);
   const count = await page.eval("[...document.querySelectorAll('main table')].filter((t) => t.querySelector('th.ord')).length");
   for (let t = 0; t < Math.min(2, count); t++) {
     const sel = `[...document.querySelectorAll('main table')].filter((t) => t.querySelector('th.ord'))[${t}]`;
@@ -838,9 +843,10 @@ async function checkTables(page) {
       const th = ${sel}.tHead.rows[0].cells[${first}];
       const r = th.getBoundingClientRect();
       const x = r.right - 4, y = r.y + r.height / 2;
-      return { x, y, onTh: document.elementFromPoint(x, y) === th };
+      const hit = document.elementFromPoint(x, y);
+      return { x, y, onTh: hit === th, hit: hit ? hit.outerHTML.slice(0, 120) : null, scrollY: Math.round(scrollY) };
     })()`);
-    if (!rect.onTh) problems.push(`${label}: o canto direito do cabeçalho não é o próprio <th>`);
+    if (!rect.onTh) problems.push(`${label}: o canto direito do cabeçalho não é o próprio <th> (em ${Math.round(rect.x)}, ${Math.round(rect.y)}, scrollY ${rect.scrollY}, está ${rect.hit})`);
     let want = await expected(first, 'asc');
     for (const type of ['mousePressed', 'mouseReleased']) {
       await page.send('Input.dispatchMouseEvent', { type, x: rect.x, y: rect.y, button: 'left', clickCount: 1 });
@@ -1035,6 +1041,11 @@ async function checkToc(page) {
   if (!(await click(page, '#otp-panel a'))) {
     problems.push('sem título no "Nesta página"');
   } else {
+    // A ilha do sumário segura a âncora com temporizadores de 0 a 1500 ms
+    // depois da escolha (`hold_anchor`, em toc.rs). Um temporizador de 1500
+    // ms marcado agora roda depois do último deles (a ordem dos
+    // temporizadores no HTML, como na tarefa 058): `checkTables` espera ele.
+    await page.eval('(() => { window.__p2tocHold = new Promise((ok) => setTimeout(() => ok(true), 1500)); return true; })()');
     const went = await until(page, `!document.getElementById('otp').open && decodeURIComponent(location.hash) === ${JSON.stringify(`#${id}`)}`);
     const after = await page.eval("({ open: document.getElementById('otp').open, hash: decodeURIComponent(location.hash) })");
     if (went === null) problems.push(late(`escolher um título não levou a ele (${JSON.stringify(after)})`));
