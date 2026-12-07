@@ -17,8 +17,9 @@
 //! `section` do painel e o fim do `.besta-corpo`).
 //!
 //! Ficam de fora até a ilha chegar, por não fazerem nada sem ela: o botão de
-//! fixar, a lupa e o selo "N imagens" do carrossel e o `title` que promete o
-//! clique na arte.
+//! fixar, a lupa e o selo "N imagens" do carrossel, o `title` que promete o
+//! clique na arte e os atributos que só o visor lê (`data-full`, `data-nome`,
+//! `data-legenda`, `data-galeria`).
 
 use std::fmt::Write as _;
 use std::path::Path;
@@ -55,9 +56,8 @@ pub struct Art {
     pub src: String,
     pub width: u32,
     pub height: u32,
-    /// O `srcset`, os `sizes` e a legenda, só da imagem do índice.
+    /// O `srcset` e os `sizes`, só da imagem do índice.
     pub srcset: Option<(String, String)>,
-    pub caption: Option<String>,
 }
 
 /// Uma linha do `dl.besta-stats`: o rótulo, o valor (pedaços de texto e de
@@ -261,7 +261,6 @@ fn art(
                 ),
                 "(max-width: 700px) calc(100vw - 2rem), 28rem".to_string(),
             )),
-            caption: Some(main.caption.clone()),
         }));
     }
     let first = card
@@ -279,7 +278,6 @@ fn art(
         width,
         height,
         srcset: None,
-        caption: None,
     }))
 }
 
@@ -495,15 +493,12 @@ fn picture(art: Option<Art>, name: &str, eager: bool) -> AnyView {
     let (srcset, sizes) = a.srcset.map_or((None, None), |(s, z)| (Some(s), Some(z)));
     view! {
         <img
-            src=a.src.clone()
+            src=a.src
             alt=format!("Ilustração de {name}")
             loading=(!eager).then_some("lazy")
             decoding="async"
-            data-full=a.src
-            data-nome=name.to_string()
             srcset=srcset
             sizes=sizes
-            data-legenda=a.caption
             width=a.width
             height=a.height
         />

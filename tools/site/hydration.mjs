@@ -2676,6 +2676,13 @@ async function checkSheetLayoutShiftPhone(page) {
 // das quatro fontes, a troca da fonte de reserva quebrava de outro jeito o
 // negrito do primeiro parágrafo e os botões do tema, e o Combate somava 0,23
 // em 1280px. Reprova acima de 0,05.
+async function checkChapterLayoutShift(page) {
+  const LIMIT = 0.05;
+  const s = await measureShift(page, "document.documentElement.dataset.islands === 'hydrated'", true);
+  if (!s) return ['capítulo, o layout-shift ao abrir: a página não ficou pronta e parada em 10 s'];
+  return s.total <= LIMIT ? [] : [`capítulo, o layout-shift ao abrir: ${s.total.toFixed(3)}, acima de ${LIMIT} (${s.list.join(' | ')})`];
+}
+
 // O topo dos cards do bestiário (tarefa 047): o texto de cada card, lido do
 // HTML gravado (as abertas e as de `<template>`), igual ao do site atual
 // (`tools/site/bestiary-top.json`, de `tools/site/bestiary-top.mjs`), na mesma
@@ -2712,13 +2719,6 @@ async function checkBestiaryArt(page) {
   const problems = r.bad.slice(0, 10).map((b) => `bestiário, a arte: ${b}`);
   if (r.n !== 40) problems.push(`bestiário, a arte: ${r.n} cards abertos, e não 40`);
   return problems;
-}
-
-async function checkChapterLayoutShift(page) {
-  const LIMIT = 0.05;
-  const s = await measureShift(page, "document.documentElement.dataset.islands === 'hydrated'", true);
-  if (!s) return ['capítulo, o layout-shift ao abrir: a página não ficou pronta e parada em 10 s'];
-  return s.total <= LIMIT ? [] : [`capítulo, o layout-shift ao abrir: ${s.total.toFixed(3)}, acima de ${LIMIT} (${s.list.join(' | ')})`];
 }
 
 // O modal do traço: clicar no nome de uma linha de traço abre o diálogo das
