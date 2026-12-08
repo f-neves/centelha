@@ -1,6 +1,9 @@
 //! Os transportes de verdade: o `fetch` do navegador (pelo `gloo-net`) no
 //! WebAssembly, e o `reqwest` no nativo.
 
+#[cfg(target_arch = "wasm32")]
+use wasm_bindgen::JsCast;
+
 use crate::Error;
 use crate::http::{Method, Request, Response, Transport};
 
@@ -75,6 +78,18 @@ impl Transport for FetchTransport {
             body,
         })
     }
+
+    async fn sleep(&self, ms: f64) {
+        // `setTimeout(resolve, ms)` do navegador (`window` ou o escopo do trabalhador)
+        let promise = js_sys::Promise::new(&mut |resolve, _reject| {
+            if let Ok(set_timeout) = js_sys::Reflect::get(&js_sys::global(), &"setTimeout".into()) {
+                if let Ok(f) = set_timeout.dyn_into::<js_sys::Function>() {
+                    let _ = f.call2(&wasm_bindgen::JsValue::NULL, &resolve, &ms.into());
+                }
+            }
+        });
+        let _ = wasm_bindgen_futures::JsFuture::from(promise).await;
+    }
 }
 
 /// O `reqwest` (nativo, com `rustls`).
@@ -129,5 +144,13 @@ impl Transport for ReqwestTransport {
             headers,
             body,
         })
+    }
+
+    async fn sleep(&self, ms: f64) {
+        // a conta é de f64 positivo e finito; um valor absurdo (um `Retry-After` de anos) satura
+        tokio::time::sleep(std::time::Duration::from_secs_f64(
+            (ms / 1000.0).clamp(0.0, 1.0e9),
+        ))
+        .await;
     }
 }
