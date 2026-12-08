@@ -36,7 +36,7 @@
 // (`BROWSER` aponta outro executável; `BROWSER_ARGS` acrescenta argumentos,
 // como `--no-sandbox` no Linux do CI).
 
-import { readFileSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { detectBase, launch, listPages, serve } from './cdp.mjs';
 import { READ_PAGE as BESTIARY_READ_PAGE, READ_REFS as BESTIARY_READ_REFS, READ_TOP as BESTIARY_READ_TOP, diffPage as bestiaryDiffPage, diffTops as bestiaryDiffTops } from './bestiary-top.mjs';
@@ -324,7 +324,7 @@ const UNDO_ISLAND_VIEW = `(() => {
   // A ficha escreve a barra de XP, o seletor e a linha da Raça, as bolinhas
   // e os Derivados a partir da ficha guardada: volta ao que o gerador
   // escreveu.
-  for (const [sel, text] of [['#xpSpent', '0'], ['#xpRem', '1500'], ['#xpBreak', ''], ['#raca-info', ''], ['#raca-sel', ''], ['#attrs', ''], ['#power', ''], ['#skills', ''], ['#secondary', ''], ['#artes', ''], ['#efeitos-esp', ''], ['#antecedentes', ''], ['#eq-arsenal', ''], ['#eq-arsenal-add', ''], ['#eq-armaduras', ''], ['#eq-armaduras-add', ''], ['#eq-absorcao', ''], ['div.panel#combate', ''], ['#eq-bolsas', ''], ['#corpo-massa-nota', ''], ['#forca-arremesso', ''], ['#fvitais', ''], ['#fx-xp', ''], ['#derived', ''], ['#deriv-toggle', 'Expandir']]) {
+  for (const [sel, text] of [['#xpSpent', '0'], ['#xpRem', '1500'], ['#xpBreak', ''], ['#raca-info', ''], ['#raca-sel', ''], ['#attrs', ''], ['#power', ''], ['#skills', ''], ['#secondary', ''], ['#artes', ''], ['#efeitos-esp', ''], ['#antecedentes', ''], ['#eq-arsenal', ''], ['#eq-arsenal-add', ''], ['#eq-armaduras', ''], ['#eq-armaduras-add', ''], ['#eq-absorcao', ''], ['div.panel#combate', ''], ['#eq-bolsas', ''], ['#corpo-massa-nota', ''], ['#forca-arremesso', ''], ['#fvitais', ''], ['#fx-xp', ''], ['#derived', ''], ['#deriv-toggle', 'Expandir'], ['#ed-titulo', 'Editar criatura'], ['#ed-der', ''], ['#ed-validacao', ''], ['#ed-problemas', ''], ['#ed-status', '']]) {
     const e = document.querySelector(sel);
     if (e) { saved.push([e, 'innerHTML', e.innerHTML]); e.innerHTML = text; }
   }
@@ -584,6 +584,9 @@ async function openWithIslands(contextId, ctx, url) {
     // conferência planta (checkSheetEvil): o navegador avisa que não lê o
     // valor, e é isso mesmo.
     if (p.entry.text.includes('cannot be parsed') && p.entry.text.includes('window.__pwn')) return;
+    // O id desconhecido que a conferência do editor do bestiário pede de
+    // propósito: o 404 é a resposta certa.
+    if (p.entry.url?.endsWith('/dados/criatura/nao-existe.json')) return;
     if (['error', 'warning'].includes(p.entry.level)) messages.push(`log.${p.entry.level}: ${p.entry.text} ${p.entry.url ?? ''}`);
   });
   await page.send('Page.enable');
@@ -750,6 +753,12 @@ async function checkPage(contextId, rel, ctx, sheetPart) {
   // 4c2. O pulo ao abrir, num capítulo (antes do "Nesta página", que deixa
   // âncora no endereço e faria o recarregar rolar até ela).
   if (rel === 'regras/combate/') problems.push(...(await checkChapterLayoutShift(page)));
+  // 4c2b. O editor do bestiário (tarefa 059).
+  if (rel === 'bestiario/editor/') {
+    const t = Date.now();
+    problems.push(...(await checkBestiaryEditor(contextId, page, url)));
+    ctx.times.push(`editor ${((Date.now() - t) / 1000).toFixed(1)}`);
+  }
   // 4c3. O bestiário: o card fechado contra o site atual, e as artes.
   if (rel === 'bestiario/') {
     // o tempo de cada conferência entra na linha da página
@@ -3333,6 +3342,210 @@ async function checkBestiaryFilters(page) {
   return bestiaryDiffScript(ref.steps, got, { exceptions: BESTIARY_FILTER_EXCEPTIONS, pairs: BESTIARY_SAME_NAME }).slice(0, 20).map((d) => `bestiário, os filtros: ${d}`);
 }
 
+// O editor do bestiário, `bestiario/editor/` (tarefa 059): a página nova, sem
+// comparação com uma página do site atual (lá é uma janela sobre a lista), mas
+// com os valores calculados e o JSON para exportar contra as referências do
+// site atual (`derivados` em tests/parity/bestiary-editor.json, `paraJson` em
+// tests/parity/source-contract.json). Em ordem: o pacote e as ilhas; a página
+// sem `id` (a criatura nova); um erro de JSON com linha e coluna e o "Ir para
+// o erro"; três criaturas da amostra coladas no campo; salvar, recarregar com
+// `?id` e ver o rascunho; o aviso de sair; apagar com a confirmação e voltar
+// à fonte publicada; copiar; e o `id` inválido ou desconhecido. O tempo do
+// recálculo com a CPU 4x na maior fonte sai no log (medida, sem limite).
+function fnv1a(text) {
+  let h = 0x811c9dc5;
+  for (const b of Buffer.from(text, 'utf8')) { h ^= b; h = Math.imul(h, 0x01000193) >>> 0; }
+  return h >>> 0;
+}
+async function checkBestiaryEditor(contextId, page, url) {
+  const EDITOR_LEFT_OUT = ['ArtFilter', 'BackToTop', 'EffectTabs', 'EquipmentFilter', 'FeatTree', 'Markers', 'TechniqueFilter', 'TableSorter', 'DiceRoller', 'ShapesPopover', 'OnThisPageControls', 'SheetEditor', 'BestiaryMount'];
+  const EDITOR_SAMPLE = ['aasimar', 'aboleth', 'arqueiro'];
+  const problems = [];
+  const say = (m) => problems.push(`editor do bestiário, ${m}`);
+  const J = JSON.stringify;
+  const READY = "document.getElementById('ed')?.hasAttribute('data-editor-pronto')";
+  const text = (id) => page.eval(`document.getElementById(${J(id)})?.textContent ?? null`);
+  const value = (id) => page.eval(`document.getElementById(${J(id)})?.value ?? null`);
+  // troca o texto do campo como quem cola: tudo selecionado e o texto inserido
+  const paste = async (t) => {
+    await page.eval("(() => { const f = document.getElementById('ed-fonte'); f.focus({ preventScroll: true }); f.select(); return true; })()");
+    await page.send('Input.insertText', { text: t });
+  };
+  // o recálculo vai no quadro seguinte (ou depois de uma pausa, se o último foi lento)
+  const settled = (expr, ms = 5000) => until(page, expr, ms);
+  const ref = JSON.parse(readFileSync(new URL('../../tests/parity/bestiary-editor.json', import.meta.url), 'utf8'));
+  const refJson = JSON.parse(readFileSync(new URL('../../tests/parity/source-contract.json', import.meta.url), 'utf8')).json;
+  const sourceOf = (id) => readFileSync(new URL(`../../content/data/bestiario/${id}.json`, import.meta.url), 'utf8');
+
+  // o pacote e as ilhas
+  const isl = await page.eval(ISLANDS_IN_PACKAGE);
+  if (!isl) say('sem o carregador das ilhas na página');
+  else {
+    if (isl.pkg !== 'centelha_bestiario_editor') say(`o carregador importa ${isl.pkg}, e não o centelha_bestiario_editor`);
+    if (!isl.asked || isl.missing.length) say(`ilhas que a página pede e o pacote não tem: ${isl.missing.join(', ') || '(nenhuma pedida)'}`);
+    if (!isl.islands.includes('BestiaryEditorScreen')) say('o pacote sem a ilha da tela');
+    const extra = EDITOR_LEFT_OUT.filter((n) => isl.islands.includes(n));
+    if (extra.length) say(`ilhas que a página não usa e seguem no pacote: ${extra.join(', ')}`);
+  }
+
+  // sem id: a criatura nova, com o foco no campo e sem rolar
+  if ((await until(page, READY, 10000)) === null) return [...problems, 'editor do bestiário: a tela não ficou pronta em 10 s'];
+  const fresh = await page.eval("({ title: document.getElementById('ed-titulo').textContent, line: document.getElementById('ed-validacao').textContent, json: document.getElementById('ed-json').value, der: document.getElementById('ed-der').textContent.length, robots: document.querySelector('meta[name=robots]')?.content, pf: document.querySelector('main')?.getAttribute('data-pagefind-ignore') })");
+  const nova = ref.cases.find((c) => c.fn === 'novaCriatura').out;
+  if (fresh.title !== `Editar ${nova.nome}`) say(`sem id, o título ${J(fresh.title)} (devia ser "Editar ${nova.nome}")`);
+  if (!fresh.line.startsWith('Rascunho incompleto: faltam ') || fresh.json !== '' || !fresh.der) say(`sem id, a criatura nova não ficou como rascunho incompleto: ${J(fresh)}`);
+  if (fresh.robots !== 'noindex' || fresh.pf !== 'all') say(`a página na busca ou sem noindex: ${J(fresh)}`);
+
+  // o erro de JSON: a frase com linha e coluna, e o "Ir para o erro"
+  const novaText = await value('ed-fonte');
+  const broken = novaText.replace('"papel"', '"papel" x');
+  await paste(broken);
+  if ((await settled("!document.getElementById('ed-ir-erro').hidden")) === null) say(`o erro de JSON não mostrou o "Ir para o erro" (${J(await text('ed-problemas'))})`);
+  else {
+    const msg = await text('ed-problemas');
+    const m = msg.match(/linha (\d+), coluna (\d+)/);
+    const lines = broken.split('\n');
+    const line = lines.findIndex((l) => l.includes('"papel" x')) + 1;
+    const col = lines[line - 1].indexOf('x') + 1;
+    if (!m || Number(m[1]) !== line || Number(m[2]) !== col) say(`a frase do erro ${J(msg)} (devia dizer linha ${line}, coluna ${col})`);
+    await page.eval("(() => { document.getElementById('ed-fonte').blur(); window.scrollTo(0, 0); return true; })()");
+    await bestiaryClickAt(page, '#ed-ir-erro');
+    const at = await page.eval("({ focus: document.activeElement?.id, pos: document.getElementById('ed-fonte').selectionStart })");
+    const want = lines.slice(0, line - 1).reduce((n, l) => n + l.length + 1, 0) + col - 1;
+    if (at.focus !== 'ed-fonte' || at.pos !== want) say(`"Ir para o erro": foco em ${at.focus}, cursor em ${at.pos} (devia ser o campo, em ${want})`);
+  }
+  await paste(novaText);
+  if ((await settled("document.getElementById('ed-validacao').textContent.startsWith('Rascunho incompleto') && document.getElementById('ed-ir-erro').hidden")) === null) say('corrigido o erro, a tela não voltou ao rascunho incompleto');
+
+  // três criaturas da amostra, contra o site atual
+  for (const id of EDITOR_SAMPLE) {
+    await paste(sourceOf(id));
+    if ((await settled(`document.getElementById('ed-validacao').textContent === 'Fonte válida.' && document.getElementById('ed-titulo') && document.getElementById('ed-json').value.includes('"id": "${id}"')`)) === null) {
+      say(`${id}: a fonte colada não ficou válida (${J(await text('ed-validacao'))}, ${J(await text('ed-problemas'))})`);
+      continue;
+    }
+    const der = JSON.parse(await text('ed-der'));
+    const want = ref.cases.find((c) => c.fn === 'derivados' && c.args[0] === id && !Object.keys(c.args[1]).length && !c.args[2].length)?.out;
+    if (J(der) !== J(want)) say(`${id}: os valores calculados diferentes do site atual:\n${firstDiff(J(want, null, 2), J(der, null, 2))}`);
+    const out = await value('ed-json');
+    const wantJson = refJson.find((j) => j.name === id && !j.ops.length);
+    const len = Buffer.byteLength(out, 'utf8');
+    if (!wantJson || len !== wantJson.len || fnv1a(out) !== wantJson.fnv || (wantJson.text !== undefined && out !== wantJson.text)) say(`${id}: o JSON para exportar diferente do site atual (${len} B, fnv ${fnv1a(out)}; o site atual: ${wantJson?.len} B, fnv ${wantJson?.fnv})`);
+  }
+
+  // salvar, recarregar com ?id e ver o rascunho
+  const KEY = 'centelha:bestiario:edicoes-v3';
+  // Sair de verdade: a navegação dispara o beforeunload do navegador, e o
+  // aviso, quando vem, é o diálogo dele. `stay` recusa o diálogo (a página
+  // fica); sem `stay`, ele é aceito e a navegação segue. Um Event sintético
+  // não serve: nele, o `returnValue = ""` do código cancela o evento pelo
+  // setter antigo, e tirar o `preventDefault` passava sem ser visto.
+  // Fora do `tryLeave`, um aviso em qualquer outra navegação da conferência
+  // é aceito (senão a navegação trava) e conta como problema.
+  let leaving = null;
+  const offDialog = page.on('Page.javascriptDialogOpening', (p) => {
+    if (p.type !== 'beforeunload') return;
+    if (leaving) leaving.asked = true;
+    else say('a página avisou ao sair numa navegação sem mudança por guardar');
+    page.send('Page.handleJavaScriptDialog', { accept: !leaving?.stay }).catch(() => {});
+  });
+  const tryLeave = async (to, stay) => {
+    leaving = { stay, asked: false };
+    try {
+      await page.send('Page.navigate', { url: to });
+      await new Promise((r) => setTimeout(r, 300));
+    } catch { /* a navegação recusada pelo diálogo */ }
+    const { asked } = leaving;
+    leaving = null;
+    return asked;
+  };
+  await paste(sourceOf('aasimar').replace('"nome": "Aasimar"', '"nome": "Aasimar P2"'));
+  await settled("document.getElementById('ed-validacao').textContent === 'Fonte válida.'");
+  if (!(await tryLeave('about:blank', true))) { offDialog(); return [...problems, 'editor do bestiário, sair com a fonte diferente da guardada não avisou (a página saiu, e o resto da conferência não roda)']; }
+  await bestiaryClickAt(page, '#ed-salvar');
+  const saved = await page.eval(`({ status: document.getElementById('ed-status').textContent, draft: JSON.parse(localStorage.getItem(${J(KEY)}) ?? '{}').aasimar?.nome ?? null })`);
+  if (saved.status !== 'Rascunho salvo neste navegador.' || saved.draft !== 'Aasimar P2') say(`salvar: ${J(saved)}`);
+  if (await tryLeave(`${url}?id=aasimar`, false)) say('sair logo depois de salvar avisou');
+  await page.goto(`${url}?id=aasimar`);
+  if ((await until(page, `${READY} && document.getElementById('ed-titulo').textContent !== 'Editar criatura'`, 10000)) === null) say('com ?id=aasimar, a tela não ficou pronta');
+  else {
+    const back = await page.eval("({ title: document.getElementById('ed-titulo').textContent, back: document.getElementById('ed-voltar').getAttribute('href'), focus: document.activeElement?.id, y: scrollY })");
+    // na abertura (as conferências gerais da página já mexeram no foco da primeira)
+    if (back.focus !== 'ed-fonte' || back.y !== 0) say(`ao abrir, o foco em ${back.focus || 'body'} e a página rolada ${back.y} px (devia ser o campo da fonte, sem rolar)`);
+    if (back.title !== 'Editar Aasimar P2') say(`recarregado com ?id=aasimar, o título ${J(back.title)}: o rascunho guardado não voltou`);
+    if (!back.back.endsWith('bestiario/#aasimar')) say(`o "Voltar ao bestiário" leva a ${back.back}`);
+  }
+
+  // apagar: a confirmação, e a fonte publicada de volta
+  await bestiaryClickAt(page, '#ed-apagar');
+  if ((await until(page, "!!document.querySelector('dialog.ui-dlg[open]')")) === null) say('"Apagar rascunho" não pediu confirmação');
+  else {
+    await bestiaryClickAt(page, 'dialog.ui-dlg[open] .ui-dlg-ok');
+    if ((await until(page, "document.getElementById('ed-status').textContent === 'Rascunho removido.'", 8000)) === null) say(`apagar: ${J(await text('ed-status'))}`);
+    const after = await page.eval(`({ title: document.getElementById('ed-titulo').textContent, draft: JSON.parse(localStorage.getItem(${J(KEY)}) ?? '{}').aasimar ?? null })`);
+    if (after.title !== 'Editar Aasimar' || after.draft !== null) say(`depois de apagar, ${J(after)} (devia voltar à fonte publicada, sem rascunho)`);
+  }
+
+  // o rascunho dos dois sites: o gravado pelo site atual (o objeto do
+  // `paraJson`, como o `salvarEdicao` grava) abre aqui, e o que esta tela
+  // grava é o mesmo objeto, que o `validarFonte` do site atual lê igual
+  const atual = refJson.find((j) => j.name === 'aasimar' && !j.ops.length)?.text;
+  if (!atual) say('a referência do paraJson sem o texto do aasimar');
+  else {
+    const planted = atual.replace('"nome": "Aasimar"', '"nome": "Aasimar Atual"');
+    await page.eval(`(localStorage.setItem(${J(KEY)}, JSON.stringify({ aasimar: JSON.parse(${J(planted)}) })), true)`);
+    await page.goto(`${url}?id=aasimar`);
+    if ((await until(page, `${READY} && document.getElementById('ed-titulo').textContent !== 'Editar criatura'`, 10000)) === null) say('o rascunho do site atual: a tela não ficou pronta');
+    else {
+      if ((await value('ed-fonte')) !== planted) say(`o rascunho gravado pelo site atual não abriu igual (título ${J(await text('ed-titulo'))})`);
+      await bestiaryClickAt(page, '#ed-salvar');
+      const back = await page.eval(`JSON.stringify(JSON.parse(localStorage.getItem(${J(KEY)}) ?? '{}').aasimar ?? null, null, 2)`);
+      if (back !== planted) say(`o rascunho que esta tela grava não é o do site atual:
+${firstDiff(planted, back)}`);
+    }
+    await page.eval(`(localStorage.removeItem(${J(KEY)}), true)`);
+  }
+
+  // copiar
+  // a área de transferência pede a permissão e a página com o foco
+  await browser.send('Browser.grantPermissions', { permissions: ['clipboardReadWrite', 'clipboardSanitizedWrite'], origin: new URL(url).origin, browserContextId: contextId }).catch(() => {});
+  await page.send('Emulation.setFocusEmulationEnabled', { enabled: true }).catch(() => {});
+  await bestiaryClickAt(page, '#ed-copiar');
+  if ((await until(page, "document.getElementById('ed-status').textContent === 'JSON copiado.'", 3000)) === null) say(`copiar: ${J(await text('ed-status'))}`);
+
+  // a maior fonte com a CPU 4x: o tempo do recálculo, no log
+  const sizes = readdirSync(new URL('../../content/data/bestiario/', import.meta.url)).filter((f) => f.endsWith('.json')).map((f) => [f, readFileSync(new URL(`../../content/data/bestiario/${f}`, import.meta.url)).length]).sort((a, b) => b[1] - a[1]);
+  const big = sourceOf(sizes[0][0].replace(/\.json$/, ''));
+  const orig = await value('ed-fonte');
+  await page.send('Emulation.setCPUThrottlingRate', { rate: 4 });
+  try {
+    const ms = [];
+    for (let i = 0; i < 3; i++) {
+      // a marca sai antes de colar e volta com o recálculo da fonte nova
+      await page.eval("(document.getElementById('ed').removeAttribute('data-recalculo-ms'), true)");
+      await paste(i % 2 ? sourceOf('aasimar') : big);
+      await settled("document.getElementById('ed').hasAttribute('data-recalculo-ms')", 8000);
+      ms.push(await page.eval("Number(document.getElementById('ed').getAttribute('data-recalculo-ms'))"));
+    }
+    console.log(`   editor do bestiário: o recálculo com a CPU 4x, ${sizes[0][0]} (${sizes[0][1]} B): ${ms[0]} e ${ms[2]} ms; aasimar: ${ms[1]} ms`);
+  } finally {
+    await page.send('Emulation.setCPUThrottlingRate', { rate: 1 });
+  }
+  // de volta ao texto guardado, para sair sem o aviso
+  await paste(orig);
+  await settled(`document.getElementById('ed-fonte').value.length === ${orig.length}`);
+
+  // o id inválido e o desconhecido
+  for (const bad of ['..%2Fx', 'nao-existe']) {
+    await page.goto(`${url}?id=${bad}`);
+    if ((await until(page, `${READY} && document.getElementById('ed-status').textContent !== ''`, 10000)) === null) { say(`?id=${bad}: a tela não ficou pronta`); continue; }
+    const st = await page.eval("({ status: document.getElementById('ed-status').textContent, value: document.getElementById('ed-fonte').value })");
+    if (st.status !== 'Não foi possível abrir a fonte.' || st.value !== '') say(`?id=${bad}: ${J(st)}`);
+  }
+  offDialog();
+  return problems;
+}
+
 // O carrossel das imagens e o andar entre criaturas do bestiário (fatia 8,
 // tarefa 056), em entradas próprias da prova (`part`: 'carrossel', com o
 // srcset e os diálogos; 'carrossel 2', só as provas sem referência; 'toque';
@@ -4105,11 +4318,11 @@ async function checkRoller(page) {
   return problems;
 }
 
-/** Cada página baixa um WebAssembly só: `ficha/` e `bestiario/` o seu, o resto o comum. */
+/** Cada página baixa um WebAssembly só: `ficha/`, `bestiario/` e `bestiario/editor/` o seu, o resto o comum. */
 async function checkWasm(page) {
   const got = await page.eval("performance.getEntriesByType('resource').map((r) => r.name.split('?')[0]).filter((n) => n.endsWith('.wasm') && n.includes('/pkg/')).map((n) => n.split('/').pop())");
-  const [sheet, bestiary] = await page.eval("[!!document.getElementById('ficha-regras'), !!document.querySelector('.besta-list')]");
-  const want = sheet ? 'centelha_ficha_bg.wasm' : bestiary ? 'centelha_bestiario_bg.wasm' : 'centelha_web_bg.wasm';
+  const [sheet, bestiary, editor] = await page.eval("[!!document.getElementById('ficha-regras'), !!document.querySelector('.besta-list'), !!document.getElementById('editor-regras')]");
+  const want = sheet ? 'centelha_ficha_bg.wasm' : bestiary ? 'centelha_bestiario_bg.wasm' : editor ? 'centelha_bestiario_editor_bg.wasm' : 'centelha_web_bg.wasm';
   if (got.length !== 1 || got[0] !== want) return [`WebAssembly baixado: ${JSON.stringify(got)}; esperado só ${want}`];
   return [];
 }
