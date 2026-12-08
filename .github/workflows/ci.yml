@@ -417,14 +417,15 @@ jobs:
           include-hidden-files: true
 
   # A prova 2 do ADR 0003 (hidratação), em release e em depuração, cada uma
-  # dividida em nove partes que rodam ao mesmo tempo: juntas, são todas as
+  # dividida em dez partes que rodam ao mesmo tempo: juntas, são todas as
   # páginas, com as mesmas conferências (HYDRATION_SHARD em hydration.mjs). As
-  # sete últimas são só o bestiário, uma entrada em cada: a página, o visor,
-  # as duas metades do cartão, o carrossel, o toque no carrossel e o andar
-  # entre criaturas (HYDRATION_ALONE, tarefas 053 a 056; o toque saiu do
-  # carrossel no PR 260, que passava de 60 s em depuração).
+  # oito últimas são só o bestiário, uma entrada em cada: a página, o visor,
+  # as duas metades do cartão, o carrossel, o carrossel 2, o toque no
+  # carrossel e o andar entre criaturas (HYDRATION_ALONE, tarefas 053 a 056 e
+  # 058; o toque saiu do carrossel no PR 260, que passava de 60 s em
+  # depuração, e o carrossel 2 na tarefa 058, que passava de 60 s em release).
   prova2:
-    name: Prova 2 (${{ matrix.modo }}, parte ${{ matrix.parte }} de 9)
+    name: Prova 2 (${{ matrix.modo }}, parte ${{ matrix.parte }} de 10)
     needs: site
     # O Site depende do Plano, que fica pulado com a chave desligada: sem esta
     # condição, o GitHub pula também quem depende do Site. Fora da repetição.
@@ -435,7 +436,7 @@ jobs:
       fail-fast: false
       matrix:
         modo: [release, depuracao]
-        parte: [1, 2, 3, 4, 5, 6, 7, 8, 9]
+        parte: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
     steps:
       - name: Baixar o repositório
         uses: actions/checkout@v7.0.1
@@ -458,11 +459,11 @@ jobs:
 
       - name: Prova de hidratação
         env:
-          HYDRATION_SHARD: ${{ matrix.parte }}/9
+          HYDRATION_SHARD: ${{ matrix.parte }}/10
           # A mesma lista vale no "Site e provas" (por referência): lá, sem
           # partes, essas entradas rodam no fim, uma de cada vez (tarefa 068).
           HYDRATION_ALONE: &sozinhas bestiario/
-          HYDRATION_ALONE_PARTS: 7
+          HYDRATION_ALONE_PARTS: 8
         run: node tools/site/hydration.mjs dist
 
       # O texto das páginas do Rust contra o do site atual (tarefa 066), só na
