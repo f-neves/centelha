@@ -19,7 +19,7 @@ use std::task::{Context, Poll, Waker};
 use centelha_supabase::{
     Client, Config, Error, Mutation, Request, Response, Session, Table, TableCreature, TableMember,
     Transport, accounts_off_notice, add_creature_mutation, creature_tables_query, flow_error_text,
-    is_duplicate_error, load_tables_error_text, master_tables_query, masters_tables,
+    game_master_tables, game_master_tables_query, is_duplicate_error, load_tables_error_text,
     no_tables_notice, order_tables, remove_creature_mutation, sign_in_prompt, sign_in_url,
 };
 use serde_json::{Value, json};
@@ -147,14 +147,25 @@ fn every_call_sends_the_request_the_site_sends_and_reads_the_answer_the_same_way
                     .map(|w| json!({ "status": w.status, "data": w.data }))
             }
             "masters" => {
-                let q = master_tables_query(call["user"].as_str().unwrap());
+                let q = game_master_tables_query(call["user"].as_str().unwrap());
                 let rows = block_on(client.select(&s, &q));
-                rows.map(|v| json!({ "status": 200, "data": v.len() }))
+                // as mesas lidas: o id e o nome de cada uma, na ordem em que vieram
+                rows.map(|v| {
+                    let tables: Vec<Value> = game_master_tables(v)
+                        .into_iter()
+                        .map(|t| json!({ "id": t.id, "nome": t.name }))
+                        .collect();
+                    json!({ "status": 200, "data": tables })
+                })
             }
             "has" => {
                 let q = creature_tables_query(creature, &tables);
                 let rows = block_on(client.select(&s, &q));
-                rows.map(|v| json!({ "status": 200, "data": v.len() }))
+                // as mesas que já têm a criatura: o `mesa_id` de cada linha
+                rows.map(|v| {
+                    let ids: Vec<Value> = v.iter().map(|c| json!(c.table_id)).collect();
+                    json!({ "status": 200, "data": ids })
+                })
             }
             other => panic!("{name}: tipo {other}"),
         };
@@ -165,15 +176,20 @@ fn every_call_sends_the_request_the_site_sends_and_reads_the_answer_the_same_way
         match (&got, &want["error"]) {
             (Ok(w), Value::Null) => {
                 assert_eq!(w["status"], want["status"], "{name}");
-                // as escritas devolvem o que o `postgrest-js` devolve; nas leituras só se confere a quantidade de linhas
-                match call["kind"].as_str().unwrap() {
-                    "add" | "remove" => assert_eq!(w["data"], want["data"], "{name}"),
-                    _ => assert_eq!(
-                        w["data"].as_u64(),
-                        Some(want["data"].as_array().unwrap().len() as u64),
-                        "{name}"
+                // as escritas devolvem o que o `postgrest-js` devolve; as leituras, as mesmas mesas (id e nome) e os
+                // mesmos `mesa_id`, na mesma ordem
+                let rows = want["data"].as_array();
+                let expected = match call["kind"].as_str().unwrap() {
+                    "add" | "remove" => want["data"].clone(),
+                    "masters" => Value::Array(
+                        rows.unwrap()
+                            .iter()
+                            .map(|m| json!({ "id": m["mesa"]["id"], "nome": m["mesa"]["nome"] }))
+                            .collect(),
                     ),
-                }
+                    _ => Value::Array(rows.unwrap().iter().map(|m| m["mesa_id"].clone()).collect()),
+                };
+                assert_eq!(w["data"], expected, "{name}");
             }
             (Err(Error::Transport { .. }), e) if e["transport"] == json!(true) => {}
             (
@@ -336,7 +352,10 @@ fn the_tables_without_the_embedded_table_are_dropped() {
         { "papel": "mestre", "mesa": { "id": "b", "nome": "B" } },
     ]))
     .unwrap();
-    let ids: Vec<String> = masters_tables(members).into_iter().map(|t| t.id).collect();
+    let ids: Vec<String> = game_master_tables(members)
+        .into_iter()
+        .map(|t| t.id)
+        .collect();
     assert_eq!(ids, ["a", "b"]);
     // a linha que a leitura de "já tem" devolve
     let rows: Vec<TableCreature> = serde_json::from_value(json!([{ "mesa_id": "a" }])).unwrap();

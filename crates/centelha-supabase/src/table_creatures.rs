@@ -1,7 +1,7 @@
 //! O "Adicionar à Mesa" do bestiário: o que a janela pede ao banco e o que ela diz.
 //!
 //! A conta que a ilha faz (`bestiario.astro`, `abrirMesas`, `846-945` no site atual): quem está logado
-//! (a [`crate::Auth`]), as mesas em que a pessoa é Mestre ([`master_tables_query`]), quais delas já têm a
+//! (a [`crate::Auth`]), as mesas em que a pessoa é Mestre ([`game_master_tables_query`]), quais delas já têm a
 //! criatura ([`creature_tables_query`]), e marcar e desmarcar ([`add_creature_mutation`],
 //! [`remove_creature_mutation`]). Aqui estão os pedidos, a regra do duplicado, a ordem e os textos como
 //! funções puras; quem manda o pedido é o [`crate::Client`], e a tela é da ilha.
@@ -41,7 +41,7 @@ pub fn remove_creature_mutation(creature_id: &str, table_ids: &[&str]) -> Mutati
 
 /// `from('mesa_membros').select('papel, mesa:mesas(id, nome)').eq('user_id', usuario).eq('papel', 'mestre')`:
 /// só as mesas em que a pessoa é Mestre (`mesa_criaturas` é escrita de mestre).
-pub fn master_tables_query(user_id: &str) -> Select<TableMember> {
+pub fn game_master_tables_query(user_id: &str) -> Select<TableMember> {
     Select::new()
         .columns("papel, mesa:mesas(id, nome)")
         .eq("user_id", user_id)
@@ -58,7 +58,7 @@ pub fn creature_tables_query(creature_id: &str, table_ids: &[&str]) -> Select<Ta
 }
 
 /// `linhas.map((l) => l.mesa).filter(Boolean)`: a mesa embutida de cada linha, sem as que vieram sem ela.
-pub fn masters_tables(members: Vec<TableMember>) -> Vec<Table> {
+pub fn game_master_tables(members: Vec<TableMember>) -> Vec<Table> {
     members.into_iter().filter_map(|m| m.table).collect()
 }
 
