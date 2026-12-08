@@ -66,6 +66,7 @@
   --perigo: #a02017;      /* texto/borda de acao destrutiva */
   --perigo-bg: var(--perigo);   /* mesma acao, preenchida */
   --on-perigo: #ffffff;
+  --dano: #984727;        /* a fraqueza de elemento no card do bestiário: 4,6 ou mais também sobre o fundo dela, 10% de --dano (tarefa 064) */
   --ok: #1d6f33;
   --select-arrow: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%230B3B47' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
 }
@@ -91,6 +92,7 @@
   --perigo: #ff9b91;
   --perigo-bg: #c1352c;
   --on-perigo: #ffffff;
+  --dano: #d98a6a;
   --ok: #6fdc92;
   --select-arrow: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%233fc9c2' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
 }
@@ -116,6 +118,7 @@
   --perigo: #8c1b13;
   --perigo-bg: #8c1b13;
   --on-perigo: #ffffff;
+  --dano: #AC512C;
   --ok: #14601f;
   --select-arrow: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%23083f3b' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
   --lh-tema: 1.7;
@@ -2191,7 +2194,7 @@ html[data-theme='classico'][data-fundo="ficha"] body.page-ficha .sheet-frame {
 .besta-corpo { display: flex; flex-direction: column; padding: .7rem .9rem .85rem; }
 .besta-head { display: flex; flex-wrap: wrap; gap: .38rem; align-items: center; }
 .besta-nome { font-size: var(--fs-corpo); color: var(--accent-texto); line-height: 1.15; }
-.besta-nome-en { font-size: var(--fs-micro); font-weight: 400; color: var(--muted); font-style: italic; }
+.besta-nome-en { font-size: var(--fs-micro); font-weight: 400; color: var(--ink-soft); font-style: italic; }
 .badge.cat { background: var(--accent-strong); color: var(--on-accent-strong); }
 .besta-con { font-style: italic; margin: .3rem 0 .4rem; font-size: var(--fs-rotulo); }
 .besta-porte { display: flex; flex-wrap: wrap; align-items: baseline; gap: .35rem; margin: 0 0 .5rem; font-size: var(--fs-rotulo); color: var(--ink-soft); }
@@ -2371,7 +2374,7 @@ dialog.lightbox::backdrop, dialog.galeria::backdrop { background: transparent; }
 .gal-mini img { display: block; width: 100%; height: 100%; object-fit: contain; }
 .gal-mini.atual { border-color: var(--accent); box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 35%, transparent); }
 .gal-todas-wrap { margin: .7rem 0 0; text-align: center; }
-.gal-todas { border: 1px solid var(--accent); background: transparent; color: var(--accent); border-radius: var(--r-sm); cursor: pointer; padding: .35rem .9rem; font-family: 'Cinzel'; }
+.gal-todas { border: 1px solid var(--accent-texto); background: transparent; color: var(--accent-texto); border-radius: var(--r-sm); cursor: pointer; padding: .35rem .9rem; font-family: 'Cinzel'; }
 .gal-grade { display: grid; grid-template-columns: repeat(auto-fill, minmax(8rem, 1fr)); gap: .5rem; }
 .gal-celula { padding: 0; aspect-ratio: 3 / 2; overflow: hidden; cursor: zoom-in; border: 1px solid var(--panel-border); border-radius: var(--r-sm); background: #efe4c9; }
 .gal-celula img { display: block; width: 100%; height: 100%; object-fit: contain; }
