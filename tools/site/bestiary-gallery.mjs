@@ -162,7 +162,9 @@ async function runCarousel(page, add) {
   }
   // o oitavo sai do carrossel (para onde, depende do resto da página)
   await press(page, 'Tab', 'Tab', 9);
-  const leaves = await page.eval("!document.activeElement?.closest('#galeria')");
+  // depois do último botão, o diálogo modal passa o foco pela barra do
+  // navegador (o `body` na página) e volta a ele: isso não é sair
+  const leaves = await page.eval("(() => { const a = document.activeElement; return !!a && a !== document.body && !a.closest('#galeria'); })()");
   await page.eval("(document.getElementById('gal-fechar')?.focus(), true)");
   await add(`${at}: Tab 8 vezes`, { tabs, leaves });
   await page.eval("(document.getElementById('gal-fechar')?.focus(), true)");
@@ -311,8 +313,11 @@ async function runAll(page, add) {
  *   carrossel; aqui os oito ficam dentro dele;
  * - `foco na lupa`: com tudo fechado, o foco fica na lupa do card (no site
  *   atual, aberto pela arte, ia para o `body`; e a criatura de uma imagem só
- *   não tinha lupa). */
-export const GALLERY_EXCEPTIONS = ['Tab preso', 'foco na lupa'];
+ *   não tinha lupa);
+ * - `foco no diálogo`: com o carrossel ou o visor aberto, o foco fica dentro
+ *   do diálogo de cima (no site atual, aberto pelo clique, ficava no `body`,
+ *   atrás da janela). */
+export const GALLERY_EXCEPTIONS = ['Tab preso', 'foco na lupa', 'foco no diálogo'];
 
 /** As diferenças entre a referência e a página, por passo. O conteúdo do
  * repositório não traz as imagens da galeria de quase nenhuma criatura (R43),
@@ -351,6 +356,12 @@ export function diffGallery(want, got) {
       keys = keys.filter((k) => k !== 'focus');
       exceptions['foco na lupa']++;
       if (!/^button\.arte-lupa@/.test(g.focus)) out.push(`${at}: com tudo fechado, o foco em ${JSON.stringify(g.focus)}, e não na lupa de um card`);
+    }
+    if ((g.open || g.lb) && w.focus !== g.focus && keys.includes('focus')) {
+      keys = keys.filter((k) => k !== 'focus');
+      exceptions['foco no diálogo']++;
+      const top = g.lb ? '@lightbox' : '@galeria';
+      if (typeof g.focus !== 'string' || !g.focus.endsWith(top)) out.push(`${at}: com o ${g.lb ? 'visor' : 'carrossel'} aberto, o foco em ${JSON.stringify(g.focus)}, e não dentro dele`);
     }
     const otherArt = !other && w.lb && g.lb && w.lb[0] !== g.lb[0];
     if (otherArt) {

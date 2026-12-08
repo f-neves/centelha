@@ -298,6 +298,9 @@ export function diffViewer(want, got, { skip = [] } = {}) {
   // lupa do card (no site atual, a criatura de uma imagem só não tem lupa, e
   // o foco ia para o \`body\`). \`focusOnLens\` conta os passos.
   let focusOnLens = 0;
+  // E com o visor aberto (um diálogo modal), o foco fica dentro dele (no site
+  // atual, aberto pelo clique, ficava no `body`). `focusInDialog` conta.
+  let focusInDialog = 0;
   if (want.length !== got.length) out.push(`${got.length} passos em vez de ${want.length}`);
   for (let i = 0; i < Math.min(want.length, got.length); i++) {
     const w = want[i].state;
@@ -319,6 +322,11 @@ export function diffViewer(want, got, { skip = [] } = {}) {
         if (!/^button\.arte-lupa@/.test(g.focus)) out.push(`${at}: com o visor fechado, o foco em ${JSON.stringify(g.focus)}, e não na lupa do card`);
         continue;
       }
+      if (k === 'focus' && g.open === true && w.focus !== g.focus) {
+        focusInDialog++;
+        if (typeof g.focus !== 'string' || !g.focus.endsWith('@lightbox')) out.push(`${at}: com o visor aberto, o foco em ${JSON.stringify(g.focus)}, e não dentro dele`);
+        continue;
+      }
       if (otherArt && ['src', 'alt', 'art', 'frame'].includes(k)) {
         // a imagem é outra: da moldura, só o que não depende dela
         if (k === 'frame' && w.frame && g.frame) {
@@ -331,7 +339,7 @@ export function diffViewer(want, got, { skip = [] } = {}) {
       if (JSON.stringify(w[k]) !== JSON.stringify(g[k])) out.push(`${at}: ${k} ${JSON.stringify(g[k])} em vez de ${JSON.stringify(w[k])}`);
     }
   }
-  return { diffs: out, contentSkips, focusOnLens };
+  return { diffs: out, contentSkips, focusOnLens, focusInDialog };
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === resolve(new URL(import.meta.url).pathname.replace(/^\/(\w:)/, '$1'))) {

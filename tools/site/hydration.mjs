@@ -3318,6 +3318,7 @@ async function checkBestiaryGallery(page, part) {
   // as exceções de propósito (tarefa 058) têm de aparecer: sem elas, a prova
   // do comportamento novo não rodou
   if (part === 'carrossel' && !diff.exceptions['Tab preso']) say('o carrossel: o passo do Tab não foi conferido (exceção "Tab preso")');
+  if (part === 'carrossel' && !diff.exceptions['foco no diálogo']) say('o carrossel: nenhum passo com o foco dentro do diálogo (exceção "foco no diálogo")');
   if (!diff.exceptions['foco na lupa']) say(`o ${parts.join(' e o ')}: nenhum passo com o foco na lupa (exceção "foco na lupa")`);
   if (part === 'carrossel') problems.push(...(await checkGalleryDialogs(page)));
   const shown = "(() => { const g = document.getElementById('galeria'); return !!g && g.open; })()";
@@ -3404,7 +3405,7 @@ async function checkGallerySrcset(page) {
 }
 
 // O toque no carrossel (tarefa 058, diferença de propósito, na entrada
-// [toque]): o arrasto com dois dedos (a pinça) e o arrasto cancelado não
+// [toque]): o arrasto com dois dedos e o arrasto cancelado não
 // trocam a imagem, e o de um dedo troca. Sem relógio: só a ordem dos toques.
 async function checkGalleryTouch(page) {
   const problems = [];
@@ -3422,9 +3423,12 @@ async function checkGalleryTouch(page) {
       const after = () => page.eval('new Promise((ok) => requestAnimationFrame(() => requestAnimationFrame(() => ok(true))))');
       const c0 = await count();
       await touch('touchStart', [{ x: box.x, y: box.y, id: 0 }, { x: box.x + 30, y: box.y, id: 1 }]);
-      await touch('touchMove', [{ x: box.x - 60, y: box.y, id: 0 }, { x: box.x + 90, y: box.y, id: 1 }]);
+      // os dois dedos andam juntos 60 px: afastá-los dá o zoom da página (a
+      // pinça do navegador), e o zoom muda a escala dos toques seguintes
+      await touch('touchMove', [{ x: box.x - 60, y: box.y, id: 0 }, { x: box.x - 30, y: box.y, id: 1 }]);
       await touch('touchEnd', []);
       await after();
+      await page.send('Emulation.resetPageScaleFactor').catch(() => {});
       const c1 = await count();
       await touch('touchStart', [{ x: box.x, y: box.y, id: 0 }]);
       await touch('touchMove', [{ x: box.x - 60, y: box.y + 2, id: 0 }]);
@@ -3436,7 +3440,7 @@ async function checkGalleryTouch(page) {
       await touch('touchEnd', []);
       await after();
       const c3 = await count();
-      if (c1 !== c0) say(`o toque: a pinça trocou a imagem (${c0} → ${c1})`);
+      if (c1 !== c0) say(`o toque: o arrasto com dois dedos trocou a imagem (${c0} → ${c1})`);
       if (c2 !== c0) say(`o toque: o arrasto cancelado trocou a imagem (${c0} → ${c2})`);
       if (c3 === c2) say(`o toque: o arrasto de um dedo, de 60 px, não trocou a imagem (${c2})`);
       await bestiaryPress(page, 'Escape', 'Escape', 27);
@@ -3475,7 +3479,9 @@ async function checkGalleryDialogs(page) {
     const out = [];
     for (let i = 0; i < 5; i++) {
       await bestiaryPress(page, 'Tab', 'Tab', 9);
-      out.push(await page.eval(`!!document.activeElement?.closest('#${root}')`));
+      // o diálogo modal passa o foco pela barra do navegador (o `body` na
+      // página) depois do último botão: isso não é sair
+      out.push(await page.eval(`(() => { const a = document.activeElement; return !a || a === document.body || !!a.closest('#${root}'); })()`));
     }
     return out;
   };
@@ -3530,6 +3536,7 @@ async function checkBestiaryViewer(page, part) {
   for (const d of vdiff.diffs.slice(0, 20)) say(`o ${parts.join(' e o ')}: ${d}`);
   // a diferença de propósito do foco (tarefa 058) tem de aparecer no visor
   if (part === 'visor' && !vdiff.focusOnLens) say('o visor: nenhum passo com o foco na lupa ao fechar (tarefa 058)');
+  if (part === 'visor' && !vdiff.focusInDialog) say('o visor: nenhum passo com o foco dentro do visor aberto (tarefa 058)');
   // abrir e fechar não pulam (layout-shift)
   const shift = async (open) => {
     await page.eval("(() => { window.__p2vcls = 0; new PerformanceObserver((l) => { for (const e of l.getEntries()) if (!e.hadRecentInput) window.__p2vcls += e.value; }).observe({ type: 'layout-shift' }); return true; })()");
