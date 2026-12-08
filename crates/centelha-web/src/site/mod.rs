@@ -524,7 +524,10 @@ impl Site {
                     refs: true,
                 },
                 Some(tree_page::DESCRIPTION),
-                move || view! { <tree_page::TreePage base=base.clone() paths=paths.clone()/> }.into_any(),
+                move || {
+                    view! { <tree_page::TreePage base=base.clone() paths=paths.clone()/> }
+                        .into_any()
+                },
             ),
         });
         let (base, arcane) = (self.base.clone(), self.arcane.clone());

@@ -30,8 +30,7 @@ pub const PATH: &str = "mestre";
 /// O título.
 pub const TITLE: &str = "Área do Mestre";
 /// A descrição.
-pub const DESCRIPTION: &str =
-    "Ferramentas do Mestre: probabilidades das jogadas, escolha de Dificuldade e exemplos de tarefas.";
+pub const DESCRIPTION: &str = "Ferramentas do Mestre: probabilidades das jogadas, escolha de Dificuldade e exemplos de tarefas.";
 
 /// O que a página lê do dado: os degraus de `regras.dificuldade`.
 #[derive(Debug, Clone, PartialEq)]
