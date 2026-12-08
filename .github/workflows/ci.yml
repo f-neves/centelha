@@ -460,7 +460,9 @@ jobs:
       - name: Prova de hidratação
         env:
           HYDRATION_SHARD: ${{ matrix.parte }}/10
-          HYDRATION_ALONE: bestiario/
+          # A mesma lista vale no "Site e provas" (por referência): lá, sem
+          # partes, essas entradas rodam no fim, uma de cada vez (tarefa 068).
+          HYDRATION_ALONE: &sozinhas bestiario/
           HYDRATION_ALONE_PARTS: 8
         run: node tools/site/hydration.mjs dist
 
@@ -616,6 +618,8 @@ jobs:
 
       - name: Prova de hidratação (release)
         if: needs.plano.outputs.release == 'true'
+        env:
+          HYDRATION_ALONE: *sozinhas
         run: node tools/site/hydration.mjs dist
 
       # Os quatro abaixo repetem passos das Capturas e do Site com outra
@@ -648,6 +652,8 @@ jobs:
 
       - name: Prova de hidratação (depuração)
         if: needs.plano.outputs.depuracao == 'true'
+        env:
+          HYDRATION_ALONE: *sozinhas
         run: node tools/site/hydration.mjs dist
 
       # O texto das páginas (tarefa 066) num build só: o último montado aqui (o de
