@@ -5,6 +5,7 @@ use serde_json::{Value, json};
 
 use crate::http::{Method, Request, Response, Transport};
 use crate::query::{PublicRelation, Relation, Select, Shape, auth_headers};
+use crate::retry;
 use crate::rows::PartyMember;
 use crate::{Config, Error, Session};
 
@@ -32,6 +33,37 @@ impl<T: Transport> Client<T> {
         self.transport.send(request).await
     }
 
+    /// O pedido de uma leitura (`GET` ou `HEAD`), com a repetição do `postgrest-js` do site atual: falha de rede
+    /// ou `503` e `520` repetem até três vezes, esperando 1 s, 2 s e 4 s (ou o `Retry-After`), com o cabeçalho
+    /// `X-Retry-Count`. A escrita e as funções (`POST`) não passam por aqui e não se repetem.
+    async fn send_read(&self, request: Request) -> Result<Response, Error> {
+        let repeatable = matches!(request.method, Method::Get | Method::Head);
+        let mut attempt = 0u32;
+        loop {
+            let mut req = request.clone();
+            if attempt > 0 {
+                req.headers
+                    .push(("X-Retry-Count".into(), attempt.to_string()));
+            }
+            let wait = match self.transport.send(req).await {
+                Err(_) if repeatable && attempt < retry::MAX_RETRIES => {
+                    retry::retry_delay_ms(attempt)
+                }
+                Ok(r)
+                    if repeatable
+                        && attempt < retry::MAX_RETRIES
+                        && retry::is_retryable_status(r.status) =>
+                {
+                    r.header("retry-after")
+                        .map_or_else(|| retry::retry_delay_ms(attempt), retry::retry_after_ms)
+                }
+                other => return other,
+            };
+            self.transport.sleep(wait).await;
+            attempt += 1;
+        }
+    }
+
     /// Faz a escrita (`insert`, `upsert`, `update` ou `delete`) com a sessão do
     /// usuário. A escrita não se repete: uma falha no meio vira o erro.
     pub async fn write(
@@ -50,7 +82,7 @@ impl<T: Transport> Client<T> {
         q: &Select<R>,
     ) -> Result<Vec<R>, Error> {
         let r = self
-            .send(q.request(&self.config, session, Shape::List))
+            .send_read(q.request(&self.config, session, Shape::List))
             .await?;
         rows(&r)
     }
@@ -58,7 +90,7 @@ impl<T: Transport> Client<T> {
     /// Exatamente uma linha: o erro do PostgREST (`PGRST116`) se não for uma.
     pub async fn single<R: Relation>(&self, session: &Session, q: &Select<R>) -> Result<R, Error> {
         let r = self
-            .send(q.request(&self.config, session, Shape::Single))
+            .send_read(q.request(&self.config, session, Shape::Single))
             .await?;
         decode(&ok(r)?.body)
     }
@@ -70,7 +102,7 @@ impl<T: Transport> Client<T> {
         q: &Select<R>,
     ) -> Result<Option<R>, Error> {
         let r = self
-            .send(q.request(&self.config, session, Shape::MaybeSingle))
+            .send_read(q.request(&self.config, session, Shape::MaybeSingle))
             .await?;
         let mut list: Vec<R> = rows(&r)?;
         match list.len() {
@@ -87,7 +119,7 @@ impl<T: Transport> Client<T> {
     /// Quantas linhas a leitura daria (o `Content-Range` do `HEAD`).
     pub async fn count<R: Relation>(&self, session: &Session, q: &Select<R>) -> Result<u64, Error> {
         let r = self
-            .send(q.request(&self.config, session, Shape::Count))
+            .send_read(q.request(&self.config, session, Shape::Count))
             .await?;
         let r = ok(r)?;
         content_range_total(r.header("content-range"))
@@ -97,7 +129,7 @@ impl<T: Transport> Client<T> {
     /// dado de mesa não se lê por aqui.
     pub async fn select_public<R: PublicRelation>(&self, q: &Select<R>) -> Result<Vec<R>, Error> {
         let r = self
-            .send(q.request_public(&self.config, Shape::List))
+            .send_read(q.request_public(&self.config, Shape::List))
             .await?;
         rows(&r)
     }

@@ -27,28 +27,52 @@ pub const DESCRIPTION: &str =
 /// O resumo de uma linha de cada Arte (`RESUMO` da página do site atual; a
 /// descrição completa mora em As Artes).
 pub const SUMMARIES: [(&str, &str); 24] = [
-    ("fogo", "Chama e calor, do dardo flamejante à tempestade ígnea."),
-    ("gelo", "Frio que fere e prende, da lasca de gelo à era glacial."),
+    (
+        "fogo",
+        "Chama e calor, do dardo flamejante à tempestade ígnea.",
+    ),
+    (
+        "gelo",
+        "Frio que fere e prende, da lasca de gelo à era glacial.",
+    ),
     ("raio", "Relâmpago e trovão: choque, velocidade e faísca."),
     ("agua", "A onda e a corrente: moldar, empurrar, afogar."),
     ("vento", "O ar que empurra, corta e ergue do chão."),
-    ("terra", "Pedra e solo: muralha, moldar a rocha, abrir o tremor."),
-    ("luz", "Clarão que cega, revela o oculto e queima, inteiro em quem teme a luz."),
+    (
+        "terra",
+        "Pedra e solo: muralha, moldar a rocha, abrir o tremor.",
+    ),
+    (
+        "luz",
+        "Clarão que cega, revela o oculto e queima, inteiro em quem teme a luz.",
+    ),
     ("sombra", "Treva com peso: esconde, agarra, abafa e engole."),
     ("cura", "Fechar feridas e estancar o mal do corpo."),
     ("vida", "Vigor e crescimento, o sopro que anima."),
     ("morte", "Definhar e necrose: o toque que apaga a vida."),
-    ("fascinacao", "Encantar a mente: seduzir, acalmar, comandar o olhar."),
-    ("adivinhacao", "Ler o oculto, o distante e o que ainda virá."),
+    (
+        "fascinacao",
+        "Encantar a mente: seduzir, acalmar, comandar o olhar.",
+    ),
+    (
+        "adivinhacao",
+        "Ler o oculto, o distante e o que ainda virá.",
+    ),
     ("fortuna", "Torcer a sorte, semear o azar e o acaso."),
     (
         "conjuracao",
         "Deslocar e chamar: trazer à mão o que está à vista ou longe, passar de um lugar a outro.",
     ),
-    ("forcas", "Telecinesia e gravidade: mover e prender à distância."),
+    (
+        "forcas",
+        "Telecinesia e gravidade: mover e prender à distância.",
+    ),
     ("materia", "Transmutar e moldar a substância das coisas."),
     ("tempo", "Apressar, retardar e roubar instantes."),
-    ("espirito", "Tocar a alma, os mortos e o mundo dos espíritos."),
+    (
+        "espirito",
+        "Tocar a alma, os mortos e o mundo dos espíritos.",
+    ),
     ("protecao", "Escudos e selos: aparar o golpe e a magia."),
     ("ofuscacao", "Ilusão e ocultamento: enganar os sentidos."),
     (
@@ -98,8 +122,16 @@ pub fn build(arts: &Arts, frontier: Option<&str>) -> Result<Arcane, String> {
                 )
             })
     };
-    let elemental = arts.elemental.iter().map(line).collect::<Result<Vec<_>, _>>()?;
-    let universal = arts.universal.iter().map(line).collect::<Result<Vec<_>, _>>()?;
+    let elemental = arts
+        .elemental
+        .iter()
+        .map(line)
+        .collect::<Result<Vec<_>, _>>()?;
+    let universal = arts
+        .universal
+        .iter()
+        .map(line)
+        .collect::<Result<Vec<_>, _>>()?;
     if let Some((id, _)) = SUMMARIES
         .iter()
         .find(|(id, _)| !elemental.iter().chain(&universal).any(|l| l.id == *id))

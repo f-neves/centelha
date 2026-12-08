@@ -16,12 +16,21 @@ serde_json = { version = "1.0.154", features = ["float_roundtrip", "preserve_ord
 [target.'cfg(target_arch = "wasm32")'.dependencies]
 gloo-net = { version = "0.8.0", default-features = false, features = ["http"] }
 js-sys = { workspace = true }
+wasm-bindgen = { workspace = true }
+# A mesma versão que o Leptos já traz (Cargo.lock): a espera entre as repetições da leitura.
+wasm-bindgen-futures = "=0.4.80"
 
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 reqwest = { version = "0.13.5", default-features = false, features = ["rustls"] }
+# A espera entre as repetições da leitura (o `reqwest` já traz o `tokio`).
+tokio = { version = "1.54.1", default-features = false, features = ["time"] }
+
+[dev-dependencies]
+# A ordem das mesas dos testes é a do `collate` do motor (este crate não depende dele fora dos testes).
+centelha-engine = { path = "../centelha-engine" }
 
 [target.'cfg(not(target_arch = "wasm32"))'.dev-dependencies]
-tokio = { version = "1.54.1", features = ["rt", "macros"] }
+tokio = { version = "1.54.1", features = ["rt", "macros", "net", "io-util"] }
 
 [lints]
 workspace = true

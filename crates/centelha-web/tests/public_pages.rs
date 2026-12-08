@@ -101,10 +101,7 @@ fn arcane_has_a_summary_per_art() {
     }
     let rules = centelha_data::load_rules(&content_dir()).unwrap();
     let elem = arts::load(&content_dir(), &rules).unwrap().elemental.len();
-    let line = format!(
-        "São {} linhas de feitiçaria: {elem} ",
-        data.len()
-    );
+    let line = format!("São {} linhas de feitiçaria: {elem} ", data.len());
     assert!(text.contains(&line), "{line}");
     let univ = data.len() - elem;
     assert!(text.contains(&format!(" (os elementos crus do mundo) e {univ} ")));
@@ -147,35 +144,65 @@ fn master_tables_match_the_engine() {
     let rows = body_rows(main, "probabilidades-das-jogadas");
     assert_eq!(rows.len(), prob.len());
     for (r, p) in rows.iter().zip(&prob) {
-        assert!(r.contains(&format!("<th scope=\"row\" class=\"c\">{}</th>", p.sum)), "{r}");
+        assert!(
+            r.contains(&format!("<th scope=\"row\" class=\"c\">{}</th>", p.sum)),
+            "{r}"
+        );
         for t in [p.p80, p.p50, p.p25] {
-            assert!(r.contains(&format!("<b>{}</b>", t.x)) && r.contains(&format!("({}%)", t.percent)), "{r}");
+            assert!(
+                r.contains(&format!("<b>{}</b>", t.x)) && r.contains(&format!("({}%)", t.percent)),
+                "{r}"
+            );
         }
     }
     let heat = probabilities::heat_rows();
     let rows = body_rows(main, "mapa-de-sucesso-soma-dificuldade");
     assert_eq!(rows.len(), heat.len());
     for (r, h) in rows.iter().zip(&heat) {
-        assert_eq!(r.matches("<td ").count(), probabilities::DIFFICULTIES.count());
+        assert_eq!(
+            r.matches("<td ").count(),
+            probabilities::DIFFICULTIES.count()
+        );
         for c in &h.cells {
-            assert!(r.contains(&format!("<td style=\"background:{};\">{}</td>", c.color, c.percent)), "{r}");
+            assert!(
+                r.contains(&format!(
+                    "<td style=\"background:{};\">{}</td>",
+                    c.color, c.percent
+                )),
+                "{r}"
+            );
         }
     }
-    let legend = between(main, "aria-hidden=\"true\" class=\"grad\">", "</span><span class=\"cap\">");
-    assert_eq!(legend.matches("<span style=").count(), probabilities::legend().len());
+    let legend = between(
+        main,
+        "aria-hidden=\"true\" class=\"grad\">",
+        "</span><span class=\"cap\">",
+    );
+    assert_eq!(
+        legend.matches("<span style=").count(),
+        probabilities::legend().len()
+    );
     let ruler = probabilities::ruler_rows();
     let rows = body_rows(main, "escolhendo-a-dificuldade");
     assert_eq!(rows.len(), ruler.len());
     for (r, g) in rows.iter().zip(&ruler) {
         for c in [g.easy, g.medium, g.hard] {
-            assert!(r.contains(&format!("<b>{}</b>", c.difficulty)) && r.contains(&format!("({}%)", c.percent)), "{r}");
+            assert!(
+                r.contains(&format!("<b>{}</b>", c.difficulty))
+                    && r.contains(&format!("({}%)", c.percent)),
+                "{r}"
+            );
         }
     }
-    let steps = probabilities::difficulty_rows(&centelha_data::load_difficulty(&content_dir()).unwrap());
+    let steps =
+        probabilities::difficulty_rows(&centelha_data::load_difficulty(&content_dir()).unwrap());
     let rows = body_rows(main, "os-degraus-em-palavras");
     assert_eq!(rows.len(), steps.len());
     for (r, s) in rows.iter().zip(&steps) {
-        assert!(r.contains(&format!("<b>{}</b>", s.difficulty)) && r.contains(&s.name), "{r}");
+        assert!(
+            r.contains(&format!("<b>{}</b>", s.difficulty)) && r.contains(&s.name),
+            "{r}"
+        );
     }
     assert_eq!(
         body_rows(main, "tarefas-fisicas-e-de-habilidade").len(),
@@ -186,7 +213,10 @@ fn master_tables_match_the_engine() {
         probabilities::SOCIAL_EXAMPLES.len()
     );
     // cada tabela tem nome (o título) e cabeçalho com escopo
-    assert_eq!(main.matches("<table").count(), main.matches("aria-labelledby=").count());
+    assert_eq!(
+        main.matches("<table").count(),
+        main.matches("aria-labelledby=").count()
+    );
     assert!(!main.contains("<th>"), "th sem scope");
 }
 
@@ -194,8 +224,14 @@ fn master_tables_match_the_engine() {
 fn the_three_pages_are_in_the_menu_and_use_the_common_package() {
     for path in ["arvore", "arcano", "mestre"] {
         let html = page(&format!("{path}/index.html"));
-        assert!(html.contains("centelha_web_bg.wasm") || html.contains("/pkg/centelha_web"), "{path}");
-        assert!(!html.contains("centelha_ficha") && !html.contains("centelha_bestiario"), "{path}");
+        assert!(
+            html.contains("centelha_web_bg.wasm") || html.contains("/pkg/centelha_web"),
+            "{path}"
+        );
+        assert!(
+            !html.contains("centelha_ficha") && !html.contains("centelha_bestiario"),
+            "{path}"
+        );
         assert!(html.contains("data-pagefind-body"), "{path}");
     }
 }
