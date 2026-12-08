@@ -54,7 +54,7 @@ const HOOK_PAINEL = String.raw`
   });`;
 const COMBATE_AT = "el('combate').innerHTML =";
 const COMBATE = String.raw`globalThis.__combate = {
-      nomeSet, nome: w.nome, rola: act.dados > 0, atk, dano, ticks: w.ticks, semDano: !!w.semDano,
+      nomeSet, nome: nomeMao(w), rola: act.dados > 0, atk, dano, ticks: w.ticks, semDano: !!w.semDano,
       modos: w.semDano ? null : modos.map((m) => ({ tipo: m.tipo ?? null, perf: m.perf ?? null, principal: !!m.principal })),
       modoStr: w.semDano ? null : modoStr, temSec, blk: act.dist ? null : blk,
       projetil: escudos.length ? (escudos.some((e) => e.vsProjetilRapido?.bloqueia) ? 'bloqueia' : 'pequeno') : 'nenhum',
@@ -124,7 +124,6 @@ const HOOK2 = String.raw`
     espTirar: (scope, key, i) => { const arr = specArr(scope, key); arr.splice(i, 1); if (!arr.length) arr.push({ s: '', v: 0 }); },
     espMais: (scope, key) => { const cap = Math.floor(specSkill(scope, key) / 2); const arr = specArr(scope, key); if (arr.length < cap) { arr.push({ s: '', v: 0 }); } },
     espFechar: (scope, key) => { const arr = scope === 'p' ? S.spec[key] : S.spec2[key]; if (Array.isArray(arr)) { const p = arr.filter((e) => e.v > 0); if (scope === 'p') S.spec[key] = p; else S.spec2[key] = p; } },
-    defEspMais: (key, r) => { const s = r.s.trim(); const v = Math.max(0, Math.min(6, parseInt(r.v, 10) || 0)); if (!s || !v) return; (S.defSpec[key] ||= []).push({ s, v }); },
     idLinha: (id, value) => { S.id[id] = value; if (id === 'peso') { const massa = Number(value.replace(',', '.').match(/\d+(?:\.\d+)?/)?.[0]); if (massa > 0) { S.corpo ??= {}; S.corpo.massa = massa; massaEscolhida = true; } else if (!value.trim()) { if (S.corpo) delete S.corpo.massa; massaEscolhida = false; } } },
   });`;
 const GUARDAS = [
@@ -142,11 +141,6 @@ const GUARDAS = [
   // clique nele não faz nada
   "${d > cap ? ' dis' : ''}",
   String.raw`if (s.classList.contains('dis')) return;`,
-  // o defEspMais: o texto da situação sem as bordas, e sem situação ou sem bônus nada entra
-  String.raw`const s = r.s.trim();`,
-  String.raw`if (!s || !v) return;`,
-  String.raw`const v = Math.max(0, Math.min(6, parseInt(r.v, 10) || 0));`,
-  String.raw`(S.defSpec[key] ||= []).push({ s, v }); recompute();`,
   String.raw`S.id[inp.dataset.id!] = inp.value; if (inp.dataset.id === 'peso') { const massa = Number(inp.value.replace(',', '.').match(/\d+(?:\.\d+)?/)?.[0]); if (massa > 0) { S.corpo ??= {}; S.corpo.massa = massa; massaEscolhida = true; renderForca(); } else if (!inp.value.trim()) { if (S.corpo) delete S.corpo.massa; massaEscolhida = false; renderForca(); } }`,
 ];
 
@@ -319,7 +313,7 @@ export async function loadSheetEditor({ build, SRC }) {
 }
 
 // Os campos que as contas daqui leem da ficha.
-const READS = ['raca', 'attrs', 'skills', 'spec', 'defSpec', 'virtues', 'willpower', 'aparencia', 'centelha',
+const READS = ['raca', 'attrs', 'skills', 'spec', 'virtues', 'willpower', 'aparencia', 'centelha',
   'skills2', 'spec2', 'tech', 'arte', 'efeito', 'ante', 'anteNom', 'budget', 'corpo', 'id'];
 const pick = (s) => Object.fromEntries(READS.filter((k) => s[k] !== undefined).map((k) => [k, structuredClone(s[k])]));
 
@@ -680,6 +674,21 @@ export function buildSheetEditorCases({ editor, sheets, races, attributes, techn
   mk('reliquia-e-artefato', (s) => { s.ante.reliquia = 3; s.ante.artefato = 1; s.anteNom.reliquia = [{ n: 'Anel', v: 2 }]; s.anteNom.artefato = [{ u: 'u1', n: 'Cajado', v: 1 }]; });
   mk('nomeados-sem-u', (s) => { s.anteNom = { aliado: [{ n: 'Ana', v: 2 }, { u: 'fixo', n: 7, v: '3' }, { n: null, v: 'x' }, { u: '', n: 'b', v: -0 }], inimigo: 'texto', contato: [{ n: 'C', v: 1 }] }; });
   mk('nomeados-ausentes', (s) => { delete s.ante; delete s.anteNom; });
+  // D-522: o `defSpec` que vem de ficha antiga sai, sem erro e sem XP
+  mk('defspec-antigo', (s) => { s.defSpec = { esquiva: [{ s: 'a', v: 2 }, { s: 'b', v: 1 }], bloqueio: [], social: [{ s: 'c', v: 3 }], mental: [{ s: 'd', v: 1 }] }; });
+  mk('defspec-parcial', (s) => { s.defSpec = { esquiva: [{ s: 'a', v: 1 }] }; });
+  mk('defspec-nulo', (s) => { s.defSpec = null; });
+  mk('defspec-texto', (s) => { s.defSpec = 'x'; });
+  mk('defspec-ausente', (s) => { delete s.defSpec; });
+  // o `uid` que vem de fora vira chave de elemento no HTML: só `[A-Za-z0-9_-]{1,40}` fica (uidSeguro)
+  const uidsRuins = ['a"b', '<img>', 'com espaço', 'x'.repeat(41), 'a'.repeat(40), 'ok_-9', '', 7, null, true, { u: 1 }, 'ação', "a'b", 'a&b', `a${String.fromCharCode(10)}b`];
+  mk('uid-nomeados', (s) => { s.anteNom = { aliado: uidsRuins.map((u, i) => ({ u, n: `N${i}`, v: 1 })), inimigo: [{ n: 'sem u', v: 1 }] }; });
+  mk('uid-armaduras', (s) => { s.equip = { armaduras: uidsRuins.map((uid, i) => ({ uid, base: i % 2 ? ar1 : ar2 })) }; });
+  mk('uid-arsenal', (s) => { s.arsenal = uidsRuins.map((uid, i) => ({ uid, ref: `a:${i % 2 ? w1 : w2}` })); s.conjuntos = [{ habil: { ref: `a:${w1}` }, inabil: { ref: 'nada' }, ativo: true }]; });
+  mk('uid-conjuntos', (s) => {
+    s.arsenal = [{ uid: 'p1', ref: `a:${w1}` }, { uid: 'p2', ref: `e:${sh1}` }];
+    s.conjuntos = uidsRuins.slice(0, 8).map((u, i) => ({ habil: { ref: `a:${w1}`, uid: u }, inabil: { ref: `e:${sh1}`, uid: uidsRuins[i + 3] }, ativo: i === 0 }));
+  });
   mk('equip-legado', (s) => { delete s.conjuntos; delete s.arsenal; s.equip = { arma: w1, escudo: sh1, armadura: ar1 }; });
   mk('equip-legado-vazio', (s) => { delete s.conjuntos; s.equip = { arma: 'desarmado', escudo: 'nenhum', armadura: 'nenhuma' }; });
   mk('equip-legado-armas-renomeadas', (s) => { delete s.conjuntos; s.equip = { arma: 'dardos' }; s.arsenal = [{ uid: 'p1', ref: 'a:glaive-serrilhada' }]; });
@@ -878,24 +887,6 @@ export function buildSheetEditorCases({ editor, sheets, races, attributes, techn
       const m2 = mudou(() => onInput({ target: { closest: (sel) => (sel === '[data-ante-nome]' ? { dataset: { anteNome: key }, value: 'Novo nome' } : null) } }));
       add('anteNome', [id, key, 'Novo nome'], { lista: hook.getS().anteNom?.[ANTE_NOMEADO] ?? null, mudou: m2 });
     }
-  }
-
-  // a especialidade de defesa
-  for (const [situacao, bonus] of [['contra um grupo', '2'], ['  na floresta  ', '9'], ['vs sedução', '0'], ['', '3'], ['x', 'abc'], ['y', '-4'], ['z', ' 5 acima'], ['w', '3.9']]) {
-    for (const key of ['esquiva', 'social']) {
-      abrir('meio-humano');
-      const m = mudou(() => hook.defEspMais(key, { s: situacao, v: bonus }));
-      add('defEspMais', ['meio-humano', key, situacao, bonus], { lista: hook.getS().defSpec?.[key] ?? null, mudou: m });
-    }
-  }
-  abrir('meio-humano');
-  hook.getS().defSpec.mental = [{ s: 'a', v: 1 }, { s: 'b', v: 2 }, { s: 'c', v: 3 }];
-  const comDef = structuredClone(hook.getS());
-  estados['defesas'] = comDef;
-  for (const idx of [0, 1, 2, 3]) {
-    abrir('defesas');
-    const m = mudou(() => clicar({ '[data-defspec-del]': elfake({ defspecDel: `mental:${idx}` }) }));
-    add('defEspTira', ['defesas', 'mental', idx], { lista: hook.getS().defSpec?.mental ?? null, mudou: m });
   }
 
   // as Técnicas (o clique na pílula) e os Efeitos
