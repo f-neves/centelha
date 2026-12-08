@@ -753,6 +753,8 @@ async function checkPage(contextId, rel, ctx, sheetPart) {
   // 4c2. O pulo ao abrir, num capítulo (antes do "Nesta página", que deixa
   // âncora no endereço e faria o recarregar rolar até ela).
   if (rel === 'regras/combate/') problems.push(...(await checkChapterLayoutShift(page)));
+  // 4c2a. As tabelas largas do Mestre no celular (tarefa 060).
+  if (rel === 'mestre/') problems.push(...(await checkMasterTables(page)));
   // 4c2b. O editor do bestiário (tarefa 059).
   if (rel === 'bestiario/editor/') {
     const t = Date.now();
@@ -3543,6 +3545,56 @@ ${firstDiff(planted, back)}`);
     if (st.status !== 'Não foi possível abrir a fonte.' || st.value !== '') say(`?id=${bad}: ${J(st)}`);
   }
   offDialog();
+  return problems;
+}
+
+// As tabelas largas de `mestre/` no celular (tarefa 060): a página não rola
+// na horizontal, e cada tabela mais larga que o quadro rola dentro dele, com
+// a primeira coluna presa nas de classe `fixa`. Sem o `overflow-x` do quadro,
+// a tabela vaza e um ancestral a corta: a página continua com 375 px, e a
+// conferência de rolagem das capturas não vê nada. A leitura repete até a
+// página assentar (a fonte e as ilhas mexem na largura logo depois de abrir).
+async function checkMasterTables(page) {
+  const problems = [];
+  await page.send('Emulation.setDeviceMetricsOverride', PHONE);
+  try {
+    let last = null;
+    const ok = await untilTrue(async () => {
+      last = await page.eval(`(() => {
+        const out = { doc: document.documentElement.scrollWidth, wraps: [] };
+        for (const w of document.querySelectorAll('main .tab-wrap')) {
+          const t = w.querySelector('table');
+          const first = t.querySelector('tbody tr > :first-child');
+          const x0 = first.getBoundingClientRect().left;
+          w.scrollLeft = 100000;
+          const moved = Math.round(first.getBoundingClientRect().left - x0);
+          out.wraps.push({ table: t.getAttribute('aria-labelledby'), wide: w.scrollWidth > w.clientWidth + 1, scrolled: w.scrollLeft, fixed: t.classList.contains('fixa'), moved });
+          w.scrollLeft = 0;
+        }
+        return out;
+      })()`);
+      return last.doc <= PHONE.width && last.wraps.some((w) => w.wide) && last.wraps.every((w) => !w.wide || (w.scrolled > 0 && (!w.fixed || w.moved === 0)));
+    }, 5000);
+    if (ok === null) problems.push(`mestre/, as tabelas no celular: ${JSON.stringify(last)} (a página com até ${PHONE.width} px; cada tabela larga rola no quadro, e a primeira coluna das fixas não anda)`);
+    // O mapa de calor: o número de cada célula sobre a cor dela passa em AA
+    // (4,5:1). A cor do fundo vem do motor e não muda com o tema; o texto, sim.
+    const heat = await page.eval(`(() => {
+      const rgb = (s) => (s.match(/[0-9.]+/g) || []).slice(0, 3).map(Number);
+      const lum = (c) => { const [r, g, b] = c.map((v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
+      let worst = null;
+      for (const td of document.querySelectorAll('main .heat tbody td')) {
+        const cs = getComputedStyle(td);
+        const [a, b] = [lum(rgb(cs.color)), lum(rgb(cs.backgroundColor))];
+        const r = (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+        if (!worst || r < worst.r) worst = { r: Math.round(r * 100) / 100, color: cs.color, bg: cs.backgroundColor, text: td.textContent };
+      }
+      return worst;
+    })()`);
+    if (!heat) problems.push('mestre/, o mapa de calor sem células');
+    else if (heat.r < 4.5) problems.push(`mestre/, o mapa de calor: o pior par tem contraste ${heat.r}:1, abaixo de 4,5 (${JSON.stringify(heat)})`);
+  } finally {
+    await page.send('Emulation.setDeviceMetricsOverride', DESKTOP);
+  }
   return problems;
 }
 

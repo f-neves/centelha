@@ -2432,6 +2432,72 @@ dialog.lightbox::backdrop, dialog.galeria::backdrop { background: transparent; }
 /* A faísca fora da tela (fatia 7): a ilha pausa o SMIL, e o brilho para aqui. */
 .centelha-spark.fora-de-vista { animation-play-state: paused; }
 
+/* ===== As páginas sem ilha da tarefa 060 (o <style> de cada página do site atual) ===== */
+/* arvore/: os cartões são uma lista (ul), sem marcador nem recuo. */
+.pa-lista { list-style: none; margin: 0; padding: 0; }
+.pa-lista > li { margin: 0; }
+.pa-card { display: block; height: 100%; text-decoration: none; color: inherit; }
+
+/* arcano/ */
+.nomes { margin: .6rem 0 0; padding-left: 1.1rem; }
+.nomes li { margin-bottom: .35rem; line-height: 1.5; }
+.trilhas-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(var(--card-min-md), 100%), 1fr)); gap: 1rem; margin-top: 1rem; }
+.trilha h3 { margin: 0 0 .5rem; color: var(--accent-texto); font-size: var(--fs-corpo); }
+.trilha .tl-tag { font-family: 'Cinzel'; font-size: var(--fs-micro); letter-spacing: .1em; text-transform: uppercase; color: var(--gold); font-weight: normal; }
+.trilha p { font-size: var(--fs-rotulo); line-height: 1.5; margin: 0 0 .5rem; }
+.trilha .tl-ex { font-size: var(--fs-rotulo); color: var(--ink-soft); margin-bottom: 0; }
+.resumo-bloco { margin-top: 1rem; }
+.resumo-artes { list-style: none; margin: .4rem 0 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(var(--card-min-md), 100%), 1fr)); gap: .35rem 1.2rem; }
+.resumo-artes li { line-height: 1.4; font-size: var(--fs-rotulo); }
+.resumo-artes .ra-nome { font-family: 'Cinzel'; color: var(--accent-texto); text-decoration: none; margin-right: .4rem; }
+.resumo-artes .ra-nome:hover { text-decoration: underline; }
+
+/* mestre/ */
+h3.sub { font-family: 'Cinzel'; font-size: var(--fs-aux); color: var(--accent-strong); margin: 1.4rem 0 .5rem; }
+/* A tabela larga rola dentro do próprio quadro (no celular, sem empurrar a página). */
+.tab-wrap { max-width: 100%; overflow-x: auto; border: 1px solid var(--rule); border-radius: var(--r-lg); margin: .3rem 0 1rem; }
+.tab-wrap > table { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; margin: 0; }
+.tab-wrap th, .tab-wrap td { padding: .4rem .6rem; text-align: left; border-bottom: 1px solid var(--rule); }
+/* O cabeçalho de linha (th scope=row) lê como a célula do site atual: sem negrito nem centro do navegador. */
+.tab-wrap tbody th { font-family: inherit; font-weight: inherit; font-size: inherit; color: inherit; letter-spacing: normal; text-transform: none; background: var(--panel); }
+.tab-wrap thead th { font-family: 'Cinzel'; font-size: var(--fs-micro); text-transform: uppercase; letter-spacing: .04em; color: var(--on-accent); background: var(--accent); position: sticky; top: 0; }
+.tab-wrap td.c, .tab-wrap th.c { text-align: center; }
+/* A primeira coluna (a Soma, a Dificuldade) fica presa à esquerda quando a tabela rola. */
+.tab-wrap table.fixa :is(thead, tbody) :is(th, td):first-child { position: sticky; left: 0; z-index: 1; }
+.tab-wrap table.fixa thead th:first-child { z-index: 2; }
+/* No celular, a tabela larga rola no quadro em vez de espremer as colunas em linhas de uma palavra. */
+.tab-wrap > table.deg, .tab-wrap > table.ex { min-width: 40rem; }
+.tab-wrap .prob td { white-space: nowrap; }
+.prob td.dados, .heat .d { color: var(--ink-soft); font-size: var(--fs-micro); }
+.prob b { color: var(--accent-strong); font-size: var(--fs-aux); }
+.prob .pc { color: var(--ink-soft); font-size: var(--fs-micro); }
+.deg .nome { font-family: 'Cinzel'; color: var(--accent-strong); font-weight: 600; }
+.mult { margin: .3rem 0 1rem; padding-left: 1.2rem; }
+.mult b { color: var(--accent-strong); }
+.heat { font-size: var(--fs-micro); }
+.tab-wrap .heat th, .tab-wrap .heat td { padding: .3rem .35rem; text-align: center; border: 1px solid rgba(0,0,0,.08); white-space: nowrap; }
+.heat thead th { background: var(--accent); color: var(--on-accent); }
+.tab-wrap .heat th.lbl { position: sticky; left: 0; z-index: 2; background: var(--panel); color: var(--ink); font-family: 'Cinzel'; font-weight: 700; }
+.tab-wrap .heat thead th.lbl { background: var(--accent); color: var(--on-accent); z-index: 3; }
+.tab-wrap .heat th.lbl.d { left: 2.4rem; font-weight: 500; font-size: var(--fs-micro); color: var(--ink-soft); }
+.tab-wrap .heat thead th.lbl.d { color: var(--on-accent); }
+.tab-wrap .heat th.lbl:first-child { min-width: 2.4rem; box-sizing: border-box; }
+.heat tbody td { color: #111; font-weight: 600; }
+.heat tbody tr:hover td { outline: 1px solid rgba(0,0,0,.4); outline-offset: -1px; }
+.legend { display: flex; align-items: center; gap: .6rem; margin: .2rem 0 .6rem; }
+.legend .cap { font-family: 'Cinzel'; font-size: var(--fs-micro); color: var(--ink-soft); }
+.legend .grad { display: inline-flex; height: 13px; border: 1px solid var(--rule); border-radius: var(--r-sm); overflow: hidden; }
+.legend .grad span { width: 11px; height: 100%; }
+/* As palavras da legenda do mapa, em AA nos três temas (no site atual, uma cor só: o verde
+   ficava em 3,0:1 no clássico e o vermelho em 3,3:1 no escuro). Tarefa 060. */
+.verde { color: hsl(120 60% 28%); font-weight: 700; }
+.vermelho { color: hsl(0 65% 42%); font-weight: 700; }
+[data-theme='escuro'] .verde { color: hsl(120 60% 42%); }
+[data-theme='escuro'] .vermelho { color: hsl(0 75% 64%); }
+.ex td.per { color: var(--ink-soft); font-size: var(--fs-rotulo); white-space: nowrap; }
+.ex td.dif { font-family: 'Cinzel'; font-weight: 700; color: var(--accent-strong); }
+.ex td.obs { color: var(--ink-soft); font-size: var(--fs-rotulo); font-style: italic; }
+
 /* O editor do bestiário, bestiario/editor/ (tarefa 059): as peças da janela
    do site atual (BestiaEditor.astro), numa página. */
 .ed-voltar { margin-top: 0; }

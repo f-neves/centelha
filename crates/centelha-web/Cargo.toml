@@ -37,6 +37,12 @@ name = "bestiary_page"
 path = "tests/bestiary_page.rs"
 required-features = ["ssr"]
 
+# As páginas sem ilha da tarefa 060: as contagens saem do dado e do motor.
+[[test]]
+name = "public_pages"
+path = "tests/public_pages.rs"
+required-features = ["ssr"]
+
 # O `<head>` com o Supabase só quando as duas variáveis de build chegam.
 [[test]]
 name = "supabase_meta"
