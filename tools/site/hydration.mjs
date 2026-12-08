@@ -3423,6 +3423,26 @@ async function checkBestiaryEditor(contextId, page, url) {
     if (after.title !== 'Editar Aasimar' || after.draft !== null) say(`depois de apagar, ${J(after)} (devia voltar à fonte publicada, sem rascunho)`);
   }
 
+  // o rascunho dos dois sites: o gravado pelo site atual (o objeto do
+  // `paraJson`, como o `salvarEdicao` grava) abre aqui, e o que esta tela
+  // grava é o mesmo objeto, que o `validarFonte` do site atual lê igual
+  const atual = refJson.find((j) => j.name === 'aasimar' && !j.ops.length)?.text;
+  if (!atual) say('a referência do paraJson sem o texto do aasimar');
+  else {
+    const planted = atual.replace('"nome": "Aasimar"', '"nome": "Aasimar Atual"');
+    await page.eval(`(localStorage.setItem(${J(KEY)}, JSON.stringify({ aasimar: JSON.parse(${J(planted)}) })), true)`);
+    await page.goto(`${url}?id=aasimar`);
+    if ((await until(page, `${READY} && document.getElementById('ed-titulo').textContent !== 'Editar criatura'`, 10000)) === null) say('o rascunho do site atual: a tela não ficou pronta');
+    else {
+      if ((await value('ed-fonte')) !== planted) say(`o rascunho gravado pelo site atual não abriu igual (título ${J(await text('ed-titulo'))})`);
+      await bestiaryClickAt(page, '#ed-salvar');
+      const back = await page.eval(`JSON.stringify(JSON.parse(localStorage.getItem(${J(KEY)}) ?? '{}').aasimar ?? null, null, 2)`);
+      if (back !== planted) say(`o rascunho que esta tela grava não é o do site atual:
+${firstDiff(planted, back)}`);
+    }
+    await page.eval(`(localStorage.removeItem(${J(KEY)}), true)`);
+  }
+
   // copiar
   // a área de transferência pede a permissão e a página com o foco
   await browser.send('Browser.grantPermissions', { permissions: ['clipboardReadWrite', 'clipboardSanitizedWrite'], origin: new URL(url).origin, browserContextId: contextId }).catch(() => {});
