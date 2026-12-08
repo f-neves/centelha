@@ -21,10 +21,6 @@ pub const PATH: &str = "bestiario/editor";
 pub const TITLE: &str = "Editar criatura";
 
 #[component]
-#[expect(
-    clippy::needless_pass_by_value,
-    reason = "componente do Leptos: as props chegam por valor"
-)]
 pub fn EditorPage(base: String, data: Vec<(&'static str, String)>) -> impl IntoView {
     let back = nav::url(&base, "bestiario");
     let data = data
