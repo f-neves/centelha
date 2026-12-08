@@ -385,6 +385,9 @@ const PAGE_TIMEOUT_MS = Number.parseInt(process.env.HYDRATION_PAGE_TIMEOUT_MS ??
 // aviso (`HYDRATION_SLOW_MS`, padrão 80 s, dois terços do limite): no CI, uma
 // anotação `::warning::` do GitHub; fora dele, a mesma mensagem no console.
 const SLOW_MS = Number.parseInt(process.env.HYDRATION_SLOW_MS ?? '80000', 10);
+// O aviso do permalink do bestiário (tarefa 063): o card chegou mais de 3 s
+// depois da montagem. `HYDRATION_PERMALINK_SLOW_MS` muda o número (o teste do aviso).
+const PERMALINK_SLOW_MS = Number.parseInt(process.env.HYDRATION_PERMALINK_SLOW_MS ?? '3000', 10);
 const IN_CI = process.env.GITHUB_ACTIONS === 'true';
 
 const server = await serve(dist, base);
@@ -425,6 +428,7 @@ const flush = () => {
       const msg = `${base}${r.rel} levou ${(r.ms / 1000).toFixed(1)} s, acima do aviso de ${(SLOW_MS / 1000).toFixed(0)} s (o limite é ${(PAGE_TIMEOUT_MS / 1000).toFixed(0)} s)${hint}`;
       console.log(IN_CI ? `::warning title=Prova 2: página lenta::${msg}` : `AVISO ${msg}`);
     }
+    for (const w of r.warnings ?? []) console.log(IN_CI ? `::warning title=Prova 2: ${w.title}::${base}${r.rel}: ${w.msg}` : `AVISO ${base}${r.rel}: ${w.msg}`);
   }
 };
 
@@ -520,7 +524,7 @@ async function runPage(contextId, { rel, part, viewer }) {
     })()
     + (ctx.times.length ? `; ${ctx.times.join(', ')}` : '');
   const start = `tema de partida ${ctx.theme}`;
-  return { rel: label, part, ms: Date.now() - pageStarted, problems, summary: summary ? `${summary}, ${took}, ${start}` : `${took}, ${start}` };
+  return { rel: label, part, ms: Date.now() - pageStarted, problems, warnings: ctx.warnings ?? [], summary: summary ? `${summary}, ${took}, ${start}` : `${took}, ${start}` };
 }
 
 /**
@@ -3253,6 +3257,9 @@ async function checkBestiaryPermalinks(contextId, ctx, url) {
       last = y;
     }
     if (want) ctx.times.push(`permalink #${hash}${hash === want ? '' : ` em #${want}`} ${arrived === null ? 'sem chegar' : `chegou ${arrived} ms`}`);
+    // Sem reprovar abaixo dos 10 s (o runner varia até 1,6 vezes), mas com
+    // aviso acima de 3 s: se aparecer de verdade, vira tarefa.
+    if (want && arrived !== null && arrived > PERMALINK_SLOW_MS) (ctx.warnings ??= []).push({ title: 'permalink lento', msg: `o permalink #${hash} chegou ao card ${arrived} ms depois da montagem, acima do aviso de ${PERMALINK_SLOW_MS} ms` });
     return wait;
   };
   const open = async (hash, want) => {
