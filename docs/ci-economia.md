@@ -48,7 +48,7 @@ roda pelo menos uma vez, no PR ou no `main`.
 - **A caixa `abas`** do Repetir, vazia, vale 1 aba quando a fila é uma entrada
   só (por mais repetida que seja), como a entrada roda na prova 2, e 4 com mais
   de uma. Quem conta é o `tools/site/hydration.mjs`: `ficha/` sem
-  `ficha_parte` (cinco partes) e `bestiario/` sozinho (oito entradas) são
+  `ficha_parte` (cinco partes) e `bestiario/` sozinho (nove entradas) são
   várias. Com 4 abas na mesma entrada, a prova é mais dura que o CI (as abas
   disputam a máquina) e continua disponível pela caixa.
 - **O job "Limpar o cache"** roda depois de cada push no `main`, quando os
