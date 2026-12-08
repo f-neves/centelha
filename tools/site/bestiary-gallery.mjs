@@ -1,0 +1,322 @@
+// O roteiro do carrossel das imagens e do andar entre criaturas do bestiário
+// (fatia 8, tarefa 056): cliques do mouse do navegador, o teclado e o toque,
+// com o estado da página depois de cada passo.
+//
+// Rodado no site atual, grava a referência:
+//   BASE=/centelha-rpg/ node tools/site/bestiary-gallery.mjs <dist do site atual> [arquivo]
+// (o arquivo padrão é `tools/site/bestiary-gallery.json`). A P2
+// (`checkBestiaryGallery`, em `hydration.mjs`) roda o mesmo roteiro na página
+// em Rust e compara passo a passo.
+//
+// O conteúdo do repositório em Rust só traz as imagens da galeria de uma
+// amostra de criaturas (R43): só elas têm carrossel aqui (`GALLERY_IDS`). No
+// site atual, outras 101 têm. No andar entre criaturas, a vizinha pode ser uma
+// delas: lá abre o carrossel, aqui o visor. Por isso cada passo grava também
+// se a ficha aberta tem carrossel (`hasGallery`); onde isso é diferente nos
+// dois sites, a comparação fica com o nome, os botões de andar e o `overflow`.
+//
+// Nenhuma criatura da amostra passa de 8 imagens, então "Ver todas" e a grade
+// não apareceriam: a parte `todas` troca, nos dois sites, o `data-galeria` do
+// aasimar por um de 10 imagens (as quatro dele repetidas, duas sem legenda)
+// antes de abrir.
+import { writeFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { detectBase, launch, serve } from './cdp.mjs';
+import { clickAt, press } from './bestiary-viewer.mjs';
+
+/** As criaturas com carrossel nos dois sites (a amostra do `content/`). */
+export const GALLERY_IDS = ['aasimar', 'arconte-cao', 'arqueiro', 'zumbi-humano'];
+
+/** As partes do roteiro: o carrossel em cada criatura e o toque; o andar
+ * entre criaturas (com filtro e com outra ordem) e "Ver todas". */
+export const PARTS = ['carrossel', 'toque', 'andar', 'todas'];
+
+const SETTLED = `new Promise((ok) => { const t0 = performance.now(); const go = () => { if ((!document.querySelector('template.besta-adiada') && document.querySelector('.bf-count')?.textContent) || performance.now() - t0 > 20000) requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(() => ok(true), 50))); else setTimeout(go, 50); }; go(); })`;
+const AFTER = 'new Promise((ok) => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(() => ok(true), 20))))';
+
+const REL = `(u) => { if (!u) return u; try { u = new URL(u, location.href).pathname; } catch { return u; } return u.replace(/^\\/centelha(-rpg)?\\//, '/'); }`;
+
+/** Quem tem o foco: a tag, as classes, o id e, dentro de uma ficha, a ficha;
+ * dentro do carrossel ou do visor, qual. */
+const FOCUS = `(() => { const e = document.activeElement; if (!e || e === document.body) return 'body'; const card = e.closest('.besta'); return e.tagName.toLowerCase() + (e.id ? '#' + e.id : '') + (e.className && typeof e.className === 'string' ? '.' + e.className.trim().split(/\\s+/).join('.') : '') + (card ? '@' + card.id : '') + (e.closest('#galeria') ? '@galeria' : '') + (e.closest('#lightbox') ? '@lightbox' : ''); })()`;
+
+/** O estado do carrossel e do visor: o que está aberto, a imagem, a
+ * contagem, as miniaturas, "Ver todas" e a grade, os botões de andar (desligado,
+ * o nome da vizinha, `aria-label`, `title`), a moldura (a imagem inteira, no
+ * quadro 3:2), o `overflow` do corpo, o foco e a ficha aberta. */
+export const READ = `(() => {
+  const rel = ${REL};
+  const $ = (id) => document.getElementById(id);
+  const shown = (e) => !!e && !e.hidden && getComputedStyle(e).display !== 'none';
+  const g = $('galeria'); const lb = $('lightbox');
+  const open = shown(g); const lbOpen = shown(lb);
+  const nav = (p) => ['ant', 'prox'].map((k) => { const b = $(p + '-crt-' + k); return b ? [b.disabled, b.querySelector('.crt-nome')?.textContent ?? null, b.getAttribute('aria-label'), b.title] : null; });
+  const r = (e) => { const b = e.getBoundingClientRect(); return { x: b.x, y: b.y, w: b.width, h: b.height }; };
+  const inside = (p, q) => p.x >= q.x - 0.5 && p.y >= q.y - 0.5 && p.x + p.w <= q.x + q.w + 0.5 && p.y + p.h <= q.y + q.h + 0.5;
+  let frame = null;
+  if (open && !$('gal-corpo').hidden) {
+    const q = r($('gal-quadro')); const i = r($('gal-img'));
+    frame = { fit: getComputedStyle($('gal-img')).objectFit, ratio: q.h ? Math.abs(q.w / q.h - 1.5) < 0.02 : null, inFrame: inside(i, q), inWindow: inside(q, { x: 0, y: 0, w: innerWidth, h: innerHeight }) };
+  }
+  const name = open ? $('gal-nome').textContent : lbOpen ? $('lb-cap').textContent : null;
+  const art = name == null ? null : [...document.querySelectorAll('.besta .arte img[data-full]')].find((i) => i.dataset.nome === name);
+  return {
+    open, name,
+    src: open ? rel($('gal-img').getAttribute('src')) : null, alt: open ? $('gal-img').alt : null,
+    count: open ? $('gal-cont').textContent : null,
+    minis: open ? [...$('gal-minis').querySelectorAll('.gal-mini')].map((b) => [rel(b.querySelector('img')?.getAttribute('src')), b.classList.contains('atual'), b.getAttribute('aria-current'), b.getAttribute('aria-label')]) : null,
+    todas: open ? [$('gal-todas').hidden, $('gal-todas').textContent] : null,
+    grade: open && !$('gal-grade').hidden ? [...$('gal-grade').querySelectorAll('.gal-celula')].map((c) => [rel(c.querySelector('img')?.getAttribute('src')), c.getAttribute('aria-label')]) : null,
+    voltar: open ? $('gal-voltar').hidden : null, corpo: open ? $('gal-corpo').hidden : null,
+    frame, nav: open ? nav('gal') : lbOpen ? nav('lb') : null,
+    lb: lbOpen ? [rel($('lb-img').getAttribute('src')), $('lb-img').alt, $('lb-cap').textContent] : null,
+    overflow: document.body.style.overflow, focus: ${FOCUS},
+    card: art ? art.closest('.besta')?.id ?? null : null, hasGallery: art ? !!art.dataset.galeria : null, full: art ? rel(art.dataset.full) : null,
+  };
+})()`;
+
+const escape = (page) => press(page, 'Escape', 'Escape', 27);
+const arrow = (page, right, shift = false) => press(page, right ? 'ArrowRight' : 'ArrowLeft', right ? 'ArrowRight' : 'ArrowLeft', right ? 39 : 37, shift);
+
+/** O botão de andar do visor que está aberto. */
+const NAV_BUTTON = (next) => `#galeria:not([hidden]) #gal-crt-${next ? 'prox' : 'ant'}, #lightbox:not([hidden]) #lb-crt-${next ? 'prox' : 'ant'}`;
+
+/** Um clique no ponto (x, y) com o mouse do navegador. */
+async function clickPoint(page, x, y) {
+  for (const type of ['mousePressed', 'mouseReleased']) {
+    await page.send('Input.dispatchMouseEvent', { type, x, y, button: 'left', clickCount: 1 });
+  }
+  await page.eval(AFTER);
+}
+
+/** A primeira e a última ficha à vista que têm arte, na ordem da página. */
+const ENDS = `(() => { const v = [...document.querySelectorAll('.besta-list .besta')].filter((c) => c.style.display !== 'none' && c.querySelector('.arte img[data-full]')); return v.length ? [v[0].id, v[v.length - 1].id, v.length] : null; })()`;
+
+/** O `data-galeria` de 10 imagens para o aasimar (a parte `todas`). */
+const TEN = `(() => {
+  const img = document.querySelector('#aasimar .arte img[data-galeria]'); if (!img) return false;
+  const d = JSON.parse(img.dataset.galeria);
+  const it = d.itens;
+  d.itens = [...it, ...it, [it[0][0], it[0][1], '', null], [it[1][0], it[1][1], '', null]];
+  d.total = d.itens.length;
+  img.dataset.galeria = JSON.stringify(d);
+  return d.total;
+})()`;
+
+/** O roteiro, na página já aberta no bestiário (1280 x 900), só com as partes
+ * pedidas (`PARTS`; o nome de cada passo começa pelo da parte). */
+export async function runGallery(page, parts = PARTS) {
+  await page.eval(SETTLED);
+  const steps = [];
+  let t = Date.now();
+  const add = async (step, extra = {}) => {
+    steps.push({ step, state: { ...extra, ...(await page.eval(READ)) } });
+    if (process.env.P2_CLICK_LOG) { console.log(`passo "${step}": ${Date.now() - t} ms`); t = Date.now(); }
+  };
+  if (parts.includes('carrossel')) await runCarousel(page, add);
+  if (parts.includes('toque')) await runTouch(page, add);
+  if (parts.includes('andar')) await runWalk(page, add);
+  if (parts.includes('todas')) await runAll(page, add);
+  return steps;
+}
+
+export const stepsOf = (steps, parts) => steps.filter((s) => parts.includes(s.step.split(/[ :]/)[0]));
+
+// o carrossel de cada criatura da amostra: as setas da tela e do teclado, uma
+// miniatura e o Esc; no aasimar, também a lupa, o ✕, o fundo, a imagem que
+// abre o visor por cima, o Esc na ordem (visor, depois carrossel) e o Tab
+async function runCarousel(page, add) {
+  for (const id of GALLERY_IDS) {
+    const at = `carrossel ${id}`;
+    await add(`${at}: clique na arte`, { clicked: await clickAt(page, `#${id} .arte img`) });
+    await add(`${at}: próxima`, { clicked: await clickAt(page, '#gal-prox') });
+    await arrow(page, true);
+    await add(`${at}: seta →`);
+    await arrow(page, false);
+    await arrow(page, false);
+    await add(`${at}: seta ← duas vezes`);
+    await add(`${at}: anterior`, { clicked: await clickAt(page, '#gal-ant') });
+    await add(`${at}: miniatura 2`, { clicked: await clickAt(page, '#gal-minis .gal-mini:nth-child(2)') });
+    await escape(page);
+    await add(`${at}: Esc`);
+  }
+  const at = 'carrossel aasimar';
+  await add(`${at}: lupa`, { clicked: await clickAt(page, '#aasimar .arte-lupa') });
+  await add(`${at}: ✕`, { clicked: await clickAt(page, '#gal-fechar') });
+  await clickAt(page, '#aasimar .arte-lupa');
+  await clickPoint(page, 6, 450);
+  await add(`${at}: fundo`);
+  await clickAt(page, '#aasimar .arte-lupa');
+  await add(`${at}: clique na imagem`, { clicked: await clickAt(page, '#gal-img') });
+  await escape(page);
+  await add(`${at}: Esc com o visor por cima`);
+  await escape(page);
+  await add(`${at}: Esc`);
+  // o Tab: no site atual o carrossel não prende o foco
+  await clickAt(page, '#aasimar .arte-lupa');
+  const tabs = [];
+  for (let i = 0; i < 7; i++) {
+    await press(page, 'Tab', 'Tab', 9);
+    tabs.push(await page.eval(FOCUS));
+  }
+  // o oitavo sai do carrossel (para onde, depende do resto da página)
+  await press(page, 'Tab', 'Tab', 9);
+  const leaves = await page.eval("!document.activeElement?.closest('#galeria')");
+  await page.eval("(document.getElementById('gal-fechar')?.focus(), true)");
+  await add(`${at}: Tab 8 vezes`, { tabs, leaves });
+  await page.eval("(document.getElementById('gal-fechar')?.focus(), true)");
+  await escape(page);
+}
+
+// o arrasto do dedo no quadro: 41 px troca, 39 não; o clique logo depois do
+// arrasto não abre o visor, e um pouco depois abre
+async function runTouch(page, add) {
+  await page.send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 1 });
+  await clickAt(page, '#arqueiro .arte img');
+  const box = await page.eval("(() => { const b = document.getElementById('gal-quadro').getBoundingClientRect(); return { x: Math.round(b.x + b.width / 2), y: Math.round(b.y + b.height / 2) }; })()");
+  const swipe = async (dx) => {
+    await page.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: box.x, y: box.y }] });
+    await page.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: box.x + dx, y: box.y + 2 }] });
+    await page.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    await page.eval(AFTER);
+  };
+  await swipe(-41);
+  await add('toque: arrasto de 41 px para a esquerda');
+  await swipe(-39);
+  await add('toque: arrasto de 39 px para a esquerda');
+  await swipe(41);
+  await page.eval('(window.__p2swipe = performance.now(), true)');
+  await add('toque: arrasto de 41 px para a direita');
+  await clickPoint(page, box.x, box.y);
+  const late = await page.eval('performance.now() - window.__p2swipe');
+  await add('toque: clique logo depois do arrasto', { soon: late < 400 });
+  // o clique só conta passados 400 ms do arrasto (pela hora, não pelo estado)
+  await page.eval('new Promise((ok) => { const go = () => (performance.now() - window.__p2swipe > 450 ? ok(true) : setTimeout(go, 20)); go(); })');
+  await clickPoint(page, box.x, box.y);
+  await add('toque: clique 450 ms depois');
+  await escape(page);
+  await escape(page);
+  await page.send('Emulation.setTouchEmulationEnabled', { enabled: false });
+}
+
+// o andar entre criaturas: da primeira (anterior desligado), com os botões e
+// com Shift e as setas, até a última (próxima desligada); com a busca ligada;
+// e com a ordem por Ameaça
+async function runWalk(page, add) {
+  const walk = async (label) => {
+    const ends = await page.eval(ENDS);
+    if (!ends) { await add(`andar ${label}: nenhuma ficha`); return; }
+    const [first, last, n] = ends;
+    await add(`andar ${label}: a primeira`, { clicked: await clickAt(page, `#${first} .arte img`), visible: n });
+    await add(`andar ${label}: próxima (botão)`, { clicked: await clickAt(page, NAV_BUTTON(true)) });
+    await arrow(page, true, true);
+    await add(`andar ${label}: Shift →`);
+    await arrow(page, true, true);
+    await add(`andar ${label}: Shift → de novo`);
+    await add(`andar ${label}: anterior (botão)`, { clicked: await clickAt(page, NAV_BUTTON(false)) });
+    await arrow(page, false, true);
+    await add(`andar ${label}: Shift ←`);
+    await escape(page);
+    await add(`andar ${label}: Esc`);
+    await add(`andar ${label}: a última`, { clicked: await clickAt(page, `#${last} .arte img`) });
+    await arrow(page, true, true);
+    await add(`andar ${label}: Shift → na última`);
+    await escape(page);
+  };
+  await walk('na ordem');
+  // a busca: "zumbi"
+  await page.eval("(() => { const q = document.querySelector('[data-bf=\"q\"]'); q.value = 'zumbi'; q.dispatchEvent(new Event('input', { bubbles: true })); return true; })()");
+  await page.eval(AFTER);
+  await walk('com a busca');
+  await page.eval("(() => { const q = document.querySelector('[data-bf=\"q\"]'); q.value = ''; q.dispatchEvent(new Event('input', { bubbles: true })); return true; })()");
+  await page.eval(AFTER);
+  // a ordem por Ameaça
+  await page.eval("(() => { const k = document.getElementById('ord-key'); k.value = 'ameaca'; k.dispatchEvent(new Event('change', { bubbles: true })); return true; })()");
+  await page.eval(AFTER);
+  await walk('por Ameaça');
+  await page.eval("(() => { const k = document.getElementById('ord-key'); k.value = 'nome'; k.dispatchEvent(new Event('change', { bubbles: true })); return true; })()");
+  await page.eval(AFTER);
+}
+
+// "Ver todas": o aasimar com 10 imagens
+async function runAll(page, add) {
+  const total = await page.eval(TEN);
+  await add('todas: abrir', { clicked: await clickAt(page, '#aasimar .arte img'), total });
+  await arrow(page, false);
+  await add('todas: seta ← volta à oitava');
+  await add('todas: ver todas', { clicked: await clickAt(page, '#gal-todas') });
+  await arrow(page, true);
+  await add('todas: seta → na grade');
+  await add('todas: célula 10', { clicked: await clickAt(page, '#gal-grade .gal-celula:nth-child(10)') });
+  await escape(page);
+  await add('todas: Esc com o visor por cima');
+  await add('todas: voltar ao carrossel', { clicked: await clickAt(page, '#gal-voltar') });
+  await escape(page);
+  await add('todas: Esc');
+}
+
+/** As diferenças entre a referência e a página, por passo. O conteúdo do
+ * repositório não traz as imagens da galeria de quase nenhuma criatura (R43),
+ * e isso muda três coisas, que a comparação deixa passar e conta
+ * (`contentSkips`):
+ * - a ficha aberta tem carrossel num site e no outro não: fica a comparação
+ *   do nome, dos botões de andar, do `overflow` e da ficha; e, no passo
+ *   seguinte que fecha tudo, o foco (a lupa só existe onde há carrossel);
+ * - no visor, a imagem é outra (a `imagens[0]` da criatura no lugar da do
+ *   índice): o visor tem de mostrar o `data-full` do próprio card, e a
+ *   legenda (o nome) se compara;
+ * - quantas fichas à vista têm arte (`visible`): aqui são menos, porque as
+ *   criaturas que só têm imagem na galeria ficam sem arte. */
+export function diffGallery(want, got) {
+  const out = [];
+  let contentSkips = 0;
+  let lastOther = false;
+  if (want.length !== got.length) out.push(`${got.length} passos em vez de ${want.length}`);
+  for (let i = 0; i < Math.min(want.length, got.length); i++) {
+    const w = want[i].state;
+    const g = got[i].state;
+    const at = `passo "${want[i].step}"`;
+    if (want[i].step !== got[i].step) { out.push(`passo ${i}: "${got[i].step}" em vez de "${want[i].step}"`); break; }
+    const other = w.hasGallery !== g.hasGallery;
+    const closedAfterOther = w.card == null && g.card == null && lastOther;
+    if (w.card != null || g.card != null) lastOther = other;
+    let keys = other ? ['name', 'nav', 'overflow', 'card', 'clicked'] : Object.keys(w).filter((k) => k !== 'visible' && k !== 'full');
+    if (closedAfterOther) keys = keys.filter((k) => k !== 'focus');
+    const otherArt = !other && w.lb && g.lb && w.lb[0] !== g.lb[0];
+    if (otherArt) {
+      keys = keys.filter((k) => k !== 'lb');
+      if (g.lb[0] !== g.full) out.push(`${at}: o visor mostra ${JSON.stringify(g.lb[0])}, e o data-full do card é ${JSON.stringify(g.full)}`);
+      if (w.lb[2] !== g.lb[2]) out.push(`${at}: a legenda do visor ${JSON.stringify(g.lb[2])} em vez de ${JSON.stringify(w.lb[2])}`);
+    }
+    if (other || closedAfterOther || otherArt || w.visible !== g.visible) contentSkips++;
+    for (const k of keys) {
+      if (JSON.stringify(w[k]) !== JSON.stringify(g[k])) out.push(`${at}: ${k} ${JSON.stringify(g[k])} em vez de ${JSON.stringify(w[k])}`);
+    }
+  }
+  return { diffs: out, contentSkips };
+}
+
+if (process.argv[1] && resolve(process.argv[1]) === resolve(new URL(import.meta.url).pathname.replace(/^\/(\w:)/, '$1'))) {
+  const [dist, file = 'tools/site/bestiary-gallery.json'] = process.argv.slice(2);
+  if (!dist) throw new Error('uso: node tools/site/bestiary-gallery.mjs <dist> [arquivo]');
+  const base = process.env.BASE || detectBase(resolve(dist));
+  const server = await serve(resolve(dist), base);
+  const browser = await launch();
+  const steps = [];
+  // cada parte numa aba nova, como na P2
+  for (const part of PARTS) {
+    const page = await browser.newPage({ newWindow: true });
+    await page.send('Page.enable');
+    await page.send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 900, deviceScaleFactor: 1, mobile: false });
+    await page.goto(`${server.origin}${base}bestiario/`);
+    steps.push(...(await runGallery(page, [part])));
+    await page.close();
+  }
+  await browser.close();
+  await server.close();
+  writeFileSync(file, JSON.stringify({
+    note: 'O roteiro do carrossel das imagens e do andar entre criaturas do bestiário no site atual: o estado da página depois de cada passo. Gerado por tools/site/bestiary-gallery.mjs a partir do dist do site atual.',
+    steps,
+  }, null, 0) + '\n');
+  console.log(`${steps.length} passos`);
+}

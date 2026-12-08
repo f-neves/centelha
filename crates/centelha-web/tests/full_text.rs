@@ -286,8 +286,12 @@ fn bestiary_art_has_its_size_and_is_never_cut() {
     for piece in html.split("<img ").skip(1) {
         let tag = format!(" {}", &piece[..piece.find('>').unwrap()]);
         let tag = tag.as_str();
-        // o visor e o cartão flutuante (fatia 7) começam sem imagem
-        if tag.contains(" id=\"lb-img\"") || tag.contains(" id=\"ib-art\"") {
+        // o visor e o cartão flutuante (fatia 7) e o carrossel (fatia 8)
+        // começam sem imagem
+        if [" id=\"lb-img\"", " id=\"ib-art\"", " id=\"gal-img\""]
+            .iter()
+            .any(|id| tag.contains(id))
+        {
             continue;
         }
         let src = attr(tag, "src").unwrap();
