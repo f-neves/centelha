@@ -871,3 +871,29 @@ Nomes de classe e atributo do site atual que ficam por paridade: `eq-img`, `eq-f
 | parâmetros da Recompensa, faixa de renda | `RewardParams`, `IncomeBand` | lista dos marcadores | `marker_list`, `MarkerList` |
 | blocos enxutos dos marcadores | `MarkerBlocks`, `marker_blocks` | texto das páginas por blocos (P2) | `pagina-texto.mjs`, `comparePage` |
 | contadores escritos na geração (exceção) | `COUNTERS` | texto de um bloco sem os marcadores, e a comparação | `plain`, `sameText` |
+
+## Carrossel e andar entre criaturas (acréscimo de 07/12, tarefa 056 do Frontend)
+
+| Português | Inglês | Português | Inglês |
+|---|---|---|---|
+| carrossel das imagens da criatura | `gallery` | dados do carrossel no card | `gallery_json`, `data-galeria` |
+| máximo de imagens no carrossel | `MAX_CAROUSEL` | criatura vizinha | `neighbor` |
+| criaturas à vista, na ordem do filtro | `visible` | andar entre criaturas | `navigate`, `update_nav` |
+| montar as fichas adiadas | `mount_all` | entradas da P2 sozinhas numa parte | `HYDRATION_ALONE_PARTS` |
+| entrada do toque no carrossel (P2) | `[toque]` | | |
+
+## Erros do editor do bestiário (acréscimo de 07/12, tarefa 077 do Backend)
+
+| Português | Inglês | Português | Inglês |
+|---|---|---|---|
+| erro do editor | `EditorError` | erro do card | `CardError` |
+| fonte sem a forma de criatura | `Invalid` | ataque que a fonte não tem | `UnknownAttack` |
+| Técnica ou Arte fora do catálogo | `MissingReference` | deslocamento ausente | `NoMovement` |
+
+## Foco sem rolagem e o texto das páginas no CI (acréscimo de 07/12, tarefas 057 do Frontend e 066 da Infraestrutura)
+
+| Português | Inglês | Português | Inglês |
+|---|---|---|---|
+| foco firme, sem rolagem suave | `focus_steady` | conferência do foco do Arsenal (P2) | `checkSheetArsenalFocus`, `ArsenalFocus` |
+| páginas que têm de existir | `REQUIRED` | páginas pendentes | `PENDING` |
+| blocos lado a lado na falha | `sideBySide` | comparação do `dist` com a referência | `pagina-texto-dist.mjs` |
