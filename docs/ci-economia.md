@@ -43,7 +43,8 @@ roda pelo menos uma vez, no PR ou no `main`.
   roda só o Site (a montagem dos dois `dist/`) e o job Repetir. O Verificar, a
   prova 2, as capturas e as conferências do Site ficam de fora, e o Plano
   também, para a chave ligada não trocar a repetição pelo "Site e provas". De 15
-  jobs e 35 minutos somados para 4 jobs (07/12/2026).
+  jobs e 35 minutos somados para 4 jobs (6 a 11 minutos, conforme as abas;
+  07/12/2026).
 - **A caixa `abas`** do Repetir, vazia, vale 1 aba quando a fila é uma entrada
   só (por mais repetida que seja), como a entrada roda na prova 2, e 4 com mais
   de uma. Quem conta é o `tools/site/hydration.mjs`: `ficha/` sem
