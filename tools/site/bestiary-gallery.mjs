@@ -190,8 +190,9 @@ async function runTouch(page, add) {
   // executor lento o clique pode chegar depois dos 400 ms mesmo colado ao
   // arrasto: aí o gesto se repete, e sem conseguir o passo reprova dizendo
   // que não provou.
-  await page.eval("(window.__p2toque || (window.__p2toque = {}, addEventListener('touchend', () => { window.__p2toque.end = performance.now(); }, true), addEventListener('click', () => { window.__p2toque.click = performance.now(); }, true)), true)");
-  const gap = () => page.eval('Math.round(window.__p2toque.click - window.__p2toque.end)');
+  await page.eval("(() => { const t = window.__p2toque = { end: NaN, click: NaN }; const o = { capture: true, passive: true }; t.onEnd = () => { t.end = performance.now(); }; t.onClick = () => { t.click = performance.now(); }; addEventListener('touchend', t.onEnd, o); addEventListener('click', t.onClick, o); return true; })()");
+  // NaN (o clique ou o fim do arrasto não chegou) vira -1, que não prova nada
+  const gap = () => page.eval('(() => { const g = Math.round(window.__p2toque.click - window.__p2toque.end); return Number.isFinite(g) ? g : -1; })()');
   const LB_OPEN = "!!document.getElementById('lightbox')?.open || !!document.querySelector('div#lightbox:not([hidden])')";
   const SOON = 380;
   const TRIES = 5;
@@ -203,11 +204,18 @@ async function runTouch(page, add) {
   // direita com o clique colado no fim do arrasto, sem ler nada da página no
   // meio (ler o estado entre os dois levava segundos no Repetir com abas em
   // paralelo). Termina na mesma imagem do passo de cima.
+  // O fim do arrasto e o clique vão em fila pelo CDP, sem esperar a resposta
+  // de um para mandar o outro (o navegador os trata na ordem): só um await,
+  // no fim.
   const fast = async (x, y) => {
+    await page.eval("(window.__p2toque.end = NaN, window.__p2toque.click = NaN, true)");
     await page.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] });
     await page.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: x + 41, y: y + 2 }] });
-    await page.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
-    for (const type of ['mousePressed', 'mouseReleased']) await page.send('Input.dispatchMouseEvent', { type, x, y, button: 'left', clickCount: 1 });
+    await Promise.all([
+      page.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] }),
+      page.send('Input.dispatchMouseEvent', { type: 'mousePressed', x, y, button: 'left', clickCount: 1 }),
+      page.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x, y, button: 'left', clickCount: 1 }),
+    ]);
     await page.eval(AFTER);
   };
   for (let i = 0; i < TRIES && soon === null; i++) {
@@ -222,7 +230,7 @@ async function runTouch(page, add) {
     // de 380 ms que abre o visor é defeito da ilha, e o passo reprova pela
     // comparação (o visor aberto em vez de fechado)
     console.log(`   carrossel, toque: tentativa ${i + 1}, clique ${g} ms depois do fim do arrasto, visor ${opened ? 'aberto' : 'fechado'}`);
-    if (g < SOON) soon = true;
+    if (g >= 0 && g < SOON) soon = true;
   }
   await add('toque: clique logo depois do arrasto', { soon: soon ?? `não provou: o clique chegou ${gaps.join(', ')} ms depois do arrasto, em ${TRIES} tentativas (o limite é ${SOON})` });
   // o clique só conta passados 400 ms do arrasto (pela hora, não pelo estado),
@@ -231,6 +239,7 @@ async function runTouch(page, add) {
   await clickPoint(page, box.x, box.y);
   console.log(`   carrossel, toque: o clique de depois, ${await gap()} ms depois do fim do arrasto`);
   await add('toque: clique 450 ms depois');
+  await page.eval("(() => { const t = window.__p2toque; const o = { capture: true }; removeEventListener('touchend', t.onEnd, o); removeEventListener('click', t.onClick, o); delete window.__p2toque; return true; })()");
   await escape(page);
   await escape(page);
   await page.send('Emulation.setTouchEmulationEnabled', { enabled: false });

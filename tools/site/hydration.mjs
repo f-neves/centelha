@@ -209,13 +209,14 @@ const cpuRate = Math.max(1, Number(process.env.P2_CPU ?? '1') || 1);
 // `PAGE_REPEAT=n` faz o mesmo com as outras páginas (com `PAGES`, para medir uma
 // oscilação numa página só).
 const pageRepeat = Math.max(1, Number.parseInt(process.env.PAGE_REPEAT ?? '1', 10) || 1);
-// O bestiário tem mais cinco entradas (`viewer`, tarefas 054, 055 e 056), cada
+// O bestiário tem mais seis entradas (`viewer`, tarefas 054, 055 e 056), cada
 // uma com aba e limite próprios: o visor com o voltar ao topo, o cartão
 // flutuante em duas metades das criaturas (`CARD_PARTS` em
-// bestiary-viewer.mjs), o carrossel com o toque, e o andar entre criaturas com
-// "Ver todas" (bestiary-gallery.mjs). Numa entrada só com a página, o CI em
+// bestiary-viewer.mjs), o carrossel, o toque no carrossel (separado no PR 260:
+// junto, a entrada passava de 60 s em depuração), e o andar entre criaturas
+// com "Ver todas" (bestiary-gallery.mjs). Numa entrada só com a página, o CI em
 // depuração levava 108 s.
-const entries = allPages.flatMap((rel) => (isSheet(rel) ? sheetOnly.flatMap((part) => Array.from({ length: sheetRepeat }, () => ({ rel, part }))) : Array.from({ length: pageRepeat }, () => (rel === 'bestiario/' ? [{ rel, part: null }, { rel, part: null, viewer: 'visor' }, { rel, part: null, viewer: 'cartão' }, { rel, part: null, viewer: 'cartão 2' }, { rel, part: null, viewer: 'carrossel' }, { rel, part: null, viewer: 'andar' }].filter((e) => !onlyEntry.has(rel) || onlyEntry.get(rel).includes(e.viewer ?? 'página')) : [{ rel, part: null }])).flat()));
+const entries = allPages.flatMap((rel) => (isSheet(rel) ? sheetOnly.flatMap((part) => Array.from({ length: sheetRepeat }, () => ({ rel, part }))) : Array.from({ length: pageRepeat }, () => (rel === 'bestiario/' ? [{ rel, part: null }, { rel, part: null, viewer: 'visor' }, { rel, part: null, viewer: 'cartão' }, { rel, part: null, viewer: 'cartão 2' }, { rel, part: null, viewer: 'carrossel' }, { rel, part: null, viewer: 'toque' }, { rel, part: null, viewer: 'andar' }].filter((e) => !onlyEntry.has(rel) || onlyEntry.get(rel).includes(e.viewer ?? 'página')) : [{ rel, part: null }])).flat()));
 // `HYDRATION_ALONE` (caminhos separados por vírgula) põe essas páginas sozinhas
 // na última parte, e as outras se dividem entre as demais: o CI dá ao
 // bestiário uma parte própria (tarefa 053: o roteiro dos filtros o levou a uns
@@ -601,7 +602,7 @@ async function checkSheetPart(contextId, rel, ctx, part) {
 async function checkBestiaryViewerPart(contextId, rel, ctx, part) {
   const { page, hydrateMs } = await openWithIslands(contextId, ctx, `${server.origin}${base}${rel}`);
   const t = Date.now();
-  const gallery = part === 'carrossel' || part === 'andar';
+  const gallery = part === 'carrossel' || part === 'toque' || part === 'andar';
   ctx.problems.push(...(await (gallery ? checkBestiaryGallery(page, part) : checkBestiaryViewer(page, part))));
   ctx.times.push(`bestiário Viewer ${((Date.now() - t) / 1000).toFixed(1)}`);
   return `ilhas em ${hydrateMs} ms`;
@@ -3304,9 +3305,11 @@ async function checkBestiaryGallery(page, part) {
   const say = (m) => problems.push(`bestiário, ${m}`);
   await page.waitFor("!document.querySelector('template.besta-adiada') && document.documentElement.hasAttribute('data-bestiario-montado')", 20000).catch(() => {});
   const ref = JSON.parse(readFileSync(new URL('./bestiary-gallery.json', import.meta.url), 'utf8'));
-  const parts = part === 'carrossel' ? ['carrossel', 'toque'] : ['andar', 'todas'];
+  const parts = { carrossel: ['carrossel'], toque: ['toque'], andar: ['andar', 'todas'] }[part];
   const got = await bestiaryRunGallery(page, parts);
   for (const d of bestiaryDiffGallery(bestiaryGalleryStepsOf(ref.steps, parts), got).diffs.slice(0, 20)) say(`o ${parts.join(' e o ')}: ${d}`);
+  // o toque é só o roteiro (a entrada passou de 60 s junto com o carrossel)
+  if (part === 'toque') return problems;
   const shown = "(() => { const g = document.getElementById('galeria'); return !!g && !g.hidden; })()";
   // A imagem inteira: `object-fit: contain`, a caixa da imagem dentro do
   // quadro (ou da célula), e o quadro na largura da janela.
