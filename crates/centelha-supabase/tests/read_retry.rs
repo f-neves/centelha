@@ -265,3 +265,79 @@ fn the_public_read_repeats_the_same_way() {
         .collect();
     assert_eq!(counts, [None, Some("1".into()), Some("2".into())]);
 }
+
+/// O `ReqwestTransport` de verdade, com a espera anotada em vez de feita.
+struct RealNoWait {
+    inner: centelha_supabase::ReqwestTransport,
+    sleeps: RefCell<Vec<f64>>,
+}
+
+impl Transport for RealNoWait {
+    async fn send(&self, request: Request) -> Result<Response, Error> {
+        self.inner.send(request).await
+    }
+
+    async fn sleep(&self, ms: f64) {
+        self.sleeps.borrow_mut().push(ms);
+    }
+}
+
+/// Falha ao ler o corpo da resposta também repete (o `postgrest-js` não repete: lá a falha acontece
+/// fora do laço, no `processResponse`; aqui ela é falha de rede do mesmo jeito e a leitura não muda
+/// nada no banco). Um servidor de verdade: a primeira conexão promete 100 bytes, manda 1 e fecha, a
+/// segunda responde inteira.
+#[tokio::test]
+async fn a_failure_reading_the_body_repeats_like_a_network_failure() {
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    use tokio::net::TcpListener;
+
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let port = listener.local_addr().unwrap().port();
+    let server = tokio::spawn(async move {
+        let mut connections = 0u32;
+        loop {
+            let (mut socket, _) = listener.accept().await.unwrap();
+            connections += 1;
+            let mut buf = [0u8; 4096];
+            let mut seen = Vec::new();
+            while !seen.windows(4).any(|w| w == b"\r\n\r\n") {
+                let n = socket.read(&mut buf).await.unwrap();
+                if n == 0 {
+                    break;
+                }
+                seen.extend_from_slice(&buf[..n]);
+            }
+            if connections == 1 {
+                // cabeçalho inteiro, corpo cortado: o `text()` do transporte falha
+                let head = "HTTP/1.1 200 OK\r\ncontent-type: application/json\r\ncontent-length: 100\r\n\r\n[";
+                socket.write_all(head.as_bytes()).await.unwrap();
+                socket.shutdown().await.unwrap();
+            } else {
+                let head = "HTTP/1.1 200 OK\r\ncontent-type: application/json\r\ncontent-length: 2\r\nconnection: close\r\n\r\n[]";
+                socket.write_all(head.as_bytes()).await.unwrap();
+                socket.shutdown().await.unwrap();
+                return connections;
+            }
+        }
+    });
+
+    let transport = RealNoWait {
+        inner: centelha_supabase::ReqwestTransport::new(),
+        sleeps: RefCell::new(Vec::new()),
+    };
+    let client = Client::new(
+        Config::new(format!("http://127.0.0.1:{port}"), "anon"),
+        transport,
+    );
+    let rows = client
+        .select_public(&Select::<centelha_supabase::Migration>::new())
+        .await
+        .unwrap();
+    assert!(rows.is_empty());
+    assert_eq!(
+        server.await.unwrap(),
+        2,
+        "duas conexões: a que falhou no corpo e a que deu certo"
+    );
+    assert_eq!(*client.transport().sleeps.borrow(), [1000.0]);
+}

@@ -80,12 +80,19 @@ impl Transport for FetchTransport {
     }
 
     async fn sleep(&self, ms: f64) {
-        // `setTimeout(resolve, ms)` do navegador (`window` ou o escopo do trabalhador)
+        // `setTimeout(resolve, ms)` do navegador (`window` ou o escopo do trabalhador). Sem o
+        // `setTimeout`, ou se a chamada falhar, a promessa resolve na hora (a tentativa segue sem
+        // espera): uma leitura nunca fica pendurada por causa do relógio.
         let promise = js_sys::Promise::new(&mut |resolve, _reject| {
-            if let Ok(set_timeout) = js_sys::Reflect::get(&js_sys::global(), &"setTimeout".into()) {
-                if let Ok(f) = set_timeout.dyn_into::<js_sys::Function>() {
-                    let _ = f.call2(&wasm_bindgen::JsValue::NULL, &resolve, &ms.into());
-                }
+            let scheduled = js_sys::Reflect::get(&js_sys::global(), &"setTimeout".into())
+                .ok()
+                .and_then(|f| f.dyn_into::<js_sys::Function>().ok())
+                .is_some_and(|f| {
+                    f.call2(&wasm_bindgen::JsValue::NULL, &resolve, &ms.into())
+                        .is_ok()
+                });
+            if !scheduled {
+                let _ = resolve.call0(&wasm_bindgen::JsValue::NULL);
             }
         });
         let _ = wasm_bindgen_futures::JsFuture::from(promise).await;

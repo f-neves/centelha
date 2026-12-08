@@ -46,8 +46,7 @@ impl<T: Transport> Client<T> {
                     .push(("X-Retry-Count".into(), attempt.to_string()));
             }
             let wait = match self.transport.send(req).await {
-                Err(e) if repeatable && attempt < retry::MAX_RETRIES => {
-                    let _ = e;
+                Err(_) if repeatable && attempt < retry::MAX_RETRIES => {
                     retry::retry_delay_ms(attempt)
                 }
                 Ok(r)
