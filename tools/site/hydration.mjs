@@ -4078,6 +4078,10 @@ async function arsenalFocusRun(page, label, where) {
   }
   await click(page, '[data-ars-add]');
   if ((await until(page, "!!document.querySelector('dialog.eq-catalogo[open]')")) === null) return [say('o catálogo não abriu')];
+  // o catálogo abre sem rolar a página (\`open_no_scroll\`), devolvendo a
+  // rolagem por até três quadros: a prova só rola depois deles, senão a
+  // devolução a desfaz
+  await page.eval('new Promise((ok) => { let n = 0; const f = () => (++n > 5 ? ok(true) : requestAnimationFrame(f)); requestAnimationFrame(f); })');
   const ready = await page.eval(`(() => {
     const list = document.getElementById('eq-arsenal');
     const add = document.getElementById('eq-arsenal-add');
@@ -4089,8 +4093,14 @@ async function arsenalFocusRun(page, label, where) {
       list.before(gap);
       scrollTo({ top: 0, behavior: 'instant' });
     } else {
-      add.after(gap);
-      scrollTo({ top: scrollY + gap.getBoundingClientRect().top + Math.round(innerHeight / 2), behavior: 'instant' });
+      // depois do que vier por último, a lista ou o botão (a ordem muda no
+      // celular): a peça nova nasce acima do espaço
+      (list.compareDocumentPosition(add) & Node.DOCUMENT_POSITION_FOLLOWING ? add : list).after(gap);
+      // a peça nova empurra o espaço para baixo (no celular, sem a âncora
+      // da rolagem, mais de 1000 px com o painel aberto): a janela fica bem
+      // no fundo dele
+      gap.style.height = (4 * innerHeight) + 'px';
+      scrollTo({ top: scrollY + gap.getBoundingClientRect().top + 2 * innerHeight, behavior: 'instant' });
     }
     const w = window.__p2foco = { scrolls: 0 };
     addEventListener('scroll', () => { w.scrolls++; }, { passive: true });
@@ -4100,7 +4110,8 @@ async function arsenalFocusRun(page, label, where) {
         removeEventListener('focusin', on, true);
         const r0 = e.target.getBoundingClientRect();
         const born = ${JSON.stringify(where)} === 'abaixo' ? r0.top > innerHeight : r0.bottom < 0;
-        const at0 = [Math.round(r0.top), Math.round(innerHeight), Math.round(scrollY)];
+        const g0 = document.getElementById('p2-foco-espaco')?.getBoundingClientRect();
+        const at0 = [Math.round(r0.top), Math.round(innerHeight), Math.round(scrollY), g0 ? Math.round(g0.top) : null];
         requestAnimationFrame(() => {
           const i = document.activeElement;
           const r = i.getBoundingClientRect();
