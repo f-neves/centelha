@@ -492,6 +492,11 @@ tbody tr:nth-child(even) { background: color-mix(in srgb, var(--accent) 5%, tran
      rolar. A ficha é uma tela de instrumento, não prosa longa.
    Os 27 verbetes têm altura própria, medida do mesmo jeito: 8,4 em a
    1280 px e 14,7 em a 375 px. */
+/* Os blocos do bestiário acima da lista (o "Como ler as fichas", os filtros)
+   e a própria lista ficam de fora (tarefa 065): numa aba de fundo a página não
+   desenha nenhum quadro, esses blocos ficavam na altura estimada, e o permalink
+   aberto ali parava 160 px antes do card quando a aba aparecia. As fichas têm
+   a contenção delas (`.besta`). */
 .chapter-body > :not(h2, h3, h4, .cinzel), article.wide > :not(section, h1, .lead, .lead + *, ul, ol, h2, h3, h4, .cinzel, .home-head, .arv-wrap, .ef-abas, .fdeck, .sheet-frame, .fx-bar, .eq-lb, .guia-link, .filtros, .besta-list), article.wide > section > :not(ul, ol, h2, h3, h4, .cinzel, .arv-wrap, .ef-abas) { content-visibility: auto; contain-intrinsic-size: auto 7em; }
 @media (max-width: 900px) { .chapter-body > :not(h2, h3, h4, .cinzel), article.wide > :not(section, h1, .lead, .lead + *, ul, ol, h2, h3, h4, .cinzel, .home-head, .arv-wrap, .ef-abas, .fdeck, .sheet-frame, .fx-bar, .eq-lb, .guia-link, .filtros, .besta-list), article.wide > section > :not(ul, ol, h2, h3, h4, .cinzel, .arv-wrap, .ef-abas) { contain-intrinsic-size: auto 13em; } }
 /* A contenção também separa a margem de baixo do último item da margem da
