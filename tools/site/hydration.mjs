@@ -95,6 +95,22 @@ const P2_WATCH_START = `(() => { window.__p2watchOff?.(); const d = ${P2_DESC}; 
 const P2_WATCH_READ = `(() => { const w = window.__p2watch; window.__p2watchOff?.(); if (!w) return null;
   return { aperto: w.aperto ?? null, inicio: w.inicio, fim: [Math.round(scrollY), document.documentElement.scrollHeight], rolagens: w.rolagens, alturas: w.alturas, desloc: w.desloc, chamadas: (window.__p2calls || []).filter((c) => c[0] >= w.t0).map((c) => [c[0] - w.t0, c[1], c[2], c[3]]) }; })()`;
 
+// O autoteste da divisão em partes (`splitQueue`, tarefa 069) roda no começo
+// de toda prova, sem navegador; com `--autoteste`, mostra cada caso e sai.
+{
+  const lines = splitSelfTest();
+  const bad = lines.filter((l) => l.startsWith('FALHA'));
+  if (process.argv[2] === '--autoteste') {
+    for (const l of lines) console.log(l);
+    console.log(bad.length ? `${bad.length} casos da divisão falharam` : `os ${lines.length} casos da divisão passaram`);
+    process.exit(bad.length ? 1 : 0);
+  }
+  if (bad.length) {
+    for (const l of bad) console.error(`autoteste da divisão: ${l}`);
+    process.exit(2);
+  }
+}
+
 const dist = resolve(process.argv[2] ?? 'dist');
 const base = detectBase(dist);
 // `PAGES` (caminhos separados por vírgula) limita a prova a essas páginas. No
@@ -228,25 +244,25 @@ const entries = allPages.flatMap((rel) => (isSheet(rel) ? sheetOnly.flatMap((par
 // entrada por parte em rodízio: o bestiário tem três entradas (a página, o
 // visor e o cartão, tarefa 054), e juntas numa máquina de 2 núcleos, em
 // depuração, passavam de 70 s cada.
-const alone = (process.env.HYDRATION_ALONE ?? '').split(',').filter(Boolean);
+// Os nomes são aparados (tarefa 069): "bestiario/, bestiario/editor/" vale o
+// mesmo que sem o espaço. A divisão e as conferências dela ficam em
+// `splitQueue`, no fim do arquivo, com o autoteste.
+const alone = parseAlone(process.env.HYDRATION_ALONE);
 const aloneParts = Math.max(1, Number.parseInt(process.env.HYDRATION_ALONE_PARTS ?? '1', 10) || 1);
 if (alone.length && shard[1] > 1 && aloneParts >= shard[1]) {
   console.error(`HYDRATION_ALONE_PARTS=${aloneParts} não deixa parte para as outras páginas (HYDRATION_SHARD=${shard.join('/')})`);
   process.exit(2);
 }
-const sharded = alone.length && shard[1] > 1
-  ? (shard[0] > shard[1] - aloneParts
-    ? entries.filter((e) => alone.includes(e.rel)).filter((_, i) => i % aloneParts === shard[0] - (shard[1] - aloneParts) - 1)
-    : entries.filter((e) => !alone.includes(e.rel)).filter((_, i) => i % (shard[1] - aloneParts) === shard[0] - 1))
-  : entries.filter((_, i) => i % shard[1] === shard[0] - 1);
 // Sem partes (o modo economia roda a prova inteira num job só) e com
 // `HYDRATION_ALONE`, as entradas dessas páginas ficam para o fim e rodam uma
 // de cada vez, em 1 aba, como cada uma roda na sua parte da Prova 2; as
 // outras vêm antes, nas abas de sempre (tarefa 068: as entradas do bestiário
 // juntas em 4 abas encostavam nos 120 s). A lista é a mesma da Prova 2.
-const solo = alone.length && shard[1] === 1 ? sharded.filter((e) => alone.includes(e.rel)) : [];
-const shared = solo.length ? sharded.filter((e) => !alone.includes(e.rel)) : sharded;
-const pages = [...shared, ...solo];
+const { pages, shared, solo, errors: splitErrors } = splitQueue({ entries, alone, aloneParts, shard, filtered: pageItems !== null, known: listPages(dist) });
+if (splitErrors.length) {
+  for (const m of splitErrors) console.error(`FALHA na divisão da prova: ${m}`);
+  process.exit(2);
+}
 const THEMES = ['classico', 'escuro', 'legivel'];
 // O tema de partida de cada página: pelo lugar dela na lista completa da
 // prova (todas as páginas de `dist`, a ficha contada por parte), rodando os
@@ -4473,4 +4489,102 @@ async function arsenalFocusRun(page, label, where) {
   if (!r.born) problems.push(say(`o nome nasceu à vista, e a prova não prova nada (${JSON.stringify(r)})`));
   if (!r.focused || !r.inView || r.cover || r.later || r.moved) problems.push(say(`no primeiro quadro, foco ${r.focused}, inteiro na janela ${r.inView} (topo em ${r.top} px), coberto por "${r.cover}"; depois dele, ${r.later} eventos de rolagem e a página andou ${r.moved} px (deve ficar parada e à vista)`));
   return problems;
+}
+
+/**
+ * `HYDRATION_ALONE` em lista: separada por vírgula, com os nomes aparados e
+ * sem os vazios (tarefa 069).
+ */
+function parseAlone(value) {
+  return (value ?? '').split(',').map((s) => s.trim()).filter(Boolean);
+}
+
+/**
+ * A fila desta parte da prova. `entries` são todas as entradas (já com
+ * `PAGES`, a ficha em partes e o bestiário em entradas); `alone`, as páginas
+ * de `HYDRATION_ALONE`; `known`, todas as páginas de `dist`. Com
+ * `HYDRATION_SHARD=i/n` e `alone`, as páginas de `alone` ficam com as
+ * `aloneParts` últimas partes, uma entrada por parte em rodízio, e as outras
+ * se dividem entre as demais; sem `alone`, as entradas de posição i, i+n...
+ * Sem partes (n = 1), as entradas de `alone` vão para o fim (`solo`).
+ *
+ * Duas conferências (tarefa 069), para a prova não passar verde sem provar
+ * nada: um nome de `alone` que não é página de `dist` (a entrada voltaria
+ * calada para a parte comum), e uma parte sem nenhuma página quando a lista
+ * não foi filtrada por `PAGES` (com `PAGES`, como no Repetir, parte vazia
+ * continua valendo).
+ */
+function splitQueue({ entries, alone, aloneParts, shard, filtered, known }) {
+  const errors = [];
+  for (const name of alone) {
+    if (known.includes(name)) continue;
+    const core = name.replace(/^\/+|\/+$/g, '').toLowerCase();
+    const head = core.split('/')[0];
+    const near = known.filter((p) => {
+      const q = p.replace(/\/+$/, '').toLowerCase();
+      return q !== '' && (q.includes(core) || core.includes(q) || q.split('/')[0] === head);
+    }).slice(0, 6);
+    errors.push(`HYDRATION_ALONE tem "${name}", que não é página do dist (${near.length ? `parecidas: ${near.join(', ')}` : 'nenhuma parecida'})`);
+  }
+  const isAlone = (e) => alone.includes(e.rel);
+  const inAloneParts = alone.length && shard[1] > 1 && shard[0] > shard[1] - aloneParts;
+  const sharded = alone.length && shard[1] > 1
+    ? (inAloneParts
+      ? entries.filter(isAlone).filter((_, i) => i % aloneParts === shard[0] - (shard[1] - aloneParts) - 1)
+      : entries.filter((e) => !isAlone(e)).filter((_, i) => i % (shard[1] - aloneParts) === shard[0] - 1))
+    : entries.filter((_, i) => i % shard[1] === shard[0] - 1);
+  const solo = alone.length && shard[1] === 1 ? sharded.filter(isAlone) : [];
+  const shared = solo.length ? sharded.filter((e) => !isAlone(e)) : sharded;
+  const pages = [...shared, ...solo];
+  if (!filtered && pages.length === 0) {
+    const why = inAloneParts
+      ? `as páginas de HYDRATION_ALONE têm ${entries.filter(isAlone).length} entradas para ${aloneParts} partes (HYDRATION_ALONE_PARTS)`
+      : `são ${entries.filter((e) => !alone.length || !isAlone(e)).length} entradas para ${alone.length ? shard[1] - aloneParts : shard[1]} partes`;
+    errors.push(`a parte ${shard[0]} de ${shard[1]} ficou sem nenhuma página: ${why}`);
+  }
+  return { pages, shared, solo, errors };
+}
+
+/**
+ * Os casos da divisão (tarefa 069), numa lista de páginas de mentira: as
+ * linhas "ok" e "FALHA" de cada caso.
+ */
+function splitSelfTest() {
+  const known = ['', 'regras/a/', 'regras/b/', 'ficha/', 'bestiario/', 'bestiario/editor/', 'bestiario/guia/'];
+  const entries = [
+    { rel: '', part: null }, { rel: 'regras/a/', part: null }, { rel: 'regras/b/', part: null },
+    { rel: 'ficha/', part: 0 }, { rel: 'ficha/', part: 1 },
+    { rel: 'bestiario/', part: null }, { rel: 'bestiario/', part: null, viewer: 'visor' }, { rel: 'bestiario/', part: null, viewer: 'cartão' },
+    { rel: 'bestiario/editor/', part: null }, { rel: 'bestiario/guia/', part: null },
+  ];
+  const right = parseAlone('bestiario/,bestiario/editor/');
+  const run = (alone, aloneParts, shard, filtered = false) => splitQueue({ entries, alone, aloneParts, shard, filtered, known });
+  const lines = [];
+  const check = (name, ok, detail = '') => lines.push(`${ok ? 'ok   ' : 'FALHA'} ${name}${ok || !detail ? '' : `: ${detail}`}`);
+
+  // A lista certa: 7 partes, as 4 últimas com uma entrada sozinha cada; juntas,
+  // todas as entradas, cada uma uma vez.
+  const parts = Array.from({ length: 7 }, (_, i) => run(right, 4, [i + 1, 7]));
+  const seen = parts.flatMap((r) => r.pages);
+  check('lista certa: nenhum erro em 7 partes', parts.every((r) => r.errors.length === 0), parts.flatMap((r) => r.errors).join('; '));
+  check('lista certa: as partes juntas são todas as entradas, uma vez cada', seen.length === entries.length && entries.every((e) => seen.filter((s) => s === e).length === 1), `${seen.length} de ${entries.length}`);
+  check('lista certa: as 4 partes sozinhas têm uma entrada cada, só do bestiário e do editor', parts.slice(3).every((r) => r.pages.length === 1 && right.includes(r.pages[0].rel)));
+  // O espaço depois da vírgula é aparado.
+  check('espaço depois da vírgula: aparado', JSON.stringify(parseAlone(' bestiario/, bestiario/editor/ ,')) === JSON.stringify(right));
+  // Um nome que não é página falha, com o nome e as parecidas.
+  const typo = run(['bestiario/', 'bestiario/editr/'], 4, [1, 7]).errors;
+  check('nome que não casa: falha, com o nome e as parecidas', typo.length === 1 && typo[0].includes('"bestiario/editr/"') && typo[0].includes('bestiario/editor/'), typo.join('; ') || 'passou calado');
+  // Uma parte sozinha vazia: 4 entradas sozinhas para 5 partes.
+  const emptyAlone = run(right, 5, [7, 7]).errors;
+  check('parte sozinha vazia: falha', emptyAlone.length === 1 && emptyAlone[0].includes('sem nenhuma página'), emptyAlone.join('; ') || 'passou calado');
+  // Uma parte comum vazia: 10 entradas para 12 partes.
+  const emptyShared = run([], 1, [12, 12]).errors;
+  check('parte comum vazia: falha', emptyShared.length === 1 && emptyShared[0].includes('sem nenhuma página'), emptyShared.join('; ') || 'passou calado');
+  // Com `PAGES`, parte vazia continua valendo (o comportamento de antes).
+  const filtered = [run(right, 5, [7, 7], true), run([], 1, [12, 12], true)];
+  check('com PAGES, parte vazia continua passando', filtered.every((r) => r.errors.length === 0 && r.pages.length === 0), filtered.flatMap((r) => r.errors).join('; '));
+  // Sem partes (modo economia): as outras antes, as sozinhas no fim.
+  const eco = run(right, 1, [1, 1]);
+  check('sem partes: as sozinhas no fim, nenhum erro', eco.errors.length === 0 && eco.pages.length === entries.length && eco.solo.length === 4 && eco.pages.slice(-4).every((e) => right.includes(e.rel)), eco.errors.join('; '));
+  return lines;
 }
