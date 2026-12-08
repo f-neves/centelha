@@ -415,12 +415,13 @@ jobs:
           include-hidden-files: true
 
   # A prova 2 do ADR 0003 (hidratação), em release e em depuração, cada uma
-  # dividida em seis partes que rodam ao mesmo tempo: juntas, são todas as
+  # dividida em oito partes que rodam ao mesmo tempo: juntas, são todas as
   # páginas, com as mesmas conferências (HYDRATION_SHARD em hydration.mjs). As
-  # quatro últimas são só o bestiário, uma entrada em cada: a página, o visor
-  # e as duas metades do cartão (HYDRATION_ALONE, tarefas 053, 054 e 055).
+  # seis últimas são só o bestiário, uma entrada em cada: a página, o visor,
+  # as duas metades do cartão, o carrossel e o andar entre criaturas
+  # (HYDRATION_ALONE, tarefas 053 a 056).
   prova2:
-    name: Prova 2 (${{ matrix.modo }}, parte ${{ matrix.parte }} de 6)
+    name: Prova 2 (${{ matrix.modo }}, parte ${{ matrix.parte }} de 8)
     needs: site
     # O Site depende do Plano, que fica pulado com a chave desligada: sem esta
     # condição, o GitHub pula também quem depende do Site. Fora da repetição.
@@ -431,7 +432,7 @@ jobs:
       fail-fast: false
       matrix:
         modo: [release, depuracao]
-        parte: [1, 2, 3, 4, 5, 6]
+        parte: [1, 2, 3, 4, 5, 6, 7, 8]
     steps:
       - name: Baixar o repositório
         uses: actions/checkout@v7.0.1
@@ -454,9 +455,9 @@ jobs:
 
       - name: Prova de hidratação
         env:
-          HYDRATION_SHARD: ${{ matrix.parte }}/6
+          HYDRATION_SHARD: ${{ matrix.parte }}/8
           HYDRATION_ALONE: bestiario/
-          HYDRATION_ALONE_PARTS: 4
+          HYDRATION_ALONE_PARTS: 6
         run: node tools/site/hydration.mjs dist
 
   # Só por "Run workflow", com a caixa ficha_parte ou paginas preenchida: a P2
