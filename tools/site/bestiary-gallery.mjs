@@ -208,6 +208,11 @@ async function runTouch(page, add) {
     await clickPoint(page, box.x, box.y);
     const g = await gap();
     gaps.push(g);
+    const opened = await page.eval(LB_OPEN);
+    // no log da prova, o intervalo real de cada tentativa: um clique abaixo
+    // de 380 ms que abre o visor é defeito da ilha, e o passo reprova pela
+    // comparação (o visor aberto em vez de fechado)
+    console.log(`   carrossel, toque: tentativa ${i + 1}, clique ${g} ms depois do fim do arrasto, visor ${opened ? 'aberto' : 'fechado'}`);
     if (g < SOON) soon = true;
   }
   await add('toque: clique logo depois do arrasto', { soon: soon ?? `não provou: o clique chegou ${gaps.join(', ')} ms depois do arrasto, em ${TRIES} tentativas (o limite é ${SOON})` });
@@ -215,6 +220,7 @@ async function runTouch(page, add) {
   // medidos na página desde o último `touchend`
   await page.eval('new Promise((ok) => { const go = () => (performance.now() - window.__p2toque.end > 450 ? ok(true) : setTimeout(go, 20)); go(); })');
   await clickPoint(page, box.x, box.y);
+  console.log(`   carrossel, toque: o clique de depois, ${await gap()} ms depois do fim do arrasto`);
   await add('toque: clique 450 ms depois');
   await escape(page);
   await escape(page);
