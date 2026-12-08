@@ -20,7 +20,7 @@
 //! - o erro de JSON diz linha e coluna, e "Ir para o erro" põe o cursor do campo nesse ponto
 //!   ([`json_error_at`]);
 //! - sair com a fonte diferente da guardada avisa (`beforeunload`); no site atual, "Fechar" e o
-//!   `Esc` jogavam fora sem aviso;
+//!   `Esc` jogavam fora sem aviso. O texto importado não conta como guardado ([`Fill`]);
 //! - "Apagar rascunho" pede confirmação e depois volta à fonte publicada; no site atual apagava na
 //!   hora e deixava o texto velho no campo;
 //! - o estado do último gesto (salvar, apagar, copiar, importar) vai para a linha `role="status"`,
@@ -192,6 +192,30 @@ pub fn published_source(file: &str) -> Result<String, &'static str> {
     serde_json::to_string(&Value::Object(ed)).map_err(|_| OPEN_FAILED_TEXT)
 }
 
+/// De onde vem o texto que entra no campo da fonte, para o aviso de sair.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Fill {
+    /// Aberto do que está guardado: o rascunho deste navegador, a fonte publicada ou a criatura
+    /// nova. Passa a ser o texto guardado.
+    Stored,
+    /// Importado de um arquivo: ainda não foi salvo neste navegador, e o guardado continua o de
+    /// antes.
+    Imported,
+}
+
+/// O texto guardado depois de preencher o campo com `text`.
+pub fn saved_after(fill: Fill, text: &str, saved: &str) -> String {
+    match fill {
+        Fill::Stored => text.to_string(),
+        Fill::Imported => saved.to_string(),
+    }
+}
+
+/// Sair avisa quando a fonte do campo difere do texto guardado.
+pub fn leave_warns(source: &str, saved: &str) -> bool {
+    source != saved
+}
+
 /// A ilha da tela. Não desenha nada: liga a casca que o gerador escreveu.
 #[island]
 pub fn BestiaryEditorScreen() -> impl IntoView {
@@ -211,8 +235,9 @@ mod browser {
     use web_sys::{Document, HtmlElement, HtmlInputElement, HtmlTextAreaElement, Window};
 
     use super::{
-        COPIED_TEXT, DATA_IDS, ErrorAt, OPEN_FAILED_TEXT, REMOVED_TEXT, ROOT_ID, SAVED_TEXT,
-        SLOW_RECALC_MS, TYPING_PAUSE_MS, field_of, published_source, recalc, title_text, valid_id,
+        COPIED_TEXT, DATA_IDS, ErrorAt, Fill, OPEN_FAILED_TEXT, REMOVED_TEXT, ROOT_ID, SAVED_TEXT,
+        SLOW_RECALC_MS, TYPING_PAUSE_MS, field_of, leave_warns, published_source, recalc,
+        saved_after, title_text, valid_id,
     };
     use crate::bestiary_editor::{Editor, EditorData, Problem};
 
@@ -403,7 +428,7 @@ mod browser {
         });
         bind(&s);
         match (&raw_id, &s.page_id) {
-            (None, _) => s.fill(&Editor::new_creature()),
+            (None, _) => s.fill(&Editor::new_creature(), Fill::Stored),
             (Some(_), None) => s.say(OPEN_FAILED_TEXT),
             (Some(_), Some(id)) => {
                 if let Some(back) = by_id::<HtmlElement>(&s.document, "ed-voltar") {
@@ -466,13 +491,15 @@ mod browser {
                     .and_then(|v| leptos::serde_json::to_string_pretty(&v).ok())
                     .unwrap_or_else(|| text.to_string())
             });
-            self.fill(&shown);
+            self.fill(&shown, Fill::Stored);
         }
 
-        /// O `preencher` do site atual.
-        fn fill(&self, text: &str) {
+        /// O `preencher` do site atual. O texto guardado (o do aviso de sair) muda só quando o
+        /// texto vem do que está guardado ([`Fill`]).
+        fn fill(&self, text: &str, from: Fill) {
             self.source.set_value(text);
-            *self.saved.borrow_mut() = text.to_string();
+            let saved = saved_after(from, text, &self.saved.borrow());
+            *self.saved.borrow_mut() = saved;
             *self.current_id.borrow_mut() = field_of(text, "id").unwrap_or_default();
             let title = title_text(field_of(text, "nome").as_deref());
             self.title.set_text_content(Some(&title));
@@ -607,7 +634,7 @@ mod browser {
                     if s2.page_id.is_some() {
                         spawn_local(open_published(s2.clone(), Some(REMOVED_TEXT)));
                     } else {
-                        s2.fill(&Editor::new_creature());
+                        s2.fill(&Editor::new_creature(), Fill::Stored);
                         s2.say(REMOVED_TEXT);
                     }
                 },
@@ -673,7 +700,7 @@ mod browser {
                         .and_then(|t| t.as_string())
                         .unwrap_or_default();
                     match s.editor.validate(&text, false) {
-                        Ok(v) => s.fill(&v),
+                        Ok(v) => s.fill(&v, Fill::Imported),
                         Err(p) => s.say(&lines(&p)),
                     }
                 });
@@ -685,7 +712,7 @@ mod browser {
     fn bind_leave(s: &Rc<Screen>) {
         let s2 = s.clone();
         listen(&s.window, "beforeunload", move |ev| {
-            if s2.source.value() != *s2.saved.borrow() {
+            if leave_warns(&s2.source.value(), &s2.saved.borrow()) {
                 ev.prevent_default();
                 let _ = Reflect::set(&ev, &"returnValue".into(), &JsValue::from_str(""));
             }

@@ -12,8 +12,8 @@ use std::path::{Path, PathBuf};
 
 use centelha_web::bestiary_editor::{Editor, EditorData};
 use centelha_web::bestiary_editor_screen::{
-    DATA_IDS, ErrorAt, NOT_EDITABLE_TEXT, OPEN_FAILED_TEXT, VALID_TEXT, incomplete_text,
-    json_error_at, published_source, recalc, title_text, valid_id,
+    DATA_IDS, ErrorAt, Fill, NOT_EDITABLE_TEXT, OPEN_FAILED_TEXT, VALID_TEXT, incomplete_text,
+    json_error_at, leave_warns, published_source, recalc, saved_after, title_text, valid_id,
 };
 use centelha_web::site::Site;
 use centelha_web::site::editor_data::{EDITOR_DATA_IDS, load_data};
@@ -243,4 +243,23 @@ fn the_written_creature_files_open_in_the_editor() {
         );
     }
     let _ = std::fs::remove_dir_all(&out);
+}
+
+#[test]
+fn an_imported_source_still_warns_on_leaving() {
+    let stored = "{\"id\": \"aasimar\"}";
+    let imported = "{\"id\": \"aboleth\"}";
+    // aberto do que está guardado: é o guardado, e sair sem mexer não avisa
+    let saved = saved_after(Fill::Stored, stored, "");
+    assert_eq!(saved, stored);
+    assert!(!leave_warns(stored, &saved));
+    // importado: o guardado continua o de antes, e sair avisa até salvar
+    let after = saved_after(Fill::Imported, imported, &saved);
+    assert_eq!(after, stored);
+    assert!(leave_warns(imported, &after));
+    // importar o mesmo texto do guardado não muda nada a guardar
+    assert!(!leave_warns(
+        stored,
+        &saved_after(Fill::Imported, stored, &saved)
+    ));
 }
