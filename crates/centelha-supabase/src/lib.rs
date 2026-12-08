@@ -57,6 +57,7 @@ mod group_text;
 mod http;
 mod mutation;
 mod query;
+mod retry;
 mod rows;
 mod session;
 mod storage;
