@@ -397,9 +397,23 @@ impl Gallery {
         let g = self.clone();
         listen(&self.close_button, "click", move |_| g.close(false));
         let g = self.clone();
-        listen(&self.all, "click", move |_| g.set_grid(true));
+        // O botão que se clicou some na troca: o foco vai para o que toma o
+        // lugar dele (o "Voltar" na grade, o "Ver todas" no carrossel), e não
+        // cai no `body` com o diálogo aberto.
+        listen(&self.all, "click", move |_| {
+            g.set_grid(true);
+            focus_now(&g.back);
+        });
         let g = self.clone();
-        listen(&self.back, "click", move |_| g.set_grid(false));
+        listen(&self.back, "click", move |_| {
+            g.set_grid(false);
+            let to = if g.all.hidden() {
+                &g.close_button
+            } else {
+                &g.all
+            };
+            focus_now(to);
+        });
         let g = self.clone();
         listen(&self.root, "click", move |ev| {
             if is_target(&ev, &g.root) {

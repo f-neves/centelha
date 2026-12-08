@@ -357,9 +357,11 @@ export function diffGallery(want, got) {
       exceptions['foco na lupa']++;
       if (!/^button\.arte-lupa@/.test(g.focus)) out.push(`${at}: com tudo fechado, o foco em ${JSON.stringify(g.focus)}, e não na lupa de um card`);
     }
-    if ((g.open || g.lb) && w.focus !== g.focus && keys.includes('focus')) {
+    // com um diálogo aberto, o foco fica dentro do de cima em todo passo
+    // (mesmo onde o site atual também deixava o foco fora, no `body`)
+    if ((g.open || g.lb) && keys.includes('focus')) {
       keys = keys.filter((k) => k !== 'focus');
-      exceptions['foco no diálogo']++;
+      if (w.focus !== g.focus) exceptions['foco no diálogo']++;
       const top = g.lb ? '@lightbox' : '@galeria';
       if (typeof g.focus !== 'string' || !g.focus.endsWith(top)) out.push(`${at}: com o ${g.lb ? 'visor' : 'carrossel'} aberto, o foco em ${JSON.stringify(g.focus)}, e não dentro dele`);
     }

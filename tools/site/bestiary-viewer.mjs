@@ -322,9 +322,11 @@ export function diffViewer(want, got, { skip = [] } = {}) {
         if (!/^button\.arte-lupa@/.test(g.focus)) out.push(`${at}: com o visor fechado, o foco em ${JSON.stringify(g.focus)}, e não na lupa do card`);
         continue;
       }
-      if (k === 'focus' && g.open === true && w.focus !== g.focus) {
-        focusInDialog++;
-        if (typeof g.focus !== 'string' || !g.focus.endsWith('@lightbox')) out.push(`${at}: com o visor aberto, o foco em ${JSON.stringify(g.focus)}, e não dentro dele`);
+      // com o visor aberto, o foco fica dentro dele em todo passo
+      if (k === 'focus' && g.open === true) {
+        if (w.focus !== g.focus) focusInDialog++;
+        // o visor da arte (#lightbox) ou o cartão da criatura (#infobox)
+        if (typeof g.focus !== 'string' || !/@(lightbox|infobox)$/.test(g.focus)) out.push(`${at}: com o visor aberto, o foco em ${JSON.stringify(g.focus)}, e não dentro dele`);
         continue;
       }
       if (otherArt && ['src', 'alt', 'art', 'frame'].includes(k)) {
