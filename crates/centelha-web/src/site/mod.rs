@@ -11,6 +11,7 @@ mod backdrop;
 pub mod bestiary;
 pub mod creature_files;
 pub mod editor_data;
+pub mod editor_page;
 pub mod equipment;
 pub mod heading_ids;
 pub mod links;
@@ -222,6 +223,8 @@ pub struct Site {
     paths: paths_pages::Paths,
     /// O bestiário: o topo de cada card, na ordem da página.
     bestiary: bestiary::Bestiary,
+    /// Os blocos de dados da página do editor do bestiário.
+    editor_data: Vec<(&'static str, String)>,
     /// O índice de referências (o cartão, a marcação e o `ref-index.json`).
     ref_targets: Vec<ref_index::RefTarget>,
     /// O ramo `arcano` das regras, para `artes/regras` (sem ele, a página não sai).
@@ -284,6 +287,7 @@ impl Site {
             sheet_techniques: sheet_page::techniques_html(content_dir, &rules)?,
             paths,
             bestiary,
+            editor_data: editor_data::load_data(content_dir)?,
             ref_targets,
             diagrams,
             content_dir: content_dir.to_path_buf(),
@@ -447,6 +451,23 @@ impl Site {
                 },
                 Some("Adversários prontos para o Mestre, do goblin ao dragão ancião, com blocos de combate calculados, arte de referência e poderes naturais ou Artes de verdade, conforme cada criatura."),
                 move || view! { <bestiary::BestiaryPage data=data.clone()/> }.into_any(),
+            ),
+        });
+        // O editor do bestiário (tarefa 059), sem link que leve a ele até a
+        // fase 3, fora da busca e com `noindex`.
+        let (base, data) = (self.base.clone(), self.editor_data.clone());
+        pages.push(Page {
+            path: format!("{}/index.html", editor_page::PATH),
+            html: self.document(
+                PageInfo {
+                    path: editor_page::PATH.to_string(),
+                    title: editor_page::TITLE.to_string(),
+                    wide: true,
+                    toc: Vec::new(),
+                    refs: false,
+                },
+                Some("O editor das criaturas do bestiário: a fonte em JSON, os valores calculados e o rascunho guardado neste navegador."),
+                move || view! { <editor_page::EditorPage base data/> }.into_any(),
             ),
         });
         // O guia do bestiário, "Como ler as fichas" (`bestiario/guia.astro`): o
@@ -661,6 +682,7 @@ impl Site {
             format!("{} · Centelha", page.title)
         };
         let has_refs = page.refs;
+        let page_path = page.path.clone();
         let pkg = pkg_for(&page.path);
         let owner = Owner::new_root(Some(Arc::new(SsrSharedContext::new_islands())));
         let (scripts, mut body) = owner.with(move || {
@@ -697,7 +719,7 @@ impl Site {
 <meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n\
 <title>{title}</title>\n\
 <meta name=\"description\" content=\"{description}\">\n\
-<link rel=\"icon\" href=\"{b}favicon.ico\" sizes=\"any\">\n\
+{robots}<link rel=\"icon\" href=\"{b}favicon.ico\" sizes=\"any\">\n\
 <link rel=\"icon\" href=\"{b}favicon.svg\" type=\"image/svg+xml\">\n\
 <link rel=\"icon\" href=\"{b}favicon-32.png\" type=\"image/png\" sizes=\"32x32\">\n\
 <link rel=\"icon\" href=\"{b}favicon-16.png\" type=\"image/png\" sizes=\"16x16\">\n\
@@ -713,6 +735,11 @@ impl Site {
 </html>\n",
             title = escape_html(&full_title),
             description = escape_html(description),
+            robots = if page_path == editor_page::PATH {
+                "<meta name=\"robots\" content=\"noindex\">\n"
+            } else {
+                ""
+            },
         )
     }
 
