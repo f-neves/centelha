@@ -3419,14 +3419,37 @@ async function checkBestiaryEditor(contextId, page, url) {
 
   // salvar, recarregar com ?id e ver o rascunho
   const KEY = 'centelha:bestiario:edicoes-v3';
-  const leave = "(() => { const e = new Event('beforeunload', { cancelable: true }); dispatchEvent(e); return e.defaultPrevented; })()";
+  // Sair de verdade: a navegação dispara o beforeunload do navegador, e o
+  // aviso, quando vem, é o diálogo dele. `stay` recusa o diálogo (a página
+  // fica); sem `stay`, ele é aceito e a navegação segue. Um Event sintético
+  // não serve: nele, o `returnValue = ""` do código cancela o evento pelo
+  // setter antigo, e tirar o `preventDefault` passava sem ser visto.
+  // Fora do `tryLeave`, um aviso em qualquer outra navegação da conferência
+  // é aceito (senão a navegação trava) e conta como problema.
+  let leaving = null;
+  const offDialog = page.on('Page.javascriptDialogOpening', (p) => {
+    if (p.type !== 'beforeunload') return;
+    if (leaving) leaving.asked = true;
+    else say('a página avisou ao sair numa navegação sem mudança por guardar');
+    page.send('Page.handleJavaScriptDialog', { accept: !leaving?.stay }).catch(() => {});
+  });
+  const tryLeave = async (to, stay) => {
+    leaving = { stay, asked: false };
+    try {
+      await page.send('Page.navigate', { url: to });
+      await new Promise((r) => setTimeout(r, 300));
+    } catch { /* a navegação recusada pelo diálogo */ }
+    const { asked } = leaving;
+    leaving = null;
+    return asked;
+  };
   await paste(sourceOf('aasimar').replace('"nome": "Aasimar"', '"nome": "Aasimar P2"'));
   await settled("document.getElementById('ed-validacao').textContent === 'Fonte válida.'");
-  if (!(await page.eval(leave))) say('sair com a fonte diferente da guardada não avisou');
+  if (!(await tryLeave('about:blank', true))) { offDialog(); return [...problems, 'editor do bestiário, sair com a fonte diferente da guardada não avisou (a página saiu, e o resto da conferência não roda)']; }
   await bestiaryClickAt(page, '#ed-salvar');
   const saved = await page.eval(`({ status: document.getElementById('ed-status').textContent, draft: JSON.parse(localStorage.getItem(${J(KEY)}) ?? '{}').aasimar?.nome ?? null })`);
   if (saved.status !== 'Rascunho salvo neste navegador.' || saved.draft !== 'Aasimar P2') say(`salvar: ${J(saved)}`);
-  if (await page.eval(leave)) say('sair logo depois de salvar avisou');
+  if (await tryLeave(`${url}?id=aasimar`, false)) say('sair logo depois de salvar avisou');
   await page.goto(`${url}?id=aasimar`);
   if ((await until(page, `${READY} && document.getElementById('ed-titulo').textContent !== 'Editar criatura'`, 10000)) === null) say('com ?id=aasimar, a tela não ficou pronta');
   else {
@@ -3503,6 +3526,7 @@ ${firstDiff(planted, back)}`);
     const st = await page.eval("({ status: document.getElementById('ed-status').textContent, value: document.getElementById('ed-fonte').value })");
     if (st.status !== 'Não foi possível abrir a fonte.' || st.value !== '') say(`?id=${bad}: ${J(st)}`);
   }
+  offDialog();
   return problems;
 }
 
