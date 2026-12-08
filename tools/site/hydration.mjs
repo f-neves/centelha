@@ -115,7 +115,7 @@ const dist = resolve(process.argv[2] ?? 'dist');
 const base = detectBase(dist);
 // `PAGES` (caminhos separados por vírgula) limita a prova a essas páginas. No
 // bestiário, `bestiario/[visor]` (ou `[cartão]`, `[cartão 2]`, `[carrossel]`, `[carrossel 2]`,
-// `[andar]`, `[página]`; mais de uma, repetindo o caminho) roda só essas
+// `[andar]`, `[filtros]`, `[página]`; mais de uma, repetindo o caminho) roda só essas
 // entradas: o Repetir mede uma entrada sem as outras.
 const pageItems = process.env.PAGES ? process.env.PAGES.split(',') : null;
 const onlyEntry = new Map();
@@ -225,7 +225,7 @@ const cpuRate = Math.max(1, Number(process.env.P2_CPU ?? '1') || 1);
 // `PAGE_REPEAT=n` faz o mesmo com as outras páginas (com `PAGES`, para medir uma
 // oscilação numa página só).
 const pageRepeat = Math.max(1, Number.parseInt(process.env.PAGE_REPEAT ?? '1', 10) || 1);
-// O bestiário tem mais sete entradas (`viewer`, tarefas 054, 055, 056 e 058),
+// O bestiário tem mais oito entradas (`viewer`, tarefas 054, 055, 056, 058 e 063),
 // cada uma com aba e limite próprios: o visor com o voltar ao topo, o cartão
 // flutuante em duas metades das criaturas (`CARD_PARTS` em
 // bestiary-viewer.mjs), o carrossel (o roteiro comparado, o srcset e os
@@ -233,9 +233,11 @@ const pageRepeat = Math.max(1, Number.parseInt(process.env.PAGE_REPEAT ?? '1', 1
 // imagem inteira nas três larguras; separado na tarefa 058, porque junto a
 // entrada passava de 60 s em release), o toque no carrossel (separado no PR
 // 260: junto, a entrada passava de 60 s em depuração), e o andar entre criaturas
-// com "Ver todas" (bestiary-gallery.mjs). Numa entrada só com a página, o CI em
-// depuração levava 108 s.
-const entries = allPages.flatMap((rel) => (isSheet(rel) ? sheetOnly.flatMap((part) => Array.from({ length: sheetRepeat }, () => ({ rel, part }))) : Array.from({ length: pageRepeat }, () => (rel === 'bestiario/' ? [{ rel, part: null }, { rel, part: null, viewer: 'visor' }, { rel, part: null, viewer: 'cartão' }, { rel, part: null, viewer: 'cartão 2' }, { rel, part: null, viewer: 'carrossel' }, { rel, part: null, viewer: 'carrossel 2' }, { rel, part: null, viewer: 'toque' }, { rel, part: null, viewer: 'andar' }].filter((e) => !onlyEntry.has(rel) || onlyEntry.get(rel).includes(e.viewer ?? 'página')) : [{ rel, part: null }])).flat()));
+// com "Ver todas" (bestiary-gallery.mjs), e os filtros (o roteiro de
+// bestiary-filters.mjs; separados na tarefa 063: com eles, a entrada da
+// página levava de 75 a 78 s em release no CI, 45 s só dos filtros). Numa
+// entrada só com a página, o CI em depuração levava 108 s.
+const entries = allPages.flatMap((rel) => (isSheet(rel) ? sheetOnly.flatMap((part) => Array.from({ length: sheetRepeat }, () => ({ rel, part }))) : Array.from({ length: pageRepeat }, () => (rel === 'bestiario/' ? [{ rel, part: null }, { rel, part: null, viewer: 'visor' }, { rel, part: null, viewer: 'cartão' }, { rel, part: null, viewer: 'cartão 2' }, { rel, part: null, viewer: 'carrossel' }, { rel, part: null, viewer: 'carrossel 2' }, { rel, part: null, viewer: 'toque' }, { rel, part: null, viewer: 'andar' }, { rel, part: null, viewer: 'filtros' }].filter((e) => !onlyEntry.has(rel) || onlyEntry.get(rel).includes(e.viewer ?? 'página')) : [{ rel, part: null }])).flat()));
 // `HYDRATION_ALONE` (caminhos separados por vírgula) põe essas páginas sozinhas
 // na última parte, e as outras se dividem entre as demais: o CI dá ao
 // bestiário uma parte própria (tarefa 053: o roteiro dos filtros o levou a uns
@@ -372,7 +374,7 @@ const PHONE = { width: 375, height: 812, deviceScaleFactor: 1, mobile: true };
 // de uma aba as páginas seguem em ordem, como na prova em série. Sem o número
 // (ou vazio, a caixa abas do Repetir): 1 quando a fila é uma entrada só, por
 // mais repetida que seja, como a entrada roda na Prova 2; 4 com mais de uma
-// (a ficha inteira são cinco, o bestiário inteiro são oito). A regra fica só
+// (a ficha inteira são cinco, o bestiário inteiro são nove). A regra fica só
 // aqui (tarefa 067): 4 abas da mesma entrada é prova mais dura que o CI.
 // As entradas sozinhas do fim (`solo`) não contam: rodam sempre em 1 aba.
 const distinctEntries = new Set(shared.map((e) => `${e.rel}|${e.part}|${e.viewer ?? ''}`)).size;
@@ -639,6 +641,12 @@ async function checkSheetPart(contextId, rel, ctx, part) {
 async function checkBestiaryViewerPart(contextId, rel, ctx, part) {
   const { page, hydrateMs } = await openWithIslands(contextId, ctx, `${server.origin}${base}${rel}`);
   const t = Date.now();
+  if (part === 'filtros') {
+    ctx.problems.push(...(await waitBestiaryMounted(page)));
+    ctx.problems.push(...(await checkBestiaryFilters(page)));
+    ctx.times.push(`bestiário Filters ${((Date.now() - t) / 1000).toFixed(1)}`);
+    return `ilhas em ${hydrateMs} ms`;
+  }
   const gallery = part === 'carrossel' || part === 'carrossel 2' || part === 'toque' || part === 'andar';
   ctx.problems.push(...(await (gallery ? checkBestiaryGallery(page, part) : checkBestiaryViewer(page, part))));
   ctx.times.push(`bestiário Viewer ${((Date.now() - t) / 1000).toFixed(1)}`);
@@ -758,7 +766,7 @@ async function checkPage(contextId, rel, ctx, sheetPart) {
   // 4c3. O bestiário: o card fechado contra o site atual, e as artes.
   if (rel === 'bestiario/') {
     // o tempo de cada conferência entra na linha da página
-    for (const [name, f] of [['Top', () => checkBestiaryTop(page)], ['Art', () => checkBestiaryArt(page)], ['Mount', () => checkBestiaryMount(page)], ['Islands', () => checkBestiaryIslands(page)], ['Permalinks', () => checkBestiaryPermalinks(contextId, ctx, url)], ['Filters', () => checkBestiaryFilters(page)]]) {
+    for (const [name, f] of [['Top', () => checkBestiaryTop(page)], ['Art', () => checkBestiaryArt(page)], ['Mount', () => checkBestiaryMount(page)], ['Islands', () => checkBestiaryIslands(page)], ['Permalinks', () => checkBestiaryPermalinks(contextId, ctx, url)]]) {
       const t = Date.now();
       problems.push(...(await f()));
       ctx.times.push(`bestiário ${name} ${((Date.now() - t) / 1000).toFixed(1)}`);
@@ -3221,35 +3229,47 @@ async function checkBestiaryPermalinks(contextId, ctx, url) {
   const ref = JSON.parse(readFileSync(new URL('./bestiary-top.json', import.meta.url), 'utf8'));
   const ids = ref.cards.map((c) => c.id);
   let page = null;
-  const settle = async () => {
+  // O rolar até o card (suave, pela folha) começa num quadro depois do
+  // `data-bestiario-montado`, e a primeira posição nova pode demorar: medido
+  // na tarefa 063, de 200 ms (máquina local) a 800 ms (CPU 3x) entre a marca e
+  // o primeiro evento de rolagem; no CI em release passou do meio segundo de
+  // posição parada e a prova leu a página ainda em y 0, com o endereço já
+  // trocado, em 5 de 10 repetições, enquanto 22 aberturas de verdade fora da
+  // prova chegaram todas ao card. Com um card esperado (`want`), a posição
+  // parada só conta depois de o card chegar ao topo; sem card (o id que não
+  // existe), conta desde a marca. O limite continua o mesmo (10 s).
+  const settle = async (hash, want) => {
     const wait = await waitBestiaryMounted(page);
-    // o rolar (suave, pela folha) começa no quadro seguinte ao fim: espera a
-    // posição ficar parada por meio segundo
+    const started = Date.now();
+    const probe = `(() => { const e = ${JSON.stringify(want)} && document.getElementById(${JSON.stringify(want)}); const m = e ? parseFloat(getComputedStyle(e).scrollMarginTop) || 0 : 0; return { y: Math.round(scrollY), there: !e || Math.abs(e.getBoundingClientRect().top - m) <= 2 }; })()`;
     let last = null;
     let still = 0;
+    let arrived = want ? null : 0;
     for (let i = 0; i < 100 && still < 5; i++) {
       await new Promise((ok) => setTimeout(ok, 100));
-      const y = await page.eval('scrollY');
-      still = y === last ? still + 1 : 0;
+      const { y, there } = await page.eval(probe);
+      if (there && arrived === null) arrived = Date.now() - started;
+      still = there && y === last ? still + 1 : 0;
       last = y;
     }
+    if (want) ctx.times.push(`permalink #${hash}${hash === want ? '' : ` em #${want}`} ${arrived === null ? 'sem chegar' : `chegou ${arrived} ms`}`);
     return wait;
   };
-  const open = async (hash) => {
+  const open = async (hash, want) => {
     if (!page) {
       ({ page } = await openWithIslands(contextId, ctx, `${url}#${hash}`));
     } else {
       await page.eval(`(() => { history.replaceState(null, '', '#' + ${JSON.stringify(hash)}); return true; })()`);
       await reloadAndWait(page);
     }
-    return settle();
+    return settle(hash, want);
   };
   const at = (id) => page.eval(`(() => { const e = document.getElementById(${JSON.stringify(id)}); if (!e) return null; const m = parseFloat(getComputedStyle(e).scrollMarginTop) || 0; return { top: Math.round(e.getBoundingClientRect().top - m), target: document.querySelector(':target')?.id ?? null, hash: decodeURIComponent(location.hash.slice(1)), y: Math.round(scrollY), cv: document.querySelector('.besta-list').classList.contains('sem-cv') }; })()`);
 
   // A última criatura.
   const last = ids[ids.length - 1];
   {
-    const wait = await open(last);
+    const wait = await open(last, last);
     problems.push(...wait.map((w) => `${w} (permalink #${last})`));
     problems.push(...bestiaryOrder(await page.eval(BESTIARY_LIST), `o permalink #${last}`));
     const r = await at(last);
@@ -3263,7 +3283,7 @@ async function checkBestiaryPermalinks(contextId, ctx, url) {
   const old = JSON.parse(readFileSync(new URL('../../content/data/ids-antigos.json', import.meta.url), 'utf8'));
   const [oldId, newId] = Object.entries(old).filter(([, n]) => ids.includes(n)).sort((a, b) => ids.indexOf(b[1]) - ids.indexOf(a[1]))[0];
   {
-    const wait = await open(oldId);
+    const wait = await open(oldId, newId);
     problems.push(...wait.map((w) => `${w} (permalink #${oldId})`));
     const r = await at(newId);
     if (!r || r.hash !== newId) problems.push(`bestiário, o id antigo #${oldId}: o endereço mostra #${r?.hash}, e não #${newId}`);
@@ -3273,7 +3293,7 @@ async function checkBestiaryPermalinks(contextId, ctx, url) {
   // Um id que não existe.
   {
     const missing = 'nao-existe-criatura';
-    const wait = await open(missing);
+    const wait = await open(missing, null);
     problems.push(...wait.map((w) => `${w} (permalink #${missing})`));
     problems.push(...bestiaryOrder(await page.eval(BESTIARY_LIST), `o permalink #${missing}`));
     const r = await page.eval("({ y: Math.round(scrollY), cv: document.querySelector('.besta-list').classList.contains('sem-cv'), hash: location.hash })");
