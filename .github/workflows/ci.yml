@@ -58,7 +58,7 @@ on:
         type: string
         default: "1"
       abas:
-        description: "Quantas abas ao mesmo tempo nas repetições. Vazio: 1 numa repetição de uma entrada só (uma página ou uma parte da ficha, como ela roda na Prova 2), 4 com mais de uma"
+        description: "Quantas abas ao mesmo tempo nas repetições. Vazio: 1 quando é uma entrada só (como ela roda na Prova 2), 4 com mais de uma (ficha/ sem ficha_parte e bestiario/ sozinho são várias)"
         type: string
         default: ""
 
@@ -79,7 +79,9 @@ jobs:
   # desligada), as saídas ficam vazias e cada job faz o de sempre.
   plano:
     name: Plano (economia)
-    if: vars.CI_ECONOMIA == '1' || inputs.economia
+    # Fora do dispatch de repetir: com a chave ligada, ele roda o Site e o Repetir
+    # de sempre, e não o Site e provas inteiro (tarefa 067).
+    if: ${{ (vars.CI_ECONOMIA == '1' || inputs.economia) && inputs.ficha_parte == '' && inputs.paginas == '' }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     outputs:
@@ -508,10 +510,8 @@ jobs:
           SHEET_CHECK: ${{ inputs.ficha_conferencias }}
           SHEET_REPEAT: ${{ inputs.repeticoes }}
           PAGE_REPEAT: ${{ inputs.repeticoes }}
-          # Uma entrada só roda em 1 aba, como na Prova 2: 4 abas da mesma entrada
-          # disputam a máquina (o [carrossel] chegou a 86 s) e a prova fica mais
-          # dura que o CI. As 4 continuam pela caixa abas (tarefa 067).
-          HYDRATION_TABS: ${{ inputs.abas != '' && inputs.abas || ((contains(inputs.paginas, ',') || contains(inputs.ficha_parte, ',')) && '4' || '1') }}
+          # Vazio: a regra do hydration.mjs (1 aba numa entrada só, 4 com mais).
+          HYDRATION_TABS: ${{ inputs.abas }}
           P2_CLICK_LOG: "1"
           P2_CPU: ${{ inputs.cpu }}
         run: node tools/site/hydration.mjs dist
@@ -659,7 +659,8 @@ jobs:
 
   # A limpeza do cache (tarefa 067): depois de um push no main, quando os jobs
   # que gravam cache já gravaram, fica só a entrada mais nova de cada prefixo
-  # (e sai o que o main não usa há mais de dois dias). Os PRs restauram do
+  # (exceto a que o main não usa há mais de dois dias, que sai mesmo sendo a
+  # mais nova: um prefixo velho). Os PRs restauram do
   # main só a mais nova; as velhas só ocupavam o limite de 10 GB. Por "Run
   # workflow", com a caixa simular_limpeza, lista o que apagaria sem apagar.
   limpar-cache:
@@ -668,6 +669,9 @@ jobs:
     if: ${{ !cancelled() && ((github.event_name == 'push' && github.ref == 'refs/heads/main') || inputs.simular_limpeza) }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    # Uma falha de listar ou de apagar não pinta de vermelho o commit do main:
+    # aparece como aviso no job, e o cache só fica para a próxima limpeza.
+    continue-on-error: true
     permissions:
       actions: write
       contents: read
