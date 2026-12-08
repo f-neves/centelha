@@ -60,7 +60,8 @@ export const READ_VIEWER = (id) => `(() => {
   const card = document.getElementById(${JSON.stringify(id)});
   const ci = card?.querySelector('.arte img');
   const r = (e) => { const b = e.getBoundingClientRect(); return { x: b.x, y: b.y, w: b.width, h: b.height }; };
-  const open = !!lb && !lb.hidden && getComputedStyle(lb).display !== 'none';
+  // \`div\` no site atual, \`<dialog>\` aqui (tarefa 058)
+  const open = !!lb && (lb.tagName === 'DIALOG' ? lb.open : !lb.hidden && getComputedStyle(lb).display !== 'none');
   let frame = null;
   if (open && img && fr) {
     const a = r(img); const f = r(fr); const W = innerWidth; const H = innerHeight;
@@ -293,6 +294,13 @@ async function runTop(page, add) {
 export function diffViewer(want, got, { skip = [] } = {}) {
   const out = [];
   let contentSkips = 0;
+  // Diferença de propósito (tarefa 058): com o visor fechado, o foco fica na
+  // lupa do card (no site atual, a criatura de uma imagem só não tem lupa, e
+  // o foco ia para o \`body\`). \`focusOnLens\` conta os passos.
+  let focusOnLens = 0;
+  // E com o visor aberto (um diálogo modal), o foco fica dentro dele (no site
+  // atual, aberto pelo clique, ficava no `body`). `focusInDialog` conta.
+  let focusInDialog = 0;
   if (want.length !== got.length) out.push(`${got.length} passos em vez de ${want.length}`);
   for (let i = 0; i < Math.min(want.length, got.length); i++) {
     const w = want[i].state;
@@ -309,6 +317,18 @@ export function diffViewer(want, got, { skip = [] } = {}) {
     }
     for (const k of Object.keys(w)) {
       if (skip.includes(k) || k === 'cardArt' || k === 'cardFull') continue;
+      if (k === 'focus' && 'cardFull' in w && g.open === false && w.focus !== g.focus) {
+        focusOnLens++;
+        if (!/^button\.arte-lupa@/.test(g.focus)) out.push(`${at}: com o visor fechado, o foco em ${JSON.stringify(g.focus)}, e não na lupa do card`);
+        continue;
+      }
+      // com o visor aberto, o foco fica dentro dele em todo passo
+      if (k === 'focus' && g.open === true) {
+        if (w.focus !== g.focus) focusInDialog++;
+        // o visor da arte (#lightbox) ou o cartão da criatura (#infobox)
+        if (typeof g.focus !== 'string' || !/@(lightbox|infobox)$/.test(g.focus)) out.push(`${at}: com o visor aberto, o foco em ${JSON.stringify(g.focus)}, e não dentro dele`);
+        continue;
+      }
       if (otherArt && ['src', 'alt', 'art', 'frame'].includes(k)) {
         // a imagem é outra: da moldura, só o que não depende dela
         if (k === 'frame' && w.frame && g.frame) {
@@ -321,7 +341,7 @@ export function diffViewer(want, got, { skip = [] } = {}) {
       if (JSON.stringify(w[k]) !== JSON.stringify(g[k])) out.push(`${at}: ${k} ${JSON.stringify(g[k])} em vez de ${JSON.stringify(w[k])}`);
     }
   }
-  return { diffs: out, contentSkips };
+  return { diffs: out, contentSkips, focusOnLens, focusInDialog };
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === resolve(new URL(import.meta.url).pathname.replace(/^\/(\w:)/, '$1'))) {

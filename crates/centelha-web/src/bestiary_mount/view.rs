@@ -94,13 +94,11 @@ fn scroll_now(el: &Element) {
     el.scroll_into_view_with_scroll_into_view_options(&options);
 }
 
-/// `devolverFocoJa`: a página no lugar (sem rolagem suave) e o foco no
-/// elemento, sem rolar de novo.
+/// `devolverFocoJa`: o foco no elemento, sem rolagem suave e, se ele não
+/// está à vista, no meio da janela, longe das barras fixas (o
+/// `focus_steady` da tarefa 057; tarefa 058).
 pub(super) fn focus_now(el: &HtmlElement) {
-    scroll_now(el);
-    let options = web_sys::FocusOptions::new();
-    options.set_prevent_scroll(true);
-    let _ = el.focus_with_options(&options);
+    crate::cards::focus_steady(el);
 }
 
 /// O subtítulo do cartão: o texto dos filhos do primeiro `.besta-porte`,
@@ -132,11 +130,13 @@ fn subtitle(card: &Element) -> String {
         .join(" ")
 }
 
-/// O visor: as peças, para o carrossel também abrir a tela cheia.
+/// O visor: as peças, para o carrossel também abrir a tela cheia. Um
+/// `<dialog>` modal (tarefa 058): por cima do carrossel, quando ele abre o
+/// visor.
 #[derive(Clone)]
 pub(super) struct Lightbox {
     document: Document,
-    root: HtmlElement,
+    root: HtmlDialogElement,
     image: HtmlImageElement,
     caption: Element,
 }
@@ -152,12 +152,14 @@ impl Lightbox {
             self.image.set_alt(legend);
         }
         self.caption.set_text_content(Some(name));
-        self.root.set_hidden(false);
+        if !self.root.open() {
+            let _ = self.root.show_modal();
+        }
         body_overflow(&self.document, "hidden");
     }
 
     pub(super) fn is_open(&self) -> bool {
-        !self.root.hidden()
+        self.root.open()
     }
 }
 
@@ -222,7 +224,7 @@ impl View {
     /// `fechar`: esconde, solta a imagem e devolve a página, a não ser que
     /// o carrossel esteja por baixo (`devolverFoco`).
     fn close(&self, no_focus: bool) {
-        self.lightbox.root.set_hidden(true);
+        self.lightbox.root.close();
         let _ = self.lightbox.image.remove_attribute("src");
         let open = self.gallery_open();
         body_overflow(&self.document, if open { "hidden" } else { "" });
@@ -294,7 +296,16 @@ impl View {
         else {
             return;
         };
-        self.open_card(&card, target.clone().dyn_into::<HtmlElement>().ok(), false);
+        // Quem abriu é a lupa do card, também no clique na arte: a `<img>`
+        // não recebe foco, e no site atual o foco ia para o `body` ao fechar
+        // (tarefa 058).
+        let lens = card
+            .query_selector(".arte-lupa")
+            .ok()
+            .flatten()
+            .and_then(|l| l.dyn_into::<HtmlElement>().ok());
+        let opener = lens.or_else(|| target.clone().dyn_into::<HtmlElement>().ok());
+        self.open_card(&card, opener, false);
     }
 
     /// As fichas à vista que têm arte, na ordem da página.
@@ -502,10 +513,10 @@ fn bind_card(document: &Document, list: &Element) {
     });
 }
 
-fn bind_viewer(window: &Window, document: &Document, list: &Element) -> MountAll {
+fn bind_viewer(document: &Document, list: &Element) -> MountAll {
     let mount_all: MountAll = Rc::new(RefCell::new(None));
     let (Some(root), Some(image), Some(caption)) = (
-        by_id::<HtmlElement>(document, "lightbox"),
+        by_id::<HtmlDialogElement>(document, "lightbox"),
         by_id::<HtmlImageElement>(document, "lb-img"),
         document.get_element_by_id("lb-cap"),
     ) else {
@@ -547,12 +558,11 @@ fn bind_viewer(window: &Window, document: &Document, list: &Element) -> MountAll
             v.close(false);
         }
     });
+    // O `Esc` é o do navegador: fecha o diálogo de cima. Se foi ele que
+    // fechou o visor, a limpeza e o foco vêm aqui (a imagem ainda está lá).
     let v = view.clone();
-    listen(window, "keydown", move |ev| {
-        let escape = ev
-            .dyn_ref::<web_sys::KeyboardEvent>()
-            .is_some_and(|k| k.key() == "Escape");
-        if escape && v.lightbox.is_open() {
+    listen(&view.lightbox.root, "close", move |_| {
+        if !v.lightbox.is_open() && v.lightbox.image.has_attribute("src") {
             v.close(false);
         }
     });
@@ -708,7 +718,7 @@ impl Sparks {
 /// devolve as faíscas, para a montagem observar as fichas que entram, e o
 /// lugar do `montarTodas`, que a montagem preenche.
 pub(super) fn start(window: &Window, document: &Document, list: &Element) -> (Sparks, MountAll) {
-    let mount_all = bind_viewer(window, document, list);
+    let mount_all = bind_viewer(document, list);
     bind_card(document, list);
     bind_back_to_top(window, document);
     let sparks = Sparks::new(window);
