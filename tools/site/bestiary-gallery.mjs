@@ -186,10 +186,10 @@ async function runTouch(page, add) {
   await add('toque: arrasto de 39 px para a esquerda');
   // o intervalo entre o fim do arrasto e o clique, medido na página: o
   // `touchend` e o `click` anotados por ouvintes na captura da janela, que
-  // rodam antes dos do carrossel (o relógio dele começa no `touchend`). O
-  // passo do roteiro entre os dois (ler o estado) pode passar dos 400 ms num
-  // executor lento: aí o gesto se repete, e sem conseguir o passo reprova
-  // dizendo que não provou.
+  // rodam antes dos do carrossel (o relógio dele começa no `touchend`). Num
+  // executor lento o clique pode chegar depois dos 400 ms mesmo colado ao
+  // arrasto: aí o gesto se repete, e sem conseguir o passo reprova dizendo
+  // que não provou.
   await page.eval("(window.__p2toque || (window.__p2toque = {}, addEventListener('touchend', () => { window.__p2toque.end = performance.now(); }, true), addEventListener('click', () => { window.__p2toque.click = performance.now(); }, true)), true)");
   const gap = () => page.eval('Math.round(window.__p2toque.click - window.__p2toque.end)');
   const LB_OPEN = "!!document.getElementById('lightbox')?.open || !!document.querySelector('div#lightbox:not([hidden])')";
@@ -197,15 +197,24 @@ async function runTouch(page, add) {
   const TRIES = 5;
   const gaps = [];
   let soon = null;
+  await swipe(41);
+  await add('toque: arrasto de 41 px para a direita');
+  // o gesto do "logo depois": volta uma imagem e arrasta de novo para a
+  // direita com o clique colado no fim do arrasto, sem ler nada da página no
+  // meio (ler o estado entre os dois levava segundos no Repetir com abas em
+  // paralelo). Termina na mesma imagem do passo de cima.
+  const fast = async (x, y) => {
+    await page.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] });
+    await page.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: x + 41, y: y + 2 }] });
+    await page.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    for (const type of ['mousePressed', 'mouseReleased']) await page.send('Input.dispatchMouseEvent', { type, x, y, button: 'left', clickCount: 1 });
+    await page.eval(AFTER);
+  };
   for (let i = 0; i < TRIES && soon === null; i++) {
-    if (i > 0) {
-      // desfaz a tentativa atrasada: fecha o visor, se abriu, e volta a imagem
-      if (await page.eval(LB_OPEN)) await escape(page);
-      await swipe(-41);
-    }
-    await swipe(41);
-    if (i === 0) await add('toque: arrasto de 41 px para a direita');
-    await clickPoint(page, box.x, box.y);
+    // desfaz a tentativa atrasada: fecha o visor, se abriu
+    if (i > 0 && (await page.eval(LB_OPEN))) await escape(page);
+    await swipe(-41);
+    await fast(box.x, box.y);
     const g = await gap();
     gaps.push(g);
     const opened = await page.eval(LB_OPEN);
