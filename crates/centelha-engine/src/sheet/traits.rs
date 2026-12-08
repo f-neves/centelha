@@ -331,52 +331,6 @@ pub fn rename_named_background(sheet: &mut Value, key: &str, name: &str) {
     }
 }
 
-// ----------------------------------------------- especialidades de defesa
-
-/// O `[data-defspec-add]` depois do diálogo: a situação e o bônus escritos.
-/// O bônus é inteiro de 0 a 6 (`parseInt`, preso); sem situação ou com bônus
-/// zero, nada entra.
-pub fn add_defense_specialty(sheet: &mut Value, key: &str, situation: &str, bonus: &str) {
-    let s = situation.trim_matches(super::value::is_js_space);
-    let v = js::max(0.0, js::min(6.0, js::or_zero(parse_int(bonus))));
-    if s.is_empty() || v == 0.0 {
-        return;
-    }
-    let list = group(sheet, "defSpec")
-        .entry(key.to_owned())
-        .or_insert(Value::Null);
-    if !truthy(Some(list)) {
-        *list = json!([]);
-    }
-    if let Value::Array(a) = list {
-        a.push(json!({"s": s, "v": num(v)}));
-    }
-}
-
-/// `parseInt(texto, 10)`: o inteiro do começo do texto, `NaN` se não há.
-fn parse_int(text: &str) -> f64 {
-    let t = text.trim_start_matches(super::value::is_js_space);
-    let (neg, rest) = match t.strip_prefix('-') {
-        Some(r) => (true, r),
-        None => (false, t.strip_prefix('+').unwrap_or(t)),
-    };
-    let digits: String = rest.chars().take_while(char::is_ascii_digit).collect();
-    if digits.is_empty() {
-        return f64::NAN;
-    }
-    let n: f64 = digits.parse().unwrap_or(f64::NAN);
-    if neg { -n } else { n }
-}
-
-/// O `[data-defspec-del]`: tira a especialidade `idx` da lista da defesa.
-pub fn remove_defense_specialty(sheet: &mut Value, key: &str, idx: usize) {
-    if let Some(Value::Array(a)) = group(sheet, "defSpec").get_mut(key)
-        && idx < a.len()
-    {
-        a.remove(idx);
-    }
-}
-
 // ----------------------------------------------- Técnicas e Efeitos
 
 /// A pílula da Técnica: compra ou vende. A Técnica que não está comprada e

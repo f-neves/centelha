@@ -67,6 +67,24 @@ const SECONDARY_RENAMES: [(&str, &str); 10] = [
     ("falsificacao", "ocultacao"),
 ];
 
+/// O `uidSeguro` da fonte (`uid-seguro.ts`): o `uid` de uma peça ou de um Antecedente Nomeado vem da ficha
+/// guardada, que pode chegar de fora (link compartilhável, arquivo importado) e vira chave de elemento no
+/// HTML. Só entra o que tem o formato que a própria ficha gera (`[A-Za-z0-9_-]{1,40}`); qualquer outra coisa
+/// (texto fora do formato, número, `null`, objeto, vazio) ganha um `uid` novo, e o `new_uid` só é chamado
+/// nesse caso (a ordem dos sorteios é a da fonte).
+pub fn safe_uid(uid: Option<&Value>, new_uid: &mut dyn FnMut() -> String) -> Value {
+    match uid {
+        Some(Value::String(s))
+            if (1..=40).contains(&s.len())
+                && s.bytes()
+                    .all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-') =>
+        {
+            Value::String(s.clone())
+        }
+        _ => json!(new_uid()),
+    }
+}
+
 /// As linhas em branco de cada bolsa (`LINHAS_BOLSA`).
 const BAG_ROWS: usize = 6;
 
@@ -110,14 +128,13 @@ pub fn normalize_sheet(
         }
         for k in [
             "attrs", "skills", "spec", "skills2", "spec2", "virtues", "tech", "arte", "efeito",
-            "secCol", "defSpec",
+            "secCol",
         ] {
             default_object(s, k);
         }
-        let def = obj_at(s, "defSpec");
-        for k in ["esquiva", "bloqueio", "social", "mental"] {
-            default_with(def, k, || json!([]));
-        }
+        // D-232 e D-235 (D-522): a Defesa não tem Especialidade; a chave de uma ficha antiga é ignorada,
+        // sem erro e sem contar XP
+        s.shift_remove("defSpec");
 
         // Escudos virou Bloqueio
         for group in ["skills", "spec"] {
@@ -179,10 +196,7 @@ pub fn normalize_sheet(
             let list: Vec<Value> = list
                 .iter()
                 .map(|x| {
-                    let u = match x.get("u") {
-                        Some(u) if truthy(Some(u)) => u.clone(),
-                        _ => json!(new_uid()),
-                    };
+                    let u = safe_uid(x.get("u"), new_uid);
                     let n = json!(to_js_string(Some(
                         x.get("n").filter(|n| !n.is_null()).unwrap_or(&json!(""))
                     )));
@@ -530,10 +544,7 @@ fn armor_pieces(cat: &Catalog, s: &mut Map<String, Value>, new_uid: &mut dyn FnM
             o.insert("vestida".into(), json!(true));
         } else {
             let g = |k: &str| p.get(k);
-            let uid = match g("uid") {
-                Some(u) if truthy(Some(u)) => u.clone(),
-                _ => json!(new_uid()),
-            };
+            let uid = safe_uid(g("uid"), new_uid);
             o.insert("uid".into(), uid);
             if let Some(b) = g("base") {
                 o.insert("base".into(), b.clone());
@@ -597,10 +608,7 @@ fn build_arsenal(s: &mut Map<String, Value>, new_uid: &mut dyn FnMut() -> String
                     Value::Object(m) => m.clone(),
                     _ => Map::new(),
                 };
-                let uid = match o.get("uid") {
-                    Some(u) if truthy(Some(u)) => u.clone(),
-                    _ => json!(new_uid()),
-                };
+                let uid = safe_uid(o.get("uid"), new_uid);
                 o.insert("uid".into(), uid);
                 Value::Object(o)
             })
@@ -613,6 +621,13 @@ fn build_arsenal(s: &mut Map<String, Value>, new_uid: &mut dyn FnMut() -> String
                 let Some(slot) = cj.get_mut(hand) else {
                     continue;
                 };
+                // o `uid` que o conjunto traz (de fora: arquivo, link) só fica se tem o formato da própria ficha
+                if let Value::Object(m) = &mut *slot
+                    && m.get("uid").is_some_and(|u| !u.is_null())
+                {
+                    let uid = safe_uid(m.get("uid"), new_uid);
+                    m.insert("uid".into(), uid);
+                }
                 if !truthy(Some(slot))
                     || is_str(slot.get("ref"), "nada")
                     || is_str(slot.get("ref"), "a:desarmado")
