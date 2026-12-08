@@ -1,21 +1,28 @@
 #!/usr/bin/env node
-// O contraste das cores de texto dos três temas (tarefas 062 e 064).
+// O contraste das cores de texto dos três temas (tarefas 062, 064 e 066).
 //
 // Lê as cores do próprio `assets/site.css` do dist (sem número fixo aqui) e
-// confere cada cor de texto sobre `--bg` e sobre `--panel`, nos três temas,
-// contra o AA da WCAG: 4,5:1. O 3:1 vale só para os pares de texto grande
-// listados em `LARGE`, cada um com o motivo escrito. Uma variável que aponta
-// para outra (`--link: var(--accent-strong)`) é resolvida no mesmo tema.
+// confere cada cor de texto sobre o fundo dela, nos três temas, contra o AA
+// da WCAG: 4,5:1. O 3:1 vale só para os pares de texto grande listados em
+// `LARGE`, cada um com o motivo escrito. Uma variável que aponta para outra
+// (`--link: var(--accent-strong)`) é resolvida no mesmo tema.
 //
-// As cores de texto são as de `TEXT` mais todo token que o CSS põe em
-// `color: var(--x)` (a varredura, tarefa 064): uma regra nova com
-// `color: var(--accent)` entra na conta sem ninguém lembrar de pôr o token na
-// lista, e a falha diz o seletor. Ficam de fora só os tokens de
-// `OTHER_BACKGROUND` (texto sobre outro fundo, como o `--on-accent` dos botões)
-// e os seletores de `NOT_TEXT` (o que pinta com `color` mas não é texto), cada
-// um com o motivo. Um token de escopo (`--b-texto: var(--ink)` dentro de
-// `.busca-modal`) é seguido até o token do tema. `color` com outro valor
-// (`color-mix`, cor fixa, `inherit`) não entra: a conta só sabe ler token.
+// As cores de texto são as de `TEXT` mais todo token que o CSS (e os atributos
+// `style` das páginas do dist, tarefa 066) põe em `color: var(--x)`: uma
+// regra nova entra na conta sem ninguém lembrar de pôr o token na lista, e a
+// falha diz o seletor. O fundo de cada uma (tarefa 066):
+// - o da própria regra, quando ela tem `background: var(--y)` (os botões e os
+//   seus `:hover`). Esse par é automático e não entra em `PAIRS`: dentro da
+//   mesma regra, ele não tem como ficar desatualizado;
+// - senão, o de `PAIRS` (seletor → fundo e motivo), para o texto cujo fundo
+//   vem de outra regra (o link no cabeçalho de tabela, por exemplo);
+// - senão, `--bg` e `--panel`. Um `--on-*` aqui é falha ("par novo"): é texto
+//   feito para outro fundo, e a conta não sabe sobre qual ele cai.
+// Ficam de fora só os seletores de `NOT_TEXT` (o que pinta com `color` mas não
+// é texto), cada um com o motivo. Um token de escopo (`--b-texto: var(--ink)`
+// dentro de `.busca-modal`, com o do tema por cima) é seguido até o token do
+// tema. `color` com outro valor (`color-mix`, cor fixa, `inherit`) não entra:
+// a conta só sabe ler token.
 //
 // Uso: node tools/ci/contraste.mjs <dist>
 //      node tools/ci/contraste.mjs --autoteste
