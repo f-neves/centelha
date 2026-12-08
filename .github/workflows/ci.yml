@@ -374,6 +374,14 @@ jobs:
         if: ${{ inputs.ficha_parte == '' && inputs.paginas == '' }}
         run: node tools/ci/links.mjs dist
 
+      # Nenhum botão (nem role="button") dentro de link, em nenhuma página
+      # (tarefa 061: a marca do glossário não nasce dentro de link).
+      - &botao-em-link
+        name: Botão dentro de link
+        run: |
+          node tools/ci/botao-em-link.mjs --autoteste
+          node tools/ci/botao-em-link.mjs dist
+
       - &ilhas
         name: Prova das ilhas sem página portada (página de teste fora do dist)
         if: ${{ inputs.ficha_parte == '' && inputs.paginas == '' }}
@@ -614,6 +622,7 @@ jobs:
       - *guardar-medida
       - *teto
       - *links
+      - *botao-em-link
       - *ilhas
       - *busca
       - *busca-escondido

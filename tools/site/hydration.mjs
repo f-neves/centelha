@@ -396,8 +396,6 @@ let failures = 0;
 // Quantas páginas tiveram termo do glossário marcado (a prova falha se
 // nenhuma tiver: a conferência do cartão não pode passar calada).
 let pagesWithTerms = 0;
-// Quantas tiveram marca dentro de link conferida pelo Enter.
-let pagesWithLinkedTerms = 0;
 // Os capítulos sem nenhum termo do glossário no texto (na comparação com o
 // auto-link do site atual, os outros 27 têm termo marcado).
 const CHAPTERS_WITHOUT_TERMS = ['regras/custo-montarias-e-viagens/'];
@@ -464,10 +462,6 @@ flush();
 if (pages.some((e) => e.rel.startsWith('regras/')) && pagesWithTerms === 0) {
   failures++;
   console.log('FALHA nenhuma página com termo do glossário marcado (o cartão não foi conferido)');
-}
-if (pages.some((e) => e.rel === '') && pagesWithLinkedTerms === 0) {
-  failures++;
-  console.log('FALHA nenhuma marca dentro de link conferida pelo Enter (a inicial tem várias)');
 }
 
 await browser.close();
@@ -1114,42 +1108,11 @@ async function checkCards(page, rel) {
     await page.send('Input.dispatchKeyEvent', { type, key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
   }
   if (!(await popIs(null))) problems.push('Esc não fechou o cartão depois do diálogo');
-  // A marca dentro de um link (`<span class="ref" role="button">`): o Enter
-  // nela abre o diálogo do termo e não segue o link de fora.
-  const inner = await page.eval(`(() => {
-    // A primeira que aparece (a de um bloco fechado não recebe o foco).
-    const s = [...document.querySelectorAll('main a[href] .ref:not([href])')].find((x) => x.getClientRects().length);
-    if (!s) return null;
-    s.dataset.enterProbe = '';
-    const data = JSON.parse(document.getElementById('ref-data').textContent);
-    return data.find((d) => d.id === s.dataset.ref && (d.via ?? 'ref') === 'ref')?.name ?? null;
-  })()`);
-  if (inner) {
-    const before = await page.eval('location.href');
-    await focusSteady(page, '[data-enter-probe]');
-    if (!(await page.eval("document.activeElement?.hasAttribute('data-enter-probe') ?? false"))) problems.push('a marca dentro de link não recebeu o foco');
-    for (const type of ['keyDown', 'keyUp']) {
-      await page.send('Input.dispatchKeyEvent', { type, key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13 });
-    }
-    const openedByEnter = await until(page, `document.querySelector('.ref-modal').open && document.querySelector('.ref-modal .rm-head b')?.textContent === ${JSON.stringify(inner)}`);
-    const m = await page.eval("({ open: document.querySelector('.ref-modal').open, name: document.querySelector('.ref-modal .rm-head b')?.textContent ?? null, url: location.href })");
-    if (openedByEnter === null) problems.push(late(`o Enter na marca dentro de link não abriu o diálogo de ${inner} (${JSON.stringify(m)})`));
-    else if (m.url !== before) problems.push(`o Enter na marca dentro de link seguiu o link: ${JSON.stringify(m)}`);
-    await page.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 2, y: 2 });
-    for (const type of ['keyDown', 'keyUp']) {
-      await page.send('Input.dispatchKeyEvent', { type, key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
-    }
-    if ((await until(page, "!document.querySelector('.ref-modal').open")) === null) problems.push(late('Esc não fechou o diálogo aberto pelo Enter'));
-    for (let i = 0; i < 10; i++) {
-      if (await page.eval("!!document.querySelector('.ref-pop')")) break;
-      await new Promise((ok) => setTimeout(ok, 100));
-    }
-    for (const type of ['keyDown', 'keyUp']) {
-      await page.send('Input.dispatchKeyEvent', { type, key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
-    }
-    await popIs(null);
-    pagesWithLinkedTerms++;
-  }
+  // Nenhuma marca (nem outro botão) dentro de link, na página viva, depois
+  // das ilhas (tarefa 061: o termo dentro de link fica como texto; a
+  // conferência do dist, botao-em-link.mjs, olha o HTML gravado).
+  const inLink = await page.eval("[...document.querySelectorAll('main a[href] :is(.ref, button, [role=button])')].slice(0, 3).map((x) => x.closest('a').getAttribute('href') + ': ' + x.outerHTML.slice(0, 120))");
+  if (inLink.length) problems.push(`botão dentro de link: ${JSON.stringify(inLink)}`);
   return problems;
 }
 
