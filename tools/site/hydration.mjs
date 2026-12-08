@@ -3537,14 +3537,20 @@ async function checkBestiaryViewer(page, part) {
   // a diferença de propósito do foco (tarefa 058) tem de aparecer no visor
   if (part === 'visor' && !vdiff.focusOnLens) say('o visor: nenhum passo com o foco na lupa ao fechar (tarefa 058)');
   if (part === 'visor' && !vdiff.focusInDialog) say('o visor: nenhum passo com o foco dentro do visor aberto (tarefa 058)');
-  // abrir e fechar não pulam (layout-shift)
+  // abrir e fechar não pulam (layout-shift). Antes de medir, o card vem à
+  // tela e a página para de se mexer: as fichas vizinhas com
+  // `content-visibility` ganham a altura de verdade ao entrar na tela, e
+  // sob carga isso caía dentro da medida (0,0021 no modo economia, run
+  // 47965066178), sem nada a ver com o visor. A falha diz o que se mexeu.
   const shift = async (open) => {
-    await page.eval("(() => { window.__p2vcls = 0; new PerformanceObserver((l) => { for (const e of l.getEntries()) if (!e.hadRecentInput) window.__p2vcls += e.value; }).observe({ type: 'layout-shift' }); return true; })()");
+    await page.eval(`(() => { document.querySelector(${JSON.stringify(open)})?.scrollIntoView({ block: 'center', behavior: 'instant' }); return true; })()`);
+    await page.eval("new Promise((ok) => { let last = performance.now(); const o = new PerformanceObserver(() => { last = performance.now(); }); o.observe({ type: 'layout-shift' }); const go = () => (performance.now() - last > 300 ? (o.disconnect(), ok(true)) : setTimeout(go, 50)); setTimeout(go, 50); setTimeout(() => { o.disconnect(); ok(false); }, 5000); })");
+    await page.eval("(() => { window.__p2vcls = 0; window.__p2vsrc = []; new PerformanceObserver((l) => { for (const e of l.getEntries()) if (!e.hadRecentInput) { window.__p2vcls += e.value; for (const s of e.sources ?? []) { const n = s.node; window.__p2vsrc.push(n ? (n.id ? '#' + n.id : (n.className && typeof n.className === 'string' ? n.tagName?.toLowerCase() + '.' + n.className.split(' ')[0] : n.nodeName)) : '?'); } } }).observe({ type: 'layout-shift' }); return true; })()");
     await bestiaryClickAt(page, open);
     await bestiaryPress(page, 'Escape', 'Escape', 27);
     await page.eval(frames);
     const cls = await page.eval('window.__p2vcls');
-    if (cls > 0.001) say(`abrir e fechar (${open}) pula a página: layout-shift ${cls.toFixed(4)}`);
+    if (cls > 0.001) say(`abrir e fechar (${open}) pula a página: layout-shift ${cls.toFixed(4)} (${[...new Set(await page.eval('window.__p2vsrc'))].slice(0, 6).join(', ') || 'sem fonte'})`);
   };
 
   if (part === 'cartão') {
