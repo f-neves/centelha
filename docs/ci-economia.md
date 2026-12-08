@@ -37,6 +37,30 @@ e referências do mesmo commit, clippy, testes, paridade, WebAssembly) roda em
 todo PR e todo push no `main`, como hoje. Nenhuma prova deixa de rodar: cada uma
 roda pelo menos uma vez, no PR ou no `main`.
 
+## Regras que valem com a chave ligada ou desligada (tarefa 067)
+
+- **O "Run workflow" de repetir** (com `ficha_parte` ou `paginas` preenchida)
+  roda só o Site (a montagem dos dois `dist/`) e o job Repetir. O Verificar, a
+  prova 2, as capturas e as conferências do Site ficam de fora, e o Plano
+  também, para a chave ligada não trocar a repetição pelo "Site e provas". De 15
+  jobs e 35 minutos somados para 4 jobs (07/12/2026).
+- **A caixa `abas`** do Repetir, vazia, vale 1 aba quando a fila é uma entrada
+  só (por mais repetida que seja), como a entrada roda na prova 2, e 4 com mais
+  de uma. Quem conta é o `tools/site/hydration.mjs`: `ficha/` sem
+  `ficha_parte` (cinco partes) e `bestiario/` sozinho (sete entradas) são
+  várias. Com 4 abas na mesma entrada, a prova é mais dura que o CI (as abas
+  disputam a máquina) e continua disponível pela caixa.
+- **O job "Limpar o cache"** roda depois de cada push no `main`, quando os
+  outros jobs já gravaram (`tools/ci/limpa-cache.mjs`). De cada prefixo de
+  chave do `main` fica a entrada mais nova, exceto a que nenhum run usa há mais
+  de dois dias, que sai mesmo sendo a mais nova (um prefixo que nenhum job pede
+  mais). Os jobs do mesmo push acabaram de restaurar os seus caches, então todo
+  prefixo vivo tem uso recente; os dois dias são folga para um job que não rodou
+  naquele push. Uma falha de listar ou de apagar não reprova o `main`
+  (`continue-on-error`). A caixa `simular_limpeza` do "Run workflow" lista o que
+  apagaria, sem apagar. No primeiro push, o cache foi de 167 entradas e 9,74 GB
+  para 6 e 1,76 GB (o limite do GitHub é 10 GB).
+
 ## A conta (03/12/2026, refeita em 05/12/2026)
 
 Medido nas execuções reais das duas últimas semanas (minutos cobrados, cada
