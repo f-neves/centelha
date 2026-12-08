@@ -340,10 +340,15 @@ const BESTIARY_FILTER_EXCEPTIONS = { 'terreno: qualquer; pântano e imundície':
 const DESKTOP = { width: 1280, height: 900, deviceScaleFactor: 1, mobile: false };
 const PHONE = { width: 375, height: 812, deviceScaleFactor: 1, mobile: true };
 
-// Quantas abas ao mesmo tempo (`HYDRATION_TABS`, padrão 4). Cada aba tem o
-// seu contexto de navegador (armazenamento próprio) e pega a próxima página da
-// fila; dentro de uma aba as páginas seguem em ordem, como na prova em série.
-const TABS = Math.max(1, Number.parseInt(process.env.HYDRATION_TABS ?? '4', 10) || 1);
+// Quantas abas ao mesmo tempo (`HYDRATION_TABS`). Cada aba tem o seu contexto
+// de navegador (armazenamento próprio) e pega a próxima página da fila; dentro
+// de uma aba as páginas seguem em ordem, como na prova em série. Sem o número
+// (ou vazio, a caixa abas do Repetir): 1 quando a fila é uma entrada só, por
+// mais repetida que seja, como a entrada roda na Prova 2; 4 com mais de uma
+// (a ficha inteira são cinco, o bestiário inteiro são sete). A regra fica só
+// aqui (tarefa 067): 4 abas da mesma entrada é prova mais dura que o CI.
+const distinctEntries = new Set(pages.map((e) => `${e.rel}|${e.part}|${e.viewer ?? ''}`)).size;
+const TABS = Math.max(1, Number.parseInt(process.env.HYDRATION_TABS || (distinctEntries === 1 ? '1' : '4'), 10) || 1);
 // Uma página que trava não segura as outras: passou disto, falha com o motivo.
 const PAGE_TIMEOUT_MS = Number.parseInt(process.env.HYDRATION_PAGE_TIMEOUT_MS ?? '120000', 10);
 // Uma página (ou parte da ficha) que passa disto ainda passa, mas sai com um
