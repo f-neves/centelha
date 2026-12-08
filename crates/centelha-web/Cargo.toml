@@ -44,6 +44,11 @@ path = "tests/supabase_meta.rs"
 required-features = ["ssr"]
 
 [[test]]
+name = "bestiary_editor_screen"
+path = "tests/bestiary_editor_screen.rs"
+required-features = ["ssr"]
+
+[[test]]
 name = "derived_calc"
 path = "tests/derived_calc.rs"
 required-features = ["ssr"]

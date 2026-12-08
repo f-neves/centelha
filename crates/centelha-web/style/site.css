@@ -2423,3 +2423,19 @@ html[data-theme='classico'][data-fundo="ficha"] body.page-ficha .sheet-frame {
 @media (prefers-reduced-motion: reduce) { .infobox { animation: none; } }
 /* A faísca fora da tela (fatia 7): a ilha pausa o SMIL, e o brilho para aqui. */
 .centelha-spark.fora-de-vista { animation-play-state: paused; }
+
+/* O editor do bestiário, bestiario/editor/ (tarefa 059): as peças da janela
+   do site atual (BestiaEditor.astro), numa página. */
+.ed-voltar { margin-top: 0; }
+.ed-colunas { display: grid; grid-template-columns: 3fr 2fr; gap: 1rem; align-items: start; }
+.ed-campo { display: grid; gap: .4rem; }
+#ed-fonte, #ed-json { width: 100%; min-height: 55vh; font-family: monospace; font-size: .9rem; line-height: 1.45; }
+#ed-der { white-space: pre-wrap; overflow-wrap: anywhere; }
+.ed-problemas { padding-left: 1.2rem; overflow-wrap: anywhere; }
+.ed-status { min-height: 1.5em; white-space: pre-line; overflow-wrap: anywhere; }
+.ed-acoes { display: flex; gap: .6rem; align-items: center; flex-wrap: wrap; margin-block: 1rem; }
+#ed-arquivo { max-width: 14rem; }
+@media (max-width: 700px) {
+  .ed-colunas { grid-template-columns: 1fr; }
+  #ed-fonte { min-height: 45vh; }
+}

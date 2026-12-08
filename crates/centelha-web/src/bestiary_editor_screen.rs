@@ -248,7 +248,10 @@ mod browser {
         }
 
         fn store(w: &Window, o: &Object) {
-            if let (Some(s), Some(t)) = (storage(w), JSON::stringify(o).ok().and_then(|t| t.as_string())) {
+            if let (Some(s), Some(t)) = (
+                storage(w),
+                JSON::stringify(o).ok().and_then(|t| t.as_string()),
+            ) {
                 let _ = s.set_item(DRAFTS_STORAGE_KEY, &t);
             }
         }
@@ -434,7 +437,10 @@ mod browser {
             JsFuture::from(resp.text().ok()?).await.ok()?.as_string()
         }
         .await;
-        match file.ok_or(OPEN_FAILED_TEXT).and_then(|f| published_source(&f)) {
+        match file
+            .ok_or(OPEN_FAILED_TEXT)
+            .and_then(|f| published_source(&f))
+        {
             Ok(text) => {
                 s.open_text(&text);
                 if let Some(t) = then {
@@ -532,7 +538,10 @@ mod browser {
             let f = Closure::once_into_js(move || s2.recalc_now());
             if let Ok(h) = s
                 .window
-                .set_timeout_with_callback_and_timeout_and_arguments_0(f.unchecked_ref(), TYPING_PAUSE_MS)
+                .set_timeout_with_callback_and_timeout_and_arguments_0(
+                    f.unchecked_ref(),
+                    TYPING_PAUSE_MS,
+                )
             {
                 s.timer.set(h);
             }
@@ -557,12 +566,14 @@ mod browser {
         let s2 = s.clone();
         listen(&s.source, "input", move |_| schedule(&s2));
         on_click(s, "ed-ir-erro", |s| s.go_to_error());
-        on_click(s, "ed-formatar", |s| match s.editor.export(&s.source.value()) {
-            Ok(j) => {
-                s.source.set_value(&j);
-                s.recalc_now();
+        on_click(s, "ed-formatar", |s| {
+            match s.editor.export(&s.source.value()) {
+                Ok(j) => {
+                    s.source.set_value(&j);
+                    s.recalc_now();
+                }
+                Err(p) => s.say(&lines(&p)),
             }
-            Err(p) => s.say(&lines(&p)),
         });
         on_click(s, "ed-salvar", |s| {
             let text = s.source.value();
@@ -602,34 +613,44 @@ mod browser {
                 },
             );
         });
-        on_click(s, "ed-copiar", |s| match s.editor.export(&s.source.value()) {
-            Ok(j) => {
-                let s = s.clone();
-                spawn_local(async move {
-                    let clip = Reflect::get(&s.window, &"navigator".into())
-                        .and_then(|n| Reflect::get(&n, &"clipboard".into()));
-                    let write = clip.as_ref().ok().and_then(|c| {
-                        Reflect::get(c, &"writeText".into())
-                            .ok()?
-                            .dyn_into::<js_sys::Function>()
-                            .ok()?
-                            .call1(c, &JsValue::from_str(&j))
-                            .ok()?
-                            .dyn_into::<js_sys::Promise>()
-                            .ok()
+        on_click(s, "ed-copiar", |s| {
+            match s.editor.export(&s.source.value()) {
+                Ok(j) => {
+                    let s = s.clone();
+                    spawn_local(async move {
+                        let clip = Reflect::get(&s.window, &"navigator".into())
+                            .and_then(|n| Reflect::get(&n, &"clipboard".into()));
+                        let write = clip.as_ref().ok().and_then(|c| {
+                            Reflect::get(c, &"writeText".into())
+                                .ok()?
+                                .dyn_into::<js_sys::Function>()
+                                .ok()?
+                                .call1(c, &JsValue::from_str(&j))
+                                .ok()?
+                                .dyn_into::<js_sys::Promise>()
+                                .ok()
+                        });
+                        let done = match write {
+                            Some(p) => JsFuture::from(p).await,
+                            None => Err(JsValue::from_str(
+                                "a área de transferência não está disponível",
+                            )),
+                        };
+                        match done {
+                            Ok(_) => s.say(COPIED_TEXT),
+                            Err(e) => s.say(&error_text(&e)),
+                        }
                     });
-                    let done = match write {
-                        Some(p) => JsFuture::from(p).await,
-                        None => Err(JsValue::from_str("a área de transferência não está disponível")),
-                    };
-                    match done {
-                        Ok(_) => s.say(COPIED_TEXT),
-                        Err(e) => s.say(&error_text(&e)),
-                    }
-                });
+                }
+                Err(p) => s.say(&lines(&p)),
             }
-            Err(p) => s.say(&lines(&p)),
         });
+        bind_import(s);
+        bind_leave(s);
+    }
+
+    /// "Importar JSON": o arquivo conferido (`validarFonte`) abre no campo.
+    fn bind_import(s: &Rc<Screen>) {
         if let Some(input) = s.document.get_element_by_id("ed-arquivo") {
             let s = s.clone();
             listen(&input, "change", move |ev| {
@@ -658,7 +679,10 @@ mod browser {
                 });
             });
         }
-        // sair com a fonte diferente da guardada avisa
+    }
+
+    /// Sair com a fonte diferente da guardada avisa.
+    fn bind_leave(s: &Rc<Screen>) {
         let s2 = s.clone();
         listen(&s.window, "beforeunload", move |ev| {
             if s2.source.value() != *s2.saved.borrow() {
