@@ -204,15 +204,17 @@ async function runTouch(page, add) {
   // direita com o clique colado no fim do arrasto, sem ler nada da página no
   // meio (ler o estado entre os dois levava segundos no Repetir com abas em
   // paralelo). Termina na mesma imagem do passo de cima.
-  // O fim do arrasto e o clique vão em fila pelo CDP, sem esperar a resposta
-  // de um para mandar o outro (o navegador os trata na ordem): só um await,
-  // no fim.
+  // O clique sai logo que o navegador responde pelo fim do arrasto, sem ler
+  // nada da página no meio; o apertar e o soltar do botão vão em fila. Mandar
+  // o fim do arrasto junto, em fila, não serve: o navegador entrega o clique
+  // do mouse antes do toque (o CI mediu o clique 230 a 700 ms antes do
+  // `touchend`).
   const fast = async (x, y) => {
     await page.eval("(window.__p2toque.end = NaN, window.__p2toque.click = NaN, true)");
     await page.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] });
     await page.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: x + 41, y: y + 2 }] });
+    await page.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
     await Promise.all([
-      page.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] }),
       page.send('Input.dispatchMouseEvent', { type: 'mousePressed', x, y, button: 'left', clickCount: 1 }),
       page.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x, y, button: 'left', clickCount: 1 }),
     ]);
