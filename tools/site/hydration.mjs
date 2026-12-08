@@ -239,7 +239,7 @@ const sharded = alone.length && shard[1] > 1
 // Sem partes (o modo economia roda a prova inteira num job só) e com
 // `HYDRATION_ALONE`, as entradas dessas páginas ficam para o fim e rodam uma
 // de cada vez, em 1 aba, como cada uma roda na sua parte da Prova 2; as
-// outras vêm antes, nas abas de sempre (tarefa 068: as sete do bestiário
+// outras vêm antes, nas abas de sempre (tarefa 068: as entradas do bestiário
 // juntas em 4 abas encostavam nos 120 s). A lista é a mesma da Prova 2.
 const solo = alone.length && shard[1] === 1 ? sharded.filter((e) => alone.includes(e.rel)) : [];
 const shared = solo.length ? sharded.filter((e) => !alone.includes(e.rel)) : sharded;
