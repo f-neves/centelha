@@ -18,15 +18,16 @@
 )]
 
 // As ilhas que a página `ficha/` não usa ficam fora do WebAssembly dela
-// (`#[cfg(not(feature = "sheet"))]`), e as que `bestiario/` não usa, fora do
-// dele (feature `bestiary`): cada `#[island]` é uma exportação do pacote, e
+// (`#[cfg(not(feature = "sheet"))]`), e as que `bestiario/` e
+// `bestiario/editor/` não usam, fora dos deles (features `bestiary` e
+// `bestiary-editor`, tarefa 059): cada `#[island]` é uma exportação do pacote, e
 // sem o corte todas entram em todos. O gerador (`ssr`) e o pacote comum
 // (`hydrate`) seguem com todas, menos as próprias da ficha e do bestiário. A
 // P2 confere que a página não pede ilha que o pacote dela não tem
 // (`checkSheetIslands`, `checkBestiaryIslands`).
-#[cfg(not(any(feature = "sheet", feature = "bestiary")))]
+#[cfg(not(any(feature = "sheet", feature = "bestiary", feature = "bestiary-editor")))]
 pub mod art_filter;
-#[cfg(not(any(feature = "sheet", feature = "bestiary")))]
+#[cfg(not(any(feature = "sheet", feature = "bestiary", feature = "bestiary-editor")))]
 pub mod back_to_top;
 // Cada pacote é um só dos três cortes (o `xtask` tem um teste que confere os três pares): a ficha (`sheet`), o bestiário (`bestiary`) ou o editor do
 // bestiário (`bestiary-editor`). Combinar dois deixaria as ilhas cortadas de um e o motor do outro no
@@ -46,6 +47,10 @@ compile_error!(
 // que o testa e escreve os dados da página).
 #[cfg(any(feature = "ssr", feature = "bestiary-editor"))]
 pub mod bestiary_editor;
+// A tela do editor do bestiário (a página `bestiario/editor/`, tarefa 059): o gerador desenha a
+// casca, e o WebAssembly do editor a liga.
+#[cfg(any(feature = "ssr", feature = "bestiary-editor"))]
+pub mod bestiary_editor_screen;
 // A montagem do bestiário só entra no WebAssembly dele (feature `bestiary`).
 #[cfg(any(feature = "ssr", feature = "bestiary"))]
 pub mod bestiary_mount;
@@ -53,19 +58,19 @@ pub mod bookmarks;
 pub mod cards;
 #[cfg(any(feature = "ssr", feature = "sheet"))]
 pub mod derived_calc;
-#[cfg(not(any(feature = "sheet", feature = "bestiary")))]
+#[cfg(not(any(feature = "sheet", feature = "bestiary", feature = "bestiary-editor")))]
 pub mod effect_tabs;
-#[cfg(not(any(feature = "sheet", feature = "bestiary")))]
+#[cfg(not(any(feature = "sheet", feature = "bestiary", feature = "bestiary-editor")))]
 pub mod equipment_filter;
-#[cfg(not(any(feature = "sheet", feature = "bestiary")))]
+#[cfg(not(any(feature = "sheet", feature = "bestiary", feature = "bestiary-editor")))]
 pub mod feat_tree;
-#[cfg(not(any(feature = "sheet", feature = "bestiary")))]
+#[cfg(not(any(feature = "sheet", feature = "bestiary", feature = "bestiary-editor")))]
 pub mod markers;
-#[cfg(not(feature = "bestiary"))]
+#[cfg(not(any(feature = "bestiary", feature = "bestiary-editor")))]
 pub mod roller;
 pub mod search;
 pub mod search_match;
-#[cfg(not(feature = "bestiary"))]
+#[cfg(not(any(feature = "bestiary", feature = "bestiary-editor")))]
 pub mod shapes;
 // A ficha só entra no WebAssembly dela (feature `sheet`); o gerador a desenha.
 #[cfg(any(feature = "ssr", feature = "sheet"))]
@@ -73,16 +78,16 @@ pub mod sheet_editor;
 pub mod shell;
 pub mod sort;
 pub mod spark;
-#[cfg(not(any(feature = "sheet", feature = "bestiary")))]
+#[cfg(not(any(feature = "sheet", feature = "bestiary", feature = "bestiary-editor")))]
 pub mod tables;
-#[cfg(not(any(feature = "sheet", feature = "bestiary")))]
+#[cfg(not(any(feature = "sheet", feature = "bestiary", feature = "bestiary-editor")))]
 pub mod technique_filter;
 #[cfg(any(feature = "ssr", feature = "sheet"))]
 pub mod technique_pill;
 pub mod theme;
-#[cfg(not(feature = "bestiary"))]
+#[cfg(not(any(feature = "bestiary", feature = "bestiary-editor")))]
 pub mod toc;
-#[cfg(any(feature = "sheet", feature = "bestiary"))]
+#[cfg(any(feature = "sheet", feature = "bestiary", feature = "bestiary-editor"))]
 mod ui_dialog;
 
 #[cfg(feature = "ssr")]

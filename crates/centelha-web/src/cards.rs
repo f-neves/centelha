@@ -22,8 +22,8 @@ pub fn RefCards() -> impl IntoView {
 }
 
 /// O foco de ilha num elemento que pode estar fora da janela, sem rolagem
-/// suave (tarefa 057). Só a ficha o usa.
-#[cfg(feature = "sheet")]
+/// suave (tarefa 057). A ficha e o editor do bestiário o usam.
+#[cfg(any(feature = "sheet", feature = "bestiary-editor"))]
 pub(crate) use browser::focus_steady;
 /// Abre o diálogo do termo sem rolar a página (o `openNoScroll` do site
 /// atual); a comparação dos fixados também o usa.
@@ -513,7 +513,7 @@ mod browser {
     /// teclado virtual encolhe a janela) e não coberto: o
     /// `elementFromPoint` no centro dele devolve ele mesmo. O site atual usa
     /// o `focus()` simples (`ficha-engine.ts:2496`, o nome da peça livre).
-    #[cfg(feature = "sheet")]
+    #[cfg(any(feature = "sheet", feature = "bestiary-editor"))]
     #[expect(
         clippy::cast_possible_truncation,
         reason = "coordenadas da janela, em px: cabem em f32 com folga"
