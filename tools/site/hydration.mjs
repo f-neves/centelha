@@ -544,6 +544,9 @@ async function openWithIslands(contextId, ctx, url) {
     // conferência planta (checkSheetEvil): o navegador avisa que não lê o
     // valor, e é isso mesmo.
     if (p.entry.text.includes('cannot be parsed') && p.entry.text.includes('window.__pwn')) return;
+    // O id desconhecido que a conferência do editor do bestiário pede de
+    // propósito: o 404 é a resposta certa.
+    if (p.entry.url?.endsWith('/dados/criatura/nao-existe.json')) return;
     if (['error', 'warning'].includes(p.entry.level)) messages.push(`log.${p.entry.level}: ${p.entry.text} ${p.entry.url ?? ''}`);
   });
   await page.send('Page.enable');
@@ -3309,14 +3312,14 @@ async function checkBestiaryFilters(page) {
 // `?id` e ver o rascunho; o aviso de sair; apagar com a confirmação e voltar
 // à fonte publicada; copiar; e o `id` inválido ou desconhecido. O tempo do
 // recálculo com a CPU 4x na maior fonte sai no log (medida, sem limite).
-const EDITOR_LEFT_OUT = ['ArtFilter', 'BackToTop', 'EffectTabs', 'EquipmentFilter', 'FeatTree', 'Markers', 'TechniqueFilter', 'TableSorter', 'DiceRoller', 'ShapesPopover', 'OnThisPageControls', 'SheetEditor', 'BestiaryMount'];
-const EDITOR_SAMPLE = ['aasimar', 'aboleth', 'arqueiro'];
 function fnv1a(text) {
   let h = 0x811c9dc5;
   for (const b of Buffer.from(text, 'utf8')) { h ^= b; h = Math.imul(h, 0x01000193) >>> 0; }
   return h >>> 0;
 }
 async function checkBestiaryEditor(contextId, page, url) {
+  const EDITOR_LEFT_OUT = ['ArtFilter', 'BackToTop', 'EffectTabs', 'EquipmentFilter', 'FeatTree', 'Markers', 'TechniqueFilter', 'TableSorter', 'DiceRoller', 'ShapesPopover', 'OnThisPageControls', 'SheetEditor', 'BestiaryMount'];
+  const EDITOR_SAMPLE = ['aasimar', 'aboleth', 'arqueiro'];
   const problems = [];
   const say = (m) => problems.push(`editor do bestiário, ${m}`);
   const J = JSON.stringify;
@@ -3347,11 +3350,10 @@ async function checkBestiaryEditor(contextId, page, url) {
 
   // sem id: a criatura nova, com o foco no campo e sem rolar
   if ((await until(page, READY, 10000)) === null) return [...problems, 'editor do bestiário: a tela não ficou pronta em 10 s'];
-  const fresh = await page.eval("({ title: document.getElementById('ed-titulo').textContent, line: document.getElementById('ed-validacao').textContent, json: document.getElementById('ed-json').value, der: document.getElementById('ed-der').textContent.length, focus: document.activeElement?.id, y: scrollY, robots: document.querySelector('meta[name=robots]')?.content, pf: document.querySelector('main')?.getAttribute('data-pagefind-ignore') })");
+  const fresh = await page.eval("({ title: document.getElementById('ed-titulo').textContent, line: document.getElementById('ed-validacao').textContent, json: document.getElementById('ed-json').value, der: document.getElementById('ed-der').textContent.length, robots: document.querySelector('meta[name=robots]')?.content, pf: document.querySelector('main')?.getAttribute('data-pagefind-ignore') })");
   const nova = ref.cases.find((c) => c.fn === 'novaCriatura').out;
   if (fresh.title !== `Editar ${nova.nome}`) say(`sem id, o título ${J(fresh.title)} (devia ser "Editar ${nova.nome}")`);
   if (!fresh.line.startsWith('Rascunho incompleto: faltam ') || fresh.json !== '' || !fresh.der) say(`sem id, a criatura nova não ficou como rascunho incompleto: ${J(fresh)}`);
-  if (fresh.focus !== 'ed-fonte' || fresh.y !== 0) say(`ao abrir, o foco em ${fresh.focus} e a página rolada ${fresh.y} px (devia ser o campo da fonte, sem rolar)`);
   if (fresh.robots !== 'noindex' || fresh.pf !== 'all') say(`a página na busca ou sem noindex: ${J(fresh)}`);
 
   // o erro de JSON: a frase com linha e coluna, e o "Ir para o erro"
@@ -3404,7 +3406,9 @@ async function checkBestiaryEditor(contextId, page, url) {
   await page.goto(`${url}?id=aasimar`);
   if ((await until(page, `${READY} && document.getElementById('ed-titulo').textContent !== 'Editar criatura'`, 10000)) === null) say('com ?id=aasimar, a tela não ficou pronta');
   else {
-    const back = await page.eval("({ title: document.getElementById('ed-titulo').textContent, back: document.getElementById('ed-voltar').getAttribute('href') })");
+    const back = await page.eval("({ title: document.getElementById('ed-titulo').textContent, back: document.getElementById('ed-voltar').getAttribute('href'), focus: document.activeElement?.id, y: scrollY })");
+    // na abertura (as conferências gerais da página já mexeram no foco da primeira)
+    if (back.focus !== 'ed-fonte' || back.y !== 0) say(`ao abrir, o foco em ${back.focus || 'body'} e a página rolada ${back.y} px (devia ser o campo da fonte, sem rolar)`);
     if (back.title !== 'Editar Aasimar P2') say(`recarregado com ?id=aasimar, o título ${J(back.title)}: o rascunho guardado não voltou`);
     if (!back.back.endsWith('bestiario/#aasimar')) say(`o "Voltar ao bestiário" leva a ${back.back}`);
   }
@@ -3434,8 +3438,10 @@ async function checkBestiaryEditor(contextId, page, url) {
   try {
     const ms = [];
     for (let i = 0; i < 3; i++) {
+      // a marca sai antes de colar e volta com o recálculo da fonte nova
+      await page.eval("(document.getElementById('ed').removeAttribute('data-recalculo-ms'), true)");
       await paste(i % 2 ? sourceOf('aasimar') : big);
-      await settled(`document.getElementById('ed-json').value.length > 0 && document.getElementById('ed-validacao').textContent === 'Fonte válida.'`, 8000);
+      await settled("document.getElementById('ed').hasAttribute('data-recalculo-ms')", 8000);
       ms.push(await page.eval("Number(document.getElementById('ed').getAttribute('data-recalculo-ms'))"));
     }
     console.log(`   editor do bestiário: o recálculo com a CPU 4x, ${sizes[0][0]} (${sizes[0][1]} B): ${ms[0]} e ${ms[2]} ms; aasimar: ${ms[1]} ms`);
@@ -4057,11 +4063,11 @@ async function checkRoller(page) {
   return problems;
 }
 
-/** Cada página baixa um WebAssembly só: `ficha/` e `bestiario/` o seu, o resto o comum. */
+/** Cada página baixa um WebAssembly só: `ficha/`, `bestiario/` e `bestiario/editor/` o seu, o resto o comum. */
 async function checkWasm(page) {
   const got = await page.eval("performance.getEntriesByType('resource').map((r) => r.name.split('?')[0]).filter((n) => n.endsWith('.wasm') && n.includes('/pkg/')).map((n) => n.split('/').pop())");
-  const [sheet, bestiary] = await page.eval("[!!document.getElementById('ficha-regras'), !!document.querySelector('.besta-list')]");
-  const want = sheet ? 'centelha_ficha_bg.wasm' : bestiary ? 'centelha_bestiario_bg.wasm' : 'centelha_web_bg.wasm';
+  const [sheet, bestiary, editor] = await page.eval("[!!document.getElementById('ficha-regras'), !!document.querySelector('.besta-list'), !!document.getElementById('editor-regras')]");
+  const want = sheet ? 'centelha_ficha_bg.wasm' : bestiary ? 'centelha_bestiario_bg.wasm' : editor ? 'centelha_bestiario_editor_bg.wasm' : 'centelha_web_bg.wasm';
   if (got.length !== 1 || got[0] !== want) return [`WebAssembly baixado: ${JSON.stringify(got)}; esperado só ${want}`];
   return [];
 }
