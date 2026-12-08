@@ -897,3 +897,14 @@ Nomes de classe e atributo do site atual que ficam por paridade: `eq-img`, `eq-f
 | foco firme, sem rolagem suave | `focus_steady` | conferência do foco do Arsenal (P2) | `checkSheetArsenalFocus`, `ArsenalFocus` |
 | páginas que têm de existir | `REQUIRED` | páginas pendentes | `PENDING` |
 | blocos lado a lado na falha | `sideBySide` | comparação do `dist` com a referência | `pagina-texto-dist.mjs` |
+
+## A criatura na mesa, no cliente (acréscimo de 07/12, tarefa 078 do Backend)
+
+| Português | Inglês | Português | Inglês |
+|---|---|---|---|
+| aviso da janela | `Notice` | pergunta com botão | `ConfirmNotice` |
+| mesas em que a pessoa é Mestre | `game_master_tables`, `game_master_tables_query` | mesas que já têm a criatura | `creature_tables_query` |
+| adicionar e tirar a criatura da mesa | `add_creature_mutation`, `remove_creature_mutation` | duplicado ou único aceito | `is_duplicate_error` |
+| "Entrar" (o destino) | `sign_in_prompt`, `sign_in_url` | contas desligadas | `accounts_off_notice` |
+| nenhuma mesa | `no_tables_notice` | erro ao buscar as mesas | `load_tables_error_text` |
+| ordenar as mesas | `order_tables` | | |
