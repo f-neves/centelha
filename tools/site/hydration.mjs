@@ -231,11 +231,19 @@ if (alone.length && shard[1] > 1 && aloneParts >= shard[1]) {
   console.error(`HYDRATION_ALONE_PARTS=${aloneParts} não deixa parte para as outras páginas (HYDRATION_SHARD=${shard.join('/')})`);
   process.exit(2);
 }
-const pages = alone.length && shard[1] > 1
+const sharded = alone.length && shard[1] > 1
   ? (shard[0] > shard[1] - aloneParts
     ? entries.filter((e) => alone.includes(e.rel)).filter((_, i) => i % aloneParts === shard[0] - (shard[1] - aloneParts) - 1)
     : entries.filter((e) => !alone.includes(e.rel)).filter((_, i) => i % (shard[1] - aloneParts) === shard[0] - 1))
   : entries.filter((_, i) => i % shard[1] === shard[0] - 1);
+// Sem partes (o modo economia roda a prova inteira num job só) e com
+// `HYDRATION_ALONE`, as entradas dessas páginas ficam para o fim e rodam uma
+// de cada vez, em 1 aba, como cada uma roda na sua parte da Prova 2; as
+// outras vêm antes, nas abas de sempre (tarefa 068: as sete do bestiário
+// juntas em 4 abas encostavam nos 120 s). A lista é a mesma da Prova 2.
+const solo = alone.length && shard[1] === 1 ? sharded.filter((e) => alone.includes(e.rel)) : [];
+const shared = solo.length ? sharded.filter((e) => !alone.includes(e.rel)) : sharded;
+const pages = [...shared, ...solo];
 const THEMES = ['classico', 'escuro', 'legivel'];
 // O tema de partida de cada página: pelo lugar dela na lista completa da
 // prova (todas as páginas de `dist`, a ficha contada por parte), rodando os
@@ -347,7 +355,8 @@ const PHONE = { width: 375, height: 812, deviceScaleFactor: 1, mobile: true };
 // mais repetida que seja, como a entrada roda na Prova 2; 4 com mais de uma
 // (a ficha inteira são cinco, o bestiário inteiro são sete). A regra fica só
 // aqui (tarefa 067): 4 abas da mesma entrada é prova mais dura que o CI.
-const distinctEntries = new Set(pages.map((e) => `${e.rel}|${e.part}|${e.viewer ?? ''}`)).size;
+// As entradas sozinhas do fim (`solo`) não contam: rodam sempre em 1 aba.
+const distinctEntries = new Set(shared.map((e) => `${e.rel}|${e.part}|${e.viewer ?? ''}`)).size;
 const TABS = Math.max(1, Number.parseInt(process.env.HYDRATION_TABS || (distinctEntries === 1 ? '1' : '4'), 10) || 1);
 // Uma página que trava não segura as outras: passou disto, falha com o motivo.
 const PAGE_TIMEOUT_MS = Number.parseInt(process.env.HYDRATION_PAGE_TIMEOUT_MS ?? '120000', 10);
@@ -374,9 +383,10 @@ let pagesWithLinkedTerms = 0;
 // auto-link do site atual, os outros 27 têm termo marcado).
 const CHAPTERS_WITHOUT_TERMS = ['regras/custo-montarias-e-viagens/'];
 
-const tabs = Math.min(TABS, pages.length) || 1;
+const tabs = Math.min(TABS, shared.length) || 1;
 console.log(`hidratação: ${pages.length} páginas de ${dist} (base ${base}), navegador ${browser.executable}, ${tabs} abas`
-  + `${shard[1] > 1 ? `, parte ${shard[0]} de ${shard[1]} (de ${entries.length} páginas)` : ''}`);
+  + `${shard[1] > 1 ? `, parte ${shard[0]} de ${shard[1]} (de ${entries.length} páginas)` : ''}`
+  + `${solo.length ? ` (as ${solo.length} últimas sozinhas, em 1 aba: ${alone.join(', ')})` : ''}`);
 
 // As linhas saem na ordem das páginas, como na prova em série: cada resultado
 // espera os de antes dele.
@@ -404,8 +414,10 @@ let next = 0;
 // descartar, somado em todas as abas.
 let contextMs = 0;
 const runStarted = Date.now();
-await Promise.all(Array.from({ length: tabs }, async () => {
-  while (next < pages.length) {
+// Uma aba pega a próxima página da fila até `limit`: primeiro as `shared` nas
+// abas todas, depois as `solo` numa aba só.
+const worker = async (limit) => {
+  while (next < limit) {
     const i = next++;
     // Cada página num contexto novo do navegador: armazenamento limpo
     // (localStorage, sessionStorage, cookies), e não o que a página anterior
@@ -423,7 +435,11 @@ await Promise.all(Array.from({ length: tabs }, async () => {
     }
     flush();
   }
-}));
+};
+await Promise.all(Array.from({ length: tabs }, () => worker(shared.length)));
+const sharedMs = Date.now() - runStarted;
+await worker(pages.length);
+if (solo.length) console.log(`(as ${shared.length} primeiras em ${(sharedMs / 1000).toFixed(1)} s com ${tabs} abas; as ${solo.length} sozinhas em ${((Date.now() - runStarted - sharedMs) / 1000).toFixed(1)} s)`);
 flush();
 
 if (pages.some((e) => e.rel.startsWith('regras/')) && pagesWithTerms === 0) {
