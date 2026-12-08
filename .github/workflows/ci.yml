@@ -393,12 +393,14 @@ jobs:
           include-hidden-files: true
 
   # A prova 2 do ADR 0003 (hidratação), em release e em depuração, cada uma
-  # dividida em seis partes que rodam ao mesmo tempo: juntas, são todas as
+  # dividida em nove partes que rodam ao mesmo tempo: juntas, são todas as
   # páginas, com as mesmas conferências (HYDRATION_SHARD em hydration.mjs). As
-  # quatro últimas são só o bestiário, uma entrada em cada: a página, o visor
-  # e as duas metades do cartão (HYDRATION_ALONE, tarefas 053, 054 e 055).
+  # sete últimas são só o bestiário, uma entrada em cada: a página, o visor,
+  # as duas metades do cartão, o carrossel, o toque no carrossel e o andar
+  # entre criaturas (HYDRATION_ALONE, tarefas 053 a 056; o toque saiu do
+  # carrossel no PR 260, que passava de 60 s em depuração).
   prova2:
-    name: Prova 2 (${{ matrix.modo }}, parte ${{ matrix.parte }} de 6)
+    name: Prova 2 (${{ matrix.modo }}, parte ${{ matrix.parte }} de 9)
     needs: site
     # O Site depende do Plano, que fica pulado com a chave desligada: sem esta
     # condição, o GitHub pula também quem depende do Site.
@@ -409,7 +411,7 @@ jobs:
       fail-fast: false
       matrix:
         modo: [release, depuracao]
-        parte: [1, 2, 3, 4, 5, 6]
+        parte: [1, 2, 3, 4, 5, 6, 7, 8, 9]
     steps:
       - name: Baixar o repositório
         uses: actions/checkout@v7.0.1
@@ -432,10 +434,20 @@ jobs:
 
       - name: Prova de hidratação
         env:
-          HYDRATION_SHARD: ${{ matrix.parte }}/6
+          HYDRATION_SHARD: ${{ matrix.parte }}/9
           HYDRATION_ALONE: bestiario/
-          HYDRATION_ALONE_PARTS: 4
+          HYDRATION_ALONE_PARTS: 7
         run: node tools/site/hydration.mjs dist
+
+      # O texto das páginas do Rust contra o do site atual (tarefa 066), só na
+      # parte 1 de cada build; roda mesmo se a hidratação falhar. As listas das
+      # páginas ficam no próprio script.
+      - name: Texto das páginas contra o site atual
+        if: ${{ !cancelled() && matrix.parte == 1 }}
+        # o caminho base sai do próprio dist (detectBase), como na hidratação
+        run: |
+          node tools/site/pagina-texto-dist.mjs --autoteste
+          node tools/site/pagina-texto-dist.mjs dist --content content
 
   # Só por "Run workflow", com a caixa ficha_parte ou paginas preenchida: a P2
   # só na ficha (nas partes pedidas) ou só nas páginas pedidas, cada uma
@@ -611,3 +623,11 @@ jobs:
       - name: Prova de hidratação (depuração)
         if: needs.plano.outputs.depuracao == 'true'
         run: node tools/site/hydration.mjs dist
+
+      # O texto das páginas (tarefa 066) num build só: o último montado aqui (o de
+      # depuração no main, o de release fora dele).
+      - name: Texto das páginas contra o site atual
+        if: ${{ !cancelled() && (needs.plano.outputs.release == 'true' || needs.plano.outputs.depuracao == 'true') }}
+        run: |
+          node tools/site/pagina-texto-dist.mjs --autoteste
+          node tools/site/pagina-texto-dist.mjs dist --content content
