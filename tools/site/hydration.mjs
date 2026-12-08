@@ -41,6 +41,7 @@ import { join, resolve } from 'node:path';
 import { detectBase, launch, listPages, serve } from './cdp.mjs';
 import { READ_PAGE as BESTIARY_READ_PAGE, READ_REFS as BESTIARY_READ_REFS, READ_TOP as BESTIARY_READ_TOP, diffPage as bestiaryDiffPage, diffTops as bestiaryDiffTops } from './bestiary-top.mjs';
 import { diffScript as bestiaryDiffScript, runScript as bestiaryRunScript } from './bestiary-filters.mjs';
+import { diffGallery as bestiaryDiffGallery, runGallery as bestiaryRunGallery, stepsOf as bestiaryGalleryStepsOf } from './bestiary-gallery.mjs';
 import { READ_VIEWER as BESTIARY_READ_VIEWER, SCROLL_TO as bestiaryScrollTo, clickAt as bestiaryClickAt, diffViewer as bestiaryDiffViewer, press as bestiaryPress, runViewer as bestiaryRunViewer, stepsOf as bestiaryStepsOf } from './bestiary-viewer.mjs';
 import { READ_MODAL as TRAIT_READ_MODAL, PREPARE as TRAIT_PREPARE, clickName as traitClickName, NAME_NOMEADO as TRAIT_NAME_NOMEADO } from './sheet-trait-modal.mjs';
 
@@ -97,13 +98,14 @@ const P2_WATCH_READ = `(() => { const w = window.__p2watch; window.__p2watchOff?
 const dist = resolve(process.argv[2] ?? 'dist');
 const base = detectBase(dist);
 // `PAGES` (caminhos separados por vírgula) limita a prova a essas páginas. No
-// bestiário, `bestiario/[visor]` (ou `[cartão]`, `[cartão 2]`, `[página]`)
-// roda só aquela entrada: o Repetir mede uma entrada sem as outras.
+// bestiário, `bestiario/[visor]` (ou `[cartão]`, `[cartão 2]`, `[carrossel]`,
+// `[andar]`, `[página]`; mais de uma, repetindo o caminho) roda só essas
+// entradas: o Repetir mede uma entrada sem as outras.
 const pageItems = process.env.PAGES ? process.env.PAGES.split(',') : null;
 const onlyEntry = new Map();
 for (const item of pageItems ?? []) {
   const m = item.match(/^(.*?)\[(.+)\]$/);
-  if (m) onlyEntry.set(m[1], m[2]);
+  if (m) onlyEntry.set(m[1], [...(onlyEntry.get(m[1]) ?? []), m[2]]);
 }
 const allPages = pageItems ? [...new Set(pageItems.map((p) => p.replace(/\[.*\]$/, '')))] : listPages(dist);
 // `HYDRATION_SHARD=i/n` roda só a parte i de n (as páginas de posição i, i+n,
@@ -207,11 +209,13 @@ const cpuRate = Math.max(1, Number(process.env.P2_CPU ?? '1') || 1);
 // `PAGE_REPEAT=n` faz o mesmo com as outras páginas (com `PAGES`, para medir uma
 // oscilação numa página só).
 const pageRepeat = Math.max(1, Number.parseInt(process.env.PAGE_REPEAT ?? '1', 10) || 1);
-// O bestiário tem mais três entradas (`viewer`, tarefas 054 e 055), cada uma com
-// aba e limite próprios: o visor com o voltar ao topo, e o cartão flutuante em
-// duas metades das criaturas (`CARD_PARTS` em bestiary-viewer.mjs).
-// Numa entrada só com a página, o CI em depuração levava 108 s.
-const entries = allPages.flatMap((rel) => (isSheet(rel) ? sheetOnly.flatMap((part) => Array.from({ length: sheetRepeat }, () => ({ rel, part }))) : Array.from({ length: pageRepeat }, () => (rel === 'bestiario/' ? [{ rel, part: null }, { rel, part: null, viewer: 'visor' }, { rel, part: null, viewer: 'cartão' }, { rel, part: null, viewer: 'cartão 2' }].filter((e) => !onlyEntry.has(rel) || (e.viewer ?? 'página') === onlyEntry.get(rel)) : [{ rel, part: null }])).flat()));
+// O bestiário tem mais cinco entradas (`viewer`, tarefas 054, 055 e 056), cada
+// uma com aba e limite próprios: o visor com o voltar ao topo, o cartão
+// flutuante em duas metades das criaturas (`CARD_PARTS` em
+// bestiary-viewer.mjs), o carrossel com o toque, e o andar entre criaturas com
+// "Ver todas" (bestiary-gallery.mjs). Numa entrada só com a página, o CI em
+// depuração levava 108 s.
+const entries = allPages.flatMap((rel) => (isSheet(rel) ? sheetOnly.flatMap((part) => Array.from({ length: sheetRepeat }, () => ({ rel, part }))) : Array.from({ length: pageRepeat }, () => (rel === 'bestiario/' ? [{ rel, part: null }, { rel, part: null, viewer: 'visor' }, { rel, part: null, viewer: 'cartão' }, { rel, part: null, viewer: 'cartão 2' }, { rel, part: null, viewer: 'carrossel' }, { rel, part: null, viewer: 'andar' }].filter((e) => !onlyEntry.has(rel) || onlyEntry.get(rel).includes(e.viewer ?? 'página')) : [{ rel, part: null }])).flat()));
 // `HYDRATION_ALONE` (caminhos separados por vírgula) põe essas páginas sozinhas
 // na última parte, e as outras se dividem entre as demais: o CI dá ao
 // bestiário uma parte própria (tarefa 053: o roteiro dos filtros o levou a uns
@@ -597,7 +601,8 @@ async function checkSheetPart(contextId, rel, ctx, part) {
 async function checkBestiaryViewerPart(contextId, rel, ctx, part) {
   const { page, hydrateMs } = await openWithIslands(contextId, ctx, `${server.origin}${base}${rel}`);
   const t = Date.now();
-  ctx.problems.push(...(await checkBestiaryViewer(page, part)));
+  const gallery = part === 'carrossel' || part === 'andar';
+  ctx.problems.push(...(await (gallery ? checkBestiaryGallery(page, part) : checkBestiaryViewer(page, part))));
   ctx.times.push(`bestiário Viewer ${((Date.now() - t) / 1000).toFixed(1)}`);
   return `ilhas em ${hydrateMs} ms`;
 }
@@ -3285,6 +3290,81 @@ async function checkBestiaryFilters(page) {
     slow: (rate) => page.send('Emulation.setCPUThrottlingRate', { rate: rate || 1 }),
   });
   return bestiaryDiffScript(ref.steps, got, { exceptions: BESTIARY_FILTER_EXCEPTIONS, pairs: BESTIARY_SAME_NAME }).slice(0, 20).map((d) => `bestiário, os filtros: ${d}`);
+}
+
+// O carrossel das imagens e o andar entre criaturas do bestiário (fatia 8,
+// tarefa 056), em duas entradas próprias da prova (`part`: 'carrossel', com o
+// toque, ou 'andar', com "Ver todas"): a parte do roteiro de
+// `bestiary-gallery.mjs` comparada com a do site atual
+// (`bestiary-gallery.json`). Sem referência: a imagem nunca cortada no quadro
+// do carrossel e na grade, no celular, em 1024 px e na tela larga; e abrir,
+// trocar de imagem e fechar não pulam.
+async function checkBestiaryGallery(page, part) {
+  const problems = [];
+  const say = (m) => problems.push(`bestiário, ${m}`);
+  await page.waitFor("!document.querySelector('template.besta-adiada') && document.documentElement.hasAttribute('data-bestiario-montado')", 20000).catch(() => {});
+  const ref = JSON.parse(readFileSync(new URL('./bestiary-gallery.json', import.meta.url), 'utf8'));
+  const parts = part === 'carrossel' ? ['carrossel', 'toque'] : ['andar', 'todas'];
+  const got = await bestiaryRunGallery(page, parts);
+  for (const d of bestiaryDiffGallery(bestiaryGalleryStepsOf(ref.steps, parts), got).diffs.slice(0, 20)) say(`o ${parts.join(' e o ')}: ${d}`);
+  const shown = "(() => { const g = document.getElementById('galeria'); return !!g && !g.hidden; })()";
+  // A imagem inteira: `object-fit: contain`, a caixa da imagem dentro do
+  // quadro (ou da célula), e o quadro na largura da janela.
+  const FIT = `(() => {
+    const r = (e) => e.getBoundingClientRect();
+    const inside = (p, q) => p.left >= q.left - 0.5 && p.top >= q.top - 0.5 && p.right <= q.right + 0.5 && p.bottom <= q.bottom + 0.5;
+    const grid = !document.getElementById('gal-grade').hidden;
+    const boxes = grid ? [...document.querySelectorAll('#gal-grade .gal-celula')].map((c) => [c, c.querySelector('img')]) : [[document.getElementById('gal-quadro'), document.getElementById('gal-img')]];
+    const bad = boxes.filter(([b, i]) => !i || getComputedStyle(i).objectFit !== 'contain' || !inside(r(i), r(b)) || r(b).left < -0.5 || r(b).right > innerWidth + 0.5);
+    return { n: boxes.length, bad: bad.map(([b]) => b.className) };
+  })()`;
+  const sizes = [PHONE, { ...DESKTOP, width: 1024 }, { ...DESKTOP, width: 1440 }];
+  if (part === 'carrossel') {
+    // abrir, trocar de imagem e fechar não pulam (layout-shift)
+    await page.eval("(() => { window.__p2gcls = 0; new PerformanceObserver((l) => { for (const e of l.getEntries()) if (!e.hadRecentInput) window.__p2gcls += e.value; }).observe({ type: 'layout-shift' }); return true; })()");
+    await bestiaryClickAt(page, '#aasimar .arte img');
+    if ((await until(page, shown)) === null) say(late('o carrossel não abriu pela arte do aasimar'));
+    await bestiaryClickAt(page, '#gal-prox');
+    await bestiaryPress(page, 'ArrowRight', 'ArrowRight', 39);
+    await bestiaryPress(page, 'Escape', 'Escape', 27);
+    await page.eval('new Promise((ok) => requestAnimationFrame(() => requestAnimationFrame(() => ok(true))))');
+    const cls = await page.eval('window.__p2gcls');
+    if (cls > 0.001) say(`abrir, trocar e fechar o carrossel pula a página: layout-shift ${cls.toFixed(4)}`);
+    // o quadro nas três larguras, em cada imagem do aasimar
+    try {
+      for (const m of sizes) {
+        await page.send('Emulation.setDeviceMetricsOverride', m);
+        const hit = await bestiaryClickAt(page, '#aasimar .arte img');
+        if (hit !== true || (await until(page, shown)) === null) { say(`o carrossel em ${m.width} px: o clique na arte do aasimar não o abriu (${hit})`); continue; }
+        for (let k = 0; k < 4; k++) {
+          const f = await page.eval(FIT);
+          if (f.bad.length) say(`o carrossel em ${m.width} px, imagem ${k + 1}: a imagem não cabe inteira no quadro (${JSON.stringify(f)})`);
+          await bestiaryPress(page, 'ArrowRight', 'ArrowRight', 39);
+        }
+        await bestiaryPress(page, 'Escape', 'Escape', 27);
+      }
+    } finally {
+      await page.send('Emulation.setDeviceMetricsOverride', DESKTOP);
+    }
+    return problems;
+  }
+  // a grade de "Ver todas" nas três larguras (o aasimar já com as 10 imagens
+  // da parte `todas` do roteiro)
+  try {
+    for (const m of sizes) {
+      await page.send('Emulation.setDeviceMetricsOverride', m);
+      const hit = await bestiaryClickAt(page, '#aasimar .arte img');
+      if (hit !== true || (await until(page, shown)) === null) { say(`a grade em ${m.width} px: o clique na arte do aasimar não abriu o carrossel (${hit})`); continue; }
+      await bestiaryClickAt(page, '#gal-todas');
+      if ((await until(page, "!document.getElementById('gal-grade').hidden")) === null) say(late(`a grade em ${m.width} px: "Ver todas" não abriu a grade`));
+      const f = await page.eval(FIT);
+      if (f.n !== 10 || f.bad.length) say(`a grade em ${m.width} px: ${f.n} células (eram 10), e a imagem não cabe inteira em ${JSON.stringify(f.bad)}`);
+      await bestiaryPress(page, 'Escape', 'Escape', 27);
+    }
+  } finally {
+    await page.send('Emulation.setDeviceMetricsOverride', DESKTOP);
+  }
+  return problems;
 }
 
 // O visor da arte, o cartão flutuante, o voltar ao topo e as faíscas do
