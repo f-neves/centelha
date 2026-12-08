@@ -72,9 +72,9 @@ fn check_site(base: &str) {
     let pages = site.write(&out).expect("o site se grava");
     // A inicial, os capítulos, o glossário, Equipamentos, as quatro das Artes
     // (o redirecionamento, as regras, o catálogo e os Efeitos), as Técnicas, o rolador, o índice das
-    // Proezas, as 51 Proezas, a ficha, o bestiário, o guia do bestiário e a de
-    // não encontrada.
-    assert_eq!(pages.len(), site.chapters().len() + 13 + 52);
+    // Proezas, as 51 Proezas, a ficha, o bestiário, o guia do bestiário, a de
+    // não encontrada, e as Árvores, o Arcano e a Área do Mestre (tarefa 060).
+    assert_eq!(pages.len(), site.chapters().len() + 16 + 52);
     // Os Efeitos saem inteiros no HTML, sem WebAssembly: os 189 cartões.
     let effects = std::fs::read_to_string(out.join("artes/efeitos/index.html")).expect("Efeitos");
     assert_eq!(effects.matches("class=\"panel efeito\"").count(), 189);
