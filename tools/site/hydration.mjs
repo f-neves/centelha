@@ -98,7 +98,7 @@ const P2_WATCH_READ = `(() => { const w = window.__p2watch; window.__p2watchOff?
 const dist = resolve(process.argv[2] ?? 'dist');
 const base = detectBase(dist);
 // `PAGES` (caminhos separados por vírgula) limita a prova a essas páginas. No
-// bestiário, `bestiario/[visor]` (ou `[cartão]`, `[cartão 2]`, `[carrossel]`,
+// bestiário, `bestiario/[visor]` (ou `[cartão]`, `[cartão 2]`, `[carrossel]`, `[carrossel 2]`,
 // `[andar]`, `[página]`; mais de uma, repetindo o caminho) roda só essas
 // entradas: o Repetir mede uma entrada sem as outras.
 const pageItems = process.env.PAGES ? process.env.PAGES.split(',') : null;
@@ -209,14 +209,17 @@ const cpuRate = Math.max(1, Number(process.env.P2_CPU ?? '1') || 1);
 // `PAGE_REPEAT=n` faz o mesmo com as outras páginas (com `PAGES`, para medir uma
 // oscilação numa página só).
 const pageRepeat = Math.max(1, Number.parseInt(process.env.PAGE_REPEAT ?? '1', 10) || 1);
-// O bestiário tem mais seis entradas (`viewer`, tarefas 054, 055 e 056), cada
-// uma com aba e limite próprios: o visor com o voltar ao topo, o cartão
+// O bestiário tem mais sete entradas (`viewer`, tarefas 054, 055, 056 e 058),
+// cada uma com aba e limite próprios: o visor com o voltar ao topo, o cartão
 // flutuante em duas metades das criaturas (`CARD_PARTS` em
-// bestiary-viewer.mjs), o carrossel, o toque no carrossel (separado no PR 260:
-// junto, a entrada passava de 60 s em depuração), e o andar entre criaturas
+// bestiary-viewer.mjs), o carrossel (o roteiro comparado, o srcset e os
+// diálogos), o carrossel 2 (as provas sem referência: o layout-shift e a
+// imagem inteira nas três larguras; separado na tarefa 058, porque junto a
+// entrada passava de 60 s em release), o toque no carrossel (separado no PR
+// 260: junto, a entrada passava de 60 s em depuração), e o andar entre criaturas
 // com "Ver todas" (bestiary-gallery.mjs). Numa entrada só com a página, o CI em
 // depuração levava 108 s.
-const entries = allPages.flatMap((rel) => (isSheet(rel) ? sheetOnly.flatMap((part) => Array.from({ length: sheetRepeat }, () => ({ rel, part }))) : Array.from({ length: pageRepeat }, () => (rel === 'bestiario/' ? [{ rel, part: null }, { rel, part: null, viewer: 'visor' }, { rel, part: null, viewer: 'cartão' }, { rel, part: null, viewer: 'cartão 2' }, { rel, part: null, viewer: 'carrossel' }, { rel, part: null, viewer: 'toque' }, { rel, part: null, viewer: 'andar' }].filter((e) => !onlyEntry.has(rel) || onlyEntry.get(rel).includes(e.viewer ?? 'página')) : [{ rel, part: null }])).flat()));
+const entries = allPages.flatMap((rel) => (isSheet(rel) ? sheetOnly.flatMap((part) => Array.from({ length: sheetRepeat }, () => ({ rel, part }))) : Array.from({ length: pageRepeat }, () => (rel === 'bestiario/' ? [{ rel, part: null }, { rel, part: null, viewer: 'visor' }, { rel, part: null, viewer: 'cartão' }, { rel, part: null, viewer: 'cartão 2' }, { rel, part: null, viewer: 'carrossel' }, { rel, part: null, viewer: 'carrossel 2' }, { rel, part: null, viewer: 'toque' }, { rel, part: null, viewer: 'andar' }].filter((e) => !onlyEntry.has(rel) || onlyEntry.get(rel).includes(e.viewer ?? 'página')) : [{ rel, part: null }])).flat()));
 // `HYDRATION_ALONE` (caminhos separados por vírgula) põe essas páginas sozinhas
 // na última parte, e as outras se dividem entre as demais: o CI dá ao
 // bestiário uma parte própria (tarefa 053: o roteiro dos filtros o levou a uns
@@ -607,7 +610,7 @@ async function checkSheetPart(contextId, rel, ctx, part) {
 async function checkBestiaryViewerPart(contextId, rel, ctx, part) {
   const { page, hydrateMs } = await openWithIslands(contextId, ctx, `${server.origin}${base}${rel}`);
   const t = Date.now();
-  const gallery = part === 'carrossel' || part === 'toque' || part === 'andar';
+  const gallery = part === 'carrossel' || part === 'carrossel 2' || part === 'toque' || part === 'andar';
   ctx.problems.push(...(await (gallery ? checkBestiaryGallery(page, part) : checkBestiaryViewer(page, part))));
   ctx.times.push(`bestiário Viewer ${((Date.now() - t) / 1000).toFixed(1)}`);
   return `ilhas em ${hydrateMs} ms`;
@@ -3299,8 +3302,9 @@ async function checkBestiaryFilters(page) {
 }
 
 // O carrossel das imagens e o andar entre criaturas do bestiário (fatia 8,
-// tarefa 056), em duas entradas próprias da prova (`part`: 'carrossel', com o
-// toque, ou 'andar', com "Ver todas"): a parte do roteiro de
+// tarefa 056), em entradas próprias da prova (`part`: 'carrossel', com o
+// srcset e os diálogos; 'carrossel 2', só as provas sem referência; 'toque';
+// ou 'andar', com "Ver todas"): a parte do roteiro de
 // `bestiary-gallery.mjs` comparada com a do site atual
 // (`bestiary-gallery.json`). Sem referência: a imagem nunca cortada no quadro
 // do carrossel e na grade, no celular, em 1024 px e na tela larga; e abrir,
@@ -3309,23 +3313,28 @@ async function checkBestiaryGallery(page, part) {
   const problems = [];
   const say = (m) => problems.push(`bestiário, ${m}`);
   await page.waitFor("!document.querySelector('template.besta-adiada') && document.documentElement.hasAttribute('data-bestiario-montado')", 20000).catch(() => {});
-  const ref = JSON.parse(readFileSync(new URL('./bestiary-gallery.json', import.meta.url), 'utf8'));
-  const parts = { carrossel: ['carrossel'], toque: ['toque'], andar: ['andar', 'todas'] }[part];
-  // o srcset antes do roteiro: depois dele, as imagens grandes já estão no
-  // cache, e o navegador as usa em qualquer largura
-  if (part === 'carrossel') problems.push(...(await checkGallerySrcset(page)));
-  const got = await bestiaryRunGallery(page, parts);
-  const diff = bestiaryDiffGallery(bestiaryGalleryStepsOf(ref.steps, parts), got);
-  for (const d of diff.diffs.slice(0, 20)) say(`o ${parts.join(' e o ')}: ${d}`);
-  // o toque é o roteiro e, sem referência, a pinça e o arrasto cancelado
-  // (a entrada passou de 60 s junto com o carrossel)
-  if (part === 'toque') return [...problems, ...(await checkGalleryTouch(page))];
-  // as exceções de propósito (tarefa 058) têm de aparecer: sem elas, a prova
-  // do comportamento novo não rodou
-  if (part === 'carrossel' && !diff.exceptions['Tab preso']) say('o carrossel: o passo do Tab não foi conferido (exceção "Tab preso")');
-  if (part === 'carrossel' && !diff.exceptions['foco no diálogo']) say('o carrossel: nenhum passo com o foco dentro do diálogo (exceção "foco no diálogo")');
-  if (!diff.exceptions['foco na lupa']) say(`o ${parts.join(' e o ')}: nenhum passo com o foco na lupa (exceção "foco na lupa")`);
-  if (part === 'carrossel') problems.push(...(await checkGalleryDialogs(page)));
+  // o roteiro comparado, o srcset e os diálogos; o carrossel 2 não os roda
+  if (part !== 'carrossel 2') {
+    const ref = JSON.parse(readFileSync(new URL('./bestiary-gallery.json', import.meta.url), 'utf8'));
+    const parts = { carrossel: ['carrossel'], toque: ['toque'], andar: ['andar', 'todas'] }[part];
+    // o srcset antes do roteiro: depois dele, as imagens grandes já estão no
+    // cache, e o navegador as usa em qualquer largura
+    if (part === 'carrossel') problems.push(...(await checkGallerySrcset(page)));
+    const got = await bestiaryRunGallery(page, parts);
+    const diff = bestiaryDiffGallery(bestiaryGalleryStepsOf(ref.steps, parts), got);
+    for (const d of diff.diffs.slice(0, 20)) say(`o ${parts.join(' e o ')}: ${d}`);
+    // o toque é o roteiro e, sem referência, a pinça e o arrasto cancelado
+    // (a entrada passou de 60 s junto com o carrossel)
+    if (part === 'toque') return [...problems, ...(await checkGalleryTouch(page))];
+    // as exceções de propósito (tarefa 058) têm de aparecer: sem elas, a prova
+    // do comportamento novo não rodou
+    if (part === 'carrossel' && !diff.exceptions['Tab preso']) say('o carrossel: o passo do Tab não foi conferido (exceção "Tab preso")');
+    if (part === 'carrossel' && !diff.exceptions['foco no diálogo']) say('o carrossel: nenhum passo com o foco dentro do diálogo (exceção "foco no diálogo")');
+    if (!diff.exceptions['foco na lupa']) say(`o ${parts.join(' e o ')}: nenhum passo com o foco na lupa (exceção "foco na lupa")`);
+    if (part === 'carrossel') problems.push(...(await checkGalleryDialogs(page)));
+  }
+  // o carrossel termina aqui; as provas sem referência dele são do carrossel 2
+  if (part === 'carrossel') return problems;
   const shown = "(() => { const g = document.getElementById('galeria'); return !!g && g.open; })()";
   // A imagem inteira: `object-fit: contain`, a caixa da imagem dentro do
   // quadro (ou da célula), e o quadro na largura da janela.
@@ -3338,7 +3347,7 @@ async function checkBestiaryGallery(page, part) {
     return { n: boxes.length, bad: bad.map(([b]) => b.className) };
   })()`;
   const sizes = [PHONE, { ...DESKTOP, width: 1024 }, { ...DESKTOP, width: 1440 }];
-  if (part === 'carrossel') {
+  if (part === 'carrossel 2') {
     // abrir, trocar de imagem e fechar não pulam (layout-shift)
     await page.eval("(() => { window.__p2gcls = 0; new PerformanceObserver((l) => { for (const e of l.getEntries()) if (!e.hadRecentInput) window.__p2gcls += e.value; }).observe({ type: 'layout-shift' }); return true; })()");
     await bestiaryClickAt(page, '#aasimar .arte img');
