@@ -24,8 +24,8 @@ import { detectBase, launch, serve } from './cdp.mjs';
  * comparam (aqui, uma deitada, uma em pé e uma quadrada). */
 export const VIEWER_IDS = ['aboleth', 'cao-de-guerra-nessiano', 'lamia', 'aguia-gigante', 'medusa', 'corvo'];
 
-/** As criaturas do cartão: quatro com a imagem igual nos dois sites, quatro
- * com Forma, e as que não têm Poderes ou Informações (o botão que falta fica
+/** As criaturas do cartão: quatro com a imagem igual nos dois sites, três
+ * com Forma (arconte-cao, lobisomem e dragao-dourado-adulto), e as que não têm Poderes ou Informações (o botão que falta fica
  * registrado). Desde a cópia 0f0c6e3e, também uma com o selo "sem regra ainda"
  * (bodak) e um dos elementais novos (elemental-do-fogo-grande). */
 export const CARD_IDS = ['aasimar', 'aboleth', 'arconte-cao', 'lamia', 'cao-de-guerra-nessiano', 'lobisomem', 'djinn', 'dragao-dourado-adulto', 'goblin', 'plesiossauro', 'aguia-real', 'bodak', 'elemental-do-fogo-grande'];
