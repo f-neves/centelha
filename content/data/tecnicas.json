@@ -415,10 +415,10 @@
       "punho-que-parte-pedra"
     ],
     "aliases": [],
-    "texto": "O soco projeta uma onda que atinge todos numa linha ou numa área à frente.",
+    "texto": "O soco projeta uma onda que atinge todos numa linha ou numa área à frente: **+4d6** de dano no golpe. A área é a Linha do grau 5 (16 m de comprimento, 1 m de largura) ou a Explosão do grau 5 (6,5 m de diâmetro), à escolha de quem usa.",
     "pendente": false,
     "nivel": 5,
-    "efeito": "estado"
+    "efeito": "dano"
   },
   {
     "id": "punho-do-cataclismo",
@@ -435,10 +435,10 @@
       "quebra-montanhas"
     ],
     "aliases": [],
-    "texto": "Racha o chão num raio enorme; devasta a área e remodela o terreno.",
+    "texto": "Racha o chão; devasta a área e remodela o terreno: **+6d6** de dano no golpe, a todos na Explosão do grau 6 (8 m de diâmetro).",
     "pendente": false,
     "nivel": 6,
-    "efeito": "estado"
+    "efeito": "dano"
   },
   {
     "id": "tom-de-autoridade",
@@ -774,7 +774,7 @@
       "reflexos-de-vento"
     ],
     "aliases": [],
-    "texto": "Você se esquiva como quem já sabia: **anula** um ataque, agindo pela previsão.",
+    "texto": "Você se esquiva como quem já sabia: **anula** um ataque (1×/cena), agindo pela previsão.",
     "pendente": false,
     "nivel": 4,
     "efeito": "estado"
@@ -1051,7 +1051,7 @@
       "mira-firme"
     ],
     "aliases": [],
-    "texto": "+4 de Penetração (Absorção ignorada) e +1d6 de dano num disparo cuidadoso. O dano soma com o do Tiro Certeiro (o total é +2d6); a Penetração de +4 substitui a dele.",
+    "texto": "+4 de Penetração (Absorção ignorada) e +2d6 de dano num disparo cuidadoso. O dano de +2d6 substitui o +1d6 do Tiro Certeiro e não soma com ele; a Penetração de +4 substitui a dele.",
     "pendente": false,
     "nivel": 3,
     "efeito": "penetracao"
@@ -1145,10 +1145,10 @@
       "tiro-impossivel"
     ],
     "aliases": [],
-    "texto": "Um disparo vira uma saraivada que cobre uma área inteira.",
+    "texto": "Um disparo vira uma saraivada que cobre uma área inteira: o disparo ganha **+6d6** de dano e atinge todos na Explosão do grau 6 (8 m de diâmetro).",
     "pendente": false,
     "nivel": 6,
-    "efeito": "estado"
+    "efeito": "dano"
   },
   {
     "id": "primeira-impressao",
@@ -2380,7 +2380,7 @@
       "falar-com-os-animais"
     ],
     "aliases": [],
-    "texto": "Imbui de Centelha até 10 animais de Ameaça até 2 (a do Bestiário, que está em recalibração) que estejam com você (os do Chamado, os que você acalmou), até o fim da cena; eles lutam como um esquadrão, pela Regra de Horda.",
+    "texto": "Imbui de Centelha até 10 animais até o nível 2 do Aliado Animal (pelo Porte e pela Força do bicho) que estejam com você (os do Chamado, os que você acalmou), até o fim da cena; eles lutam como um esquadrão, pela Regra de Horda.",
     "pendente": false,
     "nivel": 4,
     "efeito": "estado"
@@ -3236,7 +3236,7 @@
       "toque-preciso"
     ],
     "aliases": [],
-    "texto": "Várias ações manuais finas (pegar, guardar, abrir, trocar de mão) numa ação só, de Velocidade 4. Substitui as Técnicas Mãos Borradas e Mãos Rápidas Demais no que se repete (várias ações manuais finas numa ação).",
+    "texto": "Várias ações manuais finas (pegar, guardar, abrir, trocar de mão) numa ação só, de Velocidade 6. Substitui as Técnicas Mãos Borradas e Mãos Rápidas Demais no que se repete (várias ações manuais finas numa ação).",
     "pendente": false,
     "nivel": 4,
     "efeito": "estado"
@@ -3781,7 +3781,7 @@
       "voz-de-lider"
     ],
     "aliases": [],
-    "texto": "Aliados coordenados ganham +6 de Defesa e de ataque juntos. Substitui a Técnica Formar Fileira na Defesa dos aliados (o +6 toma o lugar do +2); a coordenação da Formar Fileira continua.",
+    "texto": "Aliados coordenados ganham +6 de Defesa e de ataque juntos. Substitui a Técnica Formar Fileira na Defesa dos aliados (o +6 toma o lugar do +4); a coordenação da Formar Fileira continua.",
     "pendente": false,
     "nivel": 3,
     "efeito": "bonus"
@@ -7657,7 +7657,7 @@
       "mira-firme"
     ],
     "aliases": [],
-    "texto": "Mira num ponto fraco antes de soltar: +1d6 de dano e +1 de Penetração (Absorção ignorada) no disparo.",
+    "texto": "Mira num ponto fraco antes de soltar: +1d6 de dano e +3 de Penetração (Absorção ignorada) no disparo.",
     "pendente": false,
     "nivel": 2,
     "efeito": "dano"
@@ -7747,10 +7747,10 @@
       "voz-de-lider"
     ],
     "aliases": [],
-    "texto": "Aliados que o seguem fecham formação: +2 de Defesa e coordenação enquanto o ouvem e o veem.",
+    "texto": "Aliados que o seguem fecham formação: +4 de Defesa e coordenação enquanto o ouvem e o veem.",
     "pendente": false,
     "nivel": 2,
-    "efeito": "estado"
+    "efeito": "bonus"
   },
   {
     "id": "farol-de-coragem",

@@ -3419,7 +3419,7 @@
         "regua": "breve"
       }
     ],
-    "efeito": "Come o metal do equipamento alheio: a armadura perde Absorção e a arma perde dano enquanto durar. Em objeto sem dono a peça simplesmente se desfaz.",
+    "efeito": "Come o metal do equipamento alheio: a armadura perde Absorção e a arma perde dano, −1 de Absorção ou de dano por nível da Arte, enquanto durar. Em objeto sem dono a peça simplesmente se desfaz.",
     "grid": {
       "forma": "alvo",
       "ancora": "objeto",
