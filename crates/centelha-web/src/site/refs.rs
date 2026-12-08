@@ -770,7 +770,8 @@ mod tests {
         let m = marked("<p><a href=\"#\"><strong>Pool</strong></a></p>");
         assert_eq!(m.html, "<p><a href=\"#\"><strong>Pool</strong></a></p>");
         assert_eq!(m.marks, []);
-        let card = "<a class=\"panel\" href=\"/x\"><div class=\"cinzel\">Defesa</div><div>Pool</div></a>";
+        let card =
+            "<a class=\"panel\" href=\"/x\"><div class=\"cinzel\">Defesa</div><div>Pool</div></a>";
         assert_eq!(marked(card).html, card);
         // Com o `a` como pai direto, nada.
         assert_eq!(marked("<p><a href=\"#\">Pool</a></p>").marks, []);
