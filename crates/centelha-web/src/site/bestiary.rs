@@ -171,7 +171,6 @@ pub struct Attack {
     pub damage: String,
     pub speed: String,
     pub note: Option<String>,
-    pub justification: Option<String>,
 }
 
 /// A Vontade, a Aparência (o nível e o modificador) e as Virtudes.
@@ -523,7 +522,6 @@ fn objects<'a>(card: &'a Value, key: &str) -> &'a [Value] {
 /// Os ataques do card fechado, com o pool sem e com o equipamento.
 fn attacks(card: &Value, c: &Value) -> Vec<Attack> {
     let worn = c.get("vestida").filter(|v| truthy(Some(v)));
-    let justification = card.get("justificativaDosAtaques");
     objects(c, "ataques")
         .iter()
         .map(|a| {
@@ -541,10 +539,6 @@ fn attacks(card: &Value, c: &Value) -> Vec<Attack> {
                     .get("notas")
                     .filter(|v| truthy(Some(v)))
                     .map(|v| text(Some(v))),
-                justification: justification
-                    .and_then(|j| j.get(&name))
-                    .filter(|v| truthy(Some(v)))
-                    .map(|v| card_text::justification_text(&text(Some(v)))),
                 name,
             }
         })
@@ -915,7 +909,6 @@ fn attack_view(a: Attack) -> impl IntoView {
             <span class="atk-nome">{a.name}</span>
             <span class="atk-rolls">{roll} {worn} " · Dano " <b>{a.damage}</b> " · Velocidade " {a.speed}</span>
             {a.note.map(|n| view! { <span class="atk-nota muted">{n}</span> })}
-            {a.justification.map(|j| view! { <span class="atk-nota atk-just muted">{j}</span> })}
         </li>
     }
 }
