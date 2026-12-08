@@ -36,15 +36,15 @@ on:
       ficha_parte:
         description: "Repetir só estas partes da ficha na P2 (de 1 a 5, separadas por vírgula; vazio não repete)"
         type: string
-        default: "4"
+        default: ""
       ficha_conferencias:
         description: "Com ficha_parte, rodar só estas conferências da ficha nas partes pedidas (nomes como Arsenal, separados por vírgula; vazio roda todas)"
         type: string
-        default: "4"
+        default: ""
       paginas:
         description: "Repetir estas páginas na P2 (caminhos como artes/regras/, separados por vírgula; vazio não repete). Com ficha_parte junto, valem estas páginas, e ficha_parte só conta se a ficha estiver nelas"
         type: string
-        default: "4"
+        default: ""
       repeticoes:
         description: "Quantas vezes repetir cada parte da ficha ou cada página"
         type: string
@@ -58,9 +58,9 @@ on:
         type: string
         default: "1"
       abas:
-        description: "Quantas abas ao mesmo tempo nas repetições (1 para medir uma entrada como ela roda na Prova 2, sozinha na parte)"
+        description: "Quantas abas ao mesmo tempo nas repetições. Vazio: 1 numa repetição de uma entrada só (uma página ou uma parte da ficha, como ela roda na Prova 2), 4 com mais de uma"
         type: string
-        default: "4"
+        default: ""
 
 permissions:
   contents: read
@@ -508,7 +508,10 @@ jobs:
           SHEET_CHECK: ${{ inputs.ficha_conferencias }}
           SHEET_REPEAT: ${{ inputs.repeticoes }}
           PAGE_REPEAT: ${{ inputs.repeticoes }}
-          HYDRATION_TABS: ${{ inputs.abas }}
+          # Uma entrada só roda em 1 aba, como na Prova 2: 4 abas da mesma entrada
+          # disputam a máquina (o [carrossel] chegou a 86 s) e a prova fica mais
+          # dura que o CI. As 4 continuam pela caixa abas (tarefa 067).
+          HYDRATION_TABS: ${{ inputs.abas != '' && inputs.abas || ((contains(inputs.paginas, ',') || contains(inputs.ficha_parte, ',')) && '4' || '1') }}
           P2_CLICK_LOG: "1"
           P2_CPU: ${{ inputs.cpu }}
         run: node tools/site/hydration.mjs dist
