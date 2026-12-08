@@ -382,6 +382,14 @@ jobs:
           node tools/ci/botao-em-link.mjs --autoteste
           node tools/ci/botao-em-link.mjs dist
 
+      # As cores de texto sobre --bg e --panel, nos três temas, em AA (4,5:1),
+      # lidas do site.css do dist (tarefa 062).
+      - &contraste
+        name: Contraste das cores de texto dos três temas (AA)
+        run: |
+          node tools/ci/contraste.mjs --autoteste
+          node tools/ci/contraste.mjs dist
+
       - &ilhas
         name: Prova das ilhas sem página portada (página de teste fora do dist)
         if: ${{ inputs.ficha_parte == '' && inputs.paginas == '' }}
@@ -624,6 +632,7 @@ jobs:
       - *teto
       - *links
       - *botao-em-link
+      - *contraste
       - *ilhas
       - *busca
       - *busca-escondido

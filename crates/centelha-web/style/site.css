@@ -56,12 +56,12 @@
   --accent: #00BAB4;
   --accent-strong: #0B3B47;
   --accent-soft: #2E8C86;
-  --accent-texto: #2E8C86;
+  --accent-texto: #26736E; /* mais escura que a do site atual, para o AA (tarefa 062) */
   --link: var(--accent-strong);
   --on-accent: #0B3B47;
   --on-accent-strong: #f6efda;
   --rule: #cdbd92;
-  --gold: #b08d3a;
+  --gold: #7D6429;         /* idem */
   --shadow: rgba(60,45,15,.12);
   --perigo: #a02017;      /* texto/borda de acao destrutiva */
   --perigo-bg: var(--perigo);   /* mesma acao, preenchida */
