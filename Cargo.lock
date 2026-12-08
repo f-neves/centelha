@@ -217,12 +217,15 @@ version = "0.1.0"
 name = "centelha-supabase"
 version = "0.1.0"
 dependencies = [
+ "centelha-engine",
  "gloo-net 0.8.0",
  "js-sys",
  "reqwest",
  "serde",
  "serde_json",
  "tokio",
+ "wasm-bindgen",
+ "wasm-bindgen-futures",
 ]
 
 [[package]]

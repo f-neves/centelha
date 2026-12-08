@@ -59,6 +59,8 @@ import { buildCreatureFiles } from './creature-files.mjs';
 import { buildProbabilityCases } from './probabilities.mjs';
 import { buildRewardCases } from './reward.mjs';
 import { buildMarkerCases } from './markers.mjs';
+import { buildTableCreatureCases } from './table-creatures.mjs';
+import { buildReadRetryCases } from './read-retry.mjs';
 import { buildPostgrestWriteCases, buildXpInputCases, loadPostgrest, WRITE_ANON, WRITE_TOKEN, WRITE_URL } from './postgrest-write.mjs';
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
@@ -776,3 +778,29 @@ write('markers.json', {
   cases: markers.cases,
 }, 'cases');
 console.log(`${markers.cases.length} listas da página dos marcadores`);
+// O "Adicionar à Mesa" do bestiário (src/pages/bestiario.astro): as chamadas ao PostgREST, o duplicado, os textos e a ordem.
+const tableCreatures = await buildTableCreatureCases({ srcDir: SRC, postgrest: { PostgrestClient: loadPostgrest(SRC).PostgrestClient } });
+write('table-creatures.json', {
+  source,
+  note: 'O "Adicionar à Mesa" do bestiario.astro (abrirMesas): cases são as chamadas que o postgrest-js do site atual faz (pedido e resposta) com a cadeia de métodos da fonte; duplicate é a regra "duplicado ou único é aceito", e texts os avisos, cortados da fonte e executados (places diz o arquivo e a linha); order é a ordem das mesas pelo localeCompare da fonte.',
+  counts: { cases: tableCreatures.cases.length, duplicate: tableCreatures.duplicate.length, order: tableCreatures.order.length },
+  anon: tableCreatures.anon,
+  token: tableCreatures.token,
+  places: tableCreatures.places,
+  texts: tableCreatures.texts,
+  duplicate: tableCreatures.duplicate,
+  order: tableCreatures.order,
+  cases: tableCreatures.cases,
+}, ['cases', 'duplicate', 'order']);
+console.log(`${tableCreatures.cases.length} chamadas, ${tableCreatures.duplicate.length} mensagens de duplicado e ${tableCreatures.order.length} ordens do Adicionar à Mesa`);
+// A repetição da leitura do postgrest-js do site atual: pedidos, esperas e resultado de cada cenário.
+const readRetry = await buildReadRetryCases({ srcDir: SRC, postgrest: loadPostgrest(SRC) });
+write('read-retry.json', {
+  source,
+  note: 'cases: o postgrest-js do site atual (2.112.3, a repetição é o padrão dele e o site não a mexe) rodando de verdade, com o setTimeout trocado por um que só anota a espera; out traz os pedidos (método, endereço e cabeçalhos, com o x-retry-count), as esperas em ms e o resultado de cada cenário.',
+  counts: { cases: readRetry.cases.length },
+  anon: readRetry.anon,
+  token: readRetry.token,
+  cases: readRetry.cases,
+}, 'cases');
+console.log(`${readRetry.cases.length} cenários da repetição da leitura`);

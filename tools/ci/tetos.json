@@ -16,15 +16,15 @@
     },
     {
       "arquivo": "pkg/centelha_bestiario_editor_bg.wasm",
-      "base": 392688,
-      "teto": 401000,
-      "motivo": "o WebAssembly do editor do bestiário (tarefa 073, decisão do autor de 07/12/2026: página própria `bestiario/editor/`), que só essa página baixa: as ilhas comuns (131.121 B) mais o motor do editor, com `opt-level = \"z\"`. 392.688 B com gzip, medida do CI do PR 247 (a sonda da tarefa 072 media 403.064 B com os dados inteiros dentro do código; os dados do editor vão para a página, enxutos). Teto de 401.000 B: a base mais 2% (400.542 B), arredondado ao milhar seguinte. Pelo `serde_json` e pelos tipos de dados, o motor tem um corte barato que não foi aplicado (relatório 073): ler a criatura por um caminho só (uns 22 KB)."
+      "base": 371348,
+      "teto": 379000,
+      "motivo": "o WebAssembly do editor do bestiário (tarefa 073, decisão do autor de 07/12/2026: página própria `bestiario/editor/`), que só essa página baixa: as ilhas comuns (131.121 B) mais o motor do editor, com `opt-level = \"z\"`. 392.688 B com gzip, medida do CI do PR 247 (a sonda da tarefa 072 media 403.064 B com os dados inteiros dentro do código; os dados do editor vão para a página, enxutos). 371.348 B com gzip, medida do CI do PR 268 (tarefa 059): as ilhas comuns que a página não usa saíram do pacote, -21.649 B sobre os 392.997 B da tarefa 073. Teto de 379.000 B: a base mais 2% (378.775 B), arredondado ao milhar seguinte. Pelo `serde_json` e pelos tipos de dados, o motor tem um corte barato que não foi aplicado (relatório 073): ler a criatura por um caminho só (uns 22 KB)."
     },
     {
       "arquivo": "pkg/centelha_bestiario_bg.wasm",
-      "base": 116969,
-      "teto": 120000,
-      "motivo": "o WebAssembly do bestiário (ADR 0006, nota de 06/12), que só a página bestiario/ baixa: as ilhas comuns que a página usa mais a da página do bestiário, com `opt-level = \"z\"`. 116.969 B com gzip, medida do CI do PR 253 (tarefa 056). A fatia 8 pôs na ilha o carrossel das imagens (o quadro, as miniaturas, a grade de \"Ver todas\", o teclado e o toque) e o andar entre criaturas: uns 7,3 KB sobre os 109.690 B da fatia 7 (PR 238), acima do teto de 112.000 B; o mapa estimava de 5 a 7 KB. Teto de 120.000 B: a base mais 2% (119.309 B), arredondado ao milhar seguinte."
+      "base": 117906,
+      "teto": 121000,
+      "motivo": "o WebAssembly do bestiário (ADR 0006, nota de 06/12), que só a página bestiario/ baixa: as ilhas comuns que a página usa mais a da página do bestiário, com `opt-level = \"z\"`. 117.906 B com gzip, medida do CI do PR 264 em fcbdf14. A tarefa 058 pôs na ilha o carrossel e o visor como <dialog>, o foco na lupa pelo focus_steady, o srcset, a regra do um dedo e a lupa em toda arte: +937 B (+0,8%) sobre os 116.969 B da fatia 8. Teto de 121.000 B: a base mais 2% (120.264 B), arredondado ao milhar seguinte."
     }
   ]
 }
