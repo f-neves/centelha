@@ -109,6 +109,14 @@ fn find_header<'a>(headers: &'a [(String, String)], name: &str) -> Option<&'a st
 /// Quem envia o pedido e devolve a resposta.
 pub trait Transport {
     fn send(&self, request: Request) -> impl Future<Output = Result<Response, Error>>;
+
+    /// Espera `ms` milissegundos: a pausa entre as repetições de uma leitura. Os transportes de verdade
+    /// (`FetchTransport` e `ReqwestTransport`) esperam de fato; o padrão não espera, para o teste de quem
+    /// só grava respostas não ficar parado 7 s (um teste da repetição troca esta função por uma que anota).
+    fn sleep(&self, ms: f64) -> impl Future<Output = ()> {
+        let _ = ms;
+        async {}
+    }
 }
 
 /// A codificação de um valor da consulta, como o `URLSearchParams` do

@@ -42,7 +42,7 @@ use crate::write::is_js_space;
 
 /// A mensagem do erro, como o site a lê em `error.message` (o erro de rede do
 /// `postgrest-js` é `nome: mensagem`).
-fn message(e: &Error) -> Cow<'_, str> {
+pub(crate) fn message(e: &Error) -> Cow<'_, str> {
     match e {
         Error::Http { message, .. } => Cow::Borrowed(message),
         Error::Transport { name, message } => Cow::Owned(crate::js_error_text(name, message)),
@@ -53,7 +53,7 @@ fn message(e: &Error) -> Cow<'_, str> {
 /// `/texto/i.test(mensagem)` do JavaScript para um texto só de ASCII: a caixa só
 /// muda nas letras ASCII (as outras letras não casam com as ASCII, nem a `K` do
 /// Kelvin nem o `ſ`).
-fn has(message: &str, needle: &str) -> bool {
+pub(crate) fn has(message: &str, needle: &str) -> bool {
     message
         .to_ascii_lowercase()
         .contains(&needle.to_ascii_lowercase())

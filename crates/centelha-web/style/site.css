@@ -2280,6 +2280,11 @@ html[data-theme='classico'][data-fundo="ficha"] body.page-ficha .sheet-frame {
 /* O visor da arte (fatia 7), como o `bestiario.astro`. */
 .lightbox { position: fixed; inset: 0; z-index: 90; display: flex; align-items: center; justify-content: center; padding: 1.5rem; background: color-mix(in srgb, #1a120a 82%, transparent); backdrop-filter: blur(3px); animation: lb-in .18s ease; }
 .lightbox[hidden] { display: none; }
+/* O visor e o carrossel são `<dialog>` (tarefa 058): eles mesmos cobrem a
+   tela, como o cartão, e o fundo do navegador fica transparente. */
+dialog.lightbox, dialog.galeria { width: 100%; height: 100%; max-width: none; max-height: none; margin: 0; border: 0; color: inherit; overflow: visible; }
+dialog.lightbox:not([open]), dialog.galeria:not([open]) { display: none; }
+dialog.lightbox::backdrop, dialog.galeria::backdrop { background: transparent; }
 .lightbox figure { margin: 0; max-width: min(680px, 92vw); max-height: 88vh; display: flex; flex-direction: column; align-items: center; gap: .6rem; }
 /* Mesma receita do card: pergaminho na moldura, multiply na arte. Sem isso o
    fundo branco do PNG fica opaco por cima do gradiente e o zoom sai branco. */
@@ -2329,6 +2334,9 @@ html[data-theme='classico'][data-fundo="ficha"] body.page-ficha .sheet-frame {
 /* Ao devolver o foco à lupa, a rolagem 'nearest' a deixava rente à borda: no
    alto, sob a barra fixa do celular; embaixo, sob o voltar ao topo. */
 .arte-lupa { scroll-margin: 4rem 0 5.5rem; }
+/* A lupa da criatura de uma imagem só (tarefa 058): o símbolo pelo CSS, fora
+   do texto da página. */
+.arte-lupa:empty::before { content: "⌕"; }
 .galeria { position: fixed; inset: 0; z-index: 85; display: flex; align-items: center; justify-content: center; padding: 1rem; background: color-mix(in srgb, #1a120a 82%, transparent); }
 .galeria[hidden] { display: none; }
 .gal-caixa { width: min(980px, 100%); max-height: calc(100vh - 2rem); overflow: auto; background: var(--panel); border: 1px solid var(--panel-border); border-radius: var(--r-lg); padding: .8rem 1rem 1rem; box-shadow: 0 18px 50px rgba(0,0,0,.5); }
@@ -2489,3 +2497,19 @@ h3.sub { font-family: 'Cinzel'; font-size: var(--fs-aux); color: var(--accent-st
 .ex td.per { color: var(--ink-soft); font-size: var(--fs-rotulo); white-space: nowrap; }
 .ex td.dif { font-family: 'Cinzel'; font-weight: 700; color: var(--accent-strong); }
 .ex td.obs { color: var(--ink-soft); font-size: var(--fs-rotulo); font-style: italic; }
+
+/* O editor do bestiário, bestiario/editor/ (tarefa 059): as peças da janela
+   do site atual (BestiaEditor.astro), numa página. */
+.ed-voltar { margin-top: 0; }
+.ed-colunas { display: grid; grid-template-columns: 3fr 2fr; gap: 1rem; align-items: start; }
+.ed-campo { display: grid; gap: .4rem; }
+#ed-fonte, #ed-json { width: 100%; min-height: 55vh; font-family: monospace; font-size: .9rem; line-height: 1.45; }
+#ed-der { white-space: pre-wrap; overflow-wrap: anywhere; }
+.ed-problemas { padding-left: 1.2rem; overflow-wrap: anywhere; }
+.ed-status { min-height: 1.5em; white-space: pre-line; overflow-wrap: anywhere; }
+.ed-acoes { display: flex; gap: .6rem; align-items: center; flex-wrap: wrap; margin-block: 1rem; }
+#ed-arquivo { max-width: 14rem; }
+@media (max-width: 700px) {
+  .ed-colunas { grid-template-columns: 1fr; }
+  #ed-fonte { min-height: 45vh; }
+}
