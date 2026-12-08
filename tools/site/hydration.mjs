@@ -3440,14 +3440,27 @@ async function checkGalleryTouch(page) {
       await touch('touchCancel', []);
       await after();
       const c2 = await count();
+      // de novo com dois dedos, mas soltando um de cada vez: o navegador
+      // entrega um toque por dedo, então o primeiro `touchstart` tem um dedo
+      // só, em box.x; o último a sair é também um toque só (um dedo mudou,
+      // nenhum ficou), 60 px à esquerda dele. Só a regra do um dedo do
+      // começo ao fim o recusa. Um toque sem o dedo 0 solta só o dedo 0.
+      await touch('touchStart', [{ x: box.x, y: box.y, id: 0 }, { x: box.x + 30, y: box.y, id: 1 }]);
+      await touch('touchMove', [{ x: box.x - 90, y: box.y, id: 0 }, { x: box.x - 60, y: box.y, id: 1 }]);
+      await touch('touchMove', [{ x: box.x - 60, y: box.y, id: 1 }]);
+      await touch('touchEnd', []);
+      await after();
+      await page.send('Emulation.resetPageScaleFactor').catch(() => {});
+      const c1b = await count();
       await touch('touchStart', [{ x: box.x, y: box.y, id: 0 }]);
       await touch('touchMove', [{ x: box.x - 60, y: box.y + 2, id: 0 }]);
       await touch('touchEnd', []);
       await after();
       const c3 = await count();
       if (c1 !== c0) say(`o toque: o arrasto com dois dedos trocou a imagem (${c0} → ${c1})`);
+      if (c1b !== c2) say(`o toque: o arrasto com dois dedos, soltos um de cada vez, trocou a imagem (${c2} → ${c1b})`);
       if (c2 !== c0) say(`o toque: o arrasto cancelado trocou a imagem (${c0} → ${c2})`);
-      if (c3 === c2) say(`o toque: o arrasto de um dedo, de 60 px, não trocou a imagem (${c2})`);
+      if (c3 === c1b) say(`o toque: o arrasto de um dedo, de 60 px, não trocou a imagem (${c1b})`);
       await bestiaryPress(page, 'Escape', 'Escape', 27);
     }
   } finally {
