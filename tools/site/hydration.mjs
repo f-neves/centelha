@@ -140,7 +140,7 @@ const SHEET_PARTS = [
   [checkSheetBackgrounds, checkSheetArsenal, checkSheetLayoutShift, checkSheetLayoutShiftMid, checkSheetLayoutShiftPhone],
   [checkSheetIslands, checkSheetArmor, checkSheetStrength, checkSheetEvil, checkSheetLinkReset, checkSheetDerived, checkSheetTheadRef, checkSheetFullRefs],
   [checkSheetPhoto, checkSheetRefs, checkSheetFrame],
-  [checkSheetArts, checkSheetTraitModal, checkSheetModalNoScroll],
+  [checkSheetArts, checkSheetTraitModal, checkSheetModalNoScroll, checkSheetArsenalFocus],
 ];
 // As marcas do glossário na ficha vazia (fatia 11, parte 1): a lista do site
 // atual, tirada do `dist-real` com a ficha sem `localStorage`, na ordem do
@@ -209,13 +209,14 @@ const cpuRate = Math.max(1, Number(process.env.P2_CPU ?? '1') || 1);
 // `PAGE_REPEAT=n` faz o mesmo com as outras páginas (com `PAGES`, para medir uma
 // oscilação numa página só).
 const pageRepeat = Math.max(1, Number.parseInt(process.env.PAGE_REPEAT ?? '1', 10) || 1);
-// O bestiário tem mais cinco entradas (`viewer`, tarefas 054, 055 e 056), cada
+// O bestiário tem mais seis entradas (`viewer`, tarefas 054, 055 e 056), cada
 // uma com aba e limite próprios: o visor com o voltar ao topo, o cartão
 // flutuante em duas metades das criaturas (`CARD_PARTS` em
-// bestiary-viewer.mjs), o carrossel com o toque, e o andar entre criaturas com
-// "Ver todas" (bestiary-gallery.mjs). Numa entrada só com a página, o CI em
+// bestiary-viewer.mjs), o carrossel, o toque no carrossel (separado no PR 260:
+// junto, a entrada passava de 60 s em depuração), e o andar entre criaturas
+// com "Ver todas" (bestiary-gallery.mjs). Numa entrada só com a página, o CI em
 // depuração levava 108 s.
-const entries = allPages.flatMap((rel) => (isSheet(rel) ? sheetOnly.flatMap((part) => Array.from({ length: sheetRepeat }, () => ({ rel, part }))) : Array.from({ length: pageRepeat }, () => (rel === 'bestiario/' ? [{ rel, part: null }, { rel, part: null, viewer: 'visor' }, { rel, part: null, viewer: 'cartão' }, { rel, part: null, viewer: 'cartão 2' }, { rel, part: null, viewer: 'carrossel' }, { rel, part: null, viewer: 'andar' }].filter((e) => !onlyEntry.has(rel) || onlyEntry.get(rel).includes(e.viewer ?? 'página')) : [{ rel, part: null }])).flat()));
+const entries = allPages.flatMap((rel) => (isSheet(rel) ? sheetOnly.flatMap((part) => Array.from({ length: sheetRepeat }, () => ({ rel, part }))) : Array.from({ length: pageRepeat }, () => (rel === 'bestiario/' ? [{ rel, part: null }, { rel, part: null, viewer: 'visor' }, { rel, part: null, viewer: 'cartão' }, { rel, part: null, viewer: 'cartão 2' }, { rel, part: null, viewer: 'carrossel' }, { rel, part: null, viewer: 'toque' }, { rel, part: null, viewer: 'andar' }].filter((e) => !onlyEntry.has(rel) || onlyEntry.get(rel).includes(e.viewer ?? 'página')) : [{ rel, part: null }])).flat()));
 // `HYDRATION_ALONE` (caminhos separados por vírgula) põe essas páginas sozinhas
 // na última parte, e as outras se dividem entre as demais: o CI dá ao
 // bestiário uma parte própria (tarefa 053: o roteiro dos filtros o levou a uns
@@ -601,7 +602,7 @@ async function checkSheetPart(contextId, rel, ctx, part) {
 async function checkBestiaryViewerPart(contextId, rel, ctx, part) {
   const { page, hydrateMs } = await openWithIslands(contextId, ctx, `${server.origin}${base}${rel}`);
   const t = Date.now();
-  const gallery = part === 'carrossel' || part === 'andar';
+  const gallery = part === 'carrossel' || part === 'toque' || part === 'andar';
   ctx.problems.push(...(await (gallery ? checkBestiaryGallery(page, part) : checkBestiaryViewer(page, part))));
   ctx.times.push(`bestiário Viewer ${((Date.now() - t) / 1000).toFixed(1)}`);
   return `ilhas em ${hydrateMs} ms`;
@@ -3304,9 +3305,11 @@ async function checkBestiaryGallery(page, part) {
   const say = (m) => problems.push(`bestiário, ${m}`);
   await page.waitFor("!document.querySelector('template.besta-adiada') && document.documentElement.hasAttribute('data-bestiario-montado')", 20000).catch(() => {});
   const ref = JSON.parse(readFileSync(new URL('./bestiary-gallery.json', import.meta.url), 'utf8'));
-  const parts = part === 'carrossel' ? ['carrossel', 'toque'] : ['andar', 'todas'];
+  const parts = { carrossel: ['carrossel'], toque: ['toque'], andar: ['andar', 'todas'] }[part];
   const got = await bestiaryRunGallery(page, parts);
   for (const d of bestiaryDiffGallery(bestiaryGalleryStepsOf(ref.steps, parts), got).diffs.slice(0, 20)) say(`o ${parts.join(' e o ')}: ${d}`);
+  // o toque é só o roteiro (a entrada passou de 60 s junto com o carrossel)
+  if (part === 'toque') return problems;
   const shown = "(() => { const g = document.getElementById('galeria'); return !!g && !g.hidden; })()";
   // A imagem inteira: `object-fit: contain`, a caixa da imagem dentro do
   // quadro (ou da célula), e o quadro na largura da janela.
@@ -3905,4 +3908,109 @@ function firstDiff(a, b) {
   while (i < a.length && a[i] === b[i]) i++;
   const from = Math.max(0, i - 40);
   return `    antes:  ${JSON.stringify(a.slice(from, i + 80))}\n    depois: ${JSON.stringify(b.slice(from, i + 80))}`;
+}
+
+// O foco da ilha sem rolagem suave (tarefas 057 e 057b). Ao criar a peça
+// livre do Arsenal, a ilha dá foco ao nome; o `focus()` simples deixava a
+// rolagem para o navegador, e com o `scroll-behavior: smooth` a página andava
+// por alguns quadros, e o clique seguinte perdia o alvo (a P2 da ficha caiu
+// assim no Arsenal; tarefas 064 e 065 da Infra). Três rodadas: na tela larga
+// com a peça nascendo abaixo da janela, e no celular nascendo abaixo e acima
+// (um espaço de duas janelas posto antes do Arsenal, com a página no topo, ou
+// depois do "Adicionar item", com a página dentro dele). Em cada uma:
+// - no primeiro quadro depois do foco, o nome tem o foco, está inteiro na
+//   janela e não está coberto: o `elementFromPoint` no centro dele devolve
+//   ele mesmo (no celular, a `.topbar` e o `.fdeck` em cima e a `.fx-bar`
+//   embaixo cobririam um campo encostado na borda);
+// - do quadro seguinte em diante, nenhum evento de rolagem e a página parada
+//   (600 ms). O evento do salto instantâneo chega até esse quadro; a rolagem
+//   suave segue por muitos quadros.
+async function checkSheetArsenalFocus(page) {
+  const problems = [];
+  const runs = [['na tela larga, nascendo abaixo', DESKTOP, 'abaixo'], ['no celular, nascendo abaixo', PHONE, 'abaixo'], ['no celular, nascendo acima', PHONE, 'acima']];
+  try {
+    for (const [label, metrics, where] of runs) {
+      await page.send('Emulation.setDeviceMetricsOverride', metrics);
+      await page.eval('new Promise((ok) => requestAnimationFrame(() => requestAnimationFrame(() => ok(true))))');
+      if (metrics === PHONE && (await until(page, "document.body.classList.contains('ficha-abas')")) === null) { problems.push(`ficha, o foco do nome da peça livre ${label}: a ficha não entrou no modo de abas`); continue; }
+      problems.push(...(await arsenalFocusRun(page, label, where)));
+    }
+  } finally {
+    await page.send('Emulation.setDeviceMetricsOverride', DESKTOP);
+  }
+  return problems;
+}
+
+async function arsenalFocusRun(page, label, where) {
+  const say = (m) => `ficha, o foco do nome da peça livre ${label}: ${m}`;
+  // No celular (até 900 px), a ficha anda por abas: a do Arsenal primeiro.
+  const tab = await page.eval("(() => { if (!document.body.classList.contains('ficha-abas')) return ''; const t = document.getElementById('eq-arsenal')?.closest('.ftab'); return t && !t.classList.contains('on') ? t.dataset.ftab : ''; })()");
+  if (tab) {
+    await click(page, `button[data-ftab="${tab}"]`);
+    if ((await until(page, "!!document.getElementById('eq-arsenal')?.closest('.ftab.on')")) === null) return [say(`a aba ${tab}, a do Arsenal, não abriu`)];
+  }
+  await click(page, '[data-ars-add]');
+  if ((await until(page, "!!document.querySelector('dialog.eq-catalogo[open]')")) === null) return [say('o catálogo não abriu')];
+  // o catálogo abre sem rolar a página (\`open_no_scroll\`), devolvendo a
+  // rolagem por até três quadros: a prova só rola depois deles, senão a
+  // devolução a desfaz
+  await page.eval('new Promise((ok) => { let n = 0; const f = () => (++n > 5 ? ok(true) : requestAnimationFrame(f)); requestAnimationFrame(f); })');
+  const ready = await page.eval(`(() => {
+    const list = document.getElementById('eq-arsenal');
+    const add = document.getElementById('eq-arsenal-add');
+    if (!list || !add) return false;
+    const gap = document.createElement('div');
+    gap.id = 'p2-foco-espaco';
+    gap.style.height = (2 * innerHeight) + 'px';
+    if (${JSON.stringify(where)} === 'abaixo') {
+      list.before(gap);
+      scrollTo({ top: 0, behavior: 'instant' });
+    } else {
+      // depois do que vier por último, a lista ou o botão (a ordem muda no
+      // celular): a peça nova nasce acima do espaço
+      (list.compareDocumentPosition(add) & Node.DOCUMENT_POSITION_FOLLOWING ? add : list).after(gap);
+      // a peça nova empurra o espaço para baixo (no celular, sem a âncora
+      // da rolagem, mais de 1000 px com o painel aberto): a janela fica bem
+      // no fundo dele
+      gap.style.height = (4 * innerHeight) + 'px';
+      scrollTo({ top: scrollY + gap.getBoundingClientRect().top + 2 * innerHeight, behavior: 'instant' });
+    }
+    const w = window.__p2foco = { scrolls: 0 };
+    addEventListener('scroll', () => { w.scrolls++; }, { passive: true });
+    w.done = new Promise((ok) => {
+      const on = (e) => {
+        if (!e.target.classList?.contains('eq-nome-in')) return;
+        removeEventListener('focusin', on, true);
+        const r0 = e.target.getBoundingClientRect();
+        const born = ${JSON.stringify(where)} === 'abaixo' ? r0.top > innerHeight : r0.bottom < 0;
+        const g0 = document.getElementById('p2-foco-espaco')?.getBoundingClientRect();
+        const at0 = [Math.round(r0.top), Math.round(innerHeight), Math.round(scrollY), g0 ? Math.round(g0.top) : null];
+        requestAnimationFrame(() => {
+          const i = document.activeElement;
+          const r = i.getBoundingClientRect();
+          const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+          const cover = !hit || i.contains(hit) ? '' : (hit.closest('.topbar, .fdeck, .fx-bar')?.className || hit.className || hit.tagName);
+          const first = { focused: !!i.classList.contains('eq-nome-in'), inView: r.top >= 0 && r.bottom <= innerHeight, cover, top: Math.round(r.top) };
+          // o evento do próprio salto chega até o quadro seguinte: a conta
+          // começa nele
+          requestAnimationFrame(() => {
+            const at = w.scrolls;
+            const y = scrollY;
+            setTimeout(() => ok({ born, at0, ...first, later: w.scrolls - at, moved: Math.round(scrollY - y) }), 600);
+          });
+        });
+      };
+      addEventListener('focusin', on, true);
+    });
+    return true;
+  })()`);
+  if (!ready) return [say('sem o Arsenal ou o botão de adicionar')];
+  await click(page, 'dialog.eq-catalogo .ui-dlg-op[data-v="c"]');
+  const r = await page.eval("Promise.race([window.__p2foco.done, new Promise((ok) => setTimeout(() => ok(null), 5000))])");
+  await page.eval("(() => { document.getElementById('p2-foco-espaco')?.remove(); return true; })()");
+  if (!r) return [say('o nome não ganhou o foco em 5 s')];
+  const problems = [];
+  if (!r.born) problems.push(say(`o nome nasceu à vista, e a prova não prova nada (${JSON.stringify(r)})`));
+  if (!r.focused || !r.inView || r.cover || r.later || r.moved) problems.push(say(`no primeiro quadro, foco ${r.focused}, inteiro na janela ${r.inView} (topo em ${r.top} px), coberto por "${r.cover}"; depois dele, ${r.later} eventos de rolagem e a página andou ${r.moved} px (deve ficar parada e à vista)`));
+  return problems;
 }

@@ -871,7 +871,8 @@ fn open_catalog(ed: &Rc<Editor>) {
                     .and_then(|c| by_attr(&c, "data-ars-nome", &uid))
                 && let Some(h) = inp.dyn_ref::<HtmlElement>()
             {
-                let _ = h.focus();
+                // o nome pode nascer fora da janela: sem rolagem suave
+                crate::cards::focus_steady(h);
             }
         },
     );
@@ -1084,11 +1085,12 @@ pub(super) fn bind_keyboard(ed: &Rc<Editor>, cont: &Element, order: Order) {
         };
         uids.swap(i, j);
         (order.apply)(&e, &uids);
-        // o card foi redesenhado: o foco volta à mesma peça
+        // o card foi redesenhado: o foco volta à mesma peça, que pode ter
+        // saído da janela ao trocar de lugar
         if let Some(c) = by_attr(&list, order.attr, &uid)
             && let Some(h) = c.dyn_ref::<HtmlElement>()
         {
-            let _ = h.focus();
+            crate::cards::focus_steady(h);
         }
     });
 }
