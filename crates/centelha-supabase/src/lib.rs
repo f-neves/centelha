@@ -103,7 +103,7 @@ pub use storage::{
 };
 pub use table_creatures::{
     ConfirmNotice, Notice, accounts_off_notice, add_creature_mutation, creature_tables_query,
-    is_duplicate_error, load_tables_error_text, master_tables_query, masters_tables,
+    game_master_tables, game_master_tables_query, is_duplicate_error, load_tables_error_text,
     no_tables_notice, order_tables, remove_creature_mutation, sign_in_prompt, sign_in_url,
 };
 pub use table_rpc::{

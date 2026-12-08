@@ -87,6 +87,8 @@ pub fn BestiaryMount() -> impl IntoView {
 }
 
 #[cfg(feature = "hydrate")]
+mod gallery;
+#[cfg(feature = "hydrate")]
 mod view;
 
 #[cfg(feature = "hydrate")]
@@ -443,7 +445,7 @@ mod browser {
         let Ok(Some(list)) = document.query_selector(".besta-list") else {
             return;
         };
-        let sparks = super::view::start(&window, &document, &list);
+        let (sparks, mount_all) = super::view::start(&window, &document, &list);
         let page = Rc::new(Page {
             window,
             document,
@@ -453,6 +455,13 @@ mod browser {
             dir: Cell::new(1),
             sparks,
         });
+        // `montarTodas`, para o andar entre criaturas do visor
+        let p = page.clone();
+        *mount_all.borrow_mut() = Some(Rc::new(move || {
+            while p.mount_slice(usize::MAX) > 0 {}
+            p.apply();
+            p.sort();
+        }));
         let pins = page.read_pins();
         // Uma fixada pode estar entre as adiadas: monta só ela agora, antes da
         // primeira ordem, e o resto segue aos poucos.
