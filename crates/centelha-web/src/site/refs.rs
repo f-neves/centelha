@@ -20,12 +20,13 @@
 //!   formulário, `h1` a `h4`, `script`, `style`, `option` ou `label`, o que
 //!   estiver dentro de `.ref`, `.no-gloss`, `.arv-node` ou `.badge`, e o texto
 //!   de até dois caracteres (sem os espaços das pontas);
-//! - o texto dentro de um link, quando o pai direto não é o `a` (um `strong`
-//!   ou `span` dentro dele), é marcado como no site atual, mas com
-//!   `<span class="ref" role="button" tabindex="0">`: um `<a>` dentro de outro
-//!   não existe em HTML. O cartão e o diálogo tratam o `.ref` pela classe
-//!   (`crate::cards`): o clique na palavra, o Enter e o Espaço abrem o diálogo
-//!   em vez de seguir o link.
+//! - o texto dentro de um link, mesmo quando o pai direto não é o `a` (um
+//!   `strong` ou `div` dentro dele, como no cartão que é link inteiro), fica
+//!   sem marca. Diferença de propósito (tarefa 061): o site atual marca ali, e
+//!   a marca é um botão; botão dentro de link é defeito de acessibilidade (o
+//!   Enter, o leitor de tela e o toque não sabem qual dos dois acionar). O id
+//!   se gasta no bloco como se a marca existisse, e a marca de fora do link
+//!   fica onde estava.
 //!
 //! O texto que uma ilha escreve depois (os nomes dos traços na ficha) também
 //! entra na regra: o gerador recebe esse texto (`IslandText`) e, ao passar pela
@@ -400,7 +401,11 @@ impl<'a> Refs<'a> {
             .map_or(0, |e| e.uid);
         let chars: Vec<char> = text.chars().collect();
         let hits = self.hits(&chars, used.entry(block).or_default());
-        if hits.is_empty() {
+        // Dentro de um link, o termo fica como texto (tarefa 061): a marca é
+        // um botão, e botão dentro de link é defeito de acessibilidade. O id
+        // se gasta no bloco do mesmo jeito, para a marca de fora do link não
+        // mudar de lugar.
+        if hits.is_empty() || in_link {
             out.html.push_str(raw);
             return;
         }
@@ -410,22 +415,13 @@ impl<'a> Refs<'a> {
             let piece: String = chars[pos..start].iter().collect();
             out.html.push_str(&escape_html(&piece));
             let matched: String = chars[start..start + len].iter().collect();
-            if in_link {
-                let _ = write!(
-                    out.html,
-                    "<span class=\"ref\" role=\"button\" tabindex=\"0\" data-ref=\"{}\">{}</span>",
-                    escape_html(&e.id),
-                    escape_html(&matched),
-                );
-            } else {
-                let _ = write!(
-                    out.html,
-                    "<a class=\"ref\" href=\"{}\" data-ref=\"{}\">{}</a>",
-                    escape_html(&e.url),
-                    escape_html(&e.id),
-                    escape_html(&matched),
-                );
-            }
+            let _ = write!(
+                out.html,
+                "<a class=\"ref\" href=\"{}\" data-ref=\"{}\">{}</a>",
+                escape_html(&e.url),
+                escape_html(&e.id),
+                escape_html(&matched),
+            );
             out.marks.push(Mark {
                 id: e.id.clone(),
                 text: matched,
@@ -769,26 +765,26 @@ mod tests {
     }
 
     #[test]
-    fn inside_a_link_the_mark_is_a_span() {
-        // O site atual olha só o pai direto e marca pelo DOM; aqui a marca
-        // sai como `<span class="ref">`, sem link dentro de link.
+    fn inside_a_link_there_is_no_mark() {
+        // O site atual olha só o pai direto e marca; aqui, nada dentro de link.
         let m = marked("<p><a href=\"#\"><strong>Pool</strong></a></p>");
-        assert!(m.html.contains(
-            "<a href=\"#\"><strong><span class=\"ref\" role=\"button\" tabindex=\"0\" data-ref=\"pool\">Pool</span></strong></a>"
-        ));
-        assert_eq!(m.marks.len(), 1);
+        assert_eq!(m.html, "<p><a href=\"#\"><strong>Pool</strong></a></p>");
+        assert_eq!(m.marks, []);
+        let card = "<a class=\"panel\" href=\"/x\"><div class=\"cinzel\">Defesa</div><div>Pool</div></a>";
+        assert_eq!(marked(card).html, card);
         // Com o `a` como pai direto, nada.
         assert_eq!(marked("<p><a href=\"#\">Pool</a></p>").marks, []);
     }
 
     #[test]
-    fn a_mark_inside_a_link_spends_the_id_in_the_block() {
-        // A Defesa de depois, no mesmo bloco, fica sem marca; no bloco
-        // seguinte, marca.
+    fn a_term_inside_a_link_spends_the_id_in_the_block() {
+        // O termo dentro do link fica sem marca, mas gasta o id: a Defesa de
+        // depois, no mesmo bloco, fica sem marca (como quando o termo era
+        // marcado); no bloco seguinte, marca.
         let m =
             marked("<p><a href=\"/x\"><span>a Defesa</span></a> e a Defesa</p><p>Outra Defesa</p>");
-        assert!(m.html.contains("<span class=\"ref\" role=\"button\" tabindex=\"0\" data-ref=\"defesa\">Defesa</span></span></a> e a Defesa</p>"));
-        assert_eq!(m.marks.len(), 2);
+        assert!(m.html.contains("<span>a Defesa</span></a> e a Defesa</p>"));
+        assert_eq!(m.marks.len(), 1);
         assert!(m.html.contains("<p>Outra <a class=\"ref\""));
     }
 
