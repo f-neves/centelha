@@ -185,14 +185,36 @@ async function runTouch(page, add) {
   await add('toque: arrasto de 41 px para a esquerda');
   await swipe(-39);
   await add('toque: arrasto de 39 px para a esquerda');
-  await swipe(41);
-  await page.eval('(window.__p2swipe = performance.now(), true)');
-  await add('toque: arrasto de 41 px para a direita');
-  await clickPoint(page, box.x, box.y);
-  const late = await page.eval('performance.now() - window.__p2swipe');
-  await add('toque: clique logo depois do arrasto', { soon: late < 400 });
-  // o clique só conta passados 400 ms do arrasto (pela hora, não pelo estado)
-  await page.eval('new Promise((ok) => { const go = () => (performance.now() - window.__p2swipe > 450 ? ok(true) : setTimeout(go, 20)); go(); })');
+  // o intervalo entre o fim do arrasto e o clique, medido na página: o
+  // `touchend` e o `click` anotados por ouvintes na captura da janela, que
+  // rodam antes dos do carrossel (o relógio dele começa no `touchend`). O
+  // passo do roteiro entre os dois (ler o estado) pode passar dos 400 ms num
+  // executor lento: aí o gesto se repete, e sem conseguir o passo reprova
+  // dizendo que não provou.
+  await page.eval("(window.__p2toque || (window.__p2toque = {}, addEventListener('touchend', () => { window.__p2toque.end = performance.now(); }, true), addEventListener('click', () => { window.__p2toque.click = performance.now(); }, true)), true)");
+  const gap = () => page.eval('Math.round(window.__p2toque.click - window.__p2toque.end)');
+  const LB_OPEN = "!!document.getElementById('lightbox')?.open || !!document.querySelector('div#lightbox:not([hidden])')";
+  const SOON = 380;
+  const TRIES = 5;
+  const gaps = [];
+  let soon = null;
+  for (let i = 0; i < TRIES && soon === null; i++) {
+    if (i > 0) {
+      // desfaz a tentativa atrasada: fecha o visor, se abriu, e volta a imagem
+      if (await page.eval(LB_OPEN)) await escape(page);
+      await swipe(-41);
+    }
+    await swipe(41);
+    if (i === 0) await add('toque: arrasto de 41 px para a direita');
+    await clickPoint(page, box.x, box.y);
+    const g = await gap();
+    gaps.push(g);
+    if (g < SOON) soon = true;
+  }
+  await add('toque: clique logo depois do arrasto', { soon: soon ?? `não provou: o clique chegou ${gaps.join(', ')} ms depois do arrasto, em ${TRIES} tentativas (o limite é ${SOON})` });
+  // o clique só conta passados 400 ms do arrasto (pela hora, não pelo estado),
+  // medidos na página desde o último `touchend`
+  await page.eval('new Promise((ok) => { const go = () => (performance.now() - window.__p2toque.end > 450 ? ok(true) : setTimeout(go, 20)); go(); })');
   await clickPoint(page, box.x, box.y);
   await add('toque: clique 450 ms depois');
   await escape(page);
