@@ -249,6 +249,9 @@ export function waitSelfTest() {
     const w2 = watchPackage(fakePage, Date.now());
     handlers.get('Network.requestWillBeSent')?.({ request: { url: 'http://127.0.0.1:1/centelha/pkg/centelha_bestiario.js' } });
     check('pacote pela rede: sem o pedido do _bg.wasm, null', w2.stop() === null);
+    const w3 = watchPackage(fakePage, Date.now());
+    handlers.get('Network.requestWillBeSent')?.({ request: { url: 'http://127.0.0.1:1/centelha/img/a_01.webp' } });
+    check('pacote pela rede: só uma imagem, null', w3.stop() === null);
   }
   return lines;
 }
