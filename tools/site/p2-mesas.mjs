@@ -52,7 +52,7 @@ function addRoutes(fakeAuth) {
   routed.add(fakeAuth);
   const mine = (session) => (session ? data(session.user) : null);
   const denied = { status: 401, json: { code: 'PGRST301', message: 'JWT expired' } };
-  fakeAuth.route('GET', (p) => p === '/rest/v1/personagens', ({ session }) => (session ? { json: mine(session).chars } : denied));
+  fakeAuth.route('GET', (p, q) => p === '/rest/v1/personagens' && !q?.id, ({ session }) => (session ? { json: mine(session).chars } : denied));
   fakeAuth.route('GET', (p) => p === '/rest/v1/mesa_membros', ({ session }) => (session ? { json: mine(session).members } : denied));
   fakeAuth.route('POST', (p) => p === '/storage/v1/object/sign/personagens', ({ entry, session }) => {
     if (!session) return denied;

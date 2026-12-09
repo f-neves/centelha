@@ -46,6 +46,7 @@ import { READ_VIEWER as BESTIARY_READ_VIEWER, SCROLL_TO as bestiaryScrollTo, cli
 import { BAR_READ, BAR_SELECTOR, FAKE_ANON, HOST_RESOLVER_RULES, META_URL, checkMarked, fakeMetaTransform, guardNetwork, markedPages, selfTest as sessionSelfTest, sessionScript, startFakeAuth, storageKeyFor } from './p2-sessao.mjs';
 import { ACCOUNT_ENTRIES, checkAccountPart, isAccountViewer, selfTest as accountSelfTest } from './p2-conta.mjs';
 import { MESAS_ENTRIES, MESAS_REL, checkMesasPart, isMesasEntry } from './p2-mesas.mjs';
+import { PERSONAGEM_ENTRIES, PERSONAGEM_REL, checkPersonagemPart, isPersonagemEntry } from './p2-personagem.mjs';
 import { READ_MODAL as TRAIT_READ_MODAL, PREPARE as TRAIT_PREPARE, clickName as traitClickName, NAME_NOMEADO as TRAIT_NAME_NOMEADO } from './sheet-trait-modal.mjs';
 
 // Diagnóstico da tarefa 056: tirar quando o caso do clique perdido nas Técnicas fechar ou ficar 2 semanas sem repetir.
@@ -211,7 +212,8 @@ const SHEET_REFS = [
 ];
 const SHEET_REF_ROOTS = '#fvitais, #xpBreak, #attrs, #power, #skills, #secondary, #forca-arremesso';
 // (a `404.html` é arquivo, não pasta com `index.html`)
-const isSheet = (rel) => readFileSync(rel.endsWith('.html') ? join(dist, rel) : join(dist, rel, 'index.html'), 'utf8').includes('id="ficha-regras"');
+// `personagem/` tem o esqueleto da ficha, mas é a ficha salva: tem as entradas próprias (`p2-personagem.mjs`)
+const isSheet = (rel) => rel !== PERSONAGEM_REL && readFileSync(rel.endsWith('.html') ? join(dist, rel) : join(dist, rel, 'index.html'), 'utf8').includes('id="ficha-regras"');
 // `SHEET_PART` (números de 1 ao total de `SHEET_PARTS`, separados por vírgula) roda só essas partes
 // da ficha, e `SHEET_REPEAT=n` repete cada uma n vezes: para medir uma
 // oscilação (o job "Repetir a ficha" do CI, por "Run workflow").
@@ -259,6 +261,12 @@ entries.push(...ACCOUNT_ENTRIES.filter((e) => allPages.includes(e.rel) && (!only
   const plain = entries.findIndex((e) => e.rel === MESAS_REL && !e.viewer);
   if (plain >= 0) entries.splice(plain, 1);
   entries.push(...MESAS_ENTRIES.filter((e) => allPages.includes(e.rel) && (!onlyEntry.has(e.rel) || onlyEntry.get(e.rel).includes(e.viewer))));
+}
+// `personagem/` (tarefa 071) também pede login: a entrada simples sai, e entram as de `p2-personagem.mjs`.
+{
+  const plain = entries.findIndex((e) => e.rel === PERSONAGEM_REL && !e.viewer);
+  if (plain >= 0) entries.splice(plain, 1);
+  entries.push(...PERSONAGEM_ENTRIES.filter((e) => allPages.includes(e.rel) && (!onlyEntry.has(e.rel) || onlyEntry.get(e.rel).includes(e.viewer))));
 }
 // `HYDRATION_ALONE` (caminhos separados por vírgula) põe essas páginas sozinhas
 // na última parte, e as outras se dividem entre as demais: o CI dá ao
@@ -594,7 +602,7 @@ async function runPage(contextId, { rel, part, viewer }) {
     timer = setTimeout(() => fail(new Error(`a página passou de ${PAGE_TIMEOUT_MS} ms`)), PAGE_TIMEOUT_MS);
   });
   try {
-    const run = viewer ? (isAccountViewer(viewer) ? checkAccountPart({ server, base, fakeAuth, SESSION_KEY, openWithIslands, newTab, contextId }, rel, ctx, viewer) : isMesasEntry(rel, viewer) ? checkMesasPart({ server, base, fakeAuth, SESSION_KEY, openWithIslands, newTab, contextId }, rel, ctx, viewer) : checkBestiaryViewerPart(contextId, rel, ctx, viewer)) : part ? checkSheetPart(contextId, rel, ctx, part) : checkPage(contextId, rel, ctx, part ?? 0);
+    const run = viewer ? (isAccountViewer(viewer) ? checkAccountPart({ server, base, fakeAuth, SESSION_KEY, openWithIslands, newTab, contextId }, rel, ctx, viewer) : isMesasEntry(rel, viewer) ? checkMesasPart({ server, base, fakeAuth, SESSION_KEY, openWithIslands, newTab, contextId }, rel, ctx, viewer) : isPersonagemEntry(rel, viewer) ? checkPersonagemPart({ server, base, fakeAuth, openWithIslands, newTab, contextId }, rel, ctx, viewer) : checkBestiaryViewerPart(contextId, rel, ctx, viewer)) : part ? checkSheetPart(contextId, rel, ctx, part) : checkPage(contextId, rel, ctx, part ?? 0);
     summary = await Promise.race([run, timeout]);
     // A reabertura do tema conta no limite da página, e o tempo dela sai à
     // parte na linha da página (`reabrir N ms`, tarefa 063).
@@ -1523,7 +1531,8 @@ async function reloadAndWait(page) {
  * que só a ficha preenche. Fora da ficha, não espera nada.
  */
 async function sheetDrawn(page) {
-  if (!(await page.eval("!!document.getElementById('ficha-regras')").catch(() => false))) return;
+  // a ficha salva (`personagem/`) só desenha quando a ficha chega do banco: quem espera é a entrada dela
+  if (!(await page.eval("!!document.getElementById('ficha-regras') && !document.querySelector('[data-ficha=salva]')").catch(() => false))) return;
   try {
     await page.waitFor("document.querySelectorAll('#raca-sel option').length > 0", 10000);
   } catch {
