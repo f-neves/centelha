@@ -1,27 +1,34 @@
 #!/usr/bin/env node
-// O contraste das cores de texto dos três temas (tarefas 062 e 064).
+// O contraste das cores de texto dos três temas (tarefas 062, 064 e 066).
 //
 // Lê as cores do próprio `assets/site.css` do dist (sem número fixo aqui) e
-// confere cada cor de texto sobre `--bg` e sobre `--panel`, nos três temas,
-// contra o AA da WCAG: 4,5:1. O 3:1 vale só para os pares de texto grande
-// listados em `LARGE`, cada um com o motivo escrito. Uma variável que aponta
-// para outra (`--link: var(--accent-strong)`) é resolvida no mesmo tema.
+// confere cada cor de texto sobre o fundo dela, nos três temas, contra o AA
+// da WCAG: 4,5:1. O 3:1 vale só para os pares de texto grande listados em
+// `LARGE`, cada um com o motivo escrito. Uma variável que aponta para outra
+// (`--link: var(--accent-strong)`) é resolvida no mesmo tema.
 //
-// As cores de texto são as de `TEXT` mais todo token que o CSS põe em
-// `color: var(--x)` (a varredura, tarefa 064): uma regra nova com
-// `color: var(--accent)` entra na conta sem ninguém lembrar de pôr o token na
-// lista, e a falha diz o seletor. Ficam de fora só os tokens de
-// `OTHER_BACKGROUND` (texto sobre outro fundo, como o `--on-accent` dos botões)
-// e os seletores de `NOT_TEXT` (o que pinta com `color` mas não é texto), cada
-// um com o motivo. Um token de escopo (`--b-texto: var(--ink)` dentro de
-// `.busca-modal`) é seguido até o token do tema. `color` com outro valor
-// (`color-mix`, cor fixa, `inherit`) não entra: a conta só sabe ler token.
+// As cores de texto são as de `TEXT` mais todo token que o CSS (e os atributos
+// `style` das páginas do dist, tarefa 066) põe em `color: var(--x)`: uma
+// regra nova entra na conta sem ninguém lembrar de pôr o token na lista, e a
+// falha diz o seletor. O fundo de cada uma (tarefa 066):
+// - o da própria regra, quando ela tem `background: var(--y)` (os botões e os
+//   seus `:hover`). Esse par é automático e não entra em `PAIRS`: dentro da
+//   mesma regra, ele não tem como ficar desatualizado;
+// - senão, o de `PAIRS` (seletor → fundo e motivo), para o texto cujo fundo
+//   vem de outra regra (o link no cabeçalho de tabela, por exemplo);
+// - senão, `--bg` e `--panel`. Um `--on-*` aqui é falha ("par novo"): é texto
+//   feito para outro fundo, e a conta não sabe sobre qual ele cai.
+// Ficam de fora só os seletores de `NOT_TEXT` (o que pinta com `color` mas não
+// é texto), cada um com o motivo. Um token de escopo (`--b-texto: var(--ink)`
+// dentro de `.busca-modal`, com o do tema por cima) é seguido até o token do
+// tema. `color` com outro valor (`color-mix`, cor fixa, `inherit`) não entra:
+// a conta só sabe ler token.
 //
 // Uso: node tools/ci/contraste.mjs <dist>
 //      node tools/ci/contraste.mjs --autoteste
 
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { readFileSync, readdirSync } from 'node:fs';
+import { join, relative, sep } from 'node:path';
 
 const THEMES = ['classico', 'escuro', 'legivel'];
 const BACKGROUNDS = ['bg', 'panel'];
@@ -30,13 +37,34 @@ const TEXT = ['ink', 'ink-soft', 'accent-texto', 'accent-strong', 'gold', 'link'
 // pares de texto grande, que bastam com 3:1: "tema/token/fundo" → motivo
 // (nenhum hoje); um motivo vazio é falha
 const LARGE = {};
-// tokens de texto sobre outro fundo, fora dos pares de `--bg` e `--panel`
-const OTHER_BACKGROUND = {
-  'on-accent': 'texto sobre --accent (botões, chips e a página atual do índice)',
-  'on-accent-strong': 'texto sobre --accent-strong (cabeçalho das tabelas)',
-  'on-perigo': 'texto sobre --perigo (botão de apagar com o ponteiro em cima)',
-  'b-chip-on-fg': 'texto do chip marcado da busca, sobre --b-chip-on-bg',
-  'b-mark-fg': 'texto marcado na busca, sobre --b-mark-bg',
+// Pares de texto sobre um fundo que não vem da própria regra (tarefa 066):
+// seletor → fundo e motivo. Quando a regra tem `background: var(--y)`, o par
+// sai dela sozinho, sem entrar aqui. Um `--on-*` sem fundo na regra e fora
+// desta lista é falha: é texto feito para outro fundo, e a conta não sabe
+// sobre qual ele cai.
+const PAIRS = {
+  "nav.toc a[aria-current='page'] .num": { bg: 'accent', why: 'o número da página atual do índice, sobre o fundo do link atual' },
+  "nav.toc a.subcap[aria-current='page']": { bg: 'accent', why: 'a subseção atual do índice herda o fundo de nav.toc a[aria-current]' },
+  'thead th a': { bg: 'accent-strong', why: 'link no cabeçalho das tabelas (thead th)' },
+  'thead th a:hover': { bg: 'accent-strong', why: 'link no cabeçalho das tabelas, com o ponteiro em cima' },
+  'thead th .ref': { bg: 'accent-strong', why: 'marca do glossário no cabeçalho das tabelas' },
+  'thead th .anchor': { bg: 'accent-strong', why: 'âncora no cabeçalho das tabelas' },
+  'thead th .ref:hover': { bg: 'accent-strong', why: 'marca do glossário no cabeçalho, com o ponteiro em cima' },
+  '.fa-tbl thead th': { bg: 'accent-strong', why: 'o cabeçalho da tabela de façanhas herda o fundo de thead th' },
+  '.bolsa-tbl th': { bg: 'accent-strong', why: 'os th da bolsa ficam no thead, com o fundo de thead th' },
+  '#consulta .cs-clear': { bg: 'accent', why: 'botão no cabeçalho da consulta (#consulta .cs-head)' },
+  '#consulta .cs-comparar': { bg: 'accent', why: 'botão no cabeçalho da consulta (#consulta .cs-head)' },
+  '.barh a': { bg: 'accent', why: 'link na barra de seção (h2.barh)' },
+  '.barh .ref': { bg: 'accent', why: 'marca do glossário na barra de seção' },
+  '.barh .anchor': { bg: 'accent', why: 'âncora na barra de seção' },
+  '.barh .ref:hover': { bg: 'accent', why: 'marca do glossário na barra de seção, com o ponteiro em cima' },
+  '.xpbar a': { bg: 'accent', why: 'link na barra de XP da ficha' },
+  '.xpbar .ref': { bg: 'accent', why: 'marca do glossário na barra de XP' },
+  '.xpbar .anchor': { bg: 'accent', why: 'âncora na barra de XP' },
+  '.xpbar .ref:hover': { bg: 'accent', why: 'marca do glossário na barra de XP, com o ponteiro em cima' },
+  '.tpill.on small': { bg: 'accent', why: 'o número da pílula marcada (.tpill.on)' },
+  ".ftab-bar button[aria-selected='true']": { bg: 'accent', why: 'a aba escolhida da ficha, sobre a fita (.ftab-fita) que fica atrás dela' },
+  '.tab-wrap .heat thead th.lbl.d': { bg: 'accent', why: 'o rótulo do dado no cabeçalho do mapa de calor (.tab-wrap .heat thead th.lbl)' },
 };
 // seletores que pintam com `color` o que não é texto
 const NOT_TEXT = {
@@ -65,15 +93,44 @@ export function themes(css) {
   return out;
 }
 
-/** Cada `color: var(--x)` do CSS (só a propriedade `color`, com o valor
- * inteiro num `var()`): `[{ selector, token, fallback }]`. */
+/** As declarações de uma regra (ou de um `style`): o token de `color:
+ * var(--x)` (só a propriedade `color`, com o valor inteiro num `var()`), a
+ * reserva dele, e o token do fundo da mesma regra (`background` ou
+ * `background-color` com o valor inteiro num `var()`; outro valor, nenhum). */
+function declarations(body) {
+  const out = [];
+  const bg = body.match(/(?:^|[;{\s])background(?:-color)?\s*:\s*var\(--([\w-]+)\)\s*(?:!important\s*)?(?=;|$)/)?.[1] ?? null;
+  for (const d of body.matchAll(/(?:^|[;{\s])color\s*:\s*var\(--([\w-]+)\s*(?:,\s*([^)]+))?\)\s*(?:!important\s*)?(?=;|$)/g)) {
+    out.push({ token: d[1], fallback: d[2]?.trim() ?? null, bg });
+  }
+  return out;
+}
+
+/** Cada `color: var(--x)` do CSS: `[{ selector, token, fallback, bg }]`. */
 export function colorUses(css) {
   const plain = css.replace(/\/\*[\s\S]*?\*\//g, '');
   const out = [];
   for (const m of plain.matchAll(/([^{}]*)\{([^{}]*)\}/g)) {
     const selector = m[1].trim().replace(/\s+/g, ' ');
-    for (const d of m[2].matchAll(/(?:^|[;{\s])color\s*:\s*var\(--([\w-]+)\s*(?:,\s*([^)]+))?\)\s*(?:!important\s*)?(?=;|$)/g)) {
-      for (const one of selector.split(',').map((x) => x.trim())) out.push({ selector: one, token: d[1], fallback: d[2]?.trim() ?? null });
+    for (const d of declarations(m[2])) {
+      for (const one of selector.split(',').map((x) => x.trim())) out.push({ selector: one, ...d });
+    }
+  }
+  return out;
+}
+
+/** Cada `color: var(--x)` num atributo `style` do HTML (tarefa 066; a 064
+ * só lia o CSS): o seletor é `style em <página>`, uma vez por página e valor. */
+export function styleUses(html, page) {
+  const out = [];
+  const seen = new Set();
+  for (const m of html.matchAll(/\sstyle="([^"]*)"/g)) {
+    const body = m[1].replace(/&quot;/g, '"').replace(/&#39;/g, "'");
+    for (const d of declarations(body)) {
+      const key = `${d.token}|${d.bg}|${d.fallback}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      out.push({ selector: `style em ${page}`, ...d });
     }
   }
   return out;
@@ -125,71 +182,89 @@ export function ratio(a, b) {
 
 const fmt = (n) => n.toFixed(2).replace('.', ',');
 
-/** Confere o CSS; devolve { problems, rows }. */
+/** Confere o CSS (e os `style` do HTML, em `lists.extra`); devolve
+ * { problems, rows }. */
 export function check(css, large = LARGE, lists = {}) {
   const text = lists.text ?? TEXT;
-  const other = lists.other ?? OTHER_BACKGROUND;
+  const pairs = lists.pairs ?? PAIRS;
   const notText = lists.notText ?? NOT_TEXT;
   const all = themes(css);
+  const scope = scoped(css);
   const problems = [];
   const rows = [];
   for (const [key, why] of Object.entries(large)) {
     if (typeof why !== 'string' || !why.trim()) problems.push(`LARGE "${key}" sem motivo escrito`);
   }
-  // os tokens de texto: a lista mais a varredura; cada um com os seletores
-  // que o usam (para a mensagem) e, se não for do tema, a cor de reserva
-  const where = new Map(text.map((t) => [t, []]));
-  const fallbacks = new Map();
-  const scope = scoped(css);
-  const declared = (name) => THEMES.some((t) => all[t] && name in all[t]);
-  const pending = colorUses(css).filter((u) => !(u.token in other) && !(u.selector in notText));
-  while (pending.length) {
-    const u = pending.shift();
-    if (declared(u.token)) {
-      if (!where.has(u.token)) where.set(u.token, []);
-      where.get(u.token).push(u.selector);
-    } else if (scope[u.token]) {
-      // token de escopo: cada valor dele é conferido como se estivesse no `color`
-      for (const v of scope[u.token]) {
-        const ref = v.value.match(/^var\(--([\w-]+)\)$/);
-        if (ref && !(ref[1] in other)) pending.push({ selector: `${u.selector} (--${u.token})`, token: ref[1], fallback: null });
-        else if (!ref) problems.push(`--${u.token} (${v.value}) em ${u.selector}: cor fixa num token de escopo, que a conferência não sabe pôr sobre o fundo`);
-      }
-    } else if (u.fallback && rgb(u.fallback)) {
-      fallbacks.set(u.token, u.fallback);
-      if (!where.has(u.token)) where.set(u.token, []);
-      where.get(u.token).push(u.selector);
-    } else {
-      problems.push(`--${u.token} em ${u.selector}: não é declarado em lugar nenhum${u.fallback ? `, e a reserva "${u.fallback}" não é #rrggbb` : ', e a cor vira a herdada'}`);
+  for (const [sel, p] of Object.entries(pairs)) {
+    if (typeof p?.why !== 'string' || !p.why.trim()) problems.push(`PAIRS "${sel}" sem motivo escrito`);
+  }
+  // O valor de um token num tema: o do bloco do tema (seguindo `var()`), ou o
+  // de escopo (`.busca-modal { --b-texto: var(--ink) }`, o do tema por cima
+  // do sem tema), ou null.
+  const value = (t, name, seen = new Set()) => {
+    if (seen.has(name)) return null;
+    seen.add(name);
+    const vars = all[t] ?? {};
+    if (name in vars) return resolve(vars, name);
+    const s = scope[name];
+    if (!s) return null;
+    const pick = [...s].reverse().find((v) => v.theme === t) ?? [...s].reverse().find((v) => v.theme === null);
+    if (!pick) return null;
+    const ref = pick.value.match(/^var\(--([\w-]+)\)$/);
+    return ref ? value(t, ref[1], seen) : pick.value;
+  };
+  const known = (name) => THEMES.some((t) => value(t, name) !== null);
+  // texto feito para outro fundo: sem fundo na regra nem par declarado, é par novo
+  const onToken = (name) => /^on-|-on-fg$|^b-mark-fg$/.test(name);
+  // Cada par a conferir: texto, fundos e os seletores (para a mensagem).
+  const groups = new Map();
+  const add = (token, fallback, bgs, selector) => {
+    const key = `${token}@${bgs.join('+')}`;
+    if (!groups.has(key)) groups.set(key, { token, fallback, bgs, selectors: [] });
+    if (selector) groups.get(key).selectors.push(selector);
+  };
+  for (const token of text) add(token, null, BACKGROUNDS, null);
+  for (const u of [...colorUses(css), ...(lists.extra ?? [])]) {
+    if (u.selector in notText) continue;
+    const pair = pairs[u.selector];
+    if (u.bg && pair && pair.bg !== u.bg) problems.push(`PAIRS "${u.selector}" diz o fundo --${pair.bg}, e a regra pinta --${u.bg}`);
+    const bg = u.bg ?? pair?.bg ?? null;
+    if (!bg && onToken(u.token)) {
+      problems.push(`--${u.token} em ${u.selector}: texto feito para outro fundo, sem fundo na regra nem par em PAIRS (ponha o par com o fundo e o motivo)`);
+      continue;
     }
+    if (!known(u.token) && !(u.fallback && rgb(u.fallback))) {
+      problems.push(`--${u.token} em ${u.selector}: não é declarado em lugar nenhum${u.fallback ? `, e a reserva "${u.fallback}" não é #rrggbb` : ', e a cor vira a herdada'}`);
+      continue;
+    }
+    add(u.token, u.fallback, bg ? [bg] : BACKGROUNDS, u.selector);
   }
   for (const t of THEMES) {
-    const vars = all[t];
-    if (!vars) {
+    if (!all[t]) {
       problems.push(`o tema ${t} não está no site.css`);
       continue;
     }
-    for (const token of where.keys()) {
-      const fg = resolve(vars, token) ?? fallbacks.get(token) ?? null;
+    for (const g of groups.values()) {
+      const fg = value(t, g.token) ?? g.fallback ?? null;
       const fgRgb = fg && rgb(fg);
-      const used = where.get(token).length ? ` (em ${where.get(token).slice(0, 3).join(', ')}${where.get(token).length > 3 ? `, e mais ${where.get(token).length - 3}` : ''})` : '';
+      const used = g.selectors.length ? ` (em ${g.selectors.slice(0, 3).join(', ')}${g.selectors.length > 3 ? `, e mais ${g.selectors.length - 3}` : ''})` : '';
       if (!fgRgb) {
-        problems.push(`--${token} no tema ${t}: ${fg === null ? 'não declarado' : `"${fg}" não é uma cor #rrggbb`}`);
+        problems.push(`--${g.token} no tema ${t}: ${fg === null ? 'não declarado' : `"${fg}" não é uma cor #rrggbb`}${used}`);
         continue;
       }
-      for (const bgName of BACKGROUNDS) {
-        const bg = resolve(vars, bgName);
+      for (const bgName of g.bgs) {
+        const bg = value(t, bgName);
         const bgRgb = bg && rgb(bg);
         if (!bgRgb) {
-          problems.push(`--${bgName} no tema ${t}: ${bg === null ? 'não declarado' : `"${bg}" não é uma cor #rrggbb`}`);
+          problems.push(`--${bgName} no tema ${t}: ${bg === null ? 'não declarado' : `"${bg}" não é uma cor #rrggbb`}${used}`);
           continue;
         }
         const r = ratio(fgRgb, bgRgb);
-        const key = `${t}/${token}/${bgName}`;
+        const key = `${t}/${g.token}/${bgName}`;
         const need = key in large ? AA_LARGE : AA;
-        rows.push({ theme: t, token, background: bgName, fg, bg, ratio: r, need });
+        rows.push({ theme: t, token: g.token, background: bgName, fg, bg, ratio: r, need });
         if (r < need) {
-          problems.push(`--${token} (${fg}) no tema ${t}, sobre --${bgName} (${bg}): ${fmt(r)}:1, abaixo de ${fmt(need)}:1${used}`);
+          problems.push(`--${g.token} (${fg}) no tema ${t}, sobre --${bgName} (${bg}): ${fmt(r)}:1, abaixo de ${fmt(need)}:1${used}`);
         }
       }
     }
@@ -241,17 +316,35 @@ function selfTest() {
   const withAccent = (rules) => [':root, ' + theme('classico', '--accent: #00bab4; '), theme('escuro', '--accent: #0e5a55; '), theme('legivel', '--accent: #0e5a55; '), shared, rules].join('\n');
   const p13 = check(withAccent('.gal-todas { border: 1px solid var(--accent); color: var(--accent); }')).problems;
   ok(p13.length === 2 && p13.every((p) => p.includes('--accent (#00bab4) no tema classico') && p.includes('em .gal-todas')), 'a varredura: ' + p13.join('; '));
-  // 14. o token de outro fundo e o seletor que não é texto ficam de fora
-  const p14 = check(withAccent('.botao { background: var(--accent); color: var(--on-accent); }\n.dots[data-kind="centelha"] .dot { color: var(--accent); }')).problems;
-  ok(p14.length === 0, 'outro fundo ou não texto entrou: ' + p14.join('; '));
-  // 15. o token de escopo é seguido até o do tema
+  // 14. o seletor que não é texto fica de fora; o `--on-*` com fundo na própria regra é conferido sobre ele
+  const onAccent = (cls, esc, leg) => [':root, ' + theme('classico', `--accent: #00bab4; --on-accent: ${cls}; `), theme('escuro', `--accent: #0e5a55; --on-accent: ${esc}; `), theme('legivel', `--accent: #0e5a55; --on-accent: ${leg}; `), shared].join('\n');
+  const p14 = check(onAccent('#0b3b47', '#ffffff', '#ffffff') + '\n.botao { background: var(--accent); color: var(--on-accent); }\n.dots[data-kind="centelha"] .dot { color: var(--accent); }').problems;
+  ok(p14.length === 0, 'o par da regra ou o não texto: ' + p14.join('; '));
+  const p14b = check(onAccent('#ffffff', '#ffffff', '#ffffff') + '\n.botao { background: var(--accent); color: var(--on-accent); }').problems;
+  ok(p14b.length === 1 && p14b[0].includes('--on-accent (#ffffff) no tema classico, sobre --accent (#00bab4)') && p14b[0].includes('em .botao'), 'o par da regra não foi conferido: ' + p14b.join('; '));
+  // 15. o token de escopo é seguido até o do tema, e o valor de escopo do tema vale por cima
   const p15 = check(withAccent('.modal { --m-texto: var(--accent); }\n.modal p { color: var(--m-texto); }')).problems;
-  ok(p15.length === 2 && p15.every((p) => p.includes('--accent (#00bab4)') && p.includes('.modal p (--m-texto)')), 'o escopo não foi seguido: ' + p15.join('; '));
+  ok(p15.length === 2 && p15.every((p) => p.includes('--m-texto (#00bab4)') && p.includes('em .modal p')), 'o escopo não foi seguido: ' + p15.join('; '));
+  ok(check(withAccent(".modal { --m-texto: var(--accent); }\n[data-theme='classico'] .modal { --m-texto: var(--ink); }\n.modal p { color: var(--m-texto); }")).problems.length === 0, 'o escopo do tema não valeu');
   // 16. um token que não existe: sem reserva é falha; com reserva, a reserva é conferida
   ok(check(good + '\n.x { color: var(--sumiu); }').problems.some((p) => p.includes('--sumiu em .x: não é declarado')), 'o token sumido passou');
   const p16 = check(good + '\n.x { color: var(--sumiu, #d98a6a); }').problems;
   ok(p16.length === 6 && p16.every((p) => p.includes('--sumiu (#d98a6a)')), 'a reserva não foi conferida: ' + p16.join('; '));
-  console.log('contraste: autoteste ok (16 casos)');
+  // 17. `--on-*` sem fundo na regra e fora de PAIRS é par novo
+  const loose = onAccent('#0b3b47', '#ffffff', '#ffffff') + '\n.barra a { color: var(--on-accent); }';
+  ok(check(loose).problems.some((p) => p.includes('--on-accent em .barra a: texto feito para outro fundo')), 'o par novo passou');
+  // 18. o par de PAIRS é conferido sobre o fundo dele, e o motivo vazio é falha
+  ok(check(loose, LARGE, { pairs: { '.barra a': { bg: 'accent', why: 'link na barra' } } }).problems.length === 0, 'o par declarado falhou');
+  ok(check(loose.replace('--on-accent: #0b3b47', '--on-accent: #ffffff'), LARGE, { pairs: { '.barra a': { bg: 'accent', why: 'link na barra' } } }).problems.some((p) => p.includes('sobre --accent (#00bab4)') && p.includes('em .barra a')), 'o par declarado não foi conferido');
+  ok(check(loose, LARGE, { pairs: { '.barra a': { bg: 'accent', why: ' ' } } }).problems.some((p) => p.includes('PAIRS ".barra a" sem motivo escrito')), 'o motivo vazio do par passou');
+  // 19. o par declarado que não bate com o fundo da regra é falha
+  ok(check(onAccent('#0b3b47', '#ffffff', '#ffffff') + '\n.botao { background: var(--gold); color: var(--on-accent); }', LARGE, { pairs: { '.botao': { bg: 'accent', why: 'botão' } } }).problems.some((p) => p.includes('PAIRS ".botao" diz o fundo --accent, e a regra pinta --gold')), 'o par desatualizado passou');
+  // 20. o `style` do HTML entra na conta, com a página
+  const uses = styleUses('<p style="color: var(--accent);font-size: 1rem">a</p><p style="color: var(--accent)">b</p>', 'arvore/index.html');
+  ok(uses.length === 1 && uses[0].selector === 'style em arvore/index.html', 'o style não foi lido: ' + JSON.stringify(uses));
+  const p20 = check(withAccent(''), LARGE, { extra: uses }).problems;
+  ok(p20.length === 2 && p20.every((p) => p.includes('em style em arvore/index.html')), 'o style não foi conferido: ' + p20.join('; '));
+  console.log('contraste: autoteste ok (20 casos)');
 }
 
 if (process.argv[2] === '--autoteste') {
@@ -263,7 +356,17 @@ if (process.argv[2] === '--autoteste') {
     process.exit(2);
   }
   const css = readFileSync(join(dist, 'assets', 'site.css'), 'utf8');
-  const { problems, rows } = check(css);
+  // os `style` de todas as páginas do dist (tarefa 066)
+  const extra = [];
+  const walk = (dir) => {
+    for (const e of readdirSync(dir, { withFileTypes: true })) {
+      const full = join(dir, e.name);
+      if (e.isDirectory()) walk(full);
+      else if (e.name.endsWith('.html')) extra.push(...styleUses(readFileSync(full, 'utf8'), relative(dist, full).split(sep).join('/')));
+    }
+  };
+  walk(dist);
+  const { problems, rows } = check(css, LARGE, { extra });
   for (const r of rows) console.log(`${r.theme.padEnd(9)} --${r.token.padEnd(13)} sobre --${r.background.padEnd(6)} ${fmt(r.ratio).padStart(6)}:1 (mínimo ${fmt(r.need)})`);
   if (problems.length) {
     for (const p of problems) console.log(`FALHA ${p}`);
