@@ -61,6 +61,7 @@ import { buildRewardCases } from './reward.mjs';
 import { buildMarkerCases } from './markers.mjs';
 import { buildTableCreatureCases } from './table-creatures.mjs';
 import { buildTablesPageCases } from './tables-page.mjs';
+import { buildDiaryPageCases } from './diary-page.mjs';
 import { buildCharacterPageCases } from './character-page.mjs';
 import { buildCharacterFilesCases } from './character-files.mjs';
 import { buildCharacterSaveCases } from './character-save.mjs';
@@ -810,6 +811,21 @@ write('tables-page.json', {
   cases: tablesPage.cases,
 }, 'cases');
 console.log(`${tablesPage.cases.length} cenários da página Mesas / Fichas`);
+// O Diário da mesa (src/pages/mesa/diario.astro): o `<script>` dele rodando de verdade contra o postgrest-js.
+const diaryPage = await buildDiaryPageCases({ srcDir: SRC, postgrest: loadPostgrest(SRC), transform });
+write('diary-page.json', {
+  source,
+  note: 'O Diário da mesa do site atual (mesa/diario.astro): cases são os cenários, com as respostas que o fetch de mentira deu (scenario), os pedidos que a página fez por rota (out.requests), o que cada lista mostra (out.facts) e, por ação, os diálogos e os atrasos (out.actions). As funções do mesa-core.ts que a página usa são cortadas da fonte e executadas.',
+  counts: { cases: diaryPage.cases.length },
+  anon: diaryPage.anon,
+  token: diaryPage.token,
+  url: diaryPage.url,
+  mesa: diaryPage.mesa,
+  now: diaryPage.now,
+  cases: diaryPage.cases,
+}, 'cases');
+console.log(`${diaryPage.cases.length} cenários do Diário da mesa`);
+
 // A página da ficha salva (src/pages/personagem.astro), só a leitura: o `main()` dela rodando de verdade.
 const characterPage = await buildCharacterPageCases({ srcDir: SRC, postgrest: loadPostgrest(SRC), storage: loadStorage(SRC), transform });
 write('character-page.json', {
