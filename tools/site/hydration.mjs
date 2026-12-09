@@ -43,7 +43,7 @@ import { READ_PAGE as BESTIARY_READ_PAGE, READ_REFS as BESTIARY_READ_REFS, READ_
 import { diffScript as bestiaryDiffScript, runScript as bestiaryRunScript } from './bestiary-filters.mjs';
 import { diffGallery as bestiaryDiffGallery, runGallery as bestiaryRunGallery, stepsOf as bestiaryGalleryStepsOf } from './bestiary-gallery.mjs';
 import { READ_VIEWER as BESTIARY_READ_VIEWER, SCROLL_TO as bestiaryScrollTo, clickAt as bestiaryClickAt, diffViewer as bestiaryDiffViewer, press as bestiaryPress, runViewer as bestiaryRunViewer, stepsOf as bestiaryStepsOf } from './bestiary-viewer.mjs';
-import { BAR_READ, BAR_SELECTOR, FAKE_ANON, checkMarked, fakeMetaTransform, guardNetwork, markedPages, selfTest as sessionSelfTest, sessionScript, startFakeAuth, storageKeyFor } from './p2-sessao.mjs';
+import { BAR_READ, BAR_SELECTOR, FAKE_ANON, HOST_RESOLVER_RULES, META_URL, checkMarked, fakeMetaTransform, guardNetwork, markedPages, selfTest as sessionSelfTest, sessionScript, startFakeAuth, storageKeyFor } from './p2-sessao.mjs';
 import { READ_MODAL as TRAIT_READ_MODAL, PREPARE as TRAIT_PREPARE, clickName as traitClickName, NAME_NOMEADO as TRAIT_NAME_NOMEADO } from './sheet-trait-modal.mjs';
 
 // Diagnóstico da tarefa 056: tirar quando o caso do clique perdido nas Técnicas fechar ou ficar 2 semanas sem repetir.
@@ -303,9 +303,9 @@ const CONTENT = "document.querySelector('main').textContent";
 const BODY_TEXT = `(() => {
   const l = document.querySelector('${BAR_SELECTOR} .auth-label');
   if (!l) return document.body.innerText;
-  const old = l.textContent;
-  l.textContent = '[conta]';
-  try { return document.body.innerText; } finally { l.textContent = old; }
+  const kids = [...l.childNodes];
+  l.replaceChildren('[conta]');
+  try { return document.body.innerText; } finally { l.replaceChildren(...kids); }
 })()`;
 // A regra de ordenação do site atual (src/pages/regras/[slug].astro), como
 // oráculo: a ordem esperada sai desta cópia, e não do código em Rust.
@@ -433,7 +433,43 @@ const browser = await launch(undefined, [
   '--disable-background-timer-throttling',
   '--disable-backgrounding-occluded-windows',
   '--disable-renderer-backgrounding',
+  // Nenhum nome de fora resolve (tarefa 070): um pedido para fora falha antes
+  // de sair da máquina; a guarda de cada aba (`newTab`) acusa.
+  HOST_RESOLVER_RULES,
 ]);
+
+// A ligação da sessão falsa, conferida antes de qualquer página (tarefa 070):
+// uma aba aberta pelo `newTab` acusa um pedido para fora (a guarda está
+// ligada) e recebe o `<meta>` do endereço apontando para o servidor falso (a
+// troca do HTML está ligada). Se faltar uma das duas, a prova não vale.
+{
+  const { browserContextId } = await browser.send('Target.createBrowserContext');
+  const probe = { opened: [], problems: [], messages: [], offs: [], times: [] };
+  const wiring = [];
+  try {
+    const p = await newTab(browserContextId, probe);
+    await p.send('Page.enable');
+    await p.goto(`${server.origin}${base}`);
+    const meta = await p.eval(`document.querySelector('meta[name="${META_URL}"]')?.content ?? null`);
+    if (meta !== fakeAuth.url) wiring.push(`o <meta name="${META_URL}"> da página é ${JSON.stringify(meta)}, e não o servidor falso ${fakeAuth.url} (a troca do HTML no serve não está ligada)`);
+    await p.eval("fetch('https://p2-guarda.invalid/').catch(() => 0), true");
+    const end = Date.now() + 3000;
+    while (Date.now() < end && !probe.problems.some((m) => m.includes('p2-guarda.invalid'))) await new Promise((ok) => setTimeout(ok, 25));
+    if (!probe.problems.some((m) => m.includes('p2-guarda.invalid'))) wiring.push('um fetch para https://p2-guarda.invalid/ não foi acusado (a guarda de rede do newTab não está ligada)');
+  } catch (e) {
+    wiring.push(`a conferência não rodou: ${e.message}`);
+  } finally {
+    await browser.send('Target.disposeBrowserContext', { browserContextId }).catch(() => {});
+  }
+  if (wiring.length) {
+    for (const m of wiring) console.error(`FALHA na ligação da sessão falsa: ${m}`);
+    await browser.close();
+    await server.close();
+    await fakeAuth.close();
+    process.exit(2);
+  }
+  console.log('ligação da sessão falsa: a guarda acusa o pedido para fora e o <meta> aponta para o servidor falso');
+}
 let failures = 0;
 // Quantas páginas tiveram termo do glossário marcado (a prova falha se
 // nenhuma tiver: a conferência do cartão não pode passar calada).

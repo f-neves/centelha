@@ -232,16 +232,30 @@ export function isOutside(url) {
 }
 
 /**
- * Liga a guarda de rede numa aba: todo pedido para fora vira `problem(...)`.
- * Devolve a função que desliga.
+ * Liga a guarda de rede numa aba: todo pedido para fora, e todo WebSocket para
+ * fora, vira `problem(...)`. Só acusa: quem impede é o navegador, aberto com
+ * `HOST_RESOLVER_RULES` (nenhum nome de fora resolve). Devolve a função que
+ * desliga.
  */
 export async function guardNetwork(page, problem) {
-  const off = page.on('Network.requestWillBeSent', (p) => {
-    if (isOutside(p.request.url)) problem(`pedido para fora da máquina: ${p.request.method} ${p.request.url}`);
-  });
+  const offs = [
+    page.on('Network.requestWillBeSent', (p) => {
+      if (isOutside(p.request.url)) problem(`pedido para fora da máquina: ${p.request.method} ${p.request.url}`);
+    }),
+    page.on('Network.webSocketCreated', (p) => {
+      if (isOutside(p.url)) problem(`WebSocket para fora da máquina: ${p.url}`);
+    }),
+  ];
   await page.send('Network.enable');
-  return off;
+  return () => offs.forEach((off) => off());
 }
+
+/**
+ * O argumento do navegador que faz nenhum nome resolver, menos 127.0.0.1: um
+ * pedido para fora falha por construção, antes de sair da máquina (a guarda
+ * acusa, este impede).
+ */
+export const HOST_RESOLVER_RULES = '--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1';
 
 /** As páginas de `pages` (caminhos de `dist`) que o gerador marcou como de login. */
 export function markedPages(dist, pages) {
@@ -352,6 +366,21 @@ export async function selfTest() {
     check('guarda: 127.0.0.1 fica', !isOutside('http://127.0.0.1:8123/centelha/pkg/x.wasm'));
     check('guarda: dados e blob ficam', !isOutside('data:image/png;base64,AAAA') && !isOutside('blob:http://127.0.0.1:1/abc'));
     check('guarda: o Supabase de verdade e localhost saem', isOutside('https://abcd.supabase.co/auth/v1/user') && isOutside('http://localhost:54321/auth/v1/user'));
+    check('guarda: WebSocket para fora sai', isOutside('wss://abcd.supabase.co/realtime/v1/websocket') && !isOutside('ws://127.0.0.1:9/x'));
+    // a guarda numa aba de mentira: os dois eventos acusam, e desligar para
+    {
+      const handlers = new Map();
+      const fakePage = { on: (m, fn) => { handlers.set(m, fn); return () => handlers.delete(m); }, send: async () => ({}) };
+      const got = [];
+      const off = await guardNetwork(fakePage, (m) => got.push(m));
+      handlers.get('Network.requestWillBeSent')?.({ request: { method: 'GET', url: 'https://p2-guarda.invalid/' } });
+      handlers.get('Network.webSocketCreated')?.({ url: 'wss://p2-guarda.invalid/ws' });
+      handlers.get('Network.requestWillBeSent')?.({ request: { method: 'GET', url: 'http://127.0.0.1:1/x' } });
+      off();
+      check('guarda: acusa o pedido e o WebSocket para fora, não o de 127.0.0.1', got.length === 2 && got[0].includes('pedido') && got[1].includes('WebSocket'), JSON.stringify(got));
+      check('guarda: desligar tira os dois ouvintes', handlers.size === 0);
+    }
+    check('navegador: nenhum nome resolve, menos 127.0.0.1', HOST_RESOLVER_RULES === '--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1');
 
     // a regra da marca
     const both = [{ rel: 'mesas/', viewer: 'sem sessão' }, { rel: 'mesas/', viewer: 'com sessão' }];
