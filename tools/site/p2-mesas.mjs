@@ -15,6 +15,7 @@
 //                      Personagem" que cria uma ficha só e vai para ela, e a mesa criada com o texto como foi
 //                      escrito, indo para o Escudo. As páginas de destino (`personagem`, `mesa`) ainda não existem
 //                      no Rust: a prova as responde com uma página vazia e confere só o endereço.
+import { memberRole } from './p2-mesa.mjs';
 import { NO_CONFIG_HEADER, fakeUser } from './p2-sessao.mjs';
 
 export const MESAS_REL = 'mesas/';
@@ -46,14 +47,19 @@ function data(user) {
 }
 
 const routed = new WeakSet();
-/** As rotas das tabelas e do Storage, uma vez por servidor falso. */
-function addRoutes(fakeAuth) {
+/** As rotas das tabelas e do Storage, uma vez por servidor falso (o `p2-mesa.mjs` também as usa). */
+export function addRoutes(fakeAuth) {
   if (routed.has(fakeAuth)) return;
   routed.add(fakeAuth);
   const mine = (session) => (session ? data(session.user) : null);
   const denied = { status: 401, json: { code: 'PGRST301', message: 'JWT expired' } };
   fakeAuth.route('GET', (p) => p === '/rest/v1/personagens', ({ session }) => (session ? { json: mine(session).chars } : denied));
-  fakeAuth.route('GET', (p) => p === '/rest/v1/mesa_membros', ({ session }) => (session ? { json: mine(session).members } : denied));
+  // o papel numa mesa (`mesa_id` e `user_id` na consulta) é do `p2-mesa.mjs`; sem eles, a lista de `mesas/`
+  fakeAuth.route('GET', (p) => p === '/rest/v1/mesa_membros', ({ entry, session }) => {
+    if (!session) return denied;
+    if (entry.query.mesa_id) return memberRole(entry, session);
+    return { json: mine(session).members };
+  });
   fakeAuth.route('POST', (p) => p === '/storage/v1/object/sign/personagens', ({ entry, session }) => {
     if (!session) return denied;
     const paths = JSON.parse(entry.body || '{}').paths ?? [];

@@ -2659,3 +2659,44 @@ h3.sub { font-family: 'Cinzel'; font-size: var(--fs-aux); color: var(--accent-st
 .entrar input[type='email'] { width: 100%; box-sizing: border-box; min-height: 44px; }
 .entrar-aviso { min-height: 1.5em; overflow-wrap: anywhere; }
 .entrar [hidden] { display: none; }
+
+/* ---- A mesa: o cabeçalho e a barra de abas (tarefa G-F5, port do MesaCab.astro) ---- */
+.mesa-carregando { color: var(--ink-soft); padding: 2rem 0; font-size: var(--fs-aux); }
+.mesa-carregando .girando { display: inline-block; color: var(--accent); animation: mesa-gira 2.4s linear infinite; }
+@keyframes mesa-gira { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .mesa-carregando .girando { animation: none; } }
+.mesa-carregando.erro, #mesa-erro { color: var(--perigo); }
+#mesa-setup.aviso { border: 1px solid var(--gold, var(--rule)); border-radius: var(--r-lg); padding: 1rem; background: color-mix(in srgb, var(--gold, #caa) 12%, transparent); max-width: 44rem; }
+#mesa-setup.aviso p { margin: .3rem 0 0; }
+.mesa-barra { position: sticky; top: 0; z-index: 40; margin-bottom: .7rem; background: color-mix(in srgb, var(--bg) 93%, transparent); backdrop-filter: blur(8px); border-bottom: 1px solid var(--rule); }
+/* com quebra: no celular o convite e os botões descem para a segunda linha em vez de empurrar a página */
+.mb-linha { display: flex; align-items: center; flex-wrap: wrap; gap: .18rem .45rem; min-width: 0; padding: .3rem 0 .25rem; }
+.mb-nome { margin: 0; font-size: var(--fs-h3); line-height: 1.15; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 22rem; flex-shrink: 0; }
+.mb-desc { margin: 0; font-size: var(--fs-micro); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; flex: 0 1 auto; }
+.mb-espaco { flex: 1 1 auto; min-width: .5rem; }
+.mb-icone { background: none; border: 1px solid transparent; border-radius: var(--r-sm); color: var(--ink-soft); cursor: pointer; padding: .1rem .35rem; font-size: var(--fs-aux); line-height: 1.2; text-decoration: none; flex-shrink: 0; }
+.mb-icone:hover { color: var(--accent-texto); border-color: var(--rule); background: var(--panel); }
+.mb-convite { display: inline-flex; align-items: center; gap: .15rem; flex-shrink: 0; }
+.mb-rot { font-family: 'Cinzel'; font-size: calc(var(--fs-micro) * .88); text-transform: uppercase; letter-spacing: .06em; color: var(--ink-soft); margin-right: .1rem; }
+.mb-convite code { font-family: 'Cinzel'; font-weight: 700; font-size: var(--fs-micro); letter-spacing: .14em; background: var(--panel); color: var(--ink); border: 1px solid var(--gold); border-radius: var(--r-sm); padding: .1rem .45rem; cursor: pointer; }
+.mesa-barra .papel { font-size: var(--fs-micro); text-transform: uppercase; letter-spacing: .06em; padding: .05rem .45rem; border-radius: 999px; font-weight: 700; flex-shrink: 0; }
+/* numa tela estreita a descrição sai primeiro: ela é contexto, o resto da linha é comando */
+@media (max-width: 1180px) { .mb-desc { display: none; } }
+@media (max-width: 900px) { .mb-nome { max-width: 11rem; font-size: var(--fs-aux); } }
+.mb-baixo { display: flex; align-items: center; gap: .5rem; min-width: 0; }
+.mb-baixo > .mesa-abas { flex: 1 1 0; min-width: 0; }
+.mesa-abas { display: flex; gap: .1rem; overflow-x: auto; overflow-y: hidden; scrollbar-width: thin; }
+.mesa-abas a { display: inline-flex; align-items: center; gap: .3rem; white-space: nowrap; padding: .28rem .55rem .34rem; text-decoration: none; color: var(--ink-soft); font-family: 'Cinzel'; font-size: var(--fs-micro); letter-spacing: .01em; border-bottom: 2px solid transparent; transition: color .15s, border-color .15s, background .15s; }
+.mesa-abas a:hover { color: var(--ink); background: color-mix(in srgb, var(--accent) 8%, transparent); }
+.mesa-abas a.atual { color: var(--accent-texto); border-bottom-color: var(--accent); font-weight: 700; }
+.mesa-abas a[hidden] { display: none; }
+.mesa-abas .ab-i { font-size: var(--fs-aux); line-height: 1; opacity: .8; }
+@media (max-width: 720px) {
+  .mesa-abas .ab-n { display: none; }
+  .mesa-abas a { padding: .4rem .7rem; }
+  .mesa-abas .ab-i { font-size: var(--fs-h3); }
+  .mesa-abas a.atual .ab-n { display: inline; }
+}
+@media (prefers-reduced-motion: reduce) { .mesa-abas a { transition: none; } }
+.mesa-barra .btn.mini { padding: .15rem .55rem; font-size: var(--fs-micro); min-height: 0; }
+.mesa-barra [hidden], #mesa-topo[hidden], #mesa-corpo[hidden] { display: none; }
