@@ -6,9 +6,9 @@
 //! se não, espera o evento. Com `data-ficha="salva"` na página, a ilha não lê nem grava o `localStorage` da
 //! `ficha/` nem o `#p=` do endereço.
 //!
-//! Andaime da fatia 1 (diferença temporária): a ficha fica parada por uma trava única ([`lock`]): os campos
-//! desligados, os cliques de edição barrados e Importar, Resetar e os botões de rolar escondidos. A fatia 2 troca a
-//! trava pelo `readOnly` ponto a ponto do `montarFicha` do site atual.
+//! Só ler é a chave `Editor::read_only`, o `opts.readOnly` do `montarFicha` do site atual, ponto a ponto: o que lá
+//! não se escreve aqui não se escreve, e o que lá se desliga aqui se desliga (a tabela está no relatório da tarefa
+//! 071). A F4b desliga a chave para quem pode editar.
 
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -24,9 +24,6 @@ pub(super) const DATA_ID: &str = "ficha-salva";
 pub(super) const EVENT: &str = "centelha:ficha-salva";
 /// A marca da página da ficha salva.
 const MARK: &str = "[data-ficha=\"salva\"]";
-/// O que continua respondendo ao clique com a trava: as abas, as seções que abrem e fecham, os Derivados, o
-/// "Expandir todos", o menu do celular, os links e o rolador da aba Rolar.
-const ALLOWED: &str = ".ftab-bar, .barh-tog, #deriv-toggle, #cam-all, #fx-mais, summary, a[href], .rolador";
 
 /// A página é a da ficha salva?
 pub(super) fn is_saved(doc: &Document) -> bool {
@@ -36,7 +33,11 @@ pub(super) fn is_saved(doc: &Document) -> bool {
 /// A ficha do elemento, se ele já existe: `Some(None)` quando a ficha está vazia (a ficha em branco).
 fn read(doc: &Document) -> Option<Option<Value>> {
     let text = doc.get_element_by_id(DATA_ID)?.text_content()?;
-    Some(serde_json::from_str::<Value>(&text).ok().filter(Value::is_object))
+    Some(
+        serde_json::from_str::<Value>(&text)
+            .ok()
+            .filter(Value::is_object),
+    )
 }
 
 /// Chama `f` com a ficha: já, se o elemento existe; senão, no primeiro `centelha:ficha-salva`.
@@ -62,21 +63,15 @@ pub(super) fn when_ready(doc: &Document, f: impl FnOnce(&Document, Option<Value>
     listener.forget();
 }
 
-fn closest(target: Option<web_sys::EventTarget>, selector: &str) -> bool {
-    target
-        .and_then(|t| t.dyn_into::<Element>().ok())
-        .and_then(|e| e.closest(selector).ok().flatten())
-        .is_some()
-}
-
 fn hide(el: &Element) {
     if let Some(h) = el.dyn_ref::<HtmlElement>() {
         let _ = h.style().set_property("display", "none");
     }
 }
 
-/// A trava do andaime: nada na ficha muda pela mão de quem lê.
-pub(super) fn lock(doc: &Document) {
+/// O fim do `init` do `montarFicha` com `readOnly`: Importar, Resetar, o campo do arquivo e os botões de rolar
+/// somem.
+pub(super) fn hide_editing(doc: &Document) {
     for id in ["f-import", "f-reset", "f-file"] {
         if let Some(e) = doc.get_element_by_id(id) {
             hide(&e);
@@ -89,32 +84,4 @@ pub(super) fn lock(doc: &Document) {
             }
         }
     }
-    let Some(wrap) = doc.query_selector(MARK).ok().flatten() else {
-        return;
-    };
-    if let Ok(list) = wrap.query_selector_all("input, select, textarea:not([data-campo])") {
-        for i in 0..list.length() {
-            if let Some(e) = list.item(i).and_then(|n| n.dyn_into::<Element>().ok()) {
-                if e.closest(".rolador").ok().flatten().is_none() {
-                    let _ = e.set_attribute("disabled", "");
-                }
-            }
-        }
-    }
-    // os cliques de edição e qualquer digitação ou troca, na captura, antes das ligações da ilha
-    let block = |kind: &str, check: bool| {
-        let f = Closure::<dyn FnMut(Event)>::new(move |e: Event| {
-            if closest(e.target(), ".rolador") || (check && closest(e.target(), ALLOWED)) {
-                return;
-            }
-            e.prevent_default();
-            e.stop_immediate_propagation();
-        });
-        let _ = wrap.add_event_listener_with_callback_and_bool(kind, f.as_ref().unchecked_ref(), true);
-        f.forget();
-    };
-    block("click", true);
-    block("beforeinput", false);
-    block("input", false);
-    block("change", false);
 }

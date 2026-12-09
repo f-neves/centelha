@@ -88,7 +88,9 @@ pub fn crumbs_html(base: &str, crumbs: &[Crumb]) -> String {
                 ""
             };
             match href {
-                Some(h) if i != last => format!("{sep}<a href=\"{}\">{}</a>", escape(h), escape(label)),
+                Some(h) if i != last => {
+                    format!("{sep}<a href=\"{}\">{}</a>", escape(h), escape(label))
+                }
                 _ => format!("{sep}<span aria-current=\"page\">{}</span>", escape(label)),
             }
         })

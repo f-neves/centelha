@@ -10,7 +10,8 @@
 //   sem sessão              a página manda para `entrar/?proximo=<caminho com a consulta>` e não lê as tabelas;
 //   com sessão              a ilha hidrata ANTES de a ficha chegar (a leitura do personagem demora): o cabeçalho
 //                           (o "voltar", a mesa, o nome, a trilha, o XP), o recado escapado, os quatro textos só
-//                           para ler, a ficha salva no painel (um nome com "</script>" volta como texto), e, depois
+//                           para ler, a ficha salva no painel (um nome com "</script>" volta como texto), os pontos
+//                           do readOnly do site atual (o que ele não escreve, o que desliga e o que esconde), e, depois
 //                           de clicar e digitar em tudo, nem o DOM da ficha nem o `localStorage` mudam; o
 //                           `centelha:ficha` da `ficha/` fica igual antes e depois; `?novo=1&mesa=` cria e vai
 //                           para a ficha nova;
@@ -41,7 +42,13 @@ function data(user) {
   return {
     character: {
       id: 'p2-pers-1', dono_id: user.id, mesa_id: 'p2-mesa-1', nome: 'Aria', status: 'rascunho',
-      ficha: { id: { nome: NAME, conceito: 'Bardo' } },
+      // uma peça em cada lista, para os pontos do readOnly terem o que desligar
+      ficha: {
+        id: { nome: NAME, conceito: 'Bardo' }, peso: '70',
+        arsenal: [{ uid: 'p2a', ref: 'a:espada-longa' }], equip: { armaduras: [{ uid: 'p2r', base: 'couro', vestida: true }] },
+        bolsas: [{ nome: 'Mochila', itens: [{ item: 'Corda', peso: '1', preco: '2' }] }],
+        anteNom: { aliados: [{ u: 'p2n', n: 'Bran', v: 1 }] },
+      },
       descricao: 'alta', historia: 'veio do sul', background: null, anotacoes: 'nota <b>',
       revisao_nota: NOTE, imagem_path: null, imagem_pos: null,
     },
@@ -169,6 +176,21 @@ export async function checkPersonagemPart(env, rel, ctx, viewer) {
   if (got.fichaNome !== NAME || got.scripts !== 1 || got.pwn !== null || got.imgs !== 0) say('a ficha salva no painel, com o nome como texto');
   if (!got.historia) say('a aba História');
 
+  // o que o readOnly do site atual não escreve e o que ele desliga
+  const ro = await ev(page, `(() => {
+    const q = (s) => document.querySelectorAll('#pg ' + s).length;
+    const off = (s) => [...document.querySelectorAll('#pg ' + s)].every((e) => e.disabled);
+    const rd = (s) => [...document.querySelectorAll('#pg ' + s)].every((e) => e.readOnly);
+    return {
+      ausentes: ['[data-ars-add]', '[data-arm-add]', '[data-ars-rm]', '[data-arm-rm]', '[data-eqm-tog]', '[data-eqm-reset]', '[data-bolsa-add]', '[data-bolsa-rm]', '[data-ante-add]', '[data-ante-rm]', '.eq-enq-dica', '.eq-peca[tabindex]'].filter((s) => q(s) > 0),
+      presentes: ['.eq-peca[data-ars]', '.eq-peca[data-arm-peca]', '[data-arm-vestir]', '.bolsa', '[data-bolsa]', '[data-fa-carga]', '[data-ante-nome]', '#raca-sel', '#xpBudget', '.idrow .txt', '#corpo-massa'].filter((s) => q(s) === 0),
+      ligados: ['[data-arm-vestir]', '[data-bolsa]', '[data-bolsa-nome]', '[data-bolsa-peso]', '[data-fa-carga]', '[data-ante-nome]', '#raca-sel', '#xpBudget', '.ef-card input[type=checkbox]'].filter((s) => !off(s)),
+      escreviveis: ['.idrow .txt', '#corpo-massa'].filter((s) => !rd(s)),
+      visiveis: ['#f-import', '#f-reset', '.rollv'].filter((s) => [...document.querySelectorAll(s)].some((e) => getComputedStyle(e).display !== 'none')),
+    };
+  })()`);
+  for (const [k, v] of Object.entries(ro)) if (v.length) problem(`o readOnly, ${k}: ${v.join(', ')}`);
+
   // clicar e digitar em tudo: nada da ficha muda
   const SNAP = `(() => {
     const pg = document.getElementById('pg');
@@ -177,7 +199,8 @@ export async function checkPersonagemPart(env, rel, ctx, viewer) {
   })()`;
   const before = await ev(page, SNAP);
   const clicked = await ev(page, `(() => {
-    const keep = '.ftab-bar, .barh-tog, #deriv-toggle, #cam-all, #fx-mais, a[href], .rolador';
+    // o que o readOnly do site atual deixa: abrir e fechar, ver e ampliar (o resto é edição); o .rollv ele esconde
+    const keep = '.ftab-bar, .barh-tog, #deriv-toggle, #cam-all, #fx-mais, a[href], .rolador, [data-camtog], [data-eftog], [data-ef-all], [data-ef-so], .arte-nm, [data-efpop], [data-eqm-tog], [data-eq-zoom], [data-eq-zoom-arte], .eq-lb-fechar, .trow .nm, .rollv';
     const all = [...document.querySelectorAll('#pg button, #pg .dot, #pg [data-tech], #pg input[type=checkbox], #pg .pill, #pg [data-efeito]')].filter((e) => !e.closest(keep));
     all.forEach((e) => e.click());
     return all.length;

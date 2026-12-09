@@ -2,7 +2,9 @@
 
 use centelha_supabase::FichaApi;
 use wasm_bindgen::JsCast;
-use web_sys::{Document, Element, Event, HtmlElement, HtmlTextAreaElement, UrlSearchParams, Window};
+use web_sys::{
+    Document, Element, Event, HtmlElement, HtmlTextAreaElement, UrlSearchParams, Window,
+};
 
 use super::{Page, SHEET_EVENT, ids, load};
 

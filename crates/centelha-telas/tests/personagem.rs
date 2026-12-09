@@ -155,14 +155,22 @@ fn the_address_picks_what_to_open() {
 #[test]
 fn a_new_character_goes_to_its_page() {
     let page = FakePage::at(&[("novo", "1")]);
-    run(load(&page, &FakeApi::new(Opened::Created { id: "n9".into() }), BASE));
+    run(load(
+        &page,
+        &FakeApi::new(Opened::Created { id: "n9".into() }),
+        BASE,
+    ));
     assert_eq!(page.log(), ["replace /centelha/personagem?id=n9"]);
 }
 
 #[test]
 fn failures_show_the_error_box() {
     let page = FakePage::at(&[("id", "p1")]);
-    run(load(&page, &FakeApi::new(Opened::Failed(NOT_FOUND_TEXT.into())), BASE));
+    run(load(
+        &page,
+        &FakeApi::new(Opened::Failed(NOT_FOUND_TEXT.into())),
+        BASE,
+    ));
     assert_eq!(
         page.log(),
         [
@@ -228,7 +236,11 @@ fn a_table_character_has_the_table_line_the_xp_and_the_review_note() {
         "ficha": {}, "revisao_nota": "Baixe a <Força>",
     });
     let table = json!({ "nome": "A Torre", "mestre_id": "outro", "xp_inicial": 1500 });
-    run(load(&page, &FakeApi::new(ready(&c, Some(&table), Some(1800))), BASE));
+    run(load(
+        &page,
+        &FakeApi::new(ready(&c, Some(&table), Some(1800))),
+        BASE,
+    ));
     assert!(page.has("link link-mesa /centelha/mesa/grupo?id=m1 ‹ voltar à mesa"));
     assert!(page.has("text pers-mesa Mesa: A Torre"));
     assert!(page.has("text xp-nota XP definido pelo mestre: 1800"));
@@ -236,8 +248,13 @@ fn a_table_character_has_the_table_line_the_xp_and_the_review_note() {
     assert!(page.has("sheet null"));
     // o recado vem depois da ficha, escapado
     assert!(page.index("html revisao-box") > page.index("sheet "));
-    assert!(page.has(&format!("html revisao-box {}", review_html("Baixe a <Força>"))));
-    assert!(page.has("html revisao-box <strong>O mestre pediu ajustes:</strong> Baixe a &lt;Força&gt;"));
+    assert!(page.has(&format!(
+        "html revisao-box {}",
+        review_html("Baixe a <Força>")
+    )));
+    assert!(
+        page.has("html revisao-box <strong>O mestre pediu ajustes:</strong> Baixe a &lt;Força&gt;")
+    );
 }
 
 #[test]
@@ -245,7 +262,11 @@ fn the_crumbs_follow_define_crumbs() {
     let page = FakePage::at(&[("id", "p1")]);
     let c = json!({ "id": "p1", "dono_id": ME, "mesa_id": "m1", "nome": "A<b>" });
     let table = json!({ "nome": "Mesa \"1\"", "mestre_id": ME });
-    run(load(&page, &FakeApi::new(ready(&c, Some(&table), None)), BASE));
+    run(load(
+        &page,
+        &FakeApi::new(ready(&c, Some(&table), None)),
+        BASE,
+    ));
     assert!(page.has(
         "crumbs <a href=\"/centelha/\">Início</a><span class=\"crumb-sep\">›</span>\
          <a href=\"/centelha/mesas\">Mesas / Fichas</a><span class=\"crumb-sep\">›</span>\
