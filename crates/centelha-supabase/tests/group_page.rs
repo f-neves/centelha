@@ -310,6 +310,10 @@ fn the_group_reads_and_decides_what_the_site_does_for_every_answer() {
     let mut diffs: Vec<String> = Vec::new();
     for c in cases {
         let name = c["name"].as_str().unwrap();
+        // os cenários de clique (`acao/`) têm as mudanças e as releituras: são do teste das mudanças
+        if name.starts_with("acao/") {
+            continue;
+        }
         let scenario = &c["scenario"];
         let out = &c["out"];
         let mut queues: HashMap<String, VecDeque<Value>> = HashMap::new();
