@@ -18,6 +18,8 @@ A tarefa 081 pôs o cliente em uso pela primeira vez (a tela `entrar/` e a barra
 5. **A interface do pacote é estável entre versões**: `conta_montar_entrada()` e `conta_sair()`. Os arquivos não têm hash no nome e o GitHub Pages serve com `max-age=600`: quem deixou a aba aberta antes de uma publicação e clica depois chama o pacote novo a partir de um script velho, e as duas funções não mudam de assinatura sem um aviso de versão.
 6. **Cada pacote carregado sob demanda tem o seu teto** no `tools/ci/tetos.json`, na mesma regra (base do CI mais 2%, ao milhar seguinte) e uma linha na tabela do `tamanho.mjs`.
 
+7. **O nome da barra e a tela de conta.** A barra mostra o `user_metadata.nome` da sessão guardada e, sem ele, a parte do e-mail antes do `@`; não lê o `profiles` (seria uma ida à rede por página, que o site atual faz). Regra para a F2: a tela de conta que mudar o nome grava nos **dois** lugares, o `profiles` e o `user_metadata` (`auth.updateUser`), para a barra e o perfil não divergirem.
+
 ## Medidas (locais, release, gzip -9; os do CI saem uns 1% menores)
 - `centelha_conta_bg.wasm`: 106.393 B; cola `centelha_conta.js`: 6.382 B. A sonda da 077b media 113.678 B para a conta do "Adicionar à Mesa".
 - Pacote comum, ficha, bestiário e editor do bestiário: **sem mudança** (a tabela de tamanho do CI mostra "=" nas quatro).
