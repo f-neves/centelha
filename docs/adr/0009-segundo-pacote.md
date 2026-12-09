@@ -3,7 +3,7 @@
 Data: 09/12/2026. Estado: aceita.
 
 ## Contexto
-A fase 3 traz a conta (R41: entrar por link no e-mail) e, com ela, o cliente do Supabase dentro do site. O pacote comum é baixado por **toda** página (131.102 B com gzip, teto de 134.000 B no `tools/ci/tetos.json`), e a maioria dos leitores nunca entra. O estudo da tarefa 077b mediu a opção de um segundo módulo `wasm-bindgen` independente e sem Leptos, carregado por `import()`: com o cliente dentro de outro pacote, **toda abertura** da página custava +439 ms na rede lenta; à parte, só quem clica paga, uma vez.
+A fase 3 traz a conta (R41: entrar por link no e-mail) e, com ela, o cliente do Supabase dentro do site. O pacote comum é baixado por **toda** página (133.778 B com gzip no CI deste PR, base 133.763 B, teto de 137.000 B no `tools/ci/tetos.json`), e a maioria dos leitores nunca entra. O estudo da tarefa 077b mediu a opção de um segundo módulo `wasm-bindgen` independente e sem Leptos, carregado por `import()`: com o cliente dentro de outro pacote, **toda abertura** da página custava +439 ms na rede lenta; à parte, só quem clica paga, uma vez.
 
 A tarefa 081 pôs o cliente em uso pela primeira vez (a tela `entrar/` e a barra do menu) e mediu o resto.
 
@@ -20,9 +20,9 @@ A tarefa 081 pôs o cliente em uso pela primeira vez (a tela `entrar/` e a barra
 
 7. **O nome da barra e a tela de conta.** A barra mostra o `user_metadata.nome` da sessão guardada e, sem ele, a parte do e-mail antes do `@`; não lê o `profiles` (seria uma ida à rede por página, que o site atual faz). Regra para a F2: a tela de conta que mudar o nome grava nos **dois** lugares, o `profiles` e o `user_metadata` (`auth.updateUser`), para a barra e o perfil não divergirem.
 
-## Medidas (locais, release, gzip -9; os do CI saem uns 1% menores)
-- `centelha_conta_bg.wasm`: 106.393 B; cola `centelha_conta.js`: 6.382 B. A sonda da 077b media 113.678 B para a conta do "Adicionar à Mesa".
-- Pacote comum, ficha, bestiário e editor do bestiário: **sem mudança** (a tabela de tamanho do CI mostra "=" nas quatro).
+## Medidas (CI, release, gzip -9)
+- `centelha_conta_bg.wasm`: 106.775 B com gzip (CI); cola `centelha_conta.js`: 6.382 B. A sonda da 077b media 113.678 B para a conta do "Adicionar à Mesa".
+- Pacote comum 133.778 B (-11 B, ruído), ficha 427.510 B (=) e bestiário 117.906 B (=); o editor do bestiário caiu 321 B pela base do CI (a conta não mexe nele).
 - O custo por página que não usa a conta: o `<script defer>` (uns 70 B), o `<meta>` do pacote (uns 90 B) e o `account.js` uma vez por visitante.
 
 ## Alternativas
