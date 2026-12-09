@@ -456,6 +456,10 @@ const browser = await launch(undefined, [
     const end = Date.now() + 3000;
     while (Date.now() < end && !probe.problems.some((m) => m.includes('p2-guarda.invalid'))) await new Promise((ok) => setTimeout(ok, 25));
     if (!probe.problems.some((m) => m.includes('p2-guarda.invalid'))) wiring.push('um fetch para https://p2-guarda.invalid/ não foi acusado (a guarda de rede do newTab não está ligada)');
+    // A regra do resolvedor está ativa: "localhost" só chega ao servidor falso
+    // sem ela (funciona sem internet).
+    const via = await p.eval(`fetch('http://localhost:${new URL(fakeAuth.url).port}/', { mode: 'no-cors' }).then(() => 'chegou', () => 'bloqueado')`);
+    if (via !== 'bloqueado') wiring.push('"localhost" resolveu: a regra --host-resolver-rules não está nos argumentos do navegador');
   } catch (e) {
     wiring.push(`a conferência não rodou: ${e.message}`);
   } finally {
@@ -468,7 +472,7 @@ const browser = await launch(undefined, [
     await fakeAuth.close();
     process.exit(2);
   }
-  console.log('ligação da sessão falsa: a guarda acusa o pedido para fora e o <meta> aponta para o servidor falso');
+  console.log('ligação da sessão falsa: a guarda acusa o pedido para fora, o <meta> aponta para o servidor falso e localhost não resolve');
 }
 let failures = 0;
 // Quantas páginas tiveram termo do glossário marcado (a prova falha se
