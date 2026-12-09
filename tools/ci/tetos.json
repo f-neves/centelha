@@ -28,9 +28,9 @@
     },
     {
       "arquivo": "pkg/centelha_conta_bg.wasm",
-      "base": 106775,
-      "teto": 109000,
-      "motivo": "o WebAssembly da conta (tarefa 081, ADR 0009), com o cliente do Supabase e sem o Leptos, que só a página entrar/ e o clique em Sair baixam (nenhuma outra página o pede): medida do CI do PR 285 em 3f9211a. A sonda da tarefa 077b media 113.678 B para a conta do Adicionar à Mesa. Teto de 109.000 B: a base mais 2% (108.911 B), arredondado ao milhar seguinte."
+      "base": 143178,
+      "teto": 147000,
+      "motivo": "o WebAssembly da conta (tarefa 081, ADR 0009), com o cliente do Supabase e sem o Leptos, que só as páginas entrar/ e mesas/ e o clique em Sair baixam. Tarefa 068: a tela de mesas/ (crate centelha-telas, com a lista, o criar, o entrar por código e o sair da mesa) e, do main, a gravação da ficha do Backend (tarefas 085 e 086). 143.178 B com gzip, medida local do build de release em 87d8c29 (a medida do CI deste PR substitui esta); eram 106.775 B na medida do CI do PR 285. Teto de 147.000 B: a base mais 2% (146.042 B), arredondado ao milhar seguinte."
     },
     {
       "arquivo": "pkg/centelha_recompensa_bg.wasm",
