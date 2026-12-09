@@ -6,17 +6,20 @@
 //! - `conta_sair()`: a barra do site a chama no clique em "Sair", depois de carregar o pacote.
 //! - `conta_montar_mesas(base)`: a página `mesas/` a chama depois de carregar o pacote; a tela é a de
 //!   `centelha_telas::mesas`, com o [`MesasApi`] desta sessão.
+//! - `conta_montar_mesa(base, aba)`: as páginas da mesa (`mesa`, `mesa/grupo`) a chamam depois de carregar o
+//!   pacote; a tela é a de `centelha_telas::mesa`, com o [`TableApi`] desta sessão (tarefa G-F5).
 //!
 //! Só existe no alvo `wasm32`. Nenhum pedido sai antes de a pessoa abrir a página `entrar/` ou clicar
 //! em "Sair", e nenhuma chave nem senha é digitada ou lida aqui (R34).
 
-use std::cell::Cell;
+use std::cell::{Cell, RefCell};
+use std::collections::HashMap;
 use std::rc::Rc;
 
 use centelha_supabase::{
     ActionResult, AttachmentUpload, Auth, Client, Config, FetchTransport, FichaApi, FileItem,
-    FileList, FileUpload, FilesApi, LinkAdd, Loaded, MesasApi, Opened, PortraitUpload, Remote,
-    SessionStorage, Target,
+    FileList, FileUpload, FilesApi, LinkAdd, Loaded, MesasApi, NameCache, Opened, PortraitUpload,
+    Remote, SessionStorage, TableApi, TableOpened, Target,
 };
 use wasm_bindgen::JsCast;
 use wasm_bindgen::prelude::{Closure, wasm_bindgen};
@@ -26,6 +29,7 @@ use web_sys::{Document, Element, Event, HtmlButtonElement, HtmlInputElement, Sto
 use crate::ids;
 use crate::login::{self, ReturnResult, SendResult, SignOut, Who};
 use crate::next;
+use crate::table::TableSessionApi;
 use crate::tables;
 use crate::tables::SessionApi;
 
@@ -365,6 +369,8 @@ pub async fn conta_sair() -> String {
 pub struct BrowserApi {
     auth: Auth<BrowserStorage>,
     client: Client<FetchTransport>,
+    /// Os nomes das contas já lidos pela mesa (o `CACHE_NOMES`), enquanto a página vive.
+    names: RefCell<NameCache>,
 }
 
 /// O [`MesasApi`] da página, ou nada quando o site foi montado sem o projeto configurado.
@@ -373,6 +379,7 @@ pub fn mesas_api() -> Option<BrowserApi> {
     Some(BrowserApi {
         auth: Auth::new(BrowserStorage),
         client: client()?,
+        names: RefCell::new(NameCache::new()),
     })
 }
 
@@ -384,6 +391,17 @@ pub async fn conta_montar_mesas(base: String) {
         return;
     };
     centelha_telas::mesas::montar(&doc, &base, api).await;
+}
+
+/// Monta a página da mesa (tarefa G-F5): o módulo da página a chama, com o caminho base do site e a aba da página
+/// (`escudo` em `mesa`, `grupo` em `mesa/grupo`), depois de carregar o pacote. A tela (`centelha_telas::mesa`)
+/// desenha e liga; aqui só entra a sessão.
+#[wasm_bindgen]
+pub async fn conta_montar_mesa(base: String, aba: String) {
+    let (Some(doc), Some(api)) = (document(), mesas_api()) else {
+        return;
+    };
+    centelha_telas::mesa::montar(&doc, &base, &aba, api).await;
 }
 
 /// O [`FichaApi`] da página da ficha (`personagem/`, tarefa 085): o mesmo valor de [`mesas_api`], que fala as duas
@@ -403,6 +421,40 @@ impl BrowserApi {
     /// O `SessionApi` desta sessão do navegador (o mesmo que o teste usa com transporte de mentira).
     fn session_api(&self) -> SessionApi<'_, FetchTransport, BrowserStorage> {
         SessionApi::new(&self.auth, &self.client, now_ms)
+    }
+
+    fn table_api(&self) -> TableSessionApi<'_, FetchTransport, BrowserStorage> {
+        TableSessionApi::new(&self.auth, &self.client, now_ms, &self.names)
+    }
+}
+
+/// O [`TableApi`] das páginas da mesa (tarefa G-F5): a mesma sessão, o mesmo `fetch` e os nomes guardados.
+impl TableApi for BrowserApi {
+    async fn open_table(&self, table_id: Option<&str>, tab: &str) -> TableOpened {
+        self.table_api().open_table(table_id, tab).await
+    }
+
+    async fn regenerate_code(&self, table_id: &str) -> Remote<Result<String, String>> {
+        self.table_api().regenerate_code(table_id).await
+    }
+
+    async fn edit_table(
+        &self,
+        table_id: &str,
+        name: &serde_json::Value,
+        description: &str,
+    ) -> Remote<Result<(), String>> {
+        self.table_api()
+            .edit_table(table_id, name, description)
+            .await
+    }
+
+    async fn leave_table(&self, table_id: &str) -> Remote<()> {
+        self.table_api().leave_table(table_id).await
+    }
+
+    async fn names(&self, ids: &[String]) -> Remote<HashMap<String, String>> {
+        self.table_api().names(ids).await
     }
 }
 

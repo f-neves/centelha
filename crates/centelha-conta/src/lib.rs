@@ -15,6 +15,7 @@
 //!   armazenamento, para o teste rodar sem navegador;
 //! - [`tables`]: as mesas e as fichas da pessoa (a página `mesas/`, tarefa 084): as duas listas, o personagem em
 //!   branco, criar mesa e entrar por código, e o JSON que a ilha da página recebe;
+//! - [`table`]: abrir a mesa (o cabeçalho de toda página da mesa, tarefa G-F5), com a sessão e os nomes guardados;
 //! - [`files`]: o retrato e os arquivos da ficha salva (a página `personagem/`, tarefa 086), com a sessão;
 //! - [`ids`]: os `id` do HTML da página `entrar/`, que o gerador (`centelha-web`)
 //!   e o navegador compartilham;
@@ -29,6 +30,7 @@ pub mod files;
 pub mod ids;
 pub mod login;
 pub mod next;
+pub mod table;
 pub mod tables;
 
 #[cfg(target_arch = "wasm32")]
