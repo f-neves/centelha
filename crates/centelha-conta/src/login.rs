@@ -31,6 +31,15 @@ pub const SIGN_OUT_UNREACHABLE_TEXT: &str =
 pub const RETURN_FAILED_TEXT: &str =
     "Não foi possível entrar por este link. Peça um novo link de entrada.";
 
+/// O texto de uma página montada sem o endereço do projeto (o site foi gerado sem as variáveis).
+pub const NOT_AVAILABLE_TEXT: &str = "A entrada não está disponível neste site.";
+
+/// O texto do botão enquanto a espera entre dois pedidos corre.
+#[must_use]
+pub fn wait_label(seconds_left: u64) -> String {
+    format!("Pedir outro link em {seconds_left} s")
+}
+
 /// O endereço parece um e-mail? Só o formato (um `@` com algo dos dois lados e
 /// um ponto no domínio); quem decide se a conta existe é o servidor.
 #[must_use]
