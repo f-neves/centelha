@@ -1,5 +1,5 @@
 {
-"source": {"commit":"0f0c6e3e720d465e7f32c3bda9a115cc97d5feae","commitDate":"2026-12-07T02:15:25-03:00","contentCommit":"0f0c6e3e720d465e7f32c3bda9a115cc97d5feae","forced":false,"generator":"tools/parity/gen-references.mjs"},
+"source": {"commit":"5ab1339a530b507b771ffd35cdcb25ab285e53b6","commitDate":"2026-12-08T01:29:14-03:00","contentCommit":"5ab1339a530b507b771ffd35cdcb25ab285e53b6","forced":false,"generator":"tools/parity/gen-references.mjs"},
 "note": "A lista da página marcadores/ (src/pages/marcadores.astro): places é o trecho do script da página que o gerador corta, confere e executa; cases são o HTML que a função render escreve em #mk-out para cada lista de marcadores (args), com a base /centelha-rpg; data é o que a lista lê de cada Técnica (id, nome, caminho, nível) e de cada Arte (id, nome, categoria), na ordem dos arquivos. Montado por tools/parity/markers.mjs.",
 "count": 80,
 "places": [{"what":"a base, os índices e a função render do script da página","file":"src/pages/marcadores.astro","line":14,"anchor":"const base = import.meta.env.BASE_URL","lines":19}],

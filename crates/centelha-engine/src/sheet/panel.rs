@@ -244,7 +244,7 @@ pub struct CombatPanel {
 }
 
 fn name_of(item: &HandItem) -> String {
-    item.name.clone().unwrap_or_else(|| "undefined".into())
+    super::derived_terms::hand_display_name(item.name.as_deref()).to_owned()
 }
 
 fn modes_of(weapon: &Value) -> Vec<ModeLine> {
@@ -365,7 +365,11 @@ fn combat_panel_with(
                 format!(" + {}", name_of(&act.off_hand))
             }
         ),
-        weapon_name: to_js_string(w.get("nome")),
+        weapon_name: if truthy(w.get("nome")) {
+            to_js_string(w.get("nome"))
+        } else {
+            super::derived_terms::NAMELESS_HAND.to_owned()
+        },
         rolls_dice: act.dice > 0.0,
         attack: AttackPool {
             dice: act.dice,

@@ -236,10 +236,6 @@ pub fn fresh_sheet(t: &EditorTables) -> Value {
             {"nome": "Baú", "itens": rows()},
         ]),
     );
-    s.insert(
-        "defSpec".into(),
-        json!({"esquiva": [], "bloqueio": [], "social": [], "mental": []}),
-    );
     s.insert("livreNome".into(), json!({}));
     Value::Object(s)
 }
@@ -309,9 +305,6 @@ pub fn spent_xp(t: &EditorTables, sheet: &Value) -> SpentXp {
     for h in &t.skills {
         x.skills += t.cost("habilidadePrimaria", None, jv::num_or0(at("skills", h)));
         x.specialties += specialties_cost(t, at("spec", h), false);
-    }
-    for k in ["esquiva", "bloqueio", "social", "mental"] {
-        x.specialties += specialties_cost(t, at("defSpec", k), false);
     }
     for v in &t.virtues {
         x.virtues += t.cost("virtude", None, jv::num_or(at("virtues", v), 1.0));
