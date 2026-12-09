@@ -317,7 +317,7 @@ fn saving_and_the_flow_do_what_the_site_does_for_every_answer() {
                 "thrown": null,
             });
             let mut want = out["actions"][i].clone();
-            want.as_object_mut().unwrap().remove("salvo");
+            want.as_object_mut().unwrap().shift_remove("salvo");
             if got != want {
                 diffs.push(format!("{name}: ação {i}\n  Rust {got}\n  site {want}"));
             }
