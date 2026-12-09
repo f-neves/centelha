@@ -40,7 +40,7 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { detectBase, launch, listPages, serve } from './cdp.mjs';
 import { READ_PAGE as BESTIARY_READ_PAGE, READ_REFS as BESTIARY_READ_REFS, READ_TOP as BESTIARY_READ_TOP, diffPage as bestiaryDiffPage, diffTops as bestiaryDiffTops } from './bestiary-top.mjs';
-import { diffScript as bestiaryDiffScript, runScript as bestiaryRunScript } from './bestiary-filters.mjs';
+import { MOUNTED_RUST, diffScript as bestiaryDiffScript, runScript as bestiaryRunScript, waitReport as bestiaryWaitReport, waitSelfTest as bestiaryWaitSelfTest } from './bestiary-filters.mjs';
 import { diffGallery as bestiaryDiffGallery, runGallery as bestiaryRunGallery, stepsOf as bestiaryGalleryStepsOf } from './bestiary-gallery.mjs';
 import { READ_VIEWER as BESTIARY_READ_VIEWER, SCROLL_TO as bestiaryScrollTo, clickAt as bestiaryClickAt, diffViewer as bestiaryDiffViewer, press as bestiaryPress, runViewer as bestiaryRunViewer, stepsOf as bestiaryStepsOf } from './bestiary-viewer.mjs';
 import { BAR_READ, BAR_SELECTOR, FAKE_ANON, HOST_RESOLVER_RULES, META_URL, checkMarked, fakeMetaTransform, guardNetwork, markedPages, selfTest as sessionSelfTest, sessionScript, startFakeAuth, storageKeyFor } from './p2-sessao.mjs';
@@ -99,9 +99,10 @@ const P2_WATCH_READ = `(() => { const w = window.__p2watch; window.__p2watchOff?
 // O autoteste da divisão em partes (`splitQueue`, tarefa 069) roda no começo
 // de toda prova, sem navegador; com `--autoteste`, mostra cada caso e sai.
 // O da sessão falsa (`p2-sessao.mjs`, tarefa 070) roda junto, com o servidor de
-// contas falso de verdade, em 127.0.0.1.
+// contas falso de verdade, em 127.0.0.1. O das esperas da montagem do
+// bestiário (`bestiary-filters.mjs`, tarefa 071) também.
 {
-  const suites = [['divisão', splitSelfTest()], ['sessão falsa', await sessionSelfTest()]];
+  const suites = [['divisão', splitSelfTest()], ['sessão falsa', await sessionSelfTest()], ['espera do bestiário', await bestiaryWaitSelfTest()]];
   const bad = suites.flatMap(([, lines]) => lines.filter((l) => l.startsWith('FALHA')));
   if (process.argv[2] === '--autoteste') {
     for (const [name, lines] of suites) {
@@ -738,7 +739,7 @@ async function checkBestiaryViewerPart(contextId, rel, ctx, part) {
   const t = Date.now();
   if (part === 'filtros') {
     ctx.problems.push(...(await waitBestiaryMounted(page)));
-    ctx.problems.push(...(await checkBestiaryFilters(page)));
+    ctx.problems.push(...(await checkBestiaryFilters(page, ctx.times)));
     ctx.times.push(`bestiário Filters ${((Date.now() - t) / 1000).toFixed(1)}`);
     return `ilhas em ${hydrateMs} ms`;
   }
@@ -3459,13 +3460,48 @@ async function checkBestiaryPermalinks(contextId, ctx, url) {
 // - R35: a caixa de terreno "qualquer; pântano e imundície", se o conteúdo a
 //   tiver, não se compara: aqui ela acha quem tem o terreno, e o site atual
 //   nunca acha.
-async function checkBestiaryFilters(page) {
+// - As esperas (tarefa 071): cada recarga (até a hidratação, prazo de 30 s) e
+//   cada espera da montagem (o `data-bestiario-montado` e o contador, prazo de
+//   20 s) saem com o tempo em `times`; a que sai pelo prazo é falha, com as
+//   fichas ainda adiadas e o texto do contador. Antes, a da montagem seguia em
+//   silêncio depois de 20 s (os degraus de 20 s do `[filtros]` no CI).
+// - O pedido do pacote na recarga com a CPU lenta, com o movimento ligado (o
+//   celular fraco): a linha diz quando o `_bg.wasm` foi pedido e, se a recarga
+//   não hidratou sem o pedido, a falha diz "o pacote não foi pedido: a página
+//   não ficou ociosa". É a volta do defeito do site da tarefa 071: o carregador
+//   das ilhas pede o pacote num `requestIdleCallback`, e o fundo animado pode
+//   não deixar a página ociosa (a tarefa 069 do Frontend corrige).
+async function checkBestiaryFilters(page, times) {
+  const PACKAGE_REQUESTED = "(() => { const e = performance.getEntriesByType('resource').find((r) => /_bg\\.wasm(\\?|$)/.test(r.name)); return e ? Math.round(e.startTime) : null; })()";
   const ref = JSON.parse(readFileSync(new URL('./bestiary-filters.json', import.meta.url), 'utf8'));
+  const waits = [];
+  let reloads = 0;
+  let slowRate = 0;
+  const reload = async () => {
+    const name = `recarga ${++reloads}${slowRate ? ', com a CPU lenta' : ''}`;
+    const watchPkg = slowRate > 0;
+    const t0 = Date.now();
+    try {
+      await reloadAndWait(page);
+      const pkg = watchPkg ? { pkgMs: await page.eval(PACKAGE_REQUESTED).catch(() => undefined) } : {};
+      waits.push([name, { ms: Date.now() - t0, timedOut: false, ...pkg }]);
+    } catch (e) {
+      const where = await page.eval("({ left: document.querySelectorAll('template.besta-adiada').length, count: document.querySelector('.bf-count')?.textContent ?? null, doc: [window.__old ? 'documento antigo' : 'documento novo', document.readyState, `ilhas ${document.documentElement.dataset.islands ?? 'sem marca'}`].join(', ') })").catch(() => ({}));
+      if (watchPkg) where.pkgMs = await page.eval(PACKAGE_REQUESTED).catch(() => undefined);
+      waits.push([name, { ms: Date.now() - t0, timedOut: true, limitS: 30, ...where }]);
+      const { line, problems } = bestiaryWaitReport(waits);
+      throw new Error(`${e.message} (${problems.at(-1).replace('bestiário, os filtros: ', '')}; ${where.doc ?? 'a página não respondeu'}; ${line})`);
+    }
+  };
   const got = await bestiaryRunScript(page, {
-    reload: () => reloadAndWait(page),
-    slow: (rate) => page.send('Emulation.setCPUThrottlingRate', { rate: rate || 1 }),
+    reload,
+    slow: (rate) => { slowRate = rate || 0; return page.send('Emulation.setCPUThrottlingRate', { rate: rate || 1 }); },
+    mounted: MOUNTED_RUST,
+    onWait: (name, info) => waits.push([name, info]),
   });
-  return bestiaryDiffScript(ref.steps, got, { exceptions: BESTIARY_FILTER_EXCEPTIONS, pairs: BESTIARY_SAME_NAME }).slice(0, 20).map((d) => `bestiário, os filtros: ${d}`);
+  const { line, problems } = bestiaryWaitReport(waits);
+  times.push(line);
+  return [...problems, ...bestiaryDiffScript(ref.steps, got, { exceptions: BESTIARY_FILTER_EXCEPTIONS, pairs: BESTIARY_SAME_NAME }).slice(0, 20).map((d) => `bestiário, os filtros: ${d}`)];
 }
 
 // O editor do bestiário, `bestiario/editor/` (tarefa 059): a página nova, sem
