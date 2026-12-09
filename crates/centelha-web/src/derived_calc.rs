@@ -11,7 +11,7 @@
 use std::fmt::Write as _;
 
 use centelha_engine::js::number_to_string as num;
-use centelha_engine::sheet::{DerivedTerms, SparkTerm, hand_display_name};
+use centelha_engine::sheet::{DerivedTerms, SparkTerm};
 
 /// Quantas linhas, do começo, ficam à vista com os Derivados contraídos: as
 /// outras levam `derv-extra`.
@@ -75,7 +75,7 @@ fn defense_rows(terms: &DerivedTerms) -> Vec<Row> {
             if hand.defense >= 0.0 { '+' } else { '−' },
             num(hand.defense.abs()),
             // sem nome (ou com o nome vazio), a fonte escreve "a peça da mão" (`nomeMao`)
-            hand_display_name(hand.name.as_deref())
+            hand.display_name
         );
         out
     });
