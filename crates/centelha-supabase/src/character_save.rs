@@ -383,6 +383,23 @@ mod tests {
     }
 
     #[test]
+    fn the_summary_goes_only_when_it_is_truthy_like_the_page() {
+        let sheet = json!({"nome": "X"});
+        let has = |summary: Option<&Value>| {
+            let (m, _) = sheet_update_mutation("id", &sheet, summary, None, "t");
+            let cfg = crate::Config::new("https://a.invalid", "k");
+            let req = m.request(&cfg, &Session::new("t"));
+            req.body.unwrap().contains("\"resumo\"")
+        };
+        assert!(has(Some(&json!({"a": 1}))));
+        assert!(has(Some(&json!({}))));
+        assert!(!has(None));
+        assert!(!has(Some(&Value::Null)));
+        assert!(!has(Some(&json!(0))));
+        assert!(!has(Some(&json!(""))));
+    }
+
+    #[test]
     fn parse_int_reads_the_start_of_the_text() {
         assert_eq!(js_parse_int("-3"), Some(-3));
         assert_eq!(js_parse_int(" 12 pontos"), Some(12));

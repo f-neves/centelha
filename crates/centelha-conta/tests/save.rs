@@ -225,10 +225,34 @@ fn the_sheet_is_saved_with_the_name_the_page_writes_and_the_flow_runs_with_the_t
         Some("Antes"),
     ));
     assert_eq!(name, Remote::Ready("Ana".to_owned()));
+    {
+        let requests = script.requests.borrow();
+        assert!(requests[0].url.contains("id=eq.p1"));
+        let body: Value = serde_json::from_str(requests[0].body.as_deref().unwrap()).unwrap();
+        assert_eq!(body["atualizado_em"], "2027-01-15T08:00:00.000Z");
+        assert_eq!(body["nome"], "Ana");
+    }
     let flow = block_on(api(&a, &c).run_flow("p1", SheetAction::ReturnToDraft { note: "ajuste" }));
     assert_eq!(flow, Remote::Ready(FlowOutcome::Reload));
     assert_eq!(script.order(), ["atualiza", "rpc"]);
     let requests = script.requests.borrow();
     let rpc: Value = serde_json::from_str(requests[1].body.as_deref().unwrap()).unwrap();
     assert_eq!(rpc, json!({"p_id": "p1", "p_nota": "ajuste"}));
+}
+
+#[test]
+fn a_text_is_saved_for_the_character_asked() {
+    let script = Script::new(vec![("atualiza", json!({"status": 204, "json": null}))]);
+    let a = auth(Some(&valid()));
+    let c = Client::new(config(), &script);
+    assert_eq!(
+        block_on(api(&a, &c).save_text("p1", TextField::Description, "Alto.")),
+        Remote::Ready(())
+    );
+    let requests = script.requests.borrow();
+    assert!(requests[0].url.contains("id=eq.p1"));
+    assert_eq!(
+        requests[0].body.as_deref(),
+        Some(r#"{"descricao":"Alto."}"#)
+    );
 }
