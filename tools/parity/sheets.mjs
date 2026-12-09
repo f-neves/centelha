@@ -232,6 +232,16 @@ export function buildSheetInputs({ kael, formato, acaso, weapons, shields, armor
     j.conjuntos[0].habil = { ref: 'a:espada-longa', item: clone(semNome) };
     j.conjuntos[0].inabil = { ref: `e:${sid}`, item: { ...senv, origem: sid } };
     add('formato', 'maos-sem-nome', j);
+    // o `||` do JavaScript troca tudo que é falso: `null`, `0` e `false` também escrevem "a peça da mão"
+    // (o texto do valor, "null", "0" ou "false", não pode aparecer)
+    for (const [nome, valor] of [['nulo', null], ['zero', 0], ['falso', false]]) {
+      const arma = clone(base);
+      arma.conjuntos[0].habil = { ref: 'a:espada-longa', item: { ...clone(semNome), nome: valor } };
+      add('formato', `mao-nome-${nome}`, arma);
+      const escudo = clone(base);
+      escudo.conjuntos[0].inabil = { ref: `e:${sid}`, item: { ...senv, origem: sid, nome: valor } };
+      add('formato', `escudo-nome-${nome}`, escudo);
+    }
   }
 
   // ----- raca -----

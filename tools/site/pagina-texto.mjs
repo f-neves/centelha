@@ -48,6 +48,52 @@ export const COUNTERS = {
   equipamentos: { re: /^(\d+) armas$/, expected: (data) => data('armas.json').filter((w) => !w.soCriatura).length },
 };
 
+const hasClass = (b, c) => b.c.split('.').includes(c);
+
+/**
+ * As diferenças de propósito: blocos que o Rust escreve e o site atual não (`got`), ou que o site atual escreve e o
+ * Rust esconde de propósito (`want`). **Exceção nomeada**: cada uma com o motivo, e cada uma tem de achar pelo menos
+ * um bloco (a que não acha nada reprova, para a lista não guardar exceção que já não vale).
+ */
+export const PURPOSE = {
+  marcadores: [
+    {
+      why: 'a frase da lista vazia já vem no HTML: quem nunca marcou nada vê a página igual antes e depois da ilha (tarefa 067)',
+      got: (b) => b.k === 'p' && plain(b.t) === 'Nada marcado ainda. Clique no ☆ ao lado de uma Técnica ou Arte.',
+    },
+  ],
+  recompensa: [
+    {
+      why: 'o resultado dos valores iniciais (a bolsa, o recibo, a estimativa e o botão de usá-la) já vem no HTML: a página não salta quando a ilha chega (tarefa 067)',
+      got: (b) => ['rc-bolsa', 'rc-item', 'rc-estimativa', 'rc-usar'].some((c) => hasClass(b, c)),
+    },
+    {
+      why: 'a tabela "Quanto quem paga consegue juntar" tem nome para o leitor de tela (caption) (tarefa 067)',
+      got: (b) => b.k === 'caption',
+    },
+    {
+      why: 'o campo da Dificuldade, que o Caminho inicial (Confronto) esconde, já sai escondido no HTML (tarefa 067)',
+      want: (b) => b.k === 'label' && plain(b.t).trim() === 'Dificuldade',
+    },
+  ],
+};
+
+/** Tira de `want` e de `got` os blocos das exceções nomeadas da página; a exceção que não acha bloco é diferença. */
+export function applyPurpose(name, want, got) {
+  const diffs = [];
+  for (const e of PURPOSE[name] ?? []) {
+    for (const side of ['want', 'got']) {
+      if (!e[side]) continue;
+      const blocos = (side === 'want' ? want : got).blocos;
+      const kept = blocos.filter((b) => !e[side](b));
+      if (kept.length === blocos.length) diffs.push(`${name}: a exceção "${e.why}" não achou bloco`);
+      if (side === 'want') want = { ...want, blocos: kept };
+      else got = { ...got, blocos: kept };
+    }
+  }
+  return { want, got, diffs };
+}
+
 /** O leitor, dentro da página: devolve `{ titulo, blocos }` do HTML que o `fetch` traz. */
 export const READ_PAGE = `(async (rel, base) => {
   const SKIP = new Set(['SCRIPT', 'STYLE', 'TEMPLATE', 'SVG', 'NOSCRIPT', 'CANVAS', 'IFRAME', 'NAV', 'HEAD', 'OPTION', 'INPUT', 'TEXTAREA', 'IMG', 'HR']);
@@ -200,6 +246,10 @@ export function comparePage(name, want, got, { classes = false, spaces = false, 
       else if (Number(counter.re.exec(plain(mine[0].t))[1]) !== n) diffs.push(`${name}: o contador diz ${JSON.stringify(plain(mine[0].t))} e o dado tem ${n}`);
     }
   }
+  const purpose = applyPurpose(name, want, got);
+  want = purpose.want;
+  got = purpose.got;
+  diffs.push(...purpose.diffs);
   const same = (x, y) => sameText(x, y, spaces);
   const sameLinks = (x, y) => (x ?? []).length === (y ?? []).length && (x ?? []).every(([t, h], j) => y[j][1] === h && same(t, y[j][0]));
   const sameBlock = (x, y) => x.k === y.k && (!classes || x.c === y.c) && same(x.t, y.t);
