@@ -60,7 +60,8 @@ function readdirSorted(dir) {
 
 /**
  * Serve `dist/` sob o caminho base. `opts.blockScripts` responde 404 ao
- * WebAssembly e à cola (a página fica como sem WebAssembly).
+ * WebAssembly e à cola (a página fica como sem WebAssembly);
+ * `opts.transformHtml` muda o HTML na saída.
  */
 export async function serve(dist, base, opts = {}) {
   const server = createServer(async (req, res) => {
@@ -83,7 +84,10 @@ export async function serve(dist, base, opts = {}) {
     }
     try {
       if (!statSync(file).isFile()) throw new Error('não é arquivo');
-      const body = await readFile(file);
+      let body = await readFile(file);
+      // `opts.transformHtml(html, cabeçalhos)` muda o HTML servido (a P2 põe
+      // os `<meta>` do servidor de contas falso, tarefa 070); o arquivo não muda.
+      if (opts.transformHtml && extname(file) === '.html') body = opts.transformHtml(body.toString('utf8'), req.headers);
       res.writeHead(200, { 'content-type': TYPES[extname(file)] || 'application/octet-stream', 'cache-control': 'no-store' });
       res.end(body);
     } catch {

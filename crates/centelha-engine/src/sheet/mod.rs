@@ -63,7 +63,7 @@ pub use derived_terms::{
     BattleTerms, BlockTerms, DashTerms, DerivedTerms, DodgeTerms, EnergyTerms, HandDefense,
     HitPointTerms, InitiativeTerms, ManaTerms, MentalDefenseTerms, MovementTerms, NAMELESS_HAND,
     RunTerms, RunningJumpTerms, SoakTerms, SocialDefenseTerms, SparkTerm, StandingJumpTerms,
-    SwimTerms, VerticalJumpTerms, derived_terms, hand_display_name,
+    SwimTerms, VerticalJumpTerms, derived_terms,
 };
 pub use editor::{
     EditorCatalogs, EditorTables, FREE_SECONDARY, FRESH_BUDGET, PenalizedMovement, Specialty,
