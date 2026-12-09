@@ -14,13 +14,10 @@
 
 use std::path::{Path, PathBuf};
 
-use centelha_conta::{ids, next};
-use centelha_supabase::{Config, Stored, parse_stored, parse_url_params, storage_key};
-use centelha_web::account_link::{
-    LINK_ID, REQUIRE_LOGIN_ATTR, display_name, has_session, login_url, storage_key as bar_key,
-};
+use centelha_conta::ids;
+use centelha_web::account_link::{CONTA_META, LINK_ID, REQUIRE_LOGIN_ATTR};
 use centelha_web::site::entrar_page;
-use centelha_web::site::{Site, conta_meta};
+use centelha_web::site::{Site, account_script, conta_meta};
 use centelha_web::{SUPABASE_META_ANON, SUPABASE_META_URL};
 
 fn content_dir() -> PathBuf {
@@ -162,81 +159,63 @@ fn the_address_of_the_conta_package_goes_with_the_supabase_meta_and_only_then() 
     }
 }
 
-// ------------------------------------------------------------ a barra confere com o cliente
+// ------------------------------------------------------------ a barra da conta
+
+const ACCOUNT_JS: &str = include_str!("../src/site/account.js");
 
 #[test]
-fn the_key_of_the_bar_is_the_key_of_the_client() {
-    for url in [
-        "https://abcd.supabase.co",
-        "https://ABCD.supabase.co/",
-        "https://abcd.exemplo.invalid:8443/rest",
-        "http://localhost:54321",
-        "https://user:senha@abcd.supabase.co",
-        "https://abcd.supabase.co?x=1#y",
-        "abcd.supabase.co",
-        "https://[::1]:3000",
+fn the_script_of_the_bar_uses_the_names_of_the_page() {
+    for name in [
+        LINK_ID,
+        REQUIRE_LOGIN_ATTR,
+        CONTA_META,
+        SUPABASE_META_URL,
+        "entrar/?proximo=",
+        "conta_sair",
     ] {
-        assert_eq!(
-            bar_key(url).as_deref(),
-            Some(storage_key(&Config::new(url, "anon")).as_str()),
-            "{url}"
+        assert!(ACCOUNT_JS.contains(name), "account.js não cita {name}");
+    }
+    // o script não traz o cliente: não fala com o servidor por conta própria
+    for forbidden in [
+        "fetch(",
+        "XMLHttpRequest",
+        "supabase.co",
+        "apikey",
+        "Authorization",
+    ] {
+        assert!(
+            !ACCOUNT_JS.contains(forbidden),
+            "account.js usa {forbidden}"
         );
     }
+    // e é pequeno: a barra é código mínimo
+    assert!(ACCOUNT_JS.len() < 5_000, "{} B", ACCOUNT_JS.len());
 }
 
 #[test]
-fn what_the_bar_calls_a_session_the_client_calls_valid() {
-    let with = |extra: &str| {
-        format!("{{\"access_token\":\"a\",\"refresh_token\":\"r\",\"expires_at\":1{extra}}}")
-    };
-    let table = [
-        with(""),
-        with(",\"user\":{\"email\":\"a@b.co\"}"),
-        "{}".to_owned(),
-        "null".to_owned(),
-        "[]".to_owned(),
-        "\"texto\"".to_owned(),
-        "não é json".to_owned(),
-        String::new(),
-        "{\"access_token\":\"a\",\"refresh_token\":\"r\"}".to_owned(),
-        "{\"access_token\":\"a\",\"expires_at\":1}".to_owned(),
-        "{\"refresh_token\":\"r\",\"expires_at\":1}".to_owned(),
-    ];
-    for text in table {
-        let client = matches!(parse_stored(Some(&text)), Stored::Valid(_));
-        assert_eq!(has_session(&text), client, "{text:?}");
+fn the_script_goes_with_the_supabase_meta_and_only_then() {
+    assert_eq!(account_script(""), "");
+    let tag = account_script(
+        "<meta name=\"x\" content=\"y\">
+",
+    );
+    assert!(
+        tag.starts_with("<script>")
+            && tag.ends_with(
+                "</script>
+"
+            )
+    );
+    assert!(tag.contains(ACCOUNT_JS));
+    // o gerador sem as variáveis de build: nenhuma página leva o script
+    if std::env::var_os(centelha_web::SUPABASE_ENV_URL).is_none() {
+        for p in Site::load(&content_dir(), "/centelha/").unwrap().pages() {
+            assert!(
+                !p.html.contains("auth-link\").getAttribute")
+                    && !p.html.contains("getElementById('auth-link')"),
+                "{}",
+                p.path
+            );
+        }
     }
-}
-
-#[test]
-fn the_name_of_the_bar_is_what_the_sign_up_saved() {
-    let text = "{\"access_token\":\"a\",\"refresh_token\":\"r\",\"expires_at\":1,\"user\":{\"email\":\"ana@exemplo.com\",\"user_metadata\":{\"nome\":\"Ana\"}}}";
-    assert_eq!(display_name(text).as_deref(), Some("Ana"));
-    // a sessão que o cliente lê traz o mesmo usuário
-    let Stored::Valid(s) = parse_stored(Some(text)) else {
-        panic!()
-    };
-    assert_eq!(s.email(), Some("ana@exemplo.com"));
-}
-
-#[test]
-fn the_page_that_requires_login_comes_back_through_the_destination_rule() {
-    for current in [
-        "/centelha/mesas/",
-        "/centelha/mesas/?aba=pers",
-        "/centelha/ficha/?id=a b&x=ç#topo",
-        "/centelha/regras/combate/",
-    ] {
-        let url = login_url("/centelha/", current);
-        // o `?proximo=` que a página `entrar/` lê, decodificado como o navegador decodifica
-        let params = parse_url_params(&format!("https://exemplo.invalid{url}"));
-        let proximo = params.get("proximo").unwrap().clone();
-        assert_eq!(proximo, current, "{url}");
-        assert_eq!(
-            next::safe_next(Some(&proximo), "/centelha/").as_deref(),
-            Some(current),
-            "{current}"
-        );
-    }
-    assert_eq!(REQUIRE_LOGIN_ATTR, "data-exigir-login");
 }

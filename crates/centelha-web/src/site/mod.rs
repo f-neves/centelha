@@ -140,6 +140,10 @@ const PRELOADED_FONTS: [&str; 4] = [
 /// recolhida e preferências de diagramação (veja o comentário em `head.js`).
 const HEAD_SCRIPT: &str = include_str!("head.js");
 
+/// O script da conta no fim do `<body>` (tarefa 081, ADR 0009): o link "Entrar" do menu vira "Sair · nome"
+/// com sessão guardada, e a página que exige login manda para `entrar/` (veja `account.js`).
+const ACCOUNT_SCRIPT: &str = include_str!("account.js");
+
 /// O caminho base com `/` no começo e no fim (`centelha` vira `/centelha/`;
 /// vazio vira `/`).
 pub fn normalize_base(raw: &str) -> String {
@@ -803,6 +807,7 @@ impl Site {
         // o pacote da conta (tarefa 081, ADR 0009): só quando o Supabase está configurado; a barra e a
         // página `entrar/` o carregam por esse endereço
         let conta = conta_meta(&supabase, b);
+        let bar = account_script(&supabase);
         let mut preloads = String::new();
         for f in PRELOADED_FONTS {
             let _ = fmt::Write::write_fmt(
@@ -832,7 +837,7 @@ impl Site {
 <meta name=\"centelha-ref-index\" content=\"{b}ref-index.json\">\n\
 {supabase}{conta}{scripts}\n\
 </head>\n\
-<body>\n{body}\n</body>\n\
+<body>\n{body}\n{bar}</body>\n\
 </html>\n",
             title = escape_html(&full_title),
             description = escape_html(description),
@@ -1221,6 +1226,14 @@ pub fn conta_meta(supabase_meta: &str, base: &str) -> String {
         "<meta name=\"{}\" content=\"{base}pkg/{CONTA_PKG_NAME}.js\">\n",
         crate::account_link::CONTA_META
     )
+}
+
+/// O `<script>` da conta, ou nada quando a página não tem o Supabase: sem ele não há sessão para ler.
+pub fn account_script(supabase_meta: &str) -> String {
+    if supabase_meta.is_empty() {
+        return String::new();
+    }
+    format!("<script>{ACCOUNT_SCRIPT}</script>\n")
 }
 
 /// [`supabase_meta`] com as variáveis de build `PUBLIC_SUPABASE_URL` e
