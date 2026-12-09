@@ -40,10 +40,17 @@ pub fn mount_script(base: &str) -> String {
     )
 }
 
+/// O aviso de uma página montada sem o endereço do projeto (as variáveis de build): o site sai assim,
+/// com o formulário parado, e o pacote da conta nem é carregado.
+pub const OFF_NOTICE: &str = "A entrada não está disponível neste site.";
+
+/// A página. `configured`: o site tem o Supabase configurado; sem ele o formulário fica parado, com o
+/// aviso, e nada é carregado (o texto não muda depois do WebAssembly, como a prova de hidratação exige).
 #[component]
-pub fn EntrarPage(base: String) -> impl IntoView {
+pub fn EntrarPage(base: String, configured: bool) -> impl IntoView {
     let to_tables = nav::url(&base, "mesas");
-    let script = mount_script(&base);
+    let script = configured.then(|| mount_script(&base));
+    let off = !configured;
     view! {
         <div class="entrar" id=ids::ROOT data-base=base>
             <h1>{TITLE}</h1>
@@ -70,15 +77,16 @@ pub fn EntrarPage(base: String) -> impl IntoView {
                         inputmode="email"
                         spellcheck="false"
                         required
+                        disabled=off
                     />
                 </p>
-                <p><button type="submit" class="btn" id=ids::SEND>"Enviar o link"</button></p>
+                <p><button type="submit" class="btn" id=ids::SEND disabled=off>"Enviar o link"</button></p>
             </form>
-            <p class="entrar-aviso" id=ids::NOTICE role="status"></p>
+            <p class="entrar-aviso" id=ids::NOTICE role="status">{off.then_some(OFF_NOTICE)}</p>
             <p class="muted">
                 "A entrada por link vale só para contas que já existem; ela não cria conta."
             </p>
         </div>
-        <script type="module" inner_html=script></script>
+        {script.map(|s| view! { <script type="module" inner_html=s></script> })}
     }
 }

@@ -81,14 +81,23 @@ fn the_page_has_the_whole_text_without_webassembly() {
     assert!(html.contains("<meta name=\"robots\" content=\"noindex\">"));
     assert!(html.contains("data-pagefind-ignore=\"all\""));
     assert!(!html.contains("data-pagefind-body"));
-    // o pacote da conta é carregado por esta página, no endereço do mesmo domínio, e só por ela
-    assert!(
-        html.contains("from \"/centelha/pkg/centelha_conta.js\""),
-        "a página carrega o pacote da conta: {:?}",
-        html.find("centelha_conta")
-            .map(|i| &html[i.saturating_sub(120)..(i + 120).min(html.len())])
-    );
-    assert!(html.contains("conta_montar_entrada"));
+    // com o Supabase configurado, o pacote da conta é carregado por esta página, no endereço do mesmo
+    // domínio, e só por ela; sem ele, a página fica parada, com o aviso, e nada é carregado
+    let configured = std::env::var_os(centelha_web::SUPABASE_ENV_URL).is_some();
+    if configured {
+        assert!(
+            html.contains("from \"/centelha/pkg/centelha_conta.js\""),
+            "a página carrega o pacote da conta"
+        );
+        assert!(html.contains("conta_montar_entrada"));
+    } else {
+        assert!(
+            !html.contains("centelha_conta"),
+            "sem o Supabase nada é carregado"
+        );
+        assert!(html.contains(entrar_page::OFF_NOTICE));
+        assert!(html.contains("disabled"));
+    }
 }
 
 #[test]

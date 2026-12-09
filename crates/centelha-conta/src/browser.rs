@@ -103,6 +103,7 @@ fn stored_next() -> Option<String> {
 /// Os elementos da página `entrar/`.
 #[derive(Debug, Clone)]
 struct Page {
+    root: Element,
     form: Element,
     email: HtmlInputElement,
     send: HtmlButtonElement,
@@ -126,7 +127,14 @@ impl Page {
             logged_email: by(ids::LOGGED_EMAIL)?,
             sign_out: by(ids::SIGN_OUT)?.dyn_into().ok()?,
             base: next::normalize_base(&root.get_attribute("data-base").unwrap_or_default()),
+            root,
         })
+    }
+
+    /// A página está ligada (o formulário ou o quadro de quem já entrou responde): a prova no
+    /// navegador espera por esta marca.
+    fn ready(&self) {
+        let _ = self.root.set_attribute("data-pronto", "");
     }
 
     fn say(&self, text: &str) {
@@ -287,6 +295,7 @@ pub async fn conta_montar_entrada() {
     };
     let Some(client) = client().map(Rc::new) else {
         page.turn_off();
+        page.ready();
         return;
     };
     let auth = Auth::new(BrowserStorage);
@@ -320,9 +329,11 @@ pub async fn conta_montar_entrada() {
     if let Who::LoggedIn { email } = login::who(&auth, &client, now_ms()).await {
         page.show_logged(email.as_deref());
         wire_sign_out(&page, &client);
+        page.ready();
         return;
     }
     wire_form(&page, &client);
+    page.ready();
 }
 
 /// Sai: avisa o servidor e apaga a sessão guardada. Devolve o texto de um problema, ou nada quando saiu.

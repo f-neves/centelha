@@ -25,6 +25,12 @@
       "base": 117906,
       "teto": 121000,
       "motivo": "o WebAssembly do bestiário (ADR 0006, nota de 06/12), que só a página bestiario/ baixa: as ilhas comuns que a página usa mais a da página do bestiário, com `opt-level = \"z\"`. 117.906 B com gzip, medida do CI do PR 264 em fcbdf14. A tarefa 058 pôs na ilha o carrossel e o visor como <dialog>, o foco na lupa pelo focus_steady, o srcset, a regra do um dedo e a lupa em toda arte: +937 B (+0,8%) sobre os 116.969 B da fatia 8. Teto de 121.000 B: a base mais 2% (120.264 B), arredondado ao milhar seguinte."
+    },
+    {
+      "arquivo": "pkg/centelha_conta_bg.wasm",
+      "base": 106240,
+      "teto": 109000,
+      "motivo": "o WebAssembly da conta (tarefa 081, ADR 0009), com o cliente do Supabase e sem o Leptos, que só a página entrar/ e o clique em Sair baixam (nenhuma outra página o pede): 106.240 B com gzip, medida local de 09/12/2026 (os pacotes locais saem uns 1% maiores que os do CI; a base do CI substitui esta na primeira medida do PR). A sonda da tarefa 077b media 113.678 B para a conta do Adicionar à Mesa. Teto de 109.000 B: a base mais 2% (108.365 B), arredondado ao milhar seguinte."
     }
   ]
 }
