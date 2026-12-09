@@ -15,7 +15,7 @@
 use std::path::{Path, PathBuf};
 
 use centelha_conta::ids;
-use centelha_web::account_link::{BAR_MARK, CONTA_META, LINK_ID, REQUIRE_LOGIN_META};
+use centelha_web::account_link::{BAR_MARK, LINK_ID, REQUIRE_LOGIN_META};
 use centelha_web::site::entrar_page;
 use centelha_web::site::{
     LOGIN_REQUIRED, Site, account_script, conta_meta, login_required_meta, login_required_meta_in,
