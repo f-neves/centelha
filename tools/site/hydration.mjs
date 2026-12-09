@@ -2205,10 +2205,11 @@ async function checkSheetArsenal(page, read) {
   await add('a:espada-longa');
   await add('e:redondo');
   await add('c');
-  // Sem espera de rolagem aqui (tarefa 065, os três braços): a ilha foca o
-  // nome da peça livre e a prova lê o foco, digita e clica direto. Com a CPU
-  // 4x, 600 de 600 sem clique com a página andando; uma espera esconderia um
-  // pulo que voltasse.
+  // Sem as duas esperas, com a CPU 4x, 200 de 200 repetições e 0 cliques com
+  // a página andando em 1800 por build (tarefa 065, três braços sobre o main
+  // 4ebf181; com uma ou com as duas, também 200 de 200). Pelo número, uma
+  // falha ainda possível é rara, abaixo de uns 1,5%; uma espera aqui
+  // esconderia um pulo que voltasse.
   const focus = await page.eval("document.activeElement?.classList.contains('eq-nome-in')");
   await page.send('Input.insertText', { text: '<b>Faca</b> & cia' });
   await sleep(50);
