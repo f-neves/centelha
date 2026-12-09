@@ -1243,9 +1243,16 @@ pub fn account_script(base: &str) -> String {
 /// O `<meta>` que marca a página que exige login, ou nada.
 #[must_use]
 pub fn login_required_meta(path: &str) -> String {
-    if LOGIN_REQUIRED.contains(&path) {
+    login_required_meta_in(LOGIN_REQUIRED, path)
+}
+
+/// [`login_required_meta`] sobre uma lista dada (a de verdade está vazia até a fase 3 trazer páginas).
+#[must_use]
+pub fn login_required_meta_in(list: &[&str], path: &str) -> String {
+    if list.contains(&path) {
         format!(
-            "<meta name=\"{}\" content=\"1\">\n",
+            "<meta name=\"{}\" content=\"1\">
+",
             crate::account_link::REQUIRE_LOGIN_META
         )
     } else {

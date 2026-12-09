@@ -17,7 +17,9 @@ use std::path::{Path, PathBuf};
 use centelha_conta::ids;
 use centelha_web::account_link::{BAR_MARK, CONTA_META, LINK_ID, REQUIRE_LOGIN_META};
 use centelha_web::site::entrar_page;
-use centelha_web::site::{LOGIN_REQUIRED, Site, account_script, conta_meta, login_required_meta};
+use centelha_web::site::{
+    LOGIN_REQUIRED, Site, account_script, conta_meta, login_required_meta, login_required_meta_in,
+};
 use centelha_web::{SUPABASE_META_ANON, SUPABASE_META_URL};
 
 const ACCOUNT_JS: &str = include_str!("../src/site/account.js");
@@ -199,6 +201,19 @@ fn only_the_pages_that_require_login_carry_the_mark() {
         assert_eq!(marked, LOGIN_REQUIRED.contains(&dir.as_str()), "{}", p.path);
     }
     assert_eq!(login_required_meta("regras/combate"), "");
+    // a lista de verdade está vazia hoje: a regra se prova sobre uma lista dada
+    let list = ["mesas", "ficha-salva"];
+    for page in list {
+        assert_eq!(
+            login_required_meta_in(&list, page),
+            format!(
+                "<meta name=\"{REQUIRE_LOGIN_META}\" content=\"1\">
+"
+            )
+        );
+    }
+    assert_eq!(login_required_meta_in(&list, "regras/combate"), "");
+    assert_eq!(login_required_meta_in(&[], "mesas"), "");
     for page in LOGIN_REQUIRED {
         assert_eq!(
             login_required_meta(page),
