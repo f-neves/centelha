@@ -191,11 +191,16 @@ jobs:
           RUSTDOCFLAGS: -D warnings
         run: cargo doc --workspace --no-deps
 
+      # A paridade roda aqui, uma vez só, junto com o resto do workspace. A
+      # saída fica num arquivo para o passo "Paridade" conferir (tarefa 076).
+      # O `shell: bash` liga o pipefail: o `tee` não esconde uma falha.
       - name: Testes
-        run: cargo test --workspace
+        shell: bash
+        run: cargo test --workspace 2>&1 | tee "$RUNNER_TEMP/testes.log"
 
-      # A paridade já roda dentro de "Testes"; este passo a repete com nome
-      # próprio. Falha se não houver nenhum `tests/parity_*.rs`.
+      # Não roda a paridade de novo (antes rodava, com uns 32 s a mais): confere
+      # que existe algum `tests/parity_*.rs` e que cada um rodou em "Testes".
+      # Se um teste de paridade falhar, quem fica vermelho é o "Testes".
       - name: Paridade
         shell: bash
         run: |
@@ -203,7 +208,16 @@ jobs:
             echo "::error::nenhum teste de paridade (crates/*/tests/parity_*.rs)"
             exit 1
           fi
-          cargo test --workspace --test 'parity_*'
+          sed 's/\x1b\[[0-9;]*m//g' "$RUNNER_TEMP/testes.log" > "$RUNNER_TEMP/testes-limpo.log"
+          faltam=0; n=0
+          for f in crates/*/tests/parity_*.rs; do
+            n=$((n + 1))
+            if ! grep -qE "^ +Running tests/$(basename "$f") " "$RUNNER_TEMP/testes-limpo.log"; then
+              echo "::error::$f não rodou em \"Testes\""; faltam=1
+            fi
+          done
+          [ "$faltam" = 0 ] && echo "os $n testes de paridade rodaram em \"Testes\""
+          exit "$faltam"
 
       - name: Build para WebAssembly
         run: cargo build -p centelha-engine -p centelha-data --target wasm32-unknown-unknown
@@ -213,10 +227,12 @@ jobs:
       - name: Clippy do cliente do Supabase (WebAssembly)
         run: cargo clippy -p centelha-supabase --target wasm32-unknown-unknown -- -D warnings
 
-  # O site (centelha-web): clippy e testes de cada lado (gerador nativo com
-  # `ssr`, ilhas no navegador com `hydrate`), a montagem do `dist/` em release
-  # e em depuração e as provas curtas. A prova de hidratação (ADR 0003) e as
-  # capturas rodam nos jobs "Prova 2" e "Capturas", com os dois `dist/`.
+  # O site (centelha-web): a montagem do `dist/` em release e em depuração e
+  # as provas curtas do dist. Os clippies e os testes de cada lado (gerador
+  # nativo com `ssr`, ilhas no navegador com `hydrate`) ficam no "Site
+  # (testes)", em paralelo (tarefa 076). A prova de hidratação (ADR 0003) e as
+  # capturas rodam nos jobs "Prova 2" e "Capturas", com os dois `dist/`, e
+  # esperam só este job.
   # Job próprio, em paralelo ao "Verificar", com o cache do Cargo à parte:
   # os conjuntos de features do site não disputam a pasta `target` do outro.
   #
@@ -284,56 +300,6 @@ jobs:
         run: |
           node --version
           google-chrome --version
-
-      - &clippy-ssr
-        name: Clippy do gerador (ssr)
-        if: ${{ inputs.ficha_parte == '' && inputs.paginas == '' }}
-        run: cargo clippy -p centelha-web --all-targets --features ssr -- -D warnings
-
-      - &clippy-hydrate
-        name: Clippy das ilhas (hydrate, WebAssembly)
-        if: ${{ inputs.ficha_parte == '' && inputs.paginas == '' }}
-        run: cargo clippy -p centelha-web --lib --target wasm32-unknown-unknown --features hydrate -- -D warnings
-
-      - &clippy-sheet
-        name: Clippy da ficha (sheet, WebAssembly)
-        if: ${{ inputs.ficha_parte == '' && inputs.paginas == '' }}
-        run: cargo clippy -p centelha-web --lib --target wasm32-unknown-unknown --features sheet -- -D warnings
-
-      # A feature `supabase` (o cliente no navegador) ainda não entra em pacote
-      # nenhum; o CI a compila para ela não quebrar calada. Sem segredo: compila
-      # sem as variáveis `PUBLIC_SUPABASE_*`.
-      - &clippy-bestiary
-        name: Clippy do bestiário (bestiary, WebAssembly)
-        if: ${{ inputs.ficha_parte == '' && inputs.paginas == '' }}
-        run: cargo clippy -p centelha-web --lib --target wasm32-unknown-unknown --features bestiary -- -D warnings
-
-      - &clippy-bestiary-editor
-        name: Clippy do editor do bestiário (bestiary-editor, WebAssembly)
-        if: ${{ inputs.ficha_parte == '' && inputs.paginas == '' }}
-        run: cargo clippy -p centelha-web --lib --target wasm32-unknown-unknown --features bestiary-editor -- -D warnings
-
-      - &clippy-reward
-        name: Clippy da calculadora de recompensa (reward, WebAssembly)
-        if: ${{ inputs.ficha_parte == '' && inputs.paginas == '' }}
-        run: cargo clippy -p centelha-web --lib --target wasm32-unknown-unknown --features reward -- -D warnings
-
-      - &clippy-supabase
-        name: Clippy do Supabase no site (supabase, WebAssembly)
-        if: ${{ inputs.ficha_parte == '' && inputs.paginas == '' }}
-        run: cargo clippy -p centelha-web --lib --target wasm32-unknown-unknown --features supabase -- -D warnings
-
-      - &doc-supabase
-        name: Documentação do Supabase no site (rustdoc sem aviso, WebAssembly)
-        if: ${{ inputs.ficha_parte == '' && inputs.paginas == '' }}
-        env:
-          RUSTDOCFLAGS: -D warnings
-        run: cargo doc -p centelha-web --no-deps --target wasm32-unknown-unknown --features supabase
-
-      - &testes
-        name: Testes do site (inclui a prova 1)
-        if: ${{ inputs.ficha_parte == '' && inputs.paginas == '' }}
-        run: cargo test -p centelha-web --features ssr
 
       - &montar
         name: Montar o site (release)
@@ -442,6 +408,85 @@ jobs:
           path: dist/
           retention-days: 1
           include-hidden-files: true
+
+  # Os clippies, o rustdoc e os testes do site (tarefa 076): saíram do "Site"
+  # para a P2 e as Capturas não esperarem por eles (só precisam dos dois
+  # dist). Correm em paralelo desde o começo, com o cache do Cargo à parte
+  # (shared-key site-testes): os dois jobs não gravam a mesma chave. Os passos
+  # são os mesmos de antes, com as mesmas âncoras, que o "Site e provas" (modo
+  # economia) usa por referência. Fora da repetição (ficha_parte e paginas),
+  # como os passos já eram.
+  site-testes:
+    name: Site (testes)
+    needs: plano
+    if: ${{ !cancelled() && needs.plano.result == 'skipped' && inputs.ficha_parte == '' && inputs.paginas == '' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env: *site-env
+    steps:
+      - *baixar
+      - *rust
+
+      - name: Cache de compilação (testes do site)
+        uses: Swatinem/rust-cache@v2.9.3
+        with:
+          shared-key: site-testes
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+
+      - *cache-ferramentas
+      - *ferramentas
+      - *node
+      - *versoes
+      - &clippy-ssr
+        name: Clippy do gerador (ssr)
+        if: ${{ inputs.ficha_parte == '' && inputs.paginas == '' }}
+        run: cargo clippy -p centelha-web --all-targets --features ssr -- -D warnings
+
+      - &clippy-hydrate
+        name: Clippy das ilhas (hydrate, WebAssembly)
+        if: ${{ inputs.ficha_parte == '' && inputs.paginas == '' }}
+        run: cargo clippy -p centelha-web --lib --target wasm32-unknown-unknown --features hydrate -- -D warnings
+
+      - &clippy-sheet
+        name: Clippy da ficha (sheet, WebAssembly)
+        if: ${{ inputs.ficha_parte == '' && inputs.paginas == '' }}
+        run: cargo clippy -p centelha-web --lib --target wasm32-unknown-unknown --features sheet -- -D warnings
+
+      # A feature `supabase` (o cliente no navegador) ainda não entra em pacote
+      # nenhum; o CI a compila para ela não quebrar calada. Sem segredo: compila
+      # sem as variáveis `PUBLIC_SUPABASE_*`.
+      - &clippy-bestiary
+        name: Clippy do bestiário (bestiary, WebAssembly)
+        if: ${{ inputs.ficha_parte == '' && inputs.paginas == '' }}
+        run: cargo clippy -p centelha-web --lib --target wasm32-unknown-unknown --features bestiary -- -D warnings
+
+      - &clippy-bestiary-editor
+        name: Clippy do editor do bestiário (bestiary-editor, WebAssembly)
+        if: ${{ inputs.ficha_parte == '' && inputs.paginas == '' }}
+        run: cargo clippy -p centelha-web --lib --target wasm32-unknown-unknown --features bestiary-editor -- -D warnings
+
+      - &clippy-reward
+        name: Clippy da calculadora de recompensa (reward, WebAssembly)
+        if: ${{ inputs.ficha_parte == '' && inputs.paginas == '' }}
+        run: cargo clippy -p centelha-web --lib --target wasm32-unknown-unknown --features reward -- -D warnings
+
+      - &clippy-supabase
+        name: Clippy do Supabase no site (supabase, WebAssembly)
+        if: ${{ inputs.ficha_parte == '' && inputs.paginas == '' }}
+        run: cargo clippy -p centelha-web --lib --target wasm32-unknown-unknown --features supabase -- -D warnings
+
+      - &doc-supabase
+        name: Documentação do Supabase no site (rustdoc sem aviso, WebAssembly)
+        if: ${{ inputs.ficha_parte == '' && inputs.paginas == '' }}
+        env:
+          RUSTDOCFLAGS: -D warnings
+        run: cargo doc -p centelha-web --no-deps --target wasm32-unknown-unknown --features supabase
+
+      - &testes
+        name: Testes do site (inclui a prova 1)
+        if: ${{ inputs.ficha_parte == '' && inputs.paginas == '' }}
+        run: cargo test -p centelha-web --features ssr
+
 
   # A prova 2 do ADR 0003 (hidratação), em release e em depuração, cada uma
   # dividida em doze partes que rodam ao mesmo tempo: juntas, são todas as
@@ -705,7 +750,7 @@ jobs:
   # workflow", com a caixa simular_limpeza, lista o que apagaria sem apagar.
   limpar-cache:
     name: Limpar o cache
-    needs: [verificar, site, capturas, site-provas]
+    needs: [verificar, site, site-testes, capturas, site-provas]
     if: ${{ !cancelled() && ((github.event_name == 'push' && github.ref == 'refs/heads/main') || inputs.simular_limpeza) }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
