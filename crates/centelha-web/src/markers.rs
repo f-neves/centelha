@@ -189,9 +189,13 @@ mod browser {
     }
 
     /// Depois de remover pelo ★ da lista, o botão some: o foco vai para a lista, e não se perde.
+    /// Sem rolar: com `scroll-behavior: smooth`, o `focus()` simples levaria a página até o topo de uma
+    /// lista mais alta que a janela (o defeito que a tarefa 057 tirou das outras ilhas).
     fn refocus(out: &Element) {
         if let Some(e) = out.dyn_ref::<HtmlElement>() {
-            let _ = e.focus();
+            let options = web_sys::FocusOptions::new();
+            options.set_prevent_scroll(true);
+            let _ = e.focus_with_options(&options);
         }
     }
 
