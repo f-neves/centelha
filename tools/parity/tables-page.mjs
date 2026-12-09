@@ -43,6 +43,10 @@ async function pageScript(srcDir, transform) {
     ".from('mesa_membros') .select('papel, mesa:mesas(id, nome, descricao, codigo_convite, mestre_id)') .eq('user_id', userId) .order('entrou_em', { ascending: true })",
     ".storage.from('personagens') .createSignedUrls(comImg.map((p: any) => p.imagem_path), 3600)",
     ".from('personagens') .insert({ dono_id: user.id, mesa_id: null, nome: 'Novo personagem' }) .select('id') .single()",
+    ".from('personagens').select('ficha').eq('id', b.dataset.resumo).maybeSingle()",
+    "if (error) { setMsg('Erro ao abrir a ficha: ' + error.message); return; }",
+    "await mod.abrirFichaResumo(data?.ficha || {}, {",
+    "import('../lib/ficha-card')",
     ".rpc('criar_mesa', { p_nome: (f.nome as any).value, p_descricao: (f.descricao as any).value, })",
     ".rpc('entrar_na_mesa', { p_codigo: (f.codigo as any).value, })",
     'Erro ao carregar personagens: ${esc(error.message)}',
@@ -56,6 +60,8 @@ async function pageScript(srcDir, transform) {
   ];
   for (const g of guards) if (!squeezed.includes(g)) throw new Error(`${FILE}: a chamada mudou, não achei: ${g}`);
   code = code.replace(/^\s*import .*$/gm, '').replace(/import\.meta\.env\.BASE_URL/g, "'/centelha/'");
+  // o módulo do card é dinâmico: o gerador o troca por um que anota o que a página lhe entrega
+  code = code.replace("import('../lib/ficha-card')", 'Promise.resolve(__card)');
   if (!/\n\s*main\(\);\s*$/.test(code)) throw new Error(`${FILE}: o <script> não termina em main();`);
   code = code.replace(/\n\s*main\(\);\s*$/, '\n');
   // TypeScript para JavaScript, pelo esbuild da fonte (as anotações de tipo da página)
@@ -125,6 +131,7 @@ function factsOf(listPers, listTables) {
 }
 
 const ROUTES = [
+  ['sheet', (m, u) => m === 'GET' && u.includes('/rest/v1/personagens?select=ficha&')],
   ['chars', (m, u) => m === 'GET' && u.includes('/rest/v1/personagens?')],
   ['members', (m, u) => m === 'GET' && u.includes('/rest/v1/mesa_membros?')],
   ['insert', (m, u) => m === 'POST' && u.includes('/rest/v1/personagens')],
@@ -158,12 +165,15 @@ async function runScenario({ PostgrestClient, StorageClient, code }, sc) {
 
   const els = new Map();
   const el = (id) => { if (!els.has(id)) els.set(id, new El(id)); return els.get(id); };
-  const document = { getElementById: el, querySelectorAll: () => [], querySelector: () => null };
+  const buttons = (sc.resumos ?? []).map((r) => { const b = new El('resumo'); b.dataset = { resumo: r.id, nome: r.nome, mesa: r.mesa, img: r.img, pos: r.pos }; b.textContent = 'ver ficha resumida'; b.disabled = false; return b; });
+  const cardCalls = [];
+  const card = { abrirFichaResumo: async (ficha, ctx) => { cardCalls.push({ ficha, ctx }); if (sc.cardThrows) throw new Error('card quebrou'); } };
+  const document = { getElementById: el, querySelectorAll: (sel) => (sel === '[data-resumo]' ? buttons : []), querySelector: () => null };
   const store = new Map();
   const localStorage = { getItem: (k) => (store.has(k) ? store.get(k) : null), setItem: (k, v) => store.set(k, String(v)) };
   const location = { href: '' };
   const factory = new AsyncFunction('getSupabase', 'exigirLogin', 'supabaseConfigurado', 'document', 'localStorage', 'location', code + '\nreturn main;');
-  const main = await factory(() => sb, async () => ({ id: UID }), true, document, localStorage, location);
+  const main = await factory(() => sb, async () => ({ id: UID }), true, document, localStorage, location, card);
   let threw = null;
   try { await main(); } catch (e) { threw = String(e?.message ?? e); }
   const actions = [];
@@ -172,11 +182,12 @@ async function runScenario({ PostgrestClient, StorageClient, code }, sc) {
     const before = location.href;
     let thrown = null;
     try {
-      if (a.do === 'novo') await el('novo-pers').handlers.click();
+      if (a.do === 'resumo') await buttons[a.n].handlers.click();
+      else if (a.do === 'novo') await el('novo-pers').handlers.click();
       else if (a.do === 'criar') await el('form-criar').handlers.submit({ preventDefault() {}, target: { nome: { value: a.nome }, descricao: { value: a.descricao } } });
       else await el('form-entrar').handlers.submit({ preventDefault() {}, target: { codigo: { value: a.codigo } } });
     } catch (e) { thrown = String(e?.message ?? e); }
-    actions.push({ do: a.do, msg: msg(), href: location.href === before ? null : location.href, thrown });
+    actions.push({ do: a.do, msg: msg(), href: location.href === before ? null : location.href, thrown, ...(a.do === 'resumo' ? { card: cardCalls.splice(0), botao: { texto: buttons[a.n].textContent, desligado: buttons[a.n].disabled } } : {}) });
   }
   const dom = {
     listaPers: el('lista-pers').innerHTML,
@@ -265,6 +276,29 @@ export async function buildTablesPageCases({ srcDir, postgrest, storage, transfo
   await add('acao/entrar-codigo-invalido', { responses: { chars: ok([]), members: ok([]), entrar: pgErr(400, 'P0001', 'codigo invalido') }, actions: [{ do: 'entrar', codigo: 'zzzzzz' }] });
   await add('acao/entrar-rede', { responses: { chars: ok([]), members: ok([]), entrar: net }, actions: [{ do: 'entrar', codigo: 'a1b2c3' }] });
   await add('acao/tres-em-sequencia', { responses: { chars: ok([]), members: ok([]), insert: created, criar: ok(table), entrar: pgErr(400, 'P0001', 'codigo invalido') }, actions: [{ do: 'novo' }, { do: 'criar', nome: 'A', descricao: '' }, { do: 'entrar', codigo: 'x' }] });
+
+
+  // ---- "Ver ficha resumida": a leitura da ficha no clique
+  const one = (n, extra = {}) => ({ id: P(n), nome: `Personagem ${n}`, mesa: 'Mesa 1', img: '', pos: '{"x":10,"y":20,"z":1}', ...extra });
+  const base = (extra) => ({ responses: { chars: ok([char(1), char(2)]), members: ok([]), ...extra.responses }, resumos: extra.resumos ?? [one(1), one(2)], actions: extra.actions, cardThrows: extra.cardThrows });
+  const click = (n = 0) => ({ do: 'resumo', n });
+  await add('resumo/ficha', base({ responses: { sheet: ok({ ficha: { nome: 'Kael', nivel: 3, dados: { a: [1, 2] } } }) }, actions: [click()] }));
+  await add('resumo/ficha-nula', base({ responses: { sheet: ok({ ficha: null }) }, actions: [click()] }));
+  await add('resumo/linha-sem-ficha', base({ responses: { sheet: ok({}) }, actions: [click()] }));
+  await add('resumo/ficha-vazia', base({ responses: { sheet: ok({ ficha: {} }) }, actions: [click()] }));
+  await add('resumo/ficha-falsa', base({ responses: { sheet: ok({ ficha: 0 }) }, actions: [click()] }));
+  await add('resumo/ficha-texto', base({ responses: { sheet: ok({ ficha: 'texto' }) }, actions: [click()] }));
+  await add('resumo/ficha-lista', base({ responses: { sheet: ok({ ficha: [1, 2] }) }, actions: [click()] }));
+  await add('resumo/sem-linha', base({ responses: { sheet: { status: 200, json: [] } }, actions: [click()] }));
+  await add('resumo/duas-linhas', base({ responses: { sheet: ok([{ ficha: { a: 1 } }, { ficha: { a: 2 } }]) }, actions: [click()] }));
+  await add('resumo/erro-500', base({ responses: { sheet: down }, actions: [click()] }));
+  await add('resumo/erro-rls', base({ responses: { sheet: pgErr(403, '42501', 'permission denied for table personagens') }, actions: [click()] }));
+  await add('resumo/erro-jwt', base({ responses: { sheet: pgErr(401, 'PGRST301', 'JWT expired') }, actions: [click()] }));
+  await add('resumo/erro-rede', base({ responses: { sheet: net }, actions: [click()] }));
+  await add('resumo/erro-html', base({ responses: { sheet: pgErr(400, '22P02', '<b>&"x"</b>') }, actions: [click()] }));
+  await add('resumo/segundo-botao', base({ responses: { sheet: ok({ ficha: { nome: 'B' } }) }, actions: [click(1)] }));
+  await add('resumo/contexto', base({ resumos: [one(1, { nome: 'Kael "o" <b>', mesa: '', img: 'https://x/y.png', pos: 'nao json' })], responses: { sheet: ok({ ficha: { a: 1 } }) }, actions: [click()] }));
+  await add('resumo/duas-vezes', base({ responses: { sheet: [ok({ ficha: { a: 1 } }), pgErr(500, 'X', 'caiu')] }, actions: [click(), click()] }));
 
   return { cases, uid: UID, anon: WRITE_ANON, token: WRITE_TOKEN, url: URL_BASE };
 }
