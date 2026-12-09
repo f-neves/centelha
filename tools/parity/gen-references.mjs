@@ -25,6 +25,7 @@
 //   tests/parity/bestiary-card.json  as contas que o card do bestiário faz na hora (bestiary.mjs)
 //   tests/parity/collate.json     a colação do localeCompare com 'pt' (collate.mjs)
 //   tests/parity/table-open.json  abrir a mesa: o cabeçalho, as abas, os botões e os nomes (table-open.mjs)
+//   tests/parity/group-page.json  o corpo da aba Grupo da mesa, só a leitura: os pedidos e o HTML (group-page.mjs)
 //
 // O JSON não guarda -0 (o JSON.stringify escreve 0). Para a referência não
 // esconder um -0, todo -0 das saídas é gravado como o texto "-0", e o teste do
@@ -64,6 +65,7 @@ import { buildTableCreatureCases } from './table-creatures.mjs';
 import { buildTablesPageCases } from './tables-page.mjs';
 import { buildCharacterPageCases } from './character-page.mjs';
 import { buildTableOpenCases } from './table-open.mjs';
+import { buildGroupPageCases } from './group-page.mjs';
 import { buildCharacterFilesCases } from './character-files.mjs';
 import { buildReadRetryCases } from './read-retry.mjs';
 import { buildPostgrestWriteCases, buildXpInputCases, loadPostgrest, WRITE_ANON, WRITE_TOKEN, WRITE_URL } from './postgrest-write.mjs';
@@ -853,6 +855,19 @@ write('table-open.json', {
   cases: tableOpen.cases,
 }, 'cases');
 console.log(`${tableOpen.cases.length} cenários de abrir a mesa`);
+// O corpo da aba Grupo (src/pages/mesa/grupo.astro), só a leitura: o `<script>` dela rodando de verdade, com o motor.
+const groupPage = await buildGroupPageCases({ srcDir: SRC, postgrest: loadPostgrest(SRC), storage: loadStorage(SRC), transform, sheets: sheetInputs, scratch: os.tmpdir() });
+write('group-page.json', {
+  source,
+  note: 'O corpo da aba Grupo da mesa no site atual (grupo.astro), só a leitura: cases são os cenários, com o contexto da abertura (scenario.ctx: mestre ou não e a linha da mesa), as respostas que o fetch de mentira deu por rota (scenario.responses), os pedidos que a página fez por rota (out.requests) e o que ela escreveu (out.dom: o HTML de cada caixa, o que ficou escondido, o XP inicial e a caixa de gravar). As fichas são as do lote de sheets.json; o resumo é o resumoFicha de verdade.',
+  counts: { cases: groupPage.cases.length },
+  uid: groupPage.uid,
+  anon: groupPage.anon,
+  token: groupPage.token,
+  url: groupPage.url,
+  cases: groupPage.cases,
+}, 'cases');
+console.log(`${groupPage.cases.length} cenários do Grupo da mesa`);
 // A repetição da leitura do postgrest-js do site atual: pedidos, esperas e resultado de cada cenário.
 const readRetry = await buildReadRetryCases({ srcDir: SRC, postgrest: loadPostgrest(SRC) });
 write('read-retry.json', {
