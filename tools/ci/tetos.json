@@ -4,9 +4,9 @@
   "pacotes": [
     {
       "arquivo": "pkg/centelha_web_bg.wasm",
-      "base": 131180,
-      "teto": 134000,
-      "motivo": "o WebAssembly comum, que todas as páginas baixam: 131.180 B com gzip, medida do CI, com `opt-level = \"z\"` (tarefa 068; eram 140.713 B no nível 3, -6,8%). Teto de 134.000 B: a base mais 2%, arredondado ao milhar. O `teto.mjs` mede o tamanho, não o nível de otimização: quem mostra que o pacote saiu com `z` é a tabela de tamanho do job Site."
+      "base": 133804,
+      "teto": 137000,
+      "motivo": "o WebAssembly comum, que todas as páginas baixam: 133.804 B com gzip, medida LOCAL (a trocar pela do CI do PR da tarefa 067). Lista de marcadores na ilha Markers, tarefa 067, +2,7 KB medidos (131.105 B sem a lista e 133.804 B com ela, no mesmo build): a escrita da lista, o marker_list do motor e a leitura dos dois blocos da página. Decisão da coordenação: no comum, que fica em cache para todas as páginas, e não num pacote próprio para marcadores/. Antes: 131.180 B com `opt-level = \"z\"` (tarefa 068). Teto de 137.000 B: a base mais 2%, arredondado ao milhar seguinte."
     },
     {
       "arquivo": "pkg/centelha_ficha_bg.wasm",
@@ -25,6 +25,12 @@
       "base": 117906,
       "teto": 121000,
       "motivo": "o WebAssembly do bestiário (ADR 0006, nota de 06/12), que só a página bestiario/ baixa: as ilhas comuns que a página usa mais a da página do bestiário, com `opt-level = \"z\"`. 117.906 B com gzip, medida do CI do PR 264 em fcbdf14. A tarefa 058 pôs na ilha o carrossel e o visor como <dialog>, o foco na lupa pelo focus_steady, o srcset, a regra do um dedo e a lupa em toda arte: +937 B (+0,8%) sobre os 116.969 B da fatia 8. Teto de 121.000 B: a base mais 2% (120.264 B), arredondado ao milhar seguinte."
+    },
+    {
+      "arquivo": "pkg/centelha_recompensa_bg.wasm",
+      "base": 158335,
+      "teto": 162000,
+      "motivo": "o WebAssembly da calculadora de recompensa (tarefa 067), que só a página recompensa/ baixa: as ilhas comuns que a página usa mais a calculadora, a conta do motor (centelha_engine::reward, pt_number) e o leitor de recompensas.json. 158.335 B com gzip, medida LOCAL (a trocar pela do CI do PR). Teto de 162.000 B: a base mais 2% (161.502 B), arredondado ao milhar seguinte."
     }
   ]
 }
