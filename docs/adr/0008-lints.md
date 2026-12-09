@@ -3,7 +3,7 @@
 Data: 05/12/2026. Estado: aceita.
 
 ## Contexto
-Até aqui o workspace tinha `unsafe_code = "forbid"` e `clippy::all` em aviso, com o CI tratando aviso como erro. O autor mandou como referência uma configuração mais rígida: todo o `clippy::pedantic` em erro, `nursery` em aviso, e as falhas sempre explícitas (sem `unwrap`, `expect`, `panic`, indexação direta nem aritmética que possa estourar fora de teste). A medida da tarefa 044 da Infraestrutura (alvo nativo, fora de teste) deu: `pedantic` 322, `nursery` 697, `arithmetic_side_effects` 344, `indexing_slicing` 259, `unreachable_pub` 64, e as de falha explícita de 1 a 13 cada. A maior parte do peso das quatro maiores (de 71% a 87%) está no `centelha-engine` e no `centelha-web`, boa parte em código de conta.
+Até aqui o workspace tinha `unsafe_code = "forbid"` e `clippy::all` em aviso, com o CI tratando aviso como erro. O autor mandou como referência uma configuração mais rígida: todo o `clippy::pedantic` em erro, `nursery` em aviso, e as falhas sempre explícitas (sem `unwrap`, `expect`, `panic`, indexação direta nem aritmética que possa estourar fora de teste). A medida da tarefa 044 (alvo nativo, fora de teste) deu: `pedantic` 322, `nursery` 697, `arithmetic_side_effects` 344, `indexing_slicing` 259, `unreachable_pub` 64, e as de falha explícita de 1 a 13 cada. A maior parte do peso das quatro maiores (de 71% a 87%) está no `centelha-engine` e no `centelha-web`, boa parte em código de conta.
 
 O motor é um port com paridade obrigatória contra o TypeScript (R7). Trocar `+` por `checked_*` ou `saturating_*`, um `as` por outra conversão, ou `a * b + c` por `mul_add` pode mudar o resultado em borda, e a referência de paridade não se edita para passar.
 
