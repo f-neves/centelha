@@ -101,14 +101,16 @@ pub const GROUP_DATA: [&str; 5] = [
     "ficha-escudos",
 ];
 
-/// O corpo do Grupo (`grupo.astro`, corte (a): a leitura). As caixas nascem vazias e a tela as escreve; os botões
-/// de vaga, o XP inicial e a gravação dos vereditos entram com os cortes (b) e (c).
+/// O corpo do Grupo (`grupo.astro`): as caixas nascem vazias e a tela as escreve; os botões de vaga e os três
+/// diálogos são do corte (b); o XP inicial e a gravação dos vereditos entram com o corte (c).
 fn group_body() -> impl IntoView {
     view! {
         <section class="bloco">
             <div class="bloco-cab">
                 <h2>"Personagens"</h2>
                 <div class="bloco-acoes">
+                    <button class="btn mini" id="assumir-cod" type="button">"Assumir ficha por código"</button>
+                    <button class="btn mini" id="nova-vaga" type="button" hidden>"+ ficha de vaga"</button>
                     <button class="btn primary mini" id="novo-pers" type="button">"Novo personagem"</button>
                 </div>
             </div>
@@ -133,6 +135,47 @@ fn group_body() -> impl IntoView {
             <div class="bloco-cab"><h2>"Membros da mesa"</h2></div>
             <ul id="membros" class="membros"></ul>
         </section>
+
+        <dialog id="vaga-dlg" class="mesa-dlg">
+            <form method="dialog">
+                <h3>"Nova ficha de vaga"</h3>
+                <p class="muted dlg-txt">"Uma ficha sem dono, guardada na mesa. Monte agora e entregue quando o jogador chegar: ele assume com o código, ou você atribui pelo nome dele aqui."</p>
+                <label>"Rótulo da vaga " <input type="text" id="vg-rotulo" placeholder="Vaga do arqueiro"/></label>
+                <div class="grade2">
+                    <label>"Nome do personagem " <input type="text" id="vg-nome" placeholder="pode ficar em branco"/></label>
+                    <label>"Conceito " <input type="text" id="vg-conceito" placeholder="Batedor élfico"/></label>
+                </div>
+                <div class="dlg-btns">
+                    <button type="button" class="btn" id="vg-cancelar">"Cancelar"</button>
+                    <button type="button" class="btn primary" id="vg-criar">"Criar vaga"</button>
+                </div>
+            </form>
+        </dialog>
+
+        <dialog id="atrib-dlg" class="mesa-dlg">
+            <form method="dialog">
+                <h3 id="at-titulo">"Atribuir a quem?"</h3>
+                <p class="muted dlg-txt" id="at-dica"></p>
+                <div id="at-lista" class="at-lista"></div>
+                <div class="dlg-btns">
+                    <button type="button" class="btn" id="at-cancelar">"Cancelar"</button>
+                    <button type="button" class="btn primary" id="at-ok" disabled>"Entregar a ficha"</button>
+                </div>
+            </form>
+        </dialog>
+
+        <dialog id="cod-dlg" class="mesa-dlg">
+            <form method="dialog">
+                <h3>"Assumir uma ficha"</h3>
+                <p class="muted dlg-txt">"O mestre entrega um código de seis caracteres junto com o convite da mesa. Você precisa já estar na mesa para assumir."</p>
+                <label>"Código da ficha " <input type="text" id="cd-codigo" placeholder="A1B2C3" maxlength="6" autocomplete="off"/></label>
+                <p class="erro" id="cd-erro" hidden></p>
+                <div class="dlg-btns">
+                    <button type="button" class="btn" id="cd-cancelar">"Cancelar"</button>
+                    <button type="button" class="btn primary" id="cd-ok">"Assumir"</button>
+                </div>
+            </form>
+        </dialog>
     }
 }
 

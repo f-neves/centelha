@@ -1,18 +1,20 @@
-//! O corpo da aba Grupo (`mesa/grupo`, tarefa G-F6, corte (a): a leitura): as fichas da mesa, os colegas vistos
-//! por fora, os passivos e a visão geral do mestre, e os membros. Só mostra: os botões dos cartões saem no HTML
-//! como no site atual (é a paridade), e cada um ganha o seu ouvinte no corte (b).
+//! O corpo da aba Grupo (`mesa/grupo`, tarefa G-F6): as fichas da mesa, os colegas vistos por fora, os passivos e
+//! a visão geral do mestre, e os membros (corte (a), a leitura); as ações dos cartões e dos membros, a vaga nova e
+//! o código ([`act`], corte (b)).
 //!
 //! O `centelha-supabase` lê e decide ([`GroupApi`], [`group_cards`], [`outside_cards`], [`passives_table`],
 //! [`overview_rows`]); aqui está o resumo de cada ficha (o motor, [`summary_of`]) e o HTML, que é o que o
 //! `grupo.astro` escreve (`tests/parity/group-page.json`).
 
+use std::cell::RefCell;
 use std::collections::HashMap;
 
 use centelha_engine::sheet::{SheetSummary, SheetTables, sheet_summary};
 use centelha_supabase::{
-    GroupAction, GroupApi, GroupBody, GroupCard, GroupContext, GroupPassive, GroupRead,
-    GroupSummary, MembersRead, OpenedTable, OutsideCard, OverviewRow, PassivesTable, Remote, Who,
-    group_cards, outside_cards, overview_rows, passives_table,
+    ChangeError, GroupAction, GroupApi, GroupBody, GroupCard, GroupChange, GroupContext,
+    GroupPassive, GroupRead, GroupSummary, MemberItem, MembersRead, OpenedTable, OutsideCard,
+    OverviewRow, PassivesTable, Remote, Who, group_cards, outside_cards, overview_rows,
+    passives_table,
 };
 use serde_json::{Map, Value};
 
@@ -29,6 +31,28 @@ pub mod ids {
     pub const OVERVIEW: &str = "visao";
     pub const MEMBERS: &str = "membros";
     pub const NEW_CHARACTER: &str = "novo-pers";
+    pub const NEW_SLOT: &str = "nova-vaga";
+    pub const CLAIM_CODE: &str = "assumir-cod";
+    // "Nova ficha de vaga"
+    pub const SLOT_DIALOG: &str = "vaga-dlg";
+    pub const SLOT_LABEL: &str = "vg-rotulo";
+    pub const SLOT_NAME: &str = "vg-nome";
+    pub const SLOT_CONCEPT: &str = "vg-conceito";
+    pub const SLOT_CANCEL: &str = "vg-cancelar";
+    pub const SLOT_CREATE: &str = "vg-criar";
+    // atribuir
+    pub const ASSIGN_DIALOG: &str = "atrib-dlg";
+    pub const ASSIGN_TITLE: &str = "at-titulo";
+    pub const ASSIGN_HINT: &str = "at-dica";
+    pub const ASSIGN_LIST: &str = "at-lista";
+    pub const ASSIGN_CANCEL: &str = "at-cancelar";
+    pub const ASSIGN_OK: &str = "at-ok";
+    // o código
+    pub const CODE_DIALOG: &str = "cod-dlg";
+    pub const CODE_INPUT: &str = "cd-codigo";
+    pub const CODE_ERROR: &str = "cd-erro";
+    pub const CODE_CANCEL: &str = "cd-cancelar";
+    pub const CODE_OK: &str = "cd-ok";
 }
 
 /// "Ficha ainda em branco." (o resumo do motor falhou).
@@ -40,6 +64,33 @@ pub trait GroupPage {
     fn show_group(&self, view: &GroupView);
     /// Escreve a lista dos membros.
     fn show_members(&self, html: &str);
+    /// Mostra o "+ ficha de vaga" (o mestre).
+    fn show_new_slot(&self);
+    /// Esconde os dois botões de vaga (banco sem a migração 12).
+    fn hide_slot_buttons(&self);
+    /// Pergunta sim ou não (`uiConfirmar`).
+    fn confirm_group(&self, q: &GroupConfirm) -> impl Future<Output = bool>;
+    /// Um campo de texto (`uiPerguntar(rótulo, '', {titulo, ok})`); `None` se a pessoa cancelou.
+    fn ask(&self, title: &str, label: &str, ok: &str) -> impl Future<Output = Option<String>>;
+    /// Um recado (`uiAviso`).
+    fn notice(&self, title: &str, text: &str) -> impl Future<Output = ()>;
+    /// O diálogo "Nova ficha de vaga" (`vaga-dlg`), com os campos limpos; `None` se a pessoa cancelou.
+    fn slot_form(&self) -> impl Future<Output = Option<SlotForm>>;
+    /// O diálogo de atribuir (`atrib-dlg`) com o título, a dica e a lista (`list_html`, de [`assign_list_html`]);
+    /// devolve o id escolhido, `None` se a pessoa cancelou.
+    fn choose_member(
+        &self,
+        title: &str,
+        hint: &str,
+        list_html: &str,
+    ) -> impl Future<Output = Option<String>>;
+    /// Abre o diálogo do código (`cod-dlg`) com o campo limpo e sem erro.
+    fn open_code(&self);
+    /// Mostra `error` (se veio) e espera o próximo "Assumir" (o botão ou o Enter): devolve o que está no campo, ou
+    /// `None` se a pessoa fechou o diálogo.
+    fn next_code(&self, error: Option<&str>) -> impl Future<Output = Option<String>>;
+    /// Fecha o diálogo do código.
+    fn close_code(&self);
 }
 
 /// O corpo da aba, pronto para a página.
@@ -136,9 +187,14 @@ fn js_trim(s: &str) -> &str {
 
 /// `avatarHTML(nome, src)` do site atual: o retrato, ou a inicial sobre a cor tirada do nome.
 pub fn avatar_html(name: &str, src: Option<&str>) -> String {
+    avatar_class_html(name, src, "")
+}
+
+/// `avatarHTML(nome, src, cls)`: o mesmo, com a classe de tamanho (`av-p`...).
+pub fn avatar_class_html(name: &str, src: Option<&str>, class: &str) -> String {
     if let Some(src) = src.filter(|s| !s.is_empty()) {
         return format!(
-            "<span class=\"av \"><img src=\"{}\" alt=\"\" loading=\"lazy\" /></span>",
+            "<span class=\"av {class}\"><img src=\"{}\" alt=\"\" loading=\"lazy\" /></span>",
             escape(src)
         );
     }
@@ -154,7 +210,7 @@ pub fn avatar_html(name: &str, src: Option<&str>) -> String {
         (h * 31 + first) % 360
     });
     format!(
-        "<span class=\"av av-vazio \" style=\"--av-h:{hue}\"><span class=\"av-i cinzel\">{}</span></span>",
+        "<span class=\"av av-vazio {class}\" style=\"--av-h:{hue}\"><span class=\"av-i cinzel\">{}</span></span>",
         escape(&initial)
     )
 }
@@ -468,13 +524,40 @@ pub fn group_view<S: std::hash::BuildHasher>(
     }
 }
 
-/// Lê e desenha o Grupo e os membros. `tables`: as tabelas da ficha (sem elas, toda ficha fica em branco).
-pub async fn load_group<P: Page + GroupPage, A: GroupApi>(
-    page: &P,
-    api: &A,
-    tables: Option<&SheetTables>,
-    ctx: &GroupContext,
-) {
+// ------------------------------------------------------------ o fluxo
+
+/// O que a tela guarda entre os cliques: o contexto, as tabelas da ficha e a última lista de membros (o `MEMBROS`
+/// do site, que o diálogo de atribuir mostra).
+#[derive(Debug)]
+pub struct GroupState {
+    pub ctx: GroupContext,
+    /// As tabelas da ficha (sem elas, toda ficha fica em branco).
+    pub tables: Option<SheetTables>,
+    members: RefCell<Vec<MemberItem>>,
+}
+
+impl GroupState {
+    pub fn new(ctx: GroupContext, tables: Option<SheetTables>) -> Self {
+        Self {
+            ctx,
+            tables,
+            members: RefCell::new(Vec::new()),
+        }
+    }
+}
+
+fn unreachable_view() -> GroupView {
+    GroupView {
+        notice: String::new(),
+        grid: format!("<p class=\"erro\">{}</p>", escape(UNREACHABLE_TEXT)),
+        passives: None,
+        overview: None,
+    }
+}
+
+/// `pintarPersonagens`: lê e desenha as fichas. Sem sessão vai para o login.
+async fn paint_characters<P: Page + GroupPage, A: GroupApi>(page: &P, api: &A, state: &GroupState) {
+    let ctx = &state.ctx;
     let read = match api.read(ctx).await {
         Remote::Ready(r) => r,
         Remote::NoSession => {
@@ -482,23 +565,537 @@ pub async fn load_group<P: Page + GroupPage, A: GroupApi>(
             return;
         }
         Remote::Unreachable => {
-            page.show_group(&GroupView {
-                notice: String::new(),
-                grid: format!("<p class=\"erro\">{}</p>", escape(UNREACHABLE_TEXT)),
-                passives: None,
-                overview: None,
-            });
+            page.show_group(&unreachable_view());
             return;
         }
     };
-    let summaries = tables.map(|t| summaries(t, &read)).unwrap_or_default();
+    // sem as colunas da migração 12, os dois botões de vaga somem (e não voltam, como no site)
+    if read.hide_slot_buttons {
+        page.hide_slot_buttons();
+    }
+    let summaries = state
+        .tables
+        .as_ref()
+        .map(|t| summaries(t, &read))
+        .unwrap_or_default();
     page.show_group(&group_view(&read, &summaries, ctx));
+}
+
+/// `pintarMembros`: lê e desenha os membros; a lista fica guardada para o diálogo de atribuir.
+async fn paint_members<P: Page + GroupPage, A: GroupApi>(page: &P, api: &A, state: &GroupState) {
+    let ctx = &state.ctx;
     match api.members(ctx).await {
-        Remote::Ready(m) => page.show_members(&members_html(&m)),
+        Remote::Ready(m) => {
+            page.show_members(&members_html(&m));
+            if let MembersRead::List(items) = m {
+                *state.members.borrow_mut() = items;
+            }
+        }
         Remote::NoSession => page.replace(&login_url(&ctx.base, &page.here())),
         Remote::Unreachable => page.show_members(&format!(
             "<li class=\"erro\">{}</li>",
             escape(UNREACHABLE_TEXT)
         )),
+    }
+}
+
+/// Lê e desenha o Grupo e os membros (a abertura da aba). O mestre ganha o botão "+ ficha de vaga".
+pub async fn load_group<P: Page + GroupPage, A: GroupApi>(page: &P, api: &A, state: &GroupState) {
+    if state.ctx.is_master {
+        page.show_new_slot();
+    }
+    paint_characters(page, api, state).await;
+    paint_members(page, api, state).await;
+}
+
+/// O que um clique no Grupo pede (lido dos `data-*` do botão por [`click_of`]).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum GroupClick {
+    Approve {
+        id: String,
+    },
+    Return {
+        id: String,
+    },
+    Reopen {
+        id: String,
+    },
+    Delete {
+        id: String,
+        name: String,
+    },
+    NewCode {
+        id: String,
+    },
+    Assign {
+        id: String,
+        name: String,
+    },
+    Release {
+        id: String,
+        name: String,
+    },
+    /// "Assumir esta ficha" no cartão da vaga.
+    Claim {
+        code: String,
+    },
+    /// "Promover a mestre" ou "Rebaixar": `role` é o papel de agora (`data-p`).
+    Role {
+        user: String,
+        role: String,
+    },
+    Remove {
+        user: String,
+    },
+    /// "+ ficha de vaga".
+    NewSlot,
+    /// "Assumir ficha por código".
+    ClaimByCode,
+}
+
+/// O clique de um botão do Grupo pelos atributos dele (`attr("data-ap")`...), como os ouvintes do `grupo.astro`.
+/// `None`: o botão não é uma ação daqui (abrir a ficha, copiar o código ou o link ficam com a página).
+pub fn click_of(attr: impl Fn(&str) -> Option<String>) -> Option<GroupClick> {
+    // `b.dataset.nome`: ausente vira "undefined" no texto do site (e "a ficha" no título do atribuir)
+    let name = || attr("data-nome").unwrap_or_else(|| "undefined".to_owned());
+    if let Some(id) = attr("data-ap") {
+        return Some(GroupClick::Approve { id });
+    }
+    if let Some(id) = attr("data-dev") {
+        return Some(GroupClick::Return { id });
+    }
+    if let Some(id) = attr("data-reab") {
+        return Some(GroupClick::Reopen { id });
+    }
+    if let Some(id) = attr("data-rm") {
+        return Some(GroupClick::Delete { id, name: name() });
+    }
+    if let Some(id) = attr("data-novocod") {
+        return Some(GroupClick::NewCode { id });
+    }
+    if let Some(id) = attr("data-atrib") {
+        let name = attr("data-nome")
+            .filter(|n| !n.is_empty())
+            .unwrap_or_else(|| "a ficha".to_owned());
+        return Some(GroupClick::Assign { id, name });
+    }
+    if let Some(id) = attr("data-liberar") {
+        return Some(GroupClick::Release { id, name: name() });
+    }
+    if attr("data-assumir").is_some() {
+        let code = attr("data-cod").unwrap_or_else(|| "undefined".to_owned());
+        return Some(GroupClick::Claim { code });
+    }
+    let user = || attr("data-u").unwrap_or_else(|| "undefined".to_owned());
+    match attr("data-act").as_deref() {
+        Some("papel") => Some(GroupClick::Role {
+            user: user(),
+            role: attr("data-p").unwrap_or_else(|| "undefined".to_owned()),
+        }),
+        Some("remover") => Some(GroupClick::Remove { user: user() }),
+        _ => None,
+    }
+}
+
+/// Uma pergunta de sim ou não do Grupo (o `uiConfirmar`, com texto que pode levar o nome da ficha).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct GroupConfirm {
+    pub title: &'static str,
+    pub text: String,
+    pub ok: &'static str,
+    pub danger: bool,
+}
+
+fn yes_no(
+    title: &'static str,
+    text: impl Into<String>,
+    ok: &'static str,
+    danger: bool,
+) -> GroupConfirm {
+    GroupConfirm {
+        title,
+        text: text.into(),
+        ok,
+        danger,
+    }
+}
+
+/// Os textos do Grupo (os do `grupo.astro`).
+pub mod texts {
+    pub const RETURN_TITLE: &str = "Devolver ficha";
+    pub const RETURN_LABEL: &str = "O que precisa mudar?";
+    pub const RETURN_OK: &str = "Devolver";
+    pub const REOPEN: &str = "Reabrir esta ficha para o jogador editar?";
+    pub const NEW_CODE: &str = "Gerar outro código? O atual deixa de funcionar.";
+    pub const CLAIM: &str = "Assumir esta ficha? Ela passa a ser sua e some da lista de vagas.";
+    pub const REMOVE: &str = "Remover este membro da mesa?";
+    pub const DELETE_REFUSED: &str = "O banco recusou a exclusão. Excluir a ficha de outra pessoa é permissão de mestre a partir da migração 13: rode supabase/migracao-13.sql no SQL Editor do Supabase.";
+    pub const SLOT_MIGRATION: &str =
+        "As fichas de vaga chegam com a migração 12. Rode supabase/migracao-12.sql no SQL Editor.";
+    pub const SLOT_CREATED_TITLE: &str = "Vaga criada";
+    pub const ASSIGN_HINT: &str = "Só quem já está na mesa aparece aqui. Se o jogador ainda não entrou, mande o convite da mesa e o código da vaga.";
+    pub const ASSIGN_NOBODY: &str =
+        "Ninguém entrou na mesa ainda. Mande o código de convite primeiro.";
+    pub const CODE_MIGRATION: &str = "As fichas de vaga chegam com a migração 12.";
+    pub const CODE_NOT_FOUND: &str =
+        "Código não encontrado. Confira os seis caracteres, ou peça outro ao mestre.";
+    pub const CODE_JOIN_FIRST: &str =
+        "Entre na mesa primeiro, com o código de convite que o mestre passou.";
+}
+
+/// "Excluir personagem".
+pub fn delete_confirm(name: &str) -> GroupConfirm {
+    yes_no(
+        "Excluir personagem",
+        format!("Excluir {name}? A ficha do jogador some junto, e isto não pode ser desfeito."),
+        "Excluir",
+        true,
+    )
+}
+
+/// "Virar vaga".
+pub fn release_confirm(name: &str) -> GroupConfirm {
+    yes_no(
+        "Virar vaga",
+        format!(
+            "Tirar o dono de {name} e devolver a ficha para a lista de vagas? A ficha em si não muda."
+        ),
+        "Virar vaga",
+        false,
+    )
+}
+
+/// "Vaga criada. O código ...".
+pub fn slot_created_text(code: &str) -> String {
+    format!(
+        "Vaga criada. O código para o jogador assumir é {code}. Ele também aparece no card, com botão de copiar."
+    )
+}
+
+/// Os campos do diálogo "Nova ficha de vaga", como a pessoa digitou.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct SlotForm {
+    pub label: String,
+    pub name: String,
+    pub concept: String,
+}
+
+/// O `/padrão/i` do JavaScript sobre um texto ASCII: `ı` casa com `i` e `ſ` com `s`, como no site.
+fn has_ci(text: &str, needle: &str) -> bool {
+    let fold: String = text
+        .chars()
+        .map(|c| match c {
+            '\u{131}' => 'i',
+            '\u{17f}' => 's',
+            c => c.to_ascii_lowercase(),
+        })
+        .collect();
+    fold.contains(needle)
+}
+
+/// A frase do diálogo do código para o erro do banco (`abrirCodigo`): as mensagens do Postgres viram frase de gente;
+/// a que não se conhece perde o começo até o primeiro `:` (`m.replace(/^.*?:\s*/, '')`).
+pub fn claim_error_text(message: &str) -> String {
+    if has_ci(message, "function") || has_ci(message, "reivindicar_ficha") {
+        return texts::CODE_MIGRATION.to_owned();
+    }
+    if has_ci(message, "codigo invalido") || has_ci(message, "ja assumida") {
+        return texts::CODE_NOT_FOUND.to_owned();
+    }
+    if has_ci(message, "entre na mesa") {
+        return texts::CODE_JOIN_FIRST.to_owned();
+    }
+    // o `.` do JavaScript não passa de linha
+    let line_end = message
+        .find(['\n', '\r', '\u{2028}', '\u{2029}'])
+        .unwrap_or(message.len());
+    match message[..line_end].find(':') {
+        Some(at) => {
+            let space = |c: char| c.is_whitespace() || c == '\u{feff}';
+            message[at + 1..].trim_start_matches(space).to_owned()
+        }
+        None => message.to_owned(),
+    }
+}
+
+/// A lista do diálogo de atribuir (`at-lista`).
+pub fn assign_list_html(members: &[MemberItem]) -> String {
+    if members.is_empty() {
+        return "<p class=\"vazio\" style=\"padding:.4rem\">sem membros</p>".to_owned();
+    }
+    members
+        .iter()
+        .map(|m| {
+            format!(
+                "<div class=\"at-item\" data-u=\"{}\">{}<span class=\"ai-n\">{}{}</span><span class=\"ai-m\">{} · {} ficha(s)</span></div>",
+                escape(&m.id),
+                avatar_class_html(&m.name, None, "av-p"),
+                escape(&m.name),
+                if m.is_me { " (você)" } else { "" },
+                if m.role.as_deref() == Some("mestre") { "mestre" } else { "jogador" },
+                m.sheets.unwrap_or(0),
+            )
+        })
+        .collect()
+}
+
+/// `u('personagem') + '?id=' + id`, para ir (o id cru, como o site).
+pub fn sheet_url(base: &str, id: &str) -> String {
+    format!("{}/personagem?id={id}", base.trim_end_matches('/'))
+}
+
+/// O que repintar depois de uma mudança que deu certo.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Repaint {
+    Characters,
+    Members,
+    Both,
+}
+
+/// Faz a mudança e repinta; o erro vira o diálogo de erro (`uiErro('Erro: ' + error.message)`).
+async fn change<P: Page + GroupPage, A: GroupApi>(
+    page: &P,
+    api: &A,
+    state: &GroupState,
+    c: GroupChange,
+    after: Repaint,
+) {
+    let ctx = &state.ctx;
+    match api.change(ctx, c).await {
+        Remote::Ready(Ok(())) => {}
+        Remote::Ready(Err(ChangeError::Db(m))) => return page.alert(&format!("Erro: {m}")).await,
+        Remote::Ready(Err(ChangeError::DeleteRefused)) => {
+            return page.alert(texts::DELETE_REFUSED).await;
+        }
+        Remote::NoSession => return page.replace(&login_url(&ctx.base, &page.here())),
+        Remote::Unreachable => return page.alert(UNREACHABLE_TEXT).await,
+    }
+    if after != Repaint::Members {
+        paint_characters(page, api, state).await;
+    }
+    if after != Repaint::Characters {
+        paint_members(page, api, state).await;
+    }
+}
+
+/// Um clique no Grupo, do começo ao fim (as perguntas, a mudança e a repintura).
+pub async fn act<P: Page + GroupPage, A: GroupApi>(
+    page: &P,
+    api: &A,
+    state: &GroupState,
+    click: GroupClick,
+) {
+    use GroupClick as C;
+    match click {
+        C::Approve { id } => {
+            change(
+                page,
+                api,
+                state,
+                GroupChange::Approve { id },
+                Repaint::Characters,
+            )
+            .await
+        }
+        C::Return { id } => {
+            let Some(note) = page
+                .ask(texts::RETURN_TITLE, texts::RETURN_LABEL, texts::RETURN_OK)
+                .await
+            else {
+                return;
+            };
+            change(
+                page,
+                api,
+                state,
+                GroupChange::Return { id, note },
+                Repaint::Characters,
+            )
+            .await;
+        }
+        C::Reopen { id } => {
+            if page
+                .confirm_group(&yes_no("Reabrir ficha", texts::REOPEN, "Reabrir", false))
+                .await
+            {
+                change(
+                    page,
+                    api,
+                    state,
+                    GroupChange::Reopen { id },
+                    Repaint::Characters,
+                )
+                .await;
+            }
+        }
+        C::Delete { id, name } => {
+            if page.confirm_group(&delete_confirm(&name)).await {
+                change(
+                    page,
+                    api,
+                    state,
+                    GroupChange::Delete { id },
+                    Repaint::Characters,
+                )
+                .await;
+            }
+        }
+        C::NewCode { id } => {
+            if page
+                .confirm_group(&yes_no("Novo código", texts::NEW_CODE, "Gerar", false))
+                .await
+            {
+                change(
+                    page,
+                    api,
+                    state,
+                    GroupChange::NewCode { id },
+                    Repaint::Characters,
+                )
+                .await;
+            }
+        }
+        C::Release { id, name } => {
+            if page.confirm_group(&release_confirm(&name)).await {
+                change(
+                    page,
+                    api,
+                    state,
+                    GroupChange::Release { id },
+                    Repaint::Characters,
+                )
+                .await;
+            }
+        }
+        C::Assign { id, name } => {
+            let (hint, list) = {
+                let members = state.members.borrow();
+                let hint = if members.is_empty() {
+                    texts::ASSIGN_NOBODY
+                } else {
+                    texts::ASSIGN_HINT
+                };
+                (hint, assign_list_html(&members))
+            };
+            let title = format!("Entregar “{name}”");
+            let Some(user) = page.choose_member(&title, hint, &list).await else {
+                return;
+            };
+            change(
+                page,
+                api,
+                state,
+                GroupChange::Assign { id, user },
+                Repaint::Both,
+            )
+            .await;
+        }
+        C::Claim { code } => {
+            if !page
+                .confirm_group(&yes_no("Assumir ficha", texts::CLAIM, "Assumir", false))
+                .await
+            {
+                return;
+            }
+            let ctx = &state.ctx;
+            match api.claim(ctx, &code).await {
+                Remote::Ready(Ok(id)) => page.go(&sheet_url(&ctx.base, &id)),
+                Remote::Ready(Err(m)) => page.alert(&format!("Erro: {m}")).await,
+                Remote::NoSession => page.replace(&login_url(&ctx.base, &page.here())),
+                Remote::Unreachable => page.alert(UNREACHABLE_TEXT).await,
+            }
+        }
+        C::Role { user, role } => {
+            let role = if role == "mestre" {
+                "jogador"
+            } else {
+                "mestre"
+            }
+            .to_owned();
+            change(
+                page,
+                api,
+                state,
+                GroupChange::SetRole { user, role },
+                Repaint::Members,
+            )
+            .await;
+        }
+        C::Remove { user } => {
+            if page
+                .confirm_group(&yes_no("Remover membro", texts::REMOVE, "Remover", true))
+                .await
+            {
+                change(
+                    page,
+                    api,
+                    state,
+                    GroupChange::RemoveMember { user },
+                    Repaint::Members,
+                )
+                .await;
+            }
+        }
+        C::NewSlot => new_slot(page, api, state).await,
+        C::ClaimByCode => claim_by_code(page, api, state).await,
+    }
+}
+
+/// "+ ficha de vaga" (`abrirNovaVaga`).
+async fn new_slot<P: Page + GroupPage, A: GroupApi>(page: &P, api: &A, state: &GroupState) {
+    let Some(form) = page.slot_form().await else {
+        return;
+    };
+    let ctx = &state.ctx;
+    let label = js_trim(&form.label);
+    let label = if label.is_empty() { "Vaga" } else { label };
+    let code = match api
+        .create_slot(ctx, js_trim(&form.name), js_trim(&form.concept), label)
+        .await
+    {
+        Remote::Ready(Ok(code)) => code,
+        Remote::Ready(Err(m)) => {
+            let text = if has_ci(&m, "criar_vaga") || has_ci(&m, "function") {
+                texts::SLOT_MIGRATION.to_owned()
+            } else {
+                format!("Erro: {m}")
+            };
+            return page.alert(&text).await;
+        }
+        Remote::NoSession => return page.replace(&login_url(&ctx.base, &page.here())),
+        Remote::Unreachable => return page.alert(UNREACHABLE_TEXT).await,
+    };
+    paint_characters(page, api, state).await;
+    if let Some(code) = code.filter(|c| !c.is_empty()) {
+        page.notice(texts::SLOT_CREATED_TITLE, &slot_created_text(&code))
+            .await;
+    }
+}
+
+/// "Assumir ficha por código" (`abrirCodigo`): o diálogo fica aberto até dar certo ou a pessoa fechar.
+async fn claim_by_code<P: Page + GroupPage, A: GroupApi>(page: &P, api: &A, state: &GroupState) {
+    let ctx = &state.ctx;
+    page.open_code();
+    let mut error: Option<String> = None;
+    loop {
+        let Some(raw) = page.next_code(error.take().as_deref()).await else {
+            return;
+        };
+        let code = js_trim(&raw).to_uppercase();
+        if code.is_empty() {
+            continue;
+        }
+        match api.claim(ctx, &code).await {
+            Remote::Ready(Ok(id)) => {
+                page.close_code();
+                return page.go(&sheet_url(&ctx.base, &id));
+            }
+            Remote::Ready(Err(m)) => error = Some(claim_error_text(&m)),
+            Remote::NoSession => {
+                page.close_code();
+                return page.replace(&login_url(&ctx.base, &page.here()));
+            }
+            Remote::Unreachable => error = Some(UNREACHABLE_TEXT.to_owned()),
+        }
     }
 }

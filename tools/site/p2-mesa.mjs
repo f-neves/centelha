@@ -99,6 +99,14 @@ function addRoutes(fakeAuth) {
     ? { json: [{ id: 'p2-g9', nome: 'Colega', conceito: null, dono_id: 'outra-pessoa', imagem_path: null, nivel: 'fisico', dados: { forca: 2, destreza: 3, vigor: 1, aparencia: 2, raca: 'elfo' }, extra: { pv: 14 } }] }
     : denied));
   fakeAuth.route('PATCH', (p) => p === '/rest/v1/personagens', ({ session }) => (session ? { status: 204 } : denied));
+  // as ações do Grupo (corte b): aprovar e atribuir dão certo; a vaga nova volta com o código; o código errado é recusado
+  for (const fn of ['aprovar_ficha', 'atribuir_ficha']) {
+    fakeAuth.route('POST', (p) => p === `/rest/v1/rpc/${fn}`, ({ session }) => (session ? { status: 204 } : denied));
+  }
+  fakeAuth.route('POST', (p) => p === '/rest/v1/rpc/criar_vaga', ({ session }) => (session ? { json: { id: 'p2-g4', codigo_vaga: 'Z9Z9Z9' } } : denied));
+  fakeAuth.route('POST', (p) => p === '/rest/v1/rpc/reivindicar_ficha', ({ session }) => (session
+    ? { status: 400, json: { code: 'P0001', details: null, hint: null, message: 'codigo invalido ou ja assumida' } }
+    : denied));
 }
 
 /**
@@ -155,6 +163,11 @@ export async function checkMesaPart(env, rel, ctx, viewer) {
     .catch(() => problem('o cabeçalho não apareceu'));
   const dialogOpen = (page) => page.waitFor("!!document.querySelector('dialog.ui-dlg[open]')", 5000).then(() => true, () => false);
   const press = (page, sel) => ev(page, `document.querySelector(${JSON.stringify(sel)}).click()`);
+  // espera uma condição do lado do Node (os pedidos anotados), até `ms`
+  const waitUntil = async (cond, ms = 8000) => {
+    for (const end = Date.now() + ms; Date.now() < end; await new Promise((r) => setTimeout(r, 50))) if (cond()) return true;
+    return cond();
+  };
 
   const GROUP = `(() => {
     const shown = (id) => { const x = document.getElementById(id); return !!x && !x.hidden; };
@@ -231,6 +244,38 @@ export async function checkMesaPart(env, rel, ctx, viewer) {
     // a contagem é das fichas de cada um (as do mestre aqui são só a vaga, sem dono)
     if (JSON.stringify(g.membros) !== JSON.stringify(['MestreAna(você)0ficha(s)', 'JogadorBia<B>1ficha(s)PromoveramestreRemover'])) sayG('os membros');
     if (!g.codigo) sayG('o código da vaga para o mestre');
+
+    // as ações do mestre: cada uma pede o que o site pede e repinta
+    const rpc = (fn) => calls.filter((c) => c.method === 'POST' && c.path === `/rest/v1/rpc/${fn}`);
+    const readsNow = () => calls.filter((c) => c.method === 'GET' && c.path === '/rest/v1/personagens' && !c.query.includes('select=dono_id')).length;
+    let before = readsNow();
+    await press(page, '#pers-grade [data-ap]');
+    const approved = await waitUntil(() => rpc('aprovar_ficha').length === 1 && readsNow() > before);
+    if (!approved || JSON.parse(rpc('aprovar_ficha')[0].body).p_id !== 'p2-g1') problem(`"Aprovar" não pediu aprovar_ficha com o id: ${JSON.stringify(rpc('aprovar_ficha'))}`);
+
+    // + ficha de vaga: o diálogo, o rótulo vazio vira "Vaga", e o código volta num aviso
+    if (await ev(page, "document.getElementById('nova-vaga').hidden")) problem('o "+ ficha de vaga" não apareceu para o mestre');
+    await press(page, '#nova-vaga');
+    await page.waitFor("document.getElementById('vaga-dlg').open", 5000).catch(() => problem('"+ ficha de vaga" não abriu o diálogo'));
+    await ev(page, "document.getElementById('vg-nome').value = '  Lira '; document.getElementById('vg-conceito').value = 'Bardo'; document.getElementById('vg-criar').click()");
+    if (!(await dialogOpen(page))) problem('a vaga criada não avisou o código');
+    const told = await ev(page, "document.querySelector('dialog.ui-dlg[open] .ui-dlg-msg')?.textContent ?? ''");
+    if (!told.includes('Z9Z9Z9')) problem(`o aviso da vaga não traz o código: ${told}`);
+    await press(page, 'dialog.ui-dlg[open] .ui-dlg-ok');
+    const made = rpc('criar_vaga').map((c) => JSON.parse(c.body));
+    if (JSON.stringify(made) !== JSON.stringify([{ p_mesa: MASTER_TABLE, p_nome: 'Lira', p_conceito: 'Bardo', p_vaga: 'Vaga' }])) problem(`criar_vaga: ${JSON.stringify(made)}`);
+
+    // atribuir: a lista são os membros; escolher habilita o botão; entrega e repinta fichas e membros
+    await press(page, '#pers-grade [data-atrib]');
+    await page.waitFor("document.getElementById('atrib-dlg').open", 5000).catch(() => problem('"Atribuir" não abriu o diálogo'));
+    const dlg = await ev(page, `({ titulo: document.getElementById('at-titulo').textContent, itens: [...document.querySelectorAll('#at-lista .at-item')].map((i) => i.querySelector('.ai-n').textContent), desligado: document.getElementById('at-ok').disabled })`);
+    if (dlg.titulo !== 'Entregar “Vaga do arqueiro”' || JSON.stringify(dlg.itens) !== JSON.stringify(['Ana (você)', 'Bia <B>']) || !dlg.desligado) problem(`o diálogo de atribuir: ${JSON.stringify(dlg)}`);
+    await ev(page, "document.querySelectorAll('#at-lista .at-item')[1].click()");
+    if (await ev(page, "document.getElementById('at-ok').disabled")) problem('escolher o jogador não habilitou "Entregar a ficha"');
+    await press(page, '#at-ok');
+    if (!(await waitUntil(() => rpc('atribuir_ficha').length === 1))) problem('"Entregar a ficha" não pediu atribuir_ficha');
+    else if (JSON.stringify(JSON.parse(rpc('atribuir_ficha')[0].body)) !== JSON.stringify({ p_id: 'p2-g2', p_user: 'p2-colega' })) problem(`atribuir_ficha: ${rpc('atribuir_ficha')[0].body}`);
+    if (await ev(page, "document.getElementById('atrib-dlg').open")) problem('o diálogo de atribuir ficou aberto');
     return `ilhas em ${hydrateMs} ms`;
   }
 
@@ -256,6 +301,17 @@ export async function checkMesaPart(env, rel, ctx, viewer) {
   if (g.semResumo) sayG('o motor não resumiu a ficha');
   if (g.passivos || g.visao || g.aviso || g.codigo) sayG('o jogador não vê as tabelas, o aviso nem código');
   if (JSON.stringify(g.membros) !== JSON.stringify(['MestreMestra', 'JogadorAna(você)'])) sayG('os membros');
+  // assumir por código: o código vai em maiúsculas e o erro do banco vira frase, com o diálogo aberto
+  await press(page, '#assumir-cod');
+  await page.waitFor("document.getElementById('cod-dlg').open", 5000).catch(() => problem('"Assumir ficha por código" não abriu o diálogo'));
+  await ev(page, "document.getElementById('cd-codigo').value = ' zz9 '; document.getElementById('cd-ok').click()");
+  await page.waitFor("!document.getElementById('cd-erro').hidden", 8000).catch(() => problem('o código errado não mostrou o erro'));
+  const err = await ev(page, "({ t: document.getElementById('cd-erro').textContent, aberto: document.getElementById('cod-dlg').open })");
+  if (err.t !== 'Código não encontrado. Confira os seis caracteres, ou peça outro ao mestre.' || !err.aberto) problem(`o erro do código: ${JSON.stringify(err)}`);
+  const claims = calls.filter((c) => c.path === '/rest/v1/rpc/reivindicar_ficha').map((c) => c.body);
+  if (JSON.stringify(claims) !== JSON.stringify([JSON.stringify({ p_codigo: 'ZZ9' })])) problem(`reivindicar_ficha: ${JSON.stringify(claims)}`);
+  await press(page, '#cd-cancelar');
+  if (await ev(page, "document.getElementById('cod-dlg').open")) problem('"Cancelar" não fechou o diálogo do código');
   await press(page, '#mesa-sair');
   if (!(await dialogOpen(page))) problem('"Sair" não perguntou');
   if (!(await ev(page, "document.querySelector('dialog.ui-dlg[open]').classList.contains('perigo')"))) problem('o diálogo de sair não é o de perigo');

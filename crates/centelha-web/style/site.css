@@ -2784,3 +2784,24 @@ h3.sub { font-family: 'Cinzel'; font-size: var(--fs-aux); color: var(--accent-st
 .nota-mini { font-size: var(--fs-micro); }
 .area-mesa .p-mestre { background: color-mix(in srgb, var(--gold, #b8860b) 25%, transparent); color: var(--ink); }
 .area-mesa .p-jogador { background: color-mix(in srgb, var(--accent) 20%, transparent); color: var(--ink); }
+
+/* ---- Os diálogos fixos da mesa (port do MesaCab.astro) e os do Grupo (G-F6, corte b) ---- */
+.mesa-dlg { border: 1px solid var(--rule); border-radius: var(--r-lg); padding: 0; background: var(--panel); color: var(--ink); max-width: 30rem; width: 94%; box-shadow: 0 12px 40px rgba(0,0,0,.35); }
+.mesa-dlg::backdrop { background: color-mix(in srgb, #12100c 66%, transparent); backdrop-filter: blur(2px); }
+.mesa-dlg form { display: flex; flex-direction: column; gap: .5rem; padding: .85rem 1rem 1rem; max-height: 88vh; overflow: auto; }
+.mesa-dlg h3 { margin: 0; color: var(--accent-strong); font-size: var(--fs-aux); font-family: 'Cinzel'; }
+.mesa-dlg label { display: flex; flex-direction: column; gap: .22rem; font-family: 'Cinzel'; font-size: var(--fs-micro); text-transform: uppercase; letter-spacing: .03em; color: var(--ink-soft); }
+.mesa-dlg label input { text-transform: none; letter-spacing: normal; }
+.mesa-dlg input { font: inherit; font-size: var(--fs-aux); color: var(--ink); background: var(--bg); border: 1px solid var(--rule); border-radius: var(--r-md); padding: .32rem .5rem; }
+.mesa-dlg .grade2 { display: grid; grid-template-columns: 1fr 1fr; gap: .5rem; }
+.mesa-dlg .grade2 label { min-width: 0; }
+.mesa-dlg .erro { color: var(--perigo); margin: 0; }
+.dlg-btns { display: flex; justify-content: flex-end; gap: .5rem; margin-top: .2rem; }
+.dlg-txt { font-size: var(--fs-rotulo); margin: 0; }
+.at-lista { display: flex; flex-direction: column; gap: .2rem; max-height: 40vh; overflow-y: auto; border: 1px solid var(--rule); border-radius: var(--r-md); padding: .3rem; }
+.at-item { display: flex; align-items: center; gap: .5rem; padding: .35rem .5rem; cursor: pointer; border-radius: var(--r-sm); }
+.at-item:hover { background: color-mix(in srgb, var(--accent) 12%, transparent); }
+.at-item.sel { background: color-mix(in srgb, var(--accent) 24%, transparent); }
+.at-item .ai-n { flex: 1; font-size: var(--fs-aux); }
+.at-item .ai-m { font-size: var(--fs-micro); color: var(--ink-soft); }
+.area-mesa .av-p { --av-t: 1.9rem; }

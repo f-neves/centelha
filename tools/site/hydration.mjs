@@ -707,6 +707,8 @@ async function openWithIslands(contextId, ctx, url, tab = null) {
     if (isAccountViewer(ctx.viewer) && p.entry.url?.startsWith(fakeAuth.url) && /status of (400|429)/.test(p.entry.text)) return;
     // O código de convite recusado que a entrada de `mesas/` com sessão manda de propósito (tarefa 068).
     if (ctx.viewer === 'com sessão' && p.entry.url?.startsWith(`${fakeAuth.url}/rest/v1/rpc/entrar_na_mesa`) && /status of 400/.test(p.entry.text)) return;
+    // O código de ficha recusado que a entrada do Grupo com sessão manda de propósito (tarefa G-F6).
+    if (ctx.viewer === 'com sessão' && p.entry.url?.startsWith(`${fakeAuth.url}/rest/v1/rpc/reivindicar_ficha`) && /status of 400/.test(p.entry.text)) return;
     if (['error', 'warning'].includes(p.entry.level)) messages.push(`log.${p.entry.level}: ${p.entry.text} ${p.entry.url ?? ''}`);
   });
   await page.send('Page.enable');
