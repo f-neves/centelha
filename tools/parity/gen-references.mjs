@@ -63,6 +63,7 @@ import { buildTableCreatureCases } from './table-creatures.mjs';
 import { buildTablesPageCases } from './tables-page.mjs';
 import { buildCharacterPageCases } from './character-page.mjs';
 import { buildCharacterFilesCases } from './character-files.mjs';
+import { buildCharacterSaveCases } from './character-save.mjs';
 import { buildReadRetryCases } from './read-retry.mjs';
 import { buildPostgrestWriteCases, buildXpInputCases, loadPostgrest, WRITE_ANON, WRITE_TOKEN, WRITE_URL } from './postgrest-write.mjs';
 
@@ -836,6 +837,20 @@ write('character-files.json', {
   cases: characterFiles.cases,
 }, 'cases');
 console.log(`${characterFiles.cases.length} cenários do retrato e dos arquivos da ficha`);
+// Salvar e agir na ficha salva (a mesma página): os textos, a ficha, o XP do mestre e os botões do fluxo.
+const characterSave = await buildCharacterSaveCases({ srcDir: SRC, postgrest: loadPostgrest(SRC), storage: loadStorage(SRC), transform });
+write('character-save.json', {
+  source,
+  note: 'Salvar e agir na ficha salva do site atual (personagem.astro): cases são os cenários, com o endereço (scenario.query), as respostas que o fetch de mentira deu (scenario.responses), os pedidos por rota (out.requests), os botões e a abertura (out.open) e o que cada ação fez (out.actions). Os pedidos saem do postgrest-js real; a página é o <script> do personagem.astro cortado e executado; o resumo da ficha é uma função de mentira (res: S.marca, banco: ...) que o teste do Rust repete.',
+  counts: { cases: characterSave.cases.length },
+  uid: characterSave.uid,
+  anon: characterSave.anon,
+  token: characterSave.token,
+  url: characterSave.url,
+  now: characterSave.now,
+  cases: characterSave.cases,
+}, 'cases');
+console.log(`${characterSave.cases.length} cenários de salvar e agir na ficha`);
 // A repetição da leitura do postgrest-js do site atual: pedidos, esperas e resultado de cada cenário.
 const readRetry = await buildReadRetryCases({ srcDir: SRC, postgrest: loadPostgrest(SRC) });
 write('read-retry.json', {

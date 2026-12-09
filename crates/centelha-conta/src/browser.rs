@@ -13,8 +13,8 @@ use std::rc::Rc;
 
 use centelha_supabase::{
     ActionResult, AttachmentUpload, Auth, Client, Config, FetchTransport, FichaApi, FileItem,
-    FileList, FileUpload, FilesApi, LinkAdd, Loaded, MesasApi, Opened, PortraitUpload, Remote,
-    SessionStorage, Target,
+    FileList, FileUpload, FilesApi, FlowOutcome, LinkAdd, Loaded, MesasApi, Opened, PortraitUpload,
+    Remote, SaveApi, SessionStorage, SheetAction, Target, TextField, XpSave,
 };
 use wasm_bindgen::JsCast;
 use wasm_bindgen::prelude::{Closure, wasm_bindgen};
@@ -451,6 +451,35 @@ impl FilesApi for BrowserApi {
 
     async fn remove_file(&self, item: &FileItem) -> Remote<()> {
         self.session_api().remove_file(item).await
+    }
+}
+
+/// O [`SaveApi`] da ficha salva (tarefa 087): a mesma sessão e o mesmo `fetch`.
+impl SaveApi for BrowserApi {
+    async fn save_text(&self, character_id: &str, field: TextField, value: &str) -> Remote<()> {
+        self.session_api()
+            .save_text(character_id, field, value)
+            .await
+    }
+
+    async fn save_sheet(
+        &self,
+        character_id: &str,
+        sheet: &serde_json::Value,
+        summary: Option<&serde_json::Value>,
+        fallback_name: Option<&str>,
+    ) -> Remote<String> {
+        self.session_api()
+            .save_sheet(character_id, sheet, summary, fallback_name)
+            .await
+    }
+
+    async fn save_xp(&self, character_id: &str, input: &str) -> Remote<XpSave> {
+        self.session_api().save_xp(character_id, input).await
+    }
+
+    async fn run_flow(&self, character_id: &str, action: SheetAction<'_>) -> Remote<FlowOutcome> {
+        self.session_api().run_flow(character_id, action).await
     }
 }
 
