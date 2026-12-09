@@ -178,10 +178,21 @@ export async function runScript(page, { reload, slow, mounted = MOUNTED_LEGACY, 
   return out;
 }
 
+/** Ouve, numa aba com o domínio Network ligado, o pedido do pacote `_bg.wasm`
+ * (tarefa 073). `stop()` desliga e devolve quando o primeiro pedido saiu, em ms
+ * desde `t0` (`Date.now()` de quem chama), ou `null` se não saiu. */
+export function watchPackage(page, t0) {
+  let at = null;
+  const off = page.on('Network.requestWillBeSent', (p) => {
+    if (at === null && /_bg\.wasm(\?|$)/.test(p.request?.url ?? '')) at = Date.now();
+  });
+  return { stop: () => { off(); return at === null ? null : at - t0; } };
+}
+
 /** As esperas da montagem (tarefa 071): `waits` é a lista de `[name, info]`
  * na ordem; `info` é `WAIT_INFO` (`ms`, `timedOut`, `left`, `count`), e o da
  * recarga pode trazer `limitS` e, na recarga com a CPU lenta, `pkgMs`: quando
- * o pacote `_bg.wasm` foi pedido, em ms desde o começo do documento (`null`:
+ * o pacote `_bg.wasm` foi pedido, em ms desde o começo da recarga (`null`:
  * não foi pedido). Devolve a linha de tempos e os problemas: uma espera que
  * saiu pelo prazo é falha, com as fichas adiadas e o contador; na recarga sem
  * o pedido do pacote, com o motivo de a página não ter ficado ociosa (o
@@ -225,6 +236,20 @@ export function waitSelfTest() {
   check('recarga lenta sem o pedido do pacote: a falha diz que a página não ficou ociosa', r.line.endsWith('30.4 s (prazo), pacote não pedido') && r.problems.length === 1 && r.problems[0] === 'bestiário, os filtros: a espera "recarga 3, com a CPU lenta" saiu pelo prazo de 30 s, o pacote não foi pedido: a página não ficou ociosa, com 293 fichas adiadas e o contador ""', JSON.stringify(r));
   r = waitReport([['recarga 3, com a CPU lenta', { ms: 30400, timedOut: true, limitS: 30, pkgMs: 29251, left: 293, count: '' }]]);
   check('recarga lenta com o pacote pedido tarde: a falha diz quando, sem culpar o ocioso', r.problems.length === 1 && r.problems[0].includes('o pacote foi pedido aos 29.3 s') && !r.problems[0].includes('ociosa'), JSON.stringify(r.problems));
+  // o pedido do pacote ouvido na rede, numa aba de mentira (tarefa 073)
+  {
+    const handlers = new Map();
+    const fakePage = { on: (m, fn) => { handlers.set(m, fn); return () => handlers.delete(m); } };
+    const w = watchPackage(fakePage, Date.now());
+    handlers.get('Network.requestWillBeSent')?.({ request: { url: 'http://127.0.0.1:1/centelha/img/a_01.webp' } });
+    handlers.get('Network.requestWillBeSent')?.({ request: { url: 'http://127.0.0.1:1/centelha/pkg/centelha_bestiario_bg.wasm' } });
+    const ms = w.stop();
+    check('pacote pela rede: uma imagem não conta, o _bg.wasm conta', typeof ms === 'number' && ms >= 0, String(ms));
+    check('pacote pela rede: parar desliga o ouvinte', handlers.size === 0);
+    const w2 = watchPackage(fakePage, Date.now());
+    handlers.get('Network.requestWillBeSent')?.({ request: { url: 'http://127.0.0.1:1/centelha/pkg/centelha_bestiario.js' } });
+    check('pacote pela rede: sem o pedido do _bg.wasm, null', w2.stop() === null);
+  }
   return lines;
 }
 

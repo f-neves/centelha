@@ -40,7 +40,7 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { detectBase, launch, listPages, serve } from './cdp.mjs';
 import { READ_PAGE as BESTIARY_READ_PAGE, READ_REFS as BESTIARY_READ_REFS, READ_TOP as BESTIARY_READ_TOP, diffPage as bestiaryDiffPage, diffTops as bestiaryDiffTops } from './bestiary-top.mjs';
-import { MOUNTED_RUST, diffScript as bestiaryDiffScript, runScript as bestiaryRunScript, waitReport as bestiaryWaitReport, waitSelfTest as bestiaryWaitSelfTest } from './bestiary-filters.mjs';
+import { MOUNTED_RUST, diffScript as bestiaryDiffScript, runScript as bestiaryRunScript, waitReport as bestiaryWaitReport, watchPackage as bestiaryWatchPackage, waitSelfTest as bestiaryWaitSelfTest } from './bestiary-filters.mjs';
 import { diffGallery as bestiaryDiffGallery, runGallery as bestiaryRunGallery, stepsOf as bestiaryGalleryStepsOf } from './bestiary-gallery.mjs';
 import { READ_VIEWER as BESTIARY_READ_VIEWER, SCROLL_TO as bestiaryScrollTo, clickAt as bestiaryClickAt, diffViewer as bestiaryDiffViewer, press as bestiaryPress, runViewer as bestiaryRunViewer, stepsOf as bestiaryStepsOf } from './bestiary-viewer.mjs';
 import { BAR_READ, BAR_SELECTOR, FAKE_ANON, HOST_RESOLVER_RULES, META_URL, checkMarked, fakeMetaTransform, guardNetwork, markedPages, selfTest as sessionSelfTest, sessionScript, startFakeAuth, storageKeyFor } from './p2-sessao.mjs';
@@ -3474,24 +3474,26 @@ async function checkBestiaryPermalinks(contextId, ctx, url) {
 //   não hidratou sem o pedido, a falha diz "o pacote não foi pedido: a página
 //   não ficou ociosa". É a volta do defeito do site da tarefa 071: o carregador
 //   das ilhas pede o pacote num `requestIdleCallback`, e o fundo animado pode
-//   não deixar a página ociosa (a tarefa 069 do Frontend corrige).
+//   não deixar a página ociosa (a tarefa 069 do Frontend corrige). A hora do
+//   pedido vem do `Network.requestWillBeSent` (a guarda de rede já liga o
+//   domínio em toda aba), contada do começo da recarga (tarefa 073): o
+//   `performance.getEntriesByType('resource')` guarda só 250 entradas, e as
+//   imagens do bestiário podem enchê-lo antes do pacote.
 async function checkBestiaryFilters(page, times) {
-  const PACKAGE_REQUESTED = "(() => { const e = performance.getEntriesByType('resource').find((r) => /_bg\\.wasm(\\?|$)/.test(r.name)); return e ? Math.round(e.startTime) : null; })()";
   const ref = JSON.parse(readFileSync(new URL('./bestiary-filters.json', import.meta.url), 'utf8'));
   const waits = [];
   let reloads = 0;
   let slowRate = 0;
   const reload = async () => {
     const name = `recarga ${++reloads}${slowRate ? ', com a CPU lenta' : ''}`;
-    const watchPkg = slowRate > 0;
     const t0 = Date.now();
+    const pkg = slowRate > 0 ? bestiaryWatchPackage(page, t0) : null;
     try {
       await reloadAndWait(page);
-      const pkg = watchPkg ? { pkgMs: await page.eval(PACKAGE_REQUESTED).catch(() => undefined) } : {};
-      waits.push([name, { ms: Date.now() - t0, timedOut: false, ...pkg }]);
+      waits.push([name, { ms: Date.now() - t0, timedOut: false, ...(pkg ? { pkgMs: pkg.stop() } : {}) }]);
     } catch (e) {
       const where = await page.eval("({ left: document.querySelectorAll('template.besta-adiada').length, count: document.querySelector('.bf-count')?.textContent ?? null, doc: [window.__old ? 'documento antigo' : 'documento novo', document.readyState, `ilhas ${document.documentElement.dataset.islands ?? 'sem marca'}`].join(', ') })").catch(() => ({}));
-      if (watchPkg) where.pkgMs = await page.eval(PACKAGE_REQUESTED).catch(() => undefined);
+      if (pkg) where.pkgMs = pkg.stop();
       waits.push([name, { ms: Date.now() - t0, timedOut: true, limitS: 30, ...where }]);
       const { line, problems } = bestiaryWaitReport(waits);
       throw new Error(`${e.message} (${problems.at(-1).replace('bestiário, os filtros: ', '')}; ${where.doc ?? 'a página não respondeu'}; ${line})`);
