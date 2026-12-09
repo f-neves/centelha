@@ -101,8 +101,9 @@ export async function checkMesasPart(env, rel, ctx, viewer) {
     });
   };
   // as páginas que ainda não existem no Rust: uma página vazia no lugar do 404
+  // (no padrão do `Fetch`, `?` sozinho vale qualquer letra e pegaria `mesas/`: vai escapado)
   const stubDestinations = async (tab) => {
-    await tab.send('Fetch.enable', { patterns: [{ urlPattern: `*${base}personagem?*` }, { urlPattern: `*${base}mesa?*` }, { urlPattern: `*${base}mesa/grupo?*` }] });
+    await tab.send('Fetch.enable', { patterns: [{ urlPattern: `*${base}personagem\\?*` }, { urlPattern: `*${base}mesa\\?*` }, { urlPattern: `*${base}mesa/grupo\\?*` }] });
     tab.on('Fetch.requestPaused', (p) => {
       tab.send('Fetch.fulfillRequest', { requestId: p.requestId, responseCode: 200, responseHeaders: [{ name: 'content-type', value: 'text/html; charset=utf-8' }], body: Buffer.from('<!doctype html><title>p2</title>').toString('base64') }).catch(() => {});
     });
