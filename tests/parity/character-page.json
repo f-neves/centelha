@@ -1,5 +1,5 @@
 {
-"source": {"commit":"5ab1339a530b507b771ffd35cdcb25ab285e53b6","commitDate":"2026-12-08T01:29:14-03:00","contentCommit":"5ab1339a530b507b771ffd35cdcb25ab285e53b6","forced":false,"generator":"tools/parity/gen-references.mjs"},
+"source": {"commit":"05ec83bcd392d642f3393360d8b60deaadff3bf5","commitDate":"2026-12-09T08:33:10-03:00","contentCommit":"05ec83bcd392d642f3393360d8b60deaadff3bf5","forced":false,"generator":"tools/parity/gen-references.mjs"},
 "note": "A página da ficha salva do site atual (personagem.astro), só a abertura: cases são os cenários, com o endereço (scenario.query), as respostas que o fetch de mentira deu (scenario.responses), os pedidos que a página fez por rota (out.requests) e o que escreveu (out.facts). Os pedidos saem do postgrest-js real; a página é o <script> do personagem.astro cortado e executado, com o painel da ficha trocado por um registrador.",
 "counts": {"cases":93},
 "uid": "00000000-0000-4000-8000-000000000001",
