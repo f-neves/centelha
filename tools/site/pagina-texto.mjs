@@ -35,6 +35,8 @@ export const PAGES = [
   // as que o Rust já tem e cujo texto mora em código (ou em dado que o código monta)
   '', 'artes/regras', 'artes/catalogo', 'artes/efeitos', 'caminhos', 'tecnicas', 'equipamentos', 'glossario',
   'rolador', 'bestiario/guia', '404.html',
+  // a primeira da fase 3 (tarefa 068): só o HTML fixo, sem sessão
+  'mesas',
 ];
 
 /**
