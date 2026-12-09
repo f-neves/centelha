@@ -48,6 +48,7 @@
     clippy::return_self_not_must_use
 )]
 
+mod character_files;
 mod character_page;
 mod client;
 mod config;
@@ -68,6 +69,12 @@ mod tables_page;
 mod transport;
 mod write;
 
+pub use character_files::{
+    AttachmentUpload, EMPTY_FILES_TEXT, FILES_BUCKET, FileItem, FileKind, FileList, FilesApi,
+    INVALID_LINK_TEXT, INVALID_LINK_TITLE, LINK_LABEL, LinkAdd, PageFile, PortraitPosition,
+    PortraitStyle, PortraitUpload, Remote, SIGNED_SECONDS, attachment_path, file_items,
+    files_query, portrait_path, safe_link,
+};
 pub use character_page::{
     BACK_TO_LIST_TEXT, BACK_TO_TABLE_TEXT, CRUMBS_ROOT_TEXT, CharacterView, Crumb, DEFAULT_NAME,
     DRAFT, FichaApi, LIST_PAGE, Link, NO_CHARACTER_TEXT, NOT_FOUND_TEXT, Opened, PageCharacter,

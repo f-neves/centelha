@@ -62,6 +62,7 @@ import { buildMarkerCases } from './markers.mjs';
 import { buildTableCreatureCases } from './table-creatures.mjs';
 import { buildTablesPageCases } from './tables-page.mjs';
 import { buildCharacterPageCases } from './character-page.mjs';
+import { buildCharacterFilesCases } from './character-files.mjs';
 import { buildReadRetryCases } from './read-retry.mjs';
 import { buildPostgrestWriteCases, buildXpInputCases, loadPostgrest, WRITE_ANON, WRITE_TOKEN, WRITE_URL } from './postgrest-write.mjs';
 
@@ -821,6 +822,20 @@ write('character-page.json', {
   cases: characterPage.cases,
 }, 'cases');
 console.log(`${characterPage.cases.length} cenários da página da ficha`);
+// O retrato e os arquivos da ficha salva (a mesma página): o código dela rodando de verdade contra o postgrest-js e o storage-js.
+const characterFiles = await buildCharacterFilesCases({ srcDir: SRC, postgrest: loadPostgrest(SRC), storage: loadStorage(SRC), transform });
+write('character-files.json', {
+  source,
+  note: 'O retrato e os arquivos da ficha salva do site atual (personagem.astro): cases são os cenários, com o endereço (scenario.query), as respostas que o fetch de mentira deu (scenario.responses), os pedidos por rota (out.requests, o envio com o multipart e a fronteira trocada por BOUNDARY), o que a página escreveu ao abrir (out.open) e o que cada ação fez (out.actions). Os pedidos saem do postgrest-js e do storage-js reais; a página é o <script> do personagem.astro cortado e executado, e nenhum envio vai ao Storage de verdade.',
+  counts: { cases: characterFiles.cases.length },
+  uid: characterFiles.uid,
+  anon: characterFiles.anon,
+  token: characterFiles.token,
+  url: characterFiles.url,
+  now: characterFiles.now,
+  cases: characterFiles.cases,
+}, 'cases');
+console.log(`${characterFiles.cases.length} cenários do retrato e dos arquivos da ficha`);
 // A repetição da leitura do postgrest-js do site atual: pedidos, esperas e resultado de cada cenário.
 const readRetry = await buildReadRetryCases({ srcDir: SRC, postgrest: loadPostgrest(SRC) });
 write('read-retry.json', {

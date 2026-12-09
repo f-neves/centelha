@@ -167,6 +167,19 @@ pub struct SessionApi<'a, T: Transport, S: SessionStorage> {
 }
 
 impl<'a, T: Transport, S: SessionStorage> SessionApi<'a, T, S> {
+    pub(crate) fn auth(&self) -> &'a Auth<S> {
+        self.auth
+    }
+
+    pub(crate) fn client(&self) -> &'a Client<T> {
+        self.client
+    }
+
+    /// O relógio (`Date.now()`).
+    pub(crate) fn now(&self) -> i64 {
+        (self.now_ms)()
+    }
+
     pub fn new(auth: &'a Auth<S>, client: &'a Client<T>, now_ms: fn() -> i64) -> Self {
         SessionApi {
             auth,

@@ -28,6 +28,7 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 
 use crate::Error;
+use crate::character_files::PortraitPosition;
 use crate::client::Client;
 use crate::config::Session;
 use crate::group_text::message;
@@ -84,6 +85,12 @@ pub struct PageCharacter {
     /// O recado do mestre ao devolver a ficha.
     #[serde(rename = "revisao_nota", default)]
     pub review_note: Option<String>,
+    /// O retrato no Storage (`imagem_path`).
+    #[serde(rename = "imagem_path", default)]
+    pub image_path: Option<String>,
+    /// O enquadramento do retrato (`imagem_pos`, `jsonb`).
+    #[serde(rename = "imagem_pos", default)]
+    pub image_position: Option<Value>,
 }
 
 /// A linha de `mesas` que a página lê (`select('*')`).
@@ -247,12 +254,23 @@ pub struct CharacterView {
     pub sheet: Option<Value>,
     /// O recado do mestre, só para o dono de uma ficha em rascunho e quando não é só branco.
     pub review_note: Option<String>,
+    /// O `mesa_id` da ficha, do jeito que veio (os anexos e links levam o mesmo).
+    pub table_id: Option<String>,
+    /// O retrato (`pers.imagem_path || null`): o caminho no Storage.
+    pub portrait_path: Option<String>,
+    /// O enquadramento do retrato, com o padrão onde falta.
+    pub portrait_position: PortraitPosition,
 }
 
 impl CharacterView {
     /// O XP vem do mestre, não se escolhe: toda ficha de mesa (`budgetLocked`).
     pub fn budget_locked(&self) -> bool {
         self.budget_value.is_some()
+    }
+
+    /// Pode trocar, enquadrar e excluir o retrato (`podeRetrato`: o dono em rascunho).
+    pub fn can_edit_portrait(&self) -> bool {
+        self.is_owner && self.status == DRAFT
     }
 }
 
@@ -451,6 +469,9 @@ pub fn character_view(
         },
         sheet: sheet_to_load(&character.sheet),
         review_note,
+        table_id: character.table_id.clone(),
+        portrait_path: character.image_path.clone().filter(|p| !p.is_empty()),
+        portrait_position: PortraitPosition::from_row(character.image_position.as_ref()),
     }
 }
 

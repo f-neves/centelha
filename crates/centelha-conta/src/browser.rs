@@ -12,7 +12,8 @@ use std::cell::Cell;
 use std::rc::Rc;
 
 use centelha_supabase::{
-    ActionResult, Auth, Client, Config, FetchTransport, FichaApi, Loaded, MesasApi, Opened,
+    ActionResult, AttachmentUpload, Auth, Client, Config, FetchTransport, FichaApi, FileItem,
+    FileList, FileUpload, FilesApi, LinkAdd, Loaded, MesasApi, Opened, PortraitUpload, Remote,
     SessionStorage, Target,
 };
 use wasm_bindgen::JsCast;
@@ -24,6 +25,7 @@ use crate::ids;
 use crate::login::{self, ReturnResult, SendResult, SignOut, Who};
 use crate::next;
 use crate::tables;
+use crate::tables::SessionApi;
 
 /// O `localStorage` do navegador como armazenamento da sessão, na chave e no texto do `supabase-js`
 /// do site atual (R26). Negado (modo privado, armazenamento bloqueado): ler dá nada e gravar não faz nada.
@@ -382,6 +384,73 @@ pub fn ficha_api() -> Option<BrowserApi> {
 impl FichaApi for BrowserApi {
     fn open(&self, target: &Target) -> impl Future<Output = Opened> {
         tables::open_character(&self.auth, &self.client, now_ms(), target)
+    }
+}
+
+impl BrowserApi {
+    /// O `SessionApi` desta sessão do navegador (o mesmo que o teste usa com transporte de mentira).
+    fn session_api(&self) -> SessionApi<'_, FetchTransport, BrowserStorage> {
+        SessionApi::new(&self.auth, &self.client, now_ms)
+    }
+}
+
+/// O [`FilesApi`] do retrato e dos arquivos da ficha (tarefa 086): a mesma sessão e o mesmo `fetch`.
+impl FilesApi for BrowserApi {
+    async fn portrait_url(&self, path: &str) -> Remote<Option<String>> {
+        self.session_api().portrait_url(path).await
+    }
+
+    async fn upload_portrait(
+        &self,
+        character_id: &str,
+        file: &FileUpload<'_>,
+    ) -> Remote<PortraitUpload> {
+        self.session_api().upload_portrait(character_id, file).await
+    }
+
+    async fn remove_portrait(&self, character_id: &str, path: &str) -> Remote<Result<(), String>> {
+        self.session_api().remove_portrait(character_id, path).await
+    }
+
+    async fn save_position(&self, character_id: &str, position: (f64, f64, f64)) -> Remote<()> {
+        self.session_api()
+            .save_position(character_id, position)
+            .await
+    }
+
+    async fn list_files(&self, character_id: &str) -> Remote<FileList> {
+        self.session_api().list_files(character_id).await
+    }
+
+    async fn upload_attachment(
+        &self,
+        character_id: &str,
+        table_id: Option<&str>,
+        file: &FileUpload<'_>,
+    ) -> Remote<AttachmentUpload> {
+        self.session_api()
+            .upload_attachment(character_id, table_id, file)
+            .await
+    }
+
+    async fn add_link(
+        &self,
+        character_id: &str,
+        table_id: Option<&str>,
+        url: &str,
+        name: &str,
+    ) -> Remote<LinkAdd> {
+        self.session_api()
+            .add_link(character_id, table_id, url, name)
+            .await
+    }
+
+    async fn open_file(&self, bucket: &str, path: &str) -> Remote<Option<String>> {
+        self.session_api().open_file(bucket, path).await
+    }
+
+    async fn remove_file(&self, item: &FileItem) -> Remote<()> {
+        self.session_api().remove_file(item).await
     }
 }
 

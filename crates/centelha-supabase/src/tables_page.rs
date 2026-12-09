@@ -441,7 +441,7 @@ pub fn js_trim(s: &str) -> &str {
 }
 
 /// O texto que o JavaScript escreve para um valor num modelo (`${v}`).
-fn js_text(v: &Value) -> String {
+pub(crate) fn js_text(v: &Value) -> String {
     match v {
         Value::Null => "null".to_owned(),
         Value::Bool(b) => b.to_string(),

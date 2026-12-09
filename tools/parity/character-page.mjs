@@ -28,7 +28,7 @@ const P = (n) => `00000000-0000-4000-8000-0000000000b${n}`;
 const AsyncFunction = Object.getPrototypeOf(async () => {}).constructor;
 
 /** O `<script>` da página, pronto para rodar: sem os `import`, sem o `main();` do fim. */
-async function pageScript(srcDir, transform) {
+export async function pageScript(srcDir, transform, extraGuards = []) {
   const text = fs.readFileSync(`${srcDir}/${FILE}`, 'utf8');
   const open = text.indexOf('<script>');
   const close = text.indexOf('</script>', open);
@@ -55,7 +55,7 @@ async function pageScript(srcDir, transform) {
     "const canEdit = (ehDono && status === 'rascunho') || ehMestre;",
     "(pers.ficha && Object.keys(pers.ficha).length ? pers.ficha : null)",
   ];
-  for (const g of guards) if (!squeezed.includes(g)) throw new Error(`${FILE}: a chamada mudou, não achei: ${g}`);
+  for (const g of [...guards, ...extraGuards]) if (!squeezed.includes(g)) throw new Error(`${FILE}: a chamada mudou, não achei: ${g}`);
   code = code.replace(/^\s*import .*$/gm, '').replace(/import\.meta\.env\.BASE_URL/g, "'/centelha/'");
   if (!/\n\s*main\(\);\s*$/.test(code)) throw new Error(`${FILE}: o <script> não termina em main();`);
   code = code.replace(/\n\s*main\(\);\s*$/, '\n');
@@ -64,7 +64,7 @@ async function pageScript(srcDir, transform) {
   return code;
 }
 
-class El {
+export class El {
   constructor(id) {
     this.id = id;
     this.innerHTML = '';
@@ -92,8 +92,8 @@ class El {
   setAttribute() {}
 }
 
-const entities = (s) => s.replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&amp;/g, '&');
-const strip = (s) => entities(s.replace(/<[^>]+>/g, ''));
+export const entities = (s) => s.replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&amp;/g, '&');
+export const strip = (s) => entities(s.replace(/<[^>]+>/g, ''));
 
 const ROUTES = [
   ['pers', (m, u) => m === 'GET' && u.includes('/rest/v1/personagens?')],
