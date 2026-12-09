@@ -50,6 +50,10 @@ impl TextField {
     }
 }
 
+/// O aviso que a página escreve depois de salvar um texto (`personagem.astro:310`) e por quanto tempo ele fica, em
+/// milissegundos (`setTimeout(..., 1200)`). A tela usa as duas constantes.
+pub const SAVED_LABEL: &str = "Salvo";
+pub const SAVED_LABEL_MS: u32 = 1200;
 /// O texto da linha do XP depois de salvar (a tela recarrega 700 ms depois).
 pub const XP_SAVED_TEXT: &str = "XP salvo (recarregando…)";
 /// O recarregamento depois do XP salvo e da ação do fluxo, em milissegundos (`setTimeout(..., 700)` do XP).
