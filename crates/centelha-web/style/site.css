@@ -2101,6 +2101,34 @@ html[data-theme='classico'][data-fundo="ficha"] body.page-ficha .sheet-frame {
 .rd-res.ok { color: #1d7a3a; } .rd-res.fail { color: #9a3412; }
 [data-theme='escuro'] .rd-res.ok { color: #6fdc92; } [data-theme='escuro'] .rd-res.fail { color: #ffb088; }
 
+/* A calculadora de recompensa (CalculadoraRecompensa.astro, tarefa 067): as regras da fonte. O recibo, a
+   lista de variações e a estimativa saem prontos do gerador, e a ilha (crate::reward_calc) os refaz. */
+.recompensa .rc-campos, .recompensa .rc-encontro { display: flex; gap: .7rem; flex-wrap: wrap; }
+.recompensa .rc-campos label[hidden] { display: none; }
+.recompensa .rc-linha { display: flex; gap: .5rem; padding: .3rem .4rem; border: 1px solid var(--rule); border-radius: var(--r-sm); }
+.recompensa .rc-botoes { margin: .5rem 0 .4rem; }
+.recompensa .rc-aviso { margin-top: 0; }
+.recompensa .rc-estimar { margin-top: .9rem; }
+.recompensa .rc-estimar summary { cursor: pointer; font-family: 'Cinzel'; font-size: var(--fs-aux); color: var(--ink-soft); }
+.recompensa .rc-estimar p.muted { font-size: var(--fs-aux); }
+.recompensa .rc-estimativa { margin: 0; font-size: var(--fs-aux); }
+.recompensa label { display: flex; flex-direction: column; font-size: var(--fs-micro); color: var(--ink-soft); font-family: 'Cinzel'; gap: .2rem; }
+.recompensa input, .recompensa select { width: 11rem; max-width: 100%; padding: .35rem .4rem; border: 1px solid var(--panel-border); border-radius: var(--r-sm); background: var(--bg); color: var(--ink); font-size: var(--fs-aux); }
+.recompensa input[type='number'] { width: 7rem; }
+.rc-saida { margin-top: .9rem; padding-top: .8rem; border-top: 1px solid var(--rule); }
+.rc-bolsa { font-family: 'Cinzel'; font-size: var(--fs-h3); color: var(--accent-texto); margin: 0 0 .4rem; }
+.rc-recibo { margin: 0; padding-left: 1.3rem; }
+.rc-recibo li { margin: .15rem 0; }
+/* a tabela larga rola dentro do próprio quadro (que recebe o foco do teclado), e não a página */
+.rc-tabela table { min-width: 30rem; }
+.rc-tabela td, .rc-tabela th[scope='row'] { white-space: nowrap; }
+
+/* A lista de Meus Marcadores (marcadores.astro, tarefa 067), escrita pela ilha crate::markers. */
+.mk-list { list-style: none; padding: 0; }
+.mk-list li { display: flex; align-items: center; gap: .5rem; padding: .4rem .2rem; border-bottom: 1px solid var(--rule); }
+.mk-list li a { flex: 1; }
+.mk-list .rm { background: none; border: none; color: var(--accent-texto); cursor: pointer; font-size: var(--fs-corpo); }
+
 /* ---------- Bestiário: a lista e o topo do card ----------
    De src/pages/bestiario.astro e src/components/BestaCard.astro do site atual
    (fatia 1: a lista, a arte, a Ameaça, a Centelha, o nome, os selos, o porte e

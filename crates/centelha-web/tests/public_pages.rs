@@ -235,3 +235,49 @@ fn the_three_pages_are_in_the_menu_and_use_the_common_package() {
         assert!(html.contains("data-pagefind-body"), "{path}");
     }
 }
+
+// ------------------------------------------------------------ as páginas da tarefa 067
+
+/// `recompensa/`: o pacote próprio, os dados para a ilha, a tabela de cada faixa de `renda.json` (com
+/// `caption` e `th scope`) e o resultado dos valores iniciais já escrito, igual ao da ilha.
+#[test]
+fn the_reward_page_brings_its_package_the_table_and_the_initial_result() {
+    use centelha_web::reward_calc::{Output, initial_fields, update};
+    let html = page("recompensa/index.html");
+    assert!(html.contains("centelha_recompensa"), "o pacote da página");
+    assert!(!html.contains("pkg/centelha_web.js"), "o comum não entra");
+    let main = main_of(html);
+    assert!(main.contains("id=\"recompensa-dados\""));
+    let p = centelha_data::load_reward_params(&content_dir()).unwrap();
+    let income = centelha_data::load_income(&content_dir()).unwrap();
+    assert_eq!(main.matches("<th scope=\"row\">").count(), income.len());
+    assert!(main.contains("<caption"));
+    assert!(main.contains("data-rc-so=\"pericia\" hidden"));
+    let Output::Purse { line, receipt } = update(&initial_fields(&p), &p) else {
+        panic!("os valores iniciais sem bolsa");
+    };
+    let text = strip(main);
+    assert!(text.contains(&line), "{line}");
+    for item in &receipt {
+        assert!(text.contains(item.as_str()), "{item}");
+    }
+    assert_eq!(main.matches("class=\"rc-item\"").count(), receipt.len());
+}
+
+/// `marcadores/`: o pacote comum (a lista mora na ilha `Markers`), os dois blocos de dados com os ids que a
+/// ilha lê, e a frase da lista vazia.
+#[test]
+fn the_markers_page_brings_the_two_blocks_and_the_empty_sentence() {
+    use centelha_web::markers::{ARTS_ID, LIST_ID, TECHNIQUES_ID};
+    use centelha_web::site::marker_data;
+    assert_eq!(TECHNIQUES_ID, marker_data::TECHNIQUES_ID);
+    assert_eq!(ARTS_ID, marker_data::ARTS_ID);
+    let html = page("marcadores/index.html");
+    assert!(html.contains("pkg/centelha_web.js"), "o pacote comum");
+    let main = main_of(html);
+    assert!(main.contains(&format!("id=\"{LIST_ID}\"")));
+    assert!(main.contains(&format!("id=\"{TECHNIQUES_ID}\"")));
+    assert!(main.contains(&format!("id=\"{ARTS_ID}\"")));
+    assert!(main.contains("data-component=\"Markers_"));
+    assert!(strip(main).contains(centelha_engine::markers::NOTHING_MARKED));
+}
