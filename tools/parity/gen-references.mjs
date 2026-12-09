@@ -60,6 +60,9 @@ import { buildProbabilityCases } from './probabilities.mjs';
 import { buildRewardCases } from './reward.mjs';
 import { buildMarkerCases } from './markers.mjs';
 import { buildTableCreatureCases } from './table-creatures.mjs';
+import { buildTablesPageCases } from './tables-page.mjs';
+import { buildCharacterPageCases } from './character-page.mjs';
+import { buildCharacterFilesCases } from './character-files.mjs';
 import { buildReadRetryCases } from './read-retry.mjs';
 import { buildPostgrestWriteCases, buildXpInputCases, loadPostgrest, WRITE_ANON, WRITE_TOKEN, WRITE_URL } from './postgrest-write.mjs';
 
@@ -793,6 +796,46 @@ write('table-creatures.json', {
   cases: tableCreatures.cases,
 }, ['cases', 'duplicate', 'order']);
 console.log(`${tableCreatures.cases.length} chamadas, ${tableCreatures.duplicate.length} mensagens de duplicado e ${tableCreatures.order.length} ordens do Adicionar à Mesa`);
+// A página "Mesas / Fichas" (src/pages/mesas.astro): o `<script>` dela rodando de verdade contra o postgrest-js e o storage-js.
+const tablesPage = await buildTablesPageCases({ srcDir: SRC, postgrest: loadPostgrest(SRC), storage: loadStorage(SRC), transform });
+write('tables-page.json', {
+  source,
+  note: 'A página Mesas / Fichas do site atual (mesas.astro): cases são os cenários, com as respostas que o fetch de mentira deu (scenario), os pedidos que a página fez por rota (out.requests), o HTML que escreveu (out.dom), os cartões e textos lidos dele (out.facts) e o que cada ação fez (out.actions). Os pedidos saem do postgrest-js e do storage-js reais; a página é o <script> do mesas.astro cortado e executado.',
+  counts: { cases: tablesPage.cases.length },
+  uid: tablesPage.uid,
+  anon: tablesPage.anon,
+  token: tablesPage.token,
+  url: tablesPage.url,
+  cases: tablesPage.cases,
+}, 'cases');
+console.log(`${tablesPage.cases.length} cenários da página Mesas / Fichas`);
+// A página da ficha salva (src/pages/personagem.astro), só a leitura: o `main()` dela rodando de verdade.
+const characterPage = await buildCharacterPageCases({ srcDir: SRC, postgrest: loadPostgrest(SRC), storage: loadStorage(SRC), transform });
+write('character-page.json', {
+  source,
+  note: 'A página da ficha salva do site atual (personagem.astro), só a abertura: cases são os cenários, com o endereço (scenario.query), as respostas que o fetch de mentira deu (scenario.responses), os pedidos que a página fez por rota (out.requests) e o que escreveu (out.facts). Os pedidos saem do postgrest-js real; a página é o <script> do personagem.astro cortado e executado, com o painel da ficha trocado por um registrador.',
+  counts: { cases: characterPage.cases.length },
+  uid: characterPage.uid,
+  anon: characterPage.anon,
+  token: characterPage.token,
+  url: characterPage.url,
+  cases: characterPage.cases,
+}, 'cases');
+console.log(`${characterPage.cases.length} cenários da página da ficha`);
+// O retrato e os arquivos da ficha salva (a mesma página): o código dela rodando de verdade contra o postgrest-js e o storage-js.
+const characterFiles = await buildCharacterFilesCases({ srcDir: SRC, postgrest: loadPostgrest(SRC), storage: loadStorage(SRC), transform });
+write('character-files.json', {
+  source,
+  note: 'O retrato e os arquivos da ficha salva do site atual (personagem.astro): cases são os cenários, com o endereço (scenario.query), as respostas que o fetch de mentira deu (scenario.responses), os pedidos por rota (out.requests, o envio com o multipart e a fronteira trocada por BOUNDARY), o que a página escreveu ao abrir (out.open) e o que cada ação fez (out.actions). Os pedidos saem do postgrest-js e do storage-js reais; a página é o <script> do personagem.astro cortado e executado, e nenhum envio vai ao Storage de verdade.',
+  counts: { cases: characterFiles.cases.length },
+  uid: characterFiles.uid,
+  anon: characterFiles.anon,
+  token: characterFiles.token,
+  url: characterFiles.url,
+  now: characterFiles.now,
+  cases: characterFiles.cases,
+}, 'cases');
+console.log(`${characterFiles.cases.length} cenários do retrato e dos arquivos da ficha`);
 // A repetição da leitura do postgrest-js do site atual: pedidos, esperas e resultado de cada cenário.
 const readRetry = await buildReadRetryCases({ srcDir: SRC, postgrest: loadPostgrest(SRC) });
 write('read-retry.json', {

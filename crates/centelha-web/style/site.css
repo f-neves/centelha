@@ -2652,3 +2652,10 @@ h3.sub { font-family: 'Cinzel'; font-size: var(--fs-aux); color: var(--accent-st
   .ed-colunas { grid-template-columns: 1fr; }
   #ed-fonte { min-height: 45vh; }
 }
+
+/* A entrada por link no e-mail, entrar/ (tarefa 081): só a disposição; as cores são as do tema. */
+.entrar { max-width: 34rem; }
+.entrar label { display: block; margin-bottom: .3rem; }
+.entrar input[type='email'] { width: 100%; box-sizing: border-box; min-height: 44px; }
+.entrar-aviso { min-height: 1.5em; overflow-wrap: anywhere; }
+.entrar [hidden] { display: none; }
