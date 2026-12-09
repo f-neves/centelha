@@ -109,6 +109,8 @@ const P2_WATCH_READ = `(() => { const w = window.__p2watch; window.__p2watchOff?
     for (const l of bad) console.error(`autoteste da divisão: ${l}`);
     process.exit(2);
   }
+  // Uma linha no sucesso, para o log mostrar que o autoteste rodou.
+  console.log(`autoteste da divisão: os ${lines.length} casos certos`);
 }
 
 const dist = resolve(process.argv[2] ?? 'dist');
