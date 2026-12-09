@@ -20,16 +20,26 @@
 // As ilhas que a página `ficha/` não usa ficam fora do WebAssembly dela
 // (`#[cfg(not(feature = "sheet"))]`), e as que `bestiario/` e
 // `bestiario/editor/` não usam, fora dos deles (features `bestiary` e
-// `bestiary-editor`, tarefa 059): cada `#[island]` é uma exportação do pacote, e
+// `bestiary-editor`, tarefa 059; e `recompensa/`, feature `reward`, tarefa 067): cada `#[island]` é uma exportação do pacote, e
 // sem o corte todas entram em todos. O gerador (`ssr`) e o pacote comum
 // (`hydrate`) seguem com todas, menos as próprias da ficha e do bestiário. A
 // P2 confere que a página não pede ilha que o pacote dela não tem
 // (`checkSheetIslands`, `checkBestiaryIslands`).
 // O link da conta no menu e a guarda de rota: em todos os pacotes (a casca de toda página os leva).
 pub mod account_link;
-#[cfg(not(any(feature = "sheet", feature = "bestiary", feature = "bestiary-editor")))]
+#[cfg(not(any(
+    feature = "sheet",
+    feature = "bestiary",
+    feature = "bestiary-editor",
+    feature = "reward"
+)))]
 pub mod art_filter;
-#[cfg(not(any(feature = "sheet", feature = "bestiary", feature = "bestiary-editor")))]
+#[cfg(not(any(
+    feature = "sheet",
+    feature = "bestiary",
+    feature = "bestiary-editor",
+    feature = "reward"
+)))]
 pub mod back_to_top;
 // Cada pacote é um só dos três cortes (o `xtask` tem um teste que confere os três pares): a ficha (`sheet`), o bestiário (`bestiary`) ou o editor do
 // bestiário (`bestiary-editor`). Combinar dois deixaria as ilhas cortadas de um e o motor do outro no
@@ -43,6 +53,14 @@ compile_error!(
 #[cfg(all(feature = "bestiary-editor", feature = "bestiary"))]
 compile_error!(
     "as features `bestiary-editor` e `bestiary` não se combinam: cada uma é um pacote próprio"
+);
+#[cfg(all(feature = "reward", feature = "sheet"))]
+compile_error!("as features `reward` e `sheet` não se combinam: cada uma é um pacote próprio");
+#[cfg(all(feature = "reward", feature = "bestiary"))]
+compile_error!("as features `reward` e `bestiary` não se combinam: cada uma é um pacote próprio");
+#[cfg(all(feature = "reward", feature = "bestiary-editor"))]
+compile_error!(
+    "as features `reward` e `bestiary-editor` não se combinam: cada uma é um pacote próprio"
 );
 
 // O motor do editor do bestiário: no WebAssembly dele (feature `bestiary-editor`) e no gerador (`ssr`,
@@ -60,19 +78,43 @@ pub mod bookmarks;
 pub mod cards;
 #[cfg(any(feature = "ssr", feature = "sheet"))]
 pub mod derived_calc;
-#[cfg(not(any(feature = "sheet", feature = "bestiary", feature = "bestiary-editor")))]
+#[cfg(not(any(
+    feature = "sheet",
+    feature = "bestiary",
+    feature = "bestiary-editor",
+    feature = "reward"
+)))]
 pub mod effect_tabs;
-#[cfg(not(any(feature = "sheet", feature = "bestiary", feature = "bestiary-editor")))]
+#[cfg(not(any(
+    feature = "sheet",
+    feature = "bestiary",
+    feature = "bestiary-editor",
+    feature = "reward"
+)))]
 pub mod equipment_filter;
-#[cfg(not(any(feature = "sheet", feature = "bestiary", feature = "bestiary-editor")))]
+#[cfg(not(any(
+    feature = "sheet",
+    feature = "bestiary",
+    feature = "bestiary-editor",
+    feature = "reward"
+)))]
 pub mod feat_tree;
-#[cfg(not(any(feature = "sheet", feature = "bestiary", feature = "bestiary-editor")))]
+#[cfg(not(any(
+    feature = "sheet",
+    feature = "bestiary",
+    feature = "bestiary-editor",
+    feature = "reward"
+)))]
 pub mod markers;
-#[cfg(not(any(feature = "bestiary", feature = "bestiary-editor")))]
+#[cfg(not(any(feature = "bestiary", feature = "bestiary-editor", feature = "reward")))]
 pub mod roller;
+// A calculadora de recompensa só entra no WebAssembly dela (feature `reward`, tarefa 067); o gerador
+// escreve com ela o resultado dos valores iniciais.
+#[cfg(any(feature = "ssr", feature = "reward"))]
+pub mod reward_calc;
 pub mod search;
 pub mod search_match;
-#[cfg(not(any(feature = "bestiary", feature = "bestiary-editor")))]
+#[cfg(not(any(feature = "bestiary", feature = "bestiary-editor", feature = "reward")))]
 pub mod shapes;
 // A ficha só entra no WebAssembly dela (feature `sheet`); o gerador a desenha.
 #[cfg(any(feature = "ssr", feature = "sheet"))]
@@ -80,9 +122,19 @@ pub mod sheet_editor;
 pub mod shell;
 pub mod sort;
 pub mod spark;
-#[cfg(not(any(feature = "sheet", feature = "bestiary", feature = "bestiary-editor")))]
+#[cfg(not(any(
+    feature = "sheet",
+    feature = "bestiary",
+    feature = "bestiary-editor",
+    feature = "reward"
+)))]
 pub mod tables;
-#[cfg(not(any(feature = "sheet", feature = "bestiary", feature = "bestiary-editor")))]
+#[cfg(not(any(
+    feature = "sheet",
+    feature = "bestiary",
+    feature = "bestiary-editor",
+    feature = "reward"
+)))]
 pub mod technique_filter;
 #[cfg(any(feature = "ssr", feature = "sheet"))]
 pub mod technique_pill;

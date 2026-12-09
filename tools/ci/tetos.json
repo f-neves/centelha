@@ -4,9 +4,9 @@
   "pacotes": [
     {
       "arquivo": "pkg/centelha_web_bg.wasm",
-      "base": 131180,
-      "teto": 134000,
-      "motivo": "o WebAssembly comum, que todas as páginas baixam: 131.180 B com gzip, medida do CI, com `opt-level = \"z\"` (tarefa 068; eram 140.713 B no nível 3, -6,8%). Teto de 134.000 B: a base mais 2%, arredondado ao milhar. O `teto.mjs` mede o tamanho, não o nível de otimização: quem mostra que o pacote saiu com `z` é a tabela de tamanho do job Site."
+      "base": 133763,
+      "teto": 137000,
+      "motivo": "o WebAssembly comum, que todas as páginas baixam: 133.763 B com gzip, medida do CI do PR 280 em 0cadca2 (tarefa 067). Lista de marcadores na ilha Markers, tarefa 067, +2,7 KB medidos (no mesmo build local, 131.105 B sem a lista e 133.804 B com ela; contra a base anterior do CI, 131.180 B, +2.583 B): a escrita da lista, o marker_list do motor e a leitura dos dois blocos da página. Decisão da coordenação: no comum, que fica em cache para todas as páginas, e não num pacote próprio para marcadores/. Teto de 137.000 B: a base mais 2% (136.439 B), arredondado ao milhar seguinte."
     },
     {
       "arquivo": "pkg/centelha_ficha_bg.wasm",
@@ -28,9 +28,15 @@
     },
     {
       "arquivo": "pkg/centelha_conta_bg.wasm",
-      "base": 106393,
+      "base": 106775,
       "teto": 109000,
-      "motivo": "o WebAssembly da conta (tarefa 081, ADR 0009), com o cliente do Supabase e sem o Leptos, que só a página entrar/ e o clique em Sair baixam (nenhuma outra página o pede): 106.393 B com gzip, medida local de 09/12/2026 (os pacotes locais saem uns 1% maiores que os do CI; a base do CI substitui esta na primeira medida do PR). A sonda da tarefa 077b media 113.678 B para a conta do Adicionar à Mesa. Teto de 109.000 B: a base mais 2% (108.526 B), arredondado ao milhar seguinte."
+      "motivo": "o WebAssembly da conta (tarefa 081, ADR 0009), com o cliente do Supabase e sem o Leptos, que só a página entrar/ e o clique em Sair baixam (nenhuma outra página o pede): medida do CI do PR 285 em 3f9211a. A sonda da tarefa 077b media 113.678 B para a conta do Adicionar à Mesa. Teto de 109.000 B: a base mais 2% (108.911 B), arredondado ao milhar seguinte."
+    },
+    {
+      "arquivo": "pkg/centelha_recompensa_bg.wasm",
+      "base": 158309,
+      "teto": 162000,
+      "motivo": "o WebAssembly da calculadora de recompensa (tarefa 067), que só a página recompensa/ baixa: as ilhas comuns que a página usa mais a calculadora, a conta do motor (centelha_engine::reward, pt_number) e o leitor de recompensas.json. 158.309 B com gzip, medida do CI do PR 280 em 0cadca2. Teto de 162.000 B: a base mais 2% (161.476 B), arredondado ao milhar seguinte."
     }
   ]
 }

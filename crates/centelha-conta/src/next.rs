@@ -103,6 +103,8 @@ mod tests {
             "http://exemplo.invalid/centelha/",
             "//exemplo.invalid/centelha/",
             "///exemplo.invalid",
+            " //exemplo.invalid",
+            "/ //exemplo.invalid",
             "/\\exemplo.invalid",
             "\\\\exemplo.invalid",
             "javascript:alert(1)",

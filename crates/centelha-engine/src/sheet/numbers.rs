@@ -50,8 +50,12 @@ impl HandKind {
 #[derive(Debug, Clone, PartialEq)]
 pub struct HandItem {
     pub kind: HandKind,
-    /// O nome que a mão mostra; `None` quando o item não tem nome.
-    pub name: Option<String>,
+    /// O nome do item como a fonte o guarda, sem converter: `None` quando falta, e o valor do JSON quando
+    /// existe (um texto, ou `null`, `0`, `false`, que a fonte repete como vieram).
+    pub name: Option<Value>,
+    /// O nome como a tela o escreve (`nomeMao`: `it?.nome || 'a peça da mão'`): o `||` do JavaScript troca
+    /// tudo que é falso (falta, `null`, vazio, `0`, `false`) pelo texto da peça sem nome.
+    pub display_name: String,
     /// O que a mão soma ao Bloqueio.
     pub defense: f64,
     pub penalty: f64,
@@ -69,7 +73,8 @@ impl HandItem {
     fn nothing(name: &str) -> Self {
         HandItem {
             kind: HandKind::Nothing,
-            name: Some(name.into()),
+            name: Some(Value::String(name.into())),
+            display_name: display_of(Some(&Value::String(name.into()))),
             defense: 0.0,
             penalty: 0.0,
             weapon: None,
@@ -185,7 +190,8 @@ pub struct Step {
 /// O resumo de combate (`combatePersonagem`).
 #[derive(Debug, Clone, PartialEq)]
 pub struct CombatSummary {
-    pub weapon_name: Option<String>,
+    /// O `nome` da arma como a fonte o guarda (`combatePersonagem`: `arma: w.nome`), sem converter.
+    pub weapon_name: Option<Value>,
     /// A jogada de ataque (`3d6+2 +6`).
     pub attack: String,
     /// O dano (`1d6 +6 (C)`).
@@ -425,6 +431,15 @@ fn text_of(v: Option<&Value>) -> Option<String> {
     })
 }
 
+/// `nomeMao`: o nome, ou o texto da peça sem nome quando o valor é falso no JavaScript.
+fn display_of(raw: Option<&Value>) -> String {
+    if truthy(raw) {
+        to_js_string(raw)
+    } else {
+        super::derived_terms::NAMELESS_HAND.to_owned()
+    }
+}
+
 /// `itemDoJogador`: o item de um slot de mão.
 pub fn hand_item(t: &SheetTables, slot: Option<&Value>) -> HandItem {
     let r = or(get(slot, "ref"), None);
@@ -451,7 +466,8 @@ pub fn hand_item(t: &SheetTables, slot: Option<&Value>) -> HandItem {
                 .unwrap_or_else(|| json!({ "bloqueia": false, "bonus": 0 }));
             HandItem {
                 kind: HandKind::Shield,
-                name: text_of(name.as_ref()),
+                name: name.clone(),
+                display_name: display_of(name.as_ref()),
                 defense: num_or0(get(Some(&s), "bloqCaC")),
                 penalty: num_or0(get(Some(&s), "penalidade")),
                 weapon: None,
@@ -474,7 +490,8 @@ pub fn hand_item(t: &SheetTables, slot: Option<&Value>) -> HandItem {
             };
             HandItem {
                 kind,
-                name: text_of(get(Some(&w), "nome")),
+                name: get(Some(&w), "nome").cloned(),
+                display_name: display_of(get(Some(&w), "nome")),
                 defense: num_or0(get(Some(&w), "defesaArma")),
                 penalty: 0.0,
                 shield: None,
@@ -1229,7 +1246,7 @@ fn combat_summary_with(
     let mut skills = spread(secv);
     spread_into(&mut skills, habv);
     CombatSummary {
-        weapon_name: text_of(get(w, "nome")),
+        weapon_name: get(w, "nome").cloned(),
         attack,
         damage,
         dodge: n.dodge,
@@ -1399,11 +1416,12 @@ pub fn sheet_summary_read(t: &SheetTables, s: &Value) -> SheetSummary {
         physical_penalty: or0(arm.penalty),
         initiative: nums.initiative.text.clone(),
         initiative_average: 3.5 + nums.initiative.bonus,
-        weapon: combat
-            .weapon_name
-            .clone()
-            .filter(|n| !n.is_empty())
-            .unwrap_or_default(),
+        // `c.arma || ''`: o que é falso no JavaScript (falta, `null`, vazio, `0`, `false`) vira texto vazio
+        weapon: if truthy(combat.weapon_name.as_ref()) {
+            to_js_string(combat.weapon_name.as_ref())
+        } else {
+            String::new()
+        },
         attack: combat.attack.clone(),
         damage: combat.damage.clone(),
         passives,

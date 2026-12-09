@@ -23,3 +23,7 @@ pub const BESTIARY_EDITOR_PKG_NAME: &str = "centelha_bestiario_editor";
 /// Leptos, carregado por `import()` na página `entrar/` e no clique em "Sair". Nenhuma página o
 /// carrega pelo `HydrationScripts`: o endereço sai por um `<meta>` do gerador.
 pub const CONTA_PKG_NAME: &str = "centelha_conta";
+
+/// O WebAssembly próprio da calculadora de recompensa (feature `reward`, tarefa 067): as ilhas comuns que a
+/// página usa mais a calculadora. Só `recompensa/` o carrega; o comum não leva a conta nem os dados.
+pub const REWARD_PKG_NAME: &str = "centelha_recompensa";
