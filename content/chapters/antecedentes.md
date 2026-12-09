@@ -199,16 +199,16 @@ Dito de outro jeito: um Antecedente **encurta o caminho até a relação**, não
 
 ### Aliado Animal
 
-*Nomeado.* Um companheiro animal ou espírito ligado a você: um lobo, um falcão, um cavalo de guerra, um familiar. Diferente do Séquito (gente), é uma criatura vinculada. O nível mede o poder dela. O animal vinculado obedece comandos simples como um animal adestrado; truque novo se ensina com Adestramento.
+*Nomeado.* Um companheiro animal ligado a você: um lobo, um falcão, um cavalo, um urso. Diferente do Séquito (gente), é uma criatura vinculada. É sempre um animal de Centelha 0 que não fala; enxame não conta. O nível mede o poder dela e sai da ficha do bicho: é o maior entre o degrau do Porte e o degrau da Força. Porte: até Pequeno, 1; Médio, 2; Grande, 3; Enorme, 4; Imenso, 5. Força: até 2, 1; 3 e 4, 2; 5 a 7, 3; 8 e 9, 4; 10 e 11, 5; 12 ou mais, 6. Bicho fora da lista, o Mestre mede pela mesma regra. O veneno e a índole não entram na conta, e o Mestre pode subir ou descer um degrau pela ficha (a jararaca que mata; o cavalo que só briga quando adestrado). O animal não cresce: quem cresce é o Companheiro, que lhe empresta a sua Centelha. Subir o Antecedente é ter outro animal, ou trocar o que existe, pela história. O animal vinculado obedece comandos simples como um animal adestrado; truque novo se ensina com Adestramento.
 
 | Nível | O que significa |
 |:---:|---|
-| **1** | Um bicho fiel e útil: um cão de caça, um falcão, uma montaria comum. |
-| **2** | Um animal de guerra ou raro: um cavalo de batalha, um mastim treinado, uma ave grande. |
-| **3** | Uma fera notável: um lobo enorme, um grande felino, um animal com um toque de magia. |
-| **4** | Uma besta de lenda: uma criatura mágica leal, forte o bastante para virar uma luta. |
-| **5** | Um companheiro mítico: um espírito, uma fera colossal, algo que assombra quem vê. |
-| **6** | Uma besta divina: uma criatura de lenda, única no mundo, capaz de virar uma guerra sozinha. |
+| **1** | Um bicho fiel e útil: um falcão, um corvo, um gato, um cão, um macaco, um carcaju, uma jararaca, uma serpente venenosa. |
+| **2** | Um animal de guerra ou raro: uma águia-real, um mastim, um lobo, um guepardo, uma hiena, um deinonico, um pteranodonte. |
+| **3** | Uma fera notável: um pônei, um cavalo, um boi, um javali, um urso-negro, um leopardo, um lobo-atroz, um leão, um tigre, um urso-pardo, um gorila, um crocodilo, um alce, um bisão, um corujurso, um leão-das-cavernas. |
+| **4** | Uma besta de lenda: um urso-polar, um urso-das-cavernas, um tigre-dentes-de-sabre, um rinoceronte, um gigantopiteco. Só em campanha de mar ou de rio: o tubarão-branco, o elasmossauro. |
+| **5** | Um colosso: um elefante, um roc, um triceratops. Também: um estegossauro, um anquilossauro. Só em campanha de mar ou de rio: a orca, o polvo-gigante. |
+| **6** | Um titã: um tiranossauro, um mamute, um braquiossauro. Também: um mastodonte. Só em campanha de mar ou de rio: o mosassauro, o megalodonte. |
 
 **Amarra com:** o Bestiário (a criatura tem stat block por nível) e a Proeza Vínculo Animal, que aprofunda o laço.
 

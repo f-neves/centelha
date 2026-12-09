@@ -196,6 +196,44 @@ export function buildSheetInputs({ kael, formato, acaso, weapons, shields, armor
     add('formato', 'arsenal-item-com-folego-gravada', h);
   }
 
+  {
+    // D-522 (D-232, D-235): o `defSpec` não existe mais; a chave que vem de arquivo ou link antigo é ignorada na
+    // leitura, nas duas formas da ficha (a de leitura e a gravada), sem erro
+    const def = { esquiva: [{ s: 'situação de teste', v: 2 }], bloqueio: [], social: [], mental: [{ s: 'outra situação', v: 1 }] };
+    const f = clone(base);
+    f.defSpec = clone(def);
+    add('formato', 'defspec-antigo', f);
+    const g = formato.fichaParaGravar(clone(base));
+    g.defSpec = clone(def);
+    add('formato', 'defspec-em-ficha-gravada', g);
+    const h = clone(base);
+    h.defSpec = null;
+    add('formato', 'defspec-nulo', h);
+    const i = clone(base);
+    i.defSpec = 'texto';
+    add('formato', 'defspec-texto', i);
+  }
+  {
+    // a mão sem nome (o item guardado sem `nome`, ou com o nome vazio): a conta da Defesa, o "Conjunto em uso" e o
+    // "Ataque:" escrevem "a peça da mão", e não `undefined` (o `nomeMao` da fonte)
+    const w = weapons.find((x) => x.id === 'espada-longa');
+    const { id, nome, ...env } = clone(w);
+    const semNome = { ...env, origem: id };
+    const nomeVazio = { ...env, origem: id, nome: '' };
+    const f = clone(base);
+    f.conjuntos[0].habil = { ref: 'a:espada-longa', item: clone(semNome) };
+    add('formato', 'mao-sem-nome', f);
+    const g = clone(base);
+    g.conjuntos[0].habil = { ref: 'a:espada-longa', item: clone(nomeVazio) };
+    add('formato', 'mao-nome-vazio', g);
+    const sh = shields.find((x) => x.id === 'broquel') ?? shields[0];
+    const { id: sid, nome: sn, ...senv } = clone(sh);
+    const j = clone(base);
+    j.conjuntos[0].habil = { ref: 'a:espada-longa', item: clone(semNome) };
+    j.conjuntos[0].inabil = { ref: `e:${sid}`, item: { ...senv, origem: sid } };
+    add('formato', 'maos-sem-nome', j);
+  }
+
   // ----- raca -----
   for (const r of races) {
     const f = clone(base);

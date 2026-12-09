@@ -24,6 +24,7 @@ import fs from 'node:fs';
 
 const ENGINE = 'src/lib/ficha-engine.ts';
 const FORMATO = 'src/lib/ficha-formato.ts';
+const UID_SEGURO = 'src/lib/uid-seguro.ts';
 
 function cut(srcDir, rel, anchor, count, mustEndWith) {
   const lines = fs.readFileSync(`${srcDir}/${rel}`, 'utf8').split('\n');
@@ -55,7 +56,17 @@ export function buildArmorNameOrderCases(srcDir) {
   const novoUid = () => `u${++n}`;
   const baseArmadura = (b) => typeof b === 'string' && b !== '' && b !== 'inexistente';
   const add = new Function('S', 'uid', 'escolha', addCode);
-  const normalize = new Function('S', 'novoUid', 'baseArmadura', `${normalizeCode}`);
+  // O `uidSeguro` que o `normalize` chama (src/lib/uid-seguro.ts): o texto da regra e da função, cortados da
+  // fonte; só os tipos do TypeScript saem (a mão o cortaria errado se a regra mudasse).
+  const uidRule = take(UID_SEGURO, 'export const UID_VALIDO =', 1, '/;', 'a regra do `uid` seguro (UID_VALIDO)');
+  const uidFn = take(UID_SEGURO, 'export const uidSeguro =', 1, ': novo());', 'o `uidSeguro`');
+  const uidSafe = new Function(
+    `${uidRule.replace('export const', 'const')}\n${uidFn
+      .replace('export const', 'const')
+      .replace('(u: unknown, novo: () => string): string =>', '(u, novo) =>')}\nreturn uidSeguro;`,
+  )();
+  const normalize0 = new Function('S', 'novoUid', 'baseArmadura', 'uidSeguro', `${normalizeCode}`);
+  const normalize = (S, nu, ba) => normalize0(S, nu, ba, uidSafe);
   const rename = (p, value) => new Function('p', 'nm', renameCode)(p, { value });
 
   /** O texto da peça como a tela a grava (`fichaParaGravar` põe `pecaNova` em cada peça). */

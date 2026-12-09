@@ -61,9 +61,9 @@ pub use arts::{
 };
 pub use derived_terms::{
     BattleTerms, BlockTerms, DashTerms, DerivedTerms, DodgeTerms, EnergyTerms, HandDefense,
-    HitPointTerms, InitiativeTerms, ManaTerms, MentalDefenseTerms, MovementTerms, RunTerms,
-    RunningJumpTerms, SoakTerms, SocialDefenseTerms, SparkTerm, StandingJumpTerms, SwimTerms,
-    VerticalJumpTerms, derived_terms,
+    HitPointTerms, InitiativeTerms, ManaTerms, MentalDefenseTerms, MovementTerms, NAMELESS_HAND,
+    RunTerms, RunningJumpTerms, SoakTerms, SocialDefenseTerms, SparkTerm, StandingJumpTerms,
+    SwimTerms, VerticalJumpTerms, derived_terms, hand_display_name,
 };
 pub use editor::{
     EditorCatalogs, EditorTables, FREE_SECONDARY, FRESH_BUDGET, PenalizedMovement, Specialty,
@@ -86,7 +86,7 @@ pub use near_miss::{
     ArmorNearMiss, AttackOutcome, Graze, NearMissAttacker, NearMissOutcome, NearMissTarget,
     WeaponNearMiss, attack_outcome, encounter_near_miss, grazes, missed_by,
 };
-pub use normalize::{FloorRaise, Normalized, normalize_sheet};
+pub use normalize::{FloorRaise, Normalized, normalize_sheet, safe_uid};
 pub use numbers::{
     ArmorStack, ArtLevel, CombatSummary, DamageVersion, DbSummary, DualWield, HandItem, HandKind,
     HandSet, Initiative, Movement, NearMiss, Passive, SheetNumbers, SheetSummary, Step,
@@ -117,13 +117,12 @@ pub use strength::{
 };
 pub use text::{armor_stats, damage_text, shield_stats, signed_number, weapon_stats};
 pub use traits::{
-    SpecialtyScope, TraitKind, add_defense_specialty, add_named_background, add_specialty,
-    click_dot, close_specialties, effective_appearance, free_secondary_name, is_free_secondary,
-    named_instance, open_specialties, racial_appearance_mod, racial_cap_bonus, racial_floor_bonus,
-    remove_defense_specialty, remove_named_background, remove_specialty, rename_named_background,
-    rename_specialty, set_body_mass, set_budget, set_free_secondary_name, set_identity_field,
-    set_specialty_level, set_trait, specialty_count, specialty_skill_level, step_trait,
-    toggle_effect, toggle_technique, trait_floor, trait_value,
+    SpecialtyScope, TraitKind, add_named_background, add_specialty, click_dot, close_specialties,
+    effective_appearance, free_secondary_name, is_free_secondary, named_instance, open_specialties,
+    racial_appearance_mod, racial_cap_bonus, racial_floor_bonus, remove_named_background,
+    remove_specialty, rename_named_background, rename_specialty, set_body_mass, set_budget,
+    set_free_secondary_name, set_identity_field, set_specialty_level, set_trait, specialty_count,
+    specialty_skill_level, step_trait, toggle_effect, toggle_technique, trait_floor, trait_value,
 };
 
 /// Erro ao montar as tabelas da ficha.

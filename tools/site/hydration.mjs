@@ -2133,7 +2133,9 @@ async function checkSheetBackgrounds(page, read) {
   const after = { spent: (await read()).spent, rows: await rows(), v: await page.eval(`document.querySelector('.dots[data-kind="ante"][data-key="${uni}"]').getAttribute('aria-valuenow')`) };
   if (JSON.stringify(before) !== JSON.stringify(after)) problems.push(`ficha, os Antecedentes ao recarregar: antes ${JSON.stringify(before)}, depois ${JSON.stringify(after)}`);
   // Um uid malicioso vindo do link #p=: nenhum atributo nem elemento novo nasce
-  // na seção, e a régua dele continua respondendo ao clique.
+  // na seção, o uid que não tem o formato da ficha (`[A-Za-z0-9_-]{1,40}`) é
+  // trocado por um novo (o `uidSeguro` da fonte, f2225bd6), e a régua do
+  // Nomeado continua respondendo ao clique.
   const evil = 'x" onmouseover="window.__pwn=1" data-pwn="<i>z</i>';
   const link = await page.eval(`(() => {
     const s = JSON.parse(localStorage.getItem('centelha:ficha'));
@@ -2152,9 +2154,13 @@ async function checkSheetBackgrounds(page, read) {
   await page.waitFor("document.querySelectorAll('#antecedentes .dots[data-kind=\"anten\"]').length > 0", 10000).catch(() => {});
   const bad = await page.eval("[document.querySelectorAll('#antecedentes [onmouseover], #antecedentes [data-pwn], #antecedentes i').length, document.querySelectorAll('#antecedentes .dots[data-kind=\"anten\"]').length]");
   const evilKey = `${id}~${evil}`;
-  const evilNow = () => page.eval(`[...document.querySelectorAll('#antecedentes .dots[data-kind="anten"]')].find((d) => d.dataset.key === ${JSON.stringify(evilKey)})?.getAttribute('aria-valuenow') ?? null`);
+  // A régua do Nomeado é a única da seção, com a chave `<id>~<uid novo>`.
+  const rulerSel = '#antecedentes .dots[data-kind="anten"]';
+  const evilNow = () => page.eval(`document.querySelector(${JSON.stringify(rulerSel)})?.getAttribute('aria-valuenow') ?? null`);
+  const rulerKey = await page.eval(`document.querySelector(${JSON.stringify(rulerSel)})?.dataset.key ?? null`);
+  if (rulerKey === null || rulerKey === evilKey || !rulerKey.startsWith(`${id}~`) || !/^[A-Za-z0-9_-]{1,40}$/.test(rulerKey.slice(id.length + 1))) problems.push(`ficha, o uid malicioso do link não foi trocado por um uid seguro: ${JSON.stringify(rulerKey)}`);
   const v0 = await evilNow();
-  const mark = () => page.eval(`(() => { const d = [...document.querySelectorAll('#antecedentes .dots[data-kind="anten"]')].find((d) => d.dataset.key === ${JSON.stringify(evilKey)}); if (d) d.setAttribute('data-p2-evil', ''); return !!d; })()`);
+  const mark = () => page.eval(`(() => { const d = document.querySelector(${JSON.stringify(rulerSel)}); if (d) d.setAttribute('data-p2-evil', ''); return !!d; })()`);
   const found = await mark();
   // Um redesenho entre a marca e o clique troca a régua por outra sem a
   // marca, e o clique não acontece (passava calado, com valor 1 → 1): marca
@@ -2167,7 +2173,7 @@ async function checkSheetBackgrounds(page, read) {
   if (found && !clicked) problems.push('ficha, o uid malicioso do link: a régua sem caixa para o clique');
   // O redesenho pode vir depois do clique no build de depuração: espera o
   // valor 3, até 3 s (o mesmo critério).
-  if (found) await page.waitFor(`[...document.querySelectorAll('#antecedentes .dots[data-kind="anten"]')].find((d) => d.dataset.key === ${JSON.stringify(evilKey)})?.getAttribute('aria-valuenow') === '3'`, 3000).catch(() => {});
+  if (found) await page.waitFor(`document.querySelector(${JSON.stringify(rulerSel)})?.getAttribute('aria-valuenow') === '3'`, 3000).catch(() => {});
   const v1 = await evilNow();
   if (bad[0] !== 0 || bad[1] !== 1 || v0 !== '1' || v1 !== '3') problems.push(`ficha, o uid malicioso do link: injetados ${bad[0]}, réguas ${bad[1]}, valor ${v0} → ${v1}`);
   return problems;
