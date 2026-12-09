@@ -141,10 +141,6 @@ fn auth(text: Option<&str>) -> Auth<Shared> {
     Auth::new(s)
 }
 
-fn ok(json: Value) -> Value {
-    json!({"status": 200, "json": json})
-}
-
 fn valid() -> String {
     stored(NOW / 1000 + 3600)
 }
