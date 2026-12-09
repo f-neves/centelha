@@ -18,12 +18,14 @@ pub mod heading_ids;
 pub mod links;
 pub mod markdown;
 pub mod marker_data;
+pub mod markers_page;
 pub mod master_page;
 pub mod nav;
 pub mod pages;
 pub mod paths_pages;
 pub mod ref_index;
 pub mod refs;
+pub mod reward_page;
 pub mod roller;
 pub mod sheet_page;
 pub mod sheet_traits;
@@ -56,7 +58,9 @@ use pages::{
 pub const DEFAULT_BASE: &str = "/centelha/";
 
 mod pkg_names;
-pub use pkg_names::{BESTIARY_EDITOR_PKG_NAME, BESTIARY_PKG_NAME, PKG_NAME, SHEET_PKG_NAME};
+pub use pkg_names::{
+    BESTIARY_EDITOR_PKG_NAME, BESTIARY_PKG_NAME, PKG_NAME, REWARD_PKG_NAME, SHEET_PKG_NAME,
+};
 
 /// O pacote que a página carrega: o da ficha em `ficha/`, o do bestiário em
 /// `bestiario/`, o comum no resto.
@@ -65,6 +69,7 @@ pub fn pkg_for(path: &str) -> &'static str {
         "ficha" => SHEET_PKG_NAME,
         "bestiario" => BESTIARY_PKG_NAME,
         "bestiario/editor" => BESTIARY_EDITOR_PKG_NAME,
+        reward_page::PATH => REWARD_PKG_NAME,
         _ => PKG_NAME,
     }
 }
@@ -239,6 +244,10 @@ pub struct Site {
     arcane: arcane_page::Arcane,
     /// `mestre/`: os degraus de `regras.dificuldade`.
     master: master_page::Master,
+    /// `marcadores/`: os dois blocos de dados enxutos da lista.
+    marker_data: Vec<(&'static str, String)>,
+    /// `recompensa/`: `recompensas.json` e as faixas de `renda.json`.
+    reward: reward_page::Reward,
     diagrams: Diagrams,
     content_dir: PathBuf,
 }
@@ -306,6 +315,8 @@ impl Site {
             arts_rules,
             arcane,
             master,
+            marker_data: marker_data::load_data(content_dir)?,
+            reward: reward_page::load(content_dir)?,
             techniques: techniques::load(content_dir, &rules)?,
             sheet_data,
             sheet_techniques: sheet_page::techniques_html(content_dir, &rules)?,
@@ -562,6 +573,43 @@ impl Site {
                 Some(master_page::DESCRIPTION),
                 move || {
                     view! { <master_page::MasterPage base=base.clone() master=master.clone()/> }
+                        .into_any()
+                },
+            ),
+        });
+        // As duas últimas páginas públicas da fase 2 (tarefa 067): os Marcadores e a Recompensa.
+        let (base, data) = (self.base.clone(), self.marker_data.clone());
+        pages.push(Page {
+            path: format!("{}/index.html", markers_page::PATH),
+            html: self.document(
+                PageInfo {
+                    path: markers_page::PATH.to_string(),
+                    title: markers_page::TITLE.to_string(),
+                    wide: false,
+                    toc: Vec::new(),
+                    refs: true,
+                },
+                Some(markers_page::DESCRIPTION),
+                move || {
+                    view! { <markers_page::MarkersPage base=base.clone() data=data.clone()/> }
+                        .into_any()
+                },
+            ),
+        });
+        let (base, reward) = (self.base.clone(), self.reward.clone());
+        pages.push(Page {
+            path: format!("{}/index.html", reward_page::PATH),
+            html: self.document_with_headings(
+                PageInfo {
+                    path: reward_page::PATH.to_string(),
+                    title: reward_page::TITLE.to_string(),
+                    wide: false,
+                    toc: Vec::new(),
+                    refs: true,
+                },
+                Some(reward_page::DESCRIPTION),
+                move || {
+                    view! { <reward_page::RewardPage base=base.clone() reward=reward.clone()/> }
                         .into_any()
                 },
             ),

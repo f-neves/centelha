@@ -804,6 +804,10 @@ async function checkPage(contextId, rel, ctx, sheetPart) {
   problems.push(...(await checkFeatTree(page)));
   problems.push(...(await checkEffectTabs(page, url, contentBefore, newPage, opened)));
 
+  // 4h2. As duas últimas páginas públicas da fase 2 (tarefa 067).
+  if (rel === 'marcadores/') problems.push(...(await checkMarkersPage(contextId, ctx, page, url)));
+  if (rel === 'recompensa/') problems.push(...(await checkRewardPage(page)));
+
   // 4i. A busca (por último: escolher um resultado sai da página).
   problems.push(...(await checkSearch(page, rel)));
 
@@ -4359,6 +4363,154 @@ async function checkFeatTree(page) {
   return problems;
 }
 
+/**
+ * `marcadores/` (tarefa 067): a lista sai de `centelha:marcadores`, com marcadores falsos gravados no navegador
+ * (duas Técnicas, duas Artes e um id que o catálogo não tem), na ordem em que foram marcados; o ★ remove (a chave
+ * regravada, a lista refeita, o foco na lista); o ☆ de uma página do livro aparece na lista; e as duas frases da
+ * lista vazia. No fim, a chave volta ao que era.
+ */
+async function checkMarkersPage(contextId, ctx, page, url) {
+  const problems = [];
+  const KEY = 'centelha:marcadores';
+  const saved = await page.eval(`localStorage.getItem(${JSON.stringify(KEY)})`);
+  const set = async (list) => {
+    await page.eval(`(() => { localStorage.setItem(${JSON.stringify(KEY)}, ${JSON.stringify(JSON.stringify(list))}); return true; })()`);
+    await reloadAndWait(page);
+  };
+  const LIST = `(() => {
+    const out = document.getElementById('mk-out');
+    return {
+      groups: [...out.querySelectorAll('h2')].map((h) => h.textContent),
+      items: [...out.querySelectorAll('.mk-list li')].map((li) => ({ text: li.querySelector('a').textContent, href: li.querySelector('a').getAttribute('href'), detail: li.querySelector('.muted').textContent, bm: li.querySelector('button').dataset.bm, label: li.querySelector('button').getAttribute('aria-label'), star: li.querySelector('button').textContent, pressed: li.querySelector('button').getAttribute('aria-pressed') })),
+      text: out.textContent.trim(),
+      focus: document.activeElement === out,
+    };
+  })()`;
+  try {
+    const { base, tec, art } = await page.eval(`(() => ({
+      base: document.getElementById('mk-out').dataset.base,
+      tec: JSON.parse(document.getElementById('marcadores-tecnicas').textContent).slice(0, 2),
+      art: JSON.parse(document.getElementById('marcadores-artes').textContent).slice(0, 2),
+    }))()`);
+    // marcados nesta ordem: Arte, Técnica, id fora do catálogo, Técnica, Arte
+    await set([`arte:${art[1][0]}`, `tecnica:${tec[1][0]}`, 'tecnica:nao-existe', `tecnica:${tec[0][0]}`, `arte:${art[0][0]}`]);
+    let r = await page.eval(LIST);
+    const want = [
+      ...[tec[1], tec[0]].map((t) => ({ text: t[1], href: `${base}caminhos/${t[2]}/#${t[0]}`, detail: `N${t[3]}`, bm: `tecnica:${t[0]}` })),
+      ...[art[1], art[0]].map((a) => ({ text: a[1], href: `${base}artes/catalogo/#${a[0]}`, detail: a[2], bm: `arte:${a[0]}` })),
+    ];
+    const got = r.items.map(({ text, href, detail, bm }) => ({ text, href, detail, bm }));
+    if (JSON.stringify(r.groups) !== JSON.stringify(['Técnicas', 'Artes']) || JSON.stringify(got) !== JSON.stringify(want)) {
+      problems.push(`marcadores, a lista: ${JSON.stringify({ groups: r.groups, got })}; esperava ${JSON.stringify(want)}`);
+    }
+    if (r.items.some((i) => i.star !== '★' || i.pressed !== 'true' || i.label !== `Remover ${i.text} dos marcadores`)) problems.push(`marcadores, o ★ de remover: ${JSON.stringify(r.items.map((i) => [i.star, i.pressed, i.label]))}`);
+    // o destino de cada link existe no dist (a âncora na página dele)
+    for (const w of [want[0], want[2]]) {
+      const ok = await page.eval(`fetch(${JSON.stringify(w.href.split('#')[0])}).then((x) => x.text()).then((h) => h.includes('id="${w.href.split('#')[1]}"')).catch(() => false)`);
+      if (!ok) problems.push(`marcadores, o link ${w.href} não chega a uma âncora com esse id`);
+    }
+    // o ★ da primeira Técnica remove
+    if (!(await click(page, `#mk-out button[data-bm="tecnica:${tec[1][0]}"]`))) problems.push('marcadores, o ★ da primeira Técnica não recebeu o clique');
+    else {
+      r = await page.eval(LIST);
+      const stored = JSON.parse(await page.eval(`localStorage.getItem(${JSON.stringify(KEY)})`));
+      if (r.items.length !== 3 || r.items[0].bm !== `tecnica:${tec[0][0]}`) problems.push(`marcadores, depois do ★: ${JSON.stringify(r.items.map((i) => i.bm))}`);
+      if (stored.includes(`tecnica:${tec[1][0]}`) || stored.length !== 4) problems.push(`marcadores, a chave depois do ★: ${JSON.stringify(stored)}`);
+      if (!r.focus) problems.push('marcadores, depois do ★ o foco não foi para a lista');
+    }
+    // o ☆ de uma página do livro (o catálogo das Artes) aparece na lista
+    const stored = JSON.parse(await page.eval(`localStorage.getItem(${JSON.stringify(KEY)})`));
+    const { page: book } = await openWithIslands(contextId, ctx, new URL('../artes/catalogo/', url).href);
+    const id = await book.eval(`(() => { const have = ${JSON.stringify(stored)}; const b = [...document.querySelectorAll('button[data-bm^="arte:"]')].find((x) => !have.includes(x.dataset.bm)); return b ? b.dataset.bm : null; })()`);
+    if (!id) problems.push('marcadores, o catálogo das Artes sem ☆ livre');
+    else if (!(await click(book, `button[data-bm="${id}"]`))) problems.push(`marcadores, o ☆ de ${id} no catálogo não recebeu o clique`);
+    else {
+      await reloadAndWait(page);
+      r = await page.eval(LIST);
+      if (!r.items.some((i) => i.bm === id)) problems.push(`marcadores, o ☆ de ${id} marcado no catálogo não aparece na lista: ${JSON.stringify(r.items.map((i) => i.bm))}`);
+    }
+    await book.close().catch(() => {});
+    // a lista vazia e a lista sem nada do catálogo
+    await set([]);
+    r = await page.eval(LIST);
+    if (r.text !== 'Nada marcado ainda. Clique no ☆ ao lado de uma Técnica ou Arte.') problems.push(`marcadores, a lista vazia: ${JSON.stringify(r.text)}`);
+    await set(['tecnica:nao-existe', 'regra:x']);
+    r = await page.eval(LIST);
+    if (r.text !== 'Nenhum marcador disponível nos módulos ativos.') problems.push(`marcadores, só ids fora do catálogo: ${JSON.stringify(r.text)}`);
+  } finally {
+    await page.eval(`(() => { ${saved === null ? `localStorage.removeItem(${JSON.stringify(KEY)})` : `localStorage.setItem(${JSON.stringify(KEY)}, ${JSON.stringify(saved)})`}; return true; })()`);
+    await reloadAndWait(page);
+  }
+  return problems;
+}
+
+/**
+ * `recompensa/` (tarefa 067): a calculadora com dois casos conferidos contra o site atual (os textos da
+ * referência de paridade, `tests/parity/reward.json`, que executa o `recompensa.ts` e o script da página): a
+ * bolsa e o recibo inteiro; a estimativa do confronto e o "usar como desafio"; as linhas a mais e a menos; e, em
+ * 375 px, a página sem rolagem de lado, com a tabela rolando dentro do quadro.
+ */
+async function checkRewardPage(page) {
+  const problems = [];
+  const ref = JSON.parse(readFileSync(new URL('../../tests/parity/reward.json', import.meta.url), 'utf8'));
+  const texts = ref.cases.filter((c) => c.fn === 'textos');
+  // um só pelo confronto, com sobra; e um pelos dois caminhos, meio degrau, viagem e "Outro ×"
+  const cases = [texts.find((c) => c.args[0].dificuldade === null && /sobram/.test(c.out.bolsa)), texts.find((c) => c.args[0].desafio !== null && c.args[0].dificuldade !== null && c.args[0].desafio % 1 && c.args[0].outro > 0 && c.args[0].outro !== 1 && c.args[0].viagemDias > 0)];
+  const READ = "(() => ({ bolsa: document.querySelector('[data-rc=\"bolsa\"]').textContent, itens: [...document.querySelectorAll('[data-rc=\"recibo\"] li')].map((l) => l.textContent) }))()";
+  for (const c of cases) {
+    if (!c) { problems.push('recompensa, a referência não tem o caso procurado'); continue; }
+    const e = c.args[0];
+    const path = e.desafio === null ? 'pericia' : e.dificuldade === null ? 'confronto' : 'ambos';
+    const steps = [['caminho', path], ['trabalho', e.trabalho], ['tarefa', e.tarefa], ['desafio', e.desafio ?? ''], ['dificuldade', e.dificuldade ?? ''], ['semanas', e.semanas], ['viagemDias', e.viagemDias], ['risco', e.risco], ['tom', e.tom], ['outro', e.outro], ['pessoas', e.pessoas], ['grupo', e.grupo]];
+    await page.eval(`(() => {
+      for (const [k, v] of ${JSON.stringify(steps)}) {
+        const f = document.querySelector('[data-rc="' + k + '"]');
+        f.value = String(v);
+        f.dispatchEvent(new Event('input', { bubbles: true }));
+        f.dispatchEvent(new Event('change', { bubbles: true }));
+      }
+      return true;
+    })()`);
+    const got = await page.eval(READ);
+    if (got.bolsa !== c.out.bolsa || JSON.stringify(got.itens) !== JSON.stringify(c.out.itens)) problems.push(`recompensa, ${JSON.stringify(e)}: ${JSON.stringify(got)}; o site atual dá ${JSON.stringify(c.out)}`);
+  }
+  // a estimativa: 4 criaturas de desafio 0 dão desafio 1, e o botão o põe no campo
+  const est = ref.cases.find((c) => c.fn === 'estimar' && c.args[0].length === 1 && c.args[0][0].desafio === 0 && c.args[0][0].quantidade === 4);
+  const r = await page.eval(`(() => {
+    const q = document.querySelector('[data-rc-l="quantidade"]');
+    q.value = '4';
+    q.dispatchEvent(new Event('input', { bubbles: true }));
+    const text = document.querySelector('[data-rc="estimativa"]').textContent;
+    const usar = document.querySelector('[data-rc="usar"]');
+    const shown = !usar.hidden;
+    document.querySelector('[data-rc="caminho"]').value = 'confronto';
+    document.querySelector('[data-rc="caminho"]').dispatchEvent(new Event('change', { bubbles: true }));
+    usar.click();
+    document.querySelector('[data-rc="mais"]').click();
+    const two = document.querySelectorAll('.rc-linha').length;
+    document.querySelector('[data-rc="menos"]').click();
+    document.querySelector('[data-rc="menos"]').click();
+    return { text, shown, desafio: document.querySelector('[data-rc="desafio"]').value, first: document.querySelector('[data-rc="recibo"] li')?.textContent, two, one: document.querySelectorAll('.rc-linha').length, hiddenDif: document.querySelector('[data-rc-so="pericia"]').hidden };
+  })()`);
+  if (!est || r.text !== est.out.texto || !r.shown || r.desafio !== String(est.out.estimado) || !r.first?.startsWith(`Confronto: desafio ${est.out.estimado}, `)) problems.push(`recompensa, a estimativa e o "usar": ${JSON.stringify(r)}; o site atual dá ${JSON.stringify(est?.out)}`);
+  if (r.two !== 2 || r.one !== 1) problems.push(`recompensa, as linhas do confronto: ${r.two} depois do "+", ${r.one} depois de dois "−"`);
+  if (!r.hiddenDif) problems.push('recompensa, no caminho Confronto o campo da Dificuldade aparece');
+  // 375 px: a página não rola de lado; a tabela rola dentro do quadro, que recebe o foco
+  await page.send('Emulation.setDeviceMetricsOverride', PHONE);
+  let last = null;
+  try {
+    const ok = await untilTrue(async () => {
+      last = await page.eval("(() => { const w = document.querySelector('.rc-tabela'); return { doc: document.documentElement.scrollWidth, wide: w.scrollWidth > w.clientWidth + 1, tab: w.tabIndex, caption: !!w.querySelector('caption'), rows: w.querySelectorAll('tbody th[scope=row]').length }; })()");
+      return last.doc <= PHONE.width && last.wide;
+    }, 3000);
+    if (ok === null) problems.push(`recompensa, em 375 px: ${JSON.stringify(last)}`);
+    else if (last.tab !== 0 || !last.caption || last.rows < 1) problems.push(`recompensa, a tabela: ${JSON.stringify(last)}`);
+  } finally {
+    await page.send('Emulation.setDeviceMetricsOverride', DESKTOP);
+  }
+  return problems;
+}
+
 /** O rolador: a linha do pool, e uma rolagem que confere a soma e o resumo. */
 async function checkRoller(page) {
   const problems = [];
@@ -4397,11 +4549,11 @@ async function checkRoller(page) {
   return problems;
 }
 
-/** Cada página baixa um WebAssembly só: `ficha/`, `bestiario/` e `bestiario/editor/` o seu, o resto o comum. */
+/** Cada página baixa um WebAssembly só: `ficha/`, `bestiario/`, `bestiario/editor/` e `recompensa/` o seu, o resto o comum. */
 async function checkWasm(page) {
   const got = await page.eval("performance.getEntriesByType('resource').map((r) => r.name.split('?')[0]).filter((n) => n.endsWith('.wasm') && n.includes('/pkg/')).map((n) => n.split('/').pop())");
-  const [sheet, bestiary, editor] = await page.eval("[!!document.getElementById('ficha-regras'), !!document.querySelector('.besta-list'), !!document.getElementById('editor-regras')]");
-  const want = sheet ? 'centelha_ficha_bg.wasm' : bestiary ? 'centelha_bestiario_bg.wasm' : editor ? 'centelha_bestiario_editor_bg.wasm' : 'centelha_web_bg.wasm';
+  const [sheet, bestiary, editor, reward] = await page.eval("[!!document.getElementById('ficha-regras'), !!document.querySelector('.besta-list'), !!document.getElementById('editor-regras'), !!document.querySelector('.recompensa')]");
+  const want = sheet ? 'centelha_ficha_bg.wasm' : bestiary ? 'centelha_bestiario_bg.wasm' : editor ? 'centelha_bestiario_editor_bg.wasm' : reward ? 'centelha_recompensa_bg.wasm' : 'centelha_web_bg.wasm';
   if (got.length !== 1 || got[0] !== want) return [`WebAssembly baixado: ${JSON.stringify(got)}; esperado só ${want}`];
   return [];
 }

@@ -307,6 +307,11 @@ jobs:
         if: ${{ inputs.ficha_parte == '' && inputs.paginas == '' }}
         run: cargo clippy -p centelha-web --lib --target wasm32-unknown-unknown --features bestiary-editor -- -D warnings
 
+      - &clippy-reward
+        name: Clippy da calculadora de recompensa (reward, WebAssembly)
+        if: ${{ inputs.ficha_parte == '' && inputs.paginas == '' }}
+        run: cargo clippy -p centelha-web --lib --target wasm32-unknown-unknown --features reward -- -D warnings
+
       - &clippy-supabase
         name: Clippy do Supabase no site (supabase, WebAssembly)
         if: ${{ inputs.ficha_parte == '' && inputs.paginas == '' }}
@@ -621,6 +626,7 @@ jobs:
       - *clippy-sheet
       - *clippy-bestiary
       - *clippy-bestiary-editor
+      - *clippy-reward
       - *clippy-supabase
       - *doc-supabase
       - *testes

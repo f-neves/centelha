@@ -22,21 +22,22 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { COUNTERS, PAGES, comparePage, plain, readPages, sameText } from './pagina-texto.mjs';
+import { COUNTERS, PAGES, applyPurpose, comparePage, plain, readPages, sameText } from './pagina-texto.mjs';
 import { detectBase } from './cdp.mjs';
 
 /** As páginas que o Rust já tem (o caminho sem a barra do fim; `` é a inicial). */
-export const REQUIRED = ['', 'artes/regras', 'artes/catalogo', 'artes/efeitos', 'caminhos', 'tecnicas', 'equipamentos', 'glossario', 'rolador', 'bestiario/guia', '404.html', 'arvore', 'arcano', 'mestre'];
-/** As que ainda faltam no Rust (tarefa 075). */
-export const PENDING = ['marcadores', 'recompensa'];
+export const REQUIRED = ['', 'artes/regras', 'artes/catalogo', 'artes/efeitos', 'caminhos', 'tecnicas', 'equipamentos', 'glossario', 'rolador', 'bestiario/guia', '404.html', 'arvore', 'arcano', 'mestre', 'marcadores', 'recompensa'];
+/** As que ainda faltam no Rust (tarefa 075). Vazia desde a tarefa 067: as cinco páginas públicas da fase 2 existem. */
+export const PENDING = [];
 
 const MAX_BLOCKS = 20;
 const cut = (s, n = 90) => (s.length > n ? s.slice(0, n - 1) + '…' : s);
 const nameOf = (rel) => rel || '(inicial)';
 const fileOf = (dist, rel) => (rel.endsWith('.html') ? join(dist, rel) : join(dist, rel, 'index.html'));
 
-/** Até `MAX_BLOCKS` blocos diferentes, lado a lado, na mesma régua do `comparePage` (sem o contador). */
+/** Até `MAX_BLOCKS` blocos diferentes, lado a lado, na mesma régua do `comparePage` (sem o contador e sem as exceções nomeadas). */
 export function sideBySide(name, want, got) {
+  ({ want, got } = applyPurpose(name, want, got));
   const counter = COUNTERS[name];
   const keep = (b) => !(counter && b.k === 'p' && counter.re.test(plain(b.t)));
   const a = want.blocos.filter(keep);
@@ -99,6 +100,13 @@ function selfTest() {
   if (s2.length !== 3 || !s2[1].includes('"dois"')) fails.push(`lado a lado com um a mais: ${JSON.stringify(s2)}`);
   const s3 = sideBySide('x', bl('um', 'dois', 'três'), bl('um', 'DOIS'));
   if (s3.length !== 4) fails.push(`lado a lado sem deslocamento: ${JSON.stringify(s3)}`);
+  // as exceções nomeadas: tiram o bloco certo, e a que não acha bloco reprova
+  const rc = (blocos) => ({ blocos });
+  const p1 = applyPurpose('recompensa', rc([{ k: 'label', c: '', t: 'Dificuldade' }, { k: 'h2', c: '', t: 'x' }]), rc([{ k: 'caption', c: '', t: 'c' }, { k: 'p', c: 'rc-bolsa', t: 'Bolsa' }, { k: 'h2', c: '', t: 'x' }]));
+  if (p1.diffs.length || p1.want.blocos.length !== 1 || p1.got.blocos.length !== 1) fails.push(`exceções da recompensa: ${JSON.stringify(p1)}`);
+  const p2 = applyPurpose('recompensa', rc([{ k: 'h2', c: '', t: 'x' }]), rc([{ k: 'h2', c: '', t: 'x' }]));
+  if (p2.diffs.length !== 3) fails.push(`exceção sem bloco não reprovou: ${JSON.stringify(p2.diffs)}`);
+  if (applyPurpose('mestre', rc([]), rc([])).diffs.length) fails.push('página sem exceção acusou diferença');
   for (const f of fails) console.log(`FALHA ${f}`);
   if (fails.length) process.exit(1);
   console.log('ok: pagina-texto-dist, autoteste');

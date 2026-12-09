@@ -37,7 +37,9 @@ const PAGEFIND_VERSION: &str = "1.6.0";
     reason = "o arquivo é o mesmo do centelha-web, onde as constantes saem do crate (site::PKG_NAME)"
 )]
 mod pkg_names;
-use pkg_names::{BESTIARY_EDITOR_PKG_NAME, BESTIARY_PKG_NAME, PKG_NAME, SHEET_PKG_NAME};
+use pkg_names::{
+    BESTIARY_EDITOR_PKG_NAME, BESTIARY_PKG_NAME, PKG_NAME, REWARD_PKG_NAME, SHEET_PKG_NAME,
+};
 /// A informação de depuração do gerador nativo (`CARGO_PROFILE_DEV_DEBUG`):
 /// nenhuma. Com ela, o linker passava de 7 GB ao recompilar o `centelha-web`.
 const GENERATOR_DEBUG: &str = "0";
@@ -49,6 +51,7 @@ const PACKAGES: &[(&str, &str)] = &[
     ("sheet", SHEET_PKG_NAME),
     ("bestiary", BESTIARY_PKG_NAME),
     ("bestiary-editor", BESTIARY_EDITOR_PKG_NAME),
+    ("reward", REWARD_PKG_NAME),
 ];
 const WASM_FEATURES: &[&str] = &[
     "--enable-bulk-memory",
