@@ -154,11 +154,15 @@ fn the_link_goes_and_the_page_waits_a_minute() {
     let r = &requests[0];
     assert_eq!(r.method.as_str(), "POST");
     assert!(
-        r.url.starts_with(&format!("{URL}/auth/v1/otp?redirect_to=")),
+        r.url
+            .starts_with(&format!("{URL}/auth/v1/otp?redirect_to=")),
         "{}",
         r.url
     );
-    assert!(r.url.contains("https%3A%2F%2Fexemplo.invalid%2Fcentelha%2Fentrar%2F"));
+    assert!(
+        r.url
+            .contains("https%3A%2F%2Fexemplo.invalid%2Fcentelha%2Fentrar%2F")
+    );
     let body: Value = serde_json::from_str(r.body.as_deref().unwrap()).unwrap();
     assert_eq!(body["email"], "ana@exemplo.com");
     assert_eq!(body["create_user"], false);
@@ -342,7 +346,10 @@ fn a_page_that_is_not_a_return_does_nothing() {
         "https://exemplo.invalid/centelha/entrar/?proximo=%2Fcentelha%2Fmesas%2F",
         "https://exemplo.invalid/centelha/entrar/#topo",
     ] {
-        assert_eq!(returned(&auth, &script, href, None), ReturnResult::NotAReturn);
+        assert_eq!(
+            returned(&auth, &script, href, None),
+            ReturnResult::NotAReturn
+        );
     }
     assert!(script.requests.borrow().is_empty());
 }
@@ -408,7 +415,10 @@ fn an_expired_session_the_server_refuses_is_gone_and_the_form_shows() {
         json!({"code": 400, "error_code": "refresh_token_already_used", "msg": "Invalid Refresh Token: Already Used"}),
     )]);
     assert_eq!(who(&storage, &script), Who::Nobody);
-    assert!(storage.get(&key()).is_none(), "a sessão vencida foi apagada");
+    assert!(
+        storage.get(&key()).is_none(),
+        "a sessão vencida foi apagada"
+    );
 }
 
 #[test]
@@ -443,7 +453,10 @@ fn signing_out_tells_the_server_and_clears_the_session() {
     let storage = storage_with(Some(&stored(NOW / 1000 + 3600)));
     let script = Script::new(vec![Reply::Json(204, json!(null))]);
     assert_eq!(out(&storage, &script), SignOut::Done);
-    assert_eq!(script.urls(), [format!("POST {URL}/auth/v1/logout?scope=global")]);
+    assert_eq!(
+        script.urls(),
+        [format!("POST {URL}/auth/v1/logout?scope=global")]
+    );
     assert!(storage.get(&key()).is_none());
     // e quem olha de novo não vê ninguém
     assert_eq!(who(&storage, &Script::new(vec![])), Who::Nobody);

@@ -153,7 +153,8 @@ impl Page {
             return;
         };
         self.send.set_disabled(true);
-        self.send.set_text_content(Some(&login::wait_label(seconds)));
+        self.send
+            .set_text_content(Some(&login::wait_label(seconds)));
         let left = Rc::new(Cell::new(seconds));
         let handle = Rc::new(Cell::new(0_i32));
         let (page, left_in, handle_in) = (self.clone(), left, Rc::clone(&handle));
@@ -167,7 +168,8 @@ impl Page {
                 page.send.set_text_content(Some(ids::SEND_LABEL));
                 page.send.set_disabled(false);
             } else {
-                page.send.set_text_content(Some(&login::wait_label(remaining)));
+                page.send
+                    .set_text_content(Some(&login::wait_label(remaining)));
             }
         });
         let id = win.set_interval_with_callback_and_timeout_and_arguments_0(
@@ -293,7 +295,16 @@ pub async fn conta_montar_entrada() {
         .unwrap_or_default();
     // o destino: o `?proximo=` da própria página (a guarda de rota) ou o que ficou guardado ao pedir o link
     let wanted = query_param("proximo").or_else(stored_next);
-    match login::read_return(&auth, &client, &href, now_ms(), wanted.as_deref(), &page.base).await {
+    match login::read_return(
+        &auth,
+        &client,
+        &href,
+        now_ms(),
+        wanted.as_deref(),
+        &page.base,
+    )
+    .await
+    {
         ReturnResult::Entered { go_to: to } => {
             BrowserStorage.remove(ids::NEXT_KEY);
             clear_hash();

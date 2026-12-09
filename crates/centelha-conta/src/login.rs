@@ -62,10 +62,7 @@ pub fn email_is_plausible(email: &str) -> bool {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum SendResult {
     /// O link saiu. A página espera `wait_seconds` antes de deixar pedir outro.
-    Sent {
-        message: String,
-        wait_seconds: u64,
-    },
+    Sent { message: String, wait_seconds: u64 },
     /// O servidor recusou ou a rede caiu. `wait_seconds` só vem quando o
     /// motivo é pedir de novo cedo demais.
     Failed {

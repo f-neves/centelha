@@ -12,6 +12,7 @@ use leptos::prelude::*;
 use super::backdrop::BACKDROP_HTML;
 use super::equipment::{CLASS_ORDER, Equipment, WeaponRow, class_name};
 use super::nav::{self, NAV, TOOLS};
+use crate::account_link::AuthLink;
 use crate::back_to_top::BackToTop;
 use crate::bookmarks::Bookmarks;
 use crate::cards::RefCards;
@@ -211,7 +212,7 @@ pub fn Layout(base: String, page: PageInfo, children: Children) -> impl IntoView
     // A busca (Pagefind) indexa só o conteúdo (`data-pagefind-body`, como no
     // site atual); a página de não encontrada fica fora do índice.
     // O editor do bestiário (tarefa 059) também, inteiro.
-    let editor = page.path == super::editor_page::PATH;
+    let editor = page.path == super::editor_page::PATH || page.path == super::entrar_page::PATH;
     let indexed = (page.path != "404" && !editor).then_some("");
     let ignored = editor.then_some("all");
     let home = nav::url(&base, "");
@@ -248,10 +249,7 @@ pub fn Layout(base: String, page: PageInfo, children: Children) -> impl IntoView
                         <span class="num">"◆"</span>
                         <span>"Mesas / Fichas"</span>
                     </a>
-                    <a href=nav::url(&base, "entrar")>
-                        <span class="num">"◆"</span>
-                        <span>"Entrar"</span>
-                    </a>
+                    <AuthLink base=page_base.clone() href=nav::url(&base, "entrar")/>
                 </nav>
             </aside>
             <main class="content" id="conteudo" data-pagefind-body=indexed data-pagefind-ignore=ignored>

@@ -65,8 +65,7 @@ pub fn return_url(origin: &str, base: &str) -> String {
 /// Para onde ir depois de entrar: o `proximo` que vale, ou a página padrão.
 #[must_use]
 pub fn destination(raw: Option<&str>, base: &str) -> String {
-    safe_next(raw, base)
-        .unwrap_or_else(|| format!("{}{DEFAULT_AFTER_LOGIN}", normalize_base(base)))
+    safe_next(raw, base).unwrap_or_else(|| format!("{}{DEFAULT_AFTER_LOGIN}", normalize_base(base)))
 }
 
 #[cfg(test)]
@@ -161,8 +160,14 @@ mod tests {
 
     #[test]
     fn the_destination_falls_back_to_the_start_of_the_site() {
-        assert_eq!(destination(Some("/centelha/mesas/"), BASE), "/centelha/mesas/");
-        assert_eq!(destination(Some("https://exemplo.invalid/"), BASE), "/centelha/");
+        assert_eq!(
+            destination(Some("/centelha/mesas/"), BASE),
+            "/centelha/mesas/"
+        );
+        assert_eq!(
+            destination(Some("https://exemplo.invalid/"), BASE),
+            "/centelha/"
+        );
         assert_eq!(destination(None, BASE), "/centelha/");
         assert_eq!(destination(None, "/"), "/");
     }

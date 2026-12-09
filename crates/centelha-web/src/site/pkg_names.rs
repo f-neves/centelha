@@ -18,3 +18,8 @@ pub const BESTIARY_PKG_NAME: &str = "centelha_bestiario";
 /// O WebAssembly próprio do editor do bestiário (feature `bestiary-editor`): as ilhas comuns mais o
 /// motor do editor (o contrato da fonte, a prévia e o card). Só `bestiario/editor/` o carrega.
 pub const BESTIARY_EDITOR_PKG_NAME: &str = "centelha_bestiario_editor";
+
+/// O WebAssembly da conta (`centelha-conta`, tarefa 081, ADR 0009): o cliente do Supabase sem o
+/// Leptos, carregado por `import()` na página `entrar/` e no clique em "Sair". Nenhuma página o
+/// carrega pelo `HydrationScripts`: o endereço sai por um `<meta>` do gerador.
+pub const CONTA_PKG_NAME: &str = "centelha_conta";

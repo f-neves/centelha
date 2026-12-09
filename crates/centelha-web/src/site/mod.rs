@@ -13,6 +13,7 @@ pub mod bestiary;
 pub mod creature_files;
 pub mod editor_data;
 pub mod editor_page;
+pub mod entrar_page;
 pub mod equipment;
 pub mod heading_ids;
 pub mod links;
@@ -56,7 +57,9 @@ use pages::{
 pub const DEFAULT_BASE: &str = "/centelha/";
 
 mod pkg_names;
-pub use pkg_names::{BESTIARY_EDITOR_PKG_NAME, BESTIARY_PKG_NAME, PKG_NAME, SHEET_PKG_NAME};
+pub use pkg_names::{
+    BESTIARY_EDITOR_PKG_NAME, BESTIARY_PKG_NAME, CONTA_PKG_NAME, PKG_NAME, SHEET_PKG_NAME,
+};
 
 /// O pacote que a página carrega: o da ficha em `ficha/`, o do bestiário em
 /// `bestiario/`, o comum no resto.
@@ -494,6 +497,22 @@ impl Site {
                 move || view! { <editor_page::EditorPage base data/> }.into_any(),
             ),
         });
+        // A entrada por link no e-mail (tarefa 081, R41): fora da busca e com `noindex`.
+        let base = self.base.clone();
+        pages.push(Page {
+            path: format!("{}/index.html", entrar_page::PATH),
+            html: self.document(
+                PageInfo {
+                    path: entrar_page::PATH.to_string(),
+                    title: entrar_page::TITLE.to_string(),
+                    wide: false,
+                    toc: Vec::new(),
+                    refs: false,
+                },
+                Some("Entrar no Centelha por um link enviado ao seu e-mail, sem senha."),
+                move || view! { <entrar_page::EntrarPage base/> }.into_any(),
+            ),
+        });
         // O guia do bestiário, "Como ler as fichas" (`bestiario/guia.astro`): o
         // texto que saiu do topo do bestiário na fonte nova (tarefa 055).
         let (base, top) = (self.base.clone(), self.bestiary.top.clone());
@@ -781,6 +800,9 @@ impl Site {
             description.unwrap_or("Centelha: sistema de RPG de mesa em d6, do mortal ao semideus.");
         let b = &self.base;
         let supabase = supabase_meta_from_env();
+        // o pacote da conta (tarefa 081, ADR 0009): só quando o Supabase está configurado; a barra e a
+        // página `entrar/` o carregam por esse endereço
+        let conta = conta_meta(&supabase, b);
         let mut preloads = String::new();
         for f in PRELOADED_FONTS {
             let _ = fmt::Write::write_fmt(
@@ -808,13 +830,13 @@ impl Site {
 <script>{HEAD_SCRIPT}</script>\n\
 {preloads}<link rel=\"stylesheet\" href=\"{b}assets/site.css\">\n\
 <meta name=\"centelha-ref-index\" content=\"{b}ref-index.json\">\n\
-{supabase}{scripts}\n\
+{supabase}{conta}{scripts}\n\
 </head>\n\
 <body>\n{body}\n</body>\n\
 </html>\n",
             title = escape_html(&full_title),
             description = escape_html(description),
-            robots = if page_path == editor_page::PATH {
+            robots = if page_path == editor_page::PATH || page_path == entrar_page::PATH {
                 "<meta name=\"robots\" content=\"noindex\">\n"
             } else {
                 ""
@@ -1186,6 +1208,18 @@ pub fn supabase_meta(url: Option<&str>, anon: Option<&str>) -> String {
         escape_html(url),
         crate::SUPABASE_META_ANON,
         escape_html(anon)
+    )
+}
+
+/// O `<meta>` com o endereço do pacote da conta, ou nada quando a página não tem o Supabase
+/// (`supabase_meta` vazio): sem ele a conta não tem o que fazer.
+pub fn conta_meta(supabase_meta: &str, base: &str) -> String {
+    if supabase_meta.is_empty() {
+        return String::new();
+    }
+    format!(
+        "<meta name=\"{}\" content=\"{base}pkg/{CONTA_PKG_NAME}.js\">\n",
+        crate::account_link::CONTA_META
     )
 }
 

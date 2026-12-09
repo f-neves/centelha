@@ -64,6 +64,12 @@ name = "sheet_name_order"
 path = "tests/sheet_name_order.rs"
 required-features = ["ssr"]
 
+# A barra da conta e a página de entrar (tarefa 081): o código mínimo da barra confere com o do cliente.
+[[test]]
+name = "entrar_page"
+path = "tests/entrar_page.rs"
+required-features = ["ssr"]
+
 [features]
 # Sem features padrão; `ssr` e `hydrate` nunca juntas (nem `sheet` com `bestiary`). `sheet` é o
 # WebAssembly próprio da ficha (ADR 0006, item 4): as ilhas comuns mais a
@@ -94,6 +100,12 @@ js-sys = { workspace = true, optional = true }
 # A mesma versão que o Leptos já traz (Cargo.lock): as promessas do Pagefind na busca.
 wasm-bindgen-futures = { version = "=0.4.80", optional = true }
 web-sys = { workspace = true, optional = true, features = ["AddEventListenerOptions", "Blob", "BlobPropertyBag", "Crypto", "CssStyleDeclaration", "CustomEvent", "CustomEventInit", "Document", "DocumentFragment", "DomRect", "DomStringMap", "DomTokenList", "Element", "Event", "EventTarget", "File", "FileList", "FileReader", "FocusEvent", "FocusOptions", "History", "HtmlCollection", "HtmlDetailsElement", "HtmlDialogElement", "HtmlElement", "HtmlImageElement", "HtmlInputElement", "HtmlOptionElement", "HtmlSelectElement", "HtmlTableElement", "HtmlTableRowElement", "HtmlTableSectionElement", "HtmlTemplateElement", "HtmlTextAreaElement", "IntersectionObserver", "IntersectionObserverEntry", "IntersectionObserverInit", "KeyboardEvent", "Location", "MediaQueryList", "MouseEvent", "Node", "NodeList", "Performance", "PointerEvent", "Response", "ScrollBehavior", "ScrollIntoViewOptions", "ScrollLogicalPosition", "ScrollToOptions", "Selection", "Storage", "SvgsvgElement", "Touch", "TouchEvent", "TouchList", "Url", "Window", "console"] }
+
+# A prova de que o código mínimo da barra e os id da página de entrar são os do cliente e do pacote
+# da conta (account_link, entrar_page): só nos testes, nunca no pacote do site.
+[dev-dependencies]
+centelha-conta = { path = "../centelha-conta" }
+centelha-supabase = { path = "../centelha-supabase" }
 
 [lints]
 workspace = true

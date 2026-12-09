@@ -25,6 +25,8 @@
 // (`hydrate`) seguem com todas, menos as próprias da ficha e do bestiário. A
 // P2 confere que a página não pede ilha que o pacote dela não tem
 // (`checkSheetIslands`, `checkBestiaryIslands`).
+// O link da conta no menu e a guarda de rota: em todos os pacotes (a casca de toda página os leva).
+pub mod account_link;
 #[cfg(not(any(feature = "sheet", feature = "bestiary", feature = "bestiary-editor")))]
 pub mod art_filter;
 #[cfg(not(any(feature = "sheet", feature = "bestiary", feature = "bestiary-editor")))]
