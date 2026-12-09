@@ -1,5 +1,5 @@
 {
-"source": {"commit":"5ab1339a530b507b771ffd35cdcb25ab285e53b6","commitDate":"2026-12-08T01:29:14-03:00","contentCommit":"5ab1339a530b507b771ffd35cdcb25ab285e53b6","forced":false,"generator":"tools/parity/gen-references.mjs"},
+"source": {"commit":"05ec83bcd392d642f3393360d8b60deaadff3bf5","commitDate":"2026-12-09T08:33:10-03:00","contentCommit":"05ec83bcd392d642f3393360d8b60deaadff3bf5","forced":false,"generator":"tools/parity/gen-references.mjs"},
 "note": "Cada par: [a, b, pt, base, numerico], o sinal de a.localeCompare(b, 'pt'), com { sensitivity: 'base' } e com { numeric: true, sensitivity: 'base' }, no Node que gerou. Bordas, vizinhos dos nomes do livro ordenados e pares sorteados (semente 20261127). Montado por tools/parity/collate.mjs.",
 "node": "v24.16.0",
 "icu": "78.3",

@@ -300,7 +300,9 @@ if (process.argv[1] && resolve(process.argv[1]) === resolve(new URL(import.meta.
   await page.goto(`${server.origin}${base}bestiario/`);
   const waits = [];
   const steps = await runScript(page, {
-    reload: async () => { await page.send('Page.reload', {}); await page.waitFor("document.readyState === 'complete'", 30000); },
+    // A marca no documento antigo (tarefa 074): sem ela, a espera podia ver o
+    // `complete` da página de antes da recarga.
+    reload: async () => { await page.eval('window.__old = true'); await page.send('Page.reload', {}); await page.waitFor("!window.__old && document.readyState === 'complete'", 30000); },
     slow: (rate) => page.send('Emulation.setCPUThrottlingRate', { rate: rate || 1 }),
     onWait: (name, info) => waits.push([name, info]),
   });
