@@ -343,7 +343,7 @@ Framework e versões: ADR 0003 (Leptos com ilhas; site estático gerado por nós
 
 **Preferências de leitura (R25):** largura, fonte, entrelinha, colunas e fundo são de cada leitor, como o tema; não são ação de admin e nenhum controle delas fica escondido por `eh_admin`. Sem conta, ficam no navegador (`centelha:config`, com `try/catch` como o tema); com conta, no `profiles.config` da própria conta (fase 3). Os valores têm limites que não quebram a leitura a 375 px.
 
-**Admin na tela (R22):** esconder um controle de admin é conveniência, não proteção. A tela pergunta ao `centelha-supabase` (que pergunta à `eh_admin`) e mostra o controle só com um sim; enquanto não há resposta, ou com falha, mostra como não admin. Nada de e-mail fixo nem lista de admins no site. Ação de admin que grava só existe se o banco a barra por conta própria; uma ação do site atual protegida só no navegador vira aviso ao Coordenador-RS antes do port.
+**Admin na tela (R22):** esconder um controle de admin é conveniência, não proteção. A tela pergunta ao `centelha-supabase` (que pergunta à `eh_admin`) e mostra o controle só com um sim; enquanto não há resposta, ou com falha, mostra como não admin. Nada de e-mail fixo nem lista de admins no site. Ação de admin que grava só existe se o banco a barra por conta própria; uma ação do site atual protegida só no navegador vira aviso à coordenação antes do port.
 
 **Não faz:** conta de regra (pede ao `centelha-engine`), mudança no texto do livro (o que está em `content/` sai como está), corte ou recodificação de imagem (o enquadramento das imagens enviadas, R32 abaixo, é só de exibição: o arquivo não muda).
 
@@ -376,7 +376,7 @@ Framework e versões: ADR 0003 (Leptos com ilhas; site estático gerado por nós
 - As referências moram em `tests/parity/` (JSON), geradas por `tools/parity/` rodando o próprio TypeScript da fonte, na máquina do autor. O CI não busca a fonte: confere o Rust contra as referências gravadas.
 - Referência não se edita para passar teste.
 - Referência de página da fase 3: o gerador executa o script da página real do site atual contra as bibliotecas reais do cliente (`postgrest-js`, `storage-js`), com o `fetch` trocado; nunca uma cópia do script. Campo que depende do relógio não entra na referência (duas rodadas dão o mesmo arquivo).
-- Quando o `rpg-system` andou depois do `content/ORIGEM.txt` e o `gen-references` pede `--force`, a saída é rodar o gerador numa cópia da fonte no commit do `ORIGEM` (clone com checkout destacado), nunca o `--force`; o passo "Conteúdo e referências do mesmo commit" (`tools/ci/origem.mjs`) confere que toda referência tem a origem do `ORIGEM`.
+- Quando o site atual andou depois do `content/ORIGEM.txt` e o `gen-references` pede `--force`, a saída é rodar o gerador numa cópia da fonte no commit do `ORIGEM` (clone com checkout destacado), nunca o `--force`; o passo "Conteúdo e referências do mesmo commit" (`tools/ci/origem.mjs`) confere que toda referência tem a origem do `ORIGEM`.
 
 ## O CI
 
