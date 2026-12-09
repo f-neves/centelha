@@ -566,9 +566,10 @@ async function newTab(contextId, ctx) {
  * exceções em `ctx.messages`, e espera as ilhas hidratarem. Devolve a aba e
  * o tempo da hidratação.
  */
-async function openWithIslands(contextId, ctx, url) {
+async function openWithIslands(contextId, ctx, url, tab = null) {
   const { messages } = ctx;
-  const page = await newTab(contextId, ctx);
+  // `tab`: uma aba já aberta (a de fundo da tarefa 065); sem ela, uma nova
+  const page = tab ?? (await newTab(contextId, ctx));
   const on = (method, fn) => ctx.offs.push(page.on(method, fn));
   on('Runtime.consoleAPICalled', (p) => {
     if (['error', 'warning', 'assert'].includes(p.type)) {
@@ -3308,6 +3309,36 @@ async function checkBestiaryPermalinks(contextId, ctx, url) {
   }
   await page.close();
   ctx.opened.splice(ctx.opened.indexOf(page), 1);
+
+  // A aba de fundo (tarefa 065): o permalink aberto com a aba escondida (o
+  // clique do meio) e mostrado depois. Escondida, a página não desenha nenhum
+  // quadro: o `content-visibility: auto` dos blocos do artigo fica na altura
+  // estimada, e a rolagem, que só sai no primeiro quadro à vista, era
+  // calculada com os blocos de cima no tamanho errado (o card parava 160 px
+  // abaixo do topo). Duas abas na mesma janela: a segunda fica na frente e a
+  // primeira, escondida, até ser ativada.
+  {
+    const hidden = await browser.newPage({ browserContextId: contextId });
+    ctx.opened.push(hidden);
+    const cover = await browser.newPage({ browserContextId: contextId });
+    ctx.opened.push(cover);
+    ({ page } = await openWithIslands(contextId, ctx, `${url}#${last}`, hidden));
+    problems.push(...(await waitBestiaryMounted(page)).map((w) => `${w} (permalink #${last} na aba de fundo)`));
+    const before = await page.eval('document.visibilityState');
+    await browser.send('Target.activateTarget', { targetId: page.targetId });
+    const shown = await until(page, "document.visibilityState === 'visible'", 5000);
+    await cover.close();
+    ctx.opened.splice(ctx.opened.indexOf(cover), 1);
+    if (before !== 'hidden' || shown === null) {
+      problems.push(`bestiário, o permalink #${last} na aba de fundo: a aba não ficou escondida e depois à vista (${before}, ${shown}), e a conferência não vale`);
+    } else {
+      problems.push(...(await settle(`${last} na aba de fundo`, last)));
+      const r = await at(last);
+      if (!r || Math.abs(r.top) > 2 || r.y < 10000) problems.push(`bestiário, o permalink #${last} na aba de fundo: não chegou ao card (${JSON.stringify(r)})`);
+    }
+    await page.close();
+    ctx.opened.splice(ctx.opened.indexOf(page), 1);
+  }
   return problems;
 }
 
