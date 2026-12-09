@@ -667,6 +667,15 @@ impl Site {
         // As páginas da mesa (tarefa G-F5): o cabeçalho e as abas; o pacote da conta abre a mesa e liga os botões.
         for page in table_page::PAGES {
             let (base, accounts) = (self.base.clone(), !supabase_meta_from_env().is_empty());
+            let data: Vec<(&'static str, String)> = if page.tab == "grupo" {
+                self.sheet_data
+                    .iter()
+                    .filter(|(id, _)| table_page::GROUP_DATA.contains(id))
+                    .cloned()
+                    .collect()
+            } else {
+                Vec::new()
+            };
             pages.push(Page {
                 path: format!("{}/index.html", page.path),
                 html: self.document(
@@ -679,7 +688,7 @@ impl Site {
                     },
                     Some(page.description),
                     move || {
-                        view! { <table_page::TablePageView base=base.clone() accounts page/> }
+                        view! { <table_page::TablePageView base=base.clone() accounts page data=data.clone()/> }
                             .into_any()
                     },
                 ),

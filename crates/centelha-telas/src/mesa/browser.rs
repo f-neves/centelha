@@ -5,7 +5,8 @@
 use std::cell::RefCell;
 use std::rc::Rc;
 
-use centelha_supabase::{OpenedTable, TableApi};
+use centelha_engine::sheet::{Catalog, SheetTables};
+use centelha_supabase::{GroupApi, OpenedTable, TableApi};
 use js_sys::{Function, Promise};
 use wasm_bindgen::prelude::Closure;
 use wasm_bindgen::{JsCast, JsValue};
@@ -15,6 +16,7 @@ use web_sys::{
     HtmlTextAreaElement, UrlSearchParams, Window,
 };
 
+use super::group::{self, GroupPage, GroupView};
 use super::{Confirm, Page, ids};
 use crate::escape;
 
@@ -252,6 +254,61 @@ impl Page for DomPage {
     }
 }
 
+impl GroupPage for DomPage {
+    fn show_group(&self, view: &GroupView) {
+        let doc = &self.doc;
+        let html = |id: &str, h: &str| {
+            if let Some(e) = doc.get_element_by_id(id) {
+                e.set_inner_html(h);
+            }
+        };
+        html(group::ids::NOTICE, &view.notice);
+        html(group::ids::GRID, &view.grid);
+        for (section, id, h) in [
+            (
+                group::ids::PASSIVES_SECTION,
+                group::ids::PASSIVES,
+                &view.passives,
+            ),
+            (
+                group::ids::OVERVIEW_SECTION,
+                group::ids::OVERVIEW,
+                &view.overview,
+            ),
+        ] {
+            if let Some(h) = h {
+                html(id, h);
+            }
+            set_hidden(doc, section, h.is_none());
+        }
+    }
+
+    fn show_members(&self, html: &str) {
+        if let Some(e) = self.doc.get_element_by_id(group::ids::MEMBERS) {
+            e.set_inner_html(html);
+        }
+    }
+}
+
+/// As tabelas da ficha, dos `<script type="application/json">` da página (as mesmas da ficha).
+fn sheet_tables(doc: &Document) -> Option<SheetTables> {
+    let d = |id: &str| {
+        doc.get_element_by_id(id)
+            .and_then(|e| e.text_content())
+            .unwrap_or_default()
+    };
+    Some(SheetTables::new(
+        centelha_data::parse_sheet_rules(&d("ficha-regras")).ok()?,
+        centelha_data::parse_ancestries(&d("ficha-racas")).ok()?,
+        Catalog::from_json(
+            &d("ficha-armas"),
+            &d("ficha-armaduras"),
+            &d("ficha-escudos"),
+        )
+        .ok()?,
+    ))
+}
+
 fn click(doc: &Document, id: &str, f: impl FnMut(Event) + 'static) {
     if let Some(e) = doc.get_element_by_id(id) {
         on(&e, "click", f);
@@ -266,7 +323,12 @@ fn table_id(window: &Window) -> Option<String> {
 
 /// Monta o cabeçalho da mesa: abre a mesa do `?id=` para a aba `tab` (`escudo`, `grupo`...) com `api`, desenha e
 /// liga os botões. `base` é o caminho base do site (`/centelha/`). Sem a página da mesa não faz nada.
-pub async fn montar<A: TableApi + 'static>(doc: &Document, base: &str, tab: &str, api: A) {
+pub async fn montar<A: TableApi + GroupApi + 'static>(
+    doc: &Document,
+    base: &str,
+    tab: &str,
+    api: A,
+) {
     let Some(window) = web_sys::window() else {
         return;
     };
@@ -325,5 +387,15 @@ pub async fn montar<A: TableApi + 'static>(doc: &Document, base: &str, tab: &str
             let (p, a, b, h) = (Rc::clone(&p), Rc::clone(&a), Rc::clone(&b), Rc::clone(&h));
             spawn_local(async move { super::leave(&*p, &*a, &b, &h).await });
         });
+    }
+    // o corpo da aba: só o Grupo tem, por ora
+    if tab == "grupo" && doc.get_element_by_id(group::ids::GRID).is_some() {
+        let table_id = header.borrow().table.id.clone();
+        let href = group::new_character_href(&base, &table_id);
+        let p = Rc::clone(&page);
+        click(doc, group::ids::NEW_CHARACTER, move |_| p.go(&href));
+        let ctx = group::group_context(&header.borrow().table, &base);
+        let tables = sheet_tables(doc);
+        group::load_group(&*page, &*api, tables.as_ref(), &ctx).await;
     }
 }

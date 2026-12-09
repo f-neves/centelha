@@ -14,6 +14,7 @@
 
 #[cfg(target_arch = "wasm32")]
 mod browser;
+pub mod group;
 #[cfg(target_arch = "wasm32")]
 pub use browser::montar;
 

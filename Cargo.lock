@@ -246,6 +246,8 @@ dependencies = [
 name = "centelha-telas"
 version = "0.1.0"
 dependencies = [
+ "centelha-data",
+ "centelha-engine",
  "centelha-supabase",
  "js-sys",
  "serde_json",

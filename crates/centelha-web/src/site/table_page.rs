@@ -92,9 +92,60 @@ if (document.querySelector('meta[name=\"centelha-supabase-url\"]')) {{
     )
 }
 
+/// Os catálogos da ficha que o Grupo lê (o resumo de cada ficha no motor).
+pub const GROUP_DATA: [&str; 5] = [
+    "ficha-regras",
+    "ficha-racas",
+    "ficha-armas",
+    "ficha-armaduras",
+    "ficha-escudos",
+];
+
+/// O corpo do Grupo (`grupo.astro`, corte (a): a leitura). As caixas nascem vazias e a tela as escreve; os botões
+/// de vaga, o XP inicial e a gravação dos vereditos entram com os cortes (b) e (c).
+fn group_body() -> impl IntoView {
+    view! {
+        <section class="bloco">
+            <div class="bloco-cab">
+                <h2>"Personagens"</h2>
+                <div class="bloco-acoes">
+                    <button class="btn primary mini" id="novo-pers" type="button">"Novo personagem"</button>
+                </div>
+            </div>
+            <div id="aviso-fichas"></div>
+            <div id="pers-grade" class="pers-grade"><p class="vazio">"Carregando…"</p></div>
+        </section>
+
+        <section class="bloco" id="sec-passivos" hidden>
+            <div class="bloco-cab">
+                <h2>"Passivos do grupo " <small>"· para rolar atrás do escudo"</small></h2>
+            </div>
+            <div class="tab-wrap" id="passivos"></div>
+            <p class="muted nota-mini">"O número é o " <strong>"Valor Passivo"</strong> " do livro: (Atributo + Habilidade) × 2 + 2 × mín(Centelha, Habilidade), sem a Especialidade, que só soma quando o escopo dela se aplica. Embaixo, o pool para rolar de verdade."</p>
+        </section>
+
+        <section class="bloco" id="sec-visao" hidden>
+            <div class="bloco-cab"><h2>"Visão geral"</h2></div>
+            <div class="tab-wrap" id="visao"></div>
+        </section>
+
+        <section class="bloco">
+            <div class="bloco-cab"><h2>"Membros da mesa"</h2></div>
+            <ul id="membros" class="membros"></ul>
+        </section>
+    }
+}
+
 /// Uma página da mesa. `accounts`: o build tem o endereço e a chave pública do Supabase.
 #[component]
-pub fn TablePageView(base: String, accounts: bool, page: TablePage) -> impl IntoView {
+pub fn TablePageView(
+    base: String,
+    accounts: bool,
+    page: TablePage,
+    /// Os catálogos da ficha que a aba usa (o Grupo resume as fichas com o motor), um `<script type="application/json">` cada.
+    #[prop(optional)]
+    data: Vec<(&'static str, String)>,
+) -> impl IntoView {
     let script = mount_script(&base, page.tab);
     let tabs = PAGES
         .iter()
@@ -144,8 +195,9 @@ pub fn TablePageView(base: String, accounts: bool, page: TablePage) -> impl Into
         </div>
 
         <div id="mesa-corpo" hidden>
-            <p class="muted">{SOON_TEXT}</p>
+            {if page.tab == "grupo" { group_body().into_any() } else { view! { <p class="muted">{SOON_TEXT}</p> }.into_any() }}
         </div>
+        {data.into_iter().map(|(id, text)| view! { <script type="application/json" id=id inner_html=text></script> }).collect_view()}
         <script type="module" inner_html=script></script>
     }
 }
