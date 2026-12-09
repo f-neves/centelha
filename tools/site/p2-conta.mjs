@@ -122,13 +122,13 @@ export async function checkAccountPart(env, rel, ctx, viewer) {
     await watch(tab);
     if (header) await tab.send('Network.setExtraHTTPHeaders', { headers: { [NO_CONFIG_HEADER]: '1' } });
     const { page, hydrateMs } = await env.openWithIslands(env.contextId, ctx, url(path), tab);
-    if (ready) await waitStable(page, ready, 15000).catch(() => problem(`a página não ficou pronta (${ready})`));
+    if (ready) await waitStable(page, ready, 15000).catch((e) => problem(`a página não ficou pronta (${ready}): ${e.message}`));
     return { page, hydrateMs };
   };
   const READY = "document.getElementById('entrar')?.hasAttribute('data-pronto')";
   const text = (page, sel) => ev(page, `document.querySelector(${JSON.stringify(sel)})?.textContent ?? null`);
   const stored = (page) => ev(page, `localStorage.getItem(${JSON.stringify(key)})`);
-  const waitPath = (page, path) => waitStable(page, `location.pathname === ${JSON.stringify(path)}`, 15000).catch(() => problem(`não chegou a ${path}`));
+  const waitPath = (page, path) => waitStable(page, `location.pathname === ${JSON.stringify(path)}`, 15000).catch((e) => problem(`não chegou a ${path}: ${e.message}`));
   const submit = (page, email) => ev(page, `(() => { document.getElementById('entrar-email').value = ${JSON.stringify(email)}; document.getElementById('entrar-enviar').click(); })()`);
   const otpsOf = (email) => fakeAuth.requests.filter((r) => r.path === '/auth/v1/otp' && JSON.parse(r.body || '{}').email === email);
   let summary = '';
@@ -183,7 +183,7 @@ export async function checkAccountPart(env, rel, ctx, viewer) {
     if (!/Escreva o e-mail da sua conta/.test((await text(page, '#entrar-aviso')) ?? '')) problem(`aviso do e-mail inválido: ${await text(page, '#entrar-aviso')}`);
     const email = 'ana.sem.sessao@exemplo.invalid';
     await submit(page, `  ${email} `);
-    await waitStable(page, "document.getElementById('entrar-aviso').textContent.startsWith('Enviamos')", 10000).catch(() => problem('o link não saiu'));
+    await waitStable(page, "document.getElementById('entrar-aviso').textContent.startsWith('Enviamos')", 10000).catch((e) => problem(`o link não saiu: ${e.message}`));
     const sent = otpsOf(email);
     if (sent.length !== 1) problem(`o pedido do link saiu ${sent.length} vez(es), e devia ser 1`);
     const body = JSON.parse(sent[0]?.body || '{}');
@@ -239,8 +239,9 @@ export async function checkAccountPart(env, rel, ctx, viewer) {
       const tab = await env.newTab(env.contextId, ctx);
       await tab.send('Page.enable');
       await tab.goto(url(`${rel}${query}${hashFor(scenario)}`));
-      const arrived = await waitStable(tab, `location.pathname + location.search === ${JSON.stringify(expectPath)}`, 15000).then(() => true, () => false);
-      if (!arrived) problem(`${label}: foi para ${await tab.eval('location.href').catch(() => '?')}, e devia ir a ${expectPath}`);
+      let why = '';
+      const arrived = await waitStable(tab, `location.pathname + location.search === ${JSON.stringify(expectPath)}`, 15000).then(() => true, (e) => { why = String(e?.message ?? e); return false; });
+      if (!arrived) problem(`${label}: foi para ${await tab.eval('location.href').catch(() => '?')}, e devia ir a ${expectPath} (${why})`);
       if (fakeAuth.requestsFor(scenario.access).filter((r) => r.path === '/auth/v1/user').length !== 1) problem(`${label}: o servidor não confirmou o usuário uma vez`);
       const saved = (await ev(tab, `localStorage.getItem(${JSON.stringify(key)}) ?? ''`)) || '';
       if (arrived && !saved.includes(scenario.access)) problem(`${label}: a sessão não ficou na chave do supabase-js`);
