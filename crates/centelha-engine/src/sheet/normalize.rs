@@ -621,13 +621,8 @@ fn build_arsenal(s: &mut Map<String, Value>, new_uid: &mut dyn FnMut() -> String
                 let Some(slot) = cj.get_mut(hand) else {
                     continue;
                 };
-                // o `uid` que o conjunto traz (de fora: arquivo, link) só fica se tem o formato da própria ficha
-                if let Value::Object(m) = &mut *slot
-                    && m.get("uid").is_some_and(|u| !u.is_null())
-                {
-                    let uid = safe_uid(m.get("uid"), new_uid);
-                    m.insert("uid".into(), uid);
-                }
+                // a fonte confere aqui o `uid` da mão (`uidSeguro`, linha 417), mas o `normalize_slot` (o `normSlot`)
+                // já o largou: a mão chega sem `uid`, e o que ela leva daqui sai sempre do arsenal
                 if !truthy(Some(slot))
                     || is_str(slot.get("ref"), "nada")
                     || is_str(slot.get("ref"), "a:desarmado")

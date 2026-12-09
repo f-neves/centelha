@@ -681,13 +681,23 @@ export function buildSheetEditorCases({ editor, sheets, races, attributes, techn
   mk('defspec-texto', (s) => { s.defSpec = 'x'; });
   mk('defspec-ausente', (s) => { delete s.defSpec; });
   // o `uid` que vem de fora vira chave de elemento no HTML: só `[A-Za-z0-9_-]{1,40}` fica (uidSeguro)
-  const uidsRuins = ['a"b', '<img>', 'com espaço', 'x'.repeat(41), 'a'.repeat(40), 'ok_-9', '', 7, null, true, { u: 1 }, 'ação', "a'b", 'a&b', `a${String.fromCharCode(10)}b`];
-  mk('uid-nomeados', (s) => { s.anteNom = { aliado: uidsRuins.map((u, i) => ({ u, n: `N${i}`, v: 1 })), inimigo: [{ n: 'sem u', v: 1 }] }; });
+  const uidsRuins = ['a"b', '<img>', 'com espaço', 'x'.repeat(41), 'a'.repeat(40), 'ok_-9', '', 7, null, true, { u: 1 }, 'ação', "a'b", 'a&b', `a${String.fromCharCode(10)}b`, 'a b'];
+  // `aliados` e `contatos` são Antecedentes Nomeados de verdade (`aliado` e `inimigo` não são: a lista deles nem é lida)
+  mk('uid-nomeados', (s) => { s.anteNom = { aliados: uidsRuins.map((u, i) => ({ u, n: `N${i}`, v: 1 })), contatos: [{ n: 'sem u', v: 1 }, { u: null, n: 'nulo', v: 1 }], inimigo: [{ n: 'sem u', v: 1 }] }; });
   mk('uid-armaduras', (s) => { s.equip = { armaduras: uidsRuins.map((uid, i) => ({ uid, base: i % 2 ? ar1 : ar2 })) }; });
   mk('uid-arsenal', (s) => { s.arsenal = uidsRuins.map((uid, i) => ({ uid, ref: `a:${i % 2 ? w1 : w2}` })); s.conjuntos = [{ habil: { ref: `a:${w1}` }, inabil: { ref: 'nada' }, ativo: true }]; });
   mk('uid-conjuntos', (s) => {
     s.arsenal = [{ uid: 'p1', ref: `a:${w1}` }, { uid: 'p2', ref: `e:${sh1}` }];
     s.conjuntos = uidsRuins.slice(0, 8).map((u, i) => ({ habil: { ref: `a:${w1}`, uid: u }, inabil: { ref: `e:${sh1}`, uid: uidsRuins[i + 3] }, ativo: i === 0 }));
+  });
+  // a mão sem peça (nada ou desarmado) não passa pelo arsenal: o `uid` dela só se confere pelo `uidSeguro`, e o nulo fica
+  mk('uid-conjuntos-vazias', (s) => {
+    s.conjuntos = [
+      { habil: { ref: 'a:desarmado', uid: 'a b' }, inabil: { ref: 'nada', uid: '<img>' }, ativo: true },
+      { habil: { ref: 'a:desarmado', uid: null }, inabil: { ref: 'nada', uid: null }, ativo: false },
+      { habil: { ref: 'a:desarmado', uid: 'ok_-9' }, inabil: { ref: 'nada', uid: 7 }, ativo: false },
+      { habil: { ref: 'a:desarmado', uid: 'x'.repeat(41) }, inabil: { ref: 'nada' }, ativo: false },
+    ];
   });
   mk('equip-legado', (s) => { delete s.conjuntos; delete s.arsenal; s.equip = { arma: w1, escudo: sh1, armadura: ar1 }; });
   mk('equip-legado-vazio', (s) => { delete s.conjuntos; s.equip = { arma: 'desarmado', escudo: 'nenhum', armadura: 'nenhuma' }; });
@@ -962,6 +972,16 @@ export function buildSheetEditorCases({ editor, sheets, races, attributes, techn
   };
   mkEq('equip-vazio', (s) => { s.arsenal = []; s.conjuntos = [{ habil: { ref: 'a:desarmado' }, inabil: { ref: 'nada' }, ativo: true }]; s.equip = { armaduras: [] }; });
   mkEq('equip-misto', null);
+  // a arma da mão sem nome (o item guardado sem `nome`, ou com o nome vazio): o painel escreve a peça da mão, como `nomeMao`
+  const armaSemNome = (() => { const { id, nome, ...env } = structuredClone(equip.ARMAS.find((w) => w.id === w1h)); return { ...env, origem: id }; })();
+  mkEq('equip-mao-sem-nome', (s) => {
+    s.arsenal = [];
+    s.conjuntos = [{ habil: { ref: `a:${w1h}`, item: structuredClone(armaSemNome) }, inabil: { ref: 'nada' }, ativo: true }];
+  });
+  mkEq('equip-mao-nome-vazio', (s) => {
+    s.arsenal = [];
+    s.conjuntos = [{ habil: { ref: `a:${w1h}`, item: { ...structuredClone(armaSemNome), nome: '' } }, inabil: { ref: 'nada' }, ativo: true }];
+  });
   mkEq('equip-segundo-em-uso', (s) => { s.conjuntos[0].ativo = false; s.conjuntos[1].ativo = true; });
   // peças que ninguém usa: o `limparArsenal` tira as sem nada do jogador e deixa as com nome
   mkEq('equip-sobras', (s) => { s.arsenal.push({ uid: 'p12', ref: `a:${armaAcerto0}` }, { uid: 'p7', ref: `a:${w1h}` }, { uid: 'p8', ref: 'c', nome: '' }, { uid: 'p9', ref: 'ce', nome: 'Tem nome' }, { uid: 'p10', ref: `e:${escudoA}`, mod: { penalidade: 1 } }); });
@@ -1351,7 +1371,7 @@ export function buildSheetEditorCases({ editor, sheets, races, attributes, techn
     add('painelDeCombate', r.args, { combate: r.combate, pgr: r.pgr });
     add('resumoDoConjunto', r.args, r.conjunto);
   };
-  for (const id of ['equip-vazio', 'equip-misto', 'equip-segundo-em-uso', 'equip-ajustado', 'equip-sobras', 'equip-zero']) painelCase(id, null, null);
+  for (const id of ['equip-vazio', 'equip-misto', 'equip-segundo-em-uso', 'equip-ajustado', 'equip-sobras', 'equip-zero', 'equip-mao-sem-nome', 'equip-mao-nome-vazio']) painelCase(id, null, null);
   for (const w of equip.ARMAS) painelCase('equip-vazio', `a:${w.id}`, null);
   for (const s of equip.ESCUDOS.filter((x) => x.id !== 'nenhum')) {
     for (const w of equip.ARMAS.filter((_, i) => i % 4 === 0)) painelCase('equip-misto', `a:${w.id}`, `e:${s.id}`);
