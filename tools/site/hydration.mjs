@@ -43,6 +43,7 @@ import { READ_PAGE as BESTIARY_READ_PAGE, READ_REFS as BESTIARY_READ_REFS, READ_
 import { diffScript as bestiaryDiffScript, runScript as bestiaryRunScript } from './bestiary-filters.mjs';
 import { diffGallery as bestiaryDiffGallery, runGallery as bestiaryRunGallery, stepsOf as bestiaryGalleryStepsOf } from './bestiary-gallery.mjs';
 import { READ_VIEWER as BESTIARY_READ_VIEWER, SCROLL_TO as bestiaryScrollTo, clickAt as bestiaryClickAt, diffViewer as bestiaryDiffViewer, press as bestiaryPress, runViewer as bestiaryRunViewer, stepsOf as bestiaryStepsOf } from './bestiary-viewer.mjs';
+import { BAR_READ, BAR_SELECTOR, FAKE_ANON, HOST_RESOLVER_RULES, META_URL, checkMarked, fakeMetaTransform, guardNetwork, markedPages, selfTest as sessionSelfTest, sessionScript, startFakeAuth, storageKeyFor } from './p2-sessao.mjs';
 import { READ_MODAL as TRAIT_READ_MODAL, PREPARE as TRAIT_PREPARE, clickName as traitClickName, NAME_NOMEADO as TRAIT_NAME_NOMEADO } from './sheet-trait-modal.mjs';
 
 // Diagnóstico da tarefa 056: tirar quando o caso do clique perdido nas Técnicas fechar ou ficar 2 semanas sem repetir.
@@ -97,20 +98,25 @@ const P2_WATCH_READ = `(() => { const w = window.__p2watch; window.__p2watchOff?
 
 // O autoteste da divisão em partes (`splitQueue`, tarefa 069) roda no começo
 // de toda prova, sem navegador; com `--autoteste`, mostra cada caso e sai.
+// O da sessão falsa (`p2-sessao.mjs`, tarefa 070) roda junto, com o servidor de
+// contas falso de verdade, em 127.0.0.1.
 {
-  const lines = splitSelfTest();
-  const bad = lines.filter((l) => l.startsWith('FALHA'));
+  const suites = [['divisão', splitSelfTest()], ['sessão falsa', await sessionSelfTest()]];
+  const bad = suites.flatMap(([, lines]) => lines.filter((l) => l.startsWith('FALHA')));
   if (process.argv[2] === '--autoteste') {
-    for (const l of lines) console.log(l);
-    console.log(bad.length ? `${bad.length} casos da divisão falharam` : `os ${lines.length} casos da divisão passaram`);
+    for (const [name, lines] of suites) {
+      for (const l of lines) console.log(l);
+      const n = lines.filter((l) => l.startsWith('FALHA')).length;
+      console.log(n ? `${n} casos da ${name} falharam` : `os ${lines.length} casos da ${name} passaram`);
+    }
     process.exit(bad.length ? 1 : 0);
   }
   if (bad.length) {
-    for (const l of bad) console.error(`autoteste da divisão: ${l}`);
+    for (const l of bad) console.error(`autoteste: ${l}`);
     process.exit(2);
   }
   // Uma linha no sucesso, para o log mostrar que o autoteste rodou.
-  console.log(`autoteste da divisão: os ${lines.length} casos certos`);
+  for (const [name, lines] of suites) console.log(`autoteste da ${name}: os ${lines.length} casos certos`);
 }
 
 const dist = resolve(process.argv[2] ?? 'dist');
@@ -267,6 +273,16 @@ if (splitErrors.length) {
   for (const m of splitErrors) console.error(`FALHA na divisão da prova: ${m}`);
   process.exit(2);
 }
+// A regra da marca de login (tarefa 070): cada página com
+// `<meta name="centelha-exige-login">` tem as entradas `[sem sessão]` e
+// `[com sessão]`, e nenhuma dessas fica numa página sem a marca.
+{
+  const loginErrors = checkMarked(markedPages(dist, listPages(dist)), entries, pageItems !== null);
+  if (loginErrors.length) {
+    for (const m of loginErrors) console.error(`FALHA nas páginas de login: ${m}`);
+    process.exit(2);
+  }
+}
 const THEMES = ['classico', 'escuro', 'legivel'];
 // O tema de partida de cada página: pelo lugar dela na lista completa da
 // prova (todas as páginas de `dist`, a ficha contada por parte), rodando os
@@ -280,6 +296,17 @@ function startTheme(rel, part) {
 }
 // O texto inteiro do conteúdo, visível ou não.
 const CONTENT = "document.querySelector('main').textContent";
+// O texto visível da página, com o rótulo da barra da conta (`BAR_SELECTOR`,
+// tarefa 070) trocado por uma marca fixa: com sessão ele muda depois da
+// hidratação ("Entrar" vira "Sair · nome"), de propósito. A barra se confere
+// à parte (`BAR_READ`). A troca dura só a leitura.
+const BODY_TEXT = `(() => {
+  const l = document.querySelector('${BAR_SELECTOR} .auth-label');
+  if (!l) return document.body.innerText;
+  const kids = [...l.childNodes];
+  l.replaceChildren('[conta]');
+  try { return document.body.innerText; } finally { l.replaceChildren(...kids); }
+})()`;
 // A regra de ordenação do site atual (src/pages/regras/[slug].astro), como
 // oráculo: a ordem esperada sai desta cópia, e não do código em Rust.
 const ORACLE = `(table, col, dir) => {
@@ -392,13 +419,61 @@ const SLOW_MS = Number.parseInt(process.env.HYDRATION_SLOW_MS ?? '80000', 10);
 const PERMALINK_SLOW_MS = Number.parseInt(process.env.HYDRATION_PERMALINK_SLOW_MS ?? '3000', 10);
 const IN_CI = process.env.GITHUB_ACTIONS === 'true';
 
-const server = await serve(dist, base);
+// O servidor de contas falso (tarefa 070): toda página sai com os `<meta>` da
+// configuração apontando para ele (como a prévia terá, sem tocar no Supabase
+// de verdade), e cada aba tem a guarda de rede (`newTab`). A chave da sessão
+// no navegador é a do endereço dele (`sb-127-auth-token`). Quem faz uma
+// entrada com sessão registra o token (`fakeAuth.register`) e põe em
+// `ctx.session` `{ scenario, kind }` antes de abrir a aba.
+const fakeAuth = await startFakeAuth();
+const SESSION_KEY = storageKeyFor(fakeAuth.url);
+const server = await serve(dist, base, { transformHtml: fakeMetaTransform(fakeAuth.url, FAKE_ANON) });
 // Abas em segundo plano não podem ter o relógio nem o desenho freados.
 const browser = await launch(undefined, [
   '--disable-background-timer-throttling',
   '--disable-backgrounding-occluded-windows',
   '--disable-renderer-backgrounding',
+  // Nenhum nome de fora resolve (tarefa 070): um pedido para fora falha antes
+  // de sair da máquina; a guarda de cada aba (`newTab`) acusa.
+  HOST_RESOLVER_RULES,
 ]);
+
+// A ligação da sessão falsa, conferida antes de qualquer página (tarefa 070):
+// uma aba aberta pelo `newTab` acusa um pedido para fora (a guarda está
+// ligada) e recebe o `<meta>` do endereço apontando para o servidor falso (a
+// troca do HTML está ligada). Se faltar uma das duas, a prova não vale.
+{
+  const { browserContextId } = await browser.send('Target.createBrowserContext');
+  const probe = { opened: [], problems: [], messages: [], offs: [], times: [] };
+  const wiring = [];
+  try {
+    const p = await newTab(browserContextId, probe);
+    await p.send('Page.enable');
+    await p.goto(`${server.origin}${base}`);
+    const meta = await p.eval(`document.querySelector('meta[name="${META_URL}"]')?.content ?? null`);
+    if (meta !== fakeAuth.url) wiring.push(`o <meta name="${META_URL}"> da página é ${JSON.stringify(meta)}, e não o servidor falso ${fakeAuth.url} (a troca do HTML no serve não está ligada)`);
+    await p.eval("fetch('https://p2-guarda.invalid/').catch(() => 0), true");
+    const end = Date.now() + 3000;
+    while (Date.now() < end && !probe.problems.some((m) => m.includes('p2-guarda.invalid'))) await new Promise((ok) => setTimeout(ok, 25));
+    if (!probe.problems.some((m) => m.includes('p2-guarda.invalid'))) wiring.push('um fetch para https://p2-guarda.invalid/ não foi acusado (a guarda de rede do newTab não está ligada)');
+    // A regra do resolvedor está ativa: "localhost" só chega ao servidor falso
+    // sem ela (funciona sem internet).
+    const via = await p.eval(`fetch('http://localhost:${new URL(fakeAuth.url).port}/', { mode: 'no-cors' }).then(() => 'chegou', () => 'bloqueado')`);
+    if (via !== 'bloqueado') wiring.push('"localhost" resolveu: a regra --host-resolver-rules não está nos argumentos do navegador');
+  } catch (e) {
+    wiring.push(`a conferência não rodou: ${e.message}`);
+  } finally {
+    await browser.send('Target.disposeBrowserContext', { browserContextId }).catch(() => {});
+  }
+  if (wiring.length) {
+    for (const m of wiring) console.error(`FALHA na ligação da sessão falsa: ${m}`);
+    await browser.close();
+    await server.close();
+    await fakeAuth.close();
+    process.exit(2);
+  }
+  console.log('ligação da sessão falsa: a guarda acusa o pedido para fora, o <meta> aponta para o servidor falso e localhost não resolve');
+}
 let failures = 0;
 // Quantas páginas tiveram termo do glossário marcado (a prova falha se
 // nenhuma tiver: a conferência do cartão não pode passar calada).
@@ -472,8 +547,16 @@ if (pages.some((e) => e.rel.startsWith('regras/')) && pagesWithTerms === 0) {
   console.log('FALHA nenhuma página com termo do glossário marcado (o cartão não foi conferido)');
 }
 
+// Um pedido que o servidor de contas falso não conhece (ou sem a chave de
+// mentira) reprova a prova, mesmo que nenhuma página tenha acusado.
+if (fakeAuth.unexpected.length) {
+  failures++;
+  console.log(`FALHA servidor de contas falso\n  ${[...new Set(fakeAuth.unexpected)].join('\n  ')}`);
+}
+
 await browser.close();
 await server.close();
+await fakeAuth.close();
 console.log(`(${((Date.now() - runStarted) / 1000).toFixed(1)} s com ${tabs} abas; criar e descartar os ${pages.length} contextos somou ${(contextMs / 1000).toFixed(2)} s, ${(contextMs / Math.max(1, pages.length)).toFixed(0)} ms por página)`);
 console.log(failures ? `${failures} de ${pages.length} páginas falharam` : `todas as ${pages.length} páginas passaram`);
 process.exit(failures ? 1 : 0);
@@ -560,6 +643,11 @@ async function newTab(contextId, ctx) {
   // contexto (novo a cada página) ainda não tiver tema: a troca do passo 4
   // continua valendo nas abas e recargas seguintes.
   if (ctx.theme) await p.send('Page.addScriptToEvaluateOnNewDocument', { source: `try { if (localStorage.getItem('tema') === null) localStorage.setItem('tema', '${ctx.theme}'); } catch {}` });
+  // Nenhum pedido sai da máquina (tarefa 070): um host que não seja
+  // 127.0.0.1 vira problema da página.
+  await guardNetwork(p, (m) => { if (!ctx.problems.includes(m)) ctx.problems.push(m); });
+  // A sessão falsa da entrada, se houver, gravada uma vez por contexto.
+  if (ctx.session) await p.send('Page.addScriptToEvaluateOnNewDocument', { source: sessionScript({ key: SESSION_KEY, ...ctx.session }) });
   return p;
 }
 
@@ -676,7 +764,10 @@ async function checkPage(contextId, rel, ctx, sheetPart) {
   // O bestiário monta as fichas adiadas (fatia 5): sem JavaScript, o texto a
   // comparar é o de todas elas, tiradas do `<template>` aqui.
   if (rel === 'bestiario/') await plain.eval(EXPAND_DEFERRED);
-  const before = await plain.eval('document.body.innerText');
+  const before = await plain.eval(BODY_TEXT);
+  // A barra da conta sem JavaScript: sempre "Entrar" (tarefa 070).
+  const barPlain = await plain.eval(BAR_READ);
+  if (barPlain && (barPlain.label !== 'Entrar' || barPlain.sessao)) problems.push(`a barra da conta sem JavaScript: ${JSON.stringify(barPlain)}, e não "Entrar" sem data-sessao`);
   const contentBefore = await plain.eval(CONTENT);
   await plain.close();
   opened.splice(opened.indexOf(plain), 1);
@@ -697,7 +788,13 @@ async function checkPage(contextId, rel, ctx, sheetPart) {
   problems.push(...(await checkTabsMounted(page)));
   await page.eval(UNDO_ISLAND_VIEW);
   await page.eval(ALL_VISIBLE);
-  const after = await page.eval('document.body.innerText');
+  const after = await page.eval(BODY_TEXT);
+  // Sem sessão gravada, a barra continua "Entrar" e sem data-sessao; com sessão,
+  // quem fez a entrada confere (ctx.session).
+  if (!ctx.session) {
+    const bar = await page.eval(BAR_READ);
+    if (bar && (bar.label !== 'Entrar' || bar.sessao)) problems.push(`a barra da conta sem sessão: ${JSON.stringify(bar)}, e não "Entrar" sem data-sessao`);
+  }
   const contentAfter = await page.eval(CONTENT);
 
   // 3. Mesmo texto.
@@ -731,7 +828,7 @@ async function checkPage(contextId, rel, ctx, sheetPart) {
     if (state.theme !== target || state.stored !== target || state.pressed !== target) {
       problems.push(`o clique no tema ${target} não trocou: ${JSON.stringify(state)}`);
     }
-    const afterClick = await page.eval('document.body.innerText');
+    const afterClick = await page.eval(BODY_TEXT);
     if (afterClick !== before) problems.push(`o texto mudou ao trocar o tema:\n${firstDiff(before, afterClick)}`);
     const contentAfterClick = await page.eval(CONTENT);
     if (contentAfterClick !== contentBefore) {
