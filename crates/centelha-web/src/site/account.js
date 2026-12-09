@@ -1,15 +1,20 @@
 // A conta na casca do site (tarefa 081, ADR 0009): o link "Entrar" do menu vira "Sair · nome" quando há
-// sessão, e uma página que exige login (`data-exigir-login`) manda para `entrar/` quem não tem.
+// sessão, e uma página que exige login (`<meta name="centelha-exige-login">`) manda para `entrar/` quem não tem.
 //
 // Código mínimo e sem o cliente do Supabase: só lê o que a sessão deixou no `localStorage`, na chave e no
 // formato do `supabase-js` do site atual (R26), e não renova, não pergunta ao servidor e não confere a
 // assinatura (quem decide o que a pessoa pode é o servidor, R22). O cliente vive no pacote da conta
 // (`centelha_conta`), que só é baixado no clique em "Sair" ou na página `entrar/`. Escrito em JavaScript, e
 // não numa ilha do pacote comum, porque no pacote comum custava uns 3.400 B a mais com gzip em todas as páginas
-// (medido na tarefa 081). Só entra na página quando o site tem o Supabase configurado.
+// (medido na tarefa 081). É um arquivo à parte (`assets/account.js`, com `defer`), baixado uma vez e guardado
+// pelo navegador; sem o Supabase configurado na página (os `<meta>`), não faz nada.
 //
 // O nome vem da sessão guardada (`user_metadata.nome`, o que o cadastro gravou; sem ele, a parte do e-mail
-// antes do `@`), e não de uma leitura da tabela `profiles` a cada página como no site atual.
+// antes do `@`). O site atual lê a tabela `profiles` a cada página (`perfilNome` do `lib/auth.ts`, com o mesmo
+// e-mail antes do `@` como reserva); o `nome` do perfil nasce por gatilho do `user_metadata.nome` do cadastro.
+//
+// Marcas para a prova de hidratação: o link leva `data-conta="barra"` (o gerador) e, com sessão, ganha
+// `data-sessao` (este script); a página que exige login leva `<meta name="centelha-exige-login">`.
 (function () {
   var meta = function (name) {
     var e = document.querySelector('meta[name="' + name + '"]');
@@ -52,6 +57,7 @@
     var name = nameOf(s);
     if (label) label.textContent = name ? 'Sair · ' + name : 'Sair';
     link.setAttribute('href', '#');
+    link.setAttribute('data-sessao', '');
     link.addEventListener('click', function (e) {
       e.preventDefault();
       var before = label ? label.textContent : '';
@@ -74,7 +80,7 @@
     });
     return;
   }
-  if (document.querySelector('[data-exigir-login]')) {
+  if (meta('centelha-exige-login') !== null) {
     // `entrar/?proximo=<a página>`, o caminho com a consulta, como o `exigirLogin` do site atual
     location.replace(base + 'entrar/?proximo=' + encodeURIComponent(location.pathname + location.search));
   }

@@ -31,26 +31,22 @@ pub mod ids {
     pub const SIGN_OUT: &str = "entrar-sair";
 }
 
-/// O módulo que carrega o pacote da conta e liga a página. O endereço é do mesmo domínio.
+/// O módulo da página. Sem o Supabase configurado (os `<meta>` do `<head>`), só impede o envio do
+/// formulário e não carrega nada: o texto da página não muda. Com ele, carrega o pacote da conta (do mesmo
+/// domínio) e o liga. A prova de hidratação põe a configuração ao servir a página.
 #[must_use]
 pub fn mount_script(base: &str) -> String {
     let url = format!("{base}pkg/{CONTA_PKG_NAME}.js");
     format!(
-        "import init, {{ conta_montar_entrada }} from \"{url}\";\nawait init();\nawait conta_montar_entrada();"
+        "if (document.querySelector('meta[name=\"centelha-supabase-url\"]')) {{\n  const {{ default: init, conta_montar_entrada }} = await import(\"{url}\");\n  await init();\n  await conta_montar_entrada();\n}} else {{\n  document.getElementById(\"{form}\").addEventListener(\"submit\", (e) => e.preventDefault());\n}}",
+        form = ids::FORM
     )
 }
 
-/// O aviso de uma página montada sem o endereço do projeto (as variáveis de build): o site sai assim,
-/// com o formulário parado, e o pacote da conta nem é carregado.
-pub const OFF_NOTICE: &str = "A entrada não está disponível neste site.";
-
-/// A página. `configured`: o site tem o Supabase configurado; sem ele o formulário fica parado, com o
-/// aviso, e nada é carregado (o texto não muda depois do WebAssembly, como a prova de hidratação exige).
 #[component]
-pub fn EntrarPage(base: String, configured: bool) -> impl IntoView {
+pub fn EntrarPage(base: String) -> impl IntoView {
     let to_tables = nav::url(&base, "mesas");
-    let script = configured.then(|| mount_script(&base));
-    let off = !configured;
+    let script = mount_script(&base);
     view! {
         <div class="entrar" id=ids::ROOT data-base=base>
             <h1>{TITLE}</h1>
@@ -77,16 +73,15 @@ pub fn EntrarPage(base: String, configured: bool) -> impl IntoView {
                         inputmode="email"
                         spellcheck="false"
                         required
-                        disabled=off
                     />
                 </p>
-                <p><button type="submit" class="btn" id=ids::SEND disabled=off>"Enviar o link"</button></p>
+                <p><button type="submit" class="btn" id=ids::SEND>"Enviar o link"</button></p>
             </form>
-            <p class="entrar-aviso" id=ids::NOTICE role="status">{off.then_some(OFF_NOTICE)}</p>
+            <p class="entrar-aviso" id=ids::NOTICE role="status"></p>
             <p class="muted">
                 "A entrada por link vale só para contas que já existem; ela não cria conta."
             </p>
         </div>
-        {script.map(|s| view! { <script type="module" inner_html=s></script> })}
+        <script type="module" inner_html=script></script>
     }
 }

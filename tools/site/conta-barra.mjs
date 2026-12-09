@@ -9,7 +9,7 @@
 //   - o que é e o que não é uma sessão (os três campos do `parse_stored` do cliente, objeto de verdade);
 //   - o nome: `user_metadata.nome`, senão a parte do e-mail antes do `@`;
 //   - sem o Supabase configurado, ou sem o link, o script não toca em nada;
-//   - a guarda de rota: página com `data-exigir-login` e sem sessão vai para `entrar/?proximo=<a página>`;
+//   - a guarda de rota: página com `<meta name="centelha-exige-login">` e sem sessão vai para `entrar/?proximo=<a página>`;
 //   - o clique em "Sair" sem o pacote da conta apaga a sessão daqui e volta ao início; com o pacote que não
 //     carrega, o link volta ao texto de antes e leva o motivo no `title`.
 // O carregamento do pacote da conta de verdade e o "Sair" completo ficam para `tools/site/entrar.mjs`
@@ -41,11 +41,11 @@ function run({ supabaseUrl = 'https://abcd.exemplo.invalid', conta = '/centelha/
   const metas = {};
   if (supabaseUrl) metas['centelha-supabase-url'] = supabaseUrl;
   if (conta) metas['centelha-conta-pkg'] = conta;
+  if (requires) metas['centelha-exige-login'] = '1';
   const document = {
     querySelector: (sel) => {
       const m = /^meta\[name="(.+)"\]$/.exec(sel);
       if (m) return m[1] in metas ? { getAttribute: () => metas[m[1]] } : null;
-      if (sel === '[data-exigir-login]') return requires ? {} : null;
       return null;
     },
     getElementById: (id) => (id === 'auth-link' && link ? linkNode : null),
@@ -82,6 +82,7 @@ for (const { url, key } of keys) {
 // sem sessão: nada muda
 let r = run({});
 check(r.label === 'Entrar' && r.href === '/centelha/entrar/', 'sem sessão o link fica como está');
+check(!('data-sessao' in r.attrs), 'sem sessão o link não leva a marca data-sessao');
 check(Object.keys(r.listeners).length === 0, 'sem sessão nenhum clique é ligado');
 check(r.calls.replace.length === 0, 'sem sessão e sem exigência não vai a lugar nenhum');
 
@@ -101,6 +102,7 @@ for (const [name, [text, want]] of Object.entries(texts)) {
   const r2 = run({ stored: { [KEY]: text } });
   check(r2.label === want, `${name}: esperava ${JSON.stringify(want)}, saiu ${JSON.stringify(r2.label)}`);
   check(r2.href === '#', `${name}: com sessão o link não leva a lugar nenhum (href #)`);
+  check('data-sessao' in r2.attrs, `${name}: com sessão o link leva a marca data-sessao`);
 }
 const notSessions = {
   'vazio': '',

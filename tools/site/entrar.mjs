@@ -15,7 +15,7 @@
 //     de fora é recusado e o de dentro fica guardado; o retorno do link entra e vai ao destino (de dentro, ou ao
 //     início quando o destino é de fora); o link vencido diz que venceu; quem já entrou vê o aviso e o Sair; a
 //     sessão vencida que o servidor recusa cai no formulário;
-//   guarda de rota: página com `data-exigir-login` sem sessão vai para `entrar/?proximo=<a página>`; com sessão fica.
+//   guarda de rota: página com `<meta name="centelha-exige-login">` sem sessão vai para `entrar/?proximo=<a página>`; com sessão fica.
 
 import { copyFileSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
@@ -71,7 +71,7 @@ const session = (over = {}) => JSON.stringify({
 const guardDir = join(dist, 'teste-exigir-login');
 mkdirSync(guardDir, { recursive: true });
 copyFileSync(join(dist, 'index.html'), join(guardDir, 'ref.html'));
-writeFileSync(join(guardDir, 'index.html'), readFileSync(join(dist, 'index.html'), 'utf8').replace(/<body>/, '<body><div data-exigir-login></div>'));
+writeFileSync(join(guardDir, 'index.html'), readFileSync(join(dist, 'index.html'), 'utf8').replace('</head>', '<meta name="centelha-exige-login" content="1"></head>'));
 
 let server;
 let browser;

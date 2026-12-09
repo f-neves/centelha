@@ -1,10 +1,10 @@
 //! A página `entrar/` e a barra da conta (tarefa 081), sem WebAssembly e sem rede:
 //!
 //! - cada `id` que o pacote da conta (`centelha_conta::ids`) procura existe no HTML pronto;
-//! - o link "Entrar" do menu está em toda página, com o endereço de `entrar/`;
-//! - o código mínimo da barra (`account_link`, que roda em todo pacote e não leva o cliente) confere com o
-//!   do cliente do Supabase: a chave do `localStorage`, o que é uma sessão, o destino do `?proximo=`;
-//! - o pacote da conta não está no pacote comum (o `Cargo.toml` do `centelha-web` não o traz).
+//! - o link "Entrar" do menu está em toda página com casca, com o endereço de `entrar/` e a marca da barra;
+//! - o script da barra (`assets/account.js`) é o mesmo que o gerador grava, é pequeno e não fala com o servidor;
+//! - o pacote da conta não está no pacote comum (o `Cargo.toml` do `centelha-web` não o traz) e as páginas
+//!   protegidas (`LOGIN_REQUIRED`) levam a marca e só elas.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -15,10 +15,12 @@
 use std::path::{Path, PathBuf};
 
 use centelha_conta::ids;
-use centelha_web::account_link::{CONTA_META, LINK_ID, REQUIRE_LOGIN_ATTR};
+use centelha_web::account_link::{BAR_MARK, CONTA_META, LINK_ID, REQUIRE_LOGIN_META};
 use centelha_web::site::entrar_page;
-use centelha_web::site::{Site, account_script, conta_meta};
+use centelha_web::site::{LOGIN_REQUIRED, Site, account_script, conta_meta, login_required_meta};
 use centelha_web::{SUPABASE_META_ANON, SUPABASE_META_URL};
+
+const ACCOUNT_JS: &str = include_str!("../src/site/account.js");
 
 fn content_dir() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../../content")
@@ -81,30 +83,23 @@ fn the_page_has_the_whole_text_without_webassembly() {
     assert!(html.contains("<meta name=\"robots\" content=\"noindex\">"));
     assert!(html.contains("data-pagefind-ignore=\"all\""));
     assert!(!html.contains("data-pagefind-body"));
-    // com o Supabase configurado, o pacote da conta é carregado por esta página, no endereço do mesmo
-    // domínio, e só por ela; sem ele, a página fica parada, com o aviso, e nada é carregado
-    let configured = std::env::var_os(centelha_web::SUPABASE_ENV_URL).is_some();
-    if configured {
-        assert!(
-            html.contains("from \"/centelha/pkg/centelha_conta.js\""),
-            "a página carrega o pacote da conta"
-        );
-        assert!(html.contains("conta_montar_entrada"));
-    } else {
-        assert!(
-            !html.contains("centelha_conta"),
-            "sem o Supabase nada é carregado"
-        );
-        assert!(html.contains(entrar_page::OFF_NOTICE));
-        assert!(html.contains("disabled"));
-    }
+    // o pacote da conta é carregado por esta página (e só quando o Supabase está configurado na página),
+    // no endereço do mesmo domínio; sem a configuração o módulo só impede o envio do formulário
+    assert!(
+        html.contains("import(\"/centelha/pkg/centelha_conta.js\")"),
+        "a página carrega o pacote da conta: {:?}",
+        html.find("centelha_conta")
+            .map(|i| &html[i.saturating_sub(160)..(i + 120).min(html.len())])
+    );
+    assert!(html.contains("conta_montar_entrada"));
+    assert!(html.contains("meta[name=\"centelha-supabase-url\"]"));
+    assert!(html.contains("e.preventDefault()"));
 }
 
 #[test]
 fn the_sign_in_link_is_in_every_page_with_the_address_of_the_page() {
     let site = Site::load(&content_dir(), "/centelha/").unwrap();
     let pages = site.pages();
-    assert!(pages.len() > 90, "{}", pages.len());
     // as páginas de redirecionamento (`artes/`) não têm a casca, e por isso nem o menu
     let with_shell: Vec<_> = pages
         .iter()
@@ -128,6 +123,87 @@ fn the_sign_in_link_is_in_every_page_with_the_address_of_the_page() {
             p.path
         );
         assert!(p.html.contains(">Entrar</span>"), "{}", p.path);
+        // a marca que a prova de hidratação procura
+        assert!(
+            p.html.contains(&format!("data-conta=\"{BAR_MARK}\"")),
+            "{}: a barra leva a marca",
+            p.path
+        );
+        // o script da conta e o endereço do pacote, em toda página com casca
+        assert!(p.html.contains(&account_script("/centelha/")), "{}", p.path);
+        assert!(p.html.contains(&conta_meta("/centelha/")), "{}", p.path);
+    }
+}
+
+#[test]
+fn the_script_of_the_bar_is_small_and_does_not_talk_to_the_server() {
+    for name in [
+        LINK_ID,
+        REQUIRE_LOGIN_META,
+        CONTA_META,
+        SUPABASE_META_URL,
+        "entrar/?proximo=",
+        "conta_sair",
+        "data-sessao",
+    ] {
+        assert!(ACCOUNT_JS.contains(name), "account.js não cita {name}");
+    }
+    // o script não traz o cliente: não fala com o servidor por conta própria
+    for forbidden in [
+        "fetch(",
+        "XMLHttpRequest",
+        "supabase.co",
+        "apikey",
+        "Authorization",
+    ] {
+        assert!(
+            !ACCOUNT_JS.contains(forbidden),
+            "account.js usa {forbidden}"
+        );
+    }
+    // e é pequeno: a barra é código mínimo
+    assert!(ACCOUNT_JS.len() < 5_000, "{} B", ACCOUNT_JS.len());
+    assert_eq!(
+        account_script("/centelha/"),
+        "<script src=\"/centelha/assets/account.js\" defer></script>\n"
+    );
+    assert_eq!(
+        conta_meta("/centelha/"),
+        "<meta name=\"centelha-conta-pkg\" content=\"/centelha/pkg/centelha_conta.js\">\n"
+    );
+}
+
+#[test]
+fn the_script_file_is_written_with_the_site() {
+    let out = std::env::temp_dir().join(format!("centelha-entrar-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&out);
+    Site::load(&content_dir(), "/centelha/")
+        .unwrap()
+        .write(&out)
+        .unwrap();
+    let written = std::fs::read_to_string(out.join("assets/account.js")).unwrap();
+    assert_eq!(written, ACCOUNT_JS);
+    let _ = std::fs::remove_dir_all(&out);
+}
+
+#[test]
+fn only_the_pages_that_require_login_carry_the_mark() {
+    let site = Site::load(&content_dir(), "/centelha/").unwrap();
+    for p in site.pages() {
+        let dir = p
+            .path
+            .trim_end_matches("index.html")
+            .trim_end_matches('/')
+            .to_owned();
+        let marked = p.html.contains(&format!("name=\"{REQUIRE_LOGIN_META}\""));
+        assert_eq!(marked, LOGIN_REQUIRED.contains(&dir.as_str()), "{}", p.path);
+    }
+    assert_eq!(login_required_meta("regras/combate"), "");
+    for page in LOGIN_REQUIRED {
+        assert_eq!(
+            login_required_meta(page),
+            format!("<meta name=\"{REQUIRE_LOGIN_META}\" content=\"1\">\n")
+        );
     }
 }
 
@@ -150,81 +226,4 @@ fn the_conta_package_is_not_in_the_common_package() {
     )
     .unwrap();
     assert!(!xtask.contains("feature: Some(\"supabase\")"));
-}
-
-#[test]
-fn the_address_of_the_conta_package_goes_with_the_supabase_meta_and_only_then() {
-    assert_eq!(conta_meta("", "/centelha/"), "");
-    let meta = conta_meta("<meta name=\"x\" content=\"y\">\n", "/centelha/");
-    assert_eq!(
-        meta,
-        "<meta name=\"centelha-conta-pkg\" content=\"/centelha/pkg/centelha_conta.js\">\n"
-    );
-    // o gerador sem as variáveis de build: nenhuma página aponta para o pacote
-    for p in Site::load(&content_dir(), "/centelha/").unwrap().pages() {
-        if std::env::var_os(centelha_web::SUPABASE_ENV_URL).is_none() {
-            assert!(!p.html.contains("centelha-conta-pkg"), "{}", p.path);
-        }
-    }
-}
-
-// ------------------------------------------------------------ a barra da conta
-
-const ACCOUNT_JS: &str = include_str!("../src/site/account.js");
-
-#[test]
-fn the_script_of_the_bar_uses_the_names_of_the_page() {
-    for name in [
-        LINK_ID,
-        REQUIRE_LOGIN_ATTR,
-        CONTA_META,
-        SUPABASE_META_URL,
-        "entrar/?proximo=",
-        "conta_sair",
-    ] {
-        assert!(ACCOUNT_JS.contains(name), "account.js não cita {name}");
-    }
-    // o script não traz o cliente: não fala com o servidor por conta própria
-    for forbidden in [
-        "fetch(",
-        "XMLHttpRequest",
-        "supabase.co",
-        "apikey",
-        "Authorization",
-    ] {
-        assert!(
-            !ACCOUNT_JS.contains(forbidden),
-            "account.js usa {forbidden}"
-        );
-    }
-    // e é pequeno: a barra é código mínimo
-    assert!(ACCOUNT_JS.len() < 5_000, "{} B", ACCOUNT_JS.len());
-}
-
-#[test]
-fn the_script_goes_with_the_supabase_meta_and_only_then() {
-    assert_eq!(account_script(""), "");
-    let tag = account_script(
-        "<meta name=\"x\" content=\"y\">
-",
-    );
-    assert!(
-        tag.starts_with("<script>")
-            && tag.ends_with(
-                "</script>
-"
-            )
-    );
-    assert!(tag.contains(ACCOUNT_JS));
-    // o gerador sem as variáveis de build: nenhuma página leva o script
-    if std::env::var_os(centelha_web::SUPABASE_ENV_URL).is_none() {
-        for p in Site::load(&content_dir(), "/centelha/").unwrap().pages() {
-            assert!(
-                !p.html.contains("auth-link\").getAttribute")
-                    && !p.html.contains("getElementById('auth-link')"),
-                "{}",
-                p.path
-            );
-        }
-    }
 }

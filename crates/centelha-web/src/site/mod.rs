@@ -140,9 +140,15 @@ const PRELOADED_FONTS: [&str; 4] = [
 /// recolhida e preferências de diagramação (veja o comentário em `head.js`).
 const HEAD_SCRIPT: &str = include_str!("head.js");
 
-/// O script da conta no fim do `<body>` (tarefa 081, ADR 0009): o link "Entrar" do menu vira "Sair · nome"
-/// com sessão guardada, e a página que exige login manda para `entrar/` (veja `account.js`).
+/// O script da conta (tarefa 081, ADR 0009), gravado em `dist/assets/account.js` e carregado por toda página
+/// com `defer`: o link "Entrar" do menu vira "Sair · nome" com sessão guardada, e a página que exige login
+/// manda para `entrar/` (veja `account.js`). Sem o Supabase configurado na página não faz nada.
 const ACCOUNT_SCRIPT: &str = include_str!("account.js");
+
+/// As páginas que exigem login (`exigirLogin`), por caminho: levam `<meta name="centelha-exige-login">`.
+/// Nenhuma ainda; as páginas da fase 3 (mesas, ficha salva) entram aqui, e a prova de hidratação falha
+/// se uma marcada ficar sem as entradas de login.
+pub const LOGIN_REQUIRED: &[&str] = &[];
 
 /// O caminho base com `/` no começo e no fim (`centelha` vira `/centelha/`;
 /// vazio vira `/`).
@@ -503,7 +509,6 @@ impl Site {
         });
         // A entrada por link no e-mail (tarefa 081, R41): fora da busca e com `noindex`.
         let base = self.base.clone();
-        let configured = !supabase_meta_from_env().is_empty();
         pages.push(Page {
             path: format!("{}/index.html", entrar_page::PATH),
             html: self.document(
@@ -515,7 +520,7 @@ impl Site {
                     refs: false,
                 },
                 Some("Entrar no Centelha por um link enviado ao seu e-mail, sem senha."),
-                move || view! { <entrar_page::EntrarPage base configured/> }.into_any(),
+                move || view! { <entrar_page::EntrarPage base/> }.into_any(),
             ),
         });
         // O guia do bestiário, "Como ler as fichas" (`bestiario/guia.astro`): o
@@ -805,10 +810,9 @@ impl Site {
             description.unwrap_or("Centelha: sistema de RPG de mesa em d6, do mortal ao semideus.");
         let b = &self.base;
         let supabase = supabase_meta_from_env();
-        // o pacote da conta (tarefa 081, ADR 0009): só quando o Supabase está configurado; a barra e a
-        // página `entrar/` o carregam por esse endereço
-        let conta = conta_meta(&supabase, b);
-        let bar = account_script(&supabase);
+        // o pacote da conta (tarefa 081, ADR 0009): a barra e a página `entrar/` o carregam por este endereço
+        let conta = format!("{}{}", conta_meta(b), login_required_meta(&page_path));
+        let bar = account_script(b);
         let mut preloads = String::new();
         for f in PRELOADED_FONTS {
             let _ = fmt::Write::write_fmt(
@@ -836,9 +840,9 @@ impl Site {
 <script>{HEAD_SCRIPT}</script>\n\
 {preloads}<link rel=\"stylesheet\" href=\"{b}assets/site.css\">\n\
 <meta name=\"centelha-ref-index\" content=\"{b}ref-index.json\">\n\
-{supabase}{conta}{scripts}\n\
+{supabase}{conta}{scripts}\n{bar}\
 </head>\n\
-<body>\n{body}\n{bar}</body>\n\
+<body>\n{body}\n</body>\n\
 </html>\n",
             title = escape_html(&full_title),
             description = escape_html(description),
@@ -865,6 +869,8 @@ impl Site {
         std::fs::create_dir_all(&assets).map_err(io_error(&assets))?;
         let css = assets.join("site.css");
         std::fs::write(&css, STYLESHEET).map_err(io_error(&css))?;
+        let account = assets.join("account.js");
+        std::fs::write(&account, ACCOUNT_SCRIPT).map_err(io_error(&account))?;
         let fonts = assets.join("fonts");
         std::fs::create_dir_all(&fonts).map_err(io_error(&fonts))?;
         for (name, bytes) in FONTS {
@@ -1031,6 +1037,7 @@ impl Site {
     pub fn missing_links(&self, pages: &[Page]) -> Result<Vec<links::MissingLink>, SiteError> {
         let mut files: Vec<String> = pages.iter().map(|p| p.path.clone()).collect();
         files.push("assets/site.css".to_string());
+        files.push("assets/account.js".to_string());
         files.extend(FONTS.iter().map(|(name, _)| format!("assets/fonts/{name}")));
         files.extend(
             EQUIPMENT_ART
@@ -1217,24 +1224,33 @@ pub fn supabase_meta(url: Option<&str>, anon: Option<&str>) -> String {
     )
 }
 
-/// O `<meta>` com o endereço do pacote da conta, ou nada quando a página não tem o Supabase
-/// (`supabase_meta` vazio): sem ele a conta não tem o que fazer.
-pub fn conta_meta(supabase_meta: &str, base: &str) -> String {
-    if supabase_meta.is_empty() {
-        return String::new();
-    }
+/// O `<meta>` com o endereço do pacote da conta (o gerador o escreve em toda página, com ou sem o
+/// Supabase configurado: o endereço é do próprio site, e a prova de hidratação põe a configuração ao servir).
+#[must_use]
+pub fn conta_meta(base: &str) -> String {
     format!(
         "<meta name=\"{}\" content=\"{base}pkg/{CONTA_PKG_NAME}.js\">\n",
         crate::account_link::CONTA_META
     )
 }
 
-/// O `<script>` da conta, ou nada quando a página não tem o Supabase: sem ele não há sessão para ler.
-pub fn account_script(supabase_meta: &str) -> String {
-    if supabase_meta.is_empty() {
-        return String::new();
+/// O `<script>` da conta: o arquivo à parte, com `defer`.
+#[must_use]
+pub fn account_script(base: &str) -> String {
+    format!("<script src=\"{base}assets/account.js\" defer></script>\n")
+}
+
+/// O `<meta>` que marca a página que exige login, ou nada.
+#[must_use]
+pub fn login_required_meta(path: &str) -> String {
+    if LOGIN_REQUIRED.contains(&path) {
+        format!(
+            "<meta name=\"{}\" content=\"1\">\n",
+            crate::account_link::REQUIRE_LOGIN_META
+        )
+    } else {
+        String::new()
     }
-    format!("<script>{ACCOUNT_SCRIPT}</script>\n")
 }
 
 /// [`supabase_meta`] com as variáveis de build `PUBLIC_SUPABASE_URL` e
