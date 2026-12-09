@@ -28,9 +28,9 @@
     },
     {
       "arquivo": "pkg/centelha_conta_bg.wasm",
-      "base": 106240,
+      "base": 106393,
       "teto": 109000,
-      "motivo": "o WebAssembly da conta (tarefa 081, ADR 0009), com o cliente do Supabase e sem o Leptos, que só a página entrar/ e o clique em Sair baixam (nenhuma outra página o pede): 106.240 B com gzip, medida local de 09/12/2026 (os pacotes locais saem uns 1% maiores que os do CI; a base do CI substitui esta na primeira medida do PR). A sonda da tarefa 077b media 113.678 B para a conta do Adicionar à Mesa. Teto de 109.000 B: a base mais 2% (108.365 B), arredondado ao milhar seguinte."
+      "motivo": "o WebAssembly da conta (tarefa 081, ADR 0009), com o cliente do Supabase e sem o Leptos, que só a página entrar/ e o clique em Sair baixam (nenhuma outra página o pede): 106.393 B com gzip, medida local de 09/12/2026 (os pacotes locais saem uns 1% maiores que os do CI; a base do CI substitui esta na primeira medida do PR). A sonda da tarefa 077b media 113.678 B para a conta do Adicionar à Mesa. Teto de 109.000 B: a base mais 2% (108.526 B), arredondado ao milhar seguinte."
     }
   ]
 }

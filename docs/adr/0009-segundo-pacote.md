@@ -19,7 +19,7 @@ A tarefa 081 pôs o cliente em uso pela primeira vez (a tela `entrar/` e a barra
 6. **Cada pacote carregado sob demanda tem o seu teto** no `tools/ci/tetos.json`, na mesma regra (base do CI mais 2%, ao milhar seguinte) e uma linha na tabela do `tamanho.mjs`.
 
 ## Medidas (locais, release, gzip -9; os do CI saem uns 1% menores)
-- `centelha_conta_bg.wasm`: 106.240 B; cola `centelha_conta.js`: 6.382 B. A sonda da 077b media 113.678 B para a conta do "Adicionar à Mesa".
+- `centelha_conta_bg.wasm`: 106.393 B; cola `centelha_conta.js`: 6.382 B. A sonda da 077b media 113.678 B para a conta do "Adicionar à Mesa".
 - Pacote comum, ficha, bestiário e editor do bestiário: **sem mudança** (a tabela de tamanho do CI mostra "=" nas quatro).
 - O custo por página que não usa a conta: o `<script defer>` (uns 70 B), o `<meta>` do pacote (uns 90 B) e o `account.js` uma vez por visitante.
 
