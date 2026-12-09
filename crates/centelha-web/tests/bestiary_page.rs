@@ -230,6 +230,37 @@ fn object_keys(json: &str) -> Vec<String> {
     strings.into_iter().step_by(2).collect()
 }
 
+/// A nota da Justificativa do ataque não aparece mais no Bestiário que o jogador vê (D-520, T153): só no editor e
+/// na conferência. Os dados continuam trazendo a justificativa (331 criaturas), então a página que a escrevesse
+/// teria o que mostrar; o `bestiary-top.json` do site atual não tem mais nenhuma `atk-just`.
+#[test]
+fn the_card_never_writes_the_attack_justification() {
+    let content = content_dir();
+    let with_text = std::fs::read_dir(content.join("data/bestiario"))
+        .unwrap()
+        .filter_map(Result::ok)
+        .filter(|e| std::fs::read_to_string(e.path()).is_ok_and(|t| t.contains("\"justificativa")))
+        .count();
+    assert!(
+        with_text > 300,
+        "os dados trazem a justificativa ({with_text})"
+    );
+    let site = Site::load(&content, "/centelha/").unwrap();
+    let out = std::env::temp_dir().join(format!("centelha-bestiary-just-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&out);
+    site.write(&out).unwrap();
+    let html = std::fs::read_to_string(out.join("bestiario/index.html")).unwrap();
+    assert!(html.contains("atk-nome"), "os ataques estão na página");
+    assert!(
+        !html.contains("atk-just"),
+        "o card do jogador não escreve a justificativa do ataque"
+    );
+    assert!(
+        !html.contains("class=\"atk-nota atk-just"),
+        "nem com a classe de nota"
+    );
+}
+
 /// A regra do alvo da ilha da montagem (`resolve_target`) contra o
 /// `OldIds::resolve`, com os ids da página e o arquivo dos ids antigos.
 #[test]

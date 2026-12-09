@@ -61,10 +61,23 @@ pub struct DodgeTerms {
     pub total: f64,
 }
 
+/// O texto que a fonte escreve no lugar do nome de uma peça da mão sem nome (`nomeMao` de `ficha-engine.ts`:
+/// `it?.nome || 'a peça da mão'`): a conta da Defesa, o "Conjunto em uso" e o "Ataque:" não escrevem `undefined`.
+pub const NAMELESS_HAND: &str = "a peça da mão";
+
+/// O nome de uma peça da mão como a tela o escreve: o nome, ou [`NAMELESS_HAND`] se falta ou é vazio
+/// (o `||` do JavaScript troca os dois).
+pub fn hand_display_name(name: Option<&str>) -> &str {
+    match name {
+        Some(n) if !n.is_empty() => n,
+        _ => NAMELESS_HAND,
+    }
+}
+
 /// O que uma mão soma à Defesa (a arma ou o escudo, pelo nome).
 #[derive(Debug, Clone, PartialEq)]
 pub struct HandDefense {
-    /// `None` quando o item não tem nome (a frase escreve `undefined`).
+    /// `None` quando o item não tem nome; a frase escreve [`hand_display_name`].
     pub name: Option<String>,
     pub defense: f64,
 }

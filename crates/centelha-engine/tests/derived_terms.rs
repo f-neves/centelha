@@ -14,8 +14,8 @@ mod common;
 
 use centelha_engine::js::{self, number_to_string as num};
 use centelha_engine::sheet::{
-    Catalog, DerivedTerms, SheetTables, SparkTerm, TraitKind, derived_terms, movement,
-    sheet_numbers_read, trait_value,
+    Catalog, DerivedTerms, SheetTables, SparkTerm, TraitKind, derived_terms, hand_display_name,
+    movement, sheet_numbers_read, trait_value,
 };
 use common::{read_reference, repo};
 use serde_json::Value;
@@ -85,7 +85,7 @@ fn rows(t: &DerivedTerms) -> Vec<(&'static str, String, String)> {
                 " {} {} ({})",
                 if h.defense >= 0.0 { '+' } else { '−' },
                 num(h.defense.abs()),
-                h.name.as_deref().unwrap_or("undefined")
+                hand_display_name(h.name.as_deref())
             )
         })
         .collect();
@@ -373,10 +373,10 @@ fn the_results_are_the_numbers_of_the_sheet_bit_for_bit() {
         .iter()
         .map(|c| (c["id"].as_str().unwrap().to_owned(), c["sheet"].clone()))
         .collect();
-    // e as fichas da referência da ficha interativa (as 294, depois do `normalize`)
+    // e as fichas da referência da ficha interativa (as 302, depois do `normalize`)
     let editor = read_reference("sheet-editor.json");
     let inputs = editor["inputs"].as_object().unwrap();
-    assert_eq!(inputs.len(), 294);
+    assert_eq!(inputs.len(), 302);
     sheets.extend(
         inputs
             .iter()

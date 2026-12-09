@@ -95,7 +95,7 @@ Você tem **sucesso** quando o total **supera** o alvo. O alvo é a Defesa de um
 <ol>
 <li><strong>Dificuldade.</strong> Pela regra de escalar em <a href="/centelha-rpg/regras/acoes-corpo-e-movimento">Corpo e Movimento</a>, some a Dificuldade da superfície (7) e a altura em metros (4). Subtraia o ajuste da subida Direta (1). A conta fica <strong>7 + 4 − 1 = 10</strong>.</li>
 <li><strong>Rolagem.</strong> Kael soma <strong>Força 3 + Atletismo 3 = 6</strong> e rola <strong>3d6</strong>. Com Centelha 3 e Atletismo 3, o bônus é <strong>+6</strong>. Os dados dão <strong>11</strong>, e o total chega a <strong>17</strong>.</li>
-<li><strong>Resultado.</strong> O total supera 10, então Kael sobe. Os 7 pontos acima do alvo dão uma <strong>Margem</strong>. Kael sobe mais rápido ou alcança um peitoril mais alto.</li>
+<li><strong>Resultado.</strong> O total supera 10, então Kael sobe. Os 7 pontos acima do alvo dão uma <strong>Margem</strong>. Kael sobe mais rápido ou alcança um peitoril mais alto (a Margem está explicada na seção seguinte).</li>
 </ol>
 </div>
 
@@ -142,6 +142,7 @@ Tarefas longas, como forjar uma lâmina ou decifrar um tomo, são os modos **Acu
 
 - Na **Acumulada**, você rola a cada Intervalo. Some ao Acúmulo o quanto o total passar da Dificuldade.
 - Na **Longa**, você avança sem rolar. Calcule a média do pool com 3 por dado e acrescente 2 se a soma for ímpar. A cada Intervalo, subtraia a Dificuldade dessa média e some a diferença ao Acúmulo. A Centelha não entra na Longa.
+- Se a média for igual ou menor que a Dificuldade, o Acúmulo não avança e a Longa não se conclui.
 
 Ao alcançar o Acúmulo, a obra está pronta.
 
