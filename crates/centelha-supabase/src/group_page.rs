@@ -774,6 +774,11 @@ pub enum MembersRead {
     List(Vec<MemberItem>),
 }
 
+/// `String(p.nome)` do `localeCompare`: o nome ausente vira o texto `null`.
+fn sort_name(p: &GroupCharacter) -> &str {
+    p.name.as_deref().unwrap_or("null")
+}
+
 /// O colega do nível `tudo`: a ficha inteira vira ficha do mesmo cartão (`status` aprovado, `Do grupo`).
 fn open_party_sheet(p: PartyMember) -> GroupCharacter {
     GroupCharacter {
@@ -862,7 +867,7 @@ impl<T: Transport> Client<T> {
         data.sort_by(|a, b| {
             truthy(b.slot.as_ref())
                 .cmp(&truthy(a.slot.as_ref()))
-                .then_with(|| compare(or_empty(a.name.as_ref()), or_empty(b.name.as_ref())))
+                .then_with(|| compare(sort_name(a), sort_name(b)))
         });
         let owners: Vec<&str> = data
             .iter()
