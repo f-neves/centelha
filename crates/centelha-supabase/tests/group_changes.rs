@@ -242,23 +242,56 @@ fn the_changes_ask_what_the_site_does_for_every_click() {
                 }),
                 _ => None,
             };
+            let mut created: Option<Option<String>> = None;
+            let mut claimed: Option<String> = None;
             let outcome: Result<(), ChangeError> = if let Some(change) = &change {
                 block_on(client.change_group(&session, &ctx, change))
             } else if route_name == "createslot" {
-                block_on(client.create_group_slot(
+                let r = block_on(client.create_group_slot(
                     &session,
                     &ctx,
                     &text(&b["p_nome"]),
                     &text(&b["p_conceito"]),
                     &text(&b["p_vaga"]),
-                ))
-                .map(|_| ())
-                .map_err(ChangeError::Db)
+                ));
+                if let Ok(code) = &r {
+                    created = Some(code.clone());
+                }
+                r.map(|_| ()).map_err(ChangeError::Db)
             } else {
-                block_on(client.claim_group_slot(&session, &text(&b["p_codigo"])))
-                    .map(|_| ())
-                    .map_err(ChangeError::Db)
+                let r = block_on(client.claim_group_slot(&session, &text(&b["p_codigo"])));
+                if let Ok(id) = &r {
+                    claimed = Some(id.clone());
+                }
+                r.map(|_| ()).map_err(ChangeError::Db)
             };
+            // o que a mudança devolve além do ok: o código da vaga criada e o id assumido
+            let body_ok = match &scenario["responses"][route_name.as_str()] {
+                Value::Array(a) => a.first().cloned().unwrap_or(Value::Null),
+                other => other.clone(),
+            };
+            if let Some(got) = created {
+                let want = body_ok["json"]["codigo_vaga"]
+                    .as_str()
+                    .filter(|s| !s.is_empty())
+                    .map(str::to_owned);
+                if got != want {
+                    diffs.push(format!(
+                        "{name}: o código da vaga criada: Rust {got:?}, site {want:?}"
+                    ));
+                }
+            }
+            if let Some(got) = claimed {
+                let want = match &body_ok["json"] {
+                    Value::String(s) => s.clone(),
+                    other => other.to_string(),
+                };
+                if got != want {
+                    diffs.push(format!(
+                        "{name}: o id assumido: Rust {got:?}, site {want:?}"
+                    ));
+                }
+            }
             checked += 1;
             let sent = client.transport().requests.borrow();
             let seen: Vec<Value> = sent

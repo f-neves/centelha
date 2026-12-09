@@ -31,7 +31,7 @@ use crate::config::Session;
 use crate::flow::SheetAction;
 use crate::group::{
     claim_sheet_mutation, create_slot_mutation, regenerate_slot_code_mutation,
-    release_sheet_mutation,
+    release_sheet_mutation, set_record_strikes_mutation, set_starting_xp_mutation,
 };
 use crate::group_text::message;
 use crate::http::Transport;
@@ -785,6 +785,17 @@ fn sort_name(p: &GroupCharacter) -> &str {
     p.name.as_deref().unwrap_or("null")
 }
 
+/// Quantas fichas (sem vaga) cada dono tem.
+fn count_sheets(rows: &[MemberSheetRow]) -> HashMap<String, usize> {
+    let mut counts: HashMap<String, usize> = HashMap::new();
+    for f in rows.iter().filter(|f| !truthy(f.slot.as_ref())) {
+        *counts
+            .entry(f.owner_id.clone().unwrap_or_default())
+            .or_insert(0) += 1;
+    }
+    counts
+}
+
 /// O colega do nível `tudo`: a ficha inteira vira ficha do mesmo cartão (`status` aprovado, `Do grupo`).
 fn open_party_sheet(p: PartyMember) -> GroupCharacter {
     GroupCharacter {
@@ -973,11 +984,7 @@ impl<T: Transport> Client<T> {
                 .select(session, &member_sheets_query(&ctx.table_id))
                 .await
         {
-            for f in sheets.iter().filter(|f| !truthy(f.slot.as_ref())) {
-                *counts
-                    .entry(f.owner_id.clone().unwrap_or_default())
-                    .or_insert(0) += 1;
-            }
+            counts = count_sheets(&sheets);
         }
         let owner = match &ctx.owner_id {
             Value::String(s) => Some(s.as_str()),
@@ -1014,7 +1021,7 @@ impl<T: Transport> Client<T> {
 pub const RELEASE_SLOT_LABEL: &str = "Vaga";
 
 /// Uma mudança do Grupo: as funções do banco e as tabelas que o `grupo.astro` mexe nos cartões e nos membros.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub enum GroupChange {
     /// `rpc('aprovar_ficha', { p_id })`.
     Approve { id: String },
@@ -1034,6 +1041,11 @@ pub enum GroupChange {
     SetRole { user: String, role: String },
     /// `delete mesa_membros where mesa_id and user_id`.
     RemoveMember { user: String },
+    /// `update mesas set xp_inicial where id` (o corte (c)): o valor já como a tela o calculou
+    /// (`Math.max(0, +texto || 0)`).
+    SetStartingXp { xp: f64 },
+    /// `update mesas set gravar_lances where id` (o corte (c)).
+    SetRecordStrikes { on: bool },
 }
 
 /// Por que a mudança não valeu.
@@ -1098,6 +1110,16 @@ impl<T: Transport> Client<T> {
             GroupChange::RemoveMember { user } => self
                 .remove_member(session, &ctx.table_id, user)
                 .await
+                .map_err(db),
+            GroupChange::SetStartingXp { xp } => self
+                .write(session, &set_starting_xp_mutation(&ctx.table_id, *xp))
+                .await
+                .map(|_| ())
+                .map_err(db),
+            GroupChange::SetRecordStrikes { on } => self
+                .write(session, &set_record_strikes_mutation(&ctx.table_id, *on))
+                .await
+                .map(|_| ())
                 .map_err(db),
         }
     }
@@ -1195,6 +1217,70 @@ mod tests {
         assert_eq!(int_or_zero(Some(&json!("x"))), 0);
         assert_eq!(int_or_zero(Some(&Value::Null)), 0);
         assert_eq!(int_or_zero(None), 0);
+    }
+
+    #[test]
+    fn the_sheets_are_counted_per_owner_without_the_slots() {
+        let rows = vec![
+            MemberSheetRow {
+                owner_id: Some("a".into()),
+                slot: None,
+            },
+            MemberSheetRow {
+                owner_id: Some("a".into()),
+                slot: Some("Vaga".into()),
+            },
+            MemberSheetRow {
+                owner_id: Some("a".into()),
+                slot: Some(String::new()),
+            },
+            MemberSheetRow {
+                owner_id: Some("b".into()),
+                slot: None,
+            },
+        ];
+        let counts = count_sheets(&rows);
+        assert_eq!(counts.get("a"), Some(&2));
+        assert_eq!(counts.get("b"), Some(&1));
+    }
+
+    #[test]
+    fn a_slot_owned_by_the_viewer_is_still_a_slot() {
+        let character = GroupCharacter {
+            id: "v".into(),
+            name: Some("Vaga".into()),
+            concept: None,
+            owner_id: Some("eu".into()),
+            status: None,
+            image_path: None,
+            image_position: None,
+            sheet: Value::Null,
+            review_note: None,
+            slot: Some("Arqueiro".into()),
+            slot_code: Some("ABC123".into()),
+            summary: Value::Null,
+            from_party: false,
+        };
+        let read = GroupRead {
+            body: GroupBody::Cards,
+            hide_slot_buttons: false,
+            characters: vec![character],
+            outside: Vec::new(),
+            names: HashMap::new(),
+            images: HashMap::new(),
+            waiting: None,
+        };
+        let ctx = GroupContext {
+            table_id: "m".into(),
+            is_master: true,
+            user_id: "eu".into(),
+            owner_id: json!("eu"),
+            record_strikes: false,
+            starting_xp: Value::Null,
+            base: "/".into(),
+        };
+        let cards = group_cards(&read, &HashMap::new(), &ctx);
+        assert_eq!(cards[0].who, Who::Slot("Arqueiro".into()));
     }
 
     #[test]
