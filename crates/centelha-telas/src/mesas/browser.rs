@@ -81,6 +81,21 @@ impl DomPage {
         }
     }
 
+    /// A ação já corre (o botão dela está desligado)? Liga a trava antes de o pedido sair: dois cliques
+    /// seguidos, antes de a tarefa começar, fariam dois pedidos.
+    fn start(&self, action: Action) -> bool {
+        let button = match action {
+            Action::NewCharacter => Some(self.new_character.clone()),
+            Action::CreateTable => submit_button(&self.create_form),
+            Action::JoinTable => submit_button(&self.join_form),
+        };
+        if button.as_ref().is_some_and(HtmlButtonElement::disabled) {
+            return false;
+        }
+        self.set_busy(action, true);
+        true
+    }
+
     fn current_tab(&self) -> Tab {
         if self.content.class_list().contains(Tab::Tables.class()) {
             Tab::Tables
@@ -213,6 +228,9 @@ pub async fn montar<A: MesasApi + 'static>(doc: &Document, base: &str, api: A) {
 
     let (p, a, b) = (Rc::clone(&page), Rc::clone(&api), Rc::clone(&base));
     on(&page.new_character, "click", move |_| {
+        if !p.start(Action::NewCharacter) {
+            return;
+        }
         let (p, a, b) = (Rc::clone(&p), Rc::clone(&a), Rc::clone(&b));
         spawn_local(async move { super::new_character(&*p, &*a, &b).await });
     });
@@ -220,6 +238,9 @@ pub async fn montar<A: MesasApi + 'static>(doc: &Document, base: &str, api: A) {
     let (p, a, b) = (Rc::clone(&page), Rc::clone(&api), Rc::clone(&base));
     on(&page.create_form, "submit", move |e| {
         e.prevent_default();
+        if !p.start(Action::CreateTable) {
+            return;
+        }
         let name = input_value(&p.create_form, "nome");
         let description = input_value(&p.create_form, "descricao");
         let (p, a, b) = (Rc::clone(&p), Rc::clone(&a), Rc::clone(&b));
@@ -229,6 +250,9 @@ pub async fn montar<A: MesasApi + 'static>(doc: &Document, base: &str, api: A) {
     let (p, a, b) = (Rc::clone(&page), Rc::clone(&api), Rc::clone(&base));
     on(&page.join_form, "submit", move |e| {
         e.prevent_default();
+        if !p.start(Action::JoinTable) {
+            return;
+        }
         let code = input_value(&p.join_form, "codigo");
         let (p, a, b) = (Rc::clone(&p), Rc::clone(&a), Rc::clone(&b));
         spawn_local(async move { super::join_table(&*p, &*a, &b, &code).await });

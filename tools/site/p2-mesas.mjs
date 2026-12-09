@@ -96,9 +96,10 @@ export async function checkMesasPart(env, rel, ctx, viewer) {
   };
   // as páginas que ainda não existem no Rust: uma página vazia no lugar do 404
   const stubDestinations = async (tab) => {
-    await tab.send('Fetch.enable', { patterns: [{ urlPattern: `*${base}personagem?*` }, { urlPattern: `*${base}mesa?*` }, { urlPattern: `*${base}mesa/grupo?*` }] });
+    // no padrão do Fetch, `?` é um caractere qualquer: escapado, é a interrogação mesmo (sem o escape, `mesa?` pega `mesas/`)
+    await tab.send('Fetch.enable', { patterns: [{ urlPattern: `*${base}personagem\\?*` }, { urlPattern: `*${base}mesa\\?*` }, { urlPattern: `*${base}mesa/grupo\\?*` }] });
     tab.on('Fetch.requestPaused', (p) => {
-      tab.send('Fetch.fulfillRequest', { requestId: p.requestId, responseCode: 200, responseHeaders: [{ name: 'content-type', value: 'text/html; charset=utf-8' }], body: Buffer.from('<!doctype html><title>p2</title>').toString('base64') }).catch(() => {});
+      tab.send('Fetch.fulfillRequest', { requestId: p.requestId, responseCode: 200, responseHeaders: [{ name: 'content-type', value: 'text/html; charset=utf-8' }], body: Buffer.from('<!doctype html><link rel="icon" href="data:,"><title>p2</title>').toString('base64') }).catch(() => {});
     });
   };
   const open = async (path, { header = false } = {}) => {
@@ -178,7 +179,8 @@ export async function checkMesasPart(env, rel, ctx, viewer) {
   const wasm = (await ev(page, STATE)).wasm.sort();
   if (JSON.stringify(wasm) !== JSON.stringify(['centelha_conta_bg.wasm', 'centelha_web_bg.wasm'])) problem(`os WebAssembly da página: ${wasm}`);
 
-  // as abas: o clique guarda a escolha; as setas trocam e levam o foco
+  // as abas: o clique guarda a escolha; as setas trocam e levam o foco. As abas só aparecem no telefone.
+  await page.send('Emulation.setDeviceMetricsOverride', { width: 375, height: 800, deviceScaleFactor: 1, mobile: true });
   await ev(page, "document.getElementById('mf-t-mesas').click()");
   const tabs = await ev(page, `({ aba: document.getElementById('mesas-conteudo').className, guardada: localStorage.getItem(${JSON.stringify(TAB_KEY)}), sel: document.getElementById('mf-t-mesas').getAttribute('aria-selected') })`);
   if (!/\baba-mesas\b/.test(tabs.aba) || tabs.guardada !== 'mesas' || tabs.sel !== 'true') problem(`o clique na aba Mesas: ${JSON.stringify(tabs)}`);

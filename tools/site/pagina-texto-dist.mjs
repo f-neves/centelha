@@ -26,7 +26,7 @@ import { COUNTERS, PAGES, applyPurpose, comparePage, plain, readPages, sameText 
 import { detectBase } from './cdp.mjs';
 
 /** As páginas que o Rust já tem (o caminho sem a barra do fim; `` é a inicial). */
-export const REQUIRED = ['', 'artes/regras', 'artes/catalogo', 'artes/efeitos', 'caminhos', 'tecnicas', 'equipamentos', 'glossario', 'rolador', 'bestiario/guia', '404.html', 'arvore', 'arcano', 'mestre', 'marcadores', 'recompensa'];
+export const REQUIRED = ['', 'artes/regras', 'artes/catalogo', 'artes/efeitos', 'caminhos', 'tecnicas', 'equipamentos', 'glossario', 'rolador', 'bestiario/guia', '404.html', 'arvore', 'arcano', 'mestre', 'marcadores', 'recompensa', 'mesas'];
 /** As que ainda faltam no Rust (tarefa 075). Vazia desde a tarefa 067: as cinco páginas públicas da fase 2 existem. */
 export const PENDING = [];
 
