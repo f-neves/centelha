@@ -25,6 +25,7 @@ pub mod mesas_page;
 pub mod nav;
 pub mod pages;
 pub mod paths_pages;
+pub mod personagem_page;
 pub mod ref_index;
 pub mod refs;
 pub mod reward_page;
@@ -69,7 +70,7 @@ pub use pkg_names::{
 /// `bestiario/`, o comum no resto.
 pub fn pkg_for(path: &str) -> &'static str {
     match path {
-        "ficha" => SHEET_PKG_NAME,
+        "ficha" | personagem_page::PATH => SHEET_PKG_NAME,
         "bestiario" => BESTIARY_PKG_NAME,
         "bestiario/editor" => BESTIARY_EDITOR_PKG_NAME,
         reward_page::PATH => REWARD_PKG_NAME,
@@ -153,7 +154,7 @@ const ACCOUNT_SCRIPT: &str = include_str!("account.js");
 /// As páginas que exigem login (`exigirLogin`), por caminho: levam `<meta name="centelha-exige-login">`.
 /// As páginas da fase 3 entram aqui (`mesas/` na tarefa 068; a ficha salva depois), e a prova de hidratação falha
 /// se uma marcada ficar sem as entradas de login.
-pub const LOGIN_REQUIRED: &[&str] = &[mesas_page::PATH];
+pub const LOGIN_REQUIRED: &[&str] = &[mesas_page::PATH, personagem_page::PATH];
 
 /// O caminho base com `/` no começo e no fim (`centelha` vira `/centelha/`;
 /// vazio vira `/`).
@@ -657,6 +658,36 @@ impl Site {
                 },
                 Some(mesas_page::DESCRIPTION),
                 move || view! { <mesas_page::MesasPage base=base.clone() accounts/> }.into_any(),
+            ),
+        });
+        // A ficha salva (F4a, tarefa 071): o HTML fixo e o esqueleto da ficha; a ficha vem com o pacote da conta e
+        // o painel é a ilha da ficha (`data-ficha="salva"`). O `body` é o da ficha, como em `ficha/`.
+        let (base, accounts, data, techniques) = (
+            self.base.clone(),
+            !supabase_meta_from_env().is_empty(),
+            self.sheet_data.clone(),
+            self.sheet_techniques.clone(),
+        );
+        let html = self.document(
+            PageInfo {
+                path: personagem_page::PATH.to_string(),
+                title: personagem_page::TITLE.to_string(),
+                wide: true,
+                toc: Vec::new(),
+                refs: true,
+            },
+            Some(personagem_page::DESCRIPTION),
+            move || {
+                view! { <personagem_page::CharacterPage base=base.clone() accounts data=data.clone() techniques=techniques.clone()/> }
+                    .into_any()
+            },
+        );
+        pages.push(Page {
+            path: format!("{}/index.html", personagem_page::PATH),
+            html: html.replacen(
+                "<body>",
+                "<body class=\"page-ficha\">\n<script>document.body.classList.add('ficha-abas')</script>",
+                1,
             ),
         });
         // As Proezas: o índice e uma página por Proeza.
@@ -1218,19 +1249,25 @@ fn glossary_scales(
     Ok(scales)
 }
 
+/// As páginas fora da busca e com `noindex`: o editor do bestiário (tarefa 059), a entrada (tarefa 081) e as que
+/// exigem login e só têm texto útil depois da sessão (`mesas/`, tarefa 068, e `personagem/`, tarefa 071). O `<main>` leva
+/// `data-pagefind-ignore="all"`, sem `data-pagefind-body`.
+pub(crate) fn out_of_search(path: &str) -> bool {
+    [
+        editor_page::PATH,
+        entrar_page::PATH,
+        mesas_page::PATH,
+        personagem_page::PATH,
+    ]
+    .contains(&path)
+}
+
 /// Os números da página inicial, contados como o site atual conta: as
 /// Técnicas de `tecnicas.json`, os Caminhos distintos delas (as Proezas) e as
 /// Artes de `artes.json`.
 ///
 /// Por enquanto a contagem lê os dois arquivos aqui, só pelo tamanho e pelo
 /// campo `caminho`: o `centelha-data` ainda não tem os módulos de Técnicas e
-/// As páginas fora da busca e com `noindex`: o editor do bestiário (tarefa 059), a entrada (tarefa 081) e as que
-/// exigem login e só têm texto útil depois da sessão (`mesas/`, tarefa 068). O `<main>` leva
-/// `data-pagefind-ignore="all"`, sem `data-pagefind-body`.
-pub(crate) fn out_of_search(path: &str) -> bool {
-    [editor_page::PATH, entrar_page::PATH, mesas_page::PATH].contains(&path)
-}
-
 /// Artes (entram na fase 2). Quando entrarem, a contagem passa a usá-los.
 fn home_counts(content_dir: &Path) -> Result<HomeCounts, SiteError> {
     let read = |name: &str| -> Result<Vec<leptos::serde_json::Value>, SiteError> {

@@ -219,13 +219,15 @@ fn art_id(p: &Value) -> &str {
 }
 
 /// `campoMod`: um campo do painel de ajuste. A dica traz o valor do livro; a
-/// marca `dif` diz que o valor da peça é outro.
+/// marca `dif` diz que o valor da peça é outro. `ro`: desligado (a ficha salva).
 pub(super) fn field_html(
     key: &str,
     f: &EditField,
     item: Option<&Value>,
     origin: Option<&Value>,
+    ro: bool,
 ) -> String {
+    let dis = if ro { " disabled" } else { "" };
     let v = edit_field_base(item, f);
     let orig = if origin.is_some() {
         edit_field_base(origin, f)
@@ -272,15 +274,15 @@ pub(super) fn field_html(
                 );
             }
             format!(
-                "<label class=\"eqm-c{dif}\" data-eqm-c=\"{k}\"><span>{label}</span><select data-eqm=\"{k}\" title=\"{tip}\">{ops}</select></label>"
+                "<label class=\"eqm-c{dif}\" data-eqm-c=\"{k}\"><span>{label}</span><select data-eqm=\"{k}\"{dis} title=\"{tip}\">{ops}</select></label>"
             )
         }
         FieldKind::List => format!(
-            "<label class=\"eqm-c eqm-lista{dif}\" data-eqm-c=\"{k}\"><span>{label}</span><input type=\"text\" data-eqm=\"{k}\" value=\"{}\" title=\"{tip}\" placeholder=\"separadas por vírgula\" /></label>",
+            "<label class=\"eqm-c eqm-lista{dif}\" data-eqm-c=\"{k}\"><span>{label}</span><input type=\"text\" data-eqm=\"{k}\" value=\"{}\"{dis} title=\"{tip}\" placeholder=\"separadas por vírgula\" /></label>",
             escape(&js_text(&show_field(f, v.as_ref())))
         ),
         FieldKind::Number => format!(
-            "<label class=\"eqm-c{dif}\" data-eqm-c=\"{k}\"><span>{label}</span><input type=\"number\" data-eqm=\"{k}\" value=\"{}\" min=\"{}\" max=\"{}\" step=\"{}\" title=\"{tip}\" /></label>",
+            "<label class=\"eqm-c{dif}\" data-eqm-c=\"{k}\"><span>{label}</span><input type=\"number\" data-eqm=\"{k}\" value=\"{}\" min=\"{}\" max=\"{}\" step=\"{}\"{dis} title=\"{tip}\" /></label>",
             // o valor vem da ficha e pode ser texto: escapado (o site
             // atual o interpola cru)
             escape(&v.as_ref().filter(|x| !x.is_null()).map_or_default(js_text)),
@@ -570,6 +572,10 @@ impl Editor {
     /// `renderArsenal`: um card por peça (a arte, o nome, as etiquetas, os
     /// números, a nota da peça personalizada, o marcador de mão, ajustar e
     /// excluir, e o painel de ajuste) e o botão de adicionar.
+    #[expect(
+        clippy::too_many_lines,
+        reason = "um card por peça na ordem do renderArsenal do site atual, com os ramos do readOnly no mesmo lugar"
+    )]
     pub(super) fn render_arsenal(&self) {
         let (Some(list_el), Some(add_el)) = (self.el("eq-arsenal"), self.el("eq-arsenal-add"))
         else {
@@ -585,6 +591,7 @@ impl Editor {
                 .cloned()
                 .unwrap_or_default();
             let open = self.open_panels.borrow();
+            let ro = self.read_only;
             let mut cards = String::new();
             for p in &pieces {
                 let uid = p.get("uid").map_or_else(|| "undefined".to_owned(), js_text);
@@ -604,7 +611,7 @@ impl Editor {
                         if on { " on" } else { "" },
                         if off { " off" } else { "" },
                         if on { " checked" } else { "" },
-                        if off { " disabled" } else { "" }
+                        if ro || off { " disabled" } else { "" }
                     )
                 };
                 let stats = if it.kind == HandKind::Shield {
@@ -615,7 +622,7 @@ impl Editor {
                 let note = if is_custom_piece(Some(p)) {
                     format!(
                         "<span class=\"eq-improv-nota muted\">{}</span>",
-                        custom_piece_note(false)
+                        custom_piece_note(ro)
                     )
                 } else {
                     String::new()
@@ -628,6 +635,21 @@ impl Editor {
                 } else {
                     "<span></span>".to_owned()
                 };
+                // `ordenavel` e as ações: nada disso na ficha salva
+                let sortable = if ro {
+                    String::new()
+                } else {
+                    format!(
+                        " tabindex=\"0\" title=\"Arraste para reordenar (ou use as setas com o card em foco)\" aria-label=\"{n}: arraste ou use as setas para mudar a ordem\""
+                    )
+                };
+                let actions = if ro {
+                    String::new()
+                } else {
+                    format!(
+                        "<div class=\"eq-acoes\">{edit}<button type=\"button\" class=\"eq-rm\" data-ars-rm=\"{u}\" title=\"Descartar esta peça\" aria-label=\"Excluir {n}\">Excluir</button></div>"
+                    )
+                };
                 let panel = fields.as_ref().map_or_default(|f| {
                     self.panel_html(&key, &uid, p, &it, f, open.contains(&key))
                 });
@@ -638,10 +660,18 @@ impl Editor {
                 };
                 let _ = write!(
                     cards,
-                    "<div class=\"eq-peca{}{}\" data-ars=\"{u}\" tabindex=\"0\" title=\"Arraste para reordenar (ou use as setas com o card em foco)\" aria-label=\"{n}: arraste ou use as setas para mudar a ordem\">{}<div class=\"eq-peca-corpo\"><div class=\"eq-peca-cab\"><div class=\"eq-peca-nome\">{n}</div>{}</div>{stats}{note}<div class=\"eq-uso\" role=\"radiogroup\" aria-label=\"Como {n} está empunhada\">{}{}{}</div><div class=\"eq-acoes\">{edit}<button type=\"button\" class=\"eq-rm\" data-ars-rm=\"{u}\" title=\"Descartar esta peça\" aria-label=\"Excluir {n}\">Excluir</button></div></div>{panel}</div>",
+                    "<div class=\"eq-peca{}{}\" data-ars=\"{u}\"{sortable}>{}<div class=\"eq-peca-corpo\"><div class=\"eq-peca-cab\"><div class=\"eq-peca-nome\">{n}</div>{}</div>{stats}{note}<div class=\"eq-uso\" role=\"radiogroup\" aria-label=\"Como {n} está empunhada\">{}{}{}</div>{actions}</div>{panel}</div>",
                     if role == "nada" { "" } else { " em-uso" },
                     if adjusted { " ajustado" } else { "" },
-                    super::photo::piece_slot(&key, p, class, &name, art_id(p), open.contains(&key)),
+                    super::photo::piece_slot(
+                        &key,
+                        p,
+                        class,
+                        &name,
+                        art_id(p),
+                        open.contains(&key),
+                        ro
+                    ),
                     tags_html(it.weapon.as_ref(), "div"),
                     mark("nada", "guardada", false),
                     mark("habil", "mão hábil", false),
@@ -649,16 +679,20 @@ impl Editor {
                 );
             }
             if cards.is_empty() {
-                cards.push_str(
-                    "<p class=\"muted eq-vazio\">Nenhuma arma ainda: escolha uma no catálogo.</p>",
-                );
+                cards.push_str(if ro {
+                    "<p class=\"muted eq-vazio\">Sem armas.</p>"
+                } else {
+                    "<p class=\"muted eq-vazio\">Nenhuma arma ainda: escolha uma no catálogo.</p>"
+                });
             }
             cards
         };
         list_el.set_inner_html(&html);
-        add_el.set_inner_html(
-            "<div class=\"eq-add\"><button type=\"button\" class=\"btn eq-add-btn\" data-ars-add>\u{ff0b} Adicionar item</button></div>",
-        );
+        add_el.set_inner_html(if self.read_only {
+            ""
+        } else {
+            "<div class=\"eq-add\"><button type=\"button\" class=\"btn eq-add-btn\" data-ars-add>\u{ff0b} Adicionar item</button></div>"
+        });
         self.frame_all();
     }
 
@@ -688,23 +722,31 @@ impl Editor {
                 .filter(|n| super::js_truthy(Some(n)))
                 .map_or_default(js_text);
             format!(
-                "<label class=\"eqm-c eqm-nome\"><span>Nome</span><input type=\"text\" class=\"eq-nome-in\" data-ars-nome=\"{}\" value=\"{}\" placeholder=\"{}\" aria-label=\"Nome desta peça\" /></label>",
+                "<label class=\"eqm-c eqm-nome\"><span>Nome</span><input type=\"text\" class=\"eq-nome-in\" data-ars-nome=\"{}\" value=\"{}\" placeholder=\"{}\" {} aria-label=\"Nome desta peça\" /></label>",
                 escape(uid),
                 escape(&value),
-                escape(&placeholder)
+                escape(&placeholder),
+                if self.read_only { " disabled" } else { "" }
             )
         } else {
             String::new()
         };
         let body: String = fields
             .iter()
-            .map(|f| field_html(key, f, item.as_ref(), origin.as_ref()))
+            .map(|f| field_html(key, f, item.as_ref(), origin.as_ref(), self.read_only))
             .collect();
         let k = escape(key);
+        let reset = if self.read_only {
+            String::new()
+        } else {
+            format!(
+                "<button type=\"button\" class=\"eqm-reset\" data-eqm-reset=\"{k}\">restaurar</button>"
+            )
+        };
         format!(
-            "<div class=\"eq-mod\" data-eq-pan=\"{k}\"{}>{name}{body}<button type=\"button\" class=\"eqm-reset\" data-eqm-reset=\"{k}\">restaurar</button>{}</div>",
+            "<div class=\"eq-mod\" data-eq-pan=\"{k}\"{}>{name}{body}{reset}{}</div>",
             if open { "" } else { " hidden" },
-            super::photo::frame_block(key, piece)
+            super::photo::frame_block(key, piece, self.read_only)
         )
     }
 
@@ -901,6 +943,10 @@ pub(super) fn bind(ed: &Rc<Editor>) {
                         .is_some()
                 })
             };
+            // o "abrir o ajuste" vale também na ficha salva (`ligarAjustes`); o resto do clique, não
+            if e.read_only && inside("[data-eqm-tog]").is_none() {
+                return;
+            }
             if inside("[data-ars-add]").is_some() {
                 open_catalog(&e);
                 return;
@@ -965,7 +1011,7 @@ pub(super) fn bind(ed: &Rc<Editor>) {
                 }
                 let _ = b.set_attribute("aria-expanded", if open { "true" } else { "false" });
                 if let Some(c) = e.el("eq-arsenal") {
-                    super::photo::toggle_frame_mode(&c, &key, open);
+                    super::photo::toggle_frame_mode(&c, &key, open && !e.read_only);
                 }
                 return;
             }
@@ -982,7 +1028,7 @@ pub(super) fn bind(ed: &Rc<Editor>) {
             let Some(t) = ev.target().and_then(|t| t.dyn_into::<Element>().ok()) else {
                 return;
             };
-            if t.closest("#eq-arsenal").ok().flatten().is_none() {
+            if e.read_only || t.closest("#eq-arsenal").ok().flatten().is_none() {
                 return;
             }
             if let Some(v) = t.get_attribute("data-uso") {
@@ -1018,7 +1064,7 @@ pub(super) fn bind(ed: &Rc<Editor>) {
             else {
                 return;
             };
-            if inp.closest("#eq-arsenal").ok().flatten().is_none() {
+            if e.read_only || inp.closest("#eq-arsenal").ok().flatten().is_none() {
                 return;
             }
             if let Some(uid) = inp.get_attribute("data-ars-nome") {
@@ -1061,6 +1107,9 @@ pub(super) fn bind_keyboard(ed: &Rc<Editor>, cont: &Element, order: Order) {
     let e = ed.clone();
     let list = cont.clone();
     listen(cont, "keydown", move |ev| {
+        if e.read_only {
+            return;
+        }
         let Some(k) = ev.dyn_ref::<web_sys::KeyboardEvent>() else {
             return;
         };
@@ -1577,7 +1626,8 @@ pub(super) fn bind_drag(ed: &Rc<Editor>, cont: &Element, order: Order) {
         let Some(p) = ev.dyn_ref::<web_sys::PointerEvent>() else {
             return;
         };
-        if p.button() > 0 || s.now.borrow().is_some() {
+        // a ficha salva não se arrasta (`opts.readOnly`)
+        if s.ed.read_only || p.button() > 0 || s.now.borrow().is_some() {
             return;
         }
         let Some(t) = ev.target().and_then(|t| t.dyn_into::<Element>().ok()) else {

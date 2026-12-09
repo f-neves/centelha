@@ -58,7 +58,9 @@ fn zoom_button(attr: &str, value: &str, name: &str) -> String {
 }
 
 /// `imgSlot`: a foto (com a moldura em enquadramento quando o ajuste está
-/// aberto), a arte do sistema com a lupa, ou o quadro vazio.
+/// aberto), a arte do sistema com a lupa, ou o quadro vazio. `ro`: a ficha
+/// salva, só para ler (sem enquadramento, sem a dica do arrasto, e a arte num
+/// `<span>`, como o `readOnly` do site atual).
 pub(super) fn piece_slot(
     key: &str,
     piece: &Value,
@@ -66,23 +68,30 @@ pub(super) fn piece_slot(
     name: &str,
     art: &str,
     open: bool,
+    ro: bool,
 ) -> String {
     if let Some(url) = safe_url(piece) {
         let z = photo_zoom(piece.get("enq"));
         let k = escape(key);
         return format!(
-            "<div class=\"eq-img {class} tem{}\" data-eq-quadro=\"{k}\"><img class=\"eq-foto\" src=\"{}\" alt=\"\" draggable=\"false\" data-eq-foto=\"{k}\" style=\"--z:{}\" />{}<span class=\"eq-enq-dica\" aria-hidden=\"true\">arraste para deslocar</span></div>",
-            if open { " enq" } else { "" },
+            "<div class=\"eq-img {class} tem{}\" data-eq-quadro=\"{k}\"><img class=\"eq-foto\" src=\"{}\" alt=\"\" draggable=\"false\" data-eq-foto=\"{k}\" style=\"--z:{}\" />{}{}</div>",
+            if open && !ro { " enq" } else { "" },
             escape(&url),
             num(z),
-            zoom_button("data-eq-zoom", &url, name)
+            zoom_button("data-eq-zoom", &url, name),
+            if ro {
+                ""
+            } else {
+                "<span class=\"eq-enq-dica\" aria-hidden=\"true\">arraste para deslocar</span>"
+            }
         );
     }
     if art.is_empty() {
         return format!("<span class=\"eq-img {class}\" aria-hidden=\"true\"></span>");
     }
+    let tag = if ro { "span" } else { "div" };
     format!(
-        "<div class=\"eq-img {class} arte\"><span class=\"eq-arte arte-{}\" role=\"img\" aria-label=\"{}\"></span>{}</div>",
+        "<{tag} class=\"eq-img {class} arte\"><span class=\"eq-arte arte-{}\" role=\"img\" aria-label=\"{}\"></span>{}</{tag}>",
         escape(art),
         escape(if name.is_empty() {
             "Arte da peça"
@@ -94,9 +103,9 @@ pub(super) fn piece_slot(
 }
 
 /// `blocoEnquadra`: a barra de zoom e o "reenquadrar", no painel de ajuste,
-/// só para a peça com foto.
-pub(super) fn frame_block(key: &str, piece: &Value) -> String {
-    if safe_url(piece).is_none() {
+/// só para a peça com foto. Nada na ficha salva (`ro`).
+pub(super) fn frame_block(key: &str, piece: &Value, ro: bool) -> String {
+    if ro || safe_url(piece).is_none() {
         return String::new();
     }
     let pct = num(js::round(photo_zoom(piece.get("enq")) * 100.0));
@@ -318,7 +327,12 @@ fn bind_box(ed: &Rc<Editor>, b: &Element, cell: &DragCell) {
             let Some(t) = ev.target().and_then(|t| t.dyn_into::<Element>().ok()) else {
                 return;
             };
-            let Some(z) = t.closest("[data-enq-reset]").ok().flatten() else {
+            let Some(z) = t
+                .closest("[data-enq-reset]")
+                .ok()
+                .flatten()
+                .filter(|_| !e.read_only)
+            else {
                 return;
             };
             let key = z.get_attribute("data-enq-reset").unwrap_or_default();
@@ -343,7 +357,7 @@ fn bind_box(ed: &Rc<Editor>, b: &Element, cell: &DragCell) {
             let Some(r) = ev
                 .target()
                 .and_then(|t| t.dyn_into::<HtmlInputElement>().ok())
-                .filter(|r| r.has_attribute("data-enq-z"))
+                .filter(|r| !e.read_only && r.has_attribute("data-enq-z"))
             else {
                 return;
             };
@@ -361,6 +375,9 @@ fn bind_box(ed: &Rc<Editor>, b: &Element, cell: &DragCell) {
     }
     let (e, cell) = (ed.clone(), cell.clone());
     listen(b, "pointerdown", move |ev| {
+        if e.read_only {
+            return;
+        }
         let Some(p) = ev.dyn_ref::<PointerEvent>() else {
             return;
         };

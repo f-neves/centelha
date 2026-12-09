@@ -130,7 +130,7 @@ Estado: **aprovado em 25/11/2026; é regra.** Identificador de termo do jogo sai
 
 Nomes de Caminhos, Técnicas, Artes, criaturas e lugares são texto do jogo: ficam em português, nos dados, e não viram identificador. No código eles aparecem só como `id` (a string do JSON, como `punho-de-ferro`).
 
-## Criaturas e ataques (acréscimo de 25/11, pedido do Backend)
+## Criaturas e ataques (acréscimo de 25/11, pedido)
 
 | Português | Inglês | Português | Inglês |
 |---|---|---|---|
@@ -158,9 +158,9 @@ Nomes de Caminhos, Técnicas, Artes, criaturas e lugares são texto do jogo: fic
 
 **Categorias de criatura:** `aberracao` `Aberration`, `animal` `Animal`, `besta-magica` `MagicalBeast`, `celestial` `Celestial`, `construto` `Construct`, `corruptor` `Corruptor`, `dragao` `Dragon`, `elemental` `Elemental`, `fada` `Fey`, `gigante` `Giant`, `humanoide` `Humanoid`, `humanoide-monstruoso` `MonstrousHumanoid`, `limo` `Ooze`, `morto-vivo` `Undead`, `outsider` `Outsider`, `planta` `Plant`.
 
-## Derivados, regras e catálogos (acréscimo de 25/11, tarefa 002 do Backend)
+## Derivados, regras e catálogos (acréscimo de 25/11, tarefa 002)
 
-Oficializados como o Backend usou: `hp_line_reason` (`linhaPVMotivo`); sufixo `Patch` para a versão parcial que a forma aplica (`BodyPatch`, `AttributesPatch`, `EquipmentPatch`); `Timing`; `MainForm`; `ArsenalItem.reference` (`ref`); `WornArmor`; `lifted_weight` (peso erguido); `mass_band` (faixa de massa); `dodge` e `block` (Esquiva e Bloqueio como Defesa); `roll` (jogada); `penalty` (Penalidade); `against_shots` (`contraTiro`); `with_equipment` (`comEquipamento`); `Defense::Immune` (imune); `SwarmState` (`full_hp`, `individuals`, `minimum`, `still_swarm`); Absorção por tipo de dano `impact`, `cut`, `pierce` (Impacto, Corte, Perfuração); `pierce_level` também para o `resistPerf` da armadura.
+Oficializados como a tarefa usou: `hp_line_reason` (`linhaPVMotivo`); sufixo `Patch` para a versão parcial que a forma aplica (`BodyPatch`, `AttributesPatch`, `EquipmentPatch`); `Timing`; `MainForm`; `ArsenalItem.reference` (`ref`); `WornArmor`; `lifted_weight` (peso erguido); `mass_band` (faixa de massa); `dodge` e `block` (Esquiva e Bloqueio como Defesa); `roll` (jogada); `penalty` (Penalidade); `against_shots` (`contraTiro`); `with_equipment` (`comEquipamento`); `Defense::Immune` (imune); `SwarmState` (`full_hp`, `individuals`, `minimum`, `still_swarm`); Absorção por tipo de dano `impact`, `cut`, `pierce` (Impacto, Corte, Perfuração); `pierce_level` também para o `resistPerf` da armadura.
 
 Regras (`regras.json`): `size_accuracy` (`porteAcerto`), `derived` (`derivados`), `by_size` (`porte`), `tolerance` (`folga`), `floor` (`piso`), `strength_damage` (`danoForca`) com `one_hand`/`two_hands`, `scale_by_size` (`escalaPorTamanho`), `plus_wits`, `plus_willpower`, `traits` (`tracos`), `spark_mult`; os demais nomes técnicos das curvas seguem a tradução literal da chave.
 
@@ -168,7 +168,7 @@ Catálogos: `stats` (o bloco `arma`/`armadura`/`escudo`), `skill` (`pericia`), `
 
 Habilidades Secundárias de criatura (`musculatura`, `corrida`, `voo`, `halterofilismo`, `natacao`, `escalada`, `equilibrio` e outras) e as Habilidades de tiro do ataque natural (`disparo`, `atirador`, `arremesso`, ver `RANGED_SKILLS`) continuam texto: são chaves do mapa de Habilidades, não viram identificador. Quando uma delas aparecer como parâmetro de função, o nome em inglês é a tradução literal (`musculature`, `weightlifting`).
 
-## Ficha do jogador (acréscimo de 26/11, tarefa 003 do Backend)
+## Ficha do jogador (acréscimo de 26/11, tarefa 003)
 
 | Português | Inglês | Português | Inglês |
 |---|---|---|---|
@@ -186,7 +186,7 @@ Habilidades Secundárias de criatura (`musculatura`, `corrida`, `voo`, `halterof
 
 O passo de Batalha é `battle` em todo lugar: na saída da ficha (`Movement.battle`, `Step.battle`) e nas regras lidas (`rules::MovementRules.battle`, lido da chave `derivados.deslocamento.normal`). A soma de Defesa das mãos é `hands_defense`.
 
-## Glossário do livro (acréscimo de 26/11, tarefa 003 do Frontend)
+## Glossário do livro (acréscimo de 26/11, tarefa 003)
 
 | Português | Inglês |
 |---|---|
@@ -195,7 +195,7 @@ O passo de Batalha é `battle` em todo lugar: na saída da ficha (`Movement.batt
 | sinônimo | `alias` (`aliases`) |
 | definição | `definition` (`definicao`) |
 
-## Personagem, XP e Quase-Acerto (acréscimo de 26/11, tarefa 004 do Backend)
+## Personagem, XP e Quase-Acerto (acréscimo de 26/11, tarefa 004)
 
 | Português | Inglês | Português | Inglês |
 |---|---|---|---|
@@ -210,7 +210,7 @@ O passo de Batalha é `battle` em todo lugar: na saída da ficha (`Movement.batt
 
 `DamageMode` segue o `pierce` da Absorção por tipo: a variante é `Pierce`.
 
-## Dados e lance (acréscimo de 26/11, tarefa 006 do Backend)
+## Dados e lance (acréscimo de 26/11, tarefa 006)
 
 | Português | Inglês | Português | Inglês |
 |---|---|---|---|
@@ -224,7 +224,7 @@ O passo de Batalha é `battle` em todo lugar: na saída da ficha (`Movement.batt
 | dano bruto | `gross` | modificador manual | `manual_mod` |
 | dano absorvido | `absorbed` | margem do raspão / dano do raspão | `graze_margin` / `graze_damage` |
 
-## Catálogos da fase 2 (acréscimo de 26/11, tarefa 008 do Backend)
+## Catálogos da fase 2 (acréscimo de 26/11, tarefa 008)
 
 Proeza, Caminho e Técnica: a fonte usa "Proeza" nos dois sentidos (às vezes o Caminho, como "Proeza Quebra-Muralhas"; às vezes a compra, como na ficha). No código: cada entrada de `caminhos.json` é um Caminho (`path`); cada Técnica comprada é uma `technique`, e a lista das compradas na ficha é `feats` (por isso `feat_cost`, que é o custo pelo nível da Técnica, e `feat_scales`, de `escalasProeza`, que dá a escala por trilha que cada Técnica usa); `technique_modifier` é o `modProeza`.
 
@@ -245,7 +245,7 @@ Proeza, Caminho e Técnica: a fonte usa "Proeza" nos dois sentidos (às vezes o 
 
 No `grid` do Efeito: forma `shape`, âncora `anchor`, gatilho `trigger`, alvo `target`, persiste `persists`, matéria `matter`, condição `condition`, condição aparente `apparent_condition`, pega item `takes_item`, arena inteira `whole_arena`, dissipa `dispels`, fere `harms`, cura `heals`, teste `test`.
 
-## Card do bestiário e escalas (acréscimo de 26/11, tarefas 009 e 009a do Backend)
+## Card do bestiário e escalas (acréscimo de 26/11, tarefas 009 e 009a)
 
 | Português | Inglês | Português | Inglês |
 |---|---|---|---|
@@ -256,7 +256,7 @@ No `grid` do Efeito: forma `shape`, âncora `anchor`, gatilho `trigger`, alvo `t
 | zona / PV da linha de cima / de baixo | `zone_kg` / `hp_above` / `hp_below` | degrau (de uma escala) | `ScaleStep` |
 | provisório | `provisional` | escala de Centelha | `spark_scale` |
 
-## Ficha interativa (acréscimo de 26/11, tarefa 010 do Backend)
+## Ficha interativa (acréscimo de 26/11, tarefa 010)
 
 | Português | Inglês | Português | Inglês |
 |---|---|---|---|
@@ -270,7 +270,7 @@ No `grid` do Efeito: forma `shape`, âncora `anchor`, gatilho `trigger`, alvo `t
 | piso do Atributo | `attribute_floor` | teto da Arte pela Centelha | `arcane.art_level_cap.by_spark` |
 | custo da Raça | `Ancestry::cost` | | |
 
-## Colação e ficha, fatia 2 (acréscimo de 26/11, tarefas 011 e 012 do Backend)
+## Colação e ficha, fatia 2 (acréscimo de 26/11, tarefas 011 e 012)
 
 | Português | Inglês | Português | Inglês |
 |---|---|---|---|
@@ -281,7 +281,7 @@ No `grid` do Efeito: forma `shape`, âncora `anchor`, gatilho `trigger`, alvo `t
 | linha Preparo, Golpe e Recuperação da ficha | `sheet_anatomy` | alcance do arremesso / Força aplicada (FAA) | `throw_range` / `reserve` |
 | tabela do livro (a reforma do P/G/R) | `PgrReform`, `PgrRow` (`melee`, `shot`) | regras do arremesso | `ThrowRules` |
 
-## Dados de texto e cliente do banco (acréscimo de 26/11, tarefas 014 e 014a do Backend)
+## Dados de texto e cliente do banco (acréscimo de 26/11, tarefas 014 e 014a)
 
 | Português | Inglês | Português | Inglês |
 |---|---|---|---|
@@ -289,7 +289,7 @@ No `grid` do Efeito: forma `shape`, âncora `anchor`, gatilho `trigger`, alvo `t
 | resiste (da Virtude) | `resists` | sessão (o token do usuário) | `Session` |
 | conduta | `conduct` | | |
 
-## Regras do Arcano (acréscimo de 26/11, tarefa 016 do Backend)
+## Regras do Arcano (acréscimo de 26/11, tarefa 016)
 
 | Português | Inglês | Português | Inglês |
 |---|---|---|---|
@@ -300,7 +300,7 @@ No `grid` do Efeito: forma `shape`, âncora `anchor`, gatilho `trigger`, alvo `t
 | aberturas (graus do arco) | `openings` | estado no lado | `side_state` |
 | fatias | `slices` | árvore de texto (de uma regra) | `Node` |
 
-## Cliente do banco, só leitura (acréscimo de 26/11, tarefa 015 do Backend)
+## Cliente do banco, só leitura (acréscimo de 26/11, tarefa 015)
 
 | Português | Inglês | Português | Inglês |
 |---|---|---|---|
@@ -318,7 +318,7 @@ No `grid` do Efeito: forma `shape`, âncora `anchor`, gatilho `trigger`, alvo `t
 | posição da imagem | `image_position` | à mão / aplicada em (migração) | `by_hand` / `applied_at` |
 | resumo (da ficha na mesa: Vida, Energia) | `summary` (o mesmo termo do resumo do capítulo, em outro contexto) | | |
 
-## Força, carga e mãos (acréscimo de 26/11, tarefas 013 e 014 do Backend)
+## Força, carga e mãos (acréscimo de 26/11, tarefas 013 e 014)
 
 | Português | Inglês | Português | Inglês |
 |---|---|---|---|
@@ -330,7 +330,7 @@ No `grid` do Efeito: forma `shape`, âncora `anchor`, gatilho `trigger`, alvo `t
 | ataque duplo (uma arma em cada mão; ver `dual_wield`) | `DualAttack` | peça do arsenal para uma referência | `piece_for` |
 | campo de edição da peça | `EditField` | sincronizar as mãos (aqui `slot` é a mão da ficha, não a vaga do banco) | `sync_slots` |
 
-## Imagens do carrossel do bestiário (acréscimo de 03/12, tarefa 027 do Backend)
+## Imagens do carrossel do bestiário (acréscimo de 03/12, tarefa 027)
 
 | Português | Inglês | Português | Inglês |
 |---|---|---|---|
@@ -339,7 +339,7 @@ No `grid` do Efeito: forma `shape`, âncora `anchor`, gatilho `trigger`, alvo `t
 | sexo da imagem (homem, mulher) | `ImageSex` (`Man`, `Woman`) | legenda | `caption` |
 | estilo (padrão) | `style` (`DEFAULT_STYLE`) | máximo do carrossel | `MAX_CAROUSEL` |
 
-## Painel de combate e a fonte do elemento (acréscimo de 03/12, tarefas 025, 028 e 029 do Backend)
+## Painel de combate e a fonte do elemento (acréscimo de 03/12, tarefas 025, 028 e 029)
 
 | Português | Inglês | Português | Inglês |
 |---|---|---|---|
@@ -349,7 +349,7 @@ No `grid` do Efeito: forma `shape`, âncora `anchor`, gatilho `trigger`, alvo `t
 | fonte do elemento (nenhuma, comum, com condição especial) | `ElementalSource` (`None`, `Common`, `Special`) | condição especial (da fonte) | `elemental_special_*` |
 
 
-## Página e editor do bestiário (acréscimo de 03/12, tarefa 026 do Backend)
+## Página e editor do bestiário (acréscimo de 03/12, tarefa 026)
 
 | Português | Inglês | Português | Inglês |
 |---|---|---|---|
@@ -361,7 +361,7 @@ No `grid` do Efeito: forma `shape`, âncora `anchor`, gatilho `trigger`, alvo `t
 | ordem da lista | `SortKey`, `sort_cards` | ids antigos | `OldIds` |
 | texto da busca (`data-txt`) | `search_text` | | |
 
-## Linha e ordem do bestiário (acréscimo de 06/12, tarefa 064 do Backend)
+## Linha e ordem do bestiário (acréscimo de 06/12, tarefa 064)
 
 | Português | Inglês | Português | Inglês |
 |---|---|---|---|
@@ -370,7 +370,7 @@ No `grid` do Efeito: forma `shape`, âncora `anchor`, gatilho `trigger`, alvo `t
 | cálculo dos ranks | `sort_ranks` | ordem da ilha | `sort_ranked` |
 | item da lista ordenada | `RankedCard` | prefixo dos atributos de rank | `data-ord-*` |
 
-## Textos do `BestaCard.astro` e Centelhas do filtro (acréscimo de 06/12, tarefa 065 do Backend)
+## Textos do `BestaCard.astro` e Centelhas do filtro (acréscimo de 06/12, tarefa 065)
 
 | Português | Inglês | Português | Inglês |
 |---|---|---|---|
@@ -380,7 +380,7 @@ No `grid` do Efeito: forma `shape`, âncora `anchor`, gatilho `trigger`, alvo `t
 | título da linha da Couraça (065a) | `carapace_title` | texto da Couraça, nível e perfil (065a) | `carapace_text` |
 | linha de meta do poder natural (065a) | `natural_meta_text` | | |
 
-## Textos de regra do card fechado (acréscimo de 07/12, tarefa 069 do Backend)
+## Textos de regra do card fechado (acréscimo de 07/12, tarefa 069)
 
 | Português | Inglês | Português | Inglês |
 |---|---|---|---|
@@ -391,7 +391,7 @@ No `grid` do Efeito: forma `shape`, âncora `anchor`, gatilho `trigger`, alvo `t
 
 Nota: no card, a chave da Bravura é `valor`, não `bravura`.
 
-## Gravar a ficha (acréscimo de 03/12, tarefa 031 do Backend)
+## Gravar a ficha (acréscimo de 03/12, tarefa 031)
 
 | Português | Inglês | Português | Inglês |
 |---|---|---|---|
@@ -399,7 +399,7 @@ Nota: no card, a chave da Bravura é `valor`, não `bravura`.
 | `atualizado_em` | `updated_at` | `mesa_id` (na linha do personagem) | `table_id` |
 | ficha na forma gravada | `for_saving` | ficha na forma de leitura | `for_reading` |
 
-## Árvore das Técnicas e índice dos fixados (acréscimo de 03/12, tarefas 016 e 016b do Frontend)
+## Árvore das Técnicas e índice dos fixados (acréscimo de 03/12, tarefas 016 e 016b)
 
 | Português | Inglês | Português | Inglês |
 |---|---|---|---|
@@ -410,7 +410,7 @@ Nota: no card, a chave da Bravura é `valor`, não `bravura`.
 
 As classes CSS `arv-*`, `cam-*` e `tec-*` ficam em português por paridade com o site atual; não são identificadores do Rust.
 
-## Rolador de dados e a Raça (acréscimo de 03/12, tarefa 032 do Backend)
+## Rolador de dados e a Raça (acréscimo de 03/12, tarefa 032)
 
 | Português | Inglês | Português | Inglês |
 |---|---|---|---|
@@ -424,7 +424,7 @@ As classes CSS `arv-*`, `cam-*` e `tec-*` ficam em português por paridade com o
 | resumo da rolagem | `summary` | linha do Alvo | `outcome_text` |
 | atributo dos campos do rolador | `data-rd` (como no site atual) | | |
 
-## Textos do card do bestiário (acréscimo de 03/12, tarefa 033 do Backend)
+## Textos do card do bestiário (acréscimo de 03/12, tarefa 033)
 
 | Português | Inglês | Português | Inglês |
 |---|---|---|---|
@@ -433,7 +433,7 @@ As classes CSS `arv-*`, `cam-*` e `tec-*` ficam em português por paridade com o
 | linha de PV | `hp line` (`hp_line_text`) | rótulos dos Atributos | `ATTRIBUTE_LABELS` |
 | rótulo do elemento | `element_label` | Atributos raciais (na ordem do arquivo) | `Ancestry::attributes`, `attribute` |
 
-## Página da ficha (acréscimo de 03/12, tarefas 018 e 018b do Frontend)
+## Página da ficha (acréscimo de 03/12, tarefas 018 e 018b)
 
 | Português | Inglês | Português | Inglês |
 |---|---|---|---|
@@ -442,7 +442,7 @@ As classes CSS `arv-*`, `cam-*` e `tec-*` ficam em português por paridade com o
 
 Os ids e classes da casca (`fdeck`, `xpbar`, `fx-bar` e os outros) ficam como no site atual, por paridade.
 
-## Validação da fonte da criatura (acréscimo de 03/12, tarefa 034 do Backend)
+## Validação da fonte da criatura (acréscimo de 03/12, tarefa 034)
 
 | Português | Inglês | Português | Inglês |
 |---|---|---|---|
@@ -452,7 +452,7 @@ Os ids e classes da casca (`fdeck`, `xpbar`, `fx-bar` e os outros) ficam como no
 | expressão regular do JavaScript | `js_regex::Regex` | núcleo que repete o Zod (interno) | `zod_like` |
 | regras de poder da criatura (interno) | `bestiary_powers` | | |
 
-## A sessão do Supabase (acréscimo de 03/12, tarefa 035 do Backend)
+## A sessão do Supabase (acréscimo de 03/12, tarefa 035)
 
 | Português | Inglês | Português | Inglês |
 |---|---|---|---|
@@ -469,7 +469,7 @@ Os ids e classes da casca (`fdeck`, `xpbar`, `fx-bar` e os outros) ficam como no
 
 `Session` (só o token de acesso, da primeira entrega) não é `StoredSession` (o objeto inteiro que o `supabase-js` guarda).
 
-## Vocabulário de elementos (acréscimo de 03/12, tarefa 036 do Backend)
+## Vocabulário de elementos (acréscimo de 03/12, tarefa 036)
 
 | Português | Inglês | Português | Inglês |
 |---|---|---|---|
@@ -479,7 +479,7 @@ Os ids e classes da casca (`fdeck`, `xpbar`, `fx-bar` e os outros) ficam como no
 
 Os campos `nome`, `palavras`, `grupos` e `rotulos` ficam como no arquivo, por paridade.
 
-## Escritas do PostgREST (acréscimo de 03/12, tarefa 041 do Backend)
+## Escritas do PostgREST (acréscimo de 03/12, tarefa 041)
 
 | Português | Inglês | Português | Inglês |
 |---|---|---|---|
@@ -490,7 +490,7 @@ Os campos `nome`, `palavras`, `grupos` e `rotulos` ficam como no arquivo, por pa
 
 Os nomes de tabela e coluna (`personagens`, `mesa_membros` e os outros) ficam como no banco.
 
-## Entrar por link (acréscimo de 03/12, tarefa 043 do Backend)
+## Entrar por link (acréscimo de 03/12, tarefa 043)
 
 | Português | Inglês | Português | Inglês |
 |---|---|---|---|
@@ -501,7 +501,7 @@ Os nomes de tabela e coluna (`personagens`, `mesa_membros` e os outros) ficam co
 
 Os códigos do servidor (`over_email_send_rate_limit`, `otp_disabled` e afins) ficam como ele os manda.
 
-## Índice e marcação das referências (acréscimo de 05/12, tarefa 020 do Frontend)
+## Índice e marcação das referências (acréscimo de 05/12, tarefa 020)
 
 | Português | Inglês | Português | Inglês |
 |---|---|---|---|
@@ -509,7 +509,7 @@ Os códigos do servidor (`over_email_send_rate_limit`, `otp_disabled` e afins) f
 | o que o índice lê | `Sources` | marcação das referências | `Refs`, `Mark`, `Marked` |
 | caminho por onde o cartão acha o item | `via` (`ref`, `hash`, `path`) | auto-link | `autolink` |
 
-## Ficha, fatia 2 (acréscimo de 05/12, tarefa 022 do Frontend)
+## Ficha, fatia 2 (acréscimo de 05/12, tarefa 022)
 
 | Português | Inglês | Português | Inglês |
 |---|---|---|---|
@@ -517,7 +517,7 @@ Os códigos do servidor (`over_email_send_rate_limit`, `otp_disabled` e afins) f
 | faísca (o desenho; não é a Centelha, nível de poder) | `spark_svg` (módulo `spark`) | fecha no clique do fundo (`fecharNoFundo`) | `close_on_backdrop` |
 | nome dos pacotes do WebAssembly | `pkg_names` (`PKG_NAME`, `SHEET_PKG_NAME`) | | |
 
-## Ficha, fatia 3 (acréscimo de 05/12, tarefa 025 do Frontend)
+## Ficha, fatia 3 (acréscimo de 05/12, tarefa 025)
 
 | Português | Inglês | Português | Inglês |
 |---|---|---|---|
@@ -526,7 +526,7 @@ Os códigos do servidor (`over_email_send_rate_limit`, `otp_disabled` e afins) f
 | botão ✦ das especialidades | `spec_btn` | seção recolhível | `sec_col` (`apply_sec_col`) |
 | verdadeiro como o `!!` do JavaScript | `js_truthy` | ordem alfabética dos nomes da ficha | `sort_names` |
 
-## Fluxo da ficha e XP (acréscimo de 05/12, tarefa 042 do Backend)
+## Fluxo da ficha e XP (acréscimo de 05/12, tarefa 042)
 
 | Português | Inglês | Português | Inglês |
 |---|---|---|---|
@@ -537,7 +537,7 @@ Os códigos do servidor (`over_email_send_rate_limit`, `otp_disabled` e afins) f
 
 Os nomes seguem as palavras do banco: `sheet` nas funções `*_ficha`, `character` na tabela `personagem_xp` e nas escritas de `personagens`.
 
-## Tabelas e funções da mesa (acréscimo de 06/12, tarefa 045 do Backend)
+## Tabelas e funções da mesa (acréscimo de 06/12, tarefa 045)
 
 | Português | Inglês | Português | Inglês |
 |---|---|---|---|
@@ -548,7 +548,7 @@ Os nomes seguem as palavras do banco: `sheet` nas funções `*_ficha`, `characte
 | gerar código de convite novo | `regenerate_invite_code` | excluir a própria conta, excluir conta (admin) | `delete_my_account`, `delete_account` |
 | listar contas (admin) | `list_accounts` | filtro "diferente de" | `neq` |
 
-## Ficha, fatia 4 (acréscimo de 06/12, tarefa 026 do Frontend)
+## Ficha, fatia 4 (acréscimo de 06/12, tarefa 026)
 
 | Português | Inglês | Português | Inglês |
 |---|---|---|---|
@@ -556,7 +556,7 @@ Os nomes seguem as palavras do banco: `sheet` nas funções `*_ficha`, `characte
 | estado das pílulas | `refresh_techniques` | comprar ou devolver pela pílula | `click_technique` |
 | abrir ou recolher a Proeza | `set_path_open` | grupo de Proezas por Atributo (classe do site atual) | `camgrupo` |
 
-## Ficha, fatia 5 (acréscimo de 06/12, tarefa 027 do Frontend)
+## Ficha, fatia 5 (acréscimo de 06/12, tarefa 027)
 
 | Português | Inglês | Português | Inglês |
 |---|---|---|---|
@@ -565,7 +565,7 @@ Os nomes seguem as palavras do banco: `sheet` nas funções `*_ficha`, `characte
 | rótulo do parâmetro que abre o cartão de formas | `param_label` | estado de tela dos Efeitos | `only_bought`, `all_open`, `group_open` |
 | recolher um grupo de Efeitos (atributo do site atual) | `data-eftog` | | |
 
-## Storage (acréscimo de 06/12, tarefa 046 do Backend)
+## Storage (acréscimo de 06/12, tarefa 046)
 
 | Português | Inglês | Português | Inglês |
 |---|---|---|---|
@@ -575,7 +575,7 @@ Os nomes seguem as palavras do banco: `sheet` nas funções `*_ficha`, `characte
 | enviar arquivo | `upload_file`, `FileUpload`, `Uploaded`, `upsert`, `content_type` | remover arquivos | `remove_files` |
 | erro do Storage | `StorageError`, `StorageErrorKind` (`Api`, `Unknown`, `InvalidInput`) | | |
 
-## O cliente do Supabase no site (acréscimo de 06/12, tarefa 047 do Backend)
+## O cliente do Supabase no site (acréscimo de 06/12, tarefa 047)
 
 | Português | Inglês | Português | Inglês |
 |---|---|---|---|
@@ -583,7 +583,7 @@ Os nomes seguem as palavras do banco: `sheet` nas funções `*_ficha`, `characte
 | agora, em milissegundos | `now_ms` | configuração quando há as duas variáveis | `Config::from_optional` |
 | os `<meta>` do Supabase no head | `supabase_meta` | variáveis e nomes dos `<meta>` | `SUPABASE_ENV_URL`, `SUPABASE_ENV_ANON`, `SUPABASE_META_URL`, `SUPABASE_META_ANON` |
 
-## Grupo no cliente (acréscimo de 06/12, tarefa 048 do Backend)
+## Grupo no cliente (acréscimo de 06/12, tarefa 048)
 
 | Português | Inglês | Português | Inglês |
 |---|---|---|---|
@@ -592,7 +592,7 @@ Os nomes seguem as palavras do banco: `sheet` nas funções `*_ficha`, `characte
 | gravar lances, XP inicial, revelar | `set_record_strikes`, `set_starting_xp`, `set_reveal` | papel do membro, tirar membro | `set_member_role` (`MemberRole::as_str`), `remove_member` |
 | apagar ficha | `delete_character` | | |
 
-## Ficha, fatia 6 (acréscimo de 06/12, tarefa 028 do Frontend)
+## Ficha, fatia 6 (acréscimo de 06/12, tarefa 028)
 
 | Português | Inglês | Português | Inglês |
 |---|---|---|---|
@@ -601,19 +601,19 @@ Os nomes seguem as palavras do banco: `sheet` nas funções `*_ficha`, `characte
 | achar a régua pela chave | `dots_span` | aviso do piso racial | `floor_notice` |
 | classes e atributos do site atual (ficam por paridade) | `ante-bloco`, `ante-grupo`, `ante-cab`, `ante-nome`, `ante-rm`, `data-ante-add`, `data-ante-nome`, `data-ante-rm` | | |
 
-## Opções de itens (acréscimo de 06/12, tarefa 050 do Backend)
+## Opções de itens (acréscimo de 06/12, tarefa 050)
 
 | Português | Inglês | Português | Inglês |
 |---|---|---|---|
 | opções de itens lidas só do catálogo | `item_options_from_catalog` | ordem dos escudos no catálogo (interno) | `shield_order` |
 
-## Textos de erro do Grupo (acréscimo de 06/12, tarefa 049 do Backend)
+## Textos de erro do Grupo (acréscimo de 06/12, tarefa 049)
 
 | Português | Inglês | Português | Inglês |
 |---|---|---|---|
 | texto de erro do Grupo (ao lado do `flow_error_text`) | `record_strikes_error_text`, `starting_xp_error_text`, `create_slot_error_text`, `claim_sheet_error_text`, `set_reveal_error_text` | texto da exclusão de ficha recusada | `delete_character_refused_text` |
 
-## Ficha, fatia 7 (acréscimo de 06/12, tarefa 029 do Frontend)
+## Ficha, fatia 7 (acréscimo de 06/12, tarefa 029)
 
 | Português | Inglês | Português | Inglês |
 |---|---|---|---|
@@ -628,14 +628,14 @@ Os nomes seguem as palavras do banco: `sheet` nas funções `*_ficha`, `characte
 
 Nomes de classe e atributo do site atual que ficam por paridade: `eq-peca`, `eq-uso`, `eqm-c`, `eq-n`, `data-ars`, `data-ars-rm`, `data-ars-add`, `data-eqm`, `data-uso`.
 
-## Lidas do catálogo (acréscimo de 06/12, tarefas 053 e 054 do Backend)
+## Lidas do catálogo (acréscimo de 06/12, tarefas 053 e 054)
 
 | Português | Inglês | Português | Inglês |
 |---|---|---|---|
 | painel de combate lido só do catálogo | `combat_panel_from_catalog` | anatomia e teto da rajada lidos do catálogo | `sheet_anatomy_from_catalog`, `sheet_flurry_cap_from_catalog` |
 | miolo da classe de tempo | `time_class_with` | arma do catálogo por id ou nome | `Catalog::weapon_by_id_or_name` |
 
-## Ficha, fatia 8 (acréscimo de 06/12, tarefa 030 do Frontend)
+## Ficha, fatia 8 (acréscimo de 06/12, tarefa 030)
 
 | Português | Inglês | Português | Inglês |
 |---|---|---|---|
@@ -645,7 +645,7 @@ Nomes de classe e atributo do site atual que ficam por paridade: `eq-peca`, `eq-
 
 Nomes de classe e atributo do site atual que ficam por paridade: `eq-peca arm`, `eq-vestir`, `eq-n`, `abs-t`, `abs-nota`, `cmb`, `data-arm-peca`, `data-arm-nums`, `data-arm-vestir`, `data-arm-rm`, `data-arm-nome`, `data-arm-add`.
 
-## Ficha, fatia 9 (acréscimo de 06/12, tarefa 031 do Frontend)
+## Ficha, fatia 9 (acréscimo de 06/12, tarefa 031)
 
 | Português | Inglês | Português | Inglês |
 |---|---|---|---|
@@ -657,7 +657,7 @@ Nomes de classe e atributo do site atual que ficam por paridade: `eq-peca arm`, 
 
 Nomes de classe e atributo do site atual que ficam por paridade: `bolsa`, `bolsa-tbl`, `fa-wrap`, `fa-head`, `fa-linha`, `fa-chart`, `data-bolsa`, `data-bolsa-nome`, `data-bolsa-peso`, `data-bolsa-add`, `data-bolsa-rm`, `data-fa-carga`, `data-fa-graf`, `data-fa-esc`.
 
-## Regras da ficha (acréscimo de 06/12, tarefa 059 do Backend)
+## Regras da ficha (acréscimo de 06/12, tarefa 059)
 
 | Português | Inglês | Português | Inglês |
 |---|---|---|---|
@@ -665,7 +665,7 @@ Nomes de classe e atributo do site atual que ficam por paridade: `bolsa`, `bolsa
 | Vida pela massa | `hp_by_mass` | escala por Tamanho | `scale_by_size` |
 | peso erguido (criatura) | `creature_lift` | ordenação por inserção / por balde (motor) | `insertion_sort_by`, `stable_sort_by_small_key` |
 
-## Números de força (acréscimo de 06/12, tarefa 060 do Backend)
+## Números de força (acréscimo de 06/12, tarefa 060)
 
 | Português | Inglês | Português | Inglês |
 |---|---|---|---|
@@ -675,7 +675,7 @@ Nomes de classe e atributo do site atual que ficam por paridade: `bolsa`, `bolsa
 | peso acima da cabeça | `overhead` | teto do arremesso | `cap` |
 | Vel. de Corrida e de Natação sem carga | `run`, `swim` | | |
 
-## Ficha, fatia 10 (acréscimo de 06/12, tarefa 032 do Frontend)
+## Ficha, fatia 10 (acréscimo de 06/12, tarefa 032)
 
 | Português | Inglês | Português | Inglês |
 |---|---|---|---|
@@ -686,13 +686,13 @@ Nomes de classe e atributo do site atual que ficam por paridade: `bolsa`, `bolsa
 
 Nomes de classe e atributo do site atual que ficam por paridade: `eq-img`, `eq-foto`, `eq-img-zoom`, `eqm-enq`, `data-eq-quadro`, `data-enq-z`, `data-enq-reset`, `data-eq-zoom`, `data-eq-zoom-arte`, `ftab-bar`, `ftab`, `ftab-fita`, `fx-bar`, `fvitais`.
 
-## Erro de rede (acréscimo de 06/12, tarefas 061 e 061b do Backend)
+## Erro de rede (acréscimo de 06/12, tarefas 061 e 061b)
 
 | Português | Inglês | Português | Inglês |
 |---|---|---|---|
 | texto do erro JavaScript | `js_error_text` | erro de transporte (nome, mensagem) | `Error::Transport { name, message }`, `Error::transport` |
 
-## Termos dos Derivados (acréscimo de 06/12, tarefa 062 do Backend)
+## Termos dos Derivados (acréscimo de 06/12, tarefa 062)
 
 | Português | Inglês | Português | Inglês |
 |---|---|---|---|
@@ -705,7 +705,7 @@ Nomes de classe e atributo do site atual que ficam por paridade: `eq-img`, `eq-f
 | Iniciativa | `InitiativeTerms` | deslocamentos e saltos | `MovementTerms` |
 | Batalha, Arranque, Corrida, Natação | `BattleTerms`, `DashTerms`, `RunTerms`, `SwimTerms` | Salto Vertical, Salto Parado, Salto Correndo | `VerticalJumpTerms`, `StandingJumpTerms`, `RunningJumpTerms` |
 
-## Ficha, fatia 11, parte 1 (acréscimo de 06/12, tarefas 035 e 036 do Frontend)
+## Ficha, fatia 11, parte 1 (acréscimo de 06/12, tarefas 035 e 036)
 
 | Português | Inglês | Português | Inglês |
 |---|---|---|---|
@@ -714,7 +714,7 @@ Nomes de classe e atributo do site atual que ficam por paridade: `eq-img`, `eq-f
 | marcas de uma raiz (na ilha) | `RootRefs`, `root_refs` | embrulhar o nome com a marca | `link`, `word_at` |
 | lista das 97 marcas do site atual (prova) | `SHEET_REFS`, `SHEET_REF_ROOTS` | conferência das marcas e do enquadramento a 375 px | `checkSheetRefs`, `checkSheetFrame` |
 
-## Ficha, fatia 11, parte 2 (acréscimo de 06/12, tarefa 038 do Frontend)
+## Ficha, fatia 11, parte 2 (acréscimo de 06/12, tarefa 038)
 
 | Português | Inglês | Português | Inglês |
 |---|---|---|---|
@@ -722,13 +722,13 @@ Nomes de classe e atributo do site atual que ficam por paridade: `eq-img`, `eq-f
 | balão de conta (na ilha) | `calc::bind`, `.calcpop` | frase no atributo da linha | `data-calc` |
 | conferência dos balões (P2) | `checkSheetDerived` | prova da frase nas 280 fichas | `tests/derived_calc.rs` |
 
-## Ficha, ordem dos nomes (acréscimo de 06/12, tarefa 039 do Frontend)
+## Ficha, ordem dos nomes (acréscimo de 06/12, tarefa 039)
 
 | Português | Inglês | Português | Inglês |
 |---|---|---|---|
 | ordem dos nomes da ficha (uma função só) | `sort_names` | referência da ordem do site atual (gerada) | `sheet-name-order.json`, `sheet-name-order.mjs` |
 
-## Ficha, o modal do traço (acréscimo de 06/12, tarefa 041 do Frontend)
+## Ficha, o modal do traço (acréscimo de 06/12, tarefa 041)
 
 | Português | Inglês | Português | Inglês |
 |---|---|---|---|
@@ -736,7 +736,7 @@ Nomes de classe e atributo do site atual que ficam por paridade: `eq-img`, `eq-f
 | abrir o diálogo com um item | `open_item` | abrir o diálogo com um conteúdo de fora | `open_payload` |
 | referência do modal (gerada) | `sheet-trait-modal.json`, `sheet-trait-modal.mjs` | conferência do modal (P2) | `checkSheetTraitModal` |
 
-## Ficha, as faltas finais (acréscimo de 06/12, tarefa 043 do Frontend)
+## Ficha, as faltas finais (acréscimo de 06/12, tarefa 043)
 
 | Português | Inglês | Português | Inglês |
 |---|---|---|---|
@@ -744,19 +744,19 @@ Nomes de classe e atributo do site atual que ficam por paridade: `eq-img`, `eq-f
 | conferência do "Nesta página" (P2) | `checkSheetOnThisPage` | esconder o botão fixo nas conferências (P2) | `sheetHideOnThisPage` |
 | conferência da marca no cabeçalho (P2) | `checkSheetTheadRef` | conferência das marcas da ficha cheia (P2) | `checkSheetFullRefs` |
 
-## Ficha, sem pulo ao desenhar (acréscimo de 06/12, tarefa 044 do Frontend)
+## Ficha, sem pulo ao desenhar (acréscimo de 06/12, tarefa 044)
 
 | Português | Inglês | Português | Inglês |
 |---|---|---|---|
 | conferência do pulo da página ao desenhar (P2) | `checkSheetLayoutShift` | soma dos deslocamentos de layout (limite 0,1) | `layout-shift`, `PerformanceObserver` |
 
-## Ficha, o pacote sem as ilhas alheias (acréscimo de 06/12, tarefa 045 do Frontend)
+## Ficha, o pacote sem as ilhas alheias (acréscimo de 06/12, tarefa 045)
 
 | Português | Inglês | Português | Inglês |
 |---|---|---|---|
 | conferência das ilhas do pacote da ficha (P2) | `checkSheetIslands` | ilha que a ficha não usa e sai do pacote | `#[cfg(not(feature = "sheet"))]` |
 
-## Ficha, os pulos que sobraram (acréscimo de 06/12, tarefa 046 do Frontend)
+## Ficha, os pulos que sobraram (acréscimo de 06/12, tarefa 046)
 
 | Português | Inglês | Português | Inglês |
 |---|---|---|---|
@@ -764,7 +764,7 @@ Nomes de classe e atributo do site atual que ficam por paridade: `eq-img`, `eq-f
 | conferência do pulo de um capítulo (P2) | `checkChapterLayoutShift` | medida comum do pulo (P2) | `measureShift` |
 | fontes pré-carregadas | `PRELOADED_FONTS` | modo de abas já no gerador | `ficha-abas`, `ftab on` |
 
-## Bestiário, fatia 1 (acréscimo de 07/12, tarefa 047 do Frontend)
+## Bestiário, fatia 1 (acréscimo de 07/12, tarefa 047)
 
 | Português | Inglês | Português | Inglês |
 |---|---|---|---|
@@ -773,7 +773,7 @@ Nomes de classe e atributo do site atual que ficam por paridade: `eq-img`, `eq-f
 | cards abertos na página | `OPEN_CARDS` | card adiado (em `<template>`) | `besta-adiada` |
 | conferência do topo contra o site atual (P2) | `checkBestiaryTop`, `READ_TOP` | conferência da arte (P2) | `checkBestiaryArt` |
 
-## Bestiário, fatia 2 (acréscimo de 07/12, tarefa 048 do Frontend)
+## Bestiário, fatia 2 (acréscimo de 07/12, tarefa 048)
 
 | Português | Inglês | Português | Inglês |
 |---|---|---|---|
@@ -781,7 +781,7 @@ Nomes de classe e atributo do site atual que ficam por paridade: `eq-img`, `eq-f
 | ataque do card | `Attack` | traços (Vontade, Aparência, Virtudes) | `Traits` |
 | troca do nome de papel na referência | `neutralize` | impressão do texto do painel | `panelPrint` |
 
-## Bestiário, fatia 3 (acréscimo de 07/12, tarefa 049 do Frontend)
+## Bestiário, fatia 3 (acréscimo de 07/12, tarefa 049)
 
 | Português | Inglês | Português | Inglês |
 |---|---|---|---|
@@ -789,7 +789,7 @@ Nomes de classe e atributo do site atual que ficam por paridade: `eq-img`, `eq-f
 | cartão dos Poderes | `Mech` | nomes de Artes, Habilidades e Técnicas | `Names` |
 | painel escondido permitido na busca | `PAINEIS_PERMITIDOS` | impressão do texto de um bloco | `printBlocks` |
 
-## Bestiário, fatia 4 (acréscimo de 07/12, tarefa 050 do Frontend)
+## Bestiário, fatia 4 (acréscimo de 07/12, tarefa 050)
 
 | Português | Inglês | Português | Inglês |
 |---|---|---|---|
@@ -800,7 +800,7 @@ Nomes de classe e atributo do site atual que ficam por paridade: `eq-img`, `eq-f
 
 `SKIPPED_ATTRS` e `READ_REFS` são de `tools/site/bestiary-top.mjs`.
 
-## Bestiário, fatia 5 (acréscimo de 07/12, tarefa 051 do Frontend)
+## Bestiário, fatia 5 (acréscimo de 07/12, tarefa 051)
 
 | Português | Inglês | Português | Inglês |
 |---|---|---|---|
@@ -809,14 +809,14 @@ Nomes de classe e atributo do site atual que ficam por paridade: `eq-img`, `eq-f
 | conferência das ilhas do bestiário (P2) | `checkBestiaryIslands` | conferência do permalink (P2) | `checkBestiaryPermalinks` |
 | regra do alvo do endereço (ilha) | `resolve_target` | sonda do pulo de leiaute (P2) | `BESTIARY_SHIFT_PROBE` |
 
-## O modal sem rolar (acréscimo de 07/12, tarefa 052 do Frontend)
+## O modal sem rolar (acréscimo de 07/12, tarefa 052)
 
 | Português | Inglês | Português | Inglês |
 |---|---|---|---|
 | abrir o diálogo sem rolar a página | `open_no_scroll` | devolver a rolagem por quadros | `restore_scroll` |
 | conferência do modal sem rolar (P2) | `checkSheetModalNoScroll` | espera da última devolução (P2) | `refModalRestored` |
 
-## Bestiário, fatia 6 (acréscimo de 07/12, tarefa 053 do Frontend)
+## Bestiário, fatia 6 (acréscimo de 07/12, tarefa 053)
 
 | Português | Inglês | Português | Inglês |
 |---|---|---|---|
@@ -825,7 +825,7 @@ Nomes de classe e atributo do site atual que ficam por paridade: `eq-img`, `eq-f
 | roteiro dos filtros (P2) | `bestiary-filters.mjs`, `runScript` | conferência dos filtros (P2) | `checkBestiaryFilters`, `diffScript` |
 | parte própria da P2 | `HYDRATION_ALONE` | botão de fixar | `.besta-pin` |
 
-## Esperas por condição na P2 (acréscimo de 07/12, tarefa 061 da Infraestrutura)
+## Esperas por condição na P2 (acréscimo de 07/12, tarefa 061)
 
 | Português | Inglês | Português | Inglês |
 |---|---|---|---|
@@ -833,7 +833,7 @@ Nomes de classe e atributo do site atual que ficam por paridade: `eq-img`, `eq-f
 | reabrir a página e conferir o tema (P2) | `reopenTheme` | rodar só uma conferência da ficha (CI) | `SHEET_CHECK` |
 | somar na aba o tempo do `until` e do `settleScroll` (P2; o `untilTrue` não entra na soma; acréscimo da tarefa 063) | `noteWait` | campos da linha de cada página (P2) | `reabrir N ms`, `esperas N ms (K no limite)` |
 
-## Bestiário, fatia 7 (acréscimo de 07/12, tarefa 054 do Frontend)
+## Bestiário, fatia 7 (acréscimo de 07/12, tarefa 054)
 
 | Português | Inglês | Português | Inglês |
 |---|---|---|---|
@@ -842,7 +842,7 @@ Nomes de classe e atributo do site atual que ficam por paridade: `eq-img`, `eq-f
 | roteiro do visor e do cartão (P2) | `bestiary-viewer.mjs`, `runViewer` | conferência do visor (P2) | `checkBestiaryViewer` |
 | partes do bestiário na P2 | `HYDRATION_ALONE_PARTS` | entrada do visor e do cartão | `viewer` |
 
-## Editor do bestiário, o pacote (acréscimo de 07/12, tarefa 073 do Backend)
+## Editor do bestiário, o pacote (acréscimo de 07/12, tarefa 073)
 
 | Português | Inglês | Português | Inglês |
 |---|---|---|---|
@@ -852,7 +852,7 @@ Nomes de classe e atributo do site atual que ficam por paridade: `eq-img`, `eq-f
 | arquivos de fonte por criatura | `creature_files`, `CREATURE_DIR` | fonte editável da criatura | `edicao` |
 | pacote do editor | `bestiary-editor`, `BESTIARY_EDITOR_PKG_NAME` | ids dos blocos de dados na página | `EDITOR_DATA_IDS` |
 
-## A cópia do conteúdo de 07/12 (tarefas 071 do Backend e 055 do Frontend)
+## A cópia do conteúdo de 07/12 (tarefas 071 e 055)
 
 | Português | Inglês | Português | Inglês |
 |---|---|---|---|
@@ -860,7 +860,7 @@ Nomes de classe e atributo do site atual que ficam por paridade: `eq-img`, `eq-f
 | guia do bestiário (página) | `guide_view`, `bestiario/guia` | link para o guia no topo | `.guia-link` |
 | metades do roteiro do cartão (P2) | `CARD_PARTS`, `CARD_IDS` | abas do job de repetir | `HYDRATION_TABS` |
 
-## Páginas públicas: o motor (acréscimo de 07/12, tarefa 075 do Backend)
+## Páginas públicas: o motor (acréscimo de 07/12, tarefa 075)
 
 | Português | Inglês | Português | Inglês |
 |---|---|---|---|
@@ -872,7 +872,7 @@ Nomes de classe e atributo do site atual que ficam por paridade: `eq-img`, `eq-f
 | blocos enxutos dos marcadores | `MarkerBlocks`, `marker_blocks` | texto das páginas por blocos (P2) | `pagina-texto.mjs`, `comparePage` |
 | contadores escritos na geração (exceção) | `COUNTERS` | texto de um bloco sem os marcadores, e a comparação | `plain`, `sameText` |
 
-## Carrossel e andar entre criaturas (acréscimo de 07/12, tarefa 056 do Frontend)
+## Carrossel e andar entre criaturas (acréscimo de 07/12, tarefa 056)
 
 | Português | Inglês | Português | Inglês |
 |---|---|---|---|
@@ -882,7 +882,7 @@ Nomes de classe e atributo do site atual que ficam por paridade: `eq-img`, `eq-f
 | montar as fichas adiadas | `mount_all` | entradas da P2 sozinhas numa parte | `HYDRATION_ALONE_PARTS` |
 | entrada do toque no carrossel (P2) | `[toque]` | | |
 
-## Erros do editor do bestiário (acréscimo de 07/12, tarefa 077 do Backend)
+## Erros do editor do bestiário (acréscimo de 07/12, tarefa 077)
 
 | Português | Inglês | Português | Inglês |
 |---|---|---|---|
@@ -890,7 +890,7 @@ Nomes de classe e atributo do site atual que ficam por paridade: `eq-img`, `eq-f
 | fonte sem a forma de criatura | `Invalid` | ataque que a fonte não tem | `UnknownAttack` |
 | Técnica ou Arte fora do catálogo | `MissingReference` | deslocamento ausente | `NoMovement` |
 
-## Foco sem rolagem e o texto das páginas no CI (acréscimo de 07/12, tarefas 057 do Frontend e 066 da Infraestrutura)
+## Foco sem rolagem e o texto das páginas no CI (acréscimo de 07/12, tarefas 057 e 066)
 
 | Português | Inglês | Português | Inglês |
 |---|---|---|---|
@@ -898,7 +898,7 @@ Nomes de classe e atributo do site atual que ficam por paridade: `eq-img`, `eq-f
 | páginas que têm de existir | `REQUIRED` | páginas pendentes | `PENDING` |
 | blocos lado a lado na falha | `sideBySide` | comparação do `dist` com a referência | `pagina-texto-dist.mjs` |
 
-## A criatura na mesa, no cliente (acréscimo de 07/12, tarefa 078 do Backend)
+## A criatura na mesa, no cliente (acréscimo de 07/12, tarefa 078)
 
 | Português | Inglês | Português | Inglês |
 |---|---|---|---|

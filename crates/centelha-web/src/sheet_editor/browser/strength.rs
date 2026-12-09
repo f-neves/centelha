@@ -403,18 +403,28 @@ impl Editor {
             .get("bolsas")
             .and_then(Value::as_array)
             .unwrap_or(&empty);
+        // a ficha salva: os campos desligados e sem os botões de linha (`renderBolsas` com `readOnly`)
+        let ro = self.read_only;
+        let dis = if ro { " disabled" } else { "" };
         let mut html = String::new();
         for (i, b) in bags.iter().enumerate() {
             let rows = b.get("itens").and_then(Value::as_array).unwrap_or(&empty);
             let mut lines = String::new();
             for (j, l) in rows.iter().enumerate() {
+                let remove = if ro {
+                    String::new()
+                } else {
+                    format!(
+                        "\n        <td class=\"bl-x\"><button type=\"button\" data-bolsa-rm=\"{i}:{j}\" title=\"Remover esta linha\" aria-label=\"Remover a linha {}\">×</button></td>",
+                        j + 1
+                    )
+                };
                 let _ = write!(
                     lines,
-                    "<tr>\n        <td><input value=\"{}\" data-bolsa=\"{i}:{j}:item\" aria-label=\"Item\" /></td>\n        <td><input value=\"{}\" data-bolsa=\"{i}:{j}:peso\" inputmode=\"decimal\" aria-label=\"Peso\" /></td>\n        <td><input value=\"{}\" data-bolsa=\"{i}:{j}:preco\" inputmode=\"decimal\" aria-label=\"Preço\" /></td>\n        <td class=\"bl-x\"><button type=\"button\" data-bolsa-rm=\"{i}:{j}\" title=\"Remover esta linha\" aria-label=\"Remover a linha {}\">×</button></td>\n      </tr>",
+                    "<tr>\n        <td><input value=\"{}\" data-bolsa=\"{i}:{j}:item\" aria-label=\"Item\"{dis} /></td>\n        <td><input value=\"{}\" data-bolsa=\"{i}:{j}:peso\" inputmode=\"decimal\" aria-label=\"Peso\"{dis} /></td>\n        <td><input value=\"{}\" data-bolsa=\"{i}:{j}:preco\" inputmode=\"decimal\" aria-label=\"Preço\"{dis} /></td>{remove}\n      </tr>",
                     text(l.get("item")),
                     text(l.get("peso")),
                     text(l.get("preco")),
-                    j + 1
                 );
             }
             // o placeholder do total mostra a soma das linhas
@@ -425,9 +435,21 @@ impl Editor {
             let name = text(b.get("nome"));
             let _ = write!(
                 html,
-                "<div class=\"bolsa\">\n        <div class=\"bolsa-cab\">\n        <input class=\"bolsa-nome\" data-bolsa-nome=\"{i}\" value=\"{name}\" aria-label=\"Nome do campo de equipamento\" />\n        <span class=\"bolsa-peso\"><input data-bolsa-peso=\"{i}\" value=\"{}\" placeholder=\"{}\" inputmode=\"decimal\" aria-label=\"Peso total de {name}, em quilos\" /> kg</span>\n        </div>\n        <table class=\"bolsa-tbl\">\n          <thead><tr><th>Item</th><th>Peso</th><th>Preço</th><th><span class=\"sr-only\">Remover</span></th></tr></thead>\n          <tbody>{lines}</tbody>\n        </table>\n        <button type=\"button\" class=\"bolsa-add\" data-bolsa-add=\"{i}\">+ linha</button>\n      </div>",
+                "<div class=\"bolsa\">\n        <div class=\"bolsa-cab\">\n        <input class=\"bolsa-nome\" data-bolsa-nome=\"{i}\" value=\"{name}\" aria-label=\"Nome do campo de equipamento\"{dis} />\n        <span class=\"bolsa-peso\"><input data-bolsa-peso=\"{i}\" value=\"{}\" placeholder=\"{}\" inputmode=\"decimal\" aria-label=\"Peso total de {name}, em quilos\"{dis} /> kg</span>\n        </div>\n        <table class=\"bolsa-tbl\">\n          <thead><tr><th>Item</th><th>Peso</th><th>Preço</th>{}</tr></thead>\n          <tbody>{lines}</tbody>\n        </table>\n        {}\n      </div>",
                 total.map_or_default(|v| text(Some(v))),
-                short_number(sum)
+                short_number(sum),
+                if ro {
+                    ""
+                } else {
+                    "<th><span class=\"sr-only\">Remover</span></th>"
+                },
+                if ro {
+                    String::new()
+                } else {
+                    format!(
+                        "<button type=\"button\" class=\"bolsa-add\" data-bolsa-add=\"{i}\">+ linha</button>"
+                    )
+                },
             );
         }
         cont.set_inner_html(&html);
@@ -462,6 +484,7 @@ impl Editor {
                 inp.set_value(written.as_deref().unwrap_or(""));
             }
             inp.set_placeholder(&format!("{} (padrão da raça)", num(default)));
+            inp.set_read_only(self.read_only);
         }
         if let Some(note) = self.el("corpo-massa-nota") {
             let used = player_mass(t, &sheet);
@@ -579,7 +602,7 @@ impl Editor {
         };
         let band_items: Vec<String> = bands.iter().map(|b| item(b.name, &kg(b.to))).collect();
         let head = format!(
-            "<div class=\"fa-head\">{}{}{}{}{}{}<div class=\"fa-linha\"><b>Carga atual</b> · <span class=\"fa-edit\"><input data-fa-carga value=\"{written}\" placeholder=\"{}\" inputmode=\"decimal\" aria-label=\"Carga atual, em quilos\" /> kg</span> <span class=\"fa-item\">Velocidade atual <b data-fa-velatual>{} m/s</b></span> <span class=\"fa-item\">Natação atual <b data-fa-velatualnat>{} m/s</b></span></div></div>",
+            "<div class=\"fa-head\">{}{}{}{}{}{}<div class=\"fa-linha\"><b>Carga atual</b> · <span class=\"fa-edit\"><input data-fa-carga value=\"{written}\" placeholder=\"{}\" inputmode=\"decimal\" aria-label=\"Carga atual, em quilos\"{disabled} /> kg</span> <span class=\"fa-item\">Velocidade atual <b data-fa-velatual>{} m/s</b></span> <span class=\"fa-item\">Natação atual <b data-fa-velatualnat>{} m/s</b></span></div></div>",
             line(
                 "Levantamento de Peso",
                 &format!(
@@ -625,6 +648,7 @@ impl Editor {
             short_number(carried),
             short_number(self.speed_at(&nm, load, false)),
             short_number(self.speed_at(&nm, load, true)),
+            disabled = if self.read_only { " disabled" } else { "" },
         );
         bx.set_inner_html(&format!(
             "<div class=\"fa-wrap\">{head}<div class=\"fa-curvas\" role=\"group\" aria-label=\"Gráficos\"><button type=\"button\" data-fa-graf=\"arremesso\">Arremesso × Peso</button><button type=\"button\" data-fa-graf=\"velocidade\">Velocidade × Peso</button></div><div class=\"fa-tbls\"><div class=\"fa-tblbox\"><span class=\"fa-tbltit\">Arremesso</span>{}</div><div class=\"fa-tblbox\"><span class=\"fa-tbltit\">Deslocamento com carga</span>{}</div></div></div>",
@@ -944,7 +968,10 @@ pub(super) fn bind(ed: &Rc<Editor>) {
                 return;
             };
             if t.closest("#eq-bolsas").ok().flatten().is_some() {
-                on_bag_click(&e, &t);
+                // a ficha salva nem escreve os botões das bolsas; o clique também não chega
+                if !e.read_only {
+                    on_bag_click(&e, &t);
+                }
             } else if let Some(b) = t.closest("#forca-arremesso [data-fa-graf]").ok().flatten()
                 && !opening.replace(true)
             {
@@ -955,6 +982,10 @@ pub(super) fn bind(ed: &Rc<Editor>) {
     }
     let e = ed.clone();
     listen(&document, "input", move |ev| {
+        // a ficha salva: nem as bolsas, nem a massa, nem a carga (`readOnly`)
+        if e.read_only {
+            return;
+        }
         let Some(inp) = ev
             .target()
             .and_then(|t| t.dyn_into::<HtmlInputElement>().ok())

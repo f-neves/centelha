@@ -409,6 +409,21 @@ fn section_title(sec: &'static str, id: &'static str, children: impl IntoView) -
 
 /// `ficha/`.
 #[component]
+pub fn SheetPage(
+    base: String,
+    data: Vec<(&'static str, String)>,
+    techniques: String,
+) -> impl IntoView {
+    view! {
+        <h1>"Ficha de Personagem"</h1>
+        <SheetSkeleton base data techniques/>
+    }
+}
+
+/// O esqueleto da ficha (`FichaSkeleton.astro`), de `ficha/` e de `personagem/`. `saved`: a ficha salva
+/// (`personagem/`), com a aba História, os campos de identidade fora do Perfil (a página os escreve no
+/// cabeçalho) e a descrição da raça escondida; `children` entra no fim da segunda folha, como o `<slot />`.
+#[component]
 #[expect(
     clippy::too_many_lines,
     reason = "desenho de página: o view! segue a ordem do HTML do site atual"
@@ -417,25 +432,30 @@ fn section_title(sec: &'static str, id: &'static str, children: impl IntoView) -
     clippy::needless_pass_by_value,
     reason = "componente do Leptos: as props chegam por valor"
 )]
-pub fn SheetPage(
+pub fn SheetSkeleton(
     base: String,
     data: Vec<(&'static str, String)>,
     techniques: String,
+    #[prop(optional)] saved: bool,
+    #[prop(optional)] children: Option<Children>,
 ) -> impl IntoView {
+    // A História só tem painel na ficha salva: em `ficha/` o botão não teria
+    // para onde levar (o site atual o desenha e o script das abas o tira).
+    let history = saved.then_some(("historia", "História"));
     let tabs = [
-        ("atrib", "Atrib"),
-        ("perfil", "Perfil"),
-        ("hab", "Hab"),
-        ("proezas", "Proezas"),
-        ("artes", "Artes"),
-        ("antec", "Antec"),
-        ("equip", "Equip"),
-        ("mochila", "Mochila"),
-        // A História mora na página do personagem salvo: aqui o botão não teria
-        // painel (o site atual o desenha e o script das abas o tira).
-        ("rolar", "Rolar"),
+        Some(("atrib", "Atrib")),
+        Some(("perfil", "Perfil")),
+        Some(("hab", "Hab")),
+        Some(("proezas", "Proezas")),
+        Some(("artes", "Artes")),
+        Some(("antec", "Antec")),
+        Some(("equip", "Equip")),
+        Some(("mochila", "Mochila")),
+        history,
+        Some(("rolar", "Rolar")),
     ]
     .into_iter()
+    .flatten()
     .enumerate()
     .map(|(i, (id, label))| {
         let selected = if i == 0 { "true" } else { "false" };
@@ -465,13 +485,16 @@ pub fn SheetPage(
             <span class="breakdown" id="xpBreak"></span>
         </div>
         <div class="ftab" data-ftab="perfil">
-            <div class="idrow">
-                <label>"Nome" <input class="txt" data-id="nome" placeholder="Seu herói"/></label>
-                <label>"Conceito" <input class="txt" data-id="conceito"/></label>
-                <label>"Jogador" <input class="txt" data-id="jogador"/></label>
-                <label>"Raça" <select class="racasel" id="raca-sel"></select></label>
-            </div>
-            <div class="raca-info" id="raca-info"></div>
+            {(!saved).then(|| view! {
+                <div class="idrow">
+                    <label>"Nome" <input class="txt" data-id="nome" placeholder="Seu herói"/></label>
+                    <label>"Conceito" <input class="txt" data-id="conceito"/></label>
+                    <label>"Jogador" <input class="txt" data-id="jogador"/></label>
+                    <label>"Raça" <select class="racasel" id="raca-sel"></select></label>
+                </div>
+            })}
+            // na ficha salva a descrição da raça não entra (o site atual a esconde depois de montar)
+            <div class="raca-info" id="raca-info" style=saved.then_some("display: none")></div>
         </div>
         // `on` já no gerador: é a aba em uso quando a ficha abre no celular
         // (a primeira da barra), e o modo de abas nasce antes da ilha.
@@ -589,9 +612,9 @@ pub fn SheetPage(
             <h2 class="barh" id="secao-rolar">"Rolar"</h2>
             <RollerPanel compact=true/>
         </div>
+        {children.map(|c| c())}
     };
     view! {
-        <h1>"Ficha de Personagem"</h1>
         <div class="fdeck">
             <div id="fvitais" aria-label="Derivados vitais"></div>
             <nav class="ftab-bar" role="tablist" aria-label="Seções da ficha">{tabs}</nav>
