@@ -572,6 +572,10 @@ impl Editor {
     /// `renderArsenal`: um card por peça (a arte, o nome, as etiquetas, os
     /// números, a nota da peça personalizada, o marcador de mão, ajustar e
     /// excluir, e o painel de ajuste) e o botão de adicionar.
+    #[expect(
+        clippy::too_many_lines,
+        reason = "um card por peça na ordem do renderArsenal do site atual, com os ramos do readOnly no mesmo lugar"
+    )]
     pub(super) fn render_arsenal(&self) {
         let (Some(list_el), Some(add_el)) = (self.el("eq-arsenal"), self.el("eq-arsenal-add"))
         else {

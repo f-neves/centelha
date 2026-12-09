@@ -2255,7 +2255,8 @@ html[data-alinha='centro'] .content > article.wide:has(> #mesas-conteudo) { marg
   #pg .pers-ident .ident-slot .idrow { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: repeat(4, auto); grid-auto-flow: column; gap: .5rem .8rem; }
 }
 #pg .xp-linha { margin-top: auto; padding-top: .3rem; display: flex; flex-wrap: wrap; align-items: flex-end; gap: .5rem .8rem; }
-#pg .xp-nota { flex: 1 0 100%; color: var(--muted); font-size: var(--fs-rotulo); }
+/* diferença de propósito: o site atual pede var(--muted), que não existe em tema nenhum (a cor caía na herdada) */
+#pg .xp-nota { flex: 1 0 100%; color: var(--ink-soft); font-size: var(--fs-rotulo); }
 #pg .xp-nota:empty { display: none; }
 #pg .bloco { margin-top: 1.6rem; }
 #pg .textos { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; }

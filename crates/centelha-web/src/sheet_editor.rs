@@ -1993,10 +1993,6 @@ mod browser {
         out
     }
 
-    #[expect(
-        clippy::too_many_lines,
-        reason = "liga os ouvintes da ficha em sequência, como o script do site atual; quebrar só pela lint espalharia a ordem"
-    )]
     pub(super) fn start() {
         let Some(window) = web_sys::window() else {
             return;
@@ -2108,7 +2104,7 @@ mod browser {
         // como no site atual.
         {
             let e = ed.clone();
-            listen(&document, "click", move |ev| {
+            listen(document, "click", move |ev| {
                 let Some(t) = ev.target().and_then(|t| t.dyn_into::<Element>().ok()) else {
                     return;
                 };
@@ -2266,7 +2262,7 @@ mod browser {
         }
         {
             let e = ed.clone();
-            listen(&document, "keydown", move |ev| {
+            listen(document, "keydown", move |ev| {
                 let Some(t) = ev.target().and_then(|t| t.dyn_into::<Element>().ok()) else {
                     return;
                 };
@@ -2371,7 +2367,7 @@ mod browser {
         // ficaria para trás); o XP não depende do nome.
         {
             let e = ed.clone();
-            listen(&document, "input", move |ev| {
+            listen(document, "input", move |ev| {
                 let Some(inp) = ev
                     .target()
                     .and_then(|t| t.dyn_into::<HtmlInputElement>().ok())
@@ -2398,7 +2394,7 @@ mod browser {
             ("focusout", ".arte-nm, .ef-card", false),
         ] {
             let e = ed.clone();
-            listen(&document, event, move |ev| {
+            listen(document, event, move |ev| {
                 let Some(h) = ev
                     .target()
                     .and_then(|t| t.dyn_into::<Element>().ok())
@@ -2418,7 +2414,7 @@ mod browser {
         // num `<label>`).
         {
             let e = ed.clone();
-            listen(&document, "change", move |ev| {
+            listen(document, "change", move |ev| {
                 let Some(inp) = ev
                     .target()
                     .and_then(|t| t.dyn_into::<HtmlInputElement>().ok())

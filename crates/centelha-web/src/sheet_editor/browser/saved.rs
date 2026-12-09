@@ -34,14 +34,27 @@ pub(super) fn is_saved(doc: &Document) -> bool {
     doc.query_selector(MARK).ok().flatten().is_some()
 }
 
-/// A ficha do elemento, se ele já existe: `Some(None)` quando a ficha está vazia (a ficha em branco).
-fn read(doc: &Document) -> Option<Option<Value>> {
-    let text = doc.get_element_by_id(DATA_ID)?.text_content()?;
-    Some(
-        serde_json::from_str::<Value>(&text)
-            .ok()
-            .filter(Value::is_object),
-    )
+/// O que o elemento da ficha diz.
+enum Read {
+    /// O elemento ainda não existe: a ficha não chegou.
+    Absent,
+    /// A ficha chegou: `None` é a ficha em branco.
+    Present(Option<Value>),
+}
+
+/// A ficha do elemento, se ele já existe.
+fn read(doc: &Document) -> Read {
+    match doc
+        .get_element_by_id(DATA_ID)
+        .and_then(|e| e.text_content())
+    {
+        Some(text) => Read::Present(
+            serde_json::from_str::<Value>(&text)
+                .ok()
+                .filter(Value::is_object),
+        ),
+        None => Read::Absent,
+    }
 }
 
 /// O XP da mesa, se o elemento o traz.
@@ -54,7 +67,7 @@ pub(super) fn budget(doc: &Document) -> Option<i64> {
 
 /// Chama `f` com a ficha: já, se o elemento existe; senão, no primeiro `centelha:ficha-salva`.
 pub(super) fn when_ready(doc: &Document, f: impl FnOnce(&Document, Option<Value>) + 'static) {
-    if let Some(sheet) = read(doc) {
+    if let Read::Present(sheet) = read(doc) {
         f(doc, sheet);
         return;
     }
@@ -64,7 +77,7 @@ pub(super) fn when_ready(doc: &Document, f: impl FnOnce(&Document, Option<Value>
     let pending = Rc::new(RefCell::new(Some(f)));
     let document = doc.clone();
     let listener = Closure::<dyn FnMut(Event)>::new(move |_| {
-        let Some(sheet) = read(&document) else {
+        let Read::Present(sheet) = read(&document) else {
             return;
         };
         if let Some(f) = pending.borrow_mut().take() {
