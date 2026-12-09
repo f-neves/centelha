@@ -1,7 +1,7 @@
 Origem do conteúdo desta pasta (gerado por `cargo xtask sync-content`; não editar à mão).
 
-commit: 5ab1339a530b507b771ffd35cdcb25ab285e53b6
-data do commit: 2026-12-08T01:29:14-03:00
+commit: 05ec83bcd392d642f3393360d8b60deaadff3bf5
+data do commit: 2026-12-09T08:33:10-03:00
 arquivos: 737 (24.5 MB)
 imagens com metadado removido: 0
 nomes de papel trocados por "revisão" nas notas (ADR 0005): 103
