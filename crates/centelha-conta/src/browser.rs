@@ -467,6 +467,17 @@ impl GroupApi for BrowserApi {
             .await
     }
 
+    async fn save_summary(
+        &self,
+        ctx: &GroupContext,
+        character_id: &str,
+        summary: &serde_json::Value,
+    ) -> Remote<()> {
+        self.group_api()
+            .save_summary(ctx, character_id, summary)
+            .await
+    }
+
     async fn claim(&self, ctx: &GroupContext, code: &str) -> Remote<Result<String, String>> {
         self.group_api().claim(ctx, code).await
     }

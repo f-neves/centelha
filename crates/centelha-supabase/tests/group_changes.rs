@@ -310,9 +310,13 @@ fn the_changes_ask_what_the_site_does_for_every_click() {
             };
             let status = first_response["status"].as_u64().unwrap_or(200);
             let ok_status = (200..300).contains(&status);
-            let refused = route_name == "delete"
-                && ok_status
-                && matches!(outcome, Err(ChangeError::DeleteRefused));
+            let empty_delete = route_name == "delete" && first_response["json"] == json!([]);
+            if empty_delete && outcome != Err(ChangeError::DeleteRefused) {
+                diffs.push(format!(
+                    "{name}: o delete sem linhas devia ser recusado, deu {outcome:?}"
+                ));
+            }
+            let refused = empty_delete;
             if !refused && outcome.is_ok() != ok_status {
                 diffs.push(format!(
                     "{name}: {route_name} respondeu {status} e o resultado foi {outcome:?}"

@@ -785,6 +785,11 @@ fn sort_name(p: &GroupCharacter) -> &str {
     p.name.as_deref().unwrap_or("null")
 }
 
+/// O rótulo `Mestre`: o papel `mestre` ou o dono da mesa.
+fn master_label(role: Option<&str>, is_owner: bool) -> bool {
+    role == Some("mestre") || is_owner
+}
+
 /// Quantas fichas (sem vaga) cada dono tem.
 fn count_sheets(rows: &[MemberSheetRow]) -> HashMap<String, usize> {
     let mut counts: HashMap<String, usize> = HashMap::new();
@@ -1002,7 +1007,7 @@ impl<T: Transport> Client<T> {
                             .cloned()
                             .unwrap_or_else(|| NO_NAME_MEMBER.to_owned()),
                         role: m.role.clone(),
-                        is_master_label: m.role.as_deref() == Some("mestre") || is_owner,
+                        is_master_label: master_label(m.role.as_deref(), is_owner),
                         is_me: m.user_id == ctx.user_id,
                         sheets: ctx
                             .is_master
@@ -1147,6 +1152,17 @@ impl<T: Transport> Client<T> {
             .map(js_text))
     }
 
+    /// O cache do resumo (`atualizarCache`): `update({ resumo }).eq('id', id)`; o erro é engolido, como na página.
+    pub async fn save_group_summary(&self, session: &Session, character_id: &str, summary: &Value) {
+        let _ = self
+            .write(
+                session,
+                &Mutation::update("personagens", json!({ "resumo": summary }))
+                    .eq("id", character_id),
+            )
+            .await;
+    }
+
     /// "Assumir esta ficha" e "Assumir por código": `rpc('reivindicar_ficha', { p_codigo })`. Devolve o `id` como o
     /// JavaScript o põe no endereço (`String(data)`), ou a mensagem crua.
     pub async fn claim_group_slot(&self, session: &Session, code: &str) -> Result<String, String> {
@@ -1179,6 +1195,13 @@ pub trait GroupApi {
         concept: &str,
         label: &str,
     ) -> impl Future<Output = crate::Remote<Result<Option<String>, String>>>;
+    /// O cache do resumo de uma ficha (`update({ resumo })`); a falha não aparece.
+    fn save_summary(
+        &self,
+        ctx: &GroupContext,
+        character_id: &str,
+        summary: &Value,
+    ) -> impl Future<Output = crate::Remote<()>>;
     /// "Assumir": o `id` da ficha como vai no endereço, ou a mensagem crua.
     fn claim(
         &self,
@@ -1217,6 +1240,15 @@ mod tests {
         assert_eq!(int_or_zero(Some(&json!("x"))), 0);
         assert_eq!(int_or_zero(Some(&Value::Null)), 0);
         assert_eq!(int_or_zero(None), 0);
+    }
+
+    #[test]
+    fn the_owner_of_the_table_is_labelled_master_even_as_a_player() {
+        assert!(master_label(Some("mestre"), false));
+        assert!(master_label(Some("jogador"), true));
+        assert!(master_label(None, true));
+        assert!(!master_label(Some("jogador"), false));
+        assert!(!master_label(None, false));
     }
 
     #[test]

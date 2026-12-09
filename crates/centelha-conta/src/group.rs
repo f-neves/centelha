@@ -9,6 +9,8 @@ use centelha_supabase::{
     MembersRead, NameCache, Remote, SessionStorage, Transport,
 };
 
+use serde_json::Value;
+
 use crate::files::with_session;
 
 /// O [`GroupApi`] com a sessão do navegador.
@@ -104,6 +106,20 @@ impl<T: Transport, S: SessionStorage> GroupApi for GroupSessionApi<'_, T, S> {
     async fn claim(&self, _ctx: &GroupContext, code: &str) -> Remote<Result<String, String>> {
         with_session(self.auth, self.client, (self.now_ms)(), async |s, _| {
             self.client.claim_group_slot(&s, code).await
+        })
+        .await
+    }
+
+    async fn save_summary(
+        &self,
+        _ctx: &GroupContext,
+        character_id: &str,
+        summary: &Value,
+    ) -> Remote<()> {
+        with_session(self.auth, self.client, (self.now_ms)(), async |s, _| {
+            self.client
+                .save_group_summary(&s, character_id, summary)
+                .await;
         })
         .await
     }
