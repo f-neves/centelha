@@ -97,13 +97,13 @@ pub use group::{
     set_starting_xp_mutation,
 };
 pub use group_page::{
-    Badge, DEFAULT_PLAYER, EMPTY_MASTER_TEXT, EMPTY_PLAYER_TEXT, GROUP_DEFAULT_NAME, GroupAction,
-    GroupApi, GroupBody, GroupCard, GroupCharacter, GroupContext, GroupPassive, GroupRead,
-    GroupSummary, ImageCache, MemberItem, MemberRow, MemberSheetRow, MembersRead, NO_NAME_MEMBER,
-    OUTSIDE_HINT_NONE, OUTSIDE_HINT_SOME, OUTSIDE_TITLE, OutsideCard, OverviewRow, PassivesRow,
-    PassivesTable, Who, group_cards, group_characters_fallback_query, group_characters_query,
-    member_sheets_query, members_query, outside_cards, overview_rows, passives_table,
-    physical_notice, waiting_text,
+    Badge, ChangeError, DEFAULT_PLAYER, EMPTY_MASTER_TEXT, EMPTY_PLAYER_TEXT, GROUP_DEFAULT_NAME,
+    GroupAction, GroupApi, GroupBody, GroupCard, GroupChange, GroupCharacter, GroupContext,
+    GroupPassive, GroupRead, GroupSummary, ImageCache, MemberItem, MemberRow, MemberSheetRow,
+    MembersRead, NO_NAME_MEMBER, OUTSIDE_HINT_NONE, OUTSIDE_HINT_SOME, OUTSIDE_TITLE, OutsideCard,
+    OverviewRow, PassivesRow, PassivesTable, RELEASE_SLOT_LABEL, Who, group_cards,
+    group_characters_fallback_query, group_characters_query, member_sheets_query, members_query,
+    outside_cards, overview_rows, passives_table, physical_notice, waiting_text,
 };
 pub use group_text::{
     claim_sheet_error_text, create_slot_error_text, delete_character_refused_text,
