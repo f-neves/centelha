@@ -260,6 +260,7 @@ fn the_attachment_and_the_link_are_registered_for_the_user_of_the_session() {
     assert_eq!(bodies.len(), 2);
     assert_eq!(bodies[0]["dono_id"], USER);
     assert_eq!(bodies[0]["mesa_id"], "m1");
+    assert_eq!(bodies[1]["dono_id"], USER);
     assert_eq!(bodies[1]["nome"], "https://a.b/c");
     assert_eq!(bodies[1]["url"], "https://a.b/c");
 }

@@ -9,7 +9,7 @@ A tarefa 081 pôs o cliente em uso pela primeira vez (a tela `entrar/` e a barra
 
 ## Decisão
 1. **Um crate próprio para a conta, `centelha-conta`**, sem Leptos, que vira o pacote `pkg/centelha_conta.js` mais `centelha_conta_bg.wasm`. Fica no `[workspace]` ao lado dos outros e o `cargo xtask site` o monta com o mesmo caminho dos demais pacotes (`opt-level = "z"`, `wasm-bindgen --target web`, `wasm-opt -Oz`). O `xtask` passou a descrever cada pacote por crate, feature, nome do arquivo e nome em `dist/pkg/`.
-2. **O pacote comum não leva o cliente.** Nenhum pacote do `centelha-web` liga a feature `supabase` (um teste confere). O crate da conta só entra no `centelha-web` como dependência de teste.
+2. **O pacote comum não leva o cliente.** O `centelha-web` não depende do `centelha-supabase` (a feature `supabase` saiu na tarefa 083, e um teste confere). O crate da conta só entra no `centelha-web` como dependência de teste.
 3. **Quem carrega o pacote e quando:**
    - a página `entrar/`, ao abrir (um `<script type="module">` dela, que só carrega o pacote se o `<head>` tem a configuração do Supabase);
    - o clique em "Sair · nome" do menu, por `import()`, numa página qualquer.

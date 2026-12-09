@@ -226,15 +226,12 @@ fn only_the_pages_that_require_login_carry_the_mark() {
 fn the_conta_package_is_not_in_the_common_package() {
     let toml =
         std::fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("Cargo.toml")).unwrap();
-    // `centelha-conta` só nos testes, e `centelha-supabase` só atrás da feature `supabase`
+    // `centelha-conta` só nos testes, e nenhuma dependência do `centelha-supabase` nem feature `supabase`
     let (before_dev, dev) = toml.split_once("[dev-dependencies]").unwrap();
     assert!(!before_dev.contains("centelha-conta"), "{before_dev}");
     assert!(dev.contains("centelha-conta"));
-    assert!(
-        before_dev
-            .contains("centelha-supabase = { path = \"../centelha-supabase\", optional = true }")
-    );
-    assert!(before_dev.contains("supabase = [\"hydrate\", \"dep:centelha-supabase\"]"));
+    assert!(!before_dev.contains("centelha-supabase"), "{before_dev}");
+    assert!(!before_dev.contains("supabase = ["), "{before_dev}");
     // nenhum pacote do site liga a feature `supabase`
     let xtask = std::fs::read_to_string(
         Path::new(env!("CARGO_MANIFEST_DIR")).join("../../xtask/src/site.rs"),
