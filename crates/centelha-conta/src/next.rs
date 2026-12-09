@@ -155,6 +155,8 @@ mod tests {
     fn on_the_root_any_path_of_the_site_goes() {
         assert_eq!(safe_next(Some("/mesas/"), "/").as_deref(), Some("/mesas/"));
         assert_eq!(safe_next(Some("//x"), "/"), None);
+        // na raiz, a barra invertida é o que impede `/\host` (o navegador a lê como `/`)
+        assert_eq!(safe_next(Some("/\\exemplo.invalid"), "/"), None);
         assert_eq!(safe_next(Some("/a/../b"), "/"), None);
     }
 
