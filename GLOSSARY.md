@@ -908,3 +908,21 @@ Nomes de classe e atributo do site atual que ficam por paridade: `eq-img`, `eq-f
 | "Entrar" (o destino) | `sign_in_prompt`, `sign_in_url` | contas desligadas | `accounts_off_notice` |
 | nenhuma mesa | `no_tables_notice` | erro ao buscar as mesas | `load_tables_error_text` |
 | ordenar as mesas | `order_tables` | | |
+
+## Páginas públicas, contraste e a cópia de 5ab1339a (acréscimo de 09/12, tarefas 058 a 067, 080 e 082)
+
+| Português | Inglês | Português | Inglês |
+|---|---|---|---|
+| entrada dos filtros do bestiário (P2) | `[filtros]` | entrada do carrossel sem roteiro (P2) | `[carrossel 2]` |
+| aviso do permalink lento (P2) | `HYDRATION_PERMALINK_SLOW_MS` | conferência das tabelas do Mestre (P2) | `checkMasterTables` |
+| tela do editor do bestiário | `BestiaryEditorScreen` | página do editor (casca) | `editor_page` |
+| resumos das Artes no Arcano | `SUMMARIES` | erro de página na geração | `SiteError::Page` |
+| texto sobre o dourado (token) | `--on-gold` | ✕ com o ponteiro em cima (token) | `--accent-hover` |
+| fraqueza de elemento (token, um valor por tema) | `--dano` | par de texto sobre fundo declarado | `PAIRS` |
+| prova do botão dentro de link | `botao-em-link.mjs` | prova do contraste do texto | `contraste.mjs` |
+| calculadora de recompensa | `RewardCalculator`, `reward_calc` | pacote da recompensa | `reward`, `REWARD_PKG_NAME` |
+| exceções de propósito no texto das páginas | `PURPOSE`, `applyPurpose` | lista dos marcadores na página | `LIST_ID` (`mk-out`) |
+| peça da mão sem nome | `NAMELESS_HAND` | nome que a tela escreve | `display_name` |
+| `uid` seguro (`uidSeguro`) | `safe_uid` | | |
+
+O pacote comum deixou de ficar sem o `centelha-data`: desde a tarefa 067, a feature `hydrate` depende direto dele.
