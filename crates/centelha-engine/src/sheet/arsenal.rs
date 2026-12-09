@@ -86,7 +86,9 @@ pub fn piece_name(t: &EditorTables, piece: &Value) -> Option<String> {
     if truthy(piece.get("nome")) {
         return Some(to_js_string(piece.get("nome")));
     }
-    hand_item(t.sheet_tables(), Some(piece)).name
+    hand_item(t.sheet_tables(), Some(piece))
+        .name
+        .map(|n| to_js_string(Some(&n)))
 }
 
 /// `camposItem`: os campos que o ajuste abre para o item (o escudo tem os

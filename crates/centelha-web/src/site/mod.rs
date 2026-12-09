@@ -19,12 +19,14 @@ pub mod heading_ids;
 pub mod links;
 pub mod markdown;
 pub mod marker_data;
+pub mod markers_page;
 pub mod master_page;
 pub mod nav;
 pub mod pages;
 pub mod paths_pages;
 pub mod ref_index;
 pub mod refs;
+pub mod reward_page;
 pub mod roller;
 pub mod sheet_page;
 pub mod sheet_traits;
@@ -58,7 +60,8 @@ pub const DEFAULT_BASE: &str = "/centelha/";
 
 mod pkg_names;
 pub use pkg_names::{
-    BESTIARY_EDITOR_PKG_NAME, BESTIARY_PKG_NAME, CONTA_PKG_NAME, PKG_NAME, SHEET_PKG_NAME,
+    BESTIARY_EDITOR_PKG_NAME, BESTIARY_PKG_NAME, CONTA_PKG_NAME, PKG_NAME, REWARD_PKG_NAME,
+    SHEET_PKG_NAME,
 };
 
 /// O pacote que a página carrega: o da ficha em `ficha/`, o do bestiário em
@@ -68,6 +71,7 @@ pub fn pkg_for(path: &str) -> &'static str {
         "ficha" => SHEET_PKG_NAME,
         "bestiario" => BESTIARY_PKG_NAME,
         "bestiario/editor" => BESTIARY_EDITOR_PKG_NAME,
+        reward_page::PATH => REWARD_PKG_NAME,
         _ => PKG_NAME,
     }
 }
@@ -252,6 +256,10 @@ pub struct Site {
     arcane: arcane_page::Arcane,
     /// `mestre/`: os degraus de `regras.dificuldade`.
     master: master_page::Master,
+    /// `marcadores/`: os dois blocos de dados enxutos da lista.
+    marker_data: Vec<(&'static str, String)>,
+    /// `recompensa/`: `recompensas.json` e as faixas de `renda.json`.
+    reward: reward_page::Reward,
     diagrams: Diagrams,
     content_dir: PathBuf,
 }
@@ -319,6 +327,8 @@ impl Site {
             arts_rules,
             arcane,
             master,
+            marker_data: marker_data::load_data(content_dir)?,
+            reward: reward_page::load(content_dir)?,
             techniques: techniques::load(content_dir, &rules)?,
             sheet_data,
             sheet_techniques: sheet_page::techniques_html(content_dir, &rules)?,
@@ -595,6 +605,43 @@ impl Site {
                 },
             ),
         });
+        // As duas últimas páginas públicas da fase 2 (tarefa 067): os Marcadores e a Recompensa.
+        let (base, data) = (self.base.clone(), self.marker_data.clone());
+        pages.push(Page {
+            path: format!("{}/index.html", markers_page::PATH),
+            html: self.document(
+                PageInfo {
+                    path: markers_page::PATH.to_string(),
+                    title: markers_page::TITLE.to_string(),
+                    wide: false,
+                    toc: Vec::new(),
+                    refs: true,
+                },
+                Some(markers_page::DESCRIPTION),
+                move || {
+                    view! { <markers_page::MarkersPage base=base.clone() data=data.clone()/> }
+                        .into_any()
+                },
+            ),
+        });
+        let (base, reward) = (self.base.clone(), self.reward.clone());
+        pages.push(Page {
+            path: format!("{}/index.html", reward_page::PATH),
+            html: self.document_with_headings(
+                PageInfo {
+                    path: reward_page::PATH.to_string(),
+                    title: reward_page::TITLE.to_string(),
+                    wide: false,
+                    toc: Vec::new(),
+                    refs: true,
+                },
+                Some(reward_page::DESCRIPTION),
+                move || {
+                    view! { <reward_page::RewardPage base=base.clone() reward=reward.clone()/> }
+                        .into_any()
+                },
+            ),
+        });
         // As Proezas: o índice e uma página por Proeza.
         let (base, paths) = (self.base.clone(), self.paths.clone());
         pages.push(Page {
@@ -799,7 +846,7 @@ impl Site {
                 .site_pkg_dir("pkg")
                 .build();
             let scripts = view! { <HydrationScripts options islands=true root/> }.to_html();
-            let scripts = without_wasm_preload(&scripts);
+            let scripts = load_islands_now(&without_wasm_preload(&scripts));
             let body = view! { <Layout base page>{content()}</Layout> }.to_html();
             (scripts, body)
         });
@@ -1268,11 +1315,31 @@ fn supabase_meta_from_env() -> String {
     supabase_meta(url.as_deref(), anon.as_deref())
 }
 
+/// O carregador das ilhas do Leptos (`island_script.js`) só pede a cola e o `.wasm` num
+/// `requestIdleCallback` sem prazo. Numa página que nunca fica ociosa (CPU lenta e o fundo animado
+/// repintando a cada quadro), o pacote não era pedido e nada hidratava (tarefa 069). Aqui o pedido sai
+/// direto, quando o script de módulo roda (depois de lido o documento, como todo script de módulo).
+/// Medido no bestiário recarregado, 3 a 5 rodadas: a primeira pintura não muda (0,2 s com a CPU 1x,
+/// 0,5 a 0,6 s com 4x); as ilhas chegam no mesmo tempo com 1x (0,3 s), antes com 4x (1,5 a 1,7 s,
+/// contra 2,0 a 2,3 s com o prazo de 2 s) e com 6x (2,6 a 3,2 s, contra 4,5 a 4,8 s com o prazo e
+/// nunca sem ele). Sem fork da biblioteca; se o Leptos mudar o carregador e a troca não achar o trecho,
+/// a geração para em vez de seguir com o pedido preso ao ocioso.
+fn load_islands_now(scripts: &str) -> String {
+    const IDLE: &str = "window.requestIdleCallback(c);";
+    assert!(
+        scripts.matches(IDLE).count() == 1,
+        "o carregador das ilhas do Leptos mudou: sem `{IDLE}` para trocar (tarefa 069)"
+    );
+    scripts.replace(IDLE, "c();")
+}
+
 /// O `HydrationScripts` do Leptos põe um `<link rel="preload">` do `.wasm`, mas
 /// no modo de ilhas o carregador só pede o arquivo num `requestIdleCallback`:
 /// numa máquina lenta a pré-carga fica segundos sem uso, e o Chrome avisa no
 /// console ("preloaded using link preload but not used within a few seconds").
 /// A pré-carga sai; o `modulepreload` da cola fica, e a abertura não muda.
+/// Desde a tarefa 069 o carregador pede o `.wasm` sem esperar o ocioso ([`load_islands_now`]); devolver
+/// a pré-carga ficou como proposta à parte, a medir.
 fn without_wasm_preload(scripts: &str) -> String {
     let mut out = String::with_capacity(scripts.len());
     let mut rest = scripts;
@@ -1299,6 +1366,21 @@ mod tests {
         assert_eq!(normalize_base("centelha"), "/centelha/");
         assert_eq!(normalize_base("/"), "/");
         assert_eq!(normalize_base(""), "/");
+    }
+
+    #[test]
+    fn the_island_loader_does_not_wait_for_idle() {
+        let s = "function idle(c) { if (x) { window.requestIdleCallback(c); } else { c(); } }";
+        assert_eq!(
+            load_islands_now(s),
+            "function idle(c) { if (x) { c(); } else { c(); } }"
+        );
+    }
+
+    #[test]
+    #[should_panic(expected = "o carregador das ilhas do Leptos mudou")]
+    fn a_changed_loader_stops_the_generator() {
+        let _ = load_islands_now("requestIdleCallback(go)");
     }
 
     #[test]
