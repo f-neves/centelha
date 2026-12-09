@@ -271,9 +271,11 @@ fn the_changes_ask_what_the_site_does_for_every_click() {
                 ));
             }
             // o resultado concorda com a resposta do cenário: 2xx vale, o resto é erro do banco
-            let status = scenario["responses"][route_name.as_str()]["status"]
-                .as_u64()
-                .unwrap_or(200);
+            let first_response = match &scenario["responses"][route_name.as_str()] {
+                Value::Array(a) => a.first().cloned().unwrap_or(Value::Null),
+                other => other.clone(),
+            };
+            let status = first_response["status"].as_u64().unwrap_or(200);
             let ok_status = (200..300).contains(&status);
             let refused = route_name == "delete"
                 && ok_status
