@@ -138,33 +138,29 @@ fn the_sign_in_link_is_in_every_page_with_the_address_of_the_page() {
 }
 
 #[test]
-fn the_script_of_the_bar_is_small_and_does_not_talk_to_the_server() {
+fn the_script_of_the_bar_is_small_and_talks_to_the_server_only_to_sign_out() {
     for name in [
         LINK_ID,
         REQUIRE_LOGIN_META,
-        CONTA_META,
         SUPABASE_META_URL,
         "entrar/?proximo=",
-        "conta_sair",
         "data-sessao",
+        "/auth/v1/logout?scope=global",
+        "/auth/v1/token?grant_type=refresh_token",
     ] {
         assert!(ACCOUNT_JS.contains(name), "account.js não cita {name}");
     }
-    // o script não traz o cliente: não fala com o servidor por conta própria
-    for forbidden in [
-        "fetch(",
-        "XMLHttpRequest",
-        "supabase.co",
-        "apikey",
-        "Authorization",
-    ] {
+    // o Sair é em JavaScript (tarefa 090): o script não baixa o pacote da conta nem usa o cliente do Supabase
+    for forbidden in ["import(", "conta_sair", "XMLHttpRequest", "supabase.co"] {
         assert!(
             !ACCOUNT_JS.contains(forbidden),
             "account.js usa {forbidden}"
         );
     }
+    // o único `fetch` é o do Sair: dois pedidos (renovar e avisar), nada ao abrir a página
+    assert_eq!(ACCOUNT_JS.matches("fetch(").count(), 2);
     // e é pequeno: a barra é código mínimo
-    assert!(ACCOUNT_JS.len() < 5_000, "{} B", ACCOUNT_JS.len());
+    assert!(ACCOUNT_JS.len() < 12_000, "{} B", ACCOUNT_JS.len());
     assert_eq!(
         account_script("/centelha/"),
         "<script src=\"/centelha/assets/account.js\" defer></script>\n"

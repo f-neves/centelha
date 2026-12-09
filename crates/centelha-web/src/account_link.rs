@@ -7,7 +7,7 @@
 //! `localStorage` (a chave e o texto do `supabase-js` do site atual, R26) e não renova nem pergunta
 //! ao servidor. Foi escrito em JavaScript depois da medida: a mesma lógica numa ilha do pacote comum
 //! somava uns 3.400 B com gzip em todos os pacotes, o que passava do teto (relatório 081). O cliente
-//! vive no pacote da conta (`centelha-conta`), que só é baixado no clique em "Sair" ou na página
+//! vive no pacote da conta (`centelha-conta`), que só é baixado na página
 //! `entrar/` (o estudo 077b: segundo pacote sob demanda).
 //!
 //! A guarda de rota (`exigirLogin` do site atual): a página que leva `<meta name="centelha-exige-login">`
