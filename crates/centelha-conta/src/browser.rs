@@ -1,9 +1,11 @@
 //! O navegador: liga os passos de [`crate::login`] aos elementos da página `entrar/`
-//! e exporta as duas funções que o JavaScript chama.
+//! e exporta as funções que o JavaScript chama.
 //!
 //! - `conta_montar_entrada()`: a página `entrar/` a chama depois de carregar o pacote. Lê o retorno do
 //!   link, mostra quem já entrou ou liga o formulário.
 //! - `conta_sair()`: a barra do site a chama no clique em "Sair", depois de carregar o pacote.
+//! - `conta_montar_mesas(base)`: a página `mesas/` a chama depois de carregar o pacote; a tela é a de
+//!   `centelha_telas::mesas`, com o [`MesasApi`] desta sessão.
 //!
 //! Só existe no alvo `wasm32`. Nenhum pedido sai antes de a pessoa abrir a página `entrar/` ou clicar
 //! em "Sair", e nenhuma chave nem senha é digitada ou lida aqui (R34).
@@ -372,6 +374,16 @@ pub fn mesas_api() -> Option<BrowserApi> {
         auth: Auth::new(BrowserStorage),
         client: client()?,
     })
+}
+
+/// Monta a página `mesas/` (tarefa 068): o módulo da página a chama, com o caminho base do site, depois de
+/// carregar o pacote. A tela (`centelha_telas::mesas`) desenha e liga; aqui só entra a sessão.
+#[wasm_bindgen]
+pub async fn conta_montar_mesas(base: String) {
+    let (Some(doc), Some(api)) = (document(), mesas_api()) else {
+        return;
+    };
+    centelha_telas::mesas::montar(&doc, &base, api).await;
 }
 
 /// O [`FichaApi`] da página da ficha (`personagem/`, tarefa 085): o mesmo valor de [`mesas_api`], que fala as duas

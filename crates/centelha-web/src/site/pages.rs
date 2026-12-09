@@ -211,8 +211,8 @@ pub fn Layout(base: String, page: PageInfo, children: Children) -> impl IntoView
     let article_class = if page.wide { "wide" } else { "prose" };
     // A busca (Pagefind) indexa só o conteúdo (`data-pagefind-body`, como no
     // site atual); a página de não encontrada fica fora do índice.
-    // O editor do bestiário (tarefa 059) também, inteiro.
-    let editor = page.path == super::editor_page::PATH || page.path == super::entrar_page::PATH;
+    // As páginas de fora da busca (`super::out_of_search`) ficam fora inteiras.
+    let editor = super::out_of_search(&page.path);
     let indexed = (page.path != "404" && !editor).then_some("");
     let ignored = editor.then_some("all");
     let home = nav::url(&base, "");

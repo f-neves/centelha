@@ -2135,6 +2135,95 @@ html[data-theme='classico'][data-fundo="ficha"] body.page-ficha .sheet-frame {
 .mk-list li a { flex: 1; }
 .mk-list .rm { background: none; border: none; color: var(--accent-texto); cursor: pointer; font-size: var(--fs-corpo); }
 
+/* ---------- Mesas / Fichas (mesas.astro, fase 3) ----------
+   Port do <style is:global> da página do site atual. A página é painel e não capítulo: larga, encostada à
+   esquerda, com duas colunas de até 48rem (quem escolheu "centralizar" continua obedecido). Abaixo de 900px as
+   colunas viram duas abas. Diferença de propósito: o card não sobe no hover para quem pediu menos movimento. */
+.content > article.wide:has(> #mesas-conteudo) { --col-mesas-max: 48rem; max-width: calc(var(--col-mesas-max) * 2 + 2rem); margin-inline: 0 auto; }
+html[data-alinha='centro'] .content > article.wide:has(> #mesas-conteudo) { margin-inline: auto; }
+.mesas-colunas { display: grid; grid-template-columns: 1fr 1fr; gap: 1.6rem 2rem; align-items: start; }
+.col-pers, .col-mesas { max-width: var(--col-mesas-max); }
+@media (max-width: 900px) { .mesas-colunas { grid-template-columns: 1fr; gap: 2rem; } }
+.mf-abas { display: none; }
+@media (max-width: 900px) {
+  .mf-abas { display: grid; grid-template-columns: 1fr 1fr; gap: .35rem; margin: .6rem 0 1.1rem; }
+  .mf-abas button { min-height: 46px; display: inline-flex; align-items: center; justify-content: center; gap: .4rem; cursor: pointer; font-family: 'Cinzel'; font-size: var(--fs-aux); letter-spacing: .02em; color: var(--ink-soft); background: var(--panel); border: 1px solid var(--rule); border-radius: var(--r-md); }
+  .mf-abas button[aria-selected='true'] { color: var(--accent-texto); font-weight: 700; border-color: var(--accent); background: color-mix(in srgb, var(--accent) 14%, var(--panel)); }
+  .mf-n { font-size: var(--fs-micro); font-variant-numeric: tabular-nums; opacity: .75; }
+  .mf-abas button[aria-selected='true'] .mf-n { opacity: 1; }
+  #mesas-conteudo.aba-mesas .col-pers, #mesas-conteudo.aba-pers .col-mesas { display: none; }
+  #mesas-conteudo .secao-cab h2, #mesas-conteudo .secao-mesas h2 { display: none; }
+  #novo-pers { width: 100%; }
+  .mesas-colunas { gap: 1.2rem; }
+}
+.secao-cab { display: flex; align-items: center; justify-content: space-between; gap: 1rem; flex-wrap: wrap; }
+.secao-cab h2, .secao-mesas h2 { margin: 0; }
+.secao-cab, .secao-mesas h2 { min-height: 2.4rem; }
+.secao-mesas h2 { display: flex; align-items: center; }
+.secao-cab h2 { flex: 1 1 auto; }
+.secao-fichas { margin-bottom: 0; }
+.secao-mesas h2 { margin-bottom: .8rem; }
+.secao-fichas #lista-pers { margin-top: .9rem; }
+.retrato-frame { width: 172px; height: 208px; border-radius: var(--r-lg); border: 1px solid var(--rule); overflow: hidden; background: var(--panel); }
+.retrato-frame img { width: 100%; height: 100%; object-fit: cover; object-position: 50% 50%; transform-origin: 50% 50%; display: block; user-select: none; -webkit-user-drag: none; transition: filter .15s; }
+.retrato-frame:hover img { filter: brightness(1.05); }
+.pers-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 1rem; }
+.pers-card { display: flex; flex-direction: column; gap: .3rem; padding: .7rem; border: 1px solid var(--rule); border-radius: var(--r-lg); background: var(--panel); color: var(--ink); transition: border-color .15s, transform .15s; }
+.pers-card:hover { border-color: var(--accent); transform: translateY(-2px); }
+.pc-alvo { display: flex; flex-direction: column; gap: .3rem; text-decoration: none; color: inherit; min-width: 0; }
+.pc-acoes { display: flex; flex-direction: column; gap: .25rem; margin-top: auto; padding-top: .45rem; }
+.pc-b { font: inherit; font-family: 'Cinzel'; font-size: var(--fs-micro); text-align: center; padding: .25rem .5rem; border: 1px solid var(--panel-border); border-radius: var(--r-md); background: transparent; color: var(--ink); text-decoration: none; cursor: pointer; transition: background .15s, border-color .15s; }
+.pc-b:hover { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 12%, transparent); }
+.pc-b[disabled] { opacity: .55; pointer-events: none; }
+.pc-frame { align-self: center; display: grid; place-items: center; }
+.pc-vazio { font-size: 2.4rem; color: var(--ink-soft); opacity: .5; }
+.pc-nome { font-size: var(--fs-aux); font-weight: 700; line-height: 1.2; margin-top: .15rem; }
+.pc-conceito { font-size: var(--fs-rotulo); color: var(--ink-soft); }
+.pc-onde { font-size: var(--fs-micro); text-transform: uppercase; letter-spacing: .05em; color: var(--ink-soft); }
+@media (max-width: 900px) {
+  .pers-grid { grid-template-columns: 1fr; gap: .55rem; }
+  .pers-card { padding: .55rem .8rem; }
+  .pc-alvo { display: grid; grid-template-columns: 64px 1fr; column-gap: .85rem; align-items: center; }
+  .pc-alvo .pc-frame { grid-row: 1 / span 3; width: 64px; height: 77px; align-self: center; }
+  .pc-vazio { font-size: 1.6rem; }
+  .pc-nome { margin-top: 0; }
+  .pc-acoes { flex-direction: row; padding-top: .4rem; }
+  .pc-b { flex: 1; }
+}
+.col-pers { container-type: inline-size; }
+@container (max-width: 27rem) {
+  .pers-grid { grid-template-columns: 1fr; gap: .55rem; }
+  .pers-card { padding: .55rem .8rem; }
+  .pc-alvo { display: grid; grid-template-columns: 64px 1fr; column-gap: .85rem; align-items: center; }
+  .pc-alvo .pc-frame { grid-row: 1 / span 3; width: 64px; height: 77px; align-self: center; }
+  .pc-vazio { font-size: 1.6rem; }
+  .pc-nome { margin-top: 0; }
+  .pc-acoes { flex-direction: row; padding-top: .4rem; }
+  .pc-b { flex: 1; }
+}
+.acoes-mesa { display: grid; grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr)); gap: 1rem; margin-top: 1.6rem; }
+#mesas-conteudo .painel { border: 1px solid var(--rule); border-radius: var(--r-lg); padding: 1rem; background: var(--panel); }
+#mesas-conteudo .painel h2 { margin-top: 0; }
+#mesas-conteudo .painel label { display: block; margin-bottom: .7rem; font-weight: 600; }
+#mesas-conteudo .painel input { display: block; width: 100%; margin-top: .25rem; padding: .5rem; border: 1px solid var(--rule); border-radius: var(--r-md); background: var(--bg); color: var(--ink); font: inherit; }
+#mesas-conteudo .mf-codigo { text-transform: uppercase; }
+.mesa-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 1rem; }
+.mesa-card { display: flex; flex-direction: column; gap: .35rem; padding: 1rem; border: 1px solid var(--rule); border-radius: var(--r-lg); background: var(--panel); text-decoration: none; color: var(--ink); transition: border-color .15s, transform .15s; }
+.mesa-card:hover { border-color: var(--accent); transform: translateY(-2px); }
+.mesa-nome { font-size: var(--fs-h3); font-weight: 700; }
+.mesa-desc { color: var(--ink-soft); font-size: var(--fs-aux); }
+.mesa-cod { font-size: var(--fs-rotulo); color: var(--ink-soft); }
+.mesa-card .papel { align-self: flex-start; font-size: var(--fs-micro); text-transform: uppercase; letter-spacing: .06em; padding: .1rem .5rem; border-radius: 999px; font-weight: 700; }
+.p-mestre { background: color-mix(in srgb, var(--gold, #b8860b) 25%, transparent); color: var(--ink); }
+.p-jogador { background: color-mix(in srgb, var(--accent) 20%, transparent); color: var(--ink); }
+#setup.aviso { border: 1px solid var(--gold, var(--rule)); border-radius: var(--r-lg); padding: 1rem; background: color-mix(in srgb, var(--gold, #caa) 12%, transparent); max-width: 40rem; }
+#mesas-conteudo .msg { margin-top: .8rem; }
+#mesas-conteudo .msg.erro, #mesas-conteudo .erro { color: var(--perigo); }
+@media (prefers-reduced-motion: reduce) {
+  .pers-card, .mesa-card { transition: border-color .15s; }
+  .pers-card:hover, .mesa-card:hover { transform: none; }
+}
+
 /* ---------- Bestiário: a lista e o topo do card ----------
    De src/pages/bestiario.astro e src/components/BestaCard.astro do site atual
    (fatia 1: a lista, a arte, a Ameaça, a Centelha, o nome, os selos, o porte e

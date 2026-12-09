@@ -195,6 +195,7 @@ name = "centelha-conta"
 version = "0.1.0"
 dependencies = [
  "centelha-supabase",
+ "centelha-telas",
  "js-sys",
  "serde_json",
  "wasm-bindgen",
@@ -238,6 +239,17 @@ dependencies = [
  "tokio",
  "wasm-bindgen",
  "wasm-bindgen-futures",
+]
+
+[[package]]
+name = "centelha-telas"
+version = "0.1.0"
+dependencies = [
+ "centelha-supabase",
+ "serde_json",
+ "wasm-bindgen",
+ "wasm-bindgen-futures",
+ "web-sys",
 ]
 
 [[package]]

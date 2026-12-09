@@ -467,6 +467,12 @@ jobs:
         if: ${{ inputs.ficha_parte == '' && inputs.paginas == '' }}
         run: cargo clippy -p centelha-web --lib --target wasm32-unknown-unknown --features reward -- -D warnings
 
+      # O pacote da conta e as telas que ele monta (mesas/, tarefa 068): a ligação ao navegador só
+      # compila no wasm32, e o clippy nativo não a vê.
+      - name: Clippy da conta e das telas (WebAssembly)
+        if: ${{ inputs.ficha_parte == '' && inputs.paginas == '' }}
+        run: cargo clippy -p centelha-conta -p centelha-telas --target wasm32-unknown-unknown -- -D warnings
+
       - &testes
         name: Testes do site (inclui a prova 1)
         if: ${{ inputs.ficha_parte == '' && inputs.paginas == '' }}

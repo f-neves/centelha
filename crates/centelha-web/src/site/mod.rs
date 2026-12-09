@@ -21,6 +21,7 @@ pub mod markdown;
 pub mod marker_data;
 pub mod markers_page;
 pub mod master_page;
+pub mod mesas_page;
 pub mod nav;
 pub mod pages;
 pub mod paths_pages;
@@ -150,9 +151,9 @@ const HEAD_SCRIPT: &str = include_str!("head.js");
 const ACCOUNT_SCRIPT: &str = include_str!("account.js");
 
 /// As páginas que exigem login (`exigirLogin`), por caminho: levam `<meta name="centelha-exige-login">`.
-/// Nenhuma ainda; as páginas da fase 3 (mesas, ficha salva) entram aqui, e a prova de hidratação falha
+/// As páginas da fase 3 entram aqui (`mesas/` na tarefa 068; a ficha salva depois), e a prova de hidratação falha
 /// se uma marcada ficar sem as entradas de login.
-pub const LOGIN_REQUIRED: &[&str] = &[];
+pub const LOGIN_REQUIRED: &[&str] = &[mesas_page::PATH];
 
 /// O caminho base com `/` no começo e no fim (`centelha` vira `/centelha/`;
 /// vazio vira `/`).
@@ -642,6 +643,22 @@ impl Site {
                 },
             ),
         });
+        // Mesas / Fichas (fase 3, tarefa 068): o HTML fixo; as listas e as ações vêm com o pacote da conta.
+        let (base, accounts) = (self.base.clone(), !supabase_meta_from_env().is_empty());
+        pages.push(Page {
+            path: format!("{}/index.html", mesas_page::PATH),
+            html: self.document(
+                PageInfo {
+                    path: mesas_page::PATH.to_string(),
+                    title: mesas_page::TITLE.to_string(),
+                    wide: true,
+                    toc: Vec::new(),
+                    refs: true,
+                },
+                Some(mesas_page::DESCRIPTION),
+                move || view! { <mesas_page::MesasPage base=base.clone() accounts/> }.into_any(),
+            ),
+        });
         // As Proezas: o índice e uma página por Proeza.
         let (base, paths) = (self.base.clone(), self.paths.clone());
         pages.push(Page {
@@ -893,7 +910,7 @@ impl Site {
 </html>\n",
             title = escape_html(&full_title),
             description = escape_html(description),
-            robots = if page_path == editor_page::PATH || page_path == entrar_page::PATH {
+            robots = if out_of_search(&page_path) {
                 "<meta name=\"robots\" content=\"noindex\">\n"
             } else {
                 ""
@@ -1207,6 +1224,13 @@ fn glossary_scales(
 ///
 /// Por enquanto a contagem lê os dois arquivos aqui, só pelo tamanho e pelo
 /// campo `caminho`: o `centelha-data` ainda não tem os módulos de Técnicas e
+/// As páginas fora da busca e com `noindex`: o editor do bestiário (tarefa 059), a entrada (tarefa 081) e as que
+/// exigem login e só têm texto útil depois da sessão (`mesas/`, tarefa 068). O `<main>` leva
+/// `data-pagefind-ignore="all"`, sem `data-pagefind-body`.
+pub(crate) fn out_of_search(path: &str) -> bool {
+    [editor_page::PATH, entrar_page::PATH, mesas_page::PATH].contains(&path)
+}
+
 /// Artes (entram na fase 2). Quando entrarem, a contagem passa a usá-los.
 fn home_counts(content_dir: &Path) -> Result<HomeCounts, SiteError> {
     let read = |name: &str| -> Result<Vec<leptos::serde_json::Value>, SiteError> {
