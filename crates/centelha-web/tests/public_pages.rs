@@ -281,3 +281,18 @@ fn the_markers_page_brings_the_two_blocks_and_the_empty_sentence() {
     assert!(main.contains("data-component=\"Markers_"));
     assert!(strip(main).contains(centelha_engine::markers::NOTHING_MARKED));
 }
+
+/// Nenhuma página espera o navegador ficar ocioso para pedir o pacote das ilhas (tarefa 069).
+#[test]
+fn no_page_waits_for_idle_to_load_the_islands() {
+    for p in pages() {
+        assert!(!p.html.contains("requestIdleCallback(c)"), "{}", p.path);
+        if p.html.contains("leptos-island") {
+            assert!(
+                p.html.contains("import(`${root}/${pkg_path}/"),
+                "{}",
+                p.path
+            );
+        }
+    }
+}
