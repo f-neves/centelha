@@ -20,6 +20,7 @@ pub mod markdown;
 pub mod marker_data;
 pub mod markers_page;
 pub mod master_page;
+pub mod mesas_page;
 pub mod nav;
 pub mod pages;
 pub mod paths_pages;
@@ -612,6 +613,22 @@ impl Site {
                     view! { <reward_page::RewardPage base=base.clone() reward=reward.clone()/> }
                         .into_any()
                 },
+            ),
+        });
+        // Mesas / Fichas (fase 3): por ora só o HTML fixo; as listas vêm com a ilha da conta.
+        let accounts = !supabase_meta_from_env().is_empty();
+        pages.push(Page {
+            path: format!("{}/index.html", mesas_page::PATH),
+            html: self.document(
+                PageInfo {
+                    path: mesas_page::PATH.to_string(),
+                    title: mesas_page::TITLE.to_string(),
+                    wide: true,
+                    toc: Vec::new(),
+                    refs: true,
+                },
+                Some(mesas_page::DESCRIPTION),
+                move || view! { <mesas_page::MesasPage accounts/> }.into_any(),
             ),
         });
         // As Proezas: o índice e uma página por Proeza.

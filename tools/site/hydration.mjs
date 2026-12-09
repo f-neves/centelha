@@ -807,6 +807,8 @@ async function checkPage(contextId, rel, ctx, sheetPart) {
   // 4h2. As duas últimas páginas públicas da fase 2 (tarefa 067).
   if (rel === 'marcadores/') problems.push(...(await checkMarkersPage(contextId, ctx, page, url)));
   if (rel === 'recompensa/') problems.push(...(await checkRewardPage(page)));
+  // 4h3. Mesas / Fichas (fase 3), por ora só o HTML fixo, sem sessão.
+  if (rel === 'mesas/') problems.push(...(await checkMesasPage(page)));
 
   // 4i. A busca (por último: escolher um resultado sai da página).
   problems.push(...(await checkSearch(page, rel)));
@@ -4450,6 +4452,36 @@ async function checkMarkersPage(contextId, ctx, page, url) {
  * bolsa e o recibo inteiro; a estimativa do confronto e o "usar como desafio"; as linhas a mais e a menos; e, em
  * 375 px, a página sem rolagem de lado, com a tabela rolando dentro do quadro.
  */
+/**
+ * `mesas/` (Mesas / Fichas, fase 3), por ora sem sessão e sem a ilha da conta. No build sem as contas (o do CI): o
+ * aviso à vista, o "Carregando…" e as colunas escondidos, nenhum pedido para fora da origem e
+ * nenhum WebAssembly além do comum (o cliente do Supabase não entra no comum). No build com as contas: o
+ * "Carregando…" à vista e o aviso escondido. Nos dois, as abas apontam para painéis que existem.
+ */
+async function checkMesasPage(page) {
+  const got = await page.eval(`(() => {
+    const shown = (id) => { const e = document.getElementById(id); return e ? !e.hidden && getComputedStyle(e).display !== 'none' : null; };
+    const res = performance.getEntriesByType('resource').map((r) => r.name);
+    return {
+      accounts: !!document.querySelector('meta[name="centelha-supabase-url"]'),
+      setup: shown('setup'), loading: shown('carregando'), content: shown('mesas-conteudo'),
+      outside: res.filter((u) => new URL(u).origin !== location.origin),
+      wasm: res.filter((u) => u.endsWith('.wasm')).map((u) => u.split('/').pop()),
+      tabs: [...document.querySelectorAll('.mf-abas [role=tab]')].map((b) => !!document.getElementById(b.getAttribute('aria-controls'))),
+    };
+  })()`);
+  const problems = [];
+  const say = (m) => problems.push(`mesas, ${m}: ${JSON.stringify(got)}`);
+  if (got.content !== false) say('as colunas deveriam começar escondidas');
+  if (got.tabs.length !== 2 || got.tabs.includes(false)) say('as duas abas deveriam apontar para painéis que existem');
+  if (got.outside.length) say('pedido para fora da origem');
+  if (got.wasm.some((w) => w !== 'centelha_web_bg.wasm')) say('WebAssembly além do comum');
+  if (got.accounts) {
+    if (got.setup !== false || got.loading !== true) say('com as contas, o "Carregando…" à vista e o aviso escondido');
+  } else if (got.setup !== true || got.loading !== false) say('sem as contas, o aviso à vista e o "Carregando…" escondido');
+  return problems;
+}
+
 async function checkRewardPage(page) {
   const problems = [];
   const ref = JSON.parse(readFileSync(new URL('../../tests/parity/reward.json', import.meta.url), 'utf8'));

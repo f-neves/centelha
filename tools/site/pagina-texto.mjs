@@ -62,6 +62,16 @@ export const PURPOSE = {
       got: (b) => b.k === 'p' && plain(b.t) === 'Nada marcado ainda. Clique no ☆ ao lado de uma Técnica ou Arte.',
     },
   ],
+  mesas: [
+    {
+      why: 'o gerador já sabe se o build tem as contas (as duas variáveis do Supabase); sem elas, o aviso de contas não configuradas sai à vista no HTML, e o site atual só o mostra pelo JavaScript (fase 3). Vale para o build sem as variáveis, que é o do CI: quando elas entrarem, a exceção deixa de achar bloco e reprova',
+      got: (b) => hasClass(b, 'aviso') || (b.k === 'p' && plain(b.t).startsWith('Falta ligar o Supabase.')),
+    },
+    {
+      why: 'no build sem as contas, o "Carregando…" sai escondido: não há o que carregar (fase 3)',
+      want: (b) => b.k === 'div' && plain(b.t) === 'Carregando…',
+    },
+  ],
   recompensa: [
     {
       why: 'o resultado dos valores iniciais (a bolsa, o recibo, a estimativa e o botão de usá-la) já vem no HTML: a página não salta quando a ilha chega (tarefa 067)',
