@@ -16,9 +16,10 @@ use centelha_supabase::{
     TableRole,
 };
 use centelha_telas::mesas::{
-    Action, Page, Tab, UNREACHABLE_TEXT, characters_html, create_table, encode_component,
-    join_table, load, login_url, new_character, tab_key, tables_html,
+    Action, Page, Tab, characters_html, create_table, join_table, load, new_character, tab_key,
+    tables_html,
 };
+use centelha_telas::{UNREACHABLE_TEXT, encode_component, login_url};
 
 const BASE: &str = "/centelha/";
 

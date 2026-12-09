@@ -97,6 +97,8 @@ export async function startFakeAuth() {
   const refreshTokens = new Map();
   const requests = [];
   const unexpected = [];
+  // As rotas que cada página acrescenta (`route`): a tabela, a função e o arquivo que a página pede.
+  const routes = [];
   let seq = 0;
   const register = (scenario = {}) => {
     const n = ++seq;
@@ -122,7 +124,13 @@ export async function startFakeAuth() {
       res.writeHead(204, cors(origin)).end();
       return;
     }
+    const custom = routes.find((r) => r.method === req.method && r.test(url.pathname));
     requests.push(entry);
+    // a rota aberta (uma imagem pedida pelo `<img>`) não leva a chave anônima
+    if (custom?.open) {
+      await answer(res, custom, entry, origin);
+      return;
+    }
     if (req.headers.apikey !== FAKE_ANON) unexpected.push(`${req.method} ${url.pathname} sem a chave anônima de mentira`);
     const route = `${req.method} ${url.pathname}`;
     if (route === 'GET /auth/v1/user') {
@@ -159,15 +167,39 @@ export async function startFakeAuth() {
       else json(res, 200, {}, origin);
       return;
     }
+    if (custom) {
+      await answer(res, custom, entry, origin);
+      return;
+    }
     unexpected.push(`pedido inesperado ao servidor de contas: ${req.method} ${url.pathname}${url.search}`);
     json(res, 404, { code: 404, msg: 'p2: rota que o servidor falso não conhece' }, origin);
   });
+  // A resposta de uma rota acrescentada: `handle({ entry, session })` devolve `{ status, json }`,
+  // `{ status, raw, type }` (bytes, com o tipo) ou `{ network: true }` (a conexão cai).
+  const answer = async (res, r, entry, origin) => {
+    const out = await r.handle({ entry, session: tokens.get(entry.token) ?? null });
+    if (out.network) {
+      res.socket.destroy();
+      return;
+    }
+    if (out.raw !== undefined) {
+      res.writeHead(out.status ?? 200, { 'content-type': out.type ?? 'application/octet-stream', ...cors(origin) });
+      res.end(out.raw);
+      return;
+    }
+    json(res, out.status ?? 200, out.json, origin);
+  };
   await new Promise((ok) => server.listen(0, '127.0.0.1', ok));
   const { port } = server.address();
   const origin = `http://127.0.0.1:${port}`;
   return {
     url: origin,
     register,
+    /**
+     * Acrescenta uma rota: `method`, `test(caminho)` e `handle({ entry, session })` (a sessão do token, ou
+     * `null`). `open`: aceita o pedido sem a chave anônima (o `<img>` não manda cabeçalho).
+     */
+    route: (method, test, handle, { open = false } = {}) => routes.push({ method, test, handle, open }),
     requests,
     unexpected,
     /** Os pedidos de um token (os do `otp` e do retorno não têm token: filtre por `path`). */
@@ -180,7 +212,7 @@ function cors(origin) {
   return {
     'access-control-allow-origin': origin,
     'access-control-allow-methods': 'GET, POST, OPTIONS',
-    'access-control-allow-headers': 'authorization, apikey, content-type, x-client-info, x-supabase-api-version',
+    'access-control-allow-headers': 'authorization, apikey, content-type, x-client-info, x-supabase-api-version, prefer, accept-profile, content-profile',
     'access-control-max-age': '600',
     vary: 'Origin',
   };
@@ -318,6 +350,13 @@ export async function selfTest() {
     const before = fake.unexpected.length;
     r = await get('/rest/v1/mesas');
     check('rota desconhecida: 404 e anotada como inesperada', r.status === 404 && fake.unexpected.length === before + 1 && fake.unexpected.at(-1).includes('/rest/v1/mesas'), `${r.status}, ${fake.unexpected.length - before} anotadas`);
+    fake.route('GET', (p) => p === '/rest/v1/p2-teste', ({ session }) => ({ status: 200, json: { dono: session?.user.id ?? null } }));
+    fake.route('GET', (p) => p.startsWith('/storage/v1/p2-img/'), () => ({ raw: Buffer.from([1, 2]), type: 'image/png' }), { open: true });
+    const before3 = fake.unexpected.length;
+    r = await get('/rest/v1/p2-teste', s.access);
+    check('rota acrescentada: responde com a sessão do token', r.status === 200 && (await r.json()).dono === s.user.id, `${r.status}`);
+    r = await fetch(fake.url + '/storage/v1/p2-img/a.png');
+    check('rota aberta: sem a chave anônima, sem anotar', r.status === 200 && r.headers.get('content-type') === 'image/png' && fake.unexpected.length === before3, `${r.status}, ${fake.unexpected.length - before3} anotadas`);
     const before2 = fake.unexpected.length;
     await get('/auth/v1/user', s.access, { 'content-type': 'application/json' });
     check('pedido sem a chave anônima de mentira: anotado', fake.unexpected.length === before2 + 1, `${fake.unexpected.length - before2} anotadas`);

@@ -45,6 +45,7 @@ import { diffGallery as bestiaryDiffGallery, runGallery as bestiaryRunGallery, s
 import { READ_VIEWER as BESTIARY_READ_VIEWER, SCROLL_TO as bestiaryScrollTo, clickAt as bestiaryClickAt, diffViewer as bestiaryDiffViewer, press as bestiaryPress, runViewer as bestiaryRunViewer, stepsOf as bestiaryStepsOf } from './bestiary-viewer.mjs';
 import { BAR_READ, BAR_SELECTOR, FAKE_ANON, HOST_RESOLVER_RULES, META_URL, checkMarked, fakeMetaTransform, guardNetwork, markedPages, selfTest as sessionSelfTest, sessionScript, startFakeAuth, storageKeyFor } from './p2-sessao.mjs';
 import { ACCOUNT_ENTRIES, checkAccountPart, isAccountViewer } from './p2-conta.mjs';
+import { MESAS_ENTRIES, MESAS_REL, checkMesasPart, isMesasEntry } from './p2-mesas.mjs';
 import { READ_MODAL as TRAIT_READ_MODAL, PREPARE as TRAIT_PREPARE, clickName as traitClickName, NAME_NOMEADO as TRAIT_NAME_NOMEADO } from './sheet-trait-modal.mjs';
 
 // Diagnóstico da tarefa 056: tirar quando o caso do clique perdido nas Técnicas fechar ou ficar 2 semanas sem repetir.
@@ -251,6 +252,13 @@ const entries = allPages.flatMap((rel) => (isSheet(rel) ? sheetOnly.flatMap((par
 // A conta (tarefa 081, `p2-conta.mjs`): a barra do menu e a página `entrar/`, uma entrada por cenário, contra o
 // servidor de contas falso. Com `PAGES`, entram as das páginas pedidas (e `entrar/[entrar retorno]` pede uma só).
 entries.push(...ACCOUNT_ENTRIES.filter((e) => allPages.includes(e.rel) && (!onlyEntry.has(e.rel) || onlyEntry.get(e.rel).includes(e.viewer))));
+// `mesas/` (tarefa 068) pede login: sem sessão a entrada simples só iria para `entrar/`. Ela sai, e entram as três
+// de `p2-mesas.mjs` (sem configuração, sem sessão, com sessão).
+{
+  const plain = entries.findIndex((e) => e.rel === MESAS_REL && !e.viewer);
+  if (plain >= 0) entries.splice(plain, 1);
+  entries.push(...MESAS_ENTRIES.filter((e) => allPages.includes(e.rel) && (!onlyEntry.has(e.rel) || onlyEntry.get(e.rel).includes(e.viewer))));
+}
 // `HYDRATION_ALONE` (caminhos separados por vírgula) põe essas páginas sozinhas
 // na última parte, e as outras se dividem entre as demais: o CI dá ao
 // bestiário uma parte própria (tarefa 053: o roteiro dos filtros o levou a uns
@@ -585,7 +593,7 @@ async function runPage(contextId, { rel, part, viewer }) {
     timer = setTimeout(() => fail(new Error(`a página passou de ${PAGE_TIMEOUT_MS} ms`)), PAGE_TIMEOUT_MS);
   });
   try {
-    const run = viewer ? (isAccountViewer(viewer) ? checkAccountPart({ server, base, fakeAuth, SESSION_KEY, openWithIslands, newTab, contextId }, rel, ctx, viewer) : checkBestiaryViewerPart(contextId, rel, ctx, viewer)) : part ? checkSheetPart(contextId, rel, ctx, part) : checkPage(contextId, rel, ctx, part ?? 0);
+    const run = viewer ? (isAccountViewer(viewer) ? checkAccountPart({ server, base, fakeAuth, SESSION_KEY, openWithIslands, newTab, contextId }, rel, ctx, viewer) : isMesasEntry(rel, viewer) ? checkMesasPart({ server, base, fakeAuth, SESSION_KEY, openWithIslands, newTab, contextId }, rel, ctx, viewer) : checkBestiaryViewerPart(contextId, rel, ctx, viewer)) : part ? checkSheetPart(contextId, rel, ctx, part) : checkPage(contextId, rel, ctx, part ?? 0);
     summary = await Promise.race([run, timeout]);
     // A reabertura do tema conta no limite da página, e o tempo dela sai à
     // parte na linha da página (`reabrir N ms`, tarefa 063).
@@ -686,6 +694,8 @@ async function openWithIslands(contextId, ctx, url, tab = null) {
     // As recusas que as entradas da conta provocam de propósito (o limite de e-mails, a renovação recusada):
     // o navegador as anota como erro de carga.
     if (isAccountViewer(ctx.viewer) && p.entry.url?.startsWith(fakeAuth.url) && /status of (400|429)/.test(p.entry.text)) return;
+    // O código de convite recusado que a entrada de `mesas/` com sessão manda de propósito (tarefa 068).
+    if (ctx.viewer === 'com sessão' && p.entry.url?.startsWith(`${fakeAuth.url}/rest/v1/rpc/entrar_na_mesa`) && /status of 400/.test(p.entry.text)) return;
     if (['error', 'warning'].includes(p.entry.level)) messages.push(`log.${p.entry.level}: ${p.entry.text} ${p.entry.url ?? ''}`);
   });
   await page.send('Page.enable');
@@ -912,8 +922,6 @@ async function checkPage(contextId, rel, ctx, sheetPart) {
   // 4h2. As duas últimas páginas públicas da fase 2 (tarefa 067).
   if (rel === 'marcadores/') problems.push(...(await checkMarkersPage(contextId, ctx, page, url)));
   if (rel === 'recompensa/') problems.push(...(await checkRewardPage(page)));
-  // 4h3. Mesas / Fichas (fase 3), por ora só o HTML fixo, sem sessão.
-  if (rel === 'mesas/') problems.push(...(await checkMesasPage(page)));
 
   // 4i. A busca (por último: escolher um resultado sai da página).
   problems.push(...(await checkSearch(page, rel)));
@@ -4592,35 +4600,6 @@ async function checkMarkersPage(contextId, ctx, page, url) {
  * bolsa e o recibo inteiro; a estimativa do confronto e o "usar como desafio"; as linhas a mais e a menos; e, em
  * 375 px, a página sem rolagem de lado, com a tabela rolando dentro do quadro.
  */
-/**
- * `mesas/` (Mesas / Fichas, fase 3), por ora sem sessão e sem a ilha da conta. No build sem as contas (o do CI): o
- * aviso à vista, o "Carregando…" e as colunas escondidos, nenhum pedido para fora da origem e
- * nenhum WebAssembly além do comum (o cliente do Supabase não entra no comum). No build com as contas: o
- * "Carregando…" à vista e o aviso escondido. Nos dois, as abas apontam para painéis que existem.
- */
-async function checkMesasPage(page) {
-  const got = await page.eval(`(() => {
-    const shown = (id) => { const e = document.getElementById(id); return e ? !e.hidden && getComputedStyle(e).display !== 'none' : null; };
-    const res = performance.getEntriesByType('resource').map((r) => r.name);
-    return {
-      accounts: !!document.querySelector('meta[name="centelha-supabase-url"]'),
-      setup: shown('setup'), loading: shown('carregando'), content: shown('mesas-conteudo'),
-      outside: res.filter((u) => new URL(u).origin !== location.origin),
-      wasm: res.filter((u) => u.endsWith('.wasm')).map((u) => u.split('/').pop()),
-      tabs: [...document.querySelectorAll('.mf-abas [role=tab]')].map((b) => !!document.getElementById(b.getAttribute('aria-controls'))),
-    };
-  })()`);
-  const problems = [];
-  const say = (m) => problems.push(`mesas, ${m}: ${JSON.stringify(got)}`);
-  if (got.content !== false) say('as colunas deveriam começar escondidas');
-  if (got.tabs.length !== 2 || got.tabs.includes(false)) say('as duas abas deveriam apontar para painéis que existem');
-  if (got.outside.length) say('pedido para fora da origem');
-  if (got.wasm.some((w) => w !== 'centelha_web_bg.wasm')) say('WebAssembly além do comum');
-  if (got.accounts) {
-    if (got.setup !== false || got.loading !== true) say('com as contas, o "Carregando…" à vista e o aviso escondido');
-  } else if (got.setup !== true || got.loading !== false) say('sem as contas, o aviso à vista e o "Carregando…" escondido');
-  return problems;
-}
 
 async function checkRewardPage(page) {
   const problems = [];

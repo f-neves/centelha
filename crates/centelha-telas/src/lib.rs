@@ -12,3 +12,47 @@
 //!   eventos.
 
 pub mod mesas;
+
+// ------------------------------------------------------------ as peças comuns das telas
+
+/// A sessão guardada venceu e a rede não deixou renová-la.
+pub const UNREACHABLE_TEXT: &str =
+    "Não deu para falar com o servidor. Confira a conexão e tente de novo.";
+
+/// O texto escapado para o HTML, como o `esc` do site atual (`&`, `<`, `>` e `"`).
+#[must_use]
+pub fn escape(s: &str) -> String {
+    let mut out = String::with_capacity(s.len());
+    for c in s.chars() {
+        match c {
+            '&' => out.push_str("&amp;"),
+            '<' => out.push_str("&lt;"),
+            '>' => out.push_str("&gt;"),
+            '"' => out.push_str("&quot;"),
+            _ => out.push(c),
+        }
+    }
+    out
+}
+
+/// O texto com os caracteres fora de `A-Z a-z 0-9 - _ . ! ~ * ' ( )` em `%XX` (UTF-8), como o
+/// `encodeURIComponent` do navegador.
+#[must_use]
+pub fn encode_component(s: &str) -> String {
+    let mut out = String::with_capacity(s.len());
+    for b in s.bytes() {
+        if b.is_ascii_alphanumeric() || b"-_.!~*'()".contains(&b) {
+            out.push(char::from(b));
+        } else {
+            out.push_str(&format!("%{b:02X}"));
+        }
+    }
+    out
+}
+
+/// A entrada com a volta para esta página: `entrar/?proximo=<caminho com a consulta>`, como o
+/// `exigirLogin` do site atual e o `account.js`.
+#[must_use]
+pub fn login_url(base: &str, here: &str) -> String {
+    format!("{base}entrar/?proximo={}", encode_component(here))
+}

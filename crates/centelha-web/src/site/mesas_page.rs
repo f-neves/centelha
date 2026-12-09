@@ -71,7 +71,7 @@ pub fn MesasPage(base: String, accounts: bool) -> impl IntoView {
 
         <div id="carregando" class="muted" hidden=!accounts>"Carregando…"</div>
 
-        <div id=CONTENT_ID hidden>
+        <div id=CONTENT_ID data-base=base hidden>
             <div class="mf-abas" role="tablist" aria-label="O que mostrar">
                 <button type="button" role="tab" data-p="pers" id="mf-t-pers" aria-selected="true" aria-controls="mf-pers">
                     "Fichas " <span class="mf-n" id="mf-n-pers"></span>
