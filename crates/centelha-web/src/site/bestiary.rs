@@ -520,7 +520,7 @@ fn objects<'a>(card: &'a Value, key: &str) -> &'a [Value] {
 }
 
 /// Os ataques do card fechado, com o pool sem e com o equipamento.
-fn attacks(card: &Value, c: &Value) -> Vec<Attack> {
+fn attacks(c: &Value) -> Vec<Attack> {
     let worn = c.get("vestida").filter(|v| truthy(Some(v)));
     objects(c, "ataques")
         .iter()
@@ -590,7 +590,7 @@ fn rest(card: &Value, tables: &CardTables) -> CardRest {
             virtues: card_text::virtues_text(v),
         }
     });
-    let attacks = attacks(card, c);
+    let attacks = attacks(c);
     let natural_powers = objects(card, "poderes")
         .iter()
         .filter(|p| p.get("tipo").and_then(Value::as_str) == Some("natural"))
