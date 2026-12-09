@@ -1,0 +1,36 @@
+# 0009 · O segundo pacote WebAssembly: a conta carregada só onde é usada
+
+Data: 09/12/2026. Estado: aceita.
+
+## Contexto
+A fase 3 traz a conta (R41: entrar por link no e-mail) e, com ela, o cliente do Supabase dentro do site. O pacote comum é baixado por **toda** página (131.102 B com gzip, teto de 134.000 B no `tools/ci/tetos.json`), e a maioria dos leitores nunca entra. O estudo da tarefa 077b mediu a opção de um segundo módulo `wasm-bindgen` independente e sem Leptos, carregado por `import()`: com o cliente dentro de outro pacote, **toda abertura** da página custava +439 ms na rede lenta; à parte, só quem clica paga, uma vez.
+
+A tarefa 081 pôs o cliente em uso pela primeira vez (a tela `entrar/` e a barra do menu) e mediu o resto.
+
+## Decisão
+1. **Um crate próprio para a conta, `centelha-conta`**, sem Leptos, que vira o pacote `pkg/centelha_conta.js` mais `centelha_conta_bg.wasm`. Fica no `[workspace]` ao lado dos outros e o `cargo xtask site` o monta com o mesmo caminho dos demais pacotes (`opt-level = "z"`, `wasm-bindgen --target web`, `wasm-opt -Oz`). O `xtask` passou a descrever cada pacote por crate, feature, nome do arquivo e nome em `dist/pkg/`.
+2. **O pacote comum não leva o cliente.** Nenhum pacote do `centelha-web` liga a feature `supabase` (um teste confere). O crate da conta só entra no `centelha-web` como dependência de teste.
+3. **Quem carrega o pacote e quando:**
+   - a página `entrar/`, ao abrir (um `<script type="module">` dela, que só carrega o pacote se o `<head>` tem a configuração do Supabase);
+   - o clique em "Sair · nome" do menu, por `import()`, numa página qualquer.
+   O endereço do pacote vai num `<meta name="centelha-conta-pkg">` que o gerador escreve em toda página (o caminho base é do gerador; o script não adivinha).
+4. **A barra do menu é um JavaScript mínimo à parte, não uma ilha.** O link "Entrar" é HTML puro; `assets/account.js` (4.437 B, 1.954 B com gzip, carregado uma vez com `defer` e guardado pelo navegador) lê a sessão que o `supabase-js` deixou no `localStorage` (a chave e o texto de lá, R26) e troca o texto para "Sair · nome". Não renova, não pergunta ao servidor e não confere assinatura: quem decide o que a pessoa pode é o servidor (R22). A mesma lógica como ilha do pacote comum somou **3.357 B com gzip em todos os pacotes**, e o pacote comum passou do teto; em JavaScript o custo no WebAssembly é zero.
+5. **A interface do pacote é estável entre versões**: `conta_montar_entrada()` e `conta_sair()`. Os arquivos não têm hash no nome e o GitHub Pages serve com `max-age=600`: quem deixou a aba aberta antes de uma publicação e clica depois chama o pacote novo a partir de um script velho, e as duas funções não mudam de assinatura sem um aviso de versão.
+6. **Cada pacote carregado sob demanda tem o seu teto** no `tools/ci/tetos.json`, na mesma regra (base do CI mais 2%, ao milhar seguinte) e uma linha na tabela do `tamanho.mjs`.
+
+## Medidas (locais, release, gzip -9; os do CI saem uns 1% menores)
+- `centelha_conta_bg.wasm`: 106.240 B; cola `centelha_conta.js`: 6.382 B. A sonda da 077b media 113.678 B para a conta do "Adicionar à Mesa".
+- Pacote comum, ficha, bestiário e editor do bestiário: **sem mudança** (a tabela de tamanho do CI mostra "=" nas quatro).
+- O custo por página que não usa a conta: o `<script defer>` (uns 70 B), o `<meta>` do pacote (uns 90 B) e o `account.js` uma vez por visitante.
+
+## Alternativas
+- **O cliente dentro do pacote comum**: custo em toda página; recusada pela 077b.
+- **A barra como ilha do pacote comum**: +3.357 B com gzip em todos os pacotes (medido); recusada.
+- **Cortar o mesmo pacote com o `#[lazy]` do Leptos**: não testada; traz o `wasm_split_cli` para o pipeline e as peças só rodam juntas. Fica como sonda própria se o segundo pacote não bastar.
+- **`fetch` à mão em JavaScript**: refaria a sessão e a renovação do `supabase-js` fora do `centelha-supabase`, que já as tem provadas.
+
+## Consequências
+- Cada página nova da fase 3 que precisar do cliente carrega este pacote, ou um pacote próprio por `import()`, e nunca o pacote comum.
+- Memória: cada módulo WebAssembly tem a sua, uns 1,1 MiB virtuais a mais enquanto o da conta está aberto.
+- Páginas que exigem login levam `<meta name="centelha-exige-login">` (lista `site::LOGIN_REQUIRED`); o `account.js` manda quem não tem sessão para `entrar/?proximo=<a página>`.
+- A entrada por link só serve às contas que já existem e, até o domínio e o servidor de e-mail próprio, às contas da equipe do projeto no Supabase (R42).
