@@ -38,7 +38,7 @@
 
 import { readFileSync, readdirSync } from 'node:fs';
 import { join, resolve } from 'node:path';
-import { detectBase, launch, listPages, serve } from './cdp.mjs';
+import { detectBase, launch, listPages, serve, waitSelfTest as cdpWaitSelfTest } from './cdp.mjs';
 import { READ_PAGE as BESTIARY_READ_PAGE, READ_REFS as BESTIARY_READ_REFS, READ_TOP as BESTIARY_READ_TOP, diffPage as bestiaryDiffPage, diffTops as bestiaryDiffTops } from './bestiary-top.mjs';
 import { MOUNTED_RUST, diffScript as bestiaryDiffScript, runScript as bestiaryRunScript, waitReport as bestiaryWaitReport, watchPackage as bestiaryWatchPackage, waitSelfTest as bestiaryWaitSelfTest } from './bestiary-filters.mjs';
 import { diffGallery as bestiaryDiffGallery, runGallery as bestiaryRunGallery, stepsOf as bestiaryGalleryStepsOf } from './bestiary-gallery.mjs';
@@ -101,9 +101,10 @@ const P2_WATCH_READ = `(() => { const w = window.__p2watch; window.__p2watchOff?
 // de toda prova, sem navegador; com `--autoteste`, mostra cada caso e sai.
 // O da sessão falsa (`p2-sessao.mjs`, tarefa 070) roda junto, com o servidor de
 // contas falso de verdade, em 127.0.0.1. O das esperas da montagem do
-// bestiário (`bestiary-filters.mjs`, tarefa 071) também.
+// bestiário (`bestiary-filters.mjs`, tarefa 071) também, e o da espera do
+// navegador (`waitFor` do `cdp.mjs`, tarefa 074: a navegação no meio não a derruba).
 {
-  const suites = [['divisão', splitSelfTest()], ['sessão falsa', await sessionSelfTest()], ['espera do bestiário', await bestiaryWaitSelfTest()]];
+  const suites = [['divisão', splitSelfTest()], ['sessão falsa', await sessionSelfTest()], ['espera do bestiário', await bestiaryWaitSelfTest()], ['espera do navegador', await cdpWaitSelfTest()]];
   const bad = suites.flatMap(([, lines]) => lines.filter((l) => l.startsWith('FALHA')));
   if (process.argv[2] === '--autoteste') {
     for (const [name, lines] of suites) {

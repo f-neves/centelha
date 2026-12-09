@@ -297,6 +297,72 @@ export async function launch(executable = findBrowser(), extraArgs = []) {
   return browser;
 }
 
+/**
+ * Os erros de uma consulta feita no meio de uma navegação (tarefa 074): o
+ * documento antigo some e o `Runtime.evaluate` falha. Numa espera, é "ainda
+ * não", não "nunca". Os mesmos três textos do `waitStable` do `p2-conta.mjs`
+ * (tarefa 088). O primeiro também sai quando a aba fecha: aí a sessão já foi
+ * desligada (`Target.detachedFromTarget`) ou a consulta seguinte dá
+ * `CLOSED_TAB`, e a espera para na hora.
+ */
+export const NAVIGATING = /Inspected target navigated or closed|Execution context was destroyed|Cannot find context with specified id/;
+
+/** Os erros de uma sessão de aba que não existe mais (a aba fechou). */
+export const CLOSED_TAB = /Session with given id not found|No target with given id/;
+
+/**
+ * Espera `expression` dar verdadeiro, consultando com `evalOnce` a cada 25 ms
+ * até `timeout`. Erro de navegação (`NAVIGATING`) conta como "ainda não", a
+ * menos que `isClosed()` diga que a aba fechou; aba fechada (`isClosed()` ou
+ * `CLOSED_TAB`) e qualquer outro erro param na hora.
+ */
+export async function waitUntil(evalOnce, expression, timeout = 30000, isClosed = () => false) {
+  const end = Date.now() + timeout;
+  while (Date.now() < end) {
+    if (isClosed()) throw new Error(`a aba fechou enquanto eu esperava por: ${expression}`);
+    try {
+      if (await evalOnce(expression)) return true;
+    } catch (e) {
+      const msg = String(e?.message ?? e);
+      if (isClosed() || CLOSED_TAB.test(msg)) throw new Error(`a aba fechou enquanto eu esperava por: ${expression} (${msg})`);
+      if (!NAVIGATING.test(msg)) throw e;
+    }
+    await new Promise((ok) => setTimeout(ok, 25));
+  }
+  throw new Error(`esperei ${timeout} ms por: ${expression}`);
+}
+
+/**
+ * O autoteste da espera (tarefa 074), sem navegador: um `evalOnce` de mentira
+ * que devolve, em ordem, valores ou erros. Uma linha por caso, `ok` ou
+ * `FALHA` (o formato dos autotestes da P2).
+ */
+export async function waitSelfTest() {
+  const lines = [];
+  const check = (name, ok, detail = '') => lines.push(`${ok ? 'ok   ' : 'FALHA'} ${name}${ok || !detail ? '' : `: ${detail}`}`);
+  const script = (steps) => { let i = 0; return async () => { const s = steps[Math.min(i++, steps.length - 1)]; if (s instanceof Error) throw s; return s; }; };
+  const err = (m) => new Error(m);
+  const run = async (evalOnce, timeout = 500, isClosed) => { const t0 = Date.now(); try { return { got: String(await waitUntil(evalOnce, 'x', timeout, isClosed)), ms: Date.now() - t0 }; } catch (e) { return { got: `erro: ${e.message}`, ms: Date.now() - t0 }; } };
+  let r = await run(script([false, true]));
+  check('espera: falso e depois verdadeiro', r.got === 'true', r.got);
+  for (const m of ['Inspected target navigated or closed (-32000)', 'Execution context was destroyed. (-32000)', 'Cannot find context with specified id (-32000)']) {
+    r = await run(script([err(m), err(m), true]));
+    check(`navegação no meio ("${m.split(' ').slice(0, 3).join(' ')}"): segue esperando`, r.got === 'true', r.got);
+  }
+  r = await run(script([err('Inspected target navigated or closed (-32000)'), err('Session with given id not found. (-32001)')]));
+  check('aba fechada: a consulta seguinte falha na sessão e a espera para', r.got.startsWith('erro: a aba fechou') && r.ms < 200, `${r.got} em ${r.ms} ms`);
+  let closed = false;
+  r = await run(async () => { closed = true; throw err('Inspected target navigated or closed (-32000)'); }, 500, () => closed);
+  check('aba fechada: com a sessão desligada, o erro de navegação não segura a espera', r.got.startsWith('erro: a aba fechou') && r.ms < 200, `${r.got} em ${r.ms} ms`);
+  r = await run(script([err('eval: ReferenceError: nada is not defined')]));
+  check('outro erro: para na hora, com a mensagem', r.got === 'erro: eval: ReferenceError: nada is not defined' && r.ms < 200, r.got);
+  r = await run(script([err('Inspected target navigated or closed (-32000)')]), 150);
+  check('navegação sem fim: sai pelo prazo de sempre', r.got === 'erro: esperei 150 ms por: x', r.got);
+  r = await run(script([false]), 150);
+  check('falso até o fim: sai pelo prazo', r.got === 'erro: esperei 150 ms por: x', r.got);
+  return lines;
+}
+
 /** Cliente CDP sobre um WebSocket: `send`, `on`, `once`, sessões por alvo. */
 export async function connect(wsUrl) {
   const ws = new WebSocket(wsUrl);
@@ -334,6 +400,9 @@ export async function connect(wsUrl) {
     async newPage(opts = {}) {
       const { targetId } = await send('Target.createTarget', { url: 'about:blank', ...opts });
       const { sessionId } = await send('Target.attachToTarget', { targetId, flatten: true });
+      // A aba fechada (tarefa 074): o navegador desliga a sessão.
+      let closed = false;
+      const offDetached = (() => { const l = (msg) => { if (msg.method === 'Target.detachedFromTarget' && msg.params?.sessionId === sessionId) { closed = true; listeners.delete(l); } }; listeners.add(l); return () => listeners.delete(l); })();
       const page = {
         targetId,
         sessionId,
@@ -358,16 +427,13 @@ export async function connect(wsUrl) {
           if (r.errorText) throw new Error(`${url}: ${r.errorText}`);
           await loaded;
         },
-        /** Espera até a expressão dar verdadeiro. */
-        async waitFor(expression, timeout = 30000) {
-          const end = Date.now() + timeout;
-          while (Date.now() < end) {
-            if (await page.eval(expression)) return true;
-            await new Promise((ok) => setTimeout(ok, 25));
-          }
-          throw new Error(`esperei ${timeout} ms por: ${expression}`);
-        },
-        close: () => send('Target.closeTarget', { targetId }),
+        /**
+         * Espera até a expressão dar verdadeiro. Uma navegação no meio não
+         * derruba a espera; a aba fechada, sim (`waitUntil`).
+         */
+        waitFor: (expression, timeout = 30000) => waitUntil((e) => page.eval(e), expression, timeout, () => closed),
+        get closed() { return closed; },
+        close: () => { offDetached(); closed = true; return send('Target.closeTarget', { targetId }); },
       };
       return page;
     },
