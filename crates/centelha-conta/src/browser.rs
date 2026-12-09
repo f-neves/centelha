@@ -11,7 +11,9 @@
 use std::cell::Cell;
 use std::rc::Rc;
 
-use centelha_supabase::{Auth, Client, Config, FetchTransport, SessionStorage};
+use centelha_supabase::{
+    ActionResult, Auth, Client, Config, FetchTransport, Loaded, MesasApi, SessionStorage,
+};
 use wasm_bindgen::JsCast;
 use wasm_bindgen::prelude::{Closure, wasm_bindgen};
 use wasm_bindgen_futures::spawn_local;
@@ -351,55 +353,38 @@ pub async fn conta_sair() -> String {
 
 // ------------------------------------------------------------ a página mesas/ (tarefa 084)
 
-/// O JSON de uma página sem o projeto configurado.
-fn not_configured_json() -> String {
-    serde_json::json!({ "estado": "sem_config", "textos": tables::texts_json() }).to_string()
+/// O [`MesasApi`] do navegador: a sessão do `localStorage` e o `fetch`, com a configuração que o gerador gravou
+/// no `<head>`. A tela de `mesas/` (um módulo sem Leptos, de quem a desenha) a recebe pronta e não conhece o
+/// Supabase. A entrada do pacote que a monta (`conta_montar_mesas`) chama a tela com este valor.
+#[derive(Debug)]
+pub struct BrowserApi {
+    auth: Auth<BrowserStorage>,
+    client: Client<FetchTransport>,
 }
 
-/// As duas listas da página `mesas/` (as fichas e as mesas da pessoa), com os retratos assinados, em JSON
-/// (a forma está em [`tables::lists_json`]). Sem sessão devolve `"sem_sessao"`: a página vai a `entrar/`.
-#[wasm_bindgen]
-pub async fn conta_mesas_carregar() -> String {
-    let Some(client) = client() else {
-        return not_configured_json();
-    };
-    let loaded = tables::load(&Auth::new(BrowserStorage), &client, now_ms()).await;
-    tables::lists_json(&loaded).to_string()
+/// O [`MesasApi`] da página, ou nada quando o site foi montado sem o projeto configurado.
+#[must_use]
+pub fn mesas_api() -> Option<BrowserApi> {
+    Some(BrowserApi {
+        auth: Auth::new(BrowserStorage),
+        client: client()?,
+    })
 }
 
-/// "+ Novo Personagem": cria a ficha em branco. Devolve `{ ok, pagina, id }` ou `{ ok: false, mensagem }`.
-#[wasm_bindgen]
-pub async fn conta_criar_personagem() -> String {
-    let Some(client) = client() else {
-        return not_configured_json();
-    };
-    let result = tables::create_character(&Auth::new(BrowserStorage), &client, now_ms()).await;
-    tables::action_json(&result).to_string()
-}
+impl MesasApi for BrowserApi {
+    fn load(&self) -> impl Future<Output = Loaded> {
+        tables::load(&self.auth, &self.client, now_ms())
+    }
 
-/// "Criar" mesa, com o nome e a descrição como a pessoa os escreveu.
-#[wasm_bindgen]
-pub async fn conta_criar_mesa(nome: String, descricao: String) -> String {
-    let Some(client) = client() else {
-        return not_configured_json();
-    };
-    let result = tables::create_table(
-        &Auth::new(BrowserStorage),
-        &client,
-        now_ms(),
-        &nome,
-        &descricao,
-    )
-    .await;
-    tables::action_json(&result).to_string()
-}
+    fn create_character(&self) -> impl Future<Output = ActionResult> {
+        tables::create_character(&self.auth, &self.client, now_ms())
+    }
 
-/// "Entrar" numa mesa pelo código de convite.
-#[wasm_bindgen]
-pub async fn conta_entrar_mesa(codigo: String) -> String {
-    let Some(client) = client() else {
-        return not_configured_json();
-    };
-    let result = tables::join_table(&Auth::new(BrowserStorage), &client, now_ms(), &codigo).await;
-    tables::action_json(&result).to_string()
+    fn create_table(&self, name: &str, description: &str) -> impl Future<Output = ActionResult> {
+        tables::create_table(&self.auth, &self.client, now_ms(), name, description)
+    }
+
+    fn join_table(&self, code: &str) -> impl Future<Output = ActionResult> {
+        tables::join_table(&self.auth, &self.client, now_ms(), code)
+    }
 }

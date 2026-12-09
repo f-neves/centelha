@@ -16,10 +16,10 @@ use std::pin::{Pin, pin};
 use std::rc::Rc;
 use std::task::{Context, Poll, Waker};
 
-use centelha_conta::tables::{self, ActionResult, Loaded};
+use centelha_conta::tables::{self, SessionApi};
 use centelha_supabase::{
-    Auth, Client, Config, Error, MemoryStorage, Request, Response, SessionStorage, Transport,
-    storage_key,
+    ActionResult, Auth, Client, Config, Error, Lists, Loaded, MemoryStorage, MesasApi, Request,
+    Response, SessionStorage, TableRole, Transport, storage_key,
 };
 use serde_json::{Value, json};
 
@@ -200,8 +200,15 @@ fn loaded(script: &Script, text: Option<&str>) -> Loaded {
     block_on(tables::load(&a, &client, NOW))
 }
 
+fn lists_of(l: Loaded) -> Lists {
+    match l {
+        Loaded::Ready(lists) => lists,
+        other => panic!("esperava as listas, veio {other:?}"),
+    }
+}
+
 #[test]
-fn both_lists_load_with_the_sessions_token_and_the_json_has_the_agreed_shape() {
+fn both_lists_load_with_the_sessions_token_and_the_cards_are_the_ones_of_the_page() {
     let script = Script::new(vec![
         ("chars", ok(chars_rows())),
         ("members", ok(members_rows())),
@@ -212,47 +219,35 @@ fn both_lists_load_with_the_sessions_token_and_the_json_has_the_agreed_shape() {
             ),
         ),
     ]);
-    let l = loaded(&script, Some(&stored(NOW / 1000 + 3600)));
-    let json = tables::lists_json(&l);
-    assert_eq!(json["estado"], "pronto");
+    let lists = lists_of(loaded(&script, Some(&stored(NOW / 1000 + 3600))));
     // as fichas
-    let chars = &json["personagens"];
-    assert_eq!(chars["erro"], Value::Null);
-    assert_eq!(chars["contagem"], "2");
-    assert_eq!(chars["itens"][0]["nome"], "Kael");
-    assert_eq!(chars["itens"][0]["conceito"], "O Batedor");
-    assert_eq!(chars["itens"][0]["onde"], "Mesa do Norte");
-    assert_eq!(chars["itens"][0]["pagina"], "personagem");
+    let chars = lists.characters.unwrap();
+    assert_eq!(chars.len(), 2);
+    assert_eq!(chars[0].name, "Kael");
+    assert_eq!(chars[0].concept.as_deref(), Some("O Batedor"));
+    assert_eq!(chars[0].place, "Mesa do Norte");
     assert_eq!(
-        chars["itens"][0]["retrato"],
-        "https://abcd.exemplo.invalid/storage/v1/object/sign/personagens/u/p1.png?token=t"
+        chars[0].portrait.as_deref(),
+        Some("https://abcd.exemplo.invalid/storage/v1/object/sign/personagens/u/p1.png?token=t")
     );
     assert_eq!(
-        chars["itens"][0]["estilo_retrato"],
+        chars[0].portrait_style,
         "object-position:30% 70%;transform-origin:30% 70%;transform:scale(1.5)"
     );
-    assert_eq!(chars["itens"][1]["nome"], "Sem nome");
-    assert_eq!(chars["itens"][1]["onde"], "Ficha avulsa");
-    assert_eq!(chars["itens"][1]["retrato"], Value::Null);
+    assert_eq!(chars[1].name, "Sem nome");
+    assert_eq!(chars[1].place, "Ficha avulsa");
+    assert_eq!(chars[1].portrait, None);
     // as mesas: a linha sem mesa sai, o convite só aparece para o mestre
-    let tables = &json["mesas"];
-    assert_eq!(tables["contagem"], "2");
-    assert_eq!(tables["itens"][0]["papel"], "Mestre");
-    assert_eq!(tables["itens"][0]["mestre"], true);
-    assert_eq!(tables["itens"][0]["convite"], "A1B2C3");
-    assert_eq!(tables["itens"][0]["pagina"], "mesa");
-    assert_eq!(tables["itens"][0]["descricao"], "Campanha");
-    assert_eq!(tables["itens"][1]["papel"], "Jogador");
-    assert_eq!(tables["itens"][1]["convite"], Value::Null);
-    assert_eq!(tables["itens"][1]["pagina"], "mesa/grupo");
-    assert_eq!(tables["itens"][1]["descricao"], Value::Null);
-    // os textos fixos vão junto
-    assert_eq!(json["textos"]["chave_aba"], "centelha:mesas:aba");
-    assert_eq!(json["textos"]["criando_mesa"], "Criando…");
-    assert_eq!(
-        json["textos"]["vazio_personagens"][1],
-        json!(["Novo Personagem", true])
-    );
+    let tables = lists.tables.unwrap();
+    assert_eq!(tables.len(), 2);
+    assert_eq!(tables[0].role, TableRole::GameMaster);
+    assert_eq!(tables[0].invite_code.as_deref(), Some("A1B2C3"));
+    assert_eq!(tables[0].destination(), "mesa");
+    assert_eq!(tables[0].description.as_deref(), Some("Campanha"));
+    assert_eq!(tables[1].role, TableRole::Player);
+    assert_eq!(tables[1].invite_code, None);
+    assert_eq!(tables[1].destination(), "mesa/grupo");
+    assert_eq!(tables[1].description, None);
     // o pedido leva o token e filtra pela pessoa
     let requests = script.requests.borrow();
     let by = |k: &str| requests.iter().find(|r| route(r) == k).unwrap().clone();
@@ -286,26 +281,23 @@ fn one_list_failing_does_not_take_the_other_down() {
         ("chars", json!({"status": 500, "text": "<html>erro</html>"})),
         ("members", ok(members_rows())),
     ]);
-    let json = tables::lists_json(&loaded(&script, Some(&stored(NOW / 1000 + 3600))));
-    assert_eq!(json["personagens"]["itens"], json!([]));
+    let lists = lists_of(loaded(&script, Some(&stored(NOW / 1000 + 3600))));
     assert_eq!(
-        json["personagens"]["erro"],
-        "Erro ao carregar personagens: <html>erro</html>"
+        lists.characters,
+        Err("Erro ao carregar personagens: <html>erro</html>".into())
     );
-    assert_eq!(json["personagens"]["contagem"], "");
-    assert_eq!(json["mesas"]["erro"], Value::Null);
-    assert_eq!(json["mesas"]["contagem"], "2");
+    assert_eq!(lists.tables.unwrap().len(), 2);
     // e ao contrário, com a rede
     let script = Script::new(vec![
         ("chars", ok(chars_rows())),
         ("members", json!({"network": true})),
     ]);
-    let json = tables::lists_json(&loaded(&script, Some(&stored(NOW / 1000 + 3600))));
+    let lists = lists_of(loaded(&script, Some(&stored(NOW / 1000 + 3600))));
     assert_eq!(
-        json["mesas"]["erro"],
-        "Erro ao carregar mesas: TypeError: Failed to fetch"
+        lists.tables,
+        Err("Erro ao carregar mesas: TypeError: Failed to fetch".into())
     );
-    assert_eq!(json["personagens"]["erro"], Value::Null);
+    assert_eq!(lists.characters.unwrap().len(), 2);
 }
 
 #[test]
@@ -315,10 +307,10 @@ fn a_portrait_that_cannot_be_signed_leaves_the_card_without_one_and_without_a_wa
         ("members", ok(json!([]))),
         ("sign", json!({"status": 500, "text": "erro"})),
     ]);
-    let json = tables::lists_json(&loaded(&script, Some(&stored(NOW / 1000 + 3600))));
-    assert_eq!(json["personagens"]["erro"], Value::Null);
-    assert_eq!(json["personagens"]["itens"][0]["retrato"], Value::Null);
-    assert_eq!(json["personagens"]["itens"][0]["nome"], "Kael");
+    let lists = lists_of(loaded(&script, Some(&stored(NOW / 1000 + 3600))));
+    let chars = lists.characters.unwrap();
+    assert_eq!(chars[0].portrait, None);
+    assert_eq!(chars[0].name, "Kael");
 }
 
 #[test]
@@ -327,7 +319,6 @@ fn without_a_session_nothing_is_asked_and_the_page_is_told_to_sign_in() {
     for text in [None, Some("{}"), Some("isto não é uma sessão")] {
         let l = loaded(&script, text);
         assert_eq!(l, Loaded::NoSession, "{text:?}");
-        assert_eq!(tables::lists_json(&l)["estado"], "sem_sessao");
     }
     assert!(script.requests.borrow().is_empty());
 }
@@ -344,8 +335,9 @@ fn an_expired_session_is_renewed_before_the_lists_are_read() {
         ("chars", ok(json!([]))),
         ("members", ok(json!([]))),
     ]);
-    let json = tables::lists_json(&loaded(&script, Some(&stored(NOW / 1000 - 10))));
-    assert_eq!(json["estado"], "pronto");
+    let lists = lists_of(loaded(&script, Some(&stored(NOW / 1000 - 10))));
+    assert_eq!(lists.characters, Ok(vec![]));
+    assert_eq!(lists.tables, Ok(vec![]));
     assert_eq!(script.count("token"), 1);
     let requests = script.requests.borrow();
     let chars = requests.iter().find(|r| route(r) == "chars").unwrap();
@@ -369,7 +361,6 @@ fn an_expired_session_the_server_refuses_asks_for_the_sign_in_and_one_the_networ
     let down = Script::new(vec![("token", json!({"network": true}))]);
     let l = loaded(&down, Some(&stored(NOW / 1000 - 10)));
     assert_eq!(l, Loaded::Unreachable);
-    assert_eq!(tables::lists_json(&l)["estado"], "sem_rede");
 }
 
 // ------------------------------------------------------------ as ações
@@ -405,10 +396,6 @@ fn the_new_character_is_created_without_a_table_and_the_page_opens_it() {
             id: "p9".into()
         }
     );
-    assert_eq!(
-        tables::action_json(&r),
-        json!({"ok": true, "pagina": "personagem", "id": "p9"})
-    );
     let body: Value =
         serde_json::from_str(script.requests.borrow()[0].body.as_deref().unwrap()).unwrap();
     assert_eq!(
@@ -424,8 +411,10 @@ fn the_new_character_is_created_without_a_table_and_the_page_opens_it() {
         Box::pin(tables::create_character(a, c, NOW))
     });
     assert_eq!(
-        tables::action_json(&r),
-        json!({"ok": false, "mensagem": "Não deu para criar o personagem: new row violates row-level security policy"})
+        r,
+        ActionResult::Failed(
+            "Não deu para criar o personagem: new row violates row-level security policy".into()
+        )
     );
 }
 
@@ -451,8 +440,11 @@ fn creating_a_table_and_joining_one_open_the_table_page() {
         Box::pin(tables::join_table(a, c, NOW, "a1b2c3"))
     });
     assert_eq!(
-        tables::action_json(&r),
-        json!({"ok": true, "pagina": "mesa", "id": "m1"})
+        r,
+        ActionResult::Done {
+            page: "mesa",
+            id: "m1".into()
+        }
     );
     let body: Value =
         serde_json::from_str(script.requests.borrow()[0].body.as_deref().unwrap()).unwrap();
@@ -486,10 +478,7 @@ fn the_actions_without_a_session_ask_for_the_sign_in_and_send_nothing() {
     let r = act(&script, None, |a, c| {
         Box::pin(tables::create_character(a, c, NOW))
     });
-    assert_eq!(
-        tables::action_json(&r),
-        json!({"ok": false, "estado": "sem_sessao"})
-    );
+    assert_eq!(r, ActionResult::NoSession);
     let r = act(&script, None, |a, c| {
         Box::pin(tables::create_table(a, c, NOW, "M", ""))
     });
@@ -499,4 +488,25 @@ fn the_actions_without_a_session_ask_for_the_sign_in_and_send_nothing() {
     });
     assert_eq!(r, ActionResult::NoSession);
     assert!(script.requests.borrow().is_empty());
+}
+
+#[test]
+fn the_session_api_is_what_the_screen_gets() {
+    let script = Script::new(vec![
+        ("chars", ok(json!([]))),
+        ("members", ok(json!([]))),
+        ("insert", json!({"status": 201, "json": {"id": "p9"}})),
+    ]);
+    let (a, _) = auth(Some(&stored(NOW / 1000 + 3600)));
+    let client = Client::new(config(), &script);
+    let api = SessionApi::new(&a, &client, || NOW);
+    let lists = lists_of(block_on(api.load()));
+    assert_eq!(lists.characters, Ok(vec![]));
+    assert_eq!(
+        block_on(api.create_character()),
+        ActionResult::Done {
+            page: "personagem",
+            id: "p9".into()
+        }
+    );
 }

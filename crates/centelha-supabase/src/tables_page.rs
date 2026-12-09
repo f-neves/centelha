@@ -337,6 +337,56 @@ impl<T: Transport> Client<T> {
     }
 }
 
+// ------------------------------------------------------------ o que a tela recebe
+
+/// As duas listas, cada uma com o seu resultado: uma falha não derruba a outra (como no site atual).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Lists {
+    /// As fichas, ou o texto do erro da leitura.
+    pub characters: Result<Vec<CharacterCard>, String>,
+    /// As mesas, ou o texto do erro da leitura.
+    pub tables: Result<Vec<TableCard>, String>,
+}
+
+/// O que a abertura da página deu.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Loaded {
+    Ready(Lists),
+    /// Não há sessão (ou o servidor recusou renová-la): a página pede a entrada.
+    NoSession,
+    /// A sessão guardada venceu e a rede não deixou renová-la: a página diz que não deu para falar com o
+    /// servidor, e a sessão fica guardada para tentar de novo.
+    Unreachable,
+}
+
+/// O que uma ação deu.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ActionResult {
+    /// Deu certo: a página vai para `page` com `?id=` (`personagem` ou `mesa`).
+    Done { page: &'static str, id: String },
+    /// Não deu: o texto que a linha de mensagem mostra.
+    Failed(String),
+    /// Sem sessão: a página pede a entrada.
+    NoSession,
+    /// A rede não deixou renovar a sessão.
+    Unreachable,
+}
+
+/// O que a tela de `mesas/` pede ao pacote da conta: as duas listas e as três ações. Quem monta a tela (a
+/// ilha, sem Leptos) escreve contra este trait; o pacote da conta o implementa com a sessão e o cliente
+/// (`centelha_conta::tables::SessionApi`), e o teste com respostas de mentira. As chamadas não se repetem
+/// por conta própria e nenhuma delas lança: tudo vira um dos casos acima.
+pub trait MesasApi {
+    /// As duas listas, lidas ao mesmo tempo, com os retratos assinados.
+    fn load(&self) -> impl Future<Output = Loaded>;
+    /// "+ Novo Personagem": a ficha em branco, sem mesa.
+    fn create_character(&self) -> impl Future<Output = ActionResult>;
+    /// "Criar": a mesa nova, com o nome e a descrição como a pessoa os escreveu.
+    fn create_table(&self, name: &str, description: &str) -> impl Future<Output = ActionResult>;
+    /// "Entrar": entra pelo código de convite.
+    fn join_table(&self, code: &str) -> impl Future<Output = ActionResult>;
+}
+
 // ------------------------------------------------------------ os textos
 
 /// A lista de fichas vazia, em pedaços `(texto, em negrito)`: "Nenhum personagem ainda. Crie um em
