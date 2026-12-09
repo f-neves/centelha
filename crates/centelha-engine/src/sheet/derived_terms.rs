@@ -65,20 +65,13 @@ pub struct DodgeTerms {
 /// `it?.nome || 'a peça da mão'`): a conta da Defesa, o "Conjunto em uso" e o "Ataque:" não escrevem `undefined`.
 pub const NAMELESS_HAND: &str = "a peça da mão";
 
-/// O nome de uma peça da mão como a tela o escreve: o nome, ou [`NAMELESS_HAND`] se falta ou é vazio
-/// (o `||` do JavaScript troca os dois).
-pub fn hand_display_name(name: Option<&str>) -> &str {
-    match name {
-        Some(n) if !n.is_empty() => n,
-        _ => NAMELESS_HAND,
-    }
-}
-
 /// O que uma mão soma à Defesa (a arma ou o escudo, pelo nome).
 #[derive(Debug, Clone, PartialEq)]
 pub struct HandDefense {
-    /// `None` quando o item não tem nome; a frase escreve [`hand_display_name`].
-    pub name: Option<String>,
+    /// O nome do item como a fonte o guarda (`None` quando falta); veja `HandItem::name`.
+    pub name: Option<Value>,
+    /// O que a frase escreve (`nomeMao`): o nome, ou [`NAMELESS_HAND`] se o valor do nome é falso.
+    pub display_name: String,
     pub defense: f64,
 }
 
@@ -301,6 +294,7 @@ pub fn derived_terms(t: &SheetTables, sheet: &Value) -> DerivedTerms {
         .filter(|h| h.defense != 0.0 && !h.defense.is_nan())
         .map(|h| HandDefense {
             name: h.name.clone(),
+            display_name: h.display_name.clone(),
             defense: h.defense,
         })
         .collect();

@@ -982,6 +982,24 @@ export function buildSheetEditorCases({ editor, sheets, races, attributes, techn
     s.arsenal = [];
     s.conjuntos = [{ habil: { ref: `a:${w1h}`, item: { ...structuredClone(armaSemNome), nome: '' } }, inabil: { ref: 'nada' }, ativo: true }];
   });
+  mkEq('equip-mao-nome-nulo', (s) => {
+    s.arsenal = [];
+    s.conjuntos = [{ habil: { ref: `a:${w1h}`, item: { ...structuredClone(armaSemNome), nome: null } }, inabil: { ref: 'nada' }, ativo: true }];
+  });
+  mkEq('equip-mao-nome-zero', (s) => {
+    s.arsenal = [];
+    s.conjuntos = [{ habil: { ref: `a:${w1h}`, item: { ...structuredClone(armaSemNome), nome: 0 } }, inabil: { ref: 'nada' }, ativo: true }];
+  });
+  mkEq('equip-mao-nome-falso', (s) => {
+    s.arsenal = [];
+    s.conjuntos = [{ habil: { ref: `a:${w1h}`, item: { ...structuredClone(armaSemNome), nome: false } }, inabil: { ref: 'nada' }, ativo: true }];
+  });
+  // o escudo da mão inábil com o nome falso: o "Conjunto em uso" escreve `arma + a peça da mão`
+  const escudoSemNome = (() => { const { id, nome, ...env } = structuredClone(equip.ESCUDOS.find((x) => x.id === escudoA)); return { ...env, origem: id }; })();
+  mkEq('equip-escudo-nome-nulo', (s) => {
+    s.arsenal = [];
+    s.conjuntos = [{ habil: { ref: `a:${w1h}` }, inabil: { ref: `e:${escudoA}`, item: { ...structuredClone(escudoSemNome), nome: null } }, ativo: true }];
+  });
   mkEq('equip-segundo-em-uso', (s) => { s.conjuntos[0].ativo = false; s.conjuntos[1].ativo = true; });
   // peças que ninguém usa: o `limparArsenal` tira as sem nada do jogador e deixa as com nome
   mkEq('equip-sobras', (s) => { s.arsenal.push({ uid: 'p12', ref: `a:${armaAcerto0}` }, { uid: 'p7', ref: `a:${w1h}` }, { uid: 'p8', ref: 'c', nome: '' }, { uid: 'p9', ref: 'ce', nome: 'Tem nome' }, { uid: 'p10', ref: `e:${escudoA}`, mod: { penalidade: 1 } }); });
@@ -1371,7 +1389,7 @@ export function buildSheetEditorCases({ editor, sheets, races, attributes, techn
     add('painelDeCombate', r.args, { combate: r.combate, pgr: r.pgr });
     add('resumoDoConjunto', r.args, r.conjunto);
   };
-  for (const id of ['equip-vazio', 'equip-misto', 'equip-segundo-em-uso', 'equip-ajustado', 'equip-sobras', 'equip-zero', 'equip-mao-sem-nome', 'equip-mao-nome-vazio']) painelCase(id, null, null);
+  for (const id of ['equip-vazio', 'equip-misto', 'equip-segundo-em-uso', 'equip-ajustado', 'equip-sobras', 'equip-zero', 'equip-mao-sem-nome', 'equip-mao-nome-vazio', 'equip-mao-nome-nulo', 'equip-mao-nome-zero', 'equip-mao-nome-falso', 'equip-escudo-nome-nulo']) painelCase(id, null, null);
   for (const w of equip.ARMAS) painelCase('equip-vazio', `a:${w.id}`, null);
   for (const s of equip.ESCUDOS.filter((x) => x.id !== 'nenhum')) {
     for (const w of equip.ARMAS.filter((_, i) => i % 4 === 0)) painelCase('equip-misto', `a:${w.id}`, `e:${s.id}`);

@@ -39,7 +39,7 @@ fn insert_opt(m: &mut Map<String, Value>, k: &str, v: Option<Value>) {
 fn hand(h: &HandItem) -> Value {
     let mut m = Map::new();
     m.insert("kind".into(), json!(h.kind.id()));
-    insert_opt(&mut m, "nome", h.name.clone().map(Value::String));
+    insert_opt(&mut m, "nome", h.name.clone());
     m.insert("def".into(), num(h.defense));
     m.insert("pen".into(), num(h.penalty));
     match h.kind {
@@ -102,7 +102,7 @@ fn near_miss(q: &NearMiss) -> Value {
 
 fn combat(c: &CombatSummary) -> Value {
     let mut m = Map::new();
-    insert_opt(&mut m, "arma", c.weapon_name.clone().map(Value::String));
+    insert_opt(&mut m, "arma", c.weapon_name.clone());
     let rest = json!({
         "ataque": c.attack, "dano": c.damage, "defesa": num(c.dodge),
         "defesaMental": num(c.mental_defense), "soak": soak(&c.soak),

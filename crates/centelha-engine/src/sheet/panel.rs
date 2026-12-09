@@ -244,7 +244,7 @@ pub struct CombatPanel {
 }
 
 fn name_of(item: &HandItem) -> String {
-    super::derived_terms::hand_display_name(item.name.as_deref()).to_owned()
+    item.display_name.clone()
 }
 
 fn modes_of(weapon: &Value) -> Vec<ModeLine> {
