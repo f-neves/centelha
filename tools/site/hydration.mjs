@@ -44,6 +44,7 @@ import { MOUNTED_RUST, diffScript as bestiaryDiffScript, runScript as bestiaryRu
 import { diffGallery as bestiaryDiffGallery, runGallery as bestiaryRunGallery, stepsOf as bestiaryGalleryStepsOf } from './bestiary-gallery.mjs';
 import { READ_VIEWER as BESTIARY_READ_VIEWER, SCROLL_TO as bestiaryScrollTo, clickAt as bestiaryClickAt, diffViewer as bestiaryDiffViewer, press as bestiaryPress, runViewer as bestiaryRunViewer, stepsOf as bestiaryStepsOf } from './bestiary-viewer.mjs';
 import { BAR_READ, BAR_SELECTOR, FAKE_ANON, HOST_RESOLVER_RULES, META_URL, checkMarked, fakeMetaTransform, guardNetwork, markedPages, selfTest as sessionSelfTest, sessionScript, startFakeAuth, storageKeyFor } from './p2-sessao.mjs';
+import { ACCOUNT_ENTRIES, checkAccountPart, isAccountViewer } from './p2-conta.mjs';
 import { READ_MODAL as TRAIT_READ_MODAL, PREPARE as TRAIT_PREPARE, clickName as traitClickName, NAME_NOMEADO as TRAIT_NAME_NOMEADO } from './sheet-trait-modal.mjs';
 
 // Diagnóstico da tarefa 056: tirar quando o caso do clique perdido nas Técnicas fechar ou ficar 2 semanas sem repetir.
@@ -247,6 +248,9 @@ const pageRepeat = Math.max(1, Number.parseInt(process.env.PAGE_REPEAT ?? '1', 1
 // página levava de 75 a 78 s em release no CI, 45 s só dos filtros). Numa
 // entrada só com a página, o CI em depuração levava 108 s.
 const entries = allPages.flatMap((rel) => (isSheet(rel) ? sheetOnly.flatMap((part) => Array.from({ length: sheetRepeat }, () => ({ rel, part }))) : Array.from({ length: pageRepeat }, () => (rel === 'bestiario/' ? [{ rel, part: null }, { rel, part: null, viewer: 'visor' }, { rel, part: null, viewer: 'cartão' }, { rel, part: null, viewer: 'cartão 2' }, { rel, part: null, viewer: 'carrossel' }, { rel, part: null, viewer: 'carrossel 2' }, { rel, part: null, viewer: 'toque' }, { rel, part: null, viewer: 'andar' }, { rel, part: null, viewer: 'filtros' }].filter((e) => !onlyEntry.has(rel) || onlyEntry.get(rel).includes(e.viewer ?? 'página')) : [{ rel, part: null }])).flat()));
+// A conta (tarefa 081, `p2-conta.mjs`): a barra do menu e a página `entrar/`, uma entrada por cenário, contra o
+// servidor de contas falso. Com `PAGES`, entram as das páginas pedidas (e `entrar/[entrar retorno]` pede uma só).
+entries.push(...ACCOUNT_ENTRIES.filter((e) => allPages.includes(e.rel) && (!onlyEntry.has(e.rel) || onlyEntry.get(e.rel).includes(e.viewer))));
 // `HYDRATION_ALONE` (caminhos separados por vírgula) põe essas páginas sozinhas
 // na última parte, e as outras se dividem entre as demais: o CI dá ao
 // bestiário uma parte própria (tarefa 053: o roteiro dos filtros o levou a uns
@@ -572,7 +576,7 @@ async function runPage(contextId, { rel, part, viewer }) {
   // página: as mensagens entram no fim mesmo se a prova parar no meio.
   // O tema de partida (`startTheme`): toda aba da página começa nele, até o
   // passo 4 trocar.
-  const ctx = { opened: [], problems: [], messages: [], offs: [], times: [], theme: startTheme(rel, part), themeChecked: false };
+  const ctx = { opened: [], problems: [], messages: [], offs: [], times: [], theme: startTheme(rel, part), themeChecked: false, viewer };
   const label = viewer ? `${rel} [${viewer === 'visor' ? 'visor e topo' : viewer}]` : part === null ? rel : `${rel} [ficha, parte ${part + 1} de ${SHEET_PARTS.length}]`;
   let summary = '';
   let timer;
@@ -581,7 +585,7 @@ async function runPage(contextId, { rel, part, viewer }) {
     timer = setTimeout(() => fail(new Error(`a página passou de ${PAGE_TIMEOUT_MS} ms`)), PAGE_TIMEOUT_MS);
   });
   try {
-    const run = viewer ? checkBestiaryViewerPart(contextId, rel, ctx, viewer) : part ? checkSheetPart(contextId, rel, ctx, part) : checkPage(contextId, rel, ctx, part ?? 0);
+    const run = viewer ? (isAccountViewer(viewer) ? checkAccountPart({ server, base, fakeAuth, SESSION_KEY, openWithIslands, newTab, contextId }, rel, ctx, viewer) : checkBestiaryViewerPart(contextId, rel, ctx, viewer)) : part ? checkSheetPart(contextId, rel, ctx, part) : checkPage(contextId, rel, ctx, part ?? 0);
     summary = await Promise.race([run, timeout]);
     // A reabertura do tema conta no limite da página, e o tempo dela sai à
     // parte na linha da página (`reabrir N ms`, tarefa 063).
@@ -679,6 +683,9 @@ async function openWithIslands(contextId, ctx, url, tab = null) {
     // O id desconhecido que a conferência do editor do bestiário pede de
     // propósito: o 404 é a resposta certa.
     if (p.entry.url?.endsWith('/dados/criatura/nao-existe.json')) return;
+    // As recusas que as entradas da conta provocam de propósito (o limite de e-mails, a renovação recusada):
+    // o navegador as anota como erro de carga.
+    if (isAccountViewer(ctx.viewer) && p.entry.url?.startsWith(fakeAuth.url) && /status of (400|429)/.test(p.entry.text)) return;
     if (['error', 'warning'].includes(p.entry.level)) messages.push(`log.${p.entry.level}: ${p.entry.text} ${p.entry.url ?? ''}`);
   });
   await page.send('Page.enable');
@@ -4682,12 +4689,18 @@ async function checkRoller(page) {
   return problems;
 }
 
-/** Cada página baixa um WebAssembly só: `ficha/`, `bestiario/`, `bestiario/editor/` e `recompensa/` o seu, o resto o comum. */
+/**
+ * Cada página baixa um WebAssembly só: `ficha/`, `bestiario/`, `bestiario/editor/` e `recompensa/` o seu, o resto
+ * o comum. A página `entrar/` baixa também o da conta (`centelha_conta_bg.wasm`, tarefa 081, ADR 0009), e só ela: a
+ * barra das outras páginas só o carrega no clique em "Sair".
+ */
 async function checkWasm(page) {
   const got = await page.eval("performance.getEntriesByType('resource').map((r) => r.name.split('?')[0]).filter((n) => n.endsWith('.wasm') && n.includes('/pkg/')).map((n) => n.split('/').pop())");
   const [sheet, bestiary, editor, reward] = await page.eval("[!!document.getElementById('ficha-regras'), !!document.querySelector('.besta-list'), !!document.getElementById('editor-regras'), !!document.querySelector('.recompensa')]");
+  const entrar = await page.eval("!!document.getElementById('entrar-form')");
   const want = sheet ? 'centelha_ficha_bg.wasm' : bestiary ? 'centelha_bestiario_bg.wasm' : editor ? 'centelha_bestiario_editor_bg.wasm' : reward ? 'centelha_recompensa_bg.wasm' : 'centelha_web_bg.wasm';
-  if (got.length !== 1 || got[0] !== want) return [`WebAssembly baixado: ${JSON.stringify(got)}; esperado só ${want}`];
+  const wanted = (entrar ? [want, 'centelha_conta_bg.wasm'] : [want]).sort();
+  if (JSON.stringify([...got].sort()) !== JSON.stringify(wanted)) return [`WebAssembly baixado: ${JSON.stringify(got)}; esperado só ${wanted.join(' e ')}`];
   return [];
 }
 
