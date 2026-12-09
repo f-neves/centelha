@@ -32,7 +32,8 @@ export const isPersonagemEntry = (rel, viewer) => rel === PERSONAGEM_REL && PERS
 const SHEET_KEY = 'centelha:ficha';
 /** A ficha da `ficha/` que a pessoa já tinha no navegador: a página da ficha salva não a lê nem a grava. */
 const LOCAL_SHEET = JSON.stringify({ id: { nome: 'Ficha local, não é esta' } });
-const NAME = 'Aria </script><b>x';
+// um nome que, lido como HTML, fecharia o <script> e rodaria código (`__p2pwn`)
+const NAME = 'Aria </script><img src=x onerror="window.__p2pwn=1">';
 const NOTE = 'Baixe a <Força>';
 
 /** O personagem, a mesa e o XP da pessoa de mentira. */
@@ -153,7 +154,7 @@ export async function checkPersonagemPart(env, rel, ctx, viewer) {
     const ta = [...document.querySelectorAll('textarea[data-campo]')].map((e) => [e.dataset.campo, e.value, e.readOnly]);
     return { back: [t('link-mesa'), document.getElementById('link-mesa').getAttribute('href')], mesa: t('pers-mesa'), nome: t('pers-nome'), xp: t('xp-nota'),
       recado: document.getElementById('revisao-box').innerHTML, recadoVisto: !document.getElementById('revisao-box').hidden, crumbs, ta,
-      fichaNome: document.querySelector('.idrow .txt[data-id=nome]').value, scripts: document.querySelectorAll('#ficha-salva').length,
+      fichaNome: document.querySelector('.idrow .txt[data-id=nome]').value, scripts: document.querySelectorAll('#ficha-salva').length, pwn: window.__p2pwn ?? null, imgs: document.querySelectorAll('#ficha-wrap img[onerror]').length,
       loading: !document.getElementById('carregando').hidden, erro: !document.getElementById('erro').hidden,
       historia: !!document.querySelector('.ftab-bar [data-ftab=historia]') };
   })()`);
@@ -165,7 +166,7 @@ export async function checkPersonagemPart(env, rel, ctx, viewer) {
   const wantCrumbs = [['Início', base], ['Mesas / Fichas', `${base}mesas`], ['Mesa do Norte', `${base}mesa/grupo?id=p2-mesa-1`], ['Aria', null]];
   if (JSON.stringify(got.crumbs) !== JSON.stringify(wantCrumbs)) say('a trilha');
   if (JSON.stringify(got.ta) !== JSON.stringify([['descricao', 'alta', true], ['historia', 'veio do sul', true], ['background', '', true], ['anotacoes', 'nota <b>', true]])) say('os quatro textos só para ler');
-  if (got.fichaNome !== NAME || got.scripts !== 1) say('a ficha salva no painel, com o nome como texto');
+  if (got.fichaNome !== NAME || got.scripts !== 1 || got.pwn !== null || got.imgs !== 0) say('a ficha salva no painel, com o nome como texto');
   if (!got.historia) say('a aba História');
 
   // clicar e digitar em tudo: nada da ficha muda
