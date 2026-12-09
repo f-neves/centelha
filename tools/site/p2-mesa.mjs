@@ -177,10 +177,15 @@ export async function checkMesaPart(env, rel, ctx, viewer) {
       fisico: [...document.querySelectorAll('#pers-grade .atr-fora .atr-cel')].map((e) => e.textContent),
       semResumo: !!document.querySelector('#pers-grade .pc-card:not(.de-fora) p.vazio'),
       aviso: document.getElementById('aviso-fichas').textContent,
-      passivos: shown('sec-passivos'), visao: shown('sec-visao'),
+      passivos: shown('sec-passivos'), visao: shown('sec-visao'), xp: shown('sec-xp'), gravar: shown('sec-gravar'),
       linhasVisao: document.querySelectorAll('#visao tbody tr').length,
       membros: [...document.querySelectorAll('#membros li')].map((e) => e.textContent.replace(/\\s+/g, '')),
       codigo: !!document.querySelector('#pers-grade .vg-cod code'),
+      // diferença temporária: sem o card de leitura (tarefa 072), nada de "Ver a ficha por dentro"
+      detalhe: !!document.querySelector('#pers-grade .pc-detalhe'),
+      // fora da busca e dos buscadores (PR 293)
+      foraDaBusca: document.querySelector('main')?.getAttribute('data-pagefind-ignore') === 'all' && !document.querySelector('main')?.hasAttribute('data-pagefind-body')
+        && document.querySelector('meta[name=robots]')?.content === 'noindex',
     };
   })()`;
 
@@ -244,6 +249,9 @@ export async function checkMesaPart(env, rel, ctx, viewer) {
     // a contagem é das fichas de cada um (as do mestre aqui são só a vaga, sem dono)
     if (JSON.stringify(g.membros) !== JSON.stringify(['MestreAna(você)0ficha(s)', 'JogadorBia<B>1ficha(s)PromoveramestreRemover'])) sayG('os membros');
     if (!g.codigo) sayG('o código da vaga para o mestre');
+    if (!g.xp || !g.gravar) sayG('o XP inicial e a gravação dos vereditos (do mestre)');
+    if (g.detalhe) sayG('o "Ver a ficha por dentro" apareceu sem o card de leitura');
+    if (!g.foraDaBusca) sayG('a página que exige login ficou na busca ou sem noindex');
 
     // as ações do mestre: cada uma pede o que o site pede e repinta
     const rpc = (fn) => calls.filter((c) => c.method === 'POST' && c.path === `/rest/v1/rpc/${fn}`);
@@ -276,6 +284,13 @@ export async function checkMesaPart(env, rel, ctx, viewer) {
     if (!(await waitUntil(() => rpc('atribuir_ficha').length === 1))) problem('"Entregar a ficha" não pediu atribuir_ficha');
     else if (JSON.stringify(JSON.parse(rpc('atribuir_ficha')[0].body)) !== JSON.stringify({ p_id: 'p2-g2', p_user: 'p2-colega' })) problem(`atribuir_ficha: ${rpc('atribuir_ficha')[0].body}`);
     if (await ev(page, "document.getElementById('atrib-dlg').open")) problem('o diálogo de atribuir ficou aberto');
+
+    // o XP inicial: o campo vai ao banco como número e pisca "Salvo"
+    const tablePatches = () => calls.filter((c) => c.method === 'PATCH' && c.path === '/rest/v1/mesas').map((c) => c.body);
+    const before2 = tablePatches().length;
+    await ev(page, "document.getElementById('xp-inicial').value = '50'; document.getElementById('xp-salvar').click()");
+    await page.waitFor("document.getElementById('xp-salvo').textContent === 'Salvo'", 8000).catch(() => problem('"Salvar" do XP não piscou "Salvo"'));
+    if (JSON.stringify(tablePatches().slice(before2)) !== JSON.stringify([JSON.stringify({ xp_inicial: 50 })])) problem(`o XP inicial: ${JSON.stringify(tablePatches())}`);
     return `ilhas em ${hydrateMs} ms`;
   }
 
@@ -299,8 +314,10 @@ export async function checkMesaPart(env, rel, ctx, viewer) {
   if (JSON.stringify(g.nomes) !== JSON.stringify(['Minha <ficha>']) || JSON.stringify(g.deFora) !== JSON.stringify(['Colega'])) sayG('os cartões');
   if (JSON.stringify(g.fisico) !== JSON.stringify(['Força2', 'Destreza3', 'Vigor1', 'Aparência2'])) sayG('o físico do colega');
   if (g.semResumo) sayG('o motor não resumiu a ficha');
-  if (g.passivos || g.visao || g.aviso || g.codigo) sayG('o jogador não vê as tabelas, o aviso nem código');
+  if (g.passivos || g.visao || g.aviso || g.codigo || g.xp || g.gravar) sayG('o jogador não vê as tabelas, o aviso, o código, o XP nem a gravação');
   if (JSON.stringify(g.membros) !== JSON.stringify(['MestreMestra', 'JogadorAna(você)'])) sayG('os membros');
+  if (g.detalhe) sayG('o "Ver a ficha por dentro" apareceu sem o card de leitura');
+  if (!g.foraDaBusca) sayG('a página que exige login ficou na busca ou sem noindex');
   // assumir por código: o código vai em maiúsculas e o erro do banco vira frase, com o diálogo aberto
   await press(page, '#assumir-cod');
   await page.waitFor("document.getElementById('cod-dlg').open", 5000).catch(() => problem('"Assumir ficha por código" não abriu o diálogo'));

@@ -5,6 +5,9 @@
 //! modelo do site deixa quebras de linha e recuo que o navegador não desenha). Os cenários com cliques (corte b)
 //! passam pelo fluxo da tela ([`act`]) com o mesmo cliente: os diálogos, os pedidos de mudança, o endereço e as
 //! caixas no fim têm de ser os do site. Sem rede.
+//!
+//! Diferença temporária: o botão "Ver a ficha por dentro" sai do HTML do site antes da comparação; ele só volta
+//! com o card de leitura da ficha (tarefa 072 do Frontend).
 
 #![allow(
     clippy::unwrap_used,
@@ -27,7 +30,7 @@ use centelha_supabase::{
 };
 use centelha_telas::mesa::group::{
     GroupClick, GroupConfirm, GroupPage, GroupState, GroupView, SlotForm, act, click_of,
-    group_view, load_group, members_html, summaries,
+    group_view, load_group, members_html, starting_xp_text, summaries,
 };
 use centelha_telas::mesa::{Confirm, Page};
 use serde_json::{Value, json};
@@ -75,6 +78,7 @@ fn route(method: &str, url: &str) -> Option<&'static str> {
         "DELETE" if url.contains("/rest/v1/personagens?") => "delete",
         "PATCH" if url.contains("/rest/v1/mesa_membros?") => "role",
         "DELETE" if url.contains("/rest/v1/mesa_membros?") => "remove",
+        "PATCH" if url.contains("/rest/v1/mesas?") => "table",
         "GET" if url.contains("/rest/v1/personagens?select=dono_id") => "counts",
         "GET" if url.contains("/rest/v1/personagens?") => "chars",
         "PATCH" if url.contains("/rest/v1/personagens?") => "cache",
@@ -152,8 +156,10 @@ impl Transport for Routed {
     }
 }
 
-/// O HTML sem o espaço em branco que o modelo do site deixa entre as tags e dentro delas.
+/// O HTML sem o espaço em branco que o modelo do site deixa entre as tags e dentro delas, e sem o botão "Ver a
+/// ficha por dentro" (diferença temporária: ele só volta com o card de leitura, a tarefa 072 do Frontend).
 fn normalize(html: &str) -> String {
+    let html = &without_detail(html);
     let mut out = String::with_capacity(html.len());
     let mut space = false;
     for c in html.chars() {
@@ -171,6 +177,19 @@ fn normalize(html: &str) -> String {
         }
         out.push(c);
     }
+    out
+}
+
+/// O HTML sem os `<button class="pc-detalhe" ...>...</button>`.
+fn without_detail(html: &str) -> String {
+    let mut out = String::new();
+    let mut rest = html;
+    while let Some(i) = rest.find("<button class=\"pc-detalhe\"") {
+        out.push_str(&rest[..i]);
+        let end = rest[i..].find("</button>").unwrap() + i + "</button>".len();
+        rest = &rest[end..];
+    }
+    out.push_str(rest);
     out
 }
 
@@ -281,6 +300,23 @@ fn the_group_writes_what_the_site_does() {
             &members_html(&members),
             &dom["membros"],
         );
+        // o XP inicial e a caixa de gravar: só o mestre os vê
+        let master = ctx.is_master;
+        let (xp, strikes) = if master {
+            (starting_xp_text(&ctx.starting_xp), ctx.record_strikes)
+        } else {
+            (String::new(), false)
+        };
+        if dom["xp"] != json!(xp)
+            || dom["gravar"] != json!(strikes)
+            || dom["hidden"]["sec-xp"] != json!(!master)
+            || dom["hidden"]["sec-gravar"] != json!(!master)
+        {
+            diffs.push(format!(
+                "{name}: o XP inicial ou a caixa de gravar: rust {xp:?} {strikes} | site {} {} {}",
+                dom["xp"], dom["gravar"], dom["hidden"]
+            ));
+        }
         let hidden_slots = dom["hidden"]["assumir-cod"] == json!(true);
         if read.hide_slot_buttons != hidden_slots {
             diffs.push(format!("{name}: os botões de vaga escondidos"));
@@ -400,6 +436,12 @@ struct ClickPage {
     href: RefCell<String>,
     code_error: RefCell<Option<String>>,
     code_value: RefCell<String>,
+    /// O corte (c): o campo do XP, a caixa de gravar, os dois avisos e se as seções apareceram.
+    xp: RefCell<String>,
+    strikes: RefCell<bool>,
+    xp_saved: RefCell<String>,
+    strikes_saved: RefCell<String>,
+    settings: RefCell<bool>,
 }
 
 impl ClickPage {
@@ -529,6 +571,22 @@ impl GroupPage for ClickPage {
         None
     }
     fn close_code(&self) {}
+    fn show_master_settings(&self, xp: &str, record_strikes: bool) {
+        *self.settings.borrow_mut() = true;
+        *self.xp.borrow_mut() = xp.to_owned();
+        *self.strikes.borrow_mut() = record_strikes;
+    }
+    fn set_record_strikes(&self, on: bool) {
+        *self.strikes.borrow_mut() = on;
+    }
+    // o `setTimeout` que apaga o aviso não corre no gerador: o texto fica
+    fn flash(&self, id: &str, text: &str, _ms: u32) {
+        match id {
+            "xp-salvo" => *self.xp_saved.borrow_mut() = text.to_owned(),
+            "gravar-salvo" => *self.strikes_saved.borrow_mut() = text.to_owned(),
+            other => panic!("aviso desconhecido: {other}"),
+        }
+    }
 }
 
 /// Os diálogos do site no formato da página dos cliques: `[tipo, texto, título, ok, perigo]`.
@@ -635,6 +693,16 @@ fn the_clicks_do_what_the_site_does() {
                 Some(GroupClick::NewSlot)
             } else if st["press"] == json!("assumir-cod") {
                 Some(GroupClick::ClaimByCode)
+            } else if let Some(v) = st["fill"].get("xp-inicial") {
+                *page.xp.borrow_mut() = v.as_str().unwrap().to_owned();
+                continue;
+            } else if st["press"] == json!("xp-salvar") {
+                Some(GroupClick::SaveXp {
+                    raw: page.xp.borrow().clone(),
+                })
+            } else if let Some(on) = st["check"].as_bool() {
+                *page.strikes.borrow_mut() = on;
+                Some(GroupClick::RecordStrikes { on })
             } else {
                 panic!("{name}: passo fora de um diálogo: {st}");
             };
@@ -687,6 +755,24 @@ fn the_clicks_do_what_the_site_does() {
                 "{name} erro do código: {error:?} | {}",
                 out["modal"]["cdErro"]
             ));
+        }
+        let dom = &out["dom"];
+        let mine = json!([
+            *page.xp.borrow(),
+            *page.strikes.borrow(),
+            *page.xp_saved.borrow(),
+            *page.strikes_saved.borrow(),
+            !*page.settings.borrow()
+        ]);
+        let site = json!([
+            dom["xp"],
+            dom["gravar"],
+            dom["xpSalvo"],
+            dom["gravarSalvo"],
+            dom["hidden"]["sec-xp"]
+        ]);
+        if mine != site {
+            diffs.push(format!("{name} XP e gravar: rust {mine} | site {site}"));
         }
         for (what, mine, site) in [
             ("grade", page.grid.borrow().clone(), &out["dom"]["grade"]),

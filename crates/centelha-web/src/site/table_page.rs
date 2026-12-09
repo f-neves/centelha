@@ -102,7 +102,7 @@ pub const GROUP_DATA: [&str; 5] = [
 ];
 
 /// O corpo do Grupo (`grupo.astro`): as caixas nascem vazias e a tela as escreve; os botões de vaga e os três
-/// diálogos são do corte (b); o XP inicial e a gravação dos vereditos entram com o corte (c).
+/// diálogos são do corte (b); o XP inicial e a gravação dos vereditos, do corte (c).
 fn group_body() -> impl IntoView {
     view! {
         <section class="bloco">
@@ -134,6 +134,32 @@ fn group_body() -> impl IntoView {
         <section class="bloco">
             <div class="bloco-cab"><h2>"Membros da mesa"</h2></div>
             <ul id="membros" class="membros"></ul>
+        </section>
+
+        <section class="bloco" id="sec-xp" hidden>
+            <div class="bloco-cab"><h2>"XP inicial das fichas"</h2></div>
+            <div class="painel xp-caixa">
+                <input type="number" id="xp-inicial" min="0" step="10"/>
+                <button class="btn mini" id="xp-salvar" type="button">"Salvar"</button>
+                <span class="salvo" id="xp-salvo"></span>
+                <p class="muted nota-mini">"Orçamento com que os jogadores montam a ficha nesta mesa. Vale para quem ainda não tem XP próprio; definido o XP de um personagem na página dele, o individual manda."</p>
+            </div>
+        </section>
+
+        <section class="bloco" id="sec-gravar" hidden>
+            <div class="bloco-cab"><h2>"Gravar os vereditos desta mesa"</h2></div>
+            <div class="painel">
+                <label class="linha-op">
+                    <input type="checkbox" id="gravar-lances"/>
+                    <span>"Gravar, em cada golpe, o que a régua calculou e o que eu apertei"</span>
+                </label>
+                <span class="salvo" id="gravar-salvo"></span>
+                <p class="muted nota-mini"><strong>"Para que serve."</strong>" A folha do golpe calcula sozinha se foi acerto, raspão ou erro, e você aperta um dos três botões. Saber com que frequência os dois discordam é o que decide se aquele botão pode ser automático ou se ele é decisão sua. Hoje esse número não existe."</p>
+                <p class="muted nota-mini"><strong>"O que fica gravado:"</strong>" o total rolado, o ajuste, a Defesa, a margem do Quase-Acerto, o veredito da régua, o botão que você apertou, o encontro, o Tick e a hora. "<strong>"O que NÃO fica:"</strong>" o motivo que você escreve no ajuste, nome de peça ou de personagem, o dano, a Vida, o alvo, e nada do que se fala na mesa."</p>
+                <p class="muted nota-mini"><strong>"Quem vê:"</strong>" só você. Nem os jogadores desta mesa, nem outro mestre, nem quem tiver o link."</p>
+                <p class="muted nota-mini"><strong>"Por quanto tempo:"</strong>" "<strong>"até alguém apagar"</strong>". Existe uma função de limpeza no banco, mas ela precisa ser chamada à mão e nada a chama sozinha: enquanto isso não acontecer, os dados ficam. Você apaga os seus quando quiser, e desligar aqui faz o banco recusar a próxima gravação na hora."</p>
+                <p class="muted nota-mini">"Vale só para esta mesa. Não existe interruptor geral."</p>
+            </div>
         </section>
 
         <dialog id="vaga-dlg" class="mesa-dlg">

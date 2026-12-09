@@ -1,6 +1,6 @@
 //! O corpo da aba Grupo (`mesa/grupo`, tarefa G-F6): as fichas da mesa, os colegas vistos por fora, os passivos e
 //! a visão geral do mestre, e os membros (corte (a), a leitura); as ações dos cartões e dos membros, a vaga nova e
-//! o código ([`act`], corte (b)).
+//! o código ([`act`], corte (b)); o XP inicial e a gravação dos vereditos (corte (c)).
 //!
 //! O `centelha-supabase` lê e decide ([`GroupApi`], [`group_cards`], [`outside_cards`], [`passives_table`],
 //! [`overview_rows`]); aqui está o resumo de cada ficha (o motor, [`summary_of`]) e o HTML, que é o que o
@@ -53,6 +53,14 @@ pub mod ids {
     pub const CODE_ERROR: &str = "cd-erro";
     pub const CODE_CANCEL: &str = "cd-cancelar";
     pub const CODE_OK: &str = "cd-ok";
+    // o XP inicial e a gravação dos vereditos (corte c)
+    pub const XP_SECTION: &str = "sec-xp";
+    pub const XP_INPUT: &str = "xp-inicial";
+    pub const XP_SAVE: &str = "xp-salvar";
+    pub const XP_SAVED: &str = "xp-salvo";
+    pub const STRIKES_SECTION: &str = "sec-gravar";
+    pub const STRIKES_BOX: &str = "gravar-lances";
+    pub const STRIKES_SAVED: &str = "gravar-salvo";
 }
 
 /// "Ficha ainda em branco." (o resumo do motor falhou).
@@ -91,6 +99,12 @@ pub trait GroupPage {
     fn next_code(&self, error: Option<&str>) -> impl Future<Output = Option<String>>;
     /// Fecha o diálogo do código.
     fn close_code(&self);
+    /// Mostra ao mestre o XP inicial (o texto do campo) e a caixa de gravar os vereditos (marcada ou não).
+    fn show_master_settings(&self, xp: &str, record_strikes: bool);
+    /// Marca ou desmarca a caixa de gravar (a volta depois de um erro).
+    fn set_record_strikes(&self, on: bool);
+    /// Escreve `text` no elemento `id` e o apaga depois de `ms` (o "Salvo", o "Gravando").
+    fn flash(&self, id: &str, text: &str, ms: u32);
 }
 
 /// O corpo da aba, pronto para a página.
@@ -313,15 +327,10 @@ pub fn card_html(c: &GroupCard, base: &str) -> String {
         )
     });
     let actions: String = c.actions.iter().map(|a| action_html(a, c, base)).collect();
-    let detail = if c.numbers.is_some() {
-        format!(
-            "<button class=\"pc-detalhe\" type=\"button\" data-resumo=\"{id}\">Ver a ficha por dentro</button>"
-        )
-    } else {
-        String::new()
-    };
+    // Diferença temporária: o "Ver a ficha por dentro" (o `pc-detalhe`, que abre o card de leitura do `ficha-card`) não
+    // aparece até o card existir (tarefa 072 do Frontend); um botão que não faz nada não entra.
     format!(
-        "<article class=\"pc-card{}{}\"><div class=\"pc-topo\"><span class=\"pc-av\">{}</span><div class=\"pc-nome-linha\">{name}<span class=\"selo {}\"{title}>{}</span></div><span class=\"pc-sub\">{sub}</span>{numbers}{code}{note}</div><div class=\"pc-acoes\">{actions}</div>{detail}</article>",
+        "<article class=\"pc-card{}{}\"><div class=\"pc-topo\"><span class=\"pc-av\">{}</span><div class=\"pc-nome-linha\">{name}<span class=\"selo {}\"{title}>{}</span></div><span class=\"pc-sub\">{sub}</span>{numbers}{code}{note}</div><div class=\"pc-acoes\">{actions}</div></article>",
         if slot { " vaga" } else { "" },
         if c.from_party { " de-fora" } else { "" },
         avatar_html(&c.avatar_name, c.image.as_deref()),
@@ -603,6 +612,11 @@ async fn paint_members<P: Page + GroupPage, A: GroupApi>(page: &P, api: &A, stat
 pub async fn load_group<P: Page + GroupPage, A: GroupApi>(page: &P, api: &A, state: &GroupState) {
     if state.ctx.is_master {
         page.show_new_slot();
+        // coluna ausente (banco anterior à migração 30) fica desligada: ausência de coluna não é autorização
+        page.show_master_settings(
+            &starting_xp_text(&state.ctx.starting_xp),
+            state.ctx.record_strikes,
+        );
     }
     paint_characters(page, api, state).await;
     paint_members(page, api, state).await;
@@ -651,6 +665,14 @@ pub enum GroupClick {
     NewSlot,
     /// "Assumir ficha por código".
     ClaimByCode,
+    /// "Salvar" do XP inicial, com o que está no campo.
+    SaveXp {
+        raw: String,
+    },
+    /// A caixa de gravar os vereditos mudou (`on`: como ficou).
+    RecordStrikes {
+        on: bool,
+    },
 }
 
 /// O clique de um botão do Grupo pelos atributos dele (`attr("data-ap")`...), como os ouvintes do `grupo.astro`.
@@ -741,6 +763,10 @@ pub mod texts {
         "Código não encontrado. Confira os seis caracteres, ou peça outro ao mestre.";
     pub const CODE_JOIN_FIRST: &str =
         "Entre na mesa primeiro, com o código de convite que o mestre passou.";
+    pub const XP_MIGRATION: &str =
+        "A coluna xp_inicial ainda não existe. Rode supabase/migracao-8.sql.";
+    pub const STRIKES_MIGRATION: &str =
+        "A coluna gravar_lances ainda não existe. Rode supabase/migracao-30.sql.";
 }
 
 /// "Excluir personagem".
@@ -1032,7 +1058,149 @@ pub async fn act<P: Page + GroupPage, A: GroupApi>(
         }
         C::NewSlot => new_slot(page, api, state).await,
         C::ClaimByCode => claim_by_code(page, api, state).await,
+        C::SaveXp { raw } => save_xp(page, api, state, &raw).await,
+        C::RecordStrikes { on } => record_strikes(page, api, state, on).await,
     }
+}
+
+/// O texto do campo do XP inicial: `String(ctx.mesa.xp_inicial ?? 0)` (o campo numérico do navegador apaga o que não
+/// for número).
+pub fn starting_xp_text(v: &Value) -> String {
+    match v {
+        Value::Null => "0".to_owned(),
+        Value::String(s) => s.clone(),
+        Value::Bool(b) => b.to_string(),
+        Value::Number(n) => n.as_f64().map_or_else(|| n.to_string(), js_number),
+        Value::Array(a) => a
+            .iter()
+            .map(|x| {
+                if x.is_null() {
+                    String::new()
+                } else {
+                    starting_xp_text(x)
+                }
+            })
+            .collect::<Vec<_>>()
+            .join(","),
+        Value::Object(_) => "[object Object]".to_owned(),
+    }
+}
+
+/// O número como o `String()` do JavaScript o escreve (sem o `.0` dos inteiros; expoente fora de 1e-6 a 1e21).
+fn js_number(x: f64) -> String {
+    if x.is_nan() {
+        return "NaN".to_owned();
+    }
+    if x.is_infinite() {
+        return if x > 0.0 { "Infinity" } else { "-Infinity" }.to_owned();
+    }
+    if x == 0.0 {
+        return "0".to_owned();
+    }
+    let a = x.abs();
+    if (1e-6..1e21).contains(&a) {
+        let s = format!("{x}");
+        return s
+            .strip_suffix(".0")
+            .map_or_else(|| s.clone(), str::to_owned);
+    }
+    // a forma com expoente: `1e+21`, `1.5e-7`
+    let s = format!("{x:e}");
+    let (m, e) = s.split_once('e').unwrap_or((&s, "0"));
+    let e = if e.starts_with('-') {
+        e.to_owned()
+    } else {
+        format!("+{e}")
+    };
+    format!("{m}e{e}")
+}
+
+/// O XP que vai ao banco: `Math.max(0, +inp.value || 0)` (o campo numérico só entrega número ou vazio).
+pub fn xp_to_save(raw: &str) -> f64 {
+    let t = js_trim(raw);
+    let n = match t {
+        "" => 0.0,
+        "Infinity" | "+Infinity" => f64::INFINITY,
+        "-Infinity" => f64::NEG_INFINITY,
+        // o `Number()` não lê "inf", "nan" nem "infinity" que o Rust leria
+        t if t
+            .chars()
+            .any(|c| c.is_ascii_alphabetic() && c != 'e' && c != 'E') =>
+        {
+            f64::NAN
+        }
+        t => t.parse::<f64>().unwrap_or(f64::NAN),
+    };
+    // `NaN || 0` e `-0 || 0` dão 0
+    let n = if n.is_nan() || n == 0.0 { 0.0 } else { n };
+    n.max(0.0)
+}
+
+/// "Salvar" do XP inicial.
+async fn save_xp<P: Page + GroupPage, A: GroupApi>(
+    page: &P,
+    api: &A,
+    state: &GroupState,
+    raw: &str,
+) {
+    let ctx = &state.ctx;
+    match api
+        .change(
+            ctx,
+            GroupChange::SetStartingXp {
+                xp: xp_to_save(raw),
+            },
+        )
+        .await
+    {
+        Remote::Ready(Ok(())) => page.flash(ids::XP_SAVED, "Salvo", 1400),
+        Remote::Ready(Err(ChangeError::Db(m))) => {
+            let text = if has_ci(&m, "xp_inicial") {
+                texts::XP_MIGRATION.to_owned()
+            } else {
+                format!("Erro: {m}")
+            };
+            page.alert(&text).await;
+        }
+        Remote::Ready(Err(ChangeError::DeleteRefused)) => page.alert(texts::DELETE_REFUSED).await,
+        Remote::NoSession => page.replace(&login_url(&ctx.base, &page.here())),
+        Remote::Unreachable => page.alert(UNREACHABLE_TEXT).await,
+    }
+}
+
+/// A caixa de gravar os vereditos: grava; no erro, a caixa volta ao que era.
+async fn record_strikes<P: Page + GroupPage, A: GroupApi>(
+    page: &P,
+    api: &A,
+    state: &GroupState,
+    on: bool,
+) {
+    let ctx = &state.ctx;
+    let failed = match api.change(ctx, GroupChange::SetRecordStrikes { on }).await {
+        Remote::Ready(Ok(())) => {
+            page.flash(
+                ids::STRIKES_SAVED,
+                if on { "Gravando" } else { "Desligado" },
+                1800,
+            );
+            return;
+        }
+        Remote::Ready(Err(ChangeError::Db(m))) => {
+            if has_ci(&m, "gravar_lances") {
+                texts::STRIKES_MIGRATION.to_owned()
+            } else {
+                format!("Erro: {m}")
+            }
+        }
+        Remote::Ready(Err(ChangeError::DeleteRefused)) => texts::DELETE_REFUSED.to_owned(),
+        Remote::NoSession => {
+            page.set_record_strikes(!on);
+            return page.replace(&login_url(&ctx.base, &page.here()));
+        }
+        Remote::Unreachable => UNREACHABLE_TEXT.to_owned(),
+    };
+    page.set_record_strikes(!on);
+    page.alert(&failed).await;
 }
 
 /// "+ ficha de vaga" (`abrirNovaVaga`).

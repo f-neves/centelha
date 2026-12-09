@@ -146,6 +146,15 @@ impl GroupPage for FakePage {
     fn close_code(&self) {
         self.note("close code".into());
     }
+    fn show_master_settings(&self, xp: &str, record_strikes: bool) {
+        self.note(format!("settings {xp} {record_strikes}"));
+    }
+    fn set_record_strikes(&self, on: bool) {
+        self.note(format!("strikes {on}"));
+    }
+    fn flash(&self, id: &str, text: &str, ms: u32) {
+        self.note(format!("flash {id} {text} {ms}"));
+    }
 }
 
 /// A resposta de criar uma vaga.
@@ -304,6 +313,7 @@ fn the_master_gets_the_slot_button_and_the_old_bank_hides_both() {
         page.log(),
         [
             "show new slot".to_owned(),
+            "settings 0 false".to_owned(),
             "hide slot buttons".to_owned(),
             "group  | <p class=\"erro\">deu &lt;ruim&gt;</p> | None | None".to_owned(),
             "members <li><span class=\"papel p-jogador\">Jogador</span><span class=\"membro-nome\">Bia</span></li>".to_owned(),
@@ -768,5 +778,96 @@ fn the_avatar_is_the_one_of_the_site() {
     assert_eq!(
         avatar_html("x", Some("a\"b")),
         "<span class=\"av \"><img src=\"a&quot;b\" alt=\"\" loading=\"lazy\" /></span>"
+    );
+}
+
+#[test]
+fn the_starting_xp_is_written_and_read_like_the_site() {
+    use centelha_telas::mesa::group::{starting_xp_text, xp_to_save};
+    use serde_json::json;
+    for (v, want) in [
+        (json!(null), "0"),
+        (json!(120), "120"),
+        (json!(12.5), "12.5"),
+        (json!(1e21), "1e+21"),
+        (json!(0.0000001), "1e-7"),
+        (json!("45"), "45"),
+        (json!(true), "true"),
+        (json!({}), "[object Object]"),
+    ] {
+        assert_eq!(starting_xp_text(&v), want, "{v}");
+    }
+    for (raw, want) in [
+        ("", 0.0),
+        (" 35 ", 35.0),
+        ("-20", 0.0),
+        ("12.5", 12.5),
+        ("1e2", 100.0),
+        ("abc", 0.0),
+        ("inf", 0.0),
+        ("Infinity", f64::INFINITY),
+        ("-0", 0.0),
+    ] {
+        assert_eq!(xp_to_save(raw).to_bits(), want.to_bits(), "{raw:?}");
+    }
+}
+
+#[test]
+fn the_record_box_goes_back_on_error() {
+    let a = ready_api(Vec::new());
+    a.changes.borrow_mut().extend([
+        Remote::Ready(Ok(())),
+        Remote::Ready(Err(ChangeError::Db(
+            "column mesas.gravar_lances does not exist".into(),
+        ))),
+        Remote::Ready(Err(ChangeError::Db(
+            "Could not find the 'xp_inicial' column".into(),
+        ))),
+        Remote::Ready(Ok(())),
+    ]);
+    let state = GroupState::new(ctx(true), None);
+    let page = FakePage::default();
+    run(act(
+        &page,
+        &a,
+        &state,
+        GroupClick::RecordStrikes { on: true },
+    ));
+    run(act(
+        &page,
+        &a,
+        &state,
+        GroupClick::RecordStrikes { on: false },
+    ));
+    run(act(
+        &page,
+        &a,
+        &state,
+        GroupClick::SaveXp { raw: "40".into() },
+    ));
+    run(act(
+        &page,
+        &a,
+        &state,
+        GroupClick::SaveXp { raw: " 7 ".into() },
+    ));
+    assert_eq!(
+        page.log(),
+        [
+            "flash gravar-salvo Gravando 1800".to_owned(),
+            "strikes true".to_owned(),
+            format!("alert {}", texts::STRIKES_MIGRATION),
+            format!("alert {}", texts::XP_MIGRATION),
+            "flash xp-salvo Salvo 1400".to_owned(),
+        ]
+    );
+    assert_eq!(
+        calls(&a),
+        [
+            "change SetRecordStrikes { on: true }",
+            "change SetRecordStrikes { on: false }",
+            "change SetStartingXp { xp: 40.0 }",
+            "change SetStartingXp { xp: 7.0 }",
+        ]
     );
 }

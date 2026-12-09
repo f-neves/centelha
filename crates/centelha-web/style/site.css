@@ -2805,3 +2805,9 @@ h3.sub { font-family: 'Cinzel'; font-size: var(--fs-aux); color: var(--accent-st
 .at-item .ai-n { flex: 1; font-size: var(--fs-aux); }
 .at-item .ai-m { font-size: var(--fs-micro); color: var(--ink-soft); }
 .area-mesa .av-p { --av-t: 1.9rem; }
+/* o XP inicial e a gravação dos vereditos (G-F6, corte c) */
+.area-mesa .painel { border: 1px solid var(--rule); border-radius: var(--r-lg); background: var(--panel); padding: .8rem .9rem; }
+.xp-caixa { display: flex; align-items: center; gap: .5rem; flex-wrap: wrap; }
+.xp-caixa input { width: 7rem; font: inherit; font-size: var(--fs-aux); color: var(--ink); background: var(--bg); border: 1px solid var(--rule); border-radius: var(--r-md); padding: .32rem .5rem; }
+.xp-caixa .nota-mini { flex-basis: 100%; margin: .2rem 0 0; }
+.area-mesa input:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }

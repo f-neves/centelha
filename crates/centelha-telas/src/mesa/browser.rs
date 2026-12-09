@@ -430,6 +430,36 @@ impl GroupPage for DomPage {
             dlg.close();
         }
     }
+
+    fn show_master_settings(&self, xp: &str, record_strikes: bool) {
+        use group::ids as g;
+        set_hidden(&self.doc, g::XP_SECTION, false);
+        set_hidden(&self.doc, g::STRIKES_SECTION, false);
+        if let Some(i) = by_id::<HtmlInputElement>(&self.doc, g::XP_INPUT) {
+            i.set_value(xp);
+        }
+        self.set_record_strikes(record_strikes);
+    }
+
+    fn set_record_strikes(&self, on: bool) {
+        if let Some(i) = by_id::<HtmlInputElement>(&self.doc, group::ids::STRIKES_BOX) {
+            i.set_checked(on);
+        }
+    }
+
+    fn flash(&self, id: &str, text: &str, ms: u32) {
+        let Some(e) = self.doc.get_element_by_id(id) else {
+            return;
+        };
+        e.set_text_content(Some(text));
+        let back = Closure::once_into_js(move || e.set_text_content(Some("")));
+        let _ = self
+            .window
+            .set_timeout_with_callback_and_timeout_and_arguments_0(
+                back.unchecked_ref(),
+                i32::try_from(ms).unwrap_or(i32::MAX),
+            );
+    }
 }
 
 impl DomPage {
@@ -624,9 +654,24 @@ fn wire_group<A: GroupApi + 'static>(
     click(doc, group::ids::NEW_SLOT, move |_| {
         r(group::GroupClick::NewSlot)
     });
+    let r = run.clone();
     click(doc, group::ids::CLAIM_CODE, move |_| {
-        run(group::GroupClick::ClaimByCode)
+        r(group::GroupClick::ClaimByCode)
     });
+    // o XP inicial e a caixa de gravar (só o mestre os vê)
+    let (r, d) = (run.clone(), doc.clone());
+    click(doc, group::ids::XP_SAVE, move |_| {
+        let raw = by_id::<HtmlInputElement>(&d, group::ids::XP_INPUT)
+            .map(|i| i.value())
+            .unwrap_or_default();
+        r(group::GroupClick::SaveXp { raw });
+    });
+    if let Some(boxed) = by_id::<HtmlInputElement>(doc, group::ids::STRIKES_BOX) {
+        let b = boxed.clone();
+        on(&boxed, "change", move |_| {
+            run(group::GroupClick::RecordStrikes { on: b.checked() });
+        });
+    }
 }
 
 /// As tabelas da ficha, dos `<script type="application/json">` da página (as mesmas da ficha).

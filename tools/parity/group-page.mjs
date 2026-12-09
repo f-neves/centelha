@@ -167,6 +167,8 @@ const ROUTES = [
   ['delete', (m, u) => m === 'DELETE' && u.includes('/rest/v1/personagens?')],
   ['role', (m, u) => m === 'PATCH' && u.includes('/rest/v1/mesa_membros?')],
   ['remove', (m, u) => m === 'DELETE' && u.includes('/rest/v1/mesa_membros?')],
+  // corte (c): o XP inicial e a gravação dos vereditos
+  ['table', (m, u) => m === 'PATCH' && u.includes('/rest/v1/mesas?')],
   ['counts', (m, u) => m === 'GET' && u.includes('/rest/v1/personagens?select=dono_id')],
   ['chars', (m, u) => m === 'GET' && u.includes('/rest/v1/personagens?')],
   ['cache', (m, u) => m === 'PATCH' && u.includes('/rest/v1/personagens?')],
@@ -179,6 +181,7 @@ const ROUTES = [
 const IDS = [
   'pers-grade', 'aviso-fichas', 'passivos', 'visao', 'membros', 'nova-vaga', 'assumir-cod', 'novo-pers',
   'sec-passivos', 'sec-visao', 'sec-xp', 'sec-gravar', 'xp-inicial', 'gravar-lances',
+  'xp-salvar', 'xp-salvo', 'gravar-salvo',
   'vaga-dlg', 'vg-rotulo', 'vg-nome', 'vg-conceito', 'vg-cancelar', 'vg-criar',
   'atrib-dlg', 'at-titulo', 'at-dica', 'at-lista', 'at-cancelar', 'at-ok',
   'cod-dlg', 'cd-codigo', 'cd-erro', 'cd-cancelar', 'cd-ok',
@@ -253,6 +256,9 @@ async function runScenario({ PostgrestClient, StorageClient, code, helpersFile }
         const items = el('at-lista').made.filter((b) => b.handlers.click);
         if (!items[step.pick]) throw new Error(`não achei o item ${step.pick} do atribuir`);
         items[step.pick].click();
+      } else if (step.check !== undefined) {
+        el('gravar-lances').checked = step.check;
+        el('gravar-lances').handlers.change?.({});
       } else if (step.enter) {
         el(step.enter).onkeydown?.({ key: 'Enter', preventDefault() {} });
       } else throw new Error(`passo que o gerador não conhece: ${JSON.stringify(step)}`);
@@ -268,6 +274,9 @@ async function runScenario({ PostgrestClient, StorageClient, code, helpersFile }
     hidden: Object.fromEntries(['nova-vaga', 'assumir-cod', 'sec-passivos', 'sec-visao', 'sec-xp', 'sec-gravar'].map((id) => [id, el(id).hidden])),
     xp: el('xp-inicial').value,
     gravar: el('gravar-lances').checked,
+    // o "Salvo" e o "Gravando"/"Desligado" (o `setTimeout` que os apaga não corre aqui)
+    xpSalvo: el('xp-salvo').textContent,
+    gravarSalvo: el('gravar-salvo').textContent,
   };
   const modal = {
     vaga: el('vaga-dlg').open, atrib: el('atrib-dlg').open, cod: el('cod-dlg').open,
@@ -442,6 +451,16 @@ function scenarios(sheets) {
   act('criar-vaga-sem-migracao', [{ press: 'nova-vaga' }, { press: 'vg-criar' }], { responses: { createslot: pgErr(404, 'PGRST202', 'Could not find the function public.criar_vaga') } });
   act('criar-vaga-com-erro', [{ press: 'nova-vaga' }, { press: 'vg-criar' }], { responses: { createslot: pgErr(400, '23505', 'duplicada') } });
   act('criar-vaga-cancelada', [{ press: 'nova-vaga' }, { press: 'vg-cancelar' }]);
+
+  // o XP inicial e a gravação dos vereditos (corte c)
+  act('xp-salvo', [{ fill: { 'xp-inicial': ' 35 ' } }, { press: 'xp-salvar' }], { responses: { table: done } });
+  act('xp-negativo-e-vazio', [{ fill: { 'xp-inicial': '-20' } }, { press: 'xp-salvar' }, { fill: { 'xp-inicial': '' } }, { press: 'xp-salvar' }, { fill: { 'xp-inicial': '12.5' } }, { press: 'xp-salvar' }, { fill: { 'xp-inicial': '1e2' } }, { press: 'xp-salvar' }], { responses: { table: done } });
+  act('xp-sem-coluna', [{ fill: { 'xp-inicial': '40' } }, { press: 'xp-salvar' }], { responses: { table: pgErr(400, 'PGRST204', "Could not find the 'xp_inicial' column of 'mesas' in the schema cache") } });
+  act('xp-com-erro', [{ press: 'xp-salvar' }], { responses: { table: pgErr(403, '42501', 'nao pode') } });
+  act('gravar-liga', [{ check: true }], { responses: { table: done } });
+  act('gravar-liga-e-desliga', [{ check: true }, { check: false }], { responses: { table: done } });
+  act('gravar-sem-coluna', [{ check: true }], { responses: { table: pgErr(400, 'PGRST204', "Could not find the 'gravar_lances' column of 'mesas' in the schema cache") } });
+  act('gravar-com-erro', [{ check: true }], { responses: { table: pgErr(500, 'XX000', 'deu ruim') } });
 
   // o jogador assume: pelo cartão da vaga e pelo código
   const pact = (name, steps, { answers = [], responses = {} } = {}) => add(`acao/${name}`, {
