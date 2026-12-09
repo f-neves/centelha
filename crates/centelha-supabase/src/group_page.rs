@@ -49,6 +49,8 @@ pub struct GroupContext {
     pub record_strikes: bool,
     /// `ctx.mesa.xp_inicial`, do jeito que veio (o corte (c)).
     pub starting_xp: Value,
+    /// O caminho base do site (`BASE_URL`), para o `u()` dos retratos que são do próprio site.
+    pub base: String,
 }
 
 /// A linha de `personagens` que o Grupo lê.
@@ -800,7 +802,6 @@ impl<T: Transport> Client<T> {
         ctx: &GroupContext,
         names: &mut NameCache,
         images: &mut ImageCache,
-        base: &str,
         compare: fn(&str, &str) -> Ordering,
     ) -> GroupRead {
         let mut hide_slot_buttons = false;
@@ -874,7 +875,7 @@ impl<T: Transport> Client<T> {
             .filter_map(|p| p.image_path.as_deref())
             .chain(outside.iter().filter_map(|p| p.image_path.as_deref()))
             .collect();
-        let images_map = self.group_images(session, images, base, &paths).await;
+        let images_map = self.group_images(session, images, &ctx.base, &paths).await;
         let waiting = (ctx.is_master)
             .then(|| {
                 data.iter()
@@ -1002,4 +1003,42 @@ pub trait GroupApi {
     fn read(&self, ctx: &GroupContext) -> impl Future<Output = crate::Remote<GroupRead>>;
     /// Os membros.
     fn members(&self, ctx: &GroupContext) -> impl Future<Output = crate::Remote<MembersRead>>;
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn the_physical_notice_is_only_for_the_physical_level() {
+        let zero = json!({"forca": 0, "destreza": "0", "vigor": 0});
+        assert!(physical_notice("fisico", &zero).is_some());
+        assert!(physical_notice("tudo", &zero).is_none());
+        assert!(physical_notice("nada", &zero).is_none());
+        assert!(
+            physical_notice("fisico", &json!({"forca": 2, "destreza": 0, "vigor": 0})).is_none()
+        );
+        assert!(physical_notice("fisico", &json!({"forca": 2, "destreza": 1})).is_some());
+        assert!(
+            physical_notice("fisico", &json!({"forca": 2, "destreza": "x", "vigor": 1})).is_some()
+        );
+        assert!(physical_notice("fisico", &json!({})).is_some());
+    }
+
+    #[test]
+    fn parse_int_or_zero_reads_the_start_of_the_value() {
+        assert_eq!(int_or_zero(Some(&json!(3))), 3);
+        assert_eq!(int_or_zero(Some(&json!("4 pontos"))), 4);
+        assert_eq!(int_or_zero(Some(&json!(2.9))), 2);
+        assert_eq!(int_or_zero(Some(&json!("-5"))), -5);
+        assert_eq!(int_or_zero(Some(&json!("x"))), 0);
+        assert_eq!(int_or_zero(Some(&Value::Null)), 0);
+        assert_eq!(int_or_zero(None), 0);
+    }
+
+    #[test]
+    fn the_waiting_notice_has_the_count() {
+        assert_eq!(waiting_text(2), "2 ficha(s) aguardando sua aprovação.");
+    }
 }

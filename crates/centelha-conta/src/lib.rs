@@ -27,6 +27,7 @@
 //! de uma publicação pode chamar o pacote novo a partir de uma ilha velha.
 
 pub mod files;
+pub mod group;
 pub mod ids;
 pub mod login;
 pub mod next;
