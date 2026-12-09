@@ -289,9 +289,8 @@ pub struct TabLink {
     pub link: Link,
     /// O botão aparece (as de mestre nascem escondidas e só o mestre as vê).
     pub visible: bool,
-    /// É a aba da página aberta.
-    pub current: bool,
 }
+// a aba da página aberta vem marcada no HTML (`class="atual"`), como no site atual
 
 /// A mesa aberta, pronta para o cabeçalho.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -380,7 +379,6 @@ pub fn opened_table(id: &str, row: &OpenTableRow, is_master: bool, tab: &str) ->
                 id: Some(id.to_owned()),
             },
             visible: !t.master_only || is_master,
-            current: t.id == tab,
         })
         .collect();
     // sem Escudo, a "casa" da mesa para o jogador é o Grupo
