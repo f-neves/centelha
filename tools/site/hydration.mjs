@@ -4501,12 +4501,18 @@ async function checkRoller(page) {
   return problems;
 }
 
-/** Cada página baixa um WebAssembly só: `ficha/`, `bestiario/` e `bestiario/editor/` o seu, o resto o comum. */
+/**
+ * Cada página baixa um WebAssembly só: `ficha/`, `bestiario/` e `bestiario/editor/` o seu, o resto o comum. A
+ * página `entrar/` baixa também o da conta (`centelha_conta_bg.wasm`, tarefa 081, ADR 0009), e só ela: a barra
+ * das outras páginas só o carrega no clique em "Sair".
+ */
 async function checkWasm(page) {
   const got = await page.eval("performance.getEntriesByType('resource').map((r) => r.name.split('?')[0]).filter((n) => n.endsWith('.wasm') && n.includes('/pkg/')).map((n) => n.split('/').pop())");
   const [sheet, bestiary, editor] = await page.eval("[!!document.getElementById('ficha-regras'), !!document.querySelector('.besta-list'), !!document.getElementById('editor-regras')]");
+  const entrar = await page.eval("!!document.getElementById('entrar-form')");
   const want = sheet ? 'centelha_ficha_bg.wasm' : bestiary ? 'centelha_bestiario_bg.wasm' : editor ? 'centelha_bestiario_editor_bg.wasm' : 'centelha_web_bg.wasm';
-  if (got.length !== 1 || got[0] !== want) return [`WebAssembly baixado: ${JSON.stringify(got)}; esperado só ${want}`];
+  const wanted = (entrar ? [want, 'centelha_conta_bg.wasm'] : [want]).sort();
+  if (JSON.stringify([...got].sort()) !== JSON.stringify(wanted)) return [`WebAssembly baixado: ${JSON.stringify(got)}; esperado só ${wanted.join(' e ')}`];
   return [];
 }
 
