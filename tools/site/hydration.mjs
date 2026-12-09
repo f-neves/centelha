@@ -210,8 +210,12 @@ const SHEET_REFS = [
   "ticks|Velocidade|forca-arremesso",
 ];
 const SHEET_REF_ROOTS = '#fvitais, #xpBreak, #attrs, #power, #skills, #secondary, #forca-arremesso';
-// (a `404.html` é arquivo, não pasta com `index.html`)
-const isSheet = (rel) => readFileSync(rel.endsWith('.html') ? join(dist, rel) : join(dist, rel, 'index.html'), 'utf8').includes('id="ficha-regras"');
+// (a `404.html` é arquivo, não pasta com `index.html`). A ficha é a página que carrega o pacote dela: o Grupo da
+// mesa (tarefa G-F6) também traz os catálogos da ficha (`ficha-regras`...) para resumir as fichas, e não é a ficha.
+const isSheet = (rel) => {
+  const html = readFileSync(rel.endsWith('.html') ? join(dist, rel) : join(dist, rel, 'index.html'), 'utf8');
+  return html.includes('id="ficha-regras"') && html.includes('centelha_ficha');
+};
 // `SHEET_PART` (números de 1 ao total de `SHEET_PARTS`, separados por vírgula) roda só essas partes
 // da ficha, e `SHEET_REPEAT=n` repete cada uma n vezes: para medir uma
 // oscilação (o job "Repetir a ficha" do CI, por "Run workflow").
@@ -1529,7 +1533,8 @@ async function reloadAndWait(page) {
  * que só a ficha preenche. Fora da ficha, não espera nada.
  */
 async function sheetDrawn(page) {
-  if (!(await page.eval("!!document.getElementById('ficha-regras')").catch(() => false))) return;
+  // o seletor de raça é só da ficha (o Grupo da mesa também traz os catálogos `ficha-regras`, tarefa G-F6)
+  if (!(await page.eval("!!document.getElementById('raca-sel')").catch(() => false))) return;
   try {
     await page.waitFor("document.querySelectorAll('#raca-sel option').length > 0", 10000);
   } catch {

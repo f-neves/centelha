@@ -37,9 +37,36 @@ function tables(user) {
 
 const eq = (v) => (v ?? '').replace(/^eq\./, '');
 
-/** O papel da pessoa numa mesa (`GET mesa_membros?mesa_id=eq.…&user_id=eq.…`); a rota é do `p2-mesas.mjs`. */
+// Uma ficha pequena (o motor calcula o resumo dela no navegador, com os catálogos da página).
+const SHEET = { attrs: { forca: 3, destreza: 4, vigor: 4, percepcao: 3 }, skills: { prontidao: 2, armas: 2 }, centelha: 1 };
+
+/** Os membros de cada mesa: quem abriu e os outros. */
+function membersOf(table, user) {
+  if (table === MASTER_TABLE) return [{ papel: 'mestre', user_id: user.id }, { papel: 'jogador', user_id: 'p2-colega' }];
+  if (table === PLAYER_TABLE) return [{ papel: 'mestre', user_id: 'outra-pessoa' }, { papel: 'jogador', user_id: user.id }];
+  return [];
+}
+
+/** As fichas de uma mesa (`GET personagens?mesa_id=eq.…`, a do Grupo); a rota é do `p2-mesas.mjs`. */
+export function groupCharacters(entry, session) {
+  const table = eq(entry.query.mesa_id);
+  const user = session.user.id;
+  if (entry.query.select?.startsWith('dono_id')) {
+    return { json: table === MASTER_TABLE ? [{ dono_id: 'p2-colega', vaga: null }, { dono_id: null, vaga: 'Vaga' }] : [] };
+  }
+  const row = (id, extra) => ({ id, nome: null, conceito: null, dono_id: null, status: 'rascunho', imagem_path: null, imagem_pos: null, ficha: SHEET, revisao_nota: null, vaga: null, codigo_vaga: null, resumo: null, ...extra });
+  if (table === MASTER_TABLE) {
+    return { json: [row('p2-g1', { nome: 'Kael', conceito: 'Batedor', dono_id: 'p2-colega', status: 'enviado' }), row('p2-g2', { nome: 'Vaga do arqueiro', vaga: 'Arqueiro', codigo_vaga: 'A1B2C3' })] };
+  }
+  if (table === PLAYER_TABLE) return { json: [row('p2-g3', { nome: 'Minha <ficha>', dono_id: user, status: 'aprovado' })] };
+  return { json: [] };
+}
+
+/** O papel da pessoa numa mesa (`GET mesa_membros?mesa_id=eq.…&user_id=eq.…`) ou, sem `user_id`, os membros do Grupo;
+ * a rota é do `p2-mesas.mjs`. */
 export function memberRole(entry, session) {
   const table = eq(entry.query.mesa_id);
+  if (!entry.query.user_id) return { json: membersOf(table, session.user) };
   if (eq(entry.query.user_id) !== session.user.id) return { json: [] };
   if (table === MASTER_TABLE) return { json: [{ papel: 'mestre' }] };
   if (table === PLAYER_TABLE) return { json: [{ papel: 'jogador' }] };
@@ -61,6 +88,17 @@ function addRoutes(fakeAuth) {
   fakeAuth.route('POST', (p) => p === '/rest/v1/rpc/regenerar_codigo', ({ session }) => (session ? { json: 'NOVO42' } : denied));
   fakeAuth.route('PATCH', (p) => p === '/rest/v1/mesas', ({ session }) => (session ? { status: 204 } : denied));
   fakeAuth.route('DELETE', (p) => p === '/rest/v1/mesa_membros', ({ session }) => (session ? { status: 204 } : denied));
+  // o Grupo: os nomes, os colegas vistos por fora, o resumo gravado
+  fakeAuth.route('GET', (p) => p === '/rest/v1/profiles', ({ entry, session }) => {
+    if (!session) return denied;
+    const ids = (entry.query.id ?? '').replace(/^in\.\(|\)$/g, '').split(',').map((s) => s.replace(/^"|"$/g, ''));
+    const known = { 'p2-colega': 'Bia <B>', 'outra-pessoa': 'Mestra', [session.user.id]: 'Ana' };
+    return { json: ids.filter((i) => i in known).map((id) => ({ id, nome: known[id] })) };
+  });
+  fakeAuth.route('POST', (p) => p === '/rest/v1/rpc/grupo_visivel', ({ session }) => (session
+    ? { json: [{ id: 'p2-g9', nome: 'Colega', conceito: null, dono_id: 'outra-pessoa', imagem_path: null, nivel: 'fisico', dados: { forca: 2, destreza: 3, vigor: 1, aparencia: 2, raca: 'elfo' }, extra: { pv: 14 } }] }
+    : denied));
+  fakeAuth.route('PATCH', (p) => p === '/rest/v1/personagens', ({ session }) => (session ? { status: 204 } : denied));
 }
 
 /**
@@ -118,6 +156,21 @@ export async function checkMesaPart(env, rel, ctx, viewer) {
   const dialogOpen = (page) => page.waitFor("!!document.querySelector('dialog.ui-dlg[open]')", 5000).then(() => true, () => false);
   const press = (page, sel) => ev(page, `document.querySelector(${JSON.stringify(sel)}).click()`);
 
+  const GROUP = `(() => {
+    const shown = (id) => { const x = document.getElementById(id); return !!x && !x.hidden; };
+    return {
+      nomes: [...document.querySelectorAll('#pers-grade .pc-card:not(.de-fora) .pc-nome')].map((e) => e.textContent),
+      deFora: [...document.querySelectorAll('#pers-grade .pc-card.de-fora .pc-nome')].map((e) => e.textContent),
+      fisico: [...document.querySelectorAll('#pers-grade .atr-fora .atr-cel')].map((e) => e.textContent),
+      semResumo: !!document.querySelector('#pers-grade .pc-card:not(.de-fora) p.vazio'),
+      aviso: document.getElementById('aviso-fichas').textContent,
+      passivos: shown('sec-passivos'), visao: shown('sec-visao'),
+      linhasVisao: document.querySelectorAll('#visao tbody tr').length,
+      membros: [...document.querySelectorAll('#membros li')].map((e) => e.textContent.replace(/\\s+/g, '')),
+      codigo: !!document.querySelector('#pers-grade .vg-cod code'),
+    };
+  })()`;
+
   if (rel === 'mesa/') {
     // aberta como `mesas/` escreve: sem a barra final
     const { page, hydrateMs } = await open(`mesa?id=${MASTER_TABLE}`);
@@ -164,6 +217,20 @@ export async function checkMesaPart(env, rel, ctx, viewer) {
     const patch = calls.find((c) => c.method === 'PATCH' && c.path === '/rest/v1/mesas');
     if (!patch || JSON.stringify(JSON.parse(patch.body ?? 'null')) !== JSON.stringify({ nome: 'Mesa Nova', descricao: 'Aos sábados' }) || patch.query !== `?id=eq.${MASTER_TABLE}`) problem(`a edição mandou: ${JSON.stringify(patch)}`);
     if (await ev(page, "document.getElementById('mesa-desc').textContent") !== 'Aos sábados') problem('a descrição editada não voltou ao cabeçalho');
+
+    // o Grupo do mestre: os cartões com o resumo do motor, o aviso das enviadas, as duas tabelas e os membros
+    await ev(page, `location.href = ${JSON.stringify(`${base}mesa/grupo?id=${MASTER_TABLE}`)}`);
+    await page.waitFor("location.pathname.endsWith('/mesa/grupo/') && document.querySelectorAll('#pers-grade .pc-card').length > 0 && document.querySelectorAll('#membros li').length > 0", 15000)
+      .catch(async () => problem(`o Grupo do mestre não desenhou: ${await ev(page, "document.getElementById('pers-grade')?.innerHTML.slice(0, 300)").catch(() => '?')}`));
+    const g = await ev(page, GROUP);
+    const sayG = (m) => problem(`Grupo do mestre, ${m}: ${JSON.stringify(g)}`);
+    if (JSON.stringify(g.nomes) !== JSON.stringify(['Vaga do arqueiro', 'Kael'])) sayG('os cartões (a vaga sobe)');
+    if (g.semResumo) sayG('o motor não resumiu as fichas (os catálogos da página)');
+    if (!g.aviso.includes('1 ficha(s) aguardando')) sayG('o aviso das fichas enviadas');
+    if (!g.passivos || !g.visao || g.linhasVisao !== 2) sayG('as tabelas do mestre');
+    // a contagem é das fichas de cada um (as do mestre aqui são só a vaga, sem dono)
+    if (JSON.stringify(g.membros) !== JSON.stringify(['MestreAna(você)0ficha(s)', 'JogadorBia<B>1ficha(s)PromoveramestreRemover'])) sayG('os membros');
+    if (!g.codigo) sayG('o código da vaga para o mestre');
     return `ilhas em ${hydrateMs} ms`;
   }
 
@@ -179,6 +246,16 @@ export async function checkMesaPart(env, rel, ctx, viewer) {
   const [escudo, grupo] = got.abas;
   if (escudo?.aparece || !grupo?.aparece || !grupo?.atual) say('a aba do mestre escondida e o Grupo marcado');
   if (got.titulo !== `Grupo · Mesa <do Sul> · Centelha`) say('o título');
+  // o Grupo do jogador: a minha ficha, o colega visto por fora, sem as tabelas do mestre
+  await page.waitFor("document.querySelectorAll('#pers-grade .pc-card').length > 1 && document.querySelectorAll('#membros li').length > 0", 15000)
+    .catch(() => problem('o Grupo do jogador não desenhou'));
+  const g = await ev(page, GROUP);
+  const sayG = (m) => problem(`Grupo do jogador, ${m}: ${JSON.stringify(g)}`);
+  if (JSON.stringify(g.nomes) !== JSON.stringify(['Minha <ficha>']) || JSON.stringify(g.deFora) !== JSON.stringify(['Colega'])) sayG('os cartões');
+  if (JSON.stringify(g.fisico) !== JSON.stringify(['Força2', 'Destreza3', 'Vigor1', 'Aparência2'])) sayG('o físico do colega');
+  if (g.semResumo) sayG('o motor não resumiu a ficha');
+  if (g.passivos || g.visao || g.aviso || g.codigo) sayG('o jogador não vê as tabelas, o aviso nem código');
+  if (JSON.stringify(g.membros) !== JSON.stringify(['MestreMestra', 'JogadorAna(você)'])) sayG('os membros');
   await press(page, '#mesa-sair');
   if (!(await dialogOpen(page))) problem('"Sair" não perguntou');
   if (!(await ev(page, "document.querySelector('dialog.ui-dlg[open]').classList.contains('perigo')"))) problem('o diálogo de sair não é o de perigo');
