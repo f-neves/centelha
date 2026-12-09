@@ -370,6 +370,19 @@ mod tests {
     }
 
     #[test]
+    fn the_name_falls_back_to_the_one_the_character_had_and_then_to_the_default() {
+        let body = |sheet: Value, fallback: Option<&str>| {
+            let (_, name) = sheet_update_mutation("id", &sheet, None, fallback, "t");
+            name
+        };
+        assert_eq!(body(json!({"nome": "Kael"}), Some("Antes")), json!("Kael"));
+        assert_eq!(body(json!({"nome": ""}), Some("Antes")), json!("Antes"));
+        assert_eq!(body(json!({}), Some("")), json!("Personagem"));
+        assert_eq!(body(json!({}), None), json!("Personagem"));
+        assert_eq!(body(json!({"id": {"nome": "Ana"}}), None), json!("Ana"));
+    }
+
+    #[test]
     fn parse_int_reads_the_start_of_the_text() {
         assert_eq!(js_parse_int("-3"), Some(-3));
         assert_eq!(js_parse_int(" 12 pontos"), Some(12));
