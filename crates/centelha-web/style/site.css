@@ -2224,6 +2224,48 @@ html[data-alinha='centro'] .content > article.wide:has(> #mesas-conteudo) { marg
   .pers-card:hover, .mesa-card:hover { transform: none; }
 }
 
+/* ---------- A ficha salva (personagem.astro, F4a) ----------
+   Port do <style is:global> da página do site atual, preso a #pg (e ao aviso e ao erro de fora dele): lá as
+   classes eram globais e de nome comum (.voltar, .bloco, .textos, .aviso). Só o que a F4a desenha: o retrato
+   sem edição, o cabeçalho com os oito campos, a linha do XP, o recado e os quatro textos. */
+#pg .voltar { margin: 0 0 .6rem; }
+#pg .voltar a { color: var(--accent-texto); text-decoration: none; }
+#pg .pers-cab { display: flex; gap: 1.2rem; align-items: stretch; flex-wrap: wrap; margin-bottom: 1rem; }
+#pg .retrato { display: flex; flex-direction: column; gap: .5rem; align-items: center; flex: 0 0 auto; }
+#pg .retrato-frame { cursor: zoom-in; }
+#pg .pers-cab .retrato { align-self: stretch; width: clamp(9rem, calc(var(--retrato-ar, .827) * 22rem), 38%); }
+#pg .pers-cab .retrato-frame { position: relative; flex: 1; min-height: 0; width: 100%; height: auto; aspect-ratio: auto; container-type: inline-size; }
+#pg .pers-cab .retrato-frame img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
+#pg .pers-ident { flex: 1 1 12rem; min-width: 11rem; display: flex; flex-direction: column; gap: .4rem; border: 1px solid var(--rule); border-radius: var(--r-lg); background: var(--panel); padding: .8rem 1rem 1rem; }
+#pg .pers-ident h1 { margin: .05rem 0 .2rem; }
+@media (max-width: 900px) {
+  #pg .pers-cab { display: flex; flex-direction: column; gap: .8rem; align-items: stretch; }
+  #pg .retrato { position: relative; }
+  #pg .pers-cab .retrato { width: 100%; max-width: none; max-height: none; }
+  #pg .pers-cab .retrato-frame { flex: none; width: 100%; height: auto; aspect-ratio: var(--retrato-ar, .827); }
+  #pg .pers-ident { min-width: 0; }
+}
+#pg .pers-mesa { font-style: italic; font-size: var(--fs-rotulo); }
+#pg .ident-slot { margin-top: .2rem; }
+/* `.pers-ident` na frente vence o `body.ficha-abas .idrow { grid-template-columns: 1fr }` da ficha no celular */
+#pg .pers-ident .ident-slot .idrow { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: .55rem 1rem; margin: 0; }
+#pg .pers-ident .ident-slot .idrow label { display: block; height: auto; line-height: 1.3; white-space: normal; }
+#pg .pers-ident .ident-slot .idrow :is(input, select) { width: 100%; }
+@media (max-width: 720px) {
+  #pg .pers-ident .ident-slot .idrow { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: repeat(4, auto); grid-auto-flow: column; gap: .5rem .8rem; }
+}
+#pg .xp-linha { margin-top: auto; padding-top: .3rem; display: flex; flex-wrap: wrap; align-items: flex-end; gap: .5rem .8rem; }
+#pg .xp-nota { flex: 1 0 100%; color: var(--muted); font-size: var(--fs-rotulo); }
+#pg .xp-nota:empty { display: none; }
+#pg .bloco { margin-top: 1.6rem; }
+#pg .textos { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; }
+@media (max-width: 760px) { #pg .textos { grid-template-columns: 1fr; } }
+#pg .textos label { display: flex; flex-direction: column; font-family: 'Cinzel'; font-size: var(--fs-micro); letter-spacing: .04em; color: var(--ink-soft); text-transform: uppercase; gap: .3rem; }
+#pg .textos textarea { font: inherit; font-family: 'EB Garamond'; text-transform: none; letter-spacing: 0; padding: .6rem; border: 1px solid var(--rule); border-radius: var(--r-md); background: var(--bg); color: var(--ink); resize: vertical; }
+body.page-ficha #setup.aviso, #pg .aviso { border: 1px solid var(--gold, var(--rule)); border-radius: var(--r-lg); padding: 1rem; background: color-mix(in srgb, var(--gold, #caa) 12%, transparent); max-width: 46rem; margin-bottom: 1rem; }
+#pg .revisao { border-color: var(--gold, #b8860b); }
+body.page-ficha #erro.erro { color: var(--perigo); }
+
 /* ---------- Bestiário: a lista e o topo do card ----------
    De src/pages/bestiario.astro e src/components/BestaCard.astro do site atual
    (fatia 1: a lista, a arte, a Ameaça, a Centelha, o nome, os selos, o porte e

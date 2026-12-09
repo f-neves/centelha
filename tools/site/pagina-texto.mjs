@@ -37,6 +37,8 @@ export const PAGES = [
   'rolador', 'bestiario/guia', '404.html',
   // a primeira da fase 3 (tarefa 068): só o HTML fixo, sem sessão
   'mesas',
+  // a ficha salva (tarefa 071): só o HTML fixo, sem sessão (o resto está escondido)
+  'personagem',
 ];
 
 /**
@@ -71,6 +73,16 @@ export const PURPOSE = {
     },
     {
       why: 'no build sem as contas, o "Carregando…" sai escondido: não há o que carregar (fase 3)',
+      want: (b) => b.k === 'div' && plain(b.t) === 'Carregando…',
+    },
+  ],
+  personagem: [
+    {
+      why: 'a mesma de mesas: no build sem as contas, o aviso de contas não configuradas sai à vista no HTML (tarefa 071)',
+      got: (b) => hasClass(b, 'aviso') || (b.k === 'p' && plain(b.t).startsWith('Falta ligar o Supabase.')),
+    },
+    {
+      why: 'a mesma de mesas: no build sem as contas, o "Carregando…" sai escondido (tarefa 071)',
       want: (b) => b.k === 'div' && plain(b.t) === 'Carregando…',
     },
   ],

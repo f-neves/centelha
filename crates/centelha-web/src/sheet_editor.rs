@@ -35,6 +35,7 @@ mod browser {
     mod calc;
     mod marks;
     mod photo;
+    mod saved;
     mod strength;
     mod tabs;
     mod trait_modal;
@@ -101,6 +102,8 @@ mod browser {
         pop_timer: RefCell<Option<i32>>,
         /// Os painéis de ajuste abertos do arsenal.
         open_panels: arsenal::OpenPanels,
+        /// A ficha salva, só para ler (`personagem/`): não grava nada.
+        read_only: bool,
     }
 
     /// O cartão aberto: o elemento, a chave (`arte:id` ou `efeito:id`), o
@@ -413,6 +416,9 @@ mod browser {
         }
 
         fn save(&self) {
+            if self.read_only {
+                return;
+            }
             let saved = for_saving(self.tables.sheet_tables().catalog(), &self.sheet.borrow());
             if let Some(storage) = web_sys::window().and_then(|w| w.local_storage().ok().flatten())
             {
@@ -1973,7 +1979,22 @@ mod browser {
         if document.get_element_by_id("ficha-regras").is_none() {
             return;
         }
-        let Some((tables, lists)) = tables(&document) else {
+        // A ficha salva (`personagem/`, tarefa 071): a ilha não lê nem grava o `localStorage` da `ficha/`; espera a
+        // ficha que o pacote da conta deixa em `#ficha-salva` e a mostra só para ler.
+        if saved::is_saved(&document) {
+            saved::when_ready(&document, |doc, sheet| run(doc, sheet, true));
+            return;
+        }
+        run(&document, load(), false);
+    }
+
+    /// Monta a ficha com `loaded` (ou em branco). `read_only`: a ficha salva, que não grava nada.
+    #[expect(
+        clippy::too_many_lines,
+        reason = "as ligações da página seguem a ordem do montarFicha do site atual"
+    )]
+    fn run(document: &Document, loaded: Option<Value>, read_only: bool) {
+        let Some((tables, lists)) = tables(document) else {
             web_sys::console::error_1(&"Ficha: os catálogos não abriram.".into());
             return;
         };
@@ -1991,18 +2012,19 @@ mod browser {
             pop: RefCell::new(None),
             pop_timer: RefCell::new(None),
             open_panels: RefCell::new(std::collections::HashSet::new()),
+            read_only,
         });
-        let raised = ed.open(load());
+        let raised = ed.open(loaded);
         ed.render_all();
         arsenal::bind(&ed);
         armor::bind(&ed);
         strength::bind(&ed);
         photo::bind(&ed);
         tabs::bind(&ed);
-        calc::bind(&document);
-        trait_modal::bind(&document);
-        if !raised.is_empty() {
-            floor_notice(&document, &raised);
+        calc::bind(document);
+        trait_modal::bind(document);
+        if !raised.is_empty() && !read_only {
+            floor_notice(document, &raised);
         }
 
         // O Perfil e o orçamento.
@@ -2515,6 +2537,9 @@ mod browser {
                     },
                 );
             });
+        }
+        if read_only {
+            saved::lock(document);
         }
     }
 }
