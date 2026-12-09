@@ -418,22 +418,23 @@ fn js_text(v: &Value) -> String {
 }
 
 /// `String(numero)` do JavaScript: sem expoente de `1e-6` a `1e21` (exclusive), com expoente fora disso.
-fn js_number_text(x: f64) -> String {
-    if x.is_nan() {
+fn js_number_text(value: f64) -> String {
+    if value.is_nan() {
         return "NaN".to_owned();
     }
-    if x == 0.0 {
+    if value == 0.0 {
         return "0".to_owned();
     }
-    let a = x.abs();
-    if (1e-6..1e21).contains(&a) {
-        return format!("{x}");
+    if (1e-6..1e21).contains(&value.abs()) {
+        return format!("{value}");
     }
     // `{:e}` dá "1.5e21" e "1e-7"; o JavaScript escreve o sinal do expoente: "1.5e+21"
-    let s = format!("{x:e}");
-    match s.split_once('e') {
-        Some((m, e)) if !e.starts_with('-') => format!("{m}e+{e}"),
-        _ => s,
+    let text = format!("{value:e}");
+    match text.split_once('e') {
+        Some((mantissa, exponent)) if !exponent.starts_with('-') => {
+            format!("{mantissa}e+{exponent}")
+        }
+        _ => text,
     }
 }
 

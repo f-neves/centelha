@@ -13,6 +13,8 @@
 //! - [`login`]: os passos da tela de entrar (pedir o link, ler o retorno, saber
 //!   quem está, sair) e os textos, genéricos sobre o transporte e o
 //!   armazenamento, para o teste rodar sem navegador;
+//! - [`tables`]: as mesas e as fichas da pessoa (a página `mesas/`, tarefa 084): as duas listas, o personagem em
+//!   branco, criar mesa e entrar por código, e o JSON que a ilha da página recebe;
 //! - [`ids`]: os `id` do HTML da página `entrar/`, que o gerador (`centelha-web`)
 //!   e o navegador compartilham;
 //! - `browser` (só no alvo wasm32): liga os passos à página e exporta as
@@ -25,6 +27,7 @@
 pub mod ids;
 pub mod login;
 pub mod next;
+pub mod tables;
 
 #[cfg(target_arch = "wasm32")]
 pub mod browser;

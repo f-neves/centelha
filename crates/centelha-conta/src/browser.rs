@@ -20,6 +20,7 @@ use web_sys::{Document, Element, Event, HtmlButtonElement, HtmlInputElement, Sto
 use crate::ids;
 use crate::login::{self, ReturnResult, SendResult, SignOut, Who};
 use crate::next;
+use crate::tables;
 
 /// O `localStorage` do navegador como armazenamento da sessão, na chave e no texto do `supabase-js`
 /// do site atual (R26). Negado (modo privado, armazenamento bloqueado): ler dá nada e gravar não faz nada.
@@ -346,4 +347,59 @@ pub async fn conta_sair() -> String {
         SignOut::Done | SignOut::DoneUnconfirmed => String::new(),
         SignOut::Kept { message } => message,
     }
+}
+
+// ------------------------------------------------------------ a página mesas/ (tarefa 084)
+
+/// O JSON de uma página sem o projeto configurado.
+fn not_configured_json() -> String {
+    serde_json::json!({ "estado": "sem_config", "textos": tables::texts_json() }).to_string()
+}
+
+/// As duas listas da página `mesas/` (as fichas e as mesas da pessoa), com os retratos assinados, em JSON
+/// (a forma está em [`tables::lists_json`]). Sem sessão devolve `"sem_sessao"`: a página vai a `entrar/`.
+#[wasm_bindgen]
+pub async fn conta_mesas_carregar() -> String {
+    let Some(client) = client() else {
+        return not_configured_json();
+    };
+    let loaded = tables::load(&Auth::new(BrowserStorage), &client, now_ms()).await;
+    tables::lists_json(&loaded).to_string()
+}
+
+/// "+ Novo Personagem": cria a ficha em branco. Devolve `{ ok, pagina, id }` ou `{ ok: false, mensagem }`.
+#[wasm_bindgen]
+pub async fn conta_criar_personagem() -> String {
+    let Some(client) = client() else {
+        return not_configured_json();
+    };
+    let result = tables::create_character(&Auth::new(BrowserStorage), &client, now_ms()).await;
+    tables::action_json(&result).to_string()
+}
+
+/// "Criar" mesa, com o nome e a descrição como a pessoa os escreveu.
+#[wasm_bindgen]
+pub async fn conta_criar_mesa(nome: String, descricao: String) -> String {
+    let Some(client) = client() else {
+        return not_configured_json();
+    };
+    let result = tables::create_table(
+        &Auth::new(BrowserStorage),
+        &client,
+        now_ms(),
+        &nome,
+        &descricao,
+    )
+    .await;
+    tables::action_json(&result).to_string()
+}
+
+/// "Entrar" numa mesa pelo código de convite.
+#[wasm_bindgen]
+pub async fn conta_entrar_mesa(codigo: String) -> String {
+    let Some(client) = client() else {
+        return not_configured_json();
+    };
+    let result = tables::join_table(&Auth::new(BrowserStorage), &client, now_ms(), &codigo).await;
+    tables::action_json(&result).to_string()
 }
