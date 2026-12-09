@@ -16,7 +16,7 @@ O banco continua o do site atual (R2): PostgREST, GoTrue, Storage e Realtime do 
 
 ## Consequências
 - As versões entram no `Cargo.toml` do crate, por `cfg(target_arch)`, e são conferidas no crates.io no dia.
-- O crate entra no `centelha-web` só pela feature `supabase` (PR 136), que nenhum pacote liga ainda; a primeira tela que a ligar (F1) mede o acréscimo pelo método da ADR 0003. (Até o PR 136 o crate não entrava no `centelha-web`.)
+- O crate entra no site só pelo pacote da conta (`centelha-conta`, ADR 0009). A feature `supabase` do `centelha-web` (PR 136), que nenhum pacote ligou, saiu na tarefa 083.
 - Os testes do CI não falam com o banco.
 
 ## Notas

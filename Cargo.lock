@@ -247,7 +247,6 @@ dependencies = [
  "centelha-conta",
  "centelha-data",
  "centelha-engine",
- "centelha-supabase",
  "hydration_context",
  "js-sys",
  "leptos",

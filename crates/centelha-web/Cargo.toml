@@ -86,15 +86,11 @@ bestiary-editor = ["hydrate", "dep:centelha-data"]
 # O pacote da página `recompensa/` (tarefa 067): as ilhas comuns que a página usa mais a calculadora, a conta
 # do motor e o leitor de `recompensas.json`. Não se combina com os outros três cortes.
 reward = ["hydrate", "dep:centelha-data"]
-# O cliente do Supabase no navegador (a sessão no `localStorage`, a configuração
-# da página). Sem tela: a primeira ilha que o usar liga a feature no pacote dela.
-supabase = ["hydrate", "dep:centelha-supabase"]
 
 [dependencies]
 leptos = { workspace = true, features = ["islands"] }
 centelha-data = { path = "../centelha-data", optional = true }
 centelha-engine = { path = "../centelha-engine", optional = true }
-centelha-supabase = { path = "../centelha-supabase", optional = true }
 pulldown-cmark = { workspace = true, optional = true }
 sha1 = { workspace = true, optional = true }
 hydration_context = { workspace = true, optional = true }
