@@ -66,6 +66,8 @@
   --perigo: #a02017;      /* texto/borda de acao destrutiva */
   --perigo-bg: var(--perigo);   /* mesma acao, preenchida */
   --on-perigo: #ffffff;
+  --on-gold: var(--on-accent-strong);   /* texto sobre --gold: o --gold escureceu na tarefa 062 (tarefa 066) */
+  --accent-hover: var(--accent-strong); /* o ✕ dos diálogos com o ponteiro, sobre --bg-soft (tarefa 066) */
   --dano: #984727;        /* a fraqueza de elemento no card do bestiário: 4,6 ou mais também sobre o fundo dela, 10% de --dano (tarefa 064) */
   --ok: #1d6f33;
   --select-arrow: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%230B3B47' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
@@ -92,6 +94,8 @@
   --perigo: #ff9b91;
   --perigo-bg: #c1352c;
   --on-perigo: #ffffff;
+  --on-gold: var(--on-accent);
+  --accent-hover: var(--accent-texto);
   --dano: #d98a6a;
   --ok: #6fdc92;
   --select-arrow: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%233fc9c2' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
@@ -118,6 +122,8 @@
   --perigo: #8c1b13;
   --perigo-bg: #8c1b13;
   --on-perigo: #ffffff;
+  --on-gold: var(--on-accent);
+  --accent-hover: var(--accent-texto);
   --dano: #AC512C;
   --ok: #14601f;
   --select-arrow: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%23083f3b' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
@@ -647,7 +653,7 @@ main table th.ord:hover, main table th.ord:focus-within { color: var(--accent-st
 #consulta .cs-head { position: sticky; top: 0; display: flex; justify-content: space-between; align-items: center;
   background: var(--accent); color: var(--on-accent); font-family: 'Cinzel', Georgia, serif; font-size: var(--fs-micro); padding: .4rem .7rem; }
 #consulta .cs-clear, #consulta .cs-comparar { background: none; border: 1px solid var(--on-accent); color: var(--on-accent); border-radius: var(--r-sm); font-size: var(--fs-micro); cursor: pointer; padding: .05rem .4rem; font-family: 'Cinzel', Georgia, serif; }
-#consulta .cs-n { background: var(--on-accent); color: var(--accent-texto); border-radius: 999px; font-size: var(--fs-micro); padding: 0 .4rem; margin-left: .2rem; }
+#consulta .cs-n { background: var(--on-accent); color: var(--accent); border-radius: 999px; font-size: var(--fs-micro); padding: 0 .4rem; margin-left: .2rem; }
 #consulta .cs-filter { width: calc(100% - 1.4rem); margin: .5rem .7rem 0; padding: .3rem .45rem; border: 1px solid var(--panel-border); border-radius: var(--r-sm); background: var(--bg); color: var(--ink); font-size: var(--fs-rotulo); }
 #consulta .cs-card { padding: .5rem .7rem; border-bottom: 1px solid var(--rule); position: relative; }
 #consulta .cs-card a { text-decoration: none; }
@@ -715,7 +721,7 @@ main table th.ord:hover, main table th.ord:focus-within { color: var(--accent-st
 .niveis { list-style: none; margin: .1rem 0 0; padding: .4rem 0 0; border-top: 1px solid var(--rule); }
 .niveis > li { display: grid; grid-template-columns: 1.6rem 1fr; gap: 0 .5rem; margin-bottom: .35rem; }
 .niveis .lvl { display: inline-grid; place-items: center; width: 1.6rem; height: 1.6rem; border-radius: 50%;
-  background: var(--gold); color: var(--on-accent); font-family: 'Cinzel', Georgia, serif; font-size: var(--fs-rotulo); }
+  background: var(--gold); color: var(--on-gold); font-family: 'Cinzel', Georgia, serif; font-size: var(--fs-rotulo); }
 .nv-ex { display: block; font-size: .82em; margin-top: .1rem; }
 .nv-ex span { display: block; position: relative; padding-left: .8rem; }
 .nv-ex span::before { content: '\00B7'; position: absolute; left: .15rem; color: var(--accent-texto); }
@@ -730,7 +736,7 @@ main table th.ord:hover, main table th.ord:focus-within { color: var(--accent-st
 .ef-head { display: flex; align-items: center; gap: .5rem; border-bottom: 1px solid var(--rule); padding-bottom: .35rem; }
 .ef-nome { color: var(--accent-texto); font-size: var(--fs-h3); flex: 1; }
 .ef-nivel { display: inline-grid; place-items: center; width: 1.6rem; height: 1.6rem; border-radius: 50%;
-  background: var(--gold); color: var(--on-accent); font-family: 'Cinzel', Georgia, serif; font-size: var(--fs-rotulo); flex: none; }
+  background: var(--gold); color: var(--on-gold); font-family: 'Cinzel', Georgia, serif; font-size: var(--fs-rotulo); flex: none; }
 .ef-bloco { margin-top: 1.4rem; }
 .ef-bloco-sum { cursor: pointer; list-style: none; user-select: none; min-height: 44px; display: flex; align-items: center; }
 .ef-bloco-sum::-webkit-details-marker { display: none; }
@@ -809,6 +815,8 @@ main table th.ord:hover, main table th.ord:focus-within { color: var(--accent-st
 }
 .busca-modal::backdrop { background: rgba(0,0,0,.45); }
 [data-theme='legivel'] .busca-modal { --b-mark-fg: #ffffff; }
+/* no clássico o --gold escureceu na tarefa 062: a marca vai em texto claro (tarefa 066) */
+[data-theme='classico'] .busca-modal { --b-mark-fg: var(--on-gold); }
 .busca-modal .busca-head strong { color: var(--b-link); }
 .busca-abrir .busca-kbd { float: right; color: var(--ink-soft); }
 .busca-modal .busca-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: .6rem; }
@@ -937,7 +945,7 @@ select option:checked { background: var(--accent); color: var(--on-accent); }
 .ui-dlg.perigo .ui-dlg-tit { color: var(--perigo); }
 .ui-dlg-x { background: none; border: 0; padding: .15rem .35rem; border-radius: var(--r-sm); cursor: pointer;
   color: var(--ink-soft); font-size: var(--fs-rotulo); line-height: 1; }
-.ui-dlg-x:hover { color: var(--accent-texto); background: var(--bg-soft); }
+.ui-dlg-x:hover { color: var(--accent-hover); background: var(--bg-soft); }
 .ui-dlg-corpo { padding: .7rem 1.1rem 0; }
 .ui-dlg-msg { margin: 0 0 .9rem; line-height: 1.45; }
 .ui-dlg-campo { display: block; margin-bottom: .85rem; }
@@ -1312,7 +1320,7 @@ html[data-theme='classico'][data-fundo="ficha"] body.page-ficha .sheet-frame {
   .ef-c-top { display: flex; align-items: center; gap: .4rem; font-size: var(--fs-rotulo); }
   .ef-c-nm { font-weight: 600; cursor: help; text-decoration: underline dotted var(--accent); text-underline-offset: .18em; }
   .ef-i-nv { display: inline-grid; place-items: center; width: 1.15rem; height: 1.15rem; border-radius: 50%;
-    background: var(--gold); color: var(--on-accent); font-family: 'Cinzel'; font-size: var(--fs-micro); flex: none; }
+    background: var(--gold); color: var(--on-gold); font-family: 'Cinzel'; font-size: var(--fs-micro); flex: none; }
   .ef-c-xp { margin-left: auto; font-family: 'Cinzel'; font-size: var(--fs-micro); color: var(--ink-soft); flex: none; }
   .ef-c-ar { font-size: var(--fs-micro); color: var(--accent-texto); }
   /* o que o Efeito faz, cortado em duas linhas; o cartão de hover traz o texto inteiro */
