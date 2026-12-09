@@ -735,8 +735,9 @@ fn the_code_errors_are_the_ones_of_the_site() {
         claim_error_text("Entre na mesa antes"),
         texts::CODE_JOIN_FIRST
     );
-    // `/i` do JavaScript: o "ı" sem pingo casa com o "i"
-    assert_eq!(claim_error_text("codıgo invalido"), texts::CODE_NOT_FOUND);
+    // `/i` do JavaScript sem `u`: o "ı" sem pingo não casa com o "i" (e não há dois pontos: fica como veio)
+    assert_eq!(claim_error_text("codıgo invalido"), "codıgo invalido");
+    assert_eq!(claim_error_text("ENTRE NA MESA"), texts::CODE_JOIN_FIRST);
     assert_eq!(
         claim_error_text("P0001: algo:  deu errado"),
         "algo:  deu errado"

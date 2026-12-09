@@ -1,5 +1,6 @@
 // group-page.mjs · o corpo da aba Grupo da mesa (src/pages/mesa/grupo.astro) na referência de paridade: o que a
-// leitura pede ao Supabase e o HTML que ela escreve (tarefa G-F6, corte (a): só a leitura, sem os botões).
+// leitura pede ao Supabase e o HTML que ela escreve (tarefa G-F6, corte (a)), e o que cada clique pede, pergunta e
+// repinta (corte (b): `steps`, os botões dos cartões e dos membros e os três diálogos).
 //
 // Usado por gen-references.mjs. Nada daqui é escrito à mão em cima da fonte: o gerador CORTA a parte `<script>`
 // do `grupo.astro`, tira os `import` e o `main();` do fim, e a EXECUTA de verdade (`main`, que chama o
@@ -15,7 +16,14 @@
 //   requests   o que a página pediu, por rota (as fichas, a contagem, o grupo visível, os membros, os nomes, as
 //              URLs assinadas e a gravação do resumo): método, endereço, cabeçalhos e corpo;
 //   dom        o HTML de cada caixa (`pers-grade`, `aviso-fichas`, `passivos`, `visao`, `membros`), o que está
-//              escondido (as seções e os botões de vaga), o XP inicial e a caixa de gravar os vereditos.
+//              escondido (as seções e os botões de vaga), o XP inicial e a caixa de gravar os vereditos;
+//   dialogs    os `uiAviso`, `uiConfirmar`, `uiErro` e `uiPerguntar`, com os argumentos, na ordem;
+//   modal      os três diálogos fixos (aberto, título, dica, lista, botão, erro do código) e o `location.href`.
+//
+// Os cliques (`steps`) acham o botão no HTML que a página escreveu: o documento de mentira lê os atributos das
+// tags do `innerHTML` (só o que os seletores do `grupo.astro` pedem: `[data-x]`, `[data-act="..."]`, `.at-item`) e
+// guarda o ouvinte que a página pôs em cada um; clicar chama esse ouvinte. As respostas das perguntas vêm de
+// `answers`, na ordem.
 
 import fs from 'node:fs';
 import path from 'node:path';
@@ -85,26 +93,80 @@ async function bundleHelpers(srcDir, out) {
   return out;
 }
 
+const unescapeHtml = (t) => t.replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&');
+
+/** As tags de um HTML, com os atributos (sem as entidades). */
+function tagsOf(html) {
+  const out = [];
+  for (const m of html.matchAll(/<([a-zA-Z][\w-]*)\b([^>]*)>/g)) {
+    const attrs = {};
+    for (const a of m[2].matchAll(/([\w-]+)="([^"]*)"/g)) attrs[a[1]] = unescapeHtml(a[2]);
+    out.push({ tag: m[1], attrs });
+  }
+  return out;
+}
+
+/** O seletor do `grupo.astro` casa com a tag? (`[data-x]`, `[data-x="v"]`, `.classe`). */
+function matches(sel, t) {
+  let m = sel.match(/^\[([\w-]+)(?:="([^"]*)")?\]$/);
+  if (m) return m[1] in t.attrs && (m[2] === undefined || t.attrs[m[1]] === m[2]);
+  m = sel.match(/^\.([\w-]+)$/);
+  if (m) return (t.attrs.class ?? '').split(/\s+/).includes(m[1]);
+  throw new Error(`seletor que o gerador não conhece: ${sel}`);
+}
+
 class El {
-  constructor(id) {
+  constructor(id, attrs = {}) {
     this.id = id;
-    this.innerHTML = '';
+    this._html = '';
+    this.made = [];
     this.textContent = '';
     this.hidden = false;
     this.value = '';
     this.checked = false;
     this.disabled = false;
-    this.dataset = {};
+    this.open = false;
+    this.onclick = null;
+    this.onkeydown = null;
+    this.attrs = attrs;
+    this.dataset = Object.fromEntries(Object.entries(attrs).filter(([k]) => k.startsWith('data-'))
+      .map(([k, v]) => [k.slice(5).replace(/-([a-z])/g, (_, c) => c.toUpperCase()), v]));
     this.handlers = {};
+    const classes = new Set((attrs.class ?? '').split(/\s+/).filter(Boolean));
+    this.classList = { add: (c) => classes.add(c), remove: (c) => classes.delete(c), contains: (c) => classes.has(c) };
   }
 
+  get innerHTML() { return this._html; }
+  // a repintura troca os botões: os de antes saem
+  set innerHTML(h) { this._html = h; this.made = []; }
   addEventListener(type, fn) { this.handlers[type] = fn; }
-  querySelectorAll() { return []; }
+  querySelectorAll(sel) {
+    const found = tagsOf(this._html).filter((t) => matches(sel, t)).map((t) => new El(null, t.attrs));
+    for (const f of found) f.sel = sel;
+    this.made.push(...found);
+    return found;
+  }
   querySelector() { return null; }
+  closest() { return null; }
   setAttribute() {}
+  showModal() { this.open = true; }
+  close() { this.open = false; }
+  click() { this.handlers.click?.({}); this.onclick?.({}); }
 }
 
 const ROUTES = [
+  // as mudanças do corte (b)
+  ['approve', (m, u) => m === 'POST' && u.includes('/rest/v1/rpc/aprovar_ficha')],
+  ['return', (m, u) => m === 'POST' && u.includes('/rest/v1/rpc/devolver_ficha')],
+  ['reopen', (m, u) => m === 'POST' && u.includes('/rest/v1/rpc/reabrir_ficha')],
+  ['newcode', (m, u) => m === 'POST' && u.includes('/rest/v1/rpc/regerar_codigo_vaga')],
+  ['release', (m, u) => m === 'POST' && u.includes('/rest/v1/rpc/liberar_ficha')],
+  ['assign', (m, u) => m === 'POST' && u.includes('/rest/v1/rpc/atribuir_ficha')],
+  ['createslot', (m, u) => m === 'POST' && u.includes('/rest/v1/rpc/criar_vaga')],
+  ['claim', (m, u) => m === 'POST' && u.includes('/rest/v1/rpc/reivindicar_ficha')],
+  ['delete', (m, u) => m === 'DELETE' && u.includes('/rest/v1/personagens?')],
+  ['role', (m, u) => m === 'PATCH' && u.includes('/rest/v1/mesa_membros?')],
+  ['remove', (m, u) => m === 'DELETE' && u.includes('/rest/v1/mesa_membros?')],
   ['counts', (m, u) => m === 'GET' && u.includes('/rest/v1/personagens?select=dono_id')],
   ['chars', (m, u) => m === 'GET' && u.includes('/rest/v1/personagens?')],
   ['cache', (m, u) => m === 'PATCH' && u.includes('/rest/v1/personagens?')],
@@ -117,9 +179,12 @@ const ROUTES = [
 const IDS = [
   'pers-grade', 'aviso-fichas', 'passivos', 'visao', 'membros', 'nova-vaga', 'assumir-cod', 'novo-pers',
   'sec-passivos', 'sec-visao', 'sec-xp', 'sec-gravar', 'xp-inicial', 'gravar-lances',
+  'vaga-dlg', 'vg-rotulo', 'vg-nome', 'vg-conceito', 'vg-cancelar', 'vg-criar',
+  'atrib-dlg', 'at-titulo', 'at-dica', 'at-lista', 'at-cancelar', 'at-ok',
+  'cod-dlg', 'cd-codigo', 'cd-erro', 'cd-cancelar', 'cd-ok',
 ];
 // o que nasce escondido no HTML da página
-const BORN_HIDDEN = ['nova-vaga', 'sec-passivos', 'sec-visao', 'sec-xp', 'sec-gravar'];
+const BORN_HIDDEN = ['nova-vaga', 'sec-passivos', 'sec-visao', 'sec-xp', 'sec-gravar', 'cd-erro'];
 
 async function runScenario({ PostgrestClient, StorageClient, code, helpersFile }, sc, n) {
   const H = await import(`${pathToFileURL(helpersFile).href}?caso=${n}`);
@@ -152,8 +217,15 @@ async function runScenario({ PostgrestClient, StorageClient, code, helpersFile }
   const document = { getElementById: el, querySelectorAll: () => [], querySelector: () => null };
   const location = { href: '', origin: 'https://exemplo.invalid' };
   const ctx = { sb, id: sc.ctx.id ?? M1, ehMestre: sc.ctx.mestre, user: { id: UID }, mesa: sc.ctx.mesa };
+  el('at-ok').disabled = true;
   const dialogs = [];
-  const say = (kind) => async (...a) => { dialogs.push({ kind, args: a }); return null; };
+  const answers = [...(sc.answers ?? [])];
+  const say = (kind) => async (...a) => {
+    dialogs.push({ kind, args: a });
+    if (kind === 'confirmar') return answers.length ? answers.shift() : false;
+    if (kind === 'perguntar') return answers.length ? answers.shift() : null;
+    return undefined;
+  };
   const factory = new AsyncFunction(...INJECTED, code + '\nreturn main;');
   const main = await factory(
     async () => ctx, async () => true, H.u, H.esc, H.avatarHTML, H.urlsImagens, H.nomesDe, H.semMigracao14,
@@ -161,9 +233,32 @@ async function runScenario({ PostgrestClient, StorageClient, code, helpersFile }
     say('perguntar'), document, location, () => 0,
   );
   let threw = null;
-  try { await main(); } catch (e) { threw = String(e?.message ?? e); }
-  // o `atualizarCache` corre sem `await` no fim do `pintarPersonagens`: deixa ele terminar
-  for (let i = 0; i < 20; i++) await new Promise((ok) => setImmediate(ok));
+  // o `atualizarCache` corre sem `await` no fim do `pintarPersonagens` (e os cliques, sem ninguém esperar): deixa
+  // tudo terminar
+  const settle = async () => { for (let i = 0; i < 40; i++) await new Promise((ok) => setImmediate(ok)); };
+  try {
+    await main();
+    await settle();
+    for (const step of sc.steps ?? []) {
+      if (step.click) {
+        const live = el(step.in ?? 'pers-grade').made.filter((b) => b.sel === step.click && b.handlers.click);
+        const b = live[step.nth ?? 0];
+        if (!b) throw new Error(`não achei o botão ${step.click} (${step.nth ?? 0}) em ${step.in ?? 'pers-grade'}`);
+        b.click();
+      } else if (step.press) {
+        el(step.press).click();
+      } else if (step.fill) {
+        for (const [id, v] of Object.entries(step.fill)) el(id).value = v;
+      } else if (step.pick !== undefined) {
+        const items = el('at-lista').made.filter((b) => b.handlers.click);
+        if (!items[step.pick]) throw new Error(`não achei o item ${step.pick} do atribuir`);
+        items[step.pick].click();
+      } else if (step.enter) {
+        el(step.enter).onkeydown?.({ key: 'Enter', preventDefault() {} });
+      } else throw new Error(`passo que o gerador não conhece: ${JSON.stringify(step)}`);
+      await settle();
+    }
+  } catch (e) { threw = String(e?.message ?? e); }
   const dom = {
     grade: el('pers-grade').innerHTML,
     aviso: el('aviso-fichas').innerHTML,
@@ -174,7 +269,13 @@ async function runScenario({ PostgrestClient, StorageClient, code, helpersFile }
     xp: el('xp-inicial').value,
     gravar: el('gravar-lances').checked,
   };
-  return { requests, dom, dialogs, threw };
+  const modal = {
+    vaga: el('vaga-dlg').open, atrib: el('atrib-dlg').open, cod: el('cod-dlg').open,
+    atTitulo: el('at-titulo').textContent, atDica: el('at-dica').textContent, atLista: el('at-lista').innerHTML,
+    atOk: el('at-ok').disabled, cdErro: el('cd-erro').hidden ? null : el('cd-erro').textContent,
+    href: location.href,
+  };
+  return { requests, dom, dialogs, modal, threw };
 }
 
 const ok = (json, status = 200) => ({ status, json });
@@ -299,6 +400,73 @@ function scenarios(sheets) {
     ctx: { mestre: false, mesa: mesa({ mestre_id: OTHER }) },
     responses: { chars: ok([char(2, { dono_id: null, vaga: 'Vaga', codigo_vaga: null })]), group: ok([]), members: ok([]), names: profiles([]) },
   });
+
+  // ---- os cliques (corte b) ----
+  // A mesa do mestre: Bruno enviado (dono U1), Ágata aprovada (U2), a vaga com código, e os membros.
+  const actChars = [
+    char(1, { nome: 'Bruno', status: 'enviado', ficha: kael }),
+    char(2, { nome: 'Ágata', status: 'aprovado', ficha: b, dono_id: U(2) }),
+    char(4, { nome: 'Vaga do arqueiro', dono_id: null, vaga: 'Arqueiro', codigo_vaga: 'A1B2C3', ficha: d }),
+  ];
+  const actBase = () => ({
+    chars: ok(actChars), counts: ok(actChars.map((p) => ({ dono_id: p.dono_id, vaga: p.vaga }))),
+    members: ok([member(UID, 'mestre'), member(U(1), 'jogador'), member(U(2), 'mestre')]),
+    names: profiles([[U(1), 'Bia <B>'], [U(2), 'Caio'], [UID, 'Eu']]), cache: { status: 204, text: '' },
+  });
+  const done = { status: 204, text: '' };
+  const act = (name, steps, { answers = [], responses = {} } = {}) => add(`acao/${name}`, {
+    ctx: { mestre: true, mesa: mesa() }, steps, answers, responses: { ...actBase(), ...responses },
+  });
+  act('aprovar', [{ click: '[data-ap]' }], { responses: { approve: done } });
+  act('aprovar-com-erro', [{ click: '[data-ap]' }], { responses: { approve: pgErr(403, '42501', 'permission <denied>') } });
+  act('devolver-sem-nota', [{ click: '[data-dev]' }], { answers: [''], responses: { return: done } });
+  act('devolver-com-nota', [{ click: '[data-dev]' }], { answers: ['  Falta a Arte <b> '], responses: { return: done } });
+  act('devolver-cancelado', [{ click: '[data-dev]' }], { answers: [null] });
+  act('reabrir', [{ click: '[data-reab]' }], { answers: [true], responses: { reopen: done } });
+  act('reabrir-cancelado', [{ click: '[data-reab]' }], { answers: [false] });
+  act('excluir', [{ click: '[data-rm]' }], { answers: [true], responses: { delete: ok([{ id: P(1) }]) } });
+  act('excluir-recusado', [{ click: '[data-rm]' }], { answers: [true], responses: { delete: ok([]) } });
+  act('excluir-com-erro', [{ click: '[data-rm]', nth: 1 }], { answers: [true], responses: { delete: pgErr(500, 'XX000', 'deu ruim') } });
+  act('novo-codigo', [{ click: '[data-novocod]' }], { answers: [true], responses: { newcode: done } });
+  act('virar-vaga', [{ click: '[data-liberar]' }], { answers: [true], responses: { release: done } });
+  act('atribuir', [{ click: '[data-atrib]' }, { pick: 1 }, { press: 'at-ok' }], { responses: { assign: done } });
+  act('atribuir-sem-escolher', [{ click: '[data-atrib]' }, { press: 'at-ok' }, { press: 'at-cancelar' }]);
+  act('atribuir-com-erro', [{ click: '[data-atrib]' }, { pick: 0 }, { press: 'at-ok' }], { responses: { assign: pgErr(400, 'P0001', 'ficha nao e vaga') } });
+  act('promover', [{ click: '[data-act="papel"]', in: 'membros' }], { responses: { role: done } });
+  act('rebaixar', [{ click: '[data-act="papel"]', in: 'membros', nth: 1 }], { responses: { role: done } });
+  act('remover-membro', [{ click: '[data-act="remover"]', in: 'membros' }], { answers: [true], responses: { remove: done } });
+  act('remover-membro-com-erro', [{ click: '[data-act="remover"]', in: 'membros' }], { answers: [true], responses: { remove: pgErr(403, '42501', 'nao pode') } });
+  const fillSlot = { fill: { 'vg-rotulo': '  ', 'vg-nome': ' Lira ', 'vg-conceito': 'Bardo\t' } };
+  act('criar-vaga-com-codigo', [{ press: 'nova-vaga' }, fillSlot, { press: 'vg-criar' }], { responses: { createslot: ok({ id: P(7), codigo_vaga: 'Q1W2E3' }) } });
+  act('criar-vaga-sem-codigo', [{ press: 'nova-vaga' }, { fill: { 'vg-rotulo': 'Vaga do bardo' } }, { press: 'vg-criar' }], { responses: { createslot: ok({ id: P(7), codigo_vaga: '' }) } });
+  act('criar-vaga-sem-migracao', [{ press: 'nova-vaga' }, { press: 'vg-criar' }], { responses: { createslot: pgErr(404, 'PGRST202', 'Could not find the function public.criar_vaga') } });
+  act('criar-vaga-com-erro', [{ press: 'nova-vaga' }, { press: 'vg-criar' }], { responses: { createslot: pgErr(400, '23505', 'duplicada') } });
+  act('criar-vaga-cancelada', [{ press: 'nova-vaga' }, { press: 'vg-cancelar' }]);
+
+  // o jogador assume: pelo cartão da vaga e pelo código
+  const pact = (name, steps, { answers = [], responses = {} } = {}) => add(`acao/${name}`, {
+    ctx: { mestre: false, mesa: mesa({ mestre_id: OTHER }) }, steps, answers,
+    responses: {
+      chars: ok([slot]), group: ok([]), members: ok([member(OTHER, 'mestre'), member(UID, 'jogador')]),
+      names: profiles([[OTHER, 'Mestra'], [UID, 'Eu']]), cache: { status: 204, text: '' }, ...responses,
+    },
+  });
+  pact('assumir-no-cartao', [{ click: '[data-assumir]' }], { answers: [true], responses: { claim: ok(P(9)) } });
+  pact('assumir-no-cartao-com-erro', [{ click: '[data-assumir]' }], { answers: [true], responses: { claim: pgErr(400, 'P0001', 'codigo invalido ou ja assumida') } });
+  pact('assumir-no-cartao-cancelado', [{ click: '[data-assumir]' }], { answers: [false] });
+  pact('assumir-por-codigo', [
+    { press: 'assumir-cod' }, { press: 'cd-ok' }, { fill: { 'cd-codigo': ' zz9 ' } }, { press: 'cd-ok' },
+    { fill: { 'cd-codigo': 'q1w2e3' } }, { enter: 'cd-codigo' },
+  ], { responses: { claim: [pgErr(400, 'P0001', 'codigo invalido ou ja assumida'), ok(P(9))] } });
+  pact('assumir-por-codigo-erros', [
+    { press: 'assumir-cod' }, { fill: { 'cd-codigo': 'a' } }, { press: 'cd-ok' }, { press: 'cd-ok' }, { press: 'cd-ok' },
+    { press: 'cd-ok' }, { press: 'cd-cancelar' },
+  ], { responses: { claim: [
+    pgErr(404, 'PGRST202', 'Could not find the function public.reivindicar_ficha'),
+    pgErr(400, 'P0001', 'Entre na mesa antes de assumir'),
+    pgErr(400, 'P0001', 'ERRO: algo: deu errado'),
+    pgErr(400, 'P0001', 'codıgo invalido'),
+  ] } });
   return sc;
 }
 
@@ -310,7 +478,7 @@ export async function buildGroupPageCases({ srcDir, postgrest, storage, transfor
   for (const s of scenarios(sheets)) {
     const out = await runScenario({ PostgrestClient: postgrest.PostgrestClient, StorageClient: storage.StorageClient, code, helpersFile }, s, n++);
     if (out.threw) throw new Error(`group-page ${s.name}: a página lançou: ${out.threw}`);
-    cases.push({ name: s.name, scenario: { ctx: s.ctx, responses: s.responses }, out });
+    cases.push({ name: s.name, scenario: { ctx: s.ctx, responses: s.responses, steps: s.steps ?? [], answers: s.answers ?? [] }, out });
   }
   return { uid: UID, anon: WRITE_ANON, token: WRITE_TOKEN, url: URL_BASE, cases };
 }

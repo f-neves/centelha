@@ -2,7 +2,9 @@
 //! `grupo.astro` rodando de verdade, com o motor. Para cada cenário o Rust recebe as mesmas respostas, lê pelo
 //! cliente do `centelha-supabase` (`read_group`, `read_members`), calcula o resumo de cada ficha com o motor e
 //! escreve o HTML; cada caixa tem de sair igual à do site, com o espaço em branco entre as tags normalizado (o
-//! modelo do site deixa quebras de linha e recuo que o navegador não desenha). Sem rede.
+//! modelo do site deixa quebras de linha e recuo que o navegador não desenha). Os cenários com cliques (corte b)
+//! passam pelo fluxo da tela ([`act`]) com o mesmo cliente: os diálogos, os pedidos de mudança, o endereço e as
+//! caixas no fim têm de ser os do site. Sem rede.
 
 #![allow(
     clippy::unwrap_used,
@@ -20,10 +22,14 @@ use std::task::{Context, Poll, Waker};
 
 use centelha_engine::sheet::{Catalog, SheetTables};
 use centelha_supabase::{
-    Client, Config, Error, GroupContext, ImageCache, NameCache, Request, Response, Session,
-    Transport,
+    ChangeError, Client, Config, Error, GroupApi, GroupChange, GroupContext, GroupRead, ImageCache,
+    MembersRead, NameCache, OpenedTable, Remote, Request, Response, Session, Transport,
 };
-use centelha_telas::mesa::group::{group_view, members_html, summaries};
+use centelha_telas::mesa::group::{
+    GroupClick, GroupConfirm, GroupPage, GroupState, GroupView, SlotForm, act, click_of,
+    group_view, load_group, members_html, summaries,
+};
+use centelha_telas::mesa::{Confirm, Page};
 use serde_json::{Value, json};
 
 fn block_on<F: Future>(f: F) -> F::Output {
@@ -58,6 +64,17 @@ fn tables() -> SheetTables {
 /// A rota de um pedido, como o gerador a separa.
 fn route(method: &str, url: &str) -> Option<&'static str> {
     Some(match method {
+        "POST" if url.contains("/rest/v1/rpc/aprovar_ficha") => "approve",
+        "POST" if url.contains("/rest/v1/rpc/devolver_ficha") => "return",
+        "POST" if url.contains("/rest/v1/rpc/reabrir_ficha") => "reopen",
+        "POST" if url.contains("/rest/v1/rpc/regerar_codigo_vaga") => "newcode",
+        "POST" if url.contains("/rest/v1/rpc/liberar_ficha") => "release",
+        "POST" if url.contains("/rest/v1/rpc/atribuir_ficha") => "assign",
+        "POST" if url.contains("/rest/v1/rpc/criar_vaga") => "createslot",
+        "POST" if url.contains("/rest/v1/rpc/reivindicar_ficha") => "claim",
+        "DELETE" if url.contains("/rest/v1/personagens?") => "delete",
+        "PATCH" if url.contains("/rest/v1/mesa_membros?") => "role",
+        "DELETE" if url.contains("/rest/v1/mesa_membros?") => "remove",
         "GET" if url.contains("/rest/v1/personagens?select=dono_id") => "counts",
         "GET" if url.contains("/rest/v1/personagens?") => "chars",
         "PATCH" if url.contains("/rest/v1/personagens?") => "cache",
@@ -71,7 +88,24 @@ fn route(method: &str, url: &str) -> Option<&'static str> {
 
 struct Routed {
     queues: RefCell<HashMap<String, VecDeque<Value>>>,
+    /// Os pedidos de mudança (rota, endereço, corpo), na ordem.
+    sent: RefCell<Vec<(String, String, Value)>>,
 }
+
+/// As rotas que mudam alguma coisa (as de leitura repetem a cada repintura e se agrupam diferente do site).
+const CHANGE_ROUTES: [&str; 11] = [
+    "approve",
+    "return",
+    "reopen",
+    "newcode",
+    "release",
+    "assign",
+    "createslot",
+    "claim",
+    "delete",
+    "role",
+    "remove",
+];
 
 impl Transport for Routed {
     async fn send(&self, request: Request) -> Result<Response, Error> {
@@ -82,6 +116,14 @@ impl Transport for Routed {
                 request.url
             )
         });
+        if CHANGE_ROUTES.contains(&key) {
+            let body = request.body.as_deref().map_or(Value::Null, |b| {
+                serde_json::from_str(b).unwrap_or(Value::String(b.to_owned()))
+            });
+            self.sent
+                .borrow_mut()
+                .push((key.to_owned(), request.url.clone(), body));
+        }
         let r = {
             let mut queues = self.queues.borrow_mut();
             match queues.get_mut(key) {
@@ -157,6 +199,10 @@ fn the_group_writes_what_the_site_does() {
     for c in cases {
         let name = c["name"].as_str().unwrap();
         let scenario = &c["scenario"];
+        // os cenários com cliques são do teste dos cliques, abaixo
+        if scenario["steps"].as_array().is_some_and(|s| !s.is_empty()) {
+            continue;
+        }
         let mut queues: HashMap<String, VecDeque<Value>> = HashMap::new();
         for (k, v) in scenario["responses"].as_object().into_iter().flatten() {
             let list: VecDeque<Value> = match v {
@@ -169,6 +215,7 @@ fn the_group_writes_what_the_site_does() {
             Config::new(r["url"].as_str().unwrap(), r["anon"].as_str().unwrap()),
             Routed {
                 queues: RefCell::new(queues),
+                sent: RefCell::default(),
             },
         );
         let mesa = &scenario["ctx"]["mesa"];
@@ -239,5 +286,421 @@ fn the_group_writes_what_the_site_does() {
             diffs.push(format!("{name}: os botões de vaga escondidos"));
         }
     }
+    assert!(diffs.is_empty(), "{}", diffs.join("\n"));
+}
+
+// ------------------------------------------------------------ os cliques (corte b)
+
+/// O `GroupApi` sobre o cliente de verdade, com o transporte do cenário (o que o pacote da conta faz com a sessão).
+struct ClientApi {
+    client: Client<Routed>,
+    session: Session,
+    names: RefCell<NameCache>,
+    images: RefCell<ImageCache>,
+}
+
+impl GroupApi for ClientApi {
+    async fn read(&self, ctx: &GroupContext) -> Remote<GroupRead> {
+        // os caches saem da célula durante a leitura (nada de empréstimo atravessando o `await`)
+        let mut n = self.names.take();
+        let mut i = self.images.replace(ImageCache::new());
+        let read = self
+            .client
+            .read_group(
+                &self.session,
+                ctx,
+                &mut n,
+                &mut i,
+                centelha_engine::collate::compare,
+            )
+            .await;
+        self.names.replace(n);
+        self.images.replace(i);
+        Remote::Ready(read)
+    }
+    async fn members(&self, ctx: &GroupContext) -> Remote<MembersRead> {
+        let mut n = self.names.take();
+        let m = self.client.read_members(&self.session, ctx, &mut n).await;
+        self.names.replace(n);
+        Remote::Ready(m)
+    }
+    async fn change(&self, ctx: &GroupContext, c: GroupChange) -> Remote<Result<(), ChangeError>> {
+        Remote::Ready(self.client.change_group(&self.session, ctx, &c).await)
+    }
+    async fn create_slot(
+        &self,
+        ctx: &GroupContext,
+        name: &str,
+        concept: &str,
+        label: &str,
+    ) -> Remote<Result<Option<String>, String>> {
+        Remote::Ready(
+            self.client
+                .create_group_slot(&self.session, ctx, name, concept, label)
+                .await,
+        )
+    }
+    async fn claim(&self, _ctx: &GroupContext, code: &str) -> Remote<Result<String, String>> {
+        Remote::Ready(self.client.claim_group_slot(&self.session, code).await)
+    }
+}
+
+/// Os atributos das tags de um HTML (sem as entidades), na ordem.
+fn tags(html: &str) -> Vec<HashMap<String, String>> {
+    let unescape = |t: &str| {
+        t.replace("&quot;", "\"")
+            .replace("&#39;", "'")
+            .replace("&lt;", "<")
+            .replace("&gt;", ">")
+            .replace("&amp;", "&")
+    };
+    let mut out = Vec::new();
+    let mut rest = html;
+    while let Some(at) = rest.find('<') {
+        rest = &rest[at + 1..];
+        let end = rest.find('>').unwrap_or(rest.len());
+        let tag = &rest[..end];
+        let mut attrs = HashMap::new();
+        let mut t = tag;
+        while let Some(eq) = t.find("=\"") {
+            let name = t[..eq]
+                .rsplit(|c: char| c.is_whitespace())
+                .next()
+                .unwrap_or("")
+                .to_owned();
+            let after = &t[eq + 2..];
+            let close = after.find('"').unwrap_or(after.len());
+            attrs.insert(name, unescape(&after[..close]));
+            t = &after[(close + 1).min(after.len())..];
+        }
+        out.push(attrs);
+        rest = &rest[end..];
+    }
+    out
+}
+
+/// O seletor do `grupo.astro` (`[data-x]`, `[data-x="v"]`) casa com a tag?
+fn matches(sel: &str, t: &HashMap<String, String>) -> bool {
+    let inner = sel.trim_start_matches('[').trim_end_matches(']');
+    match inner.split_once("=\"") {
+        Some((k, v)) => t.get(k).map(String::as_str) == Some(v.trim_end_matches('"')),
+        None => t.contains_key(inner),
+    }
+}
+
+/// A página dos cliques: guarda as caixas, anota os diálogos no formato do gerador e responde pelos passos e pelas
+/// respostas do cenário (os diálogos fixos consomem os passos que vêm depois do clique que os abriu).
+#[derive(Default)]
+struct ClickPage {
+    grid: RefCell<String>,
+    members: RefCell<String>,
+    dialogs: RefCell<Vec<Value>>,
+    answers: RefCell<VecDeque<Value>>,
+    steps: RefCell<VecDeque<Value>>,
+    href: RefCell<String>,
+    code_error: RefCell<Option<String>>,
+    code_value: RefCell<String>,
+}
+
+impl ClickPage {
+    fn say(&self, kind: &str, text: &str, title: Option<&str>, ok: Option<&str>, danger: bool) {
+        self.dialogs
+            .borrow_mut()
+            .push(json!([kind, text, title, ok, danger]));
+    }
+    fn step(&self) -> Option<Value> {
+        self.steps.borrow_mut().pop_front()
+    }
+}
+
+impl Page for ClickPage {
+    fn failed(&self, _text: &str) {}
+    fn show(&self, _table: &OpenedTable, _crumbs_html: &str) {}
+    fn set_code(&self, _code: &str) {}
+    fn set_header(&self, _name: &str, _description: &str) {}
+    async fn confirm(&self, _q: Confirm) -> bool {
+        false
+    }
+    async fn edit_form(&self, _name: &str, _description: &str) -> Option<(String, String)> {
+        None
+    }
+    async fn alert(&self, text: &str) {
+        self.say("erro", text, None, None, false);
+    }
+    async fn copy(&self, _text: &str) {}
+    fn go(&self, url: &str) {
+        *self.href.borrow_mut() = url.to_owned();
+    }
+    fn replace(&self, url: &str) {
+        *self.href.borrow_mut() = url.to_owned();
+    }
+    fn here(&self) -> String {
+        String::new()
+    }
+}
+
+impl GroupPage for ClickPage {
+    fn show_group(&self, view: &GroupView) {
+        *self.grid.borrow_mut() = view.grid.clone();
+    }
+    fn show_members(&self, html: &str) {
+        *self.members.borrow_mut() = html.to_owned();
+    }
+    fn show_new_slot(&self) {}
+    fn hide_slot_buttons(&self) {}
+    async fn confirm_group(&self, q: &GroupConfirm) -> bool {
+        self.say("confirmar", &q.text, Some(q.title), Some(q.ok), q.danger);
+        self.answers.borrow_mut().pop_front() == Some(json!(true))
+    }
+    async fn ask(&self, title: &str, label: &str, ok: &str) -> Option<String> {
+        self.say("perguntar", label, Some(title), Some(ok), false);
+        self.answers
+            .borrow_mut()
+            .pop_front()
+            .and_then(|v| v.as_str().map(str::to_owned))
+    }
+    async fn notice(&self, title: &str, text: &str) {
+        self.say("aviso", text, Some(title), None, false);
+    }
+    async fn slot_form(&self) -> Option<SlotForm> {
+        let mut form = SlotForm::default();
+        while let Some(st) = self.step() {
+            if let Some(fill) = st["fill"].as_object() {
+                for (id, v) in fill {
+                    let v = v.as_str().unwrap().to_owned();
+                    match id.as_str() {
+                        "vg-rotulo" => form.label = v,
+                        "vg-nome" => form.name = v,
+                        "vg-conceito" => form.concept = v,
+                        other => panic!("campo da vaga desconhecido: {other}"),
+                    }
+                }
+            } else if st["press"] == json!("vg-criar") {
+                return Some(form);
+            } else if st["press"] == json!("vg-cancelar") {
+                return None;
+            } else {
+                panic!("passo dentro do diálogo da vaga: {st}");
+            }
+        }
+        None
+    }
+    async fn choose_member(&self, _title: &str, _hint: &str, list_html: &str) -> Option<String> {
+        let ids: Vec<String> = tags(list_html)
+            .into_iter()
+            .filter_map(|t| t.get("data-u").cloned())
+            .collect();
+        let mut chosen: Option<String> = None;
+        while let Some(st) = self.step() {
+            if let Some(n) = st["pick"].as_u64() {
+                chosen = Some(ids[usize::try_from(n).unwrap()].clone());
+            } else if st["press"] == json!("at-ok") {
+                // o botão fica desligado até a escolha
+                if chosen.is_some() {
+                    return chosen;
+                }
+            } else if st["press"] == json!("at-cancelar") {
+                return None;
+            } else {
+                panic!("passo dentro do atribuir: {st}");
+            }
+        }
+        None
+    }
+    fn open_code(&self) {
+        *self.code_error.borrow_mut() = None;
+        self.code_value.borrow_mut().clear();
+    }
+    async fn next_code(&self, error: Option<&str>) -> Option<String> {
+        if let Some(e) = error {
+            *self.code_error.borrow_mut() = Some(e.to_owned());
+        }
+        while let Some(st) = self.step() {
+            if let Some(fill) = st["fill"].as_object() {
+                *self.code_value.borrow_mut() = fill["cd-codigo"].as_str().unwrap().to_owned();
+            } else if st["press"] == json!("cd-ok") || st["enter"] == json!("cd-codigo") {
+                return Some(self.code_value.borrow().clone());
+            } else if st["press"] == json!("cd-cancelar") {
+                return None;
+            } else {
+                panic!("passo dentro do diálogo do código: {st}");
+            }
+        }
+        None
+    }
+    fn close_code(&self) {}
+}
+
+/// Os diálogos do site no formato da página dos cliques: `[tipo, texto, título, ok, perigo]`.
+fn site_dialogs(out: &Value) -> Vec<Value> {
+    out["dialogs"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|d| {
+            let args = d["args"].as_array().unwrap();
+            let kind = d["kind"].as_str().unwrap();
+            let opts = match kind {
+                "perguntar" => args.get(2),
+                _ => args.get(1),
+            };
+            let get = |k: &str| opts.and_then(|o| o.get(k)).cloned().unwrap_or(Value::Null);
+            json!([
+                kind,
+                args[0],
+                get("titulo"),
+                get("ok"),
+                get("perigo") == json!(true)
+            ])
+        })
+        .collect()
+}
+
+#[test]
+fn the_clicks_do_what_the_site_does() {
+    let r = reference();
+    let t = tables();
+    let user = r["uid"].as_str().unwrap();
+    let mut diffs: Vec<String> = Vec::new();
+    let mut ran = 0;
+    for c in r["cases"].as_array().unwrap() {
+        let name = c["name"].as_str().unwrap();
+        let scenario = &c["scenario"];
+        let Some(steps) = scenario["steps"].as_array().filter(|s| !s.is_empty()) else {
+            continue;
+        };
+        ran += 1;
+        let mut queues: HashMap<String, VecDeque<Value>> = HashMap::new();
+        for (k, v) in scenario["responses"].as_object().into_iter().flatten() {
+            let list: VecDeque<Value> = match v {
+                Value::Array(a) => a.iter().cloned().collect(),
+                other => VecDeque::from([other.clone()]),
+            };
+            queues.insert(k.clone(), list);
+        }
+        let api = ClientApi {
+            client: Client::new(
+                Config::new(r["url"].as_str().unwrap(), r["anon"].as_str().unwrap()),
+                Routed {
+                    queues: RefCell::new(queues),
+                    sent: RefCell::default(),
+                },
+            ),
+            session: Session::new(r["token"].as_str().unwrap()),
+            names: RefCell::default(),
+            images: RefCell::new(ImageCache::new()),
+        };
+        let mesa = &scenario["ctx"]["mesa"];
+        let ctx = GroupContext {
+            table_id: mesa["id"].as_str().unwrap().to_owned(),
+            is_master: scenario["ctx"]["mestre"] == json!(true),
+            user_id: user.to_owned(),
+            owner_id: mesa.get("mestre_id").cloned().unwrap_or(Value::Null),
+            record_strikes: mesa.get("gravar_lances") == Some(&json!(true)),
+            starting_xp: mesa.get("xp_inicial").cloned().unwrap_or(Value::Null),
+            base: "/centelha/".to_owned(),
+        };
+        let page = ClickPage {
+            answers: RefCell::new(
+                scenario["answers"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .cloned()
+                    .collect(),
+            ),
+            steps: RefCell::new(steps.iter().cloned().collect()),
+            ..ClickPage::default()
+        };
+        let state = GroupState::new(ctx, Some(t.clone()));
+        block_on(load_group(&page, &api, &state));
+        while let Some(st) = page.step() {
+            let click = if let Some(sel) = st["click"].as_str() {
+                let html = if st["in"] == json!("membros") {
+                    page.members.borrow().clone()
+                } else {
+                    page.grid.borrow().clone()
+                };
+                let nth = usize::try_from(st["nth"].as_u64().unwrap_or(0)).unwrap();
+                let found: Vec<HashMap<String, String>> = tags(&html)
+                    .into_iter()
+                    .filter(|t| matches(sel, t))
+                    .collect();
+                let Some(b) = found.get(nth) else {
+                    diffs.push(format!("{name}: não achei o botão {sel} ({nth})"));
+                    break;
+                };
+                click_of(|n| b.get(n).cloned())
+            } else if st["press"] == json!("nova-vaga") {
+                Some(GroupClick::NewSlot)
+            } else if st["press"] == json!("assumir-cod") {
+                Some(GroupClick::ClaimByCode)
+            } else {
+                panic!("{name}: passo fora de um diálogo: {st}");
+            };
+            let Some(click) = click else {
+                diffs.push(format!("{name}: o botão não virou clique"));
+                break;
+            };
+            block_on(act(&page, &api, &state, click));
+        }
+        let out = &c["out"];
+        let mine: Vec<Value> = page.dialogs.borrow().clone();
+        let site = site_dialogs(out);
+        if mine != site {
+            diffs.push(format!(
+                "{name} diálogos:\n  rust: {mine:?}\n  site: {site:?}"
+            ));
+        }
+        // os pedidos de mudança: a rota, o endereço e o corpo, na ordem
+        let mut want: Vec<(String, String, Value)> = Vec::new();
+        for (route, list) in out["requests"].as_object().unwrap() {
+            if !CHANGE_ROUTES.contains(&route.as_str()) {
+                continue;
+            }
+            for q in list.as_array().unwrap() {
+                let body = q["body"].as_str().map_or(Value::Null, |b| {
+                    serde_json::from_str(b).unwrap_or(Value::String(b.to_owned()))
+                });
+                want.push((route.clone(), q["url"].as_str().unwrap().to_owned(), body));
+            }
+        }
+        let mut got = api.client.transport().sent.borrow().clone();
+        // o site anota por rota; a ordem entre rotas não conta (um cenário só mexe numa)
+        got.sort_by(|a, b| a.0.cmp(&b.0));
+        want.sort_by(|a, b| a.0.cmp(&b.0));
+        if got != want {
+            diffs.push(format!(
+                "{name} pedidos:\n  rust: {got:?}\n  site: {want:?}"
+            ));
+        }
+        if *page.href.borrow() != out["modal"]["href"].as_str().unwrap() {
+            diffs.push(format!(
+                "{name} endereço: {} | {}",
+                page.href.borrow(),
+                out["modal"]["href"]
+            ));
+        }
+        let error = page.code_error.borrow().clone();
+        if error.as_deref() != out["modal"]["cdErro"].as_str() {
+            diffs.push(format!(
+                "{name} erro do código: {error:?} | {}",
+                out["modal"]["cdErro"]
+            ));
+        }
+        for (what, mine, site) in [
+            ("grade", page.grid.borrow().clone(), &out["dom"]["grade"]),
+            (
+                "membros",
+                page.members.borrow().clone(),
+                &out["dom"]["membros"],
+            ),
+        ] {
+            if normalize(&mine) != normalize(site.as_str().unwrap_or("")) {
+                diffs.push(format!("{name} {what} depois dos cliques"));
+            }
+        }
+    }
+    assert!(ran >= 25, "só {ran} cenários de clique");
     assert!(diffs.is_empty(), "{}", diffs.join("\n"));
 }

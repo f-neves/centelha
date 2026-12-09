@@ -780,17 +780,11 @@ pub struct SlotForm {
     pub concept: String,
 }
 
-/// O `/padrão/i` do JavaScript sobre um texto ASCII: `ı` casa com `i` e `ſ` com `s`, como no site.
+/// O `/padrão/i` do JavaScript para um padrão só de ASCII: a caixa só muda nas letras ASCII (o `ı` e o `ſ` viram
+/// `I` e `S` no `toUpperCase`, mas a regra do `/i` sem `u` não deixa um caractere de fora do ASCII casar com um de
+/// dentro).
 fn has_ci(text: &str, needle: &str) -> bool {
-    let fold: String = text
-        .chars()
-        .map(|c| match c {
-            '\u{131}' => 'i',
-            '\u{17f}' => 's',
-            c => c.to_ascii_lowercase(),
-        })
-        .collect();
-    fold.contains(needle)
+    text.to_ascii_lowercase().contains(needle)
 }
 
 /// A frase do diálogo do código para o erro do banco (`abrirCodigo`): as mensagens do Postgres viram frase de gente;
