@@ -167,7 +167,7 @@ fn table(master: bool, tab: &str) -> OpenedTable {
         "nome": "Mesa do Norte", "descricao": "Montanhas", "mestre_id": "x", "codigo_convite": "ABC123",
     }))
     .expect("linha");
-    opened_table(ID, &row, master, tab)
+    opened_table(ID, "u1", &row, master, tab)
 }
 
 fn header(master: bool) -> RefCell<Header> {
@@ -341,7 +341,7 @@ fn the_trail_escapes_and_the_last_step_has_no_link() {
     assert!(html.contains("<a href=\"/centelha/mesa?id=m1\">Mesa do Norte</a>"));
     let row: OpenTableRow =
         serde_json::from_value(json!({"nome": "<b>&\"x\"</b>", "mestre_id": "x"})).expect("linha");
-    let t = opened_table("a&b", &row, false, "criaturas");
+    let t = opened_table("a&b", "u1", &row, false, "criaturas");
     let html = crumbs_html(&t.crumbs, BASE);
     assert!(html.contains(
         "<a href=\"/centelha/mesa/grupo?id=a&amp;b\">&lt;b&gt;&amp;&quot;x&quot;&lt;/b&gt;</a>"

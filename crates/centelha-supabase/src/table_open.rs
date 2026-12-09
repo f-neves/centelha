@@ -181,6 +181,12 @@ pub struct OpenTableRow {
     pub game_master_id: Value,
     #[serde(rename = "codigo_convite", default)]
     pub invite_code: Value,
+    /// O XP inicial das fichas (migração 8; o Grupo o mostra ao mestre).
+    #[serde(rename = "xp_inicial", default)]
+    pub starting_xp: Value,
+    /// Gravar os vereditos (migração 30; sem a coluna fica desligado).
+    #[serde(rename = "gravar_lances", default)]
+    pub record_strikes: Value,
 }
 
 /// A linha de `mesa_membros` do papel (`select('papel')`).
@@ -314,6 +320,14 @@ pub struct OpenedTable {
     pub crumbs: Vec<Crumb>,
     /// O título da janela.
     pub title: String,
+    /// Quem abriu (`user.id`).
+    pub user_id: String,
+    /// O dono da mesa (`mesa.mestre_id`, cru).
+    pub owner_id: Value,
+    /// `mesa.xp_inicial`, cru (o Grupo escreve `String(xp_inicial ?? 0)`).
+    pub starting_xp: Value,
+    /// `mesa.gravar_lances === true`.
+    pub record_strikes: bool,
 }
 
 impl OpenedTable {
@@ -368,7 +382,13 @@ pub enum TableOpened {
 }
 
 /// Monta o cabeçalho da mesa lida, para a aba `tab` (o nome interno, `escudo`, `grupo`...).
-pub fn opened_table(id: &str, row: &OpenTableRow, is_master: bool, tab: &str) -> OpenedTable {
+pub fn opened_table(
+    id: &str,
+    user_id: &str,
+    row: &OpenTableRow,
+    is_master: bool,
+    tab: &str,
+) -> OpenedTable {
     let current = table_tab(tab);
     let tabs = TABLE_TABS
         .iter()
@@ -437,6 +457,10 @@ pub fn opened_table(id: &str, row: &OpenTableRow, is_master: bool, tab: &str) ->
         },
         crumbs,
         title,
+        user_id: user_id.to_owned(),
+        owner_id: row.game_master_id.clone(),
+        starting_xp: row.starting_xp.clone(),
+        record_strikes: row.record_strikes == Value::Bool(true),
     }
 }
 
@@ -533,7 +557,7 @@ impl<T: Transport> Client<T> {
                 id: Some(id.to_owned()),
             });
         }
-        TableOpened::Ready(Box::new(opened_table(id, &row, is_master, tab)))
+        TableOpened::Ready(Box::new(opened_table(id, user_id, &row, is_master, tab)))
     }
 
     /// "Gerar novo": o código novo (`textContent` da resposta), ou o texto do erro.
@@ -659,17 +683,19 @@ mod tests {
             description: Value::Null,
             game_master_id: json!(master),
             invite_code: json!("ABC123"),
+            starting_xp: Value::Null,
+            record_strikes: Value::Null,
         }
     }
 
     #[test]
     fn the_player_home_is_the_group() {
-        let t = opened_table("m1", &row("x"), false, "grupo");
+        let t = opened_table("m1", "u", &row("x"), false, "grupo");
         assert_eq!(t.crumbs.len(), 2);
         assert_eq!(t.crumbs[1].link, None);
         assert_eq!(t.title, "Grupo · Mesa do Norte · Centelha");
         assert!(!t.tabs[0].visible);
-        let t = opened_table("m1", &row("x"), true, "grupo");
+        let t = opened_table("m1", "u", &row("x"), true, "grupo");
         assert_eq!(t.crumbs.len(), 3);
         assert_eq!(
             t.crumbs[1].link.as_ref().map(|l| l.href("/c/")),
