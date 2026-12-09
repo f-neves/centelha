@@ -2202,16 +2202,13 @@ async function checkSheetArsenal(page, read) {
   await add('a:espada-longa');
   await add('e:redondo');
   await add('c');
-  // A ilha foca o nome da peça livre, fora da janela: a página assenta antes
-  // de a prova ler o foco e digitar, para a rolagem até o campo não cair no
-  // clique seguinte (tarefa 065).
-  await settleScroll(page);
-  const focus =await page.eval("document.activeElement?.classList.contains('eq-nome-in')");
+  // Sem espera de rolagem aqui (tarefa 065, os três braços): a ilha foca o
+  // nome da peça livre e a prova lê o foco, digita e clica direto. Com a CPU
+  // 4x, 600 de 600 sem clique com a página andando; uma espera esconderia um
+  // pulo que voltasse.
+  const focus = await page.eval("document.activeElement?.classList.contains('eq-nome-in')");
   await page.send('Input.insertText', { text: '<b>Faca</b> & cia' });
   await sleep(50);
-  // O navegador pode rolar até o cursor do nome depois da digitação: a
-  // página assenta de novo antes do clique na mão (tarefa 065).
-  await settleScroll(page);
   let c = await cards();
   if (c.length !== n0 + 3 || c[n0][0] !== 'Espada Longa' || c[n0 + 2][0] !== '<b>Faca</b> & cia' || !focus) problems.push(`ficha, adicionar ao arsenal: ${JSON.stringify(c)}, foco no nome ${focus}`);
   if (await page.eval("!!document.querySelector('#eq-arsenal .eq-peca-nome b')")) problems.push('ficha, o nome da peça entrou como HTML');
