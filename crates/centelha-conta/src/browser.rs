@@ -11,7 +11,11 @@
 use std::cell::Cell;
 use std::rc::Rc;
 
-use centelha_supabase::{Auth, Client, Config, FetchTransport, SessionStorage};
+use centelha_supabase::{
+    ActionResult, AttachmentUpload, Auth, Client, Config, FetchTransport, FichaApi, FileItem,
+    FileList, FileUpload, FilesApi, FlowOutcome, LinkAdd, Loaded, MesasApi, Opened, PortraitUpload,
+    Remote, SaveApi, SessionStorage, SheetAction, Target, TextField, XpSave,
+};
 use wasm_bindgen::JsCast;
 use wasm_bindgen::prelude::{Closure, wasm_bindgen};
 use wasm_bindgen_futures::spawn_local;
@@ -20,6 +24,8 @@ use web_sys::{Document, Element, Event, HtmlButtonElement, HtmlInputElement, Sto
 use crate::ids;
 use crate::login::{self, ReturnResult, SendResult, SignOut, Who};
 use crate::next;
+use crate::tables;
+use crate::tables::SessionApi;
 
 /// O `localStorage` do navegador como armazenamento da sessão, na chave e no texto do `supabase-js`
 /// do site atual (R26). Negado (modo privado, armazenamento bloqueado): ler dá nada e gravar não faz nada.
@@ -345,5 +351,152 @@ pub async fn conta_sair() -> String {
     match login::sign_out(&Auth::new(BrowserStorage), &client, now_ms()).await {
         SignOut::Done | SignOut::DoneUnconfirmed => String::new(),
         SignOut::Kept { message } => message,
+    }
+}
+
+// ------------------------------------------------------------ a página mesas/ (tarefa 084)
+
+/// O [`MesasApi`] do navegador: a sessão do `localStorage` e o `fetch`, com a configuração que o gerador gravou
+/// no `<head>`. A tela de `mesas/` (um módulo sem Leptos, de quem a desenha) a recebe pronta e não conhece o
+/// Supabase. A entrada do pacote que a monta (`conta_montar_mesas`) chama a tela com este valor.
+#[derive(Debug)]
+pub struct BrowserApi {
+    auth: Auth<BrowserStorage>,
+    client: Client<FetchTransport>,
+}
+
+/// O [`MesasApi`] da página, ou nada quando o site foi montado sem o projeto configurado.
+#[must_use]
+pub fn mesas_api() -> Option<BrowserApi> {
+    Some(BrowserApi {
+        auth: Auth::new(BrowserStorage),
+        client: client()?,
+    })
+}
+
+/// O [`FichaApi`] da página da ficha (`personagem/`, tarefa 085): o mesmo valor de [`mesas_api`], que fala as duas
+/// páginas.
+#[must_use]
+pub fn ficha_api() -> Option<BrowserApi> {
+    mesas_api()
+}
+
+impl FichaApi for BrowserApi {
+    fn open(&self, target: &Target) -> impl Future<Output = Opened> {
+        tables::open_character(&self.auth, &self.client, now_ms(), target)
+    }
+}
+
+impl BrowserApi {
+    /// O `SessionApi` desta sessão do navegador (o mesmo que o teste usa com transporte de mentira).
+    fn session_api(&self) -> SessionApi<'_, FetchTransport, BrowserStorage> {
+        SessionApi::new(&self.auth, &self.client, now_ms)
+    }
+}
+
+/// O [`FilesApi`] do retrato e dos arquivos da ficha (tarefa 086): a mesma sessão e o mesmo `fetch`.
+impl FilesApi for BrowserApi {
+    async fn portrait_url(&self, path: &str) -> Remote<Option<String>> {
+        self.session_api().portrait_url(path).await
+    }
+
+    async fn upload_portrait(
+        &self,
+        character_id: &str,
+        file: &FileUpload<'_>,
+    ) -> Remote<PortraitUpload> {
+        self.session_api().upload_portrait(character_id, file).await
+    }
+
+    async fn remove_portrait(&self, character_id: &str, path: &str) -> Remote<Result<(), String>> {
+        self.session_api().remove_portrait(character_id, path).await
+    }
+
+    async fn save_position(&self, character_id: &str, position: (f64, f64, f64)) -> Remote<()> {
+        self.session_api()
+            .save_position(character_id, position)
+            .await
+    }
+
+    async fn list_files(&self, character_id: &str) -> Remote<FileList> {
+        self.session_api().list_files(character_id).await
+    }
+
+    async fn upload_attachment(
+        &self,
+        character_id: &str,
+        table_id: Option<&str>,
+        file: &FileUpload<'_>,
+    ) -> Remote<AttachmentUpload> {
+        self.session_api()
+            .upload_attachment(character_id, table_id, file)
+            .await
+    }
+
+    async fn add_link(
+        &self,
+        character_id: &str,
+        table_id: Option<&str>,
+        url: &str,
+        name: &str,
+    ) -> Remote<LinkAdd> {
+        self.session_api()
+            .add_link(character_id, table_id, url, name)
+            .await
+    }
+
+    async fn open_file(&self, bucket: &str, path: &str) -> Remote<Option<String>> {
+        self.session_api().open_file(bucket, path).await
+    }
+
+    async fn remove_file(&self, item: &FileItem) -> Remote<()> {
+        self.session_api().remove_file(item).await
+    }
+}
+
+/// O [`SaveApi`] da ficha salva (tarefa 087): a mesma sessão e o mesmo `fetch`.
+impl SaveApi for BrowserApi {
+    async fn save_text(&self, character_id: &str, field: TextField, value: &str) -> Remote<()> {
+        self.session_api()
+            .save_text(character_id, field, value)
+            .await
+    }
+
+    async fn save_sheet(
+        &self,
+        character_id: &str,
+        sheet: &serde_json::Value,
+        summary: Option<&serde_json::Value>,
+        fallback_name: Option<&str>,
+    ) -> Remote<String> {
+        self.session_api()
+            .save_sheet(character_id, sheet, summary, fallback_name)
+            .await
+    }
+
+    async fn save_xp(&self, character_id: &str, input: &str) -> Remote<XpSave> {
+        self.session_api().save_xp(character_id, input).await
+    }
+
+    async fn run_flow(&self, character_id: &str, action: SheetAction<'_>) -> Remote<FlowOutcome> {
+        self.session_api().run_flow(character_id, action).await
+    }
+}
+
+impl MesasApi for BrowserApi {
+    fn load(&self) -> impl Future<Output = Loaded> {
+        tables::load(&self.auth, &self.client, now_ms())
+    }
+
+    fn create_character(&self) -> impl Future<Output = ActionResult> {
+        tables::create_character(&self.auth, &self.client, now_ms())
+    }
+
+    fn create_table(&self, name: &str, description: &str) -> impl Future<Output = ActionResult> {
+        tables::create_table(&self.auth, &self.client, now_ms(), name, description)
+    }
+
+    fn join_table(&self, code: &str) -> impl Future<Output = ActionResult> {
+        tables::join_table(&self.auth, &self.client, now_ms(), code)
     }
 }

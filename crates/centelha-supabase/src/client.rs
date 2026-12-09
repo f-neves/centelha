@@ -108,10 +108,12 @@ impl<T: Transport> Client<T> {
         match list.len() {
             0 => Ok(None),
             1 => Ok(list.pop()),
-            n => Err(Error::Http {
+            // a contagem vai nos `details` do `postgrest-js`, que o erro daqui não guarda: a mensagem é a mesma
+            // do `single` (`error.message`, a única parte que as telas leem)
+            _ => Err(Error::Http {
                 status: 406,
                 code: Some("PGRST116".into()),
-                message: format!("JSON object requested, multiple (or no) rows returned ({n})"),
+                message: "JSON object requested, multiple (or no) rows returned".into(),
             }),
         }
     }

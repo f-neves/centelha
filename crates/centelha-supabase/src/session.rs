@@ -227,7 +227,7 @@ pub fn parse_stored(text: Option<&str>) -> Stored {
 }
 
 /// `Number(valor)` do JavaScript para os valores de um JSON.
-fn js_number(v: &Value) -> f64 {
+pub(crate) fn js_number(v: &Value) -> f64 {
     match v {
         Value::Number(n) => n.as_f64().unwrap_or(f64::NAN),
         Value::Bool(b) => f64::from(u8::from(*b)),
@@ -266,7 +266,7 @@ fn string_to_number(s: &str) -> f64 {
     }
 }
 
-fn js_truthy(v: &Value) -> bool {
+pub(crate) fn js_truthy(v: &Value) -> bool {
     match v {
         Value::Null => false,
         Value::Bool(b) => *b,

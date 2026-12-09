@@ -48,6 +48,9 @@
     clippy::return_self_not_must_use
 )]
 
+mod character_files;
+mod character_page;
+mod character_save;
 mod client;
 mod config;
 mod error;
@@ -63,9 +66,29 @@ mod session;
 mod storage;
 mod table_creatures;
 mod table_rpc;
+mod tables_page;
 mod transport;
 mod write;
 
+pub use character_files::{
+    AttachmentUpload, EMPTY_FILES_TEXT, FILES_BUCKET, FileItem, FileKind, FileList, FilesApi,
+    INVALID_LINK_TEXT, INVALID_LINK_TITLE, LINK_LABEL, LinkAdd, PageFile, PortraitPosition,
+    PortraitStyle, PortraitUpload, Remote, SIGNED_SECONDS, attachment_path, file_items,
+    files_query, portrait_path, safe_link,
+};
+pub use character_page::{
+    BACK_TO_LIST_TEXT, BACK_TO_TABLE_TEXT, CRUMBS_ROOT_TEXT, CharacterView, Crumb, DEFAULT_NAME,
+    DRAFT, FichaApi, LIST_PAGE, Link, NO_CHARACTER_TEXT, NOT_FOUND_TEXT, Opened, PageCharacter,
+    PageTable, PageXp, STANDALONE_TABLE_TEXT, Target, Texts, WAITING_XP_TEXT, character_link,
+    character_query, character_view, create_error_text, load_error_text, new_character_mutation,
+    table_query, xp_query,
+};
+pub use character_save::{
+    FlowButton, FlowKind, FlowOutcome, OVER_BUDGET_OK, OVER_BUDGET_TITLE, RETURN_PROMPT_LABEL,
+    RETURN_PROMPT_MESSAGE, RETURN_PROMPT_OK, RETURN_PROMPT_PLACEHOLDER, RETURN_PROMPT_TITLE,
+    SaveApi, TextField, XP_RELOAD_MS, XP_SAVED_TEXT, XpSave, flow_buttons, iso_from_ms,
+    js_parse_int, over_budget, over_budget_text, sheet_update_mutation,
+};
 pub use client::Client;
 pub use config::{Config, Session};
 pub use error::Error;
@@ -109,6 +132,15 @@ pub use table_creatures::{
 pub use table_rpc::{
     create_table_mutation, delete_account_mutation, delete_my_account_mutation,
     join_table_mutation, list_accounts_mutation, regenerate_invite_code_mutation,
+};
+pub use tables_page::{
+    ActionResult, BLANK_CHARACTER_NAME, CHARACTER_PAGE, CREATING_CHARACTER_TEXT,
+    CREATING_TABLE_TEXT, CharacterCard, EMPTY_CHARACTERS, EMPTY_TABLES, GROUP_PAGE,
+    JOINING_TABLE_TEXT, Lists, Loaded, MesasApi, MyCharacter, MyMembership, MyTable, NO_NAME_TEXT,
+    NamedTable, PORTRAIT_SECONDS, STANDALONE_TEXT, TAB_KEY, TABLE_PAGE, TableCard, TableRole,
+    blank_character_mutation, character_cards, characters_error_text, create_character_error_text,
+    create_table_error_text, join_table_error_text, js_trim, my_characters_query,
+    my_memberships_query, portrait_paths, tab_count, table_cards, tables_error_text,
 };
 #[cfg(target_arch = "wasm32")]
 pub use transport::FetchTransport;

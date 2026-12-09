@@ -13,6 +13,10 @@
 //! - [`login`]: os passos da tela de entrar (pedir o link, ler o retorno, saber
 //!   quem está, sair) e os textos, genéricos sobre o transporte e o
 //!   armazenamento, para o teste rodar sem navegador;
+//! - [`tables`]: as mesas e as fichas da pessoa (a página `mesas/`, tarefa 084): as duas listas, o personagem em
+//!   branco, criar mesa e entrar por código, e o JSON que a ilha da página recebe;
+//! - [`files`]: o retrato e os arquivos da ficha salva (a página `personagem/`, tarefa 086), com a sessão;
+//! - [`save`]: salvar e agir na ficha salva (a página `personagem/`, tarefa 087), com a sessão;
 //! - [`ids`]: os `id` do HTML da página `entrar/`, que o gerador (`centelha-web`)
 //!   e o navegador compartilham;
 //! - `browser` (só no alvo wasm32): liga os passos à página e exporta as
@@ -22,9 +26,12 @@
 //! versões: os arquivos não têm hash no nome, e quem deixou a aba aberta antes
 //! de uma publicação pode chamar o pacote novo a partir de uma ilha velha.
 
+pub mod files;
 pub mod ids;
 pub mod login;
 pub mod next;
+pub mod save;
+pub mod tables;
 
 #[cfg(target_arch = "wasm32")]
 pub mod browser;

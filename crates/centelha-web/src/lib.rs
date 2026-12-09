@@ -146,9 +146,6 @@ mod ui_dialog;
 
 #[cfg(feature = "ssr")]
 pub mod site;
-// O cliente do Supabase no navegador: só no pacote que o pedir (feature `supabase`).
-#[cfg(feature = "supabase")]
-pub mod supabase;
 
 /// As variáveis de build com o endereço do projeto Supabase e a chave `anon`
 /// (as mesmas do site atual). O gerador as lê e grava nas páginas; sem as
