@@ -109,6 +109,8 @@ const P2_WATCH_READ = `(() => { const w = window.__p2watch; window.__p2watchOff?
     for (const l of bad) console.error(`autoteste da divisão: ${l}`);
     process.exit(2);
   }
+  // Uma linha no sucesso, para o log mostrar que o autoteste rodou.
+  console.log(`autoteste da divisão: os ${lines.length} casos certos`);
 }
 
 const dist = resolve(process.argv[2] ?? 'dist');
@@ -2203,16 +2205,14 @@ async function checkSheetArsenal(page, read) {
   await add('a:espada-longa');
   await add('e:redondo');
   await add('c');
-  // A ilha foca o nome da peça livre, fora da janela: a página assenta antes
-  // de a prova ler o foco e digitar, para a rolagem até o campo não cair no
-  // clique seguinte (tarefa 065).
-  await settleScroll(page);
-  const focus =await page.eval("document.activeElement?.classList.contains('eq-nome-in')");
+  // Sem as duas esperas, com a CPU 4x, 200 de 200 repetições e 0 cliques com
+  // a página andando em 1800 por build (tarefa 065, três braços sobre o main
+  // 4ebf181; com uma ou com as duas, também 200 de 200). Pelo número, uma
+  // falha ainda possível é rara, abaixo de uns 1,5%; uma espera aqui
+  // esconderia um pulo que voltasse.
+  const focus = await page.eval("document.activeElement?.classList.contains('eq-nome-in')");
   await page.send('Input.insertText', { text: '<b>Faca</b> & cia' });
   await sleep(50);
-  // O navegador pode rolar até o cursor do nome depois da digitação: a
-  // página assenta de novo antes do clique na mão (tarefa 065).
-  await settleScroll(page);
   let c = await cards();
   if (c.length !== n0 + 3 || c[n0][0] !== 'Espada Longa' || c[n0 + 2][0] !== '<b>Faca</b> & cia' || !focus) problems.push(`ficha, adicionar ao arsenal: ${JSON.stringify(c)}, foco no nome ${focus}`);
   if (await page.eval("!!document.querySelector('#eq-arsenal .eq-peca-nome b')")) problems.push('ficha, o nome da peça entrou como HTML');
