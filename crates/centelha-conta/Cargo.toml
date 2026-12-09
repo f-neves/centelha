@@ -15,6 +15,8 @@ serde_json = { version = "1.0.154", features = ["float_roundtrip", "preserve_ord
 
 # O navegador: só no alvo wasm32 (nativo, o crate são as regras puras e os testes).
 [target.'cfg(target_arch = "wasm32")'.dependencies]
+# As telas das páginas da conta (de quem as desenha): o navegador as chama com a sessão pronta.
+centelha-telas = { path = "../centelha-telas" }
 wasm-bindgen = { workspace = true }
 js-sys = { workspace = true }
 # A mesma versão que o Leptos já traz (Cargo.lock).
