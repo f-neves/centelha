@@ -60,6 +60,7 @@ import { buildProbabilityCases } from './probabilities.mjs';
 import { buildRewardCases } from './reward.mjs';
 import { buildMarkerCases } from './markers.mjs';
 import { buildTableCreatureCases } from './table-creatures.mjs';
+import { buildTablesPageCases } from './tables-page.mjs';
 import { buildReadRetryCases } from './read-retry.mjs';
 import { buildPostgrestWriteCases, buildXpInputCases, loadPostgrest, WRITE_ANON, WRITE_TOKEN, WRITE_URL } from './postgrest-write.mjs';
 
@@ -793,6 +794,19 @@ write('table-creatures.json', {
   cases: tableCreatures.cases,
 }, ['cases', 'duplicate', 'order']);
 console.log(`${tableCreatures.cases.length} chamadas, ${tableCreatures.duplicate.length} mensagens de duplicado e ${tableCreatures.order.length} ordens do Adicionar à Mesa`);
+// A página "Mesas / Fichas" (src/pages/mesas.astro): o `<script>` dela rodando de verdade contra o postgrest-js e o storage-js.
+const tablesPage = await buildTablesPageCases({ srcDir: SRC, postgrest: loadPostgrest(SRC), storage: loadStorage(SRC), transform });
+write('tables-page.json', {
+  source,
+  note: 'A página Mesas / Fichas do site atual (mesas.astro): cases são os cenários, com as respostas que o fetch de mentira deu (scenario), os pedidos que a página fez por rota (out.requests), o HTML que escreveu (out.dom), os cartões e textos lidos dele (out.facts) e o que cada ação fez (out.actions). Os pedidos saem do postgrest-js e do storage-js reais; a página é o <script> do mesas.astro cortado e executado.',
+  counts: { cases: tablesPage.cases.length },
+  uid: tablesPage.uid,
+  anon: tablesPage.anon,
+  token: tablesPage.token,
+  url: tablesPage.url,
+  cases: tablesPage.cases,
+}, 'cases');
+console.log(`${tablesPage.cases.length} cenários da página Mesas / Fichas`);
 // A repetição da leitura do postgrest-js do site atual: pedidos, esperas e resultado de cada cenário.
 const readRetry = await buildReadRetryCases({ srcDir: SRC, postgrest: loadPostgrest(SRC) });
 write('read-retry.json', {
