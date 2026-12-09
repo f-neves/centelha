@@ -29,7 +29,10 @@ use serde_json::{Value, json};
 use crate::client::Client;
 use crate::config::Session;
 use crate::flow::SheetAction;
-use crate::group::{claim_sheet_mutation, create_slot_mutation};
+use crate::group::{
+    claim_sheet_mutation, create_slot_mutation, regenerate_slot_code_mutation,
+    release_sheet_mutation,
+};
 use crate::group_text::message;
 use crate::http::Transport;
 use crate::mutation::Mutation;
@@ -1070,12 +1073,12 @@ impl<T: Transport> Client<T> {
                 Err(e) => Err(db(e)),
             },
             GroupChange::NewCode { id } => self
-                .regenerate_slot_code(session, id)
+                .write(session, &regenerate_slot_code_mutation(id))
                 .await
                 .map(|_| ())
                 .map_err(db),
             GroupChange::Release { id } => self
-                .release_sheet(session, id, RELEASE_SLOT_LABEL)
+                .write(session, &release_sheet_mutation(id, RELEASE_SLOT_LABEL))
                 .await
                 .map(|_| ())
                 .map_err(db),
