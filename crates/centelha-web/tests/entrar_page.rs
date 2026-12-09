@@ -99,13 +99,23 @@ fn the_sign_in_link_is_in_every_page_with_the_address_of_the_page() {
     let site = Site::load(&content_dir(), "/centelha/").unwrap();
     let pages = site.pages();
     assert!(pages.len() > 90, "{}", pages.len());
-    let without: Vec<&str> = pages
+    // as páginas de redirecionamento (`artes/`) não têm a casca, e por isso nem o menu
+    let with_shell: Vec<_> = pages
+        .iter()
+        .filter(|p| p.html.contains("class=\"sidebar\""))
+        .collect();
+    assert!(with_shell.len() > 90, "{}", with_shell.len());
+    assert!(
+        pages.len() - with_shell.len() < 5,
+        "poucas páginas sem a casca"
+    );
+    let without: Vec<&str> = with_shell
         .iter()
         .filter(|p| p.html.matches(&format!("id=\"{LINK_ID}\"")).count() != 1)
         .map(|p| p.path.as_str())
         .collect();
     assert!(without.is_empty(), "sem o link da conta: {without:?}");
-    for p in &pages {
+    for p in &with_shell {
         assert!(
             p.html.contains("href=\"/centelha/entrar/\""),
             "{}: o link leva a entrar/",
