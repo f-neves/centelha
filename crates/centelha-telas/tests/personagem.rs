@@ -84,8 +84,11 @@ impl Page for FakePage {
     fn crumbs(&self, html: &str) {
         self.note(format!("crumbs {html}"));
     }
-    fn sheet(&self, json: &str) {
-        self.note(format!("sheet {json}"));
+    fn sheet(&self, json: &str, budget: Option<i64>) {
+        match budget {
+            Some(b) => self.note(format!("sheet {json} orcamento {b}")),
+            None => self.note(format!("sheet {json}")),
+        }
     }
     fn replace(&self, url: &str) {
         self.note(format!("replace {url}"));
@@ -244,8 +247,8 @@ fn a_table_character_has_the_table_line_the_xp_and_the_review_note() {
     assert!(page.has("link link-mesa /centelha/mesa/grupo?id=m1 ‹ voltar à mesa"));
     assert!(page.has("text pers-mesa Mesa: A Torre"));
     assert!(page.has("text xp-nota XP definido pelo mestre: 1800"));
-    // a ficha vazia vai como `null`: o painel abre em branco
-    assert!(page.has("sheet null"));
+    // a ficha vazia vai como `null`: o painel abre em branco; o XP do mestre vai junto (`budgetValor`)
+    assert!(page.has("sheet null orcamento 1800"));
     // o recado vem depois da ficha, escapado
     assert!(page.index("html revisao-box") > page.index("sheet "));
     assert!(page.has(&format!(
@@ -322,4 +325,32 @@ fn a_name_with_a_closing_script_tag_stays_text_in_the_json() {
     // o JSON vai pelo `textContent`, e volta igual
     let back: Value = serde_json::from_str(&text).expect("json");
     assert_eq!(back["id"]["nome"], "</script><b>x");
+}
+
+#[test]
+fn a_table_character_without_its_own_xp_takes_the_table_start() {
+    // sem a linha de XP do personagem vale o XP inicial da mesa, e sem esse vale 0 (o `budgetValor` da página)
+    for (start, want, note) in [
+        (
+            json!(1500),
+            "sheet null orcamento 1500",
+            "text xp-nota XP inicial da mesa: 1500",
+        ),
+        (
+            json!(null),
+            "sheet null orcamento 0",
+            "text xp-nota Aguardando o mestre definir seu XP.",
+        ),
+    ] {
+        let page = FakePage::at(&[("id", "p1")]);
+        let c = json!({ "id": "p1", "dono_id": ME, "mesa_id": "m1", "nome": "Aria" });
+        let table = json!({ "nome": "A Torre", "mestre_id": "outro", "xp_inicial": start });
+        run(load(
+            &page,
+            &FakeApi::new(ready(&c, Some(&table), None)),
+            BASE,
+        ));
+        assert!(page.has(want), "{want}: {:?}", page.log());
+        assert!(page.has(note), "{note}: {:?}", page.log());
+    }
 }

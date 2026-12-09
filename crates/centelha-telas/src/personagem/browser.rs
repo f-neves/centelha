@@ -6,7 +6,7 @@ use web_sys::{
     Document, Element, Event, HtmlElement, HtmlTextAreaElement, UrlSearchParams, Window,
 };
 
-use super::{Page, SHEET_EVENT, ids, load};
+use super::{Page, SHEET_BUDGET, SHEET_EVENT, ids, load};
 
 struct DomPage {
     window: Window,
@@ -84,7 +84,7 @@ impl Page for DomPage {
         nav.set_inner_html(html);
     }
 
-    fn sheet(&self, json: &str) {
+    fn sheet(&self, json: &str, budget: Option<i64>) {
         let script = match self.el(ids::SHEET_DATA) {
             Some(e) => e,
             None => {
@@ -102,6 +102,14 @@ impl Page for DomPage {
                 e
             }
         };
+        match budget {
+            Some(v) => {
+                let _ = script.set_attribute(SHEET_BUDGET, &v.to_string());
+            }
+            None => {
+                let _ = script.remove_attribute(SHEET_BUDGET);
+            }
+        }
         // pelo `textContent`: o texto nunca é lido como HTML, nem com um "</script>" dentro
         script.set_text_content(Some(json));
         if let Ok(ev) = Event::new(SHEET_EVENT) {

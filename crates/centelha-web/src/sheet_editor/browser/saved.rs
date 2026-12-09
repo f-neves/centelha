@@ -4,7 +4,8 @@
 //! grava a ficha em `<script type="application/json" id="ficha-salva">` (pelo `textContent`) e dispara
 //! `centelha:ficha-salva` na janela. A ilha pode hidratar antes ou depois disso: lê o elemento se ele já existe e,
 //! se não, espera o evento. Com `data-ficha="salva"` na página, a ilha não lê nem grava o `localStorage` da
-//! `ficha/` nem o `#p=` do endereço.
+//! `ficha/` nem o `#p=` do endereço. Numa ficha de mesa, o elemento traz também `data-orcamento`, o XP que o mestre
+//! definiu: ele entra no lugar do orçamento da ficha e o campo do XP fica travado (`budgetValor` e `budgetLocked`).
 //!
 //! Só ler é a chave `Editor::read_only`, o `opts.readOnly` do `montarFicha` do site atual, ponto a ponto: o que lá
 //! não se escreve aqui não se escreve, e o que lá se desliga aqui se desliga (a tabela está no relatório da tarefa
@@ -22,6 +23,9 @@ use web_sys::{Document, Element, Event, HtmlElement};
 pub(super) const DATA_ID: &str = "ficha-salva";
 /// O evento que avisa que a ficha chegou.
 pub(super) const EVENT: &str = "centelha:ficha-salva";
+/// O atributo do elemento com o XP que o mestre definiu (`budgetValor`): presente, a ficha é de mesa e o XP não se
+/// escolhe (`budgetLocked`).
+const BUDGET: &str = "data-orcamento";
 /// A marca da página da ficha salva.
 const MARK: &str = "[data-ficha=\"salva\"]";
 
@@ -38,6 +42,14 @@ fn read(doc: &Document) -> Option<Option<Value>> {
             .ok()
             .filter(Value::is_object),
     )
+}
+
+/// O XP da mesa, se o elemento o traz.
+pub(super) fn budget(doc: &Document) -> Option<i64> {
+    doc.get_element_by_id(DATA_ID)?
+        .get_attribute(BUDGET)?
+        .parse()
+        .ok()
 }
 
 /// Chama `f` com a ficha: já, se o elemento existe; senão, no primeiro `centelha:ficha-salva`.

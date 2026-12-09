@@ -104,6 +104,8 @@ mod browser {
         open_panels: arsenal::OpenPanels,
         /// A ficha salva, só para ler (`personagem/`): não grava nada.
         read_only: bool,
+        /// O XP vem do mestre da mesa e não se escolhe (`budgetLocked`).
+        budget_locked: bool,
     }
 
     /// O cartão aberto: o elemento, a chave (`arte:id` ou `efeito:id`), o
@@ -455,7 +457,12 @@ mod browser {
                     .and_then(Value::as_f64)
                     .unwrap_or(1400.0);
                 b.set_value(&num(budget));
-                b.set_disabled(self.read_only);
+                b.set_disabled(self.budget_locked || self.read_only);
+                b.set_title(if self.budget_locked {
+                    "O XP é definido pelo mestre da mesa."
+                } else {
+                    ""
+                });
             }
         }
 
@@ -2003,18 +2010,21 @@ mod browser {
         // A ficha salva (`personagem/`, tarefa 071): a ilha não lê nem grava o `localStorage` da `ficha/`; espera a
         // ficha que o pacote da conta deixa em `#ficha-salva` e a mostra só para ler.
         if saved::is_saved(&document) {
-            saved::when_ready(&document, |doc, sheet| run(doc, sheet, true));
+            saved::when_ready(&document, |doc, sheet| {
+                run(doc, sheet, true, saved::budget(doc));
+            });
             return;
         }
-        run(&document, load(), false);
+        run(&document, load(), false, None);
     }
 
-    /// Monta a ficha com `loaded` (ou em branco). `read_only`: a ficha salva, que não grava nada.
+    /// Monta a ficha com `loaded` (ou em branco). `read_only`: a ficha salva, que não grava nada. `budget`: o XP
+    /// que o mestre da mesa definiu (`budgetValor`), que entra no lugar do da ficha e trava o campo.
     #[expect(
         clippy::too_many_lines,
         reason = "as ligações da página seguem a ordem do montarFicha do site atual"
     )]
-    fn run(document: &Document, loaded: Option<Value>, read_only: bool) {
+    fn run(document: &Document, loaded: Option<Value>, read_only: bool, budget: Option<i64>) {
         let Some((tables, lists)) = tables(document) else {
             web_sys::console::error_1(&"Ficha: os catálogos não abriram.".into());
             return;
@@ -2034,8 +2044,14 @@ mod browser {
             pop_timer: RefCell::new(None),
             open_panels: RefCell::new(std::collections::HashSet::new()),
             read_only,
+            budget_locked: budget.is_some(),
         });
         let raised = ed.open(loaded);
+        if let Some(v) = budget
+            && let Some(o) = ed.sheet.borrow_mut().as_object_mut()
+        {
+            o.insert("budget".to_owned(), Value::from(v));
+        }
         ed.render_all();
         arsenal::bind(&ed);
         armor::bind(&ed);
@@ -2080,7 +2096,7 @@ mod browser {
             let e = ed.clone();
             let input = b.clone().unchecked_into::<HtmlInputElement>();
             listen(&b, "input", move |_| {
-                if e.read_only {
+                if e.budget_locked || e.read_only {
                     return;
                 }
                 set_budget(&mut e.sheet.borrow_mut(), &input.value());

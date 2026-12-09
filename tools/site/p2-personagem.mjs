@@ -44,7 +44,7 @@ function data(user) {
       id: 'p2-pers-1', dono_id: user.id, mesa_id: 'p2-mesa-1', nome: 'Aria', status: 'rascunho',
       // uma peça em cada lista, para os pontos do readOnly terem o que desligar
       ficha: {
-        id: { nome: NAME, conceito: 'Bardo' }, peso: '70',
+        id: { nome: NAME, conceito: 'Bardo' }, peso: '70', budget: 900,
         arsenal: [{ uid: 'p2a', ref: 'a:espada-longa' }], equip: { armaduras: [{ uid: 'p2r', base: 'couro', vestida: true }] },
         bolsas: [{ nome: 'Mochila', itens: [{ item: 'Corda', peso: '1', preco: '2' }] }],
         anteNom: { aliados: [{ u: 'p2n', n: 'Bran', v: 1 }] },
@@ -153,7 +153,12 @@ export async function checkPersonagemPart(env, rel, ctx, viewer) {
   const { dados, ilhas, painel } = order;
   if (after ? !(dados < ilhas && ilhas <= painel) : !(ilhas < dados && dados <= painel)) problem(`a ordem (${after ? 'ficha, ilhas, painel' : 'ilhas, ficha, painel'}): ${JSON.stringify(order)}`);
   if ((await local(page)) !== LOCAL_WANT) problem(`o localStorage da ficha/ mudou na abertura: ${await local(page)}`);
-  if (after) return `ilhas em ${hydrateMs} ms`;
+  if (after) {
+    // a ficha que já estava lá também traz o XP da mesa
+    const orc = await ev(page, "((b) => [b.value, b.disabled])(document.getElementById('xpBudget'))");
+    if (JSON.stringify(orc) !== JSON.stringify(['1800', true])) problem(`o XP da mesa com a ilha depois: ${JSON.stringify(orc)}`);
+    return `ilhas em ${hydrateMs} ms`;
+  }
 
   const got = await ev(page, `(() => {
     const t = (id) => document.getElementById(id)?.textContent ?? null;
@@ -163,7 +168,8 @@ export async function checkPersonagemPart(env, rel, ctx, viewer) {
       recado: document.getElementById('revisao-box').innerHTML, recadoVisto: !document.getElementById('revisao-box').hidden, crumbs, ta,
       fichaNome: document.querySelector('.idrow .txt[data-id=nome]').value, scripts: document.querySelectorAll('#ficha-salva').length, pwn: window.__p2pwn ?? null, imgs: document.querySelectorAll('#ficha-wrap img[onerror]').length,
       loading: !document.getElementById('carregando').hidden, erro: !document.getElementById('erro').hidden,
-      historia: !!document.querySelector('.ftab-bar [data-ftab=historia]') };
+      historia: !!document.querySelector('.ftab-bar [data-ftab=historia]'),
+      orc: ((b) => [b.value, b.disabled, b.title, document.getElementById('xpRem').textContent, document.getElementById('ficha-salva').getAttribute('data-orcamento')])(document.getElementById('xpBudget')) };
   })()`);
   const say = (m) => problem(`${m}: ${JSON.stringify(got)}`);
   if (got.loading || got.erro) say('o "Carregando…" e o erro deviam estar escondidos');
@@ -175,6 +181,8 @@ export async function checkPersonagemPart(env, rel, ctx, viewer) {
   if (JSON.stringify(got.ta) !== JSON.stringify([['descricao', 'alta', true], ['historia', 'veio do sul', true], ['background', '', true], ['anotacoes', 'nota <b>', true]])) say('os quatro textos só para ler');
   if (got.fichaNome !== NAME || got.scripts !== 1 || got.pwn !== null || got.imgs !== 0) say('a ficha salva no painel, com o nome como texto');
   if (!got.historia) say('a aba História');
+  // o XP do mestre no lugar do da ficha, com o campo travado (budgetValor e budgetLocked)
+  if (JSON.stringify(got.orc.slice(0, 3)) !== JSON.stringify(['1800', true, 'O XP é definido pelo mestre da mesa.']) || got.orc[4] !== '1800' || !/^\d+$/.test(got.orc[3]) || +got.orc[3] > 1800) say('o XP da mesa');
 
   // o que o readOnly do site atual não escreve e o que ele desliga
   const ro = await ev(page, `(() => {

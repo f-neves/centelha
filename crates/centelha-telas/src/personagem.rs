@@ -40,6 +40,10 @@ pub mod ids {
 /// O evento que avisa a ilha da ficha que a ficha chegou.
 pub const SHEET_EVENT: &str = "centelha:ficha-salva";
 
+/// O atributo do elemento da ficha com o XP que o mestre definiu (`budgetValor`): presente, a ficha é de mesa e o
+/// XP não se escolhe (`budgetLocked`).
+pub const SHEET_BUDGET: &str = "data-orcamento";
+
 /// Os quatro textos, pelo `data-campo` de cada caixa.
 pub const TEXT_FIELDS: [&str; 4] = ["descricao", "historia", "background", "anotacoes"];
 
@@ -59,8 +63,9 @@ pub trait Page {
     fn field(&self, campo: &str, value: &str);
     /// Troca a trilha de navegação (`definirCrumbs`).
     fn crumbs(&self, html: &str);
-    /// Entrega a ficha ao painel: o JSON vai para o `textContent` do elemento e o evento sai.
-    fn sheet(&self, json: &str);
+    /// Entrega a ficha ao painel: o XP da mesa (se houver) vai para o atributo [`SHEET_BUDGET`], o JSON para o
+    /// `textContent` do elemento, e o evento sai.
+    fn sheet(&self, json: &str, budget: Option<i64>);
     /// `location.replace`.
     fn replace(&self, url: &str);
     /// O endereço da página com a busca (o `proximo=` da entrada).
@@ -139,7 +144,7 @@ fn show(page: &impl Page, base: &str, view: &CharacterView) {
         page.field(campo, value);
     }
     page.hidden(ids::SHEET_WRAP, false);
-    page.sheet(&sheet_json(view));
+    page.sheet(&sheet_json(view), view.budget_value);
     if let Some(note) = &view.review_note {
         page.hidden(ids::REVIEW, false);
         page.html(ids::REVIEW, &review_html(note));
