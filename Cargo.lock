@@ -223,6 +223,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "centelha-ficha-card"
+version = "0.1.0"
+dependencies = [
+ "centelha-data",
+ "centelha-engine",
+ "js-sys",
+ "serde_json",
+ "wasm-bindgen",
+ "wasm-bindgen-futures",
+ "web-sys",
+]
+
+[[package]]
 name = "centelha-grid"
 version = "0.1.0"
 

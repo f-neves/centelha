@@ -1,0 +1,26 @@
+[package]
+name = "centelha-ficha-card"
+description = "A ficha resumida (o card de leitura de um personagem), sem Leptos: um WebAssembly próprio, carregado só no clique em \"Ver ficha resumida\", com os números do motor."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+centelha-data = { path = "../centelha-data" }
+centelha-engine = { path = "../centelha-engine" }
+serde_json = { version = "1.0.154", features = ["float_roundtrip", "preserve_order"] }
+
+# O navegador: só no alvo wasm32 (nativo, o crate é o card, o dicionário e os testes).
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+wasm-bindgen = { workspace = true }
+js-sys = { workspace = true }
+# A mesma versão que o Leptos já traz (Cargo.lock).
+wasm-bindgen-futures = "=0.4.80"
+web-sys = { workspace = true, features = ["CssStyleDeclaration", "Document", "Element", "HtmlElement", "Response", "Window"] }
+
+[lints]
+workspace = true
