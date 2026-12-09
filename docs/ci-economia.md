@@ -25,9 +25,9 @@ job é cobrado arredondado para cima ao minuto.
 
 | Corte | Onde | Risco |
 |---|---|---|
-| O Site, a prova 2 e as capturas rodam **num job só**, "Site e provas (economia)", sem enviar e baixar o `dist/` nem preparar outras máquinas. Os passos do Site são os mesmos, por referência no YAML (`&nome` e `*nome`) | CI | Nenhum na prova. O job leva uns 7 a 8 minutos no relógio, perto do que Site e Prova 2 somavam em sequência. |
+| O Site, a prova 2 e as capturas rodam **num job só**, "Site e provas (economia)", sem enviar e baixar o `dist/` nem preparar outras máquinas. Os passos do Site são os mesmos, por referência no YAML (`&nome` e `*nome`) | CI | Nenhum na prova. O job leva uns 16 minutos no relógio (15,6 no run 47996872380, com as entradas do bestiário em série, tarefa 068). |
 | A prova de hidratação de **release** roda só no PR, e a de **depuração** só no `main` | CI | Um erro que só aparece no WebAssembly de depuração é pego depois do merge, no `main`, e não no PR. A prévia é publicada mesmo assim (ela não espera o CI). |
-| A prova 2 roda **numa parte só** (todas as páginas, as mesmas conferências) | CI | Nenhum na prova. |
+| A prova 2 roda **numa parte só** (todas as páginas, as mesmas conferências). As entradas que na Prova 2 normal têm parte própria (`HYDRATION_ALONE`, hoje as oito entradas do bestiário e o editor do bestiário, que também roda sozinho desde a tarefa 059) ficam para o fim e rodam uma de cada vez, em 1 aba; a lista é a mesma, por referência no YAML (tarefa 068) | CI | Nenhum na prova. Juntas em 4 abas, as entradas do bestiário encostavam no limite de 120 s (run 47986055970: de 65 a 119 s, e o carrossel caiu aos 120 s). |
 | As **capturas** rodam só no PR, não no `main` | CI | As marcas do `main` não se atualizam, e o PR passa a comparar contra um `main` mais antigo. Mais páginas entram no artefato (ele tem teto). A rolagem horizontal continua conferida em todo PR. |
 | PR que só muda **documentação** (`docs/` e os `.md` da raiz) não roda o "Site e provas" | CI, job "Plano" | Se um dia o site passar a ler um desses arquivos, uma mudança nele não seria provada no PR. Hoje nenhum código, teste ou ferramenta do site lê esses arquivos. O "Verificar" (com a varredura anti-rastro) roda sempre. |
 | A conferência da prévia roda **no mesmo job** da publicação | Prévia | Nenhum na prova: os mesmos passos, num job a menos. |
@@ -48,7 +48,7 @@ roda pelo menos uma vez, no PR ou no `main`.
 - **A caixa `abas`** do Repetir, vazia, vale 1 aba quando a fila é uma entrada
   só (por mais repetida que seja), como a entrada roda na prova 2, e 4 com mais
   de uma. Quem conta é o `tools/site/hydration.mjs`: `ficha/` sem
-  `ficha_parte` (cinco partes) e `bestiario/` sozinho (sete entradas) são
+  `ficha_parte` (cinco partes) e `bestiario/` sozinho (nove entradas) são
   várias. Com 4 abas na mesma entrada, a prova é mais dura que o CI (as abas
   disputam a máquina) e continua disponível pela caixa.
 - **O job "Limpar o cache"** roda depois de cada push no `main`, quando os

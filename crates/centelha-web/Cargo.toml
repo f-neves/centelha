@@ -37,10 +37,21 @@ name = "bestiary_page"
 path = "tests/bestiary_page.rs"
 required-features = ["ssr"]
 
+# As páginas sem ilha da tarefa 060: as contagens saem do dado e do motor.
+[[test]]
+name = "public_pages"
+path = "tests/public_pages.rs"
+required-features = ["ssr"]
+
 # O `<head>` com o Supabase só quando as duas variáveis de build chegam.
 [[test]]
 name = "supabase_meta"
 path = "tests/supabase_meta.rs"
+required-features = ["ssr"]
+
+[[test]]
+name = "bestiary_editor_screen"
+path = "tests/bestiary_editor_screen.rs"
 required-features = ["ssr"]
 
 [[test]]
@@ -82,7 +93,7 @@ wasm-bindgen = { workspace = true, optional = true }
 js-sys = { workspace = true, optional = true }
 # A mesma versão que o Leptos já traz (Cargo.lock): as promessas do Pagefind na busca.
 wasm-bindgen-futures = { version = "=0.4.80", optional = true }
-web-sys = { workspace = true, optional = true, features = ["AddEventListenerOptions", "Blob", "BlobPropertyBag", "Crypto", "CssStyleDeclaration", "CustomEvent", "CustomEventInit", "Document", "DocumentFragment", "DomRect", "DomStringMap", "DomTokenList", "Element", "Event", "EventTarget", "File", "FileList", "FileReader", "FocusEvent", "FocusOptions", "History", "HtmlCollection", "HtmlDetailsElement", "HtmlDialogElement", "HtmlElement", "HtmlImageElement", "HtmlInputElement", "HtmlOptionElement", "HtmlSelectElement", "HtmlTableElement", "HtmlTableRowElement", "HtmlTableSectionElement", "HtmlTemplateElement", "IntersectionObserver", "IntersectionObserverEntry", "IntersectionObserverInit", "KeyboardEvent", "Location", "MediaQueryList", "MouseEvent", "Node", "NodeList", "Performance", "PointerEvent", "Response", "ScrollBehavior", "ScrollIntoViewOptions", "ScrollLogicalPosition", "ScrollToOptions", "Selection", "Storage", "SvgsvgElement", "Touch", "TouchEvent", "TouchList", "Url", "Window", "console"] }
+web-sys = { workspace = true, optional = true, features = ["AddEventListenerOptions", "Blob", "BlobPropertyBag", "Crypto", "CssStyleDeclaration", "CustomEvent", "CustomEventInit", "Document", "DocumentFragment", "DomRect", "DomStringMap", "DomTokenList", "Element", "Event", "EventTarget", "File", "FileList", "FileReader", "FocusEvent", "FocusOptions", "History", "HtmlCollection", "HtmlDetailsElement", "HtmlDialogElement", "HtmlElement", "HtmlImageElement", "HtmlInputElement", "HtmlOptionElement", "HtmlSelectElement", "HtmlTableElement", "HtmlTableRowElement", "HtmlTableSectionElement", "HtmlTemplateElement", "HtmlTextAreaElement", "IntersectionObserver", "IntersectionObserverEntry", "IntersectionObserverInit", "KeyboardEvent", "Location", "MediaQueryList", "MouseEvent", "Node", "NodeList", "Performance", "PointerEvent", "Response", "ScrollBehavior", "ScrollIntoViewOptions", "ScrollLogicalPosition", "ScrollToOptions", "Selection", "Storage", "SvgsvgElement", "Touch", "TouchEvent", "TouchList", "Url", "Window", "console"] }
 
 [lints]
 workspace = true

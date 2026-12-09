@@ -68,7 +68,7 @@ pub fn with_article(name: &str) -> String {
     format!("Proeza {article} {name}")
 }
 
-fn track_label(id: &str) -> &'static str {
+pub(super) fn track_label(id: &str) -> &'static str {
     match id {
         "corpo" => "Corpo",
         "voz" => "Voz",

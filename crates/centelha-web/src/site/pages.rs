@@ -210,7 +210,10 @@ pub fn Layout(base: String, page: PageInfo, children: Children) -> impl IntoView
     let article_class = if page.wide { "wide" } else { "prose" };
     // A busca (Pagefind) indexa só o conteúdo (`data-pagefind-body`, como no
     // site atual); a página de não encontrada fica fora do índice.
-    let indexed = (page.path != "404").then_some("");
+    // O editor do bestiário (tarefa 059) também, inteiro.
+    let editor = page.path == super::editor_page::PATH;
+    let indexed = (page.path != "404" && !editor).then_some("");
+    let ignored = editor.then_some("all");
     let home = nav::url(&base, "");
 
     view! {
@@ -251,7 +254,7 @@ pub fn Layout(base: String, page: PageInfo, children: Children) -> impl IntoView
                     </a>
                 </nav>
             </aside>
-            <main class="content" id="conteudo" data-pagefind-body=indexed>
+            <main class="content" id="conteudo" data-pagefind-body=indexed data-pagefind-ignore=ignored>
                 {crumbs}
                 <article class=article_class>{children()}</article>
             </main>

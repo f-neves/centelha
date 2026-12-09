@@ -801,15 +801,24 @@ fn picture(art: Option<Art>, name: &str, eager: bool) -> AnyView {
     let (srcset, sizes) = a.srcset.map_or((None, None), |(s, z)| (Some(s), Some(z)));
     // O visor (fatia 7): a imagem inteira (`data-full`), o nome e a legenda;
     // e o carrossel (fatia 8): o `data-galeria`, o `title`, o selo e a lupa,
-    // como o `BestaCard.astro`.
+    // como o `BestaCard.astro`. Diferença de propósito (tarefa 058): a lupa
+    // vai em toda arte, para o visor abrir também pelo teclado; no site
+    // atual, a criatura de uma imagem só não tem lupa, e a `<img>` não recebe
+    // foco. Nessas, o símbolo vem do CSS (`.arte-lupa:empty::before`), para o
+    // texto da página seguir o do site atual.
     let (gallery, total) = a.gallery.map_or((None, None), |(g, n)| (Some(g), Some(n)));
-    let marks = total.map(|n| {
-        view! {
+    let marks = match total {
+        Some(n) => view! {
             <span class="arte-selo" aria-hidden="true">{format!("{n} imagens")}</span>
             " "
             <button class="arte-lupa" type="button" title="Ver as imagens" aria-label=format!("Ver as {n} imagens")>"⌕"</button>
         }
-    });
+        .into_any(),
+        None => view! {
+            <button class="arte-lupa" type="button" title="Ver a imagem" aria-label=format!("Ver a imagem de {name}")></button>
+        }
+        .into_any(),
+    };
     view! {
         <img
             src=a.src.clone()
@@ -1105,21 +1114,26 @@ pub fn BestiaryPage(data: Bestiary) -> impl IntoView {
         </div>
         // O visor da arte, o voltar ao topo e o cartão flutuante (fatia 7), e
         // o carrossel e o andar entre criaturas (fatia 8), como o
-        // `bestiario.astro`. O cartão é um `<dialog>` aberto com `showModal`,
-        // para o Tab ficar dentro dele; no site atual é um `div`.
-        <div class="lightbox" id="lightbox" hidden>
+        // `bestiario.astro`. O cartão, o visor e o carrossel são `<dialog>`
+        // abertos com `showModal` (tarefa 058), para o Tab ficar dentro deles
+        // e a página de trás ficar inerte; no site atual são `div` (o do
+        // carrossel com `aria-modal`, mas sem prender o Tab). O visor aberto
+        // pelo carrossel fica por cima dele, e o `Esc` fecha o de cima.
+        // A legenda do visor e a contagem do carrossel são regiões vivas: o
+        // leitor de tela ouve a troca de imagem e de criatura.
+        <dialog class="lightbox" id="lightbox" aria-labelledby="lb-cap">
             <button class="lb-fechar" aria-label="Fechar">"✕"</button>
             <figure>
                 <span class="lb-moldura"><img id="lb-img" alt=""/></span>
-                <figcaption id="lb-cap" class="cinzel"></figcaption>
+                <figcaption id="lb-cap" class="cinzel" aria-live="polite"></figcaption>
                 {creature_nav("lb")}
             </figure>
-        </div>
+        </dialog>
         // O carrossel: vazio até alguém abrir; a ilha o preenche com o
         // `data-galeria` do card. Fora do índice da busca: os rótulos dos
         // botões não são texto da página (no site atual, o "← Voltar ao
         // carrossel" entra no índice, escondido).
-        <div class="galeria" id="galeria" hidden role="dialog" aria-modal="true" aria-labelledby="gal-nome" data-pagefind-ignore="all">
+        <dialog class="galeria" id="galeria" aria-labelledby="gal-nome" data-pagefind-ignore="all">
             <div class="gal-caixa">
                 <header class="gal-topo">
                     <h2 class="cinzel" id="gal-nome"></h2>
@@ -1134,14 +1148,14 @@ pub fn BestiaryPage(data: Bestiary) -> impl IntoView {
                             <button class="gal-seta gal-ant" id="gal-ant" type="button" aria-label="Imagem anterior">"‹"</button>
                             <button class="gal-seta gal-prox" id="gal-prox" type="button" aria-label="Próxima imagem">"›"</button>
                         </figure>
-                        <p class="gal-meta"><span class="gal-cont" id="gal-cont"></span></p>
+                        <p class="gal-meta"><span class="gal-cont" id="gal-cont" aria-live="polite"></span></p>
                     </div>
                     <div class="gal-minis" id="gal-minis"></div>
                 </div>
                 <p class="gal-todas-wrap"><button class="gal-todas" id="gal-todas" type="button" hidden></button></p>
                 <div class="gal-grade" id="gal-grade" hidden></div>
             </div>
-        </div>
+        </dialog>
         <button id="ao-topo" class="ao-topo" aria-label="Voltar ao topo" title="Voltar ao topo" hidden>"↑"</button>
         <dialog class="infobox" id="infobox" aria-labelledby="ib-nome">
             <div class="ib-card">

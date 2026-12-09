@@ -26,9 +26,9 @@ import { COUNTERS, PAGES, comparePage, plain, readPages, sameText } from './pagi
 import { detectBase } from './cdp.mjs';
 
 /** As páginas que o Rust já tem (o caminho sem a barra do fim; `` é a inicial). */
-export const REQUIRED = ['', 'artes/regras', 'artes/catalogo', 'artes/efeitos', 'caminhos', 'tecnicas', 'equipamentos', 'glossario', 'rolador', 'bestiario/guia', '404.html'];
+export const REQUIRED = ['', 'artes/regras', 'artes/catalogo', 'artes/efeitos', 'caminhos', 'tecnicas', 'equipamentos', 'glossario', 'rolador', 'bestiario/guia', '404.html', 'arvore', 'arcano', 'mestre'];
 /** As que ainda faltam no Rust (tarefa 075). */
-export const PENDING = ['arcano', 'arvore', 'marcadores', 'mestre', 'recompensa'];
+export const PENDING = ['marcadores', 'recompensa'];
 
 const MAX_BLOCKS = 20;
 const cut = (s, n = 90) => (s.length > n ? s.slice(0, n - 1) + '…' : s);

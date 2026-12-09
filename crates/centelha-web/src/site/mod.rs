@@ -4,6 +4,7 @@
 //! O WebAssembly (as ilhas) e o script de carga entram em `dist/pkg/`, gravados
 //! pelo `cargo xtask site` depois do gerador.
 
+pub mod arcane_page;
 pub mod arts;
 pub mod arts_pages;
 pub mod arts_rules;
@@ -11,11 +12,13 @@ mod backdrop;
 pub mod bestiary;
 pub mod creature_files;
 pub mod editor_data;
+pub mod editor_page;
 pub mod equipment;
 pub mod heading_ids;
 pub mod links;
 pub mod markdown;
 pub mod marker_data;
+pub mod master_page;
 pub mod nav;
 pub mod pages;
 pub mod paths_pages;
@@ -28,6 +31,7 @@ mod slug;
 mod slug_table;
 pub mod techniques;
 pub mod text;
+pub mod tree_page;
 mod typography;
 
 use std::collections::HashMap;
@@ -160,12 +164,15 @@ pub enum SiteError {
     },
     /// O bestiário não se montou (uma fonte, um card do motor ou uma imagem).
     Bestiary(String),
+    /// Uma página não se montou com o dado (uma Arte sem resumo em `arcano/`, por exemplo).
+    Page(String),
 }
 
 impl fmt::Display for SiteError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             SiteError::Data(e) => write!(f, "{e}"),
+            SiteError::Page(e) => write!(f, "{e}"),
             SiteError::Diagrams(e) => write!(f, "{e}"),
             SiteError::Equipment(e) => write!(f, "{e}"),
             SiteError::Io { path, source } => write!(f, "{}: {source}", path.display()),
@@ -181,7 +188,7 @@ impl std::error::Error for SiteError {
             SiteError::Diagrams(e) => Some(e),
             SiteError::Equipment(e) => Some(e),
             SiteError::Io { source, .. } => Some(source),
-            SiteError::Bestiary(_) => None,
+            SiteError::Bestiary(_) | SiteError::Page(_) => None,
         }
     }
 }
@@ -222,10 +229,16 @@ pub struct Site {
     paths: paths_pages::Paths,
     /// O bestiário: o topo de cada card, na ordem da página.
     bestiary: bestiary::Bestiary,
+    /// Os blocos de dados da página do editor do bestiário.
+    editor_data: Vec<(&'static str, String)>,
     /// O índice de referências (o cartão, a marcação e o `ref-index.json`).
     ref_targets: Vec<ref_index::RefTarget>,
     /// O ramo `arcano` das regras, para `artes/regras` (sem ele, a página não sai).
     arts_rules: Option<arts_rules::RulesData>,
+    /// `arcano/`: a nota da fronteira e o resumo das Artes.
+    arcane: arcane_page::Arcane,
+    /// `mestre/`: os degraus de `regras.dificuldade`.
+    master: master_page::Master,
     diagrams: Diagrams,
     content_dir: PathBuf,
 }
@@ -250,6 +263,18 @@ impl Site {
         let diagrams = Diagrams::parse(&json).map_err(SiteError::Diagrams)?;
         let rules = centelha_data::load_rules(content_dir)?;
         let arts = arts::load(content_dir, &rules)?;
+        let frontier = rules
+            .arcane_full
+            .as_ref()
+            .and_then(|a| a.get("efeitos.fronteira"))
+            .and_then(|n| match n {
+                centelha_data::Node::Text(t) => Some(t.as_str()),
+                _ => None,
+            });
+        let arcane = arcane_page::build(&arts, frontier).map_err(SiteError::Page)?;
+        let master = master_page::Master {
+            steps: centelha_data::load_difficulty(content_dir)?,
+        };
         let arts_rules = rules
             .arcane_full
             .clone()
@@ -279,11 +304,14 @@ impl Site {
             equipment: equipment::load(content_dir, &skill_names(content_dir)?)?,
             arts,
             arts_rules,
+            arcane,
+            master,
             techniques: techniques::load(content_dir, &rules)?,
             sheet_data,
             sheet_techniques: sheet_page::techniques_html(content_dir, &rules)?,
             paths,
             bestiary,
+            editor_data: editor_data::load_data(content_dir)?,
             ref_targets,
             diagrams,
             content_dir: content_dir.to_path_buf(),
@@ -449,6 +477,23 @@ impl Site {
                 move || view! { <bestiary::BestiaryPage data=data.clone()/> }.into_any(),
             ),
         });
+        // O editor do bestiário (tarefa 059), sem link que leve a ele até a
+        // fase 3, fora da busca e com `noindex`.
+        let (base, data) = (self.base.clone(), self.editor_data.clone());
+        pages.push(Page {
+            path: format!("{}/index.html", editor_page::PATH),
+            html: self.document(
+                PageInfo {
+                    path: editor_page::PATH.to_string(),
+                    title: editor_page::TITLE.to_string(),
+                    wide: true,
+                    toc: Vec::new(),
+                    refs: false,
+                },
+                Some("O editor das criaturas do bestiário: a fonte em JSON, os valores calculados e o rascunho guardado neste navegador."),
+                move || view! { <editor_page::EditorPage base data/> }.into_any(),
+            ),
+        });
         // O guia do bestiário, "Como ler as fichas" (`bestiario/guia.astro`): o
         // texto que saiu do topo do bestiário na fonte nova (tarefa 055).
         let (base, top) = (self.base.clone(), self.bestiary.top.clone());
@@ -464,6 +509,61 @@ impl Site {
                 },
                 Some("O que as fichas do Bestiário mostram e como lê-las: ataque e dano prontos, poderes, dano e sopro, valores médios, fraqueza e resistência, regra de Horda."),
                 move || bestiary::top::guide_view(&base, top.weak, top.total),
+            ),
+        });
+        // As páginas sem ilha da tarefa 060: as Árvores, o Arcano e a Área do Mestre.
+        let (base, paths) = (self.base.clone(), self.paths.clone());
+        pages.push(Page {
+            path: format!("{}/index.html", tree_page::PATH),
+            html: self.document_with_headings(
+                PageInfo {
+                    path: tree_page::PATH.to_string(),
+                    title: tree_page::TITLE.to_string(),
+                    wide: true,
+                    toc: Vec::new(),
+                    refs: true,
+                },
+                Some(tree_page::DESCRIPTION),
+                move || {
+                    view! { <tree_page::TreePage base=base.clone() paths=paths.clone()/> }
+                        .into_any()
+                },
+            ),
+        });
+        let (base, arcane) = (self.base.clone(), self.arcane.clone());
+        pages.push(Page {
+            path: format!("{}/index.html", arcane_page::PATH),
+            html: self.document_with_headings(
+                PageInfo {
+                    path: arcane_page::PATH.to_string(),
+                    title: arcane_page::TITLE.to_string(),
+                    wide: false,
+                    toc: Vec::new(),
+                    refs: true,
+                },
+                Some(arcane_page::DESCRIPTION),
+                move || {
+                    view! { <arcane_page::ArcanePage base=base.clone() arcane=arcane.clone()/> }
+                        .into_any()
+                },
+            ),
+        });
+        let (base, master) = (self.base.clone(), self.master.clone());
+        pages.push(Page {
+            path: format!("{}/index.html", master_page::PATH),
+            html: self.document_with_headings(
+                PageInfo {
+                    path: master_page::PATH.to_string(),
+                    title: master_page::TITLE.to_string(),
+                    wide: true,
+                    toc: Vec::new(),
+                    refs: true,
+                },
+                Some(master_page::DESCRIPTION),
+                move || {
+                    view! { <master_page::MasterPage base=base.clone() master=master.clone()/> }
+                        .into_any()
+                },
             ),
         });
         // As Proezas: o índice e uma página por Proeza.
@@ -661,6 +761,7 @@ impl Site {
             format!("{} · Centelha", page.title)
         };
         let has_refs = page.refs;
+        let page_path = page.path.clone();
         let pkg = pkg_for(&page.path);
         let owner = Owner::new_root(Some(Arc::new(SsrSharedContext::new_islands())));
         let (scripts, mut body) = owner.with(move || {
@@ -697,7 +798,7 @@ impl Site {
 <meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n\
 <title>{title}</title>\n\
 <meta name=\"description\" content=\"{description}\">\n\
-<link rel=\"icon\" href=\"{b}favicon.ico\" sizes=\"any\">\n\
+{robots}<link rel=\"icon\" href=\"{b}favicon.ico\" sizes=\"any\">\n\
 <link rel=\"icon\" href=\"{b}favicon.svg\" type=\"image/svg+xml\">\n\
 <link rel=\"icon\" href=\"{b}favicon-32.png\" type=\"image/png\" sizes=\"32x32\">\n\
 <link rel=\"icon\" href=\"{b}favicon-16.png\" type=\"image/png\" sizes=\"16x16\">\n\
@@ -713,6 +814,11 @@ impl Site {
 </html>\n",
             title = escape_html(&full_title),
             description = escape_html(description),
+            robots = if page_path == editor_page::PATH {
+                "<meta name=\"robots\" content=\"noindex\">\n"
+            } else {
+                ""
+            },
         )
     }
 

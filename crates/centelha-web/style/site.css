@@ -56,16 +56,17 @@
   --accent: #00BAB4;
   --accent-strong: #0B3B47;
   --accent-soft: #2E8C86;
-  --accent-texto: #2E8C86;
+  --accent-texto: #26736E; /* mais escura que a do site atual, para o AA (tarefa 062) */
   --link: var(--accent-strong);
   --on-accent: #0B3B47;
   --on-accent-strong: #f6efda;
   --rule: #cdbd92;
-  --gold: #b08d3a;
+  --gold: #7D6429;         /* idem */
   --shadow: rgba(60,45,15,.12);
   --perigo: #a02017;      /* texto/borda de acao destrutiva */
   --perigo-bg: var(--perigo);   /* mesma acao, preenchida */
   --on-perigo: #ffffff;
+  --dano: #984727;        /* a fraqueza de elemento no card do bestiário: 4,6 ou mais também sobre o fundo dela, 10% de --dano (tarefa 064) */
   --ok: #1d6f33;
   --select-arrow: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%230B3B47' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
 }
@@ -91,6 +92,7 @@
   --perigo: #ff9b91;
   --perigo-bg: #c1352c;
   --on-perigo: #ffffff;
+  --dano: #d98a6a;
   --ok: #6fdc92;
   --select-arrow: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%233fc9c2' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
 }
@@ -116,6 +118,7 @@
   --perigo: #8c1b13;
   --perigo-bg: #8c1b13;
   --on-perigo: #ffffff;
+  --dano: #AC512C;
   --ok: #14601f;
   --select-arrow: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%23083f3b' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
   --lh-tema: 1.7;
@@ -2191,7 +2194,7 @@ html[data-theme='classico'][data-fundo="ficha"] body.page-ficha .sheet-frame {
 .besta-corpo { display: flex; flex-direction: column; padding: .7rem .9rem .85rem; }
 .besta-head { display: flex; flex-wrap: wrap; gap: .38rem; align-items: center; }
 .besta-nome { font-size: var(--fs-corpo); color: var(--accent-texto); line-height: 1.15; }
-.besta-nome-en { font-size: var(--fs-micro); font-weight: 400; color: var(--muted); font-style: italic; }
+.besta-nome-en { font-size: var(--fs-micro); font-weight: 400; color: var(--ink-soft); font-style: italic; }
 .badge.cat { background: var(--accent-strong); color: var(--on-accent-strong); }
 .besta-con { font-style: italic; margin: .3rem 0 .4rem; font-size: var(--fs-rotulo); }
 .besta-porte { display: flex; flex-wrap: wrap; align-items: baseline; gap: .35rem; margin: 0 0 .5rem; font-size: var(--fs-rotulo); color: var(--ink-soft); }
@@ -2280,6 +2283,11 @@ html[data-theme='classico'][data-fundo="ficha"] body.page-ficha .sheet-frame {
 /* O visor da arte (fatia 7), como o `bestiario.astro`. */
 .lightbox { position: fixed; inset: 0; z-index: 90; display: flex; align-items: center; justify-content: center; padding: 1.5rem; background: color-mix(in srgb, #1a120a 82%, transparent); backdrop-filter: blur(3px); animation: lb-in .18s ease; }
 .lightbox[hidden] { display: none; }
+/* O visor e o carrossel são `<dialog>` (tarefa 058): eles mesmos cobrem a
+   tela, como o cartão, e o fundo do navegador fica transparente. */
+dialog.lightbox, dialog.galeria { width: 100%; height: 100%; max-width: none; max-height: none; margin: 0; border: 0; color: inherit; overflow: visible; }
+dialog.lightbox:not([open]), dialog.galeria:not([open]) { display: none; }
+dialog.lightbox::backdrop, dialog.galeria::backdrop { background: transparent; }
 .lightbox figure { margin: 0; max-width: min(680px, 92vw); max-height: 88vh; display: flex; flex-direction: column; align-items: center; gap: .6rem; }
 /* Mesma receita do card: pergaminho na moldura, multiply na arte. Sem isso o
    fundo branco do PNG fica opaco por cima do gradiente e o zoom sai branco. */
@@ -2329,6 +2337,9 @@ html[data-theme='classico'][data-fundo="ficha"] body.page-ficha .sheet-frame {
 /* Ao devolver o foco à lupa, a rolagem 'nearest' a deixava rente à borda: no
    alto, sob a barra fixa do celular; embaixo, sob o voltar ao topo. */
 .arte-lupa { scroll-margin: 4rem 0 5.5rem; }
+/* A lupa da criatura de uma imagem só (tarefa 058): o símbolo pelo CSS, fora
+   do texto da página. */
+.arte-lupa:empty::before { content: "⌕"; }
 .galeria { position: fixed; inset: 0; z-index: 85; display: flex; align-items: center; justify-content: center; padding: 1rem; background: color-mix(in srgb, #1a120a 82%, transparent); }
 .galeria[hidden] { display: none; }
 .gal-caixa { width: min(980px, 100%); max-height: calc(100vh - 2rem); overflow: auto; background: var(--panel); border: 1px solid var(--panel-border); border-radius: var(--r-lg); padding: .8rem 1rem 1rem; box-shadow: 0 18px 50px rgba(0,0,0,.5); }
@@ -2363,7 +2374,7 @@ html[data-theme='classico'][data-fundo="ficha"] body.page-ficha .sheet-frame {
 .gal-mini img { display: block; width: 100%; height: 100%; object-fit: contain; }
 .gal-mini.atual { border-color: var(--accent); box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 35%, transparent); }
 .gal-todas-wrap { margin: .7rem 0 0; text-align: center; }
-.gal-todas { border: 1px solid var(--accent); background: transparent; color: var(--accent); border-radius: var(--r-sm); cursor: pointer; padding: .35rem .9rem; font-family: 'Cinzel'; }
+.gal-todas { border: 1px solid var(--accent-texto); background: transparent; color: var(--accent-texto); border-radius: var(--r-sm); cursor: pointer; padding: .35rem .9rem; font-family: 'Cinzel'; }
 .gal-grade { display: grid; grid-template-columns: repeat(auto-fill, minmax(8rem, 1fr)); gap: .5rem; }
 .gal-celula { padding: 0; aspect-ratio: 3 / 2; overflow: hidden; cursor: zoom-in; border: 1px solid var(--panel-border); border-radius: var(--r-sm); background: #efe4c9; }
 .gal-celula img { display: block; width: 100%; height: 100%; object-fit: contain; }
@@ -2423,3 +2434,85 @@ html[data-theme='classico'][data-fundo="ficha"] body.page-ficha .sheet-frame {
 @media (prefers-reduced-motion: reduce) { .infobox { animation: none; } }
 /* A faísca fora da tela (fatia 7): a ilha pausa o SMIL, e o brilho para aqui. */
 .centelha-spark.fora-de-vista { animation-play-state: paused; }
+
+/* ===== As páginas sem ilha da tarefa 060 (o <style> de cada página do site atual) ===== */
+/* arvore/: os cartões são uma lista (ul), sem marcador nem recuo. */
+.pa-lista { list-style: none; margin: 0; padding: 0; }
+.pa-lista > li { margin: 0; }
+.pa-card { display: block; height: 100%; text-decoration: none; color: inherit; }
+
+/* arcano/ */
+.nomes { margin: .6rem 0 0; padding-left: 1.1rem; }
+.nomes li { margin-bottom: .35rem; line-height: 1.5; }
+.trilhas-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(var(--card-min-md), 100%), 1fr)); gap: 1rem; margin-top: 1rem; }
+.trilha h3 { margin: 0 0 .5rem; color: var(--accent-texto); font-size: var(--fs-corpo); }
+.trilha .tl-tag { font-family: 'Cinzel'; font-size: var(--fs-micro); letter-spacing: .1em; text-transform: uppercase; color: var(--gold); font-weight: normal; }
+.trilha p { font-size: var(--fs-rotulo); line-height: 1.5; margin: 0 0 .5rem; }
+.trilha .tl-ex { font-size: var(--fs-rotulo); color: var(--ink-soft); margin-bottom: 0; }
+.resumo-bloco { margin-top: 1rem; }
+.resumo-artes { list-style: none; margin: .4rem 0 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(var(--card-min-md), 100%), 1fr)); gap: .35rem 1.2rem; }
+.resumo-artes li { line-height: 1.4; font-size: var(--fs-rotulo); }
+.resumo-artes .ra-nome { font-family: 'Cinzel'; color: var(--accent-texto); text-decoration: none; margin-right: .4rem; }
+.resumo-artes .ra-nome:hover { text-decoration: underline; }
+
+/* mestre/ */
+h3.sub { font-family: 'Cinzel'; font-size: var(--fs-aux); color: var(--accent-strong); margin: 1.4rem 0 .5rem; }
+/* A tabela larga rola dentro do próprio quadro (no celular, sem empurrar a página). */
+.tab-wrap { max-width: 100%; overflow-x: auto; border: 1px solid var(--rule); border-radius: var(--r-lg); margin: .3rem 0 1rem; }
+.tab-wrap > table { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; margin: 0; }
+.tab-wrap th, .tab-wrap td { padding: .4rem .6rem; text-align: left; border-bottom: 1px solid var(--rule); }
+/* O cabeçalho de linha (th scope=row) lê como a célula do site atual: sem negrito nem centro do navegador. */
+.tab-wrap tbody th { font-family: inherit; font-weight: inherit; font-size: inherit; color: inherit; letter-spacing: normal; text-transform: none; background: var(--panel); }
+.tab-wrap thead th { font-family: 'Cinzel'; font-size: var(--fs-micro); text-transform: uppercase; letter-spacing: .04em; color: var(--on-accent); background: var(--accent); position: sticky; top: 0; }
+.tab-wrap td.c, .tab-wrap th.c { text-align: center; }
+/* A primeira coluna (a Soma, a Dificuldade) fica presa à esquerda quando a tabela rola. */
+.tab-wrap table.fixa :is(thead, tbody) :is(th, td):first-child { position: sticky; left: 0; z-index: 1; }
+.tab-wrap table.fixa thead th:first-child { z-index: 2; }
+/* No celular, a tabela larga rola no quadro em vez de espremer as colunas em linhas de uma palavra. */
+.tab-wrap > table.deg, .tab-wrap > table.ex { min-width: 40rem; }
+.tab-wrap .prob td { white-space: nowrap; }
+.prob td.dados, .heat .d { color: var(--ink-soft); font-size: var(--fs-micro); }
+.prob b { color: var(--accent-strong); font-size: var(--fs-aux); }
+.prob .pc { color: var(--ink-soft); font-size: var(--fs-micro); }
+.deg .nome { font-family: 'Cinzel'; color: var(--accent-strong); font-weight: 600; }
+.mult { margin: .3rem 0 1rem; padding-left: 1.2rem; }
+.mult b { color: var(--accent-strong); }
+.heat { font-size: var(--fs-micro); }
+.tab-wrap .heat th, .tab-wrap .heat td { padding: .3rem .35rem; text-align: center; border: 1px solid rgba(0,0,0,.08); white-space: nowrap; }
+.heat thead th { background: var(--accent); color: var(--on-accent); }
+.tab-wrap .heat th.lbl { position: sticky; left: 0; z-index: 2; background: var(--panel); color: var(--ink); font-family: 'Cinzel'; font-weight: 700; }
+.tab-wrap .heat thead th.lbl { background: var(--accent); color: var(--on-accent); z-index: 3; }
+.tab-wrap .heat th.lbl.d { left: 2.4rem; font-weight: 500; font-size: var(--fs-micro); color: var(--ink-soft); }
+.tab-wrap .heat thead th.lbl.d { color: var(--on-accent); }
+.tab-wrap .heat th.lbl:first-child { min-width: 2.4rem; box-sizing: border-box; }
+.heat tbody td { color: #111; font-weight: 600; }
+.heat tbody tr:hover td { outline: 1px solid rgba(0,0,0,.4); outline-offset: -1px; }
+.legend { display: flex; align-items: center; gap: .6rem; margin: .2rem 0 .6rem; }
+.legend .cap { font-family: 'Cinzel'; font-size: var(--fs-micro); color: var(--ink-soft); }
+.legend .grad { display: inline-flex; height: 13px; border: 1px solid var(--rule); border-radius: var(--r-sm); overflow: hidden; }
+.legend .grad span { width: 11px; height: 100%; }
+/* As palavras da legenda do mapa, em AA nos três temas (no site atual, uma cor só: o verde
+   ficava em 3,0:1 no clássico e o vermelho em 3,3:1 no escuro). Tarefa 060. */
+.verde { color: hsl(120 60% 28%); font-weight: 700; }
+.vermelho { color: hsl(0 65% 42%); font-weight: 700; }
+[data-theme='escuro'] .verde { color: hsl(120 60% 42%); }
+[data-theme='escuro'] .vermelho { color: hsl(0 75% 64%); }
+.ex td.per { color: var(--ink-soft); font-size: var(--fs-rotulo); white-space: nowrap; }
+.ex td.dif { font-family: 'Cinzel'; font-weight: 700; color: var(--accent-strong); }
+.ex td.obs { color: var(--ink-soft); font-size: var(--fs-rotulo); font-style: italic; }
+
+/* O editor do bestiário, bestiario/editor/ (tarefa 059): as peças da janela
+   do site atual (BestiaEditor.astro), numa página. */
+.ed-voltar { margin-top: 0; }
+.ed-colunas { display: grid; grid-template-columns: 3fr 2fr; gap: 1rem; align-items: start; }
+.ed-campo { display: grid; gap: .4rem; }
+#ed-fonte, #ed-json { width: 100%; min-height: 55vh; font-family: monospace; font-size: .9rem; line-height: 1.45; }
+#ed-der { white-space: pre-wrap; overflow-wrap: anywhere; }
+.ed-problemas { padding-left: 1.2rem; overflow-wrap: anywhere; }
+.ed-status { min-height: 1.5em; white-space: pre-line; overflow-wrap: anywhere; }
+.ed-acoes { display: flex; gap: .6rem; align-items: center; flex-wrap: wrap; margin-block: 1rem; }
+#ed-arquivo { max-width: 14rem; }
+@media (max-width: 700px) {
+  .ed-colunas { grid-template-columns: 1fr; }
+  #ed-fonte { min-height: 45vh; }
+}

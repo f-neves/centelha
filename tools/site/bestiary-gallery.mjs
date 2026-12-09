@@ -47,7 +47,8 @@ const FOCUS = `(() => { const e = document.activeElement; if (!e || e === docume
 export const READ = `(() => {
   const rel = ${REL};
   const $ = (id) => document.getElementById(id);
-  const shown = (e) => !!e && !e.hidden && getComputedStyle(e).display !== 'none';
+  // o carrossel e o visor: \`div\` no site atual, \`<dialog>\` aqui (tarefa 058)
+  const shown = (e) => !!e && (e.tagName === 'DIALOG' ? e.open : !e.hidden && getComputedStyle(e).display !== 'none');
   const g = $('galeria'); const lb = $('lightbox');
   const open = shown(g); const lbOpen = shown(lb);
   const nav = (p) => ['ant', 'prox'].map((k) => { const b = $(p + '-crt-' + k); return b ? [b.disabled, b.querySelector('.crt-nome')?.textContent ?? null, b.getAttribute('aria-label'), b.title] : null; });
@@ -79,7 +80,7 @@ const escape = (page) => press(page, 'Escape', 'Escape', 27);
 const arrow = (page, right, shift = false) => press(page, right ? 'ArrowRight' : 'ArrowLeft', right ? 'ArrowRight' : 'ArrowLeft', right ? 39 : 37, shift);
 
 /** O botão de andar do visor que está aberto. */
-const NAV_BUTTON = (next) => `#galeria:not([hidden]) #gal-crt-${next ? 'prox' : 'ant'}, #lightbox:not([hidden]) #lb-crt-${next ? 'prox' : 'ant'}`;
+const NAV_BUTTON = (next) => `#galeria:is(dialog[open], div:not([hidden])) #gal-crt-${next ? 'prox' : 'ant'}, #lightbox:is(dialog[open], div:not([hidden])) #lb-crt-${next ? 'prox' : 'ant'}`;
 
 /** Um clique no ponto (x, y) com o mouse do navegador. */
 async function clickPoint(page, x, y) {
@@ -161,7 +162,9 @@ async function runCarousel(page, add) {
   }
   // o oitavo sai do carrossel (para onde, depende do resto da página)
   await press(page, 'Tab', 'Tab', 9);
-  const leaves = await page.eval("!document.activeElement?.closest('#galeria')");
+  // depois do último botão, o diálogo modal passa o foco pela barra do
+  // navegador (o `body` na página) e volta a ele: isso não é sair
+  const leaves = await page.eval("(() => { const a = document.activeElement; return !!a && a !== document.body && !a.closest('#galeria'); })()");
   await page.eval("(document.getElementById('gal-fechar')?.focus(), true)");
   await add(`${at}: Tab 8 vezes`, { tabs, leaves });
   await page.eval("(document.getElementById('gal-fechar')?.focus(), true)");
@@ -303,6 +306,19 @@ async function runAll(page, add) {
   await add('todas: Esc');
 }
 
+/** As diferenças de propósito da tarefa 058, que a comparação deixa de
+ * conferir contra o site atual e confere pelo comportamento novo (`exceptions`
+ * conta quantos passos cada uma pulou):
+ * - `Tab preso`: no passo do Tab, o site atual deixa o oitavo Tab sair do
+ *   carrossel; aqui os oito ficam dentro dele;
+ * - `foco na lupa`: com tudo fechado, o foco fica na lupa do card (no site
+ *   atual, aberto pela arte, ia para o `body`; e a criatura de uma imagem só
+ *   não tinha lupa);
+ * - `foco no diálogo`: com o carrossel ou o visor aberto, o foco fica dentro
+ *   do diálogo de cima (no site atual, aberto pelo clique, ficava no `body`,
+ *   atrás da janela). */
+export const GALLERY_EXCEPTIONS = ['Tab preso', 'foco na lupa', 'foco no diálogo'];
+
 /** As diferenças entre a referência e a página, por passo. O conteúdo do
  * repositório não traz as imagens da galeria de quase nenhuma criatura (R43),
  * e isso muda três coisas, que a comparação deixa passar e conta
@@ -319,6 +335,7 @@ export function diffGallery(want, got) {
   const out = [];
   let contentSkips = 0;
   let lastOther = false;
+  const exceptions = Object.fromEntries(GALLERY_EXCEPTIONS.map((e) => [e, 0]));
   if (want.length !== got.length) out.push(`${got.length} passos em vez de ${want.length}`);
   for (let i = 0; i < Math.min(want.length, got.length); i++) {
     const w = want[i].state;
@@ -330,6 +347,24 @@ export function diffGallery(want, got) {
     if (w.card != null || g.card != null) lastOther = other;
     let keys = other ? ['name', 'nav', 'overflow', 'card', 'clicked'] : Object.keys(w).filter((k) => k !== 'visible' && k !== 'full');
     if (closedAfterOther) keys = keys.filter((k) => k !== 'focus');
+    if (want[i].step.endsWith('Tab 8 vezes')) {
+      keys = keys.filter((k) => k !== 'tabs' && k !== 'leaves');
+      exceptions['Tab preso']++;
+      if (g.leaves !== false || !Array.isArray(g.tabs) || !g.tabs.every((t) => t.endsWith('@galeria'))) out.push(`${at}: o Tab saiu do carrossel (${JSON.stringify(g.tabs)}, o oitavo fora ${g.leaves})`);
+    }
+    if (!g.open && !g.lb && w.focus !== g.focus && keys.includes('focus')) {
+      keys = keys.filter((k) => k !== 'focus');
+      exceptions['foco na lupa']++;
+      if (!/^button\.arte-lupa@/.test(g.focus)) out.push(`${at}: com tudo fechado, o foco em ${JSON.stringify(g.focus)}, e não na lupa de um card`);
+    }
+    // com um diálogo aberto, o foco fica dentro do de cima em todo passo
+    // (mesmo onde o site atual também deixava o foco fora, no `body`)
+    if ((g.open || g.lb) && keys.includes('focus')) {
+      keys = keys.filter((k) => k !== 'focus');
+      if (w.focus !== g.focus) exceptions['foco no diálogo']++;
+      const top = g.lb ? '@lightbox' : '@galeria';
+      if (typeof g.focus !== 'string' || !g.focus.endsWith(top)) out.push(`${at}: com o ${g.lb ? 'visor' : 'carrossel'} aberto, o foco em ${JSON.stringify(g.focus)}, e não dentro dele`);
+    }
     const otherArt = !other && w.lb && g.lb && w.lb[0] !== g.lb[0];
     if (otherArt) {
       keys = keys.filter((k) => k !== 'lb');
@@ -341,7 +376,7 @@ export function diffGallery(want, got) {
       if (JSON.stringify(w[k]) !== JSON.stringify(g[k])) out.push(`${at}: ${k} ${JSON.stringify(g[k])} em vez de ${JSON.stringify(w[k])}`);
     }
   }
-  return { diffs: out, contentSkips };
+  return { diffs: out, contentSkips, exceptions };
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === resolve(new URL(import.meta.url).pathname.replace(/^\/(\w:)/, '$1'))) {
