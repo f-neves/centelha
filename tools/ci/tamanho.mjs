@@ -127,6 +127,15 @@ for (const it of itens) {
     linhas.push(`| ${nome} | ${n(it.bruto)} | ${n(it.gzip)} |`);
   }
 }
+// O limite de revisão do pacote da conta (ADR 0009): passando dele, a medida da divisão por área volta antes do
+// merge seguinte. É aviso, não falha: o teto de cada PR segue o `tetos.json`.
+const LIMITE_CONTA = 300_000;
+const conta = itens.find((i) => i.rotulo.includes('centelha_conta_bg.wasm'));
+if (conta && !conta.ausente && conta.gzip > LIMITE_CONTA) {
+  const aviso = `o pacote da conta passou de ${n(LIMITE_CONTA)} B com gzip (${n(conta.gzip)} B): meça a divisão por área antes do merge seguinte (ADR 0009).`;
+  linhas.push('', `> **Aviso:** ${aviso}`);
+  console.log(`::warning::${aviso}`);
+}
 linhas.push('');
 const texto = `${linhas.join('\n')}\n`;
 
