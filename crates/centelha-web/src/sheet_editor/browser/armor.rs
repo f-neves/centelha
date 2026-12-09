@@ -141,6 +141,7 @@ impl Editor {
             let sheet = self.sheet.borrow();
             let cat = self.tables.sheet_tables().catalog();
             let open = self.open_panels.borrow();
+            let ro = self.read_only;
             let mut cards = String::new();
             for p in pieces(&sheet) {
                 let Some(item) = cat.piece_item(Some(&p)) else {
@@ -161,11 +162,36 @@ impl Editor {
                 let book_name = item.get("nome").map_or_default(js_text);
                 let fields: String = ARMOR_EDIT_FIELDS
                     .iter()
-                    .map(|f| field_html(&key, f, Some(&item), origin.as_ref()))
+                    .map(|f| field_html(&key, f, Some(&item), origin.as_ref(), ro))
                     .collect();
+                // a ficha salva (`readOnly`): sem `ordenavel`, "Vestir" desligado, sem as ações e
+                // sem o "restaurar"; o nome do painel desligado
+                let sortable = if ro {
+                    String::new()
+                } else {
+                    format!(
+                        " tabindex=\"0\" title=\"Arraste para reordenar (ou use as setas com o card em foco)\" aria-label=\"{n}: arraste ou use as setas para mudar a ordem\""
+                    )
+                };
+                let actions = if ro {
+                    String::new()
+                } else {
+                    format!(
+                        "<div class=\"eq-acoes\"><button type=\"button\" class=\"eq-ed\" data-eqm-tog=\"{k}\" title=\"Ajustar nome, valores e imagem desta peça\" aria-expanded=\"{}\">✎ ajustar</button><button type=\"button\" class=\"eq-rm\" data-arm-rm=\"{u}\" title=\"Descartar esta peça\" aria-label=\"Excluir {n}\">Excluir</button></div>",
+                        open.contains(&key)
+                    )
+                };
+                let reset = if ro {
+                    String::new()
+                } else {
+                    format!(
+                        "<button type=\"button\" class=\"eqm-reset\" data-eqm-reset=\"{k}\">restaurar</button>"
+                    )
+                };
+                let dis = if ro { " disabled" } else { "" };
                 let _ = write!(
                     cards,
-                    "<div class=\"eq-peca arm{}{}\" data-arm-peca=\"{u}\" tabindex=\"0\" title=\"Arraste para reordenar (ou use as setas com o card em foco)\" aria-label=\"{n}: arraste ou use as setas para mudar a ordem\">{}<div class=\"eq-peca-corpo\"><div class=\"eq-peca-nome\">{n}</div><div class=\"eq-nums\" data-arm-nums=\"{u}\">{}</div><button type=\"button\" class=\"eq-vestir{}\" data-arm-vestir=\"{u}\">{}</button><div class=\"eq-acoes\"><button type=\"button\" class=\"eq-ed\" data-eqm-tog=\"{k}\" title=\"Ajustar nome, valores e imagem desta peça\" aria-expanded=\"{}\">✎ ajustar</button><button type=\"button\" class=\"eq-rm\" data-arm-rm=\"{u}\" title=\"Descartar esta peça\" aria-label=\"Excluir {n}\">Excluir</button></div></div><div class=\"eq-mod\" data-eq-pan=\"{k}\"{}><label class=\"eqm-c eqm-nome\"><span>Nome</span><input type=\"text\" class=\"eq-nome-in\" data-arm-nome=\"{u}\" value=\"{}\" placeholder=\"{}\" aria-label=\"Nome desta peça\" /></label>{fields}<button type=\"button\" class=\"eqm-reset\" data-eqm-reset=\"{k}\">restaurar</button>{}</div></div>",
+                    "<div class=\"eq-peca arm{}{}\" data-arm-peca=\"{u}\"{sortable}>{}<div class=\"eq-peca-corpo\"><div class=\"eq-peca-nome\">{n}</div><div class=\"eq-nums\" data-arm-nums=\"{u}\">{}</div><button type=\"button\" class=\"eq-vestir{}\" data-arm-vestir=\"{u}\"{dis}>{}</button>{actions}</div><div class=\"eq-mod\" data-eq-pan=\"{k}\"{}><label class=\"eqm-c eqm-nome\"><span>Nome</span><input type=\"text\" class=\"eq-nome-in\" data-arm-nome=\"{u}\" value=\"{}\" placeholder=\"{}\"{dis} aria-label=\"Nome desta peça\" /></label>{fields}{reset}{}</div></div>",
                     if worn { " vestida" } else { "" },
                     if adjusted { " ajustado" } else { "" },
                     super::photo::piece_slot(
@@ -174,29 +200,33 @@ impl Editor {
                         "armadura",
                         &name,
                         art_id(&p),
-                        open.contains(&key)
+                        open.contains(&key),
+                        ro
                     ),
                     armor_nums(&item),
                     if worn { " on" } else { "" },
                     if worn { "✓ Vestida" } else { "Vestir" },
-                    open.contains(&key),
                     if open.contains(&key) { "" } else { " hidden" },
                     escape(&own_name),
                     escape(&book_name),
-                    super::photo::frame_block(&key, &p),
+                    super::photo::frame_block(&key, &p, ro),
                 );
             }
             if cards.is_empty() {
-                cards.push_str(
-                    "<p class=\"muted eq-vazio\">Nenhuma armadura ainda: escolha uma no catálogo.</p>",
-                );
+                cards.push_str(if ro {
+                    "<p class=\"muted eq-vazio\">Sem armaduras.</p>"
+                } else {
+                    "<p class=\"muted eq-vazio\">Nenhuma armadura ainda: escolha uma no catálogo.</p>"
+                });
             }
             cards
         };
         list_el.set_inner_html(&html);
-        add_el.set_inner_html(
-            "<div class=\"eq-add\"><button type=\"button\" class=\"btn eq-add-btn\" data-arm-add>\u{ff0b} Adicionar item</button></div>",
-        );
+        add_el.set_inner_html(if self.read_only {
+            ""
+        } else {
+            "<div class=\"eq-add\"><button type=\"button\" class=\"btn eq-add-btn\" data-arm-add>\u{ff0b} Adicionar item</button></div>"
+        });
         self.render_absorption();
         self.frame_all();
     }
@@ -520,6 +550,10 @@ fn on_click(e: &Rc<Editor>, t: &Element) {
                 .is_some()
         })
     };
+    // o "abrir o ajuste" vale também na ficha salva (`ligarAjustes`); o resto do clique, não
+    if e.read_only && inside("[data-eqm-tog]").is_none() {
+        return;
+    }
     if inside("[data-arm-add]").is_some() {
         open_catalog(e);
         return;
@@ -582,7 +616,7 @@ fn on_click(e: &Rc<Editor>, t: &Element) {
         }
         let _ = b.set_attribute("aria-expanded", if open { "true" } else { "false" });
         if let Some(c) = e.el("eq-armaduras") {
-            super::photo::toggle_frame_mode(&c, &key, open);
+            super::photo::toggle_frame_mode(&c, &key, open && !e.read_only);
         }
         return;
     }
@@ -646,7 +680,7 @@ pub(super) fn bind(ed: &Rc<Editor>) {
             else {
                 return;
             };
-            if inp.closest("#eq-armaduras").ok().flatten().is_some() {
+            if !e.read_only && inp.closest("#eq-armaduras").ok().flatten().is_some() {
                 on_input(&e, &inp);
             }
         });
@@ -657,7 +691,7 @@ pub(super) fn bind(ed: &Rc<Editor>) {
             let Some(t) = ev.target().and_then(|t| t.dyn_into::<Element>().ok()) else {
                 return;
             };
-            if t.closest("#eq-armaduras").ok().flatten().is_none() {
+            if e.read_only || t.closest("#eq-armaduras").ok().flatten().is_none() {
                 return;
             }
             if let Some(sel) = t.dyn_ref::<HtmlSelectElement>()

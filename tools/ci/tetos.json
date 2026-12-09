@@ -10,9 +10,9 @@
     },
     {
       "arquivo": "pkg/centelha_ficha_bg.wasm",
-      "base": 427816,
-      "teto": 437000,
-      "motivo": "o WebAssembly da ficha (ADR 0006, item 4), que só a página ficha/ baixa: 427.816 B com gzip, medida do CI do PR 256 em 5f0a6d6 (tarefas 057 e 057b, o foco da ilha sem rolagem suave; eram 426.839 B). Soma duas mudanças: as oito ilhas que a página não usa ficam fora do pacote (tarefa 045, PR 204; de 559.405 para 531.688 B) e o pacote compila com `opt-level = \"z\"` (tarefa 067; mais uns 20%). Teto de 437.000 B: a base mais 2% (436.372 B), arredondado ao milhar seguinte. O `teto.mjs` mede o tamanho, não o nível de otimização: quem mostra que o pacote saiu com `z` é a tabela de tamanho do job Site. O histórico das medidas fica no git."
+      "base": 428945,
+      "teto": 438000,
+      "motivo": "o WebAssembly da ficha (ADR 0006, item 4), que só as páginas ficha/ e personagem/ baixam: 428.945 B com gzip, medida do CI do PR 294 em 7706c9f (tarefa 071: o readOnly da ficha salva ponto a ponto, a ponte pelo DOM e o XP da mesa, +1.435 B sobre a medida do main; antes, 427.816 B no CI do PR 256). Soma duas mudanças: as oito ilhas que a página não usa ficam fora do pacote (tarefa 045, PR 204; de 559.405 para 531.688 B) e o pacote compila com `opt-level = \"z\"` (tarefa 067; mais uns 20%). Teto de 438.000 B: a base mais 2% (437.524 B), arredondado ao milhar seguinte. O `teto.mjs` mede o tamanho, não o nível de otimização: quem mostra que o pacote saiu com `z` é a tabela de tamanho do job Site. O histórico das medidas fica no git."
     },
     {
       "arquivo": "pkg/centelha_bestiario_editor_bg.wasm",
@@ -28,9 +28,9 @@
     },
     {
       "arquivo": "pkg/centelha_conta_bg.wasm",
-      "base": 143309,
-      "teto": 147000,
-      "motivo": "o WebAssembly da conta (tarefa 081, ADR 0009), com o cliente do Supabase e sem o Leptos, que só as páginas entrar/ e mesas/ e o clique em Sair baixam. Tarefa 068: a tela de mesas/ (crate centelha-telas, com a lista, o criar, o entrar por código e o sair da mesa) e, do main, a gravação da ficha do Backend (tarefas 085 e 086). 143.309 B com gzip, medida do CI do PR 293 em c394598 (a medida local de release era 143.178 B); eram 106.775 B na medida do CI do PR 285. Teto de 147.000 B: a base mais 2% (146.176 B), arredondado ao milhar seguinte."
+      "base": 155642,
+      "teto": 159000,
+      "motivo": "o WebAssembly da conta (tarefa 081, ADR 0009), com o cliente do Supabase e sem o Leptos, que só as páginas entrar/, mesas/ e personagem/ e o clique em Sair baixam. Tarefa 071: a tela de personagem/ (a ficha salva, a trilha, o recado e a ponte para a ilha da ficha). 155.642 B com gzip, medida do CI do PR 294 em 7706c9f (a local era 155.440 B); antes, 143.309 B na medida do CI do PR 293 (tarefa 068: a tela de mesas/ e, do main, a gravação da ficha do Backend). Teto de 159.000 B: a base mais 2% (158.755 B), arredondado ao milhar seguinte."
     },
     {
       "arquivo": "pkg/centelha_recompensa_bg.wasm",

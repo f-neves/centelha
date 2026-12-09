@@ -12,6 +12,7 @@
 //!   eventos.
 
 pub mod mesas;
+pub mod personagem;
 
 // ------------------------------------------------------------ as peças comuns das telas
 
