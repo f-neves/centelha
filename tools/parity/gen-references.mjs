@@ -24,6 +24,7 @@
 //   tests/parity/sheet-editor.json  a ficha nova, o XP gasto, os tetos e os pré-requisitos da ficha interativa (sheet-editor.mjs)
 //   tests/parity/bestiary-card.json  as contas que o card do bestiário faz na hora (bestiary.mjs)
 //   tests/parity/collate.json     a colação do localeCompare com 'pt' (collate.mjs)
+//   tests/parity/table-open.json  abrir a mesa: o cabeçalho, as abas, os botões e os nomes (table-open.mjs)
 //
 // O JSON não guarda -0 (o JSON.stringify escreve 0). Para a referência não
 // esconder um -0, todo -0 das saídas é gravado como o texto "-0", e o teste do
@@ -62,6 +63,7 @@ import { buildMarkerCases } from './markers.mjs';
 import { buildTableCreatureCases } from './table-creatures.mjs';
 import { buildTablesPageCases } from './tables-page.mjs';
 import { buildCharacterPageCases } from './character-page.mjs';
+import { buildTableOpenCases } from './table-open.mjs';
 import { buildCharacterFilesCases } from './character-files.mjs';
 import { buildReadRetryCases } from './read-retry.mjs';
 import { buildPostgrestWriteCases, buildXpInputCases, loadPostgrest, WRITE_ANON, WRITE_TOKEN, WRITE_URL } from './postgrest-write.mjs';
@@ -836,6 +838,21 @@ write('character-files.json', {
   cases: characterFiles.cases,
 }, 'cases');
 console.log(`${characterFiles.cases.length} cenários do retrato e dos arquivos da ficha`);
+// Abrir a mesa (src/lib/mesa-core.ts: abrirMesa, ligarCabecalho e nomesDe; as abas de src/lib/mesa-abas.ts): o código rodando de verdade.
+const tableOpen = await buildTableOpenCases({ srcDir: SRC, postgrest: loadPostgrest(SRC), transform });
+write('table-open.json', {
+  source,
+  note: 'Abrir a mesa no site atual (mesa-core.ts, o cabeçalho de toda página da mesa): cases são os cenários, com a aba (scenario.tab), o endereço (scenario.query), as respostas que o fetch de mentira deu (scenario.responses), o que os diálogos responderam (scenario.answers), os botões apertados (scenario.actions) e as chamadas do nomesDe (scenario.names); out traz os pedidos por rota (out.requests), o que a abertura escreveu (out.open, com a trilha lida do HTML do definirCrumbs real), o que cada botão fez (out.actions) e o que cada nomesDe devolveu (out.names). tabs são as abas do mesa-abas.ts. Os pedidos saem do postgrest-js real; o mesa-core.ts é lido inteiro, sem os import e export, e executado.',
+  counts: { cases: tableOpen.cases.length },
+  uid: tableOpen.uid,
+  anon: tableOpen.anon,
+  token: tableOpen.token,
+  url: tableOpen.url,
+  tabs: tableOpen.tabs,
+  playerTab: tableOpen.playerTab,
+  cases: tableOpen.cases,
+}, 'cases');
+console.log(`${tableOpen.cases.length} cenários de abrir a mesa`);
 // A repetição da leitura do postgrest-js do site atual: pedidos, esperas e resultado de cada cenário.
 const readRetry = await buildReadRetryCases({ srcDir: SRC, postgrest: loadPostgrest(SRC) });
 write('read-retry.json', {

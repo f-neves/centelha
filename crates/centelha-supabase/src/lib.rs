@@ -64,6 +64,7 @@ mod rows;
 mod session;
 mod storage;
 mod table_creatures;
+mod table_open;
 mod table_rpc;
 mod tables_page;
 mod transport;
@@ -121,6 +122,13 @@ pub use table_creatures::{
     ConfirmNotice, Notice, accounts_off_notice, add_creature_mutation, creature_tables_query,
     game_master_tables, game_master_tables_query, is_duplicate_error, load_tables_error_text,
     no_tables_notice, order_tables, remove_creature_mutation, sign_in_prompt, sign_in_url,
+};
+pub use table_open::{
+    MASTER_TEXT, NO_TABLE_TEXT, NOT_FOUND_TEXT as TABLE_NOT_FOUND_TEXT, NameCache, NameRow,
+    OpenTableRow, OpenedTable, PLAYER_TAB, PLAYER_TEXT, RoleRow, TABLE_TABS, TabLink, TableApi,
+    TableOpened, TableTab, dialogs as table_dialogs, edit_table_mutation, edited_name,
+    error_text as table_error_text, my_role_query, names_query, open_table_query, opened_table,
+    table_id_from_query, table_tab, text_content,
 };
 pub use table_rpc::{
     create_table_mutation, delete_account_mutation, delete_my_account_mutation,
