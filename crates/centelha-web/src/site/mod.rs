@@ -910,7 +910,7 @@ impl Site {
 </html>\n",
             title = escape_html(&full_title),
             description = escape_html(description),
-            robots = if page_path == editor_page::PATH || page_path == entrar_page::PATH {
+            robots = if out_of_search(&page_path) {
                 "<meta name=\"robots\" content=\"noindex\">\n"
             } else {
                 ""
@@ -1224,6 +1224,13 @@ fn glossary_scales(
 ///
 /// Por enquanto a contagem lê os dois arquivos aqui, só pelo tamanho e pelo
 /// campo `caminho`: o `centelha-data` ainda não tem os módulos de Técnicas e
+/// As páginas fora da busca e com `noindex`: o editor do bestiário (tarefa 059), a entrada (tarefa 081) e as que
+/// exigem login e só têm texto útil depois da sessão (`mesas/`, tarefa 068). O `<main>` leva
+/// `data-pagefind-ignore="all"`, sem `data-pagefind-body`.
+pub(crate) fn out_of_search(path: &str) -> bool {
+    [editor_page::PATH, entrar_page::PATH, mesas_page::PATH].contains(&path)
+}
+
 /// Artes (entram na fase 2). Quando entrarem, a contagem passa a usá-los.
 fn home_counts(content_dir: &Path) -> Result<HomeCounts, SiteError> {
     let read = |name: &str| -> Result<Vec<leptos::serde_json::Value>, SiteError> {
