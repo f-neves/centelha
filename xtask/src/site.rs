@@ -38,20 +38,61 @@ const PAGEFIND_VERSION: &str = "1.6.0";
 )]
 mod pkg_names;
 use pkg_names::{
-    BESTIARY_EDITOR_PKG_NAME, BESTIARY_PKG_NAME, PKG_NAME, REWARD_PKG_NAME, SHEET_PKG_NAME,
+    BESTIARY_EDITOR_PKG_NAME, BESTIARY_PKG_NAME, CONTA_PKG_NAME, PKG_NAME, REWARD_PKG_NAME,
+    SHEET_PKG_NAME,
 };
 /// A informação de depuração do gerador nativo (`CARGO_PROFILE_DEV_DEBUG`):
 /// nenhuma. Com ela, o linker passava de 7 GB ao recompilar o `centelha-web`.
 const GENERATOR_DEBUG: &str = "0";
 
-/// Os WebAssembly: a feature e o nome em `dist/pkg/` (o gerador escolhe qual a
-/// página carrega, em `centelha_web::site::pkg_for`).
-const PACKAGES: &[(&str, &str)] = &[
-    ("hydrate", PKG_NAME),
-    ("sheet", SHEET_PKG_NAME),
-    ("bestiary", BESTIARY_PKG_NAME),
-    ("bestiary-editor", BESTIARY_EDITOR_PKG_NAME),
-    ("reward", REWARD_PKG_NAME),
+/// Um WebAssembly do site: o crate, a feature que o recorta (nenhuma no crate da conta), o nome do
+/// arquivo que o `cargo` grava (`<crate>.wasm`, com sublinhado) e o nome em `dist/pkg/`.
+struct Package {
+    krate: &'static str,
+    feature: Option<&'static str>,
+    stem: &'static str,
+    name: &'static str,
+}
+
+/// Os WebAssembly: o gerador escolhe qual a página carrega, em `centelha_web::site::pkg_for`, e o da
+/// conta (`centelha-conta`, ADR 0009) só se carrega por `import()`: o endereço vai num `<meta>`.
+const PACKAGES: &[Package] = &[
+    Package {
+        krate: "centelha-web",
+        feature: Some("hydrate"),
+        stem: "centelha_web",
+        name: PKG_NAME,
+    },
+    Package {
+        krate: "centelha-web",
+        feature: Some("sheet"),
+        stem: "centelha_web",
+        name: SHEET_PKG_NAME,
+    },
+    Package {
+        krate: "centelha-web",
+        feature: Some("bestiary"),
+        stem: "centelha_web",
+        name: BESTIARY_PKG_NAME,
+    },
+    Package {
+        krate: "centelha-web",
+        feature: Some("bestiary-editor"),
+        stem: "centelha_web",
+        name: BESTIARY_EDITOR_PKG_NAME,
+    },
+    Package {
+        krate: "centelha-web",
+        feature: Some("reward"),
+        stem: "centelha_web",
+        name: REWARD_PKG_NAME,
+    },
+    Package {
+        krate: "centelha-conta",
+        feature: None,
+        stem: "centelha_conta",
+        name: CONTA_PKG_NAME,
+    },
 ];
 const WASM_FEATURES: &[&str] = &[
     "--enable-bulk-memory",
@@ -278,23 +319,27 @@ pub(crate) fn run(args: &[String]) -> Result<(), String> {
     let profile = if options.dev { "debug" } else { "release" };
     let target_dir = std::env::var_os("CARGO_TARGET_DIR")
         .map_or_else(|| root.join("target"), |dir| root.join(dir));
-    let wasm = target_dir
-        .join("wasm32-unknown-unknown")
-        .join(profile)
-        .join(format!("{PKG_NAME}.wasm"));
     let pkg = options.out.join("pkg");
-    for (feature, name) in PACKAGES {
+    for package in PACKAGES {
+        let (name, wasm) = (
+            package.name,
+            target_dir
+                .join("wasm32-unknown-unknown")
+                .join(profile)
+                .join(format!("{}.wasm", package.stem)),
+        );
         let mut build = Command::new(&cargo);
         build.current_dir(&root).args([
             "build",
             "-p",
-            "centelha-web",
+            package.krate,
             "--lib",
             "--target",
             "wasm32-unknown-unknown",
-            "--features",
-            feature,
         ]);
+        if let Some(feature) = package.feature {
+            build.args(["--features", feature]);
+        }
         if !options.dev {
             build.arg("--release");
             // Todo pacote WebAssembly compila com `opt-level = "z"`: o `wasm-opt -Oz` sozinho
@@ -354,7 +399,7 @@ pub(crate) fn run(args: &[String]) -> Result<(), String> {
     }
 
     let size = |p: &Path| std::fs::metadata(p).map_or(0, |m| m.len());
-    for (_, name) in PACKAGES {
+    for Package { name, .. } in PACKAGES {
         println!(
             "site em {}: WebAssembly {name} {} B ({}), cola {} B",
             options.out.display(),

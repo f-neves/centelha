@@ -1,0 +1,492 @@
+//! A tela de entrar sem tela (tarefa 081): pedir o link, receber o retorno, saber quem está e sair,
+//! com respostas roteirizadas e o relógio dado. Sem rede e sem senha.
+#![allow(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic,
+    reason = "arquivo de teste: a falha do teste é o aviso"
+)]
+
+use std::cell::RefCell;
+use std::collections::VecDeque;
+use std::future::Future;
+use std::pin::pin;
+use std::rc::Rc;
+use std::task::{Context, Poll, Waker};
+
+use centelha_conta::login::{
+    self, EMAIL_INVALID_TEXT, RESEND_WAIT_SECONDS, ReturnResult, SIGN_OUT_UNREACHABLE_TEXT,
+    SendResult, SignOut, Who,
+};
+use centelha_supabase::{
+    Auth, Client, Config, Error, MemoryStorage, Request, Response, SessionStorage, Transport,
+    storage_key,
+};
+use serde_json::{Value, json};
+
+const URL: &str = "https://abcd.exemplo.invalid";
+const ANON: &str = "anon-de-teste";
+const BASE: &str = "/centelha/";
+const RETURN_TO: &str = "https://exemplo.invalid/centelha/entrar/";
+/// O instante do teste, em milissegundos.
+const NOW: i64 = 1_800_000_000_000;
+
+fn block_on<F: Future>(f: F) -> F::Output {
+    let mut f = pin!(f);
+    let mut cx = Context::from_waker(Waker::noop());
+    loop {
+        if let Poll::Ready(v) = f.as_mut().poll(&mut cx) {
+            return v;
+        }
+    }
+}
+
+#[derive(Clone)]
+struct Shared(Rc<MemoryStorage>);
+
+impl SessionStorage for Shared {
+    fn get(&self, key: &str) -> Option<String> {
+        self.0.get(key)
+    }
+    fn set(&self, key: &str, value: &str) {
+        self.0.set(key, value);
+    }
+    fn remove(&self, key: &str) {
+        self.0.remove(key);
+    }
+}
+
+/// Uma resposta do servidor: a situação e o corpo, ou a rede que caiu.
+enum Reply {
+    Json(u16, Value),
+    Network,
+}
+
+struct Script {
+    replies: RefCell<VecDeque<Reply>>,
+    requests: RefCell<Vec<Request>>,
+}
+
+impl Script {
+    fn new(replies: Vec<Reply>) -> Self {
+        Script {
+            replies: RefCell::new(replies.into()),
+            requests: RefCell::new(Vec::new()),
+        }
+    }
+
+    fn urls(&self) -> Vec<String> {
+        self.requests
+            .borrow()
+            .iter()
+            .map(|r| format!("{} {}", r.method.as_str(), r.url))
+            .collect()
+    }
+}
+
+impl Transport for &Script {
+    async fn send(&self, request: Request) -> Result<Response, Error> {
+        self.requests.borrow_mut().push(request);
+        match self.replies.borrow_mut().pop_front() {
+            Some(Reply::Json(status, body)) => Ok(Response {
+                status,
+                headers: Vec::new(),
+                body: body.to_string(),
+            }),
+            Some(Reply::Network) => Err(Error::transport("Failed to fetch")),
+            None => panic!("pedido que o cenário não esperava"),
+        }
+    }
+}
+
+fn config() -> Config {
+    Config::new(URL, ANON)
+}
+
+fn key() -> String {
+    storage_key(&config())
+}
+
+fn stored(expires_at_seconds: i64) -> String {
+    json!({
+        "access_token": "acesso-de-teste",
+        "token_type": "bearer",
+        "expires_in": 3600,
+        "expires_at": expires_at_seconds,
+        "refresh_token": "renovacao-de-teste",
+        "user": {"id": "u1", "email": "ana@exemplo.com", "user_metadata": {"nome": "Ana"}},
+    })
+    .to_string()
+}
+
+fn storage_with(text: Option<&str>) -> Shared {
+    let s = Shared(Rc::new(MemoryStorage::new()));
+    if let Some(t) = text {
+        s.set(&key(), t);
+    }
+    s
+}
+
+fn send(script: &Script, email: &str) -> SendResult {
+    let client = Client::new(config(), script);
+    block_on(login::send_link(&client, email, RETURN_TO))
+}
+
+// ------------------------------------------------------------ pedir o link
+
+#[test]
+fn the_link_goes_and_the_page_waits_a_minute() {
+    let script = Script::new(vec![Reply::Json(200, json!({}))]);
+    let out = send(&script, "  ana@exemplo.com ");
+    let SendResult::Sent {
+        message,
+        wait_seconds,
+    } = out
+    else {
+        panic!("{out:?}")
+    };
+    assert_eq!(wait_seconds, RESEND_WAIT_SECONDS);
+    assert_eq!(wait_seconds, 60);
+    assert!(message.contains("ana@exemplo.com"), "{message}");
+    // um pedido só, `POST /auth/v1/otp`, com o e-mail aparado, sem criar conta e com o retorno em `redirect_to`
+    let requests = script.requests.borrow();
+    assert_eq!(requests.len(), 1);
+    let r = &requests[0];
+    assert_eq!(r.method.as_str(), "POST");
+    assert!(
+        r.url
+            .starts_with(&format!("{URL}/auth/v1/otp?redirect_to=")),
+        "{}",
+        r.url
+    );
+    assert!(
+        r.url
+            .contains("https%3A%2F%2Fexemplo.invalid%2Fcentelha%2Fentrar%2F")
+    );
+    let body: Value = serde_json::from_str(r.body.as_deref().unwrap()).unwrap();
+    assert_eq!(body["email"], "ana@exemplo.com");
+    assert_eq!(body["create_user"], false);
+}
+
+#[test]
+fn a_text_that_is_not_an_email_asks_for_nothing() {
+    let script = Script::new(vec![]);
+    for bad in ["", "   ", "ana", "ana@", "@exemplo.com", "ana@exemplo"] {
+        assert_eq!(
+            send(&script, bad),
+            SendResult::InvalidEmail {
+                message: EMAIL_INVALID_TEXT.to_owned()
+            },
+            "{bad:?}"
+        );
+    }
+    assert!(script.requests.borrow().is_empty());
+}
+
+#[test]
+fn asking_again_too_soon_waits_the_seconds_the_server_says() {
+    let script = Script::new(vec![Reply::Json(
+        429,
+        json!({
+            "code": 429,
+            "error_code": "over_email_send_rate_limit",
+            "msg": "For security purposes, you can only request this after 52 seconds."
+        }),
+    )]);
+    let SendResult::Failed {
+        message,
+        wait_seconds,
+    } = send(&script, "ana@exemplo.com")
+    else {
+        panic!()
+    };
+    assert_eq!(wait_seconds, Some(52));
+    assert!(message.contains("52"), "{message}");
+    assert!(!message.contains("security purposes"), "{message}");
+}
+
+#[test]
+fn the_other_refusals_have_no_wait_and_no_english() {
+    let cases = [
+        (
+            Reply::Json(
+                429,
+                json!({"code": 429, "error_code": "over_email_send_rate_limit", "msg": "email rate limit exceeded"}),
+            ),
+            "limite de e-mails",
+        ),
+        (
+            Reply::Json(
+                400,
+                json!({"code": 400, "error_code": "email_address_not_authorized", "msg": "Email address \"x@y.com\" cannot be used as it is not authorized"}),
+            ),
+            "Este endereço não pode receber o link",
+        ),
+        (
+            Reply::Json(
+                422,
+                json!({"code": 422, "error_code": "otp_disabled", "msg": "Signups not allowed for otp"}),
+            ),
+            "Não existe conta",
+        ),
+        (Reply::Network, "Não deu para falar com o servidor"),
+        (
+            Reply::Json(500, json!({"msg": "boom"})),
+            "Não foi possível enviar o link agora",
+        ),
+    ];
+    for (reply, want) in cases {
+        let script = Script::new(vec![reply]);
+        let SendResult::Failed {
+            message,
+            wait_seconds,
+        } = send(&script, "ana@exemplo.com")
+        else {
+            panic!("{want}")
+        };
+        assert_eq!(wait_seconds, None, "{want}");
+        assert!(message.contains(want), "{message}");
+    }
+}
+
+// ------------------------------------------------------------ o retorno do link
+
+fn returned(auth: &Auth<Shared>, script: &Script, href: &str, next: Option<&str>) -> ReturnResult {
+    let client = Client::new(config(), script);
+    block_on(login::read_return(auth, &client, href, NOW, next, BASE))
+}
+
+const GOOD_HASH: &str = "https://exemplo.invalid/centelha/entrar/#access_token=acesso-novo&expires_in=3600&refresh_token=renovacao-nova&token_type=bearer&type=magiclink";
+
+#[test]
+fn the_link_that_comes_back_signs_in_and_goes_to_the_next_page() {
+    let storage = storage_with(None);
+    let auth = Auth::new(storage.clone());
+    let script = Script::new(vec![Reply::Json(
+        200,
+        json!({"id": "u1", "email": "ana@exemplo.com"}),
+    )]);
+    let out = returned(&auth, &script, GOOD_HASH, Some("/centelha/ficha/?id=7"));
+    assert_eq!(
+        out,
+        ReturnResult::Entered {
+            go_to: "/centelha/ficha/?id=7".to_owned()
+        }
+    );
+    // a sessão ficou guardada na chave do `supabase-js`, e o servidor confirmou o usuário
+    let text = storage.get(&key()).expect("sessão guardada");
+    assert!(text.contains("acesso-novo"));
+    assert_eq!(script.urls(), [format!("GET {URL}/auth/v1/user")]);
+}
+
+#[test]
+fn a_next_page_from_outside_the_site_is_ignored() {
+    for bad in [
+        "https://exemplo.invalid/centelha/",
+        "//exemplo.invalid/centelha/",
+        "/outro/",
+        "/centelha/../outro/",
+        "javascript:alert(1)",
+    ] {
+        let storage = storage_with(None);
+        let auth = Auth::new(storage);
+        let script = Script::new(vec![Reply::Json(200, json!({"id": "u1"}))]);
+        assert_eq!(
+            returned(&auth, &script, GOOD_HASH, Some(bad)),
+            ReturnResult::Entered {
+                go_to: "/centelha/".to_owned()
+            },
+            "{bad}"
+        );
+    }
+    // sem destino nenhum, o mesmo
+    let auth = Auth::new(storage_with(None));
+    let script = Script::new(vec![Reply::Json(200, json!({"id": "u1"}))]);
+    assert_eq!(
+        returned(&auth, &script, GOOD_HASH, None),
+        ReturnResult::Entered {
+            go_to: "/centelha/".to_owned()
+        }
+    );
+}
+
+#[test]
+fn a_link_that_expired_or_was_used_says_so() {
+    let href = "https://exemplo.invalid/centelha/entrar/#error=access_denied&error_code=otp_expired&error_description=Email+link+is+invalid+or+has+expired";
+    let storage = storage_with(None);
+    let auth = Auth::new(storage.clone());
+    let script = Script::new(vec![]);
+    let ReturnResult::Failed { message } = returned(&auth, &script, href, None) else {
+        panic!()
+    };
+    assert!(message.contains("venceu ou já foi usado"), "{message}");
+    assert!(!message.contains("expired"), "{message}");
+    assert!(storage.get(&key()).is_none());
+    assert!(script.requests.borrow().is_empty());
+}
+
+#[test]
+fn a_link_the_server_does_not_confirm_does_not_sign_in() {
+    let storage = storage_with(None);
+    let auth = Auth::new(storage.clone());
+    let script = Script::new(vec![Reply::Json(401, json!({"msg": "invalid JWT"}))]);
+    let ReturnResult::Failed { message } = returned(&auth, &script, GOOD_HASH, None) else {
+        panic!()
+    };
+    assert!(message.contains("Peça um novo link"), "{message}");
+    assert!(storage.get(&key()).is_none());
+}
+
+#[test]
+fn a_page_that_is_not_a_return_does_nothing() {
+    let auth = Auth::new(storage_with(None));
+    let script = Script::new(vec![]);
+    for href in [
+        "https://exemplo.invalid/centelha/entrar/",
+        "https://exemplo.invalid/centelha/entrar/?proximo=%2Fcentelha%2Fmesas%2F",
+        "https://exemplo.invalid/centelha/entrar/#topo",
+    ] {
+        assert_eq!(
+            returned(&auth, &script, href, None),
+            ReturnResult::NotAReturn
+        );
+    }
+    assert!(script.requests.borrow().is_empty());
+}
+
+// ------------------------------------------------------------ quem está
+
+fn who(storage: &Shared, script: &Script) -> Who {
+    let auth = Auth::new(storage.clone());
+    let client = Client::new(config(), script);
+    block_on(login::who(&auth, &client, NOW))
+}
+
+#[test]
+fn nobody_is_there_without_a_stored_session() {
+    let script = Script::new(vec![]);
+    assert_eq!(who(&storage_with(None), &script), Who::Nobody);
+    assert!(script.requests.borrow().is_empty());
+}
+
+#[test]
+fn a_valid_session_is_there_and_nothing_goes_to_the_server() {
+    let script = Script::new(vec![]);
+    let storage = storage_with(Some(&stored(NOW / 1000 + 3600)));
+    assert_eq!(
+        who(&storage, &script),
+        Who::LoggedIn {
+            email: Some("ana@exemplo.com".to_owned())
+        }
+    );
+    assert!(script.requests.borrow().is_empty());
+}
+
+#[test]
+fn an_expired_session_is_renewed_with_the_refresh_token() {
+    let storage = storage_with(Some(&stored(NOW / 1000 - 10)));
+    let renewed = json!({
+        "access_token": "acesso-renovado",
+        "token_type": "bearer",
+        "expires_in": 3600,
+        "expires_at": NOW / 1000 + 3600,
+        "refresh_token": "renovacao-nova",
+        "user": {"id": "u1", "email": "ana@exemplo.com"},
+    });
+    let script = Script::new(vec![Reply::Json(200, renewed)]);
+    assert_eq!(
+        who(&storage, &script),
+        Who::LoggedIn {
+            email: Some("ana@exemplo.com".to_owned())
+        }
+    );
+    assert_eq!(
+        script.urls(),
+        [format!("POST {URL}/auth/v1/token?grant_type=refresh_token")]
+    );
+    assert!(storage.get(&key()).unwrap().contains("acesso-renovado"));
+}
+
+#[test]
+fn an_expired_session_the_server_refuses_is_gone_and_the_form_shows() {
+    let storage = storage_with(Some(&stored(NOW / 1000 - 10)));
+    let script = Script::new(vec![Reply::Json(
+        400,
+        json!({"code": 400, "error_code": "refresh_token_already_used", "msg": "Invalid Refresh Token: Already Used"}),
+    )]);
+    assert_eq!(who(&storage, &script), Who::Nobody);
+    assert!(
+        storage.get(&key()).is_none(),
+        "a sessão vencida foi apagada"
+    );
+}
+
+#[test]
+fn an_expired_session_with_the_network_down_stays_stored_for_later() {
+    let storage = storage_with(Some(&stored(NOW / 1000 - 10)));
+    let script = Script::new(vec![Reply::Network]);
+    assert_eq!(who(&storage, &script), Who::Unreachable);
+    assert!(storage.get(&key()).is_some());
+}
+
+#[test]
+fn what_is_stored_but_is_not_a_session_is_dropped() {
+    // um JSON que não é uma sessão sai do armazenamento
+    let storage = storage_with(Some("{\"foo\": 1}"));
+    assert_eq!(who(&storage, &Script::new(vec![])), Who::Nobody);
+    assert!(storage.get(&key()).is_none());
+    // o que nem é JSON também não vale como sessão
+    let storage = storage_with(Some("isto não é uma sessão"));
+    assert_eq!(who(&storage, &Script::new(vec![])), Who::Nobody);
+}
+
+// ------------------------------------------------------------ sair
+
+fn out(storage: &Shared, script: &Script) -> SignOut {
+    let auth = Auth::new(storage.clone());
+    let client = Client::new(config(), script);
+    block_on(login::sign_out(&auth, &client, NOW))
+}
+
+#[test]
+fn signing_out_tells_the_server_and_clears_the_session() {
+    let storage = storage_with(Some(&stored(NOW / 1000 + 3600)));
+    let script = Script::new(vec![Reply::Json(204, json!(null))]);
+    assert_eq!(out(&storage, &script), SignOut::Done);
+    assert_eq!(
+        script.urls(),
+        [format!("POST {URL}/auth/v1/logout?scope=global")]
+    );
+    assert!(storage.get(&key()).is_none());
+    // e quem olha de novo não vê ninguém
+    assert_eq!(who(&storage, &Script::new(vec![])), Who::Nobody);
+}
+
+#[test]
+fn signing_out_clears_the_session_even_if_the_server_does_not_confirm() {
+    let storage = storage_with(Some(&stored(NOW / 1000 + 3600)));
+    let script = Script::new(vec![Reply::Network]);
+    assert_eq!(out(&storage, &script), SignOut::DoneUnconfirmed);
+    assert!(storage.get(&key()).is_none());
+}
+
+#[test]
+fn signing_out_without_a_session_just_clears() {
+    let storage = storage_with(None);
+    let script = Script::new(vec![]);
+    assert_eq!(out(&storage, &script), SignOut::Done);
+    assert!(script.requests.borrow().is_empty());
+}
+
+#[test]
+fn signing_out_with_the_network_down_before_renewing_keeps_the_session_and_says_so() {
+    let storage = storage_with(Some(&stored(NOW / 1000 - 10)));
+    let script = Script::new(vec![Reply::Network]);
+    assert_eq!(
+        out(&storage, &script),
+        SignOut::Kept {
+            message: SIGN_OUT_UNREACHABLE_TEXT.to_owned()
+        }
+    );
+    assert!(storage.get(&key()).is_some());
+}

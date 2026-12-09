@@ -70,6 +70,9 @@ const itens = [
   // O WebAssembly próprio do editor do bestiário (só `bestiario/editor/` o baixa).
   medir('WebAssembly do editor do bestiário (`pkg/centelha_bestiario_editor_bg.wasm`)', [join(dist, 'pkg', 'centelha_bestiario_editor_bg.wasm')]),
   medir('cola JS do editor do bestiário (`pkg/centelha_bestiario_editor.js`)', [join(dist, 'pkg', 'centelha_bestiario_editor.js')]),
+  // O WebAssembly da conta (só `entrar/` e o clique em Sair o baixam).
+  medir('WebAssembly da conta (`pkg/centelha_conta_bg.wasm`)', [join(dist, 'pkg', 'centelha_conta_bg.wasm')]),
+  medir('cola JS da conta (`pkg/centelha_conta.js`)', [join(dist, 'pkg', 'centelha_conta.js')]),
   // O WebAssembly próprio da calculadora de recompensa (só `recompensa/` o baixa; tarefa 067).
   medir('WebAssembly da recompensa (`pkg/centelha_recompensa_bg.wasm`)', [join(dist, 'pkg', 'centelha_recompensa_bg.wasm')]),
   medir('cola JS da recompensa (`pkg/centelha_recompensa.js`)', [join(dist, 'pkg', 'centelha_recompensa.js')]),

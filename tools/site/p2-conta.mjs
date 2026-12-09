@@ -1,0 +1,242 @@
+// As entradas da conta na Prova 2 (tarefa 081, F1): a barra do menu e a página `entrar/`, contra o servidor de
+// contas falso do `p2-sessao.mjs` (tarefa 070). Nenhuma conta, senha ou e-mail de verdade; nenhum pedido para fora
+// da máquina.
+//
+// O `hydration.mjs` põe `ACCOUNT_ENTRIES` na fila (uma entrada por cenário, cada uma com aba e limite próprios) e
+// chama `checkAccountPart` para elas. O que cada entrada prova:
+//
+//   barra com sessão       o link do menu diz "Sair · nome" (o `user_metadata.nome` da sessão guardada), nenhum
+//                          pedido vai ao servidor de contas e o pacote da conta não é baixado antes do clique; o
+//                          clique carrega o pacote, avisa o servidor (`logout`), apaga a sessão e volta ao início,
+//                          onde a barra diz "Entrar";
+//   barra sem nome         sem `nome` no cadastro, "Sair · <e-mail antes do @>";
+//   entrar sem sessão      a página liga o formulário; o e-mail que não parece e-mail não pede nada; o pedido do
+//                          link (corpo e endereço de retorno), a espera de 60 s e o segundo clique que não pede;
+//                          `?proximo=` de dentro fica guardado e o de fora é recusado; o limite de e-mails do
+//                          projeto vira o texto em português;
+//   entrar com sessão      o aviso de quem já entrou, com o e-mail, e o Sair;
+//   entrar retorno         o retorno do link (`#access_token=...`) confere o usuário no servidor, guarda a sessão,
+//                          limpa a `#` e vai para o `?proximo=` de dentro; o de fora vai ao início do site; o link
+//                          vencido diz que venceu;
+//   entrar vencida recusada / renovada
+//                          a sessão vencida: o servidor recusa a renovação (a sessão sai do navegador e o
+//                          formulário aparece, R22) ou aceita (vale como quem já entrou);
+//   entrar sem configuração
+//                          sem os `<meta>` da configuração a página não baixa o pacote da conta, não pede nada ao
+//                          servidor e o texto não muda.
+//
+// As entradas rodam em abas ao mesmo tempo: cada uma conta os pedidos da PRÓPRIA aba (o que o navegador mandou ao
+// servidor falso), e não a lista global do servidor, que mistura as outras. A barra das outras páginas (sem
+// sessão: "Entrar", sem `data-sessao`) já é conferida em toda página pelo `hydration.mjs`.
+import { BAR_READ, NO_CONFIG_HEADER, expectedBarLabel, fakeUser } from './p2-sessao.mjs';
+
+/** A página do livro onde a barra é conferida. */
+const BOOK = 'regras/combate/';
+const NEXT_KEY = 'centelha:entrar:proximo';
+
+export const ACCOUNT_ENTRIES = [
+  { rel: BOOK, part: null, viewer: 'barra com sessão' },
+  { rel: BOOK, part: null, viewer: 'barra sem nome' },
+  { rel: 'entrar/', part: null, viewer: 'entrar sem sessão' },
+  { rel: 'entrar/', part: null, viewer: 'entrar com sessão' },
+  { rel: 'entrar/', part: null, viewer: 'entrar retorno' },
+  { rel: 'entrar/', part: null, viewer: 'entrar vencida recusada' },
+  { rel: 'entrar/', part: null, viewer: 'entrar vencida renovada' },
+  { rel: 'entrar/', part: null, viewer: 'entrar sem configuração' },
+];
+
+/** O `viewer` é de uma entrada da conta? */
+export const isAccountViewer = (viewer) => ACCOUNT_ENTRIES.some((e) => e.viewer === viewer);
+
+/**
+ * Roda a entrada `viewer`. `env`: `{ server, base, fakeAuth, SESSION_KEY, openWithIslands, newTab, contextId }`
+ * (as peças do `hydration.mjs`). Os problemas vão para `ctx.problems`; devolve o resumo da linha da página.
+ */
+export async function checkAccountPart(env, rel, ctx, viewer) {
+  const { fakeAuth } = env;
+  const key = env.SESSION_KEY;
+  const url = (path) => `${env.server.origin}${env.base}${path}`;
+  const problem = (m) => ctx.problems.push(`${viewer}: ${m}`);
+  const ev = (page, e) => page.eval(e);
+  const sleep = (ms) => new Promise((ok) => setTimeout(ok, ms));
+  // o que ESTA entrada pediu: ao servidor de contas (sem o preflight) e ao pacote da conta
+  const calls = [];
+  const packageRequests = [];
+  const watch = async (tab) => {
+    await tab.send('Network.enable');
+    tab.on('Network.requestWillBeSent', (p) => {
+      const { method, url: u } = p.request;
+      if (u.startsWith(fakeAuth.url) && method !== 'OPTIONS') calls.push({ method, path: new URL(u).pathname });
+      if (u.includes('centelha_conta')) packageRequests.push(u);
+    });
+  };
+  const callsTo = (path) => calls.filter((c) => c.path === path);
+
+  // abre a página (com a sessão da entrada, se houver) numa aba que anota o que ela pede
+  const open = async (path, { header = false, ready = null } = {}) => {
+    const tab = await env.newTab(env.contextId, ctx);
+    await watch(tab);
+    if (header) await tab.send('Network.setExtraHTTPHeaders', { headers: { [NO_CONFIG_HEADER]: '1' } });
+    const { page, hydrateMs } = await env.openWithIslands(env.contextId, ctx, url(path), tab);
+    if (ready) await page.waitFor(ready, 15000).catch(() => problem(`a página não ficou pronta (${ready})`));
+    return { page, hydrateMs };
+  };
+  const READY = "document.getElementById('entrar')?.hasAttribute('data-pronto')";
+  const text = (page, sel) => ev(page, `document.querySelector(${JSON.stringify(sel)})?.textContent ?? null`);
+  const stored = (page) => ev(page, `localStorage.getItem(${JSON.stringify(key)})`);
+  const waitPath = (page, path) => page.waitFor(`location.pathname === ${JSON.stringify(path)}`, 15000).catch(() => problem(`não chegou a ${path}`));
+  const submit = (page, email) => ev(page, `(() => { document.getElementById('entrar-email').value = ${JSON.stringify(email)}; document.getElementById('entrar-enviar').click(); })()`);
+  const otpsOf = (email) => fakeAuth.requests.filter((r) => r.path === '/auth/v1/otp' && JSON.parse(r.body || '{}').email === email);
+  let summary = '';
+
+  if (viewer === 'barra com sessão' || viewer === 'barra sem nome') {
+    const user = viewer === 'barra com sessão' ? fakeUser('Ana') : fakeUser(null, 'bia@exemplo.invalid');
+    const scenario = fakeAuth.register({ user });
+    ctx.session = { scenario, kind: 'valida' };
+    const { page, hydrateMs } = await open(rel);
+    summary = `ilhas em ${hydrateMs} ms`;
+    const bar = await ev(page, BAR_READ);
+    if (bar?.label !== expectedBarLabel(user) || bar?.sessao !== true) problem(`a barra com sessão: ${JSON.stringify(bar)} (esperava "${expectedBarLabel(user)}" com data-sessao)`);
+    // a barra só lê o armazenamento: nenhum pedido ao servidor de contas e nenhum pacote da conta antes do clique
+    await sleep(300);
+    if (calls.length) problem(`a barra pediu ao servidor de contas antes do clique: ${JSON.stringify(calls)}`);
+    if (packageRequests.length) problem('o pacote da conta foi baixado antes do clique em Sair');
+    await ev(page, "document.querySelector('[data-conta=\"barra\"]').click()");
+    await waitPath(page, env.base);
+    await page.waitFor("document.documentElement.dataset.islands === 'hydrated'", 15000).catch(() => {});
+    if (!packageRequests.length) problem('o clique em Sair não baixou o pacote da conta');
+    if (callsTo('/auth/v1/logout').length !== 1) problem(`o Sair avisou o servidor ${callsTo('/auth/v1/logout').length} vez(es), e devia ser 1`);
+    if (fakeAuth.requestsFor(scenario.access).filter((r) => r.path === '/auth/v1/logout').length !== 1) problem('o Sair não levou o token da sessão');
+    if ((await stored(page)) !== null) problem('o Sair não apagou a sessão do navegador');
+    const after = await ev(page, BAR_READ);
+    if (after?.label !== 'Entrar' || after?.sessao !== false) problem(`depois de sair a barra é ${JSON.stringify(after)}, e devia ser "Entrar" sem data-sessao`);
+    return summary;
+  }
+
+  if (viewer === 'entrar sem configuração') {
+    const { page, hydrateMs } = await open(rel, { header: true });
+    summary = `ilhas em ${hydrateMs} ms`;
+    if (packageRequests.length) problem('sem a configuração a página baixou o pacote da conta');
+    const before = await ev(page, 'document.body.innerText');
+    await submit(page, 'ana@exemplo.invalid');
+    await sleep(400);
+    if (calls.length) problem(`sem a configuração a página pediu ao servidor de contas: ${JSON.stringify(calls)}`);
+    if ((await ev(page, 'document.body.innerText')) !== before) problem('sem a configuração o texto da página mudou');
+    if ((await ev(page, 'location.pathname')) !== `${env.base}${rel}` || (await ev(page, 'location.search')) !== '') problem('o formulário sem configuração saiu da página (o envio devia ser impedido)');
+    return summary;
+  }
+
+  if (viewer === 'entrar sem sessão') {
+    const destination = `${env.base}${BOOK}?aba=pers`;
+    const { page, hydrateMs } = await open(`${rel}?proximo=${encodeURIComponent(destination)}`, { ready: READY });
+    summary = `ilhas em ${hydrateMs} ms`;
+    const hidden = (id) => ev(page, `document.getElementById(${JSON.stringify(id)}).hidden`);
+    if ((await hidden('entrar-logado')) !== true || (await hidden('entrar-form')) !== false) problem('sem sessão o formulário devia aparecer e o quadro de quem entrou ficar escondido');
+    if (!packageRequests.length) problem('a página não baixou o pacote da conta');
+    await submit(page, 'não é e-mail');
+    await sleep(300);
+    if (callsTo('/auth/v1/otp').length) problem('e-mail que não parece e-mail pediu o link');
+    if (!/Escreva o e-mail da sua conta/.test((await text(page, '#entrar-aviso')) ?? '')) problem(`aviso do e-mail inválido: ${await text(page, '#entrar-aviso')}`);
+    const email = 'ana.sem.sessao@exemplo.invalid';
+    await submit(page, `  ${email} `);
+    await page.waitFor("document.getElementById('entrar-aviso').textContent.startsWith('Enviamos')", 10000).catch(() => problem('o link não saiu'));
+    const sent = otpsOf(email);
+    if (sent.length !== 1) problem(`o pedido do link saiu ${sent.length} vez(es), e devia ser 1`);
+    const body = JSON.parse(sent[0]?.body || '{}');
+    if (body.create_user !== false) problem(`o corpo do pedido: ${sent[0]?.body}`);
+    if (sent[0]?.query.redirect_to !== `${env.server.origin}${env.base}entrar/`) problem(`o endereço de retorno: ${sent[0]?.query.redirect_to}`);
+    const label = await text(page, '#entrar-enviar');
+    if (!(await ev(page, "document.getElementById('entrar-enviar').disabled")) || !/Pedir outro link em (60|59|58) s/.test(label ?? '')) problem(`depois de enviar o botão espera 60 s: ${label}`);
+    await ev(page, "document.getElementById('entrar-enviar').click()");
+    await sleep(300);
+    if (callsTo('/auth/v1/otp').length !== 1) problem('durante a espera, outro clique pediu outro link');
+    if ((await ev(page, `localStorage.getItem(${JSON.stringify(NEXT_KEY)})`)) !== destination) problem(`o destino de dentro não ficou guardado: ${await ev(page, `localStorage.getItem(${JSON.stringify(NEXT_KEY)})`)}`);
+    // o limite de e-mails do projeto (o servidor de mentira o dá para o e-mail com `+429`)
+    await page.goto(url(rel));
+    await page.waitFor(READY, 15000).catch(() => {});
+    await submit(page, 'ana+429@exemplo.invalid');
+    await page.waitFor("document.getElementById('entrar-aviso').textContent.includes('limite')", 10000).catch(() => {});
+    const limit = (await text(page, '#entrar-aviso')) ?? '';
+    if (!/limite de e-mails/.test(limit) || /rate limit|exceeded/.test(limit)) problem(`o limite de e-mails: ${limit}`);
+    // o ?proximo= de fora não fica guardado
+    for (const evil of ['https://exemplo.invalid/', '//exemplo.invalid/centelha/', '/\\exemplo.invalid', 'javascript:alert(1)', `${env.base}../outro/`, '/outro-projeto/']) {
+      await page.goto(url(`${rel}?proximo=${encodeURIComponent(evil)}`));
+      await page.waitFor(READY, 15000).catch(() => {});
+      await submit(page, 'ana.fora@exemplo.invalid');
+      await page.waitFor("document.getElementById('entrar-aviso').textContent.length > 0", 10000).catch(() => {});
+      if ((await ev(page, `localStorage.getItem(${JSON.stringify(NEXT_KEY)})`)) !== null) problem(`o ?proximo= de fora ficou guardado: ${evil}`);
+    }
+    return summary;
+  }
+
+  if (viewer === 'entrar com sessão') {
+    const user = fakeUser('Ana', 'ana@exemplo.invalid');
+    const scenario = fakeAuth.register({ user });
+    ctx.session = { scenario, kind: 'valida' };
+    const { page, hydrateMs } = await open(rel, { ready: READY });
+    summary = `ilhas em ${hydrateMs} ms`;
+    const hidden = (id) => ev(page, `document.getElementById(${JSON.stringify(id)}).hidden`);
+    if ((await hidden('entrar-logado')) !== false || (await hidden('entrar-form')) !== true) problem('com sessão o quadro de quem entrou devia aparecer e o formulário sumir');
+    if ((await text(page, '#entrar-logado-email')) !== user.email) problem(`o e-mail do aviso: ${await text(page, '#entrar-logado-email')}`);
+    if (callsTo('/auth/v1/otp').length) problem('quem já entrou pediu um link');
+    await ev(page, "document.getElementById('entrar-sair').click()");
+    await waitPath(page, env.base);
+    if (callsTo('/auth/v1/logout').length !== 1) problem(`o Sair avisou o servidor ${callsTo('/auth/v1/logout').length} vez(es), e devia ser 1`);
+    if ((await stored(page)) !== null) problem('o Sair não apagou a sessão do navegador');
+    return summary;
+  }
+
+  if (viewer === 'entrar retorno') {
+    const destination = `${env.base}${BOOK}?aba=pers`;
+    const hashFor = (s) => `#access_token=${s.access}&expires_in=3600&refresh_token=${s.refreshToken}&token_type=bearer&type=magiclink`;
+    const one = async (proximo, expectPath, label) => {
+      const scenario = fakeAuth.register({ user: fakeUser('Ana', 'ana@exemplo.invalid') });
+      const query = proximo === null ? '' : `?proximo=${encodeURIComponent(proximo)}`;
+      const tab = await env.newTab(env.contextId, ctx);
+      await tab.send('Page.enable');
+      await tab.goto(url(`${rel}${query}${hashFor(scenario)}`));
+      const arrived = await tab.waitFor(`location.pathname + location.search === ${JSON.stringify(expectPath)}`, 15000).then(() => true, () => false);
+      if (!arrived) problem(`${label}: foi para ${await tab.eval('location.href').catch(() => '?')}, e devia ir a ${expectPath}`);
+      if (fakeAuth.requestsFor(scenario.access).filter((r) => r.path === '/auth/v1/user').length !== 1) problem(`${label}: o servidor não confirmou o usuário uma vez`);
+      const saved = (await ev(tab, `localStorage.getItem(${JSON.stringify(key)}) ?? ''`)) || '';
+      if (arrived && !saved.includes(scenario.access)) problem(`${label}: a sessão não ficou na chave do supabase-js`);
+      if (arrived && (await ev(tab, 'location.href')).includes('access_token')) problem(`${label}: o token ficou no endereço`);
+      await ev(tab, `localStorage.removeItem(${JSON.stringify(key)})`).catch(() => {});
+      await tab.close().catch(() => {});
+    };
+    await one(destination, destination, 'retorno com destino de dentro');
+    for (const evil of ['https://exemplo.invalid/', '//exemplo.invalid/centelha/', '/\\exemplo.invalid', 'javascript:alert(1)', `${env.base}../outro/`]) {
+      await one(evil, env.base, `retorno com destino de fora (${evil})`);
+    }
+    await one(null, env.base, 'retorno sem destino');
+    // o link vencido
+    const { page, hydrateMs } = await open(`${rel}#error=access_denied&error_code=otp_expired&error_description=Email+link+is+invalid+or+has+expired`, { ready: READY });
+    summary = `ilhas em ${hydrateMs} ms`;
+    if (!/venceu ou já foi usado/.test((await text(page, '#entrar-aviso')) ?? '')) problem(`o link vencido: ${await text(page, '#entrar-aviso')}`);
+    if ((await ev(page, 'location.hash')) !== '') problem('a # do erro ficou no endereço');
+    if ((await ev(page, "document.getElementById('entrar-form').hidden")) !== false) problem('com o link vencido o formulário devia continuar');
+    return summary;
+  }
+
+  if (viewer === 'entrar vencida recusada' || viewer === 'entrar vencida renovada') {
+    const renews = viewer.endsWith('renovada');
+    const scenario = fakeAuth.register({ refresh: renews ? 'aceita' : 'recusa', user: fakeUser('Ana', 'ana@exemplo.invalid') });
+    ctx.session = { scenario, kind: 'vencida' };
+    const { page, hydrateMs } = await open(rel, { ready: READY });
+    summary = `ilhas em ${hydrateMs} ms`;
+    const loggedHidden = await ev(page, "document.getElementById('entrar-logado').hidden");
+    const formHidden = await ev(page, "document.getElementById('entrar-form').hidden");
+    if (callsTo('/auth/v1/token').length !== 1) problem(`a renovação foi pedida ${callsTo('/auth/v1/token').length} vez(es), e devia ser 1`);
+    if (renews) {
+      if (loggedHidden !== false || formHidden !== true) problem('a sessão renovada devia valer como quem já entrou');
+      if (!(await stored(page))) problem('a sessão renovada devia ficar guardada');
+    } else {
+      if (loggedHidden !== true || formHidden !== false) problem('a sessão que o servidor recusou devia levar ao formulário (R22)');
+      if ((await stored(page)) !== null) problem('a sessão que o servidor recusou devia sair do navegador');
+    }
+    return summary;
+  }
+
+  problem('entrada da conta desconhecida');
+  return '';
+}

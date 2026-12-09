@@ -552,7 +552,13 @@ html[data-theme='legivel'] .cfundo { display: none; }
   color: var(--rule);
   opacity: calc(var(--seal-intensity, .22) * (0.15 + 0.85 * var(--deco-strength, 1))); }
 .cfundo .bg-seal.still { display: none; }
-.cfundo .bg-sparks, .cfundo .bg-sparks2 { z-index: -3; background-repeat: repeat; }
+/* As fagulhas sobem por `transform` numa camada própria (tarefa 069), e não por
+   `background-position`, que repintava a tela inteira a cada quadro: com a CPU
+   lenta a página nunca ficava ociosa. A camada é uma volta da textura mais alta
+   que a janela e sobe exatamente essa volta, então o desenho é o mesmo. */
+.cfundo .bg-sparks, .cfundo .bg-sparks2 { z-index: -3; background-repeat: repeat; will-change: transform; }
+.cfundo .bg-sparks { inset: 0 0 -300px 0; }
+.cfundo .bg-sparks2 { inset: 0 0 -340px 0; }
 .cfundo .bg-sparks { opacity: calc(var(--deco-strength, 1) * .9); background-size: 300px 300px;
   background-image:
     radial-gradient(2.2px 2.2px at 40px 60px, var(--gold), transparent 3.2px),
@@ -576,8 +582,8 @@ html[data-theme='legivel'] .cfundo { display: none; }
     radial-gradient(1.6px 1.6px at 190px 300px, var(--accent-strong), transparent 2.6px);
   animation: cfTwinkle 7s ease-in-out infinite, cfSobe2 62s linear infinite; }
 @keyframes cfTwinkle { 0%,100% { opacity: calc(var(--deco-strength,1) * .35) } 50% { opacity: calc(var(--deco-strength,1) * .62) } }
-@keyframes cfSobe1 { to { background-position-y: -300px; } }
-@keyframes cfSobe2 { from { background-position-y: 30px; } to { background-position-y: -310px; } }
+@keyframes cfSobe1 { from { transform: translateY(0); } to { transform: translateY(-300px); } }
+@keyframes cfSobe2 { from { transform: translateY(0); } to { transform: translateY(-340px); } }
 .cfundo .bg-grain { z-index: -2; mix-blend-mode: overlay; opacity: calc(var(--deco-strength, 1) * .16);
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='140' height='140'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.8' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E"); }
 @media (prefers-reduced-motion: reduce) {
@@ -2557,3 +2563,10 @@ h3.sub { font-family: 'Cinzel'; font-size: var(--fs-aux); color: var(--accent-st
   .ed-colunas { grid-template-columns: 1fr; }
   #ed-fonte { min-height: 45vh; }
 }
+
+/* A entrada por link no e-mail, entrar/ (tarefa 081): só a disposição; as cores são as do tema. */
+.entrar { max-width: 34rem; }
+.entrar label { display: block; margin-bottom: .3rem; }
+.entrar input[type='email'] { width: 100%; box-sizing: border-box; min-height: 44px; }
+.entrar-aviso { min-height: 1.5em; overflow-wrap: anywhere; }
+.entrar [hidden] { display: none; }

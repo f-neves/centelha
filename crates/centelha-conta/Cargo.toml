@@ -1,0 +1,27 @@
+[package]
+name = "centelha-conta"
+description = "O segundo pacote WebAssembly do site (ADR 0009): entrar por link e sair, com o cliente do Supabase, sem Leptos, carregado só onde a conta é usada."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+centelha-supabase = { path = "../centelha-supabase" }
+
+# O navegador: só no alvo wasm32 (nativo, o crate são as regras puras e os testes).
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+wasm-bindgen = { workspace = true }
+js-sys = { workspace = true }
+# A mesma versão que o Leptos já traz (Cargo.lock).
+wasm-bindgen-futures = "=0.4.80"
+web-sys = { workspace = true, features = ["Document", "Element", "Event", "EventTarget", "History", "HtmlButtonElement", "HtmlElement", "HtmlInputElement", "Location", "Storage", "Url", "UrlSearchParams", "Window"] }
+
+[dev-dependencies]
+serde_json = { version = "1.0.154", features = ["float_roundtrip", "preserve_order"] }
+
+[lints]
+workspace = true

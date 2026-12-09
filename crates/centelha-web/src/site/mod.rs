@@ -13,6 +13,7 @@ pub mod bestiary;
 pub mod creature_files;
 pub mod editor_data;
 pub mod editor_page;
+pub mod entrar_page;
 pub mod equipment;
 pub mod heading_ids;
 pub mod links;
@@ -59,7 +60,8 @@ pub const DEFAULT_BASE: &str = "/centelha/";
 
 mod pkg_names;
 pub use pkg_names::{
-    BESTIARY_EDITOR_PKG_NAME, BESTIARY_PKG_NAME, PKG_NAME, REWARD_PKG_NAME, SHEET_PKG_NAME,
+    BESTIARY_EDITOR_PKG_NAME, BESTIARY_PKG_NAME, CONTA_PKG_NAME, PKG_NAME, REWARD_PKG_NAME,
+    SHEET_PKG_NAME,
 };
 
 /// O pacote que a página carrega: o da ficha em `ficha/`, o do bestiário em
@@ -141,6 +143,16 @@ const PRELOADED_FONTS: [&str; 4] = [
 /// O script do `<head>`, antes da primeira pintura: tema, barra lateral
 /// recolhida e preferências de diagramação (veja o comentário em `head.js`).
 const HEAD_SCRIPT: &str = include_str!("head.js");
+
+/// O script da conta (tarefa 081, ADR 0009), gravado em `dist/assets/account.js` e carregado por toda página
+/// com `defer`: o link "Entrar" do menu vira "Sair · nome" com sessão guardada, e a página que exige login
+/// manda para `entrar/` (veja `account.js`). Sem o Supabase configurado na página não faz nada.
+const ACCOUNT_SCRIPT: &str = include_str!("account.js");
+
+/// As páginas que exigem login (`exigirLogin`), por caminho: levam `<meta name="centelha-exige-login">`.
+/// Nenhuma ainda; as páginas da fase 3 (mesas, ficha salva) entram aqui, e a prova de hidratação falha
+/// se uma marcada ficar sem as entradas de login.
+pub const LOGIN_REQUIRED: &[&str] = &[];
 
 /// O caminho base com `/` no começo e no fim (`centelha` vira `/centelha/`;
 /// vazio vira `/`).
@@ -505,6 +517,22 @@ impl Site {
                 move || view! { <editor_page::EditorPage base data/> }.into_any(),
             ),
         });
+        // A entrada por link no e-mail (tarefa 081, R41): fora da busca e com `noindex`.
+        let base = self.base.clone();
+        pages.push(Page {
+            path: format!("{}/index.html", entrar_page::PATH),
+            html: self.document(
+                PageInfo {
+                    path: entrar_page::PATH.to_string(),
+                    title: entrar_page::TITLE.to_string(),
+                    wide: false,
+                    toc: Vec::new(),
+                    refs: false,
+                },
+                Some("Entrar no Centelha por um link enviado ao seu e-mail, sem senha."),
+                move || view! { <entrar_page::EntrarPage base/> }.into_any(),
+            ),
+        });
         // O guia do bestiário, "Como ler as fichas" (`bestiario/guia.astro`): o
         // texto que saiu do topo do bestiário na fonte nova (tarefa 055).
         let (base, top) = (self.base.clone(), self.bestiary.top.clone());
@@ -818,7 +846,7 @@ impl Site {
                 .site_pkg_dir("pkg")
                 .build();
             let scripts = view! { <HydrationScripts options islands=true root/> }.to_html();
-            let scripts = without_wasm_preload(&scripts);
+            let scripts = load_islands_now(&without_wasm_preload(&scripts));
             let body = view! { <Layout base page>{content()}</Layout> }.to_html();
             (scripts, body)
         });
@@ -829,6 +857,9 @@ impl Site {
             description.unwrap_or("Centelha: sistema de RPG de mesa em d6, do mortal ao semideus.");
         let b = &self.base;
         let supabase = supabase_meta_from_env();
+        // o pacote da conta (tarefa 081, ADR 0009): a barra e a página `entrar/` o carregam por este endereço
+        let conta = format!("{}{}", conta_meta(b), login_required_meta(&page_path));
+        let bar = account_script(b);
         let mut preloads = String::new();
         for f in PRELOADED_FONTS {
             let _ = fmt::Write::write_fmt(
@@ -856,13 +887,13 @@ impl Site {
 <script>{HEAD_SCRIPT}</script>\n\
 {preloads}<link rel=\"stylesheet\" href=\"{b}assets/site.css\">\n\
 <meta name=\"centelha-ref-index\" content=\"{b}ref-index.json\">\n\
-{supabase}{scripts}\n\
+{supabase}{conta}{scripts}\n{bar}\
 </head>\n\
 <body>\n{body}\n</body>\n\
 </html>\n",
             title = escape_html(&full_title),
             description = escape_html(description),
-            robots = if page_path == editor_page::PATH {
+            robots = if page_path == editor_page::PATH || page_path == entrar_page::PATH {
                 "<meta name=\"robots\" content=\"noindex\">\n"
             } else {
                 ""
@@ -885,6 +916,8 @@ impl Site {
         std::fs::create_dir_all(&assets).map_err(io_error(&assets))?;
         let css = assets.join("site.css");
         std::fs::write(&css, STYLESHEET).map_err(io_error(&css))?;
+        let account = assets.join("account.js");
+        std::fs::write(&account, ACCOUNT_SCRIPT).map_err(io_error(&account))?;
         let fonts = assets.join("fonts");
         std::fs::create_dir_all(&fonts).map_err(io_error(&fonts))?;
         for (name, bytes) in FONTS {
@@ -1051,6 +1084,7 @@ impl Site {
     pub fn missing_links(&self, pages: &[Page]) -> Result<Vec<links::MissingLink>, SiteError> {
         let mut files: Vec<String> = pages.iter().map(|p| p.path.clone()).collect();
         files.push("assets/site.css".to_string());
+        files.push("assets/account.js".to_string());
         files.extend(FONTS.iter().map(|(name, _)| format!("assets/fonts/{name}")));
         files.extend(
             EQUIPMENT_ART
@@ -1237,6 +1271,42 @@ pub fn supabase_meta(url: Option<&str>, anon: Option<&str>) -> String {
     )
 }
 
+/// O `<meta>` com o endereço do pacote da conta (o gerador o escreve em toda página, com ou sem o
+/// Supabase configurado: o endereço é do próprio site, e a prova de hidratação põe a configuração ao servir).
+#[must_use]
+pub fn conta_meta(base: &str) -> String {
+    format!(
+        "<meta name=\"{}\" content=\"{base}pkg/{CONTA_PKG_NAME}.js\">\n",
+        crate::account_link::CONTA_META
+    )
+}
+
+/// O `<script>` da conta: o arquivo à parte, com `defer`.
+#[must_use]
+pub fn account_script(base: &str) -> String {
+    format!("<script src=\"{base}assets/account.js\" defer></script>\n")
+}
+
+/// O `<meta>` que marca a página que exige login, ou nada.
+#[must_use]
+pub fn login_required_meta(path: &str) -> String {
+    login_required_meta_in(LOGIN_REQUIRED, path)
+}
+
+/// [`login_required_meta`] sobre uma lista dada (a de verdade está vazia até a fase 3 trazer páginas).
+#[must_use]
+pub fn login_required_meta_in(list: &[&str], path: &str) -> String {
+    if list.contains(&path) {
+        format!(
+            "<meta name=\"{}\" content=\"1\">
+",
+            crate::account_link::REQUIRE_LOGIN_META
+        )
+    } else {
+        String::new()
+    }
+}
+
 /// [`supabase_meta`] com as variáveis de build `PUBLIC_SUPABASE_URL` e
 /// `PUBLIC_SUPABASE_ANON_KEY`.
 fn supabase_meta_from_env() -> String {
@@ -1245,11 +1315,31 @@ fn supabase_meta_from_env() -> String {
     supabase_meta(url.as_deref(), anon.as_deref())
 }
 
+/// O carregador das ilhas do Leptos (`island_script.js`) só pede a cola e o `.wasm` num
+/// `requestIdleCallback` sem prazo. Numa página que nunca fica ociosa (CPU lenta e o fundo animado
+/// repintando a cada quadro), o pacote não era pedido e nada hidratava (tarefa 069). Aqui o pedido sai
+/// direto, quando o script de módulo roda (depois de lido o documento, como todo script de módulo).
+/// Medido no bestiário recarregado, 3 a 5 rodadas: a primeira pintura não muda (0,2 s com a CPU 1x,
+/// 0,5 a 0,6 s com 4x); as ilhas chegam no mesmo tempo com 1x (0,3 s), antes com 4x (1,5 a 1,7 s,
+/// contra 2,0 a 2,3 s com o prazo de 2 s) e com 6x (2,6 a 3,2 s, contra 4,5 a 4,8 s com o prazo e
+/// nunca sem ele). Sem fork da biblioteca; se o Leptos mudar o carregador e a troca não achar o trecho,
+/// a geração para em vez de seguir com o pedido preso ao ocioso.
+fn load_islands_now(scripts: &str) -> String {
+    const IDLE: &str = "window.requestIdleCallback(c);";
+    assert!(
+        scripts.matches(IDLE).count() == 1,
+        "o carregador das ilhas do Leptos mudou: sem `{IDLE}` para trocar (tarefa 069)"
+    );
+    scripts.replace(IDLE, "c();")
+}
+
 /// O `HydrationScripts` do Leptos põe um `<link rel="preload">` do `.wasm`, mas
 /// no modo de ilhas o carregador só pede o arquivo num `requestIdleCallback`:
 /// numa máquina lenta a pré-carga fica segundos sem uso, e o Chrome avisa no
 /// console ("preloaded using link preload but not used within a few seconds").
 /// A pré-carga sai; o `modulepreload` da cola fica, e a abertura não muda.
+/// Desde a tarefa 069 o carregador pede o `.wasm` sem esperar o ocioso ([`load_islands_now`]); devolver
+/// a pré-carga ficou como proposta à parte, a medir.
 fn without_wasm_preload(scripts: &str) -> String {
     let mut out = String::with_capacity(scripts.len());
     let mut rest = scripts;
@@ -1276,6 +1366,21 @@ mod tests {
         assert_eq!(normalize_base("centelha"), "/centelha/");
         assert_eq!(normalize_base("/"), "/");
         assert_eq!(normalize_base(""), "/");
+    }
+
+    #[test]
+    fn the_island_loader_does_not_wait_for_idle() {
+        let s = "function idle(c) { if (x) { window.requestIdleCallback(c); } else { c(); } }";
+        assert_eq!(
+            load_islands_now(s),
+            "function idle(c) { if (x) { c(); } else { c(); } }"
+        );
+    }
+
+    #[test]
+    #[should_panic(expected = "o carregador das ilhas do Leptos mudou")]
+    fn a_changed_loader_stops_the_generator() {
+        let _ = load_islands_now("requestIdleCallback(go)");
     }
 
     #[test]

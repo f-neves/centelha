@@ -32,9 +32,24 @@ export const READ_STATE = `(() => {
   };
 })()`;
 
-/** A página montada: nenhuma ficha adiada, o contador escrito (o script da
- * página rodou) e dois quadros depois. */
-const SETTLED = `new Promise((ok) => { const t0 = performance.now(); const go = () => { if ((!document.querySelector('template.besta-adiada') && document.querySelector('.bf-count')?.textContent) || performance.now() - t0 > 20000) requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(() => ok(true), 50))); else setTimeout(go, 50); }; go(); })`;
+/** O prazo das esperas da montagem, em ms (o mesmo de antes da tarefa 071). */
+export const SETTLE_LIMIT_MS = 20000;
+
+/** A montagem acabada no site atual (que não marca o fim): nenhuma ficha
+ * adiada e o contador escrito. É a condição de quando se grava a referência. */
+export const MOUNTED_LEGACY = "!document.querySelector('template.besta-adiada') && !!document.querySelector('.bf-count')?.textContent";
+
+/** A montagem acabada na página em Rust: o `<html data-bestiario-montado>` que
+ * a ilha põe no fim da montagem (`bestiary_mount.rs`) e o contador escrito. */
+export const MOUNTED_RUST = "document.documentElement.hasAttribute('data-bestiario-montado') && !!document.querySelector('.bf-count')?.textContent";
+
+/** O que uma espera informa: o tempo, se saiu pelo prazo, as fichas ainda
+ * adiadas e o texto do contador. */
+const WAIT_INFO = "({ ms: Math.round(performance.now() - t0), timedOut: !done, left: document.querySelectorAll('template.besta-adiada').length, count: document.querySelector('.bf-count')?.textContent ?? null })";
+
+/** Espera a montagem (`cond`) até o prazo e, depois, dois quadros e 50 ms.
+ * Devolve `WAIT_INFO`; quem chama decide o que fazer com um estouro. */
+const settled = (cond) => `new Promise((ok) => { const t0 = performance.now(); const go = () => { const done = (${cond}); if (done || performance.now() - t0 > ${SETTLE_LIMIT_MS}) { const info = ${WAIT_INFO}; requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(() => ok(info), 50))); } else setTimeout(go, 50); }; go(); })`;
 
 /** Depois de um clique ou de um evento: dois quadros e 50 ms (o clique de
  * fixar do site atual espera um `import()` antes do aviso). */
@@ -56,10 +71,14 @@ const RESET = `(() => {
 const boxValues = (key) => `[...document.querySelectorAll('[data-bf="${key}"]')].map((e) => e.value)`;
 
 /** O roteiro, na página `page` já aberta no bestiário. `reload` recarrega a
- * página e espera o script dela; `slow(rate)` liga a CPU lenta (0 desliga).
+ * página e espera o script dela; `slow(rate)` liga a CPU lenta (0 desliga);
+ * `mounted`, a condição de montagem acabada (`MOUNTED_LEGACY` no site atual,
+ * `MOUNTED_RUST` na página em Rust); `onWait(name, info)` recebe cada espera
+ * da montagem (tarefa 071: o tempo e se saiu pelo prazo).
  * Devolve os passos: `{ step, state }`, e `extra` em alguns. */
-export async function runScript(page, { reload, slow }) {
+export async function runScript(page, { reload, slow, mounted = MOUNTED_LEGACY, onWait = () => {} }) {
   const out = [];
+  const SETTLED = settled(mounted);
   const read = async (step, extra) => {
     await page.eval(AFTER);
     out.push({ step, state: await page.eval(READ_STATE), ...(extra ? { extra } : {}) });
@@ -67,7 +86,7 @@ export async function runScript(page, { reload, slow }) {
   // começa sem fixadas gravadas
   await page.eval(`(() => { localStorage.removeItem(${JSON.stringify(PIN_KEY)}); return true; })()`);
   await reload();
-  await page.eval(SETTLED);
+  onWait('montagem 1', await page.eval(SETTLED));
   await page.eval(RESET);
   await read('início');
 
@@ -141,20 +160,100 @@ export async function runScript(page, { reload, slow }) {
   await read('fixadas com a busca e a ordem por ameaça');
   await page.eval(RESET);
   await reload();
-  await page.eval(SETTLED);
+  onWait('montagem 2', await page.eval(SETTLED));
   await read('recarregar com as fixadas gravadas');
 
   // filtro e ordem durante a montagem, com a CPU lenta: cada fatia entra já
   // filtrada e na ordem
   await slow(4);
   await reload();
-  const pending = await page.eval(`new Promise((ok) => { const t0 = performance.now(); const go = () => { if (document.querySelector('.bf-count')?.textContent || performance.now() - t0 > 20000) { const n = document.querySelectorAll('template.besta-adiada').length; const q = document.querySelector('[data-bf="q"]'); q.value = 'lobo'; q.dispatchEvent(new Event('input', { bubbles: true })); const k = document.getElementById('ord-key'); k.value = 'pv'; k.dispatchEvent(new Event('change', { bubbles: true })); ok(n); } else setTimeout(go, 5); }; go(); })`);
-  await page.eval(SETTLED);
+  const start = await page.eval(`new Promise((ok) => { const t0 = performance.now(); const go = () => { const done = !!document.querySelector('.bf-count')?.textContent; if (done || performance.now() - t0 > ${SETTLE_LIMIT_MS}) { const info = ${WAIT_INFO}; const q = document.querySelector('[data-bf="q"]'); q.value = 'lobo'; q.dispatchEvent(new Event('input', { bubbles: true })); const k = document.getElementById('ord-key'); k.value = 'pv'; k.dispatchEvent(new Event('change', { bubbles: true })); ok(info); } else setTimeout(go, 5); }; go(); })`);
+  onWait('contador com a CPU lenta', start);
+  const pending = start.left;
+  onWait('montagem 3, com a CPU lenta', await page.eval(SETTLED));
   await slow(0);
   await read('busca "lobo" e ordem pv durante a montagem', { pending: pending > 0 });
   await page.eval(RESET);
   await page.eval(`(() => { localStorage.removeItem(${JSON.stringify(PIN_KEY)}); return true; })()`);
   return out;
+}
+
+/** Ouve, numa aba com o domínio Network ligado, o pedido do pacote `_bg.wasm`
+ * (tarefa 073). `stop()` desliga e devolve quando o primeiro pedido saiu, em ms
+ * desde `t0` (`Date.now()` de quem chama), ou `null` se não saiu. */
+export function watchPackage(page, t0) {
+  let at = null;
+  const off = page.on('Network.requestWillBeSent', (p) => {
+    if (at === null && /_bg\.wasm(\?|$)/.test(p.request?.url ?? '')) at = Date.now();
+  });
+  return { stop: () => { off(); return at === null ? null : at - t0; } };
+}
+
+/** As esperas da montagem (tarefa 071): `waits` é a lista de `[name, info]`
+ * na ordem; `info` é `WAIT_INFO` (`ms`, `timedOut`, `left`, `count`), e o da
+ * recarga pode trazer `limitS` e, na recarga com a CPU lenta, `pkgMs`: quando
+ * o pacote `_bg.wasm` foi pedido, em ms desde o começo da recarga (`null`:
+ * não foi pedido). Devolve a linha de tempos e os problemas: uma espera que
+ * saiu pelo prazo é falha, com as fichas adiadas e o contador; na recarga sem
+ * o pedido do pacote, com o motivo de a página não ter ficado ociosa (o
+ * carregador das ilhas pede o pacote num `requestIdleCallback`; o defeito do
+ * site que a tarefa 069 do Frontend corrige). */
+export function waitReport(waits) {
+  const pkg = (i) => (i.pkgMs === undefined ? '' : i.pkgMs === null ? ', pacote não pedido' : `, pacote pedido aos ${(i.pkgMs / 1000).toFixed(1)} s`);
+  const line = waits.length ? `esperas: ${waits.map(([name, i]) => `${name} ${(i.ms / 1000).toFixed(1)} s${i.timedOut ? ' (prazo)' : ''}${pkg(i)}`).join(', ')}` : '';
+  const why = (i) => (i.pkgMs === undefined ? '' : i.pkgMs === null ? ', o pacote não foi pedido: a página não ficou ociosa' : `, o pacote foi pedido aos ${(i.pkgMs / 1000).toFixed(1)} s`);
+  const problems = waits.filter(([, i]) => i.timedOut).map(([name, i]) => `bestiário, os filtros: a espera "${name}" saiu pelo prazo de ${i.limitS ?? SETTLE_LIMIT_MS / 1000} s${why(i)}, com ${i.left ?? '?'} fichas adiadas e o contador ${JSON.stringify(i.count ?? null)}`);
+  return { line, problems };
+}
+
+/** O autoteste das esperas: a linha e os problemas do `waitReport`, e as
+ * duas condições de montagem. Devolve uma linha por caso, `ok` ou `FALHA`
+ * (o formato dos outros autotestes da P2). */
+export function waitSelfTest() {
+  const lines = [];
+  const check = (name, ok, detail = '') => lines.push(`${ok ? 'ok   ' : 'FALHA'} ${name}${ok || !detail ? '' : `: ${detail}`}`);
+  const ok1 = { ms: 412, timedOut: false, left: 0, count: '333 criaturas' };
+  const late = { ms: 20013, timedOut: true, left: 120, count: '333 criaturas' };
+  const reload = { ms: 30000, timedOut: true, left: 309, count: null, limitS: 30 };
+  let r = waitReport([]);
+  check('sem esperas, sem linha e sem problema', r.line === '' && r.problems.length === 0, JSON.stringify(r));
+  r = waitReport([['montagem 1', ok1]]);
+  check('espera dentro do prazo: a linha com o tempo, sem problema', r.line === 'esperas: montagem 1 0.4 s' && r.problems.length === 0, JSON.stringify(r));
+  r = waitReport([['montagem 1', ok1], ['montagem 2', late]]);
+  check('espera que saiu pelo prazo: marcada na linha', r.line === 'esperas: montagem 1 0.4 s, montagem 2 20.0 s (prazo)', r.line);
+  check('espera que saiu pelo prazo: vira falha com o motivo', r.problems.length === 1 && r.problems[0] === 'bestiário, os filtros: a espera "montagem 2" saiu pelo prazo de 20 s, com 120 fichas adiadas e o contador "333 criaturas"', JSON.stringify(r.problems));
+  r = waitReport([['recarga 3', reload]]);
+  check('recarga que não hidratou: o prazo dela e o contador vazio', r.problems.length === 1 && r.problems[0].includes('prazo de 30 s, com 309 fichas adiadas e o contador null'), JSON.stringify(r.problems));
+  r = waitReport([['montagem 1', late], ['montagem 3, com a CPU lenta', late]]);
+  check('dois estouros, duas falhas', r.problems.length === 2, JSON.stringify(r.problems));
+  check('na página em Rust, a montagem espera o data-bestiario-montado', MOUNTED_RUST.includes("hasAttribute('data-bestiario-montado')"));
+  check('no site atual, a montagem espera as fichas adiadas acabarem', MOUNTED_LEGACY.includes('template.besta-adiada') && !MOUNTED_LEGACY.includes('data-bestiario-montado'));
+  check('o prazo não cresceu', SETTLE_LIMIT_MS === 20000);
+  // o pedido do pacote na recarga lenta (a volta do defeito da tarefa 069 do site)
+  r = waitReport([['recarga 3, com a CPU lenta', { ms: 2310, timedOut: false, pkgMs: 1442 }]]);
+  check('recarga lenta: a linha diz quando o pacote foi pedido', r.line === 'esperas: recarga 3, com a CPU lenta 2.3 s, pacote pedido aos 1.4 s' && r.problems.length === 0, JSON.stringify(r));
+  r = waitReport([['recarga 3, com a CPU lenta', { ms: 30400, timedOut: true, limitS: 30, pkgMs: null, left: 293, count: '' }]]);
+  check('recarga lenta sem o pedido do pacote: a falha diz que a página não ficou ociosa', r.line.endsWith('30.4 s (prazo), pacote não pedido') && r.problems.length === 1 && r.problems[0] === 'bestiário, os filtros: a espera "recarga 3, com a CPU lenta" saiu pelo prazo de 30 s, o pacote não foi pedido: a página não ficou ociosa, com 293 fichas adiadas e o contador ""', JSON.stringify(r));
+  r = waitReport([['recarga 3, com a CPU lenta', { ms: 30400, timedOut: true, limitS: 30, pkgMs: 29251, left: 293, count: '' }]]);
+  check('recarga lenta com o pacote pedido tarde: a falha diz quando, sem culpar o ocioso', r.problems.length === 1 && r.problems[0].includes('o pacote foi pedido aos 29.3 s') && !r.problems[0].includes('ociosa'), JSON.stringify(r.problems));
+  // o pedido do pacote ouvido na rede, numa aba de mentira (tarefa 073)
+  {
+    const handlers = new Map();
+    const fakePage = { on: (m, fn) => { handlers.set(m, fn); return () => handlers.delete(m); } };
+    const w = watchPackage(fakePage, Date.now());
+    handlers.get('Network.requestWillBeSent')?.({ request: { url: 'http://127.0.0.1:1/centelha/img/a_01.webp' } });
+    handlers.get('Network.requestWillBeSent')?.({ request: { url: 'http://127.0.0.1:1/centelha/pkg/centelha_bestiario_bg.wasm' } });
+    const ms = w.stop();
+    check('pacote pela rede: uma imagem não conta, o _bg.wasm conta', typeof ms === 'number' && ms >= 0, String(ms));
+    check('pacote pela rede: parar desliga o ouvinte', handlers.size === 0);
+    const w2 = watchPackage(fakePage, Date.now());
+    handlers.get('Network.requestWillBeSent')?.({ request: { url: 'http://127.0.0.1:1/centelha/pkg/centelha_bestiario.js' } });
+    check('pacote pela rede: sem o pedido do _bg.wasm, null', w2.stop() === null);
+    const w3 = watchPackage(fakePage, Date.now());
+    handlers.get('Network.requestWillBeSent')?.({ request: { url: 'http://127.0.0.1:1/centelha/img/a_01.webp' } });
+    check('pacote pela rede: só uma imagem, null', w3.stop() === null);
+  }
+  return lines;
 }
 
 /** As diferenças entre a referência (`want`) e o que a página deu (`got`), por
@@ -199,12 +298,20 @@ if (process.argv[1] && resolve(process.argv[1]) === resolve(new URL(import.meta.
   await page.send('Page.enable');
   await page.send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 900, deviceScaleFactor: 1, mobile: false });
   await page.goto(`${server.origin}${base}bestiario/`);
+  const waits = [];
   const steps = await runScript(page, {
     reload: async () => { await page.send('Page.reload', {}); await page.waitFor("document.readyState === 'complete'", 30000); },
     slow: (rate) => page.send('Emulation.setCPUThrottlingRate', { rate: rate || 1 }),
+    onWait: (name, info) => waits.push([name, info]),
   });
   await browser.close();
   await server.close();
+  const { line, problems } = waitReport(waits);
+  console.log(line);
+  if (problems.length) {
+    for (const m of problems) console.error(`FALHA ${m}; o arquivo não foi gravado`);
+    process.exit(1);
+  }
   const dry = steps.find((s) => s.extra?.pending === false);
   if (dry) {
     console.error(`FALHA no passo "${dry.step}" a montagem acabou antes do filtro; o arquivo não foi gravado`);

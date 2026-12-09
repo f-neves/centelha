@@ -175,6 +175,12 @@ jobs:
       - name: Texto das páginas (comparação e referência)
         run: node tools/ci/pagina-texto.mjs
 
+      # A barra da conta (tarefa 081): o account.js que o gerador põe no fim de
+      # toda página, rodado num documento de mentira, sem navegador e sem rede
+      # (a chave da sessão, o nome, a guarda de rota e o Sair). Uns 0,2 s.
+      - name: Barra da conta (account.js sem navegador)
+        run: node tools/site/conta-barra.mjs
+
       - name: Clippy
         run: cargo clippy --workspace --all-targets -- -D warnings
 
