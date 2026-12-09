@@ -6,8 +6,8 @@
 // chama `checkAccountPart` para elas. O que cada entrada prova:
 //
 //   barra com sessão       o link do menu diz "Sair · nome" (o `user_metadata.nome` da sessão guardada), nenhum
-//                          pedido vai ao servidor de contas e o pacote da conta não é baixado antes do clique; o
-//                          clique carrega o pacote, avisa o servidor (`logout`), apaga a sessão e volta ao início,
+//                          pedido vai ao servidor de contas e o pacote da conta não é baixado nunca (o Sair é em JavaScript, tarefa 090); o
+//                          clique avisa o servidor (`logout`), apaga a sessão e volta ao início,
 //                          onde a barra diz "Entrar";
 //   barra sem nome         sem `nome` no cadastro, "Sair · <e-mail antes do @>";
 //   entrar sem sessão      a página liga o formulário; o e-mail que não parece e-mail não pede nada; o pedido do
@@ -148,7 +148,7 @@ export async function checkAccountPart(env, rel, ctx, viewer) {
     await ev(page, "document.querySelector('[data-conta=\"barra\"]').click()");
     await waitPath(page, env.base);
     await waitStable(page, "document.documentElement.dataset.islands === 'hydrated'", 15000).catch(() => {});
-    if (!packageRequests.length) problem('o clique em Sair não baixou o pacote da conta');
+    if (packageRequests.length) problem('o clique em Sair baixou o pacote da conta: o Sair é em JavaScript (tarefa 090) e não o pede');
     if (callsTo('/auth/v1/logout').length !== 1) problem(`o Sair avisou o servidor ${callsTo('/auth/v1/logout').length} vez(es), e devia ser 1`);
     if (fakeAuth.requestsFor(scenario.access).filter((r) => r.path === '/auth/v1/logout').length !== 1) problem('o Sair não levou o token da sessão');
     if ((await stored(page)) !== null) problem('o Sair não apagou a sessão do navegador');
