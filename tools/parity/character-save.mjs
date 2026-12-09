@@ -149,7 +149,6 @@ async function runScenario({ PostgrestClient, StorageClient, code }, sc) {
       recarregou: state.reloads - reloadsBefore,
       cabecalho: String(el('pers-nome').textContent), // o DOM escreve o texto do valor
       ultimoDegrau: crumbUpdates.length ? String(crumbUpdates[crumbUpdates.length - 1]) : null,
-      salvo: el('txt-status').textContent,
       xpLinha: { texto: el('xp-salvo').textContent, cor: el('xp-salvo').style.color ?? null },
       thrown,
     });

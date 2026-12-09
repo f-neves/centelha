@@ -316,8 +316,7 @@ fn saving_and_the_flow_do_what_the_site_does_for_every_answer() {
                 "xpLinha": {"texto": xp_line.0, "cor": xp_line.1},
                 "thrown": null,
             });
-            let mut want = out["actions"][i].clone();
-            want.as_object_mut().unwrap().shift_remove("salvo");
+            let want = out["actions"][i].clone();
             if got != want {
                 diffs.push(format!("{name}: ação {i}\n  Rust {got}\n  site {want}"));
             }
