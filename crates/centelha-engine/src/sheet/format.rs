@@ -215,7 +215,9 @@ fn fix_bravery(v: &mut Map<String, Value>, force: bool) {
     }
 }
 
-const SAVED_KEYS: [&str; 19] = [
+/// As chaves da ficha gravada que a leitura tira antes de montar a de leitura (`defSpec` entra aqui: a
+/// Especialidade de Defesa não existe mais, D-522, e a chave de arquivo ou link antigo é ignorada).
+const SAVED_KEYS: [&str; 20] = [
     "nome",
     "conceito",
     "jogador",
@@ -235,6 +237,7 @@ const SAVED_KEYS: [&str; 19] = [
     "antecedentesNomeados",
     "xpTotal",
     "equipamento",
+    "defSpec",
 ];
 
 const READING_KEYS: [&str; 21] = [

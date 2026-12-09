@@ -41,13 +41,12 @@ use centelha_engine::sheet::{
     weapon_blocks,
 };
 use centelha_engine::sheet::{
-    SpecialtyScope, TraitKind, add_defense_specialty, add_named_background, add_specialty,
-    click_dot, close_specialties, effective_appearance, free_secondary_name, is_free_secondary,
-    named_instance, open_specialties, racial_appearance_mod, racial_cap_bonus, racial_floor_bonus,
-    remove_defense_specialty, remove_named_background, remove_specialty, rename_named_background,
-    rename_specialty, set_body_mass, set_budget, set_free_secondary_name, set_identity_field,
-    set_specialty_level, set_trait, specialty_count, step_trait, toggle_effect, toggle_technique,
-    trait_floor, trait_value,
+    SpecialtyScope, TraitKind, add_named_background, add_specialty, click_dot, close_specialties,
+    effective_appearance, free_secondary_name, is_free_secondary, named_instance, open_specialties,
+    racial_appearance_mod, racial_cap_bonus, racial_floor_bonus, remove_named_background,
+    remove_specialty, rename_named_background, rename_specialty, set_body_mass, set_budget,
+    set_free_secondary_name, set_identity_field, set_specialty_level, set_trait, specialty_count,
+    step_trait, toggle_effect, toggle_technique, trait_floor, trait_value,
 };
 use centelha_engine::sheet::{
     absorption_panel, add_armor, add_bag_row, armor_piece, armor_piece_numbers, bag_weight,
@@ -697,30 +696,6 @@ fn run_traits(ctx: &Ctx, inputs: &Value, name: &str, a: &[Value], want: &Value) 
                 },
             )
         }
-        "defEspMais" => with_changes(
-            sheet(0),
-            |s| add_defense_specialty(s, text(1), text(2), text(3)),
-            |s| {
-                let mut m = Map::new();
-                m.insert(
-                    "lista".into(),
-                    s["defSpec"].get(text(1)).cloned().unwrap_or(Value::Null),
-                );
-                m
-            },
-        ),
-        "defEspTira" => with_changes(
-            sheet(0),
-            |s| remove_defense_specialty(s, text(1), a[2].as_u64().unwrap() as usize),
-            |s| {
-                let mut m = Map::new();
-                m.insert(
-                    "lista".into(),
-                    s["defSpec"].get(text(1)).cloned().unwrap_or(Value::Null),
-                );
-                m
-            },
-        ),
         "tecnicaClique" => {
             let tech = ctx.techniques.iter().find(|x| x.id == text(1)).unwrap();
             with_changes(
@@ -919,8 +894,6 @@ fn run_traits_names() -> &'static [&'static str] {
         "anteAdd",
         "anteRm",
         "anteNome",
-        "defEspMais",
-        "defEspTira",
         "tecnicaClique",
         "efeitoClique",
         "massaCampo",

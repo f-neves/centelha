@@ -4,14 +4,14 @@
 //! e a frase é da tela.
 //!
 //! A montagem veio do teste do motor (`crates/centelha-engine/tests/derived_terms.rs`),
-//! que a compara com a frase da fonte em 280 fichas; o teste do motor fica com a cópia
+//! que a compara com a frase da fonte em cada ficha da referência; o teste do motor fica com a cópia
 //! dele (o motor não depende do site), e `tests/derived_calc.rs` confere esta com a
 //! mesma referência.
 
 use std::fmt::Write as _;
 
 use centelha_engine::js::number_to_string as num;
-use centelha_engine::sheet::{DerivedTerms, SparkTerm};
+use centelha_engine::sheet::{DerivedTerms, SparkTerm, hand_display_name};
 
 /// Quantas linhas, do começo, ficam à vista com os Derivados contraídos: as
 /// outras levam `derv-extra`.
@@ -74,9 +74,8 @@ fn defense_rows(terms: &DerivedTerms) -> Vec<Row> {
             " {} {} ({})",
             if hand.defense >= 0.0 { '+' } else { '−' },
             num(hand.defense.abs()),
-            // Paridade: sem nome, a fonte escreve `undefined` (o nome que falta
-            // no item); a diferença está anotada e não se corrige aqui.
-            hand.name.as_deref().unwrap_or("undefined")
+            // sem nome (ou com o nome vazio), a fonte escreve "a peça da mão" (`nomeMao`)
+            hand_display_name(hand.name.as_deref())
         );
         out
     });
