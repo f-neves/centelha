@@ -5,8 +5,8 @@
 use std::cell::RefCell;
 
 use centelha_supabase::{
-    Auth, Client, GroupApi, GroupContext, GroupRead, ImageCache, MembersRead, NameCache, Remote,
-    SessionStorage, Transport,
+    Auth, ChangeError, Client, GroupApi, GroupChange, GroupContext, GroupRead, ImageCache,
+    MembersRead, NameCache, Remote, SessionStorage, Transport,
 };
 
 use crate::files::with_session;
@@ -73,5 +73,38 @@ impl<T: Transport, S: SessionStorage> GroupApi for GroupSessionApi<'_, T, S> {
             *self.names.borrow_mut() = names;
         }
         read
+    }
+
+    async fn change(
+        &self,
+        ctx: &GroupContext,
+        change: GroupChange,
+    ) -> Remote<Result<(), ChangeError>> {
+        with_session(self.auth, self.client, (self.now_ms)(), async |s, _| {
+            self.client.change_group(&s, ctx, &change).await
+        })
+        .await
+    }
+
+    async fn create_slot(
+        &self,
+        ctx: &GroupContext,
+        name: &str,
+        concept: &str,
+        label: &str,
+    ) -> Remote<Result<Option<String>, String>> {
+        with_session(self.auth, self.client, (self.now_ms)(), async |s, _| {
+            self.client
+                .create_group_slot(&s, ctx, name, concept, label)
+                .await
+        })
+        .await
+    }
+
+    async fn claim(&self, _ctx: &GroupContext, code: &str) -> Remote<Result<String, String>> {
+        with_session(self.auth, self.client, (self.now_ms)(), async |s, _| {
+            self.client.claim_group_slot(&s, code).await
+        })
+        .await
     }
 }

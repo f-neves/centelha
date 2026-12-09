@@ -24,12 +24,15 @@ use std::collections::HashMap;
 use std::hash::BuildHasher;
 
 use serde::Deserialize;
-use serde_json::Value;
+use serde_json::{Value, json};
 
 use crate::client::Client;
 use crate::config::Session;
+use crate::flow::SheetAction;
+use crate::group::{claim_sheet_mutation, create_slot_mutation};
 use crate::group_text::message;
 use crate::http::Transport;
+use crate::mutation::Mutation;
 use crate::query::{Direction, Relation, Select};
 use crate::rows::PartyMember;
 use crate::storage::Bucket;
@@ -1002,12 +1005,161 @@ impl<T: Transport> Client<T> {
     }
 }
 
+// ------------------------------------------------------------ as mudanças (corte (b))
+
+/// O rótulo da vaga que `liberar_ficha` recebe (`p_vaga: 'Vaga'`).
+pub const RELEASE_SLOT_LABEL: &str = "Vaga";
+
+/// Uma mudança do Grupo: as funções do banco e as tabelas que o `grupo.astro` mexe nos cartões e nos membros.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum GroupChange {
+    /// `rpc('aprovar_ficha', { p_id })`.
+    Approve { id: String },
+    /// `rpc('devolver_ficha', { p_id, p_nota })`: o recado como a pessoa o escreveu (pode ser vazio).
+    Return { id: String, note: String },
+    /// `rpc('reabrir_ficha', { p_id })`.
+    Reopen { id: String },
+    /// `delete personagens where id` com `select('id')`.
+    Delete { id: String },
+    /// `rpc('regerar_codigo_vaga', { p_id })`.
+    NewCode { id: String },
+    /// `rpc('liberar_ficha', { p_id, p_vaga: 'Vaga' })`.
+    Release { id: String },
+    /// `rpc('atribuir_ficha', { p_id, p_user })`.
+    Assign { id: String, user: String },
+    /// `update mesa_membros set papel where mesa_id and user_id`: o papel novo já invertido.
+    SetRole { user: String, role: String },
+    /// `delete mesa_membros where mesa_id and user_id`.
+    RemoveMember { user: String },
+}
+
+/// Por que a mudança não valeu.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ChangeError {
+    /// O `error.message` do banco, cru (a tela escreve `Erro: ` e as frases de migração).
+    Db(String),
+    /// O `delete` da ficha voltou zero linhas: a RLS não alcançou (antes da migração 13).
+    DeleteRefused,
+}
+
+impl<T: Transport> Client<T> {
+    /// Faz uma mudança do Grupo. A chamada não se repete.
+    pub async fn change_group(
+        &self,
+        session: &Session,
+        ctx: &GroupContext,
+        change: &GroupChange,
+    ) -> Result<(), ChangeError> {
+        let db = |e: crate::Error| ChangeError::Db(message(&e).into_owned());
+        match change {
+            GroupChange::Approve { id } => self
+                .change_sheet_status(session, id, SheetAction::Approve)
+                .await
+                .map_err(db),
+            GroupChange::Return { id, note } => self
+                .change_sheet_status(session, id, SheetAction::ReturnToDraft { note })
+                .await
+                .map_err(db),
+            GroupChange::Reopen { id } => self
+                .change_sheet_status(session, id, SheetAction::Reopen)
+                .await
+                .map_err(db),
+            GroupChange::Delete { id } => match self.delete_character(session, id).await {
+                Ok(true) => Ok(()),
+                Ok(false) => Err(ChangeError::DeleteRefused),
+                Err(e) => Err(db(e)),
+            },
+            GroupChange::NewCode { id } => self
+                .regenerate_slot_code(session, id)
+                .await
+                .map(|_| ())
+                .map_err(db),
+            GroupChange::Release { id } => self
+                .release_sheet(session, id, RELEASE_SLOT_LABEL)
+                .await
+                .map(|_| ())
+                .map_err(db),
+            GroupChange::Assign { id, user } => {
+                self.assign_sheet(session, id, user).await.map_err(db)
+            }
+            GroupChange::SetRole { user, role } => self
+                .write(
+                    session,
+                    &Mutation::update("mesa_membros", json!({ "papel": role }))
+                        .eq("mesa_id", &ctx.table_id)
+                        .eq("user_id", user),
+                )
+                .await
+                .map(|_| ())
+                .map_err(db),
+            GroupChange::RemoveMember { user } => self
+                .remove_member(session, &ctx.table_id, user)
+                .await
+                .map_err(db),
+        }
+    }
+
+    /// "Criar vaga": `rpc('criar_vaga', ...)`. Devolve o `codigo_vaga` da ficha criada, se veio (a tela o mostra num
+    /// aviso), ou a mensagem crua do banco.
+    pub async fn create_group_slot(
+        &self,
+        session: &Session,
+        ctx: &GroupContext,
+        name: &str,
+        concept: &str,
+        label: &str,
+    ) -> Result<Option<String>, String> {
+        let w = self
+            .write(
+                session,
+                &create_slot_mutation(&ctx.table_id, name, concept, label),
+            )
+            .await
+            .map_err(|e| message(&e).into_owned())?;
+        Ok(w.data
+            .get("codigo_vaga")
+            .filter(|c| crate::session::js_truthy(c))
+            .map(js_text))
+    }
+
+    /// "Assumir esta ficha" e "Assumir por código": `rpc('reivindicar_ficha', { p_codigo })`. Devolve o `id` como o
+    /// JavaScript o põe no endereço (`String(data)`), ou a mensagem crua.
+    pub async fn claim_group_slot(&self, session: &Session, code: &str) -> Result<String, String> {
+        let w = self
+            .write(session, &claim_sheet_mutation(code))
+            .await
+            .map_err(|e| message(&e).into_owned())?;
+        Ok(js_text(&w.data))
+    }
+}
+
 /// O que a tela do Grupo pede ao pacote da conta (o corte (a): só a leitura).
 pub trait GroupApi {
     /// As fichas, os colegas, os nomes e os retratos.
     fn read(&self, ctx: &GroupContext) -> impl Future<Output = crate::Remote<GroupRead>>;
     /// Os membros.
     fn members(&self, ctx: &GroupContext) -> impl Future<Output = crate::Remote<MembersRead>>;
+    /// Uma mudança (aprovar, devolver, reabrir, excluir, vagas, papel, remover membro). Depois dela a tela relê
+    /// por `read` e `members`, como o site repinta.
+    fn change(
+        &self,
+        ctx: &GroupContext,
+        change: GroupChange,
+    ) -> impl Future<Output = crate::Remote<Result<(), ChangeError>>>;
+    /// "Criar vaga": o código da vaga criada, se veio, ou a mensagem crua.
+    fn create_slot(
+        &self,
+        ctx: &GroupContext,
+        name: &str,
+        concept: &str,
+        label: &str,
+    ) -> impl Future<Output = crate::Remote<Result<Option<String>, String>>>;
+    /// "Assumir": o `id` da ficha como vai no endereço, ou a mensagem crua.
+    fn claim(
+        &self,
+        ctx: &GroupContext,
+        code: &str,
+    ) -> impl Future<Output = crate::Remote<Result<String, String>>>;
 }
 
 #[cfg(test)]

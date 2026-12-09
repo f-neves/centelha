@@ -17,10 +17,10 @@ use std::collections::HashMap;
 use std::rc::Rc;
 
 use centelha_supabase::{
-    ActionResult, AttachmentUpload, Auth, Client, Config, FetchTransport, FichaApi, FileItem,
-    FileList, FileUpload, FilesApi, GroupApi, GroupContext, GroupRead, ImageCache, LinkAdd, Loaded,
-    MembersRead, MesasApi, NameCache, Opened, PortraitUpload, Remote, SessionStorage, TableApi,
-    TableOpened, Target,
+    ActionResult, AttachmentUpload, Auth, ChangeError, Client, Config, FetchTransport, FichaApi,
+    FileItem, FileList, FileUpload, FilesApi, GroupApi, GroupChange, GroupContext, GroupRead,
+    ImageCache, LinkAdd, Loaded, MembersRead, MesasApi, NameCache, Opened, PortraitUpload, Remote,
+    SessionStorage, TableApi, TableOpened, Target,
 };
 use wasm_bindgen::JsCast;
 use wasm_bindgen::prelude::{Closure, wasm_bindgen};
@@ -445,6 +445,30 @@ impl GroupApi for BrowserApi {
 
     async fn members(&self, ctx: &GroupContext) -> Remote<MembersRead> {
         self.group_api().members(ctx).await
+    }
+
+    async fn change(
+        &self,
+        ctx: &GroupContext,
+        change: GroupChange,
+    ) -> Remote<Result<(), ChangeError>> {
+        self.group_api().change(ctx, change).await
+    }
+
+    async fn create_slot(
+        &self,
+        ctx: &GroupContext,
+        name: &str,
+        concept: &str,
+        label: &str,
+    ) -> Remote<Result<Option<String>, String>> {
+        self.group_api()
+            .create_slot(ctx, name, concept, label)
+            .await
+    }
+
+    async fn claim(&self, ctx: &GroupContext, code: &str) -> Remote<Result<String, String>> {
+        self.group_api().claim(ctx, code).await
     }
 }
 
