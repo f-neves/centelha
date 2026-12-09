@@ -39,6 +39,7 @@ env:
   SITE_BASE_PATH: ${{ vars.SITE_BASE_PATH || '/centelha/' }}
   SITE_SEARCH: "1"
 
+
 jobs:
   montar:
     name: Montar
@@ -81,6 +82,16 @@ jobs:
 
       # O site inteiro em dist/, com o SITE_BASE_PATH do topo.
       - name: Montar o site
+        # O endereço do Supabase e a chave anônima (pública: vai no HTML de
+        # qualquer jeito) para os dois `<meta>` que ligam o cliente nas
+        # páginas (tarefa 070), só neste passo. Vêm de variáveis do
+        # repositório (Settings, Secrets and variables, Actions, Variables),
+        # não de segredos. Sem elas, a prévia sai sem cliente, como antes. O
+        # CI não as usa: a P2 serve as páginas com um servidor de contas falso
+        # (tools/site/p2-sessao.mjs).
+        env:
+          PUBLIC_SUPABASE_URL: ${{ vars.PUBLIC_SUPABASE_URL }}
+          PUBLIC_SUPABASE_ANON_KEY: ${{ vars.PUBLIC_SUPABASE_ANON_KEY }}
         run: |
           cargo xtask site
           touch dist/.nojekyll
