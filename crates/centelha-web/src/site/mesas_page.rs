@@ -3,14 +3,17 @@
 //! Port do HTML fixo de `src/pages/mesas.astro` do site atual (fase 3, adiantado antes da tarefa formal). O
 //! gerador escreve o título, o aviso de contas não configuradas, o "Carregando…", as duas abas do telefone, as
 //! duas colunas com os títulos, o botão de novo personagem, os dois formulários e a linha de mensagem. As
-//! listas, as contagens, as ações e a escolha da aba são da ilha que vem com a sessão (o pacote da conta,
-//! carregado na abertura desta página; nada disso entra no pacote comum).
+//! listas, as contagens, as ações e a escolha da aba são da tela `centelha_telas::mesas`, que vem no pacote
+//! da conta (`centelha-conta`, ADR 0009): o módulo desta página ([`mount_script`]) o carrega na abertura e
+//! chama `conta_montar_mesas`. Nada disso entra no pacote comum.
 //!
-//! Diferença de propósito: o site atual decide no navegador se as contas estão configuradas; aqui o gerador já
-//! sabe (as duas variáveis de build que levam o endereço e a chave pública ao `<head>`), e a página sai com o
-//! aviso à vista e o "Carregando…" escondido quando faltam.
+//! O site atual decide no navegador se as contas estão configuradas; aqui o módulo decide do mesmo jeito (pelos
+//! `<meta>` do `<head>`), e o gerador já escreve o estado certo para quem está sem JavaScript: com as duas
+//! variáveis de build que levam o endereço e a chave pública ao `<head>`, o "Carregando…"; sem elas, o aviso.
 
 use leptos::prelude::*;
+
+use super::CONTA_PKG_NAME;
 
 /// O caminho da página.
 pub const PATH: &str = "mesas";
@@ -23,9 +26,41 @@ pub const CONTENT_ID: &str = "mesas-conteudo";
 /// A chave do navegador com a aba escolhida no telefone (`pers` ou `mesas`), a mesma do site atual (R26).
 pub const TAB_KEY: &str = "centelha:mesas:aba";
 
+/// O texto que troca o "Carregando…" quando o pacote da conta não carrega (rede, arquivo que falta): o site
+/// atual ficava em "Carregando…" para sempre (regra 9).
+pub const PACKAGE_FAILED_TEXT: &str =
+    "Não deu para abrir a página. Recarregue para tentar de novo.";
+
+/// O módulo da página. Com o Supabase configurado (os `<meta>` do `<head>`), esconde o aviso, mostra o
+/// "Carregando…", carrega o pacote da conta (do mesmo domínio) e monta a tela com o caminho base; sem ele,
+/// mostra o aviso e não carrega nada. A prova de hidratação põe a configuração ao servir a página.
+#[must_use]
+pub fn mount_script(base: &str) -> String {
+    let url = format!("{base}pkg/{CONTA_PKG_NAME}.js");
+    format!(
+        "const setup = document.getElementById(\"setup\"), loading = document.getElementById(\"carregando\");
+if (document.querySelector('meta[name=\"centelha-supabase-url\"]')) {{
+  setup.hidden = true;
+  loading.hidden = false;
+  try {{
+    const {{ default: init, conta_montar_mesas }} = await import(\"{url}\");
+    await init();
+    await conta_montar_mesas(\"{base}\");
+  }} catch (e) {{
+    loading.textContent = \"{PACKAGE_FAILED_TEXT}\";
+    loading.classList.add(\"erro\");
+  }}
+}} else {{
+  loading.hidden = true;
+  setup.hidden = false;
+}}"
+    )
+}
+
 /// `mesas/`. `accounts`: o build tem o endereço e a chave pública do Supabase.
 #[component]
-pub fn MesasPage(accounts: bool) -> impl IntoView {
+pub fn MesasPage(base: String, accounts: bool) -> impl IntoView {
+    let script = mount_script(&base);
     view! {
         <h1>{TITLE}</h1>
 
@@ -82,6 +117,7 @@ pub fn MesasPage(accounts: bool) -> impl IntoView {
             </div>
             <p id="msg" class="msg" role="status" aria-live="polite"></p>
         </div>
+        <script type="module" inner_html=script></script>
     }
 }
 
@@ -91,7 +127,7 @@ mod tests {
 
     fn html(accounts: bool) -> String {
         let owner = Owner::new();
-        owner.with(|| view! { <MesasPage accounts/> }.to_html())
+        owner.with(|| view! { <MesasPage base="/centelha/".to_string() accounts/> }.to_html())
     }
 
     /// A etiqueta de abertura do elemento `id`.
@@ -113,6 +149,23 @@ mod tests {
         let h = html(true);
         assert!(tag(&h, "setup").contains(" hidden"), "{h}");
         assert!(!tag(&h, "carregando").contains(" hidden"), "{h}");
+    }
+
+    #[test]
+    fn the_module_mounts_the_screen_only_with_the_configuration() {
+        let s = mount_script("/centelha/");
+        assert!(
+            s.contains("await import(\"/centelha/pkg/centelha_conta.js\")"),
+            "{s}"
+        );
+        assert!(
+            s.contains("await conta_montar_mesas(\"/centelha/\")"),
+            "{s}"
+        );
+        let configured = s.find("centelha-supabase-url").unwrap();
+        assert!(configured < s.find("import(").unwrap());
+        assert!(s.contains(PACKAGE_FAILED_TEXT));
+        assert!(html(true).contains("<script type=\"module\">const setup"));
     }
 
     #[test]

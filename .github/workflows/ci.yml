@@ -207,6 +207,11 @@ jobs:
       - name: Clippy do cliente do Supabase (WebAssembly)
         run: cargo clippy -p centelha-supabase --target wasm32-unknown-unknown -- -D warnings
 
+      # O pacote da conta e as telas que ele monta (mesas/, tarefa 068): a ligação ao navegador só
+      # compila no wasm32, e o clippy nativo não a vê.
+      - name: Clippy da conta e das telas (WebAssembly)
+        run: cargo clippy -p centelha-conta -p centelha-telas --target wasm32-unknown-unknown -- -D warnings
+
   # O site (centelha-web): clippy e testes de cada lado (gerador nativo com
   # `ssr`, ilhas no navegador com `hydrate`), a montagem do `dist/` em release
   # e em depuração e as provas curtas. A prova de hidratação (ADR 0003) e as

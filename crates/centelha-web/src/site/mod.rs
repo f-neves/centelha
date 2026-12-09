@@ -151,9 +151,9 @@ const HEAD_SCRIPT: &str = include_str!("head.js");
 const ACCOUNT_SCRIPT: &str = include_str!("account.js");
 
 /// As páginas que exigem login (`exigirLogin`), por caminho: levam `<meta name="centelha-exige-login">`.
-/// Nenhuma ainda; as páginas da fase 3 (mesas, ficha salva) entram aqui, e a prova de hidratação falha
+/// As páginas da fase 3 entram aqui (`mesas/` na tarefa 068; a ficha salva depois), e a prova de hidratação falha
 /// se uma marcada ficar sem as entradas de login.
-pub const LOGIN_REQUIRED: &[&str] = &[];
+pub const LOGIN_REQUIRED: &[&str] = &[mesas_page::PATH];
 
 /// O caminho base com `/` no começo e no fim (`centelha` vira `/centelha/`;
 /// vazio vira `/`).
@@ -643,8 +643,8 @@ impl Site {
                 },
             ),
         });
-        // Mesas / Fichas (fase 3): por ora só o HTML fixo; as listas vêm com a ilha da conta.
-        let accounts = !supabase_meta_from_env().is_empty();
+        // Mesas / Fichas (fase 3, tarefa 068): o HTML fixo; as listas e as ações vêm com o pacote da conta.
+        let (base, accounts) = (self.base.clone(), !supabase_meta_from_env().is_empty());
         pages.push(Page {
             path: format!("{}/index.html", mesas_page::PATH),
             html: self.document(
@@ -656,7 +656,7 @@ impl Site {
                     refs: true,
                 },
                 Some(mesas_page::DESCRIPTION),
-                move || view! { <mesas_page::MesasPage accounts/> }.into_any(),
+                move || view! { <mesas_page::MesasPage base=base.clone() accounts/> }.into_any(),
             ),
         });
         // As Proezas: o índice e uma página por Proeza.

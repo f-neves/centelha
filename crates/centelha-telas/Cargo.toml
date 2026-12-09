@@ -1,0 +1,24 @@
+[package]
+name = "centelha-telas"
+description = "As telas das páginas da conta (fase 3), sem Leptos: o pacote da conta as chama com a sessão pronta. Por ora, mesas/."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+centelha-supabase = { path = "../centelha-supabase" }
+
+# O navegador: só no alvo wasm32 (nativo, o crate é o desenho dos cartões e o fluxo, com os testes).
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+wasm-bindgen = { workspace = true }
+# A mesma versão que o Leptos já traz (Cargo.lock).
+wasm-bindgen-futures = "=0.4.80"
+web-sys = { workspace = true, features = ["Document", "DomTokenList", "Element", "Event", "EventTarget", "HtmlButtonElement", "HtmlElement", "HtmlFormElement", "HtmlInputElement", "KeyboardEvent", "Location", "Storage", "Window"] }
+
+[dev-dependencies]
+# A paridade com o HTML que o site atual escreve (`tests/parity/tables-page.json`).
+serde_json = { version = "1.0.154", features = ["float_roundtrip", "preserve_order"] }
+
+[lints]
+workspace = true
