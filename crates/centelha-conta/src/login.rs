@@ -1,0 +1,218 @@
+//! A tela de entrar, sem tela: o que cada passo decide e o texto que a página mostra.
+//!
+//! Tudo aqui é genérico sobre o [`Transport`] e o [`SessionStorage`], então os
+//! testes rodam com transporte de mentira e sem navegador. A camada do
+//! navegador (`browser`, só no alvo wasm32) só liga estes passos aos elementos
+//! da página.
+//!
+//! Os passos: pedir o link (`send_link`), receber o retorno do link
+//! (`read_return`), saber se já há sessão (`who`) e sair (`sign_out`). O servidor
+//! decide quem entra (R22); aqui só se escolhe o texto e o destino.
+
+use centelha_supabase::{
+    Auth, Client, LoginLinkProblem, NoSession, SessionStorage, SignOutError, Transport, UrlOutcome,
+    classify_login_link_error, login_link_message, login_link_sent_message, login_link_url_error,
+};
+
+use crate::next;
+
+/// A espera entre dois pedidos de link para o mesmo endereço: o servidor só
+/// aceita um por minuto (`over_email_send_rate_limit`, 60 segundos).
+pub const RESEND_WAIT_SECONDS: u64 = 60;
+
+/// O texto de um endereço que não parece e-mail.
+pub const EMAIL_INVALID_TEXT: &str = "Escreva o e-mail da sua conta, no formato nome@exemplo.com.";
+
+/// O texto de uma saída que não deu para fazer (a rede caiu antes de pedir o fim da sessão).
+pub const SIGN_OUT_UNREACHABLE_TEXT: &str =
+    "Não deu para falar com o servidor, e a sessão continua neste aparelho. Tente sair de novo.";
+
+/// O texto de um retorno de link que não trouxe a sessão e não disse por quê.
+pub const RETURN_FAILED_TEXT: &str =
+    "Não foi possível entrar por este link. Peça um novo link de entrada.";
+
+/// O endereço parece um e-mail? Só o formato (um `@` com algo dos dois lados e
+/// um ponto no domínio); quem decide se a conta existe é o servidor.
+#[must_use]
+pub fn email_is_plausible(email: &str) -> bool {
+    let email = email.trim();
+    if email.is_empty() || email.chars().any(|c| c.is_whitespace() || c.is_control()) {
+        return false;
+    }
+    let Some((local, domain)) = email.split_once('@') else {
+        return false;
+    };
+    !local.is_empty()
+        && !domain.contains('@')
+        && domain.contains('.')
+        && !domain.starts_with('.')
+        && !domain.ends_with('.')
+}
+
+/// O que o pedido do link deu.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum SendResult {
+    /// O link saiu. A página espera `wait_seconds` antes de deixar pedir outro.
+    Sent {
+        message: String,
+        wait_seconds: u64,
+    },
+    /// O servidor recusou ou a rede caiu. `wait_seconds` só vem quando o
+    /// motivo é pedir de novo cedo demais.
+    Failed {
+        message: String,
+        wait_seconds: Option<u64>,
+    },
+    /// O texto escrito não parece um e-mail: nada foi pedido.
+    InvalidEmail { message: String },
+}
+
+/// Pede o link de entrada por e-mail. `redirect_to` é o endereço que o link abre
+/// ([`next::return_url`]).
+pub async fn send_link<T: Transport>(
+    client: &Client<T>,
+    email: &str,
+    redirect_to: &str,
+) -> SendResult {
+    let email = email.trim();
+    if !email_is_plausible(email) {
+        return SendResult::InvalidEmail {
+            message: EMAIL_INVALID_TEXT.to_owned(),
+        };
+    }
+    match client.send_login_link(email, Some(redirect_to)).await {
+        Ok(()) => SendResult::Sent {
+            message: login_link_sent_message(email),
+            wait_seconds: RESEND_WAIT_SECONDS,
+        },
+        Err(e) => SendResult::Failed {
+            message: login_link_message(&e),
+            wait_seconds: match classify_login_link_error(&e) {
+                LoginLinkProblem::TooSoon { seconds } => {
+                    Some(seconds.unwrap_or(RESEND_WAIT_SECONDS))
+                }
+                _ => None,
+            },
+        },
+    }
+}
+
+/// O que a abertura da página com a URL deu.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ReturnResult {
+    /// A URL não é o retorno de um link: a página segue como estava.
+    NotAReturn,
+    /// A sessão foi conferida e guardada. A página limpa a `#` e vai para `go_to`.
+    Entered { go_to: String },
+    /// O link voltou com erro (vencido, já usado) ou sem a sessão inteira.
+    Failed { message: String },
+}
+
+/// Lê o retorno do link na URL da página (o fluxo implícito: a sessão vem na `#`).
+/// `next` é o destino guardado antes de pedir o link (ou o `?proximo=` da
+/// própria URL); só vale se for caminho deste site ([`next::safe_next`]).
+pub async fn read_return<T: Transport, S: SessionStorage>(
+    auth: &Auth<S>,
+    client: &Client<T>,
+    href: &str,
+    now_ms: i64,
+    next: Option<&str>,
+    base: &str,
+) -> ReturnResult {
+    match auth.accept_url(client, href, now_ms).await {
+        UrlOutcome::NotACallback => ReturnResult::NotAReturn,
+        UrlOutcome::Signed { .. } => ReturnResult::Entered {
+            go_to: next::destination(next, base),
+        },
+        UrlOutcome::Failed(_) => ReturnResult::Failed {
+            message: login_link_url_error(href).unwrap_or_else(|| RETURN_FAILED_TEXT.to_owned()),
+        },
+    }
+}
+
+/// Quem está na página agora.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Who {
+    /// Ninguém: a página mostra o formulário.
+    Nobody,
+    /// Já entrou (a sessão guardada vale, renovada se precisou). `email` pode faltar.
+    LoggedIn { email: Option<String> },
+    /// Há sessão guardada, mas a rede ou o servidor não deixaram renová-la
+    /// agora: a página mostra o formulário e a sessão fica para depois.
+    Unreachable,
+}
+
+/// A sessão de agora (`Auth::session`: renova se faltam menos de 90 segundos).
+pub async fn who<T: Transport, S: SessionStorage>(
+    auth: &Auth<S>,
+    client: &Client<T>,
+    now_ms: i64,
+) -> Who {
+    match auth.session(client, now_ms).await {
+        Ok(s) => Who::LoggedIn {
+            email: s.email().map(str::to_owned),
+        },
+        Err(NoSession::Unreachable) => Who::Unreachable,
+        Err(_) => Who::Nobody,
+    }
+}
+
+/// O que sair deu.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum SignOut {
+    /// A sessão daqui acabou (o servidor confirmou ou já não a tinha).
+    Done,
+    /// A sessão daqui acabou, mas o servidor não confirmou (a rede caiu na
+    /// hora): o aparelho está deslogado, o token antigo vale até vencer.
+    DoneUnconfirmed,
+    /// A sessão continua guardada: a renovação que sair pede falhou pela rede.
+    Kept { message: String },
+}
+
+/// Sai (`signOut` global): avisa o servidor e apaga a sessão daqui.
+pub async fn sign_out<T: Transport, S: SessionStorage>(
+    auth: &Auth<S>,
+    client: &Client<T>,
+    now_ms: i64,
+) -> SignOut {
+    match auth.sign_out(client, now_ms).await {
+        Ok(()) => SignOut::Done,
+        Err(SignOutError::Request(_)) => SignOut::DoneUnconfirmed,
+        Err(SignOutError::Session(NoSession::Unreachable)) => SignOut::Kept {
+            message: SIGN_OUT_UNREACHABLE_TEXT.to_owned(),
+        },
+        // a renovação foi recusada ou a sessão guardada mudou: a daqui já não vale
+        Err(SignOutError::Session(_)) => SignOut::Done,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn what_looks_like_an_email() {
+        for ok in ["a@b.co", " ana@exemplo.com ", "a.b+c@sub.exemplo.com.br"] {
+            assert!(email_is_plausible(ok), "{ok}");
+        }
+        for bad in [
+            "",
+            "   ",
+            "ana",
+            "ana@",
+            "@exemplo.com",
+            "ana@exemplo",
+            "ana@@exemplo.com",
+            "ana@exemplo.com@x",
+            "ana @exemplo.com",
+            "ana@.com",
+            "ana@exemplo.",
+            "ana@exemplo.com\n",
+            "a\tb@exemplo.com",
+        ] {
+            // o espaço e o fim de linha nas bordas caem no `trim`; os de dentro, não
+            let want = bad.trim() != bad && email_is_plausible(bad.trim());
+            assert_eq!(email_is_plausible(bad), want, "{bad:?}");
+        }
+    }
+}
