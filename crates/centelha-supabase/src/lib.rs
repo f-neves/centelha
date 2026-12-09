@@ -48,6 +48,7 @@
     clippy::return_self_not_must_use
 )]
 
+mod character_page;
 mod client;
 mod config;
 mod error;
@@ -67,6 +68,13 @@ mod tables_page;
 mod transport;
 mod write;
 
+pub use character_page::{
+    BACK_TO_LIST_TEXT, BACK_TO_TABLE_TEXT, CRUMBS_ROOT_TEXT, CharacterView, Crumb, DEFAULT_NAME,
+    DRAFT, FichaApi, LIST_PAGE, Link, NO_CHARACTER_TEXT, NOT_FOUND_TEXT, Opened, PageCharacter,
+    PageTable, PageXp, STANDALONE_TABLE_TEXT, Target, Texts, WAITING_XP_TEXT, character_link,
+    character_query, character_view, create_error_text, load_error_text, new_character_mutation,
+    table_query, xp_query,
+};
 pub use client::Client;
 pub use config::{Config, Session};
 pub use error::Error;

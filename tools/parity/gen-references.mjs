@@ -61,6 +61,7 @@ import { buildRewardCases } from './reward.mjs';
 import { buildMarkerCases } from './markers.mjs';
 import { buildTableCreatureCases } from './table-creatures.mjs';
 import { buildTablesPageCases } from './tables-page.mjs';
+import { buildCharacterPageCases } from './character-page.mjs';
 import { buildReadRetryCases } from './read-retry.mjs';
 import { buildPostgrestWriteCases, buildXpInputCases, loadPostgrest, WRITE_ANON, WRITE_TOKEN, WRITE_URL } from './postgrest-write.mjs';
 
@@ -807,6 +808,19 @@ write('tables-page.json', {
   cases: tablesPage.cases,
 }, 'cases');
 console.log(`${tablesPage.cases.length} cenários da página Mesas / Fichas`);
+// A página da ficha salva (src/pages/personagem.astro), só a leitura: o `main()` dela rodando de verdade.
+const characterPage = await buildCharacterPageCases({ srcDir: SRC, postgrest: loadPostgrest(SRC), storage: loadStorage(SRC), transform });
+write('character-page.json', {
+  source,
+  note: 'A página da ficha salva do site atual (personagem.astro), só a abertura: cases são os cenários, com o endereço (scenario.query), as respostas que o fetch de mentira deu (scenario.responses), os pedidos que a página fez por rota (out.requests) e o que escreveu (out.facts). Os pedidos saem do postgrest-js real; a página é o <script> do personagem.astro cortado e executado, com o painel da ficha trocado por um registrador.',
+  counts: { cases: characterPage.cases.length },
+  uid: characterPage.uid,
+  anon: characterPage.anon,
+  token: characterPage.token,
+  url: characterPage.url,
+  cases: characterPage.cases,
+}, 'cases');
+console.log(`${characterPage.cases.length} cenários da página da ficha`);
 // A repetição da leitura do postgrest-js do site atual: pedidos, esperas e resultado de cada cenário.
 const readRetry = await buildReadRetryCases({ srcDir: SRC, postgrest: loadPostgrest(SRC) });
 write('read-retry.json', {

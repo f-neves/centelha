@@ -12,7 +12,8 @@ use std::cell::Cell;
 use std::rc::Rc;
 
 use centelha_supabase::{
-    ActionResult, Auth, Client, Config, FetchTransport, Loaded, MesasApi, SessionStorage,
+    ActionResult, Auth, Client, Config, FetchTransport, FichaApi, Loaded, MesasApi, Opened,
+    SessionStorage, Target,
 };
 use wasm_bindgen::JsCast;
 use wasm_bindgen::prelude::{Closure, wasm_bindgen};
@@ -369,6 +370,19 @@ pub fn mesas_api() -> Option<BrowserApi> {
         auth: Auth::new(BrowserStorage),
         client: client()?,
     })
+}
+
+/// O [`FichaApi`] da página da ficha (`personagem/`, tarefa 085): o mesmo valor de [`mesas_api`], que fala as duas
+/// páginas.
+#[must_use]
+pub fn ficha_api() -> Option<BrowserApi> {
+    mesas_api()
+}
+
+impl FichaApi for BrowserApi {
+    fn open(&self, target: &Target) -> impl Future<Output = Opened> {
+        tables::open_character(&self.auth, &self.client, now_ms(), target)
+    }
 }
 
 impl MesasApi for BrowserApi {

@@ -14,9 +14,9 @@ use std::pin::Pin;
 use std::task::Poll;
 
 use centelha_supabase::{
-    ActionResult, Auth, CHARACTER_PAGE, Client, Lists, Loaded, MesasApi, NoSession, Session,
-    SessionStorage, TABLE_PAGE, Transport, characters_error_text, create_character_error_text,
-    create_table_error_text, join_table_error_text, tables_error_text,
+    ActionResult, Auth, CHARACTER_PAGE, Client, FichaApi, Lists, Loaded, MesasApi, NoSession,
+    Opened, Session, SessionStorage, TABLE_PAGE, Target, Transport, characters_error_text,
+    create_character_error_text, create_table_error_text, join_table_error_text, tables_error_text,
 };
 
 /// A sessão que as chamadas pedem: o token e o `id` de quem é.
@@ -140,6 +140,23 @@ pub async fn join_table<T: Transport, S: SessionStorage>(
     }
 }
 
+/// Abre a página da ficha (`personagem/?id=` ou `?novo=1`): a sessão e depois o que o cliente lê ou cria
+/// (tarefa 085). Sem sessão a página pede a entrada.
+pub async fn open_character<T: Transport, S: SessionStorage>(
+    auth: &Auth<S>,
+    client: &Client<T>,
+    now_ms: i64,
+    target: &Target,
+) -> Opened {
+    match access(auth, client, now_ms).await {
+        Access::Ready { session, user_id } => {
+            client.open_character(&session, &user_id, target).await
+        }
+        Access::NoSession => Opened::NoSession,
+        Access::Unreachable => Opened::Unreachable,
+    }
+}
+
 /// O [`MesasApi`] com a sessão do navegador: o que a tela de `mesas/` recebe. `now_ms` dá o relógio (o
 /// `Date.now()` no navegador, um valor fixo no teste).
 #[derive(Debug)]
@@ -174,6 +191,12 @@ impl<T: Transport, S: SessionStorage> MesasApi for SessionApi<'_, T, S> {
 
     fn join_table(&self, code: &str) -> impl Future<Output = ActionResult> {
         join_table(self.auth, self.client, (self.now_ms)(), code)
+    }
+}
+
+impl<T: Transport, S: SessionStorage> FichaApi for SessionApi<'_, T, S> {
+    fn open(&self, target: &Target) -> impl Future<Output = Opened> {
+        open_character(self.auth, self.client, (self.now_ms)(), target)
     }
 }
 

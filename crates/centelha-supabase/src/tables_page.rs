@@ -26,7 +26,7 @@
 use std::collections::HashMap;
 
 use serde::Deserialize;
-use serde_json::{Value, json};
+use serde_json::Value;
 
 use crate::Error;
 use crate::client::Client;
@@ -132,12 +132,7 @@ pub fn my_memberships_query(user_id: &str) -> Select<MyMembership> {
 
 /// O personagem em branco: `insert({ dono_id, mesa_id: null, nome: 'Novo personagem' }).select('id').single()`.
 pub fn blank_character_mutation(user_id: &str) -> Mutation {
-    Mutation::insert(
-        "personagens",
-        json!({ "dono_id": user_id, "mesa_id": null, "nome": BLANK_CHARACTER_NAME }),
-    )
-    .select("id")
-    .single()
+    crate::character_page::new_character_mutation(user_id, None)
 }
 
 /// Os `id` e os caminhos do retrato das fichas que têm retrato (`imagem_path` verdadeiro), na ordem da lista:
