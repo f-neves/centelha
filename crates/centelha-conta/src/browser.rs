@@ -18,14 +18,16 @@ use std::rc::Rc;
 
 use centelha_supabase::{
     ActionResult, AttachmentUpload, Auth, Client, Config, FetchTransport, FichaApi, FileItem,
-    FileList, FileUpload, FilesApi, LinkAdd, Loaded, MesasApi, NameCache, Opened, PortraitUpload,
-    Remote, SessionStorage, TableApi, TableOpened, Target,
+    FileList, FileUpload, FilesApi, GroupApi, GroupContext, GroupRead, ImageCache, LinkAdd, Loaded,
+    MembersRead, MesasApi, NameCache, Opened, PortraitUpload, Remote, SessionStorage, TableApi,
+    TableOpened, Target,
 };
 use wasm_bindgen::JsCast;
 use wasm_bindgen::prelude::{Closure, wasm_bindgen};
 use wasm_bindgen_futures::spawn_local;
 use web_sys::{Document, Element, Event, HtmlButtonElement, HtmlInputElement, Storage, Window};
 
+use crate::group::GroupSessionApi;
 use crate::ids;
 use crate::login::{self, ReturnResult, SendResult, SignOut, Who};
 use crate::next;
@@ -371,6 +373,8 @@ pub struct BrowserApi {
     client: Client<FetchTransport>,
     /// Os nomes das contas já lidos pela mesa (o `CACHE_NOMES`), enquanto a página vive.
     names: RefCell<NameCache>,
+    /// As URLs assinadas já lidas pelo Grupo (o `CACHE_URL`), enquanto a página vive.
+    images: RefCell<ImageCache>,
 }
 
 /// O [`MesasApi`] da página, ou nada quando o site foi montado sem o projeto configurado.
@@ -380,6 +384,7 @@ pub fn mesas_api() -> Option<BrowserApi> {
         auth: Auth::new(BrowserStorage),
         client: client()?,
         names: RefCell::new(NameCache::new()),
+        images: RefCell::new(ImageCache::new()),
     })
 }
 
@@ -423,8 +428,23 @@ impl BrowserApi {
         SessionApi::new(&self.auth, &self.client, now_ms)
     }
 
+    fn group_api(&self) -> GroupSessionApi<'_, FetchTransport, BrowserStorage> {
+        GroupSessionApi::new(&self.auth, &self.client, now_ms, &self.names, &self.images)
+    }
+
     fn table_api(&self) -> TableSessionApi<'_, FetchTransport, BrowserStorage> {
         TableSessionApi::new(&self.auth, &self.client, now_ms, &self.names)
+    }
+}
+
+/// O [`GroupApi`] da aba Grupo (tarefa 092): a mesma sessão, o mesmo `fetch` e os nomes e retratos guardados.
+impl GroupApi for BrowserApi {
+    async fn read(&self, ctx: &GroupContext) -> Remote<GroupRead> {
+        self.group_api().read(ctx).await
+    }
+
+    async fn members(&self, ctx: &GroupContext) -> Remote<MembersRead> {
+        self.group_api().members(ctx).await
     }
 }
 
