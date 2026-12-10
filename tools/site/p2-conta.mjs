@@ -6,8 +6,8 @@
 // chama `checkAccountPart` para elas. O que cada entrada prova:
 //
 //   barra com sessão       o link do menu diz "Sair · nome" (o `user_metadata.nome` da sessão guardada), nenhum
-//                          pedido vai ao servidor de contas e o pacote da conta não é baixado antes do clique; o
-//                          clique carrega o pacote, avisa o servidor (`logout`), apaga a sessão e volta ao início,
+//                          pedido vai ao servidor de contas e o pacote da conta não é baixado nunca (o Sair é em JavaScript, tarefa 090); o
+//                          clique avisa o servidor (`logout`), apaga a sessão e volta ao início,
 //                          onde a barra diz "Entrar";
 //   barra sem nome         sem `nome` no cadastro, "Sair · <e-mail antes do @>";
 //   entrar sem sessão      a página liga o formulário; o e-mail que não parece e-mail não pede nada; o pedido do
@@ -29,50 +29,6 @@
 // servidor falso), e não a lista global do servidor, que mistura as outras. A barra das outras páginas (sem
 // sessão: "Entrar", sem `data-sessao`) já é conferida em toda página pelo `hydration.mjs`.
 import { BAR_READ, NO_CONFIG_HEADER, expectedBarLabel, fakeUser } from './p2-sessao.mjs';
-
-/**
- * O erro que o navegador dá quando a página navega no meio de uma consulta: o contexto some e o `eval` falha. É
- * "ainda não", não "nunca": a espera por um endereço depois de um redirecionamento tem de seguir.
- */
-const NAVIGATING = /Inspected target navigated or closed|Execution context was destroyed|Cannot find context with specified id/;
-
-/**
- * Como `page.waitFor`, mas a navegação que destrói o contexto no meio da consulta conta como "ainda não" e a
- * espera continua até o prazo (o mesmo prazo: não se alarga). Qualquer outro erro do `eval` sobe.
- */
-export async function waitStable(page, expression, timeout = 15000) {
-  const end = Date.now() + timeout;
-  while (Date.now() < end) {
-    try {
-      if (await page.eval(expression)) return true;
-    } catch (e) {
-      if (!NAVIGATING.test(String(e?.message ?? e))) throw e;
-    }
-    await new Promise((ok) => setTimeout(ok, 25));
-  }
-  throw new Error(`esperei ${timeout} ms por: ${expression}`);
-}
-
-/** O autoteste do `waitStable`, sem navegador: uma página de mentira cujo `eval` se comporta como o do CDP. */
-export async function selfTest() {
-  const lines = [];
-  const check = async (name, make, timeout, want) => {
-    let got;
-    try { got = String(await waitStable(make(), 'x', timeout)); } catch (e) { got = `erro: ${e.message}`; }
-    lines.push(`${got === want || (want === 'erro' && got.startsWith('erro:')) || (want.endsWith('*') && got.startsWith(want.slice(0, -1))) ? 'ok' : 'FALHA'}    espera do retorno: ${name}: ${got}`);
-  };
-  const script = (steps) => { let i = 0; return { eval: async () => { const s = steps[Math.min(i++, steps.length - 1)]; if (s instanceof Error) throw s; return s; } }; };
-  const gone = (m) => new Error(`${m}`);
-  await check('verdadeiro de primeira', () => script([true]), 200, 'true');
-  await check('falso e depois verdadeiro', () => script([false, false, true]), 500, 'true');
-  await check('o alvo navegou no meio e depois deu verdadeiro', () => script([gone('Inspected target navigated or closed (-32000)'), gone('Inspected target navigated or closed (-32000)'), true]), 500, 'true');
-  await check('o contexto foi destruído e depois deu verdadeiro', () => script([gone('Execution context was destroyed, most likely because of a navigation.'), false, true]), 500, 'true');
-  await check('o contexto não existe mais e depois deu verdadeiro', () => script([gone('Cannot find context with specified id'), true]), 500, 'true');
-  await check('outro erro sobe na hora', () => script([gone('eval: Uncaught ReferenceError: x is not defined')]), 500, 'erro: eval: Uncaught*');
-  await check('nunca fica pronto: o mesmo prazo', () => script([false]), 120, 'erro: esperei 120 ms*');
-  await check('só navegando: o mesmo prazo', () => script([gone('Inspected target navigated or closed (-32000)')]), 120, 'erro: esperei 120 ms*');
-  return lines;
-}
 
 /** A página do livro onde a barra é conferida. */
 const BOOK = 'regras/combate/';
@@ -122,13 +78,13 @@ export async function checkAccountPart(env, rel, ctx, viewer) {
     await watch(tab);
     if (header) await tab.send('Network.setExtraHTTPHeaders', { headers: { [NO_CONFIG_HEADER]: '1' } });
     const { page, hydrateMs } = await env.openWithIslands(env.contextId, ctx, url(path), tab);
-    if (ready) await waitStable(page, ready, 15000).catch(() => problem(`a página não ficou pronta (${ready})`));
+    if (ready) await page.waitFor(ready, 15000).catch((e) => problem(`a página não ficou pronta (${ready}): ${e.message}`));
     return { page, hydrateMs };
   };
   const READY = "document.getElementById('entrar')?.hasAttribute('data-pronto')";
   const text = (page, sel) => ev(page, `document.querySelector(${JSON.stringify(sel)})?.textContent ?? null`);
   const stored = (page) => ev(page, `localStorage.getItem(${JSON.stringify(key)})`);
-  const waitPath = (page, path) => waitStable(page, `location.pathname === ${JSON.stringify(path)}`, 15000).catch(() => problem(`não chegou a ${path}`));
+  const waitPath = (page, path) => page.waitFor(`location.pathname === ${JSON.stringify(path)}`, 15000).catch((e) => problem(`não chegou a ${path}: ${e.message}`));
   const submit = (page, email) => ev(page, `(() => { document.getElementById('entrar-email').value = ${JSON.stringify(email)}; document.getElementById('entrar-enviar').click(); })()`);
   const otpsOf = (email) => fakeAuth.requests.filter((r) => r.path === '/auth/v1/otp' && JSON.parse(r.body || '{}').email === email);
   let summary = '';
@@ -147,8 +103,8 @@ export async function checkAccountPart(env, rel, ctx, viewer) {
     if (packageRequests.length) problem('o pacote da conta foi baixado antes do clique em Sair');
     await ev(page, "document.querySelector('[data-conta=\"barra\"]').click()");
     await waitPath(page, env.base);
-    await waitStable(page, "document.documentElement.dataset.islands === 'hydrated'", 15000).catch(() => {});
-    if (!packageRequests.length) problem('o clique em Sair não baixou o pacote da conta');
+    await page.waitFor("document.documentElement.dataset.islands === 'hydrated'", 15000).catch(() => {});
+    if (packageRequests.length) problem('o clique em Sair baixou o pacote da conta: o Sair é em JavaScript (tarefa 090) e não o pede');
     if (callsTo('/auth/v1/logout').length !== 1) problem(`o Sair avisou o servidor ${callsTo('/auth/v1/logout').length} vez(es), e devia ser 1`);
     if (fakeAuth.requestsFor(scenario.access).filter((r) => r.path === '/auth/v1/logout').length !== 1) problem('o Sair não levou o token da sessão');
     if ((await stored(page)) !== null) problem('o Sair não apagou a sessão do navegador');
@@ -183,7 +139,7 @@ export async function checkAccountPart(env, rel, ctx, viewer) {
     if (!/Escreva o e-mail da sua conta/.test((await text(page, '#entrar-aviso')) ?? '')) problem(`aviso do e-mail inválido: ${await text(page, '#entrar-aviso')}`);
     const email = 'ana.sem.sessao@exemplo.invalid';
     await submit(page, `  ${email} `);
-    await waitStable(page, "document.getElementById('entrar-aviso').textContent.startsWith('Enviamos')", 10000).catch(() => problem('o link não saiu'));
+    await page.waitFor("document.getElementById('entrar-aviso').textContent.startsWith('Enviamos')", 10000).catch((e) => problem(`o link não saiu: ${e.message}`));
     const sent = otpsOf(email);
     if (sent.length !== 1) problem(`o pedido do link saiu ${sent.length} vez(es), e devia ser 1`);
     const body = JSON.parse(sent[0]?.body || '{}');
@@ -197,17 +153,17 @@ export async function checkAccountPart(env, rel, ctx, viewer) {
     if ((await ev(page, `localStorage.getItem(${JSON.stringify(NEXT_KEY)})`)) !== destination) problem(`o destino de dentro não ficou guardado: ${await ev(page, `localStorage.getItem(${JSON.stringify(NEXT_KEY)})`)}`);
     // o limite de e-mails do projeto (o servidor de mentira o dá para o e-mail com `+429`)
     await page.goto(url(rel));
-    await waitStable(page, READY, 15000).catch(() => {});
+    await page.waitFor(READY, 15000).catch(() => {});
     await submit(page, 'ana+429@exemplo.invalid');
-    await waitStable(page, "document.getElementById('entrar-aviso').textContent.includes('limite')", 10000).catch(() => {});
+    await page.waitFor("document.getElementById('entrar-aviso').textContent.includes('limite')", 10000).catch(() => {});
     const limit = (await text(page, '#entrar-aviso')) ?? '';
     if (!/limite de e-mails/.test(limit) || /rate limit|exceeded/.test(limit)) problem(`o limite de e-mails: ${limit}`);
     // o ?proximo= de fora não fica guardado
     for (const evil of ['https://exemplo.invalid/', '//exemplo.invalid/centelha/', '/\\exemplo.invalid', 'javascript:alert(1)', `${env.base}../outro/`, '/outro-projeto/']) {
       await page.goto(url(`${rel}?proximo=${encodeURIComponent(evil)}`));
-      await waitStable(page, READY, 15000).catch(() => {});
+      await page.waitFor(READY, 15000).catch(() => {});
       await submit(page, 'ana.fora@exemplo.invalid');
-      await waitStable(page, "document.getElementById('entrar-aviso').textContent.length > 0", 10000).catch(() => {});
+      await page.waitFor("document.getElementById('entrar-aviso').textContent.length > 0", 10000).catch(() => {});
       if ((await ev(page, `localStorage.getItem(${JSON.stringify(NEXT_KEY)})`)) !== null) problem(`o ?proximo= de fora ficou guardado: ${evil}`);
     }
     return summary;
@@ -239,8 +195,9 @@ export async function checkAccountPart(env, rel, ctx, viewer) {
       const tab = await env.newTab(env.contextId, ctx);
       await tab.send('Page.enable');
       await tab.goto(url(`${rel}${query}${hashFor(scenario)}`));
-      const arrived = await waitStable(tab, `location.pathname + location.search === ${JSON.stringify(expectPath)}`, 15000).then(() => true, () => false);
-      if (!arrived) problem(`${label}: foi para ${await tab.eval('location.href').catch(() => '?')}, e devia ir a ${expectPath}`);
+      let why = '';
+      const arrived = await tab.waitFor(`location.pathname + location.search === ${JSON.stringify(expectPath)}`, 15000).then(() => true, (e) => { why = String(e?.message ?? e); return false; });
+      if (!arrived) problem(`${label}: foi para ${await tab.eval('location.href').catch(() => '?')}, e devia ir a ${expectPath} (${why})`);
       if (fakeAuth.requestsFor(scenario.access).filter((r) => r.path === '/auth/v1/user').length !== 1) problem(`${label}: o servidor não confirmou o usuário uma vez`);
       const saved = (await ev(tab, `localStorage.getItem(${JSON.stringify(key)}) ?? ''`)) || '';
       if (arrived && !saved.includes(scenario.access)) problem(`${label}: a sessão não ficou na chave do supabase-js`);
