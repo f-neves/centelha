@@ -2366,6 +2366,13 @@ html[data-alinha='centro'] .content > article.wide:has(> #mesas-conteudo) { marg
 /* diferença de propósito: o site atual pede var(--muted), que não existe em tema nenhum (a cor caía na herdada) */
 #pg .xp-nota { flex: 1 0 100%; color: var(--ink-soft); font-size: var(--fs-rotulo); }
 #pg .xp-nota:empty { display: none; }
+#pg .mestre-xp { display: flex; align-items: flex-end; gap: .6rem; flex-wrap: wrap; }
+#pg .mestre-xp[hidden] { display: none; }
+#pg .mestre-xp label { display: flex; flex-direction: column; font-family: 'Cinzel'; font-size: var(--fs-micro); text-transform: uppercase; letter-spacing: .04em; color: var(--ink-soft); gap: .2rem; }
+#pg .mestre-xp input { width: 7rem; padding: .4rem; border: 1px solid var(--rule); border-radius: var(--r-md); background: var(--bg); color: var(--ink); font: inherit; }
+/* as ações da ficha (enviar, aprovar, devolver, reabrir) na linha do XP */
+#pg .status-acoes { display: flex; gap: .5rem; flex-wrap: wrap; align-items: flex-end; }
+#pg .status-acoes:empty { display: none; }
 #pg .bloco { margin-top: 1.6rem; }
 #pg .textos { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; }
 @media (max-width: 760px) { #pg .textos { grid-template-columns: 1fr; } }

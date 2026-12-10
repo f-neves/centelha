@@ -4,18 +4,21 @@
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
-use centelha_supabase::{FichaApi, SAVED_LABEL, SAVED_LABEL_MS, SaveApi};
+use centelha_supabase::{FichaApi, FlowButton, SAVED_LABEL, SAVED_LABEL_MS, SaveApi};
 use wasm_bindgen::JsCast;
 use wasm_bindgen::closure::Closure;
 use wasm_bindgen_futures::spawn_local;
 use web_sys::{
-    CustomEvent, Document, Element, Event, HtmlElement, HtmlTextAreaElement, UrlSearchParams,
-    Window,
+    CustomEvent, Document, Element, Event, HtmlElement, HtmlInputElement, HtmlTextAreaElement,
+    UrlSearchParams, Window,
 };
 
+use crate::ui_dialog::{self, Dialog, Field};
+
 use super::{
-    Editing, Page, SHEET_BUDGET, SHEET_CHANGED, SHEET_DEBOUNCE_MS, SHEET_EDIT, SHEET_EVENT,
-    TEXT_DEBOUNCE_MS, TEXT_FIELDS, ids, load, save_sheet, save_text, text_field,
+    Editing, Page, Question, SHEET_BUDGET, SHEET_CHANGED, SHEET_DEBOUNCE_MS, SHEET_EDIT,
+    SHEET_EVENT, TEXT_DEBOUNCE_MS, TEXT_FIELDS, ids, load, run_action, save_sheet, save_text,
+    save_xp, text_field,
 };
 
 struct DomPage {
@@ -203,6 +206,109 @@ impl Page for DomPage {
         }
     }
 
+    fn xp_editor(&self, value: &str) {
+        self.hidden(ids::XP_EDITOR, false);
+        if let Some(i) = self
+            .el(ids::XP_INPUT)
+            .and_then(|e| e.dyn_into::<HtmlInputElement>().ok())
+        {
+            i.set_value(value);
+        }
+    }
+
+    fn xp_status(&self, text: &str, error: bool) {
+        if let Some(e) = self
+            .el(ids::XP_STATUS)
+            .and_then(|e| e.dyn_into::<HtmlElement>().ok())
+        {
+            e.set_text_content(Some(text));
+            let _ = e
+                .style()
+                .set_property("color", if error { "var(--perigo)" } else { "" });
+        }
+    }
+
+    fn buttons(&self, buttons: &[FlowButton]) {
+        let Some(row) = self.el(ids::ACTIONS) else {
+            return;
+        };
+        for b in buttons {
+            let Ok(e) = self.doc.create_element("button") else {
+                continue;
+            };
+            e.set_class_name(if b.primary { "btn primary" } else { "btn " });
+            e.set_text_content(Some(b.label));
+            let _ = row.append_child(&e);
+        }
+    }
+
+    fn remaining_xp(&self) -> Option<String> {
+        self.el(ids::XP_REMAINING)
+            .map(|e| e.text_content().unwrap_or_default())
+    }
+
+    async fn confirm(&self, message: &str, title: &str, ok: &str) -> bool {
+        let d = Dialog {
+            title,
+            message: Some(message),
+            field: None,
+            ok,
+            cancel: Some("Cancelar"),
+            danger: false,
+        };
+        ui_dialog::open(&self.doc, &d).await.is_some()
+    }
+
+    async fn ask(&self, q: &Question) -> Option<String> {
+        let d = Dialog {
+            title: q.title,
+            message: Some(q.message).filter(|m| !m.is_empty()),
+            field: Some(Field {
+                label: q.label,
+                value: q.value,
+                placeholder: q.placeholder,
+                long: q.long,
+            }),
+            ok: q.ok,
+            cancel: Some("Cancelar"),
+            danger: false,
+        };
+        ui_dialog::open(&self.doc, &d).await
+    }
+
+    fn error(&self, message: &str) {
+        let doc = self.doc.clone();
+        let message = message.to_owned();
+        spawn_local(async move {
+            let d = Dialog {
+                title: "Erro",
+                message: Some(&message),
+                field: None,
+                ok: "Fechar",
+                cancel: None,
+                danger: true,
+            };
+            let _ = ui_dialog::open(&doc, &d).await;
+        });
+    }
+
+    fn reload(&self, ms_after: u32) {
+        let location = self.window.location();
+        if ms_after == 0 {
+            let _ = location.reload();
+            return;
+        }
+        let go = Closure::once_into_js(move || {
+            let _ = location.reload();
+        });
+        let _ = self
+            .window
+            .set_timeout_with_callback_and_timeout_and_arguments_0(
+                go.unchecked_ref(),
+                ms(ms_after),
+            );
+    }
+
     fn replace(&self, url: &str) {
         let _ = self.window.location().replace(url);
     }
@@ -217,8 +323,8 @@ impl Page for DomPage {
     }
 }
 
-/// Monta a tela no documento: pede a ficha, escreve o que veio e, para quem pode editar, liga o salvar dos
-/// textos e da ficha.
+/// Monta a tela no documento: pede a ficha, escreve o que veio, liga os botões do fluxo e o XP do mestre e, para
+/// quem pode editar, o salvar dos textos e da ficha.
 pub async fn montar<A: FichaApi + SaveApi + 'static>(doc: &Document, base: &str, api: A) {
     let Some(window) = web_sys::window() else {
         return;
@@ -262,7 +368,62 @@ pub async fn montar<A: FichaApi + SaveApi + 'static>(doc: &Document, base: &str,
             });
         });
     }
-    let Some(opened) = load(&*page, &*api, base).await else {
+    let Some(shown) = load(&*page, &*api, base).await else {
+        return;
+    };
+    let base: Rc<str> = Rc::from(base);
+    let id: Rc<str> = Rc::from(shown.id.as_str());
+    // os botões que a página acabou de pôr, na ordem de `shown.buttons`
+    let rendered = page.el(ids::ACTIONS).map(|row| row.children());
+    for (i, b) in shown.buttons.iter().enumerate() {
+        let Some(el) = rendered
+            .as_ref()
+            .and_then(|c| c.item(u32::try_from(i).ok()?))
+        else {
+            continue;
+        };
+        let (p, a, b2, id2, kind) = (
+            Rc::clone(&page),
+            Rc::clone(&api),
+            Rc::clone(&base),
+            Rc::clone(&id),
+            b.kind,
+        );
+        listen(&el, "click", move |_| {
+            let (p, a, b2, id2) = (
+                Rc::clone(&p),
+                Rc::clone(&a),
+                Rc::clone(&b2),
+                Rc::clone(&id2),
+            );
+            spawn_local(async move { run_action(&*p, &*a, &b2, &id2, kind).await });
+        });
+    }
+    if shown.is_game_master
+        && let Some(button) = page.el(ids::XP_SAVE)
+    {
+        let (p, a, b2, id2) = (
+            Rc::clone(&page),
+            Rc::clone(&api),
+            Rc::clone(&base),
+            Rc::clone(&id),
+        );
+        listen(&button, "click", move |_| {
+            let input = p
+                .el(ids::XP_INPUT)
+                .and_then(|e| e.dyn_into::<HtmlInputElement>().ok())
+                .map(|i| i.value())
+                .unwrap_or_default();
+            let (p, a, b2, id2) = (
+                Rc::clone(&p),
+                Rc::clone(&a),
+                Rc::clone(&b2),
+                Rc::clone(&id2),
+            );
+            spawn_local(async move { save_xp(&*p, &*a, &b2, &id2, &input).await });
+        });
+    }
+    let Some(opened) = shown.editing() else {
         return;
     };
     let opened = Rc::new(opened);

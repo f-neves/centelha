@@ -13,12 +13,12 @@ use std::pin::pin;
 use std::task::{Context, Poll, Waker};
 
 use centelha_supabase::{
-    FichaApi, FlowOutcome, NOT_FOUND_TEXT, Opened, PageCharacter, PageTable, PageXp, Remote,
-    SaveApi, SheetAction, Target, TextField, XpSave, character_view,
+    FichaApi, FlowButton, FlowKind, FlowOutcome, NOT_FOUND_TEXT, Opened, PageCharacter, PageTable,
+    PageXp, Remote, SaveApi, SheetAction, Target, TextField, XpSave, character_view,
 };
 use centelha_telas::personagem::{
-    Editing, Page, SHEET_DEBOUNCE_MS, TEXT_DEBOUNCE_MS, crumbs_html, load, review_html, save_sheet,
-    save_text, sheet_json, text_field,
+    Editing, Page, Question, SHEET_DEBOUNCE_MS, TEXT_DEBOUNCE_MS, crumbs_html, load, review_html,
+    run_action, save_sheet, save_text, save_xp, sheet_json, text_field,
 };
 use centelha_telas::{UNREACHABLE_TEXT, login_url};
 use serde_json::{Value, json};
@@ -39,6 +39,9 @@ fn run<F: Future>(f: F) -> F::Output {
 struct FakePage {
     query: HashMap<&'static str, &'static str>,
     log: RefCell<Vec<String>>,
+    remaining: Option<String>,
+    yes: bool,
+    answer: Option<&'static str>,
 }
 
 impl FakePage {
@@ -101,6 +104,33 @@ impl Page for FakePage {
     }
     fn saved(&self) {
         self.note("saved".to_owned());
+    }
+    fn xp_editor(&self, value: &str) {
+        self.note(format!("xp_editor {value}"));
+    }
+    fn xp_status(&self, text: &str, error: bool) {
+        self.note(format!("xp_status {text} {error}"));
+    }
+    fn buttons(&self, buttons: &[FlowButton]) {
+        let labels: Vec<_> = buttons.iter().map(|b| b.label).collect();
+        self.note(format!("buttons {}", labels.join(" | ")));
+    }
+    fn remaining_xp(&self) -> Option<String> {
+        self.remaining.clone()
+    }
+    async fn confirm(&self, message: &str, _: &str, _: &str) -> bool {
+        self.note(format!("confirm {message}"));
+        self.yes
+    }
+    async fn ask(&self, q: &Question) -> Option<String> {
+        self.note(format!("ask {}", q.label));
+        self.answer.map(str::to_owned)
+    }
+    fn error(&self, message: &str) {
+        self.note(format!("error {message}"));
+    }
+    fn reload(&self, ms: u32) {
+        self.note(format!("reload {ms}"));
     }
     fn replace(&self, url: &str) {
         self.note(format!("replace {url}"));
@@ -240,7 +270,8 @@ fn a_standalone_character_is_written_in_the_page_order() {
     );
     assert_eq!(log[11], "hidden ficha-wrap false");
     assert_eq!(log[12], r#"sheet {"id":{"nome":"Aria"}} (editável)"#);
-    assert_eq!(log.len(), 13, "sem recado: {log:?}");
+    assert_eq!(log[13], "buttons Enviar para aprovação");
+    assert_eq!(log.len(), 14, "sem recado: {log:?}");
 }
 
 #[test]
@@ -415,11 +446,23 @@ impl SaveApi for FakeSave {
             .to_owned();
         self.remote(name)
     }
-    async fn save_xp(&self, _: &str, _: &str) -> Remote<XpSave> {
-        panic!("a F4b não salva o XP")
+    async fn save_xp(&self, id: &str, input: &str) -> Remote<XpSave> {
+        self.calls.borrow_mut().push(format!("xp {id} {input}"));
+        self.remote(if self.answer == "recusa" {
+            XpSave::Failed("Erro: recusado".to_owned())
+        } else {
+            XpSave::Saved
+        })
     }
-    async fn run_flow(&self, _: &str, _: SheetAction<'_>) -> Remote<FlowOutcome> {
-        panic!("a F4b não roda o fluxo")
+    async fn run_flow(&self, id: &str, action: SheetAction<'_>) -> Remote<FlowOutcome> {
+        self.calls
+            .borrow_mut()
+            .push(format!("fluxo {id} {action:?}"));
+        self.remote(if self.answer == "recusa" {
+            FlowOutcome::Failed("Erro: recusado".to_owned())
+        } else {
+            FlowOutcome::Reload
+        })
     }
 }
 
@@ -435,14 +478,14 @@ fn only_who_can_edit_gets_the_saving() {
     let draft = json!({ "id": "p1", "dono_id": ME, "nome": "Aria", "status": "rascunho" });
     let page = FakePage::at(&[("id", "p1")]);
     assert_eq!(
-        run(load(&page, &FakeApi::new(ready(&draft, None, None)), BASE)),
+        run(load(&page, &FakeApi::new(ready(&draft, None, None)), BASE)).and_then(|s| s.editing()),
         Some(editing())
     );
     for status in ["enviado", "aprovado"] {
         let c = json!({ "id": "p1", "dono_id": ME, "nome": "Aria", "status": status });
         let page = FakePage::at(&[("id", "p1")]);
         assert_eq!(
-            run(load(&page, &FakeApi::new(ready(&c, None, None)), BASE)),
+            run(load(&page, &FakeApi::new(ready(&c, None, None)), BASE)).and_then(|s| s.editing()),
             None,
             "{status}"
         );
@@ -460,7 +503,7 @@ fn only_who_can_edit_gets_the_saving() {
     let other = json!({ "id": "p1", "dono_id": "outro", "nome": "Aria", "status": "rascunho" });
     let page = FakePage::at(&[("id", "p1")]);
     assert_eq!(
-        run(load(&page, &FakeApi::new(ready(&other, None, None)), BASE)),
+        run(load(&page, &FakeApi::new(ready(&other, None, None)), BASE)).and_then(|s| s.editing()),
         None
     );
 }
@@ -544,4 +587,119 @@ fn the_waits_are_the_ones_of_the_current_site() {
     assert_eq!(SHEET_DEBOUNCE_MS, 900);
     assert_eq!(centelha_supabase::SAVED_LABEL, "Salvo");
     assert_eq!(centelha_supabase::SAVED_LABEL_MS, 1200);
+}
+
+#[test]
+fn the_master_gets_the_xp_box_and_the_buttons() {
+    let table = json!({ "id": "m1", "nome": "Mesa", "mestre_id": ME, "xp_inicial": 10 });
+    let c = json!({ "id": "p1", "dono_id": "outro", "mesa_id": "m1", "nome": "Aria", "status": "enviado" });
+    let page = FakePage::at(&[("id", "p1")]);
+    let shown = run(load(
+        &page,
+        &FakeApi::new(ready(&c, Some(&table), Some(12))),
+        BASE,
+    ))
+    .expect("abriu");
+    assert!(shown.is_game_master && shown.can_edit);
+    assert!(page.has("xp_editor 12"), "{:?}", page.log());
+    assert!(
+        page.has("buttons Aprovar | Devolver com recado"),
+        "{:?}",
+        page.log()
+    );
+    // os botões vêm depois do recado, como no site atual
+    assert!(page.index("buttons") > page.index("sheet"));
+    let mine = json!({ "id": "p1", "dono_id": ME, "nome": "Aria", "status": "rascunho" });
+    let page = FakePage::at(&[("id", "p1")]);
+    run(load(&page, &FakeApi::new(ready(&mine, None, None)), BASE));
+    assert!(!page.has("xp_editor"), "{:?}", page.log());
+    assert!(
+        page.has("buttons Enviar para aprovação"),
+        "{:?}",
+        page.log()
+    );
+}
+
+#[test]
+fn saving_the_xp_says_how_it_went() {
+    let page = FakePage::default();
+    let api = FakeSave::new("ok");
+    run(save_xp(&page, &api, BASE, "p1", " 15 "));
+    assert_eq!(*api.calls.borrow(), ["xp p1  15 "]);
+    assert_eq!(
+        page.log(),
+        ["xp_status XP salvo (recarregando…) false", "reload 700"]
+    );
+    let page = FakePage::default();
+    run(save_xp(&page, &FakeSave::new("recusa"), BASE, "p1", "5"));
+    assert_eq!(page.log(), ["xp_status Erro: recusado true"]);
+    let page = FakePage::default();
+    run(save_xp(&page, &FakeSave::new("rede"), BASE, "p1", "5"));
+    assert_eq!(page.log(), [format!("xp_status {UNREACHABLE_TEXT} true")]);
+    let page = FakePage::default();
+    run(save_xp(&page, &FakeSave::new("sessao"), BASE, "p1", "5"));
+    assert_eq!(
+        page.log(),
+        [format!(
+            "replace {}",
+            login_url(BASE, "/centelha/personagem?id=p1")
+        )]
+    );
+}
+
+#[test]
+fn approving_over_budget_asks_first_and_returning_asks_for_the_note() {
+    let flow = |page: &FakePage, answer: &'static str, kind| {
+        let api = FakeSave::new(answer);
+        run(run_action(page, &api, BASE, "p1", kind));
+        api.calls.borrow().clone()
+    };
+    // sem o #xpRem, ou com ele vazio, conta zero: aprova sem perguntar
+    for remaining in [None, Some(""), Some("0"), Some("3")] {
+        let page = FakePage {
+            remaining: remaining.map(str::to_owned),
+            ..FakePage::default()
+        };
+        assert_eq!(flow(&page, "ok", FlowKind::Approve), ["fluxo p1 Approve"]);
+        assert_eq!(page.log(), ["reload 0"], "{remaining:?}");
+    }
+    let page = FakePage {
+        remaining: Some("-7 pontos".into()),
+        ..FakePage::default()
+    };
+    assert!(flow(&page, "ok", FlowKind::Approve).is_empty());
+    assert_eq!(
+        page.log(),
+        ["confirm Atenção: XP estourado (restam -7). Aprovar mesmo assim?"]
+    );
+    let page = FakePage {
+        remaining: Some("-2".into()),
+        yes: true,
+        ..FakePage::default()
+    };
+    assert_eq!(flow(&page, "ok", FlowKind::Approve), ["fluxo p1 Approve"]);
+    let page = FakePage::default();
+    assert!(flow(&page, "ok", FlowKind::ReturnToDraft).is_empty());
+    assert_eq!(page.log(), ["ask Recado para o jogador"]);
+    let page = FakePage {
+        answer: Some("a \"b\""),
+        ..FakePage::default()
+    };
+    assert_eq!(
+        flow(&page, "ok", FlowKind::ReturnToDraft),
+        ["fluxo p1 ReturnToDraft { note: \"a \\\"b\\\"\" }"]
+    );
+    let page = FakePage::default();
+    assert_eq!(flow(&page, "recusa", FlowKind::Submit), ["fluxo p1 Submit"]);
+    assert_eq!(page.log(), ["error Erro: recusado"]);
+    let page = FakePage::default();
+    flow(&page, "rede", FlowKind::Reopen);
+    assert_eq!(page.log(), [format!("error {UNREACHABLE_TEXT}")]);
+    let page = FakePage::default();
+    flow(&page, "sessao", FlowKind::CancelSubmission);
+    assert!(page.has("replace "), "{:?}", page.log());
+    let _ = Question {
+        ..centelha_telas::personagem::RETURN_QUESTION
+    };
+    let _: Option<FlowButton> = None;
 }

@@ -23,9 +23,10 @@ use std::pin::pin;
 use std::task::{Context, Poll, Waker};
 
 use centelha_supabase::{
-    Client, Config, Error, FichaApi, Opened, Request, Response, Session, Target, Transport,
+    Client, Config, Error, FichaApi, FlowButton, Opened, Request, Response, Session, Target,
+    Transport,
 };
-use centelha_telas::personagem::{Page, ids, load};
+use centelha_telas::personagem::{Page, Question, ids, load};
 use serde_json::{Value, json};
 
 const BASE: &str = "/centelha/";
@@ -167,6 +168,27 @@ impl Page for Recorded {
     }
     fn saved(&self) {
         panic!("abrir não salva");
+    }
+    // a caixa do XP e os botões do fluxo têm a paridade deles em `personagem_salvar.rs`
+    fn xp_editor(&self, _: &str) {}
+    fn xp_status(&self, _: &str, _: bool) {
+        panic!("abrir não salva o XP");
+    }
+    fn buttons(&self, _: &[FlowButton]) {}
+    fn remaining_xp(&self) -> Option<String> {
+        panic!("abrir não aprova");
+    }
+    async fn confirm(&self, _: &str, _: &str, _: &str) -> bool {
+        panic!("abrir não pergunta");
+    }
+    async fn ask(&self, _: &Question) -> Option<String> {
+        panic!("abrir não pergunta");
+    }
+    fn error(&self, _: &str) {
+        panic!("abrir não avisa erro");
+    }
+    fn reload(&self, _: u32) {
+        panic!("abrir não recarrega");
     }
     fn replace(&self, url: &str) {
         *self.replace.borrow_mut() = Some(url.to_owned());

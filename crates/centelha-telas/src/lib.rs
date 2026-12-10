@@ -13,6 +13,8 @@
 
 pub mod mesas;
 pub mod personagem;
+#[cfg(target_arch = "wasm32")]
+mod ui_dialog;
 
 // ------------------------------------------------------------ as peças comuns das telas
 
