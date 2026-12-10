@@ -36,9 +36,9 @@ A tarefa 100 mediu quatro saídas no mesmo build local, com o caminho do `cargo 
 4. **A regra para as próximas abas.** Uma aba nova vai para um pacote próprio, com a casca, quando somaria mais que ~30 KB com gzip à conta: o Combate e o Grid da fase 5 são os candidatos. As abas que já estão na conta (Escudo, Grupo, Diário, Arquivos) ficam.
 
 ## Consequências
-- **Pesos (tarefa 101, build local; a medida do CI do PR substitui):**
-  - a conta cai para 241.016 B (-41.148 B), com as Criaturas fora e o `js_number`;
-  - o pacote das Criaturas fica com 168.475 B;
+- **Pesos (tarefa 101, CI do PR 314):**
+  - a conta cai para 241.237 B (no build local, 241.016 B: -41.148 B sobre o mesmo build antes), com as Criaturas fora e o `js_number`;
+  - o pacote das Criaturas fica com 168.677 B (teto de 173.000 B; a conta, 247.000 B);
   - `mesa/criaturas/` baixa 168 KB em vez de 282 KB;
   - as outras páginas da conta e da mesa baixam 241 KB.
 - **O que se repete:** a casca da mesa, o cliente e a sessão vão nos dois pacotes. Quem abre uma aba da conta e depois as Criaturas baixa essa base duas vezes, ~120 KB.
