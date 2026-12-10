@@ -1,4 +1,4 @@
-//! O retrato e os arquivos da ficha salva (tarefa 086) pelo pacote da conta: a sessão, a ordem das leituras (em fila, como a
+//! Salvar e agir na ficha salva (tarefa 087) pelo pacote da conta: a sessão, a ordem das leituras (em fila, como a
 //! página), o que a falta de sessão faz e o trait que a tela recebe. Respostas roteirizadas e relógio dado; sem
 //! rede. Os pedidos, a ordem e o que a página diz têm paridade própria com o site atual (`centelha-supabase`,
 //! `tests/character_page.rs`).
@@ -16,11 +16,10 @@ use std::pin::pin;
 use std::rc::Rc;
 use std::task::{Context, Poll, Waker};
 
-use centelha_conta::tables::SessionApi;
+use centelha_conta_api::tables::SessionApi;
 use centelha_supabase::{
-    AttachmentUpload, Auth, Client, Config, Error, FileList, FileUpload, FilesApi, LinkAdd,
-    MemoryStorage, PortraitUpload, Remote, Request, Response, SessionStorage, Transport,
-    storage_key,
+    Auth, Client, Config, Error, FlowOutcome, MemoryStorage, Remote, Request, Response, SaveApi,
+    SessionStorage, SheetAction, TextField, Transport, XpSave, storage_key,
 };
 use serde_json::{Value, json};
 
@@ -57,18 +56,12 @@ fn route(r: &Request) -> &'static str {
     let (m, u) = (r.method.as_str(), r.url.as_str());
     if u.contains("/auth/v1/token") {
         "token"
-    } else if m == "GET" && u.contains("/rest/v1/arquivos?") {
-        "lista"
-    } else if m == "POST" && u.contains("/rest/v1/arquivos") {
-        "registra"
     } else if m == "PATCH" && u.contains("/rest/v1/personagens?") {
         "atualiza"
-    } else if m == "POST" && u.contains("/storage/v1/object/sign/") {
-        "assina"
-    } else if m == "POST" && u.contains("/storage/v1/object/") {
-        "envia"
-    } else if m == "DELETE" && u.contains("/storage/v1/object/") {
-        "remove"
+    } else if m == "POST" && u.contains("/rest/v1/personagem_xp") {
+        "xpup"
+    } else if m == "POST" && u.contains("/rest/v1/rpc/") {
+        "rpc"
     } else {
         panic!("pedido desconhecido: {m} {u}")
     }
@@ -148,10 +141,6 @@ fn auth(text: Option<&str>) -> Auth<Shared> {
     Auth::new(s)
 }
 
-fn ok(json: Value) -> Value {
-    json!({"status": 200, "json": json})
-}
-
 fn valid() -> String {
     stored(NOW / 1000 + 3600)
 }
@@ -160,12 +149,6 @@ fn api<'a>(a: &'a Auth<Shared>, c: &'a Client<&'a Script>) -> SessionApi<'a, &'a
     SessionApi::new(a, c, || NOW)
 }
 
-const FILE: FileUpload<'static> = FileUpload {
-    file_name: "foto.PNG",
-    content_type: "image/png",
-    bytes: &[1, 2, 3],
-};
-
 #[test]
 fn without_a_session_nothing_is_asked_by_any_call() {
     let script = Script::new(vec![]);
@@ -173,27 +156,17 @@ fn without_a_session_nothing_is_asked_by_any_call() {
         let a = auth(text);
         let c = Client::new(config(), &script);
         let api = api(&a, &c);
-        assert_eq!(block_on(api.portrait_url("p")), Remote::NoSession);
         assert_eq!(
-            block_on(api.upload_portrait("id", &FILE)),
-            Remote::NoSession
-        );
-        assert_eq!(block_on(api.remove_portrait("id", "p")), Remote::NoSession);
-        assert_eq!(
-            block_on(api.save_position("id", (1.0, 2.0, 3.0))),
-            Remote::NoSession
-        );
-        assert_eq!(block_on(api.list_files("id")), Remote::NoSession);
-        assert_eq!(
-            block_on(api.upload_attachment("id", None, &FILE)),
+            block_on(api.save_text("id", TextField::Notes, "x")),
             Remote::NoSession
         );
         assert_eq!(
-            block_on(api.add_link("id", None, "https://a.b", "x")),
+            block_on(api.save_sheet("id", &json!({}), None, None)),
             Remote::NoSession
         );
+        assert_eq!(block_on(api.save_xp("id", "5")), Remote::NoSession);
         assert_eq!(
-            block_on(api.open_file("personagens", "p")),
+            block_on(api.run_flow("id", SheetAction::Submit)),
             Remote::NoSession
         );
     }
@@ -201,82 +174,81 @@ fn without_a_session_nothing_is_asked_by_any_call() {
 }
 
 #[test]
-fn a_session_the_network_cannot_renew_says_so_and_asks_nothing_more() {
+fn a_session_the_network_cannot_renew_says_so() {
     let script = Script::new(vec![("token", json!({"network": true}))]);
     let a = auth(Some(&stored(NOW / 1000 - 10)));
     let c = Client::new(config(), &script);
-    assert_eq!(block_on(api(&a, &c).list_files("id")), Remote::Unreachable);
+    assert_eq!(
+        block_on(api(&a, &c).save_xp("id", "5")),
+        Remote::Unreachable
+    );
     assert_eq!(script.order(), ["token"]);
 }
 
 #[test]
-fn the_portrait_goes_up_with_the_token_the_clock_and_the_users_session() {
-    let script = Script::new(vec![
-        ("envia", ok(json!({"Id": "i", "Key": "personagens/x"}))),
-        ("atualiza", json!({"status": 204, "json": null})),
-        (
-            "assina",
-            ok(json!({"signedURL": "/object/sign/personagens/x?token=t"})),
-        ),
-    ]);
+fn the_xp_is_saved_for_the_user_of_the_session_at_the_time_of_the_clock() {
+    let script = Script::new(vec![("xpup", json!({"status": 204, "json": null}))]);
     let a = auth(Some(&valid()));
     let c = Client::new(config(), &script);
-    let r = block_on(api(&a, &c).upload_portrait("p1", &FILE));
     assert_eq!(
-        r,
-        Remote::Ready(PortraitUpload::Done {
-            path: format!("p1/retrato-{NOW}.png"),
-            url: Some(
-                "https://abcd.exemplo.invalid/storage/v1/object/sign/personagens/x?token=t".into()
-            ),
-        })
+        block_on(api(&a, &c).save_xp("p1", " 7 ")),
+        Remote::Ready(XpSave::Saved)
     );
-    assert_eq!(script.order(), ["envia", "atualiza", "assina"]);
-    for r in script.requests.borrow().iter() {
-        assert_eq!(r.header("authorization"), Some("Bearer acesso-de-teste"));
-    }
-}
-
-#[test]
-fn the_attachment_and_the_link_are_registered_for_the_user_of_the_session() {
-    let script = Script::new(vec![
-        ("envia", ok(json!({"Id": "i", "Key": "k"}))),
-        ("registra", json!({"status": 201, "json": null})),
-    ]);
-    let a = auth(Some(&valid()));
-    let c = Client::new(config(), &script);
-    let r = block_on(api(&a, &c).upload_attachment("p1", Some("m1"), &FILE));
-    assert_eq!(r, Remote::Ready(AttachmentUpload::Done));
-    let r = block_on(api(&a, &c).add_link("p1", Some("m1"), " https://a.b/c ", ""));
-    assert_eq!(r, Remote::Ready(LinkAdd::Done));
-    let r = block_on(api(&a, &c).add_link("p1", None, "ftp://a", "x"));
-    assert_eq!(r, Remote::Ready(LinkAdd::Invalid));
     let requests = script.requests.borrow();
-    let bodies: Vec<Value> = requests
-        .iter()
-        .filter(|r| route(r) == "registra")
-        .map(|r| serde_json::from_str(r.body.as_deref().unwrap()).unwrap())
-        .collect();
-    assert_eq!(bodies.len(), 2);
-    assert_eq!(bodies[0]["dono_id"], USER);
-    assert_eq!(bodies[0]["mesa_id"], "m1");
-    assert_eq!(bodies[1]["dono_id"], USER);
-    assert_eq!(bodies[1]["nome"], "https://a.b/c");
-    assert_eq!(bodies[1]["url"], "https://a.b/c");
+    let body: Value = serde_json::from_str(requests[0].body.as_deref().unwrap()).unwrap();
+    assert_eq!(
+        body,
+        json!({"personagem_id": "p1", "xp": 7, "definido_por": USER, "atualizado_em": "2027-01-15T08:00:00.000Z"})
+    );
+    assert_eq!(
+        requests[0].header("authorization"),
+        Some("Bearer acesso-de-teste")
+    );
 }
 
 #[test]
-fn the_list_reads_with_the_session() {
-    let script = Script::new(vec![("lista", ok(json!([])))]);
+fn the_sheet_is_saved_with_the_name_the_page_writes_and_the_flow_runs_with_the_token() {
+    let script = Script::new(vec![
+        ("atualiza", json!({"status": 204, "json": null})),
+        ("rpc", json!({"status": 204, "json": null})),
+    ]);
+    let a = auth(Some(&valid()));
+    let c = Client::new(config(), &script);
+    let name = block_on(api(&a, &c).save_sheet(
+        "p1",
+        &json!({"id": {"nome": "Ana"}}),
+        None,
+        Some("Antes"),
+    ));
+    assert_eq!(name, Remote::Ready("Ana".to_owned()));
+    {
+        let requests = script.requests.borrow();
+        assert!(requests[0].url.contains("id=eq.p1"));
+        let body: Value = serde_json::from_str(requests[0].body.as_deref().unwrap()).unwrap();
+        assert_eq!(body["atualizado_em"], "2027-01-15T08:00:00.000Z");
+        assert_eq!(body["nome"], "Ana");
+    }
+    let flow = block_on(api(&a, &c).run_flow("p1", SheetAction::ReturnToDraft { note: "ajuste" }));
+    assert_eq!(flow, Remote::Ready(FlowOutcome::Reload));
+    assert_eq!(script.order(), ["atualiza", "rpc"]);
+    let requests = script.requests.borrow();
+    let rpc: Value = serde_json::from_str(requests[1].body.as_deref().unwrap()).unwrap();
+    assert_eq!(rpc, json!({"p_id": "p1", "p_nota": "ajuste"}));
+}
+
+#[test]
+fn a_text_is_saved_for_the_character_asked() {
+    let script = Script::new(vec![("atualiza", json!({"status": 204, "json": null}))]);
     let a = auth(Some(&valid()));
     let c = Client::new(config(), &script);
     assert_eq!(
-        block_on(api(&a, &c).list_files("p1")),
-        Remote::Ready(FileList::Empty)
+        block_on(api(&a, &c).save_text("p1", TextField::Description, "Alto.")),
+        Remote::Ready(())
     );
-    assert!(
-        script.requests.borrow()[0]
-            .url
-            .contains("personagem_id=eq.p1")
+    let requests = script.requests.borrow();
+    assert!(requests[0].url.contains("id=eq.p1"));
+    assert_eq!(
+        requests[0].body.as_deref(),
+        Some(r#"{"descricao":"Alto."}"#)
     );
 }

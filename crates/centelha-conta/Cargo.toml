@@ -9,12 +9,10 @@ publish.workspace = true
 [lib]
 crate-type = ["cdylib", "rlib"]
 
-[dependencies]
-centelha-supabase = { path = "../centelha-supabase" }
-serde_json = { version = "1.0.154", features = ["float_roundtrip", "preserve_order"] }
-
-# O navegador: só no alvo wasm32 (nativo, o crate são as regras puras e os testes).
+# Só no alvo wasm32: nativo, o crate é vazio (os passos e os testes estão no centelha-conta-api, ADR 0010).
 [target.'cfg(target_arch = "wasm32")'.dependencies]
+centelha-conta-api = { path = "../centelha-conta-api" }
+centelha-supabase = { path = "../centelha-supabase" }
 # As telas das páginas da conta (de quem as desenha): o navegador as chama com a sessão pronta.
 centelha-telas = { path = "../centelha-telas" }
 wasm-bindgen = { workspace = true }

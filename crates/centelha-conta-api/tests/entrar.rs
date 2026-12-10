@@ -14,7 +14,7 @@ use std::pin::pin;
 use std::rc::Rc;
 use std::task::{Context, Poll, Waker};
 
-use centelha_conta::login::{
+use centelha_conta_api::login::{
     self, EMAIL_INVALID_TEXT, RESEND_WAIT_SECONDS, ReturnResult, SIGN_OUT_UNREACHABLE_TEXT,
     SendResult, SignOut, Who,
 };

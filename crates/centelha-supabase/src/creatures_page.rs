@@ -416,7 +416,7 @@ impl RosterEdit {
     }
 }
 
-/// O que a tela das criaturas da mesa pede ao pacote da conta (`centelha_conta::roster` o implementa com a sessão
+/// O que a tela das criaturas da mesa pede ao pacote da conta (`centelha_conta_api::roster` o implementa com a sessão
 /// e o cliente, e o teste com respostas de mentira). Nenhuma chamada lança.
 pub trait RosterApi {
     fn roster_read(&self, ctx: &RosterContext) -> impl Future<Output = Remote<RosterRead>>;

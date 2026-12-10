@@ -40,7 +40,8 @@ use crate::query::{Direction, Relation, Select};
 use crate::rows::PartyMember;
 use crate::storage::Bucket;
 use crate::table_open::NameCache;
-use crate::tables_page::{js_number_text, js_text};
+use crate::js_number::js_number_text;
+use crate::tables_page::js_text;
 
 /// Quem abriu a aba e para qual mesa (a conta do que o `abrirMesa` deu à página).
 #[derive(Debug, Clone, PartialEq)]
