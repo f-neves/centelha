@@ -3505,7 +3505,7 @@ async function checkBestiaryPermalinks(contextId, ctx, url) {
 //   não hidratou sem o pedido, a falha diz "o pacote não foi pedido: a página
 //   não ficou ociosa". É a volta do defeito do site da tarefa 071: o carregador
 //   das ilhas pede o pacote num `requestIdleCallback`, e o fundo animado pode
-//   não deixar a página ociosa (a tarefa 069 do Frontend corrige). A hora do
+//   não deixar a página ociosa (a tarefa 069 corrige). A hora do
 //   pedido vem do `Network.requestWillBeSent` (a guarda de rede já liga o
 //   domínio em toda aba), contada do começo da recarga (tarefa 073): o
 //   `performance.getEntriesByType('resource')` guarda só 250 entradas, e as
@@ -4742,7 +4742,7 @@ function firstDiff(a, b) {
 // livre do Arsenal, a ilha dá foco ao nome; o `focus()` simples deixava a
 // rolagem para o navegador, e com o `scroll-behavior: smooth` a página andava
 // por alguns quadros, e o clique seguinte perdia o alvo (a P2 da ficha caiu
-// assim no Arsenal; tarefas 064 e 065 da Infra). Três rodadas: na tela larga
+// assim no Arsenal; tarefas 064 e 065). Três rodadas: na tela larga
 // com a peça nascendo abaixo da janela, e no celular nascendo abaixo e acima
 // (um espaço de duas janelas posto antes do Arsenal, com a página no topo, ou
 // depois do "Adicionar item", com a página dentro dele). Em cada uma:

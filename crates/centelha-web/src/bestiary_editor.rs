@@ -4,7 +4,7 @@
 //! o texto que o gerador escreveu na página, ver `centelha_data::editor_data`), e cada função
 //! recebe a fonte da criatura em JSON e devolve texto. As mesmas funções saem do WebAssembly
 //! como exportações `wasm-bindgen` (o módulo `exports`), para o JavaScript da página chamar; a
-//! tela do Frontend pode chamar as de cima direto, em Rust.
+//! tela pode chamar as de cima direto, em Rust.
 //!
 //! O editor só calcula e confere: nada aqui escreve fora da memória. O rascunho fica no navegador de
 //! quem usa (`centelha:bestiario:edicoes-v3`, [`centelha_engine::bestiary_editor::DRAFTS_STORAGE_KEY`]) e é
