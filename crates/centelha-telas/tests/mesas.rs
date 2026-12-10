@@ -158,6 +158,8 @@ fn character(id: &str, name: &str) -> CharacterCard {
         place: STANDALONE_TEXT.into(),
         portrait: None,
         portrait_style: String::new(),
+        portrait_pos: None,
+        table_name: None,
     }
 }
 

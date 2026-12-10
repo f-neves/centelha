@@ -28,7 +28,10 @@ import { fileURLToPath } from 'node:url';
 import { detectBase, launch, serve } from './cdp.mjs';
 import { neutralize } from './bestiary-top.mjs';
 
-/** As páginas do site atual com texto em código, que a referência cobre (o caminho sem a barra do fim; `` é a inicial). */
+/**
+ * As páginas do site atual que a referência cobre (o caminho sem a barra do fim; `` é a inicial): as de texto em código
+ * e os capítulos, cujo Markdown chega por cópia mas cujo HTML o Rust monta.
+ */
 export const PAGES = [
   // as cinco que o Rust ainda não tem (tarefa 075)
   'arcano', 'arvore', 'marcadores', 'mestre', 'recompensa',
@@ -39,6 +42,14 @@ export const PAGES = [
   'mesas',
   // a ficha salva (tarefa 071): só o HTML fixo, sem sessão (o resto está escondido)
   'personagem',
+  // os capítulos (tarefa 077): um por arquivo de content/chapters, no endereço que o site atual publica (regras/<nome>)
+  'regras/acoes-corpo-e-movimento', 'regras/acoes-e-sistema', 'regras/acoes-oficio-e-mundo', 'regras/acoes-resistir',
+  'regras/acoes-sentidos-e-engano', 'regras/antecedentes', 'regras/aparencia-virtudes-vontade', 'regras/armas-e-armaduras',
+  'regras/atributos', 'regras/centelha', 'regras/combate', 'regras/condicoes',
+  'regras/coracao-do-sistema', 'regras/criacao-de-personagem', 'regras/custo-de-servico-e-itens', 'regras/custo-mercadorias',
+  'regras/custo-montarias-e-viagens', 'regras/custo-qualidade-e-equipamento', 'regras/custo-servicos', 'regras/defesas',
+  'regras/habilidades', 'regras/habilidades-secundarias', 'regras/poderes-das-criaturas', 'regras/qual-sistema',
+  'regras/quase-acerto', 'regras/racas', 'regras/relacoes-sociais', 'regras/vida-ferimentos-cura',
 ];
 
 /**

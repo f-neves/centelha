@@ -26,6 +26,7 @@
 //! versões: os arquivos não têm hash no nome, e quem deixou a aba aberta antes
 //! de uma publicação pode chamar o pacote novo a partir de uma ilha velha.
 
+pub mod diary;
 pub mod files;
 pub mod ids;
 pub mod login;
