@@ -5,7 +5,7 @@
 use std::cell::RefCell;
 use std::rc::Rc;
 
-use centelha_supabase::{OpenedTable, TableApi};
+use centelha_supabase::{OpenedTable, TableApi, js_trim};
 use js_sys::{Function, Promise};
 use wasm_bindgen::prelude::Closure;
 use wasm_bindgen::{JsCast, JsValue};
@@ -51,12 +51,17 @@ fn on(target: &web_sys::EventTarget, kind: &str, f: impl FnMut(Event) + 'static)
 impl DomPage {
     /// Abre um diálogo com `body` (já escapado) e espera fechar. Devolve o `returnValue` (`ok` no botão de
     /// confirmar; vazio no "Cancelar", no "✕", no Esc e no clique fora) e o próprio diálogo, para ler os campos.
+    /// Sem `cancel`, o pé só tem o botão de confirmar (o `uiErro`). `required` é o campo que não pode ficar vazio
+    /// sem os espaços das bordas (o `obrigatorio` do `montar`): vazio, o diálogo não fecha, o campo ganha
+    /// `invalido` e o foco.
     async fn dialog(
         &self,
         title: &str,
         body: &str,
         ok: &str,
+        cancel: bool,
         danger: bool,
+        required: Option<&str>,
     ) -> (bool, Option<HtmlDialogElement>) {
         let Some(dlg) = self
             .doc
@@ -68,11 +73,34 @@ impl DomPage {
         };
         dlg.set_class_name(if danger { "ui-dlg perigo" } else { "ui-dlg" });
         dlg.set_inner_html(&format!(
-            "<form method=\"dialog\" class=\"ui-dlg-form\"><div class=\"ui-dlg-head\"><h2 class=\"ui-dlg-tit\">{title}</h2><button type=\"button\" class=\"ui-dlg-x\" aria-label=\"Fechar\">✕</button></div><div class=\"ui-dlg-corpo\">{body}</div><div class=\"ui-dlg-pe\"><button type=\"button\" class=\"btn ui-dlg-cancelar\">Cancelar</button><button type=\"submit\" value=\"ok\" class=\"btn {kind} ui-dlg-ok\">{ok}</button></div></form>",
+            "<form method=\"dialog\" class=\"ui-dlg-form\"><div class=\"ui-dlg-head\"><h2 class=\"ui-dlg-tit\">{title}</h2><button type=\"button\" class=\"ui-dlg-x\" aria-label=\"Fechar\">✕</button></div><div class=\"ui-dlg-corpo\">{body}</div><div class=\"ui-dlg-pe\">{cancel}<button type=\"submit\" value=\"ok\" class=\"btn {kind} ui-dlg-ok\">{ok}</button></div></form>",
             title = escape(title),
             ok = escape(ok),
             kind = if danger { "perigo" } else { "primary" },
+            cancel = if cancel {
+                "<button type=\"button\" class=\"btn ui-dlg-cancelar\">Cancelar</button>"
+            } else {
+                ""
+            },
         ));
+        if let (Some(name), Ok(Some(form))) = (required, dlg.query_selector("form")) {
+            let d = dlg.clone();
+            let name = name.to_owned();
+            on(&form, "submit", move |e| {
+                let Ok(Some(el)) = d.query_selector(&format!("[name={name}]")) else {
+                    return;
+                };
+                if js_trim(&field(&d, &name)).is_empty() {
+                    e.prevent_default();
+                    let _ = el.class_list().add_1("invalido");
+                    if let Ok(h) = el.dyn_into::<HtmlElement>() {
+                        let _ = h.focus();
+                    }
+                } else {
+                    let _ = el.class_list().remove_1("invalido");
+                }
+            });
+        }
         let Some(host) = self.doc.body() else {
             return (false, None);
         };
@@ -107,6 +135,26 @@ impl DomPage {
             dlg.remove();
             return (false, None);
         }
+        // o foco do `montar`: o primeiro campo (com o texto selecionado), ou o primeiro botão do pé
+        let first = dlg
+            .query_selector(".ui-dlg-corpo input, .ui-dlg-corpo textarea")
+            .ok()
+            .flatten();
+        if let Some(f) = first.and_then(|e| e.dyn_into::<HtmlElement>().ok()) {
+            let _ = f.focus();
+            if let Some(i) = f.dyn_ref::<HtmlInputElement>()
+                && !i.value().is_empty()
+            {
+                i.select();
+            }
+        } else if let Some(b) = dlg
+            .query_selector(".ui-dlg-ok, .ui-dlg-cancelar")
+            .ok()
+            .flatten()
+            .and_then(|e| e.dyn_into::<HtmlElement>().ok())
+        {
+            let _ = b.focus();
+        }
         let _ = JsFuture::from(closed).await;
         let ok = dlg.return_value() == "ok";
         dlg.remove();
@@ -114,6 +162,7 @@ impl DomPage {
     }
 }
 
+/// O valor de um campo do diálogo, cru (o `montar` tira as bordas ao ler: veja [`trimmed`]).
 fn field(dlg: &HtmlDialogElement, name: &str) -> String {
     let Ok(Some(e)) = dlg.query_selector(&format!("[name={name}]")) else {
         return String::new();
@@ -124,6 +173,11 @@ fn field(dlg: &HtmlDialogElement, name: &str) -> String {
     e.dyn_ref::<HtmlTextAreaElement>()
         .map(HtmlTextAreaElement::value)
         .unwrap_or_default()
+}
+
+/// O valor como o `ler` do `montar` o devolve: sem os espaços das bordas.
+fn trimmed(dlg: &HtmlDialogElement, name: &str) -> String {
+    js_trim(&field(dlg, name)).to_owned()
 }
 
 impl Page for DomPage {
@@ -183,28 +237,37 @@ impl Page for DomPage {
 
     async fn confirm(&self, q: Confirm) -> bool {
         let body = format!("<p class=\"ui-dlg-msg\">{}</p>", escape(q.text));
-        self.dialog(q.title, &body, q.ok, q.danger).await.0
+        self.dialog(q.title, &body, q.ok, true, q.danger, None)
+            .await
+            .0
     }
 
     async fn edit_form(&self, name: &str, description: &str) -> Option<(String, String)> {
         use centelha_supabase::table_dialogs as d;
         let body = format!(
-            "<label class=\"ui-dlg-campo\" for=\"uidlg-c0\"><span class=\"ui-dlg-rot\">{nl}</span><input id=\"uidlg-c0\" name=\"nome\" type=\"text\" value=\"{name}\" required /></label><label class=\"ui-dlg-campo\" for=\"uidlg-c1\"><span class=\"ui-dlg-rot\">{dl}</span><textarea id=\"uidlg-c1\" name=\"descricao\" rows=\"4\" placeholder=\"{ph}\">{desc}</textarea></label>",
+            "<label class=\"ui-dlg-campo\" for=\"uidlg-c0\"><span class=\"ui-dlg-rot\">{nl}</span><input id=\"uidlg-c0\" name=\"nome\" type=\"text\" value=\"{name}\" /></label><label class=\"ui-dlg-campo\" for=\"uidlg-c1\"><span class=\"ui-dlg-rot\">{dl}</span><textarea id=\"uidlg-c1\" name=\"descricao\" rows=\"4\" placeholder=\"{ph}\">{desc}</textarea></label>",
             nl = escape(d::EDIT_NAME_LABEL),
             name = escape(name),
             dl = escape(d::EDIT_DESCRIPTION_LABEL),
             ph = escape(d::EDIT_DESCRIPTION_PLACEHOLDER),
             desc = escape(description),
         );
-        match self.dialog(d::EDIT_TITLE, &body, "OK", false).await {
-            (true, Some(dlg)) => Some((field(&dlg, "nome"), field(&dlg, "descricao"))),
+        // o `uiFormulario` confirma com "Salvar"; o nome é `obrigatorio`
+        match self
+            .dialog(d::EDIT_TITLE, &body, "Salvar", true, false, Some("nome"))
+            .await
+        {
+            (true, Some(dlg)) => Some((trimmed(&dlg, "nome"), trimmed(&dlg, "descricao"))),
             _ => None,
         }
     }
 
     async fn alert(&self, text: &str) {
         let body = format!("<p class=\"ui-dlg-msg\">{}</p>", escape(text));
-        let _ = self.dialog("Erro", &body, "OK", true).await;
+        // o `uiErro`: "Fechar" e nenhum outro botão
+        let _ = self
+            .dialog("Erro", &body, "Fechar", false, true, None)
+            .await;
     }
 
     async fn copy(&self, text: &str) {

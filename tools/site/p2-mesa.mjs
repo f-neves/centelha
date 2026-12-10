@@ -148,14 +148,25 @@ export async function checkMesaPart(env, rel, ctx, viewer) {
       .catch(async () => problem(`o código novo não apareceu: ${await ev(page, "document.getElementById('mesa-codigo').textContent")}`));
     if (codes() !== 1) problem(`pedidos de código novo: ${codes()}`);
 
-    // a edição: o nome sem as bordas vai ao servidor e volta ao cabeçalho
+    // a edição, como o uiFormulario: "Salvar", o foco no nome, o nome só de espaços não fecha (obrigatorio), e o nome
+    // e a descrição sem as bordas vão ao servidor e voltam ao cabeçalho
     await press(page, '#mesa-editar');
     if (!(await dialogOpen(page))) problem('"Editar" não abriu o formulário');
+    const form = await ev(page, `(() => {
+      const d = document.querySelector('dialog.ui-dlg[open]');
+      const n = d.querySelector('[name=nome]');
+      const r = { ok: d.querySelector('.ui-dlg-ok').textContent, foco: document.activeElement === n };
+      n.value = '   '; d.querySelector('.ui-dlg-ok').click();
+      return r;
+    })()`);
+    await new Promise((ok) => setTimeout(ok, 300));
+    const blank = await ev(page, "((d) => !!d && d.querySelector('[name=nome]').classList.contains('invalido') && document.activeElement === d.querySelector('[name=nome]'))(document.querySelector('dialog.ui-dlg[open]'))");
+    if (form.ok !== 'Salvar' || !form.foco || !blank) problem(`o formulário de editar: ${JSON.stringify({ ...form, nomeVazioFica: blank })}`);
     const typed = await ev(page, `(() => {
       const d = document.querySelector('dialog.ui-dlg[open]');
       const n = d.querySelector('[name=nome]'), t = d.querySelector('[name=descricao]');
-      const before = { nome: n.value, desc: t.value };
-      n.value = '  Mesa Nova  '; t.value = 'Aos sábados';
+      const before = { nome: n.defaultValue, desc: t.defaultValue };
+      n.value = '  Mesa Nova  '; t.value = '  Aos sábados\\n';
       d.querySelector('.ui-dlg-ok').click();
       return before;
     })()`);
