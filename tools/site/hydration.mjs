@@ -705,6 +705,10 @@ async function openWithIslands(contextId, ctx, url, tab = null) {
     if (isAccountViewer(ctx.viewer) && p.entry.url?.startsWith(fakeAuth.url) && /status of (400|429)/.test(p.entry.text)) return;
     // O código de convite recusado que a entrada de `mesas/` com sessão manda de propósito (tarefa 068).
     if (ctx.viewer === 'com sessão' && p.entry.url?.startsWith(`${fakeAuth.url}/rest/v1/rpc/entrar_na_mesa`) && /status of 400/.test(p.entry.text)) return;
+    // A ficha que a entrada de `mesas/` com sessão faz falhar de propósito em 'Ver ficha resumida' (tarefa 072), e o
+    // pacote do card que ela bloqueia numa aba à parte.
+    if (ctx.viewer === 'com sessão' && p.entry.url?.startsWith(`${fakeAuth.url}/rest/v1/personagens?select=ficha&id=eq.p2-ficha-2`) && /status of 500/.test(p.entry.text)) return;
+    if (ctx.viewer === 'com sessão' && p.entry.url?.includes('/pkg/centelha_ficha_card') && /ERR_BLOCKED_BY_CLIENT/.test(p.entry.text)) return;
     if (['error', 'warning'].includes(p.entry.level)) messages.push(`log.${p.entry.level}: ${p.entry.text} ${p.entry.url ?? ''}`);
   });
   await page.send('Page.enable');

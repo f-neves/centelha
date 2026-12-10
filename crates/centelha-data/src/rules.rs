@@ -418,7 +418,7 @@ impl<'de> Deserialize<'de> for XpRules {
 }
 
 /// `aparencia`: o modificador por nível, pela chave em texto (`"-1"`, `"6"`).
-#[derive(Debug, Clone, PartialEq, Deserialize, Serialize)]
+#[derive(Debug, Clone, PartialEq, Deserialize, Serialize, Default)]
 pub struct AppearanceRules {
     #[serde(rename = "curva")]
     pub curve: BTreeMap<String, f64>,
@@ -461,7 +461,7 @@ pub struct PierceGate {
 
 /// `forca`: só a tabela de erguer, por enquanto (`levantamento`, do FAH 3 ao
 /// 40, em kg).
-#[derive(Debug, Clone, PartialEq, Deserialize, Serialize)]
+#[derive(Debug, Clone, PartialEq, Deserialize, Serialize, Default)]
 pub struct StrengthRules {
     #[serde(rename = "levantamento")]
     pub lifting: BTreeMap<String, f64>,
@@ -476,7 +476,7 @@ pub struct StrengthRules {
 /// As chaves da carga em `forca`: a velocidade com carga cai como
 /// `1 - (peso / máximo / corte)^expoente`, em terra e na água; acima da
 /// cabeça se ergue uma fração do máximo.
-#[derive(Debug, Clone, Copy, PartialEq, Deserialize, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Deserialize, Serialize, Default)]
 pub struct LoadRules {
     #[serde(rename = "cargaCorte", default)]
     pub cut: Option<f64>,
@@ -494,7 +494,7 @@ pub struct LoadRules {
 
 /// As chaves do arremesso em `forca`: o alcance é C × FAA^a ÷ peso^b, com o
 /// ápice, o teto e a queda até o teto.
-#[derive(Debug, Clone, Copy, PartialEq, Deserialize, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Deserialize, Serialize, Default)]
 pub struct ThrowRules {
     #[serde(rename = "arremessoConst", default)]
     pub constant: Option<f64>,
@@ -513,7 +513,7 @@ pub struct ThrowRules {
 }
 
 /// `criatura.pesoErguido`, o único pedaço de `criatura` que a ficha lê.
-#[derive(Debug, Clone, PartialEq, Deserialize, Serialize)]
+#[derive(Debug, Clone, PartialEq, Deserialize, Serialize, Default)]
 pub struct CreatureLift {
     #[serde(rename = "pesoErguido")]
     pub lifted_weight: LiftedWeight,
@@ -555,7 +555,7 @@ pub struct MassBand {
 }
 
 /// `criatura.pesoErguido`: as constantes da R15.
-#[derive(Debug, Clone, Copy, PartialEq, Deserialize, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Deserialize, Serialize, Default)]
 pub struct LiftedWeight {
     #[serde(rename = "curvaA")]
     pub curve_a: f64,
@@ -628,7 +628,7 @@ pub struct SoakFractions {
 }
 
 /// `porteAcerto`: a ordem dos Tamanhos e o modificador por categoria.
-#[derive(Debug, Clone, PartialEq, Deserialize, Serialize)]
+#[derive(Debug, Clone, PartialEq, Deserialize, Serialize, Default)]
 pub struct SizeAccuracy {
     #[serde(rename = "ordem")]
     pub order: Vec<Size>,
@@ -637,7 +637,7 @@ pub struct SizeAccuracy {
 }
 
 /// `porteAcerto.reforma`.
-#[derive(Debug, Clone, Copy, PartialEq, Deserialize, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Deserialize, Serialize, Default)]
 pub struct SizeAccuracyReform {
     /// `porCategoria`: o modificador por categoria de diferença (3).
     #[serde(rename = "porCategoria")]
@@ -668,7 +668,7 @@ pub struct DerivedRules {
 
 /// `derivados.deslocamento`: cada medida é uma soma de termos (`base` mais
 /// traço × peso), arredondada.
-#[derive(Debug, Clone, PartialEq, Deserialize, Serialize)]
+#[derive(Debug, Clone, PartialEq, Deserialize, Serialize, Default)]
 pub struct MovementRules {
     /// `normal`: o passo de Batalha.
     #[serde(rename = "normal")]
@@ -875,7 +875,7 @@ pub struct StrengthDamage {
 }
 
 /// `combate`: o que os derivados da criatura e a régua do tempo leem.
-#[derive(Debug, Clone, PartialEq, Deserialize, Serialize)]
+#[derive(Debug, Clone, PartialEq, Deserialize, Serialize, Default)]
 pub struct CombatRules {
     #[serde(rename = "distancia", default)]
     pub ranged: Option<RangedRules>,
@@ -1121,6 +1121,117 @@ pub fn sheet_rules_json(sheet: &SheetRules) -> Result<String, serde_json::Error>
         }
     }
     let mut v = serde_json::to_value(sheet)?;
+    strip(&mut v);
+    Ok(v.to_string())
+}
+
+/// O que o card da ficha resumida lê de `regras.json`: só os números que o `resumoFicha` usa (os derivados da
+/// ficha sem o Deslocamento, e as trilhas de XP). O resto do [`SheetRules`] (Força, Quase-Acerto, Arcano, a régua
+/// do Preparo, os modificadores do combate...) o card não lê, e o desserializador derivado de cada um custava uns
+/// 34 KB de gzip no pacote do card (tarefa 097). Lê e escreve as mesmas chaves do arquivo; [`parse_summary_rules`]
+/// devolve um [`SheetRules`] com o que falta no valor padrão, para o motor receber o mesmo tipo de sempre.
+#[derive(Debug, Clone, PartialEq, Deserialize, Serialize)]
+pub struct SummaryRules {
+    #[serde(rename = "derivados")]
+    pub derived: SummaryDerived,
+    pub xp: XpRules,
+    /// `quaseAcerto`: o resumo traz o Quase-Acerto da arma em uso (o card não o mostra, mas `resumoFicha` o conta).
+    #[serde(rename = "quaseAcerto", default)]
+    pub near_miss: Option<NearMissRules>,
+}
+
+/// `derivados`, sem o `deslocamento`.
+#[derive(Debug, Clone, PartialEq, Deserialize, Serialize)]
+pub struct SummaryDerived {
+    pub pv: HpRules,
+    #[serde(rename = "defesa")]
+    pub defense: DefenseRules,
+    #[serde(rename = "defesaMental")]
+    pub mental_defense: MentalDefenseRules,
+    #[serde(rename = "defesaSocial")]
+    pub social_defense: SocialDefenseRules,
+    #[serde(rename = "iniciativa")]
+    pub initiative: InitiativeRules,
+    #[serde(rename = "energia")]
+    pub energy: EnergyRules,
+    pub mana: ManaRules,
+    #[serde(rename = "danoForca")]
+    pub strength_damage: StrengthDamage,
+}
+
+impl From<SummaryRules> for SheetRules {
+    fn from(s: SummaryRules) -> Self {
+        SheetRules {
+            creature_lift: CreatureLift::default(),
+            size_accuracy: SizeAccuracy::default(),
+            derived: DerivedRules {
+                pv: s.derived.pv,
+                defense: s.derived.defense,
+                mental_defense: s.derived.mental_defense,
+                social_defense: s.derived.social_defense,
+                initiative: s.derived.initiative,
+                energy: s.derived.energy,
+                mana: s.derived.mana,
+                strength_damage: s.derived.strength_damage,
+                movement: MovementRules::default(),
+            },
+            combat: CombatRules::default(),
+            near_miss: s.near_miss,
+            xp: s.xp,
+            appearance: AppearanceRules::default(),
+            death: None,
+            damage: None,
+            strength: StrengthRules::default(),
+            feat_scales: None,
+            arcane: None,
+        }
+    }
+}
+
+impl From<&SheetRules> for SummaryRules {
+    fn from(s: &SheetRules) -> Self {
+        SummaryRules {
+            derived: SummaryDerived {
+                pv: s.derived.pv.clone(),
+                defense: s.derived.defense,
+                mental_defense: s.derived.mental_defense,
+                social_defense: s.derived.social_defense.clone(),
+                initiative: s.derived.initiative.clone(),
+                energy: s.derived.energy,
+                mana: s.derived.mana,
+                strength_damage: s.derived.strength_damage,
+            },
+            xp: s.xp.clone(),
+            near_miss: s.near_miss.clone(),
+        }
+    }
+}
+
+/// Lê só o que o card da ficha resumida lê: o JSON enxuto de [`summary_rules_json`] (ou o `regras.json` inteiro,
+/// que tem essas chaves). O resultado é um [`SheetRules`] com o resto no valor padrão, **só para o resumo**
+/// (`sheet_summary`): as contas de Força, o Quase-Acerto e o Arcano dariam zero.
+pub fn parse_summary_rules(json: &str) -> Result<SheetRules, DataError> {
+    let lean: SummaryRules = crate::json::parse(json)?;
+    let sheet = SheetRules::from(lean);
+    check_sheet_rules(&sheet)?;
+    Ok(sheet)
+}
+
+/// O JSON enxuto do card: o [`SummaryRules`] do [`SheetRules`] lido do `regras.json`, serializado (as chaves do
+/// arquivo, sem os `null` de campo que falta). O card o lê de volta com [`parse_summary_rules`].
+#[cfg(not(target_arch = "wasm32"))]
+pub fn summary_rules_json(sheet: &SheetRules) -> Result<String, serde_json::Error> {
+    fn strip(v: &mut serde_json::Value) {
+        match v {
+            serde_json::Value::Object(m) => {
+                m.retain(|_, x| !x.is_null());
+                m.values_mut().for_each(strip);
+            }
+            serde_json::Value::Array(a) => a.iter_mut().for_each(strip),
+            _ => {}
+        }
+    }
+    let mut v = serde_json::to_value(SummaryRules::from(sheet))?;
     strip(&mut v);
     Ok(v.to_string())
 }
