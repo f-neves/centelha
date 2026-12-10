@@ -140,11 +140,12 @@ impl SheetApi for BrowserApi {
 }
 
 impl BrowserApi {
-    /// O `SessionApi` desta sessão do navegador (o mesmo que o teste usa com transporte de mentira).
+    /// O `GroupSessionApi` desta sessão do navegador: a aba Grupo, com os nomes e os retratos guardados.
     fn group_api(&self) -> GroupSessionApi<'_, FetchTransport, BrowserStorage> {
         GroupSessionApi::new(&self.auth, &self.client, now_ms, &self.names, &self.images)
     }
 
+    /// O `SessionApi` desta sessão do navegador (o mesmo que o teste usa com transporte de mentira).
     fn session_api(&self) -> SessionApi<'_, FetchTransport, BrowserStorage> {
         SessionApi::new(&self.auth, &self.client, now_ms)
     }

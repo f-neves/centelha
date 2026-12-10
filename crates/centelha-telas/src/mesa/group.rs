@@ -390,7 +390,7 @@ pub fn card_html(c: &GroupCard, base: &str) -> String {
     });
     let actions: String = c.actions.iter().map(|a| action_html(a, c, base)).collect();
     // Diferença temporária: o "Ver a ficha por dentro" (o `pc-detalhe`, que abre o card de leitura do `ficha-card`) não
-    // aparece até o card existir (tarefa 072 do Frontend); um botão que não faz nada não entra.
+    // aparece até o card de leitura ser ligado nesta aba; um botão que não faz nada não entra.
     format!(
         "<article class=\"pc-card{}{}\"><div class=\"pc-topo\"><span class=\"pc-av\">{}</span><div class=\"pc-nome-linha\">{name}<span class=\"selo {}\"{title}>{}</span></div><span class=\"pc-sub\">{sub}</span>{numbers}{code}{note}</div><div class=\"pc-acoes\">{actions}</div></article>",
         if slot { " vaga" } else { "" },

@@ -108,7 +108,7 @@ function freshDiary(fakeAuth) {
 }
 const diary = (fakeAuth) => diaries.get(fakeAuth) ?? freshDiary(fakeAuth);
 
-// Uma ficha pequena (o motor calcula o resumo dela no navegador, com os catálogos da página).
+// Uma ficha pequena (o pacote da ficha resumida calcula o resumo dela no navegador, com o `dados/ficha-card.json`).
 const SHEET = { attrs: { forca: 3, destreza: 4, vigor: 4, percepcao: 3 }, skills: { prontidao: 2, armas: 2 }, centelha: 1 };
 
 /** Os membros de cada mesa: quem abriu e os outros. */

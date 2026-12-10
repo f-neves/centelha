@@ -212,8 +212,9 @@ const SHEET_REFS = [
   "ticks|Velocidade|forca-arremesso",
 ];
 const SHEET_REF_ROOTS = '#fvitais, #xpBreak, #attrs, #power, #skills, #secondary, #forca-arremesso';
-// (a `404.html` é arquivo, não pasta com `index.html`). A ficha é a página que carrega o pacote dela: o Grupo da
-// mesa (F6) também traz os catálogos da ficha (`ficha-regras`...) para resumir as fichas, e não é a ficha.
+// (a `404.html` é arquivo, não pasta com `index.html`). A ficha é a página que carrega o pacote dela
+// (`centelha_ficha`): ter os catálogos da ficha (`ficha-regras`...) não basta, porque outra página pode trazê-los
+// sem ser a ficha.
 // `personagem/` tem o esqueleto da ficha, mas é a ficha salva: tem as entradas próprias (`p2-personagem.mjs`)
 const isSheet = (rel) => {
   if (rel === PERSONAGEM_REL) return false;
@@ -1549,7 +1550,7 @@ async function reloadAndWait(page) {
  * que só a ficha preenche. Fora da ficha, não espera nada.
  */
 async function sheetDrawn(page) {
-  // o seletor de raça é só da ficha (o Grupo da mesa também traz os catálogos `ficha-regras`, F6); a ficha salva
+  // o seletor de raça é só da ficha (os catálogos `ficha-regras` podem vir em outra página); a ficha salva
   // (`personagem/`) só desenha quando a ficha chega do banco: quem espera é a entrada dela
   if (!(await page.eval("!!document.getElementById('raca-sel') && !document.querySelector('[data-ficha=salva]')").catch(() => false))) return;
   try {

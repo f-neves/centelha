@@ -43,6 +43,8 @@ struct FakePage {
     yes: RefCell<VecDeque<bool>>,
     texts: RefCell<VecDeque<Option<String>>>,
     slot: RefCell<Option<SlotForm>>,
+    /// O que o pacote da ficha resumida devolve (`None`: o pacote não carregou).
+    summaries: Option<String>,
 }
 
 impl FakePage {
@@ -96,9 +98,8 @@ impl Page for FakePage {
 }
 
 impl GroupPage for FakePage {
-    // sem o pacote da ficha resumida: as fichas ficam sem números e nada vai para o cache
     async fn sheet_summaries(&self, _sheets: &str) -> Option<String> {
-        None
+        self.summaries.clone()
     }
     fn show_group(&self, view: &GroupView) {
         self.note(format!(
@@ -880,5 +881,49 @@ fn the_record_box_goes_back_on_error() {
             "change SetStartingXp { xp: 40.0 }",
             "change SetStartingXp { xp: 7.0 }",
         ]
+    );
+}
+
+#[test]
+fn the_cache_writes_only_what_changed_and_never_the_outside_sheet() {
+    use serde_json::json;
+    let character = |id: &str, summary: Value, from_party: bool| {
+        let mut c: centelha_supabase::GroupCharacter = serde_json::from_value(json!({
+            "id": id, "nome": id, "conceito": null, "dono_id": "u2", "status": "rascunho",
+            "imagem_path": null, "imagem_pos": null, "ficha": { "attrs": {} }, "revisao_nota": null,
+            "vaga": null, "codigo_vaga": null, "resumo": summary,
+        }))
+        .unwrap();
+        c.from_party = from_party;
+        c
+    };
+    let mut r = read(GroupBody::Cards);
+    r.characters = vec![
+        // o gravado igual ao calculado: não escreve
+        character("igual", json!({ "pv": 1, "iniciativa": "1d6 + 2" }), false),
+        // o gravado diferente (aqui, nenhum): escreve
+        character("mudou", Value::Null, false),
+        // a ficha de fora: nunca escreve, nem com o gravado diferente
+        character("fora", Value::Null, true),
+    ];
+    let a = api(
+        Remote::Ready(r),
+        Remote::Ready(MembersRead::List(Vec::new())),
+    );
+    let resume = |pv: u32| json!({ "grupo": {}, "banco": { "pv": pv, "iniciativa": "1d6 + 2" } });
+    let page = FakePage {
+        summaries: Some(
+            json!({ "igual": resume(1), "mudou": resume(2), "fora": resume(3) }).to_string(),
+        ),
+        ..FakePage::default()
+    };
+    run(load_group(&page, &a, &GroupState::new(ctx(true))));
+    let saved: Vec<String> = calls(&a)
+        .into_iter()
+        .filter(|c| c.starts_with("save_summary"))
+        .collect();
+    assert_eq!(
+        saved,
+        ["save_summary mudou {\"pv\":2,\"iniciativa\":\"1d6 + 2\"}"]
     );
 }

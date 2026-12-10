@@ -7,7 +7,7 @@
 //! caixas no fim têm de ser os do site. Sem rede.
 //!
 //! Diferença temporária: o botão "Ver a ficha por dentro" sai do HTML do site antes da comparação; ele só volta
-//! com o card de leitura da ficha (tarefa 072 do Frontend).
+//! quando o card de leitura da ficha for ligado nesta aba.
 
 #![allow(
     clippy::unwrap_used,
@@ -180,7 +180,7 @@ impl Transport for Routed {
 }
 
 /// O HTML sem o espaço em branco que o modelo do site deixa entre as tags e dentro delas, e sem o botão "Ver a
-/// ficha por dentro" (diferença temporária: ele só volta com o card de leitura, a tarefa 072 do Frontend).
+/// ficha por dentro" (diferença temporária: ele só volta quando o card de leitura for ligado nesta aba).
 fn normalize(html: &str) -> String {
     let html = &without_detail(html);
     let mut out = String::with_capacity(html.len());
