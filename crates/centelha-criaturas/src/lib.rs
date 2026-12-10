@@ -1,7 +1,7 @@
 //! O pacote da aba Criaturas da mesa (ADR 0010): a página `mesa/criaturas` o carrega no lugar do pacote da conta.
 //! Ele monta a casca da mesa (`centelha_telas::mesa`) e depois a tela das Criaturas (`centelha_telas::criaturas`),
-//! com a sessão do `centelha-conta-api`. Sem Leptos e sem o motor; o "Sair" da barra continua carregando o pacote
-//! da conta no clique.
+//! com a sessão do `centelha-conta-api`. Sem Leptos e sem o motor; o "Sair" da barra é JavaScript (tarefa 090) e
+//! não carrega pacote nenhum.
 //!
 //! A interface (`criaturas_montar_mesa`) é estável entre versões, como a da conta: os arquivos não têm hash no
 //! nome.

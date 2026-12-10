@@ -31,6 +31,7 @@ A tarefa 100 mediu quatro saídas no mesmo build local, com o caminho do `cargo 
    - Não se usa feature para isso: uma feature se unifica no workspace e poderia levar as entradas da conta para o outro pacote.
    - `centelha-conta`, `centelha-conta-api` e `centelha-criaturas` ficam sem `centelha-engine` e sem Leptos.
    - O pacote tem o seu teto no `tools/ci/tetos.json`, pela regra da ADR 0006 (base do CI mais 2%, ao milhar seguinte), e uma linha no `tamanho.mjs`.
+   - **Como o pacote é carregado:** pelo `import()` direto do mesmo domínio, no módulo da página. Um carregador global (como o `globalThis` do `centelha-ficha-card`) só entra quando o pacote é chamado de outra página, que precisa dividir o carregamento; hoje só `mesa/criaturas/` chama este.
    - A paridade e a P2 de `mesa/criaturas/` continuam as mesmas; a P2 confere também que a página baixa o pacote novo e não o da conta.
 4. **A regra para as próximas abas.** Uma aba nova vai para um pacote próprio, com a casca, quando somaria mais que ~30 KB com gzip à conta: o Combate e o Grid da fase 5 são os candidatos. As abas que já estão na conta (Escudo, Grupo, Diário, Arquivos) ficam.
 
@@ -42,6 +43,6 @@ A tarefa 100 mediu quatro saídas no mesmo build local, com o caminho do `cargo 
   - as outras páginas da conta e da mesa baixam 241 KB.
 - **O que se repete:** a casca da mesa, o cliente e a sessão vão nos dois pacotes. Quem abre uma aba da conta e depois as Criaturas baixa essa base duas vezes, ~120 KB.
 - **A interface do pacote novo** (`criaturas_montar_mesa(base, aba)`) é estável entre versões, como a da conta (ADR 0009, item 5).
-- **O "Sair" da barra** continua carregando o pacote da conta no clique, em qualquer página.
+- **O "Sair" da barra** é JavaScript (`account.js`, tarefa 090) e não carrega pacote nenhum, também em `mesa/criaturas/`; a P2 confere.
 - **A página da mesa** escolhe o pacote pela aba (`table_page::package_of`), e o `xtask` monta o pacote novo com os outros.
 - **Os testes dos passos da conta** passaram para o `centelha-conta-api`, com os mesmos nomes e as mesmas referências de paridade.

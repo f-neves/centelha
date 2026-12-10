@@ -244,11 +244,14 @@ export async function checkMesaPart(env, rel, ctx, viewer) {
   addRoutes(fakeAuth);
   const problem = (m) => ctx.problems.push(`${rel} ${viewer}: ${m}`);
   const calls = [];
+  // o WebAssembly que cada aba pediu (sobrevive à navegação, ao contrário do `performance`)
+  const wasmAsked = [];
   const open = async (path) => {
     const tab = await env.newTab(env.contextId, ctx);
     await tab.send('Network.enable');
     tab.on('Network.requestWillBeSent', (p) => {
       const { method, url } = p.request;
+      if (url.includes('/pkg/') && url.split('?')[0].endsWith('.wasm')) wasmAsked.push(url.split('?')[0].split('/').pop());
       if (url.startsWith(fakeAuth.url) && method !== 'OPTIONS') {
         const u = new URL(url);
         calls.push({ method, path: u.pathname, query: u.search, body: p.request.postData ?? null });
@@ -291,7 +294,7 @@ export async function checkMesaPart(env, rel, ctx, viewer) {
   const press = (page, sel) => ev(page, `document.querySelector(${JSON.stringify(sel)}).click()`);
 
   if (rel === 'mesa/criaturas/') {
-    return checkCreatures({ fakeAuth, base, open, ev, ready, dialogOpen, press, problem, calls });
+    return checkCreatures({ wasmAsked, fakeAuth, base, open, ev, ready, dialogOpen, press, problem, calls });
   }
   if (rel === 'mesa/arquivos/') {
     return checkFiles({ fakeAuth, base, open, ev, ready, dialogOpen, press, problem, calls });
@@ -591,7 +594,7 @@ async function checkFiles({ fakeAuth, open, ev, ready, dialogOpen, press, proble
 }
 
 /** A entrada com sessão das Criaturas: o mestre na mesa dele, depois o jogador na outra. */
-async function checkCreatures({ fakeAuth, base, open, ev, ready, dialogOpen, press, problem, calls }) {
+async function checkCreatures({ wasmAsked, fakeAuth, base, open, ev, ready, dialogOpen, press, problem, calls }) {
   freshCreatures(fakeAuth);
   const wait = (ms) => new Promise((ok) => setTimeout(ok, ms));
   const STATE = `(() => {
@@ -732,5 +735,14 @@ async function checkCreatures({ fakeAuth, base, open, ev, ready, dialogOpen, pre
   if (got.dica || got.busca || got.vis !== null) sayP('sem dica, sem busca, sem o filtro de liberação');
   if (got.cartoes.length !== 1 || got.cartoes[0].notas !== null || got.cartoes[0].vis !== null || got.cartoes[0].rm || got.cartoes[0].edit || got.conta !== '1 de 1') sayP('só a liberada, sem notas nem controles');
   if (!calls.some((c) => c.path === '/rest/v1/criatura_visao')) sayP('o jogador não leu a view');
+
+  // o "Sair" do menu dentro de mesa/criaturas/ (o último passo: encerra a sessão): é JavaScript (tarefa 090),
+  // avisa o servidor uma vez, apaga a sessão e não baixa o pacote da conta (ADR 0010)
+  await ev(other.page, "document.querySelector('[data-conta=\"barra\"]').click()");
+  await other.page.waitFor(`location.pathname === ${JSON.stringify(base)}`, 15000).catch(() => problem('Criaturas: o Sair do menu não voltou ao início'));
+  await wait(300);
+  const logouts = calls.filter((c) => c.path === '/auth/v1/logout').length;
+  if (logouts !== 1) problem(`Criaturas: o Sair do menu avisou o servidor ${logouts} vez(es), e devia ser 1`);
+  if (wasmAsked.includes('centelha_conta_bg.wasm')) problem(`Criaturas: o Sair do menu baixou o pacote da conta: ${JSON.stringify(wasmAsked)}`);
   return `ilhas em ${hydrateMs} ms`;
 }
