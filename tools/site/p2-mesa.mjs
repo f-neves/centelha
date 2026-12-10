@@ -1,4 +1,5 @@
-// As entradas das páginas da mesa na Prova 2 (F5 e F10): `mesa/` (o Escudo), `mesa/grupo/` e `mesa/diario/` pedem login e
+// As entradas das páginas da mesa na Prova 2 (F5, F9 e F10): `mesa/` (o Escudo), `mesa/grupo/`, `mesa/diario/` e
+// `mesa/arquivos/` pedem login e
 // rodam contra o servidor de contas falso do `p2-sessao.mjs`, com as tabelas respondidas por rotas acrescentadas
 // aqui. Nenhuma conta de verdade; nenhum pedido para fora da máquina.
 //
@@ -9,6 +10,11 @@
 //                vez só com "Salvo", publicar (a borda deixa de ser tracejada), a nota nova, excluir (o diálogo
 //                de perigo cancelado não apaga; o confirmado apaga e a lista volta ao vazio). O jogador: sem dica
 //                nem botões, só a sessão publicada (o servidor esconde as outras, como a RLS) e as notas vazias.
+//   nos Arquivos o mestre: a dica e os botões, o mapa fora da lista, o nome escapado, os jogadores com o nome;
+//                abrir (a URL assinada numa aba nova), "todos", "por jogador" (o título conta), o link (o endereço
+//                em branco não fecha o diálogo; o `javascript:` avisa e não grava; "Cancelar" não grava; o bom grava
+//                sem as bordas), o envio (o Storage e o registro) e remover (cancelado não apaga; confirmado apaga o
+//                arquivo e a linha). O jogador: sem dica, sem botões, sem controles, só o que foi liberado.
 //
 //   sem sessão   a página manda para `entrar/?proximo=<caminho com a consulta>` e não lê as tabelas;
 //   com sessão   no Escudo, o mestre: a página aberta por `mesa?id=` (sem barra, como `mesas/` escreve), o
@@ -20,7 +26,7 @@
 import { addRoutes as addMesasRoutes } from './p2-mesas.mjs';
 import { fakeUser } from './p2-sessao.mjs';
 
-export const MESA_RELS = ['mesa/', 'mesa/grupo/', 'mesa/diario/'];
+export const MESA_RELS = ['mesa/', 'mesa/grupo/', 'mesa/diario/', 'mesa/arquivos/'];
 export const MESA_ENTRIES = MESA_RELS.flatMap((rel) => [
   { rel, part: null, viewer: 'sem sessão' },
   { rel, part: null, viewer: 'com sessão' },
@@ -42,6 +48,25 @@ function tables(user) {
 
 const eq = (v) => (v ?? '').replace(/^eq\./, '');
 
+/** Os jogadores da mesa do mestre (os Arquivos os listam para liberar por jogador). */
+const PLAYERS = [{ id: 'p2-jog-1', nome: 'Ana' }, { id: 'p2-jog-2', nome: '<b>Bia</b>' }];
+
+/** Os arquivos de mentira, por servidor falso (a prova do mestre recomeça deles). */
+const fileStores = new WeakMap();
+function freshFiles(fakeAuth) {
+  const rows = [
+    { id: 'p2-aq-1', mesa_id: MASTER_TABLE, nome: '<i>Carta</i>', storage_path: `${MASTER_TABLE}/1-carta.pdf`, bucket: 'mesa', tipo: 'application/pdf', url: null, categoria: 'handout-mestre', visivel_jogadores: false, visivel_para: ['p2-jog-2'], criado_em: '2026-12-02T00:00:00Z' },
+    { id: 'p2-aq-2', mesa_id: MASTER_TABLE, nome: 'Wiki', storage_path: null, bucket: 'mesa', tipo: 'link', url: 'https://exemplo.invalid/wiki', categoria: 'handout-mestre', visivel_jogadores: true, visivel_para: [], criado_em: '2026-12-01T00:00:00Z' },
+    { id: 'p2-aq-3', mesa_id: MASTER_TABLE, nome: 'Mapa', storage_path: `${MASTER_TABLE}/0-mapa.png`, bucket: 'mesa', tipo: 'image/png', url: null, categoria: 'mapa', visivel_jogadores: true, visivel_para: [], criado_em: '2026-11-30T00:00:00Z' },
+    { id: 'p2-aq-4', mesa_id: PLAYER_TABLE, nome: 'Liberado', storage_path: `${PLAYER_TABLE}/1-a.png`, bucket: 'mesa', tipo: 'image/png', url: null, categoria: 'handout-mestre', visivel_jogadores: true, visivel_para: [], criado_em: '2026-12-02T00:00:00Z' },
+    { id: 'p2-aq-5', mesa_id: PLAYER_TABLE, nome: 'Escondido', storage_path: `${PLAYER_TABLE}/2-b.png`, bucket: 'mesa', tipo: 'image/png', url: null, categoria: 'handout-mestre', visivel_jogadores: false, visivel_para: [], criado_em: '2026-12-01T00:00:00Z' },
+  ];
+  const d = { rows, next: 1 };
+  fileStores.set(fakeAuth, d);
+  return d;
+}
+const fileStore = (fakeAuth) => fileStores.get(fakeAuth) ?? freshFiles(fakeAuth);
+
 /** O Diário de mentira, por servidor falso: as sessões e as notas de cada mesa (a prova do mestre recomeça dele). */
 const diaries = new WeakMap();
 function freshDiary(fakeAuth) {
@@ -62,7 +87,8 @@ const diary = (fakeAuth) => diaries.get(fakeAuth) ?? freshDiary(fakeAuth);
 /** O papel da pessoa numa mesa (`GET mesa_membros?mesa_id=eq.…&user_id=eq.…`); a rota é do `p2-mesas.mjs`. */
 export function memberRole(entry, session) {
   const table = eq(entry.query.mesa_id);
-  if (eq(entry.query.user_id) !== session.user.id) return { json: [] };
+  if (eq(entry.query.user_id) !== session.user.id && entry.query.papel !== 'eq.jogador') return { json: [] };
+  if (entry.query.papel === 'eq.jogador') return { json: table === MASTER_TABLE ? PLAYERS.map((p) => ({ user_id: p.id, papel: 'jogador' })) : [] };
   if (table === MASTER_TABLE) return { json: [{ papel: 'mestre' }] };
   if (table === PLAYER_TABLE) return { json: [{ papel: 'jogador' }] };
   return { json: [] };
@@ -84,6 +110,48 @@ function addRoutes(fakeAuth) {
   fakeAuth.route('POST', (p) => p === '/rest/v1/rpc/regenerar_codigo', ({ session }) => (session ? { json: 'NOVO42' } : denied));
   fakeAuth.route('PATCH', (p) => p === '/rest/v1/mesas', ({ session }) => (session ? { status: 204 } : denied));
   fakeAuth.route('DELETE', (p) => p === '/rest/v1/mesa_membros', ({ session }) => (session ? { status: 204 } : denied));
+  // os nomes dos jogadores (o `nomesDe`)
+  fakeAuth.route('GET', (p) => p === '/rest/v1/profiles', ({ entry, session }) => {
+    if (!session) return denied;
+    const ids = (entry.query.id ?? '').replace(/^in\.\(/, '').replace(/\)$/, '').split(',').map((s) => s.replace(/"/g, ''));
+    return { json: PLAYERS.filter((p) => ids.includes(p.id)).map((p) => ({ id: p.id, nome: p.nome })) };
+  });
+  // os arquivos: o jogador só recebe o que foi liberado (o que a RLS faz no banco de verdade)
+  fakeAuth.route('GET', (p) => p === '/rest/v1/arquivos', ({ entry, session }) => {
+    if (!session) return denied;
+    const mesa = eq(entry.query.mesa_id);
+    const rows = fileStore(fakeAuth).rows
+      .filter((r) => r.mesa_id === mesa && (mesa === MASTER_TABLE || r.visivel_jogadores))
+      .sort((a, b) => b.criado_em.localeCompare(a.criado_em));
+    return { json: rows };
+  });
+  fakeAuth.route('POST', (p) => p === '/rest/v1/arquivos', ({ entry, session }) => {
+    if (!session) return denied;
+    const d = fileStore(fakeAuth);
+    d.rows.push({ id: `p2-aq-novo-${d.next}`, criado_em: `2026-12-1${d.next++}T00:00:00Z`, storage_path: null, url: null, visivel_para: [], ...JSON.parse(entry.body || '{}') });
+    return { status: 201 };
+  });
+  fakeAuth.route('PATCH', (p) => p === '/rest/v1/arquivos', ({ entry, session }) => {
+    if (!session) return denied;
+    const row = fileStore(fakeAuth).rows.find((r) => r.id === eq(entry.query.id));
+    if (row) Object.assign(row, JSON.parse(entry.body || '{}'));
+    return { status: 204 };
+  });
+  fakeAuth.route('DELETE', (p) => p === '/rest/v1/arquivos', ({ entry, session }) => {
+    if (!session) return denied;
+    const d = fileStore(fakeAuth);
+    d.rows = d.rows.filter((r) => r.id !== eq(entry.query.id));
+    return { status: 204 };
+  });
+  fakeAuth.route('POST', (p) => p.startsWith('/storage/v1/object/sign/mesa/'), ({ entry, session }) => {
+    if (!session) return denied;
+    return { json: { signedURL: `${entry.path.replace('/storage/v1', '')}?token=p2` } };
+  });
+  fakeAuth.route('POST', (p) => p.startsWith('/storage/v1/object/mesa/'), ({ entry, session }) => {
+    if (!session) return denied;
+    return { json: { Key: entry.path.replace('/storage/v1/object/', '') } };
+  });
+  fakeAuth.route('DELETE', (p) => p === '/storage/v1/object/mesa', ({ session }) => (session ? { json: [] } : denied));
   // o Diário: o jogador só recebe o que está publicado ou compartilhado (o que a RLS faz no banco de verdade)
   for (const [table, list] of [['mesa_sessoes', 'sessions'], ['mesa_notas', 'notes']]) {
     const path = `/rest/v1/${table}`;
@@ -171,6 +239,9 @@ export async function checkMesaPart(env, rel, ctx, viewer) {
   const dialogOpen = (page) => page.waitFor("!!document.querySelector('dialog.ui-dlg[open]')", 5000).then(() => true, () => false);
   const press = (page, sel) => ev(page, `document.querySelector(${JSON.stringify(sel)}).click()`);
 
+  if (rel === 'mesa/arquivos/') {
+    return checkFiles({ fakeAuth, base, open, ev, ready, dialogOpen, press, problem, calls });
+  }
   if (rel === 'mesa/diario/') {
     return checkDiary({ env, fakeAuth, base, open, ev, ready, dialogOpen, press, problem, calls, HEADER, user });
   }
@@ -186,7 +257,7 @@ export async function checkMesaPart(env, rel, ctx, viewer) {
     if (!got.convite || got.codigo !== 'ABC123' || !got.editar || got.sair) say('o mestre vê o código e "Editar", não "Sair"');
     if (!/\bsou-mestre\b/.test(got.corpo) || !/\barea-mesa\b/.test(got.corpo)) say('as classes do corpo');
     const [escudo, grupo] = got.abas;
-    if (got.abas.length !== 3 || escudo?.href !== `${base}mesa?id=${MASTER_TABLE}` || !escudo?.aparece || !escudo?.atual || grupo?.href !== `${base}mesa/grupo?id=${MASTER_TABLE}` || grupo?.atual) say('as abas');
+    if (got.abas.length !== 4 || escudo?.href !== `${base}mesa?id=${MASTER_TABLE}` || !escudo?.aparece || !escudo?.atual || grupo?.href !== `${base}mesa/grupo?id=${MASTER_TABLE}` || grupo?.atual) say('as abas');
     if (got.voltar !== `${base}mesas` || got.titulo !== 'Mesa do Norte · Centelha') say('o voltar e o título');
     if (JSON.stringify(got.trilha) !== JSON.stringify(['Início', 'Mesas / Fichas', 'Mesa do Norte'])) say('a trilha');
 
@@ -347,5 +418,120 @@ async function checkDiary({ fakeAuth, base, open, ev, ready, dialogOpen, press, 
   if (got.dica || got.novaSessao || got.novaNota) sayP('sem dica nem botões');
   if (got.sessoes.length !== 1 || got.sessoes[0].ro !== 'Sessão 2 · Vista <x> 02/12/2026' || got.sessoes[0].id !== null) sayP('só a sessão publicada, para ler');
   if (got.notasVazio !== 'O mestre ainda não compartilhou notas.') sayP('as notas vazias');
+  return `ilhas em ${hydrateMs} ms`;
+}
+
+/** A entrada com sessão dos Arquivos: o mestre na mesa dele, depois o jogador na outra. */
+async function checkFiles({ fakeAuth, open, ev, ready, dialogOpen, press, problem, calls }) {
+  freshFiles(fakeAuth);
+  const wait = (ms) => new Promise((ok) => setTimeout(ok, ms));
+  const LIST = `(() => {
+    const e = (id) => document.getElementById(id);
+    const shown = (id) => { const x = e(id); return !!x && !x.hidden && getComputedStyle(x).display !== 'none'; };
+    return {
+      dica: shown('aq-dica'), enviar: e('aq-enviar')?.tagName ?? null, link: !!e('aq-link'),
+      itens: [...document.querySelectorAll('#aq-lista li[data-aq]')].map((li) => ({
+        id: li.dataset.aq, nome: li.querySelector('.aq-nome').textContent, tipo: li.querySelector('.aq-tipo').textContent,
+        todos: li.querySelector('.aq-vis-cb')?.checked ?? null, seletor: li.querySelector('.aq-alvo summary')?.textContent ?? null,
+        jogadores: [...li.querySelectorAll('.aq-alvo label')].map((l) => l.textContent.trim()), remover: !!li.querySelector('.aq-rm'),
+      })),
+      vazio: document.querySelector('#aq-lista li.vazio')?.textContent ?? null,
+    };
+  })()`;
+  const listReady = (page) => page.waitFor("!document.querySelector('#aq-lista li.vazio') || document.querySelector('#aq-lista li.vazio').textContent !== 'Carregando…'", 15000)
+    .catch(() => problem('a lista dos arquivos não chegou'));
+  const writes = (method, path) => calls.filter((c) => c.method === method && c.path === path);
+
+  // o mestre
+  const { page, hydrateMs } = await open(`mesa/arquivos?id=${MASTER_TABLE}`);
+  await ready(page);
+  await listReady(page);
+  let got = await ev(page, LIST);
+  const say = (m) => problem(`Arquivos do mestre, ${m}: ${JSON.stringify(got)}`);
+  if (!got.dica || got.enviar !== 'BUTTON' || !got.link) say('a dica e os botões');
+  const [carta, wiki] = got.itens;
+  if (got.itens.length !== 2 || carta?.nome !== '<i>Carta</i>' || carta?.tipo !== 'pdf' || wiki?.tipo !== 'link') say('a lista sem o mapa, com o nome escapado');
+  if (carta?.todos !== false || wiki?.todos !== true || carta?.seletor !== 'por jogador (1)' || JSON.stringify(carta?.jogadores) !== JSON.stringify(['Ana', '<b>Bia</b>'])) say('"todos" e "por jogador"');
+
+  // abrir: a URL assinada numa aba nova (o `window.open` é trocado para não abrir de verdade)
+  await ev(page, "window.__abertas = []; window.open = (...a) => { window.__abertas.push(a); return null; }");
+  await press(page, '#aq-lista li[data-aq="p2-aq-1"] .aq-nome');
+  await page.waitFor('window.__abertas.length > 0', 5000).catch(() => {});
+  const opened = await ev(page, 'window.__abertas');
+  if (opened.length !== 1 || !String(opened[0][0]).startsWith(`${fakeAuth.url}/storage/v1/object/sign/mesa/${MASTER_TABLE}/1-carta.pdf?token=p2`) || opened[0][1] !== '_blank' || opened[0][2] !== 'noopener') problem(`abrir abriu: ${JSON.stringify(opened)}`);
+
+  // "todos" e "por jogador"
+  await press(page, '#aq-lista li[data-aq="p2-aq-1"] .aq-vis-cb');
+  await press(page, '#aq-lista li[data-aq="p2-aq-1"] .aq-alvo-cb[data-u="p2-jog-1"]');
+  await page.waitFor("document.querySelector('#aq-lista li[data-aq=\"p2-aq-1\"] .aq-alvo summary').textContent === 'por jogador (2)'", 5000)
+    .catch(() => problem('o título do seletor não contou os dois'));
+  const patches = writes('PATCH', '/rest/v1/arquivos').map((c) => c.body);
+  if (JSON.stringify(patches) !== JSON.stringify(['{"visivel_jogadores":true}', '{"visivel_para":["p2-jog-1","p2-jog-2"]}'])) problem(`as liberações gravaram: ${JSON.stringify(patches)}`);
+
+  // o link: em branco não fecha; `javascript:` avisa e não grava; "Cancelar" não grava; o bom grava
+  const linkOpen = () => ev(page, "!!document.getElementById('link-dlg').open");
+  const fill = (nome, url, vis) => ev(page, `(() => { document.getElementById('lk-nome').value = ${JSON.stringify(nome)}; document.getElementById('lk-url').value = ${JSON.stringify(url)}; document.getElementById('lk-vis').checked = ${vis}; })()`);
+  await press(page, '#aq-link');
+  if (!(await linkOpen())) problem('"+ link" não abriu o diálogo');
+  await fill('x', '   ', false);
+  await press(page, '#lk-salvar');
+  await wait(200);
+  if (!(await linkOpen())) problem('o endereço em branco fechou o diálogo');
+  await fill('x', 'javascript:alert(1)', false);
+  await press(page, '#lk-salvar');
+  if (!(await dialogOpen(page))) problem('o link javascript: não avisou');
+  const notice = await ev(page, "document.querySelector('dialog.ui-dlg[open]')?.textContent ?? ''");
+  if (!notice.includes('Cole um link válido começando com http:// ou https://')) problem(`o aviso do link: ${notice}`);
+  await press(page, 'dialog.ui-dlg[open] .ui-dlg-ok');
+  await press(page, '#aq-link');
+  await fill('y', 'https://exemplo.invalid/y', false);
+  await press(page, '#lk-cancelar');
+  await wait(200);
+  if (await linkOpen()) problem('"Cancelar" não fechou o diálogo');
+  if (writes('POST', '/rest/v1/arquivos').length) problem(`o link recusado ou cancelado gravou: ${JSON.stringify(writes('POST', '/rest/v1/arquivos'))}`);
+  await press(page, '#aq-link');
+  await fill('  Trilha  ', '  https://exemplo.invalid/trilha  ', true);
+  await press(page, '#lk-salvar');
+  await page.waitFor("[...document.querySelectorAll('#aq-lista .aq-nome')].some((a) => a.textContent === 'Trilha')", 8000)
+    .catch(() => problem('o link novo não apareceu na lista'));
+  const linkPost = JSON.parse(writes('POST', '/rest/v1/arquivos')[0]?.body ?? 'null');
+  if (linkPost?.nome !== 'Trilha' || linkPost?.url !== 'https://exemplo.invalid/trilha' || linkPost?.visivel_jogadores !== true || linkPost?.dono_id === undefined) problem(`o link gravou: ${JSON.stringify(linkPost)}`);
+
+  // o envio: o arquivo escolhido vai ao Storage e é registrado
+  await ev(page, `(() => {
+    const i = document.getElementById('aq-file');
+    const dt = new DataTransfer();
+    dt.items.add(new File(['%PDF-1'], 'Nova carta.pdf', { type: 'application/pdf' }));
+    i.files = dt.files;
+    i.dispatchEvent(new Event('change', { bubbles: true }));
+  })()`);
+  await page.waitFor("[...document.querySelectorAll('#aq-lista .aq-nome')].some((a) => a.textContent === 'Nova carta.pdf')", 8000)
+    .catch(() => problem('o arquivo enviado não apareceu na lista'));
+  const sent = calls.filter((c) => c.method === 'POST' && c.path.startsWith(`/storage/v1/object/mesa/${MASTER_TABLE}/`));
+  const reg = JSON.parse(writes('POST', '/rest/v1/arquivos')[1]?.body ?? 'null');
+  if (sent.length !== 1 || !/-Nova_carta\.pdf$/.test(sent[0].path) || reg?.nome !== 'Nova carta.pdf' || reg?.tipo !== 'application/pdf' || reg?.visivel_jogadores !== false) problem(`o envio: ${JSON.stringify({ sent, reg })}`);
+
+  // remover: cancelado não apaga; confirmado apaga o arquivo e a linha
+  await press(page, '#aq-lista li[data-aq="p2-aq-1"] .aq-rm');
+  if (!(await dialogOpen(page))) problem('remover não perguntou');
+  if (!(await ev(page, "document.querySelector('dialog.ui-dlg[open]').classList.contains('perigo')"))) problem('o diálogo de remover não é o de perigo');
+  await press(page, 'dialog.ui-dlg[open] .ui-dlg-cancelar');
+  await wait(300);
+  if (writes('DELETE', '/rest/v1/arquivos').length) problem('o diálogo cancelado apagou');
+  await press(page, '#aq-lista li[data-aq="p2-aq-1"] .aq-rm');
+  await dialogOpen(page);
+  await press(page, 'dialog.ui-dlg[open] .ui-dlg-ok');
+  await page.waitFor("!document.querySelector('#aq-lista li[data-aq=\"p2-aq-1\"]')", 8000).catch(() => problem('o item removido ficou na lista'));
+  const storageDel = writes('DELETE', '/storage/v1/object/mesa');
+  if (writes('DELETE', '/rest/v1/arquivos').length !== 1 || storageDel.length !== 1 || !String(storageDel[0].body).includes(`${MASTER_TABLE}/1-carta.pdf`)) problem(`remover apagou: ${JSON.stringify({ storageDel, linhas: writes('DELETE', '/rest/v1/arquivos') })}`);
+
+  // o jogador
+  const other = await open(`mesa/arquivos?id=${PLAYER_TABLE}`);
+  await ready(other.page);
+  await listReady(other.page);
+  got = await ev(other.page, LIST);
+  const sayP = (m) => problem(`Arquivos do jogador, ${m}: ${JSON.stringify(got)}`);
+  if (got.dica || got.enviar || got.link) sayP('sem dica nem botões');
+  if (got.itens.length !== 1 || got.itens[0].nome !== 'Liberado' || got.itens[0].todos !== null || got.itens[0].seletor !== null || got.itens[0].remover) sayP('só o liberado, sem controles');
   return `ilhas em ${hydrateMs} ms`;
 }
