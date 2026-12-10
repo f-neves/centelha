@@ -498,24 +498,27 @@ impl<T: Transport> Client<T> {
 /// O que a tela dos arquivos da mesa pede ao pacote da conta (`centelha_conta::table_files` o implementa com a
 /// sessão e o cliente, e o teste com respostas de mentira). Nenhuma chamada lança.
 pub trait TableFilesApi {
-    fn files(&self, ctx: &TableFilesContext) -> impl Future<Output = Remote<TableFilesRead>>;
-    fn players(&self, ctx: &TableFilesContext) -> impl Future<Output = Remote<Vec<TablePlayer>>>;
+    fn table_files(&self, ctx: &TableFilesContext) -> impl Future<Output = Remote<TableFilesRead>>;
+    fn table_players(
+        &self,
+        ctx: &TableFilesContext,
+    ) -> impl Future<Output = Remote<Vec<TablePlayer>>>;
     /// `now_ms` é o `Date.now()`.
-    fn upload(
+    fn upload_table_file(
         &self,
         ctx: &TableFilesContext,
         file: &FileUpload<'_>,
         now_ms: i64,
     ) -> impl Future<Output = Remote<UploadResult>>;
-    fn add_link(
+    fn add_table_link(
         &self,
         ctx: &TableFilesContext,
         url: &str,
         name: &str,
         visible: bool,
     ) -> impl Future<Output = Remote<LinkResult>>;
-    fn open(&self, item: &TableFileItem) -> impl Future<Output = Remote<OpenTarget>>;
-    fn edit(&self, edit: &TableFileEdit) -> impl Future<Output = Remote<()>>;
+    fn open_table_file(&self, item: &TableFileItem) -> impl Future<Output = Remote<OpenTarget>>;
+    fn edit_table_file(&self, edit: &TableFileEdit) -> impl Future<Output = Remote<()>>;
 }
 
 #[cfg(test)]
