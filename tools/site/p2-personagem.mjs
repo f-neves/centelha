@@ -20,7 +20,12 @@
 //                           do `#ficha-salva` que já existe;
 //   com sessão, só ler      a ficha enviada (o dono não edita): os quatro textos só para ler, os pontos do readOnly
 //                           do site atual (o que ele não escreve, o que desliga e o que esconde), e, depois de clicar e
-//                           digitar em tudo, nem o DOM da ficha nem o `localStorage` mudam, e nada é gravado.
+//                           digitar em tudo, nem o DOM da ficha nem o `localStorage` mudam, e nada é gravado;
+//   com sessão, mestre      a ficha enviada de outra pessoa, aberta pelo mestre (F4c): a caixa do XP com o XP da
+//                           ficha, os botões Aprovar e Devolver; aprovar com o XP estourado pergunta (cancelar não
+//                           grava), devolver pede o recado num diálogo do site (fechar não grava; o recado vai no
+//                           `devolver_ficha` e a página recarrega), o "Salvar XP" grava e recarrega; nunca um
+//                           `alert`, `confirm` ou `prompt` do navegador.
 import { NO_CONFIG_HEADER, fakeUser } from './p2-sessao.mjs';
 
 export const PERSONAGEM_REL = 'personagem/';
@@ -30,6 +35,7 @@ export const PERSONAGEM_ENTRIES = [
   { rel: PERSONAGEM_REL, part: null, viewer: 'com sessão' },
   { rel: PERSONAGEM_REL, part: null, viewer: 'com sessão, ilha depois' },
   { rel: PERSONAGEM_REL, part: null, viewer: 'com sessão, só ler' },
+  { rel: PERSONAGEM_REL, part: null, viewer: 'com sessão, mestre' },
 ];
 
 /** A entrada é de `personagem/`? */
@@ -64,6 +70,9 @@ function data(user) {
 
 // o personagem `-lento` demora a chegar (a ordem "ilha antes"); pelo id, porque as entradas correm juntas
 const SLOW_MS = 2500;
+// o XP que o mestre deu à ficha da mesa 2
+// (negativo, para o que sobra ficar estourado com a ficha de prova, que não gasta XP)
+const MASTER_XP = -5;
 const routed = new WeakSet();
 function addRoutes(fakeAuth) {
   if (routed.has(fakeAuth)) return;
@@ -74,11 +83,22 @@ function addRoutes(fakeAuth) {
     if (!session) return denied;
     const id = eq(entry.query, 'id');
     if (id.endsWith('-lento')) await new Promise((ok) => setTimeout(ok, SLOW_MS));
-    const c = { ...data(session.user).character, id, ...(id.includes('-enviado') ? { status: 'enviado' } : {}) };
+    const master = id.includes('-mestre') ? { dono_id: 'outra-pessoa', mesa_id: 'p2-mesa-2', revisao_nota: '' } : {};
+    const c = { ...data(session.user).character, id, ...(id.includes('-enviado') ? { status: 'enviado' } : {}), ...master };
     return { json: id.startsWith('p2-pers-1') ? [c] : [] };
   });
-  fakeAuth.route('GET', (p, q) => p === '/rest/v1/mesas' && !!q?.id, ({ session }) => (session ? { json: [data(session.user).table] } : denied));
-  fakeAuth.route('GET', (p) => p === '/rest/v1/personagem_xp', ({ session }) => (session ? { json: [data(session.user).xp] } : denied));
+  // a mesa 2 é da própria pessoa (ela é a mestre), com pouco XP para a ficha: o que sobra fica negativo
+  fakeAuth.route('GET', (p, q) => p === '/rest/v1/mesas' && !!q?.id, ({ session, entry }) => {
+    if (!session) return denied;
+    if (eq(entry.query, 'id') === 'p2-mesa-2') return { json: [{ id: 'p2-mesa-2', nome: 'Mesa do Sul', mestre_id: session.user.id, xp_inicial: 10 }] };
+    return { json: [data(session.user).table] };
+  });
+  fakeAuth.route('GET', (p) => p === '/rest/v1/personagem_xp', ({ session, entry }) => {
+    if (!session) return denied;
+    return { json: [eq(entry.query, 'personagem_id').includes('-mestre') ? { xp: MASTER_XP } : data(session.user).xp] };
+  });
+  fakeAuth.route('POST', (p) => p === '/rest/v1/personagem_xp', ({ session }) => (session ? { status: 201, raw: '', type: 'text/plain' } : denied));
+  fakeAuth.route('POST', (p) => p.startsWith('/rest/v1/rpc/'), ({ session }) => (session ? { status: 204, raw: '', type: 'text/plain' } : denied));
   fakeAuth.route('PATCH', (p) => p === '/rest/v1/personagens', ({ session }) => (session ? { status: 204, raw: '', type: 'text/plain' } : denied));
   fakeAuth.route('POST', (p) => p === '/rest/v1/personagens', ({ session }) => (session ? { status: 201, json: { id: 'p2-ficha-nova' } } : denied));
 }
@@ -151,6 +171,10 @@ export async function checkPersonagemPart(env, rel, ctx, viewer) {
   const user = fakeUser('Ana');
   const scenario = fakeAuth.register({ user });
   ctx.session = { scenario, kind: 'valida' };
+  if (viewer === 'com sessão, mestre') {
+    const { page, hydrateMs } = await open(`${rel}?id=p2-pers-1-mestre-enviado`);
+    return checkMaster(page, { problem, calls, user, fakeAuth, hydrateMs });
+  }
   const after = viewer === 'com sessão, ilha depois';
   const readOnly = viewer === 'com sessão, só ler';
   const { page, hydrateMs } = await open(`${rel}?id=${after ? 'p2-pers-1' : readOnly ? 'p2-pers-1-lento-enviado' : 'p2-pers-1-lento'}`, { slowSheet: after ? 3000 : 0 });
@@ -221,7 +245,8 @@ export async function checkPersonagemPart(env, rel, ctx, viewer) {
   const before = await ev(page, SNAP);
   const clicked = await ev(page, `(() => {
     // o que o readOnly do site atual deixa: abrir e fechar, ver e ampliar (o resto é edição); o .rollv ele esconde
-    const keep = '.ftab-bar, .barh-tog, #deriv-toggle, #cam-all, #fx-mais, a[href], .rolador, [data-camtog], [data-eftog], [data-ef-all], [data-ef-so], .arte-nm, [data-efpop], [data-eqm-tog], [data-eq-zoom], [data-eq-zoom-arte], .eq-lb-fechar, .trow .nm, .rollv';
+    // os botões do fluxo (#status-acoes) não são da ficha: o dono de uma ficha enviada pode cancelar o envio
+    const keep = '#status-acoes, .ftab-bar, .barh-tog, #deriv-toggle, #cam-all, #fx-mais, a[href], .rolador, [data-camtog], [data-eftog], [data-ef-all], [data-ef-so], .arte-nm, [data-efpop], [data-eqm-tog], [data-eq-zoom], [data-eq-zoom-arte], .eq-lb-fechar, .trow .nm, .rollv';
     const all = [...document.querySelectorAll('#pg button, #pg .dot, #pg [data-tech], #pg input[type=checkbox], #pg .pill, #pg [data-efeito]')].filter((e) => !e.closest(keep));
     all.forEach((e) => e.click());
     return all.length;
@@ -301,6 +326,87 @@ async function checkEditing(page, ctx, { problem, calls, local, LOCAL_WANT, env,
     .catch(async () => problem(`a ficha nova não abriu: ${await novo.page.eval('location.href').catch(() => '?')}`));
   const insert = calls.find((c) => c.method === 'POST' && c.path === '/rest/v1/personagens');
   if (!insert || !insert.body.includes('"mesa_id":"p2-mesa-1"') || !insert.body.includes(`"dono_id":"${user.id}"`)) problem(`o pedido de criar: ${JSON.stringify(insert)}`);
+  const strays = fakeAuth.unexpected.filter((u) => !u.includes('/auth/v1/'));
+  if (strays.length) problem(`pedidos que o servidor falso não esperava: ${strays.join('; ')}`);
+  return `ilhas em ${hydrateMs} ms`;
+}
+
+/**
+ * O mestre numa ficha enviada de outra pessoa (F4c): a caixa do XP, os botões e o que cada um faz, com os diálogos
+ * do site (`dialog.ui-dlg`) e nunca os do navegador.
+ */
+async function checkMaster(page, { problem, calls, user, fakeAuth, hydrateMs }) {
+  const ev = (e) => page.eval(e);
+  const sleep = (ms) => new Promise((ok) => setTimeout(ok, ms));
+  const natives = [];
+  page.on('Page.javascriptDialogOpening', (d) => {
+    natives.push(d.type);
+    page.send('Page.handleJavaScriptDialog', { accept: false }).catch(() => {});
+  });
+  const ready = "document.querySelector('#raca-sel option') && document.querySelectorAll('#status-acoes button').length === 2 && /^-?\\d+$/.test(document.getElementById('xpRem').textContent)";
+  const reloaded = async (what) => {
+    await page.waitFor(`!window.__p2antes && ${ready}`, 20000).catch(() => problem(`a página não recarregou depois de ${what}`));
+    await ev('window.__p2antes = 1');
+  };
+  await page.waitFor(ready, 20000).catch(() => problem('a ficha do mestre não abriu com os dois botões'));
+  await ev('window.__p2antes = 1');
+  const open = await ev(`(() => ({
+    caixa: !document.getElementById('mestre-xp').hidden && getComputedStyle(document.getElementById('mestre-xp')).display !== 'none',
+    valor: document.getElementById('xp-input').value,
+    botoes: [...document.querySelectorAll('#status-acoes button')].map((b) => [b.textContent, b.className]),
+    resto: document.getElementById('xpRem').textContent,
+  }))()`);
+  if (!open.caixa || open.valor !== String(MASTER_XP)) problem(`a caixa do XP do mestre: ${JSON.stringify(open)}`);
+  if (JSON.stringify(open.botoes) !== JSON.stringify([['Aprovar', 'btn primary'], ['Devolver com recado', 'btn ']])) problem(`os botões do mestre: ${JSON.stringify(open.botoes)}`);
+  if (!(+open.resto < 0)) problem(`o XP que sobra devia estar estourado: ${open.resto}`);
+  const posts = () => calls.filter((c) => c.method === 'POST');
+  const dialog = "document.querySelector('dialog.ui-dlg[open]')";
+  const click = (i) => ev(`document.querySelectorAll('#status-acoes button')[${i}].click()`);
+
+  // aprovar estourado: pergunta, e cancelar não grava
+  await click(0);
+  await page.waitFor(dialog, 4000).catch(() => problem('aprovar estourado não perguntou'));
+  const ask = await ev(`((d) => d && [d.querySelector('.ui-dlg-tit').textContent, d.querySelector('.ui-dlg-msg').textContent, d.querySelector('.ui-dlg-ok').textContent, document.activeElement?.className])(${dialog})`);
+  if (JSON.stringify(ask?.slice(0, 3)) !== JSON.stringify(['Aprovar ficha', `Atenção: XP estourado (restam ${open.resto}). Aprovar mesmo assim?`, 'Aprovar assim mesmo'])) problem(`a pergunta do XP estourado: ${JSON.stringify(ask)}`);
+  await ev(`${dialog}.querySelector('.ui-dlg-cancelar').click()`);
+  await sleep(300);
+  if (await ev('!!document.querySelector(\'dialog.ui-dlg\')')) problem('o diálogo cancelado ficou na página');
+  if (posts().length) problem(`cancelar a aprovação gravou: ${JSON.stringify(posts())}`);
+
+  // devolver: o recado num diálogo; o ✕ não grava
+  await click(1);
+  await page.waitFor(`${dialog} && ${dialog}.querySelector('textarea')`, 4000).catch(() => problem('devolver não pediu o recado'));
+  const form = await ev(`((d) => [d.querySelector('.ui-dlg-tit').textContent, d.querySelector('.ui-dlg-msg').textContent, d.querySelector('.ui-dlg-rot').textContent, d.querySelector('textarea').placeholder, d.querySelector('.ui-dlg-ok').textContent, document.activeElement === d.querySelector('textarea')])(${dialog})`);
+  if (JSON.stringify(form) !== JSON.stringify(['Devolver ficha', 'A ficha volta a rascunho e o jogador vê o recado no topo da página.', 'Recado para o jogador', 'O que precisa ser ajustado…', 'Devolver', true])) problem(`o diálogo do recado: ${JSON.stringify(form)}`);
+  await ev(`${dialog}.querySelector('.ui-dlg-x').click()`);
+  await sleep(300);
+  if (posts().length) problem(`fechar o recado gravou: ${JSON.stringify(posts())}`);
+  // e o OK manda o recado (sem os espaços das bordas) e recarrega
+  await click(1);
+  await page.waitFor(`${dialog} && ${dialog}.querySelector('textarea')`, 4000).catch(() => problem('devolver não pediu o recado de novo'));
+  await ev(`((d) => { d.querySelector('textarea').value = '  Baixe a <Força> "já"\\n  '; d.querySelector('.ui-dlg-ok').click(); })(${dialog})`);
+  await reloaded('devolver');
+  const back = posts();
+  if (back.length !== 1 || back[0].path !== '/rest/v1/rpc/devolver_ficha' || back[0].body !== JSON.stringify({ p_id: 'p2-pers-1-mestre-enviado', p_nota: 'Baixe a <Força> "já"' })) problem(`o pedido de devolver: ${JSON.stringify(back)}`);
+
+  // Salvar XP: grava o que está na caixa, diz que salvou e recarrega
+  await ev("((i) => { i.value = '25'; document.getElementById('xp-salvar').click(); })(document.getElementById('xp-input'))");
+  await page.waitFor("document.getElementById('xp-salvo')?.textContent === 'XP salvo (recarregando…)'", 4000).catch(() => problem('o "XP salvo" não apareceu'));
+  await reloaded('salvar o XP');
+  const xp = posts().slice(1);
+  let xpBody = null;
+  try { xpBody = JSON.parse(xp[0]?.body ?? 'null'); } catch {}
+  if (xp.length !== 1 || xp[0].path !== '/rest/v1/personagem_xp' || xp[0].query !== '?on_conflict=personagem_id' || xpBody?.personagem_id !== 'p2-pers-1-mestre-enviado' || xpBody?.xp !== 25 || xpBody?.definido_por !== user.id) problem(`o XP gravado: ${JSON.stringify(xp)}`);
+
+  // aprovar estourado, confirmando: grava e recarrega
+  await click(0);
+  await page.waitFor(dialog, 4000).catch(() => problem('aprovar estourado não perguntou na segunda vez'));
+  await ev(`${dialog}.querySelector('.ui-dlg-ok').click()`);
+  await reloaded('aprovar');
+  const ok = posts().slice(2);
+  if (ok.length !== 1 || ok[0].path !== '/rest/v1/rpc/aprovar_ficha' || ok[0].body !== JSON.stringify({ p_id: 'p2-pers-1-mestre-enviado' })) problem(`o pedido de aprovar: ${JSON.stringify(ok)}`);
+
+  if (natives.length) problem(`diálogos do navegador: ${natives.join(', ')}`);
   const strays = fakeAuth.unexpected.filter((u) => !u.includes('/auth/v1/'));
   if (strays.length) problem(`pedidos que o servidor falso não esperava: ${strays.join('; ')}`);
   return `ilhas em ${hydrateMs} ms`;

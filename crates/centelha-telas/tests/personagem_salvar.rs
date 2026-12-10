@@ -1,14 +1,16 @@
-//! O salvar da tela de `personagem/` (F4b) contra o site atual (`tests/parity/character-save.json`, de
+//! O salvar e o fluxo da tela de `personagem/` (F4b e F4c) contra o site atual (`tests/parity/character-save.json`, de
 //! `tools/parity/character-save.mjs`): o `<script>` do `personagem.astro` rodando de verdade, com a digitação nos
-//! textos e o `salvar` do painel da ficha disparados, contra o `postgrest-js` real. Para cada cenário `texto/*` e
-//! `ficha/*`, as respostas passam pelo cliente do `centelha-supabase` e por esta tela, e o que ela grava (método,
-//! endereço, cabeçalhos e corpo de cada `PATCH`) e escreve depois de cada ação (o nome do cabeçalho e o último
-//! degrau da trilha) tem de ser o que o site atual grava e escreve. Os nomes dos cabeçalhos HTTP são comparados
-//! em minúsculas (o `fetch` do navegador os guarda assim).
+//! textos, o `salvar` do painel da ficha, o "Salvar XP" e os botões do fluxo disparados, contra o `postgrest-js`
+//! real. Para cada cenário, as respostas passam pelo cliente do `centelha-supabase` e por esta tela, e tem de ser
+//! o que o site atual faz: o que a página mostra ao abrir (os botões, a caixa do XP do mestre e o valor nela), o
+//! que ela grava (método, endereço, cabeçalhos e corpo de cada `PATCH` e `POST`) e o que escreve depois de cada
+//! ação (os avisos, as recargas, o nome do cabeçalho, o último degrau da trilha e a linha do XP). Os nomes dos cabeçalhos HTTP são comparados
+//! em minúsculas e em ordem (o `Headers` do `fetch` do navegador os devolve assim).
 //!
 //! O resumo do banco é o de mentira do gerador (`{ banco: { res: S.marca ?? null } }`, e nenhum quando a ficha tem
 //! `quebra`): no navegador quem o calcula é a ilha da ficha, e aqui ele chega pronto no `detail`, como lá.
-//! Os cenários `botoes/*`, `xp/*` e `fluxo/*` são da F4c.
+//! O `#xpRem` (o XP que sobra, que a ilha escreve) é o texto do cenário; as respostas das perguntas e das
+//! confirmações também.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -23,10 +25,12 @@ use std::pin::pin;
 use std::task::{Context, Poll, Waker};
 
 use centelha_supabase::{
-    Client, Config, Error, FichaApi, FlowOutcome, Opened, Remote, Request, Response, SaveApi,
-    Session, SheetAction, Target, TextField, Transport, XpSave,
+    Client, Config, Error, FichaApi, FlowButton, FlowOutcome, Opened, Remote, Request, Response,
+    SaveApi, Session, SheetAction, Target, TextField, Transport, XpSave,
 };
-use centelha_telas::personagem::{Page, ids, load, save_sheet, save_text, text_field};
+use centelha_telas::personagem::{
+    Page, Question, ids, load, run_action, save_sheet, save_text, save_xp, text_field,
+};
 use serde_json::{Value, json};
 
 const BASE: &str = "/centelha/";
@@ -48,6 +52,8 @@ fn route(method: &str, url: &str) -> Option<&'static str> {
         "GET" if url.contains("/rest/v1/mesas?") => "mesa",
         "GET" if url.contains("/rest/v1/personagem_xp?") => "xp",
         "PATCH" if url.contains("/rest/v1/personagens?") => "atualiza",
+        "POST" if url.contains("/rest/v1/personagem_xp?") => "xpup",
+        "POST" if url.contains("/rest/v1/rpc/") => "rpc",
         _ => return None,
     })
 }
@@ -68,11 +74,19 @@ impl Transport for Routed {
                 request.url
             )
         });
-        if key == "atualiza" {
+        if matches!(key, "atualiza" | "xpup" | "rpc") {
+            // o `Headers` do `fetch` devolve os nomes em minúsculas e em ordem
+            let mut headers: Vec<(String, String)> = request
+                .headers
+                .iter()
+                .map(|(k, v)| (k.to_ascii_lowercase(), v.clone()))
+                .collect();
+            headers.sort();
             self.writes.borrow_mut().push(json!({
+                "key": key,
                 "method": request.method.as_str(),
                 "url": request.url,
-                "headers": request.headers.iter().map(|(k, v)| json!([k.to_ascii_lowercase(), v])).collect::<Vec<_>>(),
+                "headers": headers,
                 "body": request.body,
             }));
         }
@@ -136,20 +150,34 @@ impl SaveApi for Api<'_> {
                 .await,
         )
     }
-    async fn save_xp(&self, _: &str, _: &str) -> Remote<XpSave> {
-        panic!("a F4b não salva o XP")
+    async fn save_xp(&self, id: &str, input: &str) -> Remote<XpSave> {
+        Remote::Ready(
+            self.client
+                .save_xp(self.session, self.user, id, input, self.now)
+                .await,
+        )
     }
-    async fn run_flow(&self, _: &str, _: SheetAction<'_>) -> Remote<FlowOutcome> {
-        panic!("a F4b não roda o fluxo")
+    async fn run_flow(&self, id: &str, action: SheetAction<'_>) -> Remote<FlowOutcome> {
+        Remote::Ready(self.client.run_flow(self.session, id, action).await)
     }
 }
 
-/// A página: o nome do cabeçalho e o último degrau da trilha.
+/// A página: o que o gerador anota (a página à mostra, os botões, a caixa do XP, o nome do cabeçalho, o último
+/// degrau, a linha do XP, os avisos e as recargas), com o `#xpRem` e as respostas dos diálogos do cenário.
 #[derive(Default)]
 struct Recorded {
     query: HashMap<String, String>,
+    shown: RefCell<bool>,
+    buttons: RefCell<Vec<Value>>,
+    xp_editor: RefCell<Option<String>>,
     name: RefCell<Option<String>>,
     last_crumb: RefCell<Option<String>>,
+    xp_line: RefCell<(String, Option<String>)>,
+    notices: RefCell<Vec<Value>>,
+    reloads: RefCell<u32>,
+    remaining: RefCell<Option<String>>,
+    confirms: RefCell<VecDeque<bool>>,
+    answers: RefCell<VecDeque<Option<String>>>,
 }
 
 impl Page for Recorded {
@@ -162,7 +190,11 @@ impl Page for Recorded {
         }
     }
     fn html(&self, _: &str, _: &str) {}
-    fn hidden(&self, _: &str, _: bool) {}
+    fn hidden(&self, id: &str, hidden: bool) {
+        if id == ids::PAGE {
+            *self.shown.borrow_mut() = !hidden;
+        }
+    }
     fn link(&self, _: &str, _: &str, _: &str) {}
     fn field(&self, _: &str, _: &str, _: bool) {}
     fn crumbs(&self, _: &str) {}
@@ -171,6 +203,52 @@ impl Page for Recorded {
         *self.last_crumb.borrow_mut() = Some(label.to_owned());
     }
     fn saved(&self) {}
+    fn xp_editor(&self, value: &str) {
+        *self.xp_editor.borrow_mut() = Some(value.to_owned());
+    }
+    fn xp_status(&self, text: &str, error: bool) {
+        let color = if error { "var(--perigo)" } else { "" };
+        *self.xp_line.borrow_mut() = (text.to_owned(), Some(color.to_owned()));
+    }
+    fn buttons(&self, buttons: &[FlowButton]) {
+        self.buttons.borrow_mut().extend(buttons.iter().map(|b| {
+            json!({ "texto": b.label, "classe": if b.primary { "btn primary" } else { "btn " } })
+        }));
+    }
+    fn remaining_xp(&self) -> Option<String> {
+        self.remaining.borrow().clone()
+    }
+    async fn confirm(&self, message: &str, title: &str, ok: &str) -> bool {
+        self.notices
+            .borrow_mut()
+            .push(json!(["confirma", message, title, ok]));
+        self.confirms
+            .borrow_mut()
+            .pop_front()
+            .expect("confirmação que o cenário não deu")
+    }
+    async fn ask(&self, q: &Question) -> Option<String> {
+        self.notices.borrow_mut().push(json!([
+            "pergunta",
+            q.label,
+            q.value,
+            q.title,
+            q.message,
+            q.placeholder,
+            q.long,
+            q.ok
+        ]));
+        self.answers
+            .borrow_mut()
+            .pop_front()
+            .expect("resposta que o cenário não deu")
+    }
+    fn error(&self, message: &str) {
+        self.notices.borrow_mut().push(json!(["erro", message]));
+    }
+    fn reload(&self, _: u32) {
+        *self.reloads.borrow_mut() += 1;
+    }
     fn replace(&self, url: &str) {
         panic!("a página saiu para {url}");
     }
@@ -204,12 +282,9 @@ fn the_screen_saves_what_the_site_saves() {
     let session = Session::new(r["token"].as_str().unwrap());
     let user = r["uid"].as_str().unwrap();
     let mut diffs: Vec<String> = Vec::new();
-    let (mut texts, mut sheets) = (0, 0);
+    let mut count: HashMap<&str, usize> = HashMap::new();
     for c in r["cases"].as_array().unwrap() {
         let name = c["name"].as_str().unwrap();
-        if !(name.starts_with("texto/") || name.starts_with("ficha/")) {
-            continue;
-        }
         let scenario = &c["scenario"];
         let mut queues: HashMap<String, VecDeque<Value>> = HashMap::new();
         for (k, v) in scenario["responses"].as_object().unwrap() {
@@ -231,6 +306,13 @@ fn the_screen_saves_what_the_site_saves() {
             user,
             now: r["now"].as_i64().unwrap(),
         };
+        let list = |k: &str| {
+            scenario
+                .get(k)
+                .and_then(Value::as_array)
+                .cloned()
+                .unwrap_or_default()
+        };
         let page = Recorded {
             query: scenario["query"]
                 .as_object()
@@ -238,46 +320,120 @@ fn the_screen_saves_what_the_site_saves() {
                 .iter()
                 .map(|(k, v)| (k.clone(), v.as_str().unwrap().to_owned()))
                 .collect(),
+            confirms: RefCell::new(
+                list("confirm")
+                    .iter()
+                    .map(|v| v.as_bool().unwrap())
+                    .collect(),
+            ),
+            answers: RefCell::new(
+                list("ask")
+                    .iter()
+                    .map(|v| v.as_str().map(str::to_owned))
+                    .collect(),
+            ),
             ..Recorded::default()
         };
-        let editing = block_on(load(&page, &api, BASE));
+        let shown = block_on(load(&page, &api, BASE));
+        let editing = shown.as_ref().and_then(|s| s.editing());
+        let open = json!({
+            "pagina": *page.shown.borrow(),
+            "botoes": *page.buttons.borrow(),
+            "areaDoMestre": page.xp_editor.borrow().is_some(),
+            "xpInicial": page.xp_editor.borrow().clone().unwrap_or_default(),
+        });
         let mut after = Vec::new();
         for a in scenario["actions"].as_array().unwrap() {
-            if let Some(editing) = &editing {
-                match a["do"].as_str().unwrap() {
-                    "texto" => {
-                        texts += 1;
-                        let field = text_field(a["campo"].as_str().unwrap()).unwrap();
-                        let value = a["valor"].as_str().unwrap();
-                        block_on(save_text(&page, &api, editing, field, value));
-                    }
-                    "ficha" => {
-                        sheets += 1;
-                        block_on(save_sheet(&page, &api, editing, &detail(&a["sheet"])));
-                    }
-                    other => panic!("{name}: ação {other} não é da F4b"),
+            let what = a["do"].as_str().unwrap();
+            *count
+                .entry(match what {
+                    "botao" => "botao",
+                    "xp" => "xp",
+                    "texto" => "texto",
+                    _ => "ficha",
+                })
+                .or_default() += 1;
+            page.notices.borrow_mut().clear();
+            match (what, &shown, &editing) {
+                ("texto", _, Some(editing)) => {
+                    let field = text_field(a["campo"].as_str().unwrap()).unwrap();
+                    let value = a["valor"].as_str().unwrap();
+                    block_on(save_text(&page, &api, editing, field, value));
                 }
+                ("ficha", _, Some(editing)) => {
+                    block_on(save_sheet(&page, &api, editing, &detail(&a["sheet"])));
+                }
+                ("xp", Some(shown), _) if shown.is_game_master => {
+                    block_on(save_xp(
+                        &page,
+                        &api,
+                        BASE,
+                        &shown.id,
+                        a["valor"].as_str().unwrap(),
+                    ));
+                }
+                ("botao", Some(shown), _) => {
+                    *page.remaining.borrow_mut() =
+                        a.get("xpRem").and_then(Value::as_str).map(str::to_owned);
+                    let i = usize::try_from(a["index"].as_u64().unwrap()).unwrap();
+                    let kind = shown
+                        .buttons
+                        .get(i)
+                        .unwrap_or_else(|| panic!("{name}: sem o botão {i}"))
+                        .kind;
+                    block_on(run_action(&page, &api, BASE, &shown.id, kind));
+                }
+                _ => {}
             }
+            let (text, color) = page.xp_line.borrow().clone();
             after.push(json!({
+                "do": what,
+                "avisos": *page.notices.borrow(),
+                "recarregou": *page.reloads.borrow(),
                 "cabecalho": page.name.borrow().clone(),
                 "ultimoDegrau": page.last_crumb.borrow().clone(),
+                "xpLinha": { "texto": text, "cor": color },
+                "thrown": null,
             }));
         }
-        let got = json!({ "atualiza": *api.client.transport().writes.borrow(), "acoes": after });
+        let writes = api.client.transport().writes.borrow().clone();
+        let of = |k: &str| {
+            writes
+                .iter()
+                .filter(|w| w["key"] == k)
+                .map(|w| {
+                    let mut w = w.clone();
+                    w.as_object_mut().unwrap().shift_remove("key");
+                    w
+                })
+                .collect::<Vec<_>>()
+        };
+        let req = &c["out"]["requests"];
+        let got = json!({
+            "abre": open,
+            "atualiza": of("atualiza"),
+            "xpup": of("xpup"),
+            "rpc": of("rpc"),
+            "acoes": after,
+        });
         let want = json!({
-            "atualiza": c["out"]["requests"]["atualiza"],
-            "acoes": c["out"]["actions"].as_array().unwrap().iter().map(|a| json!({
-                "cabecalho": a["cabecalho"],
-                "ultimoDegrau": a["ultimoDegrau"],
-            })).collect::<Vec<_>>(),
+            "abre": c["out"]["open"],
+            "atualiza": req.get("atualiza").cloned().unwrap_or(json!([])),
+            "xpup": req.get("xpup").cloned().unwrap_or(json!([])),
+            "rpc": req.get("rpc").cloned().unwrap_or(json!([])),
+            "acoes": c["out"]["actions"],
         });
         if got != want {
             diffs.push(format!("{name}:\n  Rust {got}\n  site {want}"));
         }
     }
+    let at_least = |k: &str| count.get(k).copied().unwrap_or(0);
     assert!(
-        texts >= 10 && sheets >= 20,
-        "só {texts} textos e {sheets} fichas"
+        at_least("texto") >= 10
+            && at_least("ficha") >= 20
+            && at_least("xp") >= 16
+            && at_least("botao") >= 20,
+        "poucas ações: {count:?}"
     );
     assert!(
         diffs.is_empty(),

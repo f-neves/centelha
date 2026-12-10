@@ -1,5 +1,6 @@
-//! A tela de `personagem/` (a ficha salva, F4a, tarefa 071, e F4b): abrir `?id=`, ou criar o personagem novo de
-//! `?novo=1[&mesa=]` e ir para ele; e, para quem pode editar, salvar os quatro textos e a ficha.
+//! A tela de `personagem/` (a ficha salva, F4a, tarefa 071, F4b e F4c): abrir `?id=`, ou criar o personagem novo
+//! de `?novo=1[&mesa=]` e ir para ele; para quem pode editar, salvar os quatro textos e a ficha; para o mestre, o
+//! XP do personagem; e os botões do fluxo de aprovação.
 //!
 //! Port da parte de leitura do `<script>` de `src/pages/personagem.astro` do site atual. Os elementos são os do
 //! HTML fixo que o gerador escreve (`centelha-web`, `site/personagem_page.rs`); os `id` estão em [`ids`]. O que
@@ -15,8 +16,14 @@
 //! por 1,2 s; a ficha grava 900 ms depois da última mudança ([`SHEET_DEBOUNCE_MS`], [`save_sheet`]), com o resumo
 //! do banco, e o nome que ficou vai para o cabeçalho e para o último degrau da trilha. A ilha manda cada mudança
 //! pelo evento [`SHEET_CHANGED`] (a tela põe [`SHEET_EDIT`] no elemento da ficha para a ilha saber que pode
-//! editar). Quem não pode editar vê tudo só para ler. O editor de XP do mestre, as ações de aprovação (F4c), o
-//! retrato e os arquivos ficam de fora.
+//! editar). Quem não pode editar vê tudo só para ler.
+//!
+//! O fluxo (F4c): o mestre vê a caixa do XP com o XP que a ficha usa e grava com "Salvar XP" ([`save_xp`]: a
+//! linha diz "XP salvo (recarregando…)" e a página recarrega 700 ms depois, ou diz o erro em vermelho); a linha do
+//! XP leva os botões de [`flow_buttons`] ([`run_action`]): aprovar com o XP estourado pergunta antes, devolver
+//! pede o recado, e a ação que deu certo recarrega a página, a que não deu abre o erro. As perguntas e o erro são
+//! os diálogos do site atual (`uiConfirmar`, `uiPerguntar`, `uiErro`), nunca os do navegador. O retrato e os
+//! arquivos ficam de fora.
 //!
 //! Diferença de propósito (regra 9): o "Salvo" só aparece quando o pedido chegou ao banco. O site atual o
 //! escrevia também quando a rede caía ou a sessão tinha acabado, sem gravar nada. Do mesmo jeito, o nome do
@@ -28,7 +35,11 @@ mod browser;
 pub use browser::montar;
 
 use centelha_supabase::{
-    CharacterView, Crumb, FichaApi, Opened, Remote, SaveApi, Target, TextField, character_link,
+    CharacterView, Crumb, FichaApi, FlowButton, FlowKind, FlowOutcome, OVER_BUDGET_OK,
+    OVER_BUDGET_TITLE, Opened, RETURN_PROMPT_LABEL, RETURN_PROMPT_MESSAGE, RETURN_PROMPT_OK,
+    RETURN_PROMPT_PLACEHOLDER, RETURN_PROMPT_TITLE, Remote, SaveApi, SheetAction, Target,
+    TextField, XP_RELOAD_MS, XP_SAVED_TEXT, XpSave, character_link, flow_buttons, over_budget,
+    over_budget_text,
 };
 use serde_json::Value;
 
@@ -49,7 +60,39 @@ pub mod ids {
     pub const SHEET_DATA: &str = "ficha-salva";
     /// O "Salvo" dos textos.
     pub const TEXT_STATUS: &str = "txt-status";
+    /// A caixa do XP do mestre, o campo, o botão e a linha do que deu.
+    pub const XP_EDITOR: &str = "mestre-xp";
+    pub const XP_INPUT: &str = "xp-input";
+    pub const XP_SAVE: &str = "xp-salvar";
+    pub const XP_STATUS: &str = "xp-salvo";
+    /// Os botões do fluxo.
+    pub const ACTIONS: &str = "status-acoes";
+    /// O XP que sobra, que a ilha da ficha escreve.
+    pub const XP_REMAINING: &str = "xpRem";
 }
+
+/// A pergunta do recado da devolução (`uiPerguntar` com `longo`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Question {
+    pub label: &'static str,
+    pub value: &'static str,
+    pub title: &'static str,
+    pub message: &'static str,
+    pub placeholder: &'static str,
+    pub long: bool,
+    pub ok: &'static str,
+}
+
+/// O recado da devolução.
+pub const RETURN_QUESTION: Question = Question {
+    label: RETURN_PROMPT_LABEL,
+    value: "",
+    title: RETURN_PROMPT_TITLE,
+    message: RETURN_PROMPT_MESSAGE,
+    placeholder: RETURN_PROMPT_PLACEHOLDER,
+    long: true,
+    ok: RETURN_PROMPT_OK,
+};
 
 /// O evento que avisa a ilha da ficha que a ficha chegou.
 pub const SHEET_EVENT: &str = "centelha:ficha-salva";
@@ -95,6 +138,22 @@ pub trait Page {
     fn last_crumb(&self, label: &str);
     /// Escreve "Salvo" e o apaga depois de `SAVED_LABEL_MS`.
     fn saved(&self);
+    /// Mostra a caixa do XP do mestre com o valor no campo.
+    fn xp_editor(&self, value: &str);
+    /// A linha do XP depois de salvar; `error` a pinta de vermelho.
+    fn xp_status(&self, text: &str, error: bool);
+    /// Põe os botões do fluxo, na ordem.
+    fn buttons(&self, buttons: &[FlowButton]);
+    /// O texto do XP que sobra (`#xpRem`), se o elemento existe.
+    fn remaining_xp(&self) -> Option<String>;
+    /// `uiConfirmar`: verdadeiro só se a pessoa confirmar.
+    fn confirm(&self, message: &str, title: &str, ok: &str) -> impl Future<Output = bool>;
+    /// `uiPerguntar`: o texto, ou nada se a pessoa cancelar.
+    fn ask(&self, question: &Question) -> impl Future<Output = Option<String>>;
+    /// `uiErro`: o aviso de erro (não espera fechar).
+    fn error(&self, message: &str);
+    /// `location.reload`, já ou depois de `ms`.
+    fn reload(&self, ms: u32);
     /// `location.replace`.
     fn replace(&self, url: &str);
     /// O endereço da página com a busca (o `proximo=` da entrada).
@@ -174,9 +233,38 @@ fn show(page: &impl Page, base: &str, view: &CharacterView) {
     }
     page.hidden(ids::SHEET_WRAP, false);
     page.sheet(&sheet_json(view), view.budget_value, view.can_edit);
+    if view.is_game_master {
+        page.xp_editor(&view.budget_value.unwrap_or(0).to_string());
+    }
     if let Some(note) = &view.review_note {
         page.hidden(ids::REVIEW, false);
         page.html(ids::REVIEW, &review_html(note));
+    }
+    page.buttons(&flow_buttons(view));
+}
+
+/// A ficha aberta: o que salvar e agir precisam.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Shown {
+    pub id: String,
+    /// O nome do cabeçalho ao abrir.
+    pub name: String,
+    /// Quem abriu pode editar os textos e a ficha.
+    pub can_edit: bool,
+    /// Quem abriu é o mestre (a caixa do XP).
+    pub is_game_master: bool,
+    /// Os botões do fluxo, na ordem em que a página os pôs.
+    pub buttons: Vec<FlowButton>,
+}
+
+impl Shown {
+    /// O que salvar precisa, quando quem abriu pode editar.
+    #[must_use]
+    pub fn editing(&self) -> Option<Editing> {
+        self.can_edit.then(|| Editing {
+            id: self.id.clone(),
+            name: self.name.clone(),
+        })
     }
 }
 
@@ -188,9 +276,8 @@ pub struct Editing {
     pub name: String,
 }
 
-/// Abre a página: lê o endereço, pede a ficha e escreve o que veio. Devolve o que salvar precisa, quando quem
-/// abriu pode editar.
-pub async fn load(page: &impl Page, api: &impl FichaApi, base: &str) -> Option<Editing> {
+/// Abre a página: lê o endereço, pede a ficha e escreve o que veio. Devolve a ficha aberta, quando abriu.
+pub async fn load(page: &impl Page, api: &impl FichaApi, base: &str) -> Option<Shown> {
     let target = Target::from_query(
         page.query("id").as_deref(),
         page.query("novo").as_deref(),
@@ -199,9 +286,12 @@ pub async fn load(page: &impl Page, api: &impl FichaApi, base: &str) -> Option<E
     match api.open(&target).await {
         Opened::Ready(view) => {
             show(page, base, &view);
-            return view.can_edit.then(|| Editing {
+            return Some(Shown {
                 id: view.id.clone(),
                 name: view.name.clone(),
+                can_edit: view.can_edit,
+                is_game_master: view.is_game_master,
+                buttons: flow_buttons(&view),
             });
         }
         Opened::Created { id } => page.replace(&character_link(&id).href(base)),
@@ -258,5 +348,60 @@ pub async fn save_sheet(page: &impl Page, api: &impl SaveApi, editing: &Editing,
     {
         page.text(ids::NAME, &name);
         page.last_crumb(&name);
+    }
+}
+
+/// "Salvar XP" do mestre: grava o que está no campo e diz como foi; gravado, a página recarrega depois de
+/// `XP_RELOAD_MS`.
+pub async fn save_xp(page: &impl Page, api: &impl SaveApi, base: &str, id: &str, input: &str) {
+    match api.save_xp(id, input).await {
+        Remote::Ready(XpSave::Saved) => {
+            page.xp_status(XP_SAVED_TEXT, false);
+            page.reload(XP_RELOAD_MS);
+        }
+        Remote::Ready(XpSave::Failed(text)) => page.xp_status(&text, true),
+        Remote::NoSession => page.replace(&login_url(base, &page.here())),
+        Remote::Unreachable => page.xp_status(UNREACHABLE_TEXT, true),
+    }
+}
+
+/// Um botão do fluxo: aprovar com o XP estourado pergunta antes, devolver pede o recado (cancelar não faz nada);
+/// a ação que deu certo recarrega a página e a que não deu abre o erro.
+pub async fn run_action(
+    page: &impl Page,
+    api: &impl SaveApi,
+    base: &str,
+    id: &str,
+    kind: FlowKind,
+) {
+    let note;
+    let action = match kind {
+        FlowKind::Submit => SheetAction::Submit,
+        FlowKind::CancelSubmission => SheetAction::CancelSubmission,
+        FlowKind::Reopen => SheetAction::Reopen,
+        FlowKind::Approve => {
+            // `parseInt(xpRem?.textContent || '0', 10)`: sem o elemento, ou vazio, não está estourado
+            if let Some(rem) = over_budget(&page.remaining_xp().unwrap_or_default())
+                && !page
+                    .confirm(&over_budget_text(rem), OVER_BUDGET_TITLE, OVER_BUDGET_OK)
+                    .await
+            {
+                return;
+            }
+            SheetAction::Approve
+        }
+        FlowKind::ReturnToDraft => {
+            let Some(answer) = page.ask(&RETURN_QUESTION).await else {
+                return;
+            };
+            note = answer;
+            SheetAction::ReturnToDraft { note: &note }
+        }
+    };
+    match api.run_flow(id, action).await {
+        Remote::Ready(FlowOutcome::Reload) => page.reload(0),
+        Remote::Ready(FlowOutcome::Failed(text)) => page.error(&text),
+        Remote::NoSession => page.replace(&login_url(base, &page.here())),
+        Remote::Unreachable => page.error(UNREACHABLE_TEXT),
     }
 }

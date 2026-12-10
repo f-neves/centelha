@@ -107,6 +107,12 @@ pub fn CharacterPage(
                     <div class="ident-slot" id="ident-slot">{identity_row()}</div>
                     <div class="xp-linha">
                         <span id="xp-nota" class="xp-nota"></span>
+                        <div id="mestre-xp" class="mestre-xp" hidden>
+                            <label>"XP do personagem "<input type="number" id="xp-input" min="0"/></label>
+                            <button class="btn primary" id="xp-salvar">"Salvar XP"</button>
+                            <span id="xp-salvo" class="salvo"></span>
+                        </div>
+                        <span id="status-acoes" class="status-acoes"></span>
                     </div>
                 </div>
             </header>
