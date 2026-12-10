@@ -16,10 +16,13 @@
 // Juntas, as duas são exatamente a lista da referência (`PAGES` do `pagina-texto.mjs`): página nova na referência
 // sem lista, nome nas listas sem referência, nome nas duas listas ou repetido na mesma lista, também reprova.
 //
+// Os capítulos da `PAGES` (`regras/<nome>`) são exatamente os `*.md` de `content/chapters/` (tarefa 078): capítulo novo
+// que ninguém pôs na lista, ou nome na lista sem arquivo, reprova no passo e no autoteste.
+//
 // Em falha: a página, o resumo do `comparePage` (contador, título, links, número de blocos) e até 20 blocos
 // diferentes lado a lado (o número do bloco, a referência e o Rust). Quando o número de blocos difere e, depois da
 // primeira diferença, o resto só deslocou, saem só os blocos a mais ou a menos e uma linha dizendo isso.
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { COUNTERS, PAGES, applyPurpose, comparePage, plain, readPages, sameText } from './pagina-texto.mjs';
@@ -81,6 +84,21 @@ export function checkLists(required, pending, pages) {
   return problems;
 }
 
+/** Os capítulos de `content/chapters/`, como endereço da `PAGES` (`regras/<nome>`), em ordem. */
+export function chapterPages(contentDir) {
+  return readdirSync(join(contentDir, 'chapters')).filter((f) => f.endsWith('.md')).map((f) => `regras/${f.slice(0, -3)}`).sort();
+}
+
+/** O que está errado entre os capítulos da lista (`pages`) e os de `content/chapters/` (`chapters`); vazio: batem. */
+export function checkChapters(pages, chapters) {
+  const listed = pages.filter((p) => p.startsWith('regras/'));
+  const problems = [];
+  for (const c of chapters) if (!listed.includes(c)) problems.push(`${c}: o capítulo existe em content/chapters/ e não está na PAGES de tools/site/pagina-texto.mjs`);
+  for (const p of listed) if (!chapters.includes(p)) problems.push(`${p}: está na PAGES e não há ${p.slice(7)}.md em content/chapters/`);
+  if (new Set(listed).size !== listed.length) problems.push(`PAGES: capítulo repetido (${[...new Set(listed.filter((p, i) => listed.indexOf(p) !== i))].join(', ')})`);
+  return problems;
+}
+
 function selfTest() {
   const fails = [];
   const pages = ['', 'a', 'b', 'c'];
@@ -92,6 +110,15 @@ function selfTest() {
   expect('nas duas listas', checkLists(['', 'a', 'b'], ['b', 'c'], pages), 1);
   expect('faltando nas listas', checkLists(['', 'a'], ['b'], pages), 1);
   expect('sem referência', checkLists(['', 'a', 'x'], ['b', 'c'], pages), 1);
+  // os capítulos da lista contra content/chapters/ (tarefa 078): os de verdade batem, e cada desvio reprova
+  const contentDir = fileURLToPath(new URL('../../content/', import.meta.url));
+  const real = chapterPages(contentDir);
+  if (real.length === 0) fails.push('content/chapters/ sem nenhum capítulo');
+  expect('os capítulos de verdade', checkChapters(PAGES, real), 0);
+  expect('capítulo novo esquecido', checkChapters(PAGES, [...real, 'regras/capitulo-novo']), 1);
+  expect('capítulo na lista sem arquivo', checkChapters(PAGES, real.slice(1)), 1);
+  expect('capítulo repetido na lista', checkChapters([...PAGES, real[0]], real), 1);
+  expect('página que não é capítulo fica de fora', checkChapters(['', 'mestre', ...real], real), 0);
   // lado a lado: um bloco a menos no meio, o resto só deslocado
   const bl = (...ts) => ({ blocos: ts.map((t) => ({ k: 'p', t })) });
   const s = sideBySide('x', bl('um', 'dois', 'três', 'quatro'), bl('um', 'três', 'quatro'));
@@ -125,6 +152,8 @@ else if (process.argv[1] && resolve(process.argv[1]) === resolve(fileURLToPath(i
 
   // as duas listas são exatamente a referência, sem nome repetido
   problems.push(...checkLists(REQUIRED, PENDING, PAGES));
+  // os capítulos da lista são exatamente os de content/chapters/
+  problems.push(...checkChapters(PAGES, chapterPages(contentDir)));
 
   const pages = [];
   for (const rel of REQUIRED) {
