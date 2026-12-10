@@ -62,8 +62,8 @@ pub const DEFAULT_BASE: &str = "/centelha/";
 
 mod pkg_names;
 pub use pkg_names::{
-    BESTIARY_EDITOR_PKG_NAME, BESTIARY_PKG_NAME, CONTA_PKG_NAME, PKG_NAME, REWARD_PKG_NAME,
-    SHEET_PKG_NAME,
+    BESTIARY_EDITOR_PKG_NAME, BESTIARY_PKG_NAME, CONTA_PKG_NAME, FICHA_CARD_PKG_NAME, PKG_NAME,
+    REWARD_PKG_NAME, SHEET_PKG_NAME,
 };
 
 /// O pacote que a página carrega: o da ficha em `ficha/`, o do bestiário em
@@ -983,6 +983,14 @@ impl Site {
         self.copy_bestiary_images(out_dir)?;
         // o card completo de cada criatura, que o editor do bestiário busca ao abrir uma
         creature_files::write_creature_files(&self.content_dir, out_dir)?;
+        // os nomes, as regras e o equipamento da ficha resumida, que o pacote dela busca no primeiro clique
+        let card = out_dir.join(centelha_ficha_card::DATA_FILE);
+        if let Some(parent) = card.parent() {
+            std::fs::create_dir_all(parent).map_err(io_error(parent))?;
+        }
+        let json = centelha_ficha_card::data_json(&self.content_dir)
+            .map_err(|e| SiteError::Page(format!("dados da ficha resumida: {e}")))?;
+        std::fs::write(&card, json).map_err(io_error(&card))?;
         Ok(pages)
     }
 

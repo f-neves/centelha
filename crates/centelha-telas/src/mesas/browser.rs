@@ -3,16 +3,22 @@
 
 use std::rc::Rc;
 
-use centelha_supabase::MesasApi;
+use centelha_supabase::{MesasApi, SheetApi};
+use serde_json::Value;
 use wasm_bindgen::JsCast;
+use wasm_bindgen::JsValue;
 use wasm_bindgen::prelude::Closure;
+use wasm_bindgen_futures::JsFuture;
 use wasm_bindgen_futures::spawn_local;
 use web_sys::{
     Document, Event, HtmlButtonElement, HtmlElement, HtmlFormElement, HtmlInputElement,
     KeyboardEvent, Storage, Window,
 };
 
-use super::{Action, Page, TAB_KEY, Tab, choose_tab, ids, tab_key};
+use super::{
+    Action, CARD_LOADER, OPENING_TEXT, Page, SUMMARY_TEXT, Summary, SummaryCard, TAB_KEY, Tab,
+    choose_tab, ids, tab_key,
+};
 
 #[derive(Debug)]
 struct DomPage {
@@ -105,6 +111,16 @@ impl DomPage {
     }
 }
 
+impl DomPage {
+    /// O botão "Ver ficha resumida" da ficha `id`.
+    fn summary_button(&self, id: &str) -> Option<HtmlButtonElement> {
+        let list = self.characters.query_selector_all("[data-resumo]").ok()?;
+        (0..list.length())
+            .filter_map(|i| list.item(i)?.dyn_into::<HtmlButtonElement>().ok())
+            .find(|b| b.get_attribute("data-resumo").as_deref() == Some(id))
+    }
+}
+
 impl Page for DomPage {
     fn show_content(&self) {
         self.loading.set_hidden(true);
@@ -184,6 +200,13 @@ impl Page for DomPage {
         let _ = self.window.location().replace(url);
     }
 
+    fn summary_busy(&self, id: &str, busy: bool) {
+        if let Some(b) = self.summary_button(id) {
+            b.set_text_content(Some(if busy { OPENING_TEXT } else { SUMMARY_TEXT }));
+            b.set_disabled(busy);
+        }
+    }
+
     fn here(&self) -> String {
         let l = self.window.location();
         format!(
@@ -201,9 +224,82 @@ fn on(target: &web_sys::EventTarget, kind: &str, f: impl FnMut(Event) + 'static)
     f.forget();
 }
 
-/// Monta a tela de `mesas/`: lê as listas com `api`, desenha e liga as abas, o botão e os formulários.
+/// O pacote da ficha resumida pelo carregador global que o módulo da página define ([`CARD_LOADER`]): a
+/// promessa do `import()` começa na chamada de [`SummaryCard::load`], e o módulo fica guardado.
+#[derive(Debug)]
+struct DomCard {
+    base: String,
+    module: std::cell::RefCell<Option<JsValue>>,
+}
+
+impl DomCard {
+    fn loader(&self) -> Result<js_sys::Promise, String> {
+        let window = web_sys::window().ok_or("sem janela")?;
+        let f = js_sys::Reflect::get(&window, &JsValue::from_str(CARD_LOADER))
+            .ok()
+            .and_then(|f| f.dyn_into::<js_sys::Function>().ok())
+            .ok_or("a página não tem o carregador da ficha resumida")?;
+        f.call0(&JsValue::NULL)
+            .ok()
+            .and_then(|p| p.dyn_into::<js_sys::Promise>().ok())
+            .ok_or_else(|| "o carregador da ficha resumida falhou".to_owned())
+    }
+}
+
+impl SummaryCard for DomCard {
+    fn load(&self) -> impl Future<Output = Result<(), String>> {
+        // a promessa sai já aqui, antes de qualquer `await`: o pacote carrega junto com a leitura da ficha
+        // e o `JsFuture` também: ele põe o tratador na promessa já, e uma recusa que chega enquanto a ficha é lida
+        // não vira "promessa recusada sem tratador" no console
+        let waiting = self.loader().map(JsFuture::from);
+        async move {
+            let module = waiting?
+                .await
+                .map_err(|_| "o pacote da ficha resumida não carregou".to_owned())?;
+            *self.module.borrow_mut() = Some(module);
+            Ok(())
+        }
+    }
+
+    async fn open(&self, sheet: &Value, opts: &Value) -> Result<(), String> {
+        let module = self.module.borrow().clone().ok_or("sem o pacote")?;
+        let f = js_sys::Reflect::get(&module, &JsValue::from_str("ficha_card_abrir"))
+            .ok()
+            .and_then(|f| f.dyn_into::<js_sys::Function>().ok())
+            .ok_or("o pacote não tem ficha_card_abrir")?;
+        let promise = f
+            .call3(
+                &JsValue::NULL,
+                &JsValue::from_str(&self.base),
+                &JsValue::from_str(&sheet.to_string()),
+                &JsValue::from_str(&opts.to_string()),
+            )
+            .map_err(|_| "ficha_card_abrir falhou".to_owned())?;
+        let promise = promise
+            .dyn_into::<js_sys::Promise>()
+            .map_err(|_| "ficha_card_abrir não devolveu promessa".to_owned())?;
+        JsFuture::from(promise).await.map(|_| ()).map_err(|e| {
+            e.as_string()
+                .unwrap_or_else(|| "o card não abriu".to_owned())
+        })
+    }
+}
+
+/// O que o botão "Ver ficha resumida" leva nos `data-*`.
+fn summary_of(b: &HtmlButtonElement) -> Summary {
+    let attr = |k: &str| b.get_attribute(k).unwrap_or_default();
+    Summary {
+        id: attr("data-resumo"),
+        name: attr("data-nome"),
+        table: attr("data-mesa"),
+        portrait: attr("data-img"),
+        pos: attr("data-pos"),
+    }
+}
+
+/// Monta a tela de `mesas/`: lê as listas com `api`, desenha e liga as abas, os botões e os formulários.
 /// `base` é o caminho base do site (`/centelha/`). Sem os elementos da página não faz nada.
-pub async fn montar<A: MesasApi + 'static>(doc: &Document, base: &str, api: A) {
+pub async fn montar<A: MesasApi + SheetApi + 'static>(doc: &Document, base: &str, api: A) {
     let Some(page) = DomPage::find(doc) else {
         return;
     };
@@ -225,6 +321,36 @@ pub async fn montar<A: MesasApi + 'static>(doc: &Document, base: &str, api: A) {
             }
         });
     }
+
+    // "Ver ficha resumida": um ouvinte só na lista, que acha o botão pelo alvo do clique.
+    let card = Rc::new(DomCard {
+        base: base.to_string(),
+        module: std::cell::RefCell::new(None),
+    });
+    let (p, a, b) = (Rc::clone(&page), Rc::clone(&api), Rc::clone(&base));
+    on(&page.characters, "click", move |e| {
+        let Some(button) = e
+            .target()
+            .and_then(|t| t.dyn_into::<web_sys::Element>().ok())
+            .and_then(|t| t.closest("[data-resumo]").ok().flatten())
+            .and_then(|t| t.dyn_into::<HtmlButtonElement>().ok())
+        else {
+            return;
+        };
+        if button.disabled() {
+            return;
+        }
+        let summary = summary_of(&button);
+        // desliga já, antes de a tarefa começar: dois cliques seguidos fariam duas leituras
+        p.summary_busy(&summary.id, true);
+        let (p, a, b, c) = (
+            Rc::clone(&p),
+            Rc::clone(&a),
+            Rc::clone(&b),
+            Rc::clone(&card),
+        );
+        spawn_local(async move { super::open_summary(&*p, &*a, &*c, &b, &summary).await });
+    });
 
     let (p, a, b) = (Rc::clone(&page), Rc::clone(&api), Rc::clone(&base));
     on(&page.new_character, "click", move |_| {

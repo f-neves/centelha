@@ -4,9 +4,8 @@
 //! do site atual.
 //!
 //! Antes de comparar, os dois lados perdem o espaço entre as etiquetas (o site atual monta o HTML num modelo
-//! com recuos). Do lado do site atual saem duas coisas, de propósito:
-//! - o botão "Ver ficha resumida", que só volta depois da F4a (diferença temporária);
-//! - o começo do erro das mesas, `Erro ao carregar: `, que aqui diz o quê (`Erro ao carregar mesas: `, regra 9).
+//! com recuos). Do lado do site atual sai, de propósito, o começo do erro das mesas, `Erro ao carregar: `, que
+//! aqui diz o quê (`Erro ao carregar mesas: `, regra 9).
 //!
 //! E do lado do Rust o `style` do retrato volta a ficar sem escape: o site atual escreve o enquadramento cru
 //! dentro do atributo (um `"` gravado no banco fecharia o atributo), e aqui ele é escapado como todo texto
@@ -111,16 +110,27 @@ fn tight(html: &str) -> String {
     out
 }
 
-/// O HTML do site atual sem o botão "Ver ficha resumida".
-fn without_summary(html: &str) -> String {
-    let mut out = String::new();
-    let mut rest = html;
-    while let Some(i) = rest.find("<button class=\"pc-b pc-resumo\"") {
-        out.push_str(&rest[..i]);
-        let end = rest[i..].find("</button>").unwrap() + i + "</button>".len();
-        rest = &rest[end..];
+/// Dentro de cada etiqueta, cada sequência de espaços e quebras vira um espaço só (o botão do site atual
+/// quebra os atributos em linhas). Só o espaço ASCII: um U+0085 gravado no nome é texto.
+fn one_line_tags(html: &str) -> String {
+    let mut out = String::with_capacity(html.len());
+    let (mut inside, mut space) = (false, false);
+    for c in html.chars() {
+        if inside && c.is_ascii_whitespace() {
+            space = true;
+            continue;
+        }
+        if space {
+            out.push(' ');
+            space = false;
+        }
+        match c {
+            '<' => inside = true,
+            '>' => inside = false,
+            _ => {}
+        }
+        out.push(c);
     }
-    out.push_str(rest);
     out
 }
 
@@ -177,7 +187,7 @@ fn both_lists_write_the_html_of_the_current_site() {
         let dom = &c["out"]["dom"];
 
         let got = raw_styles(&tight(&characters_html(&chars, BASE)));
-        let want = tight(&without_summary(dom["listaPers"].as_str().unwrap()));
+        let want = one_line_tags(&tight(dom["listaPers"].as_str().unwrap()));
         if got != want {
             diffs.push(format!("{name}: as fichas\n  Rust {got}\n  site {want}"));
         }
