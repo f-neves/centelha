@@ -441,6 +441,9 @@ export async function checkMesaPart(env, rel, ctx, viewer) {
       .catch(async () => problem(`o Grupo do mestre não desenhou: ${await ev(page, "document.getElementById('pers-grade')?.innerHTML.slice(0, 300)").catch(() => '?')}`));
     const g = await ev(page, GROUP);
     const sayG = (m) => problem(`Grupo do mestre, ${m}: ${JSON.stringify(g)}`);
+    // o pacote próprio do Grupo (ADR 0010) e o da ficha resumida (o resumo das fichas), e não o da conta
+    const wasm = await ev(page, "performance.getEntriesByType('resource').map((r) => r.name.split('?')[0]).filter((n) => n.endsWith('.wasm') && n.includes('/pkg/')).map((n) => n.split('/').pop())");
+    if (!wasm.includes('centelha_grupo_bg.wasm') || !wasm.includes('centelha_ficha_card_bg.wasm') || wasm.includes('centelha_conta_bg.wasm')) sayG(`o WebAssembly baixado foi ${JSON.stringify(wasm)}`);
     if (JSON.stringify(g.nomes) !== JSON.stringify(['Vaga do arqueiro', 'Kael'])) sayG('os cartões (a vaga sobe)');
     if (g.semResumo) sayG('o pacote da ficha resumida não resumiu as fichas');
     if (!g.aviso.includes('1 ficha(s) aguardando')) sayG('o aviso das fichas enviadas');

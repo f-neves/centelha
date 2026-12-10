@@ -39,6 +39,12 @@
       "motivo": "o WebAssembly da aba Criaturas da mesa (tarefa 101, ADR 0010), que só mesa/criaturas/ baixa, no lugar do pacote da conta: a casca da mesa, a sessão (centelha-conta-api), o cliente do Supabase e a tela das Criaturas, sem Leptos e sem o motor. 168.677 B com gzip no CI do PR 314 (168.475 B no build local). Teto de 173.000 B: a base mais 2% (172.051 B), arredondado ao milhar seguinte. O card da criatura (F7b) entra aqui."
     },
     {
+      "arquivo": "pkg/centelha_grupo_bg.wasm",
+      "base": 194121,
+      "teto": 199000,
+      "motivo": "o WebAssembly da aba Grupo da mesa (F6 e tarefa 092, ADR 0010), que só mesa/grupo/ baixa, no lugar do pacote da conta: a casca da mesa, a sessão (centelha-conta-api, com o GroupApi), o cliente do Supabase e a tela do Grupo (as fichas e os colegas vistos por fora, os passivos e a visão do mestre, os membros, as doze ações, os três diálogos, a vaga e o código, o XP inicial, a gravação dos vereditos e o cache do resumo), sem Leptos e sem o motor: o resumo de cada ficha vem do pacote da ficha resumida (ficha_card_resumos), carregado pelo mesmo carregador de mesas/. 194.121 B com gzip no build local (release, opt-level z, wasm-opt -Oz, gzip -9 -n); a medida do CI do PR substitui esta. Dentro da conta, o Grupo custava 55.377 B (338.625 B com ele, 283.248 B sem ele, no build local antes da ADR 0010). Teto de 199.000 B: a base mais 2% (198.004 B), arredondado ao milhar seguinte."
+    },
+    {
       "arquivo": "pkg/centelha_ficha_card_bg.wasm",
       "base": 172908,
       "teto": 177000,

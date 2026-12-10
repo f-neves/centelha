@@ -1,6 +1,6 @@
 //! A sessão do navegador (só no alvo wasm32): o `localStorage` como armazenamento da sessão, a configuração que o
 //! gerador gravou no `<head>` e o [`BrowserApi`] que as telas recebem. Nada aqui é exportado ao JavaScript: as
-//! entradas são dos pacotes (`centelha-conta` e `centelha-criaturas`, ADR 0010).
+//! entradas são dos pacotes (`centelha-conta`, `centelha-criaturas` e `centelha-grupo`, ADR 0010).
 
 use std::cell::RefCell;
 use std::collections::HashMap;

@@ -451,9 +451,21 @@ mod tests {
         );
         assert!(!h.contains("mesa/combate"), "aba sem página");
         assert!(
-            h.contains("conta_montar_mesa(&quot;/centelha/&quot;, &quot;grupo&quot;)")
-                || h.contains("conta_montar_mesa(\"/centelha/\", \"grupo\")")
+            h.contains("grupo_montar_mesa(&quot;/centelha/&quot;, &quot;grupo&quot;)")
+                || h.contains("grupo_montar_mesa(\"/centelha/\", \"grupo\")")
         );
+    }
+
+    #[test]
+    fn the_group_tab_loads_its_own_package_and_the_card_loader() {
+        let h = html(page("grupo"), true);
+        assert!(h.contains("/centelha/pkg/centelha_grupo.js"), "{h}");
+        assert!(h.contains("grupo_montar_mesa"));
+        assert!(!h.contains("centelha_conta.js"));
+        // o resumo das fichas vem do pacote da ficha resumida, pelo carregador de `mesas/`
+        assert!(h.contains(&format!("globalThis.{CARD_LOADER} = ")));
+        assert!(h.contains("/centelha/pkg/centelha_ficha_card.js"));
+        assert!(!html(page("diario"), true).contains(CARD_LOADER));
     }
 
     #[test]
