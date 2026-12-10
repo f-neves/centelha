@@ -10,7 +10,6 @@ publish.workspace = true
 crate-type = ["cdylib", "rlib"]
 
 [dependencies]
-centelha-engine = { path = "../centelha-engine" }
 centelha-supabase = { path = "../centelha-supabase" }
 serde_json = { version = "1.0.154", features = ["float_roundtrip", "preserve_order"] }
 

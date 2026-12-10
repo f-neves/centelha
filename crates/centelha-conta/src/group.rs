@@ -48,13 +48,7 @@ impl<T: Transport, S: SessionStorage> GroupApi for GroupSessionApi<'_, T, S> {
         let mut images = self.images.borrow().clone();
         let read = with_session(self.auth, self.client, (self.now_ms)(), async |s, _| {
             self.client
-                .read_group(
-                    &s,
-                    ctx,
-                    &mut names,
-                    &mut images,
-                    centelha_engine::collate::compare,
-                )
+                .read_group(&s, ctx, &mut names, &mut images, locale_compare)
                 .await
         })
         .await;
@@ -122,5 +116,20 @@ impl<T: Transport, S: SessionStorage> GroupApi for GroupSessionApi<'_, T, S> {
                 .await;
         })
         .await
+    }
+}
+
+/// `String(a).localeCompare(String(b))`: no navegador, o do próprio navegador (o mesmo do site atual, sem o
+/// motor no pacote da conta); no nativo, a ordem dos textos.
+fn locale_compare(a: &str, b: &str) -> std::cmp::Ordering {
+    #[cfg(target_arch = "wasm32")]
+    {
+        js_sys::JsString::from(a)
+            .locale_compare(b, &js_sys::Array::new(), &js_sys::Object::new())
+            .cmp(&0)
+    }
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        a.cmp(b)
     }
 }
