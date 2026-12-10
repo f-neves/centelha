@@ -935,3 +935,11 @@ O pacote comum deixou de ficar sem o `centelha-data`: desde a tarefa 067, a feat
 | nota do Diário, como o mestre e o jogador a veem | `MasterNote`, `PlayerNote` | número da sessão | `SessionNumber` |
 | ficha salva (aberta de `personagens`) | saved sheet (`#ficha-salva`, `data-ficha="salva"`) | só para ler | `read_only` |
 | telas da conta | `centelha-telas` | aba das mesas (Personagens, Mesas) | `Tab` |
+
+## Telas da conta, segunda parte (acréscimo de 10/12, PRs 300 a 307)
+
+| Português | Inglês | Português | Inglês |
+|---|---|---|---|
+| ficha resumida | sheet summary (`SheetApi`, `centelha-ficha-card`) | Arquivos da mesa | table files (`table_files_page`, `TableFilesApi`) |
+| Criaturas da mesa (a lista do mestre) | roster (`creatures_page`, `RosterApi`) | variante da casa | variant (`variant_data`) |
+| diálogo do site | `ui_dialog` (`dialog.ui-dlg`) | leitura enxuta das regras do card | `SummaryRules` |
