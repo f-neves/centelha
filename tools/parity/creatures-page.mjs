@@ -323,6 +323,11 @@ export async function buildCreaturesPageCases({ srcDir, postgrest, transform }) 
   await add('lista/jogador-sem-a-view-e-a-tabela-falha', { master: false, models: MODELS, responses: { visao: pgErr(404, '42P01', 'relation "public.criatura_visao" does not exist'), lista: down } });
   await add('lista/jogador-erro-sem-relacao', { master: false, models: MODELS, responses: { visao: pgErr(400, 'X', 'JWT expired'), lista: ok([row(1)]) } });
   await add('lista/jogador-erro-visivel-jogadores', { master: false, models: MODELS, responses: { visao: pgErr(400, '42703', 'column visivel_jogadores does not exist'), lista: ok([row(1)]) } });
+  await add('lista/jogador-erro-combate_visao', { master: false, models: MODELS, responses: { visao: pgErr(400, 'X', 'falha em combate_visao agora'), lista: ok([row(1)]) } });
+  await add('lista/jogador-erro-mapa_visao', { master: false, models: MODELS, responses: { visao: pgErr(400, 'X', 'falha em mapa_visao agora'), lista: ok([row(1)]) } });
+  await add('lista/jogador-erro-grupo_fisico', { master: false, models: MODELS, responses: { visao: pgErr(400, 'X', 'falha em grupo_fisico agora'), lista: ok([row(1)]) } });
+  await add('lista/jogador-erro-revelar', { master: false, models: MODELS, responses: { visao: pgErr(400, 'X', 'falha em revelar agora'), lista: ok([row(1)]) } });
+  await add('lista/jogador-erro-visivel_jogadores', { master: false, models: MODELS, responses: { visao: pgErr(400, 'X', 'falha em visivel_jogadores agora'), lista: ok([row(1)]) } });
   await add('lista/jogador-erro-maiusculas', { master: false, models: MODELS, responses: { visao: pgErr(400, 'X', 'CRIATURA_VISAO falhou'), lista: ok([row(1)]) } });
 
   // ---- adicionar
