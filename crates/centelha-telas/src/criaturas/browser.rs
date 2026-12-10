@@ -2,6 +2,12 @@
 //! nos contêineres (a busca, a grade, os filtros), ligados uma vez, e só põem um [`Event`] na fila; o laço os tira
 //! em ordem e chama [`Creatures::handle`]. Nada aqui decide o que mostrar nem o que gravar.
 //!
+//! O card da criatura é a janela `#card-modal` da página: o X e o fundo a fecham, e o Esc também, como no
+//! `MesaCab.astro`; o clique na arte do card e o "trocar" do equipamento vão para a fila. Diferença de propósito
+//! (acessibilidade, como na ficha resumida): ao abrir, o foco vai para o ✕; enquanto o card está aberto, o Tab
+//! fica dentro dele; ao fechar, o foco volta à arte ou ao "Card ›" que o abriu (o site atual deixava o foco
+//! perdido no corpo da página).
+//!
 //! A janela da variante é o `<dialog>` da página: "Salvar" e "Voltar ao original" respondem sem fechá-la (a tela
 //! fecha depois de perguntar), "Cancelar" e Esc fecham. Os avisos e as perguntas são os do site (`ui_dialog`).
 
@@ -75,6 +81,98 @@ fn value_of(e: &JsValue) -> String {
 
 fn set_value_of(e: &JsValue, v: &str) {
     let _ = Reflect::set(e, &JsValue::from_str("value"), &JsValue::from_str(v));
+}
+
+/// `document.body.style.overflow`: a página não rola atrás do card aberto.
+fn body_overflow(doc: &Document, value: &str) {
+    if let Some(body) = doc.body()
+        && let Ok(style) = Reflect::get(&body, &JsValue::from_str("style"))
+    {
+        let _ = Reflect::set(
+            &style,
+            &JsValue::from_str("overflow"),
+            &JsValue::from_str(value),
+        );
+    }
+}
+
+/// O que abre o card na lista.
+const OPENER: &str = ".ver-card, .cri-arte";
+
+/// O que recebe o Tab dentro do card.
+const FOCUSABLE: &str = "button, a[href], input, select, textarea, [tabindex]:not([tabindex='-1'])";
+
+/// O foco no ✕ do card (o card acabou de abrir, ou o que tinha o foco saiu com o redesenho).
+fn focus_close(modal: &HtmlElement) {
+    if let Ok(Some(x)) = modal.query_selector(".card-modal-x")
+        && let Ok(x) = x.dyn_into::<HtmlElement>()
+    {
+        let _ = x.focus();
+    }
+}
+
+/// O foco de volta a quem abriu o card. Se a lista se redesenhou, procura o mesmo lugar (a mesma criatura, a
+/// arte ou o botão); a arte, que não recebe Tab, recebe o foco só por aqui (`tabindex="-1"`).
+fn focus_opener(doc: &Document, opener: Option<&Element>) {
+    let Some(o) = opener else { return };
+    let el = if o.is_connected() {
+        Some(o.clone())
+    } else {
+        let class = if o.class_list().contains("ver-card") {
+            ".ver-card"
+        } else {
+            ".cri-arte"
+        };
+        let id = attr(o, "data-mon");
+        let list = doc
+            .query_selector_all(&format!("#{} {class}", ids::GRID))
+            .ok();
+        list.and_then(|l| {
+            (0..l.length())
+                .filter_map(|i| l.item(i)?.dyn_into::<Element>().ok())
+                .find(|e| attr(e, "data-mon") == id)
+        })
+    };
+    if let Some(el) = el.and_then(|e| e.dyn_into::<HtmlElement>().ok()) {
+        if !el.has_attribute("tabindex") && el.tag_name() != "BUTTON" {
+            let _ = el.set_attribute("tabindex", "-1");
+        }
+        let _ = el.focus();
+    }
+}
+
+/// O Tab preso no card aberto: do último volta ao primeiro, e o Shift+Tab ao contrário.
+fn trap_tab(doc: &Document, modal: &HtmlElement, k: &web_sys::KeyboardEvent) {
+    let Ok(list) = modal.query_selector_all(FOCUSABLE) else {
+        return;
+    };
+    let targets: Vec<HtmlElement> = (0..list.length())
+        .filter_map(|i| list.item(i)?.dyn_into::<HtmlElement>().ok())
+        .collect();
+    if targets.is_empty() {
+        return;
+    }
+    let active = doc.active_element();
+    let at = targets.iter().position(|t| {
+        active.as_ref().is_some_and(|a| {
+            let e: &Element = t;
+            a == e
+        })
+    });
+    let last = targets.len() - 1;
+    let next = if k.shift_key() {
+        match at {
+            Some(0) | None => last,
+            Some(i) => i - 1,
+        }
+    } else {
+        match at {
+            Some(i) if i < last => i + 1,
+            _ => 0,
+        }
+    };
+    k.prevent_default();
+    let _ = targets[next].focus();
 }
 
 /// O elemento do evento, subindo até o seletor.
@@ -176,6 +274,63 @@ impl DomPage {
         listen(&dlg, "close", move |_| reply(&answer, "cancelar"));
     }
 
+    /// A janela do card: fechar (o X, o fundo, o Esc) e as trocas de dentro dele.
+    fn wire_card(&self) {
+        let Some(modal) = element(&self.doc, ids::CARD_MODAL) else {
+            return;
+        };
+        // quem abriu o card (a arte ou o "Card ›"), para o foco voltar a ele ao fechar
+        let opener: Rc<RefCell<Option<Element>>> = Rc::new(RefCell::new(None));
+        {
+            let o = Rc::clone(&opener);
+            listen(&self.doc, "click", move |e| {
+                if let Some(el) = closest(&e, OPENER) {
+                    *o.borrow_mut() = Some(el);
+                }
+            });
+        }
+        let close = {
+            let (m, doc, o) = (modal.clone(), self.doc.clone(), Rc::clone(&opener));
+            move || {
+                m.set_hidden(true);
+                body_overflow(&doc, "");
+                focus_opener(&doc, o.borrow().as_ref());
+            }
+        };
+        if let Ok(list) = modal.query_selector_all("[data-fechar]") {
+            for i in 0..list.length() {
+                if let Some(n) = list.item(i) {
+                    let close = close.clone();
+                    listen(&n, "click", move |_| close());
+                }
+            }
+        }
+        let (m, doc) = (modal.clone(), self.doc.clone());
+        listen(&self.doc, "keydown", move |e| {
+            if m.hidden() {
+                return;
+            }
+            let Some(k) = e.dyn_ref::<web_sys::KeyboardEvent>() else {
+                return;
+            };
+            match k.key().as_str() {
+                "Escape" => close(),
+                "Tab" => trap_tab(&doc, &m, k),
+                _ => {}
+            }
+        });
+        if let Some(body) = self.doc.get_element_by_id(ids::CARD_BODY) {
+            let q = Rc::clone(&self.queue);
+            listen(&body, "click", move |e| {
+                if let Some(img) = closest(&e, "img[data-troca]") {
+                    q.push(Event::CardImage(attr(&img, "data-troca")));
+                } else if let Some(b) = closest(&e, "[data-vestida]") {
+                    q.push(Event::CardWorn(attr(&b, "data-vestida")));
+                }
+            });
+        }
+    }
+
     /// Os ouvintes, uma vez, nos contêineres.
     fn wire(&self) {
         let q = &self.queue;
@@ -225,8 +380,11 @@ impl DomPage {
                 qc.push(Event::Remove(id));
             } else if let Some(id) = by(".cri-edit", "data-cr") {
                 qc.push(Event::Variant(id));
-            } else if let Some(id) = by(".cri-arte", "data-mon") {
-                qc.push(Event::OpenCard(id));
+            } else if let Some(el) = closest(&e, ".ver-card, .cri-arte") {
+                qc.push(Event::OpenCard {
+                    id: attr(&el, "data-mon"),
+                    form: attr(&el, "data-forma-card"),
+                });
             }
         });
         let qi = Rc::clone(q);
@@ -375,10 +533,58 @@ impl Page for DomPage {
         }
     }
 
-    fn open_url(&self, url: &str) {
-        let _ = self
-            .window
-            .open_with_url_and_target_and_features(url, "_blank", "noopener");
+    fn open_card(&self, html: &str) {
+        self.card_body(html);
+        if let Some(m) = element(&self.doc, ids::CARD_MODAL) {
+            m.set_hidden(false);
+            body_overflow(&self.doc, "hidden");
+            focus_close(&m);
+        }
+    }
+
+    fn card_body(&self, html: &str) {
+        // o botão que tinha o foco (trocar o equipamento) sai com o redesenho: o foco vai para o novo, ou fica no ✕
+        let worn = self
+            .doc
+            .active_element()
+            .is_some_and(|a| a.has_attribute("data-vestida"));
+        if let Some(b) = self.doc.get_element_by_id(ids::CARD_BODY) {
+            b.set_inner_html(html);
+            if worn
+                && let Ok(Some(w)) = b.query_selector("[data-vestida]")
+                && let Ok(w) = w.dyn_into::<HtmlElement>()
+            {
+                let _ = w.focus();
+            }
+        }
+        if let Some(m) = element(&self.doc, ids::CARD_MODAL)
+            && !m.hidden()
+            && !self
+                .doc
+                .active_element()
+                .is_some_and(|a| m.contains(Some(&a)))
+        {
+            focus_close(&m);
+        }
+    }
+
+    fn card_open(&self) -> bool {
+        element(&self.doc, ids::CARD_MODAL).is_some_and(|m| !m.hidden())
+    }
+
+    async fn fetch_text(&self, url: &str) -> Option<String> {
+        let response: Response = JsFuture::from(self.window.fetch_with_str(url))
+            .await
+            .ok()?
+            .dyn_into()
+            .ok()?;
+        if !response.ok() {
+            return None;
+        }
+        JsFuture::from(response.text().ok()?)
+            .await
+            .ok()?
+            .as_string()
     }
 
     fn stored(&self, key: &str) -> Option<String> {
@@ -448,6 +654,7 @@ pub async fn montar<A: RosterApi + 'static>(
     });
     page.wire();
     page.wire_variant();
+    page.wire_card();
     let base = base.to_owned();
     spawn_local(async move {
         let Some(mut screen) = open(&*page, &*api, &base, ctx).await else {

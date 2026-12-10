@@ -140,3 +140,64 @@ pub fn write_table_bestiary(content_dir: &Path, out_dir: &Path) -> Result<usize,
     std::fs::write(&path, &body).map_err(io_error(&path))?;
     Ok(body.len())
 }
+
+// ------------------------------------------------------------ as tabelas do card da criatura (F7b)
+
+/// As tabelas do card da criatura da mesa (F7b), dentro do site: o que o `cardCriaturaHTML` do site atual lê fora da
+/// criatura. É o `CARD_TABLES_FILE` do `centelha_telas::criaturas::card`.
+pub const CARD_TABLES_FILE: &str = "dados/mesa-card.json";
+
+fn read_json(content_dir: &Path, name: &str) -> Result<Value, SiteError> {
+    let path = content_dir.join("data").join(name);
+    let text = std::fs::read_to_string(&path).map_err(io_error(&path))?;
+    serde_json::from_str(&text).map_err(|e| {
+        SiteError::Data(centelha_data::DataError::Json {
+            file: Some(name.to_owned()),
+            path: String::new(),
+            reason: e.to_string(),
+        })
+    })
+}
+
+/// O texto do arquivo: `artes` (o nome de cada Arte pelo id, o `ARTE_NOME`), `linhasPV` (a Vida pela massa,
+/// `derivados.pv.massa.conta` das regras, o `LINHAS_PV` do motor) e `densidadeIncorporeoKgM3` (a massa do incorpóreo,
+/// `criatura.faixaMassa`). Com eles o card escreve o nome da Arte e a nota da linha de PV na zona de transição sem
+/// levar o motor nem o catálogo das Artes no pacote.
+pub fn card_tables_json(content_dir: &Path) -> Result<String, SiteError> {
+    let arts = read_json(content_dir, "artes.json")?;
+    let rules = read_json(content_dir, "regras.json")?;
+    let names: Map<String, Value> = arts
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|a| Some((a.get("id")?.as_str()?.to_owned(), a.get("nome")?.clone())))
+        .collect();
+    let mut out = Map::new();
+    out.insert("artes".to_owned(), Value::Object(names));
+    out.insert(
+        "linhasPV".to_owned(),
+        rules
+            .pointer("/derivados/pv/massa/conta")
+            .cloned()
+            .unwrap_or(Value::Null),
+    );
+    out.insert(
+        "densidadeIncorporeoKgM3".to_owned(),
+        rules
+            .pointer("/criatura/faixaMassa/densidadeIncorporeoKgM3")
+            .cloned()
+            .unwrap_or(Value::Null),
+    );
+    Ok(js_compact(&Value::Object(out)))
+}
+
+/// Grava `<out_dir>/dados/mesa-card.json` e devolve o tamanho em bytes.
+pub fn write_card_tables(content_dir: &Path, out_dir: &Path) -> Result<usize, SiteError> {
+    let path = out_dir.join(CARD_TABLES_FILE);
+    if let Some(parent) = path.parent() {
+        std::fs::create_dir_all(parent).map_err(io_error(parent))?;
+    }
+    let body = card_tables_json(content_dir)?;
+    std::fs::write(&path, &body).map_err(io_error(&path))?;
+    Ok(body.len())
+}

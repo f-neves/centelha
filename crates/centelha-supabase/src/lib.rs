@@ -76,6 +76,8 @@ mod tables_page;
 mod transport;
 mod write;
 
+pub use js_number::js_number_text;
+
 pub use character_files::{
     AttachmentUpload, EMPTY_FILES_TEXT, FILES_BUCKET, FileItem, FileKind, FileList, FilesApi,
     INVALID_LINK_TEXT, INVALID_LINK_TITLE, LINK_LABEL, LinkAdd, PageFile, PortraitPosition,

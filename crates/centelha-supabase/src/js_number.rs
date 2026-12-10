@@ -5,7 +5,8 @@
 
 /// `String(numero)`: sem expoente de `1e-6` a `1e21` (exclusive), com expoente fora disso; `NaN`, `Infinity` e
 /// `-Infinity` como no JavaScript, e o `-0` como `0`.
-pub(crate) fn js_number_text(value: f64) -> String {
+#[must_use]
+pub fn js_number_text(value: f64) -> String {
     if value.is_nan() {
         return "NaN".to_owned();
     }

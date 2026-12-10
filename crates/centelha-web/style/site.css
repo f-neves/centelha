@@ -3085,3 +3085,152 @@ h3.sub { font-family: 'Cinzel'; font-size: var(--fs-aux); color: var(--accent-st
 .mesa-dlg label textarea { text-transform: none; letter-spacing: normal; }
 .mesa-dlg textarea { font: inherit; font-family: 'EB Garamond'; font-size: var(--fs-aux); color: var(--ink); background: var(--bg); border: 1px solid var(--rule); border-radius: var(--r-md); padding: .32rem .5rem; resize: vertical; width: 100%; }
 .dlg-btns .esq { margin-right: auto; }
+
+/* ---- O card da criatura por cima da página (F7b, port do modal do MesaCab.astro) ---- */
+.card-modal .btn.mini { padding: .18rem .55rem; font-size: var(--fs-micro); }
+.card-modal { position: fixed; inset: 0; z-index: 95; display: flex; align-items: center;
+  justify-content: center; padding: 1.2rem; }
+.card-modal[hidden] { display: none; }
+.card-modal-back { position: absolute; inset: 0; background: color-mix(in srgb, #1a120a 78%, transparent); backdrop-filter: blur(3px); }
+.card-modal-box { position: relative; z-index: 1; max-width: 32rem; width: 100%; max-height: 88vh; overflow: auto; border-radius: var(--r-lg); }
+.card-modal-x { position: absolute; top: .5rem; right: .5rem; z-index: 3; width: 2rem; height: 2rem;
+  border-radius: 50%; border: none; background: color-mix(in srgb, var(--ink) 14%, transparent);
+  color: var(--ink); font-size: var(--fs-aux); cursor: pointer; }
+/* No dedo o ✕ do card sobe para 44px: ele é a única saída da janela, que
+   toma a tela inteira no telefone. */
+@media (max-width: 900px) { .card-modal-x { width: 44px; height: 44px; font-size: var(--fs-aux); } }
+.card-modal .besta { display: flex; flex-direction: column; border: 1px solid var(--panel-border);
+  border-radius: var(--r-lg); background: var(--panel); overflow: hidden; }
+/* o quadro da arte em 3:2, a proporção das imagens do bestiário (o 4:3 do site atual deixava faixa) */
+.card-modal .arte { position: relative; margin: 0; aspect-ratio: 3 / 2; display: flex; align-items: center;
+  justify-content: center; background: radial-gradient(120% 90% at 50% 15%, #fbf6e7 0%, #efe4c9 62%, #e4d5b2 100%);
+  border-bottom: 1px solid var(--panel-border); overflow: hidden; }
+.card-modal .arte img { width: 100%; height: 100%; object-fit: contain; padding: .5rem .6rem .2rem; mix-blend-mode: multiply; }
+.card-modal .capitular { font-size: 4.6rem; line-height: 1; color: color-mix(in srgb, var(--accent) 62%, #8a6a2f); }
+.card-modal .arte-ameaca { position: absolute; left: .55rem; bottom: .45rem; color: var(--gold);
+  letter-spacing: .08em; font-size: var(--fs-h3); text-shadow: 0 1px 2px rgba(0,0,0,.55); }
+.card-modal .arte-cent { position: absolute; left: .5rem; top: .5rem; font-family: 'Cinzel';
+  font-size: var(--fs-aux); font-weight: 600; padding: .18rem .68rem; border-radius: 999px;
+  color: #fff; background: color-mix(in srgb, var(--accent-strong) 90%, #000); }
+/* A faísca aqui vem do sparkSVG, montada em runtime, então não carrega o escopo
+   do CentelhaSpark.astro e precisa da própria regra. Mesmos números do componente. */
+.card-modal .arte-cent .centelha-spark { display: inline-block; height: .9em; width: auto;
+  vertical-align: -.12em; overflow: visible; animation: cs-respiro 5s cubic-bezier(.4, 0, .6, 1) infinite; }
+@keyframes cs-respiro {
+  0%, 100% { filter: brightness(1) drop-shadow(0 0 0 currentColor); }
+  50% { filter: brightness(1.18) drop-shadow(0 0 .128em currentColor); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .card-modal .arte-cent .centelha-spark { animation: none; filter: brightness(1.18) drop-shadow(0 0 .128em currentColor); }
+}
+.card-modal .besta-corpo { display: flex; flex-direction: column; padding: .7rem .9rem .85rem; }
+.card-modal .besta-head { display: flex; flex-wrap: wrap; gap: .38rem; align-items: center; }
+.card-modal .besta-nome { font-size: var(--fs-corpo); color: var(--accent-texto); line-height: 1.15; }
+/* o site atual escreve color: var(--muted), que não existe: a cor fica a herdada do nome, e aqui é dito assim */
+.card-modal .besta-nome-en { font-size: var(--fs-micro); font-weight: 400; color: inherit; font-style: italic; }
+.card-modal .besta-badges { display: flex; flex-wrap: wrap; gap: .3rem; margin: .3rem 0 .1rem; }
+.card-modal .badge { font-size: var(--fs-micro); padding: .1rem .5rem; border-radius: 999px;
+  border: 1px solid var(--panel-border); background: var(--panel-2); color: var(--ink); }
+.card-modal .badge.cat { background: var(--accent-strong); color: var(--on-accent-strong, #fff); border-color: transparent; }
+.card-modal .badge.terr { background: color-mix(in srgb, #4b7a3f 20%, transparent); }
+.card-modal .badge.clima { background: color-mix(in srgb, #8a5bbf 24%, transparent); }
+.card-modal .besta-porte { display: flex; flex-wrap: wrap; align-items: baseline; gap: .35rem;
+  margin: .35rem 0 .5rem; font-size: var(--fs-rotulo); color: var(--ink-soft); }
+.card-modal .pt-lbl { font-family: 'Cinzel'; font-size: var(--fs-micro); text-transform: uppercase;
+  letter-spacing: .04em; color: var(--accent-strong); }
+.card-modal .pt-cat { font-family: 'Cinzel'; font-size: var(--fs-micro); color: var(--ink); }
+.card-modal .pt-sep { color: color-mix(in srgb, var(--ink) 35%, transparent); }
+.card-modal .besta-con { font-style: italic; margin: .3rem 0 .4rem; font-size: var(--fs-rotulo); }
+.card-modal .besta-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(4.4rem, 1fr));
+  gap: .3rem; margin: 0 0 .55rem; padding: .5rem 0; border-top: 1px dotted var(--rule); border-bottom: 1px dotted var(--rule); }
+/* `space-between` e `min-width: 0`: num celular a fileira quebra em duas e os
+   rótulos longos ("Def. Social") passam a ocupar duas linhas. Com o número
+   logo abaixo do rótulo ele descia junto e deixava de estar na mesma altura
+   do PV ao lado; colado no pé da célula, os seis números voltam a se ler numa
+   linha só. */
+.card-modal .besta-stats div { display: flex; flex-direction: column; align-items: center;
+  justify-content: space-between; text-align: center; gap: .05rem; min-width: 0; }
+.card-modal .besta-stats dt { font-family: 'Cinzel'; color: var(--accent-strong); font-size: var(--fs-micro);
+  text-transform: uppercase; letter-spacing: .04em; }
+.card-modal .besta-stats dd { margin: 0; font-size: var(--fs-aux); font-variant-numeric: tabular-nums; font-weight: 600; }
+.card-modal .besta-elem { display: flex; flex-wrap: wrap; gap: .25rem; margin: 0 0 .5rem; }
+.besta-elem .el { font-size: var(--fs-micro); padding: .06rem .45rem; border-radius: 999px; }
+.besta-elem .el-fraco { background: color-mix(in srgb, #c1352c 24%, transparent); }
+.besta-elem .el-forte { background: color-mix(in srgb, #3b6fb0 26%, transparent); }
+.besta-elem .el-imune { background: color-mix(in srgb, var(--gold, #c9a24a) 30%, transparent); }
+.card-modal .besta-atrib { margin: 0 0 .55rem; }
+.card-modal .atr-lbl { font-family: 'Cinzel'; font-size: var(--fs-micro); text-transform: uppercase;
+  letter-spacing: .04em; color: var(--accent-strong); }
+/* `grid-auto-columns: minmax(0, 1fr)`: sem isso cada coluna nasce do tamanho
+   do maior nome de atributo, as três somadas passavam da largura do card num
+   celular, e o `text-overflow: ellipsis` do nome nunca chegava a valer. */
+.card-modal .atr-grid { display: grid; grid-template-rows: repeat(3, auto); grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr); gap: .2rem .4rem; margin-top: .3rem; }
+.card-modal .atr { display: flex; align-items: baseline; justify-content: space-between; gap: .3rem;
+  padding: .1rem .4rem; border-radius: var(--r-sm); background: color-mix(in srgb, var(--accent) 6%, transparent); }
+.card-modal .atr-nm { font-family: 'Cinzel'; font-size: var(--fs-micro); color: var(--ink-soft);
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.card-modal .atr-v { font-variant-numeric: tabular-nums; font-weight: 700; font-size: var(--fs-aux); color: var(--accent-strong); }
+/* No celular o nome vai POR CIMA do número, e não ao lado. As três colunas
+   continuam sendo os três grupos (físico, social, mental), que é a leitura
+   do bloco; o que muda é que "Perspicácia" cabe inteira em 100 px empilhada,
+   e lado a lado saía cortada em "Perspicác…". */
+@media (max-width: 46rem) {
+  .card-modal .atr { flex-direction: column; align-items: center; gap: 0; }
+  .card-modal .atr-nm { max-width: 100%; }
+}
+.card-modal .besta-tracos { margin: 0 0 .55rem; display: flex; flex-direction: column; gap: .28rem; }
+.card-modal .tr-linha { display: flex; gap: .4rem; }
+.card-modal .tr { flex: 1; display: flex; align-items: baseline; justify-content: space-between; gap: .3rem;
+  padding: .1rem .4rem; border-radius: var(--r-sm); background: color-mix(in srgb, var(--accent) 6%, transparent); }
+.card-modal .tr-nm { font-family: 'Cinzel'; font-size: var(--fs-micro); text-transform: uppercase;
+  letter-spacing: .03em; color: var(--ink-soft); }
+.card-modal .tr-v { font-variant-numeric: tabular-nums; font-weight: 700; font-size: var(--fs-aux); color: var(--accent-strong); }
+.card-modal .tr-mod { font-weight: 600; font-size: var(--fs-micro); color: var(--ink-soft); }
+.card-modal .tr-virt { display: flex; align-items: baseline; gap: .45rem; padding: .1rem .4rem; }
+.card-modal .tr-vv { font-variant-numeric: tabular-nums; font-size: var(--fs-micro); color: var(--ink-soft); }
+.card-modal .besta-atk { list-style: none; padding: 0; margin: 0 0 .5rem; font-size: var(--fs-rotulo);
+  display: flex; flex-direction: column; gap: .3rem; }
+.card-modal .besta-atk li { display: flex; flex-direction: column; gap: .05rem; padding-left: .7rem;
+  border-left: 2px solid color-mix(in srgb, var(--accent) 45%, transparent); }
+.card-modal .atk-nome { font-family: 'Cinzel'; font-size: var(--fs-micro); color: var(--ink); }
+.card-modal .atk-rolls b { color: var(--accent-strong); }
+.card-modal .atk-nota { font-size: var(--fs-micro); font-style: italic; }
+.card-modal .cc-h { font-family: 'Cinzel'; font-size: var(--fs-micro); color: var(--accent-strong);
+  text-transform: uppercase; letter-spacing: .04em; margin: .6rem 0 .3rem; }
+.card-modal .ib-hab, .card-modal .ib-pod { list-style: none; padding: 0; margin: 0 0 .4rem;
+  display: flex; flex-direction: column; gap: .35rem; font-size: var(--fs-rotulo); }
+.card-modal .ib-hab li b { color: var(--accent-strong); }
+.card-modal .ib-pod li { padding-left: .6rem; border-left: 2px solid color-mix(in srgb, var(--accent) 40%, transparent); }
+.card-modal .pw-alvo { color: var(--ink-soft); }
+.card-modal .ib-ref { font-size: var(--fs-rotulo); margin: 0 0 .3rem; }
+.card-modal .ib-ref b { color: var(--accent-strong); }
+.card-modal .ib-ref a { color: var(--accent-texto); text-decoration: none; }
+.card-modal .ib-ref a:hover { text-decoration: underline; }
+.card-modal .ib-lore { margin: 0 0 .4rem; }
+.card-modal .ib-lore h5 { margin: .35rem 0 .05rem; font-family: 'Cinzel'; font-size: var(--fs-micro);
+  color: var(--ink); letter-spacing: .02em; }
+.card-modal .ib-lore p { margin: 0; font-size: var(--fs-rotulo); }
+.card-modal .ib-notas { font-size: var(--fs-rotulo); font-style: italic; color: var(--ink-soft); }
+/* Duas imagens no card da criatura (D-179, item 16): o selo diz qual está à vista. Na
+   aba Criaturas o clique na arte do card troca (mesa/criaturas.astro); no Combate e no
+   Grid o card só mostra a escolhida. */
+.card-modal .arte img[data-troca], #card-modal .arte img[data-troca] { cursor: pointer; }
+.card-modal .arte .arte-selo {
+  position: absolute; right: .55rem; bottom: .45rem; z-index: 2;
+  font-family: 'Cinzel'; font-size: var(--fs-aux); font-weight: 600; letter-spacing: .04em;
+  padding: .1rem .5rem; border-radius: 999px; pointer-events: none;
+  color: #f3e8cf; background: color-mix(in srgb, #1a120a 55%, transparent);
+}
+/* O card usa as classes do bestiário (.besta, .arte, .el), que aqui valem para o site inteiro; no site atual
+   valiam só na página do bestiário. Dentro do card elas voltam ao que o modal do site atual mostra. */
+.card-modal .besta { box-shadow: none; container-type: normal; content-visibility: visible; contain-intrinsic-size: none; scroll-margin-top: 0; }
+.card-modal .besta:hover { transform: none; box-shadow: none; border-color: var(--panel-border); }
+.card-modal .arte { cursor: auto; }
+.card-modal .arte::after { content: none; }
+.card-modal .arte img { filter: none; transition: none; }
+.card-modal .arte-ameaca { z-index: auto; filter: none; }
+.card-modal .arte-cent { z-index: auto; letter-spacing: normal; box-shadow: none; }
+.card-modal .atr-nm { min-width: auto; }
+.card-modal .besta-elem { flex-direction: row; }
+.card-modal .besta-elem .el { border: none; white-space: normal; }

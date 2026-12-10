@@ -25,7 +25,8 @@ use centelha_supabase::{
     RosterRead, RosterRow, RosterWrite, Session, Transport, VariantFields,
 };
 use centelha_telas::criaturas::{
-    Creatures, Event, FORM_KEY, Page, VariantChoice, VariantOpen, WORN_KEY, ids, norm, open,
+    Creatures, Event, FORM_KEY, IMAGE_KEY, Page, VariantChoice, VariantOpen, WORN_KEY, ids, norm,
+    open,
 };
 use serde_json::{Map, Value, json};
 
@@ -169,7 +170,11 @@ struct Fake {
     /// Os eventos que o `debounce` entrega depois da ação.
     pending: RefCell<Vec<Event>>,
     replaced: RefCell<Vec<String>>,
-    opened_urls: RefCell<Vec<String>>,
+    /// O card: aberto ou não, o HTML e os arquivos que a página serve (por endereço) e os pedidos.
+    card_open: RefCell<bool>,
+    card_html: RefCell<String>,
+    files: RefCell<HashMap<String, String>>,
+    fetched: RefCell<Vec<String>>,
     storage: RefCell<HashMap<String, String>>,
     bestiary: RefCell<Option<String>>,
     /// As respostas do confirmar, em ordem (sem resposta: confirma).
@@ -274,8 +279,19 @@ impl Page for Fake {
         self.delay_keys.borrow_mut().push(key.to_owned());
         self.pending.borrow_mut().push(event);
     }
-    fn open_url(&self, url: &str) {
-        self.opened_urls.borrow_mut().push(url.to_owned());
+    fn open_card(&self, html: &str) {
+        *self.card_open.borrow_mut() = true;
+        html.clone_into(&mut self.card_html.borrow_mut());
+    }
+    fn card_body(&self, html: &str) {
+        html.clone_into(&mut self.card_html.borrow_mut());
+    }
+    fn card_open(&self) -> bool {
+        *self.card_open.borrow()
+    }
+    async fn fetch_text(&self, url: &str) -> Option<String> {
+        self.fetched.borrow_mut().push(url.to_owned());
+        self.files.borrow().get(url).cloned()
     }
     fn stored(&self, key: &str) -> Option<String> {
         self.storage.borrow().get(key).cloned()
@@ -545,7 +561,7 @@ fn the_creatures_screen_does_what_the_site_does_for_every_scenario() {
 fn bestiary() -> String {
     json!([
         {"id": "goblin", "nome": "Goblin", "nomeIngles": "Goblin", "categoria": "humanoide", "ameaca": 2,
-         "tamanho": "Pequeno", "imagens": ["bestiario/goblin.webp"],
+         "tamanho": "Pequeno", "imagens": ["bestiario/goblin.webp", "bestiario/goblin-2.webp"],
          "combate": {"pv": 10, "defesa": 12, "absorcao": {"impacto": 1, "corte": 1, "perfuracao": 0},
                      "fraquezas": ["fogo"], "ataques": [{"nome": "Adaga", "pool": "3d6", "dano": "1d6+1 corte", "speed": 3}]}},
         {"id": "dragao", "nome": "Dragão Ácido", "nomeIngles": "Acid Dragon", "categoria": "dragão", "ameaca": 5,
@@ -666,8 +682,9 @@ fn the_master_card_shows_the_summary_and_the_controls() {
     assert!(h.contains(">&lt;foge&gt;</textarea>"));
     assert!(h.contains("title=\"Liberar para os jogadores\">🙈 só você</button>"));
     assert!(h.contains(
-        "href=\"/centelha/bestiario/#goblin\" target=\"_blank\" rel=\"noopener\">Card ›</a>"
+        "<button class=\"btn mini ver-card\" data-mon=\"goblin\" data-forma-card=\"\">Card ›</button>"
     ));
+    assert!(h.contains("<figure class=\"cri-arte\" data-mon=\"goblin\" data-forma-card=\"\"><img"));
     assert!(h.contains("Criatura fora do bestiário (sumiu)"));
     assert!(h.contains("btn mini perigo cri-rm\" data-cr=\"c2\">Remover</button>"));
     assert_eq!(page.texts.borrow()[ids::COUNT], "2 de 2 · 0 liberada(s)");
@@ -901,10 +918,8 @@ fn the_search_finds_without_accents_and_adds() {
 }
 
 #[test]
-fn the_card_opens_the_bestiary_and_the_notes_wait() {
+fn the_notes_wait() {
     let (page, api, mut s) = opened(vec![row("c1", "goblin", json!({}))], true);
-    block_on(s.handle(&page, &api, Event::OpenCard("goblin".into())));
-    assert_eq!(*page.opened_urls.borrow(), ["/centelha/bestiario/#goblin"]);
     block_on(s.handle(
         &page,
         &api,
@@ -927,6 +942,189 @@ fn the_card_opens_the_bestiary_and_the_notes_wait() {
     let keys = page.delay_keys.borrow();
     assert_eq!(keys.len(), 2);
     assert_ne!(keys[0], keys[1]);
+}
+
+/// A criatura inteira do goblin, como o bestiário publica (`dados/criatura/goblin.json`).
+fn whole_goblin() -> String {
+    json!({"id": "goblin", "nome": "Goblin", "ameaca": 2, "imagens": ["bestiario/goblin.webp", "bestiario/goblin-2.webp"],
+           "descricao": "Pequeno e <ladino>.", "atributos": {"forca": 1, "vigor": 2},
+           "habilidadesEspeciais": [{"nome": "Faísca", "descricao": "arde", "base": {"arte": "ignis", "nivel": 2}}],
+           "combate": {"pv": 10, "defesa": 12, "defesaSocial": 9}})
+    .to_string()
+}
+
+#[test]
+fn the_card_opens_with_the_slim_creature_and_then_the_whole_one() {
+    let (page, api, mut s) = opened(vec![row("c1", "goblin", json!({}))], true);
+    page.files.borrow_mut().insert(
+        "/centelha/dados/mesa-card.json".into(),
+        json!({"artes": {"ignis": "Ignis"}, "linhasPV": [], "densidadeIncorporeoKgM3": 1010})
+            .to_string(),
+    );
+    page.files.borrow_mut().insert(
+        "/centelha/dados/criatura/goblin.json".into(),
+        whole_goblin(),
+    );
+    let open = Event::OpenCard {
+        id: "goblin".into(),
+        form: String::new(),
+    };
+    block_on(s.handle(&page, &api, open.clone()));
+    assert!(*page.card_open.borrow());
+    let html = page.card_html.borrow().clone();
+    assert!(html.contains("Pequeno e &lt;ladino&gt;."), "{html}");
+    assert!(html.contains("<dt>Def. Social</dt><dd>9</dd>"));
+    assert!(html.contains("arde · base: Ignis 2"));
+    assert!(html.contains("<span class=\"arte-selo\">1/2</span>"));
+    assert_eq!(
+        *page.fetched.borrow(),
+        [
+            "/centelha/dados/mesa-card.json",
+            "/centelha/dados/criatura/goblin.json"
+        ]
+    );
+    // a segunda abertura não busca de novo
+    block_on(s.handle(&page, &api, open));
+    assert_eq!(page.fetched.borrow().len(), 2);
+}
+
+#[test]
+fn without_the_whole_creature_the_card_stays_slim_and_tries_again() {
+    let (page, api, mut s) = opened(vec![row("c1", "goblin", json!({}))], true);
+    let open = Event::OpenCard {
+        id: "goblin".into(),
+        form: String::new(),
+    };
+    block_on(s.handle(&page, &api, open.clone()));
+    let html = page.card_html.borrow().clone();
+    assert!(
+        html.starts_with("<article class=\"besta cc-besta\">"),
+        "{html}"
+    );
+    assert!(html.contains("<dt>PV</dt><dd>10</dd>"));
+    assert!(!html.contains("Def. Social</dt><dd>9"));
+    block_on(s.handle(&page, &api, open));
+    assert_eq!(page.fetched.borrow().len(), 4, "a falha não fica guardada");
+    // fora do bestiário, nada abre
+    *page.card_open.borrow_mut() = false;
+    block_on(s.handle(
+        &page,
+        &api,
+        Event::OpenCard {
+            id: "sumiu".into(),
+            form: String::new(),
+        },
+    ));
+    assert!(!*page.card_open.borrow());
+}
+
+#[test]
+fn an_unknown_creature_opens_nothing_and_fetches_nothing() {
+    let (page, api, mut s) = opened(vec![row("c1", "goblin", json!({}))], true);
+    block_on(s.handle(
+        &page,
+        &api,
+        Event::OpenCard {
+            id: "sumiu".into(),
+            form: String::new(),
+        },
+    ));
+    assert!(!*page.card_open.borrow());
+    assert!(page.card_html.borrow().is_empty());
+    assert!(
+        page.fetched.borrow().is_empty(),
+        "{:?}",
+        page.fetched.borrow()
+    );
+}
+
+#[test]
+fn the_card_opens_in_the_form_of_the_row() {
+    let (page, api, mut s) = opened(vec![row("c1", "dragao", json!({}))], true);
+    block_on(s.handle(
+        &page,
+        &api,
+        Event::OpenCard {
+            id: "dragao".into(),
+            form: "humana".into(),
+        },
+    ));
+    let html = page.card_html.borrow().clone();
+    assert!(html.contains("Dragão (humano)"), "{html}");
+    assert!(html.contains("<dt>PV</dt><dd>40</dd>"));
+}
+
+#[test]
+fn the_card_swaps_the_worn_defense_and_the_list_follows() {
+    let (page, api, mut s) = opened(vec![row("c1", "dragao", json!({}))], true);
+    block_on(s.handle(
+        &page,
+        &api,
+        Event::OpenCard {
+            id: "dragao".into(),
+            form: String::new(),
+        },
+    ));
+    // sem escolha vale a maior Defesa: com o equipamento (18)
+    assert!(
+        page.card_html
+            .borrow()
+            .contains("A mesa usa: com o equipamento · trocar")
+    );
+    assert!(grid(&page).contains("Def 18 <span class=\"muted\""));
+    block_on(s.handle(&page, &api, Event::CardWorn("dragao".into())));
+    assert!(
+        page.card_html
+            .borrow()
+            .contains("A mesa usa: sem o equipamento · trocar")
+    );
+    assert!(
+        page.card_html
+            .borrow()
+            .contains("<b>5d6 +4</b> sem o equipamento · 5d6 +2 com")
+    );
+    assert_eq!(
+        page.stored(WORN_KEY).as_deref(),
+        Some("{\"dragao\":\"sem\"}")
+    );
+    assert!(
+        grid(&page).contains("Def 14 <span class=\"muted\""),
+        "{}",
+        grid(&page)
+    );
+    // de volta à escolha padrão, a chave sai do aparelho
+    block_on(s.handle(&page, &api, Event::CardWorn("dragao".into())));
+    assert_eq!(page.stored(WORN_KEY).as_deref(), Some("{}"));
+    // quem não veste nada não troca
+    block_on(s.handle(&page, &api, Event::CardWorn("goblin".into())));
+    assert_eq!(page.stored(WORN_KEY).as_deref(), Some("{}"));
+}
+
+#[test]
+fn the_card_swaps_the_image_and_the_list_follows() {
+    let (page, api, mut s) = opened(vec![row("c1", "goblin", json!({}))], true);
+    block_on(s.handle(
+        &page,
+        &api,
+        Event::OpenCard {
+            id: "goblin".into(),
+            form: String::new(),
+        },
+    ));
+    block_on(s.handle(&page, &api, Event::CardImage("goblin".into())));
+    let html = page.card_html.borrow().clone();
+    assert!(
+        html.contains("src=\"/centelha/bestiario/goblin-2.webp\""),
+        "{html}"
+    );
+    assert!(html.contains("<span class=\"arte-selo\">2/2</span>"));
+    assert_eq!(page.stored(IMAGE_KEY).as_deref(), Some("{\"goblin\":2}"));
+    assert!(grid(&page).contains("<img src=\"/centelha/bestiario/goblin-2.webp\""));
+    block_on(s.handle(&page, &api, Event::CardImage("goblin".into())));
+    assert_eq!(page.stored(IMAGE_KEY).as_deref(), Some("{}"));
+    // uma imagem só: nada troca
+    block_on(s.handle(&page, &api, Event::CardImage("dragao".into())));
+    assert_eq!(page.stored(IMAGE_KEY).as_deref(), Some("{}"));
 }
 
 #[test]
