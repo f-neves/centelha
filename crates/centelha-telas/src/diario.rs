@@ -10,6 +10,11 @@
 //! sessão nova e a nota nova abrem o erro. As duas listas são lidas uma depois da outra (o site atual as pedia
 //! juntas, com `Promise.all`); o que cada uma mostra não muda.
 
+#[cfg(target_arch = "wasm32")]
+mod browser;
+#[cfg(target_arch = "wasm32")]
+pub use browser::montar;
+
 use centelha_supabase::{
     Created, DELETE_NOTE_TEXT, DELETE_NOTE_TITLE, DELETE_OK, DELETE_SESSION_TEXT,
     DELETE_SESSION_TITLE, DiaryApi, DiaryContext, DiaryEdit, MasterNote, MasterSession, NotesRead,

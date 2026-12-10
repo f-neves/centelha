@@ -398,14 +398,26 @@ pub async fn conta_montar_mesas(base: String) {
 }
 
 /// Monta a página da mesa (F5): o módulo da página a chama, com o caminho base do site e a aba da página
-/// (`escudo` em `mesa`, `grupo` em `mesa/grupo`), depois de carregar o pacote. A tela (`centelha_telas::mesa`)
+/// (`escudo` em `mesa`, `grupo` em `mesa/grupo`, `diario` em `mesa/diario`), depois de carregar o pacote. A tela (`centelha_telas::mesa`)
 /// desenha e liga; aqui só entra a sessão.
 #[wasm_bindgen]
 pub async fn conta_montar_mesa(base: String, aba: String) {
     let (Some(doc), Some(api)) = (document(), mesas_api()) else {
         return;
     };
-    centelha_telas::mesa::montar(&doc, &base, &aba, api).await;
+    let api = Rc::new(api);
+    let Some(header) = centelha_telas::mesa::montar(&doc, &base, &aba, Rc::clone(&api)).await
+    else {
+        return;
+    };
+    // o corpo da aba, quando ela já tem o seu (o Diário, F10)
+    if aba == "diario" {
+        let ctx = DiaryContext {
+            table_id: header.table.id,
+            is_master: header.table.is_master,
+        };
+        centelha_telas::diario::montar(&doc, &base, ctx, api).await;
+    }
 }
 
 /// Monta a tela de `personagem/` (a ficha salva, tarefa 071; o salvar dos textos e da ficha, F4b): chamada pelo

@@ -1,9 +1,14 @@
-// As entradas das páginas da mesa na Prova 2 (F5): `mesa/` (o Escudo) e `mesa/grupo/` pedem login e
+// As entradas das páginas da mesa na Prova 2 (F5 e F10): `mesa/` (o Escudo), `mesa/grupo/` e `mesa/diario/` pedem login e
 // rodam contra o servidor de contas falso do `p2-sessao.mjs`, com as tabelas respondidas por rotas acrescentadas
 // aqui. Nenhuma conta de verdade; nenhum pedido para fora da máquina.
 //
 // O `hydration.mjs` tira a entrada simples das duas páginas (sem sessão ela só iria para `entrar/`), põe
 // `MESA_ENTRIES` na fila e chama `checkMesaPart`. O que cada entrada prova:
+//
+//   no Diário    o mestre: a dica e os dois botões, o título da sessão escapado, a digitação que espera e grava uma
+//                vez só com "Salvo", publicar (a borda deixa de ser tracejada), a nota nova, excluir (o diálogo
+//                de perigo cancelado não apaga; o confirmado apaga e a lista volta ao vazio). O jogador: sem dica
+//                nem botões, só a sessão publicada (o servidor esconde as outras, como a RLS) e as notas vazias.
 //
 //   sem sessão   a página manda para `entrar/?proximo=<caminho com a consulta>` e não lê as tabelas;
 //   com sessão   no Escudo, o mestre: a página aberta por `mesa?id=` (sem barra, como `mesas/` escreve), o
@@ -15,7 +20,7 @@
 import { addRoutes as addMesasRoutes } from './p2-mesas.mjs';
 import { fakeUser } from './p2-sessao.mjs';
 
-export const MESA_RELS = ['mesa/', 'mesa/grupo/'];
+export const MESA_RELS = ['mesa/', 'mesa/grupo/', 'mesa/diario/'];
 export const MESA_ENTRIES = MESA_RELS.flatMap((rel) => [
   { rel, part: null, viewer: 'sem sessão' },
   { rel, part: null, viewer: 'com sessão' },
@@ -36,6 +41,23 @@ function tables(user) {
 }
 
 const eq = (v) => (v ?? '').replace(/^eq\./, '');
+
+/** O Diário de mentira, por servidor falso: as sessões e as notas de cada mesa (a prova do mestre recomeça dele). */
+const diaries = new WeakMap();
+function freshDiary(fakeAuth) {
+  const d = {
+    sessions: [
+      { id: 'p2-ss-1', mesa_id: MASTER_TABLE, numero: 1, titulo: '<b>Primeira</b>', data: '2026-12-01', resumo: 'R', notas: 'N', ganchos: '', xp: 10, visivel_jogadores: false },
+      { id: 'p2-ss-2', mesa_id: PLAYER_TABLE, numero: 2, titulo: 'Vista <x>', data: '2026-12-02', resumo: 'O grupo leu', notas: 'segredo', ganchos: '', xp: 0, visivel_jogadores: true },
+      { id: 'p2-ss-3', mesa_id: PLAYER_TABLE, numero: 3, titulo: 'Escondida', data: null, resumo: '', notas: '', ganchos: '', xp: 0, visivel_jogadores: false },
+    ],
+    notes: [],
+    next: 1,
+  };
+  diaries.set(fakeAuth, d);
+  return d;
+}
+const diary = (fakeAuth) => diaries.get(fakeAuth) ?? freshDiary(fakeAuth);
 
 /** O papel da pessoa numa mesa (`GET mesa_membros?mesa_id=eq.…&user_id=eq.…`); a rota é do `p2-mesas.mjs`. */
 export function memberRole(entry, session) {
@@ -62,6 +84,36 @@ function addRoutes(fakeAuth) {
   fakeAuth.route('POST', (p) => p === '/rest/v1/rpc/regenerar_codigo', ({ session }) => (session ? { json: 'NOVO42' } : denied));
   fakeAuth.route('PATCH', (p) => p === '/rest/v1/mesas', ({ session }) => (session ? { status: 204 } : denied));
   fakeAuth.route('DELETE', (p) => p === '/rest/v1/mesa_membros', ({ session }) => (session ? { status: 204 } : denied));
+  // o Diário: o jogador só recebe o que está publicado ou compartilhado (o que a RLS faz no banco de verdade)
+  for (const [table, list] of [['mesa_sessoes', 'sessions'], ['mesa_notas', 'notes']]) {
+    const path = `/rest/v1/${table}`;
+    fakeAuth.route('GET', (p) => p === path, ({ entry, session }) => {
+      if (!session) return denied;
+      const mesa = eq(entry.query.mesa_id);
+      let rows = diary(fakeAuth)[list].filter((r) => r.mesa_id === mesa && (mesa === MASTER_TABLE || r.visivel_jogadores));
+      if (list === 'sessions') rows = rows.sort((a, b) => b.numero - a.numero);
+      if (entry.query.select === 'numero') rows = rows.slice(0, 1).map((r) => ({ numero: r.numero }));
+      return { json: rows };
+    });
+    fakeAuth.route('POST', (p) => p === path, ({ entry, session }) => {
+      if (!session) return denied;
+      const d = diary(fakeAuth);
+      d[list].push({ id: `p2-${list}-novo-${d.next++}`, ...JSON.parse(entry.body || '{}') });
+      return { status: 201 };
+    });
+    fakeAuth.route('PATCH', (p) => p === path, ({ entry, session }) => {
+      if (!session) return denied;
+      const row = diary(fakeAuth)[list].find((r) => r.id === eq(entry.query.id));
+      if (row) Object.assign(row, JSON.parse(entry.body || '{}'));
+      return { status: 204 };
+    });
+    fakeAuth.route('DELETE', (p) => p === path, ({ entry, session }) => {
+      if (!session) return denied;
+      const d = diary(fakeAuth);
+      d[list] = d[list].filter((r) => r.id !== eq(entry.query.id));
+      return { status: 204 };
+    });
+  }
 }
 
 /**
@@ -119,6 +171,10 @@ export async function checkMesaPart(env, rel, ctx, viewer) {
   const dialogOpen = (page) => page.waitFor("!!document.querySelector('dialog.ui-dlg[open]')", 5000).then(() => true, () => false);
   const press = (page, sel) => ev(page, `document.querySelector(${JSON.stringify(sel)}).click()`);
 
+  if (rel === 'mesa/diario/') {
+    return checkDiary({ env, fakeAuth, base, open, ev, ready, dialogOpen, press, problem, calls, HEADER, user });
+  }
+
   if (rel === 'mesa/') {
     // aberta como `mesas/` escreve: sem a barra final
     const { page, hydrateMs } = await open(`mesa?id=${MASTER_TABLE}`);
@@ -130,7 +186,7 @@ export async function checkMesaPart(env, rel, ctx, viewer) {
     if (!got.convite || got.codigo !== 'ABC123' || !got.editar || got.sair) say('o mestre vê o código e "Editar", não "Sair"');
     if (!/\bsou-mestre\b/.test(got.corpo) || !/\barea-mesa\b/.test(got.corpo)) say('as classes do corpo');
     const [escudo, grupo] = got.abas;
-    if (got.abas.length !== 2 || escudo?.href !== `${base}mesa?id=${MASTER_TABLE}` || !escudo?.aparece || !escudo?.atual || grupo?.href !== `${base}mesa/grupo?id=${MASTER_TABLE}` || grupo?.atual) say('as abas');
+    if (got.abas.length !== 3 || escudo?.href !== `${base}mesa?id=${MASTER_TABLE}` || !escudo?.aparece || !escudo?.atual || grupo?.href !== `${base}mesa/grupo?id=${MASTER_TABLE}` || grupo?.atual) say('as abas');
     if (got.voltar !== `${base}mesas` || got.titulo !== 'Mesa do Norte · Centelha') say('o voltar e o título');
     if (JSON.stringify(got.trilha) !== JSON.stringify(['Início', 'Mesas / Fichas', 'Mesa do Norte'])) say('a trilha');
 
@@ -199,5 +255,97 @@ export async function checkMesaPart(env, rel, ctx, viewer) {
     .catch(async () => problem(`"Sair" não voltou para mesas/: está em ${await where(page)}`));
   const del = calls.filter((c) => c.method === 'DELETE' && c.path === '/rest/v1/mesa_membros');
   if (del.length !== 1 || del[0].query !== `?mesa_id=eq.${PLAYER_TABLE}&user_id=eq.${user.id}`) problem(`"Sair" apagou: ${JSON.stringify(del)}`);
+  return `ilhas em ${hydrateMs} ms`;
+}
+
+/** A entrada com sessão do Diário: o mestre na mesa dele, depois o jogador na outra. */
+async function checkDiary({ fakeAuth, base, open, ev, ready, dialogOpen, press, problem, calls }) {
+  freshDiary(fakeAuth);
+  const wait = (ms) => new Promise((ok) => setTimeout(ok, ms));
+  const LISTS = `(() => {
+    const e = (id) => document.getElementById(id);
+    const shown = (id) => { const x = e(id); return !!x && !x.hidden && getComputedStyle(x).display !== 'none'; };
+    const cards = (sel) => [...document.querySelectorAll(sel)];
+    return {
+      dica: shown('ss-dica'), novaSessao: !!e('ss-nova'), novaNota: !!e('nt-nova'),
+      sessoes: cards('#ss-lista .ss-card').map((c) => ({
+        id: c.dataset.ss ?? null, privada: c.classList.contains('privada'), borda: getComputedStyle(c).borderTopStyle,
+        titulo: c.querySelector('.ss-tit')?.value ?? null, ro: c.querySelector('.ss-ro h3')?.textContent ?? null,
+      })),
+      sessoesVazio: e('ss-lista').querySelector('.vazio')?.textContent ?? null,
+      notas: cards('#nt-lista .nt-card').map((c) => ({ id: c.dataset.nt ?? null, titulo: c.querySelector('.nt-tit')?.value ?? null })),
+      notasVazio: e('nt-lista').querySelector('.vazio')?.textContent ?? null,
+      atual: document.querySelector('.mesa-abas a.atual')?.dataset.slug ?? null,
+    };
+  })()`;
+  const listsReady = (page) => page.waitFor("!document.querySelector('#ss-lista .vazio') || document.querySelector('#ss-lista .vazio').textContent !== 'Carregando…'", 15000)
+    .catch(() => problem('as listas do Diário não chegaram'));
+
+  // o mestre
+  const { page, hydrateMs } = await open(`mesa/diario?id=${MASTER_TABLE}`);
+  await ready(page);
+  await listsReady(page);
+  await page.waitFor("!!document.getElementById('nt-lista').firstElementChild", 8000).catch(() => {});
+  let got = await ev(page, LISTS);
+  const say = (m) => problem(`Diário do mestre, ${m}: ${JSON.stringify(got)}`);
+  if (got.atual !== 'mesa/diario') say('a aba do Diário marcada');
+  if (!got.dica || !got.novaSessao || !got.novaNota) say('a dica e os dois botões');
+  const [s1] = got.sessoes;
+  if (got.sessoes.length !== 1 || s1.titulo !== '<b>Primeira</b>' || !s1.privada || s1.borda !== 'dashed') say('a sessão privada com o título escapado');
+  if (got.notasVazio !== 'Sem notas. Aqui vale tudo que não é sessão: nomes de taberna, ideias soltas, o que perguntar ao jogador.') say('as notas vazias');
+
+  // a digitação: duas teclas seguidas, uma gravação só, e "Salvo"
+  const patches = (table) => calls.filter((c) => c.method === 'PATCH' && c.path === `/rest/v1/${table}`);
+  await ev(page, `(() => {
+    const i = document.querySelector('#ss-lista .ss-tit');
+    i.value = 'Nov'; i.dispatchEvent(new Event('input', { bubbles: true }));
+    i.value = 'Nova'; i.dispatchEvent(new Event('input', { bubbles: true }));
+  })()`);
+  await page.waitFor("document.querySelector('#ss-lista .ss-salvo').textContent === 'Salvo'", 5000)
+    .catch(() => problem('a digitação não mostrou "Salvo"'));
+  const typed = patches('mesa_sessoes');
+  if (typed.length !== 1 || typed[0].body !== '{"titulo":"Nova"}' || typed[0].query !== '?id=eq.p2-ss-1') problem(`a digitação gravou: ${JSON.stringify(typed)}`);
+  await page.waitFor("document.querySelector('#ss-lista .ss-salvo').textContent === ''", 5000)
+    .catch(() => problem('o "Salvo" não sumiu'));
+
+  // publicar
+  await press(page, '#ss-lista .ss-vis');
+  await page.waitFor("!document.querySelector('#ss-lista .ss-card').classList.contains('privada')", 5000)
+    .catch(() => problem('publicar não tirou o "privada"'));
+  const pub = patches('mesa_sessoes').at(-1);
+  if (pub?.body !== '{"visivel_jogadores":true}') problem(`publicar gravou: ${JSON.stringify(pub)}`);
+  if (await ev(page, "getComputedStyle(document.querySelector('#ss-lista .ss-card')).borderTopStyle") !== 'solid') problem('a sessão publicada ficou tracejada');
+
+  // a nota nova
+  await press(page, '#nt-nova');
+  await page.waitFor("!!document.querySelector('#nt-lista .nt-card')", 8000).catch(() => problem('a nota nova não apareceu'));
+  got = await ev(page, LISTS);
+  const post = calls.find((c) => c.method === 'POST' && c.path === '/rest/v1/mesa_notas');
+  if (got.notas.length !== 1 || got.notas[0].titulo !== 'Nova nota' || JSON.parse(post?.body ?? 'null')?.titulo !== 'Nova nota') say('a nota nova');
+
+  // excluir: o diálogo de perigo cancelado não apaga; o confirmado apaga
+  const deletes = () => calls.filter((c) => c.method === 'DELETE' && c.path === '/rest/v1/mesa_notas').length;
+  await press(page, '#nt-lista .nt-rm');
+  if (!(await dialogOpen(page))) problem('excluir a nota não perguntou');
+  if (!(await ev(page, "document.querySelector('dialog.ui-dlg[open]').classList.contains('perigo')"))) problem('o diálogo de excluir não é o de perigo');
+  await press(page, 'dialog.ui-dlg[open] .ui-dlg-cancelar');
+  await wait(300);
+  if (deletes()) problem('o diálogo cancelado apagou a nota');
+  await press(page, '#nt-lista .nt-rm');
+  await dialogOpen(page);
+  await press(page, 'dialog.ui-dlg[open] .ui-dlg-ok');
+  await page.waitFor("!!document.querySelector('#nt-lista .vazio')", 8000).catch(() => problem('a nota excluída não saiu da lista'));
+  if (deletes() !== 1) problem(`pedidos de excluir: ${deletes()}`);
+
+  // o jogador
+  const other = await open(`mesa/diario?id=${PLAYER_TABLE}`);
+  await ready(other.page);
+  await listsReady(other.page);
+  await other.page.waitFor("!!document.getElementById('nt-lista').firstElementChild", 8000).catch(() => {});
+  got = await ev(other.page, LISTS);
+  const sayP = (m) => problem(`Diário do jogador, ${m}: ${JSON.stringify(got)}`);
+  if (got.dica || got.novaSessao || got.novaNota) sayP('sem dica nem botões');
+  if (got.sessoes.length !== 1 || got.sessoes[0].ro !== 'Sessão 2 · Vista <x> 02/12/2026' || got.sessoes[0].id !== null) sayP('só a sessão publicada, para ler');
+  if (got.notasVazio !== 'O mestre ainda não compartilhou notas.') sayP('as notas vazias');
   return `ilhas em ${hydrateMs} ms`;
 }

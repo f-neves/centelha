@@ -160,6 +160,7 @@ pub const LOGIN_REQUIRED: &[&str] = &[
     personagem_page::PATH,
     table_page::PAGES[0].path,
     table_page::PAGES[1].path,
+    table_page::PAGES[2].path,
 ];
 
 /// O caminho base com `/` no começo e no fim (`centelha` vira `/centelha/`;
@@ -1294,6 +1295,7 @@ pub(crate) fn out_of_search(path: &str) -> bool {
         personagem_page::PATH,
         table_page::PAGES[0].path,
         table_page::PAGES[1].path,
+        table_page::PAGES[2].path,
     ]
     .contains(&path)
 }

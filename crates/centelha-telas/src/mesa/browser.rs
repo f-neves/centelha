@@ -328,24 +328,25 @@ fn table_id(window: &Window) -> Option<String> {
 }
 
 /// Monta o cabeçalho da mesa: abre a mesa do `?id=` para a aba `tab` (`escudo`, `grupo`...) com `api`, desenha e
-/// liga os botões. `base` é o caminho base do site (`/centelha/`). Sem a página da mesa não faz nada.
-pub async fn montar<A: TableApi + 'static>(doc: &Document, base: &str, tab: &str, api: A) {
-    let Some(window) = web_sys::window() else {
-        return;
-    };
-    if doc.get_element_by_id(ids::LOADING).is_none() {
-        return;
-    }
+/// liga os botões. `base` é o caminho base do site (`/centelha/`). Devolve o cabeçalho quando a mesa abriu, para o
+/// corpo da aba seguir (o Diário, por exemplo); sem a página da mesa não faz nada.
+pub async fn montar<A: TableApi + 'static>(
+    doc: &Document,
+    base: &str,
+    tab: &str,
+    api: Rc<A>,
+) -> Option<super::Header> {
+    let window = web_sys::window()?;
+    doc.get_element_by_id(ids::LOADING)?;
     let id = table_id(&window);
     let page = Rc::new(DomPage {
         window,
         doc: doc.clone(),
         base: base.to_owned(),
     });
-    let (api, base) = (Rc::new(api), Rc::new(base.to_owned()));
-    let Some(header) = super::open(&*page, &*api, &base, id.as_deref(), tab).await else {
-        return;
-    };
+    let base = Rc::new(base.to_owned());
+    let header = super::open(&*page, &*api, &base, id.as_deref(), tab).await?;
+    let opened = header.clone();
     let master = header.table.is_master;
     let header = Rc::new(RefCell::new(header));
     if master {
@@ -389,4 +390,5 @@ pub async fn montar<A: TableApi + 'static>(doc: &Document, base: &str, tab: &str
             spawn_local(async move { super::leave(&*p, &*a, &b, &h).await });
         });
     }
+    Some(opened)
 }
