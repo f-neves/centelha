@@ -905,8 +905,7 @@ impl Site {
             description.unwrap_or("Centelha: sistema de RPG de mesa em d6, do mortal ao semideus.");
         let b = &self.base;
         let supabase = supabase_meta_from_env();
-        // o pacote da conta (tarefa 081, ADR 0009): a barra e a página `entrar/` o carregam por este endereço
-        let conta = format!("{}{}", conta_meta(b), login_required_meta(&page_path));
+        let conta = login_required_meta(&page_path);
         let bar = account_script(b);
         let mut preloads = String::new();
         for f in PRELOADED_FONTS {
@@ -1329,16 +1328,6 @@ pub fn supabase_meta(url: Option<&str>, anon: Option<&str>) -> String {
         escape_html(url),
         crate::SUPABASE_META_ANON,
         escape_html(anon)
-    )
-}
-
-/// O `<meta>` com o endereço do pacote da conta (o gerador o escreve em toda página, com ou sem o
-/// Supabase configurado: o endereço é do próprio site, e a prova de hidratação põe a configuração ao servir).
-#[must_use]
-pub fn conta_meta(base: &str) -> String {
-    format!(
-        "<meta name=\"{}\" content=\"{base}pkg/{CONTA_PKG_NAME}.js\">\n",
-        crate::account_link::CONTA_META
     )
 }
 

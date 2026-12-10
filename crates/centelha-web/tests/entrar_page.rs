@@ -18,7 +18,7 @@ use centelha_conta::ids;
 use centelha_web::account_link::{BAR_MARK, LINK_ID, REQUIRE_LOGIN_META};
 use centelha_web::site::entrar_page;
 use centelha_web::site::{
-    LOGIN_REQUIRED, Site, account_script, conta_meta, login_required_meta, login_required_meta_in,
+    LOGIN_REQUIRED, Site, account_script, login_required_meta, login_required_meta_in,
 };
 use centelha_web::{SUPABASE_META_ANON, SUPABASE_META_URL};
 
@@ -131,9 +131,8 @@ fn the_sign_in_link_is_in_every_page_with_the_address_of_the_page() {
             "{}: a barra leva a marca",
             p.path
         );
-        // o script da conta e o endereço do pacote, em toda página com casca
+        // o script da conta, em toda página com casca
         assert!(p.html.contains(&account_script("/centelha/")), "{}", p.path);
-        assert!(p.html.contains(&conta_meta("/centelha/")), "{}", p.path);
     }
 }
 
@@ -164,10 +163,6 @@ fn the_script_of_the_bar_is_small_and_talks_to_the_server_only_to_sign_out() {
     assert_eq!(
         account_script("/centelha/"),
         "<script src=\"/centelha/assets/account.js\" defer></script>\n"
-    );
-    assert_eq!(
-        conta_meta("/centelha/"),
-        "<meta name=\"centelha-conta-pkg\" content=\"/centelha/pkg/centelha_conta.js\">\n"
     );
 }
 

@@ -1,15 +1,15 @@
 // A conta na casca do site (tarefa 081, ADR 0009): o link "Entrar" do menu vira "Sair · nome" quando há
 // sessão, e uma página que exige login (`<meta name="centelha-exige-login">`) manda para `entrar/` quem não tem.
 //
-// Código mínimo e sem o cliente do Supabase: só lê o que a sessão deixou no `localStorage`, na chave e no
-// formato do `supabase-js` do site atual (R26), e não renova, não pergunta ao servidor e não confere a
-// assinatura (quem decide o que a pessoa pode é o servidor, R22). O cliente vive no pacote da conta
-// (`centelha_conta`), que só é baixado na página `entrar/` e nas telas de dados: o "Sair" daqui é feito em
-// JavaScript (tarefa 090), com o mesmo pedido e o mesmo desfecho do `signOut` do `supabase-js` do site atual.
-// Escrito em JavaScript, e
-// não numa ilha do pacote comum, porque no pacote comum custava uns 3.400 B a mais com gzip em todas as páginas
-// (medido na tarefa 081). É um arquivo à parte (`assets/account.js`, com `defer`), baixado uma vez e guardado
-// pelo navegador; sem o Supabase configurado na página (os `<meta>`), não faz nada.
+// Código mínimo e sem o cliente do Supabase: ao abrir a página só lê o que a sessão deixou no `localStorage`, na
+// chave e no formato do `supabase-js` do site atual (R26); não renova, não pergunta ao servidor e não confere a
+// assinatura (quem decide o que a pessoa pode é o servidor, R22). O servidor só é chamado no clique em "Sair"
+// (renovar a sessão, se vence em menos de 90 s, e avisar), feito aqui em JavaScript (tarefa 090) com o mesmo
+// pedido e o mesmo desfecho do `signOut` do `supabase-js` do site atual. O cliente do pacote da conta
+// (`centelha_conta`) só é baixado na página `entrar/` e nas telas de dados.
+// Escrito em JavaScript, e não numa ilha do pacote comum, porque no pacote comum custava uns 3.400 B a mais com
+// gzip em todas as páginas (medido na tarefa 081). É um arquivo à parte (`assets/account.js`, com `defer`),
+// baixado uma vez e guardado pelo navegador; sem o Supabase configurado na página (os `<meta>`), não faz nada.
 //
 // O nome vem da sessão guardada (`user_metadata.nome`, o que o cadastro gravou; sem ele, a parte do e-mail
 // antes do `@`). O site atual lê a tabela `profiles` a cada página (`perfilNome` do `lib/auth.ts`, com o mesmo
@@ -79,25 +79,9 @@
       try { s.removeItem(k); } catch (err) { /* sem armazenamento: nada a apagar */ }
     });
   };
-  // o `x-supabase-api-version` da resposta é uma data de 2024-01-01 em diante? (`parseResponseAPIVersion`)
-  var newApi = function (v) {
-    v = (v || '').replace(/^[ \t\n\r]+|[ \t\n\r]+$/g, '');
-    return /^2[0-9]{3}-(0[1-9]|1[0-2])-(0[1-9]|1[0-9]|2[0-9]|3[0-1])$/.test(v) && v >= API_VERSION;
-  };
-  // `handleError` do `auth-js` sobre uma resposta que não é 2xx: {retryable} ou {status, notFound}
-  var failure = function (res) {
-    if ((res.status >= 500 && res.status <= 504) || (res.status >= 520 && res.status <= 530)) {
-      return Promise.resolve({ retryable: true });
-    }
-    return res.text().then(function (body) {
-      var data;
-      try { data = JSON.parse(body); } catch (err) { return { retryable: false, status: res.status, notFound: false }; }
-      var obj = data && typeof data === 'object' && !Array.isArray(data) ? data : {};
-      var code = newApi(res.headers.get('x-supabase-api-version')) && typeof obj.code === 'string'
-        ? obj.code
-        : typeof obj.error_code === 'string' ? obj.error_code : null;
-      return { retryable: false, status: res.status, notFound: code === 'session_not_found' };
-    }, function () { return { retryable: true }; });
+  // `handleError` do `auth-js`: 500 a 504 e 520 a 530 se repetem; as outras recusas, não
+  var retryable = function (res) {
+    return (res.status >= 500 && res.status <= 504) || (res.status >= 520 && res.status <= 530);
   };
   var truthy = function (v) { return !!v && v !== '0'; };
   var refresh = function (current) {
@@ -106,7 +90,7 @@
       headers: headers(anon),
       body: JSON.stringify({ refresh_token: current.refresh_token }),
     }).then(function (res) {
-      if (!res.ok) return failure(res).then(function (f) { return { fail: f }; });
+      if (!res.ok) return { fail: { retryable: retryable(res) } };
       return res.text().then(function (body) {
         var d;
         try { d = JSON.parse(body); } catch (err) { return { fail: { retryable: true } }; }
@@ -117,11 +101,10 @@
       });
     }, function () { return { fail: { retryable: true } }; });
   };
+  // toda falha do aviso (recusa, 401, 404, rede, `session_not_found`) apaga a sessão e sai
   var logout = function (access) {
-    return fetch(apiUrl + '/auth/v1/logout?scope=global', { method: 'POST', headers: headers(access) }).then(
-      function (res) { return res.ok ? '' : failure(res).then(function () { return ''; }); },
-      function () { return ''; }
-    ).then(function () { removeSession(); return ''; });
+    var done = function () { removeSession(); return ''; };
+    return fetch(apiUrl + '/auth/v1/logout?scope=global', { method: 'POST', headers: headers(access) }).then(done, done);
   };
   var signOut = function () {
     var current = session();
