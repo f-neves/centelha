@@ -68,6 +68,7 @@ mod session;
 mod storage;
 mod table_creatures;
 mod table_files_page;
+mod table_open;
 mod table_rpc;
 mod tables_page;
 mod transport;
@@ -161,6 +162,14 @@ pub use table_files_page::{
     file_visible_mutation, names_query, per_player_label, players_query, players_view,
     register_file_mutation, register_link_mutation, table_file_path, table_files_query,
     table_files_view,
+};
+pub use table_open::{
+    MASTER_TEXT, NO_TABLE_TEXT, NOT_FOUND_TEXT as TABLE_NOT_FOUND_TEXT, NameCache,
+    NameRow as ProfileNameRow, OpenTableRow, OpenedTable, PLAYER_TAB, PLAYER_TEXT, RoleRow,
+    TABLE_TABS, TabLink, TableApi, TableOpened, TableTab, dialogs as table_dialogs,
+    edit_table_mutation, edited_name, error_text as table_error_text, my_role_query,
+    names_query as profile_names_query, open_table_query, opened_table, table_id_from_query,
+    table_tab, text_content,
 };
 pub use table_rpc::{
     create_table_mutation, delete_account_mutation, delete_my_account_mutation,

@@ -83,6 +83,12 @@ export async function serve(dist, base, opts = {}) {
       return;
     }
     try {
+      // a pasta pedida sem a barra final vai para ela com a barra, mantendo a consulta, como o GitHub Pages faz
+      // (as páginas da mesa respondem em `mesa?id=`)
+      if (statSync(file).isDirectory() && statSync(join(file, 'index.html')).isFile()) {
+        res.writeHead(301, { location: `${url.pathname}/${url.search}` }).end();
+        return;
+      }
       if (!statSync(file).isFile()) throw new Error('não é arquivo');
       let body = await readFile(file);
       // `opts.transformHtml(html, cabeçalhos)` muda o HTML servido (a P2 põe

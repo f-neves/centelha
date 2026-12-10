@@ -34,6 +34,7 @@ pub mod sheet_page;
 pub mod sheet_traits;
 mod slug;
 mod slug_table;
+pub mod table_page;
 pub mod techniques;
 pub mod text;
 pub mod tree_page;
@@ -154,7 +155,12 @@ const ACCOUNT_SCRIPT: &str = include_str!("account.js");
 /// As páginas que exigem login (`exigirLogin`), por caminho: levam `<meta name="centelha-exige-login">`.
 /// As páginas da fase 3 entram aqui (`mesas/` na tarefa 068; a ficha salva depois), e a prova de hidratação falha
 /// se uma marcada ficar sem as entradas de login.
-pub const LOGIN_REQUIRED: &[&str] = &[mesas_page::PATH, personagem_page::PATH];
+pub const LOGIN_REQUIRED: &[&str] = &[
+    mesas_page::PATH,
+    personagem_page::PATH,
+    table_page::PAGES[0].path,
+    table_page::PAGES[1].path,
+];
 
 /// O caminho base com `/` no começo e no fim (`centelha` vira `/centelha/`;
 /// vazio vira `/`).
@@ -660,6 +666,27 @@ impl Site {
                 move || view! { <mesas_page::MesasPage base=base.clone() accounts/> }.into_any(),
             ),
         });
+        // As páginas da mesa (F5): o cabeçalho e as abas; o pacote da conta abre a mesa e liga os botões.
+        for page in table_page::PAGES {
+            let (base, accounts) = (self.base.clone(), !supabase_meta_from_env().is_empty());
+            pages.push(Page {
+                path: format!("{}/index.html", page.path),
+                html: self.document(
+                    PageInfo {
+                        path: page.path.to_string(),
+                        title: page.title.to_string(),
+                        wide: true,
+                        toc: Vec::new(),
+                        refs: true,
+                    },
+                    Some(page.description),
+                    move || {
+                        view! { <table_page::TablePageView base=base.clone() accounts page/> }
+                            .into_any()
+                    },
+                ),
+            });
+        }
         // A ficha salva (F4a, tarefa 071): o HTML fixo e o esqueleto da ficha; a ficha vem com o pacote da conta e
         // o painel é a ilha da ficha (`data-ficha="salva"`). O `body` é o da ficha, como em `ficha/`.
         let (base, accounts, data, techniques) = (
@@ -1257,14 +1284,16 @@ fn glossary_scales(
 }
 
 /// As páginas fora da busca e com `noindex`: o editor do bestiário (tarefa 059), a entrada (tarefa 081) e as que
-/// exigem login e só têm texto útil depois da sessão (`mesas/`, tarefa 068, e `personagem/`, tarefa 071). O `<main>` leva
-/// `data-pagefind-ignore="all"`, sem `data-pagefind-body`.
+/// exigem login e só têm texto útil depois da sessão (`mesas/`, tarefa 068, `personagem/`, tarefa 071, e as da mesa, F5).
+/// O `<main>` leva `data-pagefind-ignore="all"`, sem `data-pagefind-body`.
 pub(crate) fn out_of_search(path: &str) -> bool {
     [
         editor_page::PATH,
         entrar_page::PATH,
         mesas_page::PATH,
         personagem_page::PATH,
+        table_page::PAGES[0].path,
+        table_page::PAGES[1].path,
     ]
     .contains(&path)
 }
