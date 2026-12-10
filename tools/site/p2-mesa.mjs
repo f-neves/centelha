@@ -53,7 +53,8 @@ function addRoutes(fakeAuth) {
   if (routed.has(fakeAuth)) return;
   routed.add(fakeAuth);
   const denied = { status: 401, json: { code: 'PGRST301', message: 'JWT expired' } };
-  fakeAuth.route('GET', (p) => p === '/rest/v1/mesas', ({ entry, session }) => {
+  // só as mesas desta prova: as de outras provas (`personagem/`) têm rota própria
+  fakeAuth.route('GET', (p, q) => p === '/rest/v1/mesas' && [MASTER_TABLE, PLAYER_TABLE].includes(eq(q?.id)), ({ entry, session }) => {
     if (!session) return denied;
     const t = tables(session.user)[eq(entry.query.id)];
     return { json: t ? [t] : [] };

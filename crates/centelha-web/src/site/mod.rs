@@ -1284,14 +1284,16 @@ fn glossary_scales(
 }
 
 /// As páginas fora da busca e com `noindex`: o editor do bestiário (tarefa 059), a entrada (tarefa 081) e as que
-/// exigem login e só têm texto útil depois da sessão (`mesas/`, tarefa 068, e `personagem/`, tarefa 071). O `<main>` leva
-/// `data-pagefind-ignore="all"`, sem `data-pagefind-body`.
+/// exigem login e só têm texto útil depois da sessão (`mesas/`, tarefa 068, `personagem/`, tarefa 071, e as da mesa, F5).
+/// O `<main>` leva `data-pagefind-ignore="all"`, sem `data-pagefind-body`.
 pub(crate) fn out_of_search(path: &str) -> bool {
     [
         editor_page::PATH,
         entrar_page::PATH,
         mesas_page::PATH,
         personagem_page::PATH,
+        table_page::PAGES[0].path,
+        table_page::PAGES[1].path,
     ]
     .contains(&path)
 }

@@ -116,7 +116,7 @@ pub fn TablePageView(base: String, accounts: bool, page: TablePage) -> impl Into
         </div>
 
         <div id="mesa-carregando" class="mesa-carregando" hidden=!accounts>
-            <span class="girando">"◈"</span> " Carregando a mesa…"
+            <span class="girando" aria-hidden="true">"◈"</span> " Carregando a mesa…"
         </div>
         <div id="mesa-erro" class="erro" role="alert" hidden></div>
 

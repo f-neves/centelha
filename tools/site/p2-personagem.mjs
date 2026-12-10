@@ -52,7 +52,7 @@ const NOTE = 'Baixe a <Força>';
 function data(user) {
   return {
     character: {
-      id: 'p2-pers-1', dono_id: user.id, mesa_id: 'p2-mesa-1', nome: 'Aria', status: 'rascunho',
+      id: 'p2-pers-1', dono_id: user.id, mesa_id: 'p2-pmesa-1', nome: 'Aria', status: 'rascunho',
       // uma peça em cada lista, para os pontos do readOnly terem o que desligar
       ficha: {
         id: { nome: NAME, conceito: 'Bardo' }, peso: '70', budget: 900,
@@ -63,7 +63,7 @@ function data(user) {
       descricao: 'alta', historia: 'veio do sul', background: null, anotacoes: 'nota <b>',
       revisao_nota: NOTE, imagem_path: null, imagem_pos: null,
     },
-    table: { id: 'p2-mesa-1', nome: 'Mesa do Norte', mestre_id: 'outra-pessoa', xp_inicial: 1500 },
+    table: { id: 'p2-pmesa-1', nome: 'Mesa do Norte', mestre_id: 'outra-pessoa', xp_inicial: 1500 },
     xp: { xp: 1800 },
   };
 }
@@ -83,14 +83,15 @@ function addRoutes(fakeAuth) {
     if (!session) return denied;
     const id = eq(entry.query, 'id');
     if (id.endsWith('-lento')) await new Promise((ok) => setTimeout(ok, SLOW_MS));
-    const master = id.includes('-mestre') ? { dono_id: 'outra-pessoa', mesa_id: 'p2-mesa-2', revisao_nota: '' } : {};
+    const master = id.includes('-mestre') ? { dono_id: 'outra-pessoa', mesa_id: 'p2-pmesa-2', revisao_nota: '' } : {};
     const c = { ...data(session.user).character, id, ...(id.includes('-enviado') ? { status: 'enviado' } : {}), ...master };
     return { json: id.startsWith('p2-pers-1') ? [c] : [] };
   });
   // a mesa 2 é da própria pessoa (ela é a mestre), com pouco XP para a ficha: o que sobra fica negativo
-  fakeAuth.route('GET', (p, q) => p === '/rest/v1/mesas' && !!q?.id, ({ session, entry }) => {
+  // só as mesas desta prova (`p2-pmesa-*`): as de `p2-mesa.mjs` têm rota própria
+  fakeAuth.route('GET', (p, q) => p === '/rest/v1/mesas' && (q?.id ?? '').startsWith('eq.p2-pmesa-'), ({ session, entry }) => {
     if (!session) return denied;
-    if (eq(entry.query, 'id') === 'p2-mesa-2') return { json: [{ id: 'p2-mesa-2', nome: 'Mesa do Sul', mestre_id: session.user.id, xp_inicial: 10 }] };
+    if (eq(entry.query, 'id') === 'p2-pmesa-2') return { json: [{ id: 'p2-pmesa-2', nome: 'Mesa do Sul', mestre_id: session.user.id, xp_inicial: 10 }] };
     return { json: [data(session.user).table] };
   });
   fakeAuth.route('GET', (p) => p === '/rest/v1/personagem_xp', ({ session, entry }) => {
@@ -204,13 +205,13 @@ export async function checkPersonagemPart(env, rel, ctx, viewer) {
   })()`);
   const say = (m) => problem(`${m}: ${JSON.stringify(got)}`);
   if (got.loading || got.erro) say('o "Carregando…" e o erro deviam estar escondidos');
-  if (got.back[0] !== '‹ voltar à mesa' || got.back[1] !== `${base}mesa/grupo?id=p2-mesa-1`) say('o "voltar" do jogador');
+  if (got.back[0] !== '‹ voltar à mesa' || got.back[1] !== `${base}mesa/grupo?id=p2-pmesa-1`) say('o "voltar" do jogador');
   // quem pode editar: a gravação da abertura (900 ms depois) já põe o nome da ficha no cabeçalho e no último degrau
   const opened = readOnly ? ['Aria'] : ['Aria', NAME];
   if (got.mesa !== 'Mesa: Mesa do Norte' || !opened.includes(got.nome) || got.xp !== 'XP definido pelo mestre: 1800') say('o cabeçalho');
   // o recado é só do dono com a ficha em rascunho
   if (readOnly ? got.recadoVisto : (got.recado !== '<strong>O mestre pediu ajustes:</strong> Baixe a &lt;Força&gt;' || !got.recadoVisto)) say('o recado escapado');
-  const wantCrumbs = [['Início', base], ['Mesas / Fichas', `${base}mesas`], ['Mesa do Norte', `${base}mesa/grupo?id=p2-mesa-1`], ['Aria', null]];
+  const wantCrumbs = [['Início', base], ['Mesas / Fichas', `${base}mesas`], ['Mesa do Norte', `${base}mesa/grupo?id=p2-pmesa-1`], ['Aria', null]];
   const crumbsOk = opened.some((n) => JSON.stringify(got.crumbs) === JSON.stringify([...wantCrumbs.slice(0, -1), [n, null]]));
   if (!crumbsOk || got.crumbs.at(-1)?.[0] !== got.nome) say('a trilha');
   if (JSON.stringify(got.ta) !== JSON.stringify([['descricao', 'alta', readOnly], ['historia', 'veio do sul', readOnly], ['background', '', readOnly], ['anotacoes', 'nota <b>', readOnly]])) say(readOnly ? 'os quatro textos só para ler' : 'os quatro textos editáveis');
@@ -320,12 +321,12 @@ async function checkEditing(page, ctx, { problem, calls, local, LOCAL_WANT, env,
     tab.send('Fetch.fulfillRequest', { requestId: p.requestId, responseCode: 200, responseHeaders: [{ name: 'content-type', value: 'text/html; charset=utf-8' }], body: Buffer.from('<!doctype html><link rel="icon" href="data:,"><title>p2</title>').toString('base64') }).catch(() => {});
   });
   await tab.send('Page.enable');
-  await tab.goto(`${env.server.origin}${base}${rel}?novo=1&mesa=p2-mesa-1`);
+  await tab.goto(`${env.server.origin}${base}${rel}?novo=1&mesa=p2-pmesa-1`);
   const novo = { page: tab };
   await novo.page.waitFor(`[${JSON.stringify(`${base}personagem`)}, ${JSON.stringify(`${base}personagem/`)}].includes(location.pathname) && location.search === '?id=p2-ficha-nova'`, 15000)
     .catch(async () => problem(`a ficha nova não abriu: ${await novo.page.eval('location.href').catch(() => '?')}`));
   const insert = calls.find((c) => c.method === 'POST' && c.path === '/rest/v1/personagens');
-  if (!insert || !insert.body.includes('"mesa_id":"p2-mesa-1"') || !insert.body.includes(`"dono_id":"${user.id}"`)) problem(`o pedido de criar: ${JSON.stringify(insert)}`);
+  if (!insert || !insert.body.includes('"mesa_id":"p2-pmesa-1"') || !insert.body.includes(`"dono_id":"${user.id}"`)) problem(`o pedido de criar: ${JSON.stringify(insert)}`);
   const strays = fakeAuth.unexpected.filter((u) => !u.includes('/auth/v1/'));
   if (strays.length) problem(`pedidos que o servidor falso não esperava: ${strays.join('; ')}`);
   return `ilhas em ${hydrateMs} ms`;

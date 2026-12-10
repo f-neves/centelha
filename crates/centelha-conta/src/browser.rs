@@ -19,11 +19,11 @@ use std::rc::Rc;
 use centelha_supabase::{
     ActionResult, AttachmentUpload, Auth, Client, Config, Created, DiaryApi, DiaryContext,
     DiaryEdit, FetchTransport, FichaApi, FileItem, FileList, FileUpload, FilesApi, FlowOutcome,
-    LinkAdd, LinkResult, Loaded, MesasApi, NameCache, NotesRead, OpenTarget, Opened, PortraitUpload, Remote,
-    RosterApi, RosterContext, RosterEdit, RosterRead, RosterWrite, SaveApi, SessionStorage,
-    SessionsRead, SheetAction, SheetApi, SheetRead, TableApi, TableFileEdit, TableFileItem, TableFilesApi,
-    TableFilesContext, TableFilesRead, TableOpened, TablePlayer, Target, TextField, UploadResult, VariantFields,
-    XpSave,
+    LinkAdd, LinkResult, Loaded, MesasApi, NameCache, NotesRead, OpenTarget, Opened,
+    PortraitUpload, Remote, RosterApi, RosterContext, RosterEdit, RosterRead, RosterWrite, SaveApi,
+    SessionStorage, SessionsRead, SheetAction, SheetApi, SheetRead, TableApi, TableFileEdit,
+    TableFileItem, TableFilesApi, TableFilesContext, TableFilesRead, TableOpened, TablePlayer,
+    Target, TextField, UploadResult, VariantFields, XpSave,
 };
 use wasm_bindgen::JsCast;
 use wasm_bindgen::prelude::{Closure, wasm_bindgen};

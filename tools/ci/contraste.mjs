@@ -71,6 +71,7 @@ const NOT_TEXT = {
   '.dots[data-kind="centelha"] .dot': 'a faísca apagada da ficha é um SVG em currentColor, no teal das outras bolinhas',
   '.crumbs .crumb-sep': 'o separador da trilha é enfeite (aria-hidden)',
   '.cfundo .bg-seal': 'o selo do fundo é desenho, com opacidade baixa',
+  '.mesa-carregando .girando': 'o ◈ que gira enquanto a mesa carrega é enfeite (aria-hidden)',
 };
 const AA = 4.5;
 const AA_LARGE = 3;
