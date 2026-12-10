@@ -168,7 +168,7 @@ pub fn portrait_path(character_id: &str, file_name: &str, now_ms: i64) -> String
 
 /// `file.name.replace(/[^\w.\-]+/g, '_')`: cada sequência do que não é letra ASCII, número, `_`, `.` ou `-`
 /// vira um `_` só.
-fn safe_file_name(name: &str) -> String {
+pub(crate) fn safe_file_name(name: &str) -> String {
     let mut out = String::with_capacity(name.len());
     let mut in_run = false;
     for c in name.chars() {

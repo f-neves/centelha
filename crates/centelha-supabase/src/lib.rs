@@ -66,6 +66,7 @@ mod rows;
 mod session;
 mod storage;
 mod table_creatures;
+mod table_files_page;
 mod table_rpc;
 mod tables_page;
 mod transport;
@@ -140,6 +141,15 @@ pub use table_creatures::{
     ConfirmNotice, Notice, accounts_off_notice, add_creature_mutation, creature_tables_query,
     game_master_tables, game_master_tables_query, is_duplicate_error, load_tables_error_text,
     no_tables_notice, order_tables, remove_creature_mutation, sign_in_prompt, sign_in_url,
+};
+pub use table_files_page::{
+    EMPTY_FILES_MASTER, EMPTY_FILES_PLAYER, HANDOUT_CATEGORY, LINK_COLUMN_MISSING_TEXT, LinkResult,
+    NO_PLAYER_NAME, NameRow, OPEN_SECONDS, OpenTarget, PlayerRow, REMOVE_OK, REMOVE_TEXT,
+    REMOVE_TITLE, TableFileEdit, TableFileItem, TableFileRow, TableFilesApi, TableFilesContext,
+    TableFilesRead, TablePlayer, UploadResult, delete_file_mutation, file_targets_mutation,
+    file_visible_mutation, names_query, per_player_label, players_query, players_view,
+    register_file_mutation, register_link_mutation, table_file_path, table_files_query,
+    table_files_view,
 };
 pub use table_rpc::{
     create_table_mutation, delete_account_mutation, delete_my_account_mutation,
