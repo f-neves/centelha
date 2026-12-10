@@ -780,7 +780,7 @@ fn table_id(window: &Window) -> Option<String> {
 /// Monta o cabeçalho da mesa: abre a mesa do `?id=` para a aba `tab` (`escudo`, `grupo`...) com `api`, desenha e
 /// liga os botões. `base` é o caminho base do site (`/centelha/`). Devolve o cabeçalho quando a mesa abriu, para o
 /// corpo da aba seguir (o Diário, por exemplo); sem a página da mesa não faz nada.
-pub async fn montar<A: TableApi + GroupApi + 'static>(
+pub async fn montar<A: TableApi + 'static>(
     doc: &Document,
     base: &str,
     tab: &str,
@@ -840,17 +840,34 @@ pub async fn montar<A: TableApi + GroupApi + 'static>(
             spawn_local(async move { super::leave(&*p, &*a, &b, &h).await });
         });
     }
-    // o corpo da aba Grupo; as outras abas seguem pelo cabeçalho devolvido
-
-    if tab == "grupo" && doc.get_element_by_id(group::ids::GRID).is_some() {
-        let table_id = header.borrow().table.id.clone();
-        let href = group::new_character_href(&base, &table_id);
-        let p = Rc::clone(&page);
-        click(doc, group::ids::NEW_CHARACTER, move |_| p.go(&href));
-        let ctx = group::group_context(&header.borrow().table, &base);
-        let state = Rc::new(GroupState::new(ctx));
-        wire_group(doc, &page, &api, &state);
-        group::load_group(&*page, &*api, &state).await;
-    }
     Some(opened)
+}
+
+/// Monta o corpo da aba Grupo (F6) depois do cabeçalho: `table` é a mesa aberta ([`montar`] a devolve), `api` a
+/// leitura e as mudanças do Grupo. Separado do cabeçalho para o Grupo poder morar num pacote próprio, carregado só
+/// em `mesa/grupo` (ADR 0010); sem a grade do Grupo na página não faz nada.
+pub async fn montar_grupo<A: GroupApi + 'static>(
+    doc: &Document,
+    base: &str,
+    table: &OpenedTable,
+    api: Rc<A>,
+) {
+    let Some(window) = web_sys::window() else {
+        return;
+    };
+    if doc.get_element_by_id(group::ids::GRID).is_none() {
+        return;
+    }
+    let page = Rc::new(DomPage {
+        window,
+        doc: doc.clone(),
+        base: base.to_owned(),
+    });
+    let href = group::new_character_href(base, &table.id);
+    let p = Rc::clone(&page);
+    click(doc, group::ids::NEW_CHARACTER, move |_| p.go(&href));
+    let ctx = group::group_context(table, base);
+    let state = Rc::new(GroupState::new(ctx));
+    wire_group(doc, &page, &api, &state);
+    group::load_group(&*page, &*api, &state).await;
 }

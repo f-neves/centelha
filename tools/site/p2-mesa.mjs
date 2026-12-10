@@ -118,6 +118,11 @@ function membersOf(table, user) {
   return [];
 }
 
+/** Os nomes da prova de ordem (o `localeCompare` do navegador): maiúscula, acento e o nulo, que o site ordena
+ * como o texto "null". Ligada só na última visita do mestre ao Grupo. */
+const ORDER = { on: false };
+const ORDER_NAMES = ['ana', 'Ágata', 'Zed', 'Bruno', null, 'Émile', 'bruno'];
+
 /** As fichas de uma mesa (`GET personagens?mesa_id=eq.…`, a do Grupo); a rota é do `p2-mesas.mjs`. */
 export function groupCharacters(entry, session) {
   const table = eq(entry.query.mesa_id);
@@ -127,7 +132,9 @@ export function groupCharacters(entry, session) {
   }
   const row = (id, extra) => ({ id, nome: null, conceito: null, dono_id: null, status: 'rascunho', imagem_path: null, imagem_pos: null, ficha: SHEET, revisao_nota: null, vaga: null, codigo_vaga: null, resumo: null, ...extra });
   if (table === MASTER_TABLE) {
-    return { json: [row('p2-g1', { nome: 'Kael', conceito: 'Batedor', dono_id: 'p2-colega', status: 'enviado' }), row('p2-g2', { nome: 'Vaga do arqueiro', vaga: 'Arqueiro', codigo_vaga: 'A1B2C3' })] };
+    const rows = [row('p2-g1', { nome: 'Kael', conceito: 'Batedor', dono_id: 'p2-colega', status: 'enviado' }), row('p2-g2', { nome: 'Vaga do arqueiro', vaga: 'Arqueiro', codigo_vaga: 'A1B2C3' })];
+    if (ORDER.on) rows.push(...ORDER_NAMES.map((nome, i) => row(`p2-o${i}`, { nome, dono_id: user })));
+    return { json: rows };
   }
   if (table === PLAYER_TABLE) return { json: [row('p2-g3', { nome: 'Minha <ficha>', dono_id: user, status: 'aprovado' })] };
   return { json: [] };
@@ -480,6 +487,25 @@ export async function checkMesaPart(env, rel, ctx, viewer) {
     await ev(page, "document.getElementById('xp-inicial').value = '50'; document.getElementById('xp-salvar').click()");
     await page.waitFor("document.getElementById('xp-salvo').textContent === 'Salvo'", 8000).catch(() => problem('"Salvar" do XP não piscou "Salvo"'));
     if (JSON.stringify(tablePatches().slice(before2)) !== JSON.stringify([JSON.stringify({ xp_inicial: 50 })])) problem(`o XP inicial: ${JSON.stringify(tablePatches())}`);
+
+    // a ordem das fichas: a do pacote da conta contra a fórmula do site rodando neste navegador (grupo.astro:286)
+    ORDER.on = true;
+    try {
+      await ev(page, 'location.reload()');
+      await page.waitFor(`document.querySelectorAll('#pers-grade .pc-card:not(.de-fora)').length === ${2 + ORDER_NAMES.length}`, 15000)
+        .catch(() => problem('o Grupo com os nomes da prova de ordem não desenhou'));
+      const rows = [{ nome: 'Kael', vaga: null }, { nome: 'Vaga do arqueiro', vaga: 'Arqueiro' }, ...ORDER_NAMES.map((nome) => ({ nome, vaga: null }))];
+      const order = await ev(page, `(() => {
+        const rows = ${JSON.stringify(rows)};
+        const site = rows.slice().sort((a, b) => (b.vaga ? 1 : 0) - (a.vaga ? 1 : 0) || String(a.nome).localeCompare(String(b.nome)));
+        const cards = [...document.querySelectorAll('#pers-grade .pc-card:not(.de-fora) .pc-nome')].map((e) => e.textContent.trim());
+        return { site: site.map((r) => r.nome), cards };
+      })()`);
+      const shown = (n) => n || 'Personagem';
+      if (JSON.stringify(order.cards) !== JSON.stringify(order.site.map(shown))) problem(`a ordem das fichas: ${JSON.stringify(order)}`);
+    } finally {
+      ORDER.on = false;
+    }
     return `ilhas em ${hydrateMs} ms`;
   }
 

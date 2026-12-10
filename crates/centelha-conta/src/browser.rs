@@ -419,6 +419,8 @@ pub async fn conta_montar_mesa(base: String, aba: String) {
     // o corpo da aba, quando ela já tem o seu (o Diário, F10; os Arquivos, F9; as Criaturas, F7)
     let table = header.table;
     match aba.as_str() {
+        // o Grupo (F6): aqui até o pacote próprio dele (ADR 0010)
+        "grupo" => centelha_telas::mesa::montar_grupo(&doc, &base, &table, api).await,
         "diario" => {
             let ctx = DiaryContext {
                 table_id: table.id,

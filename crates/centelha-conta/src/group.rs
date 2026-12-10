@@ -128,6 +128,8 @@ fn locale_compare(a: &str, b: &str) -> std::cmp::Ordering {
             .locale_compare(b, &js_sys::Array::new(), &js_sys::Object::new())
             .cmp(&0)
     }
+    // só para compilar fora do wasm: no nativo ninguém chama o `GroupSessionApi` (os testes da ordem são os do
+    // `centelha-supabase`, com o comparador do motor, e a Prova 2, com o do navegador)
     #[cfg(not(target_arch = "wasm32"))]
     {
         a.cmp(b)

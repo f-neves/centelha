@@ -16,7 +16,7 @@
 mod browser;
 pub mod group;
 #[cfg(target_arch = "wasm32")]
-pub use browser::montar;
+pub use browser::{montar, montar_grupo};
 
 use std::cell::RefCell;
 use std::future::Future;
