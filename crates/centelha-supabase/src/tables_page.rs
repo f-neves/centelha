@@ -11,6 +11,7 @@
 //! | as minhas mesas | `from('mesa_membros').select('papel, mesa:mesas(id, nome, descricao, codigo_convite, mestre_id)').eq('user_id', eu).order('entrou_em', { ascending: true })` | [`my_memberships_query`] |
 //! | novo personagem | `from('personagens').insert({ dono_id, mesa_id: null, nome: 'Novo personagem' }).select('id').single()` | [`blank_character_mutation`] |
 //! | criar mesa | `rpc('criar_mesa', { p_nome, p_descricao })` | [`crate::create_table_mutation`] |
+//! | a ficha do "Ver ficha resumida" | `from('personagens').select('ficha').eq('id', id).maybeSingle()` | [`character_sheet_query`], [`Client::character_sheet`] |
 //! | entrar por código | `rpc('entrar_na_mesa', { p_codigo })` | [`crate::join_table_mutation`] |
 //!
 //! O filtro por `dono_id` e por `user_id` é indispensável (a RLS deixa o mestre ler as fichas dos jogadores e
@@ -162,6 +163,11 @@ pub struct CharacterCard {
     pub portrait: Option<String>,
     /// O enquadramento do retrato (`object-position`, `transform-origin` e `scale`), no mesmo texto do site atual.
     pub portrait_style: String,
+    /// O enquadramento cru (`imagem_pos`), só quando é objeto (`q` do `mesas.astro`): o que o botão "Ver ficha
+    /// resumida" leva em `data-pos`. O card usa `x`, `y` e `z` com os padrões dele.
+    pub portrait_pos: Option<Value>,
+    /// O nome cru da mesa (`p.mesa?.nome`), quando há; `place` já troca a falta dele por [`STANDALONE_TEXT`].
+    pub table_name: Option<String>,
 }
 
 /// Os cartões das fichas. `signed` é a resposta do Storage para [`portrait_paths`], na mesma ordem (um
@@ -196,6 +202,15 @@ pub fn character_cards(rows: &[MyCharacter], signed: Option<&[SignedUrl]>) -> Ve
                 .unwrap_or_else(|| STANDALONE_TEXT.to_owned()),
             portrait: urls.get(p.id.as_str()).map(|u| (*u).to_owned()),
             portrait_style: portrait_style(p.image_position.as_ref()),
+            portrait_pos: p
+                .image_position
+                .clone()
+                .filter(|v| v.is_object() || v.is_array()),
+            table_name: p
+                .table
+                .as_ref()
+                .and_then(|t| t.name.clone())
+                .filter(|n| !n.is_empty()),
         })
         .collect()
 }
@@ -315,6 +330,19 @@ impl<T: Transport> Client<T> {
         Ok(table_cards(&rows, user_id))
     }
 
+    /// A ficha do personagem para o card resumido: a linha ([`character_sheet_query`], `maybeSingle`) e o
+    /// `|| {}` ([`sheet_or_empty`]). Erro da leitura é o erro; mais de uma linha é erro, como no `maybeSingle`.
+    pub async fn character_sheet(
+        &self,
+        session: &Session,
+        character_id: &str,
+    ) -> Result<Value, Error> {
+        let row = self
+            .maybe_single(session, &character_sheet_query(character_id))
+            .await?;
+        Ok(sheet_or_empty(row.map(|r| r.ficha)))
+    }
+
     /// Cria o personagem em branco e devolve o `id` que o banco deu. Não se repete.
     pub async fn create_blank_character(
         &self,
@@ -330,6 +358,64 @@ impl<T: Transport> Client<T> {
             .map(str::to_owned)
             .ok_or_else(|| Error::Decode("a resposta não traz o id".into()))
     }
+}
+
+/// A linha de `personagens` com só a ficha (`select('ficha')`).
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+pub struct SheetRow {
+    /// A ficha (JSON). Coluna nula ou ausente vira `null`.
+    #[serde(default)]
+    pub ficha: Value,
+}
+
+impl Relation for SheetRow {
+    const NAME: &'static str = "personagens";
+}
+
+/// `from('personagens').select('ficha').eq('id', id)`, lida com `maybeSingle()`: a ficha de um personagem, para
+/// o "Ver ficha resumida". Feita no clique, não ao abrir a página.
+pub fn character_sheet_query(character_id: &str) -> Select<SheetRow> {
+    Select::new().columns("ficha").eq("id", character_id)
+}
+
+/// `data?.ficha || {}`: a ficha, ou o objeto vazio quando ela é falsa em JavaScript (`null`, `0`, `""`,
+/// `false`) ou quando não veio linha nenhuma.
+pub fn sheet_or_empty(sheet: Option<Value>) -> Value {
+    let falsy = match &sheet {
+        None | Some(Value::Null | Value::Bool(false)) => true,
+        Some(Value::Number(n)) => n.as_f64().is_some_and(|f| f == 0.0),
+        Some(Value::String(s)) => s.is_empty(),
+        Some(_) => false,
+    };
+    if falsy {
+        Value::Object(serde_json::Map::new())
+    } else {
+        sheet.unwrap_or(Value::Null)
+    }
+}
+
+/// A leitura da ficha falhou: `'Erro ao abrir a ficha: ' + error.message`.
+pub fn sheet_error_text(e: &Error) -> String {
+    format!("Erro ao abrir a ficha: {}", message(e))
+}
+
+/// O que o card resumido de `mesas/` pede: a ficha de um personagem, no clique.
+#[derive(Debug, Clone, PartialEq)]
+pub enum SheetRead {
+    /// A ficha, já com o `|| {}` aplicado.
+    Ready(Value),
+    /// A leitura falhou: o texto inteiro, `Erro ao abrir a ficha: ...`.
+    Failed(String),
+    /// Sem sessão: a página pede a entrada.
+    NoSession,
+    /// A rede não deixou renovar a sessão.
+    Unreachable,
+}
+
+/// A leitura da ficha do "Ver ficha resumida" (a `mesas/`, tarefa 072). Fica à parte do [`MesasApi`] para quem já
+/// o implementa não ter de mudar; o pacote da conta implementa os dois.
+pub trait SheetApi {
+    fn character_sheet(&self, character_id: &str) -> impl Future<Output = SheetRead>;
 }
 
 // ------------------------------------------------------------ o que a tela recebe
