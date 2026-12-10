@@ -18,7 +18,7 @@ wasm-bindgen = { workspace = true }
 js-sys = { workspace = true }
 # A mesma versão que o Leptos já traz (Cargo.lock).
 wasm-bindgen-futures = "=0.4.80"
-web-sys = { workspace = true, features = ["CustomEvent", "Document", "DomTokenList", "CssStyleDeclaration", "Element", "Event", "EventTarget", "HtmlButtonElement", "HtmlCollection", "HtmlDialogElement", "HtmlElement", "HtmlFormElement", "HtmlInputElement", "HtmlTextAreaElement", "KeyboardEvent", "Location", "Node", "NodeList", "Storage", "UrlSearchParams", "Window"] }
+web-sys = { workspace = true, features = ["Clipboard", "CssStyleDeclaration", "CustomEvent", "Document", "DomTokenList", "Element", "Event", "EventTarget", "HtmlAnchorElement", "HtmlButtonElement", "HtmlCollection", "HtmlDialogElement", "HtmlElement", "HtmlFormElement", "HtmlInputElement", "HtmlTextAreaElement", "KeyboardEvent", "Location", "Navigator", "Node", "NodeList", "Range", "Selection", "Storage", "UrlSearchParams", "Window"] }
 
 
 [lints]
