@@ -1,5 +1,5 @@
-//! As páginas da mesa (`mesa`, `mesa/grupo` e `mesa/diario`; F5 e F10): o cabeçalho da mesa e a barra de abas,
-//! com o corpo de cada aba vazio até a fatia dela (o Grupo na F6, o Escudo na F8). O Diário (F10) já tem o seu.
+//! As páginas da mesa (`mesa`, `mesa/grupo`, `mesa/diario` e `mesa/arquivos`; F5, F10 e F9): o cabeçalho da mesa e a barra de abas,
+//! com o corpo de cada aba vazio até a fatia dela (o Grupo na F6, o Escudo na F8). O Diário (F10) e os Arquivos (F9) já têm o seu.
 //!
 //! Port do HTML fixo do `MesaCab.astro` do site atual: o aviso de contas não configuradas, o "Carregando a mesa…",
 //! a linha do erro, a barra (voltar, nome, papel, descrição, convite, editar, sair) e as abas. Quem preenche é a
@@ -8,7 +8,7 @@
 //! comum.
 //!
 //! A barra só mostra as abas que já têm página no site em Rust ([`PAGES`]); as outras entram com as fatias
-//! delas. As páginas respondem em `mesa?id=`, `mesa/grupo?id=` e `mesa/diario?id=`, sem barra final, que são os endereços que
+//! delas. As páginas respondem em `mesa?id=`, `mesa/grupo?id=`, `mesa/diario?id=` e `mesa/arquivos?id=`, sem barra final, que são os endereços que
 //! `mesas/` escreve.
 
 use leptos::prelude::*;
@@ -18,7 +18,7 @@ use super::CONTA_PKG_NAME;
 /// As abas que já têm página, na ordem do site atual (`mesa-abas.ts`; o teste confere contra a referência de
 /// paridade, `tests/parity/table-open.json`). A tela recebe todas do `centelha-supabase` e preenche as que achar
 /// na barra.
-pub const PAGES: [TablePage; 3] = [
+pub const PAGES: [TablePage; 4] = [
     TablePage {
         tab: "escudo",
         path: "mesa",
@@ -47,6 +47,16 @@ pub const PAGES: [TablePage; 3] = [
         name: "Diário",
         icon: "✎",
         hint: "Sessões e anotações",
+        master_only: false,
+    },
+    TablePage {
+        tab: "arquivos",
+        path: "mesa/arquivos",
+        title: "Arquivos",
+        description: "Handouts, documentos e links da mesa.",
+        name: "Arquivos",
+        icon: "⛁",
+        hint: "Handouts e documentos",
         master_only: false,
     },
 ];
@@ -122,6 +132,29 @@ fn body(tab: &str) -> AnyView {
                 </div>
                 <div id="nt-lista" class="nt-lista"></div>
             </section>
+        }
+        .into_any(),
+        "arquivos" => view! {
+            <section class="bloco">
+                <div class="bloco-cab">
+                    <h2>"Handouts & documentos"</h2>
+                    <div class="bloco-acoes" id="aq-acoes"></div>
+                </div>
+                <p class="muted nota-mini" id="aq-dica" hidden>"Marque "<strong>"todos"</strong>" para liberar o arquivo à mesa inteira, ou abra "<strong>"por jogador"</strong>" para entregar a carta só a quem ela é endereçada. Mapas ficam na aba Mapas."</p>
+                <ul id="aq-lista" class="aq-lista"><li class="vazio">"Carregando…"</li></ul>
+            </section>
+            <dialog id="link-dlg" class="mesa-dlg" aria-labelledby="lk-titulo">
+                <form method="dialog">
+                    <h3 id="lk-titulo">"Adicionar um link"</h3>
+                    <label>"Nome "<input type="text" id="lk-nome" placeholder="Playlist da campanha"/></label>
+                    <label>"Endereço "<input type="text" id="lk-url" placeholder="https://…"/></label>
+                    <label class="chk"><input type="checkbox" id="lk-vis"/>" visível para todos os jogadores"</label>
+                    <div class="dlg-btns">
+                        <button type="button" class="btn" id="lk-cancelar">"Cancelar"</button>
+                        <button type="button" class="btn primary" id="lk-salvar">"Adicionar"</button>
+                    </div>
+                </form>
+            </dialog>
         }
         .into_any(),
         _ => view! { <p class="muted">{SOON_TEXT}</p> }.into_any(),
@@ -234,6 +267,18 @@ mod tests {
         }
         assert!(!h.contains(SOON_TEXT));
         assert!(html(PAGES[1], true).contains(SOON_TEXT));
+        let files = html(PAGES[3], true);
+        for id in [
+            "aq-acoes",
+            "aq-dica\" hidden",
+            "aq-lista",
+            "link-dlg",
+            "lk-url",
+            "lk-salvar",
+        ] {
+            assert!(files.contains(&format!("id=\"{id}")), "{id}");
+        }
+        assert!(!files.contains(SOON_TEXT));
     }
 
     #[test]

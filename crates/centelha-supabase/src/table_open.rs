@@ -314,6 +314,9 @@ pub struct OpenedTable {
     pub crumbs: Vec<Crumb>,
     /// O título da janela.
     pub title: String,
+    /// Quem abriu (o `user.id` da sessão): os corpos das abas gravam com ele (o `dono_id` dos arquivos, por
+    /// exemplo). Vazio no que [`opened_table`] monta; o [`Client::open_table`] o preenche.
+    pub user_id: String,
 }
 
 impl OpenedTable {
@@ -437,6 +440,7 @@ pub fn opened_table(id: &str, row: &OpenTableRow, is_master: bool, tab: &str) ->
         },
         crumbs,
         title,
+        user_id: String::new(),
     }
 }
 
@@ -533,7 +537,9 @@ impl<T: Transport> Client<T> {
                 id: Some(id.to_owned()),
             });
         }
-        TableOpened::Ready(Box::new(opened_table(id, &row, is_master, tab)))
+        let mut opened = opened_table(id, &row, is_master, tab);
+        user_id.clone_into(&mut opened.user_id);
+        TableOpened::Ready(Box::new(opened))
     }
 
     /// "Gerar novo": o código novo (`textContent` da resposta), ou o texto do erro.

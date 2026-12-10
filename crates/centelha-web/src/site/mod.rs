@@ -161,6 +161,7 @@ pub const LOGIN_REQUIRED: &[&str] = &[
     table_page::PAGES[0].path,
     table_page::PAGES[1].path,
     table_page::PAGES[2].path,
+    table_page::PAGES[3].path,
 ];
 
 /// O caminho base com `/` no começo e no fim (`centelha` vira `/centelha/`;
@@ -1285,7 +1286,7 @@ fn glossary_scales(
 }
 
 /// As páginas fora da busca e com `noindex`: o editor do bestiário (tarefa 059), a entrada (tarefa 081) e as que
-/// exigem login e só têm texto útil depois da sessão (`mesas/`, tarefa 068, `personagem/`, tarefa 071, e as da mesa, F5).
+/// exigem login e só têm texto útil depois da sessão (`mesas/`, tarefa 068, `personagem/`, tarefa 071, e as da mesa, F5, F9 e F10).
 /// O `<main>` leva `data-pagefind-ignore="all"`, sem `data-pagefind-body`.
 pub(crate) fn out_of_search(path: &str) -> bool {
     [
@@ -1296,6 +1297,7 @@ pub(crate) fn out_of_search(path: &str) -> bool {
         table_page::PAGES[0].path,
         table_page::PAGES[1].path,
         table_page::PAGES[2].path,
+        table_page::PAGES[3].path,
     ]
     .contains(&path)
 }
