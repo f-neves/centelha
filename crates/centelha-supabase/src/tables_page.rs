@@ -549,7 +549,7 @@ pub(crate) fn js_text(v: &Value) -> String {
 }
 
 /// `String(numero)` do JavaScript: sem expoente de `1e-6` a `1e21` (exclusive), com expoente fora disso.
-fn js_number_text(value: f64) -> String {
+pub(crate) fn js_number_text(value: f64) -> String {
     if value.is_nan() {
         return "NaN".to_owned();
     }

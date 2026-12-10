@@ -7,6 +7,9 @@ rust-version.workspace = true
 publish.workspace = true
 
 [dependencies]
+# O resumo da ficha no Grupo da mesa (o `resumoFicha` do motor).
+centelha-engine = { path = "../centelha-engine" }
+centelha-data = { path = "../centelha-data" }
 centelha-supabase = { path = "../centelha-supabase" }
 # A ficha salva vai para o painel como texto JSON (`personagem/`).
 serde_json = { version = "1.0.154", features = ["float_roundtrip", "preserve_order"] }
@@ -18,7 +21,7 @@ wasm-bindgen = { workspace = true }
 js-sys = { workspace = true }
 # A mesma versão que o Leptos já traz (Cargo.lock).
 wasm-bindgen-futures = "=0.4.80"
-web-sys = { workspace = true, features = ["Blob", "Clipboard", "CssStyleDeclaration", "CustomEvent", "Document", "DomTokenList", "Element", "Event", "EventTarget", "File", "FileList", "HtmlAnchorElement", "HtmlButtonElement", "HtmlCollection", "HtmlDialogElement", "HtmlElement", "HtmlFormElement", "HtmlInputElement", "HtmlTextAreaElement", "KeyboardEvent", "Location", "Navigator", "Node", "NodeList", "Range", "Selection", "Storage", "UrlSearchParams", "Window"] }
+web-sys = { workspace = true, features = ["Blob", "Clipboard", "CssStyleDeclaration", "CustomEvent", "Document", "DomTokenList", "Element", "Event", "EventTarget", "File", "FileList", "HtmlAnchorElement", "HtmlButtonElement", "HtmlCollection", "HtmlDialogElement", "HtmlElement", "HtmlFormElement", "HtmlInputElement", "HtmlTextAreaElement", "KeyboardEvent", "Location", "Navigator", "Node", "NodeList", "Range", "Selection", "Storage", "Url", "UrlSearchParams", "Window"] }
 
 
 [lints]

@@ -194,6 +194,7 @@ version = "0.1.0"
 name = "centelha-conta"
 version = "0.1.0"
 dependencies = [
+ "centelha-engine",
  "centelha-supabase",
  "centelha-telas",
  "js-sys",
@@ -258,6 +259,8 @@ dependencies = [
 name = "centelha-telas"
 version = "0.1.0"
 dependencies = [
+ "centelha-data",
+ "centelha-engine",
  "centelha-supabase",
  "js-sys",
  "serde_json",

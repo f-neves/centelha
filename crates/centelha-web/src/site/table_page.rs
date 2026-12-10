@@ -161,9 +161,129 @@ fn body(tab: &str) -> AnyView {
     }
 }
 
+/// Os catálogos da ficha que o Grupo lê (o resumo de cada ficha no motor).
+pub const GROUP_DATA: [&str; 5] = [
+    "ficha-regras",
+    "ficha-racas",
+    "ficha-armas",
+    "ficha-armaduras",
+    "ficha-escudos",
+];
+
+/// O corpo do Grupo (`grupo.astro`): as caixas nascem vazias e a tela as escreve; os botões de vaga e os três
+/// diálogos e o XP inicial e a gravação dos vereditos.
+fn group_body() -> impl IntoView {
+    view! {
+        <section class="bloco">
+            <div class="bloco-cab">
+                <h2>"Personagens"</h2>
+                <div class="bloco-acoes">
+                    <button class="btn mini" id="assumir-cod" type="button">"Assumir ficha por código"</button>
+                    <button class="btn mini" id="nova-vaga" type="button" hidden>"+ ficha de vaga"</button>
+                    <button class="btn primary mini" id="novo-pers" type="button">"Novo personagem"</button>
+                </div>
+            </div>
+            <div id="aviso-fichas"></div>
+            <div id="pers-grade" class="pers-grade"><p class="vazio">"Carregando…"</p></div>
+        </section>
+
+        <section class="bloco" id="sec-passivos" hidden>
+            <div class="bloco-cab">
+                <h2>"Passivos do grupo " <small>"· para rolar atrás do escudo"</small></h2>
+            </div>
+            <div class="tab-wrap" id="passivos"></div>
+            <p class="muted nota-mini">"O número é o " <strong>"Valor Passivo"</strong> " do livro: (Atributo + Habilidade) × 2 + 2 × mín(Centelha, Habilidade), sem a Especialidade, que só soma quando o escopo dela se aplica. Embaixo, o pool para rolar de verdade."</p>
+        </section>
+
+        <section class="bloco" id="sec-visao" hidden>
+            <div class="bloco-cab"><h2>"Visão geral"</h2></div>
+            <div class="tab-wrap" id="visao"></div>
+        </section>
+
+        <section class="bloco">
+            <div class="bloco-cab"><h2>"Membros da mesa"</h2></div>
+            <ul id="membros" class="membros"></ul>
+        </section>
+
+        <section class="bloco" id="sec-xp" hidden>
+            <div class="bloco-cab"><h2>"XP inicial das fichas"</h2></div>
+            <div class="painel xp-caixa">
+                <input type="number" id="xp-inicial" min="0" step="10"/>
+                <button class="btn mini" id="xp-salvar" type="button">"Salvar"</button>
+                <span class="salvo" id="xp-salvo"></span>
+                <p class="muted nota-mini">"Orçamento com que os jogadores montam a ficha nesta mesa. Vale para quem ainda não tem XP próprio; definido o XP de um personagem na página dele, o individual manda."</p>
+            </div>
+        </section>
+
+        <section class="bloco" id="sec-gravar" hidden>
+            <div class="bloco-cab"><h2>"Gravar os vereditos desta mesa"</h2></div>
+            <div class="painel">
+                <label class="linha-op">
+                    <input type="checkbox" id="gravar-lances"/>
+                    <span>"Gravar, em cada golpe, o que a régua calculou e o que eu apertei"</span>
+                </label>
+                <span class="salvo" id="gravar-salvo"></span>
+                <p class="muted nota-mini"><strong>"Para que serve."</strong>" A folha do golpe calcula sozinha se foi acerto, raspão ou erro, e você aperta um dos três botões. Saber com que frequência os dois discordam é o que decide se aquele botão pode ser automático ou se ele é decisão sua. Hoje esse número não existe."</p>
+                <p class="muted nota-mini"><strong>"O que fica gravado:"</strong>" o total rolado, o ajuste, a Defesa, a margem do Quase-Acerto, o veredito da régua, o botão que você apertou, o encontro, o Tick e a hora. "<strong>"O que NÃO fica:"</strong>" o motivo que você escreve no ajuste, nome de peça ou de personagem, o dano, a Vida, o alvo, e nada do que se fala na mesa."</p>
+                <p class="muted nota-mini"><strong>"Quem vê:"</strong>" só você. Nem os jogadores desta mesa, nem outro mestre, nem quem tiver o link."</p>
+                <p class="muted nota-mini"><strong>"Por quanto tempo:"</strong>" "<strong>"até alguém apagar"</strong>". Existe uma função de limpeza no banco, mas ela precisa ser chamada à mão e nada a chama sozinha: enquanto isso não acontecer, os dados ficam. Você apaga os seus quando quiser, e desligar aqui faz o banco recusar a próxima gravação na hora."</p>
+                <p class="muted nota-mini">"Vale só para esta mesa. Não existe interruptor geral."</p>
+            </div>
+        </section>
+
+        <dialog id="vaga-dlg" class="mesa-dlg">
+            <form method="dialog">
+                <h3>"Nova ficha de vaga"</h3>
+                <p class="muted dlg-txt">"Uma ficha sem dono, guardada na mesa. Monte agora e entregue quando o jogador chegar: ele assume com o código, ou você atribui pelo nome dele aqui."</p>
+                <label>"Rótulo da vaga " <input type="text" id="vg-rotulo" placeholder="Vaga do arqueiro"/></label>
+                <div class="grade2">
+                    <label>"Nome do personagem " <input type="text" id="vg-nome" placeholder="pode ficar em branco"/></label>
+                    <label>"Conceito " <input type="text" id="vg-conceito" placeholder="Batedor élfico"/></label>
+                </div>
+                <div class="dlg-btns">
+                    <button type="button" class="btn" id="vg-cancelar">"Cancelar"</button>
+                    <button type="button" class="btn primary" id="vg-criar">"Criar vaga"</button>
+                </div>
+            </form>
+        </dialog>
+
+        <dialog id="atrib-dlg" class="mesa-dlg">
+            <form method="dialog">
+                <h3 id="at-titulo">"Atribuir a quem?"</h3>
+                <p class="muted dlg-txt" id="at-dica"></p>
+                <div id="at-lista" class="at-lista"></div>
+                <div class="dlg-btns">
+                    <button type="button" class="btn" id="at-cancelar">"Cancelar"</button>
+                    <button type="button" class="btn primary" id="at-ok" disabled>"Entregar a ficha"</button>
+                </div>
+            </form>
+        </dialog>
+
+        <dialog id="cod-dlg" class="mesa-dlg">
+            <form method="dialog">
+                <h3>"Assumir uma ficha"</h3>
+                <p class="muted dlg-txt">"O mestre entrega um código de seis caracteres junto com o convite da mesa. Você precisa já estar na mesa para assumir."</p>
+                <label>"Código da ficha " <input type="text" id="cd-codigo" placeholder="A1B2C3" maxlength="6" autocomplete="off"/></label>
+                <p class="erro" id="cd-erro" hidden></p>
+                <div class="dlg-btns">
+                    <button type="button" class="btn" id="cd-cancelar">"Cancelar"</button>
+                    <button type="button" class="btn primary" id="cd-ok">"Assumir"</button>
+                </div>
+            </form>
+        </dialog>
+    }
+}
+
 /// Uma página da mesa. `accounts`: o build tem o endereço e a chave pública do Supabase.
 #[component]
-pub fn TablePageView(base: String, accounts: bool, page: TablePage) -> impl IntoView {
+pub fn TablePageView(
+    base: String,
+    accounts: bool,
+    page: TablePage,
+    /// Os catálogos da ficha que a aba usa (o Grupo resume as fichas com o motor), um `<script type="application/json">` cada.
+    #[prop(optional)]
+    data: Vec<(&'static str, String)>,
+) -> impl IntoView {
     let script = mount_script(&base, page.tab);
     let tabs = PAGES
         .iter()
@@ -213,6 +333,7 @@ pub fn TablePageView(base: String, accounts: bool, page: TablePage) -> impl Into
         </div>
 
         <div id="mesa-corpo" hidden>{body(page.tab)}</div>
+        {data.into_iter().map(|(id, text)| view! { <script type="application/json" id=id inner_html=text></script> }).collect_view()}
         <script type="module" inner_html=script></script>
     }
 }

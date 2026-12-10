@@ -26,6 +26,7 @@
 //   tests/parity/collate.json     a colação do localeCompare com 'pt' (collate.mjs)
 //   tests/parity/table-open.json  abrir a mesa: o cabeçalho, as abas, os botões e os nomes (table-open.mjs)
 //   tests/parity/ficha-card.json  o HTML da ficha resumida, o cardFichaHTML executado (ficha-card.mjs)
+//   tests/parity/group-page.json  o corpo da aba Grupo da mesa, a leitura e os cliques: os pedidos, o HTML e os diálogos (group-page.mjs)
 //
 // O JSON não guarda -0 (o JSON.stringify escreve 0). Para a referência não
 // esconder um -0, todo -0 das saídas é gravado como o texto "-0", e o teste do
@@ -69,6 +70,7 @@ import { buildTableFilesPageCases } from './table-files-page.mjs';
 import { buildCharacterPageCases } from './character-page.mjs';
 import { buildTableOpenCases } from './table-open.mjs';
 import { buildFichaCardCases } from './ficha-card.mjs';
+import { buildGroupPageCases } from './group-page.mjs';
 import { buildCharacterFilesCases } from './character-files.mjs';
 import { buildCharacterSaveCases } from './character-save.mjs';
 import { buildReadRetryCases } from './read-retry.mjs';
@@ -930,6 +932,19 @@ write('character-save.json', {
   cases: characterSave.cases,
 }, 'cases');
 console.log(`${characterSave.cases.length} cenários de salvar e agir na ficha`);
+// O corpo da aba Grupo (src/pages/mesa/grupo.astro), a leitura e os cliques: o `<script>` dela rodando de verdade, com o motor.
+const groupPage = await buildGroupPageCases({ srcDir: SRC, postgrest: loadPostgrest(SRC), storage: loadStorage(SRC), transform, sheets: sheetInputs, scratch: os.tmpdir() });
+write('group-page.json', {
+  source,
+  note: 'O corpo da aba Grupo da mesa no site atual (grupo.astro), a leitura e os cliques: cases são os cenários, com o contexto da abertura (scenario.ctx: mestre ou não e a linha da mesa), as respostas que o fetch de mentira deu por rota (scenario.responses), os cliques (scenario.steps) e as respostas das perguntas (scenario.answers), os pedidos que a página fez por rota (out.requests), o que ela escreveu (out.dom: o HTML de cada caixa, o que ficou escondido, o XP inicial e a caixa de gravar), os diálogos que abriu (out.dialogs) e o estado dos diálogos fixos e do endereço no fim (out.modal). As fichas são as do lote de sheets.json; o resumo é o resumoFicha de verdade.',
+  counts: { cases: groupPage.cases.length },
+  uid: groupPage.uid,
+  anon: groupPage.anon,
+  token: groupPage.token,
+  url: groupPage.url,
+  cases: groupPage.cases,
+}, 'cases');
+console.log(`${groupPage.cases.length} cenários do Grupo da mesa`);
 // A repetição da leitura do postgrest-js do site atual: pedidos, esperas e resultado de cada cenário.
 const readRetry = await buildReadRetryCases({ srcDir: SRC, postgrest: loadPostgrest(SRC) });
 write('read-retry.json', {

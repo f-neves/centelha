@@ -29,6 +29,7 @@
 
 pub mod diary;
 pub mod files;
+pub mod group;
 pub mod ids;
 pub mod login;
 pub mod next;
