@@ -13,7 +13,7 @@
 
 use leptos::prelude::*;
 
-use super::CONTA_PKG_NAME;
+use super::{CONTA_PKG_NAME, FICHA_CARD_PKG_NAME};
 
 /// O caminho da página.
 pub const PATH: &str = "mesas";
@@ -31,14 +31,42 @@ pub const TAB_KEY: &str = "centelha:mesas:aba";
 pub const PACKAGE_FAILED_TEXT: &str =
     "Não deu para abrir a página. Recarregue para tentar de novo.";
 
+/// O nome da função global que carrega o pacote da ficha resumida (`centelha-ficha-card`) e devolve o módulo
+/// pronto. O módulo da página a define (o endereço do pacote é do gerador); a tela de `mesas/` a chama no
+/// clique em "Ver ficha resumida", junto com a leitura da ficha. A mesma do `centelha_telas::mesas::CARD_LOADER`.
+pub const CARD_LOADER: &str = "centelhaFichaCard";
+
 /// O módulo da página. Com o Supabase configurado (os `<meta>` do `<head>`), esconde o aviso, mostra o
 /// "Carregando…", carrega o pacote da conta (do mesmo domínio) e monta a tela com o caminho base; sem ele,
 /// mostra o aviso e não carrega nada. A prova de hidratação põe a configuração ao servir a página.
+///
+/// O modal da ficha resumida fecha pelo fundo, pelo ✕ e por Esc. Diferença de propósito (acessibilidade,
+/// tarefa 072): enquanto ele está aberto, o Tab fica dentro dele; ao fechar, o foco volta ao botão "Ver ficha
+/// resumida" que o abriu (o site atual deixava o foco perdido no corpo da página).
 #[must_use]
 pub fn mount_script(base: &str) -> String {
     let url = format!("{base}pkg/{CONTA_PKG_NAME}.js");
+    let card = format!("{base}pkg/{FICHA_CARD_PKG_NAME}.js");
     format!(
-        "const setup = document.getElementById(\"setup\"), loading = document.getElementById(\"carregando\");
+        "const modal = document.getElementById(\"fr-modal\");
+let abriu = null;
+document.addEventListener(\"click\", (e) => {{ const b = e.target.closest?.(\"[data-resumo]\"); if (b) abriu = b; }}, true);
+const fechar = () => {{ modal.hidden = true; document.body.style.overflow = \"\"; if (abriu && abriu.isConnected) abriu.focus(); }};
+modal.querySelectorAll(\"[data-fr-fechar]\").forEach((el) => el.addEventListener(\"click\", fechar));
+document.addEventListener(\"keydown\", (e) => {{
+  if (modal.hidden) return;
+  if (e.key === \"Escape\") {{ fechar(); return; }}
+  if (e.key !== \"Tab\") return;
+  const alvos = [...modal.querySelectorAll(\"button, a[href], input, select, textarea, [tabindex]:not([tabindex='-1'])\")].filter((x) => !x.disabled);
+  if (!alvos.length) return;
+  const i = alvos.indexOf(document.activeElement);
+  const proximo = e.shiftKey ? (i <= 0 ? alvos.length - 1 : i - 1) : (i < 0 || i === alvos.length - 1 ? 0 : i + 1);
+  e.preventDefault();
+  alvos[proximo].focus();
+}});
+let fichaCard = null;
+globalThis.{CARD_LOADER} = () => (fichaCard ||= import(\"{card}\").then(async (m) => {{ await m.default(); return m; }}).catch((e) => {{ fichaCard = null; throw e; }}));
+const setup = document.getElementById(\"setup\"), loading = document.getElementById(\"carregando\");
 if (document.querySelector('meta[name=\"centelha-supabase-url\"]')) {{
   setup.hidden = true;
   loading.hidden = false;
@@ -117,6 +145,16 @@ pub fn MesasPage(base: String, accounts: bool) -> impl IntoView {
             </div>
             <p id="msg" class="msg" role="status" aria-live="polite"></p>
         </div>
+
+        // O modal da ficha resumida (o FichaResumo.astro do site atual): nasce vazio, e o pacote
+        // centelha_ficha_card o preenche no clique em "Ver ficha resumida".
+        <div id="fr-modal" class="fr-modal" hidden role="dialog" aria-modal="true" aria-label="Ficha Resumida">
+            <div class="fr-back" data-fr-fechar></div>
+            <div class="fr-box">
+                <button class="fr-x" type="button" data-fr-fechar aria-label="Fechar">"✕"</button>
+                <div id="fr-body"></div>
+            </div>
+        </div>
         <script type="module" inner_html=script></script>
     }
 }
@@ -163,9 +201,16 @@ mod tests {
             "{s}"
         );
         let configured = s.find("centelha-supabase-url").unwrap();
-        assert!(configured < s.find("import(").unwrap());
+        // a conta só carrega com a configuração (o carregador da ficha resumida, antes, só se define)
+        assert!(configured < s.find("await import(").unwrap());
         assert!(s.contains(PACKAGE_FAILED_TEXT));
-        assert!(html(true).contains("<script type=\"module\">const setup"));
+        assert!(html(true).contains("<script type=\"module\">const modal"));
+        // o pacote da ficha resumida só pelo carregador global, no clique
+        assert!(
+            s.contains("import(\"/centelha/pkg/centelha_ficha_card.js\")"),
+            "{s}"
+        );
+        assert!(s.contains(&format!("globalThis.{CARD_LOADER} = ")), "{s}");
     }
 
     #[test]
@@ -180,6 +225,8 @@ mod tests {
             "form-criar",
             "form-entrar",
             "msg",
+            "fr-modal",
+            "fr-body",
         ] {
             assert!(h.contains(&format!("id=\"{id}\"")), "{id}");
         }

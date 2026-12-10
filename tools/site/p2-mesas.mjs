@@ -11,7 +11,10 @@
 //   sem sessão         a página manda para `entrar/?proximo=<caminho com a consulta>` e não lê as tabelas;
 //   com sessão         as duas listas com os cartões (retrato assinado e carregado, "Sem nome", o código só para
 //                      o mestre, os destinos), as contagens, as abas (clique, setas e a escolha guardada), o
-//                      código recusado (a mensagem de erro e o botão de volta), o duplo clique em "+ Novo
+//                      código recusado (a mensagem de erro e o botão de volta), "Ver ficha resumida" (o
+//                      "abrindo…", o card no modal com o HTML da ficha como texto, os números do motor, o foco,
+//                      Esc, o pacote e os dados só depois do clique e uma vez, a ficha que não abre, e o pacote
+//                      que não carrega dizendo que não deu), o duplo clique em "+ Novo
 //                      Personagem" que cria uma ficha só e vai para ela, e a mesa criada com o texto como foi
 //                      escrito, indo para o Escudo. As páginas de destino (`personagem`, `mesa`) ainda não existem
 //                      no Rust: a prova as responde com uma página vazia e confere só o endereço.
@@ -45,6 +48,12 @@ function data(user) {
   };
 }
 
+/** A ficha da primeira ficha da lista, para o card: HTML no conceito e no jogador, que o card escapa. */
+const SUMMARY_SHEET = {
+  id: { nome: 'Outro nome', conceito: '<img src=x onerror="window.__p2xss=1">', jogador: '<b>Ana</b>' },
+  raca: 'humano', attrs: { forca: 3, destreza: 2, vigor: 2 }, skills: { armas: 2 }, centelha: 2, willpower: 3,
+};
+
 const routed = new WeakSet();
 /** As rotas das tabelas e do Storage, uma vez por servidor falso. */
 function addRoutes(fakeAuth) {
@@ -53,6 +62,14 @@ function addRoutes(fakeAuth) {
   const mine = (session) => (session ? data(session.user) : null);
   const denied = { status: 401, json: { code: 'PGRST301', message: 'JWT expired' } };
   fakeAuth.route('GET', (p, q) => p === '/rest/v1/personagens' && !q?.id, ({ session }) => (session ? { json: mine(session).chars } : denied));
+  // "Ver ficha resumida": a ficha da primeira (com HTML no conceito e no jogador), e um erro na segunda.
+  // A leitura demora um pouco, para a prova ver o "abrindo…".
+  fakeAuth.route('GET', (p, q) => p === '/rest/v1/personagens' && q?.select === 'ficha', async ({ entry, session }) => {
+    if (!session) return denied;
+    await new Promise((ok) => setTimeout(ok, 400));
+    if (entry.query.id === 'eq.p2-ficha-1') return { json: [{ ficha: SUMMARY_SHEET }] };
+    return { status: 500, json: { code: 'XX000', details: null, hint: null, message: 'falhou de propósito' } };
+  });
   fakeAuth.route('GET', (p) => p === '/rest/v1/mesa_membros', ({ session }) => (session ? { json: mine(session).members } : denied));
   fakeAuth.route('POST', (p) => p === '/storage/v1/object/sign/personagens', ({ entry, session }) => {
     if (!session) return denied;
@@ -130,7 +147,7 @@ export async function checkMesasPart(env, rel, ctx, viewer) {
     if (got.wasm.some((w) => w !== 'centelha_web_bg.wasm')) problem(`WebAssembly além do comum: ${got.wasm}`);
     if (packageRequests.length) problem('sem a configuração a página baixou o pacote da conta');
     if (calls.length) problem(`sem a configuração a página pediu ao servidor: ${JSON.stringify(calls)}`);
-    if ((await ev(page, 'document.body.innerText')) !== before) problem('sem a configuração o texto da página mudou');
+    if ((await ev(page, 'document.body.innerText')) !== before) problem(`sem a configuração o texto da página mudou: ${JSON.stringify(before)} → ${JSON.stringify(await ev(page, 'document.body.innerText'))}`);
     return `ilhas em ${hydrateMs} ms`;
   }
 
@@ -167,7 +184,7 @@ export async function checkMesasPart(env, rel, ctx, viewer) {
   const [a, b] = got.pers;
   if (a?.nome !== 'Ayla' || a?.conceito !== 'Bardo' || a?.onde !== 'Mesa do Norte' || a?.href !== `${base}personagem?id=p2-ficha-1` || !a?.img?.startsWith(`${fakeAuth.url}/storage/v1/object/sign/personagens/`)) say('o cartão da ficha com retrato');
   if (b?.nome !== 'Sem nome' || b?.onde !== 'Ficha avulsa' || !b?.vazio || b?.img !== null) say('o cartão da ficha sem nome nem retrato');
-  if (got.pers.some((p) => p.resumo)) say('"Ver ficha resumida" só volta depois da F4a');
+  if (!got.pers.every((p) => p.resumo)) say('cada ficha com o botão "Ver ficha resumida"');
   const [m, j] = got.mesas;
   if (m?.papel !== 'Mestre' || m?.cod !== 'ABC123' || m?.desc !== 'Às sextas' || m?.href !== `${base}mesa?id=p2-mesa-1`) say('o cartão do mestre');
   if (j?.papel !== 'Jogador' || j?.cod !== null || j?.nome !== 'Mesa <do Sul>' || j?.href !== `${base}mesa/grupo?id=p2-mesa-2`) say('o cartão do jogador (sem código, nome escapado, vai ao Grupo)');
@@ -194,6 +211,69 @@ export async function checkMesasPart(env, rel, ctx, viewer) {
   const refused = await ev(page, "({ msg: document.getElementById('msg').textContent, erro: document.getElementById('msg').classList.contains('erro'), off: document.querySelector('#form-entrar button[type=submit]').disabled })");
   if (!refused.erro || !refused.msg.includes('codigo invalido') || refused.off) problem(`o código recusado: ${JSON.stringify(refused)}`);
   if (!calls.some((c) => c.path === '/rest/v1/rpc/entrar_na_mesa' && c.body === '{"p_codigo":"zzzzzz"}')) problem(`o pedido de entrar: ${JSON.stringify(calls.filter((c) => c.path.includes('rpc')))}`);
+
+  // "Ver ficha resumida" (tarefa 072): o botão mostra que abre, a ficha e o pacote chegam juntos, o card abre
+  // no modal com o texto da ficha escapado, Esc fecha; a segunda ficha dá erro na linha de mensagem.
+  const BTN = (n) => `document.querySelectorAll('#lista-pers .pc-resumo')[${n}]`;
+  await ev(page, `${BTN(0)}.click()`);
+  const opening = await ev(page, `({ text: ${BTN(0)}.textContent, off: ${BTN(0)}.disabled })`);
+  if (opening.text !== 'abrindo…' || !opening.off) problem(`o botão enquanto abre: ${JSON.stringify(opening)}`);
+  await page.waitFor("!document.getElementById('fr-modal').hidden && !!document.querySelector('#fr-body .fr-card')", 20000)
+    .catch(() => problem('o card da ficha resumida não abriu'));
+  const card = await ev(page, `(() => {
+    const b = document.getElementById('fr-body');
+    const t = (s) => b.querySelector(s)?.textContent ?? null;
+    return { nome: t('.fr-nome'), con: t('.fr-con'), badges: [...b.querySelectorAll('.fr-badge')].map((e) => e.textContent),
+      injected: b.querySelectorAll('.fr-corpo img').length, xss: window.__p2xss ?? null,
+      vida: [...b.querySelectorAll('.fr-stats div')].find((d) => d.querySelector('dt')?.textContent === 'Vida')?.querySelector('dd')?.textContent ?? null,
+      retrato: b.querySelector('.fr-arte img')?.getAttribute('src') ?? null, cent: !!b.querySelector('.fr-cent .centelha-spark'),
+      foco: document.activeElement?.classList.contains('fr-x') ?? false, overflow: document.body.style.overflow,
+      btn: { text: ${BTN(0)}.textContent, off: ${BTN(0)}.disabled } };
+  })()`);
+  const cardSay = (m) => problem(`${m}: ${JSON.stringify(card)}`);
+  if (card.nome !== 'Ayla') cardSay('o nome do card é o da lista');
+  if (card.con !== '<img src=x onerror="window.__p2xss=1">' || card.injected !== 0 || card.xss !== null) cardSay('o HTML da ficha tem de sair como texto');
+  if (JSON.stringify(card.badges) !== JSON.stringify(['Humano', 'Mesa do Norte', '<b>Ana</b>'])) cardSay('as etiquetas: a raça, a mesa e o jogador escapado');
+  if (!/^\d+$/.test(card.vida ?? '')) cardSay('a Vida do motor');
+  if (!card.retrato?.startsWith(`${fakeAuth.url}/storage/v1/object/sign/personagens/`) || !card.cent) cardSay('o retrato assinado e a faísca da Centelha');
+  if (!card.foco || card.overflow !== 'hidden') cardSay('o foco no fechar e a página travada atrás do modal');
+  if (card.btn.text !== 'Ver ficha resumida' || card.btn.off) cardSay('o botão de volta ao normal');
+  // o Tab fica no modal (diferença de propósito, acessibilidade)
+  await ev(page, "document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true }))");
+  await ev(page, "document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', shiftKey: true, bubbles: true, cancelable: true }))");
+  const trapped = await ev(page, "document.getElementById('fr-modal').contains(document.activeElement)");
+  if (!trapped) problem('o Tab saiu do modal aberto');
+  await ev(page, "document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))");
+  const closed = await ev(page, `({ hidden: document.getElementById('fr-modal').hidden, overflow: document.body.style.overflow, foco: document.activeElement === ${BTN(0)} })`);
+  if (!closed.hidden || closed.overflow !== '' || !closed.foco) problem(`Esc fecha o modal e devolve o foco ao botão que o abriu: ${JSON.stringify(closed)}`);
+  // reabre e fecha pelo fundo: o foco volta do mesmo jeito
+  await ev(page, `${BTN(0)}.click()`);
+  await page.waitFor("!document.getElementById('fr-modal').hidden && !!document.querySelector('#fr-body .fr-card')", 20000).catch(() => problem('o card não reabriu'));
+  await page.waitFor(`!${BTN(0)}.disabled`, 5000).catch(() => {});
+  await ev(page, "document.querySelector('#fr-modal .fr-back').click()");
+  const back = await ev(page, `({ hidden: document.getElementById('fr-modal').hidden, foco: document.activeElement === ${BTN(0)} })`);
+  if (!back.hidden || !back.foco) problem(`o fundo fecha o modal e devolve o foco: ${JSON.stringify(back)}`);
+  await ev(page, `${BTN(1)}.click()`);
+  await page.waitFor("document.getElementById('msg').textContent.startsWith('Erro ao abrir a ficha')", 15000).catch(() => {});
+  const failed = await ev(page, `({ msg: document.getElementById('msg').textContent, erro: document.getElementById('msg').classList.contains('erro'), hidden: document.getElementById('fr-modal').hidden, text: ${BTN(1)}.textContent, off: ${BTN(1)}.disabled })`);
+  if (failed.msg !== 'Erro ao abrir a ficha: falhou de propósito' || !failed.erro || !failed.hidden || failed.text !== 'Ver ficha resumida' || failed.off) problem(`a ficha que não abre: ${JSON.stringify(failed)}`);
+  const cardWasm = (await ev(page, STATE)).wasm.sort();
+  if (JSON.stringify(cardWasm) !== JSON.stringify(['centelha_conta_bg.wasm', 'centelha_ficha_card_bg.wasm', 'centelha_web_bg.wasm'])) problem(`os WebAssembly depois do clique: ${cardWasm}`);
+  const dataReads = await ev(page, "performance.getEntriesByType('resource').filter((r) => r.name.endsWith('dados/ficha-card.json')).length");
+  if (dataReads !== 1) problem(`o arquivo de dados do card foi buscado ${dataReads} vezes, e devia ser 1`);
+  const sheetReads = calls.filter((c) => c.method === 'GET' && c.path === '/rest/v1/personagens').length - 1;
+  if (sheetReads !== 3) problem(`as leituras da ficha: ${sheetReads}, e deviam ser 3 (duas aberturas e o erro)`);
+
+  // o pacote do card que não carrega (numa aba à parte): a página diz que não deu, e o botão volta
+  {
+    const broken = await open(rel);
+    await broken.page.waitFor("document.querySelectorAll('#lista-pers .pc-resumo').length > 0", 15000).catch(() => problem('a página não reabriu'));
+    await broken.page.send('Network.setBlockedURLs', { urls: ['*centelha_ficha_card*'] });
+    await ev(broken.page, `${BTN(0)}.click()`);
+    await broken.page.waitFor("document.getElementById('msg').classList.contains('erro')", 15000).catch(() => {});
+    const dead = await ev(broken.page, `({ msg: document.getElementById('msg').textContent, hidden: document.getElementById('fr-modal').hidden, text: ${BTN(0)}.textContent, off: ${BTN(0)}.disabled })`);
+    if (dead.msg !== 'Não deu para abrir a ficha resumida. Confira a conexão e tente de novo.' || !dead.hidden || dead.text !== 'Ver ficha resumida' || dead.off) problem(`o pacote do card que não carrega: ${JSON.stringify(dead)}`);
+  }
 
   // o duplo clique em "+ Novo Personagem": uma ficha só, e a página dela
   await ev(page, "(() => { const b = document.getElementById('novo-pers'); b.click(); b.click(); })()");

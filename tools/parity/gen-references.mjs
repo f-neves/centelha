@@ -24,6 +24,7 @@
 //   tests/parity/sheet-editor.json  a ficha nova, o XP gasto, os tetos e os pré-requisitos da ficha interativa (sheet-editor.mjs)
 //   tests/parity/bestiary-card.json  as contas que o card do bestiário faz na hora (bestiary.mjs)
 //   tests/parity/collate.json     a colação do localeCompare com 'pt' (collate.mjs)
+//   tests/parity/ficha-card.json  o HTML da ficha resumida, o cardFichaHTML executado (ficha-card.mjs)
 //
 // O JSON não guarda -0 (o JSON.stringify escreve 0). Para a referência não
 // esconder um -0, todo -0 das saídas é gravado como o texto "-0", e o teste do
@@ -65,6 +66,7 @@ import { buildDiaryPageCases } from './diary-page.mjs';
 import { buildCreaturesPageCases } from './creatures-page.mjs';
 import { buildTableFilesPageCases } from './table-files-page.mjs';
 import { buildCharacterPageCases } from './character-page.mjs';
+import { buildFichaCardCases } from './ficha-card.mjs';
 import { buildCharacterFilesCases } from './character-files.mjs';
 import { buildCharacterSaveCases } from './character-save.mjs';
 import { buildReadRetryCases } from './read-retry.mjs';
@@ -870,6 +872,19 @@ write('character-page.json', {
   cases: characterPage.cases,
 }, 'cases');
 console.log(`${characterPage.cases.length} cenários da página da ficha`);
+// A ficha resumida (src/lib/ficha-card.ts): o cardFichaHTML executado, com o dicionário do nomes-ficha.json.ts.
+const fichaCard = await buildFichaCardCases({ loadTs, loadBundle, sheets });
+write('ficha-card.json', {
+  source,
+  note: 'A ficha resumida do site atual (ficha-card.ts): names é o dicionário que o nomes-ficha.json.ts serve; fichas são as do sheets.json (pelo id) com o HTML do cardFichaHTML sem opções; opcoes, uma grade de opções (retrato, mesa, nome, pos) sobre a primeira ficha (pelo id); hostis, fichas com HTML nos textos livres (com a ficha); semNomes, o card sem o dicionário (as do sheets.json pelo id, as hostis pelo id de hostis). O HTML vai sem os espaços entre etiquetas (veja tools/parity/ficha-card.mjs).',
+  counts: { fichas: fichaCard.fichas.length, opcoes: fichaCard.opcoes.length, hostis: fichaCard.hostis.length, semNomes: fichaCard.semNomes.length },
+  names: fichaCard.names,
+  fichas: fichaCard.fichas,
+  opcoes: fichaCard.opcoes,
+  hostis: fichaCard.hostis,
+  semNomes: fichaCard.semNomes,
+}, ['fichas', 'opcoes', 'hostis', 'semNomes']);
+console.log(`${fichaCard.fichas.length + fichaCard.opcoes.length + fichaCard.hostis.length + fichaCard.semNomes.length} cards da ficha resumida`);
 // O retrato e os arquivos da ficha salva (a mesma página): o código dela rodando de verdade contra o postgrest-js e o storage-js.
 const characterFiles = await buildCharacterFilesCases({ srcDir: SRC, postgrest: loadPostgrest(SRC), storage: loadStorage(SRC), transform });
 write('character-files.json', {
