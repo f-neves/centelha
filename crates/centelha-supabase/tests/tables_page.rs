@@ -38,7 +38,9 @@ fn block_on<F: Future>(f: F) -> F::Output {
 /// A rota de um pedido, como o gerador a separa.
 fn route(method: &str, url: &str) -> Option<&'static str> {
     Some(
-        if method == "GET" && url.contains("/rest/v1/personagens?") {
+        if method == "GET" && url.contains("/rest/v1/personagens?select=ficha&") {
+            "sheet"
+        } else if method == "GET" && url.contains("/rest/v1/personagens?") {
             "chars"
         } else if method == "GET" && url.contains("/rest/v1/mesa_membros?") {
             "members"
@@ -137,6 +139,8 @@ fn character_json(c: &CharacterCard) -> Value {
         "retrato": c.portrait,
         "estilo": c.portrait.as_ref().map(|_| c.portrait_style.clone()),
         "vazio": c.portrait.is_none(),
+        "mesaNome": c.table_name.clone().unwrap_or_default(),
+        "pos": c.portrait_pos.clone().unwrap_or_else(|| json!({})),
     })
 }
 
@@ -237,6 +241,56 @@ fn the_page_asks_for_and_writes_what_the_site_does_for_every_answer() {
             .enumerate()
         {
             let want = &out["actions"][i];
+            if a["do"] == "resumo" {
+                // "Ver ficha resumida": o clique lê a ficha e abre o card, ou diz o erro
+                let n = a["n"].as_u64().unwrap() as usize;
+                let button = &scenario["resumos"][n];
+                let id = button["id"].as_str().unwrap();
+                let (msg, card) = match block_on(client.character_sheet(&session, id)) {
+                    Ok(sheet) => (
+                        json!({"text": "", "erro": false}),
+                        json!([{"ficha": sheet, "ctx": {
+                            "nome": button["nome"],
+                            "mesa": button["mesa"],
+                            "retrato": button["img"],
+                        }}]),
+                    ),
+                    Err(e) => (
+                        json!({"text": centelha_supabase::sheet_error_text(&e), "erro": true}),
+                        json!([]),
+                    ),
+                };
+                // o que o card recebe: a ficha e o contexto (o `pos` é o JSON do botão, ou nulo se não for JSON)
+                let got_card: Vec<Value> = card
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .map(|c| {
+                        let mut ctx = c["ctx"].clone();
+                        ctx["retrato"] = match button["img"].as_str() {
+                            Some("") | None => Value::Null,
+                            Some(s) => json!(s),
+                        };
+                        ctx["mesa"] = json!(button["mesa"].as_str().unwrap_or(""));
+                        ctx["pos"] = serde_json::from_str(button["pos"].as_str().unwrap_or("{}"))
+                            .unwrap_or(Value::Null);
+                        json!({"ficha": c["ficha"], "ctx": ctx})
+                    })
+                    .collect();
+                if msg != want["msg"]
+                    || json!(got_card) != want["card"]
+                    || want["botao"]["texto"] != "ver ficha resumida"
+                    || want["botao"]["desligado"] != false
+                {
+                    diffs.push(format!(
+                        "{name}: ação {i} (resumo)
+  Rust {msg} {got_card:?}
+  site {} {} {}",
+                        want["msg"], want["card"], want["botao"]
+                    ));
+                }
+                continue;
+            }
             let (msg, href): (Value, Option<String>) = match a["do"].as_str().unwrap() {
                 "novo" => match block_on(client.create_blank_character(&session, user)) {
                     Ok(id) => (

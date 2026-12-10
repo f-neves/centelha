@@ -14,9 +14,10 @@ use std::cell::Cell;
 use std::rc::Rc;
 
 use centelha_supabase::{
-    ActionResult, AttachmentUpload, Auth, Client, Config, FetchTransport, FichaApi, FileItem,
-    FileList, FileUpload, FilesApi, FlowOutcome, LinkAdd, Loaded, MesasApi, Opened, PortraitUpload,
-    Remote, SaveApi, SessionStorage, SheetAction, Target, TextField, XpSave,
+    ActionResult, AttachmentUpload, Auth, Client, Config, Created, DiaryApi, DiaryContext,
+    DiaryEdit, FetchTransport, FichaApi, FileItem, FileList, FileUpload, FilesApi, FlowOutcome,
+    LinkAdd, Loaded, MesasApi, NotesRead, Opened, PortraitUpload, Remote, SaveApi, SessionStorage,
+    SessionsRead, SheetAction, SheetApi, SheetRead, Target, TextField, XpSave,
 };
 use wasm_bindgen::JsCast;
 use wasm_bindgen::prelude::{Closure, wasm_bindgen};
@@ -410,10 +411,40 @@ impl FichaApi for BrowserApi {
     }
 }
 
+/// O [`SheetApi`] do "Ver ficha resumida" de `mesas/` (tarefa 072): a mesma sessão e o mesmo `fetch`.
+impl SheetApi for BrowserApi {
+    fn character_sheet(&self, character_id: &str) -> impl Future<Output = SheetRead> {
+        tables::character_sheet(&self.auth, &self.client, now_ms(), character_id)
+    }
+}
+
 impl BrowserApi {
     /// O `SessionApi` desta sessão do navegador (o mesmo que o teste usa com transporte de mentira).
     fn session_api(&self) -> SessionApi<'_, FetchTransport, BrowserStorage> {
         SessionApi::new(&self.auth, &self.client, now_ms)
+    }
+}
+
+/// O [`DiaryApi`] do Diário da mesa (tarefa 093): a mesma sessão e o mesmo `fetch`.
+impl DiaryApi for BrowserApi {
+    async fn sessions(&self, ctx: &DiaryContext) -> Remote<SessionsRead> {
+        self.session_api().sessions(ctx).await
+    }
+
+    async fn notes(&self, ctx: &DiaryContext) -> Remote<NotesRead> {
+        self.session_api().notes(ctx).await
+    }
+
+    async fn new_session(&self, ctx: &DiaryContext, today: &str) -> Remote<Created> {
+        self.session_api().new_session(ctx, today).await
+    }
+
+    async fn new_note(&self, ctx: &DiaryContext) -> Remote<Created> {
+        self.session_api().new_note(ctx).await
+    }
+
+    async fn edit(&self, change: &DiaryEdit) -> Remote<()> {
+        self.session_api().edit(change).await
     }
 }
 

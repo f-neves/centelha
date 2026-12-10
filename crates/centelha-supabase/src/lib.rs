@@ -53,6 +53,7 @@ mod character_page;
 mod character_save;
 mod client;
 mod config;
+mod diary_page;
 mod error;
 mod flow;
 mod group;
@@ -91,6 +92,17 @@ pub use character_save::{
 };
 pub use client::Client;
 pub use config::{Config, Session};
+pub use diary_page::{
+    Created, DELETE_NOTE_TEXT, DELETE_NOTE_TITLE, DELETE_OK, DELETE_SESSION_TEXT,
+    DELETE_SESSION_TITLE, DIARY_DEBOUNCE_MS, DIARY_SAVED_MS, DiaryApi, DiaryContext, DiaryEdit,
+    DiaryNoteRow, DiarySessionRow, EMPTY_NOTES_MASTER, EMPTY_NOTES_PLAYER, EMPTY_SESSIONS_MASTER,
+    EMPTY_SESSIONS_PLAYER, MasterNote, MasterSession, NEW_NOTE_TITLE, NO_SUMMARY_TEXT,
+    NO_TITLE_TEXT, NotesRead, PlayerNote, PlayerSession, SESSIONS_WHAT, SessionNumber,
+    SessionsRead, delete_note_mutation, delete_session_mutation, diary_error_text, format_date,
+    last_number_query, new_note_mutation, new_session_mutation, next_number, note_update_mutation,
+    note_visible_mutation, notes_query, notes_view, old_database, session_update_mutation,
+    session_value, session_visible_mutation, sessions_query, sessions_view,
+};
 pub use error::Error;
 pub use flow::{
     SheetAction, flow_error_text, set_xp_mutation, sheet_action_mutation, xp_from_input,
@@ -137,10 +149,12 @@ pub use tables_page::{
     ActionResult, BLANK_CHARACTER_NAME, CHARACTER_PAGE, CREATING_CHARACTER_TEXT,
     CREATING_TABLE_TEXT, CharacterCard, EMPTY_CHARACTERS, EMPTY_TABLES, GROUP_PAGE,
     JOINING_TABLE_TEXT, Lists, Loaded, MesasApi, MyCharacter, MyMembership, MyTable, NO_NAME_TEXT,
-    NamedTable, PORTRAIT_SECONDS, STANDALONE_TEXT, TAB_KEY, TABLE_PAGE, TableCard, TableRole,
-    blank_character_mutation, character_cards, characters_error_text, create_character_error_text,
+    NamedTable, PORTRAIT_SECONDS, STANDALONE_TEXT, SheetApi, SheetRead, SheetRow, TAB_KEY,
+    TABLE_PAGE, TableCard, TableRole, blank_character_mutation, character_cards,
+    character_sheet_query, characters_error_text, create_character_error_text,
     create_table_error_text, join_table_error_text, js_trim, my_characters_query,
-    my_memberships_query, portrait_paths, tab_count, table_cards, tables_error_text,
+    my_memberships_query, portrait_paths, sheet_error_text, sheet_or_empty, tab_count, table_cards,
+    tables_error_text,
 };
 #[cfg(target_arch = "wasm32")]
 pub use transport::FetchTransport;
