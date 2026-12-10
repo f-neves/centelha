@@ -471,8 +471,8 @@ tbody tr:nth-child(even) { background: color-mix(in srgb, var(--accent) 5%, tran
    com o layout inteiro: 7,0 em a 1280 px e 12,9 em a 375 px.
    O mesmo vale para as páginas largas (as Artes, Equipamentos, Técnicas, as
    Proezas, a inicial: `article.wide`) e para os verbetes do glossário, que
-   pintavam tarde por fazer o layout inteiro antes (relatório 030 da
-   Infraestrutura). Nas largas, a regra vai nos blocos de dentro das seções e
+   pintavam tarde por fazer o layout inteiro antes (relatório 030).
+   Nas largas, a regra vai nos blocos de dentro das seções e
    não nas seções: a contenção corta o colapso da margem do título com a da
    seção, e o visual mudava. Ficam de fora também:
    · o título, pelo mesmo motivo;

@@ -2,7 +2,7 @@
 //!
 //! O gerador escreve na página só o que o editor lê de cada catálogo (os dados enxutos de
 //! `centelha_data::editor_data`), um `<script type="application/json">` por catálogo, como faz com
-//! os da ficha (`sheet_page::load_data`). A tela, que é do Frontend, lê cada bloco pelo `id` daqui e
+//! os da ficha (`sheet_page::load_data`). A tela lê cada bloco pelo `id` daqui e
 //! passa os textos ao `bestiary_editor::Editor::load`.
 
 use std::path::Path;

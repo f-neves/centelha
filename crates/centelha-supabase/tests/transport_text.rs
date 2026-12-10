@@ -1,7 +1,7 @@
 //! O texto de um erro de rede do navegador: o `String(err)` do JavaScript. Os
 //! valores esperados foram tirados do Node (`const e = new Error(m); e.name = n;
 //! String(e)`); o do Chrome numa falha de rede é `TypeError: Failed to fetch`, que a
-//! prova no navegador (`trabalho/backend/sonda061`) confere contra o `fetch` de verdade.
+//! prova no navegador (a sonda da tarefa 061) confere contra o `fetch` de verdade.
 
 use centelha_supabase::js_error_text;
 

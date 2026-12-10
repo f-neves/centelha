@@ -31,6 +31,7 @@ pub mod files;
 pub mod ids;
 pub mod login;
 pub mod next;
+pub mod roster;
 pub mod save;
 pub mod table_files;
 pub mod tables;
