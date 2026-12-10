@@ -53,6 +53,7 @@ mod character_page;
 mod character_save;
 mod client;
 mod config;
+mod creatures_page;
 mod diary_page;
 mod error;
 mod flow;
@@ -92,6 +93,16 @@ pub use character_save::{
 };
 pub use client::Client;
 pub use config::{Config, Session};
+pub use creatures_page::{
+    CLEAR_OK, CLEAR_TEXT, CLEAR_TITLE, EMPTY_ROSTER_MASTER, EMPTY_ROSTER_PLAYER, MIGRATION_11_TEXT,
+    MIGRATION_14_TEXT, NO_GROUP_TEXT, NOTES_DEBOUNCE_MS, REMOVE_OK as ROSTER_REMOVE_OK,
+    REMOVE_TEXT as ROSTER_REMOVE_TEXT, REMOVE_TITLE as ROSTER_REMOVE_TITLE, RosterApi,
+    RosterContext, RosterEdit, RosterRead, RosterRow, RosterWrite, VariantFields, VisionRow,
+    add_creature_row_mutation, old_database as roster_old_database, roster_delete_mutation,
+    roster_error_text, roster_fallback_query, roster_notes_mutation, roster_query,
+    roster_visible_mutation, variant_clear_mutation, variant_data, variant_save_mutation,
+    vision_query, without_migration_14,
+};
 pub use diary_page::{
     Created, DELETE_NOTE_TEXT, DELETE_NOTE_TITLE, DELETE_OK, DELETE_SESSION_TEXT,
     DELETE_SESSION_TITLE, DIARY_DEBOUNCE_MS, DIARY_SAVED_MS, DiaryApi, DiaryContext, DiaryEdit,

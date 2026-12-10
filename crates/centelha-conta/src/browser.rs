@@ -16,8 +16,9 @@ use std::rc::Rc;
 use centelha_supabase::{
     ActionResult, AttachmentUpload, Auth, Client, Config, Created, DiaryApi, DiaryContext,
     DiaryEdit, FetchTransport, FichaApi, FileItem, FileList, FileUpload, FilesApi, FlowOutcome,
-    LinkAdd, Loaded, MesasApi, NotesRead, Opened, PortraitUpload, Remote, SaveApi, SessionStorage,
-    SessionsRead, SheetAction, SheetApi, SheetRead, Target, TextField, XpSave,
+    LinkAdd, Loaded, MesasApi, NotesRead, Opened, PortraitUpload, Remote, RosterApi, RosterContext,
+    RosterEdit, RosterRead, RosterWrite, SaveApi, SessionStorage, SessionsRead, SheetAction,
+    SheetApi, SheetRead, Target, TextField, VariantFields, XpSave,
 };
 use wasm_bindgen::JsCast;
 use wasm_bindgen::prelude::{Closure, wasm_bindgen};
@@ -445,6 +446,38 @@ impl DiaryApi for BrowserApi {
 
     async fn edit(&self, change: &DiaryEdit) -> Remote<()> {
         self.session_api().edit(change).await
+    }
+}
+
+/// O [`RosterApi`] das criaturas da mesa (tarefa 098): a mesma sessão e o mesmo `fetch`.
+impl RosterApi for BrowserApi {
+    async fn roster_read(&self, ctx: &RosterContext) -> Remote<RosterRead> {
+        self.session_api().roster_read(ctx).await
+    }
+
+    async fn roster_add(&self, ctx: &RosterContext, creature_id: &str) -> Remote<RosterWrite> {
+        self.session_api().roster_add(ctx, creature_id).await
+    }
+
+    async fn roster_toggle_visible(&self, row_id: &str, current: bool) -> Remote<RosterWrite> {
+        self.session_api()
+            .roster_toggle_visible(row_id, current)
+            .await
+    }
+
+    async fn roster_save_variant(
+        &self,
+        row_id: &str,
+        fields: &VariantFields,
+        base_soak: Option<&serde_json::Map<String, serde_json::Value>>,
+    ) -> Remote<RosterWrite> {
+        self.session_api()
+            .roster_save_variant(row_id, fields, base_soak)
+            .await
+    }
+
+    async fn roster_edit(&self, edit: &RosterEdit) -> Remote<()> {
+        self.session_api().roster_edit(edit).await
     }
 }
 

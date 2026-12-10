@@ -62,6 +62,7 @@ import { buildMarkerCases } from './markers.mjs';
 import { buildTableCreatureCases } from './table-creatures.mjs';
 import { buildTablesPageCases } from './tables-page.mjs';
 import { buildDiaryPageCases } from './diary-page.mjs';
+import { buildCreaturesPageCases } from './creatures-page.mjs';
 import { buildCharacterPageCases } from './character-page.mjs';
 import { buildCharacterFilesCases } from './character-files.mjs';
 import { buildCharacterSaveCases } from './character-save.mjs';
@@ -825,6 +826,19 @@ write('diary-page.json', {
   cases: diaryPage.cases,
 }, 'cases');
 console.log(`${diaryPage.cases.length} cenários do Diário da mesa`);
+// As criaturas da mesa (src/pages/mesa/criaturas.astro): o `<script>` dele rodando de verdade contra o postgrest-js.
+const creaturesPage = await buildCreaturesPageCases({ srcDir: SRC, postgrest: loadPostgrest(SRC), transform });
+write('creatures-page.json', {
+  source,
+  note: 'As criaturas da mesa do site atual (mesa/criaturas.astro): cases são os cenários, com as respostas que o fetch de mentira deu (scenario), os pedidos que a página fez por rota (out.requests), as linhas que ela guardou e o texto de erro ou de vazio (out.open e out.actions[].linhas) e, por ação, os diálogos, o que a janela da variante tinha ao salvar e os atrasos. O modelo da criatura, o card e as imagens (mesa-bestiario.ts) são de mentira; esc, norm, debounce, bancoAntigo e semMigracao14 do mesa-core.ts são cortados da fonte e executados.',
+  counts: { cases: creaturesPage.cases.length },
+  anon: creaturesPage.anon,
+  token: creaturesPage.token,
+  url: creaturesPage.url,
+  mesa: creaturesPage.mesa,
+  cases: creaturesPage.cases,
+}, 'cases');
+console.log(`${creaturesPage.cases.length} cenários das criaturas da mesa`);
 
 // A página da ficha salva (src/pages/personagem.astro), só a leitura: o `main()` dela rodando de verdade.
 const characterPage = await buildCharacterPageCases({ srcDir: SRC, postgrest: loadPostgrest(SRC), storage: loadStorage(SRC), transform });
