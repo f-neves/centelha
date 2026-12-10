@@ -1135,6 +1135,9 @@ pub struct SummaryRules {
     #[serde(rename = "derivados")]
     pub derived: SummaryDerived,
     pub xp: XpRules,
+    /// `quaseAcerto`: o resumo traz o Quase-Acerto da arma em uso (o card não o mostra, mas `resumoFicha` o conta).
+    #[serde(rename = "quaseAcerto", default)]
+    pub near_miss: Option<NearMissRules>,
 }
 
 /// `derivados`, sem o `deslocamento`.
@@ -1173,7 +1176,7 @@ impl From<SummaryRules> for SheetRules {
                 movement: MovementRules::default(),
             },
             combat: CombatRules::default(),
-            near_miss: None,
+            near_miss: s.near_miss,
             xp: s.xp,
             appearance: AppearanceRules::default(),
             death: None,
@@ -1190,15 +1193,16 @@ impl From<&SheetRules> for SummaryRules {
         SummaryRules {
             derived: SummaryDerived {
                 pv: s.derived.pv.clone(),
-                defense: s.derived.defense.clone(),
-                mental_defense: s.derived.mental_defense.clone(),
+                defense: s.derived.defense,
+                mental_defense: s.derived.mental_defense,
                 social_defense: s.derived.social_defense.clone(),
                 initiative: s.derived.initiative.clone(),
-                energy: s.derived.energy.clone(),
-                mana: s.derived.mana.clone(),
-                strength_damage: s.derived.strength_damage.clone(),
+                energy: s.derived.energy,
+                mana: s.derived.mana,
+                strength_damage: s.derived.strength_damage,
             },
             xp: s.xp.clone(),
+            near_miss: s.near_miss.clone(),
         }
     }
 }
