@@ -2,6 +2,9 @@
 //! nos contêineres (a busca, a grade, os filtros), ligados uma vez, e só põem um [`Event`] na fila; o laço os tira
 //! em ordem e chama [`Creatures::handle`]. Nada aqui decide o que mostrar nem o que gravar.
 //!
+//! O card da criatura é a janela `#card-modal` da página: o X e o fundo a fecham, e o Esc também, como no
+//! `MesaCab.astro`; o clique na arte do card e o "trocar" do equipamento vão para a fila.
+//!
 //! A janela da variante é o `<dialog>` da página: "Salvar" e "Voltar ao original" respondem sem fechá-la (a tela
 //! fecha depois de perguntar), "Cancelar" e Esc fecham. Os avisos e as perguntas são os do site (`ui_dialog`).
 
@@ -75,6 +78,19 @@ fn value_of(e: &JsValue) -> String {
 
 fn set_value_of(e: &JsValue, v: &str) {
     let _ = Reflect::set(e, &JsValue::from_str("value"), &JsValue::from_str(v));
+}
+
+/// `document.body.style.overflow`: a página não rola atrás do card aberto.
+fn body_overflow(doc: &Document, value: &str) {
+    if let Some(body) = doc.body()
+        && let Ok(style) = Reflect::get(&body, &JsValue::from_str("style"))
+    {
+        let _ = Reflect::set(
+            &style,
+            &JsValue::from_str("overflow"),
+            &JsValue::from_str(value),
+        );
+    }
 }
 
 /// O elemento do evento, subindo até o seletor.
@@ -176,6 +192,47 @@ impl DomPage {
         listen(&dlg, "close", move |_| reply(&answer, "cancelar"));
     }
 
+    /// A janela do card: fechar (o X, o fundo, o Esc) e as trocas de dentro dele.
+    fn wire_card(&self) {
+        let Some(modal) = element(&self.doc, ids::CARD_MODAL) else {
+            return;
+        };
+        let close = {
+            let (m, doc) = (modal.clone(), self.doc.clone());
+            move || {
+                m.set_hidden(true);
+                body_overflow(&doc, "");
+            }
+        };
+        if let Ok(list) = modal.query_selector_all("[data-fechar]") {
+            for i in 0..list.length() {
+                if let Some(n) = list.item(i) {
+                    let close = close.clone();
+                    listen(&n, "click", move |_| close());
+                }
+            }
+        }
+        let m = modal.clone();
+        listen(&self.doc, "keydown", move |e| {
+            let key = Reflect::get(&e, &JsValue::from_str("key"))
+                .ok()
+                .and_then(|k| k.as_string());
+            if key.as_deref() == Some("Escape") && !m.hidden() {
+                close();
+            }
+        });
+        if let Some(body) = self.doc.get_element_by_id(ids::CARD_BODY) {
+            let q = Rc::clone(&self.queue);
+            listen(&body, "click", move |e| {
+                if let Some(img) = closest(&e, "img[data-troca]") {
+                    q.push(Event::CardImage(attr(&img, "data-troca")));
+                } else if let Some(b) = closest(&e, "[data-vestida]") {
+                    q.push(Event::CardWorn(attr(&b, "data-vestida")));
+                }
+            });
+        }
+    }
+
     /// Os ouvintes, uma vez, nos contêineres.
     fn wire(&self) {
         let q = &self.queue;
@@ -225,8 +282,11 @@ impl DomPage {
                 qc.push(Event::Remove(id));
             } else if let Some(id) = by(".cri-edit", "data-cr") {
                 qc.push(Event::Variant(id));
-            } else if let Some(id) = by(".cri-arte", "data-mon") {
-                qc.push(Event::OpenCard(id));
+            } else if let Some(el) = closest(&e, ".ver-card, .cri-arte") {
+                qc.push(Event::OpenCard {
+                    id: attr(&el, "data-mon"),
+                    form: attr(&el, "data-forma-card"),
+                });
             }
         });
         let qi = Rc::clone(q);
@@ -375,10 +435,37 @@ impl Page for DomPage {
         }
     }
 
-    fn open_url(&self, url: &str) {
-        let _ = self
-            .window
-            .open_with_url_and_target_and_features(url, "_blank", "noopener");
+    fn open_card(&self, html: &str) {
+        self.card_body(html);
+        if let Some(m) = element(&self.doc, ids::CARD_MODAL) {
+            m.set_hidden(false);
+            body_overflow(&self.doc, "hidden");
+        }
+    }
+
+    fn card_body(&self, html: &str) {
+        if let Some(b) = self.doc.get_element_by_id(ids::CARD_BODY) {
+            b.set_inner_html(html);
+        }
+    }
+
+    fn card_open(&self) -> bool {
+        element(&self.doc, ids::CARD_MODAL).is_some_and(|m| !m.hidden())
+    }
+
+    async fn fetch_text(&self, url: &str) -> Option<String> {
+        let response: Response = JsFuture::from(self.window.fetch_with_str(url))
+            .await
+            .ok()?
+            .dyn_into()
+            .ok()?;
+        if !response.ok() {
+            return None;
+        }
+        JsFuture::from(response.text().ok()?)
+            .await
+            .ok()?
+            .as_string()
     }
 
     fn stored(&self, key: &str) -> Option<String> {
@@ -448,6 +535,7 @@ pub async fn montar<A: RosterApi + 'static>(
     });
     page.wire();
     page.wire_variant();
+    page.wire_card();
     let base = base.to_owned();
     spawn_local(async move {
         let Some(mut screen) = open(&*page, &*api, &base, ctx).await else {

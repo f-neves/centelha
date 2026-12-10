@@ -11,7 +11,8 @@
 use std::path::{Path, PathBuf};
 
 use centelha_web::site::table_bestiary::{
-    ATTACK_KEYS, COMBAT_KEYS, CREATURE_KEYS, WORN_KEYS, table_bestiary_json,
+    ATTACK_KEYS, CARD_TABLES_FILE, COMBAT_KEYS, CREATURE_KEYS, WORN_KEYS, card_tables_json,
+    table_bestiary_json,
 };
 use leptos::serde_json::{self, Value};
 
@@ -142,4 +143,25 @@ fn the_file_is_small() {
     let text = table_bestiary_json(&content()).unwrap();
     // 163 KB sem gzip (18,6 KB com); o teto pega um campo de prosa que entre por engano
     assert!(text.len() < 200_000, "{} B", text.len());
+}
+
+#[test]
+fn the_card_tables_have_every_art_and_the_hp_by_mass_rows() {
+    assert_eq!(CARD_TABLES_FILE, "dados/mesa-card.json");
+    let v: Value = serde_json::from_str(&card_tables_json(&content()).unwrap()).unwrap();
+    let arts: Value =
+        serde_json::from_str(&std::fs::read_to_string(content().join("data/artes.json")).unwrap())
+            .unwrap();
+    let names = v["artes"].as_object().unwrap();
+    assert_eq!(names.len(), arts.as_array().unwrap().len());
+    for a in arts.as_array().unwrap() {
+        assert_eq!(names[a["id"].as_str().unwrap()], a["nome"]);
+    }
+    let rows = v["linhasPV"].as_array().unwrap();
+    assert!(rows.len() > 5);
+    assert!(
+        rows.iter()
+            .all(|r| r["base"].is_number() && r.get("zonaKg").is_some())
+    );
+    assert!(v["densidadeIncorporeoKgM3"].as_f64().unwrap() > 0.0);
 }

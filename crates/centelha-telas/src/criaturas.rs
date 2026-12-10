@@ -12,18 +12,19 @@
 //! A tela é uma máquina só: [`Creatures::handle`] recebe cada [`Event`] e o navegador roda um laço só que os
 //! entrega em ordem (uma future por tela, em vez de uma por ouvinte).
 //!
-//! Fica fora, de propósito:
-//! - o "⚔ pro combate" e a leitura do encontro ativo, que só serve a ele (o combate é da fase 5);
-//! - o card da criatura por cima da página (a F7b). Até lá, o "Card ›" e o clique na arte abrem a criatura no
-//!   bestiário, numa aba nova (diferença provisória);
-//! - trocar a imagem e a Defesa com ou sem o equipamento, que se faz no card: a lista só lê a escolha guardada no
-//!   aparelho (as mesmas chaves do site atual).
+//! Fica fora, de propósito, o "⚔ pro combate" e a leitura do encontro ativo, que só serve a ele (o combate é da
+//! fase 5).
+//!
+//! O "Card ›" e o clique na arte abrem o card da criatura por cima da página (F7b, [`card`]). No card se troca a
+//! imagem e a Defesa com ou sem o equipamento; a escolha fica no aparelho (as mesmas chaves do site atual) e a
+//! lista se repinta com ela.
 //!
 //! Como no site atual, o que falha ao editar (anotar, remover, voltar ao original) não avisa. Adicionar, liberar e
 //! salvar a variante mostram o erro.
 
 #[cfg(target_arch = "wasm32")]
 mod browser;
+pub mod card;
 #[cfg(target_arch = "wasm32")]
 pub use browser::montar;
 
@@ -34,11 +35,13 @@ use centelha_supabase::{
     CLEAR_OK, CLEAR_TEXT, CLEAR_TITLE, EMPTY_ROSTER_MASTER, EMPTY_ROSTER_PLAYER, NO_GROUP_TEXT,
     NOTES_DEBOUNCE_MS, ROSTER_REMOVE_OK, ROSTER_REMOVE_TEXT, ROSTER_REMOVE_TITLE, Remote,
     RosterApi, RosterContext, RosterEdit, RosterRead, RosterRow, RosterWrite, VariantFields,
-    js_trim,
+    js_number_text, js_trim,
 };
 use serde_json::{Map, Value};
 
 use crate::{UNREACHABLE_TEXT, encode_component, escape, login_url};
+
+use card::{CARD_TABLES_FILE, CREATURE_DIR, CardTables, CardView, creature_card};
 
 /// Os `id` dos elementos da página.
 pub mod ids {
@@ -70,6 +73,9 @@ pub mod ids {
     pub const V_CLEAR: &str = "cv-limpar";
     pub const V_CANCEL: &str = "cv-cancelar";
     pub const V_SAVE: &str = "cv-salvar";
+    /// A janela do card da criatura e o corpo dela.
+    pub const CARD_MODAL: &str = "card-modal";
+    pub const CARD_BODY: &str = "card-modal-body";
 }
 
 /// O traço que o site atual mostra no lugar de um número que a criatura não tem (U+2014).
@@ -122,7 +128,12 @@ fn js_text(v: &Value) -> String {
     match v {
         Value::Null => "null".to_owned(),
         Value::Bool(b) => b.to_string(),
-        Value::Number(n) => n.to_string(),
+        Value::Number(n) => match (n.as_i64(), n.as_u64(), n.as_f64()) {
+            (Some(i), _, _) => i.to_string(),
+            (_, Some(u), _) => u.to_string(),
+            (_, _, Some(f)) => js_number_text(f),
+            _ => n.to_string(),
+        },
         Value::String(s) => s.clone(),
         Value::Array(a) => a
             .iter()
@@ -319,17 +330,50 @@ pub struct Choices {
     images: Map<String, Value>,
 }
 
+/// As trocas desta visita (o `MEMORIA` de cada escolha no site atual): valem por cima do aparelho, mesmo se o
+/// armazenamento recusar.
+#[derive(Debug, Clone, Default)]
+struct Memory {
+    forms: HashMap<String, String>,
+    /// Com o equipamento (`true`) ou sem.
+    worn: HashMap<String, bool>,
+    images: HashMap<String, i64>,
+}
+
 impl Choices {
-    /// Lê as três chaves do aparelho, com a troca desta visita (`memory`) por cima da forma.
-    fn read(page: &impl Page, memory: &HashMap<String, String>) -> Self {
+    /// As escolhas como estão guardadas no aparelho: o texto de [`WORN_KEY`] e o de [`IMAGE_KEY`] (o que não se lê
+    /// vale `{}`), sem forma escolhida. Para quem desenha o card fora da página.
+    #[must_use]
+    pub fn stored(worn: &str, images: &str) -> Self {
+        let object = |t: &str| match serde_json::from_str::<Value>(t) {
+            Ok(Value::Object(o)) => o,
+            _ => Map::new(),
+        };
+        Self {
+            forms: Map::new(),
+            worn: object(worn),
+            images: object(images),
+        }
+    }
+
+    /// Lê as três chaves do aparelho, com as trocas desta visita por cima.
+    fn read(page: &impl Page, memory: &Memory) -> Self {
         let mut forms = stored_object(page, FORM_KEY);
-        for (k, v) in memory {
+        for (k, v) in &memory.forms {
             forms.insert(k.clone(), Value::String(v.clone()));
+        }
+        let mut worn = stored_object(page, WORN_KEY);
+        for (k, v) in &memory.worn {
+            worn.insert(k.clone(), Value::from(if *v { "com" } else { "sem" }));
+        }
+        let mut images = stored_object(page, IMAGE_KEY);
+        for (k, v) in &memory.images {
+            images.insert(k.clone(), Value::from(*v));
         }
         Self {
             forms,
-            worn: stored_object(page, WORN_KEY),
-            images: stored_object(page, IMAGE_KEY),
+            worn,
+            images,
         }
     }
 }
@@ -652,9 +696,16 @@ fn card_html(row: &RosterRow, v: &View<'_>) -> String {
         .map(js_text)
         .unwrap_or_else(|| "undefined".into());
     let st = stars(m.get("ameaca"));
+    // `m.formaPrincipal?.id || ''`: a forma em que o card abre
+    let main_form = m
+        .get("formaPrincipal")
+        .and_then(|f| f.get("id"))
+        .filter(|f| truthy(Some(f)))
+        .map(js_text)
+        .unwrap_or_default();
     let art = match image_of(m, v.choices) {
         Some(src) => format!(
-            "<figure class=\"cri-arte\" data-mon=\"{id}\"><img src=\"{}\" alt=\"{}\" loading=\"lazy\" />\n             <span class=\"cri-am\" title=\"Ameaça {threat}/6\">{st}</span>\n             {}</figure>",
+            "<figure class=\"cri-arte\" data-mon=\"{id}\" data-forma-card=\"{form}\"><img src=\"{}\" alt=\"{}\" loading=\"lazy\" />\n             <span class=\"cri-am\" title=\"Ameaça {threat}/6\">{st}</span>\n             {}</figure>",
             escape(&format!("{}{src}", v.base)),
             escape(&name),
             if variant {
@@ -663,6 +714,7 @@ fn card_html(row: &RosterRow, v: &View<'_>) -> String {
                 ""
             },
             id = escape(&id),
+            form = escape(&main_form),
             threat = escape(&threat),
         ),
         None => {
@@ -676,8 +728,9 @@ fn card_html(row: &RosterRow, v: &View<'_>) -> String {
                 "?".to_owned()
             };
             format!(
-                "<figure class=\"cri-arte\" data-mon=\"{}\"><span class=\"cap\">{}</span>\n             <span class=\"cri-am\">{st}</span></figure>",
+                "<figure class=\"cri-arte\" data-mon=\"{}\" data-forma-card=\"{}\"><span class=\"cap\">{}</span>\n             <span class=\"cri-am\">{st}</span></figure>",
                 escape(&id),
+                escape(&main_form),
                 escape(&cap)
             )
         }
@@ -782,7 +835,7 @@ fn card_html(row: &RosterRow, v: &View<'_>) -> String {
         .map_or_else(|| MISSING.to_owned(), js_text);
     let hp = hp.map_or_else(|| MISSING.to_owned(), js_text);
     format!(
-        "<article class=\"cri-card{private}\" data-cr=\"{rid}\">\n        {art}\n        <div class=\"cri-corpo\">\n          <div class=\"cri-nome\">{shown}{sub}</div>\n          <div class=\"cri-badges\">\n            <span class=\"cri-b\">A{threat}</span>\n            {spark}\n            <span class=\"cri-b\">PV {hp}</span>\n            <span class=\"cri-b\">Def {defense}{other}</span>\n            {size}\n          </div>\n          {attack}\n          <div class=\"cri-atk\">Abs <b>{i}/{c}/{p}</b>{gate}</div>\n          {elements}\n          {notes}\n          {picker}\n          <div class=\"cri-acoes\">\n            <a class=\"btn mini ver-card\" href=\"{base}bestiario/#{card}\" target=\"_blank\" rel=\"noopener\">Card ›</a>{master_buttons}\n          </div>\n        </div>\n      </article>",
+        "<article class=\"cri-card{private}\" data-cr=\"{rid}\">\n        {art}\n        <div class=\"cri-corpo\">\n          <div class=\"cri-nome\">{shown}{sub}</div>\n          <div class=\"cri-badges\">\n            <span class=\"cri-b\">A{threat}</span>\n            {spark}\n            <span class=\"cri-b\">PV {hp}</span>\n            <span class=\"cri-b\">Def {defense}{other}</span>\n            {size}\n          </div>\n          {attack}\n          <div class=\"cri-atk\">Abs <b>{i}/{c}/{p}</b>{gate}</div>\n          {elements}\n          {notes}\n          {picker}\n          <div class=\"cri-acoes\">\n            <button class=\"btn mini ver-card\" data-mon=\"{card}\" data-forma-card=\"{form}\">Card ›</button>{master_buttons}\n          </div>\n        </div>\n      </article>",
         shown = escape(&shown_name(row, Some(m))),
         threat = escape(&threat),
         hp = escape(&hp),
@@ -790,8 +843,8 @@ fn card_html(row: &RosterRow, v: &View<'_>) -> String {
         i = escape(&js_text(&r.soak[0])),
         c = escape(&js_text(&r.soak[1])),
         p = escape(&js_text(&r.soak[2])),
-        base = v.base,
-        card = escape(&encode_component(&id)),
+        card = escape(&id),
+        form = escape(&main_form),
     )
 }
 
@@ -1084,8 +1137,15 @@ pub enum Event {
         monster: String,
         form: String,
     },
-    /// O clique na arte: a criatura no bestiário (até o card da F7b).
-    OpenCard(String),
+    /// O "Card ›" ou o clique na arte: o card da criatura (`data-mon`), na forma do cartão (`data-forma-card`).
+    OpenCard {
+        id: String,
+        form: String,
+    },
+    /// O clique na arte do card aberto (`img[data-troca]`): a outra imagem da criatura.
+    CardImage(String),
+    /// O "A mesa usa: … · trocar" do card aberto (`data-vestida`): a Defesa com ou sem o equipamento.
+    CardWorn(String),
 }
 
 /// O que a tela faz na página. A de verdade é o DOM; o teste usa uma de mentira.
@@ -1114,7 +1174,14 @@ pub trait Page {
     fn close_variant(&self);
     /// Entrega `event` depois de `ms`, desfazendo a espera anterior da mesma `key` (o `debounce`).
     fn later(&self, key: &str, ms: u32, event: Event);
-    fn open_url(&self, url: &str);
+    /// Abre a janela do card com o HTML (e trava a rolagem da página).
+    fn open_card(&self, html: &str);
+    /// Troca o HTML do card aberto.
+    fn card_body(&self, html: &str);
+    /// A janela do card está aberta.
+    fn card_open(&self) -> bool;
+    /// O texto de um arquivo do site (`url` já com a base); nada se não chegou.
+    fn fetch_text(&self, url: &str) -> impl Future<Output = Option<String>>;
     /// O texto guardado no aparelho (`localStorage`); nada se não há ou se o armazenamento recusa.
     fn stored(&self, key: &str) -> Option<String>;
     fn store(&self, key: &str, value: &str);
@@ -1134,8 +1201,14 @@ pub struct Creatures {
     pub bestiary: Bestiary,
     pub rows: Vec<RosterRow>,
     visible: usize,
-    /// As formas escolhidas nesta visita (valem mesmo se o armazenamento recusar).
-    forms: HashMap<String, String>,
+    /// As escolhas desta visita (valem mesmo se o armazenamento recusar).
+    memory: Memory,
+    /// O card aberto: a criatura e a forma.
+    card: Option<(String, String)>,
+    /// As criaturas inteiras já buscadas (`criaturaCompleta` guarda o que veio).
+    full: HashMap<String, Value>,
+    /// As tabelas do card, depois da primeira busca que deu certo.
+    tables: Option<CardTables>,
 }
 
 fn to_login(page: &impl Page, base: &str) {
@@ -1219,7 +1292,10 @@ pub async fn open(
         bestiary,
         rows: Vec::new(),
         visible: 0,
-        forms: HashMap::new(),
+        memory: Memory::default(),
+        card: None,
+        full: HashMap::new(),
+        tables: None,
     };
     if s.ctx.is_master {
         s.paint_button(page);
@@ -1234,7 +1310,7 @@ impl Creatures {
     }
 
     fn choices(&self, page: &impl Page) -> Choices {
-        Choices::read(page, &self.forms)
+        Choices::read(page, &self.memory)
     }
 
     /// `pintar`.
@@ -1371,20 +1447,137 @@ impl Creatures {
                 if row.is_empty() || !exists {
                     return true;
                 }
-                self.forms.insert(row.clone(), form.clone());
+                self.memory.forms.insert(row.clone(), form.clone());
                 let mut o = stored_object(page, FORM_KEY);
                 o.insert(row, Value::String(form));
                 page.store(FORM_KEY, &Value::Object(o).to_string());
                 self.repaint(page);
             }
-            Event::OpenCard(id) => {
-                page.open_url(&format!(
-                    "{}bestiario/#{}",
-                    self.base,
-                    encode_component(&id)
-                ));
+            Event::OpenCard { id, form } => self.open_card(page, id, form).await,
+            Event::CardImage(id) => {
+                if self.swap_image(page, &id) {
+                    self.repaint_card(page);
+                    self.repaint(page);
+                }
+            }
+            Event::CardWorn(id) => {
+                if self.swap_worn(page, &id) {
+                    self.repaint_card(page);
+                    self.repaint(page);
+                }
             }
         }
+        true
+    }
+
+    /// O card de `(id, form)`: a criatura inteira, se já chegou, ou a do bestiário magro; na forma.
+    fn card_html(&self, page: &impl Page, id: &str, form: &str) -> Option<String> {
+        let whole = self.full.get(id).or_else(|| self.bestiary.get(id))?;
+        let m = model_in_form(whole, Some(form));
+        let choices = self.choices(page);
+        let empty = CardTables::default();
+        let v = CardView {
+            base: &self.base,
+            choices: &choices,
+            tables: self.tables.as_ref().unwrap_or(&empty),
+        };
+        Some(creature_card(m, &v))
+    }
+
+    /// Abre o card já com o bestiário magro e o refaz quando chega a criatura inteira (a prosa, os atributos e o
+    /// resto), se a janela ainda mostra a mesma criatura.
+    async fn open_card(&mut self, page: &impl Page, id: String, form: String) {
+        if self.bestiary.get(&id).is_none() {
+            return;
+        }
+        let Some(html) = self.card_html(page, &id, &form) else {
+            return;
+        };
+        page.open_card(&html);
+        self.card = Some((id.clone(), form.clone()));
+        let had = self.full.contains_key(&id);
+        if self.tables.is_none()
+            && let Some(t) = page
+                .fetch_text(&format!("{}{CARD_TABLES_FILE}", self.base))
+                .await
+        {
+            self.tables = Some(CardTables::parse(&t));
+        }
+        if !had {
+            let url = format!("{}{CREATURE_DIR}/{}.json", self.base, encode_component(&id));
+            // a falha não fica guardada: a próxima abertura tenta de novo (a rede pode ter voltado)
+            if let Some(v) = page
+                .fetch_text(&url)
+                .await
+                .and_then(|t| serde_json::from_str::<Value>(&t).ok())
+                .filter(Value::is_object)
+            {
+                self.full.insert(id.clone(), v);
+            }
+        }
+        if page.card_open() && self.card.as_ref() == Some(&(id, form)) {
+            self.repaint_card(page);
+        }
+    }
+
+    /// Redesenha o card aberto (depois de uma troca), se há um.
+    fn repaint_card(&self, page: &impl Page) {
+        if !page.card_open() {
+            return;
+        }
+        if let Some((id, form)) = &self.card
+            && let Some(html) = self.card_html(page, id, form)
+        {
+            page.card_body(&html);
+        }
+    }
+
+    /// `alternarImagem`: a próxima imagem da criatura que tem duas. Falso quando não tem.
+    fn swap_image(&mut self, page: &impl Page, id: &str) -> bool {
+        let Some(m) = self.bestiary.get(id) else {
+            return false;
+        };
+        let images = m.get("imagens").and_then(Value::as_array);
+        let len = images.map_or(0, Vec::len);
+        if !images
+            .and_then(|l| l.get(1))
+            .is_some_and(|s| truthy(Some(s)))
+        {
+            return false;
+        }
+        let now = card::image_number(id, &self.choices(page));
+        let next = now % i64::try_from(len).unwrap_or(i64::MAX) + 1;
+        self.memory.images.insert(id.to_owned(), next);
+        let mut o = stored_object(page, IMAGE_KEY);
+        if next > 1 {
+            o.insert(id.to_owned(), Value::from(next));
+        } else {
+            o.shift_remove(id);
+        }
+        page.store(IMAGE_KEY, &Value::Object(o).to_string());
+        true
+    }
+
+    /// `alternarVestida`: a Defesa com ou sem o equipamento. Falso quando a criatura não veste nada.
+    fn swap_worn(&mut self, page: &impl Page, id: &str) -> bool {
+        let Some(cb) = self.bestiary.get(id).and_then(|m| m.get("combate")) else {
+            return false;
+        };
+        let Some(now) = worn_choice(id, Some(cb), &self.choices(page)) else {
+            return false;
+        };
+        let next = !now;
+        // `escolhaPadrao`: a da maior Defesa (empate: com o equipamento)
+        let default = js_number(cb.get("vestida").and_then(|w| given(w.get("defesa"))))
+            >= js_number(given(cb.get("defesa")));
+        self.memory.worn.insert(id.to_owned(), next);
+        let mut o = stored_object(page, WORN_KEY);
+        if next == default {
+            o.shift_remove(id);
+        } else {
+            o.insert(id.to_owned(), Value::from(if next { "com" } else { "sem" }));
+        }
+        page.store(WORN_KEY, &Value::Object(o).to_string());
         true
     }
 

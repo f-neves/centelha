@@ -19,7 +19,8 @@
 //                sem o equipamento, a criatura fora do bestiário), a contagem; a busca sem acento e o adicionar; o
 //                filtro de texto, a ordem por Ameaça e o botão de três estados; as anotações que esperam e gravam
 //                uma vez; liberar; a variante (abre com o que a linha tem, grava, e "Voltar ao original" desistido
-//                deixa a janela aberta); a forma guardada no aparelho; a arte que abre o bestiário; remover (cancelado
+//                deixa a janela aberta); a forma guardada no aparelho; o card da criatura (pela arte e pelo botão, a
+//                criatura inteira, o equipamento trocado e guardado, o ✕, o fundo e o Esc, nada abre o bestiário); remover (cancelado
 //                não apaga). O jogador: a view, sem busca, sem notas, sem controles.
 //
 //   sem sessão   a página manda para `entrar/?proximo=<caminho com a consulta>` e não lê as tabelas;
@@ -707,12 +708,53 @@ async function checkCreatures({ wasmAsked, fakeAuth, base, open, ev, ready, dial
   const forms = await ev(page, "localStorage.getItem('centelha:mesa:forma-criatura')");
   if (forms !== '{"p2-cr-3":"canina"}') problem(`a forma guardada: ${forms}`);
 
-  // a arte abre o bestiário (até o card da F7b)
+  // o card da criatura (F7b): a arte e o botão abrem por cima da página, primeiro com a criatura magra e depois
+  // com a inteira (dados/criatura/<id>.json); o ✕, o fundo e o Esc fecham; nada abre o bestiário
   await ev(page, "window.__abertas = []; window.open = (...a) => { window.__abertas.push(a); return null; }");
+  const CARD = `(() => { const m = document.getElementById('card-modal'); const b = document.getElementById('card-modal-body');
+    const box = m.querySelector('.card-modal-box').getBoundingClientRect();
+    return { aberto: !m.hidden && getComputedStyle(m).display === 'flex', fixo: getComputedStyle(m).position === 'fixed',
+      rola: document.body.style.overflow, nome: b.querySelector('.besta-nome')?.textContent ?? null,
+      descricao: !!b.querySelector('.besta-con'), atributos: b.querySelectorAll('.ib-atrib, .atrib-linha, dl.besta-stats dt').length,
+      texto: b.textContent, vestida: b.querySelector('[data-vestida]')?.textContent ?? null,
+      arte: getComputedStyle(b.querySelector('.arte') ?? b).aspectRatio, largura: Math.round(box.width) }; })()`;
+  const closed = async (how) => {
+    await page.waitFor("document.getElementById('card-modal').hidden", 3000).catch(() => problem(`o ${how} não fechou o card`));
+    if ((await ev(page, 'document.body.style.overflow')) !== '') problem(`o ${how} deixou a página sem rolar`);
+  };
   await press(page, '.cri-card[data-cr="p2-cr-1"] .cri-arte');
-  await wait(200);
+  await page.waitFor("!document.getElementById('card-modal').hidden", 5000).catch(() => problem('a arte não abriu o card'));
+  await page.waitFor("document.getElementById('card-modal-body').textContent.includes('Força')", 8000).catch(() => problem('o card não trouxe a criatura inteira'));
+  let card = await ev(page, CARD);
+  if (!card.aberto || !card.fixo || card.rola !== 'hidden' || card.nome?.startsWith('Aboleth') !== true || !card.descricao || card.arte !== '4 / 3' || card.largura > 520) problem(`o card do aboleth: ${JSON.stringify({ ...card, texto: card.texto.slice(0, 200) })}`);
+  await press(page, '#card-modal .card-modal-x');
+  await closed('✕');
+  // o botão "Card ›" do arconte: o equipamento troca no card e o aparelho guarda (sem escolha vale a maior Defesa, sem ele)
+  await press(page, '.ver-card[data-mon="arconte-trombeta"]');
+  await page.waitFor("document.getElementById('card-modal-body').textContent.includes('Força')", 8000).catch(() => problem('o botão não abriu o card inteiro'));
+  card = await ev(page, CARD);
+  if (card.vestida !== 'A mesa usa: sem o equipamento · trocar') problem(`o equipamento do arconte: ${card.vestida}`);
+  await press(page, '#card-modal [data-vestida]');
+  await wait(150);
+  card = await ev(page, CARD);
+  const worn = await ev(page, "localStorage.getItem('centelha:mesa:vestida')");
+  if (card.vestida !== 'A mesa usa: com o equipamento · trocar' || worn !== '{"arconte-trombeta":"com"}') problem(`trocar o equipamento: ${card.vestida} ${worn}`);
+  await press(page, '#card-modal [data-vestida]');
+  await wait(150);
+  if ((await ev(page, "localStorage.getItem('centelha:mesa:vestida')")) !== '{}') problem('o equipamento não voltou ao padrão');
+  await press(page, '#card-modal .card-modal-back');
+  await closed('fundo');
+  await press(page, '.ver-card[data-mon="arconte-trombeta"]');
+  await page.waitFor("!document.getElementById('card-modal').hidden", 5000).catch(() => {});
+  await ev(page, "document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))");
+  await closed('Esc');
   const opened = await ev(page, 'window.__abertas');
-  if (opened.length !== 1 || opened[0][0] !== `${base}bestiario/#aboleth` || opened[0][1] !== '_blank') problem(`a arte abriu: ${JSON.stringify(opened)}`);
+  const links = await ev(page, "document.querySelectorAll('#cri-grade a[href*=\"bestiario\"], #card-modal a[href*=\"bestiario\"]').length");
+  if (opened.length || links) problem(`o card abriu outra página: ${JSON.stringify(opened)}, ${links} link(s) para o bestiário`);
+  const fetched = await ev(page, "performance.getEntriesByType('resource').map((r) => r.name.split('?')[0]).filter((n) => n.includes('/dados/')).map((n) => n.split('/dados/')[1])");
+  for (const f of ['mesa-card.json', 'criatura/aboleth.json', 'criatura/arconte-trombeta.json']) {
+    if (fetched.filter((x) => x === f).length !== 1) problem(`o card buscou ${f} ${fetched.filter((x) => x === f).length} vez(es): ${JSON.stringify(fetched)}`);
+  }
 
   // remover: cancelado não apaga; confirmado apaga
   await press(page, '.cri-rm[data-cr="p2-cr-4"]');
