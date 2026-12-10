@@ -14,7 +14,8 @@
 
 use leptos::prelude::*;
 
-use super::CONTA_PKG_NAME;
+use super::mesas_page::CARD_LOADER;
+use super::{CONTA_PKG_NAME, FICHA_CARD_PKG_NAME};
 
 /// As abas que já têm página, na ordem do site atual (`mesa-abas.ts`; o teste confere contra a referência de
 /// paridade, `tests/parity/table-open.json`). A tela recebe todas do `centelha-supabase` e preenche as que achar
@@ -103,8 +104,18 @@ pub const SOON_TEXT: &str = "O conteúdo desta aba chega numa próxima etapa.";
 #[must_use]
 pub fn mount_script(base: &str, tab: &str) -> String {
     let url = format!("{base}pkg/{CONTA_PKG_NAME}.js");
+    // o Grupo resume as fichas com o pacote da ficha resumida, carregado pela mesma função global de `mesas/`
+    let card = if tab == "grupo" {
+        format!(
+            "let fichaCard = null;
+globalThis.{CARD_LOADER} = () => (fichaCard ||= import(\"{base}pkg/{FICHA_CARD_PKG_NAME}.js\").then(async (m) => {{ await m.default(); return m; }}).catch((e) => {{ fichaCard = null; throw e; }}));
+"
+        )
+    } else {
+        String::new()
+    };
     format!(
-        "const setup = document.getElementById(\"mesa-setup\"), loading = document.getElementById(\"mesa-carregando\");
+        "{card}const setup = document.getElementById(\"mesa-setup\"), loading = document.getElementById(\"mesa-carregando\");
 if (document.querySelector('meta[name=\"centelha-supabase-url\"]')) {{
   setup.hidden = true;
   loading.hidden = false;
@@ -239,15 +250,6 @@ fn body(tab: &str, base: &str) -> AnyView {
     }
 }
 
-/// Os catálogos da ficha que o Grupo lê (o resumo de cada ficha no motor).
-pub const GROUP_DATA: [&str; 5] = [
-    "ficha-regras",
-    "ficha-racas",
-    "ficha-armas",
-    "ficha-armaduras",
-    "ficha-escudos",
-];
-
 /// O corpo do Grupo (`grupo.astro`): as caixas nascem vazias e a tela as escreve; os botões de vaga e os três
 /// diálogos e o XP inicial e a gravação dos vereditos.
 fn group_body() -> impl IntoView {
@@ -358,9 +360,6 @@ pub fn TablePageView(
     base: String,
     accounts: bool,
     page: TablePage,
-    /// Os catálogos da ficha que a aba usa (o Grupo resume as fichas com o motor), um `<script type="application/json">` cada.
-    #[prop(optional)]
-    data: Vec<(&'static str, String)>,
 ) -> impl IntoView {
     let script = mount_script(&base, page.tab);
     let corpo = body(page.tab, &base);
@@ -412,7 +411,6 @@ pub fn TablePageView(
         </div>
 
         <div id="mesa-corpo" hidden>{corpo}</div>
-        {data.into_iter().map(|(id, text)| view! { <script type="application/json" id=id inner_html=text></script> }).collect_view()}
         <script type="module" inner_html=script></script>
     }
 }

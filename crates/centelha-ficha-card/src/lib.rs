@@ -14,17 +14,20 @@
 //!
 //! - [`card`]: o HTML do card, puro, testado no nativo contra o `cardFichaHTML` executado;
 //! - [`names`](mod@names): o dicionário de nomes (o `nomes-ficha.json.ts`) e o arquivo de dados inteiro;
-//! - `browser` (só no `wasm32`): a busca do arquivo e o modal.
+//! - [`group`](mod@group): o resumo das fichas que o Grupo da mesa imprime e grava;
+//! - `browser` (só no `wasm32`): a busca do arquivo, o modal e os resumos do Grupo.
 
 pub mod card;
+pub mod group;
 pub mod names;
 
 #[cfg(target_arch = "wasm32")]
 mod browser;
 #[cfg(target_arch = "wasm32")]
-pub use browser::ficha_card_abrir;
+pub use browser::{ficha_card_abrir, ficha_card_resumos};
 
 pub use card::{CardData, Opts, card_html};
+pub use group::{group_summaries, group_summary};
 #[cfg(not(target_arch = "wasm32"))]
 pub use names::data_json;
 pub use names::{DATA_FILE, names};
