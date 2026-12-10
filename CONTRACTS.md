@@ -20,7 +20,7 @@ xtask              (sozinho; não é dependência de ninguém)
 - `centelha-data` não depende de nenhum outro crate do workspace.
 - `centelha-supabase` não depende de `centelha-engine`: transporta dados, não aplica regra. A exceção é de teste: o motor é dependência de desenvolvimento, só para conferir a ordem das mesas contra o `collate` (PR 261).
 - `centelha-conta` depende só de `centelha-supabase` (e, no `wasm32`, de `wasm-bindgen`, `js-sys`, `wasm-bindgen-futures` e `web-sys`). Nunca de Leptos nem de `centelha-engine`: o que precisa de conta do motor vem pronto do chamador (o resumo da ficha, tarefa 087). O `centelha-web` não depende do `centelha-supabase` (desde a tarefa 083) e tem o `centelha-conta` só como dependência de desenvolvimento.
-- `centelha-telas` depende só de `centelha-supabase` (os traits e os tipos da camada de página; no `wasm32`, das ligações com a página). Nunca de Leptos, de `centelha-engine` nem do `centelha-conta`; quem o usa é só o `centelha-conta`, no `wasm32`.
+- `centelha-telas` depende, entre os crates do workspace, só de `centelha-supabase` (os traits e os tipos da camada de página; no `wasm32`, das ligações com a página). Nunca de Leptos, de `centelha-engine` nem do `centelha-conta`; quem o usa é só o `centelha-conta`, no `wasm32`.
 - Nenhuma dependência circular. Um crate de interface (`web`, `grid`, `app`) nunca refaz uma conta que o `engine` já faz.
 
 ## Regras de todos os crates
@@ -252,7 +252,7 @@ xtask              (sozinho; não é dependência de ninguém)
 - `browser` (só `wasm32`), a interface estável do pacote: `conta_montar_entrada()` e `conta_sair() -> Promise<string>` (fica na interface estável, sem uso pelo `account.js` desde a tarefa 090); `BrowserApi` (repassa os traits ao `SessionApi`, sobre o `localStorage` e o `fetch`; nada sem a configuração), `mesas_api()`, `ficha_api()`. Cada tela ganha uma exportação `conta_montar_<página>(base)` de três linhas (o `Document`, o `<x>_api()` e o `montar` da tela) no PR da própria tela. Hoje: `conta_montar_mesas(base)` (tarefa 068, PR 293) e `conta_montar_personagem(base)` (tarefa 071, PR 294).
 - `diary` (093, PR 297): o `DiaryApi` do `SessionApi` e do `BrowserApi` (sem sessão, `Remote::NoSession`; renova se vence).
 
-**Consome:** `centelha-supabase`, `serde_json`; no `wasm32`, `wasm-bindgen`, `js-sys`, `wasm-bindgen-futures` `=0.4.80` e `web-sys`. Nada no banco: nenhuma migração, policy ou função; a entrada usa `signInWithOtp` com `create_user: false`.
+**Consome:** `centelha-supabase`, `serde_json`; no `wasm32`, `centelha-telas`, `wasm-bindgen`, `js-sys`, `wasm-bindgen-futures` `=0.4.80` e `web-sys`. Nada no banco: nenhuma migração, policy ou função; a entrada usa `signInWithOtp` com `create_user: false`.
 
 **O Sair (tarefa 090, PR 296):** é JavaScript no `assets/account.js`, e o leitor do livro nunca baixa o pacote. No clique, renova a sessão se faltam menos de 90 s (`POST /auth/v1/token?grant_type=refresh_token`) e avisa (`POST /auth/v1/logout?scope=global`), com o mesmo desfecho do `Auth::sign_out`; prova: os 35 casos `sair:*` do `session.json`, no `conta-barra.mjs`. Diferença de propósito: sem o intervalo de 60 s depois de uma renovação que falha (o clique é do usuário). Sessão sem `refresh_token` perto de vencer devolve sem apagar, como o `Auth::sign_out` (o `auth-js` apaga; caso quase impossível).
 
@@ -266,7 +266,7 @@ xtask              (sozinho; não é dependência de ninguém)
 - `mesas` (068, PR 293): `ids`, `Tab`, `Action`, `Page`, `character_card`, `characters_html`, `table_card`, `tables_html`, `choose_tab`, `tab_key`, `TAB_KEY` (a chave `centelha:mesas:aba`), `load`, `new_character`, `create_table`, `join_table` e `montar` (`wasm32`).
 - `personagem` (071, PR 294): lê `?id=`, `?novo=` e `?mesa=`, chama `FichaApi::open` e escreve, na ordem do site atual, o voltar, o nome, a mesa, a trilha, o XP, os quatro textos só para ler, a ficha para o painel e o recado escapado; `Created` vai para `personagem?id=`, `Failed` e `Unreachable` vão para a caixa de erro, `NoSession` vai para `entrar/?proximo=`. `montar` no `wasm32`.
 
-**Consome:** `centelha-supabase`; no `wasm32`, `wasm-bindgen`, `wasm-bindgen-futures`, `js-sys` e `web-sys`.
+**Consome:** `centelha-supabase`, `serde_json` (com `float_roundtrip` e `preserve_order`); no `wasm32`, `wasm-bindgen`, `wasm-bindgen-futures` `=0.4.80` e `web-sys`.
 
 ## centelha-web
 
