@@ -32,16 +32,18 @@ fn truthy_or_empty(sheet: &Value) -> Value {
         Value::Number(n) => n.as_f64().is_none_or(|x| x == 0.0 || x.is_nan()),
         _ => false,
     };
-    if falsy { Value::Object(Map::new()) } else { sheet.clone() }
+    if falsy {
+        Value::Object(Map::new())
+    } else {
+        sheet.clone()
+    }
 }
 
 /// O resumo de uma ficha: o que o Grupo imprime e o que vai para o banco.
 pub fn group_summary(t: &SheetTables, sheet: &Value) -> Value {
     let s = sheet_summary(t, &truthy_or_empty(sheet));
     let b = db_summary(&s);
-    let soak = |x: &centelha_engine::creature::Soak| {
-        json!({ "impacto": num(x.impact), "corte": num(x.cut), "perfuracao": num(x.pierce) })
-    };
+    let soak = |x: &centelha_engine::creature::Soak| json!({ "impacto": num(x.impact), "corte": num(x.cut), "perfuracao": num(x.pierce) });
     json!({
         "grupo": {
             "pv": num(s.hp), "energia": num(s.energy), "mana": num(s.mana),

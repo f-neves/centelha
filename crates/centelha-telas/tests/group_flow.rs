@@ -96,6 +96,10 @@ impl Page for FakePage {
 }
 
 impl GroupPage for FakePage {
+    // sem o pacote da ficha resumida: as fichas ficam sem números e nada vai para o cache
+    async fn sheet_summaries(&self, _sheets: &str) -> Option<String> {
+        None
+    }
     fn show_group(&self, view: &GroupView) {
         self.note(format!(
             "group {} | {} | {:?} | {:?}",
@@ -282,7 +286,7 @@ fn calls(a: &FakeApi) -> Vec<String> {
 fn without_session_the_group_goes_to_the_login() {
     let page = FakePage::default();
     let a = api(Remote::NoSession, Remote::NoSession);
-    let state = GroupState::new(ctx(false), None);
+    let state = GroupState::new(ctx(false));
     run(load_group(&page, &a, &state));
     let login = format!("replace {}", login_url(BASE, "/centelha/mesa/grupo/?id=m1"));
     assert_eq!(page.log(), [login.clone(), login]);
@@ -292,7 +296,7 @@ fn without_session_the_group_goes_to_the_login() {
 fn without_network_both_boxes_say_so() {
     let page = FakePage::default();
     let a = api(Remote::Unreachable, Remote::Unreachable);
-    run(load_group(&page, &a, &GroupState::new(ctx(false), None)));
+    run(load_group(&page, &a, &GroupState::new(ctx(false))));
     assert_eq!(
         page.log(),
         [
@@ -315,7 +319,7 @@ fn the_master_gets_the_slot_button_and_the_old_bank_hides_both() {
             ..member("u2", "Bia", "jogador", false, 0)
         }])),
     );
-    run(load_group(&page, &a, &GroupState::new(ctx(true), None)));
+    run(load_group(&page, &a, &GroupState::new(ctx(true))));
     assert_eq!(
         page.log(),
         [
@@ -405,7 +409,7 @@ fn the_clicks_are_read_from_the_buttons() {
 fn approving_repaints_the_characters_only() {
     let page = FakePage::default();
     let a = ready_api(Vec::new());
-    let state = GroupState::new(ctx(true), None);
+    let state = GroupState::new(ctx(true));
     run(act(
         &page,
         &a,
@@ -425,7 +429,7 @@ fn the_errors_become_the_error_dialog() {
         Remote::Unreachable,
         Remote::NoSession,
     ]);
-    let state = GroupState::new(ctx(true), None);
+    let state = GroupState::new(ctx(true));
     let page = FakePage::answers(&[true, true], &[]);
     run(act(
         &page,
@@ -479,7 +483,7 @@ fn the_errors_become_the_error_dialog() {
 #[test]
 fn saying_no_changes_nothing() {
     let a = ready_api(Vec::new());
-    let state = GroupState::new(ctx(true), None);
+    let state = GroupState::new(ctx(true));
     let page = FakePage::answers(&[false, false, false, false, false, false], &[None, None]);
     for c in [
         GroupClick::Reopen { id: "c".into() },
@@ -513,7 +517,7 @@ fn returning_sends_the_note_as_typed() {
     run(act(
         &page,
         &a,
-        &GroupState::new(ctx(true), None),
+        &GroupState::new(ctx(true)),
         GroupClick::Return { id: "c1".into() },
     ));
     assert_eq!(
@@ -533,7 +537,7 @@ fn returning_sends_the_note_as_typed() {
 fn removing_a_member_and_changing_the_role_repaint_the_members() {
     let a = ready_api(vec![member("u2", "Bia", "jogador", false, 1)]);
     let page = FakePage::answers(&[true], &[]);
-    let state = GroupState::new(ctx(true), None);
+    let state = GroupState::new(ctx(true));
     run(act(
         &page,
         &a,
@@ -570,7 +574,7 @@ fn assigning_uses_the_last_members_and_repaints_both() {
         member("u1", "Ana <A>", "mestre", true, 0),
         member("u2", "Bia", "jogador", false, 2),
     ]);
-    let state = GroupState::new(ctx(true), None);
+    let state = GroupState::new(ctx(true));
     // antes de ler os membros: ninguém na lista
     let page = FakePage::answers(&[], &[None]);
     run(act(
@@ -638,7 +642,7 @@ fn a_new_slot_trims_names_the_label_and_tells_the_code() {
         Remote::Ready(Err("Could not find the function public.criar_vaga".into())),
         Remote::Ready(Err("duplicate".into())),
     ]);
-    let state = GroupState::new(ctx(true), None);
+    let state = GroupState::new(ctx(true));
     let page = FakePage::default();
     let form = |label: &str| SlotForm {
         label: label.into(),
@@ -675,7 +679,7 @@ fn claiming_from_the_card_asks_and_goes_to_the_sheet() {
         Remote::Ready(Ok("c9".into())),
         Remote::Ready(Err("codigo invalido".into())),
     ]);
-    let state = GroupState::new(ctx(false), None);
+    let state = GroupState::new(ctx(false));
     let page = FakePage::answers(&[true, true], &[]);
     run(act(
         &page,
@@ -713,7 +717,7 @@ fn the_code_dialog_stays_open_until_it_works() {
         Remote::Unreachable,
         Remote::Ready(Ok("c9".into())),
     ]);
-    let state = GroupState::new(ctx(false), None);
+    let state = GroupState::new(ctx(false));
     let page = FakePage::answers(&[], &[Some("  "), Some(" a1b2c3 "), Some("zz"), Some("q1")]);
     run(act(&page, &a, &state, GroupClick::ClaimByCode));
     assert_eq!(
@@ -832,7 +836,7 @@ fn the_record_box_goes_back_on_error() {
         ))),
         Remote::Ready(Ok(())),
     ]);
-    let state = GroupState::new(ctx(true), None);
+    let state = GroupState::new(ctx(true));
     let page = FakePage::default();
     run(act(
         &page,

@@ -5,7 +5,6 @@
 use std::cell::RefCell;
 use std::rc::Rc;
 
-use centelha_engine::sheet::{Catalog, SheetTables};
 use centelha_supabase::{GroupApi, OpenedTable, TableApi, js_trim};
 use js_sys::{Function, Promise};
 use wasm_bindgen::prelude::Closure;
@@ -318,6 +317,38 @@ impl Page for DomPage {
 }
 
 impl GroupPage for DomPage {
+    async fn sheet_summaries(&self, sheets: &str) -> Option<String> {
+        // o carregador global que o módulo da página define (o mesmo de `mesas/`)
+        let loader =
+            js_sys::Reflect::get(&self.window, &JsValue::from_str(crate::mesas::CARD_LOADER))
+                .ok()?
+                .dyn_into::<Function>()
+                .ok()?;
+        let module = JsFuture::from(
+            loader
+                .call0(&JsValue::NULL)
+                .ok()?
+                .dyn_into::<Promise>()
+                .ok()?,
+        )
+        .await
+        .ok()?;
+        let f = js_sys::Reflect::get(&module, &JsValue::from_str("ficha_card_resumos"))
+            .ok()?
+            .dyn_into::<Function>()
+            .ok()?;
+        let promise = f
+            .call2(
+                &JsValue::NULL,
+                &JsValue::from_str(&self.base),
+                &JsValue::from_str(sheets),
+            )
+            .ok()?
+            .dyn_into::<Promise>()
+            .ok()?;
+        JsFuture::from(promise).await.ok()?.as_string()
+    }
+
     fn show_group(&self, view: &GroupView) {
         let doc = &self.doc;
         let html = |id: &str, h: &str| {
@@ -734,25 +765,6 @@ fn wire_group<A: GroupApi + 'static>(
     }
 }
 
-/// As tabelas da ficha, dos `<script type="application/json">` da página (as mesmas da ficha).
-fn sheet_tables(doc: &Document) -> Option<SheetTables> {
-    let d = |id: &str| {
-        doc.get_element_by_id(id)
-            .and_then(|e| e.text_content())
-            .unwrap_or_default()
-    };
-    Some(SheetTables::new(
-        centelha_data::parse_sheet_rules(&d("ficha-regras")).ok()?,
-        centelha_data::parse_ancestries(&d("ficha-racas")).ok()?,
-        Catalog::from_json(
-            &d("ficha-armas"),
-            &d("ficha-armaduras"),
-            &d("ficha-escudos"),
-        )
-        .ok()?,
-    ))
-}
-
 fn click(doc: &Document, id: &str, f: impl FnMut(Event) + 'static) {
     if let Some(e) = doc.get_element_by_id(id) {
         on(&e, "click", f);
@@ -836,7 +848,7 @@ pub async fn montar<A: TableApi + GroupApi + 'static>(
         let p = Rc::clone(&page);
         click(doc, group::ids::NEW_CHARACTER, move |_| p.go(&href));
         let ctx = group::group_context(&header.borrow().table, &base);
-        let state = Rc::new(GroupState::new(ctx, sheet_tables(doc)));
+        let state = Rc::new(GroupState::new(ctx));
         wire_group(doc, &page, &api, &state);
         group::load_group(&*page, &*api, &state).await;
     }

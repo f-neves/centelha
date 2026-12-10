@@ -25,12 +25,13 @@ use std::task::{Context, Poll, Waker};
 
 use centelha_engine::sheet::{Catalog, SheetTables};
 use centelha_supabase::{
-    ChangeError, Client, Config, Error, GroupApi, GroupChange, GroupContext, GroupRead, ImageCache,
-    MembersRead, NameCache, OpenedTable, Remote, Request, Response, Session, Transport,
+    ChangeError, Client, Config, Error, GroupApi, GroupChange, GroupContext, GroupRead,
+    GroupSummary, ImageCache, MembersRead, NameCache, OpenedTable, Remote, Request, Response,
+    Session, Transport,
 };
 use centelha_telas::mesa::group::{
     GroupClick, GroupConfirm, GroupPage, GroupState, GroupView, SlotForm, act, click_of,
-    group_view, load_group, members_html, starting_xp_text, summaries,
+    group_view, load_group, members_html, parse_summaries, sheets_json, starting_xp_text,
 };
 use centelha_telas::mesa::{Confirm, Page};
 use serde_json::{Value, json};
@@ -49,7 +50,7 @@ fn repo() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
 }
 
-fn tables() -> SheetTables {
+fn load_tables() -> SheetTables {
     let content = repo().join("content");
     let read = |name: &str| std::fs::read_to_string(content.join("data").join(name)).unwrap();
     SheetTables::new(
@@ -62,6 +63,26 @@ fn tables() -> SheetTables {
         )
         .unwrap(),
     )
+}
+
+/// As tabelas, lidas uma vez.
+fn tables() -> &'static SheetTables {
+    static T: std::sync::OnceLock<SheetTables> = std::sync::OnceLock::new();
+    T.get_or_init(load_tables)
+}
+
+/// O que o pacote da ficha resumida devolve à página (`ficha_card_resumos`), com as tabelas do conteúdo.
+fn package_summaries(sheets: &str) -> String {
+    let sheets: Value = serde_json::from_str(sheets).unwrap();
+    centelha_ficha_card::group_summaries(tables(), &sheets).to_string()
+}
+
+/// O resumo de cada ficha da leitura, pelo mesmo caminho da página.
+fn summaries(read: &GroupRead) -> HashMap<String, GroupSummary> {
+    parse_summaries(&package_summaries(&sheets_json(read)))
+        .into_iter()
+        .map(|(id, r)| (id, r.group))
+        .collect()
 }
 
 /// A rota de um pedido, como o gerador a separa.
@@ -97,7 +118,9 @@ struct Routed {
 }
 
 /// As rotas que mudam alguma coisa (as de leitura repetem a cada repintura e se agrupam diferente do site).
-const CHANGE_ROUTES: [&str; 11] = [
+const CHANGE_ROUTES: [&str; 13] = [
+    "table",
+    "cache",
     "approve",
     "return",
     "reopen",
@@ -211,7 +234,6 @@ fn the_group_writes_what_the_site_does() {
     let r = reference();
     let cases = r["cases"].as_array().unwrap();
     assert!(cases.len() >= 13, "só {} cenários", cases.len());
-    let t = tables();
     let session = Session::new(r["token"].as_str().unwrap());
     let user = r["uid"].as_str().unwrap();
     let mut diffs: Vec<String> = Vec::new();
@@ -257,7 +279,7 @@ fn the_group_writes_what_the_site_does() {
             centelha_engine::collate::compare,
         ));
         let members = block_on(client.read_members(&session, &ctx, &mut names));
-        let view = group_view(&read, &summaries(&t, &read), &ctx);
+        let view = group_view(&read, &summaries(&read), &ctx);
         let dom = &c["out"]["dom"];
         let check = |diffs: &mut Vec<String>, what: &str, got: &str, want: &Value| {
             let (g, w) = (normalize(got), normalize(want.as_str().unwrap_or("")));
@@ -376,7 +398,10 @@ impl GroupApi for ClientApi {
                 .await,
         )
     }
-    async fn save_summary(&self, _ctx: &GroupContext, _id: &str, _summary: &Value) -> Remote<()> {
+    async fn save_summary(&self, _ctx: &GroupContext, id: &str, summary: &Value) -> Remote<()> {
+        self.client
+            .save_group_summary(&self.session, id, summary)
+            .await;
         Remote::Ready(())
     }
 
@@ -486,6 +511,9 @@ impl Page for ClickPage {
 }
 
 impl GroupPage for ClickPage {
+    async fn sheet_summaries(&self, sheets: &str) -> Option<String> {
+        Some(package_summaries(sheets))
+    }
     fn show_group(&self, view: &GroupView) {
         *self.grid.borrow_mut() = view.grid.clone();
     }
@@ -621,7 +649,6 @@ fn site_dialogs(out: &Value) -> Vec<Value> {
 #[test]
 fn the_clicks_do_what_the_site_does() {
     let r = reference();
-    let t = tables();
     let user = r["uid"].as_str().unwrap();
     let mut diffs: Vec<String> = Vec::new();
     let mut ran = 0;
@@ -674,7 +701,7 @@ fn the_clicks_do_what_the_site_does() {
             steps: RefCell::new(steps.iter().cloned().collect()),
             ..ClickPage::default()
         };
-        let state = GroupState::new(ctx, Some(t.clone()));
+        let state = GroupState::new(ctx);
         block_on(load_group(&page, &api, &state));
         while let Some(st) = page.step() {
             let click = if let Some(sel) = st["click"].as_str() {

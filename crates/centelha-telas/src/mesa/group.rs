@@ -3,17 +3,17 @@
 //! o código ([`act`], corte (b)); o XP inicial e a gravação dos vereditos (corte (c)).
 //!
 //! O `centelha-supabase` lê e decide ([`GroupApi`], [`group_cards`], [`outside_cards`], [`passives_table`],
-//! [`overview_rows`]); aqui está o resumo de cada ficha (o motor, [`summary_of`]) e o HTML, que é o que o
-//! `grupo.astro` escreve (`tests/parity/group-page.json`).
+//! [`overview_rows`]); aqui está o HTML, que é o que o `grupo.astro` escreve (`tests/parity/group-page.json`). O
+//! resumo de cada ficha (`resumoFicha`) vem do pacote da ficha resumida, que leva o motor e é carregado só nesta
+//! aba ([`GroupPage::sheet_summaries`], lido por [`parse_summaries`]): a conta não leva o motor.
 
 use std::cell::RefCell;
 use std::collections::HashMap;
 
-use centelha_engine::sheet::{SheetSummary, SheetTables, sheet_summary};
 use centelha_supabase::{
     ChangeError, GroupAction, GroupApi, GroupBody, GroupCard, GroupChange, GroupContext,
     GroupPassive, GroupRead, GroupSummary, MemberItem, MembersRead, OpenedTable, OutsideCard,
-    OverviewRow, PassivesTable, Remote, Who, group_cards, outside_cards, overview_rows,
+    OverviewRow, PassivesTable, Remote, Who, group_cards, js_json, outside_cards, overview_rows,
     passives_table,
 };
 use serde_json::{Map, Value};
@@ -68,6 +68,10 @@ pub const BLANK_SHEET_TEXT: &str = "Ficha ainda em branco.";
 
 /// O que a tela pede à página para o Grupo.
 pub trait GroupPage {
+    /// Os resumos das fichas pelo pacote da ficha resumida: `sheets` é `{id: ficha}` em JSON; volta o JSON de
+    /// `ficha_card_resumos` (`{id: {"grupo", "banco"}}`), ou `None` quando o pacote não carrega (as fichas ficam
+    /// sem números, como no site quando o `resumoFicha` falha).
+    fn sheet_summaries(&self, sheets: &str) -> impl Future<Output = Option<String>>;
     /// Escreve o corpo: o aviso das fichas enviadas, a grade e as duas tabelas do mestre (`None` esconde a seção).
     fn show_group(&self, view: &GroupView);
     /// Escreve a lista dos membros.
@@ -139,47 +143,105 @@ pub fn group_context(table: &OpenedTable, base: &str) -> GroupContext {
     }
 }
 
-/// O que o Grupo imprime do resumo do motor.
-pub fn group_summary(s: &SheetSummary) -> GroupSummary {
-    GroupSummary {
-        hp: s.hp,
-        energy: s.energy,
-        mana: s.mana,
-        dodge: s.dodge,
-        block: s.block,
-        social: s.social_defense,
-        mental: s.mental_defense,
-        soak: (s.soak.impact, s.soak.cut, s.soak.pierce),
-        initiative: s.initiative.clone(),
-        spark: s.spark,
-        ancestry: s.ancestry.clone(),
-        passives: s
-            .passives
-            .iter()
-            .map(|p| GroupPassive {
-                name: p.name.to_owned(),
-                value: p.value,
-                text: p.text.clone(),
-            })
-            .collect(),
+/// Um número do JSON do pacote: o texto (`NaN`, `Infinity`) volta a número.
+fn number(v: &Value) -> f64 {
+    match v {
+        Value::Number(n) => n.as_f64().unwrap_or(f64::NAN),
+        Value::String(t) => match t.as_str() {
+            "Infinity" => f64::INFINITY,
+            "-Infinity" => f64::NEG_INFINITY,
+            _ => f64::NAN,
+        },
+        _ => f64::NAN,
     }
 }
 
-/// `resumoFicha(p.ficha || {})`.
-pub fn summary_of(tables: &SheetTables, sheet: &Value) -> GroupSummary {
-    let truthy = !matches!(sheet, Value::Null | Value::Bool(false))
-        && !matches!(sheet, Value::String(s) if s.is_empty())
-        && !matches!(sheet, Value::Number(n) if n.as_f64() == Some(0.0));
-    let empty = Value::Object(Map::new());
-    group_summary(&sheet_summary(tables, if truthy { sheet } else { &empty }))
+/// O que o Grupo imprime, lido do `"grupo"` de uma ficha.
+fn group_summary(g: &Value) -> GroupSummary {
+    let text = |k: &str| {
+        g.get(k)
+            .and_then(Value::as_str)
+            .unwrap_or_default()
+            .to_owned()
+    };
+    let soak = &g["soak"];
+    GroupSummary {
+        hp: number(&g["pv"]),
+        energy: number(&g["energia"]),
+        mana: number(&g["mana"]),
+        dodge: number(&g["defEsquiva"]),
+        block: number(&g["defBloqueio"]),
+        social: number(&g["defSocial"]),
+        mental: number(&g["defMental"]),
+        soak: (
+            number(&soak["impacto"]),
+            number(&soak["corte"]),
+            number(&soak["perfuracao"]),
+        ),
+        initiative: text("iniciativa"),
+        spark: number(&g["centelha"]),
+        ancestry: text("raca"),
+        passives: g["passivos"]
+            .as_array()
+            .map(|ps| {
+                ps.iter()
+                    .map(|p| GroupPassive {
+                        name: p["nome"].as_str().unwrap_or_default().to_owned(),
+                        value: number(&p["valor"]),
+                        text: p["str"].as_str().unwrap_or_default().to_owned(),
+                    })
+                    .collect()
+            })
+            .unwrap_or_default(),
+    }
 }
 
-/// O resumo de cada ficha da leitura.
-pub fn summaries(tables: &SheetTables, read: &GroupRead) -> HashMap<String, GroupSummary> {
-    read.sheets()
-        .into_iter()
-        .map(|(id, sheet)| (id.to_owned(), summary_of(tables, sheet)))
+/// O resumo de uma ficha: o que o Grupo imprime e o que vai para `personagens.resumo` (`resumoParaBanco`).
+#[derive(Debug, Clone, PartialEq)]
+pub struct SheetResume {
+    pub group: GroupSummary,
+    pub db: Value,
+}
+
+/// Lê o JSON de `ficha_card_resumos`; o que não for objeto dá a lista vazia.
+pub fn parse_summaries(json: &str) -> HashMap<String, SheetResume> {
+    let Ok(Value::Object(m)) = serde_json::from_str::<Value>(json) else {
+        return HashMap::new();
+    };
+    m.into_iter()
+        .map(|(id, v)| {
+            let r = SheetResume {
+                group: group_summary(&v["grupo"]),
+                db: v.get("banco").cloned().unwrap_or(Value::Null),
+            };
+            (id, r)
+        })
         .collect()
+}
+
+/// As fichas da leitura no formato que o pacote recebe: `{id: ficha}`.
+pub fn sheets_json(read: &GroupRead) -> String {
+    let m: Map<String, Value> = read
+        .sheets()
+        .into_iter()
+        .map(|(id, sheet)| (id.to_owned(), sheet.clone()))
+        .collect();
+    Value::Object(m).to_string()
+}
+
+/// `p.resumo || {}`.
+fn stored_summary(v: &Value) -> Value {
+    let falsy = match v {
+        Value::Null | Value::Bool(false) => true,
+        Value::String(t) => t.is_empty(),
+        Value::Number(n) => n.as_f64().is_none_or(|x| x == 0.0 || x.is_nan()),
+        _ => false,
+    };
+    if falsy {
+        Value::Object(Map::new())
+    } else {
+        v.clone()
+    }
 }
 
 // ------------------------------------------------------------ o HTML
@@ -535,21 +597,18 @@ pub fn group_view<S: std::hash::BuildHasher>(
 
 // ------------------------------------------------------------ o fluxo
 
-/// O que a tela guarda entre os cliques: o contexto, as tabelas da ficha e a última lista de membros (o `MEMBROS`
+/// O que a tela guarda entre os cliques: o contexto e a última lista de membros (o `MEMBROS`
 /// do site, que o diálogo de atribuir mostra).
 #[derive(Debug)]
 pub struct GroupState {
     pub ctx: GroupContext,
-    /// As tabelas da ficha (sem elas, toda ficha fica em branco).
-    pub tables: Option<SheetTables>,
     members: RefCell<Vec<MemberItem>>,
 }
 
 impl GroupState {
-    pub fn new(ctx: GroupContext, tables: Option<SheetTables>) -> Self {
+    pub fn new(ctx: GroupContext) -> Self {
         Self {
             ctx,
-            tables,
             members: RefCell::new(Vec::new()),
         }
     }
@@ -582,12 +641,38 @@ async fn paint_characters<P: Page + GroupPage, A: GroupApi>(page: &P, api: &A, s
     if read.hide_slot_buttons {
         page.hide_slot_buttons();
     }
-    let summaries = state
-        .tables
-        .as_ref()
-        .map(|t| summaries(t, &read))
-        .unwrap_or_default();
+    let resumes = match page.sheet_summaries(&sheets_json(&read)).await {
+        Some(json) => parse_summaries(&json),
+        None => HashMap::new(),
+    };
+    let summaries: HashMap<String, GroupSummary> = resumes
+        .iter()
+        .map(|(id, r)| (id.clone(), r.group.clone()))
+        .collect();
     page.show_group(&group_view(&read, &summaries, ctx));
+    update_cache(api, ctx, &read, &resumes).await;
+}
+
+/// `atualizarCache`: grava em `personagens.resumo` o resumo que mudou (o texto do JSON comparado), menos o das
+/// fichas de fora; a recusa da RLS é engolida (a próxima visita do mestre corrige).
+async fn update_cache<A: GroupApi>(
+    api: &A,
+    ctx: &GroupContext,
+    read: &GroupRead,
+    resumes: &HashMap<String, SheetResume>,
+) {
+    for c in &read.characters {
+        if c.from_party {
+            continue;
+        }
+        let Some(r) = resumes.get(&c.id) else {
+            continue;
+        };
+        if js_json(&r.db) == js_json(&stored_summary(&c.summary)) {
+            continue;
+        }
+        let _ = api.save_summary(ctx, &c.id, &r.db).await;
+    }
 }
 
 /// `pintarMembros`: lê e desenha os membros; a lista fica guardada para o diálogo de atribuir.
