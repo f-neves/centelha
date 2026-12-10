@@ -471,8 +471,8 @@ tbody tr:nth-child(even) { background: color-mix(in srgb, var(--accent) 5%, tran
    com o layout inteiro: 7,0 em a 1280 px e 12,9 em a 375 px.
    O mesmo vale para as páginas largas (as Artes, Equipamentos, Técnicas, as
    Proezas, a inicial: `article.wide`) e para os verbetes do glossário, que
-   pintavam tarde por fazer o layout inteiro antes (relatório 030 da
-   Infraestrutura). Nas largas, a regra vai nos blocos de dentro das seções e
+   pintavam tarde por fazer o layout inteiro antes (relatório 030).
+   Nas largas, a regra vai nos blocos de dentro das seções e
    não nas seções: a contenção corta o colapso da margem do título com a da
    seção, e o visual mudava. Ficam de fora também:
    · o título, pelo mesmo motivo;
@@ -2213,6 +2213,114 @@ html[data-alinha='centro'] .content > article.wide:has(> #mesas-conteudo) { marg
 .mesa-nome { font-size: var(--fs-h3); font-weight: 700; }
 .mesa-desc { color: var(--ink-soft); font-size: var(--fs-aux); }
 .mesa-cod { font-size: var(--fs-rotulo); color: var(--ink-soft); }
+/* A ficha resumida (tarefa 072): o modal e o card do FichaResumo.astro do site atual, que o pacote
+   centelha_ficha_card preenche. O @keyframes cs-respiro é o da faísca do topo, já definido acima. */
+/* ================================================================
+   Ficha resumida · mesmo vocabulário visual do card de criatura
+   ================================================================ */
+.fr-modal { position: fixed; inset: 0; z-index: 95; display: flex; align-items: center;
+  justify-content: center; padding: 1.2rem; }
+.fr-modal[hidden] { display: none; }
+.fr-back { position: absolute; inset: 0; background: color-mix(in srgb, #1a120a 78%, transparent);
+  backdrop-filter: blur(3px); }
+.fr-box { position: relative; z-index: 1; max-width: 38rem; width: 100%; max-height: 90vh;
+  overflow: auto; border-radius: var(--r-lg); }
+/* Fundo sólido escuro: o botão fica por cima da arte do personagem, que pode
+   ser clara, escura ou as duas na mesma imagem. Translúcido some em metade
+   dos retratos. */
+.fr-x { position: absolute; top: .5rem; right: .5rem; z-index: 3; width: 2rem; height: 2rem;
+  border-radius: 50%; border: 1px solid rgba(255,255,255,.35); background: rgba(20,16,12,.72);
+  color: #f3e8cf; font-size: var(--fs-aux); line-height: 1; cursor: pointer; }
+.fr-x:hover { background: rgba(20,16,12,.92); }
+
+.fr-card { display: flex; flex-direction: column; border: 1px solid var(--panel-border);
+  border-radius: var(--r-lg); background: var(--panel); overflow: hidden; }
+/* A moldura NÃO é um banner sangrado como a do card de criatura: é a mesma
+   `.retrato-frame` da ficha e dos cards de Mesas / Fichas, que vem no markup
+   junto com esta classe. Largura, altura, borda e raio saem de
+   styles/global.css e mudam nos três lugares de uma vez. O motivo é o
+   enquadramento: o x/y/z que o jogador salva é calibrado nessa caixa de
+   172×208, e a arte de personagem é quase sempre vertical. Aqui só o que a
+   moldura não diz: onde ela fica dentro do card. */
+.fr-arte { position: relative; margin: .85rem auto .1rem; display: grid; place-items: center; flex: none; }
+/* Sem retrato, a moldura fica de pé, com a capitular no lugar da arte: é o
+   mesmo vazio do card na lista de fichas, e uma faixa achatada aqui quebraria
+   a semelhança que justifica reaproveitar a moldura. */
+.fr-arte.sem-arte { background: radial-gradient(120% 90% at 50% 15%, #fbf6e7 0%, #efe4c9 62%, #e4d5b2 100%); }
+.fr-capitular { font-size: 4rem; line-height: 1; color: color-mix(in srgb, var(--accent) 62%, #8a6a2f); }
+.fr-cent { position: absolute; left: .4rem; top: .4rem; font-family: 'Cinzel'; font-size: var(--fs-rotulo);
+  font-weight: 600; padding: .12rem .5rem; border-radius: 999px; color: #fff;
+  background: color-mix(in srgb, var(--accent-strong) 90%, #000); }
+/* A faísca vem do sparkSVG, montada em runtime, então não carrega o escopo do
+   CentelhaSpark.astro e precisa da própria regra. Mesmos números do componente. */
+.fr-cent .centelha-spark { display: inline-block; height: .9em; width: auto;
+  vertical-align: -.12em; overflow: visible; animation: cs-respiro 5s cubic-bezier(.4, 0, .6, 1) infinite; }
+@media (prefers-reduced-motion: reduce) {
+  .fr-cent .centelha-spark { animation: none; filter: brightness(1.18) drop-shadow(0 0 .128em currentColor); }
+}
+
+.fr-corpo { display: flex; flex-direction: column; padding: .7rem .9rem .9rem; }
+.fr-head { display: flex; flex-wrap: wrap; gap: .1rem .5rem; align-items: baseline; }
+.fr-nome { font-size: var(--fs-corpo); color: var(--accent-texto); line-height: 1.15; }
+.fr-con { font-size: var(--fs-rotulo); font-style: italic; color: var(--ink-soft); }
+.fr-badges { display: flex; flex-wrap: wrap; gap: .3rem; margin: .35rem 0 .1rem; }
+.fr-badge { font-size: var(--fs-micro); padding: .1rem .5rem; border-radius: 999px;
+  border: 1px solid var(--panel-border); background: var(--panel-2); color: var(--ink); }
+.fr-badge.cat { background: var(--accent-strong); color: var(--on-accent-strong, #fff); border-color: transparent; }
+
+/* 5.4rem e não 4.2: com a coluna estreita, "Absorção" e "Iniciativa" no
+   nowrap transbordavam para dentro do vizinho e as duas palavras se colavam. */
+.fr-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(5.4rem, 1fr));
+  gap: .3rem .2rem; margin: .55rem 0; padding: .5rem 0; align-items: start;
+  border-top: 1px dotted var(--rule); border-bottom: 1px dotted var(--rule); }
+.fr-stats div { display: flex; flex-direction: column; align-items: center; text-align: center; gap: .05rem; }
+/* O rótulo não quebra: um "Absorção" em duas linhas empurraria o número para
+   fora do alinhamento com os vizinhos da mesma faixa. */
+.fr-stats dt { white-space: nowrap; }
+.fr-stats dt { font-family: 'Cinzel'; color: var(--accent-strong); font-size: var(--fs-micro);
+  text-transform: uppercase; letter-spacing: .04em; }
+.fr-stats dd { margin: 0; font-size: var(--fs-aux); font-variant-numeric: tabular-nums; font-weight: 600; }
+
+.fr-h { font-family: 'Cinzel'; font-size: var(--fs-micro); color: var(--accent-strong);
+  text-transform: uppercase; letter-spacing: .04em; margin: .7rem 0 .35rem; }
+.fr-sub { font-family: 'Cinzel'; font-size: var(--fs-micro); color: var(--ink-soft);
+  margin: .45rem 0 .2rem; }
+
+/* Atributos em três colunas: é a leitura da ficha, e o olho já sabe onde
+   procurar Força sem ler o rótulo. */
+.fr-atr-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: .4rem; }
+.fr-atr-col { display: flex; flex-direction: column; gap: .15rem; min-width: 0; }
+.fr-atr-g { font-family: 'Cinzel'; font-size: calc(var(--fs-micro) * .9); text-transform: uppercase;
+  letter-spacing: .05em; color: var(--ink-soft); }
+.fr-atr { display: flex; align-items: baseline; justify-content: space-between; gap: .3rem;
+  padding: .1rem .4rem; border-radius: var(--r-sm); background: color-mix(in srgb, var(--accent) 6%, transparent); }
+.fr-atr-n { font-family: 'Cinzel'; font-size: var(--fs-micro); color: var(--ink-soft);
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fr-atr-v { font-variant-numeric: tabular-nums; font-weight: 700; font-size: var(--fs-aux); color: var(--accent-strong); }
+@media (max-width: 460px) { .fr-atr-grid { grid-template-columns: 1fr; } }
+
+.fr-tracos { display: flex; flex-wrap: wrap; gap: .3rem .8rem; margin-top: .45rem;
+  font-size: var(--fs-rotulo); color: var(--ink-soft); }
+.fr-tracos b { color: var(--accent-strong); font-variant-numeric: tabular-nums; }
+.fr-tr-virt { flex-basis: 100%; }
+
+.fr-chips { display: flex; flex-wrap: wrap; gap: .25rem; }
+.fr-chip { font-size: var(--fs-micro); padding: .08rem .5rem; border-radius: 999px;
+  border: 1px solid var(--panel-border); background: color-mix(in srgb, var(--accent) 7%, transparent); }
+.fr-chip b { color: var(--accent-strong); font-variant-numeric: tabular-nums; margin-left: .1rem; }
+.fr-chip[title] { cursor: help; border-style: dashed; }
+.fr-guardado .fr-chip { background: none; opacity: .8; }
+
+.fr-cam { margin-bottom: .35rem; }
+.fr-cam-n { display: block; font-family: 'Cinzel'; font-size: var(--fs-micro); color: var(--ink);
+  margin-bottom: .15rem; }
+
+.fr-eq { list-style: none; padding: 0; margin: 0; display: flex; flex-direction: column; gap: .35rem; }
+.fr-eq li { display: flex; flex-direction: column; gap: .05rem; padding-left: .7rem;
+  border-left: 2px solid color-mix(in srgb, var(--accent) 45%, transparent); font-size: var(--fs-rotulo); }
+.fr-eq-n { font-family: 'Cinzel'; font-size: var(--fs-micro); color: var(--ink); }
+.fr-eq-v b { color: var(--accent-strong); }
+.fr-eq-s { font-size: var(--fs-micro); color: var(--ink-soft); font-variant-numeric: tabular-nums; }
 .mesa-card .papel { align-self: flex-start; font-size: var(--fs-micro); text-transform: uppercase; letter-spacing: .06em; padding: .1rem .5rem; border-radius: 999px; font-weight: 700; }
 .p-mestre { background: color-mix(in srgb, var(--gold, #b8860b) 25%, transparent); color: var(--ink); }
 .p-jogador { background: color-mix(in srgb, var(--accent) 20%, transparent); color: var(--ink); }
@@ -2223,6 +2331,57 @@ html[data-alinha='centro'] .content > article.wide:has(> #mesas-conteudo) { marg
   .pers-card, .mesa-card { transition: border-color .15s; }
   .pers-card:hover, .mesa-card:hover { transform: none; }
 }
+
+/* ---------- A ficha salva (personagem.astro, F4a) ----------
+   Port do <style is:global> da página do site atual, preso a #pg (e ao aviso e ao erro de fora dele): lá as
+   classes eram globais e de nome comum (.voltar, .bloco, .textos, .aviso). Só o que a F4a desenha: o retrato
+   sem edição, o cabeçalho com os oito campos, a linha do XP, o recado e os quatro textos. */
+#pg .voltar { margin: 0 0 .6rem; }
+#pg .voltar a { color: var(--accent-texto); text-decoration: none; }
+#pg .pers-cab { display: flex; gap: 1.2rem; align-items: stretch; flex-wrap: wrap; margin-bottom: 1rem; }
+#pg .retrato { display: flex; flex-direction: column; gap: .5rem; align-items: center; flex: 0 0 auto; }
+#pg .retrato-frame { cursor: zoom-in; }
+#pg .pers-cab .retrato { align-self: stretch; width: clamp(9rem, calc(var(--retrato-ar, .827) * 22rem), 38%); }
+#pg .pers-cab .retrato-frame { position: relative; flex: 1; min-height: 0; width: 100%; height: auto; aspect-ratio: auto; container-type: inline-size; }
+#pg .pers-cab .retrato-frame img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
+#pg .pers-ident { flex: 1 1 12rem; min-width: 11rem; display: flex; flex-direction: column; gap: .4rem; border: 1px solid var(--rule); border-radius: var(--r-lg); background: var(--panel); padding: .8rem 1rem 1rem; }
+#pg .pers-ident h1 { margin: .05rem 0 .2rem; }
+@media (max-width: 900px) {
+  #pg .pers-cab { display: flex; flex-direction: column; gap: .8rem; align-items: stretch; }
+  #pg .retrato { position: relative; }
+  #pg .pers-cab .retrato { width: 100%; max-width: none; max-height: none; }
+  #pg .pers-cab .retrato-frame { flex: none; width: 100%; height: auto; aspect-ratio: var(--retrato-ar, .827); }
+  #pg .pers-ident { min-width: 0; }
+}
+#pg .pers-mesa { font-style: italic; font-size: var(--fs-rotulo); }
+#pg .ident-slot { margin-top: .2rem; }
+/* `.pers-ident` na frente vence o `body.ficha-abas .idrow { grid-template-columns: 1fr }` da ficha no celular */
+#pg .pers-ident .ident-slot .idrow { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: .55rem 1rem; margin: 0; }
+#pg .pers-ident .ident-slot .idrow label { display: block; height: auto; line-height: 1.3; white-space: normal; }
+#pg .pers-ident .ident-slot .idrow :is(input, select) { width: 100%; }
+@media (max-width: 720px) {
+  #pg .pers-ident .ident-slot .idrow { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: repeat(4, auto); grid-auto-flow: column; gap: .5rem .8rem; }
+}
+#pg .xp-linha { margin-top: auto; padding-top: .3rem; display: flex; flex-wrap: wrap; align-items: flex-end; gap: .5rem .8rem; }
+/* diferença de propósito: o site atual pede var(--muted), que não existe em tema nenhum (a cor caía na herdada) */
+#pg .xp-nota { flex: 1 0 100%; color: var(--ink-soft); font-size: var(--fs-rotulo); }
+#pg .xp-nota:empty { display: none; }
+#pg .mestre-xp { display: flex; align-items: flex-end; gap: .6rem; flex-wrap: wrap; }
+#pg .mestre-xp[hidden] { display: none; }
+#pg .mestre-xp label { display: flex; flex-direction: column; font-family: 'Cinzel'; font-size: var(--fs-micro); text-transform: uppercase; letter-spacing: .04em; color: var(--ink-soft); gap: .2rem; }
+#pg .mestre-xp input { width: 7rem; padding: .4rem; border: 1px solid var(--rule); border-radius: var(--r-md); background: var(--bg); color: var(--ink); font: inherit; }
+/* as ações da ficha (enviar, aprovar, devolver, reabrir) na linha do XP */
+#pg .status-acoes { display: flex; gap: .5rem; flex-wrap: wrap; align-items: flex-end; }
+#pg .status-acoes:empty { display: none; }
+#pg .bloco { margin-top: 1.6rem; }
+#pg .textos { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; }
+@media (max-width: 760px) { #pg .textos { grid-template-columns: 1fr; } }
+#pg .textos label { display: flex; flex-direction: column; font-family: 'Cinzel'; font-size: var(--fs-micro); letter-spacing: .04em; color: var(--ink-soft); text-transform: uppercase; gap: .3rem; }
+#pg .textos textarea { font: inherit; font-family: 'EB Garamond'; text-transform: none; letter-spacing: 0; padding: .6rem; border: 1px solid var(--rule); border-radius: var(--r-md); background: var(--bg); color: var(--ink); resize: vertical; }
+#pg .salvo { color: var(--accent-texto); font-size: var(--fs-micro); }
+body.page-ficha #setup.aviso, #pg .aviso { border: 1px solid var(--gold, var(--rule)); border-radius: var(--r-lg); padding: 1rem; background: color-mix(in srgb, var(--gold, #caa) 12%, transparent); max-width: 46rem; margin-bottom: 1rem; }
+#pg .revisao { border-color: var(--gold, #b8860b); }
+body.page-ficha #erro.erro { color: var(--perigo); }
 
 /* ---------- Bestiário: a lista e o topo do card ----------
    De src/pages/bestiario.astro e src/components/BestaCard.astro do site atual

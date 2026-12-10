@@ -38,7 +38,7 @@
 
 import { readFileSync, readdirSync } from 'node:fs';
 import { join, resolve } from 'node:path';
-import { detectBase, launch, listPages, serve } from './cdp.mjs';
+import { detectBase, launch, listPages, serve, waitSelfTest as cdpWaitSelfTest } from './cdp.mjs';
 import { READ_PAGE as BESTIARY_READ_PAGE, READ_REFS as BESTIARY_READ_REFS, READ_TOP as BESTIARY_READ_TOP, diffPage as bestiaryDiffPage, diffTops as bestiaryDiffTops } from './bestiary-top.mjs';
 import { MOUNTED_RUST, diffScript as bestiaryDiffScript, runScript as bestiaryRunScript, waitReport as bestiaryWaitReport, watchPackage as bestiaryWatchPackage, waitSelfTest as bestiaryWaitSelfTest } from './bestiary-filters.mjs';
 import { diffGallery as bestiaryDiffGallery, runGallery as bestiaryRunGallery, stepsOf as bestiaryGalleryStepsOf } from './bestiary-gallery.mjs';
@@ -47,6 +47,7 @@ import { BAR_READ, BAR_SELECTOR, FAKE_ANON, HOST_RESOLVER_RULES, META_URL, check
 import { ACCOUNT_ENTRIES, checkAccountPart, isAccountViewer } from './p2-conta.mjs';
 import { MESA_ENTRIES, MESA_RELS, checkMesaPart, isMesaEntry } from './p2-mesa.mjs';
 import { MESAS_ENTRIES, MESAS_REL, checkMesasPart, isMesasEntry } from './p2-mesas.mjs';
+import { PERSONAGEM_ENTRIES, PERSONAGEM_REL, checkPersonagemPart, isPersonagemEntry } from './p2-personagem.mjs';
 import { READ_MODAL as TRAIT_READ_MODAL, PREPARE as TRAIT_PREPARE, clickName as traitClickName, NAME_NOMEADO as TRAIT_NAME_NOMEADO } from './sheet-trait-modal.mjs';
 
 // Diagnóstico da tarefa 056: tirar quando o caso do clique perdido nas Técnicas fechar ou ficar 2 semanas sem repetir.
@@ -103,9 +104,10 @@ const P2_WATCH_READ = `(() => { const w = window.__p2watch; window.__p2watchOff?
 // de toda prova, sem navegador; com `--autoteste`, mostra cada caso e sai.
 // O da sessão falsa (`p2-sessao.mjs`, tarefa 070) roda junto, com o servidor de
 // contas falso de verdade, em 127.0.0.1. O das esperas da montagem do
-// bestiário (`bestiary-filters.mjs`, tarefa 071) também.
+// bestiário (`bestiary-filters.mjs`, tarefa 071) também, e o da espera do
+// navegador (`waitFor` do `cdp.mjs`, tarefa 074: a navegação no meio não a derruba).
 {
-  const suites = [['divisão', splitSelfTest()], ['sessão falsa', await sessionSelfTest()], ['espera do bestiário', await bestiaryWaitSelfTest()]];
+  const suites = [['divisão', splitSelfTest()], ['sessão falsa', await sessionSelfTest()], ['espera do bestiário', await bestiaryWaitSelfTest()], ['espera do navegador', await cdpWaitSelfTest()]];
   const bad = suites.flatMap(([, lines]) => lines.filter((l) => l.startsWith('FALHA')));
   if (process.argv[2] === '--autoteste') {
     for (const [name, lines] of suites) {
@@ -211,7 +213,8 @@ const SHEET_REFS = [
 ];
 const SHEET_REF_ROOTS = '#fvitais, #xpBreak, #attrs, #power, #skills, #secondary, #forca-arremesso';
 // (a `404.html` é arquivo, não pasta com `index.html`)
-const isSheet = (rel) => readFileSync(rel.endsWith('.html') ? join(dist, rel) : join(dist, rel, 'index.html'), 'utf8').includes('id="ficha-regras"');
+// `personagem/` tem o esqueleto da ficha, mas é a ficha salva: tem as entradas próprias (`p2-personagem.mjs`)
+const isSheet = (rel) => rel !== PERSONAGEM_REL && readFileSync(rel.endsWith('.html') ? join(dist, rel) : join(dist, rel, 'index.html'), 'utf8').includes('id="ficha-regras"');
 // `SHEET_PART` (números de 1 ao total de `SHEET_PARTS`, separados por vírgula) roda só essas partes
 // da ficha, e `SHEET_REPEAT=n` repete cada uma n vezes: para medir uma
 // oscilação (o job "Repetir a ficha" do CI, por "Run workflow").
@@ -266,6 +269,12 @@ for (const rel of MESA_RELS) {
   if (plain >= 0) entries.splice(plain, 1);
 }
 entries.push(...MESA_ENTRIES.filter((e) => allPages.includes(e.rel) && (!onlyEntry.has(e.rel) || onlyEntry.get(e.rel).includes(e.viewer))));
+// `personagem/` (tarefa 071) também pede login: a entrada simples sai, e entram as de `p2-personagem.mjs`.
+{
+  const plain = entries.findIndex((e) => e.rel === PERSONAGEM_REL && !e.viewer);
+  if (plain >= 0) entries.splice(plain, 1);
+  entries.push(...PERSONAGEM_ENTRIES.filter((e) => allPages.includes(e.rel) && (!onlyEntry.has(e.rel) || onlyEntry.get(e.rel).includes(e.viewer))));
+}
 // `HYDRATION_ALONE` (caminhos separados por vírgula) põe essas páginas sozinhas
 // na última parte, e as outras se dividem entre as demais: o CI dá ao
 // bestiário uma parte própria (tarefa 053: o roteiro dos filtros o levou a uns
@@ -600,7 +609,7 @@ async function runPage(contextId, { rel, part, viewer }) {
     timer = setTimeout(() => fail(new Error(`a página passou de ${PAGE_TIMEOUT_MS} ms`)), PAGE_TIMEOUT_MS);
   });
   try {
-    const run = viewer ? (isAccountViewer(viewer) ? checkAccountPart({ server, base, fakeAuth, SESSION_KEY, openWithIslands, newTab, contextId }, rel, ctx, viewer) : isMesasEntry(rel, viewer) ? checkMesasPart({ server, base, fakeAuth, SESSION_KEY, openWithIslands, newTab, contextId }, rel, ctx, viewer) : isMesaEntry(rel, viewer) ? checkMesaPart({ server, base, fakeAuth, SESSION_KEY, openWithIslands, newTab, contextId }, rel, ctx, viewer) : checkBestiaryViewerPart(contextId, rel, ctx, viewer)) : part ? checkSheetPart(contextId, rel, ctx, part) : checkPage(contextId, rel, ctx, part ?? 0);
+    const run = viewer ? (isAccountViewer(viewer) ? checkAccountPart({ server, base, fakeAuth, SESSION_KEY, openWithIslands, newTab, contextId }, rel, ctx, viewer) : isMesasEntry(rel, viewer) ? checkMesasPart({ server, base, fakeAuth, SESSION_KEY, openWithIslands, newTab, contextId }, rel, ctx, viewer) : isPersonagemEntry(rel, viewer) ? checkPersonagemPart({ server, base, fakeAuth, openWithIslands, newTab, contextId }, rel, ctx, viewer) : isMesaEntry(rel, viewer) ? checkMesaPart({ server, base, fakeAuth, SESSION_KEY, openWithIslands, newTab, contextId }, rel, ctx, viewer) : checkBestiaryViewerPart(contextId, rel, ctx, viewer)) : part ? checkSheetPart(contextId, rel, ctx, part) : checkPage(contextId, rel, ctx, part ?? 0);
     summary = await Promise.race([run, timeout]);
     // A reabertura do tema conta no limite da página, e o tempo dela sai à
     // parte na linha da página (`reabrir N ms`, tarefa 063).
@@ -703,6 +712,10 @@ async function openWithIslands(contextId, ctx, url, tab = null) {
     if (isAccountViewer(ctx.viewer) && p.entry.url?.startsWith(fakeAuth.url) && /status of (400|429)/.test(p.entry.text)) return;
     // O código de convite recusado que a entrada de `mesas/` com sessão manda de propósito (tarefa 068).
     if (ctx.viewer === 'com sessão' && p.entry.url?.startsWith(`${fakeAuth.url}/rest/v1/rpc/entrar_na_mesa`) && /status of 400/.test(p.entry.text)) return;
+    // A ficha que a entrada de `mesas/` com sessão faz falhar de propósito em 'Ver ficha resumida' (tarefa 072), e o
+    // pacote do card que ela bloqueia numa aba à parte.
+    if (ctx.viewer === 'com sessão' && p.entry.url?.startsWith(`${fakeAuth.url}/rest/v1/personagens?select=ficha&id=eq.p2-ficha-2`) && /status of 500/.test(p.entry.text)) return;
+    if (ctx.viewer === 'com sessão' && p.entry.url?.includes('/pkg/centelha_ficha_card') && /ERR_BLOCKED_BY_CLIENT/.test(p.entry.text)) return;
     if (['error', 'warning'].includes(p.entry.level)) messages.push(`log.${p.entry.level}: ${p.entry.text} ${p.entry.url ?? ''}`);
   });
   await page.send('Page.enable');
@@ -1529,7 +1542,8 @@ async function reloadAndWait(page) {
  * que só a ficha preenche. Fora da ficha, não espera nada.
  */
 async function sheetDrawn(page) {
-  if (!(await page.eval("!!document.getElementById('ficha-regras')").catch(() => false))) return;
+  // a ficha salva (`personagem/`) só desenha quando a ficha chega do banco: quem espera é a entrada dela
+  if (!(await page.eval("!!document.getElementById('ficha-regras') && !document.querySelector('[data-ficha=salva]')").catch(() => false))) return;
   try {
     await page.waitFor("document.querySelectorAll('#raca-sel option').length > 0", 10000);
   } catch {
@@ -3498,7 +3512,7 @@ async function checkBestiaryPermalinks(contextId, ctx, url) {
 //   não hidratou sem o pedido, a falha diz "o pacote não foi pedido: a página
 //   não ficou ociosa". É a volta do defeito do site da tarefa 071: o carregador
 //   das ilhas pede o pacote num `requestIdleCallback`, e o fundo animado pode
-//   não deixar a página ociosa (a tarefa 069 do Frontend corrige). A hora do
+//   não deixar a página ociosa (a tarefa 069 corrige). A hora do
 //   pedido vem do `Network.requestWillBeSent` (a guarda de rede já liga o
 //   domínio em toda aba), contada do começo da recarga (tarefa 073): o
 //   `performance.getEntriesByType('resource')` guarda só 250 entradas, e as
@@ -4735,7 +4749,7 @@ function firstDiff(a, b) {
 // livre do Arsenal, a ilha dá foco ao nome; o `focus()` simples deixava a
 // rolagem para o navegador, e com o `scroll-behavior: smooth` a página andava
 // por alguns quadros, e o clique seguinte perdia o alvo (a P2 da ficha caiu
-// assim no Arsenal; tarefas 064 e 065 da Infra). Três rodadas: na tela larga
+// assim no Arsenal; tarefas 064 e 065). Três rodadas: na tela larga
 // com a peça nascendo abaixo da janela, e no celular nascendo abaixo e acima
 // (um espaço de duas janelas posto antes do Arsenal, com a página no topo, ou
 // depois do "Adicionar item", com a página dentro dele). Em cada uma:

@@ -197,7 +197,7 @@ export function watchPackage(page, t0) {
  * saiu pelo prazo é falha, com as fichas adiadas e o contador; na recarga sem
  * o pedido do pacote, com o motivo de a página não ter ficado ociosa (o
  * carregador das ilhas pede o pacote num `requestIdleCallback`; o defeito do
- * site que a tarefa 069 do Frontend corrige). */
+ * site que a tarefa 069 corrige). */
 export function waitReport(waits) {
   const pkg = (i) => (i.pkgMs === undefined ? '' : i.pkgMs === null ? ', pacote não pedido' : `, pacote pedido aos ${(i.pkgMs / 1000).toFixed(1)} s`);
   const line = waits.length ? `esperas: ${waits.map(([name, i]) => `${name} ${(i.ms / 1000).toFixed(1)} s${i.timedOut ? ' (prazo)' : ''}${pkg(i)}`).join(', ')}` : '';
@@ -300,7 +300,9 @@ if (process.argv[1] && resolve(process.argv[1]) === resolve(new URL(import.meta.
   await page.goto(`${server.origin}${base}bestiario/`);
   const waits = [];
   const steps = await runScript(page, {
-    reload: async () => { await page.send('Page.reload', {}); await page.waitFor("document.readyState === 'complete'", 30000); },
+    // A marca no documento antigo (tarefa 074): sem ela, a espera podia ver o
+    // `complete` da página de antes da recarga.
+    reload: async () => { await page.eval('window.__old = true'); await page.send('Page.reload', {}); await page.waitFor("!window.__old && document.readyState === 'complete'", 30000); },
     slow: (rate) => page.send('Emulation.setCPUThrottlingRate', { rate: rate || 1 }),
     onWait: (name, info) => waits.push([name, info]),
   });

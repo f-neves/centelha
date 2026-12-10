@@ -2,8 +2,8 @@
 //! classe e pela Velocidade, a anatomia da ação), a classe de tempo da arma e o
 //! teto da rajada (port de `combate-tempo.ts`).
 //!
-//! Trazido do ramo `backend/tempo` (commit `b50a010`, a primeira parte do port
-//! do tempo, que ficou em rascunho quando o Grid saiu do port): só a régua. A
+//! Trazido do ramo da primeira parte do port do tempo (commit `b50a010`, que
+//! ficou em rascunho quando o Grid saiu do port): só a régua. A
 //! agenda, as fases, a escada, a entrada e a fila ficam lá, para a fase 5.
 //!
 //! Os padrões das chaves ausentes são os do TypeScript (`?? 2`, `?? -4`...),

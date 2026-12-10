@@ -10,7 +10,8 @@ use std::cell::RefCell;
 use std::collections::HashMap;
 
 use centelha_supabase::{
-    Auth, Client, NameCache, Remote, SessionStorage, TableApi, TableOpened, Transport, names_query,
+    Auth, Client, NameCache, Remote, SessionStorage, TableApi, TableOpened, Transport,
+    profile_names_query,
 };
 use serde_json::Value;
 
@@ -98,7 +99,7 @@ impl<T: Transport, S: SessionStorage> TableApi for TableSessionApi<'_, T, S> {
         let read = with_session(self.auth, self.client, (self.now_ms)(), async |s, _| {
             // o erro desta leitura nunca é lido: sem resposta, o nome fica vazio (e guardado assim)
             self.client
-                .select(&s, &names_query(&missing))
+                .select(&s, &profile_names_query(&missing))
                 .await
                 .unwrap_or_default()
         })

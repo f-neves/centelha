@@ -266,7 +266,7 @@ fn string_to_number(s: &str) -> f64 {
     }
 }
 
-fn js_truthy(v: &Value) -> bool {
+pub(crate) fn js_truthy(v: &Value) -> bool {
     match v {
         Value::Null => false,
         Value::Bool(b) => *b,

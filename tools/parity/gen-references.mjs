@@ -25,6 +25,7 @@
 //   tests/parity/bestiary-card.json  as contas que o card do bestiário faz na hora (bestiary.mjs)
 //   tests/parity/collate.json     a colação do localeCompare com 'pt' (collate.mjs)
 //   tests/parity/table-open.json  abrir a mesa: o cabeçalho, as abas, os botões e os nomes (table-open.mjs)
+//   tests/parity/ficha-card.json  o HTML da ficha resumida, o cardFichaHTML executado (ficha-card.mjs)
 //
 // O JSON não guarda -0 (o JSON.stringify escreve 0). Para a referência não
 // esconder um -0, todo -0 das saídas é gravado como o texto "-0", e o teste do
@@ -62,9 +63,14 @@ import { buildRewardCases } from './reward.mjs';
 import { buildMarkerCases } from './markers.mjs';
 import { buildTableCreatureCases } from './table-creatures.mjs';
 import { buildTablesPageCases } from './tables-page.mjs';
+import { buildDiaryPageCases } from './diary-page.mjs';
+import { buildCreaturesPageCases } from './creatures-page.mjs';
+import { buildTableFilesPageCases } from './table-files-page.mjs';
 import { buildCharacterPageCases } from './character-page.mjs';
 import { buildTableOpenCases } from './table-open.mjs';
+import { buildFichaCardCases } from './ficha-card.mjs';
 import { buildCharacterFilesCases } from './character-files.mjs';
+import { buildCharacterSaveCases } from './character-save.mjs';
 import { buildReadRetryCases } from './read-retry.mjs';
 import { buildPostgrestWriteCases, buildXpInputCases, loadPostgrest, WRITE_ANON, WRITE_TOKEN, WRITE_URL } from './postgrest-write.mjs';
 
@@ -811,6 +817,50 @@ write('tables-page.json', {
   cases: tablesPage.cases,
 }, 'cases');
 console.log(`${tablesPage.cases.length} cenários da página Mesas / Fichas`);
+// O Diário da mesa (src/pages/mesa/diario.astro): o `<script>` dele rodando de verdade contra o postgrest-js.
+const diaryPage = await buildDiaryPageCases({ srcDir: SRC, postgrest: loadPostgrest(SRC), transform });
+write('diary-page.json', {
+  source,
+  note: 'O Diário da mesa do site atual (mesa/diario.astro): cases são os cenários, com as respostas que o fetch de mentira deu (scenario), os pedidos que a página fez por rota (out.requests), o que cada lista mostra (out.facts) e, por ação, os diálogos e os atrasos (out.actions). As funções do mesa-core.ts que a página usa são cortadas da fonte e executadas.',
+  counts: { cases: diaryPage.cases.length },
+  anon: diaryPage.anon,
+  token: diaryPage.token,
+  url: diaryPage.url,
+  mesa: diaryPage.mesa,
+  now: diaryPage.now,
+  cases: diaryPage.cases,
+}, 'cases');
+console.log(`${diaryPage.cases.length} cenários do Diário da mesa`);
+// Os arquivos da mesa (src/pages/mesa/arquivos.astro): o `<script>` dele rodando de verdade contra o postgrest-js e o storage-js.
+const tableFilesPage = await buildTableFilesPageCases({ srcDir: SRC, postgrest: loadPostgrest(SRC), storage: loadStorage(SRC), transform });
+write('table-files-page.json', {
+  source,
+  note: 'Os arquivos da mesa do site atual (mesa/arquivos.astro): cases são os cenários, com as respostas que o fetch de mentira deu (scenario), os pedidos que a página fez por rota (out.requests, com o multipart do envio), o que a lista mostra (out.open e out.actions[].lista) e, por ação, os diálogos, as URLs abertas e o diálogo do link. O esc e o nomesDe do mesa-core.ts são cortados da fonte e executados.',
+  counts: { cases: tableFilesPage.cases.length },
+  anon: tableFilesPage.anon,
+  token: tableFilesPage.token,
+  url: tableFilesPage.url,
+  mesa: tableFilesPage.mesa,
+  uid: tableFilesPage.uid,
+  now: tableFilesPage.now,
+  cases: tableFilesPage.cases,
+}, 'cases');
+console.log(`${tableFilesPage.cases.length} cenários dos arquivos da mesa`);
+
+// As criaturas da mesa (src/pages/mesa/criaturas.astro): o `<script>` dele rodando de verdade contra o postgrest-js.
+const creaturesPage = await buildCreaturesPageCases({ srcDir: SRC, postgrest: loadPostgrest(SRC), transform });
+write('creatures-page.json', {
+  source,
+  note: 'As criaturas da mesa do site atual (mesa/criaturas.astro): cases são os cenários, com as respostas que o fetch de mentira deu (scenario), os pedidos que a página fez por rota (out.requests), as linhas que ela guardou e o texto de erro ou de vazio (out.open e out.actions[].linhas) e, por ação, os diálogos, o que a janela da variante tinha ao salvar e os atrasos. O modelo da criatura, o card e as imagens (mesa-bestiario.ts) são de mentira; esc, norm, debounce, bancoAntigo e semMigracao14 do mesa-core.ts são cortados da fonte e executados.',
+  counts: { cases: creaturesPage.cases.length },
+  anon: creaturesPage.anon,
+  token: creaturesPage.token,
+  url: creaturesPage.url,
+  mesa: creaturesPage.mesa,
+  cases: creaturesPage.cases,
+}, 'cases');
+console.log(`${creaturesPage.cases.length} cenários das criaturas da mesa`);
+
 // A página da ficha salva (src/pages/personagem.astro), só a leitura: o `main()` dela rodando de verdade.
 const characterPage = await buildCharacterPageCases({ srcDir: SRC, postgrest: loadPostgrest(SRC), storage: loadStorage(SRC), transform });
 write('character-page.json', {
@@ -824,6 +874,19 @@ write('character-page.json', {
   cases: characterPage.cases,
 }, 'cases');
 console.log(`${characterPage.cases.length} cenários da página da ficha`);
+// A ficha resumida (src/lib/ficha-card.ts): o cardFichaHTML executado, com o dicionário do nomes-ficha.json.ts.
+const fichaCard = await buildFichaCardCases({ loadTs, loadBundle, sheets });
+write('ficha-card.json', {
+  source,
+  note: 'A ficha resumida do site atual (ficha-card.ts): names é o dicionário que o nomes-ficha.json.ts serve; fichas são as do sheets.json (pelo id) com o HTML do cardFichaHTML sem opções; opcoes, uma grade de opções (retrato, mesa, nome, pos) sobre a primeira ficha (pelo id); hostis, fichas com HTML nos textos livres (com a ficha); semNomes, o card sem o dicionário (as do sheets.json pelo id, as hostis pelo id de hostis). O HTML vai sem os espaços entre etiquetas (veja tools/parity/ficha-card.mjs).',
+  counts: { fichas: fichaCard.fichas.length, opcoes: fichaCard.opcoes.length, hostis: fichaCard.hostis.length, semNomes: fichaCard.semNomes.length },
+  names: fichaCard.names,
+  fichas: fichaCard.fichas,
+  opcoes: fichaCard.opcoes,
+  hostis: fichaCard.hostis,
+  semNomes: fichaCard.semNomes,
+}, ['fichas', 'opcoes', 'hostis', 'semNomes']);
+console.log(`${fichaCard.fichas.length + fichaCard.opcoes.length + fichaCard.hostis.length + fichaCard.semNomes.length} cards da ficha resumida`);
 // O retrato e os arquivos da ficha salva (a mesma página): o código dela rodando de verdade contra o postgrest-js e o storage-js.
 const characterFiles = await buildCharacterFilesCases({ srcDir: SRC, postgrest: loadPostgrest(SRC), storage: loadStorage(SRC), transform });
 write('character-files.json', {
@@ -853,6 +916,20 @@ write('table-open.json', {
   cases: tableOpen.cases,
 }, 'cases');
 console.log(`${tableOpen.cases.length} cenários de abrir a mesa`);
+// Salvar e agir na ficha salva (a mesma página): os textos, a ficha, o XP do mestre e os botões do fluxo.
+const characterSave = await buildCharacterSaveCases({ srcDir: SRC, postgrest: loadPostgrest(SRC), storage: loadStorage(SRC), transform });
+write('character-save.json', {
+  source,
+  note: 'Salvar e agir na ficha salva do site atual (personagem.astro): cases são os cenários, com o endereço (scenario.query), as respostas que o fetch de mentira deu (scenario.responses), os pedidos por rota (out.requests), os botões e a abertura (out.open) e o que cada ação fez (out.actions). Os pedidos saem do postgrest-js real; a página é o <script> do personagem.astro cortado e executado; o resumo da ficha é uma função de mentira (res: S.marca, banco: ...) que o teste do Rust repete.',
+  counts: { cases: characterSave.cases.length },
+  uid: characterSave.uid,
+  anon: characterSave.anon,
+  token: characterSave.token,
+  url: characterSave.url,
+  now: characterSave.now,
+  cases: characterSave.cases,
+}, 'cases');
+console.log(`${characterSave.cases.length} cenários de salvar e agir na ficha`);
 // A repetição da leitura do postgrest-js do site atual: pedidos, esperas e resultado de cada cenário.
 const readRetry = await buildReadRetryCases({ srcDir: SRC, postgrest: loadPostgrest(SRC) });
 write('read-retry.json', {

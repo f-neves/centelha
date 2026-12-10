@@ -17,9 +17,13 @@ use std::collections::HashMap;
 use std::rc::Rc;
 
 use centelha_supabase::{
-    ActionResult, AttachmentUpload, Auth, Client, Config, FetchTransport, FichaApi, FileItem,
-    FileList, FileUpload, FilesApi, LinkAdd, Loaded, MesasApi, NameCache, Opened, PortraitUpload,
-    Remote, SessionStorage, TableApi, TableOpened, Target,
+    ActionResult, AttachmentUpload, Auth, Client, Config, Created, DiaryApi, DiaryContext,
+    DiaryEdit, FetchTransport, FichaApi, FileItem, FileList, FileUpload, FilesApi, FlowOutcome,
+    LinkAdd, LinkResult, Loaded, MesasApi, NameCache, NotesRead, OpenTarget, Opened, PortraitUpload, Remote,
+    RosterApi, RosterContext, RosterEdit, RosterRead, RosterWrite, SaveApi, SessionStorage,
+    SessionsRead, SheetAction, SheetApi, SheetRead, TableApi, TableFileEdit, TableFileItem, TableFilesApi,
+    TableFilesContext, TableFilesRead, TableOpened, TablePlayer, Target, TextField, UploadResult, VariantFields,
+    XpSave,
 };
 use wasm_bindgen::JsCast;
 use wasm_bindgen::prelude::{Closure, wasm_bindgen};
@@ -404,6 +408,17 @@ pub async fn conta_montar_mesa(base: String, aba: String) {
     centelha_telas::mesa::montar(&doc, &base, &aba, api).await;
 }
 
+/// Monta a tela de `personagem/` (a ficha salva, tarefa 071; o salvar dos textos e da ficha, F4b): chamada pelo
+/// módulo da página depois de carregar o pacote. A tela (`centelha_telas::personagem`) escreve, entrega a ficha ao
+/// painel e grava o que quem pode editar muda; aqui só entra a sessão.
+#[wasm_bindgen]
+pub async fn conta_montar_personagem(base: String) {
+    let (Some(doc), Some(api)) = (document(), ficha_api()) else {
+        return;
+    };
+    centelha_telas::personagem::montar(&doc, &base, api).await;
+}
+
 /// O [`FichaApi`] da página da ficha (`personagem/`, tarefa 085): o mesmo valor de [`mesas_api`], que fala as duas
 /// páginas.
 #[must_use]
@@ -414,6 +429,13 @@ pub fn ficha_api() -> Option<BrowserApi> {
 impl FichaApi for BrowserApi {
     fn open(&self, target: &Target) -> impl Future<Output = Opened> {
         tables::open_character(&self.auth, &self.client, now_ms(), target)
+    }
+}
+
+/// O [`SheetApi`] do "Ver ficha resumida" de `mesas/` (tarefa 072): a mesma sessão e o mesmo `fetch`.
+impl SheetApi for BrowserApi {
+    fn character_sheet(&self, character_id: &str) -> impl Future<Output = SheetRead> {
+        tables::character_sheet(&self.auth, &self.client, now_ms(), character_id)
     }
 }
 
@@ -455,6 +477,103 @@ impl TableApi for BrowserApi {
 
     async fn names(&self, ids: &[String]) -> Remote<HashMap<String, String>> {
         self.table_api().names(ids).await
+    }
+}
+
+/// O [`DiaryApi`] do Diário da mesa (tarefa 093): a mesma sessão e o mesmo `fetch`.
+impl DiaryApi for BrowserApi {
+    async fn sessions(&self, ctx: &DiaryContext) -> Remote<SessionsRead> {
+        self.session_api().sessions(ctx).await
+    }
+
+    async fn notes(&self, ctx: &DiaryContext) -> Remote<NotesRead> {
+        self.session_api().notes(ctx).await
+    }
+
+    async fn new_session(&self, ctx: &DiaryContext, today: &str) -> Remote<Created> {
+        self.session_api().new_session(ctx, today).await
+    }
+
+    async fn new_note(&self, ctx: &DiaryContext) -> Remote<Created> {
+        self.session_api().new_note(ctx).await
+    }
+
+    async fn edit(&self, change: &DiaryEdit) -> Remote<()> {
+        self.session_api().edit(change).await
+    }
+}
+
+/// O [`TableFilesApi`] dos arquivos da mesa (tarefa 096): a mesma sessão e o mesmo `fetch`.
+impl TableFilesApi for BrowserApi {
+    async fn table_files(&self, ctx: &TableFilesContext) -> Remote<TableFilesRead> {
+        self.session_api().table_files(ctx).await
+    }
+
+    async fn table_players(&self, ctx: &TableFilesContext) -> Remote<Vec<TablePlayer>> {
+        self.session_api().table_players(ctx).await
+    }
+
+    async fn upload_table_file(
+        &self,
+        ctx: &TableFilesContext,
+        file: &FileUpload<'_>,
+        now_ms: i64,
+    ) -> Remote<UploadResult> {
+        self.session_api()
+            .upload_table_file(ctx, file, now_ms)
+            .await
+    }
+
+    async fn add_table_link(
+        &self,
+        ctx: &TableFilesContext,
+        url: &str,
+        name: &str,
+        visible: bool,
+    ) -> Remote<LinkResult> {
+        self.session_api()
+            .add_table_link(ctx, url, name, visible)
+            .await
+    }
+
+    async fn open_table_file(&self, item: &TableFileItem) -> Remote<OpenTarget> {
+        self.session_api().open_table_file(item).await
+    }
+
+    async fn edit_table_file(&self, edit: &TableFileEdit) -> Remote<()> {
+        self.session_api().edit_table_file(edit).await
+    }
+}
+
+/// O [`RosterApi`] das criaturas da mesa (tarefa 098): a mesma sessão e o mesmo `fetch`.
+impl RosterApi for BrowserApi {
+    async fn roster_read(&self, ctx: &RosterContext) -> Remote<RosterRead> {
+        self.session_api().roster_read(ctx).await
+    }
+
+    async fn roster_add(&self, ctx: &RosterContext, creature_id: &str) -> Remote<RosterWrite> {
+        self.session_api().roster_add(ctx, creature_id).await
+    }
+
+    async fn roster_toggle_visible(&self, row_id: &str, current: bool) -> Remote<RosterWrite> {
+        self.session_api()
+            .roster_toggle_visible(row_id, current)
+            .await
+    }
+
+    async fn roster_save_variant(
+        &self,
+        row_id: &str,
+        fields: &VariantFields,
+        base_soak: Option<&serde_json::Map<String, serde_json::Value>>,
+    ) -> Remote<RosterWrite> {
+        self.session_api()
+            .roster_save_variant(row_id, fields, base_soak)
+            .await
+    }
+
+    async fn roster_edit(&self, edit: &RosterEdit) -> Remote<()> {
+        self.session_api().roster_edit(edit).await
     }
 }
 
@@ -515,6 +634,35 @@ impl FilesApi for BrowserApi {
 
     async fn remove_file(&self, item: &FileItem) -> Remote<()> {
         self.session_api().remove_file(item).await
+    }
+}
+
+/// O [`SaveApi`] da ficha salva (tarefa 087): a mesma sessão e o mesmo `fetch`.
+impl SaveApi for BrowserApi {
+    async fn save_text(&self, character_id: &str, field: TextField, value: &str) -> Remote<()> {
+        self.session_api()
+            .save_text(character_id, field, value)
+            .await
+    }
+
+    async fn save_sheet(
+        &self,
+        character_id: &str,
+        sheet: &serde_json::Value,
+        summary: Option<&serde_json::Value>,
+        fallback_name: Option<&str>,
+    ) -> Remote<String> {
+        self.session_api()
+            .save_sheet(character_id, sheet, summary, fallback_name)
+            .await
+    }
+
+    async fn save_xp(&self, character_id: &str, input: &str) -> Remote<XpSave> {
+        self.session_api().save_xp(character_id, input).await
+    }
+
+    async fn run_flow(&self, character_id: &str, action: SheetAction<'_>) -> Remote<FlowOutcome> {
+        self.session_api().run_flow(character_id, action).await
     }
 }
 

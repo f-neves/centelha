@@ -12,7 +12,7 @@ O conteúdo chega do site atual por cópia fiel (`cargo xtask sync-content`). As
 2. **Só nos campos previstos:** `motivo` e `justificativa` das criaturas em `data/bestiario/`, `justificativa` e a justificativa do ataque "Pinça do enxame" em `data/monsters.json`, `notaNumeros` em `data/comando-barra.json`. A troca é por linha, pela chave JSON da linha.
 3. **Fora disso, a cópia para:** nome em outro campo, em outro arquivo ou com concordância não prevista dá erro e `content/` fica como estava. Assim um texto do jogo que coincida com o nome (como a Habilidade Arquitetura, que não casa porque a busca é por palavra inteira) não é estragado sem ninguém ver.
 4. **Varredura:** os nomes entram na lista de termos do `cargo xtask scan` e do gancho, como palavra inteira; nenhuma cópia futura os traz de volta, nem a documentação do repositório. Três mensagens de merge de antes desta decisão citam um nome de papel no nome do ramo; como o histórico não se reescreve, a varredura deixa só essas três fora da busca dos nomes de papel (lista `ROLE_WORDS_HISTORIC` no `xtask`), e os termos de rastro continuam valendo para elas. Ramo novo não usa esses nomes.
-5. O site atual (`rpg-system`) não muda; o `content/ORIGEM.txt` diz quantas trocas a cópia fez. O histórico do repositório não é reescrito.
+5. O site atual não muda; o `content/ORIGEM.txt` diz quantas trocas a cópia fez. O histórico do repositório não é reescrito.
 
 ## Consequências
 

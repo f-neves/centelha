@@ -17,6 +17,7 @@
 //!   branco, criar mesa e entrar por código, e o JSON que a ilha da página recebe;
 //! - [`table`]: abrir a mesa (o cabeçalho de toda página da mesa, tarefa G-F5), com a sessão e os nomes guardados;
 //! - [`files`]: o retrato e os arquivos da ficha salva (a página `personagem/`, tarefa 086), com a sessão;
+//! - [`save`]: salvar e agir na ficha salva (a página `personagem/`, tarefa 087), com a sessão;
 //! - [`ids`]: os `id` do HTML da página `entrar/`, que o gerador (`centelha-web`)
 //!   e o navegador compartilham;
 //! - `browser` (só no alvo wasm32): liga os passos à página e exporta as
@@ -26,10 +27,14 @@
 //! versões: os arquivos não têm hash no nome, e quem deixou a aba aberta antes
 //! de uma publicação pode chamar o pacote novo a partir de uma ilha velha.
 
+pub mod diary;
 pub mod files;
 pub mod ids;
 pub mod login;
 pub mod next;
+pub mod roster;
+pub mod save;
+pub mod table_files;
 pub mod table;
 pub mod tables;
 

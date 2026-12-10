@@ -25,6 +25,7 @@ pub mod mesas_page;
 pub mod nav;
 pub mod pages;
 pub mod paths_pages;
+pub mod personagem_page;
 pub mod ref_index;
 pub mod refs;
 pub mod reward_page;
@@ -62,15 +63,15 @@ pub const DEFAULT_BASE: &str = "/centelha/";
 
 mod pkg_names;
 pub use pkg_names::{
-    BESTIARY_EDITOR_PKG_NAME, BESTIARY_PKG_NAME, CONTA_PKG_NAME, PKG_NAME, REWARD_PKG_NAME,
-    SHEET_PKG_NAME,
+    BESTIARY_EDITOR_PKG_NAME, BESTIARY_PKG_NAME, CONTA_PKG_NAME, FICHA_CARD_PKG_NAME, PKG_NAME,
+    REWARD_PKG_NAME, SHEET_PKG_NAME,
 };
 
 /// O pacote que a página carrega: o da ficha em `ficha/`, o do bestiário em
 /// `bestiario/`, o comum no resto.
 pub fn pkg_for(path: &str) -> &'static str {
     match path {
-        "ficha" => SHEET_PKG_NAME,
+        "ficha" | personagem_page::PATH => SHEET_PKG_NAME,
         "bestiario" => BESTIARY_PKG_NAME,
         "bestiario/editor" => BESTIARY_EDITOR_PKG_NAME,
         reward_page::PATH => REWARD_PKG_NAME,
@@ -156,6 +157,7 @@ const ACCOUNT_SCRIPT: &str = include_str!("account.js");
 /// se uma marcada ficar sem as entradas de login.
 pub const LOGIN_REQUIRED: &[&str] = &[
     mesas_page::PATH,
+    personagem_page::PATH,
     table_page::PAGES[0].path,
     table_page::PAGES[1].path,
 ];
@@ -685,6 +687,36 @@ impl Site {
                 ),
             });
         }
+        // A ficha salva (F4a, tarefa 071): o HTML fixo e o esqueleto da ficha; a ficha vem com o pacote da conta e
+        // o painel é a ilha da ficha (`data-ficha="salva"`). O `body` é o da ficha, como em `ficha/`.
+        let (base, accounts, data, techniques) = (
+            self.base.clone(),
+            !supabase_meta_from_env().is_empty(),
+            self.sheet_data.clone(),
+            self.sheet_techniques.clone(),
+        );
+        let html = self.document(
+            PageInfo {
+                path: personagem_page::PATH.to_string(),
+                title: personagem_page::TITLE.to_string(),
+                wide: true,
+                toc: Vec::new(),
+                refs: true,
+            },
+            Some(personagem_page::DESCRIPTION),
+            move || {
+                view! { <personagem_page::CharacterPage base=base.clone() accounts data=data.clone() techniques=techniques.clone()/> }
+                    .into_any()
+            },
+        );
+        pages.push(Page {
+            path: format!("{}/index.html", personagem_page::PATH),
+            html: html.replacen(
+                "<body>",
+                "<body class=\"page-ficha\">\n<script>document.body.classList.add('ficha-abas')</script>",
+                1,
+            ),
+        });
         // As Proezas: o índice e uma página por Proeza.
         let (base, paths) = (self.base.clone(), self.paths.clone());
         pages.push(Page {
@@ -900,8 +932,7 @@ impl Site {
             description.unwrap_or("Centelha: sistema de RPG de mesa em d6, do mortal ao semideus.");
         let b = &self.base;
         let supabase = supabase_meta_from_env();
-        // o pacote da conta (tarefa 081, ADR 0009): a barra e a página `entrar/` o carregam por este endereço
-        let conta = format!("{}{}", conta_meta(b), login_required_meta(&page_path));
+        let conta = login_required_meta(&page_path);
         let bar = account_script(b);
         let mut preloads = String::new();
         for f in PRELOADED_FONTS {
@@ -936,7 +967,7 @@ impl Site {
 </html>\n",
             title = escape_html(&full_title),
             description = escape_html(description),
-            robots = if page_path == editor_page::PATH || page_path == entrar_page::PATH {
+            robots = if out_of_search(&page_path) {
                 "<meta name=\"robots\" content=\"noindex\">\n"
             } else {
                 ""
@@ -979,6 +1010,14 @@ impl Site {
         self.copy_bestiary_images(out_dir)?;
         // o card completo de cada criatura, que o editor do bestiário busca ao abrir uma
         creature_files::write_creature_files(&self.content_dir, out_dir)?;
+        // os nomes, as regras e o equipamento da ficha resumida, que o pacote dela busca no primeiro clique
+        let card = out_dir.join(centelha_ficha_card::DATA_FILE);
+        if let Some(parent) = card.parent() {
+            std::fs::create_dir_all(parent).map_err(io_error(parent))?;
+        }
+        let json = centelha_ficha_card::data_json(&self.content_dir)
+            .map_err(|e| SiteError::Page(format!("dados da ficha resumida: {e}")))?;
+        std::fs::write(&card, json).map_err(io_error(&card))?;
         Ok(pages)
     }
 
@@ -1244,6 +1283,19 @@ fn glossary_scales(
     Ok(scales)
 }
 
+/// As páginas fora da busca e com `noindex`: o editor do bestiário (tarefa 059), a entrada (tarefa 081) e as que
+/// exigem login e só têm texto útil depois da sessão (`mesas/`, tarefa 068, e `personagem/`, tarefa 071). O `<main>` leva
+/// `data-pagefind-ignore="all"`, sem `data-pagefind-body`.
+pub(crate) fn out_of_search(path: &str) -> bool {
+    [
+        editor_page::PATH,
+        entrar_page::PATH,
+        mesas_page::PATH,
+        personagem_page::PATH,
+    ]
+    .contains(&path)
+}
+
 /// Os números da página inicial, contados como o site atual conta: as
 /// Técnicas de `tecnicas.json`, os Caminhos distintos delas (as Proezas) e as
 /// Artes de `artes.json`.
@@ -1311,16 +1363,6 @@ pub fn supabase_meta(url: Option<&str>, anon: Option<&str>) -> String {
         escape_html(url),
         crate::SUPABASE_META_ANON,
         escape_html(anon)
-    )
-}
-
-/// O `<meta>` com o endereço do pacote da conta (o gerador o escreve em toda página, com ou sem o
-/// Supabase configurado: o endereço é do próprio site, e a prova de hidratação põe a configuração ao servir).
-#[must_use]
-pub fn conta_meta(base: &str) -> String {
-    format!(
-        "<meta name=\"{}\" content=\"{base}pkg/{CONTA_PKG_NAME}.js\">\n",
-        crate::account_link::CONTA_META
     )
 }
 

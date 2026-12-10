@@ -124,7 +124,7 @@ export async function startFakeAuth() {
       res.writeHead(204, cors(origin)).end();
       return;
     }
-    const custom = routes.find((r) => r.method === req.method && r.test(url.pathname));
+    const custom = routes.find((r) => r.method === req.method && r.test(url.pathname, entry.query));
     requests.push(entry);
     // a rota aberta (uma imagem pedida pelo `<img>`) não leva a chave anônima
     if (custom?.open) {

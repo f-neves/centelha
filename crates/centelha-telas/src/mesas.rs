@@ -9,10 +9,12 @@
 //!   corre;
 //! - as abas tinham o papel `tab` sem as setas do teclado: aqui as setas, `Home` e `End` trocam a aba;
 //! - a sessão que não dá para renovar por falta de rede deixava "Carregando…" para sempre: aqui a página
-//!   diz que não deu para falar com o servidor.
+//!   diz que não deu para falar com o servidor;
+//! - em "Ver ficha resumida", o pacote do card que não carregava deixava o clique morto: aqui a página diz
+//!   que não deu para abrir (tarefa 072).
 //!
-//! Diferença temporária: o botão "Ver ficha resumida" não aparece até existir o card de leitura (depois da
-//! F4a); o retrato, o nome e "Ver ficha completa" levam à ficha.
+//! "Ver ficha resumida" abre o card de leitura (o pacote `centelha-ficha-card`, tarefa 072) sem sair da
+//! página: a ficha é lida e o pacote carregado juntos, só no clique ([`open_summary`]).
 
 #[cfg(target_arch = "wasm32")]
 mod browser;
@@ -21,8 +23,10 @@ pub use browser::montar;
 
 use centelha_supabase::{
     ActionResult, CREATING_CHARACTER_TEXT, CREATING_TABLE_TEXT, CharacterCard, EMPTY_CHARACTERS,
-    EMPTY_TABLES, JOINING_TABLE_TEXT, Link, Loaded, MesasApi, TableCard, TableRole, tab_count,
+    EMPTY_TABLES, JOINING_TABLE_TEXT, Link, Loaded, MesasApi, SheetApi, SheetRead, TableCard,
+    TableRole, tab_count,
 };
+use serde_json::{Value, json};
 
 pub use centelha_supabase::TAB_KEY;
 
@@ -95,6 +99,17 @@ impl Tab {
     }
 }
 
+/// O nome da função global que o módulo da página define para carregar o pacote da ficha resumida (o mesmo
+/// `CARD_LOADER` de `centelha-web`, `site/mesas_page.rs`).
+pub const CARD_LOADER: &str = "centelhaFichaCard";
+/// O texto do botão "Ver ficha resumida".
+pub const SUMMARY_TEXT: &str = "Ver ficha resumida";
+/// O texto do botão enquanto a ficha e o pacote chegam (o do site atual).
+pub const OPENING_TEXT: &str = "abrindo…";
+/// A mensagem quando o pacote do card não carrega ou não abre o card (o site atual não dizia nada).
+pub const SUMMARY_FAILED_TEXT: &str =
+    "Não deu para abrir a ficha resumida. Confira a conexão e tente de novo.";
+
 /// Uma das três ações; o botão dela fica desligado enquanto o pedido corre.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Action {
@@ -134,6 +149,19 @@ pub trait Page {
     fn replace(&self, url: &str);
     /// O caminho desta página com a consulta (`location.pathname + location.search`).
     fn here(&self) -> String;
+    /// O botão "Ver ficha resumida" da ficha `id`: desligado com [`OPENING_TEXT`] enquanto abre, ou de
+    /// volta ao normal.
+    fn summary_busy(&self, id: &str, busy: bool);
+}
+
+/// O pacote da ficha resumida, como a tela o vê. O navegador implementa com o carregador global
+/// ([`CARD_LOADER`]) e a função `ficha_card_abrir` do pacote; o teste, com uma lista do que foi pedido.
+pub trait SummaryCard {
+    /// Carrega o pacote. O navegador começa a carregar já na chamada, antes do primeiro `await`: a ficha
+    /// e o pacote chegam juntos.
+    fn load(&self) -> impl Future<Output = Result<(), String>>;
+    /// Abre o card com a ficha crua e as opções (`{nome, mesa, retrato, pos}`).
+    fn open(&self, sheet: &Value, opts: &Value) -> impl Future<Output = Result<(), String>>;
 }
 
 // ------------------------------------------------------------ o desenho
@@ -164,10 +192,18 @@ pub fn character_card(card: &CharacterCard, base: &str) -> String {
         .filter(|c| !c.is_empty())
         .map(|c| format!("<span class=\"pc-conceito\">{}</span>", escape(c)))
         .unwrap_or_default();
+    let pos = card
+        .portrait_pos
+        .as_ref()
+        .map_or_else(|| "{}".to_owned(), Value::to_string);
     format!(
-        "<article class=\"pers-card\"><a class=\"pc-alvo\" href=\"{href}\"><span class=\"retrato-frame pc-frame\">{art}</span><span class=\"pc-nome cinzel\">{name}</span>{concept}<span class=\"pc-onde\">{place}</span></a><span class=\"pc-acoes\"><a class=\"pc-b\" href=\"{href}\">Ver ficha completa</a></span></article>",
+        "<article class=\"pers-card\"><a class=\"pc-alvo\" href=\"{href}\"><span class=\"retrato-frame pc-frame\">{art}</span><span class=\"pc-nome cinzel\">{name}</span>{concept}<span class=\"pc-onde\">{place}</span></a><span class=\"pc-acoes\"><a class=\"pc-b\" href=\"{href}\">Ver ficha completa</a><button class=\"pc-b pc-resumo\" type=\"button\" data-resumo=\"{id}\" data-nome=\"{name}\" data-mesa=\"{table}\" data-img=\"{img}\" data-pos=\"{pos}\">{SUMMARY_TEXT}</button></span></article>",
+        id = escape(&card.id),
         name = escape(&card.name),
         place = escape(&card.place),
+        table = escape(card.table_name.as_deref().unwrap_or("")),
+        img = escape(card.portrait.as_deref().unwrap_or("")),
+        pos = escape(&pos),
     )
 }
 
@@ -352,4 +388,70 @@ pub async fn join_table<P: Page, A: MesasApi>(page: &P, api: &A, base: &str, cod
         api.join_table(code),
     )
     .await;
+}
+
+// ------------------------------------------------------------ a ficha resumida
+
+/// O que o botão "Ver ficha resumida" leva nos `data-*`.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Summary {
+    /// `data-resumo`: o id da ficha.
+    pub id: String,
+    /// `data-nome`.
+    pub name: String,
+    /// `data-mesa` (vazio: ficha avulsa).
+    pub table: String,
+    /// `data-img`: o retrato assinado (vazio: sem retrato).
+    pub portrait: String,
+    /// `data-pos`: o enquadramento em JSON.
+    pub pos: String,
+}
+
+impl Summary {
+    /// As opções do card, como o site atual as monta: `{nome, mesa: mesa || '', retrato: img || null,
+    /// pos}`, com o `pos` lido do JSON (`null` quando não se lê).
+    #[must_use]
+    pub fn opts(&self) -> Value {
+        let pos = if self.pos.is_empty() { "{}" } else { &self.pos };
+        json!({
+            "nome": self.name,
+            "mesa": self.table,
+            "retrato": if self.portrait.is_empty() { Value::Null } else { json!(self.portrait) },
+            "pos": serde_json::from_str::<Value>(pos).unwrap_or(Value::Null),
+        })
+    }
+}
+
+/// "Ver ficha resumida": lê a ficha e carrega o pacote do card juntos, e abre o card. O botão fica
+/// desligado com [`OPENING_TEXT`] enquanto isso e volta ao normal no fim (menos quando a página vai para a
+/// entrada).
+pub async fn open_summary<P: Page, A: SheetApi, C: SummaryCard>(
+    page: &P,
+    api: &A,
+    card: &C,
+    base: &str,
+    summary: &Summary,
+) {
+    page.summary_busy(&summary.id, true);
+    let loading = card.load();
+    let read = api.character_sheet(&summary.id).await;
+    let loaded = loading.await;
+    match read {
+        SheetRead::Ready(sheet) => {
+            let opened = match loaded {
+                Ok(()) => card.open(&sheet, &summary.opts()).await,
+                Err(e) => Err(e),
+            };
+            if opened.is_err() {
+                page.say(SUMMARY_FAILED_TEXT, true);
+            }
+        }
+        SheetRead::Failed(text) => page.say(&text, true),
+        SheetRead::NoSession => {
+            page.replace(&login_url(base, &page.here()));
+            return;
+        }
+        SheetRead::Unreachable => page.say(UNREACHABLE_TEXT, true),
+    }
+    page.summary_busy(&summary.id, false);
 }

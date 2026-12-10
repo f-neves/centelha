@@ -75,8 +75,8 @@ fn check_site(base: &str) {
     // Proezas, as 51 Proezas, a ficha, o bestiário, o guia do bestiário, o
     // editor do bestiário, a de não encontrada, e as Árvores, o Arcano e a
     // Área do Mestre (tarefa 060), os Marcadores e a Recompensa (tarefa 067), a de entrar (tarefa 081) e
-    // Mesas / Fichas (fase 3).
-    assert_eq!(pages.len(), site.chapters().len() + 21 + 52);
+    // Mesas / Fichas (fase 3) e Personagem (tarefa 071).
+    assert_eq!(pages.len(), site.chapters().len() + 22 + 52);
     // Os Efeitos saem inteiros no HTML, sem WebAssembly: os 189 cartões.
     let effects = std::fs::read_to_string(out.join("artes/efeitos/index.html")).expect("Efeitos");
     assert_eq!(effects.matches("class=\"panel efeito\"").count(), 189);

@@ -101,6 +101,9 @@ impl Page for FakePage {
     fn here(&self) -> String {
         "/centelha/mesas".into()
     }
+    fn summary_busy(&self, id: &str, busy: bool) {
+        self.note(format!("summary_busy {id} {busy}"));
+    }
 }
 
 /// O `MesasApi` de mentira: devolve o que o teste mandou e anota o que recebeu.
@@ -158,6 +161,8 @@ fn character(id: &str, name: &str) -> CharacterCard {
         place: STANDALONE_TEXT.into(),
         portrait: None,
         portrait_style: String::new(),
+        portrait_pos: None,
+        table_name: None,
     }
 }
 
@@ -358,18 +363,21 @@ fn a_character_card_escapes_and_links_to_the_sheet() {
     c.portrait = Some("https://x.supabase.co/s/a.webp?token=1&b=2".into());
     c.portrait_style =
         "object-position:30% 40%;transform-origin:30% 40%;transform:scale(1.2)".into();
+    c.table_name = Some("Mesa de <Sexta>".into());
+    c.portrait_pos = Some(serde_json::json!({"x": 30, "y": "4\"0"}));
     let html = characters_html(&Ok(vec![c]), BASE);
     assert_eq!(
         html,
-        "<div class=\"pers-grid\"><article class=\"pers-card\"><a class=\"pc-alvo\" href=\"/centelha/personagem?id=p1\"><span class=\"retrato-frame pc-frame\"><img src=\"https://x.supabase.co/s/a.webp?token=1&amp;b=2\" alt=\"\" style=\"object-position:30% 40%;transform-origin:30% 40%;transform:scale(1.2)\" loading=\"lazy\" /></span><span class=\"pc-nome cinzel\">Ay&lt;la&gt; &amp; &quot;Eu&quot;</span><span class=\"pc-conceito\">Bardo</span><span class=\"pc-onde\">Mesa de &lt;Sexta&gt;</span></a><span class=\"pc-acoes\"><a class=\"pc-b\" href=\"/centelha/personagem?id=p1\">Ver ficha completa</a></span></article></div>"
-    );
-    assert!(
-        !html.contains("resumida"),
-        "o card de leitura fica para depois da F4a"
+        "<div class=\"pers-grid\"><article class=\"pers-card\"><a class=\"pc-alvo\" href=\"/centelha/personagem?id=p1\"><span class=\"retrato-frame pc-frame\"><img src=\"https://x.supabase.co/s/a.webp?token=1&amp;b=2\" alt=\"\" style=\"object-position:30% 40%;transform-origin:30% 40%;transform:scale(1.2)\" loading=\"lazy\" /></span><span class=\"pc-nome cinzel\">Ay&lt;la&gt; &amp; &quot;Eu&quot;</span><span class=\"pc-conceito\">Bardo</span><span class=\"pc-onde\">Mesa de &lt;Sexta&gt;</span></a><span class=\"pc-acoes\"><a class=\"pc-b\" href=\"/centelha/personagem?id=p1\">Ver ficha completa</a><button class=\"pc-b pc-resumo\" type=\"button\" data-resumo=\"p1\" data-nome=\"Ay&lt;la&gt; &amp; &quot;Eu&quot;\" data-mesa=\"Mesa de &lt;Sexta&gt;\" data-img=\"https://x.supabase.co/s/a.webp?token=1&amp;b=2\" data-pos=\"{&quot;x&quot;:30,&quot;y&quot;:&quot;4\\&quot;0&quot;}\">Ver ficha resumida</button></span></article></div>"
     );
     let plain = characters_html(&Ok(vec![character("p2", "B")]), BASE);
     assert!(plain.contains("<span class=\"pc-vazio\" aria-hidden=\"true\">◈</span>"));
     assert!(!plain.contains("pc-conceito"));
+    // sem mesa, sem retrato e sem enquadramento: os três vazios, como o site atual
+    assert!(
+        plain.contains("data-mesa=\"\" data-img=\"\" data-pos=\"{}\""),
+        "{plain}"
+    );
 }
 
 #[test]

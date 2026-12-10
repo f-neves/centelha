@@ -1,0 +1,413 @@
+// As entradas de `personagem/` na Prova 2 (tarefa 071, F4a; o salvar, F4b): a ficha salva contra o servidor de
+// contas falso do `p2-sessao.mjs`, com as tabelas respondidas por rotas acrescentadas aqui. Nenhuma conta de
+// verdade; nenhum pedido para fora da máquina.
+//
+// O `hydration.mjs` põe `PERSONAGEM_ENTRIES` na fila no lugar da entrada simples da página e chama
+// `checkPersonagemPart`. O que cada entrada prova:
+//
+//   sem configuração        o aviso à vista; nenhum pacote da conta, nenhum pedido ao servidor; a ilha da ficha
+//                           não desenha nada nem toca no `localStorage` da `ficha/`;
+//   sem sessão              a página manda para `entrar/?proximo=<caminho com a consulta>` e não lê as tabelas;
+//   com sessão              o dono com a ficha em rascunho (pode editar). A ilha hidrata ANTES de a ficha chegar (a
+//                           leitura do personagem demora): o cabeçalho (o "voltar", a mesa, o nome, a trilha, o
+//                           XP), o recado escapado, os quatro textos editáveis, a ficha salva no painel (um nome com
+//                           "</script>" volta como texto); a abertura grava a ficha uma vez (como no site atual, o desenho já salva); um texto grava 700 ms depois da
+//                           última tecla e mostra "Salvo" por 1,2 s; duas mudanças seguidas no nome da ficha gravam
+//                           uma vez, 900 ms depois, com o resumo do motor, e o nome vai para o cabeçalho e para o
+//                           último degrau; o `localStorage` da `ficha/` fica igual; `?novo=1&mesa=` cria e vai para a
+//                           ficha nova;
+//   com sessão, ilha depois a ficha chega ANTES de a ilha hidratar (o WebAssembly da ficha demora): a ilha a lê
+//                           do `#ficha-salva` que já existe;
+//   com sessão, só ler      a ficha enviada (o dono não edita): os quatro textos só para ler, os pontos do readOnly
+//                           do site atual (o que ele não escreve, o que desliga e o que esconde), e, depois de clicar e
+//                           digitar em tudo, nem o DOM da ficha nem o `localStorage` mudam, e nada é gravado;
+//   com sessão, mestre      a ficha enviada de outra pessoa, aberta pelo mestre (F4c): a caixa do XP com o XP da
+//                           ficha, os botões Aprovar e Devolver; aprovar com o XP estourado pergunta (cancelar não
+//                           grava), devolver pede o recado num diálogo do site (fechar não grava; o recado vai no
+//                           `devolver_ficha` e a página recarrega), o "Salvar XP" grava e recarrega; nunca um
+//                           `alert`, `confirm` ou `prompt` do navegador.
+import { NO_CONFIG_HEADER, fakeUser } from './p2-sessao.mjs';
+
+export const PERSONAGEM_REL = 'personagem/';
+export const PERSONAGEM_ENTRIES = [
+  { rel: PERSONAGEM_REL, part: null, viewer: 'sem configuração' },
+  { rel: PERSONAGEM_REL, part: null, viewer: 'sem sessão' },
+  { rel: PERSONAGEM_REL, part: null, viewer: 'com sessão' },
+  { rel: PERSONAGEM_REL, part: null, viewer: 'com sessão, ilha depois' },
+  { rel: PERSONAGEM_REL, part: null, viewer: 'com sessão, só ler' },
+  { rel: PERSONAGEM_REL, part: null, viewer: 'com sessão, mestre' },
+];
+
+/** A entrada é de `personagem/`? */
+export const isPersonagemEntry = (rel, viewer) => rel === PERSONAGEM_REL && PERSONAGEM_ENTRIES.some((e) => e.viewer === viewer);
+
+const SHEET_KEY = 'centelha:ficha';
+/** A ficha da `ficha/` que a pessoa já tinha no navegador: a página da ficha salva não a lê nem a grava. */
+const LOCAL_SHEET = JSON.stringify({ id: { nome: 'Ficha local, não é esta' } });
+// um nome que, lido como HTML, fecharia o <script> e rodaria código (`__p2pwn`)
+const NAME = 'Aria </script><img src=x onerror="window.__p2pwn=1">';
+const NOTE = 'Baixe a <Força>';
+
+/** O personagem, a mesa e o XP da pessoa de mentira. */
+function data(user) {
+  return {
+    character: {
+      id: 'p2-pers-1', dono_id: user.id, mesa_id: 'p2-mesa-1', nome: 'Aria', status: 'rascunho',
+      // uma peça em cada lista, para os pontos do readOnly terem o que desligar
+      ficha: {
+        id: { nome: NAME, conceito: 'Bardo' }, peso: '70', budget: 900,
+        arsenal: [{ uid: 'p2a', ref: 'a:espada-longa' }], equip: { armaduras: [{ uid: 'p2r', base: 'couro', vestida: true }] },
+        bolsas: [{ nome: 'Mochila', itens: [{ item: 'Corda', peso: '1', preco: '2' }] }],
+        anteNom: { aliados: [{ u: 'p2n', n: 'Bran', v: 1 }] },
+      },
+      descricao: 'alta', historia: 'veio do sul', background: null, anotacoes: 'nota <b>',
+      revisao_nota: NOTE, imagem_path: null, imagem_pos: null,
+    },
+    table: { id: 'p2-mesa-1', nome: 'Mesa do Norte', mestre_id: 'outra-pessoa', xp_inicial: 1500 },
+    xp: { xp: 1800 },
+  };
+}
+
+// o personagem `-lento` demora a chegar (a ordem "ilha antes"); pelo id, porque as entradas correm juntas
+const SLOW_MS = 2500;
+// o XP que o mestre deu à ficha da mesa 2
+// (negativo, para o que sobra ficar estourado com a ficha de prova, que não gasta XP)
+const MASTER_XP = -5;
+const routed = new WeakSet();
+function addRoutes(fakeAuth) {
+  if (routed.has(fakeAuth)) return;
+  routed.add(fakeAuth);
+  const denied = { status: 401, json: { code: 'PGRST301', message: 'JWT expired' } };
+  const eq = (q, k) => (q?.[k] ?? '').replace(/^eq\./, '');
+  fakeAuth.route('GET', (p, q) => p === '/rest/v1/personagens' && !!q?.id, async ({ session, entry }) => {
+    if (!session) return denied;
+    const id = eq(entry.query, 'id');
+    if (id.endsWith('-lento')) await new Promise((ok) => setTimeout(ok, SLOW_MS));
+    const master = id.includes('-mestre') ? { dono_id: 'outra-pessoa', mesa_id: 'p2-mesa-2', revisao_nota: '' } : {};
+    const c = { ...data(session.user).character, id, ...(id.includes('-enviado') ? { status: 'enviado' } : {}), ...master };
+    return { json: id.startsWith('p2-pers-1') ? [c] : [] };
+  });
+  // a mesa 2 é da própria pessoa (ela é a mestre), com pouco XP para a ficha: o que sobra fica negativo
+  fakeAuth.route('GET', (p, q) => p === '/rest/v1/mesas' && !!q?.id, ({ session, entry }) => {
+    if (!session) return denied;
+    if (eq(entry.query, 'id') === 'p2-mesa-2') return { json: [{ id: 'p2-mesa-2', nome: 'Mesa do Sul', mestre_id: session.user.id, xp_inicial: 10 }] };
+    return { json: [data(session.user).table] };
+  });
+  fakeAuth.route('GET', (p) => p === '/rest/v1/personagem_xp', ({ session, entry }) => {
+    if (!session) return denied;
+    return { json: [eq(entry.query, 'personagem_id').includes('-mestre') ? { xp: MASTER_XP } : data(session.user).xp] };
+  });
+  fakeAuth.route('POST', (p) => p === '/rest/v1/personagem_xp', ({ session }) => (session ? { status: 201, raw: '', type: 'text/plain' } : denied));
+  fakeAuth.route('POST', (p) => p.startsWith('/rest/v1/rpc/'), ({ session }) => (session ? { status: 204, raw: '', type: 'text/plain' } : denied));
+  fakeAuth.route('PATCH', (p) => p === '/rest/v1/personagens', ({ session }) => (session ? { status: 204, raw: '', type: 'text/plain' } : denied));
+  fakeAuth.route('POST', (p) => p === '/rest/v1/personagens', ({ session }) => (session ? { status: 201, json: { id: 'p2-ficha-nova' } } : denied));
+}
+
+// a ordem dos três momentos: a ficha chegou ao DOM, as ilhas hidrataram, o painel desenhou
+const ORDER_PROBE = `window.__p2ordem = {};
+(() => {
+  const mark = (k) => { if (!(k in window.__p2ordem)) window.__p2ordem[k] = performance.now(); };
+  new MutationObserver(() => {
+    if (document.getElementById('ficha-salva')) mark('dados');
+    if (document.documentElement && document.documentElement.dataset.islands === 'hydrated') mark('ilhas');
+    if (document.querySelector('#raca-sel option')) mark('painel');
+  }).observe(document, { subtree: true, childList: true, attributes: true });
+})();`;
+
+/**
+ * Roda a entrada `viewer`. `env`: `{ server, base, fakeAuth, openWithIslands, newTab, contextId }`.
+ * Os problemas vão para `ctx.problems`; devolve o resumo da linha da página.
+ */
+export async function checkPersonagemPart(env, rel, ctx, viewer) {
+  const { fakeAuth, base } = env;
+  addRoutes(fakeAuth);
+  const problem = (m) => ctx.problems.push(`personagem ${viewer}: ${m}`);
+  const calls = [];
+  const packageRequests = [];
+  const open = async (path, { header = false, slowSheet = 0 } = {}) => {
+    const tab = await env.newTab(env.contextId, ctx);
+    await tab.send('Network.enable');
+    tab.on('Network.requestWillBeSent', (p) => {
+      const { method, url } = p.request;
+      if (url.startsWith(fakeAuth.url) && method !== 'OPTIONS') calls.push({ method, path: new URL(url).pathname, query: new URL(url).search, body: p.request.postData ?? null });
+      if (url.includes('centelha_conta')) packageRequests.push(url);
+    });
+    await tab.send('Page.addScriptToEvaluateOnNewDocument', { source: `if (!localStorage.getItem(${JSON.stringify(SHEET_KEY)})) localStorage.setItem(${JSON.stringify(SHEET_KEY)}, ${JSON.stringify(LOCAL_SHEET)});` });
+    await tab.send('Page.addScriptToEvaluateOnNewDocument', { source: ORDER_PROBE });
+    if (slowSheet) {
+      await tab.send('Fetch.enable', { patterns: [{ urlPattern: '*pkg/centelha_ficha_bg.wasm*' }] });
+      tab.on('Fetch.requestPaused', (p) => {
+        setTimeout(() => tab.send('Fetch.continueRequest', { requestId: p.requestId }).catch(() => {}), slowSheet);
+      });
+    }
+    if (header) await tab.send('Network.setExtraHTTPHeaders', { headers: { [NO_CONFIG_HEADER]: '1' } });
+    return env.openWithIslands(env.contextId, ctx, `${env.server.origin}${base}${path}`, tab);
+  };
+  const ev = (page, e) => page.eval(e);
+  const local = (page) => ev(page, `JSON.stringify(Object.keys(localStorage).filter((k) => k.startsWith('centelha:ficha')).map((k) => [k, localStorage.getItem(k)]))`);
+  const LOCAL_WANT = JSON.stringify([[SHEET_KEY, LOCAL_SHEET]]);
+
+  if (viewer === 'sem configuração') {
+    const { page, hydrateMs } = await open(`${rel}?id=p2-pers-1`, { header: true });
+    await new Promise((ok) => setTimeout(ok, 500));
+    const got = await ev(page, `({ setup: !document.getElementById('setup').hidden, loading: !document.getElementById('carregando').hidden, pg: !document.getElementById('pg').hidden,
+      dados: !!document.getElementById('ficha-salva'), painel: document.querySelectorAll('#raca-sel option').length })`);
+    if (!got.setup || got.loading || got.pg || got.dados || got.painel) problem(`o aviso à vista e nada da ficha: ${JSON.stringify(got)}`);
+    if (packageRequests.length) problem('sem a configuração a página baixou o pacote da conta');
+    if (calls.length) problem(`sem a configuração a página pediu ao servidor: ${JSON.stringify(calls)}`);
+    if ((await local(page)) !== LOCAL_WANT) problem(`o localStorage da ficha/ mudou: ${await local(page)}`);
+    return `ilhas em ${hydrateMs} ms`;
+  }
+
+  if (viewer === 'sem sessão') {
+    const { page, hydrateMs } = await open(`${rel}?id=p2-pers-1`);
+    const want = `?proximo=${encodeURIComponent(`${base}${rel}?id=p2-pers-1`)}`;
+    await page.waitFor(`location.pathname === ${JSON.stringify(`${base}entrar/`)} && location.search === ${JSON.stringify(want)}`, 15000)
+      .catch(async () => problem(`não foi para entrar/${want}: está em ${await ev(page, 'location.pathname + location.search').catch(() => '?')}`));
+    if (calls.some((c) => c.path.startsWith('/rest/'))) problem(`sem sessão a página leu as tabelas: ${JSON.stringify(calls)}`);
+    return `ilhas em ${hydrateMs} ms`;
+  }
+
+  const user = fakeUser('Ana');
+  const scenario = fakeAuth.register({ user });
+  ctx.session = { scenario, kind: 'valida' };
+  if (viewer === 'com sessão, mestre') {
+    const { page, hydrateMs } = await open(`${rel}?id=p2-pers-1-mestre-enviado`);
+    return checkMaster(page, { problem, calls, user, fakeAuth, hydrateMs });
+  }
+  const after = viewer === 'com sessão, ilha depois';
+  const readOnly = viewer === 'com sessão, só ler';
+  const { page, hydrateMs } = await open(`${rel}?id=${after ? 'p2-pers-1' : readOnly ? 'p2-pers-1-lento-enviado' : 'p2-pers-1-lento'}`, { slowSheet: after ? 3000 : 0 });
+  await page.waitFor("document.querySelector('#raca-sel option') && document.querySelector('.idrow .txt[data-id=nome]').value !== ''", 20000)
+    .catch(() => problem('a ficha salva não apareceu no painel'));
+  const order = await ev(page, 'window.__p2ordem');
+  const { dados, ilhas, painel } = order;
+  if (after ? !(dados < ilhas && ilhas <= painel) : !(ilhas < dados && dados <= painel)) problem(`a ordem (${after ? 'ficha, ilhas, painel' : 'ilhas, ficha, painel'}): ${JSON.stringify(order)}`);
+  if ((await local(page)) !== LOCAL_WANT) problem(`o localStorage da ficha/ mudou na abertura: ${await local(page)}`);
+  if (after) {
+    // a ficha que já estava lá também traz o XP da mesa
+    const orc = await ev(page, "((b) => [b.value, b.disabled])(document.getElementById('xpBudget'))");
+    if (JSON.stringify(orc) !== JSON.stringify(['1800', true])) problem(`o XP da mesa com a ilha depois: ${JSON.stringify(orc)}`);
+    return `ilhas em ${hydrateMs} ms`;
+  }
+
+  const got = await ev(page, `(() => {
+    const t = (id) => document.getElementById(id)?.textContent ?? null;
+    const crumbs = [...document.querySelectorAll('main.content nav.crumbs > *')].filter((e) => !e.classList.contains('crumb-sep')).map((e) => [e.textContent, e.getAttribute('href')]);
+    const ta = [...document.querySelectorAll('textarea[data-campo]')].map((e) => [e.dataset.campo, e.value, e.readOnly]);
+    return { back: [t('link-mesa'), document.getElementById('link-mesa').getAttribute('href')], mesa: t('pers-mesa'), nome: t('pers-nome'), xp: t('xp-nota'),
+      recado: document.getElementById('revisao-box').innerHTML, recadoVisto: !document.getElementById('revisao-box').hidden, crumbs, ta,
+      fichaNome: document.querySelector('.idrow .txt[data-id=nome]').value, scripts: document.querySelectorAll('#ficha-salva').length, pwn: window.__p2pwn ?? null, imgs: document.querySelectorAll('#ficha-wrap img[onerror]').length,
+      loading: !document.getElementById('carregando').hidden, erro: !document.getElementById('erro').hidden,
+      historia: !!document.querySelector('.ftab-bar [data-ftab=historia]'),
+      orc: ((b) => [b.value, b.disabled, b.title, document.getElementById('xpRem').textContent, document.getElementById('ficha-salva').getAttribute('data-orcamento')])(document.getElementById('xpBudget')) };
+  })()`);
+  const say = (m) => problem(`${m}: ${JSON.stringify(got)}`);
+  if (got.loading || got.erro) say('o "Carregando…" e o erro deviam estar escondidos');
+  if (got.back[0] !== '‹ voltar à mesa' || got.back[1] !== `${base}mesa/grupo?id=p2-mesa-1`) say('o "voltar" do jogador');
+  // quem pode editar: a gravação da abertura (900 ms depois) já põe o nome da ficha no cabeçalho e no último degrau
+  const opened = readOnly ? ['Aria'] : ['Aria', NAME];
+  if (got.mesa !== 'Mesa: Mesa do Norte' || !opened.includes(got.nome) || got.xp !== 'XP definido pelo mestre: 1800') say('o cabeçalho');
+  // o recado é só do dono com a ficha em rascunho
+  if (readOnly ? got.recadoVisto : (got.recado !== '<strong>O mestre pediu ajustes:</strong> Baixe a &lt;Força&gt;' || !got.recadoVisto)) say('o recado escapado');
+  const wantCrumbs = [['Início', base], ['Mesas / Fichas', `${base}mesas`], ['Mesa do Norte', `${base}mesa/grupo?id=p2-mesa-1`], ['Aria', null]];
+  const crumbsOk = opened.some((n) => JSON.stringify(got.crumbs) === JSON.stringify([...wantCrumbs.slice(0, -1), [n, null]]));
+  if (!crumbsOk || got.crumbs.at(-1)?.[0] !== got.nome) say('a trilha');
+  if (JSON.stringify(got.ta) !== JSON.stringify([['descricao', 'alta', readOnly], ['historia', 'veio do sul', readOnly], ['background', '', readOnly], ['anotacoes', 'nota <b>', readOnly]])) say(readOnly ? 'os quatro textos só para ler' : 'os quatro textos editáveis');
+  if (got.fichaNome !== NAME || got.scripts !== 1 || got.pwn !== null || got.imgs !== 0) say('a ficha salva no painel, com o nome como texto');
+  if (!got.historia) say('a aba História');
+  // o XP do mestre no lugar do da ficha, com o campo travado (budgetValor e budgetLocked)
+  if (JSON.stringify(got.orc.slice(0, 3)) !== JSON.stringify(['1800', true, 'O XP é definido pelo mestre da mesa.']) || got.orc[4] !== '1800' || !/^\d+$/.test(got.orc[3]) || +got.orc[3] > 1800) say('o XP da mesa');
+
+  if (!readOnly) return checkEditing(page, ctx, { problem, calls, local, LOCAL_WANT, env, rel, user, fakeAuth, base, hydrateMs });
+
+  // o que o readOnly do site atual não escreve e o que ele desliga
+  const ro = await ev(page, `(() => {
+    const q = (s) => document.querySelectorAll('#pg ' + s).length;
+    const off = (s) => [...document.querySelectorAll('#pg ' + s)].every((e) => e.disabled);
+    const rd = (s) => [...document.querySelectorAll('#pg ' + s)].every((e) => e.readOnly);
+    return {
+      ausentes: ['[data-ars-add]', '[data-arm-add]', '[data-ars-rm]', '[data-arm-rm]', '[data-eqm-tog]', '[data-eqm-reset]', '[data-bolsa-add]', '[data-bolsa-rm]', '[data-ante-add]', '[data-ante-rm]', '.eq-enq-dica', '.eq-peca[tabindex]'].filter((s) => q(s) > 0),
+      presentes: ['.eq-peca[data-ars]', '.eq-peca[data-arm-peca]', '[data-arm-vestir]', '.bolsa', '[data-bolsa]', '[data-fa-carga]', '[data-ante-nome]', '#raca-sel', '#xpBudget', '.idrow .txt', '#corpo-massa'].filter((s) => q(s) === 0),
+      ligados: ['[data-arm-vestir]', '[data-bolsa]', '[data-bolsa-nome]', '[data-bolsa-peso]', '[data-fa-carga]', '[data-ante-nome]', '#raca-sel', '#xpBudget', '.ef-card input[type=checkbox]'].filter((s) => !off(s)),
+      escreviveis: ['.idrow .txt', '#corpo-massa'].filter((s) => !rd(s)),
+      visiveis: ['#f-import', '#f-reset', '.rollv'].filter((s) => [...document.querySelectorAll(s)].some((e) => getComputedStyle(e).display !== 'none')),
+    };
+  })()`);
+  for (const [k, v] of Object.entries(ro)) if (v.length) problem(`o readOnly, ${k}: ${v.join(', ')}`);
+
+  // clicar e digitar em tudo: nada da ficha muda
+  const SNAP = `(() => {
+    const pg = document.getElementById('pg');
+    const vals = [...pg.querySelectorAll('input, select, textarea')].map((e) => (e.type === 'checkbox' ? e.checked : e.value));
+    return JSON.stringify([document.getElementById('ficha-wrap').innerHTML, document.querySelector('.pers-cab').innerHTML, vals]);
+  })()`;
+  const before = await ev(page, SNAP);
+  const clicked = await ev(page, `(() => {
+    // o que o readOnly do site atual deixa: abrir e fechar, ver e ampliar (o resto é edição); o .rollv ele esconde
+    // os botões do fluxo (#status-acoes) não são da ficha: o dono de uma ficha enviada pode cancelar o envio
+    const keep = '#status-acoes, .ftab-bar, .barh-tog, #deriv-toggle, #cam-all, #fx-mais, a[href], .rolador, [data-camtog], [data-eftog], [data-ef-all], [data-ef-so], .arte-nm, [data-efpop], [data-eqm-tog], [data-eq-zoom], [data-eq-zoom-arte], .eq-lb-fechar, .trow .nm, .rollv';
+    const all = [...document.querySelectorAll('#pg button, #pg .dot, #pg [data-tech], #pg input[type=checkbox], #pg .pill, #pg [data-efeito]')].filter((e) => !e.closest(keep));
+    all.forEach((e) => e.click());
+    return all.length;
+  })()`);
+  if (clicked < 20) problem(`poucos alvos para clicar (${clicked}): a ficha desenhou?`);
+  for (const sel of ['.idrow .txt[data-id=nome]', '#xpBudget', 'textarea[data-campo=historia]', '#corpo-massa']) {
+    await ev(page, `document.querySelector(${JSON.stringify(sel)})?.focus()`);
+    await page.send('Input.insertText', { text: 'zz' });
+  }
+  await new Promise((ok) => setTimeout(ok, 400));
+  const afterSnap = await ev(page, SNAP);
+  if (afterSnap !== before) problem(`o DOM da ficha mudou depois dos cliques e da digitação (${before.length} para ${afterSnap.length} caracteres)`);
+  if ((await local(page)) !== LOCAL_WANT) problem(`o localStorage da ficha/ mudou depois dos cliques: ${await local(page)}`);
+  if (calls.some((c) => c.method !== 'GET')) problem(`a ficha só para ler escreveu no servidor: ${JSON.stringify(calls.filter((c) => c.method !== 'GET'))}`);
+  return `ilhas em ${hydrateMs} ms`;
+}
+
+/**
+ * A ficha que o dono pode editar (rascunho, F4b): os textos gravam 700 ms depois da última tecla e mostram "Salvo"
+ * por 1,2 s; a ficha grava 900 ms depois da última mudança, uma vez só para mudanças seguidas, com o resumo do motor,
+ * e o nome novo vai para o cabeçalho e para o último degrau; o `localStorage` da `ficha/` não muda. Depois,
+ * `?novo=1&mesa=` cria e vai para a ficha nova.
+ */
+async function checkEditing(page, ctx, { problem, calls, local, LOCAL_WANT, env, rel, user, fakeAuth, base, hydrateMs }) {
+  const ev = (e) => page.eval(e);
+  const sleep = (ms) => new Promise((ok) => setTimeout(ok, ms));
+  const patches = () => calls.filter((c) => c.method === 'PATCH');
+  // como no site atual, desenhar a ficha aberta já a salva (o recompute do montarFicha chama o save): uma gravação
+  // da ficha normalizada, 900 ms depois
+  await sleep(1500);
+  const opening = patches();
+  let first = null;
+  try { first = JSON.parse(opening[0]?.body ?? 'null'); } catch {}
+  if (opening.length !== 1 || first?.ficha?.nome !== NAME || first?.nome !== NAME || typeof first?.resumo?.pv !== 'number') problem(`a gravação da abertura: ${JSON.stringify(opening).slice(0, 400)}`);
+  const writes = () => patches().slice(opening.length);
+  // um texto
+  // a caixa fica na aba História, escondida: o valor e o evento `input` direto, como a digitação os deixa
+  await ev("((t) => { t.value += ' e do mar'; t.dispatchEvent(new Event('input', { bubbles: true })); })(document.querySelector('textarea[data-campo=historia]'))");
+  await sleep(350);
+  if (writes().length) problem('o texto gravou antes dos 700 ms');
+  await page.waitFor("document.getElementById('txt-status').textContent === 'Salvo'", 4000).catch(() => problem('o "Salvo" do texto não apareceu'));
+  const text = writes();
+  if (text.length !== 1 || text[0].path !== '/rest/v1/personagens' || text[0].query !== '?id=eq.p2-pers-1-lento' || text[0].body !== JSON.stringify({ historia: 'veio do sul e do mar' })) problem(`o texto gravado: ${JSON.stringify(text)}`);
+  await page.waitFor("document.getElementById('txt-status').textContent === ''", 4000).catch(() => problem('o "Salvo" não sumiu'));
+  // a ficha: duas mudanças seguidas no nome, uma gravação
+  await ev("((i) => { i.value = 'Ka'; i.dispatchEvent(new Event('input', { bubbles: true })); i.value = 'Kael'; i.dispatchEvent(new Event('input', { bubbles: true })); })(document.querySelector('.idrow .txt[data-id=nome]'))");
+  await sleep(500);
+  if (writes().length !== 1) problem('a ficha gravou antes dos 900 ms');
+  await page.waitFor("document.getElementById('pers-nome').textContent === 'Kael'", 5000).catch(() => problem('o nome novo não foi para o cabeçalho'));
+  await sleep(300);
+  const sheet = writes().slice(1);
+  let body = null;
+  try { body = JSON.parse(sheet[0]?.body ?? 'null'); } catch {}
+  const keys = body ? Object.keys(body).join(',') : '';
+  if (sheet.length !== 1 || keys !== 'ficha,resumo,nome,conceito,atualizado_em' || body.ficha?.nome !== 'Kael' || body.nome !== 'Kael' || body.conceito !== 'Bardo'
+    || typeof body.resumo?.pv !== 'number' || typeof body.resumo?.soak?.corte !== 'number' || !/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z$/.test(body.atualizado_em)) {
+    problem(`a ficha gravada: ${JSON.stringify(sheet)}`);
+  }
+  const crumb = await ev("document.querySelector('main.content nav.crumbs').lastElementChild.textContent");
+  if (crumb !== 'Kael') problem(`o último degrau: ${crumb}`);
+  if ((await local(page)) !== LOCAL_WANT) problem(`o localStorage da ficha/ mudou ao editar: ${await local(page)}`);
+
+  // `?novo=1&mesa=`: cria na mesa e vai para a ficha nova
+  // a ficha nova sai antes de as ilhas hidratarem, para `personagem?id=` (sem a barra, como o site atual): o
+  // servidor da prova não redireciona, e a prova responde o destino com uma página vazia e confere o endereço
+  const tab = await env.newTab(env.contextId, ctx);
+  await tab.send('Network.enable');
+  tab.on('Network.requestWillBeSent', (p) => { const { method, url } = p.request; if (url.startsWith(fakeAuth.url) && method !== 'OPTIONS') calls.push({ method, path: new URL(url).pathname, query: new URL(url).search, body: p.request.postData ?? null }); });
+  await tab.send('Fetch.enable', { patterns: [{ urlPattern: `*${base}personagem\\?*` }] });
+  tab.on('Fetch.requestPaused', (p) => {
+    tab.send('Fetch.fulfillRequest', { requestId: p.requestId, responseCode: 200, responseHeaders: [{ name: 'content-type', value: 'text/html; charset=utf-8' }], body: Buffer.from('<!doctype html><link rel="icon" href="data:,"><title>p2</title>').toString('base64') }).catch(() => {});
+  });
+  await tab.send('Page.enable');
+  await tab.goto(`${env.server.origin}${base}${rel}?novo=1&mesa=p2-mesa-1`);
+  const novo = { page: tab };
+  await novo.page.waitFor(`[${JSON.stringify(`${base}personagem`)}, ${JSON.stringify(`${base}personagem/`)}].includes(location.pathname) && location.search === '?id=p2-ficha-nova'`, 15000)
+    .catch(async () => problem(`a ficha nova não abriu: ${await novo.page.eval('location.href').catch(() => '?')}`));
+  const insert = calls.find((c) => c.method === 'POST' && c.path === '/rest/v1/personagens');
+  if (!insert || !insert.body.includes('"mesa_id":"p2-mesa-1"') || !insert.body.includes(`"dono_id":"${user.id}"`)) problem(`o pedido de criar: ${JSON.stringify(insert)}`);
+  const strays = fakeAuth.unexpected.filter((u) => !u.includes('/auth/v1/'));
+  if (strays.length) problem(`pedidos que o servidor falso não esperava: ${strays.join('; ')}`);
+  return `ilhas em ${hydrateMs} ms`;
+}
+
+/**
+ * O mestre numa ficha enviada de outra pessoa (F4c): a caixa do XP, os botões e o que cada um faz, com os diálogos
+ * do site (`dialog.ui-dlg`) e nunca os do navegador.
+ */
+async function checkMaster(page, { problem, calls, user, fakeAuth, hydrateMs }) {
+  const ev = (e) => page.eval(e);
+  const sleep = (ms) => new Promise((ok) => setTimeout(ok, ms));
+  const natives = [];
+  page.on('Page.javascriptDialogOpening', (d) => {
+    natives.push(d.type);
+    page.send('Page.handleJavaScriptDialog', { accept: false }).catch(() => {});
+  });
+  const ready = "document.querySelector('#raca-sel option') && document.querySelectorAll('#status-acoes button').length === 2 && /^-?\\d+$/.test(document.getElementById('xpRem').textContent)";
+  const reloaded = async (what) => {
+    await page.waitFor(`!window.__p2antes && ${ready}`, 20000).catch(() => problem(`a página não recarregou depois de ${what}`));
+    await ev('window.__p2antes = 1');
+  };
+  await page.waitFor(ready, 20000).catch(() => problem('a ficha do mestre não abriu com os dois botões'));
+  await ev('window.__p2antes = 1');
+  const open = await ev(`(() => ({
+    caixa: !document.getElementById('mestre-xp').hidden && getComputedStyle(document.getElementById('mestre-xp')).display !== 'none',
+    valor: document.getElementById('xp-input').value,
+    botoes: [...document.querySelectorAll('#status-acoes button')].map((b) => [b.textContent, b.className]),
+    resto: document.getElementById('xpRem').textContent,
+  }))()`);
+  if (!open.caixa || open.valor !== String(MASTER_XP)) problem(`a caixa do XP do mestre: ${JSON.stringify(open)}`);
+  if (JSON.stringify(open.botoes) !== JSON.stringify([['Aprovar', 'btn primary'], ['Devolver com recado', 'btn ']])) problem(`os botões do mestre: ${JSON.stringify(open.botoes)}`);
+  if (!(+open.resto < 0)) problem(`o XP que sobra devia estar estourado: ${open.resto}`);
+  const posts = () => calls.filter((c) => c.method === 'POST');
+  const dialog = "document.querySelector('dialog.ui-dlg[open]')";
+  const click = (i) => ev(`document.querySelectorAll('#status-acoes button')[${i}].click()`);
+
+  // aprovar estourado: pergunta, e cancelar não grava
+  await click(0);
+  await page.waitFor(dialog, 4000).catch(() => problem('aprovar estourado não perguntou'));
+  const ask = await ev(`((d) => d && [d.querySelector('.ui-dlg-tit').textContent, d.querySelector('.ui-dlg-msg').textContent, d.querySelector('.ui-dlg-ok').textContent, document.activeElement?.className])(${dialog})`);
+  if (JSON.stringify(ask?.slice(0, 3)) !== JSON.stringify(['Aprovar ficha', `Atenção: XP estourado (restam ${open.resto}). Aprovar mesmo assim?`, 'Aprovar assim mesmo'])) problem(`a pergunta do XP estourado: ${JSON.stringify(ask)}`);
+  await ev(`${dialog}.querySelector('.ui-dlg-cancelar').click()`);
+  await sleep(300);
+  if (await ev('!!document.querySelector(\'dialog.ui-dlg\')')) problem('o diálogo cancelado ficou na página');
+  if (posts().length) problem(`cancelar a aprovação gravou: ${JSON.stringify(posts())}`);
+
+  // devolver: o recado num diálogo; o ✕ não grava
+  await click(1);
+  await page.waitFor(`${dialog} && ${dialog}.querySelector('textarea')`, 4000).catch(() => problem('devolver não pediu o recado'));
+  const form = await ev(`((d) => [d.querySelector('.ui-dlg-tit').textContent, d.querySelector('.ui-dlg-msg').textContent, d.querySelector('.ui-dlg-rot').textContent, d.querySelector('textarea').placeholder, d.querySelector('.ui-dlg-ok').textContent, document.activeElement === d.querySelector('textarea')])(${dialog})`);
+  if (JSON.stringify(form) !== JSON.stringify(['Devolver ficha', 'A ficha volta a rascunho e o jogador vê o recado no topo da página.', 'Recado para o jogador', 'O que precisa ser ajustado…', 'Devolver', true])) problem(`o diálogo do recado: ${JSON.stringify(form)}`);
+  await ev(`${dialog}.querySelector('.ui-dlg-x').click()`);
+  await sleep(300);
+  if (posts().length) problem(`fechar o recado gravou: ${JSON.stringify(posts())}`);
+  // e o OK manda o recado (sem os espaços das bordas) e recarrega
+  await click(1);
+  await page.waitFor(`${dialog} && ${dialog}.querySelector('textarea')`, 4000).catch(() => problem('devolver não pediu o recado de novo'));
+  await ev(`((d) => { d.querySelector('textarea').value = '  Baixe a <Força> "já"\\n  '; d.querySelector('.ui-dlg-ok').click(); })(${dialog})`);
+  await reloaded('devolver');
+  const back = posts();
+  if (back.length !== 1 || back[0].path !== '/rest/v1/rpc/devolver_ficha' || back[0].body !== JSON.stringify({ p_id: 'p2-pers-1-mestre-enviado', p_nota: 'Baixe a <Força> "já"' })) problem(`o pedido de devolver: ${JSON.stringify(back)}`);
+
+  // Salvar XP: grava o que está na caixa, diz que salvou e recarrega
+  await ev("((i) => { i.value = '25'; document.getElementById('xp-salvar').click(); })(document.getElementById('xp-input'))");
+  await page.waitFor("document.getElementById('xp-salvo')?.textContent === 'XP salvo (recarregando…)'", 4000).catch(() => problem('o "XP salvo" não apareceu'));
+  await reloaded('salvar o XP');
+  const xp = posts().slice(1);
+  let xpBody = null;
+  try { xpBody = JSON.parse(xp[0]?.body ?? 'null'); } catch {}
+  if (xp.length !== 1 || xp[0].path !== '/rest/v1/personagem_xp' || xp[0].query !== '?on_conflict=personagem_id' || xpBody?.personagem_id !== 'p2-pers-1-mestre-enviado' || xpBody?.xp !== 25 || xpBody?.definido_por !== user.id) problem(`o XP gravado: ${JSON.stringify(xp)}`);
+
+  // aprovar estourado, confirmando: grava e recarrega
+  await click(0);
+  await page.waitFor(dialog, 4000).catch(() => problem('aprovar estourado não perguntou na segunda vez'));
+  await ev(`${dialog}.querySelector('.ui-dlg-ok').click()`);
+  await reloaded('aprovar');
+  const ok = posts().slice(2);
+  if (ok.length !== 1 || ok[0].path !== '/rest/v1/rpc/aprovar_ficha' || ok[0].body !== JSON.stringify({ p_id: 'p2-pers-1-mestre-enviado' })) problem(`o pedido de aprovar: ${JSON.stringify(ok)}`);
+
+  if (natives.length) problem(`diálogos do navegador: ${natives.join(', ')}`);
+  const strays = fakeAuth.unexpected.filter((u) => !u.includes('/auth/v1/'));
+  if (strays.length) problem(`pedidos que o servidor falso não esperava: ${strays.join('; ')}`);
+  return `ilhas em ${hydrateMs} ms`;
+}

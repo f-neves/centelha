@@ -74,7 +74,7 @@ required-features = ["ssr"]
 # Sem features padrão; `ssr` e `hydrate` nunca juntas (nem `sheet` com `bestiary`). `sheet` é o
 # WebAssembly próprio da ficha (ADR 0006, item 4): as ilhas comuns mais a
 # ficha e o motor dela; só a página `ficha/` o carrega.
-ssr = ["leptos/ssr", "dep:centelha-data", "dep:centelha-engine", "dep:pulldown-cmark", "dep:sha1", "dep:hydration_context"]
+ssr = ["leptos/ssr", "dep:centelha-data", "dep:centelha-engine", "dep:centelha-ficha-card", "dep:pulldown-cmark", "dep:sha1", "dep:hydration_context"]
 hydrate = ["leptos/hydrate", "dep:centelha-data", "dep:centelha-engine", "dep:wasm-bindgen", "dep:wasm-bindgen-futures", "dep:web-sys", "dep:js-sys"]
 sheet = ["hydrate", "dep:centelha-data"]
 # O WebAssembly próprio do bestiário (ADR 0006, nota de 06/12): as ilhas comuns
@@ -91,6 +91,8 @@ reward = ["hydrate", "dep:centelha-data"]
 leptos = { workspace = true, features = ["islands"] }
 centelha-data = { path = "../centelha-data", optional = true }
 centelha-engine = { path = "../centelha-engine", optional = true }
+# O arquivo de dados da ficha resumida (dados/ficha-card.json), que o gerador grava.
+centelha-ficha-card = { path = "../centelha-ficha-card", optional = true }
 pulldown-cmark = { workspace = true, optional = true }
 sha1 = { workspace = true, optional = true }
 hydration_context = { workspace = true, optional = true }

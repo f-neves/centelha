@@ -35,6 +35,7 @@ mod browser {
     mod calc;
     mod marks;
     mod photo;
+    mod saved;
     mod strength;
     mod tabs;
     mod trait_modal;
@@ -101,6 +102,13 @@ mod browser {
         pop_timer: RefCell<Option<i32>>,
         /// Os painéis de ajuste abertos do arsenal.
         open_panels: arsenal::OpenPanels,
+        /// A ficha salva, só para ler (`personagem/`): não grava nada.
+        read_only: bool,
+        /// O XP vem do mestre da mesa e não se escolhe (`budgetLocked`).
+        budget_locked: bool,
+        /// A ficha salva que se pode editar (`personagem/`, F4b): o salvar não vai para o `localStorage`, vai
+        /// para o pacote da conta pelo evento [`saved::CHANGED`].
+        saved_page: bool,
     }
 
     /// O cartão aberto: o elemento, a chave (`arte:id` ou `efeito:id`), o
@@ -413,7 +421,14 @@ mod browser {
         }
 
         fn save(&self) {
+            if self.read_only {
+                return;
+            }
             let saved = for_saving(self.tables.sheet_tables().catalog(), &self.sheet.borrow());
+            if self.saved_page {
+                saved::changed(self.tables.sheet_tables(), &saved);
+                return;
+            }
             if let Some(storage) = web_sys::window().and_then(|w| w.local_storage().ok().flatten())
             {
                 let _ = storage.set_item(KEY, &js_stringify(&saved, false));
@@ -437,6 +452,7 @@ mod browser {
                         .and_then(Value::as_str)
                         .unwrap_or("");
                     inp.set_value(value);
+                    inp.set_read_only(self.read_only);
                 }
             }
             if let Some(b) = self
@@ -448,6 +464,12 @@ mod browser {
                     .and_then(Value::as_f64)
                     .unwrap_or(1400.0);
                 b.set_value(&num(budget));
+                b.set_disabled(self.budget_locked || self.read_only);
+                b.set_title(if self.budget_locked {
+                    "O XP é definido pelo mestre da mesa."
+                } else {
+                    ""
+                });
             }
         }
 
@@ -517,6 +539,7 @@ mod browser {
                     sel.set_inner_html(&options);
                 }
                 sel.set_value(&current);
+                sel.set_disabled(self.read_only);
             }
             let html = races
                 .ancestry_of(&Value::String(current.clone()))
@@ -837,8 +860,9 @@ mod browser {
                 .iter()
                 .map(|k| {
                     let input = format!(
-                        "<input class=\"livre-nm\" type=\"text\" data-livre=\"{k}\" value=\"{}\" aria-label=\"Nome da secundária livre\">",
-                        escape(&free_secondary_name(&sheet, k))
+                        "<input class=\"livre-nm\" type=\"text\" data-livre=\"{k}\" value=\"{}\" aria-label=\"Nome da secundária livre\"{}>",
+                        escape(&free_secondary_name(&sheet, k)),
+                        if self.read_only { " readonly" } else { "" }
                     );
                     row(k, &input)
                 })
@@ -853,6 +877,9 @@ mod browser {
         /// de nome, três quadradinhos e o ✕ por especialidade, o "+ Nova" e o
         /// Fechar. O foco vai ao primeiro nome.
         fn open_spec(self: &Rc<Self>, scope: SpecialtyScope, key: &str) {
+            if self.read_only {
+                return;
+            }
             if !open_specialties(&mut self.sheet.borrow_mut(), scope, key) {
                 return;
             }
@@ -1444,9 +1471,17 @@ mod browser {
                 for a in &self.lists.backgrounds_named {
                     let _ = write!(
                         h,
-                        "<div class=\"ante-grupo\"><div class=\"ante-cab\"><span class=\"ante-tit\">{name}</span><button class=\"btn ante-add\" data-ante-add=\"{id}\" type=\"button\">+ {name}</button></div>",
+                        "<div class=\"ante-grupo\"><div class=\"ante-cab\"><span class=\"ante-tit\">{name}</span>{add}</div>",
                         name = a.name,
-                        id = a.id
+                        // a ficha salva não cria Nomeado (`renderAntecedentes` com `readOnly`)
+                        add = if self.read_only {
+                            String::new()
+                        } else {
+                            format!(
+                                "<button class=\"btn ante-add\" data-ante-add=\"{}\" type=\"button\">+ {}</button>",
+                                a.id, a.name
+                            )
+                        }
                     );
                     let list = sheet
                         .get("anteNom")
@@ -1461,13 +1496,18 @@ mod browser {
                         let uid = i.get("u").and_then(Value::as_str).unwrap_or_default();
                         let key = format!("{}~{uid}", a.id);
                         let input = format!(
-                            "<input class=\"ante-nome\" data-ante-nome=\"{}\" value=\"\" placeholder=\"quem, o quê, onde\" maxlength=\"40\">",
-                            escape(&key)
+                            "<input class=\"ante-nome\" data-ante-nome=\"{}\" value=\"\" placeholder=\"quem, o quê, onde\" maxlength=\"40\"{}>",
+                            escape(&key),
+                            if self.read_only { " disabled" } else { "" }
                         );
-                        let rm = format!(
-                            "<button class=\"ante-rm\" data-ante-rm=\"{}\" title=\"Remover\" aria-label=\"Remover\">\u{2715}</button>",
-                            escape(&key)
-                        );
+                        let rm = if self.read_only {
+                            String::new()
+                        } else {
+                            format!(
+                                "<button class=\"ante-rm\" data-ante-rm=\"{}\" title=\"Remover\" aria-label=\"Remover\">\u{2715}</button>",
+                                escape(&key)
+                            )
+                        };
                         h.push_str(&trow(
                             &input,
                             &(self.dots_html(&sheet, "anten", &key, 6) + &rm),
@@ -1646,11 +1686,12 @@ mod browser {
                             .collect();
                         let _ = write!(
                             out,
-                            "<div class=\"ef-card{on}\" data-efbuy=\"{id}\" data-efkey=\"{art}:{id}\">\n      <div class=\"ef-c-top\">\n        <input type=\"checkbox\" data-efeito=\"{id}\"{checked} aria-label=\"{name}\" />\n        <span class=\"ef-c-nm\" data-efpop=\"{id}\">{name}</span>\n        <span class=\"ef-i-nv\" title=\"exige a Arte no nível {lvl}\">{lvl}</span>\n        <span class=\"ef-c-xp\">{xp} XP</span>\n      </div>\n      {also}\n      <div class=\"ef-c-tx\">{text}</div>\n      <div class=\"ef-c-par muted\">{params}</div>\n    </div>",
+                            "<div class=\"ef-card{on}\" data-efbuy=\"{id}\" data-efkey=\"{art}:{id}\">\n      <div class=\"ef-c-top\">\n        <input type=\"checkbox\" data-efeito=\"{id}\"{checked}{disabled} aria-label=\"{name}\" />\n        <span class=\"ef-c-nm\" data-efpop=\"{id}\">{name}</span>\n        <span class=\"ef-i-nv\" title=\"exige a Arte no nível {lvl}\">{lvl}</span>\n        <span class=\"ef-c-xp\">{xp} XP</span>\n      </div>\n      {also}\n      <div class=\"ef-c-tx\">{text}</div>\n      <div class=\"ef-c-par muted\">{params}</div>\n    </div>",
                             on = if c.bought { " on" } else { "" },
                             id = c.id,
                             art = g.art.id,
                             checked = if c.bought { " checked" } else { "" },
+                            disabled = if self.read_only { " disabled" } else { "" },
                             name = c.name,
                             lvl = num(c.level),
                             xp = num(c.xp),
@@ -1959,10 +2000,6 @@ mod browser {
         out
     }
 
-    #[expect(
-        clippy::too_many_lines,
-        reason = "liga os ouvintes da ficha em sequência, como o script do site atual; quebrar só pela lint espalharia a ordem"
-    )]
     pub(super) fn start() {
         let Some(window) = web_sys::window() else {
             return;
@@ -1973,7 +2010,32 @@ mod browser {
         if document.get_element_by_id("ficha-regras").is_none() {
             return;
         }
-        let Some((tables, lists)) = tables(&document) else {
+        // A ficha salva (`personagem/`, tarefas 071 e F4b): a ilha não lê nem grava o `localStorage` da `ficha/`;
+        // espera a ficha que o pacote da conta deixa em `#ficha-salva`. Com `data-editar` nele, quem abriu pode
+        // editar e cada mudança vai para o pacote da conta; sem, a ficha é só para ler.
+        if saved::is_saved(&document) {
+            saved::when_ready(&document, |doc, sheet| {
+                run(doc, sheet, !saved::editable(doc), saved::budget(doc), true);
+            });
+            return;
+        }
+        run(&document, load(), false, None, false);
+    }
+
+    /// Monta a ficha com `loaded` (ou em branco). `read_only`: a ficha salva, que não grava nada. `budget`: o XP
+    /// que o mestre da mesa definiu (`budgetValor`), que entra no lugar do da ficha e trava o campo.
+    #[expect(
+        clippy::too_many_lines,
+        reason = "as ligações da página seguem a ordem do montarFicha do site atual"
+    )]
+    fn run(
+        document: &Document,
+        loaded: Option<Value>,
+        read_only: bool,
+        budget: Option<i64>,
+        saved_page: bool,
+    ) {
+        let Some((tables, lists)) = tables(document) else {
             web_sys::console::error_1(&"Ficha: os catálogos não abriram.".into());
             return;
         };
@@ -1991,18 +2053,26 @@ mod browser {
             pop: RefCell::new(None),
             pop_timer: RefCell::new(None),
             open_panels: RefCell::new(std::collections::HashSet::new()),
+            read_only,
+            budget_locked: budget.is_some(),
+            saved_page,
         });
-        let raised = ed.open(load());
+        let raised = ed.open(loaded);
+        if let Some(v) = budget
+            && let Some(o) = ed.sheet.borrow_mut().as_object_mut()
+        {
+            o.insert("budget".to_owned(), Value::from(v));
+        }
         ed.render_all();
         arsenal::bind(&ed);
         armor::bind(&ed);
         strength::bind(&ed);
         photo::bind(&ed);
         tabs::bind(&ed);
-        calc::bind(&document);
-        trait_modal::bind(&document);
-        if !raised.is_empty() {
-            floor_notice(&document, &raised);
+        calc::bind(document);
+        trait_modal::bind(document);
+        if !raised.is_empty() && !read_only {
+            floor_notice(document, &raised);
         }
 
         // O Perfil e o orçamento.
@@ -2018,6 +2088,9 @@ mod browser {
                 let field = inp.dataset().get("id").unwrap_or_default();
                 let input = inp.clone();
                 listen(&inp, "input", move |_| {
+                    if e.read_only {
+                        return;
+                    }
                     let changed =
                         set_identity_field(&mut e.sheet.borrow_mut(), &field, &input.value());
                     if let Some(chosen) = changed {
@@ -2034,6 +2107,9 @@ mod browser {
             let e = ed.clone();
             let input = b.clone().unchecked_into::<HtmlInputElement>();
             listen(&b, "input", move |_| {
+                if e.budget_locked || e.read_only {
+                    return;
+                }
                 set_budget(&mut e.sheet.borrow_mut(), &input.value());
                 e.recompute();
             });
@@ -2043,7 +2119,7 @@ mod browser {
         // como no site atual.
         {
             let e = ed.clone();
-            listen(&document, "click", move |ev| {
+            listen(document, "click", move |ev| {
                 let Some(t) = ev.target().and_then(|t| t.dyn_into::<Element>().ok()) else {
                     return;
                 };
@@ -2060,7 +2136,7 @@ mod browser {
                     e.close_pop();
                 }
                 if let Ok(Some(dot)) = t.closest(".dots .dot") {
-                    if dot.class_list().contains("cap") {
+                    if e.read_only || dot.class_list().contains("cap") {
                         return;
                     }
                     let Some(span) = dot.parent_element() else {
@@ -2089,7 +2165,9 @@ mod browser {
                 }
                 // Antecedentes Nomeados: criar (o `uid` sorteado aqui, como a
                 // fonte) e remover.
-                if let Some(b) = inside("[data-ante-add]") {
+                if !e.read_only
+                    && let Some(b) = inside("[data-ante-add]")
+                {
                     let id = b.get_attribute("data-ante-add").unwrap_or_default();
                     add_named_background(&mut e.sheet.borrow_mut(), &id, &new_uid());
                     e.render_backgrounds();
@@ -2107,7 +2185,9 @@ mod browser {
                     }
                     return;
                 }
-                if let Some(b) = inside("[data-ante-rm]") {
+                if !e.read_only
+                    && let Some(b) = inside("[data-ante-rm]")
+                {
                     let key = b.get_attribute("data-ante-rm").unwrap_or_default();
                     remove_named_background(&mut e.sheet.borrow_mut(), &key);
                     e.render_backgrounds();
@@ -2161,6 +2241,9 @@ mod browser {
                     return;
                 }
                 if let Some(card) = inside("[data-efeito], [data-efbuy]") {
+                    if e.read_only {
+                        return;
+                    }
                     let id = card
                         .get_attribute("data-efeito")
                         .or_else(|| card.get_attribute("data-efbuy"))
@@ -2171,6 +2254,9 @@ mod browser {
                     return;
                 }
                 if let Ok(Some(p)) = t.closest(".tpill[data-tech]") {
+                    if e.read_only {
+                        return;
+                    }
                     e.click_technique(&p.get_attribute("data-tech").unwrap_or_default());
                     return;
                 }
@@ -2191,7 +2277,7 @@ mod browser {
         }
         {
             let e = ed.clone();
-            listen(&document, "keydown", move |ev| {
+            listen(document, "keydown", move |ev| {
                 let Some(t) = ev.target().and_then(|t| t.dyn_into::<Element>().ok()) else {
                     return;
                 };
@@ -2215,6 +2301,10 @@ mod browser {
                     if let Some(h) = t.dyn_ref::<HtmlElement>() {
                         h.click();
                     }
+                    return;
+                }
+                // as setas nas bolinhas: nada na ficha salva (`readOnly`)
+                if e.read_only {
                     return;
                 }
                 let Ok(Some(span)) = t.closest(".dots") else {
@@ -2253,6 +2343,9 @@ mod browser {
             let e = ed.clone();
             let select = sel.clone().unchecked_into::<HtmlSelectElement>();
             listen(&sel, "change", move |_| {
+                if e.read_only {
+                    return;
+                }
                 let chosen = *e.mass_chosen.borrow();
                 change_ancestry(
                     &e.tables,
@@ -2277,7 +2370,7 @@ mod browser {
                 else {
                     return;
                 };
-                let Some(key) = inp.get_attribute("data-livre") else {
+                let Some(key) = inp.get_attribute("data-livre").filter(|_| !e.read_only) else {
                     return;
                 };
                 set_free_secondary_name(&mut e.sheet.borrow_mut(), &key, &inp.value());
@@ -2289,14 +2382,14 @@ mod browser {
         // ficaria para trás); o XP não depende do nome.
         {
             let e = ed.clone();
-            listen(&document, "input", move |ev| {
+            listen(document, "input", move |ev| {
                 let Some(inp) = ev
                     .target()
                     .and_then(|t| t.dyn_into::<HtmlInputElement>().ok())
                 else {
                     return;
                 };
-                let Some(key) = inp.get_attribute("data-ante-nome") else {
+                let Some(key) = inp.get_attribute("data-ante-nome").filter(|_| !e.read_only) else {
                     return;
                 };
                 if named_instance(&e.sheet.borrow(), &key).is_none() {
@@ -2316,7 +2409,7 @@ mod browser {
             ("focusout", ".arte-nm, .ef-card", false),
         ] {
             let e = ed.clone();
-            listen(&document, event, move |ev| {
+            listen(document, event, move |ev| {
                 let Some(h) = ev
                     .target()
                     .and_then(|t| t.dyn_into::<Element>().ok())
@@ -2336,7 +2429,7 @@ mod browser {
         // num `<label>`).
         {
             let e = ed.clone();
-            listen(&document, "change", move |ev| {
+            listen(document, "change", move |ev| {
                 let Some(inp) = ev
                     .target()
                     .and_then(|t| t.dyn_into::<HtmlInputElement>().ok())
@@ -2448,10 +2541,18 @@ mod browser {
         // Importar: o arquivo escolhido, lido e aberto como a ficha guardada.
         if let (Some(b), Some(file)) = (ed.el("f-import"), ed.el("f-file")) {
             let f = file.clone().unchecked_into::<HtmlElement>();
-            listen(&b, "click", move |_| f.click());
+            let e = ed.clone();
+            listen(&b, "click", move |_| {
+                if !e.read_only {
+                    f.click();
+                }
+            });
             let e = ed.clone();
             let input = file.clone().unchecked_into::<HtmlInputElement>();
             listen(&file, "change", move |_| {
+                if e.read_only {
+                    return;
+                }
                 let Some(chosen) = input.files().and_then(|l| l.get(0)) else {
                     return;
                 };
@@ -2495,6 +2596,9 @@ mod browser {
         if let Some(b) = ed.el("f-reset") {
             let e = ed.clone();
             listen(&b, "click", move |_| {
+                if e.read_only {
+                    return;
+                }
                 let e2 = e.clone();
                 dialog(
                     &e.document,
@@ -2515,6 +2619,10 @@ mod browser {
                     },
                 );
             });
+        }
+        // o fim do `init` com `readOnly`: Importar, Resetar e os botões de rolar somem
+        if read_only {
+            saved::hide_editing(document);
         }
     }
 }
