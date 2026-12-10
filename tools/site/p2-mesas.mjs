@@ -18,7 +18,7 @@
 //                      Personagem" que cria uma ficha só e vai para ela, e a mesa criada com o texto como foi
 //                      escrito, indo para o Escudo. As páginas de destino (`personagem`, `mesa`) ainda não existem
 //                      no Rust: a prova as responde com uma página vazia e confere só o endereço.
-import { memberRole } from './p2-mesa.mjs';
+import { groupCharacters, memberRole } from './p2-mesa.mjs';
 import { NO_CONFIG_HEADER, fakeUser } from './p2-sessao.mjs';
 
 export const MESAS_REL = 'mesas/';
@@ -62,7 +62,12 @@ export function addRoutes(fakeAuth) {
   routed.add(fakeAuth);
   const mine = (session) => (session ? data(session.user) : null);
   const denied = { status: 401, json: { code: 'PGRST301', message: 'JWT expired' } };
-  fakeAuth.route('GET', (p, q) => p === '/rest/v1/personagens' && !q?.id, ({ session }) => (session ? { json: mine(session).chars } : denied));
+  // as fichas de uma mesa (`mesa_id` na consulta) são do Grupo, no `p2-mesa.mjs`; sem ele, as minhas de `mesas/`
+  fakeAuth.route('GET', (p, q) => p === '/rest/v1/personagens' && !q?.id, ({ entry, session }) => {
+    if (!session) return denied;
+    if (entry.query.mesa_id) return groupCharacters(entry, session);
+    return { json: mine(session).chars };
+  });
   // "Ver ficha resumida": a ficha da primeira (com HTML no conceito e no jogador), e um erro na segunda.
   // A leitura demora um pouco, para a prova ver o "abrindo…".
   fakeAuth.route('GET', (p, q) => p === '/rest/v1/personagens' && q?.select === 'ficha', async ({ entry, session }) => {

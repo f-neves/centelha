@@ -36,3 +36,8 @@ pub const FICHA_CARD_PKG_NAME: &str = "centelha_ficha_card";
 /// O WebAssembly da aba Criaturas da mesa (`centelha-criaturas`, ADR 0010): a casca da mesa, a sessão e a tela, sem
 /// o Leptos e sem o motor. Só `mesa/criaturas` o carrega, por `import()`, no lugar do pacote da conta.
 pub const CRIATURAS_PKG_NAME: &str = "centelha_criaturas";
+
+/// O WebAssembly da aba Grupo da mesa (`centelha-grupo`, ADR 0010, F6): a casca da mesa, a sessão e a tela do
+/// Grupo, sem o Leptos e sem o motor (o resumo das fichas vem do pacote da ficha resumida). Só `mesa/grupo` o
+/// carrega, por `import()`, no lugar do pacote da conta.
+pub const GRUPO_PKG_NAME: &str = "centelha_grupo";

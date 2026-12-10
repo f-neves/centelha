@@ -65,7 +65,7 @@ pub const DEFAULT_BASE: &str = "/centelha/";
 mod pkg_names;
 pub use pkg_names::{
     BESTIARY_EDITOR_PKG_NAME, BESTIARY_PKG_NAME, CONTA_PKG_NAME, CRIATURAS_PKG_NAME,
-    FICHA_CARD_PKG_NAME, PKG_NAME, REWARD_PKG_NAME, SHEET_PKG_NAME,
+    FICHA_CARD_PKG_NAME, GRUPO_PKG_NAME, PKG_NAME, REWARD_PKG_NAME, SHEET_PKG_NAME,
 };
 
 /// O pacote que a página carrega: o da ficha em `ficha/`, o do bestiário em

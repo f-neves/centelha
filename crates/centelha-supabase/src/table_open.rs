@@ -181,6 +181,12 @@ pub struct OpenTableRow {
     pub game_master_id: Value,
     #[serde(rename = "codigo_convite", default)]
     pub invite_code: Value,
+    /// O XP inicial das fichas (migração 8; o Grupo o mostra ao mestre).
+    #[serde(rename = "xp_inicial", default)]
+    pub starting_xp: Value,
+    /// Gravar os vereditos (migração 30; sem a coluna fica desligado).
+    #[serde(rename = "gravar_lances", default)]
+    pub record_strikes: Value,
 }
 
 /// A linha de `mesa_membros` do papel (`select('papel')`).
@@ -317,6 +323,12 @@ pub struct OpenedTable {
     /// Quem abriu (o `user.id` da sessão): os corpos das abas gravam com ele (o `dono_id` dos arquivos, por
     /// exemplo). Vazio no que [`opened_table`] monta; o [`Client::open_table`] o preenche.
     pub user_id: String,
+    /// O dono da mesa (`mesa.mestre_id`, cru).
+    pub owner_id: Value,
+    /// `mesa.xp_inicial`, cru (o Grupo escreve `String(xp_inicial ?? 0)`).
+    pub starting_xp: Value,
+    /// `mesa.gravar_lances === true`.
+    pub record_strikes: bool,
 }
 
 impl OpenedTable {
@@ -441,6 +453,9 @@ pub fn opened_table(id: &str, row: &OpenTableRow, is_master: bool, tab: &str) ->
         crumbs,
         title,
         user_id: String::new(),
+        owner_id: row.game_master_id.clone(),
+        starting_xp: row.starting_xp.clone(),
+        record_strikes: row.record_strikes == Value::Bool(true),
     }
 }
 
@@ -665,6 +680,8 @@ mod tests {
             description: Value::Null,
             game_master_id: json!(master),
             invite_code: json!("ABC123"),
+            starting_xp: Value::Null,
+            record_strikes: Value::Null,
         }
     }
 

@@ -261,6 +261,16 @@ name = "centelha-grid"
 version = "0.1.0"
 
 [[package]]
+name = "centelha-grupo"
+version = "0.1.0"
+dependencies = [
+ "centelha-conta-api",
+ "centelha-telas",
+ "wasm-bindgen",
+ "wasm-bindgen-futures",
+]
+
+[[package]]
 name = "centelha-supabase"
 version = "0.1.0"
 dependencies = [
@@ -279,6 +289,9 @@ dependencies = [
 name = "centelha-telas"
 version = "0.1.0"
 dependencies = [
+ "centelha-data",
+ "centelha-engine",
+ "centelha-ficha-card",
  "centelha-supabase",
  "js-sys",
  "serde_json",

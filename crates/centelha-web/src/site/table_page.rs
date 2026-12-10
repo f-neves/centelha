@@ -14,7 +14,8 @@
 
 use leptos::prelude::*;
 
-use super::{CONTA_PKG_NAME, CRIATURAS_PKG_NAME};
+use super::mesas_page::CARD_LOADER;
+use super::{CONTA_PKG_NAME, CRIATURAS_PKG_NAME, FICHA_CARD_PKG_NAME, GRUPO_PKG_NAME};
 
 /// As abas que já têm página, na ordem do site atual (`mesa-abas.ts`; o teste confere contra a referência de
 /// paridade, `tests/parity/table-open.json`). A tela recebe todas do `centelha-supabase` e preenche as que achar
@@ -97,14 +98,14 @@ pub const PACKAGE_FAILED_TEXT: &str =
 /// O que o corpo mostra enquanto a aba não tem a sua fatia.
 pub const SOON_TEXT: &str = "O conteúdo desta aba chega numa próxima etapa.";
 
-/// O pacote que a aba carrega e a entrada que ele exporta: as Criaturas têm o seu (ADR 0010); as outras abas, o da
-/// conta.
+/// O pacote que a aba carrega e a entrada que ele exporta: as Criaturas e o Grupo têm o seu (ADR 0010); as outras
+/// abas, o da conta.
 #[must_use]
 pub fn package_of(tab: &str) -> (&'static str, &'static str) {
-    if tab == "criaturas" {
-        (CRIATURAS_PKG_NAME, "criaturas_montar_mesa")
-    } else {
-        (CONTA_PKG_NAME, "conta_montar_mesa")
+    match tab {
+        "criaturas" => (CRIATURAS_PKG_NAME, "criaturas_montar_mesa"),
+        "grupo" => (GRUPO_PKG_NAME, "grupo_montar_mesa"),
+        _ => (CONTA_PKG_NAME, "conta_montar_mesa"),
     }
 }
 
@@ -115,8 +116,18 @@ pub fn package_of(tab: &str) -> (&'static str, &'static str) {
 pub fn mount_script(base: &str, tab: &str) -> String {
     let (pkg, entry) = package_of(tab);
     let url = format!("{base}pkg/{pkg}.js");
+    // o Grupo resume as fichas com o pacote da ficha resumida, carregado pela mesma função global de `mesas/`
+    let card = if tab == "grupo" {
+        format!(
+            "let fichaCard = null;
+globalThis.{CARD_LOADER} = () => (fichaCard ||= import(\"{base}pkg/{FICHA_CARD_PKG_NAME}.js\").then(async (m) => {{ await m.default(); return m; }}).catch((e) => {{ fichaCard = null; throw e; }}));
+"
+        )
+    } else {
+        String::new()
+    };
     format!(
-        "const setup = document.getElementById(\"mesa-setup\"), loading = document.getElementById(\"mesa-carregando\");
+        "{card}const setup = document.getElementById(\"mesa-setup\"), loading = document.getElementById(\"mesa-carregando\");
 if (document.querySelector('meta[name=\"centelha-supabase-url\"]')) {{
   setup.hidden = true;
   loading.hidden = false;
@@ -205,6 +216,7 @@ fn creatures_body(base: &str) -> AnyView {
 fn body(tab: &str, base: &str) -> AnyView {
     match tab {
         "criaturas" => creatures_body(base),
+        "grupo" => group_body().into_any(),
         "diario" => view! {
             <section class="bloco">
                 <div class="bloco-cab">
@@ -247,6 +259,110 @@ fn body(tab: &str, base: &str) -> AnyView {
         }
         .into_any(),
         _ => view! { <p class="muted">{SOON_TEXT}</p> }.into_any(),
+    }
+}
+
+/// O corpo do Grupo (`grupo.astro`): as caixas nascem vazias e a tela as escreve; os botões de vaga e os três
+/// diálogos e o XP inicial e a gravação dos vereditos.
+fn group_body() -> impl IntoView {
+    view! {
+        <section class="bloco">
+            <div class="bloco-cab">
+                <h2>"Personagens"</h2>
+                <div class="bloco-acoes">
+                    <button class="btn mini" id="assumir-cod" type="button">"Assumir ficha por código"</button>
+                    <button class="btn mini" id="nova-vaga" type="button" hidden>"+ ficha de vaga"</button>
+                    <button class="btn primary mini" id="novo-pers" type="button">"Novo personagem"</button>
+                </div>
+            </div>
+            <div id="aviso-fichas"></div>
+            <div id="pers-grade" class="pers-grade"><p class="vazio">"Carregando…"</p></div>
+        </section>
+
+        <section class="bloco" id="sec-passivos" hidden>
+            <div class="bloco-cab">
+                <h2>"Passivos do grupo " <small>"· para rolar atrás do escudo"</small></h2>
+            </div>
+            <div class="tab-wrap" id="passivos"></div>
+            <p class="muted nota-mini">"O número é o " <strong>"Valor Passivo"</strong> " do livro: (Atributo + Habilidade) × 2 + 2 × mín(Centelha, Habilidade), sem a Especialidade, que só soma quando o escopo dela se aplica. Embaixo, o pool para rolar de verdade."</p>
+        </section>
+
+        <section class="bloco" id="sec-visao" hidden>
+            <div class="bloco-cab"><h2>"Visão geral"</h2></div>
+            <div class="tab-wrap" id="visao"></div>
+        </section>
+
+        <section class="bloco">
+            <div class="bloco-cab"><h2>"Membros da mesa"</h2></div>
+            <ul id="membros" class="membros"></ul>
+        </section>
+
+        <section class="bloco" id="sec-xp" hidden>
+            <div class="bloco-cab"><h2>"XP inicial das fichas"</h2></div>
+            <div class="painel xp-caixa">
+                <input type="number" id="xp-inicial" min="0" step="10"/>
+                <button class="btn mini" id="xp-salvar" type="button">"Salvar"</button>
+                <span class="salvo" id="xp-salvo"></span>
+                <p class="muted nota-mini">"Orçamento com que os jogadores montam a ficha nesta mesa. Vale para quem ainda não tem XP próprio; definido o XP de um personagem na página dele, o individual manda."</p>
+            </div>
+        </section>
+
+        <section class="bloco" id="sec-gravar" hidden>
+            <div class="bloco-cab"><h2>"Gravar os vereditos desta mesa"</h2></div>
+            <div class="painel">
+                <label class="linha-op">
+                    <input type="checkbox" id="gravar-lances"/>
+                    <span>"Gravar, em cada golpe, o que a régua calculou e o que eu apertei"</span>
+                </label>
+                <span class="salvo" id="gravar-salvo"></span>
+                <p class="muted nota-mini"><strong>"Para que serve."</strong>" A folha do golpe calcula sozinha se foi acerto, raspão ou erro, e você aperta um dos três botões. Saber com que frequência os dois discordam é o que decide se aquele botão pode ser automático ou se ele é decisão sua. Hoje esse número não existe."</p>
+                <p class="muted nota-mini"><strong>"O que fica gravado:"</strong>" o total rolado, o ajuste, a Defesa, a margem do Quase-Acerto, o veredito da régua, o botão que você apertou, o encontro, o Tick e a hora. "<strong>"O que NÃO fica:"</strong>" o motivo que você escreve no ajuste, nome de peça ou de personagem, o dano, a Vida, o alvo, e nada do que se fala na mesa."</p>
+                <p class="muted nota-mini"><strong>"Quem vê:"</strong>" só você. Nem os jogadores desta mesa, nem outro mestre, nem quem tiver o link."</p>
+                <p class="muted nota-mini"><strong>"Por quanto tempo:"</strong>" "<strong>"até alguém apagar"</strong>". Existe uma função de limpeza no banco, mas ela precisa ser chamada à mão e nada a chama sozinha: enquanto isso não acontecer, os dados ficam. Você apaga os seus quando quiser, e desligar aqui faz o banco recusar a próxima gravação na hora."</p>
+                <p class="muted nota-mini">"Vale só para esta mesa. Não existe interruptor geral."</p>
+            </div>
+        </section>
+
+        <dialog id="vaga-dlg" class="mesa-dlg">
+            <form method="dialog">
+                <h3>"Nova ficha de vaga"</h3>
+                <p class="muted dlg-txt">"Uma ficha sem dono, guardada na mesa. Monte agora e entregue quando o jogador chegar: ele assume com o código, ou você atribui pelo nome dele aqui."</p>
+                <label>"Rótulo da vaga " <input type="text" id="vg-rotulo" placeholder="Vaga do arqueiro"/></label>
+                <div class="grade2">
+                    <label>"Nome do personagem " <input type="text" id="vg-nome" placeholder="pode ficar em branco"/></label>
+                    <label>"Conceito " <input type="text" id="vg-conceito" placeholder="Batedor élfico"/></label>
+                </div>
+                <div class="dlg-btns">
+                    <button type="button" class="btn" id="vg-cancelar">"Cancelar"</button>
+                    <button type="button" class="btn primary" id="vg-criar">"Criar vaga"</button>
+                </div>
+            </form>
+        </dialog>
+
+        <dialog id="atrib-dlg" class="mesa-dlg">
+            <form method="dialog">
+                <h3 id="at-titulo">"Atribuir a quem?"</h3>
+                <p class="muted dlg-txt" id="at-dica"></p>
+                <div id="at-lista" class="at-lista"></div>
+                <div class="dlg-btns">
+                    <button type="button" class="btn" id="at-cancelar">"Cancelar"</button>
+                    <button type="button" class="btn primary" id="at-ok" disabled>"Entregar a ficha"</button>
+                </div>
+            </form>
+        </dialog>
+
+        <dialog id="cod-dlg" class="mesa-dlg">
+            <form method="dialog">
+                <h3>"Assumir uma ficha"</h3>
+                <p class="muted dlg-txt">"O mestre entrega um código de seis caracteres junto com o convite da mesa. Você precisa já estar na mesa para assumir."</p>
+                <label>"Código da ficha " <input type="text" id="cd-codigo" placeholder="A1B2C3" maxlength="6" autocomplete="off"/></label>
+                <p class="erro" id="cd-erro" hidden></p>
+                <div class="dlg-btns">
+                    <button type="button" class="btn" id="cd-cancelar">"Cancelar"</button>
+                    <button type="button" class="btn primary" id="cd-ok">"Assumir"</button>
+                </div>
+            </form>
+        </dialog>
     }
 }
 
@@ -335,9 +451,21 @@ mod tests {
         );
         assert!(!h.contains("mesa/combate"), "aba sem página");
         assert!(
-            h.contains("conta_montar_mesa(&quot;/centelha/&quot;, &quot;grupo&quot;)")
-                || h.contains("conta_montar_mesa(\"/centelha/\", \"grupo\")")
+            h.contains("grupo_montar_mesa(&quot;/centelha/&quot;, &quot;grupo&quot;)")
+                || h.contains("grupo_montar_mesa(\"/centelha/\", \"grupo\")")
         );
+    }
+
+    #[test]
+    fn the_group_tab_loads_its_own_package_and_the_card_loader() {
+        let h = html(page("grupo"), true);
+        assert!(h.contains("/centelha/pkg/centelha_grupo.js"), "{h}");
+        assert!(h.contains("grupo_montar_mesa"));
+        assert!(!h.contains("centelha_conta.js"));
+        // o resumo das fichas vem do pacote da ficha resumida, pelo carregador de `mesas/`
+        assert!(h.contains(&format!("globalThis.{CARD_LOADER} = ")));
+        assert!(h.contains("/centelha/pkg/centelha_ficha_card.js"));
+        assert!(!html(page("diario"), true).contains(CARD_LOADER));
     }
 
     #[test]
@@ -370,7 +498,7 @@ mod tests {
             assert!(h.contains(&format!("id=\"{id}")), "{id}");
         }
         assert!(!h.contains(SOON_TEXT));
-        assert!(html(PAGES[1], true).contains(SOON_TEXT));
+        assert!(html(page("escudo"), true).contains(SOON_TEXT));
         let files = html(page("arquivos"), true);
         for id in [
             "aq-acoes",

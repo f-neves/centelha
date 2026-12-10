@@ -6,9 +6,10 @@
 //! - `conta_sair()`: a barra do site a chama no clique em "Sair", depois de carregar o pacote.
 //! - `conta_montar_mesas(base)`: a página `mesas/` a chama depois de carregar o pacote; a tela é a de
 //!   `centelha_telas::mesas`, com o `MesasApi` desta sessão.
-//! - `conta_montar_mesa(base, aba)`: as páginas da mesa (`mesa`, `mesa/grupo`) a chamam depois de carregar o
-//!   pacote; a tela é a de `centelha_telas::mesa`, com o `TableApi` desta sessão (F5). As Criaturas
-//!   (`mesa/criaturas`) têm o seu pacote, `centelha-criaturas` (ADR 0010).
+//! - `conta_montar_mesa(base, aba)`: as páginas da mesa (`mesa`, `mesa/diario`, `mesa/arquivos`) a chamam depois
+//!   de carregar o pacote; a tela é a de `centelha_telas::mesa`, com o `TableApi` desta sessão (F5). As Criaturas
+//!   (`mesa/criaturas`) e o Grupo (`mesa/grupo`) têm o seu pacote, `centelha-criaturas` e `centelha-grupo`
+//!   (ADR 0010).
 //! - `conta_montar_personagem(base)`: a página `personagem/`.
 //!
 //! Só existe no alvo `wasm32`. Nenhum pedido sai antes de a pessoa abrir a página `entrar/` ou clicar
@@ -304,8 +305,8 @@ pub async fn conta_montar_mesas(base: String) {
 }
 
 /// Monta a página da mesa (F5): o módulo da página a chama, com o caminho base do site e a aba da página
-/// (`escudo` em `mesa`, `grupo` em `mesa/grupo`, `diario` em `mesa/diario`, `arquivos` em `mesa/arquivos`),
-/// depois de carregar o pacote; `mesa/criaturas` carrega o pacote das Criaturas (ADR 0010). A tela (`centelha_telas::mesa`)
+/// (`escudo` em `mesa`, `diario` em `mesa/diario`, `arquivos` em `mesa/arquivos`), depois de carregar o pacote;
+/// `mesa/criaturas` e `mesa/grupo` carregam o pacote delas (ADR 0010). A tela (`centelha_telas::mesa`)
 /// desenha e liga; aqui só entra a sessão.
 #[wasm_bindgen]
 pub async fn conta_montar_mesa(base: String, aba: String) {

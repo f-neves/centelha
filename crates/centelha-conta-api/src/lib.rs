@@ -14,6 +14,7 @@
 //! - [`table`]: abrir a mesa (o cabeçalho de toda página da mesa, F5), com a sessão e os nomes guardados;
 //! - [`files`]: o retrato e os arquivos da ficha salva (a página `personagem/`, tarefa 086), com a sessão;
 //! - [`save`]: salvar e agir na ficha salva (a página `personagem/`, tarefa 087), com a sessão;
+//! - [`group`]: o Grupo da mesa (a página `mesa/grupo`, F6 e tarefa 092), com a sessão, os nomes e os retratos;
 //! - [`ids`]: os `id` do HTML da página `entrar/`, que o gerador (`centelha-web`)
 //!   e o navegador compartilham;
 //! - `browser` (só no alvo wasm32): a sessão do `localStorage`, a configuração do `<head>` e o
@@ -21,6 +22,7 @@
 
 pub mod diary;
 pub mod files;
+pub mod group;
 pub mod ids;
 pub mod login;
 pub mod next;

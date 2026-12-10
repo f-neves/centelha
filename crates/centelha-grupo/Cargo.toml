@@ -1,0 +1,21 @@
+[package]
+name = "centelha-grupo"
+description = "O pacote WebAssembly da aba Grupo da mesa (ADR 0010): a casca da mesa, a sessão e a tela do Grupo, sem Leptos e sem o motor. Só mesa/grupo/ o carrega."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+# O navegador: só no alvo wasm32 (nativo, o crate é vazio).
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+centelha-conta-api = { path = "../centelha-conta-api" }
+centelha-telas = { path = "../centelha-telas" }
+wasm-bindgen = { workspace = true }
+# A mesma versão que o Leptos já traz (Cargo.lock).
+wasm-bindgen-futures = "=0.4.80"
+
+[lints]
+workspace = true

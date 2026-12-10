@@ -5,7 +5,7 @@
 //! todo campo fora a chave tem valor padrão quando não vem. As datas ficam
 //! como o texto ISO que o PostgREST devolve.
 
-use serde::Deserialize;
+use serde::{Deserialize, Deserializer};
 use serde_json::Value;
 
 use crate::query::{PublicRelation, Relation};
@@ -332,20 +332,29 @@ pub struct Migration {
     pub applied_at: String,
 }
 
+/// O valor ou o padrão quando vem `null` (o JavaScript não tropeça num nulo; sem isto, um nulo derrubava a lista).
+fn null_default<'de, D, T>(d: D) -> Result<T, D::Error>
+where
+    D: Deserializer<'de>,
+    T: Deserialize<'de> + Default,
+{
+    Ok(Option::<T>::deserialize(d)?.unwrap_or_default())
+}
+
 /// Uma linha da `grupo_visivel`: um colega de mesa como o mestre deixa ver.
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 pub struct PartyMember {
     pub id: String,
-    #[serde(rename = "nome", default)]
+    #[serde(rename = "nome", default, deserialize_with = "null_default")]
     pub name: String,
-    #[serde(rename = "conceito", default)]
+    #[serde(rename = "conceito", default, deserialize_with = "null_default")]
     pub concept: String,
-    #[serde(rename = "dono_id", default)]
+    #[serde(rename = "dono_id", default, deserialize_with = "null_default")]
     pub owner_id: String,
     #[serde(rename = "imagem_path", default)]
     pub image_path: Option<String>,
     /// O quanto da ficha se vê: `tudo`, `fisico` ou outro (nada).
-    #[serde(rename = "nivel", default)]
+    #[serde(rename = "nivel", default, deserialize_with = "null_default")]
     pub level: String,
     /// A ficha inteira (`tudo`), o físico (`fisico`) ou `{}`.
     #[serde(rename = "dados", default)]
