@@ -282,6 +282,12 @@ fn the_screen_saves_what_the_site_saves() {
     let session = Session::new(r["token"].as_str().unwrap());
     let user = r["uid"].as_str().unwrap();
     let mut diffs: Vec<String> = Vec::new();
+    // um corte calado na referência reprova: são 85 cenários (12 botoes, 16 xp, 23 fluxo, 11 texto, 23 ficha)
+    assert_eq!(
+        r["cases"].as_array().unwrap().len(),
+        85,
+        "o total de cenários da referência"
+    );
     let mut count: HashMap<&str, usize> = HashMap::new();
     for c in r["cases"].as_array().unwrap() {
         let name = c["name"].as_str().unwrap();
