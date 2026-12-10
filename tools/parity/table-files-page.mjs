@@ -373,6 +373,8 @@ export async function buildTableFilesPageCases({ srcDir, postgrest, storage, tra
   await add('link/sem-endereco', lk({ nome: 'Wiki', url: '', vis: false }));
   await add('link/endereco-em-branco', lk({ nome: 'Wiki', url: '   ', vis: false }));
   await add('link/esquema-estranho', lk({ nome: 'x', url: 'javascript:alert(1)', vis: false }));
+  await add('link/esquema-data', lk({ nome: 'x', url: 'data:text/html,<b>x</b>', vis: false }));
+  await add('link/maiusculas-passa', lk({ nome: 'x', url: 'HTTPS://x.invalid/', vis: false }));
   await add('link/sem-esquema', lk({ nome: 'x', url: 'exemplo.invalid', vis: false }));
   await add('link/caracteres', lk({ nome: 'Ç "a" <b> & ã', url: 'https://x.invalid/?a=1&b=ç', vis: true }));
   await add('link/coluna-url-falta', lk({ nome: 'x', url: 'https://x.invalid/', vis: false }, { registra: pgErr(400, 'PGRST204', "Could not find the 'url' column of 'arquivos' in the schema cache") }));
@@ -393,6 +395,9 @@ export async function buildTableFilesPageCases({ srcDir, postgrest, storage, tra
   await add('abrir/assinatura-rede', m(two, { responses: { assina: net }, actions: [{ do: 'abrir', i: 0 }] }));
   await add('abrir/assinatura-sem-url', m(two, { responses: { assina: ok({}) }, actions: [{ do: 'abrir', i: 0 }] }));
   await add('abrir/assinatura-nula', m(two, { responses: { assina: ok(null) }, actions: [{ do: 'abrir', i: 0 }] }));
+  await add('abrir/link-antigo-javascript', m([link(1, 'javascript:alert(1)')], { actions: [{ do: 'abrir', i: 0 }] }));
+  await add('abrir/link-antigo-data', p([link(1, 'data:text/html,x', { visivel_jogadores: true })], { actions: [{ do: 'abrir', i: 0 }] }));
+  await add('abrir/link-antigo-http-maiusculo', m([link(1, 'HTTP://x.invalid/a')], { actions: [{ do: 'abrir', i: 0 }] }));
   await add('abrir/jogador-arquivo', p([arq(1, { visivel_jogadores: true })], { responses: { assina: signed(`${MESA}/1-arquivo1.png`) }, actions: [{ do: 'abrir', i: 0 }] }));
   await add('abrir/jogador-link', p([link(1, 'https://x.invalid/', { visivel_jogadores: true })], { actions: [{ do: 'abrir', i: 0 }] }));
 

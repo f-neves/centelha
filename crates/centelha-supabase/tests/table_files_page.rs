@@ -164,6 +164,15 @@ fn want_request(rq: &Value) -> Value {
     v
 }
 
+/// Cenários em que o site atual grava o link e o Rust o recusa (diferença de propósito, segurança).
+const REFUSED: [&str; 3] = [
+    "link/esquema-estranho",
+    "link/sem-esquema",
+    "link/esquema-data",
+];
+/// Cenários em que o site atual abre o link antigo e o Rust não (idem).
+const UNSAFE_OPEN: [&str; 2] = ["abrir/link-antigo-javascript", "abrir/link-antigo-data"];
+
 fn list_facts(read: &TableFilesRead, players: &[TablePlayer], master: bool) -> Value {
     match read {
         TableFilesRead::Failed(m) => json!({"erro": m}),
@@ -227,6 +236,7 @@ fn the_files_ask_for_and_write_what_the_site_does_for_every_answer() {
     let session = Session::new(r["token"].as_str().unwrap());
     let now = r["now"].as_i64().unwrap();
     let mut diffs: Vec<String> = Vec::new();
+    let mut refused = 0;
     for c in cases {
         let name = c["name"].as_str().unwrap();
         let scenario = &c["scenario"];
@@ -252,6 +262,39 @@ fn the_files_ask_for_and_write_what_the_site_does_for_every_answer() {
             user_id: r["uid"].as_str().unwrap().to_owned(),
             is_master: master,
         };
+
+        // diferença de propósito (segurança): o site atual grava e abre o link sem conferir o esquema; o Rust não
+        if REFUSED.contains(&name) {
+            let (url, nome) = (
+                scenario["actions"][0]["url"].as_str().unwrap(),
+                scenario["actions"][0]["nome"].as_str().unwrap(),
+            );
+            let result = block_on(client.add_table_link(&session, &ctx, url, nome, false));
+            assert_eq!(result, LinkResult::Invalid, "{name}");
+            assert!(
+                client.transport().requests.borrow().is_empty(),
+                "{name}: o link recusado não pode ser gravado"
+            );
+            refused += 1;
+            continue;
+        }
+        if UNSAFE_OPEN.contains(&name) {
+            let read = block_on(client.read_table_files(&session, &ctx));
+            let TableFilesRead::Items(items) = read else {
+                panic!("{name}: esperava a lista")
+            };
+            assert_eq!(
+                block_on(client.open_table_file(&session, &items[0])),
+                OpenTarget::Refused,
+                "{name}"
+            );
+            assert!(
+                client.transport().requests.borrow().get("assina").is_none(),
+                "{name}"
+            );
+            refused += 1;
+            continue;
+        }
 
         // a abertura: o mestre lê os jogadores (e os nomes) antes da lista
         let players = if master {
@@ -335,7 +378,7 @@ fn the_files_ask_for_and_write_what_the_site_does_for_every_answer() {
                                 overrides.clear();
                             }
                             LinkResult::Failed(t) => dialogs.push(json!({"erro": t})),
-                            LinkResult::Skipped => {}
+                            LinkResult::Skipped | LinkResult::Invalid => {}
                         }
                     }
                 }
@@ -345,7 +388,7 @@ fn the_files_ask_for_and_write_what_the_site_does_for_every_answer() {
                         OpenTarget::Link(u) | OpenTarget::Signed(u) => {
                             opened.push(json!([u, "_blank", "noopener"]))
                         }
-                        OpenTarget::Nothing => {}
+                        OpenTarget::Nothing | OpenTarget::Refused => {}
                     }
                 }
                 "liberar" => {
@@ -443,6 +486,11 @@ fn the_files_ask_for_and_write_what_the_site_does_for_every_answer() {
             }
         }
     }
+    assert_eq!(
+        refused,
+        REFUSED.len() + UNSAFE_OPEN.len(),
+        "cada cenário recusado conta uma vez"
+    );
     assert!(
         diffs.is_empty(),
         "{} diferenças:\n{}",

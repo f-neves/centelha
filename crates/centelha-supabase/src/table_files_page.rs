@@ -18,9 +18,11 @@
 //! Como na página, o que falha ao **editar** (liberar, remover) não avisa ninguém: o `error` nunca é lido. Só o
 //! envio, o registro e o link mostram o erro.
 //!
-//! Atenção para quem desenha a tela: o site atual grava o link **como a pessoa o escreveu** (só sem as bordas) e o
-//! abre com `window.open`, sem conferir o esquema (a ficha salva confere: [`crate::safe_link`]). Porte igual; a
-//! conferência do esquema fica para a decisão do projeto.
+//! Diferença de propósito (segurança): o site atual grava o link **como a pessoa o escreveu** (só sem as bordas) e o
+//! abre com `window.open`, sem conferir o esquema, e `javascript:` ou `data:` passam. Aqui a camada de dados confere
+//! com o mesmo [`crate::safe_link`] da ficha salva: ao gravar, o link que não começa com `http://` ou `https://` é
+//! recusado ([`LinkResult::Invalid`], com [`crate::INVALID_LINK_TEXT`]); ao abrir, o link antigo que não passa não
+//! é aberto ([`OpenTarget::Refused`]).
 //!
 //! Paridade: `tests/parity/table-files-page.json`, de `tools/parity/table-files-page.mjs`, que executa o
 //! `<script>` do `arquivos.astro` de verdade contra o `postgrest-js` e o `storage-js` reais.
@@ -28,7 +30,7 @@
 use serde::Deserialize;
 use serde_json::json;
 
-use crate::character_files::safe_file_name;
+use crate::character_files::{safe_file_name, safe_link};
 use crate::client::Client;
 use crate::config::Session;
 use crate::group_text::message;
@@ -328,6 +330,9 @@ pub enum UploadResult {
 pub enum LinkResult {
     /// O endereço veio vazio: a página não faz nada.
     Skipped,
+    /// O endereço não começa com `http://` nem `https://` (diferença de propósito, segurança): nada foi gravado; o
+    /// aviso é [`crate::INVALID_LINK_TEXT`] com [`crate::INVALID_LINK_TITLE`].
+    Invalid,
     Done,
     /// O texto do aviso.
     Failed(String),
@@ -342,6 +347,8 @@ pub enum OpenTarget {
     Signed(String),
     /// Não abre nada (a assinatura falhou).
     Nothing,
+    /// Link antigo que não começa com `http://` nem `https://`: não é aberto (diferença de propósito, segurança).
+    Refused,
 }
 
 /// Uma edição que a página grava sem avisar.
@@ -439,6 +446,12 @@ impl<T: Transport> Client<T> {
         if url.is_empty() {
             return LinkResult::Skipped;
         }
+        // diferença de propósito (segurança): só `http://` e `https://`
+        let url = safe_link(url);
+        if url.is_empty() {
+            return LinkResult::Invalid;
+        }
+        let url = url.as_str();
         let name = match js_trim(name) {
             "" => url,
             n => n,
@@ -462,7 +475,12 @@ impl<T: Transport> Client<T> {
     /// O clique no nome do item.
     pub async fn open_table_file(&self, session: &Session, item: &TableFileItem) -> OpenTarget {
         if !item.url.is_empty() {
-            return OpenTarget::Link(item.url.clone());
+            let url = safe_link(&item.url);
+            return if url.is_empty() {
+                OpenTarget::Refused
+            } else {
+                OpenTarget::Link(url)
+            };
         }
         match self
             .create_signed_url(session, Bucket::Table, &item.path, OPEN_SECONDS)
