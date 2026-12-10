@@ -1,7 +1,7 @@
 //! O card da criatura (F7b) contra o que o site atual escreve: `card_casos.json` é uma amostra dos casos que o
 //! `tools/parity/creature-card.mjs` tira do `cardCriaturaHTML` do `mesa-bestiario.ts` (a criatura magra e a
 //! inteira, numa forma, com e sem o equipamento, e os casos de borda: duas imagens, Penalidade no pool,
-//! incorpóreo, massa na zona de transição, Aparência nula). O HTML tem de ser o mesmo, byte a byte.
+//! incorpóreo, a massa nas viradas de g, kg e t e nas pontas de uma zona de transição, Aparência nula). O HTML tem de ser o mesmo, byte a byte.
 //!
 //! As tabelas do card (`dados/mesa-card.json`) são as que o gerador escreve do `content/`.
 #![allow(
@@ -20,6 +20,20 @@ use serde_json::{Value, json};
 fn cases() -> Vec<Value> {
     let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/card_casos.json");
     let v: Value = serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap();
+    // a amostra saiu da fonte no commit do content/, sem mudança local (o gerador confere e anota)
+    let source = &v["source"];
+    assert_eq!(source["forced"], false, "{source}");
+    assert_eq!(source["commit"], source["contentCommit"], "{source}");
+    assert_eq!(source["generator"], "tools/parity/creature-card.mjs");
+    let origin = std::fs::read_to_string(
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../content/ORIGEM.txt"),
+    )
+    .unwrap();
+    let commit = source["commit"].as_str().unwrap();
+    assert!(
+        origin.contains(&format!("commit: {commit}")),
+        "a amostra é de {commit}, o content/ é de outro commit"
+    );
     v["cases"].as_array().unwrap().clone()
 }
 

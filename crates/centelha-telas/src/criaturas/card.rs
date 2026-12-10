@@ -141,6 +141,12 @@ fn interp(v: Option<&Value>) -> String {
     v.map_or_else(|| "undefined".to_owned(), js_text)
 }
 
+/// O número (ou o que vier no lugar dele) interpolado como o site atual faz, escapado: com os dados do
+/// bestiário a saída é a mesma, e um texto no lugar do número não abre etiqueta.
+fn shown(v: Option<&Value>) -> String {
+    escape(&interp(v))
+}
+
 /// `esc(v)`: o nulo e o que falta viram vazio.
 fn esc(v: Option<&Value>) -> String {
     escape(&given(v).map(js_text).unwrap_or_default())
@@ -485,9 +491,9 @@ fn badges(m: &Value) -> String {
 
 /// `fAbs`: a absorção `impacto/corte/perfuração` e o nível de perfuração.
 fn soak_text(a: Option<&Value>, n: Option<&Value>) -> String {
-    let part = |k: &str| interp(a.and_then(|a| a.get(k)));
+    let part = |k: &str| shown(a.and_then(|a| a.get(k)));
     let level = if truthy(n) {
-        format!("·N{}", interp(n))
+        format!("·N{}", shown(n))
     } else {
         String::new()
     };
@@ -526,22 +532,22 @@ fn stats(m: &Value, cb: &Value, id: &str, wear: Option<bool>) -> String {
     let defense = match worn {
         Some(w) => Some(format!(
             "{} · {} <small>c/ equip.</small>",
-            mark(&interp(cb.get("defesa")), no),
-            mark(&interp(w.get("defesa")), yes)
+            mark(&shown(cb.get("defesa")), no),
+            mark(&shown(w.get("defesa")), yes)
         )),
-        None if other_weapon.is_some() => Some(interp(cb.get("defesa"))),
-        None => given(cb.get("defesa")).map(js_text),
+        None if other_weapon.is_some() => Some(shown(cb.get("defesa"))),
+        None => given(cb.get("defesa")).map(|v| escape(&js_text(v))),
     }
     .map(|d| match other_weapon {
         Some(o) => format!(
             "{d} <small>(c/ {}; c/ {}: {})</small>",
             esc(o.get("armaPrincipal")),
             esc(o.get("arma")),
-            interp(o.get("defesa"))
+            shown(o.get("defesa"))
         ),
         None => d,
     });
-    let value = |k: &str| given(cb.get(k)).map(js_text);
+    let value = |k: &str| given(cb.get(k)).map(|v| escape(&js_text(v)));
     let initiative = cb.get("iniciativa");
     let initiative = if truthy(initiative) {
         esc(initiative)
@@ -561,10 +567,10 @@ fn stats(m: &Value, cb: &Value, id: &str, wear: Option<bool>) -> String {
     let worn_line = worn.map_or_else(String::new, |w| {
         format!(
             "<p class=\"ib-ref besta-vestida\"><b>Com o equipamento:</b> Esquiva {}, Bloqueio {}, contra tiro {}, Penalidade \u{2212}{}. <button type=\"button\" class=\"btn-mini\" data-vestida=\"{}\" title=\"A escolha do Mestre fica só neste aparelho (D-206)\">A mesa usa: {} o equipamento · trocar</button></p>",
-            interp(w.get("esquiva")),
-            interp(w.get("bloqueio")),
-            interp(w.get("contraTiro")),
-            interp(w.get("penalidade")),
+            shown(w.get("esquiva")),
+            shown(w.get("bloqueio")),
+            shown(w.get("contraTiro")),
+            shown(w.get("penalidade")),
             escape(id),
             if yes { "com" } else { "sem" }
         )
@@ -589,7 +595,7 @@ fn attributes(m: &Value) -> String {
         .map(|(k, full)| {
             format!(
                 "<span class=\"atr\"><span class=\"atr-nm\">{full}</span><span class=\"atr-v\">{}</span></span>",
-                or(a.get(*k), "0")
+                escape(&or(a.get(*k), "0"))
             )
         })
         .collect();
@@ -606,14 +612,14 @@ fn traits(m: &Value) -> String {
     let ap = appearance_mod(js_number_or_nan(looks));
     format!(
         "<div class=\"besta-tracos\"><div class=\"tr-linha\"><span class=\"tr\"><span class=\"tr-nm\">Vontade</span><span class=\"tr-v\">{}</span></span><span class=\"tr\"><span class=\"tr-nm\">Aparência</span><span class=\"tr-v\">{} <small class=\"tr-mod\">({}{})</small></span></span></div><div class=\"tr-virt\"><span class=\"tr-nm\">Virtudes</span><span class=\"tr-vv\">Comp {} · Conv {} · Temp {} · Brav {}</span></div></div>",
-        or(m.get("vontade"), "-"),
-        or(looks, "-"),
+        escape(&or(m.get("vontade"), "-")),
+        escape(&or(looks, "-")),
         if ap >= 0.0 { "+" } else { "" },
         js_number_text(ap),
-        interp(v.get("compaixao")),
-        interp(v.get("conviccao")),
-        interp(v.get("temperanca")),
-        interp(v.get("valor")),
+        shown(v.get("compaixao")),
+        shown(v.get("conviccao")),
+        shown(v.get("temperanca")),
+        shown(v.get("valor")),
     )
 }
 
@@ -646,7 +652,7 @@ fn attacks(cb: &Value, wear: Option<bool>) -> String {
                 "<li><span class=\"atk-nome\">{}</span><span class=\"atk-rolls\">Ataque: {pool} · Dano <b>{}</b> · Velocidade {}</span>{note}</li>",
                 esc(a.get("nome")),
                 fmt_damage(&esc(a.get("dano"))),
-                interp(a.get("speed")),
+                shown(a.get("speed")),
             )
         })
         .collect();
@@ -664,7 +670,7 @@ fn training(m: &Value) -> String {
         }
         let s: Vec<String> = items
             .iter()
-            .map(|h| format!("{} {}", esc(h.get("nome")), interp(h.get("valor"))))
+            .map(|h| format!("{} {}", esc(h.get("nome")), shown(h.get("valor"))))
             .collect();
         format!("<p class=\"ib-ref\"><b>{label}:</b> {}</p>", s.join(" · "))
     };
@@ -689,7 +695,7 @@ fn base_text(b: Option<&Value>, tables: &CardTables) -> String {
         .map(js_text)
         .and_then(|k| tables.arts.get(&k).cloned())
         .unwrap_or_else(|| interp(art));
-    format!(" · base: {name} {}", interp(b.get("nivel")))
+    format!(" · base: {} {}", escape(&name), shown(b.get("nivel")))
 }
 
 fn natural_powers(m: &Value, tables: &CardTables) -> String {
@@ -805,7 +811,7 @@ fn references(m: &Value, base: &str, tables: &CardTables) -> String {
                     escape(&url(base, "arcano")),
                     escape(&id),
                     escape(&name),
-                    interp(a.get("nivel"))
+                    shown(a.get("nivel"))
                 )
             })
             .collect();

@@ -1019,6 +1019,26 @@ fn without_the_whole_creature_the_card_stays_slim_and_tries_again() {
 }
 
 #[test]
+fn an_unknown_creature_opens_nothing_and_fetches_nothing() {
+    let (page, api, mut s) = opened(vec![row("c1", "goblin", json!({}))], true);
+    block_on(s.handle(
+        &page,
+        &api,
+        Event::OpenCard {
+            id: "sumiu".into(),
+            form: String::new(),
+        },
+    ));
+    assert!(!*page.card_open.borrow());
+    assert!(page.card_html.borrow().is_empty());
+    assert!(
+        page.fetched.borrow().is_empty(),
+        "{:?}",
+        page.fetched.borrow()
+    );
+}
+
+#[test]
 fn the_card_opens_in_the_form_of_the_row() {
     let (page, api, mut s) = opened(vec![row("c1", "dragao", json!({}))], true);
     block_on(s.handle(

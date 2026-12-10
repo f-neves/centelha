@@ -157,11 +157,16 @@ fn the_card_tables_have_every_art_and_the_hp_by_mass_rows() {
     for a in arts.as_array().unwrap() {
         assert_eq!(names[a["id"].as_str().unwrap()], a["nome"]);
     }
+    // as linhas e a densidade são as das regras, valor por valor
+    let rules: Value =
+        serde_json::from_str(&std::fs::read_to_string(content().join("data/regras.json")).unwrap())
+            .unwrap();
     let rows = v["linhasPV"].as_array().unwrap();
     assert!(rows.len() > 5);
-    assert!(
-        rows.iter()
-            .all(|r| r["base"].is_number() && r.get("zonaKg").is_some())
+    assert_eq!(v["linhasPV"], rules["derivados"]["pv"]["massa"]["conta"]);
+    assert_eq!(
+        v["densidadeIncorporeoKgM3"],
+        rules["criatura"]["faixaMassa"]["densidadeIncorporeoKgM3"]
     );
-    assert!(v["densidadeIncorporeoKgM3"].as_f64().unwrap() > 0.0);
+    assert!(v["densidadeIncorporeoKgM3"].is_number());
 }

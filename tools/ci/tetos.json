@@ -34,9 +34,9 @@
     },
     {
       "arquivo": "pkg/centelha_criaturas_bg.wasm",
-      "base": 185087,
-      "teto": 189000,
-      "motivo": "o WebAssembly da aba Criaturas da mesa (tarefa 101, ADR 0010), que só mesa/criaturas/ baixa, no lugar do pacote da conta: a casca da mesa, a sessão (centelha-conta-api), o cliente do Supabase e a tela das Criaturas, sem Leptos e sem o motor. Tarefa F7b: o card da criatura por cima da página (o cardCriaturaHTML do site atual, com a criatura inteira de dados/criatura/<id>.json e as tabelas de dados/mesa-card.json), 185.087 B com gzip no build local, +16.612 B sobre os 168.475 B do mesmo build antes do card. Teto de 189.000 B: a base mais 2% (188.789 B), arredondado ao milhar seguinte. Antes, tarefa 101: 168.677 B com gzip no CI do PR 314 (168.475 B no build local), teto de 173.000 B."
+      "base": 186052,
+      "teto": 190000,
+      "motivo": "o WebAssembly da aba Criaturas da mesa (tarefa 101, ADR 0010), que só mesa/criaturas/ baixa, no lugar do pacote da conta: a casca da mesa, a sessão (centelha-conta-api), o cliente do Supabase e a tela das Criaturas, sem Leptos e sem o motor. Tarefa F7b: o card da criatura por cima da página (o cardCriaturaHTML do site atual, com a criatura inteira de dados/criatura/<id>.json e as tabelas de dados/mesa-card.json), 186.052 B com gzip no CI do PR 316 (run 48663412300; 185.832 B no build local, já com o main do Grupo), +17.375 B sobre os 168.677 B do CI do PR 314. Teto de 190.000 B: a base mais 2% (189.774 B), arredondado ao milhar seguinte. Antes, tarefa 101: 168.677 B com gzip no CI do PR 314 (168.475 B no build local), teto de 173.000 B."
     },
     {
       "arquivo": "pkg/centelha_grupo_bg.wasm",

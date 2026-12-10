@@ -3101,7 +3101,8 @@ h3.sub { font-family: 'Cinzel'; font-size: var(--fs-aux); color: var(--accent-st
 @media (max-width: 900px) { .card-modal-x { width: 44px; height: 44px; font-size: var(--fs-aux); } }
 .card-modal .besta { display: flex; flex-direction: column; border: 1px solid var(--panel-border);
   border-radius: var(--r-lg); background: var(--panel); overflow: hidden; }
-.card-modal .arte { position: relative; margin: 0; aspect-ratio: 4 / 3; display: flex; align-items: center;
+/* o quadro da arte em 3:2, a proporção das imagens do bestiário (o 4:3 do site atual deixava faixa) */
+.card-modal .arte { position: relative; margin: 0; aspect-ratio: 3 / 2; display: flex; align-items: center;
   justify-content: center; background: radial-gradient(120% 90% at 50% 15%, #fbf6e7 0%, #efe4c9 62%, #e4d5b2 100%);
   border-bottom: 1px solid var(--panel-border); overflow: hidden; }
 .card-modal .arte img { width: 100%; height: 100%; object-fit: contain; padding: .5rem .6rem .2rem; mix-blend-mode: multiply; }

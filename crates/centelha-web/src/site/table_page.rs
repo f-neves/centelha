@@ -208,7 +208,7 @@ fn creatures_body(base: &str) -> AnyView {
             </form>
         </dialog>
         // o card da criatura (F7b): nasce vazio e a tela o preenche (o modal do MesaCab.astro)
-        <div id="card-modal" class="card-modal" hidden role="dialog" aria-modal="true">
+        <div id="card-modal" class="card-modal" hidden role="dialog" aria-modal="true" aria-label="Card da criatura">
             <div class="card-modal-back" data-fechar=""></div>
             <div class="card-modal-box">
                 <button class="card-modal-x" data-fechar="" aria-label="Fechar">"✕"</button>
@@ -531,7 +531,7 @@ mod tests {
             "cv-abs-p",
             "cv-limpar",
             "cv-salvar",
-            "card-modal\" hidden role=\"dialog\" aria-modal=\"true\" class=\"card-modal",
+            "card-modal\" hidden role=\"dialog\" aria-modal=\"true\" aria-label=\"Card da criatura\" class=\"card-modal",
             "card-modal-body",
         ] {
             assert!(creatures.contains(&format!("id=\"{id}")), "{id}");

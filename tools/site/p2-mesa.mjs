@@ -20,7 +20,7 @@
 //                filtro de texto, a ordem por Ameaça e o botão de três estados; as anotações que esperam e gravam
 //                uma vez; liberar; a variante (abre com o que a linha tem, grava, e "Voltar ao original" desistido
 //                deixa a janela aberta); a forma guardada no aparelho; o card da criatura (pela arte e pelo botão, a
-//                criatura inteira, o equipamento trocado e guardado, o ✕, o fundo e o Esc, nada abre o bestiário); remover (cancelado
+//                criatura inteira, o equipamento trocado e guardado, o ✕, o fundo e o Esc, o foco e o Tab preso, nada abre o bestiário); remover (cancelado
 //                não apaga). O jogador: a view, sem busca, sem notas, sem controles.
 //
 //   sem sessão   a página manda para `entrar/?proximo=<caminho com a consulta>` e não lê as tabelas;
@@ -892,7 +892,11 @@ async function checkCreatures({ wasmAsked, fakeAuth, base, open, ev, ready, dial
       rola: document.body.style.overflow, nome: b.querySelector('.besta-nome')?.textContent ?? null,
       descricao: !!b.querySelector('.besta-con'), atributos: b.querySelectorAll('.ib-atrib, .atrib-linha, dl.besta-stats dt').length,
       texto: b.textContent, vestida: b.querySelector('[data-vestida]')?.textContent ?? null,
-      arte: getComputedStyle(b.querySelector('.arte') ?? b).aspectRatio, largura: Math.round(box.width) }; })()`;
+      arte: getComputedStyle(b.querySelector('.arte') ?? b).aspectRatio, largura: Math.round(box.width),
+      rotulo: m.getAttribute('aria-label'), foco: document.activeElement?.className ?? null }; })()`;
+  // o Tab preso no card (diferença de propósito, acessibilidade): do último volta ao primeiro, e o Shift+Tab ao contrário
+  const tab = (shift) => ev(page, `document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', shiftKey: ${shift}, bubbles: true, cancelable: true }))`);
+  const focusIn = "(() => { const a = document.activeElement; return { dentro: document.getElementById('card-modal').contains(a), x: a?.classList.contains('card-modal-x') ?? false }; })()";
   const closed = async (how) => {
     await page.waitFor("document.getElementById('card-modal').hidden", 3000).catch(() => problem(`o ${how} não fechou o card`));
     if ((await ev(page, 'document.body.style.overflow')) !== '') problem(`o ${how} deixou a página sem rolar`);
@@ -901,14 +905,23 @@ async function checkCreatures({ wasmAsked, fakeAuth, base, open, ev, ready, dial
   await page.waitFor("!document.getElementById('card-modal').hidden", 5000).catch(() => problem('a arte não abriu o card'));
   await page.waitFor("document.getElementById('card-modal-body').textContent.includes('Força')", 8000).catch(() => problem('o card não trouxe a criatura inteira'));
   let card = await ev(page, CARD);
-  if (!card.aberto || !card.fixo || card.rola !== 'hidden' || card.nome?.startsWith('Aboleth') !== true || !card.descricao || card.arte !== '4 / 3' || card.largura > 520) problem(`o card do aboleth: ${JSON.stringify({ ...card, texto: card.texto.slice(0, 200) })}`);
+  if (!card.aberto || !card.fixo || card.rola !== 'hidden' || card.nome?.startsWith('Aboleth') !== true || !card.descricao || card.arte !== '3 / 2' || card.largura > 520) problem(`o card do aboleth: ${JSON.stringify({ ...card, texto: card.texto.slice(0, 200) })}`);
+  if (card.rotulo !== 'Card da criatura' || card.foco !== 'card-modal-x') problem(`o card abriu sem o rótulo ou sem o foco no ✕: ${card.rotulo}, ${card.foco}`);
   await press(page, '#card-modal .card-modal-x');
   await closed('✕');
+  if (!(await ev(page, "document.activeElement === document.querySelector('.cri-card[data-cr=\"p2-cr-1\"] .cri-arte')"))) problem('fechar pelo ✕ não devolveu o foco à arte');
   // o botão "Card ›" do arconte: o equipamento troca no card e o aparelho guarda (sem escolha vale a maior Defesa, sem ele)
   await press(page, '.ver-card[data-mon="arconte-trombeta"]');
   await page.waitFor("document.getElementById('card-modal-body').textContent.includes('Força')", 8000).catch(() => problem('o botão não abriu o card inteiro'));
   card = await ev(page, CARD);
   if (card.vestida !== 'A mesa usa: sem o equipamento · trocar') problem(`o equipamento do arconte: ${card.vestida}`);
+  // o arconte tem mais de um alvo (o ✕ e o trocar): o Shift+Tab no ✕ vai ao último, e o Tab no último volta ao ✕
+  await tab(true);
+  let f = await ev(page, focusIn);
+  if (!f.dentro || f.x) problem(`o Shift+Tab no ✕ saiu do card ou não andou: ${JSON.stringify(f)}`);
+  await tab(false);
+  f = await ev(page, focusIn);
+  if (!f.x) problem(`o Tab no último não voltou ao ✕: ${JSON.stringify(f)}`);
   await press(page, '#card-modal [data-vestida]');
   await wait(150);
   card = await ev(page, CARD);
@@ -923,6 +936,7 @@ async function checkCreatures({ wasmAsked, fakeAuth, base, open, ev, ready, dial
   await page.waitFor("!document.getElementById('card-modal').hidden", 5000).catch(() => {});
   await ev(page, "document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))");
   await closed('Esc');
+  if (!(await ev(page, "document.activeElement?.matches('.ver-card[data-mon=\"arconte-trombeta\"]') ?? false"))) problem('fechar pelo Esc não devolveu o foco ao botão');
   const opened = await ev(page, 'window.__abertas');
   const links = await ev(page, "document.querySelectorAll('#cri-grade a[href*=\"bestiario\"], #card-modal a[href*=\"bestiario\"]').length");
   if (opened.length || links) problem(`o card abriu outra página: ${JSON.stringify(opened)}, ${links} link(s) para o bestiário`);
