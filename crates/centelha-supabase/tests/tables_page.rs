@@ -140,6 +140,7 @@ fn character_json(c: &CharacterCard) -> Value {
         "estilo": c.portrait.as_ref().map(|_| c.portrait_style.clone()),
         "vazio": c.portrait.is_none(),
         "mesaNome": c.table_name.clone().unwrap_or_default(),
+        "temMesa": c.table_name.is_some(),
         "pos": c.portrait_pos.clone().unwrap_or_else(|| json!({})),
     })
 }

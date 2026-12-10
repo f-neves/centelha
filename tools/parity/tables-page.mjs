@@ -112,6 +112,7 @@ function factsOf(listPers, listTables) {
         vazio: b.includes('pc-vazio'),
         // o que o botão "Ver ficha resumida" leva: o nome da mesa (vazio sem mesa) e o enquadramento cru (`{}` sem ele)
         mesaNome: attr(b.slice(b.indexOf('data-resumo')), 'data-mesa'),
+        temMesa: attr(b.slice(b.indexOf('data-resumo')), 'data-mesa') !== '',
         pos: JSON.parse(attr(b.slice(b.indexOf('data-resumo')), 'data-pos')),
       })),
     };
@@ -290,6 +291,8 @@ export async function buildTablesPageCases({ srcDir, postgrest, storage, transfo
   await add('resumo/linha-sem-ficha', base({ responses: { sheet: ok([{}]) }, actions: [click()] }));
   await add('resumo/ficha-vazia', base({ responses: { sheet: ok([{ ficha: {} }]) }, actions: [click()] }));
   await add('resumo/ficha-falsa', base({ responses: { sheet: ok([{ ficha: 0 }]) }, actions: [click()] }));
+  await add('resumo/ficha-false', base({ responses: { sheet: ok([{ ficha: false }]) }, actions: [click()] }));
+  await add('resumo/ficha-texto-vazio', base({ responses: { sheet: ok([{ ficha: '' }]) }, actions: [click()] }));
   await add('resumo/ficha-texto', base({ responses: { sheet: ok([{ ficha: 'texto' }]) }, actions: [click()] }));
   await add('resumo/ficha-lista', base({ responses: { sheet: ok([{ ficha: [1, 2] }]) }, actions: [click()] }));
   await add('resumo/sem-linha', base({ responses: { sheet: { status: 200, json: [] } }, actions: [click()] }));
