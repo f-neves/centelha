@@ -356,11 +356,7 @@ fn group_body() -> impl IntoView {
 
 /// Uma página da mesa. `accounts`: o build tem o endereço e a chave pública do Supabase.
 #[component]
-pub fn TablePageView(
-    base: String,
-    accounts: bool,
-    page: TablePage,
-) -> impl IntoView {
+pub fn TablePageView(base: String, accounts: bool, page: TablePage) -> impl IntoView {
     let script = mount_script(&base, page.tab);
     let corpo = body(page.tab, &base);
     let tabs = PAGES
@@ -468,7 +464,7 @@ mod tests {
             assert!(h.contains(&format!("id=\"{id}")), "{id}");
         }
         assert!(!h.contains(SOON_TEXT));
-        assert!(html(PAGES[1], true).contains(SOON_TEXT));
+        assert!(html(page("escudo"), true).contains(SOON_TEXT));
         let files = html(page("arquivos"), true);
         for id in [
             "aq-acoes",
