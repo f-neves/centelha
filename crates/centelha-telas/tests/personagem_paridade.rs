@@ -10,7 +10,7 @@
 //! - `somenteLeitura` dos textos e `readOnly` do painel: na F4a tudo é só para ler (diferença temporária, até
 //!   a F4b);
 //! - `areaDoMestre`: a área do mestre não é desta fase;
-//! - `novo/corpo-sem-id`: o insert sem `id` vira o erro de criar (a mesma diferença do teste do Backend).
+//! - `novo/corpo-sem-id`: o insert sem `id` vira o erro de criar (a mesma diferença de `centelha-supabase/tests/character_page.rs`).
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
