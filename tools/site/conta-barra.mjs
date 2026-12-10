@@ -10,10 +10,12 @@
 //   - o nome: `user_metadata.nome`, senão a parte do e-mail antes do `@`;
 //   - sem o Supabase configurado, ou sem o link, o script não toca em nada;
 //   - a guarda de rota: página com `<meta name="centelha-exige-login">` e sem sessão vai para `entrar/?proximo=<a página>`;
-//   - o clique em "Sair" sem o pacote da conta apaga a sessão daqui e volta ao início; com o pacote que não
-//     carrega, o link volta ao texto de antes e leva o motivo no `title`.
-// O carregamento do pacote da conta de verdade e o "Sair" completo ficam para `tools/site/entrar.mjs`
-// (precisa de navegador).
+//   - o clique em "Sair" (tarefa 090) faz o que o `signOut` do `supabase-js` faz: os mesmos pedidos (renovar se
+//     falta menos de 90 s, e `POST /auth/v1/logout?scope=global`, com os mesmos cabeçalhos), a mesma leitura das
+//     respostas (401, 403, 404 e a sessão que o servidor já não tem valem como saída) e a mesma limpeza do
+//     armazenamento. Os 35 casos `sair:*` de `tests/parity/session.json` saem da biblioteca de verdade, e aqui
+//     o script os refaz com um `fetch` de mentira e confere os pedidos e o que sobra guardado.
+// O "Sair" completo no navegador fica para a Prova 2 (`p2-conta.mjs`).
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -21,13 +23,14 @@ import vm from 'node:vm';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const source = readFileSync(join(here, '../../crates/centelha-web/src/site/account.js'), 'utf8');
-const keys = JSON.parse(readFileSync(join(here, '../../tests/parity/session.json'), 'utf8')).keys;
+const sessionRef = JSON.parse(readFileSync(join(here, '../../tests/parity/session.json'), 'utf8'));
+const keys = sessionRef.keys;
 
 const problems = [];
 const check = (cond, what) => { if (!cond) problems.push(what); };
 
 /** Roda o script num documento de mentira. */
-function run({ supabaseUrl = 'https://abcd.exemplo.invalid', conta = '/centelha/pkg/centelha_conta.js', stored = {}, link = true, requires = false, path = '/centelha/mesas/', search = '?aba=pers', denied = false } = {}) {
+function run({ supabaseUrl = 'https://abcd.exemplo.invalid', anon = 'anon-de-teste', fetchFn = null, nowMs = 1800000000000, stored = {}, link = true, requires = false, path = '/centelha/mesas/', search = '?aba=pers', denied = false } = {}) {
   const calls = { replace: [], assign: [], removed: [], titles: [] };
   const labelNode = { textContent: 'Entrar' };
   const attrs = { 'data-base': '/centelha/', href: '/centelha/entrar/' };
@@ -40,7 +43,7 @@ function run({ supabaseUrl = 'https://abcd.exemplo.invalid', conta = '/centelha/
   };
   const metas = {};
   if (supabaseUrl) metas['centelha-supabase-url'] = supabaseUrl;
-  if (conta) metas['centelha-conta-pkg'] = conta;
+  if (anon) metas['centelha-supabase-anon'] = anon;
   if (requires) metas['centelha-exige-login'] = '1';
   const document = {
     querySelector: (sel) => {
@@ -59,6 +62,10 @@ function run({ supabaseUrl = 'https://abcd.exemplo.invalid', conta = '/centelha/
     location: { pathname: path, search, replace: (u) => calls.replace.push(u), assign: (u) => calls.assign.push(u) },
     URL,
     JSON,
+    Number,
+    Promise,
+    Date: { now: () => nowMs },
+    fetch: fetchFn,
     Object,
     Array,
     encodeURIComponent,
@@ -66,7 +73,7 @@ function run({ supabaseUrl = 'https://abcd.exemplo.invalid', conta = '/centelha/
   if (denied) Object.defineProperty(sandbox, 'localStorage', { get() { throw new Error('SecurityError'); } });
   else sandbox.localStorage = localStorage;
   vm.runInNewContext(source, sandbox);
-  return { calls, label: labelNode.textContent, href: attrs.href, listeners, link: linkNode, attrs, labelNode };
+  return { calls, label: labelNode.textContent, href: attrs.href, listeners, link: linkNode, attrs, labelNode, stored, setFetch: (f) => { sandbox.fetch = f; } };
 }
 
 const session = (extra = {}, user = { email: 'ana@exemplo.com', user_metadata: { nome: 'Ana' } }) =>
@@ -150,24 +157,100 @@ check(
 r = run({ requires: true, stored: { [KEY]: session() } });
 check(r.calls.replace.length === 0, 'com sessão a guarda deixa ficar');
 
-// "Sair" sem o pacote da conta: apaga a sessão daqui e volta ao início
-r = run({ conta: null, stored: { [KEY]: session() } });
-let prevented = false;
-r.listeners.click({ preventDefault: () => { prevented = true; } });
-check(prevented, 'o clique em Sair não segue o href');
-check(r.calls.removed[0] === KEY && r.calls.assign[0] === '/centelha/', `Sair sem o pacote: ${JSON.stringify(r.calls)}`);
+// ---- "Sair" ----------------------------------------------------------------------------------------------------
+/** Um `fetch` de mentira: as respostas na ordem, e os pedidos guardados como a referência os guarda. */
+function fakeFetch(responses) {
+  const queue = [...responses];
+  const requests = [];
+  const fn = (url, init = {}) => {
+    requests.push({ method: init.method ?? 'GET', url, headers: Object.entries(init.headers ?? {}), body: init.body ?? null });
+    const r = queue.shift() ?? { status: 599, text: '' };
+    if (r.network) return Promise.reject(new TypeError('Failed to fetch'));
+    const text = r.json !== undefined ? JSON.stringify(r.json) : (r.text ?? '');
+    const headers = Object.fromEntries(Object.entries(r.headers ?? {}).map(([k, v]) => [k.toLowerCase(), v]));
+    return Promise.resolve({
+      ok: r.status >= 200 && r.status < 300,
+      status: r.status,
+      headers: { get: (k) => headers[k.toLowerCase()] ?? null },
+      text: () => Promise.resolve(text),
+    });
+  };
+  return { fn, requests };
+}
+const settle = () => new Promise((resolve) => setTimeout(resolve, 20));
 
-// "Sair" com o pacote que não carrega (aqui o `import()` de mentira falha): o link volta e leva o motivo
-r = run({ stored: { [KEY]: session() } });
-r.listeners.click({ preventDefault() {} });
-await new Promise((resolve) => setTimeout(resolve, 50));
-check(r.labelNode.textContent === 'Sair · Ana', `Sair que falha devolve o texto: ${JSON.stringify(r.labelNode.textContent)}`);
-check(r.calls.titles.length === 1 && /Não foi possível carregar a conta/.test(r.calls.titles[0]), `Sair que falha diz por quê: ${JSON.stringify(r.calls.titles)}`);
-check(r.calls.assign.length === 0, 'Sair que falha não sai da página');
+// a referência da biblioteca de verdade (tests/parity/session.json): os mesmos pedidos e o que sobra guardado
+const signOuts = sessionRef.cases.filter((c) => c.name.startsWith('sair:'));
+check(signOuts.length >= 30, `só ${signOuts.length} casos de sair na referência`);
+for (const c of signOuts) {
+  const stored = { ...(c.extraStorage ?? {}) };
+  if (c.stored) stored[KEY] = c.stored;
+  const r3 = run({ stored, nowMs: sessionRef.nowSeconds * 1000, fetchFn: null });
+  for (const [i, step] of c.steps.entries()) {
+    if (step.op !== 'signOut') continue;
+    const net = fakeFetch(step.responses);
+    // o `fetch` entra no mundo do script por uma nova rodada: o clique usa o do sandbox
+    r3.setFetch(net.fn);
+    if (!r3.listeners.click) {
+      // sem sessão (ou inválida): a barra não liga o clique; o Sair do `auth-js` só limpa
+      check(step.out.requests.length === 0, `${c.name} passo ${i}: sem sessão não há pedido, e a referência tem ${step.out.requests.length}`);
+      continue;
+    }
+    r3.listeners.click({ preventDefault() {} });
+    await settle();
+    const want = JSON.stringify(step.out.requests.map((q) => ({ method: q.method, url: q.url, headers: q.headers, body: q.body })));
+    const got = JSON.stringify(net.requests.map((q) => ({ method: q.method, url: q.url, headers: q.headers, body: q.body })));
+    check(got === want, `${c.name} passo ${i}: pedidos\n  script ${got}\n  sup.js ${want}`);
+    const left = JSON.stringify(Object.fromEntries(Object.entries(r3.stored).sort()));
+    const wantLeft = JSON.stringify(Object.fromEntries(Object.entries(step.out.storage).sort()));
+    check(left === wantLeft, `${c.name} passo ${i}: o que sobra guardado\n  script ${left}\n  sup.js ${wantLeft}`);
+  }
+}
+
+// a renovação cai por causa da rede e o token de acesso já venceu: a sessão fica, e o link diz o motivo
+{
+  const net = fakeFetch([{ network: true }]);
+  const r4 = run({ stored: { [KEY]: session() }, fetchFn: net.fn });
+  r4.listeners.click({ preventDefault() {} });
+  await settle();
+  check(r4.labelNode.textContent === 'Sair · Ana', `Sair sem rede para renovar devolve o texto: ${JSON.stringify(r4.labelNode.textContent)}`);
+  check(r4.calls.titles.length === 1 && /sessão continua neste aparelho/.test(r4.calls.titles[0]), `Sair sem rede diz por quê: ${JSON.stringify(r4.calls.titles)}`);
+  check(r4.calls.assign.length === 0 && r4.calls.removed.length === 0, 'Sair sem rede para renovar não sai da página nem apaga a sessão');
+}
+// a renovação falha com o servidor fora (500) e o token já venceu: a sessão fica (o erro é de quem tenta de novo)
+{
+  const net = fakeFetch([{ status: 500, text: 'erro' }]);
+  const r6 = run({ stored: { [KEY]: session() }, fetchFn: net.fn });
+  r6.listeners.click({ preventDefault() {} });
+  await settle();
+  check(r6.calls.titles.length === 1 && r6.calls.assign.length === 0 && r6.calls.removed.length === 0, `renovação com 500 e token vencido deixa a sessão: ${JSON.stringify(r6.calls)}`);
+}
+// a renovação falha mas o token de acesso ainda vale (falta pouco, não venceu): sai com o token que tem
+{
+  const near = JSON.stringify({ access_token: 'a-velho', refresh_token: 'r', expires_at: 1800000030, user: { email: 'ana@exemplo.com' } });
+  const net = fakeFetch([{ status: 500, text: 'erro' }, { status: 204 }]);
+  const r7 = run({ stored: { [KEY]: near }, fetchFn: net.fn, nowMs: 1800000000000 });
+  r7.listeners.click({ preventDefault() {} });
+  await settle();
+  const auth = net.requests[1]?.headers.find(([k]) => k === 'Authorization')?.[1];
+  check(net.requests.length === 2 && auth === 'Bearer a-velho' && r7.calls.assign[0] === '/centelha/', `renovação que falha com token ainda válido sai com o token velho: ${JSON.stringify(net.requests.map((q) => q.url))} ${auth}`);
+}
+// sair com sucesso volta ao início
+{
+  const net = fakeFetch([{ status: 204 }]);
+  const far = JSON.stringify({ access_token: 'a', refresh_token: 'r', expires_at: 1800003000, user: { email: 'ana@exemplo.com' } });
+  const r5 = run({ stored: { [KEY]: far }, fetchFn: net.fn });
+  let prevented = false;
+  r5.listeners.click({ preventDefault: () => { prevented = true; } });
+  check(prevented, 'o clique em Sair não segue o href');
+  check(r5.labelNode.textContent === 'Saindo…', 'enquanto sai, o link diz Saindo…');
+  await settle();
+  check(r5.calls.assign[0] === '/centelha/' && r5.calls.removed.includes(KEY), `Sair volta ao início e apaga a sessão: ${JSON.stringify(r5.calls)}`);
+}
 
 if (problems.length) {
   console.error(`barra da conta: ${problems.length} problema(s)`);
   for (const p of problems) console.error(`  ${p}`);
   process.exit(1);
 }
-console.log(`barra da conta: ok (${keys.length} chaves, ${Object.keys(texts).length + Object.keys(notSessions).length} textos de sessão, a guarda de rota e o Sair)`);
+console.log(`barra da conta: ok (${keys.length} chaves, ${Object.keys(texts).length + Object.keys(notSessions).length} textos de sessão, a guarda de rota e o Sair, com ${signOuts.length} casos da biblioteca)`);
