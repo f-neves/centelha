@@ -33,7 +33,7 @@ impl CardData {
     pub fn parse(json: &str) -> Result<CardData, String> {
         let root: Value = serde_json::from_str(json).map_err(|e| e.to_string())?;
         let part = |k: &str| root.get(k).cloned().unwrap_or(Value::Null);
-        let rules = centelha_data::parse_sheet_rules(&part("regras").to_string())
+        let rules = centelha_data::parse_summary_rules(&part("regras").to_string())
             .map_err(|e| format!("regras: {e}"))?;
         let ancestries = centelha_data::parse_ancestries(&part("racas").to_string())
             .map_err(|e| format!("raças: {e}"))?;
