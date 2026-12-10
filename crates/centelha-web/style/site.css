@@ -2931,3 +2931,56 @@ h3.sub { font-family: 'Cinzel'; font-size: var(--fs-aux); color: var(--accent-st
 .mesa-dlg input:not([type=checkbox]) { font: inherit; font-size: var(--fs-aux); color: var(--ink); background: var(--bg); border: 1px solid var(--rule); border-radius: var(--r-md); padding: .32rem .5rem; }
 .mesa-dlg input:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 .dlg-btns { display: flex; justify-content: flex-end; gap: .5rem; margin-top: .2rem; }
+
+/* ---- As criaturas da mesa (F7, port do criaturas.astro e dos retratos e diálogos do MesaCab.astro) ---- */
+.cri-busca { position: relative; max-width: 34rem; margin: 0 0 .8rem; }
+.cri-busca input { width: 100%; }
+.cri-result { position: absolute; z-index: 40; left: 0; right: 0; margin: .2rem 0 0; padding: 0; list-style: none; background: var(--panel); border: 1px solid var(--rule); border-radius: var(--r-md); max-height: 20rem; overflow: auto; box-shadow: 0 8px 26px rgba(0,0,0,.25); }
+.cri-result li { display: flex; align-items: center; gap: .5rem; padding: .35rem .6rem; cursor: pointer; }
+.cri-result li:hover { background: color-mix(in srgb, var(--accent) 14%, transparent); }
+.cri-result li.vazio { cursor: default; }
+.cri-result .av { --av-t: 2rem; }
+.cri-result .r-n { flex: 1; font-size: var(--fs-rotulo); }
+.cri-result .r-m { font-size: var(--fs-micro); color: var(--ink-soft); }
+.cri-filtros { display: flex; gap: .4rem; flex-wrap: wrap; align-items: center; margin-bottom: .9rem; }
+.cri-filtros .espaco { flex: 1; }
+.cri-filtros input, .cri-filtros select, .cri-busca input { font: inherit; font-size: var(--fs-aux); color: var(--ink); background: var(--bg); border: 1px solid var(--rule); border-radius: var(--r-md); padding: .32rem .5rem; }
+.cri-grade { display: grid; grid-template-columns: repeat(auto-fill, minmax(15rem, 1fr)); gap: .6rem; }
+.cri-secao { grid-column: 1 / -1; font-family: 'Cinzel'; font-size: var(--fs-micro); text-transform: uppercase; letter-spacing: .06em; color: var(--accent-strong); border-bottom: 1px solid var(--rule); padding-bottom: .2rem; margin-top: .5rem; }
+.cri-card { display: flex; flex-direction: column; border: 1px solid var(--rule); border-radius: var(--r-lg); background: var(--panel); overflow: hidden; }
+.cri-card.privada { border-style: dashed; }
+.cri-arte { position: relative; margin: 0; aspect-ratio: 4 / 3; display: flex; align-items: center; justify-content: center; background: radial-gradient(120% 90% at 50% 15%, #fbf6e7 0%, #efe4c9 62%, #e4d5b2 100%); border-bottom: 1px solid var(--panel-border); overflow: hidden; cursor: pointer; }
+.cri-arte img { width: 100%; height: 100%; object-fit: contain; padding: .35rem; mix-blend-mode: multiply; transition: transform .25s ease; }
+.cri-arte:hover img { transform: scale(1.04); }
+.cri-arte .cap { font-size: 3.4rem; color: color-mix(in srgb, var(--accent) 62%, #8a6a2f); font-family: 'Cinzel'; }
+.cri-am { position: absolute; left: .4rem; bottom: .3rem; color: var(--gold); letter-spacing: .06em; font-size: var(--fs-rotulo); text-shadow: 0 1px 2px rgba(0,0,0,.6); }
+.cri-var { position: absolute; right: .4rem; top: .4rem; font-family: 'Cinzel'; font-size: var(--fs-micro); background: var(--accent-strong); color: var(--on-accent-strong, #fff); padding: .05rem .4rem; border-radius: 999px; }
+.cri-corpo { display: flex; flex-direction: column; gap: .3rem; padding: .55rem .65rem .65rem; flex: 1; }
+.cri-nome { font-family: 'Cinzel'; font-weight: 700; font-size: var(--fs-aux); line-height: 1.15; }
+.cri-en { font-size: var(--fs-micro); font-weight: 400; font-style: italic; color: var(--ink-soft); }
+.cri-badges { display: flex; flex-wrap: wrap; gap: .2rem; }
+.cri-b { font-family: 'Cinzel'; font-size: var(--fs-micro); padding: .05rem .4rem; border-radius: 999px; background: color-mix(in srgb, var(--accent) 16%, transparent); }
+.cri-atk { font-size: var(--fs-micro); color: var(--ink-soft); }
+.cri-atk b { color: var(--accent-strong); }
+.cri-el { display: flex; flex-wrap: wrap; gap: .2rem; }
+.cri-notas { font-family: 'EB Garamond'; font-size: var(--fs-micro); min-height: 2.4rem; color: var(--ink); background: var(--bg); border: 1px solid var(--rule); border-radius: var(--r-md); padding: .32rem .5rem; resize: vertical; width: 100%; }
+.cri-corpo select { font: inherit; font-size: var(--fs-micro); color: var(--ink); background: var(--bg); border: 1px solid var(--rule); border-radius: var(--r-md); }
+.cri-acoes { display: flex; gap: .25rem; flex-wrap: wrap; margin-top: auto; padding-top: .3rem; }
+.dlg-txt { font-size: var(--fs-rotulo); margin: 0; }
+#mesa-corpo .besta-elem .el { font-size: var(--fs-micro); padding: .06rem .45rem; border-radius: 999px; }
+#mesa-corpo .besta-elem .el-fraco { background: color-mix(in srgb, #c1352c 24%, transparent); }
+#mesa-corpo .besta-elem .el-forte { background: color-mix(in srgb, #3b6fb0 26%, transparent); }
+#mesa-corpo .besta-elem .el-imune { background: color-mix(in srgb, var(--gold, #c9a24a) 30%, transparent); }
+.av { position: relative; display: inline-grid; place-items: center; overflow: hidden; flex: 0 0 auto; width: var(--av-t, 2.6rem); height: var(--av-t, 2.6rem); border-radius: 50%; border: 1px solid var(--panel-border); background: var(--panel-2); }
+.av img { width: 100%; height: 100%; object-fit: cover; display: block; -webkit-user-drag: none; user-select: none; }
+.av-vazio { background: hsl(var(--av-h, 40) 30% 32%); border-color: hsl(var(--av-h, 40) 30% 45%); }
+.av-vazio .av-i { color: #fff; font-weight: 700; font-size: calc(var(--av-t, 2.6rem) * .44); line-height: 1; opacity: .92; }
+.av-p { --av-t: 1.9rem; }
+.av-besta img { background: #efe4c9; }
+.dlg-larga { max-width: 44rem; }
+.mesa-dlg .grade2 { display: grid; grid-template-columns: 1fr 1fr; gap: .5rem; }
+.mesa-dlg .grade3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: .5rem; }
+.mesa-dlg .grade2 label, .mesa-dlg .grade3 label { min-width: 0; }
+.mesa-dlg label textarea { text-transform: none; letter-spacing: normal; }
+.mesa-dlg textarea { font: inherit; font-family: 'EB Garamond'; font-size: var(--fs-aux); color: var(--ink); background: var(--bg); border: 1px solid var(--rule); border-radius: var(--r-md); padding: .32rem .5rem; resize: vertical; width: 100%; }
+.dlg-btns .esq { margin-right: auto; }
