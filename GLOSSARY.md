@@ -926,3 +926,12 @@ Nomes de classe e atributo do site atual que ficam por paridade: `eq-img`, `eq-f
 | `uid` seguro (`uidSeguro`) | `safe_uid` | | |
 
 O pacote comum deixou de ficar sem o `centelha-data`: desde a tarefa 067, a feature `hydrate` depende direto dele.
+
+## Telas da conta (acréscimo de 10/12, PRs 293 a 297)
+
+| Português | Inglês | Português | Inglês |
+|---|---|---|---|
+| Diário da mesa | `diary` (`diary_page`, `DiaryApi`) | sessão do Diário, como o mestre e o jogador a veem | `MasterSession`, `PlayerSession` (vistas de uma `PlaySession`) |
+| nota do Diário, como o mestre e o jogador a veem | `MasterNote`, `PlayerNote` | número da sessão | `SessionNumber` |
+| ficha salva (aberta de `personagens`) | saved sheet (`#ficha-salva`, `data-ficha="salva"`) | só para ler | `read_only` |
+| telas da conta | `centelha-telas` | aba das mesas (Personagens, Mesas) | `Tab` |
