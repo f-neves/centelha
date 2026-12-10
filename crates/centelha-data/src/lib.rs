@@ -108,9 +108,12 @@ pub use reward::{
 pub use reward::{load_income, load_reward_params};
 #[cfg(not(target_arch = "wasm32"))]
 pub use rules::load_rules;
+pub use rules::{
+    Rules, SheetRules, SummaryDerived, SummaryRules, parse_rules, parse_sheet_rules,
+    parse_summary_rules,
+};
 #[cfg(not(target_arch = "wasm32"))]
-pub use rules::sheet_rules_json;
-pub use rules::{Rules, SheetRules, parse_rules, parse_sheet_rules};
+pub use rules::{sheet_rules_json, summary_rules_json};
 #[cfg(not(target_arch = "wasm32"))]
 pub use shields::load_shields;
 pub use shields::{FastProjectile, Shield, ShieldStats, parse_shields};

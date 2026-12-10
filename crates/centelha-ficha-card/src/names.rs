@@ -222,7 +222,7 @@ pub fn data_json(content_dir: &Path) -> Result<String, DataFileError> {
             }
         })?;
     let lean = centelha_data::parse_sheet_rules(&rules_text).map_err(DataFileError::Rules)?;
-    let lean = centelha_data::sheet_rules_json(&lean).map_err(|e| DataFileError::Json {
+    let lean = centelha_data::summary_rules_json(&lean).map_err(|e| DataFileError::Json {
         file: "regras.json".to_owned(),
         reason: e.to_string(),
     })?;
