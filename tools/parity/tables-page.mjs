@@ -282,13 +282,13 @@ export async function buildTablesPageCases({ srcDir, postgrest, storage, transfo
   const one = (n, extra = {}) => ({ id: P(n), nome: `Personagem ${n}`, mesa: 'Mesa 1', img: '', pos: '{"x":10,"y":20,"z":1}', ...extra });
   const base = (extra) => ({ responses: { chars: ok([char(1), char(2)]), members: ok([]), ...extra.responses }, resumos: extra.resumos ?? [one(1), one(2)], actions: extra.actions, cardThrows: extra.cardThrows });
   const click = (n = 0) => ({ do: 'resumo', n });
-  await add('resumo/ficha', base({ responses: { sheet: ok({ ficha: { nome: 'Kael', nivel: 3, dados: { a: [1, 2] } } }) }, actions: [click()] }));
-  await add('resumo/ficha-nula', base({ responses: { sheet: ok({ ficha: null }) }, actions: [click()] }));
-  await add('resumo/linha-sem-ficha', base({ responses: { sheet: ok({}) }, actions: [click()] }));
-  await add('resumo/ficha-vazia', base({ responses: { sheet: ok({ ficha: {} }) }, actions: [click()] }));
-  await add('resumo/ficha-falsa', base({ responses: { sheet: ok({ ficha: 0 }) }, actions: [click()] }));
-  await add('resumo/ficha-texto', base({ responses: { sheet: ok({ ficha: 'texto' }) }, actions: [click()] }));
-  await add('resumo/ficha-lista', base({ responses: { sheet: ok({ ficha: [1, 2] }) }, actions: [click()] }));
+  await add('resumo/ficha', base({ responses: { sheet: ok([{ ficha: { nome: 'Kael', nivel: 3, dados: { a: [1, 2] } } }]) }, actions: [click()] }));
+  await add('resumo/ficha-nula', base({ responses: { sheet: ok([{ ficha: null }]) }, actions: [click()] }));
+  await add('resumo/linha-sem-ficha', base({ responses: { sheet: ok([{}]) }, actions: [click()] }));
+  await add('resumo/ficha-vazia', base({ responses: { sheet: ok([{ ficha: {} }]) }, actions: [click()] }));
+  await add('resumo/ficha-falsa', base({ responses: { sheet: ok([{ ficha: 0 }]) }, actions: [click()] }));
+  await add('resumo/ficha-texto', base({ responses: { sheet: ok([{ ficha: 'texto' }]) }, actions: [click()] }));
+  await add('resumo/ficha-lista', base({ responses: { sheet: ok([{ ficha: [1, 2] }]) }, actions: [click()] }));
   await add('resumo/sem-linha', base({ responses: { sheet: { status: 200, json: [] } }, actions: [click()] }));
   await add('resumo/duas-linhas', base({ responses: { sheet: ok([{ ficha: { a: 1 } }, { ficha: { a: 2 } }]) }, actions: [click()] }));
   await add('resumo/erro-500', base({ responses: { sheet: down }, actions: [click()] }));
@@ -296,9 +296,9 @@ export async function buildTablesPageCases({ srcDir, postgrest, storage, transfo
   await add('resumo/erro-jwt', base({ responses: { sheet: pgErr(401, 'PGRST301', 'JWT expired') }, actions: [click()] }));
   await add('resumo/erro-rede', base({ responses: { sheet: net }, actions: [click()] }));
   await add('resumo/erro-html', base({ responses: { sheet: pgErr(400, '22P02', '<b>&"x"</b>') }, actions: [click()] }));
-  await add('resumo/segundo-botao', base({ responses: { sheet: ok({ ficha: { nome: 'B' } }) }, actions: [click(1)] }));
-  await add('resumo/contexto', base({ resumos: [one(1, { nome: 'Kael "o" <b>', mesa: '', img: 'https://x/y.png', pos: 'nao json' })], responses: { sheet: ok({ ficha: { a: 1 } }) }, actions: [click()] }));
-  await add('resumo/duas-vezes', base({ responses: { sheet: [ok({ ficha: { a: 1 } }), pgErr(500, 'X', 'caiu')] }, actions: [click(), click()] }));
+  await add('resumo/segundo-botao', base({ responses: { sheet: ok([{ ficha: { nome: 'B' } }]) }, actions: [click(1)] }));
+  await add('resumo/contexto', base({ resumos: [one(1, { nome: 'Kael "o" <b>', mesa: '', img: 'https://x/y.png', pos: 'nao json' })], responses: { sheet: ok([{ ficha: { a: 1 } }]) }, actions: [click()] }));
+  await add('resumo/duas-vezes', base({ responses: { sheet: [ok([{ ficha: { a: 1 } }]), pgErr(500, 'X', 'caiu')] }, actions: [click(), click()] }));
 
   return { cases, uid: UID, anon: WRITE_ANON, token: WRITE_TOKEN, url: URL_BASE };
 }

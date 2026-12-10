@@ -15,8 +15,9 @@ use std::task::Poll;
 
 use centelha_supabase::{
     ActionResult, Auth, CHARACTER_PAGE, Client, FichaApi, Lists, Loaded, MesasApi, NoSession,
-    Opened, Session, SessionStorage, TABLE_PAGE, Target, Transport, characters_error_text,
-    create_character_error_text, create_table_error_text, join_table_error_text, tables_error_text,
+    Opened, Session, SessionStorage, SheetApi, SheetRead, TABLE_PAGE, Target, Transport,
+    characters_error_text, create_character_error_text, create_table_error_text,
+    join_table_error_text, sheet_error_text, tables_error_text,
 };
 
 /// A sessão que as chamadas pedem: o token e o `id` de quem é.
@@ -140,6 +141,24 @@ pub async fn join_table<T: Transport, S: SessionStorage>(
     }
 }
 
+/// "Ver ficha resumida": lê a ficha do personagem no clique (a sessão e depois [`Client::character_sheet`]).
+pub async fn character_sheet<T: Transport, S: SessionStorage>(
+    auth: &Auth<S>,
+    client: &Client<T>,
+    now_ms: i64,
+    character_id: &str,
+) -> SheetRead {
+    let session = match access(auth, client, now_ms).await {
+        Access::Ready { session, .. } => session,
+        Access::NoSession => return SheetRead::NoSession,
+        Access::Unreachable => return SheetRead::Unreachable,
+    };
+    match client.character_sheet(&session, character_id).await {
+        Ok(sheet) => SheetRead::Ready(sheet),
+        Err(e) => SheetRead::Failed(sheet_error_text(&e)),
+    }
+}
+
 /// Abre a página da ficha (`personagem/?id=` ou `?novo=1`): a sessão e depois o que o cliente lê ou cria
 /// (tarefa 085). Sem sessão a página pede a entrada.
 pub async fn open_character<T: Transport, S: SessionStorage>(
@@ -204,6 +223,12 @@ impl<T: Transport, S: SessionStorage> MesasApi for SessionApi<'_, T, S> {
 
     fn join_table(&self, code: &str) -> impl Future<Output = ActionResult> {
         join_table(self.auth, self.client, (self.now_ms)(), code)
+    }
+}
+
+impl<T: Transport, S: SessionStorage> SheetApi for SessionApi<'_, T, S> {
+    fn character_sheet(&self, character_id: &str) -> impl Future<Output = SheetRead> {
+        character_sheet(self.auth, self.client, (self.now_ms)(), character_id)
     }
 }
 
