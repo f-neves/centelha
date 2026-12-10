@@ -2371,6 +2371,7 @@ html[data-alinha='centro'] .content > article.wide:has(> #mesas-conteudo) { marg
 @media (max-width: 760px) { #pg .textos { grid-template-columns: 1fr; } }
 #pg .textos label { display: flex; flex-direction: column; font-family: 'Cinzel'; font-size: var(--fs-micro); letter-spacing: .04em; color: var(--ink-soft); text-transform: uppercase; gap: .3rem; }
 #pg .textos textarea { font: inherit; font-family: 'EB Garamond'; text-transform: none; letter-spacing: 0; padding: .6rem; border: 1px solid var(--rule); border-radius: var(--r-md); background: var(--bg); color: var(--ink); resize: vertical; }
+#pg .salvo { color: var(--accent-texto); font-size: var(--fs-micro); }
 body.page-ficha #setup.aviso, #pg .aviso { border: 1px solid var(--gold, var(--rule)); border-radius: var(--r-lg); padding: 1rem; background: color-mix(in srgb, var(--gold, #caa) 12%, transparent); max-width: 46rem; margin-bottom: 1rem; }
 #pg .revisao { border-color: var(--gold, #b8860b); }
 body.page-ficha #erro.erro { color: var(--perigo); }

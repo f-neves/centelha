@@ -106,6 +106,9 @@ mod browser {
         read_only: bool,
         /// O XP vem do mestre da mesa e não se escolhe (`budgetLocked`).
         budget_locked: bool,
+        /// A ficha salva que se pode editar (`personagem/`, F4b): o salvar não vai para o `localStorage`, vai
+        /// para o pacote da conta pelo evento [`saved::CHANGED`].
+        saved_page: bool,
     }
 
     /// O cartão aberto: o elemento, a chave (`arte:id` ou `efeito:id`), o
@@ -422,6 +425,10 @@ mod browser {
                 return;
             }
             let saved = for_saving(self.tables.sheet_tables().catalog(), &self.sheet.borrow());
+            if self.saved_page {
+                saved::changed(self.tables.sheet_tables(), &saved);
+                return;
+            }
             if let Some(storage) = web_sys::window().and_then(|w| w.local_storage().ok().flatten())
             {
                 let _ = storage.set_item(KEY, &js_stringify(&saved, false));
@@ -2003,15 +2010,16 @@ mod browser {
         if document.get_element_by_id("ficha-regras").is_none() {
             return;
         }
-        // A ficha salva (`personagem/`, tarefa 071): a ilha não lê nem grava o `localStorage` da `ficha/`; espera a
-        // ficha que o pacote da conta deixa em `#ficha-salva` e a mostra só para ler.
+        // A ficha salva (`personagem/`, tarefas 071 e F4b): a ilha não lê nem grava o `localStorage` da `ficha/`;
+        // espera a ficha que o pacote da conta deixa em `#ficha-salva`. Com `data-editar` nele, quem abriu pode
+        // editar e cada mudança vai para o pacote da conta; sem, a ficha é só para ler.
         if saved::is_saved(&document) {
             saved::when_ready(&document, |doc, sheet| {
-                run(doc, sheet, true, saved::budget(doc));
+                run(doc, sheet, !saved::editable(doc), saved::budget(doc), true);
             });
             return;
         }
-        run(&document, load(), false, None);
+        run(&document, load(), false, None, false);
     }
 
     /// Monta a ficha com `loaded` (ou em branco). `read_only`: a ficha salva, que não grava nada. `budget`: o XP
@@ -2020,7 +2028,13 @@ mod browser {
         clippy::too_many_lines,
         reason = "as ligações da página seguem a ordem do montarFicha do site atual"
     )]
-    fn run(document: &Document, loaded: Option<Value>, read_only: bool, budget: Option<i64>) {
+    fn run(
+        document: &Document,
+        loaded: Option<Value>,
+        read_only: bool,
+        budget: Option<i64>,
+        saved_page: bool,
+    ) {
         let Some((tables, lists)) = tables(document) else {
             web_sys::console::error_1(&"Ficha: os catálogos não abriram.".into());
             return;
@@ -2041,6 +2055,7 @@ mod browser {
             open_panels: RefCell::new(std::collections::HashSet::new()),
             read_only,
             budget_locked: budget.is_some(),
+            saved_page,
         });
         let raised = ed.open(loaded);
         if let Some(v) = budget

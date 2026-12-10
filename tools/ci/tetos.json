@@ -10,9 +10,9 @@
     },
     {
       "arquivo": "pkg/centelha_ficha_bg.wasm",
-      "base": 428945,
-      "teto": 438000,
-      "motivo": "o WebAssembly da ficha (ADR 0006, item 4), que só as páginas ficha/ e personagem/ baixam: 428.945 B com gzip, medida do CI do PR 294 em 7706c9f (tarefa 071: o readOnly da ficha salva ponto a ponto, a ponte pelo DOM e o XP da mesa, +1.435 B sobre a medida do main; antes, 427.816 B no CI do PR 256). Soma duas mudanças: as oito ilhas que a página não usa ficam fora do pacote (tarefa 045, PR 204; de 559.405 para 531.688 B) e o pacote compila com `opt-level = \"z\"` (tarefa 067; mais uns 20%). Teto de 438.000 B: a base mais 2% (437.524 B), arredondado ao milhar seguinte. O `teto.mjs` mede o tamanho, não o nível de otimização: quem mostra que o pacote saiu com `z` é a tabela de tamanho do job Site. O histórico das medidas fica no git."
+      "base": 436107,
+      "teto": 445000,
+      "motivo": "o WebAssembly da ficha (ADR 0006, item 4), que só as páginas ficha/ e personagem/ baixam: F4b, a ficha salva que se pode editar (o salvar vai para o pacote da conta pelo evento centelha:ficha-mudou, com o resumo do banco calculado na ilha: resumoFicha e resumoParaBanco do motor), 436.107 B com gzip medidos no local, +7.118 B sobre os 428.989 B locais de antes (a medida do CI do PR substitui esta). Teto de 445.000 B: a base mais 2% (444.830 B), arredondado ao milhar seguinte. Antes, 428.945 B com gzip, medida do CI do PR 294 em 7706c9f (tarefa 071: o readOnly da ficha salva ponto a ponto, a ponte pelo DOM e o XP da mesa, +1.435 B sobre a medida do main; antes, 427.816 B no CI do PR 256). Soma duas mudanças: as oito ilhas que a página não usa ficam fora do pacote (tarefa 045, PR 204; de 559.405 para 531.688 B) e o pacote compila com `opt-level = \"z\"` (tarefa 067; mais uns 20%). Teto de 438.000 B: a base mais 2% (437.524 B), arredondado ao milhar seguinte. O `teto.mjs` mede o tamanho, não o nível de otimização: quem mostra que o pacote saiu com `z` é a tabela de tamanho do job Site. O histórico das medidas fica no git."
     },
     {
       "arquivo": "pkg/centelha_bestiario_editor_bg.wasm",
@@ -28,9 +28,9 @@
     },
     {
       "arquivo": "pkg/centelha_conta_bg.wasm",
-      "base": 161837,
-      "teto": 166000,
-      "motivo": "o WebAssembly da conta (tarefa 081, ADR 0009), com o cliente do Supabase e sem o Leptos, que só as páginas entrar/, mesas/ e personagem/ e o clique em Sair baixam. Tarefa 072: \"Ver ficha resumida\" em mesas/ (o botão, a leitura da ficha da tarefa 095 e a chamada ao pacote da ficha resumida pelo carregador global), 161.837 B com gzip, medida do CI do PR 303 em c51a16f (a local era 161.680 B, já com o main 7de5603), +6.052 B sobre os 155.634 B do mesmo build sem a tela nova (a medida do CI do PR substitui esta). Teto de 166.000 B: a base mais 2% (165.074 B), arredondado ao milhar seguinte. Antes, tarefa 071: a tela de personagem/ (a ficha salva, a trilha, o recado e a ponte para a ilha da ficha). 155.642 B com gzip, medida do CI do PR 294 em 7706c9f (a local era 155.440 B); antes, 143.309 B na medida do CI do PR 293 (tarefa 068: a tela de mesas/ e, do main, a gravação da ficha). Teto de 159.000 B: a base mais 2% (158.755 B), arredondado ao milhar seguinte."
+      "base": 167739,
+      "teto": 172000,
+      "motivo": "o WebAssembly da conta (tarefa 081, ADR 0009), com o cliente do Supabase e sem o Leptos, que só as páginas entrar/, mesas/ e personagem/ e o clique em Sair baixam. F4b: o salvar dos quatro textos e da ficha em personagem/ (as esperas, o \"Salvo\", o nome no cabeçalho e na trilha), 167.739 B com gzip medidos no local, +6.059 B sobre os 161.680 B locais de antes (a medida do CI do PR substitui esta). Teto de 172.000 B: a base mais 2% (171.094 B), arredondado ao milhar seguinte. Antes, tarefa 072: \"Ver ficha resumida\" em mesas/ (o botão, a leitura da ficha da tarefa 095 e a chamada ao pacote da ficha resumida pelo carregador global), 161.837 B com gzip, medida do CI do PR 303 em c51a16f (a local era 161.680 B, já com o main 7de5603), +6.052 B sobre os 155.634 B do mesmo build sem a tela nova (a medida do CI do PR substitui esta). Teto de 166.000 B: a base mais 2% (165.074 B), arredondado ao milhar seguinte. Antes, tarefa 071: a tela de personagem/ (a ficha salva, a trilha, o recado e a ponte para a ilha da ficha). 155.642 B com gzip, medida do CI do PR 294 em 7706c9f (a local era 155.440 B); antes, 143.309 B na medida do CI do PR 293 (tarefa 068: a tela de mesas/ e, do main, a gravação da ficha). Teto de 159.000 B: a base mais 2% (158.755 B), arredondado ao milhar seguinte."
     },
     {
       "arquivo": "pkg/centelha_ficha_card_bg.wasm",

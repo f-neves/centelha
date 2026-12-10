@@ -389,9 +389,9 @@ pub async fn conta_montar_mesas(base: String) {
     centelha_telas::mesas::montar(&doc, &base, api).await;
 }
 
-/// Monta a tela de `personagem/` (a ficha salva, só para ler, tarefa 071): chamada pelo módulo da página depois de
-/// carregar o pacote. A tela (`centelha_telas::personagem`) escreve e entrega a ficha ao painel; aqui só entra a
-/// sessão.
+/// Monta a tela de `personagem/` (a ficha salva, tarefa 071; o salvar dos textos e da ficha, F4b): chamada pelo
+/// módulo da página depois de carregar o pacote. A tela (`centelha_telas::personagem`) escreve, entrega a ficha ao
+/// painel e grava o que quem pode editar muda; aqui só entra a sessão.
 #[wasm_bindgen]
 pub async fn conta_montar_personagem(base: String) {
     let (Some(doc), Some(api)) = (document(), ficha_api()) else {

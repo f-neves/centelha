@@ -124,6 +124,7 @@ pub fn CharacterPage(
                                 <label>"Background"<textarea data-campo="background" rows="5" placeholder="Origem, laços, motivações…"></textarea></label>
                                 <label>"Anotações"<textarea data-campo="anotacoes" rows="5" placeholder="Notas livres do jogador…"></textarea></label>
                             </div>
+                            <span id="txt-status" class="salvo"></span>
                         </section>
                     </div>
                 </SheetSkeleton>

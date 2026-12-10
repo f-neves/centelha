@@ -7,8 +7,6 @@
 //!
 //! O teste do `centelha-supabase` confere o modelo (`CharacterView`) e os pedidos; este confere a escrita.
 //! Ficam de fora, de propósito:
-//! - `somenteLeitura` dos textos e `readOnly` do painel: na F4a tudo é só para ler (diferença temporária, até
-//!   a F4b);
 //! - `areaDoMestre`: a área do mestre não é desta fase;
 //! - `novo/corpo-sem-id`: o insert sem `id` vira o erro de criar (a mesma diferença de `centelha-supabase/tests/character_page.rs`).
 #![allow(
@@ -123,9 +121,9 @@ struct Recorded {
     html: RefCell<HashMap<String, String>>,
     hidden: RefCell<HashMap<String, bool>>,
     link: RefCell<HashMap<String, (String, String)>>,
-    field: RefCell<HashMap<String, String>>,
+    field: RefCell<HashMap<String, (String, bool)>>,
     crumbs: RefCell<Option<String>>,
-    sheets: RefCell<Vec<(String, Option<i64>)>>,
+    sheets: RefCell<Vec<(String, Option<i64>, bool)>>,
     replace: RefCell<Option<String>>,
 }
 
@@ -151,16 +149,24 @@ impl Page for Recorded {
             .borrow_mut()
             .insert(id.to_owned(), (href.to_owned(), text.to_owned()));
     }
-    fn field(&self, campo: &str, value: &str) {
+    fn field(&self, campo: &str, value: &str, editable: bool) {
         self.field
             .borrow_mut()
-            .insert(campo.to_owned(), value.to_owned());
+            .insert(campo.to_owned(), (value.to_owned(), editable));
     }
     fn crumbs(&self, html: &str) {
         *self.crumbs.borrow_mut() = Some(html.to_owned());
     }
-    fn sheet(&self, json: &str, budget: Option<i64>) {
-        self.sheets.borrow_mut().push((json.to_owned(), budget));
+    fn sheet(&self, json: &str, budget: Option<i64>, editable: bool) {
+        self.sheets
+            .borrow_mut()
+            .push((json.to_owned(), budget, editable));
+    }
+    fn last_crumb(&self, _: &str) {
+        panic!("abrir não troca o último degrau");
+    }
+    fn saved(&self) {
+        panic!("abrir não salva");
     }
     fn replace(&self, url: &str) {
         *self.replace.borrow_mut() = Some(url.to_owned());
@@ -231,7 +237,10 @@ fn facts_of(page: &Recorded) -> Value {
         let erro = (hidden(ids::ERROR) == Some(false)).then(|| text(ids::ERROR));
         return json!({"erro": erro.flatten(), "pagina": false, "replace": null});
     }
-    let field = |campo: &str| page.field.borrow().get(campo).cloned().unwrap_or_default();
+    let field = |campo: &str| {
+        let (value, editable) = page.field.borrow().get(campo).cloned().unwrap_or_default();
+        json!({"valor": value, "somenteLeitura": !editable})
+    };
     let (href, back) = page
         .link
         .borrow()
@@ -239,7 +248,7 @@ fn facts_of(page: &Recorded) -> Value {
         .cloned()
         .unwrap_or_default();
     let sheets = page.sheets.borrow();
-    let (json, budget) = sheets.last().cloned().unwrap_or_default();
+    let (json, budget, editable) = sheets.last().cloned().unwrap_or_default();
     let review = (hidden(ids::REVIEW) == Some(false))
         .then(|| page.html.borrow().get(ids::REVIEW).map(|h| text_of(h)))
         .flatten();
@@ -260,6 +269,7 @@ fn facts_of(page: &Recorded) -> Value {
         },
         "painel": {
             "carregada": serde_json::from_str::<Value>(&json).unwrap_or(Value::Null),
+            "readOnly": !editable,
             "budgetLocked": budget.is_some(),
             "budgetValor": budget,
         },
@@ -291,13 +301,14 @@ fn wanted(facts: &Value) -> Value {
         "trilha": crumbs,
         "xpNota": facts["xpNota"],
         "textos": {
-            "descricao": texts["descricao"]["valor"],
-            "historia": texts["historia"]["valor"],
-            "background": texts["background"]["valor"],
-            "anotacoes": texts["anotacoes"]["valor"],
+            "descricao": texts["descricao"],
+            "historia": texts["historia"],
+            "background": texts["background"],
+            "anotacoes": texts["anotacoes"],
         },
         "painel": {
             "carregada": panel["carregada"],
+            "readOnly": panel["readOnly"],
             "budgetLocked": panel["budgetLocked"],
             "budgetValor": panel["budgetValor"],
         },
