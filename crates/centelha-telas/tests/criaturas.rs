@@ -25,7 +25,7 @@ use centelha_supabase::{
     RosterRead, RosterRow, RosterWrite, Session, Transport, VariantFields,
 };
 use centelha_telas::criaturas::{
-    Creatures, Event, FORM_KEY, Page, VariantChoice, VariantOpen, ids, norm, open,
+    Creatures, Event, FORM_KEY, Page, VariantChoice, VariantOpen, WORN_KEY, ids, norm, open,
 };
 use serde_json::{Map, Value, json};
 
@@ -558,7 +558,9 @@ fn bestiary() -> String {
          "formaPrincipal": {"id": "base", "nome": "forma de dragão"},
          "formas": [{"id": "humana", "nome": "forma humana",
                      "criatura": {"id": "dragao-humana", "nome": "Dragão (humano)", "ameaca": 5,
-                                  "combate": {"pv": 40, "defesa": 11}}}]}
+                                  "combate": {"pv": 40, "defesa": 11}}}]},
+        {"id": "ogro", "nome": "Ogro", "ameaca": 3, "imagens": [],
+         "combate": {"pv": 50, "defesa": 15, "vestida": {"defesa": 13}}}
     ])
     .to_string()
 }
@@ -694,6 +696,64 @@ fn the_player_card_has_no_controls_and_no_notes() {
     assert!(!h.contains("segredo"));
     assert_eq!(page.texts.borrow()[ids::COUNT], "1 de 1");
     assert!(!page.hidden.borrow().contains_key(ids::SEARCH_WRAP));
+}
+
+/// "com" e "sem" guardados valem nos dois sentidos; o que não é nenhum dos dois, e o JSON quebrado, caem no padrão
+/// (o conjunto da maior Defesa).
+#[test]
+fn the_worn_choice_overrides_the_default_and_bad_values_fall_back() {
+    let rows = vec![row("c1", "ogro", json!({})), row("c2", "dragao", json!({}))];
+    let (page, api, mut s) = opened(rows, true);
+    let defs = |page: &Fake| {
+        let h = grid(page);
+        let ogre = h.contains("Def 15 <span") && h.contains("(13)</span>");
+        let dragon = h.contains("Def 18 <span") && h.contains("(14)</span>");
+        (ogre, dragon)
+    };
+    // o padrão: sem o equipamento no ogro, com no dragão
+    assert_eq!(defs(&page), (true, true), "{}", grid(&page));
+    page.store(WORN_KEY, "{\"ogro\":\"com\",\"dragao\":\"sem\"}");
+    block_on(s.handle(&page, &api, Event::Repaint));
+    let h = grid(&page);
+    assert!(
+        h.contains("Def 13 <span") && h.contains("(15)</span>"),
+        "{h}"
+    );
+    assert!(
+        h.contains("Def 14 <span") && h.contains("(18)</span>"),
+        "{h}"
+    );
+    for bad in [
+        "{\"ogro\":\"xyz\",\"dragao\":\"xyz\"}",
+        "{\"ogro\":1,\"dragao\":0}",
+        "{\"ogro\":{},\"dragao\":[]}",
+        "{\"ogro\":\"com\"",
+        "[\"com\"]",
+    ] {
+        page.store(WORN_KEY, bad);
+        block_on(s.handle(&page, &api, Event::Repaint));
+        assert_eq!(defs(&page), (true, true), "{bad}: {}", grid(&page));
+    }
+}
+
+/// O que a variante grava (a velocidade e a resistência à perfuração) chega escapado ao cartão do jogador.
+#[test]
+fn the_variant_values_are_escaped_on_the_card() {
+    let rows = vec![row(
+        "c1",
+        "goblin",
+        json!({"visivel_jogadores": true, "dados": {"velocidade": "<v>", "resistPerf": "<p>", "defesa": "<d>"}}),
+    )];
+    let (page, _, _) = opened(rows, false);
+    let h = grid(&page);
+    assert!(
+        !h.contains("<v>") && !h.contains("<p>") && !h.contains("<d>"),
+        "{h}"
+    );
+    assert!(
+        h.contains("vel &lt;v&gt;") && h.contains("gate N&lt;p&gt;"),
+        "{h}"
+    );
 }
 
 #[test]

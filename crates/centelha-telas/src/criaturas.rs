@@ -654,9 +654,8 @@ fn card_html(row: &RosterRow, v: &View<'_>) -> String {
     let st = stars(m.get("ameaca"));
     let art = match image_of(m, v.choices) {
         Some(src) => format!(
-            "<figure class=\"cri-arte\" data-mon=\"{id}\"><img src=\"{}{}\" alt=\"{}\" loading=\"lazy\" />\n             <span class=\"cri-am\" title=\"Ameaça {threat}/6\">{st}</span>\n             {}</figure>",
-            v.base,
-            src,
+            "<figure class=\"cri-arte\" data-mon=\"{id}\"><img src=\"{}\" alt=\"{}\" loading=\"lazy\" />\n             <span class=\"cri-am\" title=\"Ameaça {threat}/6\">{st}</span>\n             {}</figure>",
+            escape(&format!("{}{src}", v.base)),
             escape(&name),
             if variant {
                 "<span class=\"cri-var\">variante</span>"
@@ -699,7 +698,7 @@ fn card_html(row: &RosterRow, v: &View<'_>) -> String {
     let spark = if truthy(m.get("centelha")) {
         format!(
             "<span class=\"cri-b\">Cent {}</span>",
-            m.get("centelha").map(js_text).unwrap_or_default()
+            escape(&m.get("centelha").map(js_text).unwrap_or_default())
         )
     } else {
         String::new()
@@ -707,7 +706,7 @@ fn card_html(row: &RosterRow, v: &View<'_>) -> String {
     let other = if data_of(row).and_then(|d| given(d.get("defesa"))).is_none() {
         other_defense(monster, v.bestiary, v.choices)
             .filter(|o| !o.is_null())
-            .map(|o| format!(" <span class=\"muted\" title=\"A outra Defesa: com ou sem o equipamento; troque no card (D-206)\">({})</span>", js_text(&o)))
+            .map(|o| format!(" <span class=\"muted\" title=\"A outra Defesa: com ou sem o equipamento; troque no card (D-206)\">({})</span>", escape(&js_text(&o))))
             .unwrap_or_default()
     } else {
         String::new()
@@ -729,7 +728,7 @@ fn card_html(row: &RosterRow, v: &View<'_>) -> String {
         let speed = r
             .speed
             .as_ref()
-            .map(|s| format!(" · vel {}", js_text(s)))
+            .map(|s| format!(" · vel {}", escape(&js_text(s))))
             .unwrap_or_default();
         format!(
             "<div class=\"cri-atk\">{}: <b>{}</b> · dano <b>{}</b>{speed}</div>",
@@ -741,7 +740,7 @@ fn card_html(row: &RosterRow, v: &View<'_>) -> String {
         String::new()
     };
     let gate = if truthy(Some(&r.pierce)) {
-        format!(" · gate N{}", js_text(&r.pierce))
+        format!(" · gate N{}", escape(&js_text(&r.pierce)))
     } else {
         String::new()
     };
@@ -932,6 +931,7 @@ pub fn paint(rows: &[RosterRow], f: &Filters, v: &View<'_>) -> Painted {
 }
 
 /// `avatarHTML` sem ferimento: a imagem, ou a inicial na cor do nome.
+/// O `src` entra escapado aqui (o caminho da imagem vem da escolha guardada no aparelho).
 fn avatar_html(name: &str, src: Option<&str>, extra: &str) -> String {
     if let Some(src) = src {
         return format!(
@@ -1019,14 +1019,16 @@ fn search_html(hits: &[&Value], v: &View<'_>) -> String {
                 .map_or_else(|| MISSING.to_owned(), |d| js_text(&d));
             let other = other_defense(&id, v.bestiary, v.choices)
                 .filter(|o| !o.is_null())
-                .map(|o| format!(" <span class=\"muted\" title=\"A outra Defesa: com ou sem o equipamento (D-206)\">({})</span>", js_text(&o)))
+                .map(|o| format!(" <span class=\"muted\" title=\"A outra Defesa: com ou sem o equipamento (D-206)\">({})</span>", escape(&js_text(&o))))
                 .unwrap_or_default();
             format!(
-                "<li data-mon=\"{}\">\n        {}\n        <span class=\"r-n\">{}{en}</span>\n        <span class=\"r-m\">A{} · PV {hp} · Def {def}{other}</span>\n      </li>",
+                "<li data-mon=\"{}\">\n        {}\n        <span class=\"r-n\">{}{en}</span>\n        <span class=\"r-m\">A{} · PV {} · Def {}{other}</span>\n      </li>",
                 escape(&id),
                 avatar_html(&name, src.as_deref(), "av-besta av-p"),
                 escape(&name),
-                m.get("ameaca").map(js_text).unwrap_or_else(|| "undefined".into()),
+                escape(&m.get("ameaca").map(js_text).unwrap_or_else(|| "undefined".into())),
+                escape(&hp),
+                escape(&def),
             )
         })
         .collect()
