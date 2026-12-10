@@ -1,6 +1,6 @@
 //! Os blocos de dados da página `marcadores/`: o que a lista precisa de cada Técnica e de cada Arte
 //! (`centelha_data::markers`), um `<script type="application/json">` por bloco, como os da ficha e os do
-//! editor do bestiário. A tela (do Frontend) lê cada bloco pelo `id` daqui.
+//! editor do bestiário. A tela lê cada bloco pelo `id` daqui.
 
 use std::path::Path;
 
