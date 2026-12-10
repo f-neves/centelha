@@ -63,6 +63,7 @@ import { buildTableCreatureCases } from './table-creatures.mjs';
 import { buildTablesPageCases } from './tables-page.mjs';
 import { buildDiaryPageCases } from './diary-page.mjs';
 import { buildCreaturesPageCases } from './creatures-page.mjs';
+import { buildTableFilesPageCases } from './table-files-page.mjs';
 import { buildCharacterPageCases } from './character-page.mjs';
 import { buildCharacterFilesCases } from './character-files.mjs';
 import { buildCharacterSaveCases } from './character-save.mjs';
@@ -826,6 +827,22 @@ write('diary-page.json', {
   cases: diaryPage.cases,
 }, 'cases');
 console.log(`${diaryPage.cases.length} cenários do Diário da mesa`);
+// Os arquivos da mesa (src/pages/mesa/arquivos.astro): o `<script>` dele rodando de verdade contra o postgrest-js e o storage-js.
+const tableFilesPage = await buildTableFilesPageCases({ srcDir: SRC, postgrest: loadPostgrest(SRC), storage: loadStorage(SRC), transform });
+write('table-files-page.json', {
+  source,
+  note: 'Os arquivos da mesa do site atual (mesa/arquivos.astro): cases são os cenários, com as respostas que o fetch de mentira deu (scenario), os pedidos que a página fez por rota (out.requests, com o multipart do envio), o que a lista mostra (out.open e out.actions[].lista) e, por ação, os diálogos, as URLs abertas e o diálogo do link. O esc e o nomesDe do mesa-core.ts são cortados da fonte e executados.',
+  counts: { cases: tableFilesPage.cases.length },
+  anon: tableFilesPage.anon,
+  token: tableFilesPage.token,
+  url: tableFilesPage.url,
+  mesa: tableFilesPage.mesa,
+  uid: tableFilesPage.uid,
+  now: tableFilesPage.now,
+  cases: tableFilesPage.cases,
+}, 'cases');
+console.log(`${tableFilesPage.cases.length} cenários dos arquivos da mesa`);
+
 // As criaturas da mesa (src/pages/mesa/criaturas.astro): o `<script>` dele rodando de verdade contra o postgrest-js.
 const creaturesPage = await buildCreaturesPageCases({ srcDir: SRC, postgrest: loadPostgrest(SRC), transform });
 write('creatures-page.json', {

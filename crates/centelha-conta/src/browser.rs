@@ -16,9 +16,11 @@ use std::rc::Rc;
 use centelha_supabase::{
     ActionResult, AttachmentUpload, Auth, Client, Config, Created, DiaryApi, DiaryContext,
     DiaryEdit, FetchTransport, FichaApi, FileItem, FileList, FileUpload, FilesApi, FlowOutcome,
-    LinkAdd, Loaded, MesasApi, NotesRead, Opened, PortraitUpload, Remote, RosterApi, RosterContext,
-    RosterEdit, RosterRead, RosterWrite, SaveApi, SessionStorage, SessionsRead, SheetAction,
-    SheetApi, SheetRead, Target, TextField, VariantFields, XpSave,
+    LinkAdd, LinkResult, Loaded, MesasApi, NotesRead, OpenTarget, Opened, PortraitUpload, Remote,
+    RosterApi, RosterContext, RosterEdit, RosterRead, RosterWrite, SaveApi, SessionStorage,
+    SessionsRead, SheetAction, SheetApi, SheetRead, TableFileEdit, TableFileItem, TableFilesApi,
+    TableFilesContext, TableFilesRead, TablePlayer, Target, TextField, UploadResult, VariantFields,
+    XpSave,
 };
 use wasm_bindgen::JsCast;
 use wasm_bindgen::prelude::{Closure, wasm_bindgen};
@@ -446,6 +448,48 @@ impl DiaryApi for BrowserApi {
 
     async fn edit(&self, change: &DiaryEdit) -> Remote<()> {
         self.session_api().edit(change).await
+    }
+}
+
+/// O [`TableFilesApi`] dos arquivos da mesa (tarefa 096): a mesma sessão e o mesmo `fetch`.
+impl TableFilesApi for BrowserApi {
+    async fn table_files(&self, ctx: &TableFilesContext) -> Remote<TableFilesRead> {
+        self.session_api().table_files(ctx).await
+    }
+
+    async fn table_players(&self, ctx: &TableFilesContext) -> Remote<Vec<TablePlayer>> {
+        self.session_api().table_players(ctx).await
+    }
+
+    async fn upload_table_file(
+        &self,
+        ctx: &TableFilesContext,
+        file: &FileUpload<'_>,
+        now_ms: i64,
+    ) -> Remote<UploadResult> {
+        self.session_api()
+            .upload_table_file(ctx, file, now_ms)
+            .await
+    }
+
+    async fn add_table_link(
+        &self,
+        ctx: &TableFilesContext,
+        url: &str,
+        name: &str,
+        visible: bool,
+    ) -> Remote<LinkResult> {
+        self.session_api()
+            .add_table_link(ctx, url, name, visible)
+            .await
+    }
+
+    async fn open_table_file(&self, item: &TableFileItem) -> Remote<OpenTarget> {
+        self.session_api().open_table_file(item).await
+    }
+
+    async fn edit_table_file(&self, edit: &TableFileEdit) -> Remote<()> {
+        self.session_api().edit_table_file(edit).await
     }
 }
 
