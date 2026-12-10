@@ -72,6 +72,9 @@ pub mod ids {
     pub const V_SAVE: &str = "cv-salvar";
 }
 
+/// O traço que o site atual mostra no lugar de um número que a criatura não tem (U+2014).
+const MISSING: &str = "\u{2014}";
+
 /// O arquivo do bestiário magro, dentro do site.
 pub const BESTIARY_FILE: &str = "dados/mesa-bestiario.json";
 /// A escolha da forma de cada criatura da mesa, por linha (`CHAVE_FORMA` do `mesa-bestiario.ts`).
@@ -774,8 +777,11 @@ fn card_html(row: &RosterRow, v: &View<'_>) -> String {
     } else {
         ""
     };
-    let defense = r.defense.as_ref().map_or_else(|| "—".to_owned(), js_text);
-    let hp = hp.map_or_else(|| "—".to_owned(), js_text);
+    let defense = r
+        .defense
+        .as_ref()
+        .map_or_else(|| MISSING.to_owned(), js_text);
+    let hp = hp.map_or_else(|| MISSING.to_owned(), js_text);
     format!(
         "<article class=\"cri-card{private}\" data-cr=\"{rid}\">\n        {art}\n        <div class=\"cri-corpo\">\n          <div class=\"cri-nome\">{shown}{sub}</div>\n          <div class=\"cri-badges\">\n            <span class=\"cri-b\">A{threat}</span>\n            {spark}\n            <span class=\"cri-b\">PV {hp}</span>\n            <span class=\"cri-b\">Def {defense}{other}</span>\n            {size}\n          </div>\n          {attack}\n          <div class=\"cri-atk\">Abs <b>{i}/{c}/{p}</b>{gate}</div>\n          {elements}\n          {notes}\n          {picker}\n          <div class=\"cri-acoes\">\n            <a class=\"btn mini ver-card\" href=\"{base}bestiario/#{card}\" target=\"_blank\" rel=\"noopener\">Card ›</a>{master_buttons}\n          </div>\n        </div>\n      </article>",
         shown = escape(&shown_name(row, Some(m))),
@@ -1007,10 +1013,10 @@ fn search_html(hits: &[&Value], v: &View<'_>) -> String {
             let cb = m.get("combate");
             let hp = cb
                 .and_then(|c| given(c.get("pv")))
-                .map_or_else(|| "—".to_owned(), js_text);
+                .map_or_else(|| MISSING.to_owned(), js_text);
             let def = table_defense(&id, v.bestiary, v.choices)
                 .or_else(|| cb.and_then(|c| given(c.get("defesa"))).cloned())
-                .map_or_else(|| "—".to_owned(), |d| js_text(&d));
+                .map_or_else(|| MISSING.to_owned(), |d| js_text(&d));
             let other = other_defense(&id, v.bestiary, v.choices)
                 .filter(|o| !o.is_null())
                 .map(|o| format!(" <span class=\"muted\" title=\"A outra Defesa: com ou sem o equipamento (D-206)\">({})</span>", js_text(&o)))
