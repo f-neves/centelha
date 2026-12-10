@@ -1,5 +1,5 @@
-// As entradas das páginas da mesa na Prova 2 (F5, F9 e F10): `mesa/` (o Escudo), `mesa/grupo/`, `mesa/diario/` e
-// `mesa/arquivos/` pedem login e
+// As entradas das páginas da mesa na Prova 2 (F5, F7, F9 e F10): `mesa/` (o Escudo), `mesa/grupo/`, `mesa/criaturas/`,
+// `mesa/diario/` e `mesa/arquivos/` pedem login e
 // rodam contra o servidor de contas falso do `p2-sessao.mjs`, com as tabelas respondidas por rotas acrescentadas
 // aqui. Nenhuma conta de verdade; nenhum pedido para fora da máquina.
 //
@@ -15,6 +15,12 @@
 //                em branco não fecha o diálogo; o `javascript:` avisa e não grava; "Cancelar" não grava; o bom grava
 //                sem as bordas), o envio (o Storage e o registro) e remover (cancelado não apaga; confirmado apaga o
 //                arquivo e a linha). O jogador: sem dica, sem botões, sem controles, só o que foi liberado.
+//   nas Criaturas o mestre: a dica, a busca e o filtro de liberação; os cartões (o apelido escapado, a Defesa com e
+//                sem o equipamento, a criatura fora do bestiário), a contagem; a busca sem acento e o adicionar; o
+//                filtro de texto, a ordem por Ameaça e o botão de três estados; as anotações que esperam e gravam
+//                uma vez; liberar; a variante (abre com o que a linha tem, grava, e "Voltar ao original" desistido
+//                deixa a janela aberta); a forma guardada no aparelho; a arte que abre o bestiário; remover (cancelado
+//                não apaga). O jogador: a view, sem busca, sem notas, sem controles.
 //
 //   sem sessão   a página manda para `entrar/?proximo=<caminho com a consulta>` e não lê as tabelas;
 //   com sessão   no Escudo, o mestre: a página aberta por `mesa?id=` (sem barra, como `mesas/` escreve), o
@@ -26,7 +32,7 @@
 import { addRoutes as addMesasRoutes } from './p2-mesas.mjs';
 import { fakeUser } from './p2-sessao.mjs';
 
-export const MESA_RELS = ['mesa/', 'mesa/grupo/', 'mesa/diario/', 'mesa/arquivos/'];
+export const MESA_RELS = ['mesa/', 'mesa/grupo/', 'mesa/criaturas/', 'mesa/diario/', 'mesa/arquivos/'];
 export const MESA_ENTRIES = MESA_RELS.flatMap((rel) => [
   { rel, part: null, viewer: 'sem sessão' },
   { rel, part: null, viewer: 'com sessão' },
@@ -66,6 +72,24 @@ function freshFiles(fakeAuth) {
   return d;
 }
 const fileStore = (fakeAuth) => fileStores.get(fakeAuth) ?? freshFiles(fakeAuth);
+
+/** As criaturas de mentira, por servidor falso (a prova do mestre recomeça delas). */
+const creatureStores = new WeakMap();
+function freshCreatures(fakeAuth) {
+  const row = (id, mesa, monstro, extra) => ({ id, mesa_id: mesa, monstro_id: monstro, notas: '', apelido: '', grupo: '', dados: {}, visivel_jogadores: false, ordem: 0, criado_em: '2026-12-01T00:00:00Z', ...extra });
+  const rows = [
+    row('p2-cr-1', MASTER_TABLE, 'aboleth', { notas: '<n>', grupo: 'Emboscada', visivel_jogadores: true }),
+    row('p2-cr-2', MASTER_TABLE, 'arconte-trombeta', { apelido: 'Chefe <x>' }),
+    row('p2-cr-3', MASTER_TABLE, 'arconte-cao', {}),
+    row('p2-cr-4', MASTER_TABLE, 'sumiu', {}),
+    row('p2-cr-5', PLAYER_TABLE, 'aboleth', { notas: 'segredo do mestre', visivel_jogadores: true }),
+    row('p2-cr-6', PLAYER_TABLE, 'aasimar', { visivel_jogadores: false }),
+  ];
+  const d = { rows, next: 1 };
+  creatureStores.set(fakeAuth, d);
+  return d;
+}
+const creatureStore = (fakeAuth) => creatureStores.get(fakeAuth) ?? freshCreatures(fakeAuth);
 
 /** O Diário de mentira, por servidor falso: as sessões e as notas de cada mesa (a prova do mestre recomeça dele). */
 const diaries = new WeakMap();
@@ -152,6 +176,33 @@ function addRoutes(fakeAuth) {
     return { json: { Key: entry.path.replace('/storage/v1/object/', '') } };
   });
   fakeAuth.route('DELETE', (p) => p === '/storage/v1/object/mesa', ({ session }) => (session ? { json: [] } : denied));
+  // as criaturas: o mestre lê a tabela; o jogador, a view (só as liberadas, sem as notas)
+  fakeAuth.route('GET', (p) => p === '/rest/v1/mesa_criaturas', ({ entry, session }) => {
+    if (!session) return denied;
+    return { json: creatureStore(fakeAuth).rows.filter((r) => r.mesa_id === eq(entry.query.mesa_id)) };
+  });
+  fakeAuth.route('GET', (p) => p === '/rest/v1/criatura_visao', ({ entry, session }) => {
+    if (!session) return denied;
+    return { json: creatureStore(fakeAuth).rows.filter((r) => r.mesa_id === eq(entry.query.mesa_id) && r.visivel_jogadores).map(({ notas, ...r }) => r) };
+  });
+  fakeAuth.route('POST', (p) => p === '/rest/v1/mesa_criaturas', ({ entry, session }) => {
+    if (!session) return denied;
+    const d = creatureStore(fakeAuth);
+    d.rows.push({ id: `p2-cr-novo-${d.next++}`, notas: '', apelido: '', grupo: '', dados: {}, visivel_jogadores: false, ...JSON.parse(entry.body || '{}') });
+    return { status: 201 };
+  });
+  fakeAuth.route('PATCH', (p) => p === '/rest/v1/mesa_criaturas', ({ entry, session }) => {
+    if (!session) return denied;
+    const row = creatureStore(fakeAuth).rows.find((r) => r.id === eq(entry.query.id));
+    if (row) Object.assign(row, JSON.parse(entry.body || '{}'));
+    return { status: 204 };
+  });
+  fakeAuth.route('DELETE', (p) => p === '/rest/v1/mesa_criaturas', ({ entry, session }) => {
+    if (!session) return denied;
+    const d = creatureStore(fakeAuth);
+    d.rows = d.rows.filter((r) => r.id !== eq(entry.query.id));
+    return { status: 204 };
+  });
   // o Diário: o jogador só recebe o que está publicado ou compartilhado (o que a RLS faz no banco de verdade)
   for (const [table, list] of [['mesa_sessoes', 'sessions'], ['mesa_notas', 'notes']]) {
     const path = `/rest/v1/${table}`;
@@ -239,6 +290,9 @@ export async function checkMesaPart(env, rel, ctx, viewer) {
   const dialogOpen = (page) => page.waitFor("!!document.querySelector('dialog.ui-dlg[open]')", 5000).then(() => true, () => false);
   const press = (page, sel) => ev(page, `document.querySelector(${JSON.stringify(sel)}).click()`);
 
+  if (rel === 'mesa/criaturas/') {
+    return checkCreatures({ fakeAuth, base, open, ev, ready, dialogOpen, press, problem, calls });
+  }
   if (rel === 'mesa/arquivos/') {
     return checkFiles({ fakeAuth, base, open, ev, ready, dialogOpen, press, problem, calls });
   }
@@ -257,7 +311,7 @@ export async function checkMesaPart(env, rel, ctx, viewer) {
     if (!got.convite || got.codigo !== 'ABC123' || !got.editar || got.sair) say('o mestre vê o código e "Editar", não "Sair"');
     if (!/\bsou-mestre\b/.test(got.corpo) || !/\barea-mesa\b/.test(got.corpo)) say('as classes do corpo');
     const [escudo, grupo] = got.abas;
-    if (got.abas.length !== 4 || escudo?.href !== `${base}mesa?id=${MASTER_TABLE}` || !escudo?.aparece || !escudo?.atual || grupo?.href !== `${base}mesa/grupo?id=${MASTER_TABLE}` || grupo?.atual) say('as abas');
+    if (got.abas.length !== 5 || escudo?.href !== `${base}mesa?id=${MASTER_TABLE}` || !escudo?.aparece || !escudo?.atual || grupo?.href !== `${base}mesa/grupo?id=${MASTER_TABLE}` || grupo?.atual) say('as abas');
     if (got.voltar !== `${base}mesas` || got.titulo !== 'Mesa do Norte · Centelha') say('o voltar e o título');
     if (JSON.stringify(got.trilha) !== JSON.stringify(['Início', 'Mesas / Fichas', 'Mesa do Norte'])) say('a trilha');
 
@@ -533,5 +587,147 @@ async function checkFiles({ fakeAuth, open, ev, ready, dialogOpen, press, proble
   const sayP = (m) => problem(`Arquivos do jogador, ${m}: ${JSON.stringify(got)}`);
   if (got.dica || got.enviar || got.link) sayP('sem dica nem botões');
   if (got.itens.length !== 1 || got.itens[0].nome !== 'Liberado' || got.itens[0].todos !== null || got.itens[0].seletor !== null || got.itens[0].remover) sayP('só o liberado, sem controles');
+  return `ilhas em ${hydrateMs} ms`;
+}
+
+/** A entrada com sessão das Criaturas: o mestre na mesa dele, depois o jogador na outra. */
+async function checkCreatures({ fakeAuth, base, open, ev, ready, dialogOpen, press, problem, calls }) {
+  freshCreatures(fakeAuth);
+  const wait = (ms) => new Promise((ok) => setTimeout(ok, ms));
+  const STATE = `(() => {
+    const e = (id) => document.getElementById(id);
+    const shown = (id) => { const x = e(id); return !!x && !x.hidden && getComputedStyle(x).display !== 'none'; };
+    return {
+      dica: shown('cri-dica'), busca: shown('busca-wrap'), vis: shown('filtro-vis') ? e('filtro-vis').textContent : null,
+      filtros: shown('cri-filtros'), conta: e('cri-conta').textContent,
+      cartoes: [...document.querySelectorAll('#cri-grade .cri-card')].map((c) => ({
+        id: c.dataset.cr ?? c.querySelector('.cri-rm')?.dataset.cr ?? null,
+        nome: c.querySelector('.cri-nome')?.textContent ?? c.textContent.trim().split('\\n')[0],
+        privada: c.classList.contains('privada'), notas: c.querySelector('.cri-notas')?.value ?? null,
+        badges: [...c.querySelectorAll('.cri-b')].map((b) => b.textContent),
+        img: c.querySelector('.cri-arte img')?.getAttribute('src') ?? null,
+        img_ok: c.querySelector('.cri-arte img') ? c.querySelector('.cri-arte img').complete && c.querySelector('.cri-arte img').naturalWidth > 0 : null,
+        vis: c.querySelector('.cri-vis')?.textContent ?? null, edit: !!c.querySelector('.cri-edit'), rm: !!c.querySelector('.cri-rm'),
+        forma: !!c.querySelector('select[data-forma-peca]'),
+      })),
+      vazio: document.querySelector('#cri-grade .vazio')?.textContent ?? null,
+    };
+  })()`;
+  const gridReady = (page) => page.waitFor("!document.querySelector('#cri-grade p.vazio') || document.querySelector('#cri-grade p.vazio').textContent !== 'Carregando…'", 15000)
+    .catch(() => problem('a grade das criaturas não chegou'));
+  const writes = (method) => calls.filter((c) => c.method === method && c.path === '/rest/v1/mesa_criaturas');
+  const setValue = (page, sel, v, evName = 'input') => ev(page, `(() => { const x = document.querySelector(${JSON.stringify(sel)}); x.value = ${JSON.stringify(v)}; x.dispatchEvent(new Event(${JSON.stringify(evName)}, { bubbles: true })); })()`);
+  const cards = async (page) => (await ev(page, STATE)).cartoes;
+
+  // o mestre
+  const { page, hydrateMs } = await open(`mesa/criaturas?id=${MASTER_TABLE}`);
+  await ready(page);
+  await gridReady(page);
+  await page.waitFor("document.querySelectorAll('#cri-grade .cri-card').length >= 4", 8000).catch(() => {});
+  // a arte do aboleth carregada (o caminho com a base aponta para a imagem que o site publica)
+  await page.waitFor("(() => { const i = document.querySelector('.cri-card[data-cr=\"p2-cr-1\"] .cri-arte img'); return !!i && i.complete && i.naturalWidth > 0; })()", 10000).catch(() => {});
+  let got = await ev(page, STATE);
+  const say = (m) => problem(`Criaturas do mestre, ${m}: ${JSON.stringify(got)}`);
+  if (!got.dica || !got.busca || got.vis !== 'Todas as criaturas' || !got.filtros) say('a dica, a busca e os filtros');
+  if (got.conta !== '4 de 4 · 1 liberada(s)') say('a contagem');
+  const by = (id) => got.cartoes.find((c) => c.id === id);
+  const [ab, chefe, cao, sumiu] = ['p2-cr-1', 'p2-cr-2', 'p2-cr-3', 'p2-cr-4'].map(by);
+  if (!ab || ab.notas !== '<n>' || ab.privada || ab.vis !== '👁 liberada' || ab.img !== `${base}bestiario/aboleth_criatura.webp` || !ab.img_ok) say('o aboleth (a imagem, as notas, liberado)');
+  if (!chefe || chefe.nome !== 'Chefe <x> (Arconte Trombeta)' || !chefe.privada || !chefe.badges.includes('Def 20 (18)')) say('o apelido escapado e a Defesa com e sem o equipamento');
+  if (!cao?.forma) say('o seletor de forma');
+  if (!sumiu?.rm || sumiu.edit) say('a criatura fora do bestiário');
+  // as quatro na ordem do nome (o apelido conta)
+  if (JSON.stringify(got.cartoes.map((c) => c.id)) !== JSON.stringify(['p2-cr-1', 'p2-cr-3', 'p2-cr-2', 'p2-cr-4'])) say('a ordem por nome');
+
+  // o filtro de texto, a ordem por Ameaça e o botão de três estados
+  await setValue(page, '#filtro-txt', 'CHEFE');
+  if (JSON.stringify((await cards(page)).map((c) => c.id)) !== '["p2-cr-2"]') problem('o filtro de texto');
+  await setValue(page, '#filtro-txt', '');
+  await setValue(page, '#filtro-ordem', 'ameaca');
+  if ((await cards(page))[0]?.id !== 'p2-cr-2') problem('a ordem por Ameaça');
+  await setValue(page, '#filtro-ordem', 'nome');
+  await press(page, '#filtro-vis');
+  await wait(100);
+  got = await ev(page, STATE);
+  if (got.vis !== '👁 Só as liberadas' || got.cartoes.length !== 1) say('o filtro de liberação');
+  await press(page, '#filtro-vis');
+  await press(page, '#filtro-vis');
+  await wait(100);
+  if ((await cards(page)).length !== 4) problem('o filtro de liberação não voltou a todas');
+
+  // a busca sem acento e o adicionar
+  await setValue(page, '#cri-busca', 'aasimar');
+  await page.waitFor("!document.getElementById('cri-result').hidden", 5000).catch(() => problem('a busca não mostrou os achados'));
+  await press(page, '#cri-result li[data-mon="aasimar"]');
+  await page.waitFor("document.querySelectorAll('#cri-grade .cri-card').length === 5", 8000).catch(() => problem('a criatura adicionada não apareceu'));
+  const add = writes('POST')[0];
+  if (!add || JSON.stringify(JSON.parse(add.body)) !== JSON.stringify({ mesa_id: MASTER_TABLE, monstro_id: 'aasimar' })) problem(`o adicionar mandou: ${JSON.stringify(add)}`);
+  if (await ev(page, "document.getElementById('cri-busca').value") !== '') problem('a busca não se limpou');
+
+  // as anotações esperam e gravam uma vez
+  await ev(page, `(() => { const t = document.querySelector('.cri-notas[data-cr="p2-cr-1"]'); for (const v of ['a', 'ab', 'abc']) { t.value = v; t.dispatchEvent(new Event('input', { bubbles: true })); } })()`);
+  await wait(300);
+  if (writes('PATCH').length) problem('as anotações gravaram antes da espera');
+  await wait(900);
+  const notes = writes('PATCH');
+  if (notes.length !== 1 || notes[0].body !== '{"notas":"abc"}' || notes[0].query !== '?id=eq.p2-cr-1') problem(`as anotações gravaram: ${JSON.stringify(notes)}`);
+
+  // liberar
+  await press(page, '.cri-vis[data-cr="p2-cr-2"]');
+  await page.waitFor("document.querySelector('.cri-vis[data-cr=\\\"p2-cr-2\\\"]')?.textContent === '👁 liberada'", 8000).catch(() => problem('liberar não trocou o botão'));
+  if (writes('PATCH')[1]?.body !== '{"visivel_jogadores":true}') problem(`liberar mandou: ${JSON.stringify(writes('PATCH')[1])}`);
+
+  // a variante: abre com o que a linha tem e grava
+  await press(page, '.cri-edit[data-cr="p2-cr-2"]');
+  await page.waitFor("document.getElementById('cri-dlg').open", 5000).catch(() => problem('a variante não abriu'));
+  const shownDlg = await ev(page, "({ t: document.getElementById('cri-dlg-t').textContent, a: document.getElementById('cv-apelido').value, ph: document.getElementById('cv-pv').placeholder, atq: document.getElementById('cv-atq').placeholder })");
+  if (shownDlg.t !== 'Variante de Arconte Trombeta' || shownDlg.a !== 'Chefe <x>' || shownDlg.ph !== '49' || !shownDlg.atq) problem(`a variante abriu com: ${JSON.stringify(shownDlg)}`);
+  // "Voltar ao original" desistido: a janela fica aberta
+  await press(page, '#cv-limpar');
+  if (!(await dialogOpen(page))) problem('"Voltar ao original" não perguntou');
+  await press(page, 'dialog.ui-dlg[open] .ui-dlg-cancelar');
+  await wait(200);
+  if (!(await ev(page, "document.getElementById('cri-dlg').open"))) problem('desistir de voltar ao original fechou a variante');
+  await ev(page, "document.getElementById('cv-pv').value = '99'");
+  await press(page, '#cv-salvar');
+  await page.waitFor("!document.getElementById('cri-dlg').open", 5000).catch(() => problem('salvar não fechou a variante'));
+  await page.waitFor("[...document.querySelectorAll('.cri-card[data-cr=\\\"p2-cr-2\\\"] .cri-b')].some((b) => b.textContent === 'PV 99')", 8000).catch(() => problem('a Vida da variante não apareceu'));
+  const saved = JSON.parse(writes('PATCH')[2]?.body ?? 'null');
+  if (saved?.apelido !== 'Chefe <x>' || saved?.dados?.pv !== 99) problem(`a variante gravou: ${JSON.stringify(saved)}`);
+
+  // a forma guardada no aparelho
+  await setValue(page, 'select[data-forma-peca="p2-cr-3"]', 'canina', 'change');
+  await wait(200);
+  const forms = await ev(page, "localStorage.getItem('centelha:mesa:forma-criatura')");
+  if (forms !== '{"p2-cr-3":"canina"}') problem(`a forma guardada: ${forms}`);
+
+  // a arte abre o bestiário (até o card da F7b)
+  await ev(page, "window.__abertas = []; window.open = (...a) => { window.__abertas.push(a); return null; }");
+  await press(page, '.cri-card[data-cr="p2-cr-1"] .cri-arte');
+  await wait(200);
+  const opened = await ev(page, 'window.__abertas');
+  if (opened.length !== 1 || opened[0][0] !== `${base}bestiario/#aboleth` || opened[0][1] !== '_blank') problem(`a arte abriu: ${JSON.stringify(opened)}`);
+
+  // remover: cancelado não apaga; confirmado apaga
+  await press(page, '.cri-rm[data-cr="p2-cr-4"]');
+  if (!(await dialogOpen(page))) problem('remover não perguntou');
+  await press(page, 'dialog.ui-dlg[open] .ui-dlg-cancelar');
+  await wait(300);
+  if (writes('DELETE').length) problem('o diálogo cancelado apagou');
+  await press(page, '.cri-rm[data-cr="p2-cr-4"]');
+  await dialogOpen(page);
+  await press(page, 'dialog.ui-dlg[open] .ui-dlg-ok');
+  await page.waitFor("!document.querySelector('.cri-rm[data-cr=\\\"p2-cr-4\\\"]')", 8000).catch(() => problem('a criatura removida ficou'));
+  if (writes('DELETE').length !== 1 || writes('DELETE')[0].query !== '?id=eq.p2-cr-4') problem(`remover apagou: ${JSON.stringify(writes('DELETE'))}`);
+
+  // o jogador
+  const other = await open(`mesa/criaturas?id=${PLAYER_TABLE}`);
+  await ready(other.page);
+  await gridReady(other.page);
+  got = await ev(other.page, STATE);
+  const sayP = (m) => problem(`Criaturas do jogador, ${m}: ${JSON.stringify(got)}`);
+  if (got.dica || got.busca || got.vis !== null) sayP('sem dica, sem busca, sem o filtro de liberação');
+  if (got.cartoes.length !== 1 || got.cartoes[0].notas !== null || got.cartoes[0].vis !== null || got.cartoes[0].rm || got.cartoes[0].edit || got.conta !== '1 de 1') sayP('só a liberada, sem notas nem controles');
+  if (!calls.some((c) => c.path === '/rest/v1/criatura_visao')) sayP('o jogador não leu a view');
   return `ilhas em ${hydrateMs} ms`;
 }

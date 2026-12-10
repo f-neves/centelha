@@ -32,6 +32,12 @@ name = "creature_files"
 path = "tests/creature_files.rs"
 required-features = ["ssr"]
 
+# O bestiário magro da aba Criaturas da mesa contra o monsters-mesa.json do site atual (F7).
+[[test]]
+name = "table_bestiary"
+path = "tests/table_bestiary.rs"
+required-features = ["ssr"]
+
 [[test]]
 name = "bestiary_page"
 path = "tests/bestiary_page.rs"

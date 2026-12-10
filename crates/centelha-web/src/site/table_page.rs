@@ -1,5 +1,6 @@
-//! As páginas da mesa (`mesa`, `mesa/grupo`, `mesa/diario` e `mesa/arquivos`; F5, F10 e F9): o cabeçalho da mesa e a barra de abas,
-//! com o corpo de cada aba vazio até a fatia dela (o Grupo na F6, o Escudo na F8). O Diário (F10) e os Arquivos (F9) já têm o seu.
+//! As páginas da mesa (`mesa`, `mesa/grupo`, `mesa/criaturas`, `mesa/diario` e `mesa/arquivos`; F5, F7, F10 e F9): o cabeçalho da mesa e a barra de abas,
+//! com o corpo de cada aba vazio até a fatia dela (o Grupo na F6, o Escudo na F8). As Criaturas (F7), o Diário (F10) e os Arquivos (F9) já
+//! têm o seu.
 //!
 //! Port do HTML fixo do `MesaCab.astro` do site atual: o aviso de contas não configuradas, o "Carregando a mesa…",
 //! a linha do erro, a barra (voltar, nome, papel, descrição, convite, editar, sair) e as abas. Quem preenche é a
@@ -8,7 +9,7 @@
 //! comum.
 //!
 //! A barra só mostra as abas que já têm página no site em Rust ([`PAGES`]); as outras entram com as fatias
-//! delas. As páginas respondem em `mesa?id=`, `mesa/grupo?id=`, `mesa/diario?id=` e `mesa/arquivos?id=`, sem barra final, que são os endereços que
+//! delas. As páginas respondem em `mesa?id=`, `mesa/grupo?id=`, `mesa/criaturas?id=`, `mesa/diario?id=` e `mesa/arquivos?id=`, sem barra final, que são os endereços que
 //! `mesas/` escreve.
 
 use leptos::prelude::*;
@@ -18,7 +19,7 @@ use super::CONTA_PKG_NAME;
 /// As abas que já têm página, na ordem do site atual (`mesa-abas.ts`; o teste confere contra a referência de
 /// paridade, `tests/parity/table-open.json`). A tela recebe todas do `centelha-supabase` e preenche as que achar
 /// na barra.
-pub const PAGES: [TablePage; 4] = [
+pub const PAGES: [TablePage; 5] = [
     TablePage {
         tab: "escudo",
         path: "mesa",
@@ -37,6 +38,16 @@ pub const PAGES: [TablePage; 4] = [
         name: "Grupo",
         icon: "☗",
         hint: "Personagens, membros e aprovação de fichas",
+        master_only: false,
+    },
+    TablePage {
+        tab: "criaturas",
+        path: "mesa/criaturas",
+        title: "Criaturas",
+        description: "O bestiário desta campanha.",
+        name: "Criaturas",
+        icon: "☠",
+        hint: "O bestiário desta campanha",
         master_only: false,
     },
     TablePage {
@@ -112,10 +123,76 @@ if (document.querySelector('meta[name=\"centelha-supabase-url\"]')) {{
     )
 }
 
+/// O corpo das Criaturas (port do criaturas.astro): a busca, os filtros, a grade e o diálogo da variante da casa.
+fn creatures_body(base: &str) -> AnyView {
+    let bestiary = format!("{base}bestiario");
+    view! {
+        <section class="bloco">
+            <div class="bloco-cab">
+                <h2>"Bestiário da campanha"</h2>
+                <div class="bloco-acoes">
+                    <a class="btn mini" id="ir-bestiario" href=bestiary target="_blank" rel="noopener">"Bestiário completo ↗"</a>
+                </div>
+            </div>
+            <p class="muted nota-mini" id="cri-dica" hidden>"Uma criatura só aparece para os jogadores depois que você marca "<strong>"👁 liberada"</strong>". Suas anotações nunca vão junto: elas ficam do seu lado do escudo."</p>
+            <div id="busca-wrap" class="cri-busca" hidden>
+                <input type="search" id="cri-busca" placeholder="Buscar no bestiário para separar para esta campanha…" autocomplete="off" aria-label="Buscar no bestiário"/>
+                <ul id="cri-result" class="cri-result" hidden></ul>
+            </div>
+            <div class="cri-filtros" id="cri-filtros" hidden>
+                <input type="search" id="filtro-txt" placeholder="filtrar as separadas…" aria-label="Filtrar as criaturas separadas"/>
+                <select id="filtro-grupo" aria-label="Grupo"><option value="">"todos os grupos"</option></select>
+                <select id="filtro-ordem" aria-label="Ordem">
+                    <option value="nome">"ordenar por nome"</option>
+                    <option value="ameaca">"por ameaça"</option>
+                    <option value="pv">"por Vida"</option>
+                    <option value="grupo">"por grupo"</option>
+                </select>
+                <button type="button" class="btn mini" id="filtro-vis" hidden>"Todas as criaturas"</button>
+                <span class="espaco"></span>
+                <span class="muted" id="cri-conta" aria-live="polite"></span>
+            </div>
+            <div id="cri-grade" class="cri-grade"><p class="vazio">"Carregando…"</p></div>
+        </section>
+        <dialog id="cri-dlg" class="mesa-dlg dlg-larga" aria-labelledby="cri-dlg-t">
+            <form method="dialog">
+                <h3 id="cri-dlg-t">"Variante da casa"</h3>
+                <p class="muted dlg-txt">"O que você escrever aqui vale só nesta mesa. Em branco, o valor do bestiário continua valendo."</p>
+                <div class="grade2">
+                    <label>"Apelido "<input type="text" id="cv-apelido" placeholder="Grald, o Quebra-Ossos"/></label>
+                    <label>"Grupo / pasta "<input type="text" id="cv-grupo" placeholder="Emboscada da estrada"/></label>
+                </div>
+                <div class="grade3">
+                    <label>"Vida "<input type="number" id="cv-pv" min="0"/></label>
+                    <label>"Defesa "<input type="number" id="cv-def"/></label>
+                    <label>"Velocidade "<input type="number" id="cv-vel" min="0"/></label>
+                </div>
+                <div class="grade2">
+                    <label>"Ataque "<input type="text" id="cv-atq" placeholder="3d6 +2"/></label>
+                    <label>"Dano "<input type="text" id="cv-dano" placeholder="2d6 +3 (C)"/></label>
+                </div>
+                <div class="grade3">
+                    <label>"Abs. Impacto "<input type="number" id="cv-abs-i" min="0"/></label>
+                    <label>"Abs. Corte "<input type="number" id="cv-abs-c" min="0"/></label>
+                    <label>"Abs. Perfuração "<input type="number" id="cv-abs-p" min="0"/></label>
+                </div>
+                <label>"Notas do mestre "<textarea id="cv-notas" rows="3"></textarea></label>
+                <div class="dlg-btns">
+                    <button type="button" class="btn mini esq" id="cv-limpar">"Voltar ao original"</button>
+                    <button type="button" class="btn" id="cv-cancelar">"Cancelar"</button>
+                    <button type="button" class="btn primary" id="cv-salvar">"Salvar"</button>
+                </div>
+            </form>
+        </dialog>
+    }
+    .into_any()
+}
+
 /// O corpo de cada aba: o HTML fixo da que já tem a sua fatia (a tela do pacote da conta preenche), o aviso nas
 /// outras.
-fn body(tab: &str) -> AnyView {
+fn body(tab: &str, base: &str) -> AnyView {
     match tab {
+        "criaturas" => creatures_body(base),
         "diario" => view! {
             <section class="bloco">
                 <div class="bloco-cab">
@@ -165,6 +242,7 @@ fn body(tab: &str) -> AnyView {
 #[component]
 pub fn TablePageView(base: String, accounts: bool, page: TablePage) -> impl IntoView {
     let script = mount_script(&base, page.tab);
+    let corpo = body(page.tab, &base);
     let tabs = PAGES
         .iter()
         .map(|t| {
@@ -212,7 +290,7 @@ pub fn TablePageView(base: String, accounts: bool, page: TablePage) -> impl Into
             </div>
         </div>
 
-        <div id="mesa-corpo" hidden>{body(page.tab)}</div>
+        <div id="mesa-corpo" hidden>{corpo}</div>
         <script type="module" inner_html=script></script>
     }
 }
@@ -220,6 +298,10 @@ pub fn TablePageView(base: String, accounts: bool, page: TablePage) -> impl Into
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn page(tab: &str) -> TablePage {
+        *PAGES.iter().find(|p| p.tab == tab).unwrap()
+    }
 
     fn html(page: TablePage, accounts: bool) -> String {
         let owner = Owner::new();
@@ -255,7 +337,7 @@ mod tests {
 
     #[test]
     fn the_diary_has_its_two_lists_and_the_others_wait() {
-        let h = html(PAGES[2], true);
+        let h = html(page("diario"), true);
         for id in [
             "ss-acoes",
             "ss-dica\" hidden",
@@ -267,7 +349,7 @@ mod tests {
         }
         assert!(!h.contains(SOON_TEXT));
         assert!(html(PAGES[1], true).contains(SOON_TEXT));
-        let files = html(PAGES[3], true);
+        let files = html(page("arquivos"), true);
         for id in [
             "aq-acoes",
             "aq-dica\" hidden",
@@ -279,6 +361,23 @@ mod tests {
             assert!(files.contains(&format!("id=\"{id}")), "{id}");
         }
         assert!(!files.contains(SOON_TEXT));
+        let creatures = html(page("criaturas"), true);
+        for id in [
+            "cri-dica\" hidden",
+            "busca-wrap\" class=\"cri-busca\" hidden",
+            "cri-result",
+            "cri-filtros",
+            "filtro-vis",
+            "cri-grade",
+            "cri-dlg",
+            "cv-abs-p",
+            "cv-limpar",
+            "cv-salvar",
+        ] {
+            assert!(creatures.contains(&format!("id=\"{id}")), "{id}");
+        }
+        assert!(creatures.contains("href=\"/centelha/bestiario\""));
+        assert!(!creatures.contains(SOON_TEXT));
     }
 
     #[test]
