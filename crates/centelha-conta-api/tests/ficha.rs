@@ -16,7 +16,7 @@ use std::pin::pin;
 use std::rc::Rc;
 use std::task::{Context, Poll, Waker};
 
-use centelha_conta::tables::{self, SessionApi};
+use centelha_conta_api::tables::{self, SessionApi};
 use centelha_supabase::{
     Auth, Client, Config, Error, FichaApi, MemoryStorage, Opened, Request, Response,
     SessionStorage, Target, Transport, storage_key,

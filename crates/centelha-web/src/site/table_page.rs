@@ -4,9 +4,9 @@
 //!
 //! Port do HTML fixo do `MesaCab.astro` do site atual: o aviso de contas não configuradas, o "Carregando a mesa…",
 //! a linha do erro, a barra (voltar, nome, papel, descrição, convite, editar, sair) e as abas. Quem preenche é a
-//! tela `centelha_telas::mesa`, que vem no pacote da conta (`centelha-conta`, ADR 0009): o módulo da página
-//! ([`mount_script`]) o carrega na abertura e chama `conta_montar_mesa` com a aba. Nada disso entra no pacote
-//! comum.
+//! tela `centelha_telas::mesa`, que vem no pacote da conta (`centelha-conta`, ADR 0009) ou, na aba Criaturas, no
+//! pacote dela (`centelha-criaturas`, ADR 0010): o módulo da página ([`mount_script`]) carrega o pacote da aba na
+//! abertura e chama a entrada dele com a aba. Nada disso entra no pacote comum.
 //!
 //! A barra só mostra as abas que já têm página no site em Rust ([`PAGES`]); as outras entram com as fatias
 //! delas. As páginas respondem em `mesa?id=`, `mesa/grupo?id=`, `mesa/criaturas?id=`, `mesa/diario?id=` e `mesa/arquivos?id=`, sem barra final, que são os endereços que
@@ -14,7 +14,7 @@
 
 use leptos::prelude::*;
 
-use super::CONTA_PKG_NAME;
+use super::{CONTA_PKG_NAME, CRIATURAS_PKG_NAME};
 
 /// As abas que já têm página, na ordem do site atual (`mesa-abas.ts`; o teste confere contra a referência de
 /// paridade, `tests/parity/table-open.json`). A tela recebe todas do `centelha-supabase` e preenche as que achar
@@ -97,21 +97,33 @@ pub const PACKAGE_FAILED_TEXT: &str =
 /// O que o corpo mostra enquanto a aba não tem a sua fatia.
 pub const SOON_TEXT: &str = "O conteúdo desta aba chega numa próxima etapa.";
 
+/// O pacote que a aba carrega e a entrada que ele exporta: as Criaturas têm o seu (ADR 0010); as outras abas, o da
+/// conta.
+#[must_use]
+pub fn package_of(tab: &str) -> (&'static str, &'static str) {
+    if tab == "criaturas" {
+        (CRIATURAS_PKG_NAME, "criaturas_montar_mesa")
+    } else {
+        (CONTA_PKG_NAME, "conta_montar_mesa")
+    }
+}
+
 /// O módulo da página. Com o Supabase configurado (os `<meta>` do `<head>`), esconde o aviso, mostra o
-/// "Carregando a mesa…", carrega o pacote da conta (do mesmo domínio) e monta o cabeçalho com o caminho base e a
-/// aba; sem ele, mostra o aviso e não carrega nada.
+/// "Carregando a mesa…", carrega o pacote da aba ([`package_of`], do mesmo domínio) e monta o cabeçalho com o
+/// caminho base e a aba; sem ele, mostra o aviso e não carrega nada.
 #[must_use]
 pub fn mount_script(base: &str, tab: &str) -> String {
-    let url = format!("{base}pkg/{CONTA_PKG_NAME}.js");
+    let (pkg, entry) = package_of(tab);
+    let url = format!("{base}pkg/{pkg}.js");
     format!(
         "const setup = document.getElementById(\"mesa-setup\"), loading = document.getElementById(\"mesa-carregando\");
 if (document.querySelector('meta[name=\"centelha-supabase-url\"]')) {{
   setup.hidden = true;
   loading.hidden = false;
   try {{
-    const {{ default: init, conta_montar_mesa }} = await import(\"{url}\");
+    const {{ default: init, {entry} }} = await import(\"{url}\");
     await init();
-    await conta_montar_mesa(\"{base}\", \"{tab}\");
+    await {entry}(\"{base}\", \"{tab}\");
   }} catch (e) {{
     loading.textContent = \"{PACKAGE_FAILED_TEXT}\";
     loading.classList.add(\"erro\");
@@ -188,7 +200,7 @@ fn creatures_body(base: &str) -> AnyView {
     .into_any()
 }
 
-/// O corpo de cada aba: o HTML fixo da que já tem a sua fatia (a tela do pacote da conta preenche), o aviso nas
+/// O corpo de cada aba: o HTML fixo da que já tem a sua fatia (a tela do pacote da aba preenche), o aviso nas
 /// outras.
 fn body(tab: &str, base: &str) -> AnyView {
     match tab {
@@ -326,6 +338,16 @@ mod tests {
             h.contains("conta_montar_mesa(&quot;/centelha/&quot;, &quot;grupo&quot;)")
                 || h.contains("conta_montar_mesa(\"/centelha/\", \"grupo\")")
         );
+    }
+
+    #[test]
+    fn the_creatures_tab_loads_its_own_package() {
+        let h = html(page("criaturas"), true);
+        assert!(h.contains("/centelha/pkg/centelha_criaturas.js"), "{h}");
+        assert!(h.contains("criaturas_montar_mesa"));
+        assert!(!h.contains("centelha_conta.js"));
+        let d = html(page("diario"), true);
+        assert!(d.contains("/centelha/pkg/centelha_conta.js") && d.contains("conta_montar_mesa"));
     }
 
     #[test]

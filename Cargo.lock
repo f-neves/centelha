@@ -194,13 +194,34 @@ version = "0.1.0"
 name = "centelha-conta"
 version = "0.1.0"
 dependencies = [
+ "centelha-conta-api",
  "centelha-supabase",
  "centelha-telas",
  "js-sys",
- "serde_json",
  "wasm-bindgen",
  "wasm-bindgen-futures",
  "web-sys",
+]
+
+[[package]]
+name = "centelha-conta-api"
+version = "0.1.0"
+dependencies = [
+ "centelha-supabase",
+ "js-sys",
+ "serde_json",
+ "web-sys",
+]
+
+[[package]]
+name = "centelha-criaturas"
+version = "0.1.0"
+dependencies = [
+ "centelha-conta-api",
+ "centelha-supabase",
+ "centelha-telas",
+ "wasm-bindgen",
+ "wasm-bindgen-futures",
 ]
 
 [[package]]
@@ -270,7 +291,7 @@ dependencies = [
 name = "centelha-web"
 version = "0.1.0"
 dependencies = [
- "centelha-conta",
+ "centelha-conta-api",
  "centelha-data",
  "centelha-engine",
  "centelha-ficha-card",

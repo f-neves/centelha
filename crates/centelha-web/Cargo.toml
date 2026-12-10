@@ -108,10 +108,10 @@ js-sys = { workspace = true, optional = true }
 wasm-bindgen-futures = { version = "=0.4.80", optional = true }
 web-sys = { workspace = true, optional = true, features = ["AddEventListenerOptions", "Blob", "BlobPropertyBag", "Crypto", "CssStyleDeclaration", "CustomEvent", "CustomEventInit", "Document", "DocumentFragment", "DomRect", "DomStringMap", "DomTokenList", "Element", "Event", "EventTarget", "File", "FileList", "FileReader", "FocusEvent", "FocusOptions", "History", "HtmlCollection", "HtmlDetailsElement", "HtmlDialogElement", "HtmlElement", "HtmlImageElement", "HtmlInputElement", "HtmlOptionElement", "HtmlSelectElement", "HtmlTableElement", "HtmlTableRowElement", "HtmlTableSectionElement", "HtmlTemplateElement", "HtmlTextAreaElement", "IntersectionObserver", "IntersectionObserverEntry", "IntersectionObserverInit", "KeyboardEvent", "Location", "MediaQueryList", "MouseEvent", "Node", "NodeList", "Performance", "PointerEvent", "Response", "ScrollBehavior", "ScrollIntoViewOptions", "ScrollLogicalPosition", "ScrollToOptions", "Selection", "Storage", "SvgsvgElement", "Touch", "TouchEvent", "TouchList", "Url", "Window", "console"] }
 
-# A prova de que os id da página de entrar são os do pacote da conta (entrar_page): só nos testes,
+# A prova de que os id da página de entrar são os dos passos da conta (entrar_page): só nos testes,
 # nunca no pacote do site.
 [dev-dependencies]
-centelha-conta = { path = "../centelha-conta" }
+centelha-conta-api = { path = "../centelha-conta-api" }
 
 [lints]
 workspace = true

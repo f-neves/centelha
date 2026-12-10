@@ -6,7 +6,7 @@
 //! O pacote comum, que todas as páginas baixam, não leva o cliente do Supabase.
 //!
 //! Sem WebAssembly a página tem o texto inteiro e o formulário parado. Os `id` são os de
-//! `centelha_conta::ids`; um teste confere que todos existem no HTML pronto.
+//! `centelha_conta_api::ids`; um teste confere que todos existem no HTML pronto.
 
 use leptos::prelude::*;
 

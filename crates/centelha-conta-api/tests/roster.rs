@@ -1,6 +1,6 @@
-//! O Diário da mesa (tarefa 093) pelo pacote da conta: a sessão, a ordem dos pedidos, o que a falta de sessão faz e o
-//! trait que a tela recebe. Respostas roteirizadas e relógio dado; sem rede. Os pedidos e o que a página diz têm
-//! paridade própria com o site atual (`centelha-supabase`, `tests/diary_page.rs`).
+//! As criaturas da mesa (tarefa 098) pelo pacote da conta: a sessão, a ordem dos pedidos, o que a falta de sessão faz
+//! e o trait que a tela recebe. Respostas roteirizadas e relógio dado; sem rede. Os pedidos e o que a página diz têm
+//! paridade própria com o site atual (`centelha-supabase`, `tests/creatures_page.rs`).
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -15,10 +15,11 @@ use std::pin::pin;
 use std::rc::Rc;
 use std::task::{Context, Poll, Waker};
 
-use centelha_conta::tables::SessionApi;
+use centelha_conta_api::tables::SessionApi;
 use centelha_supabase::{
-    Auth, Client, Config, Created, DiaryApi, DiaryContext, DiaryEdit, Error, MemoryStorage,
-    NotesRead, Remote, Request, Response, SessionStorage, SessionsRead, Transport, storage_key,
+    Auth, Client, Config, Error, MemoryStorage, Remote, Request, Response, RosterApi,
+    RosterContext, RosterEdit, RosterRead, RosterWrite, SessionStorage, Transport, VariantFields,
+    storage_key,
 };
 use serde_json::{Value, json};
 
@@ -55,16 +56,14 @@ fn route(r: &Request) -> &'static str {
     let (m, u) = (r.method.as_str(), r.url.as_str());
     if u.contains("/auth/v1/token") {
         "renova"
-    } else if m == "GET" && u.contains("/rest/v1/mesa_sessoes?select=numero") {
-        "ultimo"
-    } else if m == "GET" && u.contains("/rest/v1/mesa_sessoes?") {
-        "sessoes"
-    } else if m == "POST" && u.contains("/rest/v1/mesa_sessoes") {
-        "nova"
-    } else if m == "GET" && u.contains("/rest/v1/mesa_notas?") {
-        "notas"
-    } else if m == "PATCH" && u.contains("/rest/v1/mesa_sessoes") {
-        "edita"
+    } else if m == "GET" && u.contains("/rest/v1/mesa_criaturas?") {
+        "lista"
+    } else if m == "POST" && u.contains("/rest/v1/mesa_criaturas") {
+        "insere"
+    } else if m == "PATCH" && u.contains("/rest/v1/mesa_criaturas?") {
+        "atualiza"
+    } else if m == "DELETE" && u.contains("/rest/v1/mesa_criaturas?") {
+        "apaga"
     } else {
         panic!("pedido desconhecido: {m} {u}")
     }
@@ -156,8 +155,8 @@ fn api<'a>(a: &'a Auth<Shared>, c: &'a Client<&'a Script>) -> SessionApi<'a, &'a
     SessionApi::new(a, c, || NOW)
 }
 
-fn ctx() -> DiaryContext {
-    DiaryContext {
+fn ctx() -> RosterContext {
+    RosterContext {
         table_id: "00000000-0000-4000-8000-0000000000a1".into(),
         is_master: true,
     }
@@ -168,52 +167,49 @@ fn without_a_session_nothing_is_asked_and_every_call_says_so() {
     let script = Script::new(vec![]);
     let (a, c) = (auth(None), Client::new(config(), &script));
     let api = api(&a, &c);
-    assert_eq!(block_on(api.sessions(&ctx())), Remote::NoSession);
-    assert_eq!(block_on(api.notes(&ctx())), Remote::NoSession);
+    assert_eq!(block_on(api.roster_read(&ctx())), Remote::NoSession);
     assert_eq!(
-        block_on(api.new_session(&ctx(), "2026-12-09")),
+        block_on(api.roster_add(&ctx(), "goblin")),
         Remote::NoSession
     );
-    assert_eq!(block_on(api.new_note(&ctx())), Remote::NoSession);
-    let edit = DiaryEdit::DeleteNote { id: "x".into() };
-    assert_eq!(block_on(api.edit(&edit)), Remote::NoSession);
+    assert_eq!(
+        block_on(api.roster_toggle_visible("r1", false)),
+        Remote::NoSession
+    );
+    assert_eq!(
+        block_on(api.roster_save_variant("r1", &VariantFields::default(), None)),
+        Remote::NoSession
+    );
+    let edit = RosterEdit::Remove { id: "r1".into() };
+    assert_eq!(block_on(api.roster_edit(&edit)), Remote::NoSession);
     assert!(script.order().is_empty());
 }
 
 #[test]
 fn with_a_session_the_calls_reach_the_server_in_the_page_order() {
     let script = Script::new(vec![
-        ("sessoes", ok(json!([{"id": "s1", "numero": 1}]))),
-        ("notas", ok(json!([]))),
-        ("ultimo", ok(json!([{"numero": 1}]))),
-        ("nova", json!({"status": 201, "json": null})),
-        ("edita", json!({"status": 204, "json": null})),
+        ("lista", ok(json!([{"id": "r1", "monstro_id": "goblin"}]))),
+        ("insere", json!({"status": 201, "json": null})),
+        ("atualiza", json!({"status": 204, "json": null})),
+        ("apaga", json!({"status": 204, "json": null})),
     ]);
     let (a, c) = (auth(Some(&valid())), Client::new(config(), &script));
     let api = api(&a, &c);
-    let Remote::Ready(SessionsRead::Master(list)) = block_on(api.sessions(&ctx())) else {
-        panic!("esperava as sessões do mestre");
+    let Remote::Ready(RosterRead::Rows(rows)) = block_on(api.roster_read(&ctx())) else {
+        panic!("esperava a lista");
     };
-    assert_eq!(list[0].number, "1");
+    assert_eq!(rows[0].creature_id.as_deref(), Some("goblin"));
     assert_eq!(
-        block_on(api.notes(&ctx())),
-        Remote::Ready(NotesRead::Empty(
-            centelha_supabase::EMPTY_NOTES_MASTER.into()
-        ))
+        block_on(api.roster_add(&ctx(), "goblin")),
+        Remote::Ready(RosterWrite::Done)
     );
     assert_eq!(
-        block_on(api.new_session(&ctx(), "2026-12-09")),
-        Remote::Ready(Created::Done)
+        block_on(api.roster_toggle_visible("r1", false)),
+        Remote::Ready(RosterWrite::Done)
     );
-    let edit = DiaryEdit::SessionVisible {
-        id: "s1".into(),
-        on: true,
-    };
-    assert_eq!(block_on(api.edit(&edit)), Remote::Ready(()));
-    assert_eq!(
-        script.order(),
-        ["sessoes", "notas", "ultimo", "nova", "edita"]
-    );
+    let edit = RosterEdit::Remove { id: "r1".into() };
+    assert_eq!(block_on(api.roster_edit(&edit)), Remote::Ready(()));
+    assert_eq!(script.order(), ["lista", "insere", "atualiza", "apaga"]);
 }
 
 #[test]
@@ -225,7 +221,7 @@ fn an_expired_session_is_renewed_before_the_call() {
                 json!({"access_token": "novo", "token_type": "bearer", "expires_in": 3600, "refresh_token": "r2", "user": {"id": USER}}),
             ),
         ),
-        ("sessoes", ok(json!([]))),
+        ("lista", ok(json!([]))),
     ]);
     let (a, c) = (
         auth(Some(&stored(NOW / 1000 - 10))),
@@ -233,8 +229,8 @@ fn an_expired_session_is_renewed_before_the_call() {
     );
     let api = api(&a, &c);
     assert!(matches!(
-        block_on(api.sessions(&ctx())),
-        Remote::Ready(SessionsRead::Empty(_))
+        block_on(api.roster_read(&ctx())),
+        Remote::Ready(RosterRead::Rows(_))
     ));
-    assert_eq!(script.order(), ["renova", "sessoes"]);
+    assert_eq!(script.order(), ["renova", "lista"]);
 }
