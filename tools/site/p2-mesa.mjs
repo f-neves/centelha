@@ -432,7 +432,7 @@ export async function checkMesaPart(env, rel, ctx, viewer) {
     const g = await ev(page, GROUP);
     const sayG = (m) => problem(`Grupo do mestre, ${m}: ${JSON.stringify(g)}`);
     if (JSON.stringify(g.nomes) !== JSON.stringify(['Vaga do arqueiro', 'Kael'])) sayG('os cartões (a vaga sobe)');
-    if (g.semResumo) sayG('o motor não resumiu as fichas (os catálogos da página)');
+    if (g.semResumo) sayG('o pacote da ficha resumida não resumiu as fichas');
     if (!g.aviso.includes('1 ficha(s) aguardando')) sayG('o aviso das fichas enviadas');
     if (!g.passivos || !g.visao || g.linhasVisao !== 2) sayG('as tabelas do mestre');
     // a contagem é das fichas de cada um (as do mestre aqui são só a vaga, sem dono)
@@ -502,7 +502,7 @@ export async function checkMesaPart(env, rel, ctx, viewer) {
   const sayG = (m) => problem(`Grupo do jogador, ${m}: ${JSON.stringify(g)}`);
   if (JSON.stringify(g.nomes) !== JSON.stringify(['Minha <ficha>']) || JSON.stringify(g.deFora) !== JSON.stringify(['Colega'])) sayG('os cartões');
   if (JSON.stringify(g.fisico) !== JSON.stringify(['Força2', 'Destreza3', 'Vigor1', 'Aparência2'])) sayG('o físico do colega');
-  if (g.semResumo) sayG('o motor não resumiu a ficha');
+  if (g.semResumo) sayG('o pacote da ficha resumida não resumiu a ficha');
   if (g.passivos || g.visao || g.aviso || g.codigo || g.xp || g.gravar) sayG('o jogador não vê as tabelas, o aviso, o código, o XP nem a gravação');
   if (JSON.stringify(g.membros) !== JSON.stringify(['MestreMestra', 'JogadorAna(você)'])) sayG('os membros');
   if (g.detalhe) sayG('o "Ver a ficha por dentro" apareceu sem o card de leitura');
