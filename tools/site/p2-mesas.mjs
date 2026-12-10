@@ -238,9 +238,21 @@ export async function checkMesasPart(env, rel, ctx, viewer) {
   if (!card.retrato?.startsWith(`${fakeAuth.url}/storage/v1/object/sign/personagens/`) || !card.cent) cardSay('o retrato assinado e a faísca da Centelha');
   if (!card.foco || card.overflow !== 'hidden') cardSay('o foco no fechar e a página travada atrás do modal');
   if (card.btn.text !== 'Ver ficha resumida' || card.btn.off) cardSay('o botão de volta ao normal');
+  // o Tab fica no modal (diferença de propósito, acessibilidade)
+  await ev(page, "document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true }))");
+  await ev(page, "document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', shiftKey: true, bubbles: true, cancelable: true }))");
+  const trapped = await ev(page, "document.getElementById('fr-modal').contains(document.activeElement)");
+  if (!trapped) problem('o Tab saiu do modal aberto');
   await ev(page, "document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))");
-  const closed = await ev(page, "({ hidden: document.getElementById('fr-modal').hidden, overflow: document.body.style.overflow })");
-  if (!closed.hidden || closed.overflow !== '') problem(`Esc não fechou o modal: ${JSON.stringify(closed)}`);
+  const closed = await ev(page, `({ hidden: document.getElementById('fr-modal').hidden, overflow: document.body.style.overflow, foco: document.activeElement === ${BTN(0)} })`);
+  if (!closed.hidden || closed.overflow !== '' || !closed.foco) problem(`Esc fecha o modal e devolve o foco ao botão que o abriu: ${JSON.stringify(closed)}`);
+  // reabre e fecha pelo fundo: o foco volta do mesmo jeito
+  await ev(page, `${BTN(0)}.click()`);
+  await page.waitFor("!document.getElementById('fr-modal').hidden && !!document.querySelector('#fr-body .fr-card')", 20000).catch(() => problem('o card não reabriu'));
+  await page.waitFor(`!${BTN(0)}.disabled`, 5000).catch(() => {});
+  await ev(page, "document.querySelector('#fr-modal .fr-back').click()");
+  const back = await ev(page, `({ hidden: document.getElementById('fr-modal').hidden, foco: document.activeElement === ${BTN(0)} })`);
+  if (!back.hidden || !back.foco) problem(`o fundo fecha o modal e devolve o foco: ${JSON.stringify(back)}`);
   await ev(page, `${BTN(1)}.click()`);
   await page.waitFor("document.getElementById('msg').textContent.startsWith('Erro ao abrir a ficha')", 15000).catch(() => {});
   const failed = await ev(page, `({ msg: document.getElementById('msg').textContent, erro: document.getElementById('msg').classList.contains('erro'), hidden: document.getElementById('fr-modal').hidden, text: ${BTN(1)}.textContent, off: ${BTN(1)}.disabled })`);
@@ -250,7 +262,7 @@ export async function checkMesasPart(env, rel, ctx, viewer) {
   const dataReads = await ev(page, "performance.getEntriesByType('resource').filter((r) => r.name.endsWith('dados/ficha-card.json')).length");
   if (dataReads !== 1) problem(`o arquivo de dados do card foi buscado ${dataReads} vezes, e devia ser 1`);
   const sheetReads = calls.filter((c) => c.method === 'GET' && c.path === '/rest/v1/personagens').length - 1;
-  if (sheetReads !== 2) problem(`as leituras da ficha: ${sheetReads}, e deviam ser 2`);
+  if (sheetReads !== 3) problem(`as leituras da ficha: ${sheetReads}, e deviam ser 3 (duas aberturas e o erro)`);
 
   // o pacote do card que não carrega (numa aba à parte): a página diz que não deu, e o botão volta
   {

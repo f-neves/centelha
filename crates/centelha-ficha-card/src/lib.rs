@@ -13,7 +13,7 @@
 //! gravados como texto), inclusive os que o site atual escrevia crus (regra 9).
 //!
 //! - [`card`]: o HTML do card, puro, testado no nativo contra o `cardFichaHTML` executado;
-//! - [`names`]: o dicionário de nomes (o `nomes-ficha.json.ts`) e o arquivo de dados inteiro;
+//! - [`names`](mod@names): o dicionário de nomes (o `nomes-ficha.json.ts`) e o arquivo de dados inteiro;
 //! - `browser` (só no `wasm32`): a busca do arquivo e o modal.
 
 pub mod card;
