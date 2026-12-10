@@ -11,6 +11,9 @@
 //! - a ligação ao navegador (`montar`), só no alvo `wasm32`, que só acha os elementos e repassa os
 //!   eventos.
 
+pub mod diario;
+#[cfg(target_arch = "wasm32")]
+mod dom;
 pub mod mesa;
 pub mod mesas;
 pub mod personagem;

@@ -1,7 +1,7 @@
 //! A tela de `personagem/` no navegador: implementa [`Page`] com o DOM e liga as esperas (`debounce`) do salvar.
 //! Nada aqui decide o que mostrar nem o que gravar.
 
-use std::cell::{Cell, RefCell};
+use std::cell::RefCell;
 use std::rc::Rc;
 
 use centelha_supabase::{FichaApi, FlowButton, SAVED_LABEL, SAVED_LABEL_MS, SaveApi};
@@ -13,6 +13,7 @@ use web_sys::{
     UrlSearchParams, Window,
 };
 
+use crate::dom::{Debounce, listen, ms};
 use crate::ui_dialog::{self, Dialog, Field};
 
 use super::{
@@ -39,48 +40,6 @@ impl DomPage {
             .flatten()
             .and_then(|e| e.dyn_into::<HtmlTextAreaElement>().ok())
     }
-}
-
-fn ms(v: u32) -> i32 {
-    i32::try_from(v).unwrap_or(i32::MAX)
-}
-
-/// O `debounce` da página do site atual: cada chamada desfaz a espera anterior e marca outra.
-struct Debounce {
-    window: Window,
-    ms: u32,
-    pending: Cell<Option<i32>>,
-}
-
-impl Debounce {
-    fn new(window: &Window, ms: u32) -> Rc<Self> {
-        Rc::new(Self {
-            window: window.clone(),
-            ms,
-            pending: Cell::new(None),
-        })
-    }
-
-    fn call(&self, f: impl FnOnce() + 'static) {
-        if let Some(id) = self.pending.take() {
-            self.window.clear_timeout_with_handle(id);
-        }
-        let run = Closure::once_into_js(f);
-        self.pending.set(
-            self.window
-                .set_timeout_with_callback_and_timeout_and_arguments_0(
-                    run.unchecked_ref(),
-                    ms(self.ms),
-                )
-                .ok(),
-        );
-    }
-}
-
-fn listen(target: &web_sys::EventTarget, name: &str, f: impl FnMut(Event) + 'static) {
-    let cb = Closure::<dyn FnMut(Event)>::new(f);
-    let _ = target.add_event_listener_with_callback(name, cb.as_ref().unchecked_ref());
-    cb.forget();
 }
 
 impl Page for DomPage {

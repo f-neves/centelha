@@ -1,5 +1,5 @@
-//! As páginas da mesa (`mesa` e `mesa/grupo`, F5): o cabeçalho da mesa e a barra de abas, com o corpo
-//! de cada aba vazio até a fatia dela (o Grupo na F6, o Escudo na F8).
+//! As páginas da mesa (`mesa`, `mesa/grupo` e `mesa/diario`; F5 e F10): o cabeçalho da mesa e a barra de abas,
+//! com o corpo de cada aba vazio até a fatia dela (o Grupo na F6, o Escudo na F8). O Diário (F10) já tem o seu.
 //!
 //! Port do HTML fixo do `MesaCab.astro` do site atual: o aviso de contas não configuradas, o "Carregando a mesa…",
 //! a linha do erro, a barra (voltar, nome, papel, descrição, convite, editar, sair) e as abas. Quem preenche é a
@@ -8,7 +8,7 @@
 //! comum.
 //!
 //! A barra só mostra as abas que já têm página no site em Rust ([`PAGES`]); as outras entram com as fatias
-//! delas. As páginas respondem em `mesa?id=` e `mesa/grupo?id=`, sem barra final, que são os endereços que
+//! delas. As páginas respondem em `mesa?id=`, `mesa/grupo?id=` e `mesa/diario?id=`, sem barra final, que são os endereços que
 //! `mesas/` escreve.
 
 use leptos::prelude::*;
@@ -18,7 +18,7 @@ use super::CONTA_PKG_NAME;
 /// As abas que já têm página, na ordem do site atual (`mesa-abas.ts`; o teste confere contra a referência de
 /// paridade, `tests/parity/table-open.json`). A tela recebe todas do `centelha-supabase` e preenche as que achar
 /// na barra.
-pub const PAGES: [TablePage; 2] = [
+pub const PAGES: [TablePage; 3] = [
     TablePage {
         tab: "escudo",
         path: "mesa",
@@ -37,6 +37,16 @@ pub const PAGES: [TablePage; 2] = [
         name: "Grupo",
         icon: "☗",
         hint: "Personagens, membros e aprovação de fichas",
+        master_only: false,
+    },
+    TablePage {
+        tab: "diario",
+        path: "mesa/diario",
+        title: "Diário",
+        description: "Sessões e anotações da campanha.",
+        name: "Diário",
+        icon: "✎",
+        hint: "Sessões e anotações",
         master_only: false,
     },
 ];
@@ -92,6 +102,32 @@ if (document.querySelector('meta[name=\"centelha-supabase-url\"]')) {{
     )
 }
 
+/// O corpo de cada aba: o HTML fixo da que já tem a sua fatia (a tela do pacote da conta preenche), o aviso nas
+/// outras.
+fn body(tab: &str) -> AnyView {
+    match tab {
+        "diario" => view! {
+            <section class="bloco">
+                <div class="bloco-cab">
+                    <h2>"Sessões"</h2>
+                    <div class="bloco-acoes" id="ss-acoes"></div>
+                </div>
+                <p class="muted nota-mini" id="ss-dica" hidden>"O "<strong>"resumo"</strong>" é a versão que o grupo lê quando você libera a sessão. As "<strong>"notas"</strong>" ficam sempre atrás do escudo, liberada ou não."</p>
+                <div id="ss-lista" class="ss-lista"><p class="vazio">"Carregando…"</p></div>
+            </section>
+            <section class="bloco">
+                <div class="bloco-cab">
+                    <h2>"Anotações avulsas"</h2>
+                    <div class="bloco-acoes" id="nt-acoes"></div>
+                </div>
+                <div id="nt-lista" class="nt-lista"></div>
+            </section>
+        }
+        .into_any(),
+        _ => view! { <p class="muted">{SOON_TEXT}</p> }.into_any(),
+    }
+}
+
 /// Uma página da mesa. `accounts`: o build tem o endereço e a chave pública do Supabase.
 #[component]
 pub fn TablePageView(base: String, accounts: bool, page: TablePage) -> impl IntoView {
@@ -143,9 +179,7 @@ pub fn TablePageView(base: String, accounts: bool, page: TablePage) -> impl Into
             </div>
         </div>
 
-        <div id="mesa-corpo" hidden>
-            <p class="muted">{SOON_TEXT}</p>
-        </div>
+        <div id="mesa-corpo" hidden>{body(page.tab)}</div>
         <script type="module" inner_html=script></script>
     }
 }
@@ -184,6 +218,22 @@ mod tests {
         let h = html(PAGES[0], false);
         let setup = &h[h.find("id=\"mesa-setup\"").unwrap()..];
         assert!(!setup[..setup.find('>').unwrap()].contains("hidden"));
+    }
+
+    #[test]
+    fn the_diary_has_its_two_lists_and_the_others_wait() {
+        let h = html(PAGES[2], true);
+        for id in [
+            "ss-acoes",
+            "ss-dica\" hidden",
+            "ss-lista",
+            "nt-acoes",
+            "nt-lista",
+        ] {
+            assert!(h.contains(&format!("id=\"{id}")), "{id}");
+        }
+        assert!(!h.contains(SOON_TEXT));
+        assert!(html(PAGES[1], true).contains(SOON_TEXT));
     }
 
     #[test]
