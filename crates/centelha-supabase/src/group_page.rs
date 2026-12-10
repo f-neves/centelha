@@ -35,12 +35,12 @@ use crate::group::{
 };
 use crate::group_text::message;
 use crate::http::Transport;
+use crate::js_number::js_number_text;
 use crate::mutation::Mutation;
 use crate::query::{Direction, Relation, Select};
 use crate::rows::PartyMember;
 use crate::storage::Bucket;
 use crate::table_open::NameCache;
-use crate::js_number::js_number_text;
 use crate::tables_page::js_text;
 
 /// Quem abriu a aba e para qual mesa (a conta do que o `abrirMesa` deu à página).
