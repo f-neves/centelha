@@ -1,5 +1,5 @@
 //! A tela de `personagem/` com uma página e um `FichaApi` de mentira: o que cada resposta escreve, a ordem, a
-//! trilha, o recado e a ficha que vai para o painel.
+//! trilha, o recado e a ficha que vai para o painel; e o salvar (F4b) com um `SaveApi` de mentira.
 #![allow(
     clippy::expect_used,
     clippy::panic,
@@ -13,9 +13,13 @@ use std::pin::pin;
 use std::task::{Context, Poll, Waker};
 
 use centelha_supabase::{
-    FichaApi, NOT_FOUND_TEXT, Opened, PageCharacter, PageTable, PageXp, Target, character_view,
+    FichaApi, FlowOutcome, NOT_FOUND_TEXT, Opened, PageCharacter, PageTable, PageXp, Remote,
+    SaveApi, SheetAction, Target, TextField, XpSave, character_view,
 };
-use centelha_telas::personagem::{Page, crumbs_html, load, review_html, sheet_json};
+use centelha_telas::personagem::{
+    Editing, Page, SHEET_DEBOUNCE_MS, TEXT_DEBOUNCE_MS, crumbs_html, load, review_html, save_sheet,
+    save_text, sheet_json, text_field,
+};
 use centelha_telas::{UNREACHABLE_TEXT, login_url};
 use serde_json::{Value, json};
 
@@ -78,17 +82,25 @@ impl Page for FakePage {
     fn link(&self, id: &str, href: &str, text: &str) {
         self.note(format!("link {id} {href} {text}"));
     }
-    fn field(&self, campo: &str, value: &str) {
-        self.note(format!("field {campo} {value}"));
+    fn field(&self, campo: &str, value: &str, editable: bool) {
+        let mark = if editable { " (editável)" } else { "" };
+        self.note(format!("field {campo} {value}{mark}"));
     }
     fn crumbs(&self, html: &str) {
         self.note(format!("crumbs {html}"));
     }
-    fn sheet(&self, json: &str, budget: Option<i64>) {
+    fn sheet(&self, json: &str, budget: Option<i64>, editable: bool) {
+        let mark = if editable { " (editável)" } else { "" };
         match budget {
-            Some(b) => self.note(format!("sheet {json} orcamento {b}")),
-            None => self.note(format!("sheet {json}")),
+            Some(b) => self.note(format!("sheet {json} orcamento {b}{mark}")),
+            None => self.note(format!("sheet {json}{mark}")),
         }
+    }
+    fn last_crumb(&self, label: &str) {
+        self.note(format!("last_crumb {label}"));
+    }
+    fn saved(&self) {
+        self.note("saved".to_owned());
     }
     fn replace(&self, url: &str) {
         self.note(format!("replace {url}"));
@@ -220,14 +232,14 @@ fn a_standalone_character_is_written_in_the_page_order() {
     assert_eq!(
         &log[7..11],
         [
-            "field descricao alta",
-            "field historia veio do sul",
-            "field background ",
-            "field anotacoes nota",
+            "field descricao alta (editável)",
+            "field historia veio do sul (editável)",
+            "field background  (editável)",
+            "field anotacoes nota (editável)",
         ]
     );
     assert_eq!(log[11], "hidden ficha-wrap false");
-    assert_eq!(log[12], r#"sheet {"id":{"nome":"Aria"}}"#);
+    assert_eq!(log[12], r#"sheet {"id":{"nome":"Aria"}} (editável)"#);
     assert_eq!(log.len(), 13, "sem recado: {log:?}");
 }
 
@@ -353,4 +365,183 @@ fn a_table_character_without_its_own_xp_takes_the_table_start() {
         assert!(page.has(want), "{want}: {:?}", page.log());
         assert!(page.has(note), "{note}: {:?}", page.log());
     }
+}
+
+/// O `SaveApi` de mentira: anota cada gravação e responde com `answer` (o nome salvo vem da ficha).
+struct FakeSave {
+    answer: &'static str,
+    calls: RefCell<Vec<String>>,
+}
+
+impl FakeSave {
+    fn new(answer: &'static str) -> Self {
+        Self {
+            answer,
+            calls: RefCell::new(Vec::new()),
+        }
+    }
+    fn remote<T>(&self, v: T) -> Remote<T> {
+        match self.answer {
+            "rede" => Remote::Unreachable,
+            "sessao" => Remote::NoSession,
+            _ => Remote::Ready(v),
+        }
+    }
+}
+
+impl SaveApi for FakeSave {
+    async fn save_text(&self, id: &str, field: TextField, value: &str) -> Remote<()> {
+        self.calls
+            .borrow_mut()
+            .push(format!("texto {id} {} {value}", field.column()));
+        self.remote(())
+    }
+    async fn save_sheet(
+        &self,
+        id: &str,
+        sheet: &Value,
+        summary: Option<&Value>,
+        fallback: Option<&str>,
+    ) -> Remote<String> {
+        let summary = summary.map_or_else(|| "-".to_owned(), ToString::to_string);
+        self.calls.borrow_mut().push(format!(
+            "ficha {id} {sheet} {summary} {}",
+            fallback.unwrap_or("-")
+        ));
+        let name = sheet["nome"]
+            .as_str()
+            .or(fallback)
+            .unwrap_or("Personagem")
+            .to_owned();
+        self.remote(name)
+    }
+    async fn save_xp(&self, _: &str, _: &str) -> Remote<XpSave> {
+        panic!("a F4b não salva o XP")
+    }
+    async fn run_flow(&self, _: &str, _: SheetAction<'_>) -> Remote<FlowOutcome> {
+        panic!("a F4b não roda o fluxo")
+    }
+}
+
+fn editing() -> Editing {
+    Editing {
+        id: "p1".to_owned(),
+        name: "Aria".to_owned(),
+    }
+}
+
+#[test]
+fn only_who_can_edit_gets_the_saving() {
+    let draft = json!({ "id": "p1", "dono_id": ME, "nome": "Aria", "status": "rascunho" });
+    let page = FakePage::at(&[("id", "p1")]);
+    assert_eq!(
+        run(load(&page, &FakeApi::new(ready(&draft, None, None)), BASE)),
+        Some(editing())
+    );
+    for status in ["enviado", "aprovado"] {
+        let c = json!({ "id": "p1", "dono_id": ME, "nome": "Aria", "status": status });
+        let page = FakePage::at(&[("id", "p1")]);
+        assert_eq!(
+            run(load(&page, &FakeApi::new(ready(&c, None, None)), BASE)),
+            None,
+            "{status}"
+        );
+        assert!(
+            page.has("field descricao ") && !page.has("field descricao  (editável)"),
+            "{status}: {:?}",
+            page.log()
+        );
+        assert!(
+            page.log().iter().any(|l| l == "sheet null"),
+            "{status}: {:?}",
+            page.log()
+        );
+    }
+    let other = json!({ "id": "p1", "dono_id": "outro", "nome": "Aria", "status": "rascunho" });
+    let page = FakePage::at(&[("id", "p1")]);
+    assert_eq!(
+        run(load(&page, &FakeApi::new(ready(&other, None, None)), BASE)),
+        None
+    );
+}
+
+#[test]
+fn a_saved_text_says_so_and_a_lost_one_does_not() {
+    assert_eq!(text_field("historia"), Some(TextField::History));
+    assert_eq!(text_field("outro"), None);
+    let page = FakePage::default();
+    let api = FakeSave::new("ok");
+    run(save_text(
+        &page,
+        &api,
+        &editing(),
+        TextField::Notes,
+        "linha\n\"aspas\"",
+    ));
+    assert_eq!(*api.calls.borrow(), ["texto p1 anotacoes linha\n\"aspas\""]);
+    assert_eq!(page.log(), ["saved"]);
+    for answer in ["rede", "sessao"] {
+        let page = FakePage::default();
+        run(save_text(
+            &page,
+            &FakeSave::new(answer),
+            &editing(),
+            TextField::Notes,
+            "x",
+        ));
+        assert!(page.log().is_empty(), "{answer}: {:?}", page.log());
+    }
+}
+
+#[test]
+fn a_saved_sheet_writes_the_name_in_the_header_and_the_last_crumb() {
+    let page = FakePage::default();
+    let api = FakeSave::new("ok");
+    run(save_sheet(
+        &page,
+        &api,
+        &editing(),
+        r#"{"ficha":{"nome":"Kael","b":1,"a":2},"resumo":{"pv":31}}"#,
+    ));
+    assert_eq!(
+        *api.calls.borrow(),
+        [r#"ficha p1 {"nome":"Kael","b":1,"a":2} {"pv":31} Aria"#]
+    );
+    assert_eq!(page.log(), ["text pers-nome Kael", "last_crumb Kael"]);
+    // sem resumo, o nome de reserva
+    let page = FakePage::default();
+    let api = FakeSave::new("ok");
+    run(save_sheet(&page, &api, &editing(), r#"{"ficha":{}}"#));
+    assert_eq!(*api.calls.borrow(), ["ficha p1 {} - Aria"]);
+    assert_eq!(page.log(), ["text pers-nome Aria", "last_crumb Aria"]);
+    // o que não é ficha não grava; a rede que cai não troca o cabeçalho
+    for detail in [
+        "",
+        "nada",
+        "[]",
+        r#"{"ficha":null}"#,
+        r#"{"ficha":[1]}"#,
+        r#"{"resumo":{}}"#,
+    ] {
+        let api = FakeSave::new("ok");
+        run(save_sheet(&FakePage::default(), &api, &editing(), detail));
+        assert!(api.calls.borrow().is_empty(), "{detail}");
+    }
+    let page = FakePage::default();
+    run(save_sheet(
+        &page,
+        &FakeSave::new("rede"),
+        &editing(),
+        r#"{"ficha":{"nome":"K"}}"#,
+    ));
+    assert!(page.log().is_empty());
+}
+
+#[test]
+fn the_waits_are_the_ones_of_the_current_site() {
+    // `debounce(..., 700)` dos textos e `debounce(..., 900)` do `salvarFicha` no `personagem.astro`
+    assert_eq!(TEXT_DEBOUNCE_MS, 700);
+    assert_eq!(SHEET_DEBOUNCE_MS, 900);
+    assert_eq!(centelha_supabase::SAVED_LABEL, "Salvo");
+    assert_eq!(centelha_supabase::SAVED_LABEL_MS, 1200);
 }

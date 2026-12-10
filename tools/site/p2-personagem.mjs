@@ -1,4 +1,4 @@
-// As entradas de `personagem/` na Prova 2 (tarefa 071, F4a): a ficha salva, só para ler, contra o servidor de
+// As entradas de `personagem/` na Prova 2 (tarefa 071, F4a; o salvar, F4b): a ficha salva contra o servidor de
 // contas falso do `p2-sessao.mjs`, com as tabelas respondidas por rotas acrescentadas aqui. Nenhuma conta de
 // verdade; nenhum pedido para fora da máquina.
 //
@@ -8,15 +8,19 @@
 //   sem configuração        o aviso à vista; nenhum pacote da conta, nenhum pedido ao servidor; a ilha da ficha
 //                           não desenha nada nem toca no `localStorage` da `ficha/`;
 //   sem sessão              a página manda para `entrar/?proximo=<caminho com a consulta>` e não lê as tabelas;
-//   com sessão              a ilha hidrata ANTES de a ficha chegar (a leitura do personagem demora): o cabeçalho
-//                           (o "voltar", a mesa, o nome, a trilha, o XP), o recado escapado, os quatro textos só
-//                           para ler, a ficha salva no painel (um nome com "</script>" volta como texto), os pontos
-//                           do readOnly do site atual (o que ele não escreve, o que desliga e o que esconde), e, depois
-//                           de clicar e digitar em tudo, nem o DOM da ficha nem o `localStorage` mudam; o
-//                           `centelha:ficha` da `ficha/` fica igual antes e depois; `?novo=1&mesa=` cria e vai
-//                           para a ficha nova;
+//   com sessão              o dono com a ficha em rascunho (pode editar). A ilha hidrata ANTES de a ficha chegar (a
+//                           leitura do personagem demora): o cabeçalho (o "voltar", a mesa, o nome, a trilha, o
+//                           XP), o recado escapado, os quatro textos editáveis, a ficha salva no painel (um nome com
+//                           "</script>" volta como texto); a abertura grava a ficha uma vez (como no site atual, o desenho já salva); um texto grava 700 ms depois da
+//                           última tecla e mostra "Salvo" por 1,2 s; duas mudanças seguidas no nome da ficha gravam
+//                           uma vez, 900 ms depois, com o resumo do motor, e o nome vai para o cabeçalho e para o
+//                           último degrau; o `localStorage` da `ficha/` fica igual; `?novo=1&mesa=` cria e vai para a
+//                           ficha nova;
 //   com sessão, ilha depois a ficha chega ANTES de a ilha hidratar (o WebAssembly da ficha demora): a ilha a lê
-//                           do `#ficha-salva` que já existe.
+//                           do `#ficha-salva` que já existe;
+//   com sessão, só ler      a ficha enviada (o dono não edita): os quatro textos só para ler, os pontos do readOnly
+//                           do site atual (o que ele não escreve, o que desliga e o que esconde), e, depois de clicar e
+//                           digitar em tudo, nem o DOM da ficha nem o `localStorage` mudam, e nada é gravado.
 import { NO_CONFIG_HEADER, fakeUser } from './p2-sessao.mjs';
 
 export const PERSONAGEM_REL = 'personagem/';
@@ -25,6 +29,7 @@ export const PERSONAGEM_ENTRIES = [
   { rel: PERSONAGEM_REL, part: null, viewer: 'sem sessão' },
   { rel: PERSONAGEM_REL, part: null, viewer: 'com sessão' },
   { rel: PERSONAGEM_REL, part: null, viewer: 'com sessão, ilha depois' },
+  { rel: PERSONAGEM_REL, part: null, viewer: 'com sessão, só ler' },
 ];
 
 /** A entrada é de `personagem/`? */
@@ -69,11 +74,12 @@ function addRoutes(fakeAuth) {
     if (!session) return denied;
     const id = eq(entry.query, 'id');
     if (id.endsWith('-lento')) await new Promise((ok) => setTimeout(ok, SLOW_MS));
-    const c = { ...data(session.user).character, id };
+    const c = { ...data(session.user).character, id, ...(id.includes('-enviado') ? { status: 'enviado' } : {}) };
     return { json: id.startsWith('p2-pers-1') ? [c] : [] };
   });
   fakeAuth.route('GET', (p, q) => p === '/rest/v1/mesas' && !!q?.id, ({ session }) => (session ? { json: [data(session.user).table] } : denied));
   fakeAuth.route('GET', (p) => p === '/rest/v1/personagem_xp', ({ session }) => (session ? { json: [data(session.user).xp] } : denied));
+  fakeAuth.route('PATCH', (p) => p === '/rest/v1/personagens', ({ session }) => (session ? { status: 204, raw: '', type: 'text/plain' } : denied));
   fakeAuth.route('POST', (p) => p === '/rest/v1/personagens', ({ session }) => (session ? { status: 201, json: { id: 'p2-ficha-nova' } } : denied));
 }
 
@@ -146,7 +152,8 @@ export async function checkPersonagemPart(env, rel, ctx, viewer) {
   const scenario = fakeAuth.register({ user });
   ctx.session = { scenario, kind: 'valida' };
   const after = viewer === 'com sessão, ilha depois';
-  const { page, hydrateMs } = await open(`${rel}?id=${after ? 'p2-pers-1' : 'p2-pers-1-lento'}`, { slowSheet: after ? 3000 : 0 });
+  const readOnly = viewer === 'com sessão, só ler';
+  const { page, hydrateMs } = await open(`${rel}?id=${after ? 'p2-pers-1' : readOnly ? 'p2-pers-1-lento-enviado' : 'p2-pers-1-lento'}`, { slowSheet: after ? 3000 : 0 });
   await page.waitFor("document.querySelector('#raca-sel option') && document.querySelector('.idrow .txt[data-id=nome]').value !== ''", 20000)
     .catch(() => problem('a ficha salva não apareceu no painel'));
   const order = await ev(page, 'window.__p2ordem');
@@ -174,15 +181,21 @@ export async function checkPersonagemPart(env, rel, ctx, viewer) {
   const say = (m) => problem(`${m}: ${JSON.stringify(got)}`);
   if (got.loading || got.erro) say('o "Carregando…" e o erro deviam estar escondidos');
   if (got.back[0] !== '‹ voltar à mesa' || got.back[1] !== `${base}mesa/grupo?id=p2-mesa-1`) say('o "voltar" do jogador');
-  if (got.mesa !== 'Mesa: Mesa do Norte' || got.nome !== 'Aria' || got.xp !== 'XP definido pelo mestre: 1800') say('o cabeçalho');
-  if (got.recado !== '<strong>O mestre pediu ajustes:</strong> Baixe a &lt;Força&gt;' || !got.recadoVisto) say('o recado escapado');
+  // quem pode editar: a gravação da abertura (900 ms depois) já põe o nome da ficha no cabeçalho e no último degrau
+  const opened = readOnly ? ['Aria'] : ['Aria', NAME];
+  if (got.mesa !== 'Mesa: Mesa do Norte' || !opened.includes(got.nome) || got.xp !== 'XP definido pelo mestre: 1800') say('o cabeçalho');
+  // o recado é só do dono com a ficha em rascunho
+  if (readOnly ? got.recadoVisto : (got.recado !== '<strong>O mestre pediu ajustes:</strong> Baixe a &lt;Força&gt;' || !got.recadoVisto)) say('o recado escapado');
   const wantCrumbs = [['Início', base], ['Mesas / Fichas', `${base}mesas`], ['Mesa do Norte', `${base}mesa/grupo?id=p2-mesa-1`], ['Aria', null]];
-  if (JSON.stringify(got.crumbs) !== JSON.stringify(wantCrumbs)) say('a trilha');
-  if (JSON.stringify(got.ta) !== JSON.stringify([['descricao', 'alta', true], ['historia', 'veio do sul', true], ['background', '', true], ['anotacoes', 'nota <b>', true]])) say('os quatro textos só para ler');
+  const crumbsOk = opened.some((n) => JSON.stringify(got.crumbs) === JSON.stringify([...wantCrumbs.slice(0, -1), [n, null]]));
+  if (!crumbsOk || got.crumbs.at(-1)?.[0] !== got.nome) say('a trilha');
+  if (JSON.stringify(got.ta) !== JSON.stringify([['descricao', 'alta', readOnly], ['historia', 'veio do sul', readOnly], ['background', '', readOnly], ['anotacoes', 'nota <b>', readOnly]])) say(readOnly ? 'os quatro textos só para ler' : 'os quatro textos editáveis');
   if (got.fichaNome !== NAME || got.scripts !== 1 || got.pwn !== null || got.imgs !== 0) say('a ficha salva no painel, com o nome como texto');
   if (!got.historia) say('a aba História');
   // o XP do mestre no lugar do da ficha, com o campo travado (budgetValor e budgetLocked)
   if (JSON.stringify(got.orc.slice(0, 3)) !== JSON.stringify(['1800', true, 'O XP é definido pelo mestre da mesa.']) || got.orc[4] !== '1800' || !/^\d+$/.test(got.orc[3]) || +got.orc[3] > 1800) say('o XP da mesa');
+
+  if (!readOnly) return checkEditing(page, ctx, { problem, calls, local, LOCAL_WANT, env, rel, user, fakeAuth, base, hydrateMs });
 
   // o que o readOnly do site atual não escreve e o que ele desliga
   const ro = await ev(page, `(() => {
@@ -223,6 +236,53 @@ export async function checkPersonagemPart(env, rel, ctx, viewer) {
   if (afterSnap !== before) problem(`o DOM da ficha mudou depois dos cliques e da digitação (${before.length} para ${afterSnap.length} caracteres)`);
   if ((await local(page)) !== LOCAL_WANT) problem(`o localStorage da ficha/ mudou depois dos cliques: ${await local(page)}`);
   if (calls.some((c) => c.method !== 'GET')) problem(`a ficha só para ler escreveu no servidor: ${JSON.stringify(calls.filter((c) => c.method !== 'GET'))}`);
+  return `ilhas em ${hydrateMs} ms`;
+}
+
+/**
+ * A ficha que o dono pode editar (rascunho, F4b): os textos gravam 700 ms depois da última tecla e mostram "Salvo"
+ * por 1,2 s; a ficha grava 900 ms depois da última mudança, uma vez só para mudanças seguidas, com o resumo do motor,
+ * e o nome novo vai para o cabeçalho e para o último degrau; o `localStorage` da `ficha/` não muda. Depois,
+ * `?novo=1&mesa=` cria e vai para a ficha nova.
+ */
+async function checkEditing(page, ctx, { problem, calls, local, LOCAL_WANT, env, rel, user, fakeAuth, base, hydrateMs }) {
+  const ev = (e) => page.eval(e);
+  const sleep = (ms) => new Promise((ok) => setTimeout(ok, ms));
+  const patches = () => calls.filter((c) => c.method === 'PATCH');
+  // como no site atual, desenhar a ficha aberta já a salva (o recompute do montarFicha chama o save): uma gravação
+  // da ficha normalizada, 900 ms depois
+  await sleep(1500);
+  const opening = patches();
+  let first = null;
+  try { first = JSON.parse(opening[0]?.body ?? 'null'); } catch {}
+  if (opening.length !== 1 || first?.ficha?.nome !== NAME || first?.nome !== NAME || typeof first?.resumo?.pv !== 'number') problem(`a gravação da abertura: ${JSON.stringify(opening).slice(0, 400)}`);
+  const writes = () => patches().slice(opening.length);
+  // um texto
+  // a caixa fica na aba História, escondida: o valor e o evento `input` direto, como a digitação os deixa
+  await ev("((t) => { t.value += ' e do mar'; t.dispatchEvent(new Event('input', { bubbles: true })); })(document.querySelector('textarea[data-campo=historia]'))");
+  await sleep(350);
+  if (writes().length) problem('o texto gravou antes dos 700 ms');
+  await page.waitFor("document.getElementById('txt-status').textContent === 'Salvo'", 4000).catch(() => problem('o "Salvo" do texto não apareceu'));
+  const text = writes();
+  if (text.length !== 1 || text[0].path !== '/rest/v1/personagens' || text[0].query !== '?id=eq.p2-pers-1-lento' || text[0].body !== JSON.stringify({ historia: 'veio do sul e do mar' })) problem(`o texto gravado: ${JSON.stringify(text)}`);
+  await page.waitFor("document.getElementById('txt-status').textContent === ''", 4000).catch(() => problem('o "Salvo" não sumiu'));
+  // a ficha: duas mudanças seguidas no nome, uma gravação
+  await ev("((i) => { i.value = 'Ka'; i.dispatchEvent(new Event('input', { bubbles: true })); i.value = 'Kael'; i.dispatchEvent(new Event('input', { bubbles: true })); })(document.querySelector('.idrow .txt[data-id=nome]'))");
+  await sleep(500);
+  if (writes().length !== 1) problem('a ficha gravou antes dos 900 ms');
+  await page.waitFor("document.getElementById('pers-nome').textContent === 'Kael'", 5000).catch(() => problem('o nome novo não foi para o cabeçalho'));
+  await sleep(300);
+  const sheet = writes().slice(1);
+  let body = null;
+  try { body = JSON.parse(sheet[0]?.body ?? 'null'); } catch {}
+  const keys = body ? Object.keys(body).join(',') : '';
+  if (sheet.length !== 1 || keys !== 'ficha,resumo,nome,conceito,atualizado_em' || body.ficha?.nome !== 'Kael' || body.nome !== 'Kael' || body.conceito !== 'Bardo'
+    || typeof body.resumo?.pv !== 'number' || typeof body.resumo?.soak?.corte !== 'number' || !/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z$/.test(body.atualizado_em)) {
+    problem(`a ficha gravada: ${JSON.stringify(sheet)}`);
+  }
+  const crumb = await ev("document.querySelector('main.content nav.crumbs').lastElementChild.textContent");
+  if (crumb !== 'Kael') problem(`o último degrau: ${crumb}`);
+  if ((await local(page)) !== LOCAL_WANT) problem(`o localStorage da ficha/ mudou ao editar: ${await local(page)}`);
 
   // `?novo=1&mesa=`: cria na mesa e vai para a ficha nova
   // a ficha nova sai antes de as ilhas hidratarem, para `personagem?id=` (sem a barra, como o site atual): o
@@ -238,7 +298,7 @@ export async function checkPersonagemPart(env, rel, ctx, viewer) {
   await tab.goto(`${env.server.origin}${base}${rel}?novo=1&mesa=p2-mesa-1`);
   const novo = { page: tab };
   await novo.page.waitFor(`[${JSON.stringify(`${base}personagem`)}, ${JSON.stringify(`${base}personagem/`)}].includes(location.pathname) && location.search === '?id=p2-ficha-nova'`, 15000)
-    .catch(async () => problem(`a ficha nova não abriu: ${await ev(novo.page, 'location.href').catch(() => '?')}`));
+    .catch(async () => problem(`a ficha nova não abriu: ${await novo.page.eval('location.href').catch(() => '?')}`));
   const insert = calls.find((c) => c.method === 'POST' && c.path === '/rest/v1/personagens');
   if (!insert || !insert.body.includes('"mesa_id":"p2-mesa-1"') || !insert.body.includes(`"dono_id":"${user.id}"`)) problem(`o pedido de criar: ${JSON.stringify(insert)}`);
   const strays = fakeAuth.unexpected.filter((u) => !u.includes('/auth/v1/'));
