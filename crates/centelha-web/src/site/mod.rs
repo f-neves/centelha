@@ -34,6 +34,7 @@ pub mod sheet_page;
 pub mod sheet_traits;
 mod slug;
 mod slug_table;
+pub mod table_bestiary;
 pub mod table_page;
 pub mod techniques;
 pub mod text;
@@ -162,6 +163,7 @@ pub const LOGIN_REQUIRED: &[&str] = &[
     table_page::PAGES[1].path,
     table_page::PAGES[2].path,
     table_page::PAGES[3].path,
+    table_page::PAGES[4].path,
 ];
 
 /// O caminho base com `/` no começo e no fim (`centelha` vira `/centelha/`;
@@ -1021,6 +1023,8 @@ impl Site {
         self.copy_bestiary_images(out_dir)?;
         // o card completo de cada criatura, que o editor do bestiário busca ao abrir uma
         creature_files::write_creature_files(&self.content_dir, out_dir)?;
+        // o bestiário magro que a aba Criaturas da mesa busca ao abrir
+        table_bestiary::write_table_bestiary(&self.content_dir, out_dir)?;
         // os nomes, as regras e o equipamento da ficha resumida, que o pacote dela busca no primeiro clique
         let card = out_dir.join(centelha_ficha_card::DATA_FILE);
         if let Some(parent) = card.parent() {
@@ -1295,7 +1299,7 @@ fn glossary_scales(
 }
 
 /// As páginas fora da busca e com `noindex`: o editor do bestiário (tarefa 059), a entrada (tarefa 081) e as que
-/// exigem login e só têm texto útil depois da sessão (`mesas/`, tarefa 068, `personagem/`, tarefa 071, e as da mesa, F5, F9 e F10).
+/// exigem login e só têm texto útil depois da sessão (`mesas/`, tarefa 068, `personagem/`, tarefa 071, e as da mesa, F5, F7, F9 e F10).
 /// O `<main>` leva `data-pagefind-ignore="all"`, sem `data-pagefind-body`.
 pub(crate) fn out_of_search(path: &str) -> bool {
     [
@@ -1307,6 +1311,7 @@ pub(crate) fn out_of_search(path: &str) -> bool {
         table_page::PAGES[1].path,
         table_page::PAGES[2].path,
         table_page::PAGES[3].path,
+        table_page::PAGES[4].path,
     ]
     .contains(&path)
 }

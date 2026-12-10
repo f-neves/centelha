@@ -403,7 +403,8 @@ pub async fn conta_montar_mesas(base: String) {
 }
 
 /// Monta a página da mesa (F5): o módulo da página a chama, com o caminho base do site e a aba da página
-/// (`escudo` em `mesa`, `grupo` em `mesa/grupo`, `diario` em `mesa/diario`, `arquivos` em `mesa/arquivos`), depois de carregar o pacote. A tela (`centelha_telas::mesa`)
+/// (`escudo` em `mesa`, `grupo` em `mesa/grupo`, `diario` em `mesa/diario`, `arquivos` em `mesa/arquivos`,
+/// `criaturas` em `mesa/criaturas`), depois de carregar o pacote. A tela (`centelha_telas::mesa`)
 /// desenha e liga; aqui só entra a sessão.
 #[wasm_bindgen]
 pub async fn conta_montar_mesa(base: String, aba: String) {
@@ -415,7 +416,7 @@ pub async fn conta_montar_mesa(base: String, aba: String) {
     else {
         return;
     };
-    // o corpo da aba, quando ela já tem o seu (o Diário, F10; os Arquivos, F9)
+    // o corpo da aba, quando ela já tem o seu (o Diário, F10; os Arquivos, F9; as Criaturas, F7)
     let table = header.table;
     match aba.as_str() {
         "diario" => {
@@ -432,6 +433,13 @@ pub async fn conta_montar_mesa(base: String, aba: String) {
                 is_master: table.is_master,
             };
             centelha_telas::arquivos::montar(&doc, &base, ctx, api).await;
+        }
+        "criaturas" => {
+            let ctx = RosterContext {
+                table_id: table.id,
+                is_master: table.is_master,
+            };
+            centelha_telas::criaturas::montar(&doc, &base, ctx, api).await;
         }
         _ => {}
     }
