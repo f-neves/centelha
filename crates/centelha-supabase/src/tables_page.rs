@@ -163,6 +163,11 @@ pub struct CharacterCard {
     pub portrait: Option<String>,
     /// O enquadramento do retrato (`object-position`, `transform-origin` e `scale`), no mesmo texto do site atual.
     pub portrait_style: String,
+    /// O enquadramento cru (`imagem_pos`), só quando é objeto (`q` do `mesas.astro`): o que o botão "Ver ficha
+    /// resumida" leva em `data-pos`. O card usa `x`, `y` e `z` com os padrões dele.
+    pub portrait_pos: Option<Value>,
+    /// O nome cru da mesa (`p.mesa?.nome`), quando há; `place` já troca a falta dele por [`STANDALONE_TEXT`].
+    pub table_name: Option<String>,
 }
 
 /// Os cartões das fichas. `signed` é a resposta do Storage para [`portrait_paths`], na mesma ordem (um
@@ -197,6 +202,15 @@ pub fn character_cards(rows: &[MyCharacter], signed: Option<&[SignedUrl]>) -> Ve
                 .unwrap_or_else(|| STANDALONE_TEXT.to_owned()),
             portrait: urls.get(p.id.as_str()).map(|u| (*u).to_owned()),
             portrait_style: portrait_style(p.image_position.as_ref()),
+            portrait_pos: p
+                .image_position
+                .clone()
+                .filter(|v| v.is_object() || v.is_array()),
+            table_name: p
+                .table
+                .as_ref()
+                .and_then(|t| t.name.clone())
+                .filter(|n| !n.is_empty()),
         })
         .collect()
 }

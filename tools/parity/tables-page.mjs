@@ -110,6 +110,9 @@ function factsOf(listPers, listTables) {
         retrato: /<img src="([^"]*)"/.exec(b) ? entities(/<img src="([^"]*)"/.exec(b)[1]) : null,
         estilo: /<img [^>]*style="([^"]*)"/.exec(b) ? entities(/<img [^>]*style="([^"]*)"/.exec(b)[1]) : null,
         vazio: b.includes('pc-vazio'),
+        // o que o botão "Ver ficha resumida" leva: o nome da mesa (vazio sem mesa) e o enquadramento cru (`{}` sem ele)
+        mesaNome: attr(b.slice(b.indexOf('data-resumo')), 'data-mesa'),
+        pos: JSON.parse(attr(b.slice(b.indexOf('data-resumo')), 'data-pos')),
       })),
     };
   }
@@ -172,7 +175,7 @@ async function runScenario({ PostgrestClient, StorageClient, code }, sc) {
   const store = new Map();
   const localStorage = { getItem: (k) => (store.has(k) ? store.get(k) : null), setItem: (k, v) => store.set(k, String(v)) };
   const location = { href: '' };
-  const factory = new AsyncFunction('getSupabase', 'exigirLogin', 'supabaseConfigurado', 'document', 'localStorage', 'location', code + '\nreturn main;');
+  const factory = new AsyncFunction('getSupabase', 'exigirLogin', 'supabaseConfigurado', 'document', 'localStorage', 'location', '__card', code + '\nreturn main;');
   const main = await factory(() => sb, async () => ({ id: UID }), true, document, localStorage, location, card);
   let threw = null;
   try { await main(); } catch (e) { threw = String(e?.message ?? e); }
