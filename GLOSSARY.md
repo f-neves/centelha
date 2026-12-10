@@ -943,3 +943,11 @@ O pacote comum deixou de ficar sem o `centelha-data`: desde a tarefa 067, a feat
 | ficha resumida | sheet summary (`SheetApi`, `centelha-ficha-card`) | Arquivos da mesa | table files (`table_files_page`, `TableFilesApi`) |
 | Criaturas da mesa (a lista do mestre) | roster (`creatures_page`, `RosterApi`) | variante da casa | variant (`variant_data`) |
 | diálogo do site | `ui_dialog` (`dialog.ui-dlg`) | leitura enxuta das regras do card | `SummaryRules` |
+
+## Abas da mesa (acréscimo de 10/12, PRs 309 a 316)
+
+| Português | Inglês | Português | Inglês |
+|---|---|---|---|
+| casca da mesa (cabeçalho e abas) | table shell (`mesa`, `table_open`) | Grupo da mesa | group (`group_page`, `montar_grupo`) |
+| Diário da mesa | diary (`diario`) | card da criatura | creature card (`criaturas`) |
+| bestiário magro da mesa | table bestiary (`mesa-bestiario.json`) | pacote por aba | per-tab package (ADR 0010) |
