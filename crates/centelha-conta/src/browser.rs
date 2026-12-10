@@ -17,9 +17,9 @@ use centelha_supabase::{
     ActionResult, AttachmentUpload, Auth, Client, Config, Created, DiaryApi, DiaryContext,
     DiaryEdit, FetchTransport, FichaApi, FileItem, FileList, FileUpload, FilesApi, FlowOutcome,
     LinkAdd, LinkResult, Loaded, MesasApi, NotesRead, OpenTarget, Opened, PortraitUpload, Remote,
-    SaveApi, SessionStorage, SessionsRead, SheetAction, TableFileEdit, TableFileItem,
-    TableFilesApi, TableFilesContext, TableFilesRead, TablePlayer, Target, TextField, UploadResult,
-    XpSave,
+    SaveApi, SessionStorage, SessionsRead, SheetAction, SheetApi, SheetRead, TableFileEdit,
+    TableFileItem, TableFilesApi, TableFilesContext, TableFilesRead, TablePlayer, Target,
+    TextField, UploadResult, XpSave,
 };
 use wasm_bindgen::JsCast;
 use wasm_bindgen::prelude::{Closure, wasm_bindgen};
@@ -410,6 +410,13 @@ pub fn ficha_api() -> Option<BrowserApi> {
 impl FichaApi for BrowserApi {
     fn open(&self, target: &Target) -> impl Future<Output = Opened> {
         tables::open_character(&self.auth, &self.client, now_ms(), target)
+    }
+}
+
+/// O [`SheetApi`] do "Ver ficha resumida" de `mesas/` (tarefa 072): a mesma sessão e o mesmo `fetch`.
+impl SheetApi for BrowserApi {
+    fn character_sheet(&self, character_id: &str) -> impl Future<Output = SheetRead> {
+        tables::character_sheet(&self.auth, &self.client, now_ms(), character_id)
     }
 }
 
