@@ -212,9 +212,15 @@ const SHEET_REFS = [
   "ticks|Velocidade|forca-arremesso",
 ];
 const SHEET_REF_ROOTS = '#fvitais, #xpBreak, #attrs, #power, #skills, #secondary, #forca-arremesso';
-// (a `404.html` é arquivo, não pasta com `index.html`)
+// (a `404.html` é arquivo, não pasta com `index.html`). A ficha é a página que carrega o pacote dela
+// (`centelha_ficha`): ter os catálogos da ficha (`ficha-regras`...) não basta, porque outra página pode trazê-los
+// sem ser a ficha.
 // `personagem/` tem o esqueleto da ficha, mas é a ficha salva: tem as entradas próprias (`p2-personagem.mjs`)
-const isSheet = (rel) => rel !== PERSONAGEM_REL && readFileSync(rel.endsWith('.html') ? join(dist, rel) : join(dist, rel, 'index.html'), 'utf8').includes('id="ficha-regras"');
+const isSheet = (rel) => {
+  if (rel === PERSONAGEM_REL) return false;
+  const html = readFileSync(rel.endsWith('.html') ? join(dist, rel) : join(dist, rel, 'index.html'), 'utf8');
+  return html.includes('id="ficha-regras"') && html.includes('centelha_ficha');
+};
 // `SHEET_PART` (números de 1 ao total de `SHEET_PARTS`, separados por vírgula) roda só essas partes
 // da ficha, e `SHEET_REPEAT=n` repete cada uma n vezes: para medir uma
 // oscilação (o job "Repetir a ficha" do CI, por "Run workflow").
@@ -716,6 +722,8 @@ async function openWithIslands(contextId, ctx, url, tab = null) {
     // pacote do card que ela bloqueia numa aba à parte.
     if (ctx.viewer === 'com sessão' && p.entry.url?.startsWith(`${fakeAuth.url}/rest/v1/personagens?select=ficha&id=eq.p2-ficha-2`) && /status of 500/.test(p.entry.text)) return;
     if (ctx.viewer === 'com sessão' && p.entry.url?.includes('/pkg/centelha_ficha_card') && /ERR_BLOCKED_BY_CLIENT/.test(p.entry.text)) return;
+    // O código de ficha recusado que a entrada do Grupo com sessão manda de propósito (F6).
+    if (ctx.viewer === 'com sessão' && p.entry.url?.startsWith(`${fakeAuth.url}/rest/v1/rpc/reivindicar_ficha`) && /status of 400/.test(p.entry.text)) return;
     if (['error', 'warning'].includes(p.entry.level)) messages.push(`log.${p.entry.level}: ${p.entry.text} ${p.entry.url ?? ''}`);
   });
   await page.send('Page.enable');
@@ -1542,8 +1550,9 @@ async function reloadAndWait(page) {
  * que só a ficha preenche. Fora da ficha, não espera nada.
  */
 async function sheetDrawn(page) {
-  // a ficha salva (`personagem/`) só desenha quando a ficha chega do banco: quem espera é a entrada dela
-  if (!(await page.eval("!!document.getElementById('ficha-regras') && !document.querySelector('[data-ficha=salva]')").catch(() => false))) return;
+  // o seletor de raça é só da ficha (os catálogos `ficha-regras` podem vir em outra página); a ficha salva
+  // (`personagem/`) só desenha quando a ficha chega do banco: quem espera é a entrada dela
+  if (!(await page.eval("!!document.getElementById('raca-sel') && !document.querySelector('[data-ficha=salva]')").catch(() => false))) return;
   try {
     await page.waitFor("document.querySelectorAll('#raca-sel option').length > 0", 10000);
   } catch {

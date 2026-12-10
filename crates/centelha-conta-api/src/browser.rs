@@ -1,21 +1,23 @@
 //! A sessão do navegador (só no alvo wasm32): o `localStorage` como armazenamento da sessão, a configuração que o
 //! gerador gravou no `<head>` e o [`BrowserApi`] que as telas recebem. Nada aqui é exportado ao JavaScript: as
-//! entradas são dos pacotes (`centelha-conta` e `centelha-criaturas`, ADR 0010).
+//! entradas são dos pacotes (`centelha-conta`, `centelha-criaturas` e `centelha-grupo`, ADR 0010).
 
 use std::cell::RefCell;
 use std::collections::HashMap;
 
 use centelha_supabase::{
-    ActionResult, AttachmentUpload, Auth, Client, Config, Created, DiaryApi, DiaryContext,
-    DiaryEdit, FetchTransport, FichaApi, FileItem, FileList, FileUpload, FilesApi, FlowOutcome,
-    LinkAdd, LinkResult, Loaded, MesasApi, NameCache, NotesRead, OpenTarget, Opened,
-    PortraitUpload, Remote, RosterApi, RosterContext, RosterEdit, RosterRead, RosterWrite, SaveApi,
-    SessionStorage, SessionsRead, SheetAction, SheetApi, SheetRead, TableApi, TableFileEdit,
-    TableFileItem, TableFilesApi, TableFilesContext, TableFilesRead, TableOpened, TablePlayer,
-    Target, TextField, UploadResult, VariantFields, XpSave,
+    ActionResult, AttachmentUpload, Auth, ChangeError, Client, Config, Created, DiaryApi,
+    DiaryContext, DiaryEdit, FetchTransport, FichaApi, FileItem, FileList, FileUpload, FilesApi,
+    FlowOutcome, GroupApi, GroupChange, GroupContext, GroupRead, ImageCache, LinkAdd, LinkResult,
+    Loaded, MembersRead, MesasApi, NameCache, NotesRead, OpenTarget, Opened, PortraitUpload,
+    Remote, RosterApi, RosterContext, RosterEdit, RosterRead, RosterWrite, SaveApi, SessionStorage,
+    SessionsRead, SheetAction, SheetApi, SheetRead, TableApi, TableFileEdit, TableFileItem,
+    TableFilesApi, TableFilesContext, TableFilesRead, TableOpened, TablePlayer, Target, TextField,
+    UploadResult, VariantFields, XpSave,
 };
 use web_sys::{Document, Storage, Window};
 
+use crate::group::GroupSessionApi;
 use crate::ids;
 use crate::table::TableSessionApi;
 use crate::tables;
@@ -102,6 +104,8 @@ pub struct BrowserApi {
     client: Client<FetchTransport>,
     /// Os nomes das contas já lidos pela mesa (o `CACHE_NOMES`), enquanto a página vive.
     names: RefCell<NameCache>,
+    /// As URLs assinadas dos retratos já lidas pelo Grupo (o `CACHE_URL`), enquanto a página vive.
+    images: RefCell<ImageCache>,
 }
 
 /// O [`MesasApi`] da página, ou nada quando o site foi montado sem o projeto configurado.
@@ -111,6 +115,7 @@ pub fn mesas_api() -> Option<BrowserApi> {
         auth: Auth::new(BrowserStorage),
         client: client()?,
         names: RefCell::new(NameCache::new()),
+        images: RefCell::new(ImageCache::new()),
     })
 }
 
@@ -135,6 +140,11 @@ impl SheetApi for BrowserApi {
 }
 
 impl BrowserApi {
+    /// O `GroupSessionApi` desta sessão do navegador: a aba Grupo, com os nomes e os retratos guardados.
+    fn group_api(&self) -> GroupSessionApi<'_, FetchTransport, BrowserStorage> {
+        GroupSessionApi::new(&self.auth, &self.client, now_ms, &self.names, &self.images)
+    }
+
     /// O `SessionApi` desta sessão do navegador (o mesmo que o teste usa com transporte de mentira).
     fn session_api(&self) -> SessionApi<'_, FetchTransport, BrowserStorage> {
         SessionApi::new(&self.auth, &self.client, now_ms)
@@ -376,5 +386,51 @@ impl MesasApi for BrowserApi {
 
     fn join_table(&self, code: &str) -> impl Future<Output = ActionResult> {
         tables::join_table(&self.auth, &self.client, now_ms(), code)
+    }
+}
+
+/// O [`GroupApi`] da aba Grupo (tarefa 092): a mesma sessão, o mesmo `fetch` e os nomes e retratos guardados.
+impl GroupApi for BrowserApi {
+    async fn read(&self, ctx: &GroupContext) -> Remote<GroupRead> {
+        self.group_api().read(ctx).await
+    }
+
+    async fn members(&self, ctx: &GroupContext) -> Remote<MembersRead> {
+        self.group_api().members(ctx).await
+    }
+
+    async fn change(
+        &self,
+        ctx: &GroupContext,
+        change: GroupChange,
+    ) -> Remote<Result<(), ChangeError>> {
+        self.group_api().change(ctx, change).await
+    }
+
+    async fn create_slot(
+        &self,
+        ctx: &GroupContext,
+        name: &str,
+        concept: &str,
+        label: &str,
+    ) -> Remote<Result<Option<String>, String>> {
+        self.group_api()
+            .create_slot(ctx, name, concept, label)
+            .await
+    }
+
+    async fn save_summary(
+        &self,
+        ctx: &GroupContext,
+        character_id: &str,
+        summary: &serde_json::Value,
+    ) -> Remote<()> {
+        self.group_api()
+            .save_summary(ctx, character_id, summary)
+            .await
+    }
+
+    async fn claim(&self, ctx: &GroupContext, code: &str) -> Remote<Result<String, String>> {
+        self.group_api().claim(ctx, code).await
     }
 }

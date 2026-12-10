@@ -5,16 +5,17 @@
 use std::cell::RefCell;
 use std::rc::Rc;
 
-use centelha_supabase::{OpenedTable, TableApi, js_trim};
+use centelha_supabase::{GroupApi, OpenedTable, TableApi, js_trim};
 use js_sys::{Function, Promise};
 use wasm_bindgen::prelude::Closure;
 use wasm_bindgen::{JsCast, JsValue};
 use wasm_bindgen_futures::{JsFuture, spawn_local};
 use web_sys::{
-    Document, Event, HtmlAnchorElement, HtmlDialogElement, HtmlElement, HtmlInputElement,
-    HtmlTextAreaElement, UrlSearchParams, Window,
+    Document, Element, Event, HtmlAnchorElement, HtmlButtonElement, HtmlDialogElement, HtmlElement,
+    HtmlInputElement, HtmlTextAreaElement, KeyboardEvent, Url, UrlSearchParams, Window,
 };
 
+use super::group::{self, GroupConfirm, GroupPage, GroupState, GroupView, SlotForm};
 use super::{Confirm, Page, ids};
 use crate::escape;
 
@@ -315,6 +316,455 @@ impl Page for DomPage {
     }
 }
 
+impl GroupPage for DomPage {
+    async fn sheet_summaries(&self, sheets: &str) -> Option<String> {
+        // o carregador global que o módulo da página define (o mesmo de `mesas/`)
+        let loader =
+            js_sys::Reflect::get(&self.window, &JsValue::from_str(crate::mesas::CARD_LOADER))
+                .ok()?
+                .dyn_into::<Function>()
+                .ok()?;
+        let module = JsFuture::from(
+            loader
+                .call0(&JsValue::NULL)
+                .ok()?
+                .dyn_into::<Promise>()
+                .ok()?,
+        )
+        .await
+        .ok()?;
+        let f = js_sys::Reflect::get(&module, &JsValue::from_str("ficha_card_resumos"))
+            .ok()?
+            .dyn_into::<Function>()
+            .ok()?;
+        let promise = f
+            .call2(
+                &JsValue::NULL,
+                &JsValue::from_str(&self.base),
+                &JsValue::from_str(sheets),
+            )
+            .ok()?
+            .dyn_into::<Promise>()
+            .ok()?;
+        JsFuture::from(promise).await.ok()?.as_string()
+    }
+
+    fn show_group(&self, view: &GroupView) {
+        let doc = &self.doc;
+        let html = |id: &str, h: &str| {
+            if let Some(e) = doc.get_element_by_id(id) {
+                e.set_inner_html(h);
+            }
+        };
+        html(group::ids::NOTICE, &view.notice);
+        html(group::ids::GRID, &view.grid);
+        for (section, id, h) in [
+            (
+                group::ids::PASSIVES_SECTION,
+                group::ids::PASSIVES,
+                &view.passives,
+            ),
+            (
+                group::ids::OVERVIEW_SECTION,
+                group::ids::OVERVIEW,
+                &view.overview,
+            ),
+        ] {
+            if let Some(h) = h {
+                html(id, h);
+            }
+            set_hidden(doc, section, h.is_none());
+        }
+    }
+
+    fn show_members(&self, html: &str) {
+        if let Some(e) = self.doc.get_element_by_id(group::ids::MEMBERS) {
+            e.set_inner_html(html);
+        }
+    }
+
+    fn show_new_slot(&self) {
+        set_hidden(&self.doc, group::ids::NEW_SLOT, false);
+    }
+
+    fn hide_slot_buttons(&self) {
+        set_hidden(&self.doc, group::ids::NEW_SLOT, true);
+        set_hidden(&self.doc, group::ids::CLAIM_CODE, true);
+    }
+
+    async fn confirm_group(&self, q: &GroupConfirm) -> bool {
+        let body = format!("<p class=\"ui-dlg-msg\">{}</p>", escape(&q.text));
+        self.dialog(q.title, &body, q.ok, true, q.danger, None)
+            .await
+            .0
+    }
+
+    async fn ask(&self, title: &str, label: &str, ok: &str) -> Option<String> {
+        // o campo do `uiPerguntar` (`campoHTML`), vazio
+        let body = format!(
+            "<label class=\"ui-dlg-campo\" for=\"uidlg-c0\"><span class=\"ui-dlg-rot\">{}</span><input id=\"uidlg-c0\" name=\"v\" type=\"text\" value=\"\" placeholder=\"\" /></label>",
+            escape(label)
+        );
+        match self.dialog(title, &body, ok, true, false, None).await {
+            (true, Some(dlg)) => Some(field(&dlg, "v")),
+            _ => None,
+        }
+    }
+
+    async fn notice(&self, title: &str, text: &str) {
+        let body = format!("<p class=\"ui-dlg-msg\">{}</p>", escape(text));
+        let _ = self
+            .dialog(title, &body, "Entendi", false, false, None)
+            .await;
+    }
+
+    async fn slot_form(&self) -> Option<SlotForm> {
+        use group::ids as g;
+        let dlg = by_id::<HtmlDialogElement>(&self.doc, g::SLOT_DIALOG)?;
+        let input = |id: &str| by_id::<HtmlInputElement>(&self.doc, id);
+        for id in [g::SLOT_LABEL, g::SLOT_NAME, g::SLOT_CONCEPT] {
+            if let Some(i) = input(id) {
+                i.set_value("");
+            }
+        }
+        if !self
+            .wait(&dlg, g::SLOT_CREATE, g::SLOT_CANCEL, None, true)
+            .await
+        {
+            return None;
+        }
+        let value = |id: &str| input(id).map(|i| i.value()).unwrap_or_default();
+        Some(SlotForm {
+            label: value(g::SLOT_LABEL),
+            name: value(g::SLOT_NAME),
+            concept: value(g::SLOT_CONCEPT),
+        })
+    }
+
+    async fn choose_member(&self, title: &str, hint: &str, list_html: &str) -> Option<String> {
+        use group::ids as g;
+        let doc = &self.doc;
+        let dlg = by_id::<HtmlDialogElement>(doc, g::ASSIGN_DIALOG)?;
+        set_text(doc, g::ASSIGN_TITLE, title);
+        set_text(doc, g::ASSIGN_HINT, hint);
+        let ok = by_id::<HtmlButtonElement>(doc, g::ASSIGN_OK)?;
+        ok.set_disabled(true);
+        let list = doc.get_element_by_id(g::ASSIGN_LIST)?;
+        list.set_inner_html(list_html);
+        let chosen = Rc::new(RefCell::new(String::new()));
+        let (c, l, b) = (Rc::clone(&chosen), list.clone(), ok.clone());
+        let pick = Closure::<dyn FnMut(Event)>::new(move |e: Event| {
+            let Some(item) = e
+                .target()
+                .and_then(|t| t.dyn_into::<Element>().ok())
+                .and_then(|t| t.closest(".at-item").ok().flatten())
+            else {
+                return;
+            };
+            if let Ok(all) = l.query_selector_all(".at-item") {
+                for i in 0..all.length() {
+                    if let Some(x) = all.item(i).and_then(|x| x.dyn_into::<Element>().ok()) {
+                        let _ = x.class_list().remove_1("sel");
+                    }
+                }
+            }
+            let _ = item.class_list().add_1("sel");
+            *c.borrow_mut() = item.get_attribute("data-u").unwrap_or_default();
+            b.set_disabled(false);
+        });
+        if let Some(l) = list.dyn_ref::<HtmlElement>() {
+            l.set_onclick(Some(pick.as_ref().unchecked_ref()));
+        }
+        pick.forget();
+        if !self
+            .wait(&dlg, g::ASSIGN_OK, g::ASSIGN_CANCEL, None, true)
+            .await
+        {
+            return None;
+        }
+        let user = chosen.borrow().clone();
+        (!user.is_empty()).then_some(user)
+    }
+
+    fn open_code(&self) {
+        use group::ids as g;
+        if let Some(i) = by_id::<HtmlInputElement>(&self.doc, g::CODE_INPUT) {
+            i.set_value("");
+        }
+        set_hidden(&self.doc, g::CODE_ERROR, true);
+        if let Some(dlg) = by_id::<HtmlDialogElement>(&self.doc, g::CODE_DIALOG) {
+            let _ = dlg.show_modal();
+        }
+    }
+
+    async fn next_code(&self, error: Option<&str>) -> Option<String> {
+        use group::ids as g;
+        if let Some(text) = error {
+            set_text(&self.doc, g::CODE_ERROR, text);
+            set_hidden(&self.doc, g::CODE_ERROR, false);
+        }
+        let dlg = by_id::<HtmlDialogElement>(&self.doc, g::CODE_DIALOG)?;
+        if !dlg.open() {
+            return None;
+        }
+        if !self
+            .wait(&dlg, g::CODE_OK, g::CODE_CANCEL, Some(g::CODE_INPUT), false)
+            .await
+        {
+            return None;
+        }
+        by_id::<HtmlInputElement>(&self.doc, g::CODE_INPUT).map(|i| i.value())
+    }
+
+    fn close_code(&self) {
+        if let Some(dlg) = by_id::<HtmlDialogElement>(&self.doc, group::ids::CODE_DIALOG) {
+            dlg.close();
+        }
+    }
+
+    fn show_master_settings(&self, xp: &str, record_strikes: bool) {
+        use group::ids as g;
+        set_hidden(&self.doc, g::XP_SECTION, false);
+        set_hidden(&self.doc, g::STRIKES_SECTION, false);
+        if let Some(i) = by_id::<HtmlInputElement>(&self.doc, g::XP_INPUT) {
+            i.set_value(xp);
+        }
+        self.set_record_strikes(record_strikes);
+    }
+
+    fn set_record_strikes(&self, on: bool) {
+        if let Some(i) = by_id::<HtmlInputElement>(&self.doc, group::ids::STRIKES_BOX) {
+            i.set_checked(on);
+        }
+    }
+
+    fn flash(&self, id: &str, text: &str, ms: u32) {
+        let Some(e) = self.doc.get_element_by_id(id) else {
+            return;
+        };
+        e.set_text_content(Some(text));
+        let back = Closure::once_into_js(move || e.set_text_content(Some("")));
+        let _ = self
+            .window
+            .set_timeout_with_callback_and_timeout_and_arguments_0(
+                back.unchecked_ref(),
+                i32::try_from(ms).unwrap_or(i32::MAX),
+            );
+    }
+}
+
+impl DomPage {
+    /// Espera um diálogo fixo da página (os `.mesa-dlg` do Grupo): `true` no botão `ok` (ou no Enter do campo
+    /// `enter`), `false` no "Cancelar", no Esc ou se fechar. `close_on_ok` fecha no `ok` (o do código fica aberto
+    /// até dar certo). Os ouvintes são as propriedades `onclick`/`onclose`, trocadas a cada abertura, como o site.
+    async fn wait(
+        &self,
+        dlg: &HtmlDialogElement,
+        ok: &str,
+        cancel: &str,
+        enter: Option<&str>,
+        close_on_ok: bool,
+    ) -> bool {
+        let doc = &self.doc;
+        let (ok_b, cancel_b) = (
+            by_id::<HtmlElement>(doc, ok),
+            by_id::<HtmlElement>(doc, cancel),
+        );
+        let input = enter.and_then(|id| by_id::<HtmlInputElement>(doc, id));
+        let done = Promise::new(&mut |resolve: Function, _| {
+            let yes = {
+                let (r, d) = (resolve.clone(), dlg.clone());
+                Closure::<dyn FnMut(Event)>::new(move |_| {
+                    let _ = r.call1(&JsValue::NULL, &JsValue::TRUE);
+                    if close_on_ok {
+                        d.close();
+                    }
+                })
+            };
+            let no = {
+                let r = resolve.clone();
+                Closure::<dyn FnMut(Event)>::new(move |_| {
+                    let _ = r.call1(&JsValue::NULL, &JsValue::FALSE);
+                })
+            };
+            let shut = {
+                let d = dlg.clone();
+                Closure::<dyn FnMut(Event)>::new(move |_| d.close())
+            };
+            if let Some(b) = &ok_b {
+                b.set_onclick(Some(yes.as_ref().unchecked_ref()));
+            }
+            if let Some(b) = &cancel_b {
+                b.set_onclick(Some(shut.as_ref().unchecked_ref()));
+            }
+            dlg.set_onclose(Some(no.as_ref().unchecked_ref()));
+            if let Some(i) = &input {
+                let r = resolve.clone();
+                let key = Closure::<dyn FnMut(KeyboardEvent)>::new(move |e: KeyboardEvent| {
+                    if e.key() == "Enter" {
+                        e.prevent_default();
+                        let _ = r.call1(&JsValue::NULL, &JsValue::TRUE);
+                    }
+                });
+                i.set_onkeydown(Some(key.as_ref().unchecked_ref()));
+                key.forget();
+            }
+            yes.forget();
+            no.forget();
+            shut.forget();
+        });
+        if !dlg.open() && dlg.show_modal().is_err() {
+            return false;
+        }
+        JsFuture::from(done).await.is_ok_and(|v| v.is_truthy())
+    }
+
+    /// `copiarTexto(texto, origem, fonte)`: copia; sem a área de transferência, seleciona a `fonte`. A `origem`
+    /// pisca "✓", "Ctrl+C" ou "✕". Devolve se copiou.
+    async fn copy_text(
+        &self,
+        text: &str,
+        origin: Option<&HtmlElement>,
+        source: Option<&Element>,
+    ) -> bool {
+        let copied = JsFuture::from(self.window.navigator().clipboard().write_text(text))
+            .await
+            .is_ok();
+        let mut flash = if copied { "✓" } else { "✕" };
+        if !copied
+            && let (Some(src), Ok(Some(sel)), Ok(range)) =
+                (source, self.window.get_selection(), self.doc.create_range())
+            && range.select_node_contents(src).is_ok()
+        {
+            let _ = sel.remove_all_ranges();
+            let _ = sel.add_range(&range);
+            flash = "Ctrl+C";
+        }
+        if let Some(b) = origin {
+            let before = b.text_content().unwrap_or_default();
+            b.set_text_content(Some(flash));
+            let b = b.clone();
+            let back = Closure::once_into_js(move || b.set_text_content(Some(&before)));
+            let _ = self
+                .window
+                .set_timeout_with_callback_and_timeout_and_arguments_0(back.unchecked_ref(), 1400);
+        }
+        copied
+    }
+
+    /// O texto do `[data-fb]` da vaga por 1,6 s (o `piscar` do Grupo).
+    fn blink(&self, id: &str, text: &str) {
+        let Some(grid) = self.doc.get_element_by_id(group::ids::GRID) else {
+            return;
+        };
+        let Ok(Some(fb)) =
+            grid.query_selector(&format!("[data-fb=\"{}\"]", id.replace(['"', '\\'], "")))
+        else {
+            return;
+        };
+        fb.set_text_content(Some(text));
+        let back = Closure::once_into_js(move || fb.set_text_content(Some("")));
+        let _ = self
+            .window
+            .set_timeout_with_callback_and_timeout_and_arguments_0(back.unchecked_ref(), 1600);
+    }
+}
+
+/// Os cliques do Grupo: um ouvinte na grade e um na lista de membros (sobrevivem à repintura), mais os botões fixos.
+fn wire_group<A: GroupApi + 'static>(
+    doc: &Document,
+    page: &Rc<DomPage>,
+    api: &Rc<A>,
+    state: &Rc<GroupState>,
+) {
+    let run = {
+        let (p, a, s) = (Rc::clone(page), Rc::clone(api), Rc::clone(state));
+        move |c: group::GroupClick| {
+            let (p, a, s) = (Rc::clone(&p), Rc::clone(&a), Rc::clone(&s));
+            spawn_local(async move { group::act(&*p, &*a, &s, c).await });
+        }
+    };
+    for box_id in [group::ids::GRID, group::ids::MEMBERS] {
+        let (run, p) = (run.clone(), Rc::clone(page));
+        let Some(container) = doc.get_element_by_id(box_id) else {
+            continue;
+        };
+        on(&container, "click", move |e| {
+            let Some(b) = e
+                .target()
+                .and_then(|t| t.dyn_into::<Element>().ok())
+                .and_then(|t| t.closest("button").ok().flatten())
+            else {
+                return;
+            };
+            let attr = |n: &str| b.get_attribute(n);
+            // copiar o código e o link da vaga são só da página
+            if let Some(code) = attr("data-copcod") {
+                let p = Rc::clone(&p);
+                let source = b
+                    .closest(".vg-cod")
+                    .ok()
+                    .flatten()
+                    .and_then(|v| v.query_selector("code").ok().flatten());
+                let origin = b.clone().dyn_into::<HtmlElement>().ok();
+                spawn_local(async move {
+                    p.copy_text(&code, origin.as_ref(), source.as_ref()).await;
+                });
+                return;
+            }
+            if let Some(id) = attr("data-coplink") {
+                let p = Rc::clone(&p);
+                let origin = b.clone().dyn_into::<HtmlElement>().ok();
+                spawn_local(async move {
+                    let href = p.window.location().origin().ok().and_then(|o| {
+                        Url::new_with_base(&group::sheet_url(&p.base, &id), &o)
+                            .ok()
+                            .map(|u| u.href())
+                    });
+                    let ok = match href {
+                        Some(h) => p.copy_text(&h, origin.as_ref(), None).await,
+                        None => false,
+                    };
+                    p.blink(
+                        &id,
+                        if ok {
+                            "link copiado"
+                        } else {
+                            "não consegui copiar"
+                        },
+                    );
+                });
+                return;
+            }
+            if let Some(c) = group::click_of(attr) {
+                run(c);
+            }
+        });
+    }
+    let r = run.clone();
+    click(doc, group::ids::NEW_SLOT, move |_| {
+        r(group::GroupClick::NewSlot)
+    });
+    let r = run.clone();
+    click(doc, group::ids::CLAIM_CODE, move |_| {
+        r(group::GroupClick::ClaimByCode)
+    });
+    // o XP inicial e a caixa de gravar (só o mestre os vê)
+    let (r, d) = (run.clone(), doc.clone());
+    click(doc, group::ids::XP_SAVE, move |_| {
+        let raw = by_id::<HtmlInputElement>(&d, group::ids::XP_INPUT)
+            .map(|i| i.value())
+            .unwrap_or_default();
+        r(group::GroupClick::SaveXp { raw });
+    });
+    if let Some(boxed) = by_id::<HtmlInputElement>(doc, group::ids::STRIKES_BOX) {
+        let b = boxed.clone();
+        on(&boxed, "change", move |_| {
+            run(group::GroupClick::RecordStrikes { on: b.checked() });
+        });
+    }
+}
+
 fn click(doc: &Document, id: &str, f: impl FnMut(Event) + 'static) {
     if let Some(e) = doc.get_element_by_id(id) {
         on(&e, "click", f);
@@ -391,4 +841,33 @@ pub async fn montar<A: TableApi + 'static>(
         });
     }
     Some(opened)
+}
+
+/// Monta o corpo da aba Grupo (F6) depois do cabeçalho: `table` é a mesa aberta ([`montar`] a devolve), `api` a
+/// leitura e as mudanças do Grupo. Separado do cabeçalho para o Grupo poder morar num pacote próprio, carregado só
+/// em `mesa/grupo` (ADR 0010); sem a grade do Grupo na página não faz nada.
+pub async fn montar_grupo<A: GroupApi + 'static>(
+    doc: &Document,
+    base: &str,
+    table: &OpenedTable,
+    api: Rc<A>,
+) {
+    let Some(window) = web_sys::window() else {
+        return;
+    };
+    if doc.get_element_by_id(group::ids::GRID).is_none() {
+        return;
+    }
+    let page = Rc::new(DomPage {
+        window,
+        doc: doc.clone(),
+        base: base.to_owned(),
+    });
+    let href = group::new_character_href(base, &table.id);
+    let p = Rc::clone(&page);
+    click(doc, group::ids::NEW_CHARACTER, move |_| p.go(&href));
+    let ctx = group::group_context(table, base);
+    let state = Rc::new(GroupState::new(ctx));
+    wire_group(doc, &page, &api, &state);
+    group::load_group(&*page, &*api, &state).await;
 }

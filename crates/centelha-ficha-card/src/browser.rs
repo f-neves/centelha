@@ -13,7 +13,7 @@ use wasm_bindgen::JsCast;
 use wasm_bindgen::prelude::*;
 use wasm_bindgen_futures::JsFuture;
 
-use crate::{CardData, DATA_FILE, Opts, card_html};
+use crate::{CardData, DATA_FILE, Opts, card_html, group_summaries};
 
 thread_local! {
     /// O arquivo de dados já lido (uma busca por visita, como o `carregarNomes`).
@@ -93,4 +93,16 @@ pub async fn ficha_card_abrir(base: String, ficha: String, opcoes: String) -> Re
         x.focus()?;
     }
     Ok(())
+}
+
+/// Os resumos das fichas do Grupo da mesa. `fichas`: `{id: ficha}` em JSON; volta `{id: {"grupo", "banco"}}` em
+/// JSON ([`crate::group`]).
+///
+/// # Errors
+/// O texto do problema, quando os dados não chegam.
+#[wasm_bindgen]
+pub async fn ficha_card_resumos(base: String, fichas: String) -> Result<String, JsValue> {
+    let data = data(&base).await?;
+    let sheets: Value = serde_json::from_str(&fichas).unwrap_or(Value::Null);
+    Ok(group_summaries(&data.tables, &sheets).to_string())
 }

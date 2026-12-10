@@ -76,6 +76,9 @@ const itens = [
   // O WebAssembly da aba Criaturas da mesa (só `mesa/criaturas/` o baixa; ADR 0010).
   medir('WebAssembly das Criaturas (`pkg/centelha_criaturas_bg.wasm`)', [join(dist, 'pkg', 'centelha_criaturas_bg.wasm')]),
   medir('cola JS das Criaturas (`pkg/centelha_criaturas.js`)', [join(dist, 'pkg', 'centelha_criaturas.js')]),
+  // O WebAssembly da aba Grupo da mesa (só `mesa/grupo/` o baixa; ADR 0010, F6).
+  medir('WebAssembly do Grupo (`pkg/centelha_grupo_bg.wasm`)', [join(dist, 'pkg', 'centelha_grupo_bg.wasm')]),
+  medir('cola JS do Grupo (`pkg/centelha_grupo.js`)', [join(dist, 'pkg', 'centelha_grupo.js')]),
   // O WebAssembly próprio da calculadora de recompensa (só `recompensa/` o baixa; tarefa 067).
   medir('WebAssembly da recompensa (`pkg/centelha_recompensa_bg.wasm`)', [join(dist, 'pkg', 'centelha_recompensa_bg.wasm')]),
   medir('cola JS da recompensa (`pkg/centelha_recompensa.js`)', [join(dist, 'pkg', 'centelha_recompensa.js')]),
