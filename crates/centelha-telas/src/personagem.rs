@@ -19,7 +19,8 @@
 //! retrato e os arquivos ficam de fora.
 //!
 //! Diferença de propósito (regra 9): o "Salvo" só aparece quando o pedido chegou ao banco. O site atual o
-//! escrevia também quando a rede caía ou a sessão tinha acabado, sem gravar nada.
+//! escrevia também quando a rede caía ou a sessão tinha acabado, sem gravar nada. Do mesmo jeito, o nome do
+//! cabeçalho e o último degrau da trilha só mudam quando a ficha chegou ao banco (lá mudavam mesmo sem gravar).
 
 #[cfg(target_arch = "wasm32")]
 mod browser;

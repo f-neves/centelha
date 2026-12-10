@@ -17,7 +17,8 @@ use centelha_supabase::{
     SaveApi, SheetAction, Target, TextField, XpSave, character_view,
 };
 use centelha_telas::personagem::{
-    Editing, Page, crumbs_html, load, review_html, save_sheet, save_text, sheet_json, text_field,
+    Editing, Page, SHEET_DEBOUNCE_MS, TEXT_DEBOUNCE_MS, crumbs_html, load, review_html, save_sheet,
+    save_text, sheet_json, text_field,
 };
 use centelha_telas::{UNREACHABLE_TEXT, login_url};
 use serde_json::{Value, json};
@@ -534,4 +535,13 @@ fn a_saved_sheet_writes_the_name_in_the_header_and_the_last_crumb() {
         r#"{"ficha":{"nome":"K"}}"#,
     ));
     assert!(page.log().is_empty());
+}
+
+#[test]
+fn the_waits_are_the_ones_of_the_current_site() {
+    // `debounce(..., 700)` dos textos e `debounce(..., 900)` do `salvarFicha` no `personagem.astro`
+    assert_eq!(TEXT_DEBOUNCE_MS, 700);
+    assert_eq!(SHEET_DEBOUNCE_MS, 900);
+    assert_eq!(centelha_supabase::SAVED_LABEL, "Salvo");
+    assert_eq!(centelha_supabase::SAVED_LABEL_MS, 1200);
 }

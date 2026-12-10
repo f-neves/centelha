@@ -228,10 +228,17 @@ pub async fn montar<A: FichaApi + SaveApi + 'static>(doc: &Document, base: &str,
         doc: doc.clone(),
     });
     let api = Rc::new(api);
-    // a ilha pode mandar a primeira mudança enquanto a tela ainda escreve: o ouvinte da ficha entra antes
+    // a ilha pode mandar a primeira mudança enquanto a tela ainda escreve: o ouvinte da ficha entra antes, e a
+    // última mudança que chegar antes de a abertura terminar fica guardada e grava quando ela termina
     let editing: Rc<RefCell<Option<Rc<Editing>>>> = Rc::new(RefCell::new(None));
+    let early: Rc<RefCell<Option<String>>> = Rc::new(RefCell::new(None));
     {
-        let (p, a, ed) = (Rc::clone(&page), Rc::clone(&api), Rc::clone(&editing));
+        let (p, a, ed, kept) = (
+            Rc::clone(&page),
+            Rc::clone(&api),
+            Rc::clone(&editing),
+            Rc::clone(&early),
+        );
         let wait = Debounce::new(&window, SHEET_DEBOUNCE_MS);
         listen(&window, SHEET_CHANGED, move |e| {
             let Some(detail) = e
@@ -240,9 +247,15 @@ pub async fn montar<A: FichaApi + SaveApi + 'static>(doc: &Document, base: &str,
             else {
                 return;
             };
-            let (p, a, ed) = (Rc::clone(&p), Rc::clone(&a), Rc::clone(&ed));
+            let (p, a, ed, kept) = (
+                Rc::clone(&p),
+                Rc::clone(&a),
+                Rc::clone(&ed),
+                Rc::clone(&kept),
+            );
             wait.call(move || {
                 let Some(editing) = ed.borrow().clone() else {
+                    *kept.borrow_mut() = Some(detail);
                     return;
                 };
                 spawn_local(async move { save_sheet(&*p, &*a, &editing, &detail).await });
@@ -254,6 +267,10 @@ pub async fn montar<A: FichaApi + SaveApi + 'static>(doc: &Document, base: &str,
     };
     let opened = Rc::new(opened);
     *editing.borrow_mut() = Some(Rc::clone(&opened));
+    let pending = early.borrow_mut().take();
+    if let Some(detail) = pending {
+        save_sheet(&*page, &*api, &opened, &detail).await;
+    }
     for campo in TEXT_FIELDS {
         let (Some(area), Some(field)) = (page.textarea(campo), text_field(campo)) else {
             continue;
