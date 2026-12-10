@@ -122,23 +122,7 @@ fn js_number(n: &serde_json::Number) -> String {
     if let Some(u) = n.as_u64() {
         return u.to_string();
     }
-    let x = n.as_f64().unwrap_or(0.0);
-    if x == 0.0 {
-        return "0".into();
-    }
-    let magnitude = x.abs();
-    if (1e-6..1e21).contains(&magnitude) {
-        // o `Display` do Rust é a forma mais curta, sem expoente
-        return format!("{x}");
-    }
-    // fora da faixa o JavaScript usa o expoente (`1e-7`, `1e+21`)
-    let text = format!("{x:e}");
-    match text.split_once('e') {
-        Some((mantissa, exponent)) if !exponent.starts_with('-') => {
-            format!("{mantissa}e+{exponent}")
-        }
-        _ => text,
-    }
+    crate::js_number::js_number_text(n.as_f64().unwrap_or(0.0))
 }
 
 /// O personagem novo: `dono_id`, a mesa (ou nenhuma, o personagem avulso) e a

@@ -15,7 +15,7 @@
 //                em branco não fecha o diálogo; o `javascript:` avisa e não grava; "Cancelar" não grava; o bom grava
 //                sem as bordas), o envio (o Storage e o registro) e remover (cancelado não apaga; confirmado apaga o
 //                arquivo e a linha). O jogador: sem dica, sem botões, sem controles, só o que foi liberado.
-//   nas Criaturas o mestre: a dica, a busca e o filtro de liberação; os cartões (o apelido escapado, a Defesa com e
+//   nas Criaturas o mestre: o pacote próprio, a dica, a busca e o filtro de liberação; os cartões (o apelido escapado, a Defesa com e
 //                sem o equipamento, a criatura fora do bestiário), a contagem; a busca sem acento e o adicionar; o
 //                filtro de texto, a ordem por Ameaça e o botão de três estados; as anotações que esperam e gravam
 //                uma vez; liberar; a variante (abre com o que a linha tem, grava, e "Voltar ao original" desistido
@@ -628,6 +628,9 @@ async function checkCreatures({ fakeAuth, base, open, ev, ready, dialogOpen, pre
   await page.waitFor("(() => { const i = document.querySelector('.cri-card[data-cr=\"p2-cr-1\"] .cri-arte img'); return !!i && i.complete && i.naturalWidth > 0; })()", 10000).catch(() => {});
   let got = await ev(page, STATE);
   const say = (m) => problem(`Criaturas do mestre, ${m}: ${JSON.stringify(got)}`);
+  // o pacote próprio das Criaturas (ADR 0010), e não o da conta
+  const wasm = await ev(page, "performance.getEntriesByType('resource').map((r) => r.name.split('?')[0]).filter((n) => n.endsWith('.wasm') && n.includes('/pkg/')).map((n) => n.split('/').pop())");
+  if (!wasm.includes('centelha_criaturas_bg.wasm') || wasm.includes('centelha_conta_bg.wasm')) problem(`Criaturas: o WebAssembly baixado foi ${JSON.stringify(wasm)}`);
   if (!got.dica || !got.busca || got.vis !== 'Todas as criaturas' || !got.filtros) say('a dica, a busca e os filtros');
   if (got.conta !== '4 de 4 · 1 liberada(s)') say('a contagem');
   const by = (id) => got.cartoes.find((c) => c.id === id);

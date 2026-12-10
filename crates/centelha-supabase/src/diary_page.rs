@@ -514,7 +514,7 @@ fn created(r: Result<crate::Written, Error>) -> Created {
     }
 }
 
-/// O que a tela do Diário pede ao pacote da conta (o `centelha_conta::diary` o implementa com a sessão e o
+/// O que a tela do Diário pede ao pacote da conta (o `centelha_conta_api::diary` o implementa com a sessão e o
 /// cliente, e o teste com respostas de mentira). Nenhuma chamada lança.
 pub trait DiaryApi {
     fn sessions(&self, ctx: &DiaryContext) -> impl Future<Output = Remote<SessionsRead>>;

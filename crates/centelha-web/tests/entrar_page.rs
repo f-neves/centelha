@@ -1,6 +1,6 @@
 //! A página `entrar/` e a barra da conta (tarefa 081), sem WebAssembly e sem rede:
 //!
-//! - cada `id` que o pacote da conta (`centelha_conta::ids`) procura existe no HTML pronto;
+//! - cada `id` que o pacote da conta (`centelha_conta_api::ids`) procura existe no HTML pronto;
 //! - o link "Entrar" do menu está em toda página com casca, com o endereço de `entrar/` e a marca da barra;
 //! - o script da barra (`assets/account.js`) é o mesmo que o gerador grava, é pequeno e não fala com o servidor;
 //! - o pacote da conta não está no pacote comum (o `Cargo.toml` do `centelha-web` não o traz) e as páginas
@@ -14,7 +14,7 @@
 
 use std::path::{Path, PathBuf};
 
-use centelha_conta::ids;
+use centelha_conta_api::ids;
 use centelha_web::account_link::{BAR_MARK, LINK_ID, REQUIRE_LOGIN_META};
 use centelha_web::site::entrar_page;
 use centelha_web::site::{

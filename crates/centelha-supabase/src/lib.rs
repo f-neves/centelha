@@ -60,6 +60,7 @@ mod flow;
 mod group;
 mod group_text;
 mod http;
+mod js_number;
 mod mutation;
 mod query;
 mod retry;

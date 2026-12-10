@@ -513,7 +513,7 @@ impl<T: Transport> Client<T> {
     }
 }
 
-/// O que a tela dos arquivos da mesa pede ao pacote da conta (`centelha_conta::table_files` o implementa com a
+/// O que a tela dos arquivos da mesa pede ao pacote da conta (`centelha_conta_api::table_files` o implementa com a
 /// sessão e o cliente, e o teste com respostas de mentira). Nenhuma chamada lança.
 pub trait TableFilesApi {
     fn table_files(&self, ctx: &TableFilesContext) -> impl Future<Output = Remote<TableFilesRead>>;

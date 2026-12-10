@@ -34,6 +34,7 @@ use crate::client::Client;
 use crate::config::Session;
 use crate::group_text::message;
 use crate::http::Transport;
+use crate::js_number::js_number_text;
 use crate::mutation::Mutation;
 use crate::query::{Direction, Relation, Select};
 use crate::storage::{Bucket, SignedUrl};
@@ -455,7 +456,7 @@ pub enum ActionResult {
 
 /// O que a tela de `mesas/` pede ao pacote da conta: as duas listas e as três ações. Quem monta a tela (a
 /// ilha, sem Leptos) escreve contra este trait; o pacote da conta o implementa com a sessão e o cliente
-/// (`centelha_conta::tables::SessionApi`), e o teste com respostas de mentira. As chamadas não se repetem
+/// (`centelha_conta_api::tables::SessionApi`), e o teste com respostas de mentira. As chamadas não se repetem
 /// por conta própria e nenhuma delas lança: tudo vira um dos casos acima.
 pub trait MesasApi {
     /// As duas listas, lidas ao mesmo tempo, com os retratos assinados.
@@ -548,49 +549,9 @@ pub(crate) fn js_text(v: &Value) -> String {
     }
 }
 
-/// `String(numero)` do JavaScript: sem expoente de `1e-6` a `1e21` (exclusive), com expoente fora disso.
-fn js_number_text(value: f64) -> String {
-    if value.is_nan() {
-        return "NaN".to_owned();
-    }
-    if value == 0.0 {
-        return "0".to_owned();
-    }
-    if (1e-6..1e21).contains(&value.abs()) {
-        return format!("{value}");
-    }
-    // `{:e}` dá "1.5e21" e "1e-7"; o JavaScript escreve o sinal do expoente: "1.5e+21"
-    let text = format!("{value:e}");
-    match text.split_once('e') {
-        Some((mantissa, exponent)) if !exponent.starts_with('-') => {
-            format!("{mantissa}e+{exponent}")
-        }
-        _ => text,
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn javascript_number_text() {
-        for (x, want) in [
-            (50.0, "50"),
-            (12.5, "12.5"),
-            (-3.0, "-3"),
-            (0.0, "0"),
-            (-0.0, "0"),
-            (0.1 + 0.2, "0.30000000000000004"),
-            (1e21, "1e+21"),
-            (1.5e21, "1.5e+21"),
-            (1e-7, "1e-7"),
-            (1e-6, "0.000001"),
-            (123_456_789_012_345_680_000.0, "123456789012345680000"),
-        ] {
-            assert_eq!(js_number_text(x), want, "{x}");
-        }
-    }
 
     #[test]
     fn javascript_trim_keeps_the_next_line_and_drops_the_byte_order_mark() {
