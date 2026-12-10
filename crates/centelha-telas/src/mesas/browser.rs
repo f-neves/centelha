@@ -249,9 +249,11 @@ impl DomCard {
 impl SummaryCard for DomCard {
     fn load(&self) -> impl Future<Output = Result<(), String>> {
         // a promessa sai já aqui, antes de qualquer `await`: o pacote carrega junto com a leitura da ficha
-        let promise = self.loader();
+        // e o `JsFuture` também: ele põe o tratador na promessa já, e uma recusa que chega enquanto a ficha é lida
+        // não vira "promessa recusada sem tratador" no console
+        let waiting = self.loader().map(JsFuture::from);
         async move {
-            let module = JsFuture::from(promise?)
+            let module = waiting?
                 .await
                 .map_err(|_| "o pacote da ficha resumida não carregou".to_owned())?;
             *self.module.borrow_mut() = Some(module);

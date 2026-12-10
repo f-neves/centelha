@@ -28,9 +28,15 @@
     },
     {
       "arquivo": "pkg/centelha_conta_bg.wasm",
-      "base": 155642,
-      "teto": 159000,
-      "motivo": "o WebAssembly da conta (tarefa 081, ADR 0009), com o cliente do Supabase e sem o Leptos, que só as páginas entrar/, mesas/ e personagem/ e o clique em Sair baixam. Tarefa 071: a tela de personagem/ (a ficha salva, a trilha, o recado e a ponte para a ilha da ficha). 155.642 B com gzip, medida do CI do PR 294 em 7706c9f (a local era 155.440 B); antes, 143.309 B na medida do CI do PR 293 (tarefa 068: a tela de mesas/ e, do main, a gravação da ficha do Backend). Teto de 159.000 B: a base mais 2% (158.755 B), arredondado ao milhar seguinte."
+      "base": 161686,
+      "teto": 165000,
+      "motivo": "o WebAssembly da conta (tarefa 081, ADR 0009), com o cliente do Supabase e sem o Leptos, que só as páginas entrar/, mesas/ e personagem/ e o clique em Sair baixam. Tarefa 072: \"Ver ficha resumida\" em mesas/ (o botão, a leitura da ficha do Backend e a chamada ao pacote da ficha resumida pelo carregador global), 161.686 B com gzip medidos no local, +6.052 B sobre os 155.634 B do mesmo build sem a tela nova (a medida do CI do PR substitui esta). Teto de 165.000 B: a base mais 2% (164.920 B), arredondado ao milhar seguinte. Antes, tarefa 071: a tela de personagem/ (a ficha salva, a trilha, o recado e a ponte para a ilha da ficha). 155.642 B com gzip, medida do CI do PR 294 em 7706c9f (a local era 155.440 B); antes, 143.309 B na medida do CI do PR 293 (tarefa 068: a tela de mesas/ e, do main, a gravação da ficha do Backend). Teto de 159.000 B: a base mais 2% (158.755 B), arredondado ao milhar seguinte."
+    },
+    {
+      "arquivo": "pkg/centelha_ficha_card_bg.wasm",
+      "base": 203497,
+      "teto": 208000,
+      "motivo": "o WebAssembly da ficha resumida (tarefa 072), sem o Leptos e sem o Supabase, que só o clique em \"Ver ficha resumida\" baixa (mesas/; o Grupo da mesa depois): o card, o resumoFicha do motor e a leitura das regras, das Raças e do equipamento de dados/ficha-card.json. 203.497 B com gzip medidos no local (a medida do CI do PR substitui esta). Passa dos 130 KB que a coordenação esperava: o maior bloco isolado é o desserializador derivado do SheetRules do centelha-data (uns 118 KB antes do wasm-opt); as regras enxutas só com o que o resumoFicha usa ficaram para uma tarefa do Backend. Teto de 208.000 B: a base mais 2% (207.567 B), arredondado ao milhar seguinte."
     },
     {
       "arquivo": "pkg/centelha_recompensa_bg.wasm",
