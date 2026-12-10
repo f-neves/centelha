@@ -87,7 +87,13 @@ fn js(v: Option<&Value>) -> String {
         Some(Value::String(s)) => s.clone(),
         Some(Value::Array(a)) => a
             .iter()
-            .map(|x| if x.is_null() { String::new() } else { js(Some(x)) })
+            .map(|x| {
+                if x.is_null() {
+                    String::new()
+                } else {
+                    js(Some(x))
+                }
+            })
             .collect::<Vec<_>>()
             .join(","),
         Some(Value::Object(_)) => "[object Object]".to_owned(),
@@ -178,7 +184,10 @@ fn chip(txt: &str, tip: &str) -> String {
     if tip.is_empty() {
         format!("<span class=\"fr-chip\">{txt}</span>")
     } else {
-        format!("<span class=\"fr-chip\" title=\"{}\">{txt}</span>", esc(tip))
+        format!(
+            "<span class=\"fr-chip\" title=\"{}\">{txt}</span>",
+            esc(tip)
+        )
     }
 }
 
@@ -315,7 +324,9 @@ fn has(v: &Value, k: &str) -> bool {
 /// resto do arsenal como inventário.
 fn equipment(cat: &Catalog, s: &Value, r: &SheetSummary) -> String {
     let sv = Some(s);
-    let sets = get(sv, "conjuntos").and_then(Value::as_array).filter(|a| !a.is_empty());
+    let sets = get(sv, "conjuntos")
+        .and_then(Value::as_array)
+        .filter(|a| !a.is_empty());
     let cj = sets.map(|a| {
         a.iter()
             .find(|c| truthy(get(Some(c), "ativo")))
@@ -351,7 +362,13 @@ fn equipment(cat: &Catalog, s: &Value, r: &SheetSummary) -> String {
         } else {
             r.weapon.clone()
         };
-        let or_dash = |s: &str| if s.is_empty() { "—".to_owned() } else { s.to_owned() };
+        let or_dash = |s: &str| {
+            if s.is_empty() {
+                "—".to_owned()
+            } else {
+                s.to_owned()
+            }
+        };
         let stats = match &main {
             Some(w) if has(w, "ticks") => format!(
                 "<span class=\"fr-eq-s\">{} <small>vel/acerto/dano/def</small></span>",
@@ -387,14 +404,11 @@ fn equipment(cat: &Catalog, s: &Value, r: &SheetSummary) -> String {
         ));
     }
     // O arsenal é o que ele possui; o conjunto é o que ele segura. Só aparece o que não está em uso.
-    let in_use: Vec<&Value> = [
-        get(get(cj, "habil"), "uid"),
-        get(get(cj, "inabil"), "uid"),
-    ]
-    .into_iter()
-    .flatten()
-    .filter(|u| truthy(Some(u)))
-    .collect();
+    let in_use: Vec<&Value> = [get(get(cj, "habil"), "uid"), get(get(cj, "inabil"), "uid")]
+        .into_iter()
+        .flatten()
+        .filter(|u| truthy(Some(u)))
+        .collect();
     let kept: Vec<&Value> = get(sv, "arsenal")
         .and_then(Value::as_array)
         .map(|a| {
@@ -453,11 +467,18 @@ fn equipment(cat: &Catalog, s: &Value, r: &SheetSummary) -> String {
 
 // ------------------------------------------------------------ o card
 
+/// Uma proeza no card: o nome, o nível como número (para ordenar) e o nível como está no dicionário.
+type Feat<'a> = (String, f64, Option<&'a Value>);
+
 /// Os itens de `obj` em ordem de chave do objeto (`Object.entries`; num array, os índices).
 fn entries(v: Option<&Value>) -> Vec<(String, &Value)> {
     match v {
         Some(Value::Object(m)) => m.iter().map(|(k, v)| (k.clone(), v)).collect(),
-        Some(Value::Array(a)) => a.iter().enumerate().map(|(i, v)| (i.to_string(), v)).collect(),
+        Some(Value::Array(a)) => a
+            .iter()
+            .enumerate()
+            .map(|(i, v)| (i.to_string(), v))
+            .collect(),
         _ => Vec::new(),
     }
 }
@@ -513,7 +534,11 @@ pub fn card_html(t: &SheetTables, names: Option<&Value>, sheet: &Value, opts: &O
             esc(&nome)
         ),
         _ => {
-            let first = nome.trim().chars().next().map_or_else(|| "?".to_owned(), String::from);
+            let first = nome
+                .trim()
+                .chars()
+                .next()
+                .map_or_else(|| "?".to_owned(), String::from);
             format!(
                 "<figure class=\"fr-arte retrato-frame sem-arte\"><span class=\"fr-capitular cinzel\">{}</span>{spark}</figure>",
                 esc(&first)
@@ -523,14 +548,20 @@ pub fn card_html(t: &SheetTables, names: Option<&Value>, sheet: &Value, opts: &O
 
     let mut badges = String::new();
     if !r.ancestry.is_empty() {
-        badges.push_str(&format!("<span class=\"fr-badge cat\">{}</span>", esc(&pretty(&r.ancestry))));
+        badges.push_str(&format!(
+            "<span class=\"fr-badge cat\">{}</span>",
+            esc(&pretty(&r.ancestry))
+        ));
     }
     if let Some(m) = opts.mesa.as_ref().filter(|m| !m.is_empty()) {
         badges.push_str(&format!("<span class=\"fr-badge\">{}</span>", esc(m)));
     }
     for k in ["jogador", "titulo"] {
         if truthy(get(id, k)) {
-            badges.push_str(&format!("<span class=\"fr-badge\">{}</span>", esc_v(get(id, k))));
+            badges.push_str(&format!(
+                "<span class=\"fr-badge\">{}</span>",
+                esc_v(get(id, k))
+            ));
         }
     }
 
@@ -561,24 +592,38 @@ pub fn card_html(t: &SheetTables, names: Option<&Value>, sheet: &Value, opts: &O
     stats.push_str(&stat("Absorção", &soak));
     stats.push_str(&stat("Iniciativa", &esc(&r.initiative)));
     if r.physical_penalty != 0.0 && !r.physical_penalty.is_nan() {
-        stats.push_str(&stat("Penalid.", &format!("\u{2212}{}", num(r.physical_penalty))));
+        stats.push_str(&stat(
+            "Penalid.",
+            &format!("\u{2212}{}", num(r.physical_penalty)),
+        ));
     }
     stats.push_str("</dl>");
 
     // Atributos nos três grupos da ficha.
     let atr = get(n, "atr").and_then(Value::as_array);
     let mut attrs = String::from("<div class=\"fr-atr-grid\">");
-    for (g, label) in [("fisico", "Físicos"), ("social", "Sociais"), ("mental", "Mentais")] {
+    for (g, label) in [
+        ("fisico", "Físicos"),
+        ("social", "Sociais"),
+        ("mental", "Mentais"),
+    ] {
         let row: Vec<&Value> = atr
-            .map(|a| a.iter().filter(|x| at(Some(x), 2).and_then(Value::as_str) == Some(g)).collect())
+            .map(|a| {
+                a.iter()
+                    .filter(|x| at(Some(x), 2).and_then(Value::as_str) == Some(g))
+                    .collect()
+            })
             .unwrap_or_default();
         if row.is_empty() {
             continue;
         }
-        attrs.push_str(&format!("<div class=\"fr-atr-col\"><span class=\"fr-atr-g\">{label}</span>"));
+        attrs.push_str(&format!(
+            "<div class=\"fr-atr-col\"><span class=\"fr-atr-g\">{label}</span>"
+        ));
         for a in row {
             let id = js(at(Some(a), 0));
-            let v = nullish(get(Some(&r.attributes), &id), None).map_or_else(|| "0".to_owned(), |v| js(Some(v)));
+            let v = nullish(get(Some(&r.attributes), &id), None)
+                .map_or_else(|| "0".to_owned(), |v| js(Some(v)));
             attrs.push_str(&format!(
                 "<span class=\"fr-atr\"><span class=\"fr-atr-n\">{}</span><span class=\"fr-atr-v\">{}</span></span>",
                 esc_v(at(Some(a), 1)),
@@ -609,7 +654,10 @@ pub fn card_html(t: &SheetTables, names: Option<&Value>, sheet: &Value, opts: &O
         num(r.appearance)
     );
     if r.spark != 0.0 && !r.spark.is_nan() {
-        traits.push_str(&format!("<span class=\"fr-tr\">Centelha <b>{}</b></span>", num(r.spark)));
+        traits.push_str(&format!(
+            "<span class=\"fr-tr\">Centelha <b>{}</b></span>",
+            num(r.spark)
+        ));
     }
     if !virt.is_empty() {
         traits.push_str(&format!("<span class=\"fr-tr fr-tr-virt\">{virt}</span>"));
@@ -657,11 +705,15 @@ pub fn card_html(t: &SheetTables, names: Option<&Value>, sheet: &Value, opts: &O
     secondary.sort_by(|a, b| collate::compare(&a.name, &b.name));
 
     // ---- proezas, agrupadas pelo Caminho ----
-    let mut by_path: Vec<(String, Vec<(String, f64, Option<&Value>)>)> = Vec::new();
+    let mut by_path: Vec<(String, Vec<Feat<'_>>)> = Vec::new();
     for tid in &r.feats {
         let tech = get(get(n, "tec"), tid);
         let path = at(tech, 1);
-        let path = if truthy(path) { js(path) } else { "outros".to_owned() };
+        let path = if truthy(path) {
+            js(path)
+        } else {
+            "outros".to_owned()
+        };
         let name = at(tech, 0);
         let name = if truthy(name) { js(name) } else { pretty(tid) };
         let level = at(tech, 2).filter(|l| truthy(Some(l)));
@@ -683,7 +735,11 @@ pub fn card_html(t: &SheetTables, names: Option<&Value>, sheet: &Value, opts: &O
             }
         });
         let path_name = get(get(n, "cam"), &path);
-        let path_name = if truthy(path_name) { js(path_name) } else { pretty(&path) };
+        let path_name = if truthy(path_name) {
+            js(path_name)
+        } else {
+            pretty(&path)
+        };
         let items: Vec<Item> = list
             .into_iter()
             .map(|(name, _, level)| Item {
@@ -706,7 +762,11 @@ pub fn card_html(t: &SheetTables, names: Option<&Value>, sheet: &Value, opts: &O
         .map(|a| {
             let named = get(get(n, "art"), &a.id);
             Item {
-                name: if truthy(named) { js(named) } else { pretty(&a.id) },
+                name: if truthy(named) {
+                    js(named)
+                } else {
+                    pretty(&a.id)
+                },
                 v: chip_value(Some(&a.level)),
                 tip: String::new(),
             }
@@ -721,7 +781,11 @@ pub fn card_html(t: &SheetTables, names: Option<&Value>, sheet: &Value, opts: &O
             let level = at(e, 1);
             Item {
                 name: if truthy(name) { js(name) } else { pretty(&id) },
-                v: if truthy(level) { format!("N{}", js(level)) } else { String::new() },
+                v: if truthy(level) {
+                    format!("N{}", js(level))
+                } else {
+                    String::new()
+                },
                 tip: String::new(),
             }
         })

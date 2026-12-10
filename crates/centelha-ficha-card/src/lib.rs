@@ -21,6 +21,10 @@ pub mod names;
 
 #[cfg(target_arch = "wasm32")]
 mod browser;
+#[cfg(target_arch = "wasm32")]
+pub use browser::ficha_card_abrir;
 
 pub use card::{CardData, Opts, card_html};
-pub use names::{DATA_FILE, data_json, names};
+#[cfg(not(target_arch = "wasm32"))]
+pub use names::data_json;
+pub use names::{DATA_FILE, names};

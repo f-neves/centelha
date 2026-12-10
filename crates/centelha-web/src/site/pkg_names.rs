@@ -27,3 +27,8 @@ pub const CONTA_PKG_NAME: &str = "centelha_conta";
 /// O WebAssembly próprio da calculadora de recompensa (feature `reward`, tarefa 067): as ilhas comuns que a
 /// página usa mais a calculadora. Só `recompensa/` o carrega; o comum não leva a conta nem os dados.
 pub const REWARD_PKG_NAME: &str = "centelha_recompensa";
+
+/// O WebAssembly da ficha resumida (`centelha-ficha-card`, tarefa 072): o card de leitura com o motor, sem o
+/// Leptos e sem o Supabase. Só o clique em "Ver ficha resumida" o carrega, por `import()`; o endereço sai pelo
+/// módulo da página que tem o botão.
+pub const FICHA_CARD_PKG_NAME: &str = "centelha_ficha_card";

@@ -8,6 +8,7 @@
 //! Aqui o mesmo arquivo leva também as regras enxutas, as Raças e o equipamento, que o motor precisa para o
 //! `resumoFicha`: a página `mesas/` não carrega catálogo nenhum, e o card não pode depender de outra página.
 
+#[cfg(not(target_arch = "wasm32"))]
 use std::path::Path;
 
 use serde_json::{Map, Value, json};
@@ -147,7 +148,8 @@ pub fn names(src: &NameSources<'_>) -> Value {
     })
 }
 
-/// Erro ao montar o arquivo de dados.
+/// Erro ao montar o arquivo de dados (só no gerador, fora do `wasm32`).
+#[cfg(not(target_arch = "wasm32"))]
 #[derive(Debug)]
 pub enum DataFileError {
     /// Um arquivo de `content/data/` não abriu.
@@ -158,6 +160,7 @@ pub enum DataFileError {
     Rules(centelha_data::DataError),
 }
 
+#[cfg(not(target_arch = "wasm32"))]
 impl std::fmt::Display for DataFileError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
@@ -168,6 +171,7 @@ impl std::fmt::Display for DataFileError {
     }
 }
 
+#[cfg(not(target_arch = "wasm32"))]
 impl std::error::Error for DataFileError {}
 
 /// O texto de `dados/ficha-card.json`: `nomes` (o dicionário), `regras` (as enxutas, as mesmas do bloco da
@@ -175,6 +179,7 @@ impl std::error::Error for DataFileError {}
 ///
 /// # Errors
 /// Um arquivo que falta, que não é JSON, ou as regras que não se leem.
+#[cfg(not(target_arch = "wasm32"))]
 pub fn data_json(content_dir: &Path) -> Result<String, DataFileError> {
     let read = |file: &str| -> Result<Value, DataFileError> {
         let path = content_dir.join("data").join(file);
@@ -209,12 +214,13 @@ pub fn data_json(content_dir: &Path) -> Result<String, DataFileError> {
         virtues: &vir,
         paths: &cam,
     });
-    let rules_text = std::fs::read_to_string(content_dir.join("data/regras.json")).map_err(|e| {
-        DataFileError::Read {
-            file: "regras.json".to_owned(),
-            reason: e.to_string(),
-        }
-    })?;
+    let rules_text =
+        std::fs::read_to_string(content_dir.join("data/regras.json")).map_err(|e| {
+            DataFileError::Read {
+                file: "regras.json".to_owned(),
+                reason: e.to_string(),
+            }
+        })?;
     let lean = centelha_data::parse_sheet_rules(&rules_text).map_err(DataFileError::Rules)?;
     let lean = centelha_data::sheet_rules_json(&lean).map_err(|e| DataFileError::Json {
         file: "regras.json".to_owned(),
