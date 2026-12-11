@@ -1238,14 +1238,18 @@ async function checkMarkedHeader(page) {
   if (info.label !== info.want || !info.last || !info.empty) problems.push(`cabeçalho com marca: o botão de ordenar ${JSON.stringify(info)}`);
   if (!info.linkFocus) problems.push('cabeçalho com marca: a marca não recebe o foco');
   await new Promise((r) => setTimeout(r, 150));
-  // Clique de mouse no meio da marca: ordena e abre o diálogo do termo.
-  const at = await page.eval(`(() => { const r = ${sel}.querySelector('.ref').getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()`);
+  // Clique de mouse no meio da marca (na primeira linha dela: a marca pode quebrar em duas): ordena e abre o
+  // diálogo do termo.
+  const at = await page.eval(`(() => { const r = ${sel}.querySelector('.ref').getClientRects()[0]; return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()`);
   for (const type of ['mouseMoved', 'mousePressed', 'mouseReleased']) {
     await page.send('Input.dispatchMouseEvent', { type, x: at.x, y: at.y, button: 'left', clickCount: 1 });
   }
   const opened = await until(page, `document.querySelector('.ref-modal').open && document.querySelector('.ref-modal .rm-head b')?.textContent !== undefined`);
   const after = await page.eval(`${sel}.getAttribute('aria-sort')`);
-  if (opened === null) problems.push(late('cabeçalho com marca: o clique na marca não abriu o diálogo do termo'));
+  if (opened === null) {
+    const hit = await page.eval(`document.elementFromPoint(${at.x}, ${at.y})?.outerHTML.slice(0, 160) ?? null`);
+    problems.push(late(`cabeçalho com marca: o clique na marca não abriu o diálogo do termo (em ${Math.round(at.x)}, ${Math.round(at.y)} está ${hit})`));
+  }
   // A tabela pode já estar ordenada por esta coluna (o passo das tabelas, antes): o clique inverte o que havia.
   const flip = (s) => (s === 'ascending' ? 'descending' : 'ascending');
   if (after !== flip(info.sort)) problems.push(`cabeçalho com marca: o clique na marca não ordenou (aria-sort ${after}, antes ${info.sort})`);
