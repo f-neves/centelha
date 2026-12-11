@@ -28,13 +28,13 @@
     },
     {
       "arquivo": "pkg/centelha_conta_bg.wasm",
-      "base": 264657,
-      "teto": 270000,
-      "motivo": "o retrato e os arquivos da ficha salva (tarefa 103) somam uns 22 KB com gzip ao pacote da conta, que personagem/ usa e as outras páginas da conta baixam sem usar."
+      "base": 264818,
+      "teto": 271000,
+      "motivo": "o retrato e os arquivos da ficha salva (tarefa 103) somam 21.901 B com gzip ao pacote da conta, 264.818 B medidos no CI do PR 327, que personagem/ usa e as outras páginas da conta baixam sem usar."
     },
     {
       "arquivo": "pkg/centelha_criaturas_bg.wasm",
-      "base": 199475,
+      "base": 199441,
       "teto": 204000,
       "motivo": "a janela do \"Adicionar à Mesa\" do bestiário (tarefa 108) custa uns 11 KB com gzip no pacote das Criaturas, que o bestiário só baixa no clique."
     },
