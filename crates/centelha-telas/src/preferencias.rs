@@ -45,7 +45,10 @@ pub fn theme_name(theme: &str) -> &'static str {
 /// `46.0`).
 #[must_use]
 pub fn number(v: f64) -> Value {
-    #[expect(clippy::cast_possible_truncation, reason = "só quando o número é inteiro e cabe em i64")]
+    #[expect(
+        clippy::cast_possible_truncation,
+        reason = "só quando o número é inteiro e cabe em i64"
+    )]
     if v.fract() == 0.0 && v.abs() < 9.0e15 {
         Value::from(v as i64)
     } else {
@@ -139,7 +142,9 @@ pub fn js_number(raw: &str) -> f64 {
     if t.is_empty() {
         return 0.0;
     }
-    if t.bytes().all(|b| b.is_ascii_digit() || b"+-.eE".contains(&b)) {
+    if t.bytes()
+        .all(|b| b.is_ascii_digit() || b"+-.eE".contains(&b))
+    {
         t.parse().unwrap_or(f64::NAN)
     } else {
         f64::NAN
@@ -238,17 +243,16 @@ pub fn output_text(cfg: &Config, key: &str) -> String {
 #[must_use]
 pub fn full_json(cfg: &Config, theme: Option<&str>) -> String {
     let mut out = defaults();
-    match theme {
-        Some(t) => {
-            out.insert("tema".into(), Value::String(t.to_owned()));
-        }
-        // `tema: undefined` some do JSON, e a chave do padrão também
-        None => {
-            out.shift_remove("tema");
-        }
-    }
+    // `tema: undefined` some do JSON, mas guarda o lugar da chave para um `tema` da config
+    out.insert(
+        "tema".into(),
+        theme.map_or(Value::Null, |t| Value::String(t.to_owned())),
+    );
     for (k, v) in cfg {
         out.insert(k.clone(), v.clone());
+    }
+    if theme.is_none() && !cfg.contains_key("tema") {
+        out.shift_remove("tema");
     }
     serde_json::to_string_pretty(&Value::Object(out)).unwrap_or_default()
 }
@@ -287,9 +291,17 @@ pub const GROUPS: [Group; 4] = [
         note: "O fundo da página e a tinta do texto corrido. É o par que decide a leitura de tudo o mais.",
         colors: &[
             c("bg", "Fundo da página", "o papel: fundo de tudo"),
-            c("bg-soft", "Fundo rebaixado", "caixas encaixadas, campos, o quadro vazio de imagem"),
+            c(
+                "bg-soft",
+                "Fundo rebaixado",
+                "caixas encaixadas, campos, o quadro vazio de imagem",
+            ),
             c("ink", "Texto", "o corpo do texto e os títulos"),
-            c("ink-soft", "Texto secundário", "legendas, notas, rótulos de campo"),
+            c(
+                "ink-soft",
+                "Texto secundário",
+                "legendas, notas, rótulos de campo",
+            ),
             c("link", "Hiperlink", "links no meio do texto"),
         ],
     },
@@ -297,22 +309,62 @@ pub const GROUPS: [Group; 4] = [
         title: "Painéis, modais e cards",
         note: "As superfícies que se apoiam sobre a página: painéis da ficha, cards do bestiário, caixas de diálogo, popovers.",
         colors: &[
-            c("panel", "Fundo do painel", "painéis, cards, modais, popovers"),
-            c("panel-2", "Fundo alternado", "cabeçalho de painel, linha alternada de tabela"),
-            c("panel-border", "Borda do painel", "a moldura de painéis, cards e campos"),
-            c("rule", "Filete", "divisórias, linhas de tabela, o traço dos títulos"),
+            c(
+                "panel",
+                "Fundo do painel",
+                "painéis, cards, modais, popovers",
+            ),
+            c(
+                "panel-2",
+                "Fundo alternado",
+                "cabeçalho de painel, linha alternada de tabela",
+            ),
+            c(
+                "panel-border",
+                "Borda do painel",
+                "a moldura de painéis, cards e campos",
+            ),
+            c(
+                "rule",
+                "Filete",
+                "divisórias, linhas de tabela, o traço dos títulos",
+            ),
         ],
     },
     Group {
         title: "Destaque",
         note: "A cor do site. Ela aparece preenchendo (barra de capítulo, botão aceso, item do menu) e como texto (link forte, rótulo). São papéis diferentes e por isso tokens diferentes: uma cor viva pode ser ótima como fundo e ilegível como texto.",
         colors: &[
-            c("accent", "Preenchimento", "barra de capítulo, botão aceso, item ativo do menu"),
-            c("on-accent", "Texto sobre o preenchimento", "a palavra escrita em cima do Preenchimento"),
-            c("accent-strong", "Destaque forte", "fundo do cabeçalho de tabela, títulos de seção"),
-            c("on-accent-strong", "Texto sobre o forte", "a palavra escrita em cima do Destaque forte"),
-            c("accent-soft", "Destaque médio", "bordas e realces discretos"),
-            c("accent-texto", "Destaque como texto", "rótulos e números em destaque no corpo"),
+            c(
+                "accent",
+                "Preenchimento",
+                "barra de capítulo, botão aceso, item ativo do menu",
+            ),
+            c(
+                "on-accent",
+                "Texto sobre o preenchimento",
+                "a palavra escrita em cima do Preenchimento",
+            ),
+            c(
+                "accent-strong",
+                "Destaque forte",
+                "fundo do cabeçalho de tabela, títulos de seção",
+            ),
+            c(
+                "on-accent-strong",
+                "Texto sobre o forte",
+                "a palavra escrita em cima do Destaque forte",
+            ),
+            c(
+                "accent-soft",
+                "Destaque médio",
+                "bordas e realces discretos",
+            ),
+            c(
+                "accent-texto",
+                "Destaque como texto",
+                "rótulos e números em destaque no corpo",
+            ),
         ],
     },
     Group {
@@ -320,10 +372,26 @@ pub const GROUPS: [Group; 4] = [
         note: "Cores que querem dizer alguma coisa: ouro para o valor do sistema, vermelho para o que apaga, verde para o que deu certo.",
         colors: &[
             c("gold", "Ouro", "etiquetas de arma, números do catálogo"),
-            c("perigo", "Perigo (texto)", "o \"Excluir\" dos cards, avisos destrutivos"),
-            c("perigo-bg", "Perigo (preenchido)", "botão de confirmar exclusão"),
-            c("on-perigo", "Texto sobre o perigo", "a palavra escrita em cima do Perigo preenchido"),
-            c("ok", "Confirmação", "XP dentro do orçamento, mensagem de sucesso"),
+            c(
+                "perigo",
+                "Perigo (texto)",
+                "o \"Excluir\" dos cards, avisos destrutivos",
+            ),
+            c(
+                "perigo-bg",
+                "Perigo (preenchido)",
+                "botão de confirmar exclusão",
+            ),
+            c(
+                "on-perigo",
+                "Texto sobre o perigo",
+                "a palavra escrita em cima do Perigo preenchido",
+            ),
+            c(
+                "ok",
+                "Confirmação",
+                "XP dentro do orçamento, mensagem de sucesso",
+            ),
         ],
     },
 ];
@@ -353,9 +421,17 @@ pub const PAIRS: [Pair; 13] = [
     p("ink-soft", "panel", "Texto secundário sobre o painel"),
     p("link", "bg", "Hiperlink sobre a página"),
     p("accent-texto", "bg", "Destaque como texto sobre a página"),
-    p("accent-texto", "panel", "Destaque como texto sobre o painel"),
+    p(
+        "accent-texto",
+        "panel",
+        "Destaque como texto sobre o painel",
+    ),
     p("on-accent", "accent", "Texto sobre o Preenchimento"),
-    p("on-accent-strong", "accent-strong", "Texto sobre o Destaque forte"),
+    p(
+        "on-accent-strong",
+        "accent-strong",
+        "Texto sobre o Destaque forte",
+    ),
     p("on-perigo", "perigo-bg", "Texto sobre o Perigo preenchido"),
     p("perigo", "panel", "Perigo como texto sobre o painel"),
     p("gold", "panel", "Ouro sobre o painel"),
@@ -452,7 +528,11 @@ fn push_hex_byte(out: &mut String, x: f64) {
 /// `rgbDe`.
 fn rgb_of(hex: &str) -> [f64; 3] {
     let h = to_hex(hex);
-    let h = if h.is_empty() { "#000000".to_owned() } else { h };
+    let h = if h.is_empty() {
+        "#000000".to_owned()
+    } else {
+        h
+    };
     let byte = |i: usize| f64::from(u8::from_str_radix(&h[i..i + 2], 16).unwrap_or(0));
     [byte(1), byte(3), byte(5)]
 }
@@ -525,7 +605,11 @@ pub fn set_color(cfg: &mut Config, theme: &str, var: &str, hex: Option<&str>) {
     } else {
         colors.insert(theme.to_owned(), Value::Object(of_theme));
     }
-    change(cfg, "cores", (!colors.is_empty()).then_some(Value::Object(colors)));
+    change(
+        cfg,
+        "cores",
+        (!colors.is_empty()).then_some(Value::Object(colors)),
+    );
 }
 
 /// "Restaurar as cores deste tema".
@@ -535,7 +619,11 @@ pub fn reset_theme_colors(cfg: &mut Config, theme: &str) {
         _ => Map::new(),
     };
     colors.shift_remove(theme);
-    change(cfg, "cores", (!colors.is_empty()).then_some(Value::Object(colors)));
+    change(
+        cfg,
+        "cores",
+        (!colors.is_empty()).then_some(Value::Object(colors)),
+    );
 }
 
 /// "Restaurar as cores dos três temas".

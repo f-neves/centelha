@@ -181,6 +181,12 @@ jobs:
       - name: Barra da conta (account.js sem navegador)
         run: node tools/site/conta-barra.mjs
 
+      # As preferências de leitura no account.js (tarefa 105): a função de
+      # aplicar contra o aplicarConfig do site atual (tests/parity/preferences.json)
+      # e a sincronização com a conta, num documento de mentira.
+      - name: Preferências (account.js sem navegador)
+        run: node tools/site/preferencias.mjs
+
       - name: Clippy
         run: cargo clippy --workspace --all-targets -- -D warnings
 

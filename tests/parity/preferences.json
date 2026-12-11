@@ -1,0 +1,6355 @@
+{
+ "source": {
+  "commit": "05ec83bcd392d642f3393360d8b60deaadff3bf5",
+  "generator": "tools/parity/preferences.mjs"
+ },
+ "note": "As preferências de leitura do site atual (configuracoes.astro, config-site.ts, cores-site.ts), executadas: ver o cabeçalho de tools/parity/preferences.mjs.",
+ "defaults": {
+  "tema": "escuro",
+  "largTexto": 46,
+  "colunas": 1,
+  "largTabela": 0,
+  "largFicha": 60,
+  "fonteCorpo": 21,
+  "entrelinha": 1.62,
+  "justificar": true,
+  "margem": 3,
+  "alinha": "esquerda",
+  "barra": "fina",
+  "fundo": "site",
+  "decoForca": 1,
+  "cores": {}
+ },
+ "presets": {
+  "fundo": [
+   "site",
+   "ficha"
+  ],
+  "largTexto": [
+   "36",
+   "46",
+   "60",
+   "70"
+  ],
+  "alinha": [
+   "centro",
+   "esquerda"
+  ],
+  "margem": [
+   "0",
+   "3",
+   "6"
+  ],
+  "justificar": [
+   "false",
+   "true"
+  ],
+  "colunas": [
+   "1",
+   "2"
+  ],
+  "largTabela": [
+   "0",
+   "48",
+   "60"
+  ],
+  "largFicha": [
+   "60",
+   "72",
+   "0"
+  ],
+  "fonteCorpo": [
+   "17",
+   "18.9",
+   "21"
+  ],
+  "entrelinha": [
+   "1.45",
+   "1.62",
+   "1.8"
+  ],
+  "barra": [
+   "nativa",
+   "fina",
+   "editorial",
+   "dourada",
+   "teal"
+  ]
+ },
+ "ranges": {
+  "decoForca": {
+   "min": "0",
+   "max": "1.4",
+   "step": "0.05"
+  },
+  "largTexto": {
+   "min": "30",
+   "max": "75",
+   "step": "1"
+  },
+  "margem": {
+   "min": "0",
+   "max": "10",
+   "step": "0.5"
+  },
+  "largTabela": {
+   "min": "36",
+   "max": "64",
+   "step": "1"
+  },
+  "largFicha": {
+   "min": "54",
+   "max": "90",
+   "step": "1"
+  },
+  "fonteCorpo": {
+   "min": "16",
+   "max": "22",
+   "step": "0.5"
+  },
+  "entrelinha": {
+   "min": "1.3",
+   "max": "2",
+   "step": "0.05"
+  }
+ },
+ "outputs": [
+  "decoForca",
+  "largTexto",
+  "margem",
+  "largTabela",
+  "largFicha",
+  "fonteCorpo",
+  "entrelinha"
+ ],
+ "themeButtons": [
+  "classico",
+  "escuro",
+  "legivel"
+ ],
+ "groups": [
+  {
+   "titulo": "Página e texto",
+   "nota": "O fundo da página e a tinta do texto corrido. É o par que decide a leitura de tudo o mais.",
+   "cores": [
+    {
+     "v": "bg",
+     "rot": "Fundo da página",
+     "onde": "o papel: fundo de tudo"
+    },
+    {
+     "v": "bg-soft",
+     "rot": "Fundo rebaixado",
+     "onde": "caixas encaixadas, campos, o quadro vazio de imagem"
+    },
+    {
+     "v": "ink",
+     "rot": "Texto",
+     "onde": "o corpo do texto e os títulos"
+    },
+    {
+     "v": "ink-soft",
+     "rot": "Texto secundário",
+     "onde": "legendas, notas, rótulos de campo"
+    },
+    {
+     "v": "link",
+     "rot": "Hiperlink",
+     "onde": "links no meio do texto"
+    }
+   ]
+  },
+  {
+   "titulo": "Painéis, modais e cards",
+   "nota": "As superfícies que se apoiam sobre a página: painéis da ficha, cards do bestiário, caixas de diálogo, popovers.",
+   "cores": [
+    {
+     "v": "panel",
+     "rot": "Fundo do painel",
+     "onde": "painéis, cards, modais, popovers"
+    },
+    {
+     "v": "panel-2",
+     "rot": "Fundo alternado",
+     "onde": "cabeçalho de painel, linha alternada de tabela"
+    },
+    {
+     "v": "panel-border",
+     "rot": "Borda do painel",
+     "onde": "a moldura de painéis, cards e campos"
+    },
+    {
+     "v": "rule",
+     "rot": "Filete",
+     "onde": "divisórias, linhas de tabela, o traço dos títulos"
+    }
+   ]
+  },
+  {
+   "titulo": "Destaque",
+   "nota": "A cor do site. Ela aparece preenchendo (barra de capítulo, botão aceso, item do menu) e como texto (link forte, rótulo). São papéis diferentes e por isso tokens diferentes: uma cor viva pode ser ótima como fundo e ilegível como texto.",
+   "cores": [
+    {
+     "v": "accent",
+     "rot": "Preenchimento",
+     "onde": "barra de capítulo, botão aceso, item ativo do menu"
+    },
+    {
+     "v": "on-accent",
+     "rot": "Texto sobre o preenchimento",
+     "onde": "a palavra escrita em cima do Preenchimento"
+    },
+    {
+     "v": "accent-strong",
+     "rot": "Destaque forte",
+     "onde": "fundo do cabeçalho de tabela, títulos de seção"
+    },
+    {
+     "v": "on-accent-strong",
+     "rot": "Texto sobre o forte",
+     "onde": "a palavra escrita em cima do Destaque forte"
+    },
+    {
+     "v": "accent-soft",
+     "rot": "Destaque médio",
+     "onde": "bordas e realces discretos"
+    },
+    {
+     "v": "accent-texto",
+     "rot": "Destaque como texto",
+     "onde": "rótulos e números em destaque no corpo"
+    }
+   ]
+  },
+  {
+   "titulo": "Sinais",
+   "nota": "Cores que querem dizer alguma coisa: ouro para o valor do sistema, vermelho para o que apaga, verde para o que deu certo.",
+   "cores": [
+    {
+     "v": "gold",
+     "rot": "Ouro",
+     "onde": "etiquetas de arma, números do catálogo"
+    },
+    {
+     "v": "perigo",
+     "rot": "Perigo (texto)",
+     "onde": "o \"Excluir\" dos cards, avisos destrutivos"
+    },
+    {
+     "v": "perigo-bg",
+     "rot": "Perigo (preenchido)",
+     "onde": "botão de confirmar exclusão"
+    },
+    {
+     "v": "on-perigo",
+     "rot": "Texto sobre o perigo",
+     "onde": "a palavra escrita em cima do Perigo preenchido"
+    },
+    {
+     "v": "ok",
+     "rot": "Confirmação",
+     "onde": "XP dentro do orçamento, mensagem de sucesso"
+    }
+   ]
+  }
+ ],
+ "pairs": [
+  {
+   "frente": "ink",
+   "fundo": "bg",
+   "rot": "Texto sobre a página"
+  },
+  {
+   "frente": "ink-soft",
+   "fundo": "bg",
+   "rot": "Texto secundário sobre a página"
+  },
+  {
+   "frente": "ink",
+   "fundo": "panel",
+   "rot": "Texto sobre o painel"
+  },
+  {
+   "frente": "ink-soft",
+   "fundo": "panel",
+   "rot": "Texto secundário sobre o painel"
+  },
+  {
+   "frente": "link",
+   "fundo": "bg",
+   "rot": "Hiperlink sobre a página"
+  },
+  {
+   "frente": "accent-texto",
+   "fundo": "bg",
+   "rot": "Destaque como texto sobre a página"
+  },
+  {
+   "frente": "accent-texto",
+   "fundo": "panel",
+   "rot": "Destaque como texto sobre o painel"
+  },
+  {
+   "frente": "on-accent",
+   "fundo": "accent",
+   "rot": "Texto sobre o Preenchimento"
+  },
+  {
+   "frente": "on-accent-strong",
+   "fundo": "accent-strong",
+   "rot": "Texto sobre o Destaque forte"
+  },
+  {
+   "frente": "on-perigo",
+   "fundo": "perigo-bg",
+   "rot": "Texto sobre o Perigo preenchido"
+  },
+  {
+   "frente": "perigo",
+   "fundo": "panel",
+   "rot": "Perigo como texto sobre o painel"
+  },
+  {
+   "frente": "gold",
+   "fundo": "panel",
+   "rot": "Ouro sobre o painel"
+  },
+  {
+   "frente": "ok",
+   "fundo": "panel",
+   "rot": "Confirmação sobre o painel"
+  }
+ ],
+ "readCache": [
+  {
+   "raw": null,
+   "out": {}
+  },
+  {
+   "raw": "",
+   "out": {}
+  },
+  {
+   "raw": "{}",
+   "out": {}
+  },
+  {
+   "raw": "null",
+   "out": {}
+  },
+  {
+   "raw": "\"texto\"",
+   "out": {
+    "0": "t",
+    "1": "e",
+    "2": "x",
+    "3": "t",
+    "4": "o"
+   }
+  },
+  {
+   "raw": "[1,2]",
+   "out": {
+    "0": 1,
+    "1": 2
+   }
+  },
+  {
+   "raw": "42",
+   "out": {}
+  },
+  {
+   "raw": "true",
+   "out": {}
+  },
+  {
+   "raw": "{quebrado",
+   "out": {}
+  },
+  {
+   "raw": "{\"largTexto\":50}",
+   "out": {
+    "largTexto": 50
+   }
+  },
+  {
+   "raw": "{\"largTexto\":null,\"colunas\":2}",
+   "out": {
+    "largTexto": null,
+    "colunas": 2
+   }
+  },
+  {
+   "raw": "{\"tema\":\"classico\",\"cores\":{\"escuro\":{\"ink\":\"#abcdef\"}}}",
+   "out": {
+    "tema": "classico",
+    "cores": {
+     "escuro": {
+      "ink": "#abcdef"
+     }
+    }
+   }
+  }
+ ],
+ "writeCache": [
+  {
+   "cfg": {},
+   "stored": null
+  },
+  {
+   "cfg": {
+    "largTexto": 60
+   },
+   "stored": "{\"largTexto\":60}"
+  },
+  {
+   "cfg": {
+    "largTexto": 36,
+    "fonteCorpo": 17
+   },
+   "stored": "{\"largTexto\":36,\"fonteCorpo\":17}"
+  },
+  {
+   "cfg": {
+    "largTexto": 75,
+    "fonteCorpo": 16,
+    "entrelinha": 2
+   },
+   "stored": "{\"largTexto\":75,\"fonteCorpo\":16,\"entrelinha\":2}"
+  },
+  {
+   "cfg": {
+    "largTabela": 0
+   },
+   "stored": "{\"largTabela\":0}"
+  },
+  {
+   "cfg": {
+    "largTabela": 48
+   },
+   "stored": "{\"largTabela\":48}"
+  },
+  {
+   "cfg": {
+    "largTabela": 60,
+    "largFicha": 0
+   },
+   "stored": "{\"largTabela\":60,\"largFicha\":0}"
+  },
+  {
+   "cfg": {
+    "largFicha": 72
+   },
+   "stored": "{\"largFicha\":72}"
+  },
+  {
+   "cfg": {
+    "largFicha": 90
+   },
+   "stored": "{\"largFicha\":90}"
+  },
+  {
+   "cfg": {
+    "fonteCorpo": 18.9
+   },
+   "stored": "{\"fonteCorpo\":18.9}"
+  },
+  {
+   "cfg": {
+    "fonteCorpo": 21.5
+   },
+   "stored": "{\"fonteCorpo\":21.5}"
+  },
+  {
+   "cfg": {
+    "fonteCorpo": 22,
+    "entrelinha": 1.45
+   },
+   "stored": "{\"fonteCorpo\":22,\"entrelinha\":1.45}"
+  },
+  {
+   "cfg": {
+    "entrelinha": 1.8
+   },
+   "stored": "{\"entrelinha\":1.8}"
+  },
+  {
+   "cfg": {
+    "entrelinha": 1.62
+   },
+   "stored": "{\"entrelinha\":1.62}"
+  },
+  {
+   "cfg": {
+    "entrelinha": 1.3
+   },
+   "stored": "{\"entrelinha\":1.3}"
+  },
+  {
+   "cfg": {
+    "margem": 0
+   },
+   "stored": "{\"margem\":0}"
+  },
+  {
+   "cfg": {
+    "margem": 6
+   },
+   "stored": "{\"margem\":6}"
+  },
+  {
+   "cfg": {
+    "margem": 2.5
+   },
+   "stored": "{\"margem\":2.5}"
+  },
+  {
+   "cfg": {
+    "margem": 10
+   },
+   "stored": "{\"margem\":10}"
+  },
+  {
+   "cfg": {
+    "justificar": false
+   },
+   "stored": "{\"justificar\":false}"
+  },
+  {
+   "cfg": {
+    "justificar": true
+   },
+   "stored": "{\"justificar\":true}"
+  },
+  {
+   "cfg": {
+    "alinha": "centro"
+   },
+   "stored": "{\"alinha\":\"centro\"}"
+  },
+  {
+   "cfg": {
+    "alinha": "esquerda"
+   },
+   "stored": "{\"alinha\":\"esquerda\"}"
+  },
+  {
+   "cfg": {
+    "colunas": 2
+   },
+   "stored": "{\"colunas\":2}"
+  },
+  {
+   "cfg": {
+    "colunas": 1
+   },
+   "stored": "{\"colunas\":1}"
+  },
+  {
+   "cfg": {
+    "barra": "nativa"
+   },
+   "stored": "{\"barra\":\"nativa\"}"
+  },
+  {
+   "cfg": {
+    "barra": "editorial"
+   },
+   "stored": "{\"barra\":\"editorial\"}"
+  },
+  {
+   "cfg": {
+    "barra": "dourada"
+   },
+   "stored": "{\"barra\":\"dourada\"}"
+  },
+  {
+   "cfg": {
+    "barra": "teal"
+   },
+   "stored": "{\"barra\":\"teal\"}"
+  },
+  {
+   "cfg": {
+    "barra": "fina"
+   },
+   "stored": "{\"barra\":\"fina\"}"
+  },
+  {
+   "cfg": {
+    "fundo": "ficha"
+   },
+   "stored": "{\"fundo\":\"ficha\"}"
+  },
+  {
+   "cfg": {
+    "fundo": "site"
+   },
+   "stored": "{\"fundo\":\"site\"}"
+  },
+  {
+   "cfg": {
+    "decoForca": 0
+   },
+   "stored": "{\"decoForca\":0}"
+  },
+  {
+   "cfg": {
+    "decoForca": 0.35
+   },
+   "stored": "{\"decoForca\":0.35}"
+  },
+  {
+   "cfg": {
+    "decoForca": 1.4
+   },
+   "stored": "{\"decoForca\":1.4}"
+  },
+  {
+   "cfg": {
+    "decoForca": 0.05
+   },
+   "stored": "{\"decoForca\":0.05}"
+  },
+  {
+   "cfg": {
+    "tema": "classico"
+   },
+   "stored": "{\"tema\":\"classico\"}"
+  },
+  {
+   "cfg": {
+    "tema": "legivel",
+    "largTexto": 46
+   },
+   "stored": "{\"tema\":\"legivel\",\"largTexto\":46}"
+  },
+  {
+   "cfg": {
+    "largTexto": 52,
+    "colunas": 2,
+    "justificar": false,
+    "alinha": "centro",
+    "barra": "teal",
+    "fundo": "ficha",
+    "decoForca": 0.6,
+    "margem": 4.5
+   },
+   "stored": "{\"largTexto\":52,\"colunas\":2,\"justificar\":false,\"alinha\":\"centro\",\"barra\":\"teal\",\"fundo\":\"ficha\",\"decoForca\":0.6,\"margem\":4.5}"
+  },
+  {
+   "cfg": {
+    "largTexto": null,
+    "fonteCorpo": 19
+   },
+   "stored": "{\"fonteCorpo\":19}"
+  },
+  {
+   "cfg": {
+    "cores": {
+     "escuro": {
+      "ink": "#e9e5d7"
+     }
+    }
+   },
+   "stored": "{\"cores\":{\"escuro\":{\"ink\":\"#e9e5d7\"}}}"
+  },
+  {
+   "cfg": {
+    "cores": {
+     "classico": {
+      "accent-strong": "#123456",
+      "bg": "#FFF"
+     },
+     "legivel": {
+      "accent": "#00ff00"
+     }
+    }
+   },
+   "stored": "{\"cores\":{\"classico\":{\"accent-strong\":\"#123456\",\"bg\":\"#FFF\"},\"legivel\":{\"accent\":\"#00ff00\"}}}"
+  },
+  {
+   "cfg": {
+    "cores": {
+     "escuro": {
+      "accent": "rgb(10, 20, 30)",
+      "nao-existe": "#111111",
+      "ink": "azul"
+     }
+    }
+   },
+   "stored": "{\"cores\":{\"escuro\":{\"accent\":\"rgb(10, 20, 30)\",\"nao-existe\":\"#111111\",\"ink\":\"azul\"}}}"
+  },
+  {
+   "cfg": {
+    "cores": {
+     "escuro": {}
+    }
+   },
+   "stored": "{\"cores\":{\"escuro\":{}}}"
+  },
+  {
+   "cfg": {
+    "cores": {}
+   },
+   "stored": "{\"cores\":{}}"
+  },
+  {
+   "cfg": {
+    "a": null
+   },
+   "stored": null
+  },
+  {
+   "cfg": {
+    "largTexto": null,
+    "colunas": null
+   },
+   "stored": null
+  }
+ ],
+ "page": [
+  {
+   "cfg": {},
+   "cpl": 78,
+   "out": {
+    "tema": {
+     "effective": "escuro"
+    },
+    "largTexto": {
+     "effective": 46,
+     "output": "46rem · ~78 caracteres por linha",
+     "lit": [
+      "46"
+     ]
+    },
+    "colunas": {
+     "effective": 1,
+     "lit": [
+      "1"
+     ]
+    },
+    "largTabela": {
+     "effective": 0,
+     "output": "igual ao texto",
+     "lit": [
+      "0"
+     ]
+    },
+    "largFicha": {
+     "effective": 60,
+     "output": "60rem",
+     "lit": [
+      "60"
+     ]
+    },
+    "fonteCorpo": {
+     "effective": 21,
+     "output": "21px",
+     "lit": [
+      "21"
+     ]
+    },
+    "entrelinha": {
+     "effective": 1.62,
+     "output": "1,62",
+     "lit": [
+      "1.62"
+     ]
+    },
+    "justificar": {
+     "effective": true,
+     "lit": [
+      "true"
+     ]
+    },
+    "margem": {
+     "effective": 3,
+     "output": "3rem",
+     "lit": [
+      "3"
+     ]
+    },
+    "alinha": {
+     "effective": "esquerda",
+     "lit": [
+      "esquerda"
+     ]
+    },
+    "barra": {
+     "effective": "fina",
+     "lit": [
+      "fina"
+     ]
+    },
+    "fundo": {
+     "effective": "site",
+     "lit": [
+      "site"
+     ]
+    },
+    "decoForca": {
+     "effective": 1,
+     "output": "100%"
+    }
+   }
+  },
+  {
+   "cfg": {
+    "largTexto": 60
+   },
+   "cpl": 102,
+   "out": {
+    "tema": {
+     "effective": "escuro"
+    },
+    "largTexto": {
+     "effective": 60,
+     "output": "60rem · ~102 caracteres por linha",
+     "lit": [
+      "60"
+     ]
+    },
+    "colunas": {
+     "effective": 1,
+     "lit": [
+      "1"
+     ]
+    },
+    "largTabela": {
+     "effective": 0,
+     "output": "igual ao texto",
+     "lit": [
+      "0"
+     ]
+    },
+    "largFicha": {
+     "effective": 60,
+     "output": "60rem",
+     "lit": [
+      "60"
+     ]
+    },
+    "fonteCorpo": {
+     "effective": 21,
+     "output": "21px",
+     "lit": [
+      "21"
+     ]
+    },
+    "entrelinha": {
+     "effective": 1.62,
+     "output": "1,62",
+     "lit": [
+      "1.62"
+     ]
+    },
+    "justificar": {
+     "effective": true,
+     "lit": [
+      "true"
+     ]
+    },
+    "margem": {
+     "effective": 3,
+     "output": "3rem",
+     "lit": [
+      "3"
+     ]
+    },
+    "alinha": {
+     "effective": "esquerda",
+     "lit": [
+      "esquerda"
+     ]
+    },
+    "barra": {
+     "effective": "fina",
+     "lit": [
+      "fina"
+     ]
+    },
+    "fundo": {
+     "effective": "site",
+     "lit": [
+      "site"
+     ]
+    },
+    "decoForca": {
+     "effective": 1,
+     "output": "100%"
+    }
+   }
+  },
+  {
+   "cfg": {
+    "largTexto": 36,
+    "fonteCorpo": 17
+   },
+   "cpl": 75,
+   "out": {
+    "tema": {
+     "effective": "escuro"
+    },
+    "largTexto": {
+     "effective": 36,
+     "output": "36rem · ~75 caracteres por linha",
+     "lit": [
+      "36"
+     ]
+    },
+    "colunas": {
+     "effective": 1,
+     "lit": [
+      "1"
+     ]
+    },
+    "largTabela": {
+     "effective": 0,
+     "output": "igual ao texto",
+     "lit": [
+      "0"
+     ]
+    },
+    "largFicha": {
+     "effective": 60,
+     "output": "60rem",
+     "lit": [
+      "60"
+     ]
+    },
+    "fonteCorpo": {
+     "effective": 17,
+     "output": "17px",
+     "lit": [
+      "17"
+     ]
+    },
+    "entrelinha": {
+     "effective": 1.62,
+     "output": "1,62",
+     "lit": [
+      "1.62"
+     ]
+    },
+    "justificar": {
+     "effective": true,
+     "lit": [
+      "true"
+     ]
+    },
+    "margem": {
+     "effective": 3,
+     "output": "3rem",
+     "lit": [
+      "3"
+     ]
+    },
+    "alinha": {
+     "effective": "esquerda",
+     "lit": [
+      "esquerda"
+     ]
+    },
+    "barra": {
+     "effective": "fina",
+     "lit": [
+      "fina"
+     ]
+    },
+    "fundo": {
+     "effective": "site",
+     "lit": [
+      "site"
+     ]
+    },
+    "decoForca": {
+     "effective": 1,
+     "output": "100%"
+    }
+   }
+  },
+  {
+   "cfg": {
+    "largTexto": 75,
+    "fonteCorpo": 16,
+    "entrelinha": 2
+   },
+   "cpl": 167,
+   "out": {
+    "tema": {
+     "effective": "escuro"
+    },
+    "largTexto": {
+     "effective": 75,
+     "output": "75rem · ~167 caracteres por linha",
+     "lit": []
+    },
+    "colunas": {
+     "effective": 1,
+     "lit": [
+      "1"
+     ]
+    },
+    "largTabela": {
+     "effective": 0,
+     "output": "igual ao texto",
+     "lit": [
+      "0"
+     ]
+    },
+    "largFicha": {
+     "effective": 60,
+     "output": "60rem",
+     "lit": [
+      "60"
+     ]
+    },
+    "fonteCorpo": {
+     "effective": 16,
+     "output": "16px",
+     "lit": []
+    },
+    "entrelinha": {
+     "effective": 2,
+     "output": "2",
+     "lit": []
+    },
+    "justificar": {
+     "effective": true,
+     "lit": [
+      "true"
+     ]
+    },
+    "margem": {
+     "effective": 3,
+     "output": "3rem",
+     "lit": [
+      "3"
+     ]
+    },
+    "alinha": {
+     "effective": "esquerda",
+     "lit": [
+      "esquerda"
+     ]
+    },
+    "barra": {
+     "effective": "fina",
+     "lit": [
+      "fina"
+     ]
+    },
+    "fundo": {
+     "effective": "site",
+     "lit": [
+      "site"
+     ]
+    },
+    "decoForca": {
+     "effective": 1,
+     "output": "100%"
+    }
+   }
+  },
+  {
+   "cfg": {
+    "largTabela": 0
+   },
+   "cpl": 78,
+   "out": {
+    "tema": {
+     "effective": "escuro"
+    },
+    "largTexto": {
+     "effective": 46,
+     "output": "46rem · ~78 caracteres por linha",
+     "lit": [
+      "46"
+     ]
+    },
+    "colunas": {
+     "effective": 1,
+     "lit": [
+      "1"
+     ]
+    },
+    "largTabela": {
+     "effective": 0,
+     "output": "igual ao texto",
+     "lit": [
+      "0"
+     ]
+    },
+    "largFicha": {
+     "effective": 60,
+     "output": "60rem",
+     "lit": [
+      "60"
+     ]
+    },
+    "fonteCorpo": {
+     "effective": 21,
+     "output": "21px",
+     "lit": [
+      "21"
+     ]
+    },
+    "entrelinha": {
+     "effective": 1.62,
+     "output": "1,62",
+     "lit": [
+      "1.62"
+     ]
+    },
+    "justificar": {
+     "effective": true,
+     "lit": [
+      "true"
+     ]
+    },
+    "margem": {
+     "effective": 3,
+     "output": "3rem",
+     "lit": [
+      "3"
+     ]
+    },
+    "alinha": {
+     "effective": "esquerda",
+     "lit": [
+      "esquerda"
+     ]
+    },
+    "barra": {
+     "effective": "fina",
+     "lit": [
+      "fina"
+     ]
+    },
+    "fundo": {
+     "effective": "site",
+     "lit": [
+      "site"
+     ]
+    },
+    "decoForca": {
+     "effective": 1,
+     "output": "100%"
+    }
+   }
+  },
+  {
+   "cfg": {
+    "largTabela": 48
+   },
+   "cpl": 78,
+   "out": {
+    "tema": {
+     "effective": "escuro"
+    },
+    "largTexto": {
+     "effective": 46,
+     "output": "46rem · ~78 caracteres por linha",
+     "lit": [
+      "46"
+     ]
+    },
+    "colunas": {
+     "effective": 1,
+     "lit": [
+      "1"
+     ]
+    },
+    "largTabela": {
+     "effective": 48,
+     "output": "48rem",
+     "lit": [
+      "48"
+     ]
+    },
+    "largFicha": {
+     "effective": 60,
+     "output": "60rem",
+     "lit": [
+      "60"
+     ]
+    },
+    "fonteCorpo": {
+     "effective": 21,
+     "output": "21px",
+     "lit": [
+      "21"
+     ]
+    },
+    "entrelinha": {
+     "effective": 1.62,
+     "output": "1,62",
+     "lit": [
+      "1.62"
+     ]
+    },
+    "justificar": {
+     "effective": true,
+     "lit": [
+      "true"
+     ]
+    },
+    "margem": {
+     "effective": 3,
+     "output": "3rem",
+     "lit": [
+      "3"
+     ]
+    },
+    "alinha": {
+     "effective": "esquerda",
+     "lit": [
+      "esquerda"
+     ]
+    },
+    "barra": {
+     "effective": "fina",
+     "lit": [
+      "fina"
+     ]
+    },
+    "fundo": {
+     "effective": "site",
+     "lit": [
+      "site"
+     ]
+    },
+    "decoForca": {
+     "effective": 1,
+     "output": "100%"
+    }
+   }
+  },
+  {
+   "cfg": {
+    "largTabela": 60,
+    "largFicha": 0
+   },
+   "cpl": 78,
+   "out": {
+    "tema": {
+     "effective": "escuro"
+    },
+    "largTexto": {
+     "effective": 46,
+     "output": "46rem · ~78 caracteres por linha",
+     "lit": [
+      "46"
+     ]
+    },
+    "colunas": {
+     "effective": 1,
+     "lit": [
+      "1"
+     ]
+    },
+    "largTabela": {
+     "effective": 60,
+     "output": "60rem",
+     "lit": [
+      "60"
+     ]
+    },
+    "largFicha": {
+     "effective": 0,
+     "output": "tela toda",
+     "lit": [
+      "0"
+     ]
+    },
+    "fonteCorpo": {
+     "effective": 21,
+     "output": "21px",
+     "lit": [
+      "21"
+     ]
+    },
+    "entrelinha": {
+     "effective": 1.62,
+     "output": "1,62",
+     "lit": [
+      "1.62"
+     ]
+    },
+    "justificar": {
+     "effective": true,
+     "lit": [
+      "true"
+     ]
+    },
+    "margem": {
+     "effective": 3,
+     "output": "3rem",
+     "lit": [
+      "3"
+     ]
+    },
+    "alinha": {
+     "effective": "esquerda",
+     "lit": [
+      "esquerda"
+     ]
+    },
+    "barra": {
+     "effective": "fina",
+     "lit": [
+      "fina"
+     ]
+    },
+    "fundo": {
+     "effective": "site",
+     "lit": [
+      "site"
+     ]
+    },
+    "decoForca": {
+     "effective": 1,
+     "output": "100%"
+    }
+   }
+  },
+  {
+   "cfg": {
+    "largFicha": 72
+   },
+   "cpl": 78,
+   "out": {
+    "tema": {
+     "effective": "escuro"
+    },
+    "largTexto": {
+     "effective": 46,
+     "output": "46rem · ~78 caracteres por linha",
+     "lit": [
+      "46"
+     ]
+    },
+    "colunas": {
+     "effective": 1,
+     "lit": [
+      "1"
+     ]
+    },
+    "largTabela": {
+     "effective": 0,
+     "output": "igual ao texto",
+     "lit": [
+      "0"
+     ]
+    },
+    "largFicha": {
+     "effective": 72,
+     "output": "72rem",
+     "lit": [
+      "72"
+     ]
+    },
+    "fonteCorpo": {
+     "effective": 21,
+     "output": "21px",
+     "lit": [
+      "21"
+     ]
+    },
+    "entrelinha": {
+     "effective": 1.62,
+     "output": "1,62",
+     "lit": [
+      "1.62"
+     ]
+    },
+    "justificar": {
+     "effective": true,
+     "lit": [
+      "true"
+     ]
+    },
+    "margem": {
+     "effective": 3,
+     "output": "3rem",
+     "lit": [
+      "3"
+     ]
+    },
+    "alinha": {
+     "effective": "esquerda",
+     "lit": [
+      "esquerda"
+     ]
+    },
+    "barra": {
+     "effective": "fina",
+     "lit": [
+      "fina"
+     ]
+    },
+    "fundo": {
+     "effective": "site",
+     "lit": [
+      "site"
+     ]
+    },
+    "decoForca": {
+     "effective": 1,
+     "output": "100%"
+    }
+   }
+  },
+  {
+   "cfg": {
+    "largFicha": 90
+   },
+   "cpl": 78,
+   "out": {
+    "tema": {
+     "effective": "escuro"
+    },
+    "largTexto": {
+     "effective": 46,
+     "output": "46rem · ~78 caracteres por linha",
+     "lit": [
+      "46"
+     ]
+    },
+    "colunas": {
+     "effective": 1,
+     "lit": [
+      "1"
+     ]
+    },
+    "largTabela": {
+     "effective": 0,
+     "output": "igual ao texto",
+     "lit": [
+      "0"
+     ]
+    },
+    "largFicha": {
+     "effective": 90,
+     "output": "90rem",
+     "lit": []
+    },
+    "fonteCorpo": {
+     "effective": 21,
+     "output": "21px",
+     "lit": [
+      "21"
+     ]
+    },
+    "entrelinha": {
+     "effective": 1.62,
+     "output": "1,62",
+     "lit": [
+      "1.62"
+     ]
+    },
+    "justificar": {
+     "effective": true,
+     "lit": [
+      "true"
+     ]
+    },
+    "margem": {
+     "effective": 3,
+     "output": "3rem",
+     "lit": [
+      "3"
+     ]
+    },
+    "alinha": {
+     "effective": "esquerda",
+     "lit": [
+      "esquerda"
+     ]
+    },
+    "barra": {
+     "effective": "fina",
+     "lit": [
+      "fina"
+     ]
+    },
+    "fundo": {
+     "effective": "site",
+     "lit": [
+      "site"
+     ]
+    },
+    "decoForca": {
+     "effective": 1,
+     "output": "100%"
+    }
+   }
+  },
+  {
+   "cfg": {
+    "fonteCorpo": 18.9
+   },
+   "cpl": 87,
+   "out": {
+    "tema": {
+     "effective": "escuro"
+    },
+    "largTexto": {
+     "effective": 46,
+     "output": "46rem · ~87 caracteres por linha",
+     "lit": [
+      "46"
+     ]
+    },
+    "colunas": {
+     "effective": 1,
+     "lit": [
+      "1"
+     ]
+    },
+    "largTabela": {
+     "effective": 0,
+     "output": "igual ao texto",
+     "lit": [
+      "0"
+     ]
+    },
+    "largFicha": {
+     "effective": 60,
+     "output": "60rem",
+     "lit": [
+      "60"
+     ]
+    },
+    "fonteCorpo": {
+     "effective": 18.9,
+     "output": "18,9px",
+     "lit": [
+      "18.9"
+     ]
+    },
+    "entrelinha": {
+     "effective": 1.62,
+     "output": "1,62",
+     "lit": [
+      "1.62"
+     ]
+    },
+    "justificar": {
+     "effective": true,
+     "lit": [
+      "true"
+     ]
+    },
+    "margem": {
+     "effective": 3,
+     "output": "3rem",
+     "lit": [
+      "3"
+     ]
+    },
+    "alinha": {
+     "effective": "esquerda",
+     "lit": [
+      "esquerda"
+     ]
+    },
+    "barra": {
+     "effective": "fina",
+     "lit": [
+      "fina"
+     ]
+    },
+    "fundo": {
+     "effective": "site",
+     "lit": [
+      "site"
+     ]
+    },
+    "decoForca": {
+     "effective": 1,
+     "output": "100%"
+    }
+   }
+  },
+  {
+   "cfg": {
+    "fonteCorpo": 21.5
+   },
+   "cpl": 76,
+   "out": {
+    "tema": {
+     "effective": "escuro"
+    },
+    "largTexto": {
+     "effective": 46,
+     "output": "46rem · ~76 caracteres por linha",
+     "lit": [
+      "46"
+     ]
+    },
+    "colunas": {
+     "effective": 1,
+     "lit": [
+      "1"
+     ]
+    },
+    "largTabela": {
+     "effective": 0,
+     "output": "igual ao texto",
+     "lit": [
+      "0"
+     ]
+    },
+    "largFicha": {
+     "effective": 60,
+     "output": "60rem",
+     "lit": [
+      "60"
+     ]
+    },
+    "fonteCorpo": {
+     "effective": 21.5,
+     "output": "21,5px",
+     "lit": []
+    },
+    "entrelinha": {
+     "effective": 1.62,
+     "output": "1,62",
+     "lit": [
+      "1.62"
+     ]
+    },
+    "justificar": {
+     "effective": true,
+     "lit": [
+      "true"
+     ]
+    },
+    "margem": {
+     "effective": 3,
+     "output": "3rem",
+     "lit": [
+      "3"
+     ]
+    },
+    "alinha": {
+     "effective": "esquerda",
+     "lit": [
+      "esquerda"
+     ]
+    },
+    "barra": {
+     "effective": "fina",
+     "lit": [
+      "fina"
+     ]
+    },
+    "fundo": {
+     "effective": "site",
+     "lit": [
+      "site"
+     ]
+    },
+    "decoForca": {
+     "effective": 1,
+     "output": "100%"
+    }
+   }
+  },
+  {
+   "cfg": {
+    "fonteCorpo": 22,
+    "entrelinha": 1.45
+   },
+   "cpl": 75,
+   "out": {
+    "tema": {
+     "effective": "escuro"
+    },
+    "largTexto": {
+     "effective": 46,
+     "output": "46rem · ~75 caracteres por linha",
+     "lit": [
+      "46"
+     ]
+    },
+    "colunas": {
+     "effective": 1,
+     "lit": [
+      "1"
+     ]
+    },
+    "largTabela": {
+     "effective": 0,
+     "output": "igual ao texto",
+     "lit": [
+      "0"
+     ]
+    },
+    "largFicha": {
+     "effective": 60,
+     "output": "60rem",
+     "lit": [
+      "60"
+     ]
+    },
+    "fonteCorpo": {
+     "effective": 22,
+     "output": "22px",
+     "lit": []
+    },
+    "entrelinha": {
+     "effective": 1.45,
+     "output": "1,45",
+     "lit": [
+      "1.45"
+     ]
+    },
+    "justificar": {
+     "effective": true,
+     "lit": [
+      "true"
+     ]
+    },
+    "margem": {
+     "effective": 3,
+     "output": "3rem",
+     "lit": [
+      "3"
+     ]
+    },
+    "alinha": {
+     "effective": "esquerda",
+     "lit": [
+      "esquerda"
+     ]
+    },
+    "barra": {
+     "effective": "fina",
+     "lit": [
+      "fina"
+     ]
+    },
+    "fundo": {
+     "effective": "site",
+     "lit": [
+      "site"
+     ]
+    },
+    "decoForca": {
+     "effective": 1,
+     "output": "100%"
+    }
+   }
+  },
+  {
+   "cfg": {
+    "entrelinha": 1.8
+   },
+   "cpl": 78,
+   "out": {
+    "tema": {
+     "effective": "escuro"
+    },
+    "largTexto": {
+     "effective": 46,
+     "output": "46rem · ~78 caracteres por linha",
+     "lit": [
+      "46"
+     ]
+    },
+    "colunas": {
+     "effective": 1,
+     "lit": [
+      "1"
+     ]
+    },
+    "largTabela": {
+     "effective": 0,
+     "output": "igual ao texto",
+     "lit": [
+      "0"
+     ]
+    },
+    "largFicha": {
+     "effective": 60,
+     "output": "60rem",
+     "lit": [
+      "60"
+     ]
+    },
+    "fonteCorpo": {
+     "effective": 21,
+     "output": "21px",
+     "lit": [
+      "21"
+     ]
+    },
+    "entrelinha": {
+     "effective": 1.8,
+     "output": "1,8",
+     "lit": [
+      "1.8"
+     ]
+    },
+    "justificar": {
+     "effective": true,
+     "lit": [
+      "true"
+     ]
+    },
+    "margem": {
+     "effective": 3,
+     "output": "3rem",
+     "lit": [
+      "3"
+     ]
+    },
+    "alinha": {
+     "effective": "esquerda",
+     "lit": [
+      "esquerda"
+     ]
+    },
+    "barra": {
+     "effective": "fina",
+     "lit": [
+      "fina"
+     ]
+    },
+    "fundo": {
+     "effective": "site",
+     "lit": [
+      "site"
+     ]
+    },
+    "decoForca": {
+     "effective": 1,
+     "output": "100%"
+    }
+   }
+  },
+  {
+   "cfg": {
+    "entrelinha": 1.62
+   },
+   "cpl": 78,
+   "out": {
+    "tema": {
+     "effective": "escuro"
+    },
+    "largTexto": {
+     "effective": 46,
+     "output": "46rem · ~78 caracteres por linha",
+     "lit": [
+      "46"
+     ]
+    },
+    "colunas": {
+     "effective": 1,
+     "lit": [
+      "1"
+     ]
+    },
+    "largTabela": {
+     "effective": 0,
+     "output": "igual ao texto",
+     "lit": [
+      "0"
+     ]
+    },
+    "largFicha": {
+     "effective": 60,
+     "output": "60rem",
+     "lit": [
+      "60"
+     ]
+    },
+    "fonteCorpo": {
+     "effective": 21,
+     "output": "21px",
+     "lit": [
+      "21"
+     ]
+    },
+    "entrelinha": {
+     "effective": 1.62,
+     "output": "1,62",
+     "lit": [
+      "1.62"
+     ]
+    },
+    "justificar": {
+     "effective": true,
+     "lit": [
+      "true"
+     ]
+    },
+    "margem": {
+     "effective": 3,
+     "output": "3rem",
+     "lit": [
+      "3"
+     ]
+    },
+    "alinha": {
+     "effective": "esquerda",
+     "lit": [
+      "esquerda"
+     ]
+    },
+    "barra": {
+     "effective": "fina",
+     "lit": [
+      "fina"
+     ]
+    },
+    "fundo": {
+     "effective": "site",
+     "lit": [
+      "site"
+     ]
+    },
+    "decoForca": {
+     "effective": 1,
+     "output": "100%"
+    }
+   }
+  },
+  {
+   "cfg": {
+    "entrelinha": 1.3
+   },
+   "cpl": 78,
+   "out": {
+    "tema": {
+     "effective": "escuro"
+    },
+    "largTexto": {
+     "effective": 46,
+     "output": "46rem · ~78 caracteres por linha",
+     "lit": [
+      "46"
+     ]
+    },
+    "colunas": {
+     "effective": 1,
+     "lit": [
+      "1"
+     ]
+    },
+    "largTabela": {
+     "effective": 0,
+     "output": "igual ao texto",
+     "lit": [
+      "0"
+     ]
+    },
+    "largFicha": {
+     "effective": 60,
+     "output": "60rem",
+     "lit": [
+      "60"
+     ]
+    },
+    "fonteCorpo": {
+     "effective": 21,
+     "output": "21px",
+     "lit": [
+      "21"
+     ]
+    },
+    "entrelinha": {
+     "effective": 1.3,
+     "output": "1,3",
+     "lit": []
+    },
+    "justificar": {
+     "effective": true,
+     "lit": [
+      "true"
+     ]
+    },
+    "margem": {
+     "effective": 3,
+     "output": "3rem",
+     "lit": [
+      "3"
+     ]
+    },
+    "alinha": {
+     "effective": "esquerda",
+     "lit": [
+      "esquerda"
+     ]
+    },
+    "barra": {
+     "effective": "fina",
+     "lit": [
+      "fina"
+     ]
+    },
+    "fundo": {
+     "effective": "site",
+     "lit": [
+      "site"
+     ]
+    },
+    "decoForca": {
+     "effective": 1,
+     "output": "100%"
+    }
+   }
+  },
+  {
+   "cfg": {
+    "margem": 0
+   },
+   "cpl": 78,
+   "out": {
+    "tema": {
+     "effective": "escuro"
+    },
+    "largTexto": {
+     "effective": 46,
+     "output": "46rem · ~78 caracteres por linha",
+     "lit": [
+      "46"
+     ]
+    },
+    "colunas": {
+     "effective": 1,
+     "lit": [
+      "1"
+     ]
+    },
+    "largTabela": {
+     "effective": 0,
+     "output": "igual ao texto",
+     "lit": [
+      "0"
+     ]
+    },
+    "largFicha": {
+     "effective": 60,
+     "output": "60rem",
+     "lit": [
+      "60"
+     ]
+    },
+    "fonteCorpo": {
+     "effective": 21,
+     "output": "21px",
+     "lit": [
+      "21"
+     ]
+    },
+    "entrelinha": {
+     "effective": 1.62,
+     "output": "1,62",
+     "lit": [
+      "1.62"
+     ]
+    },
+    "justificar": {
+     "effective": true,
+     "lit": [
+      "true"
+     ]
+    },
+    "margem": {
+     "effective": 0,
+     "output": "sem margem",
+     "lit": [
+      "0"
+     ]
+    },
+    "alinha": {
+     "effective": "esquerda",
+     "lit": [
+      "esquerda"
+     ]
+    },
+    "barra": {
+     "effective": "fina",
+     "lit": [
+      "fina"
+     ]
+    },
+    "fundo": {
+     "effective": "site",
+     "lit": [
+      "site"
+     ]
+    },
+    "decoForca": {
+     "effective": 1,
+     "output": "100%"
+    }
+   }
+  },
+  {
+   "cfg": {
+    "margem": 6
+   },
+   "cpl": 78,
+   "out": {
+    "tema": {
+     "effective": "escuro"
+    },
+    "largTexto": {
+     "effective": 46,
+     "output": "46rem · ~78 caracteres por linha",
+     "lit": [
+      "46"
+     ]
+    },
+    "colunas": {
+     "effective": 1,
+     "lit": [
+      "1"
+     ]
+    },
+    "largTabela": {
+     "effective": 0,
+     "output": "igual ao texto",
+     "lit": [
+      "0"
+     ]
+    },
+    "largFicha": {
+     "effective": 60,
+     "output": "60rem",
+     "lit": [
+      "60"
+     ]
+    },
+    "fonteCorpo": {
+     "effective": 21,
+     "output": "21px",
+     "lit": [
+      "21"
+     ]
+    },
+    "entrelinha": {
+     "effective": 1.62,
+     "output": "1,62",
+     "lit": [
+      "1.62"
+     ]
+    },
+    "justificar": {
+     "effective": true,
+     "lit": [
+      "true"
+     ]
+    },
+    "margem": {
+     "effective": 6,
+     "output": "6rem",
+     "lit": [
+      "6"
+     ]
+    },
+    "alinha": {
+     "effective": "esquerda",
+     "lit": [
+      "esquerda"
+     ]
+    },
+    "barra": {
+     "effective": "fina",
+     "lit": [
+      "fina"
+     ]
+    },
+    "fundo": {
+     "effective": "site",
+     "lit": [
+      "site"
+     ]
+    },
+    "decoForca": {
+     "effective": 1,
+     "output": "100%"
+    }
+   }
+  },
+  {
+   "cfg": {
+    "margem": 2.5
+   },
+   "cpl": 78,
+   "out": {
+    "tema": {
+     "effective": "escuro"
+    },
+    "largTexto": {
+     "effective": 46,
+     "output": "46rem · ~78 caracteres por linha",
+     "lit": [
+      "46"
+     ]
+    },
+    "colunas": {
+     "effective": 1,
+     "lit": [
+      "1"
+     ]
+    },
+    "largTabela": {
+     "effective": 0,
+     "output": "igual ao texto",
+     "lit": [
+      "0"
+     ]
+    },
+    "largFicha": {
+     "effective": 60,
+     "output": "60rem",
+     "lit": [
+      "60"
+     ]
+    },
+    "fonteCorpo": {
+     "effective": 21,
+     "output": "21px",
+     "lit": [
+      "21"
+     ]
+    },
+    "entrelinha": {
+     "effective": 1.62,
+     "output": "1,62",
+     "lit": [
+      "1.62"
+     ]
+    },
+    "justificar": {
+     "effective": true,
+     "lit": [
+      "true"
+     ]
+    },
+    "margem": {
+     "effective": 2.5,
+     "output": "2,5rem",
+     "lit": []
+    },
+    "alinha": {
+     "effective": "esquerda",
+     "lit": [
+      "esquerda"
+     ]
+    },
+    "barra": {
+     "effective": "fina",
+     "lit": [
+      "fina"
+     ]
+    },
+    "fundo": {
+     "effective": "site",
+     "lit": [
+      "site"
+     ]
+    },
+    "decoForca": {
+     "effective": 1,
+     "output": "100%"
+    }
+   }
+  },
+  {
+   "cfg": {
+    "margem": 10
+   },
+   "cpl": 78,
+   "out": {
+    "tema": {
+     "effective": "escuro"
+    },
+    "largTexto": {
+     "effective": 46,
+     "output": "46rem · ~78 caracteres por linha",
+     "lit": [
+      "46"
+     ]
+    },
+    "colunas": {
+     "effective": 1,
+     "lit": [
+      "1"
+     ]
+    },
+    "largTabela": {
+     "effective": 0,
+     "output": "igual ao texto",
+     "lit": [
+      "0"
+     ]
+    },
+    "largFicha": {
+     "effective": 60,
+     "output": "60rem",
+     "lit": [
+      "60"
+     ]
+    },
+    "fonteCorpo": {
+     "effective": 21,
+     "output": "21px",
+     "lit": [
+      "21"
+     ]
+    },
+    "entrelinha": {
+     "effective": 1.62,
+     "output": "1,62",
+     "lit": [
+      "1.62"
+     ]
+    },
+    "justificar": {
+     "effective": true,
+     "lit": [
+      "true"
+     ]
+    },
+    "margem": {
+     "effective": 10,
+     "output": "10rem",
+     "lit": []
+    },
+    "alinha": {
+     "effective": "esquerda",
+     "lit": [
+      "esquerda"
+     ]
+    },
+    "barra": {
+     "effective": "fina",
+     "lit": [
+      "fina"
+     ]
+    },
+    "fundo": {
+     "effective": "site",
+     "lit": [
+      "site"
+     ]
+    },
+    "decoForca": {
+     "effective": 1,
+     "output": "100%"
+    }
+   }
+  },
+  {
+   "cfg": {
+    "justificar": false
+   },
+   "cpl": 78,
+   "out": {
+    "tema": {
+     "effective": "escuro"
+    },
+    "largTexto": {
+     "effective": 46,
+     "output": "46rem · ~78 caracteres por linha",
+     "lit": [
+      "46"
+     ]
+    },
+    "colunas": {
+     "effective": 1,
+     "lit": [
+      "1"
+     ]
+    },
+    "largTabela": {
+     "effective": 0,
+     "output": "igual ao texto",
+     "lit": [
+      "0"
+     ]
+    },
+    "largFicha": {
+     "effective": 60,
+     "output": "60rem",
+     "lit": [
+      "60"
+     ]
+    },
+    "fonteCorpo": {
+     "effective": 21,
+     "output": "21px",
+     "lit": [
+      "21"
+     ]
+    },
+    "entrelinha": {
+     "effective": 1.62,
+     "output": "1,62",
+     "lit": [
+      "1.62"
+     ]
+    },
+    "justificar": {
+     "effective": false,
+     "lit": [
+      "false"
+     ]
+    },
+    "margem": {
+     "effective": 3,
+     "output": "3rem",
+     "lit": [
+      "3"
+     ]
+    },
+    "alinha": {
+     "effective": "esquerda",
+     "lit": [
+      "esquerda"
+     ]
+    },
+    "barra": {
+     "effective": "fina",
+     "lit": [
+      "fina"
+     ]
+    },
+    "fundo": {
+     "effective": "site",
+     "lit": [
+      "site"
+     ]
+    },
+    "decoForca": {
+     "effective": 1,
+     "output": "100%"
+    }
+   }
+  },
+  {
+   "cfg": {
+    "justificar": true
+   },
+   "cpl": 78,
+   "out": {
+    "tema": {
+     "effective": "escuro"
+    },
+    "largTexto": {
+     "effective": 46,
+     "output": "46rem · ~78 caracteres por linha",
+     "lit": [
+      "46"
+     ]
+    },
+    "colunas": {
+     "effective": 1,
+     "lit": [
+      "1"
+     ]
+    },
+    "largTabela": {
+     "effective": 0,
+     "output": "igual ao texto",
+     "lit": [
+      "0"
+     ]
+    },
+    "largFicha": {
+     "effective": 60,
+     "output": "60rem",
+     "lit": [
+      "60"
+     ]
+    },
+    "fonteCorpo": {
+     "effective": 21,
+     "output": "21px",
+     "lit": [
+      "21"
+     ]
+    },
+    "entrelinha": {
+     "effective": 1.62,
+     "output": "1,62",
+     "lit": [
+      "1.62"
+     ]
+    },
+    "justificar": {
+     "effective": true,
+     "lit": [
+      "true"
+     ]
+    },
+    "margem": {
+     "effective": 3,
+     "output": "3rem",
+     "lit": [
+      "3"
+     ]
+    },
+    "alinha": {
+     "effective": "esquerda",
+     "lit": [
+      "esquerda"
+     ]
+    },
+    "barra": {
+     "effective": "fina",
+     "lit": [
+      "fina"
+     ]
+    },
+    "fundo": {
+     "effective": "site",
+     "lit": [
+      "site"
+     ]
+    },
+    "decoForca": {
+     "effective": 1,
+     "output": "100%"
+    }
+   }
+  },
+  {
+   "cfg": {
+    "alinha": "centro"
+   },
+   "cpl": 78,
+   "out": {
+    "tema": {
+     "effective": "escuro"
+    },
+    "largTexto": {
+     "effective": 46,
+     "output": "46rem · ~78 caracteres por linha",
+     "lit": [
+      "46"
+     ]
+    },
+    "colunas": {
+     "effective": 1,
+     "lit": [
+      "1"
+     ]
+    },
+    "largTabela": {
+     "effective": 0,
+     "output": "igual ao texto",
+     "lit": [
+      "0"
+     ]
+    },
+    "largFicha": {
+     "effective": 60,
+     "output": "60rem",
+     "lit": [
+      "60"
+     ]
+    },
+    "fonteCorpo": {
+     "effective": 21,
+     "output": "21px",
+     "lit": [
+      "21"
+     ]
+    },
+    "entrelinha": {
+     "effective": 1.62,
+     "output": "1,62",
+     "lit": [
+      "1.62"
+     ]
+    },
+    "justificar": {
+     "effective": true,
+     "lit": [
+      "true"
+     ]
+    },
+    "margem": {
+     "effective": 3,
+     "output": "3rem",
+     "lit": [
+      "3"
+     ]
+    },
+    "alinha": {
+     "effective": "centro",
+     "lit": [
+      "centro"
+     ]
+    },
+    "barra": {
+     "effective": "fina",
+     "lit": [
+      "fina"
+     ]
+    },
+    "fundo": {
+     "effective": "site",
+     "lit": [
+      "site"
+     ]
+    },
+    "decoForca": {
+     "effective": 1,
+     "output": "100%"
+    }
+   }
+  },
+  {
+   "cfg": {
+    "alinha": "esquerda"
+   },
+   "cpl": 78,
+   "out": {
+    "tema": {
+     "effective": "escuro"
+    },
+    "largTexto": {
+     "effective": 46,
+     "output": "46rem · ~78 caracteres por linha",
+     "lit": [
+      "46"
+     ]
+    },
+    "colunas": {
+     "effective": 1,
+     "lit": [
+      "1"
+     ]
+    },
+    "largTabela": {
+     "effective": 0,
+     "output": "igual ao texto",
+     "lit": [
+      "0"
+     ]
+    },
+    "largFicha": {
+     "effective": 60,
+     "output": "60rem",
+     "lit": [
+      "60"
+     ]
+    },
+    "fonteCorpo": {
+     "effective": 21,
+     "output": "21px",
+     "lit": [
+      "21"
+     ]
+    },
+    "entrelinha": {
+     "effective": 1.62,
+     "output": "1,62",
+     "lit": [
+      "1.62"
+     ]
+    },
+    "justificar": {
+     "effective": true,
+     "lit": [
+      "true"
+     ]
+    },
+    "margem": {
+     "effective": 3,
+     "output": "3rem",
+     "lit": [
+      "3"
+     ]
+    },
+    "alinha": {
+     "effective": "esquerda",
+     "lit": [
+      "esquerda"
+     ]
+    },
+    "barra": {
+     "effective": "fina",
+     "lit": [
+      "fina"
+     ]
+    },
+    "fundo": {
+     "effective": "site",
+     "lit": [
+      "site"
+     ]
+    },
+    "decoForca": {
+     "effective": 1,
+     "output": "100%"
+    }
+   }
+  },
+  {
+   "cfg": {
+    "colunas": 2
+   },
+   "cpl": 78,
+   "out": {
+    "tema": {
+     "effective": "escuro"
+    },
+    "largTexto": {
+     "effective": 46,
+     "output": "46rem · ~78 caracteres por linha",
+     "lit": [
+      "46"
+     ]
+    },
+    "colunas": {
+     "effective": 2,
+     "lit": [
+      "2"
+     ]
+    },
+    "largTabela": {
+     "effective": 0,
+     "output": "igual ao texto",
+     "lit": [
+      "0"
+     ]
+    },
+    "largFicha": {
+     "effective": 60,
+     "output": "60rem",
+     "lit": [
+      "60"
+     ]
+    },
+    "fonteCorpo": {
+     "effective": 21,
+     "output": "21px",
+     "lit": [
+      "21"
+     ]
+    },
+    "entrelinha": {
+     "effective": 1.62,
+     "output": "1,62",
+     "lit": [
+      "1.62"
+     ]
+    },
+    "justificar": {
+     "effective": true,
+     "lit": [
+      "true"
+     ]
+    },
+    "margem": {
+     "effective": 3,
+     "output": "3rem",
+     "lit": [
+      "3"
+     ]
+    },
+    "alinha": {
+     "effective": "esquerda",
+     "lit": [
+      "esquerda"
+     ]
+    },
+    "barra": {
+     "effective": "fina",
+     "lit": [
+      "fina"
+     ]
+    },
+    "fundo": {
+     "effective": "site",
+     "lit": [
+      "site"
+     ]
+    },
+    "decoForca": {
+     "effective": 1,
+     "output": "100%"
+    }
+   }
+  },
+  {
+   "cfg": {
+    "colunas": 1
+   },
+   "cpl": 78,
+   "out": {
+    "tema": {
+     "effective": "escuro"
+    },
+    "largTexto": {
+     "effective": 46,
+     "output": "46rem · ~78 caracteres por linha",
+     "lit": [
+      "46"
+     ]
+    },
+    "colunas": {
+     "effective": 1,
+     "lit": [
+      "1"
+     ]
+    },
+    "largTabela": {
+     "effective": 0,
+     "output": "igual ao texto",
+     "lit": [
+      "0"
+     ]
+    },
+    "largFicha": {
+     "effective": 60,
+     "output": "60rem",
+     "lit": [
+      "60"
+     ]
+    },
+    "fonteCorpo": {
+     "effective": 21,
+     "output": "21px",
+     "lit": [
+      "21"
+     ]
+    },
+    "entrelinha": {
+     "effective": 1.62,
+     "output": "1,62",
+     "lit": [
+      "1.62"
+     ]
+    },
+    "justificar": {
+     "effective": true,
+     "lit": [
+      "true"
+     ]
+    },
+    "margem": {
+     "effective": 3,
+     "output": "3rem",
+     "lit": [
+      "3"
+     ]
+    },
+    "alinha": {
+     "effective": "esquerda",
+     "lit": [
+      "esquerda"
+     ]
+    },
+    "barra": {
+     "effective": "fina",
+     "lit": [
+      "fina"
+     ]
+    },
+    "fundo": {
+     "effective": "site",
+     "lit": [
+      "site"
+     ]
+    },
+    "decoForca": {
+     "effective": 1,
+     "output": "100%"
+    }
+   }
+  },
+  {
+   "cfg": {
+    "barra": "nativa"
+   },
+   "cpl": 78,
+   "out": {
+    "tema": {
+     "effective": "escuro"
+    },
+    "largTexto": {
+     "effective": 46,
+     "output": "46rem · ~78 caracteres por linha",
+     "lit": [
+      "46"
+     ]
+    },
+    "colunas": {
+     "effective": 1,
+     "lit": [
+      "1"
+     ]
+    },
+    "largTabela": {
+     "effective": 0,
+     "output": "igual ao texto",
+     "lit": [
+      "0"
+     ]
+    },
+    "largFicha": {
+     "effective": 60,
+     "output": "60rem",
+     "lit": [
+      "60"
+     ]
+    },
+    "fonteCorpo": {
+     "effective": 21,
+     "output": "21px",
+     "lit": [
+      "21"
+     ]
+    },
+    "entrelinha": {
+     "effective": 1.62,
+     "output": "1,62",
+     "lit": [
+      "1.62"
+     ]
+    },
+    "justificar": {
+     "effective": true,
+     "lit": [
+      "true"
+     ]
+    },
+    "margem": {
+     "effective": 3,
+     "output": "3rem",
+     "lit": [
+      "3"
+     ]
+    },
+    "alinha": {
+     "effective": "esquerda",
+     "lit": [
+      "esquerda"
+     ]
+    },
+    "barra": {
+     "effective": "nativa",
+     "lit": [
+      "nativa"
+     ]
+    },
+    "fundo": {
+     "effective": "site",
+     "lit": [
+      "site"
+     ]
+    },
+    "decoForca": {
+     "effective": 1,
+     "output": "100%"
+    }
+   }
+  },
+  {
+   "cfg": {
+    "barra": "editorial"
+   },
+   "cpl": 78,
+   "out": {
+    "tema": {
+     "effective": "escuro"
+    },
+    "largTexto": {
+     "effective": 46,
+     "output": "46rem · ~78 caracteres por linha",
+     "lit": [
+      "46"
+     ]
+    },
+    "colunas": {
+     "effective": 1,
+     "lit": [
+      "1"
+     ]
+    },
+    "largTabela": {
+     "effective": 0,
+     "output": "igual ao texto",
+     "lit": [
+      "0"
+     ]
+    },
+    "largFicha": {
+     "effective": 60,
+     "output": "60rem",
+     "lit": [
+      "60"
+     ]
+    },
+    "fonteCorpo": {
+     "effective": 21,
+     "output": "21px",
+     "lit": [
+      "21"
+     ]
+    },
+    "entrelinha": {
+     "effective": 1.62,
+     "output": "1,62",
+     "lit": [
+      "1.62"
+     ]
+    },
+    "justificar": {
+     "effective": true,
+     "lit": [
+      "true"
+     ]
+    },
+    "margem": {
+     "effective": 3,
+     "output": "3rem",
+     "lit": [
+      "3"
+     ]
+    },
+    "alinha": {
+     "effective": "esquerda",
+     "lit": [
+      "esquerda"
+     ]
+    },
+    "barra": {
+     "effective": "editorial",
+     "lit": [
+      "editorial"
+     ]
+    },
+    "fundo": {
+     "effective": "site",
+     "lit": [
+      "site"
+     ]
+    },
+    "decoForca": {
+     "effective": 1,
+     "output": "100%"
+    }
+   }
+  },
+  {
+   "cfg": {
+    "barra": "dourada"
+   },
+   "cpl": 78,
+   "out": {
+    "tema": {
+     "effective": "escuro"
+    },
+    "largTexto": {
+     "effective": 46,
+     "output": "46rem · ~78 caracteres por linha",
+     "lit": [
+      "46"
+     ]
+    },
+    "colunas": {
+     "effective": 1,
+     "lit": [
+      "1"
+     ]
+    },
+    "largTabela": {
+     "effective": 0,
+     "output": "igual ao texto",
+     "lit": [
+      "0"
+     ]
+    },
+    "largFicha": {
+     "effective": 60,
+     "output": "60rem",
+     "lit": [
+      "60"
+     ]
+    },
+    "fonteCorpo": {
+     "effective": 21,
+     "output": "21px",
+     "lit": [
+      "21"
+     ]
+    },
+    "entrelinha": {
+     "effective": 1.62,
+     "output": "1,62",
+     "lit": [
+      "1.62"
+     ]
+    },
+    "justificar": {
+     "effective": true,
+     "lit": [
+      "true"
+     ]
+    },
+    "margem": {
+     "effective": 3,
+     "output": "3rem",
+     "lit": [
+      "3"
+     ]
+    },
+    "alinha": {
+     "effective": "esquerda",
+     "lit": [
+      "esquerda"
+     ]
+    },
+    "barra": {
+     "effective": "dourada",
+     "lit": [
+      "dourada"
+     ]
+    },
+    "fundo": {
+     "effective": "site",
+     "lit": [
+      "site"
+     ]
+    },
+    "decoForca": {
+     "effective": 1,
+     "output": "100%"
+    }
+   }
+  },
+  {
+   "cfg": {
+    "barra": "teal"
+   },
+   "cpl": 78,
+   "out": {
+    "tema": {
+     "effective": "escuro"
+    },
+    "largTexto": {
+     "effective": 46,
+     "output": "46rem · ~78 caracteres por linha",
+     "lit": [
+      "46"
+     ]
+    },
+    "colunas": {
+     "effective": 1,
+     "lit": [
+      "1"
+     ]
+    },
+    "largTabela": {
+     "effective": 0,
+     "output": "igual ao texto",
+     "lit": [
+      "0"
+     ]
+    },
+    "largFicha": {
+     "effective": 60,
+     "output": "60rem",
+     "lit": [
+      "60"
+     ]
+    },
+    "fonteCorpo": {
+     "effective": 21,
+     "output": "21px",
+     "lit": [
+      "21"
+     ]
+    },
+    "entrelinha": {
+     "effective": 1.62,
+     "output": "1,62",
+     "lit": [
+      "1.62"
+     ]
+    },
+    "justificar": {
+     "effective": true,
+     "lit": [
+      "true"
+     ]
+    },
+    "margem": {
+     "effective": 3,
+     "output": "3rem",
+     "lit": [
+      "3"
+     ]
+    },
+    "alinha": {
+     "effective": "esquerda",
+     "lit": [
+      "esquerda"
+     ]
+    },
+    "barra": {
+     "effective": "teal",
+     "lit": [
+      "teal"
+     ]
+    },
+    "fundo": {
+     "effective": "site",
+     "lit": [
+      "site"
+     ]
+    },
+    "decoForca": {
+     "effective": 1,
+     "output": "100%"
+    }
+   }
+  },
+  {
+   "cfg": {
+    "barra": "fina"
+   },
+   "cpl": 78,
+   "out": {
+    "tema": {
+     "effective": "escuro"
+    },
+    "largTexto": {
+     "effective": 46,
+     "output": "46rem · ~78 caracteres por linha",
+     "lit": [
+      "46"
+     ]
+    },
+    "colunas": {
+     "effective": 1,
+     "lit": [
+      "1"
+     ]
+    },
+    "largTabela": {
+     "effective": 0,
+     "output": "igual ao texto",
+     "lit": [
+      "0"
+     ]
+    },
+    "largFicha": {
+     "effective": 60,
+     "output": "60rem",
+     "lit": [
+      "60"
+     ]
+    },
+    "fonteCorpo": {
+     "effective": 21,
+     "output": "21px",
+     "lit": [
+      "21"
+     ]
+    },
+    "entrelinha": {
+     "effective": 1.62,
+     "output": "1,62",
+     "lit": [
+      "1.62"
+     ]
+    },
+    "justificar": {
+     "effective": true,
+     "lit": [
+      "true"
+     ]
+    },
+    "margem": {
+     "effective": 3,
+     "output": "3rem",
+     "lit": [
+      "3"
+     ]
+    },
+    "alinha": {
+     "effective": "esquerda",
+     "lit": [
+      "esquerda"
+     ]
+    },
+    "barra": {
+     "effective": "fina",
+     "lit": [
+      "fina"
+     ]
+    },
+    "fundo": {
+     "effective": "site",
+     "lit": [
+      "site"
+     ]
+    },
+    "decoForca": {
+     "effective": 1,
+     "output": "100%"
+    }
+   }
+  },
+  {
+   "cfg": {
+    "fundo": "ficha"
+   },
+   "cpl": 78,
+   "out": {
+    "tema": {
+     "effective": "escuro"
+    },
+    "largTexto": {
+     "effective": 46,
+     "output": "46rem · ~78 caracteres por linha",
+     "lit": [
+      "46"
+     ]
+    },
+    "colunas": {
+     "effective": 1,
+     "lit": [
+      "1"
+     ]
+    },
+    "largTabela": {
+     "effective": 0,
+     "output": "igual ao texto",
+     "lit": [
+      "0"
+     ]
+    },
+    "largFicha": {
+     "effective": 60,
+     "output": "60rem",
+     "lit": [
+      "60"
+     ]
+    },
+    "fonteCorpo": {
+     "effective": 21,
+     "output": "21px",
+     "lit": [
+      "21"
+     ]
+    },
+    "entrelinha": {
+     "effective": 1.62,
+     "output": "1,62",
+     "lit": [
+      "1.62"
+     ]
+    },
+    "justificar": {
+     "effective": true,
+     "lit": [
+      "true"
+     ]
+    },
+    "margem": {
+     "effective": 3,
+     "output": "3rem",
+     "lit": [
+      "3"
+     ]
+    },
+    "alinha": {
+     "effective": "esquerda",
+     "lit": [
+      "esquerda"
+     ]
+    },
+    "barra": {
+     "effective": "fina",
+     "lit": [
+      "fina"
+     ]
+    },
+    "fundo": {
+     "effective": "ficha",
+     "lit": [
+      "ficha"
+     ]
+    },
+    "decoForca": {
+     "effective": 1,
+     "output": "100%"
+    }
+   }
+  },
+  {
+   "cfg": {
+    "fundo": "site"
+   },
+   "cpl": 78,
+   "out": {
+    "tema": {
+     "effective": "escuro"
+    },
+    "largTexto": {
+     "effective": 46,
+     "output": "46rem · ~78 caracteres por linha",
+     "lit": [
+      "46"
+     ]
+    },
+    "colunas": {
+     "effective": 1,
+     "lit": [
+      "1"
+     ]
+    },
+    "largTabela": {
+     "effective": 0,
+     "output": "igual ao texto",
+     "lit": [
+      "0"
+     ]
+    },
+    "largFicha": {
+     "effective": 60,
+     "output": "60rem",
+     "lit": [
+      "60"
+     ]
+    },
+    "fonteCorpo": {
+     "effective": 21,
+     "output": "21px",
+     "lit": [
+      "21"
+     ]
+    },
+    "entrelinha": {
+     "effective": 1.62,
+     "output": "1,62",
+     "lit": [
+      "1.62"
+     ]
+    },
+    "justificar": {
+     "effective": true,
+     "lit": [
+      "true"
+     ]
+    },
+    "margem": {
+     "effective": 3,
+     "output": "3rem",
+     "lit": [
+      "3"
+     ]
+    },
+    "alinha": {
+     "effective": "esquerda",
+     "lit": [
+      "esquerda"
+     ]
+    },
+    "barra": {
+     "effective": "fina",
+     "lit": [
+      "fina"
+     ]
+    },
+    "fundo": {
+     "effective": "site",
+     "lit": [
+      "site"
+     ]
+    },
+    "decoForca": {
+     "effective": 1,
+     "output": "100%"
+    }
+   }
+  },
+  {
+   "cfg": {
+    "decoForca": 0
+   },
+   "cpl": 78,
+   "out": {
+    "tema": {
+     "effective": "escuro"
+    },
+    "largTexto": {
+     "effective": 46,
+     "output": "46rem · ~78 caracteres por linha",
+     "lit": [
+      "46"
+     ]
+    },
+    "colunas": {
+     "effective": 1,
+     "lit": [
+      "1"
+     ]
+    },
+    "largTabela": {
+     "effective": 0,
+     "output": "igual ao texto",
+     "lit": [
+      "0"
+     ]
+    },
+    "largFicha": {
+     "effective": 60,
+     "output": "60rem",
+     "lit": [
+      "60"
+     ]
+    },
+    "fonteCorpo": {
+     "effective": 21,
+     "output": "21px",
+     "lit": [
+      "21"
+     ]
+    },
+    "entrelinha": {
+     "effective": 1.62,
+     "output": "1,62",
+     "lit": [
+      "1.62"
+     ]
+    },
+    "justificar": {
+     "effective": true,
+     "lit": [
+      "true"
+     ]
+    },
+    "margem": {
+     "effective": 3,
+     "output": "3rem",
+     "lit": [
+      "3"
+     ]
+    },
+    "alinha": {
+     "effective": "esquerda",
+     "lit": [
+      "esquerda"
+     ]
+    },
+    "barra": {
+     "effective": "fina",
+     "lit": [
+      "fina"
+     ]
+    },
+    "fundo": {
+     "effective": "site",
+     "lit": [
+      "site"
+     ]
+    },
+    "decoForca": {
+     "effective": 0,
+     "output": "sem fundo"
+    }
+   }
+  },
+  {
+   "cfg": {
+    "decoForca": 0.35
+   },
+   "cpl": 78,
+   "out": {
+    "tema": {
+     "effective": "escuro"
+    },
+    "largTexto": {
+     "effective": 46,
+     "output": "46rem · ~78 caracteres por linha",
+     "lit": [
+      "46"
+     ]
+    },
+    "colunas": {
+     "effective": 1,
+     "lit": [
+      "1"
+     ]
+    },
+    "largTabela": {
+     "effective": 0,
+     "output": "igual ao texto",
+     "lit": [
+      "0"
+     ]
+    },
+    "largFicha": {
+     "effective": 60,
+     "output": "60rem",
+     "lit": [
+      "60"
+     ]
+    },
+    "fonteCorpo": {
+     "effective": 21,
+     "output": "21px",
+     "lit": [
+      "21"
+     ]
+    },
+    "entrelinha": {
+     "effective": 1.62,
+     "output": "1,62",
+     "lit": [
+      "1.62"
+     ]
+    },
+    "justificar": {
+     "effective": true,
+     "lit": [
+      "true"
+     ]
+    },
+    "margem": {
+     "effective": 3,
+     "output": "3rem",
+     "lit": [
+      "3"
+     ]
+    },
+    "alinha": {
+     "effective": "esquerda",
+     "lit": [
+      "esquerda"
+     ]
+    },
+    "barra": {
+     "effective": "fina",
+     "lit": [
+      "fina"
+     ]
+    },
+    "fundo": {
+     "effective": "site",
+     "lit": [
+      "site"
+     ]
+    },
+    "decoForca": {
+     "effective": 0.35,
+     "output": "35%"
+    }
+   }
+  },
+  {
+   "cfg": {
+    "decoForca": 1.4
+   },
+   "cpl": 78,
+   "out": {
+    "tema": {
+     "effective": "escuro"
+    },
+    "largTexto": {
+     "effective": 46,
+     "output": "46rem · ~78 caracteres por linha",
+     "lit": [
+      "46"
+     ]
+    },
+    "colunas": {
+     "effective": 1,
+     "lit": [
+      "1"
+     ]
+    },
+    "largTabela": {
+     "effective": 0,
+     "output": "igual ao texto",
+     "lit": [
+      "0"
+     ]
+    },
+    "largFicha": {
+     "effective": 60,
+     "output": "60rem",
+     "lit": [
+      "60"
+     ]
+    },
+    "fonteCorpo": {
+     "effective": 21,
+     "output": "21px",
+     "lit": [
+      "21"
+     ]
+    },
+    "entrelinha": {
+     "effective": 1.62,
+     "output": "1,62",
+     "lit": [
+      "1.62"
+     ]
+    },
+    "justificar": {
+     "effective": true,
+     "lit": [
+      "true"
+     ]
+    },
+    "margem": {
+     "effective": 3,
+     "output": "3rem",
+     "lit": [
+      "3"
+     ]
+    },
+    "alinha": {
+     "effective": "esquerda",
+     "lit": [
+      "esquerda"
+     ]
+    },
+    "barra": {
+     "effective": "fina",
+     "lit": [
+      "fina"
+     ]
+    },
+    "fundo": {
+     "effective": "site",
+     "lit": [
+      "site"
+     ]
+    },
+    "decoForca": {
+     "effective": 1.4,
+     "output": "140%"
+    }
+   }
+  },
+  {
+   "cfg": {
+    "decoForca": 0.05
+   },
+   "cpl": 78,
+   "out": {
+    "tema": {
+     "effective": "escuro"
+    },
+    "largTexto": {
+     "effective": 46,
+     "output": "46rem · ~78 caracteres por linha",
+     "lit": [
+      "46"
+     ]
+    },
+    "colunas": {
+     "effective": 1,
+     "lit": [
+      "1"
+     ]
+    },
+    "largTabela": {
+     "effective": 0,
+     "output": "igual ao texto",
+     "lit": [
+      "0"
+     ]
+    },
+    "largFicha": {
+     "effective": 60,
+     "output": "60rem",
+     "lit": [
+      "60"
+     ]
+    },
+    "fonteCorpo": {
+     "effective": 21,
+     "output": "21px",
+     "lit": [
+      "21"
+     ]
+    },
+    "entrelinha": {
+     "effective": 1.62,
+     "output": "1,62",
+     "lit": [
+      "1.62"
+     ]
+    },
+    "justificar": {
+     "effective": true,
+     "lit": [
+      "true"
+     ]
+    },
+    "margem": {
+     "effective": 3,
+     "output": "3rem",
+     "lit": [
+      "3"
+     ]
+    },
+    "alinha": {
+     "effective": "esquerda",
+     "lit": [
+      "esquerda"
+     ]
+    },
+    "barra": {
+     "effective": "fina",
+     "lit": [
+      "fina"
+     ]
+    },
+    "fundo": {
+     "effective": "site",
+     "lit": [
+      "site"
+     ]
+    },
+    "decoForca": {
+     "effective": 0.05,
+     "output": "5%"
+    }
+   }
+  },
+  {
+   "cfg": {
+    "tema": "classico"
+   },
+   "cpl": 78,
+   "out": {
+    "tema": {
+     "effective": "classico"
+    },
+    "largTexto": {
+     "effective": 46,
+     "output": "46rem · ~78 caracteres por linha",
+     "lit": [
+      "46"
+     ]
+    },
+    "colunas": {
+     "effective": 1,
+     "lit": [
+      "1"
+     ]
+    },
+    "largTabela": {
+     "effective": 0,
+     "output": "igual ao texto",
+     "lit": [
+      "0"
+     ]
+    },
+    "largFicha": {
+     "effective": 60,
+     "output": "60rem",
+     "lit": [
+      "60"
+     ]
+    },
+    "fonteCorpo": {
+     "effective": 21,
+     "output": "21px",
+     "lit": [
+      "21"
+     ]
+    },
+    "entrelinha": {
+     "effective": 1.62,
+     "output": "1,62",
+     "lit": [
+      "1.62"
+     ]
+    },
+    "justificar": {
+     "effective": true,
+     "lit": [
+      "true"
+     ]
+    },
+    "margem": {
+     "effective": 3,
+     "output": "3rem",
+     "lit": [
+      "3"
+     ]
+    },
+    "alinha": {
+     "effective": "esquerda",
+     "lit": [
+      "esquerda"
+     ]
+    },
+    "barra": {
+     "effective": "fina",
+     "lit": [
+      "fina"
+     ]
+    },
+    "fundo": {
+     "effective": "site",
+     "lit": [
+      "site"
+     ]
+    },
+    "decoForca": {
+     "effective": 1,
+     "output": "100%"
+    }
+   }
+  },
+  {
+   "cfg": {
+    "tema": "legivel",
+    "largTexto": 46
+   },
+   "cpl": 78,
+   "out": {
+    "tema": {
+     "effective": "legivel"
+    },
+    "largTexto": {
+     "effective": 46,
+     "output": "46rem · ~78 caracteres por linha",
+     "lit": [
+      "46"
+     ]
+    },
+    "colunas": {
+     "effective": 1,
+     "lit": [
+      "1"
+     ]
+    },
+    "largTabela": {
+     "effective": 0,
+     "output": "igual ao texto",
+     "lit": [
+      "0"
+     ]
+    },
+    "largFicha": {
+     "effective": 60,
+     "output": "60rem",
+     "lit": [
+      "60"
+     ]
+    },
+    "fonteCorpo": {
+     "effective": 21,
+     "output": "21px",
+     "lit": [
+      "21"
+     ]
+    },
+    "entrelinha": {
+     "effective": 1.62,
+     "output": "1,62",
+     "lit": [
+      "1.62"
+     ]
+    },
+    "justificar": {
+     "effective": true,
+     "lit": [
+      "true"
+     ]
+    },
+    "margem": {
+     "effective": 3,
+     "output": "3rem",
+     "lit": [
+      "3"
+     ]
+    },
+    "alinha": {
+     "effective": "esquerda",
+     "lit": [
+      "esquerda"
+     ]
+    },
+    "barra": {
+     "effective": "fina",
+     "lit": [
+      "fina"
+     ]
+    },
+    "fundo": {
+     "effective": "site",
+     "lit": [
+      "site"
+     ]
+    },
+    "decoForca": {
+     "effective": 1,
+     "output": "100%"
+    }
+   }
+  },
+  {
+   "cfg": {
+    "largTexto": 52,
+    "colunas": 2,
+    "justificar": false,
+    "alinha": "centro",
+    "barra": "teal",
+    "fundo": "ficha",
+    "decoForca": 0.6,
+    "margem": 4.5
+   },
+   "cpl": 88,
+   "out": {
+    "tema": {
+     "effective": "escuro"
+    },
+    "largTexto": {
+     "effective": 52,
+     "output": "52rem · ~88 caracteres por linha",
+     "lit": []
+    },
+    "colunas": {
+     "effective": 2,
+     "lit": [
+      "2"
+     ]
+    },
+    "largTabela": {
+     "effective": 0,
+     "output": "igual ao texto",
+     "lit": [
+      "0"
+     ]
+    },
+    "largFicha": {
+     "effective": 60,
+     "output": "60rem",
+     "lit": [
+      "60"
+     ]
+    },
+    "fonteCorpo": {
+     "effective": 21,
+     "output": "21px",
+     "lit": [
+      "21"
+     ]
+    },
+    "entrelinha": {
+     "effective": 1.62,
+     "output": "1,62",
+     "lit": [
+      "1.62"
+     ]
+    },
+    "justificar": {
+     "effective": false,
+     "lit": [
+      "false"
+     ]
+    },
+    "margem": {
+     "effective": 4.5,
+     "output": "4,5rem",
+     "lit": []
+    },
+    "alinha": {
+     "effective": "centro",
+     "lit": [
+      "centro"
+     ]
+    },
+    "barra": {
+     "effective": "teal",
+     "lit": [
+      "teal"
+     ]
+    },
+    "fundo": {
+     "effective": "ficha",
+     "lit": [
+      "ficha"
+     ]
+    },
+    "decoForca": {
+     "effective": 0.6,
+     "output": "60%"
+    }
+   }
+  },
+  {
+   "cfg": {
+    "largTexto": null,
+    "fonteCorpo": 19
+   },
+   "cpl": 86,
+   "out": {
+    "tema": {
+     "effective": "escuro"
+    },
+    "largTexto": {
+     "effective": 46,
+     "output": "46rem · ~86 caracteres por linha",
+     "lit": [
+      "46"
+     ]
+    },
+    "colunas": {
+     "effective": 1,
+     "lit": [
+      "1"
+     ]
+    },
+    "largTabela": {
+     "effective": 0,
+     "output": "igual ao texto",
+     "lit": [
+      "0"
+     ]
+    },
+    "largFicha": {
+     "effective": 60,
+     "output": "60rem",
+     "lit": [
+      "60"
+     ]
+    },
+    "fonteCorpo": {
+     "effective": 19,
+     "output": "19px",
+     "lit": []
+    },
+    "entrelinha": {
+     "effective": 1.62,
+     "output": "1,62",
+     "lit": [
+      "1.62"
+     ]
+    },
+    "justificar": {
+     "effective": true,
+     "lit": [
+      "true"
+     ]
+    },
+    "margem": {
+     "effective": 3,
+     "output": "3rem",
+     "lit": [
+      "3"
+     ]
+    },
+    "alinha": {
+     "effective": "esquerda",
+     "lit": [
+      "esquerda"
+     ]
+    },
+    "barra": {
+     "effective": "fina",
+     "lit": [
+      "fina"
+     ]
+    },
+    "fundo": {
+     "effective": "site",
+     "lit": [
+      "site"
+     ]
+    },
+    "decoForca": {
+     "effective": 1,
+     "output": "100%"
+    }
+   }
+  },
+  {
+   "cfg": {
+    "cores": {
+     "escuro": {
+      "ink": "#e9e5d7"
+     }
+    }
+   },
+   "cpl": 78,
+   "out": {
+    "tema": {
+     "effective": "escuro"
+    },
+    "largTexto": {
+     "effective": 46,
+     "output": "46rem · ~78 caracteres por linha",
+     "lit": [
+      "46"
+     ]
+    },
+    "colunas": {
+     "effective": 1,
+     "lit": [
+      "1"
+     ]
+    },
+    "largTabela": {
+     "effective": 0,
+     "output": "igual ao texto",
+     "lit": [
+      "0"
+     ]
+    },
+    "largFicha": {
+     "effective": 60,
+     "output": "60rem",
+     "lit": [
+      "60"
+     ]
+    },
+    "fonteCorpo": {
+     "effective": 21,
+     "output": "21px",
+     "lit": [
+      "21"
+     ]
+    },
+    "entrelinha": {
+     "effective": 1.62,
+     "output": "1,62",
+     "lit": [
+      "1.62"
+     ]
+    },
+    "justificar": {
+     "effective": true,
+     "lit": [
+      "true"
+     ]
+    },
+    "margem": {
+     "effective": 3,
+     "output": "3rem",
+     "lit": [
+      "3"
+     ]
+    },
+    "alinha": {
+     "effective": "esquerda",
+     "lit": [
+      "esquerda"
+     ]
+    },
+    "barra": {
+     "effective": "fina",
+     "lit": [
+      "fina"
+     ]
+    },
+    "fundo": {
+     "effective": "site",
+     "lit": [
+      "site"
+     ]
+    },
+    "decoForca": {
+     "effective": 1,
+     "output": "100%"
+    }
+   }
+  },
+  {
+   "cfg": {
+    "cores": {
+     "classico": {
+      "accent-strong": "#123456",
+      "bg": "#FFF"
+     },
+     "legivel": {
+      "accent": "#00ff00"
+     }
+    }
+   },
+   "cpl": 78,
+   "out": {
+    "tema": {
+     "effective": "escuro"
+    },
+    "largTexto": {
+     "effective": 46,
+     "output": "46rem · ~78 caracteres por linha",
+     "lit": [
+      "46"
+     ]
+    },
+    "colunas": {
+     "effective": 1,
+     "lit": [
+      "1"
+     ]
+    },
+    "largTabela": {
+     "effective": 0,
+     "output": "igual ao texto",
+     "lit": [
+      "0"
+     ]
+    },
+    "largFicha": {
+     "effective": 60,
+     "output": "60rem",
+     "lit": [
+      "60"
+     ]
+    },
+    "fonteCorpo": {
+     "effective": 21,
+     "output": "21px",
+     "lit": [
+      "21"
+     ]
+    },
+    "entrelinha": {
+     "effective": 1.62,
+     "output": "1,62",
+     "lit": [
+      "1.62"
+     ]
+    },
+    "justificar": {
+     "effective": true,
+     "lit": [
+      "true"
+     ]
+    },
+    "margem": {
+     "effective": 3,
+     "output": "3rem",
+     "lit": [
+      "3"
+     ]
+    },
+    "alinha": {
+     "effective": "esquerda",
+     "lit": [
+      "esquerda"
+     ]
+    },
+    "barra": {
+     "effective": "fina",
+     "lit": [
+      "fina"
+     ]
+    },
+    "fundo": {
+     "effective": "site",
+     "lit": [
+      "site"
+     ]
+    },
+    "decoForca": {
+     "effective": 1,
+     "output": "100%"
+    }
+   }
+  },
+  {
+   "cfg": {
+    "cores": {
+     "escuro": {
+      "accent": "rgb(10, 20, 30)",
+      "nao-existe": "#111111",
+      "ink": "azul"
+     }
+    }
+   },
+   "cpl": 78,
+   "out": {
+    "tema": {
+     "effective": "escuro"
+    },
+    "largTexto": {
+     "effective": 46,
+     "output": "46rem · ~78 caracteres por linha",
+     "lit": [
+      "46"
+     ]
+    },
+    "colunas": {
+     "effective": 1,
+     "lit": [
+      "1"
+     ]
+    },
+    "largTabela": {
+     "effective": 0,
+     "output": "igual ao texto",
+     "lit": [
+      "0"
+     ]
+    },
+    "largFicha": {
+     "effective": 60,
+     "output": "60rem",
+     "lit": [
+      "60"
+     ]
+    },
+    "fonteCorpo": {
+     "effective": 21,
+     "output": "21px",
+     "lit": [
+      "21"
+     ]
+    },
+    "entrelinha": {
+     "effective": 1.62,
+     "output": "1,62",
+     "lit": [
+      "1.62"
+     ]
+    },
+    "justificar": {
+     "effective": true,
+     "lit": [
+      "true"
+     ]
+    },
+    "margem": {
+     "effective": 3,
+     "output": "3rem",
+     "lit": [
+      "3"
+     ]
+    },
+    "alinha": {
+     "effective": "esquerda",
+     "lit": [
+      "esquerda"
+     ]
+    },
+    "barra": {
+     "effective": "fina",
+     "lit": [
+      "fina"
+     ]
+    },
+    "fundo": {
+     "effective": "site",
+     "lit": [
+      "site"
+     ]
+    },
+    "decoForca": {
+     "effective": 1,
+     "output": "100%"
+    }
+   }
+  },
+  {
+   "cfg": {
+    "cores": {
+     "escuro": {}
+    }
+   },
+   "cpl": 78,
+   "out": {
+    "tema": {
+     "effective": "escuro"
+    },
+    "largTexto": {
+     "effective": 46,
+     "output": "46rem · ~78 caracteres por linha",
+     "lit": [
+      "46"
+     ]
+    },
+    "colunas": {
+     "effective": 1,
+     "lit": [
+      "1"
+     ]
+    },
+    "largTabela": {
+     "effective": 0,
+     "output": "igual ao texto",
+     "lit": [
+      "0"
+     ]
+    },
+    "largFicha": {
+     "effective": 60,
+     "output": "60rem",
+     "lit": [
+      "60"
+     ]
+    },
+    "fonteCorpo": {
+     "effective": 21,
+     "output": "21px",
+     "lit": [
+      "21"
+     ]
+    },
+    "entrelinha": {
+     "effective": 1.62,
+     "output": "1,62",
+     "lit": [
+      "1.62"
+     ]
+    },
+    "justificar": {
+     "effective": true,
+     "lit": [
+      "true"
+     ]
+    },
+    "margem": {
+     "effective": 3,
+     "output": "3rem",
+     "lit": [
+      "3"
+     ]
+    },
+    "alinha": {
+     "effective": "esquerda",
+     "lit": [
+      "esquerda"
+     ]
+    },
+    "barra": {
+     "effective": "fina",
+     "lit": [
+      "fina"
+     ]
+    },
+    "fundo": {
+     "effective": "site",
+     "lit": [
+      "site"
+     ]
+    },
+    "decoForca": {
+     "effective": 1,
+     "output": "100%"
+    }
+   }
+  },
+  {
+   "cfg": {
+    "cores": {}
+   },
+   "cpl": 78,
+   "out": {
+    "tema": {
+     "effective": "escuro"
+    },
+    "largTexto": {
+     "effective": 46,
+     "output": "46rem · ~78 caracteres por linha",
+     "lit": [
+      "46"
+     ]
+    },
+    "colunas": {
+     "effective": 1,
+     "lit": [
+      "1"
+     ]
+    },
+    "largTabela": {
+     "effective": 0,
+     "output": "igual ao texto",
+     "lit": [
+      "0"
+     ]
+    },
+    "largFicha": {
+     "effective": 60,
+     "output": "60rem",
+     "lit": [
+      "60"
+     ]
+    },
+    "fonteCorpo": {
+     "effective": 21,
+     "output": "21px",
+     "lit": [
+      "21"
+     ]
+    },
+    "entrelinha": {
+     "effective": 1.62,
+     "output": "1,62",
+     "lit": [
+      "1.62"
+     ]
+    },
+    "justificar": {
+     "effective": true,
+     "lit": [
+      "true"
+     ]
+    },
+    "margem": {
+     "effective": 3,
+     "output": "3rem",
+     "lit": [
+      "3"
+     ]
+    },
+    "alinha": {
+     "effective": "esquerda",
+     "lit": [
+      "esquerda"
+     ]
+    },
+    "barra": {
+     "effective": "fina",
+     "lit": [
+      "fina"
+     ]
+    },
+    "fundo": {
+     "effective": "site",
+     "lit": [
+      "site"
+     ]
+    },
+    "decoForca": {
+     "effective": 1,
+     "output": "100%"
+    }
+   }
+  }
+ ],
+ "fullJson": [
+  {
+   "cfg": {},
+   "tema": "escuro",
+   "text": "{\n  \"tema\": \"escuro\",\n  \"largTexto\": 46,\n  \"colunas\": 1,\n  \"largTabela\": 0,\n  \"largFicha\": 60,\n  \"fonteCorpo\": 21,\n  \"entrelinha\": 1.62,\n  \"justificar\": true,\n  \"margem\": 3,\n  \"alinha\": \"esquerda\",\n  \"barra\": \"fina\",\n  \"fundo\": \"site\",\n  \"decoForca\": 1,\n  \"cores\": {}\n}"
+  },
+  {
+   "cfg": {},
+   "tema": "classico",
+   "text": "{\n  \"tema\": \"classico\",\n  \"largTexto\": 46,\n  \"colunas\": 1,\n  \"largTabela\": 0,\n  \"largFicha\": 60,\n  \"fonteCorpo\": 21,\n  \"entrelinha\": 1.62,\n  \"justificar\": true,\n  \"margem\": 3,\n  \"alinha\": \"esquerda\",\n  \"barra\": \"fina\",\n  \"fundo\": \"site\",\n  \"decoForca\": 1,\n  \"cores\": {}\n}"
+  },
+  {
+   "cfg": {
+    "largTexto": 60,
+    "cores": {
+     "escuro": {
+      "ink": "#e9e5d7"
+     }
+    }
+   },
+   "tema": "legivel",
+   "text": "{\n  \"tema\": \"legivel\",\n  \"largTexto\": 60,\n  \"colunas\": 1,\n  \"largTabela\": 0,\n  \"largFicha\": 60,\n  \"fonteCorpo\": 21,\n  \"entrelinha\": 1.62,\n  \"justificar\": true,\n  \"margem\": 3,\n  \"alinha\": \"esquerda\",\n  \"barra\": \"fina\",\n  \"fundo\": \"site\",\n  \"decoForca\": 1,\n  \"cores\": {\n    \"escuro\": {\n      \"ink\": \"#e9e5d7\"\n    }\n  }\n}"
+  },
+  {
+   "cfg": {
+    "tema": "classico"
+   },
+   "tema": "escuro",
+   "text": "{\n  \"tema\": \"classico\",\n  \"largTexto\": 46,\n  \"colunas\": 1,\n  \"largTabela\": 0,\n  \"largFicha\": 60,\n  \"fonteCorpo\": 21,\n  \"entrelinha\": 1.62,\n  \"justificar\": true,\n  \"margem\": 3,\n  \"alinha\": \"esquerda\",\n  \"barra\": \"fina\",\n  \"fundo\": \"site\",\n  \"decoForca\": 1,\n  \"cores\": {}\n}"
+  },
+  {
+   "cfg": {
+    "fonteCorpo": 18.9,
+    "entrelinha": 1.45,
+    "justificar": false
+   },
+   "tema": null,
+   "text": "{\n  \"largTexto\": 46,\n  \"colunas\": 1,\n  \"largTabela\": 0,\n  \"largFicha\": 60,\n  \"fonteCorpo\": 18.9,\n  \"entrelinha\": 1.45,\n  \"justificar\": false,\n  \"margem\": 3,\n  \"alinha\": \"esquerda\",\n  \"barra\": \"fina\",\n  \"fundo\": \"site\",\n  \"decoForca\": 1,\n  \"cores\": {}\n}"
+  }
+ ],
+ "toHex": [
+  {
+   "input": "",
+   "out": ""
+  },
+  {
+   "input": "   ",
+   "out": ""
+  },
+  {
+   "input": "#abc",
+   "out": "#aabbcc"
+  },
+  {
+   "input": "#ABC",
+   "out": "#aabbcc"
+  },
+  {
+   "input": "#a1b2c3",
+   "out": "#a1b2c3"
+  },
+  {
+   "input": "#A1B2C3",
+   "out": "#a1b2c3"
+  },
+  {
+   "input": " #a1b2c3 ",
+   "out": "#a1b2c3"
+  },
+  {
+   "input": "#abcd",
+   "out": ""
+  },
+  {
+   "input": "#abcdefa",
+   "out": ""
+  },
+  {
+   "input": "abc",
+   "out": ""
+  },
+  {
+   "input": "red",
+   "out": ""
+  },
+  {
+   "input": "rgb(0, 0, 0)",
+   "out": "#000000"
+  },
+  {
+   "input": "rgb(255,255,255)",
+   "out": "#ffffff"
+  },
+  {
+   "input": "rgba(12, 34, 56, 0.5)",
+   "out": "#0c2238"
+  },
+  {
+   "input": "rgb(12.4 34.5 56.6)",
+   "out": "#0c2339"
+  },
+  {
+   "input": "RGB(1, 2, 3)",
+   "out": "#010203"
+  },
+  {
+   "input": "rgb( 7 , 8 , 9 )",
+   "out": "#070809"
+  },
+  {
+   "input": "rgb(300, 0, 0)",
+   "out": "#12c0000"
+  },
+  {
+   "input": "rgb(a, b, c)",
+   "out": ""
+  },
+  {
+   "input": "rgb(1,2)",
+   "out": ""
+  },
+  {
+   "input": "rgb(0.5, 1.5, 2.5)",
+   "out": "#010203"
+  },
+  {
+   "input": "rgb(254.5, 15.5, 0)",
+   "out": "#ff1000"
+  },
+  {
+   "input": "transparent",
+   "out": ""
+  },
+  {
+   "input": "rgb(10,20,30",
+   "out": "#0a141e"
+  },
+  {
+   "input": "rgb(10 20 30)",
+   "out": "#0a141e"
+  }
+ ],
+ "contrast": [
+  {
+   "a": "#000000",
+   "b": "#000000",
+   "ratio": 1,
+   "text": "1,00",
+   "level": "ruim"
+  },
+  {
+   "a": "#000000",
+   "b": "#ffffff",
+   "ratio": 21,
+   "text": "21,00",
+   "level": "ok"
+  },
+  {
+   "a": "#000000",
+   "b": "#0b3b47",
+   "ratio": 1.7308017940510216,
+   "text": "1,73",
+   "level": "ruim"
+  },
+  {
+   "a": "#000000",
+   "b": "#e9e5d7",
+   "ratio": 16.65371152120372,
+   "text": "16,65",
+   "level": "ok"
+  },
+  {
+   "a": "#000000",
+   "b": "#c9a227",
+   "ratio": 8.680930295950354,
+   "text": "8,68",
+   "level": "ok"
+  },
+  {
+   "a": "#000000",
+   "b": "#7a1f1f",
+   "ratio": 2.043295418866298,
+   "text": "2,04",
+   "level": "ruim"
+  },
+  {
+   "a": "#000000",
+   "b": "#2e7d32",
+   "ratio": 4.0956725483338685,
+   "text": "4,10",
+   "level": "meio"
+  },
+  {
+   "a": "#000000",
+   "b": "#777777",
+   "ratio": 4.68949989000882,
+   "text": "4,69",
+   "level": "ok"
+  },
+  {
+   "a": "#000000",
+   "b": "#123",
+   "ratio": 1.3004483884147178,
+   "text": "1,30",
+   "level": "ruim"
+  },
+  {
+   "a": "#000000",
+   "b": "rgb(200, 100, 50)",
+   "ratio": 5.324798485415803,
+   "text": "5,32",
+   "level": "ok"
+  },
+  {
+   "a": "#000000",
+   "b": "lixo",
+   "ratio": 1,
+   "text": "1,00",
+   "level": "ruim"
+  },
+  {
+   "a": "#ffffff",
+   "b": "#000000",
+   "ratio": 21,
+   "text": "21,00",
+   "level": "ok"
+  },
+  {
+   "a": "#ffffff",
+   "b": "#ffffff",
+   "ratio": 1,
+   "text": "1,00",
+   "level": "ruim"
+  },
+  {
+   "a": "#ffffff",
+   "b": "#0b3b47",
+   "ratio": 12.133105056962373,
+   "text": "12,13",
+   "level": "ok"
+  },
+  {
+   "a": "#ffffff",
+   "b": "#e9e5d7",
+   "ratio": 1.260980170892388,
+   "text": "1,26",
+   "level": "ruim"
+  },
+  {
+   "a": "#ffffff",
+   "b": "#c9a227",
+   "ratio": 2.4190955674182155,
+   "text": "2,42",
+   "level": "ruim"
+  },
+  {
+   "a": "#ffffff",
+   "b": "#7a1f1f",
+   "ratio": 10.277515334347315,
+   "text": "10,28",
+   "level": "ok"
+  },
+  {
+   "a": "#ffffff",
+   "b": "#2e7d32",
+   "ratio": 5.127363028214465,
+   "text": "5,13",
+   "level": "ok"
+  },
+  {
+   "a": "#ffffff",
+   "b": "#777777",
+   "ratio": 4.478089453577214,
+   "text": "4,48",
+   "level": "meio"
+  },
+  {
+   "a": "#ffffff",
+   "b": "#123",
+   "ratio": 16.148276384578075,
+   "text": "16,15",
+   "level": "ok"
+  },
+  {
+   "a": "#ffffff",
+   "b": "rgb(200, 100, 50)",
+   "ratio": 3.94381121793009,
+   "text": "3,94",
+   "level": "meio"
+  },
+  {
+   "a": "#ffffff",
+   "b": "lixo",
+   "ratio": 21,
+   "text": "21,00",
+   "level": "ok"
+  },
+  {
+   "a": "#0b3b47",
+   "b": "#000000",
+   "ratio": 1.7308017940510216,
+   "text": "1,73",
+   "level": "ruim"
+  },
+  {
+   "a": "#0b3b47",
+   "b": "#ffffff",
+   "ratio": 12.133105056962373,
+   "text": "12,13",
+   "level": "ok"
+  },
+  {
+   "a": "#0b3b47",
+   "b": "#0b3b47",
+   "ratio": 1,
+   "text": "1,00",
+   "level": "ruim"
+  },
+  {
+   "a": "#0b3b47",
+   "b": "#e9e5d7",
+   "ratio": 9.62196340357664,
+   "text": "9,62",
+   "level": "ok"
+  },
+  {
+   "a": "#0b3b47",
+   "b": "#c9a227",
+   "ratio": 5.015554251092053,
+   "text": "5,02",
+   "level": "ok"
+  },
+  {
+   "a": "#0b3b47",
+   "b": "#7a1f1f",
+   "ratio": 1.1805484752149873,
+   "text": "1,18",
+   "level": "ruim"
+  },
+  {
+   "a": "#0b3b47",
+   "b": "#2e7d32",
+   "ratio": 2.366344062278649,
+   "text": "2,37",
+   "level": "ruim"
+  },
+  {
+   "a": "#0b3b47",
+   "b": "#777777",
+   "ratio": 2.709437849051929,
+   "text": "2,71",
+   "level": "ruim"
+  },
+  {
+   "a": "#0b3b47",
+   "b": "#123",
+   "ratio": 1.3309269398694987,
+   "text": "1,33",
+   "level": "ruim"
+  },
+  {
+   "a": "#0b3b47",
+   "b": "rgb(200, 100, 50)",
+   "ratio": 3.0764923538430513,
+   "text": "3,08",
+   "level": "meio"
+  },
+  {
+   "a": "#0b3b47",
+   "b": "lixo",
+   "ratio": 1.7308017940510216,
+   "text": "1,73",
+   "level": "ruim"
+  },
+  {
+   "a": "#e9e5d7",
+   "b": "#000000",
+   "ratio": 16.65371152120372,
+   "text": "16,65",
+   "level": "ok"
+  },
+  {
+   "a": "#e9e5d7",
+   "b": "#ffffff",
+   "ratio": 1.260980170892388,
+   "text": "1,26",
+   "level": "ruim"
+  },
+  {
+   "a": "#e9e5d7",
+   "b": "#0b3b47",
+   "ratio": 9.62196340357664,
+   "text": "9,62",
+   "level": "ok"
+  },
+  {
+   "a": "#e9e5d7",
+   "b": "#e9e5d7",
+   "ratio": 1,
+   "text": "1,00",
+   "level": "ruim"
+  },
+  {
+   "a": "#e9e5d7",
+   "b": "#c9a227",
+   "ratio": 1.918424748666933,
+   "text": "1,92",
+   "level": "ruim"
+  },
+  {
+   "a": "#e9e5d7",
+   "b": "#7a1f1f",
+   "ratio": 8.150417882522277,
+   "text": "8,15",
+   "level": "ok"
+  },
+  {
+   "a": "#e9e5d7",
+   "b": "#2e7d32",
+   "ratio": 4.066172606493773,
+   "text": "4,07",
+   "level": "meio"
+  },
+  {
+   "a": "#e9e5d7",
+   "b": "#777777",
+   "ratio": 3.551276663143796,
+   "text": "3,55",
+   "level": "meio"
+  },
+  {
+   "a": "#e9e5d7",
+   "b": "#123",
+   "ratio": 12.806130308258563,
+   "text": "12,81",
+   "level": "ok"
+  },
+  {
+   "a": "#e9e5d7",
+   "b": "rgb(200, 100, 50)",
+   "ratio": 3.127575919880706,
+   "text": "3,13",
+   "level": "meio"
+  },
+  {
+   "a": "#e9e5d7",
+   "b": "lixo",
+   "ratio": 16.65371152120372,
+   "text": "16,65",
+   "level": "ok"
+  },
+  {
+   "a": "#c9a227",
+   "b": "#000000",
+   "ratio": 8.680930295950354,
+   "text": "8,68",
+   "level": "ok"
+  },
+  {
+   "a": "#c9a227",
+   "b": "#ffffff",
+   "ratio": 2.4190955674182155,
+   "text": "2,42",
+   "level": "ruim"
+  },
+  {
+   "a": "#c9a227",
+   "b": "#0b3b47",
+   "ratio": 5.015554251092053,
+   "text": "5,02",
+   "level": "ok"
+  },
+  {
+   "a": "#c9a227",
+   "b": "#e9e5d7",
+   "ratio": 1.918424748666933,
+   "text": "1,92",
+   "level": "ruim"
+  },
+  {
+   "a": "#c9a227",
+   "b": "#c9a227",
+   "ratio": 1,
+   "text": "1,00",
+   "level": "ruim"
+  },
+  {
+   "a": "#c9a227",
+   "b": "#7a1f1f",
+   "ratio": 4.248494963477616,
+   "text": "4,25",
+   "level": "meio"
+  },
+  {
+   "a": "#c9a227",
+   "b": "#2e7d32",
+   "ratio": 2.119537192855367,
+   "text": "2,12",
+   "level": "ruim"
+  },
+  {
+   "a": "#c9a227",
+   "b": "#777777",
+   "ratio": 1.8511420193111523,
+   "text": "1,85",
+   "level": "ruim"
+  },
+  {
+   "a": "#c9a227",
+   "b": "#123",
+   "ratio": 6.675336271155402,
+   "text": "6,68",
+   "level": "ok"
+  },
+  {
+   "a": "#c9a227",
+   "b": "rgb(200, 100, 50)",
+   "ratio": 1.630283346820866,
+   "text": "1,63",
+   "level": "ruim"
+  },
+  {
+   "a": "#c9a227",
+   "b": "lixo",
+   "ratio": 8.680930295950354,
+   "text": "8,68",
+   "level": "ok"
+  },
+  {
+   "a": "#7a1f1f",
+   "b": "#000000",
+   "ratio": 2.043295418866298,
+   "text": "2,04",
+   "level": "ruim"
+  },
+  {
+   "a": "#7a1f1f",
+   "b": "#ffffff",
+   "ratio": 10.277515334347315,
+   "text": "10,28",
+   "level": "ok"
+  },
+  {
+   "a": "#7a1f1f",
+   "b": "#0b3b47",
+   "ratio": 1.1805484752149873,
+   "text": "1,18",
+   "level": "ruim"
+  },
+  {
+   "a": "#7a1f1f",
+   "b": "#e9e5d7",
+   "ratio": 8.150417882522277,
+   "text": "8,15",
+   "level": "ok"
+  },
+  {
+   "a": "#7a1f1f",
+   "b": "#c9a227",
+   "ratio": 4.248494963477616,
+   "text": "4,25",
+   "level": "meio"
+  },
+  {
+   "a": "#7a1f1f",
+   "b": "#7a1f1f",
+   "ratio": 1,
+   "text": "1,00",
+   "level": "ruim"
+  },
+  {
+   "a": "#7a1f1f",
+   "b": "#2e7d32",
+   "ratio": 2.0044446390460324,
+   "text": "2,00",
+   "level": "ruim"
+  },
+  {
+   "a": "#7a1f1f",
+   "b": "#777777",
+   "ratio": 2.29506700142789,
+   "text": "2,30",
+   "level": "ruim"
+  },
+  {
+   "a": "#7a1f1f",
+   "b": "#123",
+   "ratio": 1.571223769485486,
+   "text": "1,57",
+   "level": "ruim"
+  },
+  {
+   "a": "#7a1f1f",
+   "b": "rgb(200, 100, 50)",
+   "ratio": 2.6059856231509655,
+   "text": "2,61",
+   "level": "ruim"
+  },
+  {
+   "a": "#7a1f1f",
+   "b": "lixo",
+   "ratio": 2.043295418866298,
+   "text": "2,04",
+   "level": "ruim"
+  },
+  {
+   "a": "#2e7d32",
+   "b": "#000000",
+   "ratio": 4.0956725483338685,
+   "text": "4,10",
+   "level": "meio"
+  },
+  {
+   "a": "#2e7d32",
+   "b": "#ffffff",
+   "ratio": 5.127363028214465,
+   "text": "5,13",
+   "level": "ok"
+  },
+  {
+   "a": "#2e7d32",
+   "b": "#0b3b47",
+   "ratio": 2.366344062278649,
+   "text": "2,37",
+   "level": "ruim"
+  },
+  {
+   "a": "#2e7d32",
+   "b": "#e9e5d7",
+   "ratio": 4.066172606493773,
+   "text": "4,07",
+   "level": "meio"
+  },
+  {
+   "a": "#2e7d32",
+   "b": "#c9a227",
+   "ratio": 2.119537192855367,
+   "text": "2,12",
+   "level": "ruim"
+  },
+  {
+   "a": "#2e7d32",
+   "b": "#7a1f1f",
+   "ratio": 2.0044446390460324,
+   "text": "2,00",
+   "level": "ruim"
+  },
+  {
+   "a": "#2e7d32",
+   "b": "#2e7d32",
+   "ratio": 1,
+   "text": "1,00",
+   "level": "ruim"
+  },
+  {
+   "a": "#2e7d32",
+   "b": "#777777",
+   "ratio": 1.144988969373668,
+   "text": "1,14",
+   "level": "ruim"
+  },
+  {
+   "a": "#2e7d32",
+   "b": "#123",
+   "ratio": 3.1494310614868812,
+   "text": "3,15",
+   "level": "meio"
+  },
+  {
+   "a": "#2e7d32",
+   "b": "rgb(200, 100, 50)",
+   "ratio": 1.3001035660387321,
+   "text": "1,30",
+   "level": "ruim"
+  },
+  {
+   "a": "#2e7d32",
+   "b": "lixo",
+   "ratio": 4.0956725483338685,
+   "text": "4,10",
+   "level": "meio"
+  },
+  {
+   "a": "#777777",
+   "b": "#000000",
+   "ratio": 4.68949989000882,
+   "text": "4,69",
+   "level": "ok"
+  },
+  {
+   "a": "#777777",
+   "b": "#ffffff",
+   "ratio": 4.478089453577214,
+   "text": "4,48",
+   "level": "meio"
+  },
+  {
+   "a": "#777777",
+   "b": "#0b3b47",
+   "ratio": 2.709437849051929,
+   "text": "2,71",
+   "level": "ruim"
+  },
+  {
+   "a": "#777777",
+   "b": "#e9e5d7",
+   "ratio": 3.551276663143796,
+   "text": "3,55",
+   "level": "meio"
+  },
+  {
+   "a": "#777777",
+   "b": "#c9a227",
+   "ratio": 1.8511420193111523,
+   "text": "1,85",
+   "level": "ruim"
+  },
+  {
+   "a": "#777777",
+   "b": "#7a1f1f",
+   "ratio": 2.29506700142789,
+   "text": "2,30",
+   "level": "ruim"
+  },
+  {
+   "a": "#777777",
+   "b": "#2e7d32",
+   "ratio": 1.144988969373668,
+   "text": "1,14",
+   "level": "ruim"
+  },
+  {
+   "a": "#777777",
+   "b": "#777777",
+   "ratio": 1,
+   "text": "1,00",
+   "level": "ruim"
+  },
+  {
+   "a": "#777777",
+   "b": "#123",
+   "ratio": 3.6060638252052812,
+   "text": "3,61",
+   "level": "meio"
+  },
+  {
+   "a": "#777777",
+   "b": "rgb(200, 100, 50)",
+   "ratio": 1.1354725685697347,
+   "text": "1,14",
+   "level": "ruim"
+  },
+  {
+   "a": "#777777",
+   "b": "lixo",
+   "ratio": 4.68949989000882,
+   "text": "4,69",
+   "level": "ok"
+  },
+  {
+   "a": "#123",
+   "b": "#000000",
+   "ratio": 1.3004483884147178,
+   "text": "1,30",
+   "level": "ruim"
+  },
+  {
+   "a": "#123",
+   "b": "#ffffff",
+   "ratio": 16.148276384578075,
+   "text": "16,15",
+   "level": "ok"
+  },
+  {
+   "a": "#123",
+   "b": "#0b3b47",
+   "ratio": 1.3309269398694987,
+   "text": "1,33",
+   "level": "ruim"
+  },
+  {
+   "a": "#123",
+   "b": "#e9e5d7",
+   "ratio": 12.806130308258563,
+   "text": "12,81",
+   "level": "ok"
+  },
+  {
+   "a": "#123",
+   "b": "#c9a227",
+   "ratio": 6.675336271155402,
+   "text": "6,68",
+   "level": "ok"
+  },
+  {
+   "a": "#123",
+   "b": "#7a1f1f",
+   "ratio": 1.571223769485486,
+   "text": "1,57",
+   "level": "ruim"
+  },
+  {
+   "a": "#123",
+   "b": "#2e7d32",
+   "ratio": 3.1494310614868812,
+   "text": "3,15",
+   "level": "meio"
+  },
+  {
+   "a": "#123",
+   "b": "#777777",
+   "ratio": 3.6060638252052812,
+   "text": "3,61",
+   "level": "meio"
+  },
+  {
+   "a": "#123",
+   "b": "#123",
+   "ratio": 1,
+   "text": "1,00",
+   "level": "ruim"
+  },
+  {
+   "a": "#123",
+   "b": "rgb(200, 100, 50)",
+   "ratio": 4.094586554032244,
+   "text": "4,09",
+   "level": "meio"
+  },
+  {
+   "a": "#123",
+   "b": "lixo",
+   "ratio": 1.3004483884147178,
+   "text": "1,30",
+   "level": "ruim"
+  },
+  {
+   "a": "rgb(200, 100, 50)",
+   "b": "#000000",
+   "ratio": 5.324798485415803,
+   "text": "5,32",
+   "level": "ok"
+  },
+  {
+   "a": "rgb(200, 100, 50)",
+   "b": "#ffffff",
+   "ratio": 3.94381121793009,
+   "text": "3,94",
+   "level": "meio"
+  },
+  {
+   "a": "rgb(200, 100, 50)",
+   "b": "#0b3b47",
+   "ratio": 3.0764923538430513,
+   "text": "3,08",
+   "level": "meio"
+  },
+  {
+   "a": "rgb(200, 100, 50)",
+   "b": "#e9e5d7",
+   "ratio": 3.127575919880706,
+   "text": "3,13",
+   "level": "meio"
+  },
+  {
+   "a": "rgb(200, 100, 50)",
+   "b": "#c9a227",
+   "ratio": 1.630283346820866,
+   "text": "1,63",
+   "level": "ruim"
+  },
+  {
+   "a": "rgb(200, 100, 50)",
+   "b": "#7a1f1f",
+   "ratio": 2.6059856231509655,
+   "text": "2,61",
+   "level": "ruim"
+  },
+  {
+   "a": "rgb(200, 100, 50)",
+   "b": "#2e7d32",
+   "ratio": 1.3001035660387321,
+   "text": "1,30",
+   "level": "ruim"
+  },
+  {
+   "a": "rgb(200, 100, 50)",
+   "b": "#777777",
+   "ratio": 1.1354725685697347,
+   "text": "1,14",
+   "level": "ruim"
+  },
+  {
+   "a": "rgb(200, 100, 50)",
+   "b": "#123",
+   "ratio": 4.094586554032244,
+   "text": "4,09",
+   "level": "meio"
+  },
+  {
+   "a": "rgb(200, 100, 50)",
+   "b": "rgb(200, 100, 50)",
+   "ratio": 1,
+   "text": "1,00",
+   "level": "ruim"
+  },
+  {
+   "a": "rgb(200, 100, 50)",
+   "b": "lixo",
+   "ratio": 5.324798485415803,
+   "text": "5,32",
+   "level": "ok"
+  },
+  {
+   "a": "lixo",
+   "b": "#000000",
+   "ratio": 1,
+   "text": "1,00",
+   "level": "ruim"
+  },
+  {
+   "a": "lixo",
+   "b": "#ffffff",
+   "ratio": 21,
+   "text": "21,00",
+   "level": "ok"
+  },
+  {
+   "a": "lixo",
+   "b": "#0b3b47",
+   "ratio": 1.7308017940510216,
+   "text": "1,73",
+   "level": "ruim"
+  },
+  {
+   "a": "lixo",
+   "b": "#e9e5d7",
+   "ratio": 16.65371152120372,
+   "text": "16,65",
+   "level": "ok"
+  },
+  {
+   "a": "lixo",
+   "b": "#c9a227",
+   "ratio": 8.680930295950354,
+   "text": "8,68",
+   "level": "ok"
+  },
+  {
+   "a": "lixo",
+   "b": "#7a1f1f",
+   "ratio": 2.043295418866298,
+   "text": "2,04",
+   "level": "ruim"
+  },
+  {
+   "a": "lixo",
+   "b": "#2e7d32",
+   "ratio": 4.0956725483338685,
+   "text": "4,10",
+   "level": "meio"
+  },
+  {
+   "a": "lixo",
+   "b": "#777777",
+   "ratio": 4.68949989000882,
+   "text": "4,69",
+   "level": "ok"
+  },
+  {
+   "a": "lixo",
+   "b": "#123",
+   "ratio": 1.3004483884147178,
+   "text": "1,30",
+   "level": "ruim"
+  },
+  {
+   "a": "lixo",
+   "b": "rgb(200, 100, 50)",
+   "ratio": 5.324798485415803,
+   "text": "5,32",
+   "level": "ok"
+  },
+  {
+   "a": "lixo",
+   "b": "lixo",
+   "ratio": 1,
+   "text": "1,00",
+   "level": "ruim"
+  }
+ ],
+ "apply": [
+  {
+   "cfg": {},
+   "out": {
+    "props": {},
+    "dataset": {
+     "fundo": "site"
+    },
+    "styles": [],
+    "tema": null
+   }
+  },
+  {
+   "cfg": {
+    "largTexto": 60
+   },
+   "out": {
+    "props": {
+     "--cfg-larg-texto": "60rem"
+    },
+    "dataset": {
+     "fundo": "site"
+    },
+    "styles": [],
+    "tema": null
+   }
+  },
+  {
+   "cfg": {
+    "largTexto": 36,
+    "fonteCorpo": 17
+   },
+   "out": {
+    "props": {
+     "--cfg-larg-texto": "36rem",
+     "--fs-corpo": "1.0625rem"
+    },
+    "dataset": {
+     "fundo": "site"
+    },
+    "styles": [],
+    "tema": null
+   }
+  },
+  {
+   "cfg": {
+    "largTexto": 75,
+    "fonteCorpo": 16,
+    "entrelinha": 2
+   },
+   "out": {
+    "props": {
+     "--cfg-entrelinha": "2",
+     "--cfg-larg-texto": "75rem",
+     "--fs-corpo": "1rem"
+    },
+    "dataset": {
+     "fundo": "site"
+    },
+    "styles": [],
+    "tema": null
+   }
+  },
+  {
+   "cfg": {
+    "largTabela": 0
+   },
+   "out": {
+    "props": {
+     "--cfg-larg-tabela": "var(--cfg-larg-texto, 46rem)"
+    },
+    "dataset": {
+     "fundo": "site"
+    },
+    "styles": [],
+    "tema": null
+   }
+  },
+  {
+   "cfg": {
+    "largTabela": 48
+   },
+   "out": {
+    "props": {
+     "--cfg-larg-tabela": "48rem"
+    },
+    "dataset": {
+     "fundo": "site"
+    },
+    "styles": [],
+    "tema": null
+   }
+  },
+  {
+   "cfg": {
+    "largTabela": 60,
+    "largFicha": 0
+   },
+   "out": {
+    "props": {
+     "--cfg-larg-ficha": "200rem",
+     "--cfg-larg-tabela": "60rem"
+    },
+    "dataset": {
+     "fundo": "site"
+    },
+    "styles": [],
+    "tema": null
+   }
+  },
+  {
+   "cfg": {
+    "largFicha": 72
+   },
+   "out": {
+    "props": {
+     "--cfg-larg-ficha": "72rem"
+    },
+    "dataset": {
+     "fundo": "site"
+    },
+    "styles": [],
+    "tema": null
+   }
+  },
+  {
+   "cfg": {
+    "largFicha": 90
+   },
+   "out": {
+    "props": {
+     "--cfg-larg-ficha": "90rem"
+    },
+    "dataset": {
+     "fundo": "site"
+    },
+    "styles": [],
+    "tema": null
+   }
+  },
+  {
+   "cfg": {
+    "fonteCorpo": 18.9
+   },
+   "out": {
+    "props": {
+     "--fs-corpo": "1.18125rem"
+    },
+    "dataset": {
+     "fundo": "site"
+    },
+    "styles": [],
+    "tema": null
+   }
+  },
+  {
+   "cfg": {
+    "fonteCorpo": 21.5
+   },
+   "out": {
+    "props": {
+     "--fs-corpo": "1.34375rem"
+    },
+    "dataset": {
+     "fundo": "site"
+    },
+    "styles": [],
+    "tema": null
+   }
+  },
+  {
+   "cfg": {
+    "fonteCorpo": 22,
+    "entrelinha": 1.45
+   },
+   "out": {
+    "props": {
+     "--cfg-entrelinha": "1.45",
+     "--fs-corpo": "1.375rem"
+    },
+    "dataset": {
+     "fundo": "site"
+    },
+    "styles": [],
+    "tema": null
+   }
+  },
+  {
+   "cfg": {
+    "entrelinha": 1.8
+   },
+   "out": {
+    "props": {
+     "--cfg-entrelinha": "1.8"
+    },
+    "dataset": {
+     "fundo": "site"
+    },
+    "styles": [],
+    "tema": null
+   }
+  },
+  {
+   "cfg": {
+    "entrelinha": 1.62
+   },
+   "out": {
+    "props": {
+     "--cfg-entrelinha": "1.62"
+    },
+    "dataset": {
+     "fundo": "site"
+    },
+    "styles": [],
+    "tema": null
+   }
+  },
+  {
+   "cfg": {
+    "entrelinha": 1.3
+   },
+   "out": {
+    "props": {
+     "--cfg-entrelinha": "1.3"
+    },
+    "dataset": {
+     "fundo": "site"
+    },
+    "styles": [],
+    "tema": null
+   }
+  },
+  {
+   "cfg": {
+    "margem": 0
+   },
+   "out": {
+    "props": {
+     "--cfg-margem": "0rem"
+    },
+    "dataset": {
+     "fundo": "site"
+    },
+    "styles": [],
+    "tema": null
+   }
+  },
+  {
+   "cfg": {
+    "margem": 6
+   },
+   "out": {
+    "props": {
+     "--cfg-margem": "6rem"
+    },
+    "dataset": {
+     "fundo": "site"
+    },
+    "styles": [],
+    "tema": null
+   }
+  },
+  {
+   "cfg": {
+    "margem": 2.5
+   },
+   "out": {
+    "props": {
+     "--cfg-margem": "2.5rem"
+    },
+    "dataset": {
+     "fundo": "site"
+    },
+    "styles": [],
+    "tema": null
+   }
+  },
+  {
+   "cfg": {
+    "margem": 10
+   },
+   "out": {
+    "props": {
+     "--cfg-margem": "10rem"
+    },
+    "dataset": {
+     "fundo": "site"
+    },
+    "styles": [],
+    "tema": null
+   }
+  },
+  {
+   "cfg": {
+    "justificar": false
+   },
+   "out": {
+    "props": {},
+    "dataset": {
+     "fundo": "site",
+     "justif": "0"
+    },
+    "styles": [],
+    "tema": null
+   }
+  },
+  {
+   "cfg": {
+    "justificar": true
+   },
+   "out": {
+    "props": {},
+    "dataset": {
+     "fundo": "site"
+    },
+    "styles": [],
+    "tema": null
+   }
+  },
+  {
+   "cfg": {
+    "alinha": "centro"
+   },
+   "out": {
+    "props": {},
+    "dataset": {
+     "alinha": "centro",
+     "fundo": "site"
+    },
+    "styles": [],
+    "tema": null
+   }
+  },
+  {
+   "cfg": {
+    "alinha": "esquerda"
+   },
+   "out": {
+    "props": {},
+    "dataset": {
+     "fundo": "site"
+    },
+    "styles": [],
+    "tema": null
+   }
+  },
+  {
+   "cfg": {
+    "colunas": 2
+   },
+   "out": {
+    "props": {},
+    "dataset": {
+     "colunas": "2",
+     "fundo": "site"
+    },
+    "styles": [],
+    "tema": null
+   }
+  },
+  {
+   "cfg": {
+    "colunas": 1
+   },
+   "out": {
+    "props": {},
+    "dataset": {
+     "fundo": "site"
+    },
+    "styles": [],
+    "tema": null
+   }
+  },
+  {
+   "cfg": {
+    "barra": "nativa"
+   },
+   "out": {
+    "props": {},
+    "dataset": {
+     "barra": "nativa",
+     "fundo": "site"
+    },
+    "styles": [],
+    "tema": null
+   }
+  },
+  {
+   "cfg": {
+    "barra": "editorial"
+   },
+   "out": {
+    "props": {},
+    "dataset": {
+     "barra": "editorial",
+     "fundo": "site"
+    },
+    "styles": [],
+    "tema": null
+   }
+  },
+  {
+   "cfg": {
+    "barra": "dourada"
+   },
+   "out": {
+    "props": {},
+    "dataset": {
+     "barra": "dourada",
+     "fundo": "site"
+    },
+    "styles": [],
+    "tema": null
+   }
+  },
+  {
+   "cfg": {
+    "barra": "teal"
+   },
+   "out": {
+    "props": {},
+    "dataset": {
+     "barra": "teal",
+     "fundo": "site"
+    },
+    "styles": [],
+    "tema": null
+   }
+  },
+  {
+   "cfg": {
+    "barra": "fina"
+   },
+   "out": {
+    "props": {},
+    "dataset": {
+     "fundo": "site"
+    },
+    "styles": [],
+    "tema": null
+   }
+  },
+  {
+   "cfg": {
+    "fundo": "ficha"
+   },
+   "out": {
+    "props": {},
+    "dataset": {
+     "fundo": "ficha"
+    },
+    "styles": [],
+    "tema": null
+   }
+  },
+  {
+   "cfg": {
+    "fundo": "site"
+   },
+   "out": {
+    "props": {},
+    "dataset": {
+     "fundo": "site"
+    },
+    "styles": [],
+    "tema": null
+   }
+  },
+  {
+   "cfg": {
+    "decoForca": 0
+   },
+   "out": {
+    "props": {
+     "--deco-strength": "0"
+    },
+    "dataset": {
+     "fundo": "site"
+    },
+    "styles": [],
+    "tema": null
+   }
+  },
+  {
+   "cfg": {
+    "decoForca": 0.35
+   },
+   "out": {
+    "props": {
+     "--deco-strength": "0.35"
+    },
+    "dataset": {
+     "fundo": "site"
+    },
+    "styles": [],
+    "tema": null
+   }
+  },
+  {
+   "cfg": {
+    "decoForca": 1.4
+   },
+   "out": {
+    "props": {
+     "--deco-strength": "1.4"
+    },
+    "dataset": {
+     "fundo": "site"
+    },
+    "styles": [],
+    "tema": null
+   }
+  },
+  {
+   "cfg": {
+    "decoForca": 0.05
+   },
+   "out": {
+    "props": {
+     "--deco-strength": "0.05"
+    },
+    "dataset": {
+     "fundo": "site"
+    },
+    "styles": [],
+    "tema": null
+   }
+  },
+  {
+   "cfg": {
+    "tema": "classico"
+   },
+   "out": {
+    "props": {},
+    "dataset": {
+     "fundo": "site",
+     "theme": "classico"
+    },
+    "styles": [],
+    "tema": "classico"
+   }
+  },
+  {
+   "cfg": {
+    "tema": "legivel",
+    "largTexto": 46
+   },
+   "out": {
+    "props": {
+     "--cfg-larg-texto": "46rem"
+    },
+    "dataset": {
+     "fundo": "site",
+     "theme": "legivel"
+    },
+    "styles": [],
+    "tema": "legivel"
+   }
+  },
+  {
+   "cfg": {
+    "largTexto": 52,
+    "colunas": 2,
+    "justificar": false,
+    "alinha": "centro",
+    "barra": "teal",
+    "fundo": "ficha",
+    "decoForca": 0.6,
+    "margem": 4.5
+   },
+   "out": {
+    "props": {
+     "--cfg-larg-texto": "52rem",
+     "--cfg-margem": "4.5rem",
+     "--deco-strength": "0.6"
+    },
+    "dataset": {
+     "alinha": "centro",
+     "barra": "teal",
+     "colunas": "2",
+     "fundo": "ficha",
+     "justif": "0"
+    },
+    "styles": [],
+    "tema": null
+   }
+  },
+  {
+   "cfg": {
+    "largTexto": null,
+    "fonteCorpo": 19
+   },
+   "out": {
+    "props": {
+     "--fs-corpo": "1.1875rem"
+    },
+    "dataset": {
+     "fundo": "site"
+    },
+    "styles": [],
+    "tema": null
+   }
+  },
+  {
+   "cfg": {
+    "cores": {
+     "escuro": {
+      "ink": "#e9e5d7"
+     }
+    }
+   },
+   "out": {
+    "props": {},
+    "dataset": {
+     "fundo": "site"
+    },
+    "styles": [
+     {
+      "id": "cfg-cores",
+      "text": "html[data-theme='escuro']{--ink:#e9e5d7}"
+     }
+    ],
+    "tema": null
+   }
+  },
+  {
+   "cfg": {
+    "cores": {
+     "classico": {
+      "accent-strong": "#123456",
+      "bg": "#FFF"
+     },
+     "legivel": {
+      "accent": "#00ff00"
+     }
+    }
+   },
+   "out": {
+    "props": {},
+    "dataset": {
+     "fundo": "site"
+    },
+    "styles": [
+     {
+      "id": "cfg-cores",
+      "text": "html[data-theme='classico']{--accent-strong:#123456;--bg:#ffffff;--select-arrow:url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%23123456' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E\")}\nhtml[data-theme='legivel']{--accent:#00ff00}"
+     }
+    ],
+    "tema": null
+   }
+  },
+  {
+   "cfg": {
+    "cores": {
+     "escuro": {
+      "accent": "rgb(10, 20, 30)",
+      "nao-existe": "#111111",
+      "ink": "azul"
+     }
+    }
+   },
+   "out": {
+    "props": {},
+    "dataset": {
+     "fundo": "site"
+    },
+    "styles": [
+     {
+      "id": "cfg-cores",
+      "text": "html[data-theme='escuro']{--accent:#0a141e;--select-arrow:url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%230a141e' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E\")}"
+     }
+    ],
+    "tema": null
+   }
+  },
+  {
+   "cfg": {
+    "cores": {
+     "escuro": {}
+    }
+   },
+   "out": {
+    "props": {},
+    "dataset": {
+     "fundo": "site"
+    },
+    "styles": [],
+    "tema": null
+   }
+  },
+  {
+   "cfg": {
+    "cores": {}
+   },
+   "out": {
+    "props": {},
+    "dataset": {
+     "fundo": "site"
+    },
+    "styles": [],
+    "tema": null
+   }
+  },
+  {
+   "cfg": {
+    "cores": {
+     "escuro": {
+      "ink": "#e9e5d7"
+     }
+    },
+    "tema": "escuro"
+   },
+   "out": {
+    "props": {},
+    "dataset": {
+     "fundo": "site",
+     "theme": "escuro"
+    },
+    "styles": [
+     {
+      "id": "cfg-cores",
+      "text": "html[data-theme='escuro']{--ink:#e9e5d7}"
+     }
+    ],
+    "tema": "escuro"
+   }
+  }
+ ]
+}
