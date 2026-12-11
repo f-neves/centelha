@@ -28,6 +28,7 @@ pub mod login;
 pub mod next;
 pub mod roster;
 pub mod save;
+pub mod shield;
 pub mod table;
 pub mod table_files;
 pub mod tables;

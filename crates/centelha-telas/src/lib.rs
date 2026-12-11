@@ -16,6 +16,7 @@ pub mod criaturas;
 pub mod diario;
 #[cfg(target_arch = "wasm32")]
 mod dom;
+pub mod escudo;
 pub mod mesa;
 pub mod mesas;
 pub mod personagem;

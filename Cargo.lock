@@ -244,6 +244,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "centelha-escudo"
+version = "0.1.0"
+dependencies = [
+ "centelha-conta-api",
+ "centelha-supabase",
+ "centelha-telas",
+ "wasm-bindgen",
+ "wasm-bindgen-futures",
+]
+
+[[package]]
 name = "centelha-ficha-card"
 version = "0.1.0"
 dependencies = [

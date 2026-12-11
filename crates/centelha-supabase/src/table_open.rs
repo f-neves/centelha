@@ -187,6 +187,9 @@ pub struct OpenTableRow {
     /// Gravar os vereditos (migração 30; sem a coluna fica desligado).
     #[serde(rename = "gravar_lances", default)]
     pub record_strikes: Value,
+    /// O que os jogadores veem (migração 14; o Escudo o resume e o painel o grava). Sem a coluna, fica nulo.
+    #[serde(rename = "revelar", default)]
+    pub reveal: Value,
 }
 
 /// A linha de `mesa_membros` do papel (`select('papel')`).
@@ -329,6 +332,8 @@ pub struct OpenedTable {
     pub starting_xp: Value,
     /// `mesa.gravar_lances === true`.
     pub record_strikes: bool,
+    /// `mesa.revelar`, cru (o Escudo lê com o `revelarDaMesa`).
+    pub reveal: Value,
 }
 
 impl OpenedTable {
@@ -456,6 +461,7 @@ pub fn opened_table(id: &str, row: &OpenTableRow, is_master: bool, tab: &str) ->
         owner_id: row.game_master_id.clone(),
         starting_xp: row.starting_xp.clone(),
         record_strikes: row.record_strikes == Value::Bool(true),
+        reveal: row.reveal.clone(),
     }
 }
 
@@ -682,6 +688,7 @@ mod tests {
             invite_code: json!("ABC123"),
             starting_xp: Value::Null,
             record_strikes: Value::Null,
+            reveal: Value::Null,
         }
     }
 

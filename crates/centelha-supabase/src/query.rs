@@ -36,6 +36,8 @@ pub(crate) enum Shape {
     MaybeSingle,
     /// Só a contagem, sem as linhas (`count`, pelo `HEAD`).
     Count,
+    /// A lista de linhas pedindo a contagem junto (`select(colunas, { count: 'exact' })`, pelo `GET`).
+    CountedList,
 }
 
 /// A leitura de uma relação, como o `from(...).select(...)` do site.
@@ -163,8 +165,10 @@ fn build(config: &Config, query: &str, name: &str, bearer: &str, shape: Shape) -
     if shape == Shape::Single {
         headers.push(("Accept".into(), "application/vnd.pgrst.object+json".into()));
     }
-    let method = if shape == Shape::Count {
+    if matches!(shape, Shape::Count | Shape::CountedList) {
         headers.push(("Prefer".into(), "count=exact".into()));
+    }
+    let method = if shape == Shape::Count {
         Method::Head
     } else {
         Method::Get

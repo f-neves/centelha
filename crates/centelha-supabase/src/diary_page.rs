@@ -32,6 +32,7 @@ use crate::group_text::message;
 use crate::http::Transport;
 use crate::mutation::Mutation;
 use crate::query::{Direction, Relation, Select};
+use crate::shield_page::{GM_COMPENDIUM_ID_COLUMN, GM_COMPENDIUM_TABLE};
 use crate::{Error, Remote};
 
 /// Quem abriu o Diário.
@@ -205,9 +206,9 @@ pub fn diary_error_text(e: &Error) -> String {
     format!("Erro: {}", message(e))
 }
 
-/// `bancoAntigo` do `mesa-core.ts`: `/(column|relation).*(does not exist)|mesa_sessoes|mesa_relogios|condicoes/i` sobre a
-/// mensagem do erro (o `.` não passa de uma quebra de linha). A expressão do site atual tem mais duas palavras, de
-/// tabelas que nenhuma consulta do Diário toca; ficam de fora daqui (diferença de propósito).
+/// `bancoAntigo` do `mesa-core.ts`, inteiro: `(column|relation).*(does not exist)` (o `.` não passa de uma quebra
+/// de linha), ou um dos nomes de tabela e coluna que só existem depois das migrações (os dois do Códice do Mestre,
+/// [`GM_COMPENDIUM_TABLE`] e [`GM_COMPENDIUM_ID_COLUMN`], entraram com a exceção da varredura, R27, ADR 0011).
 pub fn old_database(message: &str) -> bool {
     let lower = message.to_ascii_lowercase();
     let line_break = |c: char| matches!(c, '\n' | '\r' | '\u{2028}' | '\u{2029}');
@@ -220,9 +221,15 @@ pub fn old_database(message: &str) -> bool {
             }
         }
     }
-    ["mesa_sessoes", "mesa_relogios", "condicoes"]
-        .iter()
-        .any(|w| lower.contains(w))
+    [
+        GM_COMPENDIUM_TABLE,
+        "mesa_sessoes",
+        "mesa_relogios",
+        "condicoes",
+        GM_COMPENDIUM_ID_COLUMN,
+    ]
+    .iter()
+    .any(|w| lower.contains(w))
 }
 
 // ------------------------------------------------------------ o que a tela recebe

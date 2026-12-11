@@ -71,6 +71,7 @@ import { buildCharacterPageCases } from './character-page.mjs';
 import { buildTableOpenCases } from './table-open.mjs';
 import { buildFichaCardCases } from './ficha-card.mjs';
 import { buildGroupPageCases } from './group-page.mjs';
+import { buildShieldPageCases } from './shield-page.mjs';
 import { buildCharacterFilesCases } from './character-files.mjs';
 import { buildCharacterSaveCases } from './character-save.mjs';
 import { buildReadRetryCases } from './read-retry.mjs';
@@ -945,6 +946,22 @@ write('group-page.json', {
   cases: groupPage.cases,
 }, 'cases');
 console.log(`${groupPage.cases.length} cenários do Grupo da mesa`);
+// O corpo da aba Escudo (src/pages/mesa.astro, sem o "Em cena" e sem os relógios) e o painel do que os jogadores veem
+// (src/lib/mesa-revelacao.ts): o `<script>` rodando de verdade, com o motor.
+const shieldPage = await buildShieldPageCases({ srcDir: SRC, postgrest: loadPostgrest(SRC), storage: loadStorage(SRC), transform, sheets: sheetInputs, scratch: os.tmpdir() });
+write('shield-page.json', {
+  source,
+  note: 'O corpo da aba Escudo da mesa no site atual (mesa.astro, sem o Em cena e sem os relógios) e o painel do que os jogadores veem (mesa-revelacao.ts): cases são os cenários, com a linha da mesa (scenario.mesa), as respostas que o fetch de mentira deu por rota (scenario.responses) e os passos no painel (scenario.steps); out traz os pedidos por rota (out.requests), o HTML de cada caixa (out.dom), o estado do painel e do resumo depois de cada passo (out.steps), a mesa no fim (out.mesa) e os avisos (out.dialogs). reference é o HTML da Referência relâmpago, tirado do frontmatter com o regras.json. As fichas são as do lote de sheets.json; o resumo é o resumoFicha de verdade.',
+  counts: { cases: shieldPage.cases.length },
+  uid: shieldPage.uid,
+  mesa: shieldPage.mesa,
+  anon: shieldPage.anon,
+  token: shieldPage.token,
+  url: shieldPage.url,
+  reference: shieldPage.reference,
+  cases: shieldPage.cases,
+}, 'cases');
+console.log(`${shieldPage.cases.length} cenários do Escudo da mesa`);
 // A repetição da leitura do postgrest-js do site atual: pedidos, esperas e resultado de cada cenário.
 const readRetry = await buildReadRetryCases({ srcDir: SRC, postgrest: loadPostgrest(SRC) });
 write('read-retry.json', {

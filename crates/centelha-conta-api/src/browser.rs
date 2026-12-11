@@ -8,10 +8,11 @@ use std::collections::HashMap;
 use centelha_supabase::{
     ActionResult, AttachmentUpload, Auth, ChangeError, Client, Config, Created, DiaryApi,
     DiaryContext, DiaryEdit, FetchTransport, FichaApi, FileItem, FileList, FileUpload, FilesApi,
-    FlowOutcome, GroupApi, GroupChange, GroupContext, GroupRead, ImageCache, LinkAdd, LinkResult,
-    Loaded, MembersRead, MesasApi, NameCache, NotesRead, OpenTarget, Opened, PortraitUpload,
-    Remote, RosterApi, RosterContext, RosterEdit, RosterRead, RosterWrite, SaveApi, SessionStorage,
-    SessionsRead, SheetAction, SheetApi, SheetRead, TableApi, TableFileEdit, TableFileItem,
+    FlowOutcome, GroupApi, GroupChange, GroupContext, GroupRead, HooksRead, ImageCache, LinkAdd,
+    LinkResult, Loaded, MembersRead, MesasApi, NameCache, NotesRead, OpenTarget, Opened,
+    PortraitUpload, QuickNotesRead, ReleasedRead, Remote, RosterApi, RosterContext, RosterEdit,
+    RosterRead, RosterWrite, SaveApi, SessionStorage, SessionsRead, SheetAction, SheetApi,
+    SheetRead, ShieldApi, ShieldContext, ShieldGroupRead, TableApi, TableFileEdit, TableFileItem,
     TableFilesApi, TableFilesContext, TableFilesRead, TableOpened, TablePlayer, Target, TextField,
     UploadResult, VariantFields, XpSave,
 };
@@ -209,6 +210,32 @@ impl DiaryApi for BrowserApi {
 }
 
 /// O [`TableFilesApi`] dos arquivos da mesa (tarefa 096): a mesma sessão e o mesmo `fetch`.
+impl ShieldApi for BrowserApi {
+    async fn group(&self, ctx: &ShieldContext) -> Remote<ShieldGroupRead> {
+        self.session_api().group(ctx).await
+    }
+
+    async fn hooks(&self, ctx: &ShieldContext) -> Remote<HooksRead> {
+        self.session_api().hooks(ctx).await
+    }
+
+    async fn quick_notes(&self, ctx: &ShieldContext) -> Remote<QuickNotesRead> {
+        self.session_api().quick_notes(ctx).await
+    }
+
+    async fn released(&self, ctx: &ShieldContext) -> Remote<ReleasedRead> {
+        self.session_api().released(ctx).await
+    }
+
+    async fn save_reveal(
+        &self,
+        ctx: &ShieldContext,
+        reveal: &serde_json::Value,
+    ) -> Remote<Result<(), String>> {
+        self.session_api().save_reveal(ctx, reveal).await
+    }
+}
+
 impl TableFilesApi for BrowserApi {
     async fn table_files(&self, ctx: &TableFilesContext) -> Remote<TableFilesRead> {
         self.session_api().table_files(ctx).await
