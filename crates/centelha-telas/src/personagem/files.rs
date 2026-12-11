@@ -295,7 +295,12 @@ pub async fn list(page: &impl Page, api: &impl FilesApi, base: &str, files: &Fil
 
 /// Abre o retrato e a lista, na ordem da página do site atual: o retrato (com o enquadramento), as ferramentas do
 /// dono e a lista.
-pub async fn open(page: &impl Page, api: &impl FilesApi, base: &str, character: Character) -> Files {
+pub async fn open(
+    page: &impl Page,
+    api: &impl FilesApi,
+    base: &str,
+    character: Character,
+) -> Files {
     let can = character.can_portrait;
     let files = Files {
         path: RefCell::new(character.portrait_path.clone()),
@@ -326,7 +331,11 @@ pub async fn upload_portrait(
     files: &Files,
     file: &FileUpload<'_>,
 ) -> bool {
-    let Some(done) = ready(page, base, api.upload_portrait(&files.character.id, file).await) else {
+    let Some(done) = ready(
+        page,
+        base,
+        api.upload_portrait(&files.character.id, file).await,
+    ) else {
         return false;
     };
     match done {
@@ -352,7 +361,11 @@ pub async fn remove_portrait(page: &impl Page, api: &impl FilesApi, base: &str, 
         return;
     };
     if !page
-        .confirm(DELETE_PORTRAIT_TEXT, DELETE_PORTRAIT_TITLE, DELETE_PORTRAIT_OK)
+        .confirm(
+            DELETE_PORTRAIT_TEXT,
+            DELETE_PORTRAIT_TITLE,
+            DELETE_PORTRAIT_OK,
+        )
         .await
     {
         return;
@@ -431,7 +444,13 @@ pub async fn open_item(page: &impl Page, api: &impl FilesApi, base: &str, files:
 }
 
 /// O "✕": pergunta, remove e refaz a lista.
-pub async fn remove_item(page: &impl Page, api: &impl FilesApi, base: &str, files: &Files, id: &str) {
+pub async fn remove_item(
+    page: &impl Page,
+    api: &impl FilesApi,
+    base: &str,
+    files: &Files,
+    id: &str,
+) {
     let Some(item) = files.item(id) else {
         return;
     };
@@ -442,4 +461,3 @@ pub async fn remove_item(page: &impl Page, api: &impl FilesApi, base: &str, file
         list(page, api, base, files).await;
     }
 }
-

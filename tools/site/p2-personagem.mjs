@@ -26,6 +26,9 @@
 //                           grava), devolver pede o recado num diálogo do site (fechar não grava; o recado vai no
 //                           `devolver_ficha` e a página recarrega), o "Salvar XP" grava e recarrega; nunca um
 //                           `alert`, `confirm` ou `prompt` do navegador.
+//
+// O retrato e os arquivos (F4d) têm entradas próprias, em `p2-personagem-retrato.mjs`.
+import { PORTRAIT_VIEWERS, addFileRoutes, checkPortraitPart, portraitOf } from './p2-personagem-retrato.mjs';
 import { NO_CONFIG_HEADER, fakeUser } from './p2-sessao.mjs';
 
 export const PERSONAGEM_REL = 'personagem/';
@@ -36,6 +39,7 @@ export const PERSONAGEM_ENTRIES = [
   { rel: PERSONAGEM_REL, part: null, viewer: 'com sessão, ilha depois' },
   { rel: PERSONAGEM_REL, part: null, viewer: 'com sessão, só ler' },
   { rel: PERSONAGEM_REL, part: null, viewer: 'com sessão, mestre' },
+  ...PORTRAIT_VIEWERS.map((viewer) => ({ rel: PERSONAGEM_REL, part: null, viewer })),
 ];
 
 /** A entrada é de `personagem/`? */
@@ -77,6 +81,7 @@ const routed = new WeakSet();
 function addRoutes(fakeAuth) {
   if (routed.has(fakeAuth)) return;
   routed.add(fakeAuth);
+  addFileRoutes(fakeAuth);
   const denied = { status: 401, json: { code: 'PGRST301', message: 'JWT expired' } };
   const eq = (q, k) => (q?.[k] ?? '').replace(/^eq\./, '');
   fakeAuth.route('GET', (p, q) => p === '/rest/v1/personagens' && !!q?.id, async ({ session, entry }) => {
@@ -84,7 +89,7 @@ function addRoutes(fakeAuth) {
     const id = eq(entry.query, 'id');
     if (id.endsWith('-lento')) await new Promise((ok) => setTimeout(ok, SLOW_MS));
     const master = id.includes('-mestre') ? { dono_id: 'outra-pessoa', mesa_id: 'p2-pmesa-2', revisao_nota: '' } : {};
-    const c = { ...data(session.user).character, id, ...(id.includes('-enviado') ? { status: 'enviado' } : {}), ...master };
+    const c = { ...data(session.user).character, id, ...(id.includes('-enviado') ? { status: 'enviado' } : {}), ...master, ...portraitOf(id) };
     return { json: id.startsWith('p2-pers-1') ? [c] : [] };
   });
   // a mesa 2 é da própria pessoa (ela é a mestre), com pouco XP para a ficha: o que sobra fica negativo
@@ -172,6 +177,7 @@ export async function checkPersonagemPart(env, rel, ctx, viewer) {
   const user = fakeUser('Ana');
   const scenario = fakeAuth.register({ user });
   ctx.session = { scenario, kind: 'valida' };
+  if (PORTRAIT_VIEWERS.includes(viewer)) return checkPortraitPart({ open, calls, problem, rel, base, fakeAuth }, viewer);
   if (viewer === 'com sessão, mestre') {
     const { page, hydrateMs } = await open(`${rel}?id=p2-pers-1-mestre-enviado`);
     return checkMaster(page, { problem, calls, user, fakeAuth, hydrateMs });
@@ -247,7 +253,8 @@ export async function checkPersonagemPart(env, rel, ctx, viewer) {
   const clicked = await ev(page, `(() => {
     // o que o readOnly do site atual deixa: abrir e fechar, ver e ampliar (o resto é edição); o .rollv ele esconde
     // os botões do fluxo (#status-acoes) não são da ficha: o dono de uma ficha enviada pode cancelar o envio
-    const keep = '#status-acoes, .ftab-bar, .barh-tog, #deriv-toggle, #cam-all, #fx-mais, a[href], .rolador, [data-camtog], [data-eftog], [data-ef-all], [data-ef-so], .arte-nm, [data-efpop], [data-eqm-tog], [data-eq-zoom], [data-eq-zoom-arte], .eq-lb-fechar, .trow .nm, .rollv';
+    // os arquivos (.arq-tools, #arqs) também não: o dono os gerencia em qualquer estado da ficha (F4d)
+    const keep = '#status-acoes, .arq-tools, #arqs, .ftab-bar, .barh-tog, #deriv-toggle, #cam-all, #fx-mais, a[href], .rolador, [data-camtog], [data-eftog], [data-ef-all], [data-ef-so], .arte-nm, [data-efpop], [data-eqm-tog], [data-eq-zoom], [data-eq-zoom-arte], .eq-lb-fechar, .trow .nm, .rollv';
     const all = [...document.querySelectorAll('#pg button, #pg .dot, #pg [data-tech], #pg input[type=checkbox], #pg .pill, #pg [data-efeito]')].filter((e) => !e.closest(keep));
     all.forEach((e) => e.click());
     return all.length;

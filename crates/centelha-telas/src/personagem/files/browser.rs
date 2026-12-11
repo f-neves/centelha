@@ -23,6 +23,13 @@ use super::{
     remove_item, remove_portrait, upload_attachment, upload_portrait, zoom,
 };
 
+/// O que fazer com o arquivo escolhido num seletor.
+#[derive(Clone, Copy)]
+enum Pick {
+    Portrait,
+    Attachment,
+}
+
 /// A classe do enquadramento, no quadro e na coluna.
 const ADJUSTING: &str = "ajustando";
 /// A faixa de ações sobre a foto: apertar nela não arrasta nem amplia.
@@ -114,12 +121,9 @@ impl<A: FilesApi + 'static> DomFiles<A> {
         });
     }
 
-    /// O botão que abre um seletor escondido, e o que fazer com o arquivo escolhido.
-    fn picker<F, Fut>(&self, button: &str, input: &str, f: F)
-    where
-        F: Fn(Rc<Self>, Rc<Files>, String, String, Vec<u8>) -> Fut + 'static,
-        Fut: Future<Output = ()> + 'static,
-    {
+    /// O botão que abre um seletor escondido, e o que fazer com o arquivo escolhido (um caminho só para os dois
+    /// seletores: o pacote leva uma cópia da espera do envio, não duas).
+    fn picker(&self, button: &str, input: &str, pick: Pick) {
         let (Some(b), Some(i), Some(me)) = (
             self.el(button),
             element::<HtmlInputElement>(&self.doc, input),
@@ -129,12 +133,27 @@ impl<A: FilesApi + 'static> DomFiles<A> {
         };
         let target = i.clone();
         listen(&b, "click", move |_| target.click());
-        let (target, f) = (i.clone(), Rc::new(f));
+        let target = i.clone();
         listen(&target, "change", move |_| {
-            let (i, f) = (i.clone(), Rc::clone(&f));
+            let i = i.clone();
             me.run(move |p, files| async move {
-                if let Some((name, kind, bytes)) = chosen(&i).await {
-                    f(p, files, name, kind, bytes).await;
+                let Some((name, kind, bytes)) = chosen(&i).await else {
+                    return;
+                };
+                let file = FileUpload {
+                    file_name: &name,
+                    content_type: &kind,
+                    bytes: &bytes,
+                };
+                match pick {
+                    Pick::Portrait => {
+                        if upload_portrait(&*p, &*p.api, &p.base, &files, &file).await {
+                            p.save_position();
+                        }
+                    }
+                    Pick::Attachment => {
+                        upload_attachment(&*p, &*p.api, &p.base, &files, &file).await;
+                    }
                 }
             });
         });
@@ -142,16 +161,7 @@ impl<A: FilesApi + 'static> DomFiles<A> {
 
     /// O retrato de quem pode editá-lo: enviar, excluir, enquadrar.
     fn wire_portrait(&self) {
-        self.picker(ids::UPLOAD, ids::FILE, |p, files, name, kind, bytes| async move {
-            let file = FileUpload {
-                file_name: &name,
-                content_type: &kind,
-                bytes: &bytes,
-            };
-            if upload_portrait(&*p, &*p.api, &p.base, &files, &file).await {
-                p.save_position();
-            }
-        });
+        self.picker(ids::UPLOAD, ids::FILE, Pick::Portrait);
         for id in [ids::DELETE, ids::DELETE_OUTSIDE] {
             self.on_click(id, |p, files| async move {
                 remove_portrait(&*p, &*p.api, &p.base, &files).await;
@@ -280,18 +290,7 @@ impl<A: FilesApi + 'static> DomFiles<A> {
 
     /// As ferramentas do dono: o anexo e o link.
     fn wire_tools(&self) {
-        self.picker(
-            ids::FILES_UPLOAD,
-            ids::FILES_FILE,
-            |p, files, name, kind, bytes| async move {
-                let file = FileUpload {
-                    file_name: &name,
-                    content_type: &kind,
-                    bytes: &bytes,
-                };
-                upload_attachment(&*p, &*p.api, &p.base, &files, &file).await;
-            },
-        );
+        self.picker(ids::FILES_UPLOAD, ids::FILES_FILE, Pick::Attachment);
         self.on_click(ids::LINK_ADD, |p, files| async move {
             add_link(&*p, &*p.api, &p.base, &files).await;
         });

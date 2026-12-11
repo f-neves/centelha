@@ -1,5 +1,10 @@
 //! O retrato e os arquivos da ficha salva (F4d, tarefa 103): a tela contra uma página e um servidor de mentira.
 
+#![allow(
+    clippy::unwrap_used,
+    reason = "arquivo de teste: a falha do teste é o aviso"
+)]
+
 use std::cell::RefCell;
 use std::pin::pin;
 use std::task::{Context, Poll, Waker};
@@ -49,7 +54,10 @@ impl Page for Fake {
         self.say(format!("adjusting {on}"));
     }
     fn position(&self, s: &PortraitStyle) {
-        self.say(format!("position {} {} {}", s.object_position, s.transform, s.zoom));
+        self.say(format!(
+            "position {} {} {}",
+            s.object_position, s.transform, s.zoom
+        ));
     }
     fn clear_file(&self) {
         self.say("clear file".into());
@@ -133,7 +141,13 @@ impl FilesApi for Api {
         self.call(format!("attach {id} {table:?} {}", file.file_name));
         self.gone().or_else(|| self.attachment.clone()).unwrap()
     }
-    async fn add_link(&self, id: &str, table: Option<&str>, url: &str, name: &str) -> Remote<LinkAdd> {
+    async fn add_link(
+        &self,
+        id: &str,
+        table: Option<&str>,
+        url: &str,
+        name: &str,
+    ) -> Remote<LinkAdd> {
         self.call(format!("link {id} {table:?} {url}|{name}"));
         self.gone().or_else(|| self.link.clone()).unwrap()
     }
@@ -189,7 +203,9 @@ fn items() -> FileList {
         FileItem {
             id: "l2".into(),
             name: "ruim".into(),
-            kind: FileKind::Link { href: String::new() },
+            kind: FileKind::Link {
+                href: String::new(),
+            },
         },
     ])
 }
@@ -215,7 +231,10 @@ fn the_list_is_escaped_and_only_the_owner_gets_the_remove_button() {
     // o link que não serve fica sem endereço
     assert!(html.contains("<li data-arq=\"l2\" data-link=\"1\"><a class=\"arq-link\""));
     assert!(!list_html(&items(), false).contains("arq-rm"));
-    assert_eq!(list_html(&FileList::Empty, true), "<li class=\"muted\">Nenhum arquivo ainda.</li>");
+    assert_eq!(
+        list_html(&FileList::Empty, true),
+        "<li class=\"muted\">Nenhum arquivo ainda.</li>"
+    );
     assert_eq!(
         list_html(&FileList::Failed("<x>".into()), true),
         "<li class=\"erro\">&lt;x&gt;</li>"
@@ -288,7 +307,10 @@ fn uploading_the_portrait_shows_it_and_resets_the_position() {
     assert!(run(upload_portrait(&page, &api, "/c/", &files, &UPLOAD)));
     assert_eq!(files.path().as_deref(), Some("p1/retrato-9.png"));
     let log = page.log();
-    let at = log.iter().position(|l| l == "portrait https://s/n.png").unwrap();
+    let at = log
+        .iter()
+        .position(|l| l == "portrait https://s/n.png")
+        .unwrap();
     assert_eq!(log[at + 1], "hidden retrato-frame false");
     assert_eq!(log.last().unwrap(), "position 50% 50% scale(1) 1");
     assert_eq!(files.numbers(), (50.0, 50.0, 1.0));
@@ -299,7 +321,9 @@ fn a_failed_portrait_upload_shows_the_error_and_no_session_goes_to_the_login() {
     let (page, api) = (
         Fake::default(),
         Api {
-            portrait: Some(Remote::Ready(PortraitUpload::Failed("Erro ao enviar imagem: grande".into()))),
+            portrait: Some(Remote::Ready(PortraitUpload::Failed(
+                "Erro ao enviar imagem: grande".into(),
+            ))),
             ..ok_api()
         },
     );
@@ -322,8 +346,15 @@ fn deleting_the_portrait_asks_first_and_keeps_the_path_when_it_fails() {
     let files = run(open(&page, &api, "/c/", character(true, Some("p1/r.png"))));
     // sem confirmar, nada
     run(remove_portrait(&page, &api, "/c/", &files));
-    assert!(page.has("confirm Excluir imagem|Excluir a imagem do personagem? Você poderá enviar outra.|Excluir"));
-    assert!(!api.calls.borrow().iter().any(|c| c.starts_with("remove portrait")));
+    assert!(page.has(
+        "confirm Excluir imagem|Excluir a imagem do personagem? Você poderá enviar outra.|Excluir"
+    ));
+    assert!(
+        !api.calls
+            .borrow()
+            .iter()
+            .any(|c| c.starts_with("remove portrait"))
+    );
     page.confirm = true;
     run(remove_portrait(&page, &api, "/c/", &files));
     assert!(page.has("error Erro ao excluir imagem: não"));
@@ -367,12 +398,18 @@ fn the_attachment_and_the_link_refresh_the_list_or_say_what_went_wrong() {
     run(add_link(&page, &api, "/c/", &files));
     assert_eq!(
         api.calls.borrow()[1..],
-        ["attach p1 Some(\"m1\") foto.png", "list p1", "link p1 Some(\"m1\") ftp://x|n"]
+        [
+            "attach p1 Some(\"m1\") foto.png",
+            "list p1",
+            "link p1 Some(\"m1\") ftp://x|n"
+        ]
     );
     assert!(page.has("notice Link inválido|Cole um link válido começando com http:// ou https://"));
     assert!(!page.has("clear link"));
     let api = Api {
-        attachment: Some(Remote::Ready(AttachmentUpload::Failed("Enviado, mas erro ao registrar: x".into()))),
+        attachment: Some(Remote::Ready(AttachmentUpload::Failed(
+            "Enviado, mas erro ao registrar: x".into(),
+        ))),
         link: Some(Remote::Ready(LinkAdd::Done)),
         ..ok_api()
     };
@@ -401,15 +438,28 @@ fn opening_and_removing_an_item_use_the_item_on_the_page() {
     run(remove_item(&page, &api, "/c/", &files, "nao-existe"));
     assert_eq!(
         api.calls.borrow()[1..],
-        ["open personagens p1/anexo-1-mapa.png", "remove l1", "list p1"]
+        [
+            "open personagens p1/anexo-1-mapa.png",
+            "remove l1",
+            "list p1"
+        ]
     );
 }
 
 #[test]
 fn the_drag_and_the_zoom_follow_the_page_arithmetic() {
-    assert_eq!(dragged((50.0, 50.0, 1.0), 10.0, -20.0, 200.0, 100.0), (45.0, 70.0));
-    assert_eq!(dragged((50.0, 50.0, 2.0), 10.0, 0.0, 100.0, 100.0), (45.0, 50.0));
-    assert_eq!(dragged((1.0, 99.0, 1.0), 100.0, -100.0, 100.0, 100.0), (0.0, 100.0));
+    assert_eq!(
+        dragged((50.0, 50.0, 1.0), 10.0, -20.0, 200.0, 100.0),
+        (45.0, 70.0)
+    );
+    assert_eq!(
+        dragged((50.0, 50.0, 2.0), 10.0, 0.0, 100.0, 100.0),
+        (45.0, 50.0)
+    );
+    assert_eq!(
+        dragged((1.0, 99.0, 1.0), 100.0, -100.0, 100.0, 100.0),
+        (0.0, 100.0)
+    );
     assert_eq!(zoom("2.35"), 2.35);
     assert_eq!(zoom("0"), 1.0);
     assert_eq!(zoom(""), 1.0);

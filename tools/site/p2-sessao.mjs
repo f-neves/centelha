@@ -124,7 +124,8 @@ export async function startFakeAuth() {
       res.writeHead(204, cors(origin)).end();
       return;
     }
-    const custom = routes.find((r) => r.method === req.method && r.test(url.pathname, entry.query));
+    const matching = routes.filter((r) => r.method === req.method && r.test(url.pathname, entry.query));
+    const custom = matching[0];
     requests.push(entry);
     // a rota aberta (uma imagem pedida pelo `<img>`) não leva a chave anônima
     if (custom?.open) {
@@ -168,16 +169,26 @@ export async function startFakeAuth() {
       return;
     }
     if (custom) {
-      await answer(res, custom, entry, origin);
+      await answer(res, matching, entry, origin);
       return;
     }
     unexpected.push(`pedido inesperado ao servidor de contas: ${req.method} ${url.pathname}${url.search}`);
     json(res, 404, { code: 404, msg: 'p2: rota que o servidor falso não conhece' }, origin);
   });
   // A resposta de uma rota acrescentada: `handle({ entry, session })` devolve `{ status, json }`,
-  // `{ status, raw, type }` (bytes, com o tipo) ou `{ network: true }` (a conexão cai).
+  // `{ status, raw, type }` (bytes, com o tipo), `{ network: true }` (a conexão cai) ou `{ next: true }` (o pedido
+  // não é desta rota: responde a seguinte que casa, como a rota que entra antes das outras com `first`).
   const answer = async (res, r, entry, origin) => {
-    const out = await r.handle({ entry, session: tokens.get(entry.token) ?? null });
+    const list = Array.isArray(r) ? r : [r];
+    let out = { next: true };
+    for (const route of list) {
+      out = await route.handle({ entry, session: tokens.get(entry.token) ?? null });
+      if (!out.next) break;
+    }
+    if (out.next) {
+      unexpected.push(`pedido que nenhuma rota quis: ${entry.method} ${entry.path}`);
+      out = { status: 404, json: { code: 404, msg: "p2: rota que o servidor falso não conhece" } };
+    }
     if (out.network) {
       res.socket.destroy();
       return;
@@ -197,9 +208,10 @@ export async function startFakeAuth() {
     register,
     /**
      * Acrescenta uma rota: `method`, `test(caminho)` e `handle({ entry, session })` (a sessão do token, ou
-     * `null`). `open`: aceita o pedido sem a chave anônima (o `<img>` não manda cabeçalho).
+     * `null`). `open`: aceita o pedido sem a chave anônima (o `<img>` não manda cabeçalho). `first`: a rota entra
+     * antes das que já existem (e devolve `{ next: true }` para o pedido que não for dela).
      */
-    route: (method, test, handle, { open = false } = {}) => routes.push({ method, test, handle, open }),
+    route: (method, test, handle, { open = false, first = false } = {}) => routes[first ? "unshift" : "push"]({ method, test, handle, open }),
     requests,
     unexpected,
     /** Os pedidos de um token (os do `otp` e do retorno não têm token: filtre por `path`). */
