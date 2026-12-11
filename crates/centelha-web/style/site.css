@@ -3519,3 +3519,22 @@ h3.sub { font-family: 'Cinzel'; font-size: var(--fs-aux); color: var(--accent-st
 .cor-par-txt small { font-family: 'EB Garamond'; font-size: var(--fs-micro); color: var(--ink-soft); }
 .cor-razao { font-family: 'Cinzel'; font-size: var(--fs-micro); color: var(--ink); white-space: nowrap; }
 .cor-acoes { margin-top: 1.1rem; }
+
+/* ---------- Minha Conta e Administração (conta.astro e admin.astro, F2 e F11, tarefa 106) ----------
+   Port do <style> das duas páginas, preso às classes do bloco de cada uma. */
+.conta-pg .painel { border: 1px solid var(--rule); border-radius: var(--r-lg); padding: 1rem 1.2rem; background: var(--panel); max-width: 34rem; margin-top: 1.2rem; }
+.conta-pg .painel h2 { margin-top: 0; }
+.conta-pg .msg { display: inline-block; margin-left: .6rem; }
+.conta-pg .msg.erro { color: var(--perigo); }
+.conta-pg .perigo-painel { border-color: var(--perigo); }
+.conta-pg .btn.perigo, .admin-pg .btn.perigo { border-color: var(--perigo); color: var(--perigo); }
+.conta-pg .btn.perigo:hover, .admin-pg .btn.perigo:hover { background: var(--perigo-bg); color: var(--on-perigo); }
+#negado.aviso { border: 1px solid var(--gold, var(--rule)); border-radius: var(--r-lg); padding: 1rem; background: color-mix(in srgb, var(--gold, #caa) 12%, transparent); max-width: 40rem; }
+#carregando.erro { color: var(--perigo); }
+.admin-pg .tabela-wrap { overflow-x: auto; margin-top: 1rem; }
+.admin-pg .contas-tab { border-collapse: collapse; width: 100%; min-width: 40rem; }
+.admin-pg .contas-tab th, .admin-pg .contas-tab td { text-align: left; padding: .45rem .6rem; border-bottom: 1px solid var(--rule); }
+.admin-pg .contas-tab th { font-family: 'Cinzel'; font-size: var(--fs-micro); text-transform: uppercase; letter-spacing: .04em; color: var(--ink-soft); background: none; }
+.admin-pg .contas-tab .acoes { display: flex; gap: .4rem; }
+.admin-pg .btn.mini { padding: .15rem .5rem; font-size: var(--fs-micro); }
+.admin-pg .erro { color: var(--perigo); }

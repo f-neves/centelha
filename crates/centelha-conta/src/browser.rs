@@ -340,6 +340,26 @@ pub async fn conta_montar_mesa(base: String, aba: String) {
     }
 }
 
+/// Monta `conta/` (Minha Conta, F2, tarefa 106): o módulo da página a chama, com o caminho base do site, depois de
+/// carregar o pacote. A tela (`centelha_telas::conta`) desenha e liga; aqui só entra a sessão.
+#[wasm_bindgen]
+pub async fn conta_montar_conta(base: String) {
+    let (Some(doc), Some(api)) = (document(), mesas_api()) else {
+        return;
+    };
+    centelha_telas::conta::montar(&doc, &base, api).await;
+}
+
+/// Monta `admin/` (Administração, F11, tarefa 106): como [`conta_montar_conta`]; a tela só abre quando o `eh_admin`
+/// responde `true`.
+#[wasm_bindgen]
+pub async fn conta_montar_admin(base: String) {
+    let (Some(doc), Some(api)) = (document(), mesas_api()) else {
+        return;
+    };
+    centelha_telas::admin::montar(&doc, &base, api).await;
+}
+
 /// Monta a tela de `personagem/` (a ficha salva, tarefa 071; o salvar dos textos e da ficha, F4b): chamada pelo
 /// módulo da página depois de carregar o pacote. A tela (`centelha_telas::personagem`) escreve, entrega a ficha ao
 /// painel e grava o que quem pode editar muda; aqui só entra a sessão.
