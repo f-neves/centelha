@@ -388,6 +388,16 @@ pub async fn remove_portrait(page: &impl Page, api: &impl FilesApi, base: &str, 
     }
 }
 
+/// O motivo quando o navegador não diz por que o arquivo escolhido não se deixou ler.
+pub const READ_FAILED_REASON: &str = "não foi possível ler o arquivo";
+
+/// O arquivo escolhido que não se deixou ler (o `arrayBuffer` falhou): o mesmo aviso do envio que falha, com o motivo.
+/// No site atual essa falha some sem aviso.
+pub fn read_failed(page: &impl Page, portrait: bool, reason: &str) {
+    let what = if portrait { "imagem" } else { "arquivo" };
+    page.error(&format!("Erro ao enviar {what}: {reason}"));
+}
+
 /// `subirArquivo`: envia e registra o anexo, e refaz a lista.
 pub async fn upload_attachment(
     page: &impl Page,

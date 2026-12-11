@@ -465,3 +465,12 @@ fn the_drag_and_the_zoom_follow_the_page_arithmetic() {
     assert_eq!(zoom(""), 1.0);
     assert_eq!(zoom("1.5abc"), 1.5);
 }
+
+#[test]
+fn a_chosen_file_that_cannot_be_read_says_so_like_a_failed_upload() {
+    let page = Fake::default();
+    read_failed(&page, true, "NotReadableError");
+    read_failed(&page, false, READ_FAILED_REASON);
+    assert!(page.has("error Erro ao enviar imagem: NotReadableError"));
+    assert!(page.has("error Erro ao enviar arquivo: não foi possível ler o arquivo"));
+}
