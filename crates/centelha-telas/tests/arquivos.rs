@@ -27,9 +27,10 @@ use centelha_supabase::{
     TableFilesContext, TableFilesRead, TablePlayer, Transport, UploadResult, js_trim,
 };
 use centelha_telas::arquivos::{
-    ACTIONS_HTML, Files, LinkForm, Page, ids, link, list_html, open, open_item, remove,
-    set_targets, set_visible, upload,
+    ACTIONS_HTML, Files, LinkForm, Page, ids, link, list_html, open, open_item, read_failed,
+    remove, set_targets, set_visible, upload,
 };
+use centelha_telas::personagem::files::READ_FAILED_REASON;
 use serde_json::{Value, json};
 
 const BASE: &str = "/centelha/";
@@ -800,4 +801,18 @@ fn without_a_session_the_screen_goes_to_login() {
         "sem sessão o título não muda"
     );
     assert_eq!(page.replaced.borrow().len(), 2);
+}
+
+#[test]
+fn a_chosen_file_that_cannot_be_read_says_so_like_a_failed_upload() {
+    let page = Fake::default();
+    read_failed(&page, "NotReadableError");
+    read_failed(&page, READ_FAILED_REASON);
+    assert_eq!(
+        *page.dialogs.borrow(),
+        vec![
+            json!({"erro": "Erro ao enviar: NotReadableError"}),
+            json!({"erro": "Erro ao enviar: não foi possível ler o arquivo"}),
+        ]
+    );
 }

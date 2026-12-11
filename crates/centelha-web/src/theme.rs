@@ -54,9 +54,7 @@ pub fn ThemeSwitcher() -> impl IntoView {
 
     // Efeitos só rodam no navegador, depois da hidratação.
     Effect::new(move |_| {
-        if let Some(theme) = browser::applied_theme() {
-            current.set(theme);
-        }
+        browser::watch_theme(move |theme| current.set(theme));
         browser::mark_hydrated();
     });
 
@@ -69,10 +67,7 @@ pub fn ThemeSwitcher() -> impl IntoView {
                     class="btn"
                     data-theme-key=theme.key()
                     aria-pressed=move || (current.get() == theme).to_string()
-                    on:click=move |_| {
-                        current.set(theme);
-                        browser::apply_theme(theme);
-                    }
+                    on:click=move |_| browser::apply_theme(theme)
                 >
                     {theme.label()}
                 </button>
@@ -102,9 +97,28 @@ mod browser {
             .ok()
     }
 
-    /// O tema que está em `<html data-theme>`.
-    pub(super) fn applied_theme() -> Option<Theme> {
-        Theme::from_key(&root()?.dataset().get("theme")?)
+    /// A marcação acompanha o tema inicial e cada troca no documento.
+    pub(super) fn watch_theme(set: impl Fn(Theme) + 'static) {
+        let Some(html) = root() else { return };
+        let target = html.clone();
+        let sync = move || {
+            if let Some(theme) = target
+                .dataset()
+                .get("theme")
+                .and_then(|k| Theme::from_key(&k))
+            {
+                set(theme);
+            }
+        };
+        sync();
+        let callback = wasm_bindgen::closure::Closure::<dyn FnMut()>::new(sync);
+        if let Ok(observer) = web_sys::MutationObserver::new(callback.as_ref().unchecked_ref()) {
+            let init = web_sys::MutationObserverInit::new();
+            init.set_attribute_filter(&js_sys::Array::of1(&"data-theme".into()));
+            if observer.observe_with_options(&html, &init).is_ok() {
+                callback.forget();
+            }
+        }
     }
 
     /// Aplica o tema e grava a escolha (sem `localStorage`, só aplica).
@@ -154,9 +168,7 @@ mod browser {
 mod browser {
     use super::Theme;
 
-    pub(super) fn applied_theme() -> Option<Theme> {
-        None
-    }
+    pub(super) fn watch_theme(_set: impl Fn(Theme) + 'static) {}
 
     pub(super) fn apply_theme(_theme: Theme) {}
 

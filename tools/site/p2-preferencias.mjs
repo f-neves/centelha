@@ -29,12 +29,19 @@
 //   tema com a página aberta
 //                      o tema trocado pela barra com `configuracoes/` aberta: o nome do tema, a paleta e os botões
 //                      seguem, e a cor mexida depois vai para o tema novo (tarefa 123, item 5);
+//   tema pelas preferências
+//                      Legível escolhido em `configuracoes/`: os botões de tema da barra seguem (`aria-pressed`)
+//                      (tarefa 124, item 2);
 //   ficha              `ficha/` a 1600 px: com a largura da Ficha em 72rem e em "Tela toda", o artigo fica mais
 //                      largo que os 60rem do padrão (tarefa 121, item 1);
 //   tabelas            a 1280 px, como no site atual (`global.css:231`): a tabela de um capítulo segue a largura das
 //                      tabelas (o padrão é a do texto, 46rem; "Larga", 60rem, para na área de conteúdo, 100vw menos
 //                      24rem; "Igual ao texto" volta aos 46rem), e a tabela de exemplo de `configuracoes/`, dentro da
 //                      `<section>`, não muda com o "Larga" (tarefa 123, item 8);
+//   tabela em duas colunas
+//                      a 1280 px, em duas colunas e com a tabela larga: a tabela de `regras/combate/` atravessa as
+//                      duas colunas (`column-span: all`, como no atual), e nenhum outro bloco corre ao lado dela
+//                      (tarefa 124, item 1);
 //   capítulo           `regras/combate/` com a config no cache e sem conta: as variáveis, os `data-*` e a folha das
 //                      cores já no <html> no primeiro quadro (o primeiro `requestAnimationFrame`, antes de pintar), e
 //                      a coluna com a largura da config. O pulo de layout (CLS) sai só no resumo: a troca de fonte
@@ -45,7 +52,7 @@ import { NO_CONFIG_HEADER, fakeUser } from './p2-sessao.mjs';
 
 export const PREFS_REL = 'configuracoes/';
 const CHAPTER = 'regras/combate/';
-export const PREFS_ENTRIES = ['sem Supabase', 'sem conta', 'com conta', 'leitura lenta', 'leitura falha', 'gravação lenta', 'tema pela barra', 'tema com a página aberta', 'tabelas', 'ficha', 'capítulo', 'capítulo com conta']
+export const PREFS_ENTRIES = ['sem Supabase', 'sem conta', 'com conta', 'leitura lenta', 'leitura falha', 'gravação lenta', 'tema pela barra', 'tema com a página aberta', 'tema pelas preferências', 'tabelas', 'tabela em duas colunas', 'ficha', 'capítulo', 'capítulo com conta']
   .map((viewer) => ({ rel: PREFS_REL, part: null, viewer }));
 
 /** A leitura da conta que a entrada "leitura falha" recusa de propósito (tarefa 123). */
@@ -300,6 +307,51 @@ export async function checkPrefsPart(env, rel, ctx, viewer) {
     const cache = JSON.parse((await ev(page, HTML)).cache ?? 'null');
     if (JSON.stringify(cache?.cores) !== JSON.stringify({ legivel: { ink: '#123456' } })) problem(`a cor foi para outro tema: ${JSON.stringify(cache)}`);
     return `ilhas em ${hydrateMs} ms`;
+  }
+
+  if (viewer === 'tema pelas preferências') {
+    const { page, hydrateMs } = await open(rel, { header: true, seed: { tema: 'escuro' } });
+    await mounted(page);
+    await click(page, '#cfg-tema button[data-tema="legivel"]');
+    const state = await ev(page, `({
+      theme: document.documentElement.dataset.theme,
+      buttons: Object.fromEntries([...document.querySelectorAll('.theme-switcher [data-theme-key]')]
+        .map((b) => [b.dataset.themeKey, b.getAttribute('aria-pressed')]))
+    })`);
+    if (state.theme !== 'legivel' || state.buttons.legivel !== 'true' ||
+        state.buttons.classico !== 'false' || state.buttons.escuro !== 'false') {
+      problem(`ao escolher Legível nas preferências: ${JSON.stringify(state)}`);
+    }
+    return `ilhas em ${hydrateMs} ms`;
+  }
+
+  if (viewer === 'tabela em duas colunas') {
+    const { page } = await open(CHAPTER, { seed: { colunas: 2, largTabela: 60 } });
+    await page.send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 900, deviceScaleFactor: 1, mobile: false });
+    const layout = await ev(page, `(() => {
+      const article = document.querySelector('article.prose');
+      const wrap = article.querySelector(':scope > .chapter-body > .table-wrap');
+      const bounds = article.getBoundingClientRect();
+      const middle = bounds.left + bounds.width / 2;
+      const table = wrap.getBoundingClientRect();
+      // nenhum outro bloco do capítulo ocupa a faixa vertical da tabela: sem o column-span, a tabela fica numa
+      // coluna e o texto da outra coluna corre ao lado dela
+      const beside = [...article.querySelectorAll(':scope > .chapter-body > *')].filter((e) => {
+        if (e === wrap) return false;
+        const r = e.getBoundingClientRect();
+        return r.height > 0 && r.top < table.bottom - 1 && r.bottom > table.top + 1;
+      }).length;
+      return {
+        columns: getComputedStyle(article).columnCount,
+        span: getComputedStyle(wrap).columnSpan,
+        crosses: table.left < middle && table.right > middle,
+        beside,
+      };
+    })()`);
+    if (layout.columns !== '2' || layout.span !== 'all' || !layout.crosses || layout.beside !== 0) {
+      problem(`a tabela de Combate a 1280 px: ${JSON.stringify(layout)}`);
+    }
+    return 'tabela de Combate a 1280 px';
   }
 
   if (viewer === 'tabelas') {
