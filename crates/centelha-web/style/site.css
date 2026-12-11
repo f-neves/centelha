@@ -515,8 +515,13 @@ tbody tr:nth-child(even) { background: color-mix(in srgb, var(--accent) 5%, tran
    desenha nenhum quadro, esses blocos ficavam na altura estimada, e o permalink
    aberto ali parava 160 px antes do card quando a aba aparecia. As fichas têm
    a contenção delas (`.besta`). */
-.chapter-body > :not(h2, h3, h4, .cinzel), article.wide > :not(section, h1, .lead, .lead + *, ul, ol, h2, h3, h4, .cinzel, .home-head, .arv-wrap, .ef-abas, .fdeck, .sheet-frame, .fx-bar, .eq-lb, .guia-link, .filtros, .besta-list), article.wide > section > :not(ul, ol, h2, h3, h4, .cinzel, .arv-wrap, .ef-abas) { content-visibility: auto; contain-intrinsic-size: auto 7em; }
-@media (max-width: 900px) { .chapter-body > :not(h2, h3, h4, .cinzel), article.wide > :not(section, h1, .lead, .lead + *, ul, ol, h2, h3, h4, .cinzel, .home-head, .arv-wrap, .ef-abas, .fdeck, .sheet-frame, .fx-bar, .eq-lb, .guia-link, .filtros, .besta-list), article.wide > section > :not(ul, ol, h2, h3, h4, .cinzel, .arv-wrap, .ef-abas) { contain-intrinsic-size: auto 13em; } }
+/* Os contêineres que rolam na horizontal (`.table-wrap`, `.tab-wrap`,
+   `.tabela-wrap`, tarefa 113) também ficam de fora, como a `.arv-wrap`: fora
+   da tela, a contenção não deixa medir a largura do conteúdo, e a sombra de
+   rolagem (`scroll_shadow.rs`) saía sem a marca `.tem-rolagem`; de volta à
+   tela, a caixa guardava o tamanho e o `ResizeObserver` não refazia a conta. */
+.chapter-body > :not(.table-wrap, .tab-wrap, .tabela-wrap, h2, h3, h4, .cinzel), article.wide > :not(.table-wrap, .tab-wrap, .tabela-wrap, section, h1, .lead, .lead + *, ul, ol, h2, h3, h4, .cinzel, .home-head, .arv-wrap, .ef-abas, .fdeck, .sheet-frame, .fx-bar, .eq-lb, .guia-link, .filtros, .besta-list), article.wide > section > :not(.table-wrap, .tab-wrap, .tabela-wrap, ul, ol, h2, h3, h4, .cinzel, .arv-wrap, .ef-abas) { content-visibility: auto; contain-intrinsic-size: auto 7em; }
+@media (max-width: 900px) { .chapter-body > :not(.table-wrap, .tab-wrap, .tabela-wrap, h2, h3, h4, .cinzel), article.wide > :not(.table-wrap, .tab-wrap, .tabela-wrap, section, h1, .lead, .lead + *, ul, ol, h2, h3, h4, .cinzel, .home-head, .arv-wrap, .ef-abas, .fdeck, .sheet-frame, .fx-bar, .eq-lb, .guia-link, .filtros, .besta-list), article.wide > section > :not(.table-wrap, .tab-wrap, .tabela-wrap, ul, ol, h2, h3, h4, .cinzel, .arv-wrap, .ef-abas) { contain-intrinsic-size: auto 13em; } }
 /* A contenção também separa a margem de baixo do último item da margem da
    lista (antes elas colapsavam, e valia a maior): nestes blocos a da lista já
    é a maior, então zerar a do último item deixa a altura como era. */
