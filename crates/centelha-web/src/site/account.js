@@ -18,6 +18,84 @@
 // Marcas para a prova de hidratação: o link leva `data-conta="barra"` (o gerador) e, com sessão, ganha
 // `data-sessao` (este script); a página que exige login leva `<meta name="centelha-exige-login">`.
 (function () {
+  // ---- As preferências de leitura (tarefa 105): `aplicarConfig` de src/lib/config-site.ts, com `aplicarCores` e
+  // `cssDasCores` de src/lib/cores-site.ts. Fica antes de tudo, fora da guarda do Supabase, porque a página
+  // `configuracoes/` a usa também sem conta (`window.centelhaAplicarConfig`). A primeira pintura não passa por
+  // aqui: é o script do `<head>` (`head.js`), que espelha o script do `<head>` do site atual.
+  var COLORS = ['bg', 'bg-soft', 'ink', 'ink-soft', 'link', 'panel', 'panel-2', 'panel-border', 'rule', 'accent',
+    'on-accent', 'accent-strong', 'on-accent-strong', 'accent-soft', 'accent-texto', 'gold', 'perigo', 'perigo-bg',
+    'on-perigo', 'ok'];
+  var ARROW = { classico: 'accent-strong', escuro: 'accent', legivel: 'accent-strong' };
+  // `paraHex`: `#rrggbb` minúsculo, ou '' se não for uma cor sólida
+  var toHex = function (value) {
+    var v = String(value || '').trim();
+    var m = /^#([0-9a-f]{3})$/i.exec(v);
+    if (m) return ('#' + m[1].split('').map(function (ch) { return ch + ch; }).join('')).toLowerCase();
+    if (/^#[0-9a-f]{6}$/i.test(v)) return v.toLowerCase();
+    m = /^rgba?\(\s*([\d.]+)[\s,]+([\d.]+)[\s,]+([\d.]+)/i.exec(v);
+    if (m) {
+      return '#' + [1, 2, 3].map(function (i) {
+        var h = Math.round(Number(m[i])).toString(16);
+        return h.length < 2 ? '0' + h : h;
+      }).join('');
+    }
+    return '';
+  };
+  var colorsCss = function (cores) {
+    if (!cores) return '';
+    var blocks = [];
+    ['classico', 'escuro', 'legivel'].forEach(function (tm) {
+      var t = cores[tm];
+      if (!t) return;
+      var lines = [];
+      Object.keys(t).forEach(function (k) {
+        if (COLORS.indexOf(k) >= 0 && toHex(t[k])) lines.push('--' + k + ':' + toHex(t[k]));
+      });
+      if (!lines.length) return;
+      var arrow = t[ARROW[tm]];
+      if (arrow && toHex(arrow)) {
+        lines.push("--select-arrow:url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='" + encodeURIComponent(toHex(arrow)) + "' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E\")");
+      }
+      blocks.push("html[data-theme='" + tm + "']{" + lines.join(';') + '}');
+    });
+    return blocks.join('\n');
+  };
+  var applyConfig = function (cfg) {
+    cfg = cfg || {};
+    var de = document.documentElement;
+    var st = de.style;
+    var put = function (n, v) { if (v == null) st.removeProperty(n); else st.setProperty(n, v); };
+    put('--cfg-larg-texto', cfg.largTexto ? cfg.largTexto + 'rem' : null);
+    put('--cfg-larg-tabela', cfg.largTabela === 0 ? 'var(--cfg-larg-texto, 46rem)' : cfg.largTabela ? cfg.largTabela + 'rem' : null);
+    put('--cfg-larg-ficha', cfg.largFicha === 0 ? '200rem' : cfg.largFicha ? cfg.largFicha + 'rem' : null);
+    put('--fs-corpo', cfg.fonteCorpo ? (cfg.fonteCorpo / 16) + 'rem' : null);
+    put('--cfg-entrelinha', cfg.entrelinha ? String(cfg.entrelinha) : null);
+    put('--cfg-margem', cfg.margem == null ? null : cfg.margem + 'rem');
+    put('--deco-strength', cfg.decoForca == null ? null : String(cfg.decoForca));
+    de.dataset.fundo = cfg.fundo === 'ficha' ? 'ficha' : 'site';
+    if (cfg.colunas === 2) de.dataset.colunas = '2'; else delete de.dataset.colunas;
+    if (cfg.justificar === false) de.dataset.justif = '0'; else delete de.dataset.justif;
+    if (cfg.alinha === 'centro') de.dataset.alinha = 'centro'; else delete de.dataset.alinha;
+    if (cfg.barra && cfg.barra !== 'fina') de.dataset.barra = cfg.barra; else delete de.dataset.barra;
+    var css = colorsCss(cfg.cores);
+    var tag = document.getElementById('cfg-cores');
+    if (!css) {
+      if (tag) tag.remove();
+    } else {
+      if (!tag) {
+        tag = document.createElement('style');
+        tag.id = 'cfg-cores';
+        document.head.appendChild(tag);
+      }
+      tag.textContent = css;
+    }
+    if (cfg.tema) {
+      de.dataset.theme = cfg.tema;
+      try { localStorage.setItem('tema', cfg.tema); } catch (e) { /* sem armazenamento */ }
+    }
+  };
+  window.centelhaAplicarConfig = applyConfig;
+
   var meta = function (name) {
     var e = document.querySelector('meta[name="' + name + '"]');
     return e ? e.getAttribute('content') : null;
@@ -129,9 +207,57 @@
     });
   };
 
+  // ---- As preferências da conta (`sincronizarDaConta`, tarefa 105) ----------------------------------------------
+  // Com sessão, baixa uma vez por aba (`sessionStorage`) o `profiles.config` de quem entrou, grava no cache local
+  // (`gravarCache`: sem os nulos; vazio apaga a chave) e aplica. O cache já pintou a página antes; isto só corrige
+  // o que veio de outro aparelho. Diferenças de propósito:
+  // - o site atual pergunta ao servidor quem é (`getUser`) e renova a sessão vencida em toda página; aqui o `id`
+  //   vem da sessão guardada, e com o token vencido (ou a menos de 10 s de vencer) não pede nada: renovar aqui e
+  //   no pacote da conta ao mesmo tempo gastaria o mesmo refresh token duas vezes, e o servidor pode derrubar a
+  //   sessão por reuso. A próxima página com o token bom sincroniza;
+  // - o site atual baixa em toda página; aqui, uma vez por aba (a tarefa pede "uma vez ao abrir o site");
+  // - o `config` que não é objeto é ignorado (o site atual espalhava um texto em letras, regra 9).
+  var syncConfig = function (current) {
+    var user = current.user && typeof current.user === 'object' ? current.user : {};
+    var at = Number(current.expires_at) * 1000;
+    if (typeof fetch !== 'function' || !anon || typeof user.id !== 'string' || typeof current.access_token !== 'string') return;
+    if (!(at - Date.now() > 10000)) return;
+    if (!/^(https:\/\/|http:\/\/(localhost|127\.0\.0\.1)(:[0-9]+)?([\/?#]|$))/.test(apiUrl)) return;
+    // `configuracoes/` lê a conta pela própria tela (tarefa 121): a resposta daqui, chegando depois de o leitor
+    // mexer, repintaria o valor antigo e o gravaria no cache. O site atual lia nos dois lugares (Base.astro:362)
+    if (document.getElementById('cfg-conta')) return;
+    var tab;
+    try { tab = sessionStorage; } catch (e) { tab = null; }
+    try { if (tab && tab.getItem('rs:config-conta') === user.id) return; } catch (e) { /* segue */ }
+    fetch(apiUrl + '/rest/v1/profiles?select=config&id=eq.' + encodeURIComponent(user.id), {
+      headers: { 'apikey': anon, 'Authorization': 'Bearer ' + current.access_token, 'Accept': 'application/json' },
+    }).then(function (res) {
+      if (!res.ok) return;
+      return res.json().then(function (rows) {
+        try { if (tab) tab.setItem('rs:config-conta', user.id); } catch (e) { /* segue */ }
+        var cfg = Array.isArray(rows) && rows.length === 1 && rows[0] ? rows[0].config : null;
+        if (!cfg || typeof cfg !== 'object' || Array.isArray(cfg)) return;
+        var clean = {};
+        Object.keys(cfg).forEach(function (k) { if (cfg[k] != null) clean[k] = cfg[k]; });
+        var st = store();
+        // o tema trocado pelos botões da barra (tarefa 123, `rs:config-tema`) ainda não subiu: fica o deste aparelho
+        try {
+          var mine = st && st.getItem('rs:config-tema') ? JSON.parse(st.getItem('centelha:config') || 'null') : null;
+          if (mine && typeof mine.tema === 'string') clean.tema = mine.tema;
+        } catch (e) { /* cache torto: vale o da conta */ }
+        try {
+          if (st && Object.keys(clean).length) st.setItem('centelha:config', JSON.stringify(clean));
+          else if (st) st.removeItem('centelha:config');
+        } catch (e) { /* modo privado */ }
+        applyConfig(clean);
+      });
+    }).catch(function () { /* sem rede: o cache fica */ });
+  };
+
   var label = link.querySelector('.auth-label');
   var s = session();
   if (s) {
+    syncConfig(s);
     var name = nameOf(s);
     if (label) label.textContent = name ? 'Sair · ' + name : 'Sair';
     link.setAttribute('href', '#');

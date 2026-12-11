@@ -282,6 +282,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "centelha-preferencias"
+version = "0.1.0"
+dependencies = [
+ "centelha-conta-api",
+ "centelha-telas",
+ "wasm-bindgen",
+ "wasm-bindgen-futures",
+]
+
+[[package]]
 name = "centelha-supabase"
 version = "0.1.0"
 dependencies = [

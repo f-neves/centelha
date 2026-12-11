@@ -21,6 +21,7 @@ pub mod escudo;
 pub mod mesa;
 pub mod mesas;
 pub mod personagem;
+pub mod preferencias;
 #[cfg(target_arch = "wasm32")]
 mod ui_dialog;
 

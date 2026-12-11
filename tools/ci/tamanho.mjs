@@ -81,6 +81,9 @@ const itens = [
   medir('cola JS do Grupo (`pkg/centelha_grupo.js`)', [join(dist, 'pkg', 'centelha_grupo.js')]),
   medir('WebAssembly do Escudo (`pkg/centelha_escudo_bg.wasm`)', [join(dist, 'pkg', 'centelha_escudo_bg.wasm')]),
   medir('cola JS do Escudo (`pkg/centelha_escudo.js`)', [join(dist, 'pkg', 'centelha_escudo.js')]),
+  // O WebAssembly das preferências de leitura (só `configuracoes/` o baixa; ADR 0010, F12, tarefa 105).
+  medir('WebAssembly das preferências (`pkg/centelha_preferencias_bg.wasm`)', [join(dist, 'pkg', 'centelha_preferencias_bg.wasm')]),
+  medir('cola JS das preferências (`pkg/centelha_preferencias.js`)', [join(dist, 'pkg', 'centelha_preferencias.js')]),
   // O WebAssembly próprio da calculadora de recompensa (só `recompensa/` o baixa; tarefa 067).
   medir('WebAssembly da recompensa (`pkg/centelha_recompensa_bg.wasm`)', [join(dist, 'pkg', 'centelha_recompensa_bg.wasm')]),
   medir('cola JS da recompensa (`pkg/centelha_recompensa.js`)', [join(dist, 'pkg', 'centelha_recompensa.js')]),

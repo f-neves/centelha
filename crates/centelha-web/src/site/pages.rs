@@ -216,6 +216,8 @@ pub fn Layout(base: String, page: PageInfo, children: Children) -> impl IntoView
     let indexed = (page.path != "404" && !editor).then_some("");
     let ignored = editor.then_some("all");
     let home = nav::url(&base, "");
+    let prefs_current = (page.path == super::preferences_page::PATH).then_some("page");
+    let prefs_href = nav::url(&base, super::preferences_page::PATH);
 
     view! {
         <div class="cfundo" aria-hidden="true" inner_html=BACKDROP_HTML.as_str()></div>
@@ -247,6 +249,15 @@ pub fn Layout(base: String, page: PageInfo, children: Children) -> impl IntoView
                         <span>"Mesas / Fichas"</span>
                     </a>
                     <AuthLink base=page_base.clone() href=nav::url(&base, "entrar")/>
+                </nav>
+                // as preferências de leitura (tarefa 105): no site atual o grupo só aparecia ao administrador; aqui
+                // é de todo leitor (R25)
+                <nav class="toc" aria-label="Preferências" style="margin-top:1.4rem">
+                    <div class="grp">"Preferências"</div>
+                    <a href=prefs_href aria-current=prefs_current>
+                        <span class="num">"⚙"</span>
+                        <span>"Configurações"</span>
+                    </a>
                 </nav>
                 // os temas no fim da barra, depois do menu: o Tab sai de "Buscar" direto para "Início", como no
                 // site atual (que não tem os botões na barra; aqui servem a quem lê sem conta, R25). Tarefa 109.
