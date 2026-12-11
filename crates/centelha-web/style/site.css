@@ -2404,6 +2404,64 @@ html[data-alinha='centro'] .content > article.wide:has(> #mesas-conteudo) { marg
 #pg .salvo { color: var(--accent-texto); font-size: var(--fs-micro); }
 body.page-ficha #setup.aviso, #pg .aviso { border: 1px solid var(--gold, var(--rule)); border-radius: var(--r-lg); padding: 1rem; background: color-mix(in srgb, var(--gold, #caa) 12%, transparent); max-width: 46rem; margin-bottom: 1rem; }
 #pg .revisao { border-color: var(--gold, #b8860b); }
+/* ---------- O retrato e os arquivos da ficha salva (personagem.astro, F4d, tarefa 103) ----------
+   Port do <style is:global> da página, preso a #pg: o enquadramento, a faixa de ações sobre a foto (os 20% de
+   baixo do quadro, só no hover, sempre no toque), a barra de zoom, o par de botões de baixo no celular, a
+   ampliação e a lista de arquivos. */
+#pg .retrato-frame.ajustando { cursor: grab; box-shadow: 0 0 0 2px var(--accent); }
+#pg .retrato-frame.ajustando:active { cursor: grabbing; }
+#pg .retrato-frame.ajustando img { transition: none; }
+#pg .retrato-range { -webkit-appearance: none; appearance: none; width: 172px; height: 16px; background: transparent; cursor: pointer; margin: 0; }
+#pg .retrato-range::-webkit-slider-runnable-track { height: 3px; border-radius: var(--r-sm); background: color-mix(in srgb, var(--accent) 40%, var(--rule)); }
+#pg .retrato-range::-moz-range-track { height: 3px; border-radius: var(--r-sm); background: color-mix(in srgb, var(--accent) 40%, var(--rule)); }
+#pg .retrato-range::-webkit-slider-thumb { -webkit-appearance: none; appearance: none; width: 14px; height: 14px; margin-top: -5.5px; border-radius: 50%; background: var(--accent); border: 2px solid var(--bg); box-shadow: 0 1px 3px rgba(0,0,0,.35); }
+#pg .retrato-range::-moz-range-thumb { width: 14px; height: 14px; border-radius: 50%; background: var(--accent); border: 2px solid var(--bg); box-shadow: 0 1px 3px rgba(0,0,0,.35); }
+#pg .retrato-range:focus-visible { outline: none; }
+#pg .retrato-range:focus-visible::-webkit-slider-thumb { box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 35%, transparent); }
+#pg .retrato-range:focus-visible::-moz-range-thumb { box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 35%, transparent); }
+#pg .retrato-fora { display: none; gap: .4rem; width: 100%; }
+#pg .retrato-fora .btn { flex: 1 1 0; min-width: 0; justify-content: center; text-align: center; }
+#pg .retrato-acoes { display: flex; flex-direction: column; gap: .35rem; width: 100%; }
+#pg .retrato-acoes[hidden] { display: none; }
+#pg .retrato-btn { cursor: pointer; font-size: var(--fs-micro); text-align: center; justify-content: center; }
+#pg .retrato-barra { position: absolute; left: 0; right: 0; bottom: 0; height: 20%; z-index: 3; display: flex; align-items: stretch; gap: 0; padding: 0; opacity: 0; transition: opacity .14s; pointer-events: none; }
+#pg .retrato-barra[hidden] { display: none; }
+#pg .retrato-frame:hover .retrato-barra, #pg .retrato-frame:focus-within .retrato-barra, #pg .retrato-frame.ajustando .retrato-barra { opacity: 1; pointer-events: auto; }
+@media (hover: none) { #pg .retrato-barra { opacity: 1; pointer-events: auto; } }
+#pg .retrato-dupla { display: flex; gap: 0; width: 100%; }
+#pg .retrato-ajuste { display: none; width: 100%; align-items: center; gap: .5rem; padding: 0 .5rem; background: color-mix(in srgb, var(--panel) 88%, transparent); backdrop-filter: blur(3px); border-top: 1px solid var(--panel-border); }
+#pg .retrato-frame.ajustando .retrato-dupla { display: none; }
+#pg .retrato-frame.ajustando .retrato-ajuste { display: flex; }
+#pg .retrato-ajuste .retrato-range { flex: 1; width: auto; min-width: 0; }
+#pg .retrato-bt { flex: 1 1 0; min-width: 0; padding: .2rem; border-radius: 0; border: none; border-top: 1px solid var(--panel-border); background: color-mix(in srgb, var(--panel) 88%, transparent); backdrop-filter: blur(3px); font-size: clamp(.6rem, 4.6cqi, var(--fs-rotulo)); line-height: 1.25; text-align: center; overflow-wrap: break-word; }
+#pg .retrato-dupla .retrato-bt + .retrato-bt { border-left: 1px solid var(--panel-border); }
+#pg .retrato-ajuste .retrato-bt { flex: 0 0 auto; padding: .25rem .6rem; background: var(--panel); border: 1px solid var(--panel-border); border-radius: var(--r-sm); font-size: var(--fs-micro); }
+#pg .retrato-bt.perigo { color: var(--perigo); border-color: color-mix(in srgb, var(--perigo) 55%, transparent); }
+#pg .retrato-bt.perigo:hover { background: var(--perigo-bg); color: var(--on-perigo); border-color: var(--perigo); }
+#pg .retrato-lb { position: fixed; inset: 0; z-index: 90; display: flex; align-items: center; justify-content: center; padding: 2rem; background: color-mix(in srgb, #000 80%, transparent); cursor: zoom-out; }
+#pg .retrato-lb[hidden] { display: none; }
+#pg .retrato-lb img { max-width: 92vw; max-height: 88vh; border-radius: var(--r-lg); box-shadow: 0 12px 44px rgba(0,0,0,.5); }
+@media (max-width: 900px) {
+  #pg .retrato-fora:not([hidden]) { display: flex; }
+  #pg .retrato-frame:not(.ajustando) .retrato-barra { display: none; }
+  #pg .retrato-dupla { display: none; }
+  #pg .retrato.ajustando .retrato-fora { display: none; }
+}
+#pg .btn.perigo { border-color: var(--perigo); color: var(--perigo); }
+#pg .btn.perigo:hover { background: var(--perigo-bg); color: var(--on-perigo); }
+#pg .arq-tools { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem .8rem; }
+#pg .arq-tools[hidden] { display: none; }
+#pg .arq-link-row { display: inline-flex; flex-wrap: wrap; align-items: center; gap: .4rem; }
+#pg .arq-link-row input { font: inherit; font-family: 'EB Garamond'; font-size: var(--fs-aux); color: var(--ink); background: var(--bg); border: 1px solid var(--panel-border); border-radius: var(--r-md); padding: .35rem .5rem; }
+#pg .arq-link-row #arq-link-url { min-width: 15rem; }
+#pg .arq-link-row #arq-link-nome { min-width: 9rem; }
+#pg .arqs { list-style: none; padding: 0; display: flex; flex-direction: column; gap: .3rem; margin-top: .6rem; }
+#pg .arqs li { display: flex; align-items: center; gap: .6rem; padding: .35rem 0; border-bottom: 1px solid var(--rule); }
+#pg .arqs .arq-abrir, #pg .arqs .arq-link { flex: 1; color: var(--accent-texto); text-decoration: none; word-break: break-word; }
+#pg .arqs .arq-link:hover { text-decoration: underline; }
+#pg .arqs .arq-tipo { font-size: var(--fs-micro); text-transform: uppercase; }
+#pg .arqs .arq-rm { background: none; border: none; color: var(--perigo); cursor: pointer; }
+#pg .arqs .erro { color: var(--perigo); }
 body.page-ficha #erro.erro { color: var(--perigo); }
 
 /* ---------- Bestiário: a lista e o topo do card ----------

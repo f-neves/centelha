@@ -4,7 +4,7 @@
 use std::cell::RefCell;
 use std::rc::Rc;
 
-use centelha_supabase::{FichaApi, FlowButton, SAVED_LABEL, SAVED_LABEL_MS, SaveApi};
+use centelha_supabase::{FichaApi, FilesApi, FlowButton, SAVED_LABEL, SAVED_LABEL_MS, SaveApi};
 use wasm_bindgen::JsCast;
 use wasm_bindgen::closure::Closure;
 use wasm_bindgen_futures::spawn_local;
@@ -283,8 +283,13 @@ impl Page for DomPage {
 }
 
 /// Monta a tela no documento: pede a ficha, escreve o que veio, liga os botões do fluxo e o XP do mestre e, para
-/// quem pode editar, o salvar dos textos e da ficha.
-pub async fn montar<A: FichaApi + SaveApi + 'static>(doc: &Document, base: &str, api: A) {
+/// quem pode editar, o salvar dos textos e da ficha. O retrato e os arquivos ([`super::files`]) abrem ao lado, sem
+/// segurar o resto.
+pub async fn montar<A: FichaApi + SaveApi + FilesApi + 'static>(
+    doc: &Document,
+    base: &str,
+    api: A,
+) {
     let Some(window) = web_sys::window() else {
         return;
     };
@@ -330,6 +335,17 @@ pub async fn montar<A: FichaApi + SaveApi + 'static>(doc: &Document, base: &str,
     let Some(shown) = load(&*page, &*api, base).await else {
         return;
     };
+    {
+        let (doc, base, api, character) = (
+            doc.clone(),
+            base.to_owned(),
+            Rc::clone(&api),
+            shown.files.clone(),
+        );
+        spawn_local(
+            async move { super::files::browser::montar(&doc, &base, api, character).await },
+        );
+    }
     let base: Rc<str> = Rc::from(base);
     let id: Rc<str> = Rc::from(shown.id.as_str());
     // os botões que a página acabou de pôr, na ordem de `shown.buttons`

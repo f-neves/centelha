@@ -11,7 +11,9 @@
 //! grava o `localStorage` da `ficha/` e espera a ficha que a tela da conta deixa em `#ficha-salva`. Os dois
 //! pacotes são pedidos juntos na abertura; a ponte entre eles é só o DOM.
 //!
-//! Fora desta fatia: o retrato, os arquivos, o editor de XP do mestre e as ações de aprovação (escritas).
+//! O retrato (o quadro, a faixa de ações, a barra de zoom e a ampliação) e os arquivos (a lista e as ferramentas do
+//! dono) também saem daqui, escondidos (F4d, tarefa 103): a tela os mostra a quem serve e os liga. Os dois
+//! seletores de arquivo ficam atrás de botões, que o teclado alcança (no site atual eram `<label>`).
 
 use leptos::prelude::*;
 
@@ -97,8 +99,29 @@ pub fn CharacterPage(
 
             <header class="pers-cab">
                 <div class="retrato">
-                    <div class="retrato-frame" id="retrato-frame" hidden>
+                    <div class="retrato-frame" id="retrato-frame" title="Clique para ampliar" hidden>
                         <img id="retrato-img" alt="Retrato do personagem"/>
+                        // as ações da imagem ficam sobre ela, no rodapé do quadro; no enquadramento a mesma faixa
+                        // vira a barra de zoom, e o quadro não muda de tamanho
+                        <div class="retrato-barra" id="retrato-barra" hidden>
+                            <div class="retrato-dupla">
+                                <button type="button" class="btn retrato-bt" id="retrato-ajustar">"Ajustar enquadramento"</button>
+                                <button type="button" class="btn retrato-bt perigo" id="retrato-del">"Excluir imagem"</button>
+                            </div>
+                            <div class="retrato-ajuste">
+                                <input type="range" class="retrato-range" id="retrato-range" min="1" max="3" step="0.05" value="1" aria-label="Zoom da imagem"/>
+                                <button type="button" class="btn retrato-bt" id="retrato-concluir">"Concluir"</button>
+                            </div>
+                        </div>
+                    </div>
+                    // no celular a faixa sai de cena e as mesmas duas ações viram botões comuns abaixo do quadro
+                    <div class="retrato-fora" id="retrato-fora" hidden>
+                        <button type="button" class="btn" id="retrato-ajustar-fora">"Ajustar enquadramento"</button>
+                        <button type="button" class="btn perigo" id="retrato-del-fora">"Excluir imagem"</button>
+                    </div>
+                    <div class="retrato-acoes" id="retrato-acoes" hidden>
+                        <button type="button" class="btn retrato-btn" id="retrato-enviar" hidden>"Enviar imagem"</button>
+                        <input type="file" id="retrato-file" accept="image/*" hidden/>
                     </div>
                 </div>
                 <div class="pers-ident">
@@ -117,6 +140,8 @@ pub fn CharacterPage(
                 </div>
             </header>
 
+            <div class="retrato-lb" id="retrato-lb" hidden><img id="retrato-lb-img" alt="Retrato ampliado"/></div>
+
             <div id="revisao-box" class="aviso revisao" hidden></div>
 
             <div id="ficha-wrap" hidden>
@@ -131,6 +156,22 @@ pub fn CharacterPage(
                                 <label>"Anotações"<textarea data-campo="anotacoes" rows="5" placeholder="Notas livres do jogador…"></textarea></label>
                             </div>
                             <span id="txt-status" class="salvo"></span>
+                        </section>
+                    </div>
+                    // os arquivos também são da aba História no celular
+                    <div class="ftab" data-ftab="historia">
+                        <section class="bloco">
+                            <h2 class="barh">"Arquivos "<small>"(imagens, PDFs, documentos, links)"</small></h2>
+                            <div class="arq-tools" id="arq-tools" hidden>
+                                <button type="button" class="btn" id="arq-enviar">"Enviar arquivo"</button>
+                                <input type="file" id="arq-file" hidden/>
+                                <span class="arq-link-row">
+                                    <input type="url" id="arq-link-url" placeholder="Colar link (https://…)" aria-label="Endereço do link"/>
+                                    <input type="text" id="arq-link-nome" placeholder="Nome (opcional)" aria-label="Nome do link"/>
+                                    <button class="btn" id="arq-link-add" type="button">"+ link"</button>
+                                </span>
+                            </div>
+                            <ul id="arqs" class="arqs"></ul>
                         </section>
                     </div>
                 </SheetSkeleton>

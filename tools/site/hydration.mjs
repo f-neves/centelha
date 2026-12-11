@@ -50,6 +50,7 @@ import { MESA_ENTRIES, MESA_RELS, checkMesaPart, isMesaEntry } from './p2-mesa.m
 import { BESTIARY_TABLE_ENTRIES, checkBestiaryTablePart, expectedFailure as tableFailure, isBestiaryTableEntry } from './p2-bestiario-mesa.mjs';
 import { MESAS_ENTRIES, MESAS_REL, checkMesasPart, isMesasEntry } from './p2-mesas.mjs';
 import { PERSONAGEM_ENTRIES, PERSONAGEM_REL, checkPersonagemPart, isPersonagemEntry } from './p2-personagem.mjs';
+import { expectedFailure as portraitFailure } from './p2-personagem-retrato.mjs';
 import { READ_MODAL as TRAIT_READ_MODAL, PREPARE as TRAIT_PREPARE, clickName as traitClickName, NAME_NOMEADO as TRAIT_NAME_NOMEADO } from './sheet-trait-modal.mjs';
 
 // Diagnóstico da tarefa 056: tirar quando o caso do clique perdido nas Técnicas fechar ou ficar 2 semanas sem repetir.
@@ -731,6 +732,8 @@ async function openWithIslands(contextId, ctx, url, tab = null) {
     if (ctx.viewer === 'com sessão' && p.entry.url?.startsWith(`${fakeAuth.url}/rest/v1/rpc/reivindicar_ficha`) && /status of 400/.test(p.entry.text)) return;
     // As recusas que a entrada do erro do "Adicionar à Mesa" provoca de propósito (tarefa 108).
     if (tableFailure(ctx.viewer, p.entry.url, p.entry.text, fakeAuth.url)) return;
+    // As recusas que as entradas do retrato e dos arquivos de `personagem/` provocam de propósito (tarefa 103).
+    if (portraitFailure(ctx.viewer, p.entry.url, p.entry.text, fakeAuth.url)) return;
     if (['error', 'warning'].includes(p.entry.level)) messages.push(`log.${p.entry.level}: ${p.entry.text} ${p.entry.url ?? ''}`);
   });
   await page.send('Page.enable');
