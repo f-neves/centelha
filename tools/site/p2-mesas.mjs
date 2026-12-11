@@ -17,7 +17,11 @@
 //                      que não carrega dizendo que não deu), o duplo clique em "+ Novo
 //                      Personagem" que cria uma ficha só e vai para ela, e a mesa criada com o texto como foi
 //                      escrito, indo para o Escudo. As páginas de destino (`personagem`, `mesa`) ainda não existem
-//                      no Rust: a prova as responde com uma página vazia e confere só o endereço.
+//                      no Rust: a prova as responde com uma página vazia e confere só o endereço. Os retratos
+//                      (tarefa 104): um pedido só de assinatura para a lista inteira, com os dois caminhos, e o
+//                      enquadramento salvo (ou o padrão) no estilo da imagem;
+//   com sessão, sem assinatura
+//                      o Storage recusa o lote: as fichas aparecem com o `◈`, sem aviso, como no site atual.
 import { groupCharacters, memberRole } from './p2-mesa.mjs';
 import { NO_CONFIG_HEADER, fakeUser } from './p2-sessao.mjs';
 
@@ -26,7 +30,13 @@ export const MESAS_ENTRIES = [
   { rel: MESAS_REL, part: null, viewer: 'sem configuração' },
   { rel: MESAS_REL, part: null, viewer: 'sem sessão' },
   { rel: MESAS_REL, part: null, viewer: 'com sessão' },
+  { rel: MESAS_REL, part: null, viewer: 'com sessão, sem assinatura' },
 ];
+
+/** A recusa que a entrada "com sessão, sem assinatura" provoca de propósito (tarefa 104). */
+export function expectedFailure(viewer, url, text, fakeUrl) {
+  return viewer === 'com sessão, sem assinatura' && !!url?.startsWith(`${fakeUrl}/storage/v1/object/sign/personagens`) && /status of 500/.test(text);
+}
 
 /** A entrada é de `mesas/`? */
 export const isMesasEntry = (rel, viewer) => rel === MESAS_REL && MESAS_ENTRIES.some((e) => e.viewer === viewer);
@@ -41,6 +51,7 @@ function data(user) {
     chars: [
       { id: 'p2-ficha-1', nome: 'Ayla', conceito: 'Bardo', imagem_path: `${user.id}/ayla.png`, imagem_pos: { x: 30, y: 40, z: 1.2 }, mesa_id: 'p2-mesa-1', mesa: { nome: 'Mesa do Norte' } },
       { id: 'p2-ficha-2', nome: '  ', conceito: null, imagem_path: null, imagem_pos: null, mesa_id: null, mesa: null },
+      { id: 'p2-ficha-3', nome: 'Bruma', conceito: null, imagem_path: `${user.id}/bruma.png`, imagem_pos: null, mesa_id: null, mesa: null },
     ],
     members: [
       { papel: 'mestre', mesa: { id: 'p2-mesa-1', nome: 'Mesa do Norte', descricao: 'Às sextas', codigo_convite: 'ABC123', mestre_id: user.id } },
@@ -84,6 +95,7 @@ export function addRoutes(fakeAuth) {
   });
   fakeAuth.route('POST', (p) => p === '/storage/v1/object/sign/personagens', ({ entry, session }) => {
     if (!session) return denied;
+    if (session.user.user_metadata?.nome === 'Bia') return { status: 500, json: { statusCode: '500', error: 'Internal', message: 'falhou de propósito' } };
     const paths = JSON.parse(entry.body || '{}').paths ?? [];
     return { json: paths.map((path) => ({ error: null, path, signedURL: `/object/sign/personagens/${path}?token=p2` })) };
   });
@@ -171,6 +183,22 @@ export async function checkMesasPart(env, rel, ctx, viewer) {
     return `ilhas em ${hydrateMs} ms`;
   }
 
+  if (viewer === 'com sessão, sem assinatura') {
+    const user = fakeUser('Bia');
+    ctx.session = { scenario: fakeAuth.register({ user }), kind: 'valida' };
+    const { page, hydrateMs } = await open(rel);
+    await page.waitFor("!document.getElementById('mesas-conteudo').hidden && document.querySelectorAll('#lista-pers .pers-card').length > 0", 15000)
+      .catch(() => problem('as listas não apareceram'));
+    const got = await ev(page, `(() => ({
+      cards: [...document.querySelectorAll('#lista-pers .pers-card')].map((c) => [c.querySelector('.pc-vazio')?.textContent ?? null, c.querySelector('img')?.getAttribute('src') ?? null, c.querySelector('.pc-resumo')?.dataset.img ?? null]),
+      msg: document.getElementById('msg').textContent, erro: !!document.querySelector('#lista-pers .erro'),
+    }))()`);
+    if (JSON.stringify(got.cards) !== JSON.stringify([['◈', null, ''], ['◈', null, ''], ['◈', null, '']]) || got.msg || got.erro) problem(`a assinatura recusada deixa o ◈, sem aviso: ${JSON.stringify(got)}`);
+    const signs = calls.filter((x) => x.method === 'POST' && x.path === '/storage/v1/object/sign/personagens');
+    if (signs.length !== 1) problem(`os pedidos de assinatura: ${JSON.stringify(signs)}`);
+    return `ilhas em ${hydrateMs} ms`;
+  }
+
   // com sessão
   const user = fakeUser('Ana');
   const scenario = fakeAuth.register({ user });
@@ -191,9 +219,16 @@ export async function checkMesasPart(env, rel, ctx, viewer) {
   })()`);
   const say = (m) => problem(`${m}: ${JSON.stringify(got)}`);
   if (got.loading || got.setup) say('o "Carregando…" e o aviso deviam sair');
-  if (got.nPers !== '2' || got.nMesas !== '2') say('as contagens das abas');
-  const [a, b] = got.pers;
-  if (a?.nome !== 'Ayla' || a?.conceito !== 'Bardo' || a?.onde !== 'Mesa do Norte' || a?.href !== `${base}personagem?id=p2-ficha-1` || !a?.img?.startsWith(`${fakeAuth.url}/storage/v1/object/sign/personagens/`)) say('o cartão da ficha com retrato');
+  if (got.nPers !== '3' || got.nMesas !== '2') say('as contagens das abas');
+  const [a, b, c3] = got.pers;
+  if (c3?.nome !== 'Bruma' || c3?.img !== `${fakeAuth.url}/storage/v1/object/sign/personagens/${user.id}/bruma.png?token=p2`) say('o segundo cartão com retrato');
+  // os retratos da lista: um pedido só de assinatura, com os dois caminhos, e o enquadramento de cada um (R31, R32)
+  const signs = calls.filter((x) => x.method === 'POST' && x.path === '/storage/v1/object/sign/personagens');
+  const signed = signs.map((x) => JSON.parse(x.body || '{}'));
+  if (signs.length !== 1 || JSON.stringify(signed[0]?.paths) !== JSON.stringify([`${user.id}/ayla.png`, `${user.id}/bruma.png`]) || signed[0]?.expiresIn !== 3600) problem(`a assinatura dos retratos em lote: ${JSON.stringify(signed)}`);
+  const styles = await ev(page, "[...document.querySelectorAll('#lista-pers .pers-card img')].map((i) => i.getAttribute('style'))");
+  if (JSON.stringify(styles) !== JSON.stringify(['object-position:30% 40%;transform-origin:30% 40%;transform:scale(1.2)', 'object-position:50% 50%;transform-origin:50% 50%;transform:scale(1)'])) problem(`o enquadramento dos retratos: ${JSON.stringify(styles)}`);
+  if (a?.nome !== 'Ayla' || a?.conceito !== 'Bardo' || a?.onde !== 'Mesa do Norte' || a?.href !== `${base}personagem?id=p2-ficha-1` || a?.img !== `${fakeAuth.url}/storage/v1/object/sign/personagens/${user.id}/ayla.png?token=p2`) say('o cartão da ficha com retrato');
   if (b?.nome !== 'Sem nome' || b?.onde !== 'Ficha avulsa' || !b?.vazio || b?.img !== null) say('o cartão da ficha sem nome nem retrato');
   if (!got.pers.every((p) => p.resumo)) say('cada ficha com o botão "Ver ficha resumida"');
   const [m, j] = got.mesas;
