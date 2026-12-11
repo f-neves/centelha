@@ -28,6 +28,7 @@ pub mod nav;
 pub mod pages;
 pub mod paths_pages;
 pub mod personagem_page;
+pub mod preferences_page;
 pub mod ref_index;
 pub mod refs;
 pub mod reward_page;
@@ -68,8 +69,8 @@ pub const DEFAULT_BASE: &str = "/centelha/";
 mod pkg_names;
 pub use pkg_names::{
     BESTIARY_EDITOR_PKG_NAME, BESTIARY_PKG_NAME, CONTA_PKG_NAME, CRIATURAS_PKG_NAME,
-    ESCUDO_PKG_NAME, FICHA_CARD_PKG_NAME, GRUPO_PKG_NAME, PKG_NAME, REWARD_PKG_NAME,
-    SHEET_PKG_NAME,
+    ESCUDO_PKG_NAME, FICHA_CARD_PKG_NAME, GRUPO_PKG_NAME, PKG_NAME, PREFERENCIAS_PKG_NAME,
+    REWARD_PKG_NAME, SHEET_PKG_NAME,
 };
 
 /// O pacote que a página carrega: o da ficha em `ficha/`, o do bestiário em
@@ -677,6 +678,23 @@ impl Site {
                 },
                 Some(mesas_page::DESCRIPTION),
                 move || view! { <mesas_page::MesasPage base=base.clone() accounts/> }.into_any(),
+            ),
+        });
+        // As preferências de leitura (F12, tarefa 105): o HTML fixo; a tela vem com o pacote da conta. Sem as marcas
+        // do glossário: é um painel de controles, e a tabela de exemplo não é regra.
+        let base = self.base.clone();
+        pages.push(Page {
+            path: format!("{}/index.html", preferences_page::PATH),
+            html: self.document(
+                PageInfo {
+                    path: preferences_page::PATH.to_string(),
+                    title: preferences_page::TITLE.to_string(),
+                    wide: false,
+                    toc: Vec::new(),
+                    refs: false,
+                },
+                Some(preferences_page::DESCRIPTION),
+                move || view! { <preferences_page::PreferencesPage base=base.clone()/> }.into_any(),
             ),
         });
         // Minha Conta (F2) e Administração (F11), tarefa 106: o HTML fixo; a conta e a lista vêm com o pacote da conta.

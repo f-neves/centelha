@@ -58,6 +58,8 @@ function run({ supabaseUrl = 'https://abcd.exemplo.invalid', anon = 'anon-de-tes
     removeItem: (k) => { calls.removed.push(k); delete stored[k]; },
   };
   const sandbox = {
+    window: {},
+    sessionStorage: null,
     document,
     location: { pathname: path, search, replace: (u) => calls.replace.push(u), assign: (u) => calls.assign.push(u) },
     URL,

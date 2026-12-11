@@ -39,8 +39,8 @@ const PAGEFIND_VERSION: &str = "1.6.0";
 mod pkg_names;
 use pkg_names::{
     BESTIARY_EDITOR_PKG_NAME, BESTIARY_PKG_NAME, CONTA_PKG_NAME, CRIATURAS_PKG_NAME,
-    ESCUDO_PKG_NAME, FICHA_CARD_PKG_NAME, GRUPO_PKG_NAME, PKG_NAME, REWARD_PKG_NAME,
-    SHEET_PKG_NAME,
+    ESCUDO_PKG_NAME, FICHA_CARD_PKG_NAME, GRUPO_PKG_NAME, PKG_NAME, PREFERENCIAS_PKG_NAME,
+    REWARD_PKG_NAME, SHEET_PKG_NAME,
 };
 /// A informação de depuração do gerador nativo (`CARGO_PROFILE_DEV_DEBUG`):
 /// nenhuma. Com ela, o linker passava de 7 GB ao recompilar o `centelha-web`.
@@ -117,6 +117,12 @@ const PACKAGES: &[Package] = &[
         feature: None,
         stem: "centelha_escudo",
         name: ESCUDO_PKG_NAME,
+    },
+    Package {
+        krate: "centelha-preferencias",
+        feature: None,
+        stem: "centelha_preferencias",
+        name: PREFERENCIAS_PKG_NAME,
     },
 ];
 const WASM_FEATURES: &[&str] = &[

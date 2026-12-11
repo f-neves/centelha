@@ -67,7 +67,7 @@ export async function checkAccountPart(env, rel, ctx, viewer) {
     await tab.send('Network.enable');
     tab.on('Network.requestWillBeSent', (p) => {
       const { method, url: u } = p.request;
-      if (u.startsWith(fakeAuth.url) && method !== 'OPTIONS') calls.push({ method, path: new URL(u).pathname });
+      if (u.startsWith(fakeAuth.url) && method !== 'OPTIONS') calls.push({ method, path: new URL(u).pathname, search: new URL(u).search });
       if (u.includes('centelha_conta')) packageRequests.push(u);
     });
   };
@@ -99,9 +99,14 @@ export async function checkAccountPart(env, rel, ctx, viewer) {
     const bar = await ev(page, BAR_READ);
     if (bar?.label !== expectedBarLabel(user) || bar?.sessao !== true) problem(`a barra com sessão: ${JSON.stringify(bar)} (esperava "${expectedBarLabel(user)}" com data-sessao)`);
     if ((await ev(page, ACCOUNT_LINK_SHOWN)) !== true) problem('com sessão, o "Minha Conta" do menu não apareceu');
-    // a barra só lê o armazenamento: nenhum pedido ao servidor de contas e nenhum pacote da conta antes do clique
+    // a barra só lê o armazenamento: nenhum pedido ao servidor de contas e nenhum pacote da conta antes do clique. O
+    // único pedido é o das preferências de leitura da conta (tarefa 105: o `account.js` lê o `profiles.config` uma vez
+    // por aba, sem renovar a sessão), que `tools/site/preferencias.mjs` e a entrada de `configuracoes/` conferem.
     await sleep(300);
-    if (calls.length) problem(`a barra pediu ao servidor de contas antes do clique: ${JSON.stringify(calls)}`);
+    // só a leitura do `config` de quem entrou (tarefa 121): outra leitura de `profiles` continua sendo problema
+    const config = calls.filter((c) => c.method === 'GET' && c.path === '/rest/v1/profiles' && c.search === `?select=config&id=eq.${encodeURIComponent(user.id)}`);
+    if (config.length > 1) problem(`a leitura das preferências da conta saiu ${config.length} vezes`);
+    if (calls.length - config.length) problem(`a barra pediu ao servidor de contas antes do clique: ${JSON.stringify(calls.filter((c) => !config.includes(c)))}`);
     if (packageRequests.length) problem('o pacote da conta foi baixado antes do clique em Sair');
     await ev(page, "document.querySelector('[data-conta=\"barra\"]').click()");
     await waitPath(page, env.base);

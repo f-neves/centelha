@@ -211,6 +211,9 @@ leptos-island, leptos-children { display: contents; }
 .content { min-width: 0; padding: 1.6rem clamp(1rem, 4vw, 3rem) 6rem; overflow-wrap: break-word; }
 .prose { max-width: var(--cfg-larg-texto, 46rem); margin-inline: 0 auto; }
 .wide { max-width: 60rem; margin-inline: auto; }
+/* a largura da Ficha (configuracoes/, tarefa 121): a Ficha e o personagem/ são os únicos artigos com a barra de
+   abas, daí o :has(), como no global.css do site atual */
+article.wide:has(.ftab-bar) { max-width: var(--cfg-larg-ficha, 60rem); }
 @media (min-width: 901px) { .content { padding-inline: var(--cfg-margem, 3rem); } }
 .prose p, .prose li { text-align: justify; hyphens: auto; }
 
@@ -221,15 +224,20 @@ html[data-alinha='centro'] .prose { margin-inline: auto; }
 html[data-justif='0'] .prose p,
 html[data-justif='0'] .prose li { text-align: left; hyphens: manual; }
 /* Tabelas e catálogos podem passar da medida do texto acima de 1100 px, sem
-   nunca passar da área de conteúdo. */
+   nunca passar da área de conteúdo. No site atual a tabela do capítulo é filha
+   direta do artigo (global.css:231); aqui o texto do capítulo vem dentro da
+   .chapter-body, que entra no seletor (tarefa 123). */
 @media (min-width: 1100px) {
-  .prose > .table-wrap, .prose > .cat-grid {
+  .prose > .table-wrap, .prose > .cat-grid,
+  .prose > .chapter-body > .table-wrap, .prose > .chapter-body > .cat-grid {
     --larg: min(var(--cfg-larg-tabela, var(--cfg-larg-texto, 46rem)), calc(100vw - 24rem));
     width: var(--larg);
     margin-inline: 0;
   }
   html[data-alinha='centro'] .prose > .table-wrap,
-  html[data-alinha='centro'] .prose > .cat-grid { margin-inline: calc((100% - var(--larg)) / 2); }
+  html[data-alinha='centro'] .prose > .cat-grid,
+  html[data-alinha='centro'] .prose > .chapter-body > .table-wrap,
+  html[data-alinha='centro'] .prose > .chapter-body > .cat-grid { margin-inline: calc((100% - var(--larg)) / 2); }
   /* Duas colunas de texto corrido; tabelas, caixas, títulos e a abertura
      atravessam as duas. */
   html[data-colunas='2'] .prose:not(.sem-colunas) {
@@ -3458,6 +3466,53 @@ h3.sub { font-family: 'Cinzel'; font-size: var(--fs-aux); color: var(--accent-st
 .rev-conta.parte { background: color-mix(in srgb, var(--gold) 18%, transparent); }
 .rev-conta.nada { background: color-mix(in srgb, var(--ink) 8%, transparent); }
 .rev-conta.z { opacity: .5; }
+
+/* configuracoes/ (tarefa 105): os estilos de src/pages/configuracoes.astro. Os da página eram de escopo do
+   Astro; aqui ficam presos às classes dela (.cfg-*, .cor-*), que nenhuma outra página usa. */
+.cfg-sec { margin-top: 1.6rem; }
+.cfg-sec h2 { margin-top: 0; }
+.cfg-sec .btn small { display: block; font-family: 'EB Garamond'; font-size: var(--fs-micro); opacity: .75; text-transform: none; letter-spacing: 0; }
+/* flex-wrap: no celular a saída ("~72 caracteres por linha") não cabe ao lado do controle e desce de linha */
+.cfg-range { display: flex; flex-wrap: wrap; align-items: center; gap: .3rem .8rem; margin-top: .6rem; font-family: 'Cinzel'; font-size: var(--fs-micro); color: var(--ink-soft); }
+.cfg-range input[type='range'] { flex: 1 1 12rem; max-width: 22rem; min-width: 0; accent-color: var(--accent); min-height: 44px; }
+.cfg-range output { font-family: 'EB Garamond'; font-size: var(--fs-aux); color: var(--ink); }
+/* a caixa de prova da barra de rolagem: sempre com a barra, para haver o que comparar entre os estilos */
+.cfg-rolagem { height: 11rem; overflow-y: scroll; margin-top: .9rem; padding: .7rem 1rem;
+  background: var(--bg-soft); border: 1.5px solid var(--rule); border-radius: var(--r-md); }
+.cfg-rolagem p { margin: 0 0 .7em; }
+#cfg-conta.erro { color: var(--perigo); }
+.cor-grupo { margin-top: 1.3rem; }
+.cor-grupo h3, .cor-h3 { margin: 0 0 .2rem; font-family: 'Cinzel'; font-size: var(--fs-h3); color: var(--accent-texto); }
+.cor-h3 { margin-top: 1.6rem; }
+.cor-grupo p.muted { margin: 0 0 .6rem; }
+.cor-lista { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(19rem, 100%), 1fr)); gap: .4rem .9rem; }
+.cor-linha { display: flex; align-items: center; gap: .5rem; min-width: 0;
+  padding: .3rem .45rem; border: 1px solid transparent; border-radius: var(--r-sm); }
+/* a cor que saiu do padrão fica marcada */
+.cor-linha.mexida { border-color: var(--accent-soft); background: var(--bg-soft); }
+.cor-linha input[type='color'] { flex: 0 0 auto; width: 2.6rem; height: 2.1rem; padding: 0; cursor: pointer;
+  background: none; border: 1px solid var(--panel-border); border-radius: var(--r-sm); }
+.cor-txt { display: flex; flex-direction: column; min-width: 0; flex: 1 1 auto; }
+.cor-txt b { font-family: 'EB Garamond'; font-size: var(--fs-aux); color: var(--ink); }
+.cor-txt small { font-family: 'EB Garamond'; font-size: var(--fs-micro); color: var(--ink-soft); }
+.cor-hex { font-size: var(--fs-micro); color: var(--ink-soft); white-space: nowrap; }
+.cor-zerar { flex: 0 0 auto; background: none; border: 1px solid transparent; border-radius: var(--r-sm);
+  color: var(--ink-soft); cursor: pointer; font-size: var(--fs-aux); line-height: 1; padding: .2rem .4rem; min-height: 30px; }
+.cor-zerar:hover { border-color: var(--panel-border); color: var(--accent-texto); }
+.cor-linha:not(.mexida) .cor-zerar { visibility: hidden; }
+.cor-contraste { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(21rem, 100%), 1fr)); gap: .4rem .9rem; }
+.cor-par { display: flex; align-items: center; gap: .55rem; min-width: 0;
+  padding: .3rem .5rem; border-radius: var(--r-sm); border-left: 3px solid var(--rule); background: var(--bg-soft); }
+.cor-par.ok { border-left-color: var(--ok); }
+.cor-par.meio { border-left-color: var(--gold); }
+.cor-par.ruim { border-left-color: var(--perigo); }
+.cor-amostra { flex: 0 0 auto; display: grid; place-items: center; width: 2.4rem; height: 2.1rem;
+  border: 1px solid var(--panel-border); border-radius: var(--r-sm); font-family: 'EB Garamond'; font-size: var(--fs-aux); }
+.cor-par-txt { display: flex; flex-direction: column; min-width: 0; flex: 1 1 auto; }
+.cor-par-txt b { font-family: 'EB Garamond'; font-size: var(--fs-aux); color: var(--ink); }
+.cor-par-txt small { font-family: 'EB Garamond'; font-size: var(--fs-micro); color: var(--ink-soft); }
+.cor-razao { font-family: 'Cinzel'; font-size: var(--fs-micro); color: var(--ink); white-space: nowrap; }
+.cor-acoes { margin-top: 1.1rem; }
 
 /* ---------- Minha Conta e Administração (conta.astro e admin.astro, F2 e F11, tarefa 106) ----------
    Port do <style> das duas páginas, preso às classes do bloco de cada uma. */

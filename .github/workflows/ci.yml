@@ -181,6 +181,12 @@ jobs:
       - name: Barra da conta (account.js sem navegador)
         run: node tools/site/conta-barra.mjs
 
+      # As preferências de leitura no account.js (tarefa 105): a função de
+      # aplicar contra o aplicarConfig do site atual (tests/parity/preferences.json)
+      # e a sincronização com a conta, num documento de mentira.
+      - name: Preferências (account.js sem navegador)
+        run: node tools/site/preferencias.mjs
+
       - name: Clippy
         run: cargo clippy --workspace --all-targets -- -D warnings
 
@@ -471,7 +477,7 @@ jobs:
       # (tarefa 072): a ligação ao navegador só compila no wasm32, e o clippy nativo não a vê.
       - name: Clippy da conta, das telas e da ficha resumida (WebAssembly)
         if: ${{ inputs.ficha_parte == '' && inputs.paginas == '' }}
-        run: cargo clippy -p centelha-conta -p centelha-telas -p centelha-ficha-card --target wasm32-unknown-unknown -- -D warnings
+        run: cargo clippy -p centelha-conta -p centelha-telas -p centelha-ficha-card -p centelha-preferencias --target wasm32-unknown-unknown -- -D warnings
 
       - &testes
         name: Testes do site (inclui a prova 1)
