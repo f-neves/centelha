@@ -86,8 +86,17 @@ impl<A: TableFilesApi + 'static> DomPage<A> {
             // o mesmo arquivo pode ser escolhido de novo depois
             file.set_value("");
             m.run(move |p, files| async move {
-                let Ok(buffer) = JsFuture::from(chosen.array_buffer()).await else {
-                    return;
+                let buffer = match JsFuture::from(chosen.array_buffer()).await {
+                    Ok(buffer) => buffer,
+                    Err(error) => {
+                        let reason = error
+                            .dyn_ref::<js_sys::Error>()
+                            .map(|e| String::from(e.message()))
+                            .or_else(|| error.as_string())
+                            .unwrap_or_else(|| "não foi possível ler o arquivo".to_owned());
+                        p.error(&format!("Erro ao enviar: {reason}"));
+                        return;
+                    }
                 };
                 let bytes = Uint8Array::new(&buffer).to_vec();
                 let (name, kind) = (chosen.name(), chosen.type_());

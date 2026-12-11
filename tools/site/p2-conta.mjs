@@ -35,6 +35,7 @@ const BOOK = 'regras/combate/';
 const NEXT_KEY = 'centelha:entrar:proximo';
 
 export const ACCOUNT_ENTRIES = [
+  { rel: BOOK, part: null, viewer: 'capítulos da barra' },
   { rel: BOOK, part: null, viewer: 'barra com sessão' },
   { rel: BOOK, part: null, viewer: 'barra sem nome' },
   { rel: 'entrar/', part: null, viewer: 'entrar sem sessão' },
@@ -88,6 +89,29 @@ export async function checkAccountPart(env, rel, ctx, viewer) {
   const submit = (page, email) => ev(page, `(() => { document.getElementById('entrar-email').value = ${JSON.stringify(email)}; document.getElementById('entrar-enviar').click(); })()`);
   const otpsOf = (email) => fakeAuth.requests.filter((r) => r.path === '/auth/v1/otp' && JSON.parse(r.body || '{}').email === email);
   let summary = '';
+
+  if (viewer === 'capítulos da barra') {
+    const { page } = await open(rel);
+    const { root } = await page.send('DOM.getDocument');
+    const names = [];
+    for (const [slug, expected] of [
+      ['coracao-do-sistema', 'I O Coração do Sistema'],
+      ['atributos', 'II Atributos & Habilidades'],
+    ]) {
+      const selector = `.toc a[href$="/regras/${slug}/"]`;
+      const { nodeId } = await page.send('DOM.querySelector', { nodeId: root.nodeId, selector });
+      if (!nodeId) {
+        problem(`faltou o link de ${slug}`);
+        continue;
+      }
+      const visible = await ev(page, `document.querySelector(${JSON.stringify(selector)}).innerText`);
+      const { nodes } = await page.send('Accessibility.getPartialAXTree', { nodeId, fetchRelatives: false });
+      const name = nodes.find((n) => n.role?.value === 'link')?.name?.value;
+      if (visible !== expected || name !== expected) problem(`${slug}: innerText ${JSON.stringify(visible)}, nome acessível ${JSON.stringify(name)}`);
+      names.push(`${visible} / ${name}`);
+    }
+    return names.join(', ');
+  }
 
   if (viewer === 'barra com sessão' || viewer === 'barra sem nome') {
     const user = viewer === 'barra com sessão' ? fakeUser('Ana') : fakeUser(null, 'bia@exemplo.invalid');

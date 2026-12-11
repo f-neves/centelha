@@ -45,7 +45,7 @@ import { NO_CONFIG_HEADER, fakeUser } from './p2-sessao.mjs';
 
 export const PREFS_REL = 'configuracoes/';
 const CHAPTER = 'regras/combate/';
-export const PREFS_ENTRIES = ['sem Supabase', 'sem conta', 'com conta', 'leitura lenta', 'leitura falha', 'gravação lenta', 'tema pela barra', 'tema com a página aberta', 'tabelas', 'ficha', 'capítulo', 'capítulo com conta']
+export const PREFS_ENTRIES = ['sem Supabase', 'sem conta', 'com conta', 'leitura lenta', 'leitura falha', 'gravação lenta', 'tema pela barra', 'tema com a página aberta', 'tema pelas preferências', 'tabelas', 'tabela em duas colunas', 'ficha', 'capítulo', 'capítulo com conta']
   .map((viewer) => ({ rel: PREFS_REL, part: null, viewer }));
 
 /** A leitura da conta que a entrada "leitura falha" recusa de propósito (tarefa 123). */
@@ -300,6 +300,43 @@ export async function checkPrefsPart(env, rel, ctx, viewer) {
     const cache = JSON.parse((await ev(page, HTML)).cache ?? 'null');
     if (JSON.stringify(cache?.cores) !== JSON.stringify({ legivel: { ink: '#123456' } })) problem(`a cor foi para outro tema: ${JSON.stringify(cache)}`);
     return `ilhas em ${hydrateMs} ms`;
+  }
+
+  if (viewer === 'tema pelas preferências') {
+    const { page, hydrateMs } = await open(rel, { header: true, seed: { tema: 'escuro' } });
+    await mounted(page);
+    await click(page, '#cfg-tema button[data-tema="legivel"]');
+    const state = await ev(page, `({
+      theme: document.documentElement.dataset.theme,
+      buttons: Object.fromEntries([...document.querySelectorAll('.theme-switcher [data-theme-key]')]
+        .map((b) => [b.dataset.themeKey, b.getAttribute('aria-pressed')]))
+    })`);
+    if (state.theme !== 'legivel' || state.buttons.legivel !== 'true' ||
+        state.buttons.classico !== 'false' || state.buttons.escuro !== 'false') {
+      problem(`ao escolher Legível nas preferências: ${JSON.stringify(state)}`);
+    }
+    return `ilhas em ${hydrateMs} ms`;
+  }
+
+  if (viewer === 'tabela em duas colunas') {
+    const { page } = await open(CHAPTER, { seed: { colunas: 2, largTabela: 60 } });
+    await page.send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 900, deviceScaleFactor: 1, mobile: false });
+    const layout = await ev(page, `(() => {
+      const article = document.querySelector('article.prose');
+      const wrap = article.querySelector(':scope > .chapter-body > .table-wrap');
+      const bounds = article.getBoundingClientRect();
+      const middle = bounds.left + bounds.width / 2;
+      const table = wrap.getBoundingClientRect();
+      return {
+        columns: getComputedStyle(article).columnCount,
+        span: getComputedStyle(wrap).columnSpan,
+        crosses: table.left < middle && table.right > middle,
+      };
+    })()`);
+    if (layout.columns !== '2' || layout.span !== 'all' || !layout.crosses) {
+      problem(`a tabela de Combate a 1280 px: ${JSON.stringify(layout)}`);
+    }
+    return 'tabela de Combate a 1280 px';
   }
 
   if (viewer === 'tabelas') {

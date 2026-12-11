@@ -826,13 +826,32 @@ async function checkFiles({ fakeAuth, open, ev, ready, dialogOpen, press, proble
   if (linkPost?.nome !== 'Trilha' || linkPost?.url !== 'https://exemplo.invalid/trilha' || linkPost?.visivel_jogadores !== true || linkPost?.dono_id === undefined) problem(`o link gravou: ${JSON.stringify(linkPost)}`);
 
   // o envio: o arquivo escolhido vai ao Storage e é registrado
-  await ev(page, `(() => {
+  const chooseFile = () => ev(page, `(() => {
     const i = document.getElementById('aq-file');
     const dt = new DataTransfer();
     dt.items.add(new File(['%PDF-1'], 'Nova carta.pdf', { type: 'application/pdf' }));
     i.files = dt.files;
     i.dispatchEvent(new Event('change', { bubbles: true }));
   })()`);
+  // A primeira leitura falha; escolher o mesmo arquivo outra vez deve funcionar.
+  await ev(page, `(() => {
+    const original = Blob.prototype.arrayBuffer;
+    Blob.prototype.arrayBuffer = function () {
+      Blob.prototype.arrayBuffer = original;
+      return Promise.reject(new DOMException('o disco sumiu', 'NotReadableError'));
+    };
+  })()`);
+  await chooseFile();
+  if (await dialogOpen(page)) {
+    const message = await ev(page, "document.querySelector('dialog.ui-dlg[open] .ui-dlg-msg')?.textContent");
+    if (message !== 'Erro ao enviar: o disco sumiu') problem(`aviso de leitura incorreto: ${message}`);
+    await press(page, 'dialog.ui-dlg[open] .ui-dlg-ok');
+  } else {
+    problem('faltou o aviso de leitura do arquivo');
+  }
+  if (calls.some((c) => c.method === 'POST' && c.path.startsWith('/storage/v1/object/mesa/')) ||
+      writes('POST', '/rest/v1/arquivos').length !== 1) problem('a leitura que falhou enviou ou registrou o arquivo');
+  await chooseFile();
   await page.waitFor("[...document.querySelectorAll('#aq-lista .aq-nome')].some((a) => a.textContent === 'Nova carta.pdf')", 8000)
     .catch(() => problem('o arquivo enviado não apareceu na lista'));
   const sent = calls.filter((c) => c.method === 'POST' && c.path.startsWith(`/storage/v1/object/mesa/${MASTER_TABLE}/`));
