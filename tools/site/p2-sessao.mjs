@@ -46,6 +46,8 @@ export const LOGIN_VIEWERS = ['sem sessão', 'com sessão'];
 export const BAR_SELECTOR = '[data-conta="barra"]';
 /** Lê a barra na página: `{ label, sessao }`, ou `null` sem barra. */
 export const BAR_READ = `(() => { const a = document.querySelector('${BAR_SELECTOR}'); if (!a) return null; return { label: (a.querySelector('.auth-label')?.textContent ?? '').trim(), sessao: a.hasAttribute('data-sessao') }; })()`;
+/** O "Minha Conta" do menu está à vista? (tarefa 106: só com sessão). `null` quando a página não tem o link. */
+export const ACCOUNT_LINK_SHOWN = "(() => { const a = document.getElementById('conta-link'); return a ? !a.hidden : null; })()";
 /** O cabeçalho que pede a página sem os `<meta>` (a entrada sem configuração). */
 export const NO_CONFIG_HEADER = 'x-p2-sem-config';
 

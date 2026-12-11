@@ -5,7 +5,8 @@
 // O `hydration.mjs` põe `ACCOUNT_ENTRIES` na fila (uma entrada por cenário, cada uma com aba e limite próprios) e
 // chama `checkAccountPart` para elas. O que cada entrada prova:
 //
-//   barra com sessão       o link do menu diz "Sair · nome" (o `user_metadata.nome` da sessão guardada), nenhum
+//   barra com sessão       o link do menu diz "Sair · nome" (o `user_metadata.nome` da sessão guardada), o "Minha
+//                          Conta" aparece (e some depois do Sair, tarefa 106), nenhum
 //                          pedido vai ao servidor de contas e o pacote da conta não é baixado nunca (o Sair é em JavaScript, tarefa 090); o
 //                          clique avisa o servidor (`logout`), apaga a sessão e volta ao início,
 //                          onde a barra diz "Entrar";
@@ -28,7 +29,7 @@
 // As entradas rodam em abas ao mesmo tempo: cada uma conta os pedidos da PRÓPRIA aba (o que o navegador mandou ao
 // servidor falso), e não a lista global do servidor, que mistura as outras. A barra das outras páginas (sem
 // sessão: "Entrar", sem `data-sessao`) já é conferida em toda página pelo `hydration.mjs`.
-import { BAR_READ, NO_CONFIG_HEADER, expectedBarLabel, fakeUser } from './p2-sessao.mjs';
+import { ACCOUNT_LINK_SHOWN, BAR_READ, NO_CONFIG_HEADER, expectedBarLabel, fakeUser } from './p2-sessao.mjs';
 
 /** A página do livro onde a barra é conferida. */
 const BOOK = 'regras/combate/';
@@ -97,6 +98,7 @@ export async function checkAccountPart(env, rel, ctx, viewer) {
     summary = `ilhas em ${hydrateMs} ms`;
     const bar = await ev(page, BAR_READ);
     if (bar?.label !== expectedBarLabel(user) || bar?.sessao !== true) problem(`a barra com sessão: ${JSON.stringify(bar)} (esperava "${expectedBarLabel(user)}" com data-sessao)`);
+    if ((await ev(page, ACCOUNT_LINK_SHOWN)) !== true) problem('com sessão, o "Minha Conta" do menu não apareceu');
     // a barra só lê o armazenamento: nenhum pedido ao servidor de contas e nenhum pacote da conta antes do clique
     await sleep(300);
     if (calls.length) problem(`a barra pediu ao servidor de contas antes do clique: ${JSON.stringify(calls)}`);
@@ -110,6 +112,7 @@ export async function checkAccountPart(env, rel, ctx, viewer) {
     if ((await stored(page)) !== null) problem('o Sair não apagou a sessão do navegador');
     const after = await ev(page, BAR_READ);
     if (after?.label !== 'Entrar' || after?.sessao !== false) problem(`depois de sair a barra é ${JSON.stringify(after)}, e devia ser "Entrar" sem data-sessao`);
+    if ((await ev(page, ACCOUNT_LINK_SHOWN)) !== false) problem('depois de sair, o "Minha Conta" do menu continua à vista');
     return summary;
   }
 
