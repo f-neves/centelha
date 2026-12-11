@@ -6,15 +6,16 @@ use std::cell::RefCell;
 use std::collections::HashMap;
 
 use centelha_supabase::{
-    ActionResult, AttachmentUpload, Auth, ChangeError, Client, Config, Created, DiaryApi,
-    DiaryContext, DiaryEdit, FetchTransport, FichaApi, FileItem, FileList, FileUpload, FilesApi,
-    FlowOutcome, GroupApi, GroupChange, GroupContext, GroupRead, HooksRead, ImageCache, LinkAdd,
-    LinkResult, Loaded, MasterTables, MembersRead, MesasApi, NameCache, NotesRead, OpenTarget,
-    Opened, PortraitUpload, QuickNotesRead, ReleasedRead, Remote, RosterApi, RosterContext,
-    RosterEdit, RosterRead, RosterWrite, SaveApi, SessionStorage, SessionsRead, SheetAction,
-    SheetApi, SheetRead, ShieldApi, ShieldContext, ShieldGroupRead, TableApi, TableCreaturesApi,
-    TableFileEdit, TableFileItem, TableFilesApi, TableFilesContext, TableFilesRead, TableOpened,
-    TablePlayer, Target, TextField, UploadResult, VariantFields, XpSave,
+    AccountConfig, ActionResult, AttachmentUpload, Auth, ChangeError, Client, Config, Created,
+    DiaryApi, DiaryContext, DiaryEdit, FetchTransport, FichaApi, FileItem, FileList, FileUpload,
+    FilesApi, FlowOutcome, GroupApi, GroupChange, GroupContext, GroupRead, HooksRead, ImageCache,
+    LinkAdd, LinkResult, Loaded, MasterTables, MembersRead, MesasApi, NameCache, NotesRead,
+    OpenTarget, Opened, PortraitUpload, PreferencesApi, QuickNotesRead, ReleasedRead, Remote,
+    RosterApi, RosterContext, RosterEdit, RosterRead, RosterWrite, SaveApi, SessionStorage,
+    SessionsRead, SheetAction, SheetApi, SheetRead, ShieldApi, ShieldContext, ShieldGroupRead,
+    TableApi, TableCreaturesApi, TableFileEdit, TableFileItem, TableFilesApi, TableFilesContext,
+    TableFilesRead, TableOpened, TablePlayer, Target, TextField, UploadResult, VariantFields,
+    XpSave,
 };
 use web_sys::{Document, Storage, Window};
 
@@ -478,5 +479,16 @@ impl GroupApi for BrowserApi {
 
     async fn claim(&self, ctx: &GroupContext, code: &str) -> Remote<Result<String, String>> {
         self.group_api().claim(ctx, code).await
+    }
+}
+
+/// O [`PreferencesApi`] de `configuracoes/` (tarefa 105): a mesma sessão e o mesmo `fetch`.
+impl PreferencesApi for BrowserApi {
+    async fn read_config(&self) -> AccountConfig {
+        crate::preferences::read_config(&self.auth, &self.client, now_ms()).await
+    }
+
+    async fn save_config(&self, config: &serde_json::Map<String, serde_json::Value>) -> bool {
+        crate::preferences::save_config(&self.auth, &self.client, now_ms(), config).await
     }
 }

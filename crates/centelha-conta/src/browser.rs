@@ -11,6 +11,7 @@
 //!   (`mesa`), as Criaturas (`mesa/criaturas`) e o Grupo (`mesa/grupo`) têm o seu pacote, `centelha-escudo`,
 //!   `centelha-criaturas` e `centelha-grupo` (ADR 0010).
 //! - `conta_montar_personagem(base)`: a página `personagem/`.
+//! - `conta_montar_preferencias(base)`: a página `configuracoes/` (tarefa 105), também sem o Supabase.
 //!
 //! Só existe no alvo `wasm32`. Nenhum pedido sai antes de a pessoa abrir a página `entrar/` ou clicar
 //! em "Sair", e nenhuma chave nem senha é digitada ou lida aqui (R34).
@@ -349,4 +350,14 @@ pub async fn conta_montar_personagem(base: String) {
         return;
     };
     centelha_telas::personagem::montar(&doc, &base, api).await;
+}
+
+/// Monta `configuracoes/` (as preferências de leitura, tarefa 105): chamada pelo módulo da página depois de
+/// carregar o pacote, com ou sem o Supabase configurado (sem ele, as preferências ficam neste aparelho).
+#[wasm_bindgen]
+pub async fn conta_montar_preferencias(base: String) {
+    let Some(doc) = document() else {
+        return;
+    };
+    centelha_telas::preferencias::montar(&doc, &base, mesas_api()).await;
 }

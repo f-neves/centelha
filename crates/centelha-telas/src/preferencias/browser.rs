@@ -1,0 +1,426 @@
+//! A ligação de `configuracoes/` ao navegador: acha os controles, repassa os eventos e pinta. O que pinta o
+//! documento é a função do `account.js` (`window.centelhaAplicarConfig`), a mesma da sincronização das outras
+//! páginas.
+
+use std::cell::{Cell, RefCell};
+use std::collections::HashMap;
+use std::rc::Rc;
+
+use centelha_supabase::PreferencesApi;
+use wasm_bindgen::{JsCast, JsValue};
+use wasm_bindgen_futures::{JsFuture, spawn_local};
+use web_sys::{Document, Element, HtmlInputElement, Storage, Window};
+
+use super::{
+    CONFIG_KEY, COPIED_MS, COPIED_TEXT, Config, NO_ACCOUNT_TEXT, SAVE_DEBOUNCE_MS,
+    SAVED_ACCOUNT_TEXT, SAVED_HERE_TEXT, SAVED_MS, THEME_KEY, after_account_read, all_colors,
+    button_value, change, colors_html, contrast_html, effective, full_json, js_number, js_text,
+    lit, no_account_html, number, output_text, read_cache, reset, reset_all_colors,
+    reset_theme_colors, set_color, theme_name, to_hex, write_cache,
+};
+use crate::dom::{Debounce, listen};
+
+/// O tema do site quando o `<html>` não diz outro.
+const DEFAULT_THEME: &str = "escuro";
+
+struct Screen<A> {
+    doc: Document,
+    window: Window,
+    base: String,
+    api: Option<A>,
+    cfg: RefCell<Config>,
+    /// O leitor já mexeu em alguma coisa nesta visita (o `mexeu`).
+    touched: Cell<bool>,
+    save: Rc<Debounce>,
+    /// O padrão de cada tema, lido da folha de estilo pela sonda (`coresPadrao`).
+    defaults: RefCell<HashMap<String, HashMap<String, String>>>,
+}
+
+fn storage(window: &Window) -> Option<Storage> {
+    window.local_storage().ok().flatten()
+}
+
+fn all(root: &Document, selector: &str) -> Vec<Element> {
+    let Ok(list) = root.query_selector_all(selector) else {
+        return Vec::new();
+    };
+    (0..list.length())
+        .filter_map(|i| list.item(i)?.dyn_into::<Element>().ok())
+        .collect()
+}
+
+fn closest(target: Option<web_sys::EventTarget>, selector: &str) -> Option<Element> {
+    target?.dyn_into::<Element>().ok()?.closest(selector).ok()?
+}
+
+impl<A: PreferencesApi + 'static> Screen<A> {
+    fn html(&self) -> Option<Element> {
+        self.doc.document_element()
+    }
+
+    fn theme(&self) -> String {
+        self.html()
+            .and_then(|h| h.get_attribute("data-theme"))
+            .filter(|t| !t.is_empty())
+            .unwrap_or_else(|| DEFAULT_THEME.to_owned())
+    }
+
+    fn by_id(&self, id: &str) -> Option<Element> {
+        self.doc.get_element_by_id(id)
+    }
+
+    /// `gravarCache`.
+    fn store(&self) {
+        let Some(s) = storage(&self.window) else {
+            return;
+        };
+        match write_cache(&self.cfg.borrow()) {
+            Some(text) => {
+                let _ = s.set_item(CONFIG_KEY, &text);
+            }
+            None => {
+                let _ = s.remove_item(CONFIG_KEY);
+            }
+        }
+    }
+
+    /// `aplicarConfig`, pela função do `account.js`.
+    fn apply(&self) {
+        let Ok(f) = js_sys::Reflect::get(&self.window, &JsValue::from_str("centelhaAplicarConfig"))
+        else {
+            return;
+        };
+        let Ok(f) = f.dyn_into::<js_sys::Function>() else {
+            return;
+        };
+        let text = serde_json::to_string(&serde_json::Value::Object(self.cfg.borrow().clone()))
+            .unwrap_or_default();
+        if let Ok(v) = js_sys::JSON::parse(&text) {
+            let _ = f.call1(&JsValue::NULL, &v);
+        }
+    }
+
+    /// `pinta`: aplica e acende os controles.
+    fn paint(&self) {
+        self.apply();
+        let cfg = self.cfg.borrow().clone();
+        for group in all(&self.doc, "[data-presets]") {
+            let key = group.get_attribute("data-presets").unwrap_or_default();
+            for b in all_in(&group, "button[data-v]") {
+                let on = lit(&cfg, &key, &b.get_attribute("data-v").unwrap_or_default());
+                let _ = b.class_list().toggle_with_force("primary", on);
+                let _ = b.set_attribute("aria-pressed", if on { "true" } else { "false" });
+            }
+        }
+        for i in all(&self.doc, "input[data-cfg]") {
+            if let (Some(key), Ok(input)) = (
+                i.get_attribute("data-cfg"),
+                i.dyn_into::<HtmlInputElement>(),
+            ) {
+                input.set_value(&js_text(&effective(&cfg, &key)));
+            }
+        }
+        for o in all(&self.doc, "output[data-out]") {
+            let key = o.get_attribute("data-out").unwrap_or_default();
+            o.set_text_content(Some(&output_text(&cfg, &key)));
+        }
+        let theme = self.theme();
+        for b in all(&self.doc, "#cfg-tema .btn") {
+            let on = b.get_attribute("data-tema").as_deref() == Some(theme.as_str());
+            let _ = b.class_list().toggle_with_force("primary", on);
+            let _ = b.set_attribute("aria-pressed", if on { "true" } else { "false" });
+        }
+        self.paint_colors();
+    }
+
+    /// `coresPadrao`: a sonda (uma `<div data-theme>`) casa com o bloco do tema na folha de estilo, mas não com a
+    /// folha das cores editadas (`html[data-theme=...]`), e devolve sempre o padrão.
+    fn theme_defaults(&self, theme: &str) -> HashMap<String, String> {
+        if let Some(m) = self.defaults.borrow().get(theme) {
+            return m.clone();
+        }
+        let mut out = HashMap::new();
+        if let (Ok(probe), Some(body)) = (self.doc.create_element("div"), self.doc.body()) {
+            let _ = probe.set_attribute("data-theme", theme);
+            let _ = probe.set_attribute("style", "position:absolute;left:-9999px;width:0;height:0");
+            let _ = body.append_child(&probe);
+            if let Ok(Some(cs)) = self.window.get_computed_style(&probe) {
+                for c in all_colors() {
+                    let hex = to_hex(
+                        &cs.get_property_value(&format!("--{}", c.var))
+                            .unwrap_or_default(),
+                    );
+                    out.insert(
+                        c.var.to_owned(),
+                        if hex.is_empty() {
+                            "#000000".to_owned()
+                        } else {
+                            hex
+                        },
+                    );
+                }
+            }
+            probe.remove();
+        }
+        self.defaults
+            .borrow_mut()
+            .insert(theme.to_owned(), out.clone());
+        out
+    }
+
+    /// `pintaCores`: as linhas (desenhadas de novo só quando o tema muda), o hex, a marca de "mexida" e o contraste.
+    fn paint_colors(&self) {
+        let theme = self.theme();
+        if let Some(l) = self.by_id("cor-tema-atual") {
+            l.set_text_content(Some(theme_name(&theme)));
+        }
+        let defaults = self.theme_defaults(&theme);
+        let Some(palette) = self.by_id("cfg-paleta") else {
+            return;
+        };
+        if palette.get_attribute("data-tema").as_deref() != Some(theme.as_str()) {
+            let _ = palette.set_attribute("data-tema", &theme);
+            palette.set_inner_html(&colors_html(|v| {
+                defaults.get(v).cloned().unwrap_or_default()
+            }));
+        }
+        let Some(cs) = self
+            .html()
+            .and_then(|h| self.window.get_computed_style(&h).ok().flatten())
+        else {
+            return;
+        };
+        // o valor em vigor de cada token, lido do documento: alguns são apelidos de outros (`--link`)
+        let value_of = |v: &str| {
+            let hex = to_hex(&cs.get_property_value(&format!("--{v}")).unwrap_or_default());
+            if hex.is_empty() {
+                "#000000".to_owned()
+            } else {
+                hex
+            }
+        };
+        for line in all_in(&palette, ".cor-linha") {
+            let v = line.get_attribute("data-cor").unwrap_or_default();
+            let val = value_of(&v);
+            let _ = line
+                .class_list()
+                .toggle_with_force("mexida", defaults.get(&v).is_some_and(|d| *d != val));
+            if let Ok(Some(hex)) = line.query_selector(".cor-hex") {
+                hex.set_text_content(Some(&val));
+            }
+            if let Some(input) = line
+                .query_selector("input[type=color]")
+                .ok()
+                .flatten()
+                .and_then(|i| i.dyn_into::<HtmlInputElement>().ok())
+                && input.value().to_ascii_lowercase() != val
+            {
+                input.set_value(&val);
+            }
+        }
+        if let Some(c) = self.by_id("cfg-contraste") {
+            c.set_inner_html(&contrast_html(value_of));
+        }
+    }
+
+    fn status(self: &Rc<Self>, text: &str, ms: u32) {
+        if let Some(s) = self.by_id("cfg-status") {
+            s.set_text_content(Some(text));
+        }
+        // o setTimeout do site atual: cada aviso apaga a linha depois do seu tempo
+        let me = Rc::clone(self);
+        let clear = wasm_bindgen::closure::Closure::once_into_js(move || {
+            if let Some(s) = me.by_id("cfg-status") {
+                s.set_text_content(Some(""));
+            }
+        });
+        let _ = self
+            .window
+            .set_timeout_with_callback_and_timeout_and_arguments_0(
+                clear.unchecked_ref(),
+                crate::dom::ms(ms),
+            );
+    }
+
+    /// `sobe`: grava na conta depois da espera; sem conta, "Salvo neste aparelho.".
+    fn schedule_save(self: &Rc<Self>) {
+        let me = Rc::clone(self);
+        self.save.call(move || {
+            spawn_local(async move {
+                let cfg = me.cfg.borrow().clone();
+                let ok = match &me.api {
+                    Some(api) => api.save_config(&cfg).await,
+                    None => false,
+                };
+                me.status(
+                    if ok {
+                        SAVED_ACCOUNT_TEXT
+                    } else {
+                        SAVED_HERE_TEXT
+                    },
+                    SAVED_MS,
+                );
+            });
+        });
+    }
+
+    /// `muda`.
+    fn change(self: &Rc<Self>, key: &str, value: Option<serde_json::Value>) {
+        change(&mut self.cfg.borrow_mut(), key, value);
+        self.changed();
+    }
+
+    fn changed(self: &Rc<Self>) {
+        self.touched.set(true);
+        self.store();
+        self.paint();
+        self.schedule_save();
+    }
+
+    fn bind(self: &Rc<Self>) {
+        for b in all(&self.doc, "[data-presets] button[data-v]") {
+            let me = Rc::clone(self);
+            let target = b.clone();
+            listen(&b, "click", move |_| {
+                let key = target
+                    .closest("[data-presets]")
+                    .ok()
+                    .flatten()
+                    .and_then(|g| g.get_attribute("data-presets"))
+                    .unwrap_or_default();
+                let raw = target.get_attribute("data-v").unwrap_or_default();
+                me.change(&key, Some(button_value(&key, &raw)));
+            });
+        }
+        for i in all(&self.doc, "input[data-cfg]") {
+            let me = Rc::clone(self);
+            let Ok(input) = i.clone().dyn_into::<HtmlInputElement>() else {
+                continue;
+            };
+            listen(&i, "input", move |_| {
+                let key = input.get_attribute("data-cfg").unwrap_or_default();
+                me.change(&key, Some(number(js_number(&input.value()))));
+            });
+        }
+        for b in all(&self.doc, "#cfg-tema .btn") {
+            let me = Rc::clone(self);
+            let target = b.clone();
+            listen(&b, "click", move |_| {
+                let theme = target.get_attribute("data-tema").unwrap_or_default();
+                me.change("tema", Some(serde_json::Value::String(theme)));
+            });
+        }
+        if let Some(palette) = self.by_id("cfg-paleta") {
+            let me = Rc::clone(self);
+            listen(&palette, "input", move |e| {
+                if let Some(i) = closest(e.target(), "input[data-cor-in]")
+                    && let Ok(input) = i.dyn_into::<HtmlInputElement>()
+                {
+                    let var = input.get_attribute("data-cor-in").unwrap_or_default();
+                    let hex = to_hex(&input.value());
+                    set_color(&mut me.cfg.borrow_mut(), &me.theme(), &var, Some(&hex));
+                    me.changed();
+                }
+            });
+            let me = Rc::clone(self);
+            listen(&palette, "click", move |e| {
+                if let Some(b) = closest(e.target(), "button[data-cor-zerar]") {
+                    let var = b.get_attribute("data-cor-zerar").unwrap_or_default();
+                    set_color(&mut me.cfg.borrow_mut(), &me.theme(), &var, None);
+                    me.changed();
+                }
+            });
+        }
+        if let Some(b) = self.by_id("cor-reset-tema") {
+            let me = Rc::clone(self);
+            listen(&b, "click", move |_| {
+                reset_theme_colors(&mut me.cfg.borrow_mut(), &me.theme());
+                me.changed();
+            });
+        }
+        if let Some(b) = self.by_id("cor-reset-todas") {
+            let me = Rc::clone(self);
+            listen(&b, "click", move |_| {
+                reset_all_colors(&mut me.cfg.borrow_mut());
+                me.changed();
+            });
+        }
+        if let Some(b) = self.by_id("cfg-reset") {
+            let me = Rc::clone(self);
+            listen(&b, "click", move |_| {
+                // tudo volta ao padrão do site, o tema junto
+                reset(&mut me.cfg.borrow_mut());
+                if let Some(s) = storage(&me.window) {
+                    let _ = s.remove_item(THEME_KEY);
+                }
+                if let Some(h) = me.html() {
+                    let _ = h.set_attribute("data-theme", DEFAULT_THEME);
+                }
+                me.store();
+                me.paint();
+                me.schedule_save();
+            });
+        }
+        if let Some(b) = self.by_id("cfg-json") {
+            let me = Rc::clone(self);
+            listen(&b, "click", move |_| {
+                let theme = me.html().and_then(|h| h.get_attribute("data-theme"));
+                let text = full_json(&me.cfg.borrow(), theme.as_deref());
+                let promise = me.window.navigator().clipboard().write_text(&text);
+                spawn_local(async move {
+                    let _ = JsFuture::from(promise).await;
+                });
+                me.status(COPIED_TEXT, COPIED_MS);
+            });
+        }
+    }
+}
+
+fn all_in(root: &Element, selector: &str) -> Vec<Element> {
+    let Ok(list) = root.query_selector_all(selector) else {
+        return Vec::new();
+    };
+    (0..list.length())
+        .filter_map(|i| list.item(i)?.dyn_into::<Element>().ok())
+        .collect()
+}
+
+/// Monta `configuracoes/`: lê o cache, liga os controles, pinta e, com conta, lê o `config` dela. `api` é nada
+/// quando o site foi montado sem o Supabase: as preferências ficam só neste aparelho.
+pub async fn montar<A: PreferencesApi + 'static>(doc: &Document, base: &str, api: Option<A>) {
+    let Some(window) = web_sys::window() else {
+        return;
+    };
+    let cached = storage(&window).and_then(|s| s.get_item(CONFIG_KEY).ok().flatten());
+    let screen = Rc::new(Screen {
+        doc: doc.clone(),
+        window: window.clone(),
+        base: base.to_owned(),
+        api,
+        cfg: RefCell::new(read_cache(cached.as_deref())),
+        touched: Cell::new(false),
+        save: Debounce::new(&window, SAVE_DEBOUNCE_MS),
+        defaults: RefCell::new(HashMap::new()),
+    });
+    screen.bind();
+    screen.paint();
+    let read = match &screen.api {
+        Some(api) => api.read_config().await,
+        None => centelha_supabase::AccountConfig::NoAccount,
+    };
+    let local = screen.cfg.borrow().clone();
+    let (text, merged) = after_account_read(read, &local, screen.touched.get());
+    if let Some(line) = screen.by_id("cfg-conta") {
+        if text == NO_ACCOUNT_TEXT {
+            line.set_inner_html(&no_account_html(&screen.base));
+        } else {
+            line.set_text_content(Some(text));
+        }
+    }
+    if let Some(cfg) = merged {
+        *screen.cfg.borrow_mut() = cfg;
+        // o cache fica com o que a página mostra (no site atual ficava o da conta, sem a mudança desta visita)
+        screen.store();
+    }
+    screen.paint();
+}

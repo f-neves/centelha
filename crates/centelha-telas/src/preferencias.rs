@@ -16,6 +16,11 @@
 //! - o cache que não é um objeto JSON (um texto, um número, uma lista) vale como vazio. No site atual o
 //!   `{ ...lerCache() }` espalhava os caracteres de um texto ou os itens de uma lista como chaves (regra 9).
 
+#[cfg(target_arch = "wasm32")]
+mod browser;
+#[cfg(target_arch = "wasm32")]
+pub use browser::montar;
+
 use serde_json::{Map, Value};
 
 use centelha_supabase::js_number_text;
@@ -630,3 +635,112 @@ pub fn reset_theme_colors(cfg: &mut Config, theme: &str) {
 pub fn reset_all_colors(cfg: &mut Config) {
     change(cfg, "cores", None);
 }
+
+/// As linhas de cor de um tema (`montaCores`): desenhadas só na abertura e quando o tema muda, porque redesenhar a
+/// cada arrastar fecharia o seletor de cor do navegador. `default_of` é o padrão do tema de cada token.
+#[must_use]
+pub fn colors_html(default_of: impl Fn(&str) -> String) -> String {
+    use crate::escape;
+    let mut out = String::new();
+    for g in &GROUPS {
+        out.push_str(&format!(
+            "<div class=\"cor-grupo\"><h3>{}</h3><p class=\"muted\">{}</p><div class=\"cor-lista\">",
+            escape(g.title),
+            escape(g.note)
+        ));
+        for c in g.colors {
+            out.push_str(&format!(
+                "<div class=\"cor-linha\" data-cor=\"{v}\"><input type=\"color\" data-cor-in=\"{v}\" aria-label=\"{rot}\"/>\
+<span class=\"cor-txt\"><b>{rot}</b><small>{onde}</small></span><code class=\"cor-hex\"></code>\
+<button type=\"button\" class=\"cor-zerar\" data-cor-zerar=\"{v}\" title=\"Voltar ao padrão do tema ({pad})\" \
+aria-label=\"Voltar {rot} ao padrão\">↺</button></div>",
+                v = c.var,
+                rot = escape(c.label),
+                onde = escape(c.place),
+                pad = escape(&default_of(c.var)),
+            ));
+        }
+        out.push_str("</div></div>");
+    }
+    out
+}
+
+/// A tabela de contraste (`pintaCores`): cada par com a amostra, o nível e a razão. `value_of` é a cor em vigor de
+/// cada token (lida do documento).
+#[must_use]
+pub fn contrast_html(value_of: impl Fn(&str) -> String) -> String {
+    use crate::escape;
+    PAIRS
+        .iter()
+        .map(|p| {
+            let (f, b) = (value_of(p.front), value_of(p.back));
+            let r = contrast(&f, &b);
+            let (level, said) = contrast_level(r);
+            format!(
+                "<div class=\"cor-par {level}\"><span class=\"cor-amostra\" style=\"background:{b};color:{f}\">Aa</span>\
+<span class=\"cor-par-txt\"><b>{}</b><small>{}</small></span><b class=\"cor-razao\">{}:1</b></div>",
+                escape(p.label),
+                escape(said),
+                ratio_text(r),
+            )
+        })
+        .collect()
+}
+
+// ------------------------------------------------------------ os textos da conta
+
+/// Com o `config` lido da conta.
+pub const ACCOUNT_SYNCED_TEXT: &str = "Estas preferências estão sincronizadas com a sua conta.";
+/// Com conta e nada guardado nela ainda.
+pub const ACCOUNT_EMPTY_TEXT: &str =
+    "Estas preferências vão para a sua conta assim que você mexer em alguma.";
+/// Sem conta (o link de entrar vem depois, no HTML).
+pub const NO_ACCOUNT_TEXT: &str =
+    "Sem conta, as preferências ficam só neste aparelho. Entre para levá-las aos outros.";
+/// A leitura da conta falhou.
+pub const ACCOUNT_FAILED_TEXT: &str =
+    "Não deu para ler a sua conta agora: as preferências ficam neste aparelho.";
+/// Gravado na conta.
+pub const SAVED_ACCOUNT_TEXT: &str = "Salvo na sua conta.";
+/// Gravado só aqui.
+pub const SAVED_HERE_TEXT: &str = "Salvo neste aparelho.";
+/// O "Copiar JSON".
+pub const COPIED_TEXT: &str = "JSON copiado.";
+/// A espera antes de gravar na conta (o `debounce` do site atual).
+pub const SAVE_DEBOUNCE_MS: u32 = 800;
+/// Quanto o "Salvo..." fica na tela.
+pub const SAVED_MS: u32 = 2500;
+/// Quanto o "JSON copiado." fica na tela.
+pub const COPIED_MS: u32 = 2000;
+
+/// O texto da linha da conta depois da leitura, e a config que a página passa a usar.
+#[must_use]
+pub fn after_account_read(
+    read: centelha_supabase::AccountConfig,
+    local: &Config,
+    touched: bool,
+) -> (&'static str, Option<Config>) {
+    use centelha_supabase::AccountConfig as A;
+    match read {
+        A::Found(account) => (
+            ACCOUNT_SYNCED_TEXT,
+            Some(merge_from_account(account, local, touched)),
+        ),
+        A::Empty => (ACCOUNT_EMPTY_TEXT, None),
+        A::NoAccount => (NO_ACCOUNT_TEXT, None),
+        A::Failed => (ACCOUNT_FAILED_TEXT, None),
+    }
+}
+
+/// [`NO_ACCOUNT_TEXT`] com o "Entre" levando a `entrar/` e de volta para cá.
+#[must_use]
+pub fn no_account_html(base: &str) -> String {
+    format!(
+        "Sem conta, as preferências ficam só neste aparelho. <a href=\"{}entrar/?proximo={}\">Entre</a> para levá-las aos outros.",
+        crate::escape(base),
+        crate::encode_component(&format!("{base}{PATH}/"))
+    )
+}
+
+/// O caminho da página.
+pub const PATH: &str = "configuracoes";

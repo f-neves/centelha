@@ -63,6 +63,7 @@ mod group_text;
 mod http;
 mod js_number;
 mod mutation;
+mod preferences;
 mod query;
 mod retry;
 mod rows;
@@ -156,6 +157,9 @@ pub use group_text::{
 };
 pub use http::{Method, Request, Response, Transport};
 pub use mutation::{Count, Mutation, UpsertOptions, Written};
+pub use preferences::{
+    AccountConfig, ConfigRow, PreferencesApi, account_config, config_mutation, config_query,
+};
 pub use query::{Direction, PublicRelation, Relation, Select};
 pub use rows::{
     Account, Attachment, Character, CharacterStatus, CharacterXp, Clock, MemberRole, Migration,

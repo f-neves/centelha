@@ -27,6 +27,7 @@ pub mod nav;
 pub mod pages;
 pub mod paths_pages;
 pub mod personagem_page;
+pub mod preferences_page;
 pub mod ref_index;
 pub mod refs;
 pub mod reward_page;
@@ -674,6 +675,23 @@ impl Site {
                 },
                 Some(mesas_page::DESCRIPTION),
                 move || view! { <mesas_page::MesasPage base=base.clone() accounts/> }.into_any(),
+            ),
+        });
+        // As preferências de leitura (F12, tarefa 105): o HTML fixo; a tela vem com o pacote da conta. Sem as marcas
+        // do glossário: é um painel de controles, e a tabela de exemplo não é regra.
+        let base = self.base.clone();
+        pages.push(Page {
+            path: format!("{}/index.html", preferences_page::PATH),
+            html: self.document(
+                PageInfo {
+                    path: preferences_page::PATH.to_string(),
+                    title: preferences_page::TITLE.to_string(),
+                    wide: false,
+                    toc: Vec::new(),
+                    refs: false,
+                },
+                Some(preferences_page::DESCRIPTION),
+                move || view! { <preferences_page::PreferencesPage base=base.clone()/> }.into_any(),
             ),
         });
         // As páginas da mesa (F5): o cabeçalho e as abas; o pacote da conta abre a mesa e liga os botões.
