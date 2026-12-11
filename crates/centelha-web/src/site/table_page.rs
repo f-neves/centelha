@@ -1,6 +1,6 @@
-//! As páginas da mesa (`mesa`, `mesa/grupo`, `mesa/criaturas`, `mesa/diario` e `mesa/arquivos`; F5, F7, F10 e F9): o cabeçalho da mesa e a barra de abas,
-//! com o corpo de cada aba vazio até a fatia dela (o Grupo na F6, o Escudo na F8). As Criaturas (F7), o Diário (F10) e os Arquivos (F9) já
-//! têm o seu.
+//! As páginas da mesa (`mesa`, `mesa/grupo`, `mesa/criaturas`, `mesa/diario` e `mesa/arquivos`; F5 a F10): o cabeçalho
+//! da mesa, a barra de abas e o corpo de cada aba (o Escudo na F8, o Grupo na F6, as Criaturas na F7, o Diário na F10
+//! e os Arquivos na F9).
 //!
 //! Port do HTML fixo do `MesaCab.astro` do site atual: o aviso de contas não configuradas, o "Carregando a mesa…",
 //! a linha do erro, a barra (voltar, nome, papel, descrição, convite, editar, sair) e as abas. Quem preenche é a
@@ -15,7 +15,11 @@
 use leptos::prelude::*;
 
 use super::mesas_page::CARD_LOADER;
-use super::{CONTA_PKG_NAME, CRIATURAS_PKG_NAME, FICHA_CARD_PKG_NAME, GRUPO_PKG_NAME};
+use super::roller::RollerPanel;
+use super::{
+    CONTA_PKG_NAME, CRIATURAS_PKG_NAME, ESCUDO_PKG_NAME, FICHA_CARD_PKG_NAME, GRUPO_PKG_NAME,
+};
+use crate::roller::DiceRoller;
 
 /// As abas que já têm página, na ordem do site atual (`mesa-abas.ts`; o teste confere contra a referência de
 /// paridade, `tests/parity/table-open.json`). A tela recebe todas do `centelha-supabase` e preenche as que achar
@@ -98,13 +102,14 @@ pub const PACKAGE_FAILED_TEXT: &str =
 /// O que o corpo mostra enquanto a aba não tem a sua fatia.
 pub const SOON_TEXT: &str = "O conteúdo desta aba chega numa próxima etapa.";
 
-/// O pacote que a aba carrega e a entrada que ele exporta: as Criaturas e o Grupo têm o seu (ADR 0010); as outras
-/// abas, o da conta.
+/// O pacote que a aba carrega e a entrada que ele exporta: o Escudo, as Criaturas e o Grupo têm o seu (ADR 0010);
+/// as outras abas, o da conta.
 #[must_use]
 pub fn package_of(tab: &str) -> (&'static str, &'static str) {
     match tab {
         "criaturas" => (CRIATURAS_PKG_NAME, "criaturas_montar_mesa"),
         "grupo" => (GRUPO_PKG_NAME, "grupo_montar_mesa"),
+        "escudo" => (ESCUDO_PKG_NAME, "escudo_montar_mesa"),
         _ => (CONTA_PKG_NAME, "conta_montar_mesa"),
     }
 }
@@ -116,8 +121,9 @@ pub fn package_of(tab: &str) -> (&'static str, &'static str) {
 pub fn mount_script(base: &str, tab: &str) -> String {
     let (pkg, entry) = package_of(tab);
     let url = format!("{base}pkg/{pkg}.js");
-    // o Grupo resume as fichas com o pacote da ficha resumida, carregado pela mesma função global de `mesas/`
-    let card = if tab == "grupo" {
+    // o Grupo e o Escudo resumem as fichas com o pacote da ficha resumida, carregado pela mesma função global de
+    // `mesas/`
+    let card = if tab == "grupo" || tab == "escudo" {
         format!(
             "let fichaCard = null;
 globalThis.{CARD_LOADER} = () => (fichaCard ||= import(\"{base}pkg/{FICHA_CARD_PKG_NAME}.js\").then(async (m) => {{ await m.default(); return m; }}).catch((e) => {{ fichaCard = null; throw e; }}));
@@ -221,8 +227,9 @@ fn creatures_body(base: &str) -> AnyView {
 
 /// O corpo de cada aba: o HTML fixo da que já tem a sua fatia (a tela do pacote da aba preenche), o aviso nas
 /// outras.
-fn body(tab: &str, base: &str) -> AnyView {
+fn body(tab: &str, base: &str, reference: String) -> AnyView {
     match tab {
+        "escudo" => shield_body(reference).into_any(),
         "criaturas" => creatures_body(base),
         "grupo" => group_body().into_any(),
         "diario" => view! {
@@ -267,6 +274,117 @@ fn body(tab: &str, base: &str) -> AnyView {
         }
         .into_any(),
         _ => view! { <p class="muted">{SOON_TEXT}</p> }.into_any(),
+    }
+}
+
+/// O corpo do Escudo (`mesa.astro`, sem o "Em cena" e sem os relógios): o grupo, o resumo do que os jogadores
+/// veem com o painel que o ajusta (o diálogo do `MesaCab.astro`), os ganchos, as notas, o rolador compacto (a ilha
+/// do rolador) e a Referência relâmpago (`reference`, o miolo que o gerador monta de `regras.json`). As caixas
+/// nascem como no site atual e a tela do pacote da conta as escreve.
+fn shield_body(reference: String) -> impl IntoView {
+    view! {
+        <section class="bloco">
+            <div class="bloco-cab">
+                <h2>"O grupo " <small>"· quem está em pé e como"</small></h2>
+                <div class="bloco-acoes">
+                    <a class="btn mini" id="ir-grupo" href="#">"Ver fichas ›"</a>
+                </div>
+            </div>
+            <div id="grupo-faixa" class="grupo-faixa"><p class="vazio">"Carregando o grupo…"</p></div>
+        </section>
+
+        <div class="escudo-baixo">
+            <div class="eb-col">
+                <section class="bloco">
+                    <div class="bloco-cab">
+                        <h2>"Do outro lado do escudo " <small>"· o que eles veem"</small></h2>
+                        <div class="bloco-acoes"><button class="btn mini" id="rev-abrir" type="button">"Ajustar"</button></div>
+                    </div>
+                    <div id="rev-resumo" class="rev-resumo"></div>
+                </section>
+
+                <section class="bloco">
+                    <div class="bloco-cab">
+                        <h2>"Ganchos & próxima cena"</h2>
+                        <div class="bloco-acoes"><a class="btn mini" id="ir-compendio" href="#">"Compêndio ›"</a></div>
+                    </div>
+                    <div id="ganchos"></div>
+                </section>
+            </div>
+            <div class="eb-col">
+                <section class="bloco">
+                    <div class="bloco-cab">
+                        <h2>"Notas rápidas"</h2>
+                        <div class="bloco-acoes"><a class="btn mini" id="ir-diario" href="#">"Diário ›"</a></div>
+                    </div>
+                    <div id="notas-rapidas"></div>
+                </section>
+
+                <section class="bloco" id="sec-rolagem">
+                    <div class="bloco-cab"><h2>"Rolagem atrás do escudo"</h2></div>
+                    <RollerPanel compact=true/>
+                    <DiceRoller/>
+                </section>
+
+                <section class="bloco">
+                    <div class="bloco-cab">
+                        <h2>"Referência relâmpago"</h2>
+                        <div class="bloco-acoes"><a class="btn mini" id="ir-referencia" href="#">"Escudo completo ›"</a></div>
+                    </div>
+                    <div class="ref-rapida" inner_html=reference></div>
+                </section>
+            </div>
+        </div>
+
+        <dialog id="rev-dlg" class="mesa-dlg dlg-larga rev-dlg" aria-labelledby="rev-dlg-t">
+            <form method="dialog">
+                <h3 id="rev-dlg-t">"O que os jogadores veem"</h3>
+
+                <section class="rev-sec">
+                    <h4 class="rev-h">"Dos inimigos " <small>"criaturas e NPCs no rastreador"</small></h4>
+                    <p class="rev-nota">"A Vida deles, quando o combate está aberto na tela do jogador."</p>
+                    <div id="rev-inimigos"></div>
+                    <label class="rev-chk" title="Ataque, dano, defesa e absorção do inimigo. Vale lembrar que criaturas do bestiário são páginas públicas do site: esconder aqui é etiqueta de mesa, não segredo de estado.">
+                        <input type="checkbox" id="rv-stats"/>
+                        <span><strong>"Números de ataque e defesa"</strong><small>"Atq, Dano, Def e Absorção no card do inimigo"</small></span>
+                    </label>
+                    <label class="rev-chk" title="Cego, Sangrando, Caído, Amedrontado. Costuma valer a pena deixar à vista: em geral foi o próprio grupo que causou, e esconder faz o jogador jogar no escuro sobre a própria jogada.">
+                        <input type="checkbox" id="rv-cond"/>
+                        <span><strong>"Condições"</strong><small>"Cego, Sangrando, Caído… normalmente foi o grupo que causou"</small></span>
+                    </label>
+                </section>
+
+                <section class="rev-sec">
+                    <h4 class="rev-h">"De um personagem para o outro " <small>"na aba Grupo"</small></h4>
+                    <p class="rev-nota">"A ficha de cada jogador é dele; isto decide quanto dela os companheiros alcançam."</p>
+                    <div id="rev-fichas"></div>
+                    <label class="rev-chk" title="Ataque, dano, as três defesas, absorção e iniciativa de cada um. É o que um grupo que treina junto sabe: dá para combinar tática sem abrir Habilidades, história e Centelha.">
+                        <input type="checkbox" id="rv-status"/>
+                        <span><strong>"Status"</strong><small>"ataque, dano, defesas, absorção e iniciativa um do outro"</small></span>
+                    </label>
+                    <label class="rev-chk" title="Vale na ficha e no rastreador. Desligada, o aliado aparece no combate com a palavra do estado (Ferido, Grave) em vez do número: dá para socorrer sem saber a conta.">
+                        <input type="checkbox" id="rv-vida"/>
+                        <span><strong>"Vida"</strong><small>"a Vida um do outro, na aba Grupo e na barra do combate"</small></span>
+                    </label>
+                    <label class="rev-chk" title="Energia e Mana são plano de ação: quantas vezes ainda dá para usar a Arte, quanto ainda dá para conjurar. Por padrão ficam com o dono.">
+                        <input type="checkbox" id="rv-energia"/>
+                        <span><strong>"Energia e Mana"</strong><small>"as reservas dos companheiros"</small></span>
+                    </label>
+                    <p class="rev-aviso" id="rv-aviso" hidden>"Com a ficha inteira à mostra, estes três já vão junto."</p>
+                </section>
+
+                <section class="rev-sec">
+                    <h4 class="rev-h">"O que já está liberado " <small>"clique para ir até lá"</small></h4>
+                    <p class="rev-nota">"Cada item destes tem um interruptor próprio na aba dele. Aqui é só o placar."</p>
+                    <div id="rev-liberado" class="rev-contas"></div>
+                </section>
+
+                <div class="dlg-btns">
+                    <button type="button" class="btn" id="rv-cancelar">"Cancelar"</button>
+                    <button type="button" class="btn primary" id="rv-salvar">"Salvar"</button>
+                </div>
+            </form>
+        </dialog>
     }
 }
 
@@ -376,9 +494,16 @@ fn group_body() -> impl IntoView {
 
 /// Uma página da mesa. `accounts`: o build tem o endereço e a chave pública do Supabase.
 #[component]
-pub fn TablePageView(base: String, accounts: bool, page: TablePage) -> impl IntoView {
+pub fn TablePageView(
+    base: String,
+    accounts: bool,
+    page: TablePage,
+    /// O miolo da Referência relâmpago do Escudo (`shield_reference::inner_html`); as outras abas não usam.
+    #[prop(optional)]
+    reference: String,
+) -> impl IntoView {
     let script = mount_script(&base, page.tab);
-    let corpo = body(page.tab, &base);
+    let corpo = body(page.tab, &base, reference);
     let tabs = PAGES
         .iter()
         .map(|t| {
@@ -477,6 +602,45 @@ mod tests {
     }
 
     #[test]
+    fn the_shield_has_its_boxes_the_roller_and_the_panel() {
+        let h = html(page("escudo"), true);
+        for id in [
+            "grupo-faixa",
+            "rev-resumo",
+            "rev-abrir",
+            "ganchos",
+            "notas-rapidas",
+            "sec-rolagem",
+            "ir-grupo",
+            "ir-compendio",
+            "ir-diario",
+            "ir-referencia",
+            "rev-dlg",
+            "rev-inimigos",
+            "rev-fichas",
+            "rv-stats",
+            "rv-cond",
+            "rv-status",
+            "rv-vida",
+            "rv-energia",
+            "rv-aviso\" hidden",
+            "rev-liberado",
+            "rv-cancelar",
+            "rv-salvar",
+        ] {
+            assert!(h.contains(&format!("id=\"{id}")), "{id}");
+        }
+        assert!(!h.contains(SOON_TEXT));
+        assert!(h.contains("rolador panel compact") && h.contains("data-rd=\"roll\""));
+        // o pacote dele (ADR 0010) e o da ficha resumida, como no Grupo
+        assert!(h.contains("/centelha/pkg/centelha_escudo.js") && h.contains("escudo_montar_mesa"));
+        assert!(!h.contains("centelha_conta.js"));
+        assert!(h.contains(&format!("globalThis.{CARD_LOADER} = ")));
+        // sem o "Em cena" e sem os relógios
+        assert!(!h.contains("combate-faixa") && !h.contains("relogios"));
+    }
+
+    #[test]
     fn the_creatures_tab_loads_its_own_package() {
         let h = html(page("criaturas"), true);
         assert!(h.contains("/centelha/pkg/centelha_criaturas.js"), "{h}");
@@ -506,7 +670,6 @@ mod tests {
             assert!(h.contains(&format!("id=\"{id}")), "{id}");
         }
         assert!(!h.contains(SOON_TEXT));
-        assert!(html(page("escudo"), true).contains(SOON_TEXT));
         let files = html(page("arquivos"), true);
         for id in [
             "aq-acoes",

@@ -270,6 +270,16 @@ function addRoutes(fakeAuth) {
       return { status: 204 };
     });
   }
+  // o Escudo (F8): os ganchos e a contagem do Códice do Mestre (o nome da tabela montado por partes, ADR 0011)
+  fakeAuth.route('GET', (p) => p === `/rest/v1/mesa_${'co' + 'dex'}`, ({ entry, session }) => {
+    if (!session) return denied;
+    if (eq(entry.query.mesa_id) !== MASTER_TABLE) return { json: [] };
+    const rows = [
+      { id: 'p2-cx-1', nome: 'O farol <apagado>', resumo: 'Alguém viu luz na torre', tipo: 'gancho', visivel_jogadores: true },
+      { id: 'p2-cx-2', nome: 'A dívida', resumo: '', tipo: 'gancho', visivel_jogadores: false },
+    ];
+    return { json: entry.query.tipo === 'eq.gancho' ? rows : rows.map((r) => ({ visivel_jogadores: r.visivel_jogadores })) };
+  });
   // o Grupo: os colegas vistos por fora, o resumo gravado
   fakeAuth.route('POST', (p) => p === '/rest/v1/rpc/grupo_visivel', ({ session }) => (session
     ? { json: [{ id: 'p2-g9', nome: 'Colega', conceito: null, dono_id: 'outra-pessoa', imagem_path: null, nivel: 'fisico', dados: { forca: 2, destreza: 3, vigor: 1, aparencia: 2, raca: 'elfo' }, extra: { pv: 14 } }] }
@@ -392,6 +402,7 @@ export async function checkMesaPart(env, rel, ctx, viewer) {
     if (got.abas.length !== 5 || escudo?.href !== `${base}mesa?id=${MASTER_TABLE}` || !escudo?.aparece || !escudo?.atual || grupo?.href !== `${base}mesa/grupo?id=${MASTER_TABLE}` || grupo?.atual) say('as abas');
     if (got.voltar !== `${base}mesas` || got.titulo !== 'Mesa do Norte · Centelha') say('o voltar e o título');
     if (JSON.stringify(got.trilha) !== JSON.stringify(['Início', 'Mesas / Fichas', 'Mesa do Norte'])) say('a trilha');
+    await checkShield({ page, ev, press, problem, calls, waitUntil, base });
 
     // o novo código: cancelado não chama nada; confirmado troca o código
     const codes = () => calls.filter((c) => c.path === '/rest/v1/rpc/regenerar_codigo').length;
@@ -432,7 +443,7 @@ export async function checkMesaPart(env, rel, ctx, viewer) {
     if (typed.nome !== 'Mesa do Norte' || typed.desc !== 'Às sextas') problem(`o formulário não abriu com o que a mesa tem: ${JSON.stringify(typed)}`);
     await page.waitFor("document.getElementById('mesa-nome').textContent === 'Mesa Nova'", 8000)
       .catch(() => problem('o nome editado não voltou ao cabeçalho'));
-    const patch = calls.find((c) => c.method === 'PATCH' && c.path === '/rest/v1/mesas');
+    const patch = calls.find((c) => c.method === 'PATCH' && c.path === '/rest/v1/mesas' && !c.body?.includes('"revelar"'));
     if (!patch || JSON.stringify(JSON.parse(patch.body ?? 'null')) !== JSON.stringify({ nome: 'Mesa Nova', descricao: 'Aos sábados' }) || patch.query !== `?id=eq.${MASTER_TABLE}`) problem(`a edição mandou: ${JSON.stringify(patch)}`);
     if (await ev(page, "document.getElementById('mesa-desc').textContent") !== 'Aos sábados') problem('a descrição editada não voltou ao cabeçalho');
 
@@ -563,6 +574,74 @@ export async function checkMesaPart(env, rel, ctx, viewer) {
 }
 
 /** A entrada com sessão do Diário: o mestre na mesa dele, depois o jogador na outra. */
+/**
+ * O Escudo do mestre (F8): o pacote dele (ADR 0010) e o da ficha resumida, o grupo com as barras, os ganchos, as notas,
+ * o resumo do que os jogadores veem, o painel (contagem, trava, gravar) e a página a 1280 e a 375 px sem rolagem de lado.
+ */
+async function checkShield({ page, ev, press, problem, calls, waitUntil, base }) {
+  await page.waitFor("document.querySelectorAll('#grupo-faixa .pj').length > 0 && document.querySelectorAll('#ganchos .gancho').length > 0 && !!document.querySelector('#rev-resumo li')", 15000)
+    .catch(async () => problem(`o Escudo não desenhou: ${await ev(page, "document.getElementById('mesa-corpo')?.innerHTML.slice(0, 400)").catch(() => '?')}`));
+  const S = `(() => {
+    const q = (s) => [...document.querySelectorAll(s)];
+    return {
+      wasm: performance.getEntriesByType('resource').map((r) => r.name.split('?')[0]).filter((n) => n.endsWith('.wasm') && n.includes('/pkg/')).map((n) => n.split('/').pop()),
+      pjs: q('#grupo-faixa .pj .pj-nome').map((e) => e.textContent),
+      barras: q('#grupo-faixa .pj .hpbar').length,
+      ganchos: q('#ganchos .gancho .g-t').map((e) => e.textContent),
+      notas: document.getElementById('notas-rapidas').textContent.trim(),
+      resumo: q('#rev-resumo li').length,
+      rolador: !!document.querySelector('.rolador.compact [data-rd="roll"]'),
+      referencia: q('.ref-rapida details').length,
+      atalhos: ['ir-grupo', 'ir-diario'].map((id) => document.getElementById(id)?.getAttribute('href')),
+      coluna: getComputedStyle(document.querySelector('.escudo-baixo')).gridTemplateColumns.split(' ').length,
+      deLado: document.documentElement.scrollWidth > innerWidth + 1,
+      fundoPj: getComputedStyle(document.querySelector('#grupo-faixa .pj')).borderLeftWidth,
+    };
+  })()`;
+  const s = await ev(page, S);
+  const say = (m) => problem(`Escudo, ${m}: ${JSON.stringify(s)}`);
+  if (!s.wasm.includes('centelha_escudo_bg.wasm') || !s.wasm.includes('centelha_ficha_card_bg.wasm') || s.wasm.includes('centelha_conta_bg.wasm')) say('o WebAssembly baixado');
+  if (JSON.stringify(s.pjs) !== JSON.stringify(['Kael', 'Vaga do arqueiro'])) say('o grupo');
+  if (s.barras < 2) say('as barras de Vida');
+  if (s.ganchos.length !== 2 || s.ganchos[0] !== 'O farol <apagado>' || !s.ganchos[1].startsWith('A dívida')) say('os ganchos (com o HTML escapado)');
+  if (!s.notas) say('as notas rápidas');
+  if (!s.rolador || s.referencia < 3) say('o rolador e a Referência relâmpago');
+  if (s.atalhos[0] !== `${base}mesa/grupo?id=${MASTER_TABLE}` || s.atalhos[1] !== `${base}mesa/diario?id=${MASTER_TABLE}`) say('os atalhos');
+  if (s.fundoPj !== '3px') say('o CSS do grupo');
+  if (s.coluna !== 2 || s.deLado) say('a 1280 px, as duas colunas sem rolagem de lado');
+  // a 375 px: uma coluna, sem rolagem de lado
+  await page.send('Emulation.setDeviceMetricsOverride', { width: 375, height: 812, deviceScaleFactor: 1, mobile: true });
+  await new Promise((ok) => setTimeout(ok, 300));
+  const phone = await ev(page, S);
+  if (phone.coluna !== 1 || phone.deLado) problem(`Escudo a 375 px: ${JSON.stringify({ coluna: phone.coluna, deLado: phone.deLado, largura: await ev(page, 'document.documentElement.scrollWidth') })}`);
+  // o painel a 375 px: abre, conta, "A ficha inteira" trava e marca as três caixas, sair dela devolve o que a pessoa
+  // tinha marcado, e grava o revelar
+  await press(page, '#rev-abrir');
+  await page.waitFor("document.getElementById('rev-dlg').open && !document.getElementById('rev-liberado').textContent.includes('contando')", 8000)
+    .catch(() => problem('o painel não abriu ou não contou'));
+  const counted = await ev(page, "[...document.querySelectorAll('#rev-liberado .rev-conta')].map((a) => a.textContent.replace(/\\s+/g, ' ').trim())");
+  if (!counted.some((t) => t.startsWith('1 /2') || t.startsWith('1/2') || /^1\s*\/\s*2/.test(t))) problem(`a contagem do Códice: ${JSON.stringify(counted)}`);
+  const panelWide = await ev(page, "document.getElementById('rev-dlg').getBoundingClientRect().width <= innerWidth && document.documentElement.scrollWidth <= innerWidth + 1");
+  if (!panelWide) problem('o painel a 375 px passou da tela');
+  const boxes = "(['rv-status', 'rv-vida', 'rv-energia'].map((id) => { const e = document.getElementById(id); return [e.checked, e.disabled]; }).concat([[!document.getElementById('rv-aviso').hidden]]))";
+  const pick = (v) => ev(page, `document.querySelector('input[name=rv-ficha][value=${v}]').click()`);
+  await pick('fisico');
+  await ev(page, "(() => { const e = document.getElementById('rv-vida'); if (e.checked) e.click(); })()");
+  await pick('tudo');
+  const all = await ev(page, boxes);
+  await pick('fisico');
+  const back = await ev(page, boxes);
+  if (JSON.stringify(all) !== JSON.stringify([[true, true], [true, true], [true, true], [true]])) problem(`"A ficha inteira" não travou as caixas: ${JSON.stringify(all)}`);
+  if (back[1][0] || back[1][1] || back[3][0]) problem(`sair de "A ficha inteira" não devolveu a Vida apagada: ${JSON.stringify(back)}`);
+  const before = calls.filter((c) => c.method === 'PATCH' && c.path === '/rest/v1/mesas').length;
+  await press(page, '#rv-salvar');
+  const saved = await waitUntil(() => calls.filter((c) => c.method === 'PATCH' && c.path === '/rest/v1/mesas').length > before);
+  const body = saved ? JSON.parse(calls.filter((c) => c.method === 'PATCH' && c.path === '/rest/v1/mesas').at(-1).body) : null;
+  if (!body?.revelar || Object.keys(body.revelar).join() !== 'vidaInimigo,statsInimigo,condInimigo,fichaColegas,statusColegas,vidaColegas,energiaColegas' || body.revelar.vidaColegas !== false || body.revelar.fichaColegas !== 'fisico') problem(`o revelar gravado: ${JSON.stringify(body)}`);
+  await page.waitFor("!document.getElementById('rev-dlg').open", 5000).catch(() => problem('o painel não fechou depois de gravar'));
+  await page.send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 900, deviceScaleFactor: 1, mobile: false });
+}
+
 async function checkDiary({ fakeAuth, base, open, ev, ready, dialogOpen, press, problem, calls }) {
   freshDiary(fakeAuth);
   const wait = (ms) => new Promise((ok) => setTimeout(ok, ms));

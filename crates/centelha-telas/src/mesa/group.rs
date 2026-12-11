@@ -268,9 +268,39 @@ pub fn avatar_html(name: &str, src: Option<&str>) -> String {
 
 /// `avatarHTML(nome, src, cls)`: o mesmo, com a classe de tamanho (`av-p`...).
 pub fn avatar_class_html(name: &str, src: Option<&str>, class: &str) -> String {
+    avatar_wound_html(name, src, class, None)
+}
+
+/// `tintaFerimento(pct)` do site atual: abaixo de 50% de Vida, o tom (de 48, âmbar, a 0, vermelho) e a opacidade
+/// (de 0,2 a 0,65, com duas casas) da tinta do retrato.
+fn wound_tint(pct: Option<f64>) -> Option<(f64, String)> {
+    let p = pct?.clamp(0.0, 100.0);
+    if p > 50.0 {
+        return None;
+    }
+    let t = (50.0 - p) / 50.0;
+    let hue = (48.0 * (1.0 - t) + 0.5).floor();
+    // `+(0.2 + t * 0.45).toFixed(2)`: duas casas, sem os zeros do fim
+    let op: f64 = format!("{:.2}", 0.2 + t * 0.45).parse().unwrap_or(0.2);
+    Some((hue, centelha_supabase::js_number_text(op)))
+}
+
+/// `avatarHTML(nome, src, cls, pct)`: com a Vida em porcentagem, o retrato abaixo da metade ganha a tinta.
+pub fn avatar_wound_html(name: &str, src: Option<&str>, class: &str, pct: Option<f64>) -> String {
+    let tint = wound_tint(pct);
+    let (wound, wounded) = match &tint {
+        Some((h, op)) => (
+            format!(
+                "<span class=\"av-fer\" style=\"--fer-h:{};--fer-op:{op}\"></span>",
+                centelha_supabase::js_number_text(*h)
+            ),
+            " av-ferido",
+        ),
+        None => (String::new(), ""),
+    };
     if let Some(src) = src.filter(|s| !s.is_empty()) {
         return format!(
-            "<span class=\"av {class}\"><img src=\"{}\" alt=\"\" loading=\"lazy\" /></span>",
+            "<span class=\"av {class}{wounded}\"><img src=\"{}\" alt=\"\" loading=\"lazy\" />{wound}</span>",
             escape(src)
         );
     }
@@ -286,7 +316,7 @@ pub fn avatar_class_html(name: &str, src: Option<&str>, class: &str) -> String {
         (h * 31 + first) % 360
     });
     format!(
-        "<span class=\"av av-vazio {class}\" style=\"--av-h:{hue}\"><span class=\"av-i cinzel\">{}</span></span>",
+        "<span class=\"av av-vazio {class}{wounded}\" style=\"--av-h:{hue}\"><span class=\"av-i cinzel\">{}</span>{wound}</span>",
         escape(&initial)
     )
 }

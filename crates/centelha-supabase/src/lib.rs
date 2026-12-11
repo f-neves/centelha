@@ -67,6 +67,7 @@ mod query;
 mod retry;
 mod rows;
 mod session;
+mod shield_page;
 mod storage;
 mod table_creatures;
 mod table_files_page;
@@ -77,6 +78,16 @@ mod transport;
 mod write;
 
 pub use js_number::js_number_text;
+pub use shield_page::{
+    CHARACTER_DEFAULT_NAME as SHIELD_CHARACTER_DEFAULT_NAME, CreaturesVisible, FilesVisible,
+    GM_COMPENDIUM_ID_COLUMN, GM_COMPENDIUM_TABLE, GmCompendiumEntry, GmCompendiumVisible,
+    HOOKS_OLD_DATABASE_TEXT, HookItem, HooksRead, LastSessionRow, NO_CHARACTERS_TEXT,
+    NO_HOOKS_TEXT, NO_NOTES_TEXT, NOTE_CUT, NOTE_DEFAULT_TITLE, NextScene, NotesVisible, QuickNote,
+    QuickNoteRow, QuickNotesRead, Released, ReleasedQueries, ReleasedRead, Reveal, RevealForm,
+    SessionsVisible, ShieldApi, ShieldCharacter, ShieldContext, ShieldGroupRead, VisibleFlag,
+    hooks_query, last_session_query, note_excerpt, quick_notes_query, released_queries,
+    reveal_default, shield_characters_query,
+};
 
 pub use character_files::{
     AttachmentUpload, EMPTY_FILES_TEXT, FILES_BUCKET, FileItem, FileKind, FileList, FilesApi,

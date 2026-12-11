@@ -48,6 +48,15 @@ set -- .
 for e in $EXTENSOES; do set -- "$@" ":(exclude,icase,glob)**/*.$e"; done
 procurar --cached -z --text -i -o -E -e "$TERMOS_TRECHO" -e "$TERMOS_PALAVRA" -- "$@"
 so_preparados < "$tmp/bruto" > "$tmp/conteudo"
+# Os lugares da exceção do Códice do Mestre (R27, ADR 0011): o achado deles sai e volta só o que sobra no
+# conteúdo preparado depois de apagar os nomes exatos.
+awk -F '\t' -v re="$LUGARES_CODICE" '$1 !~ re' "$tmp/conteudo" > "$tmp/fora"
+awk -F '\t' -v re="$LUGARES_CODICE" '$1 ~ re { print $1 }' "$tmp/conteudo" | sort -u > "$tmp/lugares"
+while IFS= read -r f; do
+	git show ":$f" | mascara_codice | grep -o -i -E -e "$TERMOS_TRECHO" -e "$TERMOS_PALAVRA" \
+		| sed "s|^|$f	|" >> "$tmp/fora"
+done < "$tmp/lugares"
+mv "$tmp/fora" "$tmp/conteudo"
 if [ -s "$tmp/conteudo" ]; then
 	# Cada termo aparece uma vez por arquivo, mesmo que se repita no texto.
 	awk -F '\t' '{ t = tolower($2); gsub(/^[^a-z]+|[^a-z]+$/, "", t)

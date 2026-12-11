@@ -50,6 +50,61 @@ const ROLE_WORDS_HISTORIC: &[&str] = &[
     "fc32457250",  // merge do clippy do xtask
 ];
 
+/// O nome da tabela do Códice do Mestre, que o banco do site atual usa, e os dois que andam com ele (R27, ADR 0011):
+/// passam só exatamente assim e só nos lugares de [`COMPENDIUM_PLACES`]. O termo solto continua barrado em toda
+/// parte, e também colado em outra letra (um nome a mais não passa).
+const COMPENDIUM_NAMES: &[&str] = &[
+    concat!("mesa_", "co", "dex"),
+    concat!("co", "dex", "_id"),
+    concat!("co", "dex", "/"),
+];
+
+/// Onde os nomes de [`COMPENDIUM_NAMES`] podem aparecer: o cliente do Supabase (o código e os testes) e a
+/// referência de paridade do Escudo. Um prefixo termina em `/`; o resto é um arquivo só.
+const COMPENDIUM_PLACES: &[&str] = &[
+    "crates/centelha-supabase/src/",
+    "crates/centelha-supabase/tests/",
+    "tests/parity/shield-page.json",
+];
+
+/// O lugar aceita os nomes do Códice do Mestre.
+fn compendium_place(place: &str) -> bool {
+    let place = place.replace('\\', "/");
+    COMPENDIUM_PLACES.iter().any(|p| {
+        if p.ends_with('/') {
+            place.starts_with(p)
+        } else {
+            place == *p
+        }
+    })
+}
+
+/// Apaga (troca por espaço) cada nome exato de [`COMPENDIUM_NAMES`] no texto já em minúsculas. Exato: sem letra,
+/// número ou `_` colado antes, nem depois (o terceiro nome já termina na barra).
+fn mask_compendium(lower: &[u8]) -> Vec<u8> {
+    let word = |b: u8| b.is_ascii_alphanumeric() || b == b'_';
+    let mut out = lower.to_vec();
+    for name in COMPENDIUM_NAMES {
+        let n = name.as_bytes();
+        if n.len() > lower.len() {
+            continue;
+        }
+        for i in 0..=lower.len() - n.len() {
+            if &lower[i..i + n.len()] != n {
+                continue;
+            }
+            let before = i.checked_sub(1).map(|j| lower[j]);
+            let after = lower.get(i + n.len()).copied();
+            let closed = n.last() == Some(&b'/');
+            if before.is_some_and(word) || (!closed && after.is_some_and(word)) {
+                continue;
+            }
+            out[i..i + n.len()].fill(b' ');
+        }
+    }
+    out
+}
+
 /// Termos procurados no metadado de imagem e em arquivo binário.
 const BINARY_MARKERS: &[&str] = &[
     concat!("cla", "ude"),
@@ -141,14 +196,16 @@ pub(crate) fn scan_file(place: &str, path: &Path, bytes: &[u8]) -> Vec<Finding> 
             }),
         }
     } else if std::str::from_utf8(bytes).is_ok() {
-        out.extend(
-            text_terms(&bytes.to_ascii_lowercase())
-                .into_iter()
-                .map(|term| Finding {
-                    place: place.to_string(),
-                    term: term.to_string(),
-                }),
-        );
+        let lower = bytes.to_ascii_lowercase();
+        let lower = if compendium_place(place) {
+            mask_compendium(&lower)
+        } else {
+            lower
+        };
+        out.extend(text_terms(&lower).into_iter().map(|term| Finding {
+            place: place.to_string(),
+            term: term.to_string(),
+        }));
     } else {
         out.extend(binary_findings(place, bytes));
     }
@@ -253,6 +310,44 @@ mod tests {
             1
         );
         assert!(scan_text("m", "Arquitetura e Engenharia").is_empty());
+    }
+
+    #[test]
+    fn the_compendium_names_pass_only_exact_and_only_in_their_places() {
+        let table = concat!("mesa_", "co", "dex");
+        let column = concat!("co", "dex", "_id");
+        let path = concat!("co", "dex", "/");
+        let file =
+            |place: &str, text: &str| scan_file(place, Path::new(place), text.as_bytes()).len();
+        let supabase = "crates/centelha-supabase/src/shield_page.rs";
+        // os três nomes exatos, nos três lugares
+        for place in [
+            supabase,
+            "crates/centelha-supabase/tests/shield_page.rs",
+            "tests/parity/shield-page.json",
+        ] {
+            let text =
+                format!("const T: &str = \"{table}\"; \"{column}\" /rest/v1/{table}?id=1 {path}x");
+            assert_eq!(file(place, &text), 0, "{place}");
+        }
+        // o termo solto continua barrado, mesmo nos lugares da exceção
+        assert_eq!(file(supabase, concat!("o ", "co", "dex da mesa")), 1);
+        // um nome a mais também
+        assert_eq!(file(supabase, &format!("{table}x")), 1);
+        assert_eq!(file(supabase, &format!("x{column}")), 1);
+        assert_eq!(file(supabase, &format!("{column}2")), 1);
+        // e os nomes exatos fora dos lugares
+        for place in [
+            "crates/centelha-telas/src/escudo.rs",
+            "tests/parity/group-page.json",
+            "crates/centelha-supabase-x/src/a.rs",
+            "docs/adr/0011.md",
+        ] {
+            assert_eq!(file(place, table), 1, "{place}");
+            assert_eq!(file(place, column), 1, "{place}");
+        }
+        // o nome do arquivo não ganha exceção
+        assert_eq!(scan_text("n", table).len(), 1);
     }
 
     #[test]

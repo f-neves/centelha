@@ -41,3 +41,8 @@ pub const CRIATURAS_PKG_NAME: &str = "centelha_criaturas";
 /// Grupo, sem o Leptos e sem o motor (o resumo das fichas vem do pacote da ficha resumida). Só `mesa/grupo` o
 /// carrega, por `import()`, no lugar do pacote da conta.
 pub const GRUPO_PKG_NAME: &str = "centelha_grupo";
+
+/// O WebAssembly do Escudo do mestre (`centelha-escudo`, ADR 0010, F8): a casca da mesa, a sessão e a tela do
+/// Escudo, sem o Leptos e sem o motor (o resumo das fichas vem do pacote da ficha resumida). Só `mesa` o carrega,
+/// por `import()`, no lugar do pacote da conta.
+pub const ESCUDO_PKG_NAME: &str = "centelha_escudo";
