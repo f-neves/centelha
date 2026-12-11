@@ -29,12 +29,19 @@
 //   tema com a página aberta
 //                      o tema trocado pela barra com `configuracoes/` aberta: o nome do tema, a paleta e os botões
 //                      seguem, e a cor mexida depois vai para o tema novo (tarefa 123, item 5);
+//   tema pelas preferências
+//                      Legível escolhido em `configuracoes/`: os botões de tema da barra seguem (`aria-pressed`)
+//                      (tarefa 124, item 2);
 //   ficha              `ficha/` a 1600 px: com a largura da Ficha em 72rem e em "Tela toda", o artigo fica mais
 //                      largo que os 60rem do padrão (tarefa 121, item 1);
 //   tabelas            a 1280 px, como no site atual (`global.css:231`): a tabela de um capítulo segue a largura das
 //                      tabelas (o padrão é a do texto, 46rem; "Larga", 60rem, para na área de conteúdo, 100vw menos
 //                      24rem; "Igual ao texto" volta aos 46rem), e a tabela de exemplo de `configuracoes/`, dentro da
 //                      `<section>`, não muda com o "Larga" (tarefa 123, item 8);
+//   tabela em duas colunas
+//                      a 1280 px, em duas colunas e com a tabela larga: a tabela de `regras/combate/` atravessa as
+//                      duas colunas (`column-span: all`, como no atual), e o bloco seguinte começa abaixo dela
+//                      (tarefa 124, item 1);
 //   capítulo           `regras/combate/` com a config no cache e sem conta: as variáveis, os `data-*` e a folha das
 //                      cores já no <html> no primeiro quadro (o primeiro `requestAnimationFrame`, antes de pintar), e
 //                      a coluna com a largura da config. O pulo de layout (CLS) sai só no resumo: a troca de fonte
@@ -327,13 +334,16 @@ export async function checkPrefsPart(env, rel, ctx, viewer) {
       const bounds = article.getBoundingClientRect();
       const middle = bounds.left + bounds.width / 2;
       const table = wrap.getBoundingClientRect();
+      // o bloco seguinte começa abaixo da tabela: sem o column-span, o texto da outra coluna ocupa a mesma faixa
+      const next = wrap.nextElementSibling;
       return {
         columns: getComputedStyle(article).columnCount,
         span: getComputedStyle(wrap).columnSpan,
         crosses: table.left < middle && table.right > middle,
+        below: !!next && next.getBoundingClientRect().top >= table.bottom - 1,
       };
     })()`);
-    if (layout.columns !== '2' || layout.span !== 'all' || !layout.crosses) {
+    if (layout.columns !== '2' || layout.span !== 'all' || !layout.crosses || !layout.below) {
       problem(`a tabela de Combate a 1280 px: ${JSON.stringify(layout)}`);
     }
     return 'tabela de Combate a 1280 px';

@@ -24,6 +24,8 @@
 //   entrar sem configuração
 //                          sem os `<meta>` da configuração a página não baixa o pacote da conta, não pede nada ao
 //                          servidor e o texto não muda.
+//   capítulos da barra     o nome acessível dos links de capítulo tem espaço entre o número e o título ("I O
+//                          Coração do Sistema"), como no atual; o innerText quebra a linha nos dois (tarefa 111).
 //
 // As entradas rodam em abas ao mesmo tempo: cada uma conta os pedidos da PRÓPRIA aba (o que o navegador mandou ao
 // servidor falso), e não a lista global do servidor, que mistura as outras. A barra das outras páginas (sem
@@ -94,9 +96,11 @@ export async function checkAccountPart(env, rel, ctx, viewer) {
     const { page } = await open(rel);
     const { root } = await page.send('DOM.getDocument');
     const names = [];
-    for (const [slug, expected] of [
-      ['coracao-do-sistema', 'I O Coração do Sistema'],
-      ['atributos', 'II Atributos & Habilidades'],
+    // O nome acessível leva espaço entre o número e o título, como no atual; o innerText quebra a linha nos dois
+    // sites, porque os itens do link são flex (tarefa 111).
+    for (const [slug, numeral, title] of [
+      ['coracao-do-sistema', 'I', 'O Coração do Sistema'],
+      ['atributos', 'II', 'Atributos & Habilidades'],
     ]) {
       const selector = `.toc a[href$="/regras/${slug}/"]`;
       const { nodeId } = await page.send('DOM.querySelector', { nodeId: root.nodeId, selector });
@@ -107,7 +111,8 @@ export async function checkAccountPart(env, rel, ctx, viewer) {
       const visible = await ev(page, `document.querySelector(${JSON.stringify(selector)}).innerText`);
       const { nodes } = await page.send('Accessibility.getPartialAXTree', { nodeId, fetchRelatives: false });
       const name = nodes.find((n) => n.role?.value === 'link')?.name?.value;
-      if (visible !== expected || name !== expected) problem(`${slug}: innerText ${JSON.stringify(visible)}, nome acessível ${JSON.stringify(name)}`);
+      if (visible !== `${numeral}
+${title}` || name !== `${numeral} ${title}`) problem(`${slug}: innerText ${JSON.stringify(visible)}, nome acessível ${JSON.stringify(name)}`);
       names.push(`${visible} / ${name}`);
     }
     return names.join(', ');

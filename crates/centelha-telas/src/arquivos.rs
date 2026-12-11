@@ -188,6 +188,12 @@ pub async fn open(
     reload(page, api, base, &files).await.then_some(files)
 }
 
+/// O arquivo escolhido que não se deixou ler (o `arrayBuffer` falhou). No site atual o `File` vai direto ao
+/// envio, e a falha chega como a do envio: "Erro ao enviar: <motivo>". O motivo de reserva é o da ficha.
+pub fn read_failed(page: &impl Page, reason: &str) {
+    page.error(&format!("Erro ao enviar: {reason}"));
+}
+
 /// "Enviar arquivo": enviou, a lista é lida de novo; não, abre o erro.
 pub async fn upload(
     page: &impl Page,

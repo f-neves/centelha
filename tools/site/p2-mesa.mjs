@@ -849,6 +849,8 @@ async function checkFiles({ fakeAuth, open, ev, ready, dialogOpen, press, proble
   } else {
     problem('faltou o aviso de leitura do arquivo');
   }
+  // o campo fica vazio depois do aviso, para o mesmo arquivo poder ser escolhido de novo
+  if (await ev(page, "document.getElementById('aq-file').files.length") !== 0) problem('o campo do arquivo não ficou vazio depois da leitura que falhou');
   if (calls.some((c) => c.method === 'POST' && c.path.startsWith('/storage/v1/object/mesa/')) ||
       writes('POST', '/rest/v1/arquivos').length !== 1) problem('a leitura que falhou enviou ou registrou o arquivo');
   await chooseFile();
