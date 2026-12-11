@@ -49,7 +49,7 @@ import { ACCOUNT_ENTRIES, checkAccountPart, isAccountViewer } from './p2-conta.m
 import { MESA_ENTRIES, MESA_RELS, checkMesaPart, isMesaEntry } from './p2-mesa.mjs';
 import { BESTIARY_TABLE_ENTRIES, checkBestiaryTablePart, expectedFailure as tableFailure, isBestiaryTableEntry } from './p2-bestiario-mesa.mjs';
 import { PREFS_ENTRIES, PREFS_REL, checkPrefsPart, isPrefsEntry } from './p2-preferencias.mjs';
-import { MESAS_ENTRIES, MESAS_REL, checkMesasPart, isMesasEntry } from './p2-mesas.mjs';
+import { MESAS_ENTRIES, MESAS_REL, checkMesasPart, expectedFailure as mesasFailure, isMesasEntry } from './p2-mesas.mjs';
 import { PERSONAGEM_ENTRIES, PERSONAGEM_REL, checkPersonagemPart, isPersonagemEntry } from './p2-personagem.mjs';
 import { expectedFailure as portraitFailure } from './p2-personagem-retrato.mjs';
 import { READ_MODAL as TRAIT_READ_MODAL, PREPARE as TRAIT_PREPARE, clickName as traitClickName, NAME_NOMEADO as TRAIT_NAME_NOMEADO } from './sheet-trait-modal.mjs';
@@ -266,8 +266,8 @@ const entries = allPages.flatMap((rel) => (isSheet(rel) ? sheetOnly.flatMap((par
 // A conta (tarefa 081, `p2-conta.mjs`): a barra do menu e a página `entrar/`, uma entrada por cenário, contra o
 // servidor de contas falso. Com `PAGES`, entram as das páginas pedidas (e `entrar/[entrar retorno]` pede uma só).
 entries.push(...ACCOUNT_ENTRIES.filter((e) => allPages.includes(e.rel) && (!onlyEntry.has(e.rel) || onlyEntry.get(e.rel).includes(e.viewer))));
-// `mesas/` (tarefa 068) pede login: sem sessão a entrada simples só iria para `entrar/`. Ela sai, e entram as três
-// de `p2-mesas.mjs` (sem configuração, sem sessão, com sessão).
+// `mesas/` (tarefa 068) pede login: sem sessão a entrada simples só iria para `entrar/`. Ela sai, e entram as quatro
+// de `p2-mesas.mjs` (sem configuração, sem sessão, com sessão, e com sessão sem assinatura).
 {
   const plain = entries.findIndex((e) => e.rel === MESAS_REL && !e.viewer);
   if (plain >= 0) entries.splice(plain, 1);
@@ -527,6 +527,8 @@ let failures = 0;
 // Quantas páginas tiveram termo do glossário marcado (a prova falha se
 // nenhuma tiver: a conferência do cartão não pode passar calada).
 let pagesWithTerms = 0;
+// Quantas páginas tinham um cabeçalho que ordena com marca do glossário (tarefa 115).
+let markedHeaders = 0;
 // Os capítulos sem nenhum termo do glossário no texto (na comparação com o
 // auto-link do site atual, os outros 27 têm termo marcado).
 const CHAPTERS_WITHOUT_TERMS = ['regras/custo-montarias-e-viagens/'];
@@ -590,6 +592,11 @@ const sharedMs = Date.now() - runStarted;
 await worker(pages.length);
 if (solo.length) console.log(`(as ${shared.length} primeiras em ${(sharedMs / 1000).toFixed(1)} s com ${tabs} abas; as ${solo.length} sozinhas em ${((Date.now() - runStarted - sharedMs) / 1000).toFixed(1)} s)`);
 flush();
+
+if (pages.some((e) => e.rel === 'regras/combate/') && markedHeaders === 0) {
+  failures++;
+  console.log('FALHA nenhum cabeçalho que ordena com marca do glossário (regras/combate/ tem)');
+}
 
 if (pages.some((e) => e.rel.startsWith('regras/')) && pagesWithTerms === 0) {
   failures++;
@@ -740,6 +747,8 @@ async function openWithIslands(contextId, ctx, url, tab = null) {
     if (ctx.viewer === 'com sessão' && p.entry.url?.startsWith(`${fakeAuth.url}/rest/v1/rpc/reivindicar_ficha`) && /status of 400/.test(p.entry.text)) return;
     // As recusas que a entrada do erro do "Adicionar à Mesa" provoca de propósito (tarefa 108).
     if (tableFailure(ctx.viewer, p.entry.url, p.entry.text, fakeAuth.url)) return;
+    // A assinatura dos retratos que a entrada de `mesas/` sem assinatura recusa de propósito (tarefa 104).
+    if (mesasFailure(ctx.viewer, p.entry.url, p.entry.text, fakeAuth.url)) return;
     // As recusas que as entradas do retrato e dos arquivos de `personagem/` provocam de propósito (tarefa 103).
     if (portraitFailure(ctx.viewer, p.entry.url, p.entry.text, fakeAuth.url)) return;
     if (['error', 'warning'].includes(p.entry.level)) messages.push(`log.${p.entry.level}: ${p.entry.text} ${p.entry.url ?? ''}`);
@@ -946,6 +955,7 @@ async function checkPage(contextId, rel, ctx, sheetPart) {
 
   // 4e. As tabelas que ordenam.
   problems.push(...(await checkTables(page)));
+  problems.push(...(await checkMarkedHeader(page)));
 
   // 4f. O filtro de Equipamentos.
   problems.push(...(await checkFilter(page)));
@@ -1174,7 +1184,7 @@ async function checkTables(page) {
       const r = th.getBoundingClientRect();
       const x = r.right - 4, y = r.y + r.height / 2;
       const hit = document.elementFromPoint(x, y);
-      return { x, y, onTh: hit === th, hit: hit ? hit.outerHTML.slice(0, 120) : null, scrollY: Math.round(scrollY) };
+      return { x, y, onTh: hit === th || (th.classList.contains('ord-marca') && hit === th.querySelector('.ord-btn')), hit: hit ? hit.outerHTML.slice(0, 120) : null, scrollY: Math.round(scrollY) };
     })()`);
     if (!rect.onTh) problems.push(`${label}: o canto direito do cabeçalho não é o próprio <th> (em ${Math.round(rect.x)}, ${Math.round(rect.y)}, scrollY ${rect.scrollY}, está ${rect.hit})`);
     let want = await expected(first, 'asc');
@@ -1207,6 +1217,73 @@ async function checkTables(page) {
       problems.push(`${label}: aria-sort depois do espaço: ${JSON.stringify(state)}`);
     }
   }
+  return problems;
+}
+
+/**
+ * O cabeçalho que ordena e tem marca do glossário (tarefa 115): a marca fica no `<th>`, fora do botão (nenhum link
+ * dentro de botão); o botão vai no fim, com o nome "Ordenar por <texto>"; o clique de mouse na marca ordena e abre o
+ * diálogo do termo, como no site atual; no teclado a marca e o botão são duas paradas, e o Enter no botão ordena.
+ */
+async function checkMarkedHeader(page) {
+  const problems = [];
+  const sel = "document.querySelector('main th.ord.ord-marca')";
+  const info = await page.eval(`(() => {
+    const th = ${sel};
+    if (!th) return null;
+    const b = th.querySelector('.ord-btn');
+    const ref = th.querySelector('.ref');
+    const nested = document.querySelectorAll('main button a, main button .ref').length;
+    th.scrollIntoView({ block: 'center', behavior: 'instant' });
+    return {
+      label: b?.getAttribute('aria-label') ?? null, want: 'Ordenar por ' + th.textContent.trim().split(/\\s+/).join(' '),
+      last: th.lastElementChild === b, empty: (b?.textContent ?? 'x') === '', nested, ref: !!ref, name: ref?.textContent ?? null,
+      linkFocus: ref ? ref.tabIndex >= 0 : false, sort: th.getAttribute('aria-sort'),
+    };
+  })()`);
+  if (!info) return problems;
+  markedHeaders++;
+  if (!info.ref) problems.push('cabeçalho com marca: a marca saiu do <th>');
+  if (info.nested) problems.push(`cabeçalho com marca: ${info.nested} marca(s) dentro de um botão`);
+  if (info.label !== info.want || !info.last || !info.empty) problems.push(`cabeçalho com marca: o botão de ordenar ${JSON.stringify(info)}`);
+  if (!info.linkFocus) problems.push('cabeçalho com marca: a marca não recebe o foco');
+  await new Promise((r) => setTimeout(r, 150));
+  // Clique de mouse no meio da marca (na primeira linha dela: a marca pode quebrar em duas): ordena e abre o
+  // diálogo do termo.
+  const at = await page.eval(`(() => { const r = ${sel}.querySelector('.ref').getClientRects()[0]; return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()`);
+  for (const type of ['mouseMoved', 'mousePressed', 'mouseReleased']) {
+    await page.send('Input.dispatchMouseEvent', { type, x: at.x, y: at.y, button: 'left', clickCount: 1 });
+  }
+  const opened = await until(page, `document.querySelector('.ref-modal').open && document.querySelector('.ref-modal .rm-head b')?.textContent !== undefined`);
+  const after = await page.eval(`${sel}.getAttribute('aria-sort')`);
+  if (opened === null) {
+    const hit = await page.eval(`document.elementFromPoint(${at.x}, ${at.y})?.outerHTML.slice(0, 160) ?? null`);
+    problems.push(late(`cabeçalho com marca: o clique na marca não abriu o diálogo do termo (em ${Math.round(at.x)}, ${Math.round(at.y)} está ${hit})`));
+  }
+  // A tabela pode já estar ordenada por esta coluna (o passo das tabelas, antes): o clique inverte o que havia.
+  const flip = (s) => (s === 'ascending' ? 'descending' : 'ascending');
+  if (after !== flip(info.sort)) problems.push(`cabeçalho com marca: o clique na marca não ordenou (aria-sort ${after}, antes ${info.sort})`);
+  await page.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 2, y: 2 });
+  for (const type of ['keyDown', 'keyUp']) {
+    await page.send('Input.dispatchKeyEvent', { type, key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
+  }
+  if ((await until(page, "!document.querySelector('.ref-modal').open")) === null) problems.push(late('cabeçalho com marca: Esc não fechou o diálogo'));
+  // Teclado: da marca, o Tab vai ao botão do mesmo cabeçalho; o Enter nele inverte a ordem.
+  await page.eval(`${sel}.querySelector('.ref').focus({ preventScroll: true })`);
+  for (const type of ['keyDown', 'keyUp']) {
+    await page.send('Input.dispatchKeyEvent', { type, key: 'Tab', code: 'Tab', windowsVirtualKeyCode: 9 });
+  }
+  const onButton = await page.eval(`document.activeElement === ${sel}.querySelector('.ord-btn')`);
+  if (!onButton) problems.push(`cabeçalho com marca: o Tab da marca não foi ao botão (${await page.eval('document.activeElement?.outerHTML.slice(0, 120)')})`);
+  for (const type of ['keyDown', 'keyUp']) {
+    await page.send('Input.dispatchKeyEvent', { type, key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13, ...(type === 'keyDown' ? { text: '\r' } : {}) });
+  }
+  await new Promise((r) => setTimeout(r, 100));
+  const flipped = await page.eval(`${sel}.getAttribute('aria-sort')`);
+  if (flipped !== flip(after)) problems.push(`cabeçalho com marca: o Enter no botão não inverteu (aria-sort ${flipped})`);
+  if (await page.eval("document.querySelector('.ref-modal').open")) problems.push('cabeçalho com marca: o Enter no botão abriu o diálogo');
+  await page.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
+  await page.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
   return problems;
 }
 

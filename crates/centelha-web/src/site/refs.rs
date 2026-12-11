@@ -34,20 +34,19 @@
 //! atual os encontraria, e escreve na raiz a lista do que a ilha deve marcar
 //! (`data-refs`, veja `crate::sheet_editor`).
 //!
-//! Duas diferenças de propósito:
-//! - o texto do desenho num `<svg>` (`text`, `tspan`) e o do `<style>` dele
-//!   não são marcados. No site atual o link entra dentro do `<tspan>`, onde o
-//!   navegador não o desenha, e o rótulo some; e o `<style>` do svg também é
-//!   marcado, porque ali o `tagName` vem em minúscula e escapa do `SKIP`, mas
-//!   é CSS e não aparece (o gerador pula todo `<style>`). Os rótulos em HTML
-//!   do `<foreignObject>` (os dos fluxogramas) aparecem na tela e são
-//!   marcados, como no site atual;
-//! - os cabeçalhos que ordenam a tabela não são marcados. Ali o cabeçalho vira
-//!   um botão (`crate::tables`: em tabela com corpo e duas colunas ou mais,
-//!   toda coluna menos a última), e um link dentro dele seria um controle
-//!   dentro de outro: o clique ordenava e abria o diálogo do termo ao mesmo
-//!   tempo, e o teclado ficava preso no diálogo. A última coluna e as tabelas
-//!   que não ordenam são marcadas, como no site atual.
+//! Os cabeçalhos que ordenam a tabela são marcados, como no site atual. Ali a
+//! montagem (`crate::tables`) não põe o conteúdo do cabeçalho marcado dentro
+//! do botão de ordenar, que viria a ser um link dentro de um botão: o conteúdo
+//! fica no `<th>`, e o botão (só a seta, com o nome "Ordenar por ...") vai no
+//! fim (tarefa 115).
+//!
+//! Diferença de propósito: o texto do desenho num `<svg>` (`text`, `tspan`) e
+//! o do `<style>` dele não são marcados. No site atual o link entra dentro do
+//! `<tspan>`, onde o navegador não o desenha, e o rótulo some; e o `<style>`
+//! do svg também é marcado, porque ali o `tagName` vem em minúscula e escapa
+//! do `SKIP`, mas é CSS e não aparece (o gerador pula todo `<style>`). Os
+//! rótulos em HTML do `<foreignObject>` (os dos fluxogramas) aparecem na tela
+//! e são marcados, como no site atual.
 
 use std::collections::{BTreeSet, HashMap, HashSet};
 use std::fmt::Write as _;
@@ -186,31 +185,19 @@ impl<'a> Refs<'a> {
     }
 
     /// Marca o HTML de um capítulo.
-    /// `sortable_tables` diz se a página tem a ilha que ordena as tabelas (os
-    /// capítulos); sem ela (Equipamentos), os cabeçalhos são marcados.
-    pub fn mark(&self, html: &str, sortable_tables: bool) -> Marked {
-        self.mark_with_islands(html, sortable_tables, &[])
+    pub fn mark(&self, html: &str) -> Marked {
+        self.mark_with_islands(html, &[])
     }
 
     /// Como `mark`, com o texto que as ilhas escrevem depois: na etiqueta de
     /// abertura de cada raiz, os ids do texto dela são gastos ali e a lista
     /// `[[texto, id, endereço], ...]` vai para o atributo `data-refs`.
-    pub fn mark_with_islands(
-        &self,
-        html: &str,
-        sortable_tables: bool,
-        islands: &[IslandText],
-    ) -> Marked {
+    pub fn mark_with_islands(&self, html: &str, islands: &[IslandText]) -> Marked {
         let mut out = Marked {
             html: String::with_capacity(html.len() + html.len() / 8),
             marks: Vec::new(),
         };
         let mut stack: Vec<Element> = Vec::new();
-        let sortable = if sortable_tables {
-            sortable_headers(html)
-        } else {
-            HashSet::new()
-        };
         let mut used: HashMap<usize, HashSet<usize>> = HashMap::new();
         let mut next_uid = 1usize;
         let mut rest = html;
@@ -271,15 +258,13 @@ impl<'a> Refs<'a> {
                 if VOID.contains(&name.as_str()) || tag.ends_with("/>") {
                     continue;
                 }
-                let start = html.len() - rest.len() - tag.len();
                 // Dentro de um link a marca não pode ser outro `<a>`: em HTML
                 // estático o leitor fecharia o de fora (o site atual marca pelo
                 // DOM, onde o aninhado passa). Ela sai como `<span>`. A linha
                 // inteira das Técnicas é um link, por exemplo.
                 let skip_inside = classes(tag)
                     .iter()
-                    .any(|c| SKIP_CLASSES.contains(&c.as_str()))
-                    || sortable.contains(&start);
+                    .any(|c| SKIP_CLASSES.contains(&c.as_str()));
                 let link = name == "a";
                 let svg = name == "svg";
                 let foreign = name == "foreignobject";
@@ -431,49 +416,6 @@ impl<'a> Refs<'a> {
         let tail: String = chars[pos..].iter().collect();
         out.html.push_str(&escape_html(&tail));
     }
-}
-
-/// Onde começam (posição no HTML) os `<th>` que a ilha de ordenação torna
-/// botão: os da primeira linha do `<thead>`, menos o último, em tabela com
-/// `<tbody>` e duas colunas ou mais (a mesma regra de `crate::tables`).
-fn sortable_headers(html: &str) -> HashSet<usize> {
-    let lower = html.to_ascii_lowercase();
-    let mut out = HashSet::new();
-    let mut from = 0;
-    while let Some(t) = lower[from..].find("<table") {
-        let table = from + t;
-        let end = lower[table..]
-            .find("</table")
-            .map_or(lower.len(), |e| table + e);
-        from = end.max(table + 1);
-        let inner = &lower[table..end];
-        let (Some(head), Some(_)) = (inner.find("<thead"), inner.find("<tbody")) else {
-            continue;
-        };
-        let Some(tr) = inner[head..].find("<tr") else {
-            continue;
-        };
-        let row_start = head + tr;
-        let row_end = inner[row_start..]
-            .find("</tr")
-            .map_or(inner.len(), |e| row_start + e);
-        let row = &inner[row_start..row_end];
-        let mut cells = Vec::new();
-        let mut k = 0;
-        while let Some(i) = row[k..].find("<th") {
-            let at = k + i;
-            // `<th` e não `<thead`.
-            if row[at + 3..].starts_with(|c: char| c == '>' || c.is_whitespace()) {
-                cells.push(table + row_start + at);
-            }
-            k = at + 3;
-        }
-        if cells.len() >= 2 {
-            cells.pop();
-            out.extend(cells);
-        }
-    }
-    out
 }
 
 /// Sem acento e em minúscula, caractere a caractere (o tamanho não muda, como
@@ -636,7 +578,7 @@ mod tests {
 
     fn marked(html: &str) -> Marked {
         let g = glossary();
-        Refs::new(&g).mark(html, true)
+        Refs::new(&g).mark(html)
     }
 
     #[test]
@@ -651,7 +593,7 @@ mod tests {
             true,
         ));
         t.push(target("vento", "caminho", "Vento", &[], false));
-        let m = Refs::new(&t).mark("<p>A Força, o Vento e a dança da lâmina.</p>", true);
+        let m = Refs::new(&t).mark("<p>A Força, o Vento e a dança da lâmina.</p>");
         assert_eq!(
             m.ids().into_iter().collect::<Vec<_>>(),
             ["danca-da-lamina", "forca"]
@@ -674,7 +616,7 @@ mod tests {
             target("integridade", "termo", "Integridade", &["honra"], true),
             target("integridade", "habilidade", "Integridade", &[], true),
         ];
-        let m = Refs::new(&t).mark("<p>Integridade e honra.</p><p>A honra.</p>", true);
+        let m = Refs::new(&t).mark("<p>Integridade e honra.</p><p>A honra.</p>");
         assert_eq!(m.marks.len(), 2);
         assert!(m.html.contains(
             "href=\"/b/termo/#integridade\" data-ref=\"integridade\">Integridade</a> e honra."
@@ -706,7 +648,6 @@ mod tests {
         }];
         let m = Refs::new(&g).mark_with_islands(
             "<div id=\"r\"></div><div>Defesa e velocidade.</div>",
-            true,
             &islands,
         );
         assert!(m.html.starts_with(
@@ -797,19 +738,16 @@ mod tests {
     }
 
     #[test]
-    fn sortable_headers_are_left_alone() {
-        // Duas colunas e corpo: a primeira ordena (sem marca), a última não.
+    fn sortable_headers_are_marked_like_the_others() {
+        // Duas colunas e corpo: a primeira ordena e a última não; as duas são
+        // marcadas, como no site atual (o botão de ordenar não engole a marca,
+        // veja `crate::tables`).
         let m = marked(
             "<table><thead><tr><th>Defesa</th><th>Pool</th></tr></thead><tbody><tr><td>Defesa</td><td>x</td></tr></tbody></table>",
         );
-        assert!(m.html.contains("<th>Defesa</th>"));
+        assert!(m.html.contains("data-ref=\"defesa\">Defesa</a></th>"));
         assert!(m.html.contains("data-ref=\"pool\">Pool</a></th>"));
-        assert_eq!(m.marks.len(), 2);
-        // Uma coluna só: não ordena, e o cabeçalho é marcado.
-        let m = marked(
-            "<table><thead><tr><th>Defesa</th></tr></thead><tbody><tr><td>x</td></tr></tbody></table>",
-        );
-        assert_eq!(m.marks.len(), 1);
+        assert_eq!(m.marks.len(), 3);
     }
 
     #[test]
