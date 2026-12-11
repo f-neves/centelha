@@ -121,7 +121,7 @@ impl<T: Transport, S: SessionStorage> GroupApi for GroupSessionApi<'_, T, S> {
 
 /// `String(a).localeCompare(String(b))`: no navegador, o do próprio navegador (o mesmo do site atual, sem o
 /// motor no pacote da conta); no nativo, a ordem dos textos.
-fn locale_compare(a: &str, b: &str) -> std::cmp::Ordering {
+pub(crate) fn locale_compare(a: &str, b: &str) -> std::cmp::Ordering {
     #[cfg(target_arch = "wasm32")]
     {
         js_sys::JsString::from(a)
