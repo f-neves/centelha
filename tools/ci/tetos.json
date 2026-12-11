@@ -36,7 +36,7 @@
       "arquivo": "pkg/centelha_criaturas_bg.wasm",
       "base": 187700,
       "teto": 192000,
-      "motivo": "o WebAssembly da aba Criaturas da mesa (tarefa 101, ADR 0010), que só mesa/criaturas/ baixa, no lugar do pacote da conta: a casca da mesa, a sessão (centelha-conta-api), o cliente do Supabase e a tela das Criaturas, sem Leptos e sem o motor. 187.700 B com gzip, a medida do CI que a coordenação passou na tarefa 102 (o pacote cresceu com a casca da mesa comum; 187.948 B no build local da tarefa 110, que leva a janela da variante sem perder o clique nem tomar o close atrasado por resposta). Teto de 192.000 B: a base mais 2% (191.454 B), arredondado ao milhar seguinte. Antes, tarefa F7b: 186.052 B no CI do PR 316, teto de 190.000 B; tarefa 101: 168.677 B no CI do PR 314, teto de 173.000 B."
+      "motivo": "o WebAssembly da aba Criaturas da mesa (tarefa 101, ADR 0010), que só mesa/criaturas/ baixa, no lugar do pacote da conta: a casca da mesa, a sessão (centelha-conta-api), o cliente do Supabase e a tela das Criaturas, sem Leptos e sem o motor. 187.700 B com gzip, a medida do CI registrada na tarefa 102 (o pacote cresceu com a casca da mesa comum; 187.948 B no build local da tarefa 110, que leva a janela da variante sem perder o clique nem tomar o close atrasado por resposta). Teto de 192.000 B: a base mais 2% (191.454 B), arredondado ao milhar seguinte. Antes, tarefa F7b: 186.052 B no CI do PR 316, teto de 190.000 B; tarefa 101: 168.677 B no CI do PR 314, teto de 173.000 B."
     },
     {
       "arquivo": "pkg/centelha_grupo_bg.wasm",
