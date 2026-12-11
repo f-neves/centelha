@@ -45,6 +45,12 @@
       "motivo": "o WebAssembly da aba Grupo da mesa (F6 e tarefa 092, ADR 0010), que só mesa/grupo/ baixa, no lugar do pacote da conta: a casca da mesa, a sessão (centelha-conta-api, com o GroupApi), o cliente do Supabase e a tela do Grupo (as fichas e os colegas vistos por fora, os passivos e a visão do mestre, os membros, as doze ações, os três diálogos, a vaga e o código, o XP inicial, a gravação dos vereditos e o cache do resumo), sem Leptos e sem o motor: o resumo de cada ficha vem do pacote da ficha resumida (ficha_card_resumos), carregado pelo mesmo carregador de mesas/. 194.393 B com gzip, medida do CI do PR 315 (run 48652543983; a local era 194.121 B). Dentro da conta, o Grupo custava 55.377 B (338.625 B com ele, 283.248 B sem ele, no build local antes da ADR 0010). Teto de 199.000 B: a base mais 2% (198.281 B), arredondado ao milhar seguinte."
     },
     {
+      "arquivo": "pkg/centelha_escudo_bg.wasm",
+      "base": 172711,
+      "teto": 177000,
+      "motivo": "o WebAssembly do Escudo do mestre (ADR 0010, F8, tarefa 102), que só a página mesa/ baixa: a casca da mesa, a sessão e a tela do Escudo (o grupo, o painel do que os jogadores veem, os ganchos e as notas), sem o Leptos e sem o motor. No pacote da conta a tela somava 41.027 B com gzip (283.545 B contra 242.518 B no mesmo build local), acima dos ~30 KB do ADR 0010, e ganhou o seu. 172.711 B com gzip, medida local com o caminho do `cargo xtask site`; a do CI troca a base. Teto de 177.000 B: a base mais 2% (176.166 B), arredondado ao milhar seguinte."
+    },
+    {
       "arquivo": "pkg/centelha_ficha_card_bg.wasm",
       "base": 172908,
       "teto": 177000,

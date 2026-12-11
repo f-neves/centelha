@@ -32,6 +32,7 @@ pub mod reward_page;
 pub mod roller;
 pub mod sheet_page;
 pub mod sheet_traits;
+pub mod shield_reference;
 mod slug;
 mod slug_table;
 pub mod table_bestiary;
@@ -65,7 +66,8 @@ pub const DEFAULT_BASE: &str = "/centelha/";
 mod pkg_names;
 pub use pkg_names::{
     BESTIARY_EDITOR_PKG_NAME, BESTIARY_PKG_NAME, CONTA_PKG_NAME, CRIATURAS_PKG_NAME,
-    FICHA_CARD_PKG_NAME, GRUPO_PKG_NAME, PKG_NAME, REWARD_PKG_NAME, SHEET_PKG_NAME,
+    ESCUDO_PKG_NAME, FICHA_CARD_PKG_NAME, GRUPO_PKG_NAME, PKG_NAME, REWARD_PKG_NAME,
+    SHEET_PKG_NAME,
 };
 
 /// O pacote que a página carrega: o da ficha em `ficha/`, o do bestiário em
@@ -272,6 +274,8 @@ pub struct Site {
     marker_data: Vec<(&'static str, String)>,
     /// `recompensa/`: `recompensas.json` e as faixas de `renda.json`.
     reward: reward_page::Reward,
+    /// O miolo da Referência relâmpago do Escudo (`mesa`), de `regras.json`.
+    shield_reference: String,
     diagrams: Diagrams,
     content_dir: PathBuf,
 }
@@ -341,6 +345,7 @@ impl Site {
             master,
             marker_data: marker_data::load_data(content_dir)?,
             reward: reward_page::load(content_dir)?,
+            shield_reference: shield_reference::inner_html(&rules_json(content_dir)?),
             techniques: techniques::load(content_dir, &rules)?,
             sheet_data,
             sheet_techniques: sheet_page::techniques_html(content_dir, &rules)?,
@@ -673,6 +678,7 @@ impl Site {
         // As páginas da mesa (F5): o cabeçalho e as abas; o pacote da conta abre a mesa e liga os botões.
         for page in table_page::PAGES {
             let (base, accounts) = (self.base.clone(), !supabase_meta_from_env().is_empty());
+            let reference = self.shield_reference.clone();
             pages.push(Page {
                 path: format!("{}/index.html", page.path),
                 html: self.document(
@@ -685,7 +691,7 @@ impl Site {
                     },
                     Some(page.description),
                     move || {
-                        view! { <table_page::TablePageView base=base.clone() accounts page/> }
+                        view! { <table_page::TablePageView base=base.clone() accounts page reference=reference.clone()/> }
                             .into_any()
                     },
                 ),

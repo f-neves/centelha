@@ -24,8 +24,8 @@
 //! Como na página, o que falha ao **editar** (anotar, remover, voltar ao original) não avisa ninguém. Só adicionar,
 //! liberar e salvar a variante mostram o erro.
 //!
-//! Diferença de propósito: o `bancoAntigo` do site atual também reconhece duas palavras de tabelas do Escudo que o
-//! portão do repositório barra; nenhuma das consultas desta aba as toca, e voltam com a exceção da R27.
+//! O `bancoAntigo` é o do site atual inteiro, com os dois nomes do compêndio da mesa (desde a exceção da R27, ADR
+//! 0011).
 //!
 //! Paridade: `tests/parity/creatures-page.json`, de `tools/parity/creatures-page.mjs`, que executa o `<script>` do
 //! `criaturas.astro` de verdade contra o `postgrest-js` real.
@@ -125,24 +125,9 @@ pub fn without_migration_14(message: &str) -> bool {
     .any(|w| has(message, w))
 }
 
-/// `bancoAntigo` do `mesa-core.ts` para o que esta aba toca:
-/// `/(column|relation).*(does not exist)|mesa_sessoes|mesa_relogios|condicoes/i` (o `.` não passa de uma quebra de
-/// linha; as duas palavras do Escudo ficam de fora, ver o cabeçalho).
+/// `bancoAntigo` do `mesa-core.ts` (o mesmo do Diário, inteiro desde a R27).
 pub fn old_database(message: &str) -> bool {
-    let lower = message.to_ascii_lowercase();
-    let line_break = |c: char| matches!(c, '\n' | '\r' | '\u{2028}' | '\u{2029}');
-    for word in ["column", "relation"] {
-        for (at, _) in lower.match_indices(word) {
-            let rest = &lower[at + word.len()..];
-            let line = rest.find(line_break).map_or(rest, |i| &rest[..i]);
-            if line.contains("does not exist") {
-                return true;
-            }
-        }
-    }
-    ["mesa_sessoes", "mesa_relogios", "condicoes"]
-        .iter()
-        .any(|w| lower.contains(w))
+    crate::diary_page::old_database(message)
 }
 
 // ------------------------------------------------------------ as escritas

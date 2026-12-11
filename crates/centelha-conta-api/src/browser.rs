@@ -1,6 +1,6 @@
 //! A sessão do navegador (só no alvo wasm32): o `localStorage` como armazenamento da sessão, a configuração que o
 //! gerador gravou no `<head>` e o [`BrowserApi`] que as telas recebem. Nada aqui é exportado ao JavaScript: as
-//! entradas são dos pacotes (`centelha-conta`, `centelha-criaturas` e `centelha-grupo`, ADR 0010).
+//! entradas são dos pacotes (`centelha-conta`, `centelha-criaturas`, `centelha-grupo` e `centelha-escudo`, ADR 0010).
 
 use std::cell::RefCell;
 use std::collections::HashMap;
@@ -8,10 +8,11 @@ use std::collections::HashMap;
 use centelha_supabase::{
     ActionResult, AttachmentUpload, Auth, ChangeError, Client, Config, Created, DiaryApi,
     DiaryContext, DiaryEdit, FetchTransport, FichaApi, FileItem, FileList, FileUpload, FilesApi,
-    FlowOutcome, GroupApi, GroupChange, GroupContext, GroupRead, ImageCache, LinkAdd, LinkResult,
-    Loaded, MembersRead, MesasApi, NameCache, NotesRead, OpenTarget, Opened, PortraitUpload,
-    Remote, RosterApi, RosterContext, RosterEdit, RosterRead, RosterWrite, SaveApi, SessionStorage,
-    SessionsRead, SheetAction, SheetApi, SheetRead, TableApi, TableFileEdit, TableFileItem,
+    FlowOutcome, GroupApi, GroupChange, GroupContext, GroupRead, HooksRead, ImageCache, LinkAdd,
+    LinkResult, Loaded, MembersRead, MesasApi, NameCache, NotesRead, OpenTarget, Opened,
+    PortraitUpload, QuickNotesRead, ReleasedRead, Remote, RosterApi, RosterContext, RosterEdit,
+    RosterRead, RosterWrite, SaveApi, SessionStorage, SessionsRead, SheetAction, SheetApi,
+    SheetRead, ShieldApi, ShieldContext, ShieldGroupRead, TableApi, TableFileEdit, TableFileItem,
     TableFilesApi, TableFilesContext, TableFilesRead, TableOpened, TablePlayer, Target, TextField,
     UploadResult, VariantFields, XpSave,
 };
@@ -205,6 +206,33 @@ impl DiaryApi for BrowserApi {
 
     async fn edit(&self, change: &DiaryEdit) -> Remote<()> {
         self.session_api().edit(change).await
+    }
+}
+
+/// O [`ShieldApi`] do Escudo do mestre (F8, tarefa 102): a mesma sessão e o mesmo `fetch`.
+impl ShieldApi for BrowserApi {
+    async fn group(&self, ctx: &ShieldContext) -> Remote<ShieldGroupRead> {
+        self.session_api().group(ctx).await
+    }
+
+    async fn hooks(&self, ctx: &ShieldContext) -> Remote<HooksRead> {
+        self.session_api().hooks(ctx).await
+    }
+
+    async fn quick_notes(&self, ctx: &ShieldContext) -> Remote<QuickNotesRead> {
+        self.session_api().quick_notes(ctx).await
+    }
+
+    async fn released(&self, ctx: &ShieldContext) -> Remote<ReleasedRead> {
+        self.session_api().released(ctx).await
+    }
+
+    async fn save_reveal(
+        &self,
+        ctx: &ShieldContext,
+        reveal: &serde_json::Value,
+    ) -> Remote<Result<(), String>> {
+        self.session_api().save_reveal(ctx, reveal).await
     }
 }
 

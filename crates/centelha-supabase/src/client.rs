@@ -87,6 +87,19 @@ impl<T: Transport> Client<T> {
         rows(&r)
     }
 
+    /// As linhas da leitura pedindo a contagem junto (`select(colunas, { count: 'exact' })`, o `Prefer:
+    /// count=exact`); quem chama usa as linhas, como o site atual (o total do `Content-Range` não é lido).
+    pub async fn select_counted<R: Relation>(
+        &self,
+        session: &Session,
+        q: &Select<R>,
+    ) -> Result<Vec<R>, Error> {
+        let r = self
+            .send_read(q.request(&self.config, session, Shape::CountedList))
+            .await?;
+        rows(&r)
+    }
+
     /// Exatamente uma linha: o erro do PostgREST (`PGRST116`) se não for uma.
     pub async fn single<R: Relation>(&self, session: &Session, q: &Select<R>) -> Result<R, Error> {
         let r = self

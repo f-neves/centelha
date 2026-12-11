@@ -3237,3 +3237,113 @@ h3.sub { font-family: 'Cinzel'; font-size: var(--fs-aux); color: var(--accent-st
 .card-modal .atr-nm { min-width: auto; }
 .card-modal .besta-elem { flex-direction: row; }
 .card-modal .besta-elem .el { border: none; white-space: normal; }
+
+/* ---- O Escudo do mestre (F8, port do mesa.astro e do MesaCab.astro): o grupo, as barras, o resumo e o painel do que
+   os jogadores veem, os ganchos, as notas e a Referência relâmpago. Sem o "Em cena" e sem os relógios. ---- */
+.area-mesa .escudo-baixo { display: grid; grid-template-columns: 1fr; gap: 0 1.6rem; }
+.area-mesa .eb-col { min-width: 0; }
+@media (min-width: 1240px) {
+  .area-mesa .escudo-baixo { grid-template-columns: 1fr 1fr; }
+  .area-mesa .eb-col > .bloco:first-child { margin-top: 1.1rem; }
+}
+.area-mesa .grupo-faixa { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(18.5rem, 100%), 1fr)); gap: .5rem; }
+.area-mesa .pj { display: grid; grid-template-columns: auto 1fr; gap: .05rem .6rem; align-items: start; border: 1px solid var(--rule); border-radius: var(--r-lg); background: var(--panel); padding: .5rem .6rem; border-left: 3px solid var(--rule); }
+/* as classes são as da faixa de ferimento (o site atual pintava "ferido" e "caido", que nenhuma faixa produz) */
+.area-mesa .pj.machucado { border-left-color: #e6a91d; }
+.area-mesa .pj.grave { border-left-color: #e8791f; }
+.area-mesa .pj.critico { border-left-color: #cf3327; }
+.area-mesa .pj.incapacitado { border-left-color: #6a6a6a; opacity: .82; }
+.area-mesa .pj-av { grid-row: span 4; }
+.area-mesa .pj-av .av { --av-t: 3.1rem; }
+.area-mesa .pj-topo { display: flex; align-items: baseline; gap: .4rem; flex-wrap: wrap; min-width: 0; }
+.area-mesa .pj-nome { font-family: 'Cinzel'; font-weight: 700; font-size: var(--fs-aux); color: var(--ink); text-decoration: none; line-height: 1.15; }
+.area-mesa .pj-nome:hover { color: var(--accent-texto); }
+.area-mesa .pj-sub { font-size: var(--fs-micro); color: var(--ink-soft); font-style: italic; }
+.area-mesa .pj-barras { display: flex; flex-flow: row wrap; gap: .2rem .35rem; margin: .22rem 0 .18rem; }
+.area-mesa .pj-linha { display: flex; align-items: center; gap: .3rem; flex: 1 1 8rem; min-width: 7rem; }
+.area-mesa .pj-nums { display: flex; flex-wrap: wrap; gap: .1rem .45rem; font-size: var(--fs-micro); }
+.area-mesa .av-g { --av-t: 4.2rem; }
+/* a tinta do ferimento por cima do retrato, e o anel na mesma cor */
+.av-fer { position: absolute; inset: 0; pointer-events: none; border-radius: inherit; background: hsl(var(--fer-h, 48) 88% 46%); opacity: var(--fer-op, .3); mix-blend-mode: multiply; transition: background-color .5s ease, opacity .5s ease; }
+.av-ferido { border-color: hsl(var(--fer-h, 48) 70% 45%); border-width: clamp(2px, calc(var(--av-t, 2.6rem) * .07), 4px); }
+.mesa-dlg .av { position: relative; display: inline-grid; place-items: center; overflow: hidden; flex: 0 0 auto; width: var(--av-t, 2.6rem); height: var(--av-t, 2.6rem); border-radius: 50%; border: 1px solid var(--panel-border); background: var(--panel-2); }
+.mesa-dlg .av-vazio { background: hsl(var(--av-h, 40) 30% 32%); border-color: hsl(var(--av-h, 40) 30% 45%); }
+.mesa-dlg .av-vazio .av-i { color: #fff; font-weight: 700; font-size: calc(var(--av-t, 2.6rem) * .44); line-height: 1; opacity: .92; }
+.mesa-dlg .av-p { --av-t: 1.9rem; }
+.mesa-dlg .av-ferido { border-color: hsl(var(--fer-h, 48) 70% 45%); }
+@media (prefers-reduced-motion: reduce) { .av-fer { transition: none; } }
+/* a barra de Vida e a de Energia */
+.hpbar { position: relative; flex: 1 1 8rem; min-width: 6rem; height: 1.25rem; border-radius: 999px; overflow: hidden; background: color-mix(in srgb, var(--ink) 12%, transparent); border: 1px solid color-mix(in srgb, var(--ink) 18%, transparent); }
+.hpbar.mini { height: .85rem; }
+.hpbar-fill { height: 100%; width: 100%; border-radius: inherit; transition: width .55s cubic-bezier(.22,.61,.36,1), background-color .55s ease; }
+.hpbar-txt { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-size: var(--fs-micro); font-weight: 700; font-variant-numeric: tabular-nums; color: #fff; text-shadow: 0 1px 1px rgba(0,0,0,.55); letter-spacing: .01em; }
+.hpbar.mini .hpbar-txt { font-size: calc(var(--fs-micro) * .88); }
+.hpbar-txt .hp-sep { opacity: .8; margin: 0 .05rem; }
+.hpbar-txt .hp-est { font-weight: 600; opacity: .95; margin-left: .25rem; }
+.hpbar.mini .hp-est { display: none; }
+.hpbar.t-saudavel .hpbar-fill { background: linear-gradient(90deg, var(--ok), #43b85c); }
+.hpbar.t-machucado .hpbar-fill { background: linear-gradient(90deg, #7fa61c, #a9c22b); }
+.hpbar.t-grave .hpbar-fill { background: linear-gradient(90deg, #d5661a, #e8791f); }
+.hpbar.t-critico .hpbar-fill { background: linear-gradient(90deg, #b02a20, #cf3327); }
+.hpbar.t-incapacitado .hpbar-fill { background: linear-gradient(90deg, #4a4a4a, #6a6a6a); }
+.enbar .hpbar-fill { background: linear-gradient(90deg, #3b6fb0, #5b9bd8) !important; }
+@media (prefers-reduced-motion: reduce) { .hpbar-fill { transition: none; } }
+.est-chip { font-family: 'Cinzel'; font-size: var(--fs-micro); font-weight: 700; letter-spacing: .04em; padding: .05rem .5rem; border-radius: 999px; cursor: help; border: 1px solid transparent; white-space: nowrap; color: var(--ink); }
+.est-chip.t-saudavel { background: color-mix(in srgb, var(--ok) 26%, transparent); }
+.est-chip.t-machucado { background: color-mix(in srgb, #a9c22b 30%, transparent); }
+.est-chip.t-grave { background: color-mix(in srgb, #e8791f 34%, transparent); }
+.est-chip.t-critico { background: color-mix(in srgb, #cf3327 36%, transparent); }
+.est-chip.t-incapacitado { background: color-mix(in srgb, var(--ink) 30%, transparent); }
+/* o resumo do que os jogadores veem */
+.area-mesa .rev-lista { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: .3rem; }
+.area-mesa .rev-lista li { display: flex; gap: .45rem; align-items: baseline; font-size: var(--fs-rotulo); border: 1px solid var(--rule); border-left: 3px solid var(--accent); border-radius: var(--r-md); background: var(--panel); padding: .38rem .6rem; cursor: help; }
+.area-mesa .rev-lista li.muted { border-left-color: var(--rule); }
+.area-mesa .rev-lista .rl-i { flex: 0 0 auto; opacity: .7; }
+.area-mesa .rev-lista strong { color: var(--accent-texto); font-weight: 700; }
+/* os ganchos e as notas */
+.area-mesa .gancho-lista, .area-mesa .nota-lista { display: flex; flex-direction: column; gap: .45rem; }
+.area-mesa .gancho { display: flex; gap: .55rem; align-items: flex-start; padding: .5rem .7rem; border: 1px solid var(--rule); border-left: 3px solid var(--gold); border-radius: var(--r-md); background: var(--panel); }
+.area-mesa .gancho .g-t { font-family: 'Cinzel'; font-size: var(--fs-rotulo); }
+.area-mesa .gancho .g-r { font-size: var(--fs-rotulo); color: var(--ink-soft); }
+.area-mesa .nota-mini-card { border: 1px solid var(--rule); border-left: 3px solid var(--accent); border-radius: var(--r-md); background: var(--panel); padding: .5rem .7rem; }
+.area-mesa .nota-mini-card h4 { margin: 0 0 .2rem; font-family: 'Cinzel'; font-size: var(--fs-rotulo); }
+.area-mesa .nota-mini-card p { margin: 0; font-size: var(--fs-rotulo); white-space: pre-wrap; overflow-wrap: anywhere; }
+/* a Referência relâmpago */
+.area-mesa .ref-rapida details { border: 1px solid var(--rule); border-radius: var(--r-md); background: var(--panel); padding: .45rem .7rem; margin-bottom: .5rem; }
+.area-mesa .ref-rapida summary { cursor: pointer; font-family: 'Cinzel'; font-size: var(--fs-rotulo); color: var(--accent-texto); }
+.area-mesa .ref-rapida .tab-wrap { margin-top: .5rem; }
+.area-mesa .ref-rapida .nota-mini { margin: .4rem 0 0; }
+/* o painel do que os jogadores veem */
+.rev-dlg form { gap: .2rem; }
+.rev-sec { border-top: 1px solid var(--rule); padding-top: .6rem; margin-top: .5rem; }
+.rev-sec:first-of-type { border-top: none; padding-top: 0; margin-top: 0; }
+.rev-h { margin: 0 0 .1rem; font-family: 'Cinzel'; font-size: var(--fs-rotulo); color: var(--accent-texto); text-transform: uppercase; letter-spacing: .04em; }
+.rev-h small { font-family: 'EB Garamond'; text-transform: none; letter-spacing: 0; font-size: var(--fs-micro); color: var(--ink-soft); }
+.rev-nota { margin: 0 0 .45rem; font-size: var(--fs-micro); color: var(--ink-soft); }
+.rev-ops { display: flex; flex-direction: column; gap: .25rem; }
+.mesa-dlg label.rev-op { display: flex; flex-flow: row nowrap; align-items: center; gap: .55rem; cursor: pointer; border: 1px solid var(--rule); border-radius: var(--r-md); padding: .35rem .6rem; text-transform: none; letter-spacing: normal; font-family: 'EB Garamond'; text-align: left; }
+.mesa-dlg label.rev-op:hover { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 7%, transparent); }
+.mesa-dlg label.rev-op:has(input:checked) { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 13%, transparent); }
+.rev-op input { flex: 0 0 auto; accent-color: var(--accent); margin: 0; }
+.rev-op-corpo { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: .05rem; }
+.rev-op-t { font-family: 'Cinzel'; font-size: var(--fs-rotulo); color: var(--ink); line-height: 1.2; }
+.rev-op-d { font-size: var(--fs-micro); color: var(--ink-soft); line-height: 1.3; }
+.rev-op-am { flex: 0 0 8rem; display: inline-flex; align-items: center; justify-content: flex-end; }
+.rev-op-am .hpbar { flex: 0 0 7rem; min-width: 0; }
+@media (max-width: 520px) { .rev-op-am { flex-basis: 4.5rem; } .rev-op-am .hpbar { flex-basis: 4.5rem; } }
+.mesa-dlg label.rev-chk { display: flex; flex-flow: row nowrap; align-items: flex-start; gap: .5rem; cursor: pointer; margin-top: .4rem; text-transform: none; letter-spacing: normal; font-family: 'EB Garamond'; text-align: left; }
+.rev-chk input { flex: 0 0 auto; margin: .25rem 0 0; accent-color: var(--accent); }
+.rev-chk strong { display: block; font-family: 'Cinzel'; font-weight: 400; font-size: var(--fs-rotulo); color: var(--ink); line-height: 1.2; }
+.rev-chk small { display: block; font-size: var(--fs-micro); color: var(--ink-soft); line-height: 1.3; }
+.mesa-dlg label.rev-chk.travada { opacity: .55; cursor: not-allowed; }
+.rev-aviso { margin: .3rem 0 0; font-size: var(--fs-micro); font-style: italic; color: var(--accent-texto); }
+.rev-contas { display: flex; flex-wrap: wrap; gap: .35rem; }
+.rev-conta { display: flex; flex-direction: column; align-items: center; gap: .05rem; min-width: 4.6rem; padding: .3rem .5rem; border-radius: var(--r-md); text-decoration: none; border: 1px solid var(--rule); color: var(--ink); }
+.rev-conta:hover { border-color: var(--accent); }
+.rev-conta .rc-n { font-family: 'Cinzel'; font-weight: 700; font-variant-numeric: tabular-nums; }
+.rev-conta .rc-de { font-weight: 400; opacity: .6; font-size: .85em; }
+.rev-conta .rc-r { font-size: var(--fs-micro); color: var(--ink-soft); }
+.rev-conta.tudo { background: color-mix(in srgb, var(--ok) 16%, transparent); }
+.rev-conta.parte { background: color-mix(in srgb, var(--gold) 18%, transparent); }
+.rev-conta.nada { background: color-mix(in srgb, var(--ink) 8%, transparent); }
+.rev-conta.z { opacity: .5; }
