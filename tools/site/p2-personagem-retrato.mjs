@@ -165,6 +165,20 @@ export async function checkPortraitPart({ open, calls, problem, rel, base, fakeA
     await press('#retrato-concluir');
     got = await state();
     if (got.ajustando || got.faixa || !got.fora) say('o "Concluir" a 375 px', got);
+    // a janela que não abre (o showModal falha uma vez): a pergunta vale como o Esc, nada se apaga, e a página não
+    // fica parada (o clique seguinte pergunta de novo, logo abaixo)
+    await ev(`(() => { const orig = HTMLDialogElement.prototype.showModal; HTMLDialogElement.prototype.showModal = function () { HTMLDialogElement.prototype.showModal = orig; throw new DOMException('de propósito', 'InvalidStateError'); }; })()`);
+    await press('#retrato-del-fora');
+    await wait(500);
+    const left = await ev("document.querySelectorAll('dialog.ui-dlg').length");
+    if (left !== 0) problem(`a janela que não abriu ficou no documento (${left})`);
+    if (writes('DELETE', '/storage/v1/object/personagens').length) problem('a janela que não abriu apagou o retrato');
+    // o arquivo escolhido que não se deixa ler avisa como o envio que falha, e nada sobe
+    await ev(`(() => { const orig = Blob.prototype.arrayBuffer; Blob.prototype.arrayBuffer = function () { Blob.prototype.arrayBuffer = orig; return Promise.reject(new DOMException('o disco sumiu', 'NotReadableError')); }; })()`);
+    const uploads = calls.filter((x) => x.method === 'POST' && x.path.startsWith('/storage/')).length;
+    await choose('arq-file', 'mapa.pdf', 'application/pdf', [1, 2, 3]);
+    await answer({ titulo: 'Erro', msg: 'Erro ao enviar arquivo: o disco sumiu', ok: 'Fechar' }, '.ui-dlg-ok', 'o arquivo que não se lê');
+    if (calls.filter((x) => x.method === 'POST' && x.path.startsWith('/storage/')).length !== uploads) problem('o arquivo que não se lê subiu');
     await press('#retrato-del-fora');
     await answer({ titulo: 'Excluir imagem', msg: 'Excluir a imagem do personagem? Você poderá enviar outra.', ok: 'Excluir' }, '.ui-dlg-ok', 'a pergunta de excluir');
     await answer({ titulo: 'Erro', msg: 'Erro ao excluir imagem: sem permissão', ok: 'Fechar' }, '.ui-dlg-ok', 'a exclusão recusada');

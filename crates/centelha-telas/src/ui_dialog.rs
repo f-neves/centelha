@@ -147,7 +147,12 @@ pub(crate) async fn open(doc: &Document, d: &Dialog<'_>) -> Option<String> {
             let _ = resolve.call0(&wasm_bindgen::JsValue::NULL);
         });
     });
-    let _ = dlg.show_modal();
+    if dlg.show_modal().is_err() {
+        // Sem a janela na tela, ninguém vai fechá-la: ela sai do documento com os ouvintes dela, e a resposta é a do
+        // Esc, sem esperar.
+        dlg.remove();
+        return None;
+    }
     let first = dlg
         .query_selector(".ui-dlg-corpo input, .ui-dlg-corpo textarea")
         .ok()
