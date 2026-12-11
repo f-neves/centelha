@@ -40,7 +40,7 @@ fn rejects_what_the_schema_rejects() {
     assert!(parse_creature(&text).is_ok());
 
     // (ponteiro, valor, caminho do erro, se é erro de forma do JSON)
-    let cases: [(&str, serde_json::Value, &str, bool); 6] = [
+    let cases: [(&str, serde_json::Value, &str, bool); 7] = [
         ("/ameaca", 7.into(), "ameaca", false),
         ("/centelha", (-1).into(), "centelha", false),
         (
@@ -57,6 +57,12 @@ fn rejects_what_the_schema_rejects() {
             false,
         ),
         ("/ataques/0/arma", "Espada".into(), "ataques[0].arma", false),
+        (
+            "/ataques/0/alcance",
+            (-0.5).into(),
+            "ataques[0].alcance",
+            false,
+        ),
     ];
     for (pointer, value, path, shape) in cases {
         let mut bad = json.clone();
@@ -86,6 +92,22 @@ fn rejects_what_the_schema_rejects() {
     let err = parse_creature(&json.to_string()).unwrap_err();
     assert!(matches!(err, DataError::Json { .. }), "{err}");
     assert_eq!(err.path(), "atributos.forca");
+}
+
+#[test]
+fn reads_the_reach_of_an_attack() {
+    // o alcance do ataque (D-554) é opcional: sem ele a criatura se lê como antes
+    let text = std::fs::read_to_string(repo().join("content/data/bestiario/aasimar.json")).unwrap();
+    let mut json: serde_json::Value = serde_json::from_str(&text).unwrap();
+    json["ataques"][0]["alcance"] = 0.72.into();
+    let creature = parse_creature(&json.to_string()).unwrap();
+    assert_eq!(creature.attacks[0].reach, Some(0.72));
+    json["ataques"][0]
+        .as_object_mut()
+        .unwrap()
+        .shift_remove("alcance");
+    let creature = parse_creature(&json.to_string()).unwrap();
+    assert_eq!(creature.attacks[0].reach, None);
 }
 
 #[test]

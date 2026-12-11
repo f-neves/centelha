@@ -471,6 +471,10 @@ pub struct Attack {
     pub damage_type: Option<String>,
     #[serde(rename = "nivelPerfuracao", default)]
     pub pierce_level: Option<i32>,
+    /// O alcance do corpo a corpo deste ataque, em metros (D-554). Só se lê:
+    /// nenhuma conta nem tela usa o campo ainda.
+    #[serde(rename = "alcance", default)]
+    pub reach: Option<f64>,
 }
 
 /// A forma principal de quem tem formas.
@@ -645,6 +649,9 @@ fn check_equipment_parts(
 fn check_attacks(attacks: &[Attack], path: &str) -> Result<(), DataError> {
     for (i, a) in attacks.iter().enumerate() {
         let p = format!("{path}[{i}]");
+        if let Some(reach) = a.reach {
+            check(reach >= 0.0, format!("{p}.alcance"), "negativo")?;
+        }
         if let Some(weapon) = &a.weapon {
             // o ataque com a arma do livro: o resto vem do catálogo
             check(is_id(weapon), format!("{p}.arma"), "id inválido")?;
