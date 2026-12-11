@@ -616,16 +616,19 @@ fn badges(t: &TechItem) -> impl IntoView + use<> {
     let modifier = t
         .modifier
         .clone()
-        .map(|(v, title, _)| view! { <span class="badge mod" title=title>{v}</span> });
+        .map(|(v, title, _)| view! { " " <span class="badge mod" title=title>{v}</span> });
     let pending = t
         .pending
-        .then(|| view! { <span class="badge pendente" title="Texto provisório: revisar">"Rascunho"</span> });
+        .then(|| view! { " " <span class="badge pendente" title="Texto provisório: revisar">"Rascunho"</span> });
+    // Os espaços entre as etiquetas não aparecem (a linha é flex), mas separam as palavras no índice da busca
+    // ("Fole Nível 1 10 XP", e não "FoleNível 110 XP"), como os do site atual. Tarefa 109.
     view! {
-        <span class="badge banda">{format!("Nível {}", t.level)}</span>
-        <span class="badge" title="Custo em XP para comprar esta Técnica">{format!("{} XP", t.xp)}</span>
-        <span class=format!("badge {}", t.kind)>{t.cost_tag.clone()}</span>
+        " " <span class="badge banda">{format!("Nível {}", t.level)}</span>
+        " " <span class="badge" title="Custo em XP para comprar esta Técnica">{format!("{} XP", t.xp)}</span>
+        " " <span class=format!("badge {}", t.kind)>{t.cost_tag.clone()}</span>
         {modifier}
         {pending}
+        " "
     }
 }
 
@@ -635,12 +638,14 @@ fn panel_badges(t: &TechItem) -> impl IntoView + use<> {
     let modifier = t
         .modifier
         .clone()
-        .map(|(v, _, title)| view! { <span class="badge mod" title=title>{v}</span> });
+        .map(|(v, _, title)| view! { <span class="badge mod" title=title>{v}</span> " " });
     let pending = t
         .pending
-        .then(|| view! { <span class="badge pendente">"Rascunho"</span> });
+        .then(|| view! { " " <span class="badge pendente">"Rascunho"</span> });
+    // separadas por espaço, como no site atual: "Nível 1" e "1 Energia" não ficam coladas (tarefa 109)
     view! {
         <span class="badge banda">{format!("Nível {}", t.level)}</span>
+        " "
         {modifier}
         <span class=format!("badge {}", t.kind)>{t.cost_tag.clone()}</span>
         {pending}

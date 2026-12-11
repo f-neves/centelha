@@ -236,9 +236,6 @@ pub fn Layout(base: String, page: PageInfo, children: Children) -> impl IntoView
                     <small>"do mortal ao semideus"</small>
                 </a>
                 <div style="margin-top:1rem">{search_box(&page_base)}</div>
-                <div class="sidebar-theme">
-                    <ThemeSwitcher/>
-                </div>
                 <nav class="toc" aria-label="Capítulos">
                     <div class="grp">"Regras"</div>
                     {chapters}
@@ -251,6 +248,11 @@ pub fn Layout(base: String, page: PageInfo, children: Children) -> impl IntoView
                     </a>
                     <AuthLink base=page_base.clone() href=nav::url(&base, "entrar")/>
                 </nav>
+                // os temas no fim da barra, depois do menu: o Tab sai de "Buscar" direto para "Início", como no
+                // site atual (que não tem os botões na barra; aqui servem a quem lê sem conta, R25). Tarefa 109.
+                <div class="sidebar-theme">
+                    <ThemeSwitcher/>
+                </div>
             </aside>
             <main class="content" id="conteudo" data-pagefind-body=indexed data-pagefind-ignore=ignored>
                 {crumbs}
@@ -382,9 +384,10 @@ pub fn HomePage(base: String, counts: HomeCounts) -> impl IntoView {
                 " que equilibra realismo tático e agilidade cinematográfica, onde a Habilidade, a vontade e a centelha de poder decidem o destino."
             </p>
             <div class="btn-row home-actions">
+                // os espaços não aparecem (a fileira é flex), mas separam os botões no índice da busca (tarefa 109)
                 <a class="btn primary" href=u("regras/coracao-do-sistema")>"Começar a ler"</a>
-                <a class="btn" href=u("ficha")>"Criar personagem"</a>
-                <a class="btn" href=u("caminhos")>"Explorar Proezas"</a>
+                " " <a class="btn" href=u("ficha")>"Criar personagem"</a>
+                " " <a class="btn" href=u("caminhos")>"Explorar Proezas"</a>
             </div>
         </header>
         <section class="counters">{counters}</section>
@@ -461,7 +464,10 @@ pub fn GlossaryPage(entries: Vec<GlossaryEntry>) -> impl IntoView {
             });
             view! {
                 <div id=g.id data-permalink="" class="gloss-item">
+                    // o espaço entre o termo e a definição não aparece, mas separa as palavras no índice da busca
+                    // ("Absorção Absorção de dano", e não "AbsorçãoAbsorção"), como no site atual (tarefa 109)
                     <dt class="cinzel">{g.term}</dt>
+                    " "
                     <dd>{g.definition} {aliases}</dd>
                 </div>
             }
