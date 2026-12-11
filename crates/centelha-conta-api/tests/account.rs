@@ -143,7 +143,11 @@ fn refused(message: &str) -> Value {
 }
 
 /// Roda `f` com um `SessionApi` sobre o cenário e o armazenamento dados.
-fn with_api<R>(script: &Script, s: &Shared, f: impl AsyncFnOnce(&SessionApi<'_, &Script, Shared>) -> R) -> R {
+fn with_api<R>(
+    script: &Script,
+    s: &Shared,
+    f: impl AsyncFnOnce(&SessionApi<'_, &Script, Shared>) -> R,
+) -> R {
     let auth = Auth::new(s.clone());
     let client = Client::new(config(), script);
     let api = SessionApi::new(&auth, &client, now);
@@ -196,7 +200,10 @@ fn deleting_my_account_then_signing_out_clears_the_session() {
     let script = Script::new(&[
         ("excluir_minha_conta", json!({"status": 204, "json": null})),
         // a conta já não existe: o servidor responde 404 ao sair, e a sessão daqui acaba igual
-        ("logout", json!({"status": 404, "json": {"message": "User not found"}})),
+        (
+            "logout",
+            json!({"status": 404, "json": {"message": "User not found"}}),
+        ),
     ]);
     let s = storage(true);
     let done = with_api(&script, &s, async |a| {
@@ -239,7 +246,10 @@ fn admin_opens_only_when_eh_admin_says_true() {
         {"id": USER, "nome": "Ana", "email": "ana@exemplo.invalid", "is_admin": true, "criado_em": "2026-12-01T13:00:00+00:00"},
         {"id": "u2", "nome": null, "email": "bia@exemplo.invalid", "is_admin": false, "criado_em": "2026-12-02T13:00:00+00:00"},
     ]);
-    let script = Script::new(&[("eh_admin", ok(json!(true))), ("admin_listar_contas", ok(rows))]);
+    let script = Script::new(&[
+        ("eh_admin", ok(json!(true))),
+        ("admin_listar_contas", ok(rows)),
+    ]);
     let AdminRead::Ready { user_id, accounts } =
         with_api(&script, &storage(true), async |a| a.read_admin().await)
     else {

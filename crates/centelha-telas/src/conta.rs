@@ -85,7 +85,11 @@ pub async fn delete<P: Page, A: AccountApi>(page: &P, api: &A, base: &str) {
         return;
     }
     if !page
-        .confirm(DELETE_MY_AGAIN_TITLE, DELETE_MY_AGAIN_TEXT, DELETE_MY_AGAIN_OK)
+        .confirm(
+            DELETE_MY_AGAIN_TITLE,
+            DELETE_MY_AGAIN_TEXT,
+            DELETE_MY_AGAIN_OK,
+        )
         .await
     {
         return;

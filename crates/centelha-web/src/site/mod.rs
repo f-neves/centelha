@@ -692,7 +692,9 @@ impl Site {
                     refs: false,
                 },
                 Some(account_pages::ACCOUNT_DESCRIPTION),
-                move || view! { <account_pages::AccountPage base=base.clone() accounts/> }.into_any(),
+                move || {
+                    view! { <account_pages::AccountPage base=base.clone() accounts/> }.into_any()
+                },
             ),
         });
         let (base, accounts) = (self.base.clone(), !supabase_meta_from_env().is_empty());

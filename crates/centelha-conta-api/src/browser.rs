@@ -6,15 +6,16 @@ use std::cell::RefCell;
 use std::collections::HashMap;
 
 use centelha_supabase::{
-    AccountApi, AccountRead, ActionResult, AdminApi, AdminRead, Deleted, AttachmentUpload, Auth, ChangeError, Client, Config, Created, DiaryApi,
-    DiaryContext, DiaryEdit, FetchTransport, FichaApi, FileItem, FileList, FileUpload, FilesApi,
-    FlowOutcome, GroupApi, GroupChange, GroupContext, GroupRead, HooksRead, ImageCache, LinkAdd,
-    LinkResult, Loaded, MasterTables, MembersRead, MesasApi, NameCache, NotesRead, OpenTarget,
-    Opened, PortraitUpload, QuickNotesRead, ReleasedRead, Remote, RosterApi, RosterContext,
-    RosterEdit, RosterRead, RosterWrite, SaveApi, SessionStorage, SessionsRead, SheetAction,
-    SheetApi, SheetRead, ShieldApi, ShieldContext, ShieldGroupRead, TableApi, TableCreaturesApi,
-    TableFileEdit, TableFileItem, TableFilesApi, TableFilesContext, TableFilesRead, TableOpened,
-    TablePlayer, Target, TextField, UploadResult, VariantFields, XpSave,
+    AccountApi, AccountRead, ActionResult, AdminApi, AdminRead, AttachmentUpload, Auth,
+    ChangeError, Client, Config, Created, Deleted, DiaryApi, DiaryContext, DiaryEdit,
+    FetchTransport, FichaApi, FileItem, FileList, FileUpload, FilesApi, FlowOutcome, GroupApi,
+    GroupChange, GroupContext, GroupRead, HooksRead, ImageCache, LinkAdd, LinkResult, Loaded,
+    MasterTables, MembersRead, MesasApi, NameCache, NotesRead, OpenTarget, Opened, PortraitUpload,
+    QuickNotesRead, ReleasedRead, Remote, RosterApi, RosterContext, RosterEdit, RosterRead,
+    RosterWrite, SaveApi, SessionStorage, SessionsRead, SheetAction, SheetApi, SheetRead,
+    ShieldApi, ShieldContext, ShieldGroupRead, TableApi, TableCreaturesApi, TableFileEdit,
+    TableFileItem, TableFilesApi, TableFilesContext, TableFilesRead, TableOpened, TablePlayer,
+    Target, TextField, UploadResult, VariantFields, XpSave,
 };
 use web_sys::{Document, Storage, Window};
 

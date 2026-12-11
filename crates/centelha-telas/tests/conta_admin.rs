@@ -50,7 +50,10 @@ impl FakePage {
     }
     fn answer(&self, title: &str, text: &str, ok: &str) -> bool {
         self.note(format!("confirma {title} | {text} | {ok}"));
-        self.answers.borrow_mut().pop().expect("uma confirmação a mais")
+        self.answers
+            .borrow_mut()
+            .pop()
+            .expect("uma confirmação a mais")
     }
 }
 
@@ -185,10 +188,7 @@ fn the_account_page_shows_the_email_and_the_admin_link_only_for_admins() {
         let page = FakePage::default();
         let api = FakeApi::new(ready(admin), Deleted::Done);
         assert!(run(conta::load(&page, &api, BASE)));
-        assert_eq!(
-            page.log(),
-            [format!("conta ana@exemplo.com admin={admin}")]
-        );
+        assert_eq!(page.log(), [format!("conta ana@exemplo.com admin={admin}")]);
     }
 }
 
@@ -265,7 +265,10 @@ fn the_bank_refusing_keeps_the_account_and_says_why() {
     let page = FakePage::answering(&[true, true]);
     let api = FakeApi::new(ready(false), Deleted::Unreachable);
     run(conta::delete(&page, &api, BASE));
-    assert!(page.log().contains(&format!("diz {UNREACHABLE_TEXT} erro=true")));
+    assert!(
+        page.log()
+            .contains(&format!("diz {UNREACHABLE_TEXT} erro=true"))
+    );
 
     let page = FakePage::answering(&[true, true]);
     let api = FakeApi::new(ready(false), Deleted::NoSession);
@@ -318,7 +321,9 @@ fn the_table_has_one_row_per_account_with_you_and_the_star() {
     // sem "Definir senha" (R41)
     assert!(!html.contains("senha"));
     assert_eq!(
-        admin::table_html(&Err("permission <denied>".to_owned()), "u1", |_| String::new()),
+        admin::table_html(&Err("permission <denied>".to_owned()), "u1", |_| {
+            String::new()
+        }),
         "<tr><td class=\"erro\">permission &lt;denied&gt;</td></tr>"
     );
 }
@@ -336,7 +341,13 @@ fn admin_deletes_after_confirming_and_reads_the_list_again() {
     let page = FakePage::answering(&[true]);
     let api = FakeApi::admin(vec![first, after], Deleted::Done);
     assert_eq!(run(admin::load(&page, &api, BASE)).as_deref(), Some("u1"));
-    assert!(run(admin::delete(&page, &api, BASE, "u2", "bia@exemplo.com")));
+    assert!(run(admin::delete(
+        &page,
+        &api,
+        BASE,
+        "u2",
+        "bia@exemplo.com"
+    )));
     assert_eq!(*api.deletes.borrow(), ["u2"]);
     let log = page.log();
     assert_eq!(
@@ -354,7 +365,13 @@ fn admin_deletes_after_confirming_and_reads_the_list_again() {
 fn admin_cancelling_or_the_bank_refusing() {
     let page = FakePage::answering(&[false]);
     let api = FakeApi::admin(Vec::new(), Deleted::Done);
-    assert!(!run(admin::delete(&page, &api, BASE, "u2", "bia@exemplo.com")));
+    assert!(!run(admin::delete(
+        &page,
+        &api,
+        BASE,
+        "u2",
+        "bia@exemplo.com"
+    )));
     assert!(api.deletes.borrow().is_empty());
 
     let page = FakePage::answering(&[true]);
@@ -362,7 +379,13 @@ fn admin_cancelling_or_the_bank_refusing() {
         Vec::new(),
         Deleted::Failed("Erro: nao permitido".to_owned()),
     );
-    assert!(!run(admin::delete(&page, &api, BASE, "u2", "bia@exemplo.com")));
+    assert!(!run(admin::delete(
+        &page,
+        &api,
+        BASE,
+        "u2",
+        "bia@exemplo.com"
+    )));
     assert_eq!(
         page.log()[1..],
         [

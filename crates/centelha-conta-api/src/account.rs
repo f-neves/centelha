@@ -5,8 +5,8 @@
 //! Sem sessão não há dado (R22). O `eh_admin` que falha vale "não admin" (`Client::is_admin`).
 
 use centelha_supabase::{
-    AccountApi, AccountRead, AdminApi, AdminRead, Deleted, NoSession, SessionStorage,
-    Transport, account_error_text, accounts_error_text,
+    AccountApi, AccountRead, AdminApi, AdminRead, Deleted, NoSession, SessionStorage, Transport,
+    account_error_text, accounts_error_text,
 };
 
 use crate::login;
@@ -74,4 +74,3 @@ impl<T: Transport, S: SessionStorage> AdminApi for SessionApi<'_, T, S> {
         }
     }
 }
-
