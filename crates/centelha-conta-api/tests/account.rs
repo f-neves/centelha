@@ -1,0 +1,280 @@
+//! `conta/` e `admin/` (tarefa 106) pelo pacote da conta, com transporte de mentira: os pedidos de cada passo, o
+//! `eh_admin` que falha ou não responde `true` (não admin, R22), a recusa do banco e o sair depois de excluir.
+//! Nada aqui fala com o banco de verdade.
+#![allow(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic,
+    reason = "arquivo de teste: a falha do teste é o aviso"
+)]
+
+use std::cell::RefCell;
+use std::collections::HashMap;
+use std::future::Future;
+use std::pin::pin;
+use std::rc::Rc;
+use std::task::{Context, Poll, Waker};
+
+use centelha_conta_api::tables::SessionApi;
+use centelha_supabase::{
+    AccountApi, AccountRead, AdminApi, AdminRead, Auth, Client, Config, Deleted, Error,
+    MemoryStorage, Request, Response, SessionStorage, Transport, storage_key,
+};
+use serde_json::{Value, json};
+
+const URL: &str = "https://abcd.exemplo.invalid";
+const NOW: i64 = 1_800_000_000_000;
+const USER: &str = "00000000-0000-4000-8000-000000000106";
+
+fn block_on<F: Future>(f: F) -> F::Output {
+    let mut f = pin!(f);
+    let mut cx = Context::from_waker(Waker::noop());
+    loop {
+        if let Poll::Ready(v) = f.as_mut().poll(&mut cx) {
+            return v;
+        }
+    }
+}
+
+#[derive(Clone)]
+struct Shared(Rc<MemoryStorage>);
+
+impl SessionStorage for Shared {
+    fn get(&self, key: &str) -> Option<String> {
+        self.0.get(key)
+    }
+    fn set(&self, key: &str, value: &str) {
+        self.0.set(key, value);
+    }
+    fn remove(&self, key: &str) {
+        self.0.remove(key);
+    }
+}
+
+fn route(r: &Request) -> String {
+    let u = r.url.as_str();
+    if let Some(rest) = u.strip_prefix(&format!("{URL}/rest/v1/rpc/")) {
+        return rest.to_owned();
+    }
+    if u.contains("/auth/v1/logout") {
+        return "logout".to_owned();
+    }
+    if u.contains("/auth/v1/token") {
+        return "token".to_owned();
+    }
+    panic!("pedido desconhecido: {} {u}", r.method.as_str())
+}
+
+/// As respostas de cada rota (`{"status", "json"}` ou `{"network": true}`) e os pedidos feitos.
+struct Script {
+    replies: HashMap<&'static str, Value>,
+    requests: RefCell<Vec<Request>>,
+}
+
+impl Script {
+    fn new(replies: &[(&'static str, Value)]) -> Self {
+        Script {
+            replies: replies.iter().cloned().collect(),
+            requests: RefCell::new(Vec::new()),
+        }
+    }
+    fn routes(&self) -> Vec<String> {
+        self.requests.borrow().iter().map(route).collect()
+    }
+}
+
+impl Transport for &Script {
+    async fn send(&self, request: Request) -> Result<Response, Error> {
+        let key = route(&request);
+        self.requests.borrow_mut().push(request);
+        let r = self
+            .replies
+            .get(key.as_str())
+            .cloned()
+            .unwrap_or_else(|| json!({"status": 599, "json": {"message": "fora do cenário"}}));
+        if r["network"] == json!(true) {
+            return Err(Error::Transport {
+                name: "TypeError".into(),
+                message: "Failed to fetch".into(),
+            });
+        }
+        Ok(Response {
+            status: u16::try_from(r["status"].as_u64().unwrap()).unwrap(),
+            headers: Vec::new(),
+            body: r["json"].to_string(),
+        })
+    }
+}
+
+fn config() -> Config {
+    Config::new(URL, "anon-de-teste")
+}
+
+fn stored() -> String {
+    json!({
+        "access_token": "acesso-de-teste",
+        "token_type": "bearer",
+        "expires_in": 3600,
+        "expires_at": NOW / 1000 + 3600,
+        "refresh_token": "renovacao-de-teste",
+        "user": {"id": USER, "email": "ana@exemplo.invalid"},
+    })
+    .to_string()
+}
+
+fn storage(logged: bool) -> Shared {
+    let s = Shared(Rc::new(MemoryStorage::new()));
+    if logged {
+        s.set(&storage_key(&config()), &stored());
+    }
+    s
+}
+
+fn now() -> i64 {
+    NOW
+}
+
+fn ok(v: Value) -> Value {
+    json!({"status": 200, "json": v})
+}
+
+fn refused(message: &str) -> Value {
+    json!({"status": 400, "json": {"code": "P0001", "message": message}})
+}
+
+/// Roda `f` com um `SessionApi` sobre o cenário e o armazenamento dados.
+fn with_api<R>(script: &Script, s: &Shared, f: impl AsyncFnOnce(&SessionApi<'_, &Script, Shared>) -> R) -> R {
+    let auth = Auth::new(s.clone());
+    let client = Client::new(config(), script);
+    let api = SessionApi::new(&auth, &client, now);
+    block_on(f(&api))
+}
+
+#[test]
+fn the_account_reads_the_email_and_asks_eh_admin_once() {
+    for (reply, admin) in [
+        (ok(json!(true)), true),
+        (ok(json!(false)), false),
+        (ok(json!(null)), false),
+        (refused("boom"), false),
+        (json!({"network": true}), false),
+    ] {
+        let script = Script::new(&[("eh_admin", reply)]);
+        let read = with_api(&script, &storage(true), async |a| a.read_account().await);
+        assert_eq!(
+            read,
+            AccountRead::Ready {
+                email: "ana@exemplo.invalid".to_owned(),
+                is_admin: admin
+            }
+        );
+        assert_eq!(script.routes(), ["eh_admin"]);
+    }
+}
+
+#[test]
+fn without_a_session_nothing_is_asked() {
+    let script = Script::new(&[]);
+    let s = storage(false);
+    assert_eq!(
+        with_api(&script, &s, async |a| a.read_account().await),
+        AccountRead::NoSession
+    );
+    assert_eq!(
+        with_api(&script, &s, async |a| a.read_admin().await),
+        AdminRead::NoSession
+    );
+    assert_eq!(
+        with_api(&script, &s, async |a| a.delete_my_account().await),
+        Deleted::NoSession
+    );
+    assert!(script.routes().is_empty());
+}
+
+#[test]
+fn deleting_my_account_then_signing_out_clears_the_session() {
+    let script = Script::new(&[
+        ("excluir_minha_conta", json!({"status": 204, "json": null})),
+        // a conta já não existe: o servidor responde 404 ao sair, e a sessão daqui acaba igual
+        ("logout", json!({"status": 404, "json": {"message": "User not found"}})),
+    ]);
+    let s = storage(true);
+    let done = with_api(&script, &s, async |a| {
+        let d = a.delete_my_account().await;
+        AccountApi::sign_out(a).await;
+        d
+    });
+    assert_eq!(done, Deleted::Done);
+    assert_eq!(script.routes(), ["excluir_minha_conta", "logout"]);
+    assert_eq!(s.get(&storage_key(&config())), None);
+    let r = &script.requests.borrow()[0];
+    assert_eq!(r.method.as_str(), "POST");
+    assert_eq!(r.body.as_deref(), None.or(r.body.as_deref()));
+}
+
+#[test]
+fn the_bank_refusing_to_delete_is_said_as_the_site_says_it() {
+    let script = Script::new(&[("excluir_minha_conta", refused("nao autenticado"))]);
+    let s = storage(true);
+    assert_eq!(
+        with_api(&script, &s, async |a| a.delete_my_account().await),
+        Deleted::Failed("Erro: nao autenticado".to_owned())
+    );
+    // a sessão fica
+    assert!(s.get(&storage_key(&config())).is_some());
+}
+
+#[test]
+fn admin_opens_only_when_eh_admin_says_true() {
+    // não admin e `eh_admin` falhando: nem pede a lista
+    for reply in [ok(json!(false)), refused("boom"), json!({"network": true})] {
+        let script = Script::new(&[("eh_admin", reply)]);
+        assert_eq!(
+            with_api(&script, &storage(true), async |a| a.read_admin().await),
+            AdminRead::NotAdmin
+        );
+        assert_eq!(script.routes(), ["eh_admin"]);
+    }
+    let rows = json!([
+        {"id": USER, "nome": "Ana", "email": "ana@exemplo.invalid", "is_admin": true, "criado_em": "2026-12-01T13:00:00+00:00"},
+        {"id": "u2", "nome": null, "email": "bia@exemplo.invalid", "is_admin": false, "criado_em": "2026-12-02T13:00:00+00:00"},
+    ]);
+    let script = Script::new(&[("eh_admin", ok(json!(true))), ("admin_listar_contas", ok(rows))]);
+    let AdminRead::Ready { user_id, accounts } =
+        with_api(&script, &storage(true), async |a| a.read_admin().await)
+    else {
+        panic!("admin")
+    };
+    assert_eq!(user_id, USER);
+    let accounts = accounts.unwrap();
+    assert_eq!(accounts.len(), 2);
+    assert_eq!(accounts[1].email, "bia@exemplo.invalid");
+    assert_eq!(script.routes(), ["eh_admin", "admin_listar_contas"]);
+}
+
+#[test]
+fn admin_list_refused_and_delete_refused() {
+    let script = Script::new(&[
+        ("eh_admin", ok(json!(true))),
+        ("admin_listar_contas", refused("permission denied")),
+        ("admin_excluir_conta", refused("nao permitido")),
+    ]);
+    let s = storage(true);
+    let read = with_api(&script, &s, async |a| a.read_admin().await);
+    assert_eq!(
+        read,
+        AdminRead::Ready {
+            user_id: USER.to_owned(),
+            accounts: Err("permission denied".to_owned())
+        }
+    );
+    assert_eq!(
+        with_api(&script, &s, async |a| a.delete_account("u2").await),
+        Deleted::Failed("Erro: nao permitido".to_owned())
+    );
+    let reqs = script.requests.borrow();
+    let last = reqs.last().unwrap();
+    assert!(last.url.ends_with("/rest/v1/rpc/admin_excluir_conta"));
+    let body: Value = serde_json::from_str(last.body.as_deref().unwrap()).unwrap();
+    assert_eq!(body, json!({"p_uid": "u2"}));
+}

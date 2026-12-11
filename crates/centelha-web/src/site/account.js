@@ -136,6 +136,9 @@
     if (label) label.textContent = name ? 'Sair · ' + name : 'Sair';
     link.setAttribute('href', '#');
     link.setAttribute('data-sessao', '');
+    // "Minha Conta" (tarefa 106): só com sessão, sem pedir nada ao servidor
+    var account = document.getElementById('conta-link');
+    if (account) account.hidden = false;
     link.addEventListener('click', function (e) {
       e.preventDefault();
       var before = label ? label.textContent : '';

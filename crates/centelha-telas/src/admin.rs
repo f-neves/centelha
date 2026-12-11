@@ -1,0 +1,157 @@
+//! A tela de `admin/` (Administração, F11, tarefa 106): as contas do site e o "Excluir" de cada uma.
+//!
+//! Port do `<script>` de `src/pages/admin.astro` do site atual (05ec83bc). Os elementos são os do HTML fixo que o
+//! gerador escreve (`centelha-web`, `site/account_pages.rs`); os `id` estão em [`ids`].
+//!
+//! A página só abre quando o `eh_admin` responde `true`; qualquer falha dele é "Acesso restrito." (R22). É um
+//! portão de interface: o banco confere de novo dentro de `admin_listar_contas` e de `admin_excluir_conta`.
+//!
+//! Diferenças de propósito: sem o "Definir senha" (R41) e sem promover admin (R40).
+//!
+//! Defeitos do site atual que não vêm junto (regra 9):
+//! - a data que não se lê (`criado_em` vazio ou torto) aparecia como "Invalid Date": aqui fica vazia;
+//! - o `id` da conta ia sem escape no `data-uid`;
+//! - o duplo clique em "Excluir" podia pedir a exclusão duas vezes: o botão fica desligado enquanto o pedido
+//!   corre;
+//! - a sessão que não dá para renovar por falta de rede deixava "Carregando…" para sempre.
+
+#[cfg(target_arch = "wasm32")]
+mod browser;
+#[cfg(target_arch = "wasm32")]
+pub use browser::montar;
+
+use std::fmt::Write as _;
+use std::future::Future;
+
+use centelha_supabase::{
+    Account, AdminApi, AdminRead, DELETE_ACCOUNT_OK, DELETE_ACCOUNT_TITLE, Deleted,
+    delete_account_text,
+};
+
+use crate::{UNREACHABLE_TEXT, escape, login_url};
+
+/// Os `id` dos elementos da página.
+pub mod ids {
+    pub const LOADING: &str = "carregando";
+    pub const DENIED: &str = "negado";
+    pub const CONTENT: &str = "pg";
+    pub const TABLE: &str = "contas-tab";
+}
+
+/// O que a tela pede à página (o DOM no navegador; uma página de mentira no teste).
+pub trait Page {
+    /// Esconde o "Carregando…" e mostra "Acesso restrito.".
+    fn show_denied(&self);
+    /// Esconde o "Carregando…" e mostra a lista.
+    fn show_content(&self);
+    /// Troca o "Carregando…" por um aviso de erro.
+    fn loading_failed(&self, text: &str);
+    /// O HTML de dentro da tabela das contas.
+    fn set_table(&self, html: &str);
+    /// Liga ou desliga o "Excluir" da conta `user_id`.
+    fn set_row_busy(&self, user_id: &str, busy: bool);
+    /// O `uiConfirmar` com `perigo`.
+    fn confirm(&self, title: &str, text: &str, ok: &str) -> impl Future<Output = bool>;
+    /// O `uiErro`.
+    fn error(&self, text: &str) -> impl Future<Output = ()>;
+    /// `new Date(iso).toLocaleDateString('pt-BR')`, ou vazio quando a data não se lê.
+    fn date(&self, iso: &str) -> String;
+    /// Vai para a entrada sem deixar esta página no histórico.
+    fn replace(&self, url: &str);
+    /// O caminho desta página com a consulta.
+    fn here(&self) -> String;
+}
+
+/// O HTML de dentro de `#contas-tab`: o cabeçalho e uma linha por conta, ou a recusa do banco numa célula.
+pub fn table_html(
+    accounts: &Result<Vec<Account>, String>,
+    me: &str,
+    date: impl Fn(&str) -> String,
+) -> String {
+    let rows = match accounts {
+        Ok(rows) => rows,
+        Err(text) => return format!("<tr><td class=\"erro\">{}</td></tr>", escape(text)),
+    };
+    let mut out = String::from(
+        "<thead><tr><th>Nome</th><th>E-mail</th><th>Criada</th><th>Admin</th><th>Ações</th></tr></thead><tbody>",
+    );
+    for c in rows {
+        let you = if c.id == me {
+            " <span class=\"muted\">(você)</span>"
+        } else {
+            ""
+        };
+        let _ = write!(
+            out,
+            "<tr data-uid=\"{id}\" data-email=\"{email}\"><td>{name}</td><td>{email}{you}</td><td class=\"muted\">{created}</td><td>{admin}</td><td class=\"acoes\"><button type=\"button\" class=\"btn mini perigo\" data-act=\"excluir\">Excluir</button></td></tr>",
+            id = escape(&c.id),
+            email = escape(&c.email),
+            name = escape(&c.name),
+            created = escape(&date(&c.created_at)),
+            admin = if c.is_admin { "★" } else { "" },
+        );
+    }
+    out.push_str("</tbody>");
+    out
+}
+
+/// Abre a página. Devolve o `id` de quem está quando é admin e a lista foi escrita.
+pub async fn load<P: Page, A: AdminApi>(page: &P, api: &A, base: &str) -> Option<String> {
+    match api.read_admin().await {
+        AdminRead::NoSession => {
+            page.replace(&login_url(base, &page.here()));
+            None
+        }
+        AdminRead::Unreachable => {
+            page.loading_failed(UNREACHABLE_TEXT);
+            None
+        }
+        AdminRead::NotAdmin => {
+            page.show_denied();
+            None
+        }
+        AdminRead::Ready { user_id, accounts } => {
+            page.show_content();
+            page.set_table(&table_html(&accounts, &user_id, |d| page.date(d)));
+            Some(user_id)
+        }
+    }
+}
+
+/// "Excluir" de uma conta: confirma, exclui e, quando deu, lê a lista de novo. Devolve se a lista foi relida.
+pub async fn delete<P: Page, A: AdminApi>(
+    page: &P,
+    api: &A,
+    base: &str,
+    user_id: &str,
+    email: &str,
+) -> bool {
+    if !page
+        .confirm(
+            DELETE_ACCOUNT_TITLE,
+            &delete_account_text(email),
+            DELETE_ACCOUNT_OK,
+        )
+        .await
+    {
+        return false;
+    }
+    page.set_row_busy(user_id, true);
+    match api.delete_account(user_id).await {
+        Deleted::Done => load(page, api, base).await.is_some(),
+        Deleted::Failed(text) => {
+            page.set_row_busy(user_id, false);
+            page.error(&text).await;
+            false
+        }
+        Deleted::NoSession => {
+            page.replace(&login_url(base, &page.here()));
+            false
+        }
+        Deleted::Unreachable => {
+            page.set_row_busy(user_id, false);
+            page.error(UNREACHABLE_TEXT).await;
+            false
+        }
+    }
+}

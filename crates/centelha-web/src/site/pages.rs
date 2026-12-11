@@ -109,8 +109,8 @@ pub const REF_DATA_SLOT: &str = "__ref_data__";
 ///
 /// Diferenças de propósito: o
 /// seletor de tema fica na barra lateral (no site atual ele mora numa página
-/// de configurações); os itens que dependem de login (Minha Conta, Admin,
-/// Preferências e o "Sair") ficam para a fase da conta.
+/// de configurações); "Minha Conta" nasce escondido e o `account.js` o mostra
+/// com sessão; o "Admin" do atual não está no menu (o link mora em `conta/`).
 #[component]
 #[expect(
     clippy::too_many_lines,
@@ -245,6 +245,12 @@ pub fn Layout(base: String, page: PageInfo, children: Children) -> impl IntoView
                     <a href=nav::url(&base, "mesas")>
                         <span class="num">"◆"</span>
                         <span>"Mesas / Fichas"</span>
+                    </a>
+                    // "Minha Conta" nasce escondido; o `account.js` o mostra a quem tem sessão (tarefa 106). O "Admin"
+                    // do atual não está no menu: o link mora em `conta/`.
+                    <a href=nav::url(&base, "conta") id="conta-link" hidden>
+                        <span class="num">"◆"</span>
+                        <span>"Minha Conta"</span>
                     </a>
                     <AuthLink base=page_base.clone() href=nav::url(&base, "entrar")/>
                 </nav>
