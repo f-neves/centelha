@@ -4,7 +4,7 @@ Fonte única dos nomes dos termos do jogo no código (R8): o identificador em in
 
 Estado: **aprovado em 25/11/2026; é regra.** Identificador de termo do jogo sai desta tabela; nome fora dela, só depois de entrar aqui. Os acréscimos das seções de criaturas e derivados seguem a mesma regra. A coluna "nome próprio" marca o que NÃO se traduz.
 
-`gm_compendium_entry` é o nome do Códice do Mestre no código; a tabela do banco não muda e o seu nome só aparece nas constantes do `centelha-supabase` (ADR 0011). `melee` (Armas) foi conferido no livro: a Habilidade Armas não cobre lançar a arma, que é Arremesso (`throwing`).
+`gm_compendium_entry` é o nome do Códice do Mestre no código; a tabela do banco não muda e o seu nome só aparece nos lugares que o ADR 0011 aceita (as constantes do `centelha-supabase` e a referência do Escudo). `melee` (Armas) foi conferido no livro: a Habilidade Armas não cobre lançar a arma, que é Arremesso (`throwing`).
 
 ## Termos centrais
 
@@ -69,7 +69,7 @@ Estado: **aprovado em 25/11/2026; é regra.** Identificador de termo do jogo sai
 | Sangramento | `bleeding` | | |
 | Quase acerto | `near_miss` | | |
 | Acaso (gerador aleatório) | `rng` | | `Mulberry32` |
-| Códice do Mestre | `gm_compendium_entry` | | a tabela do banco guarda o nome do site atual, só nas constantes (ADR 0011) |
+| Códice do Mestre | `gm_compendium_entry` | | a tabela do banco guarda o nome do site atual, só nos lugares do ADR 0011 |
 
 ## Atributos
 
