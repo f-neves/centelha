@@ -28,9 +28,9 @@
     },
     {
       "arquivo": "pkg/centelha_conta_bg.wasm",
-      "base": 264818,
-      "teto": 271000,
-      "motivo": "o retrato e os arquivos da ficha salva (tarefa 103) somam 21.901 B com gzip ao pacote da conta, 264.818 B medidos no CI do PR 327, que personagem/ usa e as outras páginas da conta baixam sem usar."
+      "base": 274674,
+      "teto": 281000,
+      "motivo": "conta/ e admin/ (F2 e F11, tarefa 106) entram no pacote da conta, que só quem tem conta baixa: ~9,8 KB com gzip sobre os 264.818 B do PR 327 (admin/ 6,3 KB, conta/ 3,5 KB), abaixo dos ~30 KB do ADR 0010; teto pela base mais 2%, arredondado ao milhar seguinte."
     },
     {
       "arquivo": "pkg/centelha_criaturas_bg.wasm",

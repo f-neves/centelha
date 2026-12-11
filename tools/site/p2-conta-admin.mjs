@@ -2,6 +2,7 @@
 // servidor de contas falso do `p2-sessao.mjs`, com o `eh_admin` e as funções da conta respondidas por rotas
 // acrescentadas aqui. Nenhuma conta de verdade é lida ou excluída; nenhum pedido sai da máquina.
 //
+// As entradas `[sem sessão]` e `[com sessão]` têm os nomes da regra da marca de login (tarefa 070).
 // O `hydration.mjs` põe `CONTA_ADMIN_ENTRIES` na fila no lugar das entradas simples das duas páginas (que, sem
 // sessão, só iriam para `entrar/`) e chama `checkContaAdminPart`. Cada pessoa de mentira tem um `id` próprio, e as
 // rotas respondem por ele. O que cada entrada prova:
@@ -9,8 +10,10 @@
 //   conta sem configuração
 //                      sem os `<meta>`: o aviso de contas à vista, o "Carregando…" e a conta escondidos, nenhum
 //                      pacote da conta, nenhum pedido e o texto parado;
-//   conta sem sessão   a página manda para `entrar/?proximo=<caminho>` e não pede nada às tabelas;
-//   conta comum        "Você entrou como <e-mail>", sem o link "Administração" (o `eh_admin` disse `false`);
+//   conta/ [sem sessão]
+//                      a página manda para `entrar/?proximo=<caminho>` e não pede nada às tabelas;
+//   conta/ [com sessão]
+//                      "Você entrou como <e-mail>", sem o link "Administração" (o `eh_admin` disse `false`);
 //   conta excluir      o "Excluir minha conta" pergunta duas vezes, e o "Cancelar" de qualquer uma não pede nada; o
 //                      banco que recusa vira "Erro: <mensagem>" com o botão de volta; o duplo clique no "Excluir
 //                      definitivamente" não pede duas vezes; quando o banco aceita, sai (`logout`), apaga a
@@ -18,11 +21,13 @@
 //   conta admin        com o `eh_admin` verdadeiro, o link "Administração" aparece e leva a `admin/`;
 //   conta eh_admin falha
 //                      o `eh_admin` com erro vale "não admin": a conta abre, sem o link;
-//   admin sem sessão   a página manda para `entrar/?proximo=<caminho>`;
+//   admin/ [sem sessão]
+//                      a página manda para `entrar/?proximo=<caminho>`;
 //   admin não admin    "Acesso restrito.", a lista escondida e nenhum `admin_listar_contas`;
 //   admin eh_admin falha
 //                      o `eh_admin` com erro também é "Acesso restrito.", sem pedir a lista;
-//   admin              a tabela: o nome e o e-mail com HTML ficam texto, o `data-email` escapado, "(você)" e ★ na
+//   admin/ [com sessão]
+//                      a tabela: o nome e o e-mail com HTML ficam texto, o `data-email` escapado, "(você)" e ★ na
 //                      linha de quem está, a data em pt-BR, a data torta vazia (e não "Invalid Date"), o nome nulo
 //                      vazio; o "Excluir" pergunta com o e-mail, o "Cancelar" não pede nada, o duplo clique pede
 //                      uma vez só, a lista é lida de novo e a conta some; o banco que recusa abre o diálogo de erro
@@ -37,15 +42,15 @@ export const ADMIN_REL = 'admin/';
 export const CONTA_ADMIN_RELS = [CONTA_REL, ADMIN_REL];
 export const CONTA_ADMIN_ENTRIES = [
   { rel: CONTA_REL, part: null, viewer: 'conta sem configuração' },
-  { rel: CONTA_REL, part: null, viewer: 'conta sem sessão' },
-  { rel: CONTA_REL, part: null, viewer: 'conta comum' },
+  { rel: CONTA_REL, part: null, viewer: 'sem sessão' },
+  { rel: CONTA_REL, part: null, viewer: 'com sessão' },
   { rel: CONTA_REL, part: null, viewer: 'conta excluir' },
   { rel: CONTA_REL, part: null, viewer: 'conta admin' },
   { rel: CONTA_REL, part: null, viewer: 'conta eh_admin falha' },
-  { rel: ADMIN_REL, part: null, viewer: 'admin sem sessão' },
+  { rel: ADMIN_REL, part: null, viewer: 'sem sessão' },
   { rel: ADMIN_REL, part: null, viewer: 'admin não admin' },
   { rel: ADMIN_REL, part: null, viewer: 'admin eh_admin falha' },
-  { rel: ADMIN_REL, part: null, viewer: 'admin' },
+  { rel: ADMIN_REL, part: null, viewer: 'com sessão' },
   { rel: ADMIN_REL, part: null, viewer: 'admin sem o banco' },
 ];
 
@@ -66,7 +71,7 @@ export function expectedFailure(viewer, url, text, fakeUrl) {
   if (!url?.startsWith(fakeUrl)) return false;
   if (/eh_admin falha$/.test(viewer)) return url.startsWith(`${fakeUrl}/rest/v1/rpc/eh_admin`) && /status of 500/.test(text);
   if (viewer === 'conta excluir') return url.startsWith(`${fakeUrl}/rest/v1/rpc/excluir_minha_conta`) && /status of 400/.test(text);
-  if (viewer === 'admin' || viewer === 'admin sem o banco') return url.startsWith(`${fakeUrl}/rest/v1/rpc/admin_excluir_conta`) && /status of 400/.test(text);
+  if (viewer === 'com sessão' || viewer === 'admin sem o banco') return url.startsWith(`${fakeUrl}/rest/v1/rpc/admin_excluir_conta`) && /status of 400/.test(text);
   return false;
 }
 
@@ -121,7 +126,7 @@ function addRoutes(fakeAuth) {
 export async function checkContaAdminPart(env, rel, ctx, viewer) {
   const { fakeAuth, base } = env;
   addRoutes(fakeAuth);
-  const problem = (m) => ctx.problems.push(`${viewer}: ${m}`);
+  const problem = (m) => ctx.problems.push(`${rel} ${viewer}: ${m}`);
   const sleep = (ms) => new Promise((ok) => setTimeout(ok, ms));
   const calls = [];
   const packageRequests = [];
@@ -153,6 +158,8 @@ export async function checkContaAdminPart(env, rel, ctx, viewer) {
     () => null,
   );
   const closed = (page) => page.waitFor("!document.querySelector('dialog.ui-dlg[open]')", 5000).then(() => true, () => false);
+  // o botão volta a ligar depois de o diálogo fechar: o clique espera por isso, como a pessoa espera o botão
+  const pressOn = async (page, sel) => { await page.waitFor(`!document.querySelector(${JSON.stringify(sel)}).disabled`, 3000).catch(() => {}); return press(page, sel); };
   const press = (page, sel) => ev(page, `document.querySelector(${JSON.stringify(sel)}).click()`);
   const STATE = `(() => {
     const shown = (id) => { const e = document.getElementById(id); return e ? !e.hidden && getComputedStyle(e).display !== 'none' : null; };
@@ -179,7 +186,7 @@ export async function checkContaAdminPart(env, rel, ctx, viewer) {
     return `ilhas em ${hydrateMs} ms`;
   }
 
-  if (viewer === 'conta sem sessão' || viewer === 'admin sem sessão') {
+  if (viewer === 'sem sessão') {
     const { page, hydrateMs } = await open(rel);
     const want = `?proximo=${encodeURIComponent(`${base}${rel}`)}`;
     await page.waitFor(`location.pathname === ${JSON.stringify(`${base}entrar/`)} && location.search === ${JSON.stringify(want)}`, 15000)
@@ -202,7 +209,7 @@ export async function checkContaAdminPart(env, rel, ctx, viewer) {
     return `ilhas em ${hydrateMs} ms`;
   }
 
-  if (viewer === 'conta comum') {
+  if (rel === CONTA_REL && viewer === 'com sessão') {
     login(BIA);
     const { page, hydrateMs } = await open(rel);
     if (!(await ready(page))) problem('a conta não abriu');
@@ -218,12 +225,12 @@ export async function checkContaAdminPart(env, rel, ctx, viewer) {
     const { page, hydrateMs } = await open(rel);
     if (!(await ready(page))) problem('a conta da Eva não abriu');
     // o "Cancelar" da primeira e o da segunda não pedem nada
-    await press(page, '#btn-excluir');
+    await pressOn(page, '#btn-excluir');
     const one = await dialog(page);
     if (!one || !one.text.includes('Tem certeza que quer excluir sua conta?') || one.ok !== 'Quero excluir' || one.cancel !== 'Cancelar') problem(`a primeira confirmação: ${JSON.stringify(one)}`);
     await press(page, 'dialog.ui-dlg[open] .ui-dlg-cancelar');
     await closed(page);
-    await press(page, '#btn-excluir');
+    await pressOn(page, '#btn-excluir');
     await dialog(page);
     await press(page, 'dialog.ui-dlg[open] .ui-dlg-ok');
     await closed(page);
@@ -235,7 +242,7 @@ export async function checkContaAdminPart(env, rel, ctx, viewer) {
     if (rpc('excluir_minha_conta').length) problem('o "Cancelar" pediu a exclusão');
     // as duas confirmações; o banco recusa a primeira vez
     const confirmBoth = async () => {
-      await press(page, '#btn-excluir');
+      await pressOn(page, '#btn-excluir');
       await dialog(page);
       await press(page, 'dialog.ui-dlg[open] .ui-dlg-ok');
       await closed(page);
@@ -286,7 +293,7 @@ export async function checkContaAdminPart(env, rel, ctx, viewer) {
     return `ilhas em ${hydrateMs} ms`;
   }
 
-  if (viewer === 'admin') {
+  if (rel === ADMIN_REL && viewer === 'com sessão') {
     login(ANA);
     const { page, hydrateMs } = await open(rel);
     if (!(await ready(page))) problem('a lista não abriu');
@@ -302,7 +309,7 @@ export async function checkContaAdminPart(env, rel, ctx, viewer) {
     if (await ev(page, "!!document.querySelector('#contas-tab b, #contas-tab i')")) problem('o HTML do nome ou do e-mail virou elemento');
     const del = (uid) => `#contas-tab tr[data-uid="${uid}"] [data-act=excluir]`;
     // "Cancelar" não pede nada
-    await press(page, del('p2-conta-sem-nome'));
+    await pressOn(page, del('p2-conta-sem-nome'));
     const ask = await dialog(page);
     if (!ask || !ask.text.includes('Excluir a conta sem@exemplo.invalid e todos os dados dela?') || ask.ok !== 'Excluir') problem(`a pergunta do "Excluir": ${JSON.stringify(ask)}`);
     await press(page, 'dialog.ui-dlg[open] .ui-dlg-cancelar');
@@ -311,7 +318,7 @@ export async function checkContaAdminPart(env, rel, ctx, viewer) {
     if (rpc('admin_excluir_conta').length) problem('o "Cancelar" pediu a exclusão');
     // "Excluir", e o segundo clique enquanto o pedido corre
     const lists = rpc('admin_listar_contas').length;
-    await press(page, del('p2-conta-sem-nome'));
+    await pressOn(page, del('p2-conta-sem-nome'));
     await dialog(page);
     await press(page, 'dialog.ui-dlg[open] .ui-dlg-ok');
     await closed(page);
@@ -324,7 +331,7 @@ export async function checkContaAdminPart(env, rel, ctx, viewer) {
     if (sent.length !== 1 || sent[0].body !== JSON.stringify({ p_uid: 'p2-conta-sem-nome' })) problem(`o pedido da exclusão: ${JSON.stringify(sent)}`);
     if (rpc('admin_listar_contas').length !== lists + 1) problem('a lista não foi lida de novo depois de excluir');
     // o banco recusa: o diálogo de erro, e o botão volta
-    await press(page, del('p2-conta-recusa'));
+    await pressOn(page, del('p2-conta-recusa'));
     await dialog(page);
     await press(page, 'dialog.ui-dlg[open] .ui-dlg-ok');
     await closed(page);
