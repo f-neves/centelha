@@ -40,6 +40,7 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { detectBase, launch, listPages, serve, waitSelfTest as cdpWaitSelfTest } from './cdp.mjs';
 import { READ_PAGE as BESTIARY_READ_PAGE, READ_REFS as BESTIARY_READ_REFS, READ_TOP as BESTIARY_READ_TOP, diffPage as bestiaryDiffPage, diffTops as bestiaryDiffTops } from './bestiary-top.mjs';
+import { FORM_WIDTHS, FORMS_READY, READ_FORMS, diffForms } from './bestiary-forms.mjs';
 import { MOUNTED_RUST, diffScript as bestiaryDiffScript, runScript as bestiaryRunScript, waitReport as bestiaryWaitReport, watchPackage as bestiaryWatchPackage, waitSelfTest as bestiaryWaitSelfTest } from './bestiary-filters.mjs';
 import { diffGallery as bestiaryDiffGallery, runGallery as bestiaryRunGallery, stepsOf as bestiaryGalleryStepsOf } from './bestiary-gallery.mjs';
 import { READ_VIEWER as BESTIARY_READ_VIEWER, SCROLL_TO as bestiaryScrollTo, clickAt as bestiaryClickAt, diffViewer as bestiaryDiffViewer, press as bestiaryPress, runViewer as bestiaryRunViewer, stepsOf as bestiaryStepsOf } from './bestiary-viewer.mjs';
@@ -916,7 +917,7 @@ async function checkPage(contextId, rel, ctx, sheetPart) {
   // 4c3. O bestiário: o card fechado contra o site atual, e as artes.
   if (rel === 'bestiario/') {
     // o tempo de cada conferência entra na linha da página
-    for (const [name, f] of [['Top', () => checkBestiaryTop(page)], ['Art', () => checkBestiaryArt(page)], ['Mount', () => checkBestiaryMount(page)], ['Islands', () => checkBestiaryIslands(page)], ['Permalinks', () => checkBestiaryPermalinks(contextId, ctx, url)]]) {
+    for (const [name, f] of [['Top', () => checkBestiaryTop(page)], ['Art', () => checkBestiaryArt(page)], ['Mount', () => checkBestiaryMount(page)], ['Islands', () => checkBestiaryIslands(page)], ['Forms', () => checkBestiaryForms(page)], ['Permalinks', () => checkBestiaryPermalinks(contextId, ctx, url)]]) {
       const t = Date.now();
       problems.push(...(await f()));
       ctx.times.push(`bestiário ${name} ${((Date.now() - t) / 1000).toFixed(1)}`);
@@ -3336,6 +3337,26 @@ function bestiaryOrder(got, label) {
   if (at >= 0) problems.push(`bestiário, ${label}: na posição ${at}, ${got.ids[at]} em vez de ${want[at]}`);
   return problems;
 }
+// A troca de Forma (tarefa 107): as 36 combinações das 16 criaturas com o seletor, a 1280 e a 375 px, contra o site
+// atual (`bestiary-forms.json`, do `bestiary-forms.mjs`): o painel à vista, o texto dele e os botões de Poderes e
+// Habilidades. Volta à largura de antes no fim.
+async function checkBestiaryForms(page) {
+  const ref = JSON.parse(readFileSync(new URL('./bestiary-forms.json', import.meta.url), 'utf8'));
+  const problems = [];
+  try {
+    for (const metrics of FORM_WIDTHS) {
+      await page.send('Emulation.setDeviceMetricsOverride', metrics);
+      const ready = await page.waitFor(FORMS_READY, 15000).then(() => true, () => false);
+      if (!ready) { problems.push(`bestiário, Formas a ${metrics.width} px: as fichas não montaram`); continue; }
+      const got = await page.eval(READ_FORMS);
+      problems.push(...diffForms(ref.widths[metrics.width], got, `bestiário, Formas a ${metrics.width} px`));
+    }
+  } finally {
+    await page.send('Emulation.setDeviceMetricsOverride', DESKTOP);
+  }
+  return problems;
+}
+
 async function checkBestiaryMount(page) {
   const got = await page.eval(BESTIARY_LIST);
   const problems = bestiaryOrder(got, 'a montagem');
