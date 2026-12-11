@@ -10,6 +10,7 @@ pub mod arts_pages;
 pub mod arts_rules;
 mod backdrop;
 pub mod bestiary;
+mod cell_spacing;
 pub mod creature_files;
 pub mod editor_data;
 pub mod editor_page;
@@ -937,6 +938,16 @@ impl Site {
         });
         if has_refs {
             body = self.mark_refs(&body);
+        }
+        // o espaço entre células, termos e opções que o `view!` não deixa (tarefa 109), só no `<main>`, que é o que
+        // a busca indexa
+        if let (Some(start), Some(end)) = (body.find("<main"), body.find("</main>")) {
+            body = format!(
+                "{}{}{}",
+                &body[..start],
+                cell_spacing::space_cells(&body[start..end]),
+                &body[end..]
+            );
         }
         let description =
             description.unwrap_or("Centelha: sistema de RPG de mesa em d6, do mortal ao semideus.");

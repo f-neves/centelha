@@ -177,7 +177,7 @@ pub fn MasterPage(base: String, master: Master) -> impl IntoView {
         .collect_view();
     view! {
         <h1>{TITLE}</h1>
-        <p class="lead">
+        <p class="lead mestre-lead">
             "Ferramentas de arbitragem: as " <strong>"probabilidades"</strong> " reais das jogadas, como "
             <strong>"escolher a Dificuldade"</strong> " de forma consciente e uma lista de "
             <strong>"tarefas de exemplo"</strong> " já tabeladas. Tudo segue a regra do jogo: o pool é "

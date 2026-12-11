@@ -2071,7 +2071,9 @@ html[data-theme='classico'][data-fundo="ficha"] body.page-ficha .sheet-frame {
 .tec-head { display: flex; flex-wrap: wrap; gap: .4rem; align-items: center; }
 .tec-nome { font-weight: 600; color: var(--ink); font-size: var(--fs-aux); }
 .tec-eff { margin: .25rem 0 .2rem; }
-.tec-meta { font-size: var(--fs-rotulo); color: var(--ink-soft); margin: .1rem 0; }
+/* Só nas Técnicas da lista (o estilo do TecnicaItem.astro do site atual). O painel do nó da árvore usa as mesmas
+   classes, mas lá o texto fica no tamanho e no espaço do parágrafo comum, como no site atual (tarefa 109). */
+.tec .tec-meta { font-size: var(--fs-rotulo); color: var(--ink-soft); margin: .1rem 0; }
 .tec-head .bm { margin-left: auto; line-height: 1; }
 .arv-wrap { position: relative; overflow-x: auto; padding: .4rem 0; }
 .arv-edges { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 0; }
@@ -2128,9 +2130,10 @@ html[data-theme='classico'][data-fundo="ficha"] body.page-ficha .sheet-frame {
 .rc-bolsa { font-family: 'Cinzel'; font-size: var(--fs-h3); color: var(--accent-texto); margin: 0 0 .4rem; }
 .rc-recibo { margin: 0; padding-left: 1.3rem; }
 .rc-recibo li { margin: .15rem 0; }
-/* a tabela larga rola dentro do próprio quadro (que recebe o foco do teclado), e não a página */
-.rc-tabela table { min-width: 30rem; }
-.rc-tabela td, .rc-tabela th[scope='row'] { white-space: nowrap; }
+/* A tabela de quanto quem paga junta: quebra a linha como no site atual e rola no próprio quadro (que recebe o
+   foco do teclado) só quando não cabe. A faixa é `th scope="row"` pela leitura de tela, mas se vê como a célula
+   comum do site atual. Tarefa 109. */
+.rc-tabela tbody th[scope='row'] { font-family: inherit; font-weight: inherit; font-size: inherit; color: inherit; }
 
 /* A lista de Meus Marcadores (marcadores.astro, tarefa 067), escrita pela ilha crate::markers. */
 .mk-list { list-style: none; padding: 0; }
@@ -2754,10 +2757,15 @@ dialog.lightbox::backdrop, dialog.galeria::backdrop { background: transparent; }
 .resumo-artes .ra-nome:hover { text-decoration: underline; }
 
 /* mestre/ */
+/* A abertura da página do Mestre é menor e mais apagada que a dos capítulos (no site atual, um `.lead` preso a
+   mestre.astro); a capitular fica, no tamanho do texto menor. Tarefa 109. */
+.lead.mestre-lead { font-size: var(--fs-aux); color: var(--ink-soft); }
 h3.sub { font-family: 'Cinzel'; font-size: var(--fs-aux); color: var(--accent-strong); margin: 1.4rem 0 .5rem; }
 /* A tabela larga rola dentro do próprio quadro (no celular, sem empurrar a página). */
 .tab-wrap { max-width: 100%; overflow-x: auto; border: 1px solid var(--rule); border-radius: var(--r-lg); margin: .3rem 0 1rem; }
 .tab-wrap > table { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; margin: 0; }
+/* as tabelas do Mestre guardam a margem geral da tabela dentro do quadro, como no site atual (tarefa 109) */
+.tab-wrap > table:is(.prob, .heat, .deg, .ex) { margin: 1em 0; }
 .tab-wrap th, .tab-wrap td { padding: .4rem .6rem; text-align: left; border-bottom: 1px solid var(--rule); }
 /* O cabeçalho de linha (th scope=row) lê como a célula do site atual: sem negrito nem centro do navegador. */
 .tab-wrap tbody th { font-family: inherit; font-weight: inherit; font-size: inherit; color: inherit; letter-spacing: normal; text-transform: none; background: var(--panel); }
@@ -2766,9 +2774,8 @@ h3.sub { font-family: 'Cinzel'; font-size: var(--fs-aux); color: var(--accent-st
 /* A primeira coluna (a Soma, a Dificuldade) fica presa à esquerda quando a tabela rola. */
 .tab-wrap table.fixa :is(thead, tbody) :is(th, td):first-child { position: sticky; left: 0; z-index: 1; }
 .tab-wrap table.fixa thead th:first-child { z-index: 2; }
-/* No celular, a tabela larga rola no quadro em vez de espremer as colunas em linhas de uma palavra. */
-.tab-wrap > table.deg, .tab-wrap > table.ex { min-width: 40rem; }
-.tab-wrap .prob td { white-space: nowrap; }
+/* As células quebram a linha, como no site atual: no celular a tabela cabe na largura e cresce para baixo
+   (antes, `nowrap` e largura mínima faziam rolar de lado; tarefa 109). */
 .prob td.dados, .heat .d { color: var(--ink-soft); font-size: var(--fs-micro); }
 .prob b { color: var(--accent-strong); font-size: var(--fs-aux); }
 .prob .pc { color: var(--ink-soft); font-size: var(--fs-micro); }
@@ -2783,6 +2790,8 @@ h3.sub { font-family: 'Cinzel'; font-size: var(--fs-aux); color: var(--accent-st
 .tab-wrap .heat th.lbl.d { left: 2.4rem; font-weight: 500; font-size: var(--fs-micro); color: var(--ink-soft); }
 .tab-wrap .heat thead th.lbl.d { color: var(--on-accent); }
 .tab-wrap .heat th.lbl:first-child { min-width: 2.4rem; box-sizing: border-box; }
+/* a Soma do mapa no tamanho do cabeçalho de linha do site atual (o `tbody th` geral) */
+.tab-wrap .heat tbody th.lbl { font-size: var(--fs-rotulo); }
 .heat tbody td { color: #111; font-weight: 600; }
 .heat tbody tr:hover td { outline: 1px solid rgba(0,0,0,.4); outline-offset: -1px; }
 .legend { display: flex; align-items: center; gap: .6rem; margin: .2rem 0 .6rem; }

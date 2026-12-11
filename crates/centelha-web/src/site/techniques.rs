@@ -220,12 +220,15 @@ pub fn TechniquesPage(base: String, data: Techniques) -> impl IntoView {
                     view! {
                         <a class="tec-row" href=href data-atributo=t.attribute data-caminho=t.path_id
                             data-nivel=t.level.clone() data-tipo=t.kind data-nome=t.search_name data-texto=t.search_text>
+                            // os espaços não aparecem (a linha é grade ou flex), mas separam as palavras no índice
+                            // da busca, como os do site atual (tarefa 109)
                             <span class="tr-nome cinzel">{t.name}</span>
-                            <span class="tr-cam muted">{t.path_name}</span>
-                            <span class="badge banda">{format!("N{}", t.level)}</span>
-                            <span class=format!("badge {}", t.kind)>{t.cost_tag}</span>
-                            {modifier}
-                            <span class="tr-eff" inner_html=t.text_html></span>
+                            " " <span class="tr-cam muted">{t.path_name}</span>
+                            " " <span class="badge banda">{format!("N{}", t.level)}</span>
+                            " " <span class=format!("badge {}", t.kind)>{t.cost_tag}</span>
+                            " " {modifier}
+                            " " <span class="tr-eff" inner_html=t.text_html></span>
+                            " "
                         </a>
                     }
                 })
@@ -234,7 +237,8 @@ pub fn TechniquesPage(base: String, data: Techniques) -> impl IntoView {
                 <details class="tec-grupo" data-grupo=g.path_id>
                     <summary class="tg-sum">
                         <span class="cinzel tg-nome">{g.path_name}</span>
-                        <span class="tg-count muted">{count}</span>
+                        " " <span class="tg-count muted">{count}</span>
+                        " "
                     </summary>
                     {rows}
                 </details>
