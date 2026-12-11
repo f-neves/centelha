@@ -12,6 +12,13 @@
 //! `role="button"` no próprio `<th>`, o que tira dele o papel de cabeçalho;
 //! aqui o conteúdo do cabeçalho vai dentro de um `<button>` (Enter e espaço
 //! já funcionam nele) e o `<th>` diz a ordem atual em `aria-sort`.
+//!
+//! O cabeçalho com marca do glossário (`crate::site::refs`) guarda o conteúdo
+//! no `<th>`, porque um link não pode ficar dentro de um botão: o botão vai no
+//! fim, só com a seta, e o nome "Ordenar por" e o texto do cabeçalho. O clique
+//! na marca ordena e abre o cartão, como no site atual, porque o ouvinte fica
+//! no `<th>`. Diferença de propósito (tarefa 115): no teclado são duas paradas,
+//! a marca e o botão; no site atual o Enter na marca só ordenava.
 
 use leptos::prelude::*;
 
@@ -74,14 +81,24 @@ mod browser {
             }
             let _ = th.class_list().add_1("ord");
             let _ = th.set_attribute("aria-sort", "none");
-            // O conteúdo do cabeçalho vai para dentro de um botão.
+            // O conteúdo do cabeçalho vai para dentro de um botão (ou, com
+            // marca, fica, e o botão vai no fim).
             let Ok(button) = document.create_element("button") else {
                 continue;
             };
             let _ = button.set_attribute("type", "button");
             button.set_class_name("ord-btn");
-            while let Some(child) = th.first_child() {
-                let _ = button.append_child(&child);
+            let marked = th.query_selector(".ref").ok().flatten().is_some();
+            if marked {
+                let text = th.text_content().unwrap_or_default();
+                let words: Vec<&str> = text.split_whitespace().collect();
+                let _ =
+                    button.set_attribute("aria-label", &format!("Ordenar por {}", words.join(" ")));
+                let _ = th.class_list().add_1("ord-marca");
+            } else {
+                while let Some(child) = th.first_child() {
+                    let _ = button.append_child(&child);
+                }
             }
             let _ = th.append_child(&button);
             let table = table.clone();
