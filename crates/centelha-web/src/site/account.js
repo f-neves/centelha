@@ -223,15 +223,18 @@
     if (typeof fetch !== 'function' || !anon || typeof user.id !== 'string' || typeof current.access_token !== 'string') return;
     if (!(at - Date.now() > 10000)) return;
     if (!/^(https:\/\/|http:\/\/(localhost|127\.0\.0\.1)(:[0-9]+)?([\/?#]|$))/.test(apiUrl)) return;
+    // `configuracoes/` lê a conta pela própria tela (tarefa 121): a resposta daqui, chegando depois de o leitor
+    // mexer, repintaria o valor antigo e o gravaria no cache. O site atual lia nos dois lugares (Base.astro:362)
+    if (document.getElementById('cfg-conta')) return;
     var tab;
     try { tab = sessionStorage; } catch (e) { tab = null; }
-    try { if (tab && tab.getItem('centelha:config-conta') === user.id) return; } catch (e) { /* segue */ }
+    try { if (tab && tab.getItem('rs:config-conta') === user.id) return; } catch (e) { /* segue */ }
     fetch(apiUrl + '/rest/v1/profiles?select=config&id=eq.' + encodeURIComponent(user.id), {
       headers: { 'apikey': anon, 'Authorization': 'Bearer ' + current.access_token, 'Accept': 'application/json' },
     }).then(function (res) {
       if (!res.ok) return;
       return res.json().then(function (rows) {
-        try { if (tab) tab.setItem('centelha:config-conta', user.id); } catch (e) { /* segue */ }
+        try { if (tab) tab.setItem('rs:config-conta', user.id); } catch (e) { /* segue */ }
         var cfg = Array.isArray(rows) && rows.length === 1 && rows[0] ? rows[0].config : null;
         if (!cfg || typeof cfg !== 'object' || Array.isArray(cfg)) return;
         var clean = {};

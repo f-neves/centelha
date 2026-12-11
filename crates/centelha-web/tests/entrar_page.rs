@@ -160,8 +160,8 @@ fn the_script_of_the_bar_is_small_and_talks_to_the_server_only_to_sign_out_and_r
     // da conta (tarefa 105), que só lê o `config` e nunca renova a sessão
     assert_eq!(ACCOUNT_JS.matches("fetch(").count(), 3);
     assert!(ACCOUNT_JS.contains("/rest/v1/profiles?select=config&id=eq."));
-    // e é pequeno: a barra é código mínimo (a tarefa 105 somou a função de aplicar as preferências e a leitura)
-    assert!(ACCOUNT_JS.len() < 22_000, "{} B", ACCOUNT_JS.len());
+    // e é pequeno: a barra é código mínimo (a tarefa 105 somou a função de aplicar as preferências e a leitura; o arquivo tem uns 15.000 caracteres)
+    assert!(ACCOUNT_JS.len() < 16_000, "{} B", ACCOUNT_JS.len());
     assert_eq!(
         account_script("/centelha/"),
         "<script src=\"/centelha/assets/account.js\" defer></script>\n"

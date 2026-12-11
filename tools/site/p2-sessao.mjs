@@ -102,6 +102,8 @@ export async function startFakeAuth() {
   // O `profiles.config` de cada conta (tarefa 105): o `account.js` o lê em toda página com sessão, e a página
   // `configuracoes/` o lê e grava. Sem nada guardado, a linha vem com `config: null`.
   const configs = new Map();
+  // A espera da leitura do `config` de cada conta, em ms (a leitura lenta da tarefa 121).
+  const configDelay = new Map();
   let seq = 0;
   const register = (scenario = {}) => {
     const n = ++seq;
@@ -180,7 +182,11 @@ export async function startFakeAuth() {
         return;
       }
       if (req.method === 'GET') {
-        json(res, 200, [{ config: configs.has(id) ? configs.get(id) : null }], origin);
+        // a leitura lenta (tarefa 121): a resposta sai depois de `configDelay` ms, com o valor de quando chegou o pedido
+        const value = configs.has(id) ? configs.get(id) : null;
+        const delay = configDelay.get(id) ?? 0;
+        if (delay) await new Promise((ok) => setTimeout(ok, delay));
+        json(res, 200, [{ config: value }], origin);
         return;
       }
       if (req.method === 'PATCH') {
@@ -229,6 +235,8 @@ export async function startFakeAuth() {
     register,
     /** O `profiles.config` guardado de cada conta, pelo `id` (tarefa 105). */
     configs,
+    /** A espera da leitura do `config` de cada conta, pelo `id`, em ms (tarefa 121). */
+    configDelay,
     /**
      * Acrescenta uma rota: `method`, `test(caminho)` e `handle({ entry, session })` (a sessão do token, ou
      * `null`). `open`: aceita o pedido sem a chave anônima (o `<img>` não manda cabeçalho). `first`: a rota entra

@@ -13,9 +13,9 @@ use web_sys::{Document, Element, HtmlInputElement, Storage, Window};
 
 use super::{
     CONFIG_KEY, COPIED_MS, COPIED_TEXT, Config, NO_ACCOUNT_TEXT, SAVE_DEBOUNCE_MS,
-    SAVED_ACCOUNT_TEXT, SAVED_HERE_TEXT, SAVED_MS, THEME_KEY, after_account_read, all_colors,
-    button_value, change, colors_html, contrast_html, effective, full_json, js_number, js_text,
-    lit, no_account_html, number, output_text, read_cache, reset, reset_all_colors,
+    SAVED_ACCOUNT_TEXT, SAVED_HERE_TEXT, SAVED_MS, THEME_KEY, Touched, after_account_read,
+    all_colors, button_value, change, colors_html, contrast_html, effective, full_json, js_number,
+    js_text, lit, no_account_html, number, output_text, read_cache, reset, reset_all_colors,
     reset_theme_colors, set_color, theme_name, to_hex, write_cache,
 };
 use crate::dom::{Debounce, listen};
@@ -29,8 +29,12 @@ struct Screen<A> {
     base: String,
     api: Option<A>,
     cfg: RefCell<Config>,
-    /// O leitor já mexeu em alguma coisa nesta visita (o `mexeu`).
-    touched: Cell<bool>,
+    /// O que o leitor mexeu nesta visita (o `mexeu`, por caminho: tarefa 121).
+    touched: RefCell<Touched>,
+    /// A leitura da conta já voltou: antes dela nada sobe (tarefa 121).
+    read_done: Cell<bool>,
+    /// O leitor mexeu antes de a leitura voltar: a gravação sai depois dela.
+    save_waiting: Cell<bool>,
     save: Rc<Debounce>,
     /// O padrão de cada tema, lido da folha de estilo pela sonda (`coresPadrao`).
     defaults: RefCell<HashMap<String, HashMap<String, String>>>,
@@ -244,6 +248,10 @@ impl<A: PreferencesApi + 'static> Screen<A> {
 
     /// `sobe`: grava na conta depois da espera; sem conta, "Salvo neste aparelho.".
     fn schedule_save(self: &Rc<Self>) {
+        if !self.read_done.get() {
+            self.save_waiting.set(true);
+            return;
+        }
         let me = Rc::clone(self);
         self.save.call(move || {
             spawn_local(async move {
@@ -266,12 +274,30 @@ impl<A: PreferencesApi + 'static> Screen<A> {
 
     /// `muda`.
     fn change(self: &Rc<Self>, key: &str, value: Option<serde_json::Value>) {
+        if key != "tema" {
+            self.follow_theme();
+        }
+        self.touched.borrow_mut().key(key);
         change(&mut self.cfg.borrow_mut(), key, value);
         self.changed();
     }
 
+    /// O tema da config segue o do `<html>`: a barra lateral troca o tema sem passar por aqui (tarefa 121), e o
+    /// `aplicarConfig` da próxima mudança voltaria ao tema velho da config.
+    fn follow_theme(&self) {
+        let theme = self.theme();
+        let stale = matches!(self.cfg.borrow().get("tema"), Some(serde_json::Value::String(t)) if *t != theme);
+        if stale {
+            self.touched.borrow_mut().key("tema");
+            change(
+                &mut self.cfg.borrow_mut(),
+                "tema",
+                Some(serde_json::Value::String(theme)),
+            );
+        }
+    }
+
     fn changed(self: &Rc<Self>) {
-        self.touched.set(true);
         self.store();
         self.paint();
         self.schedule_save();
@@ -318,7 +344,10 @@ impl<A: PreferencesApi + 'static> Screen<A> {
                 {
                     let var = input.get_attribute("data-cor-in").unwrap_or_default();
                     let hex = to_hex(&input.value());
-                    set_color(&mut me.cfg.borrow_mut(), &me.theme(), &var, Some(&hex));
+                    me.follow_theme();
+                    let theme = me.theme();
+                    me.touched.borrow_mut().path(&["cores", &theme, &var]);
+                    set_color(&mut me.cfg.borrow_mut(), &theme, &var, Some(&hex));
                     me.changed();
                 }
             });
@@ -326,7 +355,10 @@ impl<A: PreferencesApi + 'static> Screen<A> {
             listen(&palette, "click", move |e| {
                 if let Some(b) = closest(e.target(), "button[data-cor-zerar]") {
                     let var = b.get_attribute("data-cor-zerar").unwrap_or_default();
-                    set_color(&mut me.cfg.borrow_mut(), &me.theme(), &var, None);
+                    me.follow_theme();
+                    let theme = me.theme();
+                    me.touched.borrow_mut().path(&["cores", &theme, &var]);
+                    set_color(&mut me.cfg.borrow_mut(), &theme, &var, None);
                     me.changed();
                 }
             });
@@ -334,13 +366,18 @@ impl<A: PreferencesApi + 'static> Screen<A> {
         if let Some(b) = self.by_id("cor-reset-tema") {
             let me = Rc::clone(self);
             listen(&b, "click", move |_| {
-                reset_theme_colors(&mut me.cfg.borrow_mut(), &me.theme());
+                me.follow_theme();
+                let theme = me.theme();
+                me.touched.borrow_mut().path(&["cores", &theme]);
+                reset_theme_colors(&mut me.cfg.borrow_mut(), &theme);
                 me.changed();
             });
         }
         if let Some(b) = self.by_id("cor-reset-todas") {
             let me = Rc::clone(self);
             listen(&b, "click", move |_| {
+                me.follow_theme();
+                me.touched.borrow_mut().key("cores");
                 reset_all_colors(&mut me.cfg.borrow_mut());
                 me.changed();
             });
@@ -350,6 +387,7 @@ impl<A: PreferencesApi + 'static> Screen<A> {
             listen(&b, "click", move |_| {
                 // tudo volta ao padrão do site, o tema junto
                 reset(&mut me.cfg.borrow_mut());
+                me.touched.borrow_mut().everything();
                 if let Some(s) = storage(&me.window) {
                     let _ = s.remove_item(THEME_KEY);
                 }
@@ -366,10 +404,17 @@ impl<A: PreferencesApi + 'static> Screen<A> {
             listen(&b, "click", move |_| {
                 let theme = me.html().and_then(|h| h.get_attribute("data-theme"));
                 let text = full_json(&me.cfg.borrow(), theme.as_deref());
-                let promise = me.window.navigator().clipboard().write_text(&text);
-                spawn_local(async move {
-                    let _ = JsFuture::from(promise).await;
-                });
+                // `navigator.clipboard?.writeText(...)` sem esperar, como o site atual: o aviso sai na hora
+                let navigator = me.window.navigator();
+                let has_clipboard =
+                    js_sys::Reflect::get(&navigator, &JsValue::from_str("clipboard"))
+                        .is_ok_and(|c| !c.is_undefined() && !c.is_null());
+                if has_clipboard {
+                    let promise = navigator.clipboard().write_text(&text);
+                    spawn_local(async move {
+                        let _ = JsFuture::from(promise).await;
+                    });
+                }
                 me.status(COPIED_TEXT, COPIED_MS);
             });
         }
@@ -398,7 +443,9 @@ pub async fn montar<A: PreferencesApi + 'static>(doc: &Document, base: &str, api
         base: base.to_owned(),
         api,
         cfg: RefCell::new(read_cache(cached.as_deref())),
-        touched: Cell::new(false),
+        touched: RefCell::new(Touched::default()),
+        read_done: Cell::new(false),
+        save_waiting: Cell::new(false),
         save: Debounce::new(&window, SAVE_DEBOUNCE_MS),
         defaults: RefCell::new(HashMap::new()),
     });
@@ -409,7 +456,8 @@ pub async fn montar<A: PreferencesApi + 'static>(doc: &Document, base: &str, api
         None => centelha_supabase::AccountConfig::NoAccount,
     };
     let local = screen.cfg.borrow().clone();
-    let (text, merged) = after_account_read(read, &local, screen.touched.get());
+    let touched = screen.touched.borrow().clone();
+    let (text, merged) = after_account_read(read, &local, &touched);
     if let Some(line) = screen.by_id("cfg-conta") {
         if text == NO_ACCOUNT_TEXT {
             line.set_inner_html(&no_account_html(&screen.base));
@@ -423,4 +471,9 @@ pub async fn montar<A: PreferencesApi + 'static>(doc: &Document, base: &str, api
         screen.store();
     }
     screen.paint();
+    // o que o leitor mexeu durante a leitura sobe agora, já com a conta mesclada
+    screen.read_done.set(true);
+    if screen.save_waiting.get() {
+        screen.schedule_save();
+    }
 }

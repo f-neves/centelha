@@ -236,3 +236,70 @@ fn button_values_follow_the_page() {
     );
     assert_eq!(p::button_value("largTexto", "46"), serde_json::json!(46));
 }
+
+/// Tarefa 121, itens 10 e 11: só o que o leitor mexeu nesta visita fica por cima da conta.
+#[test]
+fn the_account_read_keeps_only_what_was_touched() {
+    use serde_json::json;
+    let account = config(&json!({
+        "largTexto": 60,
+        "cores": { "escuro": { "ink": "#e9e5d7", "bg": "#101010" }, "classico": { "ink": "#202020" } }
+    }));
+    // um aparelho sem cache: o leitor muda a fonte durante a leitura; a paleta da conta fica
+    let local = config(&json!({ "fonteCorpo": 20 }));
+    let mut t = p::Touched::default();
+    assert!(!t.any());
+    t.key("fonteCorpo");
+    assert_eq!(
+        Value::Object(p::merge_touched(account.clone(), &local, &t)),
+        json!({
+            "largTexto": 60,
+            "cores": { "escuro": { "ink": "#e9e5d7", "bg": "#101010" }, "classico": { "ink": "#202020" } },
+            "fonteCorpo": 20
+        })
+    );
+    // uma cor mexida e outra tirada no escuro: as outras do escuro e o clássico ficam
+    let local = config(&json!({ "cores": { "escuro": { "accent": "#ff0000" } } }));
+    let mut t = p::Touched::default();
+    t.path(&["cores", "escuro", "accent"]);
+    t.path(&["cores", "escuro", "bg"]);
+    assert_eq!(
+        Value::Object(p::merge_touched(account.clone(), &local, &t)),
+        json!({
+            "largTexto": 60,
+            "cores": { "escuro": { "ink": "#e9e5d7", "accent": "#ff0000" }, "classico": { "ink": "#202020" } }
+        })
+    );
+    // "Restaurar as cores do tema" no clássico: o clássico sai
+    let mut t = p::Touched::default();
+    t.path(&["cores", "classico"]);
+    assert_eq!(
+        Value::Object(p::merge_touched(account.clone(), &config(&json!({})), &t)),
+        json!({ "largTexto": 60, "cores": { "escuro": { "ink": "#e9e5d7", "bg": "#101010" } } })
+    );
+    // tirar a última cor que sobrava: o objeto vazio não fica
+    let one = config(&json!({ "cores": { "classico": { "ink": "#202020" } } }));
+    let mut t = p::Touched::default();
+    t.path(&["cores", "classico", "ink"]);
+    assert_eq!(
+        Value::Object(p::merge_touched(one, &config(&json!({})), &t)),
+        json!({})
+    );
+    // "Restaurar padrão" antes de a leitura voltar: a conta não traz nada de volta
+    let mut t = p::Touched::default();
+    t.everything();
+    assert!(t.any());
+    assert_eq!(
+        Value::Object(p::merge_touched(account.clone(), &config(&json!({})), &t)),
+        json!({})
+    );
+    // sem mexer, a conta inteira
+    assert_eq!(
+        Value::Object(p::merge_touched(
+            account.clone(),
+            &local,
+            &p::Touched::default()
+        )),
+        Value::Object(account)
+    );
+}

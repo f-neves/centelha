@@ -17,8 +17,17 @@
 //!   ajustes são dele;
 //! - o texto da linha da conta: sem conta, "ficam só neste aparelho" com o link para entrar; com conta e nada
 //!   guardado, que vão para a conta na primeira mudança (o site atual falava da migração 9);
-//! - quando a leitura da conta volta depois de o leitor mexer, o cache fica com o que a página mostra (no site
-//!   atual ficava o da conta, sem a mudança desta visita, até a gravação seguinte);
+//! - quando a leitura da conta volta depois de o leitor mexer, só o que ele mexeu nesta visita fica por cima da
+//!   conta ([`Touched`], [`merge_touched`], tarefa 121): cada chave, cada cor de cada tema, o "Restaurar" de um
+//!   tema ou de tudo. O site atual punha o cache inteiro por cima (`{ ...daConta, ...cfg }`): num aparelho sem
+//!   cache, a primeira cor mexida apagava a paleta da conta, e o "Restaurar padrão" feito antes da leitura voltava
+//!   atrás. O cache fica com o que a página mostra;
+//! - nada vai para a conta antes de a leitura dela terminar (tarefa 121): a gravação espera, e o que sobe já é a
+//!   mescla. No site atual o `PATCH` podia sair antes, com o `config` só do que foi mexido;
+//! - o tema segue o da barra lateral (que o site atual não tem): mexer em outra coisa depois de trocar o tema pela
+//!   barra não volta ao tema que estava no `config`;
+//! - depois de "Restaurar as cores", o "Copiar JSON" traz `"cores": {}` (o padrão); o site atual omitia a chave,
+//!   porque o `cores: undefined` da config sumia do `JSON.stringify`;
 //! - o cache que não é um objeto JSON (um texto, um número, uma lista) vale como vazio. No site atual o
 //!   `{ ...lerCache() }` espalhava os caracteres de um texto ou os itens de uma lista como chaves (regra 9).
 
@@ -133,7 +142,8 @@ pub fn change(cfg: &mut Config, key: &str, value: Option<Value>) {
     }
 }
 
-/// O valor que a leitura da conta deixa: com o leitor já tendo mexido nesta visita, o que ele fez fica por cima.
+/// A mescla do site atual (`mexeu ? { ...daConta, ...cfg } : daConta`), guardada para a paridade: a página usa
+/// [`merge_touched`].
 #[must_use]
 pub fn merge_from_account(account: Config, local: &Config, touched: bool) -> Config {
     if !touched {
@@ -142,6 +152,92 @@ pub fn merge_from_account(account: Config, local: &Config, touched: bool) -> Con
     let mut out = account;
     for (k, v) in local {
         out.insert(k.clone(), v.clone());
+    }
+    out
+}
+
+/// O que o leitor mexeu nesta visita, para a leitura da conta que volta depois saber o que fica por cima.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Touched {
+    /// "Restaurar padrão": tudo é do leitor.
+    all: bool,
+    /// Os caminhos mexidos: `["fonteCorpo"]`, `["cores", "escuro", "ink"]`, `["cores", "escuro"]`, `["cores"]`.
+    paths: Vec<Vec<String>>,
+}
+
+impl Touched {
+    /// Uma chave da config.
+    pub fn key(&mut self, key: &str) {
+        self.path(&[key]);
+    }
+
+    /// Um caminho (uma cor de um tema, as cores de um tema).
+    pub fn path(&mut self, path: &[&str]) {
+        let p: Vec<String> = path.iter().map(|s| (*s).to_owned()).collect();
+        if !self.paths.contains(&p) {
+            self.paths.push(p);
+        }
+    }
+
+    /// "Restaurar padrão".
+    pub fn everything(&mut self) {
+        self.all = true;
+    }
+
+    /// Mexeu em alguma coisa.
+    #[must_use]
+    pub fn any(&self) -> bool {
+        self.all || !self.paths.is_empty()
+    }
+}
+
+fn get_path<'a>(cfg: &'a Config, path: &[String]) -> Option<&'a Value> {
+    let (first, rest) = path.split_first()?;
+    let mut v = cfg.get(first)?;
+    for k in rest {
+        v = v.as_object()?.get(k)?;
+    }
+    Some(v)
+}
+
+/// Põe (ou tira, com `None`) o valor no caminho, criando os objetos do meio e tirando os que ficam vazios.
+fn set_path(cfg: &mut Config, path: &[String], value: Option<Value>) {
+    let Some((first, rest)) = path.split_first() else {
+        return;
+    };
+    if rest.is_empty() {
+        match value {
+            Some(v) => {
+                cfg.insert(first.clone(), v);
+            }
+            None => {
+                cfg.shift_remove(first);
+            }
+        }
+        return;
+    }
+    let mut inner = match cfg.get(first) {
+        Some(Value::Object(m)) => m.clone(),
+        _ => Map::new(),
+    };
+    set_path(&mut inner, rest, value);
+    if inner.is_empty() {
+        cfg.shift_remove(first);
+    } else {
+        cfg.insert(first.clone(), Value::Object(inner));
+    }
+}
+
+/// A config depois da leitura da conta: a da conta, com o que o leitor mexeu nesta visita por cima (o valor da
+/// página em cada caminho mexido, ou nada onde ele tirou). Com "Restaurar padrão", a da página inteira.
+#[must_use]
+pub fn merge_touched(account: Config, local: &Config, touched: &Touched) -> Config {
+    if touched.all {
+        return local.clone();
+    }
+    let mut out = account;
+    for p in &touched.paths {
+        set_path(&mut out, p, get_path(local, p).cloned());
     }
     out
 }
@@ -724,13 +820,13 @@ pub const COPIED_MS: u32 = 2000;
 pub fn after_account_read(
     read: centelha_supabase::AccountConfig,
     local: &Config,
-    touched: bool,
+    touched: &Touched,
 ) -> (&'static str, Option<Config>) {
     use centelha_supabase::AccountConfig as A;
     match read {
         A::Found(account) => (
             ACCOUNT_SYNCED_TEXT,
-            Some(merge_from_account(account, local, touched)),
+            Some(merge_touched(account, local, touched)),
         ),
         A::Empty => (ACCOUNT_EMPTY_TEXT, None),
         A::NoAccount => (NO_ACCOUNT_TEXT, None),

@@ -211,6 +211,9 @@ leptos-island, leptos-children { display: contents; }
 .content { min-width: 0; padding: 1.6rem clamp(1rem, 4vw, 3rem) 6rem; overflow-wrap: break-word; }
 .prose { max-width: var(--cfg-larg-texto, 46rem); margin-inline: 0 auto; }
 .wide { max-width: 60rem; margin-inline: auto; }
+/* a largura da Ficha (configuracoes/, tarefa 121): a Ficha e o personagem/ são os únicos artigos com a barra de
+   abas, daí o :has(), como no global.css do site atual */
+article.wide:has(.ftab-bar) { max-width: var(--cfg-larg-ficha, 60rem); }
 @media (min-width: 901px) { .content { padding-inline: var(--cfg-margem, 3rem); } }
 .prose p, .prose li { text-align: justify; hyphens: auto; }
 

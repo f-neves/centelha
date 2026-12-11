@@ -104,11 +104,12 @@ const session = (extra = {}) => JSON.stringify({
   access_token: 'tok', refresh_token: 'r', expires_at: 1800000000 + 3600,
   user: { id: 'u-1', email: 'ana@exemplo.com', user_metadata: { nome: 'Ana' } }, ...extra,
 });
-async function sync({ stored = session(), body = '[{"config":{"largTexto":60,"tema":"classico","x":null}}]', status = 200, metas = true, tabMark = null, reject = false } = {}) {
+async function sync({ stored = session(), body = '[{"config":{"largTexto":60,"tema":"classico","x":null}}]', status = 200, metas = true, tabMark = null, reject = false, prefsPage = false } = {}) {
   const dom = fakeDom();
+  if (prefsPage) dom.document.head.appendChild({ id: 'cfg-conta' });
   if (metas) { dom.metas['centelha-supabase-url'] = URL_; dom.metas['centelha-supabase-anon'] = 'anon'; }
   if (stored) dom.storage.set(KEY, stored);
-  if (tabMark) dom.tab.set('centelha:config-conta', tabMark);
+  if (tabMark) dom.tab.set('rs:config-conta', tabMark);
   dom.storage.set('centelha:config', '{"largTexto":40}');
   const calls = [];
   const fetchFn = (url, init) => {
@@ -129,7 +130,7 @@ async function sync({ stored = session(), body = '[{"config":{"largTexto":60,"te
   check(eq(c.init.headers, { apikey: 'anon', Authorization: 'Bearer tok', Accept: 'application/json' }), 'os cabeçalhos: ' + JSON.stringify(c.init.headers));
   check(r.cache === '{"largTexto":60,"tema":"classico"}', 'o cache gravado: ' + r.cache);
   check(r.snap.props['--cfg-larg-texto'] === '60rem' && r.dom.dataset.theme === 'classico' && r.snap.tema === 'classico', 'a config aplicada: ' + JSON.stringify(r.snap));
-  check(r.dom.tab.get('centelha:config-conta') === 'u-1', 'a marca da aba');
+  check(r.dom.tab.get('rs:config-conta') === 'u-1', 'a marca da aba');
 }
 {
   const r = await sync({ tabMark: 'u-1' });
@@ -143,6 +144,8 @@ for (const [what, opts] of [
   ['token vencido', { stored: session({ expires_at: 1800000000 - 1 }) }],
   ['token a 5 s de vencer', { stored: session({ expires_at: 1800000005 }) }],
   ['sessão sem id', { stored: session({ user: { email: 'a@b' } }) }],
+  // configuracoes/ lê a conta pela própria tela (tarefa 121)
+  ['em configuracoes/', { prefsPage: true }],
 ]) {
   const r = await sync(opts);
   check(r.calls.length === 0, `${what}: fez ${r.calls.length} pedido(s)`);

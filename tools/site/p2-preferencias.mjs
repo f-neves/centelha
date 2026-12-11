@@ -12,17 +12,25 @@
 //                      aparelho." depois da espera, o "Restaurar padrão" limpa tudo; nenhum pedido ao servidor;
 //   sem conta          com o Supabase e sem sessão: a mesma linha sem conta e nenhum pedido às tabelas;
 //   com conta          o `config` da conta chega à tela (o controle, o botão aceso, o <html> e o cache), a linha
-//                      diz que está sincronizada, e uma mudança vai para a conta (`PATCH`, com o config inteiro)
-//                      depois da espera, com "Salvo na sua conta.";
+//                      diz que está sincronizada, uma leitura só (a da tela, com o `id` da sessão: o `account.js`
+//                      não lê nesta página, tarefa 121), e uma mudança vai para a conta (`PATCH`, com o config
+//                      inteiro) depois da espera, com "Salvo na sua conta.";
+//   leitura lenta      a leitura da conta demora: a fonte mexida antes de ela voltar não sobe sozinha (nenhum `PATCH`
+//                      antes da leitura), e o que sobe depois traz a paleta da conta junto; o "Restaurar padrão" feito
+//                      antes de a leitura voltar fica restaurado (tarefa 121, itens 10 e 11);
+//   ficha              `ficha/` a 1600 px: com a largura da Ficha em 72rem e em "Tela toda", o artigo fica mais
+//                      largo que os 60rem do padrão (tarefa 121, item 1);
 //   capítulo           `regras/combate/` com a config no cache e sem conta: as variáveis, os `data-*` e a folha das
-//                      cores já no <html> antes de a página pintar, sem pulo de layout (CLS 0);
+//                      cores já no <html> no primeiro quadro (o primeiro `requestAnimationFrame`, antes de pintar), e
+//                      a coluna com a largura da config. O pulo de layout (CLS) sai só no resumo: a troca de fonte
+//                      move o texto com qualquer config, até a padrão;
 //   capítulo com conta a mesma página com sessão: o `account.js` baixa o `config` da conta uma vez por aba, grava o
 //                      cache e aplica; a recarga na mesma aba não pede de novo.
 import { NO_CONFIG_HEADER, fakeUser } from './p2-sessao.mjs';
 
 export const PREFS_REL = 'configuracoes/';
 const CHAPTER = 'regras/combate/';
-export const PREFS_ENTRIES = ['sem Supabase', 'sem conta', 'com conta', 'capítulo', 'capítulo com conta']
+export const PREFS_ENTRIES = ['sem Supabase', 'sem conta', 'com conta', 'leitura lenta', 'ficha', 'capítulo', 'capítulo com conta']
   .map((viewer) => ({ rel: PREFS_REL, part: null, viewer }));
 
 /** A entrada é de `configuracoes/`? */
@@ -115,7 +123,8 @@ export async function checkPrefsPart(env, rel, ctx, viewer) {
       if (first?.larg !== '60rem' || first?.fonte !== '1.125rem' || first?.colunas !== '2' || !first?.cores) problem(`a config não estava no <html> no primeiro quadro: ${JSON.stringify(first)}`);
       const cls = await ev(page, 'window.__p2cls');
       const prose = await ev(page, "getComputedStyle(document.querySelector('.prose')).maxWidth");
-      if (!/px$/.test(prose)) problem(`a coluna sem largura: ${prose}`);
+      // duas colunas de 60rem e o vão de 2,6rem: `calc(var(--cfg-larg-texto) * 2 + 2.6rem)`
+      if (prose !== '1961.6px') problem(`a coluna não ficou com as duas colunas de 60rem da config: ${prose}`);
       if (calls.length) problem(`sem conta, pediu ao servidor: ${JSON.stringify(calls)}`);
       return `ilhas em ${hydrateMs} ms, CLS ${cls}`;
     }
@@ -140,6 +149,64 @@ export async function checkPrefsPart(env, rel, ctx, viewer) {
     return `ilhas em ${hydrateMs} ms, CLS ${cls}`;
   }
 
+  if (viewer === 'leitura lenta') {
+    const user = { ...fakeUser('Ana'), id: '00000000-0000-4000-8000-000000000121' };
+    ctx.session = { scenario: fakeAuth.register({ user }), kind: 'valida' };
+    const palette = { classico: { ink: '#202020' }, escuro: { ink: '#e9e5d7' } };
+    fakeAuth.configs.set(user.id, { largTexto: 60, cores: palette });
+    fakeAuth.configDelay.set(user.id, 3000);
+    const { page, hydrateMs } = await open(rel);
+    // a fonte, mexida antes de a leitura voltar (o aparelho não tem cache)
+    const early = await until(page, "!!document.querySelector('[data-presets=\"fonteCorpo\"] button[data-v=\"17\"]') && !!window.centelhaAplicarConfig && document.querySelectorAll('#cfg-contraste .cor-par').length > 0", 2500);
+    await click(page, '[data-presets="fonteCorpo"] button[data-v="17"]');
+    const readAt = () => calls.findIndex((c) => c.method === 'GET' && c.path === '/rest/v1/profiles');
+    await sleep(1500);
+    const patchesBefore = calls.filter((c) => c.method === 'PATCH').length;
+    if (!early) problem('a tela não montou antes de a leitura voltar');
+    if (patchesBefore) problem(`gravou na conta antes de a leitura voltar: ${JSON.stringify(calls)}`);
+    const saved = await until(page, "document.getElementById('cfg-status').textContent === 'Salvo na sua conta.'", 8000);
+    const patches = calls.filter((c) => c.method === 'PATCH');
+    const body = patches[0]?.body ? JSON.parse(patches[0].body).config : null;
+    if (!saved || patches.length !== 1 || calls.indexOf(patches[0]) < readAt()) problem(`a gravação depois da leitura: ${JSON.stringify({ saved, calls })}`);
+    if (JSON.stringify(body) !== JSON.stringify({ largTexto: 60, cores: palette, fonteCorpo: 17 })) problem(`o que subiu apagou a conta: ${JSON.stringify(body)}`);
+    // "Restaurar padrão" antes de a leitura voltar
+    calls.length = 0;
+    // a conta de novo com a paleta: o "Restaurar" vale por si, sem depender da primeira parte
+    fakeAuth.configs.set(user.id, { largTexto: 60, cores: palette });
+    await page.eval('window.__p2velha = true; location.reload()').catch(() => {});
+    // a página nova montada (a paleta e o contraste pintados), com a leitura ainda no caminho
+    const remounted = await until(page, "!window.__p2velha && !!window.centelhaAplicarConfig && document.querySelectorAll('#cfg-contraste .cor-par').length > 0", 2500);
+    const pending = await ev(page, `document.getElementById('cfg-conta').textContent !== ${JSON.stringify(SYNCED)}`);
+    if (!remounted || !pending) problem(`a recarga não deu o "Restaurar" antes de a leitura voltar: ${JSON.stringify({ remounted, pending })}`);
+    await click(page, '#cfg-reset');
+    // a leitura volta (no código de antes, trazia a conta de volta por cima do "Restaurar")
+    await until(page, `document.getElementById('cfg-conta').textContent === ${JSON.stringify(SYNCED)}`, 8000);
+    const reset = await until(page, "document.getElementById('cfg-status').textContent === 'Salvo na sua conta.'", 8000);
+    await sleep(300);
+    const h = await ev(page, HTML);
+    const after = calls.filter((c) => c.method === 'PATCH');
+    if (!reset || after.length !== 1 || after[0].body !== '{"config":{}}') problem(`o "Restaurar padrão" durante a leitura: ${JSON.stringify(after)}`);
+    if (h.cache !== null || h.props['--cfg-larg-texto'] !== undefined || h.cores !== null) problem(`a leitura que voltou depois desfez o "Restaurar padrão": ${JSON.stringify(h)}`);
+    if (JSON.stringify(fakeAuth.configs.get(user.id)) !== '{}') problem(`o que a conta guardou: ${JSON.stringify(fakeAuth.configs.get(user.id))}`);
+    return `ilhas em ${hydrateMs} ms`;
+  }
+
+  if (viewer === 'ficha') {
+    const widths = [];
+    for (const seed of [{}, { largFicha: 72 }, { largFicha: 0 }]) {
+      const tab = await env.newTab(env.contextId, ctx);
+      await tab.send('Page.addScriptToEvaluateOnNewDocument', { source: `try { localStorage.setItem(${JSON.stringify(KEY)}, ${JSON.stringify(JSON.stringify(seed))}); } catch {}` });
+      const { page } = await env.openWithIslands(env.contextId, ctx, `${env.server.origin}${base}ficha/`, tab);
+      // a janela de 1600 px depois de abrir (a abertura põe a sua)
+      await page.send('Emulation.setDeviceMetricsOverride', { width: 1600, height: 900, deviceScaleFactor: 1, mobile: false });
+      await sleep(200);
+      widths.push(await ev(page, "(() => { const a = document.querySelector('article.wide'); return a && a.querySelector('.ftab-bar') ? Math.round(a.getBoundingClientRect().width) : null; })()"));
+    }
+    const [plain, wide, full] = widths;
+    if (plain !== 960 || !(wide > 960) || wide !== 1152 || !(full > wide)) problem(`a largura da Ficha a 1600 px: padrão ${plain}, 72rem ${wide}, tela toda ${full} (queria 960, 1152 e mais que 1152)`);
+    return `a Ficha com ${plain}, ${wide} e ${full} px`;
+  }
+
   if (viewer === 'com conta') {
     const user = { ...fakeUser('Ana'), id: '00000000-0000-4000-8000-000000000106' };
     ctx.session = { scenario: fakeAuth.register({ user }), kind: 'valida' };
@@ -153,6 +220,8 @@ export async function checkPrefsPart(env, rel, ctx, viewer) {
     if (s.slider !== '60' || JSON.stringify(s.litTexto) !== '["60"]' || !s.outTexto?.startsWith('60rem')) problem(`o config da conta na tela: ${JSON.stringify(s)}`);
     if (h.props['--cfg-larg-texto'] !== '60rem' || h.data.colunas !== '2' || h.cache !== '{"largTexto":60,"colunas":2}') problem(`o config da conta no <html> e no cache: ${JSON.stringify(h)}`);
     if (!JSON.stringify(s.wasm).includes('centelha_preferencias_bg.wasm') || s.wasm.includes('centelha_conta_bg.wasm')) problem(`o WebAssembly baixado: ${JSON.stringify(s.wasm)}`);
+    const reads = calls.filter((c) => c.method === 'GET' && c.path === '/rest/v1/profiles');
+    if (reads.length !== 1 || reads[0].search !== `?select=config&id=eq.${user.id}`) problem(`a leitura da conta (só a da tela): ${JSON.stringify(reads)}`);
     await click(page, '[data-presets="fonteCorpo"] button[data-v="17"]');
     const saved = await until(page, `document.getElementById('cfg-status').textContent === 'Salvo na sua conta.'`, 5000);
     const writes = calls.filter((c) => c.method === 'PATCH' && c.path === '/rest/v1/profiles');
@@ -173,8 +242,12 @@ export async function checkPrefsPart(env, rel, ctx, viewer) {
   if (JSON.stringify(s.tema) !== JSON.stringify([theme]) || s.temaAtual !== names[theme]) problem(`o tema aceso: ${JSON.stringify(s)} (o <html> está em ${theme})`);
   if (s.cores !== 20 || s.mexidas !== 0 || s.pares !== 13) problem(`a paleta e o contraste: ${JSON.stringify(s)}`);
   if (JSON.stringify(s.wasm) !== JSON.stringify(['centelha_preferencias_bg.wasm', 'centelha_web_bg.wasm'])) problem(`o WebAssembly baixado: ${JSON.stringify(s.wasm)}`);
-  // um botão
+  // um botão: a largura calculada da coluna muda de 46rem para 60rem
+  const WIDTH = "getComputedStyle(document.querySelector('article.prose')).maxWidth";
+  const before = await ev(page, WIDTH);
   await click(page, '[data-presets="largTexto"] button[data-v="60"]');
+  const after = await ev(page, WIDTH);
+  if (before !== '736px' || after !== '960px') problem(`a largura da coluna: ${before} antes, ${after} depois (queria 736px e 960px)`);
   let h = await ev(page, HTML);
   let st = await ev(page, STATE);
   if (h.props['--cfg-larg-texto'] !== '60rem' || h.cache !== '{"largTexto":60}' || JSON.stringify(st.litTexto) !== '["60"]' || st.slider !== '60' || !st.outTexto.startsWith('60rem · ~')) problem(`o botão "Larga": ${JSON.stringify({ h, st })}`);
