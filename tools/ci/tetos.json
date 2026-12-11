@@ -36,7 +36,7 @@
       "arquivo": "pkg/centelha_criaturas_bg.wasm",
       "base": 199409,
       "teto": 204000,
-      "motivo": "a janela do \"Adicionar à Mesa\" do bestiário (tarefa 108), uns 10,7 KB, entrou no pacote das Criaturas, que a página do bestiário só baixa no clique. 199.409 B com gzip, a medida do CI do PR 326 (199.189 B no build local). Teto de 204.000 B: a base mais 2% (203.398 B), arredondado ao milhar seguinte. O pacote é o WebAssembly da aba Criaturas da mesa (tarefa 101, ADR 0010), que mesa/criaturas/ baixa no lugar do pacote da conta (e o bestiário, só no clique): a casca da mesa, a sessão (centelha-conta-api), o cliente do Supabase e a tela das Criaturas, sem Leptos e sem o motor. Antes, tarefa 101 a 110: 187.700 B com gzip no CI, teto de 192.000 B."
+      "motivo": "a janela do \"Adicionar à Mesa\" do bestiário (tarefa 108) custa uns 11 KB com gzip no pacote das Criaturas, que o bestiário só baixa no clique."
     },
     {
       "arquivo": "pkg/centelha_grupo_bg.wasm",

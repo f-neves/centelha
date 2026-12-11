@@ -168,12 +168,19 @@ async fn choose(doc: &Document, dlg: &HtmlDialogElement, list: &HtmlElement) -> 
         dlg.set_onclose(Some(done.unchecked_ref()));
     });
     sync_all(doc, list);
-    let _ = dlg.show_modal();
+    let release = || {
+        dlg.set_onclose(None);
+        list.set_onchange(None);
+        cancel.set_onclick(None);
+        save.set_onclick(None);
+    };
+    // a janela que não abriu nunca fecha: sem isto a espera não acabava e o clique seguinte ficava preso
+    if dlg.show_modal().is_err() {
+        release();
+        return None;
+    }
     let _ = JsFuture::from(closed).await;
-    dlg.set_onclose(None);
-    list.set_onchange(None);
-    cancel.set_onclick(None);
-    save.set_onclick(None);
+    release();
     drop((on_change, on_cancel, on_save));
     chosen.borrow_mut().take()
 }

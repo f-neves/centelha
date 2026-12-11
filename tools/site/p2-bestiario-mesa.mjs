@@ -16,20 +16,23 @@
 //                           depois sai) e mostra o aviso de feito; e o segundo clique enquanto a janela carrega não
 //                           abre outra;
 //   mesa: erro do banco     a leitura das mesas que falha mostra o erro; e, com a leitura boa, a gravação que falha
-//                           também.
+//                           também;
+//   mesa: pacote recusado   o pacote das Criaturas que não carrega mostra o aviso logo depois do botão, e o clique
+//                           seguinte baixa de novo (tarefa 108b).
 import { NO_CONFIG_HEADER, fakeUser } from './p2-sessao.mjs';
 
 const REL = 'bestiario/';
-const VIEWERS = ['mesa: sem configuração', 'mesa: sem sessão', 'mesa: sem mesas', 'mesa: com mesas', 'mesa: erro do banco'];
+const VIEWERS = ['mesa: sem configuração', 'mesa: sem sessão', 'mesa: sem mesas', 'mesa: com mesas', 'mesa: erro do banco', 'mesa: pacote recusado'];
 export const BESTIARY_TABLE_ENTRIES = VIEWERS.map((viewer) => ({ rel: REL, part: null, viewer }));
 
 /** A entrada é do "Adicionar à Mesa"? */
 export const isBestiaryTableEntry = (rel, viewer) => rel === REL && VIEWERS.includes(viewer);
 
 /** As recusas que a entrada do erro provoca de propósito (o navegador as anota como erro de carga). */
-export const expectedFailure = (viewer, url, text, authUrl) => viewer === 'mesa: erro do banco'
+export const expectedFailure = (viewer, url, text, authUrl) => (viewer === 'mesa: erro do banco'
   && (url?.startsWith(`${authUrl}/rest/v1/mesa_membros`) || url?.startsWith(`${authUrl}/rest/v1/mesa_criaturas`))
-  && /status of (403|500)/.test(text);
+  && /status of (403|500)/.test(text))
+  || (viewer === 'mesa: pacote recusado' && url?.includes('/pkg/centelha_criaturas') && /ERR_BLOCKED_BY_CLIENT/.test(text));
 
 const TABLE_A = 'p2-bm-a';
 const TABLE_B = 'p2-bm-b';
@@ -94,7 +97,7 @@ export async function checkBestiaryTablePart(env, rel, ctx, viewer) {
   const wasmAsked = [];
   const scenario = viewer.replace(/^mesa: /, '');
   let session = null;
-  if (!['sem configuração', 'sem sessão'].includes(scenario)) {
+  if (!['sem configuração', 'sem sessão', 'pacote recusado'].includes(scenario)) {
     session = fakeAuth.register({ user: fakeUser('Ana'), bm: scenario });
     inside.set(session, new Map());
     ctx.session = { scenario: session, kind: 'valida' };
@@ -158,6 +161,24 @@ export async function checkBestiaryTablePart(env, rel, ctx, viewer) {
     await page.waitFor(`location.pathname.startsWith(${JSON.stringify(`${base}entrar`)})`, 10000)
       .catch(async () => problem(`"Entrar" não foi para ${base}entrar: está em ${await ev('location.pathname').catch(() => '?')}`));
     if (rest().length) problem(`sem sessão a página leu as tabelas: ${JSON.stringify(calls)}`);
+    return `ilhas em ${hydrateMs} ms`;
+  }
+
+  if (scenario === 'pacote recusado') {
+    await tab.send('Network.setBlockedURLs', { urls: ['*/pkg/centelha_criaturas*'] });
+    await click();
+    const shown = () => ev(`JSON.stringify((() => { const p = document.querySelector('.besta-mesa-falha'); return p && { texto: p.textContent, visivel: !p.hidden, papel: p.getAttribute('role'), noCartao: p.closest('.besta')?.id ?? null, depoisDoBotao: p.previousElementSibling?.classList.contains('besta-mesa') ?? false }; })())`).then(JSON.parse);
+    await page.waitFor("!!document.querySelector('.besta-mesa-falha:not([hidden])')", 10000).catch(() => {});
+    const got = await shown();
+    const want = { texto: 'Não deu para abrir a página. Recarregue para tentar de novo.', visivel: true, papel: 'alert', noCartao: card.id, depoisDoBotao: true };
+    if (JSON.stringify(got) !== JSON.stringify(want)) problem(`o aviso do pacote recusado: ${JSON.stringify(got)}`);
+    if (await uiDialog()) problem('com o pacote recusado, abriu um aviso do pacote');
+    await tab.send('Network.setBlockedURLs', { urls: [] });
+    await click();
+    await expectUi({ titulo: 'Precisa entrar', msg: 'Entre na sua conta para separar criaturas para as suas campanhas.', ok: 'Entrar', cancelar: 'Cancelar', perigo: false }, 'o segundo clique, com o pacote de volta');
+    await afterClick();
+    if ((await shown())?.visivel) problem('o aviso do pacote recusado ficou depois do segundo clique');
+    await pressUi('.ui-dlg-cancelar');
     return `ilhas em ${hydrateMs} ms`;
   }
 

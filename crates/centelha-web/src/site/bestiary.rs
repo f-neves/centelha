@@ -44,6 +44,7 @@ use leptos::serde_json::Value;
 use leptos::tachys::html::attribute::any_attribute;
 
 use super::SiteError;
+use super::mesas_page::PACKAGE_FAILED_TEXT;
 use super::pages::Spark;
 use super::pkg_names::CRIATURAS_PKG_NAME;
 use crate::bestiary_mount::{BestiaryMount, OLD_IDS_ID};
@@ -1092,23 +1093,33 @@ pub fn old_ids_json(ids: &centelha_data::OldIds) -> String {
 /// O módulo do "Adicionar à Mesa" (tarefa 108): o clique no botão de um card (delegado na lista, porque os
 /// cards além dos abertos nascem num `<template>`) baixa o pacote das Criaturas, uma vez, e chama a entrada dele
 /// com o `id` e o nome da criatura. Sem o clique, a página não baixa nada a mais. Se o pacote não carrega, o
-/// próximo clique tenta de novo.
+/// aviso [`PACKAGE_FAILED_TEXT`] aparece logo depois do botão (com `role="alert"`) e o próximo clique tenta de novo.
 #[must_use]
 pub fn add_to_table_script(base: &str) -> String {
     let url = format!("{base}pkg/{CRIATURAS_PKG_NAME}.js");
     format!(
         "let pacote = null;
+const falha = document.createElement(\"p\");
+falha.className = \"besta-mesa-falha\";
+falha.setAttribute(\"role\", \"alert\");
+falha.hidden = true;
 document.querySelector(\".besta-list\")?.addEventListener(\"click\", async (e) => {{
   const b = e.target.closest(\".besta-mesa\");
   const card = b?.closest(\".besta\");
   if (!card) return;
   const nome = card.querySelector(\".besta-nome\")?.childNodes[0]?.textContent?.trim() || \"Criatura\";
+  falha.hidden = true;
+  let m;
   try {{
-    const m = await (pacote ||= import(\"{url}\").then(async (m) => {{ await m.default(); return m; }}));
-    await m.criaturas_adicionar_mesa(\"{base}\", card.id, nome);
+    m = await (pacote ||= import(\"{url}\").then(async (m) => {{ await m.default(); return m; }}));
   }} catch {{
     pacote = null;
+    falha.textContent = \"{PACKAGE_FAILED_TEXT}\";
+    b.after(falha);
+    falha.hidden = false;
+    return;
   }}
+  await m.criaturas_adicionar_mesa(\"{base}\", card.id, nome);
 }});"
     )
 }

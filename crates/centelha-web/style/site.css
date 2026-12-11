@@ -2634,6 +2634,9 @@ dialog.lightbox::backdrop, dialog.galeria::backdrop { background: transparent; }
 .ao-topo:hover { background: var(--accent); }
 .ao-topo[hidden] { display: none; }
 
+/* o aviso do "Adicionar à Mesa" quando o pacote não carrega, logo depois do botão (tarefa 108b) */
+.besta-mesa-falha { margin: .35rem 0 0; color: var(--perigo); font-size: var(--fs-micro); }
+.besta-mesa-falha[hidden] { display: none; }
 /* A janela do "Adicionar à Mesa" (tarefa 108), como a do `bestiario.astro`. */
 .besta-dlg { border: 1px solid var(--panel-border); border-radius: var(--r-lg); padding: 0; background: var(--panel); color: var(--ink); max-width: 28rem; width: 94%; box-shadow: 0 12px 40px rgba(0,0,0,.35); }
 .besta-dlg::backdrop { background: color-mix(in srgb, #1a120a 70%, transparent); backdrop-filter: blur(2px); }

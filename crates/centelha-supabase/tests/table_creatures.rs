@@ -441,15 +441,24 @@ fn the_window_reads_the_master_tables_in_order_and_which_have_the_creature() {
         ["alfa", "Beta"]
     );
     assert_eq!(inside, ["a"]);
-    let urls = sent(&client);
-    assert!(
-        urls[0].contains("/rest/v1/mesa_membros?") && urls[0].contains("papel=eq.mestre"),
-        "{urls:?}"
-    );
-    assert!(
-        urls[1].contains("/rest/v1/mesa_criaturas?") && urls[1].contains("mesa_id=in.%28a%2Cb%29"),
-        "{urls:?}"
-    );
+    // os dois pedidos da janela são, inteiros (cabeçalhos, caminho e consulta), os de
+    // `game_master_tables_query` e `creature_tables_query`, que têm a paridade com o site atual
+    let reference = scripted(vec![
+        json!({ "status": 200, "json": [] }),
+        json!({ "status": 200, "json": [] }),
+    ]);
+    let s = Session::new("t");
+    let _ = block_on(reference.select(&s, &game_master_tables_query("u1")));
+    let _ = block_on(reference.select(&s, &creature_tables_query("goblin", &["a", "b"])));
+    let requests = |c: &Client<Script>| -> Vec<Value> {
+        c.transport()
+            .requests
+            .borrow()
+            .iter()
+            .map(request_json)
+            .collect()
+    };
+    assert_eq!(requests(&client), requests(&reference));
 }
 
 #[test]
