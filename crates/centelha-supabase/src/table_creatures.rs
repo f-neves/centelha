@@ -155,24 +155,28 @@ pub struct TableRef {
     pub name: String,
 }
 
-/// A linha de `mesa_membros` que a janela lê, só com a mesa embutida. As linhas inteiras
-/// ([`TableMember`], [`TableCreature`]) levariam ao pacote o leitor de todos os campos delas, que a janela
-/// não usa.
+/// A linha de `mesa_membros` que a janela lê, como JSON solto: a janela só tira dela a mesa embutida. As linhas
+/// inteiras ([`TableMember`], [`TableCreature`]), ou mesmo uma linha magra com `Deserialize`, levariam ao
+/// pacote um leitor próprio; o do JSON solto o pacote já tem.
 #[derive(Debug, Deserialize)]
-struct MasterRow {
-    #[serde(rename = "mesa", default)]
-    table: Option<TableRef>,
-}
+#[serde(transparent)]
+struct MasterRow(serde_json::Value);
 
 impl Relation for MasterRow {
     const NAME: &'static str = "mesa_membros";
 }
 
-/// A linha de `mesa_criaturas` que a janela lê: só a mesa.
+/// A linha de `mesa_criaturas` que a janela lê (só a mesa), como JSON solto.
 #[derive(Debug, Deserialize)]
-struct InsideRow {
-    #[serde(rename = "mesa_id", default)]
-    table_id: String,
+#[serde(transparent)]
+struct InsideRow(serde_json::Value);
+
+/// O texto de um campo do JSON solto; ausente, nulo ou de outro tipo, vazio.
+fn text_of(v: &serde_json::Value, key: &str) -> String {
+    v.get(key)
+        .and_then(serde_json::Value::as_str)
+        .unwrap_or_default()
+        .to_owned()
 }
 
 impl Relation for InsideRow {
@@ -233,7 +237,14 @@ impl<T: Transport> Client<T> {
             Ok(m) => m,
             Err(e) => return MasterTables::Failed(load_tables_error_text(&e)),
         };
-        let mut tables: Vec<TableRef> = members.into_iter().filter_map(|m| m.table).collect();
+        let mut tables: Vec<TableRef> = members
+            .iter()
+            .filter_map(|m| m.0.get("mesa").filter(|t| t.is_object()))
+            .map(|t| TableRef {
+                id: text_of(t, "id"),
+                name: text_of(t, "nome"),
+            })
+            .collect();
         order_table_refs(&mut tables, compare);
         if tables.is_empty() {
             return MasterTables::Read {
@@ -246,7 +257,7 @@ impl<T: Transport> Client<T> {
             self.select(session, &inside_query(creature_id, &ids)).await;
         match inside {
             Ok(rows) => MasterTables::Read {
-                inside: rows.into_iter().map(|r| r.table_id).collect(),
+                inside: rows.iter().map(|r| text_of(&r.0, "mesa_id")).collect(),
                 tables,
             },
             Err(e) => MasterTables::Failed(load_tables_error_text(&e)),
