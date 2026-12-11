@@ -118,7 +118,9 @@ pub async fn load<P: Page, A: AdminApi>(page: &P, api: &A, base: &str) -> Option
     }
 }
 
-/// "Excluir" de uma conta: confirma, exclui e, quando deu, lê a lista de novo. Devolve se a lista foi relida.
+/// "Excluir" de uma conta: confirma, exclui e, quando deu, lê a lista de novo. Devolve se a lista foi relida. O
+/// botão da linha fica desligado desde o clique: o diálogo leva um instante para fechar, e um segundo clique nesse
+/// meio abria outra pergunta.
 pub async fn delete<P: Page, A: AdminApi>(
     page: &P,
     api: &A,
@@ -126,6 +128,7 @@ pub async fn delete<P: Page, A: AdminApi>(
     user_id: &str,
     email: &str,
 ) -> bool {
+    page.set_row_busy(user_id, true);
     if !page
         .confirm(
             DELETE_ACCOUNT_TITLE,
@@ -134,9 +137,9 @@ pub async fn delete<P: Page, A: AdminApi>(
         )
         .await
     {
+        page.set_row_busy(user_id, false);
         return false;
     }
-    page.set_row_busy(user_id, true);
     match api.delete_account(user_id).await {
         Deleted::Done => load(page, api, base).await.is_some(),
         Deleted::Failed(text) => {

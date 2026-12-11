@@ -76,25 +76,25 @@ pub async fn load<P: Page, A: AccountApi>(page: &P, api: &A, base: &str) -> bool
     }
 }
 
-/// "Excluir minha conta": as duas confirmações do atual, a exclusão e, quando deu, sair e voltar ao início.
+/// "Excluir minha conta": as duas confirmações do atual, a exclusão e, quando deu, sair e voltar ao início. O
+/// botão fica desligado desde o clique: o diálogo leva um instante para fechar, e um segundo clique nesse meio
+/// abria outra pergunta e pedia a exclusão de novo.
 pub async fn delete<P: Page, A: AccountApi>(page: &P, api: &A, base: &str) {
+    page.set_busy(true);
     if !page
         .confirm(DELETE_MY_TITLE, DELETE_MY_TEXT, DELETE_MY_OK)
         .await
+        || !page
+            .confirm(
+                DELETE_MY_AGAIN_TITLE,
+                DELETE_MY_AGAIN_TEXT,
+                DELETE_MY_AGAIN_OK,
+            )
+            .await
     {
+        page.set_busy(false);
         return;
     }
-    if !page
-        .confirm(
-            DELETE_MY_AGAIN_TITLE,
-            DELETE_MY_AGAIN_TEXT,
-            DELETE_MY_AGAIN_OK,
-        )
-        .await
-    {
-        return;
-    }
-    page.set_busy(true);
     match api.delete_my_account().await {
         Deleted::Done => {
             api.sign_out().await;

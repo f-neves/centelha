@@ -216,9 +216,10 @@ fn deleting_my_account_asks_twice_then_signs_out_and_goes_home() {
     assert_eq!(
         page.log(),
         [
+            // o botão desliga no clique, antes das perguntas (o segundo clique enquanto o diálogo fecha não pede de novo)
+            "ocupado=true",
             "confirma Excluir conta | Tem certeza que quer excluir sua conta? Não dá para desfazer. | Quero excluir",
             "confirma Última confirmação | Confirme mais uma vez: excluir definitivamente sua conta e seus dados? | Excluir definitivamente",
-            "ocupado=true",
             "vai /centelha/",
         ]
     );
@@ -234,12 +235,15 @@ fn either_no_stops_before_the_bank() {
         run(conta::delete(&page, &api, BASE));
         assert!(api.deletes.borrow().is_empty());
         assert!(!api.signed_out.get());
-        // só as confirmações: nem "ocupado", nem mensagem
-        assert_eq!(page.log().len(), answers.len());
-        assert!(page.log()[0].contains(DELETE_MY_TITLE));
+        // o botão desliga, as confirmações, e o botão volta: nenhuma mensagem
+        let log = page.log();
+        assert_eq!(log.len(), answers.len() + 2);
+        assert_eq!(log[0], "ocupado=true");
+        assert!(log[1].contains(DELETE_MY_TITLE));
         if answers.len() == 2 {
-            assert!(page.log()[1].contains(DELETE_MY_AGAIN_TITLE));
+            assert!(log[2].contains(DELETE_MY_AGAIN_TITLE));
         }
+        assert_eq!(log.last().map(String::as_str), Some("ocupado=false"));
     }
 }
 
@@ -252,13 +256,10 @@ fn the_bank_refusing_keeps_the_account_and_says_why() {
     );
     run(conta::delete(&page, &api, BASE));
     let log = page.log();
+    assert_eq!(log[..1], ["ocupado=true"]);
     assert_eq!(
-        log[2..],
-        [
-            "ocupado=true",
-            "diz Erro: nao autenticado erro=true",
-            "ocupado=false"
-        ]
+        log[3..],
+        ["diz Erro: nao autenticado erro=true", "ocupado=false"]
     );
     assert!(!api.signed_out.get());
 
@@ -353,8 +354,8 @@ fn admin_deletes_after_confirming_and_reads_the_list_again() {
     assert_eq!(
         log[2..5],
         [
-            "confirma Excluir conta | Excluir a conta bia@exemplo.com e todos os dados dela? | Excluir",
             "linha u2 ocupada=true",
+            "confirma Excluir conta | Excluir a conta bia@exemplo.com e todos os dados dela? | Excluir",
             "lista",
         ]
     );
@@ -373,6 +374,11 @@ fn admin_cancelling_or_the_bank_refusing() {
         "bia@exemplo.com"
     )));
     assert!(api.deletes.borrow().is_empty());
+    // o "Cancelar" devolve o botão
+    assert_eq!(
+        page.log().last().map(String::as_str),
+        Some("linha u2 ocupada=false")
+    );
 
     let page = FakePage::answering(&[true]);
     let api = FakeApi::admin(
@@ -387,9 +393,10 @@ fn admin_cancelling_or_the_bank_refusing() {
         "bia@exemplo.com"
     )));
     assert_eq!(
-        page.log()[1..],
+        page.log(),
         [
             "linha u2 ocupada=true",
+            "confirma Excluir conta | Excluir a conta bia@exemplo.com e todos os dados dela? | Excluir",
             "linha u2 ocupada=false",
             "erro Erro: nao permitido",
         ]

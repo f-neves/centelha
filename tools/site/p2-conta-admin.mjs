@@ -10,8 +10,8 @@
 //                      sem os `<meta>`: o aviso de contas à vista, o "Carregando…" e a conta escondidos, nenhum
 //                      pacote da conta, nenhum pedido e o texto parado;
 //   conta sem sessão   a página manda para `entrar/?proximo=<caminho>` e não pede nada às tabelas;
-//   conta comum        "Você entrou como <e-mail>", sem o link "Administração" (o `eh_admin` disse `false`); o
-//                      "Excluir minha conta" pergunta duas vezes, e o "Cancelar" de qualquer uma não pede nada; o
+//   conta comum        "Você entrou como <e-mail>", sem o link "Administração" (o `eh_admin` disse `false`);
+//   conta excluir      o "Excluir minha conta" pergunta duas vezes, e o "Cancelar" de qualquer uma não pede nada; o
 //                      banco que recusa vira "Erro: <mensagem>" com o botão de volta; o duplo clique no "Excluir
 //                      definitivamente" não pede duas vezes; quando o banco aceita, sai (`logout`), apaga a
 //                      sessão e vai ao início, onde o "Minha Conta" do menu some;
@@ -39,6 +39,7 @@ export const CONTA_ADMIN_ENTRIES = [
   { rel: CONTA_REL, part: null, viewer: 'conta sem configuração' },
   { rel: CONTA_REL, part: null, viewer: 'conta sem sessão' },
   { rel: CONTA_REL, part: null, viewer: 'conta comum' },
+  { rel: CONTA_REL, part: null, viewer: 'conta excluir' },
   { rel: CONTA_REL, part: null, viewer: 'conta admin' },
   { rel: CONTA_REL, part: null, viewer: 'conta eh_admin falha' },
   { rel: ADMIN_REL, part: null, viewer: 'admin sem sessão' },
@@ -64,7 +65,7 @@ const BAD = (message) => ({ status: 400, json: { code: 'P0001', details: null, h
 export function expectedFailure(viewer, url, text, fakeUrl) {
   if (!url?.startsWith(fakeUrl)) return false;
   if (/eh_admin falha$/.test(viewer)) return url.startsWith(`${fakeUrl}/rest/v1/rpc/eh_admin`) && /status of 500/.test(text);
-  if (viewer === 'conta comum') return url.startsWith(`${fakeUrl}/rest/v1/rpc/excluir_minha_conta`) && /status of 400/.test(text);
+  if (viewer === 'conta excluir') return url.startsWith(`${fakeUrl}/rest/v1/rpc/excluir_minha_conta`) && /status of 400/.test(text);
   if (viewer === 'admin' || viewer === 'admin sem o banco') return url.startsWith(`${fakeUrl}/rest/v1/rpc/admin_excluir_conta`) && /status of 400/.test(text);
   return false;
 }
@@ -202,18 +203,18 @@ export async function checkContaAdminPart(env, rel, ctx, viewer) {
   }
 
   if (viewer === 'conta comum') {
-    // a Bia (não admin) olha a conta; a Eva exclui a sua
     login(BIA);
-    const first = await open(rel);
-    if (!(await ready(first.page))) problem('a conta da Bia não abriu');
-    const bia = await ev(first.page, STATE);
+    const { page, hydrateMs } = await open(rel);
+    if (!(await ready(page))) problem('a conta não abriu');
+    const bia = await ev(page, STATE);
     if (bia.content !== true || bia.admin !== false || bia.email !== BIA.email) problem(`a conta de quem não é admin: ${JSON.stringify(bia)}`);
-    const text = await ev(first.page, "document.querySelector('#pg p.muted').textContent");
+    const text = await ev(page, "document.querySelector('#pg p.muted').textContent");
     if (text !== `Você entrou como ${BIA.email}.`) problem(`o texto de quem entrou: ${JSON.stringify(text)}`);
-    await first.page.close?.();
+    return `ilhas em ${hydrateMs} ms`;
+  }
 
+  if (viewer === 'conta excluir') {
     login(EVA);
-    calls.length = 0;
     const { page, hydrateMs } = await open(rel);
     if (!(await ready(page))) problem('a conta da Eva não abriu');
     // o "Cancelar" da primeira e o da segunda não pedem nada
@@ -243,7 +244,7 @@ export async function checkContaAdminPart(env, rel, ctx, viewer) {
       await closed(page);
     };
     await confirmBoth();
-    const busy = await ev(page, "document.getElementById('btn-excluir').disabled");
+    const busy = await page.waitFor("document.getElementById('btn-excluir').disabled", 300).then(() => true, () => false);
     // o clique no botão desligado não abre outra pergunta nem pede de novo
     await press(page, '#btn-excluir');
     await page.waitFor("document.getElementById('msg-excluir').textContent !== ''", 8000).catch(() => {});
@@ -314,7 +315,7 @@ export async function checkContaAdminPart(env, rel, ctx, viewer) {
     await dialog(page);
     await press(page, 'dialog.ui-dlg[open] .ui-dlg-ok');
     await closed(page);
-    const busy = await ev(page, `document.querySelector(${JSON.stringify(del('p2-conta-sem-nome'))}).disabled`);
+    const busy = await page.waitFor(`document.querySelector(${JSON.stringify(del('p2-conta-sem-nome'))}).disabled`, 300).then(() => true, () => false);
     await press(page, del('p2-conta-sem-nome'));
     const second = await page.waitFor("!!document.querySelector('dialog.ui-dlg[open]')", 300).then(() => true, () => false);
     await page.waitFor(`!document.querySelector(${JSON.stringify(del('p2-conta-sem-nome'))})`, 8000).catch(() => problem('a conta excluída não saiu da lista'));
