@@ -1,6 +1,6 @@
 # 0010 · Um pacote por aba pesada da mesa
 
-Data: 10/12/2026. Estado: aceita (decisão da coordenação, sobre as medidas da tarefa 100).
+Data: 10/12/2026. Estado: aceita (decisão do projeto, sobre as medidas da tarefa 100).
 
 ## Contexto
 O pacote da conta (`centelha-conta`, ADR 0009) passou a levar, além de entrar, sair, `mesas/` e `personagem/`, a casca da mesa e cada aba que ganhou tela: o Escudo e o Grupo (F5), o Diário (F10), os Arquivos (F9) e as Criaturas (F7). Cada tela somou de 18 a 40 KB com gzip, e o pacote chegou a 282.376 B no CI do PR 313. Toda página da conta e da mesa baixa o pacote inteiro. O card da criatura (F7b) e as abas da fase 5 (Combate, Grid, Compêndio, Mapas) ainda vão entrar.

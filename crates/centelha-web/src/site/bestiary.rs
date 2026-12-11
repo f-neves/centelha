@@ -44,7 +44,9 @@ use leptos::serde_json::Value;
 use leptos::tachys::html::attribute::any_attribute;
 
 use super::SiteError;
+use super::mesas_page::PACKAGE_FAILED_TEXT;
 use super::pages::Spark;
+use super::pkg_names::CRIATURAS_PKG_NAME;
 use crate::bestiary_mount::{BestiaryMount, OLD_IDS_ID};
 
 pub mod foot;
@@ -1088,6 +1090,40 @@ pub fn old_ids_json(ids: &centelha_data::OldIds) -> String {
     format!("{{{}}}", pairs.join(",")).replace('<', r"\u003c")
 }
 
+/// O módulo do "Adicionar à Mesa" (tarefa 108): o clique no botão de um card (delegado na lista, porque os
+/// cards além dos abertos nascem num `<template>`) baixa o pacote das Criaturas, uma vez, e chama a entrada dele
+/// com o `id` e o nome da criatura. Sem o clique, a página não baixa nada a mais. Se o pacote não carrega, o
+/// aviso [`PACKAGE_FAILED_TEXT`] aparece logo depois do botão (com `role="alert"`) e o próximo clique tenta de novo.
+#[must_use]
+pub fn add_to_table_script(base: &str) -> String {
+    let url = format!("{base}pkg/{CRIATURAS_PKG_NAME}.js");
+    format!(
+        "let pacote = null;
+const falha = document.createElement(\"p\");
+falha.className = \"besta-mesa-falha\";
+falha.setAttribute(\"role\", \"alert\");
+falha.hidden = true;
+document.querySelector(\".besta-list\")?.addEventListener(\"click\", async (e) => {{
+  const b = e.target.closest(\".besta-mesa\");
+  const card = b?.closest(\".besta\");
+  if (!card) return;
+  const nome = card.querySelector(\".besta-nome\")?.childNodes[0]?.textContent?.trim() || \"Criatura\";
+  falha.hidden = true;
+  let m;
+  try {{
+    m = await (pacote ||= import(\"{url}\").then(async (m) => {{ await m.default(); return m; }}));
+  }} catch {{
+    pacote = null;
+    falha.textContent = \"{PACKAGE_FAILED_TEXT}\";
+    b.after(falha);
+    falha.hidden = false;
+    return;
+  }}
+  await m.criaturas_adicionar_mesa(\"{base}\", card.id, nome);
+}});"
+    )
+}
+
 /// A página do bestiário.
 #[component]
 #[expect(
@@ -1170,7 +1206,22 @@ pub fn BestiaryPage(data: Bestiary) -> impl IntoView {
                 <div class="ib-body" id="ib-body"></div>
             </div>
         </dialog>
+        // A janela do "Adicionar à Mesa" (tarefa 108), como a do `bestiario.astro`: o pacote das Criaturas a
+        // preenche no clique. Fora do índice da busca, como no site atual.
+        <dialog id="mesa-dlg" class="besta-dlg" aria-labelledby="md-t" aria-describedby="md-sub" data-pagefind-ignore="all">
+            <form method="dialog">
+                <h3 id="md-t" class="cinzel">"Adicionar à mesa"</h3>
+                <p class="md-sub muted" id="md-sub"></p>
+                <div id="md-lista" class="md-lista"></div>
+                <p class="md-nota muted" id="md-nota" hidden>"Desmarcar tira a criatura do bestiário daquela campanha. As anotações e a variante que você tiver escrito para ela lá se perdem junto."</p>
+                <div class="md-btns">
+                    <button type="button" class="md-b" id="md-cancelar">"Cancelar"</button>
+                    <button type="button" class="md-b md-ok" id="md-salvar">"Salvar"</button>
+                </div>
+            </form>
+        </dialog>
         <script type="application/json" id=OLD_IDS_ID inner_html=data.old_ids.clone()></script>
+        <script type="module" inner_html=add_to_table_script(&data.base)></script>
         <BestiaryMount/>
     }
 }

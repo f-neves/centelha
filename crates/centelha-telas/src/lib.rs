@@ -12,6 +12,7 @@
 //!   eventos.
 
 pub mod arquivos;
+pub mod bestiario_mesa;
 pub mod criaturas;
 pub mod diario;
 #[cfg(target_arch = "wasm32")]

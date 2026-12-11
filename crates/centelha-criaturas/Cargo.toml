@@ -1,6 +1,6 @@
 [package]
 name = "centelha-criaturas"
-description = "O pacote WebAssembly da aba Criaturas da mesa (ADR 0010): a casca da mesa, a sessão e a tela, sem Leptos e sem o motor. Só mesa/criaturas/ o carrega."
+description = "O pacote WebAssembly da aba Criaturas da mesa (ADR 0010): a casca da mesa, a sessão e a tela, sem Leptos e sem o motor. mesa/criaturas/ o carrega, e o bestiário só no clique em Adicionar à Mesa."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
