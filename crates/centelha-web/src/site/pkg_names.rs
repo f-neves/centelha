@@ -47,3 +47,7 @@ pub const GRUPO_PKG_NAME: &str = "centelha_grupo";
 /// Escudo, sem o Leptos e sem o motor (o resumo das fichas vem do pacote da ficha resumida). Só `mesa` o carrega,
 /// por `import()`, no lugar do pacote da conta.
 pub const ESCUDO_PKG_NAME: &str = "centelha_escudo";
+
+/// O WebAssembly das preferências de leitura (`centelha-preferencias`, ADR 0010, F12, tarefa 105): a tela de
+/// `configuracoes/` e a sessão para gravar na conta, sem o Leptos. Só `configuracoes/` o carrega, por `import()`.
+pub const PREFERENCIAS_PKG_NAME: &str = "centelha_preferencias";

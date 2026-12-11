@@ -477,7 +477,7 @@ jobs:
       # (tarefa 072): a ligação ao navegador só compila no wasm32, e o clippy nativo não a vê.
       - name: Clippy da conta, das telas e da ficha resumida (WebAssembly)
         if: ${{ inputs.ficha_parte == '' && inputs.paginas == '' }}
-        run: cargo clippy -p centelha-conta -p centelha-telas -p centelha-ficha-card --target wasm32-unknown-unknown -- -D warnings
+        run: cargo clippy -p centelha-conta -p centelha-telas -p centelha-ficha-card -p centelha-preferencias --target wasm32-unknown-unknown -- -D warnings
 
       - &testes
         name: Testes do site (inclui a prova 1)

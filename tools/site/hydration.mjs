@@ -48,6 +48,7 @@ import { BAR_READ, BAR_SELECTOR, FAKE_ANON, HOST_RESOLVER_RULES, META_URL, check
 import { ACCOUNT_ENTRIES, checkAccountPart, isAccountViewer } from './p2-conta.mjs';
 import { MESA_ENTRIES, MESA_RELS, checkMesaPart, isMesaEntry } from './p2-mesa.mjs';
 import { BESTIARY_TABLE_ENTRIES, checkBestiaryTablePart, expectedFailure as tableFailure, isBestiaryTableEntry } from './p2-bestiario-mesa.mjs';
+import { PREFS_ENTRIES, PREFS_REL, checkPrefsPart, isPrefsEntry } from './p2-preferencias.mjs';
 import { MESAS_ENTRIES, MESAS_REL, checkMesasPart, isMesasEntry } from './p2-mesas.mjs';
 import { PERSONAGEM_ENTRIES, PERSONAGEM_REL, checkPersonagemPart, isPersonagemEntry } from './p2-personagem.mjs';
 import { expectedFailure as portraitFailure } from './p2-personagem-retrato.mjs';
@@ -286,6 +287,13 @@ entries.push(...BESTIARY_TABLE_ENTRIES.filter((e) => allPages.includes(e.rel) &&
   const plain = entries.findIndex((e) => e.rel === PERSONAGEM_REL && !e.viewer);
   if (plain >= 0) entries.splice(plain, 1);
   entries.push(...PERSONAGEM_ENTRIES.filter((e) => allPages.includes(e.rel) && (!onlyEntry.has(e.rel) || onlyEntry.get(e.rel).includes(e.viewer))));
+}
+// `configuracoes/` (tarefa 105): a tela muda o texto ao montar (as saídas e a linha da conta); a entrada simples sai, e
+// entram as de `p2-preferencias.mjs` (a página sem o Supabase, sem conta e com conta, e um capítulo com a config, sem e com conta).
+{
+  const plain = entries.findIndex((e) => e.rel === PREFS_REL && !e.viewer);
+  if (plain >= 0) entries.splice(plain, 1);
+  entries.push(...PREFS_ENTRIES.filter((e) => allPages.includes(e.rel) && (!onlyEntry.has(e.rel) || onlyEntry.get(e.rel).includes(e.viewer))));
 }
 // `HYDRATION_ALONE` (caminhos separados por vírgula) põe essas páginas sozinhas
 // na última parte, e as outras se dividem entre as demais: o CI dá ao
@@ -621,7 +629,7 @@ async function runPage(contextId, { rel, part, viewer }) {
     timer = setTimeout(() => fail(new Error(`a página passou de ${PAGE_TIMEOUT_MS} ms`)), PAGE_TIMEOUT_MS);
   });
   try {
-    const run = viewer ? (isAccountViewer(viewer) ? checkAccountPart({ server, base, fakeAuth, SESSION_KEY, openWithIslands, newTab, contextId }, rel, ctx, viewer) : isMesasEntry(rel, viewer) ? checkMesasPart({ server, base, fakeAuth, SESSION_KEY, openWithIslands, newTab, contextId }, rel, ctx, viewer) : isPersonagemEntry(rel, viewer) ? checkPersonagemPart({ server, base, fakeAuth, openWithIslands, newTab, contextId }, rel, ctx, viewer) : isMesaEntry(rel, viewer) ? checkMesaPart({ server, base, fakeAuth, SESSION_KEY, openWithIslands, newTab, contextId }, rel, ctx, viewer) : isBestiaryTableEntry(rel, viewer) ? checkBestiaryTablePart({ server, base, fakeAuth, openWithIslands, newTab, contextId }, rel, ctx, viewer) : checkBestiaryViewerPart(contextId, rel, ctx, viewer)) : part ? checkSheetPart(contextId, rel, ctx, part) : checkPage(contextId, rel, ctx, part ?? 0);
+    const run = viewer ? (isAccountViewer(viewer) ? checkAccountPart({ server, base, fakeAuth, SESSION_KEY, openWithIslands, newTab, contextId }, rel, ctx, viewer) : isMesasEntry(rel, viewer) ? checkMesasPart({ server, base, fakeAuth, SESSION_KEY, openWithIslands, newTab, contextId }, rel, ctx, viewer) : isPrefsEntry(rel, viewer) ? checkPrefsPart({ server, base, fakeAuth, openWithIslands, newTab, contextId }, rel, ctx, viewer) : isPersonagemEntry(rel, viewer) ? checkPersonagemPart({ server, base, fakeAuth, openWithIslands, newTab, contextId }, rel, ctx, viewer) : isMesaEntry(rel, viewer) ? checkMesaPart({ server, base, fakeAuth, SESSION_KEY, openWithIslands, newTab, contextId }, rel, ctx, viewer) : isBestiaryTableEntry(rel, viewer) ? checkBestiaryTablePart({ server, base, fakeAuth, openWithIslands, newTab, contextId }, rel, ctx, viewer) : checkBestiaryViewerPart(contextId, rel, ctx, viewer)) : part ? checkSheetPart(contextId, rel, ctx, part) : checkPage(contextId, rel, ctx, part ?? 0);
     summary = await Promise.race([run, timeout]);
     // A reabertura do tema conta no limite da página, e o tempo dela sai à
     // parte na linha da página (`reabrir N ms`, tarefa 063).

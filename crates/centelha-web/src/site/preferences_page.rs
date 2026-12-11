@@ -2,7 +2,7 @@
 //!
 //! Port do HTML fixo de `src/pages/configuracoes.astro` do site atual. O gerador escreve as seções, os botões, os
 //! controles deslizantes, as caixas vazias da paleta e do contraste e a linha da conta; quem acende, preenche e
-//! grava é a tela `centelha_telas::preferencias`, que vem no pacote da conta: o módulo desta página
+//! grava é a tela `centelha_telas::preferencias`, que vem no pacote próprio da página (`centelha-preferencias`): o módulo desta página
 //! ([`mount_script`]) o carrega na abertura, com ou sem o Supabase configurado (sem ele, as preferências ficam
 //! neste aparelho).
 //!
@@ -13,7 +13,7 @@
 
 use leptos::prelude::*;
 
-use super::CONTA_PKG_NAME;
+use super::PREFERENCIAS_PKG_NAME;
 
 /// O caminho da página.
 pub const PATH: &str = "configuracoes";
@@ -28,12 +28,12 @@ pub const PACKAGE_FAILED_TEXT: &str = super::mesas_page::PACKAGE_FAILED_TEXT;
 /// O módulo da página: carrega o pacote da conta e monta a tela.
 #[must_use]
 pub fn mount_script(base: &str) -> String {
-    let url = format!("{base}pkg/{CONTA_PKG_NAME}.js");
+    let url = format!("{base}pkg/{PREFERENCIAS_PKG_NAME}.js");
     format!(
         "try {{
-  const {{ default: init, conta_montar_preferencias }} = await import(\"{url}\");
+  const {{ default: init, preferencias_montar }} = await import(\"{url}\");
   await init();
-  await conta_montar_preferencias(\"{base}\");
+  await preferencias_montar(\"{base}\");
 }} catch (e) {{
   const s = document.getElementById(\"cfg-conta\");
   s.textContent = \"{PACKAGE_FAILED_TEXT}\";
@@ -260,8 +260,8 @@ mod tests {
     #[test]
     fn the_module_mounts_the_screen_always() {
         let s = mount_script("/centelha/");
-        assert!(s.contains("import(\"/centelha/pkg/centelha_conta.js\")"));
-        assert!(s.contains("conta_montar_preferencias(\"/centelha/\")"));
+        assert!(s.contains("import(\"/centelha/pkg/centelha_preferencias.js\")"));
+        assert!(s.contains("preferencias_montar(\"/centelha/\")"));
         assert!(!s.contains("centelha-supabase-url"));
         assert!(s.contains(PACKAGE_FAILED_TEXT));
     }

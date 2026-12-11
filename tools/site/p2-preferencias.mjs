@@ -1,0 +1,205 @@
+// As entradas de `configuracoes/` na Prova 2 (tarefa 105): a página das preferências de leitura e a config aplicada
+// num capítulo, contra o servidor de contas falso do `p2-sessao.mjs` (o `profiles.config` de cada conta mora nele,
+// em `fakeAuth.configs`). Nenhuma conta de verdade; nenhum pedido para fora da máquina.
+//
+// O `hydration.mjs` põe `PREFS_ENTRIES` na fila no lugar da entrada simples da página (a tela muda o texto ao
+// montar: as saídas e a linha da conta) e chama `checkPrefsPart`. O que cada entrada prova:
+//
+//   sem Supabase       sem os `<meta>` do Supabase: a tela monta igual, só com o pacote comum e o das preferências;
+//                      os padrões acesos, as saídas, a paleta (20 cores, o tema em uso) e o contraste (13 pares);
+//                      a linha da conta sem conta, com o "Entre" para `entrar/?proximo=`; um botão, um controle
+//                      deslizante e uma cor mudam o <html> e o cache na hora, o ↺ desfaz a cor, "Salvo neste
+//                      aparelho." depois da espera, o "Restaurar padrão" limpa tudo; nenhum pedido ao servidor;
+//   sem conta          com o Supabase e sem sessão: a mesma linha sem conta e nenhum pedido às tabelas;
+//   com conta          o `config` da conta chega à tela (o controle, o botão aceso, o <html> e o cache), a linha
+//                      diz que está sincronizada, e uma mudança vai para a conta (`PATCH`, com o config inteiro)
+//                      depois da espera, com "Salvo na sua conta.";
+//   capítulo           `regras/combate/` com a config no cache e sem conta: as variáveis, os `data-*` e a folha das
+//                      cores já no <html> antes de a página pintar, sem pulo de layout (CLS 0);
+//   capítulo com conta a mesma página com sessão: o `account.js` baixa o `config` da conta uma vez por aba, grava o
+//                      cache e aplica; a recarga na mesma aba não pede de novo.
+import { NO_CONFIG_HEADER, fakeUser } from './p2-sessao.mjs';
+
+export const PREFS_REL = 'configuracoes/';
+const CHAPTER = 'regras/combate/';
+export const PREFS_ENTRIES = ['sem Supabase', 'sem conta', 'com conta', 'capítulo', 'capítulo com conta']
+  .map((viewer) => ({ rel: PREFS_REL, part: null, viewer }));
+
+/** A entrada é de `configuracoes/`? */
+export const isPrefsEntry = (rel, viewer) => rel === PREFS_REL && PREFS_ENTRIES.some((e) => e.viewer === viewer);
+
+const KEY = 'centelha:config';
+// O <html> no primeiro quadro (o primeiro requestAnimationFrame vem antes da primeira pintura) e o pulo de layout da
+// página inteira, só para o relatório: a troca da fonte do sistema pela EB Garamond quebra as linhas de outro jeito e
+// pode mover o texto com qualquer config (com a de 52rem e entrelinha 1,8, um parágrafo perde uma linha), então a
+// prova de que a config não faz a página pular é ela já estar no <html> antes de pintar.
+const FIRST_FRAME = "window.__p2cls = 0; requestAnimationFrame(() => { const h = document.documentElement, st = h.style; window.__p2first = { larg: st.getPropertyValue('--cfg-larg-texto'), fonte: st.getPropertyValue('--fs-corpo'), colunas: h.dataset.colunas ?? null, cores: !!document.getElementById('cfg-cores') }; }); try { new PerformanceObserver((l) => { for (const e of l.getEntries()) if (!e.hadRecentInput) window.__p2cls += e.value; }).observe({ type: 'layout-shift', buffered: true }); } catch {}";
+const NO_ACCOUNT = 'Sem conta, as preferências ficam só neste aparelho. Entre para levá-las aos outros.';
+const SYNCED = 'Estas preferências estão sincronizadas com a sua conta.';
+
+export async function checkPrefsPart(env, rel, ctx, viewer) {
+  const { fakeAuth, base } = env;
+  const problem = (m) => ctx.problems.push(`configurações ${viewer}: ${m}`);
+  const sleep = (ms) => new Promise((ok) => setTimeout(ok, ms));
+  const calls = [];
+  const open = async (path, { header = false, seed = null } = {}) => {
+    const tab = await env.newTab(env.contextId, ctx);
+    await tab.send('Network.enable');
+    tab.on('Network.requestWillBeSent', (p) => {
+      const { method, url } = p.request;
+      if (url.startsWith(fakeAuth.url) && method !== 'OPTIONS') {
+        const u = new URL(url);
+        calls.push({ method, path: u.pathname, search: u.search, body: p.request.postData ?? null });
+      }
+    });
+    if (header) await tab.send('Network.setExtraHTTPHeaders', { headers: { [NO_CONFIG_HEADER]: '1' } });
+    if (seed) await tab.send('Page.addScriptToEvaluateOnNewDocument', { source: `try { if (!sessionStorage.getItem('p2-semeado')) { sessionStorage.setItem('p2-semeado', '1'); localStorage.setItem(${JSON.stringify(KEY)}, ${JSON.stringify(JSON.stringify(seed))}); } } catch {}` });
+    return env.openWithIslands(env.contextId, ctx, `${env.server.origin}${base}${path}`, tab);
+  };
+  const ev = (page, e) => page.eval(e);
+  const until = async (page, cond, ms = 15000) => {
+    const end = Date.now() + ms;
+    while (Date.now() < end) {
+      if (await page.eval(cond).catch(() => false)) return true;
+      await sleep(50);
+    }
+    return false;
+  };
+  const HTML = `(() => {
+    const h = document.documentElement, st = h.style;
+    const props = {};
+    for (let i = 0; i < st.length; i++) props[st[i]] = st.getPropertyValue(st[i]);
+    return { props, data: { ...h.dataset }, cores: document.getElementById('cfg-cores')?.textContent ?? null, cache: localStorage.getItem(${JSON.stringify(KEY)}) };
+  })()`;
+  const STATE = `(() => {
+    const t = (s) => document.querySelector(s)?.textContent ?? null;
+    const lit = (k) => [...document.querySelectorAll('[data-presets="' + k + '"] button[aria-pressed="true"]')].map((b) => b.dataset.v);
+    return {
+      conta: t('#cfg-conta'), contaHref: document.querySelector('#cfg-conta a')?.getAttribute('href') ?? null,
+      status: t('#cfg-status'),
+      outTexto: t('output[data-out="largTexto"]'), outFonte: t('output[data-out="fonteCorpo"]'), outDeco: t('output[data-out="decoForca"]'),
+      litTexto: lit('largTexto'), litBarra: lit('barra'), litJust: lit('justificar'),
+      slider: document.querySelector('input[data-cfg="largTexto"]').value,
+      tema: [...document.querySelectorAll('#cfg-tema .btn[aria-pressed="true"]')].map((b) => b.dataset.tema),
+      temaAtual: t('#cor-tema-atual'), cores: document.querySelectorAll('#cfg-paleta .cor-linha').length,
+      mexidas: document.querySelectorAll('#cfg-paleta .cor-linha.mexida').length,
+      pares: document.querySelectorAll('#cfg-contraste .cor-par').length,
+      wasm: performance.getEntriesByType('resource').map((r) => r.name).filter((u) => u.endsWith('.wasm')).map((u) => u.split('/').pop()).sort(),
+    };
+  })()`;
+  const mounted = (page) => until(page, "!!document.getElementById('cfg-conta')?.textContent && document.querySelectorAll('#cfg-contraste .cor-par').length > 0");
+  const click = (page, sel) => ev(page, `(() => { const b = document.querySelector(${JSON.stringify(sel)}); if (!b) return false; b.click(); return true; })()`);
+  const input = (page, sel, value) => ev(page, `(() => { const i = document.querySelector(${JSON.stringify(sel)}); if (!i) return false; i.value = ${JSON.stringify(value)}; i.dispatchEvent(new Event('input', { bubbles: true })); return true; })()`);
+
+  if (viewer === 'capítulo' || viewer === 'capítulo com conta') {
+    const seed = { largTexto: 60, fonteCorpo: 18, colunas: 2, justificar: false, barra: 'teal', cores: { escuro: { ink: '#e9e5d7' }, classico: { ink: '#202020' }, legivel: { ink: '#000000' } } };
+    let user = null;
+    if (viewer === 'capítulo com conta') {
+      user = { ...fakeUser('Ana'), id: '00000000-0000-4000-8000-000000000105' };
+      ctx.session = { scenario: fakeAuth.register({ user }), kind: 'valida' };
+      fakeAuth.configs.set(user.id, { largTexto: 52, entrelinha: 1.8 });
+    }
+    const { page, hydrateMs } = await open(CHAPTER, { seed });
+    await page.send('Page.addScriptToEvaluateOnNewDocument', { source: FIRST_FRAME });
+    if (!user) {
+      // a primeira carga já semeou o cache antes do script do <head>; a medida vale nesta segunda, sem semear
+      await page.eval('location.reload()').catch(() => {});
+      await until(page, "document.readyState === 'complete'");
+      await sleep(800);
+      const h = await ev(page, HTML);
+      const want = { '--cfg-larg-texto': '60rem', '--fs-corpo': '1.125rem' };
+      for (const [k, v] of Object.entries(want)) if (h.props[k] !== v) problem(`no <html>, ${k} = ${h.props[k]}, e não ${v}: ${JSON.stringify(h)}`);
+      if (h.data.colunas !== '2' || h.data.justif !== '0' || h.data.barra !== 'teal' || h.data.fundo !== 'site') problem(`os data-* do <html>: ${JSON.stringify(h.data)}`);
+      if (!h.cores?.includes("html[data-theme='escuro']{--ink:#e9e5d7}")) problem(`a folha das cores: ${JSON.stringify(h.cores)}`);
+      const first = await ev(page, 'window.__p2first');
+      if (first?.larg !== '60rem' || first?.fonte !== '1.125rem' || first?.colunas !== '2' || !first?.cores) problem(`a config não estava no <html> no primeiro quadro: ${JSON.stringify(first)}`);
+      const cls = await ev(page, 'window.__p2cls');
+      const prose = await ev(page, "getComputedStyle(document.querySelector('.prose')).maxWidth");
+      if (!/px$/.test(prose)) problem(`a coluna sem largura: ${prose}`);
+      if (calls.length) problem(`sem conta, pediu ao servidor: ${JSON.stringify(calls)}`);
+      return `ilhas em ${hydrateMs} ms, CLS ${cls}`;
+    }
+    // com conta: o account.js baixa o config uma vez por aba, grava o cache e aplica
+    const ok = await until(page, `document.documentElement.style.getPropertyValue('--cfg-larg-texto') === '52rem'`);
+    const h = await ev(page, HTML);
+    if (!ok || h.props['--cfg-entrelinha'] !== '1.8' || h.props['--fs-corpo'] !== undefined || h.data.colunas !== undefined) problem(`o config da conta não foi aplicado inteiro: ${JSON.stringify(h)}`);
+    if (h.cache !== '{"largTexto":52,"entrelinha":1.8}') problem(`o cache depois da conta: ${h.cache}`);
+    if (h.cores !== null) problem(`a folha das cores ficou: ${h.cores}`);
+    const reads = () => calls.filter((c) => c.method === 'GET' && c.path === '/rest/v1/profiles');
+    if (reads().length !== 1 || reads()[0].search !== `?select=config&id=eq.${user.id}`) problem(`a leitura da conta: ${JSON.stringify(reads())}`);
+    await page.eval('location.reload()').catch(() => {});
+    await until(page, "document.readyState === 'complete'");
+    await sleep(1000);
+    if (reads().length !== 1) problem(`a recarga na mesma aba pediu de novo: ${reads().length} leituras`);
+    const h2 = await ev(page, HTML);
+    if (h2.props['--cfg-larg-texto'] !== '52rem') problem(`depois da recarga, o cache não pintou: ${JSON.stringify(h2.props)}`);
+    const first = await ev(page, 'window.__p2first');
+    if (first?.larg !== '52rem' || first?.cores) problem(`na recarga, o cache da conta não estava no <html> no primeiro quadro: ${JSON.stringify(first)}`);
+    const cls = await ev(page, 'window.__p2cls');
+    if (calls.some((c) => c.method !== 'GET')) problem(`a sincronização gravou alguma coisa: ${JSON.stringify(calls)}`);
+    return `ilhas em ${hydrateMs} ms, CLS ${cls}`;
+  }
+
+  if (viewer === 'com conta') {
+    const user = { ...fakeUser('Ana'), id: '00000000-0000-4000-8000-000000000106' };
+    ctx.session = { scenario: fakeAuth.register({ user }), kind: 'valida' };
+    fakeAuth.configs.set(user.id, { largTexto: 60, colunas: 2 });
+    const { page, hydrateMs } = await open(rel);
+    if (!(await mounted(page))) problem('a tela não montou');
+    await until(page, `document.getElementById('cfg-conta').textContent === ${JSON.stringify(SYNCED)}`);
+    const s = await ev(page, STATE);
+    const h = await ev(page, HTML);
+    if (s.conta !== SYNCED) problem(`a linha da conta: ${JSON.stringify(s.conta)}`);
+    if (s.slider !== '60' || JSON.stringify(s.litTexto) !== '["60"]' || !s.outTexto?.startsWith('60rem')) problem(`o config da conta na tela: ${JSON.stringify(s)}`);
+    if (h.props['--cfg-larg-texto'] !== '60rem' || h.data.colunas !== '2' || h.cache !== '{"largTexto":60,"colunas":2}') problem(`o config da conta no <html> e no cache: ${JSON.stringify(h)}`);
+    if (!JSON.stringify(s.wasm).includes('centelha_preferencias_bg.wasm') || s.wasm.includes('centelha_conta_bg.wasm')) problem(`o WebAssembly baixado: ${JSON.stringify(s.wasm)}`);
+    await click(page, '[data-presets="fonteCorpo"] button[data-v="17"]');
+    const saved = await until(page, `document.getElementById('cfg-status').textContent === 'Salvo na sua conta.'`, 5000);
+    const writes = calls.filter((c) => c.method === 'PATCH' && c.path === '/rest/v1/profiles');
+    const body = writes[0]?.body ? JSON.parse(writes[0].body) : null;
+    if (!saved || writes.length !== 1 || writes[0].search !== `?id=eq.${user.id}` || JSON.stringify(body) !== '{"config":{"largTexto":60,"colunas":2,"fonteCorpo":17}}') problem(`a gravação na conta: ${JSON.stringify({ saved, writes })}`);
+    if (JSON.stringify(fakeAuth.configs.get(user.id)) !== '{"largTexto":60,"colunas":2,"fonteCorpo":17}') problem(`o que a conta guardou: ${JSON.stringify(fakeAuth.configs.get(user.id))}`);
+    return `ilhas em ${hydrateMs} ms`;
+  }
+
+  // sem Supabase / sem conta: tudo neste aparelho
+  const { page, hydrateMs } = await open(rel, { header: viewer === 'sem Supabase' });
+  if (!(await mounted(page))) problem('a tela não montou');
+  const s = await ev(page, STATE);
+  const theme = await ev(page, 'document.documentElement.dataset.theme');
+  const names = { classico: 'Clássico', escuro: 'Escuro', legivel: 'Legível' };
+  if (s.conta !== NO_ACCOUNT || s.contaHref !== `${base}entrar/?proximo=${encodeURIComponent(`${base}configuracoes/`)}`) problem(`a linha sem conta: ${JSON.stringify(s)}`);
+  if (s.outTexto !== '46rem · ~78 caracteres por linha' || s.outFonte !== '21px' || s.outDeco !== '100%' || JSON.stringify(s.litTexto) !== '["46"]' || JSON.stringify(s.litBarra) !== '["fina"]' || JSON.stringify(s.litJust) !== '["true"]' || s.slider !== '46') problem(`os padrões na tela: ${JSON.stringify(s)}`);
+  if (JSON.stringify(s.tema) !== JSON.stringify([theme]) || s.temaAtual !== names[theme]) problem(`o tema aceso: ${JSON.stringify(s)} (o <html> está em ${theme})`);
+  if (s.cores !== 20 || s.mexidas !== 0 || s.pares !== 13) problem(`a paleta e o contraste: ${JSON.stringify(s)}`);
+  if (JSON.stringify(s.wasm) !== JSON.stringify(['centelha_preferencias_bg.wasm', 'centelha_web_bg.wasm'])) problem(`o WebAssembly baixado: ${JSON.stringify(s.wasm)}`);
+  // um botão
+  await click(page, '[data-presets="largTexto"] button[data-v="60"]');
+  let h = await ev(page, HTML);
+  let st = await ev(page, STATE);
+  if (h.props['--cfg-larg-texto'] !== '60rem' || h.cache !== '{"largTexto":60}' || JSON.stringify(st.litTexto) !== '["60"]' || st.slider !== '60' || !st.outTexto.startsWith('60rem · ~')) problem(`o botão "Larga": ${JSON.stringify({ h, st })}`);
+  // um controle deslizante
+  await input(page, 'input[data-cfg="fonteCorpo"]', '18');
+  h = await ev(page, HTML);
+  st = await ev(page, STATE);
+  if (h.props['--fs-corpo'] !== '1.125rem' || h.cache !== '{"largTexto":60,"fonteCorpo":18}' || st.outFonte !== '18px') problem(`o ajuste fino da fonte: ${JSON.stringify({ h, st })}`);
+  // uma cor, e o ↺
+  await input(page, 'input[data-cor-in="ink"]', '#123456');
+  h = await ev(page, HTML);
+  st = await ev(page, STATE);
+  const hex = await ev(page, "document.querySelector('.cor-linha[data-cor=\"ink\"] .cor-hex').textContent");
+  if (h.cores !== `html[data-theme='${theme}']{--ink:#123456}` || st.mexidas < 1 || hex !== '#123456' || !h.cache.includes(`"cores":{"${theme}":{"ink":"#123456"}}`)) problem(`a cor do texto: ${JSON.stringify({ h, st, hex })}`);
+  await click(page, 'button[data-cor-zerar="ink"]');
+  h = await ev(page, HTML);
+  st = await ev(page, STATE);
+  if (h.cores !== null || st.mexidas !== 0 || h.cache !== '{"largTexto":60,"fonteCorpo":18}') problem(`o ↺ da cor: ${JSON.stringify({ h, st })}`);
+  const saved = await until(page, "document.getElementById('cfg-status').textContent === 'Salvo neste aparelho.'", 5000);
+  if (!saved) problem(`sem conta, a gravação não disse "Salvo neste aparelho.": ${JSON.stringify(await ev(page, STATE))}`);
+  // restaurar
+  await click(page, '#cfg-reset');
+  h = await ev(page, HTML);
+  if (h.cache !== null || h.props['--cfg-larg-texto'] !== undefined || h.props['--fs-corpo'] !== undefined || (await ev(page, 'document.documentElement.dataset.theme')) !== 'escuro' || (await ev(page, "localStorage.getItem('tema')")) !== null) problem(`o "Restaurar padrão": ${JSON.stringify(h)}`);
+  if (calls.some((c) => c.path.startsWith('/rest/'))) problem(`sem conta, a página pediu às tabelas: ${JSON.stringify(calls)}`);
+  if (viewer === 'sem Supabase' && calls.length) problem(`sem o Supabase, a página pediu ao servidor: ${JSON.stringify(calls)}`);
+  return `ilhas em ${hydrateMs} ms`;
+}

@@ -99,6 +99,9 @@ export async function startFakeAuth() {
   const unexpected = [];
   // As rotas que cada página acrescenta (`route`): a tabela, a função e o arquivo que a página pede.
   const routes = [];
+  // O `profiles.config` de cada conta (tarefa 105): o `account.js` o lê em toda página com sessão, e a página
+  // `configuracoes/` o lê e grava. Sem nada guardado, a linha vem com `config: null`.
+  const configs = new Map();
   let seq = 0;
   const register = (scenario = {}) => {
     const n = ++seq;
@@ -172,6 +175,23 @@ export async function startFakeAuth() {
       await answer(res, matching, entry, origin);
       return;
     }
+    if (url.pathname === '/rest/v1/profiles' && (entry.query.select === 'config' || req.method === 'PATCH')) {
+      const s = tokens.get(bearer);
+      const id = (entry.query.id ?? '').replace(/^eq\./, '');
+      if (!s || s.user.id !== id) {
+        json(res, s ? 200 : 401, s ? [] : { code: 'PGRST301', message: 'JWT inválido' }, origin);
+        return;
+      }
+      if (req.method === 'GET') {
+        json(res, 200, [{ config: configs.has(id) ? configs.get(id) : null }], origin);
+        return;
+      }
+      if (req.method === 'PATCH') {
+        try { configs.set(id, JSON.parse(body).config); } catch { /* corpo quebrado: nada muda */ }
+        res.writeHead(204, cors(origin)).end();
+        return;
+      }
+    }
     unexpected.push(`pedido inesperado ao servidor de contas: ${req.method} ${url.pathname}${url.search}`);
     json(res, 404, { code: 404, msg: 'p2: rota que o servidor falso não conhece' }, origin);
   });
@@ -206,6 +226,8 @@ export async function startFakeAuth() {
   return {
     url: origin,
     register,
+    /** O `profiles.config` guardado de cada conta, pelo `id` (tarefa 105). */
+    configs,
     /**
      * Acrescenta uma rota: `method`, `test(caminho)` e `handle({ entry, session })` (a sessão do token, ou
      * `null`). `open`: aceita o pedido sem a chave anônima (o `<img>` não manda cabeçalho). `first`: a rota entra
