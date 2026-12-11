@@ -136,6 +136,10 @@ fn integer() -> Schema {
 fn non_neg() -> Schema {
     Schema::Num(vec![NumCheck::Int, NumCheck::Min(0.0, true)])
 }
+/// `z.number().min(0)`: real, não negativo (o alcance em metros).
+fn non_neg_real() -> Schema {
+    Schema::Num(vec![NumCheck::Finite, NumCheck::Min(0.0, true)])
+}
 fn non_neg_max(max: f64) -> Schema {
     Schema::Num(vec![
         NumCheck::Int,
@@ -487,12 +491,14 @@ fn structure(cat: &SourceCatalogs) -> Schema {
         ("acerto", integer()),
         ("bloqueiaComoArma", nullable(integer())),
         ("justificativa", opt(trimmed_min1())),
+        ("alcance", opt(non_neg_real())),
     ]);
     let weapon_attack = obj(&[
         ("nome", text()),
         ("arma", id()),
         ("justificativa", opt(trimmed_min1())),
         ("tamanho", opt(size.clone())),
+        ("alcance", opt(non_neg_real())),
     ]);
     let attack = Schema::Union(vec![weapon_attack, natural_attack]);
     let mut ability_fields: Vec<(&str, Schema)> = vec![
