@@ -300,18 +300,19 @@ pub struct TableCreature {
     pub created_at: String,
 }
 
-/// Uma conta, como a `admin_listar_contas` a devolve (só o admin vê).
+/// Uma conta, como a `admin_listar_contas` a devolve (só o admin vê). O nulo vale o padrão, como o `c.nome || ''`
+/// do site atual: a conta sem nome no perfil vem com `nome: null`.
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 pub struct Account {
-    #[serde(default)]
+    #[serde(default, deserialize_with = "null_default")]
     pub id: String,
-    #[serde(rename = "nome", default)]
+    #[serde(rename = "nome", default, deserialize_with = "null_default")]
     pub name: String,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "null_default")]
     pub email: String,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "null_default")]
     pub is_admin: bool,
-    #[serde(rename = "criado_em", default)]
+    #[serde(rename = "criado_em", default, deserialize_with = "null_default")]
     pub created_at: String,
 }
 

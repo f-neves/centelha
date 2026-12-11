@@ -79,11 +79,11 @@ fn Setup(accounts: bool) -> impl IntoView {
     }
 }
 
-/// `conta/`. `accounts`: o build tem o endereço e a chave pública do Supabase.
+/// `conta/`. `base`: o caminho-base do site; `accounts`: o build tem o endereço e a chave pública do Supabase.
 #[component]
 pub fn AccountPage(base: String, accounts: bool) -> impl IntoView {
     let script = account_script(&base);
-    let admin = format!("{base}{ADMIN_PATH}/");
+    let admin = base + ADMIN_PATH + "/";
     view! {
         <h1>{ACCOUNT_TITLE}</h1>
         <Setup accounts/>
@@ -106,6 +106,10 @@ pub fn AccountPage(base: String, accounts: bool) -> impl IntoView {
 
 /// `admin/`.
 #[component]
+#[expect(
+    clippy::needless_pass_by_value,
+    reason = "componente do Leptos: as props chegam por valor"
+)]
 pub fn AdminPage(base: String, accounts: bool) -> impl IntoView {
     let script = admin_script(&base);
     view! {
