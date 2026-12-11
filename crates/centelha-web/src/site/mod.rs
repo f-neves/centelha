@@ -4,6 +4,7 @@
 //! O WebAssembly (as ilhas) e o script de carga entram em `dist/pkg/`, gravados
 //! pelo `cargo xtask site` depois do gerador.
 
+pub mod account_pages;
 pub mod arcane_page;
 pub mod arts;
 pub mod arts_pages;
@@ -162,6 +163,8 @@ const ACCOUNT_SCRIPT: &str = include_str!("account.js");
 /// se uma marcada ficar sem as entradas de login.
 pub const LOGIN_REQUIRED: &[&str] = &[
     mesas_page::PATH,
+    account_pages::ACCOUNT_PATH,
+    account_pages::ADMIN_PATH,
     personagem_page::PATH,
     table_page::PAGES[0].path,
     table_page::PAGES[1].path,
@@ -692,6 +695,39 @@ impl Site {
                 },
                 Some(preferences_page::DESCRIPTION),
                 move || view! { <preferences_page::PreferencesPage base=base.clone()/> }.into_any(),
+            ),
+        });
+        // Minha Conta (F2) e Administração (F11), tarefa 106: o HTML fixo; a conta e a lista vêm com o pacote da conta.
+        let (base, accounts) = (self.base.clone(), !supabase_meta_from_env().is_empty());
+        pages.push(Page {
+            path: format!("{}/index.html", account_pages::ACCOUNT_PATH),
+            html: self.document(
+                PageInfo {
+                    path: account_pages::ACCOUNT_PATH.to_string(),
+                    title: account_pages::ACCOUNT_TITLE.to_string(),
+                    wide: false,
+                    toc: Vec::new(),
+                    refs: false,
+                },
+                Some(account_pages::ACCOUNT_DESCRIPTION),
+                move || {
+                    view! { <account_pages::AccountPage base=base.clone() accounts/> }.into_any()
+                },
+            ),
+        });
+        let (base, accounts) = (self.base.clone(), !supabase_meta_from_env().is_empty());
+        pages.push(Page {
+            path: format!("{}/index.html", account_pages::ADMIN_PATH),
+            html: self.document(
+                PageInfo {
+                    path: account_pages::ADMIN_PATH.to_string(),
+                    title: account_pages::ADMIN_TITLE.to_string(),
+                    wide: true,
+                    toc: Vec::new(),
+                    refs: false,
+                },
+                Some(account_pages::ADMIN_DESCRIPTION),
+                move || view! { <account_pages::AdminPage base=base.clone() accounts/> }.into_any(),
             ),
         });
         // As páginas da mesa (F5): o cabeçalho e as abas; o pacote da conta abre a mesa e liga os botões.
@@ -1324,13 +1360,16 @@ fn glossary_scales(
 }
 
 /// As páginas fora da busca e com `noindex`: o editor do bestiário (tarefa 059), a entrada (tarefa 081) e as que
-/// exigem login e só têm texto útil depois da sessão (`mesas/`, tarefa 068, `personagem/`, tarefa 071, e as da mesa, F5, F7, F9 e F10).
+/// exigem login e só têm texto útil depois da sessão (`mesas/`, tarefa 068, `personagem/`, tarefa 071, as da mesa, F5, F7, F9 e F10,
+/// e `conta/` e `admin/`, tarefa 106).
 /// O `<main>` leva `data-pagefind-ignore="all"`, sem `data-pagefind-body`.
 pub(crate) fn out_of_search(path: &str) -> bool {
     [
         editor_page::PATH,
         entrar_page::PATH,
         mesas_page::PATH,
+        account_pages::ACCOUNT_PATH,
+        account_pages::ADMIN_PATH,
         personagem_page::PATH,
         table_page::PAGES[0].path,
         table_page::PAGES[1].path,

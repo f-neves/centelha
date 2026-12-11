@@ -6,16 +6,16 @@ use std::cell::RefCell;
 use std::collections::HashMap;
 
 use centelha_supabase::{
-    ActionResult, AttachmentUpload, Auth, ChangeError, Client, Config, ConfigRead, ConfigSaved,
-    Created, DiaryApi, DiaryContext, DiaryEdit, FetchTransport, FichaApi, FileItem, FileList,
-    FileUpload, FilesApi, FlowOutcome, GroupApi, GroupChange, GroupContext, GroupRead, HooksRead,
-    ImageCache, LinkAdd, LinkResult, Loaded, MasterTables, MembersRead, MesasApi, NameCache,
-    NotesRead, OpenTarget, Opened, PortraitUpload, PreferencesApi, QuickNotesRead, ReleasedRead,
-    Remote, RosterApi, RosterContext, RosterEdit, RosterRead, RosterWrite, SaveApi, SessionStorage,
-    SessionsRead, SheetAction, SheetApi, SheetRead, ShieldApi, ShieldContext, ShieldGroupRead,
-    TableApi, TableCreaturesApi, TableFileEdit, TableFileItem, TableFilesApi, TableFilesContext,
-    TableFilesRead, TableOpened, TablePlayer, Target, TextField, UploadResult, VariantFields,
-    XpSave,
+    AccountApi, AccountRead, ActionResult, AdminApi, AdminRead, AttachmentUpload, Auth,
+    ChangeError, Client, Config, ConfigRead, ConfigSaved, Created, Deleted, DiaryApi, DiaryContext,
+    DiaryEdit, FetchTransport, FichaApi, FileItem, FileList, FileUpload, FilesApi, FlowOutcome,
+    GroupApi, GroupChange, GroupContext, GroupRead, HooksRead, ImageCache, LinkAdd, LinkResult,
+    Loaded, MasterTables, MembersRead, MesasApi, NameCache, NotesRead, OpenTarget, Opened,
+    PortraitUpload, PreferencesApi, QuickNotesRead, ReleasedRead, Remote, RosterApi, RosterContext,
+    RosterEdit, RosterRead, RosterWrite, SaveApi, SessionStorage, SessionsRead, SheetAction,
+    SheetApi, SheetRead, ShieldApi, ShieldContext, ShieldGroupRead, TableApi, TableCreaturesApi,
+    TableFileEdit, TableFileItem, TableFilesApi, TableFilesContext, TableFilesRead, TableOpened,
+    TablePlayer, Target, TextField, UploadResult, VariantFields, XpSave,
 };
 use web_sys::{Document, Storage, Window};
 
@@ -479,6 +479,32 @@ impl GroupApi for BrowserApi {
 
     async fn claim(&self, ctx: &GroupContext, code: &str) -> Remote<Result<String, String>> {
         self.group_api().claim(ctx, code).await
+    }
+}
+
+/// O [`AccountApi`] de `conta/` (F2, tarefa 106): a mesma sessão e o mesmo `fetch`.
+impl AccountApi for BrowserApi {
+    async fn read_account(&self) -> AccountRead {
+        self.session_api().read_account().await
+    }
+
+    async fn delete_my_account(&self, user_id: &str) -> Deleted {
+        self.session_api().delete_my_account(user_id).await
+    }
+
+    async fn sign_out(&self) {
+        AccountApi::sign_out(&self.session_api()).await;
+    }
+}
+
+/// O [`AdminApi`] de `admin/` (F11, tarefa 106).
+impl AdminApi for BrowserApi {
+    async fn read_admin(&self) -> AdminRead {
+        self.session_api().read_admin().await
+    }
+
+    async fn delete_account(&self, user_id: &str) -> Deleted {
+        self.session_api().delete_account(user_id).await
     }
 }
 

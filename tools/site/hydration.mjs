@@ -44,8 +44,9 @@ import { FORM_WIDTHS, FORMS_READY, READ_FORMS, diffForms } from './bestiary-form
 import { MOUNTED_RUST, diffScript as bestiaryDiffScript, runScript as bestiaryRunScript, waitReport as bestiaryWaitReport, watchPackage as bestiaryWatchPackage, waitSelfTest as bestiaryWaitSelfTest } from './bestiary-filters.mjs';
 import { diffGallery as bestiaryDiffGallery, runGallery as bestiaryRunGallery, stepsOf as bestiaryGalleryStepsOf } from './bestiary-gallery.mjs';
 import { READ_VIEWER as BESTIARY_READ_VIEWER, SCROLL_TO as bestiaryScrollTo, clickAt as bestiaryClickAt, diffViewer as bestiaryDiffViewer, press as bestiaryPress, runViewer as bestiaryRunViewer, stepsOf as bestiaryStepsOf } from './bestiary-viewer.mjs';
-import { BAR_READ, BAR_SELECTOR, FAKE_ANON, HOST_RESOLVER_RULES, META_URL, checkMarked, fakeMetaTransform, guardNetwork, markedPages, selfTest as sessionSelfTest, sessionScript, startFakeAuth, storageKeyFor } from './p2-sessao.mjs';
+import { ACCOUNT_LINK_SHOWN, BAR_READ, BAR_SELECTOR, FAKE_ANON, HOST_RESOLVER_RULES, META_URL, checkMarked, fakeMetaTransform, guardNetwork, markedPages, selfTest as sessionSelfTest, sessionScript, startFakeAuth, storageKeyFor } from './p2-sessao.mjs';
 import { ACCOUNT_ENTRIES, checkAccountPart, isAccountViewer } from './p2-conta.mjs';
+import { CONTA_ADMIN_ENTRIES, CONTA_ADMIN_RELS, checkContaAdminPart, expectedFailure as contaAdminFailure, isContaAdminEntry } from './p2-conta-admin.mjs';
 import { MESA_ENTRIES, MESA_RELS, checkMesaPart, isMesaEntry } from './p2-mesa.mjs';
 import { BESTIARY_TABLE_ENTRIES, checkBestiaryTablePart, expectedFailure as tableFailure, isBestiaryTableEntry } from './p2-bestiario-mesa.mjs';
 import { PREFS_ENTRIES, PREFS_REL, checkPrefsPart, expectedFailure as prefsFailure, isPrefsEntry } from './p2-preferencias.mjs';
@@ -274,6 +275,12 @@ entries.push(...ACCOUNT_ENTRIES.filter((e) => allPages.includes(e.rel) && (!only
   if (plain >= 0) entries.splice(plain, 1);
   entries.push(...MESAS_ENTRIES.filter((e) => allPages.includes(e.rel) && (!onlyEntry.has(e.rel) || onlyEntry.get(e.rel).includes(e.viewer))));
 }
+// `conta/` e `admin/` (F2 e F11, tarefa 106) pedem login: saem as entradas simples e entram as de `p2-conta-admin.mjs`.
+for (const rel of CONTA_ADMIN_RELS) {
+  const plain = entries.findIndex((e) => e.rel === rel && !e.viewer);
+  if (plain >= 0) entries.splice(plain, 1);
+}
+entries.push(...CONTA_ADMIN_ENTRIES.filter((e) => allPages.includes(e.rel) && (!onlyEntry.has(e.rel) || onlyEntry.get(e.rel).includes(e.viewer))));
 // As páginas da mesa (F5) também pedem login: saem as entradas simples e entram as de `p2-mesa.mjs`.
 for (const rel of MESA_RELS) {
   const plain = entries.findIndex((e) => e.rel === rel && !e.viewer);
@@ -637,7 +644,7 @@ async function runPage(contextId, { rel, part, viewer }) {
     timer = setTimeout(() => fail(new Error(`a página passou de ${PAGE_TIMEOUT_MS} ms`)), PAGE_TIMEOUT_MS);
   });
   try {
-    const run = viewer ? (isAccountViewer(viewer) ? checkAccountPart({ server, base, fakeAuth, SESSION_KEY, openWithIslands, newTab, contextId }, rel, ctx, viewer) : isMesasEntry(rel, viewer) ? checkMesasPart({ server, base, fakeAuth, SESSION_KEY, openWithIslands, newTab, contextId }, rel, ctx, viewer) : isPrefsEntry(rel, viewer) ? checkPrefsPart({ server, base, fakeAuth, openWithIslands, newTab, contextId }, rel, ctx, viewer) : isPersonagemEntry(rel, viewer) ? checkPersonagemPart({ server, base, fakeAuth, openWithIslands, newTab, contextId }, rel, ctx, viewer) : isMesaEntry(rel, viewer) ? checkMesaPart({ server, base, fakeAuth, SESSION_KEY, openWithIslands, newTab, contextId }, rel, ctx, viewer) : isBestiaryTableEntry(rel, viewer) ? checkBestiaryTablePart({ server, base, fakeAuth, openWithIslands, newTab, contextId }, rel, ctx, viewer) : checkBestiaryViewerPart(contextId, rel, ctx, viewer)) : part ? checkSheetPart(contextId, rel, ctx, part) : checkPage(contextId, rel, ctx, part ?? 0);
+    const run = viewer ? (isAccountViewer(viewer) ? checkAccountPart({ server, base, fakeAuth, SESSION_KEY, openWithIslands, newTab, contextId }, rel, ctx, viewer) : isContaAdminEntry(rel, viewer) ? checkContaAdminPart({ server, base, fakeAuth, SESSION_KEY, openWithIslands, newTab, contextId }, rel, ctx, viewer) : isMesasEntry(rel, viewer) ? checkMesasPart({ server, base, fakeAuth, SESSION_KEY, openWithIslands, newTab, contextId }, rel, ctx, viewer) : isPrefsEntry(rel, viewer) ? checkPrefsPart({ server, base, fakeAuth, openWithIslands, newTab, contextId }, rel, ctx, viewer) : isPersonagemEntry(rel, viewer) ? checkPersonagemPart({ server, base, fakeAuth, openWithIslands, newTab, contextId }, rel, ctx, viewer) : isMesaEntry(rel, viewer) ? checkMesaPart({ server, base, fakeAuth, SESSION_KEY, openWithIslands, newTab, contextId }, rel, ctx, viewer) : isBestiaryTableEntry(rel, viewer) ? checkBestiaryTablePart({ server, base, fakeAuth, openWithIslands, newTab, contextId }, rel, ctx, viewer) : checkBestiaryViewerPart(contextId, rel, ctx, viewer)) : part ? checkSheetPart(contextId, rel, ctx, part) : checkPage(contextId, rel, ctx, part ?? 0);
     summary = await Promise.race([run, timeout]);
     // A reabertura do tema conta no limite da página, e o tempo dela sai à
     // parte na linha da página (`reabrir N ms`, tarefa 063).
@@ -750,6 +757,8 @@ async function openWithIslands(contextId, ctx, url, tab = null) {
     if (tableFailure(ctx.viewer, p.entry.url, p.entry.text, fakeAuth.url)) return;
     // A assinatura dos retratos que a entrada de `mesas/` sem assinatura recusa de propósito (tarefa 104).
     if (mesasFailure(ctx.viewer, p.entry.url, p.entry.text, fakeAuth.url)) return;
+    // As recusas que as entradas de `conta/` e `admin/` provocam de propósito (tarefa 106).
+    if (contaAdminFailure(ctx.viewer, p.entry.url, p.entry.text, fakeAuth.url)) return;
     // A leitura das preferências que a entrada "leitura falha" recusa de propósito (tarefa 123).
     if (prefsFailure(ctx.viewer, p.entry.url, p.entry.text, fakeAuth.url)) return;
     // As recusas que as entradas do retrato e dos arquivos de `personagem/` provocam de propósito (tarefa 103).
@@ -862,6 +871,8 @@ async function checkPage(contextId, rel, ctx, sheetPart) {
   // As abas dos Efeitos mudam o que se vê depois de montar (de propósito, como
   // no site atual): confere esse estado e o desfaz só para comparar o texto.
   problems.push(...(await checkTabsMounted(page)));
+  // Sem sessão, o "Minha Conta" do menu fica escondido (tarefa 106); lido antes de a prova mostrar tudo.
+  if (!ctx.session && (await page.eval(ACCOUNT_LINK_SHOWN)) !== false) problems.push('o "Minha Conta" do menu à vista sem sessão');
   await page.eval(UNDO_ISLAND_VIEW);
   await page.eval(ALL_VISIBLE);
   const after = await page.eval(BODY_TEXT);

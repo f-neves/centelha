@@ -48,6 +48,7 @@
     clippy::return_self_not_must_use
 )]
 
+mod account_page;
 mod character_files;
 mod character_page;
 mod character_save;
@@ -90,6 +91,12 @@ pub use shield_page::{
     reveal_default, shield_characters_query,
 };
 
+pub use account_page::{
+    AccountApi, AccountRead, AdminApi, AdminRead, DELETE_ACCOUNT_OK, DELETE_ACCOUNT_TITLE,
+    DELETE_MY_AGAIN_OK, DELETE_MY_AGAIN_TEXT, DELETE_MY_AGAIN_TITLE, DELETE_MY_OK, DELETE_MY_TEXT,
+    DELETE_MY_TITLE, Deleted, OTHER_ACCOUNT_TEXT, account_error_text, accounts_error_text,
+    delete_account_text,
+};
 pub use character_files::{
     AttachmentUpload, EMPTY_FILES_TEXT, FILES_BUCKET, FileItem, FileKind, FileList, FilesApi,
     INVALID_LINK_TEXT, INVALID_LINK_TITLE, LINK_LABEL, LinkAdd, PageFile, PortraitPosition,

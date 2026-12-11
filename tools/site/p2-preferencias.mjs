@@ -30,8 +30,8 @@
 //                      o tema trocado pela barra com `configuracoes/` aberta: o nome do tema, a paleta e os botões
 //                      seguem, e a cor mexida depois vai para o tema novo (tarefa 123, item 5);
 //   tema pelas preferências
-//                      Legível escolhido em `configuracoes/`: os botões de tema da barra seguem (`aria-pressed`)
-//                      (tarefa 124, item 2);
+//                      um tema diferente do de partida escolhido em `configuracoes/`: os botões de tema da barra
+//                      seguem (`aria-pressed`) (tarefa 124, item 2);
 //   ficha              `ficha/` a 1600 px: com a largura da Ficha em 72rem e em "Tela toda", o artigo fica mais
 //                      largo que os 60rem do padrão (tarefa 121, item 1);
 //   tabelas            a 1280 px, como no site atual (`global.css:231`): a tabela de um capítulo segue a largura das
@@ -310,17 +310,20 @@ export async function checkPrefsPart(env, rel, ctx, viewer) {
   }
 
   if (viewer === 'tema pelas preferências') {
-    const { page, hydrateMs } = await open(rel, { header: true, seed: { tema: 'escuro' } });
+    // a config começa no tema de partida da página (o `hydration.mjs` confere que a página abre nele), e a escolha
+    // é outro tema: o de partida muda quando a lista de páginas muda
+    const want = ctx.theme === 'legivel' ? 'escuro' : 'legivel';
+    const { page, hydrateMs } = await open(rel, { header: true, seed: { tema: ctx.theme } });
     await mounted(page);
-    await click(page, '#cfg-tema button[data-tema="legivel"]');
+    await click(page, `#cfg-tema button[data-tema="${want}"]`);
     const state = await ev(page, `({
       theme: document.documentElement.dataset.theme,
       buttons: Object.fromEntries([...document.querySelectorAll('.theme-switcher [data-theme-key]')]
         .map((b) => [b.dataset.themeKey, b.getAttribute('aria-pressed')]))
     })`);
-    if (state.theme !== 'legivel' || state.buttons.legivel !== 'true' ||
-        state.buttons.classico !== 'false' || state.buttons.escuro !== 'false') {
-      problem(`ao escolher Legível nas preferências: ${JSON.stringify(state)}`);
+    const pressed = Object.entries(state.buttons).filter(([, v]) => v === 'true').map(([k]) => k);
+    if (state.theme !== want || JSON.stringify(pressed) !== JSON.stringify([want]) || Object.keys(state.buttons).length !== 3) {
+      problem(`ao escolher ${want} nas preferências: ${JSON.stringify(state)}`);
     }
     return `ilhas em ${hydrateMs} ms`;
   }
