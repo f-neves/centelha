@@ -6,7 +6,7 @@
       "arquivo": "pkg/centelha_web_bg.wasm",
       "base": 133763,
       "teto": 137000,
-      "motivo": "o WebAssembly comum, que todas as páginas baixam: 133.763 B com gzip, medida do CI do PR 280 em 0cadca2 (tarefa 067). Lista de marcadores na ilha Markers, tarefa 067, +2,7 KB medidos (no mesmo build local, 131.105 B sem a lista e 133.804 B com ela; contra a base anterior do CI, 131.180 B, +2.583 B): a escrita da lista, o marker_list do motor e a leitura dos dois blocos da página. Decisão da coordenação: no comum, que fica em cache para todas as páginas, e não num pacote próprio para marcadores/. Teto de 137.000 B: a base mais 2% (136.439 B), arredondado ao milhar seguinte."
+      "motivo": "o WebAssembly comum, que todas as páginas baixam: 133.763 B com gzip, medida do CI do PR 280 em 0cadca2 (tarefa 067). Lista de marcadores na ilha Markers, tarefa 067, +2,7 KB medidos (no mesmo build local, 131.105 B sem a lista e 133.804 B com ela; contra a base anterior do CI, 131.180 B, +2.583 B): a escrita da lista, o marker_list do motor e a leitura dos dois blocos da página. Decisão registrada na tarefa: no comum, que fica em cache para todas as páginas, e não num pacote próprio para marcadores/. Teto de 137.000 B: a base mais 2% (136.439 B), arredondado ao milhar seguinte."
     },
     {
       "arquivo": "pkg/centelha_ficha_bg.wasm",
@@ -46,15 +46,15 @@
     },
     {
       "arquivo": "pkg/centelha_escudo_bg.wasm",
-      "base": 172711,
+      "base": 172922,
       "teto": 177000,
-      "motivo": "o WebAssembly do Escudo do mestre (ADR 0010, F8, tarefa 102), que só a página mesa/ baixa: a casca da mesa, a sessão e a tela do Escudo (o grupo, o painel do que os jogadores veem, os ganchos e as notas), sem o Leptos e sem o motor. No pacote da conta a tela somava 41.027 B com gzip (283.545 B contra 242.518 B no mesmo build local), acima dos ~30 KB do ADR 0010, e ganhou o seu. 172.711 B com gzip, medida local com o caminho do `cargo xtask site`; a do CI troca a base. Teto de 177.000 B: a base mais 2% (176.166 B), arredondado ao milhar seguinte."
+      "motivo": "o WebAssembly do Escudo do mestre (ADR 0010, F8, tarefa 102), que só a página mesa/ baixa: a casca da mesa, a sessão e a tela do Escudo (o grupo, o painel do que os jogadores veem, os ganchos e as notas), sem o Leptos e sem o motor. No pacote da conta a tela somava 41.027 B com gzip (283.545 B contra 242.518 B no mesmo build local), acima dos ~30 KB do ADR 0010, e ganhou o seu. 172.922 B com gzip, a medida do CI do main depois do PR 318 (172.711 B no build local). Teto de 177.000 B: a base mais 2% (176.381 B), arredondado ao milhar seguinte."
     },
     {
       "arquivo": "pkg/centelha_ficha_card_bg.wasm",
       "base": 172908,
       "teto": 177000,
-      "motivo": "o WebAssembly da ficha resumida (tarefa 072), sem o Leptos e sem o Supabase, que só o clique em \"Ver ficha resumida\" baixa (mesas/; o Grupo da mesa depois): o card, o resumoFicha do motor e a leitura das regras, das Raças e do equipamento de dados/ficha-card.json. 172.908 B com gzip, medida do CI do PR 303 em c51a16f (a local era 172.687 B), já com as regras enxutas do card (tarefa 097: só o que o resumoFicha usa), que tiraram 30.810 B dos 203.497 B com o SheetRules inteiro. Passa dos 130 KB que a coordenação esperava: o resto vai no serde_json, no core e no alloc, no js_sys e no motor da ficha. Teto de 177.000 B: a base mais 2% (176.367 B), arredondado ao milhar seguinte."
+      "motivo": "o WebAssembly da ficha resumida (tarefa 072), sem o Leptos e sem o Supabase, que só o clique em \"Ver ficha resumida\" baixa (mesas/; o Grupo da mesa depois): o card, o resumoFicha do motor e a leitura das regras, das Raças e do equipamento de dados/ficha-card.json. 172.908 B com gzip, medida do CI do PR 303 em c51a16f (a local era 172.687 B), já com as regras enxutas do card (tarefa 097: só o que o resumoFicha usa), que tiraram 30.810 B dos 203.497 B com o SheetRules inteiro. Passa dos 130 KB esperados na tarefa: o resto vai no serde_json, no core e no alloc, no js_sys e no motor da ficha. Teto de 177.000 B: a base mais 2% (176.367 B), arredondado ao milhar seguinte."
     },
     {
       "arquivo": "pkg/centelha_recompensa_bg.wasm",
