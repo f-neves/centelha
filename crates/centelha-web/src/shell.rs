@@ -56,6 +56,7 @@ pub fn SidebarCollapse() -> impl IntoView {
     view! {
         <button
             type="button"
+            id="sidebar-collapse"
             class="btn sidebar-collapse"
             aria-label="Recolher menu"
             title="Recolher menu"
