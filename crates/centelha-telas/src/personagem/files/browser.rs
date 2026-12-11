@@ -19,8 +19,8 @@ use crate::dom::{Debounce, listen};
 use crate::ui_dialog::{self, Dialog};
 
 use super::{
-    Character, Files, POSITION_DEBOUNCE_MS, Page, add_link, dragged, ids, open, open_item,
-    remove_item, remove_portrait, upload_attachment, upload_portrait, zoom,
+    Character, Files, POSITION_DEBOUNCE_MS, Page, READ_FAILED_REASON, add_link, dragged, ids, open,
+    open_item, read_failed, remove_item, remove_portrait, upload_attachment, upload_portrait, zoom,
 };
 
 /// O que fazer com o arquivo escolhido num seletor.
@@ -61,11 +61,17 @@ fn from_bar(e: &Event) -> bool {
 }
 
 /// Os bytes, o nome e o tipo do arquivo escolhido num seletor (que fica vazio para a mesma escolha valer de novo).
-async fn chosen(input: &HtmlInputElement) -> Option<(String, String, Vec<u8>)> {
+/// O arquivo escolhido: nada sem escolha; `Err` com o motivo do navegador quando ele não se deixa ler.
+async fn chosen(input: &HtmlInputElement) -> Option<Result<(String, String, Vec<u8>), String>> {
     let file = input.files().and_then(|l| l.get(0))?;
     input.set_value("");
-    let buffer = JsFuture::from(file.array_buffer()).await.ok()?;
-    Some((file.name(), file.type_(), Uint8Array::new(&buffer).to_vec()))
+    Some(match JsFuture::from(file.array_buffer()).await {
+        Ok(buffer) => Ok((file.name(), file.type_(), Uint8Array::new(&buffer).to_vec())),
+        Err(e) => Err(e.dyn_ref::<js_sys::Error>().map_or_else(
+            || READ_FAILED_REASON.to_owned(),
+            |e| String::from(e.message()),
+        )),
+    })
 }
 
 impl<A: FilesApi + 'static> DomFiles<A> {
@@ -137,8 +143,13 @@ impl<A: FilesApi + 'static> DomFiles<A> {
         listen(&target, "change", move |_| {
             let i = i.clone();
             me.run(move |p, files| async move {
-                let Some((name, kind, bytes)) = chosen(&i).await else {
-                    return;
+                let (name, kind, bytes) = match chosen(&i).await {
+                    None => return,
+                    Some(Ok(file)) => file,
+                    Some(Err(reason)) => {
+                        read_failed(&*p, matches!(pick, Pick::Portrait), &reason);
+                        return;
+                    }
                 };
                 let file = FileUpload {
                     file_name: &name,
