@@ -1064,7 +1064,6 @@ impl Site {
         let (Some(start), Some(end)) = (body.find("<main"), body.find("</main>")) else {
             return body.to_string();
         };
-        let sortable = body.contains("data-component=\"TableSorter_");
         // Na ficha, o texto que a ilha escreve depois entra na regra
         // (`sheet_page::island_texts`).
         let islands = if body.contains("id=\"ficha-atributos\"") {
@@ -1072,9 +1071,7 @@ impl Site {
         } else {
             Vec::new()
         };
-        let marked = self
-            .refs()
-            .mark_with_islands(&body[start..end], sortable, &islands);
+        let marked = self.refs().mark_with_islands(&body[start..end], &islands);
         let json = self.refs_json(&marked).unwrap_or_else(|| "[]".to_string());
         let mut out = String::with_capacity(body.len() + marked.html.len());
         out.push_str(&body[..start]);
