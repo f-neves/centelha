@@ -52,9 +52,9 @@
     },
     {
       "arquivo": "pkg/centelha_preferencias_bg.wasm",
-      "base": 123674,
+      "base": 123646,
       "teto": 127000,
-      "motivo": "o WebAssembly de configuracoes/ (ADR 0010, F12, tarefa 105), que só essa página baixa: a tela das preferências de leitura e a sessão para gravar profiles.config, sem o Leptos e sem as telas da conta; a página é de todo leitor (R25), e no pacote da conta ela custava 21.796 B a mais para entrar/, mesas/ e a mesa. 123.674 B com gzip no build local (a base passa para a medida do CI do PR). Teto de 127.000 B: a base mais 2% (126.148 B), arredondado ao milhar seguinte."
+      "motivo": "Pacote novo de configuracoes/ (tarefa 105), só essa página o baixa; base pela medida do CI do PR 333 (123.646 B), mais 2% e arredondado ao milhar de cima."
     },
     {
       "arquivo": "pkg/centelha_ficha_card_bg.wasm",
