@@ -1,6 +1,6 @@
 # 0011 · O nome da tabela do Códice do Mestre na varredura
 
-Data: 11/12/2026. Estado: rascunho (proposto com a fatia F8, o Escudo do mestre; aceite pela coordenação).
+Data: 11/12/2026. Estado: aceito (proposto com a fatia F8, o Escudo do mestre, PR 318).
 
 ## Contexto
 A varredura de rastro (`cargo xtask scan`, `xtask/src/scan.rs`) barra, como trecho e sem diferença de caixa, o nome de
