@@ -48,7 +48,7 @@ import { BAR_READ, BAR_SELECTOR, FAKE_ANON, HOST_RESOLVER_RULES, META_URL, check
 import { ACCOUNT_ENTRIES, checkAccountPart, isAccountViewer } from './p2-conta.mjs';
 import { MESA_ENTRIES, MESA_RELS, checkMesaPart, isMesaEntry } from './p2-mesa.mjs';
 import { BESTIARY_TABLE_ENTRIES, checkBestiaryTablePart, expectedFailure as tableFailure, isBestiaryTableEntry } from './p2-bestiario-mesa.mjs';
-import { MESAS_ENTRIES, MESAS_REL, checkMesasPart, isMesasEntry } from './p2-mesas.mjs';
+import { MESAS_ENTRIES, MESAS_REL, checkMesasPart, expectedFailure as mesasFailure, isMesasEntry } from './p2-mesas.mjs';
 import { PERSONAGEM_ENTRIES, PERSONAGEM_REL, checkPersonagemPart, isPersonagemEntry } from './p2-personagem.mjs';
 import { expectedFailure as portraitFailure } from './p2-personagem-retrato.mjs';
 import { READ_MODAL as TRAIT_READ_MODAL, PREPARE as TRAIT_PREPARE, clickName as traitClickName, NAME_NOMEADO as TRAIT_NAME_NOMEADO } from './sheet-trait-modal.mjs';
@@ -265,8 +265,8 @@ const entries = allPages.flatMap((rel) => (isSheet(rel) ? sheetOnly.flatMap((par
 // A conta (tarefa 081, `p2-conta.mjs`): a barra do menu e a página `entrar/`, uma entrada por cenário, contra o
 // servidor de contas falso. Com `PAGES`, entram as das páginas pedidas (e `entrar/[entrar retorno]` pede uma só).
 entries.push(...ACCOUNT_ENTRIES.filter((e) => allPages.includes(e.rel) && (!onlyEntry.has(e.rel) || onlyEntry.get(e.rel).includes(e.viewer))));
-// `mesas/` (tarefa 068) pede login: sem sessão a entrada simples só iria para `entrar/`. Ela sai, e entram as três
-// de `p2-mesas.mjs` (sem configuração, sem sessão, com sessão).
+// `mesas/` (tarefa 068) pede login: sem sessão a entrada simples só iria para `entrar/`. Ela sai, e entram as quatro
+// de `p2-mesas.mjs` (sem configuração, sem sessão, com sessão, e com sessão sem assinatura).
 {
   const plain = entries.findIndex((e) => e.rel === MESAS_REL && !e.viewer);
   if (plain >= 0) entries.splice(plain, 1);
@@ -732,6 +732,8 @@ async function openWithIslands(contextId, ctx, url, tab = null) {
     if (ctx.viewer === 'com sessão' && p.entry.url?.startsWith(`${fakeAuth.url}/rest/v1/rpc/reivindicar_ficha`) && /status of 400/.test(p.entry.text)) return;
     // As recusas que a entrada do erro do "Adicionar à Mesa" provoca de propósito (tarefa 108).
     if (tableFailure(ctx.viewer, p.entry.url, p.entry.text, fakeAuth.url)) return;
+    // A assinatura dos retratos que a entrada de `mesas/` sem assinatura recusa de propósito (tarefa 104).
+    if (mesasFailure(ctx.viewer, p.entry.url, p.entry.text, fakeAuth.url)) return;
     // As recusas que as entradas do retrato e dos arquivos de `personagem/` provocam de propósito (tarefa 103).
     if (portraitFailure(ctx.viewer, p.entry.url, p.entry.text, fakeAuth.url)) return;
     if (['error', 'warning'].includes(p.entry.level)) messages.push(`log.${p.entry.level}: ${p.entry.text} ${p.entry.url ?? ''}`);
