@@ -477,7 +477,12 @@ export async function checkMesaPart(env, rel, ctx, viewer) {
 
     // + ficha de vaga: o diálogo, o rótulo vazio vira "Vaga", e o código volta num aviso
     if (await ev(page, "document.getElementById('nova-vaga').hidden")) problem('o "+ ficha de vaga" não apareceu para o mestre');
+    // reaberto antes de o "close" do "Cancelar" chegar: o fechamento velho não responde pela abertura nova (tarefa 110)
     await press(page, '#nova-vaga');
+    await ev(page, "document.getElementById('vg-cancelar').click(); document.getElementById('nova-vaga').click()");
+    await new Promise((ok) => setTimeout(ok, 200));
+    await ev(page, "document.getElementById('vaga-dlg').dispatchEvent(new Event('close'))");
+    await new Promise((ok) => setTimeout(ok, 100));
     await page.waitFor("document.getElementById('vaga-dlg').open", 5000).catch(() => problem('"+ ficha de vaga" não abriu o diálogo'));
     await ev(page, "document.getElementById('vg-nome').value = '  Lira '; document.getElementById('vg-conceito').value = 'Bardo'; document.getElementById('vg-criar').click()");
     if (!(await dialogOpen(page))) problem('a vaga criada não avisou o código');
@@ -801,7 +806,16 @@ async function checkFiles({ fakeAuth, open, ev, ready, dialogOpen, press, proble
   await wait(200);
   if (await linkOpen()) problem('"Cancelar" não fechou o diálogo');
   if (writes('POST', '/rest/v1/arquivos').length) problem(`o link recusado ou cancelado gravou: ${JSON.stringify(writes('POST', '/rest/v1/arquivos'))}`);
+  // reaberto antes de o "close" do "Cancelar" chegar (o evento vem numa tarefa depois): o fechamento velho não pode
+  // responder pela abertura nova (tarefa 110; antes, ele a dava por cancelada e largava os ouvintes, e o "Salvar"
+  // caía num fecho largado: "closure invoked recursively or after being dropped")
   await press(page, '#aq-link');
+  await ev(page, "document.getElementById('lk-cancelar').click(); document.getElementById('aq-link').click()");
+  await wait(200);
+  // o mesmo, sem depender de quando o navegador entrega o evento: um `close` atrasado com o diálogo aberto
+  await ev(page, "document.getElementById('link-dlg').dispatchEvent(new Event('close'))");
+  await wait(100);
+  if (!(await linkOpen())) problem('reaberto logo depois do "Cancelar", o diálogo do link não ficou aberto');
   await fill('  Trilha  ', '  https://exemplo.invalid/trilha  ', true);
   await press(page, '#lk-salvar');
   await page.waitFor("[...document.querySelectorAll('#aq-lista .aq-nome')].some((a) => a.textContent === 'Trilha')", 8000)
@@ -943,14 +957,21 @@ async function checkCreatures({ wasmAsked, fakeAuth, base, open, ev, ready, dial
   await page.waitFor("document.getElementById('cri-dlg').open", 5000).catch(() => problem('a variante não abriu'));
   const shownDlg = await ev(page, "({ t: document.getElementById('cri-dlg-t').textContent, a: document.getElementById('cv-apelido').value, ph: document.getElementById('cv-pv').placeholder, atq: document.getElementById('cv-atq').placeholder })");
   if (shownDlg.t !== 'Variante de Arconte Trombeta' || shownDlg.a !== 'Chefe <x>' || shownDlg.ph !== '49' || !shownDlg.atq) problem(`a variante abriu com: ${JSON.stringify(shownDlg)}`);
+  // um `close` atrasado (de uma abertura anterior) com a janela aberta não a dá por cancelada (tarefa 110)
+  await ev(page, "document.getElementById('cri-dlg').dispatchEvent(new Event('close'))");
+  await wait(100);
   // "Voltar ao original" desistido: a janela fica aberta
   await press(page, '#cv-limpar');
   if (!(await dialogOpen(page))) problem('"Voltar ao original" não perguntou');
   await press(page, 'dialog.ui-dlg[open] .ui-dlg-cancelar');
   await wait(200);
   if (!(await ev(page, "document.getElementById('cri-dlg').open"))) problem('desistir de voltar ao original fechou a variante');
+  // o "Salvar" que chega antes de a janela voltar a esperar (o mesmo evento do "Cancelar" do aviso): não se perde
+  // (tarefa 110)
+  await press(page, '#cv-limpar');
+  if (!(await dialogOpen(page))) problem('"Voltar ao original" não perguntou de novo');
   await ev(page, "document.getElementById('cv-pv').value = '99'");
-  await press(page, '#cv-salvar');
+  await ev(page, "document.querySelector('dialog.ui-dlg[open] .ui-dlg-cancelar').click(); document.getElementById('cv-salvar').click()");
   await page.waitFor("!document.getElementById('cri-dlg').open", 5000).catch(() => problem('salvar não fechou a variante'));
   await page.waitFor("[...document.querySelectorAll('.cri-card[data-cr=\\\"p2-cr-2\\\"] .cri-b')].some((b) => b.textContent === 'PV 99')", 8000).catch(() => problem('a Vida da variante não apareceu'));
   const saved = JSON.parse(writes('PATCH')[2]?.body ?? 'null');

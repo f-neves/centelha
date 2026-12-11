@@ -265,30 +265,49 @@ impl<A: TableFilesApi + 'static> Page for DomPage<A> {
         });
         let d = dlg.clone();
         let cancel = Closure::<dyn FnMut()>::new(move || d.close());
-        if let Some(b) = doc
-            .get_element_by_id(ids::LINK_SAVE)
-            .and_then(|b| b.dyn_into::<HtmlElement>().ok())
-        {
+        let buttons = [ids::LINK_SAVE, ids::LINK_CANCEL].map(|id| {
+            doc.get_element_by_id(id)
+                .and_then(|b| b.dyn_into::<HtmlElement>().ok())
+        });
+        let [save_b, cancel_b] = &buttons;
+        if let Some(b) = save_b {
             b.set_onclick(Some(save.as_ref().unchecked_ref()));
         }
-        if let Some(b) = doc
-            .get_element_by_id(ids::LINK_CANCEL)
-            .and_then(|b| b.dyn_into::<HtmlElement>().ok())
-        {
+        if let Some(b) = cancel_b {
             b.set_onclick(Some(cancel.as_ref().unchecked_ref()));
         }
+        // O `close` chega numa tarefa depois do `close()`: o de uma abertura anterior pode chegar com o diálogo já
+        // reaberto, e não responde por esta (o diálogo aberto é a prova). Tarefa 110.
+        let resolver: Rc<RefCell<Option<Function>>> = Rc::new(RefCell::new(None));
         let closed = Promise::new(&mut |resolve: Function, _| {
-            let d = dlg.clone();
-            let on_close = Closure::once_into_js(move || {
-                d.set_onclose(None);
-                let _ = resolve.call0(&wasm_bindgen::JsValue::NULL);
-            });
-            dlg.set_onclose(Some(on_close.unchecked_ref()));
+            *resolver.borrow_mut() = Some(resolve);
         });
-        dlg.show_modal().ok()?;
+        let (d, r) = (dlg.clone(), Rc::clone(&resolver));
+        let on_close = Closure::<dyn FnMut()>::new(move || {
+            if d.open() {
+                return;
+            }
+            if let Some(resolve) = r.borrow_mut().take() {
+                let _ = resolve.call0(&wasm_bindgen::JsValue::NULL);
+            }
+        });
+        dlg.set_onclose(Some(on_close.as_ref().unchecked_ref()));
+        // os ouvintes saem dos botões e do diálogo antes de os fechos irem embora: um clique que chegue depois não
+        // cai num fecho largado
+        let release = || {
+            dlg.set_onclose(None);
+            for b in buttons.iter().flatten() {
+                b.set_onclick(None);
+            }
+        };
+        if dlg.show_modal().is_err() {
+            release();
+            return None;
+        }
         let _ = name.focus();
         let _ = JsFuture::from(closed).await;
-        drop((save, cancel));
+        release();
+        drop((save, cancel, on_close));
         (dlg.return_value() == "ok").then(|| LinkForm {
             name: name.value(),
             url: url.value(),
