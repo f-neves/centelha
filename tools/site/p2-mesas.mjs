@@ -190,10 +190,10 @@ export async function checkMesasPart(env, rel, ctx, viewer) {
     await page.waitFor("!document.getElementById('mesas-conteudo').hidden && document.querySelectorAll('#lista-pers .pers-card').length > 0", 15000)
       .catch(() => problem('as listas não apareceram'));
     const got = await ev(page, `(() => ({
-      cards: [...document.querySelectorAll('#lista-pers .pers-card')].map((c) => [!!c.querySelector('.pc-vazio'), c.querySelector('img')?.getAttribute('src') ?? null, c.querySelector('.pc-resumo')?.dataset.img ?? null]),
+      cards: [...document.querySelectorAll('#lista-pers .pers-card')].map((c) => [c.querySelector('.pc-vazio')?.textContent ?? null, c.querySelector('img')?.getAttribute('src') ?? null, c.querySelector('.pc-resumo')?.dataset.img ?? null]),
       msg: document.getElementById('msg').textContent, erro: !!document.querySelector('#lista-pers .erro'),
     }))()`);
-    if (JSON.stringify(got.cards) !== JSON.stringify([[true, null, ''], [true, null, ''], [true, null, '']]) || got.msg || got.erro) problem(`a assinatura recusada deixa o ◈, sem aviso: ${JSON.stringify(got)}`);
+    if (JSON.stringify(got.cards) !== JSON.stringify([['◈', null, ''], ['◈', null, ''], ['◈', null, '']]) || got.msg || got.erro) problem(`a assinatura recusada deixa o ◈, sem aviso: ${JSON.stringify(got)}`);
     const signs = calls.filter((x) => x.method === 'POST' && x.path === '/storage/v1/object/sign/personagens');
     if (signs.length !== 1) problem(`os pedidos de assinatura: ${JSON.stringify(signs)}`);
     return `ilhas em ${hydrateMs} ms`;
@@ -221,14 +221,14 @@ export async function checkMesasPart(env, rel, ctx, viewer) {
   if (got.loading || got.setup) say('o "Carregando…" e o aviso deviam sair');
   if (got.nPers !== '3' || got.nMesas !== '2') say('as contagens das abas');
   const [a, b, c3] = got.pers;
-  if (c3?.nome !== 'Bruma' || !c3?.img?.startsWith(`${fakeAuth.url}/storage/v1/object/sign/personagens/`)) say('o segundo cartão com retrato');
+  if (c3?.nome !== 'Bruma' || c3?.img !== `${fakeAuth.url}/storage/v1/object/sign/personagens/${user.id}/bruma.png?token=p2`) say('o segundo cartão com retrato');
   // os retratos da lista: um pedido só de assinatura, com os dois caminhos, e o enquadramento de cada um (R31, R32)
   const signs = calls.filter((x) => x.method === 'POST' && x.path === '/storage/v1/object/sign/personagens');
   const signed = signs.map((x) => JSON.parse(x.body || '{}'));
   if (signs.length !== 1 || JSON.stringify(signed[0]?.paths) !== JSON.stringify([`${user.id}/ayla.png`, `${user.id}/bruma.png`]) || signed[0]?.expiresIn !== 3600) problem(`a assinatura dos retratos em lote: ${JSON.stringify(signed)}`);
   const styles = await ev(page, "[...document.querySelectorAll('#lista-pers .pers-card img')].map((i) => i.getAttribute('style'))");
   if (JSON.stringify(styles) !== JSON.stringify(['object-position:30% 40%;transform-origin:30% 40%;transform:scale(1.2)', 'object-position:50% 50%;transform-origin:50% 50%;transform:scale(1)'])) problem(`o enquadramento dos retratos: ${JSON.stringify(styles)}`);
-  if (a?.nome !== 'Ayla' || a?.conceito !== 'Bardo' || a?.onde !== 'Mesa do Norte' || a?.href !== `${base}personagem?id=p2-ficha-1` || !a?.img?.startsWith(`${fakeAuth.url}/storage/v1/object/sign/personagens/`)) say('o cartão da ficha com retrato');
+  if (a?.nome !== 'Ayla' || a?.conceito !== 'Bardo' || a?.onde !== 'Mesa do Norte' || a?.href !== `${base}personagem?id=p2-ficha-1` || a?.img !== `${fakeAuth.url}/storage/v1/object/sign/personagens/${user.id}/ayla.png?token=p2`) say('o cartão da ficha com retrato');
   if (b?.nome !== 'Sem nome' || b?.onde !== 'Ficha avulsa' || !b?.vazio || b?.img !== null) say('o cartão da ficha sem nome nem retrato');
   if (!got.pers.every((p) => p.resumo)) say('cada ficha com o botão "Ver ficha resumida"');
   const [m, j] = got.mesas;
