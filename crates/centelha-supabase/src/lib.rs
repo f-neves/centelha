@@ -174,9 +174,10 @@ pub use storage::{
     validate_path,
 };
 pub use table_creatures::{
-    ConfirmNotice, Notice, accounts_off_notice, add_creature_mutation, creature_tables_query,
-    game_master_tables, game_master_tables_query, is_duplicate_error, load_tables_error_text,
-    no_tables_notice, order_tables, remove_creature_mutation, sign_in_prompt, sign_in_url,
+    ConfirmNotice, MasterTables, Notice, TableCreaturesApi, TableRef, accounts_off_notice,
+    add_creature_mutation, creature_tables_query, game_master_tables, game_master_tables_query,
+    is_duplicate_error, load_tables_error_text, no_tables_notice, order_table_refs, order_tables,
+    remove_creature_mutation, sign_in_prompt, sign_in_url,
 };
 pub use table_files_page::{
     EMPTY_FILES_MASTER, EMPTY_FILES_PLAYER, HANDOUT_CATEGORY, LINK_COLUMN_MISSING_TEXT, LinkResult,

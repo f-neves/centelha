@@ -9,12 +9,12 @@ use centelha_supabase::{
     ActionResult, AttachmentUpload, Auth, ChangeError, Client, Config, Created, DiaryApi,
     DiaryContext, DiaryEdit, FetchTransport, FichaApi, FileItem, FileList, FileUpload, FilesApi,
     FlowOutcome, GroupApi, GroupChange, GroupContext, GroupRead, HooksRead, ImageCache, LinkAdd,
-    LinkResult, Loaded, MembersRead, MesasApi, NameCache, NotesRead, OpenTarget, Opened,
-    PortraitUpload, QuickNotesRead, ReleasedRead, Remote, RosterApi, RosterContext, RosterEdit,
-    RosterRead, RosterWrite, SaveApi, SessionStorage, SessionsRead, SheetAction, SheetApi,
-    SheetRead, ShieldApi, ShieldContext, ShieldGroupRead, TableApi, TableFileEdit, TableFileItem,
-    TableFilesApi, TableFilesContext, TableFilesRead, TableOpened, TablePlayer, Target, TextField,
-    UploadResult, VariantFields, XpSave,
+    LinkResult, Loaded, MasterTables, MembersRead, MesasApi, NameCache, NotesRead, OpenTarget,
+    Opened, PortraitUpload, QuickNotesRead, ReleasedRead, Remote, RosterApi, RosterContext,
+    RosterEdit, RosterRead, RosterWrite, SaveApi, SessionStorage, SessionsRead, SheetAction,
+    SheetApi, SheetRead, ShieldApi, ShieldContext, ShieldGroupRead, TableApi, TableCreaturesApi,
+    TableFileEdit, TableFileItem, TableFilesApi, TableFilesContext, TableFilesRead, TableOpened,
+    TablePlayer, Target, TextField, UploadResult, VariantFields, XpSave,
 };
 use web_sys::{Document, Storage, Window};
 
@@ -307,6 +307,24 @@ impl RosterApi for BrowserApi {
 
     async fn roster_edit(&self, edit: &RosterEdit) -> Remote<()> {
         self.session_api().roster_edit(edit).await
+    }
+}
+
+/// O [`TableCreaturesApi`] do "Adicionar à Mesa" do bestiário (tarefa 108): a mesma sessão e o mesmo `fetch`.
+impl TableCreaturesApi for BrowserApi {
+    async fn master_tables(&self, creature_id: &str) -> Remote<MasterTables> {
+        self.session_api().master_tables(creature_id).await
+    }
+
+    async fn save_creature_tables(
+        &self,
+        creature_id: &str,
+        add: &[&str],
+        remove: &[&str],
+    ) -> Remote<Result<(), String>> {
+        self.session_api()
+            .save_creature_tables(creature_id, add, remove)
+            .await
     }
 }
 

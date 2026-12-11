@@ -15,6 +15,7 @@
 //! - [`files`]: o retrato e os arquivos da ficha salva (a página `personagem/`, tarefa 086), com a sessão;
 //! - [`save`]: salvar e agir na ficha salva (a página `personagem/`, tarefa 087), com a sessão;
 //! - [`group`]: o Grupo da mesa (a página `mesa/grupo`, F6 e tarefa 092), com a sessão, os nomes e os retratos;
+//! - [`table_creatures`]: o "Adicionar à Mesa" do bestiário (tarefa 108), com a sessão;
 //! - [`ids`]: os `id` do HTML da página `entrar/`, que o gerador (`centelha-web`)
 //!   e o navegador compartilham;
 //! - `browser` (só no alvo wasm32): a sessão do `localStorage`, a configuração do `<head>` e o
@@ -30,6 +31,7 @@ pub mod roster;
 pub mod save;
 pub mod shield;
 pub mod table;
+pub mod table_creatures;
 pub mod table_files;
 pub mod tables;
 

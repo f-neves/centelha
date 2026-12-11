@@ -14,12 +14,16 @@
 
 use std::cmp::Ordering;
 
+use serde::Deserialize;
 use serde_json::json;
 
+use crate::client::Client;
+use crate::config::Session;
 use crate::group_text::{has, message};
-use crate::query::Select;
+use crate::http::Transport;
+use crate::query::{Relation, Select};
 use crate::rows::{Table, TableCreature, TableMember};
-use crate::{Error, Mutation};
+use crate::{Error, Mutation, Remote};
 
 /// `from('mesa_criaturas').insert(entra.map((id) => ({ mesa_id: id, monstro_id })))`: a criatura entra
 /// em cada mesa de `table_ids` (uma lista, mesmo com uma mesa só). A tela só chama com a lista não vazia.
@@ -42,6 +46,11 @@ pub fn remove_creature_mutation(creature_id: &str, table_ids: &[&str]) -> Mutati
 /// `from('mesa_membros').select('papel, mesa:mesas(id, nome)').eq('user_id', usuario).eq('papel', 'mestre')`:
 /// só as mesas em que a pessoa é Mestre (`mesa_criaturas` é escrita de mestre).
 pub fn game_master_tables_query(user_id: &str) -> Select<TableMember> {
+    master_query(user_id)
+}
+
+/// O pedido de [`game_master_tables_query`] com a linha que for: a janela lê a magra ([`MasterRow`]).
+fn master_query<R: Relation>(user_id: &str) -> Select<R> {
     Select::new()
         .columns("papel, mesa:mesas(id, nome)")
         .eq("user_id", user_id)
@@ -51,6 +60,11 @@ pub fn game_master_tables_query(user_id: &str) -> Select<TableMember> {
 /// `from('mesa_criaturas').select('mesa_id').eq('monstro_id', criatura).in('mesa_id', mesas)`: quais das
 /// mesas já têm a criatura.
 pub fn creature_tables_query(creature_id: &str, table_ids: &[&str]) -> Select<TableCreature> {
+    inside_query(creature_id, table_ids)
+}
+
+/// O pedido de [`creature_tables_query`] com a linha que for: a janela lê a magra ([`InsideRow`]).
+fn inside_query<R: Relation>(creature_id: &str, table_ids: &[&str]) -> Select<R> {
     Select::new()
         .columns("mesa_id")
         .eq("monstro_id", creature_id)
@@ -128,4 +142,141 @@ pub fn no_tables_notice() -> Notice {
 /// A gravação que falhou diz `'Erro: ' + error.message`, que é o [`crate::flow_error_text`].
 pub fn load_tables_error_text(e: &Error) -> String {
     format!("Erro ao buscar suas mesas: {}", message(e))
+}
+
+// ------------------------------------------------------------ a janela, com a sessão
+
+/// Uma mesa da janela: o `id` e o nome (a `mesa:mesas(id, nome)` embutida).
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+pub struct TableRef {
+    #[serde(default)]
+    pub id: String,
+    #[serde(rename = "nome", default)]
+    pub name: String,
+}
+
+/// A linha de `mesa_membros` que a janela lê, só com a mesa embutida. As linhas inteiras
+/// ([`TableMember`], [`TableCreature`]) levariam ao pacote o leitor de todos os campos delas, que a janela
+/// não usa.
+#[derive(Debug, Deserialize)]
+struct MasterRow {
+    #[serde(rename = "mesa", default)]
+    table: Option<TableRef>,
+}
+
+impl Relation for MasterRow {
+    const NAME: &'static str = "mesa_membros";
+}
+
+/// A linha de `mesa_criaturas` que a janela lê: só a mesa.
+#[derive(Debug, Deserialize)]
+struct InsideRow {
+    #[serde(rename = "mesa_id", default)]
+    table_id: String,
+}
+
+impl Relation for InsideRow {
+    const NAME: &'static str = "mesa_criaturas";
+}
+
+/// [`order_tables`] sobre as mesas da janela: estável, por inserção (as mesas de uma pessoa são poucas, e a
+/// ordenação da biblioteca pesaria mais no pacote do que a lista toda).
+pub fn order_table_refs(tables: &mut [TableRef], compare: impl Fn(&str, &str) -> Ordering) {
+    for i in 1..tables.len() {
+        let mut j = i;
+        while j > 0 && compare(&tables[j - 1].name, &tables[j].name) == Ordering::Greater {
+            tables.swap(j - 1, j);
+            j -= 1;
+        }
+    }
+}
+
+/// O que a leitura das mesas da pessoa deu.
+#[derive(Debug, Clone, PartialEq)]
+pub enum MasterTables {
+    /// As mesas em que ela é Mestre, por nome, e os `id` das que já têm a criatura.
+    Read {
+        tables: Vec<TableRef>,
+        inside: Vec<String>,
+    },
+    /// O texto do erro ([`load_tables_error_text`]).
+    Failed(String),
+}
+
+/// O que a janela do "Adicionar à Mesa" pede ao pacote da conta (`centelha_conta_api::table_creatures` o
+/// implementa com a sessão e o cliente). Nenhuma chamada lança.
+pub trait TableCreaturesApi {
+    /// As mesas em que a pessoa é Mestre e quais delas já têm a criatura.
+    fn master_tables(&self, creature_id: &str) -> impl Future<Output = Remote<MasterTables>>;
+    /// Põe a criatura nas mesas de `add` e tira das de `remove`; o erro é o texto do aviso.
+    fn save_creature_tables(
+        &self,
+        creature_id: &str,
+        add: &[&str],
+        remove: &[&str],
+    ) -> impl Future<Output = Remote<Result<(), String>>>;
+}
+
+impl<T: Transport> Client<T> {
+    /// As mesas de `user_id` em que ele é Mestre, em ordem de nome por `compare`, e as que já têm a criatura.
+    ///
+    /// No site atual, a falha da segunda leitura passava calada e a janela abria com tudo desmarcado (e o
+    /// "Salvar" não tirava a criatura de mesa nenhuma); aqui ela é erro, como a primeira (regra 9).
+    pub async fn read_master_tables(
+        &self,
+        session: &Session,
+        user_id: &str,
+        creature_id: &str,
+        compare: impl Fn(&str, &str) -> Ordering,
+    ) -> MasterTables {
+        let members: Vec<MasterRow> = match self.select(session, &master_query(user_id)).await {
+            Ok(m) => m,
+            Err(e) => return MasterTables::Failed(load_tables_error_text(&e)),
+        };
+        let mut tables: Vec<TableRef> = members.into_iter().filter_map(|m| m.table).collect();
+        order_table_refs(&mut tables, compare);
+        if tables.is_empty() {
+            return MasterTables::Read {
+                tables,
+                inside: Vec::new(),
+            };
+        }
+        let ids: Vec<&str> = tables.iter().map(|t| t.id.as_str()).collect();
+        let inside: Result<Vec<InsideRow>, _> =
+            self.select(session, &inside_query(creature_id, &ids)).await;
+        match inside {
+            Ok(rows) => MasterTables::Read {
+                inside: rows.into_iter().map(|r| r.table_id).collect(),
+                tables,
+            },
+            Err(e) => MasterTables::Failed(load_tables_error_text(&e)),
+        }
+    }
+
+    /// Grava o "Salvar" da janela: primeiro o que entra (o duplicado vale como feito), depois o que sai. O
+    /// primeiro erro para tudo e vira o texto `Erro: ...` ([`crate::flow_error_text`]).
+    pub async fn save_creature_tables(
+        &self,
+        session: &Session,
+        creature_id: &str,
+        add: &[&str],
+        remove: &[&str],
+    ) -> Result<(), String> {
+        if !add.is_empty()
+            && let Err(e) = self
+                .write(session, &add_creature_mutation(creature_id, add))
+                .await
+            && !is_duplicate_error(&e)
+        {
+            return Err(crate::flow_error_text(&e));
+        }
+        if !remove.is_empty()
+            && let Err(e) = self
+                .write(session, &remove_creature_mutation(creature_id, remove))
+                .await
+        {
+            return Err(crate::flow_error_text(&e));
+        }
+        Ok(())
+    }
 }

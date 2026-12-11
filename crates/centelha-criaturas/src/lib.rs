@@ -3,7 +3,10 @@
 //! com a sessão do `centelha-conta-api`. Sem Leptos e sem o motor; o "Sair" da barra é JavaScript (tarefa 090) e
 //! não carrega pacote nenhum.
 //!
-//! A interface (`criaturas_montar_mesa`) é estável entre versões, como a da conta: os arquivos não têm hash no
+//! O mesmo pacote atende o "Adicionar à Mesa" do bestiário (tarefa 108, `criaturas_adicionar_mesa`): a página do
+//! bestiário o baixa só no clique, e ele já tem o que fala com `mesa_criaturas`.
+//!
+//! As interfaces (`criaturas_montar_mesa` e `criaturas_adicionar_mesa`) são estáveis entre versões, como a da conta: os arquivos não têm hash no
 //! nome.
 
 #[cfg(target_arch = "wasm32")]
@@ -31,5 +34,16 @@ pub mod browser {
             is_master: header.table.is_master,
         };
         centelha_telas::criaturas::montar(&doc, &base, ctx, api).await;
+    }
+
+    /// O clique em "Adicionar à Mesa" do bestiário: a janela das mesas da pessoa para a criatura `id` (o
+    /// `nome` vai no título e no aviso). Sem o projeto configurado, o aviso de que as contas não estão ligadas.
+    #[wasm_bindgen]
+    pub async fn criaturas_adicionar_mesa(base: String, id: String, nome: String) {
+        let Some(doc) = document() else {
+            return;
+        };
+        let api = mesas_api();
+        centelha_telas::bestiario_mesa::abrir(&doc, &base, api.as_ref(), &id, &nome).await;
     }
 }

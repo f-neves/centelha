@@ -17,10 +17,11 @@ use std::pin::pin;
 use std::task::{Context, Poll, Waker};
 
 use centelha_supabase::{
-    Client, Config, Error, Mutation, Request, Response, Session, Table, TableCreature, TableMember,
-    Transport, accounts_off_notice, add_creature_mutation, creature_tables_query, flow_error_text,
-    game_master_tables, game_master_tables_query, is_duplicate_error, load_tables_error_text,
-    no_tables_notice, order_tables, remove_creature_mutation, sign_in_prompt, sign_in_url,
+    Client, Config, Error, MasterTables, Mutation, Request, Response, Session, Table,
+    TableCreature, TableMember, TableRef, Transport, accounts_off_notice, add_creature_mutation,
+    creature_tables_query, flow_error_text, game_master_tables, game_master_tables_query,
+    is_duplicate_error, load_tables_error_text, no_tables_notice, order_table_refs, order_tables,
+    remove_creature_mutation, sign_in_prompt, sign_in_url,
 };
 use serde_json::{Value, json};
 
@@ -315,6 +316,18 @@ fn the_tables_come_in_the_order_the_site_sorts_them() {
         order_tables(&mut tables, centelha_engine::collate::compare);
         let got: Vec<&str> = tables.iter().map(|t| t.name.as_str()).collect();
         assert_eq!(got, strings(&o["out"]), "{names:?}");
+        // a ordem da janela (tarefa 108), a mesma
+        let mut refs: Vec<TableRef> = names
+            .iter()
+            .enumerate()
+            .map(|(i, n)| TableRef {
+                id: format!("id{i}"),
+                name: (*n).to_string(),
+            })
+            .collect();
+        order_table_refs(&mut refs, centelha_engine::collate::compare);
+        let got: Vec<&str> = refs.iter().map(|t| t.name.as_str()).collect();
+        assert_eq!(got, strings(&o["out"]), "{names:?}");
     }
 }
 
@@ -341,6 +354,24 @@ fn the_order_has_capital_accent_and_number_and_is_stable() {
     let mut same = vec![table("b", "Mesa"), table("a", "Mesa")];
     order_tables(&mut same, centelha_engine::collate::compare);
     assert_eq!(same[0].id, "b");
+    let mut refs: Vec<TableRef> = t
+        .iter()
+        .rev()
+        .chain(same.iter())
+        .map(|t| TableRef {
+            id: t.id.clone(),
+            name: t.name.clone(),
+        })
+        .collect();
+    order_table_refs(&mut refs, centelha_engine::collate::compare);
+    let names: Vec<&str> = refs.iter().map(|t| t.name.as_str()).collect();
+    assert_eq!(
+        names,
+        [
+            "1", "alamo", "Álamo", "Mesa", "Mesa", "mesa 10", "mesa 2", "Mesa 2", "Zeta"
+        ]
+    );
+    assert_eq!((refs[3].id.as_str(), refs[4].id.as_str()), ("b", "a"));
 }
 
 #[test]
@@ -360,4 +391,127 @@ fn the_tables_without_the_embedded_table_are_dropped() {
     // a linha que a leitura de "já tem" devolve
     let rows: Vec<TableCreature> = serde_json::from_value(json!([{ "mesa_id": "a" }])).unwrap();
     assert_eq!(rows[0].table_id, "a");
+}
+
+// ------------------------------------------------------------ a janela com a sessão (tarefa 108)
+
+/// Um cliente com as respostas dadas, em ordem; um pedido a mais quebra o teste.
+fn scripted(responses: Vec<Value>) -> Client<Script> {
+    let script = Script {
+        responses: RefCell::new(responses.into()),
+        requests: RefCell::new(Vec::new()),
+    };
+    Client::new(Config::new("https://abcd.exemplo.invalid", "anon"), script)
+}
+
+fn sent(client: &Client<Script>) -> Vec<String> {
+    client
+        .transport()
+        .requests
+        .borrow()
+        .iter()
+        .map(|r| format!("{} {}", r.method.as_str(), r.url))
+        .collect()
+}
+
+fn by_lowercase(a: &str, b: &str) -> std::cmp::Ordering {
+    a.to_lowercase().cmp(&b.to_lowercase())
+}
+
+fn http_error(status: u16, message: &str) -> Value {
+    json!({ "status": status, "json": { "code": "XX000", "details": null, "hint": null, "message": message } })
+}
+
+#[test]
+fn the_window_reads_the_master_tables_in_order_and_which_have_the_creature() {
+    let client = scripted(vec![
+        json!({ "status": 200, "json": [
+            { "papel": "mestre", "mesa": { "id": "b", "nome": "Beta" } },
+            { "papel": "mestre", "mesa": null },
+            { "papel": "mestre", "mesa": { "id": "a", "nome": "alfa" } },
+        ] }),
+        json!({ "status": 200, "json": [{ "mesa_id": "a" }] }),
+    ]);
+    let got = block_on(client.read_master_tables(&Session::new("t"), "u1", "goblin", by_lowercase));
+    let MasterTables::Read { tables, inside } = got else {
+        panic!("{got:?}");
+    };
+    assert_eq!(
+        tables.iter().map(|t| t.name.as_str()).collect::<Vec<_>>(),
+        ["alfa", "Beta"]
+    );
+    assert_eq!(inside, ["a"]);
+    let urls = sent(&client);
+    assert!(
+        urls[0].contains("/rest/v1/mesa_membros?") && urls[0].contains("papel=eq.mestre"),
+        "{urls:?}"
+    );
+    assert!(
+        urls[1].contains("/rest/v1/mesa_criaturas?") && urls[1].contains("mesa_id=in.%28a%2Cb%29"),
+        "{urls:?}"
+    );
+}
+
+#[test]
+fn without_tables_the_second_read_is_not_sent() {
+    let client = scripted(vec![json!({ "status": 200, "json": [] })]);
+    let got = block_on(client.read_master_tables(&Session::new("t"), "u1", "goblin", by_lowercase));
+    assert_eq!(
+        got,
+        MasterTables::Read {
+            tables: Vec::new(),
+            inside: Vec::new()
+        }
+    );
+    assert_eq!(sent(&client).len(), 1);
+}
+
+#[test]
+fn a_failed_read_is_the_error_text_of_the_window() {
+    let client = scripted(vec![http_error(500, "caiu")]);
+    let got = block_on(client.read_master_tables(&Session::new("t"), "u1", "goblin", by_lowercase));
+    assert_eq!(
+        got,
+        MasterTables::Failed("Erro ao buscar suas mesas: caiu".into())
+    );
+    // a segunda leitura que falha também é erro (no site atual, a janela abria com tudo desmarcado)
+    let client = scripted(vec![
+        json!({ "status": 200, "json": [{ "papel": "mestre", "mesa": { "id": "a", "nome": "A" } }] }),
+        http_error(500, "caiu de novo"),
+    ]);
+    let got = block_on(client.read_master_tables(&Session::new("t"), "u1", "goblin", by_lowercase));
+    assert_eq!(
+        got,
+        MasterTables::Failed("Erro ao buscar suas mesas: caiu de novo".into())
+    );
+}
+
+#[test]
+fn saving_adds_then_removes_and_the_duplicate_is_done() {
+    let client = scripted(vec![
+        http_error(409, "duplicate key value violates unique constraint"),
+        json!({ "status": 204 }),
+    ]);
+    let got = block_on(client.save_creature_tables(&Session::new("t"), "goblin", &["a"], &["b"]));
+    assert_eq!(got, Ok(()));
+    let urls = sent(&client);
+    assert!(
+        urls[0].starts_with("POST ") && urls[0].contains("/rest/v1/mesa_criaturas"),
+        "{urls:?}"
+    );
+    assert!(
+        urls[1].starts_with("DELETE ") && urls[1].contains("mesa_id=in.%28b%29"),
+        "{urls:?}"
+    );
+}
+
+#[test]
+fn the_first_error_stops_the_save() {
+    let client = scripted(vec![http_error(403, "sem permissão")]);
+    let got = block_on(client.save_creature_tables(&Session::new("t"), "goblin", &["a"], &["b"]));
+    assert_eq!(got, Err("Erro: sem permissão".into()));
+    assert_eq!(sent(&client).len(), 1);
+    let client = scripted(vec![http_error(403, "não pode tirar")]);
+    let got = block_on(client.save_creature_tables(&Session::new("t"), "goblin", &[], &["b"]));
+    assert_eq!(got, Err("Erro: não pode tirar".into()));
 }
