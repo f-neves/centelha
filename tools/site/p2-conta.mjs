@@ -111,8 +111,7 @@ export async function checkAccountPart(env, rel, ctx, viewer) {
       const visible = await ev(page, `document.querySelector(${JSON.stringify(selector)}).innerText`);
       const { nodes } = await page.send('Accessibility.getPartialAXTree', { nodeId, fetchRelatives: false });
       const name = nodes.find((n) => n.role?.value === 'link')?.name?.value;
-      if (visible !== `${numeral}
-${title}` || name !== `${numeral} ${title}`) problem(`${slug}: innerText ${JSON.stringify(visible)}, nome acessível ${JSON.stringify(name)}`);
+      if (visible !== `${numeral}\n${title}` || name !== `${numeral} ${title}`) problem(`${slug}: innerText ${JSON.stringify(visible)}, nome acessível ${JSON.stringify(name)}`);
       names.push(`${visible} / ${name}`);
     }
     return names.join(', ');

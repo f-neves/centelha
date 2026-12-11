@@ -40,7 +40,7 @@
 //                      `<section>`, não muda com o "Larga" (tarefa 123, item 8);
 //   tabela em duas colunas
 //                      a 1280 px, em duas colunas e com a tabela larga: a tabela de `regras/combate/` atravessa as
-//                      duas colunas (`column-span: all`, como no atual), e o bloco seguinte começa abaixo dela
+//                      duas colunas (`column-span: all`, como no atual), e nenhum outro bloco corre ao lado dela
 //                      (tarefa 124, item 1);
 //   capítulo           `regras/combate/` com a config no cache e sem conta: as variáveis, os `data-*` e a folha das
 //                      cores já no <html> no primeiro quadro (o primeiro `requestAnimationFrame`, antes de pintar), e
@@ -334,16 +334,21 @@ export async function checkPrefsPart(env, rel, ctx, viewer) {
       const bounds = article.getBoundingClientRect();
       const middle = bounds.left + bounds.width / 2;
       const table = wrap.getBoundingClientRect();
-      // o bloco seguinte começa abaixo da tabela: sem o column-span, o texto da outra coluna ocupa a mesma faixa
-      const next = wrap.nextElementSibling;
+      // nenhum outro bloco do capítulo ocupa a faixa vertical da tabela: sem o column-span, a tabela fica numa
+      // coluna e o texto da outra coluna corre ao lado dela
+      const beside = [...article.querySelectorAll(':scope > .chapter-body > *')].filter((e) => {
+        if (e === wrap) return false;
+        const r = e.getBoundingClientRect();
+        return r.height > 0 && r.top < table.bottom - 1 && r.bottom > table.top + 1;
+      }).length;
       return {
         columns: getComputedStyle(article).columnCount,
         span: getComputedStyle(wrap).columnSpan,
         crosses: table.left < middle && table.right > middle,
-        below: !!next && next.getBoundingClientRect().top >= table.bottom - 1,
+        beside,
       };
     })()`);
-    if (layout.columns !== '2' || layout.span !== 'all' || !layout.crosses || !layout.below) {
+    if (layout.columns !== '2' || layout.span !== 'all' || !layout.crosses || layout.beside !== 0) {
       problem(`a tabela de Combate a 1280 px: ${JSON.stringify(layout)}`);
     }
     return 'tabela de Combate a 1280 px';
