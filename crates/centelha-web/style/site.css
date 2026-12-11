@@ -636,8 +636,10 @@ main table th.ord-marca.desc .ord-btn::after { content: '\00a0↓'; opacity: .9;
 main table th.ord .ord-btn:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; border-radius: var(--r-sm); }
 /* Diferença de propósito (tarefa 120): o atual troca a cor do cabeçalho para --accent-strong no hover e no foco,
    que é a cor do fundo do thead, e o texto e a seta somem. Aqui o texto fica na cor do thead, com sublinhado, e
-   a seta fica forte; o anel do botão no foco continua. */
-main table th.ord:hover, main table th.ord:focus-within { text-decoration: underline; text-underline-offset: .2em; }
+   a seta fica forte; o anel do botão no foco continua. O sublinhado vai no botão e na seta, não no th: no
+   cabeçalho com marca ele passaria para o .ref, que já tem o pontilhado. */
+main table th.ord:hover .ord-btn, main table th.ord:focus-within .ord-btn,
+main table th.ord:not(.ord-marca):hover::after, main table th.ord:not(.ord-marca):focus-within::after { text-decoration: underline; text-underline-offset: .2em; }
 main table th.ord:hover::after, main table th.ord:focus-within::after,
 main table th.ord-marca:hover .ord-btn::after, main table th.ord-marca:focus-within .ord-btn::after { opacity: .9; }
 @media (max-width: 900px) { main table th.ord { padding-block: .8rem; } }
