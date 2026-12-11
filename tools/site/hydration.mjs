@@ -47,6 +47,7 @@ import { READ_VIEWER as BESTIARY_READ_VIEWER, SCROLL_TO as bestiaryScrollTo, cli
 import { BAR_READ, BAR_SELECTOR, FAKE_ANON, HOST_RESOLVER_RULES, META_URL, checkMarked, fakeMetaTransform, guardNetwork, markedPages, selfTest as sessionSelfTest, sessionScript, startFakeAuth, storageKeyFor } from './p2-sessao.mjs';
 import { ACCOUNT_ENTRIES, checkAccountPart, isAccountViewer } from './p2-conta.mjs';
 import { MESA_ENTRIES, MESA_RELS, checkMesaPart, isMesaEntry } from './p2-mesa.mjs';
+import { BESTIARY_TABLE_ENTRIES, checkBestiaryTablePart, expectedFailure as tableFailure, isBestiaryTableEntry } from './p2-bestiario-mesa.mjs';
 import { MESAS_ENTRIES, MESAS_REL, checkMesasPart, isMesasEntry } from './p2-mesas.mjs';
 import { PERSONAGEM_ENTRIES, PERSONAGEM_REL, checkPersonagemPart, isPersonagemEntry } from './p2-personagem.mjs';
 import { READ_MODAL as TRAIT_READ_MODAL, PREPARE as TRAIT_PREPARE, clickName as traitClickName, NAME_NOMEADO as TRAIT_NAME_NOMEADO } from './sheet-trait-modal.mjs';
@@ -276,6 +277,9 @@ for (const rel of MESA_RELS) {
   if (plain >= 0) entries.splice(plain, 1);
 }
 entries.push(...MESA_ENTRIES.filter((e) => allPages.includes(e.rel) && (!onlyEntry.has(e.rel) || onlyEntry.get(e.rel).includes(e.viewer))));
+// O "Adicionar à Mesa" do bestiário (tarefa 108, `p2-bestiario-mesa.mjs`): uma entrada por cenário, contra o servidor
+// de contas falso. Com `PAGES`, `bestiario/[mesa: com mesas]` roda só a dela.
+entries.push(...BESTIARY_TABLE_ENTRIES.filter((e) => allPages.includes(e.rel) && (!onlyEntry.has(e.rel) || onlyEntry.get(e.rel).includes(e.viewer))));
 // `personagem/` (tarefa 071) também pede login: a entrada simples sai, e entram as de `p2-personagem.mjs`.
 {
   const plain = entries.findIndex((e) => e.rel === PERSONAGEM_REL && !e.viewer);
@@ -616,7 +620,7 @@ async function runPage(contextId, { rel, part, viewer }) {
     timer = setTimeout(() => fail(new Error(`a página passou de ${PAGE_TIMEOUT_MS} ms`)), PAGE_TIMEOUT_MS);
   });
   try {
-    const run = viewer ? (isAccountViewer(viewer) ? checkAccountPart({ server, base, fakeAuth, SESSION_KEY, openWithIslands, newTab, contextId }, rel, ctx, viewer) : isMesasEntry(rel, viewer) ? checkMesasPart({ server, base, fakeAuth, SESSION_KEY, openWithIslands, newTab, contextId }, rel, ctx, viewer) : isPersonagemEntry(rel, viewer) ? checkPersonagemPart({ server, base, fakeAuth, openWithIslands, newTab, contextId }, rel, ctx, viewer) : isMesaEntry(rel, viewer) ? checkMesaPart({ server, base, fakeAuth, SESSION_KEY, openWithIslands, newTab, contextId }, rel, ctx, viewer) : checkBestiaryViewerPart(contextId, rel, ctx, viewer)) : part ? checkSheetPart(contextId, rel, ctx, part) : checkPage(contextId, rel, ctx, part ?? 0);
+    const run = viewer ? (isAccountViewer(viewer) ? checkAccountPart({ server, base, fakeAuth, SESSION_KEY, openWithIslands, newTab, contextId }, rel, ctx, viewer) : isMesasEntry(rel, viewer) ? checkMesasPart({ server, base, fakeAuth, SESSION_KEY, openWithIslands, newTab, contextId }, rel, ctx, viewer) : isPersonagemEntry(rel, viewer) ? checkPersonagemPart({ server, base, fakeAuth, openWithIslands, newTab, contextId }, rel, ctx, viewer) : isMesaEntry(rel, viewer) ? checkMesaPart({ server, base, fakeAuth, SESSION_KEY, openWithIslands, newTab, contextId }, rel, ctx, viewer) : isBestiaryTableEntry(rel, viewer) ? checkBestiaryTablePart({ server, base, fakeAuth, openWithIslands, newTab, contextId }, rel, ctx, viewer) : checkBestiaryViewerPart(contextId, rel, ctx, viewer)) : part ? checkSheetPart(contextId, rel, ctx, part) : checkPage(contextId, rel, ctx, part ?? 0);
     summary = await Promise.race([run, timeout]);
     // A reabertura do tema conta no limite da página, e o tempo dela sai à
     // parte na linha da página (`reabrir N ms`, tarefa 063).
@@ -725,6 +729,8 @@ async function openWithIslands(contextId, ctx, url, tab = null) {
     if (ctx.viewer === 'com sessão' && p.entry.url?.includes('/pkg/centelha_ficha_card') && /ERR_BLOCKED_BY_CLIENT/.test(p.entry.text)) return;
     // O código de ficha recusado que a entrada do Grupo com sessão manda de propósito (F6).
     if (ctx.viewer === 'com sessão' && p.entry.url?.startsWith(`${fakeAuth.url}/rest/v1/rpc/reivindicar_ficha`) && /status of 400/.test(p.entry.text)) return;
+    // As recusas que a entrada do erro do "Adicionar à Mesa" provoca de propósito (tarefa 108).
+    if (tableFailure(ctx.viewer, p.entry.url, p.entry.text, fakeAuth.url)) return;
     if (['error', 'warning'].includes(p.entry.level)) messages.push(`log.${p.entry.level}: ${p.entry.text} ${p.entry.url ?? ''}`);
   });
   await page.send('Page.enable');

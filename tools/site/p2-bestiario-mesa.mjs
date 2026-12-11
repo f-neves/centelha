@@ -116,12 +116,14 @@ export async function checkBestiaryTablePart(env, rel, ctx, viewer) {
   const rest = () => calls.filter((c) => c.path.startsWith('/rest/'));
   const card = JSON.parse(await ev(`JSON.stringify((() => { const c = document.querySelector('.besta-list .besta'); return { id: c.id, nome: c.querySelector('.besta-nome')?.childNodes[0]?.textContent?.trim() }; })())`));
   if (wasmAsked.includes('centelha_criaturas_bg.wasm')) problem('a página baixou o pacote das Criaturas antes do clique');
-  const click = () => ev(`document.querySelector('#${CSS.escape ? '' : ''}${card.id.replace(/'/g, "\\'")}') ? document.getElementById('${card.id}').querySelector('.besta-mesa').click() : null`);
+  const click = () => ev(`document.getElementById(${JSON.stringify(card.id)}).querySelector('.besta-mesa').click()`);
   const uiDialog = () => ev(`JSON.stringify((() => { const d = document.querySelector('dialog.ui-dlg[open]'); if (!d) return null; return { titulo: d.querySelector('.ui-dlg-tit')?.textContent, msg: d.querySelector('.ui-dlg-msg')?.textContent, ok: d.querySelector('.ui-dlg-ok')?.textContent, cancelar: d.querySelector('.ui-dlg-cancelar')?.textContent ?? null, perigo: d.classList.contains('perigo') }; })())`).then(JSON.parse);
   const waitUi = () => page.waitFor("!!document.querySelector('dialog.ui-dlg[open]')", 15000).then(() => uiDialog(), () => null);
   const pressUi = async (sel) => {
     await ev(`document.querySelector('dialog.ui-dlg[open] ${sel}').click()`);
     await page.waitFor("!document.querySelector('dialog.ui-dlg[open]')", 5000).catch(() => problem(`o aviso não fechou com ${sel}`));
+    // o fluxo acaba no evento `close` do aviso, que vem depois do `open` desligar
+    await wait(300);
   };
   const expectUi = async (want, what) => {
     const got = await waitUi();
@@ -194,7 +196,7 @@ export async function checkBestiaryTablePart(env, rel, ctx, viewer) {
       rotulo: d.getAttribute('aria-labelledby'),
       todas: e('md-todas') ? e('md-todas').checked : null,
       mesas: [...document.querySelectorAll('#md-lista [data-mesa]')].map((c) => [c.dataset.mesa, c.closest('label').querySelector('.mi-n').textContent, c.checked, c.closest('label').querySelector('.mi-e').textContent]),
-      foco: d.contains(a) ? (a.id || a.dataset.mesa || a.tagName) : 'fora: ' + (a?.tagName ?? '-'),
+      foco: !a || a === document.body ? 'navegador' : d.contains(a) ? (a.id || a.dataset.mesa || a.tagName) : 'fora: ' + a.tagName + (a.className ? '.' + a.className : ''),
     };
   })())`;
   const state = async () => JSON.parse(await ev(W));
@@ -215,8 +217,9 @@ export async function checkBestiaryTablePart(env, rel, ctx, viewer) {
   if (got.sub !== 'Marque as campanhas que recebem esta criatura.' || !got.nota) say('a linha de baixo e a nota');
   if (got.rotulo !== 'md-t') say('o nome acessível');
   if (JSON.stringify(got.mesas) !== JSON.stringify([[TABLE_A, 'alfa', false, ''], [TABLE_B, 'Mesa <Sul>', true, 'já está lá']]) || got.todas !== false) say('as mesas, em ordem, com a marcada');
-  if (got.foco === 'BODY' || got.foco.startsWith('fora')) say('o foco ao abrir');
-  // o Tab e o Shift+Tab ficam na janela
+  if (got.foco === 'navegador' || got.foco.startsWith('fora')) say('o foco ao abrir');
+  // o Tab e o Shift+Tab ficam na janela: a página de trás é inerte (`showModal`), e depois do último controle o foco
+  // passa pelo próprio navegador (`navegador`) e volta ao primeiro, como nos outros `<dialog>` do site
   const key = async (shift) => {
     await page.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Tab', code: 'Tab', windowsVirtualKeyCode: 9, modifiers: shift ? 8 : 0 });
     await page.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Tab', code: 'Tab', windowsVirtualKeyCode: 9, modifiers: shift ? 8 : 0 });
@@ -226,7 +229,7 @@ export async function checkBestiaryTablePart(env, rel, ctx, viewer) {
     await key(shift);
     seen.push((await state()).foco);
   }
-  if (seen.some((f) => f.startsWith('fora'))) problem(`o Tab saiu da janela: ${JSON.stringify(seen)}`);
+  if (seen.some((f) => f.startsWith('fora')) || !seen.includes('md-salvar') || seen.filter((f) => f !== 'navegador').length < 8) problem(`o Tab saiu da janela: ${JSON.stringify(seen)}`);
   // "Todas as mesas"
   await ev("document.getElementById('md-todas').click()");
   got = await state();
