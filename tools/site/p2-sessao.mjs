@@ -171,10 +171,7 @@ export async function startFakeAuth() {
       else json(res, 200, {}, origin);
       return;
     }
-    if (custom) {
-      await answer(res, matching, entry, origin);
-      return;
-    }
+    // antes das rotas das páginas: as de `profiles` (os nomes da mesa) não são do `config`
     if (url.pathname === '/rest/v1/profiles' && (entry.query.select === 'config' || req.method === 'PATCH')) {
       const s = tokens.get(bearer);
       const id = (entry.query.id ?? '').replace(/^eq\./, '');
@@ -191,6 +188,10 @@ export async function startFakeAuth() {
         res.writeHead(204, cors(origin)).end();
         return;
       }
+    }
+    if (custom) {
+      await answer(res, matching, entry, origin);
+      return;
     }
     unexpected.push(`pedido inesperado ao servidor de contas: ${req.method} ${url.pathname}${url.search}`);
     json(res, 404, { code: 404, msg: 'p2: rota que o servidor falso não conhece' }, origin);

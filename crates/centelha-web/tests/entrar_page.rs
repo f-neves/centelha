@@ -137,7 +137,7 @@ fn the_sign_in_link_is_in_every_page_with_the_address_of_the_page() {
 }
 
 #[test]
-fn the_script_of_the_bar_is_small_and_talks_to_the_server_only_to_sign_out() {
+fn the_script_of_the_bar_is_small_and_talks_to_the_server_only_to_sign_out_and_read_preferences() {
     for name in [
         LINK_ID,
         REQUIRE_LOGIN_META,
@@ -156,10 +156,12 @@ fn the_script_of_the_bar_is_small_and_talks_to_the_server_only_to_sign_out() {
             "account.js usa {forbidden}"
         );
     }
-    // o único `fetch` é o do Sair: dois pedidos (renovar e avisar), nada ao abrir a página
-    assert_eq!(ACCOUNT_JS.matches("fetch(").count(), 2);
-    // e é pequeno: a barra é código mínimo
-    assert!(ACCOUNT_JS.len() < 12_000, "{} B", ACCOUNT_JS.len());
+    // três `fetch`: os dois do Sair (renovar e avisar) e, ao abrir a página com sessão, a leitura das preferências
+    // da conta (tarefa 105), que só lê o `config` e nunca renova a sessão
+    assert_eq!(ACCOUNT_JS.matches("fetch(").count(), 3);
+    assert!(ACCOUNT_JS.contains("/rest/v1/profiles?select=config&id=eq."));
+    // e é pequeno: a barra é código mínimo (a tarefa 105 somou a função de aplicar as preferências e a leitura)
+    assert!(ACCOUNT_JS.len() < 22_000, "{} B", ACCOUNT_JS.len());
     assert_eq!(
         account_script("/centelha/"),
         "<script src=\"/centelha/assets/account.js\" defer></script>\n"

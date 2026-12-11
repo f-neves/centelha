@@ -97,9 +97,13 @@ export async function checkAccountPart(env, rel, ctx, viewer) {
     summary = `ilhas em ${hydrateMs} ms`;
     const bar = await ev(page, BAR_READ);
     if (bar?.label !== expectedBarLabel(user) || bar?.sessao !== true) problem(`a barra com sessão: ${JSON.stringify(bar)} (esperava "${expectedBarLabel(user)}" com data-sessao)`);
-    // a barra só lê o armazenamento: nenhum pedido ao servidor de contas e nenhum pacote da conta antes do clique
+    // a barra só lê o armazenamento: nenhum pedido ao servidor de contas e nenhum pacote da conta antes do clique. O
+    // único pedido é o das preferências de leitura da conta (tarefa 105: o `account.js` lê o `profiles.config` uma vez
+    // por aba, sem renovar a sessão), que `tools/site/preferencias.mjs` e a entrada de `configuracoes/` conferem.
     await sleep(300);
-    if (calls.length) problem(`a barra pediu ao servidor de contas antes do clique: ${JSON.stringify(calls)}`);
+    const config = calls.filter((c) => c.method === 'GET' && c.path === '/rest/v1/profiles');
+    if (config.length > 1) problem(`a leitura das preferências da conta saiu ${config.length} vezes`);
+    if (calls.length - config.length) problem(`a barra pediu ao servidor de contas antes do clique: ${JSON.stringify(calls.filter((c) => !config.includes(c)))}`);
     if (packageRequests.length) problem('o pacote da conta foi baixado antes do clique em Sair');
     await ev(page, "document.querySelector('[data-conta=\"barra\"]').click()");
     await waitPath(page, env.base);
