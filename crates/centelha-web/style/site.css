@@ -422,6 +422,18 @@ tbody td, tbody th { padding: .42rem .6rem; border-bottom: 1px solid var(--rule)
 tbody th { font-family: 'Cinzel', Georgia, serif; font-weight: 600; color: var(--accent-strong); font-size: var(--fs-rotulo); }
 tbody tr:nth-child(even) { background: color-mix(in srgb, var(--accent) 5%, transparent); }
 .table-wrap { overflow-x: auto; position: relative; }
+/* Sombra de rolagem (tarefa 112, o global.css do site atual): numa tela estreita não havia pista de que a tabela
+   continuava à direita. O pacote marca .tem-rolagem e mantém --sx no scrollLeft (scroll_shadow.rs), porque um
+   ::after absoluto dentro do contêiner rolaria junto com o conteúdo. */
+.table-wrap, .tab-wrap, .tabela-wrap, .arv-wrap { position: relative; }
+.tem-rolagem::before, .tem-rolagem::after {
+  content: ''; position: absolute; top: 0; bottom: 0; width: 16px; pointer-events: none; z-index: 3;
+  transition: opacity .12s;
+}
+.tem-rolagem::before { left: var(--sx, 0px); opacity: var(--s-esq, 0);
+  background: linear-gradient(90deg, var(--shadow), transparent); }
+.tem-rolagem::after { left: calc(var(--sx, 0px) + 100% - 16px); opacity: var(--s-dir, 0);
+  background: linear-gradient(270deg, var(--shadow), transparent); }
 
 .cat-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 0 1.6rem; align-items: start; }
 .cat-grid > * { min-width: 0; }

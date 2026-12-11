@@ -112,6 +112,7 @@ pub mod roller;
 // escreve com ela o resultado dos valores iniciais.
 #[cfg(any(feature = "ssr", feature = "reward"))]
 pub mod reward_calc;
+pub mod scroll_shadow;
 pub mod search;
 pub mod search_match;
 #[cfg(not(any(feature = "bestiary", feature = "bestiary-editor", feature = "reward")))]
@@ -162,4 +163,5 @@ pub const SUPABASE_META_ANON: &str = "centelha-supabase-anon";
 #[wasm_bindgen::prelude::wasm_bindgen]
 pub fn hydrate() {
     leptos::mount::hydrate_islands();
+    scroll_shadow::start();
 }
