@@ -1,6 +1,6 @@
 //! A sessão do navegador (só no alvo wasm32): o `localStorage` como armazenamento da sessão, a configuração que o
 //! gerador gravou no `<head>` e o [`BrowserApi`] que as telas recebem. Nada aqui é exportado ao JavaScript: as
-//! entradas são dos pacotes (`centelha-conta`, `centelha-criaturas` e `centelha-grupo`, ADR 0010).
+//! entradas são dos pacotes (`centelha-conta`, `centelha-criaturas`, `centelha-grupo` e `centelha-escudo`, ADR 0010).
 
 use std::cell::RefCell;
 use std::collections::HashMap;
@@ -209,7 +209,7 @@ impl DiaryApi for BrowserApi {
     }
 }
 
-/// O [`TableFilesApi`] dos arquivos da mesa (tarefa 096): a mesma sessão e o mesmo `fetch`.
+/// O [`ShieldApi`] do Escudo do mestre (F8, tarefa 102): a mesma sessão e o mesmo `fetch`.
 impl ShieldApi for BrowserApi {
     async fn group(&self, ctx: &ShieldContext) -> Remote<ShieldGroupRead> {
         self.session_api().group(ctx).await
@@ -236,6 +236,7 @@ impl ShieldApi for BrowserApi {
     }
 }
 
+/// O [`TableFilesApi`] dos arquivos da mesa (tarefa 096): a mesma sessão e o mesmo `fetch`.
 impl TableFilesApi for BrowserApi {
     async fn table_files(&self, ctx: &TableFilesContext) -> Remote<TableFilesRead> {
         self.session_api().table_files(ctx).await
