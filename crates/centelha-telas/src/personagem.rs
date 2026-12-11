@@ -23,7 +23,7 @@
 //! XP leva os botões de [`flow_buttons`] ([`run_action`]): aprovar com o XP estourado pergunta antes, devolver
 //! pede o recado, e a ação que deu certo recarrega a página, a que não deu abre o erro. As perguntas e o erro são
 //! os diálogos do site atual (`uiConfirmar`, `uiPerguntar`, `uiErro`), nunca os do navegador. O retrato e os
-//! arquivos ficam de fora.
+//! arquivos (F4d) são do submódulo [`files`].
 //!
 //! Diferença de propósito (regra 9): o "Salvo" só aparece quando o pedido chegou ao banco. O site atual o
 //! escrevia também quando a rede caía ou a sessão tinha acabado, sem gravar nada. Do mesmo jeito, o nome do
@@ -31,6 +31,7 @@
 
 #[cfg(target_arch = "wasm32")]
 mod browser;
+pub mod files;
 #[cfg(target_arch = "wasm32")]
 pub use browser::montar;
 
@@ -244,7 +245,7 @@ fn show(page: &impl Page, base: &str, view: &CharacterView) {
 }
 
 /// A ficha aberta: o que salvar e agir precisam.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct Shown {
     pub id: String,
     /// O nome do cabeçalho ao abrir.
@@ -255,6 +256,8 @@ pub struct Shown {
     pub is_game_master: bool,
     /// Os botões do fluxo, na ordem em que a página os pôs.
     pub buttons: Vec<FlowButton>,
+    /// O que o retrato e os arquivos precisam ([`files::open`]).
+    pub files: files::Character,
 }
 
 impl Shown {
@@ -292,6 +295,14 @@ pub async fn load(page: &impl Page, api: &impl FichaApi, base: &str) -> Option<S
                 can_edit: view.can_edit,
                 is_game_master: view.is_game_master,
                 buttons: flow_buttons(&view),
+                files: files::Character {
+                    id: view.id.clone(),
+                    table_id: view.table_id.clone(),
+                    owner: view.is_owner,
+                    can_portrait: view.can_edit_portrait(),
+                    portrait_path: view.portrait_path.clone(),
+                    portrait_position: view.portrait_position.clone(),
+                },
             });
         }
         Opened::Created { id } => page.replace(&character_link(&id).href(base)),
