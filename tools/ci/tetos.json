@@ -51,6 +51,12 @@
       "motivo": "o WebAssembly do Escudo do mestre (ADR 0010, F8, tarefa 102), que só a página mesa/ baixa: a casca da mesa, a sessão e a tela do Escudo (o grupo, o painel do que os jogadores veem, os ganchos e as notas), sem o Leptos e sem o motor. No pacote da conta a tela somava 41.027 B com gzip (283.545 B contra 242.518 B no mesmo build local), acima dos ~30 KB do ADR 0010, e ganhou o seu. 172.922 B com gzip, a medida do CI do main depois do PR 318 (172.711 B no build local). Teto de 177.000 B: a base mais 2% (176.381 B), arredondado ao milhar seguinte."
     },
     {
+      "arquivo": "pkg/centelha_preferencias_bg.wasm",
+      "base": 123674,
+      "teto": 127000,
+      "motivo": "o WebAssembly de configuracoes/ (ADR 0010, F12, tarefa 105), que só essa página baixa: a tela das preferências de leitura e a sessão para gravar profiles.config, sem o Leptos e sem as telas da conta; a página é de todo leitor (R25), e no pacote da conta ela custava 21.796 B a mais para entrar/, mesas/ e a mesa. 123.674 B com gzip no build local (a base passa para a medida do CI do PR). Teto de 127.000 B: a base mais 2% (126.148 B), arredondado ao milhar seguinte."
+    },
+    {
       "arquivo": "pkg/centelha_ficha_card_bg.wasm",
       "base": 172908,
       "teto": 177000,

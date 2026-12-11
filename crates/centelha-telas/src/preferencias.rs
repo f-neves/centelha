@@ -6,13 +6,19 @@
 //! textos das saídas, o "Copiar JSON", a paleta (os grupos, os pares de contraste, a cor em `#rrggbb`, a razão
 //! de contraste) e o que acontece quando a leitura da conta volta depois de o leitor já ter mexido.
 //!
-//! O que pinta o documento não mora aqui: é a mesma função do script do `<head>` (`site/head.js`, que a expõe
-//! como `centelhaAplicarConfig`), para a página, a sincronização das outras páginas (`site/account.js`) e a
-//! primeira pintura usarem uma lógica só, como o site atual pedia ("mantê-los em pé de igualdade").
+//! O que pinta o documento não mora aqui: é a função do `site/account.js` (`window.centelhaAplicarConfig`, o port
+//! do `aplicarConfig`), a mesma que a sincronização das outras páginas usa. A página depende da ordem dos scripts:
+//! o `account.js` vem com `defer` no `<head>` e o módulo da página vem depois no documento, então roda antes. Se
+//! a função faltar (o arquivo não carregou), a tela segue: os controles acendem, o cache e a conta gravam, só o
+//! `<html>` não muda até a próxima página, que pinta pelo cache no script do `<head>` (`site/head.js`).
 //!
 //! Diferenças de propósito:
 //! - a página é de todo leitor, não só do administrador (R25): sem o portão, e o texto de abertura diz que os
 //!   ajustes são dele;
+//! - o texto da linha da conta: sem conta, "ficam só neste aparelho" com o link para entrar; com conta e nada
+//!   guardado, que vão para a conta na primeira mudança (o site atual falava da migração 9);
+//! - quando a leitura da conta volta depois de o leitor mexer, o cache fica com o que a página mostra (no site
+//!   atual ficava o da conta, sem a mudança desta visita, até a gravação seguinte);
 //! - o cache que não é um objeto JSON (um texto, um número, uma lista) vale como vazio. No site atual o
 //!   `{ ...lerCache() }` espalhava os caracteres de um texto ou os itens de uma lista como chaves (regra 9).
 
