@@ -300,18 +300,19 @@ pub struct TableCreature {
     pub created_at: String,
 }
 
-/// Uma conta, como a `admin_listar_contas` a devolve (só o admin vê).
+/// Uma conta, como a `admin_listar_contas` a devolve (só o admin vê; `migracao-3.sql:39-52`). O nulo vale o
+/// padrão só onde a função pode mandá-lo: o `email` e o `criado_em` vêm de `auth.users`, que os aceita nulos. O
+/// `id` e o `is_admin` nunca vêm nulos, e o `nome` vem com `coalesce(p.nome, '')`: nulo neles é erro, para não
+/// aparecer "Excluir" para um `id` vazio (tarefa 125).
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 pub struct Account {
-    #[serde(default)]
     pub id: String,
-    #[serde(rename = "nome", default)]
+    #[serde(rename = "nome")]
     pub name: String,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "null_default")]
     pub email: String,
-    #[serde(default)]
     pub is_admin: bool,
-    #[serde(rename = "criado_em", default)]
+    #[serde(rename = "criado_em", default, deserialize_with = "null_default")]
     pub created_at: String,
 }
 

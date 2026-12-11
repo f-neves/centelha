@@ -1,0 +1,479 @@
+// As entradas de `conta/` e `admin/` na Prova 2 (F2 e F11, tarefa 106): as duas páginas pedem login e falam com o
+// servidor de contas falso do `p2-sessao.mjs`, com o `eh_admin` e as funções da conta respondidas por rotas
+// acrescentadas aqui. Nenhuma conta de verdade é lida ou excluída; nenhum pedido sai da máquina.
+//
+// As entradas `[sem sessão]` e `[com sessão]` têm os nomes da regra da marca de login (tarefa 070).
+// O `hydration.mjs` põe `CONTA_ADMIN_ENTRIES` na fila no lugar das entradas simples das duas páginas (que, sem
+// sessão, só iriam para `entrar/`) e chama `checkContaAdminPart`. Cada pessoa de mentira tem um `id` próprio, e as
+// rotas respondem por ele. O que cada entrada prova:
+//
+//   conta sem configuração
+//                      sem os `<meta>`: o aviso de contas à vista, o "Carregando…" e a conta escondidos, nenhum
+//                      pacote da conta, nenhum pedido e o texto parado;
+//   conta/ [sem sessão]
+//                      a página manda para `entrar/?proximo=<caminho>` e não pede nada às tabelas;
+//   conta/ [com sessão]
+//                      "Você entrou como <e-mail>", sem o link "Administração" (o `eh_admin` disse `false`);
+//   conta excluir      o "Excluir minha conta" pergunta duas vezes, e o "Cancelar" de qualquer uma não pede nada; o
+//                      banco que recusa vira "Erro: <mensagem>" com o botão de volta; o duplo clique no "Excluir
+//                      definitivamente" não pede duas vezes; quando o banco aceita, sai (`logout`), apaga a
+//                      sessão e vai ao início, onde o "Minha Conta" do menu some;
+//   conta outra aba    a página mostra a conta do Gil, e outra aba entra como Helena: as duas confirmações não
+//                      excluem nada (a sessão já não é da conta mostrada), o diálogo de erro diz por quê e a
+//                      página abre de novo com a Helena (tarefa 125);
+//   conta admin        com o `eh_admin` verdadeiro, o link "Administração" aparece e leva a `admin/`;
+//   conta eh_admin falha
+//                      o `eh_admin` com erro vale "não admin": a conta abre, sem o link;
+//   admin/ [sem sessão]
+//                      a página manda para `entrar/?proximo=<caminho>`;
+//   admin não admin    "Acesso restrito.", a lista escondida e nenhum `admin_listar_contas`;
+//   admin eh_admin falha
+//                      o `eh_admin` com erro também é "Acesso restrito.", sem pedir a lista;
+//   admin/ [com sessão]
+//                      a tabela: o nome e o e-mail com HTML ficam texto, o `data-email` escapado, "(você)" e ★ na
+//                      linha de quem está, a data em pt-BR, a data torta vazia (e não "Invalid Date"), o nome vazio
+//                      (o `coalesce` da função); o "Excluir" pergunta com o e-mail, o "Cancelar" não pede nada, o duplo clique pede
+//                      uma vez só, a lista é lida de novo e a conta some; o banco que recusa abre o diálogo de erro
+//                      com "Erro: nao permitido" e devolve o botão;
+//   admin com o banco recusando
+//                      o `eh_admin` responde verdadeiro, mas o servidor falso devolve a lista vazia e recusa a
+//                      exclusão, como a `migracao-3.sql` faz para quem não é admin: a tela não mostra conta nenhuma. Prova
+//                      a tela diante do banco que recusa, não o banco (a função SQL não roda aqui);
+//   admin relê negado  o admin exclui a própria linha e o `eh_admin` de depois diz não: "Acesso restrito." e a
+//                      tabela velha escondida (tarefa 125);
+//   admin relê sem rede
+//                      a sessão vence enquanto a exclusão corre e a renovação cai por rede: a releitura não abre, o
+//                      aviso vai pelo diálogo de erro e o "Excluir" da tabela volta (tarefa 125);
+//   admin duas exclusões
+//                      com a releitura lenta, todos os "Excluir" ficam desligados até ela terminar: o clique noutra
+//                      linha não abre pergunta, e a linha excluída não volta (tarefa 125).
+import { NO_CONFIG_HEADER, fakeUser } from './p2-sessao.mjs';
+
+export const CONTA_REL = 'conta/';
+export const ADMIN_REL = 'admin/';
+export const CONTA_ADMIN_RELS = [CONTA_REL, ADMIN_REL];
+export const CONTA_ADMIN_ENTRIES = [
+  { rel: CONTA_REL, part: null, viewer: 'conta sem configuração' },
+  { rel: CONTA_REL, part: null, viewer: 'sem sessão' },
+  { rel: CONTA_REL, part: null, viewer: 'com sessão' },
+  { rel: CONTA_REL, part: null, viewer: 'conta excluir' },
+  { rel: CONTA_REL, part: null, viewer: 'conta outra aba' },
+  { rel: CONTA_REL, part: null, viewer: 'conta admin' },
+  { rel: CONTA_REL, part: null, viewer: 'conta eh_admin falha' },
+  { rel: ADMIN_REL, part: null, viewer: 'sem sessão' },
+  { rel: ADMIN_REL, part: null, viewer: 'admin não admin' },
+  { rel: ADMIN_REL, part: null, viewer: 'admin eh_admin falha' },
+  { rel: ADMIN_REL, part: null, viewer: 'com sessão' },
+  { rel: ADMIN_REL, part: null, viewer: 'admin com o banco recusando' },
+  { rel: ADMIN_REL, part: null, viewer: 'admin relê negado' },
+  { rel: ADMIN_REL, part: null, viewer: 'admin relê sem rede' },
+  { rel: ADMIN_REL, part: null, viewer: 'admin duas exclusões' },
+];
+
+/** A entrada é de `conta/` ou de `admin/`? */
+export const isContaAdminEntry = (rel, viewer) => CONTA_ADMIN_ENTRIES.some((e) => e.rel === rel && e.viewer === viewer);
+
+const person = (name, n) => ({ ...fakeUser(name, `${name.toLowerCase()}@exemplo.invalid`), id: `00000000-0000-4000-8000-000000106${n}` });
+const ANA = person('Ana', '001'); // admin
+const BIA = person('Bia', '002'); // não admin
+const CAIO = person('Caio', '003'); // o `eh_admin` falha
+const DUDA = person('Duda', '004'); // o `eh_admin` diz que sim, o banco diz que não
+const EVA = person('Eva', '005'); // exclui a própria conta (o banco recusa a primeira vez)
+const GIL = person('Gil', '007'); // a conta mostrada quando outra aba entra como Helena
+const HELENA = person('Helena', '008');
+const IVO = person('Ivo', '009'); // admin que exclui a própria linha
+const JU = person('Ju', '010'); // admin cuja sessão vence sem rede durante a exclusão
+const LEO = person('Leo', '011'); // admin com a releitura lenta
+const UNREACHABLE = 'Não deu para falar com o servidor. Confira a conexão e tente de novo.';
+const OTHER_ACCOUNT = 'A sessão agora é de outra conta (entrou noutra aba). Nada foi excluído: a página vai abrir de novo.';
+
+const BAD = (message) => ({ status: 400, json: { code: 'P0001', details: null, hint: null, message } });
+
+/** As recusas que as entradas provocam de propósito (o console registra cada resposta de erro). */
+export function expectedFailure(viewer, url, text, fakeUrl) {
+  if (!url?.startsWith(fakeUrl)) return false;
+  if (/eh_admin falha$/.test(viewer)) return url.startsWith(`${fakeUrl}/rest/v1/rpc/eh_admin`) && /status of 500/.test(text);
+  if (viewer === 'conta excluir') return url.startsWith(`${fakeUrl}/rest/v1/rpc/excluir_minha_conta`) && /status of 400/.test(text);
+  if (viewer === 'admin relê sem rede' && url.startsWith(`${fakeUrl}/auth/v1/token`)) return true;
+  if (viewer === 'com sessão' || viewer === 'admin com o banco recusando') return url.startsWith(`${fakeUrl}/rest/v1/rpc/admin_excluir_conta`) && /status of 400/.test(text);
+  return false;
+}
+
+const routed = new WeakSet();
+/** As rotas do `eh_admin` e das funções da conta, uma vez por servidor falso. */
+function addRoutes(fakeAuth) {
+  if (routed.has(fakeAuth)) return;
+  routed.add(fakeAuth);
+  const denied = { status: 401, json: { code: 'PGRST301', message: 'JWT expired' } };
+  // as contas que cada admin vê (cada entrada tem o seu, porque as entradas correm juntas); as excluídas saem da
+  // lista seguinte daquele admin. O `nome` vem com `coalesce(p.nome, '')` (`migracao-3.sql:43`).
+  const row = (p, admin = false) => ({ id: p.id, nome: p.email.split('@')[0], email: p.email, is_admin: admin, criado_em: '2026-01-02T12:00:00Z' });
+  const other = (id) => ({ id, nome: id, email: `${id}@exemplo.invalid`, is_admin: false, criado_em: '2026-02-03T12:00:00Z' });
+  const lists = {
+    [ANA.id]: [
+      { id: ANA.id, nome: 'Ana', email: ANA.email, is_admin: true, criado_em: '2026-01-02T12:00:00Z' },
+      { id: 'p2-conta-xss', nome: '<b>Zé</b>', email: 'ze"<i>@exemplo.invalid', is_admin: false, criado_em: 'torta' },
+      { id: 'p2-conta-sem-nome', nome: '', email: 'sem@exemplo.invalid', is_admin: false, criado_em: '2026-03-04T12:00:00Z' },
+      { id: 'p2-conta-recusa', nome: 'Recusa', email: 'recusa@exemplo.invalid', is_admin: false, criado_em: '2026-05-06T12:00:00Z' },
+    ],
+    [IVO.id]: [row(IVO, true), other('p2-ivo-a')],
+    [JU.id]: [row(JU, true), other('p2-ju-a')],
+    [LEO.id]: [row(LEO, true), other('p2-leo-a'), other('p2-leo-b')],
+  };
+  const gone = new Map();
+  const goneOf = (id) => { if (!gone.has(id)) gone.set(id, new Set()); return gone.get(id); };
+  let leoLists = 0;
+  let evaTries = 0;
+  fakeAuth.route('POST', (p) => p === '/rest/v1/rpc/eh_admin', ({ session }) => {
+    if (!session) return denied;
+    const id = session.user.id;
+    if (id === CAIO.id) return { status: 500, json: { code: 'XX000', details: null, hint: null, message: 'falhou de propósito' } };
+    // o admin que excluiu a própria conta deixa de ser admin
+    return { json: (id in lists || id === DUDA.id) && !goneOf(id).has(id) };
+  });
+  fakeAuth.route('POST', (p) => p === '/rest/v1/rpc/admin_listar_contas', async ({ session }) => {
+    if (!session) return denied;
+    // `migracao-3.sql:39`: para quem não é admin, a lista vem vazia
+    const id = session.user.id;
+    // a releitura do Leo demora: a exclusão seguinte teria tempo de começar
+    if (id === LEO.id && ++leoLists > 1) await new Promise((ok) => setTimeout(ok, 1500));
+    return { json: id in lists ? lists[id].filter((c) => !goneOf(id).has(c.id)) : [] };
+  });
+  fakeAuth.route('POST', (p) => p === '/rest/v1/rpc/admin_excluir_conta', async ({ entry, session }) => {
+    if (!session) return denied;
+    await new Promise((ok) => setTimeout(ok, 400));
+    const uid = JSON.parse(entry.body || '{}').p_uid;
+    if (!(session.user.id in lists) || uid === 'p2-conta-recusa') return BAD('nao permitido');
+    goneOf(session.user.id).add(uid);
+    return { status: 204, raw: Buffer.alloc(0), type: 'application/json' };
+  });
+  fakeAuth.route('POST', (p) => p === '/rest/v1/rpc/excluir_minha_conta', async ({ session }) => {
+    if (!session) return denied;
+    await new Promise((ok) => setTimeout(ok, 400));
+    if (session.user.id !== EVA.id) return BAD('nao permitido');
+    evaTries += 1;
+    if (evaTries === 1) return BAD('falhou de propósito');
+    return { status: 204, raw: Buffer.alloc(0), type: 'application/json' };
+  });
+}
+
+/**
+ * Roda a entrada `viewer`. `env`: `{ server, base, fakeAuth, SESSION_KEY, openWithIslands, newTab, contextId }`.
+ * Os problemas vão para `ctx.problems`; devolve o resumo da linha da página.
+ */
+export async function checkContaAdminPart(env, rel, ctx, viewer) {
+  const { fakeAuth, base } = env;
+  addRoutes(fakeAuth);
+  const problem = (m) => ctx.problems.push(`${rel} ${viewer}: ${m}`);
+  const sleep = (ms) => new Promise((ok) => setTimeout(ok, ms));
+  const calls = [];
+  const packageRequests = [];
+  const watch = async (tab) => {
+    await tab.send('Network.enable');
+    tab.on('Network.requestWillBeSent', (p) => {
+      const { method, url } = p.request;
+      if (url.startsWith(fakeAuth.url) && method !== 'OPTIONS') calls.push({ method, path: new URL(url).pathname, body: p.request.postData ?? null });
+      if (url.includes('centelha_conta')) packageRequests.push(url);
+    });
+  };
+  const open = async (path, { header = false } = {}) => {
+    const tab = await env.newTab(env.contextId, ctx);
+    await watch(tab);
+    if (header) await tab.send('Network.setExtraHTTPHeaders', { headers: { [NO_CONFIG_HEADER]: '1' } });
+    return env.openWithIslands(env.contextId, ctx, `${env.server.origin}${base}${path}`, tab);
+  };
+  const login = (user) => {
+    ctx.session = { scenario: fakeAuth.register({ user }), kind: 'valida' };
+  };
+  const ev = (page, e) => page.eval(e);
+  const rpc = (name) => calls.filter((c) => c.method === 'POST' && c.path === `/rest/v1/rpc/${name}`);
+  const waitUntil = async (cond, ms = 8000) => {
+    for (const end = Date.now() + ms; Date.now() < end; await sleep(50)) if (cond()) return true;
+    return cond();
+  };
+  const dialog = (page) => page.waitFor("!!document.querySelector('dialog.ui-dlg[open]')", 5000).then(
+    () => ev(page, "(() => { const d = document.querySelector('dialog.ui-dlg[open]'); return { text: d.innerText, ok: d.querySelector('.ui-dlg-ok')?.textContent ?? null, cancel: d.querySelector('.ui-dlg-cancelar')?.textContent ?? null }; })()"),
+    () => null,
+  );
+  const closed = (page) => page.waitFor("!document.querySelector('dialog.ui-dlg[open]')", 5000).then(() => true, () => false);
+  // o botão volta a ligar depois de o diálogo fechar: o clique espera por isso, como a pessoa espera o botão
+  const pressOn = async (page, sel) => { await page.waitFor(`!document.querySelector(${JSON.stringify(sel)}).disabled`, 3000).catch(() => {}); return press(page, sel); };
+  const press = (page, sel) => ev(page, `document.querySelector(${JSON.stringify(sel)}).click()`);
+  const STATE = `(() => {
+    const shown = (id) => { const e = document.getElementById(id); return e ? !e.hidden && getComputedStyle(e).display !== 'none' : null; };
+    const res = performance.getEntriesByType('resource').map((r) => r.name);
+    return {
+      setup: shown('setup'), loading: shown('carregando'), content: shown('pg'), denied: shown('negado'), admin: shown('conta-admin'),
+      email: document.getElementById('conta-email')?.textContent ?? null,
+      adminHref: document.querySelector('#conta-admin a')?.getAttribute('href') ?? null,
+      wasm: res.filter((u) => u.endsWith('.wasm')).map((u) => u.split('/').pop()),
+    };
+  })()`;
+  const ready = (page) => page.waitFor("document.getElementById('carregando').hidden", 15000).then(() => true, () => false);
+
+  if (viewer === 'conta sem configuração') {
+    const { page, hydrateMs } = await open(rel, { header: true });
+    const before = await ev(page, 'document.body.innerText');
+    await sleep(500);
+    const got = await ev(page, STATE);
+    if (got.setup !== true || got.loading !== false || got.content !== false) problem(`o aviso à vista, o "Carregando…" e a conta escondidos: ${JSON.stringify(got)}`);
+    if (got.wasm.some((w) => w !== 'centelha_web_bg.wasm')) problem(`WebAssembly além do comum: ${got.wasm}`);
+    if (packageRequests.length) problem('sem a configuração a página baixou o pacote da conta');
+    if (calls.length) problem(`sem a configuração a página pediu ao servidor: ${JSON.stringify(calls)}`);
+    if ((await ev(page, 'document.body.innerText')) !== before) problem('sem a configuração o texto da página mudou');
+    return `ilhas em ${hydrateMs} ms`;
+  }
+
+  if (viewer === 'sem sessão') {
+    const { page, hydrateMs } = await open(rel);
+    const want = `?proximo=${encodeURIComponent(`${base}${rel}`)}`;
+    await page.waitFor(`location.pathname === ${JSON.stringify(`${base}entrar/`)} && location.search === ${JSON.stringify(want)}`, 15000)
+      .catch(async () => problem(`não foi para entrar/${want}: está em ${await ev(page, 'location.pathname + location.search').catch(() => '?')}`));
+    if (calls.some((c) => c.path.startsWith('/rest/'))) problem(`sem sessão a página pediu às tabelas: ${JSON.stringify(calls)}`);
+    return `ilhas em ${hydrateMs} ms`;
+  }
+
+  if (viewer === 'conta admin' || viewer === 'conta eh_admin falha') {
+    const user = viewer === 'conta admin' ? ANA : CAIO;
+    login(user);
+    const { page, hydrateMs } = await open(rel);
+    if (!(await ready(page))) problem('a conta não abriu');
+    const got = await ev(page, STATE);
+    const admin = viewer === 'conta admin';
+    if (got.content !== true || got.email !== user.email) problem(`a conta: ${JSON.stringify(got)}`);
+    if (got.admin !== admin) problem(`o link "Administração" ${admin ? 'não apareceu' : 'apareceu'} (eh_admin ${admin ? 'verdadeiro' : 'com erro'})`);
+    if (admin && got.adminHref !== `${base}admin/`) problem(`o link "Administração" leva a ${got.adminHref}`);
+    if (rpc('eh_admin').length !== 1) problem(`o eh_admin saiu ${rpc('eh_admin').length} vez(es)`);
+    return `ilhas em ${hydrateMs} ms`;
+  }
+
+  if (rel === CONTA_REL && viewer === 'com sessão') {
+    login(BIA);
+    const { page, hydrateMs } = await open(rel);
+    if (!(await ready(page))) problem('a conta não abriu');
+    const bia = await ev(page, STATE);
+    if (bia.content !== true || bia.admin !== false || bia.email !== BIA.email) problem(`a conta de quem não é admin: ${JSON.stringify(bia)}`);
+    const text = await ev(page, "document.querySelector('#pg p.muted').textContent");
+    if (text !== `Você entrou como ${BIA.email}.`) problem(`o texto de quem entrou: ${JSON.stringify(text)}`);
+    return `ilhas em ${hydrateMs} ms`;
+  }
+
+  if (viewer === 'conta excluir') {
+    login(EVA);
+    const { page, hydrateMs } = await open(rel);
+    if (!(await ready(page))) problem('a conta da Eva não abriu');
+    // o "Cancelar" da primeira e o da segunda não pedem nada
+    await pressOn(page, '#btn-excluir');
+    const one = await dialog(page);
+    if (!one || !one.text.includes('Tem certeza que quer excluir sua conta?') || one.ok !== 'Quero excluir' || one.cancel !== 'Cancelar') problem(`a primeira confirmação: ${JSON.stringify(one)}`);
+    await press(page, 'dialog.ui-dlg[open] .ui-dlg-cancelar');
+    await closed(page);
+    await pressOn(page, '#btn-excluir');
+    await dialog(page);
+    await press(page, 'dialog.ui-dlg[open] .ui-dlg-ok');
+    await closed(page);
+    const two = await dialog(page);
+    if (!two || !two.text.includes('Confirme mais uma vez') || two.ok !== 'Excluir definitivamente') problem(`a segunda confirmação: ${JSON.stringify(two)}`);
+    await press(page, 'dialog.ui-dlg[open] .ui-dlg-cancelar');
+    await closed(page);
+    await sleep(300);
+    if (rpc('excluir_minha_conta').length) problem('o "Cancelar" pediu a exclusão');
+    // as duas confirmações; o banco recusa a primeira vez
+    const confirmBoth = async () => {
+      await pressOn(page, '#btn-excluir');
+      await dialog(page);
+      await press(page, 'dialog.ui-dlg[open] .ui-dlg-ok');
+      await closed(page);
+      await dialog(page);
+      await press(page, 'dialog.ui-dlg[open] .ui-dlg-ok');
+      await closed(page);
+    };
+    await confirmBoth();
+    const busy = await page.waitFor("document.getElementById('btn-excluir').disabled", 300).then(() => true, () => false);
+    // o clique no botão desligado não abre outra pergunta nem pede de novo
+    await press(page, '#btn-excluir');
+    await page.waitFor("document.getElementById('msg-excluir').textContent !== ''", 8000).catch(() => {});
+    const refused = await ev(page, "(() => { const m = document.getElementById('msg-excluir'); return { text: m.textContent, erro: m.classList.contains('erro'), disabled: document.getElementById('btn-excluir').disabled, dialog: !!document.querySelector('dialog.ui-dlg[open]') }; })()");
+    if (!busy) problem('o botão não desligou enquanto o pedido corria');
+    if (refused.text !== 'Erro: falhou de propósito' || !refused.erro || refused.disabled || refused.dialog) problem(`a recusa do banco: ${JSON.stringify(refused)}`);
+    if (rpc('excluir_minha_conta').length !== 1) problem(`a exclusão recusada saiu ${rpc('excluir_minha_conta').length} vez(es)`);
+    // agora o banco aceita: sai, apaga a sessão e vai ao início
+    await confirmBoth();
+    await page.waitFor(`location.pathname === ${JSON.stringify(base)}`, 15000).catch(() => problem('não voltou ao início depois de excluir'));
+    await page.waitFor("document.documentElement.dataset.islands === 'hydrated'", 15000).catch(() => {});
+    if (rpc('excluir_minha_conta').length !== 2) problem(`a exclusão saiu ${rpc('excluir_minha_conta').length} vez(es), e devia ser 2`);
+    if (!calls.some((c) => c.path === '/auth/v1/logout')) problem('depois de excluir, não saiu (logout)');
+    if ((await ev(page, `localStorage.getItem(${JSON.stringify(env.SESSION_KEY)})`)) !== null) problem('depois de excluir, a sessão ficou no navegador');
+    if ((await ev(page, "document.getElementById('conta-link')?.hidden")) !== true) problem('depois de excluir, o "Minha Conta" do menu continua à vista');
+    return `ilhas em ${hydrateMs} ms`;
+  }
+
+  if (viewer === 'conta outra aba') {
+    login(GIL);
+    const { page, hydrateMs } = await open(rel);
+    if (!(await ready(page))) problem('a conta do Gil não abriu');
+    // outra aba entra como Helena: a sessão guardada passa a ser dela
+    const h = fakeAuth.register({ user: HELENA });
+    const stored = JSON.stringify({ access_token: h.access, token_type: 'bearer', expires_in: 3600, expires_at: Math.floor(Date.now() / 1000) + 3600, refresh_token: h.refreshToken, user: h.user });
+    await ev(page, `localStorage.setItem(${JSON.stringify(env.SESSION_KEY)}, ${JSON.stringify(stored)})`);
+    await pressOn(page, '#btn-excluir');
+    await dialog(page);
+    await press(page, 'dialog.ui-dlg[open] .ui-dlg-ok');
+    await closed(page);
+    await dialog(page);
+    await press(page, 'dialog.ui-dlg[open] .ui-dlg-ok');
+    await closed(page);
+    const error = await dialog(page);
+    if (!error || !error.text.includes(OTHER_ACCOUNT) || error.ok !== 'Fechar') problem(`o aviso da outra conta: ${JSON.stringify(error)}`);
+    if (error) await press(page, 'dialog.ui-dlg[open] .ui-dlg-ok');
+    await page.waitFor(`document.getElementById('conta-email')?.textContent === ${JSON.stringify(HELENA.email)}`, 15000)
+      .catch(() => problem('a página não abriu de novo com a conta de agora'));
+    if (rpc('excluir_minha_conta').length) problem(`a exclusão saiu com a sessão de outra conta: ${rpc('excluir_minha_conta').length}`);
+    return `ilhas em ${hydrateMs} ms`;
+  }
+
+  if (viewer === 'admin relê negado') {
+    login(IVO);
+    const { page, hydrateMs } = await open(rel);
+    if (!(await ready(page))) problem('a lista não abriu');
+    await pressOn(page, `#contas-tab tr[data-uid="${IVO.id}"] [data-act=excluir]`);
+    await dialog(page);
+    await press(page, 'dialog.ui-dlg[open] .ui-dlg-ok');
+    await closed(page);
+    await page.waitFor("!document.getElementById('negado').hidden", 8000).catch(() => problem('a releitura não deu "Acesso restrito."'));
+    const got = await ev(page, STATE);
+    if (got.denied !== true || got.content !== false) problem(`"Acesso restrito." com a tabela velha escondida: ${JSON.stringify(got)}`);
+    return `ilhas em ${hydrateMs} ms`;
+  }
+
+  if (viewer === 'admin relê sem rede') {
+    login(JU);
+    const scenario = ctx.session.scenario;
+    const { page, hydrateMs } = await open(rel);
+    if (!(await ready(page))) problem('a lista não abriu');
+    const del = `#contas-tab tr[data-uid="p2-ju-a"] [data-act=excluir]`;
+    await pressOn(page, del);
+    await dialog(page);
+    await press(page, 'dialog.ui-dlg[open] .ui-dlg-ok');
+    await closed(page);
+    // a exclusão já saiu (o servidor segura 400 ms): a sessão vence e a renovação cai por rede
+    if (!(await waitUntil(() => rpc('admin_excluir_conta').length === 1, 3000))) problem('a exclusão não saiu');
+    scenario.refresh = 'rede';
+    await ev(page, `(() => { const k = ${JSON.stringify(env.SESSION_KEY)}; const s = JSON.parse(localStorage.getItem(k)); s.expires_at = Math.floor(Date.now() / 1000) - 10; localStorage.setItem(k, JSON.stringify(s)); })()`);
+    const error = await dialog(page);
+    if (!error || !error.text.includes(UNREACHABLE) || error.ok !== 'Fechar') problem(`o aviso sem rede pelo diálogo: ${JSON.stringify(error)}`);
+    if (error) await press(page, 'dialog.ui-dlg[open] .ui-dlg-ok');
+    await closed(page);
+    const back = await ev(page, `document.querySelector(${JSON.stringify(del)})?.disabled`);
+    if (back !== false) problem(`o "Excluir" não voltou depois da releitura sem rede: ${back}`);
+    if (rpc('admin_listar_contas').length !== 1) problem(`a lista saiu ${rpc('admin_listar_contas').length} vez(es) sem rede`);
+    return `ilhas em ${hydrateMs} ms`;
+  }
+
+  if (viewer === 'admin duas exclusões') {
+    login(LEO);
+    const { page, hydrateMs } = await open(rel);
+    if (!(await ready(page))) problem('a lista não abriu');
+    const del = (uid) => `#contas-tab tr[data-uid="${uid}"] [data-act=excluir]`;
+    await pressOn(page, del('p2-leo-a'));
+    await dialog(page);
+    await press(page, 'dialog.ui-dlg[open] .ui-dlg-ok');
+    await closed(page);
+    // a releitura começou e demora: todos os "Excluir" desligados, e o clique na outra linha não pergunta
+    if (!(await waitUntil(() => rpc('admin_listar_contas').length === 2, 5000))) problem('a releitura não começou');
+    const all = await ev(page, "[...document.querySelectorAll('#contas-tab [data-act=excluir]')].map((b) => b.disabled)");
+    if (!all.length || all.some((d) => !d)) problem(`os "Excluir" durante a releitura: ${JSON.stringify(all)}`);
+    await press(page, del('p2-leo-b'));
+    const second = await page.waitFor("!!document.querySelector('dialog.ui-dlg[open]')", 300).then(() => true, () => false);
+    if (second) {
+      problem('o "Excluir" de outra linha perguntou durante a releitura');
+      await press(page, 'dialog.ui-dlg[open] .ui-dlg-ok');
+      await closed(page);
+    }
+    await page.waitFor(`!document.querySelector(${JSON.stringify(del('p2-leo-a'))})`, 8000).catch(() => problem('a conta excluída não saiu da lista'));
+    await sleep(2000);
+    const rows = await ev(page, "[...document.querySelectorAll('#contas-tab tbody tr')].map((r) => r.dataset.uid)");
+    if (JSON.stringify(rows) !== JSON.stringify([LEO.id, 'p2-leo-b'])) problem(`a lista depois das releituras: ${JSON.stringify(rows)}`);
+    const enabled = await ev(page, "[...document.querySelectorAll('#contas-tab [data-act=excluir]')].every((b) => !b.disabled)");
+    if (!enabled) problem('os "Excluir" não voltaram depois da releitura');
+    return `ilhas em ${hydrateMs} ms`;
+  }
+
+  if (viewer === 'admin não admin' || viewer === 'admin eh_admin falha') {
+    login(viewer === 'admin não admin' ? BIA : CAIO);
+    const { page, hydrateMs } = await open(rel);
+    if (!(await ready(page))) problem('a página não saiu do "Carregando…"');
+    const got = await ev(page, STATE);
+    if (got.denied !== true || got.content !== false) problem(`"Acesso restrito." e a lista escondida: ${JSON.stringify(got)}`);
+    if (rpc('admin_listar_contas').length) problem('quem não é admin pediu a lista das contas');
+    return `ilhas em ${hydrateMs} ms`;
+  }
+
+  if (viewer === 'admin com o banco recusando') {
+    login(DUDA);
+    const { page, hydrateMs } = await open(rel);
+    if (!(await ready(page))) problem('a página não saiu do "Carregando…"');
+    const got = await ev(page, STATE);
+    const rows = await ev(page, "document.querySelectorAll('#contas-tab tbody tr').length");
+    if (got.content !== true || rows !== 0) problem(`com o banco devolvendo a lista vazia, nenhuma conta aparece: ${JSON.stringify({ got, rows })}`);
+    // a exclusão pedida à mão: o servidor falso recusa, como a `admin_excluir_conta` (`migracao-3.sql:57`)
+    const answer = await ev(page, `fetch(${JSON.stringify(`${fakeAuth.url}/rest/v1/rpc/admin_excluir_conta`)}, { method: 'POST', headers: { 'content-type': 'application/json', apikey: document.querySelector('meta[name="centelha-supabase-anon"]')?.content ?? '', authorization: 'Bearer ' + JSON.parse(localStorage.getItem(${JSON.stringify(env.SESSION_KEY)})).access_token }, body: JSON.stringify({ p_uid: ${JSON.stringify(ANA.id)} }) }).then((r) => r.status)`);
+    if (answer !== 400) problem(`o servidor falso não recusou a exclusão: ${answer}`);
+    return `ilhas em ${hydrateMs} ms`;
+  }
+
+  if (rel === ADMIN_REL && viewer === 'com sessão') {
+    login(ANA);
+    const { page, hydrateMs } = await open(rel);
+    if (!(await ready(page))) problem('a lista não abriu');
+    const ROWS = `[...document.querySelectorAll('#contas-tab tbody tr')].map((r) => ({ uid: r.dataset.uid, email: r.dataset.email, cells: [...r.cells].map((c) => c.textContent), html: r.cells[0].innerHTML }))`;
+    const rows = await ev(page, ROWS);
+    const want = [
+      { uid: ANA.id, email: ANA.email, cells: ['Ana', `${ANA.email} (você)`, '02/01/2026', '★', 'Excluir'], html: 'Ana' },
+      { uid: 'p2-conta-xss', email: 'ze"<i>@exemplo.invalid', cells: ['<b>Zé</b>', 'ze"<i>@exemplo.invalid', '', '', 'Excluir'], html: '&lt;b&gt;Zé&lt;/b&gt;' },
+      { uid: 'p2-conta-sem-nome', email: 'sem@exemplo.invalid', cells: ['', 'sem@exemplo.invalid', '04/03/2026', '', 'Excluir'], html: '' },
+      { uid: 'p2-conta-recusa', email: 'recusa@exemplo.invalid', cells: ['Recusa', 'recusa@exemplo.invalid', '06/05/2026', '', 'Excluir'], html: 'Recusa' },
+    ];
+    if (JSON.stringify(rows) !== JSON.stringify(want)) problem(`a tabela: ${JSON.stringify(rows)}`);
+    if (await ev(page, "!!document.querySelector('#contas-tab b, #contas-tab i')")) problem('o HTML do nome ou do e-mail virou elemento');
+    const del = (uid) => `#contas-tab tr[data-uid="${uid}"] [data-act=excluir]`;
+    // "Cancelar" não pede nada
+    await pressOn(page, del('p2-conta-sem-nome'));
+    const ask = await dialog(page);
+    if (!ask || !ask.text.includes('Excluir a conta sem@exemplo.invalid e todos os dados dela?') || ask.ok !== 'Excluir') problem(`a pergunta do "Excluir": ${JSON.stringify(ask)}`);
+    await press(page, 'dialog.ui-dlg[open] .ui-dlg-cancelar');
+    await closed(page);
+    await sleep(200);
+    if (rpc('admin_excluir_conta').length) problem('o "Cancelar" pediu a exclusão');
+    // "Excluir", e o segundo clique enquanto o pedido corre
+    const lists = rpc('admin_listar_contas').length;
+    await pressOn(page, del('p2-conta-sem-nome'));
+    await dialog(page);
+    await press(page, 'dialog.ui-dlg[open] .ui-dlg-ok');
+    await closed(page);
+    const busy = await page.waitFor(`document.querySelector(${JSON.stringify(del('p2-conta-sem-nome'))}).disabled`, 300).then(() => true, () => false);
+    await press(page, del('p2-conta-sem-nome'));
+    const second = await page.waitFor("!!document.querySelector('dialog.ui-dlg[open]')", 300).then(() => true, () => false);
+    await page.waitFor(`!document.querySelector(${JSON.stringify(del('p2-conta-sem-nome'))})`, 8000).catch(() => problem('a conta excluída não saiu da lista'));
+    if (!busy || second) problem(`o botão desligado enquanto o pedido corre: ${JSON.stringify({ busy, second })}`);
+    const sent = rpc('admin_excluir_conta');
+    if (sent.length !== 1 || sent[0].body !== JSON.stringify({ p_uid: 'p2-conta-sem-nome' })) problem(`o pedido da exclusão: ${JSON.stringify(sent)}`);
+    if (rpc('admin_listar_contas').length !== lists + 1) problem('a lista não foi lida de novo depois de excluir');
+    // o banco recusa: o diálogo de erro, e o botão volta
+    await pressOn(page, del('p2-conta-recusa'));
+    await dialog(page);
+    await press(page, 'dialog.ui-dlg[open] .ui-dlg-ok');
+    await closed(page);
+    const error = await dialog(page);
+    if (!error || !error.text.includes('Erro: nao permitido') || error.ok !== 'Fechar' || error.cancel !== null) problem(`o erro do banco: ${JSON.stringify(error)}`);
+    await press(page, 'dialog.ui-dlg[open] .ui-dlg-ok');
+    await closed(page);
+    const back = await ev(page, `document.querySelector(${JSON.stringify(del('p2-conta-recusa'))})?.disabled`);
+    if (back !== false) problem(`o "Excluir" recusado não voltou: ${back}`);
+    await waitUntil(() => rpc('admin_excluir_conta').length === 2, 2000);
+    return `ilhas em ${hydrateMs} ms`;
+  }
+
+  problem('entrada desconhecida');
+  return '';
+}
