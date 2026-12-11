@@ -34,7 +34,7 @@
     },
     {
       "arquivo": "pkg/centelha_criaturas_bg.wasm",
-      "base": 199409,
+      "base": 199475,
       "teto": 204000,
       "motivo": "a janela do \"Adicionar à Mesa\" do bestiário (tarefa 108) custa uns 11 KB com gzip no pacote das Criaturas, que o bestiário só baixa no clique."
     },
