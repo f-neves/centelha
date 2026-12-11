@@ -1259,6 +1259,9 @@ html[data-theme='classico'][data-fundo="ficha"] body.page-ficha .sheet-frame {
       animation: none; filter: brightness(1.18) drop-shadow(0 0 .128em currentColor);
     }
   }
+  /* a apagada fica parada e sem brilho, como no site atual (lá o `cs-respiro` global do CentelhaSpark.astro é
+     escopado e não chega à ficha; aqui o `.centelha-spark` da folha chega, e esta regra o desfaz) */
+  .dots[data-kind="centelha"] .dot svg.centelha-spark.apagada { animation: none; filter: none; }
   .rollv { background: none; border: none; cursor: pointer; font-size: var(--fs-rotulo); opacity: .35; margin-left: .35rem; padding: 0; line-height: 1; }
   .rollv:hover { opacity: 1; }
   .specbtn { background: none; border: none; cursor: pointer; font-size: var(--fs-micro); opacity: .4; margin-left: .35rem; padding: 0; line-height: 1; color: var(--gold); }

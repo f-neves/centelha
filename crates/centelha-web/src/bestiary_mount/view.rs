@@ -35,6 +35,9 @@
 //!   animada nem aparece (a parada a substitui, pelo CSS do `Spark`), e o SMIL
 //!   dela fica pausado.
 //!
+//! - **a troca de Forma** (tarefa 107): o seletor "Forma" do card mostra o painel da forma escolhida (o
+//!   script do `BestaCard.astro`, fonte 05ec83bc).
+//!
 //! Diferença de propósito: o "Adicionar à Mesa" tem a classe `besta-info`, e no
 //! site atual o clique nele abre também o cartão de Informações, por baixo do
 //! diálogo da mesa. Aqui o botão fica fora do seletor do cartão; a mesa não é
@@ -470,6 +473,38 @@ fn open_card(document: &Document, dialog: &HtmlDialogElement, card: &Element, te
     }
 }
 
+/// O seletor "Forma" de cada card (port do script do `BestaCard.astro`): a forma escolhida mostra o seu painel e
+/// esconde os outros, e fora da forma principal os botões de Poderes e de Habilidades somem (as formas trazem os
+/// delas no próprio painel). Ouve o `change` no documento, como o site atual: vale para as fichas montadas depois.
+fn bind_forms(document: &Document) {
+    listen(document, "change", |ev| {
+        let Some(select) = target_closest(&ev, ".besta-forma-escolha")
+            .and_then(|e| e.dyn_into::<web_sys::HtmlSelectElement>().ok())
+        else {
+            return;
+        };
+        let Some(card) = select.closest(".besta").ok().flatten() else {
+            return;
+        };
+        let value = select.value();
+        let main = select.selected_index() == 0;
+        let each = |selector: &str, hide: &dyn Fn(&HtmlElement) -> bool| {
+            let Ok(found) = card.query_selector_all(selector) else {
+                return;
+            };
+            for i in 0..found.length() {
+                if let Some(el) = found.get(i).and_then(|n| n.dyn_into::<HtmlElement>().ok()) {
+                    el.set_hidden(hide(&el));
+                }
+            }
+        };
+        each("[data-forma-painel]", &|p| {
+            p.get_attribute("data-forma-painel").as_deref() != Some(value.as_str())
+        });
+        each(".besta-mech, .besta-treino", &|_| !main);
+    });
+}
+
 fn bind_card(document: &Document, list: &Element) {
     let Some(dialog) = by_id::<HtmlDialogElement>(document, "infobox") else {
         return;
@@ -720,6 +755,7 @@ impl Sparks {
 pub(super) fn start(window: &Window, document: &Document, list: &Element) -> (Sparks, MountAll) {
     let mount_all = bind_viewer(document, list);
     bind_card(document, list);
+    bind_forms(document);
     bind_back_to_top(window, document);
     let sparks = Sparks::new(window);
     sparks.watch(list);
