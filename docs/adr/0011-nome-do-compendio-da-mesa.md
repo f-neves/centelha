@@ -30,6 +30,7 @@ varredura abriria a porta para o rastro que ela existe para pegar.
 ## Consequências
 - O `bancoAntigo` do site atual passa a ser portado inteiro no `centelha-supabase` (o Diário, as Criaturas e o Escudo
   usam o mesmo), e a diferença de propósito anotada no contrato por causa das duas palavras deixa de existir.
+- O gancho pre-commit (`scripts/hooks/termos.sh` e `pre-commit`) leva a mesma regra (`LUGARES_CODICE` e `mascara_codice`); mudar uma pede mudar a outra.
 - A exceção tem teste próprio em `xtask/src/scan.rs`: os três nomes exatos passam nos três lugares; o termo solto, um
   nome com letra a mais e os nomes fora dos lugares continuam barrados.
 - Outra tela que precise do nome (o Compêndio, os Mapas) usa as constantes do `centelha-supabase`; se precisar dele em
