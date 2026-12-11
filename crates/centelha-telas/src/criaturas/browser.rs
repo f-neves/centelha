@@ -66,6 +66,9 @@ struct DomPage {
     bestiary: RefCell<Option<Promise>>,
     /// Quem a janela da variante responde agora.
     answer: Rc<RefCell<Option<Function>>>,
+    /// O botão da variante clicado com a janela aberta e ninguém esperando (entre o "Voltar ao original" desistido
+    /// e a espera seguinte): a espera seguinte o recebe, em vez de o clique se perder. Tarefa 110.
+    early: Rc<RefCell<Option<&'static str>>>,
 }
 
 fn element(doc: &Document, id: &str) -> Option<HtmlElement> {
@@ -250,28 +253,52 @@ impl DomPage {
         }
     }
 
+    /// A resposta da janela da variante.
+    fn choice(&self, got: Option<&str>) -> VariantChoice {
+        match got {
+            Some("salvar") => VariantChoice::Save(Box::new(self.read_fields())),
+            Some("limpar") => VariantChoice::Clear,
+            _ => VariantChoice::Cancel,
+        }
+    }
+
     /// Os botões da janela da variante, uma vez: cada um responde a quem espera.
     fn wire_variant(&self) {
         let Some(dlg) = self.dialog() else {
             return;
         };
         let reply = |answer: &Rc<RefCell<Option<Function>>>, what: &str| {
-            if let Some(f) = answer.borrow_mut().take() {
+            let waiting = answer.borrow_mut().take();
+            if let Some(f) = &waiting {
                 let _ = f.call1(&JsValue::NULL, &JsValue::from_str(what));
             }
+            waiting.is_some()
         };
         for (id, what) in [(ids::V_SAVE, "salvar"), (ids::V_CLEAR, "limpar")] {
             if let Some(b) = self.doc.get_element_by_id(id) {
-                let answer = Rc::clone(&self.answer);
-                listen(&b, "click", move |_| reply(&answer, what));
+                let (answer, early, d) =
+                    (Rc::clone(&self.answer), Rc::clone(&self.early), dlg.clone());
+                listen(&b, "click", move |_| {
+                    if !reply(&answer, what) && d.open() {
+                        *early.borrow_mut() = Some(what);
+                    }
+                });
             }
         }
         if let Some(b) = self.doc.get_element_by_id(ids::V_CANCEL) {
             let d = dlg.clone();
             listen(&b, "click", move |_| d.close());
         }
-        let answer = Rc::clone(&self.answer);
-        listen(&dlg, "close", move |_| reply(&answer, "cancelar"));
+        // O `close` chega numa tarefa depois do `close()`: o de uma abertura anterior pode chegar com a janela já
+        // reaberta, e não responde pela nova (a janela aberta é a prova). Tarefa 110.
+        let (answer, early, d) = (Rc::clone(&self.answer), Rc::clone(&self.early), dlg.clone());
+        listen(&dlg, "close", move |_| {
+            if d.open() {
+                return;
+            }
+            early.borrow_mut().take();
+            reply(&answer, "cancelar");
+        });
     }
 
     /// A janela do card: fechar (o X, o fundo, o Esc) e as trocas de dentro dele.
@@ -482,6 +509,13 @@ impl Page for DomPage {
         let Some(dlg) = self.dialog() else {
             return VariantChoice::Cancel;
         };
+        // a janela nova esquece o clique de antes; a que segue aberta recebe o clique que chegou sem ninguém esperando
+        let early = self.early.borrow_mut().take();
+        if opened.is_none()
+            && let Some(what) = early
+        {
+            return self.choice(Some(what));
+        }
         let answer = Rc::clone(&self.answer);
         let wait = Promise::new(&mut |resolve: Function, _| {
             *answer.borrow_mut() = Some(resolve);
@@ -506,11 +540,7 @@ impl Page for DomPage {
             }
         }
         let got = JsFuture::from(wait).await.ok().and_then(|v| v.as_string());
-        match got.as_deref() {
-            Some("salvar") => VariantChoice::Save(Box::new(self.read_fields())),
-            Some("limpar") => VariantChoice::Clear,
-            _ => VariantChoice::Cancel,
-        }
+        self.choice(got.as_deref())
     }
 
     fn close_variant(&self) {
@@ -651,6 +681,7 @@ pub async fn montar<A: RosterApi + 'static>(
         timers: RefCell::new(HashMap::new()),
         bestiary: RefCell::new(Some(bestiary)),
         answer: Rc::new(RefCell::new(None)),
+        early: Rc::new(RefCell::new(None)),
     });
     page.wire();
     page.wire_variant();

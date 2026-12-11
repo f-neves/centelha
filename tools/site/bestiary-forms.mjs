@@ -52,6 +52,8 @@ export function diffForms(want, got, label, max = 20) {
   if (ids(want) !== ids(got)) out.push(`${label}: os cards com Forma diferem (${ids(want)} lá; ${ids(got)} aqui)`);
   for (const [id, opts] of Object.entries(want)) {
     const mine = got[id] ?? [];
+    // as opções que só existem aqui também contam: a mesma quantidade, na mesma ordem
+    if (mine.length !== opts.length) out.push(`${label}: ${id}: ${mine.length} formas aqui (${mine.map((m) => m[0]).join(', ')}), e não ${opts.length} (${opts.map((o) => o[0]).join(', ')})`);
     opts.forEach((o, i) => {
       const m = mine[i];
       if (JSON.stringify(o) !== JSON.stringify(m)) {

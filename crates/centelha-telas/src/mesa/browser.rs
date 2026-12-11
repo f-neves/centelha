@@ -581,9 +581,14 @@ impl DomPage {
                     }
                 })
             };
+            // O `close` chega numa tarefa depois do `close()`: o de uma abertura anterior pode chegar com o diálogo
+            // já reaberto, e não responde por esta (o diálogo aberto é a prova). Tarefa 110.
             let no = {
-                let r = resolve.clone();
+                let (r, d) = (resolve.clone(), dlg.clone());
                 Closure::<dyn FnMut(Event)>::new(move |_| {
+                    if d.open() {
+                        return;
+                    }
                     let _ = r.call1(&JsValue::NULL, &JsValue::FALSE);
                 })
             };
