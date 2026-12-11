@@ -79,6 +79,22 @@ impl Page for DomPage {
         ui_dialog::open(&self.doc, &d).await.is_some()
     }
 
+    async fn error(&self, text: &str) {
+        let d = Dialog {
+            title: "Erro",
+            message: Some(text),
+            field: None,
+            ok: "Fechar",
+            cancel: None,
+            danger: true,
+        };
+        let _ = ui_dialog::open(&self.doc, &d).await;
+    }
+
+    fn reload(&self) {
+        let _ = self.window.location().reload();
+    }
+
     fn go(&self, url: &str) {
         let _ = self.window.location().set_href(url);
     }
@@ -103,15 +119,21 @@ pub async fn montar<A: AccountApi + 'static>(doc: &Document, base: &str, api: A)
         return;
     };
     let (page, api, base) = (Rc::new(page), Rc::new(api), Rc::new(base.to_owned()));
-    if !super::load(&*page, &*api, &base).await {
+    let Some(shown) = super::load(&*page, &*api, &base).await else {
         return;
-    }
+    };
+    let shown = Rc::new(shown);
     let (p, a, b) = (Rc::clone(&page), Rc::clone(&api), Rc::clone(&base));
     listen(&page.delete, "click", move |_| {
         if p.delete.disabled() {
             return;
         }
-        let (p, a, b) = (Rc::clone(&p), Rc::clone(&a), Rc::clone(&b));
-        spawn_local(async move { super::delete(&*p, &*a, &b).await });
+        let (p, a, b, s) = (
+            Rc::clone(&p),
+            Rc::clone(&a),
+            Rc::clone(&b),
+            Rc::clone(&shown),
+        );
+        spawn_local(async move { super::delete(&*p, &*a, &b, &s).await });
     });
 }

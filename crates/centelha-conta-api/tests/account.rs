@@ -168,6 +168,7 @@ fn the_account_reads_the_email_and_asks_eh_admin_once() {
         assert_eq!(
             read,
             AccountRead::Ready {
+                user_id: USER.to_owned(),
                 email: "ana@exemplo.invalid".to_owned(),
                 is_admin: admin
             }
@@ -189,7 +190,7 @@ fn without_a_session_nothing_is_asked() {
         AdminRead::NoSession
     );
     assert_eq!(
-        with_api(&script, &s, async |a| a.delete_my_account().await),
+        with_api(&script, &s, async |a| a.delete_my_account(USER).await),
         Deleted::NoSession
     );
     assert!(script.routes().is_empty());
@@ -207,7 +208,7 @@ fn deleting_my_account_then_signing_out_clears_the_session() {
     ]);
     let s = storage(true);
     let done = with_api(&script, &s, async |a| {
-        let d = a.delete_my_account().await;
+        let d = a.delete_my_account(USER).await;
         AccountApi::sign_out(a).await;
         d
     });
@@ -216,7 +217,8 @@ fn deleting_my_account_then_signing_out_clears_the_session() {
     assert_eq!(s.get(&storage_key(&config())), None);
     let r = &script.requests.borrow()[0];
     assert_eq!(r.method.as_str(), "POST");
-    assert_eq!(r.body.as_deref(), None.or(r.body.as_deref()));
+    // o rpc sem argumentos manda um objeto vazio (`Mutation::rpc` com `None`)
+    assert_eq!(r.body.as_deref(), Some("{}"));
 }
 
 #[test]
@@ -224,7 +226,7 @@ fn the_bank_refusing_to_delete_is_said_as_the_site_says_it() {
     let script = Script::new(&[("excluir_minha_conta", refused("nao autenticado"))]);
     let s = storage(true);
     assert_eq!(
-        with_api(&script, &s, async |a| a.delete_my_account().await),
+        with_api(&script, &s, async |a| a.delete_my_account(USER).await),
         Deleted::Failed("Erro: nao autenticado".to_owned())
     );
     // a sessão fica
@@ -244,7 +246,9 @@ fn admin_opens_only_when_eh_admin_says_true() {
     }
     let rows = json!([
         {"id": USER, "nome": "Ana", "email": "ana@exemplo.invalid", "is_admin": true, "criado_em": "2026-12-01T13:00:00+00:00"},
-        {"id": "u2", "nome": null, "email": "bia@exemplo.invalid", "is_admin": false, "criado_em": "2026-12-02T13:00:00+00:00"},
+        // o `nome` vem com `coalesce(p.nome, '')`: a conta sem nome no perfil chega vazia; o `email` e o `criado_em`
+        // podem vir nulos
+        {"id": "u2", "nome": "", "email": null, "is_admin": false, "criado_em": null},
     ]);
     let script = Script::new(&[
         ("eh_admin", ok(json!(true))),
@@ -258,7 +262,10 @@ fn admin_opens_only_when_eh_admin_says_true() {
     assert_eq!(user_id, USER);
     let accounts = accounts.unwrap();
     assert_eq!(accounts.len(), 2);
-    assert_eq!(accounts[1].email, "bia@exemplo.invalid");
+    assert_eq!(
+        (accounts[1].email.as_str(), accounts[1].created_at.as_str()),
+        ("", "")
+    );
     assert_eq!(script.routes(), ["eh_admin", "admin_listar_contas"]);
 }
 
@@ -287,4 +294,36 @@ fn admin_list_refused_and_delete_refused() {
     assert!(last.url.ends_with("/rest/v1/rpc/admin_excluir_conta"));
     let body: Value = serde_json::from_str(last.body.as_deref().unwrap()).unwrap();
     assert_eq!(body, json!({"p_uid": "u2"}));
+}
+
+#[test]
+fn a_session_of_another_account_deletes_nothing() {
+    // a página mostrou a conta `u-outra`; a sessão de agora é de `USER` (outra aba entrou noutra conta)
+    let script = Script::new(&[]);
+    let s = storage(true);
+    assert_eq!(
+        with_api(&script, &s, async |a| a.delete_my_account("u-outra").await),
+        Deleted::OtherAccount
+    );
+    assert!(script.routes().is_empty());
+}
+
+#[test]
+fn a_null_id_or_is_admin_is_an_error_not_an_empty_row() {
+    for row in [
+        json!({"id": null, "nome": "", "email": "x@exemplo.invalid", "is_admin": false, "criado_em": null}),
+        json!({"id": "u2", "nome": "", "email": "x@exemplo.invalid", "is_admin": null, "criado_em": null}),
+        json!({"id": "u2", "nome": null, "email": "x@exemplo.invalid", "is_admin": false, "criado_em": null}),
+    ] {
+        let script = Script::new(&[
+            ("eh_admin", ok(json!(true))),
+            ("admin_listar_contas", ok(json!([row]))),
+        ]);
+        let AdminRead::Ready { accounts, .. } =
+            with_api(&script, &storage(true), async |a| a.read_admin().await)
+        else {
+            panic!("admin")
+        };
+        assert!(accounts.is_err(), "{row}");
+    }
 }

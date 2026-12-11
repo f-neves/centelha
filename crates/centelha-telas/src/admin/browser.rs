@@ -37,22 +37,12 @@ impl DomPage {
             table: by_id(doc, ids::TABLE)?,
         })
     }
-
-    fn row_button(&self, user_id: &str) -> Option<HtmlButtonElement> {
-        let rows = self.table.query_selector_all("tr[data-uid]").ok()?;
-        (0..rows.length())
-            .filter_map(|i| rows.item(i)?.dyn_into::<Element>().ok())
-            .find(|r| r.get_attribute("data-uid").as_deref() == Some(user_id))?
-            .query_selector("[data-act=excluir]")
-            .ok()??
-            .dyn_into()
-            .ok()
-    }
 }
 
 impl Page for DomPage {
     fn show_denied(&self) {
         self.loading.set_hidden(true);
+        self.content.set_hidden(true);
         self.denied.set_hidden(false);
     }
 
@@ -71,8 +61,13 @@ impl Page for DomPage {
         self.table.set_inner_html(html);
     }
 
-    fn set_row_busy(&self, user_id: &str, busy: bool) {
-        if let Some(b) = self.row_button(user_id) {
+    fn set_busy(&self, busy: bool) {
+        let Ok(buttons) = self.table.query_selector_all("[data-act=excluir]") else {
+            return;
+        };
+        for b in (0..buttons.length())
+            .filter_map(|i| buttons.item(i)?.dyn_into::<HtmlButtonElement>().ok())
+        {
             b.set_disabled(busy);
         }
     }

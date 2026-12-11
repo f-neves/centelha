@@ -488,8 +488,8 @@ impl AccountApi for BrowserApi {
         self.session_api().read_account().await
     }
 
-    async fn delete_my_account(&self) -> Deleted {
-        self.session_api().delete_my_account().await
+    async fn delete_my_account(&self, user_id: &str) -> Deleted {
+        self.session_api().delete_my_account(user_id).await
     }
 
     async fn sign_out(&self) {

@@ -250,7 +250,7 @@ pub fn Layout(base: String, page: PageInfo, children: Children) -> impl IntoView
                     </a>
                     // "Minha Conta" nasce escondido; o `account.js` o mostra a quem tem sessão (tarefa 106). O "Admin"
                     // do atual não está no menu: o link mora em `conta/`.
-                    <a href=nav::url(&base, "conta") id="conta-link" hidden>
+                    <a href=nav::url(&base, "conta") id="conta-link" hidden aria-current=is_active("conta").then_some("page")>
                         <span class="num">"◆"</span>
                         <span>"Minha Conta"</span>
                     </a>

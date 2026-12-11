@@ -13,7 +13,13 @@
 //! - o `id` da conta ia sem escape no `data-uid`;
 //! - o duplo clique em "Excluir" podia pedir a exclusão duas vezes: o botão fica desligado enquanto o pedido
 //!   corre;
-//! - a sessão que não dá para renovar por falta de rede deixava "Carregando…" para sempre.
+//! - a sessão que não dá para renovar por falta de rede deixava "Carregando…" para sempre;
+//! - depois de excluir, uma releitura lenta que chegava por último recolocava a linha excluída: todos os
+//!   "Excluir" ficam desligados até a releitura terminar (tarefa 125);
+//! - a releitura que dava "Acesso restrito." deixava a tabela velha à vista, e a que falhava por rede deixava o
+//!   botão desligado sem aviso.
+//!
+//! O `eh_admin` é relido depois de excluir, como no atual (a releitura passa pelo [`load`]).
 
 #[cfg(target_arch = "wasm32")]
 mod browser;
@@ -40,7 +46,7 @@ pub mod ids {
 
 /// O que a tela pede à página (o DOM no navegador; uma página de mentira no teste).
 pub trait Page {
-    /// Esconde o "Carregando…" e mostra "Acesso restrito.".
+    /// Esconde o "Carregando…" e a lista, e mostra "Acesso restrito.".
     fn show_denied(&self);
     /// Esconde o "Carregando…" e mostra a lista.
     fn show_content(&self);
@@ -48,8 +54,8 @@ pub trait Page {
     fn loading_failed(&self, text: &str);
     /// O HTML de dentro da tabela das contas.
     fn set_table(&self, html: &str);
-    /// Liga ou desliga o "Excluir" da conta `user_id`.
-    fn set_row_busy(&self, user_id: &str, busy: bool);
+    /// Liga ou desliga todos os "Excluir" da tabela.
+    fn set_busy(&self, busy: bool);
     /// O `uiConfirmar` com `perigo`.
     fn confirm(&self, title: &str, text: &str, ok: &str) -> impl Future<Output = bool>;
     /// O `uiErro`.
@@ -97,7 +103,11 @@ pub fn table_html(
 
 /// Abre a página. Devolve o `id` de quem está quando é admin e a lista foi escrita.
 pub async fn load<P: Page, A: AdminApi>(page: &P, api: &A, base: &str) -> Option<String> {
-    match api.read_admin().await {
+    answer(page, base, api.read_admin().await)
+}
+
+fn answer<P: Page>(page: &P, base: &str, read: AdminRead) -> Option<String> {
+    match read {
         AdminRead::NoSession => {
             page.replace(&login_url(base, &page.here()));
             None
@@ -118,9 +128,10 @@ pub async fn load<P: Page, A: AdminApi>(page: &P, api: &A, base: &str) -> Option
     }
 }
 
-/// "Excluir" de uma conta: confirma, exclui e, quando deu, lê a lista de novo. Devolve se a lista foi relida. O
-/// botão da linha fica desligado desde o clique: o diálogo leva um instante para fechar, e um segundo clique nesse
-/// meio abria outra pergunta.
+/// "Excluir" de uma conta: confirma, exclui e, quando deu, lê a lista de novo. Devolve se a lista foi relida. Os
+/// "Excluir" ficam desligados desde o clique até a releitura terminar: o diálogo leva um instante para fechar (um
+/// segundo clique nesse meio abria outra pergunta), e duas exclusões seguidas faziam duas releituras, das quais a
+/// mais velha podia chegar por último e recolocar a linha excluída.
 pub async fn delete<P: Page, A: AdminApi>(
     page: &P,
     api: &A,
@@ -128,7 +139,7 @@ pub async fn delete<P: Page, A: AdminApi>(
     user_id: &str,
     email: &str,
 ) -> bool {
-    page.set_row_busy(user_id, true);
+    page.set_busy(true);
     if !page
         .confirm(
             DELETE_ACCOUNT_TITLE,
@@ -137,13 +148,13 @@ pub async fn delete<P: Page, A: AdminApi>(
         )
         .await
     {
-        page.set_row_busy(user_id, false);
+        page.set_busy(false);
         return false;
     }
     match api.delete_account(user_id).await {
-        Deleted::Done => load(page, api, base).await.is_some(),
+        Deleted::Done => reload(page, api, base).await,
         Deleted::Failed(text) => {
-            page.set_row_busy(user_id, false);
+            page.set_busy(false);
             page.error(&text).await;
             false
         }
@@ -151,10 +162,24 @@ pub async fn delete<P: Page, A: AdminApi>(
             page.replace(&login_url(base, &page.here()));
             false
         }
-        Deleted::Unreachable => {
-            page.set_row_busy(user_id, false);
+        // `OtherAccount` não vem daqui: só a exclusão da própria conta confere de quem é a sessão
+        Deleted::Unreachable | Deleted::OtherAccount => {
+            page.set_busy(false);
             page.error(UNREACHABLE_TEXT).await;
             false
         }
+    }
+}
+
+/// A releitura depois de excluir. A tabela nova traz os botões ligados; o "Acesso restrito." esconde a lista; sem
+/// rede, a tabela velha volta a ter os botões e o aviso vai pelo diálogo (o "Carregando…" já está escondido).
+async fn reload<P: Page, A: AdminApi>(page: &P, api: &A, base: &str) -> bool {
+    match api.read_admin().await {
+        AdminRead::Unreachable => {
+            page.set_busy(false);
+            page.error(UNREACHABLE_TEXT).await;
+            false
+        }
+        read => answer(page, base, read).is_some(),
     }
 }

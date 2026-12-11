@@ -92,10 +92,10 @@ pub use shield_page::{
 };
 
 pub use account_page::{
-    ACCOUNT_PAGE, ADMIN_PAGE, AccountApi, AccountRead, AdminApi, AdminRead, DELETE_ACCOUNT_OK,
-    DELETE_ACCOUNT_TITLE, DELETE_MY_AGAIN_OK, DELETE_MY_AGAIN_TEXT, DELETE_MY_AGAIN_TITLE,
-    DELETE_MY_OK, DELETE_MY_TEXT, DELETE_MY_TITLE, Deleted, account_error_text,
-    accounts_error_text, delete_account_text,
+    AccountApi, AccountRead, AdminApi, AdminRead, DELETE_ACCOUNT_OK, DELETE_ACCOUNT_TITLE,
+    DELETE_MY_AGAIN_OK, DELETE_MY_AGAIN_TEXT, DELETE_MY_AGAIN_TITLE, DELETE_MY_OK, DELETE_MY_TEXT,
+    DELETE_MY_TITLE, Deleted, OTHER_ACCOUNT_TEXT, account_error_text, accounts_error_text,
+    delete_account_text,
 };
 pub use character_files::{
     AttachmentUpload, EMPTY_FILES_TEXT, FILES_BUCKET, FileItem, FileKind, FileList, FilesApi,

@@ -13,7 +13,7 @@ use std::task::{Context, Poll, Waker};
 
 use centelha_supabase::{
     Account, AccountApi, AccountRead, AdminApi, AdminRead, DELETE_MY_AGAIN_TITLE, DELETE_MY_TITLE,
-    Deleted,
+    Deleted, OTHER_ACCOUNT_TEXT,
 };
 use centelha_telas::{UNREACHABLE_TEXT, admin, conta, login_url};
 
@@ -73,6 +73,12 @@ impl conta::Page for FakePage {
     async fn confirm(&self, title: &str, text: &str, ok: &str) -> bool {
         self.answer(title, text, ok)
     }
+    async fn error(&self, text: &str) {
+        self.note(format!("erro {text}"));
+    }
+    fn reload(&self) {
+        self.note("recarrega".to_owned());
+    }
     fn go(&self, url: &str) {
         self.note(format!("vai {url}"));
     }
@@ -97,8 +103,8 @@ impl admin::Page for FakePage {
     fn set_table(&self, html: &str) {
         self.note(format!("tabela {html}"));
     }
-    fn set_row_busy(&self, user_id: &str, busy: bool) {
-        self.note(format!("linha {user_id} ocupada={busy}"));
+    fn set_busy(&self, busy: bool) {
+        self.note(format!("excluir ocupados={busy}"));
     }
     async fn confirm(&self, title: &str, text: &str, ok: &str) -> bool {
         self.answer(title, text, ok)
@@ -147,8 +153,8 @@ impl AccountApi for FakeApi {
     async fn read_account(&self) -> AccountRead {
         self.account.clone()
     }
-    async fn delete_my_account(&self) -> Deleted {
-        self.deletes.borrow_mut().push("eu".to_owned());
+    async fn delete_my_account(&self, user_id: &str) -> Deleted {
+        self.deletes.borrow_mut().push(format!("eu {user_id}"));
         self.deleted.clone()
     }
     async fn sign_out(&self) {
@@ -168,6 +174,7 @@ impl AdminApi for FakeApi {
 
 fn ready(admin: bool) -> AccountRead {
     AccountRead::Ready {
+        user_id: "u1".to_owned(),
         email: "ana@exemplo.com".to_owned(),
         is_admin: admin,
     }
@@ -187,7 +194,7 @@ fn the_account_page_shows_the_email_and_the_admin_link_only_for_admins() {
     for admin in [false, true] {
         let page = FakePage::default();
         let api = FakeApi::new(ready(admin), Deleted::Done);
-        assert!(run(conta::load(&page, &api, BASE)));
+        assert_eq!(run(conta::load(&page, &api, BASE)).as_deref(), Some("u1"));
         assert_eq!(page.log(), [format!("conta ana@exemplo.com admin={admin}")]);
     }
 }
@@ -196,7 +203,7 @@ fn the_account_page_shows_the_email_and_the_admin_link_only_for_admins() {
 fn the_account_page_without_session_or_network() {
     let page = FakePage::default();
     let api = FakeApi::new(AccountRead::NoSession, Deleted::Done);
-    assert!(!run(conta::load(&page, &api, BASE)));
+    assert_eq!(run(conta::load(&page, &api, BASE)), None);
     assert_eq!(
         page.log(),
         [format!("troca {}", login_url(BASE, "/centelha/conta/"))]
@@ -204,7 +211,7 @@ fn the_account_page_without_session_or_network() {
 
     let page = FakePage::default();
     let api = FakeApi::new(AccountRead::Unreachable, Deleted::Done);
-    assert!(!run(conta::load(&page, &api, BASE)));
+    assert_eq!(run(conta::load(&page, &api, BASE)), None);
     assert_eq!(page.log(), [format!("falhou {UNREACHABLE_TEXT}")]);
 }
 
@@ -212,7 +219,7 @@ fn the_account_page_without_session_or_network() {
 fn deleting_my_account_asks_twice_then_signs_out_and_goes_home() {
     let page = FakePage::answering(&[true, true]);
     let api = FakeApi::new(ready(false), Deleted::Done);
-    run(conta::delete(&page, &api, BASE));
+    run(conta::delete(&page, &api, BASE, "u1"));
     assert_eq!(
         page.log(),
         [
@@ -223,7 +230,7 @@ fn deleting_my_account_asks_twice_then_signs_out_and_goes_home() {
             "vai /centelha/",
         ]
     );
-    assert_eq!(*api.deletes.borrow(), ["eu"]);
+    assert_eq!(*api.deletes.borrow(), ["eu u1"]);
     assert!(api.signed_out.get());
 }
 
@@ -232,7 +239,7 @@ fn either_no_stops_before_the_bank() {
     for answers in [&[false][..], &[true, false][..]] {
         let page = FakePage::answering(answers);
         let api = FakeApi::new(ready(false), Deleted::Done);
-        run(conta::delete(&page, &api, BASE));
+        run(conta::delete(&page, &api, BASE, "u1"));
         assert!(api.deletes.borrow().is_empty());
         assert!(!api.signed_out.get());
         // o botão desliga, as confirmações, e o botão volta: nenhuma mensagem
@@ -254,7 +261,7 @@ fn the_bank_refusing_keeps_the_account_and_says_why() {
         ready(false),
         Deleted::Failed("Erro: nao autenticado".to_owned()),
     );
-    run(conta::delete(&page, &api, BASE));
+    run(conta::delete(&page, &api, BASE, "u1"));
     let log = page.log();
     assert_eq!(log[..1], ["ocupado=true"]);
     assert_eq!(
@@ -265,7 +272,7 @@ fn the_bank_refusing_keeps_the_account_and_says_why() {
 
     let page = FakePage::answering(&[true, true]);
     let api = FakeApi::new(ready(false), Deleted::Unreachable);
-    run(conta::delete(&page, &api, BASE));
+    run(conta::delete(&page, &api, BASE, "u1"));
     assert!(
         page.log()
             .contains(&format!("diz {UNREACHABLE_TEXT} erro=true"))
@@ -273,7 +280,7 @@ fn the_bank_refusing_keeps_the_account_and_says_why() {
 
     let page = FakePage::answering(&[true, true]);
     let api = FakeApi::new(ready(false), Deleted::NoSession);
-    run(conta::delete(&page, &api, BASE));
+    run(conta::delete(&page, &api, BASE, "u1"));
     assert_eq!(
         page.log().last().map(String::as_str),
         Some(format!("troca {}", login_url(BASE, "/centelha/conta/")).as_str())
@@ -354,7 +361,7 @@ fn admin_deletes_after_confirming_and_reads_the_list_again() {
     assert_eq!(
         log[2..5],
         [
-            "linha u2 ocupada=true",
+            "excluir ocupados=true",
             "confirma Excluir conta | Excluir a conta bia@exemplo.com e todos os dados dela? | Excluir",
             "lista",
         ]
@@ -377,7 +384,7 @@ fn admin_cancelling_or_the_bank_refusing() {
     // o "Cancelar" devolve o botão
     assert_eq!(
         page.log().last().map(String::as_str),
-        Some("linha u2 ocupada=false")
+        Some("excluir ocupados=false")
     );
 
     let page = FakePage::answering(&[true]);
@@ -395,10 +402,68 @@ fn admin_cancelling_or_the_bank_refusing() {
     assert_eq!(
         page.log(),
         [
-            "linha u2 ocupada=true",
+            "excluir ocupados=true",
             "confirma Excluir conta | Excluir a conta bia@exemplo.com e todos os dados dela? | Excluir",
-            "linha u2 ocupada=false",
+            "excluir ocupados=false",
             "erro Erro: nao permitido",
+        ]
+    );
+}
+
+// ------------------------------------------------------------ tarefa 125
+
+#[test]
+fn another_account_in_the_session_deletes_nothing_and_reloads() {
+    // a API de verdade devolve `OtherAccount` sem pedir nada quando a sessão já não é da conta mostrada
+    let page = FakePage::answering(&[true, true]);
+    let api = FakeApi::new(ready(false), Deleted::OtherAccount);
+    run(conta::delete(&page, &api, BASE, "u1"));
+    // o id mostrado é o que vai à API
+    assert_eq!(*api.deletes.borrow(), ["eu u1"]);
+    assert!(!api.signed_out.get());
+    let log = page.log();
+    assert_eq!(
+        log[3..],
+        [format!("erro {OTHER_ACCOUNT_TEXT}"), "recarrega".to_owned()]
+    );
+}
+
+#[test]
+fn the_reread_after_deleting_that_is_denied_or_unreachable() {
+    let first = || AdminRead::Ready {
+        user_id: "u1".to_owned(),
+        accounts: Ok(vec![account("u2", "Bia", "bia@exemplo.com", false)]),
+    };
+    // o admin excluiu a própria linha, ou o `eh_admin` falhou: "Acesso restrito." (que esconde a lista)
+    let page = FakePage::answering(&[true]);
+    let api = FakeApi::admin(vec![first(), AdminRead::NotAdmin], Deleted::Done);
+    run(admin::load(&page, &api, BASE));
+    assert!(!run(admin::delete(
+        &page,
+        &api,
+        BASE,
+        "u2",
+        "bia@exemplo.com"
+    )));
+    assert_eq!(page.log().last().map(String::as_str), Some("negado"));
+    // sem rede: os botões voltam e o aviso vai pelo diálogo
+    let page = FakePage::answering(&[true]);
+    let api = FakeApi::admin(vec![first(), AdminRead::Unreachable], Deleted::Done);
+    run(admin::load(&page, &api, BASE));
+    assert!(!run(admin::delete(
+        &page,
+        &api,
+        BASE,
+        "u2",
+        "bia@exemplo.com"
+    )));
+    assert_eq!(
+        page.log()[2..],
+        [
+            "excluir ocupados=true".to_owned(),
+            "confirma Excluir conta | Excluir a conta bia@exemplo.com e todos os dados dela? | Excluir".to_owned(),
+            "excluir ocupados=false".to_owned(),
+            format!("erro {UNREACHABLE_TEXT}"),
         ]
     );
 }

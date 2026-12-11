@@ -19,11 +19,6 @@ use crate::error::Error;
 use crate::group_text::message;
 use crate::rows::Account;
 
-/// O caminho de `conta/`.
-pub const ACCOUNT_PAGE: &str = "conta";
-/// O caminho de `admin/`.
-pub const ADMIN_PAGE: &str = "admin";
-
 /// `conta/`: a primeira confirmação de "Excluir minha conta".
 pub const DELETE_MY_TITLE: &str = "Excluir conta";
 pub const DELETE_MY_TEXT: &str = "Tem certeza que quer excluir sua conta? Não dá para desfazer.";
@@ -38,11 +33,15 @@ pub const DELETE_MY_AGAIN_OK: &str = "Excluir definitivamente";
 pub const DELETE_ACCOUNT_TITLE: &str = "Excluir conta";
 pub const DELETE_ACCOUNT_OK: &str = "Excluir";
 
-/// A pergunta do "Excluir" de uma conta: "Excluir a conta <e-mail> e todos os dados dela?".
+/// A pergunta do "Excluir" de uma conta: "Excluir a conta `<e-mail>` e todos os dados dela?".
 #[must_use]
 pub fn delete_account_text(email: &str) -> String {
     format!("Excluir a conta {email} e todos os dados dela?")
 }
+
+/// `conta/`: a sessão passou a ser de outra conta (noutra aba) entre abrir a página e confirmar a exclusão. Nada
+/// foi excluído; a página recarrega com a conta de agora (tarefa 125).
+pub const OTHER_ACCOUNT_TEXT: &str = "A sessão agora é de outra conta (entrou noutra aba). Nada foi excluído: a página vai abrir de novo.";
 
 /// `'Erro: ' + error.message`, o texto de toda falha das duas páginas.
 #[must_use]
@@ -64,8 +63,13 @@ pub enum AccountRead {
     NoSession,
     /// A sessão venceu e a rede não deixou renová-la.
     Unreachable,
-    /// A conta: o e-mail da sessão e se ela é de admin (o link "Administração").
-    Ready { email: String, is_admin: bool },
+    /// A conta: o `id` (a exclusão confere que a sessão ainda é dela), o e-mail da sessão e se ela é de admin (o
+    /// link "Administração").
+    Ready {
+        user_id: String,
+        email: String,
+        is_admin: bool,
+    },
 }
 
 /// O que a abertura de `admin/` dá.
@@ -90,14 +94,17 @@ pub enum Deleted {
     Failed(String),
     NoSession,
     Unreachable,
+    /// A sessão é de outra conta que não a mostrada: nada foi pedido (tarefa 125).
+    OtherAccount,
 }
 
 /// O que a tela de `conta/` pede ao pacote da conta.
 pub trait AccountApi {
     /// O e-mail da sessão e o `eh_admin`.
     fn read_account(&self) -> impl Future<Output = AccountRead>;
-    /// `excluir_minha_conta`.
-    fn delete_my_account(&self) -> impl Future<Output = Deleted>;
+    /// `excluir_minha_conta`, só se a sessão ainda for de `user_id` (a conta mostrada): o banco exclui pela sessão
+    /// (`auth.uid()`), e com outra aba logada noutra conta seria ela a excluída.
+    fn delete_my_account(&self, user_id: &str) -> impl Future<Output = Deleted>;
     /// Sai (a sessão daqui acaba, aconteça o que acontecer com o aviso ao servidor).
     fn sign_out(&self) -> impl Future<Output = ()>;
 }
