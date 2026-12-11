@@ -14,10 +14,12 @@ use wasm_bindgen_futures::{JsFuture, spawn_local};
 use web_sys::{Document, Element, HtmlDialogElement, HtmlElement, HtmlInputElement, Window};
 
 use crate::dom::listen;
+use crate::personagem::files::READ_FAILED_REASON;
 use crate::ui_dialog::{self, Dialog};
 
 use super::{
-    Files, LinkForm, Page, ids, link, open_item, remove, set_targets, set_visible, upload,
+    Files, LinkForm, Page, ids, link, open_item, read_failed, remove, set_targets, set_visible,
+    upload,
 };
 
 struct DomPage<A> {
@@ -86,8 +88,16 @@ impl<A: TableFilesApi + 'static> DomPage<A> {
             // o mesmo arquivo pode ser escolhido de novo depois
             file.set_value("");
             m.run(move |p, files| async move {
-                let Ok(buffer) = JsFuture::from(chosen.array_buffer()).await else {
-                    return;
+                let buffer = match JsFuture::from(chosen.array_buffer()).await {
+                    Ok(buffer) => buffer,
+                    Err(e) => {
+                        let reason = e.dyn_ref::<js_sys::Error>().map_or_else(
+                            || READ_FAILED_REASON.to_owned(),
+                            |e| String::from(e.message()),
+                        );
+                        read_failed(&*p, &reason);
+                        return;
+                    }
                 };
                 let bytes = Uint8Array::new(&buffer).to_vec();
                 let (name, kind) = (chosen.name(), chosen.type_());

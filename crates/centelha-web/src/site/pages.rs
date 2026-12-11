@@ -158,7 +158,7 @@ pub fn Layout(base: String, page: PageInfo, children: Children) -> impl IntoView
                 ().into_any()
             };
             let numeral =
-                (!n.numeral.is_empty()).then(|| view! { <span class="num">{n.numeral}</span> });
+                (!n.numeral.is_empty()).then(|| view! { <span class="num">{n.numeral}</span>" " });
             view! {
                 <a href=nav::url(&base, n.slug) aria-current=marked.then_some("page")>
                     {numeral}
