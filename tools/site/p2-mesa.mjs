@@ -584,7 +584,9 @@ export async function checkMesaPart(env, rel, ctx, viewer) {
  * o resumo do que os jogadores veem, o painel (contagem, trava, gravar) e a página a 1280 e a 375 px sem rolagem de lado.
  */
 async function checkShield({ page, ev, press, problem, calls, waitUntil, base }) {
-  await page.waitFor("document.querySelectorAll('#grupo-faixa .pj').length > 0 && document.querySelectorAll('#ganchos .gancho').length > 0 && !!document.querySelector('#rev-resumo li')", 15000)
+  // as notas rápidas chegam por último (`escudo::open` lê o grupo, os ganchos e as notas nessa ordem, e o resumo
+  // já sai antes de tudo): sem esperar por elas, a prova lia o quadro ainda vazio (tarefa 114)
+  await page.waitFor("document.querySelectorAll('#grupo-faixa .pj').length > 0 && document.querySelectorAll('#ganchos .gancho').length > 0 && !!document.querySelector('#rev-resumo li') && document.getElementById('notas-rapidas').textContent.trim() !== ''", 15000)
     .catch(async () => problem(`o Escudo não desenhou: ${await ev(page, "document.getElementById('mesa-corpo')?.innerHTML.slice(0, 400)").catch(() => '?')}`));
   const S = `(() => {
     const q = (s) => [...document.querySelectorAll(s)];
