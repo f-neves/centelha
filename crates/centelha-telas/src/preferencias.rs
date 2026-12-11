@@ -24,8 +24,14 @@
 //!   atrás. O cache fica com o que a página mostra;
 //! - nada vai para a conta antes de a leitura dela terminar (tarefa 121): a gravação espera, e o que sobe já é a
 //!   mescla. No site atual o `PATCH` podia sair antes, com o `config` só do que foi mexido;
-//! - o tema segue o da barra lateral (que o site atual não tem): mexer em outra coisa depois de trocar o tema pela
-//!   barra não volta ao tema que estava no `config`;
+//! - a leitura que falhou não libera a gravação na conta nessa visita: o que o leitor mexe fica neste aparelho,
+//!   como a linha da conta diz (tarefa 123). No site atual o `PATCH` seguinte trocava o `config` da conta pelo
+//!   cache;
+//! - só a conta lida recebe a gravação: com a sessão trocada noutra aba, a config fica neste aparelho (tarefa 123);
+//! - um `PATCH` de cada vez, o seguinte com a config mais nova: dois em voo podiam chegar fora de ordem (tarefa 123);
+//! - o tema segue o dos botões da barra lateral (que o site atual não tem): a barra grava o tema também no
+//!   `centelha:config`, a página acompanha a troca feita com ela aberta (o nome do tema e as amostras da paleta
+//!   junto), e o tema trocado pela barra noutra página sobe na próxima gravação (tarefas 121 e 123);
 //! - depois de "Restaurar as cores", o "Copiar JSON" traz `"cores": {}` (o padrão); o site atual omitia a chave,
 //!   porque o `cores: undefined` da config sumia do `JSON.stringify`;
 //! - o cache que não é um objeto JSON (um texto, um número, uma lista) vale como vazio. No site atual o
@@ -44,6 +50,9 @@ use centelha_supabase::js_number_text;
 pub const CONFIG_KEY: &str = "centelha:config";
 /// A chave do tema escolhido no cabeçalho.
 pub const THEME_KEY: &str = "tema";
+/// A marca do tema trocado pelos botões da barra que ainda não subiu para a conta (tarefa 123). Quem grava é a
+/// ilha do tema (`centelha-web`, `theme.rs`); a página das preferências a lê e a apaga depois de gravar na conta.
+pub const THEME_TOUCHED_KEY: &str = "rs:config-tema";
 
 /// As preferências guardadas: só o que o leitor tirou do padrão, na ordem em que entrou.
 pub type Config = Map<String, Value>;
@@ -140,20 +149,6 @@ pub fn change(cfg: &mut Config, key: &str, value: Option<Value>) {
             cfg.shift_remove(key);
         }
     }
-}
-
-/// A mescla do site atual (`mexeu ? { ...daConta, ...cfg } : daConta`), guardada para a paridade: a página usa
-/// [`merge_touched`].
-#[must_use]
-pub fn merge_from_account(account: Config, local: &Config, touched: bool) -> Config {
-    if !touched {
-        return account;
-    }
-    let mut out = account;
-    for (k, v) in local {
-        out.insert(k.clone(), v.clone());
-    }
-    out
 }
 
 /// O que o leitor mexeu nesta visita, para a leitura da conta que volta depois saber o que fica por cima.

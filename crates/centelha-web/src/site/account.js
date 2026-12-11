@@ -240,11 +240,16 @@
         var clean = {};
         Object.keys(cfg).forEach(function (k) { if (cfg[k] != null) clean[k] = cfg[k]; });
         var st = store();
+        // o tema trocado pelos botões da barra (tarefa 123, `rs:config-tema`) ainda não subiu: fica o deste aparelho
+        try {
+          var mine = st && st.getItem('rs:config-tema') ? JSON.parse(st.getItem('centelha:config') || 'null') : null;
+          if (mine && typeof mine.tema === 'string') clean.tema = mine.tema;
+        } catch (e) { /* cache torto: vale o da conta */ }
         try {
           if (st && Object.keys(clean).length) st.setItem('centelha:config', JSON.stringify(clean));
           else if (st) st.removeItem('centelha:config');
         } catch (e) { /* modo privado */ }
-        applyConfig(cfg);
+        applyConfig(clean);
       });
     }).catch(function () { /* sem rede: o cache fica */ });
   };

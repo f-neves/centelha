@@ -52,12 +52,35 @@ pub enum AccountConfig {
     Failed,
 }
 
+/// A leitura, com o `id` da conta lida (`None` quando não houve conta). A gravação confere que a sessão ainda é
+/// dessa conta (tarefa 123): trocada noutra aba, a config de uma conta iria para o perfil da outra.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ConfigRead {
+    pub config: AccountConfig,
+    pub owner: Option<String>,
+}
+
+/// O que a gravação deu.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ConfigSaved {
+    /// A conta gravou.
+    Done,
+    /// Sem sessão, sem rede ou recusada: fica neste aparelho.
+    Failed,
+    /// A sessão agora é de outra conta: nada foi pedido.
+    OtherAccount,
+}
+
 /// A conta das preferências: o que a tela de `configuracoes/` pede.
 pub trait PreferencesApi {
     /// `sincronizarDaConta`, sem aplicar (quem aplica é a tela).
-    fn read_config(&self) -> impl Future<Output = AccountConfig>;
-    /// `salvarNaConta`: `true` quando a conta gravou.
-    fn save_config(&self, config: &Map<String, Value>) -> impl Future<Output = bool>;
+    fn read_config(&self) -> impl Future<Output = ConfigRead>;
+    /// `salvarNaConta`, só se a sessão ainda for de `owner`.
+    fn save_config(
+        &self,
+        owner: &str,
+        config: &Map<String, Value>,
+    ) -> impl Future<Output = ConfigSaved>;
 }
 
 /// O `config` lido: só o objeto vale (o site atual aceitava qualquer valor "verdadeiro", regra 9).

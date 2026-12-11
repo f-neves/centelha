@@ -213,20 +213,6 @@ fn colors_never_leave_empty_objects() {
 }
 
 #[test]
-fn the_account_read_after_a_change_keeps_the_change() {
-    let account = config(&serde_json::json!({ "largTexto": 60, "colunas": 2 }));
-    let local = config(&serde_json::json!({ "largTexto": 50 }));
-    assert_eq!(
-        Value::Object(p::merge_from_account(account.clone(), &local, true)),
-        serde_json::json!({ "largTexto": 50, "colunas": 2 })
-    );
-    assert_eq!(
-        Value::Object(p::merge_from_account(account, &local, false)),
-        serde_json::json!({ "largTexto": 60, "colunas": 2 })
-    );
-}
-
-#[test]
 fn button_values_follow_the_page() {
     assert_eq!(p::button_value("justificar", "false"), Value::Bool(false));
     assert_eq!(p::button_value("barra", "teal"), Value::from("teal"));

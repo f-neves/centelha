@@ -158,7 +158,8 @@ pub use group_text::{
 pub use http::{Method, Request, Response, Transport};
 pub use mutation::{Count, Mutation, UpsertOptions, Written};
 pub use preferences::{
-    AccountConfig, ConfigRow, PreferencesApi, account_config, config_mutation, config_query,
+    AccountConfig, ConfigRead, ConfigRow, ConfigSaved, PreferencesApi, account_config,
+    config_mutation, config_query,
 };
 pub use query::{Direction, PublicRelation, Relation, Select};
 pub use rows::{

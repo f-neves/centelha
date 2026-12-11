@@ -6,17 +6,17 @@ use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 use std::rc::Rc;
 
-use centelha_supabase::PreferencesApi;
+use centelha_supabase::{ConfigSaved, PreferencesApi};
 use wasm_bindgen::{JsCast, JsValue};
 use wasm_bindgen_futures::{JsFuture, spawn_local};
 use web_sys::{Document, Element, HtmlInputElement, Storage, Window};
 
 use super::{
     CONFIG_KEY, COPIED_MS, COPIED_TEXT, Config, NO_ACCOUNT_TEXT, SAVE_DEBOUNCE_MS,
-    SAVED_ACCOUNT_TEXT, SAVED_HERE_TEXT, SAVED_MS, THEME_KEY, Touched, after_account_read,
-    all_colors, button_value, change, colors_html, contrast_html, effective, full_json, js_number,
-    js_text, lit, no_account_html, number, output_text, read_cache, reset, reset_all_colors,
-    reset_theme_colors, set_color, theme_name, to_hex, write_cache,
+    SAVED_ACCOUNT_TEXT, SAVED_HERE_TEXT, SAVED_MS, THEME_KEY, THEME_TOUCHED_KEY, Touched,
+    after_account_read, all_colors, button_value, change, colors_html, contrast_html, effective,
+    full_json, js_number, js_text, lit, no_account_html, number, output_text, read_cache, reset,
+    reset_all_colors, reset_theme_colors, set_color, theme_name, to_hex, write_cache,
 };
 use crate::dom::{Debounce, listen};
 
@@ -35,6 +35,13 @@ struct Screen<A> {
     read_done: Cell<bool>,
     /// O leitor mexeu antes de a leitura voltar: a gravação sai depois dela.
     save_waiting: Cell<bool>,
+    /// A conta que a leitura achou: só ela recebe a gravação (tarefa 123). Nada quando não há conta, quando a
+    /// leitura falhou ou quando a sessão passou a ser de outra conta: aí a config fica neste aparelho.
+    owner: RefCell<Option<String>>,
+    /// Um `PATCH` em voo: o próximo espera por ele (tarefa 123).
+    in_flight: Cell<bool>,
+    /// O leitor mexeu com um `PATCH` em voo: outro sai quando ele voltar, com a config mais nova.
+    again: Cell<bool>,
     save: Rc<Debounce>,
     /// O padrão de cada tema, lido da folha de estilo pela sonda (`coresPadrao`).
     defaults: RefCell<HashMap<String, HashMap<String, String>>>,
@@ -253,22 +260,60 @@ impl<A: PreferencesApi + 'static> Screen<A> {
             return;
         }
         let me = Rc::clone(self);
-        self.save.call(move || {
-            spawn_local(async move {
+        self.save.call(move || me.flush());
+    }
+
+    /// Manda a config para a conta lida, um `PATCH` de cada vez: dois ao mesmo tempo podiam chegar fora de ordem, e
+    /// o velho desfaria o novo (tarefa 123). O que o leitor mexe com um em voo sai quando ele volta, sempre com a
+    /// config inteira mais nova.
+    fn flush(self: &Rc<Self>) {
+        if self.in_flight.get() {
+            self.again.set(true);
+            return;
+        }
+        if self.api.is_none() || self.owner.borrow().is_none() {
+            self.status(SAVED_HERE_TEXT, SAVED_MS);
+            return;
+        }
+        self.in_flight.set(true);
+        let me = Rc::clone(self);
+        spawn_local(async move {
+            loop {
+                me.again.set(false);
                 let cfg = me.cfg.borrow().clone();
-                let ok = match &me.api {
-                    Some(api) => api.save_config(&cfg).await,
-                    None => false,
+                let owner = me.owner.borrow().clone();
+                let saved = match (&me.api, owner) {
+                    (Some(api), Some(owner)) => api.save_config(&owner, &cfg).await,
+                    _ => ConfigSaved::Failed,
                 };
+                match saved {
+                    ConfigSaved::Done => {
+                        // o tema da barra subiu junto
+                        if let Some(s) = storage(&me.window) {
+                            let _ = s.remove_item(THEME_TOUCHED_KEY);
+                        }
+                    }
+                    // a sessão é de outra conta: a config desta não vai para ela, nem agora nem depois
+                    ConfigSaved::OtherAccount => *me.owner.borrow_mut() = None,
+                    ConfigSaved::Failed => {}
+                }
                 me.status(
-                    if ok {
+                    if saved == ConfigSaved::Done {
                         SAVED_ACCOUNT_TEXT
                     } else {
                         SAVED_HERE_TEXT
                     },
                     SAVED_MS,
                 );
-            });
+                if !me.again.get() {
+                    break;
+                }
+                if me.owner.borrow().is_none() {
+                    me.status(SAVED_HERE_TEXT, SAVED_MS);
+                    break;
+                }
+            }
+            me.in_flight.set(false);
         });
     }
 
@@ -295,6 +340,43 @@ impl<A: PreferencesApi + 'static> Screen<A> {
                 Some(serde_json::Value::String(theme)),
             );
         }
+    }
+
+    /// O tema trocado pelos botões da barra com a página aberta (tarefa 123): a config segue, e o nome do tema e
+    /// as amostras da paleta também, para a próxima cor mexida ir para o tema que está na tela.
+    fn theme_changed(self: &Rc<Self>) {
+        let theme = self.theme();
+        let differs = match self.cfg.borrow().get("tema") {
+            Some(serde_json::Value::String(t)) => *t != theme,
+            _ => theme != DEFAULT_THEME,
+        };
+        if differs {
+            self.change("tema", Some(serde_json::Value::String(theme)));
+        } else {
+            self.paint_colors();
+            for b in all(&self.doc, "#cfg-tema .btn") {
+                let on = b.get_attribute("data-tema").as_deref() == Some(theme.as_str());
+                let _ = b.class_list().toggle_with_force("primary", on);
+                let _ = b.set_attribute("aria-pressed", if on { "true" } else { "false" });
+            }
+        }
+    }
+
+    fn watch_theme(self: &Rc<Self>) {
+        let Some(html) = self.html() else {
+            return;
+        };
+        let me = Rc::clone(self);
+        let callback =
+            wasm_bindgen::closure::Closure::<dyn FnMut()>::new(move || me.theme_changed());
+        if let Ok(observer) = web_sys::MutationObserver::new(callback.as_ref().unchecked_ref()) {
+            let init = web_sys::MutationObserverInit::new();
+            init.set_attributes(true);
+            init.set_attribute_filter(&js_sys::Array::of1(&JsValue::from_str("data-theme")));
+            let _ = observer.observe_with_options(&html, &init);
+        }
+        // o observador vive com a página
+        callback.forget();
     }
 
     fn changed(self: &Rc<Self>) {
@@ -446,15 +528,32 @@ pub async fn montar<A: PreferencesApi + 'static>(doc: &Document, base: &str, api
         touched: RefCell::new(Touched::default()),
         read_done: Cell::new(false),
         save_waiting: Cell::new(false),
+        owner: RefCell::new(None),
+        in_flight: Cell::new(false),
+        again: Cell::new(false),
         save: Debounce::new(&window, SAVE_DEBOUNCE_MS),
         defaults: RefCell::new(HashMap::new()),
     });
+    // o tema trocado pela barra noutra página ainda não subiu: conta como mexido nesta visita (tarefa 123)
+    if storage(&window)
+        .and_then(|s| s.get_item(THEME_TOUCHED_KEY).ok().flatten())
+        .is_some()
+    {
+        screen.touched.borrow_mut().key("tema");
+    }
     screen.bind();
     screen.paint();
+    screen.watch_theme();
     let read = match &screen.api {
         Some(api) => api.read_config().await,
-        None => centelha_supabase::AccountConfig::NoAccount,
+        None => centelha_supabase::ConfigRead {
+            config: centelha_supabase::AccountConfig::NoAccount,
+            owner: None,
+        },
     };
+    // só a conta lida recebe a gravação; a leitura que falhou não libera `PATCH` nesta visita (tarefa 123)
+    *screen.owner.borrow_mut() = read.owner;
+    let read = read.config;
     let local = screen.cfg.borrow().clone();
     let touched = screen.touched.borrow().clone();
     let (text, merged) = after_account_read(read, &local, &touched);

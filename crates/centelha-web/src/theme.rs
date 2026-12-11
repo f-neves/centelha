@@ -108,12 +108,32 @@ mod browser {
     }
 
     /// Aplica o tema e grava a escolha (sem `localStorage`, só aplica).
+    ///
+    /// O tema vai também para as preferências (`centelha:config`, tarefa 123): sem isso, a próxima visita a
+    /// `configuracoes/` repintaria o tema que estava lá. A marca `rs:config-tema` diz que o tema foi mexido aqui:
+    /// a página das preferências o leva para a conta na próxima gravação, e a leitura da conta das outras páginas
+    /// não o desfaz. O site atual não tem os botões de tema fora de `configuracoes/`.
     pub(super) fn apply_theme(theme: Theme) {
         if let Some(root) = root() {
             let _ = root.dataset().set("theme", theme.key());
         }
         if let Some(storage) = web_sys::window().and_then(|w| w.local_storage().ok().flatten()) {
             let _ = storage.set_item("tema", theme.key());
+            let cfg = storage
+                .get_item("centelha:config")
+                .ok()
+                .flatten()
+                .and_then(|t| js_sys::JSON::parse(&t).ok())
+                .filter(|v| v.is_object() && !js_sys::Array::is_array(v))
+                .unwrap_or_else(|| js_sys::Object::new().into());
+            let _ = js_sys::Reflect::set(&cfg, &"tema".into(), &theme.key().into());
+            if let Some(text) = js_sys::JSON::stringify(&cfg)
+                .ok()
+                .and_then(|t| t.as_string())
+            {
+                let _ = storage.set_item("centelha:config", &text);
+            }
+            let _ = storage.set_item("rs:config-tema", "1");
         }
     }
 

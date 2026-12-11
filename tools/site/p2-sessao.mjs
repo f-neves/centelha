@@ -104,6 +104,13 @@ export async function startFakeAuth() {
   const configs = new Map();
   // A espera da leitura do `config` de cada conta, em ms (a leitura lenta da tarefa 121).
   const configDelay = new Map();
+  // As contas cuja leitura do `config` responde 500 (tarefa 123).
+  const configFail = new Set();
+  // A espera de cada `PATCH` do `config` de uma conta, em ms, na ordem em que chegam; o valor é gravado depois dela
+  // (tarefa 123: o primeiro lento chega depois do segundo).
+  const patchDelays = new Map();
+  // O que a conta guardou, e quando cada `PATCH` começou e terminou, para a prova ver se dois se cruzaram.
+  const patchLog = [];
   let seq = 0;
   const register = (scenario = {}) => {
     const n = ++seq;
@@ -181,6 +188,10 @@ export async function startFakeAuth() {
         json(res, s ? 200 : 401, s ? [] : { code: 'PGRST301', message: 'JWT inválido' }, origin);
         return;
       }
+      if (req.method === 'GET' && configFail.has(id)) {
+        json(res, 500, { code: 'XX000', details: null, hint: null, message: 'falhou de propósito' }, origin);
+        return;
+      }
       if (req.method === 'GET') {
         // a leitura lenta (tarefa 121): a resposta sai depois de `configDelay` ms, com o valor de quando chegou o pedido
         const value = configs.has(id) ? configs.get(id) : null;
@@ -190,7 +201,12 @@ export async function startFakeAuth() {
         return;
       }
       if (req.method === 'PATCH') {
+        const log = { id, start: Date.now(), end: null, body };
+        patchLog.push(log);
+        const delay = patchDelays.get(id)?.shift() ?? 0;
+        if (delay) await new Promise((ok) => setTimeout(ok, delay));
         try { configs.set(id, JSON.parse(body).config); } catch { /* corpo quebrado: nada muda */ }
+        log.end = Date.now();
         res.writeHead(204, cors(origin)).end();
         return;
       }
@@ -237,6 +253,12 @@ export async function startFakeAuth() {
     configs,
     /** A espera da leitura do `config` de cada conta, pelo `id`, em ms (tarefa 121). */
     configDelay,
+    /** As contas cuja leitura do `config` responde 500 (tarefa 123). */
+    configFail,
+    /** A espera de cada `PATCH` do `config`, pelo `id`, na ordem em que chegam (tarefa 123). */
+    patchDelays,
+    /** Cada `PATCH` do `config`: `{ id, start, end, body }` (tarefa 123). */
+    patchLog,
     /**
      * Acrescenta uma rota: `method`, `test(caminho)` e `handle({ entry, session })` (a sessão do token, ou
      * `null`). `open`: aceita o pedido sem a chave anônima (o `<img>` não manda cabeçalho). `first`: a rota entra

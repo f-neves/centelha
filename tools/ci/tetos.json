@@ -52,9 +52,9 @@
     },
     {
       "arquivo": "pkg/centelha_preferencias_bg.wasm",
-      "base": 123646,
-      "teto": 127000,
-      "motivo": "Pacote novo de configuracoes/ (tarefa 105), só essa página o baixa; base pela medida do CI do PR 333 (123.646 B), mais 2% e arredondado ao milhar de cima."
+      "base": 125230,
+      "teto": 128000,
+      "motivo": "Pacote novo de configuracoes/ (tarefa 105), só essa página o baixa. Base pela medida do CI do PR 333 depois das correções da tarefa 121 (125.230 B, execução 48862457887); teto de 128.000 B: a base mais 2% (127.735 B), arredondado ao milhar seguinte (tarefa 123)."
     },
     {
       "arquivo": "pkg/centelha_ficha_card_bg.wasm",

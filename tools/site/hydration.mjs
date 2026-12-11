@@ -48,7 +48,7 @@ import { BAR_READ, BAR_SELECTOR, FAKE_ANON, HOST_RESOLVER_RULES, META_URL, check
 import { ACCOUNT_ENTRIES, checkAccountPart, isAccountViewer } from './p2-conta.mjs';
 import { MESA_ENTRIES, MESA_RELS, checkMesaPart, isMesaEntry } from './p2-mesa.mjs';
 import { BESTIARY_TABLE_ENTRIES, checkBestiaryTablePart, expectedFailure as tableFailure, isBestiaryTableEntry } from './p2-bestiario-mesa.mjs';
-import { PREFS_ENTRIES, PREFS_REL, checkPrefsPart, isPrefsEntry } from './p2-preferencias.mjs';
+import { PREFS_ENTRIES, PREFS_REL, checkPrefsPart, expectedFailure as prefsFailure, isPrefsEntry } from './p2-preferencias.mjs';
 import { MESAS_ENTRIES, MESAS_REL, checkMesasPart, expectedFailure as mesasFailure, isMesasEntry } from './p2-mesas.mjs';
 import { PERSONAGEM_ENTRIES, PERSONAGEM_REL, checkPersonagemPart, isPersonagemEntry } from './p2-personagem.mjs';
 import { expectedFailure as portraitFailure } from './p2-personagem-retrato.mjs';
@@ -749,6 +749,8 @@ async function openWithIslands(contextId, ctx, url, tab = null) {
     if (tableFailure(ctx.viewer, p.entry.url, p.entry.text, fakeAuth.url)) return;
     // A assinatura dos retratos que a entrada de `mesas/` sem assinatura recusa de propósito (tarefa 104).
     if (mesasFailure(ctx.viewer, p.entry.url, p.entry.text, fakeAuth.url)) return;
+    // A leitura das preferências que a entrada "leitura falha" recusa de propósito (tarefa 123).
+    if (prefsFailure(ctx.viewer, p.entry.url, p.entry.text, fakeAuth.url)) return;
     // As recusas que as entradas do retrato e dos arquivos de `personagem/` provocam de propósito (tarefa 103).
     if (portraitFailure(ctx.viewer, p.entry.url, p.entry.text, fakeAuth.url)) return;
     if (['error', 'warning'].includes(p.entry.level)) messages.push(`log.${p.entry.level}: ${p.entry.text} ${p.entry.url ?? ''}`);

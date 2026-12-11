@@ -104,13 +104,14 @@ const session = (extra = {}) => JSON.stringify({
   access_token: 'tok', refresh_token: 'r', expires_at: 1800000000 + 3600,
   user: { id: 'u-1', email: 'ana@exemplo.com', user_metadata: { nome: 'Ana' } }, ...extra,
 });
-async function sync({ stored = session(), body = '[{"config":{"largTexto":60,"tema":"classico","x":null}}]', status = 200, metas = true, tabMark = null, reject = false, prefsPage = false } = {}) {
+async function sync({ stored = session(), body = '[{"config":{"largTexto":60,"tema":"classico","x":null}}]', status = 200, metas = true, tabMark = null, reject = false, prefsPage = false, cache = '{"largTexto":40}', barTheme = false } = {}) {
   const dom = fakeDom();
   if (prefsPage) dom.document.head.appendChild({ id: 'cfg-conta' });
   if (metas) { dom.metas['centelha-supabase-url'] = URL_; dom.metas['centelha-supabase-anon'] = 'anon'; }
   if (stored) dom.storage.set(KEY, stored);
   if (tabMark) dom.tab.set('rs:config-conta', tabMark);
-  dom.storage.set('centelha:config', '{"largTexto":40}');
+  dom.storage.set('centelha:config', cache);
+  if (barTheme) dom.storage.set('rs:config-tema', '1');
   const calls = [];
   const fetchFn = (url, init) => {
     calls.push({ url, init });
@@ -163,6 +164,14 @@ for (const [what, opts] of [
   check(r.calls.length === 1, `${what}: ${r.calls.length} pedidos`);
   check(r.cache === '{"largTexto":40}', `${what}: o cache mudou para ${r.cache}`);
   check(!('--cfg-larg-texto' in r.snap.props), `${what}: aplicou alguma coisa`);
+}
+{
+  // o tema trocado pelos botões da barra e ainda não subido fica o deste aparelho (tarefa 123)
+  const r = await sync({ cache: '{"largTexto":40,"tema":"legivel"}', barTheme: true });
+  check(r.cache === '{"largTexto":60,"tema":"legivel"}', 'com o tema da barra: o cache gravado ' + r.cache);
+  check(r.dom.dataset.theme === 'legivel' && r.snap.tema === 'legivel', 'com o tema da barra: o tema aplicado ' + JSON.stringify(r.snap));
+  const n = await sync({ cache: '{"largTexto":40,"tema":"legivel"}' });
+  check(n.cache === '{"largTexto":60,"tema":"classico"}', 'sem a marca da barra, vale o tema da conta: ' + n.cache);
 }
 {
   const r = await sync({ body: '[{"config":{"x":null}}]' });

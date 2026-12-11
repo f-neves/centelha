@@ -224,15 +224,20 @@ html[data-alinha='centro'] .prose { margin-inline: auto; }
 html[data-justif='0'] .prose p,
 html[data-justif='0'] .prose li { text-align: left; hyphens: manual; }
 /* Tabelas e catálogos podem passar da medida do texto acima de 1100 px, sem
-   nunca passar da área de conteúdo. */
+   nunca passar da área de conteúdo. No site atual a tabela do capítulo é filha
+   direta do artigo (global.css:231); aqui o texto do capítulo vem dentro da
+   .chapter-body, que entra no seletor (tarefa 123). */
 @media (min-width: 1100px) {
-  .prose > .table-wrap, .prose > .cat-grid {
+  .prose > .table-wrap, .prose > .cat-grid,
+  .prose > .chapter-body > .table-wrap, .prose > .chapter-body > .cat-grid {
     --larg: min(var(--cfg-larg-tabela, var(--cfg-larg-texto, 46rem)), calc(100vw - 24rem));
     width: var(--larg);
     margin-inline: 0;
   }
   html[data-alinha='centro'] .prose > .table-wrap,
-  html[data-alinha='centro'] .prose > .cat-grid { margin-inline: calc((100% - var(--larg)) / 2); }
+  html[data-alinha='centro'] .prose > .cat-grid,
+  html[data-alinha='centro'] .prose > .chapter-body > .table-wrap,
+  html[data-alinha='centro'] .prose > .chapter-body > .cat-grid { margin-inline: calc((100% - var(--larg)) / 2); }
   /* Duas colunas de texto corrido; tabelas, caixas, títulos e a abertura
      atravessam as duas. */
   html[data-colunas='2'] .prose:not(.sem-colunas) {

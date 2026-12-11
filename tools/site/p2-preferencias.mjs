@@ -18,8 +18,23 @@
 //   leitura lenta      a leitura da conta demora: a fonte mexida antes de ela voltar não sobe sozinha (nenhum `PATCH`
 //                      antes da leitura), e o que sobe depois traz a paleta da conta junto; o "Restaurar padrão" feito
 //                      antes de a leitura voltar fica restaurado (tarefa 121, itens 10 e 11);
+//   leitura falha      a leitura da conta responde 500: a linha diz que as preferências ficam neste aparelho, e o
+//                      que o leitor mexe depois fica no cache, com "Salvo neste aparelho." e nenhum `PATCH`; a
+//                      conta fica como estava (tarefa 123, item 1);
+//   gravação lenta     o primeiro `PATCH` demora: o segundo só sai quando ele volta, os dois não se cruzam, e a
+//                      conta fica com a mudança mais nova (tarefa 123, item 3);
+//   tema pela barra    com conta: Clássico em `configuracoes/`, Legível pelos botões da barra num capítulo e a volta
+//                      a `configuracoes/`: a página fica em Legível (a barra gravou o tema no `centelha:config`), e
+//                      a próxima gravação leva o Legível para a conta (tarefa 123, item 4);
+//   tema com a página aberta
+//                      o tema trocado pela barra com `configuracoes/` aberta: o nome do tema, a paleta e os botões
+//                      seguem, e a cor mexida depois vai para o tema novo (tarefa 123, item 5);
 //   ficha              `ficha/` a 1600 px: com a largura da Ficha em 72rem e em "Tela toda", o artigo fica mais
 //                      largo que os 60rem do padrão (tarefa 121, item 1);
+//   tabelas            a 1280 px, como no site atual (`global.css:231`): a tabela de um capítulo segue a largura das
+//                      tabelas (o padrão é a do texto, 46rem; "Larga", 60rem, para na área de conteúdo, 100vw menos
+//                      24rem; "Igual ao texto" volta aos 46rem), e a tabela de exemplo de `configuracoes/`, dentro da
+//                      `<section>`, não muda com o "Larga" (tarefa 123, item 8);
 //   capítulo           `regras/combate/` com a config no cache e sem conta: as variáveis, os `data-*` e a folha das
 //                      cores já no <html> no primeiro quadro (o primeiro `requestAnimationFrame`, antes de pintar), e
 //                      a coluna com a largura da config. O pulo de layout (CLS) sai só no resumo: a troca de fonte
@@ -30,8 +45,13 @@ import { NO_CONFIG_HEADER, fakeUser } from './p2-sessao.mjs';
 
 export const PREFS_REL = 'configuracoes/';
 const CHAPTER = 'regras/combate/';
-export const PREFS_ENTRIES = ['sem Supabase', 'sem conta', 'com conta', 'leitura lenta', 'ficha', 'capítulo', 'capítulo com conta']
+export const PREFS_ENTRIES = ['sem Supabase', 'sem conta', 'com conta', 'leitura lenta', 'leitura falha', 'gravação lenta', 'tema pela barra', 'tema com a página aberta', 'tabelas', 'ficha', 'capítulo', 'capítulo com conta']
   .map((viewer) => ({ rel: PREFS_REL, part: null, viewer }));
+
+/** A leitura da conta que a entrada "leitura falha" recusa de propósito (tarefa 123). */
+export function expectedFailure(viewer, url, text, fakeUrl) {
+  return viewer === 'leitura falha' && !!url?.startsWith(`${fakeUrl}/rest/v1/profiles?select=config`) && /status of 500/.test(text);
+}
 
 /** A entrada é de `configuracoes/`? */
 export const isPrefsEntry = (rel, viewer) => rel === PREFS_REL && PREFS_ENTRIES.some((e) => e.viewer === viewer);
@@ -189,6 +209,122 @@ export async function checkPrefsPart(env, rel, ctx, viewer) {
     if (h.cache !== null || h.props['--cfg-larg-texto'] !== undefined || h.cores !== null) problem(`a leitura que voltou depois desfez o "Restaurar padrão": ${JSON.stringify(h)}`);
     if (JSON.stringify(fakeAuth.configs.get(user.id)) !== '{}') problem(`o que a conta guardou: ${JSON.stringify(fakeAuth.configs.get(user.id))}`);
     return `ilhas em ${hydrateMs} ms`;
+  }
+
+  if (viewer === 'leitura falha') {
+    const user = { ...fakeUser('Ana'), id: '00000000-0000-4000-8000-000000000123' };
+    ctx.session = { scenario: fakeAuth.register({ user }), kind: 'valida' };
+    const palette = { escuro: { ink: '#e9e5d7' } };
+    fakeAuth.configs.set(user.id, { cores: palette });
+    fakeAuth.configFail.add(user.id);
+    const { page, hydrateMs } = await open(rel);
+    const failed = await until(page, "document.getElementById('cfg-conta').textContent.startsWith('Não deu para ler a sua conta agora')");
+    if (!failed) problem(`a linha da conta: ${await ev(page, "document.getElementById('cfg-conta').textContent")}`);
+    await click(page, '[data-presets="fonteCorpo"] button[data-v="17"]');
+    const here = await until(page, "document.getElementById('cfg-status').textContent === 'Salvo neste aparelho.'", 5000);
+    await sleep(500);
+    const patches = calls.filter((c) => c.method === 'PATCH');
+    const h = await ev(page, HTML);
+    if (!here || patches.length) problem(`depois da leitura que falhou, a mudança foi para a conta: ${JSON.stringify({ here, patches })}`);
+    if (h.cache !== '{"fonteCorpo":17}') problem(`o cache: ${h.cache}`);
+    if (JSON.stringify(fakeAuth.configs.get(user.id)) !== JSON.stringify({ cores: palette })) problem(`a conta mudou: ${JSON.stringify(fakeAuth.configs.get(user.id))}`);
+    return `ilhas em ${hydrateMs} ms`;
+  }
+
+  if (viewer === 'gravação lenta') {
+    const user = { ...fakeUser('Ana'), id: '00000000-0000-4000-8000-000000000124' };
+    ctx.session = { scenario: fakeAuth.register({ user }), kind: 'valida' };
+    fakeAuth.configs.set(user.id, { largTexto: 60 });
+    fakeAuth.patchDelays.set(user.id, [3000]);
+    const { page, hydrateMs } = await open(rel);
+    if (!(await until(page, `document.getElementById('cfg-conta').textContent === ${JSON.stringify(SYNCED)}`))) problem('a leitura da conta não voltou');
+    await click(page, '[data-presets="fonteCorpo"] button[data-v="17"]');
+    // o primeiro PATCH sai depois da espera de 800 ms e fica 3 s no servidor; a segunda mudança vem com ele em voo
+    const first = await (async () => { for (let i = 0; i < 60 && !fakeAuth.patchLog.some((l) => l.id === user.id); i++) await sleep(50); return fakeAuth.patchLog.some((l) => l.id === user.id); })();
+    await click(page, '[data-presets="fonteCorpo"] button[data-v="21"]');
+    for (let i = 0; i < 160 && !(fakeAuth.patchLog.filter((l) => l.id === user.id).length >= 2 && fakeAuth.patchLog.filter((l) => l.id === user.id).every((l) => l.end)); i++) await sleep(50);
+    await sleep(1200);
+    const log = fakeAuth.patchLog.filter((l) => l.id === user.id);
+    const crossed = log.some((a, i) => log.some((b, j) => i < j && b.start < (a.end ?? Infinity)));
+    const last = JSON.parse(log.at(-1)?.body ?? 'null')?.config;
+    if (!first || log.length !== 2 || crossed) problem(`os PATCH se cruzaram: ${JSON.stringify(log.map((l) => ({ start: l.start - log[0].start, end: l.end && l.end - log[0].start, body: l.body })))}`);
+    if (JSON.stringify(fakeAuth.configs.get(user.id)) !== JSON.stringify({ largTexto: 60, fonteCorpo: 21 }) || last?.fonteCorpo !== 21) problem(`a conta ficou com a mudança velha: ${JSON.stringify(fakeAuth.configs.get(user.id))}`);
+    return `ilhas em ${hydrateMs} ms`;
+  }
+
+  if (viewer === 'tema pela barra') {
+    const user = { ...fakeUser('Ana'), id: '00000000-0000-4000-8000-000000000125' };
+    ctx.session = { scenario: fakeAuth.register({ user }), kind: 'valida' };
+    fakeAuth.configs.set(user.id, {});
+    const { page, hydrateMs } = await open(rel);
+    await until(page, `document.getElementById('cfg-conta').textContent !== ''`);
+    await click(page, '#cfg-tema .btn[data-tema="classico"]');
+    await until(page, "document.getElementById('cfg-status').textContent === 'Salvo na sua conta.'", 5000);
+    // um capítulo: a leitura da conta da aba (Clássico) e o Legível pelos botões da barra
+    const go = async (path, ready) => {
+      await ev(page, `window.__p2velha = true; location.href = ${JSON.stringify(`${base}${path}`)}`).catch(() => {});
+      return until(page, `!window.__p2velha && document.documentElement.dataset.islands === 'hydrated' && (${ready})`);
+    };
+    await go(CHAPTER, '1');
+    for (let i = 0; i < 60 && !calls.some((c) => c.method === 'GET' && c.path === '/rest/v1/profiles' && c.search.includes(user.id)); i++) await sleep(50);
+    await sleep(500);
+    await click(page, 'button[data-theme-key="legivel"]');
+    await sleep(200);
+    const onChapter = await ev(page, HTML);
+    // de volta a configuracoes/
+    calls.length = 0;
+    await go(rel, "document.querySelectorAll('#cfg-contraste .cor-par').length > 0");
+    await until(page, `document.getElementById('cfg-conta').textContent === ${JSON.stringify(SYNCED)}`);
+    await sleep(300);
+    const back = await ev(page, HTML);
+    const st = await ev(page, STATE);
+    if (onChapter.data.theme !== 'legivel' || back.data.theme !== 'legivel' || JSON.stringify(st.tema) !== '["legivel"]' || st.temaAtual !== 'Legível') problem(`a volta a configuracoes/ desfez o tema da barra: ${JSON.stringify({ capitulo: onChapter.data.theme, volta: back.data.theme, botoes: st.tema, nome: st.temaAtual })}`);
+    await click(page, '[data-presets="fonteCorpo"] button[data-v="17"]');
+    await until(page, "document.getElementById('cfg-status').textContent === 'Salvo na sua conta.'", 5000);
+    const conta = fakeAuth.configs.get(user.id);
+    if (conta?.tema !== 'legivel' || conta?.fonteCorpo !== 17) problem(`a conta não recebeu o tema da barra: ${JSON.stringify(conta)}`);
+    if ((await ev(page, "localStorage.getItem('rs:config-tema')")) !== null) problem('a marca do tema da barra ficou depois de subir');
+    return `ilhas em ${hydrateMs} ms`;
+  }
+
+  if (viewer === 'tema com a página aberta') {
+    const { page, hydrateMs } = await open(rel, { header: true });
+    await mounted(page);
+    await click(page, 'button[data-theme-key="legivel"]');
+    await sleep(300);
+    const st = await ev(page, STATE);
+    const pal = await ev(page, "document.getElementById('cfg-paleta').dataset.tema");
+    if (st.temaAtual !== 'Legível' || pal !== 'legivel' || JSON.stringify(st.tema) !== '["legivel"]') problem(`a tela não seguiu o tema da barra: ${JSON.stringify({ nome: st.temaAtual, paleta: pal, botoes: st.tema })}`);
+    await input(page, '#cfg-paleta input[data-cor-in="ink"]', '#123456');
+    await sleep(200);
+    const cache = JSON.parse((await ev(page, HTML)).cache ?? 'null');
+    if (JSON.stringify(cache?.cores) !== JSON.stringify({ legivel: { ink: '#123456' } })) problem(`a cor foi para outro tema: ${JSON.stringify(cache)}`);
+    return `ilhas em ${hydrateMs} ms`;
+  }
+
+  if (viewer === 'tabelas') {
+    const widths = [];
+    for (const seed of [{}, { largTabela: 60 }, { largTabela: 0 }]) {
+      const tab = await env.newTab(env.contextId, ctx);
+      await tab.send('Page.addScriptToEvaluateOnNewDocument', { source: `try { localStorage.setItem(${JSON.stringify(KEY)}, ${JSON.stringify(JSON.stringify(seed))}); } catch {}` });
+      const { page } = await env.openWithIslands(env.contextId, ctx, `${env.server.origin}${base}${CHAPTER}`, tab);
+      await page.send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 900, deviceScaleFactor: 1, mobile: false });
+      await sleep(200);
+      widths.push(await ev(page, "(() => { const w = document.querySelector('article.prose .table-wrap'); return w ? Math.round(w.getBoundingClientRect().width) : null; })()"));
+    }
+    const [plain, wide, text] = widths;
+    if (plain !== 736 || wide !== 896 || text !== 736) problem(`a tabela do capítulo a 1280 px: padrão ${plain}, Larga ${wide}, igual ao texto ${text} (queria 736, 896 e 736)`);
+    // a tabela de exemplo da página, dentro da <section>: o "Larga" não a muda, como no site atual
+    const { page } = await open(rel, { header: true });
+    await page.send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 900, deviceScaleFactor: 1, mobile: false });
+    await mounted(page);
+    const SAMPLE = "Math.round(document.querySelector('[data-presets=\"largTabela\"]').closest('section').querySelector('.table-wrap').getBoundingClientRect().width)";
+    const before = await ev(page, SAMPLE);
+    await click(page, '[data-presets="largTabela"] button[data-v="60"]');
+    await sleep(100);
+    const after = await ev(page, SAMPLE);
+    if (before !== after) problem(`a tabela de exemplo mudou com o "Larga": ${before} → ${after}`);
+    return `a tabela do capítulo com ${plain}, ${wide} e ${text} px; a de exemplo com ${before}`;
   }
 
   if (viewer === 'ficha') {

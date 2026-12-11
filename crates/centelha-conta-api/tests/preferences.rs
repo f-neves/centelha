@@ -1,5 +1,6 @@
 //! As preferências da conta (tarefa 105, item 6 da 121) com transporte de mentira: o pedido de `config_query` (a
-//! leitura) e o de `config_mutation` (a gravação), como o `postgrest-js` do site atual os monta. Sem rede.
+//! leitura) e o de `config_mutation` (a gravação), como o `postgrest-js` do site atual os monta, e a gravação que
+//! não sai quando a sessão passou a ser de outra conta (item 2 da 123). Sem rede.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -16,8 +17,8 @@ use std::task::{Context, Poll, Waker};
 
 use centelha_conta_api::preferences::{read_config, save_config};
 use centelha_supabase::{
-    AccountConfig, Auth, Client, Config, Error, MemoryStorage, Request, Response, SessionStorage,
-    Transport, storage_key,
+    AccountConfig, Auth, Client, Config, ConfigRead, ConfigSaved, Error, MemoryStorage, Request,
+    Response, SessionStorage, Transport, storage_key,
 };
 use serde_json::{Value, json};
 
@@ -131,7 +132,13 @@ fn reading_asks_for_the_config_column_of_my_profile() {
     let read = block_on(read_config(&auth, &client, NOW));
     let mut want = serde_json::Map::new();
     want.insert("largTexto".into(), json!(60));
-    assert_eq!(read, AccountConfig::Found(want));
+    assert_eq!(
+        read,
+        ConfigRead {
+            config: AccountConfig::Found(want),
+            owner: Some(USER.to_owned()),
+        }
+    );
     let reqs = script.requests.borrow();
     assert_eq!(reqs.len(), 1);
     let r = &reqs[0];
@@ -149,8 +156,14 @@ fn saving_patches_only_my_profile_with_the_whole_config() {
     let auth = Auth::new(storage(true));
     let client = Client::new(config(), &script);
     let cfg = json!({"fonteCorpo": 20, "cores": {"escuro": {"ink": "#e9e5d7"}}});
-    let saved = block_on(save_config(&auth, &client, NOW, cfg.as_object().unwrap()));
-    assert!(saved);
+    let saved = block_on(save_config(
+        &auth,
+        &client,
+        NOW,
+        USER,
+        cfg.as_object().unwrap(),
+    ));
+    assert_eq!(saved, ConfigSaved::Done);
     let reqs = script.requests.borrow();
     assert_eq!(reqs.len(), 1);
     let r = &reqs[0];
@@ -167,13 +180,55 @@ fn without_a_session_nothing_is_asked() {
     let client = Client::new(config(), &script);
     assert_eq!(
         block_on(read_config(&auth, &client, NOW)),
-        AccountConfig::NoAccount
+        ConfigRead {
+            config: AccountConfig::NoAccount,
+            owner: None,
+        }
     );
-    assert!(!block_on(save_config(
+    assert_eq!(
+        block_on(save_config(
+            &auth,
+            &client,
+            NOW,
+            USER,
+            &serde_json::Map::new()
+        )),
+        ConfigSaved::Failed
+    );
+    assert!(script.requests.borrow().is_empty());
+}
+
+#[test]
+fn a_failed_read_has_no_owner() {
+    let script = Script::new(&[(
+        "profiles",
+        json!({"status": 500, "json": {"code": "XX000", "message": "falhou"}}),
+    )]);
+    let auth = Auth::new(storage(true));
+    let client = Client::new(config(), &script);
+    assert_eq!(
+        block_on(read_config(&auth, &client, NOW)),
+        ConfigRead {
+            config: AccountConfig::Failed,
+            owner: None,
+        }
+    );
+}
+
+#[test]
+fn the_session_of_another_account_gets_nothing() {
+    // a tela leu a conta de Ana; noutra aba, a sessão passou a ser de Bruno (`USER`)
+    let script = Script::new(&[]);
+    let auth = Auth::new(storage(true));
+    let client = Client::new(config(), &script);
+    let cfg = json!({"cores": {"escuro": {"ink": "#e9e5d7"}}});
+    let saved = block_on(save_config(
         &auth,
         &client,
         NOW,
-        &serde_json::Map::new()
-    )));
+        "00000000-0000-4000-8000-00000000a7a0",
+        cfg.as_object().unwrap(),
+    ));
+    assert_eq!(saved, ConfigSaved::OtherAccount);
     assert!(script.requests.borrow().is_empty());
 }

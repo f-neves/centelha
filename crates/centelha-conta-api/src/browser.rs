@@ -6,12 +6,12 @@ use std::cell::RefCell;
 use std::collections::HashMap;
 
 use centelha_supabase::{
-    AccountConfig, ActionResult, AttachmentUpload, Auth, ChangeError, Client, Config, Created,
-    DiaryApi, DiaryContext, DiaryEdit, FetchTransport, FichaApi, FileItem, FileList, FileUpload,
-    FilesApi, FlowOutcome, GroupApi, GroupChange, GroupContext, GroupRead, HooksRead, ImageCache,
-    LinkAdd, LinkResult, Loaded, MasterTables, MembersRead, MesasApi, NameCache, NotesRead,
-    OpenTarget, Opened, PortraitUpload, PreferencesApi, QuickNotesRead, ReleasedRead, Remote,
-    RosterApi, RosterContext, RosterEdit, RosterRead, RosterWrite, SaveApi, SessionStorage,
+    ActionResult, AttachmentUpload, Auth, ChangeError, Client, Config, ConfigRead, ConfigSaved,
+    Created, DiaryApi, DiaryContext, DiaryEdit, FetchTransport, FichaApi, FileItem, FileList,
+    FileUpload, FilesApi, FlowOutcome, GroupApi, GroupChange, GroupContext, GroupRead, HooksRead,
+    ImageCache, LinkAdd, LinkResult, Loaded, MasterTables, MembersRead, MesasApi, NameCache,
+    NotesRead, OpenTarget, Opened, PortraitUpload, PreferencesApi, QuickNotesRead, ReleasedRead,
+    Remote, RosterApi, RosterContext, RosterEdit, RosterRead, RosterWrite, SaveApi, SessionStorage,
     SessionsRead, SheetAction, SheetApi, SheetRead, ShieldApi, ShieldContext, ShieldGroupRead,
     TableApi, TableCreaturesApi, TableFileEdit, TableFileItem, TableFilesApi, TableFilesContext,
     TableFilesRead, TableOpened, TablePlayer, Target, TextField, UploadResult, VariantFields,
@@ -484,11 +484,15 @@ impl GroupApi for BrowserApi {
 
 /// O [`PreferencesApi`] de `configuracoes/` (tarefa 105): a mesma sessão e o mesmo `fetch`.
 impl PreferencesApi for BrowserApi {
-    async fn read_config(&self) -> AccountConfig {
+    async fn read_config(&self) -> ConfigRead {
         crate::preferences::read_config(&self.auth, &self.client, now_ms()).await
     }
 
-    async fn save_config(&self, config: &serde_json::Map<String, serde_json::Value>) -> bool {
-        crate::preferences::save_config(&self.auth, &self.client, now_ms(), config).await
+    async fn save_config(
+        &self,
+        owner: &str,
+        config: &serde_json::Map<String, serde_json::Value>,
+    ) -> ConfigSaved {
+        crate::preferences::save_config(&self.auth, &self.client, now_ms(), owner, config).await
     }
 }
