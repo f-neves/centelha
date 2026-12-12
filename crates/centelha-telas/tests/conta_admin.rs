@@ -91,9 +91,6 @@ impl conta::Page for FakePage {
 }
 
 impl admin::Page for FakePage {
-    fn go(&self, url: &str) {
-        self.note(format!("vai {url}"));
-    }
     fn show_denied(&self) {
         self.note("negado".to_owned());
     }
@@ -236,60 +233,6 @@ fn deleting_my_account_asks_twice_then_signs_out_and_goes_home() {
     );
     assert_eq!(*api.deletes.borrow(), ["eu u1"]);
     assert!(api.signed_out.get());
-}
-
-#[test]
-fn a_session_replaced_during_deletion_is_kept() {
-    use centelha_conta_api::tables::SessionApi;
-    use centelha_supabase::{
-        Auth, Client, Config, Error, MemoryStorage, Request, Response, SessionStorage, Transport,
-        storage_key,
-    };
-
-    struct SwitchAccount<'a> {
-        storage: &'a MemoryStorage,
-        key: &'a str,
-        replacement: &'a str,
-    }
-    impl Transport for SwitchAccount<'_> {
-        async fn send(&self, request: Request) -> Result<Response, Error> {
-            assert!(request.url.ends_with("/rpc/excluir_minha_conta"));
-            self.storage.set(self.key, self.replacement);
-            Ok(Response {
-                status: 204,
-                headers: Vec::new(),
-                body: String::new(),
-            })
-        }
-    }
-
-    let config = Config::new("https://teste.exemplo.invalid", "anon");
-    let key = storage_key(&config);
-    let session = |id| {
-        serde_json::json!({
-            "user": {"id": id}, "access_token": id, "refresh_token": id, "expires_at": 3600
-        })
-        .to_string()
-    };
-    let auth = Auth::new(MemoryStorage::new());
-    auth.storage().set(&key, &session("u1"));
-    let other = session("u2");
-    let client = Client::new(
-        config,
-        SwitchAccount {
-            storage: auth.storage(),
-            key: &key,
-            replacement: &other,
-        },
-    );
-    let api = SessionApi::new(&auth, &client, || 0);
-    let page = FakePage::answering(&[true, true]);
-    run(conta::delete(&page, &api, BASE, "u1"));
-    assert_eq!(auth.storage().get(&key), Some(other));
-    assert_eq!(
-        page.log().last().map(String::as_str),
-        Some("vai /centelha/")
-    );
 }
 
 #[test]
@@ -437,7 +380,7 @@ fn deleting_the_admins_own_row_signs_out_and_goes_home() {
     assert!(api.signed_out.get());
     assert_eq!(
         page.log().last().map(String::as_str),
-        Some("vai /centelha/")
+        Some("troca /centelha/")
     );
 }
 

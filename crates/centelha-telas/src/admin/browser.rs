@@ -105,10 +105,6 @@ impl Page for DomPage {
         d.to_locale_date_string("pt-BR", &JsValue::UNDEFINED).into()
     }
 
-    fn go(&self, url: &str) {
-        let _ = self.window.location().set_href(url);
-    }
-
     fn replace(&self, url: &str) {
         let _ = self.window.location().replace(url);
     }

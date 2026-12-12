@@ -69,8 +69,7 @@ pub trait Page {
     fn error(&self, text: &str) -> impl Future<Output = ()>;
     /// `new Date(iso).toLocaleDateString('pt-BR')`, ou vazio quando a data não se lê.
     fn date(&self, iso: &str) -> String;
-    fn go(&self, url: &str);
-    /// Vai para a entrada sem deixar esta página no histórico.
+    /// Navega sem deixar esta página no histórico.
     fn replace(&self, url: &str);
     /// O caminho desta página com a consulta.
     fn here(&self) -> String;
@@ -170,7 +169,7 @@ pub async fn delete<P: Page, A: AdminApi + AccountApi>(
     match api.delete_account(user_id).await {
         Deleted::Done(actor) if actor == user_id => {
             api.sign_out_if_current(user_id).await;
-            page.go(base);
+            page.replace(base);
             false
         }
         Deleted::Done(_) => {

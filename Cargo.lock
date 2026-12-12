@@ -310,7 +310,6 @@ dependencies = [
 name = "centelha-telas"
 version = "0.1.0"
 dependencies = [
- "centelha-conta-api",
  "centelha-data",
  "centelha-engine",
  "centelha-ficha-card",

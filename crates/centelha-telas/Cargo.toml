@@ -22,7 +22,6 @@ web-sys = { workspace = true, features = ["Blob", "Clipboard", "CssStyleDeclarat
 
 
 [dev-dependencies]
-centelha-conta-api = { path = "../centelha-conta-api" }
 # Os testes do Grupo resumem as fichas com o pacote da ficha resumida, como a página faz (o motor fica nele).
 centelha-ficha-card = { path = "../centelha-ficha-card" }
 centelha-engine = { path = "../centelha-engine" }
