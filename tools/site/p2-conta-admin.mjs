@@ -30,7 +30,7 @@
 //   admin eh_admin falha
 //                      o `eh_admin` com erro também é "Acesso restrito.", sem pedir a lista;
 //   admin/ [com sessão]
-//                      a tabela: o nome e o e-mail com HTML ficam texto, o `data-email` escapado, "(você)" e ★ na
+//                      a tabela: o nome e o e-mail com HTML ficam texto, o `data-label` escapado, "(você)" e ★ na
 //                      linha de quem está, a data em pt-BR, a data torta vazia (e não "Invalid Date"), o nome vazio
 //                      (o `coalesce` da função); o "Excluir" pergunta com o e-mail, o "Cancelar" não pede nada, o duplo clique pede
 //                      uma vez só, a lista é lida de novo e a conta some; o banco que recusa abre o diálogo de erro
@@ -39,11 +39,11 @@
 //                      o `eh_admin` responde verdadeiro, mas o servidor falso devolve a lista vazia e recusa a
 //                      exclusão, como a `migracao-3.sql` faz para quem não é admin: a tela não mostra conta nenhuma. Prova
 //                      a tela diante do banco que recusa, não o banco (a função SQL não roda aqui);
-//   admin relê negado  o admin exclui a própria linha e o `eh_admin` de depois diz não: "Acesso restrito." e a
-//                      tabela velha escondida (tarefa 125);
+//   admin exclui a própria conta
+//                      o admin exclui a própria linha, a sessão é apagada e a página volta ao início;
 //   admin relê sem rede
 //                      a sessão vence enquanto a exclusão corre e a renovação cai por rede: a releitura não abre, o
-//                      aviso vai pelo diálogo de erro e o "Excluir" da tabela volta (tarefa 125);
+//                      aviso vai pelo diálogo de erro e a linha excluída sai da tabela (tarefa 125);
 //   admin duas exclusões
 //                      com a releitura lenta, todos os "Excluir" ficam desligados até ela terminar: o clique noutra
 //                      linha não abre pergunta, e a linha excluída não volta (tarefa 125).
@@ -65,7 +65,7 @@ export const CONTA_ADMIN_ENTRIES = [
   { rel: ADMIN_REL, part: null, viewer: 'admin eh_admin falha' },
   { rel: ADMIN_REL, part: null, viewer: 'com sessão' },
   { rel: ADMIN_REL, part: null, viewer: 'admin com o banco recusando' },
-  { rel: ADMIN_REL, part: null, viewer: 'admin relê negado' },
+  { rel: ADMIN_REL, part: null, viewer: 'admin exclui a própria conta' },
   { rel: ADMIN_REL, part: null, viewer: 'admin relê sem rede' },
   { rel: ADMIN_REL, part: null, viewer: 'admin duas exclusões' },
 ];
@@ -332,17 +332,17 @@ export async function checkContaAdminPart(env, rel, ctx, viewer) {
     return `ilhas em ${hydrateMs} ms`;
   }
 
-  if (viewer === 'admin relê negado') {
+  if (viewer === 'admin exclui a própria conta') {
     login(IVO);
     const { page, hydrateMs } = await open(rel);
     if (!(await ready(page))) problem('a lista não abriu');
     await pressOn(page, `#contas-tab tr[data-uid="${IVO.id}"] [data-act=excluir]`);
     await dialog(page);
-    await press(page, 'dialog.ui-dlg[open] .ui-dlg-ok');
-    await closed(page);
-    await page.waitFor("!document.getElementById('negado').hidden", 8000).catch(() => problem('a releitura não deu "Acesso restrito."'));
-    const got = await ev(page, STATE);
-    if (got.denied !== true || got.content !== false) problem(`"Acesso restrito." com a tabela velha escondida: ${JSON.stringify(got)}`);
+    await ev(page, "document.querySelector('dialog.ui-dlg[open]').dataset.p2Respondido = ''");
+    await press(page, 'dialog.ui-dlg[data-p2-respondido][open] .ui-dlg-ok');
+    await page.waitFor("!document.querySelector('dialog.ui-dlg[data-p2-respondido][open]')", 5000).catch(() => problem('a confirmação não fechou'));
+    await page.waitFor(`location.pathname === ${JSON.stringify(base)}`, 15000).catch(() => problem('não voltou ao início depois de excluir'));
+    if ((await ev(page, `localStorage.getItem(${JSON.stringify(env.SESSION_KEY)})`)) !== null) problem('depois de excluir, a sessão ficou no navegador');
     return `ilhas em ${hydrateMs} ms`;
   }
 
@@ -364,8 +364,7 @@ export async function checkContaAdminPart(env, rel, ctx, viewer) {
     if (!error || !error.text.includes(UNREACHABLE) || error.ok !== 'Fechar') problem(`o aviso sem rede pelo diálogo: ${JSON.stringify(error)}`);
     if (error) await press(page, 'dialog.ui-dlg[open] .ui-dlg-ok');
     await closed(page);
-    const back = await ev(page, `document.querySelector(${JSON.stringify(del)})?.disabled`);
-    if (back !== false) problem(`o "Excluir" não voltou depois da releitura sem rede: ${back}`);
+    if (await ev(page, `!!document.querySelector('#contas-tab tr[data-uid="p2-ju-a"]')`)) problem('a linha excluída ficou na tabela depois da releitura sem rede');
     if (rpc('admin_listar_contas').length !== 1) problem(`a lista saiu ${rpc('admin_listar_contas').length} vez(es) sem rede`);
     return `ilhas em ${hydrateMs} ms`;
   }
@@ -426,13 +425,13 @@ export async function checkContaAdminPart(env, rel, ctx, viewer) {
     login(ANA);
     const { page, hydrateMs } = await open(rel);
     if (!(await ready(page))) problem('a lista não abriu');
-    const ROWS = `[...document.querySelectorAll('#contas-tab tbody tr')].map((r) => ({ uid: r.dataset.uid, email: r.dataset.email, cells: [...r.cells].map((c) => c.textContent), html: r.cells[0].innerHTML }))`;
+    const ROWS = `[...document.querySelectorAll('#contas-tab tbody tr')].map((r) => ({ uid: r.dataset.uid, label: r.dataset.label, cells: [...r.cells].map((c) => c.textContent), html: r.cells[0].innerHTML }))`;
     const rows = await ev(page, ROWS);
     const want = [
-      { uid: ANA.id, email: ANA.email, cells: ['Ana', `${ANA.email} (você)`, '02/01/2026', '★', 'Excluir'], html: 'Ana' },
-      { uid: 'p2-conta-xss', email: 'ze"<i>@exemplo.invalid', cells: ['<b>Zé</b>', 'ze"<i>@exemplo.invalid', '', '', 'Excluir'], html: '&lt;b&gt;Zé&lt;/b&gt;' },
-      { uid: 'p2-conta-sem-nome', email: 'sem@exemplo.invalid', cells: ['', 'sem@exemplo.invalid', '04/03/2026', '', 'Excluir'], html: '' },
-      { uid: 'p2-conta-recusa', email: 'recusa@exemplo.invalid', cells: ['Recusa', 'recusa@exemplo.invalid', '06/05/2026', '', 'Excluir'], html: 'Recusa' },
+      { uid: ANA.id, label: ANA.email, cells: ['Ana', `${ANA.email} (você)`, '02/01/2026', '★', 'Excluir'], html: 'Ana' },
+      { uid: 'p2-conta-xss', label: 'ze"<i>@exemplo.invalid', cells: ['<b>Zé</b>', 'ze"<i>@exemplo.invalid', '', '', 'Excluir'], html: '&lt;b&gt;Zé&lt;/b&gt;' },
+      { uid: 'p2-conta-sem-nome', label: 'sem@exemplo.invalid', cells: ['', 'sem@exemplo.invalid', '04/03/2026', '', 'Excluir'], html: '' },
+      { uid: 'p2-conta-recusa', label: 'recusa@exemplo.invalid', cells: ['Recusa', 'recusa@exemplo.invalid', '06/05/2026', '', 'Excluir'], html: 'Recusa' },
     ];
     if (JSON.stringify(rows) !== JSON.stringify(want)) problem(`a tabela: ${JSON.stringify(rows)}`);
     if (await ev(page, "!!document.querySelector('#contas-tab b, #contas-tab i')")) problem('o HTML do nome ou do e-mail virou elemento');
@@ -458,7 +457,8 @@ export async function checkContaAdminPart(env, rel, ctx, viewer) {
     if (!busy || second) problem(`o botão desligado enquanto o pedido corre: ${JSON.stringify({ busy, second })}`);
     const sent = rpc('admin_excluir_conta');
     if (sent.length !== 1 || sent[0].body !== JSON.stringify({ p_uid: 'p2-conta-sem-nome' })) problem(`o pedido da exclusão: ${JSON.stringify(sent)}`);
-    if (rpc('admin_listar_contas').length !== lists + 1) problem('a lista não foi lida de novo depois de excluir');
+    // A linha sai antes da releitura (tarefa 128): espera a lista ser pedida de novo, em vez de olhar na hora.
+    if (!(await waitUntil(() => rpc('admin_listar_contas').length === lists + 1, 8000))) problem('a lista não foi lida de novo depois de excluir');
     // o banco recusa: o diálogo de erro, e o botão volta
     await pressOn(page, del('p2-conta-recusa'));
     await dialog(page);
