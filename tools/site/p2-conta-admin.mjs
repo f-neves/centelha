@@ -463,7 +463,9 @@ export async function checkContaAdminPart(env, rel, ctx, viewer) {
     await answer(page, '.ui-dlg-ok');
     const back = await ev(page, `document.querySelector(${JSON.stringify(del('p2-conta-recusa'))})?.disabled`);
     if (back !== false) problem(`o "Excluir" recusado não voltou: ${back}`);
-    await waitUntil(() => rpc('admin_excluir_conta').length === 2, 2000);
+    // o diálogo de erro só abre com a resposta do banco: a contagem já está completa (tarefa 128)
+    const sentAll = rpc('admin_excluir_conta').length;
+    if (sentAll !== 2) problem(`os pedidos de exclusão: ${sentAll} (eram 2, a que passou e a recusada)`);
     return `ilhas em ${hydrateMs} ms`;
   }
 

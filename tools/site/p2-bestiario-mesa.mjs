@@ -123,14 +123,15 @@ export async function checkBestiaryTablePart(env, rel, ctx, viewer) {
   const uiDialog = () => ev(`JSON.stringify((() => { const d = document.querySelector('dialog.ui-dlg[open]'); if (!d) return null; return { titulo: d.querySelector('.ui-dlg-tit')?.textContent, msg: d.querySelector('.ui-dlg-msg')?.textContent, ok: d.querySelector('.ui-dlg-ok')?.textContent, cancelar: d.querySelector('.ui-dlg-cancelar')?.textContent ?? null, perigo: d.classList.contains('perigo') }; })())`).then(JSON.parse);
   const waitUi = () => page.waitFor("!!document.querySelector('dialog.ui-dlg[open]')", 15000).then(() => uiDialog(), () => null);
   const pressUi = async (sel) => {
-    // Espera fechar o aviso respondido, e não "nenhum aviso aberto" (tarefa 126). Quando a resposta abre outro aviso
-    // (a exclusão recusada depois do "Excluir"), ele entra 10 a 25 ms depois do clique; a primeira consulta só sai
-    // quando o CDP devolve o clique, e no CI carregado isso pode passar desse tempo: a prova via só o segundo aviso
-    // e dizia que o primeiro não fechou. O aviso que fecha sai do documento (`ui_dialog`).
+    // Espera fechar o aviso respondido (tarefa 126) e depois confere que nenhum outro abriu (tarefa 128): aqui nenhuma
+    // resposta abre outro aviso de propósito (o "Entrar", que sai da página, não passa por aqui). O aviso que fecha
+    // sai do documento (`ui_dialog`).
     await ev(`(() => { const d = document.querySelector('dialog.ui-dlg[open]'); d.dataset.p2Respondido = ''; d.querySelector(${JSON.stringify(sel)}).click(); })()`);
     await page.waitFor("!document.querySelector('dialog.ui-dlg[data-p2-respondido][open]')", 5000).catch(() => problem(`o aviso não fechou com ${sel}`));
     // o fluxo acaba no evento `close` do aviso, que vem depois do `open` desligar
     await wait(300);
+    const other = await uiDialog();
+    if (other) problem(`depois de responder com ${sel}, abriu outro aviso: ${other}`);
   };
   const expectUi = async (want, what) => {
     const got = await waitUi();
