@@ -195,7 +195,16 @@ export async function checkContaAdminPart(env, rel, ctx, viewer) {
     () => ev(page, "(() => { const d = document.querySelector('dialog.ui-dlg[open]'); return { text: d.innerText, ok: d.querySelector('.ui-dlg-ok')?.textContent ?? null, cancel: d.querySelector('.ui-dlg-cancelar')?.textContent ?? null }; })()"),
     () => null,
   );
-  const closed = (page) => page.waitFor("!document.querySelector('dialog.ui-dlg[open]')", 5000).then(() => true, () => false);
+  // Responde o diálogo aberto e espera ESSE diálogo fechar (tarefa 127, o mesmo da 126): marca o diálogo, clica no
+  // botão dentro dele e espera o marcado sumir. Esperar "nenhum diálogo aberto" não servia: depois de "Quero excluir"
+  // o aviso seguinte abre logo, a espera não via o vão e perdia os 5 s, e o resultado era ignorado. Agora o aviso que
+  // não fecha vira problema.
+  const answer = async (page, button) => {
+    const text = await ev(page, `(() => { const d = document.querySelector('dialog.ui-dlg[open]'); const b = d?.querySelector(${JSON.stringify(button)}); if (!b) return null; d.setAttribute('data-p2-respondido', ''); b.click(); return d.innerText.replace(/\\s+/g, ' ').slice(0, 80); })()`);
+    if (text === null) return void problem(`sem diálogo aberto com o botão ${button} para responder`);
+    const gone = await page.waitFor("!document.querySelector('dialog.ui-dlg[data-p2-respondido][open]')", 5000).then(() => true, () => false);
+    if (!gone) problem(`o ${button} não fechou o diálogo "${text}"`);
+  };
   // o botão volta a ligar depois de o diálogo fechar: o clique espera por isso, como a pessoa espera o botão
   const pressOn = async (page, sel) => { await page.waitFor(`!document.querySelector(${JSON.stringify(sel)}).disabled`, 3000).catch(() => {}); return press(page, sel); };
   const press = (page, sel) => ev(page, `document.querySelector(${JSON.stringify(sel)}).click()`);
@@ -266,27 +275,22 @@ export async function checkContaAdminPart(env, rel, ctx, viewer) {
     await pressOn(page, '#btn-excluir');
     const one = await dialog(page);
     if (!one || !one.text.includes('Tem certeza que quer excluir sua conta?') || one.ok !== 'Quero excluir' || one.cancel !== 'Cancelar') problem(`a primeira confirmação: ${JSON.stringify(one)}`);
-    await press(page, 'dialog.ui-dlg[open] .ui-dlg-cancelar');
-    await closed(page);
+    await answer(page, '.ui-dlg-cancelar');
     await pressOn(page, '#btn-excluir');
     await dialog(page);
-    await press(page, 'dialog.ui-dlg[open] .ui-dlg-ok');
-    await closed(page);
+    await answer(page, '.ui-dlg-ok');
     const two = await dialog(page);
     if (!two || !two.text.includes('Confirme mais uma vez') || two.ok !== 'Excluir definitivamente') problem(`a segunda confirmação: ${JSON.stringify(two)}`);
-    await press(page, 'dialog.ui-dlg[open] .ui-dlg-cancelar');
-    await closed(page);
+    await answer(page, '.ui-dlg-cancelar');
     await sleep(300);
     if (rpc('excluir_minha_conta').length) problem('o "Cancelar" pediu a exclusão');
     // as duas confirmações; o banco recusa a primeira vez
     const confirmBoth = async () => {
       await pressOn(page, '#btn-excluir');
       await dialog(page);
-      await press(page, 'dialog.ui-dlg[open] .ui-dlg-ok');
-      await closed(page);
+      await answer(page, '.ui-dlg-ok');
       await dialog(page);
-      await press(page, 'dialog.ui-dlg[open] .ui-dlg-ok');
-      await closed(page);
+      await answer(page, '.ui-dlg-ok');
     };
     await confirmBoth();
     const busy = await page.waitFor("document.getElementById('btn-excluir').disabled", 300).then(() => true, () => false);
@@ -318,11 +322,9 @@ export async function checkContaAdminPart(env, rel, ctx, viewer) {
     await ev(page, `localStorage.setItem(${JSON.stringify(env.SESSION_KEY)}, ${JSON.stringify(stored)})`);
     await pressOn(page, '#btn-excluir');
     await dialog(page);
-    await press(page, 'dialog.ui-dlg[open] .ui-dlg-ok');
-    await closed(page);
+    await answer(page, '.ui-dlg-ok');
     await dialog(page);
-    await press(page, 'dialog.ui-dlg[open] .ui-dlg-ok');
-    await closed(page);
+    await answer(page, '.ui-dlg-ok');
     const error = await dialog(page);
     if (!error || !error.text.includes(OTHER_ACCOUNT) || error.ok !== 'Fechar') problem(`o aviso da outra conta: ${JSON.stringify(error)}`);
     if (error) await press(page, 'dialog.ui-dlg[open] .ui-dlg-ok');
@@ -338,8 +340,7 @@ export async function checkContaAdminPart(env, rel, ctx, viewer) {
     if (!(await ready(page))) problem('a lista não abriu');
     await pressOn(page, `#contas-tab tr[data-uid="${IVO.id}"] [data-act=excluir]`);
     await dialog(page);
-    await press(page, 'dialog.ui-dlg[open] .ui-dlg-ok');
-    await closed(page);
+    await answer(page, '.ui-dlg-ok');
     await page.waitFor("!document.getElementById('negado').hidden", 8000).catch(() => problem('a releitura não deu "Acesso restrito."'));
     const got = await ev(page, STATE);
     if (got.denied !== true || got.content !== false) problem(`"Acesso restrito." com a tabela velha escondida: ${JSON.stringify(got)}`);
@@ -354,16 +355,14 @@ export async function checkContaAdminPart(env, rel, ctx, viewer) {
     const del = `#contas-tab tr[data-uid="p2-ju-a"] [data-act=excluir]`;
     await pressOn(page, del);
     await dialog(page);
-    await press(page, 'dialog.ui-dlg[open] .ui-dlg-ok');
-    await closed(page);
+    await answer(page, '.ui-dlg-ok');
     // a exclusão já saiu (o servidor segura 400 ms): a sessão vence e a renovação cai por rede
     if (!(await waitUntil(() => rpc('admin_excluir_conta').length === 1, 3000))) problem('a exclusão não saiu');
     scenario.refresh = 'rede';
     await ev(page, `(() => { const k = ${JSON.stringify(env.SESSION_KEY)}; const s = JSON.parse(localStorage.getItem(k)); s.expires_at = Math.floor(Date.now() / 1000) - 10; localStorage.setItem(k, JSON.stringify(s)); })()`);
     const error = await dialog(page);
     if (!error || !error.text.includes(UNREACHABLE) || error.ok !== 'Fechar') problem(`o aviso sem rede pelo diálogo: ${JSON.stringify(error)}`);
-    if (error) await press(page, 'dialog.ui-dlg[open] .ui-dlg-ok');
-    await closed(page);
+    if (error) await answer(page, '.ui-dlg-ok');
     const back = await ev(page, `document.querySelector(${JSON.stringify(del)})?.disabled`);
     if (back !== false) problem(`o "Excluir" não voltou depois da releitura sem rede: ${back}`);
     if (rpc('admin_listar_contas').length !== 1) problem(`a lista saiu ${rpc('admin_listar_contas').length} vez(es) sem rede`);
@@ -377,8 +376,7 @@ export async function checkContaAdminPart(env, rel, ctx, viewer) {
     const del = (uid) => `#contas-tab tr[data-uid="${uid}"] [data-act=excluir]`;
     await pressOn(page, del('p2-leo-a'));
     await dialog(page);
-    await press(page, 'dialog.ui-dlg[open] .ui-dlg-ok');
-    await closed(page);
+    await answer(page, '.ui-dlg-ok');
     // a releitura começou e demora: todos os "Excluir" desligados, e o clique na outra linha não pergunta
     if (!(await waitUntil(() => rpc('admin_listar_contas').length === 2, 5000))) problem('a releitura não começou');
     const all = await ev(page, "[...document.querySelectorAll('#contas-tab [data-act=excluir]')].map((b) => b.disabled)");
@@ -387,8 +385,7 @@ export async function checkContaAdminPart(env, rel, ctx, viewer) {
     const second = await page.waitFor("!!document.querySelector('dialog.ui-dlg[open]')", 300).then(() => true, () => false);
     if (second) {
       problem('o "Excluir" de outra linha perguntou durante a releitura');
-      await press(page, 'dialog.ui-dlg[open] .ui-dlg-ok');
-      await closed(page);
+      await answer(page, '.ui-dlg-ok');
     }
     await page.waitFor(`!document.querySelector(${JSON.stringify(del('p2-leo-a'))})`, 8000).catch(() => problem('a conta excluída não saiu da lista'));
     await sleep(2000);
@@ -441,16 +438,14 @@ export async function checkContaAdminPart(env, rel, ctx, viewer) {
     await pressOn(page, del('p2-conta-sem-nome'));
     const ask = await dialog(page);
     if (!ask || !ask.text.includes('Excluir a conta sem@exemplo.invalid e todos os dados dela?') || ask.ok !== 'Excluir') problem(`a pergunta do "Excluir": ${JSON.stringify(ask)}`);
-    await press(page, 'dialog.ui-dlg[open] .ui-dlg-cancelar');
-    await closed(page);
+    await answer(page, '.ui-dlg-cancelar');
     await sleep(200);
     if (rpc('admin_excluir_conta').length) problem('o "Cancelar" pediu a exclusão');
     // "Excluir", e o segundo clique enquanto o pedido corre
     const lists = rpc('admin_listar_contas').length;
     await pressOn(page, del('p2-conta-sem-nome'));
     await dialog(page);
-    await press(page, 'dialog.ui-dlg[open] .ui-dlg-ok');
-    await closed(page);
+    await answer(page, '.ui-dlg-ok');
     const busy = await page.waitFor(`document.querySelector(${JSON.stringify(del('p2-conta-sem-nome'))}).disabled`, 300).then(() => true, () => false);
     await press(page, del('p2-conta-sem-nome'));
     const second = await page.waitFor("!!document.querySelector('dialog.ui-dlg[open]')", 300).then(() => true, () => false);
@@ -462,12 +457,10 @@ export async function checkContaAdminPart(env, rel, ctx, viewer) {
     // o banco recusa: o diálogo de erro, e o botão volta
     await pressOn(page, del('p2-conta-recusa'));
     await dialog(page);
-    await press(page, 'dialog.ui-dlg[open] .ui-dlg-ok');
-    await closed(page);
+    await answer(page, '.ui-dlg-ok');
     const error = await dialog(page);
     if (!error || !error.text.includes('Erro: nao permitido') || error.ok !== 'Fechar' || error.cancel !== null) problem(`o erro do banco: ${JSON.stringify(error)}`);
-    await press(page, 'dialog.ui-dlg[open] .ui-dlg-ok');
-    await closed(page);
+    await answer(page, '.ui-dlg-ok');
     const back = await ev(page, `document.querySelector(${JSON.stringify(del('p2-conta-recusa'))})?.disabled`);
     if (back !== false) problem(`o "Excluir" recusado não voltou: ${back}`);
     await waitUntil(() => rpc('admin_excluir_conta').length === 2, 2000);
