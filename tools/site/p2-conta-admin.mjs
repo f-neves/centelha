@@ -457,7 +457,8 @@ export async function checkContaAdminPart(env, rel, ctx, viewer) {
     if (!busy || second) problem(`o botão desligado enquanto o pedido corre: ${JSON.stringify({ busy, second })}`);
     const sent = rpc('admin_excluir_conta');
     if (sent.length !== 1 || sent[0].body !== JSON.stringify({ p_uid: 'p2-conta-sem-nome' })) problem(`o pedido da exclusão: ${JSON.stringify(sent)}`);
-    if (rpc('admin_listar_contas').length !== lists + 1) problem('a lista não foi lida de novo depois de excluir');
+    // A linha sai antes da releitura (tarefa 128): espera a lista ser pedida de novo, em vez de olhar na hora.
+    if (!(await waitUntil(() => rpc('admin_listar_contas').length === lists + 1, 8000))) problem('a lista não foi lida de novo depois de excluir');
     // o banco recusa: o diálogo de erro, e o botão volta
     await pressOn(page, del('p2-conta-recusa'));
     await dialog(page);
