@@ -1,5 +1,5 @@
 {
-"source": {"commit":"201422760ee1f4a59becd43873a751322caefa7b","commitDate":"2026-12-12T00:14:46-03:00","contentCommit":"201422760ee1f4a59becd43873a751322caefa7b","forced":false,"generator":"tools/parity/gen-references.mjs"},
+"source": {"commit":"dd2ac1ace92c4af839b64be3035dafdc168fceda","commitDate":"2026-12-12T05:16:53-03:00","contentCommit":"dd2ac1ace92c4af839b64be3035dafdc168fceda","forced":false,"generator":"tools/parity/gen-references.mjs"},
 "note": "A página Mesas / Fichas do site atual (mesas.astro): cases são os cenários, com as respostas que o fetch de mentira deu (scenario), os pedidos que a página fez por rota (out.requests), o HTML que escreveu (out.dom), os cartões e textos lidos dele (out.facts) e o que cada ação fez (out.actions). Os pedidos saem do postgrest-js e do storage-js reais; a página é o <script> do mesas.astro cortado e executado.",
 "counts": {"cases":68},
 "uid": "00000000-0000-4000-8000-000000000001",

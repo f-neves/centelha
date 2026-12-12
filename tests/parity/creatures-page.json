@@ -1,5 +1,5 @@
 {
-"source": {"commit":"201422760ee1f4a59becd43873a751322caefa7b","commitDate":"2026-12-12T00:14:46-03:00","contentCommit":"201422760ee1f4a59becd43873a751322caefa7b","forced":false,"generator":"tools/parity/gen-references.mjs"},
+"source": {"commit":"dd2ac1ace92c4af839b64be3035dafdc168fceda","commitDate":"2026-12-12T05:16:53-03:00","contentCommit":"dd2ac1ace92c4af839b64be3035dafdc168fceda","forced":false,"generator":"tools/parity/gen-references.mjs"},
 "note": "As criaturas da mesa do site atual (mesa/criaturas.astro): cases são os cenários, com as respostas que o fetch de mentira deu (scenario), os pedidos que a página fez por rota (out.requests), as linhas que ela guardou e o texto de erro ou de vazio (out.open e out.actions[].linhas) e, por ação, os diálogos, o que a janela da variante tinha ao salvar e os atrasos. O modelo da criatura, o card e as imagens (mesa-bestiario.ts) são de mentira; esc, norm, debounce, bancoAntigo e semMigracao14 do mesa-core.ts são cortados da fonte e executados.",
 "counts": {"cases":74},
 "anon": "anon-de-teste",

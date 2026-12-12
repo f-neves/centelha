@@ -1,5 +1,5 @@
 {
-"source": {"commit":"201422760ee1f4a59becd43873a751322caefa7b","commitDate":"2026-12-12T00:14:46-03:00","contentCommit":"201422760ee1f4a59becd43873a751322caefa7b","forced":false,"generator":"tools/parity/gen-references.mjs"},
+"source": {"commit":"dd2ac1ace92c4af839b64be3035dafdc168fceda","commitDate":"2026-12-12T05:16:53-03:00","contentCommit":"dd2ac1ace92c4af839b64be3035dafdc168fceda","forced":false,"generator":"tools/parity/gen-references.mjs"},
 "note": "Abrir a mesa no site atual (mesa-core.ts, o cabeçalho de toda página da mesa): cases são os cenários, com a aba (scenario.tab), o endereço (scenario.query), as respostas que o fetch de mentira deu (scenario.responses), o que os diálogos responderam (scenario.answers), os botões apertados (scenario.actions) e as chamadas do nomesDe (scenario.names); out traz os pedidos por rota (out.requests), o que a abertura escreveu (out.open, com a trilha lida do HTML do definirCrumbs real), o que cada botão fez (out.actions) e o que cada nomesDe devolveu (out.names). tabs são as abas do mesa-abas.ts. Os pedidos saem do postgrest-js real; o mesa-core.ts é lido inteiro, sem os import e export, e executado.",
 "counts": {"cases":148},
 "uid": "00000000-0000-4000-8000-000000000001",

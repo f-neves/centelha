@@ -1,5 +1,5 @@
 {
-"source": {"commit":"201422760ee1f4a59becd43873a751322caefa7b","commitDate":"2026-12-12T00:14:46-03:00","contentCommit":"201422760ee1f4a59becd43873a751322caefa7b","forced":false,"generator":"tools/parity/gen-references.mjs"},
+"source": {"commit":"dd2ac1ace92c4af839b64be3035dafdc168fceda","commitDate":"2026-12-12T05:16:53-03:00","contentCommit":"dd2ac1ace92c4af839b64be3035dafdc168fceda","forced":false,"generator":"tools/parity/gen-references.mjs"},
 "note": "O \"Adicionar à Mesa\" do bestiario.astro (abrirMesas): cases são as chamadas que o postgrest-js do site atual faz (pedido e resposta) com a cadeia de métodos da fonte; duplicate é a regra \"duplicado ou único é aceito\", e texts os avisos, cortados da fonte e executados (places diz o arquivo e a linha); order é a ordem das mesas pelo localeCompare da fonte.",
 "counts": {"cases":52,"duplicate":32,"order":23},
 "anon": "anon-de-teste",
