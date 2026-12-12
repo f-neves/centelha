@@ -30,7 +30,7 @@
 //   admin eh_admin falha
 //                      o `eh_admin` com erro também é "Acesso restrito.", sem pedir a lista;
 //   admin/ [com sessão]
-//                      a tabela: o nome e o e-mail com HTML ficam texto, o `data-email` escapado, "(você)" e ★ na
+//                      a tabela: o nome e o e-mail com HTML ficam texto, o `data-label` escapado, "(você)" e ★ na
 //                      linha de quem está, a data em pt-BR, a data torta vazia (e não "Invalid Date"), o nome vazio
 //                      (o `coalesce` da função); o "Excluir" pergunta com o e-mail, o "Cancelar" não pede nada, o duplo clique pede
 //                      uma vez só, a lista é lida de novo e a conta some; o banco que recusa abre o diálogo de erro

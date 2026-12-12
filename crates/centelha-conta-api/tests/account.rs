@@ -209,10 +209,10 @@ fn deleting_my_account_then_signing_out_clears_the_session() {
     let s = storage(true);
     let done = with_api(&script, &s, async |a| {
         let d = a.delete_my_account(USER).await;
-        AccountApi::sign_out(a).await;
+        a.sign_out_if_current(USER).await;
         d
     });
-    assert_eq!(done, Deleted::Done);
+    assert_eq!(done, Deleted::Done(USER.to_owned()));
     assert_eq!(script.routes(), ["excluir_minha_conta", "logout"]);
     assert_eq!(s.get(&storage_key(&config())), None);
     let r = &script.requests.borrow()[0];

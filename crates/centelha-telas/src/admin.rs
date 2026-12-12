@@ -20,8 +20,13 @@
 //!   botão desligado sem aviso.
 //!
 //! Diferença de propósito: depois de excluir, a releitura pergunta o `eh_admin` de novo antes da lista (passa pelo
-//! `read_admin`, como o [`load`]). O atual relê só a lista (`render`, `admin.astro:40-41`). Assim o admin que excluiu
-//! a própria conta cai no "Acesso restrito.".
+//! `read_admin`, como o [`load`]). O atual relê só a lista (`render`, `admin.astro:40-41`).
+//!
+//! Diferenças de propósito da tarefa 128:
+//! - o admin que exclui a própria conta sai (só se a sessão guardada ainda for dela) e volta ao início;
+//! - a linha excluída sai antes da releitura, para uma releitura sem rede não religar o botão dela;
+//! - a pergunta usa o e-mail, o nome ou o id (o atual deixava o espaço vazio sem e-mail);
+//! - a troca de sessão noutra aba esconde a tabela e confere o `eh_admin` de novo (o atual a deixava à vista).
 
 #[cfg(target_arch = "wasm32")]
 mod browser;
@@ -32,7 +37,7 @@ use std::fmt::Write as _;
 use std::future::Future;
 
 use centelha_supabase::{
-    Account, AdminApi, AdminRead, DELETE_ACCOUNT_OK, DELETE_ACCOUNT_TITLE, Deleted,
+    Account, AccountApi, AdminApi, AdminRead, DELETE_ACCOUNT_OK, DELETE_ACCOUNT_TITLE, Deleted,
     delete_account_text,
 };
 
@@ -64,6 +69,7 @@ pub trait Page {
     fn error(&self, text: &str) -> impl Future<Output = ()>;
     /// `new Date(iso).toLocaleDateString('pt-BR')`, ou vazio quando a data não se lê.
     fn date(&self, iso: &str) -> String;
+    fn go(&self, url: &str);
     /// Vai para a entrada sem deixar esta página no histórico.
     fn replace(&self, url: &str);
     /// O caminho desta página com a consulta.
@@ -91,7 +97,13 @@ pub fn table_html(
         };
         let _ = write!(
             out,
-            "<tr data-uid=\"{id}\" data-email=\"{email}\"><td>{name}</td><td>{email}{you}</td><td class=\"muted\">{created}</td><td>{admin}</td><td class=\"acoes\"><button type=\"button\" class=\"btn mini perigo\" data-act=\"excluir\">Excluir</button></td></tr>",
+            "<tr data-uid=\"{id}\" data-label=\"{label}\"><td>{name}</td><td>{email}{you}</td><td class=\"muted\">{created}</td><td>{admin}</td><td class=\"acoes\"><button type=\"button\" class=\"btn mini perigo\" data-act=\"excluir\">Excluir</button></td></tr>",
+            label = escape(
+                [&c.email, &c.name]
+                    .into_iter()
+                    .find(|s| !s.is_empty())
+                    .unwrap_or(&c.id)
+            ),
             id = escape(&c.id),
             email = escape(&c.email),
             name = escape(&c.name),
@@ -110,6 +122,7 @@ pub async fn load<P: Page, A: AdminApi>(page: &P, api: &A, base: &str) -> Option
 
 fn answer<P: Page>(page: &P, base: &str, read: AdminRead) -> Option<String> {
     match read {
+        AdminRead::Superseded => None,
         AdminRead::NoSession => {
             page.replace(&login_url(base, &page.here()));
             None
@@ -134,18 +147,19 @@ fn answer<P: Page>(page: &P, base: &str, read: AdminRead) -> Option<String> {
 /// "Excluir" ficam desligados desde o clique até a releitura terminar: o diálogo leva um instante para fechar (um
 /// segundo clique nesse meio abria outra pergunta), e duas exclusões seguidas faziam duas releituras, das quais a
 /// mais velha podia chegar por último e recolocar a linha excluída.
-pub async fn delete<P: Page, A: AdminApi>(
+pub async fn delete<P: Page, A: AdminApi + AccountApi>(
     page: &P,
     api: &A,
     base: &str,
     user_id: &str,
-    email: &str,
+    label: &str,
+    remove_row: impl FnOnce(),
 ) -> bool {
     page.set_busy(true);
     if !page
         .confirm(
             DELETE_ACCOUNT_TITLE,
-            &delete_account_text(email),
+            &delete_account_text(label),
             DELETE_ACCOUNT_OK,
         )
         .await
@@ -154,7 +168,15 @@ pub async fn delete<P: Page, A: AdminApi>(
         return false;
     }
     match api.delete_account(user_id).await {
-        Deleted::Done => reload(page, api, base).await,
+        Deleted::Done(actor) if actor == user_id => {
+            api.sign_out_if_current(user_id).await;
+            page.go(base);
+            false
+        }
+        Deleted::Done(_) => {
+            remove_row();
+            reload(page, api, base).await
+        }
         Deleted::Failed(text) => {
             page.set_busy(false);
             page.error(&text).await;

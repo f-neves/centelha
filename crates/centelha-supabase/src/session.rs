@@ -817,15 +817,36 @@ impl<S: SessionStorage> Auth<S> {
             }
             Err(why) => return Err(SignOutError::Session(why)),
         };
-        let Some(access) = session.access_token().map(str::to_owned) else {
-            self.remove(&key);
+        let result = Self::notify_sign_out(client, &session).await;
+        self.remove(&key);
+        result
+    }
+
+    /// Usa o token da conta excluída e preserva a sessão que outra aba possa ter aberto.
+    pub async fn sign_out_if_current<T: Transport>(&self, client: &Client<T>, user_id: &str) {
+        let key = storage_key(client.config());
+        if let Stored::Valid(session) = self.read(&key)
+            && session.user_id() == Some(user_id)
+        {
+            let _ = Self::notify_sign_out(client, &session).await;
+            if matches!(self.read(&key), Stored::Valid(s) if s.user_id() == Some(user_id)) {
+                self.remove(&key);
+            }
+        }
+    }
+
+    async fn notify_sign_out<T: Transport>(
+        client: &Client<T>,
+        session: &StoredSession,
+    ) -> Result<(), SignOutError> {
+        let Some(access) = session.access_token() else {
             return Ok(());
         };
         let result = client
             .transport()
-            .send(sign_out_request(client.config(), &access))
+            .send(sign_out_request(client.config(), access))
             .await;
-        let outcome = match result {
+        match result {
             Ok(r) if r.ok() => Ok(()),
             Ok(r) => match failure_of(&r) {
                 // 404, 401 e 403 (usuário que não existe mais, token vencido) e a sessão que o servidor já não tem
@@ -838,9 +859,7 @@ impl<S: SessionStorage> Auth<S> {
                 ))),
             },
             Err(e) => Err(SignOutError::Request(e)),
-        };
-        self.remove(&key);
-        outcome
+        }
     }
 }
 

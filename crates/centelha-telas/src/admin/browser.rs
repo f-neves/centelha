@@ -3,7 +3,7 @@
 
 use std::rc::Rc;
 
-use centelha_supabase::AdminApi;
+use centelha_supabase::{AccountApi, AdminApi};
 use wasm_bindgen::{JsCast, JsValue};
 use wasm_bindgen_futures::spawn_local;
 use web_sys::{Document, Element, HtmlButtonElement, HtmlElement, Window};
@@ -48,6 +48,7 @@ impl Page for DomPage {
 
     fn show_content(&self) {
         self.loading.set_hidden(true);
+        self.denied.set_hidden(true);
         self.content.set_hidden(false);
     }
 
@@ -104,6 +105,10 @@ impl Page for DomPage {
         d.to_locale_date_string("pt-BR", &JsValue::UNDEFINED).into()
     }
 
+    fn go(&self, url: &str) {
+        let _ = self.window.location().set_href(url);
+    }
+
     fn replace(&self, url: &str) {
         let _ = self.window.location().replace(url);
     }
@@ -119,14 +124,26 @@ impl Page for DomPage {
 }
 
 /// Monta `admin/`: confere o `eh_admin`, escreve a lista e liga o "Excluir" (um ouvinte só, na tabela).
-pub async fn montar<A: AdminApi + 'static>(doc: &Document, base: &str, api: A) {
+pub async fn montar<A: AdminApi + AccountApi + 'static>(
+    doc: &Document,
+    base: &str,
+    api: A,
+    session_key: String,
+) {
     let Some(page) = DomPage::find(doc) else {
         return;
     };
     let (page, api, base) = (Rc::new(page), Rc::new(api), Rc::new(base.to_owned()));
-    if super::load(&*page, &*api, &base).await.is_none() {
-        return;
-    }
+    let (p, a, b) = (Rc::clone(&page), Rc::clone(&api), Rc::clone(&base));
+    listen(&page.window, "storage", move |e| {
+        if e.unchecked_into::<web_sys::StorageEvent>().key().as_deref() == Some(&session_key) {
+            p.content.set_hidden(true);
+            let (p, a, b) = (Rc::clone(&p), Rc::clone(&a), Rc::clone(&b));
+            spawn_local(async move {
+                super::reload(&*p, &*a, &b).await;
+            });
+        }
+    });
     let (p, a, b) = (Rc::clone(&page), Rc::clone(&api), Rc::clone(&base));
     listen(&page.table, "click", move |e| {
         let Some(button) = e
@@ -144,10 +161,11 @@ pub async fn montar<A: AdminApi + 'static>(doc: &Document, base: &str, api: A) {
             return;
         };
         let user_id = row.get_attribute("data-uid").unwrap_or_default();
-        let email = row.get_attribute("data-email").unwrap_or_default();
+        let label = row.get_attribute("data-label").unwrap_or_default();
         let (p, a, b) = (Rc::clone(&p), Rc::clone(&a), Rc::clone(&b));
         spawn_local(async move {
-            super::delete(&*p, &*a, &b, &user_id, &email).await;
+            super::delete(&*p, &*a, &b, &user_id, &label, || row.remove()).await;
         });
     });
+    super::load(&*page, &*api, &base).await;
 }
