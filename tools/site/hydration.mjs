@@ -1294,7 +1294,7 @@ async function checkTables(page) {
       return { x, y, onTh: hit === th || (th.classList.contains('ord-marca') && hit === th.querySelector('.ord-btn')), hit: hit ? hit.outerHTML.slice(0, 120) : null, scrollY: Math.round(scrollY) };
     })()`);
     if (!rect.onTh) problems.push(`${label}: o canto direito do cabeçalho não é o próprio <th> (em ${Math.round(rect.x)}, ${Math.round(rect.y)}, scrollY ${rect.scrollY}, está ${rect.hit})`);
-    // Com o ponteiro em cima, o texto do cabeçalho não fica na cor do fundo (tarefa 120: no atual ele some).
+    // Com o ponteiro em cima, o texto do cabeçalho não fica na cor do fundo: ele continua legível, como no atual depois de 3d5d7fe7 (tarefa 120).
     await page.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: rect.x, y: rect.y });
     const hovered = await page.eval(`(() => {
       const th = ${sel}.tHead.rows[0].cells[${first}];
