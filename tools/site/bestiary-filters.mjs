@@ -11,6 +11,7 @@
 import { writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { detectBase, launch, serve } from './cdp.mjs';
+import { fonteDoDist } from './fonte.mjs';
 
 const PIN_KEY = 'centelha:bestiario:fixadas';
 
@@ -290,6 +291,7 @@ export function diffScript(want, got, { exceptions = {}, pairs = [] } = {}) {
 if (process.argv[1] && resolve(process.argv[1]) === resolve(new URL(import.meta.url).pathname.replace(/^\/(\w:)/, '$1'))) {
   const [dist, file = 'tools/site/bestiary-filters.json'] = process.argv.slice(2);
   if (!dist) throw new Error('uso: node tools/site/bestiary-filters.mjs <dist do site atual> [arquivo]');
+  const fonte = fonteDoDist(dist);
   const base = process.env.BASE || detectBase(resolve(dist));
   const server = await serve(resolve(dist), base);
   const browser = await launch();
@@ -321,6 +323,7 @@ if (process.argv[1] && resolve(process.argv[1]) === resolve(new URL(import.meta.
   }
   writeFileSync(file, JSON.stringify({
     note: 'O roteiro dos filtros do bestiário no site atual: o estado da página depois de cada passo (ids à vista na ordem, contador, fixadas gravadas e o botão de cada uma, a seta da ordem, o aviso). Gerado por tools/site/bestiary-filters.mjs a partir do dist do site atual.',
+    fonte,
     steps,
   }, null, 0) + '\n');
   console.log(`${steps.length} passos`);
