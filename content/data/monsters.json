@@ -148208,12 +148208,7 @@
     "bestiario/planetar_criatura.webp"
    ],
    "elementos": {
-    "fraquezas": [
-     {
-      "tipo": "profano",
-      "formas": "todas"
-     }
-    ],
+    "fraquezas": [],
     "resistencias": [
      {
       "tipo": "fogo",
@@ -148332,9 +148327,6 @@
     "perfuracao": 7
    },
    "resistenciaPerfuracao": 0,
-   "fraquezas": [
-    "profano"
-   ],
    "resistencias": [
     "fogo",
     "raio"
@@ -164055,12 +164047,7 @@
     "bestiario/solar_criatura.webp"
    ],
    "elementos": {
-    "fraquezas": [
-     {
-      "tipo": "profano",
-      "formas": "todas"
-     }
-    ],
+    "fraquezas": [],
     "resistencias": [
      {
       "tipo": "fogo",
@@ -164186,9 +164173,6 @@
     "bloqueio": 24,
     "defesa": 24
    },
-   "fraquezas": [
-    "profano"
-   ],
    "resistencias": [
     "fogo",
     "raio"
@@ -172513,16 +172497,7 @@
     "bestiario/trol_criatura.webp"
    ],
    "elementos": {
-    "fraquezas": [
-     {
-      "tipo": "fogo",
-      "formas": "todas"
-     },
-     {
-      "tipo": "acido",
-      "formas": "todas"
-     }
-    ],
+    "fraquezas": [],
     "resistencias": [],
     "imunidades": []
    }
@@ -172616,10 +172591,6 @@
    "resistenciaPerfuracao": 0,
    "couraca": 1,
    "perfilCouraca": "couro",
-   "fraquezas": [
-    "fogo",
-    "acido"
-   ],
    "iniciativa": "1d6 + 3",
    "deslocamento": {
     "batalha": 3,
@@ -176609,7 +176580,7 @@
    ],
    "fisiologia": {
     "mente": "inteira, fria e calculista; séculos de fome e solidão. As famílias listadas abrangem os efeitos mentais de Artes e poderes. Dano físico de Arte e conversa comum seguem as regras normais",
-    "tracos": "nobre pálido e belo, de pele fria, olhos que brilham no escuro e duas presas que só aparecem quando morde; não tem reflexo nem sombra. Não envelhece. Recolhe-se de dia e vive do sangue. O dano de sol, prata ou fogo ignora toda a Absorção do vampiro e é agravado",
+    "tracos": "nobre pálido e belo, de pele fria, olhos que brilham no escuro e duas presas que só aparecem quando morde; não tem reflexo nem sombra. Não envelhece. Recolhe-se de dia e vive do sangue. Feridas de luz do sol, prata ou fogo só fecham com Arte, Cura ou descanso",
     "tipoCorpo": "morto-vivo",
     "recuperacao": "Recupera-se bebendo sangue",
     "familiasMentaisIgnoradas": [
@@ -176663,23 +176634,11 @@
    "elementos": {
     "fraquezas": [
      {
-      "tipo": "fogo",
-      "formas": "todas"
-     },
-     {
       "tipo": "luz",
       "formas": "todas"
      },
      {
       "tipo": "sagrado",
-      "formas": "todas"
-     },
-     {
-      "tipo": "prata",
-      "formas": "todas"
-     },
-     {
-      "tipo": "sol",
       "formas": "todas"
      }
     ],
@@ -176783,11 +176742,8 @@
    },
    "resistenciaPerfuracao": 0,
    "fraquezas": [
-    "fogo",
     "luz",
-    "sagrado",
-    "prata",
-    "sol"
+    "sagrado"
    ],
    "resistencias": [
     "perfuracao"

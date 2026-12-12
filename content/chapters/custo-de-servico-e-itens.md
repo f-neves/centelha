@@ -32,6 +32,19 @@ Os preços são do mundo **mundano**, sem Centelha, Proeza ou Arte. O custo do s
 
 <p class="muted">Uma <strong>algibeira comum</strong> leva ~5 litros / 5 kg, até <strong>150 moedas</strong>. Toda moeda pesa o mesmo (30 g). Carregar uma fortuna em cobre é literalmente um peso morto.</p>
 
+### Metais, joias e câmbio
+
+O **pc é a menor moeda**. O que valeria menos de 1 pc se vende em lote (ovos por dúzia, anzóis por dúzia) ou arredonda para 1.
+
+Os metais valem por **100 g**: ferro 1,5 pc, cobre 3 pc, prata 3 pp, ouro 3 po e platina 3 pl. Cada moeda, de 30 g, vale dez vezes a anterior.
+
+- **Peso do dinheiro.** 100 moedas, de qualquer metal, pesam 3 kg. A renda semanal do braçal (60 pc em cobre) pesa 1,8 kg. Mil peças de ouro pesam 30 kg. Carregar fortuna em moeda é inviável, e é por isso que se usam joias e cristais.
+- **Joias e cristais.** Comprar paga o valor cheio. Vender rende **80%** na cidade, **60%** na vila e **40%** na aldeia, e só se houver quem pague.
+- **Barras de metal** valem o peso pela tabela dos metais, com **10% de deságio** fora da cidade.
+- **Letras de câmbio** (bancos, casas de comércio): depositar numa cidade e sacar noutra custa **2%, mais 1% por mês de prazo**.
+- **Moeda estrangeira:** a troca custa **5%**.
+
+
 ## Renda
 
 O nível de **Recursos** é a faixa social do trabalho. **Renda** é o bruto que entra. **Custo** é o custo de vida da faixa, com o estilo de vida que ela obriga. **Livre** é o que sobra e dá para juntar.
@@ -108,6 +121,8 @@ Alguns níveis têm os mesmos nomes de faixas da tabela de Renda (Abastado, Rico
 </div>
 
 <!-- /gen:economia-custo-de-vida -->
+
+**Viver abaixo do nível.** Cada faixa tem o seu nível de vida (o Especialista vive como Abastado, por exemplo). Quem vive um nível abaixo do seu poupa, e isso pede uma jogada de Temperança por semana, com a Dificuldade que o Mestre define; se falha, gasta no nível normal naquela semana. Quanto se poupa é a diferença entre os dois níveis na tabela, por pessoa. Um Especialista (nível Abastado, 200 pc por semana) que vive como Confortável (65 pc) poupa 135 pc por semana, 4,5 vezes o Livre dele (30 pc).
 
 ### O custo da casa, por faixa
 

@@ -14,7 +14,7 @@ Uma Secundária pode ser tão ampla quanto um campo inteiro (Herbologia, Direito
 **Duas coisas para ter em mente antes de comprar:**
 
 - Uma Secundária **não substitui a primária vizinha**, ela aprofunda. Ter Cura 4 não dispensa Investigação para examinar o corpo; ter Etiqueta 3 não dispensa Persuasão para conseguir a audiência.
-- Quando as duas cabem na mesma ação, **a maior entra no pool e a menor entra como bônus fixo** (a tabela está em [Ações & Sistema](/regras/acoes-e-sistema#quando-a-primária-e-a-secundária-cobrem-a-mesma-ação)). Ninguém é punido por ter estudado o assunto por dois caminhos diferentes.
+- Quando a ação nomeia a secundária, **a maior entra no pool e a menor entra como bônus fixo** (a tabela está em [Ações & Sistema](/regras/acoes-e-sistema#quando-a-primária-e-a-secundária-cobrem-a-mesma-ação)). Ninguém é punido por ter estudado o assunto por dois caminhos diferentes.
 
 O catálogo abaixo é uma **sugestão organizada**, e não uma lista fechada: é o que a ficha já traz pronto. Se a sua mesa precisa de "Falcoaria" ou "Dialeto das Ilhas", crie e pronto.
 

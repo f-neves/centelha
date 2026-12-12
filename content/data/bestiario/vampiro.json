@@ -248,7 +248,7 @@
   ],
   "fisiologia": {
     "mente": "inteira, fria e calculista; séculos de fome e solidão. As famílias listadas abrangem os efeitos mentais de Artes e poderes. Dano físico de Arte e conversa comum seguem as regras normais",
-    "tracos": "nobre pálido e belo, de pele fria, olhos que brilham no escuro e duas presas que só aparecem quando morde; não tem reflexo nem sombra. Não envelhece. Recolhe-se de dia e vive do sangue. O dano de sol, prata ou fogo ignora toda a Absorção do vampiro e é agravado",
+    "tracos": "nobre pálido e belo, de pele fria, olhos que brilham no escuro e duas presas que só aparecem quando morde; não tem reflexo nem sombra. Não envelhece. Recolhe-se de dia e vive do sangue. Feridas de luz do sol, prata ou fogo só fecham com Arte, Cura ou descanso",
     "tipoCorpo": "morto-vivo",
     "recuperacao": "Recupera-se bebendo sangue",
     "familiasMentaisIgnoradas": [
@@ -302,23 +302,11 @@
   "elementos": {
     "fraquezas": [
       {
-        "tipo": "fogo",
-        "formas": "todas"
-      },
-      {
         "tipo": "luz",
         "formas": "todas"
       },
       {
         "tipo": "sagrado",
-        "formas": "todas"
-      },
-      {
-        "tipo": "prata",
-        "formas": "todas"
-      },
-      {
-        "tipo": "sol",
         "formas": "todas"
       }
     ],

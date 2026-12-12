@@ -21,6 +21,27 @@
     }
   },
   {
+    "id": "flechas-rusticas",
+    "nome": "Flechas rústicas (10)",
+    "tipo": "municao",
+    "preco": {
+      "pc": 4
+    },
+    "peso": 0.3,
+    "descricao": "Maço de dez flechas de caça, sem ponta de aço, para arco. O Mestre pode tratá-las como qualidade Tosca contra armadura.",
+    "tags": [],
+    "arma": null,
+    "armadura": null,
+    "escudo": null,
+    "municao": {
+      "aceita": [
+        "arco-curto",
+        "arco-longo",
+        "arco-composto"
+      ]
+    }
+  },
+  {
     "id": "virotes",
     "nome": "Virotes (10)",
     "tipo": "municao",

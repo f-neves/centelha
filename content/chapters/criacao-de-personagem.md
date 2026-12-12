@@ -22,7 +22,8 @@ Se é a sua primeira vez, siga esta ordem. As seções abaixo detalham cada pass
 7. **Força de Vontade e Aparência.** Suba a Força de Vontade do piso 0. Um herói costuma levá-la a 5+. Escolha a Aparência (0–12, normal no nível 6).
 8. **Centelha.** Ela **não custa XP**. O tier (o degrau da Centelha) é definido com o Mestre. Esse degrau define o que você alcança. O Mestre e o grupo combinam pela campanha. Numa campanha mortal, vale **Centelha 0**. Numa campanha heroica, vale de **1 a 3** (3 é o Herói, para quem quer um herói de saga).
 9. **Proezas, Técnicas e Artes.** Gaste o restante em poder. Compre as Técnicas que a Centelha destrava. Se for feiticeiro, compre também os níveis de Arte (até Centelha + 2) e os Efeitos Especiais.
-10. **Derivados.** PV, Defesas, Energia/Mana (as reservas das Técnicas e das Artes) e Iniciativa saem de fórmulas. Confira na tabela mais abaixo ou deixe a Ficha calcular.
+10. **Equipamento.** Receba **um pacote de equipamento de graça** (o Diplomata exige Recursos 3) e uma **bolsa de 4 semanas de Livre** da faixa do seu Recursos (a tabela de Renda dá o Livre por semana, em [Moeda, Renda e Custo de Vida](/regras/custo-de-servico-e-itens)). Os sete pacotes estão em [Mercadorias](/regras/custo-mercadorias).
+11. **Derivados.** PV, Defesas, Energia/Mana (as reservas das Técnicas e das Artes) e Iniciativa saem de fórmulas. Confira na tabela mais abaixo ou deixe a Ficha calcular.
 
 <p class="muted">Não há ordem obrigatória de <em>compra</em>. Esta é só a sequência mais fácil de entender.</p>
 
@@ -64,6 +65,8 @@ O custo é para subir ao próximo ponto, em função do *novo* valor.
 <p class="muted">Do mesmo jeito, você paga o preço cheio do nível do Efeito que está comprando, e não a soma dos de baixo. Um Efeito de nível 2 custa 8 e não exige ter pago o de nível 1. Nas demais trilhas, o custo é cumulativo. Você paga cada degrau até chegar lá.</p>
 
 <p class="muted">Técnica de nível <em>N</em> exige Centelha ≥ N. É esse portão que limita a profundidade da Proeza. Arte não exige Centelha para começar. O mortal (Centelha 0) também aprende e conjura, com a Mana, uma reserva própria com o valor da Força de Vontade. O nível máximo de cada Arte é <strong>Centelha + 2</strong>, até 6 (Centelha 0 → 2; 1 → 3; 2 → 4; 3 → 5; 4, 5 ou 6 → 6). O teto de Proeza continua igual à Centelha.</p>
+
+<p class="muted"><strong>XP a crédito.</strong> Depois da criação, o XP também pode ser comprado antes de existir, por aula paga (<a href="/centelha-rpg/regras/custo-servicos">Serviços e Contratação</a>, Aulas): um ponto por vez, quitado antes do próximo, com metade do XP ganho indo para a dívida. O Mestre julga o limite.</p>
 
 <div class="callout"><span class="lbl">O portão da Centelha</span>A Centelha <strong>não custa XP</strong>. Ela sobe só com <strong>permissão do Mestre</strong>, num marco de história ou feito maior. O salto de tier, de herói a semideus, é uma conquista narrativa e não uma transação de balcão. Cobrar XP por ela criava a situação estranha de o Mestre conceder o marco e o jogador responder que não tinha guardado o suficiente.</div>
 
