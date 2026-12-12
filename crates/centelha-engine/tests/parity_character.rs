@@ -98,6 +98,18 @@ fn run(t: &SheetTables, name: &str, a: &[Value]) -> Value {
             f(&a[0]),
             a[1].as_bool().unwrap_or(false),
         )),
+        "deslocamentoNatacao" => num(sheet::movement(
+            t,
+            |k| match k {
+                "vigor" => Some(f(&a[0])),
+                "atletismo" => Some(f(&a[1])),
+                "natacao" => Some(f(&a[2])),
+                _ => None,
+            },
+            f(&a[3]),
+        )
+        .swim),
+        "natacaoComArmadura" => num(sheet::swim_with_armor(t, f(&a[0]), f(&a[1]))),
         "aparenciaMod" => num(character::appearance_mod(r, f(&a[0]), of(&a[1]))),
         "soakNatural" => num(character::natural_soak(f(&a[0]), s(&a[1]))),
         "soak" => num(character::mode_soak(

@@ -14,8 +14,8 @@ mod common;
 
 use centelha_engine::js::{self, number_to_string as num};
 use centelha_engine::sheet::{
-    Catalog, DerivedTerms, SheetTables, SparkTerm, TraitKind, derived_terms, movement,
-    sheet_numbers_read, trait_value,
+    Catalog, DerivedTerms, SheetTables, SparkTerm, TraitKind, derived_terms, movement, one_decimal,
+    sheet_numbers_read, swim_with_armor, trait_value,
 };
 use common::{read_reference, repo};
 use serde_json::Value;
@@ -121,6 +121,11 @@ fn rows(t: &DerivedTerms) -> Vec<(&'static str, String, String)> {
     };
     let half = if truthy(mv.half_penalty) {
         format!(" − ½ penalidade ({})", num(mv.half_penalty))
+    } else {
+        String::new()
+    };
+    let swim_armor = if truthy(mv.half_penalty) {
+        format!(" − 40% por ponto de penalidade ({})", num(mv.half_penalty))
     } else {
         String::new()
     };
@@ -273,9 +278,9 @@ fn rows(t: &DerivedTerms) -> Vec<(&'static str, String, String)> {
         ),
         (
             "Vel. de Natação",
-            format!("{} m/s", num(sw.result)),
+            format!("{} m/s", one_decimal(sw.result)),
             format!(
-                "1 + Vigor {} × ¾ + (Atletismo {} + Natação {}) ÷ 2{note} · água calma, sem rolar; água brava continua teste (cap. Corpo e Movimento)",
+                "0,5 + Vigor {} × 0,15 + (Atletismo {} + Natação {}) ÷ 12{note}{swim_armor} · água calma, sem rolar; água brava continua teste (cap. Corpo e Movimento)",
                 num(sw.stamina),
                 num(sw.athletics),
                 num(sw.swimming)
@@ -409,7 +414,7 @@ fn the_results_are_the_numbers_of_the_sheet_bit_for_bit() {
         same(terms.soak.pierce, n.soak.pierce, "Absorção de Perfuração");
         assert_eq!(terms.initiative.text, n.initiative.text, "{id}: Iniciativa");
         // as medidas: o `movement` do motor, menos a meia Penalidade (metros) ou dez vezes ela
-        // (o salto vertical, em cm); a Natação não paga Penalidade
+        // (o salto vertical, em cm); a Natação perde 40% por ponto dela, com piso 0
         let attr = |k: &str| trait_value(sheet, TraitKind::Attribute, k);
         let skill = |k: &str| trait_value(sheet, TraitKind::Skill, k);
         let fraction = t
@@ -434,7 +439,11 @@ fn the_results_are_the_numbers_of_the_sheet_bit_for_bit() {
         same(terms.movement.battle.result, metric(mv.battle), "Batalha");
         same(terms.movement.dash.result, metric(mv.dash), "Arranque");
         same(terms.movement.run.result, metric(mv.run), "Corrida");
-        same(terms.movement.swim.result, mv.swim, "Natação");
+        same(
+            terms.movement.swim.result,
+            swim_with_armor(&t, mv.swim, half),
+            "Natação",
+        );
         same(
             terms.movement.vertical_jump.result,
             js::max(0.0, mv.vertical_jump - half * 10.0),

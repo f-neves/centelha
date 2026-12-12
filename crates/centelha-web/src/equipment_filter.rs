@@ -74,7 +74,7 @@ mod browser {
             let row_tags = data.get("tags").unwrap_or_default();
             let row_text = data.get("txt").unwrap_or_default();
             let ok = (classes.is_empty() || classes.contains(&class))
-                && (tags.is_empty() || tags.iter().any(|t| row_tags.split(' ').any(|r| r == t)))
+                && (tags.is_empty() || tags.iter().any(|t| row_tags.split('|').any(|r| r == t)))
                 && (text.is_empty() || row_text.contains(&text));
             let _ = row
                 .style()

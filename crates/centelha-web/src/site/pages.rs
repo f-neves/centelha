@@ -568,7 +568,7 @@ pub fn EquipmentPage(base: String, equipment: Equipment) -> impl IntoView {
     let weapon_rows = |rows: Vec<WeaponRow>| {
         rows.into_iter()
             .map(|a| {
-                let tags = a.tags.join(" ");
+                let tags = a.tags.join("|");
                 let tag_list = a.tags.join(", ");
                 view! {
                     <tr data-arma="" data-classe=a.class_id data-tags=tags data-txt=a.search>
