@@ -69,6 +69,7 @@ fn route(r: &Request) -> String {
 struct Script {
     replies: HashMap<&'static str, Value>,
     requests: RefCell<Vec<Request>>,
+    session_during_delete: Option<(Shared, String)>,
 }
 
 impl Script {
@@ -76,6 +77,7 @@ impl Script {
         Script {
             replies: replies.iter().cloned().collect(),
             requests: RefCell::new(Vec::new()),
+            session_during_delete: None,
         }
     }
     fn routes(&self) -> Vec<String> {
@@ -87,6 +89,11 @@ impl Transport for &Script {
     async fn send(&self, request: Request) -> Result<Response, Error> {
         let key = route(&request);
         self.requests.borrow_mut().push(request);
+        if key == "excluir_minha_conta"
+            && let Some((storage, session)) = &self.session_during_delete
+        {
+            storage.set(&storage_key(&config()), session);
+        }
         let r = self
             .replies
             .get(key.as_str())
@@ -209,16 +216,37 @@ fn deleting_my_account_then_signing_out_clears_the_session() {
     let s = storage(true);
     let done = with_api(&script, &s, async |a| {
         let d = a.delete_my_account(USER).await;
-        AccountApi::sign_out(a).await;
+        a.sign_out_if_current(USER).await;
         d
     });
-    assert_eq!(done, Deleted::Done);
+    assert_eq!(done, Deleted::Done(USER.to_owned()));
     assert_eq!(script.routes(), ["excluir_minha_conta", "logout"]);
     assert_eq!(s.get(&storage_key(&config())), None);
     let r = &script.requests.borrow()[0];
     assert_eq!(r.method.as_str(), "POST");
     // o rpc sem argumentos manda um objeto vazio (`Mutation::rpc` com `None`)
     assert_eq!(r.body.as_deref(), Some("{}"));
+}
+
+#[test]
+fn a_session_replaced_during_deletion_is_kept() {
+    let s = storage(true);
+    let mut other: Value = serde_json::from_str(&stored()).unwrap();
+    other["user"] = json!({"id": "u2", "email": "bia@exemplo.invalid"});
+    other["access_token"] = json!("acesso-bia");
+    other["refresh_token"] = json!("renovacao-bia");
+    let other = other.to_string();
+    let mut script = Script::new(&[("excluir_minha_conta", json!({"status": 204, "json": null}))]);
+    script.session_during_delete = Some((s.clone(), other.clone()));
+    with_api(&script, &s, async |a| {
+        assert_eq!(
+            a.delete_my_account(USER).await,
+            Deleted::Done(USER.to_owned())
+        );
+        a.sign_out_if_current(USER).await;
+    });
+    assert_eq!(script.routes(), ["excluir_minha_conta"]);
+    assert_eq!(s.get(&storage_key(&config())), Some(other));
 }
 
 #[test]
