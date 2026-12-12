@@ -137,7 +137,8 @@ const base = detectBase(dist);
 // `[andar]`, `[filtros]`, `[página]`; mais de uma, repetindo o caminho) roda só essas
 // entradas: o Repetir mede uma entrada sem as outras.
 // A vírgula dentro dos colchetes é do nome da entrada (`personagem/[com sessão, retrato 375]`), não separa páginas.
-const pageItems = process.env.PAGES ? process.env.PAGES.match(/(?:[^,[]|\[[^\]]*\])+/g) : null;
+// O campo vazio é a página inicial (`PAGES=',ficha/'`) e fica, como no split antigo (tarefa 128).
+const pageItems = process.env.PAGES ? process.env.PAGES.split(/,(?![^[]*\])/) : null;
 const onlyEntry = new Map();
 for (const item of pageItems ?? []) {
   const m = item.match(/^(.*?)\[(.+)\]$/);
@@ -1236,7 +1237,15 @@ async function checkTables(page) {
     // e espaço inverte; se só um ordena, Enter inverte e espaço volta.
     const second = await page.eval(`(() => { const ths = [...${sel}.tHead.rows[0].cells]; return ths.findIndex((c, i) => i > ${first} && c.classList.contains('ord')); })()`);
     const col = second > 0 ? second : first;
+    // O ponteiro sai do cabeçalho antes do foco: a cor vale também no foco pelo teclado, sem o hover (tarefa 128).
+    await page.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 1, y: 1 });
     await page.eval(`${sel}.tHead.rows[0].cells[${col}].querySelector('.ord-btn').focus({ preventScroll: true })`);
+    const focused = await page.eval(`(() => {
+      const th = ${sel}.tHead.rows[0].cells[${col}];
+      const b = th.querySelector('.ord-btn');
+      return { focus: th.matches(':focus-within'), hover: th.matches(':hover'), text: getComputedStyle(b ?? th).color, background: getComputedStyle(th).backgroundColor };
+    })()`);
+    if (!focused.focus || focused.hover || focused.text === focused.background) problems.push(`${label}: no foco pelo teclado, sem o ponteiro, o texto do cabeçalho fica na cor do fundo ${JSON.stringify(focused)}`);
     const afterEnterDir = col === first ? 'desc' : 'asc';
     want = await expected(col, afterEnterDir);
     await press('Enter', 'Enter', 13, '\r');

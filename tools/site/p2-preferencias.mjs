@@ -321,8 +321,9 @@ export async function checkPrefsPart(env, rel, ctx, viewer) {
       buttons: Object.fromEntries([...document.querySelectorAll('.theme-switcher [data-theme-key]')]
         .map((b) => [b.dataset.themeKey, b.getAttribute('aria-pressed')]))
     })`);
-    const pressed = Object.entries(state.buttons).filter(([, v]) => v === 'true').map(([k]) => k);
-    if (state.theme !== want || JSON.stringify(pressed) !== JSON.stringify([want]) || Object.keys(state.buttons).length !== 3) {
+    // os três botões: o escolhido com aria-pressed="true" e os outros dois com "false" (tarefa 128)
+    const expected = JSON.stringify(Object.fromEntries(['classico', 'escuro', 'legivel'].map((k) => [k, k === want ? 'true' : 'false'])));
+    if (state.theme !== want || JSON.stringify(Object.fromEntries(Object.entries(state.buttons).sort())) !== expected) {
       problem(`ao escolher ${want} nas preferências: ${JSON.stringify(state)}`);
     }
     return `ilhas em ${hydrateMs} ms`;
@@ -348,10 +349,13 @@ export async function checkPrefsPart(env, rel, ctx, viewer) {
         columns: getComputedStyle(article).columnCount,
         span: getComputedStyle(wrap).columnSpan,
         crosses: table.left < middle && table.right > middle,
+        width: Math.round(table.width),
         beside,
       };
     })()`);
-    if (layout.columns !== '2' || layout.span !== 'all' || !layout.crosses || layout.beside !== 0) {
+    // a largura também (tarefa 128): a 1280 px tanto 736 (sem o Larga) quanto 896 cruzam o meio, e só ela mostra que
+    // o Larga vale nas duas colunas
+    if (layout.columns !== '2' || layout.span !== 'all' || !layout.crosses || layout.beside !== 0 || layout.width !== 896) {
       problem(`a tabela de Combate a 1280 px: ${JSON.stringify(layout)}`);
     }
     return 'tabela de Combate a 1280 px';
