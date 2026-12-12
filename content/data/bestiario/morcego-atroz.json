@@ -116,7 +116,8 @@
       "nivelPerfuracao": 0,
       "acerto": 0,
       "bloqueiaComoArma": null,
-      "justificativa": "A saliva anticoagulante mantém a ferida sangrando. Estancar exige Raciocínio + Cura."
+      "justificativa": "A saliva anticoagulante mantém a ferida sangrando. Estancar exige Raciocínio + Cura.",
+      "alcance": 0.36
     }
   ],
   "habilidadesEspeciais": [

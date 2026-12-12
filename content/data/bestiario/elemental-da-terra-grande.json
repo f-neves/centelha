@@ -93,7 +93,8 @@
       "nivelPerfuracao": 0,
       "acerto": 0,
       "bloqueiaComoArma": 1,
-      "justificativa": "O \"Golpe planar\" do site (2 dados, corte, 6 Ticks) é o braço de pedra de 3 m que bate com o corpo atrás: Pesada, Velocidade 7 (`regra-construcao.md` §7), golpe de membro, Força × 1, o mesmo caminho dos golens e dos gigantes (D-241); os 2 dados ficam. O tipo passa a Impacto, porque é pedra que bate, e não lâmina. Bloqueia como arma: corpo de pedra (D-066), Defesa +1 . Jogada: Força 10 + Briga 5 + 2 × o menor entre Centelha 3 e Briga 5 (6)"
+      "justificativa": "O \"Golpe planar\" do site (2 dados, corte, 6 Ticks) é o braço de pedra de 3 m que bate com o corpo atrás: Pesada, Velocidade 7 (`regra-construcao.md` §7), golpe de membro, Força × 1, o mesmo caminho dos golens e dos gigantes (D-241); os 2 dados ficam. O tipo passa a Impacto, porque é pedra que bate, e não lâmina. Bloqueia como arma: corpo de pedra (D-066), Defesa +1 . Jogada: Força 10 + Briga 5 + 2 × o menor entre Centelha 3 e Briga 5 (6)",
+      "alcance": 1.2
     }
   ],
   "habilidadesEspeciais": [
@@ -131,7 +132,7 @@
       "limiteDeUso": "um por golpe. Sem custo"
     },
     {
-      "nome": "Casca Grossa",
+      "nome": "Pele de Pedra",
       "formas": "todas",
       "classe": "livro",
       "tecnica": {
@@ -238,7 +239,11 @@
   "revisao": [
     {
       "campo": "atributos.forca",
-      "motivo": "O site tinha 9 (For 26 no Pathfinder). Sobe para 10 pelo teste de ordem (manual, Passo 6): com 9, a pedra de 1,2 t ficaria abaixo do golem de pedra de 900 kg (10), mais leve e do mesmo material. Com 10, fica igual ao golem e ao elefante do molde (6 t), acima do rinoceronte (8) e de todo animal da Faixa 4. A Força passa de 6 pela física (D-143); 10 pelo teste de ordem; o site tinha 9. Com 9, o dano médio seria 19 e o peso erguido 1.137,73 kg"
+      "motivo": "O site tinha 9 (For 26 no bloco antigo; 24 no corrigido). Sobe para 10 pelo teste de ordem (manual, Passo 6): com 9, a pedra de 1,2 t ficaria abaixo do golem de pedra de 900 kg (10), mais leve e do mesmo material. Com 10, fica igual ao golem e ao elefante do molde (6 t), acima do rinoceronte (8) e de todo animal da Faixa 4. A Força passa de 6 pela física (D-143); 10 pelo teste de ordem; o site tinha 9. Com 9, o dano médio seria 19 e o peso erguido 1.137,73 kg"
+    },
+    {
+      "campo": "atributos.vigor",
+      "motivo": "O quanto a pedra aguenta antes de se partir: um bloco de 1,2 t. Teste de ordem pela massa e pelo material (decisoes-autor §6), e não pela Constituição da fonte: acima do golem de pedra (900 kg, 6), abaixo da gorgona (1,8 t, 8) e do rinoceronte (2,25 t, 8); 7 fica; a fonte corrigida (Con 17, e não 21) não o muda, porque ele sai do teste de ordem pela massa e não da Constituição. Os elementais interpolados da família param nele"
     },
     {
       "campo": "habilidades.bloqueio",
@@ -259,10 +264,6 @@
     {
       "campo": "couraca",
       "motivo": "nível 9, pedra maciça, como o golem de pedra"
-    },
-    {
-      "campo": "deslocamento.terra",
-      "motivo": "a fonte (SRD, Large Earth Elemental) dá 20 ft com escavação 20 ft, e não 30 ft: a Terra Pequena de 20 ft anda 2, 3 e 5, e o Grande, pela mesma conta de ft ÷ 10, também; era 3, 5 e 7 (D-511). A Força 10 e o Vigor 7 ficam até a revisão refazer o teste de ordem com Força 24 e Constituição 17 do SRD (eram 26 e 21)"
     }
   ]
 }

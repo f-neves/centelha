@@ -106,7 +106,8 @@
       "nivelPerfuracao": 0,
       "acerto": 1,
       "bloqueiaComoArma": null,
-      "justificativa": "As presas inoculam o veneno quando o bote causa ao menos 1 PV depois da Absorção."
+      "justificativa": "As presas inoculam o veneno quando o bote causa ao menos 1 PV depois da Absorção.",
+      "alcance": 0.98
     }
   ],
   "habilidadesEspeciais": [

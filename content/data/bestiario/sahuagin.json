@@ -90,7 +90,8 @@
     {
       "nome": "Tridente",
       "arma": "tridente",
-      "justificativa": "Estoca com as três pontas do tridente. Jogada: Força 4 + Armas 3 + 2 × o menor entre Centelha 2 e Armas 3 (4)"
+      "justificativa": "Estoca com as três pontas do tridente. Jogada: Força 4 + Armas 3 + 2 × o menor entre Centelha 2 e Armas 3 (4)",
+      "alcance": 2.44
     },
     {
       "nome": "Garras",
@@ -107,7 +108,8 @@
       "nivelPerfuracao": 0,
       "acerto": 1,
       "bloqueiaComoArma": null,
-      "justificativa": "Garra rápida de membro, Leve (`regra-construcao.md` §7), sem o tridente. Jogada: Força 4 + Armas 3 + 2 × o menor entre Centelha 2 e Armas 3 (4)"
+      "justificativa": "Garra rápida de membro, Leve (`regra-construcao.md` §7), sem o tridente. Jogada: Força 4 + Armas 3 + 2 × o menor entre Centelha 2 e Armas 3 (4)",
+      "alcance": 0.84
     }
   ],
   "habilidadesEspeciais": [

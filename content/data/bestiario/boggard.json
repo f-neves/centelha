@@ -96,7 +96,8 @@
     {
       "nome": "Maça estrela",
       "arma": "maca-estrela",
-      "justificativa": "A arma do livro (`armas.json`, `maca-estrela`): Média, Velocidade 6, Acerto +1, Defesa +1, ★I · P(N1). A Centelha soma inteira. Jogada: Força 4 + Briga 3 + 2 × o menor entre Centelha 2 e Briga 3 (4)"
+      "justificativa": "A arma do livro (`armas.json`, `maca-estrela`): Média, Velocidade 6, Acerto +1, Defesa +1, ★I · P(N1). A Centelha soma inteira. Jogada: Força 4 + Briga 3 + 2 × o menor entre Centelha 2 e Briga 3 (4)",
+      "alcance": 1.4
     }
   ],
   "habilidadesEspeciais": [

@@ -1058,7 +1058,7 @@
         "nome": "Flanco ou pelas costas",
         "valor": -2,
         "alvo": "defesa",
-        "nota": "não pode usar a melhor defesa contra você"
+        "nota": "não pode usar a melhor defesa contra você; vale em todo ataque com jogada, e o Mestre aprova a posição"
       },
       {
         "nome": "Postura agressiva",
@@ -1103,7 +1103,7 @@
       "teto": null,
       "corpoACorpo": "só o menor ganha: +3 por categoria contra o maior; o maior ataca o menor sem penalidade",
       "aDistancia": "relativo nos dois sentidos: alvo maior +3 por categoria, alvo menor −3 por categoria",
-      "enxame": "o quadrado cheio conta como Médio, como alvo e como atacante; o tamanho do indivíduo só diz onde cabe e por onde passa (R34)",
+      "enxame": "a porção de enxame que enche o espaço de um Médio conta como Médio, como alvo e como atacante; o tamanho do indivíduo só diz onde cabe e por onde passa (R34)",
       "fora": ["ataques Sociais e Mentais", "Artes de área sem rolagem de ataque"],
       "efetiva": "o porte não escala a Efetiva: entra só como bônus fixo no acerto"
     },
@@ -1273,7 +1273,7 @@
   },
   "empilhamentoProezas": {
     "nota": "Limites de acúmulo dos bônus de Proezas, para o número não quebrar o combate calibrado.",
-    "absorcao": "Absorção permanente de Proezas NÃO soma entre passivas: vale a MAIOR de cada tipo de dano (Impacto/Corte/Perfuração). Bônus reflexivos ou ativos de Absorção (ex.: Tensionar) entram por cima, só naquele golpe ou cena. A Absorção de Proeza soma normalmente com a da armadura e com a natural.",
+    "absorcao": "Absorção permanente de Proezas NÃO soma entre passivas: vale a MAIOR de cada tipo de dano (Impacto/Corte/Perfuração). A Absorção de Técnica reflexiva (ex.: Tensionar) entra por cima, só naquele golpe. A de Técnica ativa (Casca Grossa, Carne de Granito, Pele Adamantina) vale enquanto ativa e substitui o que as passivas dão: a Absorção não soma. A Absorção de Proeza soma normalmente com a da armadura e com a natural.",
     "defesaReflexiva": "Bônus reflexivos de Defesa de Proezas (ex.: Aparar, Reflexos de Vento, Voz Calma, +3) contam para o TETO de +6 dos BÔNUS de Defesa: não empilham além disso com cobertura, postura defensiva, etc. As PENALIDADES de Defesa não têm teto (D-078), e a penalidade imposta por Proeza de outro personagem (ex.: o −3 de Quebrar Guarda) soma como qualquer outra: a exceção que a tirava do teto ficou sem objeto.",
     "acaoExtra": "Efeitos que concedem ação ou ataque EXTRA não acumulam: no máximo UMA ação extra a cada 6 Ticks, qualquer que seja a fonte (Proeza ou Arte). Combos de 'aja de novo' não se somam.",
     "bypassArmadura": "Ignorar a Absorção de armadura (ex.: Punho que Parte Pedra, Esmagar) afeta só a parte da ARMADURA; a Absorção natural do alvo (Vigor no Impacto, Centelha) continua valendo."
@@ -2221,6 +2221,7 @@
     "recuperacaoMana": {
       "normal": "Centelha por hora",
       "descanso": "2 × Centelha por hora em descanso completo ou sono profundo",
+      "mortal": "O mortal (Centelha 0) tem a Mana como reserva própria, com o valor da Força de Vontade: volta 1 por dia, ou 2 por dia descansando (D-002). Com Centelha 0 o relógio por hora não dá nada.",
       "firula": "1 de Mana por Firula de nível 2 e 3 por Firula de nível 3, quando a Mana for a reserva escolhida pelo jogador (`M-11b`). É a única porta que devolve Mana dentro da cena, e ela não é relógio, é recompensa.",
       "nota": "Pelo RELÓGIO a reserva não volta por cena: o feiticeiro que se esvazia numa luta precisa de horas, não de um respiro. É o que separa a economia do Arcano da economia das Proezas (a Energia, essa sim, é o combustível da cena).",
       "arteManipulacao": "A Arte Mana soma +1 por nível dela a cada 2 horas, e o dobro em descanso."
@@ -2420,12 +2421,12 @@
   "combate": {
     "nota": "A linha do tempo do combate. O jogo tem DOIS sistemas de tempo, à escolha do mestre por mesa, e UM conjunto de regras: tudo aqui está escrito em moeda comum (Ticks de Velocidade, dados de rolagem e pontos de Defesa) e vale nos dois. Ver `Combate_Tempo.md`, seção 15.",
     "escalaPorTamanho": { "dadosPorCategoriaAcima": 1, "bonusPorCategoriaAbaixo": -2, "base": "medio", "vale": ["arma de outro tamanho", "rocha arremessada"], "nota": "G1 (D-363, 07/11/2026): uma arma feita para um corpo maior ou menor muda só o dado de dano base, +1d6 por categoria de Tamanho acima de Médio e −2 por categoria abaixo; a Força continua ×1 com uma mão e ×2 com duas. A régua das categorias é a do Porte (a mesma do Atropelar)." },
-    "sistemaPadrao": "normal",
+    "sistemaPadrao": "pgr",
     "sistemas": [
       {
         "id": "normal",
-        "nome": "Normal",
-        "resumo": "A ação custa a Velocidade e resolve no primeiro Tick. É o sistema do capítulo IX.",
+        "nome": "Versão simplificada",
+        "resumo": "A ação custa a Velocidade e resolve no primeiro Tick. É a versão simplificada do tempo (D-419); a regra básica do capítulo IX é o P/G/R.",
         "detalhe": "Você declara, rola e resolve na hora; a Velocidade empurra a sua próxima ação. Só as Artes telegrafam, porque só elas têm montagem visível."
       },
       {
@@ -2478,7 +2479,7 @@
         "nota": "Metros por Tick quando a ficha não diz (o bestiário ainda não guarda passo, K28). O campo é editável na declaração: quem sabe o passo da criatura é a mesa. As referências são as de Golpe_Tardio.md §14: andar 1,5 · combate 2 a 5 · corrida 5 a 12."
       },
       "alcanceParaGolpe": {
-        "nota": "O trajeto declarado contra um alvo para quando entra no alcance da arma: 1 hexágono no corpo a corpo, 2 na haste (combate.alcance). O golpe cai em max(Preparo, Ticks de viagem) depois do início: deslocar cabe dentro do Preparo, e só o excedente atrasa o golpe."
+        "nota": "O trajeto declarado contra um alvo para quando entra no alcance da arma: o alcance do corpo a corpo, em metros (combate.alcance.corpoACorpo). O golpe cai em max(Preparo, Ticks de viagem) depois do início: deslocar cabe dentro do Preparo, e só o excedente atrasa o golpe."
       },
       "reprojecao": {
         "nota": "A agenda é recalculada a CADA avanço enquanto a peça está a caminho, pela distância que sobrou depois do passo do Tick. Sem isso, o Tick do golpe ficava congelado na declaração (que assume o alvo parado) e o cartão vencia com o atacante ainda longe.",
@@ -2503,7 +2504,7 @@
         "circularNaHaste": false,
         "circularNota": "A haste giraria em volta do alvo mantendo a distância, mudando o ângulo sem fechar nem abrir. Faz sentido e tem risco baixo (não toca na economia de perseguição), mas exige andar pelo ANEL num tabuleiro de hexágonos, que é a única das variantes que precisa de geometria 2D de verdade. Fica anotada e desligada.",
         "arqueiroAjusta": false,
-        "arqueiroNota": "Descartado por ora: o arco já tem Preparo alto e Recuperação 0, então anda de graça quase o ciclo inteiro, e o passo do Golpe seria marginal. O uso que o justificaria (desbloquear a linha de tiro) depende de linha de tiro e cobertura, que o Grid não modela."
+        "arqueiroNota": "Descartado por ora: o arco já tem Preparo alto e Recuperação de 1 ou 2 Ticks (D-082), então anda de graça quase o ciclo inteiro, e o passo do Golpe seria marginal. O uso que o justificaria (desbloquear a linha de tiro) depende de linha de tiro e cobertura, que o Grid não modela."
       }
     },
     "golpeAdiado": {
@@ -2538,9 +2539,22 @@
     "alcance": {
       "nota": "Até onde o golpe chega, e o que custa mirar longe. Estava escrito na tela do Grid e subiu para cá: o tabuleiro é o único que sabe a distância entre duas peças, e a régua que ele usa tem de ser a mesma que o livro usa.",
       "corpoACorpo": {
-        "hexagonos": 1,
-        "hasteHexagonos": 2,
-        "nota": "Uma criatura de porte médio ocupa um hexágono, e o braço alcança o vizinho. A haste alcança o vizinho do vizinho, que é a razão de ela existir. Passou disso não há penalidade: há um passo a dar antes de bater."
+        "nota": "O alcance do corpo a corpo é físico (T166, T176): o alcance do corpo mais o quanto a ponta da arma passa da mão, em metros, medido de borda a borda entre os dois corpos. Vale nos dois jogos: o programa do tabuleiro usa a fórmula contínua; o livro traz a tabela por Tamanho e arma em passos de 0,5 m (combate.md, Alcance do corpo a corpo), e o Mestre diz chega ou não chega por bom senso (D-087). Passou do alcance não há penalidade: há um passo a dar antes de bater. O antigo \"1 hexágono, 2 na haste\" nunca foi regra do livro (T168) e saiu daqui; o código do Grid de hoje (src/lib/alcance.ts) continua com os seus padrões próprios até a reforma do tabuleiro.",
+        "medidoDe": "borda a borda",
+        "unidade": "m",
+        "corpo": {
+          "nota": "Alcance do próprio corpo, sem arma (punho, mordida, garra, coice). A ficha de um ataque natural pode escrever o seu (T167); a fórmula é o padrão de quem não escreve nada.",
+          "bipede": { "fator": 0.4, "de": "altura" },
+          "quadrupede": { "fator": 0.25, "de": "comprimento", "semComprimento": "0,4 × a altura" },
+          "outro": { "fator": 0.3, "de": "comprimento" }
+        },
+        "arma": {
+          "nota": "O que a ponta da arma passa da mão, para a arma feita para um corpo Médio; cresce por categoria de Tamanho acima de Médio da arma e encolhe por categoria abaixo (a escala do peso, em Armas de outro tamanho). Arma de distância e de arremesso não entram: o alcance delas é a Efetiva.",
+          "passaDaMao": { "leve": 0.4, "media": 0.8, "pesada": 1.1, "haste": 1.6, "hasteGuerra": 2.5 },
+          "porCategoriaAcimaDeMedio": 1.26,
+          "hasteGuerra": "É a haste de Velocidade 7 (alabarda, glaive, lança longa, corrente farpada); a haste média é a de Velocidade 6 (lança, tridente, bordão, forcado). Em armas.json as duas seguem na classe `haste`, e a Velocidade é o que as separa."
+        },
+        "conta": "alcance = corpo + passaDaMao × 1,26 por categoria acima de Médio da arma. Sem arma, só o corpo."
       },
       "faixas": {
         "nota": "O que sobra entre o alcance LIVRE e o MÁXIMO, cortado em partes iguais. Cada parte custa penPorParte no acerto. Ver Arremesso.md: os quartos são do que sobra, e não do total, e é isso que faz a mesma regra servir ao dardo e ao machado.",
@@ -2609,7 +2623,7 @@
         "permitePrimeiroTickGratis": false,
         "texto": "O espelho da Investida: gastar o Preparo PARADO, porque não há outro jeito de girar a manivela. A arma com a tag `recarga` (as três bestas) não anda durante o Preparo, e isso inclui o primeiro Tick de Deslocamento de Batalha, que toda outra ação ganha de graça. O tiro sai no Tick do Golpe, como em qualquer arma de tiro; o que a besta perde é o passo, não o disparo.",
         "porque": "O custo da recarga mora na Velocidade da própria arma (9, 12 e 15 Ticks), e o Preparo do tiro é `velocidade - 1 - recuperação` (D-082), então quem declara o tiro da Besta Grande (Velocidade 15, Preparo 12, Recuperação 2) fica doze Ticks comprometido com a escada de Defesa aberta em cima. Ficar parado é o que torna essa exposição real em vez de decorativa, e é o que o pavês existe para cobrir.",
-        "aberto": "O que acontece se o besteiro se mexer no meio da recarga (perde os Ticks já investidos, ou a recarga só pausa) NÃO foi decidido, e o motor ainda não lê esta bandeira: hoje ela é regra de mesa."
+        "aberto": "Fechado pela D-453 (T91, 03/12/2026): se o besteiro se mexer no meio da recarga, ele desiste dela, e os Ticks de manivela já girados se perdem. O motor ainda não lê esta bandeira: hoje ela é regra de mesa."
       }
     },
     "pgr": {
@@ -2744,7 +2758,7 @@
         "haste": 1,
         "pesada": 1
       },
-      "cicloExtraNota": "Vale a classe da arma da mão hábil, e SÓ no sistema P/G/R: o par de leves fecha no mesmo ciclo, com média o ciclo cresce 1.",
+      "cicloExtraNota": "Só no sistema P/G/R: o par de leves fecha no mesmo ciclo, e com média o ciclo cresce 1. Quando as duas armas têm Velocidades diferentes, o ciclo é o da arma mais lenta das duas, em qualquer mão (leitura de 10/10/2026, D-083, caso de borda do Mestre).",
       "cicloExtraNoNormal": 0,
       "cicloExtraNoNormalNota": "No sistema normal a dupla fecha na mesma Velocidade em qualquer classe. É a única regra que se calibra diferente por sistema (§15.2)."
     },
@@ -2757,7 +2771,7 @@
       "deslocamentoNota": "Baixado de 2 para 1 em 21/08, depois de a bancada pôr os quatro preços de andar no mesmo eixo: a 2 Ticks por metro, mover 3 m na Recuperação custava 6 Ticks (quase uma ação inteira) e treze vezes o preço de correr na própria vez, o que fazia dela uma regra que ninguém pagaria. A 1, ela empata com o desvio de emergência da §5.5 e com o abortar do Preparo: andar fora da sua vez custa 1 Tick por metro, seja qual for o motivo. Os três números continuam separados aqui, de propósito, para dar para calibrar um sem mexer nos outros."
     },
     "abortar": {
-      "nota": "Abortar o gesto que ainda não saiu. Só no Preparo: no Golpe não se aborta (não há como interromper o próprio braço no instante em que ele cai) e na Recuperação não há o que abortar, o golpe já foi. É o desvio de emergência da §5.5 do Arcano virado regra geral, e é o que dá saída ao arqueiro e ao feiticeiro, que têm Recuperação zero.",
+      "nota": "Abortar o gesto que ainda não saiu. Só no Preparo: no Golpe não se aborta (não há como interromper o próprio braço no instante em que ele cai) e na Recuperação não há o que abortar, o golpe já foi. É o desvio de emergência da §5.5 do Arcano virado regra geral, e é o que dá saída ao arqueiro e ao feiticeiro, que passam quase todo o ciclo no Preparo (a Recuperação deles é de 1 ou 2 Ticks, D-082).",
       "fase": "preparo",
       "ticksPorMetro": 1,
       "ticksPorMetroNota": "O mesmo preço do desvio de emergência contra área (§5.5) e o mesmo 1 Tick por metro da Recuperação. O que muda é o resto: no Preparo você ainda pode desistir, na Recuperação você já não pode, só pode pagar.",
@@ -2769,7 +2783,7 @@
       "nuncaPara": "atacar",
       "perdeOInvestido": true,
       "perdeOInvestidoNota": "Os Ticks já gastos no Preparo não voltam: você fica livre no Tick de agora, e não no Tick em que declarou. É esse o preço, e é ele que impede abortar de ser de graça.",
-      "levarAdiante": "Quem quiser ignorar o perigo e levar o golpe adiante pode, com um teste de Virtude. Como se conta um teste de Virtude ainda não está decidido (K12): não entram Atributos nem Habilidades, só Virtudes."
+      "levarAdiante": "Quem quiser ignorar o perigo e levar o golpe adiante pode, com um teste de Virtude. Esse teste de Virtude é o da Bravura: não entram Atributos nem Habilidades, só a Virtude, pela conversão de sempre (a K12 fechou assim), e a Dificuldade vem da régua própria do teste, em Aparência, Virtudes & Força de Vontade."
     },
     "foraDeHora": {
       "nota": "Agir fora da sua vez: paga a Velocidade da ação empurrada para o seu próprio futuro, a guarda não se refaz, uma por ação. Interromper atrasa o alvo em tantos Ticks quantos o interruptor pagou (o espelho).",
@@ -2777,8 +2791,8 @@
       "espelho": true
     },
     "interpor": {
-      "nota": "As seis perguntas do Interpor, fechadas em 07/09/2026 (Pendencias.md, L34 §6). Quem leva o dano: o acerto e o dano já resolvidos contra o alvo original passam inteiros para o interpositor (nenhum novo teste de acerto); a Absorção que se aplica é a do interpositor, nunca a do alvo original. Teste: nenhum dedicado; pagando os Ticks e estando dentro do alcance, a interposição acontece, determinística (mesmo regime de 'Avançar para fechar distância' no catálogo). Alcance: teto = alcance da arma original medido do agressor; só à distância, o interpositor também precisa terminar numa casa que a reta (coordenadas cúbicas) do agressor até a posição original do aliado cruza; no corpo a corpo isso é redundante. Escudo: nada de novo, a bandeira `bloqueio` decide como em qualquer golpe. Duração: um golpe só, o que disparou a interposição; a tela tem de dizer contra qual golpe ela vale.",
-      "duasPortas": "NÃO SÃO PREÇOS CONCORRENTES, são duas portas já precificadas desde 20-21/08/2026 (Combate_Tempo.md §14.6): no Preparo, interpor é um dos destinos do abortar (`combate.abortar.para`), a `combate.abortar.ticksPorMetro`: você desiste do próprio gesto, sem teste, perde o investido; na Recuperação, interpor é a ação fora de hora do catálogo (§4.3), pelos dois campos abaixo, com o teste que a mesa fizer ali a `combate.recuperacao.penDadosAcaoNaFase`.",
+      "nota": "As seis perguntas do Interpor, fechadas em 07/09/2026 (Pendencias.md, L34 §6). Quem leva o dano: o acerto e o dano já resolvidos contra o alvo original passam inteiros para o interpositor (nenhum novo teste de acerto); a Absorção que se aplica é a do interpositor, nunca a do alvo original. Teste: nenhum dedicado; pagando os Ticks e estando dentro do alcance, a interposição acontece, determinística (mesmo regime de 'Avançar para fechar distância' no catálogo). Alcance: teto = alcance da arma original medido do agressor; só à distância, o interpositor também precisa terminar numa casa que a reta (coordenadas cúbicas) do agressor até a posição original do aliado cruza; no corpo a corpo isso é redundante. Escudo: o de quem se interpõe não entra, porque o acerto não é rolado de novo (D-454, T92). Duração: um golpe só, o que disparou a interposição; a tela tem de dizer contra qual golpe ela vale.",
+      "duasPortas": "NÃO SÃO PREÇOS CONCORRENTES, são duas portas já precificadas desde 20-21/08/2026 (Combate_Tempo.md §14.6): no Preparo, interpor é um dos destinos do abortar (`combate.abortar.para`), a `combate.abortar.ticksPorMetro`: você desiste do próprio gesto, sem teste, perde o investido; na Recuperação, interpor é a ação fora de hora do catálogo (§4.3), pelos dois campos abaixo, sem teste (D-454, T92).",
       "recuperacao": {
         "ticksPorMetro": 1,
         "minimoTicks": 2,
@@ -2857,8 +2871,8 @@
       "intervaloBaseDias": 8,
       "porFaixa": {
         "curta": { "multiplicador": 0.5, "exemplo": "orc, meio-orc" },
-        "padrao": { "multiplicador": 1, "exemplo": "humano, meio-elfo" },
-        "longa": { "multiplicador": 2, "exemplo": "anão, gnomo, halfling" },
+        "padrao": { "multiplicador": 1, "exemplo": "humano" },
+        "longa": { "multiplicador": 2, "exemplo": "anão, gnomo, halfling, meio-elfo" },
         "muito-longa": { "multiplicador": 4, "exemplo": "elfo" }
       }
     }

@@ -95,7 +95,8 @@
       "nivelPerfuracao": 0,
       "acerto": 0,
       "bloqueiaComoArma": null,
-      "justificativa": "Golpeia com o peso do corpo atrás do punho. Jogada: Força 5 + Briga 5 + 2 × o menor entre Centelha 5 e Briga 5 (10)"
+      "justificativa": "Golpeia com o peso do corpo atrás do punho. Jogada: Força 5 + Briga 5 + 2 × o menor entre Centelha 5 e Briga 5 (10)",
+      "alcance": 0.7
     },
     {
       "nome": "Mordida",
@@ -112,7 +113,8 @@
       "nivelPerfuracao": 0,
       "acerto": 1,
       "bloqueiaComoArma": null,
-      "justificativa": "As presas abrem a ferida por onde o vampiro drena sangue. Jogada igual à da Pancada"
+      "justificativa": "As presas abrem a ferida por onde o vampiro drena sangue. Jogada igual à da Pancada",
+      "alcance": 0.7
     }
   ],
   "habilidadesEspeciais": [

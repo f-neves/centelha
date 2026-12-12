@@ -96,7 +96,8 @@
       "nivelPerfuracao": 2,
       "acerto": 0,
       "bloqueiaComoArma": null,
-      "justificativa": "Mordida de predador grande (`regra-construcao.md` §7), como a dos dragões. Golpe de boca: Força × 1. N2, a do branco jovem . Jogada: Força 10 + Briga 5 + 2 × o menor entre Centelha 5 e Briga 5 (10)"
+      "justificativa": "Mordida de predador grande (`regra-construcao.md` §7), como a dos dragões. Golpe de boca: Força × 1. N2, a do branco jovem . Jogada: Força 10 + Briga 5 + 2 × o menor entre Centelha 5 e Briga 5 (10)",
+      "alcance": 2.7
     },
     {
       "nome": "Garras",
@@ -113,7 +114,8 @@
       "nivelPerfuracao": 0,
       "acerto": 0,
       "bloqueiaComoArma": null,
-      "justificativa": "\"As duas garras dianteiras\" (site), Média (§7), como nos dragões. Atacam submersas. Bloqueia como a mão nua (D-100). Jogada: Força 10 + Briga 5 + 2 × o menor entre Centelha 5 e Briga 5 (10)"
+      "justificativa": "\"As duas garras dianteiras\" (site), Média (§7), como nos dragões. Atacam submersas. Bloqueia como a mão nua (D-100). Jogada: Força 10 + Briga 5 + 2 × o menor entre Centelha 5 e Briga 5 (10)",
+      "alcance": 2.7
     },
     {
       "nome": "Sopro de vapor",

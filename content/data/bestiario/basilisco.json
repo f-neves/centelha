@@ -94,7 +94,8 @@
       "nivelPerfuracao": 0,
       "acerto": 0,
       "bloqueiaComoArma": null,
-      "justificativa": "A \"mordida reptiliana\" do site, Média: a mandíbula de lagarto que fecha e segura. Jogada: Força 5 + Briga 5 + 2 × o menor entre Centelha 3 e Briga 5 (6)"
+      "justificativa": "A \"mordida reptiliana\" do site, Média: a mandíbula de lagarto que fecha e segura. Jogada: Força 5 + Briga 5 + 2 × o menor entre Centelha 3 e Briga 5 (6)",
+      "alcance": 0.54
     }
   ],
   "habilidadesEspeciais": [

@@ -4,7 +4,7 @@
     "ordem": 1,
     "nome": "Recursos",
     "formato": "unico",
-    "descricao": "Sua renda e o seu patrimônio: o que você compra, veste, monta e mantém sem precisar rolar nem pedir favor. Cobre dinheiro vivo, propriedades, crédito e padrão de vida.",
+    "descricao": "Recursos cobre sua renda e o seu patrimônio. É o que você compra, veste, monta e mantém sem precisar rolar nem pedir favor. Cobre dinheiro vivo, propriedades, crédito e padrão de vida.",
     "niveis": [
       {
         "nivel": 1,
@@ -37,7 +37,7 @@
         "texto": "Paço, domínio e uma guarda armada; pesa na economia de um reino."
       }
     ],
-    "amarra": "o custo dos itens e equipamentos; o \"favor alugado\" da Régua de Relação (suborno e mesada saem daqui, e param quando o dinheiro para). Recursos não compra lealdade de verdade, só serviço enquanto paga."
+    "amarra": "o custo dos itens e equipamentos e o \"favor alugado\" da Régua de Relação. Suborno e mesada saem daqui e param quando o dinheiro para. Recursos não compra lealdade de verdade, só serviço enquanto paga."
   },
   {
     "id": "aliados",
@@ -71,14 +71,14 @@
         "texto": "Um dos maiores poderes vivos: um rei, um arquimago lendário, uma figura que move o mundo por você."
       }
     ],
-    "amarra": "cada aliado **nasce em Aliança (+3) ou Devoção (+4) na Régua de Relação** e tem ficha própria (some Centelha e Habilidade conforme o nível). Não é \"+N em algo\", é um NPC. Se você o trata mal, a régua cai e o aliado esfria. Cuidar deles é parte do jogo."
+    "amarra": "cada aliado **nasce em Aliança (+3) ou Devoção (+4) na Régua de Relação**. Ele tem ficha própria. Some Centelha e Habilidade conforme o nível. Não é \"+N em algo\", é um NPC. Se você o trata mal, a régua cai e o aliado esfria. Cuidar deles é parte do jogo."
   },
   {
     "id": "contatos",
     "ordem": 3,
     "nome": "Contatos",
     "formato": "nomeado",
-    "descricao": "Muita gente que te deve uma boa palavra num **meio** específico: o informante, o taverneiro, o escrivão, o contrabandista. É **largura**, não profundidade: contatos dão informação, acesso e pequenos favores, não sacrifício. Cada rede é nomeada pelo meio que cobre.",
+    "descricao": "Muita gente que te deve uma boa palavra num **meio** específico: o informante, o taverneiro, o escrivão, o contrabandista. É **largura**, não profundidade. Contatos dão informação, acesso e pequenos favores, não sacrifício. Cada rede é nomeada pelo meio que cobre.",
     "niveis": [
       {
         "nivel": 1,
@@ -106,7 +106,7 @@
       }
     ],
     "exemplo": "**Contatos 3 (submundo do porto) · Contatos 1 (guarda da cidade)**.",
-    "amarra": "a Régua (contatos ficam em Simpatia, +1: ajudam barato, não se sacrificam); alimenta investigação, boatos e a arma social Rumor/Fofoca (Cap. X, Rumor e fofoca: os Contatos dizem em que círculo o boato circula)."
+    "amarra": "a Régua. Contatos ficam em Simpatia, +1. Ajudam barato, não se sacrificam. Alimentam investigação, boatos e a arma social Rumor/Fofoca (Cap. X, Rumor e fofoca). Os Contatos dizem em que círculo o boato circula."
   },
   {
     "id": "sequito",
@@ -140,14 +140,14 @@
         "texto": "Uma pequena hoste (64 a 127): quase um exército."
       }
     ],
-    "amarra": "as **regras de Horda** já existentes: o nível é a Magnitude do esquadrão em combate. A qualidade (comum, treinado, elite) é separada do número e sai do Mestre ou de mais investimento."
+    "amarra": "as **regras de Horda** já existentes. Em combate, o nível é a Magnitude do esquadrão. A qualidade (comum, treinado, elite) é separada do número. Ela sai do Mestre ou de mais investimento."
   },
   {
     "id": "mentor",
     "ordem": 5,
     "nome": "Mentor",
     "formato": "nomeado",
-    "descricao": "Um patrono poderoso que te ensinou e ainda te protege, aconselha e abre portas. Diferente de um Aliado, o Mentor está **acima** de você: ele ajuda, mas também cobra, envia em missões e tem a própria agenda. O nível mede o poder e a disposição do mentor.",
+    "descricao": "Um patrono poderoso que te ensinou e ainda te protege, aconselha e abre portas. Diferente de um Aliado, o Mentor está **acima** de você. Ele ajuda, mas também cobra, envia em missões e tem a própria agenda. O nível mede o poder e a disposição do mentor.",
     "niveis": [
       {
         "nivel": 1,
@@ -174,14 +174,14 @@
         "texto": "Uma figura de poder mítico: o maior do mundo naquilo; o nome dele abre ou fecha qualquer porta."
       }
     ],
-    "amarra": "fonte ficcional de Proezas e Artes raras (o Mestre pode exigir um Mentor para liberar certas trilhas); gancho de trama garantido (o mentor sempre cobra). Régua alta com um NPC de Centelha superior."
+    "amarra": "fonte ficcional de Proezas e Artes raras. O Mestre pode exigir um Mentor para liberar certas trilhas. É um gancho de trama garantido, porque o mentor sempre cobra. Régua alta com um NPC de Centelha superior."
   },
   {
     "id": "posicao",
     "ordem": 6,
     "nome": "Posição",
     "formato": "nomeado",
-    "descricao": "Autoridade **formal e reconhecida**: patente militar, cargo público, título de nobreza, posto numa guilda ou ordem. Diferente de Reputação (o que dizem de você), Posição é **poder de direito**: dá comando legítimo, acesso institucional e proteção da lei. Cada instituição é uma instância.",
+    "descricao": "Autoridade **formal e reconhecida**: patente militar, cargo público, título de nobreza, posto numa guilda ou ordem. Diferente de Reputação (o que dizem de você), Posição é **poder de direito**. Dá comando legítimo, acesso institucional e proteção da lei. Cada instituição é uma instância.",
     "niveis": [
       {
         "nivel": 1,
@@ -209,14 +209,14 @@
       }
     ],
     "exemplo": "**Posição 3 (Exército real) · Posição 1 (Guilda dos Mercadores)**.",
-    "amarra": "\"terreno social\" na Régua de Relação (onde o posto pesa, a metade do nível do traço (para baixo) desconta os passos que separam do Neutro, e não soma na jogada nem no Combate Social); abre portas que Recursos e Reputação não abrem. Posição também **obriga**: quem tem posto responde por ele."
+    "amarra": "\"terreno social\" na Régua de Relação. Onde o posto pesa, a metade do nível do traço (para baixo) desconta os passos que separam do Neutro. Posição não soma na jogada nem no Combate Social. Abre portas que Recursos e Reputação não abrem. Posição também **obriga**: quem tem posto responde por ele."
   },
   {
     "id": "reputacao",
     "ordem": 7,
     "nome": "Reputação",
     "formato": "nomeado",
-    "descricao": "O que dizem de você **antes de você chegar**. É Nomeada (cada reputação é uma fama específica com um público) e **direcional**: pode ser boa (admiração), temível (medo) ou infame (desprezo), e a mesma fama **ajuda num contexto e atrapalha noutro**. O nível mede o quanto ela é espalhada e forte.",
+    "descricao": "O que dizem de você **antes de você chegar**. É Nomeada: cada reputação é uma fama específica com um público. É **direcional**: pode ser boa (admiração), temível (medo) ou infame (desprezo). A mesma fama **ajuda num contexto e atrapalha noutro**. O nível mede o quanto ela é espalhada e forte.",
     "niveis": [
       {
         "nivel": 1,
@@ -245,14 +245,14 @@
     ],
     "notaFormato": "Nomeado e Direcional",
     "exemplo": "**Reputação 2 (Guarda-costas) · Reputação 3 (Cantor lírico) · Reputação 1 (Confiável)**. A de guarda-costas ajuda a ser contratado e a intimidar, mas atrapalha a passar despercebido; a de cantor abre salões e atrapalha a ser levado a sério numa briga; a de confiável ajuda em tudo que dependa de palavra.",
-    "amarra": "um **desconto nos passos que separam do Neutro** na Régua de Relação, no contexto em que a fama pesa (ver \"Onde a régua já começa\"): a metade do nível do traço (para baixo) tira esse tanto dos três passos, vale com quem conhece aquela reputação, o Mestre pode somá-la ao desconto de outros traços até os três passos, e **não** buffa o Combate Social nem Habilidades soltas. Uma boa reputação **acelera romper o Neutro** com quem já ouviu falar bem de você; uma temível dá o mesmo desconto a quem quer coagir quem a conhece, e atrapalha a passar despercebido. Alimenta Proezas como Lenda Viva e Semblante."
+    "amarra": "um **desconto nos passos que separam do Neutro** na Régua de Relação, no contexto em que a fama pesa (ver \"Onde a régua já começa\"). A metade do nível do traço (para baixo) tira esse tanto dos três passos. O desconto vale com quem conhece aquela reputação. O Mestre pode somá-lo ao desconto de outros traços até os três passos. A Reputação **não** dá bônus no Combate Social nem em Habilidades soltas.\n\nUma boa reputação **acelera romper o Neutro** com quem já ouviu falar bem de você. Uma temível dá o mesmo desconto a quem quer coagir quem a conhece. Ela atrapalha a passar despercebido. A Reputação alimenta Proezas como Lenda Viva e Semblante."
   },
   {
     "id": "artefato",
     "ordem": 8,
     "nome": "Artefato",
     "formato": "nomeado",
-    "descricao": "Um item **além do mundano**: uma arma encantada, uma joia de poder, um foco de Arte, uma peça de armadura que não devia existir. Para um mortal (Centelha 0), é a forma mais direta de tocar o sobrenatural, ao lado das Artes que ele também pode estudar. Cada artefato é nomeado; o nível mede a potência.",
+    "descricao": "Um item **além do mundano**: uma arma encantada, uma joia de poder, um foco de Arte, uma peça de armadura que não devia existir. Para um mortal (Centelha 0), é a forma mais direta de tocar o sobrenatural, ao lado das Artes que ele também pode estudar. Cada artefato é nomeado. O nível mede a potência.",
     "niveis": [
       {
         "nivel": 1,
@@ -279,7 +279,7 @@
         "texto": "Um artefato único e divino: poder de semideus preso num objeto; nações guerreiam por ele."
       }
     ],
-    "amarra": "equipamento e Arcano. Um Artefato pode conceder uma Arte ou uma Proeza que o portador não teria, dentro do nível. **Pode ser roubado ou quebrado** (é volátil por natureza): se ele se perde, o Mestre ajusta o nível."
+    "amarra": "equipamento e Arcano. Um Artefato pode conceder uma Arte ou uma Proeza que o portador não teria, dentro do nível. **Pode ser roubado ou quebrado** (é volátil por natureza). Se ele se perde, o Mestre ajusta o nível."
   },
   {
     "id": "refugio",
@@ -313,14 +313,14 @@
         "texto": "Uma cidadela lendária: uma fortaleza ou santuário conhecido no mundo todo, quase inexpugnável."
       }
     ],
-    "amarra": "ações Acumuladas e Longas (ofício, Ritual, cura, planejamento) ganham tempo protegido em casa, e não bônus na jogada; \"terreno social\" (o desconto nos passos do Neutro, pela metade do nível, para baixo) quando você recebe alguém no seu território."
+    "amarra": "ações Acumuladas e Longas (ofício, Ritual, cura, planejamento). Elas ganham tempo protegido em casa, e não bônus na jogada. O Refúgio também dá \"terreno social\" quando você recebe alguém no seu território. O desconto nos passos do Neutro é pela metade do nível, para baixo."
   },
   {
     "id": "aliado-animal",
     "ordem": 10,
     "nome": "Aliado Animal",
     "formato": "nomeado",
-    "descricao": "Um companheiro animal ligado a você: um lobo, um falcão, um cavalo, um urso. Diferente do Séquito (gente), é uma criatura vinculada. É sempre um animal de Centelha 0 que não fala; enxame não conta. O nível mede o poder dela e sai da ficha do bicho: é o maior entre o degrau do Porte e o degrau da Força. Porte: até Pequeno, 1; Médio, 2; Grande, 3; Enorme, 4; Imenso, 5. Força: até 2, 1; 3 e 4, 2; 5 a 7, 3; 8 e 9, 4; 10 e 11, 5; 12 ou mais, 6. Bicho fora da lista, o Mestre mede pela mesma regra. O veneno e a índole não entram na conta, e o Mestre pode subir ou descer um degrau pela ficha (a jararaca que mata; o cavalo que só briga quando adestrado). O animal não cresce: quem cresce é o Companheiro, que lhe empresta a sua Centelha. Subir o Antecedente é ter outro animal, ou trocar o que existe, pela história. O animal vinculado obedece comandos simples como um animal adestrado; truque novo se ensina com Adestramento.",
+    "descricao": "Um companheiro animal ligado a você: um lobo, um falcão, um cavalo, um urso. Diferente do Séquito (gente), é uma criatura vinculada. É sempre um animal de Centelha 0 que não fala. Enxame não conta. O nível mede o poder dela e sai da ficha do bicho: é o maior entre o degrau do Porte e o degrau da Força. Porte: até Pequeno, 1; Médio, 2; Grande, 3; Enorme, 4; Imenso, 5. Força: até 2, 1; 3 e 4, 2; 5 a 7, 3; 8 e 9, 4; 10 e 11, 5; 12 ou mais, 6. Bicho fora da lista, o Mestre mede pela mesma regra. O veneno e a índole não entram na conta. O Mestre pode subir ou descer um degrau pela ficha (a jararaca que mata; o cavalo que só briga quando adestrado). O animal não cresce: quem cresce é o Companheiro, que lhe empresta a sua Centelha. Subir o Antecedente é ter outro animal, ou trocar o que existe, pela história. O animal vinculado obedece comandos simples como um animal adestrado. Truque novo se ensina com Adestramento.",
     "niveis": [
       {
         "nivel": 1,
@@ -354,7 +354,7 @@
     "ordem": 11,
     "nome": "Segredo",
     "formato": "nomeado",
-    "descricao": "Uma **alavanca**: você sabe de algo que vale poder. Uma chantagem guardada, uma prova comprometedora, um saber proibido, a localização de algo. Diferente de Contatos (quem você conhece), Segredo é **o que você sabe** e pode usar. Cada segredo é nomeado; o nível mede o peso de quem ou do que ele atinge.",
+    "descricao": "Uma **alavanca**: você sabe de algo que vale poder. Uma chantagem guardada, uma prova comprometedora, um saber proibido, a localização de algo. Diferente de Contatos (quem você conhece), Segredo é **o que você sabe** e pode usar. Cada segredo é nomeado. O nível mede o peso de quem ou do que ele atinge.",
     "niveis": [
       {
         "nivel": 1,
@@ -381,14 +381,14 @@
         "texto": "O segredo definitivo: a fraqueza de um deus, a verdade que derruba impérios; guardá-lo é carregar o destino de muitos."
       }
     ],
-    "amarra": "o Combate Social (a Chantagem só existe com um Segredo, e cobrá-lo a fundo o gasta; ver Cap. X, Ameaça, Chantagem e Ruptura) e a Proeza Teia. **É meio consumível:** usar um segredo a fundo costuma gastá-lo (uma vez revelado ou cobrado, perde a força). Quando queima, o Mestre ajusta o nível."
+    "amarra": "o Combate Social e a Proeza Teia. No Combate Social, a Chantagem só existe com um Segredo. Cobrá-lo a fundo o gasta (ver Cap. X, Ameaça, Chantagem e Ruptura). **É meio consumível:** usar um segredo a fundo costuma gastá-lo. Uma vez revelado ou cobrado, perde a força. Quando queima, o Mestre ajusta o nível."
   },
   {
     "id": "fe",
     "ordem": 12,
     "nome": "Fé",
     "formato": "unico",
-    "descricao": "Seguidores devotos ou um vínculo com uma ordem religiosa. Diferente do Séquito (pago) e dos Aliados (pessoais), a Fé move gente por **crença**: fiéis que ajudam por convicção, não por salário nem amizade. O nível mede tamanho e devoção.",
+    "descricao": "Seguidores devotos ou um vínculo com uma ordem religiosa. Diferente do Séquito (pago) e dos Aliados (pessoais), a Fé move gente por **crença**. Os fiéis ajudam por convicção, não por salário nem amizade. O nível mede tamanho e devoção.",
     "niveis": [
       {
         "nivel": 1,
@@ -416,14 +416,14 @@
       }
     ],
     "notaFormato": "Único (ou Nomeado, se houver mais de um culto)",
-    "amarra": "a Régua de forma coletiva (a fé é uma disposição de muitos de uma vez); ganchos de trama religiosa e de lore."
+    "amarra": "a Régua de forma coletiva, porque a fé é uma disposição de muitos de uma vez. Também dá ganchos de trama religiosa e de lore."
   },
   {
     "id": "linhagem",
     "ordem": 13,
     "nome": "Linhagem",
     "formato": "unico",
-    "descricao": "A herança de povo ou de família que você carrega: um sangue que abre (ou fecha) portas, explica traços e liga você a uma história maior. Diferente de Posição (poder de direito, formal), Linhagem é **quem são os seus** e o que isso significa no mundo.",
+    "descricao": "A herança de povo ou de família que você carrega. É um sangue que abre (ou fecha) portas, explica traços e liga você a uma história maior. Diferente de Posição (poder de direito, formal), Linhagem é **quem são os seus** e o que isso significa no mundo.",
     "niveis": [
       {
         "nivel": 1,
@@ -450,14 +450,14 @@
         "texto": "Sangue mítico: descendência de heróis fundadores ou de um ser divino; o seu sangue é história do mundo."
       }
     ],
-    "amarra": "os pontos de partida de povo da Régua de Relação (o seu sangue muda onde as relações começam); ganchos de lore, dívidas e ódios herdados. Linhagem é tão gancho quanto benefício: vem com obrigações e inimigos de brinde."
+    "amarra": "os pontos de partida de povo da Régua de Relação. O seu sangue muda onde as relações começam. Linhagem também dá ganchos de lore, dívidas e ódios herdados. Linhagem é tão gancho quanto benefício: vem com obrigações e inimigos de brinde."
   },
   {
     "id": "divida",
     "ordem": 14,
     "nome": "Dívida",
     "formato": "nomeado",
-    "descricao": "Alguém te deve **um favor grande, uma vez**. Diferente de um Aliado (que ajuda sempre) ou de Recursos (renda contínua), a Dívida é **capital pontual**: você cobra, ela se resolve e some. Cada dívida é nomeada por quem deve. O nível mede o tamanho do que pode ser cobrado.",
+    "descricao": "Alguém te deve **um favor grande, uma vez**. Diferente de um Aliado (que ajuda sempre) ou de Recursos (renda contínua), a Dívida é **capital pontual**. Você cobra, ela se resolve e some. Cada dívida é nomeada por quem deve. O nível mede o tamanho do que pode ser cobrado.",
     "niveis": [
       {
         "nivel": 1,
@@ -485,6 +485,6 @@
       }
     ],
     "notaFormato": "Nomeado e consumível",
-    "amarra": "a Régua (é um pico de capital que você gasta de uma vez, sem construir vínculo); resolve uma cena e acaba. Quando a dívida é cobrada, o Mestre ajusta o nível."
+    "amarra": "a Régua. A Dívida é um pico de capital que você gasta de uma vez, sem construir vínculo. Resolve uma cena e acaba. Quando a dívida é cobrada, o Mestre ajusta o nível."
   }
 ]

@@ -47,7 +47,8 @@
   },
   "habilidadesSec": {
     "tocar-instrumento": 4,
-    "musculatura": 2
+    "musculatura": 2,
+    "voo": 3
   },
   "especialidades": {},
   "especialidadesSec": {},
@@ -82,7 +83,8 @@
     {
       "nome": "Espada longa",
       "arma": "espada-longa",
-      "justificativa": "Catálogo, uma mão; jogada 20 com Armas"
+      "justificativa": "Catálogo, uma mão; jogada 20 com Armas",
+      "alcance": 2.6
     },
     {
       "nome": "Cauda",
@@ -99,7 +101,8 @@
       "nivelPerfuracao": 0,
       "acerto": 0,
       "bloqueiaComoArma": null,
-      "justificativa": "Golpe de toda a cauda muscular; jogada 19 com Briga"
+      "justificativa": "Golpe de toda a cauda muscular; jogada 19 com Briga",
+      "alcance": 1.8
     }
   ],
   "habilidadesEspeciais": [
@@ -285,6 +288,10 @@
     {
       "campo": "habilidadesSec.tocar-instrumento",
       "motivo": "Música 4 passa a Tocar Instrumento 4, Habilidade do catálogo que cobre a execução musical por instrumentos; nível conservado, pela D-231. a conferir."
+    },
+    {
+      "campo": "habilidadesSec.voo",
+      "motivo": "D-560 (T181, 11/12/2026): Voo 3, pela régua absoluta do verbete (nível 3, \"Pousa em galho, torre e convés, e aproveita a corrente.\"). Celestial alado de 1.700 kg que \"voa para interceptar ameaças\" (comoLuta): nível 3. Antes: sem a chave. A velocidade está congelada (D-180, ponto 18)."
     }
   ]
 }

@@ -99,7 +99,8 @@
       "nivelPerfuracao": null,
       "acerto": 1,
       "bloqueiaComoArma": null,
-      "justificativa": "O aperto dos tentáculos membranosos, Leve, como o braço do polvo. A jogada vai pela Destreza, maior que a Força (D-208); o dano, pela Força (D-209). Jogada: Destreza 4 + Briga 3 + 2 × o menor entre Centelha 1 e Briga 3 (2)"
+      "justificativa": "O aperto dos tentáculos membranosos, Leve, como o braço do polvo. A jogada vai pela Destreza, maior que a Força (D-208); o dano, pela Força (D-209). Jogada: Destreza 4 + Briga 3 + 2 × o menor entre Centelha 1 e Briga 3 (2)",
+      "alcance": 0.49
     }
   ],
   "habilidadesEspeciais": [

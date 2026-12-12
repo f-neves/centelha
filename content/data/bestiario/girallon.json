@@ -96,7 +96,8 @@
       "nivelPerfuracao": null,
       "acerto": -1,
       "bloqueiaComoArma": null,
-      "justificativa": "Garras que dilaceram, com Sangramento pela 34.1; Acerto +0 para −1. O gesto, o dano e a jogada-base seguem a ficha"
+      "justificativa": "Garras que dilaceram, com Sangramento pela 34.1; Acerto +0 para −1. O gesto, o dano e a jogada-base seguem a ficha",
+      "alcance": 0.96
     },
     {
       "nome": "Mordida",
@@ -113,7 +114,8 @@
       "nivelPerfuracao": 0,
       "acerto": 0,
       "bloqueiaComoArma": null,
-      "justificativa": "A mordida de grande macaco: Média, como a do gorila. Jogada: Força 8 + Briga 5 + 2 × o menor entre Centelha 1 e Briga 5 (2)"
+      "justificativa": "A mordida de grande macaco: Média, como a do gorila. Jogada: Força 8 + Briga 5 + 2 × o menor entre Centelha 1 e Briga 5 (2)",
+      "alcance": 0.96
     }
   ],
   "habilidadesEspeciais": [

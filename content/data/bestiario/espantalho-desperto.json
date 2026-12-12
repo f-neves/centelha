@@ -83,7 +83,8 @@
       "nivelPerfuracao": 0,
       "acerto": 0,
       "bloqueiaComoArma": 0,
-      "justificativa": "Ataque publicado preservado enquanto a foice não tem item de catálogo; proposta encaminhada ao autor; jogada 8 com Armas"
+      "justificativa": "Ataque publicado preservado enquanto a foice não tem item de catálogo; proposta encaminhada ao autor; jogada 8 com Armas",
+      "alcance": 0.72
     }
   ],
   "habilidadesEspeciais": [

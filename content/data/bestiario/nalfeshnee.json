@@ -101,7 +101,8 @@
       "nivelPerfuracao": 0,
       "acerto": 0,
       "bloqueiaComoArma": null,
-      "justificativa": "O \"Golpe planar\" do site (3 dados, corte): a garra que rasga com o braço e o corpo atrás, Média (`regra-construcao.md` §7). Jogada: Força 12 + Briga 5 + 2 × o menor entre Centelha 6 e Briga 5 (10)"
+      "justificativa": "O \"Golpe planar\" do site (3 dados, corte): a garra que rasga com o braço e o corpo atrás, Média (`regra-construcao.md` §7). Jogada: Força 12 + Briga 5 + 2 × o menor entre Centelha 6 e Briga 5 (10)",
+      "alcance": 2.4
     },
     {
       "nome": "Mordida",
@@ -118,7 +119,8 @@
       "nivelPerfuracao": 1,
       "acerto": 0,
       "bloqueiaComoArma": null,
-      "justificativa": "A cabeça de javali com presas, a mordida com a cabeça atrás, Média. N1 pelas presas . Jogada: Força 12 + Briga 5 + 2 × o menor entre Centelha 6 e Briga 5 (10)"
+      "justificativa": "A cabeça de javali com presas, a mordida com a cabeça atrás, Média. N1 pelas presas . Jogada: Força 12 + Briga 5 + 2 × o menor entre Centelha 6 e Briga 5 (10)",
+      "alcance": 2.4
     }
   ],
   "habilidadesEspeciais": [

@@ -97,7 +97,8 @@
       "nivelPerfuracao": 0,
       "acerto": 0,
       "bloqueiaComoArma": null,
-      "justificativa": "Mordida de lobo grande (`regra-construcao.md` §7). Golpe de boca: Força × 1. N0, como o lobo e o lobo atroz do molde (mordida abaixo de 4.000 N) . Jogada: Força 6 + Briga 3 + 2 × o menor entre Centelha 2 e Briga 3 (4)"
+      "justificativa": "Mordida de lobo grande (`regra-construcao.md` §7). Golpe de boca: Força × 1. N0, como o lobo e o lobo atroz do molde (mordida abaixo de 4.000 N) . Jogada: Força 6 + Briga 3 + 2 × o menor entre Centelha 2 e Briga 3 (4)",
+      "alcance": 0.84
     },
     {
       "nome": "Garras",
@@ -114,7 +115,8 @@
       "nivelPerfuracao": 0,
       "acerto": 0,
       "bloqueiaComoArma": null,
-      "justificativa": "Patada de garra, Média (§7). Bloqueia como a mão nua (D-100). Jogada: Força 6 + Briga 3 + 2 × o menor entre Centelha 2 e Briga 3 (4)"
+      "justificativa": "Patada de garra, Média (§7). Bloqueia como a mão nua (D-100). Jogada: Força 6 + Briga 3 + 2 × o menor entre Centelha 2 e Briga 3 (4)",
+      "alcance": 0.84
     }
   ],
   "habilidadesEspeciais": [
@@ -301,7 +303,8 @@
       "ataques": [
         {
           "nome": "Espada curta",
-          "arma": "espada-curta"
+          "arma": "espada-curta",
+          "alcance": 1.12
         }
       ]
     },
@@ -353,7 +356,8 @@
           "tipoDano": "perfuracao",
           "nivelPerfuracao": 0,
           "acerto": 0,
-          "bloqueiaComoArma": null
+          "bloqueiaComoArma": null,
+          "alcance": 0.53
         }
       ]
     }

@@ -51,7 +51,7 @@
     "equilibrio": 0,
     "escalada": 0,
     "natacao": 0,
-    "voo": 0,
+    "voo": 2,
     "musculatura": 2
   },
   "especialidades": {
@@ -103,7 +103,8 @@
       "nivelPerfuracao": 0,
       "acerto": 1,
       "bloqueiaComoArma": null,
-      "justificativa": "Igual à ficha de hoje: a Força segue 0, e o dano é só o dado (D-115). Pica várias vezes, sem perder o ferrão (Wikipédia, Yellowjacket): isso é o ataque de cada ação, e não golpes somados (D-097)"
+      "justificativa": "Igual à ficha de hoje: a Força segue 0, e o dano é só o dado (D-115). Pica várias vezes, sem perder o ferrão (Wikipédia, Yellowjacket): isso é o ataque de cada ação, e não golpes somados (D-097)",
+      "alcance": 0
     }
   ],
   "habilidadesEspeciais": [
@@ -221,5 +222,10 @@
     "resistencias": [],
     "imunidades": []
   },
-  "revisao": []
+  "revisao": [
+    {
+      "campo": "habilidadesSec.voo",
+      "motivo": "D-560 (T181, 11/12/2026): Voo 2, pela régua absoluta do verbete (nível 2, \"Voa o dia inteiro e escolhe onde pousar.\"). A vespa voa o dia inteiro e escolhe onde pousar; sem medida de manobra no ar, como o morcego (decisão de 20/10/2026), não passa de 2. A vespa-gigante, pesada, está em 1. Antes: 0. A velocidade está congelada (D-180, ponto 18)."
+    }
+  ]
 }

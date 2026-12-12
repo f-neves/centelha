@@ -33,6 +33,7 @@ Aquilo que o corpo faz e que Atletismo cobre por cima.
 - <span id="sec-halterofilismo"></span>**Halterofilismo** · O treino específico de erguer peso morto: postura, respiração, o jeito certo de pegar e a segurança de saber quando a carga vai vencer. Entra direto na conta de quanto você levanta, empurra e arremessa, e é a única Habilidade que faz um personagem carregar mais do que o músculo bruto sugeriria.
 - <span id="sec-malabarismo"></span>**Malabarismo** · Manter vários objetos no ar e sob controle, com as mãos ou com o corpo. Vale como número de rua e vale como treino: quem faz malabarismo pega no ar a chave jogada, a tocha caindo e o frasco que escorregou da mesa.
 - <span id="sec-natacao"></span>**Natação** · Nadar de verdade, não apenas não afundar: cruzar um rio de correnteza, mergulhar e voltar, boiar durante horas, nadar vestido ou com carga. Num mundo de barcos, pontes e enchentes, é a diferença entre um contratempo e um afogamento.
+- <span id="sec-voo"></span>**Voo** · Manter-se no ar e mandar nele: abrir a asa, subir e descer, pairar, pegar corrente, mergulhar e pousar sem se machucar. É a Habilidade de quem voa de verdade, por asa, por Arte ou por Técnica, e ela não dá o voo: melhora o que o voo faz. Só vale a quem tem um poder que voa; sem ele, o nível é só ficha. Não cobre correr, saltar nem nadar (Atletismo e Natação), nem o rolamento de queda de quem está sem asas (Ginástica); o poder que faz voar continua sendo da Arte, do Efeito ou da Técnica.
 
 #### Sociais
 

@@ -96,7 +96,8 @@
       "nivelPerfuracao": 0,
       "acerto": 0,
       "bloqueiaComoArma": null,
-      "justificativa": "Golpe de membro com o corpo atrás; jogada 11 com Briga"
+      "justificativa": "Golpe de membro com o corpo atrás; jogada 11 com Briga",
+      "alcance": 0.48
     },
     {
       "nome": "Mordida",
@@ -113,7 +114,8 @@
       "nivelPerfuracao": 0,
       "acerto": 0,
       "bloqueiaComoArma": null,
-      "justificativa": "Alternativa à garra, sem golpe adicional; jogada 11 com Briga"
+      "justificativa": "Alternativa à garra, sem golpe adicional; jogada 11 com Briga",
+      "alcance": 0.48
     }
   ],
   "habilidadesEspeciais": [

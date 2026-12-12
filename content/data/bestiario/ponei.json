@@ -101,7 +101,8 @@
       "nivelPerfuracao": null,
       "acerto": 0,
       "bloqueiaComoArma": null,
-      "justificativa": "Fica: a Força não mudou (era 2d6 + 6, média 13). Como o cavalo: vira o corpo e escoiceia, preparado e lento (Pesada); golpe de membro (× 1)"
+      "justificativa": "Fica: a Força não mudou (era 2d6 + 6, média 13). Como o cavalo: vira o corpo e escoiceia, preparado e lento (Pesada); golpe de membro (× 1)",
+      "alcance": 0.59
     },
     {
       "nome": "Mordida",
@@ -118,7 +119,8 @@
       "nivelPerfuracao": 0,
       "acerto": 1,
       "bloqueiaComoArma": null,
-      "justificativa": "Fica (era 1d6 − 2 + 6, média 7,5). Como o cavalo. Opção, não segundo golpe (D-097)"
+      "justificativa": "Fica (era 1d6 − 2 + 6, média 7,5). Como o cavalo. Opção, não segundo golpe (D-097)",
+      "alcance": 0.59
     }
   ],
   "habilidadesEspeciais": [

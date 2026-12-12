@@ -88,7 +88,8 @@
     {
       "nome": "Espada longa",
       "arma": "espada-longa",
-      "justificativa": "Empunha a espada com uma mão e mantém o escudo na outra. Jogada: Força 4 + Armas 3 + 2 × o menor entre Centelha 2 e Armas 3 (4)"
+      "justificativa": "Empunha a espada com uma mão e mantém o escudo na outra. Jogada: Força 4 + Armas 3 + 2 × o menor entre Centelha 2 e Armas 3 (4)",
+      "alcance": 1.52
     }
   ],
   "habilidadesEspeciais": [

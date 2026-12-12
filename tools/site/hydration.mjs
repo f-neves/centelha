@@ -2185,7 +2185,7 @@ async function checkSheetSkills(page, read) {
   const problems = [];
   const sleep = (ms) => new Promise((ok) => setTimeout(ok, ms));
   const counts = await page.eval("[document.querySelectorAll('#skills .dots').length, document.querySelectorAll('#secondary .dots').length, document.querySelectorAll('#skills .hgrupo').length, document.querySelectorAll('#secondary .hgrupo').length, document.querySelectorAll('[data-livre]').length]");
-  if (counts.join() !== '24,70,4,8,3') problems.push(`ficha, Habilidades (primárias, Secundárias, grupos, grupos, livres): ${counts.join()}`);
+  if (counts.join() !== '24,71,4,8,3') problems.push(`ficha, Habilidades (primárias, Secundárias, grupos, grupos, livres): ${counts.join()}`);
   const val = (kind, key) => page.eval(`+document.querySelector('.dots[data-kind="${kind}"][data-key="${key}"]').getAttribute('aria-valuenow')`);
   const btn = (spec) => page.eval(`(() => { const b = document.querySelector('[data-specbtn="${spec}"]'); return b.disabled ? 'off' : b.title; })()`);
   const active = () => page.eval("(() => { const a = document.activeElement; return a ? (a.dataset.key || a.dataset.specbtn || (a.dataset.spname != null ? 'nome ' + a.dataset.spname : '') || a.tagName) : null; })()");

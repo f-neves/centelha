@@ -101,7 +101,8 @@
       "nivelPerfuracao": null,
       "acerto": 1,
       "bloqueiaComoArma": 1,
-      "justificativa": "Luta desarmada do livro (Briga), quando o inimigo chega perto. Jogada: Destreza 4 + Briga 1"
+      "justificativa": "Luta desarmada do livro (Briga), quando o inimigo chega perto. Jogada: Destreza 4 + Briga 1",
+      "alcance": 0.69
     }
   ],
   "habilidadesEspeciais": [

@@ -93,7 +93,8 @@
       "nivelPerfuracao": null,
       "acerto": -1,
       "bloqueiaComoArma": null,
-      "justificativa": "A glaive serrilhada do diabo: haste de guerra de duas mãos, Velocidade 7, 1d6 + 2, Acerto −1, alcance. Duas mãos: Força × 2. A serrilha dá o Sangramento e cobra o −1 de Acerto. Jogada: Força 4 + Briga 5 + 2 × o menor entre Centelha 4 e Briga 5 (8)"
+      "justificativa": "A glaive serrilhada do diabo: haste de guerra de duas mãos, Velocidade 7, 1d6 + 2, Acerto −1, alcance. Duas mãos: Força × 2. A serrilha dá o Sangramento e cobra o −1 de Acerto. Jogada: Força 4 + Briga 5 + 2 × o menor entre Centelha 4 e Briga 5 (8)",
+      "alcance": 3.34
     },
     {
       "nome": "Mordida",
@@ -110,7 +111,8 @@
       "nivelPerfuracao": 0,
       "acerto": 1,
       "bloqueiaComoArma": null,
-      "justificativa": "\"Mordida com doença infernal\" (site): a mordida de boca humana, gesto rápido de boca pequena, Leve (`regra-construcao.md` §7). Leva a doença (Manobras). Jogada: Força 4 + Briga 5 + 2 × o menor entre Centelha 4 e Briga 5 (8)"
+      "justificativa": "\"Mordida com doença infernal\" (site): a mordida de boca humana, gesto rápido de boca pequena, Leve (`regra-construcao.md` §7). Leva a doença (Manobras). Jogada: Força 4 + Briga 5 + 2 × o menor entre Centelha 4 e Briga 5 (8)",
+      "alcance": 0.84
     }
   ],
   "habilidadesEspeciais": [

@@ -111,7 +111,8 @@
     {
       "nome": "Espada longa",
       "arma": "espada-longa",
-      "justificativa": "A arma do livro (`armas.json`): Média, Versátil, Velocidade 6, Acerto +1, Defesa +1, ★C · P(N1). Jogada: Destreza + Armas, (4 + 4)"
+      "justificativa": "A arma do livro (`armas.json`): Média, Versátil, Velocidade 6, Acerto +1, Defesa +1, ★C · P(N1). Jogada: Destreza + Armas, (4 + 4)",
+      "alcance": 1.51
     },
     {
       "nome": "Espada longa a duas mãos",
@@ -128,7 +129,8 @@
       "nivelPerfuracao": 1,
       "acerto": 1,
       "bloqueiaComoArma": 1,
-      "justificativa": "Versátil: com as duas mãos soma Força × 2 (`armas-e-armaduras.md`)"
+      "justificativa": "Versátil: com as duas mãos soma Força × 2 (`armas-e-armaduras.md`)",
+      "alcance": 1.51
     },
     {
       "nome": "Punhos",
@@ -145,7 +147,8 @@
       "nivelPerfuracao": null,
       "acerto": 1,
       "bloqueiaComoArma": 1,
-      "justificativa": "Luta desarmada do livro (Briga)"
+      "justificativa": "Luta desarmada do livro (Briga)",
+      "alcance": 0.71
     }
   ],
   "habilidadesEspeciais": [

@@ -97,12 +97,14 @@
     {
       "nome": "Espada flamejante",
       "arma": "espada-longa",
-      "justificativa": "A arma do livro (`armas.json`, `espada-longa`): Média, Versátil, Velocidade 6, Acerto +1, Defesa +1. Uma mão, com o chicote na outra: Força × 1. O fogo da lâmina vai nas Manobras. Jogada: Força 11 + Armas 5 + 2 × o menor entre Centelha 9 e Armas 5 (10)"
+      "justificativa": "A arma do livro (`armas.json`, `espada-longa`): Média, Versátil, Velocidade 6, Acerto +1, Defesa +1. Uma mão, com o chicote na outra: Força × 1. O fogo da lâmina vai nas Manobras. Jogada: Força 11 + Armas 5 + 2 × o menor entre Centelha 9 e Armas 5 (10)",
+      "alcance": 2.28
     },
     {
       "nome": "Chicote de chamas",
       "arma": "chicote",
-      "justificativa": "A arma do livro (`armas.json`, `chicote`), 33.2; uma mão, Destreza para o acerto e Força para o dano. Alcance e puxão nas Manobras."
+      "justificativa": "A arma do livro (`armas.json`, `chicote`), 33.2; uma mão, Destreza para o acerto e Força para o dano. Alcance e puxão nas Manobras.",
+      "alcance": 1.88
     },
     {
       "nome": "Garras",
@@ -119,7 +121,8 @@
       "nivelPerfuracao": 0,
       "acerto": 0,
       "bloqueiaComoArma": null,
-      "justificativa": "O \"Golpe planar\" do site (2 dados, corte), quando está sem as armas: o braço com o corpo atrás, Média. Jogada: Força 11 + Briga 5 + 2 × o menor entre Centelha 9 e Briga 5 (10)"
+      "justificativa": "O \"Golpe planar\" do site (2 dados, corte), quando está sem as armas: o braço com o corpo atrás, Média. Jogada: Força 11 + Briga 5 + 2 × o menor entre Centelha 9 e Briga 5 (10)",
+      "alcance": 1.48
     }
   ],
   "habilidadesEspeciais": [

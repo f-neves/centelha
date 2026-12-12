@@ -680,8 +680,8 @@ impl Site {
                 move || view! { <mesas_page::MesasPage base=base.clone() accounts/> }.into_any(),
             ),
         });
-        // As preferências de leitura (F12, tarefa 105): o HTML fixo; a tela vem com o pacote da conta. Sem as marcas
-        // do glossário: é um painel de controles, e a tabela de exemplo não é regra.
+        // As preferências de leitura (F12, tarefa 105): o HTML fixo; a tela vem com o pacote da conta. Com as marcas
+        // do glossário no `<main>`, como o atual faz no texto de exemplo e na tabela de exemplo (tarefa 130).
         let base = self.base.clone();
         pages.push(Page {
             path: format!("{}/index.html", preferences_page::PATH),
@@ -691,7 +691,7 @@ impl Site {
                     title: preferences_page::TITLE.to_string(),
                     wide: false,
                     toc: Vec::new(),
-                    refs: false,
+                    refs: true,
                 },
                 Some(preferences_page::DESCRIPTION),
                 move || view! { <preferences_page::PreferencesPage base=base.clone()/> }.into_any(),

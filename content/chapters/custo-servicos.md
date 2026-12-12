@@ -5,13 +5,13 @@ titulo: "Serviços e Contratação"
 resumo: "O preço de contratar alguém: a tabela por perfil, os serviços do dia a dia, as aulas, os criados e os escravos."
 ---
 
-<p class="muted">Parte do capítulo <strong>Custo de Serviço &amp; Itens</strong>. O preço de contratar sai da renda de quem trabalha. A moeda, a renda e o custo de vida estão em <a href="/centelha-rpg/regras/custo-de-servico-e-itens">Moeda, Renda e Custo de Vida</a>.</p>
+<p class="muted">Parte do capítulo <strong>Custo de Serviço &amp; Itens</strong>. A moeda, a renda e o custo de vida estão em <a href="/centelha-rpg/regras/custo-de-servico-e-itens">Moeda, Renda e Custo de Vida</a>.</p>
 
 ## Serviços
 
-O preço de contratar sai da renda de quem trabalha: a **diária por contrato** é a renda semanal ÷ 6; a **avulsa** custa 1,5 vez isso; a **hora** é a avulsa dividida pela jornada do ofício (6 h no serviço leve, 8 h no artesão, 10 h no braçal).
+O preço de contratar sai da renda de quem trabalha. A **diária por contrato** é a renda semanal ÷ 6. A **avulsa** custa 1,5 vez a diária por contrato. A **hora** é a avulsa dividida pela jornada do ofício (6 h no serviço leve, 8 h no artesão, 10 h no braçal).
 
-A renda é o que o contratante gasta com quem trabalha. Quando o personagem trabalha por semanas, ele recebe o Livre/Sem, e não a renda: o custo de vida do nível dele já foi descontado. Por jornada, Livre/Sem ÷ 6.
+A renda é o que o contratante gasta com quem trabalha. Quando o personagem trabalha por semanas, ele recebe o Livre/Sem, e não a renda, porque o custo de vida do nível dele já foi descontado. Por jornada, Livre/Sem ÷ 6.
 
 <!-- gen:economia-tarifas -->
 
@@ -35,25 +35,25 @@ A renda é o que o contratante gasta com quem trabalha. Quando o personagem trab
 
 ### Trabalhos e recompensas
 
-Trabalhos pontuais, como abater uma colônia de aranhas, escoltar um mercador, proteger uma aldeia, invadir uma torre, roubar, investigar ou entregar o que não pode cair em mãos erradas, pagam uma bolsa pelo trabalho, combinada antes. É esse o número do cartaz. **Esta seção é um guia para o Mestre: sugestão de preço, e não regra de mundo.**
+**Esta seção sugere preços ao Mestre. É um guia, e não uma regra de mundo.** Trabalhos pontuais pagam uma bolsa pelo trabalho, combinada antes. É esse o número do cartaz. São exemplos abater uma colônia de aranhas, escoltar um mercador, proteger uma aldeia, invadir uma torre, roubar, investigar ou entregar o que não pode cair em mãos erradas.
 
-A bolsa é Livre: durante o trabalho, o custo de vida do personagem continua saindo dos Recursos dele. Na prática, nada se desconta da bolsa nem se paga à parte ([Recursos durante a aventura](/regras/custo-de-servico-e-itens#recursos-durante-a-aventura)). Contratar um profissional de fora, por diária, custa a renda dele, pela tabela de Serviços, e não a bolsa.
+A bolsa é Livre. Durante o trabalho, o custo de vida do personagem continua saindo dos Recursos dele. Na prática, nada se desconta da bolsa nem se paga à parte ([Recursos durante a aventura](/regras/custo-de-servico-e-itens#recursos-durante-a-aventura)). Contratar um profissional de fora, por diária, custa a renda dele, pela tabela de Serviços, e não a bolsa.
 
-Se um profissional faria o trabalho como serviço comum do ofício dele (o mensageiro leva a carta, o rastreador segue a trilha), o preço é o de Serviços, pela renda dele.
+Se um profissional faria o trabalho como serviço comum do ofício dele, o preço é o de Serviços, pela renda dele. É o caso do mensageiro que leva a carta ou do rastreador que segue a trilha.
 
-A bolsa é para o trabalho pontual fora da rotina de um ofício: com sigilo, ilegal, perigoso, recusado pelos profissionais, ou quando não há profissional ao alcance. Acima de Dificuldade 20 nunca há: nenhum mortal passa esses testes, e a tabela de Serviços para no Mestre de ofício (soma 12). Por exemplo: consertar a ponte da aldeia isolada, a dias de qualquer carpinteiro: bolsa, e não Serviços.
+A bolsa é para o trabalho pontual fora da rotina de um ofício. É o caso de trabalho com sigilo, ilegal, perigoso ou recusado pelos profissionais, ou de quando não há profissional ao alcance. Acima de Dificuldade 20 nunca há: nenhum mortal passa esses testes, e a tabela de Serviços para no Mestre de ofício (soma 12). Por exemplo, consertar a ponte da aldeia isolada, a dias de qualquer carpinteiro, é caso de bolsa, e não de Serviços.
 
 <p class="formula">Bolsa = Valor por pessoa × Semanas × Tarefa × Risco × Pessoas</p>
 
 A conta inteira, passo a passo, está na [Calculadora de Recompensa](/recompensa).
 
-**Valor por pessoa**, por semana, por dois caminhos. Com as duas coisas no mesmo trabalho, vale o maior.
+Há dois caminhos para encontrar o **Valor por pessoa**, por semana. Se os dois se aplicam ao mesmo trabalho, vale o maior.
 
 **Trabalho de confronto** (caçar, proteger, escoltar com ameaça, recuperar à força): pela tabela de desafio, no **desafio do trabalho**, o do **pior confronto que o grupo precisa vencer** para cumprir o trabalho. A duração (semanas limpando uma infestação, por exemplo) entra em Semanas, e não no desafio.
 
-O desafio do trabalho é absoluto: é o da ameaça, medido contra o grupo de referência (4 personagens de Centelha igual ao desafio), e não muda conforme o grupo que aceita o trabalho. Um grupo veterano que pega uma matilha de worgs recebe o mesmo que um grupo novato receberia.
+O desafio do trabalho é absoluto. É o da ameaça, medido contra o grupo de referência (4 personagens de Centelha igual ao desafio). O desafio não muda conforme o grupo que aceita o trabalho. Um grupo veterano que pega uma matilha de worgs recebe o mesmo que um grupo novato receberia.
 
-Animal comum não tem desafio próprio; a ficha traz uma nota de quantos formam um desafio 0 para um grupo de Centelha 0, como referência. O meio degrau é a média geométrica dos dois vizinhos, arredondada.
+Animal comum não tem desafio próprio. Como referência, a ficha informa quantos formam um desafio 0 para um grupo de Centelha 0. O meio degrau é a média geométrica dos dois vizinhos, arredondada.
 
 <!-- gen:economia-recompensas -->
 
@@ -68,13 +68,13 @@ Animal comum não tem desafio próprio; a ficha traz uma nota de quantos formam 
 
 <!-- /gen:economia-recompensas -->
 
-Os desafios 0 a 3 da tabela de valor não são provisórios: vêm da escada de capacidade, e não da bancada. Do desafio 4 em diante a tabela é provisória até a revisão do valor das recompensas. O desafio de cada criatura segue provisório até a revisão das criaturas. O topo da tabela depende de existir onde gastar tanto dinheiro. A tabela vai até o desafio 9: acima disso não há valor.
+Os desafios 0 a 3 da tabela de valor não são provisórios, porque vêm da escada de capacidade, e não da bancada. Do desafio 4 em diante a tabela é provisória até a revisão do valor das recompensas. O desafio de cada criatura segue provisório até a revisão das criaturas. O topo da tabela depende de existir onde gastar tanto dinheiro. A tabela vai até o desafio 9. Acima disso não há valor.
 
-**Trabalho de Habilidade** (investigar, roubar, invadir, entregar): pela Dificuldade dos testes decisivos (a de [De onde sai a Dificuldade](/regras/acoes-e-sistema#de-onde-sai-a-dificuldade)). Num trabalho de seguir alguém, o preço usa o **Valor Passivo inteiro do alvo** (a Percepção Passiva dele); na cena vale a regra do Esgueirar, em que a [Acumulada](/regras/acoes-e-sistema#acumulada) vai contra 70% dele (a Acumulada é o modo de ação em que cada jogada soma o que passou da Dificuldade, até um total).
+**Trabalho de Habilidade** (investigar, roubar, invadir, entregar): pela Dificuldade dos testes decisivos (a de [De onde sai a Dificuldade](/regras/acoes-e-sistema#de-onde-sai-a-dificuldade)). Num trabalho de seguir alguém, o preço usa o **Valor Passivo inteiro do alvo** (a Percepção Passiva dele). Na cena vale a regra do Esgueirar. A [Acumulada](/regras/acoes-e-sistema#acumulada) é o modo de ação em que cada jogada soma o que passou da Dificuldade, até um total. Nessa regra, a Acumulada vai contra 70% do Valor Passivo do alvo.
 
-Até Dificuldade 20 um mortal passa (Braçal, Oficial, Perito, Mestre de ofício), e o valor é o Livre do ofício à altura × 1,8, arredondado (o número é o da tabela abaixo), o mesmo prêmio de risco da caçada de desafio 0 (40 ÷ 22).
+Até Dificuldade 20 um mortal passa (Braçal, Oficial, Perito, Mestre de ofício). O valor é o Livre do ofício à altura × 1,8, arredondado (o número é o da tabela abaixo). É o mesmo prêmio de risco da caçada de desafio 0 (40 ÷ 22).
 
-Acima de 20 só a Centelha passa, e o valor é o da tabela de desafio: desafio = (Dificuldade − 19) ÷ 2, arredondado para cima (o mestre de soma 12 precisa de +1 de Centelha a cada 2 pontos de Dificuldade para passar com 55%).
+Acima de 20 só a Centelha passa, e o valor é o da tabela de desafio. O cálculo é desafio = (Dificuldade − 19) ÷ 2, arredondado para cima. O mestre de soma 12 precisa de +1 de Centelha a cada 2 pontos de Dificuldade para passar com 55%.
 
 <!-- gen:economia-recompensas-pericia -->
 
@@ -93,7 +93,7 @@ Abaixo de Dificuldade 5, paga 13. A fórmula continua acima de 31, até o desafi
 
 Os outros fatores da conta:
 
-1. **Semanas** = duração estimada (mínimo 1) + metade da viagem de ida e volta. A semana tem 8 dias. Semanas é a duração prevista no contrato, combinada antes do trabalho. Terminar antes ou depois não muda a bolsa: quem contrata paga pelo resultado, e não pelo tempo gasto. A viagem conta metade porque é tempo gasto, não perigo: paga o tempo, sem o prêmio de risco.
+1. **Semanas** = duração estimada (mínimo 1) + metade da viagem de ida e volta. A semana tem 8 dias. Semanas é a duração prevista no contrato, combinada antes do trabalho. Terminar antes ou depois não muda a bolsa, porque quem contrata paga pelo resultado, e não pelo tempo gasto. A viagem conta metade porque é tempo gasto, não perigo. Paga o tempo, sem o prêmio de risco.
 2. **Tarefa**, por tipo de trabalho (a variação base é ×1; são sugestões):
    - **Caçar:** afugentar ou expulsar ×0,75; matar ×1; trazer parte ou prova ×1; capturar vivo ×1,5; capturar sem ferimentos ou domar ×2.
    - **Escoltar:** levar de A a B ×1; sem que ninguém saiba ×1,5.
@@ -103,16 +103,24 @@ Os outros fatores da conta:
    - **Investigar:** descobrir um fato ×1; com prova que se sustente ×1,5.
    - **Entregar:** levar de A a B ×1; com prazo apertado ou sigilo ×1,5.
    - **Recuperar:** trazer de volta alguém ou algo levado ×1.
-3. **Risco**, além do que o desafio ou a Dificuldade já preveem (exemplos): normal ×1; alto, um agravante sério (terreno hostil, alvo desconhecido, prazo curto, civis para proteger) ×1,5; muito alto, dois ou mais agravantes ×2; extremo, alguém provavelmente morre mesmo dando certo ×3.
-4. **Pessoas** é quantas o contratante decide pagar, combinado no contrato, como as Semanas. O grupo que vai com mais ou menos gente divide o mesmo valor. Na caça, o padrão é 4, o grupo de referência para o qual o desafio é pensado.
+3. **Risco** cobre o que vai além do que o desafio ou a Dificuldade já preveem. Exemplos:
+   - Normal ×1.
+   - Alto ×1,5, com um agravante sério (terreno hostil, alvo desconhecido, prazo curto, civis para proteger).
+   - Muito alto ×2, com dois ou mais agravantes.
+   - Extremo ×3, quando alguém provavelmente morre mesmo dando certo.
+4. **Pessoas** é quantas o contratante decide pagar. Esse número fica combinado no contrato, como as Semanas. O grupo que vai com mais ou menos gente divide o mesmo valor. Na caça, o padrão é 4, o grupo de referência para o qual o desafio é pensado.
 
 **Tom da campanha:** numa campanha de dinheiro curto, o Valor vale metade; numa campanha heroica, o dobro.
 
-**O que a bolsa paga:** um trabalho, pago por alguém com um objetivo (livrar o lugar da ameaça, proteger o rebanho ou a gente), e não cabeças. Matar criaturas sem trabalho contratado não paga nada. Cumprir parte do trabalho não paga parte, a não ser que o Mestre decida. Pagamento por peça (um crânio, uma parte para poção) é outra coisa: entra pela Tarefa "trazer parte ou prova" ou pela venda de partes (em Despesas e partes, abaixo), e não divide a bolsa.
+**O que a bolsa paga:** um trabalho, e não cabeças. Quem paga tem um objetivo (livrar o lugar da ameaça, proteger o rebanho ou a gente). Matar criaturas sem trabalho contratado não paga nada. Cumprir parte do trabalho não paga parte, a não ser que o Mestre decida. Pagamento por peça (um crânio, uma parte para poção) é outra coisa. Entra pela Tarefa "trazer parte ou prova" ou pela venda de partes (em Despesas e partes, abaixo), e não divide a bolsa.
 
-**Estimar o desafio de um confronto com várias criaturas** (ajuda opcional, **provisória**: a bancada mediu bandos que sobem mais rápido, e a medida com a Regra de Horda ainda está por fazer): a criatura no desafio da mais forte conta 1, e cada desafio abaixo dela divide por 4, sem piso (um abaixo 1/4, dois 1/16, três 1/64); some esses equivalentes, com fração. O confronto fica no desafio da mais forte + Magnitude ÷ 2: sobe 1/2 a cada vez que os equivalentes dobram, para baixo, nos mesmos degraus da Magnitude da [Regra de Horda](/regras/combate#regra-de-horda) (1: +0; 2 a 3: +1/2; 4 a 7: +1; 8 a 15: +1 1/2; 16 a 31: +2; 32 a 63: +2 1/2; 64 a 127: +3).
+**Estimar o desafio de um confronto com várias criaturas** é uma ajuda opcional e **provisória**. A bancada mediu bandos que sobem mais rápido, e a medida com a Regra de Horda ainda está por fazer.
 
-É só uma estimativa do desafio: não multiplica nem divide a bolsa, e o Mestre pode preferir um desafio medido ou conhecido.
+A criatura no desafio da mais forte conta 1. Cada desafio abaixo dela divide por 4, sem piso (um abaixo 1/4, dois 1/16, três 1/64). Some esses equivalentes, com fração.
+
+O confronto fica no desafio da mais forte + Magnitude ÷ 2. O desafio sobe 1/2 a cada vez que os equivalentes dobram, para baixo, nos mesmos degraus da Magnitude da [Regra de Horda](/regras/combate#regra-de-horda) (1: +0; 2 a 3: +1/2; 4 a 7: +1; 8 a 15: +1 1/2; 16 a 31: +2; 32 a 63: +2 1/2; 64 a 127: +3).
+
+É só uma estimativa do desafio. Ela não multiplica nem divide a bolsa, e o Mestre pode preferir um desafio medido ou conhecido.
 
 **Exemplos de trabalho** (sem viagem, tom padrão; a bolsa sai arredondada). Em cada conta, o primeiro número é o Valor por pessoa, lido na tabela de desafio ou na de Dificuldade; os outros seguem a ordem da fórmula: Semanas, Tarefa, Risco e Pessoas.
 
@@ -279,11 +287,11 @@ O que acontece com o Livre de cada um durante a caçada está em <a href="/cente
 
 <!-- /gen:economia-servicos -->
 
-<p class="muted">O <strong>soldo</strong> é pago por dia corrido, inclusive os de descanso: o arqueiro a 20 pc por dia recebe 160 pc numa semana de 8 dias, contra 130 pc do artesão oficial. A diferença é o prêmio de risco. A <strong>cura sem magia</strong> é barata porque é pouco eficaz; com Proeza ou Arte, o preço é outro.</p>
+<p class="muted">O <strong>soldo</strong> é pago por dia corrido, inclusive os de descanso. O arqueiro a 20 pc por dia recebe 160 pc numa semana de 8 dias, contra 130 pc do artesão oficial. A diferença é o prêmio de risco. A <strong>cura sem magia</strong> é barata porque é pouco eficaz. Com Proeza ou Arte, o preço é outro.</p>
 
 ### Aulas
 
-Um professor com pelo menos um ponto acima do aluno ensina **um ponto por vez**. A aula dura o custo em XP do ponto ÷ 2, em jornadas, e nesses dias o aluno não trabalha; o preço é essas jornadas × a diária avulsa do professor. A regra do empréstimo de XP que acompanha a aula ainda não está neste livro.
+Um professor com pelo menos um ponto acima do aluno ensina **um ponto por vez**. A aula dura o custo em XP do ponto ÷ 2, em jornadas. Nesses dias, o aluno não trabalha. O preço é essas jornadas × a diária avulsa do professor. A regra do empréstimo de XP que acompanha a aula ainda não está neste livro.
 
 <!-- gen:economia-aulas -->
 
@@ -327,7 +335,7 @@ Um professor com pelo menos um ponto acima do aluno ensina **um ponto por vez**.
 
 <!-- /gen:economia-criados -->
 
-<div class="callout"><span class="lbl">Cenário</span>Tabela de ambientação sombria: o tráfico de pessoas existe no mundo, mas seu uso na mesa é decisão do grupo.</div>
+<div class="callout"><span class="lbl">Cenário</span>Esta tabela serve à ambientação sombria. O tráfico de pessoas existe no mundo, mas seu uso na mesa é decisão do grupo.</div>
 
 <!-- gen:economia-escravos -->
 

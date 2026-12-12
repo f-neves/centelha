@@ -123,7 +123,8 @@
       "nivelPerfuracao": null,
       "acerto": 0,
       "bloqueiaComoArma": null,
-      "justificativa": "Garras curtas, grossas e em gancho (NABC; Wikipédia). Era 1d6 + 10, média 13,5."
+      "justificativa": "Garras curtas, grossas e em gancho (NABC; Wikipédia). Era 1d6 + 10, média 13,5.",
+      "alcance": 0.59
     },
     {
       "nome": "Mordida",
@@ -140,7 +141,8 @@
       "nivelPerfuracao": 0,
       "acerto": 0,
       "bloqueiaComoArma": null,
-      "justificativa": "Mata a foca e o filhote de beluga mordendo a cabeça e o pescoço (Smith e Sjare 1990). Caninos mais longos e afiados que os do urso-pardo (Wikipédia). Força de mordida não achada. Opção, não segundo golpe. Era 1d6 + 10, média 13,5."
+      "justificativa": "Mata a foca e o filhote de beluga mordendo a cabeça e o pescoço (Smith e Sjare 1990). Caninos mais longos e afiados que os do urso-pardo (Wikipédia). Força de mordida não achada. Opção, não segundo golpe. Era 1d6 + 10, média 13,5.",
+      "alcance": 0.59
     }
   ],
   "habilidadesEspeciais": [

@@ -106,7 +106,8 @@
       "nivelPerfuracao": 0,
       "acerto": 1,
       "bloqueiaComoArma": null,
-      "justificativa": "Garra de ave, Leve (`regra-construcao.md` §7); os dois pés fazem par (Manobras). A Centelha soma inteira. Jogada: Destreza 5 + Briga 4 + 2 × o menor entre Centelha 2 e Briga 4 (4)"
+      "justificativa": "Garra de ave, Leve (`regra-construcao.md` §7); os dois pés fazem par (Manobras). A Centelha soma inteira. Jogada: Destreza 5 + Briga 4 + 2 × o menor entre Centelha 2 e Briga 4 (4)",
+      "alcance": 0.64
     }
   ],
   "habilidadesEspeciais": [

@@ -80,7 +80,8 @@
     {
       "nome": "Espada curta",
       "arma": "espada-curta",
-      "justificativa": "A arma do livro (`armas.json`, `espada-curta`): Leve, Velocidade 5, Acerto +2, Defesa +1, ★C · P(N1). Uma em cada mão: a empunhadura dupla (Manobras). A Centelha soma inteira. Jogada: Destreza 5 + Armas 4 + 2 × o menor entre Centelha 2 e Armas 4 (4)"
+      "justificativa": "A arma do livro (`armas.json`, `espada-curta`): Leve, Velocidade 5, Acerto +2, Defesa +1, ★C · P(N1). Uma em cada mão: a empunhadura dupla (Manobras). A Centelha soma inteira. Jogada: Destreza 5 + Armas 4 + 2 × o menor entre Centelha 2 e Armas 4 (4)",
+      "alcance": 1.12
     }
   ],
   "habilidadesEspeciais": [

@@ -118,7 +118,8 @@
       "nivelPerfuracao": 0,
       "acerto": 0,
       "bloqueiaComoArma": null,
-      "justificativa": "Segura a presa pela garganta ou pela nuca."
+      "justificativa": "Segura a presa pela garganta ou pela nuca.",
+      "alcance": 0.54
     },
     {
       "nome": "Patada",
@@ -135,7 +136,8 @@
       "nivelPerfuracao": null,
       "acerto": 1,
       "bloqueiaComoArma": null,
-      "justificativa": "As garras retráteis rasgam a presa."
+      "justificativa": "As garras retráteis rasgam a presa.",
+      "alcance": 0.54
     }
   ],
   "habilidadesEspeciais": [

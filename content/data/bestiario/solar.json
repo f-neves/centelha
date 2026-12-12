@@ -48,7 +48,8 @@
     "atirador": 5
   },
   "habilidadesSec": {
-    "musculatura": 1
+    "musculatura": 1,
+    "voo": 4
   },
   "especialidades": {},
   "especialidadesSec": {},
@@ -85,7 +86,8 @@
     {
       "nome": "Montante",
       "arma": "montante",
-      "justificativa": "Montante do catálogo com duas mãos; jogada 25 com Armas"
+      "justificativa": "Montante do catálogo com duas mãos; jogada 25 com Armas",
+      "alcance": 2.3
     },
     {
       "nome": "Arco longo",
@@ -376,6 +378,10 @@
     {
       "campo": "habilidadesEspeciais.Convocar anjos",
       "motivo": "R1 e D-197. 1 uso grátis por cena. Cada uso extra custa 1 de Mana. Um uso de abertura até a definição do efeito. valor de molde, para a bancada (uso extra de 1 de Mana)."
+    },
+    {
+      "campo": "habilidadesSec.voo",
+      "motivo": "D-560 (T181, 11/12/2026): Voo 4, pela régua absoluta do verbete (nível 4, \"Manobra entre árvores e muros, paira e mergulha.\"). Celestial de três pares de asas, Destreza 6, o topo da categoria: o 4 combina com o dragão ancião e a fênix; o 5 ficaria acima de qualquer outro alado. Antes: sem a chave. A velocidade está congelada (D-180, ponto 18)."
     }
   ]
 }

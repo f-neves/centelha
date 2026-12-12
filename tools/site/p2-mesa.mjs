@@ -329,6 +329,10 @@ export async function checkMesaPart(env, rel, ctx, viewer) {
     await page.waitFor(`location.pathname === ${JSON.stringify(`${base}entrar/`)} && location.search === ${JSON.stringify(want)}`, 15000)
       .catch(async () => problem(`não foi para entrar/${want}: está em ${await where(page)}`));
     if (tablesRead().length) problem(`sem sessão a página leu as tabelas: ${JSON.stringify(calls)}`);
+    // sem o ?id=, o aviso fica na própria página, antes da sessão, como no atual (tarefa 130)
+    const { page: bare } = await open(rel);
+    const noId = await bare.waitFor("!document.getElementById('mesa-erro').hidden", 15000).then(() => ev(bare, "({ text: document.getElementById('mesa-erro').textContent, at: location.pathname + location.search })"), async () => ({ text: null, at: await where(bare) }));
+    if (noId.text !== 'Mesa não informada. Volte para Mesas / Fichas e escolha uma.' || noId.at !== `${base}${rel}`) problem(`sem o ?id=: ${JSON.stringify(noId)}`);
     return `ilhas em ${hydrateMs} ms`;
   }
 
