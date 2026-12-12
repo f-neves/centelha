@@ -1,6 +1,6 @@
 {
  "note": "O modal do traço da ficha do site atual (openTraitModal de src/lib/ficha-engine.ts), aberto pelo nome, num traço de cada tipo, com um nome digitado na livre-1 e outro no Nomeado. Gerado por tools/site/sheet-trait-modal.mjs a partir do dist do site atual; os endereços estão com a base dele.",
- "fonte": "dd2ac1ace92c4af839b64be3035dafdc168fceda",
+ "fonte": "1b269744107782a82e0445a4e610e23d65b3ee06",
  "base": "/centelha-rpg/",
  "traits": [
   {
@@ -533,37 +533,37 @@
    "modal": {
     "tipo": "Antecedente",
     "nome": "Recursos",
-    "descricao": "Recursos cobre sua renda e o seu patrimônio. É o que você compra, veste, monta e mantém sem precisar rolar nem pedir favor. Cobre dinheiro vivo, propriedades, crédito e padrão de vida.",
+    "descricao": "Recursos cobre sua renda e o seu patrimônio. É o que você compra, veste, monta e mantém sem precisar rolar nem pedir favor. Cobre dinheiro vivo, propriedades, crédito e padrão de vida. Na criação, o Recursos dá um pacote de equipamento de graça (o Diplomata exige Recursos 3) e uma bolsa de 4 semanas de Livre da faixa.",
     "niveis": [
      [
       "1",
       "Remediado",
-      "Remediado · Tem o que comer e onde dormir; uma arma decente, roupa simples. Uma despesa grande dói."
+      "Remediado · Tem o que comer e onde dormir; uma arma decente, roupa simples. Uma despesa grande dói. Faixas da tabela de Renda: Braçal e Destreinado."
      ],
      [
       "2",
       "Confortável",
-      "Confortável · Artesão bem posto ou soldado veterano: boa arma, talvez um cavalo, alguma poupança."
+      "Confortável · Artesão bem posto ou soldado veterano: boa arma, talvez um cavalo, alguma poupança. Faixa da tabela de Renda: Treinado."
      ],
      [
       "3",
       "Próspero",
-      "Próspero · Mercador estabelecido, cavaleiro com terras pequenas: criados, montaria, armadura de qualidade, crédito na cidade."
+      "Próspero · Mercador estabelecido, cavaleiro com terras pequenas: criados, montaria, armadura de qualidade, crédito na cidade. Faixas da tabela de Renda: Especialista e Doutor."
      ],
      [
       "4",
       "Rico",
-      "Rico · Casa senhorial, vários empregados, luxo real; banca uma expedição, compra silêncio, empresta alto."
+      "Rico · Casa senhorial, vários empregados, luxo real; banca uma expedição, compra silêncio, empresta alto. Faixas da tabela de Renda: Abastado e Rico."
      ],
      [
       "5",
       "Fortuna de nobre",
-      "Fortuna de nobre · Casa senhorial, uma escolta armada e crédito com a coroa; pesa na economia de uma região."
+      "Fortuna de nobre · Casa senhorial, uma escolta armada e crédito com a coroa; pesa na economia de uma região. Faixa da tabela de Renda: Aristocrata."
      ],
      [
       "6",
       "Fortuna de reino",
-      "Fortuna de reino · Paço, domínio e uma guarda armada; pesa na economia de um reino."
+      "Fortuna de reino · Paço, domínio e uma guarda armada; pesa na economia de um reino. Faixa da tabela de Renda: Nobreza. O que passar dela, o Mestre define."
      ]
     ],
     "url": "/centelha-rpg/regras/antecedentes"
