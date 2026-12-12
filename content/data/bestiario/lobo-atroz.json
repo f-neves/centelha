@@ -104,7 +104,8 @@
       "nivelPerfuracao": 0,
       "acerto": 0,
       "bloqueiaComoArma": null,
-      "justificativa": "Crava os dentes, segura e sacode a presa."
+      "justificativa": "Crava os dentes, segura e sacode a presa.",
+      "alcance": 0.5
     }
   ],
   "habilidadesEspeciais": [

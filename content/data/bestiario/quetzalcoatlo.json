@@ -97,7 +97,8 @@
       "nivelPerfuracao": 0,
       "acerto": 0,
       "bloqueiaComoArma": null,
-      "justificativa": "Projeta o pescoço inteiro para golpear com o bico."
+      "justificativa": "Projeta o pescoço inteiro para golpear com o bico.",
+      "alcance": 1.5
     }
   ],
   "habilidadesEspeciais": [

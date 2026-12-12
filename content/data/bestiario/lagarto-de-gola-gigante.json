@@ -110,7 +110,8 @@
       "nivelPerfuracao": 0,
       "acerto": 0,
       "bloqueiaComoArma": null,
-      "justificativa": "Fecha as mandíbulas sobre a presa."
+      "justificativa": "Fecha as mandíbulas sobre a presa.",
+      "alcance": 1
     },
     {
       "nome": "Chicotada de cauda",
@@ -127,7 +128,8 @@
       "nivelPerfuracao": null,
       "acerto": 1,
       "bloqueiaComoArma": null,
-      "justificativa": "Chicoteia com a ponta fina da cauda."
+      "justificativa": "Chicoteia com a ponta fina da cauda.",
+      "alcance": 1
     }
   ],
   "habilidadesEspeciais": [

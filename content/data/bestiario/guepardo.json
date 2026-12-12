@@ -98,7 +98,8 @@
       "nivelPerfuracao": 0,
       "acerto": 1,
       "bloqueiaComoArma": null,
-      "justificativa": "Fecha os caninos em torno da garganta da presa."
+      "justificativa": "Fecha os caninos em torno da garganta da presa.",
+      "alcance": 0.51
     },
     {
       "nome": "Patada com o ergot",
@@ -115,7 +116,8 @@
       "nivelPerfuracao": null,
       "acerto": 1,
       "bloqueiaComoArma": null,
-      "justificativa": "A unha curva do polegar ajuda a derrubar a presa em corrida."
+      "justificativa": "A unha curva do polegar ajuda a derrubar a presa em corrida.",
+      "alcance": 0.51
     }
   ],
   "habilidadesEspeciais": [

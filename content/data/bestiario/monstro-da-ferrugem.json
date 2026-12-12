@@ -96,7 +96,8 @@
       "nivelPerfuracao": null,
       "acerto": 1,
       "bloqueiaComoArma": null,
-      "justificativa": "O toque das antenas não fere: enferruja o metal que toca (Manobras). Gesto rápido, Leve (`regra-construcao.md` §7), com os 5 Ticks do site. Jogada: Destreza 5 + Briga 4 + 2 × o menor entre Centelha 1 e Briga 4 (2)"
+      "justificativa": "O toque das antenas não fere: enferruja o metal que toca (Manobras). Gesto rápido, Leve (`regra-construcao.md` §7), com os 5 Ticks do site. Jogada: Destreza 5 + Briga 4 + 2 × o menor entre Centelha 1 e Briga 4 (2)",
+      "alcance": 0.38
     },
     {
       "nome": "Mordida",
@@ -113,7 +114,8 @@
       "nivelPerfuracao": 0,
       "acerto": 1,
       "bloqueiaComoArma": null,
-      "justificativa": "O \"ataque secundário de pouco dano\" do site (Mordida fraca), com o dado e os 5 Ticks das \"Garras e presas\". Leve. Jogada: Destreza 5 + Briga 4 + 2 × o menor entre Centelha 1 e Briga 4 (2)"
+      "justificativa": "O \"ataque secundário de pouco dano\" do site (Mordida fraca), com o dado e os 5 Ticks das \"Garras e presas\". Leve. Jogada: Destreza 5 + Briga 4 + 2 × o menor entre Centelha 1 e Briga 4 (2)",
+      "alcance": 0.38
     }
   ],
   "habilidadesEspeciais": [

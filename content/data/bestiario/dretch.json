@@ -91,7 +91,8 @@
       "nivelPerfuracao": 0,
       "acerto": 1,
       "bloqueiaComoArma": null,
-      "justificativa": "O \"Golpe planar\" do site (1 dado, 5 Ticks, corte): a garra curta de bicho pequeno, gesto rápido de membro, Leve (`regra-construcao.md` §7). Duas por ação pela Rajada (Manobras). Jogada: Força 3 + Briga 3 + 2 × o menor entre Centelha 2 e Briga 3 (4)"
+      "justificativa": "O \"Golpe planar\" do site (1 dado, 5 Ticks, corte): a garra curta de bicho pequeno, gesto rápido de membro, Leve (`regra-construcao.md` §7). Duas por ação pela Rajada (Manobras). Jogada: Força 3 + Briga 3 + 2 × o menor entre Centelha 2 e Briga 3 (4)",
+      "alcance": 0.36
     },
     {
       "nome": "Mordida",
@@ -108,7 +109,8 @@
       "nivelPerfuracao": 0,
       "acerto": 1,
       "bloqueiaComoArma": null,
-      "justificativa": "\"Mordem, arranham e rasgam\" (site): a mordida de boca pequena, Leve. Jogada: Força 3 + Briga 3 + 2 × o menor entre Centelha 2 e Briga 3 (4)"
+      "justificativa": "\"Mordem, arranham e rasgam\" (site): a mordida de boca pequena, Leve. Jogada: Força 3 + Briga 3 + 2 × o menor entre Centelha 2 e Briga 3 (4)",
+      "alcance": 0.36
     }
   ],
   "habilidadesEspeciais": [

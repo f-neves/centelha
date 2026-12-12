@@ -106,7 +106,8 @@
       "nivelPerfuracao": 0,
       "acerto": 1,
       "bloqueiaComoArma": null,
-      "justificativa": "Igual à ficha de hoje: a Força segue 0, e o dano é só o dado (D-115). As forcípulas são o primeiro par de patas, em garra com veneno (Buffalo; ADW). Um ataque por ação (D-097)"
+      "justificativa": "Igual à ficha de hoje: a Força segue 0, e o dano é só o dado (D-115). As forcípulas são o primeiro par de patas, em garra com veneno (Buffalo; ADW). Um ataque por ação (D-097)",
+      "alcance": 0.01
     }
   ],
   "habilidadesEspeciais": [

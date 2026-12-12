@@ -100,7 +100,8 @@
       "nivelPerfuracao": 0,
       "acerto": 0,
       "bloqueiaComoArma": null,
-      "justificativa": "\"Garras ósseas\" (site): o braço com o corpo atrás, Média (`regra-construcao.md` §7). \"Dois ataques na mesma ação\" (site): pela Rajada (Manobras). Jogada: Força 8 + Briga 5 + 2 × o menor entre Centelha 5 e Briga 5 (10)"
+      "justificativa": "\"Garras ósseas\" (site): o braço com o corpo atrás, Média (`regra-construcao.md` §7). \"Dois ataques na mesma ação\" (site): pela Rajada (Manobras). Jogada: Força 8 + Briga 5 + 2 × o menor entre Centelha 5 e Briga 5 (10)",
+      "alcance": 1.08
     },
     {
       "nome": "Ferrão",
@@ -117,7 +118,8 @@
       "nivelPerfuracao": 0,
       "acerto": 0,
       "bloqueiaComoArma": null,
-      "justificativa": "\"Ferrão que enfraquece\" (site): a cauda que pica de cima, com o corpo atrás, Média. Leva o veneno (Veneno e doença). Jogada: Força 8 + Briga 5 + 2 × o menor entre Centelha 5 e Briga 5 (10)"
+      "justificativa": "\"Ferrão que enfraquece\" (site): a cauda que pica de cima, com o corpo atrás, Média. Leva o veneno (Veneno e doença). Jogada: Força 8 + Briga 5 + 2 × o menor entre Centelha 5 e Briga 5 (10)",
+      "alcance": 1.08
     }
   ],
   "habilidadesEspeciais": [

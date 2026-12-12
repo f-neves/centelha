@@ -49,7 +49,8 @@
     "armas": 5
   },
   "habilidadesSec": {
-    "musculatura": 0
+    "musculatura": 0,
+    "voo": 4
   },
   "especialidades": {},
   "especialidadesSec": {},
@@ -86,7 +87,8 @@
     {
       "nome": "Espada longa",
       "arma": "espada-longa",
-      "justificativa": "Espada da forma humanoide já registrada; jogada Destreza 6 + Armas 5 + 2 × o menor entre Centelha 6 e Armas 5 + Acerto 1 = 22"
+      "justificativa": "Espada da forma humanoide já registrada; jogada Destreza 6 + Armas 5 + 2 × o menor entre Centelha 6 e Armas 5 + Acerto 1 = 22",
+      "alcance": 1.52
     }
   ],
   "habilidadesEspeciais": [
@@ -450,6 +452,10 @@
     {
       "campo": "habilidadesEspeciais.Ilusões feéricas",
       "motivo": "R1 e D-197. 1 uso grátis por cena. Cada uso extra custa 1 de Mana. Um uso de abertura até a definição do efeito. valor de molde, para a bancada (uso extra de 1 de Mana). Uso extra: falta grau de Alcance, Área e Duração (piso 0 pela T7, RT-134.6)."
+    },
+    {
+      "campo": "habilidadesSec.voo",
+      "motivo": "D-560 (T181, 11/12/2026): Voo 4, pela régua absoluta do verbete (nível 4, \"Manobra entre árvores e muros, paira e mergulha.\"). Azata, Destreza 6: a família do bralani, que tem 4. Antes: sem a chave. A velocidade está congelada (D-180, ponto 18)."
     }
   ]
 }

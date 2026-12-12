@@ -532,7 +532,7 @@
    "modal": {
     "tipo": "Antecedente",
     "nome": "Recursos",
-    "descricao": "Sua renda e o seu patrimônio: o que você compra, veste, monta e mantém sem precisar rolar nem pedir favor. Cobre dinheiro vivo, propriedades, crédito e padrão de vida.",
+    "descricao": "Recursos cobre sua renda e o seu patrimônio. É o que você compra, veste, monta e mantém sem precisar rolar nem pedir favor. Cobre dinheiro vivo, propriedades, crédito e padrão de vida.",
     "niveis": [
      [
       "1",

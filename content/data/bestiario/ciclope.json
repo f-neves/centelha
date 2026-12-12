@@ -93,13 +93,15 @@
       "nivelPerfuracao": 0,
       "acerto": 0,
       "bloqueiaComoArma": null,
-      "justificativa": "A do site (2 dados, impacto, 6 Ticks): o punho de um gigante com o corpo girando atrás. Pesada pelo gesto (`regra-construcao.md` §7), golpe de membro, Força × 1, como a Pancada descomunal do gigante da colina; os 2 dados ficam. Jogada: Força 9 + Briga 5 + 2 × o menor entre Centelha 1 e Briga 5 (2)"
+      "justificativa": "A do site (2 dados, impacto, 6 Ticks): o punho de um gigante com o corpo girando atrás. Pesada pelo gesto (`regra-construcao.md` §7), golpe de membro, Força × 1, como a Pancada descomunal do gigante da colina; os 2 dados ficam. Jogada: Força 9 + Briga 5 + 2 × o menor entre Centelha 1 e Briga 5 (2)",
+      "alcance": 1.28
     },
     {
       "nome": "Martelo de Guerra",
       "arma": "martelo-de-guerra",
       "justificativa": "Tamanho Grande. Empunha a arma com as duas mãos.",
-      "tamanho": "grande"
+      "tamanho": "grande",
+      "alcance": 2.67
     },
     {
       "nome": "Rocha arremessada",

@@ -92,7 +92,8 @@
       "nivelPerfuracao": null,
       "acerto": 1,
       "bloqueiaComoArma": null,
-      "justificativa": "A mão nua de quem não briga (`regra-construcao.md` §7, a classe Leve). A Centelha soma inteira. Jogada: Destreza 3 + Briga 0. A Bola de Fogo e o dardo de fogo são Arte e não entram nesta tabela (D-196)"
+      "justificativa": "A mão nua de quem não briga (`regra-construcao.md` §7, a classe Leve). A Centelha soma inteira. Jogada: Destreza 3 + Briga 0. A Bola de Fogo e o dardo de fogo são Arte e não entram nesta tabela (D-196)",
+      "alcance": 0.7
     }
   ],
   "habilidadesEspeciais": [

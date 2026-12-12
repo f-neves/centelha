@@ -95,7 +95,8 @@
       "nivelPerfuracao": 0,
       "acerto": 1,
       "bloqueiaComoArma": null,
-      "justificativa": "A mordida de lagarto pequeno, Leve. A jogada vai pela Destreza, maior que a Força (D-208); o dano, pela Força (D-209). Jogada: Destreza 4 + Briga 3 + 2 × o menor entre Centelha 2 e Briga 3 (4)"
+      "justificativa": "A mordida de lagarto pequeno, Leve. A jogada vai pela Destreza, maior que a Força (D-208); o dano, pela Força (D-209). Jogada: Destreza 4 + Briga 3 + 2 × o menor entre Centelha 2 e Briga 3 (4)",
+      "alcance": 0.34
     },
     {
       "nome": "Choque",

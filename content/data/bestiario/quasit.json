@@ -98,7 +98,8 @@
       "nivelPerfuracao": 0,
       "acerto": 1,
       "bloqueiaComoArma": null,
-      "justificativa": "\"Garra e ferrão venenosos\" (site) e o \"Golpe planar\" de 1 dado e 5 Ticks: a garra de bicho pequeno, gesto rápido de membro, Leve (`regra-construcao.md` §7). Leva o veneno (Veneno e doença). Jogada: Destreza 5 + Briga 3 + 2 × o menor entre Centelha 2 e Briga 3 (4)"
+      "justificativa": "\"Garra e ferrão venenosos\" (site) e o \"Golpe planar\" de 1 dado e 5 Ticks: a garra de bicho pequeno, gesto rápido de membro, Leve (`regra-construcao.md` §7). Leva o veneno (Veneno e doença). Jogada: Destreza 5 + Briga 3 + 2 × o menor entre Centelha 2 e Briga 3 (4)",
+      "alcance": 0.24
     },
     {
       "nome": "Mordida",
@@ -115,7 +116,8 @@
       "nivelPerfuracao": 0,
       "acerto": 1,
       "bloqueiaComoArma": null,
-      "justificativa": "A mordida de boca pequena, Leve. Jogada: Destreza 5 + Briga 3 + 2 × o menor entre Centelha 2 e Briga 3 (4)"
+      "justificativa": "A mordida de boca pequena, Leve. Jogada: Destreza 5 + Briga 3 + 2 × o menor entre Centelha 2 e Briga 3 (4)",
+      "alcance": 0.24
     }
   ],
   "habilidadesEspeciais": [

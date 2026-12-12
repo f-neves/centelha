@@ -79,7 +79,8 @@
     {
       "nome": "Espada curta",
       "arma": "espada-curta",
-      "justificativa": "A espada corta ou estoca. Se a lâmina estiver envenenada, a dose entra quando o golpe causa ao menos 1 PV depois da Absorção. Jogada: Destreza 4 + Armas 2 + 2 × o menor entre Centelha 1 e Armas 2 (2)"
+      "justificativa": "A espada corta ou estoca. Se a lâmina estiver envenenada, a dose entra quando o golpe causa ao menos 1 PV depois da Absorção. Jogada: Destreza 4 + Armas 2 + 2 × o menor entre Centelha 1 e Armas 2 (2)",
+      "alcance": 1.04
     }
   ],
   "habilidadesEspeciais": [

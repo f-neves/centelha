@@ -97,7 +97,8 @@
       "nivelPerfuracao": 0,
       "acerto": 1,
       "bloqueiaComoArma": null,
-      "justificativa": "O bico longo e sem dentes apanha peixes com um golpe rápido."
+      "justificativa": "O bico longo e sem dentes apanha peixes com um golpe rápido.",
+      "alcance": 0.63
     }
   ],
   "habilidadesEspeciais": [

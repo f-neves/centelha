@@ -25,7 +25,7 @@
   },
   "couraca": 0,
   "atributos": {
-    "forca": 4,
+    "forca": 5,
     "destreza": 6,
     "vigor": 5,
     "percepcao": 2,
@@ -86,7 +86,7 @@
       "nivelPerfuracao": 0,
       "acerto": 0,
       "bloqueiaComoArma": null,
-      "justificativa": "Pancada de vento do Elemental Pequeno na classe do tamanho: Média (Velocidade 6), 1d6, Força × 1; interpolada, a conferir. Jogada, pela Destreza (o maior entre Força e Destreza, D-208 e D-258): Destreza 6 + Briga 4 + 2 × o menor entre Centelha 2 e Briga 4 (4)"
+      "justificativa": "A rajada do Pequeno na classe do tamanho: o redemoinho de um homem inteiro que bate com a massa de ar atrás, Média (`regra-construcao.md` §7). Jogada: Destreza 6 + Briga 4 + 2 × o menor entre Centelha 2 e Briga 4 (4)"
     }
   ],
   "habilidadesEspeciais": [
@@ -117,8 +117,8 @@
       "ativacao": "uma ação, Velocidade 5. O efeito sai no Tick do Golpe",
       "duracao": "até 18 Ticks, ou até ele desfazer com outra ação",
       "alcance": "o próprio corpo, que se move enquanto gira",
-      "area": "o espaço por onde ele passa, até 1,2 m de largura",
-      "efeito": "vira um pequeno tornado; quem ele atravessa é puxado para dentro e fica Agarrado, girando, até o redemoinho acabar ou até vencer a manobra para se soltar. Quem está duas faixas de massa ou mais acima dele não é puxado",
+      "area": "o espaço por onde ele passa, até 1,9 m de largura",
+      "efeito": "vira um tornado; quem ele atravessa é puxado para dentro e fica Agarrado, girando, até o redemoinho acabar ou até vencer a manobra para se soltar. Quem está duas faixas de massa ou mais acima dele não é puxado",
       "dano": "o da Pancada de vento a quem está dentro, a cada 6 Ticks",
       "resistencia": "esquiva, contra Destreza + Briga dele; quem passa não é puxado",
       "limiteDeUso": "Usos grátis: 1 por cena. Cada uso extra custa 1 de Energia"
@@ -169,7 +169,7 @@
   "fisiologia": {
     "camuflagem": "quase transparente; vê-se pela poeira e pelas folhas que levanta",
     "mente": "simples; obedece a quem o conjurou enquanto o vínculo se sustenta",
-    "tracos": "redemoinho de vento de 1,2 m, com poeira, folhas e areia girando; assobia por onde passa",
+    "tracos": "redemoinho de vento de 1,9 m, com poeira, folhas e areia girando; assobia por onde passa",
     "tipoCorpo": "elemental"
   },
   "aptidoes": {
@@ -192,7 +192,7 @@
       "extraplanar"
     ]
   },
-  "descricao": "Redemoinho com vontade própria: voa rápido e sem errar, puxa quem é leve para dentro do tornado e desvia as flechas. Lâmina e ponta passam pelo vento.",
+  "descricao": "Redemoinho da altura de um homem: voa rápido e sem errar, puxa quem passa para dentro do tornado e desvia as flechas. Lâmina e ponta passam pelo vento.",
   "lore": [
     {
       "titulo": "Sopro vivo",
@@ -220,8 +220,16 @@
   },
   "revisao": [
     {
-      "campo": "ficha",
-      "motivo": "ficha provisória, por interpolação a partir do Pequeno (decisão do autor, 06/12/2026, D-511), e não pelo SRD: o tamanho vem da razão do Pequeno (1,2 m) para o Grande da Terra (3 m) (altura × 1.581, área × 2.5, massa ou volume pelo cubo da razão), Força, Vigor e Destreza pelos deltas do Pathfinder SRD entre os tamanhos (Str 12 para 14, Con 12 para 14, Dex 17 para 21) com as taxas do par Pequeno e Grande da Terra, Briga, Vontade, Centelha e Ameaça pelo mesmo degrau do Grande da Terra, ataque na classe do tamanho. Falta o teste de ordem do Passo 6, a conferência do Desafio na bancada (T23) e o ajuste dos poderes ao tamanho (Queimar e Vórtice não foram escalados); o deslocamento é o do Pequeno, porque o SRD dá a mesma velocidade nos três tamanhos"
+      "campo": "comportamento.social",
+      "motivo": "o do Pequeno"
+    },
+    {
+      "campo": "habilidadesEspeciais.Redemoinho",
+      "motivo": "largura de 1,2 m para 1,9 m, a do Pequeno × 1,5811, como o corpo"
+    },
+    {
+      "campo": "ameaca",
+      "motivo": "Ameaça sem medição do Desafio na bancada (T23, B40)"
     }
   ]
 }

@@ -101,7 +101,8 @@
       "nivelPerfuracao": 0,
       "acerto": 1,
       "bloqueiaComoArma": null,
-      "justificativa": "Garra rápida de membro, Leve (`regra-construcao.md` §7). A Centelha soma inteira. Jogada: Destreza 4 + Briga 4 + 2 × o menor entre Centelha 2 e Briga 4 (4)"
+      "justificativa": "Garra rápida de membro, Leve (`regra-construcao.md` §7). A Centelha soma inteira. Jogada: Destreza 4 + Briga 4 + 2 × o menor entre Centelha 2 e Briga 4 (4)",
+      "alcance": 0.4
     },
     {
       "nome": "Sopro elemental",

@@ -48,7 +48,7 @@
     "equilibrio": 0,
     "escalada": 1,
     "natacao": 0,
-    "voo": 0,
+    "voo": 1,
     "musculatura": 5
   },
   "especialidades": {
@@ -100,7 +100,8 @@
       "nivelPerfuracao": 2,
       "acerto": 0,
       "bloqueiaComoArma": 1,
-      "justificativa": "era 1d6 + 10, média 13,5. Golpe que pede o corpo atrás, como a chifrada. As pontas furam; o C. metallifer macho morde com 6,9 N em 1,36 g (Goyens et al. 2014), e pelo quadrado do tamanho a gigante passaria de 25.000 N (eram 30.000 N com os 3,24 m, vezes (3 ÷ 3,24)²) . Fica N2 (ver as notas)"
+      "justificativa": "era 1d6 + 10, média 13,5. Golpe que pede o corpo atrás, como a chifrada. As pontas furam; o C. metallifer macho morde com 6,9 N em 1,36 g (Goyens et al. 2014), e pelo quadrado do tamanho a gigante passaria de 25.000 N (eram 30.000 N com os 3,24 m, vezes (3 ÷ 3,24)²) . Fica N2 (ver as notas)",
+      "alcance": 0.9
     }
   ],
   "habilidadesEspeciais": [
@@ -219,6 +220,10 @@
     {
       "campo": "ataques.Mandíbulas",
       "motivo": "era 1d6 + 10, média 13,5. Golpe que pede o corpo atrás, como a chifrada. As pontas furam; o C. metallifer macho morde com 6,9 N em 1,36 g (Goyens et al. 2014), e pelo quadrado do tamanho a gigante passaria de 25.000 N (eram 30.000 N com os 3,24 m, vezes (3 ÷ 3,24)²) . Fica N2 (ver as notas)"
+    },
+    {
+      "campo": "habilidadesSec.voo",
+      "motivo": "D-560 (T181, 11/12/2026): Voo 1, pela régua absoluta do verbete (nível 1, \"Voa reto e baixo, e pousa onde dá.\"). 39 kg, \"voa pesado e zumbindo\" (descrição da ficha). Antes: 0. A velocidade está congelada (D-180, ponto 18)."
     }
   ]
 }

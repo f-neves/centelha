@@ -119,7 +119,8 @@
       "nivelPerfuracao": 0,
       "acerto": 1,
       "bloqueiaComoArma": null,
-      "justificativa": "Os molares arrancam pedaços de carne congelada."
+      "justificativa": "Os molares arrancam pedaços de carne congelada.",
+      "alcance": 0.26
     },
     {
       "nome": "Garra",
@@ -136,7 +137,8 @@
       "nivelPerfuracao": null,
       "acerto": 1,
       "bloqueiaComoArma": null,
-      "justificativa": "As garras curvas prendem a presa."
+      "justificativa": "As garras curvas prendem a presa.",
+      "alcance": 0.26
     }
   ],
   "habilidadesEspeciais": [

@@ -109,7 +109,8 @@
       "nivelPerfuracao": 0,
       "acerto": 0,
       "bloqueiaComoArma": 1,
-      "justificativa": "Era 1d6 + 10, média 13,5. Chifres curtos, curvos para cima (NPS): N0, como o boi"
+      "justificativa": "Era 1d6 + 10, média 13,5. Chifres curtos, curvos para cima (NPS): N0, como o boi",
+      "alcance": 0.81
     },
     {
       "nome": "Investida (marrada)",
@@ -126,7 +127,8 @@
       "nivelPerfuracao": null,
       "acerto": 0,
       "bloqueiaComoArma": null,
-      "justificativa": "Golpe Pesado, com Força × 1 no golpe comum (D-266); na ação de Investida, soma mais uma Força, sem +1d6 (P20-b)."
+      "justificativa": "Golpe Pesado, com Força × 1 no golpe comum (D-266); na ação de Investida, soma mais uma Força, sem +1d6 (P20-b).",
+      "alcance": 0.81
     }
   ],
   "habilidadesEspeciais": [

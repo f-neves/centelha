@@ -93,7 +93,8 @@
     {
       "nome": "Espada curta",
       "arma": "espada-curta",
-      "justificativa": "A arma do livro (`armas.json`, `espada-curta`): Leve, Velocidade 5, Acerto +2, Defesa +1, ★C · P(N1). A Centelha soma inteira no dano (`centelha.md`). Jogada: Destreza 3 + Armas 3 + 2 × o menor entre Centelha 2 e Armas 3 (4)"
+      "justificativa": "A arma do livro (`armas.json`, `espada-curta`): Leve, Velocidade 5, Acerto +2, Defesa +1, ★C · P(N1). A Centelha soma inteira no dano (`centelha.md`). Jogada: Destreza 3 + Armas 3 + 2 × o menor entre Centelha 2 e Armas 3 (4)",
+      "alcance": 1.12
     }
   ],
   "habilidadesEspeciais": [

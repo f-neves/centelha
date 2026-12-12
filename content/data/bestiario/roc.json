@@ -108,7 +108,8 @@
       "nivelPerfuracao": 1,
       "acerto": 0,
       "bloqueiaComoArma": null,
-      "justificativa": "Na escala do roc, o golpe da garra pede o corpo atrás: Média (seção 7). Garra do hálux da águia de 4,5 a 6,34 cm × 9: cerca de 50 cm; garra grande em N1 (seção 7) . Era 1d6 + 14, média 17,5"
+      "justificativa": "Na escala do roc, o golpe da garra pede o corpo atrás: Média (seção 7). Garra do hálux da águia de 4,5 a 6,34 cm × 9: cerca de 50 cm; garra grande em N1 (seção 7) . Era 1d6 + 14, média 17,5",
+      "alcance": 2.07
     },
     {
       "nome": "Bico",
@@ -125,7 +126,8 @@
       "nivelPerfuracao": 1,
       "acerto": 0,
       "bloqueiaComoArma": null,
-      "justificativa": "Bico em gancho, como a águia. Era 1d6 + 14, média 17,5"
+      "justificativa": "Bico em gancho, como a águia. Era 1d6 + 14, média 17,5",
+      "alcance": 2.07
     },
     {
       "nome": "Garras em mergulho",
@@ -142,7 +144,8 @@
       "nivelPerfuracao": 1,
       "acerto": 0,
       "bloqueiaComoArma": null,
-      "justificativa": "Golpe Pesado, com Força × 1 no golpe comum (D-266); na ação de Investida, soma mais uma Força, sem +1d6 (P20-b)."
+      "justificativa": "Golpe Pesado, com Força × 1 no golpe comum (D-266); na ação de Investida, soma mais uma Força, sem +1d6 (P20-b).",
+      "alcance": 2.07
     }
   ],
   "habilidadesEspeciais": [

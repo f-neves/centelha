@@ -95,7 +95,8 @@
     {
       "nome": "Maça",
       "arma": "maca",
-      "justificativa": "A arma do livro (`armas.json`): Média, uma mão, Velocidade 6, Acerto +1, Defesa +1, Impacto. A Centelha soma inteira no dano (`centelha.md`). Jogada: Força 8 + Armas 4 + 2 × o menor entre Centelha 6 e Armas 4 (8)"
+      "justificativa": "A arma do livro (`armas.json`): Média, uma mão, Velocidade 6, Acerto +1, Defesa +1, Impacto. A Centelha soma inteira no dano (`centelha.md`). Jogada: Força 8 + Armas 4 + 2 × o menor entre Centelha 6 e Armas 4 (8)",
+      "alcance": 1.6
     }
   ],
   "habilidadesEspeciais": [

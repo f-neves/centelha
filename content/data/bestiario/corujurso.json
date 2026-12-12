@@ -97,7 +97,8 @@
       "nivelPerfuracao": null,
       "acerto": 0,
       "bloqueiaComoArma": null,
-      "justificativa": "A patada de urso, com o corpo atrás: Média, como a patada do urso-pardo. Jogada: Força 7 + Briga 4 + 2 × o menor entre Centelha 0 e Briga 4 (0)"
+      "justificativa": "A patada de urso, com o corpo atrás: Média, como a patada do urso-pardo. Jogada: Força 7 + Briga 4 + 2 × o menor entre Centelha 0 e Briga 4 (0)",
+      "alcance": 0.53
     },
     {
       "nome": "Bico",
@@ -114,7 +115,8 @@
       "nivelPerfuracao": 1,
       "acerto": 0,
       "bloqueiaComoArma": null,
-      "justificativa": "O \"bico cortante\" do site: bico de coruja do tamanho de uma cabeça de urso, com o pescoço atrás: Média; bico grande em N1 . Jogada: Força 7 + Briga 4 + 2 × o menor entre Centelha 0 e Briga 4 (0)"
+      "justificativa": "O \"bico cortante\" do site: bico de coruja do tamanho de uma cabeça de urso, com o pescoço atrás: Média; bico grande em N1 . Jogada: Força 7 + Briga 4 + 2 × o menor entre Centelha 0 e Briga 4 (0)",
+      "alcance": 0.53
     }
   ],
   "habilidadesEspeciais": [

@@ -112,7 +112,8 @@
       "nivelPerfuracao": null,
       "acerto": 1,
       "bloqueiaComoArma": null,
-      "justificativa": "Prende a presa com os talões."
+      "justificativa": "Prende a presa com os talões.",
+      "alcance": 0.23
     },
     {
       "nome": "Bico",
@@ -129,7 +130,8 @@
       "nivelPerfuracao": 0,
       "acerto": 1,
       "bloqueiaComoArma": null,
-      "justificativa": "Rasga com o bico curvo a presa que já segurou."
+      "justificativa": "Rasga com o bico curvo a presa que já segurou.",
+      "alcance": 0.23
     }
   ],
   "habilidadesEspeciais": [

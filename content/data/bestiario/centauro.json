@@ -81,7 +81,8 @@
     {
       "nome": "Espada longa",
       "arma": "espada-longa",
-      "justificativa": "A arma do livro (`armas.json`, `espada-longa`): Média, Versátil, Velocidade 6, Acerto +1, Defesa +1, ★C · P(N1). A Centelha soma inteira. Jogada: Força 7 + Armas 4 + 2 × o menor entre Centelha 2 e Armas 4 (4)"
+      "justificativa": "A arma do livro (`armas.json`, `espada-longa`): Média, Versátil, Velocidade 6, Acerto +1, Defesa +1, ★C · P(N1). A Centelha soma inteira. Jogada: Força 7 + Armas 4 + 2 × o menor entre Centelha 2 e Armas 4 (4)",
+      "alcance": 1.53
     },
     {
       "nome": "Azagaia",
@@ -103,7 +104,8 @@
       "nivelPerfuracao": null,
       "acerto": 0,
       "bloqueiaComoArma": null,
-      "justificativa": "O coice do cavalo do molde: Pesado, preparado e lento, golpe de membro, Força × 1 (erro 7.6). Jogada: Força 7 + Armas 4 + 2 × o menor entre Centelha 2 e Armas 4 (4)"
+      "justificativa": "O coice do cavalo do molde: Pesado, preparado e lento, golpe de membro, Força × 1 (erro 7.6). Jogada: Força 7 + Armas 4 + 2 × o menor entre Centelha 2 e Armas 4 (4)",
+      "alcance": 0.73
     }
   ],
   "habilidadesEspeciais": [

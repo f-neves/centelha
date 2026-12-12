@@ -97,7 +97,8 @@
       "nivelPerfuracao": null,
       "acerto": 1,
       "bloqueiaComoArma": null,
-      "justificativa": "A patada de felino, Leve, como a do leão. Jogada: Força 7 + Briga 5 + 2 × o menor entre Centelha 0 e Briga 5 (0)"
+      "justificativa": "A patada de felino, Leve, como a do leão. Jogada: Força 7 + Briga 5 + 2 × o menor entre Centelha 0 e Briga 5 (0)",
+      "alcance": 0.88
     },
     {
       "nome": "Mordida",
@@ -114,7 +115,8 @@
       "nivelPerfuracao": 0,
       "acerto": 0,
       "bloqueiaComoArma": null,
-      "justificativa": "A mordida de felino grande, Média, como a do leão. Jogada: Força 7 + Briga 5 + 2 × o menor entre Centelha 0 e Briga 5 (0)"
+      "justificativa": "A mordida de felino grande, Média, como a do leão. Jogada: Força 7 + Briga 5 + 2 × o menor entre Centelha 0 e Briga 5 (0)",
+      "alcance": 0.88
     },
     {
       "nome": "Espinhos de cauda",

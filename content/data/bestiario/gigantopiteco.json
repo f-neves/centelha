@@ -96,7 +96,8 @@
       "nivelPerfuracao": null,
       "acerto": 0,
       "bloqueiaComoArma": null,
-      "justificativa": "Golpe de braço com o corpo atrás, como o do gorila (seção 7). Mão com unha: Impacto. A Força não muda: fica 1d6 + 8, média 11,5."
+      "justificativa": "Golpe de braço com o corpo atrás, como o do gorila (seção 7). Mão com unha: Impacto. A Força não muda: fica 1d6 + 8, média 11,5.",
+      "alcance": 1.2
     },
     {
       "nome": "Mordida",
@@ -113,7 +114,8 @@
       "nivelPerfuracao": 0,
       "acerto": 0,
       "bloqueiaComoArma": null,
-      "justificativa": "Canino de cima de 21,1 mm no macho (Wikipédia); força de mordida não achada: N0. Opção, não segundo golpe (D-097). Fica 1d6 + 8, média 11,5."
+      "justificativa": "Canino de cima de 21,1 mm no macho (Wikipédia); força de mordida não achada: N0. Opção, não segundo golpe (D-097). Fica 1d6 + 8, média 11,5.",
+      "alcance": 1.2
     }
   ],
   "habilidadesEspeciais": [

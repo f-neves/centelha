@@ -22,9 +22,9 @@
   },
   "couraca": 0,
   "atributos": {
-    "forca": 2,
-    "destreza": 4,
-    "vigor": 6,
+    "forca": 3,
+    "destreza": 5,
+    "vigor": 4,
     "percepcao": 2,
     "inteligencia": 1,
     "raciocinio": 2,
@@ -91,7 +91,8 @@
       "nivelPerfuracao": null,
       "acerto": 0,
       "bloqueiaComoArma": null,
-      "justificativa": "Pancada flamejante do Elemental Pequeno na classe do tamanho: Média (Velocidade 6), 1d6, Força × 1; interpolada, a conferir. Jogada, pela Destreza (o maior entre Força e Destreza, D-208 e D-258): Destreza 4 + Briga 4 + 2 × o menor entre Centelha 2 e Briga 4 (4)"
+      "justificativa": "A pancada do Pequeno na classe do tamanho: o braço de chama de um homem inteiro, com o corpo atrás, Média (`regra-construcao.md` §7). Tipo fogo: o dano é da chama, e não do peso. Jogada: Destreza 5 + Briga 4 + 2 × o menor entre Centelha 2 e Briga 4 (4)",
+      "alcance": 0.76
     }
   ],
   "habilidadesEspeciais": [
@@ -155,7 +156,7 @@
   ],
   "fisiologia": {
     "mente": "simples; obedece a quem o conjurou e, solto, só quer queimar",
-    "tracos": "chama viva na forma de um homem pequeno; deixa fumaça e cinza por onde passa",
+    "tracos": "chama viva na forma de um homem; deixa fumaça e cinza por onde passa",
     "tipoCorpo": "elemental"
   },
   "aptidoes": {
@@ -178,7 +179,7 @@
       "extraplanar"
     ]
   },
-  "descricao": "Fragmento de um plano onde tudo arde: corre como labareda, incendeia o que toca e só se apaga com água ou gelo.",
+  "descricao": "Chama viva da altura de um homem: corre como labareda, incendeia o que toca e só se apaga com água ou gelo.",
   "lore": [
     {
       "titulo": "Fragmento do incêndio eterno",
@@ -211,8 +212,16 @@
   },
   "revisao": [
     {
-      "campo": "ficha",
-      "motivo": "ficha provisória, por interpolação a partir do Pequeno (decisão do autor, 06/12/2026, D-511), e não pelo SRD: o tamanho vem da razão do Pequeno (1,2 m) para o Grande da Terra (3 m) (altura × 1.581, área × 2.5, massa ou volume pelo cubo da razão), Força, Vigor e Destreza pelos deltas do Pathfinder SRD entre os tamanhos (Str 10 para 12, Con 10 para 14, Dex 13 para 17) com as taxas do par Pequeno e Grande da Terra, Briga, Vontade, Centelha e Ameaça pelo mesmo degrau do Grande da Terra, ataque na classe do tamanho. Falta o teste de ordem do Passo 6, a conferência do Desafio na bancada (T23) e o ajuste dos poderes ao tamanho (Queimar e Vórtice não foram escalados); o deslocamento é o do Pequeno, porque o SRD dá a mesma velocidade nos três tamanhos"
+      "campo": "comportamento.social",
+      "motivo": "o do Pequeno"
+    },
+    {
+      "campo": "habilidadesEspeciais.Toque em chamas",
+      "motivo": "1d6, como o Pequeno; a fonte dá 1d6 no Médio"
+    },
+    {
+      "campo": "ameaca",
+      "motivo": "Ameaça sem medição do Desafio na bancada (T23, B40)"
     }
   ]
 }

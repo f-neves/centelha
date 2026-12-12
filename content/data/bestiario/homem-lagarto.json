@@ -99,7 +99,8 @@
     {
       "nome": "Maça estrela",
       "arma": "maca-estrela",
-      "justificativa": "A arma do livro (`armas.json`, `maca-estrela`): Média, Velocidade 6, Acerto +1, Defesa +1, ★I · P(N1). Jogada: Força 3 + Armas 2"
+      "justificativa": "A arma do livro (`armas.json`, `maca-estrela`): Média, Velocidade 6, Acerto +1, Defesa +1, ★I · P(N1). Jogada: Força 3 + Armas 2",
+      "alcance": 1.52
     },
     {
       "nome": "Rabada",
@@ -116,7 +117,8 @@
       "nivelPerfuracao": null,
       "acerto": 0,
       "bloqueiaComoArma": null,
-      "justificativa": "\"Rabada\" (site). Golpe de cauda: Impacto, e a massa do corpo inteiro gira no golpe, Força × 2 (regra-construcao §7; erro 7.6). Média: cauda de réptil de 90 kg, sem a clava do anquilossauro. Jogada: Força 3 + Briga 2"
+      "justificativa": "\"Rabada\" (site). Golpe de cauda: Impacto, e a massa do corpo inteiro gira no golpe, Força × 2 (regra-construcao §7; erro 7.6). Média: cauda de réptil de 90 kg, sem a clava do anquilossauro. Jogada: Força 3 + Briga 2",
+      "alcance": 0.72
     }
   ],
   "habilidadesEspeciais": [

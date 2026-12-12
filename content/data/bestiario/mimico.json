@@ -94,7 +94,8 @@
       "nivelPerfuracao": null,
       "acerto": 0,
       "bloqueiaComoArma": null,
-      "justificativa": "O pseudópode bate com o peso do braço de carne, Médio (`regra-construcao.md` §7). Gruda em quem acerta (Manobras). Jogada: Força 5 + Briga 4 + 2 × o menor entre Centelha 1 e Briga 4 (2)"
+      "justificativa": "O pseudópode bate com o peso do braço de carne, Médio (`regra-construcao.md` §7). Gruda em quem acerta (Manobras). Jogada: Força 5 + Briga 4 + 2 × o menor entre Centelha 1 e Briga 4 (2)",
+      "alcance": 0.36
     },
     {
       "nome": "Mordida",
@@ -111,7 +112,8 @@
       "nivelPerfuracao": 0,
       "acerto": 1,
       "bloqueiaComoArma": null,
-      "justificativa": "O ataque do site (\"Garras e presas\", 1 dado, 5 Ticks, perfurante): os dentes da boca que se abre onde seria a tampa, bote rápido, Leve. Jogada: Força 5 + Briga 4 + 2 × o menor entre Centelha 1 e Briga 4 (2)"
+      "justificativa": "O ataque do site (\"Garras e presas\", 1 dado, 5 Ticks, perfurante): os dentes da boca que se abre onde seria a tampa, bote rápido, Leve. Jogada: Força 5 + Briga 4 + 2 × o menor entre Centelha 1 e Briga 4 (2)",
+      "alcance": 0.36
     }
   ],
   "habilidadesEspeciais": [

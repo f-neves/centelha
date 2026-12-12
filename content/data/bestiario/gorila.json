@@ -114,7 +114,8 @@
       "nivelPerfuracao": null,
       "acerto": 0,
       "bloqueiaComoArma": null,
-      "justificativa": "Golpe de braço com o corpo atrás: Média. Mão com unha, não garra: Impacto (seção 7). A Força não muda: fica 1d6 + 7, média 10,5."
+      "justificativa": "Golpe de braço com o corpo atrás: Média. Mão com unha, não garra: Impacto (seção 7). A Força não muda: fica 1d6 + 7, média 10,5.",
+      "alcance": 0.69
     },
     {
       "nome": "Mordida",
@@ -131,7 +132,8 @@
       "nivelPerfuracao": 0,
       "acerto": 0,
       "bloqueiaComoArma": null,
-      "justificativa": "Caninos grandes no macho (ADW); força de mordida não achada: N0. Opção, não segundo golpe (D-097). Fica 1d6 + 7, média 10,5."
+      "justificativa": "Caninos grandes no macho (ADW); força de mordida não achada: N0. Opção, não segundo golpe (D-097). Fica 1d6 + 7, média 10,5.",
+      "alcance": 0.69
     }
   ],
   "habilidadesEspeciais": [

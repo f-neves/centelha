@@ -90,7 +90,8 @@
       "nivelPerfuracao": null,
       "acerto": 1,
       "bloqueiaComoArma": null,
-      "justificativa": "Abocanha a presa para engoli-la inteira."
+      "justificativa": "Abocanha a presa para engoli-la inteira.",
+      "alcance": 0.45
     },
     {
       "nome": "Língua",
@@ -107,7 +108,8 @@
       "nivelPerfuracao": null,
       "acerto": 1,
       "bloqueiaComoArma": null,
-      "justificativa": "Use Briga, com o triplo do alcance corpo a corpo. A língua agarra sem ferir. Se o golpe for bloqueado, agarra o que o bloqueou. A manutenção causa 6 de dano."
+      "justificativa": "Use Briga, com o triplo do alcance corpo a corpo. A língua agarra sem ferir. Se o golpe for bloqueado, agarra o que o bloqueou. A manutenção causa 6 de dano.",
+      "alcance": 0.45
     }
   ],
   "habilidadesEspeciais": [

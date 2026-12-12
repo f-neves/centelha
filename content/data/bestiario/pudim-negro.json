@@ -83,7 +83,8 @@
       "nivelPerfuracao": 0,
       "acerto": 0,
       "bloqueiaComoArma": null,
-      "justificativa": "Todo o corpo participa do golpe; jogada 12 com Briga"
+      "justificativa": "Todo o corpo participa do golpe; jogada 12 com Briga",
+      "alcance": 1.35
     }
   ],
   "habilidadesEspeciais": [

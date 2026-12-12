@@ -90,7 +90,8 @@
       "nivelPerfuracao": 0,
       "acerto": 1,
       "bloqueiaComoArma": null,
-      "justificativa": "Mordida pequena de último recurso; jogada 7 com Briga"
+      "justificativa": "Mordida pequena de último recurso; jogada 7 com Briga",
+      "alcance": 0.24
     }
   ],
   "habilidadesEspeciais": [

@@ -11,7 +11,7 @@ Construir alguma coisa parece pedir um sistema próprio, e não pede: **é a Jog
 
 <p class="formula">O <b>Requisito</b> é a porta · a <b>Dificuldade</b> é o ritmo · o <b>Acúmulo</b> é o tamanho</p>
 
-E o fato de a [Longa](/regras/acoes-e-sistema) ser uma **parede**, e não uma ladeira, é aqui o comportamento certo: quem tem média igual ou menor que a Dificuldade não termina nunca, por mais meses que passe na bigorna. **Paciência não faz uma lâmina melhor. Expertise faz.**
+Aqui, a [Longa](/regras/acoes-e-sistema) ser uma **parede**, e não uma ladeira, é o comportamento certo. Quem tem média igual ou menor que a Dificuldade não termina nunca, por mais meses que passe na bigorna. **Paciência não faz uma lâmina melhor. Expertise faz.**
 
 Fabricar é **Longa** por padrão. Vira **Acumulada** só quando há pressa real com consequência, como consertar a ponte antes da cheia ou forjar as pontas de lança antes do cerco fechar.
 
@@ -30,11 +30,18 @@ Fabricar é **Longa** por padrão. Vira **Acumulada** só quando há pressa real
 
 Requisito e Dificuldade parecem a mesma coisa dita duas vezes, e não são.
 
-**O Requisito é conhecimento e a Dificuldade é execução**, e as duas se separam nos extremos da bancada: uma **cota de malha** é Requisito 2 com Acúmulo enorme, porque qualquer ferreiro sabe abrir, passar e rebitar um anel, e são milhares deles; uma **fechadura de segredo** é Requisito 5 com Acúmulo pequeno, porque são poucos dias de trabalho que quase ninguém sabe fazer.
+**O Requisito é conhecimento e a Dificuldade é execução.** Os extremos da bancada mostram a diferença.
+
+Uma **cota de malha** é Requisito 2 com Acúmulo enorme, porque qualquer ferreiro sabe abrir, passar e rebitar um anel, e são milhares deles. Uma **fechadura de segredo** é Requisito 5 com Acúmulo pequeno, porque são poucos dias de trabalho que quase ninguém sabe fazer.
 
 Só a **Habilidade** conta para o Requisito, nunca a soma com o Atributo: destreza de mão não substitui não saber.
 
-As exceções são duas, as duas mais abaixo: na fabricação, quem ajuda sob a condução de alguém que cumpre o Requisito da peça não precisa cumpri-lo, mas trabalha contra a Dificuldade da peça (Ajuda); na obra, o ajudante sob direção de quem tem o ofício não tem Requisito nenhum e trabalha contra a Dificuldade 4 (Direção de obra). Nos dois casos, quem sabe é quem conduz.
+As duas exceções estão mais abaixo.
+
+- Na fabricação, quem ajuda sob a condução de alguém que cumpre o Requisito da peça não precisa cumpri-lo, mas trabalha contra a Dificuldade da peça (Ajuda).
+- Na obra, o ajudante sob direção de quem tem o ofício não tem Requisito nenhum e trabalha contra a Dificuldade 4 (Direção de obra).
+
+Nos dois casos, quem sabe é quem conduz.
 
 O **Piso** existe porque há serviço que não é técnica, é mão. Uma cota de malha são milhares de anéis rebitados um a um, e nenhuma Habilidade do mundo cria dedos extras: o mestre ferreiro faz uma cota **melhor** que o oficial, não uma cota em três dias.
 
@@ -44,7 +51,7 @@ O **Piso** existe porque há serviço que não é técnica, é mão. Uma cota de
 
 <p class="formula">Ofícios Gerais cobre sozinho toda peça de <b>Dificuldade até o nível da Habilidade</b></p>
 
-Ofícios Gerais 4 faz porta, cerca, escudo, flecha e gambeson como se fosse do ramo; Ofícios Gerais 2 já não faz, e para ele a porta é peça de carpinteiro. Cada nível compra duas coisas ao mesmo tempo, um pool melhor e um território maior.
+Ofícios Gerais 4 faz porta, cerca, escudo, flecha e gambeson como se fosse do ramo. Ofícios Gerais 2 já não faz, e para ele a porta é peça de carpinteiro. Cada nível melhora o pool e amplia o território ao mesmo tempo.
 
 Fora do território, a regra é uma só:
 
@@ -60,7 +67,7 @@ Os ofícios são **[Habilidades Secundárias](/regras/habilidades-secundarias)**
 
 ## A montagem se paga uma vez: o lote
 
-**Ninguém mantém uma forja acesa para fazer uma espada só.** Aquecer, preparar o carvão, temperar a água e arrumar as bancadas custa o mesmo para uma peça ou para oito, e só o trabalho da peça se repete. Por isso a Montagem entra uma vez por **lote**.
+**Ninguém mantém uma forja acesa para fazer uma espada só.** Aquecer, preparar o carvão, temperar a água e arrumar as bancadas custa o mesmo para uma peça ou para oito. Só o trabalho da peça se repete. Por isso a Montagem entra uma vez por **lote**.
 
 | Espadas no mesmo lote | Acúmulo total | Dias | Dias por espada |
 |:--:|:--:|:--:|:--:|
@@ -71,7 +78,7 @@ Os ofícios são **[Habilidades Secundárias](/regras/habilidades-secundarias)**
 
 O ganho é grande e satura, que é como funciona de verdade.
 
-O limite do lote é físico, não numérico: quantas peças cabem no fogo, na bancada, no tear. Na falta de um número melhor, **oito** para peça de mão e **três** para peça grande. O lote exige unidades **iguais**: cinco espadas do mesmo modelo são um lote, mas uma espada, um elmo e uma panela são três montagens.
+O limite do lote é físico, não numérico. Depende de quantas peças cabem no fogo, na bancada, no tear. Na falta de um número melhor, **oito** para peça de mão e **três** para peça grande. O lote exige unidades **iguais**. Cinco espadas do mesmo modelo são um lote, mas uma espada, um elmo e uma panela são três montagens.
 
 ## A qualidade move os cinco números de uma vez
 
@@ -105,11 +112,13 @@ A espada serve de gabarito da régua inteira:
 
 A subida do intervalo na Ótima é o que impede a peça fina de sair no ritmo da peça de tropa.
 
-E a última linha mostra o teto do sistema funcionando: a soma máxima de um humano é 12, o que dá média 18 e dois pontos por semana contra a Dificuldade 16, ou seja 37 semanas. Na oficina de mestre a Dificuldade cai para 12, e são seis pontos por semana, cerca de 12 semanas. **Uma espada Excelente não sai numa forja de vila**: exige a soma máxima humana (12) e a oficina de mestre da régua abaixo, não um bônus à parte somado por cima.
+A última linha mostra o teto do sistema funcionando. A soma máxima de um humano é 12, o que dá média 18. Contra a Dificuldade 16, são dois pontos por semana, ou seja 37 semanas.
+
+Na oficina de mestre a Dificuldade cai para 12. São seis pontos por semana, cerca de 12 semanas. **Uma espada Excelente não sai numa forja de vila**: exige a soma máxima humana (12) e a oficina de mestre da régua abaixo, não um bônus à parte somado por cima.
 
 Para baixo a régua serve à mesa tanto quanto para cima: é o que o bando forja no acampamento, o que o exército distribui à tropa, e o que o mercador tenta empurrar como Comum.
 
-<p class="muted"><strong>Especialidade na Longa.</strong> Numa jogada, a Especialidade dá +1d6 com descarte do menor. Na Longa, que não rola, cada nível vale <strong>+2</strong>, um número fixo, e é frequentemente o que separa a peça Boa da Ótima. Vale para qualquer Longa, não só para o ofício.</p>
+<p class="muted"><strong>Especialidade na Longa.</strong> Numa jogada, a Especialidade dá +1d6 com descarte do menor. Na Longa, que não rola, cada nível vale <strong>+2</strong>, um número fixo. Isso é frequentemente o que separa a peça Boa da Ótima. Vale para qualquer Longa, não só para o ofício.</p>
 
 ## Oficina, material e ajuda
 
@@ -130,13 +139,15 @@ A ajuda da [Régua Comum](/regras/acoes-e-sistema) (o ajudante contra metade da 
 
 <p class="formula">Quem ajuda a fabricar sob a condução de alguém que cumpre o Requisito da peça <b>não precisa cumprir o Requisito</b>, mas trabalha contra a <b>Dificuldade da peça</b>: se a média não passar dela, não soma Acúmulo</p>
 
-A condução **herda os modificadores**. Oficina e material são circunstâncias da tarefa e valem para todos que trabalham nela; o **+4** de quem não tem o ofício específico é pessoal, e pesa só sobre quem não o tem. Cada artesão conduz até **dez** ajudantes, como na direção de obra. Sob condução, os aprendizes dispensam o Requisito 3 da espada, e cada um soma o que a sua média passar da Dificuldade que a oficina deixou.
+A condução **herda os modificadores**. Oficina e material são circunstâncias da tarefa e valem para todos que trabalham nela. O **+4** de quem não tem o ofício específico é pessoal, e pesa só sobre quem não o tem. Cada artesão conduz até **dez** ajudantes, como na direção de obra.
+
+Sob condução, os aprendizes dispensam o Requisito 3 da espada. Cada um soma o que a sua média passar da Dificuldade que a oficina deixou.
 
 **O braçal, que não tem o ofício, não soma na espada em nenhuma oficina com material corrente**: na de mestre, a Dificuldade dele é 7 − 4 + 4 = 7, e a média 6 não passa dela. Os aprendizes, de Habilidade 1 ou 2, somam numa oficina de mestre; numa bem equipada, só os de soma 4 ou mais.
 
 **Direção de obra.** Esta regra é de **obra**, e não de fabricação.
 
-Obra é **construção fixa no lugar** (casa, celeiro, forja, moinho, muralha, ponte, catedral) ou peça da **escala de estações**; todo o resto é fabricação, qualquer que seja o ofício da linha. A carroça e o barco de pesca são fabricação; o navio de guerra é obra.
+Obra é **construção fixa no lugar** (casa, celeiro, forja, moinho, muralha, ponte, catedral) ou peça da **escala de estações**. Todo o resto é fabricação, qualquer que seja o ofício da linha. A carroça e o barco de pesca são fabricação. O navio de guerra é obra.
 
 O braçal tem média 6, e numa obra de Dificuldade 11 ele contribuiria com um número negativo: pela regra crua, carregar pedra atrapalharia. O que falta é a figura do mestre de obras.
 
@@ -146,13 +157,22 @@ Quem pensa é o mestre; o ajudante executa serviço simples, e serviço simples 
 
 **Apressar.** Dobrar a jornada do próprio ofício rende um intervalo extra a cada dois, e custa **+2 na Dificuldade** pelo cansaço e pela pressa. Vale a pena em peça fácil e é ruinoso em peça fina.
 
-**Tirar o material do mundo.** Tirar o material do mundo (caçar e abater, cortar lenha, colher erva, minerar) é trabalho como outro: para vender, é Ganhar a vida com a Habilidade que cobre o trabalho (Sobrevivência, Herbologia, Agricultura, Couraria para curtir; quem minera sem ofício trabalha na faixa de serviço simples); para usar na própria peça, o que se tira vale o preço da mercadoria e substitui o material. O Mestre põe Requisito e Dificuldade pela linha da tabela que mais se parecer. Exemplo: uma semana de caça rende as peles que o curtidor transforma em couro, e o couro vale o preço do catálogo.
+**Tirar o material do mundo.** Tirar o material do mundo (caçar e abater, cortar lenha, colher erva, minerar) é trabalho como outro.
+
+- Para vender, é Ganhar a vida com a Habilidade que cobre o trabalho (Sobrevivência, Herbologia, Agricultura, Couraria para curtir). Quem minera sem ofício trabalha na faixa de serviço simples.
+- Para usar na própria peça, o que se tira vale o preço da mercadoria e substitui o material.
+
+O Mestre põe Requisito e Dificuldade pela linha da tabela que mais se parecer. Exemplo: uma semana de caça rende as peles que o curtidor transforma em couro, e o couro vale o preço do catálogo.
 
 ## As tabelas de referência
 
 O tempo da última coluna é o do **oficial**, o artesão comum de vila (soma 6, Habilidade 3, média 9), para uma unidade, sem ajuda, em qualidade Comum. O perito é soma 9 (média 14) e o mestre é soma 12 (média 18).
 
-"Fechada ao oficial" quer dizer que ele não faz a peça: ou o Requisito passa da Habilidade dele, ou a média dele não passa da Dificuldade, como na Lamelar. Na coluna Ofício, "Gerais" só lembra as peças típicas do faz-tudo. Quem decide se Ofícios Gerais faz uma peça é a regra do território, e ela vale para toda linha, com a palavra ou sem ela: Ofícios Gerais 4 faz também o escudo e o gambeson, de Dificuldade 4. Os tempos são o Acúmulo dividido pelo que a média passa da Dificuldade, arredondados: à meia unidade nas escalas de horas e de dias, e à unidade inteira na de semanas.
+"Fechada ao oficial" quer dizer que ele não faz a peça. Ou o Requisito passa da Habilidade dele, ou a média dele não passa da Dificuldade, como na Lamelar.
+
+Na coluna Ofício, "Gerais" só lembra as peças típicas do faz-tudo. Quem decide se Ofícios Gerais faz uma peça é a regra do território, e ela vale para toda linha, com a palavra ou sem ela. Ofícios Gerais 4 faz também o escudo e o gambeson, de Dificuldade 4.
+
+Os tempos são o Acúmulo dividido pelo que a média passa da Dificuldade, arredondados: à meia unidade nas escalas de horas e de dias, e à unidade inteira na de semanas.
 
 **A jornada é do ofício.** O "dia" destas tabelas é uma **jornada** daquele ofício: **6 horas** no ofício leve (escrivão, acadêmico), **8** no artesão, **10** no braçal e no trabalho pesado. A linha em escala de horas converte pela jornada do próprio ofício, e **meia jornada é meio intervalo**.
 
@@ -185,7 +205,7 @@ O tempo da última coluna é o do **oficial**, o artesão comum de vila (soma 6,
 | Anel, broche, peça de joalheria | Joalheria | 4 | 11 | 3 | 6 | fechada ao oficial |
 | Fechadura, engenho, autômato de corda | Ferreiro | 5 | 11 | 4 | 10 | fechada ao oficial |
 
-Na linha "Faca, machado, ponta de lança", o machado é a ferramenta de uma mão (Machadinha, Machado de Arremesso); o Machado e o Machado Pesado são armas de guerra e entram na linha da espada; o machado de guerra leva de metade a três quartos do tempo da espada.
+Na linha "Faca, machado, ponta de lança", o machado é a ferramenta de uma mão (Machadinha, Machado de Arremesso). O Machado e o Machado Pesado são armas de guerra e entram na linha da espada. O machado de guerra leva de metade a três quartos do tempo da espada.
 
 ### Escala de semanas
 
@@ -201,7 +221,7 @@ Na linha "Faca, machado, ponta de lança", o machado é a ferramenta de uma mão
 | Placa de munição | Ferreiro | 4 | 8 | 4 | 14 | 3 | fechada ao oficial |
 | Placa completa sob medida | Ferreiro | 5 | 11 | 6 | 24 | 6 | fechada ao oficial |
 
-<p class="muted">A <strong>carroça</strong> sai em dias: avulsa, 12 dias do oficial; em lote de três, cerca de 10,7 dias cada. O catálogo a vende a 300 pc, e o <strong>barco de pesca</strong>, do mesmo ofício e dos mesmos números, fica na escala de semanas, a cerca de 1.600 pc.</p>
+<p class="muted">A <strong>carroça</strong> sai em dias. Avulsa, leva 12 dias do oficial. Em lote de três, leva cerca de 10,7 dias cada. O catálogo a vende a 300 pc. O <strong>barco de pesca</strong>, do mesmo ofício e dos mesmos números, fica na escala de semanas, a cerca de 1.600 pc.</p>
 
 ### Escala de estações
 
@@ -211,13 +231,17 @@ Na linha "Faca, machado, ponta de lança", o machado é a ferramenta de uma mão
 | Muralha, ponte de pedra | Engenharia | 4 | 11 | 3 | 20 | 2 |
 | Navio de guerra, catedral | Carpintaria, Alvenaria | 5 | 11 | 4 | 40 | 4 |
 
-<div class="callout exemplo"><span class="lbl">Exemplo</span>Uma muralha tocada por um perito como mestre de obras (média 14, três pontos por estação contra a Dificuldade 11) e dez braçais (média 6, dois cada contra a Dificuldade 4 da direção) avança <b>23 por estação</b>. Um trecho de Acúmulo 23 sai numa estação de trabalho, e sai da obra na segunda, que é o piso.</div>
+<div class="callout exemplo"><span class="lbl">Exemplo</span>Uma muralha tem um perito como mestre de obras. Com média 14, ele soma três pontos por estação contra a Dificuldade 11. Os dez braçais têm média 6 e somam dois cada contra a Dificuldade 4 da direção. A muralha avança <b>23 por estação</b>. Um trecho de Acúmulo 23 sai numa estação de trabalho. Sai da obra na segunda, que é o piso.</div>
 
 ## Reparar, melhorar, improvisar, desmontar
 
 **Reparar.** Mesma Dificuldade e mesmo intervalo da peça, com o Acúmulo cortado. Armas, armaduras e escudos têm régua própria, a [Integridade](/regras/armas-e-armaduras#integridade-do-equipamento).
 
-**Dano leve:** sem Montagem e um quarto da Peça; dá para fazer no campo, sem oficina, com Ofícios Gerais ou o ofício. **Dano pesado:** metade da Montagem e metade da Peça, e precisa de oficina. **Arruinada**, com material aproveitável: Montagem e Peça inteiras.
+**Dano leve:** sem Montagem e um quarto da Peça. Dá para fazer no campo, sem oficina, com Ofícios Gerais ou o ofício.
+
+**Dano pesado:** metade da Montagem e metade da Peça. Precisa de oficina.
+
+**Arruinada**, com material aproveitável: Montagem e Peça inteiras.
 
 Por encomenda, o reparo custa cerca de **1/10 do preço** da peça no dano leve, **1/3** no pesado e **2/3 mais o material que faltar** na arruinada. E há uma distinção que vale a pena:
 
@@ -225,11 +249,11 @@ Por encomenda, o reparo custa cerca de **1/10 do preço** da peça no dano leve,
 
 Uma sela Ótima remendada no acampamento volta a servir como uma sela Comum. Os graus voltam quando um coureiro de verdade puser a mão nela.
 
-**Melhorar.** Um grau de cada vez, com o Requisito, a Dificuldade e o intervalo do grau pretendido, e o Acúmulo de **metade** do que aquele grau custaria de novo. Uma espada Comum vira Boa por 17 em vez de 33. É por aqui que uma espada de saque vira a espada do personagem.
+**Melhorar.** Um grau de cada vez, com o Requisito, a Dificuldade e o intervalo do grau pretendido. O Acúmulo é **metade** do que aquele grau custaria de novo. Uma espada Comum vira Boa por 17 em vez de 33. É por aqui que uma espada de saque vira a espada do personagem.
 
 **Improvisar.** É **Direta** ou Acumulada em minutos, não Longa: uma tala, uma tocha, um arpéu com o que está na mochila. Dificuldade da peça **+4**, e o que sai é frágil, para **um uso** ou até o fim da cena.
 
-**Desmontar.** Direta contra a Dificuldade da peça. Passando, recupera metade do material; com uma Margem, tudo o que era aproveitável.
+**Desmontar.** Direta contra a Dificuldade da peça. Passando, recupera metade do material. Com uma Margem, recupera tudo o que era aproveitável.
 
 ## Ganhar a vida com o ofício
 
@@ -237,7 +261,7 @@ No tempo morto entre aventuras, o artesão trabalha. É uma **Longa** de interva
 
 <p class="formula">Ganho por semana = o <b>melhor</b> (média − Dificuldade) × valor da faixa, entre as faixas cujo Requisito a Habilidade alcança (a Habilidade, e não a soma com o Atributo, como nas peças)</p>
 
-A média é a da Longa, a mesma da fabricação. Cada faixa paga um valor por ponto de média acima da Dificuldade dela, e o artesão fica com a faixa que lhe rende mais. O valor por ponto cresce mais depressa do que a Dificuldade (26, 47 e 96 pc para as Dificuldades 4, 7 e 11), então a Habilidade alta pesa mais do que várias baixas:
+A média é a da Longa, a mesma da fabricação. Cada faixa paga um valor por ponto de média acima da Dificuldade dela. O artesão fica com a faixa que lhe rende mais. O valor por ponto cresce mais depressa do que a Dificuldade (26, 47 e 96 pc para as Dificuldades 4, 7 e 11). Por isso, a Habilidade alta pesa mais do que várias baixas.
 
 <!-- gen:economia-ganhar-a-vida -->
 
@@ -276,7 +300,7 @@ A média é a da Longa, a mesma da fabricação. Cada faixa paga um valor por po
 
 **O que entra no bolso.** Quem trabalha por semanas embolsa só o Livre (o que sobra do ganho bruto depois do custo de vida), e não o ganho bruto. É uma simplificação, decisão do Mestre, para poupar a conta de gastos: o personagem não paga custo de vida à parte e anota só o Livre.
 
-**Um ganho que não está na tabela.** Para um ganho bruto que não está na tabela (bônus de secundária, Especialidade, Arte), o Livre é o da linha de Serviços cuja Renda por semana fica mais perto dele; acima de 670 pc, o Livre é o ganho bruto × 35 ÷ 670, arredondado ao inteiro mais próximo.
+**Um ganho que não está na tabela.** Para um ganho bruto que não está na tabela (bônus de secundária, Especialidade, Arte), o Livre é o da linha de Serviços cuja Renda por semana fica mais perto dele. Acima de 670 pc, o Livre é o ganho bruto × 35 ÷ 670, arredondado ao inteiro mais próximo.
 
 **É uma sugestão.** A fórmula de ganho por ficha é uma sugestão ao Mestre, que pode ajustar as faixas ao mundo dele (princípio do Mestre, D-087); não há tabela nova.
 
@@ -284,11 +308,11 @@ A média é a da Longa, a mesma da fabricação. Cada faixa paga um valor por po
 
 **O teto limita o ganho, e não a venda.** O teto do lugar é o quanto o trabalho pode render por semana ali (o valor do trabalho, já sem o material), e não o quanto se vende em bruto. É o que faz o mestre armeiro se mudar para a cidade. Na aldeia, o teto limita até o oficial: o ganho bruto dele, de 130 pc por semana, cai para 100 pc.
 
-**A semana de trabalho** tem 6 jornadas em 8 dias: 7 ou 8 na guerra e na colheita, e pode cair a 5 fora de estação. A renda é proporcional aos dias trabalhados na semana, e o que acontece com ela enquanto se aventura está em [Recursos durante a aventura](/regras/custo-de-servico-e-itens#recursos-durante-a-aventura).
+**A semana de trabalho** tem 6 jornadas em 8 dias. São 7 ou 8 na guerra e na colheita, e pode cair a 5 fora de estação. A renda é proporcional aos dias trabalhados na semana. O que acontece com ela enquanto se aventura está em [Recursos durante a aventura](/regras/custo-de-servico-e-itens#recursos-durante-a-aventura).
 
 ## Mundo e viagem
 
-- **Sobreviver no ermo.** Caçar, pescar, achar água, montar abrigo, ler o tempo. Direta, uma por dia, Percepção + Sobrevivência, e é a camada que **evita** o Ambiente.
+- **Sobreviver no ermo.** Caçar, pescar, achar água, montar abrigo, ler o tempo. Direta, uma por dia, Percepção + Sobrevivência. É a camada que **evita** o Ambiente.
 - **Viajar.** Longa, intervalo de dia, com o Ambiente cobrando em paralelo.
 - **Navegar.** Direta, Percepção + Navegação.
 - **Administrar** terra, tropa ou negócio. Longa, Inteligência + Burocracia, intervalo de estação.
@@ -301,6 +325,6 @@ A média é a da Longa, a mesma da fabricação. Cada faixa paga um valor por po
 
 - **Bater em alguém**, e tudo o que decorre disso, está em [Combate Físico](/regras/combate). Agarrar, imobilizar, derrubar e empurrar também, porque são controle e não dano.
 - **Convencer, seduzir, coagir e ler gente** estão em [Relações Sociais](/regras/relacoes-sociais), com a Régua de Relação inteira.
-- **Ferimentos, cura e morte** estão em [Vida, Ferimentos & Cura](/regras/vida-ferimentos-cura). Este capítulo produz dano e desgaste; quem os administra é aquele.
-- **Feitiçaria** é o Arcano e as Artes. Uma Arte pode substituir qualquer ação deste capítulo, e quando substitui, a regra é a dela.
+- **Ferimentos, cura e morte** estão em [Vida, Ferimentos & Cura](/regras/vida-ferimentos-cura). Este capítulo produz dano e desgaste. Quem os administra é aquele.
+- **Feitiçaria** é o Arcano e as Artes. Uma Arte pode substituir qualquer ação deste capítulo. Quando substitui, a regra é a dela.
 - **Preços e disponibilidade** estão em [Custo de Serviço & Itens](/regras/custo-de-servico-e-itens). Aqui se diz quanto tempo leva para fazer, não quanto custa para comprar.

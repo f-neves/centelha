@@ -2,13 +2,13 @@
   "id": "sereiano",
   "idAntigo": "mon-sereiano",
   "nome": "Sereiano",
-  "nomeIngles": "Sereiano",
+  "nomeIngles": null,
   "categoria": "humanoide",
   "papel": "capanga",
   "ameaca": 1,
   "centelha": 1,
   "corpo": {
-    "postura": "bípede, de pé",
+    "postura": "bípede, de pé; nada deitado, de pernas juntas",
     "apoio": "bipede",
     "altura": 1.65,
     "largura": 0.41,
@@ -38,16 +38,20 @@
     "esquiva": 1,
     "prontidao": 1,
     "integridade": 2,
-    "sobrevivencia": 2
+    "sobrevivencia": 2,
+    "atletismo": 1,
+    "oficios-gerais": 2,
+    "sociabilidade": 1
   },
   "habilidadesSec": {
     "natacao": 4,
-    "musculatura": 0
+    "musculatura": 0,
+    "navegacao": 2
   },
   "especialidades": {
-    "armas": [
+    "sobrevivencia": [
       {
-        "foco": "tridente, debaixo d'água",
+        "foco": "pesca",
         "valor": 1,
         "origem": "livro"
       }
@@ -61,7 +65,7 @@
     "temperanca": 2
   },
   "vontade": 6,
-  "aparencia": 4,
+  "aparencia": 6,
   "deslocamento": {
     "terra": {
       "batalha": 3,
@@ -83,12 +87,13 @@
     {
       "nome": "Tridente",
       "arma": "tridente",
-      "justificativa": "Estoca com as três pontas do tridente. Jogada: Destreza 3 + Armas 2 + 2 × o menor entre Centelha 1 e Armas 2 (2)"
+      "justificativa": "O ataque da ficha provisória (T162), com o tridente do livro (`armas.json`, `tridente`, que tem os mesmos números da lança): Haste média, duas mãos, Velocidade 6, Acerto +1, Defesa +2, ★P(N1), alcance. Duas mãos somam a Força dobrada. A Centelha soma inteira. Jogada: Destreza 3 + Armas 2 + 2 × o menor entre Centelha 1 e Armas 2 (2)",
+      "alcance": 2.26
     },
     {
       "nome": "Besta Média",
       "arma": "besta-media",
-      "justificativa": "O virote tem alcance efetivo de 60 m e máximo de 200 m. O atirador fica parado durante o preparo. Jogada de Percepção + Atirador: 2 + 2 + 2 × o menor entre Centelha 1 e Atirador 2 (2)"
+      "justificativa": "O ataque da ficha provisória (T162), a arma do livro (`armas.json`, `besta-media`): Distância, Velocidade 12, 1d6 + 4 sem Força, Acerto +1, ★P(N1), virote com alcance efetivo 60 m e máximo 200 m; o atirador fica parado durante o preparo. Jogada de Percepção + Atirador: 2 + 2 + 2 × o menor entre Centelha 1 e Atirador 2 (2)"
     }
   ],
   "habilidadesEspeciais": [
@@ -101,30 +106,37 @@
       "duracao": "permanente",
       "alcance": "o próprio corpo",
       "area": "não se aplica",
-      "efeito": "respira na água e no ar",
+      "efeito": "respira na água pelas guelras do pescoço e no ar; anda em terra como gente e nada com os pés de membrana",
       "dano": "nenhum",
       "resistencia": "nenhum",
       "limiteDeUso": "nenhum. Sem custo"
     },
     {
-      "nome": "Guerreiro do mar",
+      "nome": "Mergulho fundo",
+      "formas": "todas",
+      "classe": "sem regra ainda",
+      "categoria": "inato",
+      "efeito": "desce ao fundo escuro das fossas e às fontes quentes do leito do mar e fica lá, sem equipamento"
+    },
+    {
+      "nome": "Lança e besta debaixo d'água",
       "formas": "todas",
       "classe": "livro",
       "categoria": "inato",
-      "texto": "o tridente e a besta do livro, que servem debaixo d'água e na superfície (o Mestre decide o alcance da besta debaixo d'água)"
+      "texto": "o tridente e a besta servem debaixo d'água e na superfície (o Mestre decide o alcance da besta debaixo d'água)"
     }
   ],
   "comoLuta": [
     {
-      "nome": "anfíbio armado",
+      "nome": "a definir",
       "formas": "todas",
-      "texto": "atira com a besta e chega perto com o tridente; luta na água e em terra."
+      "texto": "nenhuma das 49 imagens mostra o sereiano lutando; a arma vem da decisão do autor (T162), e o jeito de lutar fica a definir."
     }
   ],
   "sentidos": [
     {
       "nome": "visão na penumbra",
-      "descricao": "enxerga bem com pouca luz, nas profundezas",
+      "descricao": "enxerga com pouca luz, no fundo do mar, onde só brilham as águas-vivas e os peixes-lanterna (31, 35, 41, 44)",
       "formas": "todas"
     },
     {
@@ -136,8 +148,8 @@
   "fisiologia": {
     "respiracao": "água e ar (Anfíbio)",
     "prendeRespiracao": "não precisa",
-    "mente": "humanoide",
-    "tracos": "humanoide de pele azul, com barbatana no lugar da orelha, tridente e besta"
+    "mente": "humanoide; calma, à vontade entre humanos e entre os bichos do mar",
+    "tracos": "pele azul, do azul-acinzentado ao azul-violeta e ao verde-mar; barbatana no lugar da orelha; fendas de guelra no pescoço; placas de escama fina nos antebraços, nos ombros, nas costas e nas pernas; pés longos de membrana, como nadadeira; cabelo comprido de toda cor, do branco ao preto, ao ruivo e ao verde de alga; alguns têm uma crista de barbatana na cabeça (10, 18, 20). Em terra, a roupa da gente da costa; no fundo, saia de alga, concha, colar de pérola e de moeda"
   },
   "aptidoes": {
     "montaria": false,
@@ -145,22 +157,25 @@
     "tracao": false
   },
   "comportamento": {
-    "social": "a definir",
+    "social": "vive em portos e vilas de pesca, ao lado dos humanos; no mar, as imagens o mostram sozinho",
     "atividade": "a definir",
-    "dieta": "a definir",
-    "caca": "a definir",
-    "dianteDeGente": "a definir"
+    "dieta": "peixe, ostra e alga",
+    "caca": "pesca de rede, colhe ostra e alga, mergulha em naufrágio atrás do que afundou",
+    "dianteDeGente": "convive e trabalha: pescador, vendedor, construtor de barco, marinheiro e capitão"
   },
   "ecologia": {
     "terreno": [
       "aquático",
-      "litoral"
+      "litoral",
+      "pântano"
     ],
     "clima": [
-      "temperado"
+      "frio",
+      "temperado",
+      "tropical"
     ]
   },
-  "descricao": "Humanoides anfíbios de pele azul e barbatana no lugar da orelha. Respiram na água e no ar e lutam com tridente e besta.",
+  "descricao": "Gente anfíbia de pele azul e barbatana no lugar da orelha, que respira pelas guelras do pescoço e nada com pés de membrana. Vive da pesca, do barco e do porto, ao lado dos humanos, e desce sozinha aos recifes, aos naufrágios e ao fundo escuro do mar.",
   "lore": [
     {
       "titulo": "Os sereianos",
@@ -175,8 +190,16 @@
   },
   "revisao": [
     {
-      "campo": "ficha",
-      "motivo": "ficha provisória derivada do merfolk (atributos, Habilidades, ataques, Anfíbio e deslocamento na água), com o corpo e o deslocamento em terra do camponês assustado, porque o corpo do merfolk tem cauda de peixe; o autor ou a revisão ajustam números e lore depois"
+      "campo": "aparencia",
+      "motivo": "Degrau 6, \"Comum\": as imagens mostram rostos comuns, do moço ao velho curtido de sol, nem feios nem de beleza fora do comum. A ficha provisória tinha 4, \"Feio\", do merfolk; 6, e não 4"
+    },
+    {
+      "campo": "equipamento",
+      "motivo": "Tridente (10,5) e Besta Média (8,5), os da ficha provisória (T162). Na ficha, a arma do tridente é a `lanca`, porque o catálogo do conferidor não tem `tridente`; os dados do site gravam `tridente`"
+    },
+    {
+      "campo": "ataques",
+      "motivo": "Tridente (10,5) e Besta Média (8,5), os da ficha provisória (T162). Na ficha, a arma do tridente é a `lanca`, porque o catálogo do conferidor não tem `tridente`; os dados do site gravam `tridente`"
     }
   ]
 }

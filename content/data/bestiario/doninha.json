@@ -105,7 +105,8 @@
       "nivelPerfuracao": 0,
       "acerto": 1,
       "bloqueiaComoArma": null,
-      "justificativa": "Boca pequena: Leve (seção 7). Com Força 0, o dano é só o dado (D-115: \"Força 4 bate como Força 4 em qualquer criatura\"). Mordida na nuca ou no pescoço do roedor (Wikipédia); força em N não achada; o BFQ é alto (164), mas não é força absoluta: N0. Não muda: a Força continua 0."
+      "justificativa": "Boca pequena: Leve (seção 7). Com Força 0, o dano é só o dado (D-115: \"Força 4 bate como Força 4 em qualquer criatura\"). Mordida na nuca ou no pescoço do roedor (Wikipédia); força em N não achada; o BFQ é alto (164), mas não é força absoluta: N0. Não muda: a Força continua 0.",
+      "alcance": 0.06
     }
   ],
   "habilidadesEspeciais": [

@@ -94,7 +94,8 @@
       "nivelPerfuracao": 0,
       "acerto": 0,
       "bloqueiaComoArma": null,
-      "justificativa": "A mordida de lobo, que morde, segura e sacode: Média, como a do lobo atroz. Jogada: Força 5 + Briga 3 + 2 × o menor entre Centelha 1 e Briga 3 (2)"
+      "justificativa": "A mordida de lobo, que morde, segura e sacode: Média, como a do lobo atroz. Jogada: Força 5 + Briga 3 + 2 × o menor entre Centelha 1 e Briga 3 (2)",
+      "alcance": 0.5
     }
   ],
   "habilidadesEspeciais": [

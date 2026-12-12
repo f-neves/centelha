@@ -87,7 +87,8 @@
     {
       "nome": "Martelo",
       "arma": "martelo",
-      "justificativa": "A arma do livro (`armas.json`, `martelo`): Média, Velocidade 6, Acerto +1, Defesa +1, ★I. Jogada: Força 3 + Armas 2"
+      "justificativa": "A arma do livro (`armas.json`, `martelo`): Média, Velocidade 6, Acerto +1, Defesa +1, ★I. Jogada: Força 3 + Armas 2",
+      "alcance": 1.48
     },
     {
       "nome": "Garras",
@@ -104,7 +105,8 @@
       "nivelPerfuracao": 0,
       "acerto": 1,
       "bloqueiaComoArma": null,
-      "justificativa": "\"Garras\" (site). Garra rápida de membro, Leve (regra-construcao §7). Jogada: Força 3 + Briga 2"
+      "justificativa": "\"Garras\" (site). Garra rápida de membro, Leve (regra-construcao §7). Jogada: Força 3 + Briga 2",
+      "alcance": 0.68
     }
   ],
   "habilidadesEspeciais": [
