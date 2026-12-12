@@ -19,7 +19,9 @@
 //! - a releitura que dava "Acesso restrito." deixava a tabela velha à vista, e a que falhava por rede deixava o
 //!   botão desligado sem aviso.
 //!
-//! O `eh_admin` é relido depois de excluir, como no atual (a releitura passa pelo [`load`]).
+//! Diferença de propósito: depois de excluir, a releitura pergunta o `eh_admin` de novo antes da lista (passa pelo
+//! `read_admin`, como o [`load`]). O atual relê só a lista (`render`, `admin.astro:40-41`). Assim o admin que excluiu
+//! a própria conta cai no "Acesso restrito.".
 
 #[cfg(target_arch = "wasm32")]
 mod browser;

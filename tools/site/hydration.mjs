@@ -136,7 +136,8 @@ const base = detectBase(dist);
 // bestiário, `bestiario/[visor]` (ou `[cartão]`, `[cartão 2]`, `[carrossel]`, `[carrossel 2]`,
 // `[andar]`, `[filtros]`, `[página]`; mais de uma, repetindo o caminho) roda só essas
 // entradas: o Repetir mede uma entrada sem as outras.
-const pageItems = process.env.PAGES ? process.env.PAGES.split(',') : null;
+// A vírgula dentro dos colchetes é do nome da entrada (`personagem/[com sessão, retrato 375]`), não separa páginas.
+const pageItems = process.env.PAGES ? process.env.PAGES.match(/(?:[^,[]|\[[^\]]*\])+/g) : null;
 const onlyEntry = new Map();
 for (const item of pageItems ?? []) {
   const m = item.match(/^(.*?)\[(.+)\]$/);
