@@ -624,12 +624,20 @@ html[data-theme='legivel'] .cfundo { display: none; }
    cabeçalho com marca do glossário o conteúdo fica fora do botão, que fica no
    fim (tarefa 115). A seta vai dentro do botão: o botão é uma caixa inteira na
    linha, e a seta de fora dele caía numa linha própria quando o título quebra;
-   dentro, ela segue a última palavra, como no atual (tarefa 132). */
+   dentro, ela segue a última palavra, como no atual (tarefa 132). Entre a
+   palavra e a seta vai um espaço comum, como no atual: a seta cai para a linha
+   de baixo quando a palavra enche a célula, e a largura das colunas é a do
+   atual (tarefa 133). No cabeçalho com marca, o botão só tem a seta, e um
+   espaço comum no começo dele sumiria; lá fica o espaço que não quebra, e a
+   quebra vem antes do botão. */
 main table th.ord { cursor: pointer; user-select: none; }
 main table th.ord .ord-btn { all: unset; cursor: pointer; }
-main table th.ord .ord-btn::after { content: '\00a0⇅'; opacity: .35; font-size: .82em; }
-main table th.ord.asc .ord-btn::after { content: '\00a0↑'; opacity: .9; }
-main table th.ord.desc .ord-btn::after { content: '\00a0↓'; opacity: .9; }
+main table th.ord .ord-btn::after { content: ' ⇅'; opacity: .35; font-size: .82em; }
+main table th.ord.asc .ord-btn::after { content: ' ↑'; opacity: .9; }
+main table th.ord.desc .ord-btn::after { content: ' ↓'; opacity: .9; }
+main table th.ord-marca .ord-btn::after { content: '\00a0⇅'; }
+main table th.ord-marca.asc .ord-btn::after { content: '\00a0↑'; }
+main table th.ord-marca.desc .ord-btn::after { content: '\00a0↓'; }
 main table th.ord .ord-btn:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; border-radius: var(--r-sm); }
 /* Diferença de propósito (tarefa 120): o atual troca a cor do cabeçalho para --accent-strong no hover e no foco,
    que é a cor do fundo do thead, e o texto e a seta somem. Aqui o texto fica na cor do thead, com sublinhado, e
