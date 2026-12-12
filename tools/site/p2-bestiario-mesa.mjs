@@ -120,17 +120,29 @@ export async function checkBestiaryTablePart(env, rel, ctx, viewer) {
   const card = JSON.parse(await ev(`JSON.stringify((() => { const c = document.querySelector('.besta-list .besta'); return { id: c.id, nome: c.querySelector('.besta-nome')?.childNodes[0]?.textContent?.trim() }; })())`));
   if (wasmAsked.includes('centelha_criaturas_bg.wasm')) problem('a página baixou o pacote das Criaturas antes do clique');
   const click = () => ev(`document.getElementById(${JSON.stringify(card.id)}).querySelector('.besta-mesa').click()`);
+  // O clique que vem logo depois de outro fluxo: repete até abrir um aviso ou a janela, por até 5 s (tarefa 128). A
+  // trava do "Adicionar à Mesa" (`BUSY`, bestiario_mesa/browser.rs) só solta quando o fluxo anterior acaba, no
+  // `close` do aviso; com a máquina carregada isso passava dos 300 ms do `pressUi`, o clique caía com a trava presa
+  // e nada abria. Repetir é seguro: com a trava presa, ou com algo já aberto, o clique extra não começa outro fluxo.
+  const clickOpen = async () => {
+    const end = Date.now() + 5000;
+    do {
+      await click();
+      if (await page.waitFor("!!document.querySelector('dialog.ui-dlg[open]') || document.getElementById('mesa-dlg')?.open === true", 250).then(() => true, () => false)) return;
+    } while (Date.now() < end);
+  };
   const uiDialog = () => ev(`JSON.stringify((() => { const d = document.querySelector('dialog.ui-dlg[open]'); if (!d) return null; return { titulo: d.querySelector('.ui-dlg-tit')?.textContent, msg: d.querySelector('.ui-dlg-msg')?.textContent, ok: d.querySelector('.ui-dlg-ok')?.textContent, cancelar: d.querySelector('.ui-dlg-cancelar')?.textContent ?? null, perigo: d.classList.contains('perigo') }; })())`).then(JSON.parse);
   const waitUi = () => page.waitFor("!!document.querySelector('dialog.ui-dlg[open]')", 15000).then(() => uiDialog(), () => null);
   const pressUi = async (sel) => {
-    // Espera fechar o aviso respondido, e não "nenhum aviso aberto" (tarefa 126). Quando a resposta abre outro aviso
-    // (a exclusão recusada depois do "Excluir"), ele entra 10 a 25 ms depois do clique; a primeira consulta só sai
-    // quando o CDP devolve o clique, e no CI carregado isso pode passar desse tempo: a prova via só o segundo aviso
-    // e dizia que o primeiro não fechou. O aviso que fecha sai do documento (`ui_dialog`).
+    // Espera fechar o aviso respondido (tarefa 126) e depois confere que nenhum outro abriu (tarefa 128): aqui nenhuma
+    // resposta abre outro aviso de propósito (o "Entrar", que sai da página, não passa por aqui). O aviso que fecha
+    // sai do documento (`ui_dialog`).
     await ev(`(() => { const d = document.querySelector('dialog.ui-dlg[open]'); d.dataset.p2Respondido = ''; d.querySelector(${JSON.stringify(sel)}).click(); })()`);
     await page.waitFor("!document.querySelector('dialog.ui-dlg[data-p2-respondido][open]')", 5000).catch(() => problem(`o aviso não fechou com ${sel}`));
     // o fluxo acaba no evento `close` do aviso, que vem depois do `open` desligar
     await wait(300);
+    const other = await uiDialog();
+    if (other) problem(`depois de responder com ${sel}, abriu outro aviso: ${other}`);
   };
   const expectUi = async (want, what) => {
     const got = await waitUi();
@@ -159,7 +171,7 @@ export async function checkBestiaryTablePart(env, rel, ctx, viewer) {
     await afterClick();
     await pressUi('.ui-dlg-cancelar');
     if ((await ev('location.pathname')) !== `${base}${rel}`) problem('"Cancelar" saiu da página');
-    await click();
+    await clickOpen();
     await expectUi(want, 'a pergunta sem sessão, de novo');
     await ev("document.querySelector('dialog.ui-dlg[open] .ui-dlg-ok').click()");
     await page.waitFor(`location.pathname.startsWith(${JSON.stringify(`${base}entrar`)})`, 10000)
@@ -178,7 +190,7 @@ export async function checkBestiaryTablePart(env, rel, ctx, viewer) {
     if (JSON.stringify(got) !== JSON.stringify(want)) problem(`o aviso do pacote recusado: ${JSON.stringify(got)}`);
     if (await uiDialog()) problem('com o pacote recusado, abriu um aviso do pacote');
     await tab.send('Network.setBlockedURLs', { urls: [] });
-    await click();
+    await clickOpen();
     await expectUi({ titulo: 'Precisa entrar', msg: 'Entre na sua conta para separar criaturas para as suas campanhas.', ok: 'Entrar', cancelar: 'Cancelar', perigo: false }, 'o segundo clique, com o pacote de volta');
     await afterClick();
     if ((await shown())?.visivel) problem('o aviso do pacote recusado ficou depois do segundo clique');
@@ -201,7 +213,7 @@ export async function checkBestiaryTablePart(env, rel, ctx, viewer) {
     await afterClick();
     await pressUi('.ui-dlg-ok');
     session.readOk = true;
-    await click();
+    await clickOpen();
     await page.waitFor("document.getElementById('mesa-dlg').open", 15000).catch(() => problem('com a leitura boa, a janela não abriu'));
     await ev(`document.querySelector('#md-lista [data-mesa="${TABLE_A}"]').click()`);
     await ev("document.getElementById('md-salvar').click()");
@@ -268,7 +280,7 @@ export async function checkBestiaryTablePart(env, rel, ctx, viewer) {
   // "Cancelar" e o Esc não gravam
   await ev("document.getElementById('md-cancelar').click()");
   await page.waitFor("!document.getElementById('mesa-dlg').open", 5000).catch(() => problem('"Cancelar" não fechou a janela'));
-  await click();
+  await clickOpen();
   got = await opened('o clique depois do "Cancelar"');
   if (JSON.stringify(got.mesas.map((m) => m[2])) !== '[false,true]') say('a janela reaberta não voltou ao que está no banco');
   await ev(`document.querySelector('#md-lista [data-mesa="${TABLE_A}"]').click()`);
@@ -278,7 +290,7 @@ export async function checkBestiaryTablePart(env, rel, ctx, viewer) {
   await wait(300);
   if (writes().length) problem(`"Cancelar" ou o Esc gravaram: ${JSON.stringify(writes())}`);
   // entra na mesa alfa
-  await click();
+  await clickOpen();
   await opened('o clique para pôr');
   await ev(`document.querySelector('#md-lista [data-mesa="${TABLE_A}"]').click()`);
   await ev("document.getElementById('md-salvar').click()");
@@ -287,7 +299,7 @@ export async function checkBestiaryTablePart(env, rel, ctx, viewer) {
   const put = writes();
   if (put.length !== 1 || put[0].method !== 'POST' || JSON.stringify(JSON.parse(put[0].body)) !== JSON.stringify([{ mesa_id: TABLE_A, monstro_id: card.id }])) problem(`a gravação ao pôr: ${JSON.stringify(put)}`);
   // sai da mesa do Sul
-  await click();
+  await clickOpen();
   got = await opened('o clique para tirar');
   if (JSON.stringify(got.mesas.map((m) => m[2])) !== '[true,true]' || got.todas !== true) say('depois de pôr, as duas marcadas');
   await ev(`document.querySelector('#md-lista [data-mesa="${TABLE_B}"]').click()`);
@@ -297,7 +309,7 @@ export async function checkBestiaryTablePart(env, rel, ctx, viewer) {
   const all = writes();
   if (all.length !== 2 || all[1].method !== 'DELETE' || !all[1].query.includes(`monstro_id=eq.${card.id}`) || !all[1].query.includes(`mesa_id=in.(${TABLE_B})`)) problem(`a gravação ao tirar: ${JSON.stringify(all)}`);
   // o "Salvar" sem mudança não grava nem avisa
-  await click();
+  await clickOpen();
   await opened('o clique sem mudança');
   await ev("document.getElementById('md-salvar').click()");
   await wait(500);

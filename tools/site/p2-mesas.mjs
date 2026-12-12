@@ -162,6 +162,9 @@ export async function checkMesasPart(env, rel, ctx, viewer) {
 
   if (viewer === 'sem configuração') {
     const { page, hydrateMs } = await open(rel, { header: true });
+    // o site do CI é montado com a configuração: o `#setup` sai do servidor escondido e é o script que o mostra, quando
+    // vê que ela falta. O texto de partida é lido depois disso, senão a comparação pega o aviso chegando (tarefa 128).
+    await page.waitFor("!document.getElementById('setup').hidden", 5000).catch(() => problem('o aviso da configuração não apareceu'));
     const before = await ev(page, 'document.body.innerText');
     await sleep(500);
     const got = await ev(page, STATE);
