@@ -395,11 +395,6 @@ pub fn ArtsRulesPage(base: String, data: RulesData) -> impl IntoView {
                 .collect_view()}
             <li><strong>"Moldes:"</strong> " " {molds_review}</li>
             <li>
-                "A " <strong>"Fonte do Elemento"</strong> " tem uma escada por elemental e nenhuma para "
-                <strong>"Areia"</strong> ", " <strong>"Som"</strong>
-                " e o que mais vier. Hoje um deserto cai perto do fundo da régua da Terra, que trata material solto como fraco."
-            </li>
-            <li>
                 "Uma " <strong>"régua de luz"</strong>
                 " (escuro, penumbra, tocha, dia): o que cada degrau faz nas rolagens e o que cada raça enxerga. Dela depende o "
                 <strong>"halo"</strong>
@@ -602,6 +597,7 @@ pub fn ArtsRulesPage(base: String, data: RulesData) -> impl IntoView {
             <p>{d.t("improviso.manifestacao.alturas.consequencia")}</p>
             <p class="formula">{d.t("improviso.manifestacao.estadoNoLado.formula")}</p>
             <p class="muted">{d.t("improviso.manifestacao.estadoNoLado.nota")}</p>
+            <p class="muted">{d.t("improviso.manifestacao.notaConsequencias")}</p>
             <div class="callout regra">
                 <span class="lbl">"O que a manifestação não faz"</span>
                 <ul class="fraq">{bullets(d.strings("improviso.manifestacao.naoFaz"))}</ul>
@@ -787,6 +783,7 @@ pub fn ArtsRulesPage(base: String, data: RulesData) -> impl IntoView {
                 </table>
             </div>
             <p class="muted">{d.t("fonteElemental.notaAr")}</p>
+            <p class="muted">{d.t("fonteElemental.notaForaDaTabela")}</p>
             <p>
                 <strong>"No Ritual."</strong>
                 {format!(" {} {}", d.t("fonteElemental.ritual.texto"), d.t("fonteElemental.ritual.contrapartida"))}
@@ -829,7 +826,7 @@ pub fn ArtsRulesPage(base: String, data: RulesData) -> impl IntoView {
             <p><strong>"Dividida entre os alvos."</strong> " " {d.t("cura.divide")}</p>
             <p class="muted">{d.t("cura.nota")}</p>
 
-            <TailSection base=base.clone() stretch=stretch.into_any() ritual_scale=d.strings("ritual.escalaTempo").join(" \u{b7} ") ritual_discount=d.t("ritual.modoDesconto.exemplo") ritual_above=d.t("ritual.modoAcima.exemplo") recovery_normal=d.t("recuperacaoMana.normal") recovery_rest=d.t("recuperacaoMana.descanso") resistance=d.t("fraquezas.resistencia") resistance_examples=d.strings("fraquezas.resistenciaExemplos") review=review.into_any()/>
+            <TailSection base=base.clone() stretch=stretch.into_any() ritual_scale=d.strings("ritual.escalaTempo").join(" \u{b7} ") ritual_note=d.t("ritual.notaCatalogo") ritual_discount=d.t("ritual.modoDesconto.exemplo") ritual_above=d.t("ritual.modoAcima.exemplo") recovery_normal=d.t("recuperacaoMana.normal") recovery_rest=d.t("recuperacaoMana.descanso") resistance=d.t("fraquezas.resistencia") resistance_examples=d.strings("fraquezas.resistenciaExemplos") review=review.into_any()/>
         </section>
         <nav class="artes-nav" data-pagefind-ignore="">
             <a class="btn" href=u("artes/efeitos")>"Efeitos Especiais →"</a>
@@ -974,6 +971,7 @@ fn TailSection(
     base: String,
     stretch: AnyView,
     ritual_scale: String,
+    ritual_note: String,
     ritual_discount: String,
     ritual_above: String,
     recovery_normal: String,
@@ -1041,6 +1039,7 @@ fn TailSection(
             <em>"o tempo que você gasta conjurando"</em> ", subindo esta escada:"
         </p>
         <p class="formula">{ritual_scale}</p>
+        <p class="muted">{ritual_note}</p>
         <p>"Subir a escada compra uma de duas coisas, e você escolhe qual em cada conjuração."</p>
         <h3>"Mais barato"</h3>
         <p>
