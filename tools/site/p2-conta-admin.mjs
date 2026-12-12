@@ -44,6 +44,11 @@
 //   admin relê sem rede
 //                      a sessão vence enquanto a exclusão corre e a renovação cai por rede: a releitura não abre, o
 //                      aviso vai pelo diálogo de erro e a linha excluída sai da tabela (tarefa 125);
+//   admin troca de conta
+//                      com a tabela do admin aberta, outra aba entra como outra conta (o evento `storage` da chave
+//                      da sessão): a tabela some e a releitura confere o `eh_admin` da conta nova. Primeiro um admin
+//                      com o `eh_admin` lento e logo depois quem não é admin: só a última releitura escreve, e a
+//                      página fica em "Acesso restrito.", sem a lista do primeiro (tarefa 128, item 5);
 //   admin duas exclusões
 //                      com a releitura lenta, todos os "Excluir" ficam desligados até ela terminar: o clique noutra
 //                      linha não abre pergunta, e a linha excluída não volta (tarefa 125).
@@ -67,6 +72,7 @@ export const CONTA_ADMIN_ENTRIES = [
   { rel: ADMIN_REL, part: null, viewer: 'admin com o banco recusando' },
   { rel: ADMIN_REL, part: null, viewer: 'admin exclui a própria conta' },
   { rel: ADMIN_REL, part: null, viewer: 'admin relê sem rede' },
+  { rel: ADMIN_REL, part: null, viewer: 'admin troca de conta' },
   { rel: ADMIN_REL, part: null, viewer: 'admin duas exclusões' },
 ];
 
@@ -84,6 +90,8 @@ const HELENA = person('Helena', '008');
 const IVO = person('Ivo', '009'); // admin que exclui a própria linha
 const JU = person('Ju', '010'); // admin cuja sessão vence sem rede durante a exclusão
 const LEO = person('Leo', '011'); // admin com a releitura lenta
+const MAX = person('Max', '012'); // admin com a tabela aberta quando outra aba troca de conta
+const NINA = person('Nina', '013'); // admin com o `eh_admin` lento (a releitura que fica velha)
 const UNREACHABLE = 'Não deu para falar com o servidor. Confira a conexão e tente de novo.';
 const OTHER_ACCOUNT = 'A sessão agora é de outra conta (entrou noutra aba). Nada foi excluído: a página vai abrir de novo.';
 
@@ -119,15 +127,19 @@ function addRoutes(fakeAuth) {
     [IVO.id]: [row(IVO, true), other('p2-ivo-a')],
     [JU.id]: [row(JU, true), other('p2-ju-a')],
     [LEO.id]: [row(LEO, true), other('p2-leo-a'), other('p2-leo-b')],
+    [MAX.id]: [row(MAX, true), other('p2-max-a')],
+    [NINA.id]: [row(NINA, true), other('p2-nina-a')],
   };
   const gone = new Map();
   const goneOf = (id) => { if (!gone.has(id)) gone.set(id, new Set()); return gone.get(id); };
   let leoLists = 0;
   let evaTries = 0;
-  fakeAuth.route('POST', (p) => p === '/rest/v1/rpc/eh_admin', ({ session }) => {
+  fakeAuth.route('POST', (p) => p === '/rest/v1/rpc/eh_admin', async ({ session }) => {
     if (!session) return denied;
     const id = session.user.id;
     if (id === CAIO.id) return { status: 500, json: { code: 'XX000', details: null, hint: null, message: 'falhou de propósito' } };
+    // o da Nina demora: a releitura dela começa antes e termina depois da seguinte
+    if (id === NINA.id) await new Promise((ok) => setTimeout(ok, 1500));
     // o admin que excluiu a própria conta deixa de ser admin
     return { json: (id in lists || id === DUDA.id) && !goneOf(id).has(id) };
   });
@@ -364,6 +376,30 @@ export async function checkContaAdminPart(env, rel, ctx, viewer) {
     if (error) await answer(page, '.ui-dlg-ok');
     if (await ev(page, `!!document.querySelector('#contas-tab tr[data-uid="p2-ju-a"]')`)) problem('a linha excluída ficou na tabela depois da releitura sem rede');
     if (rpc('admin_listar_contas').length !== 1) problem(`a lista saiu ${rpc('admin_listar_contas').length} vez(es) sem rede`);
+    return `ilhas em ${hydrateMs} ms`;
+  }
+
+  if (viewer === 'admin troca de conta') {
+    login(MAX);
+    const { page, hydrateMs } = await open(rel);
+    if (!(await ready(page))) problem('a lista não abriu');
+    const before = await ev(page, STATE);
+    if (before.content !== true || !(await ev(page, "!!document.querySelector('#contas-tab tr[data-uid=\"p2-max-a\"]')"))) problem(`a tabela do Max não abriu: ${JSON.stringify(before)}`);
+    // a outra aba, do mesmo navegador, grava a sessão: o `storage` só chega às outras abas
+    const { page: other } = await env.openWithIslands(env.contextId, ctx, `${env.server.origin}${base}marcadores/`, await env.newTab(env.contextId, ctx));
+    const stored = (p) => { const r = fakeAuth.register({ user: p }); return JSON.stringify({ access_token: r.access, token_type: 'bearer', expires_in: 3600, expires_at: Math.floor(Date.now() / 1000) + 3600, refresh_token: r.refreshToken, user: r.user }); };
+    const setSession = (p) => other.eval(`localStorage.setItem(${JSON.stringify(env.SESSION_KEY)}, ${JSON.stringify(stored(p))})`);
+    // a Nina (admin, `eh_admin` lento) e logo depois a Bia (não admin): a tabela some na hora
+    await setSession(NINA);
+    await page.waitFor("document.getElementById('pg').hidden", 5000).catch(() => problem('a tabela não sumiu com a troca de conta'));
+    await setSession(BIA);
+    await page.waitFor("!document.getElementById('negado').hidden", 8000).catch(() => problem('a troca para quem não é admin não deu "Acesso restrito."'));
+    // a releitura da Nina responde depois (1,5 s): ela é velha e não escreve
+    if (!(await waitUntil(() => rpc('eh_admin').length >= 3, 5000))) problem(`o eh_admin não foi relido nas duas trocas: ${rpc('eh_admin').length}`);
+    await sleep(2000);
+    const after = await ev(page, STATE);
+    const rows = await ev(page, "[...document.querySelectorAll('#contas-tab tr[data-uid]')].filter((r) => r.offsetParent).map((r) => r.dataset.uid)");
+    if (after.denied !== true || after.content !== false || rows.length) problem(`depois da releitura velha: ${JSON.stringify({ ...after, rows })}`);
     return `ilhas em ${hydrateMs} ms`;
   }
 
