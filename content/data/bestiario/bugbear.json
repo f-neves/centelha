@@ -86,7 +86,8 @@
     {
       "nome": "Machado",
       "arma": "machado",
-      "justificativa": "A arma do livro (`armas.json`, `machado`): Média, Velocidade 6, Acerto +1, Defesa 0, ★C · I. Jogada: Força 5 + Armas 3"
+      "justificativa": "A arma do livro (`armas.json`, `machado`): Média, Velocidade 6, Acerto +1, Defesa 0, ★C · I. Jogada: Força 5 + Armas 3",
+      "alcance": 1.66
     }
   ],
   "habilidadesEspeciais": [

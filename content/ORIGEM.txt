@@ -1,13 +1,13 @@
 Origem do conteúdo desta pasta (gerado por `cargo xtask sync-content`; não editar à mão).
 
-commit: 05ec83bcd392d642f3393360d8b60deaadff3bf5
-data do commit: 2026-12-09T08:33:10-03:00
-arquivos: 737 (24.5 MB)
+commit: 201422760ee1f4a59becd43873a751322caefa7b
+data do commit: 2026-12-12T00:14:46-03:00
+arquivos: 737 (24.6 MB)
 imagens com metadado removido: 0
-nomes de papel trocados por "revisão" nas notas (ADR 0005): 103
+nomes de papel trocados por "revisão" nas notas (ADR 0005): 100
 galeria do bestiário: amostra de 5 criaturas (aasimar, aboleth, arconte-cao, arqueiro, zumbi-humano), 24 arquivos; 1140 arquivos da galeria ficaram fora
 
-- src/content/chapters -> content/chapters: 28 arquivos, 551 KB
+- src/content/chapters -> content/chapters: 28 arquivos, 566 KB
 - src/data -> content/data: 369 arquivos, 10.8 MB
 - public/bestiario -> content/public/bestiario: 288 arquivos, 9.8 MB
 - public/bestiario-galeria -> content/public/bestiario-galeria: 24 arquivos, 3.2 MB

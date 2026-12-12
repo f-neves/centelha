@@ -112,7 +112,8 @@
       "nivelPerfuracao": 0,
       "acerto": 0,
       "bloqueiaComoArma": null,
-      "justificativa": "O \"Golpe planar\" do site (2 dados, corte): a garra com o braço e o corpo atrás, Média (`regra-construcao.md` §7). Duas por ação pela Rajada (Manobras). Jogada: Força 12 + Briga 5 + 2 × o menor entre Centelha 9 e Briga 5 (10)"
+      "justificativa": "O \"Golpe planar\" do site (2 dados, corte): a garra com o braço e o corpo atrás, Média (`regra-construcao.md` §7). Duas por ação pela Rajada (Manobras). Jogada: Força 12 + Briga 5 + 2 × o menor entre Centelha 9 e Briga 5 (10)",
+      "alcance": 1.08
     },
     {
       "nome": "Mordida",
@@ -129,7 +130,8 @@
       "nivelPerfuracao": 0,
       "acerto": 0,
       "bloqueiaComoArma": null,
-      "justificativa": "\"Mordida com doença infernal\" (site): a mordida com a cabeça atrás, Média. Leva a doença (Manobras). Jogada: Força 12 + Briga 5 + 2 × o menor entre Centelha 9 e Briga 5 (10)"
+      "justificativa": "\"Mordida com doença infernal\" (site): a mordida com a cabeça atrás, Média. Leva a doença (Manobras). Jogada: Força 12 + Briga 5 + 2 × o menor entre Centelha 9 e Briga 5 (10)",
+      "alcance": 1.08
     },
     {
       "nome": "Cauda",
@@ -146,7 +148,8 @@
       "nivelPerfuracao": 0,
       "acerto": 0,
       "bloqueiaComoArma": null,
-      "justificativa": "\"Ferrão de cauda venenoso\" (site): a cauda que pica com o quadril atrás, Média. Leva o veneno (Veneno e doença). Jogada: Força 12 + Briga 5 + 2 × o menor entre Centelha 9 e Briga 5 (10)"
+      "justificativa": "\"Ferrão de cauda venenoso\" (site): a cauda que pica com o quadril atrás, Média. Leva o veneno (Veneno e doença). Jogada: Força 12 + Briga 5 + 2 × o menor entre Centelha 9 e Briga 5 (10)",
+      "alcance": 1.08
     }
   ],
   "habilidadesEspeciais": [

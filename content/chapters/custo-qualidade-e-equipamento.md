@@ -5,13 +5,18 @@ titulo: "Qualidade e Equipamento"
 resumo: "O catálogo de armas, armaduras, escudos e munição, e como a qualidade muda o preço e os números de uma peça."
 ---
 
-<p class="muted">Parte do capítulo <strong>Custo de Serviço &amp; Itens</strong>. O conserto de armas, armaduras e escudos está em <a href="/centelha-rpg/regras/armas-e-armaduras#integridade-do-equipamento">Armas &amp; Armaduras</a> (Integridade); o reparo de outros objetos, em <a href="/centelha-rpg/regras/acoes-oficio-e-mundo">Ofício e Mundo</a>. A moeda, a renda e o custo de vida estão em <a href="/centelha-rpg/regras/custo-de-servico-e-itens">Moeda, Renda e Custo de Vida</a>.</p>
+<p class="muted">Parte do capítulo <strong>Custo de Serviço &amp; Itens</strong>. O conserto de armas, armaduras e escudos está em <a href="/centelha-rpg/regras/armas-e-armaduras#integridade-do-equipamento">Armas &amp; Armaduras</a> (Integridade). O reparo de outros objetos está em <a href="/centelha-rpg/regras/acoes-oficio-e-mundo">Ofício e Mundo</a>. A moeda, a renda e o custo de vida estão em <a href="/centelha-rpg/regras/custo-de-servico-e-itens">Moeda, Renda e Custo de Vida</a>.</p>
 
-<div class="callout"><span class="lbl">Provisório</span>Os nomes das armaduras já foram <strong>traduzidos</strong> e alinhados ao vocabulário de <a href="/centelha-rpg/regras/armas-e-armaduras">Armas &amp; Armaduras</a> (Cap. XIII): Couro, Camisa de malha, Gibão acolchoado, Brigandina sobre malha, Peitoral, Cota de malha, Lamelar, Peitoral reforçado, Placa articulada, Malha completa, Placa completa. Quase toda arma e armadura de lá tem preço aqui (menos Punhos e Nenhuma); ainda sem preço: Shuriken, Mini-faca, Kunai, Boleadeira, o Bumerangue de caça e os bumerangues Cortantes. Também sem preço, e só no catálogo de Equipamentos: Florete, Forcado e Tridente. As <strong>listas</strong> também não batem por completo: o catálogo traz armas que o Cap. XIII não descreve (Machadinha, Machado Pesado, Martelo, Bastão, Lança Longa, Glaive, Sabre, Maça Estrela, Chicote, Corrente Farpada). O Bastão é a arma leve de madeira, e não o Bordão (o Cajado), que é da Haste média. Os <strong>preços</strong> são provisórios: use como referência de ordem de grandeza; a reconciliação final vem depois. O preço das três bestas (Pequena 300 pc, Média 550 pc e Grande 950 pc) é de catálogo, sem conta de fabricação: a tabela de fabricação tem uma linha só para "Arco longo, besta", e a Grande é peça de arsenal.</div>
+<div class="callout"><span class="lbl">Provisório</span>
+<p>Os nomes das armaduras já foram <strong>traduzidos</strong> e alinhados ao vocabulário de <a href="/centelha-rpg/regras/armas-e-armaduras">Armas &amp; Armaduras</a> (Cap. XIII). São eles: Couro, Camisa de malha, Gibão acolchoado, Brigandina sobre malha, Peitoral, Cota de malha, Lamelar, Peitoral reforçado, Placa articulada, Malha completa, Placa completa.</p>
+<p>Quase toda arma e armadura de lá tem preço aqui (menos Punhos e Nenhuma). Ainda estão sem preço Shuriken, Mini-faca, Kunai, Boleadeira, o Bumerangue de caça e os bumerangues Cortantes. Florete, Forcado e Tridente também estão sem preço e só aparecem no catálogo de Equipamentos.</p>
+<p>As <strong>listas</strong> também não batem por completo. O catálogo traz armas que o Cap. XIII não descreve (Machadinha, Machado Pesado, Martelo, Bastão, Lança Longa, Glaive, Sabre, Maça Estrela, Chicote, Corrente Farpada). O Bastão é a arma leve de madeira, e não o Bordão (o Cajado), que é da Haste média.</p>
+<p>Os <strong>preços</strong> são provisórios. Use como referência de ordem de grandeza. A reconciliação final vem depois. O preço das três bestas (Pequena 300 pc, Média 550 pc e Grande 950 pc) é de catálogo, sem conta de fabricação. A tabela de fabricação tem uma linha só para "Arco longo, besta", e a Grande é peça de arsenal.</p>
+</div>
 
 ## Qualidade de Itens
 
-Uma arma ou armadura não é só "a peça": cada **ponto de qualidade** a mais ou a menos é uma virtude ou um defeito de fabricação. A **qualidade** define dois eixos ao mesmo tempo: o **preço** (multiplicador sobre a base) e quantos **pontos** você tem para gastar em melhorias (ou é obrigado a tomar em pioras).
+Uma arma ou armadura não é só "a peça". Cada **ponto de qualidade** a mais ou a menos é uma virtude ou um defeito de fabricação. A **qualidade** define dois eixos ao mesmo tempo. Define o **preço**, por um multiplicador sobre a base. Define também quantos **pontos** você tem para gastar em melhorias ou é obrigado a tomar em pioras.
 
 <div class="table-wrap">
 
@@ -26,13 +31,13 @@ Uma arma ou armadura não é só "a peça": cada **ponto de qualidade** a mais o
 
 </div>
 
-<p class="muted"><strong>Relíquia não é grau, é rótulo.</strong> O valor dela não está na função: joias cravejadas, materiais nobres, lavor artístico, valor sentimental, peça de exibição. O preço é o da peça pela qualidade que ela tiver, mais os adornos, com <strong>piso de 100×</strong> a peça Comum. Uma Relíquia pode ser Comum por dentro.</p>
+<p class="muted"><strong>Relíquia não é grau, é rótulo.</strong> O valor dela não está na função. Está nas joias cravejadas, nos materiais nobres, no lavor artístico, no valor sentimental ou em ser peça de exibição. O preço é o da peça pela qualidade que ela tiver, mais os adornos, com <strong>piso de 100×</strong> a peça Comum. Uma Relíquia pode ser Comum por dentro.</p>
 
-<p class="muted"><strong>Requisito máximo 6.</strong> Cada grau acima de Comum soma +1 ao Requisito da peça (ver <a href="/centelha-rpg/regras/acoes-oficio-e-mundo">Ofício &amp; Mundo</a>); o que passaria de 6 fica em 6, e cada ponto acima vira <strong>+3 na Dificuldade</strong>. Sem isso, nenhuma peça de Requisito 5 chegaria à Ótima.</p>
+<p class="muted"><strong>Requisito máximo 6.</strong> Cada grau acima de Comum soma +1 ao Requisito da peça (ver <a href="/centelha-rpg/regras/acoes-oficio-e-mundo">Ofício &amp; Mundo</a>). O que passaria de 6 fica em 6. Cada ponto acima vira <strong>+3 na Dificuldade</strong>. Sem isso, nenhuma peça de Requisito 5 chegaria à Ótima.</p>
 
-<p class="muted"><strong>Revenda.</strong> Vender um item usado rende <strong>metade do preço de compra</strong>, qualquer que seja o item: saque, troca de equipamento, peça de qualidade. Joia e cristal são a exceção, porque são reserva de valor e não equipamento.</p>
+<p class="muted"><strong>Revenda.</strong> Vender um item usado rende <strong>metade do preço de compra</strong>, qualquer que seja o item (saque, troca de equipamento, peça de qualidade). Joia e cristal são a exceção, porque são reserva de valor e não equipamento.</p>
 
-Cada ponto compra um efeito. A soma dos modificadores tem de **fechar no orçamento** da qualidade: uma arma **Boa** (+1) leva uma melhoria de +1; uma **Ótima** (+2) leva duas, ou uma de +2, ou ainda uma de +2 paga em parte com uma piora.
+Cada ponto compra um efeito. A soma dos modificadores tem de **fechar no orçamento** da qualidade. Uma arma **Boa** (+1) leva uma melhoria de +1. Uma **Ótima** (+2) leva duas, ou uma de +2, ou ainda uma de +2 paga em parte com uma piora.
 
 <div class="cat-grid">
 
@@ -81,13 +86,25 @@ Cada ponto compra um efeito. A soma dos modificadores tem de **fechar no orçame
 
 <p class="muted">Não há como deixar a arma <strong>mais rápida</strong> (−1 de Velocidade) só com melhoria de qualidade. O peso e o alcance já estão na tabela, como qualquer outra linha. Outras melhorias do mesmo tipo, que a tabela não lista, ficam a critério do Mestre, a +1 cada.</p>
 
-<div class="callout exemplo"><span class="lbl">Machado (base 160 pc)</span>Um <strong>Machado Sucata</strong> sai por até <strong>25 pc</strong>; <strong>Tosco</strong> por até <strong>55 pc</strong>; <strong>Bom</strong> por <strong>800 pc</strong>; <strong>Ótimo</strong> por <strong>4.800 pc</strong>; <strong>Excelente</strong> por <strong>11.200 pc</strong>; uma <strong>Relíquia</strong> a partir de <strong>16.000 pc</strong>. Cada preço é a base vezes o multiplicador da tabela de Qualidade (a Relíquia, pelo piso). Um Machado <strong>Bom</strong> (+1) pode vir com <strong>+1 de Dano</strong> ou <strong>+2 de Acerto</strong>; um <em>Ótimo</em> (+2) com <strong>+1 de Dano</strong> e <strong>+2 de Acerto</strong> ou <strong>+1 de Bloqueio</strong>.</div>
+<div class="callout exemplo"><span class="lbl">Exemplo</span>
+<p><strong>Machado (base 160 pc)</strong></p>
+<p>Cada preço é a base vezes o multiplicador da tabela de Qualidade (a Relíquia, pelo piso).</p>
+<ul>
+<li>Um <strong>Machado Sucata</strong> sai por até <strong>25 pc</strong>.</li>
+<li><strong>Tosco</strong> sai por até <strong>55 pc</strong>.</li>
+<li><strong>Bom</strong> sai por <strong>800 pc</strong>.</li>
+<li><strong>Ótimo</strong> sai por <strong>4.800 pc</strong>.</li>
+<li><strong>Excelente</strong> sai por <strong>11.200 pc</strong>.</li>
+<li>Uma <strong>Relíquia</strong> sai a partir de <strong>16.000 pc</strong>.</li>
+</ul>
+<p>Um Machado <strong>Bom</strong> (+1) pode vir com <strong>+1 de Dano</strong> ou <strong>+2 de Acerto</strong>. Um Machado <em>Ótimo</em> (+2) pode vir com <strong>+1 de Dano</strong> e <strong>+2 de Acerto</strong> ou <strong>+1 de Bloqueio</strong>.</p>
+</div>
 
 ## Catálogo de Equipamento
 
-<p class="muted">Preço <strong>base</strong> (qualidade Comum). Flechas e Virotes são vendidos em maços de 10; o preço dos demais itens, a Adaga de Arremesso e a Plumbata inclusive, é o de uma unidade. Clique no cabeçalho <strong>Preço</strong> para ordenar.</p>
+<p class="muted">O catálogo mostra o preço <strong>base</strong> (qualidade Comum). Flechas e Virotes são vendidos em maços de 10. O preço dos demais itens é o de uma unidade, inclusive para a Adaga de Arremesso e a Plumbata. Clique no cabeçalho <strong>Preço</strong> para ordenar.</p>
 
-O machado custa de metade a três quartos da espada do mesmo tamanho: a espada pede mais técnica, mais trabalho e metal melhor. Quanto menor o machado, mais perto da metade.
+O machado custa de metade a três quartos do preço da espada do mesmo tamanho, porque a espada pede mais técnica, mais trabalho e metal melhor. Quanto menor o machado, mais perto da metade.
 
 <!-- gen:catalogo-equipamento -->
 

@@ -89,7 +89,8 @@
       "nivelPerfuracao": null,
       "acerto": 0,
       "bloqueiaComoArma": null,
-      "justificativa": "Os \"Cascos flamejantes\" do site (3 dados, 7 Ticks, impacto): o coice ou a pisada com o corpo virado, Pesada, como o coice do cavalo do molde; Força × 1, golpe de membro (`regra-construcao.md` §7). O fogo vai nas Manobras. Jogada: Força 11 + Briga 5 + 2 × o menor entre Centelha 5 e Briga 5 (10)"
+      "justificativa": "Os \"Cascos flamejantes\" do site (3 dados, 7 Ticks, impacto): o coice ou a pisada com o corpo virado, Pesada, como o coice do cavalo do molde; Força × 1, golpe de membro (`regra-construcao.md` §7). O fogo vai nas Manobras. Jogada: Força 11 + Briga 5 + 2 × o menor entre Centelha 5 e Briga 5 (10)",
+      "alcance": 1
     },
     {
       "nome": "Mordida",
@@ -106,7 +107,8 @@
       "nivelPerfuracao": 0,
       "acerto": 1,
       "bloqueiaComoArma": null,
-      "justificativa": "A \"Mordida\" do site (2 dados, 6 Ticks): a mordida de cavalo, Leve, como a do cavalo do molde e a do pesadelo. Jogada: Força 11 + Briga 5 + 2 × o menor entre Centelha 5 e Briga 5 (10)"
+      "justificativa": "A \"Mordida\" do site (2 dados, 6 Ticks): a mordida de cavalo, Leve, como a do cavalo do molde e a do pesadelo. Jogada: Força 11 + Briga 5 + 2 × o menor entre Centelha 5 e Briga 5 (10)",
+      "alcance": 1
     }
   ],
   "habilidadesEspeciais": [

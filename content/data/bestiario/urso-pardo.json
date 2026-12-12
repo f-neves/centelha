@@ -115,7 +115,8 @@
       "nivelPerfuracao": null,
       "acerto": 0,
       "bloqueiaComoArma": null,
-      "justificativa": "O golpe com o ombro atrás: Média. Garra é Cortante (`regra-construcao.md` §7). Garras de média 45 mm, até 150 mm (NPS). Era 1d6 + 8, média 11,5."
+      "justificativa": "O golpe com o ombro atrás: Média. Garra é Cortante (`regra-construcao.md` §7). Garras de média 45 mm, até 150 mm (NPS). Era 1d6 + 8, média 11,5.",
+      "alcance": 0.5
     },
     {
       "nome": "Mordida",
@@ -132,7 +133,8 @@
       "nivelPerfuracao": 0,
       "acerto": 0,
       "bloqueiaComoArma": null,
-      "justificativa": "751 a 1.627 N no canino (Wroe 2005; Różycka 2024, crânio seco), abaixo de 4.000 N: N0. Opção, não segundo golpe (D-097). Era 1d6 + 8, média 11,5."
+      "justificativa": "751 a 1.627 N no canino (Wroe 2005; Różycka 2024, crânio seco), abaixo de 4.000 N: N0. Opção, não segundo golpe (D-097). Era 1d6 + 8, média 11,5.",
+      "alcance": 0.5
     }
   ],
   "habilidadesEspeciais": [

@@ -5,7 +5,7 @@ titulo: "Armas & Armaduras"
 resumo: "Classes + Tags: a arma define o estilo, não a potência bruta."
 ---
 
-Cada arma é uma **classe-base** recombinada com **tags**. O pilar é simples: a arma define o *estilo*, não a potência bruta. Pegar "a mais forte" não existe: cada escolha vence umas situações e perde outras.
+Cada arma é uma **classe-base** recombinada com **tags**. A arma define o *estilo*, não a potência bruta. Não existe "a mais forte". Cada escolha vence umas situações e perde outras.
 
 <div class="callout regra"><span class="lbl">Catálogo</span>Para filtrar e comparar todo o equipamento, veja a página de <a href="/centelha-rpg/equipamentos">Equipamentos</a>, e escolha arma/armadura direto na <a href="/centelha-rpg/ficha">Ficha</a> para ver o ataque, a Defesa e a Absorção já calculada.</div>
 
@@ -13,7 +13,7 @@ Cada arma é uma **classe-base** recombinada com **tags**. O pilar é simples: a
 
 Antes do catálogo, o que cada número de uma arma quer dizer, e onde ele entra no [Combate](/regras/combate):
 
-- **Velocidade**: quantos **Ticks** (a unidade de tempo da luta) o ataque custa na linha do tempo (leve 5, média 6, haste 6 ou 7, pesada 7): a leve age mais vezes; a pesada bate mais forte, mas te expõe entre os golpes.
+- **Velocidade**: quantos **Ticks** (a unidade de tempo da luta) o ataque custa na linha do tempo. Leve custa 5, média custa 6, haste custa 6 ou 7 e pesada custa 7. A leve age mais vezes. A pesada bate mais forte, mas te expõe entre os golpes.
 - **Dano**: o **dado de dano** do golpe (com um bônus fixo por classe), ao qual se somam a **Força** (o dobro nas de duas mãos) e cada Margem (+1d6; a Margem está no [Combate](/regras/combate)). A régua por peso: leve **1d6−2**, média **1d6**, pesada **2d6**, haste média **1d6**, haste de Guerra **1d6+2**, arremesso **1d6−4 a 1d6**.
 - **Arcos e bestas**: os **arcos** somam a **Força no arco** (a menor entre a sua Força e a Força máxima do arco: o Curto tem Força máxima 3, o Longo e o Composto não têm, e o Composto soma ×2); **bestas** não usam Força e já vêm com o bônus embutido (**1d6+2 / +4 / +8**).
 - **Acerto**: um bônus que **soma no seu pool de ataque** (a leve mira melhor; a pesada, pior).
@@ -28,7 +28,7 @@ Antes do catálogo, o que cada número de uma arma quer dizer, e onde ele entra 
 
 ## Classes de Arma
 
-<p class="muted">Esta tabela é um <strong>guia geral por peso</strong>: a média de cada classe. Use-a como <strong>referência para inventar armas novas</strong>; cada <em>arma de exemplo</em> (abaixo) traz os seus próprios números, que podem variar dentro da classe (duas armas da mesma classe podem diferir em Velocidade, Acerto ou Defesa).</p>
+<p class="muted">Esta tabela é um <strong>guia geral por peso</strong> e mostra a média de cada classe. Use-a como <strong>referência para inventar armas novas</strong>. Cada <em>arma de exemplo</em> (abaixo) tem números próprios. Duas armas da mesma classe podem ter Velocidade, Acerto ou Defesa diferentes.</p>
 
 <div class="table-wrap">
 
@@ -49,22 +49,30 @@ Antes do catálogo, o que cada número de uma arma quer dizer, e onde ele entra 
 
 </div>
 
-**Armas de outro tamanho.** Uma arma feita para um corpo maior ou menor muda só o dado de dano base: **+1d6 por categoria de Tamanho acima de Médio**, e **−2 por categoria abaixo**. A espada pesada (2d6) feita para um Grande dá 3d6; para um Enorme, 4d6. A Força segue a regra de sempre: ×1 com uma mão, ×2 com duas. O peso também muda: o dobro por categoria acima de Médio e a metade por categoria abaixo. O montante de um Grande pesa 5,6 kg; o de um Enorme, 11,2 kg.
+**Armas de outro tamanho.** Uma arma feita para um corpo maior ou menor muda só o dado de dano base: **+1d6 por categoria de Tamanho acima de Médio**, e **−2 por categoria abaixo**. A espada pesada (2d6) feita para um Grande dá 3d6; para um Enorme, 4d6. A Força segue a regra de sempre: ×1 com uma mão, ×2 com duas. O peso também muda: o dobro por categoria acima de Médio e a metade por categoria abaixo. O alcance acompanha: a ponta da arma passa mais da mão numa arma feita para um corpo maior (a tabela de *Alcance do corpo a corpo*, em [Combate](/regras/combate), já traz isso). O montante de um Grande pesa 5,6 kg; o de um Enorme, 11,2 kg.
 
 A rocha que uma criatura arremessa (arma improvisada da ficha dela) segue a mesma régua pelo tamanho dela: a pedra de mão dá 1d6−4, a que um humano arremessa, 1d6, e cada categoria acima soma +1d6.
 
-**Quem empunha.** O dano é da arma, não de quem a segura. O que muda com o corpo é a classe: para quem é uma categoria maior, a arma fica um degrau mais leve (a espada longa, Média, de um humano é uma arma Leve para um ogro); para quem é uma categoria menor, um degrau mais pesada (a adaga, Leve, de um ogro é uma arma Média para um humano). Quem empunha usa uma arma de até um vigésimo do seu peso máximo P (Levantar Peso) com as duas mãos, e de até um quadragésimo com uma. A classe da arma diz quantas mãos ela pede; o peso diz se você consegue usá-la. *Exemplo:* um humano de Força 3 (P 123 kg) usa até 6,2 kg com as duas mãos e 3,1 kg com uma. O que a arma vira além da Pesada (Velocidade, Preparo, Acerto) continua com o Mestre.
+**Quem empunha.** O dano é da arma, não de quem a segura. O que muda com o corpo é a classe.
+
+Para quem é uma categoria maior, a arma fica um degrau mais leve. A espada longa, Média, de um humano é uma arma Leve para um ogro. Para quem é uma categoria menor, a arma fica um degrau mais pesada. A adaga, Leve, de um ogro é uma arma Média para um humano.
+
+Com as duas mãos, quem empunha usa uma arma de até um vigésimo do seu peso máximo P (Levantar Peso). Com uma mão, usa até um quadragésimo. A classe da arma diz quantas mãos ela pede. O peso diz se você consegue usá-la.
+
+*Exemplo:* um humano de Força 3 (P 123 kg) usa até 6,2 kg com as duas mãos e 3,1 kg com uma.
+
+O que a arma vira além da Pesada (Velocidade, Preparo, Acerto) continua com o Mestre.
 
 ## Tags
 
-- **Alcance**: ataca a 1 m de distância (uma casa); **+2 no acerto** contra quem se aproxima, **−2** contra quem já está colado. É bônus de acerto de quem ataca, e não modificador de Defesa: não entra no teto de +6 dos bônus de Defesa.
+- **Alcance**: ataca de mais longe que as outras armas do mesmo Tamanho (ver *Alcance do corpo a corpo*, em [Combate](/regras/combate#alcance-do-corpo-a-corpo)); **+2 no acerto** contra quem se aproxima, **−2** contra quem já está colado, perto demais para a ponta da arma servir. Quanto maior a criatura e a arma, maior o espaço em que o corpo a corpo vale como colado, e quem decide é o Mestre. É bônus de acerto de quem ataca, e não modificador de Defesa: não entra no teto de +6 dos bônus de Defesa.
 - **Ágil**: só descritiva, sem efeito mecânico próprio; o jeito ágil da arma já está nos números dela (dano baixo, acerto alto).
 - **Versátil**, 1 ou 2 mãos: com uma mão soma Força no dano; com as duas, Força×2. A exceção é a haste de estocada, que fere por alcance e não soma o dobro. São versáteis o machado, a espada (a comum, não a curta nem a longa), a maça, a picareta, a lança, o martelo (o de uma mão), o porrete e a espada serrilhada. As **versões grandes** dessas armas são armas de duas mãos, e a **Espada Longa** é uma delas: a versão grande da espada, e não uma versátil. A espada comum, o martelo de uma mão, o porrete e as versões grandes entram no catálogo depois, sem data. O catálogo e a ficha ainda não marcam o machado, a maça, a picareta de guerra e a espada serrilhada como versáteis (a lança é de duas mãos, e não versátil sem o dobro), e só a Espada Longa traz a marca, que a regra tira dela: tudo isso se acerta numa etapa seguinte, junto com as armas que faltam.
 - **Sangramento**, um golpe que abre Margem deixa uma ferida que continua drenando: **Sangramento igual à Margem** (máx 3). Ver *Sangramento e Estabilização* em Vida & Ferimentos.
 - **Arremessável · Munição · Pesada**: lançar; gastar munição; Pesada só descreve: em geral são armas de duas mãos e de Preparo mais lento.
 - **Projétil rápido**: só Esquiva ou escudo hábil defendem (ver [Combate](/regras/combate), Projéteis rápidos).
 - **Bloqueável**: projétil rápido lançado à mão, que por isso também se bloqueia com a arma, além da Esquiva e do escudo hábil. Só a Plumbata.
-- **Prende**: um acerto deixa o alvo **Preso** (não se desloca, mas age; [Combate](/regras/combate), Manobras) até escapar: Força + Atletismo contra o total do lançamento, e cada tentativa gasta a ação. A Rede não causa dano; a Boleadeira causa o dano pequeno da tabela.
+- **Prende**: um acerto deixa o alvo **Preso** até escapar. Preso, ele não se desloca, mas age (ver Manobras em [Combate](/regras/combate)). Para escapar, a jogada é Força + Atletismo contra o total do lançamento. Cada tentativa gasta a ação. A Rede não causa dano. A Boleadeira causa o dano pequeno da tabela.
 
 ## Armas de Exemplo
 
@@ -172,7 +180,7 @@ A **Máxima** de um arco sai da **Força no arco**: o **menor valor entre a sua 
 
 Sem arma, o corpo luta com o que tem, e os golpes dele são de Briga. Os **Punhos** são arma leve: Velocidade 5, Acerto +1, Defesa +1, dano 1d6−2 + Força, Impacto, e os dois Punhos contam como duas armas leves (par para a [empunhadura dupla](/regras/combate#empunhadura-dupla-um-ataque-por-mão), a Rajada, o Bloqueio e a Guarda sob pressão).
 
-O **chute** não é arma de equipamento: é um golpe médio, de Velocidade 6, Acerto +0, Defesa −1, dano 1d6 + Força, Impacto. Ele pode ser dado mesmo com armas nas mãos, e gasta a própria ação, como qualquer golpe.
+O **chute** não é arma de equipamento. É um golpe médio, de Velocidade 6, Acerto +0, Defesa −1, dano 1d6 + Força, Impacto. Você pode chutar mesmo com armas nas mãos. O chute gasta a própria ação, como qualquer golpe.
 
 No Bloqueio, você usa o que tem nas mãos: as armas e os escudos que estiver empunhando somam a Defesa deles (dois escudos, os dois contam), como a arma da mão inábil já soma. O corpo só defende quando nada nas mãos é usado, e arma ou escudo não somam com ele.
 
@@ -194,7 +202,7 @@ Quando uma mão conta como arma (a Mão de Ferro, o Punho que Parte Pedra), ela 
 
 A armadura **absorve dano depois do acerto**, com **três Absorções**: **Impacto**, **Corte** e **Perfuração** (calibrados em pontos). O dano **Perfurante** usa a **Absorção de Perfuração**. Repare na lógica histórica: a **placa** quase zera o **corte** (ninguém corta bom aço), mas o **impacto** atravessa o aço e quebra o corpo dentro.
 
-A **Perfuração** funciona ao contrário: é **difícil de furar**: cada armadura tem um **Nível** (Resistência à Perfuração, 0–3) que o Nível de Perfuração da arma precisa alcançar, senão o golpe **resvala**, mas, **quando furada, absorve pouco** (a Absorção de Perfuração é baixa de propósito).
+A **Perfuração** funciona ao contrário: a armadura é **difícil de furar**, mas **quando furada, absorve pouco**. Cada armadura tem um **Nível** (Resistência à Perfuração, 0–3). Se o Nível de Perfuração da arma não alcançar o da armadura, o golpe **resvala**. A Absorção de Perfuração é baixa de propósito.
 
 A **Penalidade** incide nas ações físicas. O efeito da armadura no **Quase-Acerto** (bônus de margem + redução do raspão) é fixo pela classe: ver [Quase-Acerto](/regras/quase-acerto).
 
@@ -220,7 +228,7 @@ A **Penalidade** incide nas ações físicas. O efeito da armadura no **Quase-Ac
 
 </div>
 
-<p class="muted"><strong>Penalidade:</strong> incide em qualquer ação física, incluindo <strong>Ataque, Esquiva, Bloqueio, Deslocamento e Salto</strong> (no Deslocamento, na Corrida e nos Saltos, só a metade dela, arredondada para baixo: −1 m a cada 2 pontos nas medidas horizontais; no <a href="/centelha-rpg/regras/combate#salto-velocidade-3">Salto Vertical</a>, −10 cm a cada 2 pontos, até o mínimo de 0); para <strong>Furtividade e atividades delicadas, dobra</strong> (na Furtividade, esse dobro é a própria Circunstância da armadura na Dificuldade, +4 nas de −2 e +6 nas de −3, e é uma cobrança só: não se tira também do total). Na natação, a Circunstância da armadura (Cap. VIII, Nadar) também substitui a Penalidade.</p>
+<p class="muted"><strong>Penalidade:</strong> incide em qualquer ação física, incluindo <strong>Ataque, Esquiva, Bloqueio, Deslocamento e Salto</strong>. No Deslocamento, na Corrida e nos Saltos, vale só a metade dela, arredondada para baixo. Nas medidas horizontais, são −1 m a cada 2 pontos. No <a href="/centelha-rpg/regras/combate#salto-velocidade-3">Salto Vertical</a>, são −10 cm a cada 2 pontos, até o mínimo de 0. Para <strong>Furtividade e atividades delicadas, a Penalidade dobra</strong>. Na Furtividade, esse dobro é a própria Circunstância da armadura na Dificuldade, +4 nas de −2 e +6 nas de −3. É uma cobrança só: não se tira também do total. Na natação, a Circunstância da armadura (Cap. VIII, Nadar) também substitui a Penalidade.</p>
 
 <p class="muted"><strong>Empilhar:</strong> dá para vestir mais de uma peça (gambeson sob malha, p.ex.): vale a <strong>maior Absorção de cada categoria</strong>, o <strong>maior Nível</strong> (a Resistência à Perfuração NUNCA soma) e a <strong>soma das Penalidades</strong>. A placa te torna um tanque, mas mais fácil de acertar e furtivo péssimo. Armadura não reduz o Bloqueio diretamente, mas a Penalidade dela, sim.</p>
 
@@ -228,9 +236,11 @@ A **Penalidade** incide nas ações físicas. O efeito da armadura no **Quase-Ac
 
 ## Escudos
 
-O escudo não absorve: é **bônus de Defesa** (ajuda a *não* ser acertado), e só quando usado. Cada escudo tem **um valor de Defesa** que entra no seu **Bloqueio**, como a Defesa de uma arma. A **Penalidade** incide nas outras ações físicas (esquiva etc.), **nunca** no bloqueio do próprio escudo.
+O escudo não absorve. Quando usado, dá um **bônus de Defesa** que ajuda a *não* ser acertado. Cada escudo tem **um valor de Defesa** que entra no seu **Bloqueio**, como a Defesa de uma arma. A **Penalidade** incide nas outras ações físicas, como esquiva, e **nunca** no bloqueio do próprio escudo.
 
-Contra **projéteis rápidos** (flecha, virote, bala de funda, Shuriken, Mini-faca, Kunai, Adaga de Arremesso), o escudo é a *única* forma de bloquear (a Plumbata, lançada à mão, é a exceção: também se bloqueia com a arma): veja *Projéteis rápidos: só Esquiva ou escudo* em [Combate](/regras/combate). Só bloqueia quem tem um escudo **hábil** (cobre ≥30% do corpo, do Hoplon para cima num usuário Médio) e está **apto** a manejá-lo; sem isso, resta a Esquiva. O broquel e o targe são pequenos demais para isso; o **pavês** é o extremo oposto, a parede portátil do besteiro.
+Contra **projéteis rápidos** (flecha, virote, bala de funda, Shuriken, Mini-faca, Kunai, Adaga de Arremesso), o escudo é a *única* forma de bloquear. A exceção é a Plumbata: como é lançada à mão, também se bloqueia com a arma. Veja *Projéteis rápidos: só Esquiva ou escudo* em [Combate](/regras/combate).
+
+Para bloquear com o escudo, só vale um escudo **hábil** (cobre ≥30% do corpo, do Hoplon para cima num usuário Médio). Você também precisa estar **apto** a manejá-lo. Sem isso, resta a Esquiva. O broquel e o targe são pequenos demais para isso. O **pavês** é o extremo oposto, a parede portátil do besteiro.
 
 <div class="table-wrap">
 
@@ -256,9 +266,15 @@ O que uma criatura ou uma Arte estraga de propósito (a ferrugem, a corrosão, o
 
 **Consertar equipamento.** A Integridade e o Reparar são réguas diferentes: o Reparar é para objetos em geral; a Integridade, para armas, armaduras e escudos. Quem julga se uma peça ainda tem conserto é o Mestre.
 
-**Nível exigido.** Cada grau a recuperar pede um nível mínimo no ofício da peça (Ferreiro para o metal, Carpintaria para a madeira, e assim por diante): de avariada para inteira, **ofício 1**; de quebrada para avariada, **ofício 2**; peças de qualidade superior pedem 1 nível a mais. Com **Ofícios Gerais**, o nível exigido é 1 acima do ofício específico (o Mestre pode pedir 2 acima numa peça muito trabalhada): o escudo de madeira que pede Carpintaria 2 pede Ofícios Gerais 3, ou até 4. Quem tem o nível exigido conserta sem teste, no tempo normal do ofício.
+**Nível exigido.** Cada grau a recuperar pede um nível mínimo no ofício da peça (Ferreiro para o metal, Carpintaria para a madeira, e assim por diante). De avariada para inteira, exige **ofício 1**. De quebrada para avariada, exige **ofício 2**. Peças de qualidade superior pedem 1 nível a mais.
 
-**Abaixo do nível.** Dá para tentar com nível menor, mas o trabalho demora mais e pede teste. O tempo dobra a cada nível que falta; no fim, teste de **Raciocínio + o ofício usado, contra 10 + 5 por nível que falta**. Passou: a peça recupera o grau. Falhou por menos de 5: fica como estava, e o tempo se perdeu. Falhou por 5 ou mais: a peça piora um grau (a avariada quebra; a quebrada perde o conserto, se o Mestre julgar).
+Com **Ofícios Gerais**, o nível exigido é 1 acima do ofício específico. Numa peça muito trabalhada, o Mestre pode pedir 2 acima. O escudo de madeira que pede Carpintaria 2 pede Ofícios Gerais 3, ou até 4. Quem tem o nível exigido conserta sem teste, no tempo normal do ofício.
+
+**Abaixo do nível.** Dá para tentar com nível menor, mas o trabalho demora mais e pede teste. O tempo dobra a cada nível que falta. No fim, teste de **Raciocínio + o ofício usado, contra 10 + 5 por nível que falta**.
+
+- Se passar, a peça recupera o grau.
+- Se falhar por menos de 5, a peça fica como estava e o tempo se perdeu.
+- Se falhar por 5 ou mais, a peça piora um grau. A avariada quebra. A quebrada perde o conserto, se o Mestre julgar.
 
 **Quanto tempo.** O Mestre decide pelo estrago. Como referência: **1 dia** para um reparo simples, **2 ou 3 dias** para um reparo maior, **1 semana** para um reparo muito difícil.
 
@@ -266,7 +282,7 @@ O que uma criatura ou uma Arte estraga de propósito (a ferrugem, a corrosão, o
 
 ## A Interação Arma × Armadura
 
-A pedra-papel-tesoura sai dos números acima. **Os números desta lista são só os da ARMADURA**, direto da tabela: a [Absorção natural](/regras/combate) do defensor soma por cima, e ela não é igual nos três modos. Contra **Impacto** o corpo entra inteiro (**Vigor + Centelha**); contra **Corte** e **Perfuração** entra **só a Centelha**, porque a carne não para o fio nem a ponta.
+A pedra-papel-tesoura sai dos números acima. **Os números desta lista são só os da ARMADURA**, direto da tabela. A [Absorção natural](/regras/combate) do defensor soma por cima, e ela não é igual nos três modos. Contra **Impacto**, o corpo entra inteiro (**Vigor + Centelha**). Contra **Corte** e **Perfuração**, entra **só a Centelha**, porque a carne não para o fio nem a ponta.
 
 - **Placa completa × Corte** = **8** de Absorção: uma espada de topo abre poucos pontos; uma lâmina leve, quase nada. **Ninguém corta placa de leve**, mas um golpe forte ainda arranha.
 - **Placa × Perfurante nível 0–2** (flecha, arco, lança, adaga, qualquer besta, picareta) = **resvala**: o Nível 3 não é vencido. A placa completa é à prova de qualquer arma de mão ou de tiro perfurante, salvo Técnica que suba o Nível de Perfuração (as Penetrantes e as Rompe-Placa).

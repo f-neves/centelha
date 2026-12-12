@@ -47,7 +47,8 @@
     "empatia": 4
   },
   "habilidadesSec": {
-    "musculatura": 1
+    "musculatura": 1,
+    "voo": 3
   },
   "especialidades": {},
   "especialidadesSec": {},
@@ -84,7 +85,8 @@
     {
       "nome": "Montante",
       "arma": "montante",
-      "justificativa": "Montante do catálogo com duas mãos; jogada 24 com Armas"
+      "justificativa": "Montante do catálogo com duas mãos; jogada 24 com Armas",
+      "alcance": 2.18
     }
   ],
   "habilidadesEspeciais": [
@@ -331,6 +333,10 @@
     {
       "campo": "habilidadesEspeciais.Teleporte instantâneo",
       "motivo": "R1 e D-197. 1 uso grátis por cena. Cada uso extra custa 1 de Mana. Um uso de abertura até a definição do efeito. valor de molde, para a bancada (uso extra de 1 de Mana). Uso extra: falta grau de Alcance e Alvos (piso 0 pela T7, RT-134.6)."
+    },
+    {
+      "campo": "habilidadesSec.voo",
+      "motivo": "D-560 (T181, 11/12/2026): Voo 3, pela régua absoluta do verbete (nível 3, \"Pousa em galho, torre e convés, e aproveita a corrente.\"). Celestial de dois pares de asas, Destreza 5: o mesmo grupo do arconte-trombeta e do deva-astral (3). Antes: sem a chave. A velocidade está congelada (D-180, ponto 18)."
     }
   ]
 }

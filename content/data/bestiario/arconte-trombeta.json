@@ -43,7 +43,8 @@
   },
   "habilidadesSec": {
     "musculatura": 0,
-    "religiao": 4
+    "religiao": 4,
+    "voo": 3
   },
   "especialidades": {},
   "especialidadesSec": {},
@@ -82,7 +83,8 @@
     {
       "nome": "Montante",
       "arma": "montante",
-      "justificativa": "Arma do catálogo, montante; jogada maior entre Força e Destreza + Armas 5 + 2 × o menor entre Centelha 6 e Armas 5; um ataque por ação; Penalidade −2 da malha nas ações físicas, inclusive ataque"
+      "justificativa": "Arma do catálogo, montante; jogada maior entre Força e Destreza + Armas 5 + 2 × o menor entre Centelha 6 e Armas 5; um ataque por ação; Penalidade −2 da malha nas ações físicas, inclusive ataque",
+      "alcance": 1.9
     }
   ],
   "habilidadesEspeciais": [
@@ -254,6 +256,10 @@
     {
       "campo": "habilidadesEspeciais.Resistência à magia",
       "motivo": "R7. SR 25 da fonte passa a grau 2 (+4)."
+    },
+    {
+      "campo": "habilidadesSec.voo",
+      "motivo": "D-560 (T181, 11/12/2026): Voo 3, pela régua absoluta do verbete (nível 3, \"Pousa em galho, torre e convés, e aproveita a corrente.\"). Celestial alado, Destreza 5, Médio: os alados da casa ficam em 3 (deva-astral, hipogrifo, grifo, gárgula, harpia, wyvern). Antes: sem a chave. A velocidade está congelada (D-180, ponto 18)."
     }
   ]
 }

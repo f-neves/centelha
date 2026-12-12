@@ -111,7 +111,8 @@
       "nivelPerfuracao": 0,
       "acerto": 0,
       "bloqueiaComoArma": null,
-      "justificativa": "Ergue a cabeça e crava as presas de baixo para cima."
+      "justificativa": "Ergue a cabeça e crava as presas de baixo para cima.",
+      "alcance": 0.51
     },
     {
       "nome": "Investida",
@@ -128,7 +129,8 @@
       "nivelPerfuracao": null,
       "acerto": 0,
       "bloqueiaComoArma": null,
-      "justificativa": "Na ação de Investida, some a Força mais uma vez ao dano."
+      "justificativa": "Na ação de Investida, some a Força mais uma vez ao dano.",
+      "alcance": 0.51
     }
   ],
   "habilidadesEspeciais": [

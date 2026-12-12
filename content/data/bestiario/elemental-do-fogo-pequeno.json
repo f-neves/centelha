@@ -91,7 +91,8 @@
       "nivelPerfuracao": null,
       "acerto": 1,
       "bloqueiaComoArma": null,
-      "justificativa": "O braço de chama que bate e queima (site: 1 dado, 5 Ticks, \"cada acerto soma dano de fogo\"). Leve, gesto rápido de membro (`regra-construcao.md` §7). Tipo fogo: o dano é da chama, e não do peso. O fogo que gruda vai nas Manobras. Jogada: Destreza 3 + Briga 3 + 2 × o menor entre Centelha 1 e Briga 3 (2)"
+      "justificativa": "O braço de chama que bate e queima (site: 1 dado, 5 Ticks, \"cada acerto soma dano de fogo\"). Leve, gesto rápido de membro (`regra-construcao.md` §7). Tipo fogo: o dano é da chama, e não do peso. O fogo que gruda vai nas Manobras. Jogada: Destreza 3 + Briga 3 + 2 × o menor entre Centelha 1 e Briga 3 (2)",
+      "alcance": 0.48
     }
   ],
   "habilidadesEspeciais": [

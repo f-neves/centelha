@@ -91,7 +91,8 @@
       "nivelPerfuracao": 0,
       "acerto": 0,
       "bloqueiaComoArma": null,
-      "justificativa": "Era 2d6 + 10, média 17. Crânio de 90 cm e dentes de quebrar osso (Joeckel 1990; SVP 1999): \"mordida que agarra e torce\", Pesada. Golpe de boca, × 1. Sem força de mordida medida: N0, como o javali. Um ataque por ação (D-097)."
+      "justificativa": "Era 2d6 + 10, média 17. Crânio de 90 cm e dentes de quebrar osso (Joeckel 1990; SVP 1999): \"mordida que agarra e torce\", Pesada. Golpe de boca, × 1. Sem força de mordida medida: N0, como o javali. Um ataque por ação (D-097).",
+      "alcance": 0.75
     }
   ],
   "habilidadesEspeciais": [

@@ -112,7 +112,8 @@
       "nivelPerfuracao": 0,
       "acerto": 1,
       "bloqueiaComoArma": null,
-      "justificativa": "A Força sobe a 8 (era 1d6 − 2 + 7, média 8,5; D-115: \"Força 4 bate como Força 4 em qualquer criatura\"). Força × 1 (boca). N0 : força de bico não achada. A mordida de um filhote real numa mergulhadora inchou, infeccionou e deixou nódulo por 6 meses (DAN): veneno sem id no catálogo (nota)."
+      "justificativa": "A Força sobe a 8 (era 1d6 − 2 + 7, média 8,5; D-115: \"Força 4 bate como Força 4 em qualquer criatura\"). Força × 1 (boca). N0 : força de bico não achada. A mordida de um filhote real numa mergulhadora inchou, infeccionou e deixou nódulo por 6 meses (DAN): veneno sem id no catálogo (nota).",
+      "alcance": 2.42
     },
     {
       "nome": "Braços",
@@ -129,7 +130,8 @@
       "nivelPerfuracao": 0,
       "acerto": 1,
       "bloqueiaComoArma": null,
-      "justificativa": "A Força sobe a 8 (era 1d6 − 2 + 7, média 8,5). Os braços prendem pelas ventosas e apertam; abrem o agarrão. Força × 1 (membro). Um ataque por ação (D-097)."
+      "justificativa": "A Força sobe a 8 (era 1d6 − 2 + 7, média 8,5). Os braços prendem pelas ventosas e apertam; abrem o agarrão. Força × 1 (membro). Um ataque por ação (D-097).",
+      "alcance": 2.42
     }
   ],
   "habilidadesEspeciais": [

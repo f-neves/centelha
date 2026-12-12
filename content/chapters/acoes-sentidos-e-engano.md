@@ -7,15 +7,15 @@ resumo: "O que se percebe, o que se esconde, o que se negocia e o que se pede ao
 
 <p class="muted">Parte do capítulo <strong>Ações & Sistema</strong>. Os cinco modos de ação, de onde sai a Dificuldade, o que a Margem mede e as regras de ajuda estão em <a href="/centelha-rpg/regras/acoes-e-sistema">A Régua Comum</a>, e valem para tudo o que vem aqui.</p>
 
-Quatro famílias reunidas aqui, e elas têm em comum mais do que o tema: são as que ainda esperam regra fechada.
+As quatro famílias reunidas aqui têm em comum mais do que o tema. São as que ainda esperam regra fechada.
 
-**Esgueirar-se** é a única com ficha. Nas outras, o texto diz o que a ação é e qual jogada usar como ponto de partida, e a régua comum completa o resto.
+**Esgueirar-se** é a única com ficha. Nas outras, o texto diz o que a ação é e qual jogada usar como ponto de partida. A régua comum completa o resto.
 
 ## Sentidos e mente
 
-A família inteira ainda espera regra. O que segue é o que cada ação é e a jogada de partida.
+A família inteira ainda espera regra. A seguir, o texto diz o que cada ação é e qual é a jogada de partida.
 
-**Notar sem procurar** é [**Passiva**](/regras/acoes-e-sistema): o que o personagem percebe porque estava ali, não porque tentou. O número é (Percepção + Prontidão) × 2 + 2 × mín(Centelha, Prontidão), e é o Mestre que o consulta, muitas vezes sem avisar que consultou.
+**Notar sem procurar** é [**Passiva**](/regras/acoes-e-sistema): o que o personagem percebe porque estava ali, não porque tentou. O número é (Percepção + Prontidão) × 2 + 2 × mín(Centelha, Prontidão). O Mestre consulta esse número, muitas vezes sem avisar que consultou.
 
 | Quem observa | Perc + Pront | Valor Passivo (sem Centelha) |
 |---|:--:|:--:|
@@ -25,15 +25,15 @@ A família inteira ainda espera regra. O que segue é o que cada ação é e a j
 | Mestre de espiões, besta de faro apurado | 10 | 20 |
 
 - **Procurar.** Vasculhar o quarto, a estante, os bolsos do morto. Acumulada, Percepção + Investigação, intervalo de minuto.
-- **Enxergar longe, no escuro, na névoa.** Não é uma ação que se tenta, é a condição em que todas as outras acontecem. Entra como penalidade sobre tudo o que usa Percepção, e o mundo do jogo tem muito mais penumbra que sol a pino.
-- **Sinalizar à distância.** Fogo no alto do morro, fumaça, bandeira, espelho ao sol, um assobio que só o grupo conhece. É o contrário de enxergar longe, porque aqui você quer ser visto, e a dificuldade é ser visto **só por quem deve**. Direta, Percepção + Sobrevivência.
-- **Investigar.** Juntar peças, não achar objetos. É o passo seguinte ao procurar. Direta, Raciocínio + Investigação, e a conclusão pode estar errada sem que ninguém perceba na hora.
+- **Enxergar longe, no escuro, na névoa.** Não é uma ação que se tenta. É a condição em que todas as outras acontecem. Entra como penalidade sobre tudo o que usa Percepção. O mundo do jogo tem muito mais penumbra que sol a pino.
+- **Sinalizar à distância.** Fogo no alto do morro, fumaça, bandeira, espelho ao sol, um assobio que só o grupo conhece. É o contrário de enxergar longe, porque aqui você quer ser visto. A dificuldade é ser visto **só por quem deve**. Direta, Percepção + Sobrevivência.
+- **Investigar.** Juntar peças, não achar objetos. É o passo seguinte ao procurar. Direta, Raciocínio + Investigação. A conclusão pode estar errada sem que ninguém perceba na hora.
 - **Saber alguma coisa.** Lembrar, reconhecer, ter estudado aquilo antes. Direta, Inteligência + Conhecimentos Gerais, ou a secundária do assunto.
 - **Pesquisar.** Biblioteca, arquivo do templo, registro de cartório. Longa, Inteligência + Conhecimentos Gerais, intervalo de hora ou dia.
 - **Ler motivações.** Farejar a mentira e a intenção. Vive em [Relações Sociais](/regras/relacoes-sociais), contra a Defesa Social.
 - **Avaliar um item.** Dizer o que uma peça vale, se é autêntica, de onde veio. Direta, Inteligência + o Ofício da peça.
 - **Decifrar.** Cifra, língua morta, símbolo entalhado. Acumulada, Inteligência + Conhecimentos Gerais ou Ocultismo.
-- **Diagnosticar e socorrer.** Ler o corpo é Inteligência + Cura, e o Mestre decide se é preciso rolar; agir sobre ele com a mão é Raciocínio + Cura; dar um remédio para beber não pede teste.
+- **Diagnosticar e socorrer.** Ler o corpo é Inteligência + Cura. O Mestre decide se é preciso rolar. Agir sobre ele com a mão é Raciocínio + Cura. Dar um remédio para beber não pede teste.
 - **Orientar-se.** Saber onde você está e para que lado fica o que procura. Direta, Percepção + Sobrevivência.
 - **Rastrear.** Pegada, galho quebrado, cinza ainda morna. Acumulada, Percepção + Sobrevivência.
 
@@ -43,7 +43,7 @@ A família inteira ainda espera regra. O que segue é o que cada ação é e a j
 
 ### Esgueirar-se
 
-**Modo** · Acumulada para atravessar um trecho vigiado; Direta quando é um momento só, como passar por uma porta enquanto o guarda se vira.
+**Modo** · Acumulada para atravessar um trecho vigiado. Direta quando é um momento só, como passar por uma porta enquanto o guarda se vira.
 
 **Jogada** · Destreza + Furtividade, secundária **Ocultação**.
 
@@ -51,7 +51,7 @@ A família inteira ainda espera regra. O que segue é o que cada ação é e a j
 
 <p class="formula">Direta: passe do <b>Valor Passivo</b> do vigia · Acumulada: a Dificuldade é <b>70%</b> dele, e a suspeita se mede contra o <b>Valor Passivo inteiro</b></p>
 
-Num **trabalho de seguir alguém**, na cena vale a regra do Esgueirar, com o alvo no lugar do vigia: na Direta, contra o **Valor Passivo do alvo** (a Percepção Passiva dele); na Acumulada, contra 70% dele, com a suspeita medida contra o Passivo inteiro. O preço do trabalho usa o Valor Passivo inteiro ([Trabalhos e recompensas](/regras/custo-servicos#trabalhos-e-recompensas)).
+Num **trabalho de seguir alguém**, na cena vale a regra do Esgueirar, com o alvo no lugar do vigia. Na Direta, a jogada é contra o **Valor Passivo do alvo** (a Percepção Passiva dele). Na Acumulada, é contra 70% dele. A suspeita na Acumulada se mede contra o Passivo inteiro. O preço do trabalho usa o Valor Passivo inteiro ([Trabalhos e recompensas](/regras/custo-servicos#trabalhos-e-recompensas)).
 
 | Quem vigia | Valor Passivo | Dif na Acumulada |
 |---|:--:|:--:|
@@ -64,7 +64,14 @@ Havendo mais de um vigia, vale o **maior** Valor Passivo, e cada vigia a mais so
 
 **O Valor Passivo não é um alarme ligado o tempo todo.** Ficar abaixo dele não significa, por si só, que o vigia notou alguma coisa: significa que você não passou limpo.
 
-Na Acumulada, quem avança abaixo do Passivo progride e deixa rastro ao mesmo tempo: o progresso se conta contra a Dificuldade (os 70%), e a suspeita contra o Passivo inteiro. Um guarda de portão tem Passivo 10 e Dificuldade 7; uma jogada de 8 avança 1 e fica 2 abaixo do Passivo, na coluna "abaixo por menos de 6" da tabela abaixo. O que acontece depois depende do **estado** dele.
+Na Acumulada, quem avança abaixo do Passivo progride e deixa rastro ao mesmo tempo. O progresso se conta contra a Dificuldade (os 70%), e a suspeita contra o Passivo inteiro.
+
+<div class="callout exemplo">
+<span class="lbl">Exemplo</span>
+<p>Um guarda de portão tem Passivo 10 e Dificuldade 7. Uma jogada de 8 avança 1. A jogada fica 2 abaixo do Passivo, na coluna "abaixo por menos de 6" da tabela abaixo.</p>
+</div>
+
+O que acontece depois depende do **estado** dele.
 
 | Estado do vigia | Abaixo por menos de 6 | Abaixo por 6 ou mais |
 |---|---|---|
@@ -74,15 +81,15 @@ Na Acumulada, quem avança abaixo do Passivo progride e deixa rastro ao mesmo te
 
 A leitura é simples: **o estado de alerta é o que apaga a banda morta**. Um guarda que já viu alguém pular o muro detecta qualquer coisa abaixo do Valor Passivo, sem tolerância. O mesmo guarda numa noite entediada deixa passar o que raspou.
 
-**Suspeita** não é ser visto: é o vigia parar, olhar na direção, esperar. Custa o intervalo, o próximo sai com Dificuldade **+2**, e **duas suspeitas seguidas promovem o vigia de Normal para Alerta**.
+**Suspeita** não é ser visto. É o vigia parar, olhar na direção e esperar. Custa o intervalo. O próximo sai com Dificuldade **+2**. **Duas suspeitas seguidas promovem o vigia de Normal para Alerta**.
 
 **Acúmulo e intervalo** · o Acúmulo é o **comprimento do trecho exposto, em metros**. **Tick** no corredor com ronda passando, **minuto** no pátio, **hora** para atravessar um acampamento adormecido.
 
-**A Margem** · não compra terreno por cima: o excedente da jogada já é o terreno andado. O que mais ela compra, o Mestre decide ([a Margem na Acumulada](/regras/acoes-e-sistema#acumulada)); um exemplo: cada Margem **congela um intervalo**, com o vigia olhando para o outro lado enquanto o relógio da cena não anda.
+**A Margem** · não compra terreno por cima. O excedente da jogada já é o terreno andado. O Mestre decide o que mais ela compra ([a Margem na Acumulada](/regras/acoes-e-sistema#acumulada)). Por exemplo, cada Margem **congela um intervalo**, com o vigia olhando para o outro lado enquanto o relógio da cena não anda.
 
-**Falha** · a banda morta existe, mas não devolve metros: devolve suspeita ou detecção, pela tabela acima. **Em furtividade não se escorrega um pouco.** O progresso conquistado nunca é perdido; o que se perde é o anonimato, e esse não volta.
+**Falha** · a banda morta existe, mas não devolve metros. Devolve suspeita ou detecção, pela tabela acima. **Em furtividade não se escorrega um pouco.** O progresso conquistado nunca é perdido. O que se perde é o anonimato, e esse não volta.
 
-**Ajuda** · **teste coletivo**. A Dificuldade sobe +2 por pessoa, rola quem tem o pior pool, e os outros apoiam. O sujeito de armadura de placas é o problema do grupo, e a regra diz isso com número.
+**Ajuda** · **teste coletivo**. A Dificuldade sobe +2 por pessoa. Rola quem tem o pior pool, e os outros apoiam. O sujeito de armadura de placas é o problema do grupo, e a regra diz isso com número.
 
 **Circunstância** · escuridão **−4** · chuva, vento ou barulho de fundo **−2** · distração criada por outro personagem **−2** · armadura: **o dobro da Penalidade dela** (+4 nas de −2, +6 nas de −3, para toda armadura com Penalidade; é a Penalidade da armadura, cobrada uma vez só, aqui) · carga acima da faixa Leve **+2** · cascalho, folha seca ou tábua solta **+2** · campo aberto e iluminado **+4**.
 
@@ -90,8 +97,8 @@ A leitura é simples: **o estado de alerta é o que apaga a banda morta**. Um gu
 
 ### As que ainda não têm ficha
 
-- **Esconder-se.** Sumir de vista e continuar sumido, que é coisa diferente de atravessar. Direta, Destreza + Furtividade, secundária Ocultação.
-- **Criar distração.** Uma pedra jogada longe, um barulho na hora certa. Direta, Raciocínio + Manha, e o efeito é rebaixar o estado do vigia por um intervalo.
+- **Esconder-se.** Sumir de vista e continuar sumido. Isso é diferente de atravessar. Direta, Destreza + Furtividade, secundária Ocultação.
+- **Criar distração.** Uma pedra jogada longe, um barulho na hora certa. Direta, Raciocínio + Manha. O efeito é rebaixar o estado do vigia por um intervalo.
 - **Roubar.** A bolsa no cinto, a chave no gancho. Direta, Destreza + Prestidigitação contra a Percepção Passiva da vítima.
 - **Arrombar fechadura.** Acumulada, Destreza + Prestidigitação, secundária Abrir Mecanismos, intervalo de minuto.
 - **Desarmar armadilha.** Direta, Destreza + Prestidigitação, secundária Abrir Mecanismos. **Achar** a armadilha antes de pisar nela é outra ação, com Ocultação.
@@ -105,7 +112,7 @@ A leitura é simples: **o estado de alerta é o que apaga a banda morta**. Um gu
 
 ## Social
 
-Quase tudo o que é troca social prolongada vive em [Relações Sociais](/regras/relacoes-sociais). Aquele capítulo tem régua própria: o **cortejo com calma** (a Influência Estendida) é um modo só, não rola dado para avançar, e mede o tempo em intervalos de 8 dias ajustados pela longevidade de quem corteja, e não nos degraus da escada deste capítulo.
+Quase tudo o que é troca social prolongada vive em [Relações Sociais](/regras/relacoes-sociais). Aquele capítulo tem régua própria. O **cortejo com calma** (a Influência Estendida) é um modo só. Não rola dado para avançar. O tempo se mede em intervalos de 8 dias ajustados pela longevidade de quem corteja. O cortejo não usa os degraus da escada deste capítulo para medir o tempo.
 
 O que fica de fora dele, e ainda espera ficha:
 
@@ -113,21 +120,22 @@ O que fica de fora dele, e ainda espera ficha:
 - **Apostar.** Dado, carta, briga de galo, e a mesa em volta deles. O que se descobre sentado ali costuma valer mais que o dinheiro. Direta, Perspicácia + Manha, secundária Submundo quando a mesa é do ramo. Trapacear é outra ação, na família de Furtividade.
 - **Etiqueta.** Não dar vexame onde as regras não estão escritas. Passiva, Compostura + Sociabilidade.
 - **Interrogar.** Arrancar informação de quem não quer dar. É interação social, e vive em [Relações Sociais](/regras/relacoes-sociais): Ataque Social, Influência + Interrogatório, contra a Defesa Social de quem responde.
-- **Colher boato** e **plantar boato.** Longa, Influência + Manha, intervalo de dia. Um boato bem posto trabalha sozinho.
+- **Colher boato.** Longa, Influência + Manha, intervalo de dia.
+- **Plantar boato.** Longa, Influência + Manha, intervalo de dia. Um boato bem posto trabalha sozinho.
 - **Lidar com animal.** Direta, Influência + Adestramento.
-- **Reputação** não é ação, é estado: desconta passos do Neutro na Régua de Relação com quem a conhece (Cap. VII), e não soma na jogada.
+- **Reputação** não é ação. É estado. Desconta passos do Neutro na Régua de Relação com quem a conhece (Cap. VII). Não soma na jogada.
 
 ---
 
 ## Fé e o sobrenatural
 
-Esta família inteira ainda espera regra, e depende da mecânica de poder divino, que é frente à parte.
+Esta família inteira ainda espera regra. Ela depende da mecânica de poder divino, que é frente à parte.
 
-- **Rezar.** Atrair a atenção de um deus. Longa, Compostura + Religião, e o que se ganha é atenção, não milagre garantido. A descrição da reza troca o Atributo ([regra geral](/regras/coracao-do-sistema#quem-escolhe-o-par)): Vigor para provação, sacrifício ou autopunição; Influência para pedir algo a uma entidade específica, quase uma negociação; Inteligência para uma reza feita por símbolos complexos. Conforme a entidade, a situação e a cena, o Mestre pode pedir outra jogada, com outra Habilidade. A Firula, se houver, soma o bônus por cima.
+- **Rezar.** Atrair a atenção de um deus. Longa, Compostura + Religião. O que se ganha é atenção, não milagre garantido. A descrição da reza troca o Atributo ([regra geral](/regras/coracao-do-sistema#quem-escolhe-o-par)). Vigor para provação, sacrifício ou autopunição. Influência para pedir algo a uma entidade específica, quase uma negociação. Inteligência para uma reza feita por símbolos complexos. Conforme a entidade, a situação e a cena, o Mestre pode pedir outra jogada, com outra Habilidade. A Firula, se houver, soma o bônus por cima.
 - **Ritual menor.** Bênção da colheita, praga, adivinhação. Longa, Inteligência + Ritualismo.
-- **Exorcizar.** O espírito na casa, a coisa que ficou. Acumulada, Influência + Ocultismo ou Religião. A descrição troca o Atributo, como no Rezar: Vigor para um exorcismo de resistência física e jejum, Inteligência para um ritual de símbolos. A Firula, se houver, soma o bônus por cima.
+- **Exorcizar.** O espírito na casa, a coisa que ficou. Acumulada, Influência + Ocultismo ou Religião. A descrição troca o Atributo, como no Rezar. Vigor para um exorcismo de resistência física e jejum. Inteligência para um ritual de símbolos. A Firula, se houver, soma o bônus por cima.
 - **Reconhecer o sobrenatural.** Direta, Inteligência + Ocultismo.
-- **Meditar.** Recolher-se e aquietar o corpo e a cabeça. Longa, Compostura + Meditação. A Força de Vontade não volta por esta jogada: a noite passada em meditação conta como noite de sono para recuperá-la (Cap. III). (A Mana que a hora de meditação devolve está no verbete Meditação, nas Habilidades Secundárias.)
+- **Meditar.** Recolher-se e aquietar o corpo e a cabeça. Longa, Compostura + Meditação. A Força de Vontade não volta por esta jogada. A noite passada em meditação conta como noite de sono para recuperá-la (Cap. III). A Mana que a hora de meditação devolve está no verbete Meditação, nas Habilidades Secundárias.
 - **Interpretar presságio.** O sonho repetido, o voo dos pássaros. Direta, Perspicácia + Ocultismo.
 
 ---

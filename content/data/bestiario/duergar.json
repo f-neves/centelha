@@ -87,7 +87,8 @@
     {
       "nome": "Machado",
       "arma": "machado",
-      "justificativa": "A arma do livro (`armas.json`, `machado`): Média, Velocidade 6, Acerto +1, Defesa 0, ★C · I. A Centelha soma inteira. Jogada: Força 3 + Armas 2 + 2 × o menor entre Centelha 1 e Armas 2 (2)"
+      "justificativa": "A arma do livro (`armas.json`, `machado`): Média, Velocidade 6, Acerto +1, Defesa 0, ★C · I. A Centelha soma inteira. Jogada: Força 3 + Armas 2 + 2 × o menor entre Centelha 1 e Armas 2 (2)",
+      "alcance": 1.28
     }
   ],
   "habilidadesEspeciais": [

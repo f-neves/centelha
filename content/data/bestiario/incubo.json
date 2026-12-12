@@ -2,7 +2,7 @@
   "id": "incubo",
   "idAntigo": "mon-incubo",
   "nome": "Íncubo",
-  "nomeIngles": "Demon, Incubus",
+  "nomeIngles": "Incubus",
   "categoria": "corruptor",
   "papel": "elite",
   "ameaca": 4,
@@ -10,23 +10,23 @@
   "corpo": {
     "postura": "bípede, de pé, ereto; voa",
     "apoio": "bipede",
-    "altura": 1.75,
-    "largura": 0.44,
-    "profundidade": 0.22,
+    "altura": 1.85,
+    "largura": 0.46,
+    "profundidade": 0.24,
     "comprimento": null,
-    "massa": 59,
-    "area": 0.68,
+    "massa": 87,
+    "area": 0.76,
     "posturaDoTamanho": "silhueta de frente, de pé"
   },
   "couraca": 0,
   "atributos": {
-    "forca": 3,
-    "destreza": 5,
+    "forca": 4,
+    "destreza": 4,
     "vigor": 6,
     "percepcao": 4,
     "inteligencia": 5,
     "raciocinio": 5,
-    "influencia": 8,
+    "influencia": 7,
     "perspicacia": 7,
     "compostura": 6
   },
@@ -35,27 +35,26 @@
     "bloqueio": 0,
     "esquiva": 1,
     "atletismo": 2,
-    "furtividade": 3,
+    "furtividade": 4,
     "integridade": 6,
     "prontidao": 2,
     "resistencia": 3,
     "empatia": 3,
-    "persuasao": 4,
+    "persuasao": 3,
     "manha": 4,
-    "sociabilidade": 4,
-    "politica": 2,
-    "ocultismo": 2
+    "sociabilidade": 3,
+    "ocultismo": 3
   },
   "habilidadesSec": {
-    "seducao": 5,
+    "seducao": 4,
     "disfarce": 4,
     "voo": 2,
-    "musculatura": 1
+    "musculatura": 2
   },
   "especialidades": {
-    "persuasao": [
+    "furtividade": [
       {
-        "foco": "seduzir",
+        "foco": "entrar em casa à noite",
         "valor": 2,
         "origem": "livro"
       }
@@ -63,13 +62,13 @@
   },
   "especialidadesSec": {},
   "virtudes": {
-    "bravura": 5,
+    "bravura": 4,
     "compaixao": 1,
     "conviccao": 5,
-    "temperanca": 4
+    "temperanca": 5
   },
   "vontade": 9,
-  "aparencia": 9,
+  "aparencia": 8,
   "deslocamento": {
     "terra": {
       "batalha": 3,
@@ -101,12 +100,31 @@
       "nivelPerfuracao": 0,
       "acerto": 1,
       "bloqueiaComoArma": null,
-      "justificativa": "O \"Golpe planar\" do site (1 dado, 5 Ticks, corte): as unhas de mão humana, gesto rápido de membro, Leve (`regra-construcao.md` §7). Jogada: Destreza 5 + Briga 5 + 2 × o menor entre Centelha 4 e Briga 5 (8)"
+      "justificativa": "As unhas de mão humana, gesto rápido de membro, Leve (`regra-construcao.md` §7), como a súcubo. Jogada: Força 4 + Briga 5 + 2 × o menor entre Centelha 4 e Briga 5 (8)",
+      "alcance": 0.74
     }
   ],
   "habilidadesEspeciais": [
     {
-      "nome": "Beijo dreno",
+      "nome": "Sono",
+      "formas": "todas",
+      "classe": "regra da ficha",
+      "base": {
+        "arte": "fascinacao",
+        "nivel": 4
+      },
+      "categoria": "magia",
+      "ativacao": "uma ação, Velocidade 6, o olhar ou o sussurro em quem o vê ou o ouve. O efeito sai no Tick do Golpe",
+      "duracao": "até 1 hora, ou até a vítima sofrer dano",
+      "alcance": "9 m",
+      "area": "um alvo",
+      "efeito": "Se a jogada vencer a Defesa Mental e o alvo não recusar pelo Resistir, ele fica Dormindo (Defesas 0) e sonha com o íncubo. Qualquer dano o acorda. Um aliado também pode acordá-lo gastando uma ação de Velocidade 5 para sacudi-lo",
+      "dano": "nenhum",
+      "resistencia": "Influência + Ocultismo do íncubo contra a Defesa Mental do alvo, com o Resistir do livro",
+      "limiteDeUso": "Usos grátis: 1 por cena. Cada uso extra custa 1 de Energia"
+    },
+    {
+      "nome": "Peso no peito",
       "formas": "todas",
       "classe": "regra da ficha",
       "base": {
@@ -114,14 +132,28 @@
         "nivel": 4
       },
       "categoria": "sobrenatural",
-      "ativacao": "uma ação, Velocidade 6, o beijo em quem está Agarrado, Dominado ou se deixa beijar",
+      "ativacao": "uma ação, Velocidade 6, as mãos ou o corpo sobre quem está Dormindo",
       "duracao": "instantânea",
       "alcance": "toque",
       "area": "um alvo",
-      "efeito": "bebe a vida da vítima com o beijo e se fecha com ela; deixa a vítima exausta",
+      "efeito": "pesa sobre o peito da vítima e bebe a vida dela pelo sonho; ela acorda exausta, sem fôlego, lembrando só de um sonho pesado",
       "dano": "1d6 + Centelha, que ele recupera em PV",
-      "resistencia": "corpo, contra Influência + Sedução dele; quem passa não perde nada",
+      "resistencia": "corpo, contra Influência + Sedução dele; quem passa acorda sem perder nada e vê o íncubo como ele é",
       "limiteDeUso": "Usos grátis: 1 por cena. Cada uso extra custa 1 de Energia"
+    },
+    {
+      "nome": "Visita no sonho",
+      "formas": "todas",
+      "classe": "sem regra ainda",
+      "categoria": "sobrenatural",
+      "efeito": "entra no sonho de quem dorme na mesma casa e fala com a vítima ali, com o rosto que ela deseja; quem acorda lembra dele como de um amante ou de um pesadelo, e passa a esperar a noite seguinte"
+    },
+    {
+      "nome": "Entra pela fresta",
+      "formas": "todas",
+      "classe": "sem regra ainda",
+      "categoria": "sobrenatural",
+      "efeito": "à noite, entra no quarto trancado pela fresta da porta ou da janela, como fumaça, e sai do mesmo jeito"
     },
     {
       "nome": "Encanto",
@@ -144,13 +176,6 @@
       "categoria": "inato"
     },
     {
-      "nome": "aproximação livre",
-      "formas": "todas",
-      "classe": "sem regra ainda",
-      "categoria": "inato",
-      "efeito": "a sedução que dá certo abre uma ação livre de aproximação ou de distração"
-    },
-    {
       "nome": "Mudar de forma",
       "formas": "todas",
       "classe": "regra da ficha",
@@ -163,29 +188,10 @@
       "duracao": "até ele desfazer com outra ação",
       "alcance": "o próprio corpo",
       "area": "não se aplica",
-      "efeito": "assume o rosto, a voz e o corpo de qualquer humanoide Médio, sem diferença que se veja sem magia; os números ficam os dele, e as asas somem. Use o perfil da forma. O restante é herdado. O equipamento só acompanha quando indicado",
+      "efeito": "assume o rosto, a voz e o corpo de qualquer humanoide Médio, de preferência o de alguém que a vítima ama, sem diferença que se veja sem magia; os números ficam os dele, e as asas somem. Use o perfil da forma. O restante é herdado. O equipamento só acompanha quando indicado",
       "dano": "nenhum",
       "resistencia": "nenhum; quem tem visão verdadeira vê a forma real",
       "limiteDeUso": "à vontade. Usar repetidamente causa esforço e pode levar ao cansaço. Sem custo"
-    },
-    {
-      "nome": "Teleporte",
-      "formas": "todas",
-      "classe": "regra da ficha",
-      "base": {
-        "arte": "conjuracao",
-        "nivel": 4,
-        "efeito": "fresta"
-      },
-      "categoria": "magia",
-      "ativacao": "uma ação, Velocidade 8",
-      "duracao": "instantânea",
-      "alcance": "60 m",
-      "area": "o próprio íncubo",
-      "efeito": "Reaparece num ponto que vê ou conhece bem no mesmo plano, levando o que carrega. Pode sair de um agarrão. Outros viajantes só seguem dentro do limite declarado, voluntários e em contato",
-      "dano": "nenhum",
-      "resistencia": "nenhum",
-      "limiteDeUso": "1 uso grátis por cena. Cada uso extra custa 1 de Energia"
     },
     {
       "nome": "arma abençoada fere inteira",
@@ -204,9 +210,9 @@
   ],
   "comoLuta": [
     {
-      "nome": "sedutor paciente",
+      "nome": "o que vem à noite",
       "formas": "todas",
-      "texto": "evita a luta; estuda a vítima, assume o rosto que ela deseja, encanta, beija e some pelo teleporte; quando luta, fica no ar e foge antes de cair."
+      "texto": "evita a luta; faz dormir quem vigia, entra pela fresta, pesa sobre a vítima e sai antes do galo. Acordado e cercado, faz dormir o mais perigoso, bate com as garras e foge pelo ar."
     }
   ],
   "sentidos": [
@@ -223,9 +229,9 @@
   ],
   "fisiologia": {
     "respiracao": "ar",
-    "camuflagem": "a forma humana que escolhe",
-    "mente": "inteligente, demoníaca, paciente e calculista",
-    "tracos": "homem de beleza perfeita demais para ser natural, com pequenos chifres, asas de morcego e cauda fina, que ele esconde na forma humana"
+    "camuflagem": "a forma humana que escolhe; à noite, a sombra do quarto",
+    "mente": "inteligente, demoníaca, paciente e possessiva",
+    "tracos": "homem de beleza sombria, de olhos escuros demais, pequenos chifres, asas de morcego e cauda fina, que ele esconde na forma humana; o quarto em que entra fica frio e pesado"
   },
   "aptidoes": {
     "montaria": false,
@@ -234,10 +240,10 @@
   },
   "comportamento": {
     "social": "sozinho, ou a serviço de um senhor demoníaco",
-    "atividade": "noturna, de preferência",
-    "dieta": "a energia vital e as emoções roubadas",
-    "caca": "seduz e corrompe aos poucos",
-    "dianteDeGente": "seduz, espia e corrompe"
+    "atividade": "noturna",
+    "dieta": "a energia vital de quem dorme",
+    "caca": "escolhe uma vítima e volta a ela noite após noite, até esvaziá-la",
+    "dianteDeGente": "some antes de ser visto; acordado, mente e foge"
   },
   "ecologia": {
     "terreno": [
@@ -247,7 +253,7 @@
       "extraplanar"
     ]
   },
-  "descricao": "Demônio de beleza perfeita demais para ser natural, que estuda a vítima, assume o rosto e a voz de quem ela deseja e a conduz passo a passo até a ruína. Vive da vida roubada em beijos e infiltra cortes e conventos como espião e corruptor.",
+  "descricao": "Demônio de beleza sombria que vem quando a casa dorme: faz dormir quem vigia, entra pela fresta da porta, pesa sobre o peito da vítima e bebe a vida dela pelo sonho. Volta noite após noite, com o rosto de quem ela ama, até não sobrar nada.",
   "lore": [
     {
       "titulo": "Comportamento",
@@ -296,8 +302,48 @@
   },
   "revisao": [
     {
-      "campo": "ficha",
-      "motivo": "ficha provisória derivada da súcubo (mesma categoria, papel, ameaça e números; texto no masculino); o autor ou a revisão ajustam números e lore depois"
+      "campo": "habilidadesEspeciais.Sono",
+      "motivo": "números sugeridos pela ficha (D-197)"
+    },
+    {
+      "campo": "habilidadesEspeciais.Peso no peito",
+      "motivo": "números sugeridos pela ficha (D-197)"
+    },
+    {
+      "campo": "atributos.influencia",
+      "motivo": "Acima do teto humano pela Centelha (D-143). Um degrau abaixo da súcubo (8): ele não precisa convencer quem está acordado; trabalha com quem dorme e com quem já sonhou com ele; 7, e não 8; `aparencia`: 8, e não 9; `sociabilidade`: 3, e não 4, com a Defesa Social 28 para 24"
+    },
+    {
+      "campo": "corpo.altura",
+      "motivo": "Um pouco acima da súcubo (1,75 m) e da média humana: o íncubo do folclore é o peso que esmaga o peito de quem dorme"
+    },
+    {
+      "campo": "aparencia",
+      "motivo": "Degrau 8: belo, de uma beleza sombria; um degrau abaixo da súcubo (9), que vive de ser vista acordada. A Aparência mede a beleza (D-205)"
+    },
+    {
+      "campo": "comportamento.atividade",
+      "motivo": "o folclore: vem enquanto a casa dorme"
+    },
+    {
+      "campo": "comportamento.dieta",
+      "motivo": "o folclore, como a súcubo"
+    },
+    {
+      "campo": "comportamento.caca",
+      "motivo": "o folclore"
+    },
+    {
+      "campo": "comportamento.dianteDeGente",
+      "motivo": ""
+    },
+    {
+      "campo": "atributos.forca",
+      "motivo": "4, e não 3; `destreza`: 4, e não 5. Dano médio 8,5 para 9,5; Esquiva 14 para 12, Bloqueio 10 para 8"
+    },
+    {
+      "campo": "ameaca",
+      "motivo": "Ameaça sem medição do Desafio na bancada (T23, B40)"
     }
   ]
 }

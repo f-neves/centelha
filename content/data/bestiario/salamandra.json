@@ -86,7 +86,8 @@
     {
       "nome": "Lança",
       "arma": "lanca",
-      "justificativa": "A arma do livro (`armas.json`, `lanca`), no lugar do \"Golpe planar\" do site (1 dado, corte, 5 Ticks): Haste média, duas mãos, Velocidade 6, Acerto +1, Defesa +2, ★P(N1), alcance. Duas mãos somam a Força dobrada (`armas-e-armaduras.md`). A Centelha soma inteira. A ponta em brasa vai nas Manobras. Jogada: Força 5 + Armas 5 + 2 × o menor entre Centelha 3 e Armas 5 (6)"
+      "justificativa": "A arma do livro (`armas.json`, `lanca`), no lugar do \"Golpe planar\" do site (1 dado, corte, 5 Ticks): Haste média, duas mãos, Velocidade 6, Acerto +1, Defesa +2, ★P(N1), alcance. Duas mãos somam a Força dobrada (`armas-e-armaduras.md`). A Centelha soma inteira. A ponta em brasa vai nas Manobras. Jogada: Força 5 + Armas 5 + 2 × o menor entre Centelha 3 e Armas 5 (6)",
+      "alcance": 2.41
     },
     {
       "nome": "Cauda",
@@ -103,7 +104,8 @@
       "nivelPerfuracao": 0,
       "acerto": 0,
       "bloqueiaComoArma": null,
-      "justificativa": "O corpo de serpente que chicoteia: Média, e a massa do corpo inteiro empurra, Força × 2 (`regra-construcao.md` §7; erro 7.6). A Constrição vai nas Manobras. Jogada: Força 5 + Armas 5 + 2 × o menor entre Centelha 3 e Armas 5 (6)"
+      "justificativa": "O corpo de serpente que chicoteia: Média, e a massa do corpo inteiro empurra, Força × 2 (`regra-construcao.md` §7; erro 7.6). A Constrição vai nas Manobras. Jogada: Força 5 + Armas 5 + 2 × o menor entre Centelha 3 e Armas 5 (6)",
+      "alcance": 0.81
     }
   ],
   "habilidadesEspeciais": [

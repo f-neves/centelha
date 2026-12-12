@@ -100,7 +100,8 @@
       "nivelPerfuracao": null,
       "acerto": 0,
       "bloqueiaComoArma": null,
-      "justificativa": "O \"Golpe planar\" do site na forma de vento: o redemoinho bate com a força do corpo, Média (`regra-construcao.md` §7). A Centelha soma inteira. Jogada: Força 6 + Briga 5 + 2 × o menor entre Centelha 4 e Briga 5 (8)"
+      "justificativa": "O \"Golpe planar\" do site na forma de vento: o redemoinho bate com a força do corpo, Média (`regra-construcao.md` §7). A Centelha soma inteira. Jogada: Força 6 + Briga 5 + 2 × o menor entre Centelha 4 e Briga 5 (8)",
+      "alcance": 0.72
     },
     {
       "nome": "Rajada cortante",
@@ -283,7 +284,8 @@
       "ataques": [
         {
           "nome": "Espada longa",
-          "arma": "espada-longa"
+          "arma": "espada-longa",
+          "alcance": 1.52
         }
       ]
     }

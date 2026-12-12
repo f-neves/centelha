@@ -79,7 +79,8 @@
       "nivelPerfuracao": 0,
       "acerto": 0,
       "bloqueiaComoArma": null,
-      "justificativa": "O braço enfaixado esmaga com o peso do corpo. Jogada: Força 7 + Briga 5 + 2 × o menor entre Centelha 4 e Briga 5 (8)"
+      "justificativa": "O braço enfaixado esmaga com o peso do corpo. Jogada: Força 7 + Briga 5 + 2 × o menor entre Centelha 4 e Briga 5 (8)",
+      "alcance": 0.72
     }
   ],
   "habilidadesEspeciais": [

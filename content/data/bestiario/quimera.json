@@ -96,7 +96,8 @@
       "nivelPerfuracao": 0,
       "acerto": 0,
       "bloqueiaComoArma": null,
-      "justificativa": "A mordida de felino grande, Média, como a do leão. Jogada: Força 8 + Briga 5 + 2 × o menor entre Centelha 3 e Briga 5 (6)"
+      "justificativa": "A mordida de felino grande, Média, como a do leão. Jogada: Força 8 + Briga 5 + 2 × o menor entre Centelha 3 e Briga 5 (6)",
+      "alcance": 1.13
     },
     {
       "nome": "Chifrada de cabra",
@@ -113,7 +114,8 @@
       "nivelPerfuracao": null,
       "acerto": 0,
       "bloqueiaComoArma": 1,
-      "justificativa": "A marrada de chifre com o pescoço atrás, Média, como a chifrada do auroque; o chifre bloqueia como arma (D-100). Jogada: Força 8 + Briga 5 + 2 × o menor entre Centelha 3 e Briga 5 (6)"
+      "justificativa": "A marrada de chifre com o pescoço atrás, Média, como a chifrada do auroque; o chifre bloqueia como arma (D-100). Jogada: Força 8 + Briga 5 + 2 × o menor entre Centelha 3 e Briga 5 (6)",
+      "alcance": 1.13
     },
     {
       "nome": "Mordida de dragão",
@@ -130,7 +132,8 @@
       "nivelPerfuracao": 0,
       "acerto": 0,
       "bloqueiaComoArma": null,
-      "justificativa": "A mordida de cabeça de dragão, Média, como a do filhote de dragão vermelho. Jogada: Força 8 + Briga 5 + 2 × o menor entre Centelha 3 e Briga 5 (6)"
+      "justificativa": "A mordida de cabeça de dragão, Média, como a do filhote de dragão vermelho. Jogada: Força 8 + Briga 5 + 2 × o menor entre Centelha 3 e Briga 5 (6)",
+      "alcance": 1.13
     },
     {
       "nome": "Sopro dracônico",

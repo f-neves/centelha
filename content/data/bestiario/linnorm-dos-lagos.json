@@ -42,7 +42,8 @@
   },
   "habilidadesSec": {
     "natacao": 4,
-    "musculatura": 4
+    "musculatura": 4,
+    "voo": 3
   },
   "especialidades": {
     "prontidao": [
@@ -103,7 +104,8 @@
       "nivelPerfuracao": 3,
       "acerto": 0,
       "bloqueiaComoArma": null,
-      "justificativa": "Mordida de predador grande (`regra-construcao.md` §7), N3 como a dos dragões adultos. Golpe de boca: Força × 1. Inocula o veneno (Veneno e doença) . Jogada: Força 13 + Briga 5 + 2 × o menor entre Centelha 6 e Briga 5 (10)"
+      "justificativa": "Mordida de predador grande (`regra-construcao.md` §7), N3 como a dos dragões adultos. Golpe de boca: Força × 1. Inocula o veneno (Veneno e doença) . Jogada: Força 13 + Briga 5 + 2 × o menor entre Centelha 6 e Briga 5 (10)",
+      "alcance": 10.8
     },
     {
       "nome": "Garras",
@@ -120,7 +122,8 @@
       "nivelPerfuracao": 0,
       "acerto": 0,
       "bloqueiaComoArma": null,
-      "justificativa": "Patada de predador grande, Média (§7), como nos dragões. Bloqueia como a mão nua (D-100). Jogada: Força 13 + Briga 5 + 2 × o menor entre Centelha 6 e Briga 5 (10)"
+      "justificativa": "Patada de predador grande, Média (§7), como nos dragões. Bloqueia como a mão nua (D-100). Jogada: Força 13 + Briga 5 + 2 × o menor entre Centelha 6 e Briga 5 (10)",
+      "alcance": 10.8
     },
     {
       "nome": "Cauda",
@@ -137,7 +140,8 @@
       "nivelPerfuracao": null,
       "acerto": 0,
       "bloqueiaComoArma": null,
-      "justificativa": "A \"Cauda\" do site (impacto, \"pode agarrar e constringir\"): o corpo de 36 m varre com o peso, Pesada (§7). Força × 2: a massa do corpo inteiro empurra a cauda (manual, seção 3: \"× 2 quando a massa do corpo inteiro empurra (investida, pisão, cauda)\"). Jogada: Força 13 + Briga 5 + 2 × o menor entre Centelha 6 e Briga 5 (10)"
+      "justificativa": "A \"Cauda\" do site (impacto, \"pode agarrar e constringir\"): o corpo de 36 m varre com o peso, Pesada (§7). Força × 2: a massa do corpo inteiro empurra a cauda (manual, seção 3: \"× 2 quando a massa do corpo inteiro empurra (investida, pisão, cauda)\"). Jogada: Força 13 + Briga 5 + 2 × o menor entre Centelha 6 e Briga 5 (10)",
+      "alcance": 10.8
     },
     {
       "nome": "Sopro ácido",
@@ -464,6 +468,10 @@
     {
       "campo": "habilidadesEspeciais.Regeneração 15",
       "motivo": "Antes: sem regra e sem nível. N 15 pela referência Tarn Linnorm (Archives of Nethys)."
+    },
+    {
+      "campo": "habilidadesSec.voo",
+      "motivo": "D-560 (T181, 11/12/2026): Voo 3, pela régua absoluta do verbete (nível 3, \"Pousa em galho, torre e convés, e aproveita a corrente.\"). Serpente-dragão sem asas que voa por poder (corpo.postura): os dragões da casa ficam em 3 (azul, verde e vermelho adultos, wyvern). Antes: sem a chave. A velocidade está congelada (D-180, ponto 18)."
     }
   ]
 }

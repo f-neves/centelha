@@ -110,7 +110,8 @@
       "nivelPerfuracao": 0,
       "acerto": 0,
       "bloqueiaComoArma": null,
-      "justificativa": "Não muda: a Força fica 4. Morde e segura com o corpo atrás: Média (`regra-construcao.md` §7), como o lobo. N0: de 946 a 1.063 N no canino estimados pelo crânio (Ellis et al. 2009); abaixo de 4.000 N."
+      "justificativa": "Não muda: a Força fica 4. Morde e segura com o corpo atrás: Média (`regra-construcao.md` §7), como o lobo. N0: de 946 a 1.063 N no canino estimados pelo crânio (Ellis et al. 2009); abaixo de 4.000 N.",
+      "alcance": 0.44
     }
   ],
   "habilidadesEspeciais": [

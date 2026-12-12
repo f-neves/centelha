@@ -109,7 +109,8 @@
       "nivelPerfuracao": 0,
       "acerto": 0,
       "bloqueiaComoArma": null,
-      "justificativa": "O ataque do site (1 dado, 5 Ticks, perfurante): unha e dente de fada, Leve. A Força 0 não soma; a Centelha soma inteira (`centelha.md`). Jogada: Destreza 6 + Briga 2 + 2 × o menor entre Centelha 4 e Briga 2 (4)"
+      "justificativa": "O ataque do site (1 dado, 5 Ticks, perfurante): unha e dente de fada, Leve. A Força 0 não soma; a Centelha soma inteira (`centelha.md`). Jogada: Destreza 6 + Briga 2 + 2 × o menor entre Centelha 4 e Briga 2 (4)",
+      "alcance": 0.12
     }
   ],
   "habilidadesEspeciais": [

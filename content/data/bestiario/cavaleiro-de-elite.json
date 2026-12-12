@@ -82,7 +82,8 @@
     {
       "nome": "Montante",
       "arma": "montante",
-      "justificativa": "A arma do livro (`armas.json`, `montante`): Pesada, duas mãos, Velocidade 7, Acerto +0, Defesa −2, ★C · P(N1) · I. Duas mãos somam a Força dobrada (`armas-e-armaduras.md`). O site dava 3 dados. Jogada: Força 4 + Armas 4 + 2 × o menor entre Centelha 1 e Armas 4 (2)"
+      "justificativa": "A arma do livro (`armas.json`, `montante`): Pesada, duas mãos, Velocidade 7, Acerto +0, Defesa −2, ★C · P(N1) · I. Duas mãos somam a Força dobrada (`armas-e-armaduras.md`). O site dava 3 dados. Jogada: Força 4 + Armas 4 + 2 × o menor entre Centelha 1 e Armas 4 (2)",
+      "alcance": 1.84
     }
   ],
   "habilidadesEspeciais": [

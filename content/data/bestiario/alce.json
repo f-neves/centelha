@@ -113,7 +113,8 @@
       "nivelPerfuracao": null,
       "acerto": 0,
       "bloqueiaComoArma": null,
-      "justificativa": "Era 1d6 + 8, média 11,5. A arma principal contra predador e gente (ADF&G 2020): golpe de membro, × 1."
+      "justificativa": "Era 1d6 + 8, média 11,5. A arma principal contra predador e gente (ADF&G 2020): golpe de membro, × 1.",
+      "alcance": 0.73
     },
     {
       "nome": "Pisão (ergue-se e pisoteia)",
@@ -130,7 +131,8 @@
       "nivelPerfuracao": null,
       "acerto": 0,
       "bloqueiaComoArma": null,
-      "justificativa": "Golpe Pesado, com Força × 1 no golpe comum (D-266); na ação de Investida, soma mais uma Força, sem +1d6 (P20-b)."
+      "justificativa": "Golpe Pesado, com Força × 1 no golpe comum (D-266); na ação de Investida, soma mais uma Força, sem +1d6 (P20-b).",
+      "alcance": 0.73
     },
     {
       "nome": "Galhada (só macho)",
@@ -147,7 +149,8 @@
       "nivelPerfuracao": 0,
       "acerto": 0,
       "bloqueiaComoArma": 2,
-      "justificativa": "Era 1d6 + 8, média 11,5. Chifrada de galhada como no Pathfinder; uso da galhada em luta . Opção, não golpe somado (D-097)."
+      "justificativa": "Era 1d6 + 8, média 11,5. Chifrada de galhada como no Pathfinder; uso da galhada em luta . Opção, não golpe somado (D-097).",
+      "alcance": 0.73
     }
   ],
   "habilidadesEspeciais": [

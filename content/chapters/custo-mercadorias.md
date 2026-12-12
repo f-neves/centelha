@@ -5,11 +5,11 @@ titulo: "Mercadorias"
 resumo: "O preço das coisas do mundo mundano, da comida à ferramenta, e os pacotes de equipamento para começar uma aventura."
 ---
 
-<p class="muted">Parte do capítulo <strong>Custo de Serviço &amp; Itens</strong>. Os preços são da peça Comum; a qualidade que muda o preço está em <a href="/centelha-rpg/regras/custo-qualidade-e-equipamento">Qualidade e Equipamento</a>. A moeda, a renda e o custo de vida estão em <a href="/centelha-rpg/regras/custo-de-servico-e-itens">Moeda, Renda e Custo de Vida</a>.</p>
+<p class="muted">Parte do capítulo <strong>Custo de Serviço &amp; Itens</strong>. Os preços são da peça Comum. A qualidade que muda o preço está em <a href="/centelha-rpg/regras/custo-qualidade-e-equipamento">Qualidade e Equipamento</a>. A moeda, a renda e o custo de vida estão em <a href="/centelha-rpg/regras/custo-de-servico-e-itens">Moeda, Renda e Custo de Vida</a>.</p>
 
 ## Mercadorias
 
-<p class="muted">Preço <strong>base</strong> (qualidade Comum), por unidade de venda.</p>
+<p class="muted">A tabela mostra o preço <strong>base</strong> (qualidade Comum) por unidade de venda.</p>
 
 <!-- gen:economia-mercadorias -->
 
@@ -318,7 +318,7 @@ resumo: "O preço das coisas do mundo mundano, da comida à ferramenta, e os pac
 
 ## Pacotes de Equipamento
 
-Conjuntos prontos para começar uma aventura: o preço é a **soma dos itens** (em Mercadorias, acima).
+Os pacotes são conjuntos prontos para começar uma aventura. O preço é a **soma dos itens** (em Mercadorias, acima).
 
 <!-- gen:economia-pacotes -->
 

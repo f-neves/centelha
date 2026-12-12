@@ -92,7 +92,8 @@
       "nivelPerfuracao": null,
       "acerto": 1,
       "bloqueiaComoArma": null,
-      "justificativa": "O tentáculo que prende pelas ventosas e aperta, Leve, como o braço do polvo-gigante; alcança pelo comprimento (D-180, ponto 19). Jogada: Força 14 + Briga 5 + 2 × o menor entre Centelha 7 e Briga 5 (10)"
+      "justificativa": "O tentáculo que prende pelas ventosas e aperta, Leve, como o braço do polvo-gigante; alcança pelo comprimento (D-180, ponto 19). Jogada: Força 14 + Briga 5 + 2 × o menor entre Centelha 7 e Briga 5 (10)",
+      "alcance": 10.5
     },
     {
       "nome": "Bico",
@@ -109,7 +110,8 @@
       "nivelPerfuracao": 1,
       "acerto": 0,
       "bloqueiaComoArma": null,
-      "justificativa": "O bico de cefalópode do tamanho de um bote, com o corpo atrás, Média; bico grande em N1 . Jogada: Força 14 + Briga 5 + 2 × o menor entre Centelha 7 e Briga 5 (10)"
+      "justificativa": "O bico de cefalópode do tamanho de um bote, com o corpo atrás, Média; bico grande em N1 . Jogada: Força 14 + Briga 5 + 2 × o menor entre Centelha 7 e Briga 5 (10)",
+      "alcance": 10.5
     }
   ],
   "habilidadesEspeciais": [

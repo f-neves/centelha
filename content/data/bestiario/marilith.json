@@ -94,7 +94,8 @@
     {
       "nome": "Espada longa",
       "arma": "espada-longa",
-      "justificativa": "A arma do livro (`armas.json`, `espada-longa`): Média, Versátil, Velocidade 6, Acerto +1, Defesa +1. Uma mão: Força × 1. Até três golpes pela Rajada (Manobras). Jogada: Força 10 + Armas 5 + 2 × o menor entre Centelha 7 e Armas 5 (10)"
+      "justificativa": "A arma do livro (`armas.json`, `espada-longa`): Média, Versátil, Velocidade 6, Acerto +1, Defesa +1. Uma mão: Força × 1. Até três golpes pela Rajada (Manobras). Jogada: Força 10 + Armas 5 + 2 × o menor entre Centelha 7 e Armas 5 (10)",
+      "alcance": 2.6
     },
     {
       "nome": "Cauda",
@@ -111,7 +112,8 @@
       "nivelPerfuracao": 0,
       "acerto": 0,
       "bloqueiaComoArma": null,
-      "justificativa": "\"Cauda constritora\" (site): a cauda que enrola e agarra, gesto de membro com o corpo atrás, Média. Leva o agarrão (Manobras). Jogada: Força 10 + Briga 5 + 2 × o menor entre Centelha 7 e Briga 5 (10)"
+      "justificativa": "\"Cauda constritora\" (site): a cauda que enrola e agarra, gesto de membro com o corpo atrás, Média. Leva o agarrão (Manobras). Jogada: Força 10 + Briga 5 + 2 × o menor entre Centelha 7 e Briga 5 (10)",
+      "alcance": 1.8
     }
   ],
   "habilidadesEspeciais": [

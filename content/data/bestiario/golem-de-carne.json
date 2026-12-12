@@ -81,7 +81,8 @@
       "nivelPerfuracao": 0,
       "acerto": 0,
       "bloqueiaComoArma": null,
-      "justificativa": "A \"Arma\" do site (2 dados, corte, 6 Ticks) é o punho de um corpo de 2,4 m: Média, como o Punho de pedra do golem de pedra (`regra-construcao.md` §7), golpe de membro, Força × 1; o segundo dado sai com a classe, e o tipo passa a Impacto, porque é punho, e não lâmina. Jogada: Força 7 + Briga 4 + 2 × o menor entre Centelha 3 e Briga 4 (6)"
+      "justificativa": "A \"Arma\" do site (2 dados, corte, 6 Ticks) é o punho de um corpo de 2,4 m: Média, como o Punho de pedra do golem de pedra (`regra-construcao.md` §7), golpe de membro, Força × 1; o segundo dado sai com a classe, e o tipo passa a Impacto, porque é punho, e não lâmina. Jogada: Força 7 + Briga 4 + 2 × o menor entre Centelha 3 e Briga 4 (6)",
+      "alcance": 0.96
     }
   ],
   "habilidadesEspeciais": [

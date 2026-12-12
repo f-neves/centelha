@@ -28,7 +28,7 @@
     {
       "id": "flanqueado", "nome": "Flanqueado", "icone": "↹", "grupo": "posicao", "cor": "alerta",
       "defesa": -2,
-      "nota": "Não é condição: lembrete do modificador de flanco do livro (Vantagem tática). Atacado pelo lado ou pelas costas, não pode usar a melhor defesa contra você.",
+      "nota": "Não é condição: lembrete do modificador de flanco do livro (Vantagem tática). Atacado pelo lado ou pelas costas, não pode usar a melhor defesa contra você. Vale em todo ataque com jogada, e o Mestre aprova a posição.",
       "fonte": "combateTatico · flanco ou pelas costas"
     },
     {
@@ -265,7 +265,7 @@
     },
     {
       "id": "voando", "nome": "Voando", "icone": "🕊", "grupo": "arcano", "cor": "bom",
-      "nota": "Lembrete de mesa, sem regra no livro. Fora do alcance de quem luta no chão. Corpo a corpo só de quem também voa ou tem alcance."
+      "nota": "O estado de quem voa (Voar, em Corpo e Movimento). Fora do alcance de quem luta no chão, salvo na faixa Rente (colado ao chão ou a uma superfície), onde todo mundo se alcança como no corpo a corpo: corpo a corpo só de quem também voa ou tem alcance. Perder o voo é cair pela tabela de Queda; Recobrar o voo é Reflexiva, e quem está Atordoado, Paralisado, Imobilizado ou Inconsciente não a rola: só cai."
     },
     {
       "id": "fora-do-tempo",

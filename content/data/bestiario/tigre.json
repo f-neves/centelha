@@ -112,7 +112,8 @@
       "nivelPerfuracao": 0,
       "acerto": 0,
       "bloqueiaComoArma": null,
-      "justificativa": "Crava os caninos na garganta ou na nuca."
+      "justificativa": "Crava os caninos na garganta ou na nuca.",
+      "alcance": 0.73
     },
     {
       "nome": "Patada",
@@ -129,7 +130,8 @@
       "nivelPerfuracao": null,
       "acerto": 1,
       "bloqueiaComoArma": null,
-      "justificativa": "As garras dianteiras rasgam a presa e ajudam a derrubá-la."
+      "justificativa": "As garras dianteiras rasgam a presa e ajudam a derrubá-la.",
+      "alcance": 0.73
     }
   ],
   "habilidadesEspeciais": [

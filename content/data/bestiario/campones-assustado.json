@@ -80,7 +80,8 @@
     {
       "nome": "Forcado",
       "arma": "forcado",
-      "justificativa": "Empurra as pontas do forcado com as duas mãos. Jogada: Destreza 2 (igual à Força 2) + Armas 1"
+      "justificativa": "Empurra as pontas do forcado com as duas mãos. Jogada: Destreza 2 (igual à Força 2) + Armas 1",
+      "alcance": 2.26
     }
   ],
   "habilidadesEspeciais": [

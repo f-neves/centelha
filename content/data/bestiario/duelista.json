@@ -81,7 +81,8 @@
     {
       "nome": "Florete",
       "arma": "florete",
-      "justificativa": "Estoca com a ponta do florete. Jogada: Destreza 5 + Armas 5 + 2 × o menor entre Centelha 3 e Armas 5 (6)"
+      "justificativa": "Estoca com a ponta do florete. Jogada: Destreza 5 + Armas 5 + 2 × o menor entre Centelha 3 e Armas 5 (6)",
+      "alcance": 1.1
     }
   ],
   "habilidadesEspeciais": [

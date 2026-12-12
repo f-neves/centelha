@@ -81,7 +81,8 @@
       "nivelPerfuracao": 0,
       "acerto": 1,
       "bloqueiaComoArma": null,
-      "justificativa": "Classe pelo gesto, sem usar Destreza no dano; jogada 8 com Briga"
+      "justificativa": "Classe pelo gesto, sem usar Destreza no dano; jogada 8 com Briga",
+      "alcance": 0.9
     }
   ],
   "habilidadesEspeciais": [

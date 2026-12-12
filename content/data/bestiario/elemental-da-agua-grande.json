@@ -14,15 +14,15 @@
     "largura": 0.75,
     "profundidade": 0.38,
     "comprimento": null,
-    "massa": 365.6,
+    "massa": 366,
     "area": 2,
-    "posturaDoTamanho": "de pé, sem o vórtice"
+    "posturaDoTamanho": "de pé"
   },
   "couraca": 0,
   "atributos": {
     "forca": 7,
     "destreza": 3,
-    "vigor": 7,
+    "vigor": 6,
     "percepcao": 2,
     "inteligencia": 1,
     "raciocinio": 2,
@@ -84,7 +84,8 @@
       "nivelPerfuracao": 0,
       "acerto": 0,
       "bloqueiaComoArma": null,
-      "justificativa": "Pancada de água do Elemental Pequeno na classe do tamanho: Pesada (Velocidade 7, D-241), 2d6, Força × 1; interpolada, a conferir. Jogada: Força 7 + Briga 5 + 2 × o menor entre Centelha 3 e Briga 5 (6)"
+      "justificativa": "O braço de água de 3 m que cai como uma onda com o corpo inteiro atrás: Pesada, Velocidade 7 (`regra-construcao.md` §7), o mesmo caminho do Elemental da Terra (Grande); golpe de membro, Força × 1. Jogada: Força 7 + Briga 5 + 2 × o menor entre Centelha 3 e Briga 5 (6)",
+      "alcance": 1.2
     }
   ],
   "habilidadesEspeciais": [
@@ -100,7 +101,7 @@
       "ativacao": "uma ação, Velocidade 5, dentro da água ou sobre ela. O efeito sai no Tick do Golpe",
       "duracao": "até 18 Ticks, ou até ele desfazer com outra ação",
       "alcance": "o próprio corpo",
-      "area": "quem está a até 1 m dele",
+      "area": "quem está a até 2,5 m dele",
       "efeito": "vira um redemoinho de água que suga quem está perto; quem é sugado fica Agarrado dentro dele e Confuso enquanto estiver lá, e sai quando o vórtice se desfaz ou quando vence a manobra para se soltar. Enquanto Confuso, declara a ação e rola 1d6. Com 1 a 3, faz o declarado. Com 4 ou 5, o Mestre escolhe ação e alvo. Com 6, perde a ação",
       "dano": "o da Pancada de água a quem está dentro, a cada 6 Ticks",
       "resistencia": "esquiva, contra Força + Briga dele; quem passa não é sugado",
@@ -153,7 +154,7 @@
     {
       "nome": "onda com vontade",
       "formas": "todas",
-      "texto": "luta de dentro da água sempre que pode, suga o alvo no vórtice e apaga tochas e fogueiras; em terra é lento e só cumpre a ordem."
+      "texto": "luta de dentro da água sempre que pode, suga o alvo no vórtice e vira barcos pequenos; em terra é lento e só cumpre a ordem."
     }
   ],
   "sentidos": [
@@ -165,7 +166,7 @@
   ],
   "fisiologia": {
     "mente": "simples; obedece a quem o conjurou e, solto, volta ao próprio plano",
-    "tracos": "água limpa na forma de um homem pequeno, que escorre o tempo todo e se refaz; deixa o chão molhado por onde passa",
+    "tracos": "água limpa na forma de um homem de 3 m, que escorre o tempo todo e se refaz; deixa poças por onde passa",
     "tipoCorpo": "elemental"
   },
   "aptidoes": {
@@ -187,7 +188,7 @@
       "extraplanar"
     ]
   },
-  "descricao": "Fragmento de um plano de água: rápido no mar e lento em terra, suga quem chega perto num vórtice, encharca o que toca e apaga o fogo.",
+  "descricao": "Onda em pé de 3 m: rápida no mar e lenta em terra, cai sobre o alvo com o peso da água, suga quem chega perto num vórtice e apaga o fogo que toca.",
   "lore": [
     {
       "titulo": "Onda com vontade",
@@ -206,8 +207,20 @@
   },
   "revisao": [
     {
-      "campo": "ficha",
-      "motivo": "ficha provisória, por interpolação a partir do Pequeno (decisão do autor, 06/12/2026, D-511), e não pelo SRD: o tamanho vem da razão do Pequeno (1,2 m) para o Grande da Terra (3 m) (altura × 2.5, área × 6.25, massa ou volume pelo cubo da razão), Força, Vigor e Destreza pelos deltas do Pathfinder SRD entre os tamanhos (Str 14 para 20, Con 13 para 17, Dex 10 para 14) com as taxas do par Pequeno e Grande da Terra, Briga, Vontade, Centelha e Ameaça pelo mesmo degrau do Grande da Terra, ataque na classe do tamanho. Falta o teste de ordem do Passo 6, a conferência do Desafio na bancada (T23) e o ajuste dos poderes ao tamanho (Queimar e Vórtice não foram escalados); o deslocamento é o do Pequeno, porque o SRD dá a mesma velocidade nos três tamanhos"
+      "campo": "comportamento.social",
+      "motivo": "o do Pequeno"
+    },
+    {
+      "campo": "habilidadesEspeciais.Vórtice",
+      "motivo": "área de 1 m para 2,5 m, o alcance do Pequeno × 2,5, como o corpo"
+    },
+    {
+      "campo": "ataques",
+      "motivo": "Pesada, 2d6, Acerto 0, como a terra grande; a fonte dá duas pancadas, e aqui fica uma por ação"
+    },
+    {
+      "campo": "ameaca",
+      "motivo": "Ameaça sem medição do Desafio na bancada (T23, B40)"
     }
   ]
 }

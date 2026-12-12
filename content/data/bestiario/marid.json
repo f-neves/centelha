@@ -108,7 +108,8 @@
       "nivelPerfuracao": 0,
       "acerto": 0,
       "bloqueiaComoArma": null,
-      "justificativa": "O \"Golpe planar\" do site (2 dados, corte, 6 Ticks): o braço de 4,9 m que bate com a força das correntes. Pesada, Velocidade 7, golpe de membro, Força × 1 (`regra-construcao.md` §7), o mesmo caminho dos golens e dos gigantes (D-241); os 2 dados ficam. O tipo passa a Impacto, porque é braço, e não lâmina. Jogada: Força 9 + Briga 5 + 2 × o menor entre Centelha 5 e Briga 5 (10)"
+      "justificativa": "O \"Golpe planar\" do site (2 dados, corte, 6 Ticks): o braço de 4,9 m que bate com a força das correntes. Pesada, Velocidade 7, golpe de membro, Força × 1 (`regra-construcao.md` §7), o mesmo caminho dos golens e dos gigantes (D-241); os 2 dados ficam. O tipo passa a Impacto, porque é braço, e não lâmina. Jogada: Força 9 + Briga 5 + 2 × o menor entre Centelha 5 e Briga 5 (10)",
+      "alcance": 1.96
     }
   ],
   "habilidadesEspeciais": [

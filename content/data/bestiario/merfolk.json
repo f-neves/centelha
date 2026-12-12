@@ -85,7 +85,8 @@
     {
       "nome": "Tridente",
       "arma": "tridente",
-      "justificativa": "Estoca com as três pontas do tridente. Jogada: Destreza 3 + Armas 2 + 2 × o menor entre Centelha 1 e Armas 2 (2)"
+      "justificativa": "Estoca com as três pontas do tridente. Jogada: Destreza 3 + Armas 2 + 2 × o menor entre Centelha 1 e Armas 2 (2)",
+      "alcance": 1.96
     },
     {
       "nome": "Besta Média",

@@ -95,7 +95,8 @@
       "nivelPerfuracao": 0,
       "acerto": 0,
       "bloqueiaComoArma": null,
-      "justificativa": "O \"Golpe planar\" do site (2 dados, 6 Ticks, corte): a mordida de cão, que morde, segura e sacode, Média, como a do lobo e a do cachorro de guarda. Jogada: Força 9 + Briga 5 + 2 × o menor entre Centelha 5 e Briga 5 (10)"
+      "justificativa": "O \"Golpe planar\" do site (2 dados, 6 Ticks, corte): a mordida de cão, que morde, segura e sacode, Média, como a do lobo e a do cachorro de guarda. Jogada: Força 9 + Briga 5 + 2 × o menor entre Centelha 5 e Briga 5 (10)",
+      "alcance": 0.75
     },
     {
       "nome": "Sopro de fogo",

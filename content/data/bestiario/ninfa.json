@@ -92,7 +92,8 @@
       "nivelPerfuracao": 0,
       "acerto": 1,
       "bloqueiaComoArma": null,
-      "justificativa": "Golpe rápido para se afastar do agressor; jogada 13 com Briga"
+      "justificativa": "Golpe rápido para se afastar do agressor; jogada 13 com Briga",
+      "alcance": 0.68
     }
   ],
   "habilidadesEspeciais": [
