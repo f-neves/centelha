@@ -1,4 +1,4 @@
-//! O ramo `arcano` de `regras.json`: os 143 caminhos que a página das regras
+//! O ramo `arcano` de `regras.json`: os 146 caminhos que a página das regras
 //! das Artes lê, os números tipados e o texto igual ao do arquivo.
 #![allow(
     clippy::unwrap_used,
@@ -63,7 +63,7 @@ fn every_page_path_is_read_with_its_type() {
     let rules = load_rules(&content()).unwrap();
     let arcane = rules.arcane_full.as_ref().unwrap();
     let paths = expected_paths();
-    assert_eq!(paths.len(), 143);
+    assert_eq!(paths.len(), 146);
     for (path, want) in &paths {
         let (alias, rest) = path.split_once('.').unwrap();
         let full = format!("{}.{rest}", root_of(alias));
@@ -82,7 +82,7 @@ fn every_page_path_is_read_with_its_type() {
     let texts = paths.iter().filter(|(_, k)| k == "text").count();
     let lists = paths.iter().filter(|(_, k)| k == "list").count();
     let numbers = paths.iter().filter(|(_, k)| k == "number").count();
-    assert_eq!((texts, lists, numbers), (100, 41, 2));
+    assert_eq!((texts, lists, numbers), (103, 41, 2));
 }
 
 #[test]

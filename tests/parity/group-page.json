@@ -1,5 +1,5 @@
 {
-"source": {"commit":"201422760ee1f4a59becd43873a751322caefa7b","commitDate":"2026-12-12T00:14:46-03:00","contentCommit":"201422760ee1f4a59becd43873a751322caefa7b","forced":false,"generator":"tools/parity/gen-references.mjs"},
+"source": {"commit":"dd2ac1ace92c4af839b64be3035dafdc168fceda","commitDate":"2026-12-12T05:16:53-03:00","contentCommit":"dd2ac1ace92c4af839b64be3035dafdc168fceda","forced":false,"generator":"tools/parity/gen-references.mjs"},
 "note": "O corpo da aba Grupo da mesa no site atual (grupo.astro), a leitura e os cliques: cases são os cenários, com o contexto da abertura (scenario.ctx: mestre ou não e a linha da mesa), as respostas que o fetch de mentira deu por rota (scenario.responses), os cliques (scenario.steps) e as respostas das perguntas (scenario.answers), os pedidos que a página fez por rota (out.requests), o que ela escreveu (out.dom: o HTML de cada caixa, o que ficou escondido, o XP inicial e a caixa de gravar), os diálogos que abriu (out.dialogs) e o estado dos diálogos fixos e do endereço no fim (out.modal). As fichas são as do lote de sheets.json; o resumo é o resumoFicha de verdade.",
 "counts": {"cases":50},
 "uid": "00000000-0000-4000-8000-000000000001",

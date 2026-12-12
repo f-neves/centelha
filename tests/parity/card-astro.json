@@ -1,5 +1,5 @@
 {
-"source": {"commit":"201422760ee1f4a59becd43873a751322caefa7b","commitDate":"2026-12-12T00:14:46-03:00","contentCommit":"201422760ee1f4a59becd43873a751322caefa7b","forced":false,"generator":"tools/parity/gen-references.mjs"},
+"source": {"commit":"dd2ac1ace92c4af839b64be3035dafdc168fceda","commitDate":"2026-12-12T05:16:53-03:00","contentCommit":"dd2ac1ace92c4af839b64be3035dafdc168fceda","forced":false,"generator":"tools/parity/gen-references.mjs"},
 "note": "Cada caso: fn, args e out (e id quando é de uma criatura ou forma). Os textos que o BestaCard.astro escreve sozinho (a Ameaça em losangos, o uso do poder natural, o \"resiste\" e o perfil da Couraça): places são os trechos da fonte que o gerador corta, confere e executa; os cards são os do content/data/monsters.json e as formas dele (nenhum tem poder natural hoje, então os usos vêm de uma grade). null num argumento que o texto chama de undefined. Montado por tools/parity/card-astro.mjs. -0 gravado como \"-0\".",
 "count": 6662,
 "counts": {"tabelas":1,"stars":360,"perfil":362,"resiste":10,"usos":2579,"couraca":276,"pnMeta":169,"tabelasCard":1,"virtudes":363,"aparencia":375,"sentido":639,"poderClasse":1527},

@@ -1,5 +1,5 @@
 {
-"source": {"commit":"201422760ee1f4a59becd43873a751322caefa7b","commitDate":"2026-12-12T00:14:46-03:00","contentCommit":"201422760ee1f4a59becd43873a751322caefa7b","forced":false,"generator":"tools/parity/gen-references.mjs"},
+"source": {"commit":"dd2ac1ace92c4af839b64be3035dafdc168fceda","commitDate":"2026-12-12T05:16:53-03:00","contentCommit":"dd2ac1ace92c4af839b64be3035dafdc168fceda","forced":false,"generator":"tools/parity/gen-references.mjs"},
 "note": "Cada caso: fn, args e out. modProeza (src/lib/data.ts) e closure (o fecho dos pré-requisitos de src/components/ArvoreTecnicas.astro, recortado do arquivo; out = cadeia e XP). Montado por tools/parity/techniques.mjs.",
 "count": 591,
 "counts": {"modProeza":110,"closure":481},

@@ -1,5 +1,5 @@
 {
-"source": {"commit":"201422760ee1f4a59becd43873a751322caefa7b","commitDate":"2026-12-12T00:14:46-03:00","contentCommit":"201422760ee1f4a59becd43873a751322caefa7b","forced":false,"generator":"tools/parity/gen-references.mjs"},
+"source": {"commit":"dd2ac1ace92c4af839b64be3035dafdc168fceda","commitDate":"2026-12-12T05:16:53-03:00","contentCommit":"dd2ac1ace92c4af839b64be3035dafdc168fceda","forced":false,"generator":"tools/parity/gen-references.mjs"},
 "note": "cases: o contrato da fonte da criatura (scripts/criatura-schema.mjs, criaturaParaLeituraSchema.safeParse) sobre a fonte de base com as mudanças ops (set, del, rename, reverse, push, refeitas igual no Rust); out = aceita (same: a saída é a própria fonte; ou data) ou recusada (issues: code, path, message, unionErrors). draft: o validarRascunho de src/lib/bestia-editor.ts; json: o paraJson (len em bytes, fnv = FNV-1a de 32 bits do texto, text em alguns). Montado por tools/parity/source-contract.mjs.",
 "seed": 20261204,
 "counts": {"cases":5022,"draft":746,"json":701,"semCaso":32,"aceitos":1027},

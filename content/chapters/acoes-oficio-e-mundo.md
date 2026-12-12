@@ -221,6 +221,8 @@ Na linha "Faca, machado, ponta de lança", o machado é a ferramenta de uma mão
 | Placa de munição | Ferreiro | 4 | 8 | 4 | 14 | 3 | fechada ao oficial |
 | Placa completa sob medida | Ferreiro | 5 | 11 | 6 | 24 | 6 | fechada ao oficial |
 
+<p class="muted">A linha da Brigandina cobre as placas rebitadas em tecido, sem a malha. A Brigandina sobre malha inclui também uma Camisa de malha, que entra no preço e no peso do conjunto.</p>
+
 <p class="muted">A <strong>carroça</strong> sai em dias. Avulsa, leva 12 dias do oficial. Em lote de três, leva cerca de 10,7 dias cada. O catálogo a vende a 300 pc. O <strong>barco de pesca</strong>, do mesmo ofício e dos mesmos números, fica na escala de semanas, a cerca de 1.600 pc.</p>
 
 ### Escala de estações
@@ -232,6 +234,8 @@ Na linha "Faca, machado, ponta de lança", o machado é a ferramenta de uma mão
 | Navio de guerra, catedral | Carpintaria, Alvenaria | 5 | 11 | 4 | 40 | 4 |
 
 <div class="callout exemplo"><span class="lbl">Exemplo</span>Uma muralha tem um perito como mestre de obras. Com média 14, ele soma três pontos por estação contra a Dificuldade 11. Os dez braçais têm média 6 e somam dois cada contra a Dificuldade 4 da direção. A muralha avança <b>23 por estação</b>. Um trecho de Acúmulo 23 sai numa estação de trabalho. Sai da obra na segunda, que é o piso.</div>
+
+Quando dirigir a obra toma toda a atenção do supervisor, o Mestre pode contar só o trabalho dos ajudantes. Na muralha, eles somam 20 pontos por estação (dez braçais, dois cada) e completam o Acúmulo 23 em duas estações, o piso da obra.
 
 ## Reparar, melhorar, improvisar, desmontar
 
