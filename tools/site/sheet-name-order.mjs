@@ -9,9 +9,11 @@
 import { writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { detectBase, launch, serve } from './cdp.mjs';
+import { fonteDoDist } from './fonte.mjs';
 
 const [dist] = process.argv.slice(2);
 if (!dist) throw new Error('uso: node tools/site/sheet-name-order.mjs <dist do site atual>');
+const fonte = fonteDoDist(dist);
 const base = process.env.BASE || detectBase(resolve(dist));
 const server = await serve(resolve(dist), base);
 const browser = await launch();
@@ -35,6 +37,7 @@ await server.close();
 const out = 'crates/centelha-web/tests/sheet-name-order.json';
 writeFileSync(out, JSON.stringify({
   note: 'A ordem dos nomes na ficha do site atual (renderSkills e renderSecondary de src/lib/ficha-engine.ts, localeCompare pt com sensitivity base), grupo a grupo, lida da página no navegador por tools/site/sheet-name-order.mjs.',
+  fonte,
   ...lists,
 }, null, 1) + '\n');
 console.log(out, lists.skills.map((g) => `${g.group} ${g.names.length}`).join(', '), '|', lists.secondary.map((g) => `${g.group} ${g.names.length}`).join(', '));

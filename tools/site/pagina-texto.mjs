@@ -27,6 +27,7 @@ import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { detectBase, launch, serve } from './cdp.mjs';
 import { neutralize } from './bestiary-top.mjs';
+import { fonteDoDist } from './fonte.mjs';
 
 /**
  * As páginas do site atual que a referência cobre (o caminho sem a barra do fim; `` é a inicial): as de texto em código
@@ -336,7 +337,7 @@ if (process.argv[1] && resolve(process.argv[1]) === resolve(fileURLToPath(import
   if (failed.length) throw new Error(`páginas que não leram: ${failed.map(([n, p]) => `${n} (${p.erro})`).join(', ')}`);
   writeFileSync(out, JSON.stringify({
     note: 'O texto de cada página do site atual, bloco a bloco (cabeçalho, parágrafo, item, linha de tabela, lista de opções), com as classes e os links de cada um, lido do HTML gravado, com a troca do nome de papel (ADR 0005). Gerado por tools/site/pagina-texto.mjs contra o dist do site atual na fonte do content/ (content/ORIGEM.txt); o dist do Rust se confere com --compare.',
-    fonte: (readFileSync(new URL('../../content/ORIGEM.txt', import.meta.url), 'utf8').match(/^commit: ([0-9a-f]{40})$/m) || [])[1] ?? null,
+    fonte: fonteDoDist(dist),
     base,
     paginas: got,
   }, null, 0) + '\n');

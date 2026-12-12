@@ -23,6 +23,7 @@
 import { writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { detectBase, launch, serve } from './cdp.mjs';
+import { fonteDoDist } from './fonte.mjs';
 
 /** Os 15 atributos do card que o filtro e a ordem leem (`CardRow::ATTRIBUTES`, na
  * ordem do motor). */
@@ -327,6 +328,7 @@ export function diffTops(want, got, max = 30) {
 if (process.argv[1] && resolve(process.argv[1]) === resolve(new URL(import.meta.url).pathname.replace(/^\/(\w:)/, '$1'))) {
   const [dist] = process.argv.slice(2);
   if (!dist) throw new Error('uso: node tools/site/bestiary-top.mjs <dist do site atual>');
+  const fonte = fonteDoDist(dist);
   const base = process.env.BASE || detectBase(resolve(dist));
   const server = await serve(resolve(dist), base);
   const browser = await launch();
@@ -393,6 +395,7 @@ if (process.argv[1] && resolve(process.argv[1]) === resolve(new URL(import.meta.
   }
   writeFileSync('tools/site/bestiary-top.json', JSON.stringify({
     note: 'O bestiário do site atual: o topo da página (o .lead e os avisos até a fonte 30d35272, o link do guia desde a 0f0c6e3e, e o painel de filtros, do HTML gravado, e as marcas do glossário de fora da lista, da página viva) e o card de cada criatura (BestaCard.astro), do HTML gravado, na ordem da página, com os atributos que o filtro e a ordem leem e as marcas do glossário da página viva (depois do auto-link). Os nomes de papel das notas vão trocados por revisão, como na cópia do conteúdo (ADR 0005); do painel, do data-txt e das marcas, só a impressão. Gerado por tools/site/bestiary-top.mjs a partir do dist do site atual.',
+    fonte,
     pagina,
     count: neutral.length,
     cards: neutral,

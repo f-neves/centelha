@@ -61,7 +61,9 @@ function readdirSorted(dir) {
 /**
  * Serve `dist/` sob o caminho base. `opts.blockScripts` responde 404 ao
  * WebAssembly e à cola (a página fica como sem WebAssembly);
- * `opts.transformHtml` muda o HTML na saída.
+ * `opts.transformHtml` muda o HTML na saída; `opts.hold = { path, gate }` segura a resposta do arquivo `path`
+ * (relativo ao base) até a promessa `hold.gate` resolver: o gerador troca o `gate` a cada página e solta quando o
+ * estado que espera chega, em vez de esperar um tempo.
  */
 export async function serve(dist, base, opts = {}) {
   const server = createServer(async (req, res) => {
@@ -82,6 +84,7 @@ export async function serve(dist, base, opts = {}) {
       res.writeHead(404).end();
       return;
     }
+    if (opts.hold && path === opts.hold.path && opts.hold.gate) await opts.hold.gate;
     try {
       // a pasta pedida sem a barra final vai para ela com a barra, mantendo a consulta, como o GitHub Pages faz
       // (as páginas da mesa respondem em `mesa?id=`)
