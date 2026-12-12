@@ -16,7 +16,9 @@
 // os JSON de `tools/site/` e `crates/centelha-web/tests/sheet-name-order.json` (o campo
 // `fonte`, gravado pelo `tools/site/fonte.mjs`) e `crates/centelha-telas/tests/card_casos.json`
 // (o `source.commit`, do `tools/parity/creature-card.mjs`). Sem esse pino, uma cópia nova
-// deixava essas referências no commit antigo, e só o CI inteiro as achava.
+// deixava essas referências no commit antigo, e só o CI inteiro as achava. Os dois arquivos de
+// nome fixo (`sheet-name-order.json` e `card_casos.json`) têm de existir: se somem, é problema, e
+// não um arquivo a menos para conferir. Os de `tools/site/` entram pelo que há na pasta.
 //
 // Referências que não vêm do site atual entram em `EXCECOES`, com o motivo;
 // hoje a lista está vazia. As referências não se editam à mão (R24): a correção
@@ -70,12 +72,15 @@ export function conferir(raiz) {
   const site = [];
   const pastaSite = join(raiz, 'tools', 'site');
   if (existsSync(pastaSite)) for (const n of readdirSync(pastaSite).filter((x) => x.endsWith('.json')).sort()) site.push({ rel: `tools/site/${n}`, campo: 'fonte' });
-  site.push({ rel: 'crates/centelha-web/tests/sheet-name-order.json', campo: 'fonte' });
-  site.push({ rel: 'crates/centelha-telas/tests/card_casos.json', campo: 'source' });
+  site.push({ rel: 'crates/centelha-web/tests/sheet-name-order.json', campo: 'fonte', fixo: true });
+  site.push({ rel: 'crates/centelha-telas/tests/card_casos.json', campo: 'source', fixo: true });
   let lidasSite = 0;
-  for (const { rel, campo } of site) {
+  for (const { rel, campo, fixo } of site) {
     const arq = join(raiz, rel);
-    if (!existsSync(arq)) continue;
+    if (!existsSync(arq)) {
+      if (fixo) problemas.push(`${rel}: não existe (é uma referência de nome fixo; gere de novo pelo gerador, que grava o commit do dist)`);
+      continue;
+    }
     let j;
     try {
       j = JSON.parse(readFileSync(arq, 'utf8'));
@@ -111,8 +116,10 @@ function autoteste() {
   const B = '67d498490a2e07cdce9140a82c84d8515d2dfaaf';
   const fonte = (c, cc = c) => ({ commit: c, commitDate: '2026-12-03T02:08:08-03:00', contentCommit: cc, forced: false, generator: 'tools/parity/gen-references.mjs' });
   const parity = { 'arts.json': { source: fonte(A), cases: [] } };
+  // as duas referências de nome fixo, que têm de existir
+  const fixos = (c) => ({ 'crates/centelha-web/tests/sheet-name-order.json': { fonte: c }, 'crates/centelha-telas/tests/card_casos.json': { source: fonte(c) } });
   const casos = [
-    { nome: 'tudo no mesmo commit', origem: A, refs: { 'arts.json': { source: fonte(A), cases: [] }, 'source.json': fonte(A) }, espera: null },
+    { nome: 'tudo no mesmo commit', origem: A, refs: { 'arts.json': { source: fonte(A), cases: [] }, 'source.json': fonte(A) }, site: fixos(A), espera: null },
     { nome: 'uma referência esquecida no commit antigo', origem: A, refs: { 'arts.json': { source: fonte(A) }, 'sheets.json': { source: fonte(B) } }, espera: /sheets\.json: source\.commit 67d49849, e o content\/ORIGEM\.txt diz 0dbd0389/ },
     { nome: 'contentCommit diferente', origem: A, refs: { 'arts.json': { source: fonte(A, B) } }, espera: /arts\.json: source\.contentCommit 67d49849/ },
     { nome: 'referência sem source', origem: A, refs: { 'arts.json': { cases: [] } }, espera: /arts\.json: sem "source\.commit"/ },
@@ -123,6 +130,9 @@ function autoteste() {
     { nome: 'referência de tools/site sem fonte', origem: A, refs: parity, site: { 'tools/site/sheet-trait-modal.json': { traits: [] } }, espera: /tools\/site\/sheet-trait-modal\.json: sem "fonte"/ },
     { nome: 'ordem dos nomes da ficha esquecida no commit antigo', origem: A, refs: parity, site: { 'crates/centelha-web/tests/sheet-name-order.json': { fonte: B } }, espera: /sheet-name-order\.json: fonte 67d49849/ },
     { nome: 'amostra do card em outro commit', origem: A, refs: parity, site: { 'crates/centelha-telas/tests/card_casos.json': { source: fonte(B) } }, espera: /card_casos\.json: source\.commit 67d49849/ },
+    { nome: 'a ordem dos nomes da ficha sumiu', origem: A, refs: parity, site: { 'crates/centelha-telas/tests/card_casos.json': { source: fonte(A) } }, espera: /sheet-name-order\.json: não existe/ },
+    { nome: 'a amostra do card sumiu', origem: A, refs: parity, site: { 'crates/centelha-web/tests/sheet-name-order.json': { fonte: A } }, espera: /card_casos\.json: não existe/ },
+    { nome: 'um arquivo de tools/site a menos não é problema', origem: A, refs: parity, site: { ...fixos(A), 'tools/site/bestiary-top.json': { fonte: A } }, espera: null },
   ];
   let erradas = 0;
   casos.forEach((c, i) => {

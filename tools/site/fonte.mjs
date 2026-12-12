@@ -10,6 +10,12 @@
 // montado dentro dele). Se o `dist` não está num clone, ou o commit não é o do
 // `content/ORIGEM.txt`, o gerador para e não grava nada: monte o `dist` da fonte no commit
 // da cópia (como o `gen-references.mjs` pede).
+//
+// O que isso prova é o commit do clone (o `HEAD`), e não o commit em que o `dist` foi montado:
+// o `git` não sabe quando a pasta `dist/` foi feita. Um `dist` velho dentro de um clone que
+// andou para o commit da cópia passa na conferência. Por isso, depois de atualizar o clone
+// (`git pull` ou `git checkout <commit da cópia>`), monte o `dist` de novo (`astro build`)
+// antes de rodar o gerador; essa ordem é de quem roda, e não há como o gerador a conferir.
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
