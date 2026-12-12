@@ -38,7 +38,7 @@
 
 import { readFileSync, readdirSync } from 'node:fs';
 import { join, resolve } from 'node:path';
-import { detectBase, launch, listPages, serve, waitSelfTest as cdpWaitSelfTest } from './cdp.mjs';
+import { NAVIGATING, detectBase, launch, listPages, serve, waitSelfTest as cdpWaitSelfTest } from './cdp.mjs';
 import { READ_PAGE as BESTIARY_READ_PAGE, READ_REFS as BESTIARY_READ_REFS, READ_TOP as BESTIARY_READ_TOP, diffPage as bestiaryDiffPage, diffTops as bestiaryDiffTops } from './bestiary-top.mjs';
 import { FORM_WIDTHS, FORMS_READY, READ_FORMS, diffForms } from './bestiary-forms.mjs';
 import { MOUNTED_RUST, diffScript as bestiaryDiffScript, runScript as bestiaryRunScript, waitReport as bestiaryWaitReport, watchPackage as bestiaryWatchPackage, waitSelfTest as bestiaryWaitSelfTest } from './bestiary-filters.mjs';
@@ -801,7 +801,23 @@ async function openWithIslands(contextId, ctx, url, tab = null) {
   // A primeira aba com JavaScript da página começa no tema de partida.
   if (!ctx.themeChecked) {
     ctx.themeChecked = true;
-    const theme = await page.eval('document.documentElement.dataset.theme').catch(() => null);
+    // A página pode estar trocando de documento sozinha nessa hora: o Escudo do jogador (`mesa/?id=`) troca para o
+    // Grupo com location.replace uns 60 a 120 ms depois de abrir. A leitura que caía na troca falhava ("Execution
+    // context was destroyed") e virava "tema null" (tarefa 127). Agora a leitura é uma avaliação só, repetida a cada
+    // 25 ms (até 5 s) enquanto der erro de navegação ou o documento novo ainda não tiver o tema; o valor comparado é
+    // o dessa mesma leitura. O tema do documento novo vem do mesmo localStorage. Outro erro, ou o tema que não chega,
+    // segue para a conferência como antes.
+    let theme;
+    for (const end = Date.now() + 5000; ;) {
+      try {
+        theme = await page.eval('document.documentElement?.dataset.theme');
+        if (theme !== undefined || Date.now() > end) break;
+      } catch (e) {
+        theme = `(erro: ${e.message})`;
+        if (!NAVIGATING.test(e.message) || Date.now() > end) break;
+      }
+      await new Promise((ok) => setTimeout(ok, 25));
+    }
     if (theme !== ctx.theme) ctx.problems.push(`a página começou no tema ${theme}, e não no de partida (${ctx.theme}): o estado da página anterior passou`);
   }
   await sheetDrawn(page).catch((e) => ctx.problems.push(e.message));
@@ -3927,7 +3943,8 @@ ${firstDiff(planted, back)}`);
 // página assentar (a fonte e as ilhas mexem na largura logo depois de abrir).
 async function checkMasterTables(page) {
   const problems = [];
-  await page.send('Emulation.setDeviceMetricsOverride', PHONE);
+  // a barra lateral assentada depois de virar gaveta, como no bestiário (tarefa 127)
+  await setViewportSettled(page, PHONE);
   try {
     let last = null;
     const ok = await untilTrue(async () => {
@@ -3977,6 +3994,15 @@ async function checkMasterTables(page) {
 // (`bestiary-gallery.json`). Sem referência: a imagem nunca cortada no quadro
 // do carrossel e na grade, no celular, em 1024 px e na tela larga; e abrir,
 // trocar de imagem e fechar não pulam.
+// Troca a largura da janela e espera a barra lateral parar. Ao passar de 900 px para o celular ela vira gaveta e
+// desliza para fora da tela em 0,22 s; com o CI carregado o deslize demora mais que as três tentativas do clique, e
+// ela cobria a arte ("coberto por <aside id="nav" ...>", tarefa 127). Dois quadros para a transição começar e
+// depois até ela acabar (até 5 s; a conferência seguinte diz o que houve).
+async function setViewportSettled(page, metrics) {
+  await page.send('Emulation.setDeviceMetricsOverride', metrics);
+  await page.eval("new Promise((ok) => { const t0 = performance.now(); const s = document.querySelector('.sidebar'); const go = () => (!s || !s.getAnimations().length || performance.now() - t0 > 5000 ? ok(true) : requestAnimationFrame(go)); requestAnimationFrame(() => requestAnimationFrame(go)); })");
+}
+
 async function checkBestiaryGallery(page, part) {
   const problems = [];
   const say = (m) => problems.push(`bestiário, ${m}`);
@@ -4029,7 +4055,7 @@ async function checkBestiaryGallery(page, part) {
     // o quadro nas três larguras, em cada imagem do aasimar
     try {
       for (const m of sizes) {
-        await page.send('Emulation.setDeviceMetricsOverride', m);
+        await setViewportSettled(page, m);
         const hit = await bestiaryClickAt(page, '#aasimar .arte img');
         if (hit !== true || (await until(page, shown)) === null) { say(`o carrossel em ${m.width} px: o clique na arte do aasimar não o abriu (${hit})`); continue; }
         for (let k = 0; k < 4; k++) {
@@ -4048,7 +4074,7 @@ async function checkBestiaryGallery(page, part) {
   // da parte `todas` do roteiro)
   try {
     for (const m of sizes) {
-      await page.send('Emulation.setDeviceMetricsOverride', m);
+      await setViewportSettled(page, m);
       const hit = await bestiaryClickAt(page, '#aasimar .arte img');
       if (hit !== true || (await until(page, shown)) === null) { say(`a grade em ${m.width} px: o clique na arte do aasimar não abriu o carrossel (${hit})`); continue; }
       await bestiaryClickAt(page, '#gal-todas');
@@ -4073,7 +4099,7 @@ async function checkGallerySrcset(page) {
   const chosen = "(() => { const i = document.getElementById('gal-img'); return i && i.complete && i.currentSrc ? [i.currentSrc.split('/').pop(), Math.round(i.getBoundingClientRect().width)] : null; })()";
   try {
     for (const [m, id, want] of [[PHONE, 'zumbi-humano', /_mini\.webp$/], [{ ...DESKTOP, width: 1440 }, 'arconte-cao', /_\d+\.webp$/]]) {
-      await page.send('Emulation.setDeviceMetricsOverride', m);
+      await setViewportSettled(page, m);
       const hit = await bestiaryClickAt(page, `#${id} .arte-lupa`);
       const got = (await until(page, `(${chosen}) !== null`, 8000)) === null ? null : await page.eval(chosen);
       if (hit !== true || !got) problems.push(`bestiário, o srcset do carrossel em ${m.width} px: o carrossel do ${id} não abriu, ou a imagem não carregou (${hit})`);
@@ -4292,7 +4318,7 @@ async function checkBestiaryViewer(page, part) {
   // cortar a imagem
   try {
     for (const m of [PHONE, { ...DESKTOP, width: 1024 }, { ...DESKTOP, width: 1440 }]) {
-      await page.send('Emulation.setDeviceMetricsOverride', m);
+      await setViewportSettled(page, m);
       await page.eval(frames);
       // as três formas: deitada (aboleth), em pé (medusa) e quadrada (corvo)
       for (const id of ['aboleth', 'medusa', 'corvo']) {
@@ -4423,8 +4449,11 @@ async function checkSheetModalNoScroll(page) {
   const close = "(() => { const m = document.querySelector('.ref-modal'); if (m?.open) m.close(); return true; })()";
   await page.eval(close);
   if (!(await page.eval(`(() => { const n = ${row}; if (!n) return false; n.scrollIntoView({ block: 'center', behavior: 'instant' }); return true; })()`))) return ['ficha, o modal sem rolar: sem a linha de Armas'];
-  // a rolagem assentada (sem evento por 300 ms)
-  await page.eval("new Promise((ok) => { let t = setTimeout(done, 300); function done() { removeEventListener('scroll', on); ok(true); } function on() { clearTimeout(t); t = setTimeout(done, 300); } addEventListener('scroll', on, { passive: true }); setTimeout(done, 3000); })");
+  // A rolagem assentada (sem evento por 300 ms). O relógio só começa depois de dois quadros: o evento de rolagem do
+  // scrollIntoView sai no quadro seguinte, e com a máquina ocupada o quadro pode demorar mais que os 300 ms. Antes,
+  // no CI, o relógio vencia antes de o evento chegar, e ele caía dentro da medida da abertura do modal ("de 970 para
+  // 970; scrollY nos eventos: 970", tarefa 127).
+  await page.eval("new Promise((ok) => { const cap = setTimeout(() => ok(false), 3000); requestAnimationFrame(() => requestAnimationFrame(() => { let t = setTimeout(done, 300); function done() { removeEventListener('scroll', on); clearTimeout(cap); ok(true); } function on() { clearTimeout(t); t = setTimeout(done, 300); } addEventListener('scroll', on, { passive: true }); })); })");
   // O foco do diálogo, anotado (no Chromium o diálogo fixo não rola nem sem o
   // `preventScroll`: a opção é conferida na chamada).
   const y0 = await page.eval(`(() => { window.__p2ms = []; window.__p2msOn = () => window.__p2ms.push(Math.round(scrollY)); addEventListener('scroll', window.__p2msOn, { passive: true }); window.__p2focus = []; const f = HTMLElement.prototype.focus; window.__p2focusOrig = f; HTMLElement.prototype.focus = function (o) { window.__p2focus.push([this.tagName, !!o?.preventScroll]); return f.call(this, o); }; const y = scrollY; ${row}.click(); return y; })()`);
@@ -4667,7 +4696,12 @@ async function checkFeatTree(page) {
   if ((await untilTrue(async () => { s = await state(); return s.shown.join() === target.id && s.pressed.join() === target.id && s.chain === target.chain; })) === null) {
     problems.push(late(`o clique no nó ${target.id} não mostrou o painel e a cadeia: ${JSON.stringify(s)} (cadeia esperada: ${target.chain})`));
   }
-  // O ✕ fecha.
+  // O ✕ fecha. O clique no nó rola a página até o painel, com rolagem suave e `block: 'nearest'`: ela acaba com o
+  // painel inteiro na janela. Antes de medir o ✕, a prova espera esse estado (até 5 s) e a rolagem parada. No CI
+  // carregado, a rolagem suave ficava sem quadro durante a medida e chegava ao alvo entre a conferência do ponto e
+  // o apertar: o clique caía 48 px abaixo, no painel, e não no ✕ (tarefa 127).
+  await page.waitFor(`(() => { const p = document.querySelector('.arv-detalhe[data-for="${target.id}"]'); if (!p || p.hidden) return true; const r = p.getBoundingClientRect(); return r.height > innerHeight || (r.top >= -1 && r.bottom <= innerHeight + 1); })()`, 5000).catch(() => {});
+  await settleScroll(page);
   if (!(await click(page, `.arv-detalhe[data-for="${target.id}"] .x`))) problems.push('sem o ✕ do painel da árvore');
   if ((await untilTrue(async () => { s = await state(); return !s.shown.length && !s.pressed.length && !s.chain; })) === null) {
     problems.push(late(`o ✕ não fechou o painel da árvore: ${JSON.stringify(s)}`));
