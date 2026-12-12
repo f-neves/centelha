@@ -987,6 +987,8 @@ async function checkPage(contextId, rel, ctx, sheetPart) {
   // 4e. As tabelas que ordenam.
   problems.push(...(await checkTables(page)));
   problems.push(...(await checkMarkedHeader(page)));
+  if (rel === 'regras/combate/' || rel === 'regras/acoes-e-sistema/') problems.push(...(await checkSortArrow(page, rel)));
+  if (rel === 'regras/criacao-de-personagem/') problems.push(...(await checkCodeSize(page)));
 
   // 4f. O filtro de Equipamentos.
   problems.push(...(await checkFilter(page)));
@@ -1163,6 +1165,59 @@ async function checkShell(page) {
 }
 
 
+/**
+ * A seta do cabeçalho que ordena segue a última palavra do título (tarefa 132): quando o título quebra, a seta não
+ * ganha uma linha só dela. Em cada `th.ord` das tabelas do capítulo, a 1280, a seta é o `::after` do botão, e o
+ * botão não desce além da última linha do texto do cabeçalho (medida por um Range, que não pega o `::after`). Em `regras/combate/` a linha de cabeçalho da tabela 1
+ * (contando de zero, na ordem do capítulo) mede 61,3 px no atual; em `regras/acoes-e-sistema/` vale também para o
+ * cabeçalho com marca do glossário.
+ */
+async function checkSortArrow(page, rel) {
+  const problems = [];
+  await page.send('Emulation.setDeviceMetricsOverride', DESKTOP);
+  await new Promise((ok) => setTimeout(ok, 100));
+  const got = await page.eval(`(() => {
+    const out = { row: null, bad: [], ths: 0, marked: 0 };
+    const tables = [...document.querySelectorAll('main table')];
+    if (tables[1]) out.row = Math.round(tables[1].tHead.rows[0].getBoundingClientRect().height * 10) / 10;
+    for (const [i, t] of tables.entries()) {
+      for (const th of t.querySelectorAll('th.ord')) {
+        out.ths++;
+        if (th.classList.contains('ord-marca')) out.marked++;
+        const r = document.createRange();
+        r.selectNodeContents(th);
+        const rects = [...r.getClientRects()].filter((x) => x.width > 0 && x.height > 0);
+        const last = rects.length ? Math.max(...rects.map((x) => x.bottom)) : 0;
+        const b = th.querySelector('.ord-btn');
+        const arrow = b ? getComputedStyle(b, '::after').content : 'none';
+        const after = getComputedStyle(th, '::after').content;
+        const bottom = b ? b.getBoundingClientRect().bottom : 0;
+        // a seta é o \`::after\` do botão (o do <th> ficaria fora dele), e o botão não desce além do texto
+        if (arrow === 'none' || after !== 'none' || bottom > last + 2) {
+          out.bad.push({ tabela: i, th: th.textContent.trim(), abaixo: Math.round(bottom - last), seta: arrow, th_after: after });
+        }
+      }
+    }
+    return out;
+  })()`);
+  if (!got.ths) problems.push(`${rel}: nenhum cabeçalho que ordena`);
+  if (got.bad.length) problems.push(`${rel}: a seta não segue a última palavra do título: ${JSON.stringify(got.bad.slice(0, 4))}`);
+  if (rel === 'regras/combate/' && (got.row === null || Math.abs(got.row - 61.3) > 1)) problems.push(`${rel}: a linha de cabeçalho da tabela 1 mede ${got.row} px, e no atual 61,3`);
+  if (rel === 'regras/acoes-e-sistema/' && !got.marked) problems.push(`${rel}: sem o cabeçalho com marca do glossário`);
+  return problems;
+}
+
+/**
+ * O `code` no meio do texto tem o tamanho do texto em volta, como no atual (tarefa 132). Em
+ * `regras/criacao-de-personagem/`, cada `code` do capítulo contra o elemento que o contém.
+ */
+async function checkCodeSize(page) {
+  const got = await page.eval(`[...document.querySelectorAll('main code')].map((c) => [getComputedStyle(c).fontSize, getComputedStyle(c.parentElement).fontSize])`);
+  if (!got.length) return ['criacao-de-personagem: nenhum code no capítulo'];
+  const bad = got.filter(([c, p]) => c !== p);
+  return bad.length ? [`criacao-de-personagem: o code com tamanho diferente do texto em volta: ${JSON.stringify(bad)}`] : [];
+}
+
 async function checkTables(page) {
   const problems = [];
   // O passo anterior escolhe um título no "Nesta página", e a página rola de
@@ -1208,8 +1263,8 @@ async function checkTables(page) {
       continue;
     }
     await new Promise((r) => setTimeout(r, 100));
-    // No canto direito do cabeçalho, onde fica a seta (o `::after` do `<th>`),
-    // fora do botão: prova que o ouvinte está no `<th>` inteiro.
+    // No canto direito do cabeçalho, no espaço do `<th>` fora do botão: prova
+    // que o ouvinte está no `<th>` inteiro.
     const rect = await page.eval(`(() => {
       const th = ${sel}.tHead.rows[0].cells[${first}];
       const r = th.getBoundingClientRect();
