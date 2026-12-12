@@ -121,8 +121,12 @@ export async function checkPortraitPart({ open, calls, problem, rel, base, fakeA
     await page.waitFor("!!document.querySelector('dialog.ui-dlg[open]')", 10000).catch(() => {});
     const got = await uiDialog();
     if (JSON.stringify(got) !== JSON.stringify(want)) say(what, got);
-    await ev(`document.querySelector('dialog.ui-dlg[open] ${sel}')?.click()`);
-    await page.waitFor("!document.querySelector('dialog.ui-dlg[open]')", 5000).catch(() => problem(`${what}: o aviso não fechou`));
+    // Espera fechar o aviso respondido, e não "nenhum aviso aberto" (tarefa 126). Quando a resposta abre outro aviso
+    // (a exclusão recusada depois do "Excluir"), ele entra 10 a 25 ms depois do clique; a primeira consulta só sai
+    // quando o CDP devolve o clique, e no CI carregado isso pode passar desse tempo: a prova via só o segundo aviso
+    // e dizia que o primeiro não fechou. O aviso que fecha sai do documento (`ui_dialog`).
+    await ev(`(() => { const d = document.querySelector('dialog.ui-dlg[open]'); if (d) d.dataset.p2Respondido = ''; d?.querySelector(${JSON.stringify(sel)})?.click(); })()`);
+    await page.waitFor("!document.querySelector('dialog.ui-dlg[data-p2-respondido][open]')", 5000).catch(() => problem(`${what}: o aviso não fechou`));
     await wait(300);
   };
   const choose = (input, name, type, bytes) => ev(`(() => {
