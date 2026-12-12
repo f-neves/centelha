@@ -465,5 +465,8 @@ export async function checkPrefsPart(env, rel, ctx, viewer) {
   if (h.cache !== null || h.props['--cfg-larg-texto'] !== undefined || h.props['--fs-corpo'] !== undefined || (await ev(page, 'document.documentElement.dataset.theme')) !== 'escuro' || (await ev(page, "localStorage.getItem('tema')")) !== null) problem(`o "Restaurar padrão": ${JSON.stringify(h)}`);
   if (calls.some((c) => c.path.startsWith('/rest/'))) problem(`sem conta, a página pediu às tabelas: ${JSON.stringify(calls)}`);
   if (viewer === 'sem Supabase' && calls.length) problem(`sem o Supabase, a página pediu ao servidor: ${JSON.stringify(calls)}`);
+  // as marcas do glossário no texto e na tabela de exemplo, as mesmas 8 do atual (tarefa 130)
+  const marks = await ev(page, "[...document.querySelectorAll('#conteudo .ref')].map((r) => r.textContent.trim())");
+  if (JSON.stringify(marks) !== JSON.stringify(['Velocidade', 'Defesa', 'dados', 'Defesa', 'Centelha', 'Defesa', 'Esquiva', 'Armas'])) problem(`as marcas do glossário: ${JSON.stringify(marks)}`);
   return `ilhas em ${hydrateMs} ms`;
 }
