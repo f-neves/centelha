@@ -987,7 +987,7 @@ async function checkPage(contextId, rel, ctx, sheetPart) {
   // 4e. As tabelas que ordenam.
   problems.push(...(await checkTables(page)));
   problems.push(...(await checkMarkedHeader(page)));
-  if (rel === 'regras/combate/' || rel === 'regras/acoes-e-sistema/') problems.push(...(await checkSortArrow(page, rel)));
+  if (['regras/combate/', 'regras/acoes-e-sistema/', 'regras/armas-e-armaduras/'].includes(rel)) problems.push(...(await checkSortArrow(page, rel)));
   if (rel === 'regras/criacao-de-personagem/') problems.push(...(await checkCodeSize(page)));
 
   // 4f. O filtro de Equipamentos.
@@ -1166,43 +1166,64 @@ async function checkShell(page) {
 
 
 /**
- * A seta do cabeçalho que ordena segue a última palavra do título (tarefa 132): quando o título quebra, a seta não
- * ganha uma linha só dela. Em cada `th.ord` das tabelas do capítulo, a 1280, a seta é o `::after` do botão, e o
- * botão não desce além da última linha do texto do cabeçalho (medida por um Range, que não pega o `::after`). Em `regras/combate/` a linha de cabeçalho da tabela 1
- * (contando de zero, na ordem do capítulo) mede 61,3 px no atual; em `regras/acoes-e-sistema/` vale também para o
- * cabeçalho com marca do glossário.
+ * A seta do cabeçalho que ordena (tarefas 132 e 133), a 1280. Em cada `th.ord` do capítulo, a seta é o `::after` do
+ * botão (o do `<th>` cairia fora dele, numa linha só dela) e vem depois de um espaço comum, como no atual: ela segue
+ * a última palavra quando cabe e cai para a linha de baixo quando a palavra enche a célula. No cabeçalho com marca do
+ * glossário o botão só tem a seta, com o espaço que não quebra. Contra as medidas do atual (contando as tabelas de
+ * zero, na ordem do capítulo):
+ *   `regras/combate/`: a linha de cabeçalho da tabela 1 mede 61,3 px, com a seta de "Tipo de ação" na linha da última
+ *   palavra; a da tabela 5 também mede 61,3 px, com a seta de "Preparo" na linha de baixo;
+ *   `regras/armas-e-armaduras/`: o contêiner da tabela 0 (`.table-wrap`) mede 1.043,8 px;
+ *   `regras/acoes-e-sistema/`: tem o cabeçalho com marca.
+ * A linha da seta é medida pelos nós de texto do botão (um Range neles não pega o `::after`): a seta está numa linha
+ * própria quando o botão desce além do último texto.
  */
 async function checkSortArrow(page, rel) {
   const problems = [];
   await page.send('Emulation.setDeviceMetricsOverride', DESKTOP);
   await new Promise((ok) => setTimeout(ok, 100));
   const got = await page.eval(`(() => {
-    const out = { row: null, bad: [], ths: 0, marked: 0 };
+    const out = { bad: [], ths: 0, marked: 0, rows: {}, below: {}, height: {} };
     const tables = [...document.querySelectorAll('main table')];
-    if (tables[1]) out.row = Math.round(tables[1].tHead.rows[0].getBoundingClientRect().height * 10) / 10;
+    // a seta numa linha própria: o botão desce além do último nó de texto dele
+    const arrowBelow = (b) => {
+      const walk = document.createTreeWalker(b, NodeFilter.SHOW_TEXT);
+      let last = -Infinity;
+      for (let n = walk.nextNode(); n; n = walk.nextNode()) {
+        const r = document.createRange();
+        r.selectNodeContents(n);
+        for (const x of r.getClientRects()) if (x.width > 0 && x.height > 0) last = Math.max(last, x.bottom);
+      }
+      return b.getBoundingClientRect().bottom - last > 5;
+    };
     for (const [i, t] of tables.entries()) {
+      out.rows[i] = Math.round(t.tHead.rows[0].getBoundingClientRect().height * 10) / 10;
+      out.height[i] = Math.round(t.parentElement.getBoundingClientRect().height * 10) / 10;
       for (const th of t.querySelectorAll('th.ord')) {
         out.ths++;
-        if (th.classList.contains('ord-marca')) out.marked++;
-        const r = document.createRange();
-        r.selectNodeContents(th);
-        const rects = [...r.getClientRects()].filter((x) => x.width > 0 && x.height > 0);
-        const last = rects.length ? Math.max(...rects.map((x) => x.bottom)) : 0;
+        const marked = th.classList.contains('ord-marca');
+        if (marked) out.marked++;
         const b = th.querySelector('.ord-btn');
         const arrow = b ? getComputedStyle(b, '::after').content : 'none';
         const after = getComputedStyle(th, '::after').content;
-        const bottom = b ? b.getBoundingClientRect().bottom : 0;
-        // a seta é o \`::after\` do botão (o do <th> ficaria fora dele), e o botão não desce além do texto
-        if (arrow === 'none' || after !== 'none' || bottom > last + 2) {
-          out.bad.push({ tabela: i, th: th.textContent.trim(), abaixo: Math.round(bottom - last), seta: arrow, th_after: after });
+        const space = marked ? '\u00a0' : ' ';
+        if (!b || after !== 'none' || !/^"[ \u00a0][⇅↑↓]"$/.test(arrow) || arrow[1] !== space) {
+          out.bad.push({ tabela: i, th: th.textContent.trim(), seta: arrow, th_after: after });
+        } else if (!marked) {
+          out.below[i + ':' + th.textContent.trim()] = arrowBelow(b);
         }
       }
     }
     return out;
   })()`);
   if (!got.ths) problems.push(`${rel}: nenhum cabeçalho que ordena`);
-  if (got.bad.length) problems.push(`${rel}: a seta não segue a última palavra do título: ${JSON.stringify(got.bad.slice(0, 4))}`);
-  if (rel === 'regras/combate/' && (got.row === null || Math.abs(got.row - 61.3) > 1)) problems.push(`${rel}: a linha de cabeçalho da tabela 1 mede ${got.row} px, e no atual 61,3`);
+  if (got.bad.length) problems.push(`${rel}: a seta do cabeçalho fora do botão ou sem o espaço do atual: ${JSON.stringify(got.bad.slice(0, 4))}`);
+  const near = (x, want) => typeof x === 'number' && Math.abs(x - want) <= 1;
+  if (rel === 'regras/combate/') {
+    if (!near(got.rows[1], 61.3) || got.below['1:Tipo de ação'] !== false) problems.push(`${rel}: a tabela 1 devia ter o cabeçalho de 61,3 px e a seta de "Tipo de ação" na linha da última palavra: ${got.rows[1]} px, seta embaixo ${got.below['1:Tipo de ação']}`);
+    if (!near(got.rows[5], 61.3) || got.below['5:Preparo'] !== true) problems.push(`${rel}: a tabela 5 devia ter o cabeçalho de 61,3 px e a seta de "Preparo" na linha de baixo: ${got.rows[5]} px, seta embaixo ${got.below['5:Preparo']}`);
+  }
+  if (rel === 'regras/armas-e-armaduras/' && !near(got.height[0], 1043.8)) problems.push(`${rel}: o contêiner da tabela 0 mede ${got.height[0]} px, e no atual 1.043,8`);
   if (rel === 'regras/acoes-e-sistema/' && !got.marked) problems.push(`${rel}: sem o cabeçalho com marca do glossário`);
   return problems;
 }
