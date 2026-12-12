@@ -357,7 +357,8 @@ pub async fn conta_montar_admin(base: String) {
     let (Some(doc), Some(api)) = (document(), mesas_api()) else {
         return;
     };
-    centelha_telas::admin::montar(&doc, &base, api).await;
+    let session_key = api.session_key();
+    centelha_telas::admin::montar(&doc, &base, api, session_key).await;
 }
 
 /// Monta a tela de `personagem/` (a ficha salva, tarefa 071; o salvar dos textos e da ficha, F4b): chamada pelo

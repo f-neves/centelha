@@ -91,11 +91,16 @@ impl<A: TableFilesApi + 'static> DomPage<A> {
                 let buffer = match JsFuture::from(chosen.array_buffer()).await {
                     Ok(buffer) => buffer,
                     Err(e) => {
-                        let reason = e.dyn_ref::<js_sys::Error>().map_or_else(
-                            || READ_FAILED_REASON.to_owned(),
-                            |e| String::from(e.message()),
+                        let reason = e
+                            .dyn_ref::<js_sys::Error>()
+                            .map(|e| String::from(e.message()));
+                        read_failed(
+                            &*p,
+                            reason
+                                .as_deref()
+                                .filter(|s| !s.is_empty())
+                                .unwrap_or(READ_FAILED_REASON),
                         );
-                        read_failed(&*p, &reason);
                         return;
                     }
                 };

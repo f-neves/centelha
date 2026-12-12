@@ -9,7 +9,6 @@ use centelha_supabase::{
     account_error_text, accounts_error_text,
 };
 
-use crate::login;
 use crate::tables::{Access, SessionApi, access};
 
 impl<T: Transport, S: SessionStorage> AccountApi for SessionApi<'_, T, S> {
@@ -43,13 +42,15 @@ impl<T: Transport, S: SessionStorage> AccountApi for SessionApi<'_, T, S> {
             Access::Unreachable => return Deleted::Unreachable,
         };
         match self.client().delete_my_account(&session).await {
-            Ok(()) => Deleted::Done,
+            Ok(()) => Deleted::Done(user_id.to_owned()),
             Err(e) => Deleted::Failed(account_error_text(&e)),
         }
     }
 
-    async fn sign_out(&self) {
-        let _ = login::sign_out(self.auth(), self.client(), self.now()).await;
+    async fn sign_out_if_current(&self, user_id: &str) {
+        self.auth()
+            .sign_out_if_current(self.client(), user_id)
+            .await;
     }
 }
 
@@ -72,13 +73,13 @@ impl<T: Transport, S: SessionStorage> AdminApi for SessionApi<'_, T, S> {
     }
 
     async fn delete_account(&self, user_id: &str) -> Deleted {
-        let session = match access(self.auth(), self.client(), self.now()).await {
-            Access::Ready { session, .. } => session,
+        let (session, actor) = match access(self.auth(), self.client(), self.now()).await {
+            Access::Ready { session, user_id } => (session, user_id),
             Access::NoSession => return Deleted::NoSession,
             Access::Unreachable => return Deleted::Unreachable,
         };
         match self.client().delete_account(&session, user_id).await {
-            Ok(()) => Deleted::Done,
+            Ok(()) => Deleted::Done(actor),
             Err(e) => Deleted::Failed(account_error_text(&e)),
         }
     }
