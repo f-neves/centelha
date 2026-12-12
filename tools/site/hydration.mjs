@@ -2233,6 +2233,18 @@ async function checkSheetDots(page, read) {
   return problems;
 }
 
+// As contagens da ficha tiradas do conteúdo (`content/data`), para a Prova 2 não ficar velha a cada Habilidade nova:
+// as primárias e os grupos delas; as Secundárias mais as três livres (os campos de nome que a pessoa preenche, que
+// também têm bolinhas) e os grupos delas mais o das livres; e as livres. As três livres são da página, não do dado.
+function sheetSkillCounts() {
+  const freeSlots = 3; // dentro da função: o `main` deste arquivo roda antes das `const` de fora
+  const read = (name) => JSON.parse(readFileSync(new URL(`../../content/data/${name}`, import.meta.url), 'utf8'));
+  const primary = read('habilidades.json');
+  const secondary = read('habilidades-secundarias.json');
+  const groups = (list) => new Set(list.map((s) => s.grupo)).size;
+  return [primary.length, secondary.length + freeSlots, groups(primary), groups(secondary) + 1, freeSlots].join();
+}
+
 // As Habilidades, as Secundárias e o modal de especialidades: bolinhas,
 // setas, o teto das especialidades, abrir, nomear, acrescentar, tirar, Esc e
 // clique fora; o nome da livre; recolher a seção; recarregar volta igual.
@@ -2240,7 +2252,8 @@ async function checkSheetSkills(page, read) {
   const problems = [];
   const sleep = (ms) => new Promise((ok) => setTimeout(ok, ms));
   const counts = await page.eval("[document.querySelectorAll('#skills .dots').length, document.querySelectorAll('#secondary .dots').length, document.querySelectorAll('#skills .hgrupo').length, document.querySelectorAll('#secondary .hgrupo').length, document.querySelectorAll('[data-livre]').length]");
-  if (counts.join() !== '24,71,4,8,3') problems.push(`ficha, Habilidades (primárias, Secundárias, grupos, grupos, livres): ${counts.join()}`);
+  const wanted = sheetSkillCounts();
+  if (counts.join() !== wanted) problems.push(`ficha, Habilidades (primárias, Secundárias, grupos, grupos, livres): ${counts.join()}, e não ${wanted}`);
   const val = (kind, key) => page.eval(`+document.querySelector('.dots[data-kind="${kind}"][data-key="${key}"]').getAttribute('aria-valuenow')`);
   const btn = (spec) => page.eval(`(() => { const b = document.querySelector('[data-specbtn="${spec}"]'); return b.disabled ? 'off' : b.title; })()`);
   const active = () => page.eval("(() => { const a = document.activeElement; return a ? (a.dataset.key || a.dataset.specbtn || (a.dataset.spname != null ? 'nome ' + a.dataset.spname : '') || a.tagName) : null; })()");

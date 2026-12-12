@@ -5,10 +5,12 @@
 //
 // De cada card com o seletor "Forma", para cada opção (escolhida como a pessoa escolhe: o `value` e o `change`):
 // o painel à vista, o texto dele e se os botões de Poderes e de Habilidades ficam à vista. No fim volta à primeira
-// opção, depois de o auto-link do glossário marcar a página. O texto é só o dos painéis à vista: o resto do card (a arte, o selo) já está no `bestiary-top.json`.
+// opção, depois de o auto-link do glossário marcar a página inteira (o servidor segura o `ref-index.json` até as fichas
+// estarem montadas, e a leitura espera o `a.ref`; sem tempo de espera). O texto é só o dos painéis à vista: o resto do card (a arte, o selo) já está no `bestiary-top.json`.
 import { writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { detectBase, launch, serve } from './cdp.mjs';
+import { fonteDoDist } from './fonte.mjs';
 
 /** As duas larguras da prova. */
 export const FORM_WIDTHS = [
@@ -68,8 +70,15 @@ export function diffForms(want, got, label, max = 20) {
 if (process.argv[1] && resolve(process.argv[1]) === resolve(new URL(import.meta.url).pathname.replace(/^\/(\w:)/, '$1'))) {
   const [dist] = process.argv.slice(2);
   if (!dist) throw new Error('uso: node tools/site/bestiary-forms.mjs <dist do site atual>');
+  const fonte = fonteDoDist(dist);
   const base = process.env.BASE || detectBase(resolve(dist));
-  const server = await serve(resolve(dist), base);
+  // O auto-link do glossário (`Referencias.astro`) roda uma vez só, quando o `ref-index.json` chega, e marca só as
+  // fichas que já estão montadas: as adiadas montam em fatias, no idle, e a ordem entre as duas coisas muda de uma
+  // rodada para outra (a leitura do marid a 375 px saiu sem o link uma vez). Por isso o servidor segura o
+  // `ref-index.json` até todas as fichas estarem montadas (o estado, `FORMS_READY`), e só então solta: o auto-link
+  // roda sobre a página inteira, sempre, e a leitura espera o resultado dele (um `a.ref` na página), não um tempo.
+  const hold = { path: 'ref-index.json', gate: null };
+  const server = await serve(resolve(dist), base, { hold });
   const browser = await launch();
   const widths = {};
   try {
@@ -78,16 +87,13 @@ if (process.argv[1] && resolve(process.argv[1]) === resolve(new URL(import.meta.
       const page = await browser.newPage({ newWindow: true });
       await page.send('Page.enable');
       await page.send('Emulation.setDeviceMetricsOverride', metrics);
+      let release;
+      hold.gate = new Promise((ok) => { release = ok; });
       await page.goto(`${server.origin}${base}bestiario/`);
       await page.waitFor(FORMS_READY, 90000);
-      // as marcas do glossário: o auto-link do site atual roda no idle, depois da montagem, e muda o texto (um link
-      // dentro do `.besta-porte`, que é flex, quebra a linha no celular); espera a conta parar por 2 s
-      for (let last = -1, still = 0, i = 0; i < 120 && still < 4; i++) {
-        await new Promise((ok) => setTimeout(ok, 500));
-        const n = await page.eval("document.querySelectorAll('main a.ref').length");
-        still = n > 0 && n === last ? still + 1 : 0;
-        last = n;
-      }
+      release();
+      // o auto-link é uma passada só, síncrona: com um `a.ref` na página, ela acabou
+      await page.waitFor("!!document.querySelector('main a.ref')", 90000);
       widths[metrics.width] = await page.eval(READ_FORMS);
       await page.close?.();
     }
@@ -99,6 +105,7 @@ if (process.argv[1] && resolve(process.argv[1]) === resolve(new URL(import.meta.
   const combos = Object.values(widths[1280]).reduce((s, l) => s + l.length, 0);
   writeFileSync('tools/site/bestiary-forms.json', JSON.stringify({
     note: 'A troca de Forma do bestiário do site atual (o script do BestaCard.astro), a 1280 e a 375 px: de cada card com o seletor, cada opção escolhida com value e change, os painéis à vista, o texto deles e os botões de Poderes e Habilidades. Gerado por tools/site/bestiary-forms.mjs a partir do dist do site atual.',
+    fonte,
     cards: Object.keys(widths[1280]).length,
     combos,
     widths,

@@ -7,6 +7,7 @@
 import { writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { detectBase, launch, serve } from './cdp.mjs';
+import { fonteDoDist } from './fonte.mjs';
 
 // Os traços: o `data-kind` e o `data-key` da régua da linha, e o nome a
 // digitar na Secundária livre. O Antecedente Nomeado é criado antes (o
@@ -72,6 +73,7 @@ export const clickName = (t) => `(() => {
 if (process.argv[1] && resolve(process.argv[1]) === resolve(new URL(import.meta.url).pathname.replace(/^\/(\w:)/, '$1'))) {
   const [dist] = process.argv.slice(2);
   if (!dist) throw new Error('uso: node tools/site/sheet-trait-modal.mjs <dist do site atual>');
+  const fonte = fonteDoDist(dist);
   const base = process.env.BASE || detectBase(resolve(dist));
   const server = await serve(resolve(dist), base);
   const browser = await launch();
@@ -95,6 +97,7 @@ if (process.argv[1] && resolve(process.argv[1]) === resolve(new URL(import.meta.
   await server.close();
   writeFileSync('tools/site/sheet-trait-modal.json', JSON.stringify({
     note: 'O modal do traço da ficha do site atual (openTraitModal de src/lib/ficha-engine.ts), aberto pelo nome, num traço de cada tipo, com um nome digitado na livre-1 e outro no Nomeado. Gerado por tools/site/sheet-trait-modal.mjs a partir do dist do site atual; os endereços estão com a base dele.',
+    fonte,
     base,
     traits: out,
   }, null, 1) + '\n');
