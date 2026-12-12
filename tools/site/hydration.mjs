@@ -1201,6 +1201,14 @@ async function checkTables(page) {
       return { x, y, onTh: hit === th || (th.classList.contains('ord-marca') && hit === th.querySelector('.ord-btn')), hit: hit ? hit.outerHTML.slice(0, 120) : null, scrollY: Math.round(scrollY) };
     })()`);
     if (!rect.onTh) problems.push(`${label}: o canto direito do cabeçalho não é o próprio <th> (em ${Math.round(rect.x)}, ${Math.round(rect.y)}, scrollY ${rect.scrollY}, está ${rect.hit})`);
+    // Com o ponteiro em cima, o texto do cabeçalho não fica na cor do fundo (tarefa 120: no atual ele some).
+    await page.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: rect.x, y: rect.y });
+    const hovered = await page.eval(`(() => {
+      const th = ${sel}.tHead.rows[0].cells[${first}];
+      const b = th.querySelector('.ord-btn');
+      return { hover: th.matches(':hover'), text: getComputedStyle(b ?? th).color, background: getComputedStyle(th).backgroundColor };
+    })()`);
+    if (!hovered.hover || hovered.text === hovered.background) problems.push(`${label}: no hover o texto do cabeçalho fica na cor do fundo ${JSON.stringify(hovered)}`);
     let want = await expected(first, 'asc');
     for (const type of ['mousePressed', 'mouseReleased']) {
       await page.send('Input.dispatchMouseEvent', { type, x: rect.x, y: rect.y, button: 'left', clickCount: 1 });
@@ -1238,6 +1246,9 @@ async function checkTables(page) {
  * O cabeçalho que ordena e tem marca do glossário (tarefa 115): a marca fica no `<th>`, fora do botão (nenhum link
  * dentro de botão); o botão vai no fim, com o nome "Ordenar por <texto>"; o clique de mouse na marca ordena e abre o
  * diálogo do termo, como no site atual; no teclado a marca e o botão são duas paradas, e o Enter no botão ordena.
+ * O diálogo tem de ser o do termo da marca (o nome pelo `data-ref`, como no `checkCards`), e o clique e o Enter
+ * têm de pôr as linhas na ordem que o site atual daria (o mesmo oráculo do `checkTables`), não só mudar o
+ * `aria-sort` (tarefa 120).
  */
 async function checkMarkedHeader(page) {
   const problems = [];
@@ -1262,18 +1273,34 @@ async function checkMarkedHeader(page) {
   if (info.label !== info.want || !info.last || !info.empty) problems.push(`cabeçalho com marca: o botão de ordenar ${JSON.stringify(info)}`);
   if (!info.linkFocus) problems.push('cabeçalho com marca: a marca não recebe o foco');
   await new Promise((r) => setTimeout(r, 150));
+  // O termo esperado no diálogo e a ordem esperada das linhas (a tabela pode já estar ordenada por esta coluna: o
+  // clique inverte o que havia; a ordenação é estável, então a ordem de agora é o ponto de partida).
+  const name = await page.eval(`(() => {
+    const a = ${sel}.querySelector('.ref');
+    const data = JSON.parse(document.getElementById('ref-data').textContent);
+    return data.find((d) => d.id === a.dataset.ref && (d.via ?? 'ref') === 'ref')?.name ?? null;
+  })()`);
+  if (name === null) problems.push('cabeçalho com marca: o termo da marca não está no ref-data');
+  const table = `${sel}.closest('table')`;
+  const oracleFlip = (dir) => (process.env.NEGATIVE_SORT_ORACLE ? (dir === 'asc' ? 'desc' : 'asc') : dir);
+  const expectedRows = (dir) => page.eval(`(${ORACLE})(${table}, ${sel}.cellIndex, '${oracleFlip(dir)}')`);
+  const rows = () => page.eval(`Array.from(${table}.tBodies[0].rows).map((r) => r.textContent)`);
+  const dirOf = (aria) => (aria === 'ascending' ? 'asc' : 'desc');
+  const clickWant = await expectedRows(dirOf(info.sort === 'ascending' ? 'descending' : 'ascending'));
   // Clique de mouse no meio da marca (na primeira linha dela: a marca pode quebrar em duas): ordena e abre o
   // diálogo do termo.
   const at = await page.eval(`(() => { const r = ${sel}.querySelector('.ref').getClientRects()[0]; return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()`);
   for (const type of ['mouseMoved', 'mousePressed', 'mouseReleased']) {
     await page.send('Input.dispatchMouseEvent', { type, x: at.x, y: at.y, button: 'left', clickCount: 1 });
   }
-  const opened = await until(page, `document.querySelector('.ref-modal').open && document.querySelector('.ref-modal .rm-head b')?.textContent !== undefined`);
+  const opened = await until(page, `document.querySelector('.ref-modal').open && document.querySelector('.ref-modal .rm-head b')?.textContent === ${JSON.stringify(name)}`);
   const after = await page.eval(`${sel}.getAttribute('aria-sort')`);
   if (opened === null) {
     const hit = await page.eval(`document.elementFromPoint(${at.x}, ${at.y})?.outerHTML.slice(0, 160) ?? null`);
-    problems.push(late(`cabeçalho com marca: o clique na marca não abriu o diálogo do termo (em ${Math.round(at.x)}, ${Math.round(at.y)} está ${hit})`));
+    const shown = await page.eval("({ open: document.querySelector('.ref-modal').open, name: document.querySelector('.ref-modal .rm-head b')?.textContent ?? null })");
+    problems.push(late(`cabeçalho com marca: o clique na marca não abriu o diálogo do termo ${name} (${JSON.stringify(shown)}; em ${Math.round(at.x)}, ${Math.round(at.y)} está ${hit})`));
   }
+  if (JSON.stringify(await rows()) !== JSON.stringify(clickWant)) problems.push('cabeçalho com marca: o clique na marca não ordenou as linhas como o site atual');
   // A tabela pode já estar ordenada por esta coluna (o passo das tabelas, antes): o clique inverte o que havia.
   const flip = (s) => (s === 'ascending' ? 'descending' : 'ascending');
   if (after !== flip(info.sort)) problems.push(`cabeçalho com marca: o clique na marca não ordenou (aria-sort ${after}, antes ${info.sort})`);
@@ -1282,6 +1309,7 @@ async function checkMarkedHeader(page) {
     await page.send('Input.dispatchKeyEvent', { type, key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
   }
   if ((await until(page, "!document.querySelector('.ref-modal').open")) === null) problems.push(late('cabeçalho com marca: Esc não fechou o diálogo'));
+  const enterWant = await expectedRows(dirOf(flip(after)));
   // Teclado: da marca, o Tab vai ao botão do mesmo cabeçalho; o Enter nele inverte a ordem.
   await page.eval(`${sel}.querySelector('.ref').focus({ preventScroll: true })`);
   for (const type of ['keyDown', 'keyUp']) {
@@ -1295,6 +1323,7 @@ async function checkMarkedHeader(page) {
   await new Promise((r) => setTimeout(r, 100));
   const flipped = await page.eval(`${sel}.getAttribute('aria-sort')`);
   if (flipped !== flip(after)) problems.push(`cabeçalho com marca: o Enter no botão não inverteu (aria-sort ${flipped})`);
+  if (JSON.stringify(await rows()) !== JSON.stringify(enterWant)) problems.push('cabeçalho com marca: o Enter no botão não ordenou as linhas como o site atual');
   if (await page.eval("document.querySelector('.ref-modal').open")) problems.push('cabeçalho com marca: o Enter no botão abriu o diálogo');
   await page.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
   await page.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
