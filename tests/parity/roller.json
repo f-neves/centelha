@@ -1,5 +1,5 @@
 {
-"source": {"commit":"dd2ac1ace92c4af839b64be3035dafdc168fceda","commitDate":"2026-12-12T05:16:53-03:00","contentCommit":"dd2ac1ace92c4af839b64be3035dafdc168fceda","forced":false,"generator":"tools/parity/gen-references.mjs"},
+"source": {"commit":"1b269744107782a82e0445a4e610e23d65b3ee06","commitDate":"2026-12-12T07:49:20-03:00","contentCommit":"1b269744107782a82e0445a4e610e23d65b3ee06","forced":false,"generator":"tools/parity/gen-references.mjs"},
 "note": "rolls: o clique em Rolar do RoladorDados.astro (o script da fonte, sem mudança, num DOM de mentira); in = os textos dos campos e a semente do Mulberry32 (a de cada caso é 20261203 mais o índice); poolLine = a linha Pool: da página; pool = dados e bônus lidos dela; result = lido do HTML que a página monta (faces, índices descartados, +2 do pool, faces do Bônus, fixo, total, sucesso, Alvo e Margens). roll false: só a linha do pool. bonus: o parseBonus sozinho. pools: o pool do motor.ts sozinho (args, out = dados, bonus, soma). Montado por tools/parity/roller.mjs. -0 gravado como \"-0\".",
 "seed": 20261203,
 "counts": {"rolls":3176,"bonus":2689,"pools":529},

@@ -1,5 +1,5 @@
 {
-"source": {"commit":"dd2ac1ace92c4af839b64be3035dafdc168fceda","commitDate":"2026-12-12T05:16:53-03:00","contentCommit":"dd2ac1ace92c4af839b64be3035dafdc168fceda","forced":false,"generator":"tools/parity/gen-references.mjs"},
+"source": {"commit":"1b269744107782a82e0445a4e610e23d65b3ee06","commitDate":"2026-12-12T07:49:20-03:00","contentCommit":"1b269744107782a82e0445a4e610e23d65b3ee06","forced":false,"generator":"tools/parity/gen-references.mjs"},
 "note": "cases: o storage-js do site atual (@supabase/storage-js, build CommonJS) com o fetch roteirizado; cada cenário é a operação (op: signedUrl, signedUrls, upload, remove, publicUrl), o balde, o caminho, o arquivo (file, em base64) e a resposta (responses); out.request: o método, a URL passada ao fetch (url), a URL como o fetch a manda (wire, sem o fragmento), os cabeçalhos (minúsculos, em ordem alfabética), o corpo texto (body) ou os bytes do multipart em base64 com a fronteira trocada por BOUNDARY (multipart); out.result: data e error (name, message, status, statusCode, code), ou threw. O projeto é https://abcd.exemplo.invalid, a chave anon anon-de-teste e o token token-de-teste (inventados). Montado por tools/parity/storage.mjs.",
 "url": "https://abcd.exemplo.invalid",
 "anon": "anon-de-teste",
