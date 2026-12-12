@@ -38,7 +38,7 @@
 
 import { readFileSync, readdirSync } from 'node:fs';
 import { join, resolve } from 'node:path';
-import { detectBase, launch, listPages, serve, waitSelfTest as cdpWaitSelfTest } from './cdp.mjs';
+import { NAVIGATING, detectBase, launch, listPages, serve, waitSelfTest as cdpWaitSelfTest } from './cdp.mjs';
 import { READ_PAGE as BESTIARY_READ_PAGE, READ_REFS as BESTIARY_READ_REFS, READ_TOP as BESTIARY_READ_TOP, diffPage as bestiaryDiffPage, diffTops as bestiaryDiffTops } from './bestiary-top.mjs';
 import { FORM_WIDTHS, FORMS_READY, READ_FORMS, diffForms } from './bestiary-forms.mjs';
 import { MOUNTED_RUST, diffScript as bestiaryDiffScript, runScript as bestiaryRunScript, waitReport as bestiaryWaitReport, watchPackage as bestiaryWatchPackage, waitSelfTest as bestiaryWaitSelfTest } from './bestiary-filters.mjs';
@@ -803,11 +803,21 @@ async function openWithIslands(contextId, ctx, url, tab = null) {
     ctx.themeChecked = true;
     // A página pode estar trocando de documento sozinha nessa hora: o Escudo do jogador (`mesa/?id=`) troca para o
     // Grupo com location.replace uns 60 a 120 ms depois de abrir. A leitura que caía na troca falhava ("Execution
-    // context was destroyed") e virava "tema null" (tarefa 127). Agora espera o documento novo ter o tema, como
-    // o waitFor faz com os erros de navegação, e só então lê; o tema do documento novo vem do mesmo localStorage, e
-    // um tema que não chega em 5 s, ou outro erro, segue para a conferência como antes.
-    await page.waitFor("document.documentElement?.dataset.theme !== undefined", 5000).catch(() => {});
-    const theme = await page.eval('document.documentElement.dataset.theme').catch((e) => `(erro: ${e.message})`);
+    // context was destroyed") e virava "tema null" (tarefa 127). Agora a leitura é uma avaliação só, repetida a cada
+    // 25 ms (até 5 s) enquanto der erro de navegação ou o documento novo ainda não tiver o tema; o valor comparado é
+    // o dessa mesma leitura. O tema do documento novo vem do mesmo localStorage. Outro erro, ou o tema que não chega,
+    // segue para a conferência como antes.
+    let theme;
+    for (const end = Date.now() + 5000; ;) {
+      try {
+        theme = await page.eval('document.documentElement?.dataset.theme');
+        if (theme !== undefined || Date.now() > end) break;
+      } catch (e) {
+        theme = `(erro: ${e.message})`;
+        if (!NAVIGATING.test(e.message) || Date.now() > end) break;
+      }
+      await new Promise((ok) => setTimeout(ok, 25));
+    }
     if (theme !== ctx.theme) ctx.problems.push(`a página começou no tema ${theme}, e não no de partida (${ctx.theme}): o estado da página anterior passou`);
   }
   await sheetDrawn(page).catch((e) => ctx.problems.push(e.message));
@@ -3933,7 +3943,8 @@ ${firstDiff(planted, back)}`);
 // página assentar (a fonte e as ilhas mexem na largura logo depois de abrir).
 async function checkMasterTables(page) {
   const problems = [];
-  await page.send('Emulation.setDeviceMetricsOverride', PHONE);
+  // a barra lateral assentada depois de virar gaveta, como no bestiário (tarefa 127)
+  await setViewportSettled(page, PHONE);
   try {
     let last = null;
     const ok = await untilTrue(async () => {
@@ -4691,7 +4702,7 @@ async function checkFeatTree(page) {
   // o apertar: o clique caía 48 px abaixo, no painel, e não no ✕ (tarefa 127).
   await page.waitFor(`(() => { const p = document.querySelector('.arv-detalhe[data-for="${target.id}"]'); if (!p || p.hidden) return true; const r = p.getBoundingClientRect(); return r.height > innerHeight || (r.top >= -1 && r.bottom <= innerHeight + 1); })()`, 5000).catch(() => {});
   await settleScroll(page);
-  if (!(await click(page,`.arv-detalhe[data-for="${target.id}"] .x`))) problems.push('sem o ✕ do painel da árvore');
+  if (!(await click(page, `.arv-detalhe[data-for="${target.id}"] .x`))) problems.push('sem o ✕ do painel da árvore');
   if ((await untilTrue(async () => { s = await state(); return !s.shown.length && !s.pressed.length && !s.chain; })) === null) {
     problems.push(late(`o ✕ não fechou o painel da árvore: ${JSON.stringify(s)}`));
   }
