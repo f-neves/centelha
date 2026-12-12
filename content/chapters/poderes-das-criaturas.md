@@ -2,7 +2,7 @@
 ordem: 17
 numeral: "IX"
 titulo: "Os Poderes das Criaturas"
-resumo: "As cinco categorias de poder que uma criatura tem além das Artes e das Proezas, como cada uma se paga, o alcance, a Velocidade, a Resistência à magia e a mental, os corpos que não vivem, o teleporte, as imunidades, a resistência que depende da arma e a regeneração."
+resumo: "As cinco categorias de poder que uma criatura tem além das Artes e das Proezas, como cada uma se paga, o alcance, a Velocidade, a Resistência à magia e a mental, os corpos que não vivem, o teleporte, as imunidades, a resistência que depende da arma, a regeneração e o corpo da criatura."
 ---
 
 <p class="muted">Parte do capítulo <strong>Combate Físico</strong>. Vale para os poderes das criaturas do <a href="/centelha-rpg/bestiario">Bestiário</a>. Cada ficha diz a categoria, os usos e os números do poder. Os estados que os poderes causam estão em <a href="/centelha-rpg/regras/condicoes">Condições</a>.</p>
@@ -100,8 +100,20 @@ O Mestre reconhece pela cena o material ou a origem da arma: a prata, o ferro fr
 
 **Fraqueza da criatura.** Algumas regenerações têm uma fraqueza nomeada na ficha (o fogo e o ácido do trol, a prata do lobisomem). A ficha diz qual das duas formas vale. Na primeira, o dano da fraqueza **interrompe toda a regeneração** por um tempo. Depois, tudo volta a fechar. Na segunda, o dano da fraqueza **não se regenera** e só fecha com outras curas (Artes, Cura, descanso). O resto se regenera normalmente. A fraqueza que só **atrasa** a regeneração é a primeira forma, com o tempo (curto) escrito na ficha.
 
-**Quando o mesmo tipo é também Fraqueza das Artes** da criatura (o fogo e o ácido do trol; o fogo, a prata e a luz do sol do vampiro; o maligno do planetar e do solar), vale a regeneração para esse tipo, na forma que a ficha der. O dano não ignora a Absorção nem é agravado ([Fraqueza e resistência](/artes/regras)).
+**Quando o mesmo tipo é também Fraqueza das Artes** da criatura, vale a regeneração para esse tipo, na forma que a ficha der. O dano não ignora a Absorção nem é agravado ([Fraqueza e resistência](/artes/regras)).
 
 As fraquezas da regeneração saem de uma lista fechada: **prata, ferro frio, arma abençoada, fogo, ácido, luz do sol, água e maligno**. O maligno cobre arma, efeito, artefato ou magia de origem maligna, e a ficha diz qual. O maligno é o mesmo tipo que o profano da [Fraqueza das Artes](/artes/regras). A arma abençoada é propriedade da arma, como a prata e o ferro frio. Seu golpe não é dano sagrado, salvo se a arma ou a Arte disser. O maligno cobre arma, efeito, artefato ou magia, e a arma abençoada é só arma. O Mestre pode acrescentar outras.
 
 O Mestre julga pela cena quando a luz do sol alcança a criatura, como quando um vampiro sai da sombra para o sol. Se a exposição causar dano, vale a forma de fraqueza da Regeneração indicada na ficha.
+
+## O corpo da criatura
+
+Quatro regras de corpo que só a criatura tem, ou que nela pedem uma palavra a mais.
+
+**Erguer com a boca.** O quadrúpede ergue com a boca só uma fração da Força, e o Mestre decide quanta. A ficha dele traz dois números: a Carga, o que leva andando, e o Peso erguido, o que arrasta, empurra ou vira.
+
+**Secundárias de anatomia.** Algumas Habilidades secundárias pertencem a um tipo de corpo e não se compram. A Corrida é dos quadrúpedes. A Musculatura é de uma espécie ou de um tipo de corpo, e o valor vem escrito na ficha.
+
+**Bicho muito lento.** Para a criatura muito lenta, o piso de 1 m por Tick fica ao Mestre.
+
+**O bote.** A arrancada curta do bote do crocodilo fica com o Mestre.

@@ -11,7 +11,7 @@ use serde_json::Value;
 
 use super::SheetTables;
 use super::format::for_reading;
-use super::numbers::{hp_line, movement, sheet_numbers_read};
+use super::numbers::{hp_line, movement, sheet_numbers_read, swim_with_armor};
 use super::traits::{TraitKind, trait_value};
 use crate::creature::spark_in_roll;
 use crate::js;
@@ -195,7 +195,9 @@ pub struct RunTerms {
     pub result: f64,
 }
 
-/// Velocidade de Natação (m/s), sem Penalidade: `1 + Vigor × ¾ + (Atletismo + Natação) ÷ 2`.
+/// Velocidade de Natação (m/s): `0,5 + Vigor × 0,15 + (Atletismo + Natação) ÷ 12`, de uma
+/// casa decimal, menos 40% por ponto da meia Penalidade (`result` vem sem arredondar de
+/// novo; a linha o arredonda a uma casa para mostrar).
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct SwimTerms {
     pub stamina: f64,
@@ -278,6 +280,12 @@ impl Traits {
             swimming: trait_value(sheet, TraitKind::Secondary, "natacao"),
         }
     }
+}
+
+/// O `f1` do `renderDerived`: o número a uma casa decimal, com vírgula
+/// (`String(Math.round(n * 10) / 10).replace('.', ',')`).
+pub fn one_decimal(n: f64) -> String {
+    js::number_to_string(js::round(n * 10.0) / 10.0).replace('.', ",")
 }
 
 /// Os termos dos Derivados da ficha (`renderDerived`). Aceita as duas formas da ficha.
@@ -371,7 +379,7 @@ pub fn derived_terms(t: &SheetTables, sheet: &Value) -> DerivedTerms {
 }
 
 /// Os deslocamentos e os saltos: o `movement` do motor, menos a meia Penalidade (em
-/// metros) ou dez vezes ela (o salto vertical, em cm); a Natação não paga Penalidade.
+/// metros) ou dez vezes ela (o salto vertical, em cm); a Natação perde 40% por ponto dela.
 fn movement_terms(t: &SheetTables, read: &Value, tr: &Traits, penalty: f64) -> MovementTerms {
     let fraction = t
         .ancestry_of(read.get("raca").unwrap_or(&Value::Null))
@@ -416,7 +424,7 @@ fn movement_terms(t: &SheetTables, read: &Value, tr: &Traits, penalty: f64) -> M
             stamina: tr.stamina,
             athletics: tr.athletics,
             swimming: tr.swimming,
-            result: dz.swim,
+            result: swim_with_armor(t, dz.swim, half),
         },
         vertical_jump: VerticalJumpTerms {
             strength: tr.strength,

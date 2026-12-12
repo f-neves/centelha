@@ -1,9 +1,9 @@
 {
  "note": "O card da criatura da mesa (cardCriaturaHTML do mesa-bestiario.ts): m é a criatura já na forma, worn e images são o que o localStorage guardava (centelha:mesa:vestida e centelha:bestiario:imagem), html é o que o site atual escreve. Gerado por tools/parity/creature-card.mjs.",
  "source": {
-  "commit": "dd2ac1ace92c4af839b64be3035dafdc168fceda",
-  "commitDate": "2026-12-12T05:16:53-03:00",
-  "contentCommit": "dd2ac1ace92c4af839b64be3035dafdc168fceda",
+  "commit": "1b269744107782a82e0445a4e610e23d65b3ee06",
+  "commitDate": "2026-12-12T07:49:20-03:00",
+  "contentCommit": "1b269744107782a82e0445a4e610e23d65b3ee06",
   "forced": false,
   "generator": "tools/parity/creature-card.mjs"
  },

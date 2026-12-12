@@ -679,6 +679,9 @@ pub struct MovementRules {
     pub run: Ladder,
     #[serde(rename = "natacao")]
     pub swim: Ladder,
+    /// `natacaoArmadura`: o que a armadura tira da Velocidade de Natação.
+    #[serde(rename = "natacaoArmadura", default)]
+    pub swim_armor: Option<SwimArmor>,
     #[serde(rename = "saltoVertical")]
     pub vertical_jump: Ladder,
     #[serde(rename = "saltoHorizontalParado")]
@@ -686,6 +689,14 @@ pub struct MovementRules {
     /// O que o salto correndo soma à Corrida.
     #[serde(rename = "saltoHorizontalCorrendo")]
     pub running_jump: Ladder,
+}
+
+/// `derivados.deslocamento.natacaoArmadura`: cada ponto de penalidade de
+/// movimento tira essa fração da Velocidade de Natação.
+#[derive(Debug, Clone, Copy, PartialEq, Deserialize, Serialize, Default)]
+pub struct SwimArmor {
+    #[serde(rename = "porPontoDePenMov", default)]
+    pub per_pen_mov: Option<f64>,
 }
 
 /// Os termos de uma escada, na ordem do JSON (a soma é feita nessa ordem,

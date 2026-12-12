@@ -11,7 +11,7 @@ resumo: "O catálogo de armas, armaduras, escudos e munição, e como a qualidad
 <p>Os nomes das armaduras já foram <strong>traduzidos</strong> e alinhados ao vocabulário de <a href="/centelha-rpg/regras/armas-e-armaduras">Armas &amp; Armaduras</a> (Cap. XIII). São eles: Couro, Camisa de malha, Gibão acolchoado, Brigandina sobre malha, Peitoral, Cota de malha, Lamelar, Peitoral reforçado, Placa articulada, Malha completa, Placa completa.</p>
 <p>Quase toda arma e armadura de lá tem preço aqui (menos Punhos e Nenhuma). Ainda estão sem preço Shuriken, Mini-faca, Kunai, Boleadeira, o Bumerangue de caça e os bumerangues Cortantes. Florete, Forcado e Tridente também estão sem preço e só aparecem no catálogo de Equipamentos.</p>
 <p>As <strong>listas</strong> também não batem por completo. O catálogo traz armas que o Cap. XIII não descreve (Machadinha, Machado Pesado, Martelo, Bastão, Lança Longa, Glaive, Sabre, Maça Estrela, Chicote, Corrente Farpada). O Bastão é a arma leve de madeira, e não o Bordão (o Cajado), que é da Haste média.</p>
-<p>Os <strong>preços</strong> são provisórios. Use como referência de ordem de grandeza. A reconciliação final vem depois. O preço das três bestas (Pequena 300 pc, Média 550 pc e Grande 950 pc) é de catálogo, sem conta de fabricação. A tabela de fabricação tem uma linha só para "Arco longo, besta", e a Grande é peça de arsenal.</p>
+<p>Os <strong>preços</strong> são provisórios. Use como referência de ordem de grandeza. A reconciliação final vem depois. O preço das três bestas (Pequena 300 pc, Média 550 pc e Grande 950 pc) é de catálogo, sem conta de fabricação. A tabela de fabricação tem uma linha só para "Arco longo, besta", e a Grande é peça de arsenal. Do mesmo modo, a Funda (10 pc), o Bumerangue de retorno (30 pc) e a Rede (30 pc) ficam como preço de catálogo, sem linha de fabricação.</p>
 </div>
 
 ## Qualidade de Itens
@@ -155,6 +155,7 @@ O machado custa de metade a três quartos do preço da espada do mesmo tamanho, 
 | Plumbata | 35 pc |
 | Rede | 30 pc |
 | Flechas (10) | 10 pc |
+| Flechas rústicas (10) | 4 pc |
 | Virotes (10) | 10 pc |
 
 </div>

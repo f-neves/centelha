@@ -8,7 +8,7 @@
 use centelha_data::SheetRules;
 use serde_json::Value;
 
-use super::numbers::{movement, player_mass, sheet_numbers};
+use super::numbers::{movement, player_mass, sheet_numbers, swim_with_armor};
 use super::traits::{TraitKind, trait_value};
 use super::value::{self as jv, is_js_space};
 use super::{Catalog, SheetTables};
@@ -317,7 +317,7 @@ pub struct StrengthNumbers {
     pub apex: f64,
     /// A Velocidade de Corrida com a penalidade de armaduras e mãos, sem carga.
     pub run: f64,
-    /// A Velocidade de Natação, sem carga.
+    /// A Velocidade de Natação, sem carga e com a armadura (`natacaoComArmadura`).
     pub swim: f64,
 }
 
@@ -371,7 +371,11 @@ pub fn strength_numbers(t: &SheetTables, sheet: &Value) -> StrengthNumbers {
         cap: throw_cap(rules, max_kg),
         apex: rules.strength.throw.apex_kg.unwrap_or(f64::NAN),
         run: js::max(0.0, penalized_speed(run, n.armor.penalty + n.hands.penalty)),
-        swim: js::max(0.0, swim),
+        swim: swim_with_armor(
+            t,
+            swim,
+            super::editor::half_movement_penalty(n.armor.penalty + n.hands.penalty),
+        ),
     }
 }
 

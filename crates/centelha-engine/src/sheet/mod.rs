@@ -63,7 +63,7 @@ pub use derived_terms::{
     BattleTerms, BlockTerms, DashTerms, DerivedTerms, DodgeTerms, EnergyTerms, HandDefense,
     HitPointTerms, InitiativeTerms, ManaTerms, MentalDefenseTerms, MovementTerms, NAMELESS_HAND,
     RunTerms, RunningJumpTerms, SoakTerms, SocialDefenseTerms, SparkTerm, StandingJumpTerms,
-    SwimTerms, VerticalJumpTerms, derived_terms,
+    SwimTerms, VerticalJumpTerms, derived_terms, one_decimal,
 };
 pub use editor::{
     EditorCatalogs, EditorTables, FREE_SECONDARY, FRESH_BUDGET, PenalizedMovement, Specialty,
@@ -92,7 +92,7 @@ pub use numbers::{
     HandSet, Initiative, Movement, NearMiss, Passive, SheetNumbers, SheetSummary, Step,
     active_hand_set, average_damage_of_expr, combat_summary, db_summary, hand_item, hand_set,
     movement, player_mass, sheet_numbers, sheet_numbers_read, sheet_summary, sheet_summary_read,
-    stack_armor,
+    stack_armor, swim_with_armor,
 };
 pub use panel::{
     ArmorBlocks, AttackPool, CombatPanel, CombatTiming, Damage, DamageLine, FastProjectile,

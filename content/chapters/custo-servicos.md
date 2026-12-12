@@ -291,7 +291,9 @@ O que acontece com o Livre de cada um durante a caçada está em <a href="/cente
 
 ### Aulas
 
-Um professor com pelo menos um ponto acima do aluno ensina **um ponto por vez**. A aula dura o custo em XP do ponto ÷ 2, em jornadas. Nesses dias, o aluno não trabalha. O preço é essas jornadas × a diária avulsa do professor. A regra do empréstimo de XP que acompanha a aula ainda não está neste livro.
+Um professor com pelo menos um ponto acima do aluno ensina **um ponto por vez**. A aula dura o custo em XP do ponto ÷ 2, em jornadas. Nesses dias, o aluno não trabalha. O preço é essas jornadas × a diária avulsa do professor.
+
+**Empréstimo de XP.** O aluno pode pagar a aula em dinheiro e comprar o ponto antes de ter o XP, ficando em dívida. Vale um ponto por vez: só se compra outro depois de quitar o anterior. O professor precisa ter pelo menos um ponto acima do aluno naquilo que ensina, e o Mestre julga o limite e se o empréstimo é possível. Enquanto a dívida durar, **metade do XP que o aluno ganhar** (por sessão ou pela Firula de nível 3) vai para quitá-la. Se o XP não vem, o Mestre decide o que acontece com a dívida.
 
 <!-- gen:economia-aulas -->
 

@@ -26,8 +26,8 @@ use centelha_engine::sheet::{
     dual_attack_from, dual_damage_text, edit_field_base, effects_in_reach, extra_lines,
     fresh_sheet, load_bands, load_speed_fraction, mass_chosen, normalize_sheet, overhead_lift,
     penalized_movement, penalized_speed, piece_for, pool_text, sheet_anatomy, sheet_flurry_cap,
-    short_number, spent_xp, technique_status, throw_cap, throw_range, throw_reserve,
-    throw_table_weights, trait_cap, weight_from_text, write_edit_field,
+    short_number, spent_xp, swim_with_armor, technique_status, throw_cap, throw_range,
+    throw_reserve, throw_table_weights, trait_cap, weight_from_text, write_edit_field,
 };
 use centelha_engine::sheet::{
     ArtLine, EffectsBody, art_lines, art_name, art_popup, art_print_lines, arts_reached,
@@ -301,7 +301,12 @@ fn run(ctx: &Ctx, inputs: &Value, name: &str, a: &[Value], want: &Value) -> Valu
             let tw = throw_table_weights(r, max);
             let reserve = throw_reserve(f(&o["forca"]), f(&o["atl"]), f(&o["arr"]));
             let v_base = penalized_speed(f(&o["corridaBruta"]), f(&o["pen"]));
-            let v_swim = penalized_speed(f(&o["natacaoBruta"]), 0.0);
+            // a Natação: o valor de uma casa da ficha menos 40% por ponto da meia penalidade
+            let v_swim = swim_with_armor(
+                t.sheet_tables(),
+                f(&o["natacaoBruta"]),
+                centelha_engine::sheet::half_movement_penalty(f(&o["pen"])),
+            );
             let sample: Vec<f64> = o["amostra"].as_array().unwrap().iter().map(f).collect();
             let nums = |v: Vec<f64>| Value::Array(v.into_iter().map(num).collect());
             json!({

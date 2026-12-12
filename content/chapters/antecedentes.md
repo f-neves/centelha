@@ -64,16 +64,16 @@ Dito de outro jeito: um Antecedente **encurta o caminho até a relação**, não
 
 ### Recursos
 
-*Único.* Recursos cobre sua renda e o seu patrimônio. É o que você compra, veste, monta e mantém sem precisar rolar nem pedir favor. Cobre dinheiro vivo, propriedades, crédito e padrão de vida.
+*Único.* Recursos cobre sua renda e o seu patrimônio. É o que você compra, veste, monta e mantém sem precisar rolar nem pedir favor. Cobre dinheiro vivo, propriedades, crédito e padrão de vida. Na criação, o Recursos dá um pacote de equipamento de graça (o Diplomata exige Recursos 3) e uma bolsa de 4 semanas de Livre da faixa.
 
 | Nível | O que significa |
 |:---:|---|
-| **1** | **Remediado.** Tem o que comer e onde dormir; uma arma decente, roupa simples. Uma despesa grande dói. |
-| **2** | **Confortável.** Artesão bem posto ou soldado veterano: boa arma, talvez um cavalo, alguma poupança. |
-| **3** | **Próspero.** Mercador estabelecido, cavaleiro com terras pequenas: criados, montaria, armadura de qualidade, crédito na cidade. |
-| **4** | **Rico.** Casa senhorial, vários empregados, luxo real; banca uma expedição, compra silêncio, empresta alto. |
-| **5** | **Fortuna de nobre.** Casa senhorial, uma escolta armada e crédito com a coroa; pesa na economia de uma região. |
-| **6** | **Fortuna de reino.** Paço, domínio e uma guarda armada; pesa na economia de um reino. |
+| **1** | **Remediado.** Tem o que comer e onde dormir; uma arma decente, roupa simples. Uma despesa grande dói. Faixas da tabela de Renda: Braçal e Destreinado. |
+| **2** | **Confortável.** Artesão bem posto ou soldado veterano: boa arma, talvez um cavalo, alguma poupança. Faixa da tabela de Renda: Treinado. |
+| **3** | **Próspero.** Mercador estabelecido, cavaleiro com terras pequenas: criados, montaria, armadura de qualidade, crédito na cidade. Faixas da tabela de Renda: Especialista e Doutor. |
+| **4** | **Rico.** Casa senhorial, vários empregados, luxo real; banca uma expedição, compra silêncio, empresta alto. Faixas da tabela de Renda: Abastado e Rico. |
+| **5** | **Fortuna de nobre.** Casa senhorial, uma escolta armada e crédito com a coroa; pesa na economia de uma região. Faixa da tabela de Renda: Aristocrata. |
+| **6** | **Fortuna de reino.** Paço, domínio e uma guarda armada; pesa na economia de um reino. Faixa da tabela de Renda: Nobreza. O que passar dela, o Mestre define. |
 
 **Amarra com:** o custo dos itens e equipamentos e o "favor alugado" da Régua de Relação. Suborno e mesada saem daqui e param quando o dinheiro para. Recursos não compra lealdade de verdade, só serviço enquanto paga.
 
@@ -111,7 +111,7 @@ Dito de outro jeito: um Antecedente **encurta o caminho até a relação**, não
 
 ### Séquito
 
-*Nomeado.* Gente comum que trabalha e luta **por salário, voto ou dever**: guardas, criados, capangas, marujos, uma tropa. Diferente de Aliados (poucos e leais) e de Contatos (informação), o Séquito é **mão de obra e músculo em número**. Cada grupo é nomeado.
+*Nomeado.* Gente comum que trabalha e luta **por salário, voto ou dever**: guardas, criados, capangas, marujos, uma tropa. Diferente de Aliados (poucos e leais) e de Contatos (informação), o Séquito é **mão de obra e músculo em número**. Cada grupo é nomeado. O Séquito não custa dinheiro na mesa.
 
 | Nível | O que significa |
 |:---:|---|

@@ -1,5 +1,5 @@
 {
-"source": {"commit":"dd2ac1ace92c4af839b64be3035dafdc168fceda","commitDate":"2026-12-12T05:16:53-03:00","contentCommit":"dd2ac1ace92c4af839b64be3035dafdc168fceda","forced":false,"generator":"tools/parity/gen-references.mjs"},
+"source": {"commit":"1b269744107782a82e0445a4e610e23d65b3ee06","commitDate":"2026-12-12T07:49:20-03:00","contentCommit":"1b269744107782a82e0445a4e610e23d65b3ee06","forced":false,"generator":"tools/parity/gen-references.mjs"},
 "note": "cases: o postgrest-js do site atual (2.112.3, a repetição é o padrão dele e o site não a mexe) rodando de verdade, com o setTimeout trocado por um que só anota a espera; out traz os pedidos (método, endereço e cabeçalhos, com o x-retry-count), as esperas em ms e o resultado de cada cenário.",
 "counts": {"cases":152},
 "anon": "anon-de-teste",

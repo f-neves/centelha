@@ -49,9 +49,9 @@ Zerar o Acúmulo é voltar ao chão, e quem volta ao chão de uma altura conside
 
 **Água calma é deslocamento, não teste.** Nadar em lago parado ou mar de bonança é contínuo, do mesmo tipo que andar ou correr. Consulte a **Vel. de Natação** na ficha (aba de derivados, perto da Vel. de Corrida) e não role nada. Só a água brava, abaixo, continua exigindo jogada.
 
-<p class="formula">Vel. de Natação = 1 + Vigor × ¾ + (Atletismo + Natação) ÷ 2, em m/s</p>
+<p class="formula">Vel. de Natação = 0,5 + Vigor × 0,15 + (Atletismo + Natação) ÷ 12, em m/s</p>
 
-Uma pessoa comum (Vigor 2, Atletismo/Natação 0) nada a **2,5 m/s**, cerca de 45% da sua Vel. de Corrida: mais lento que correr, na proporção real entre os dois gestos.
+Uma pessoa comum (Vigor 2, Atletismo e Natação 0) nada a **0,8 m/s**. O teto humano (Vigor, Atletismo e Natação 6) é de **2,4 m/s**. A armadura pesa mais na água do que em terra: cada ponto de penalidade de movimento (a metade da penalidade da armadura e do escudo, para baixo) tira **40%** da velocidade de uma casa que a ficha mostra, e com três pontos ela zera. O resultado se arredonda de novo a uma casa. Penalidade 2 ou 3 tira 40%; 4 ou 5, 80%; 6, tudo.
 
 A carga usa uma curva própria, mais dura que a da Corrida: metade do peso máximo já zera a Vel. de Natação, contra três quartos na terra firme (o corpo para de nadar e começa a afundar, não só anda devagar). A tabela de Deslocamento com carga da ficha mostra os dois lado a lado.
 

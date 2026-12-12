@@ -260,16 +260,7 @@
     "bestiario/trol_criatura.webp"
   ],
   "elementos": {
-    "fraquezas": [
-      {
-        "tipo": "fogo",
-        "formas": "todas"
-      },
-      {
-        "tipo": "acido",
-        "formas": "todas"
-      }
-    ],
+    "fraquezas": [],
     "resistencias": [],
     "imunidades": []
   },

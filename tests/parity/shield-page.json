@@ -1,5 +1,5 @@
 {
-"source": {"commit":"dd2ac1ace92c4af839b64be3035dafdc168fceda","commitDate":"2026-12-12T05:16:53-03:00","contentCommit":"dd2ac1ace92c4af839b64be3035dafdc168fceda","forced":false,"generator":"tools/parity/gen-references.mjs"},
+"source": {"commit":"1b269744107782a82e0445a4e610e23d65b3ee06","commitDate":"2026-12-12T07:49:20-03:00","contentCommit":"1b269744107782a82e0445a4e610e23d65b3ee06","forced":false,"generator":"tools/parity/gen-references.mjs"},
 "note": "O corpo da aba Escudo da mesa no site atual (mesa.astro, sem o Em cena e sem os relógios) e o painel do que os jogadores veem (mesa-revelacao.ts): cases são os cenários, com a linha da mesa (scenario.mesa), as respostas que o fetch de mentira deu por rota (scenario.responses) e os passos no painel (scenario.steps); out traz os pedidos por rota (out.requests), o HTML de cada caixa (out.dom), o estado do painel e do resumo depois de cada passo (out.steps), a mesa no fim (out.mesa) e os avisos (out.dialogs). reference é o HTML da Referência relâmpago, tirado do frontmatter com o regras.json. As fichas são as do lote de sheets.json; o resumo é o resumoFicha de verdade.",
 "counts": {"cases":48},
 "uid": "00000000-0000-4000-8000-000000000001",

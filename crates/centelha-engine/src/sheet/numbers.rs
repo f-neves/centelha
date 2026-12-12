@@ -342,7 +342,11 @@ pub fn movement(
     trait_value: impl Fn(&str) -> Option<f64>,
     fraction: f64,
 ) -> Movement {
-    let calc = |l: &centelha_data::rules::Ladder| {
+    // `casas` é o número de casas decimais do resultado: 0 (o inteiro de sempre)
+    // para tudo, 1 para o nado. O 1e-9 só vale com casas decimais: o coeficiente
+    // 1/12 do nado não é exato em ponto flutuante, e três empates de meia casa
+    // (1,55; 1,45; 1,75) caíam para baixo; nos inteiros ele não entra.
+    let calc_to = |l: &centelha_data::rules::Ladder, places: u8| {
         let sum = l.0.iter().fold(0.0, |s, (k, v)| {
             if k == "base" {
                 s + v
@@ -350,19 +354,38 @@ pub fn movement(
                 s + trait_value(k).unwrap_or(0.0) * v
             }
         });
-        js::round(sum * fraction)
+        let scale = if places == 0 { 1.0 } else { 10.0 };
+        let nudge = if places == 0 { 0.0 } else { 1e-9 };
+        js::round(sum * fraction * scale + nudge) / scale
     };
+    let calc = |l: &centelha_data::rules::Ladder| calc_to(l, 0);
     let m = &t.rules.derived.movement;
     let run = calc(&m.run);
     Movement {
         dash: calc(&m.dash),
         run,
         battle: calc(&m.battle),
-        swim: calc(&m.swim),
+        swim: calc_to(&m.swim, 1),
         vertical_jump: calc(&m.vertical_jump),
         standing_jump: calc(&m.standing_jump),
         running_jump: run + calc(&m.running_jump),
     }
+}
+
+/// `natacaoComArmadura`: a Velocidade de Natação depois da armadura. Cada ponto
+/// de penalidade de movimento (`pen_mov`, a metade da penalidade da armadura e
+/// do escudo, para baixo) tira 40% dela (`natacaoArmadura.porPontoDePenMov`),
+/// com piso 0. Recebe o valor de uma casa que a ficha mostra
+/// ([`movement`]) e devolve sem arredondar: quem mostra arredonda de novo.
+pub fn swim_with_armor(t: &SheetTables, speed: f64, pen_mov: f64) -> f64 {
+    let per = t
+        .rules
+        .derived
+        .movement
+        .swim_armor
+        .and_then(|a| a.per_pen_mov)
+        .unwrap_or(0.4);
+    js::max(0.0, speed * (1.0 - per * js::max(0.0, pen_mov)))
 }
 
 /// `atributoDaJogada` (do personagem, sem o ataque natural).

@@ -220,6 +220,30 @@ pub fn ArcanePage(base: String, arcane: Arcane) -> impl IntoView {
         </p>
 
         <section class="arcano-regras">
+            <h2>"O que a feitiçaria é"</h2>
+            <p>
+                "A " <strong>"Proeza vem de dentro"</strong>
+                ": é o corpo, a voz e a mente do indivíduo levados além do que a espécie alcança. O "
+                <strong>"Arcano vem de fora"</strong> ": é o ambiente obedecendo a quem sabe pedir na língua certa."
+            </p>
+            <p>
+                "A Centelha é o que dá ao feiticeiro autoridade sobre o ambiente, mas sozinha não faz nada: é ferramenta, não instrução. O que transforma Centelha em fogo é o "
+                <strong>"conhecimento"</strong>
+                ", as técnicas e fórmulas que descrevem como o mundo se dobra para produzir aquele efeito. O feiticeiro não impõe a vontade ao mundo: ele conhece o caminho pelo qual o mundo já pode ir, e o percorre. Por isso a feitiçaria se aprende, se anota, se ensina e se rouba."
+            </p>
+            <ul class="nomes">
+                <li>
+                    <strong>"Grimório é tesouro."</strong>
+                    " Achar um livro de feitiçaria vale tanto quanto achar ouro, porque o XP paga o treino, não o acesso."
+                </li>
+                <li>
+                    <strong>"O mesmo efeito por caminhos diferentes."</strong>
+                    " O nevoeiro do colégio e o nevoeiro que a xamã aprendeu com a avó produzem a mesma neblina por fórmulas distintas, e nenhum dos dois está errado."
+                </li>
+            </ul>
+        </section>
+
+        <section class="arcano-regras">
             <h2>"Os muitos nomes"</h2>
             <p>
                 "O que aqui se chama " <strong>"feitiçaria"</strong>

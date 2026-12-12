@@ -34679,9 +34679,6 @@
     "perfuracao": 7
    },
    "resistenciaPerfuracao": 0,
-   "fraquezas": [
-    "profano"
-   ],
    "resistencias": [
     "fogo",
     "raio"
@@ -38587,9 +38584,6 @@
     "bloqueio": 24,
     "defesa": 24
    },
-   "fraquezas": [
-    "profano"
-   ],
    "resistencias": [
     "fogo",
     "raio"
@@ -40667,10 +40661,6 @@
    "resistenciaPerfuracao": 0,
    "couraca": 1,
    "perfilCouraca": "couro",
-   "fraquezas": [
-    "fogo",
-    "acido"
-   ],
    "iniciativa": "1d6 + 3",
    "deslocamento": {
     "batalha": 3,
@@ -41783,11 +41773,8 @@
    },
    "resistenciaPerfuracao": 0,
    "fraquezas": [
-    "fogo",
     "luz",
-    "sagrado",
-    "prata",
-    "sol"
+    "sagrado"
    ],
    "resistencias": [
     "perfuracao"

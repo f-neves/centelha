@@ -147,7 +147,7 @@ Sob condução, os aprendizes dispensam o Requisito 3 da espada. Cada um soma o 
 
 **Direção de obra.** Esta regra é de **obra**, e não de fabricação.
 
-Obra é **construção fixa no lugar** (casa, celeiro, forja, moinho, muralha, ponte, catedral) ou peça da **escala de estações**. Todo o resto é fabricação, qualquer que seja o ofício da linha. A carroça e o barco de pesca são fabricação. O navio de guerra é obra.
+Obra é **construção fixa no lugar** (casa, celeiro, forja, moinho, muralha, cerca, ponte, catedral) ou peça da **escala de estações**. Todo o resto é fabricação, qualquer que seja o ofício da linha. A carroça e o barco de pesca são fabricação. O navio de guerra é obra. A cerca de vinte metros é fixa no lugar e conta como obra: a linha dela já é de Dificuldade 4, e a única diferença é o limite de dez ajudantes por supervisor.
 
 O braçal tem média 6, e numa obra de Dificuldade 11 ele contribuiria com um número negativo: pela regra crua, carregar pedra atrapalharia. O que falta é a figura do mestre de obras.
 
@@ -195,8 +195,10 @@ Os tempos são o Acúmulo dividido pelo que a média passa da Dificuldade, arred
 |---|---|:--:|:--:|:--:|:--:|:--:|
 | Porta, banco, mesa tosca, cerca de 20 m | Carpintaria, Gerais | 1 | 4 | 2 | 4 | 1 dia |
 | Escudo | Carpintaria | 1 | 4 | 2 | 6 | 1,5 dia |
+| Sapato, bota de uso | Couraria, Gerais | 1 | 4 | 2 | 4 | 1 dia |
 | Gibão acolchoado | Costura | 1 | 4 | 3 | 20 | 4,5 dias |
 | Faca, machado, ponta de lança | Ferreiro | 2 | 4 | 6 | 3 | 2 dias |
+| Cadeado, grilhão, dobradiça grande | Ferreiro | 2 | 7 | 2 | 4 | 3 dias |
 | Sela, arreio, bota, couro endurecido | Couraria | 2 | 7 | 3 | 9 | 6 dias |
 | Móvel bem-acabado, arca | Carpintaria | 3 | 7 | 3 | 8 | 5,5 dias |
 | **Espada, machado de guerra, arma marcial** | Ferreiro | 3 | 7 | 12 | 10 | 11 dias |
@@ -206,6 +208,8 @@ Os tempos são o Acúmulo dividido pelo que a média passa da Dificuldade, arred
 | Fechadura, engenho, autômato de corda | Ferreiro | 5 | 11 | 4 | 10 | fechada ao oficial |
 
 Na linha "Faca, machado, ponta de lança", o machado é a ferramenta de uma mão (Machadinha, Machado de Arremesso). O Machado e o Machado Pesado são armas de guerra e entram na linha da espada. O machado de guerra leva de metade a três quartos do tempo da espada.
+
+**Arma marcial** é a arma de guerra de metal de classe média ou pesada (espada, machado, maça, martelo, picareta de guerra, a cabeça da alabarda). O que não couber, o Mestre põe na linha que mais se parece em Acúmulo.
 
 ### Escala de semanas
 
@@ -232,6 +236,8 @@ Na linha "Faca, machado, ponta de lança", o machado é a ferramenta de uma mão
 | Casa de pedra, torre pequena | Alvenaria | 3 | 7 | 2 | 8 | 1 |
 | Muralha, ponte de pedra | Engenharia | 4 | 11 | 3 | 20 | 2 |
 | Navio de guerra, catedral | Carpintaria, Alvenaria | 5 | 11 | 4 | 40 | 4 |
+
+<p class="muted"><strong>Peça de dois ofícios.</strong> Vale a linha da tabela com o Acúmulo dela inteiro. Cada ofício trabalha na sua parte, e o Requisito é o de quem faz a parte. O Mestre divide o Acúmulo entre as partes pelo que cada uma pesa. No navio de guerra e na catedral, a Carpintaria e a Alvenaria fazem cada uma a sua parte do Acúmulo 44 (Montagem 4 e Peça 40). A lança, com a cabeça de ferro do Ferreiro e a haste de madeira da Carpintaria, é do mesmo tipo.</p>
 
 <div class="callout exemplo"><span class="lbl">Exemplo</span>Uma muralha tem um perito como mestre de obras. Com média 14, ele soma três pontos por estação contra a Dificuldade 11. Os dez braçais têm média 6 e somam dois cada contra a Dificuldade 4 da direção. A muralha avança <b>23 por estação</b>. Um trecho de Acúmulo 23 sai numa estação de trabalho. Sai da obra na segunda, que é o piso.</div>
 

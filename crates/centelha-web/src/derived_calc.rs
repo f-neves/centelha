@@ -11,7 +11,7 @@
 use std::fmt::Write as _;
 
 use centelha_engine::js::number_to_string as num;
-use centelha_engine::sheet::{DerivedTerms, SparkTerm};
+use centelha_engine::sheet::{DerivedTerms, SparkTerm, one_decimal};
 
 /// Quantas linhas, do começo, ficam à vista com os Derivados contraídos: as
 /// outras levam `derv-extra`.
@@ -239,6 +239,11 @@ fn movement_rows(terms: &DerivedTerms) -> Vec<Row> {
     } else {
         String::new()
     };
+    let swim_armor = if truthy(mv.half_penalty) {
+        format!(" − 40% por ponto de penalidade ({})", num(mv.half_penalty))
+    } else {
+        String::new()
+    };
     let (battle, dash, run, swim) = (&mv.battle, &mv.dash, &mv.run, &mv.swim);
     let (vertical, standing, running) = (&mv.vertical_jump, &mv.standing_jump, &mv.running_jump);
     vec![
@@ -273,9 +278,9 @@ fn movement_rows(terms: &DerivedTerms) -> Vec<Row> {
         ),
         (
             "Vel. de Natação",
-            format!("{} m/s", num(swim.result)),
+            format!("{} m/s", one_decimal(swim.result)),
             format!(
-                "1 + Vigor {} × ¾ + (Atletismo {} + Natação {}) ÷ 2{note} · água calma, sem rolar; água brava continua teste (cap. Corpo e Movimento)",
+                "0,5 + Vigor {} × 0,15 + (Atletismo {} + Natação {}) ÷ 12{note}{swim_armor} · água calma, sem rolar; água brava continua teste (cap. Corpo e Movimento)",
                 num(swim.stamina),
                 num(swim.athletics),
                 num(swim.swimming)

@@ -18,6 +18,9 @@
 //               saidaDoAtaque
 //   textos      sinalNum, danoStr, statsArma, statsEscudo, statsArmadura
 //   migra       migrarRefsDeArma
+//   nado        a Velocidade de Natação de uma casa decimal (`deslocamento`, só a `natacao`,
+//               numa grade de Vigor, Atletismo e Natação, com e sem a baixa estatura) e a
+//               `natacaoComArmadura` sobre cada valor que a grade dá
 
 export function buildCharacterCases({ motor, quase, equip, migra, regras, weapons }) {
   const cases = [];
@@ -187,6 +190,24 @@ export function buildCharacterCases({ motor, quase, equip, migra, regras, weapon
   for (const s of sheets) {
     add('migrarRefsDeArma', [s, null], (a) => migra.migrarRefsDeArma(a));
     add('migrarRefsDeArma', [s, [['dardos', 'a'], ['adaga', 'faca'], ['dardos', 'b']]], migra.migrarRefsDeArma);
+  }
+
+  // ----- nado -----
+  // A grade cobre os empates de meia casa (1,55; 1,45; 1,75), o 0,8 da pessoa comum e o teto 2,4.
+  const vels = new Set();
+  for (let vigor = 0; vigor <= 8; vigor++) {
+    for (let atletismo = 0; atletismo <= 8; atletismo++) {
+      for (let natacao = 0; natacao <= 8; natacao++) {
+        for (const frac of [1, 2 / 3]) {
+          add('deslocamentoNatacao', [vigor, atletismo, natacao, frac], (v, a, n, f) =>
+            motor.deslocamento({ vigor: v, atletismo: a, natacao: n }, f).natacao);
+          vels.add(motor.deslocamento({ vigor, atletismo, natacao }, frac).natacao);
+        }
+      }
+    }
+  }
+  for (const vel of [...vels].sort((x, y) => x - y)) {
+    for (const penMov of [-1, 0, 1, 2, 3, 4, 5, 6, 7, 2.5]) add('natacaoComArmadura', [vel, penMov], motor.natacaoComArmadura);
   }
 
   return cases;

@@ -14,9 +14,9 @@ mod common;
 
 use centelha_engine::js;
 use centelha_engine::sheet::{
-    Catalog, SheetTables, TraitKind, chart_min_weight, load_speed_fraction, movement,
-    overhead_lift, penalized_speed, player_mass, sheet_numbers, speed_table_weights,
-    speed_under_load, strength_numbers, throw_cap, throw_reserve, trait_value,
+    Catalog, SheetTables, TraitKind, chart_min_weight, half_movement_penalty, load_speed_fraction,
+    movement, overhead_lift, penalized_speed, player_mass, sheet_numbers, speed_table_weights,
+    speed_under_load, strength_numbers, swim_with_armor, throw_cap, throw_reserve, trait_value,
 };
 use common::{read_reference, repo};
 use serde_json::{Value, json};
@@ -90,7 +90,11 @@ fn island_nums(t: &SheetTables, sheet: &Value) -> [f64; 12] {
         throw_cap(rules, max_kg),
         rules.strength.throw.apex_kg.unwrap_or(f64::NAN),
         js::max(0.0, penalized_speed(run, n.armor.penalty + n.hands.penalty)),
-        js::max(0.0, swim),
+        swim_with_armor(
+            t,
+            swim,
+            half_movement_penalty(n.armor.penalty + n.hands.penalty),
+        ),
     ]
 }
 

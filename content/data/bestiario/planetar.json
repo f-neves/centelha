@@ -278,12 +278,7 @@
     "bestiario/planetar_criatura.webp"
   ],
   "elementos": {
-    "fraquezas": [
-      {
-        "tipo": "profano",
-        "formas": "todas"
-      }
-    ],
+    "fraquezas": [],
     "resistencias": [
       {
         "tipo": "fogo",

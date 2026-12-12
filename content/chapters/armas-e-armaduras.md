@@ -70,9 +70,13 @@ O que a arma vira além da Pesada (Velocidade, Preparo, Acerto) continua com o M
 - **Versátil**, 1 ou 2 mãos: com uma mão soma Força no dano; com as duas, Força×2. A exceção é a haste de estocada, que fere por alcance e não soma o dobro. São versáteis o machado, a espada (a comum, não a curta nem a longa), a maça, a picareta, a lança, o martelo (o de uma mão), o porrete e a espada serrilhada. As **versões grandes** dessas armas são armas de duas mãos, e a **Espada Longa** é uma delas: a versão grande da espada, e não uma versátil. A espada comum, o martelo de uma mão, o porrete e as versões grandes entram no catálogo depois, sem data. O catálogo e a ficha ainda não marcam o machado, a maça, a picareta de guerra e a espada serrilhada como versáteis (a lança é de duas mãos, e não versátil sem o dobro), e só a Espada Longa traz a marca, que a regra tira dela: tudo isso se acerta numa etapa seguinte, junto com as armas que faltam.
 - **Sangramento**, um golpe que abre Margem deixa uma ferida que continua drenando: **Sangramento igual à Margem** (máx 3). Ver *Sangramento e Estabilização* em Vida & Ferimentos.
 - **Arremessável · Munição · Pesada**: lançar; gastar munição; Pesada só descreve: em geral são armas de duas mãos e de Preparo mais lento.
+- **Recuperar a munição**: depois do combate, se o grupo controla o campo e procura por alguns minutos, recupera **metade das flechas e dos virotes disparados**, arredondando para baixo. As flechas rústicas rendem um terço. O arremesso Recuperável continua como está.
 - **Projétil rápido**: só Esquiva ou escudo hábil defendem (ver [Combate](/regras/combate), Projéteis rápidos).
 - **Bloqueável**: projétil rápido lançado à mão, que por isso também se bloqueia com a arma, além da Esquiva e do escudo hábil. Só a Plumbata.
 - **Prende**: um acerto deixa o alvo **Preso** até escapar. Preso, ele não se desloca, mas age (ver Manobras em [Combate](/regras/combate)). Para escapar, a jogada é Força + Atletismo contra o total do lançamento. Cada tentativa gasta a ação. A Rede não causa dano. A Boleadeira causa o dano pequeno da tabela.
+- **Distância**: a classe do tiro, a dos arcos e das bestas (ver a tabela de armas de Distância, com a Efetiva no lugar da Defesa).
+- **Recarga**: a arma que só se recarrega parada, como a Besta (ver "recarga parada" na tabela das armas de Distância).
+- **Caro**: preço alto, sem efeito de jogo. É só o Arco Composto.
 
 ## Armas de Exemplo
 
