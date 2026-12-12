@@ -109,8 +109,8 @@ pub async fn delete<P: Page, A: AccountApi>(page: &P, api: &A, base: &str, user_
         return;
     }
     match api.delete_my_account(user_id).await {
-        Deleted::Done => {
-            api.sign_out().await;
+        Deleted::Done(_) => {
+            api.sign_out_if_current(user_id).await;
             page.go(base);
         }
         Deleted::Failed(text) => {

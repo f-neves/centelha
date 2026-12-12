@@ -2,7 +2,7 @@
 //! gerador gravou no `<head>` e o [`BrowserApi`] que as telas recebem. Nada aqui é exportado ao JavaScript: as
 //! entradas são dos pacotes (`centelha-conta`, `centelha-criaturas`, `centelha-grupo` e `centelha-escudo`, ADR 0010).
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 
 use centelha_supabase::{
@@ -104,6 +104,7 @@ pub fn client() -> Option<Client<FetchTransport>> {
 pub struct BrowserApi {
     auth: Auth<BrowserStorage>,
     client: Client<FetchTransport>,
+    admin_read: Cell<u32>,
     /// Os nomes das contas já lidos pela mesa (o `CACHE_NOMES`), enquanto a página vive.
     names: RefCell<NameCache>,
     /// As URLs assinadas dos retratos já lidas pelo Grupo (o `CACHE_URL`), enquanto a página vive.
@@ -116,6 +117,7 @@ pub fn mesas_api() -> Option<BrowserApi> {
     Some(BrowserApi {
         auth: Auth::new(BrowserStorage),
         client: client()?,
+        admin_read: Cell::new(0),
         names: RefCell::new(NameCache::new()),
         images: RefCell::new(ImageCache::new()),
     })
@@ -142,6 +144,10 @@ impl SheetApi for BrowserApi {
 }
 
 impl BrowserApi {
+    pub fn session_key(&self) -> String {
+        centelha_supabase::storage_key(self.client.config())
+    }
+
     /// O `GroupSessionApi` desta sessão do navegador: a aba Grupo, com os nomes e os retratos guardados.
     fn group_api(&self) -> GroupSessionApi<'_, FetchTransport, BrowserStorage> {
         GroupSessionApi::new(&self.auth, &self.client, now_ms, &self.names, &self.images)
@@ -492,15 +498,22 @@ impl AccountApi for BrowserApi {
         self.session_api().delete_my_account(user_id).await
     }
 
-    async fn sign_out(&self) {
-        AccountApi::sign_out(&self.session_api()).await;
+    async fn sign_out_if_current(&self, user_id: &str) {
+        self.session_api().sign_out_if_current(user_id).await;
     }
 }
 
 /// O [`AdminApi`] de `admin/` (F11, tarefa 106).
 impl AdminApi for BrowserApi {
     async fn read_admin(&self) -> AdminRead {
-        self.session_api().read_admin().await
+        let read = self.admin_read.get() + 1;
+        self.admin_read.set(read);
+        let result = self.session_api().read_admin().await;
+        if self.admin_read.get() == read {
+            result
+        } else {
+            AdminRead::Superseded
+        }
     }
 
     async fn delete_account(&self, user_id: &str) -> Deleted {

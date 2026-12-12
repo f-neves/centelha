@@ -33,10 +33,10 @@ pub const DELETE_MY_AGAIN_OK: &str = "Excluir definitivamente";
 pub const DELETE_ACCOUNT_TITLE: &str = "Excluir conta";
 pub const DELETE_ACCOUNT_OK: &str = "Excluir";
 
-/// A pergunta do "Excluir" de uma conta: "Excluir a conta `<e-mail>` e todos os dados dela?".
+/// A pergunta do "Excluir" usa o e-mail, o nome ou o id da conta.
 #[must_use]
-pub fn delete_account_text(email: &str) -> String {
-    format!("Excluir a conta {email} e todos os dados dela?")
+pub fn delete_account_text(label: &str) -> String {
+    format!("Excluir a conta {label} e todos os dados dela?")
 }
 
 /// `conta/`: a sessão passou a ser de outra conta (noutra aba) entre abrir a página e confirmar a exclusão. Nada
@@ -75,6 +75,8 @@ pub enum AccountRead {
 /// O que a abertura de `admin/` dá.
 #[derive(Debug, Clone, PartialEq)]
 pub enum AdminRead {
+    /// Outra leitura começou enquanto esta esperava a resposta.
+    Superseded,
     NoSession,
     Unreachable,
     /// `eh_admin` não respondeu `true` (inclusive quando falhou): "Acesso restrito.".
@@ -89,7 +91,8 @@ pub enum AdminRead {
 /// O que uma exclusão deu.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Deleted {
-    Done,
+    /// O id da conta que fez a exclusão.
+    Done(String),
     /// O texto da falha ("Erro: ...").
     Failed(String),
     NoSession,
@@ -105,8 +108,8 @@ pub trait AccountApi {
     /// `excluir_minha_conta`, só se a sessão ainda for de `user_id` (a conta mostrada): o banco exclui pela sessão
     /// (`auth.uid()`), e com outra aba logada noutra conta seria ela a excluída.
     fn delete_my_account(&self, user_id: &str) -> impl Future<Output = Deleted>;
-    /// Sai (a sessão daqui acaba, aconteça o que acontecer com o aviso ao servidor).
-    fn sign_out(&self) -> impl Future<Output = ()>;
+    /// Sai se a sessão guardada ainda for da conta excluída.
+    fn sign_out_if_current(&self, user_id: &str) -> impl Future<Output = ()>;
 }
 
 /// O que a tela de `admin/` pede ao pacote da conta.
