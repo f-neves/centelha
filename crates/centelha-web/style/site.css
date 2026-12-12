@@ -2250,7 +2250,7 @@ html[data-alinha='centro'] .content > article.wide:has(> #mesas-conteudo) { marg
 #mesas-conteudo .painel { border: 1px solid var(--rule); border-radius: var(--r-lg); padding: 1rem; background: var(--panel); }
 #mesas-conteudo .painel h2 { margin-top: 0; }
 #mesas-conteudo .painel label { display: block; margin-bottom: .7rem; font-weight: 600; }
-#mesas-conteudo .painel input { display: block; width: 100%; margin-top: .25rem; padding: .5rem; border: 1px solid var(--rule); border-radius: var(--r-md); background: var(--bg); color: var(--ink); font: inherit; }
+#mesas-conteudo .painel input, .entrar input[type='email'] { display: block; width: 100%; margin-top: .25rem; padding: .5rem; border: 1px solid var(--rule); border-radius: var(--r-md); background: var(--bg); color: var(--ink); font: inherit; }
 #mesas-conteudo .mf-codigo { text-transform: uppercase; }
 .mesa-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 1rem; }
 .mesa-card { display: flex; flex-direction: column; gap: .35rem; padding: 1rem; border: 1px solid var(--rule); border-radius: var(--r-lg); background: var(--panel); text-decoration: none; color: var(--ink); transition: border-color .15s, transform .15s; }

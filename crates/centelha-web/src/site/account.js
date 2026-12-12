@@ -280,7 +280,10 @@
     });
     return;
   }
-  if (meta('centelha-exige-login') !== null) {
+  // A página da mesa sem o `?id=` não manda para a entrada: ela mesma avisa "Mesa não informada", com ou sem
+  // sessão, como o `abrirMesa` do atual, que confere o id antes do login (tarefa 130).
+  var noTable = document.getElementById('mesa-carregando') && !new URLSearchParams(location.search).get('id');
+  if (meta('centelha-exige-login') !== null && !noTable) {
     // `entrar/?proximo=<a página>`, o caminho com a consulta, como o `exigirLogin` do site atual
     location.replace(base + 'entrar/?proximo=' + encodeURIComponent(location.pathname + location.search));
   }

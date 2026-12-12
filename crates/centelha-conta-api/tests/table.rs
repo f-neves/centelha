@@ -37,7 +37,7 @@ struct NoNetwork;
 
 impl Transport for NoNetwork {
     async fn send(&self, request: Request) -> Result<Response, Error> {
-        panic!("pedido inesperado: {} {}", request.method, request.url)
+        panic!("pedido inesperado: {:?} {}", request.method, request.url)
     }
 }
 
@@ -70,7 +70,9 @@ fn without_id_the_notice_comes_before_the_session() {
     for session in [false, true] {
         for id in [None, Some("")] {
             match open(session, id) {
-                TableOpened::Failed(text) => assert_eq!(text, NO_TABLE_TEXT, "sessão {session}, id {id:?}"),
+                TableOpened::Failed(text) => {
+                    assert_eq!(text, NO_TABLE_TEXT, "sessão {session}, id {id:?}")
+                }
                 other => panic!("sessão {session}, id {id:?}: {other:?}"),
             }
         }

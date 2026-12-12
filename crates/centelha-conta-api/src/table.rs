@@ -10,8 +10,8 @@ use std::cell::RefCell;
 use std::collections::HashMap;
 
 use centelha_supabase::{
-    Auth, Client, NO_TABLE_TEXT, NameCache, Remote, SessionStorage, TableApi, TableOpened, Transport,
-    profile_names_query,
+    Auth, Client, NO_TABLE_TEXT, NameCache, Remote, SessionStorage, TableApi, TableOpened,
+    Transport, profile_names_query,
 };
 use serde_json::Value;
 

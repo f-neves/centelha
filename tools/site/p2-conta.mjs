@@ -166,6 +166,17 @@ export async function checkAccountPart(env, rel, ctx, viewer) {
     const destination = `${env.base}${BOOK}?aba=pers`;
     const { page, hydrateMs } = await open(`${rel}?proximo=${encodeURIComponent(destination)}`, { ready: READY });
     summary = `ilhas em ${hydrateMs} ms`;
+    // o campo de e-mail com o estilo dos campos do site, e não o do navegador (tarefa 130): no tema escuro, o
+    // fundo é o da página (rgb(21, 23, 28)), com borda de 1 px e canto de 6 px, a 1280 e a 375
+    const themeBefore = await ev(page, 'document.documentElement.dataset.theme');
+    await ev(page, "document.documentElement.dataset.theme = 'escuro'");
+    for (const width of [1280, 375]) {
+      await page.send('Emulation.setDeviceMetricsOverride', { width, height: 900, deviceScaleFactor: 1, mobile: width < 900 });
+      const field = await ev(page, "(() => { const c = getComputedStyle(document.getElementById('entrar-email')); return { fundo: c.backgroundColor, borda: c.borderTopWidth + ' ' + c.borderTopStyle, canto: c.borderTopLeftRadius }; })()");
+      if (field.fundo !== 'rgb(21, 23, 28)' || field.borda !== '1px solid' || field.canto !== '6px') problem(`o campo de e-mail no tema escuro a ${width} px: ${JSON.stringify(field)}`);
+    }
+    await page.send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 900, deviceScaleFactor: 1, mobile: false });
+    await ev(page, `document.documentElement.dataset.theme = ${JSON.stringify(themeBefore)}`);
     const hidden = (id) => ev(page, `document.getElementById(${JSON.stringify(id)}).hidden`);
     if ((await hidden('entrar-logado')) !== true || (await hidden('entrar-form')) !== false) problem('sem sessão o formulário devia aparecer e o quadro de quem entrou ficar escondido');
     if (!packageRequests.length) problem('a página não baixou o pacote da conta');
