@@ -1621,9 +1621,8 @@
           "Não manifesta volume de nenhuma outra maneira. A fatia é a geometria inteira do improviso, e toda forma fora dela, num ponto escolhido, em parede, em reta, em bloco que se carregue, é Efeito Especial."
         ],
         "escopo": "Escrito para as Artes elementais. As universais não manifestam elemento, e a fatia não quer dizer nada nelas: elas não têm chão, agem por Alvos e Alcance, como a Cura já fazia.",
-        "emAvaliacao": [
-          "O QUE A MATÉRIA DENTRO DA FATIA FAZ EM NÚMERO: a regra diz quanto elemento aparece e onde, e não diz o que 75 m³ de chama fazem além do parâmetro de Dano, nem o que a espessura de uma fatia de Terra aguenta antes de ceder."
-        ],
+        "emAvaliacao": [],
+        "notaConsequencias": "O tamanho da fatia determina quanto elemento ocupa a cena. Quando a manifestação causa dano direto, ele segue o parâmetro Dano e, numa conjuração sustentada, os pulsos da Duração. O Mestre julga as consequências da matéria na cena, como o fogo que pega no mato seco ou a rocha que cede sob o próprio peso.",
         "oParametro": "Quem compra a base é o VOLUME, na régua da manifestação, e não a Área: área é jurisdição, uma região onde uma regra passa a valer, e a fatia não é isso, é corpo de elemento ocupando o espaço. O improviso não escolhe entre as duas réguas como o Efeito escolhe, porque ele tem uma geometria só. A consequência fecha o escopo: QUALQUER OUTRA MANIFESTAÇÃO DE VOLUME É EFEITO ESPECIAL.",
         "numeros": {
           "nota": "A geometria em número, para o tabuleiro não a reescrever. A base é n × n, sai em N fatias vizinhas com o mesmo ápice, e a base é um arco: no modo da distância, raio = (n ÷ 2N) ÷ sen(θ÷2); no da altura, o padrão, raio = (n ÷ 2) ÷ sen(θ÷2).",
@@ -2206,6 +2205,7 @@
         "6 horas",
         "24 horas"
       ],
+      "notaCatalogo": "O catálogo não traz nenhum Efeito com Ritual como requisito. O Mestre pode exigir um tempo mínimo de conjuração em Ritual para um caso da cena, como preparar um círculo de invocação. Os custos em Mana e Força de Vontade seguem o modo escolhido.",
       "modoDesconto": {
         "regra": "Cada grau de tempo acima do normal soma outra vez o desconto de Centelha. Um grau acima = Centelha × 2 de desconto; dois graus = Centelha × 3; e assim por diante.",
         "exemplo": "Arte 3, Centelha 2, esticando de Ticks para 6 minutos (dois graus): desconto de Centelha × 3 = 6. Alcance 2 + Dano 3 + Duração 2 = 7 pontos − 6 = 1 de Mana."
@@ -2253,6 +2253,7 @@
       "zeraCusto": "O desconto da fonte pode zerar o custo e deixar o efeito grátis e ilimitado. Não há nada de errado nisso: o mesmo efeito que fica grátis com Centelha 3 mais a fonte já ficaria grátis com Centelha 4 sem fonte nenhuma (com a condição especial, a fonte vale até dois níveis de Centelha).",
       "penalidade": "A falta do elemento não penaliza. Perder o desconto já é o preço de lutar longe da sua fonte, e só um motivo específico da cena (fogo debaixo d’água, por exemplo) justifica cobrar mais.",
       "notaAr": "O ar é o elemento mais abundante que existe, então o Vento tem desconto em quase todo lugar até o nível 3. Do 4 em diante é preciso vento de verdade: campo aberto com rajada constante, alto de uma torre, ventania, tempestade. A vantagem geral do Vento é proposital, porque é o elemento que menos mata e o que causa menos dano.",
+      "notaForaDaTabela": "Para uma fonte que a tabela não cobre, o Mestre escolhe o degrau pela cena, usando a régua mais próxima como referência. Um deserto pode contar como fonte farta de Terra solta. Quando o som da cena servir de fonte, a régua do Vento ajuda a estimar a abundância.",
       "abundancia": [
         {
           "arte": "fogo",
@@ -2344,7 +2345,7 @@
         }
       ],
       "focos": {
-        "texto": "As Artes que não têm elemento no mundo podem ter o equivalente: um foco material que ancora o trabalho e rende o mesmo +1. A régua é a mesma das elementais, ou seja, o foco precisa ser bom o bastante para o maior parâmetro investido, e o trabalho gasta o foco. A lista abaixo é provisória.",
+        "texto": "Uma Arte sem elemento no mundo pode usar um foco material, como um baralho de tarô na Adivinhação, que ancora o trabalho e rende o mesmo +1 da fonte. O Mestre julga se o foco da cena basta para o maior parâmetro investido. A conjuração gasta o foco, e a lista abaixo traz exemplos.",
         "lista": [
           {
             "arte": "cura",
@@ -2376,9 +2377,7 @@
           }
         ]
       },
-      "pendencias": [
-        "Fechar os focos das Artes não elementais: quais Artes entram além das sete rascunhadas, e como se mede a abundância de um foco que não é elemento."
-      ]
+      "pendencias": []
     },
     "cura": {
       "nome": "A economia da Cura",

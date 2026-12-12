@@ -369,6 +369,8 @@ Gesto alto **custa dinheiro**, e o preço cresce rápido com o nível. O que ele
 
 O nível continua vindo da descrição e de acertar o que o alvo quer. O preço é o do presente que a cena pede. O dinheiro não garante o nível.
 
+O nível de vida do alvo é o que ele é no mundo, e o Mestre decide: o camponês vive como Pobre, o guarda da cidade como Modesto, o nobre de casa senhorial como Aristocrata. Se a ficha do alvo não diz, vale o que a cena mostra (a casa, a roupa, o séquito).
+
 <div class="callout exemplo"><span class="lbl">Exemplo</span>Um sujeito mediano (<strong>ataque parado 7</strong>) corteja a Dama Vesna (<strong>defesa parada 11</strong>), que está no Neutro (termo zero). Sem gesto nenhum, 11 − 7 = <strong>4 intervalos por passo</strong>. Com o intervalo humano de 8 dias, isso é um mês por passo. Com um gesto de nível 2 (+2) por intervalo, cada intervalo rende 1 + 2 = 3 pontos. Então 4 ÷ 3 = <strong>2 intervalos</strong> (arredondado para cima). Dezesseis dias e um presente bem escolhido no lugar de um mês.</div>
 
 <div class="callout exemplo"><span class="lbl">Exemplo</span>Lírio corteja um mercador que está em <strong>+1 (Simpatia)</strong>, com o passo rumo ao +2 recém-começado, em saldo 0. Ele leva um presente de mau gosto, uma Firula Infeliz de nível 2 (−2). O intervalo rende 1 − 2 = −1, abaixo de zero. A relação desce um passo, para o Neutro. O passo de baixo recomeça em 0, e o −1 se perde. O mesmo gesto não derruba um segundo passo. A relação fica a um passo de voltar à Simpatia.</div>

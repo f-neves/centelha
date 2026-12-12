@@ -1,5 +1,5 @@
 {
-"source": {"commit":"201422760ee1f4a59becd43873a751322caefa7b","commitDate":"2026-12-12T00:14:46-03:00","contentCommit":"201422760ee1f4a59becd43873a751322caefa7b","forced":false,"generator":"tools/parity/gen-references.mjs"},
+"source": {"commit":"dd2ac1ace92c4af839b64be3035dafdc168fceda","commitDate":"2026-12-12T05:16:53-03:00","contentCommit":"dd2ac1ace92c4af839b64be3035dafdc168fceda","forced":false,"generator":"tools/parity/gen-references.mjs"},
 "note": "O texto que o GET da rota src/pages/dados/criatura/[id].json.ts devolve para cada criatura (o mesmo que o astro build grava em dist/dados/criatura/): files tem o id, o tamanho em bytes e o SHA-1 do texto, na ordem do monsters.json; samples tem o texto inteiro de três criaturas. Montado por tools/parity/creature-files.mjs.",
 "count": 333,
 "files": [

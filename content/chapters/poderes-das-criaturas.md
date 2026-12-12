@@ -90,6 +90,8 @@ Quem é imune a uma doença ainda pode carregar o agente e expor outros. O Mestr
 
 **Resistência que depende da arma.** Algumas criaturas só se ferem de verdade com um material ou uma origem, como prata, ferro frio ou uma arma abençoada. Contra qualquer outra arma, o dano que passa da Absorção cai **à metade**. A arma certa não tira a Absorção. Tira só essa metade. Não é a resistência a um tipo de dano (o fogo, o corte do Incorpóreo). A resistência a um tipo de dano aplica a metade entre a armadura e a Absorção natural ([Fraqueza e resistência](/artes/regras)). Na resistência que depende da arma, a metade vem depois da Absorção inteira.
 
+O Mestre reconhece pela cena o material ou a origem da arma: a prata, o ferro frio, a bênção. Uma adaga banhada em prata vence a Resistência à arma comum do lobisomem, e o golpe ainda passa pela Absorção.
+
 ## Regeneração
 
 **Regeneração N.** A regeneração está sempre ativa. A criatura recupera **N PV por minuto**, até o PV máximo. Na luta, recupera **N/10 PV a cada 6 Ticks**. A contagem começa no Tick em que ela sofreu o primeiro dano. A fração se acumula (Regeneração 5 cura 1 PV a cada 12 Ticks). A regeneração baixa quase não aparece numa luta rápida. A alta muda o combate.
@@ -101,3 +103,5 @@ Quem é imune a uma doença ainda pode carregar o agente e expor outros. O Mestr
 **Quando o mesmo tipo é também Fraqueza das Artes** da criatura (o fogo e o ácido do trol; o fogo, a prata e a luz do sol do vampiro; o maligno do planetar e do solar), vale a regeneração para esse tipo, na forma que a ficha der. O dano não ignora a Absorção nem é agravado ([Fraqueza e resistência](/artes/regras)).
 
 As fraquezas da regeneração saem de uma lista fechada: **prata, ferro frio, arma abençoada, fogo, ácido, luz do sol, água e maligno**. O maligno cobre arma, efeito, artefato ou magia de origem maligna, e a ficha diz qual. O maligno é o mesmo tipo que o profano da [Fraqueza das Artes](/artes/regras). A arma abençoada é propriedade da arma, como a prata e o ferro frio. Seu golpe não é dano sagrado, salvo se a arma ou a Arte disser. O maligno cobre arma, efeito, artefato ou magia, e a arma abençoada é só arma. O Mestre pode acrescentar outras.
+
+O Mestre julga pela cena quando a luz do sol alcança a criatura, como quando um vampiro sai da sombra para o sol. Se a exposição causar dano, vale a forma de fraqueza da Regeneração indicada na ficha.

@@ -1,5 +1,5 @@
 {
-"source": {"commit":"201422760ee1f4a59becd43873a751322caefa7b","commitDate":"2026-12-12T00:14:46-03:00","contentCommit":"201422760ee1f4a59becd43873a751322caefa7b","forced":false,"generator":"tools/parity/gen-references.mjs"},
+"source": {"commit":"dd2ac1ace92c4af839b64be3035dafdc168fceda","commitDate":"2026-12-12T05:16:53-03:00","contentCommit":"dd2ac1ace92c4af839b64be3035dafdc168fceda","forced":false,"generator":"tools/parity/gen-references.mjs"},
 "note": "Para cada ficha do lote de sheets.json (por id): ficha = o que a tela guarda e manda ao banco (fichaParaGravar, depois do JSON.stringify e do JSON.parse do localStorage); nome e conceito = as colunas, pelo script de src/pages/ficha.astro; novo, mesa e atualizar = o corpo do insert, do insert na mesa e do update, como o JSON.stringify do supabase-js os escreve; leitura = a ficha aberta de volta (fichaParaLeitura). Usuário 00000000-0000-4000-8000-000000000001, mesa 00000000-0000-4000-8000-0000000000aa, hora 2026-12-03T12:00:00.000Z (inventados). Montado por tools/parity/character-write.mjs.",
 "count": 224,
 "cases": [

@@ -1,5 +1,5 @@
 {
-"source": {"commit":"201422760ee1f4a59becd43873a751322caefa7b","commitDate":"2026-12-12T00:14:46-03:00","contentCommit":"201422760ee1f4a59becd43873a751322caefa7b","forced":false,"generator":"tools/parity/gen-references.mjs"},
+"source": {"commit":"dd2ac1ace92c4af839b64be3035dafdc168fceda","commitDate":"2026-12-12T05:16:53-03:00","contentCommit":"dd2ac1ace92c4af839b64be3035dafdc168fceda","forced":false,"generator":"tools/parity/gen-references.mjs"},
 "note": "A conta da bolsa (src/lib/recompensa.ts, executada) e os textos da Calculadora de Recompensa (o script de src/components/CalculadoraRecompensa.astro, cortado e executado): places são os trechos que o gerador corta e confere; cases são arred, valorDoDesafio, valorDaPericia, desafioDoEncontro e calcularRecompensa (com a mensagem do erro quando a conta recusa), textos (a linha da bolsa e o recibo), estimar, semValor e ptNumber (toLocaleString pt-BR do Node); juntar é a tabela \"Quanto quem paga consegue juntar\" de src/pages/recompensa.astro. Montado por tools/parity/reward.mjs.",
 "count": 2491,
 "counts": {"arred":40,"valorDoDesafio":25,"valorDaPericia":145,"desafioDoEncontro":612,"calcularRecompensa":797,"textos":675,"estimar":41,"semValor":8,"ptNumber":148,"entradas":797,"calculadas":675},

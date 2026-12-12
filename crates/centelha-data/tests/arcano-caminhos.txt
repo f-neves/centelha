@@ -22,6 +22,7 @@ FONTE.consumo text
 FONTE.desconto number
 FONTE.focos.texto text
 FONTE.notaAr text
+FONTE.notaForaDaTabela text
 FONTE.penalidade text
 FONTE.permanencia.comMateria text
 FONTE.permanencia.excecao text
@@ -62,6 +63,7 @@ MANI.estadoNoLado.nota text
 MANI.formula text
 MANI.formulaNota text
 MANI.nota text
+MANI.notaConsequencias text
 MANI.oParametro text
 MANI.travaFatias.regra text
 MOLDES.aRevisar text
@@ -86,6 +88,7 @@ RECUP.normal text
 RITUAL.escalaTempo list
 RITUAL.modoAcima.exemplo text
 RITUAL.modoDesconto.exemplo text
+RITUAL.notaCatalogo text
 TEMPO.area.contraOPasso text
 TEMPO.area.deslocamentoLivre.semGabarito text
 TEMPO.area.deslocamentoLivre.texto text
