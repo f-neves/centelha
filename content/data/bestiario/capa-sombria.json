@@ -95,7 +95,8 @@
       "nivelPerfuracao": 0,
       "acerto": 0,
       "bloqueiaComoArma": null,
-      "justificativa": "O site dava \"Garras e presas\" de 2 dados e 6 Ticks, perfurante; a capa não tem garras: é a boca de dentes. Golpe que pede o corpo atrás (Média), com os 6 Ticks do site. A Centelha soma inteira. Jogada: Destreza 5 (igual à Força) + Briga 5 + 2 × o menor entre Centelha 4 e Briga 5 (8)"
+      "justificativa": "O site dava \"Garras e presas\" de 2 dados e 6 Ticks, perfurante; a capa não tem garras: é a boca de dentes. Golpe que pede o corpo atrás (Média), com os 6 Ticks do site. A Centelha soma inteira. Jogada: Destreza 5 (igual à Força) + Briga 5 + 2 × o menor entre Centelha 4 e Briga 5 (8)",
+      "alcance": 0.54
     },
     {
       "nome": "Cauda",
@@ -112,7 +113,8 @@
       "nivelPerfuracao": null,
       "acerto": 1,
       "bloqueiaComoArma": null,
-      "justificativa": "Chicote rápido de membro, Leve (regra-construcao §7) . Jogada: Destreza 5 + Briga 5 + 2 × o menor entre Centelha 4 e Briga 5 (8)"
+      "justificativa": "Chicote rápido de membro, Leve (regra-construcao §7) . Jogada: Destreza 5 + Briga 5 + 2 × o menor entre Centelha 4 e Briga 5 (8)",
+      "alcance": 0.54
     }
   ],
   "habilidadesEspeciais": [

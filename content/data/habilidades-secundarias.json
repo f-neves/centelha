@@ -264,6 +264,49 @@
     ]
   },
   {
+    "id": "voo",
+    "nome": "Voo",
+    "grupo": "corpo",
+    "descricao": "Manter-se no ar e mandar nele: abrir a asa, subir e descer, pairar, pegar corrente, mergulhar e pousar sem se machucar. É a Habilidade de quem voa de verdade, por asa, por Arte ou por Técnica, e ela não dá o voo: melhora o que o voo faz. Só vale a quem tem um poder que voa; sem ele, o nível é só ficha. Não cobre correr, saltar nem nadar (Atletismo e Natação), nem o rolamento de queda de quem está sem asas (Ginástica); o poder que faz voar continua sendo da Arte, do Efeito ou da Técnica.",
+    "niveis": [
+      {
+        "nivel": 0,
+        "rotulo": "Leigo",
+        "texto": "Não sai do chão, ou sai e cai."
+      },
+      {
+        "nivel": 1,
+        "rotulo": "Iniciado",
+        "texto": "Voa reto e baixo, e pousa onde dá."
+      },
+      {
+        "nivel": 2,
+        "rotulo": "Competente",
+        "texto": "Voa o dia inteiro e escolhe onde pousar."
+      },
+      {
+        "nivel": 3,
+        "rotulo": "Profissional",
+        "texto": "Pousa em galho, torre e convés, e aproveita a corrente."
+      },
+      {
+        "nivel": 4,
+        "rotulo": "Perito",
+        "texto": "Manobra entre árvores e muros, paira e mergulha."
+      },
+      {
+        "nivel": 5,
+        "rotulo": "Mestre",
+        "texto": "Voa contra a tempestade e cai sobre a presa sem errar."
+      },
+      {
+        "nivel": 6,
+        "rotulo": "Lendário",
+        "texto": "Faz do céu uma estrada que ninguém acompanha."
+      }
+    ]
+  },
+  {
     "id": "lideranca",
     "nome": "Liderança",
     "grupo": "sociais",

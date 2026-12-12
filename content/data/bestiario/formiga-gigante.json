@@ -96,7 +96,8 @@
       "nivelPerfuracao": 0,
       "acerto": 0,
       "bloqueiaComoArma": null,
-      "justificativa": "igual ao de hoje (1d6 + 3, média 6,5): a Força não mudou. Mordida que pede o corpo atrás e prende. Mandíbula de 4,9 mm na real (Lenhart et al. 2013), cerca de 29 cm na gigante (× 58,82) ; força não achada, N0"
+      "justificativa": "igual ao de hoje (1d6 + 3, média 6,5): a Força não mudou. Mordida que pede o corpo atrás e prende. Mandíbula de 4,9 mm na real (Lenhart et al. 2013), cerca de 29 cm na gigante (× 58,82) ; força não achada, N0",
+      "alcance": 0.6
     },
     {
       "nome": "Ferrão",
@@ -113,7 +114,8 @@
       "nivelPerfuracao": 1,
       "acerto": 1,
       "bloqueiaComoArma": null,
-      "justificativa": "igual ao de hoje (1d6 − 2 + 3, média 4,5). Golpe rápido de ponta. A ponta longa da gigante fura couro . Veneno sem id no catálogo (abaixo). Opção (D-097)"
+      "justificativa": "igual ao de hoje (1d6 − 2 + 3, média 4,5). Golpe rápido de ponta. A ponta longa da gigante fura couro . Veneno sem id no catálogo (abaixo). Opção (D-097)",
+      "alcance": 0.6
     }
   ],
   "habilidadesEspeciais": [

@@ -80,7 +80,8 @@
       "nivelPerfuracao": 0,
       "acerto": 0,
       "bloqueiaComoArma": null,
-      "justificativa": "O \"Golpe\" do site (1 dado) é a garra que paralisa (\"acerto de garra\", site). O braço que rasga com o corpo atrás é golpe Médio (`regra-construcao.md` §7), e o dado do site fica. Tipo Corte pela garra; o site gravava impacto. Duas por ação, pela Rajada, nas Manobras. Jogada: Força 3 e Destreza 4, a maior (D-208): Destreza 4 + Briga 3 + 2 × o menor entre Centelha 1 e Briga 3 (2)"
+      "justificativa": "O \"Golpe\" do site (1 dado) é a garra que paralisa (\"acerto de garra\", site). O braço que rasga com o corpo atrás é golpe Médio (`regra-construcao.md` §7), e o dado do site fica. Tipo Corte pela garra; o site gravava impacto. Duas por ação, pela Rajada, nas Manobras. Jogada: Força 3 e Destreza 4, a maior (D-208): Destreza 4 + Briga 3 + 2 × o menor entre Centelha 1 e Briga 3 (2)",
+      "alcance": 0.68
     },
     {
       "nome": "Mordida",
@@ -97,7 +98,8 @@
       "nivelPerfuracao": 0,
       "acerto": 0,
       "bloqueiaComoArma": null,
-      "justificativa": "\"Garras e mordida\" (site): a mordida que arranca carne, golpe de boca com a cabeça atrás, Média (`regra-construcao.md` §7). Jogada igual à das Garras"
+      "justificativa": "\"Garras e mordida\" (site): a mordida que arranca carne, golpe de boca com a cabeça atrás, Média (`regra-construcao.md` §7). Jogada igual à das Garras",
+      "alcance": 0.68
     }
   ],
   "habilidadesEspeciais": [

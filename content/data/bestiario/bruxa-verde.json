@@ -113,7 +113,8 @@
       "nivelPerfuracao": 0,
       "acerto": 1,
       "bloqueiaComoArma": null,
-      "justificativa": "Garra rápida de membro, Leve (`regra-construcao.md` §7); as duas mãos fazem par (Manobras). A Centelha soma inteira. Jogada: Força 6 + Briga 5 + 2 × o menor entre Centelha 4 e Briga 5 (8)"
+      "justificativa": "Garra rápida de membro, Leve (`regra-construcao.md` §7); as duas mãos fazem par (Manobras). A Centelha soma inteira. Jogada: Força 6 + Briga 5 + 2 × o menor entre Centelha 4 e Briga 5 (8)",
+      "alcance": 0.6
     }
   ],
   "habilidadesEspeciais": [

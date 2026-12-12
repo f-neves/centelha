@@ -86,7 +86,8 @@
     {
       "nome": "Machado",
       "arma": "machado",
-      "justificativa": "A arma do livro (`armas.json`, `machado`): Média, Velocidade 6, Acerto +1, Defesa 0, ★C · I. Jogada: Força 4 + Armas 2"
+      "justificativa": "A arma do livro (`armas.json`, `machado`): Média, Velocidade 6, Acerto +1, Defesa 0, ★C · I. Jogada: Força 4 + Armas 2",
+      "alcance": 1.66
     },
     {
       "nome": "Mordida",
@@ -103,7 +104,8 @@
       "nivelPerfuracao": 1,
       "acerto": 0,
       "bloqueiaComoArma": null,
-      "justificativa": "\"Mordida selvagem\" (site). Mordida de predador grande, o golpe que pede o corpo atrás (Média; regra-construcao §7). N1 pela mordida de hiena, acima do corte de N0 . Golpe de boca: Força × 1. Jogada: Força 4 + Briga 2"
+      "justificativa": "\"Mordida selvagem\" (site). Mordida de predador grande, o golpe que pede o corpo atrás (Média; regra-construcao §7). N1 pela mordida de hiena, acima do corte de N0 . Golpe de boca: Força × 1. Jogada: Força 4 + Briga 2",
+      "alcance": 0.86
     }
   ],
   "habilidadesEspeciais": [

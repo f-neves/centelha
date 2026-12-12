@@ -120,7 +120,8 @@
       "nivelPerfuracao": null,
       "acerto": 0,
       "bloqueiaComoArma": null,
-      "justificativa": "Golpe de pata com o ombro atrás (seção 7 da regra), garra curta e curva (Wikipédia). A Força não muda: o dano fica 1d6 + 6, média 9,5."
+      "justificativa": "Golpe de pata com o ombro atrás (seção 7 da regra), garra curta e curva (Wikipédia). A Força não muda: o dano fica 1d6 + 6, média 9,5.",
+      "alcance": 0.41
     },
     {
       "nome": "Mordida",
@@ -137,7 +138,8 @@
       "nivelPerfuracao": 0,
       "acerto": 0,
       "bloqueiaComoArma": null,
-      "justificativa": "541 N no canino num crânio de 105,2 kg (Wroe, McHenry e Thomason 2005), abaixo de 4.000 N: N0. Fica 1d6 + 6, média 9,5."
+      "justificativa": "541 N no canino num crânio de 105,2 kg (Wroe, McHenry e Thomason 2005), abaixo de 4.000 N: N0. Fica 1d6 + 6, média 9,5.",
+      "alcance": 0.41
     }
   ],
   "habilidadesEspeciais": [

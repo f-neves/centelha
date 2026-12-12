@@ -1361,7 +1361,8 @@
    "atirador": 3
   },
   "habilidadesSec": {
-   "musculatura": 0
+   "musculatura": 0,
+   "voo": 3
   },
   "artes": [],
   "tecnicas": [],
@@ -1480,7 +1481,8 @@
   },
   "habilidadesSec": {
    "musculatura": 0,
-   "religiao": 4
+   "religiao": 4,
+   "voo": 3
   },
   "artes": [
    {
@@ -3843,7 +3845,7 @@
    "equilibrio": 0,
    "escalada": 1,
    "natacao": 0,
-   "voo": 0,
+   "voo": 1,
    "musculatura": 2
   },
   "artes": [],
@@ -3960,7 +3962,7 @@
    "equilibrio": 0,
    "escalada": 1,
    "natacao": 0,
-   "voo": 0,
+   "voo": 1,
    "musculatura": 5
   },
   "artes": [],
@@ -9181,7 +9183,7 @@
    "equilibrio": 1,
    "escalada": 0,
    "natacao": 0,
-   "voo": 5,
+   "voo": 3,
    "musculatura": 2
   },
   "artes": [],
@@ -14824,7 +14826,7 @@
   "atributos": {
    "forca": 7,
    "destreza": 3,
-   "vigor": 7,
+   "vigor": 6,
    "percepcao": 2,
    "inteligencia": 1,
    "raciocinio": 2,
@@ -14858,13 +14860,13 @@
   "artes": [],
   "tecnicas": [],
   "combate": {
-   "pv": 58,
+   "pv": 54,
    "energia": 15,
    "defesa": 6,
    "defesaSocial": 8,
    "defesaMental": 16,
    "absorcao": {
-    "impacto": 10,
+    "impacto": 9,
     "corte": 3,
     "perfuracao": 3
    },
@@ -14903,11 +14905,11 @@
    "largura": 0.75,
    "profundidade": 0.38,
    "comprimento": null,
-   "massa": 365.6,
+   "massa": 366,
    "area": 2,
-   "posturaDoTamanho": "de pé, sem o vórtice",
+   "posturaDoTamanho": "de pé",
    "medida": "3 m de altura",
-   "peso": "365.6 kg"
+   "peso": "366 kg"
   },
   "formas": [],
   "segundoTamanho": null
@@ -14925,7 +14927,7 @@
   "semImagem": true,
   "tipo": "soldado",
   "atributos": {
-   "forca": 4,
+   "forca": 5,
    "destreza": 3,
    "vigor": 5,
    "percepcao": 2,
@@ -14981,12 +14983,12 @@
    "ataques": [
     {
      "nome": "Pancada de água",
-     "pool": "4d6 +4",
-     "dano": "1d6 +6 (I)",
+     "pool": "4d6+2 +4",
+     "dano": "1d6 +7 (I)",
      "perfArma": null,
      "speed": 6,
      "classe": "media",
-     "forcaInvestida": 4
+     "forcaInvestida": 5
     }
    ]
   },
@@ -15260,7 +15262,7 @@
   "atributos": {
    "forca": 8,
    "destreza": 2,
-   "vigor": 7,
+   "vigor": 5,
    "percepcao": 2,
    "inteligencia": 1,
    "raciocinio": 2,
@@ -15293,13 +15295,13 @@
   "artes": [],
   "tecnicas": [],
   "combate": {
-   "pv": 58,
-   "energia": 13,
+   "pv": 50,
+   "energia": 12,
    "defesa": 13,
    "defesaSocial": 8,
    "defesaMental": 15,
    "absorcao": {
-    "impacto": 14,
+    "impacto": 12,
     "corte": 11,
     "perfuracao": 11
    },
@@ -15341,17 +15343,17 @@
    ]
   },
   "corpo": {
-   "postura": "de pé, atarracado",
+   "postura": "de pé, de ombros largos",
    "apoio": "bipede",
    "altura": 1.9,
-   "largura": 0.6,
+   "largura": 0.59,
    "profundidade": 0.24,
    "comprimento": null,
-   "massa": 312.3,
+   "massa": 312,
    "area": 1,
    "posturaDoTamanho": "de frente",
    "medida": "1.9 m de altura",
-   "peso": "312.3 kg"
+   "peso": "312 kg"
   },
   "formas": [],
   "segundoTamanho": null
@@ -15482,7 +15484,7 @@
   "atributos": {
    "forca": 7,
    "destreza": 6,
-   "vigor": 7,
+   "vigor": 6,
    "percepcao": 2,
    "inteligencia": 1,
    "raciocinio": 2,
@@ -15516,13 +15518,13 @@
   "artes": [],
   "tecnicas": [],
   "combate": {
-   "pv": 58,
+   "pv": 54,
    "energia": 15,
    "defesa": 16,
    "defesaSocial": 8,
    "defesaMental": 16,
    "absorcao": {
-    "impacto": 10,
+    "impacto": 9,
     "corte": 3,
     "perfuracao": 3
    },
@@ -15567,9 +15569,9 @@
    "profundidade": 0.38,
    "comprimento": null,
    "semMassa": true,
-   "volume": 0.3656,
+   "volume": 0.366,
    "area": 2,
-   "posturaDoTamanho": "o núcleo, sem o redemoinho",
+   "posturaDoTamanho": "o núcleo",
    "medida": "3 m de altura",
    "peso": "sem massa"
   },
@@ -15589,7 +15591,7 @@
   "semImagem": true,
   "tipo": "soldado",
   "atributos": {
-   "forca": 4,
+   "forca": 5,
    "destreza": 6,
    "vigor": 5,
    "percepcao": 2,
@@ -15650,11 +15652,11 @@
     {
      "nome": "Pancada de vento",
      "pool": "5d6 +4",
-     "dano": "1d6 +6 (I)",
+     "dano": "1d6 +7 (I)",
      "perfArma": null,
      "speed": 6,
      "classe": "media",
-     "forcaInvestida": 4
+     "forcaInvestida": 5
     }
    ]
   },
@@ -15817,7 +15819,7 @@
   "atributos": {
    "forca": 4,
    "destreza": 6,
-   "vigor": 6,
+   "vigor": 5,
    "percepcao": 2,
    "inteligencia": 1,
    "raciocinio": 2,
@@ -15851,13 +15853,13 @@
   "artes": [],
   "tecnicas": [],
   "combate": {
-   "pv": 54,
-   "energia": 15,
+   "pv": 50,
+   "energia": 14,
    "defesa": 16,
    "defesaSocial": 8,
    "defesaMental": 16,
    "absorcao": {
-    "impacto": 9,
+    "impacto": 8,
     "corte": 3,
     "perfuracao": 3
    },
@@ -15904,7 +15906,7 @@
    "profundidade": 0.38,
    "comprimento": null,
    "semMassa": true,
-   "volume": 0.3656,
+   "volume": 0.366,
    "area": 2,
    "posturaDoTamanho": "de frente",
    "naoErgue": true,
@@ -15927,9 +15929,9 @@
   "semImagem": true,
   "tipo": "soldado",
   "atributos": {
-   "forca": 2,
-   "destreza": 4,
-   "vigor": 6,
+   "forca": 3,
+   "destreza": 5,
+   "vigor": 4,
    "percepcao": 2,
    "inteligencia": 1,
    "raciocinio": 2,
@@ -15963,13 +15965,13 @@
   "artes": [],
   "tecnicas": [],
   "combate": {
-   "pv": 43,
-   "energia": 12,
-   "defesa": 12,
+   "pv": 37,
+   "energia": 11,
+   "defesa": 14,
    "defesaSocial": 8,
    "defesaMental": 15,
    "absorcao": {
-    "impacto": 8,
+    "impacto": 6,
     "corte": 2,
     "perfuracao": 2
    },
@@ -15990,12 +15992,12 @@
    "ataques": [
     {
      "nome": "Pancada flamejante",
-     "pool": "4d6 +4",
-     "dano": "1d6 +4 (fogo)",
+     "pool": "4d6+2 +4",
+     "dano": "1d6 +5 (fogo)",
      "perfArma": null,
      "speed": 6,
      "classe": "media",
-     "forcaInvestida": 2
+     "forcaInvestida": 3
     }
    ]
   },
@@ -17017,7 +17019,7 @@
    "equilibrio": 0,
    "escalada": 0,
    "natacao": 0,
-   "voo": 0,
+   "voo": 2,
    "musculatura": 2
   },
   "artes": [],
@@ -18447,7 +18449,7 @@
    "equilibrio": 1,
    "escalada": 0,
    "natacao": 0,
-   "voo": 1,
+   "voo": 4,
    "musculatura": 2
   },
   "artes": [],
@@ -19937,7 +19939,8 @@
    "armas": 5
   },
   "habilidadesSec": {
-   "musculatura": 0
+   "musculatura": 0,
+   "voo": 4
   },
   "artes": [
    {
@@ -20072,7 +20075,8 @@
       "armas": 5
      },
      "habilidadesSec": {
-      "musculatura": 0
+      "musculatura": 0,
+      "voo": 4
      },
      "artes": [
       {
@@ -24735,7 +24739,7 @@
  {
   "id": "incubo",
   "nome": "Íncubo",
-  "nomeIngles": "Demon, Incubus",
+  "nomeIngles": "Incubus",
   "ameaca": 4,
   "centelha": 4,
   "categoria": "corruptor",
@@ -24745,28 +24749,28 @@
   "semImagem": true,
   "tipo": "elite",
   "atributos": {
-   "forca": 3,
-   "destreza": 5,
+   "forca": 4,
+   "destreza": 4,
    "vigor": 6,
    "percepcao": 4,
    "inteligencia": 5,
    "raciocinio": 5,
-   "influencia": 8,
+   "influencia": 7,
    "perspicacia": 7,
    "compostura": 6
   },
   "virtudes": {
-   "bravura": 5,
+   "bravura": 4,
    "compaixao": 1,
    "conviccao": 5,
-   "temperanca": 4,
-   "valor": 5
+   "temperanca": 5,
+   "valor": 4
   },
   "vontade": 9,
-  "aparencia": 9,
+  "aparencia": 8,
   "habilidades": {
    "prontidao": 2,
-   "furtividade": 3,
+   "furtividade": 4,
    "briga": 5,
    "bloqueio": 0,
    "esquiva": 1,
@@ -24774,17 +24778,16 @@
    "integridade": 6,
    "resistencia": 3,
    "empatia": 3,
-   "persuasao": 4,
+   "persuasao": 3,
    "manha": 4,
-   "sociabilidade": 4,
-   "politica": 2,
-   "ocultismo": 2
+   "sociabilidade": 3,
+   "ocultismo": 3
   },
   "habilidadesSec": {
-   "seducao": 5,
+   "seducao": 4,
    "disfarce": 4,
    "voo": 2,
-   "musculatura": 1
+   "musculatura": 2
   },
   "artes": [],
   "tecnicas": [
@@ -24802,8 +24805,8 @@
   "combate": {
    "pv": 43,
    "energia": 21,
-   "defesa": 14,
-   "defesaSocial": 28,
+   "defesa": 12,
+   "defesaSocial": 24,
    "defesaMental": 28,
    "absorcao": {
     "impacto": 10,
@@ -24829,12 +24832,12 @@
    "ataques": [
     {
      "nome": "Garras",
-     "pool": "5d6 +9",
-     "dano": "1d6 +5 (C)",
+     "pool": "4d6+2 +9",
+     "dano": "1d6 +6 (C)",
      "perfArma": null,
      "speed": 5,
      "classe": "leve",
-     "forcaInvestida": 3
+     "forcaInvestida": 4
     }
    ]
   },
@@ -24850,15 +24853,15 @@
   "corpo": {
    "postura": "bípede, de pé, ereto; voa",
    "apoio": "bipede",
-   "altura": 1.75,
-   "largura": 0.44,
-   "profundidade": 0.22,
+   "altura": 1.85,
+   "largura": 0.46,
+   "profundidade": 0.24,
    "comprimento": null,
-   "massa": 59,
-   "area": 0.68,
+   "massa": 87,
+   "area": 0.76,
    "posturaDoTamanho": "silhueta de frente, de pé",
-   "medida": "1.75 m de altura",
-   "peso": "59 kg"
+   "medida": "1.85 m de altura",
+   "peso": "87 kg"
   },
   "formas": [],
   "segundoTamanho": null
@@ -27095,7 +27098,8 @@
   },
   "habilidadesSec": {
    "tocar-instrumento": 4,
-   "musculatura": 2
+   "musculatura": 2,
+   "voo": 3
   },
   "artes": [
    {
@@ -27348,7 +27352,8 @@
   "habilidadesSec": {
    "escalada": 3,
    "natacao": 3,
-   "musculatura": 4
+   "musculatura": 4,
+   "voo": 3
   },
   "artes": [],
   "tecnicas": [],
@@ -27482,7 +27487,8 @@
   },
   "habilidadesSec": {
    "natacao": 4,
-   "musculatura": 4
+   "musculatura": 4,
+   "voo": 3
   },
   "artes": [],
   "tecnicas": [],
@@ -27621,7 +27627,8 @@
   },
   "habilidadesSec": {
    "natacao": 3,
-   "musculatura": 3
+   "musculatura": 3,
+   "voo": 3
   },
   "artes": [],
   "tecnicas": [],
@@ -28487,7 +28494,7 @@
    "equilibrio": 0,
    "escalada": 1,
    "natacao": 0,
-   "voo": 0,
+   "voo": 1,
    "musculatura": 3
   },
   "artes": [],
@@ -34634,7 +34641,8 @@
    "empatia": 4
   },
   "habilidadesSec": {
-   "musculatura": 1
+   "musculatura": 1,
+   "voo": 3
   },
   "artes": [
    {
@@ -37876,7 +37884,7 @@
  {
   "id": "sereiano",
   "nome": "Sereiano",
-  "nomeIngles": "Sereiano",
+  "nomeIngles": null,
   "ameaca": 1,
   "centelha": 1,
   "categoria": "humanoide",
@@ -37904,7 +37912,7 @@
    "valor": 3
   },
   "vontade": 6,
-  "aparencia": 4,
+  "aparencia": 6,
   "habilidades": {
    "prontidao": 1,
    "furtividade": 0,
@@ -37914,11 +37922,15 @@
    "bloqueio": 1,
    "esquiva": 1,
    "integridade": 2,
-   "sobrevivencia": 2
+   "sobrevivencia": 2,
+   "atletismo": 1,
+   "oficios-gerais": 2,
+   "sociabilidade": 1
   },
   "habilidadesSec": {
    "natacao": 4,
-   "musculatura": 0
+   "musculatura": 0,
+   "navegacao": 2
   },
   "artes": [],
   "tecnicas": [],
@@ -37926,7 +37938,7 @@
    "pv": 37,
    "energia": 9,
    "defesa": 12,
-   "defesaSocial": 4,
+   "defesaSocial": 8,
    "defesaMental": 12,
    "absorcao": {
     "impacto": 5,
@@ -37971,14 +37983,17 @@
    "tipo": "humanoide",
    "terreno": [
     "aquático",
-    "litoral"
+    "litoral",
+    "pântano"
    ],
    "clima": [
-    "temperado"
+    "frio",
+    "temperado",
+    "tropical"
    ]
   },
   "corpo": {
-   "postura": "bípede, de pé",
+   "postura": "bípede, de pé; nada deitado, de pernas juntas",
    "apoio": "bipede",
    "altura": 1.65,
    "largura": 0.41,
@@ -38528,7 +38543,8 @@
    "atirador": 5
   },
   "habilidadesSec": {
-   "musculatura": 1
+   "musculatura": 1,
+   "voo": 4
   },
   "artes": [
    {

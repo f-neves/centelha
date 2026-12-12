@@ -88,7 +88,8 @@
     {
       "nome": "Corrente farpada",
       "arma": "corrente-farpada",
-      "justificativa": "Corrente farpada do armas.json, duas mãos; Sangramento do item; 33.2, 26/10/2026"
+      "justificativa": "Corrente farpada do armas.json, duas mãos; Sangramento do item; 33.2, 26/10/2026",
+      "alcance": 3.58
     },
     {
       "nome": "Mordida",
@@ -105,7 +106,8 @@
       "nivelPerfuracao": 0,
       "acerto": 0,
       "bloqueiaComoArma": null,
-      "justificativa": "A mordida com a cabeça atrás, Média (`regra-construcao.md` §7). Jogada: Força 10 + Briga 5 + 2 × o menor entre Centelha 6 e Briga 5 (10)"
+      "justificativa": "A mordida com a cabeça atrás, Média (`regra-construcao.md` §7). Jogada: Força 10 + Briga 5 + 2 × o menor entre Centelha 6 e Briga 5 (10)",
+      "alcance": 1.08
     },
     {
       "nome": "Cauda",
@@ -122,7 +124,8 @@
       "nivelPerfuracao": 0,
       "acerto": 0,
       "bloqueiaComoArma": null,
-      "justificativa": "\"O golpe de sua cauda abre feridas que sangram\" (site): a cauda chicoteada com o quadril atrás, Média. A ferida vai nas Manobras. Jogada: Força 10 + Briga 5 + 2 × o menor entre Centelha 6 e Briga 5 (10)"
+      "justificativa": "\"O golpe de sua cauda abre feridas que sangram\" (site): a cauda chicoteada com o quadril atrás, Média. A ferida vai nas Manobras. Jogada: Força 10 + Briga 5 + 2 × o menor entre Centelha 6 e Briga 5 (10)",
+      "alcance": 1.08
     }
   ],
   "habilidadesEspeciais": [

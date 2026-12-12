@@ -90,7 +90,8 @@
       "nivelPerfuracao": 0,
       "acerto": 0,
       "bloqueiaComoArma": null,
-      "justificativa": "A boca redonda com o corpo atrás, Média. Jogada: Força 13 + Briga 5 + 2 × o menor entre Centelha 1 e Briga 5 (2)"
+      "justificativa": "A boca redonda com o corpo atrás, Média. Jogada: Força 13 + Briga 5 + 2 × o menor entre Centelha 1 e Briga 5 (2)",
+      "alcance": 7.2
     },
     {
       "nome": "Ferrão de cauda",
@@ -107,7 +108,8 @@
       "nivelPerfuracao": 1,
       "acerto": 0,
       "bloqueiaComoArma": null,
-      "justificativa": "O ferrão na ponta da cauda, Média; o veneno vai em Veneno e doença. Jogada: Força 13 + Briga 5 + 2 × o menor entre Centelha 1 e Briga 5 (2)"
+      "justificativa": "O ferrão na ponta da cauda, Média; o veneno vai em Veneno e doença. Jogada: Força 13 + Briga 5 + 2 × o menor entre Centelha 1 e Briga 5 (2)",
+      "alcance": 7.2
     }
   ],
   "habilidadesEspeciais": [

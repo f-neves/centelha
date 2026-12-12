@@ -1,5 +1,5 @@
 {
-"source": {"commit":"05ec83bcd392d642f3393360d8b60deaadff3bf5","commitDate":"2026-12-09T08:33:10-03:00","contentCommit":"05ec83bcd392d642f3393360d8b60deaadff3bf5","forced":false,"generator":"tools/parity/gen-references.mjs"},
+"source": {"commit":"201422760ee1f4a59becd43873a751322caefa7b","commitDate":"2026-12-12T00:14:46-03:00","contentCommit":"201422760ee1f4a59becd43873a751322caefa7b","forced":false,"generator":"tools/parity/gen-references.mjs"},
 "note": "As probabilidades da Área do Mestre (src/pages/mestre.astro): places são os trechos da fonte que o gerador corta, confere e executa; cases são as funções (distN, totais, pGE, pSucesso, dadosStr, alvo), cada uma com args e out; tables são as tabelas da página (as chances por Soma, a régua Fácil/Média/Difícil, o mapa de sucesso com as cores, a legenda, os degraus de regras.dificuldade e as duas listas de exemplos). Montado por tools/parity/probabilities.mjs.",
 "count": 1031,
 "counts": {"distN":9,"totais":21,"dadosStr":21,"pGE":365,"pSucesso":495,"alvo":120},

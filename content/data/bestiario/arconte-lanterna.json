@@ -45,7 +45,8 @@
     "atirador": 3
   },
   "habilidadesSec": {
-    "musculatura": 0
+    "musculatura": 0,
+    "voo": 3
   },
   "especialidades": {},
   "especialidadesSec": {},
@@ -337,6 +338,10 @@
     {
       "campo": "corpo",
       "motivo": "apoio outro explicitado na Anatomia e na Postura; esfera, hexápode ou planta não usam o apoio bípede nem quadrúpede. a conferir."
+    },
+    {
+      "campo": "habilidadesSec.voo",
+      "motivo": "D-560 (T181, 11/12/2026): Voo 3, pela régua absoluta do verbete (nível 3, \"Pousa em galho, torre e convés, e aproveita a corrente.\"). Esfera de luz que só voa (sem deslocamento em terra), Destreza 2: os que voam sem asa e sem corpo ficam em 3 (fantasma, sombra, espectro, assombração). Antes: sem a chave. A velocidade está congelada (D-180, ponto 18)."
     }
   ]
 }

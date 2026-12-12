@@ -109,7 +109,8 @@
       "nivelPerfuracao": 1,
       "acerto": 0,
       "bloqueiaComoArma": null,
-      "justificativa": "As mandíbulas seguram a presa e quebram ossos."
+      "justificativa": "As mandíbulas seguram a presa e quebram ossos.",
+      "alcance": 0.43
     }
   ],
   "habilidadesEspeciais": [

@@ -95,7 +95,8 @@
       "nivelPerfuracao": null,
       "acerto": 0,
       "bloqueiaComoArma": null,
-      "justificativa": "O ataque do site (2 dados, 6 Ticks, impacto): o braço de gelatina que bate com a massa atrás, Média (`regra-construcao.md` §7). Paralisa quem fere (Manobras). Jogada: Força 3 + Briga 4 + 2 × o menor entre Centelha 1 e Briga 4 (2)"
+      "justificativa": "O ataque do site (2 dados, 6 Ticks, impacto): o braço de gelatina que bate com a massa atrás, Média (`regra-construcao.md` §7). Paralisa quem fere (Manobras). Jogada: Força 3 + Briga 4 + 2 × o menor entre Centelha 1 e Briga 4 (2)",
+      "alcance": 0.9
     }
   ],
   "habilidadesEspeciais": [

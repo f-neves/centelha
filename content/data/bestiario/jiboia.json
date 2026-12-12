@@ -107,7 +107,8 @@
       "nivelPerfuracao": 0,
       "acerto": 1,
       "bloqueiaComoArma": null,
-      "justificativa": "Os dentes curvos seguram a presa para a constrição."
+      "justificativa": "Os dentes curvos seguram a presa para a constrição.",
+      "alcance": 0.98
     }
   ],
   "habilidadesEspeciais": [

@@ -94,7 +94,8 @@
       "nivelPerfuracao": null,
       "acerto": 1,
       "bloqueiaComoArma": null,
-      "justificativa": "A mão nua de quem não sabe brigar (`regra-construcao.md` §7, a classe Leve). Jogada: Destreza 3 + Briga 0"
+      "justificativa": "A mão nua de quem não sabe brigar (`regra-construcao.md` §7, a classe Leve). Jogada: Destreza 3 + Briga 0",
+      "alcance": 0.67
     }
   ],
   "habilidadesEspeciais": [

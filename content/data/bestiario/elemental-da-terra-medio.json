@@ -8,13 +8,13 @@
   "ameaca": 3,
   "centelha": 2,
   "corpo": {
-    "postura": "de pé, atarracado",
+    "postura": "de pé, de ombros largos",
     "apoio": "bipede",
     "altura": 1.9,
-    "largura": 0.6,
+    "largura": 0.59,
     "profundidade": 0.24,
     "comprimento": null,
-    "massa": 312.3,
+    "massa": 312,
     "area": 1,
     "posturaDoTamanho": "de frente"
   },
@@ -23,7 +23,7 @@
   "atributos": {
     "forca": 8,
     "destreza": 2,
-    "vigor": 7,
+    "vigor": 5,
     "percepcao": 2,
     "inteligencia": 1,
     "raciocinio": 2,
@@ -100,7 +100,8 @@
       "nivelPerfuracao": 0,
       "acerto": 0,
       "bloqueiaComoArma": 1,
-      "justificativa": "Pancada de pedra do Elemental Pequeno na classe do tamanho: Média (Velocidade 6), 1d6, Força × 1; interpolada, a conferir. Jogada: Força 8 + Briga 4 + 2 × o menor entre Centelha 2 e Briga 4 (4)"
+      "justificativa": "A pancada do Pequeno na classe do tamanho: o braço de pedra de um homem inteiro, com o corpo atrás, Média (`regra-construcao.md` §7), entre a Leve do Pequeno e a Pesada do Grande. Bloqueia como arma: corpo de pedra (D-066), Defesa +1 . Jogada: Força 8 + Briga 4 + 2 × o menor entre Centelha 2 e Briga 4 (4)",
+      "alcance": 0.76
     }
   ],
   "habilidadesEspeciais": [
@@ -171,9 +172,9 @@
     }
   ],
   "fisiologia": {
-    "camuflagem": "parado, passa por um monte de pedras; dentro da rocha, não se vê",
+    "camuflagem": "parado, passa por um rochedo; dentro da rocha, não se vê",
     "mente": "simples; obedece a quem o conjurou e, solto, volta ao próprio plano",
-    "tracos": "pedra cinzenta e rachada na forma de um homem baixo e largo, com terra e cascalho caindo das juntas",
+    "tracos": "pedra cinzenta e rachada na forma de um homem alto e largo, com terra e cascalho caindo das juntas",
     "tipoCorpo": "elemental"
   },
   "aptidoes": {
@@ -196,7 +197,7 @@
       "extraplanar"
     ]
   },
-  "descricao": "Fragmento vivo da pedra de outro plano: atravessa a rocha como se fosse água, espera imóvel e derruba quem pisa a terra. Lento e pesado, bate como um bloco de pedra.",
+  "descricao": "Pedra viva da altura de um homem: atravessa a rocha como se fosse água, espera imóvel e derruba quem pisa a terra. Lento, bate com um braço de pedra que racha escudos.",
   "lore": [
     {
       "titulo": "Osso do mundo",
@@ -225,8 +226,24 @@
   },
   "revisao": [
     {
-      "campo": "ficha",
-      "motivo": "ficha provisória, por interpolação a partir do Pequeno (decisão do autor, 06/12/2026, D-511), e não pelo SRD: o tamanho vem da razão do Pequeno (1,2 m) para o Grande da Terra (3 m) (altura × 1.581, área × 2.5, massa ou volume pelo cubo da razão), Força, Vigor e Destreza pelos deltas do Pathfinder SRD entre os tamanhos (Str 16 para 20, Con 13 para 17, Dex 8 para 8) com as taxas do par Pequeno e Grande da Terra, Briga, Vontade, Centelha e Ameaça pelo mesmo degrau do Grande da Terra, ataque na classe do tamanho. Falta o teste de ordem do Passo 6, a conferência do Desafio na bancada (T23) e o ajuste dos poderes ao tamanho (Queimar e Vórtice não foram escalados); o deslocamento é o do Pequeno, porque o SRD dá a mesma velocidade nos três tamanhos"
+      "campo": "habilidades.bloqueio",
+      "motivo": "Apara com o braço de pedra, que bloqueia sem tomar dano (D-066); o meio entre 1 e 2, para cima"
+    },
+    {
+      "campo": "comportamento.social",
+      "motivo": "o do Pequeno"
+    },
+    {
+      "campo": "ataques.Pancada de pedra",
+      "motivo": "A pancada do Pequeno na classe do tamanho: o braço de pedra de um homem inteiro, com o corpo atrás, Média (`regra-construcao.md` §7), entre a Leve do Pequeno e a Pesada do Grande. Bloqueia como arma: corpo de pedra (D-066), Defesa +1 . Jogada: Força 8 + Briga 4 + 2 × o menor entre Centelha 2 e Briga 4 (4)"
+    },
+    {
+      "campo": "ataques",
+      "motivo": "Média, 1d6, Acerto 0, pela classe do tamanho; a Pesada fica para o Grande"
+    },
+    {
+      "campo": "ameaca",
+      "motivo": "Ameaça sem medição do Desafio na bancada (T23, B40)"
     }
   ]
 }

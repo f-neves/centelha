@@ -1,9 +1,9 @@
 {
  "note": "O card da criatura da mesa (cardCriaturaHTML do mesa-bestiario.ts): m é a criatura já na forma, worn e images são o que o localStorage guardava (centelha:mesa:vestida e centelha:bestiario:imagem), html é o que o site atual escreve. Gerado por tools/parity/creature-card.mjs.",
  "source": {
-  "commit": "05ec83bcd392d642f3393360d8b60deaadff3bf5",
-  "commitDate": "2026-12-09T08:33:10-03:00",
-  "contentCommit": "05ec83bcd392d642f3393360d8b60deaadff3bf5",
+  "commit": "201422760ee1f4a59becd43873a751322caefa7b",
+  "commitDate": "2026-12-12T00:14:46-03:00",
+  "contentCommit": "201422760ee1f4a59becd43873a751322caefa7b",
   "forced": false,
   "generator": "tools/parity/creature-card.mjs"
  },
@@ -144,7 +144,8 @@
       {
        "nome": "Martelo de guerra",
        "arma": "martelo-de-guerra",
-       "justificativa": "A arma do livro (`armas.json`, `martelo-de-guerra`): Pesada, duas mãos, Velocidade 7, Acerto +0, Defesa −2, ★I · P(N2). Duas mãos somam a Força dobrada (`armas-e-armaduras.md`). Jogada: Força 5 + Armas 3"
+       "justificativa": "A arma do livro (`armas.json`, `martelo-de-guerra`): Pesada, duas mãos, Velocidade 7, Acerto +0, Defesa −2, ★I · P(N2). Duas mãos somam a Força dobrada (`armas-e-armaduras.md`). Jogada: Força 5 + Armas 3",
+       "alcance": 1.86
       }
      ],
      "habilidadesEspeciais": [
@@ -875,7 +876,8 @@
       {
        "nome": "Lança",
        "arma": "lanca",
-       "justificativa": "A arma do livro (`armas.json`, `lanca`): Haste média, duas mãos, Velocidade 6, Acerto +1, Defesa +2, ★P(N1), alcance. Duas mãos somam a Força dobrada (`armas-e-armaduras.md`). Jogada: Destreza 3 + Armas 2"
+       "justificativa": "A arma do livro (`armas.json`, `lanca`): Haste média, duas mãos, Velocidade 6, Acerto +1, Defesa +2, ★P(N1), alcance. Duas mãos somam a Força dobrada (`armas-e-armaduras.md`). Jogada: Destreza 3 + Armas 2",
+       "alcance": 1.9
       }
      ],
      "habilidadesEspeciais": [
@@ -1273,7 +1275,8 @@
       {
        "nome": "Florete",
        "arma": "florete",
-       "justificativa": "Estoca com a ponta do florete. Jogada: Destreza 5 + Armas 5 + 2 × o menor entre Centelha 3 e Armas 5 (6)"
+       "justificativa": "Estoca com a ponta do florete. Jogada: Destreza 5 + Armas 5 + 2 × o menor entre Centelha 3 e Armas 5 (6)",
+       "alcance": 1.1
       }
      ],
      "habilidadesEspeciais": [
@@ -2084,7 +2087,8 @@
      },
      "habilidadesSec": {
       "musculatura": 0,
-      "religiao": 4
+      "religiao": 4,
+      "voo": 3
      },
      "especialidades": {},
      "especialidadesSec": {},
@@ -2123,7 +2127,8 @@
       {
        "nome": "Montante",
        "arma": "montante",
-       "justificativa": "Arma do catálogo, montante; jogada maior entre Força e Destreza + Armas 5 + 2 × o menor entre Centelha 6 e Armas 5; um ataque por ação; Penalidade −2 da malha nas ações físicas, inclusive ataque"
+       "justificativa": "Arma do catálogo, montante; jogada maior entre Força e Destreza + Armas 5 + 2 × o menor entre Centelha 6 e Armas 5; um ataque por ação; Penalidade −2 da malha nas ações físicas, inclusive ataque",
+       "alcance": 1.9
       }
      ],
      "habilidadesEspeciais": [
@@ -2350,7 +2355,8 @@
     },
     "habilidadesSec": {
      "musculatura": 0,
-     "religiao": 4
+     "religiao": 4,
+     "voo": 3
     },
     "vontade": 11,
     "aparencia": 12,
@@ -2713,13 +2719,18 @@
        "id": "religiao",
        "nome": "Religião",
        "valor": 4
+      },
+      {
+       "id": "voo",
+       "nome": "Voo",
+       "valor": 3
       }
      ]
     }
    },
    "worn": "{}",
    "images": "{\"arconte-trombeta\":2}",
-   "html": "<article class=\"besta cc-besta\"><figure class=\"arte\"><img src=\"/centelha/bestiario/b.webp\" alt=\"Arconte Trombeta\" data-troca=\"arconte-trombeta\" /><span class=\"arte-selo\">2/2</span><span class=\"arte-ameaca\" title=\"Ameaça 6/6\">★★★★★★</span><span class=\"arte-cent\"><svg class=\"centelha-spark\" viewBox=\"122.29 62 779.42 900\" aria-hidden=\"true\" focusable=\"false\" fill=\"currentColor\"><g transform=\"translate(512 512)\"><g><animateTransform attributeName=\"transform\" type=\"scale\" values=\"0.96;1;0.96\" dur=\"5s\" repeatCount=\"indefinite\" calcMode=\"spline\" keyTimes=\"0;0.5;1\" keySplines=\"0.4 0 0.6 1;0.4 0 0.6 1\"/><g transform=\"translate(-512 -512)\"><path d=\"M 512.00 412.00 L 582.73 237.00 L 512.00 62.00 L 441.27 237.00 Z M 598.60 462.00 L 785.52 435.75 L 901.71 287.00 L 714.79 313.25 Z M 598.60 562.00 L 714.79 710.75 L 901.71 737.00 L 785.52 588.25 Z M 512.00 612.00 L 441.27 787.00 L 512.00 962.00 L 582.73 787.00 Z M 425.40 562.00 L 238.48 588.25 L 122.29 737.00 L 309.21 710.75 Z M 425.40 462.00 L 309.21 313.25 L 122.29 287.00 L 238.48 435.75 Z\"><animate attributeName=\"d\" values=\"M 512.00 462.00 L 627.47 262.00 L 512.00 62.00 L 396.53 262.00 Z M 555.30 487.00 L 786.24 487.00 L 901.71 287.00 L 670.77 287.00 Z M 555.30 537.00 L 670.77 737.00 L 901.71 737.00 L 786.24 537.00 Z M 512.00 562.00 L 396.53 762.00 L 512.00 962.00 L 627.47 762.00 Z M 468.70 537.00 L 237.76 537.00 L 122.29 737.00 L 353.23 737.00 Z M 468.70 487.00 L 353.23 287.00 L 122.29 287.00 L 237.76 487.00 Z;M 512.00 412.00 L 582.73 237.00 L 512.00 62.00 L 441.27 237.00 Z M 598.60 462.00 L 785.52 435.75 L 901.71 287.00 L 714.79 313.25 Z M 598.60 562.00 L 714.79 710.75 L 901.71 737.00 L 785.52 588.25 Z M 512.00 612.00 L 441.27 787.00 L 512.00 962.00 L 582.73 787.00 Z M 425.40 562.00 L 238.48 588.25 L 122.29 737.00 L 309.21 710.75 Z M 425.40 462.00 L 309.21 313.25 L 122.29 287.00 L 238.48 435.75 Z;M 512.00 462.00 L 627.47 262.00 L 512.00 62.00 L 396.53 262.00 Z M 555.30 487.00 L 786.24 487.00 L 901.71 287.00 L 670.77 287.00 Z M 555.30 537.00 L 670.77 737.00 L 901.71 737.00 L 786.24 537.00 Z M 512.00 562.00 L 396.53 762.00 L 512.00 962.00 L 627.47 762.00 Z M 468.70 537.00 L 237.76 537.00 L 122.29 737.00 L 353.23 737.00 Z M 468.70 487.00 L 353.23 287.00 L 122.29 287.00 L 237.76 487.00 Z\" dur=\"5s\" repeatCount=\"indefinite\" calcMode=\"spline\" keyTimes=\"0;0.5;1\" keySplines=\"0.4 0 0.6 1;0.4 0 0.6 1\"/></path></g></g></g></svg> 2</span></figure><div class=\"besta-corpo\">\n    <header class=\"besta-head\"><span class=\"besta-nome cinzel\">Arconte Trombeta <span class=\"besta-nome-en\">(Archon, Trumpet)</span></span></header>\n    <div class=\"besta-badges\"><span class=\"badge cat\">Celestial</span><span class=\"badge terr\">céu</span><span class=\"badge terr\">qualquer</span><span class=\"badge clima\">extraplanar</span></div>\n    <p class=\"besta-porte\"><span class=\"pt-lbl\">Tamanho</span><span class=\"pt-cat\">Médio</span><span class=\"pt-sep\">·</span>2 m de altura<span class=\"pt-sep\">·</span>110 kg</p><p class=\"besta-con muted\">Arauto de voz cristalina e pele de mármore, que lidera os celestiais com uma trombeta capaz de virar espada.</p>\n    <dl class=\"besta-stats\"><div><dt>PV</dt><dd>49</dd></div><div><dt>Defesa</dt><dd><b>20</b> · 18 <small>c/ equip.</small></dd></div><div><dt>Def. Social</dt><dd>26</dd></div><div><dt>Def. Mental</dt><dd>31</dd></div><div><dt>Absorção</dt><dd><b>14/6/6</b> · 15/12/7·N1 <small>c/ equip.</small></dd></div><div><dt>Iniciativa</dt><dd>1d6 + 8</dd></div><div><dt>Energia</dt><dd>26</dd></div></dl><p class=\"ib-ref besta-vestida\"><b>Com o equipamento:</b> Esquiva 12, Bloqueio 18, contra tiro 12, Penalidade −2. <button type=\"button\" class=\"btn-mini\" data-vestida=\"arconte-trombeta\" title=\"A escolha do Mestre fica só neste aparelho (D-206)\">A mesa usa: sem o equipamento · trocar</button></p><div class=\"besta-elem\"><span class=\"el el-fraco\" title=\"Fraqueza\">▼ profano</span></div><div class=\"besta-atrib\"><span class=\"atr-lbl\">Atributos</span><div class=\"atr-grid\"><span class=\"atr\"><span class=\"atr-nm\">Força</span><span class=\"atr-v\">6</span></span><span class=\"atr\"><span class=\"atr-nm\">Destreza</span><span class=\"atr-v\">5</span></span><span class=\"atr\"><span class=\"atr-nm\">Vigor</span><span class=\"atr-v\">8</span></span><span class=\"atr\"><span class=\"atr-nm\">Influência</span><span class=\"atr-v\">5</span></span><span class=\"atr\"><span class=\"atr-nm\">Perspicácia</span><span class=\"atr-v\">5</span></span><span class=\"atr\"><span class=\"atr-nm\">Compostura</span><span class=\"atr-v\">5</span></span><span class=\"atr\"><span class=\"atr-nm\">Percepção</span><span class=\"atr-v\">6</span></span><span class=\"atr\"><span class=\"atr-nm\">Inteligência</span><span class=\"atr-v\">5</span></span><span class=\"atr\"><span class=\"atr-nm\">Raciocínio</span><span class=\"atr-v\">5</span></span></div></div><div class=\"besta-tracos\"><div class=\"tr-linha\"><span class=\"tr\"><span class=\"tr-nm\">Vontade</span><span class=\"tr-v\">11</span></span><span class=\"tr\"><span class=\"tr-nm\">Aparência</span><span class=\"tr-v\">12 <small class=\"tr-mod\">(+6)</small></span></span></div><div class=\"tr-virt\"><span class=\"tr-nm\">Virtudes</span><span class=\"tr-vv\">Comp 5 · Conv 5 · Temp 4 · Brav 5</span></div></div><ul class=\"besta-atk\"><li><span class=\"atk-nome\">Montante</span><span class=\"atk-rolls\">Ataque: <b>5d6+2 +10</b> sem o equipamento · 5d6+2 +8 com · Dano <b>2d6 +18 (C)</b> · Velocidade 7</span></li></ul><h4 class=\"cc-h\">Habilidades</h4><p class=\"ib-ref\"><b>Habilidades:</b> Armas 5 · Bloqueio 3 · Briga 0 · Esquiva 1 · Furtividade 0 · Integridade 5 · Ocultismo 0 · Prontidão 3 · Sobrevivência 0 · Sociabilidade 4</p><p class=\"ib-ref\"><b>Secundárias:</b> Musculatura 0 · Religião 4</p><h4 class=\"cc-h\">Poderes</h4><p class=\"ib-ref muted\">Base: a Arte e o nível que medem um poder natural. Ele não é Arte conjurada: não gasta Mana nem pede Centelha mínima, e os usos e a resistência são os escritos no poder.</p><ul class=\"ib-hab\"><li><b>Trombeta paralisante</b> o toque da trombeta paralisa os que a ouvem, poupando os aliados celestiais. A vítima fica Paralisada. Defesas Físicas 0, mente livre. Ativação: uma ação de Velocidade 6 para soar a trombeta. Duração: 6 Ticks. Alcance: até onde se ouve a trombeta. Área: os ouvintes, exceto os aliados celestiais. Dano: nenhum adicional. Resistência: Vigor + Resistência contra Dificuldade 15. Limite de uso: Usos grátis: 1 por cena. Cada uso extra custa 1 de Mana</li><li><b>Trombeta e espada</b> a trombeta toma a forma do montante ou retorna ao instrumento; os números da arma são os do catálogo. Ativação: uma ação, Velocidade 5. O efeito sai no Tick do Golpe. Duração: até a próxima transformação. Alcance: o objeto que segura. Área: a própria trombeta. Dano: nenhum. Resistência: nenhum. Limite de uso: Usos grátis: 1 por cena. Cada uso extra custa 1 de Mana · base: Matéria 2</li><li><b>Círculo contra o mal</b> os protegidos somam +2 em Esquiva, Bloqueio e Defesa Mental contra ataques ou efeitos de criaturas malignas. Ativação: nenhuma; sempre ativo. Duração: permanente. Alcance: 3 m. Área: o próprio arconte e os aliados no raio. Dano: nenhum. Resistência: nenhum. Limite de uso: nenhum. Sem custo · base: Proteção 3</li><li><b>Defesa contra possessão</b> Contra uma possessão, o protegido usa sua Defesa Mental com a proteção do círculo e o Resistir do livro. Ativação: contínua. Duração: enquanto a condição se aplica. Alcance: o próprio corpo. Área: a criatura. Dano: nenhum. Resistência: nenhuma. Limite de uso: contínuo, sem custo</li><li><b>Resistência à magia</b> Resistência à magia de grau 2. Soma +4 às Defesas e à jogada de resistir contra Artes e efeitos similares à magia, até o teto comum de +6. Ativação: sempre ativa. Duração: permanente. Alcance: o próprio corpo. Área: a própria criatura. Dano: nenhum adicional. Resistência: nenhuma. Limite de uso: contínuo. Sem custo</li></ul><h4 class=\"cc-h\">Técnicas &amp; Artes</h4><p class=\"ib-ref\"><b>Artes:</b> <a href=\"/centelha/arcano#cura\">Cura</a> 4 · <a href=\"/centelha/arcano#protecao\">Proteção</a> 4</p><h4 class=\"cc-h\">Informações</h4><div class=\"ib-lore\"><h5>Papel</h5><p>Mensageiros das divindades do bem, os arautos-trombeta lideram exércitos celestiais e servem como intermediários quando um deus precisa falar diretamente com mortais.</p></div><div class=\"ib-lore\"><h5>Aparência</h5><p>Têm pele da cor do mármore, olhos brancos sem pupila e vozes cristalinas, quase musicais.</p></div><div class=\"ib-lore\"><h5>Símbolo</h5><p>Todo arauto-trombeta carrega um chifre ou trombeta encantada, adornada com o brasão de seu senhor, usada tanto para comunicação quanto como arma.</p></div>\n  </div></article>"
+   "html": "<article class=\"besta cc-besta\"><figure class=\"arte\"><img src=\"/centelha/bestiario/b.webp\" alt=\"Arconte Trombeta\" data-troca=\"arconte-trombeta\" /><span class=\"arte-selo\">2/2</span><span class=\"arte-ameaca\" title=\"Ameaça 6/6\">★★★★★★</span><span class=\"arte-cent\"><svg class=\"centelha-spark\" viewBox=\"122.29 62 779.42 900\" aria-hidden=\"true\" focusable=\"false\" fill=\"currentColor\"><g transform=\"translate(512 512)\"><g><animateTransform attributeName=\"transform\" type=\"scale\" values=\"0.96;1;0.96\" dur=\"5s\" repeatCount=\"indefinite\" calcMode=\"spline\" keyTimes=\"0;0.5;1\" keySplines=\"0.4 0 0.6 1;0.4 0 0.6 1\"/><g transform=\"translate(-512 -512)\"><path d=\"M 512.00 412.00 L 582.73 237.00 L 512.00 62.00 L 441.27 237.00 Z M 598.60 462.00 L 785.52 435.75 L 901.71 287.00 L 714.79 313.25 Z M 598.60 562.00 L 714.79 710.75 L 901.71 737.00 L 785.52 588.25 Z M 512.00 612.00 L 441.27 787.00 L 512.00 962.00 L 582.73 787.00 Z M 425.40 562.00 L 238.48 588.25 L 122.29 737.00 L 309.21 710.75 Z M 425.40 462.00 L 309.21 313.25 L 122.29 287.00 L 238.48 435.75 Z\"><animate attributeName=\"d\" values=\"M 512.00 462.00 L 627.47 262.00 L 512.00 62.00 L 396.53 262.00 Z M 555.30 487.00 L 786.24 487.00 L 901.71 287.00 L 670.77 287.00 Z M 555.30 537.00 L 670.77 737.00 L 901.71 737.00 L 786.24 537.00 Z M 512.00 562.00 L 396.53 762.00 L 512.00 962.00 L 627.47 762.00 Z M 468.70 537.00 L 237.76 537.00 L 122.29 737.00 L 353.23 737.00 Z M 468.70 487.00 L 353.23 287.00 L 122.29 287.00 L 237.76 487.00 Z;M 512.00 412.00 L 582.73 237.00 L 512.00 62.00 L 441.27 237.00 Z M 598.60 462.00 L 785.52 435.75 L 901.71 287.00 L 714.79 313.25 Z M 598.60 562.00 L 714.79 710.75 L 901.71 737.00 L 785.52 588.25 Z M 512.00 612.00 L 441.27 787.00 L 512.00 962.00 L 582.73 787.00 Z M 425.40 562.00 L 238.48 588.25 L 122.29 737.00 L 309.21 710.75 Z M 425.40 462.00 L 309.21 313.25 L 122.29 287.00 L 238.48 435.75 Z;M 512.00 462.00 L 627.47 262.00 L 512.00 62.00 L 396.53 262.00 Z M 555.30 487.00 L 786.24 487.00 L 901.71 287.00 L 670.77 287.00 Z M 555.30 537.00 L 670.77 737.00 L 901.71 737.00 L 786.24 537.00 Z M 512.00 562.00 L 396.53 762.00 L 512.00 962.00 L 627.47 762.00 Z M 468.70 537.00 L 237.76 537.00 L 122.29 737.00 L 353.23 737.00 Z M 468.70 487.00 L 353.23 287.00 L 122.29 287.00 L 237.76 487.00 Z\" dur=\"5s\" repeatCount=\"indefinite\" calcMode=\"spline\" keyTimes=\"0;0.5;1\" keySplines=\"0.4 0 0.6 1;0.4 0 0.6 1\"/></path></g></g></g></svg> 2</span></figure><div class=\"besta-corpo\">\n    <header class=\"besta-head\"><span class=\"besta-nome cinzel\">Arconte Trombeta <span class=\"besta-nome-en\">(Archon, Trumpet)</span></span></header>\n    <div class=\"besta-badges\"><span class=\"badge cat\">Celestial</span><span class=\"badge terr\">céu</span><span class=\"badge terr\">qualquer</span><span class=\"badge clima\">extraplanar</span></div>\n    <p class=\"besta-porte\"><span class=\"pt-lbl\">Tamanho</span><span class=\"pt-cat\">Médio</span><span class=\"pt-sep\">·</span>2 m de altura<span class=\"pt-sep\">·</span>110 kg</p><p class=\"besta-con muted\">Arauto de voz cristalina e pele de mármore, que lidera os celestiais com uma trombeta capaz de virar espada.</p>\n    <dl class=\"besta-stats\"><div><dt>PV</dt><dd>49</dd></div><div><dt>Defesa</dt><dd><b>20</b> · 18 <small>c/ equip.</small></dd></div><div><dt>Def. Social</dt><dd>26</dd></div><div><dt>Def. Mental</dt><dd>31</dd></div><div><dt>Absorção</dt><dd><b>14/6/6</b> · 15/12/7·N1 <small>c/ equip.</small></dd></div><div><dt>Iniciativa</dt><dd>1d6 + 8</dd></div><div><dt>Energia</dt><dd>26</dd></div></dl><p class=\"ib-ref besta-vestida\"><b>Com o equipamento:</b> Esquiva 12, Bloqueio 18, contra tiro 12, Penalidade −2. <button type=\"button\" class=\"btn-mini\" data-vestida=\"arconte-trombeta\" title=\"A escolha do Mestre fica só neste aparelho (D-206)\">A mesa usa: sem o equipamento · trocar</button></p><div class=\"besta-elem\"><span class=\"el el-fraco\" title=\"Fraqueza\">▼ profano</span></div><div class=\"besta-atrib\"><span class=\"atr-lbl\">Atributos</span><div class=\"atr-grid\"><span class=\"atr\"><span class=\"atr-nm\">Força</span><span class=\"atr-v\">6</span></span><span class=\"atr\"><span class=\"atr-nm\">Destreza</span><span class=\"atr-v\">5</span></span><span class=\"atr\"><span class=\"atr-nm\">Vigor</span><span class=\"atr-v\">8</span></span><span class=\"atr\"><span class=\"atr-nm\">Influência</span><span class=\"atr-v\">5</span></span><span class=\"atr\"><span class=\"atr-nm\">Perspicácia</span><span class=\"atr-v\">5</span></span><span class=\"atr\"><span class=\"atr-nm\">Compostura</span><span class=\"atr-v\">5</span></span><span class=\"atr\"><span class=\"atr-nm\">Percepção</span><span class=\"atr-v\">6</span></span><span class=\"atr\"><span class=\"atr-nm\">Inteligência</span><span class=\"atr-v\">5</span></span><span class=\"atr\"><span class=\"atr-nm\">Raciocínio</span><span class=\"atr-v\">5</span></span></div></div><div class=\"besta-tracos\"><div class=\"tr-linha\"><span class=\"tr\"><span class=\"tr-nm\">Vontade</span><span class=\"tr-v\">11</span></span><span class=\"tr\"><span class=\"tr-nm\">Aparência</span><span class=\"tr-v\">12 <small class=\"tr-mod\">(+6)</small></span></span></div><div class=\"tr-virt\"><span class=\"tr-nm\">Virtudes</span><span class=\"tr-vv\">Comp 5 · Conv 5 · Temp 4 · Brav 5</span></div></div><ul class=\"besta-atk\"><li><span class=\"atk-nome\">Montante</span><span class=\"atk-rolls\">Ataque: <b>5d6+2 +10</b> sem o equipamento · 5d6+2 +8 com · Dano <b>2d6 +18 (C)</b> · Velocidade 7</span></li></ul><h4 class=\"cc-h\">Habilidades</h4><p class=\"ib-ref\"><b>Habilidades:</b> Armas 5 · Bloqueio 3 · Briga 0 · Esquiva 1 · Furtividade 0 · Integridade 5 · Ocultismo 0 · Prontidão 3 · Sobrevivência 0 · Sociabilidade 4</p><p class=\"ib-ref\"><b>Secundárias:</b> Musculatura 0 · Religião 4 · Voo 3</p><h4 class=\"cc-h\">Poderes</h4><p class=\"ib-ref muted\">Base: a Arte e o nível que medem um poder natural. Ele não é Arte conjurada: não gasta Mana nem pede Centelha mínima, e os usos e a resistência são os escritos no poder.</p><ul class=\"ib-hab\"><li><b>Trombeta paralisante</b> o toque da trombeta paralisa os que a ouvem, poupando os aliados celestiais. A vítima fica Paralisada. Defesas Físicas 0, mente livre. Ativação: uma ação de Velocidade 6 para soar a trombeta. Duração: 6 Ticks. Alcance: até onde se ouve a trombeta. Área: os ouvintes, exceto os aliados celestiais. Dano: nenhum adicional. Resistência: Vigor + Resistência contra Dificuldade 15. Limite de uso: Usos grátis: 1 por cena. Cada uso extra custa 1 de Mana</li><li><b>Trombeta e espada</b> a trombeta toma a forma do montante ou retorna ao instrumento; os números da arma são os do catálogo. Ativação: uma ação, Velocidade 5. O efeito sai no Tick do Golpe. Duração: até a próxima transformação. Alcance: o objeto que segura. Área: a própria trombeta. Dano: nenhum. Resistência: nenhum. Limite de uso: Usos grátis: 1 por cena. Cada uso extra custa 1 de Mana · base: Matéria 2</li><li><b>Círculo contra o mal</b> os protegidos somam +2 em Esquiva, Bloqueio e Defesa Mental contra ataques ou efeitos de criaturas malignas. Ativação: nenhuma; sempre ativo. Duração: permanente. Alcance: 3 m. Área: o próprio arconte e os aliados no raio. Dano: nenhum. Resistência: nenhum. Limite de uso: nenhum. Sem custo · base: Proteção 3</li><li><b>Defesa contra possessão</b> Contra uma possessão, o protegido usa sua Defesa Mental com a proteção do círculo e o Resistir do livro. Ativação: contínua. Duração: enquanto a condição se aplica. Alcance: o próprio corpo. Área: a criatura. Dano: nenhum. Resistência: nenhuma. Limite de uso: contínuo, sem custo</li><li><b>Resistência à magia</b> Resistência à magia de grau 2. Soma +4 às Defesas e à jogada de resistir contra Artes e efeitos similares à magia, até o teto comum de +6. Ativação: sempre ativa. Duração: permanente. Alcance: o próprio corpo. Área: a própria criatura. Dano: nenhum adicional. Resistência: nenhuma. Limite de uso: contínuo. Sem custo</li></ul><h4 class=\"cc-h\">Técnicas &amp; Artes</h4><p class=\"ib-ref\"><b>Artes:</b> <a href=\"/centelha/arcano#cura\">Cura</a> 4 · <a href=\"/centelha/arcano#protecao\">Proteção</a> 4</p><h4 class=\"cc-h\">Informações</h4><div class=\"ib-lore\"><h5>Papel</h5><p>Mensageiros das divindades do bem, os arautos-trombeta lideram exércitos celestiais e servem como intermediários quando um deus precisa falar diretamente com mortais.</p></div><div class=\"ib-lore\"><h5>Aparência</h5><p>Têm pele da cor do mármore, olhos brancos sem pupila e vozes cristalinas, quase musicais.</p></div><div class=\"ib-lore\"><h5>Símbolo</h5><p>Todo arauto-trombeta carrega um chifre ou trombeta encantada, adornada com o brasão de seu senhor, usada tanto para comunicação quanto como arma.</p></div>\n  </div></article>"
   },
   {
    "label": "borda incorporeo",
@@ -2838,7 +2849,8 @@
        "nivelPerfuracao": null,
        "acerto": 1,
        "bloqueiaComoArma": null,
-       "justificativa": "Prende a presa com os talões."
+       "justificativa": "Prende a presa com os talões.",
+       "alcance": 0.23
       },
       {
        "nome": "Bico",
@@ -2855,7 +2867,8 @@
        "nivelPerfuracao": 0,
        "acerto": 1,
        "bloqueiaComoArma": null,
-       "justificativa": "Rasga com o bico curvo a presa que já segurou."
+       "justificativa": "Rasga com o bico curvo a presa que já segurou.",
+       "alcance": 0.23
       }
      ],
      "habilidadesEspeciais": [
@@ -3343,7 +3356,8 @@
      },
      "habilidadesSec": {
       "musculatura": 0,
-      "religiao": 4
+      "religiao": 4,
+      "voo": 3
      },
      "especialidades": {},
      "especialidadesSec": {},
@@ -3382,7 +3396,8 @@
       {
        "nome": "Montante",
        "arma": "montante",
-       "justificativa": "Arma do catálogo, montante; jogada maior entre Força e Destreza + Armas 5 + 2 × o menor entre Centelha 6 e Armas 5; um ataque por ação; Penalidade −2 da malha nas ações físicas, inclusive ataque"
+       "justificativa": "Arma do catálogo, montante; jogada maior entre Força e Destreza + Armas 5 + 2 × o menor entre Centelha 6 e Armas 5; um ataque por ação; Penalidade −2 da malha nas ações físicas, inclusive ataque",
+       "alcance": 1.9
       }
      ],
      "habilidadesEspeciais": [
@@ -3608,7 +3623,8 @@
     },
     "habilidadesSec": {
      "musculatura": 0,
-     "religiao": 4
+     "religiao": 4,
+     "voo": 3
     },
     "vontade": 11,
     "aparencia": 12,
@@ -4005,13 +4021,18 @@
        "id": "religiao",
        "nome": "Religião",
        "valor": 4
+      },
+      {
+       "id": "voo",
+       "nome": "Voo",
+       "valor": 3
       }
      ]
     }
    },
    "worn": "{\"arconte-trombeta\":\"com\"}",
    "images": "{}",
-   "html": "<article class=\"besta cc-besta\"><figure class=\"arte\"><img src=\"/centelha/bestiario/arconte-trombeta_criatura.webp\" alt=\"Arconte Trombeta\" /><span class=\"arte-ameaca\" title=\"Ameaça 6/6\">★★★★★★</span><span class=\"arte-cent\"><svg class=\"centelha-spark\" viewBox=\"122.29 62 779.42 900\" aria-hidden=\"true\" focusable=\"false\" fill=\"currentColor\"><g transform=\"translate(512 512)\"><g><animateTransform attributeName=\"transform\" type=\"scale\" values=\"0.96;1;0.96\" dur=\"5s\" repeatCount=\"indefinite\" calcMode=\"spline\" keyTimes=\"0;0.5;1\" keySplines=\"0.4 0 0.6 1;0.4 0 0.6 1\"/><g transform=\"translate(-512 -512)\"><path d=\"M 512.00 412.00 L 582.73 237.00 L 512.00 62.00 L 441.27 237.00 Z M 598.60 462.00 L 785.52 435.75 L 901.71 287.00 L 714.79 313.25 Z M 598.60 562.00 L 714.79 710.75 L 901.71 737.00 L 785.52 588.25 Z M 512.00 612.00 L 441.27 787.00 L 512.00 962.00 L 582.73 787.00 Z M 425.40 562.00 L 238.48 588.25 L 122.29 737.00 L 309.21 710.75 Z M 425.40 462.00 L 309.21 313.25 L 122.29 287.00 L 238.48 435.75 Z\"><animate attributeName=\"d\" values=\"M 512.00 462.00 L 627.47 262.00 L 512.00 62.00 L 396.53 262.00 Z M 555.30 487.00 L 786.24 487.00 L 901.71 287.00 L 670.77 287.00 Z M 555.30 537.00 L 670.77 737.00 L 901.71 737.00 L 786.24 537.00 Z M 512.00 562.00 L 396.53 762.00 L 512.00 962.00 L 627.47 762.00 Z M 468.70 537.00 L 237.76 537.00 L 122.29 737.00 L 353.23 737.00 Z M 468.70 487.00 L 353.23 287.00 L 122.29 287.00 L 237.76 487.00 Z;M 512.00 412.00 L 582.73 237.00 L 512.00 62.00 L 441.27 237.00 Z M 598.60 462.00 L 785.52 435.75 L 901.71 287.00 L 714.79 313.25 Z M 598.60 562.00 L 714.79 710.75 L 901.71 737.00 L 785.52 588.25 Z M 512.00 612.00 L 441.27 787.00 L 512.00 962.00 L 582.73 787.00 Z M 425.40 562.00 L 238.48 588.25 L 122.29 737.00 L 309.21 710.75 Z M 425.40 462.00 L 309.21 313.25 L 122.29 287.00 L 238.48 435.75 Z;M 512.00 462.00 L 627.47 262.00 L 512.00 62.00 L 396.53 262.00 Z M 555.30 487.00 L 786.24 487.00 L 901.71 287.00 L 670.77 287.00 Z M 555.30 537.00 L 670.77 737.00 L 901.71 737.00 L 786.24 537.00 Z M 512.00 562.00 L 396.53 762.00 L 512.00 962.00 L 627.47 762.00 Z M 468.70 537.00 L 237.76 537.00 L 122.29 737.00 L 353.23 737.00 Z M 468.70 487.00 L 353.23 287.00 L 122.29 287.00 L 237.76 487.00 Z\" dur=\"5s\" repeatCount=\"indefinite\" calcMode=\"spline\" keyTimes=\"0;0.5;1\" keySplines=\"0.4 0 0.6 1;0.4 0 0.6 1\"/></path></g></g></g></svg> 6</span></figure><div class=\"besta-corpo\">\n    <header class=\"besta-head\"><span class=\"besta-nome cinzel\">Arconte Trombeta <span class=\"besta-nome-en\">(Archon, Trumpet)</span></span></header>\n    <div class=\"besta-badges\"><span class=\"badge cat\">Celestial</span><span class=\"badge terr\">céu</span><span class=\"badge terr\">qualquer</span><span class=\"badge clima\">extraplanar</span></div>\n    <p class=\"besta-porte\"><span class=\"pt-lbl\">Tamanho</span><span class=\"pt-cat\">Médio</span><span class=\"pt-sep\">·</span>2 m de altura<span class=\"pt-sep\">·</span>110 kg</p><p class=\"besta-con muted\">Arauto de voz cristalina e pele de mármore, que lidera os celestiais com uma trombeta capaz de virar espada.</p>\n    <dl class=\"besta-stats\"><div><dt>PV</dt><dd>49</dd></div><div><dt>Defesa</dt><dd>20 · <b>18</b> <small>c/ equip.</small></dd></div><div><dt>Def. Social</dt><dd>26</dd></div><div><dt>Def. Mental</dt><dd>31</dd></div><div><dt>Absorção</dt><dd>14/6/6 · <b>15/12/7·N1</b> <small>c/ equip.</small></dd></div><div><dt>Iniciativa</dt><dd>1d6 + 8</dd></div><div><dt>Energia</dt><dd>26</dd></div></dl><p class=\"ib-ref besta-vestida\"><b>Com o equipamento:</b> Esquiva 12, Bloqueio 18, contra tiro 12, Penalidade −3. <button type=\"button\" class=\"btn-mini\" data-vestida=\"arconte-trombeta\" title=\"A escolha do Mestre fica só neste aparelho (D-206)\">A mesa usa: com o equipamento · trocar</button></p><div class=\"besta-elem\"><span class=\"el el-fraco\" title=\"Fraqueza\">▼ profano</span></div><div class=\"besta-atrib\"><span class=\"atr-lbl\">Atributos</span><div class=\"atr-grid\"><span class=\"atr\"><span class=\"atr-nm\">Força</span><span class=\"atr-v\">6</span></span><span class=\"atr\"><span class=\"atr-nm\">Destreza</span><span class=\"atr-v\">5</span></span><span class=\"atr\"><span class=\"atr-nm\">Vigor</span><span class=\"atr-v\">8</span></span><span class=\"atr\"><span class=\"atr-nm\">Influência</span><span class=\"atr-v\">5</span></span><span class=\"atr\"><span class=\"atr-nm\">Perspicácia</span><span class=\"atr-v\">5</span></span><span class=\"atr\"><span class=\"atr-nm\">Compostura</span><span class=\"atr-v\">5</span></span><span class=\"atr\"><span class=\"atr-nm\">Percepção</span><span class=\"atr-v\">6</span></span><span class=\"atr\"><span class=\"atr-nm\">Inteligência</span><span class=\"atr-v\">5</span></span><span class=\"atr\"><span class=\"atr-nm\">Raciocínio</span><span class=\"atr-v\">5</span></span></div></div><div class=\"besta-tracos\"><div class=\"tr-linha\"><span class=\"tr\"><span class=\"tr-nm\">Vontade</span><span class=\"tr-v\">11</span></span><span class=\"tr\"><span class=\"tr-nm\">Aparência</span><span class=\"tr-v\">12 <small class=\"tr-mod\">(+6)</small></span></span></div><div class=\"tr-virt\"><span class=\"tr-nm\">Virtudes</span><span class=\"tr-vv\">Comp 5 · Conv 5 · Temp 4 · Brav 5</span></div></div><ul class=\"besta-atk\"><li><span class=\"atk-nome\">A</span><span class=\"atk-rolls\">Ataque: 3d6+2 +5 sem o equipamento · <b>3d6+2 +2</b> com · Dano <b>1d6 (C)</b> · Velocidade 2</span></li><li><span class=\"atk-nome\">B</span><span class=\"atk-rolls\">Ataque: 4d6 +1 sem o equipamento · <b>4d6 −2</b> com · Dano <b>x</b> · Velocidade 1</span><span class=\"atk-nota muted\">n&lt;</span></li><li><span class=\"atk-nome\">C</span><span class=\"atk-rolls\">Ataque: 3d6+25 sem o equipamento · <b>3d6 +22</b> com · Dano <b></b> · Velocidade 1</span></li><li><span class=\"atk-nome\">D</span><span class=\"atk-rolls\">Ataque: 2d6 sem o equipamento · <b>2d6 −3</b> com · Dano <b>(P)</b> · Velocidade 1</span></li><li><span class=\"atk-nome\">E</span><span class=\"atk-rolls\">Ataque: livre sem o equipamento · <b>livre</b> com · Dano <b>(I)</b> · Velocidade 0</span></li><li><span class=\"atk-nome\">F</span><span class=\"atk-rolls\">Ataque: 5d6 − 2 sem o equipamento · <b>5d6 −5</b> com · Dano <b></b> · Velocidade 1</span></li><li><span class=\"atk-nome\">G</span><span class=\"atk-rolls\">Ataque:  3d6  sem o equipamento · <b>3d6 −3</b> com · Dano <b></b> · Velocidade 1</span></li></ul><h4 class=\"cc-h\">Habilidades</h4><p class=\"ib-ref\"><b>Habilidades:</b> Armas 5 · Bloqueio 3 · Briga 0 · Esquiva 1 · Furtividade 0 · Integridade 5 · Ocultismo 0 · Prontidão 3 · Sobrevivência 0 · Sociabilidade 4</p><p class=\"ib-ref\"><b>Secundárias:</b> Musculatura 0 · Religião 4</p><h4 class=\"cc-h\">Poderes</h4><p class=\"ib-ref muted\">Base: a Arte e o nível que medem um poder natural. Ele não é Arte conjurada: não gasta Mana nem pede Centelha mínima, e os usos e a resistência são os escritos no poder.</p><ul class=\"ib-hab\"><li><b>Trombeta paralisante</b> o toque da trombeta paralisa os que a ouvem, poupando os aliados celestiais. A vítima fica Paralisada. Defesas Físicas 0, mente livre. Ativação: uma ação de Velocidade 6 para soar a trombeta. Duração: 6 Ticks. Alcance: até onde se ouve a trombeta. Área: os ouvintes, exceto os aliados celestiais. Dano: nenhum adicional. Resistência: Vigor + Resistência contra Dificuldade 15. Limite de uso: Usos grátis: 1 por cena. Cada uso extra custa 1 de Mana</li><li><b>Trombeta e espada</b> a trombeta toma a forma do montante ou retorna ao instrumento; os números da arma são os do catálogo. Ativação: uma ação, Velocidade 5. O efeito sai no Tick do Golpe. Duração: até a próxima transformação. Alcance: o objeto que segura. Área: a própria trombeta. Dano: nenhum. Resistência: nenhum. Limite de uso: Usos grátis: 1 por cena. Cada uso extra custa 1 de Mana · base: Matéria 2</li><li><b>Círculo contra o mal</b> os protegidos somam +2 em Esquiva, Bloqueio e Defesa Mental contra ataques ou efeitos de criaturas malignas. Ativação: nenhuma; sempre ativo. Duração: permanente. Alcance: 3 m. Área: o próprio arconte e os aliados no raio. Dano: nenhum. Resistência: nenhum. Limite de uso: nenhum. Sem custo · base: Proteção 3</li><li><b>Defesa contra possessão</b> Contra uma possessão, o protegido usa sua Defesa Mental com a proteção do círculo e o Resistir do livro. Ativação: contínua. Duração: enquanto a condição se aplica. Alcance: o próprio corpo. Área: a criatura. Dano: nenhum. Resistência: nenhuma. Limite de uso: contínuo, sem custo</li><li><b>Resistência à magia</b> Resistência à magia de grau 2. Soma +4 às Defesas e à jogada de resistir contra Artes e efeitos similares à magia, até o teto comum de +6. Ativação: sempre ativa. Duração: permanente. Alcance: o próprio corpo. Área: a própria criatura. Dano: nenhum adicional. Resistência: nenhuma. Limite de uso: contínuo. Sem custo</li></ul><h4 class=\"cc-h\">Técnicas &amp; Artes</h4><p class=\"ib-ref\"><b>Artes:</b> <a href=\"/centelha/arcano#cura\">Cura</a> 4 · <a href=\"/centelha/arcano#protecao\">Proteção</a> 4</p><h4 class=\"cc-h\">Informações</h4><div class=\"ib-lore\"><h5>Papel</h5><p>Mensageiros das divindades do bem, os arautos-trombeta lideram exércitos celestiais e servem como intermediários quando um deus precisa falar diretamente com mortais.</p></div><div class=\"ib-lore\"><h5>Aparência</h5><p>Têm pele da cor do mármore, olhos brancos sem pupila e vozes cristalinas, quase musicais.</p></div><div class=\"ib-lore\"><h5>Símbolo</h5><p>Todo arauto-trombeta carrega um chifre ou trombeta encantada, adornada com o brasão de seu senhor, usada tanto para comunicação quanto como arma.</p></div>\n  </div></article>"
+   "html": "<article class=\"besta cc-besta\"><figure class=\"arte\"><img src=\"/centelha/bestiario/arconte-trombeta_criatura.webp\" alt=\"Arconte Trombeta\" /><span class=\"arte-ameaca\" title=\"Ameaça 6/6\">★★★★★★</span><span class=\"arte-cent\"><svg class=\"centelha-spark\" viewBox=\"122.29 62 779.42 900\" aria-hidden=\"true\" focusable=\"false\" fill=\"currentColor\"><g transform=\"translate(512 512)\"><g><animateTransform attributeName=\"transform\" type=\"scale\" values=\"0.96;1;0.96\" dur=\"5s\" repeatCount=\"indefinite\" calcMode=\"spline\" keyTimes=\"0;0.5;1\" keySplines=\"0.4 0 0.6 1;0.4 0 0.6 1\"/><g transform=\"translate(-512 -512)\"><path d=\"M 512.00 412.00 L 582.73 237.00 L 512.00 62.00 L 441.27 237.00 Z M 598.60 462.00 L 785.52 435.75 L 901.71 287.00 L 714.79 313.25 Z M 598.60 562.00 L 714.79 710.75 L 901.71 737.00 L 785.52 588.25 Z M 512.00 612.00 L 441.27 787.00 L 512.00 962.00 L 582.73 787.00 Z M 425.40 562.00 L 238.48 588.25 L 122.29 737.00 L 309.21 710.75 Z M 425.40 462.00 L 309.21 313.25 L 122.29 287.00 L 238.48 435.75 Z\"><animate attributeName=\"d\" values=\"M 512.00 462.00 L 627.47 262.00 L 512.00 62.00 L 396.53 262.00 Z M 555.30 487.00 L 786.24 487.00 L 901.71 287.00 L 670.77 287.00 Z M 555.30 537.00 L 670.77 737.00 L 901.71 737.00 L 786.24 537.00 Z M 512.00 562.00 L 396.53 762.00 L 512.00 962.00 L 627.47 762.00 Z M 468.70 537.00 L 237.76 537.00 L 122.29 737.00 L 353.23 737.00 Z M 468.70 487.00 L 353.23 287.00 L 122.29 287.00 L 237.76 487.00 Z;M 512.00 412.00 L 582.73 237.00 L 512.00 62.00 L 441.27 237.00 Z M 598.60 462.00 L 785.52 435.75 L 901.71 287.00 L 714.79 313.25 Z M 598.60 562.00 L 714.79 710.75 L 901.71 737.00 L 785.52 588.25 Z M 512.00 612.00 L 441.27 787.00 L 512.00 962.00 L 582.73 787.00 Z M 425.40 562.00 L 238.48 588.25 L 122.29 737.00 L 309.21 710.75 Z M 425.40 462.00 L 309.21 313.25 L 122.29 287.00 L 238.48 435.75 Z;M 512.00 462.00 L 627.47 262.00 L 512.00 62.00 L 396.53 262.00 Z M 555.30 487.00 L 786.24 487.00 L 901.71 287.00 L 670.77 287.00 Z M 555.30 537.00 L 670.77 737.00 L 901.71 737.00 L 786.24 537.00 Z M 512.00 562.00 L 396.53 762.00 L 512.00 962.00 L 627.47 762.00 Z M 468.70 537.00 L 237.76 537.00 L 122.29 737.00 L 353.23 737.00 Z M 468.70 487.00 L 353.23 287.00 L 122.29 287.00 L 237.76 487.00 Z\" dur=\"5s\" repeatCount=\"indefinite\" calcMode=\"spline\" keyTimes=\"0;0.5;1\" keySplines=\"0.4 0 0.6 1;0.4 0 0.6 1\"/></path></g></g></g></svg> 6</span></figure><div class=\"besta-corpo\">\n    <header class=\"besta-head\"><span class=\"besta-nome cinzel\">Arconte Trombeta <span class=\"besta-nome-en\">(Archon, Trumpet)</span></span></header>\n    <div class=\"besta-badges\"><span class=\"badge cat\">Celestial</span><span class=\"badge terr\">céu</span><span class=\"badge terr\">qualquer</span><span class=\"badge clima\">extraplanar</span></div>\n    <p class=\"besta-porte\"><span class=\"pt-lbl\">Tamanho</span><span class=\"pt-cat\">Médio</span><span class=\"pt-sep\">·</span>2 m de altura<span class=\"pt-sep\">·</span>110 kg</p><p class=\"besta-con muted\">Arauto de voz cristalina e pele de mármore, que lidera os celestiais com uma trombeta capaz de virar espada.</p>\n    <dl class=\"besta-stats\"><div><dt>PV</dt><dd>49</dd></div><div><dt>Defesa</dt><dd>20 · <b>18</b> <small>c/ equip.</small></dd></div><div><dt>Def. Social</dt><dd>26</dd></div><div><dt>Def. Mental</dt><dd>31</dd></div><div><dt>Absorção</dt><dd>14/6/6 · <b>15/12/7·N1</b> <small>c/ equip.</small></dd></div><div><dt>Iniciativa</dt><dd>1d6 + 8</dd></div><div><dt>Energia</dt><dd>26</dd></div></dl><p class=\"ib-ref besta-vestida\"><b>Com o equipamento:</b> Esquiva 12, Bloqueio 18, contra tiro 12, Penalidade −3. <button type=\"button\" class=\"btn-mini\" data-vestida=\"arconte-trombeta\" title=\"A escolha do Mestre fica só neste aparelho (D-206)\">A mesa usa: com o equipamento · trocar</button></p><div class=\"besta-elem\"><span class=\"el el-fraco\" title=\"Fraqueza\">▼ profano</span></div><div class=\"besta-atrib\"><span class=\"atr-lbl\">Atributos</span><div class=\"atr-grid\"><span class=\"atr\"><span class=\"atr-nm\">Força</span><span class=\"atr-v\">6</span></span><span class=\"atr\"><span class=\"atr-nm\">Destreza</span><span class=\"atr-v\">5</span></span><span class=\"atr\"><span class=\"atr-nm\">Vigor</span><span class=\"atr-v\">8</span></span><span class=\"atr\"><span class=\"atr-nm\">Influência</span><span class=\"atr-v\">5</span></span><span class=\"atr\"><span class=\"atr-nm\">Perspicácia</span><span class=\"atr-v\">5</span></span><span class=\"atr\"><span class=\"atr-nm\">Compostura</span><span class=\"atr-v\">5</span></span><span class=\"atr\"><span class=\"atr-nm\">Percepção</span><span class=\"atr-v\">6</span></span><span class=\"atr\"><span class=\"atr-nm\">Inteligência</span><span class=\"atr-v\">5</span></span><span class=\"atr\"><span class=\"atr-nm\">Raciocínio</span><span class=\"atr-v\">5</span></span></div></div><div class=\"besta-tracos\"><div class=\"tr-linha\"><span class=\"tr\"><span class=\"tr-nm\">Vontade</span><span class=\"tr-v\">11</span></span><span class=\"tr\"><span class=\"tr-nm\">Aparência</span><span class=\"tr-v\">12 <small class=\"tr-mod\">(+6)</small></span></span></div><div class=\"tr-virt\"><span class=\"tr-nm\">Virtudes</span><span class=\"tr-vv\">Comp 5 · Conv 5 · Temp 4 · Brav 5</span></div></div><ul class=\"besta-atk\"><li><span class=\"atk-nome\">A</span><span class=\"atk-rolls\">Ataque: 3d6+2 +5 sem o equipamento · <b>3d6+2 +2</b> com · Dano <b>1d6 (C)</b> · Velocidade 2</span></li><li><span class=\"atk-nome\">B</span><span class=\"atk-rolls\">Ataque: 4d6 +1 sem o equipamento · <b>4d6 −2</b> com · Dano <b>x</b> · Velocidade 1</span><span class=\"atk-nota muted\">n&lt;</span></li><li><span class=\"atk-nome\">C</span><span class=\"atk-rolls\">Ataque: 3d6+25 sem o equipamento · <b>3d6 +22</b> com · Dano <b></b> · Velocidade 1</span></li><li><span class=\"atk-nome\">D</span><span class=\"atk-rolls\">Ataque: 2d6 sem o equipamento · <b>2d6 −3</b> com · Dano <b>(P)</b> · Velocidade 1</span></li><li><span class=\"atk-nome\">E</span><span class=\"atk-rolls\">Ataque: livre sem o equipamento · <b>livre</b> com · Dano <b>(I)</b> · Velocidade 0</span></li><li><span class=\"atk-nome\">F</span><span class=\"atk-rolls\">Ataque: 5d6 − 2 sem o equipamento · <b>5d6 −5</b> com · Dano <b></b> · Velocidade 1</span></li><li><span class=\"atk-nome\">G</span><span class=\"atk-rolls\">Ataque:  3d6  sem o equipamento · <b>3d6 −3</b> com · Dano <b></b> · Velocidade 1</span></li></ul><h4 class=\"cc-h\">Habilidades</h4><p class=\"ib-ref\"><b>Habilidades:</b> Armas 5 · Bloqueio 3 · Briga 0 · Esquiva 1 · Furtividade 0 · Integridade 5 · Ocultismo 0 · Prontidão 3 · Sobrevivência 0 · Sociabilidade 4</p><p class=\"ib-ref\"><b>Secundárias:</b> Musculatura 0 · Religião 4 · Voo 3</p><h4 class=\"cc-h\">Poderes</h4><p class=\"ib-ref muted\">Base: a Arte e o nível que medem um poder natural. Ele não é Arte conjurada: não gasta Mana nem pede Centelha mínima, e os usos e a resistência são os escritos no poder.</p><ul class=\"ib-hab\"><li><b>Trombeta paralisante</b> o toque da trombeta paralisa os que a ouvem, poupando os aliados celestiais. A vítima fica Paralisada. Defesas Físicas 0, mente livre. Ativação: uma ação de Velocidade 6 para soar a trombeta. Duração: 6 Ticks. Alcance: até onde se ouve a trombeta. Área: os ouvintes, exceto os aliados celestiais. Dano: nenhum adicional. Resistência: Vigor + Resistência contra Dificuldade 15. Limite de uso: Usos grátis: 1 por cena. Cada uso extra custa 1 de Mana</li><li><b>Trombeta e espada</b> a trombeta toma a forma do montante ou retorna ao instrumento; os números da arma são os do catálogo. Ativação: uma ação, Velocidade 5. O efeito sai no Tick do Golpe. Duração: até a próxima transformação. Alcance: o objeto que segura. Área: a própria trombeta. Dano: nenhum. Resistência: nenhum. Limite de uso: Usos grátis: 1 por cena. Cada uso extra custa 1 de Mana · base: Matéria 2</li><li><b>Círculo contra o mal</b> os protegidos somam +2 em Esquiva, Bloqueio e Defesa Mental contra ataques ou efeitos de criaturas malignas. Ativação: nenhuma; sempre ativo. Duração: permanente. Alcance: 3 m. Área: o próprio arconte e os aliados no raio. Dano: nenhum. Resistência: nenhum. Limite de uso: nenhum. Sem custo · base: Proteção 3</li><li><b>Defesa contra possessão</b> Contra uma possessão, o protegido usa sua Defesa Mental com a proteção do círculo e o Resistir do livro. Ativação: contínua. Duração: enquanto a condição se aplica. Alcance: o próprio corpo. Área: a criatura. Dano: nenhum. Resistência: nenhuma. Limite de uso: contínuo, sem custo</li><li><b>Resistência à magia</b> Resistência à magia de grau 2. Soma +4 às Defesas e à jogada de resistir contra Artes e efeitos similares à magia, até o teto comum de +6. Ativação: sempre ativa. Duração: permanente. Alcance: o próprio corpo. Área: a própria criatura. Dano: nenhum adicional. Resistência: nenhuma. Limite de uso: contínuo. Sem custo</li></ul><h4 class=\"cc-h\">Técnicas &amp; Artes</h4><p class=\"ib-ref\"><b>Artes:</b> <a href=\"/centelha/arcano#cura\">Cura</a> 4 · <a href=\"/centelha/arcano#protecao\">Proteção</a> 4</p><h4 class=\"cc-h\">Informações</h4><div class=\"ib-lore\"><h5>Papel</h5><p>Mensageiros das divindades do bem, os arautos-trombeta lideram exércitos celestiais e servem como intermediários quando um deus precisa falar diretamente com mortais.</p></div><div class=\"ib-lore\"><h5>Aparência</h5><p>Têm pele da cor do mármore, olhos brancos sem pupila e vozes cristalinas, quase musicais.</p></div><div class=\"ib-lore\"><h5>Símbolo</h5><p>Todo arauto-trombeta carrega um chifre ou trombeta encantada, adornada com o brasão de seu senhor, usada tanto para comunicação quanto como arma.</p></div>\n  </div></article>"
   },
   {
    "label": "borda massa 1",
@@ -4130,7 +4151,8 @@
        "nivelPerfuracao": null,
        "acerto": 1,
        "bloqueiaComoArma": null,
-       "justificativa": "Prende a presa com os talões."
+       "justificativa": "Prende a presa com os talões.",
+       "alcance": 0.23
       },
       {
        "nome": "Bico",
@@ -4147,7 +4169,8 @@
        "nivelPerfuracao": 0,
        "acerto": 1,
        "bloqueiaComoArma": null,
-       "justificativa": "Rasga com o bico curvo a presa que já segurou."
+       "justificativa": "Rasga com o bico curvo a presa que já segurou.",
+       "alcance": 0.23
       }
      ],
      "habilidadesEspeciais": [
@@ -4703,7 +4726,8 @@
        "nivelPerfuracao": null,
        "acerto": 1,
        "bloqueiaComoArma": null,
-       "justificativa": "Prende a presa com os talões."
+       "justificativa": "Prende a presa com os talões.",
+       "alcance": 0.23
       },
       {
        "nome": "Bico",
@@ -4720,7 +4744,8 @@
        "nivelPerfuracao": 0,
        "acerto": 1,
        "bloqueiaComoArma": null,
-       "justificativa": "Rasga com o bico curvo a presa que já segurou."
+       "justificativa": "Rasga com o bico curvo a presa que já segurou.",
+       "alcance": 0.23
       }
      ],
      "habilidadesEspeciais": [
@@ -5276,7 +5301,8 @@
        "nivelPerfuracao": null,
        "acerto": 1,
        "bloqueiaComoArma": null,
-       "justificativa": "Prende a presa com os talões."
+       "justificativa": "Prende a presa com os talões.",
+       "alcance": 0.23
       },
       {
        "nome": "Bico",
@@ -5293,7 +5319,8 @@
        "nivelPerfuracao": 0,
        "acerto": 1,
        "bloqueiaComoArma": null,
-       "justificativa": "Rasga com o bico curvo a presa que já segurou."
+       "justificativa": "Rasga com o bico curvo a presa que já segurou.",
+       "alcance": 0.23
       }
      ],
      "habilidadesEspeciais": [
@@ -5849,7 +5876,8 @@
        "nivelPerfuracao": null,
        "acerto": 1,
        "bloqueiaComoArma": null,
-       "justificativa": "Prende a presa com os talões."
+       "justificativa": "Prende a presa com os talões.",
+       "alcance": 0.23
       },
       {
        "nome": "Bico",
@@ -5866,7 +5894,8 @@
        "nivelPerfuracao": 0,
        "acerto": 1,
        "bloqueiaComoArma": null,
-       "justificativa": "Rasga com o bico curvo a presa que já segurou."
+       "justificativa": "Rasga com o bico curvo a presa que já segurou.",
+       "alcance": 0.23
       }
      ],
      "habilidadesEspeciais": [
@@ -6422,7 +6451,8 @@
        "nivelPerfuracao": null,
        "acerto": 1,
        "bloqueiaComoArma": null,
-       "justificativa": "Prende a presa com os talões."
+       "justificativa": "Prende a presa com os talões.",
+       "alcance": 0.23
       },
       {
        "nome": "Bico",
@@ -6439,7 +6469,8 @@
        "nivelPerfuracao": 0,
        "acerto": 1,
        "bloqueiaComoArma": null,
-       "justificativa": "Rasga com o bico curvo a presa que já segurou."
+       "justificativa": "Rasga com o bico curvo a presa que já segurou.",
+       "alcance": 0.23
       }
      ],
      "habilidadesEspeciais": [
@@ -6963,7 +6994,8 @@
       {
        "nome": "Espada longa",
        "arma": "espada-longa",
-       "justificativa": "A arma do livro (`armas.json`, `espada-longa`): Média, Versátil, Velocidade 6, Acerto +1, Defesa +1, ★C · P(N1). A Centelha soma inteira. Jogada: Destreza 2 + Armas 2 + 2 × o menor entre Centelha 1 e Armas 2 (2)"
+       "justificativa": "A arma do livro (`armas.json`, `espada-longa`): Média, Versátil, Velocidade 6, Acerto +1, Defesa +1, ★C · P(N1). A Centelha soma inteira. Jogada: Destreza 2 + Armas 2 + 2 × o menor entre Centelha 1 e Armas 2 (2)",
+       "alcance": 1.5
       }
      ],
      "habilidadesEspeciais": [

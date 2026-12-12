@@ -85,7 +85,8 @@
       "nivelPerfuracao": 1,
       "acerto": 0,
       "bloqueiaComoArma": 1,
-      "justificativa": "A chifrada de touro com o pescoço atrás: Média, como a do auroque; bloqueia como arma (D-100). Jogada: Força 8 + Briga 5 + 2 × o menor entre Centelha 3 e Briga 5 (6)"
+      "justificativa": "A chifrada de touro com o pescoço atrás: Média, como a do auroque; bloqueia como arma (D-100). Jogada: Força 8 + Briga 5 + 2 × o menor entre Centelha 3 e Briga 5 (6)",
+      "alcance": 0.88
     },
     {
       "nome": "Investida (marrada)",
@@ -102,7 +103,8 @@
       "nivelPerfuracao": null,
       "acerto": 0,
       "bloqueiaComoArma": null,
-      "justificativa": "Golpe Pesado, com Força × 1 no golpe comum (D-266); na ação de Investida, soma mais uma Força, sem +1d6 (P20-b). Jogada: Força 8 + Briga 5 + 2 × o menor entre Centelha 3 e Briga 5 (6)"
+      "justificativa": "Golpe Pesado, com Força × 1 no golpe comum (D-266); na ação de Investida, soma mais uma Força, sem +1d6 (P20-b). Jogada: Força 8 + Briga 5 + 2 × o menor entre Centelha 3 e Briga 5 (6)",
+      "alcance": 0.88
     },
     {
       "nome": "Sopro petrificante",

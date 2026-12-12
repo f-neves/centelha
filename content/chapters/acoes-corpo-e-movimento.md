@@ -2,10 +2,10 @@
 ordem: 11
 numeral: "VIII"
 titulo: "Corpo e Movimento"
-resumo: "O corpo contra o mundo físico. Fichas de Escalar, Nadar, Cair e Feito de força, mais o que a ficha de personagem já responde sem jogada nenhuma."
+resumo: "O corpo contra o mundo físico. Fichas de Escalar, Nadar, Voar, Cair e Feito de força, mais o que a ficha de personagem já responde sem jogada nenhuma."
 ---
 
-<p class="muted">Parte do capítulo <strong>Ações & Sistema</strong>. Os cinco modos de ação, de onde sai a Dificuldade, o que a Margem mede e as regras de ajuda estão em <a href="/centelha-rpg/regras/acoes-e-sistema">A Régua Comum</a>, e valem para tudo o que vem aqui.</p>
+<p class="muted">Parte do capítulo <strong>Ações & Sistema</strong>. <a href="/centelha-rpg/regras/acoes-e-sistema">A Régua Comum</a> explica os cinco modos de ação, de onde sai a Dificuldade, o que a Margem mede e as regras de ajuda. Essas regras valem para tudo o que vem aqui.</p>
 
 Esta é a família do corpo contra o mundo físico: distância, altura, água, peso, superfície. Quase tudo aqui é sobre chegar a algum lugar, ou tirar alguma coisa do caminho. É a família mais concreta do capítulo, porque o resultado costuma ser visível de onde todo mundo está sentado: ou o vão foi vencido, ou não foi.
 
@@ -13,7 +13,9 @@ Esta é a família do corpo contra o mundo físico: distância, altura, água, p
 
 **Modo** · Acumulada com pressa, Longa com calma. O par de números é o mesmo nos dois.
 
-**Direta** · quando só importa se sobe ou não, numa jogada só. O total precisa superar a Dificuldade da superfície mais a altura em metros, menos 1 (a Direta pede superar, e a Acumulada fecha ao alcançar o Acúmulo; o 1 acerta as duas). Uma muralha de pedra lavrada de 10 m (Dificuldade 7) é Direta 16: o 17 que sobe de primeira na Acumulada supera 16 aqui.
+**Direta** · quando só importa se sobe ou não, numa jogada só. O total precisa superar a Dificuldade da superfície mais a altura em metros, menos 1. Esse 1 acerta as duas porque a Direta pede superar, e a Acumulada fecha ao alcançar o Acúmulo.
+
+Uma muralha de pedra lavrada de 10 m (Dificuldade 7) é Direta 16. O 17 que sobe de primeira na Acumulada também supera 16 aqui.
 
 A [Área do Mestre](/mestre) traz a versão Direta.
 
@@ -35,7 +37,7 @@ A [Área do Mestre](/mestre) traz a versão Direta.
 
 **A Margem** · não compra altura por cima: o excedente da jogada já é a altura subida naquele intervalo, e a Margem é só a forma de lê-lo.
 
-**Falha** · o padrão. Raspar custa o intervalo; errar por 6 ou mais perde, em metros, o que passou da faixa de 6 (errou por 8, desce 2).
+**Falha** · o padrão. Raspar custa o intervalo. Ao errar por 6 ou mais, você perde, em metros, o que passou da faixa de 6. Se errou por 8, desce 2.
 
 Zerar o Acúmulo é voltar ao chão, e quem volta ao chão de uma altura considerável não volta inteiro: aí vale **Cair**, mais abaixo nesta página.
 
@@ -45,7 +47,7 @@ Zerar o Acúmulo é voltar ao chão, e quem volta ao chão de uma altura conside
 
 ## Nadar
 
-**Água calma é deslocamento, não teste.** Nadar em lago parado ou mar de bonança é contínuo, do mesmo tipo que andar ou correr: consulte a **Vel. de Natação** na ficha (aba de derivados, perto da Vel. de Corrida) e não role nada. Só a água brava, abaixo, continua exigindo jogada.
+**Água calma é deslocamento, não teste.** Nadar em lago parado ou mar de bonança é contínuo, do mesmo tipo que andar ou correr. Consulte a **Vel. de Natação** na ficha (aba de derivados, perto da Vel. de Corrida) e não role nada. Só a água brava, abaixo, continua exigindo jogada.
 
 <p class="formula">Vel. de Natação = 1 + Vigor × ¾ + (Atletismo + Natação) ÷ 2, em m/s</p>
 
@@ -75,15 +77,54 @@ A carga usa uma curva própria, mais dura que a da Corrida: metade do peso máxi
 
 **Circunstância** · armadura: **o dobro da Penalidade dela** (+2 nas de −1, +4 nas de −2, +6 nas de −3; é a Penalidade da armadura, cobrada uma vez só, aqui, e não se tira também do total) · carga acima da faixa Leve **+2** · roupa pesada **+2** · a favor da corrente **−4** · corda de segurança **−2** · boia, tábua ou odre inflado **−2**.
 
-Estes três testes de água brava usam a carga como Circunstância fixa na Dificuldade, sem a curva da Vel. de Natação acima: são contas diferentes, de propósito, para não calibrar as duas juntas.
+Estes três testes de água brava usam a carga como Circunstância fixa na Dificuldade, sem a curva da Vel. de Natação acima. As contas são diferentes de propósito, para não calibrar as duas juntas.
+
+## Voar
+
+**Voar é um estado**, o **Voando** de [Condições](/regras/condicoes), e não uma Habilidade. Ele nasce de uma fonte: asas de nascença, o Efeito Asas, uma Arte (Vento, Forças) ou uma Técnica (Cavalgar o Vento). A fonte diz **se** voa e por quanto tempo; os Atributos e a Habilidade secundária **Voo** dizem **como**. A secundária Voo só vale a quem tem um poder que voa; sem ele, o nível é só ficha. Quem voa sem Voo usa o Atletismo no lugar.
+
+**Modo** · a ação de voar lê o Atributo **na ação**, como toda secundária. Manobrar, pousar e mergulhar com precisão são **Destreza + Voo**. Aguentar voo longo contra vento ou carga é **Vigor + Voo**.
+
+### Velocidades
+
+- **Voo de batalha** é o passo da batalha, o mesmo de [Movimento](/regras/combate#movimento-deslocamento-corrida-e-salto): **2 + (Destreza + Atletismo) ÷ 4** m por Tick.
+- **Subir** vale a **metade** do voo de batalha, arredondada para cima.
+- **Descer** e voar em linha seguem o **cruzeiro** do voador, o que a ficha dele grava. A Habilidade Voo mede a manobra, e não a velocidade; o porte não multiplica a velocidade no ar (D-136).
+- **Mergulho**: quem a ficha diz que **caça mergulhando** desce 4 vezes o cruzeiro, e esse mergulho é a **Investida do ar** (ver [Combate](/regras/combate#investida-do-ar)). Nenhum mergulho passa de **55 m/s**, a velocidade-limite da queda.
+- **Abrir e fechar as asas** ao voar e ao pousar faz parte do movimento e não custa nada (D-310).
+
+### Altitude, por situação
+
+A altitude aqui fica sem metros. O **Mestre diz** em que faixa está quem voa. A faixa decide quem o alcança.
+
+| Faixa | O que é | Quem o alcança |
+|---|---|---|
+| **Rente** | voando colado ao chão ou a uma superfície | todo mundo, como no corpo a corpo; quem voa não tem o −2 de terreno alto contra o chão |
+| **No ar** | acima do alcance de um golpe de quem está de pé | haste, ataque natural longo, tiro, arremesso e Arte (o corpo a corpo comum não chega) |
+| **Alto** | longe o bastante para sair do campo da luta | só tiro de longe e Arte de alcance; quem voa escolhe quando desce |
+
+Sem espaço para abrir as asas (corredor estreito, copa fechada, dentro de casa), quem voa fica **Rente**, e vale *Restrição de corpo e de lugar* (pouco espaço), em [Combate](/regras/combate#restrição-de-corpo-e-de-lugar).
+
+### Golpe entre quem voa e quem está no chão
+
+- Quem voa **acima** do alvo ataca com o **−2 de terreno alto** (Vantagem tática, em [Combate](/regras/combate#vantagem-tática-posição-e-número)).
+- Quem voa luta com o **Tamanho da postura atual**: de asas abertas, o Tamanho maior.
+- Contra quem está **no ar**, o chão só alcança pela faixa dele. O Mestre decide.
+- **Arte contra quem voa**: a regra de área e volume está em [Combate](/regras/combate#contra-area): a área no chão não pega quem voa acima, o volume pega quem está dentro.
+
+### Perder o voo
+
+Quem está Voando **cai** quando o Efeito, a Arte ou a Técnica acaba, ou quando fica **Atordoado, Paralisado, Imobilizado ou Inconsciente**: esses só caem, sem jogada. A queda é a de [Cair](#cair), pela tabela, na altura da faixa em que estava, que o Mestre diz. Uma ferida na asa fica com o Mestre. Quem tem asas ou o poder ainda ativos e **pode agir** tem uma Reflexiva: [Recobrar o voo](#recobrar-o-voo--reflexiva).
+
+**Carga**: a carga pesada corta o voo (o Efeito Asas diz); quanto, o Mestre decide.
 
 ## Cair
 
-**Modo** · **nenhum para a queda em si**, que é consequência e não tentativa. O que existe são duas Reflexivas: agarrar a borda antes, e amortecer depois.
+**Modo** · **nenhum para a queda em si**, que é consequência e não tentativa. O que existe são duas Reflexivas: agarrar a borda antes, e amortecer depois. Quem perdeu o voo tem uma terceira, Recobrar o voo.
 
 ### O ar segura, e por isso existe um teto
 
-O que machuca não é a altura, é a **velocidade na hora do impacto**, e essa velocidade não cresce para sempre. Um corpo humano em queda descontrolada satura perto de **55 m/s**, e a partir daí mais altura quase não acrescenta nada.
+O que machuca não é a altura, é a **velocidade na hora do impacto**. Essa velocidade não cresce para sempre. Um corpo humano em queda descontrolada satura perto de **55 m/s**. A partir daí, mais altura quase não acrescenta nada.
 
 | Altura | Velocidade ao chegar |
 |:--:|:--:|
@@ -134,9 +175,9 @@ E os quinze metros da pessoa comum não são chute: é a altura em que, na vida 
 
 ### Amortecer · Reflexiva
 
-Destreza + Atletismo, secundária **Ginástica**, contra **Dificuldade 10**. O sucesso não tira dano bruto: **tira 4 metros da altura efetiva**, e cada Margem tira mais 3. É o que um bom rolamento faz de verdade, alongar a parada em vez de anular a queda.
+Destreza + Atletismo, secundária **Ginástica**, contra **Dificuldade 10**. O sucesso não tira dano bruto. Ele **tira 4 metros da altura efetiva**, e cada Margem tira mais 3. É o que um bom rolamento faz de verdade, alongar a parada em vez de anular a queda.
 
-Cada valor é o da tabela de Dano na altura que sobra; entre duas linhas da tabela, lê-se por interpolação, arredondando para baixo.
+Cada valor é o da tabela de Dano na altura que sobra. Entre duas linhas da tabela, lê-se por interpolação, arredondando para baixo.
 
 | Altura | Sem jogada | Sucesso | Uma Margem | Duas Margens |
 |:--:|:--:|:--:|:--:|:--:|
@@ -151,9 +192,13 @@ A jogada **salva de verdade entre 7 e 20 metros**, que é a faixa em que a queda
 
 ### Agarrar a borda · Reflexiva
 
-Havendo borda, telhado, galho ou corda ao alcance, existe uma **primeira** Reflexiva, antes da de amortecer: Destreza + Atletismo contra **Dificuldade 15**. Passando, a queda não acontece e o personagem fica pendurado.
+Havendo borda, telhado, galho ou corda ao alcance, existe uma **primeira** Reflexiva, antes da de amortecer. A jogada é Destreza + Atletismo contra **Dificuldade 15**. Passando, a queda não acontece e o personagem fica pendurado.
 
 **Circunstância** (nas duas Reflexivas) · água funda **−4**, e a partir dali vale Nadar · neve, feno, lama ou copa de árvore **−2** · pedra, escada ou entulho **+2** · cair de costas, Surpreso ou Inconsciente **anula as duas**.
+
+### Recobrar o voo · Reflexiva
+
+Esta Reflexiva vale para quem perdeu o voo, ainda tem as asas ou o poder ativos e **pode agir**. A jogada é **Destreza + Voo** contra **Dificuldade 10**, o espelho do Amortecer. Passando, **a queda não acontece** e o personagem fica pairando. Falhando, cai pela tabela. Quem está Atordoado, Paralisado, Imobilizado ou Inconsciente não rola: só cai.
 
 ## Feito de força
 
@@ -180,7 +225,7 @@ Como o teto mortal de Atributo + Habilidade é 12, **Dificuldade 20 é o limite 
 
 De 25 para cima é território de Proeza, Arte ou aríete. Acima de 30, só a Centelha chega lá, e a Proeza Quebra-Muralhas existe para esse território.
 
-**A Margem compra** · silêncio e inteireza. Sem Margem a coisa cede com estrondo e em pedaços; com uma Margem cede limpa, e a porta ainda fecha depois; com duas, cede em silêncio. Numa fuga, essa diferença é a fuga inteira.
+**A Margem compra** · silêncio e inteireza. Sem Margem, a coisa cede com estrondo e em pedaços. Com uma Margem, cede limpa, e a porta ainda fecha depois. Com duas, cede em silêncio. Numa fuga, essa diferença é a fuga inteira.
 
 **Falha** · nada cede, e **cada tentativa faz barulho**. Não há progresso a perder porque não há progresso: ou cedeu, ou não.
 
@@ -192,13 +237,13 @@ Não se rola. O peso máximo do personagem já está calculado, e ou o objeto es
 
 **O peso máximo, P** · sai da **massa do corpo**, da **Força** e do **Halterofilismo**, pela mesma conta para o personagem e para a criatura. Atletismo não entra: erguer o máximo é contração estática, e Atletismo é mobilidade e fôlego.
 
-A **massa** é a do personagem: a que o jogador escreve na ficha, ou, se o campo ficar vazio, a massa padrão da raça (o meio da faixa dela, em [Raças](/regras/racas)). Ela pesa porque corpo maior tem mais músculo: com a mesma Força, quem pesa mais ergue mais.
+A **massa** é a do personagem, escrita pelo jogador na ficha. Se o campo ficar vazio, vale a massa padrão da raça (o meio da faixa dela, em [Raças](/regras/racas)). A massa pesa na conta porque corpo maior tem mais músculo. Com a mesma Força, quem pesa mais ergue mais.
 
-A massa muda o peso máximo e as contas que dependem dele; o Tamanho e a Vida continuam os da raça.
+A massa muda o peso máximo e as contas que dependem dele. O Tamanho e a Vida continuam os da raça.
 
-A ficha mostra a conta na linha **Levantamento de Peso** (massa, Força e Halterofilismo) com a marca **(R15)**: R15 é o nome desta regra, a do peso erguido, que o bestiário usa para as criaturas com os mesmos números.
+A ficha mostra a conta na linha **Levantamento de Peso** (massa, Força e Halterofilismo), com a marca **(R15)**. R15 é o nome desta regra, a do peso erguido. O bestiário usa a mesma regra para as criaturas, com os mesmos números.
 
-A ficha faz a conta sozinha; a fórmula fica aqui para quem quiser conferir, e as tabelas logo abaixo dão os valores mais comuns.
+A ficha faz a conta sozinha. A fórmula fica aqui para quem quiser conferir, e as tabelas logo abaixo dão os valores mais comuns.
 
 <!-- gen:peso-erguido -->
 
@@ -208,7 +253,7 @@ A ficha faz a conta sozinha; a fórmula fica aqui para quem quiser conferir, e a
 - **E típica**, a de um corpo comum daquela massa: (Força de referência × 3 + 6) ÷ 4. A Força de referência é **6** de 60 a 200 kg; abaixo de 60 kg, 6 + 3,8 × log₁₀(massa ÷ 60); acima de 200 kg, 6 + 3,8 × log₁₀(massa ÷ 200); nunca abaixo de 0.
 - **A curva da massa**, o que um corpo comum daquela massa ergue: 400 × 10<sup>(0,53 × L − 0,176 × L²)</sup> kg, com L = log₁₀(massa ÷ 100). O piso de 0,25 × a massa vale antes do multiplicador.
 
-Cada ponto de Força acima ou abaixo da referência vale cerca de **22%** de P; cada ponto de Halterofilismo, cerca de **7%**. A **Musculatura** vale o mesmo que um ponto de Força, e é só de criatura: aparece no bestiário, e o personagem não a tem.
+Cada ponto de Força acima da referência vale cerca de **22%** a mais de P, e cada ponto abaixo, cerca de **18%** a menos; cada ponto de Halterofilismo, cerca de **7%** a mais. A **Musculatura** vale o mesmo que um ponto de Força, e é só de criatura: aparece no bestiário, e o personagem não a tem.
 
 O peso máximo do chão (**P**), com Halterofilismo 0, na massa padrão de cada raça. Acima da cabeça vale metade, e arremessar, um quarto (as três alturas, abaixo).
 
@@ -277,7 +322,7 @@ O expoente não foi escolhido, foi medido. Quinze soldados com mochila carregada
 
 Repare que a régua de carga e a de altura se encontram: a **Leve** termina exatamente onde o arremesso termina, e a **Média**, exatamente onde termina o que passa da cabeça. Não é coincidência arrumada, é a mesma força medida de três jeitos.
 
-**Erguer junto.** Duas pessoas somam o peso máximo, mas **perdem um quarto** na coordenação, salvo se treinarem juntas ou se o objeto tiver alças boas para os dois. Três ou mais pessoas em volta de um objeto começam a atrapalhar umas às outras, e a partir da quarta ninguém acrescenta nada sem alavanca ou corda.
+**Erguer junto.** Duas pessoas somam o peso máximo, mas **perdem um quarto** na coordenação. A perda não vale se treinarem juntas ou se o objeto tiver alças boas para os dois. Três ou mais pessoas em volta de um objeto começam a atrapalhar umas às outras. A partir da quarta, ninguém acrescenta nada sem alavanca ou corda.
 
 **Circunstância** · alavanca ou pé de cabra **dobra** o peso máximo · roldana simples **dobra** · talha com três cadernais **quadruplica** · piso escorregadio ou instável **corta um terço** · pegada ruim, sem alça nem borda, **corta metade**.
 
@@ -287,9 +332,9 @@ Repare que a régua de carga e a de altura se encontram: a **Leve** termina exat
 
 **FAA = Força × 2 + Atletismo + Arremesso**, de 2 a 24.
 
-A **Máxima**, na melhor situação possível (correndo e girando), é **7 × FAA^0,7 ÷ peso^0,4** metros, com o peso em kg. Só se arremessa até um quarto de P (a terceira das três alturas), e a partir de 80% desse teto a distância cai em linha reta até zero. A fórmula vale de 100 g para cima: abaixo disso a distância cai com o peso (o ápice é 100 g, como diz "O que o motor já responde").
+A **Máxima**, na melhor situação possível (correndo e girando), é **7 × FAA^0,7 ÷ peso^0,4** metros, com o peso em kg. Só se arremessa até um quarto de P (a terceira das três alturas), e a partir de 80% desse teto a distância cai em linha reta até zero. A queda é intencional: perto do teto de Força a distância desaba até zero, e onde a tabela da ficha diz "não arremessa", o objeto é pesado demais para esse arremessador. A fórmula vale de 100 g para cima: abaixo disso a distância cai com o peso (o ápice é 100 g, como diz "O que o motor já responde").
 
-A **Funda** e o **atlatl** dobram a Máxima final: calcula-se a Máxima normal pela fórmula e dobra-se (a pedra de 100 g de uma Funda vai a 93, 176, 245 e 325 m com FAA 4, 10, 16 e 24). O peso de cada arma de Arremesso está na coluna Peso da tabela de [Armas & Armaduras](/regras/armas-e-armaduras).
+A **Funda** e o **atlatl** dobram a Máxima final. Calcula-se a Máxima normal pela fórmula e dobra-se o resultado. A pedra de 100 g de uma Funda vai a 93, 176, 245 e 325 m com FAA 4, 10, 16 e 24. O peso de cada arma de Arremesso está na coluna Peso da tabela de [Armas & Armaduras](/regras/armas-e-armaduras).
 
 | FAA | 0,5 kg | 1 kg | 2 kg | 5 kg |
 | --- | --- | --- | --- | --- |
@@ -332,7 +377,7 @@ Três ações desta família não têm jogada de rotina: o número sai direto da
 - **Saltar.** Três distâncias calculadas na ficha: vertical, horizontal parado e horizontal com corrida. Em situação difícil ou de perigo, o Mestre pode pedir uma jogada, com o Atributo e a Habilidade que a descrição indicar: saltar um vão sobre lava, com o chão cedendo, por exemplo.
 - **Carregar peso.** Cinco faixas de carga, cada uma com a sua velocidade: Mínima, Leve, Média, Pesada e Máxima.
 
-**Arremessar** é o caso híbrido, e vale entender a divisão: **até onde o objeto chega** sai de tabela (a de Arremessar: o FAA, acima), sem jogada, e o gráfico na ficha mostra a curva, em escala normal ou logarítmica. **Se acerta o que mirou** é ataque, e vive no capítulo de Combate.
+**Arremessar** é o caso híbrido, e vale entender a divisão. **Até onde o objeto chega** sai de tabela (a de Arremessar: o FAA, acima), sem jogada. O gráfico na ficha mostra a curva, em escala normal ou logarítmica. **Se acerta o que mirou** é ataque, e vive no capítulo de Combate.
 
 O detalhe que surpreende todo mundo é que a curva tem ápice em **100 gramas**: abaixo disso a velocidade do braço satura, porque a inércia do próprio braço já domina, e o que sobra é o ar cobrando. E o teto é **um quarto do peso máximo**: acima dele o objeto se ergue, mas não voa.
 
@@ -341,7 +386,7 @@ O detalhe que surpreende todo mundo é que a curva tem ápice em **100 gramas**:
 - **Equilibrar-se.** Atravessar viga, telhado, corda ou terreno instável. Direta, Destreza + Atletismo, secundária Equilíbrio.
 - **Acrobacia.** Rolar, passar por baixo, torcer o corpo para caber onde ele não cabe. Reflexiva, Destreza + Atletismo, secundária Ginástica.
 - **Cavalgar e conduzir.** A diferença para o resto da família é que aqui o veículo tem opinião, e o cavalo em particular tem medo, cansaço e vontade própria. Direta, Destreza + Cavalgar.
-- **Escapar de amarras.** Corda, algema, saco. Nunca aparece numa hora conveniente. Acumulada, Destreza + Prestidigitação, secundária Escapismo, e o que interessa quase sempre é o tempo até soltar. Quem está amarrado está **Imobilizado** sem agarrão: tenta se soltar sozinho, e essa tentativa sofre uma penalidade grande para agir ([Combate](/regras/combate), Manobras).
+- **Escapar de amarras.** Corda, algema, saco. Nunca aparece numa hora conveniente. Acumulada, Destreza + Prestidigitação, secundária Escapismo. O que interessa quase sempre é o tempo até soltar. Quem está amarrado está **Imobilizado** sem agarrão. Tenta se soltar sozinho, e essa tentativa sofre uma penalidade grande para agir ([Combate](/regras/combate), Manobras).
 - **Escapar de rede, de boleadeira, de Arte que prende e de agarrão.** Quem está **Preso** (rede, boleadeira, Arte que prende) escapa pela jogada que a arma ou a Arte indicam. Na **rede** e na **boleadeira** é **Força + Atletismo** (secundária Escapismo) contra o total do lançamento. **Preso pela Rede**: −2 na Esquiva e −2 no Bloqueio, e mais −1 em cada por grau de Margem do lançamento, sem teto. **Preso pela boleadeira** (pelas pernas): Esquiva −4. Cada tentativa gasta a ação. Quem está **Agarrado** não rola: quando quem o controla erra, os papéis se invertem e ele passa a controlar, podendo continuar ou soltar ([Combate](/regras/combate), Manobras).
 - **Agarrar, imobilizar, derrubar, empurrar** vivem no capítulo de [Combate](/regras/combate), seção Manobras, porque é corpo contra corpo com intenção de controlar em vez de ferir.
 

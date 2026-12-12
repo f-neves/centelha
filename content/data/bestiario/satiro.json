@@ -86,7 +86,8 @@
       "nivelPerfuracao": 0,
       "acerto": 0,
       "bloqueiaComoArma": null,
-      "justificativa": "Golpe de pescoço com o corpo atrás; jogada 11 com Briga"
+      "justificativa": "Golpe de pescoço com o corpo atrás; jogada 11 com Briga",
+      "alcance": 0.6
     }
   ],
   "habilidadesEspeciais": [

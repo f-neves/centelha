@@ -117,8 +117,8 @@ mod tests {
         assert_eq!(skills.iter().map(|s| s.levels.len()).sum::<usize>(), 168);
         assert_eq!(skills[0].id, "briga");
         let secondary = load_secondary_skills(&dir).unwrap();
-        assert_eq!(secondary.len(), 67);
-        assert_eq!(secondary.iter().map(|s| s.levels.len()).sum::<usize>(), 462);
+        assert_eq!(secondary.len(), 68);
+        assert_eq!(secondary.iter().map(|s| s.levels.len()).sum::<usize>(), 469);
         let no_levels: Vec<&str> = secondary
             .iter()
             .filter(|s| s.levels.is_empty())

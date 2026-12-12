@@ -106,7 +106,8 @@
       "nivelPerfuracao": null,
       "acerto": 0,
       "bloqueiaComoArma": null,
-      "justificativa": "O golpe com o ombro atrás, como no urso-pardo (seção 7). Era 1d6 + 9, média 12,5."
+      "justificativa": "O golpe com o ombro atrás, como no urso-pardo (seção 7). Era 1d6 + 9, média 12,5.",
+      "alcance": 0.59
     },
     {
       "nome": "Mordida",
@@ -123,7 +124,8 @@
       "nivelPerfuracao": 0,
       "acerto": 0,
       "bloqueiaComoArma": null,
-      "justificativa": "Mordida abaixo da dos grandes felinos e acima da do urso-polar (Grandal-d'Anglade 2010, sem o número lido); o urso-polar e o urso-pardo ficam abaixo de 4.000 N: N0. Opção, não segundo golpe (D-097). Era 1d6 + 9, média 12,5."
+      "justificativa": "Mordida abaixo da dos grandes felinos e acima da do urso-polar (Grandal-d'Anglade 2010, sem o número lido); o urso-polar e o urso-pardo ficam abaixo de 4.000 N: N0. Opção, não segundo golpe (D-097). Era 1d6 + 9, média 12,5.",
+      "alcance": 0.59
     }
   ],
   "habilidadesEspeciais": [

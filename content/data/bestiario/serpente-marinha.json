@@ -88,7 +88,8 @@
       "nivelPerfuracao": 0,
       "acerto": 0,
       "bloqueiaComoArma": null,
-      "justificativa": "A mordida com o pescoço atrás, Média, como a do crocodilo. Jogada: Força 13 + Briga 5 + 2 × o menor entre Centelha 5 e Briga 5 (10)"
+      "justificativa": "A mordida com o pescoço atrás, Média, como a do crocodilo. Jogada: Força 13 + Briga 5 + 2 × o menor entre Centelha 5 e Briga 5 (10)",
+      "alcance": 5.4
     }
   ],
   "habilidadesEspeciais": [

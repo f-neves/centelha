@@ -81,7 +81,8 @@
       "nivelPerfuracao": 0,
       "acerto": 1,
       "bloqueiaComoArma": null,
-      "justificativa": "A \"Arma\" do site (1 dado, corte, 5 Ticks) é a picada da serpente: bote rápido, Leve (`regra-construcao.md` §7). O tipo passa a Perfuração, porque são presas, e não lâmina. O veneno vem pela Picada envenenada (Manobras). Jogada: Destreza 4 + Briga 2"
+      "justificativa": "A \"Arma\" do site (1 dado, corte, 5 Ticks) é a picada da serpente: bote rápido, Leve (`regra-construcao.md` §7). O tipo passa a Perfuração, porque são presas, e não lâmina. O veneno vem pela Picada envenenada (Manobras). Jogada: Destreza 4 + Briga 2",
+      "alcance": 0.36
     }
   ],
   "habilidadesEspeciais": [

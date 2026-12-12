@@ -101,7 +101,8 @@
       "nivelPerfuracao": 0,
       "acerto": 0,
       "bloqueiaComoArma": null,
-      "justificativa": "Os dentes serrilhados perfuram e rasgam a carne quando o varano puxa a cabeça."
+      "justificativa": "Os dentes serrilhados perfuram e rasgam a carne quando o varano puxa a cabeça.",
+      "alcance": 0.45
     }
   ],
   "habilidadesEspeciais": [

@@ -15,7 +15,7 @@
     "profundidade": 0.38,
     "comprimento": null,
     "semMassa": true,
-    "volume": 0.3656,
+    "volume": 0.366,
     "area": 2,
     "posturaDoTamanho": "de frente",
     "naoErgue": true
@@ -24,7 +24,7 @@
   "atributos": {
     "forca": 4,
     "destreza": 6,
-    "vigor": 6,
+    "vigor": 5,
     "percepcao": 2,
     "inteligencia": 1,
     "raciocinio": 2,
@@ -91,7 +91,8 @@
       "nivelPerfuracao": null,
       "acerto": 0,
       "bloqueiaComoArma": null,
-      "justificativa": "Pancada flamejante do Elemental Pequeno na classe do tamanho: Pesada (Velocidade 7, D-241), 2d6, Força × 1; interpolada, a conferir. Jogada, pela Destreza (o maior entre Força e Destreza, D-208 e D-258): Destreza 6 + Briga 5 + 2 × o menor entre Centelha 3 e Briga 5 (6)"
+      "justificativa": "O braço de chama de 3 m que desce com o incêndio inteiro atrás: Pesada, Velocidade 7 (`regra-construcao.md` §7), o mesmo caminho do Elemental da Terra (Grande); Força × 1. Tipo fogo. Jogada: Destreza 6 + Briga 5 + 2 × o menor entre Centelha 3 e Briga 5 (6)",
+      "alcance": 1.2
     }
   ],
   "habilidadesEspeciais": [
@@ -106,7 +107,7 @@
       "alcance": "toque",
       "area": "um alvo",
       "efeito": "a roupa, o cabelo ou o pelo do alvo pegam fogo",
-      "dano": "1d6, fogo, a cada 6 Ticks enquanto queima",
+      "dano": "1d6 + 1, fogo, a cada 6 Ticks enquanto queima",
       "resistencia": "corpo, contra a jogada da pancada; quem passa não pega fogo",
       "limiteDeUso": "um por golpe. Sem custo"
     },
@@ -143,7 +144,7 @@
     {
       "nome": "veloz como labareda",
       "formas": "todas",
-      "texto": "corre de alvo em alvo e se espalha pelo que queima, sem se importar com amigo ou inimigo."
+      "texto": "corre de alvo em alvo e se espalha pelo que queima, sem se importar com amigo ou inimigo; deixa o caminho em chamas atrás de si."
     }
   ],
   "sentidos": [
@@ -155,7 +156,7 @@
   ],
   "fisiologia": {
     "mente": "simples; obedece a quem o conjurou e, solto, só quer queimar",
-    "tracos": "chama viva na forma de um homem pequeno; deixa fumaça e cinza por onde passa",
+    "tracos": "chama viva na forma de um homem de 3 m; o ar treme de calor em volta, e ele deixa fumaça e cinza por onde passa",
     "tipoCorpo": "elemental"
   },
   "aptidoes": {
@@ -178,7 +179,7 @@
       "extraplanar"
     ]
   },
-  "descricao": "Fragmento de um plano onde tudo arde: corre como labareda, incendeia o que toca e só se apaga com água ou gelo.",
+  "descricao": "Incêndio em pé de 3 m: corre como labareda, incendeia o que toca e deixa o caminho em chamas. Só se apaga com água ou gelo.",
   "lore": [
     {
       "titulo": "Fragmento do incêndio eterno",
@@ -211,8 +212,20 @@
   },
   "revisao": [
     {
-      "campo": "ficha",
-      "motivo": "ficha provisória, por interpolação a partir do Pequeno (decisão do autor, 06/12/2026, D-511), e não pelo SRD: o tamanho vem da razão do Pequeno (1,2 m) para o Grande da Terra (3 m) (altura × 2.5, área × 6.25, massa ou volume pelo cubo da razão), Força, Vigor e Destreza pelos deltas do Pathfinder SRD entre os tamanhos (Str 10 para 14, Con 10 para 14, Dex 13 para 21) com as taxas do par Pequeno e Grande da Terra, Briga, Vontade, Centelha e Ameaça pelo mesmo degrau do Grande da Terra, ataque na classe do tamanho. Falta o teste de ordem do Passo 6, a conferência do Desafio na bancada (T23) e o ajuste dos poderes ao tamanho (Queimar e Vórtice não foram escalados); o deslocamento é o do Pequeno, porque o SRD dá a mesma velocidade nos três tamanhos"
+      "campo": "comportamento.social",
+      "motivo": "o do Pequeno"
+    },
+    {
+      "campo": "habilidadesEspeciais.Toque em chamas",
+      "motivo": "1d6 + 1, e não 1d6; a média do 1d8 da fonte no Grande"
+    },
+    {
+      "campo": "ataques",
+      "motivo": "Pesada, 2d6, Acerto 0, como a terra grande; a fonte dá duas pancadas, e aqui fica uma por ação"
+    },
+    {
+      "campo": "ameaca",
+      "motivo": "Ameaça sem medição do Desafio na bancada (T23, B40)"
     }
   ]
 }

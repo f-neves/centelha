@@ -88,7 +88,8 @@
       "nivelPerfuracao": 0,
       "acerto": 1,
       "bloqueiaComoArma": null,
-      "justificativa": "O braço de água que bate como uma onda (site: 1 dado, 5 Ticks, impacto). Leve, gesto rápido de membro (`regra-construcao.md` §7), como a pancada do elemental do fogo. Jogada: Força 3 + Briga 3 + 2 × o menor entre Centelha 1 e Briga 3 (2)"
+      "justificativa": "O braço de água que bate como uma onda (site: 1 dado, 5 Ticks, impacto). Leve, gesto rápido de membro (`regra-construcao.md` §7), como a pancada do elemental do fogo. Jogada: Força 3 + Briga 3 + 2 × o menor entre Centelha 1 e Briga 3 (2)",
+      "alcance": 0.48
     }
   ],
   "habilidadesEspeciais": [

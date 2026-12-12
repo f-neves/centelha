@@ -92,13 +92,15 @@
       "nivelPerfuracao": 0,
       "acerto": 0,
       "bloqueiaComoArma": null,
-      "justificativa": "O punho de um gigante com o corpo girando atrás (site: 2 dados, 6 Ticks). Pesada pelo gesto (`regra-construcao.md` §7, \"o golpe do corpo inteiro, com carga ou rotação\"); golpe de membro, Força × 1, como o coice do cavalo. Jogada: Força 9 + Briga 5 + 2 × o menor entre Centelha 1 e Briga 5 (2)"
+      "justificativa": "O punho de um gigante com o corpo girando atrás (site: 2 dados, 6 Ticks). Pesada pelo gesto (`regra-construcao.md` §7, \"o golpe do corpo inteiro, com carga ou rotação\"); golpe de membro, Força × 1, como o coice do cavalo. Jogada: Força 9 + Briga 5 + 2 × o menor entre Centelha 1 e Briga 5 (2)",
+      "alcance": 1.72
     },
     {
       "nome": "Martelo de Guerra",
       "arma": "martelo-de-guerra",
       "justificativa": "Tamanho Grande. Empunha a arma com as duas mãos.",
-      "tamanho": "grande"
+      "tamanho": "grande",
+      "alcance": 3.11
     },
     {
       "nome": "Rocha arremessada",

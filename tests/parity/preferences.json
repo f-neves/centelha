@@ -1,6 +1,6 @@
 {
  "source": {
-  "commit": "05ec83bcd392d642f3393360d8b60deaadff3bf5",
+  "commit": "201422760ee1f4a59becd43873a751322caefa7b",
   "generator": "tools/parity/preferences.mjs"
  },
  "note": "As preferências de leitura do site atual (configuracoes.astro, config-site.ts, cores-site.ts), executadas: ver o cabeçalho de tools/parity/preferences.mjs.",

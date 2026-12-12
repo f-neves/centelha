@@ -121,7 +121,8 @@
       "nivelPerfuracao": 0,
       "acerto": 1,
       "bloqueiaComoArma": null,
-      "justificativa": "Os ratos mordem quem está dentro do enxame. A Absorção conta contra o pulso."
+      "justificativa": "Os ratos mordem quem está dentro do enxame. A Absorção conta contra o pulso.",
+      "alcance": 0.1
     }
   ],
   "habilidadesEspeciais": [

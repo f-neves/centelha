@@ -53,7 +53,7 @@
     "equilibrio": 0,
     "escalada": 1,
     "natacao": 0,
-    "voo": 0,
+    "voo": 1,
     "musculatura": 2
   },
   "especialidades": {},
@@ -97,7 +97,8 @@
       "nivelPerfuracao": null,
       "acerto": 1,
       "bloqueiaComoArma": null,
-      "justificativa": "era 1d6 − 2 (média 1,5), com Força 0. Golpe de boca pequena, Força × 1 (D-115: \"Força 4 bate como Força 4 em qualquer criatura\"). Mandíbula de inseto corta como pinça; mordida não medida"
+      "justificativa": "era 1d6 − 2 (média 1,5), com Força 0. Golpe de boca pequena, Força × 1 (D-115: \"Força 4 bate como Força 4 em qualquer criatura\"). Mandíbula de inseto corta como pinça; mordida não medida",
+      "alcance": 0.18
     }
   ],
   "habilidadesEspeciais": [
@@ -225,6 +226,10 @@
     {
       "campo": "deslocamento",
       "motivo": "congelada (decisão 23). A corrida de 2,4 m/s quase alcança o besouro mais rápido medido (besouro-tigre, 2,5 m/s), o que parece alto para um elaterídeo; o voo de 31 km/h não tem real para conferir (D-170)"
+    },
+    {
+      "campo": "habilidadesSec.voo",
+      "motivo": "D-560 (T181, 11/12/2026): Voo 1, pela régua absoluta do verbete (nível 1, \"Voa reto e baixo, e pousa onde dá.\"). Voa (batalha 4) sem manobra escrita; o 0 é quem não sai do chão, e ele sai. Antes: 0. A velocidade está congelada (D-180, ponto 18)."
     }
   ]
 }

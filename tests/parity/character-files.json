@@ -1,5 +1,5 @@
 {
-"source": {"commit":"05ec83bcd392d642f3393360d8b60deaadff3bf5","commitDate":"2026-12-09T08:33:10-03:00","contentCommit":"05ec83bcd392d642f3393360d8b60deaadff3bf5","forced":false,"generator":"tools/parity/gen-references.mjs"},
+"source": {"commit":"201422760ee1f4a59becd43873a751322caefa7b","commitDate":"2026-12-12T00:14:46-03:00","contentCommit":"201422760ee1f4a59becd43873a751322caefa7b","forced":false,"generator":"tools/parity/gen-references.mjs"},
 "note": "O retrato e os arquivos da ficha salva do site atual (personagem.astro): cases são os cenários, com o endereço (scenario.query), as respostas que o fetch de mentira deu (scenario.responses), os pedidos por rota (out.requests, o envio com o multipart e a fronteira trocada por BOUNDARY), o que a página escreveu ao abrir (out.open) e o que cada ação fez (out.actions). Os pedidos saem do postgrest-js e do storage-js reais; a página é o <script> do personagem.astro cortado e executado, e nenhum envio vai ao Storage de verdade.",
 "counts": {"cases":97},
 "uid": "00000000-0000-4000-8000-000000000001",

@@ -92,7 +92,8 @@
     {
       "nome": "Espada curta",
       "arma": "espada-curta",
-      "justificativa": "A arma do livro (`armas.json`, `espada-curta`): Leve, Velocidade 5, Acerto +2, Defesa +1, ★C · P(N1). A Centelha soma inteira. Jogada: Destreza 5 + Armas 3 + 2 × o menor entre Centelha 2 e Armas 3 (4)"
+      "justificativa": "A arma do livro (`armas.json`, `espada-curta`): Leve, Velocidade 5, Acerto +2, Defesa +1, ★C · P(N1). A Centelha soma inteira. Jogada: Destreza 5 + Armas 3 + 2 × o menor entre Centelha 2 e Armas 3 (4)",
+      "alcance": 1.08
     },
     {
       "nome": "Mordida",
@@ -109,7 +110,8 @@
       "nivelPerfuracao": 0,
       "acerto": 1,
       "bloqueiaComoArma": null,
-      "justificativa": "Mordida rápida de boca pequena, Leve (`regra-construcao.md` §7). Passa a maldição (Manobras). Jogada: Destreza 5 + Briga 3 + 2 × o menor entre Centelha 2 e Briga 3 (4)"
+      "justificativa": "Mordida rápida de boca pequena, Leve (`regra-construcao.md` §7). Passa a maldição (Manobras). Jogada: Destreza 5 + Briga 3 + 2 × o menor entre Centelha 2 e Briga 3 (4)",
+      "alcance": 0.68
     }
   ],
   "habilidadesEspeciais": [
@@ -285,7 +287,8 @@
       "ataques": [
         {
           "nome": "Espada curta",
-          "arma": "espada-curta"
+          "arma": "espada-curta",
+          "alcance": 1.08
         }
       ]
     },
@@ -341,7 +344,8 @@
           "tipoDano": "perfuracao",
           "nivelPerfuracao": 0,
           "acerto": 1,
-          "bloqueiaComoArma": null
+          "bloqueiaComoArma": null,
+          "alcance": 0.35
         }
       ]
     }

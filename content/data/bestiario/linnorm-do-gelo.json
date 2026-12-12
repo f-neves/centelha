@@ -45,7 +45,8 @@
   "habilidadesSec": {
     "escalada": 3,
     "natacao": 3,
-    "musculatura": 4
+    "musculatura": 4,
+    "voo": 3
   },
   "especialidades": {},
   "especialidadesSec": {},
@@ -94,7 +95,8 @@
       "nivelPerfuracao": 3,
       "acerto": 0,
       "bloqueiaComoArma": null,
-      "justificativa": "Mordida de predador grande (`regra-construcao.md` §7), N3 como a dos dragões adultos. Golpe de boca: Força × 1. Inocula o veneno (Veneno e doença) . Jogada: Força 13 + Briga 5 + 2 × o menor entre Centelha 6 e Briga 5 (10)"
+      "justificativa": "Mordida de predador grande (`regra-construcao.md` §7), N3 como a dos dragões adultos. Golpe de boca: Força × 1. Inocula o veneno (Veneno e doença) . Jogada: Força 13 + Briga 5 + 2 × o menor entre Centelha 6 e Briga 5 (10)",
+      "alcance": 7.2
     },
     {
       "nome": "Garras",
@@ -111,7 +113,8 @@
       "nivelPerfuracao": 0,
       "acerto": 0,
       "bloqueiaComoArma": null,
-      "justificativa": "Patada de predador grande, Média (§7), como nos dragões. Bloqueia como a mão nua (D-100). Jogada: Força 13 + Briga 5 + 2 × o menor entre Centelha 6 e Briga 5 (10)"
+      "justificativa": "Patada de predador grande, Média (§7), como nos dragões. Bloqueia como a mão nua (D-100). Jogada: Força 13 + Briga 5 + 2 × o menor entre Centelha 6 e Briga 5 (10)",
+      "alcance": 7.2
     },
     {
       "nome": "Sopro gélido",
@@ -389,6 +392,10 @@
     {
       "campo": "habilidadesEspeciais.Regeneração 10",
       "motivo": "Antes: sem regra e sem nível. N 10 pela referência Ice Linnorm (Archives of Nethys)."
+    },
+    {
+      "campo": "habilidadesSec.voo",
+      "motivo": "D-560 (T181, 11/12/2026): Voo 3, pela régua absoluta do verbete (nível 3, \"Pousa em galho, torre e convés, e aproveita a corrente.\"). Serpente-dragão sem asas que voa por poder (corpo.postura): os dragões da casa ficam em 3 (azul, verde e vermelho adultos, wyvern). Antes: sem a chave. A velocidade está congelada (D-180, ponto 18)."
     }
   ]
 }

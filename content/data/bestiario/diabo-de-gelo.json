@@ -96,7 +96,8 @@
     {
       "nome": "Lança de gelo",
       "arma": "lanca",
-      "justificativa": "A arma do livro (`armas.json`, `lanca`): Haste média, duas mãos, Velocidade 6, Acerto +1, Defesa +2, Perfuração N1, alcance. Duas mãos: Força × 2 (`armas-e-armaduras.md`). O frio vai nas Manobras. Jogada: Força 9 + Armas 5 + 2 × o menor entre Centelha 6 e Armas 5 (10)"
+      "justificativa": "A arma do livro (`armas.json`, `lanca`): Haste média, duas mãos, Velocidade 6, Acerto +1, Defesa +2, Perfuração N1, alcance. Duas mãos: Força × 2 (`armas-e-armaduras.md`). O frio vai nas Manobras. Jogada: Força 9 + Armas 5 + 2 × o menor entre Centelha 6 e Armas 5 (10)",
+      "alcance": 2.92
     },
     {
       "nome": "Cauda",
@@ -113,7 +114,8 @@
       "nivelPerfuracao": 0,
       "acerto": 0,
       "bloqueiaComoArma": null,
-      "justificativa": "\"Ferrão de cauda venenoso\" (site): a cauda que pica com o corpo atrás, Média (`regra-construcao.md` §7). Leva o veneno (Veneno e doença). Jogada: Força 9 + Briga 5 + 2 × o menor entre Centelha 6 e Briga 5 (10)"
+      "justificativa": "\"Ferrão de cauda venenoso\" (site): a cauda que pica com o corpo atrás, Média (`regra-construcao.md` §7). Leva o veneno (Veneno e doença). Jogada: Força 9 + Briga 5 + 2 × o menor entre Centelha 6 e Briga 5 (10)",
+      "alcance": 1.32
     },
     {
       "nome": "Garras",
@@ -130,7 +132,8 @@
       "nivelPerfuracao": 0,
       "acerto": 0,
       "bloqueiaComoArma": null,
-      "justificativa": "O \"Golpe planar\" do site (2 dados, corte), quando está sem a lança: o braço com o corpo atrás, Média. Jogada: Força 9 + Briga 5 + 2 × o menor entre Centelha 6 e Briga 5 (10)"
+      "justificativa": "O \"Golpe planar\" do site (2 dados, corte), quando está sem a lança: o braço com o corpo atrás, Média. Jogada: Força 9 + Briga 5 + 2 × o menor entre Centelha 6 e Briga 5 (10)",
+      "alcance": 1.32
     }
   ],
   "habilidadesEspeciais": [

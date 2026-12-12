@@ -100,7 +100,8 @@
       "nivelPerfuracao": 0,
       "acerto": 1,
       "bloqueiaComoArma": null,
-      "justificativa": "As garras da forma verdadeira, golpe rápido de membro, Leve (`regra-construcao.md` §7); as duas mãos fazem par (Manobras). Jogada: Força 5 + Briga 4 + 2 × o menor entre Centelha 2 e Briga 4 (4)"
+      "justificativa": "As garras da forma verdadeira, golpe rápido de membro, Leve (`regra-construcao.md` §7); as duas mãos fazem par (Manobras). Jogada: Força 5 + Briga 4 + 2 × o menor entre Centelha 2 e Briga 4 (4)",
+      "alcance": 0.72
     },
     {
       "nome": "Mordida",
@@ -117,7 +118,8 @@
       "nivelPerfuracao": 0,
       "acerto": 0,
       "bloqueiaComoArma": null,
-      "justificativa": "O \"Golpe planar\" do site (1 dado, 5 Ticks, corte): a mordida de lobo, que morde, segura e sacode com o pescoço atrás, Média, como a do lobo do molde. Jogada: Força 5 + Briga 4 + 2 × o menor entre Centelha 2 e Briga 4 (4)"
+      "justificativa": "O \"Golpe planar\" do site (1 dado, 5 Ticks, corte): a mordida de lobo, que morde, segura e sacode com o pescoço atrás, Média, como a do lobo do molde. Jogada: Força 5 + Briga 4 + 2 × o menor entre Centelha 2 e Briga 4 (4)",
+      "alcance": 0.72
     }
   ],
   "habilidadesEspeciais": [
@@ -303,7 +305,8 @@
           "tipoDano": "perfuracao",
           "nivelPerfuracao": 0,
           "acerto": 0,
-          "bloqueiaComoArma": null
+          "bloqueiaComoArma": null,
+          "alcance": 0.55
         }
       ]
     }

@@ -330,7 +330,7 @@ fn bestiary_art_has_its_size_and_is_never_cut() {
                     .map_or(0, |f| f.iter().map(|f| pending(&f["criatura"])).sum())
         })
         .sum();
-    assert_eq!(seals, 74, "a fonte tem 74 itens sem regra ainda");
+    assert_eq!(seals, 76, "a fonte tem 76 itens sem regra ainda");
     let seal = format!(
         "title=\"{}\" class=\"sem-regra\">sem regra ainda</span>",
         centelha_engine::card_text::NO_RULE_TITLE

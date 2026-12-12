@@ -103,7 +103,8 @@
       "nivelPerfuracao": 1,
       "acerto": 0,
       "bloqueiaComoArma": 1,
-      "justificativa": "Era 2d6 + 14, média 21. 7 + 10. Presa de até 2,4 m e 41 a 45 kg (Wikipédia): golpe da cabeça inteira, lento, Pesado; de cabeça, × 1. N1 é o da própria presa (\"chifre fica em N0 ou N1, pelo tamanho\"), e não do porte"
+      "justificativa": "Era 2d6 + 14, média 21. 7 + 10. Presa de até 2,4 m e 41 a 45 kg (Wikipédia): golpe da cabeça inteira, lento, Pesado; de cabeça, × 1. N1 é o da própria presa (\"chifre fica em N0 ou N1, pelo tamanho\"), e não do porte",
+      "alcance": 1.45
     },
     {
       "nome": "Pisão (ou investida)",
@@ -120,7 +121,8 @@
       "nivelPerfuracao": null,
       "acerto": 0,
       "bloqueiaComoArma": null,
-      "justificativa": "Golpe Pesado, com Força × 1 no golpe comum (D-266); na ação de Investida, soma mais uma Força, sem +1d6 (P20-b)."
+      "justificativa": "Golpe Pesado, com Força × 1 no golpe comum (D-266); na ação de Investida, soma mais uma Força, sem +1d6 (P20-b).",
+      "alcance": 1.45
     }
   ],
   "habilidadesEspeciais": [

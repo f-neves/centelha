@@ -85,7 +85,8 @@
     {
       "nome": "Espada longa",
       "arma": "espada-longa",
-      "justificativa": "A arma do livro (`armas.json`, `espada-longa`): Média, Versátil, Velocidade 6, Acerto +1, Defesa +1, ★C · P(N1). A Centelha soma inteira. Jogada: Destreza 5 + Armas 3 + 2 × o menor entre Centelha 1 e Armas 3 (2)"
+      "justificativa": "A arma do livro (`armas.json`, `espada-longa`): Média, Versátil, Velocidade 6, Acerto +1, Defesa +1, ★C · P(N1). A Centelha soma inteira. Jogada: Destreza 5 + Armas 3 + 2 × o menor entre Centelha 1 e Armas 3 (2)",
+      "alcance": 1.5
     },
     {
       "nome": "Bico",
@@ -102,7 +103,8 @@
       "nivelPerfuracao": 0,
       "acerto": 1,
       "bloqueiaComoArma": null,
-      "justificativa": "\"Bico afiado\" (site): bicada rápida, Leve, como o bico de ave do molde (`regra-construcao.md` §7). Jogada: Destreza 5 + Armas 3 + 2 × o menor entre Centelha 1 e Armas 3 (2)"
+      "justificativa": "\"Bico afiado\" (site): bicada rápida, Leve, como o bico de ave do molde (`regra-construcao.md` §7). Jogada: Destreza 5 + Armas 3 + 2 × o menor entre Centelha 1 e Armas 3 (2)",
+      "alcance": 0.7
     }
   ],
   "habilidadesEspeciais": [

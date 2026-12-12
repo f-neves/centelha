@@ -104,7 +104,8 @@
       "nivelPerfuracao": null,
       "acerto": 1,
       "bloqueiaComoArma": null,
-      "justificativa": "Golpe rápido de membro, como o talão da águia-real e as garras do grifo: Leve (`regra-construcao.md` §7). Jogada: Força 6 + Briga 4 + 2 × o menor entre Centelha 1 e Briga 4 (2)"
+      "justificativa": "Golpe rápido de membro, como o talão da águia-real e as garras do grifo: Leve (`regra-construcao.md` §7). Jogada: Força 6 + Briga 4 + 2 × o menor entre Centelha 1 e Briga 4 (2)",
+      "alcance": 0.78
     },
     {
       "nome": "Bico",
@@ -121,7 +122,8 @@
       "nivelPerfuracao": 1,
       "acerto": 0,
       "bloqueiaComoArma": null,
-      "justificativa": "Bico em gancho do tamanho de uma cabeça de cavalo, com o pescoço atrás: Média, como o bico do grifo e do roc; bico grande em N1 . Jogada: Força 6 + Briga 4 + 2 × o menor entre Centelha 1 e Briga 4 (2)"
+      "justificativa": "Bico em gancho do tamanho de uma cabeça de cavalo, com o pescoço atrás: Média, como o bico do grifo e do roc; bico grande em N1 . Jogada: Força 6 + Briga 4 + 2 × o menor entre Centelha 1 e Briga 4 (2)",
+      "alcance": 0.78
     },
     {
       "nome": "Garras em mergulho",
@@ -138,7 +140,8 @@
       "nivelPerfuracao": 1,
       "acerto": 0,
       "bloqueiaComoArma": null,
-      "justificativa": "Golpe Pesado, com Força × 1 no golpe comum (D-266); na ação de Investida, soma mais uma Força, sem +1d6 (P20-b). Jogada: Força 6 + Briga 4 + 2 × o menor entre Centelha 1 e Briga 4 (2)"
+      "justificativa": "Golpe Pesado, com Força × 1 no golpe comum (D-266); na ação de Investida, soma mais uma Força, sem +1d6 (P20-b). Jogada: Força 6 + Briga 4 + 2 × o menor entre Centelha 1 e Briga 4 (2)",
+      "alcance": 0.78
     }
   ],
   "habilidadesEspeciais": [

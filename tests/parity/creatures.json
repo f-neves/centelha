@@ -1,8 +1,8 @@
 {
  "source": {
-  "commit": "05ec83bcd392d642f3393360d8b60deaadff3bf5",
-  "commitDate": "2026-12-09T08:33:10-03:00",
-  "contentCommit": "05ec83bcd392d642f3393360d8b60deaadff3bf5",
+  "commit": "201422760ee1f4a59becd43873a751322caefa7b",
+  "commitDate": "2026-12-12T00:14:46-03:00",
+  "contentCommit": "201422760ee1f4a59becd43873a751322caefa7b",
   "forced": false,
   "generator": "tools/parity/gen-references.mjs"
  },
@@ -4228,7 +4228,7 @@
   },
   "elemental-da-agua-grande": {
    "derived": {
-    "pv": 58,
+    "pv": 54,
     "pesoErguido": 574.9,
     "faixa": 4,
     "tamanho": "grande",
@@ -4241,7 +4241,7 @@
     "energia": 15,
     "mana": null,
     "absorcao": {
-     "impacto": 10,
+     "impacto": 9,
      "corte": 3,
      "perfuracao": 3
     },
@@ -4260,7 +4260,7 @@
   "elemental-da-agua-medio": {
    "derived": {
     "pv": 40,
-    "pesoErguido": 212.59,
+    "pesoErguido": 258.82,
     "faixa": 3,
     "tamanho": "medio",
     "segundoTamanho": "grande",
@@ -4282,8 +4282,8 @@
       "acerto": 0,
       "habilidade": "briga",
       "velocidade": 6,
-      "danoMedio": 9.5,
-      "jogada": 12
+      "danoMedio": 10.5,
+      "jogada": 13
      }
     ]
    }
@@ -4352,8 +4352,8 @@
   },
   "elemental-da-terra-medio": {
    "derived": {
-    "pv": 58,
-    "pesoErguido": 1034.32,
+    "pv": 50,
+    "pesoErguido": 1034.29,
     "faixa": 4,
     "tamanho": "medio",
     "segundoTamanho": null,
@@ -4362,10 +4362,10 @@
     "defesaMental": 15,
     "defesaSocial": 8,
     "iniciativa": 3,
-    "energia": 13,
+    "energia": 12,
     "mana": null,
     "absorcao": {
-     "impacto": 14,
+     "impacto": 12,
      "corte": 11,
      "perfuracao": 11
     },
@@ -4414,7 +4414,7 @@
   },
   "elemental-do-ar-grande": {
    "derived": {
-    "pv": 58,
+    "pv": 54,
     "pesoErguido": 472.24,
     "faixa": 4,
     "tamanho": "grande",
@@ -4427,7 +4427,7 @@
     "energia": 15,
     "mana": null,
     "absorcao": {
-     "impacto": 10,
+     "impacto": 9,
      "corte": 3,
      "perfuracao": 3
     },
@@ -4446,7 +4446,7 @@
   "elemental-do-ar-medio": {
    "derived": {
     "pv": 40,
-    "pesoErguido": 175.56,
+    "pesoErguido": 213.74,
     "faixa": 3,
     "tamanho": "medio",
     "segundoTamanho": "grande",
@@ -4468,7 +4468,7 @@
       "acerto": 0,
       "habilidade": "briga",
       "velocidade": 6,
-      "danoMedio": 9.5,
+      "danoMedio": 10.5,
       "jogada": 14
      }
     ]
@@ -4507,7 +4507,7 @@
   },
   "elemental-do-fogo-grande": {
    "derived": {
-    "pv": 54,
+    "pv": 50,
     "pesoErguido": null,
     "faixa": 4,
     "tamanho": "grande",
@@ -4517,10 +4517,10 @@
     "defesaMental": 16,
     "defesaSocial": 8,
     "iniciativa": 3,
-    "energia": 15,
+    "energia": 14,
     "mana": null,
     "absorcao": {
-     "impacto": 9,
+     "impacto": 8,
      "corte": 3,
      "perfuracao": 3
     },
@@ -4538,20 +4538,20 @@
   },
   "elemental-do-fogo-medio": {
    "derived": {
-    "pv": 43,
+    "pv": 37,
     "pesoErguido": null,
     "faixa": 3,
     "tamanho": "medio",
     "segundoTamanho": null,
-    "esquiva": 12,
-    "bloqueio": 8,
+    "esquiva": 14,
+    "bloqueio": 10,
     "defesaMental": 15,
     "defesaSocial": 8,
     "iniciativa": 3,
-    "energia": 12,
+    "energia": 11,
     "mana": null,
     "absorcao": {
-     "impacto": 8,
+     "impacto": 6,
      "corte": 2,
      "perfuracao": 2
     },
@@ -4561,8 +4561,8 @@
       "acerto": 0,
       "habilidade": "briga",
       "velocidade": 6,
-      "danoMedio": 7.5,
-      "jogada": 12
+      "danoMedio": 8.5,
+      "jogada": 13
      }
     ]
    }
@@ -7212,14 +7212,14 @@
   "incubo": {
    "derived": {
     "pv": 43,
-    "pesoErguido": 135.49,
+    "pesoErguido": 250.29,
     "faixa": 3,
     "tamanho": "medio",
     "segundoTamanho": null,
-    "esquiva": 14,
-    "bloqueio": 10,
+    "esquiva": 12,
+    "bloqueio": 8,
     "defesaMental": 28,
-    "defesaSocial": 28,
+    "defesaSocial": 24,
     "iniciativa": 7,
     "energia": 21,
     "mana": null,
@@ -7234,8 +7234,8 @@
       "acerto": 1,
       "habilidade": "briga",
       "velocidade": 5,
-      "danoMedio": 8.5,
-      "jogada": 19
+      "danoMedio": 9.5,
+      "jogada": 18
      }
     ]
    }
@@ -10980,7 +10980,7 @@
     "esquiva": 10,
     "bloqueio": 10,
     "defesaMental": 12,
-    "defesaSocial": 4,
+    "defesaSocial": 8,
     "iniciativa": 3,
     "energia": 9,
     "mana": null,
