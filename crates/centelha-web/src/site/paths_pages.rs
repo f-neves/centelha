@@ -774,7 +774,10 @@ pub fn PathPageView(base: String, page: PathPage) -> impl IntoView {
     // A árvore e os painéis nascem no navegador no site atual e não entram
     // na busca; aqui saem do índice (`data-pagefind-ignore`).
     view! {
-        <p class="muted"><a href=nav::url(&base, "caminhos")>"← As Proezas"</a></p>
+        <p class="muted">
+            <a href=nav::url(&base, "caminhos")>"← As Proezas"</a>
+            " · Use ☆ para guardar uma Técnica em " <a href=nav::url(&base, "marcadores")>"Meus Marcadores"</a> "."
+        </p>
         <p class="muted cinzel" style="letter-spacing:.2em;text-transform:uppercase;font-size: var(--fs-micro);margin:0">
             {kicker}
         </p>

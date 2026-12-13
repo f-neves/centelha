@@ -150,9 +150,16 @@
     {
       "nome": "Conversar com animais e plantas",
       "formas": "todas",
-      "classe": "sem regra ainda",
+      "classe": "regra da ficha",
       "categoria": "inato",
-      "efeito": "faz-se entender por animais e vegetação"
+      "efeito": "Animais e plantas entendem o que a lillend lhes diz. O Mestre julga como reagem.",
+      "ativacao": "durante a conversa",
+      "duracao": "enquanto durar a conversa",
+      "alcance": "na conversa",
+      "area": "os animais e as plantas a que ela se dirige",
+      "dano": "nenhum",
+      "resistencia": "nenhuma",
+      "limiteDeUso": "sem custo"
     },
     {
       "nome": "Imunidade a veneno e petrificação",

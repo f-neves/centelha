@@ -137,9 +137,16 @@
     {
       "nome": "Visão total",
       "formas": "todas",
-      "classe": "sem regra ainda",
+      "classe": "regra da ficha",
       "categoria": "inato",
-      "efeito": "os olhos distribuídos pelo corpo dificultam surpreendê-lo"
+      "efeito": "Os olhos espalhados pelo corpo dificultam pegá-lo de surpresa. O Mestre julga o que ele percebe, como alguém que se aproxima por trás sem cobertura.",
+      "ativacao": "contínua",
+      "duracao": "permanente",
+      "alcance": "até onde seus olhos alcançam",
+      "area": "o que estiver ao redor e à vista",
+      "dano": "nenhum",
+      "resistencia": "nenhuma",
+      "limiteDeUso": "contínuo, sem custo"
     },
     {
       "nome": "Regeneração 10",

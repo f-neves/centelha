@@ -164,9 +164,16 @@
     {
       "nome": "jato de água",
       "formas": "todas",
-      "classe": "sem regra ainda",
+      "classe": "regra da ficha",
       "categoria": "inato",
-      "efeito": "dispara em linha reta pela água sem dar brecha a quem está perto"
+      "efeito": "Dispara em linha reta pela água, usando seu Deslocamento de Batalha de nado. As reações de quem a enfrenta seguem as regras do movimento.",
+      "ativacao": "quando se desloca a nado num trecho reto",
+      "duracao": "durante o deslocamento",
+      "alcance": "o Deslocamento de Batalha de nado da ficha",
+      "area": "a lula",
+      "dano": "nenhum",
+      "resistencia": "as reações normais ao movimento",
+      "limiteDeUso": "o do movimento de nado. Sem custo"
     },
     {
       "nome": "nuvem de tinta",

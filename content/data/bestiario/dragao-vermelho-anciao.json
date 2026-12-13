@@ -346,9 +346,8 @@
     },
     {
       "nome": "sentidos onipresentes",
-      "descricao": "impossível de surpreender; percebe invisibilidade e ilusões comuns (sem regra ainda além da Prontidão (surpresa) +3)",
-      "formas": "todas",
-      "classe": "sem regra ainda"
+      "descricao": "Até 18 m, percebe invisibilidade e ilusões comuns sem custo. Paredes e Furtividade comum limitam a percepção. Usa Prontidão (surpresa) +3 pela regra comum de Surpresa.",
+      "formas": "todas"
     }
   ],
   "fisiologia": {

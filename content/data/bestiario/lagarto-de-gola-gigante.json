@@ -150,9 +150,16 @@
     {
       "nome": "investida intimidante",
       "formas": "todas",
-      "classe": "sem regra ainda",
+      "classe": "regra da ficha",
       "categoria": "inato",
-      "efeito": "ao avançar sibilando com a gola aberta, quem é atacado testa Compostura ou fica abalado por algum tempo; a Dificuldade e quanto dura ficam com o Mestre"
+      "efeito": "O Mestre julga se a investida pede um teste de Bravura, como quando o lagarto surge sibilando no caminho de alguém.",
+      "ativacao": "quando avança com a gola aberta e sibila",
+      "duracao": "a do medo da cena",
+      "alcance": "a quem percebe a investida",
+      "area": "quem o Mestre julgar afetado pela cena",
+      "dano": "nenhum",
+      "resistencia": "teste de Bravura, pela regra do medo da cena",
+      "limiteDeUso": "pela regra do medo da cena. Sem custo"
     }
   ],
   "comoLuta": [

@@ -116,9 +116,16 @@
     {
       "nome": "reflexo traidor",
       "formas": "todas",
-      "classe": "sem regra ainda",
+      "classe": "regra da ficha",
       "categoria": "inato",
-      "efeito": "o espelho ou a superfície que reflete vira o olhar contra ele mesmo"
+      "efeito": "Quando uma superfície, como um espelho, devolve o olhar ao basilisco, o Mestre decide o que acontece.",
+      "ativacao": "quando o Olhar petrificante volta por uma superfície refletora",
+      "duracao": "a critério do Mestre, conforme o que acontecer ao devolver o olhar",
+      "alcance": "até onde a superfície devolve o olhar",
+      "area": "o basilisco",
+      "dano": "nenhum",
+      "resistencia": "pela Petrificação, se o Mestre aplicar essa condição",
+      "limiteDeUso": "o do Olhar petrificante"
     },
     {
       "nome": "Glândula de hálito",

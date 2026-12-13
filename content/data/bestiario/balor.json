@@ -263,9 +263,16 @@
     {
       "nome": "medonho",
       "formas": "todas",
-      "classe": "sem regra ainda",
+      "classe": "regra da ficha",
       "categoria": "inato",
-      "efeito": "quem vê o balor pela primeira vez sente o calor e o terror de uma calamidade viva; o corpo quer fugir antes de qualquer golpe"
+      "efeito": "O calor anuncia o balor antes que ele erga a arma. O Mestre julga se a cena pede um teste de Bravura, como quando o calor anuncia a chegada do balor.",
+      "ativacao": "quando sua presença assusta na cena",
+      "duracao": "a do medo da cena",
+      "alcance": "a quem percebe a criatura",
+      "area": "quem o Mestre julgar afetado pela cena",
+      "dano": "nenhum",
+      "resistencia": "teste de Bravura, pela regra do medo da cena",
+      "limiteDeUso": "pela regra do medo da cena. Sem custo"
     },
     {
       "nome": "Multiataque",

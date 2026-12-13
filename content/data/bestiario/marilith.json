@@ -262,9 +262,16 @@
     {
       "nome": "medonho",
       "formas": "todas",
-      "classe": "sem regra ainda",
+      "classe": "regra da ficha",
       "categoria": "inato",
-      "efeito": "quem vê a marilith pela primeira vez sente o pavor dos seis braços armados sobre o corpo de serpente; o corpo quer recuar antes de qualquer golpe"
+      "efeito": "A marilith avança sobre o corpo de serpente com seis braços armados. O Mestre julga se a cena pede um teste de Bravura, como quando a marilith avança com todas as armas à mostra.",
+      "ativacao": "quando sua presença assusta na cena",
+      "duracao": "a do medo da cena",
+      "alcance": "a quem percebe a criatura",
+      "area": "quem o Mestre julgar afetado pela cena",
+      "dano": "nenhum",
+      "resistencia": "teste de Bravura, pela regra do medo da cena",
+      "limiteDeUso": "pela regra do medo da cena. Sem custo"
     },
     {
       "nome": "Multiataque",

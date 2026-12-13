@@ -172,9 +172,16 @@
     {
       "nome": "Empatia com aranhas",
       "formas": "todas",
-      "classe": "sem regra ainda",
+      "classe": "regra da ficha",
       "categoria": "inato",
-      "efeito": "fala com aranhas e manda nas aranhas gigantes, que lhe servem de sentinela e de guarda do covil"
+      "efeito": "Conversa com aranhas e dá ordens simples às aranhas gigantes que já guardam seu covil, como ficar de vigia ou avisar de uma intrusão. Outras aranhas podem recusar o pedido.",
+      "ativacao": "por sinais que a aranha perceba",
+      "duracao": "enquanto a aranha segue a ordem",
+      "alcance": "até onde a aranha percebe os sinais",
+      "area": "aranhas com quem ele interage",
+      "dano": "nenhum",
+      "resistencia": "nenhuma",
+      "limiteDeUso": "pela regra de interação. Sem custo"
     }
   ],
   "comoLuta": [

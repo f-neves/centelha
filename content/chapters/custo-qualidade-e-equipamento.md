@@ -9,7 +9,7 @@ resumo: "O catálogo de armas, armaduras, escudos e munição, e como a qualidad
 
 <div class="callout"><span class="lbl">Provisório</span>
 <p>Os nomes das armaduras já foram <strong>traduzidos</strong> e alinhados ao vocabulário de <a href="/centelha-rpg/regras/armas-e-armaduras">Armas &amp; Armaduras</a> (Cap. XIII). São eles: Couro, Camisa de malha, Gibão acolchoado, Brigandina sobre malha, Peitoral, Cota de malha, Lamelar, Peitoral reforçado, Placa articulada, Malha completa, Placa completa.</p>
-<p>Quase toda arma e armadura de lá tem preço aqui (menos Punhos e Nenhuma). Ainda estão sem preço Shuriken, Mini-faca, Kunai, Boleadeira, o Bumerangue de caça e os bumerangues Cortantes. Florete, Forcado e Tridente também estão sem preço e só aparecem no catálogo de Equipamentos.</p>
+<p>Quase toda arma e armadura de lá tem preço aqui (menos Punhos e Nenhuma). Ainda estão sem preço Shuriken, Mini-faca, Kunai, Boleadeira, o Bumerangue de caça e os bumerangues Cortantes.</p>
 <p>As <strong>listas</strong> também não batem por completo. O catálogo traz armas que o Cap. XIII não descreve (Machadinha, Machado Pesado, Martelo, Bastão, Lança Longa, Glaive, Sabre, Maça Estrela, Chicote, Corrente Farpada). O Bastão é a arma leve de madeira, e não o Bordão (o Cajado), que é da Haste média.</p>
 <p>Os <strong>preços</strong> são provisórios. Use como referência de ordem de grandeza. A reconciliação final vem depois. O preço das três bestas (Pequena 300 pc, Média 550 pc e Grande 950 pc) é de catálogo, sem conta de fabricação. A tabela de fabricação tem uma linha só para "Arco longo, besta", e a Grande é peça de arsenal. Do mesmo modo, a Funda (10 pc), o Bumerangue de retorno (30 pc) e a Rede (30 pc) ficam como preço de catálogo, sem linha de fabricação.</p>
 </div>
@@ -122,6 +122,7 @@ O machado custa de metade a três quartos do preço da espada do mesmo tamanho, 
 | Bastão | 40 pc |
 | Chicote | 20 pc |
 | Espada Curta | 150 pc |
+| Florete | 150 pc |
 | Machadinha | 75 pc |
 | Sabre | 170 pc |
 | Espada Longa | 250 pc |
@@ -137,9 +138,11 @@ O machado custa de metade a três quartos do preço da espada do mesmo tamanho, 
 | Alabarda | 280 pc |
 | Bordão | 30 pc |
 | Corrente Farpada | 180 pc |
+| Forcado | 25 pc |
 | Glaive | 280 pc |
 | Lança | 50 pc |
 | Lança Longa | 90 pc |
+| Tridente | 50 pc |
 | Arco Composto | 550 pc |
 | Arco Curto | 100 pc |
 | Arco Longo | 150 pc |

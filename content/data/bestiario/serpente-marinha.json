@@ -132,9 +132,16 @@
     {
       "nome": "elusiva no mar",
       "formas": "todas",
-      "classe": "sem regra ainda",
+      "classe": "regra da ficha",
       "categoria": "inato",
-      "efeito": "nada sem deixar rastro, e é muito difícil de rastrear ou cercar"
+      "efeito": "A serpente-marinha nada sem deixar rastro na água. O Mestre julga se sobra outra pista, como um barco avariado, e quem consegue acompanhá-la.",
+      "ativacao": "enquanto nada",
+      "duracao": "durante o nado",
+      "alcance": "o trajeto pelo mar",
+      "area": "a serpente e quem a procura",
+      "dano": "nenhum",
+      "resistencia": "nenhuma",
+      "limiteDeUso": "contínuo, sem custo"
     }
   ],
   "comoLuta": [

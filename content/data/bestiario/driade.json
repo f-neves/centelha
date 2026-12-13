@@ -178,9 +178,16 @@
     {
       "nome": "Empatia selvagem",
       "formas": "todas",
-      "classe": "sem regra ainda",
+      "classe": "regra da ficha",
       "categoria": "inato",
-      "efeito": "acalma animais e consegue conduzir seu comportamento"
+      "efeito": "Consegue transmitir intenções simples, como pedir que um animal espere ou recue. Pode acalmar ou conduzir um animal disposto a cooperar. O Mestre julga o que ele entende e aceita fazer.",
+      "ativacao": "por voz ou gesto",
+      "duracao": "enquanto dura a interação",
+      "alcance": "até onde o animal percebe a dríade",
+      "area": "animais com quem ela interage",
+      "dano": "nenhum",
+      "resistencia": "nenhuma",
+      "limiteDeUso": "pela regra de interação. Sem custo"
     }
   ],
   "comoLuta": [],

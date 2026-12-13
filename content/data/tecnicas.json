@@ -6222,7 +6222,7 @@
       "maos-habeis"
     ],
     "aliases": [],
-    "texto": "Cria itens de qualidade excepcional.",
+    "texto": "Sobe a peça um grau de qualidade: Comum vira Boa, Boa vira Ótima, Ótima vira Excelente (Excelente não passa disso). O artesão paga o resto do grau final (o Requisito, o Acúmulo e o intervalo desse grau), menos o +3 de Dificuldade dele: a Dificuldade da peça é a do grau de baixo. O preço de venda é o do grau final. Os 3 de Energia se pagam uma vez, ao começar a peça ou o lote. Não abre a porta do Requisito: o artesão precisa da Habilidade que o grau final exige.",
     "pendente": false,
     "nivel": 3,
     "efeito": "estado"

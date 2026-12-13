@@ -147,9 +147,16 @@
     {
       "nome": "fúria voraz",
       "formas": "todas",
-      "classe": "sem regra ainda",
+      "classe": "regra da ficha",
       "categoria": "inato",
-      "efeito": "bate mais forte em quem já está ferido ou Caído"
+      "efeito": "A bulette se lança sobre quem já está ferido (Machucado, Grave ou Crítico) ou Caído.",
+      "ativacao": "no primeiro golpe da ação que fere um alvo que já está ferido ou Caído",
+      "duracao": "o golpe que dispara a fúria",
+      "alcance": "o do golpe",
+      "area": "um alvo já ferido ou Caído",
+      "dano": "+1d6 no primeiro golpe da ação que ferir um alvo assim",
+      "resistencia": "a Defesa normal do golpe",
+      "limiteDeUso": "uma vez por ação. Sem custo"
     }
   ],
   "comoLuta": [

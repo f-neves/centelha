@@ -169,9 +169,16 @@
     {
       "nome": "proteção infernal",
       "formas": "todas",
-      "classe": "sem regra ainda",
+      "classe": "regra da ficha",
       "categoria": "inato",
-      "efeito": "uma proteção sobrenatural absorve boa parte de qualquer dano que não venha de arma do bem"
+      "efeito": "Depois de aplicar a Absorção inteira, reduza à metade o dano que resta de qualquer arma sem bênção. A arma abençoada causa todo o dano que passa da Absorção.",
+      "ativacao": "quando recebe um golpe de arma",
+      "duracao": "durante a resolução do golpe",
+      "alcance": "o próprio corpo",
+      "area": "o diabo espinhoso",
+      "dano": "nenhum",
+      "resistencia": "nenhuma",
+      "limiteDeUso": "contínuo, sem custo"
     }
   ],
   "comoLuta": [

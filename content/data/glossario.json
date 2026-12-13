@@ -194,7 +194,6 @@
     "id": "tecnica",
     "termo": "Técnica",
     "aliases": [
-      "poder",
       "charm"
     ],
     "definicao": "Cada nó de uma Proeza: um dom ou poder comprado com XP, com nível, tipo, custo e pré-requisitos."
@@ -222,7 +221,6 @@
     "termo": "Firula",
     "aliases": [
       "stunt",
-      "manobra",
       "manobra criativa",
       "firula infeliz"
     ],

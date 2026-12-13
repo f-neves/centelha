@@ -1173,7 +1173,7 @@ async function checkShell(page) {
  * zero, na ordem do capítulo):
  *   `regras/combate/`: a linha de cabeçalho da tabela 1 mede 61,3 px, com a seta de "Tipo de ação" na linha da última
  *   palavra; a da tabela 5 também mede 61,3 px, com a seta de "Preparo" na linha de baixo;
- *   `regras/armas-e-armaduras/`: o contêiner da tabela 0 (`.table-wrap`) mede 1.043,8 px;
+ *   `regras/armas-e-armaduras/`: o contêiner da tabela 0 (`.table-wrap`) mede 1.121,5 px (6efc55c2);
  *   `regras/acoes-e-sistema/`: tem o cabeçalho com marca.
  * A linha da seta é medida pelos nós de texto do botão (um Range neles não pega o `::after`): a seta está numa linha
  * própria quando o botão desce além do último texto.
@@ -1223,7 +1223,7 @@ async function checkSortArrow(page, rel) {
     if (!near(got.rows[1], 61.3) || got.below['1:Tipo de ação'] !== false) problems.push(`${rel}: a tabela 1 devia ter o cabeçalho de 61,3 px e a seta de "Tipo de ação" na linha da última palavra: ${got.rows[1]} px, seta embaixo ${got.below['1:Tipo de ação']}`);
     if (!near(got.rows[5], 61.3) || got.below['5:Preparo'] !== true) problems.push(`${rel}: a tabela 5 devia ter o cabeçalho de 61,3 px e a seta de "Preparo" na linha de baixo: ${got.rows[5]} px, seta embaixo ${got.below['5:Preparo']}`);
   }
-  if (rel === 'regras/armas-e-armaduras/' && !near(got.height[0], 1043.8)) problems.push(`${rel}: o contêiner da tabela 0 mede ${got.height[0]} px, e no atual 1.043,8`);
+  if (rel === 'regras/armas-e-armaduras/' && !near(got.height[0], 1121.5)) problems.push(`${rel}: o contêiner da tabela 0 mede ${got.height[0]} px, e no atual 1.121,5`);
   if (rel === 'regras/acoes-e-sistema/' && !got.marked) problems.push(`${rel}: sem o cabeçalho com marca do glossário`);
   return problems;
 }

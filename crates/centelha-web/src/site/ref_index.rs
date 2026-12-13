@@ -212,12 +212,6 @@ pub fn build(content_dir: &Path, src: &Sources) -> Result<Vec<RefTarget>, SiteEr
             detail: None,
         });
     }
-    let attr_name = |id: &str| {
-        attributes
-            .iter()
-            .find(|a| a.id == id)
-            .map_or_else(|| id.to_string(), |a| a.name.clone())
-    };
     for a in &arts {
         let levels: Vec<&str> = a.levels.iter().map(|l| l.name.as_str()).collect();
         out.push(RefTarget {
@@ -225,12 +219,7 @@ pub fn build(content_dir: &Path, src: &Sources) -> Result<Vec<RefTarget>, SiteEr
             kind: "arte".to_string(),
             name: a.name.clone(),
             url: url(&format!("artes/catalogo#{}", a.id)),
-            summary: short(&format!(
-                "{} \u{b7} conjura com {} \u{b7} {}",
-                a.category.id(),
-                attr_name(&a.casting_attribute),
-                levels.join(", ")
-            )),
+            summary: short(&format!("{} \u{b7} {}", a.category.id(), levels.join(", "))),
             path: None,
             terms: vec![a.name.clone()],
             autolink: multi_word(&a.name),

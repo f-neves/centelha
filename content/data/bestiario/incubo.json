@@ -144,16 +144,30 @@
     {
       "nome": "Visita no sonho",
       "formas": "todas",
-      "classe": "sem regra ainda",
+      "classe": "regra da ficha",
       "categoria": "sobrenatural",
-      "efeito": "entra no sonho de quem dorme na mesma casa e fala com a vítima ali, com o rosto que ela deseja; quem acorda lembra dele como de um amante ou de um pesadelo, e passa a esperar a noite seguinte"
+      "efeito": "O íncubo aparece no sonho com o rosto de quem o adormecido deseja. Pode conversar se houver quem o escute. Ao acordar, a pessoa se lembra da visita como se lembraria de um sonho.",
+      "ativacao": "à noite, quando alguém dorme na mesma casa que o íncubo",
+      "duracao": "enquanto dura o sonho, até o alvo acordar",
+      "alcance": "o interior da mesma casa",
+      "area": "um adormecido",
+      "dano": "nenhum",
+      "resistencia": "nenhuma",
+      "limiteDeUso": "1 uso grátis por dia, contado de um anoitecer ao próximo. Cada uso extra custa 1 de Energia."
     },
     {
       "nome": "Entra pela fresta",
       "formas": "todas",
-      "classe": "sem regra ainda",
+      "classe": "regra da ficha",
       "categoria": "sobrenatural",
-      "efeito": "à noite, entra no quarto trancado pela fresta da porta ou da janela, como fumaça, e sai do mesmo jeito"
+      "efeito": "Passa pela fresta como fumaça, para entrar ou sair do quarto.",
+      "ativacao": "à noite, ao alcançar uma fresta real na porta ou na janela de um quarto",
+      "duracao": "durante a travessia",
+      "alcance": "a fresta que ele consegue alcançar",
+      "area": "o íncubo",
+      "dano": "nenhum",
+      "resistencia": "nenhuma",
+      "limiteDeUso": "1 uso grátis por dia, contado de um anoitecer ao próximo. Cada uso extra custa 1 de Energia. Cada travessia conta como um uso."
     },
     {
       "nome": "Encanto",

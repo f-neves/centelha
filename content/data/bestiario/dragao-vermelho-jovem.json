@@ -286,9 +286,8 @@
     },
     {
       "nome": "sentidos dracônicos",
-      "descricao": "quem tenta Furtividade contra ele não consegue",
-      "formas": "todas",
-      "classe": "sem regra ainda"
+      "descricao": "Quando alguém tenta se esconder dele, vale a regra comum de Furtividade contra Percepção.",
+      "formas": "todas"
     }
   ],
   "fisiologia": {

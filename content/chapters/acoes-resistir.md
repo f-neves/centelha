@@ -71,7 +71,7 @@ A bebida forte é a exceção declarada. Tem pool 0, nada a drenar. O Desgaste 1
 | Cicuta | planta | beira de estrada, pasto úmido, margem de rio | 15 pc | 5 | 10 |
 | Peçonha de víbora | bicho comum (jararaca) | zona rural e periferia de cidade | 30 pc | 10 | 15 |
 | Curare | planta (cipó, cozido) | mata quente e fechada | 30 pc | 10 | 20 |
-| Peçonha de aranha gigante | criatura (aranha-gigante) | chão alagado da mata | 170 pc | 15 | 20 |
+| Peçonha de aranha gigante | criatura (aranha-gigante) | chão alagado da mata | 230 pc | 15 | 20 |
 | Hálito de basilisco | criatura (basilisco) | ruínas, cavernas e minas | 4.300 pc | 20 | 25 |
 
 **Obter um veneno.** Achar quem venda é Manha, com o Atributo que a descrição pedir (em geral Influência ou Raciocínio). Quem tem Submundo soma pela regra da maior e da menor. É uma jogada por lugar e por semana, o limite de achar quem venda. Colher a base com a própria mão tem outro limite, o da jogada por dia, descrito mais abaixo.
@@ -88,7 +88,7 @@ A bebida forte é a exceção declarada. Tem pool 0, nada a drenar. O Desgaste 1
 
 **Hálito de basilisco:** o corpo guarda 1 dose e produz 1 por dia. A carcaça rende o saldo, 0 ou 1. O hálito é uma glândula que se colhe da carcaça. O basilisco vivo não o usa em luta.
 
-**Custo por dose:** a bolsa da caçada (pela [calculadora de recompensa](/recompensa), no desafio da criatura) dividida pelas doses que o corpo rende. Com 1 dose por corpo, o hálito fica nos 4.300 pc da tabela, que seguem provisórios até a tabela de desafio do 4 em diante ser fechada. A peçonha da aranha segue nos 170 pc da tabela até a conta ser refeita, para que quem aplicar a divisão não chegue a outro número.
+**Custo por dose:** a bolsa da caçada (pela [calculadora de recompensa](/recompensa), no desafio da criatura) dividida pelas doses que o corpo rende. Com 1 dose por corpo, o hálito fica nos 4.300 pc da tabela, que seguem provisórios até a tabela de desafio do 4 em diante ser fechada. A peçonha da aranha fecha a conta nos 230 pc da tabela: a bolsa da caçada é de 1.080 pc, a metade dela é 540, dividida pelas 3 doses do corpo dá 180, e com 9,5 de preparo e o acréscimo de 20% (× 1,2) sai 227,4, arredondado a 230.
 
 **Quatro vias de entrada: toque, sangue, inalado, ingerido.** Cada veneno tem a via em que costuma chegar. A coluna Início já reflete isso: picada ou lâmina é sangue, hálito é inalado, bebida é ingerido.
 

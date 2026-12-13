@@ -143,7 +143,8 @@ pub fn ArtsCatalogPage(base: String, arts: Arts) -> impl IntoView {
         </p>
         <p class="muted">
             "O nome de cada nível é o rótulo daquele degrau da Arte. Quando um Efeito Especial tem o mesmo nome em outro nível, é outra coisa, com o nível dele na página dos "
-            <a href=nav::url(&base, "artes/efeitos")>"Efeitos Especiais"</a> "."
+            <a href=nav::url(&base, "artes/efeitos")>"Efeitos Especiais"</a>
+            ". Use ☆ para guardar uma Arte em " <a href=nav::url(&base, "marcadores")>"Meus Marcadores"</a> "."
         </p>
         <div class="filtros panel">
             <div class="f-linha">

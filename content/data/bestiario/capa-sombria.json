@@ -172,9 +172,16 @@
     {
       "nome": "torpor do gemido",
       "formas": "todas",
-      "classe": "sem regra ainda",
-      "categoria": "inato",
-      "efeito": "o gemido entorpece um alvo, que fica travado sem conseguir agir"
+      "classe": "regra da ficha",
+      "categoria": "magia",
+      "efeito": "Se o gemido vencer a resistência, o corpo do alvo trava e ele fica Paralisado. Capas sombrias são imunes ao gemido.",
+      "ativacao": "na ação do Gemido sônico, escolhe o torpor no lugar dos outros efeitos",
+      "duracao": "6 Ticks",
+      "alcance": "até 9 m da capa sombria",
+      "area": "um alvo que ouça o gemido",
+      "dano": "nenhum",
+      "resistencia": "Influência + Integridade da capa sombria contra a Defesa Mental do alvo, com o Resistir do livro.",
+      "limiteDeUso": "1 uso grátis por cena, compartilhado com náusea e lamento. Cada uso extra custa 1 de Energia."
     }
   ],
   "comoLuta": [

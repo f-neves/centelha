@@ -134,11 +134,18 @@
       "limiteDeUso": "nenhum. Sem custo"
     },
     {
-      "nome": "Difícil de acertar por Arte",
+      "nome": "Evasiva contra Artes",
       "formas": "todas",
-      "classe": "sem regra ainda",
+      "classe": "regra da ficha",
       "categoria": "inato",
-      "efeito": "Arte que mira um alvo raramente o alcança"
+      "efeito": "Usa o +2 da Evasiva na Esquiva que a Arte permite. Para os demais Efeitos, vale a Defesa que cada um indica.",
+      "ativacao": "quando uma Arte que já admite Esquiva o mira à distância",
+      "duracao": "aquela Esquiva",
+      "alcance": "o próprio corpo",
+      "area": "o fogo-fátuo",
+      "dano": "nenhum",
+      "resistencia": "nenhuma",
+      "limiteDeUso": "o bônus da Evasiva entra uma vez. Sem custo"
     }
   ],
   "comoLuta": [

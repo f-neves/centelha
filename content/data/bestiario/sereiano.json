@@ -114,9 +114,16 @@
     {
       "nome": "Mergulho fundo",
       "formas": "todas",
-      "classe": "sem regra ainda",
+      "classe": "regra da ficha",
       "categoria": "inato",
-      "efeito": "desce ao fundo escuro das fossas e às fontes quentes do leito do mar e fica lá, sem equipamento"
+      "efeito": "Mergulha e permanece nas fossas escuras e perto das fontes quentes sem equipamento, respirando pela Habilidade Anfíbio e usando o nado da ficha. O Mestre julga os perigos locais, como o jato de uma fonte quente.",
+      "ativacao": "quando nada rumo ao fundo",
+      "duracao": "enquanto permanece debaixo d’água",
+      "alcance": "o próprio corpo",
+      "area": "o sereiano",
+      "dano": "nenhum",
+      "resistencia": "nenhuma",
+      "limiteDeUso": "contínuo, sem custo"
     },
     {
       "nome": "Lança e besta debaixo d'água",

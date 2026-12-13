@@ -4,8 +4,8 @@
 //! A Habilidade tem o id (a chave em `skills` da ficha), o nome, o grupo
 //! (`combate`, `fisica`, `social`, `saber`), os Atributos que costumam ir com
 //! ela, a descrição e a descrição de cada nível. A Secundária (a chave em
-//! `skills2`) tem o mesmo, sem os Atributos; uma delas (`escapismo`) não
-//! descreve os níveis. A ordem dos arquivos é a da ficha.
+//! `skills2`) tem o mesmo, sem os Atributos. A ordem dos arquivos é a da
+//! ficha.
 
 use serde::Deserialize;
 
@@ -118,12 +118,6 @@ mod tests {
         assert_eq!(skills[0].id, "briga");
         let secondary = load_secondary_skills(&dir).unwrap();
         assert_eq!(secondary.len(), 68);
-        assert_eq!(secondary.iter().map(|s| s.levels.len()).sum::<usize>(), 469);
-        let no_levels: Vec<&str> = secondary
-            .iter()
-            .filter(|s| s.levels.is_empty())
-            .map(|s| s.id.as_str())
-            .collect();
-        assert_eq!(no_levels, ["escapismo"]);
+        assert!(secondary.iter().all(|s| s.levels.len() == 7));
     }
 }

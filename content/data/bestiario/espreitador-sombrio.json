@@ -123,9 +123,16 @@
     {
       "nome": "Uso de veneno",
       "formas": "todas",
-      "classe": "sem regra ainda",
+      "classe": "regra da ficha",
       "categoria": "inato",
-      "efeito": "aplica veneno nas lâminas sem nunca se envenenar ao aplicar. O veneno é o que ele tiver (o Mestre escolhe do catálogo)"
+      "efeito": "Aplica uma dose do veneno que carrega sem risco de se expor no preparo. A dose entra quando a lâmina tira PV após a Absorção ou causa um raspão de Quase-Acerto.",
+      "ativacao": "prepara a lâmina numa ação de Velocidade 5",
+      "duracao": "até o primeiro golpe que inocular ou o fim da cena",
+      "alcance": "a lâmina que prepara",
+      "area": "uma lâmina",
+      "dano": "o do veneno aplicado",
+      "resistencia": "a do veneno aplicado, depois da inoculação",
+      "limiteDeUso": "consome uma dose do veneno que tiver do catálogo, escolhido pelo Mestre"
     },
     {
       "nome": "Golpe na brecha",

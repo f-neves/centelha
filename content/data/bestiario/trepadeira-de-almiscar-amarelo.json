@@ -89,9 +89,16 @@
     {
       "nome": "Névoa de pólen",
       "formas": "todas",
-      "classe": "sem regra ainda",
+      "classe": "regra da ficha",
       "categoria": "substancia",
-      "efeito": "sopra pólen sobre a vítima, que fica atraída pelas flores e se aproxima sem se defender. O corpo guarda 2 doses e produz 1 dose em 6 horas"
+      "efeito": "Quem falha fica Dominado. A única ordem é aproximar-se das flores na primeira oportunidade de se deslocar. A vítima continua podendo se defender.",
+      "ativacao": "sopra uma dose de pólen sobre a vítima numa ação, com o tempo de uma ação utilitária",
+      "duracao": "até o fim da próxima oportunidade de se mover",
+      "alcance": "perto das flores, onde o sopro alcança a vítima",
+      "area": "um alvo que respire o pólen",
+      "dano": "nenhum",
+      "resistencia": "Influência + Ocultismo da trepadeira contra a Defesa Mental do alvo, com o Resistir do livro.",
+      "limiteDeUso": "O corpo guarda 2 doses e produz 1 dose a cada 6 horas. Cada uso gasta 1 dose."
     },
     {
       "nome": "Criação de zumbi de almíscar",

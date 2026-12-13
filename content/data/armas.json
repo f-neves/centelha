@@ -82,6 +82,9 @@
     "id": "florete",
     "nome": "Florete",
     "tipo": "arma",
+    "preco": {
+      "pc": 150
+    },
     "peso": 0.9,
     "descricao": "Lâmina fina e ágil, só de ponta: estoca as frestas (N1) e não corta. Veloz e defensiva, como a Espada Curta.",
     "tags": [
@@ -340,6 +343,9 @@
     "id": "tridente",
     "nome": "Tridente",
     "tipo": "arma",
+    "preco": {
+      "pc": 50
+    },
     "peso": 2,
     "descricao": "Haste média de três pontas: alcance e estocada (N1), arremessável como a Lança. Fura couro e malha e resvala na placa.",
     "tags": [
@@ -409,6 +415,9 @@
     "id": "forcado",
     "nome": "Forcado",
     "tipo": "arma",
+    "preco": {
+      "pc": 25
+    },
     "peso": 2,
     "descricao": "Ferramenta do campo em haste de duas mãos: os dentes finos furam pele (N0) e param em couro duro. Mantém a distância, mas não é arma de guerra: acerta e guarda menos que a Lança.",
     "tags": [

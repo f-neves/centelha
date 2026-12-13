@@ -185,9 +185,16 @@
     {
       "nome": "laços com outras esfinges",
       "formas": "todas",
-      "classe": "sem regra ainda",
+      "classe": "regra da ficha",
       "categoria": "inato",
-      "efeito": "troca saber com esfinges distantes pela mente"
+      "efeito": "Troca saber pela mente com outras esfinges, mesmo distantes. O Mestre julga se consegue falar com uma delas, como uma esfinge conhecida em outra região.",
+      "ativacao": "durante a conversa",
+      "duracao": "enquanto durar a conversa",
+      "alcance": "a critério do Mestre",
+      "area": "as esfinges que participam da conversa",
+      "dano": "nenhum",
+      "resistencia": "nenhuma",
+      "limiteDeUso": "sem custo"
     }
   ],
   "comoLuta": [

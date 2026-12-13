@@ -301,9 +301,8 @@
     },
     {
       "nome": "sentidos aguçados",
-      "descricao": "detecta invisíveis e furtivos",
-      "formas": "todas",
-      "classe": "sem regra ainda"
+      "descricao": "Até 18 m, percebe criaturas invisíveis sem custo. Paredes e Furtividade comum limitam a percepção.",
+      "formas": "todas"
     }
   ],
   "fisiologia": {

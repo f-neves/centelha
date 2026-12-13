@@ -118,16 +118,30 @@
     {
       "nome": "beijo transformador",
       "formas": "todas",
-      "classe": "sem regra ainda",
+      "classe": "regra da ficha",
       "categoria": "inato",
-      "efeito": "beija com as presas um alvo indefeso (paralisado, por exemplo); se nada interromper, em algumas horas a cabeça da vítima se solta do corpo e vira um novo vargouille"
+      "efeito": "Se a vítima falhar no teste, a cabeça se solta do corpo depois de 6 horas e vira um vargouille. Tratar a ferida do beijo a tempo interrompe a transformação. O Mestre julga o cuidado que a ferida pede.",
+      "ativacao": "beija com as presas um alvo indefeso, como alguém Paralisado",
+      "duracao": "6 horas para tratar a ferida se a resistência falhar",
+      "alcance": "toque",
+      "area": "um alvo indefeso",
+      "dano": "nenhum",
+      "resistencia": "Vigor + Resistência contra Dificuldade 10 no momento do beijo",
+      "limiteDeUso": "pela ação de contato com o alvo indefeso. Sem custo"
     },
     {
       "nome": "ferida que não fecha",
       "formas": "todas",
-      "classe": "sem regra ainda",
+      "classe": "regra da ficha",
       "categoria": "inato",
-      "efeito": "o dano da mordida só se cura com Arte de cura; sem ela, a ferida não fecha"
+      "efeito": "Só uma Arte que restaure PV recupera os PV perdidos pela Mordida. O beijo e a peçonha têm regras próprias.",
+      "ativacao": "quando a Mordida causa perda de PV",
+      "duracao": "até a ferida se fechar com uma Arte de cura",
+      "alcance": "o da Mordida",
+      "area": "quem perdeu PV pelo golpe",
+      "dano": "só o da Mordida",
+      "resistencia": "a Defesa normal contra a Mordida",
+      "limiteDeUso": "uma vez por golpe que fira. Sem custo"
     }
   ],
   "comoLuta": [
@@ -171,7 +185,7 @@
       "extraplanar"
     ]
   },
-  "descricao": "Cabeça pouco maior que a humana, de asas de couro e tentáculos no lugar do cabelo, que se esconde em criptas e campos de batalha esquecidos. O grito paralisa, e o beijo transforma a vítima, em horas, num novo vargouille.",
+  "descricao": "Cabeça pouco maior que a humana, de asas de couro e tentáculos no lugar do cabelo, que se esconde em criptas e campos de batalha esquecidos. O grito paralisa, e o beijo pode transformar a vítima num novo vargouille em poucas horas.",
   "lore": [
     {
       "titulo": "Cabeça viva",
@@ -179,7 +193,7 @@
     },
     {
       "titulo": "Praga de cemitérios",
-      "texto": "Não pertence a este mundo, mas se multiplica nele através de suas vítimas, transformando cada beijo em uma sentença de morte lenta e grotesca."
+      "texto": "Vindo de outro mundo, multiplica-se pelas vítimas que sucumbem ao seu beijo."
     }
   ],
   "imagens": [

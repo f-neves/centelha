@@ -160,9 +160,16 @@
     {
       "nome": "presença aterradora",
       "formas": "todas",
-      "classe": "sem regra ainda",
+      "classe": "regra da ficha",
       "categoria": "inato",
-      "efeito": "do tamanho de um urso, a simples aproximação dele assusta presas e rivais"
+      "efeito": "Do tamanho de um urso, o carcaju atroz assusta presas e rivais pela aproximação. Se a cena pedir um teste de medo, como numa aproximação súbita, use Bravura.",
+      "ativacao": "quando o carcaju se aproxima",
+      "duracao": "pela regra do medo da cena, quando couber",
+      "alcance": "até onde sua aproximação é percebida",
+      "area": "as presas e os rivais que o percebem",
+      "dano": "nenhum",
+      "resistencia": "Bravura, quando a cena pedir teste",
+      "limiteDeUso": "contínuo, sem custo"
     }
   ],
   "comoLuta": [
