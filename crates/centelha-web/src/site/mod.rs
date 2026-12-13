@@ -540,7 +540,7 @@ impl Site {
             ),
         });
         // A entrada por link no e-mail (tarefa 081, R41): fora da busca e com `noindex`.
-        let base = self.base.clone();
+        let (base, accounts) = (self.base.clone(), !supabase_meta_from_env().is_empty());
         pages.push(Page {
             path: format!("{}/index.html", entrar_page::PATH),
             html: self.document(
@@ -552,7 +552,7 @@ impl Site {
                     refs: false,
                 },
                 Some("Entrar no Centelha por um link enviado ao seu e-mail, sem senha."),
-                move || view! { <entrar_page::EntrarPage base/> }.into_any(),
+                move || view! { <entrar_page::EntrarPage base accounts/> }.into_any(),
             ),
         });
         // O guia do bestiário, "Como ler as fichas" (`bestiario/guia.astro`): o

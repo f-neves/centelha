@@ -1,12 +1,12 @@
 //! A página `entrar/` (tarefa 081): a entrada **por link no e-mail** (R41), sem senha.
 //!
-//! O gerador desenha a casca inteira (o texto, o formulário, o quadro de quem já entrou, escondido); o
+//! O gerador desenha a casca inteira (o aviso de configuração, o formulário e o quadro de quem já entrou); o
 //! pacote da conta (`centelha-conta`, sem Leptos) é carregado por um `<script type="module">` desta
 //! página e a liga: lê o retorno do link, mostra quem já entrou ou deixa o formulário pedir o link.
 //! O pacote comum, que todas as páginas baixam, não leva o cliente do Supabase.
 //!
-//! Sem WebAssembly a página tem o texto inteiro e o formulário parado. Os `id` são os de
-//! `centelha_conta_api::ids`; um teste confere que todos existem no HTML pronto.
+//! O aviso e o formulário já saem com a visibilidade da configuração do build. Um teste confere que os
+//! `id` de `centelha_conta_api::ids` existem no HTML pronto.
 
 use leptos::prelude::*;
 
@@ -31,25 +31,34 @@ pub mod ids {
     pub const SIGN_OUT: &str = "entrar-sair";
 }
 
-/// O módulo da página. Sem o Supabase configurado (os `<meta>` do `<head>`), só impede o envio do
-/// formulário e não carrega nada: o texto da página não muda. Com ele, carrega o pacote da conta (do mesmo
-/// domínio) e o liga. A prova de hidratação põe a configuração ao servir a página.
+/// O módulo da página. Sem os `<meta>` do Supabase, mostra o aviso e esconde o formulário.
+/// Com a configuração, mostra o formulário e liga o pacote da conta (do mesmo domínio).
 #[must_use]
 pub fn mount_script(base: &str) -> String {
     let url = format!("{base}pkg/{CONTA_PKG_NAME}.js");
     format!(
-        "if (document.querySelector('meta[name=\"centelha-supabase-url\"]')) {{\n  const {{ default: init, conta_montar_entrada }} = await import(\"{url}\");\n  await init();\n  await conta_montar_entrada();\n}} else {{\n  document.getElementById(\"{form}\").addEventListener(\"submit\", (e) => e.preventDefault());\n}}",
-        form = ids::FORM
+        "const configured = !!document.querySelector('meta[name=\"centelha-supabase-url\"]');
+document.getElementById(\"auth-setup\").hidden = configured;
+document.getElementById(\"auth-forms\").hidden = !configured;
+if (configured) {{
+  const {{ default: init, conta_montar_entrada }} = await import(\"{url}\");
+  await init();
+  await conta_montar_entrada();
+}}"
     )
 }
 
 #[component]
-pub fn EntrarPage(base: String) -> impl IntoView {
+pub fn EntrarPage(base: String, accounts: bool) -> impl IntoView {
     let to_tables = nav::url(&base, "mesas");
     let script = mount_script(&base);
     view! {
         <div class="entrar" id=ids::ROOT data-base=base>
             <h1>{TITLE}</h1>
+            <div id="auth-setup" class="aviso" hidden=accounts>
+                <strong>"Área de contas ainda não configurada."</strong>
+                <p class="muted">"Falta ligar o Supabase (banco + login). Veja " <code>"supabase/README.md"</code> " no projeto."</p>
+            </div>
             <div class="entrar-logado" id=ids::LOGGED hidden>
                 <p>"Você já entrou como " <b id=ids::LOGGED_EMAIL></b>"."</p>
                 <p>
@@ -58,29 +67,31 @@ pub fn EntrarPage(base: String) -> impl IntoView {
                     <a href=to_tables>"Ir para Mesas / Fichas"</a>
                 </p>
             </div>
-            <form class="entrar-form" id=ids::FORM novalidate>
-                <p>
-                    "Escreva o e-mail da sua conta. Enviamos um link que entra direto, sem senha: "
-                    "abra o e-mail neste aparelho e clique nele. O link vale uma vez só."
+            <div id="auth-forms" hidden=!accounts>
+                <form class="entrar-form" id=ids::FORM novalidate>
+                    <p>
+                        "Escreva o e-mail da sua conta. Enviamos um link que entra direto, sem senha: "
+                        "abra o e-mail neste aparelho e clique nele. O link vale uma vez só."
+                    </p>
+                    <p>
+                        <label for=ids::EMAIL>"E-mail"</label>
+                        <input
+                            type="email"
+                            id=ids::EMAIL
+                            name="email"
+                            autocomplete="email"
+                            inputmode="email"
+                            spellcheck="false"
+                            required
+                        />
+                    </p>
+                    <p><button type="submit" class="btn" id=ids::SEND>"Enviar o link"</button></p>
+                </form>
+                <p class="entrar-aviso" id=ids::NOTICE role="status"></p>
+                <p class="muted">
+                    "A entrada por link vale só para contas que já existem; ela não cria conta."
                 </p>
-                <p>
-                    <label for=ids::EMAIL>"E-mail"</label>
-                    <input
-                        type="email"
-                        id=ids::EMAIL
-                        name="email"
-                        autocomplete="email"
-                        inputmode="email"
-                        spellcheck="false"
-                        required
-                    />
-                </p>
-                <p><button type="submit" class="btn" id=ids::SEND>"Enviar o link"</button></p>
-            </form>
-            <p class="entrar-aviso" id=ids::NOTICE role="status"></p>
-            <p class="muted">
-                "A entrada por link vale só para contas que já existem; ela não cria conta."
-            </p>
+            </div>
         </div>
         <script type="module" inner_html=script></script>
     }
