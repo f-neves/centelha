@@ -86,11 +86,11 @@ pub fn EntrarPage(base: String, accounts: bool) -> impl IntoView {
                         />
                     </p>
                     <p><button type="submit" class="btn" id=ids::SEND>"Enviar o link"</button></p>
+                    <p class="muted">
+                        "A entrada por link vale só para contas que já existem; ela não cria conta."
+                    </p>
                 </form>
                 <p class="entrar-aviso" id=ids::NOTICE role="status"></p>
-                <p class="muted">
-                    "A entrada por link vale só para contas que já existem; ela não cria conta."
-                </p>
             </div>
         </div>
         <script type="module" inner_html=script></script>

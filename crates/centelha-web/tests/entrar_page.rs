@@ -109,6 +109,29 @@ fn the_page_has_the_whole_text_without_webassembly() {
 }
 
 #[test]
+fn the_notice_and_the_form_follow_the_configuration_of_the_build() {
+    use leptos::prelude::*;
+    let attrs = |html: &str, id: &str| -> String {
+        let (_, tail) = html.split_once(&format!("id=\"{id}\"")).unwrap();
+        tail.split_once('>').unwrap().0.to_string()
+    };
+    for accounts in [true, false] {
+        let html =
+            view! { <entrar_page::EntrarPage base="/centelha/".to_string() accounts/> }.to_html();
+        assert_eq!(
+            attrs(&html, "auth-setup").contains(" hidden"),
+            accounts,
+            "{accounts}"
+        );
+        assert_eq!(
+            attrs(&html, "auth-forms").contains(" hidden"),
+            !accounts,
+            "{accounts}"
+        );
+    }
+}
+
+#[test]
 fn the_sign_in_link_is_in_every_page_with_the_address_of_the_page() {
     let site = Site::load(&content_dir(), "/centelha/").unwrap();
     let pages = site.pages();

@@ -227,7 +227,7 @@ export async function checkAccountPart(env, rel, ctx, viewer) {
     const { page, hydrateMs } = await open(rel, { ready: READY });
     summary = `ilhas em ${hydrateMs} ms`;
     const hidden = (id) => ev(page, `document.getElementById(${JSON.stringify(id)}).hidden`);
-    if ((await hidden('entrar-logado')) !== false || (await hidden('entrar-form')) !== true) problem('com sessão o quadro de quem entrou devia aparecer e o formulário sumir');
+    if ((await hidden('entrar-logado')) !== false || (await ev(page, "document.getElementById('entrar-form').getClientRects().length")) !== 0) problem('com sessão o quadro de quem entrou devia aparecer e o formulário sumir');
     if ((await text(page, '#entrar-logado-email')) !== user.email) problem(`o e-mail do aviso: ${await text(page, '#entrar-logado-email')}`);
     if (callsTo('/auth/v1/otp').length) problem('quem já entrou pediu um link');
     await ev(page, "document.getElementById('entrar-sair').click()");
@@ -266,7 +266,7 @@ export async function checkAccountPart(env, rel, ctx, viewer) {
     summary = `ilhas em ${hydrateMs} ms`;
     if (!/venceu ou já foi usado/.test((await text(page, '#entrar-aviso')) ?? '')) problem(`o link vencido: ${await text(page, '#entrar-aviso')}`);
     if ((await ev(page, 'location.hash')) !== '') problem('a # do erro ficou no endereço');
-    if ((await ev(page, "document.getElementById('entrar-form').hidden")) !== false) problem('com o link vencido o formulário devia continuar');
+    if (!(await ev(page, "document.getElementById('entrar-form').getClientRects().length"))) problem('com o link vencido o formulário devia continuar');
     return summary;
   }
 
@@ -277,7 +277,7 @@ export async function checkAccountPart(env, rel, ctx, viewer) {
     const { page, hydrateMs } = await open(rel, { ready: READY });
     summary = `ilhas em ${hydrateMs} ms`;
     const loggedHidden = await ev(page, "document.getElementById('entrar-logado').hidden");
-    const formHidden = await ev(page, "document.getElementById('entrar-form').hidden");
+    const formHidden = (await ev(page, "document.getElementById('entrar-form').getClientRects().length")) === 0;
     if (callsTo('/auth/v1/token').length !== 1) problem(`a renovação foi pedida ${callsTo('/auth/v1/token').length} vez(es), e devia ser 1`);
     if (renews) {
       if (loggedHidden !== false || formHidden !== true) problem('a sessão renovada devia valer como quem já entrou');
