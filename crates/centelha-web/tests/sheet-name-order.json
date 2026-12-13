@@ -1,6 +1,6 @@
 {
  "note": "A ordem dos nomes na ficha do site atual (renderSkills e renderSecondary de src/lib/ficha-engine.ts, localeCompare pt com sensitivity base), grupo a grupo, lida da página no navegador por tools/site/sheet-name-order.mjs.",
- "fonte": "1b269744107782a82e0445a4e610e23d65b3ee06",
+ "fonte": "6efc55c2dcb49e2481cf763bf54d5d03ba518e2c",
  "skills": [
   {
    "group": "Combate",

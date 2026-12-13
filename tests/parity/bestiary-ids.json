@@ -1,8 +1,8 @@
 {
  "source": {
-  "commit": "1b269744107782a82e0445a4e610e23d65b3ee06",
-  "commitDate": "2026-12-12T07:49:20-03:00",
-  "contentCommit": "1b269744107782a82e0445a4e610e23d65b3ee06",
+  "commit": "6efc55c2dcb49e2481cf763bf54d5d03ba518e2c",
+  "commitDate": "2026-12-13T16:58:38-03:00",
+  "contentCommit": "6efc55c2dcb49e2481cf763bf54d5d03ba518e2c",
   "forced": false,
   "generator": "tools/parity/gen-references.mjs"
  },
