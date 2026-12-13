@@ -4,8 +4,8 @@
 //! A Habilidade tem o id (a chave em `skills` da ficha), o nome, o grupo
 //! (`combate`, `fisica`, `social`, `saber`), os Atributos que costumam ir com
 //! ela, a descrição e a descrição de cada nível. A Secundária (a chave em
-//! `skills2`) tem o mesmo, sem os Atributos; uma delas (`escapismo`) não
-//! descreve os níveis. A ordem dos arquivos é a da ficha.
+//! `skills2`) tem o mesmo, sem os Atributos. A ordem dos arquivos é a da
+//! ficha.
 
 use serde::Deserialize;
 
