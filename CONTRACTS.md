@@ -61,7 +61,7 @@ xtask              (sozinho; não é dependência de ninguém)
 - Catálogos da fase 2, no molde do `glossary` (`parse_*(&str) -> Result<Vec<_>, DataError>`, `load_*(content_dir)` só no nativo; campo desconhecido não dá erro; id vazio ou repetido dá `Invalid`):
   - `techniques::{Technique, TechniqueKind, TechniqueCost}`, de `tecnicas.json`, com `parse_techniques`/`load_techniques`;
   - `paths::{Path, Track}`, de `caminhos.json` (as Proezas), com `parse_paths`/`load_paths`. O tipo `Path` não é reexportado na raiz (o nome coincide com `std::path::Path`): use `paths::Path`;
-  - `arts::{Art, ArtCategory, ArtLevel, ArtCost, ArtGrid}`, de `artes.json`, com `parse_arts`/`load_arts`;
+  - `arts::{Art, ArtCategory, ArtLevel, ArtGrid}`, de `artes.json`, com `parse_arts`/`load_arts`;
   - `effects::{Effect, EffectArt, EffectParameter, ParameterKind, EffectGrid}`, de `efeitos.json` (`EffectParameter.mold`, o `molde` do parâmetro que mede corpo, desde o PR 96), com `parse_effects`/`load_effects`;
   - `element_vocab` (PR 99), de `elementos-vocab.json`: `ElementGroup { name, words }`, `ElementVocabulary { groups, labels: BTreeMap }` com `words() -> Vec<&str>` (grupo por grupo, na ordem do arquivo) e `label(&str) -> Option<&str>`; `parse_element_vocabulary(&str) -> Result<_, DataError>` (vale em WebAssembly) e, no nativo, `load_element_vocabulary(&Path)`. Campo desconhecido não dá erro, `rotulos` é opcional, palavra vazia dá `Invalid` em `grupos[g].palavras[w]`.
   - em `Rules`: `rules::{FeatScales, FeatScaleTrack}` e `Rules::feat_scales` (`escalasProeza.trilhas`);

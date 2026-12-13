@@ -1,7 +1,7 @@
 //! As Artes: `content/data/artes.json`.
 //!
 //! Cada Arte tem a categoria (elemental ou universal), o atributo de
-//! conjuração, os níveis (nome, efeito, custo em Mana e exemplos) e o bloco
+//! conjuração, os níveis (nome, efeito e exemplos) e o bloco
 //! `grid` que a mesa lê.
 
 use serde::Deserialize;
@@ -26,13 +26,6 @@ impl ArtCategory {
     }
 }
 
-/// O custo de um nível da Arte.
-#[derive(Debug, Clone, Copy, PartialEq, Default, Deserialize)]
-pub struct ArtCost {
-    #[serde(default)]
-    pub mana: Option<f64>,
-}
-
 /// Um nível da Arte (`niveis[]`).
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 pub struct ArtLevel {
@@ -42,8 +35,6 @@ pub struct ArtLevel {
     pub name: String,
     #[serde(rename = "efeito")]
     pub effect: String,
-    #[serde(rename = "custo", default)]
-    pub cost: ArtCost,
     #[serde(rename = "exemplos", default)]
     pub examples: Vec<String>,
 }
@@ -101,14 +92,14 @@ mod tests {
     use super::*;
 
     const ONE: &str = r##"{"id":"fogo","nome":"Fogo","categoria":"elemental","atributo_conjuracao":"inteligencia",
-        "niveis":[{"nivel":1,"nome":"Faísca","efeito":"x","custo":{"mana":1},"exemplos":["a"]}],
+        "niveis":[{"nivel":1,"nome":"Faísca","efeito":"x","exemplos":["a"]}],
         "aliases":[],"pendente":false,"grid":{"elemento":null,"cor":"#f00","dadoPorNivel":1,"danoBruto":false}}"##;
 
     #[test]
     fn reads_an_art() {
         let a = &parse_arts(&format!("[{ONE}]")).unwrap()[0];
         assert_eq!(a.category, ArtCategory::Elemental);
-        assert_eq!(a.levels[0].cost.mana, Some(1.0));
+        assert_eq!(a.levels[0].examples, ["a"]);
         assert_eq!(a.grid.as_ref().unwrap().element, None);
     }
 
