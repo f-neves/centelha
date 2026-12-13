@@ -92,7 +92,7 @@ mod tests {
     use super::*;
 
     const ONE: &str = r##"{"id":"fogo","nome":"Fogo","categoria":"elemental","atributo_conjuracao":"inteligencia",
-        "niveis":[{"nivel":1,"nome":"Faísca","efeito":"x","exemplos":["a"]}],
+        "niveis":[{"nivel":1,"nome":"Faísca","efeito":"x","custo":{"mana":1},"exemplos":["a"]}],
         "aliases":[],"pendente":false,"grid":{"elemento":null,"cor":"#f00","dadoPorNivel":1,"danoBruto":false}}"##;
 
     #[test]
