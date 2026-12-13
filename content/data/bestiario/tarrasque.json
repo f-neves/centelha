@@ -130,9 +130,16 @@
     {
       "nome": "fúria implacável",
       "formas": "todas",
-      "classe": "sem regra ainda",
+      "classe": "regra da ficha",
       "categoria": "inato",
-      "efeito": "abaixo da metade dos PV, ganha mais um ataque por rodada"
+      "efeito": "Fica Enfurecida, pela condição do livro. Aplica as penalidades de Ferimento e usa o Multiataque da ficha.",
+      "ativacao": "quando seus PV caem abaixo da metade do máximo",
+      "duracao": "enquanto estiver abaixo da metade dos PV máximos",
+      "alcance": "o próprio corpo",
+      "area": "a tarrasque",
+      "dano": "nenhum",
+      "resistencia": "nenhuma",
+      "limiteDeUso": "enquanto cumprir o gatilho. Sem custo"
     },
     {
       "nome": "Regeneração 40",
@@ -209,9 +216,16 @@
     {
       "nome": "investida destruidora",
       "formas": "todas",
-      "classe": "sem regra ainda",
+      "classe": "regra da ficha",
       "categoria": "inato",
-      "efeito": "atropela tudo no caminho, sem ligar para terreno nem estrutura leve"
+      "efeito": "A tarrasque atravessa o terreno pela regra de movimento e atropela quem estiver no caminho. O Mestre julga se uma estrutura no trajeto cede ao peso da criatura.",
+      "ativacao": "declara Atropelar e segue o Preparo dessa ação",
+      "duracao": "enquanto segue correndo, com a Recuperação de Atropelar no fim",
+      "alcance": "o trajeto que ela percorre",
+      "area": "quem estiver no caminho",
+      "dano": "o de Atropelar",
+      "resistencia": "Esquivar ou Parar, pela regra de Atropelar",
+      "limiteDeUso": "o da ação de Atropelar"
     },
     {
       "nome": "Multiataque",

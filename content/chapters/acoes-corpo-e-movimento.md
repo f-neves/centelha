@@ -99,7 +99,7 @@ A altitude aqui fica sem metros. O **Mestre diz** em que faixa está quem voa. A
 
 | Faixa | O que é | Quem o alcança |
 |---|---|---|
-| **Rente** | voando colado ao chão ou a uma superfície | todo mundo, como no corpo a corpo; quem voa não tem o −2 de terreno alto contra o chão |
+| **Rente** | voando colado ao chão ou a uma superfície | todo mundo, como no corpo a corpo. O alvo no chão não sofre a penalidade de terreno alto contra quem voa Rente |
 | **No ar** | acima do alcance de um golpe de quem está de pé | haste, ataque natural longo, tiro, arremesso e Arte (o corpo a corpo comum não chega) |
 | **Alto** | longe o bastante para sair do campo da luta | só tiro de longe e Arte de alcance; quem voa escolhe quando desce |
 
@@ -107,7 +107,7 @@ Sem espaço para abrir as asas (corredor estreito, copa fechada, dentro de casa)
 
 ### Golpe entre quem voa e quem está no chão
 
-- Quem voa **acima** do alvo ataca com o **−2 de terreno alto** (Vantagem tática, em [Combate](/regras/combate#vantagem-tática-posição-e-número)).
+- Contra um ataque de quem voa **acima**, o alvo sofre **−2 na Defesa** por terreno alto (Vantagem tática, em [Combate](/regras/combate#vantagem-tática-posição-e-número)).
 - Quem voa luta com o **Tamanho da postura atual**: de asas abertas, o Tamanho maior.
 - Contra quem está **no ar**, o chão só alcança pela faixa dele. O Mestre decide.
 - **Arte contra quem voa**: a regra de área e volume está em [Combate](/regras/combate#contra-area): a área no chão não pega quem voa acima, o volume pega quem está dentro.
@@ -221,9 +221,9 @@ Esta ação tem **duas faces**, e confundi-las é o erro comum.
 | **35** | muralha de castelo, portão de cidade, ponte de pedra |
 | **40** | torre de cantaria, portão de cidadela, parede mestra de fortaleza |
 
-Como o teto mortal de Atributo + Habilidade é 12, **Dificuldade 20 é o limite do que um homem excepcional arromba** com meia chance.
+Um humano com Força 6, Atletismo 6 e Centelha 0 rola **6d6**. Sem outros bônus, ele supera a **Dificuldade 20** em cerca de 55% das vezes.
 
-De 25 para cima é território de Proeza, Arte ou aríete. Acima de 30, só a Centelha chega lá, e a Proeza Quebra-Muralhas existe para esse território.
+De 25 para cima, Proezas, Artes e máquinas de cerco podem fazer o que a força de uma pessoa costuma deixar de pé. O Mestre julga o que o aríete pode romper pelo equipamento e pelo obstáculo. A Técnica Derrubar Torres, de [Quebra-Muralhas](/caminhos/quebra-muralhas), dá +15 em Romper contra muralha ou torre.
 
 **A Margem compra** · silêncio e inteireza. Sem Margem, a coisa cede com estrondo e em pedaços. Com uma Margem, cede limpa, e a porta ainda fecha depois. Com duas, cede em silêncio. Numa fuga, essa diferença é a fuga inteira.
 
@@ -332,7 +332,7 @@ Repare que a régua de carga e a de altura se encontram: a **Leve** termina exat
 
 **FAA = Força × 2 + Atletismo + Arremesso**, de 2 a 24.
 
-A **Máxima**, na melhor situação possível (correndo e girando), é **7 × FAA^0,7 ÷ peso^0,4** metros, com o peso em kg. Só se arremessa até um quarto de P (a terceira das três alturas), e a partir de 80% desse teto a distância cai em linha reta até zero. A queda é intencional: perto do teto de Força a distância desaba até zero, e onde a tabela da ficha diz "não arremessa", o objeto é pesado demais para esse arremessador. A fórmula vale de 100 g para cima: abaixo disso a distância cai com o peso (o ápice é 100 g, como diz "O que o motor já responde").
+A **Máxima**, na melhor situação possível (correndo e girando), é **7 × FAA^0,7 ÷ peso^0,4** metros, com o peso em kg. A partir de 80% de P/4, a distância cai em linha reta. Em P/4 (a terceira das três alturas), ela chega a zero e o objeto já não pode ser arremessado. A queda é intencional: perto do teto de Força a distância desaba até zero, e onde a tabela da ficha diz "não arremessa", o objeto é pesado demais para esse arremessador. A fórmula vale de 100 g para cima: abaixo disso a distância cai com o peso (o ápice é 100 g, como diz "O que o motor já responde").
 
 A **Funda** e o **atlatl** dobram a Máxima final. Calcula-se a Máxima normal pela fórmula e dobra-se o resultado. A pedra de 100 g de uma Funda vai a 93, 176, 245 e 325 m com FAA 4, 10, 16 e 24. O peso de cada arma de Arremesso está na coluna Peso da tabela de [Armas & Armaduras](/regras/armas-e-armaduras).
 
@@ -361,11 +361,11 @@ A **Funda** e o **atlatl** dobram a Máxima final. Calcula-se a Máxima normal p
 
 **O peso vem depois do formato:** o que passa de P/8 (o fim da faixa Mínima da carga) sai com as duas, seja qual for o formato.
 
-**A descrição muda a mão.** A Firula pode mudar como o objeto sai: amarrar uma corda no barrilete e girá-lo com uma mão, enfiar os dedos na fenda da pedra grande, girar o saco pela boca. A palavra final é do Mestre.
+**A descrição muda a mão.** A Firula pode mudar como o objeto sai: amarrar uma corda no barrilete e girá-lo com uma mão, enfiar os dedos na fenda da pedra grande, girar o saco pela boca. A palavra final é do Mestre. Acima de P/8, o lançamento ainda exige as duas mãos.
 
 **Lançar com as duas o que sairia de uma** vai à metade da Máxima. Quem lança com as duas não segura escudo nem arma naquele golpe.
 
-**A Máxima não é a Efetiva.** A **Efetiva** é um número da arma (coluna Efetiva em [Armas & Armaduras](/regras/armas-e-armaduras)): até ela você acerta sem a distância atrapalhar, seja quem for, e além dela a mira custa −3 por meia Efetiva.
+**A Máxima não é a Efetiva.** A **Efetiva** é um número da arma (coluna Efetiva em [Armas & Armaduras](/regras/armas-e-armaduras)): ela é medida para um alvo Médio e vale para qualquer arremessador. Até ela, a distância não atrapalha a mira. Além dela, cada meia Efetiva custa −3 no acerto e acrescenta 1 Tick de voo (ver [Distância e tempo de voo](/regras/combate#distância-e-tempo-de-voo)).
 
 A Efetiva pode passar da Máxima: com FAA 2 e um pilum de 2 kg a Máxima é de uns 8,6 m, contra 12 m de Efetiva, e quem arremessa joga sempre sem penalidade. Já a Máxima é o teto de verdade: passou dela, o objeto cai antes e não há jogada a fazer.
 
@@ -386,7 +386,7 @@ O detalhe que surpreende todo mundo é que a curva tem ápice em **100 gramas**:
 - **Equilibrar-se.** Atravessar viga, telhado, corda ou terreno instável. Direta, Destreza + Atletismo, secundária Equilíbrio.
 - **Acrobacia.** Rolar, passar por baixo, torcer o corpo para caber onde ele não cabe. Reflexiva, Destreza + Atletismo, secundária Ginástica.
 - **Cavalgar e conduzir.** A diferença para o resto da família é que aqui o veículo tem opinião, e o cavalo em particular tem medo, cansaço e vontade própria. Direta, Destreza + Cavalgar.
-- **Escapar de amarras.** Corda, algema, saco. Nunca aparece numa hora conveniente. Acumulada, Destreza + Prestidigitação, secundária Escapismo. O que interessa quase sempre é o tempo até soltar. Quem está amarrado está **Imobilizado** sem agarrão. Tenta se soltar sozinho, e essa tentativa sofre uma penalidade grande para agir ([Combate](/regras/combate), Manobras).
+- **Escapar de amarras.** Corda, algema, saco. Nunca aparece numa hora conveniente. Acumulada, Destreza + Prestidigitação, secundária Escapismo. O que interessa quase sempre é o tempo até soltar. Quem está amarrado está **Imobilizado** sem agarrão. Pode tentar se soltar sozinho. A penalidade entra no resultado de cada jogada antes de contar o progresso. Vale a penalidade da fonte. Se ela não der uma, o Mestre julga pelo aperto, como uma corda frouxa ou gelo até o peito (ver [Combate](/regras/combate), Manobras).
 - **Escapar de rede, de boleadeira, de Arte que prende e de agarrão.** Quem está **Preso** (rede, boleadeira, Arte que prende) escapa pela jogada que a arma ou a Arte indicam. Na **rede** e na **boleadeira** é **Força + Atletismo** (secundária Escapismo) contra o total do lançamento. **Preso pela Rede**: −2 na Esquiva e −2 no Bloqueio, e mais −1 em cada por grau de Margem do lançamento, sem teto. **Preso pela boleadeira** (pelas pernas): Esquiva −4. Cada tentativa gasta a ação. Quem está **Agarrado** não rola: quando quem o controla erra, os papéis se invertem e ele passa a controlar, podendo continuar ou soltar ([Combate](/regras/combate), Manobras).
 - **Agarrar, imobilizar, derrubar, empurrar** vivem no capítulo de [Combate](/regras/combate), seção Manobras, porque é corpo contra corpo com intenção de controlar em vez de ferir.
 

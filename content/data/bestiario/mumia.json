@@ -125,9 +125,16 @@
     {
       "nome": "ataduras",
       "formas": "todas",
-      "classe": "sem regra ainda",
+      "classe": "regra da ficha",
       "categoria": "inato",
-      "efeito": "as camadas de pano e resina seguram parte do corte e da estocada"
+      "efeito": "As ataduras endurecidas são a Couraça da múmia. Aplique a Absorção da ficha e a resistência a Perfuração quando o golpe for desse tipo.",
+      "ativacao": "contínua",
+      "duracao": "permanente",
+      "alcance": "o próprio corpo",
+      "area": "a criatura",
+      "dano": "nenhum",
+      "resistencia": "nenhuma",
+      "limiteDeUso": "contínuo, sem custo"
     }
   ],
   "comoLuta": [

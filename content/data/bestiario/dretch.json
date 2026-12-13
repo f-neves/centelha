@@ -163,9 +163,16 @@
     {
       "nome": "telepatia",
       "formas": "todas",
-      "classe": "sem regra ainda",
+      "classe": "regra da ficha",
       "categoria": "inato",
-      "efeito": "fala com a mente de qualquer criatura a até 30 m, sem língua em comum"
+      "efeito": "Fala pela mente com quem aceita ouvi-lo, mesmo sem uma língua em comum.",
+      "ativacao": "durante a conversa",
+      "duracao": "enquanto durar a conversa",
+      "alcance": "30 m",
+      "area": "qualquer criatura ao alcance que aceite o contato",
+      "dano": "nenhum",
+      "resistencia": "nenhuma",
+      "limiteDeUso": "sem custo"
     },
     {
       "nome": "imune a veneno",

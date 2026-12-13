@@ -218,7 +218,44 @@
     "id": "escapismo",
     "nome": "Escapismo",
     "grupo": "corpo",
-    "descricao": "Soltar-se do que prende: corda, algema, saco, corrente, rede e o que a Arte de prender fecha em volta. É virar o pulso, encolher a mão para fora do ferro, achar a ponta do nó e sair sem arrebentar nada. Serve a quem está Preso (rede, Arte de prender) e a quem está Imobilizado sem agarrão (amarrado, preso em gelo) e tenta se soltar sozinho. O Agarrado não rola nada, e o agarrão do corpo a corpo não é Escapismo: tem regra própria em Combate. Fica ao lado da Ginástica, que é passar por um vão: o Escapismo é a técnica de quem já está preso. Soltar-se de dentro é Escapismo; abrir o fecho com gazua é Abrir Mecanismos. A regra de escapar de cada estado (Preso, Agarrado, Imobilizado) está em Corpo e Movimento e em Combate."
+    "descricao": "Soltar-se do que prende: corda, algema, saco, corrente, rede e o que a Arte de prender fecha em volta. É virar o pulso, encolher a mão para fora do ferro, achar a ponta do nó e sair sem arrebentar nada. Serve a quem está Preso (rede, Arte de prender) e a quem está Imobilizado sem agarrão (amarrado, preso em gelo) e tenta se soltar sozinho. O Agarrado não rola nada, e o agarrão do corpo a corpo não é Escapismo: tem regra própria em Combate. Fica ao lado da Ginástica, que é passar por um vão: o Escapismo é a técnica de quem já está preso. Soltar-se de dentro é Escapismo; abrir o fecho com gazua é Abrir Mecanismos. A regra de escapar de cada estado (Preso, Agarrado, Imobilizado) está em Corpo e Movimento e em Combate.",
+    "niveis": [
+      {
+        "nivel": 0,
+        "rotulo": "Leigo",
+        "texto": "Se atrapalha para achar a ponta de uma amarra simples."
+      },
+      {
+        "nivel": 1,
+        "rotulo": "Iniciado",
+        "texto": "Pratica com cordas frouxas, quando tem tempo."
+      },
+      {
+        "nivel": 2,
+        "rotulo": "Competente",
+        "texto": "Tem prática com nós comuns e algemas mal ajustadas."
+      },
+      {
+        "nivel": 3,
+        "rotulo": "Profissional",
+        "texto": "Artista de feira, ensaia fugas de sacos, correntes e baús."
+      },
+      {
+        "nivel": 4,
+        "rotulo": "Perito",
+        "texto": "Treina fugas em posições apertadas, com pouco espaço para se mover."
+      },
+      {
+        "nivel": 5,
+        "rotulo": "Mestre",
+        "texto": "Prepara seu número com as amarras escolhidas pelo público."
+      },
+      {
+        "nivel": 6,
+        "rotulo": "Lendário",
+        "texto": "A cidade ainda discute como saiu da cela diante dos guardas."
+      }
+    ]
   },
   {
     "id": "escalada",

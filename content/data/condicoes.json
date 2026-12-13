@@ -18,7 +18,7 @@
     {
       "id": "imobilizado", "nome": "Imobilizado", "icone": "⛓", "grupo": "posicao", "cor": "perigo",
       "defesa": -4, "zeraDefesa": true,
-      "nota": "Chave de Braço, amarrado, preso em gelo: não age, nem com Firula; Esquiva e Bloqueio 0 (livro, Combate Físico; não a Defesa de agarrão). O Grid e a aba Combate ainda aplicam −4, até lerem a marca de Defesa zerada.",
+      "nota": "Chave de Braço, amarrado, preso em gelo: não age, nem com Firula; Esquiva e Bloqueio 0 (livro, Combate Físico; não a Defesa de agarrão). Quem está imobilizado sem agarrão pode tentar se soltar, pela regra de Combate e Corpo e Movimento. O Grid e a aba Combate ainda aplicam −4, até lerem a marca de Defesa zerada.",
       "fonte": "combateTatico · surpreso, cego ou imobilizado"
     },
     {
@@ -28,7 +28,7 @@
     {
       "id": "flanqueado", "nome": "Flanqueado", "icone": "↹", "grupo": "posicao", "cor": "alerta",
       "defesa": -2,
-      "nota": "Não é condição: lembrete do modificador de flanco do livro (Vantagem tática). Atacado pelo lado ou pelas costas, não pode usar a melhor defesa contra você. Vale em todo ataque com jogada, e o Mestre aprova a posição.",
+      "nota": "Modificador de flanco ou de costas (Vantagem tática). O alvo usa a melhor Defesa disponível para o golpe, com −2. Vale em todo ataque com jogada, quando o Mestre aprova a posição.",
       "fonte": "combateTatico · flanco ou pelas costas"
     },
     {
@@ -70,7 +70,7 @@
     {
       "id": "terreno-alto", "nome": "Terreno alto", "icone": "⛰", "grupo": "posicao", "cor": "bom",
       "ataque": 2,
-      "nota": "Posição superior: +2 ao acerto contra quem está abaixo.",
+      "nota": "No livro, o alvo abaixo sofre −2 na Defesa contra esse ataque, com piso 0. O Mestre julga a posição. O lembrete soma +2 ao Acerto no rastreador. No livro, o ajuste na Defesa do alvo é manual.",
       "fonte": "combateTatico"
     },
     {
@@ -265,7 +265,7 @@
     },
     {
       "id": "voando", "nome": "Voando", "icone": "🕊", "grupo": "arcano", "cor": "bom",
-      "nota": "O estado de quem voa (Voar, em Corpo e Movimento). Fora do alcance de quem luta no chão, salvo na faixa Rente (colado ao chão ou a uma superfície), onde todo mundo se alcança como no corpo a corpo: corpo a corpo só de quem também voa ou tem alcance. Perder o voo é cair pela tabela de Queda; Recobrar o voo é Reflexiva, e quem está Atordoado, Paralisado, Imobilizado ou Inconsciente não a rola: só cai."
+      "nota": "O estado de quem voa (Voar, em Corpo e Movimento). Na faixa Rente, todo mundo se alcança como no corpo a corpo. Nas outras faixas, valem os alcances de Voar. Perder o voo é cair pela tabela de Queda; Recobrar o voo é Reflexiva, e quem está Atordoado, Paralisado, Imobilizado ou Inconsciente não a rola: só cai."
     },
     {
       "id": "fora-do-tempo",

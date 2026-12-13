@@ -115,9 +115,16 @@
     {
       "nome": "arma que derrete",
       "formas": "todas",
-      "classe": "sem regra ainda",
+      "classe": "regra da ficha",
       "categoria": "inato",
-      "efeito": "a arma que fica muito tempo em contato com ela começa a derreter"
+      "efeito": "O Mestre julga quando o contato prolongado com o calor começa a derreter uma arma, como uma lâmina presa no dorso. Se a arma se avariar, aplique a Integridade do equipamento.",
+      "ativacao": "contato prolongado com o Calor abrasador",
+      "duracao": "até o conserto, se houver avaria",
+      "alcance": "contato",
+      "area": "a arma exposta",
+      "dano": "pela Integridade do equipamento",
+      "resistencia": "o Mestre julga pela arma e pela exposição",
+      "limiteDeUso": "enquanto houver contato, sem custo"
     },
     {
       "nome": "agarrar",

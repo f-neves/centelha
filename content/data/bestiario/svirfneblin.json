@@ -125,9 +125,16 @@
     {
       "nome": "Inconspícuo",
       "formas": "todas",
-      "classe": "sem regra ainda",
+      "classe": "regra da ficha",
       "categoria": "inato",
-      "efeito": "magia de adivinhação tem dificuldade de achá-lo"
+      "efeito": "Contra um Efeito de adivinhação que já pede Defesa ou jogada de resistência, aplica o +2 da Resistência à magia uma única vez. Observar um lugar com Olho Distante segue a regra do Efeito.",
+      "ativacao": "quando um Efeito de adivinhação tenta encontrá-lo",
+      "duracao": "enquanto o Efeito se aplica",
+      "alcance": "o próprio corpo",
+      "area": "o svirfneblin",
+      "dano": "nenhum",
+      "resistencia": "nenhuma",
+      "limiteDeUso": "contínuo, sem custo"
     }
   ],
   "comoLuta": [

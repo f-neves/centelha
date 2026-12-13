@@ -4337,9 +4337,16 @@
     {
      "nome": "cerdas urticantes",
      "formas": "todas",
-     "classe": "sem regra ainda",
+     "classe": "regra da ficha",
      "categoria": "substancia",
-     "efeito": "esfrega o abdome e solta cerdas que irritam a pele, os olhos e as mucosas de quem está perto; não é ataque com dano. O corpo guarda 2 doses e produz 1 dose em 6 horas"
+     "efeito": "As cerdas irritam a pele, os olhos e as mucosas. Quem falha fica Ofuscado.",
+     "ativacao": "esfrega o abdome e lança uma dose, pela ação de projétil natural em área",
+     "duracao": "enquanto a irritação das cerdas atrapalhar a visão, a critério do Mestre",
+     "alcance": "perto da aranha, até onde as cerdas chegam",
+     "area": "quem é atingido pelas cerdas, a critério do Mestre",
+     "dano": "nenhum",
+     "resistencia": "Vigor + Resistência contra Dificuldade 10",
+     "limiteDeUso": "O corpo guarda 2 doses e produz 1 dose a cada 6 horas. Cada uso gasta 1 dose."
     },
     {
      "nome": "teia",
@@ -4630,8 +4637,39 @@
    },
    {
     "nome": "cerdas urticantes",
-    "descricao": "esfrega o abdome e solta cerdas que irritam a pele, os olhos e as mucosas de quem está perto; não é ataque com dano. O corpo guarda 2 doses e produz 1 dose em 6 horas",
-    "classe": "sem regra ainda"
+    "descricao": "As cerdas irritam a pele, os olhos e as mucosas. Quem falha fica Ofuscado. Ativação: esfrega o abdome e lança uma dose, pela ação de projétil natural em área. Duração: enquanto a irritação das cerdas atrapalhar a visão, a critério do Mestre. Alcance: perto da aranha, até onde as cerdas chegam. Área: quem é atingido pelas cerdas, a critério do Mestre. Dano: nenhum. Resistência: Vigor + Resistência contra Dificuldade 10. Limite de uso: O corpo guarda 2 doses e produz 1 dose a cada 6 horas. Cada uso gasta 1 dose",
+    "classe": "regra da ficha",
+    "texto": "As cerdas irritam a pele, os olhos e as mucosas. Quem falha fica Ofuscado",
+    "campos": [
+     {
+      "rotulo": "Ativação",
+      "valor": "esfrega o abdome e lança uma dose, pela ação de projétil natural em área"
+     },
+     {
+      "rotulo": "Duração",
+      "valor": "enquanto a irritação das cerdas atrapalhar a visão, a critério do Mestre"
+     },
+     {
+      "rotulo": "Alcance",
+      "valor": "perto da aranha, até onde as cerdas chegam"
+     },
+     {
+      "rotulo": "Área",
+      "valor": "quem é atingido pelas cerdas, a critério do Mestre"
+     },
+     {
+      "rotulo": "Dano",
+      "valor": "nenhum"
+     },
+     {
+      "rotulo": "Resistência",
+      "valor": "Vigor + Resistência contra Dificuldade 10"
+     },
+     {
+      "rotulo": "Limite de uso",
+      "valor": "O corpo guarda 2 doses e produz 1 dose a cada 6 horas. Cada uso gasta 1 dose."
+     }
+    ]
    },
    {
     "nome": "teia",
@@ -10190,9 +10228,16 @@
     {
      "nome": "medonho",
      "formas": "todas",
-     "classe": "sem regra ainda",
+     "classe": "regra da ficha",
      "categoria": "inato",
-     "efeito": "quem vê o balor pela primeira vez sente o calor e o terror de uma calamidade viva; o corpo quer fugir antes de qualquer golpe"
+     "efeito": "O calor anuncia o balor antes que ele erga a arma. O Mestre julga se a cena pede um teste de Bravura, como quando o calor anuncia a chegada do balor.",
+     "ativacao": "quando sua presença assusta na cena",
+     "duracao": "a do medo da cena",
+     "alcance": "a quem percebe a criatura",
+     "area": "quem o Mestre julgar afetado pela cena",
+     "dano": "nenhum",
+     "resistencia": "teste de Bravura, pela regra do medo da cena",
+     "limiteDeUso": "pela regra do medo da cena. Sem custo"
     },
     {
      "nome": "Multiataque",
@@ -10728,8 +10773,39 @@
    },
    {
     "nome": "medonho",
-    "descricao": "quem vê o balor pela primeira vez sente o calor e o terror de uma calamidade viva; o corpo quer fugir antes de qualquer golpe",
-    "classe": "sem regra ainda"
+    "descricao": "O calor anuncia o balor antes que ele erga a arma. O Mestre julga se a cena pede um teste de Bravura, como quando o calor anuncia a chegada do balor. Ativação: quando sua presença assusta na cena. Duração: a do medo da cena. Alcance: a quem percebe a criatura. Área: quem o Mestre julgar afetado pela cena. Dano: nenhum. Resistência: teste de Bravura, pela regra do medo da cena. Limite de uso: pela regra do medo da cena. Sem custo",
+    "classe": "regra da ficha",
+    "texto": "O calor anuncia o balor antes que ele erga a arma. O Mestre julga se a cena pede um teste de Bravura, como quando o calor anuncia a chegada do balor",
+    "campos": [
+     {
+      "rotulo": "Ativação",
+      "valor": "quando sua presença assusta na cena"
+     },
+     {
+      "rotulo": "Duração",
+      "valor": "a do medo da cena"
+     },
+     {
+      "rotulo": "Alcance",
+      "valor": "a quem percebe a criatura"
+     },
+     {
+      "rotulo": "Área",
+      "valor": "quem o Mestre julgar afetado pela cena"
+     },
+     {
+      "rotulo": "Dano",
+      "valor": "nenhum"
+     },
+     {
+      "rotulo": "Resistência",
+      "valor": "teste de Bravura, pela regra do medo da cena"
+     },
+     {
+      "rotulo": "Limite de uso",
+      "valor": "pela regra do medo da cena. Sem custo"
+     }
+    ]
    },
    {
     "nome": "Multiataque",
@@ -13735,9 +13811,16 @@
     {
      "nome": "Nuvem de alucinação",
      "formas": "todas",
-     "classe": "sem regra ainda",
+     "classe": "regra da ficha",
      "categoria": "substancia",
-     "efeito": "libera esporos invisíveis que provocam visões terríveis em quem os respira. O corpo guarda 2 doses e produz 1 dose em 6 horas"
+     "efeito": "Quando a nuvem se forma, quem respira os esporos e falha fica Confuso. Quem prende a respiração a tempo evita a exposição. A doença dos Esporos parasitas tem sua própria regra.",
+     "ativacao": "libera uma dose numa ação, com o tempo de uma ação utilitária",
+     "duracao": "6 Ticks de Confuso a partir da inalação",
+     "alcance": "no ar ao redor dele",
+     "area": "nuvem de raio 3 m",
+     "dano": "nenhum",
+     "resistencia": "Influência + Ocultismo do basidirond contra a Defesa Mental de quem inalou, com o Resistir do livro.",
+     "limiteDeUso": "O corpo guarda 2 doses e produz 1 dose a cada 6 horas. Cada uso gasta 1 dose."
     },
     {
      "nome": "Esporos parasitas",
@@ -13756,9 +13839,16 @@
     {
      "nome": "Letargia pelo frio",
      "formas": "todas",
-     "classe": "sem regra ainda",
+     "classe": "regra da ficha",
      "categoria": "inato",
-     "efeito": "o frio não o fere, mas reduz seus movimentos e suspende a produção de esporos"
+     "efeito": "O frio reduz à metade o Deslocamento de Batalha, a Corrida e os Saltos. O tempo de produção de esporos fica em pausa e volta a correr quando ele sai do frio. As doses guardadas podem ser usadas, e a imunidade a Gelo vale normalmente.",
+     "ativacao": "quando fica exposto a frio intenso, a critério do Mestre",
+     "duracao": "enquanto durar a exposição",
+     "alcance": "o próprio corpo",
+     "area": "o basidirond",
+     "dano": "nenhum",
+     "resistencia": "nenhuma",
+     "limiteDeUso": "durante a exposição. Sem custo"
     }
    ],
    "comoLuta": [
@@ -13958,8 +14048,39 @@
   "habilidadesEspeciais": [
    {
     "nome": "Nuvem de alucinação",
-    "descricao": "libera esporos invisíveis que provocam visões terríveis em quem os respira. O corpo guarda 2 doses e produz 1 dose em 6 horas",
-    "classe": "sem regra ainda"
+    "descricao": "Quando a nuvem se forma, quem respira os esporos e falha fica Confuso. Quem prende a respiração a tempo evita a exposição. A doença dos Esporos parasitas tem sua própria regra. Ativação: libera uma dose numa ação, com o tempo de uma ação utilitária. Duração: 6 Ticks de Confuso a partir da inalação. Alcance: no ar ao redor dele. Área: nuvem de raio 3 m. Dano: nenhum. Resistência: Influência + Ocultismo do basidirond contra a Defesa Mental de quem inalou, com o Resistir do livro. Limite de uso: O corpo guarda 2 doses e produz 1 dose a cada 6 horas. Cada uso gasta 1 dose",
+    "classe": "regra da ficha",
+    "texto": "Quando a nuvem se forma, quem respira os esporos e falha fica Confuso. Quem prende a respiração a tempo evita a exposição. A doença dos Esporos parasitas tem sua própria regra",
+    "campos": [
+     {
+      "rotulo": "Ativação",
+      "valor": "libera uma dose numa ação, com o tempo de uma ação utilitária"
+     },
+     {
+      "rotulo": "Duração",
+      "valor": "6 Ticks de Confuso a partir da inalação"
+     },
+     {
+      "rotulo": "Alcance",
+      "valor": "no ar ao redor dele"
+     },
+     {
+      "rotulo": "Área",
+      "valor": "nuvem de raio 3 m"
+     },
+     {
+      "rotulo": "Dano",
+      "valor": "nenhum"
+     },
+     {
+      "rotulo": "Resistência",
+      "valor": "Influência + Ocultismo do basidirond contra a Defesa Mental de quem inalou, com o Resistir do livro."
+     },
+     {
+      "rotulo": "Limite de uso",
+      "valor": "O corpo guarda 2 doses e produz 1 dose a cada 6 horas. Cada uso gasta 1 dose."
+     }
+    ]
    },
    {
     "nome": "Esporos parasitas",
@@ -13999,8 +14120,39 @@
    },
    {
     "nome": "Letargia pelo frio",
-    "descricao": "o frio não o fere, mas reduz seus movimentos e suspende a produção de esporos",
-    "classe": "sem regra ainda"
+    "descricao": "O frio reduz à metade o Deslocamento de Batalha, a Corrida e os Saltos. O tempo de produção de esporos fica em pausa e volta a correr quando ele sai do frio. As doses guardadas podem ser usadas, e a imunidade a Gelo vale normalmente. Ativação: quando fica exposto a frio intenso, a critério do Mestre. Duração: enquanto durar a exposição. Alcance: o próprio corpo. Área: o basidirond. Dano: nenhum. Resistência: nenhuma. Limite de uso: durante a exposição. Sem custo",
+    "classe": "regra da ficha",
+    "texto": "O frio reduz à metade o Deslocamento de Batalha, a Corrida e os Saltos. O tempo de produção de esporos fica em pausa e volta a correr quando ele sai do frio. As doses guardadas podem ser usadas, e a imunidade a Gelo vale normalmente",
+    "campos": [
+     {
+      "rotulo": "Ativação",
+      "valor": "quando fica exposto a frio intenso, a critério do Mestre"
+     },
+     {
+      "rotulo": "Duração",
+      "valor": "enquanto durar a exposição"
+     },
+     {
+      "rotulo": "Alcance",
+      "valor": "o próprio corpo"
+     },
+     {
+      "rotulo": "Área",
+      "valor": "o basidirond"
+     },
+     {
+      "rotulo": "Dano",
+      "valor": "nenhum"
+     },
+     {
+      "rotulo": "Resistência",
+      "valor": "nenhuma"
+     },
+     {
+      "rotulo": "Limite de uso",
+      "valor": "durante a exposição. Sem custo"
+     }
+    ]
    }
   ],
   "comoLuta": [
@@ -14153,9 +14305,16 @@
     {
      "nome": "reflexo traidor",
      "formas": "todas",
-     "classe": "sem regra ainda",
+     "classe": "regra da ficha",
      "categoria": "inato",
-     "efeito": "o espelho ou a superfície que reflete vira o olhar contra ele mesmo"
+     "efeito": "Quando uma superfície, como um espelho, devolve o olhar ao basilisco, o Mestre decide o que acontece.",
+     "ativacao": "quando o Olhar petrificante volta por uma superfície refletora",
+     "duracao": "a critério do Mestre, conforme o que acontecer ao devolver o olhar",
+     "alcance": "até onde a superfície devolve o olhar",
+     "area": "o basilisco",
+     "dano": "nenhum",
+     "resistencia": "pela Petrificação, se o Mestre aplicar essa condição",
+     "limiteDeUso": "o do Olhar petrificante"
     },
     {
      "nome": "Glândula de hálito",
@@ -14395,8 +14554,39 @@
    },
    {
     "nome": "reflexo traidor",
-    "descricao": "o espelho ou a superfície que reflete vira o olhar contra ele mesmo",
-    "classe": "sem regra ainda"
+    "descricao": "Quando uma superfície, como um espelho, devolve o olhar ao basilisco, o Mestre decide o que acontece. Ativação: quando o Olhar petrificante volta por uma superfície refletora. Duração: a critério do Mestre, conforme o que acontecer ao devolver o olhar. Alcance: até onde a superfície devolve o olhar. Área: o basilisco. Dano: nenhum. Resistência: pela Petrificação, se o Mestre aplicar essa condição. Limite de uso: o do Olhar petrificante",
+    "classe": "regra da ficha",
+    "texto": "Quando uma superfície, como um espelho, devolve o olhar ao basilisco, o Mestre decide o que acontece",
+    "campos": [
+     {
+      "rotulo": "Ativação",
+      "valor": "quando o Olhar petrificante volta por uma superfície refletora"
+     },
+     {
+      "rotulo": "Duração",
+      "valor": "a critério do Mestre, conforme o que acontecer ao devolver o olhar"
+     },
+     {
+      "rotulo": "Alcance",
+      "valor": "até onde a superfície devolve o olhar"
+     },
+     {
+      "rotulo": "Área",
+      "valor": "o basilisco"
+     },
+     {
+      "rotulo": "Dano",
+      "valor": "nenhum"
+     },
+     {
+      "rotulo": "Resistência",
+      "valor": "pela Petrificação, se o Mestre aplicar essa condição"
+     },
+     {
+      "rotulo": "Limite de uso",
+      "valor": "o do Olhar petrificante"
+     }
+    ]
    },
    {
     "nome": "Glândula de hálito",
@@ -14707,9 +14897,16 @@
     {
      "nome": "medonho",
      "formas": "todas",
-     "classe": "sem regra ainda",
+     "classe": "regra da ficha",
      "categoria": "inato",
-     "efeito": "quem vê a bebilith pela primeira vez sente o nojo e o pavor de uma aranha do tamanho de uma casa; o corpo quer recuar antes de qualquer golpe"
+     "efeito": "Uma aranha do tamanho de uma casa encobre a saída. O Mestre julga se a cena pede um teste de Bravura, como quando a bebilith surge perto do grupo.",
+     "ativacao": "quando sua presença assusta na cena",
+     "duracao": "a do medo da cena",
+     "alcance": "a quem percebe a criatura",
+     "area": "quem o Mestre julgar afetado pela cena",
+     "dano": "nenhum",
+     "resistencia": "teste de Bravura, pela regra do medo da cena",
+     "limiteDeUso": "pela regra do medo da cena. Sem custo"
     },
     {
      "nome": "Multiataque",
@@ -15140,8 +15337,39 @@
    },
    {
     "nome": "medonho",
-    "descricao": "quem vê a bebilith pela primeira vez sente o nojo e o pavor de uma aranha do tamanho de uma casa; o corpo quer recuar antes de qualquer golpe",
-    "classe": "sem regra ainda"
+    "descricao": "Uma aranha do tamanho de uma casa encobre a saída. O Mestre julga se a cena pede um teste de Bravura, como quando a bebilith surge perto do grupo. Ativação: quando sua presença assusta na cena. Duração: a do medo da cena. Alcance: a quem percebe a criatura. Área: quem o Mestre julgar afetado pela cena. Dano: nenhum. Resistência: teste de Bravura, pela regra do medo da cena. Limite de uso: pela regra do medo da cena. Sem custo",
+    "classe": "regra da ficha",
+    "texto": "Uma aranha do tamanho de uma casa encobre a saída. O Mestre julga se a cena pede um teste de Bravura, como quando a bebilith surge perto do grupo",
+    "campos": [
+     {
+      "rotulo": "Ativação",
+      "valor": "quando sua presença assusta na cena"
+     },
+     {
+      "rotulo": "Duração",
+      "valor": "a do medo da cena"
+     },
+     {
+      "rotulo": "Alcance",
+      "valor": "a quem percebe a criatura"
+     },
+     {
+      "rotulo": "Área",
+      "valor": "quem o Mestre julgar afetado pela cena"
+     },
+     {
+      "rotulo": "Dano",
+      "valor": "nenhum"
+     },
+     {
+      "rotulo": "Resistência",
+      "valor": "teste de Bravura, pela regra do medo da cena"
+     },
+     {
+      "rotulo": "Limite de uso",
+      "valor": "pela regra do medo da cena. Sem custo"
+     }
+    ]
    },
    {
     "nome": "Multiataque",
@@ -18308,9 +18536,16 @@
     {
      "nome": "odiado pela vida",
      "formas": "todas",
-     "classe": "sem regra ainda",
+     "classe": "regra da ficha",
      "categoria": "inato",
-     "efeito": "plantas e bichos perto dele reagem com pavor, e isso denuncia que ele chegou"
+     "efeito": "Plantas e bichos reagem com pavor à chegada do bodak. O Mestre julga quem nota a reação, como quando os animais se afastam antes que alguém o veja.",
+     "ativacao": "quando o bodak chega",
+     "duracao": "enquanto os bichos e as plantas reagem",
+     "alcance": "nas imediações da criatura",
+     "area": "as plantas e os bichos próximos",
+     "dano": "nenhum",
+     "resistencia": "nenhuma",
+     "limiteDeUso": "contínuo, sem custo"
     }
    ],
    "comoLuta": [
@@ -18598,8 +18833,39 @@
    },
    {
     "nome": "odiado pela vida",
-    "descricao": "plantas e bichos perto dele reagem com pavor, e isso denuncia que ele chegou",
-    "classe": "sem regra ainda"
+    "descricao": "Plantas e bichos reagem com pavor à chegada do bodak. O Mestre julga quem nota a reação, como quando os animais se afastam antes que alguém o veja. Ativação: quando o bodak chega. Duração: enquanto os bichos e as plantas reagem. Alcance: nas imediações da criatura. Área: as plantas e os bichos próximos. Dano: nenhum. Resistência: nenhuma. Limite de uso: contínuo, sem custo",
+    "classe": "regra da ficha",
+    "texto": "Plantas e bichos reagem com pavor à chegada do bodak. O Mestre julga quem nota a reação, como quando os animais se afastam antes que alguém o veja",
+    "campos": [
+     {
+      "rotulo": "Ativação",
+      "valor": "quando o bodak chega"
+     },
+     {
+      "rotulo": "Duração",
+      "valor": "enquanto os bichos e as plantas reagem"
+     },
+     {
+      "rotulo": "Alcance",
+      "valor": "nas imediações da criatura"
+     },
+     {
+      "rotulo": "Área",
+      "valor": "as plantas e os bichos próximos"
+     },
+     {
+      "rotulo": "Dano",
+      "valor": "nenhum"
+     },
+     {
+      "rotulo": "Resistência",
+      "valor": "nenhuma"
+     },
+     {
+      "rotulo": "Limite de uso",
+      "valor": "contínuo, sem custo"
+     }
+    ]
    }
   ],
   "comoLuta": [
@@ -22071,9 +22337,16 @@
     {
      "nome": "pedra do coração",
      "formas": "todas",
-     "classe": "sem regra ainda",
+     "classe": "regra da ficha",
      "categoria": "inato",
-     "efeito": "a gema que ela carrega cura as doenças dela e a fortalece contra provações; sem ela, perde o poder de ficar etérea e de prender almas"
+     "efeito": "Com a pedra em mãos, a bruxa limpa de si as doenças que Restauração, da Arte de Cura de grau 4, consegue tratar. Também precisa da gema para prender uma alma como descrito em Assombrar sonhos.",
+     "ativacao": "ao usar a gema para tratar uma doença sua ou assombrar um sonho",
+     "duracao": "a do tratamento ou a de Assombrar sonhos",
+     "alcance": "a própria bruxa ou o adormecido acessível",
+     "area": "a bruxa para curar; o sonhador para prender a alma",
+     "dano": "nenhum",
+     "resistencia": "a de Assombrar sonhos para a captura",
+     "limiteDeUso": "a bruxa precisa ter a gema consigo"
     },
     {
      "nome": "Multiataque",
@@ -22552,8 +22825,39 @@
    },
    {
     "nome": "pedra do coração",
-    "descricao": "a gema que ela carrega cura as doenças dela e a fortalece contra provações; sem ela, perde o poder de ficar etérea e de prender almas",
-    "classe": "sem regra ainda"
+    "descricao": "Com a pedra em mãos, a bruxa limpa de si as doenças que Restauração, da Arte de Cura de grau 4, consegue tratar. Também precisa da gema para prender uma alma como descrito em Assombrar sonhos. Ativação: ao usar a gema para tratar uma doença sua ou assombrar um sonho. Duração: a do tratamento ou a de Assombrar sonhos. Alcance: a própria bruxa ou o adormecido acessível. Área: a bruxa para curar; o sonhador para prender a alma. Dano: nenhum. Resistência: a de Assombrar sonhos para a captura. Limite de uso: a bruxa precisa ter a gema consigo",
+    "classe": "regra da ficha",
+    "texto": "Com a pedra em mãos, a bruxa limpa de si as doenças que Restauração, da Arte de Cura de grau 4, consegue tratar. Também precisa da gema para prender uma alma como descrito em Assombrar sonhos",
+    "campos": [
+     {
+      "rotulo": "Ativação",
+      "valor": "ao usar a gema para tratar uma doença sua ou assombrar um sonho"
+     },
+     {
+      "rotulo": "Duração",
+      "valor": "a do tratamento ou a de Assombrar sonhos"
+     },
+     {
+      "rotulo": "Alcance",
+      "valor": "a própria bruxa ou o adormecido acessível"
+     },
+     {
+      "rotulo": "Área",
+      "valor": "a bruxa para curar; o sonhador para prender a alma"
+     },
+     {
+      "rotulo": "Dano",
+      "valor": "nenhum"
+     },
+     {
+      "rotulo": "Resistência",
+      "valor": "a de Assombrar sonhos para a captura"
+     },
+     {
+      "rotulo": "Limite de uso",
+      "valor": "a bruxa precisa ter a gema consigo"
+     }
+    ]
    },
    {
     "nome": "Multiataque",
@@ -22932,8 +23236,39 @@
       },
       {
        "nome": "pedra do coração",
-       "descricao": "a gema que ela carrega cura as doenças dela e a fortalece contra provações; sem ela, perde o poder de ficar etérea e de prender almas",
-       "classe": "sem regra ainda"
+       "descricao": "Com a pedra em mãos, a bruxa limpa de si as doenças que Restauração, da Arte de Cura de grau 4, consegue tratar. Também precisa da gema para prender uma alma como descrito em Assombrar sonhos. Ativação: ao usar a gema para tratar uma doença sua ou assombrar um sonho. Duração: a do tratamento ou a de Assombrar sonhos. Alcance: a própria bruxa ou o adormecido acessível. Área: a bruxa para curar; o sonhador para prender a alma. Dano: nenhum. Resistência: a de Assombrar sonhos para a captura. Limite de uso: a bruxa precisa ter a gema consigo",
+       "classe": "regra da ficha",
+       "texto": "Com a pedra em mãos, a bruxa limpa de si as doenças que Restauração, da Arte de Cura de grau 4, consegue tratar. Também precisa da gema para prender uma alma como descrito em Assombrar sonhos",
+       "campos": [
+        {
+         "rotulo": "Ativação",
+         "valor": "ao usar a gema para tratar uma doença sua ou assombrar um sonho"
+        },
+        {
+         "rotulo": "Duração",
+         "valor": "a do tratamento ou a de Assombrar sonhos"
+        },
+        {
+         "rotulo": "Alcance",
+         "valor": "a própria bruxa ou o adormecido acessível"
+        },
+        {
+         "rotulo": "Área",
+         "valor": "a bruxa para curar; o sonhador para prender a alma"
+        },
+        {
+         "rotulo": "Dano",
+         "valor": "nenhum"
+        },
+        {
+         "rotulo": "Resistência",
+         "valor": "a de Assombrar sonhos para a captura"
+        },
+        {
+         "rotulo": "Limite de uso",
+         "valor": "a bruxa precisa ter a gema consigo"
+        }
+       ]
       }
      ],
      "comoLuta": [
@@ -24423,9 +24758,16 @@
     {
      "nome": "fúria voraz",
      "formas": "todas",
-     "classe": "sem regra ainda",
+     "classe": "regra da ficha",
      "categoria": "inato",
-     "efeito": "bate mais forte em quem já está ferido ou Caído"
+     "efeito": "A bulette se lança sobre quem já está ferido (Machucado, Grave ou Crítico) ou Caído.",
+     "ativacao": "no primeiro golpe da ação que fere um alvo que já está ferido ou Caído",
+     "duracao": "o golpe que dispara a fúria",
+     "alcance": "o do golpe",
+     "area": "um alvo já ferido ou Caído",
+     "dano": "+1d6 no primeiro golpe da ação que ferir um alvo assim",
+     "resistencia": "a Defesa normal do golpe",
+     "limiteDeUso": "uma vez por ação. Sem custo"
     }
    ],
    "comoLuta": [
@@ -24673,8 +25015,39 @@
    },
    {
     "nome": "fúria voraz",
-    "descricao": "bate mais forte em quem já está ferido ou Caído",
-    "classe": "sem regra ainda"
+    "descricao": "A bulette se lança sobre quem já está ferido (Machucado, Grave ou Crítico) ou Caído. Ativação: no primeiro golpe da ação que fere um alvo que já está ferido ou Caído. Duração: o golpe que dispara a fúria. Alcance: o do golpe. Área: um alvo já ferido ou Caído. Dano: +1d6 no primeiro golpe da ação que ferir um alvo assim. Resistência: a Defesa normal do golpe. Limite de uso: uma vez por ação. Sem custo",
+    "classe": "regra da ficha",
+    "texto": "A bulette se lança sobre quem já está ferido (Machucado, Grave ou Crítico) ou Caído",
+    "campos": [
+     {
+      "rotulo": "Ativação",
+      "valor": "no primeiro golpe da ação que fere um alvo que já está ferido ou Caído"
+     },
+     {
+      "rotulo": "Duração",
+      "valor": "o golpe que dispara a fúria"
+     },
+     {
+      "rotulo": "Alcance",
+      "valor": "o do golpe"
+     },
+     {
+      "rotulo": "Área",
+      "valor": "um alvo já ferido ou Caído"
+     },
+     {
+      "rotulo": "Dano",
+      "valor": "+1d6 no primeiro golpe da ação que ferir um alvo assim"
+     },
+     {
+      "rotulo": "Resistência",
+      "valor": "a Defesa normal do golpe"
+     },
+     {
+      "rotulo": "Limite de uso",
+      "valor": "uma vez por ação. Sem custo"
+     }
+    ]
    }
   ],
   "comoLuta": [
@@ -29191,9 +29564,16 @@
     {
      "nome": "torpor do gemido",
      "formas": "todas",
-     "classe": "sem regra ainda",
-     "categoria": "inato",
-     "efeito": "o gemido entorpece um alvo, que fica travado sem conseguir agir"
+     "classe": "regra da ficha",
+     "categoria": "magia",
+     "efeito": "Se o gemido vencer a resistência, o corpo do alvo trava e ele fica Paralisado. Capas sombrias são imunes ao gemido.",
+     "ativacao": "na ação do Gemido sônico, escolhe o torpor no lugar dos outros efeitos",
+     "duracao": "6 Ticks",
+     "alcance": "até 9 m da capa sombria",
+     "area": "um alvo que ouça o gemido",
+     "dano": "nenhum",
+     "resistencia": "Influência + Integridade da capa sombria contra a Defesa Mental do alvo, com o Resistir do livro.",
+     "limiteDeUso": "1 uso grátis por cena, compartilhado com náusea e lamento. Cada uso extra custa 1 de Energia."
     }
    ],
    "comoLuta": [
@@ -29495,8 +29875,39 @@
    },
    {
     "nome": "torpor do gemido",
-    "descricao": "o gemido entorpece um alvo, que fica travado sem conseguir agir",
-    "classe": "sem regra ainda"
+    "descricao": "Se o gemido vencer a resistência, o corpo do alvo trava e ele fica Paralisado. Capas sombrias são imunes ao gemido. Ativação: na ação do Gemido sônico, escolhe o torpor no lugar dos outros efeitos. Duração: 6 Ticks. Alcance: até 9 m da capa sombria. Área: um alvo que ouça o gemido. Dano: nenhum. Resistência: Influência + Integridade da capa sombria contra a Defesa Mental do alvo, com o Resistir do livro. Limite de uso: 1 uso grátis por cena, compartilhado com náusea e lamento. Cada uso extra custa 1 de Energia",
+    "classe": "regra da ficha",
+    "texto": "Se o gemido vencer a resistência, o corpo do alvo trava e ele fica Paralisado. Capas sombrias são imunes ao gemido",
+    "campos": [
+     {
+      "rotulo": "Ativação",
+      "valor": "na ação do Gemido sônico, escolhe o torpor no lugar dos outros efeitos"
+     },
+     {
+      "rotulo": "Duração",
+      "valor": "6 Ticks"
+     },
+     {
+      "rotulo": "Alcance",
+      "valor": "até 9 m da capa sombria"
+     },
+     {
+      "rotulo": "Área",
+      "valor": "um alvo que ouça o gemido"
+     },
+     {
+      "rotulo": "Dano",
+      "valor": "nenhum"
+     },
+     {
+      "rotulo": "Resistência",
+      "valor": "Influência + Integridade da capa sombria contra a Defesa Mental do alvo, com o Resistir do livro."
+     },
+     {
+      "rotulo": "Limite de uso",
+      "valor": "1 uso grátis por cena, compartilhado com náusea e lamento. Cada uso extra custa 1 de Energia."
+     }
+    ]
    }
   ],
   "comoLuta": [
@@ -30943,9 +31354,16 @@
     {
      "nome": "presença aterradora",
      "formas": "todas",
-     "classe": "sem regra ainda",
+     "classe": "regra da ficha",
      "categoria": "inato",
-     "efeito": "do tamanho de um urso, a simples aproximação dele assusta presas e rivais"
+     "efeito": "Do tamanho de um urso, o carcaju atroz assusta presas e rivais pela aproximação. Se a cena pedir um teste de medo, como numa aproximação súbita, use Bravura.",
+     "ativacao": "quando o carcaju se aproxima",
+     "duracao": "pela regra do medo da cena, quando couber",
+     "alcance": "até onde sua aproximação é percebida",
+     "area": "as presas e os rivais que o percebem",
+     "dano": "nenhum",
+     "resistencia": "Bravura, quando a cena pedir teste",
+     "limiteDeUso": "contínuo, sem custo"
     }
    ],
    "comoLuta": [
@@ -31175,8 +31593,39 @@
    },
    {
     "nome": "presença aterradora",
-    "descricao": "do tamanho de um urso, a simples aproximação dele assusta presas e rivais",
-    "classe": "sem regra ainda"
+    "descricao": "Do tamanho de um urso, o carcaju atroz assusta presas e rivais pela aproximação. Se a cena pedir um teste de medo, como numa aproximação súbita, use Bravura. Ativação: quando o carcaju se aproxima. Duração: pela regra do medo da cena, quando couber. Alcance: até onde sua aproximação é percebida. Área: as presas e os rivais que o percebem. Dano: nenhum. Resistência: Bravura, quando a cena pedir teste. Limite de uso: contínuo, sem custo",
+    "classe": "regra da ficha",
+    "texto": "Do tamanho de um urso, o carcaju atroz assusta presas e rivais pela aproximação. Se a cena pedir um teste de medo, como numa aproximação súbita, use Bravura",
+    "campos": [
+     {
+      "rotulo": "Ativação",
+      "valor": "quando o carcaju se aproxima"
+     },
+     {
+      "rotulo": "Duração",
+      "valor": "pela regra do medo da cena, quando couber"
+     },
+     {
+      "rotulo": "Alcance",
+      "valor": "até onde sua aproximação é percebida"
+     },
+     {
+      "rotulo": "Área",
+      "valor": "as presas e os rivais que o percebem"
+     },
+     {
+      "rotulo": "Dano",
+      "valor": "nenhum"
+     },
+     {
+      "rotulo": "Resistência",
+      "valor": "Bravura, quando a cena pedir teste"
+     },
+     {
+      "rotulo": "Limite de uso",
+      "valor": "contínuo, sem custo"
+     }
+    ]
    }
   ],
   "comoLuta": [
@@ -44342,11 +44791,18 @@
      "limiteDeUso": "um por golpe. Sem custo"
     },
     {
-     "nome": "ferida difícil de estancar",
+     "nome": "Como estancar a ferida infernal",
      "formas": "todas",
-     "classe": "sem regra ainda",
+     "classe": "regra da ficha",
      "categoria": "inato",
-     "efeito": "estancar a ferida da cauda pede mais que o cuidado comum, e a cura comum não basta"
+     "efeito": "A Ferida infernal causa o Sangrando comum. Para estancá-lo, vale Estabilizar ou uma cura de PV, pelas regras do livro.",
+     "ativacao": "quando a Ferida infernal da Cauda deixa o alvo Sangrando",
+     "duracao": "até estancar o Sangramento",
+     "alcance": "o da Cauda",
+     "area": "o alvo ferido pela Cauda",
+     "dano": "o do Sangrando causado pela Ferida infernal",
+     "resistencia": "nenhuma",
+     "limiteDeUso": "o da Ferida infernal. Sem custo"
     },
     {
      "nome": "Aura de pavor",
@@ -44359,11 +44815,18 @@
      "categoria": "inato"
     },
     {
-     "nome": "aura sempre ativa",
+     "nome": "Pavor da aura",
      "formas": "todas",
-     "classe": "sem regra ainda",
+     "classe": "regra da ficha",
      "categoria": "inato",
-     "efeito": "o pavor emana dele o tempo todo, sem gasto, em quem se aproxima"
+     "efeito": "O pavor da aura só é imposto quando o diabo usa Irradiar Temor, pela Aura de pavor.",
+     "ativacao": "ao ativar a Aura de pavor",
+     "duracao": "a da Técnica Irradiar Temor",
+     "alcance": "o da Técnica Irradiar Temor",
+     "area": "quem a Técnica alcança",
+     "dano": "nenhum",
+     "resistencia": "Defesa Mental e Resistir, pela regra do medo imposto",
+     "limiteDeUso": "a ativação da Aura de pavor segue o custo da Técnica Irradiar Temor"
     },
     {
      "nome": "Regeneração 5",
@@ -44381,9 +44844,16 @@
     {
      "nome": "medonho",
      "formas": "todas",
-     "classe": "sem regra ainda",
+     "classe": "regra da ficha",
      "categoria": "inato",
-     "efeito": "chifres imponentes, asas largas e a corrente farpada: um terror que se reconhece de longe"
+     "efeito": "Os chifres, as asas largas e a corrente farpada denunciam quem chegou. O Mestre julga se a cena pede um teste de Bravura, como quando o diabo aparece de repente.",
+     "ativacao": "quando sua presença assusta na cena",
+     "duracao": "a do medo da cena",
+     "alcance": "a quem percebe a criatura",
+     "area": "quem o Mestre julgar afetado pela cena",
+     "dano": "nenhum",
+     "resistencia": "teste de Bravura, pela regra do medo da cena",
+     "limiteDeUso": "pela regra do medo da cena. Sem custo"
     },
     {
      "nome": "Multiataque",
@@ -44409,7 +44879,7 @@
     {
      "nome": "comandante das legiões",
      "formas": "todas",
-     "texto": "comanda os diabos menores de trás da linha, entra na luta com a corrente, que alcança e tonteia, e deixa a cauda abrir feridas que não estancam."
+     "texto": "Comanda os diabos menores de trás da linha, entra na luta com a corrente, que alcança e tonteia, e abre feridas sangrentas com a cauda."
     }
    ],
    "sentidos": [
@@ -44687,9 +45157,40 @@
     ]
    },
    {
-    "nome": "ferida difícil de estancar",
-    "descricao": "estancar a ferida da cauda pede mais que o cuidado comum, e a cura comum não basta",
-    "classe": "sem regra ainda"
+    "nome": "Como estancar a ferida infernal",
+    "descricao": "A Ferida infernal causa o Sangrando comum. Para estancá-lo, vale Estabilizar ou uma cura de PV, pelas regras do livro. Ativação: quando a Ferida infernal da Cauda deixa o alvo Sangrando. Duração: até estancar o Sangramento. Alcance: o da Cauda. Área: o alvo ferido pela Cauda. Dano: o do Sangrando causado pela Ferida infernal. Resistência: nenhuma. Limite de uso: o da Ferida infernal. Sem custo",
+    "classe": "regra da ficha",
+    "texto": "A Ferida infernal causa o Sangrando comum. Para estancá-lo, vale Estabilizar ou uma cura de PV, pelas regras do livro",
+    "campos": [
+     {
+      "rotulo": "Ativação",
+      "valor": "quando a Ferida infernal da Cauda deixa o alvo Sangrando"
+     },
+     {
+      "rotulo": "Duração",
+      "valor": "até estancar o Sangramento"
+     },
+     {
+      "rotulo": "Alcance",
+      "valor": "o da Cauda"
+     },
+     {
+      "rotulo": "Área",
+      "valor": "o alvo ferido pela Cauda"
+     },
+     {
+      "rotulo": "Dano",
+      "valor": "o do Sangrando causado pela Ferida infernal"
+     },
+     {
+      "rotulo": "Resistência",
+      "valor": "nenhuma"
+     },
+     {
+      "rotulo": "Limite de uso",
+      "valor": "o da Ferida infernal. Sem custo"
+     }
+    ]
    },
    {
     "nome": "Aura de pavor",
@@ -44697,9 +45198,40 @@
     "classe": "livro"
    },
    {
-    "nome": "aura sempre ativa",
-    "descricao": "o pavor emana dele o tempo todo, sem gasto, em quem se aproxima",
-    "classe": "sem regra ainda"
+    "nome": "Pavor da aura",
+    "descricao": "O pavor da aura só é imposto quando o diabo usa Irradiar Temor, pela Aura de pavor. Ativação: ao ativar a Aura de pavor. Duração: a da Técnica Irradiar Temor. Alcance: o da Técnica Irradiar Temor. Área: quem a Técnica alcança. Dano: nenhum. Resistência: Defesa Mental e Resistir, pela regra do medo imposto. Limite de uso: a ativação da Aura de pavor segue o custo da Técnica Irradiar Temor",
+    "classe": "regra da ficha",
+    "texto": "O pavor da aura só é imposto quando o diabo usa Irradiar Temor, pela Aura de pavor",
+    "campos": [
+     {
+      "rotulo": "Ativação",
+      "valor": "ao ativar a Aura de pavor"
+     },
+     {
+      "rotulo": "Duração",
+      "valor": "a da Técnica Irradiar Temor"
+     },
+     {
+      "rotulo": "Alcance",
+      "valor": "o da Técnica Irradiar Temor"
+     },
+     {
+      "rotulo": "Área",
+      "valor": "quem a Técnica alcança"
+     },
+     {
+      "rotulo": "Dano",
+      "valor": "nenhum"
+     },
+     {
+      "rotulo": "Resistência",
+      "valor": "Defesa Mental e Resistir, pela regra do medo imposto"
+     },
+     {
+      "rotulo": "Limite de uso",
+      "valor": "a ativação da Aura de pavor segue o custo da Técnica Irradiar Temor"
+     }
+    ]
    },
    {
     "nome": "Regeneração 5",
@@ -44708,8 +45240,39 @@
    },
    {
     "nome": "medonho",
-    "descricao": "chifres imponentes, asas largas e a corrente farpada: um terror que se reconhece de longe",
-    "classe": "sem regra ainda"
+    "descricao": "Os chifres, as asas largas e a corrente farpada denunciam quem chegou. O Mestre julga se a cena pede um teste de Bravura, como quando o diabo aparece de repente. Ativação: quando sua presença assusta na cena. Duração: a do medo da cena. Alcance: a quem percebe a criatura. Área: quem o Mestre julgar afetado pela cena. Dano: nenhum. Resistência: teste de Bravura, pela regra do medo da cena. Limite de uso: pela regra do medo da cena. Sem custo",
+    "classe": "regra da ficha",
+    "texto": "Os chifres, as asas largas e a corrente farpada denunciam quem chegou. O Mestre julga se a cena pede um teste de Bravura, como quando o diabo aparece de repente",
+    "campos": [
+     {
+      "rotulo": "Ativação",
+      "valor": "quando sua presença assusta na cena"
+     },
+     {
+      "rotulo": "Duração",
+      "valor": "a do medo da cena"
+     },
+     {
+      "rotulo": "Alcance",
+      "valor": "a quem percebe a criatura"
+     },
+     {
+      "rotulo": "Área",
+      "valor": "quem o Mestre julgar afetado pela cena"
+     },
+     {
+      "rotulo": "Dano",
+      "valor": "nenhum"
+     },
+     {
+      "rotulo": "Resistência",
+      "valor": "teste de Bravura, pela regra do medo da cena"
+     },
+     {
+      "rotulo": "Limite de uso",
+      "valor": "pela regra do medo da cena. Sem custo"
+     }
+    ]
    },
    {
     "nome": "Multiataque",
@@ -44755,7 +45318,7 @@
    },
    {
     "nome": "comandante das legiões",
-    "texto": "comanda os diabos menores de trás da linha, entra na luta com a corrente, que alcança e tonteia, e deixa a cauda abrir feridas que não estancam."
+    "texto": "Comanda os diabos menores de trás da linha, entra na luta com a corrente, que alcança e tonteia, e abre feridas sangrentas com a cauda."
    }
   ],
   "sentidos": [
@@ -45996,9 +46559,16 @@
     {
      "nome": "medonho",
      "formas": "todas",
-     "classe": "sem regra ainda",
+     "classe": "regra da ficha",
      "categoria": "inato",
-     "efeito": "o senhor do Fosso, de asas, presas e ferrão; diabos menores obedecem sem hesitar só de vê-lo"
+     "efeito": "O senhor do Fosso impõe respeito com suas asas, presas e ferrão. Os diabos sob seu comando costumam obedecer assim que o veem. O Mestre julga se a cena pede um teste de Bravura, como quando o senhor do Fosso se mostra.",
+     "ativacao": "quando sua presença assusta na cena",
+     "duracao": "a do medo da cena",
+     "alcance": "a quem percebe a criatura",
+     "area": "quem o Mestre julgar afetado pela cena",
+     "dano": "nenhum",
+     "resistencia": "teste de Bravura, pela regra do medo da cena",
+     "limiteDeUso": "pela regra do medo da cena. Sem custo"
     },
     {
      "nome": "Multiataque",
@@ -46583,8 +47153,39 @@
    },
    {
     "nome": "medonho",
-    "descricao": "o senhor do Fosso, de asas, presas e ferrão; diabos menores obedecem sem hesitar só de vê-lo",
-    "classe": "sem regra ainda"
+    "descricao": "O senhor do Fosso impõe respeito com suas asas, presas e ferrão. Os diabos sob seu comando costumam obedecer assim que o veem. O Mestre julga se a cena pede um teste de Bravura, como quando o senhor do Fosso se mostra. Ativação: quando sua presença assusta na cena. Duração: a do medo da cena. Alcance: a quem percebe a criatura. Área: quem o Mestre julgar afetado pela cena. Dano: nenhum. Resistência: teste de Bravura, pela regra do medo da cena. Limite de uso: pela regra do medo da cena. Sem custo",
+    "classe": "regra da ficha",
+    "texto": "O senhor do Fosso impõe respeito com suas asas, presas e ferrão. Os diabos sob seu comando costumam obedecer assim que o veem. O Mestre julga se a cena pede um teste de Bravura, como quando o senhor do Fosso se mostra",
+    "campos": [
+     {
+      "rotulo": "Ativação",
+      "valor": "quando sua presença assusta na cena"
+     },
+     {
+      "rotulo": "Duração",
+      "valor": "a do medo da cena"
+     },
+     {
+      "rotulo": "Alcance",
+      "valor": "a quem percebe a criatura"
+     },
+     {
+      "rotulo": "Área",
+      "valor": "quem o Mestre julgar afetado pela cena"
+     },
+     {
+      "rotulo": "Dano",
+      "valor": "nenhum"
+     },
+     {
+      "rotulo": "Resistência",
+      "valor": "teste de Bravura, pela regra do medo da cena"
+     },
+     {
+      "rotulo": "Limite de uso",
+      "valor": "pela regra do medo da cena. Sem custo"
+     }
+    ]
    },
    {
     "nome": "Multiataque",
@@ -46845,9 +47446,16 @@
     {
      "nome": "proteção infernal",
      "formas": "todas",
-     "classe": "sem regra ainda",
+     "classe": "regra da ficha",
      "categoria": "inato",
-     "efeito": "uma proteção sobrenatural absorve boa parte de qualquer dano que não venha de arma do bem"
+     "efeito": "Depois de aplicar a Absorção inteira, reduza à metade o dano que resta de qualquer arma sem bênção. A arma abençoada causa todo o dano que passa da Absorção.",
+     "ativacao": "quando recebe um golpe de arma",
+     "duracao": "durante a resolução do golpe",
+     "alcance": "o próprio corpo",
+     "area": "o diabo espinhoso",
+     "dano": "nenhum",
+     "resistencia": "nenhuma",
+     "limiteDeUso": "contínuo, sem custo"
     }
    ],
    "comoLuta": [
@@ -47214,8 +47822,39 @@
    },
    {
     "nome": "proteção infernal",
-    "descricao": "uma proteção sobrenatural absorve boa parte de qualquer dano que não venha de arma do bem",
-    "classe": "sem regra ainda"
+    "descricao": "Depois de aplicar a Absorção inteira, reduza à metade o dano que resta de qualquer arma sem bênção. A arma abençoada causa todo o dano que passa da Absorção. Ativação: quando recebe um golpe de arma. Duração: durante a resolução do golpe. Alcance: o próprio corpo. Área: o diabo espinhoso. Dano: nenhum. Resistência: nenhuma. Limite de uso: contínuo, sem custo",
+    "classe": "regra da ficha",
+    "texto": "Depois de aplicar a Absorção inteira, reduza à metade o dano que resta de qualquer arma sem bênção. A arma abençoada causa todo o dano que passa da Absorção",
+    "campos": [
+     {
+      "rotulo": "Ativação",
+      "valor": "quando recebe um golpe de arma"
+     },
+     {
+      "rotulo": "Duração",
+      "valor": "durante a resolução do golpe"
+     },
+     {
+      "rotulo": "Alcance",
+      "valor": "o próprio corpo"
+     },
+     {
+      "rotulo": "Área",
+      "valor": "o diabo espinhoso"
+     },
+     {
+      "rotulo": "Dano",
+      "valor": "nenhum"
+     },
+     {
+      "rotulo": "Resistência",
+      "valor": "nenhuma"
+     },
+     {
+      "rotulo": "Limite de uso",
+      "valor": "contínuo, sem custo"
+     }
+    ]
    }
   ],
   "comoLuta": [
@@ -53158,9 +53797,8 @@
     },
     {
      "nome": "sabedoria dracônica",
-     "descricao": "detecta mentiras (Empatia (mentiras) +1) e ignora ilusões simples",
-     "formas": "todas",
-     "classe": "sem regra ainda"
+     "descricao": "Usa Empatia (mentiras) +1 para perceber mentiras. Até 18 m, distingue ilusões simples sem custo. Paredes e Furtividade comum limitam a percepção.",
+     "formas": "todas"
     }
    ],
    "fisiologia": {
@@ -53696,8 +54334,7 @@
    },
    {
     "nome": "sabedoria dracônica",
-    "descricao": "detecta mentiras (Empatia (mentiras) +1) e ignora ilusões simples",
-    "classe": "sem regra ainda"
+    "descricao": "Usa Empatia (mentiras) +1 para perceber mentiras. Até 18 m, distingue ilusões simples sem custo. Paredes e Furtividade comum limitam a percepção."
    }
   ],
   "segundoTamanho": "Enorme",
@@ -53961,8 +54598,7 @@
       },
       {
        "nome": "sabedoria dracônica",
-       "descricao": "detecta mentiras (Empatia (mentiras) +1) e ignora ilusões simples",
-       "classe": "sem regra ainda"
+       "descricao": "Usa Empatia (mentiras) +1 para perceber mentiras. Até 18 m, distingue ilusões simples sem custo. Paredes e Furtividade comum limitam a percepção."
       }
      ],
      "segundoTamanho": "Enorme",
@@ -55131,9 +55767,8 @@
     },
     {
      "nome": "sentidos aguçados",
-     "descricao": "detecta invisíveis e furtivos",
-     "formas": "todas",
-     "classe": "sem regra ainda"
+     "descricao": "Até 18 m, percebe criaturas invisíveis sem custo. Paredes e Furtividade comum limitam a percepção.",
+     "formas": "todas"
     }
    ],
    "fisiologia": {
@@ -55587,8 +56222,7 @@
    },
    {
     "nome": "sentidos aguçados",
-    "descricao": "detecta invisíveis e furtivos",
-    "classe": "sem regra ainda"
+    "descricao": "Até 18 m, percebe criaturas invisíveis sem custo. Paredes e Furtividade comum limitam a percepção."
    }
   ],
   "segundoTamanho": "Enorme",
@@ -55990,9 +56624,8 @@
     },
     {
      "nome": "sentidos onipresentes",
-     "descricao": "impossível de surpreender; percebe invisibilidade e ilusões comuns (sem regra ainda além da Prontidão (surpresa) +3)",
-     "formas": "todas",
-     "classe": "sem regra ainda"
+     "descricao": "Até 18 m, percebe invisibilidade e ilusões comuns sem custo. Paredes e Furtividade comum limitam a percepção. Usa Prontidão (surpresa) +3 pela regra comum de Surpresa.",
+     "formas": "todas"
     }
    ],
    "fisiologia": {
@@ -56552,8 +57185,7 @@
    },
    {
     "nome": "sentidos onipresentes",
-    "descricao": "impossível de surpreender; percebe invisibilidade e ilusões comuns (sem regra ainda além da Prontidão (surpresa) +3)",
-    "classe": "sem regra ainda"
+    "descricao": "Até 18 m, percebe invisibilidade e ilusões comuns sem custo. Paredes e Furtividade comum limitam a percepção. Usa Prontidão (surpresa) +3 pela regra comum de Surpresa."
    }
   ],
   "segundoTamanho": "Colossal",
@@ -56895,9 +57527,8 @@
     },
     {
      "nome": "sentidos dracônicos",
-     "descricao": "quem tenta Furtividade contra ele não consegue",
-     "formas": "todas",
-     "classe": "sem regra ainda"
+     "descricao": "Quando alguém tenta se esconder dele, vale a regra comum de Furtividade contra Percepção.",
+     "formas": "todas"
     }
    ],
    "fisiologia": {
@@ -57367,8 +57998,7 @@
    },
    {
     "nome": "sentidos dracônicos",
-    "descricao": "quem tenta Furtividade contra ele não consegue",
-    "classe": "sem regra ainda"
+    "descricao": "Quando alguém tenta se esconder dele, vale a regra comum de Furtividade contra Percepção."
    }
   ],
   "segundoTamanho": "Enorme",
@@ -58422,9 +59052,16 @@
     {
      "nome": "telepatia",
      "formas": "todas",
-     "classe": "sem regra ainda",
+     "classe": "regra da ficha",
      "categoria": "inato",
-     "efeito": "fala com a mente de qualquer criatura a até 30 m, sem língua em comum"
+     "efeito": "Fala pela mente com quem aceita ouvi-lo, mesmo sem uma língua em comum.",
+     "ativacao": "durante a conversa",
+     "duracao": "enquanto durar a conversa",
+     "alcance": "30 m",
+     "area": "qualquer criatura ao alcance que aceite o contato",
+     "dano": "nenhum",
+     "resistencia": "nenhuma",
+     "limiteDeUso": "sem custo"
     },
     {
      "nome": "imune a veneno",
@@ -58755,8 +59392,39 @@
    },
    {
     "nome": "telepatia",
-    "descricao": "fala com a mente de qualquer criatura a até 30 m, sem língua em comum",
-    "classe": "sem regra ainda"
+    "descricao": "Fala pela mente com quem aceita ouvi-lo, mesmo sem uma língua em comum. Ativação: durante a conversa. Duração: enquanto durar a conversa. Alcance: 30 m. Área: qualquer criatura ao alcance que aceite o contato. Dano: nenhum. Resistência: nenhuma. Limite de uso: sem custo",
+    "classe": "regra da ficha",
+    "texto": "Fala pela mente com quem aceita ouvi-lo, mesmo sem uma língua em comum",
+    "campos": [
+     {
+      "rotulo": "Ativação",
+      "valor": "durante a conversa"
+     },
+     {
+      "rotulo": "Duração",
+      "valor": "enquanto durar a conversa"
+     },
+     {
+      "rotulo": "Alcance",
+      "valor": "30 m"
+     },
+     {
+      "rotulo": "Área",
+      "valor": "qualquer criatura ao alcance que aceite o contato"
+     },
+     {
+      "rotulo": "Dano",
+      "valor": "nenhum"
+     },
+     {
+      "rotulo": "Resistência",
+      "valor": "nenhuma"
+     },
+     {
+      "rotulo": "Limite de uso",
+      "valor": "sem custo"
+     }
+    ]
    },
    {
     "nome": "imune a veneno",
@@ -59019,9 +59687,16 @@
     {
      "nome": "Empatia selvagem",
      "formas": "todas",
-     "classe": "sem regra ainda",
+     "classe": "regra da ficha",
      "categoria": "inato",
-     "efeito": "acalma animais e consegue conduzir seu comportamento"
+     "efeito": "Consegue transmitir intenções simples, como pedir que um animal espere ou recue. Pode acalmar ou conduzir um animal disposto a cooperar. O Mestre julga o que ele entende e aceita fazer.",
+     "ativacao": "por voz ou gesto",
+     "duracao": "enquanto dura a interação",
+     "alcance": "até onde o animal percebe a dríade",
+     "area": "animais com quem ela interage",
+     "dano": "nenhum",
+     "resistencia": "nenhuma",
+     "limiteDeUso": "pela regra de interação. Sem custo"
     }
    ],
    "comoLuta": [],
@@ -59399,8 +60074,39 @@
    },
    {
     "nome": "Empatia selvagem",
-    "descricao": "acalma animais e consegue conduzir seu comportamento",
-    "classe": "sem regra ainda"
+    "descricao": "Consegue transmitir intenções simples, como pedir que um animal espere ou recue. Pode acalmar ou conduzir um animal disposto a cooperar. O Mestre julga o que ele entende e aceita fazer. Ativação: por voz ou gesto. Duração: enquanto dura a interação. Alcance: até onde o animal percebe a dríade. Área: animais com quem ela interage. Dano: nenhum. Resistência: nenhuma. Limite de uso: pela regra de interação. Sem custo",
+    "classe": "regra da ficha",
+    "texto": "Consegue transmitir intenções simples, como pedir que um animal espere ou recue. Pode acalmar ou conduzir um animal disposto a cooperar. O Mestre julga o que ele entende e aceita fazer",
+    "campos": [
+     {
+      "rotulo": "Ativação",
+      "valor": "por voz ou gesto"
+     },
+     {
+      "rotulo": "Duração",
+      "valor": "enquanto dura a interação"
+     },
+     {
+      "rotulo": "Alcance",
+      "valor": "até onde o animal percebe a dríade"
+     },
+     {
+      "rotulo": "Área",
+      "valor": "animais com quem ela interage"
+     },
+     {
+      "rotulo": "Dano",
+      "valor": "nenhum"
+     },
+     {
+      "rotulo": "Resistência",
+      "valor": "nenhuma"
+     },
+     {
+      "rotulo": "Limite de uso",
+      "valor": "pela regra de interação. Sem custo"
+     }
+    ]
    }
   ],
   "comoLuta": [],
@@ -74461,9 +75167,16 @@
     {
      "nome": "laços com outras esfinges",
      "formas": "todas",
-     "classe": "sem regra ainda",
+     "classe": "regra da ficha",
      "categoria": "inato",
-     "efeito": "troca saber com esfinges distantes pela mente"
+     "efeito": "Troca saber pela mente com outras esfinges, mesmo distantes. O Mestre julga se consegue falar com uma delas, como uma esfinge conhecida em outra região.",
+     "ativacao": "durante a conversa",
+     "duracao": "enquanto durar a conversa",
+     "alcance": "a critério do Mestre",
+     "area": "as esfinges que participam da conversa",
+     "dano": "nenhum",
+     "resistencia": "nenhuma",
+     "limiteDeUso": "sem custo"
     }
    ],
    "comoLuta": [
@@ -74838,8 +75551,39 @@
    },
    {
     "nome": "laços com outras esfinges",
-    "descricao": "troca saber com esfinges distantes pela mente",
-    "classe": "sem regra ainda"
+    "descricao": "Troca saber pela mente com outras esfinges, mesmo distantes. O Mestre julga se consegue falar com uma delas, como uma esfinge conhecida em outra região. Ativação: durante a conversa. Duração: enquanto durar a conversa. Alcance: a critério do Mestre. Área: as esfinges que participam da conversa. Dano: nenhum. Resistência: nenhuma. Limite de uso: sem custo",
+    "classe": "regra da ficha",
+    "texto": "Troca saber pela mente com outras esfinges, mesmo distantes. O Mestre julga se consegue falar com uma delas, como uma esfinge conhecida em outra região",
+    "campos": [
+     {
+      "rotulo": "Ativação",
+      "valor": "durante a conversa"
+     },
+     {
+      "rotulo": "Duração",
+      "valor": "enquanto durar a conversa"
+     },
+     {
+      "rotulo": "Alcance",
+      "valor": "a critério do Mestre"
+     },
+     {
+      "rotulo": "Área",
+      "valor": "as esfinges que participam da conversa"
+     },
+     {
+      "rotulo": "Dano",
+      "valor": "nenhum"
+     },
+     {
+      "rotulo": "Resistência",
+      "valor": "nenhuma"
+     },
+     {
+      "rotulo": "Limite de uso",
+      "valor": "sem custo"
+     }
+    ]
    }
   ],
   "comoLuta": [
@@ -76022,9 +76766,16 @@
     {
      "nome": "Uso de veneno",
      "formas": "todas",
-     "classe": "sem regra ainda",
+     "classe": "regra da ficha",
      "categoria": "inato",
-     "efeito": "aplica veneno nas lâminas sem nunca se envenenar ao aplicar. O veneno é o que ele tiver (o Mestre escolhe do catálogo)"
+     "efeito": "Aplica uma dose do veneno que carrega sem risco de se expor no preparo. A dose entra quando a lâmina tira PV após a Absorção ou causa um raspão de Quase-Acerto.",
+     "ativacao": "prepara a lâmina numa ação de Velocidade 5",
+     "duracao": "até o primeiro golpe que inocular ou o fim da cena",
+     "alcance": "a lâmina que prepara",
+     "area": "uma lâmina",
+     "dano": "o do veneno aplicado",
+     "resistencia": "a do veneno aplicado, depois da inoculação",
+     "limiteDeUso": "consome uma dose do veneno que tiver do catálogo, escolhido pelo Mestre"
     },
     {
      "nome": "Golpe na brecha",
@@ -76298,8 +77049,39 @@
    },
    {
     "nome": "Uso de veneno",
-    "descricao": "aplica veneno nas lâminas sem nunca se envenenar ao aplicar. O veneno é o que ele tiver (o Mestre escolhe do catálogo)",
-    "classe": "sem regra ainda"
+    "descricao": "Aplica uma dose do veneno que carrega sem risco de se expor no preparo. A dose entra quando a lâmina tira PV após a Absorção ou causa um raspão de Quase-Acerto. Ativação: prepara a lâmina numa ação de Velocidade 5. Duração: até o primeiro golpe que inocular ou o fim da cena. Alcance: a lâmina que prepara. Área: uma lâmina. Dano: o do veneno aplicado. Resistência: a do veneno aplicado, depois da inoculação. Limite de uso: consome uma dose do veneno que tiver do catálogo, escolhido pelo Mestre",
+    "classe": "regra da ficha",
+    "texto": "Aplica uma dose do veneno que carrega sem risco de se expor no preparo. A dose entra quando a lâmina tira PV após a Absorção ou causa um raspão de Quase-Acerto",
+    "campos": [
+     {
+      "rotulo": "Ativação",
+      "valor": "prepara a lâmina numa ação de Velocidade 5"
+     },
+     {
+      "rotulo": "Duração",
+      "valor": "até o primeiro golpe que inocular ou o fim da cena"
+     },
+     {
+      "rotulo": "Alcance",
+      "valor": "a lâmina que prepara"
+     },
+     {
+      "rotulo": "Área",
+      "valor": "uma lâmina"
+     },
+     {
+      "rotulo": "Dano",
+      "valor": "o do veneno aplicado"
+     },
+     {
+      "rotulo": "Resistência",
+      "valor": "a do veneno aplicado, depois da inoculação"
+     },
+     {
+      "rotulo": "Limite de uso",
+      "valor": "consome uma dose do veneno que tiver do catálogo, escolhido pelo Mestre"
+     }
+    ]
    },
    {
     "nome": "Golpe na brecha",
@@ -76470,9 +77252,16 @@
     {
      "nome": "sem medo",
      "formas": "todas",
-     "classe": "sem regra ainda",
+     "classe": "regra da ficha",
      "categoria": "inato",
-     "efeito": "nunca fica Abalado por medo"
+     "efeito": "Nunca fica Abalado por medo.",
+     "ativacao": "contínua",
+     "duracao": "permanente",
+     "alcance": "o próprio corpo",
+     "area": "a criatura",
+     "dano": "nenhum",
+     "resistencia": "nenhuma",
+     "limiteDeUso": "contínuo, sem custo"
     }
    ],
    "comoLuta": [
@@ -76700,8 +77489,39 @@
   "habilidadesEspeciais": [
    {
     "nome": "sem medo",
-    "descricao": "nunca fica Abalado por medo",
-    "classe": "sem regra ainda"
+    "descricao": "Nunca fica Abalado por medo. Ativação: contínua. Duração: permanente. Alcance: o próprio corpo. Área: a criatura. Dano: nenhum. Resistência: nenhuma. Limite de uso: contínuo, sem custo",
+    "classe": "regra da ficha",
+    "texto": "Nunca fica Abalado por medo",
+    "campos": [
+     {
+      "rotulo": "Ativação",
+      "valor": "contínua"
+     },
+     {
+      "rotulo": "Duração",
+      "valor": "permanente"
+     },
+     {
+      "rotulo": "Alcance",
+      "valor": "o próprio corpo"
+     },
+     {
+      "rotulo": "Área",
+      "valor": "a criatura"
+     },
+     {
+      "rotulo": "Dano",
+      "valor": "nenhum"
+     },
+     {
+      "rotulo": "Resistência",
+      "valor": "nenhuma"
+     },
+     {
+      "rotulo": "Limite de uso",
+      "valor": "contínuo, sem custo"
+     }
+    ]
    }
   ],
   "comoLuta": [
@@ -77739,9 +78559,16 @@
     {
      "nome": "Empatia com aranhas",
      "formas": "todas",
-     "classe": "sem regra ainda",
+     "classe": "regra da ficha",
      "categoria": "inato",
-     "efeito": "fala com aranhas e manda nas aranhas gigantes, que lhe servem de sentinela e de guarda do covil"
+     "efeito": "Conversa com aranhas e dá ordens simples às aranhas gigantes que já guardam seu covil, como ficar de vigia ou avisar de uma intrusão. Outras aranhas podem recusar o pedido.",
+     "ativacao": "por sinais que a aranha perceba",
+     "duracao": "enquanto a aranha segue a ordem",
+     "alcance": "até onde a aranha percebe os sinais",
+     "area": "aranhas com quem ele interage",
+     "dano": "nenhum",
+     "resistencia": "nenhuma",
+     "limiteDeUso": "pela regra de interação. Sem custo"
     }
    ],
    "comoLuta": [
@@ -78046,8 +78873,39 @@
    },
    {
     "nome": "Empatia com aranhas",
-    "descricao": "fala com aranhas e manda nas aranhas gigantes, que lhe servem de sentinela e de guarda do covil",
-    "classe": "sem regra ainda"
+    "descricao": "Conversa com aranhas e dá ordens simples às aranhas gigantes que já guardam seu covil, como ficar de vigia ou avisar de uma intrusão. Outras aranhas podem recusar o pedido. Ativação: por sinais que a aranha perceba. Duração: enquanto a aranha segue a ordem. Alcance: até onde a aranha percebe os sinais. Área: aranhas com quem ele interage. Dano: nenhum. Resistência: nenhuma. Limite de uso: pela regra de interação. Sem custo",
+    "classe": "regra da ficha",
+    "texto": "Conversa com aranhas e dá ordens simples às aranhas gigantes que já guardam seu covil, como ficar de vigia ou avisar de uma intrusão. Outras aranhas podem recusar o pedido",
+    "campos": [
+     {
+      "rotulo": "Ativação",
+      "valor": "por sinais que a aranha perceba"
+     },
+     {
+      "rotulo": "Duração",
+      "valor": "enquanto a aranha segue a ordem"
+     },
+     {
+      "rotulo": "Alcance",
+      "valor": "até onde a aranha percebe os sinais"
+     },
+     {
+      "rotulo": "Área",
+      "valor": "aranhas com quem ele interage"
+     },
+     {
+      "rotulo": "Dano",
+      "valor": "nenhum"
+     },
+     {
+      "rotulo": "Resistência",
+      "valor": "nenhuma"
+     },
+     {
+      "rotulo": "Limite de uso",
+      "valor": "pela regra de interação. Sem custo"
+     }
+    ]
    }
   ],
   "comoLuta": [
@@ -81820,11 +82678,18 @@
      "limiteDeUso": "nenhum. Sem custo"
     },
     {
-     "nome": "Difícil de acertar por Arte",
+     "nome": "Evasiva contra Artes",
      "formas": "todas",
-     "classe": "sem regra ainda",
+     "classe": "regra da ficha",
      "categoria": "inato",
-     "efeito": "Arte que mira um alvo raramente o alcança"
+     "efeito": "Usa o +2 da Evasiva na Esquiva que a Arte permite. Para os demais Efeitos, vale a Defesa que cada um indica.",
+     "ativacao": "quando uma Arte que já admite Esquiva o mira à distância",
+     "duracao": "aquela Esquiva",
+     "alcance": "o próprio corpo",
+     "area": "o fogo-fátuo",
+     "dano": "nenhum",
+     "resistencia": "nenhuma",
+     "limiteDeUso": "o bônus da Evasiva entra uma vez. Sem custo"
     }
    ],
    "comoLuta": [
@@ -82104,9 +82969,40 @@
     ]
    },
    {
-    "nome": "Difícil de acertar por Arte",
-    "descricao": "Arte que mira um alvo raramente o alcança",
-    "classe": "sem regra ainda"
+    "nome": "Evasiva contra Artes",
+    "descricao": "Usa o +2 da Evasiva na Esquiva que a Arte permite. Para os demais Efeitos, vale a Defesa que cada um indica. Ativação: quando uma Arte que já admite Esquiva o mira à distância. Duração: aquela Esquiva. Alcance: o próprio corpo. Área: o fogo-fátuo. Dano: nenhum. Resistência: nenhuma. Limite de uso: o bônus da Evasiva entra uma vez. Sem custo",
+    "classe": "regra da ficha",
+    "texto": "Usa o +2 da Evasiva na Esquiva que a Arte permite. Para os demais Efeitos, vale a Defesa que cada um indica",
+    "campos": [
+     {
+      "rotulo": "Ativação",
+      "valor": "quando uma Arte que já admite Esquiva o mira à distância"
+     },
+     {
+      "rotulo": "Duração",
+      "valor": "aquela Esquiva"
+     },
+     {
+      "rotulo": "Alcance",
+      "valor": "o próprio corpo"
+     },
+     {
+      "rotulo": "Área",
+      "valor": "o fogo-fátuo"
+     },
+     {
+      "rotulo": "Dano",
+      "valor": "nenhum"
+     },
+     {
+      "rotulo": "Resistência",
+      "valor": "nenhuma"
+     },
+     {
+      "rotulo": "Limite de uso",
+      "valor": "o bônus da Evasiva entra uma vez. Sem custo"
+     }
+    ]
    }
   ],
   "comoLuta": [
@@ -92272,9 +93168,16 @@
     {
      "nome": "telepatia",
      "formas": "todas",
-     "classe": "sem regra ainda",
+     "classe": "regra da ficha",
      "categoria": "inato",
-     "efeito": "fala com a mente de qualquer criatura a até 30 m, sem língua em comum"
+     "efeito": "Fala pela mente com quem aceita ouvi-lo, mesmo sem uma língua em comum.",
+     "ativacao": "durante a conversa",
+     "duracao": "enquanto durar a conversa",
+     "alcance": "30 m",
+     "area": "qualquer criatura ao alcance que aceite o contato",
+     "dano": "nenhum",
+     "resistencia": "nenhuma",
+     "limiteDeUso": "sem custo"
     },
     {
      "nome": "imune a veneno",
@@ -92293,9 +93196,16 @@
     {
      "nome": "medonho",
      "formas": "todas",
-     "classe": "sem regra ainda",
+     "classe": "regra da ficha",
      "categoria": "inato",
-     "efeito": "quem vê o glabrezu pela primeira vez sente o pavor das pinças e da cara de cão; o corpo quer recuar, mesmo quando a voz dele é cortês"
+     "efeito": "As pinças e a cara de cão do glabrezu assustam mesmo quando ele fala com cortesia. O Mestre julga se a cena pede um teste de Bravura, como quando o glabrezu toma a palavra à vista de todos.",
+     "ativacao": "quando sua presença assusta na cena",
+     "duracao": "a do medo da cena",
+     "alcance": "a quem percebe a criatura",
+     "area": "quem o Mestre julgar afetado pela cena",
+     "dano": "nenhum",
+     "resistencia": "teste de Bravura, pela regra do medo da cena",
+     "limiteDeUso": "pela regra do medo da cena. Sem custo"
     },
     {
      "nome": "Multiataque",
@@ -92771,8 +93681,39 @@
    },
    {
     "nome": "telepatia",
-    "descricao": "fala com a mente de qualquer criatura a até 30 m, sem língua em comum",
-    "classe": "sem regra ainda"
+    "descricao": "Fala pela mente com quem aceita ouvi-lo, mesmo sem uma língua em comum. Ativação: durante a conversa. Duração: enquanto durar a conversa. Alcance: 30 m. Área: qualquer criatura ao alcance que aceite o contato. Dano: nenhum. Resistência: nenhuma. Limite de uso: sem custo",
+    "classe": "regra da ficha",
+    "texto": "Fala pela mente com quem aceita ouvi-lo, mesmo sem uma língua em comum",
+    "campos": [
+     {
+      "rotulo": "Ativação",
+      "valor": "durante a conversa"
+     },
+     {
+      "rotulo": "Duração",
+      "valor": "enquanto durar a conversa"
+     },
+     {
+      "rotulo": "Alcance",
+      "valor": "30 m"
+     },
+     {
+      "rotulo": "Área",
+      "valor": "qualquer criatura ao alcance que aceite o contato"
+     },
+     {
+      "rotulo": "Dano",
+      "valor": "nenhum"
+     },
+     {
+      "rotulo": "Resistência",
+      "valor": "nenhuma"
+     },
+     {
+      "rotulo": "Limite de uso",
+      "valor": "sem custo"
+     }
+    ]
    },
    {
     "nome": "imune a veneno",
@@ -92812,8 +93753,39 @@
    },
    {
     "nome": "medonho",
-    "descricao": "quem vê o glabrezu pela primeira vez sente o pavor das pinças e da cara de cão; o corpo quer recuar, mesmo quando a voz dele é cortês",
-    "classe": "sem regra ainda"
+    "descricao": "As pinças e a cara de cão do glabrezu assustam mesmo quando ele fala com cortesia. O Mestre julga se a cena pede um teste de Bravura, como quando o glabrezu toma a palavra à vista de todos. Ativação: quando sua presença assusta na cena. Duração: a do medo da cena. Alcance: a quem percebe a criatura. Área: quem o Mestre julgar afetado pela cena. Dano: nenhum. Resistência: teste de Bravura, pela regra do medo da cena. Limite de uso: pela regra do medo da cena. Sem custo",
+    "classe": "regra da ficha",
+    "texto": "As pinças e a cara de cão do glabrezu assustam mesmo quando ele fala com cortesia. O Mestre julga se a cena pede um teste de Bravura, como quando o glabrezu toma a palavra à vista de todos",
+    "campos": [
+     {
+      "rotulo": "Ativação",
+      "valor": "quando sua presença assusta na cena"
+     },
+     {
+      "rotulo": "Duração",
+      "valor": "a do medo da cena"
+     },
+     {
+      "rotulo": "Alcance",
+      "valor": "a quem percebe a criatura"
+     },
+     {
+      "rotulo": "Área",
+      "valor": "quem o Mestre julgar afetado pela cena"
+     },
+     {
+      "rotulo": "Dano",
+      "valor": "nenhum"
+     },
+     {
+      "rotulo": "Resistência",
+      "valor": "teste de Bravura, pela regra do medo da cena"
+     },
+     {
+      "rotulo": "Limite de uso",
+      "valor": "pela regra do medo da cena. Sem custo"
+     }
+    ]
    },
    {
     "nome": "Multiataque",
@@ -98037,9 +99009,16 @@
     {
      "nome": "Vontade de wyrm",
      "formas": "todas",
-     "classe": "sem regra ainda",
+     "classe": "regra da ficha",
      "categoria": "inato",
-     "efeito": "efeito de medo comum não o deixa Abalado; só uma presença divina o afeta"
+     "efeito": "O medo comum não o deixa Abalado. Uma presença divina pode afetá-lo. O Mestre julga se a presença é divina.",
+     "ativacao": "contínua",
+     "duracao": "permanente",
+     "alcance": "o próprio corpo",
+     "area": "a criatura",
+     "dano": "nenhum",
+     "resistencia": "nenhuma",
+     "limiteDeUso": "contínuo, sem custo"
     },
     {
      "nome": "paralisia da presença",
@@ -98086,9 +99065,8 @@
     },
     {
      "nome": "sentidos supremos",
-     "descricao": "ignora Furtividade e ilusões comuns; nada passa despercebido (sem regra ainda além da Prontidão (surpresa) +3)",
-     "formas": "todas",
-     "classe": "sem regra ainda"
+     "descricao": "Até 18 m, distingue ilusões comuns sem custo. Paredes e Furtividade comum limitam a percepção. Usa Prontidão (surpresa) +3 pela regra comum de Surpresa.",
+     "formas": "todas"
     }
    ],
    "fisiologia": {
@@ -98553,8 +99531,39 @@
    },
    {
     "nome": "Vontade de wyrm",
-    "descricao": "efeito de medo comum não o deixa Abalado; só uma presença divina o afeta",
-    "classe": "sem regra ainda"
+    "descricao": "O medo comum não o deixa Abalado. Uma presença divina pode afetá-lo. O Mestre julga se a presença é divina. Ativação: contínua. Duração: permanente. Alcance: o próprio corpo. Área: a criatura. Dano: nenhum. Resistência: nenhuma. Limite de uso: contínuo, sem custo",
+    "classe": "regra da ficha",
+    "texto": "O medo comum não o deixa Abalado. Uma presença divina pode afetá-lo. O Mestre julga se a presença é divina",
+    "campos": [
+     {
+      "rotulo": "Ativação",
+      "valor": "contínua"
+     },
+     {
+      "rotulo": "Duração",
+      "valor": "permanente"
+     },
+     {
+      "rotulo": "Alcance",
+      "valor": "o próprio corpo"
+     },
+     {
+      "rotulo": "Área",
+      "valor": "a criatura"
+     },
+     {
+      "rotulo": "Dano",
+      "valor": "nenhum"
+     },
+     {
+      "rotulo": "Resistência",
+      "valor": "nenhuma"
+     },
+     {
+      "rotulo": "Limite de uso",
+      "valor": "contínuo, sem custo"
+     }
+    ]
    },
    {
     "nome": "paralisia da presença",
@@ -98618,8 +99627,7 @@
    },
    {
     "nome": "sentidos supremos",
-    "descricao": "ignora Furtividade e ilusões comuns; nada passa despercebido (sem regra ainda além da Prontidão (surpresa) +3)",
-    "classe": "sem regra ainda"
+    "descricao": "Até 18 m, distingue ilusões comuns sem custo. Paredes e Furtividade comum limitam a percepção. Usa Prontidão (surpresa) +3 pela regra comum de Surpresa."
    }
   ],
   "segundoTamanho": "Enorme",
@@ -100864,9 +101872,16 @@
     {
      "nome": "medonho",
      "formas": "todas",
-     "classe": "sem regra ainda",
+     "classe": "regra da ficha",
      "categoria": "inato",
-     "efeito": "quem vê o hezrou pela primeira vez sente repulsa e medo; o estômago vira, e o corpo quer recuar antes de qualquer golpe"
+     "efeito": "O hezrou causa repulsa antes de desferir o primeiro golpe. O Mestre julga se a cena pede um teste de Bravura, como quando o grupo dá de cara com o hezrou.",
+     "ativacao": "quando sua presença assusta na cena",
+     "duracao": "a do medo da cena",
+     "alcance": "a quem percebe a criatura",
+     "area": "quem o Mestre julgar afetado pela cena",
+     "dano": "nenhum",
+     "resistencia": "teste de Bravura, pela regra do medo da cena",
+     "limiteDeUso": "pela regra do medo da cena. Sem custo"
     },
     {
      "nome": "convocar",
@@ -101227,8 +102242,39 @@
    },
    {
     "nome": "medonho",
-    "descricao": "quem vê o hezrou pela primeira vez sente repulsa e medo; o estômago vira, e o corpo quer recuar antes de qualquer golpe",
-    "classe": "sem regra ainda"
+    "descricao": "O hezrou causa repulsa antes de desferir o primeiro golpe. O Mestre julga se a cena pede um teste de Bravura, como quando o grupo dá de cara com o hezrou. Ativação: quando sua presença assusta na cena. Duração: a do medo da cena. Alcance: a quem percebe a criatura. Área: quem o Mestre julgar afetado pela cena. Dano: nenhum. Resistência: teste de Bravura, pela regra do medo da cena. Limite de uso: pela regra do medo da cena. Sem custo",
+    "classe": "regra da ficha",
+    "texto": "O hezrou causa repulsa antes de desferir o primeiro golpe. O Mestre julga se a cena pede um teste de Bravura, como quando o grupo dá de cara com o hezrou",
+    "campos": [
+     {
+      "rotulo": "Ativação",
+      "valor": "quando sua presença assusta na cena"
+     },
+     {
+      "rotulo": "Duração",
+      "valor": "a do medo da cena"
+     },
+     {
+      "rotulo": "Alcance",
+      "valor": "a quem percebe a criatura"
+     },
+     {
+      "rotulo": "Área",
+      "valor": "quem o Mestre julgar afetado pela cena"
+     },
+     {
+      "rotulo": "Dano",
+      "valor": "nenhum"
+     },
+     {
+      "rotulo": "Resistência",
+      "valor": "teste de Bravura, pela regra do medo da cena"
+     },
+     {
+      "rotulo": "Limite de uso",
+      "valor": "pela regra do medo da cena. Sem custo"
+     }
+    ]
    },
    {
     "nome": "convocar",
@@ -105978,16 +107024,30 @@
     {
      "nome": "Visita no sonho",
      "formas": "todas",
-     "classe": "sem regra ainda",
+     "classe": "regra da ficha",
      "categoria": "sobrenatural",
-     "efeito": "entra no sonho de quem dorme na mesma casa e fala com a vítima ali, com o rosto que ela deseja; quem acorda lembra dele como de um amante ou de um pesadelo, e passa a esperar a noite seguinte"
+     "efeito": "O íncubo aparece no sonho com o rosto de quem o adormecido deseja. Pode conversar se houver quem o escute. Ao acordar, a pessoa se lembra da visita como se lembraria de um sonho.",
+     "ativacao": "à noite, quando alguém dorme na mesma casa que o íncubo",
+     "duracao": "enquanto dura o sonho, até o alvo acordar",
+     "alcance": "o interior da mesma casa",
+     "area": "um adormecido",
+     "dano": "nenhum",
+     "resistencia": "nenhuma",
+     "limiteDeUso": "1 uso grátis por dia, contado de um anoitecer ao próximo. Cada uso extra custa 1 de Energia."
     },
     {
      "nome": "Entra pela fresta",
      "formas": "todas",
-     "classe": "sem regra ainda",
+     "classe": "regra da ficha",
      "categoria": "sobrenatural",
-     "efeito": "à noite, entra no quarto trancado pela fresta da porta ou da janela, como fumaça, e sai do mesmo jeito"
+     "efeito": "Passa pela fresta como fumaça, para entrar ou sair do quarto.",
+     "ativacao": "à noite, ao alcançar uma fresta real na porta ou na janela de um quarto",
+     "duracao": "durante a travessia",
+     "alcance": "a fresta que ele consegue alcançar",
+     "area": "o íncubo",
+     "dano": "nenhum",
+     "resistencia": "nenhuma",
+     "limiteDeUso": "1 uso grátis por dia, contado de um anoitecer ao próximo. Cada uso extra custa 1 de Energia. Cada travessia conta como um uso."
     },
     {
      "nome": "Encanto",
@@ -106340,13 +107400,75 @@
    },
    {
     "nome": "Visita no sonho",
-    "descricao": "entra no sonho de quem dorme na mesma casa e fala com a vítima ali, com o rosto que ela deseja; quem acorda lembra dele como de um amante ou de um pesadelo, e passa a esperar a noite seguinte",
-    "classe": "sem regra ainda"
+    "descricao": "O íncubo aparece no sonho com o rosto de quem o adormecido deseja. Pode conversar se houver quem o escute. Ao acordar, a pessoa se lembra da visita como se lembraria de um sonho. Ativação: à noite, quando alguém dorme na mesma casa que o íncubo. Duração: enquanto dura o sonho, até o alvo acordar. Alcance: o interior da mesma casa. Área: um adormecido. Dano: nenhum. Resistência: nenhuma. Limite de uso: 1 uso grátis por dia, contado de um anoitecer ao próximo. Cada uso extra custa 1 de Energia",
+    "classe": "regra da ficha",
+    "texto": "O íncubo aparece no sonho com o rosto de quem o adormecido deseja. Pode conversar se houver quem o escute. Ao acordar, a pessoa se lembra da visita como se lembraria de um sonho",
+    "campos": [
+     {
+      "rotulo": "Ativação",
+      "valor": "à noite, quando alguém dorme na mesma casa que o íncubo"
+     },
+     {
+      "rotulo": "Duração",
+      "valor": "enquanto dura o sonho, até o alvo acordar"
+     },
+     {
+      "rotulo": "Alcance",
+      "valor": "o interior da mesma casa"
+     },
+     {
+      "rotulo": "Área",
+      "valor": "um adormecido"
+     },
+     {
+      "rotulo": "Dano",
+      "valor": "nenhum"
+     },
+     {
+      "rotulo": "Resistência",
+      "valor": "nenhuma"
+     },
+     {
+      "rotulo": "Limite de uso",
+      "valor": "1 uso grátis por dia, contado de um anoitecer ao próximo. Cada uso extra custa 1 de Energia."
+     }
+    ]
    },
    {
     "nome": "Entra pela fresta",
-    "descricao": "à noite, entra no quarto trancado pela fresta da porta ou da janela, como fumaça, e sai do mesmo jeito",
-    "classe": "sem regra ainda"
+    "descricao": "Passa pela fresta como fumaça, para entrar ou sair do quarto. Ativação: à noite, ao alcançar uma fresta real na porta ou na janela de um quarto. Duração: durante a travessia. Alcance: a fresta que ele consegue alcançar. Área: o íncubo. Dano: nenhum. Resistência: nenhuma. Limite de uso: 1 uso grátis por dia, contado de um anoitecer ao próximo. Cada uso extra custa 1 de Energia. Cada travessia conta como um uso",
+    "classe": "regra da ficha",
+    "texto": "Passa pela fresta como fumaça, para entrar ou sair do quarto",
+    "campos": [
+     {
+      "rotulo": "Ativação",
+      "valor": "à noite, ao alcançar uma fresta real na porta ou na janela de um quarto"
+     },
+     {
+      "rotulo": "Duração",
+      "valor": "durante a travessia"
+     },
+     {
+      "rotulo": "Alcance",
+      "valor": "a fresta que ele consegue alcançar"
+     },
+     {
+      "rotulo": "Área",
+      "valor": "o íncubo"
+     },
+     {
+      "rotulo": "Dano",
+      "valor": "nenhum"
+     },
+     {
+      "rotulo": "Resistência",
+      "valor": "nenhuma"
+     },
+     {
+      "rotulo": "Limite de uso",
+      "valor": "1 uso grátis por dia, contado de um anoitecer ao próximo. Cada uso extra custa 1 de Energia. Cada travessia conta como um uso."
+     }
+    ]
    },
    {
     "nome": "Encanto",
@@ -108956,9 +110078,16 @@
     {
      "nome": "agitar o mar",
      "formas": "todas",
-     "classe": "sem regra ainda",
+     "classe": "regra da ficha",
      "categoria": "inato",
-     "efeito": "agita o mar numa área grande e atrapalha o movimento e a visão de quem navega ou nada ali"
+     "efeito": "O kraken levanta ondas e deixa a água brava. Para transpor o trecho a nado, vale a jogada de Água brava. Em combate, andar ou nadar ali segue a regra de Terreno difícil. O Mestre julga como as ondas afetam as embarcações e o que se consegue ver.",
+     "ativacao": "agita a água com os tentáculos numa ação, com o tempo de uma ação utilitária",
+     "duracao": "6 Ticks",
+     "alcance": "a água em volta do kraken",
+     "area": "trecho de água de raio 18 m",
+     "dano": "nenhum",
+     "resistencia": "a jogada de Água brava para quem nada pelo trecho",
+     "limiteDeUso": "à vontade. O uso repetido pode cansá-lo, como qualquer inato ativo. Sem custo"
     },
     {
      "nome": "Tempestade de raios",
@@ -109314,8 +110443,39 @@
    },
    {
     "nome": "agitar o mar",
-    "descricao": "agita o mar numa área grande e atrapalha o movimento e a visão de quem navega ou nada ali",
-    "classe": "sem regra ainda"
+    "descricao": "O kraken levanta ondas e deixa a água brava. Para transpor o trecho a nado, vale a jogada de Água brava. Em combate, andar ou nadar ali segue a regra de Terreno difícil. O Mestre julga como as ondas afetam as embarcações e o que se consegue ver. Ativação: agita a água com os tentáculos numa ação, com o tempo de uma ação utilitária. Duração: 6 Ticks. Alcance: a água em volta do kraken. Área: trecho de água de raio 18 m. Dano: nenhum. Resistência: a jogada de Água brava para quem nada pelo trecho. Limite de uso: à vontade. O uso repetido pode cansá-lo, como qualquer inato ativo. Sem custo",
+    "classe": "regra da ficha",
+    "texto": "O kraken levanta ondas e deixa a água brava. Para transpor o trecho a nado, vale a jogada de Água brava. Em combate, andar ou nadar ali segue a regra de Terreno difícil. O Mestre julga como as ondas afetam as embarcações e o que se consegue ver",
+    "campos": [
+     {
+      "rotulo": "Ativação",
+      "valor": "agita a água com os tentáculos numa ação, com o tempo de uma ação utilitária"
+     },
+     {
+      "rotulo": "Duração",
+      "valor": "6 Ticks"
+     },
+     {
+      "rotulo": "Alcance",
+      "valor": "a água em volta do kraken"
+     },
+     {
+      "rotulo": "Área",
+      "valor": "trecho de água de raio 18 m"
+     },
+     {
+      "rotulo": "Dano",
+      "valor": "nenhum"
+     },
+     {
+      "rotulo": "Resistência",
+      "valor": "a jogada de Água brava para quem nada pelo trecho"
+     },
+     {
+      "rotulo": "Limite de uso",
+      "valor": "à vontade. O uso repetido pode cansá-lo, como qualquer inato ativo. Sem custo"
+     }
+    ]
    },
    {
     "nome": "Tempestade de raios",
@@ -111363,9 +112523,16 @@
     {
      "nome": "investida intimidante",
      "formas": "todas",
-     "classe": "sem regra ainda",
+     "classe": "regra da ficha",
      "categoria": "inato",
-     "efeito": "ao avançar sibilando com a gola aberta, quem é atacado testa Compostura ou fica abalado por algum tempo; a Dificuldade e quanto dura ficam com o Mestre"
+     "efeito": "O Mestre julga se a investida pede um teste de Bravura, como quando o lagarto surge sibilando no caminho de alguém.",
+     "ativacao": "quando avança com a gola aberta e sibila",
+     "duracao": "a do medo da cena",
+     "alcance": "a quem percebe a investida",
+     "area": "quem o Mestre julgar afetado pela cena",
+     "dano": "nenhum",
+     "resistencia": "teste de Bravura, pela regra do medo da cena",
+     "limiteDeUso": "pela regra do medo da cena. Sem custo"
     }
    ],
    "comoLuta": [
@@ -111616,8 +112783,39 @@
    },
    {
     "nome": "investida intimidante",
-    "descricao": "ao avançar sibilando com a gola aberta, quem é atacado testa Compostura ou fica abalado por algum tempo; a Dificuldade e quanto dura ficam com o Mestre",
-    "classe": "sem regra ainda"
+    "descricao": "O Mestre julga se a investida pede um teste de Bravura, como quando o lagarto surge sibilando no caminho de alguém. Ativação: quando avança com a gola aberta e sibila. Duração: a do medo da cena. Alcance: a quem percebe a investida. Área: quem o Mestre julgar afetado pela cena. Dano: nenhum. Resistência: teste de Bravura, pela regra do medo da cena. Limite de uso: pela regra do medo da cena. Sem custo",
+    "classe": "regra da ficha",
+    "texto": "O Mestre julga se a investida pede um teste de Bravura, como quando o lagarto surge sibilando no caminho de alguém",
+    "campos": [
+     {
+      "rotulo": "Ativação",
+      "valor": "quando avança com a gola aberta e sibila"
+     },
+     {
+      "rotulo": "Duração",
+      "valor": "a do medo da cena"
+     },
+     {
+      "rotulo": "Alcance",
+      "valor": "a quem percebe a investida"
+     },
+     {
+      "rotulo": "Área",
+      "valor": "quem o Mestre julgar afetado pela cena"
+     },
+     {
+      "rotulo": "Dano",
+      "valor": "nenhum"
+     },
+     {
+      "rotulo": "Resistência",
+      "valor": "teste de Bravura, pela regra do medo da cena"
+     },
+     {
+      "rotulo": "Limite de uso",
+      "valor": "pela regra do medo da cena. Sem custo"
+     }
+    ]
    }
   ],
   "comoLuta": [
@@ -115458,9 +116656,16 @@
     {
      "nome": "Conversar com animais e plantas",
      "formas": "todas",
-     "classe": "sem regra ainda",
+     "classe": "regra da ficha",
      "categoria": "inato",
-     "efeito": "faz-se entender por animais e vegetação"
+     "efeito": "Animais e plantas entendem o que a lillend lhes diz. O Mestre julga como reagem.",
+     "ativacao": "durante a conversa",
+     "duracao": "enquanto durar a conversa",
+     "alcance": "na conversa",
+     "area": "os animais e as plantas a que ela se dirige",
+     "dano": "nenhum",
+     "resistencia": "nenhuma",
+     "limiteDeUso": "sem custo"
     },
     {
      "nome": "Imunidade a veneno e petrificação",
@@ -115785,8 +116990,39 @@
    },
    {
     "nome": "Conversar com animais e plantas",
-    "descricao": "faz-se entender por animais e vegetação",
-    "classe": "sem regra ainda"
+    "descricao": "Animais e plantas entendem o que a lillend lhes diz. O Mestre julga como reagem. Ativação: durante a conversa. Duração: enquanto durar a conversa. Alcance: na conversa. Área: os animais e as plantas a que ela se dirige. Dano: nenhum. Resistência: nenhuma. Limite de uso: sem custo",
+    "classe": "regra da ficha",
+    "texto": "Animais e plantas entendem o que a lillend lhes diz. O Mestre julga como reagem",
+    "campos": [
+     {
+      "rotulo": "Ativação",
+      "valor": "durante a conversa"
+     },
+     {
+      "rotulo": "Duração",
+      "valor": "enquanto durar a conversa"
+     },
+     {
+      "rotulo": "Alcance",
+      "valor": "na conversa"
+     },
+     {
+      "rotulo": "Área",
+      "valor": "os animais e as plantas a que ela se dirige"
+     },
+     {
+      "rotulo": "Dano",
+      "valor": "nenhum"
+     },
+     {
+      "rotulo": "Resistência",
+      "valor": "nenhuma"
+     },
+     {
+      "rotulo": "Limite de uso",
+      "valor": "sem custo"
+     }
+    ]
    },
    {
     "nome": "Imunidade a veneno e petrificação",
@@ -117500,7 +118736,7 @@
     },
     {
      "titulo": "Veneno e doença",
-     "texto": "Veneno no jogo: Peçonha de linnorm dos lagos · Potência 16 · 1 Tick (sangue) · a cada 1 minuto · pool 4 (Vigor) · Desgaste 1 · pela Mordida. Os números do \"Ferrão de gigante\" dos moldes, com o Vigor do site; o ácido que queima por dentro fica descrito, sem número (sem regra ainda)."
+     "texto": "Veneno no jogo: Peçonha de linnorm dos lagos · Potência 16 · 1 Tick (sangue) · a cada 1 minuto · pool 4 (Vigor) · Desgaste 1 · pela Mordida. Os números do \"Ferrão de gigante\" dos moldes, com o Vigor do site. A peçonha queima por dentro como ácido. Em jogo, vale o pool de Vigor."
     }
    ],
    "imagens": [
@@ -118061,7 +119297,7 @@
    },
    {
     "titulo": "Veneno e doença",
-    "texto": "Veneno no jogo: Peçonha de linnorm dos lagos · Potência 16 · 1 Tick (sangue) · a cada 1 minuto · pool 4 (Vigor) · Desgaste 1 · pela Mordida. Os números do \"Ferrão de gigante\" dos moldes, com o Vigor do site; o ácido que queima por dentro fica descrito, sem número (sem regra ainda)."
+    "texto": "Veneno no jogo: Peçonha de linnorm dos lagos · Potência 16 · 1 Tick (sangue) · a cada 1 minuto · pool 4 (Vigor) · Desgaste 1 · pela Mordida. Os números do \"Ferrão de gigante\" dos moldes, com o Vigor do site. A peçonha queima por dentro como ácido. Em jogo, vale o pool de Vigor."
    }
   ]
  },
@@ -118408,7 +119644,7 @@
     },
     {
      "titulo": "Veneno e doença",
-     "texto": "Veneno no jogo: Peçonha de linnorm dos penhascos · Potência 16 · 1 Tick (sangue) · a cada 1 minuto · pool 4 (Vigor) · Desgaste 1 · pela Mordida. Os números do \"Ferrão de gigante\" dos moldes, com o Vigor do site; o fogo que arde por dentro fica descrito, sem número (sem regra ainda)."
+     "texto": "Veneno no jogo: Peçonha de linnorm dos penhascos · Potência 16 · 1 Tick (sangue) · a cada 1 minuto · pool 4 (Vigor) · Desgaste 1 · pela Mordida. Os números do \"Ferrão de gigante\" dos moldes, com o Vigor do site. A peçonha arde por dentro como fogo. Em jogo, vale o pool de Vigor."
     }
    ],
    "imagens": [
@@ -118914,7 +120150,7 @@
    },
    {
     "titulo": "Veneno e doença",
-    "texto": "Veneno no jogo: Peçonha de linnorm dos penhascos · Potência 16 · 1 Tick (sangue) · a cada 1 minuto · pool 4 (Vigor) · Desgaste 1 · pela Mordida. Os números do \"Ferrão de gigante\" dos moldes, com o Vigor do site; o fogo que arde por dentro fica descrito, sem número (sem regra ainda)."
+    "texto": "Veneno no jogo: Peçonha de linnorm dos penhascos · Potência 16 · 1 Tick (sangue) · a cada 1 minuto · pool 4 (Vigor) · Desgaste 1 · pela Mordida. Os números do \"Ferrão de gigante\" dos moldes, com o Vigor do site. A peçonha arde por dentro como fogo. Em jogo, vale o pool de Vigor."
    }
   ]
  },
@@ -123154,9 +124390,16 @@
     {
      "nome": "jato de água",
      "formas": "todas",
-     "classe": "sem regra ainda",
+     "classe": "regra da ficha",
      "categoria": "inato",
-     "efeito": "dispara em linha reta pela água sem dar brecha a quem está perto"
+     "efeito": "Dispara em linha reta pela água, usando seu Deslocamento de Batalha de nado. As reações de quem a enfrenta seguem as regras do movimento.",
+     "ativacao": "quando se desloca a nado num trecho reto",
+     "duracao": "durante o deslocamento",
+     "alcance": "o Deslocamento de Batalha de nado da ficha",
+     "area": "a lula",
+     "dano": "nenhum",
+     "resistencia": "as reações normais ao movimento",
+     "limiteDeUso": "o do movimento de nado. Sem custo"
     },
     {
      "nome": "nuvem de tinta",
@@ -123447,8 +124690,39 @@
    },
    {
     "nome": "jato de água",
-    "descricao": "dispara em linha reta pela água sem dar brecha a quem está perto",
-    "classe": "sem regra ainda"
+    "descricao": "Dispara em linha reta pela água, usando seu Deslocamento de Batalha de nado. As reações de quem a enfrenta seguem as regras do movimento. Ativação: quando se desloca a nado num trecho reto. Duração: durante o deslocamento. Alcance: o Deslocamento de Batalha de nado da ficha. Área: a lula. Dano: nenhum. Resistência: as reações normais ao movimento. Limite de uso: o do movimento de nado. Sem custo",
+    "classe": "regra da ficha",
+    "texto": "Dispara em linha reta pela água, usando seu Deslocamento de Batalha de nado. As reações de quem a enfrenta seguem as regras do movimento",
+    "campos": [
+     {
+      "rotulo": "Ativação",
+      "valor": "quando se desloca a nado num trecho reto"
+     },
+     {
+      "rotulo": "Duração",
+      "valor": "durante o deslocamento"
+     },
+     {
+      "rotulo": "Alcance",
+      "valor": "o Deslocamento de Batalha de nado da ficha"
+     },
+     {
+      "rotulo": "Área",
+      "valor": "a lula"
+     },
+     {
+      "rotulo": "Dano",
+      "valor": "nenhum"
+     },
+     {
+      "rotulo": "Resistência",
+      "valor": "as reações normais ao movimento"
+     },
+     {
+      "rotulo": "Limite de uso",
+      "valor": "o do movimento de nado. Sem custo"
+     }
+    ]
    },
    {
     "nome": "nuvem de tinta",
@@ -126904,9 +128178,16 @@
     {
      "nome": "medonho",
      "formas": "todas",
-     "classe": "sem regra ainda",
+     "classe": "regra da ficha",
      "categoria": "inato",
-     "efeito": "quem vê a marilith pela primeira vez sente o pavor dos seis braços armados sobre o corpo de serpente; o corpo quer recuar antes de qualquer golpe"
+     "efeito": "A marilith avança sobre o corpo de serpente com seis braços armados. O Mestre julga se a cena pede um teste de Bravura, como quando a marilith avança com todas as armas à mostra.",
+     "ativacao": "quando sua presença assusta na cena",
+     "duracao": "a do medo da cena",
+     "alcance": "a quem percebe a criatura",
+     "area": "quem o Mestre julgar afetado pela cena",
+     "dano": "nenhum",
+     "resistencia": "teste de Bravura, pela regra do medo da cena",
+     "limiteDeUso": "pela regra do medo da cena. Sem custo"
     },
     {
      "nome": "Multiataque",
@@ -127364,8 +128645,39 @@
    },
    {
     "nome": "medonho",
-    "descricao": "quem vê a marilith pela primeira vez sente o pavor dos seis braços armados sobre o corpo de serpente; o corpo quer recuar antes de qualquer golpe",
-    "classe": "sem regra ainda"
+    "descricao": "A marilith avança sobre o corpo de serpente com seis braços armados. O Mestre julga se a cena pede um teste de Bravura, como quando a marilith avança com todas as armas à mostra. Ativação: quando sua presença assusta na cena. Duração: a do medo da cena. Alcance: a quem percebe a criatura. Área: quem o Mestre julgar afetado pela cena. Dano: nenhum. Resistência: teste de Bravura, pela regra do medo da cena. Limite de uso: pela regra do medo da cena. Sem custo",
+    "classe": "regra da ficha",
+    "texto": "A marilith avança sobre o corpo de serpente com seis braços armados. O Mestre julga se a cena pede um teste de Bravura, como quando a marilith avança com todas as armas à mostra",
+    "campos": [
+     {
+      "rotulo": "Ativação",
+      "valor": "quando sua presença assusta na cena"
+     },
+     {
+      "rotulo": "Duração",
+      "valor": "a do medo da cena"
+     },
+     {
+      "rotulo": "Alcance",
+      "valor": "a quem percebe a criatura"
+     },
+     {
+      "rotulo": "Área",
+      "valor": "quem o Mestre julgar afetado pela cena"
+     },
+     {
+      "rotulo": "Dano",
+      "valor": "nenhum"
+     },
+     {
+      "rotulo": "Resistência",
+      "valor": "teste de Bravura, pela regra do medo da cena"
+     },
+     {
+      "rotulo": "Limite de uso",
+      "valor": "pela regra do medo da cena. Sem custo"
+     }
+    ]
    },
    {
     "nome": "Multiataque",
@@ -131062,9 +132374,16 @@
     {
      "nome": "Fala com os vermes",
      "formas": "todas",
-     "classe": "sem regra ainda",
+     "classe": "regra da ficha",
      "categoria": "inato",
-     "efeito": "comunica intenções a artrópodes, treina montarias e dirige enxames como um só animal"
+     "efeito": "Comunica intenções simples a artrópodes, adestra os que aceitam servir de montaria e dirige um enxame treinado como um só animal. Pode mandar avançar, guardar ou recuar. Artrópodes hostis podem recusar.",
+     "ativacao": "por sinais que os artrópodes percebam. Para comandar um enxame em combate, uma ação de Velocidade 6",
+     "duracao": "a ordem vale até ser cumprida, substituída ou acabar a cena",
+     "alcance": "até onde os artrópodes percebem os sinais",
+     "area": "os artrópodes ao alcance. Em combate, um enxame aliado por vez",
+     "dano": "nenhum",
+     "resistencia": "nenhuma",
+     "limiteDeUso": "um enxame aliado por vez. Sem custo"
     },
     {
      "nome": "Má sorte",
@@ -131375,8 +132694,39 @@
    },
    {
     "nome": "Fala com os vermes",
-    "descricao": "comunica intenções a artrópodes, treina montarias e dirige enxames como um só animal",
-    "classe": "sem regra ainda"
+    "descricao": "Comunica intenções simples a artrópodes, adestra os que aceitam servir de montaria e dirige um enxame treinado como um só animal. Pode mandar avançar, guardar ou recuar. Artrópodes hostis podem recusar. Ativação: por sinais que os artrópodes percebam. Para comandar um enxame em combate, uma ação de Velocidade 6. Duração: a ordem vale até ser cumprida, substituída ou acabar a cena. Alcance: até onde os artrópodes percebem os sinais. Área: os artrópodes ao alcance. Em combate, um enxame aliado por vez. Dano: nenhum. Resistência: nenhuma. Limite de uso: um enxame aliado por vez. Sem custo",
+    "classe": "regra da ficha",
+    "texto": "Comunica intenções simples a artrópodes, adestra os que aceitam servir de montaria e dirige um enxame treinado como um só animal. Pode mandar avançar, guardar ou recuar. Artrópodes hostis podem recusar",
+    "campos": [
+     {
+      "rotulo": "Ativação",
+      "valor": "por sinais que os artrópodes percebam. Para comandar um enxame em combate, uma ação de Velocidade 6"
+     },
+     {
+      "rotulo": "Duração",
+      "valor": "a ordem vale até ser cumprida, substituída ou acabar a cena"
+     },
+     {
+      "rotulo": "Alcance",
+      "valor": "até onde os artrópodes percebem os sinais"
+     },
+     {
+      "rotulo": "Área",
+      "valor": "os artrópodes ao alcance. Em combate, um enxame aliado por vez"
+     },
+     {
+      "rotulo": "Dano",
+      "valor": "nenhum"
+     },
+     {
+      "rotulo": "Resistência",
+      "valor": "nenhuma"
+     },
+     {
+      "rotulo": "Limite de uso",
+      "valor": "um enxame aliado por vez. Sem custo"
+     }
+    ]
    },
    {
     "nome": "Má sorte",
@@ -135260,9 +136610,16 @@
     {
      "nome": "ataduras",
      "formas": "todas",
-     "classe": "sem regra ainda",
+     "classe": "regra da ficha",
      "categoria": "inato",
-     "efeito": "as camadas de pano e resina seguram parte do corte e da estocada"
+     "efeito": "As ataduras endurecidas são a Couraça da múmia. Aplique a Absorção da ficha e a resistência a Perfuração quando o golpe for desse tipo.",
+     "ativacao": "contínua",
+     "duracao": "permanente",
+     "alcance": "o próprio corpo",
+     "area": "a criatura",
+     "dano": "nenhum",
+     "resistencia": "nenhuma",
+     "limiteDeUso": "contínuo, sem custo"
     }
    ],
    "comoLuta": [
@@ -135561,8 +136918,39 @@
    },
    {
     "nome": "ataduras",
-    "descricao": "as camadas de pano e resina seguram parte do corte e da estocada",
-    "classe": "sem regra ainda"
+    "descricao": "As ataduras endurecidas são a Couraça da múmia. Aplique a Absorção da ficha e a resistência a Perfuração quando o golpe for desse tipo. Ativação: contínua. Duração: permanente. Alcance: o próprio corpo. Área: a criatura. Dano: nenhum. Resistência: nenhuma. Limite de uso: contínuo, sem custo",
+    "classe": "regra da ficha",
+    "texto": "As ataduras endurecidas são a Couraça da múmia. Aplique a Absorção da ficha e a resistência a Perfuração quando o golpe for desse tipo",
+    "campos": [
+     {
+      "rotulo": "Ativação",
+      "valor": "contínua"
+     },
+     {
+      "rotulo": "Duração",
+      "valor": "permanente"
+     },
+     {
+      "rotulo": "Alcance",
+      "valor": "o próprio corpo"
+     },
+     {
+      "rotulo": "Área",
+      "valor": "a criatura"
+     },
+     {
+      "rotulo": "Dano",
+      "valor": "nenhum"
+     },
+     {
+      "rotulo": "Resistência",
+      "valor": "nenhuma"
+     },
+     {
+      "rotulo": "Limite de uso",
+      "valor": "contínuo, sem custo"
+     }
+    ]
    }
   ],
   "comoLuta": [
@@ -135834,9 +137222,16 @@
     {
      "nome": "medonho",
      "formas": "todas",
-     "classe": "sem regra ainda",
+     "classe": "regra da ficha",
      "categoria": "inato",
-     "efeito": "quem vê o nabasu pela primeira vez sente a fome dele como uma ameaça ao próprio corpo; o estômago gela e o corpo quer recuar"
+     "efeito": "O nabasu encara quem tem pela frente como se já fosse sua presa. O Mestre julga se a cena pede um teste de Bravura, como quando o nabasu cerca alguém.",
+     "ativacao": "quando sua presença assusta na cena",
+     "duracao": "a do medo da cena",
+     "alcance": "a quem percebe a criatura",
+     "area": "quem o Mestre julgar afetado pela cena",
+     "dano": "nenhum",
+     "resistencia": "teste de Bravura, pela regra do medo da cena",
+     "limiteDeUso": "pela regra do medo da cena. Sem custo"
     },
     {
      "nome": "Multiataque",
@@ -136339,8 +137734,39 @@
    },
    {
     "nome": "medonho",
-    "descricao": "quem vê o nabasu pela primeira vez sente a fome dele como uma ameaça ao próprio corpo; o estômago gela e o corpo quer recuar",
-    "classe": "sem regra ainda"
+    "descricao": "O nabasu encara quem tem pela frente como se já fosse sua presa. O Mestre julga se a cena pede um teste de Bravura, como quando o nabasu cerca alguém. Ativação: quando sua presença assusta na cena. Duração: a do medo da cena. Alcance: a quem percebe a criatura. Área: quem o Mestre julgar afetado pela cena. Dano: nenhum. Resistência: teste de Bravura, pela regra do medo da cena. Limite de uso: pela regra do medo da cena. Sem custo",
+    "classe": "regra da ficha",
+    "texto": "O nabasu encara quem tem pela frente como se já fosse sua presa. O Mestre julga se a cena pede um teste de Bravura, como quando o nabasu cerca alguém",
+    "campos": [
+     {
+      "rotulo": "Ativação",
+      "valor": "quando sua presença assusta na cena"
+     },
+     {
+      "rotulo": "Duração",
+      "valor": "a do medo da cena"
+     },
+     {
+      "rotulo": "Alcance",
+      "valor": "a quem percebe a criatura"
+     },
+     {
+      "rotulo": "Área",
+      "valor": "quem o Mestre julgar afetado pela cena"
+     },
+     {
+      "rotulo": "Dano",
+      "valor": "nenhum"
+     },
+     {
+      "rotulo": "Resistência",
+      "valor": "teste de Bravura, pela regra do medo da cena"
+     },
+     {
+      "rotulo": "Limite de uso",
+      "valor": "pela regra do medo da cena. Sem custo"
+     }
+    ]
    },
    {
     "nome": "Multiataque",
@@ -138864,11 +140290,18 @@
      "limiteDeUso": "três vezes por dia. Usar repetidamente causa esforço e pode levar ao cansaço. Sem custo"
     },
     {
-     "nome": "aura profana",
+     "nome": "Luzes do Nimbo",
      "formas": "todas",
-     "classe": "sem regra ainda",
+     "classe": "regra da ficha",
      "categoria": "inato",
-     "efeito": "uma presença profana em volta dele enfraquece e perturba as criaturas do bem que chegam perto"
+     "efeito": "As luzes que cercam o nalfeshnee anunciam o Nimbo profano. Seus efeitos começam quando as luzes explodem.",
+     "ativacao": "quando acende as luzes do Nimbo profano",
+     "duracao": "a do Nimbo profano",
+     "alcance": "o do Nimbo profano",
+     "area": "a do Nimbo profano",
+     "dano": "nenhum",
+     "resistencia": "a do Nimbo profano",
+     "limiteDeUso": "o do Nimbo profano"
     },
     {
      "nome": "Retardar",
@@ -138958,9 +140391,16 @@
     {
      "nome": "medonho",
      "formas": "todas",
-     "classe": "sem regra ainda",
+     "classe": "regra da ficha",
      "categoria": "inato",
-     "efeito": "quem vê o nalfeshnee pela primeira vez sente a repulsa de um javali-símio de 6 m; o corpo quer recuar antes de qualquer golpe"
+     "efeito": "O javali-símio de 6 m provoca repulsa em quem o vê de perto. O Mestre julga se a cena pede um teste de Bravura, como quando o nalfeshnee aparece de repente.",
+     "ativacao": "quando sua presença assusta na cena",
+     "duracao": "a do medo da cena",
+     "alcance": "a quem percebe a criatura",
+     "area": "quem o Mestre julgar afetado pela cena",
+     "dano": "nenhum",
+     "resistencia": "teste de Bravura, pela regra do medo da cena",
+     "limiteDeUso": "pela regra do medo da cena. Sem custo"
     },
     {
      "nome": "Multiataque",
@@ -139256,9 +140696,40 @@
     ]
    },
    {
-    "nome": "aura profana",
-    "descricao": "uma presença profana em volta dele enfraquece e perturba as criaturas do bem que chegam perto",
-    "classe": "sem regra ainda"
+    "nome": "Luzes do Nimbo",
+    "descricao": "As luzes que cercam o nalfeshnee anunciam o Nimbo profano. Seus efeitos começam quando as luzes explodem. Ativação: quando acende as luzes do Nimbo profano. Duração: a do Nimbo profano. Alcance: o do Nimbo profano. Área: a do Nimbo profano. Dano: nenhum. Resistência: a do Nimbo profano. Limite de uso: o do Nimbo profano",
+    "classe": "regra da ficha",
+    "texto": "As luzes que cercam o nalfeshnee anunciam o Nimbo profano. Seus efeitos começam quando as luzes explodem",
+    "campos": [
+     {
+      "rotulo": "Ativação",
+      "valor": "quando acende as luzes do Nimbo profano"
+     },
+     {
+      "rotulo": "Duração",
+      "valor": "a do Nimbo profano"
+     },
+     {
+      "rotulo": "Alcance",
+      "valor": "o do Nimbo profano"
+     },
+     {
+      "rotulo": "Área",
+      "valor": "a do Nimbo profano"
+     },
+     {
+      "rotulo": "Dano",
+      "valor": "nenhum"
+     },
+     {
+      "rotulo": "Resistência",
+      "valor": "a do Nimbo profano"
+     },
+     {
+      "rotulo": "Limite de uso",
+      "valor": "o do Nimbo profano"
+     }
+    ]
    },
    {
     "nome": "Retardar",
@@ -139452,8 +140923,39 @@
    },
    {
     "nome": "medonho",
-    "descricao": "quem vê o nalfeshnee pela primeira vez sente a repulsa de um javali-símio de 6 m; o corpo quer recuar antes de qualquer golpe",
-    "classe": "sem regra ainda"
+    "descricao": "O javali-símio de 6 m provoca repulsa em quem o vê de perto. O Mestre julga se a cena pede um teste de Bravura, como quando o nalfeshnee aparece de repente. Ativação: quando sua presença assusta na cena. Duração: a do medo da cena. Alcance: a quem percebe a criatura. Área: quem o Mestre julgar afetado pela cena. Dano: nenhum. Resistência: teste de Bravura, pela regra do medo da cena. Limite de uso: pela regra do medo da cena. Sem custo",
+    "classe": "regra da ficha",
+    "texto": "O javali-símio de 6 m provoca repulsa em quem o vê de perto. O Mestre julga se a cena pede um teste de Bravura, como quando o nalfeshnee aparece de repente",
+    "campos": [
+     {
+      "rotulo": "Ativação",
+      "valor": "quando sua presença assusta na cena"
+     },
+     {
+      "rotulo": "Duração",
+      "valor": "a do medo da cena"
+     },
+     {
+      "rotulo": "Alcance",
+      "valor": "a quem percebe a criatura"
+     },
+     {
+      "rotulo": "Área",
+      "valor": "quem o Mestre julgar afetado pela cena"
+     },
+     {
+      "rotulo": "Dano",
+      "valor": "nenhum"
+     },
+     {
+      "rotulo": "Resistência",
+      "valor": "teste de Bravura, pela regra do medo da cena"
+     },
+     {
+      "rotulo": "Limite de uso",
+      "valor": "pela regra do medo da cena. Sem custo"
+     }
+    ]
    },
    {
     "nome": "Multiataque",
@@ -146941,9 +148443,16 @@
     {
      "nome": "Mente vazia",
      "formas": "todas",
-     "classe": "sem regra ainda",
+     "classe": "regra da ficha",
      "categoria": "inato",
-     "efeito": "resiste a efeitos que dependem de mente ou raciocínio"
+     "efeito": "Resistência mental de grau 1. Soma +2 à Defesa Mental contra efeitos que a ataquem, dentro do teto comum de +6.",
+     "ativacao": "quando um efeito ataca sua Defesa Mental",
+     "duracao": "enquanto o efeito é resolvido",
+     "alcance": "o próprio corpo",
+     "area": "o pescador das cavernas",
+     "dano": "nenhum",
+     "resistencia": "nenhuma",
+     "limiteDeUso": "contínuo, sem custo"
     }
    ],
    "comoLuta": [
@@ -147194,8 +148703,39 @@
    },
    {
     "nome": "Mente vazia",
-    "descricao": "resiste a efeitos que dependem de mente ou raciocínio",
-    "classe": "sem regra ainda"
+    "descricao": "Resistência mental de grau 1. Soma +2 à Defesa Mental contra efeitos que a ataquem, dentro do teto comum de +6. Ativação: quando um efeito ataca sua Defesa Mental. Duração: enquanto o efeito é resolvido. Alcance: o próprio corpo. Área: o pescador das cavernas. Dano: nenhum. Resistência: nenhuma. Limite de uso: contínuo, sem custo",
+    "classe": "regra da ficha",
+    "texto": "Resistência mental de grau 1. Soma +2 à Defesa Mental contra efeitos que a ataquem, dentro do teto comum de +6",
+    "campos": [
+     {
+      "rotulo": "Ativação",
+      "valor": "quando um efeito ataca sua Defesa Mental"
+     },
+     {
+      "rotulo": "Duração",
+      "valor": "enquanto o efeito é resolvido"
+     },
+     {
+      "rotulo": "Alcance",
+      "valor": "o próprio corpo"
+     },
+     {
+      "rotulo": "Área",
+      "valor": "o pescador das cavernas"
+     },
+     {
+      "rotulo": "Dano",
+      "valor": "nenhum"
+     },
+     {
+      "rotulo": "Resistência",
+      "valor": "nenhuma"
+     },
+     {
+      "rotulo": "Limite de uso",
+      "valor": "contínuo, sem custo"
+     }
+    ]
    }
   ],
   "comoLuta": [
@@ -148110,11 +149650,18 @@
      "limiteDeUso": "Contínuo, sem custo"
     },
     {
-     "nome": "Espada de luz cegante",
+     "nome": "Espada de luz ofuscante",
      "formas": "todas",
-     "classe": "sem regra ainda",
+     "classe": "regra da ficha",
      "categoria": "inato",
-     "efeito": "um golpe forte pode cegar o adversário"
+     "efeito": "O clarão do golpe deixa Ofuscado quem falhar no teste de resistência.",
+     "ativacao": "quando o Montante fere com Margem 1 ou mais",
+     "duracao": "6 Ticks",
+     "alcance": "o do golpe de Montante",
+     "area": "quem sofreu a ferida",
+     "dano": "só o do golpe",
+     "resistencia": "Vigor + Resistência, com a Dificuldade que a regra de Atordoado dá para a Margem do golpe.",
+     "limiteDeUso": "uma vez por golpe que cumpra o gatilho. Sem custo"
     },
     {
      "nome": "Teleporte instantâneo",
@@ -148155,7 +149702,7 @@
      "formas": "todas"
     },
     {
-     "nome": "visão verdadeira · sem regra ainda",
+     "nome": "visão verdadeira",
      "descricao": "Até 18 m, distingue disfarce, ilusão e invisibilidade. Paredes e Furtividade comum limitam a percepção. Sem custo",
      "formas": "todas"
     }
@@ -148548,9 +150095,40 @@
     ]
    },
    {
-    "nome": "Espada de luz cegante",
-    "descricao": "um golpe forte pode cegar o adversário",
-    "classe": "sem regra ainda"
+    "nome": "Espada de luz ofuscante",
+    "descricao": "O clarão do golpe deixa Ofuscado quem falhar no teste de resistência. Ativação: quando o Montante fere com Margem 1 ou mais. Duração: 6 Ticks. Alcance: o do golpe de Montante. Área: quem sofreu a ferida. Dano: só o do golpe. Resistência: Vigor + Resistência, com a Dificuldade que a regra de Atordoado dá para a Margem do golpe. Limite de uso: uma vez por golpe que cumpra o gatilho. Sem custo",
+    "classe": "regra da ficha",
+    "texto": "O clarão do golpe deixa Ofuscado quem falhar no teste de resistência",
+    "campos": [
+     {
+      "rotulo": "Ativação",
+      "valor": "quando o Montante fere com Margem 1 ou mais"
+     },
+     {
+      "rotulo": "Duração",
+      "valor": "6 Ticks"
+     },
+     {
+      "rotulo": "Alcance",
+      "valor": "o do golpe de Montante"
+     },
+     {
+      "rotulo": "Área",
+      "valor": "quem sofreu a ferida"
+     },
+     {
+      "rotulo": "Dano",
+      "valor": "só o do golpe"
+     },
+     {
+      "rotulo": "Resistência",
+      "valor": "Vigor + Resistência, com a Dificuldade que a regra de Atordoado dá para a Margem do golpe."
+     },
+     {
+      "rotulo": "Limite de uso",
+      "valor": "uma vez por golpe que cumpra o gatilho. Sem custo"
+     }
+    ]
    },
    {
     "nome": "Teleporte instantâneo",
@@ -148610,7 +150188,7 @@
     "descricao": "enxerga no escuro e sob luz fraca"
    },
    {
-    "nome": "visão verdadeira · sem regra ainda",
+    "nome": "visão verdadeira",
     "descricao": "Até 18 m, distingue disfarce, ilusão e invisibilidade. Paredes e Furtividade comum limitam a percepção. Sem custo"
    }
   ],
@@ -156224,9 +157802,16 @@
     {
      "nome": "Uso de veneno",
      "formas": "todas",
-     "classe": "sem regra ainda",
+     "classe": "regra da ficha",
      "categoria": "inato",
-     "efeito": "aplica veneno na lâmina sem nunca se envenenar ao aplicar. O veneno é o que ele tiver (o Mestre escolhe do catálogo)"
+     "efeito": "Aplica uma dose do veneno que carrega sem risco de se expor no preparo. A dose entra quando a lâmina tira PV após a Absorção ou causa um raspão de Quase-Acerto.",
+     "ativacao": "prepara a lâmina numa ação de Velocidade 5",
+     "duracao": "até o primeiro golpe que inocular ou o fim da cena",
+     "alcance": "a lâmina que prepara",
+     "area": "uma lâmina",
+     "dano": "o do veneno aplicado",
+     "resistencia": "a do veneno aplicado, depois da inoculação",
+     "limiteDeUso": "consome uma dose do veneno que tiver do catálogo, escolhido pelo Mestre"
     },
     {
      "nome": "Golpe na brecha",
@@ -156495,8 +158080,39 @@
    },
    {
     "nome": "Uso de veneno",
-    "descricao": "aplica veneno na lâmina sem nunca se envenenar ao aplicar. O veneno é o que ele tiver (o Mestre escolhe do catálogo)",
-    "classe": "sem regra ainda"
+    "descricao": "Aplica uma dose do veneno que carrega sem risco de se expor no preparo. A dose entra quando a lâmina tira PV após a Absorção ou causa um raspão de Quase-Acerto. Ativação: prepara a lâmina numa ação de Velocidade 5. Duração: até o primeiro golpe que inocular ou o fim da cena. Alcance: a lâmina que prepara. Área: uma lâmina. Dano: o do veneno aplicado. Resistência: a do veneno aplicado, depois da inoculação. Limite de uso: consome uma dose do veneno que tiver do catálogo, escolhido pelo Mestre",
+    "classe": "regra da ficha",
+    "texto": "Aplica uma dose do veneno que carrega sem risco de se expor no preparo. A dose entra quando a lâmina tira PV após a Absorção ou causa um raspão de Quase-Acerto",
+    "campos": [
+     {
+      "rotulo": "Ativação",
+      "valor": "prepara a lâmina numa ação de Velocidade 5"
+     },
+     {
+      "rotulo": "Duração",
+      "valor": "até o primeiro golpe que inocular ou o fim da cena"
+     },
+     {
+      "rotulo": "Alcance",
+      "valor": "a lâmina que prepara"
+     },
+     {
+      "rotulo": "Área",
+      "valor": "uma lâmina"
+     },
+     {
+      "rotulo": "Dano",
+      "valor": "o do veneno aplicado"
+     },
+     {
+      "rotulo": "Resistência",
+      "valor": "a do veneno aplicado, depois da inoculação"
+     },
+     {
+      "rotulo": "Limite de uso",
+      "valor": "consome uma dose do veneno que tiver do catálogo, escolhido pelo Mestre"
+     }
+    ]
    },
    {
     "nome": "Golpe na brecha",
@@ -157068,9 +158684,16 @@
     {
      "nome": "fuga pelas frestas",
      "formas": "todas",
-     "classe": "sem regra ainda",
+     "classe": "regra da ficha",
      "categoria": "inato",
-     "efeito": "foge por buraco e esgoto onde quase nada o segue; o tamanho do bônus fica com o Mestre"
+     "efeito": "O rato foge por buracos e esgotos estreitos. O Mestre julga quem cabe na passagem e se a anatomia do rato favorece a fuga, pela regra do Corpo nas jogadas que não são de ataque.",
+     "ativacao": "quando foge por uma passagem estreita",
+     "duracao": "durante a travessia",
+     "alcance": "a passagem que o rato atravessa",
+     "area": "o rato e quem o persegue",
+     "dano": "nenhum",
+     "resistencia": "nenhuma",
+     "limiteDeUso": "sem custo"
     }
    ],
    "comoLuta": [
@@ -157279,8 +158902,39 @@
   "habilidadesEspeciais": [
    {
     "nome": "fuga pelas frestas",
-    "descricao": "foge por buraco e esgoto onde quase nada o segue; o tamanho do bônus fica com o Mestre",
-    "classe": "sem regra ainda"
+    "descricao": "O rato foge por buracos e esgotos estreitos. O Mestre julga quem cabe na passagem e se a anatomia do rato favorece a fuga, pela regra do Corpo nas jogadas que não são de ataque. Ativação: quando foge por uma passagem estreita. Duração: durante a travessia. Alcance: a passagem que o rato atravessa. Área: o rato e quem o persegue. Dano: nenhum. Resistência: nenhuma. Limite de uso: sem custo",
+    "classe": "regra da ficha",
+    "texto": "O rato foge por buracos e esgotos estreitos. O Mestre julga quem cabe na passagem e se a anatomia do rato favorece a fuga, pela regra do Corpo nas jogadas que não são de ataque",
+    "campos": [
+     {
+      "rotulo": "Ativação",
+      "valor": "quando foge por uma passagem estreita"
+     },
+     {
+      "rotulo": "Duração",
+      "valor": "durante a travessia"
+     },
+     {
+      "rotulo": "Alcance",
+      "valor": "a passagem que o rato atravessa"
+     },
+     {
+      "rotulo": "Área",
+      "valor": "o rato e quem o persegue"
+     },
+     {
+      "rotulo": "Dano",
+      "valor": "nenhum"
+     },
+     {
+      "rotulo": "Resistência",
+      "valor": "nenhuma"
+     },
+     {
+      "rotulo": "Limite de uso",
+      "valor": "sem custo"
+     }
+    ]
    }
   ],
   "comoLuta": [
@@ -157452,9 +159106,16 @@
     {
      "nome": "arma que derrete",
      "formas": "todas",
-     "classe": "sem regra ainda",
+     "classe": "regra da ficha",
      "categoria": "inato",
-     "efeito": "a arma que fica muito tempo em contato com ela começa a derreter"
+     "efeito": "O Mestre julga quando o contato prolongado com o calor começa a derreter uma arma, como uma lâmina presa no dorso. Se a arma se avariar, aplique a Integridade do equipamento.",
+     "ativacao": "contato prolongado com o Calor abrasador",
+     "duracao": "até o conserto, se houver avaria",
+     "alcance": "contato",
+     "area": "a arma exposta",
+     "dano": "pela Integridade do equipamento",
+     "resistencia": "o Mestre julga pela arma e pela exposição",
+     "limiteDeUso": "enquanto houver contato, sem custo"
     },
     {
      "nome": "agarrar",
@@ -157724,8 +159385,39 @@
    },
    {
     "nome": "arma que derrete",
-    "descricao": "a arma que fica muito tempo em contato com ela começa a derreter",
-    "classe": "sem regra ainda"
+    "descricao": "O Mestre julga quando o contato prolongado com o calor começa a derreter uma arma, como uma lâmina presa no dorso. Se a arma se avariar, aplique a Integridade do equipamento. Ativação: contato prolongado com o Calor abrasador. Duração: até o conserto, se houver avaria. Alcance: contato. Área: a arma exposta. Dano: pela Integridade do equipamento. Resistência: o Mestre julga pela arma e pela exposição. Limite de uso: enquanto houver contato, sem custo",
+    "classe": "regra da ficha",
+    "texto": "O Mestre julga quando o contato prolongado com o calor começa a derreter uma arma, como uma lâmina presa no dorso. Se a arma se avariar, aplique a Integridade do equipamento",
+    "campos": [
+     {
+      "rotulo": "Ativação",
+      "valor": "contato prolongado com o Calor abrasador"
+     },
+     {
+      "rotulo": "Duração",
+      "valor": "até o conserto, se houver avaria"
+     },
+     {
+      "rotulo": "Alcance",
+      "valor": "contato"
+     },
+     {
+      "rotulo": "Área",
+      "valor": "a arma exposta"
+     },
+     {
+      "rotulo": "Dano",
+      "valor": "pela Integridade do equipamento"
+     },
+     {
+      "rotulo": "Resistência",
+      "valor": "o Mestre julga pela arma e pela exposição"
+     },
+     {
+      "rotulo": "Limite de uso",
+      "valor": "enquanto houver contato, sem custo"
+     }
+    ]
    },
    {
     "nome": "agarrar",
@@ -161324,9 +163016,16 @@
     {
      "nome": "Mergulho fundo",
      "formas": "todas",
-     "classe": "sem regra ainda",
+     "classe": "regra da ficha",
      "categoria": "inato",
-     "efeito": "desce ao fundo escuro das fossas e às fontes quentes do leito do mar e fica lá, sem equipamento"
+     "efeito": "Mergulha e permanece nas fossas escuras e perto das fontes quentes sem equipamento, respirando pela Habilidade Anfíbio e usando o nado da ficha. O Mestre julga os perigos locais, como o jato de uma fonte quente.",
+     "ativacao": "quando nada rumo ao fundo",
+     "duracao": "enquanto permanece debaixo d’água",
+     "alcance": "o próprio corpo",
+     "area": "o sereiano",
+     "dano": "nenhum",
+     "resistencia": "nenhuma",
+     "limiteDeUso": "contínuo, sem custo"
     },
     {
      "nome": "Lança e besta debaixo d'água",
@@ -161569,8 +163268,39 @@
    },
    {
     "nome": "Mergulho fundo",
-    "descricao": "desce ao fundo escuro das fossas e às fontes quentes do leito do mar e fica lá, sem equipamento",
-    "classe": "sem regra ainda"
+    "descricao": "Mergulha e permanece nas fossas escuras e perto das fontes quentes sem equipamento, respirando pela Habilidade Anfíbio e usando o nado da ficha. O Mestre julga os perigos locais, como o jato de uma fonte quente. Ativação: quando nada rumo ao fundo. Duração: enquanto permanece debaixo d’água. Alcance: o próprio corpo. Área: o sereiano. Dano: nenhum. Resistência: nenhuma. Limite de uso: contínuo, sem custo",
+    "classe": "regra da ficha",
+    "texto": "Mergulha e permanece nas fossas escuras e perto das fontes quentes sem equipamento, respirando pela Habilidade Anfíbio e usando o nado da ficha. O Mestre julga os perigos locais, como o jato de uma fonte quente",
+    "campos": [
+     {
+      "rotulo": "Ativação",
+      "valor": "quando nada rumo ao fundo"
+     },
+     {
+      "rotulo": "Duração",
+      "valor": "enquanto permanece debaixo d’água"
+     },
+     {
+      "rotulo": "Alcance",
+      "valor": "o próprio corpo"
+     },
+     {
+      "rotulo": "Área",
+      "valor": "o sereiano"
+     },
+     {
+      "rotulo": "Dano",
+      "valor": "nenhum"
+     },
+     {
+      "rotulo": "Resistência",
+      "valor": "nenhuma"
+     },
+     {
+      "rotulo": "Limite de uso",
+      "valor": "contínuo, sem custo"
+     }
+    ]
    },
    {
     "nome": "Lança e besta debaixo d'água",
@@ -161745,9 +163475,16 @@
     {
      "nome": "elusiva no mar",
      "formas": "todas",
-     "classe": "sem regra ainda",
+     "classe": "regra da ficha",
      "categoria": "inato",
-     "efeito": "nada sem deixar rastro, e é muito difícil de rastrear ou cercar"
+     "efeito": "A serpente-marinha nada sem deixar rastro na água. O Mestre julga se sobra outra pista, como um barco avariado, e quem consegue acompanhá-la.",
+     "ativacao": "enquanto nada",
+     "duracao": "durante o nado",
+     "alcance": "o trajeto pelo mar",
+     "area": "a serpente e quem a procura",
+     "dano": "nenhum",
+     "resistencia": "nenhuma",
+     "limiteDeUso": "contínuo, sem custo"
     }
    ],
    "comoLuta": [
@@ -162031,8 +163768,39 @@
    },
    {
     "nome": "elusiva no mar",
-    "descricao": "nada sem deixar rastro, e é muito difícil de rastrear ou cercar",
-    "classe": "sem regra ainda"
+    "descricao": "A serpente-marinha nada sem deixar rastro na água. O Mestre julga se sobra outra pista, como um barco avariado, e quem consegue acompanhá-la. Ativação: enquanto nada. Duração: durante o nado. Alcance: o trajeto pelo mar. Área: a serpente e quem a procura. Dano: nenhum. Resistência: nenhuma. Limite de uso: contínuo, sem custo",
+    "classe": "regra da ficha",
+    "texto": "A serpente-marinha nada sem deixar rastro na água. O Mestre julga se sobra outra pista, como um barco avariado, e quem consegue acompanhá-la",
+    "campos": [
+     {
+      "rotulo": "Ativação",
+      "valor": "enquanto nada"
+     },
+     {
+      "rotulo": "Duração",
+      "valor": "durante o nado"
+     },
+     {
+      "rotulo": "Alcance",
+      "valor": "o trajeto pelo mar"
+     },
+     {
+      "rotulo": "Área",
+      "valor": "a serpente e quem a procura"
+     },
+     {
+      "rotulo": "Dano",
+      "valor": "nenhum"
+     },
+     {
+      "rotulo": "Resistência",
+      "valor": "nenhuma"
+     },
+     {
+      "rotulo": "Limite de uso",
+      "valor": "contínuo, sem custo"
+     }
+    ]
    }
   ],
   "comoLuta": [
@@ -162775,9 +164543,16 @@
     {
      "nome": "Visão total",
      "formas": "todas",
-     "classe": "sem regra ainda",
+     "classe": "regra da ficha",
      "categoria": "inato",
-     "efeito": "os olhos distribuídos pelo corpo dificultam surpreendê-lo"
+     "efeito": "Os olhos espalhados pelo corpo dificultam pegá-lo de surpresa. O Mestre julga o que ele percebe, como alguém que se aproxima por trás sem cobertura.",
+     "ativacao": "contínua",
+     "duracao": "permanente",
+     "alcance": "até onde seus olhos alcançam",
+     "area": "o que estiver ao redor e à vista",
+     "dano": "nenhum",
+     "resistencia": "nenhuma",
+     "limiteDeUso": "contínuo, sem custo"
     },
     {
      "nome": "Regeneração 10",
@@ -163117,8 +164892,39 @@
    },
    {
     "nome": "Visão total",
-    "descricao": "os olhos distribuídos pelo corpo dificultam surpreendê-lo",
-    "classe": "sem regra ainda"
+    "descricao": "Os olhos espalhados pelo corpo dificultam pegá-lo de surpresa. O Mestre julga o que ele percebe, como alguém que se aproxima por trás sem cobertura. Ativação: contínua. Duração: permanente. Alcance: até onde seus olhos alcançam. Área: o que estiver ao redor e à vista. Dano: nenhum. Resistência: nenhuma. Limite de uso: contínuo, sem custo",
+    "classe": "regra da ficha",
+    "texto": "Os olhos espalhados pelo corpo dificultam pegá-lo de surpresa. O Mestre julga o que ele percebe, como alguém que se aproxima por trás sem cobertura",
+    "campos": [
+     {
+      "rotulo": "Ativação",
+      "valor": "contínua"
+     },
+     {
+      "rotulo": "Duração",
+      "valor": "permanente"
+     },
+     {
+      "rotulo": "Alcance",
+      "valor": "até onde seus olhos alcançam"
+     },
+     {
+      "rotulo": "Área",
+      "valor": "o que estiver ao redor e à vista"
+     },
+     {
+      "rotulo": "Dano",
+      "valor": "nenhum"
+     },
+     {
+      "rotulo": "Resistência",
+      "valor": "nenhuma"
+     },
+     {
+      "rotulo": "Limite de uso",
+      "valor": "contínuo, sem custo"
+     }
+    ]
    },
    {
     "nome": "Regeneração 10",
@@ -163956,9 +165762,16 @@
     {
      "nome": "Telepatia",
      "formas": "todas",
-     "classe": "sem regra ainda",
+     "classe": "regra da ficha",
      "categoria": "inato",
-     "efeito": "lê pensamentos e se comunica sem voz"
+     "efeito": "Conversa pela mente sem precisar de uma língua em comum. Na leitura, alcança apenas os pensamentos de superfície, aquilo em que a pessoa pensa naquele instante.",
+     "ativacao": "ao falar pela mente ou dirigir a atenção a outra mente",
+     "duracao": "enquanto conversa ou mantém a atenção naquela mente",
+     "alcance": "18 m",
+     "area": "quem aceita conversar ou uma mente por vez para leitura",
+     "dano": "nenhum",
+     "resistencia": "A conversa com quem aceita dispensa teste. Para ler, Perspicácia + Empatia do solar contra a Defesa Mental do alvo, com o Resistir do livro.",
+     "limiteDeUso": "uma mente por vez para leitura. Sem custo"
     }
    ],
    "comoLuta": [
@@ -163990,7 +165803,7 @@
      "formas": "todas"
     },
     {
-     "nome": "visão verdadeira · sem regra ainda",
+     "nome": "visão verdadeira",
      "descricao": "Até 18 m, distingue disfarce, ilusão e invisibilidade. Paredes e Furtividade comum limitam a percepção. Sem custo",
      "formas": "todas"
     }
@@ -164485,8 +166298,39 @@
    },
    {
     "nome": "Telepatia",
-    "descricao": "lê pensamentos e se comunica sem voz",
-    "classe": "sem regra ainda"
+    "descricao": "Conversa pela mente sem precisar de uma língua em comum. Na leitura, alcança apenas os pensamentos de superfície, aquilo em que a pessoa pensa naquele instante. Ativação: ao falar pela mente ou dirigir a atenção a outra mente. Duração: enquanto conversa ou mantém a atenção naquela mente. Alcance: 18 m. Área: quem aceita conversar ou uma mente por vez para leitura. Dano: nenhum. Resistência: A conversa com quem aceita dispensa teste. Para ler, Perspicácia + Empatia do solar contra a Defesa Mental do alvo, com o Resistir do livro. Limite de uso: uma mente por vez para leitura. Sem custo",
+    "classe": "regra da ficha",
+    "texto": "Conversa pela mente sem precisar de uma língua em comum. Na leitura, alcança apenas os pensamentos de superfície, aquilo em que a pessoa pensa naquele instante",
+    "campos": [
+     {
+      "rotulo": "Ativação",
+      "valor": "ao falar pela mente ou dirigir a atenção a outra mente"
+     },
+     {
+      "rotulo": "Duração",
+      "valor": "enquanto conversa ou mantém a atenção naquela mente"
+     },
+     {
+      "rotulo": "Alcance",
+      "valor": "18 m"
+     },
+     {
+      "rotulo": "Área",
+      "valor": "quem aceita conversar ou uma mente por vez para leitura"
+     },
+     {
+      "rotulo": "Dano",
+      "valor": "nenhum"
+     },
+     {
+      "rotulo": "Resistência",
+      "valor": "A conversa com quem aceita dispensa teste. Para ler, Perspicácia + Empatia do solar contra a Defesa Mental do alvo, com o Resistir do livro."
+     },
+     {
+      "rotulo": "Limite de uso",
+      "valor": "uma mente por vez para leitura. Sem custo"
+     }
+    ]
    }
   ],
   "comoLuta": [
@@ -164513,7 +166357,7 @@
     "descricao": "enxerga no escuro e sob luz fraca"
    },
    {
-    "nome": "visão verdadeira · sem regra ainda",
+    "nome": "visão verdadeira",
     "descricao": "Até 18 m, distingue disfarce, ilusão e invisibilidade. Paredes e Furtividade comum limitam a percepção. Sem custo"
    }
   ],
@@ -166272,11 +168116,18 @@
      "categoria": "inato"
     },
     {
-     "nome": "aproximação livre",
+     "nome": "Aproximação pela sedução",
      "formas": "todas",
-     "classe": "sem regra ainda",
+     "classe": "regra da ficha",
      "categoria": "inato",
-     "efeito": "a sedução que dá certo abre uma ação livre de aproximação ou de distração"
+     "efeito": "A sedução pode abrir espaço para chegar mais perto ou distrair o alvo, conforme a concessão obtida. A súcubo ainda faz a ação correspondente no tempo normal da cena.",
+     "ativacao": "quando a Sedução consegue a concessão pretendida",
+     "duracao": "enquanto a concessão der oportunidade",
+     "alcance": "o da interação e da ação seguinte",
+     "area": "o alvo da Sedução",
+     "dano": "nenhum",
+     "resistencia": "a da Sedução pela regra social",
+     "limiteDeUso": "segue o custo da Sedução e a Velocidade normal da ação seguinte"
     },
     {
      "nome": "Mudar de forma",
@@ -166602,9 +168453,40 @@
     "classe": "livro"
    },
    {
-    "nome": "aproximação livre",
-    "descricao": "a sedução que dá certo abre uma ação livre de aproximação ou de distração",
-    "classe": "sem regra ainda"
+    "nome": "Aproximação pela sedução",
+    "descricao": "A sedução pode abrir espaço para chegar mais perto ou distrair o alvo, conforme a concessão obtida. A súcubo ainda faz a ação correspondente no tempo normal da cena. Ativação: quando a Sedução consegue a concessão pretendida. Duração: enquanto a concessão der oportunidade. Alcance: o da interação e da ação seguinte. Área: o alvo da Sedução. Dano: nenhum. Resistência: a da Sedução pela regra social. Limite de uso: segue o custo da Sedução e a Velocidade normal da ação seguinte",
+    "classe": "regra da ficha",
+    "texto": "A sedução pode abrir espaço para chegar mais perto ou distrair o alvo, conforme a concessão obtida. A súcubo ainda faz a ação correspondente no tempo normal da cena",
+    "campos": [
+     {
+      "rotulo": "Ativação",
+      "valor": "quando a Sedução consegue a concessão pretendida"
+     },
+     {
+      "rotulo": "Duração",
+      "valor": "enquanto a concessão der oportunidade"
+     },
+     {
+      "rotulo": "Alcance",
+      "valor": "o da interação e da ação seguinte"
+     },
+     {
+      "rotulo": "Área",
+      "valor": "o alvo da Sedução"
+     },
+     {
+      "rotulo": "Dano",
+      "valor": "nenhum"
+     },
+     {
+      "rotulo": "Resistência",
+      "valor": "a da Sedução pela regra social"
+     },
+     {
+      "rotulo": "Limite de uso",
+      "valor": "segue o custo da Sedução e a Velocidade normal da ação seguinte"
+     }
+    ]
    },
    {
     "nome": "Mudar de forma",
@@ -166899,9 +168781,16 @@
     {
      "nome": "Inconspícuo",
      "formas": "todas",
-     "classe": "sem regra ainda",
+     "classe": "regra da ficha",
      "categoria": "inato",
-     "efeito": "magia de adivinhação tem dificuldade de achá-lo"
+     "efeito": "Contra um Efeito de adivinhação que já pede Defesa ou jogada de resistência, aplica o +2 da Resistência à magia uma única vez. Observar um lugar com Olho Distante segue a regra do Efeito.",
+     "ativacao": "quando um Efeito de adivinhação tenta encontrá-lo",
+     "duracao": "enquanto o Efeito se aplica",
+     "alcance": "o próprio corpo",
+     "area": "o svirfneblin",
+     "dano": "nenhum",
+     "resistencia": "nenhuma",
+     "limiteDeUso": "contínuo, sem custo"
     }
    ],
    "comoLuta": [
@@ -167157,8 +169046,39 @@
    },
    {
     "nome": "Inconspícuo",
-    "descricao": "magia de adivinhação tem dificuldade de achá-lo",
-    "classe": "sem regra ainda"
+    "descricao": "Contra um Efeito de adivinhação que já pede Defesa ou jogada de resistência, aplica o +2 da Resistência à magia uma única vez. Observar um lugar com Olho Distante segue a regra do Efeito. Ativação: quando um Efeito de adivinhação tenta encontrá-lo. Duração: enquanto o Efeito se aplica. Alcance: o próprio corpo. Área: o svirfneblin. Dano: nenhum. Resistência: nenhuma. Limite de uso: contínuo, sem custo",
+    "classe": "regra da ficha",
+    "texto": "Contra um Efeito de adivinhação que já pede Defesa ou jogada de resistência, aplica o +2 da Resistência à magia uma única vez. Observar um lugar com Olho Distante segue a regra do Efeito",
+    "campos": [
+     {
+      "rotulo": "Ativação",
+      "valor": "quando um Efeito de adivinhação tenta encontrá-lo"
+     },
+     {
+      "rotulo": "Duração",
+      "valor": "enquanto o Efeito se aplica"
+     },
+     {
+      "rotulo": "Alcance",
+      "valor": "o próprio corpo"
+     },
+     {
+      "rotulo": "Área",
+      "valor": "o svirfneblin"
+     },
+     {
+      "rotulo": "Dano",
+      "valor": "nenhum"
+     },
+     {
+      "rotulo": "Resistência",
+      "valor": "nenhuma"
+     },
+     {
+      "rotulo": "Limite de uso",
+      "valor": "contínuo, sem custo"
+     }
+    ]
    }
   ],
   "comoLuta": [
@@ -167329,9 +169249,16 @@
     {
      "nome": "fúria implacável",
      "formas": "todas",
-     "classe": "sem regra ainda",
+     "classe": "regra da ficha",
      "categoria": "inato",
-     "efeito": "abaixo da metade dos PV, ganha mais um ataque por rodada"
+     "efeito": "Fica Enfurecida, pela condição do livro. Aplica as penalidades de Ferimento e usa o Multiataque da ficha.",
+     "ativacao": "quando seus PV caem abaixo da metade do máximo",
+     "duracao": "enquanto estiver abaixo da metade dos PV máximos",
+     "alcance": "o próprio corpo",
+     "area": "a tarrasque",
+     "dano": "nenhum",
+     "resistencia": "nenhuma",
+     "limiteDeUso": "enquanto cumprir o gatilho. Sem custo"
     },
     {
      "nome": "Regeneração 40",
@@ -167408,9 +169335,16 @@
     {
      "nome": "investida destruidora",
      "formas": "todas",
-     "classe": "sem regra ainda",
+     "classe": "regra da ficha",
      "categoria": "inato",
-     "efeito": "atropela tudo no caminho, sem ligar para terreno nem estrutura leve"
+     "efeito": "A tarrasque atravessa o terreno pela regra de movimento e atropela quem estiver no caminho. O Mestre julga se uma estrutura no trajeto cede ao peso da criatura.",
+     "ativacao": "declara Atropelar e segue o Preparo dessa ação",
+     "duracao": "enquanto segue correndo, com a Recuperação de Atropelar no fim",
+     "alcance": "o trajeto que ela percorre",
+     "area": "quem estiver no caminho",
+     "dano": "o de Atropelar",
+     "resistencia": "Esquivar ou Parar, pela regra de Atropelar",
+     "limiteDeUso": "o da ação de Atropelar"
     },
     {
      "nome": "Multiataque",
@@ -167630,8 +169564,39 @@
   "habilidadesEspeciais": [
    {
     "nome": "fúria implacável",
-    "descricao": "abaixo da metade dos PV, ganha mais um ataque por rodada",
-    "classe": "sem regra ainda"
+    "descricao": "Fica Enfurecida, pela condição do livro. Aplica as penalidades de Ferimento e usa o Multiataque da ficha. Ativação: quando seus PV caem abaixo da metade do máximo. Duração: enquanto estiver abaixo da metade dos PV máximos. Alcance: o próprio corpo. Área: a tarrasque. Dano: nenhum. Resistência: nenhuma. Limite de uso: enquanto cumprir o gatilho. Sem custo",
+    "classe": "regra da ficha",
+    "texto": "Fica Enfurecida, pela condição do livro. Aplica as penalidades de Ferimento e usa o Multiataque da ficha",
+    "campos": [
+     {
+      "rotulo": "Ativação",
+      "valor": "quando seus PV caem abaixo da metade do máximo"
+     },
+     {
+      "rotulo": "Duração",
+      "valor": "enquanto estiver abaixo da metade dos PV máximos"
+     },
+     {
+      "rotulo": "Alcance",
+      "valor": "o próprio corpo"
+     },
+     {
+      "rotulo": "Área",
+      "valor": "a tarrasque"
+     },
+     {
+      "rotulo": "Dano",
+      "valor": "nenhum"
+     },
+     {
+      "rotulo": "Resistência",
+      "valor": "nenhuma"
+     },
+     {
+      "rotulo": "Limite de uso",
+      "valor": "enquanto cumprir o gatilho. Sem custo"
+     }
+    ]
    },
    {
     "nome": "Regeneração 40",
@@ -167758,8 +169723,39 @@
    },
    {
     "nome": "investida destruidora",
-    "descricao": "atropela tudo no caminho, sem ligar para terreno nem estrutura leve",
-    "classe": "sem regra ainda"
+    "descricao": "A tarrasque atravessa o terreno pela regra de movimento e atropela quem estiver no caminho. O Mestre julga se uma estrutura no trajeto cede ao peso da criatura. Ativação: declara Atropelar e segue o Preparo dessa ação. Duração: enquanto segue correndo, com a Recuperação de Atropelar no fim. Alcance: o trajeto que ela percorre. Área: quem estiver no caminho. Dano: o de Atropelar. Resistência: Esquivar ou Parar, pela regra de Atropelar. Limite de uso: o da ação de Atropelar",
+    "classe": "regra da ficha",
+    "texto": "A tarrasque atravessa o terreno pela regra de movimento e atropela quem estiver no caminho. O Mestre julga se uma estrutura no trajeto cede ao peso da criatura",
+    "campos": [
+     {
+      "rotulo": "Ativação",
+      "valor": "declara Atropelar e segue o Preparo dessa ação"
+     },
+     {
+      "rotulo": "Duração",
+      "valor": "enquanto segue correndo, com a Recuperação de Atropelar no fim"
+     },
+     {
+      "rotulo": "Alcance",
+      "valor": "o trajeto que ela percorre"
+     },
+     {
+      "rotulo": "Área",
+      "valor": "quem estiver no caminho"
+     },
+     {
+      "rotulo": "Dano",
+      "valor": "o de Atropelar"
+     },
+     {
+      "rotulo": "Resistência",
+      "valor": "Esquivar ou Parar, pela regra de Atropelar"
+     },
+     {
+      "rotulo": "Limite de uso",
+      "valor": "o da ação de Atropelar"
+     }
+    ]
    },
    {
     "nome": "Multiataque",
@@ -170621,16 +172617,30 @@
     {
      "nome": "Casca reforçada",
      "formas": "todas",
-     "classe": "sem regra ainda",
+     "classe": "regra da ficha",
      "categoria": "inato",
-     "efeito": "a casca protege contra golpes; sua proteção adicional depende de como o golpe atravessa a madeira"
+     "efeito": "A casca é a Couraça rígida do treant. A proteção contra cada tipo de golpe é a da ficha.",
+     "ativacao": "contínua",
+     "duracao": "permanente",
+     "alcance": "o próprio corpo",
+     "area": "a criatura",
+     "dano": "nenhum",
+     "resistencia": "nenhuma",
+     "limiteDeUso": "contínuo, sem custo"
     },
     {
      "nome": "Guardião da floresta",
      "formas": "todas",
-     "classe": "sem regra ainda",
+     "classe": "regra da ficha",
      "categoria": "inato",
-     "efeito": "conversa com plantas e compreende o estado da mata"
+     "efeito": "O treant conversa com as plantas e entende como a mata está. O Mestre julga o que uma planta pode contar sobre o lugar.",
+     "ativacao": "durante a conversa",
+     "duracao": "enquanto durar a conversa",
+     "alcance": "na conversa",
+     "area": "as plantas com que ele conversa",
+     "dano": "nenhum",
+     "resistencia": "nenhuma",
+     "limiteDeUso": "sem custo"
     }
    ],
    "comoLuta": [
@@ -170881,13 +172891,75 @@
    },
    {
     "nome": "Casca reforçada",
-    "descricao": "a casca protege contra golpes; sua proteção adicional depende de como o golpe atravessa a madeira",
-    "classe": "sem regra ainda"
+    "descricao": "A casca é a Couraça rígida do treant. A proteção contra cada tipo de golpe é a da ficha. Ativação: contínua. Duração: permanente. Alcance: o próprio corpo. Área: a criatura. Dano: nenhum. Resistência: nenhuma. Limite de uso: contínuo, sem custo",
+    "classe": "regra da ficha",
+    "texto": "A casca é a Couraça rígida do treant. A proteção contra cada tipo de golpe é a da ficha",
+    "campos": [
+     {
+      "rotulo": "Ativação",
+      "valor": "contínua"
+     },
+     {
+      "rotulo": "Duração",
+      "valor": "permanente"
+     },
+     {
+      "rotulo": "Alcance",
+      "valor": "o próprio corpo"
+     },
+     {
+      "rotulo": "Área",
+      "valor": "a criatura"
+     },
+     {
+      "rotulo": "Dano",
+      "valor": "nenhum"
+     },
+     {
+      "rotulo": "Resistência",
+      "valor": "nenhuma"
+     },
+     {
+      "rotulo": "Limite de uso",
+      "valor": "contínuo, sem custo"
+     }
+    ]
    },
    {
     "nome": "Guardião da floresta",
-    "descricao": "conversa com plantas e compreende o estado da mata",
-    "classe": "sem regra ainda"
+    "descricao": "O treant conversa com as plantas e entende como a mata está. O Mestre julga o que uma planta pode contar sobre o lugar. Ativação: durante a conversa. Duração: enquanto durar a conversa. Alcance: na conversa. Área: as plantas com que ele conversa. Dano: nenhum. Resistência: nenhuma. Limite de uso: sem custo",
+    "classe": "regra da ficha",
+    "texto": "O treant conversa com as plantas e entende como a mata está. O Mestre julga o que uma planta pode contar sobre o lugar",
+    "campos": [
+     {
+      "rotulo": "Ativação",
+      "valor": "durante a conversa"
+     },
+     {
+      "rotulo": "Duração",
+      "valor": "enquanto durar a conversa"
+     },
+     {
+      "rotulo": "Alcance",
+      "valor": "na conversa"
+     },
+     {
+      "rotulo": "Área",
+      "valor": "as plantas com que ele conversa"
+     },
+     {
+      "rotulo": "Dano",
+      "valor": "nenhum"
+     },
+     {
+      "rotulo": "Resistência",
+      "valor": "nenhuma"
+     },
+     {
+      "rotulo": "Limite de uso",
+      "valor": "sem custo"
+     }
+    ]
    }
   ],
   "comoLuta": [
@@ -171025,9 +173097,16 @@
     {
      "nome": "Névoa de pólen",
      "formas": "todas",
-     "classe": "sem regra ainda",
+     "classe": "regra da ficha",
      "categoria": "substancia",
-     "efeito": "sopra pólen sobre a vítima, que fica atraída pelas flores e se aproxima sem se defender. O corpo guarda 2 doses e produz 1 dose em 6 horas"
+     "efeito": "Quem falha fica Dominado. A única ordem é aproximar-se das flores na primeira oportunidade de se deslocar. A vítima continua podendo se defender.",
+     "ativacao": "sopra uma dose de pólen sobre a vítima numa ação, com o tempo de uma ação utilitária",
+     "duracao": "até o fim da próxima oportunidade de se mover",
+     "alcance": "perto das flores, onde o sopro alcança a vítima",
+     "area": "um alvo que respire o pólen",
+     "dano": "nenhum",
+     "resistencia": "Influência + Ocultismo da trepadeira contra a Defesa Mental do alvo, com o Resistir do livro.",
+     "limiteDeUso": "O corpo guarda 2 doses e produz 1 dose a cada 6 horas. Cada uso gasta 1 dose."
     },
     {
      "nome": "Criação de zumbi de almíscar",
@@ -171257,8 +173336,39 @@
   "habilidadesEspeciais": [
    {
     "nome": "Névoa de pólen",
-    "descricao": "sopra pólen sobre a vítima, que fica atraída pelas flores e se aproxima sem se defender. O corpo guarda 2 doses e produz 1 dose em 6 horas",
-    "classe": "sem regra ainda"
+    "descricao": "Quem falha fica Dominado. A única ordem é aproximar-se das flores na primeira oportunidade de se deslocar. A vítima continua podendo se defender. Ativação: sopra uma dose de pólen sobre a vítima numa ação, com o tempo de uma ação utilitária. Duração: até o fim da próxima oportunidade de se mover. Alcance: perto das flores, onde o sopro alcança a vítima. Área: um alvo que respire o pólen. Dano: nenhum. Resistência: Influência + Ocultismo da trepadeira contra a Defesa Mental do alvo, com o Resistir do livro. Limite de uso: O corpo guarda 2 doses e produz 1 dose a cada 6 horas. Cada uso gasta 1 dose",
+    "classe": "regra da ficha",
+    "texto": "Quem falha fica Dominado. A única ordem é aproximar-se das flores na primeira oportunidade de se deslocar. A vítima continua podendo se defender",
+    "campos": [
+     {
+      "rotulo": "Ativação",
+      "valor": "sopra uma dose de pólen sobre a vítima numa ação, com o tempo de uma ação utilitária"
+     },
+     {
+      "rotulo": "Duração",
+      "valor": "até o fim da próxima oportunidade de se mover"
+     },
+     {
+      "rotulo": "Alcance",
+      "valor": "perto das flores, onde o sopro alcança a vítima"
+     },
+     {
+      "rotulo": "Área",
+      "valor": "um alvo que respire o pólen"
+     },
+     {
+      "rotulo": "Dano",
+      "valor": "nenhum"
+     },
+     {
+      "rotulo": "Resistência",
+      "valor": "Influência + Ocultismo da trepadeira contra a Defesa Mental do alvo, com o Resistir do livro."
+     },
+     {
+      "rotulo": "Limite de uso",
+      "valor": "O corpo guarda 2 doses e produz 1 dose a cada 6 horas. Cada uso gasta 1 dose."
+     }
+    ]
    },
    {
     "nome": "Criação de zumbi de almíscar",
@@ -177153,16 +179263,30 @@
     {
      "nome": "beijo transformador",
      "formas": "todas",
-     "classe": "sem regra ainda",
+     "classe": "regra da ficha",
      "categoria": "inato",
-     "efeito": "beija com as presas um alvo indefeso (paralisado, por exemplo); se nada interromper, em algumas horas a cabeça da vítima se solta do corpo e vira um novo vargouille"
+     "efeito": "Se a vítima falhar no teste, a cabeça se solta do corpo depois de 6 horas e vira um vargouille. Tratar a ferida do beijo a tempo interrompe a transformação. O Mestre julga o cuidado que a ferida pede.",
+     "ativacao": "beija com as presas um alvo indefeso, como alguém Paralisado",
+     "duracao": "6 horas para tratar a ferida se a resistência falhar",
+     "alcance": "toque",
+     "area": "um alvo indefeso",
+     "dano": "nenhum",
+     "resistencia": "Vigor + Resistência contra Dificuldade 10 no momento do beijo",
+     "limiteDeUso": "pela ação de contato com o alvo indefeso. Sem custo"
     },
     {
      "nome": "ferida que não fecha",
      "formas": "todas",
-     "classe": "sem regra ainda",
+     "classe": "regra da ficha",
      "categoria": "inato",
-     "efeito": "o dano da mordida só se cura com Arte de cura; sem ela, a ferida não fecha"
+     "efeito": "Só uma Arte que restaure PV recupera os PV perdidos pela Mordida. O beijo e a peçonha têm regras próprias.",
+     "ativacao": "quando a Mordida causa perda de PV",
+     "duracao": "até a ferida se fechar com uma Arte de cura",
+     "alcance": "o da Mordida",
+     "area": "quem perdeu PV pelo golpe",
+     "dano": "só o da Mordida",
+     "resistencia": "a Defesa normal contra a Mordida",
+     "limiteDeUso": "uma vez por golpe que fira. Sem custo"
     }
    ],
    "comoLuta": [
@@ -177206,7 +179330,7 @@
      "extraplanar"
     ]
    },
-   "descricao": "Cabeça pouco maior que a humana, de asas de couro e tentáculos no lugar do cabelo, que se esconde em criptas e campos de batalha esquecidos. O grito paralisa, e o beijo transforma a vítima, em horas, num novo vargouille.",
+   "descricao": "Cabeça pouco maior que a humana, de asas de couro e tentáculos no lugar do cabelo, que se esconde em criptas e campos de batalha esquecidos. O grito paralisa, e o beijo pode transformar a vítima num novo vargouille em poucas horas.",
    "lore": [
     {
      "titulo": "Cabeça viva",
@@ -177214,7 +179338,7 @@
     },
     {
      "titulo": "Praga de cemitérios",
-     "texto": "Não pertence a este mundo, mas se multiplica nele através de suas vítimas, transformando cada beijo em uma sentença de morte lenta e grotesca."
+     "texto": "Vindo de outro mundo, multiplica-se pelas vítimas que sucumbem ao seu beijo."
     }
    ],
    "imagens": [
@@ -177242,7 +179366,7 @@
   "categoriaNome": "Corruptor",
   "tipo": "soldado",
   "conceito": "Corruptor Pequeno",
-  "descricao": "Cabeça pouco maior que a humana, de asas de couro e tentáculos no lugar do cabelo, que se esconde em criptas e campos de batalha esquecidos. O grito paralisa, e o beijo transforma a vítima, em horas, num novo vargouille.",
+  "descricao": "Cabeça pouco maior que a humana, de asas de couro e tentáculos no lugar do cabelo, que se esconde em criptas e campos de batalha esquecidos. O grito paralisa, e o beijo pode transformar a vítima num novo vargouille em poucas horas.",
   "tags": [
    "corruptor",
    "centelha"
@@ -177425,13 +179549,75 @@
    },
    {
     "nome": "beijo transformador",
-    "descricao": "beija com as presas um alvo indefeso (paralisado, por exemplo); se nada interromper, em algumas horas a cabeça da vítima se solta do corpo e vira um novo vargouille",
-    "classe": "sem regra ainda"
+    "descricao": "Se a vítima falhar no teste, a cabeça se solta do corpo depois de 6 horas e vira um vargouille. Tratar a ferida do beijo a tempo interrompe a transformação. O Mestre julga o cuidado que a ferida pede. Ativação: beija com as presas um alvo indefeso, como alguém Paralisado. Duração: 6 horas para tratar a ferida se a resistência falhar. Alcance: toque. Área: um alvo indefeso. Dano: nenhum. Resistência: Vigor + Resistência contra Dificuldade 10 no momento do beijo. Limite de uso: pela ação de contato com o alvo indefeso. Sem custo",
+    "classe": "regra da ficha",
+    "texto": "Se a vítima falhar no teste, a cabeça se solta do corpo depois de 6 horas e vira um vargouille. Tratar a ferida do beijo a tempo interrompe a transformação. O Mestre julga o cuidado que a ferida pede",
+    "campos": [
+     {
+      "rotulo": "Ativação",
+      "valor": "beija com as presas um alvo indefeso, como alguém Paralisado"
+     },
+     {
+      "rotulo": "Duração",
+      "valor": "6 horas para tratar a ferida se a resistência falhar"
+     },
+     {
+      "rotulo": "Alcance",
+      "valor": "toque"
+     },
+     {
+      "rotulo": "Área",
+      "valor": "um alvo indefeso"
+     },
+     {
+      "rotulo": "Dano",
+      "valor": "nenhum"
+     },
+     {
+      "rotulo": "Resistência",
+      "valor": "Vigor + Resistência contra Dificuldade 10 no momento do beijo"
+     },
+     {
+      "rotulo": "Limite de uso",
+      "valor": "pela ação de contato com o alvo indefeso. Sem custo"
+     }
+    ]
    },
    {
     "nome": "ferida que não fecha",
-    "descricao": "o dano da mordida só se cura com Arte de cura; sem ela, a ferida não fecha",
-    "classe": "sem regra ainda"
+    "descricao": "Só uma Arte que restaure PV recupera os PV perdidos pela Mordida. O beijo e a peçonha têm regras próprias. Ativação: quando a Mordida causa perda de PV. Duração: até a ferida se fechar com uma Arte de cura. Alcance: o da Mordida. Área: quem perdeu PV pelo golpe. Dano: só o da Mordida. Resistência: a Defesa normal contra a Mordida. Limite de uso: uma vez por golpe que fira. Sem custo",
+    "classe": "regra da ficha",
+    "texto": "Só uma Arte que restaure PV recupera os PV perdidos pela Mordida. O beijo e a peçonha têm regras próprias",
+    "campos": [
+     {
+      "rotulo": "Ativação",
+      "valor": "quando a Mordida causa perda de PV"
+     },
+     {
+      "rotulo": "Duração",
+      "valor": "até a ferida se fechar com uma Arte de cura"
+     },
+     {
+      "rotulo": "Alcance",
+      "valor": "o da Mordida"
+     },
+     {
+      "rotulo": "Área",
+      "valor": "quem perdeu PV pelo golpe"
+     },
+     {
+      "rotulo": "Dano",
+      "valor": "só o da Mordida"
+     },
+     {
+      "rotulo": "Resistência",
+      "valor": "a Defesa normal contra a Mordida"
+     },
+     {
+      "rotulo": "Limite de uso",
+      "valor": "uma vez por golpe que fira. Sem custo"
+     }
+    ]
    }
   ],
   "comoLuta": [
@@ -177462,7 +179648,7 @@
    },
    {
     "titulo": "Praga de cemitérios",
-    "texto": "Não pertence a este mundo, mas se multiplica nele através de suas vítimas, transformando cada beijo em uma sentença de morte lenta e grotesca."
+    "texto": "Vindo de outro mundo, multiplica-se pelas vítimas que sucumbem ao seu beijo."
    }
   ]
  },
@@ -177573,9 +179759,16 @@
     {
      "nome": "Casca resistente",
      "formas": "todas",
-     "classe": "sem regra ainda",
+     "classe": "regra da ficha",
      "categoria": "inato",
-     "efeito": "a pele fibrosa amortece cortes e impactos"
+     "efeito": "A pele fibrosa é a Couraça de couro do vegepygmy. Contra cortes e impactos, use a Absorção da ficha.",
+     "ativacao": "contínua",
+     "duracao": "permanente",
+     "alcance": "o próprio corpo",
+     "area": "a criatura",
+     "dano": "nenhum",
+     "resistencia": "nenhuma",
+     "limiteDeUso": "contínuo, sem custo"
     }
    ],
    "comoLuta": [
@@ -177806,8 +179999,39 @@
    },
    {
     "nome": "Casca resistente",
-    "descricao": "a pele fibrosa amortece cortes e impactos",
-    "classe": "sem regra ainda"
+    "descricao": "A pele fibrosa é a Couraça de couro do vegepygmy. Contra cortes e impactos, use a Absorção da ficha. Ativação: contínua. Duração: permanente. Alcance: o próprio corpo. Área: a criatura. Dano: nenhum. Resistência: nenhuma. Limite de uso: contínuo, sem custo",
+    "classe": "regra da ficha",
+    "texto": "A pele fibrosa é a Couraça de couro do vegepygmy. Contra cortes e impactos, use a Absorção da ficha",
+    "campos": [
+     {
+      "rotulo": "Ativação",
+      "valor": "contínua"
+     },
+     {
+      "rotulo": "Duração",
+      "valor": "permanente"
+     },
+     {
+      "rotulo": "Alcance",
+      "valor": "o próprio corpo"
+     },
+     {
+      "rotulo": "Área",
+      "valor": "a criatura"
+     },
+     {
+      "rotulo": "Dano",
+      "valor": "nenhum"
+     },
+     {
+      "rotulo": "Resistência",
+      "valor": "nenhuma"
+     },
+     {
+      "rotulo": "Limite de uso",
+      "valor": "contínuo, sem custo"
+     }
+    ]
    }
   ],
   "comoLuta": [
@@ -179693,9 +181917,16 @@
     {
      "nome": "medonho",
      "formas": "todas",
-     "classe": "sem regra ainda",
+     "classe": "regra da ficha",
      "categoria": "inato",
-     "efeito": "quem vê o vrock pela primeira vez sente o cheiro de carniça e o pavor do abutre do tamanho de um homem; o corpo quer recuar"
+     "efeito": "O cheiro de carniça acompanha este abutre do tamanho de um homem. O Mestre julga se a cena pede um teste de Bravura, como quando o vrock desce sobre o grupo.",
+     "ativacao": "quando sua presença assusta na cena",
+     "duracao": "a do medo da cena",
+     "alcance": "a quem percebe a criatura",
+     "area": "quem o Mestre julgar afetado pela cena",
+     "dano": "nenhum",
+     "resistencia": "teste de Bravura, pela regra do medo da cena",
+     "limiteDeUso": "pela regra do medo da cena. Sem custo"
     },
     {
      "nome": "atordoamento do grito",
@@ -180135,8 +182366,39 @@
    },
    {
     "nome": "medonho",
-    "descricao": "quem vê o vrock pela primeira vez sente o cheiro de carniça e o pavor do abutre do tamanho de um homem; o corpo quer recuar",
-    "classe": "sem regra ainda"
+    "descricao": "O cheiro de carniça acompanha este abutre do tamanho de um homem. O Mestre julga se a cena pede um teste de Bravura, como quando o vrock desce sobre o grupo. Ativação: quando sua presença assusta na cena. Duração: a do medo da cena. Alcance: a quem percebe a criatura. Área: quem o Mestre julgar afetado pela cena. Dano: nenhum. Resistência: teste de Bravura, pela regra do medo da cena. Limite de uso: pela regra do medo da cena. Sem custo",
+    "classe": "regra da ficha",
+    "texto": "O cheiro de carniça acompanha este abutre do tamanho de um homem. O Mestre julga se a cena pede um teste de Bravura, como quando o vrock desce sobre o grupo",
+    "campos": [
+     {
+      "rotulo": "Ativação",
+      "valor": "quando sua presença assusta na cena"
+     },
+     {
+      "rotulo": "Duração",
+      "valor": "a do medo da cena"
+     },
+     {
+      "rotulo": "Alcance",
+      "valor": "a quem percebe a criatura"
+     },
+     {
+      "rotulo": "Área",
+      "valor": "quem o Mestre julgar afetado pela cena"
+     },
+     {
+      "rotulo": "Dano",
+      "valor": "nenhum"
+     },
+     {
+      "rotulo": "Resistência",
+      "valor": "teste de Bravura, pela regra do medo da cena"
+     },
+     {
+      "rotulo": "Limite de uso",
+      "valor": "pela regra do medo da cena. Sem custo"
+     }
+    ]
    },
    {
     "nome": "atordoamento do grito",

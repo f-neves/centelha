@@ -110,16 +110,30 @@
     {
       "nome": "Casca reforçada",
       "formas": "todas",
-      "classe": "sem regra ainda",
+      "classe": "regra da ficha",
       "categoria": "inato",
-      "efeito": "a casca protege contra golpes; sua proteção adicional depende de como o golpe atravessa a madeira"
+      "efeito": "A casca é a Couraça rígida do treant. A proteção contra cada tipo de golpe é a da ficha.",
+      "ativacao": "contínua",
+      "duracao": "permanente",
+      "alcance": "o próprio corpo",
+      "area": "a criatura",
+      "dano": "nenhum",
+      "resistencia": "nenhuma",
+      "limiteDeUso": "contínuo, sem custo"
     },
     {
       "nome": "Guardião da floresta",
       "formas": "todas",
-      "classe": "sem regra ainda",
+      "classe": "regra da ficha",
       "categoria": "inato",
-      "efeito": "conversa com plantas e compreende o estado da mata"
+      "efeito": "O treant conversa com as plantas e entende como a mata está. O Mestre julga o que uma planta pode contar sobre o lugar.",
+      "ativacao": "durante a conversa",
+      "duracao": "enquanto durar a conversa",
+      "alcance": "na conversa",
+      "area": "as plantas com que ele conversa",
+      "dano": "nenhum",
+      "resistencia": "nenhuma",
+      "limiteDeUso": "sem custo"
     }
   ],
   "comoLuta": [

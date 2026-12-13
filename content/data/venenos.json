@@ -85,7 +85,7 @@
       "penalidadeMinima": { "efeito": "desgaste", "valor": 1 },
       "base": "criatura (aranha-gigante)",
       "ondeSeAcha": "chão alagado da mata",
-      "custoNaOrigem": { "pc": 170 },
+      "custoNaOrigem": { "pc": 230 },
       "dificuldadeObter": { "perto": 15, "longe": 20 }
     },
     {

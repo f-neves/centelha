@@ -224,9 +224,16 @@
     {
       "nome": "Telepatia",
       "formas": "todas",
-      "classe": "sem regra ainda",
+      "classe": "regra da ficha",
       "categoria": "inato",
-      "efeito": "lê pensamentos e se comunica sem voz"
+      "efeito": "Conversa pela mente sem precisar de uma língua em comum. Na leitura, alcança apenas os pensamentos de superfície, aquilo em que a pessoa pensa naquele instante.",
+      "ativacao": "ao falar pela mente ou dirigir a atenção a outra mente",
+      "duracao": "enquanto conversa ou mantém a atenção naquela mente",
+      "alcance": "18 m",
+      "area": "quem aceita conversar ou uma mente por vez para leitura",
+      "dano": "nenhum",
+      "resistencia": "A conversa com quem aceita dispensa teste. Para ler, Perspicácia + Empatia do solar contra a Defesa Mental do alvo, com o Resistir do livro.",
+      "limiteDeUso": "uma mente por vez para leitura. Sem custo"
     }
   ],
   "comoLuta": [
@@ -258,7 +265,7 @@
       "formas": "todas"
     },
     {
-      "nome": "visão verdadeira · sem regra ainda",
+      "nome": "visão verdadeira",
       "descricao": "Até 18 m, distingue disfarce, ilusão e invisibilidade. Paredes e Furtividade comum limitam a percepção. Sem custo",
       "formas": "todas"
     }

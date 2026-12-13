@@ -173,7 +173,7 @@ A Defesa é um valor **fixo** e **passivo**, o alvo não rola para se defender, 
 
 <p class="formula">Defesa = (Destreza + Habilidade) × 2 + Especialidade + 2 × menor(Centelha, Habilidade)</p>
 
-O Atributo é sempre a Destreza, também no Bloqueio; a Força pesa no Bloqueio por outro caminho, o limite de *Força e massa: quando a guarda não segura*.
+O Atributo é sempre a Destreza, também no Bloqueio; a Força pesa no Bloqueio por outro caminho, o limite de *Força e massa: quando a guarda não segura*. A Especialidade da Habilidade só soma à Defesa quando o escopo nomeado se aplica.
 
 Acertar não é tudo ou nada: a cada **6 pontos acima da Defesa**, você ganha **1 Margem**, e cada Margem vira **+1d6 de dano**. Um acerto raspando arranha; um acerto folgado despedaça. Contra uma Defesa zerada a Margem **não tem teto**: quem dorme, está imobilizado ou ficou sem guarda pode morrer num golpe só.
 
@@ -440,7 +440,7 @@ A Dificuldade é a mesma nos dois casos, e sai da distância: **5 + 5 × os metr
 
 Quem está na borda da área, com só uma ponta do corpo dentro, é pego de raspão: o Mestre pode dar metade do dano, mesmo sem a pessoa sair do lugar. A jogada de sair continua valendo.
 
-**O sopro das criaturas é área, e segue esta regra.** O fogo do dragão, o gelo do linnorm, o ácido do behir e todo cone, linha ou nuvem que uma criatura cospe não têm jogada de ataque a esquivar: quem está na área sai dela como acima, contra a mesma Dificuldade da distância, e quem não sai leva o dano inteiro. O card do bestiário diz a área, o alcance e o dano de cada sopro.
+**O sopro das criaturas é área, e segue esta regra.** O fogo do dragão, o gelo do linnorm, o ácido do behir e todo cone, linha ou nuvem que uma criatura cospe não têm jogada de ataque a esquivar: quem está na área segue a jogada de saída e a regra da borda acima. O card do bestiário diz a área, o alcance e o dano de cada sopro.
 
 **Área e volume, e quem voa.** Há efeito de **área** (no chão: a bola, o cone, a linha, o sopro) e efeito de **volume** (com altura: o muro, a coluna, a cúpula). Quem está na área é afetado, mas se a área é no chão e a criatura está **acima** do efeito, ela não é afetada. Se o efeito é um volume e a criatura, voando ou não, está **dentro** dele, é afetada normalmente. A fronteira entre estar "acima" e estar "dentro" é do Mestre, sem medida. A Arte mirada continua pela jogada de Percepção + Acerto Arcano. Ver [Voar](/regras/acoes-corpo-e-movimento#voar).
 
@@ -469,7 +469,7 @@ Ele é, na prática, **um Tick de movimento**: como um Tick é mais ou menos um 
 
 **Atravessar o espaço de outra criatura.** Dá para atravessar o espaço de um aliado e o de quem está no chão, mas não terminar o movimento nele; o caído é a exceção: quem está de pé pode parar em cima dele. O inimigo de pé barra: passar por ele é derrubá-lo, empurrá-lo, atropelá-lo ou contornar. Pular por cima ou passar por baixo de alguém fica com o Mestre: Atletismo ou Ginástica contra uma Dificuldade que ele escolhe pelo tamanho de quem está no caminho, e quem falha para antes. Quem não quer barrar (fugindo, distraído, imobilizado) não barra, e o aliado que não quer deixar passar (enfeitiçado, em pânico) barra; o Mestre julga.
 
-**Terreno difícil.** Em terreno difícil (lama, escombros, gelo, mato fechado, água pela cintura) o Deslocamento de Batalha, a Corrida e os Saltos caem pela metade. O que ele faz com a luta já está na tabela de restrição. As ações não custam Tick a mais, e o desvio de emergência continua a 1 Tick por metro. A linha de visão é o que o Mestre julga, sem traçado; a altura fica na linha que já existe (atacante em terreno alto, −2), e quem está de costas é o Mestre que diz.
+**Terreno difícil.** Em terreno difícil (lama, escombros, gelo, mato fechado, água pela cintura) o Deslocamento de Batalha, a Corrida e os Saltos caem pela metade. O que ele faz com a luta já está na tabela de restrição. As ações não custam Tick a mais, e o desvio de emergência continua a 1 Tick por metro. A linha de visão é o que o Mestre julga, sem traçado; quando o Mestre reconhece terreno alto, o alvo abaixo sofre −2 na Defesa contra aquele ataque, e quem está de costas é o Mestre que diz.
 
 Para ir além, gaste a vez numa **ação de movimento**: Corrida ou Salto, ambas **Velocidade 3**.
 
@@ -574,7 +574,7 @@ Posição, cobertura e postura mudam o combate sem mudar suas fichas. As três a
 | Alvo caído, atacado **à distância** | **+2** |
 | Flanco ou pelas costas | **−2** |
 
-<p class="muted"><strong>Terreno alto inclui quem voa acima do alvo:</strong> o atacante que voa acima de quem está no chão ataca com o −2 de terreno alto. O Mestre diz se há altura e se a posição vale; ver <a href="/centelha-rpg/regras/acoes-corpo-e-movimento#voar">Voar</a>.</p>
+<p class="muted"><strong>Terreno alto inclui quem voa acima do alvo:</strong> quando o atacante voa acima de quem está no chão, o alvo sofre −2 na Defesa contra esse ataque. O Mestre diz se há altura e se a posição vale; ver <a href="/centelha-rpg/regras/acoes-corpo-e-movimento#voar">Voar</a>.</p>
 
 <p class="muted">O <strong>aliado à frente</strong> da cobertura parcial só tapa o alvo: ninguém leva o golpe. Quem entra na frente de um golpe e o leva <em>se interpõe</em> (ver <em>Três fases: o que se faz no Preparo e na Recuperação</em>).</p>
 
@@ -713,7 +713,7 @@ Quando muitos capangas iguais avançam juntos, não role um por um: trate o band
 - **Ataque**: o esquadrão faz **um ataque por inimigo engajado, até Magnitude + 1, a cada 6 Ticks** (o teto é a frente de combate: só cabe tanta gente em volta). Contra um alvo só, os golpes **concentram numa rolagem**: é um ataque só, e o peso dos outros já está nos dados de Magnitude; contra vários, **espalham-se** um por inimigo. Cada ataque rola o pool de um capanga **+ Magnitude d6 no acerto e + Magnitude d6 no dano** (o enxame que conecta cai todo em cima). O esquadrão **não** aplica a penalidade de guarda da Pressão; sua ameaça já é a chuva de dados.
 - **Modos**: os ataques podem misturar **Impacto / Corte / Perfuração** e **corpo a corpo ou à distância**. Um esquadrão **híbrido** o bastante (armas variadas) ataca sempre pelo **modo de menor Absorção do alvo**, achando a brecha na guarda.
 - **Defesa**, a de um capanga **−2**: multidão amontoada é alvo fácil.
-- **Baixas**: o esquadrão tem **PV = nº de membros × o PV-de-horda do capanga** (Comum **5**, Treinado **10**, Elite **15**). Na horda o capanga perde o **piso de durabilidade de 25** (o 25 fixo da fórmula do PV, em [Vida, Ferimentos & Cura](/regras/vida-ferimentos-cura)), que protege só heróis e NPCs nomeados. O dano que você causa **acumula**; cada vez que o total passa o PV-de-horda de um capanga, **cai um membro**: um golpe pesado derruba vários de uma vez. Conforme caem, a **Magnitude desce em degraus**, até sobrar um (Magnitude 0), que volta a ser um NPC comum. Ataques em **área** batem direto no PV do esquadrão.
+- **Baixas**: o esquadrão tem **PV = nº de membros × o PV-de-horda do capanga** (Comum **5**, Treinado **10**, Elite **15**). Na horda o capanga perde o **piso de durabilidade de 25** (o 25 fixo da fórmula do PV, em [Vida, Ferimentos & Cura](/regras/vida-ferimentos-cura)), que protege só heróis e NPCs nomeados. O dano que você causa **acumula**; cada vez que o dano acumulado completa mais um PV-de-horda, **cai um membro**: um golpe pesado derruba vários de uma vez. Conforme caem, a **Magnitude desce em degraus**, até sobrar um (Magnitude 0), que volta a ser um NPC comum. Ataques em **área** batem direto no PV do esquadrão.
 
 Na prática, um lutador resistente abre caminho por ~**20 Comuns**, ~**8 Treinados** ou ~**5 Elites** antes de correr risco real, mas uma maré de **30 ou 40** afoga até ele. É o pilar do sistema: um herói vence vários fracos e, ainda assim, **perde para a multidão**.
 
@@ -740,7 +740,7 @@ Numa única ação, você pode **empilhar várias Técnicas suplementares** sobr
 
 <p class="formula">Separado: golpe A com Téc. X (custo X) + golpe B com Téc. Y (custo Y) = X + Y, em duas ações.<br>Combo: um golpe com X e Y juntos = X + Y + 1, numa ação só.</p>
 
-Combinar é **mais caro em Energia**, mas economiza **Ticks** e concentra os efeitos: mais Margem, um único impacto demolidor em vez de dois mornos. O teto é o seu bolso: a Energia ((Vigor + Compostura + Raciocínio + Vontade) ÷ 2 + Centelha × 2) é que diz até onde o combo vai, e é por isso que a Centelha mais alta comba mais fundo. Cada Técnica diz o seu próprio custo, o que torna combos de elite raros e climáticos.
+Combinar é **mais caro em Energia**, mas economiza **Ticks** e concentra os efeitos: mais Margem, um único impacto demolidor em vez de dois mornos. O teto é o seu bolso: a Energia (metade arredondada para baixo de Vigor + Compostura + Raciocínio + Vontade, mais duas vezes a Centelha) é que diz até onde o combo vai, e é por isso que a Centelha mais alta comba mais fundo. Cada Técnica diz o seu próprio custo, o que torna combos de elite raros e climáticos.
 
 ### Posturas sustentadas
 

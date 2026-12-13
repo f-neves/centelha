@@ -39,7 +39,7 @@ Alcançar **Centelha 1** é o que torna alguém especial. Isso se conquista na h
 
 > **Modelo de custo (fechado).** O preço de um nível é **base + (multiplicador × nível)**. Os níveis altos sobem em passos suaves. O topo da régua é alcançável em jogo. **Força de Vontade e Aparência têm piso 0** (você compra o nível 1). **A Centelha e os Antecedentes não custam XP**. A Técnica de Proeza e o Efeito Especial são as duas trilhas que não acumulam. Paga-se só o preço do nível da Técnica ou do Efeito comprado.
 >
-> **Pendente.** Os orçamentos de 1500 / 2000 / 2600 foram calibrados na economia antiga. Nela, as Proezas consumiam cerca de 40% do orçamento. Com a curva nova, elas se acumulam ao longo da campanha em vez de saírem da criação. Um personagem inicial típico fecha perto de **1050 XP**. Os quatro exemplos abaixo estão **recusteados pela função de custo real** e cabem nos orçamentos com folga. Os orçamentos ainda serão reajustados.
+> **Pendente.** Os orçamentos de 1500 / 2000 / 2600 foram calibrados na economia antiga. Nela, as Proezas consumiam cerca de 40% do orçamento. Com a curva nova, os personagens compram Técnicas na criação e podem ampliar suas Proezas ao longo da campanha. Um personagem inicial típico fecha perto de **1050 XP**. Os quatro exemplos abaixo estão **recusteados pela função de custo real** e cabem nos orçamentos com folga. Os orçamentos ainda serão reajustados.
 
 ## Custos de XP
 
@@ -60,9 +60,9 @@ O custo é para subir ao próximo ponto, em função do *novo* valor.
 | Nível de Arte (Arcano) | 10 + (nível × 5) | 0→1 = 15 · 2→3 = 25 · 5→6 = 40 |
 | Efeito Especial de Arte | nível × 4 | 4 · 8 · 12 · 16 · 20 · 24 · **não acumula** |
 
-<p class="muted">A Técnica de Proeza e o Efeito Especial são as duas trilhas que <strong>não acumulam</strong>. Você compra as Técnicas uma a uma. Cada Técnica custa o preço do nível dela (5 + 5 × nível). Uma Técnica de nível <em>N</em> custa o preço do nível <em>N</em>, e não a soma dos de baixo. Comprar uma Técnica de nível maior não substitui as de nível menor que ela exige (o Requer). Elas continuam na ficha, cada uma pelo preço do seu nível. Quando uma Técnica de nível maior dá o mesmo bônus de uma de nível menor, o texto dela diz se aumenta ou substitui. Se não substitui, valem as duas. Se substitui, vale a de nível maior. "Substitui" quer dizer que o bônus da nova toma o lugar do da antiga na hora de somar. O custo em Energia é o da Técnica que se ativa. A Técnica não acumula como Atributo e Habilidade porque o personagem compra muitas Técnicas, e não sobe uma trilha só.</p>
+<p class="muted">A Técnica de Proeza e o Efeito Especial são as duas trilhas que <strong>não acumulam</strong>. Você compra as Técnicas uma a uma. Cada Técnica custa o preço do nível dela (5 + 5 × nível). Uma Técnica de nível <em>N</em> custa o preço do nível <em>N</em>, e não a soma dos de baixo. Comprar uma Técnica de nível maior não substitui as de nível menor citadas nos seus pré-requisitos (Requer). Elas continuam na ficha, cada uma pelo preço do seu nível. Quando uma Técnica de nível maior dá o mesmo bônus de uma de nível menor, o texto dela diz se aumenta ou substitui. Se não substitui, valem as duas dentro dos limites de <a href="/centelha-rpg/regras/combate#empilhar-proezas-o-que-não-soma">Empilhar Proezas</a>. Se substitui, vale a de nível maior. "Substitui" quer dizer que o bônus da nova toma o lugar do da antiga na hora de somar. O custo em Energia é o da Técnica que se ativa. A Técnica não acumula como Atributo e Habilidade porque o personagem compra muitas Técnicas, e não sobe uma trilha só.</p>
 
-<p class="muted">Do mesmo jeito, você paga o preço cheio do nível do Efeito que está comprando, e não a soma dos de baixo. Um Efeito de nível 2 custa 8 e não exige ter pago o de nível 1. Nas demais trilhas, o custo é cumulativo. Você paga cada degrau até chegar lá.</p>
+<p class="muted">Do mesmo jeito, você paga o preço cheio do nível do Efeito que está comprando, e não a soma dos de baixo. Um Efeito de nível 2 custa 8. Para comprá-lo, basta ter a Arte no nível 2 ou mais. A compra do Efeito de nível 1 é dispensada. Nas demais trilhas, o custo é cumulativo. Você paga cada degrau até chegar lá.</p>
 
 <p class="muted">Técnica de nível <em>N</em> exige Centelha ≥ N. É esse portão que limita a profundidade da Proeza. Arte não exige Centelha para começar. O mortal (Centelha 0) também aprende e conjura, com a Mana, uma reserva própria com o valor da Força de Vontade. O nível máximo de cada Arte é <strong>Centelha + 2</strong>, até 6 (Centelha 0 → 2; 1 → 3; 2 → 4; 3 → 5; 4, 5 ou 6 → 6). O teto de Proeza continua igual à Centelha.</p>
 
@@ -88,9 +88,13 @@ A ficha básica não tem restrição de criação, e isso vale também para a Ce
 | Defesa Social | (Compostura + Sociabilidade) × 2 + Especialidade + 2 × mín(Centelha, Sociabilidade) |
 | Energia | (Vigor + Compostura + Raciocínio + Vontade) ÷ 2 [arredonda p/ baixo] + Centelha × 2 |
 | Mana | (Centelha × 2) + Força de Vontade |
-| Iniciativa | 1d6 + Raciocínio + Prontidão (sem Centelha, Especialidade nem penalidade) |
+| Iniciativa | 1d6 + Raciocínio + Prontidão (rolagem base) |
 
 Nas fórmulas, a Força de Vontade é sempre a **máxima**, e não a que sobrou. Gastar pontos de Força de Vontade não baixa a Defesa Mental, a Energia nem a Mana.
+
+Nas fórmulas, mín é o menor dos dois valores. A Especialidade da Habilidade só soma à Defesa quando o escopo nomeado se aplica. A Defesa Social também recebe o ajuste da [Régua de Relação](/regras/relacoes-sociais) quando a relação entra na cena. Os exemplos mostram os valores da ficha antes dos ajustes da situação.
+
+Na rolagem de Iniciativa, Centelha e Especialidade ficam de fora. Se uma Técnica der um bônus de Iniciativa, vale o maior bônus aplicável. O [contrapé](/regras/combate#o-contrapé-desce-sozinho) pesa nas ações depois da entrada na luta.
 
 <p class="muted"><strong>Energia</strong> é o combustível das <a href="/centelha-rpg/caminhos">Técnicas de Proeza</a>. <strong>Mana</strong> é o combustível do <a href="/centelha-rpg/arcano">Arcano</a>. A Mana é uma reserva própria que não se mistura com a Força de Vontade.</p>
 
@@ -140,7 +144,7 @@ Kael tem olhos sobre-humanos e passos que não fazem som. Bate o terreno à fren
 
 ### Veil, o Feiticeiro-guerreiro · Especialista (Centelha 4)
 
-<p class="muted"><strong>Exceção declarada:</strong> a campanha dele declara o limite da Centelha antes da criação. Veil está acima do padrão. Ele sobe a 4 porque o Mestre concede a Centelha num marco de história, sem cobrar XP, e só o orçamento Especialista já supõe esse marco alcançado. Não é o número padrão de um personagem recém-criado. Na faixa padrão, a Centelha é 0 numa campanha mortal e de 1 a 3 numa heroica. O Mestre abre a campanha heroica de Veil acima dessa faixa.</p>
+<p class="muted"><strong>Exceção declarada:</strong> a campanha dele declara o limite da Centelha antes da criação. Veil está acima do padrão. No exemplo, Veil começa com Centelha 4 porque o Mestre considera alcançado o marco de história. O orçamento Especialista paga as compras da ficha. Não é o número padrão de um personagem recém-criado. Na faixa padrão, a Centelha é 0 numa campanha mortal e de 1 a 3 numa heroica. O Mestre abre a campanha heroica de Veil acima dessa faixa.</p>
 
 | Compra | Detalhe | XP |
 |---|---|:---:|
@@ -157,7 +161,7 @@ Kael tem olhos sobre-humanos e passos que não fazem som. Bate o terreno à fren
 | Técnicas | 23, todas as de Mente Afiada, Reflexo Mental e Punho de Ferro até o nível 4, menos a Investida Devastadora (pede o Salto do Grilo, de Vento) | 365 |
 | **Total** | | **1854** |
 
-<p class="muted">Derivados: PV 37 · Defesa 20 · Def. Mental 20 · Def. Social 18 · Energia 17 · Mana 16 · Iniciativa 1d6+6. Cabe no orçamento, com folga. Veil tece Feitiço e lâmina no mesmo lance. Com o XP investido, poderia ter se dedicado a uma Arte de nível 5, mas preferiu largura a profundidade.</p>
+<p class="muted">Derivados: PV 37 · Defesa 20 · Def. Mental 20 · Def. Social 18 · Energia 17 · Mana 16 · Iniciativa 1d6+6. Cabe no orçamento, com folga. Veil combina feitiços e golpes de lâmina. Com o XP investido, poderia ter se dedicado a uma Arte de nível 5, mas preferiu largura a profundidade.</p>
 
 ## O mortal-tocado: magia como estudo, não como tier
 
@@ -167,7 +171,7 @@ Isso abre um arquétipo que os exemplos anteriores escondem. O feiticeiro **mort
 
 ### Bram, o Erudito-tocado · Veterano (Centelha 2)
 
-Bram passou a vida entre grimórios. A fagulha que carrega é pequena, mas o que sabe fazer com ela humilha conjuradores de tier maior. Conjura Artes de **nível 4** com Centelha **2**. Alcança a mesma profundidade que Veil, um Campeão de Centelha 4, porque a profundidade vem do estudo (ele tem **Ocultismo 5**), não da Centelha. O que os separa é o combustível.
+Bram passou a vida entre grimórios. A fagulha que carrega é pequena, mas o que sabe fazer com ela humilha conjuradores de tier maior. Conjura Artes de **nível 4** com Centelha **2**. Bram e Veil estudaram Artes até o nível 4. Para Bram, esse é o teto que sua Centelha permite. O que os separa é o combustível.
 
 | Compra | Detalhe | XP |
 |---|---|:---:|
@@ -184,4 +188,4 @@ Bram passou a vida entre grimórios. A fagulha que carrega é pequena, mas o que
 | Técnicas | 6, todas as de Mente Afiada e Erudito até o nível 1 | 60 |
 | **Total** | | **1551** |
 
-<p class="muted">Derivados: PV 34 · Defesa 16 · Def. Mental 12 · Def. Social 12 · Energia 12 · <strong>Mana 13</strong> · Iniciativa 1d6+6. Cabe no orçamento, com folga. Repare no preço da fagulha pequena. Com Centelha 2, sua <strong>Mana é só 13</strong> (a de Veil é 16). Bram conhece magia tão funda quanto Veil, mas sua reserva de Mana o obriga a conjurar menos Feitiços por cena. Bram tem largura de conhecimento e pouco combustível. É o feiticeiro de torre, não o de campo.</p>
+<p class="muted">Derivados: PV 34 · Defesa 16 · Def. Mental 12 · Def. Social 12 · Energia 12 · <strong>Mana 13</strong> · Iniciativa 1d6+6. Cabe no orçamento, com folga. Repare no preço da fagulha pequena. Com Centelha 2, sua <strong>Mana é só 13</strong> (a de Veil é 16). Bram conhece Artes tão profundas quanto as de Veil. Com Feitiços de mesmo custo, a reserva menor de Mana rende menos conjurações. Bram tem largura de conhecimento e pouco combustível. É o feiticeiro de torre, não o de campo.</p>

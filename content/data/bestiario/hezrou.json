@@ -177,9 +177,16 @@
     {
       "nome": "medonho",
       "formas": "todas",
-      "classe": "sem regra ainda",
+      "classe": "regra da ficha",
       "categoria": "inato",
-      "efeito": "quem vê o hezrou pela primeira vez sente repulsa e medo; o estômago vira, e o corpo quer recuar antes de qualquer golpe"
+      "efeito": "O hezrou causa repulsa antes de desferir o primeiro golpe. O Mestre julga se a cena pede um teste de Bravura, como quando o grupo dá de cara com o hezrou.",
+      "ativacao": "quando sua presença assusta na cena",
+      "duracao": "a do medo da cena",
+      "alcance": "a quem percebe a criatura",
+      "area": "quem o Mestre julgar afetado pela cena",
+      "dano": "nenhum",
+      "resistencia": "teste de Bravura, pela regra do medo da cena",
+      "limiteDeUso": "pela regra do medo da cena. Sem custo"
     },
     {
       "nome": "convocar",

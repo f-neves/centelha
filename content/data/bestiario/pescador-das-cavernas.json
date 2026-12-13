@@ -123,9 +123,16 @@
     {
       "nome": "Mente vazia",
       "formas": "todas",
-      "classe": "sem regra ainda",
+      "classe": "regra da ficha",
       "categoria": "inato",
-      "efeito": "resiste a efeitos que dependem de mente ou raciocínio"
+      "efeito": "Resistência mental de grau 1. Soma +2 à Defesa Mental contra efeitos que a ataquem, dentro do teto comum de +6.",
+      "ativacao": "quando um efeito ataca sua Defesa Mental",
+      "duracao": "enquanto o efeito é resolvido",
+      "alcance": "o próprio corpo",
+      "area": "o pescador das cavernas",
+      "dano": "nenhum",
+      "resistencia": "nenhuma",
+      "limiteDeUso": "contínuo, sem custo"
     }
   ],
   "comoLuta": [

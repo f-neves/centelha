@@ -213,9 +213,16 @@
     {
       "nome": "pedra do coração",
       "formas": "todas",
-      "classe": "sem regra ainda",
+      "classe": "regra da ficha",
       "categoria": "inato",
-      "efeito": "a gema que ela carrega cura as doenças dela e a fortalece contra provações; sem ela, perde o poder de ficar etérea e de prender almas"
+      "efeito": "Com a pedra em mãos, a bruxa limpa de si as doenças que Restauração, da Arte de Cura de grau 4, consegue tratar. Também precisa da gema para prender uma alma como descrito em Assombrar sonhos.",
+      "ativacao": "ao usar a gema para tratar uma doença sua ou assombrar um sonho",
+      "duracao": "a do tratamento ou a de Assombrar sonhos",
+      "alcance": "a própria bruxa ou o adormecido acessível",
+      "area": "a bruxa para curar; o sonhador para prender a alma",
+      "dano": "nenhum",
+      "resistencia": "a de Assombrar sonhos para a captura",
+      "limiteDeUso": "a bruxa precisa ter a gema consigo"
     },
     {
       "nome": "Multiataque",

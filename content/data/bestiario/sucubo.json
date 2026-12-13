@@ -145,11 +145,18 @@
       "categoria": "inato"
     },
     {
-      "nome": "aproximação livre",
+      "nome": "Aproximação pela sedução",
       "formas": "todas",
-      "classe": "sem regra ainda",
+      "classe": "regra da ficha",
       "categoria": "inato",
-      "efeito": "a sedução que dá certo abre uma ação livre de aproximação ou de distração"
+      "efeito": "A sedução pode abrir espaço para chegar mais perto ou distrair o alvo, conforme a concessão obtida. A súcubo ainda faz a ação correspondente no tempo normal da cena.",
+      "ativacao": "quando a Sedução consegue a concessão pretendida",
+      "duracao": "enquanto a concessão der oportunidade",
+      "alcance": "o da interação e da ação seguinte",
+      "area": "o alvo da Sedução",
+      "dano": "nenhum",
+      "resistencia": "a da Sedução pela regra social",
+      "limiteDeUso": "segue o custo da Sedução e a Velocidade normal da ação seguinte"
     },
     {
       "nome": "Mudar de forma",

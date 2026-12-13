@@ -13,7 +13,7 @@ A **base** de um poder é um Efeito Especial de Arte num nível ("base: Vento 3"
 
 Na ativação, o uso grátis não custa nada. Os usos extras, quando a ficha diz, custam Energia ou Mana, como nas categorias abaixo.
 
-Os números do poder são os da ficha, que pode fugir um pouco do efeito. Onde um poder de área diz "esquiva", é a jogada de sair da área, com a Dificuldade da ficha no lugar de 5 + 5 × os metros. O nível da base serve de referência de potência e dá a Velocidade. Todo poder pertence a uma de cinco categorias.
+Os números do poder são os da ficha, que pode fugir um pouco do efeito. Quando um poder de área pede Esquiva e dá uma Dificuldade, essa é a Dificuldade para sofrer metade do dano. Superar o dobro evita o dano, salvo quando a ficha indicar outra regra para a saída. O nível da base serve de referência de potência. Para efeitos similares à magia, ele indica a Velocidade pela regra de Alcance e Velocidade. Todo poder pertence a uma de cinco categorias.
 
 ## As cinco categorias
 
@@ -61,7 +61,7 @@ Outros seres só vão junto se quiserem e estiverem tocando quem se teleporta, a
 
 **Corpos que não vivem.** Quatro tipos de corpo fogem das necessidades comuns. O que não estiver na lista do tipo segue a regra de todos.
 
-**Constructo.** Não come, não respira, não dorme. Não faz teste de Vigor, de Resistência nem de Virtude. É imune a tudo que se resiste com o corpo. Não se cura sozinho. É consertado por Ofício. Herda a fraqueza do material de que é feito.
+**Constructo.** Não come, não respira, não dorme. Não faz teste de Vigor, de Resistência nem de Virtude. É imune a tudo que se resiste com o corpo. Não se cura sozinho. O Mestre indica o ofício do conserto pelo material, como Ferreiro para um constructo de ferro. Herda a fraqueza do material de que é feito.
 
 **Morto-vivo.** Como o constructo, não come, não respira e não dorme. Não faz teste de corpo e é imune ao que se resiste com o corpo. Não se cura sozinho. Recupera-se pelo que a ficha disser (energia negativa, sangue, tempo).
 

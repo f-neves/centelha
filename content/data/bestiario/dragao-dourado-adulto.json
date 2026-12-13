@@ -338,9 +338,8 @@
     },
     {
       "nome": "sabedoria dracônica",
-      "descricao": "detecta mentiras (Empatia (mentiras) +1) e ignora ilusões simples",
-      "formas": "todas",
-      "classe": "sem regra ainda"
+      "descricao": "Usa Empatia (mentiras) +1 para perceber mentiras. Até 18 m, distingue ilusões simples sem custo. Paredes e Furtividade comum limitam a percepção.",
+      "formas": "todas"
     }
   ],
   "fisiologia": {

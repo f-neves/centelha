@@ -89,9 +89,16 @@
     {
       "nome": "Nuvem de alucinação",
       "formas": "todas",
-      "classe": "sem regra ainda",
+      "classe": "regra da ficha",
       "categoria": "substancia",
-      "efeito": "libera esporos invisíveis que provocam visões terríveis em quem os respira. O corpo guarda 2 doses e produz 1 dose em 6 horas"
+      "efeito": "Quando a nuvem se forma, quem respira os esporos e falha fica Confuso. Quem prende a respiração a tempo evita a exposição. A doença dos Esporos parasitas tem sua própria regra.",
+      "ativacao": "libera uma dose numa ação, com o tempo de uma ação utilitária",
+      "duracao": "6 Ticks de Confuso a partir da inalação",
+      "alcance": "no ar ao redor dele",
+      "area": "nuvem de raio 3 m",
+      "dano": "nenhum",
+      "resistencia": "Influência + Ocultismo do basidirond contra a Defesa Mental de quem inalou, com o Resistir do livro.",
+      "limiteDeUso": "O corpo guarda 2 doses e produz 1 dose a cada 6 horas. Cada uso gasta 1 dose."
     },
     {
       "nome": "Esporos parasitas",
@@ -110,9 +117,16 @@
     {
       "nome": "Letargia pelo frio",
       "formas": "todas",
-      "classe": "sem regra ainda",
+      "classe": "regra da ficha",
       "categoria": "inato",
-      "efeito": "o frio não o fere, mas reduz seus movimentos e suspende a produção de esporos"
+      "efeito": "O frio reduz à metade o Deslocamento de Batalha, a Corrida e os Saltos. O tempo de produção de esporos fica em pausa e volta a correr quando ele sai do frio. As doses guardadas podem ser usadas, e a imunidade a Gelo vale normalmente.",
+      "ativacao": "quando fica exposto a frio intenso, a critério do Mestre",
+      "duracao": "enquanto durar a exposição",
+      "alcance": "o próprio corpo",
+      "area": "o basidirond",
+      "dano": "nenhum",
+      "resistencia": "nenhuma",
+      "limiteDeUso": "durante a exposição. Sem custo"
     }
   ],
   "comoLuta": [

@@ -159,11 +159,18 @@
       "limiteDeUso": "um por golpe. Sem custo"
     },
     {
-      "nome": "ferida difícil de estancar",
+      "nome": "Como estancar a ferida infernal",
       "formas": "todas",
-      "classe": "sem regra ainda",
+      "classe": "regra da ficha",
       "categoria": "inato",
-      "efeito": "estancar a ferida da cauda pede mais que o cuidado comum, e a cura comum não basta"
+      "efeito": "A Ferida infernal causa o Sangrando comum. Para estancá-lo, vale Estabilizar ou uma cura de PV, pelas regras do livro.",
+      "ativacao": "quando a Ferida infernal da Cauda deixa o alvo Sangrando",
+      "duracao": "até estancar o Sangramento",
+      "alcance": "o da Cauda",
+      "area": "o alvo ferido pela Cauda",
+      "dano": "o do Sangrando causado pela Ferida infernal",
+      "resistencia": "nenhuma",
+      "limiteDeUso": "o da Ferida infernal. Sem custo"
     },
     {
       "nome": "Aura de pavor",
@@ -176,11 +183,18 @@
       "categoria": "inato"
     },
     {
-      "nome": "aura sempre ativa",
+      "nome": "Pavor da aura",
       "formas": "todas",
-      "classe": "sem regra ainda",
+      "classe": "regra da ficha",
       "categoria": "inato",
-      "efeito": "o pavor emana dele o tempo todo, sem gasto, em quem se aproxima"
+      "efeito": "O pavor da aura só é imposto quando o diabo usa Irradiar Temor, pela Aura de pavor.",
+      "ativacao": "ao ativar a Aura de pavor",
+      "duracao": "a da Técnica Irradiar Temor",
+      "alcance": "o da Técnica Irradiar Temor",
+      "area": "quem a Técnica alcança",
+      "dano": "nenhum",
+      "resistencia": "Defesa Mental e Resistir, pela regra do medo imposto",
+      "limiteDeUso": "a ativação da Aura de pavor segue o custo da Técnica Irradiar Temor"
     },
     {
       "nome": "Regeneração 5",
@@ -198,9 +212,16 @@
     {
       "nome": "medonho",
       "formas": "todas",
-      "classe": "sem regra ainda",
+      "classe": "regra da ficha",
       "categoria": "inato",
-      "efeito": "chifres imponentes, asas largas e a corrente farpada: um terror que se reconhece de longe"
+      "efeito": "Os chifres, as asas largas e a corrente farpada denunciam quem chegou. O Mestre julga se a cena pede um teste de Bravura, como quando o diabo aparece de repente.",
+      "ativacao": "quando sua presença assusta na cena",
+      "duracao": "a do medo da cena",
+      "alcance": "a quem percebe a criatura",
+      "area": "quem o Mestre julgar afetado pela cena",
+      "dano": "nenhum",
+      "resistencia": "teste de Bravura, pela regra do medo da cena",
+      "limiteDeUso": "pela regra do medo da cena. Sem custo"
     },
     {
       "nome": "Multiataque",
@@ -226,7 +247,7 @@
     {
       "nome": "comandante das legiões",
       "formas": "todas",
-      "texto": "comanda os diabos menores de trás da linha, entra na luta com a corrente, que alcança e tonteia, e deixa a cauda abrir feridas que não estancam."
+      "texto": "Comanda os diabos menores de trás da linha, entra na luta com a corrente, que alcança e tonteia, e abre feridas sangrentas com a cauda."
     }
   ],
   "sentidos": [

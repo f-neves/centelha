@@ -127,9 +127,16 @@
     {
       "nome": "fuga pelas frestas",
       "formas": "todas",
-      "classe": "sem regra ainda",
+      "classe": "regra da ficha",
       "categoria": "inato",
-      "efeito": "foge por buraco e esgoto onde quase nada o segue; o tamanho do bônus fica com o Mestre"
+      "efeito": "O rato foge por buracos e esgotos estreitos. O Mestre julga quem cabe na passagem e se a anatomia do rato favorece a fuga, pela regra do Corpo nas jogadas que não são de ataque.",
+      "ativacao": "quando foge por uma passagem estreita",
+      "duracao": "durante a travessia",
+      "alcance": "a passagem que o rato atravessa",
+      "area": "o rato e quem o persegue",
+      "dano": "nenhum",
+      "resistencia": "nenhuma",
+      "limiteDeUso": "sem custo"
     }
   ],
   "comoLuta": [

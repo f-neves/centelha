@@ -104,9 +104,16 @@
     {
       "nome": "Casca resistente",
       "formas": "todas",
-      "classe": "sem regra ainda",
+      "classe": "regra da ficha",
       "categoria": "inato",
-      "efeito": "a pele fibrosa amortece cortes e impactos"
+      "efeito": "A pele fibrosa é a Couraça de couro do vegepygmy. Contra cortes e impactos, use a Absorção da ficha.",
+      "ativacao": "contínua",
+      "duracao": "permanente",
+      "alcance": "o próprio corpo",
+      "area": "a criatura",
+      "dano": "nenhum",
+      "resistencia": "nenhuma",
+      "limiteDeUso": "contínuo, sem custo"
     }
   ],
   "comoLuta": [

@@ -140,9 +140,16 @@
     {
       "nome": "Fala com os vermes",
       "formas": "todas",
-      "classe": "sem regra ainda",
+      "classe": "regra da ficha",
       "categoria": "inato",
-      "efeito": "comunica intenções a artrópodes, treina montarias e dirige enxames como um só animal"
+      "efeito": "Comunica intenções simples a artrópodes, adestra os que aceitam servir de montaria e dirige um enxame treinado como um só animal. Pode mandar avançar, guardar ou recuar. Artrópodes hostis podem recusar.",
+      "ativacao": "por sinais que os artrópodes percebam. Para comandar um enxame em combate, uma ação de Velocidade 6",
+      "duracao": "a ordem vale até ser cumprida, substituída ou acabar a cena",
+      "alcance": "até onde os artrópodes percebem os sinais",
+      "area": "os artrópodes ao alcance. Em combate, um enxame aliado por vez",
+      "dano": "nenhum",
+      "resistencia": "nenhuma",
+      "limiteDeUso": "um enxame aliado por vez. Sem custo"
     },
     {
       "nome": "Má sorte",

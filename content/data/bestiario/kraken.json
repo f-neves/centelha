@@ -177,9 +177,16 @@
     {
       "nome": "agitar o mar",
       "formas": "todas",
-      "classe": "sem regra ainda",
+      "classe": "regra da ficha",
       "categoria": "inato",
-      "efeito": "agita o mar numa área grande e atrapalha o movimento e a visão de quem navega ou nada ali"
+      "efeito": "O kraken levanta ondas e deixa a água brava. Para transpor o trecho a nado, vale a jogada de Água brava. Em combate, andar ou nadar ali segue a regra de Terreno difícil. O Mestre julga como as ondas afetam as embarcações e o que se consegue ver.",
+      "ativacao": "agita a água com os tentáculos numa ação, com o tempo de uma ação utilitária",
+      "duracao": "6 Ticks",
+      "alcance": "a água em volta do kraken",
+      "area": "trecho de água de raio 18 m",
+      "dano": "nenhum",
+      "resistencia": "a jogada de Água brava para quem nada pelo trecho",
+      "limiteDeUso": "à vontade. O uso repetido pode cansá-lo, como qualquer inato ativo. Sem custo"
     },
     {
       "nome": "Tempestade de raios",

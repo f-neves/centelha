@@ -148,9 +148,16 @@
     {
       "nome": "cerdas urticantes",
       "formas": "todas",
-      "classe": "sem regra ainda",
+      "classe": "regra da ficha",
       "categoria": "substancia",
-      "efeito": "esfrega o abdome e solta cerdas que irritam a pele, os olhos e as mucosas de quem está perto; não é ataque com dano. O corpo guarda 2 doses e produz 1 dose em 6 horas"
+      "efeito": "As cerdas irritam a pele, os olhos e as mucosas. Quem falha fica Ofuscado.",
+      "ativacao": "esfrega o abdome e lança uma dose, pela ação de projétil natural em área",
+      "duracao": "enquanto a irritação das cerdas atrapalhar a visão, a critério do Mestre",
+      "alcance": "perto da aranha, até onde as cerdas chegam",
+      "area": "quem é atingido pelas cerdas, a critério do Mestre",
+      "dano": "nenhum",
+      "resistencia": "Vigor + Resistência contra Dificuldade 10",
+      "limiteDeUso": "O corpo guarda 2 doses e produz 1 dose a cada 6 horas. Cada uso gasta 1 dose."
     },
     {
       "nome": "teia",

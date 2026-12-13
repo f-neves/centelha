@@ -214,9 +214,16 @@
     {
       "nome": "medonho",
       "formas": "todas",
-      "classe": "sem regra ainda",
+      "classe": "regra da ficha",
       "categoria": "inato",
-      "efeito": "quem vê o vrock pela primeira vez sente o cheiro de carniça e o pavor do abutre do tamanho de um homem; o corpo quer recuar"
+      "efeito": "O cheiro de carniça acompanha este abutre do tamanho de um homem. O Mestre julga se a cena pede um teste de Bravura, como quando o vrock desce sobre o grupo.",
+      "ativacao": "quando sua presença assusta na cena",
+      "duracao": "a do medo da cena",
+      "alcance": "a quem percebe a criatura",
+      "area": "quem o Mestre julgar afetado pela cena",
+      "dano": "nenhum",
+      "resistencia": "teste de Bravura, pela regra do medo da cena",
+      "limiteDeUso": "pela regra do medo da cena. Sem custo"
     },
     {
       "nome": "atordoamento do grito",

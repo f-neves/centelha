@@ -180,11 +180,18 @@
       "limiteDeUso": "Contínuo, sem custo"
     },
     {
-      "nome": "Espada de luz cegante",
+      "nome": "Espada de luz ofuscante",
       "formas": "todas",
-      "classe": "sem regra ainda",
+      "classe": "regra da ficha",
       "categoria": "inato",
-      "efeito": "um golpe forte pode cegar o adversário"
+      "efeito": "O clarão do golpe deixa Ofuscado quem falhar no teste de resistência.",
+      "ativacao": "quando o Montante fere com Margem 1 ou mais",
+      "duracao": "6 Ticks",
+      "alcance": "o do golpe de Montante",
+      "area": "quem sofreu a ferida",
+      "dano": "só o do golpe",
+      "resistencia": "Vigor + Resistência, com a Dificuldade que a regra de Atordoado dá para a Margem do golpe.",
+      "limiteDeUso": "uma vez por golpe que cumpra o gatilho. Sem custo"
     },
     {
       "nome": "Teleporte instantâneo",
@@ -225,7 +232,7 @@
       "formas": "todas"
     },
     {
-      "nome": "visão verdadeira · sem regra ainda",
+      "nome": "visão verdadeira",
       "descricao": "Até 18 m, distingue disfarce, ilusão e invisibilidade. Paredes e Furtividade comum limitam a percepção. Sem custo",
       "formas": "todas"
     }

@@ -329,7 +329,7 @@
   },
   "virtudeSomaRegra": {
     "nota": "Redigido por escrito em 26/09/2026, fechando a auditoria docs/pendencias/M-virtude-somada.md: nenhum teste soma Virtude a Atributo ou Habilidade na mesma parada. A Virtude rola sozinha (teste de Virtude, Frenesi) ou entra como bônus voluntário pelo Canalizar Virtude (aparencia-virtudes-vontade.md), que é a ÚNICA exceção. As 17 ocorrências de 'Vigor + Convicção' encontradas na auditoria viraram 'Vigor + Resistência' (a mesma Habilidade que já resolve veneno, doença e ambiente no capítulo Resistir); Banir e Círculo passaram a resistir pela Defesa Mental passiva.",
-    "excecao": "Canalizar Virtude: bônus voluntário, uma vez por cena por Virtude, some o valor cheio à rolagem normal (Atributo + Habilidade + Virtude). Não é teste: sem risco, sem Dificuldade própria. O teto ou contrapartida do bônus segue em aberto (M-18)."
+    "excecao": "Canalizar Virtude é um bônus voluntário à rolagem, sem Dificuldade própria. Cada Virtude tem uma carga, que pode estar carregada ou gasta, independente da Força de Vontade. Numa ação coerente com a Virtude, você pode gastar a carga para somar seu valor à soma base da rolagem, que passa a ser Atributo + Habilidade + Virtude. O nível da Virtude continua o mesmo. Para recarregar, aja de acordo com ela um número de vezes igual ao nível da Virtude. O Mestre julga quais ações contam. Com Compaixão 3, some 3 à rolagem quando gastar a carga. Três ações coerentes com sua Compaixão depois do gasto devolvem a carga. Assim que recarregar, você pode canalizar de novo, mesmo na mesma cena."
   },
   "escalaAparencia": [
     {
@@ -1061,7 +1061,7 @@
         "nome": "Flanco ou pelas costas",
         "valor": -2,
         "alvo": "defesa",
-        "nota": "não pode usar a melhor defesa contra você; vale em todo ataque com jogada, e o Mestre aprova a posição"
+        "nota": "O alvo usa a melhor Defesa disponível para o golpe, com −2. Vale em todo ataque com jogada, quando o Mestre aprova a posição."
       },
       {
         "nome": "Postura agressiva",
@@ -1239,7 +1239,7 @@
         "elite": 15
       }
     },
-    "baixas": "O dano que você causa acumula no PV do esquadrão; cada vez que o total passa o PV-de-horda de um capanga, cai 1 membro (um golpe pesado derruba vários de uma vez). Conforme os membros caem, a Magnitude desce em degraus. Ataques em ÁREA batem direto no PV do esquadrão.",
+    "baixas": "O dano que você causa acumula no PV do esquadrão. Cada vez que o dano acumulado completa mais um PV-de-horda, cai 1 membro (um golpe pesado derruba vários de uma vez). Conforme os membros caem, a Magnitude desce em degraus. Ataques em ÁREA batem direto no PV do esquadrão.",
     "fim": "Em Magnitude 0 (1 membro) o último capanga volta a ser um NPC comum.",
     "referencia": "Um lutador resistente abre caminho por ~20 Comuns, ~8 Treinados ou ~5 Elites antes de correr risco real; uma maré de 30–40 afoga até ele. Sem armadura, aguenta bem menos."
   },

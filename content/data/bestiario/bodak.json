@@ -120,9 +120,16 @@
     {
       "nome": "odiado pela vida",
       "formas": "todas",
-      "classe": "sem regra ainda",
+      "classe": "regra da ficha",
       "categoria": "inato",
-      "efeito": "plantas e bichos perto dele reagem com pavor, e isso denuncia que ele chegou"
+      "efeito": "Plantas e bichos reagem com pavor à chegada do bodak. O Mestre julga quem nota a reação, como quando os animais se afastam antes que alguém o veja.",
+      "ativacao": "quando o bodak chega",
+      "duracao": "enquanto os bichos e as plantas reagem",
+      "alcance": "nas imediações da criatura",
+      "area": "as plantas e os bichos próximos",
+      "dano": "nenhum",
+      "resistencia": "nenhuma",
+      "limiteDeUso": "contínuo, sem custo"
     }
   ],
   "comoLuta": [
