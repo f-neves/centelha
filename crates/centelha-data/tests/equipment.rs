@@ -114,7 +114,7 @@ fn counts_every_weapon_field_of_the_content() {
     let stats = || list.iter().filter_map(|w| w.stats.as_ref());
     assert_eq!(list.len(), 48);
     assert_eq!(list.iter().filter(|w| w.creature_only).count(), 1);
-    assert_eq!(list.iter().filter(|w| w.price.is_some()).count(), 36);
+    assert_eq!(list.iter().filter(|w| w.price.is_some()).count(), 39);
     assert_eq!(list.iter().filter(|w| w.weight.is_some()).count(), 47);
     assert_eq!(list.iter().filter(|w| w.description.is_some()).count(), 48);
     assert_eq!(stats().count(), 48);
