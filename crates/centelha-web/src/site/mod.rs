@@ -1266,8 +1266,8 @@ impl Site {
         Ok(links::missing_links(&self.base, pages, &files))
     }
 
-    /// Copia as imagens do bestiário (`content/public/bestiario/` e a amostra
-    /// da galeria), como estão, byte a byte.
+    /// Copia as imagens do bestiário (`content/public/bestiario/` e
+    /// `content/public/bestiario-galeria/`), byte a byte.
     fn copy_bestiary_images(&self, out_dir: &Path) -> Result<(), SiteError> {
         for dir in bestiary::IMAGE_DIRS {
             let from = self.content_dir.join("public").join(dir);

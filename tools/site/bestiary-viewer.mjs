@@ -8,8 +8,8 @@
 // (`checkBestiaryViewer`, em `hydration.mjs`) roda o mesmo roteiro na página
 // em Rust e compara passo a passo.
 //
-// O conteúdo do repositório em Rust ainda não tem quase nenhuma imagem da
-// galeria (`content/public/bestiario-galeria` tem as de 5 criaturas): nas
+// Até o ADR 0012, o conteúdo do repositório em Rust não tinha quase nenhuma
+// imagem da galeria (só as de 5 criaturas; agora vem inteira): nas
 // outras, o card mostra a `imagens[0]` da criatura, e a imagem do visor e a
 // do cartão são outras. Por isso cada passo grava também a imagem do card
 // (`cardArt`, `cardFull`); onde ela é outra nos dois sites, a comparação pula

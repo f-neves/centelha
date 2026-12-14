@@ -8,6 +8,7 @@
 //! Única mudança no texto copiado: os nomes de papel das notas de revisão do
 //! bestiário (ADR 0005, módulo `notes`).
 
+use std::collections::BTreeSet;
 use std::fmt::Write as _;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -40,10 +41,9 @@ const SOURCES: &[Source] = &[
         to: "public/bestiario",
         extensions: &["webp"],
     },
-    // Só a amostra fixa (GALLERY_SAMPLE), não a galeria inteira.
     Source {
         from: GALLERY_FROM,
-        to: "public/bestiario-galeria",
+        to: GALLERY_FROM,
         extensions: &["webp"],
     },
     Source {
@@ -93,56 +93,17 @@ const SOURCES: &[Source] = &[
     },
 ];
 
-/// A galeria do bestiário (o carrossel): mais de mil imagens no site atual.
-/// Só entra a amostra abaixo; o índice (`data/bestiario-imagens.json`) vem
-/// inteiro, e a tela trata a criatura cuja imagem não veio.
 const GALLERY_FROM: &str = "public/bestiario-galeria";
 const GALLERY_INDEX: &str = "src/data/bestiario-imagens.json";
 
-/// As criaturas da amostra, cada uma com todas as imagens e miniaturas que o
-/// índice lista para ela:
-/// - `aasimar`: a primeira na navegação entre criaturas, com várias imagens (4);
-/// - `aboleth`: uma imagem só;
-/// - `arconte-cao`: duas imagens;
-/// - `arqueiro`: três imagens;
-/// - `zumbi-humano`: a última na navegação, com duas imagens.
-///
-/// As outras criaturas do índice (por exemplo `aguia-gigante`, logo depois
-/// de `aboleth`) ficam sem imagem: o caso da falta.
-const GALLERY_SAMPLE: &[&str] = &[
-    "aasimar",
-    "aboleth",
-    "arconte-cao",
-    "arqueiro",
-    "zumbi-humano",
-];
-
-/// A criatura de um arquivo da galeria: `<criatura>_<n>.webp` ou
-/// `<criatura>_<n>_mini.webp`. Outro formato de nome dá `None`.
-fn gallery_slug(name: &str) -> Option<&str> {
-    let stem = name.strip_suffix(".webp")?;
-    let stem = stem.strip_suffix("_mini").unwrap_or(stem);
-    let (slug, n) = stem.rsplit_once('_')?;
-    let ok = !slug.is_empty()
-        && !n.is_empty()
-        && n.bytes().all(|b| b.is_ascii_digit())
-        && slug
-            .bytes()
-            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-');
-    ok.then_some(slug)
-}
-
-/// Os arquivos da galeria que o índice cita para as criaturas da amostra
-/// (cada texto entre aspas que tem o formato de nome da galeria).
-fn sample_names_in_index(index: &str) -> Vec<String> {
-    let mut names: Vec<String> = index
-        .split('"')
-        .filter(|t| gallery_slug(t).is_some_and(|s| GALLERY_SAMPLE.contains(&s)))
-        .map(str::to_string)
-        .collect();
-    names.sort();
-    names.dedup();
-    names
+/// Os campos `arquivo` e `mini` do índice têm nomes sem escapes de JSON.
+fn gallery_names_in_index(index: &str) -> BTreeSet<&str> {
+    let parts: Vec<_> = index.split('"').collect();
+    parts
+        .windows(3)
+        .filter(|part| matches!(part[0], "arquivo" | "mini") && part[1].trim() == ":")
+        .map(|part| part[2])
+        .collect()
 }
 
 fn git_in(dir: &Path, args: &[&str]) -> Result<String, String> {
@@ -213,32 +174,24 @@ pub(crate) fn run(args: &[String]) -> Result<(), String> {
     let mut ls_args = vec!["ls-files", "-z", "--"];
     ls_args.extend(&paths);
     let tracked = git_in(&origin, &ls_args)?;
+    let tracked: BTreeSet<_> = tracked.split_terminator('\0').collect();
 
-    // A amostra inteira tem de existir na origem: cada criatura no índice, e
-    // cada imagem e miniatura que o índice lista para ela, versionada.
+    // Cada imagem e miniatura do índice tem de existir e estar versionada.
     let index = fs::read_to_string(origin.join(GALLERY_INDEX))
         .map_err(|e| format!("ler {GALLERY_INDEX}: {e}"))?;
-    let expected = sample_names_in_index(&index);
-    let mut problems = Vec::new();
-    for slug in GALLERY_SAMPLE {
-        if !expected.iter().any(|n| gallery_slug(n) == Some(slug)) {
-            problems.push(format!("{slug}: sem imagem no índice"));
-        }
-    }
-    for name in &expected {
-        let rel = format!("{GALLERY_FROM}/{name}");
-        if !tracked.split('\0').any(|r| r == rel) {
-            problems.push(format!("{rel}: está no índice, mas não na origem"));
-        }
-    }
-    if !problems.is_empty() {
+    let missing: Vec<_> = gallery_names_in_index(&index)
+        .into_iter()
+        .map(|name| format!("{GALLERY_FROM}/{name}"))
+        .filter(|rel| !tracked.contains(rel.as_str()) || !origin.join(rel).is_file())
+        .collect();
+    if !missing.is_empty() {
         return Err(format!(
-            "amostra da galeria incompleta:\n{}",
-            problems.join("\n")
+            "galeria incompleta: arquivos ausentes ou sem versionamento na origem:\n{}",
+            missing.join("\n")
         ));
     }
 
-    let mut gallery_left_out = 0usize;
+    let mut gallery_files = 0;
     let mut files = 0usize;
     let mut bytes_total = 0u64;
     let mut stripped = 0usize;
@@ -248,7 +201,7 @@ pub(crate) fn run(args: &[String]) -> Result<(), String> {
     for source in SOURCES {
         let mut n = 0usize;
         let mut b = 0u64;
-        for rel in tracked.split('\0').filter(|r| !r.is_empty()) {
+        for &rel in &tracked {
             let inside = rel == source.from || rel.starts_with(&format!("{}/", source.from));
             if !inside {
                 continue;
@@ -261,13 +214,6 @@ pub(crate) fn run(args: &[String]) -> Result<(), String> {
             if !source.extensions.contains(&ext.as_str()) {
                 skipped.push(rel.to_string());
                 continue;
-            }
-            if source.from == GALLERY_FROM {
-                let name = rel.rsplit('/').next().unwrap_or(rel);
-                if !gallery_slug(name).is_some_and(|s| GALLERY_SAMPLE.contains(&s)) {
-                    gallery_left_out += 1;
-                    continue;
-                }
             }
             // Origem que é arquivo sozinho: o destino é o próprio `to`.
             let inner = rel
@@ -314,6 +260,9 @@ pub(crate) fn run(args: &[String]) -> Result<(), String> {
             source.to,
             human(b)
         ));
+        if source.from == GALLERY_FROM {
+            gallery_files = n;
+        }
         files += n;
         bytes_total += b;
     }
@@ -352,13 +301,7 @@ pub(crate) fn run(args: &[String]) -> Result<(), String> {
         origem,
         "nomes de papel trocados por \"revisão\" nas notas (ADR 0005): {renamed}"
     );
-    let _ = write!(
-        origem,
-        "galeria do bestiário: amostra de {} criaturas ({}), {} arquivos; {gallery_left_out} arquivos da galeria ficaram fora\n\n",
-        GALLERY_SAMPLE.len(),
-        GALLERY_SAMPLE.join(", "),
-        expected.len()
-    );
+    let _ = write!(origem, "galeria do bestiário: {gallery_files} arquivos\n\n");
     for line in &per_source {
         let _ = writeln!(origem, "- {line}");
     }
@@ -417,53 +360,39 @@ mod tests {
     use super::*;
 
     #[test]
-    fn gallery_names() {
-        assert_eq!(gallery_slug("aasimar_01.webp"), Some("aasimar"));
-        assert_eq!(gallery_slug("aasimar_01_mini.webp"), Some("aasimar"));
-        assert_eq!(gallery_slug("arconte-cao_12.webp"), Some("arconte-cao"));
-        assert_eq!(gallery_slug("aasimar_criatura_mulher_v2.png"), None);
-        assert_eq!(gallery_slug("aasimar_criatura.webp"), None);
-        assert_eq!(gallery_slug("aasimar.webp"), None);
-        assert_eq!(gallery_slug("_01.webp"), None);
-        assert_eq!(gallery_slug("Aasimar_01.webp"), None);
-    }
-
-    #[test]
-    fn sample_from_index_text() {
-        let index = r#"{"aasimar":[{"n":1,"arquivo":"aasimar_01.webp","mini":"aasimar_01_mini.webp","original":"aasimar_x.png"}],
-            "aguia-gigante":[{"arquivo":"aguia-gigante_01.webp"}],"arqueiro":[{"arquivo":"arqueiro_02.webp"}]}"#;
+    fn gallery_names_from_index() {
+        let index = r#"{"aasimar":[{"n":1,"arquivo":"aasimar_01.webp","mini":"aasimar_01_mini.webp","original":"aasimar_x.webp"}],
+            "aguia-gigante":[{"arquivo": "aguia-gigante_01.webp","mini": "aguia-gigante_01_mini.webp"}]}"#;
         assert_eq!(
-            sample_names_in_index(index),
-            [
+            gallery_names_in_index(index),
+            BTreeSet::from([
                 "aasimar_01.webp",
                 "aasimar_01_mini.webp",
-                "arqueiro_02.webp"
-            ]
+                "aguia-gigante_01.webp",
+                "aguia-gigante_01_mini.webp",
+            ])
         );
     }
 
-    /// No `content/` copiado: a galeria tem só a amostra, e a amostra inteira
-    /// (cada imagem e miniatura que o índice lista para ela).
+    /// No `content/` copiado: cada imagem e miniatura que o índice cita está na
+    /// galeria (a galeria pode ter um arquivo que o índice ainda não cita).
     #[test]
-    fn content_has_exactly_the_sample() {
+    fn content_has_every_indexed_gallery_file() {
         let content = repo_root().join("content");
         let index = fs::read_to_string(content.join("data/bestiario-imagens.json")).unwrap();
-        let expected = sample_names_in_index(&index);
-        for slug in GALLERY_SAMPLE {
-            assert!(
-                expected.iter().any(|n| gallery_slug(n) == Some(slug)),
-                "{slug} sem imagem no índice"
-            );
-        }
-        let dir = content.join("public/bestiario-galeria");
-        let mut present: Vec<String> = fs::read_dir(&dir)
+        let dir = content.join(GALLERY_FROM);
+        let present: Vec<_> = fs::read_dir(&dir)
             .unwrap()
             .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
             .collect();
-        present.sort();
-        assert_eq!(
-            present, expected,
-            "content/public/bestiario-galeria difere da amostra"
+        let present: BTreeSet<_> = present.iter().map(String::as_str).collect();
+        let missing: Vec<_> = gallery_names_in_index(&index)
+            .into_iter()
+            .filter(|name| !present.contains(name))
+            .collect();
+        assert!(
+            missing.is_empty(),
+            "content/public/bestiario-galeria sem: {missing:?}"
         );
     }
 }

@@ -272,7 +272,7 @@ fn every_chapter_is_in_the_sidebar() {
 /// O bestiário (ADR 0006, item 2): cada `<img>` da página (as abertas e as das
 /// `<template>`) tem `width` e `height` iguais aos do arquivo, que o gerador
 /// copiou; o quadro é 3:2 e a imagem fica inteira (`object-fit: contain`, a
-/// altura do quadro), nunca `cover` nem `height: auto`. As 49 criaturas sem
+/// altura do quadro), nunca `cover` nem `height: auto`. As sete criaturas sem
 /// imagem ficam com o capitular.
 #[test]
 fn bestiary_art_has_its_size_and_is_never_cut() {
@@ -305,8 +305,8 @@ fn bestiary_art_has_its_size_and_is_never_cut() {
         assert_eq!((w, h), size, "{src}");
         images += 1;
     }
-    assert_eq!(images, 284, "as criaturas com imagem");
-    assert_eq!(html.matches("class=\"capitular cinzel\"").count(), 49);
+    assert_eq!(images, 326, "as criaturas com imagem");
+    assert_eq!(html.matches("class=\"capitular cinzel\"").count(), 7);
     // O selo `.sem-regra` (o `BestaCard.astro`): um por Sentido ou Poder de criatura ou forma cuja
     // classe é "sem regra ainda", com o `title` da fonte, e nenhuma linha que termine no texto "(sem regra ainda)".
     let monsters: Vec<leptos::serde_json::Value> = leptos::serde_json::from_str(
