@@ -216,7 +216,7 @@ A Rajada é só **corpo a corpo** (arco, besta e Arremesso não fazem: recarrega
 
 - **Alvos diferentes:** golpe a golpe, qualquer um ao alcance. É o que faz da Rajada a ferramenta contra a horda.
 - **Interrupção:** só o Preparo é interrompível; os golpes seguidos não têm janela. O espelho de quem pagou ação fora de hora **empurra os golpes restantes**, não os cancela.
-- **Sem alvo ao alcance:** os golpes restantes se perdem. A Recuperação começa no Tick seguinte ao último golpe dado e só conta os golpes que saíram. Por exemplo, numa Rajada Leve de três golpes em que o único alvo sai do alcance após o primeiro, o ciclo termina no Tick 5, e a próxima ação pode começar no Tick 6.
+- **Sem alvo ao alcance:** os golpes restantes se perdem. A Recuperação começa no Tick seguinte ao último golpe dado e só conta os golpes que saíram. Por exemplo, numa Rajada Leve de três golpes que começa no Tick 1 e em que o único alvo sai do alcance após o primeiro, o ciclo termina no Tick 5, e a próxima ação pode começar no Tick 6.
 - **Uma só fonte de golpes múltiplos por ação:** a Rajada não acumula com a empunhadura dupla nem com Técnicas de ataque extra.
 - A **Investida** e o **Mirar** valem só para o primeiro golpe: compram Preparo, e há um só.
 
@@ -370,7 +370,7 @@ O modo **Perfurante** tem um **Nível de Perfuração** (0–3) e enfrenta o **N
 - Se o Nível de Perfuração da arma for **menor** que o da armadura, o golpe **resvala, dano 0** (nem rola).
 - Se for **igual ou maior**, o gate abre: rola o dano e subtrai a **Absorção de Perfuração** (baixa, ao furar, encontra pouca proteção).
 
-**Cortante e Impacto não passam pelo gate.** Nesses modos, sempre se subtrai a absorção diretamente. É por isso que a placa completa (Nível 3) é à prova de golpes Perfurantes sem Técnica, salvo a melhoria de qualidade. A estocada da espada, a flecha, a lança, a besta e a picareta param em N0–N2 sem essas melhorias. O Corte ainda arranha contra a Absorção de Corte dela, e quem realmente entra é o Impacto, a perfuração nível 3+ (cerco, magia ou melhoria de qualidade), a Proeza ou a feitiçaria. O **Nível nunca soma** ao empilhar armaduras: vale sempre o maior.
+**Cortante e Impacto não passam pelo gate.** Nesses modos, sempre se subtrai a absorção diretamente. É por isso que a placa completa (Nível 3) é à prova de golpes Perfurantes sem Técnica, salvo a melhoria de qualidade. A estocada da espada, a flecha, a lança, a besta e a picareta param em N0–N2 sem a melhoria de qualidade. O Corte ainda arranha contra a Absorção de Corte dela, e quem realmente entra é o Impacto, a perfuração nível 3+ (cerco, magia ou melhoria de qualidade), a Proeza ou a feitiçaria. O **Nível nunca soma** ao empilhar armaduras: vale sempre o maior.
 
 ### Couraça
 

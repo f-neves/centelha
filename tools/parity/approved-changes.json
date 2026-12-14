@@ -224,7 +224,7 @@
           {
             "k": "p",
             "c": "",
-            "t": "O teto humano de Atributo + Habilidade para o mortal é \u000112\u0001. Humanos não têm modificadores raciais. Com o \u0001+1\u0001 racial, a soma chega a 13. Na régua, a partir de 25, Centelha, Proeza ou Arte dão a chance típica dos patamares de Herói e Semideus. Os degraus de cima ficam além da faixa do Semideus."
+            "t": "Como o teto humano de Atributo + Habilidade é \u000112\u0001 (humanos não têm modificador racial, e o teto não conta os modificadores de raça: com o \u0001+1\u0001 racial a soma chega a 13), tudo de 25 para cima já pede Centelha, Proeza ou Arte. É por isso que esses dois degraus se chamam Herói e Semideus. Os de cima ficam além da faixa do Semideus."
           }
         ]
       }
@@ -797,7 +797,7 @@
           {
             "k": "li",
             "c": "",
-            "t": "\u0001Sem alvo ao alcance:\u0001 os golpes restantes se perdem. A Recuperação começa no Tick seguinte ao último golpe dado e só conta os golpes que saíram. Por exemplo, numa Rajada Leve de três golpes em que o único alvo sai do alcance após o primeiro, o ciclo termina no Tick 5, e a próxima ação pode começar no Tick 6."
+            "t": "\u0001Sem alvo ao alcance:\u0001 os golpes restantes se perdem. A Recuperação começa no Tick seguinte ao último golpe dado e só conta os golpes que saíram. Por exemplo, numa Rajada Leve de três golpes que começa no Tick 1 e em que o único alvo sai do alcance após o primeiro, o ciclo termina no Tick 5, e a próxima ação pode começar no Tick 6."
           }
         ]
       },
@@ -837,7 +837,7 @@
           {
             "k": "p",
             "c": "",
-            "t": "\u0001Cortante e Impacto não passam pelo gate.\u0001 Nesses modos, sempre se subtrai a absorção diretamente. É por isso que a placa completa (Nível 3) é à prova de golpes Perfurantes sem Técnica, salvo a melhoria de qualidade. A estocada da espada, a flecha, a lança, a besta e a picareta param em N0–N2 sem essas melhorias. O Corte ainda arranha contra a Absorção de Corte dela, e quem realmente entra é o Impacto, a perfuração nível 3+ (cerco, magia ou melhoria de qualidade), a Proeza ou a feitiçaria. O \u0001Nível nunca soma\u0001 ao empilhar armaduras: vale sempre o maior."
+            "t": "\u0001Cortante e Impacto não passam pelo gate.\u0001 Nesses modos, sempre se subtrai a absorção diretamente. É por isso que a placa completa (Nível 3) é à prova de golpes Perfurantes sem Técnica, salvo a melhoria de qualidade. A estocada da espada, a flecha, a lança, a besta e a picareta param em N0–N2 sem a melhoria de qualidade. O Corte ainda arranha contra a Absorção de Corte dela, e quem realmente entra é o Impacto, a perfuração nível 3+ (cerco, magia ou melhoria de qualidade), a Proeza ou a feitiçaria. O \u0001Nível nunca soma\u0001 ao empilhar armaduras: vale sempre o maior."
           }
         ]
       },
@@ -977,7 +977,7 @@
           {
             "k": "p",
             "c": "muted",
-            "t": "A tabela termina em 12, o teto humano de Atributo + Habilidade para o mortal. Humanos não têm modificadores raciais. Com o \u0001+1\u0001 racial, a soma chega a 13. A régua segue sem teto e na mesma proporção. Com soma 14, você rola 7d6. Com soma 16, rola 8d6. A Centelha destrava as Proezas, que são árvores de Técnicas. As Artes são as linhas de feitiçaria do Arcano. São a Centelha, as Proezas e as Artes que permitem chegar a essas somas."
+            "t": "A tabela termina em 12 porque esse é o teto humano (humanos não têm modificador racial, e o teto não conta os modificadores de raça: com o \u0001+1\u0001 racial a soma chega a 13). A régua segue sem teto e na mesma proporção. Com soma 14, você rola 7d6. Com soma 16, rola 8d6. A Centelha destrava as Proezas, que são árvores de Técnicas. As Artes são as linhas de feitiçaria do Arcano. São a Centelha, as Proezas e as Artes que permitem chegar a essas somas."
           },
           {
             "k": "p",
@@ -1190,7 +1190,7 @@
           {
             "k": "p",
             "c": "",
-            "t": "A bolsa é para o trabalho pontual fora da rotina de um ofício. É o caso de trabalho com sigilo, ilegal, perigoso ou recusado pelos profissionais, ou de quando não há profissional ao alcance. Acima de Dificuldade 20, o trabalho sai da tabela de Serviços e entra na bolsa. A tabela de Serviços para no Mestre de ofício (soma 12), que supera a Dificuldade 21 em cerca de 45% das vezes. Por exemplo, consertar a ponte da aldeia isolada, a dias de qualquer carpinteiro, é caso de bolsa, e não de Serviços."
+            "t": "A bolsa é para o trabalho pontual fora da rotina de um ofício. É o caso de trabalho com sigilo, ilegal, perigoso ou recusado pelos profissionais, ou de quando não há profissional ao alcance. Acima de Dificuldade 20 nunca há: nenhum mortal passa esses testes com segurança (a soma 12 só vence a Dificuldade 21 em cerca de 45% das vezes), e a tabela de Serviços para no Mestre de ofício (soma 12). Por exemplo, consertar a ponte da aldeia isolada, a dias de qualquer carpinteiro, é caso de bolsa, e não de Serviços."
           }
         ]
       },
@@ -1210,7 +1210,7 @@
           {
             "k": "p",
             "c": "",
-            "t": "Acima de 20, a Centelha dá ao mestre a margem de segurança, e o valor é o da tabela de desafio. O cálculo é desafio = (Dificuldade − 19) ÷ 2, arredondado para cima. O mestre de soma 12 precisa de +1 de Centelha a cada 2 pontos de Dificuldade para passar com 55%."
+            "t": "Acima de 20 só a Centelha dá segurança, e o valor é o da tabela de desafio. O cálculo é desafio = (Dificuldade − 19) ÷ 2, arredondado para cima. O mestre de soma 12 precisa de +1 de Centelha a cada 2 pontos de Dificuldade para passar com 55%."
           }
         ]
       },
@@ -1527,7 +1527,7 @@
           {
             "k": "p",
             "c": "",
-            "t": "Se a Absorção deixou o dano do acerto abaixo do que o raspão teria causado, vale o raspão. O piso vale depois do Nível de Perfuração: o golpe que não atravessa o Nível da armadura resvala, com dano 0."
+            "t": "Um golpe de verdade nunca dói \u0001menos\u0001 que o raspão do mesmo ataque. Se a Absorção deixou o dano do acerto abaixo do que o raspão teria causado, vale o raspão. O piso vale depois do Nível de Perfuração: o golpe que não atravessa o Nível da armadura resvala, com dano 0."
           }
         ]
       },
@@ -1743,7 +1743,7 @@
           {
             "k": "p",
             "c": "",
-            "t": "Há um número só. \u0001Dano é dano, cura é cura\u0001. Corte, perfuração, impacto, queimadura, queda ou veneno somam todos no mesmo lugar. Qualquer cura cura, seja ela descanso, Cura ou magia. A exceção é o dano \u0001agravado\u0001, que pode vir de um golpe que acerta a Fraqueza de uma criatura. A Marca do Fim, das Artes, também torna agravado todo dano que o alvo sofre enquanto estiver marcado. Ele não fecha com descanso nem com a Habilidade Cura, só com tratamento específico ou com a Arte de Cura (ver \u0001Fraqueza e resistência\u0001). Se o mesmo tipo for a fraqueza da regeneração da criatura, vale a \u0001Regeneração\u0001, e o dano não é agravado.",
+            "t": "Há um número só. \u0001Dano é dano, cura é cura\u0001. Corte, perfuração, impacto, queimadura, queda ou veneno somam todos no mesmo lugar. Qualquer cura cura, seja ela descanso, Cura ou magia. A exceção é o dano \u0001agravado\u0001, que vem de um golpe que acerta a Fraqueza de uma criatura ou do Efeito Marca do Fim, que torna agravado todo dano que o alvo sofre enquanto estiver marcado. Esse dano não fecha com descanso nem com a Habilidade Cura, só com tratamento específico ou com a Arte de Cura (ver \u0001Fraqueza e resistência\u0001). Se o mesmo tipo for a fraqueza da regeneração da criatura, vale a \u0001Regeneração\u0001, e o dano não é agravado.",
             "l": [
               [
                 "Fraqueza e resistência",
@@ -2017,7 +2017,7 @@
       {
         "question": 183,
         "before": "Quem falha fica Dominado. A única ordem é aproximar-se das flores na primeira oportunidade de se deslocar. A vítima continua podendo se defender",
-        "after": "Quando a nuvem se forma, quem respira o pólen e falha fica Dominado. Quem prende a respiração a tempo evita a exposição. A única ordem é aproximar-se das flores na primeira oportunidade de se deslocar. A vítima continua podendo se defender",
+        "after": "Quando a nuvem se forma, quem respira o pólen e falha fica Dominado. A única ordem é aproximar-se das flores na primeira oportunidade de se deslocar. A vítima continua podendo se defender",
         "source": [
           "/habilidadesEspeciais/0/efeito"
         ],
@@ -2151,11 +2151,11 @@
       "question": 164,
       "chapter": "qual-sistema",
       "beforeKey": "870039f9d61d",
-      "key": "3ee0d22ca2c8",
+      "key": "7f1d5b3e5c3a",
       "labels": [
         {
           "before": "Alvo pode gastar Vontade: 1 + Margem (teto 4) recusa; pagar 1 encurta um grau na régua de Duração do efeito, e no menor grau anula",
-          "after": "Vontade do alvo: 1 + Margem (teto 4) recusa. Com Margem 1 ou mais, pagar só 1 reduz a Duração em um grau (no menor, anula)."
+          "after": "Alvo pode gastar Vontade: 1 + Margem (teto 4) recusa; com Margem 1 ou mais, pagar só 1 encurta um grau na régua de Duração do efeito, e no menor grau anula"
         }
       ]
     },
@@ -2225,5 +2225,21 @@
         "/numeros/act/inabil/base/notas"
       ]
     }
-  }
+  },
+  "bestiaryFilters": [
+    {
+      "question": 183,
+      "step": "busca: \"veneno\"",
+      "insert": "basidirond",
+      "at": 3,
+      "count": ["82 adversários", "83 adversários"]
+    },
+    {
+      "question": 183,
+      "step": "busca \"veneno\" e centelha 0",
+      "insert": "basidirond",
+      "at": 1,
+      "count": ["22 adversários", "23 adversários"]
+    }
+  ]
 }

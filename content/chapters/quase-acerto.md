@@ -31,7 +31,7 @@ Por si só, o raspão é só o arranhão. Não abre Margem de dano ([Combate](/r
 
 A Centelha entra dos dois lados. Quem golpeia com a fagulha acesa arranha mais fundo mesmo num raspão. Quem já Despertou ([Cap. V](/regras/centelha)) sente menos o arranhão, porque a Centelha do alvo desconta ponto a ponto. O Vigor não entra nessa conta.
 
-Se a Absorção deixou o dano do acerto abaixo do que o raspão teria causado, vale o raspão. O piso vale depois do Nível de Perfuração: o golpe que não atravessa o Nível da armadura resvala, com dano 0.
+Um golpe de verdade nunca dói **menos** que o raspão do mesmo ataque. Se a Absorção deixou o dano do acerto abaixo do que o raspão teria causado, vale o raspão. O piso vale depois do Nível de Perfuração: o golpe que não atravessa o Nível da armadura resvala, com dano 0.
 
 <div class="callout exemplo"><span class="lbl">Exemplo</span>
 <p>Sora (Centelha 3) ataca um cavaleiro de <strong>placa</strong>, sem Centelha, com a <strong>espada longa</strong> (dano médio 3,5, arma média). Ela rola <strong>13</strong> contra Defesa <strong>16</strong>. Precisava de 17, então errou por <strong>4</strong>.</p>

@@ -32,7 +32,7 @@ Da tarefa, e só dela. **A Dificuldade descreve o que se está tentando, nunca o
 
 As somas andam de três em três porque a régua é essa, e a conta confere na probabilidade: soma 9 contra Dificuldade 15 passa em 56% das vezes, soma 12 contra 20 passa em 55%.
 
-O teto humano de Atributo + Habilidade para o mortal é **12**. Humanos não têm modificadores raciais. Com o `+1` racial, a soma chega a 13. Na régua, a partir de 25, Centelha, Proeza ou Arte dão a chance típica dos patamares de Herói e Semideus. Os degraus de cima ficam além da faixa do Semideus.
+Como o teto humano de Atributo + Habilidade é **12** (humanos não têm modificador racial, e o teto não conta os modificadores de raça: com o `+1` racial a soma chega a 13), tudo de 25 para cima já pede Centelha, Proeza ou Arte. É por isso que esses dois degraus se chamam Herói e Semideus. Os de cima ficam além da faixa do Semideus.
 
 **Circunstância entra como ±2 ou ±4 na Dificuldade.** Ferramenta certa, apoio, terreno bom e tempo de sobra abaixam a Dificuldade. Pressa, distração, escuridão e condição ruim sobem a Dificuldade. É por aqui que corda, gazua, lanterna e oficina entram no jogo, sem regra nova nenhuma.
 

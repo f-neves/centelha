@@ -42,7 +42,7 @@ flowchart TD
   S --> S2{"É o dia a dia ou uma cena decisiva?"}
   S2 -->|"Dia a dia: um pedido, um favor, construir um vínculo"| Regua["Régua de Relação (ver fluxo)"]
   S2 -->|"Cena tensa: dobrar alguém agora, custe o que custar"| CS["Combate Social (gastar Vontade para não ceder)"]
-  M --> M2["Vontade do alvo: 1 + Margem (teto 4) recusa. Com Margem 1 ou mais, pagar só 1 reduz a Duração em um grau (no menor, anula)."]
+  M --> M2["Alvo pode gastar Vontade: 1 + Margem (teto 4) recusa; com Margem 1 ou mais, pagar só 1 encurta um grau na régua de Duração do efeito, e no menor grau anula"]
   M --> M3["Ao sair de um controle percebido, nasce ressentimento (ato de −2 passos na Régua, Cap. X)"]
 ```
 

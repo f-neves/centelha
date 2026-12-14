@@ -3806,6 +3806,16 @@ async function checkBestiaryPermalinks(contextId, ctx, url) {
 //   imagens do bestiário podem enchê-lo antes do pacote.
 async function checkBestiaryFilters(page, times) {
   const ref = JSON.parse(readFileSync(new URL('./bestiary-filters.json', import.meta.url), 'utf8'));
+  // As mudanças aprovadas pelo autor (ADR 0013): a ficha que passou a casar
+  // com uma busca entra na posição registrada, e o contador muda junto. Uma
+  // entrada que não acha o passo, ou o contador antigo, falha.
+  const approvedProblems = [];
+  for (const a of JSON.parse(readFileSync(new URL('../parity/approved-changes.json', import.meta.url), 'utf8')).bestiaryFilters) {
+    const s = ref.steps.find((x) => x.step === a.step);
+    if (!s || s.state.count !== a.count[0]) { approvedProblems.push(`bestiário, os filtros: a mudança aprovada da resposta ${a.question} não casa com o passo "${a.step}"`); continue; }
+    s.state.ids.splice(a.at, 0, a.insert);
+    s.state.count = a.count[1];
+  }
   const waits = [];
   let reloads = 0;
   let slowRate = 0;
@@ -3832,7 +3842,7 @@ async function checkBestiaryFilters(page, times) {
   });
   const { line, problems } = bestiaryWaitReport(waits);
   times.push(line);
-  return [...problems, ...bestiaryDiffScript(ref.steps, got, { exceptions: BESTIARY_FILTER_EXCEPTIONS, pairs: BESTIARY_SAME_NAME }).slice(0, 20).map((d) => `bestiário, os filtros: ${d}`)];
+  return [...approvedProblems, ...problems, ...bestiaryDiffScript(ref.steps, got, { exceptions: BESTIARY_FILTER_EXCEPTIONS, pairs: BESTIARY_SAME_NAME }).slice(0, 20).map((d) => `bestiário, os filtros: ${d}`)];
 }
 
 // O editor do bestiário, `bestiario/editor/` (tarefa 059): a página nova, sem
