@@ -121,8 +121,7 @@ fn the_image_index_matches_typescript() {
 }
 
 /// O índice conversa com o bestiário: cada criatura dele existe, e os arquivos
-/// seguem o nome `<id>_NN.webp` e `<id>_NN_mini.webp`. Os webp em si (150 MB,
-/// `public/bestiario-galeria/` no site atual) ainda não vêm para `content/`.
+/// da galeria seguem o nome `<id>_NN.webp` e `<id>_NN_mini.webp`.
 #[test]
 fn the_index_matches_the_bestiary() {
     let content = repo().join("content");
