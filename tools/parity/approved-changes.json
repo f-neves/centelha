@@ -266,7 +266,7 @@
           {
             "k": "p",
             "c": "",
-            "t": "\u0001Uma espada Excelente exige a soma máxima humana (12).\u0001 Numa forja de vila leva 37 semanas. Na oficina de mestre da régua abaixo, a Dificuldade cai para 12: são seis pontos por semana, cerca de 12 semanas. (A Técnica Obra Fina, logo adiante, muda essa conta.)"
+            "t": "\u0001Uma espada Excelente pede Ferreiro 6, e as contas da tabela são as do mestre de soma máxima humana (12).\u0001 Numa forja de vila ele leva 37 semanas; com soma 11, avança um ponto por semana e leva 74. Na oficina de mestre da régua abaixo, a Dificuldade cai para 12: são seis pontos por semana, cerca de 12 semanas. (A Técnica Obra Fina, logo adiante, muda essa conta.)"
           }
         ]
       }
@@ -1190,7 +1190,7 @@
           {
             "k": "p",
             "c": "",
-            "t": "A bolsa é para o trabalho pontual fora da rotina de um ofício. É o caso de trabalho com sigilo, ilegal, perigoso ou recusado pelos profissionais, ou de quando não há profissional ao alcance. Acima de Dificuldade 20 nunca há: nenhum mortal passa esses testes com segurança (a soma 12 só vence a Dificuldade 21 em cerca de 45% das vezes), e a tabela de Serviços para no Mestre de ofício (soma 12). Por exemplo, consertar a ponte da aldeia isolada, a dias de qualquer carpinteiro, é caso de bolsa, e não de Serviços."
+            "t": "A bolsa é para o trabalho pontual fora da rotina de um ofício. É o caso de trabalho com sigilo, ilegal, perigoso ou recusado pelos profissionais, ou de quando não há profissional ao alcance. Acima de Dificuldade 20 nunca há: nenhum humano passa esses testes com segurança (a soma 12 só vence a Dificuldade 21 em cerca de 45% das vezes), e a tabela de Serviços para no Mestre de ofício (soma 12). Por exemplo, consertar a ponte da aldeia isolada, a dias de qualquer carpinteiro, é caso de bolsa, e não de Serviços."
           }
         ]
       },
@@ -1210,7 +1210,7 @@
           {
             "k": "p",
             "c": "",
-            "t": "Acima de 20 só a Centelha dá segurança, e o valor é o da tabela de desafio. O cálculo é desafio = (Dificuldade − 19) ÷ 2, arredondado para cima. O mestre de soma 12 precisa de +1 de Centelha a cada 2 pontos de Dificuldade para passar com 55%."
+            "t": "Acima de 20, para o humano, só a Centelha dá segurança, e o valor é o da tabela de desafio. O cálculo é desafio = (Dificuldade − 19) ÷ 2, arredondado para cima. O mestre de soma 12 precisa de +1 de Centelha a cada 2 pontos de Dificuldade para passar com 55%."
           }
         ]
       },

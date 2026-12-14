@@ -114,7 +114,7 @@ A subida do intervalo na Ótima é o que impede a peça fina de sair no ritmo da
 
 A última linha mostra o teto do sistema funcionando. A soma máxima de um humano é 12, o que dá média 18. Contra a Dificuldade 16, são dois pontos por semana, ou seja 37 semanas.
 
-**Uma espada Excelente exige a soma máxima humana (12).** Numa forja de vila leva 37 semanas. Na oficina de mestre da régua abaixo, a Dificuldade cai para 12: são seis pontos por semana, cerca de 12 semanas. (A Técnica Obra Fina, logo adiante, muda essa conta.)
+**Uma espada Excelente pede Ferreiro 6, e as contas da tabela são as do mestre de soma máxima humana (12).** Numa forja de vila ele leva 37 semanas; com soma 11, avança um ponto por semana e leva 74. Na oficina de mestre da régua abaixo, a Dificuldade cai para 12: são seis pontos por semana, cerca de 12 semanas. (A Técnica Obra Fina, logo adiante, muda essa conta.)
 
 **Obra Fina.** A Técnica Obra Fina (Artesão, nível 3, 3 de Energia, pagos uma vez, ao começar a peça ou o lote) sobe a peça um grau: Comum vira Boa, Boa vira Ótima, Ótima vira Excelente, e a Excelente não passa disso. O artesão paga o Requisito, o Acúmulo e o intervalo do grau final, mas contra a Dificuldade do grau de baixo, sem o +3 desse grau. O preço de venda é o do grau final. Ela não abre a porta do Requisito: quem não tem a Habilidade do grau final não a usa.
 
