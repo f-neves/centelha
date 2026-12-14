@@ -441,10 +441,13 @@ fn sheet_editor_matches_typescript() {
         .unwrap(),
     };
     // `SHEET_EDITOR_REFERENCE` troca a referência por uma cópia (o teste negativo)
-    let r: Value = match std::env::var("SHEET_EDITOR_REFERENCE") {
+    let mut r: Value = match std::env::var("SHEET_EDITOR_REFERENCE") {
         Ok(p) => serde_json::from_str(&std::fs::read_to_string(p).unwrap()).unwrap(),
         Err(_) => common::read_reference("sheet-editor.json"),
     };
+    let changes = common::approved_changes();
+    let change = &changes["savedWeapon"];
+    common::apply_approved_weapon_text(&mut r, change, &change["sheet-editor"]);
     let cases = r["cases"].as_array().unwrap();
     assert_eq!(cases.len() as u64, r["count"].as_u64().unwrap());
     let mut fields = 0;

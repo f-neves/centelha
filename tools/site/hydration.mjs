@@ -53,7 +53,7 @@ import { PREFS_ENTRIES, PREFS_REL, checkPrefsPart, expectedFailure as prefsFailu
 import { MESAS_ENTRIES, MESAS_REL, checkMesasPart, expectedFailure as mesasFailure, isMesasEntry } from './p2-mesas.mjs';
 import { PERSONAGEM_ENTRIES, PERSONAGEM_REL, checkPersonagemPart, isPersonagemEntry } from './p2-personagem.mjs';
 import { expectedFailure as portraitFailure } from './p2-personagem-retrato.mjs';
-import { READ_MODAL as TRAIT_READ_MODAL, PREPARE as TRAIT_PREPARE, clickName as traitClickName, NAME_NOMEADO as TRAIT_NAME_NOMEADO } from './sheet-trait-modal.mjs';
+import { READ_MODAL as TRAIT_READ_MODAL, PREPARE as TRAIT_PREPARE, clickName as traitClickName, NAME_NOMEADO as TRAIT_NAME_NOMEADO, traitReference } from './sheet-trait-modal.mjs';
 
 // Diagnóstico da tarefa 056: tirar quando o caso do clique perdido nas Técnicas fechar ou ficar 2 semanas sem repetir.
 // Os cliques que não chegaram ao alvo, por aba (`click`): entram no relatório
@@ -4579,7 +4579,7 @@ async function checkSheetModalNoScroll(page) {
 
 async function checkSheetTraitModal(page) {
   const problems = [];
-  const ref = JSON.parse(readFileSync(new URL('./sheet-trait-modal.json', import.meta.url), 'utf8'));
+  const ref = traitReference();
   const norm = (u) => (u ?? '').replace(ref.base, '/').replace(base, '/').replace(/\/(#|$)/, '$1');
   const same = (got, want, label) => {
     if (!got) { problems.push(`ficha, o modal do traço de ${label}: não abriu`); return; }

@@ -1,7 +1,7 @@
 # Casos da troca do nome de papel nas notas de revisão (ADR 0005).
 #
 # A troca existe em dois lugares, e os dois rodam esta lista:
-#   - xtask/src/notes.rs (a cópia do conteúdo): `cargo test -p xtask`;
+#   - xtask/src/notes.rs (a troca da cópia inicial): `cargo test -p xtask`;
 #   - neutralize de tools/site/bestiary-top.mjs (a referência do bestiário):
 #     `node tools/ci/neutralize.mjs`, no CI.
 #

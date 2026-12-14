@@ -73,7 +73,7 @@ Você tem duas maneiras de se defender e usa a que couber. As duas aparecem na f
 - **Esquiva** = ( Destreza + Esquiva ) × 2 + 2 × menor(Centelha, Esquiva) + Especialidade
 - **Bloqueio** = ( Destreza + Bloqueio ) × 2 + 2 × menor(Centelha, Bloqueio) + Especialidade + defesa da arma/escudo
 
-**Bloqueio** é uma Habilidade única. Com ela, você apara ataques com escudo, arma ou o próprio corpo, seja lá o que estiver empunhando. A defesa que a arma ou o escudo concede entra por cima, em jogo. Sem nada nas mãos, o corpo também defende pela regra da [luta desarmada](/regras/armas-e-armaduras#luta-desarmada) (Cap. XIII). Contra um projétil rápido (flecha, virote, bala de funda), a regra é outra: só a Esquiva defende, ou o Bloqueio com escudo hábil, como explica a seção [Projéteis rápidos: só Esquiva ou escudo](/regras/combate#projéteis-rápidos-só-esquiva-ou-escudo) do Combate.
+**Bloqueio** é uma Habilidade única. Com ela, você apara ataques com escudo, arma ou o próprio corpo, seja lá o que estiver empunhando. A defesa que a arma ou o escudo concede entra por cima, em jogo. Sem nada nas mãos, o corpo também defende pela regra da [luta desarmada](/regras/armas-e-armaduras#luta-desarmada) (Cap. XIII). Contra um projétil rápido (flecha, virote, bala de funda), a regra é outra: só a Esquiva defende, ou o Bloqueio com escudo hábil (a Plumbata é a exceção: também se bloqueia com a arma), como explica a seção [Projéteis rápidos: só Esquiva ou escudo](/regras/combate#projéteis-rápidos-só-esquiva-ou-escudo) do Combate.
 
 ### Defesa Social
 

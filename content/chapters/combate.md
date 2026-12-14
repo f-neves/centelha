@@ -20,7 +20,7 @@ Antes dos detalhes, o esqueleto de uma briga, do começo ao fim:
 
 <div class="callout exemplo"><span class="lbl">Exemplo</span>Sora ataca um bandido de <strong>Defesa 20</strong>. Seu pool de ataque dá <strong>5d6+9</strong> (Destreza 6 + Armas 5, mais o acerto da espada e a Centelha); ela rola 17 nos dados e soma <strong>26</strong>. 26 supera 20 → acerta, com diferença de 6, exatamente <strong>uma Margem</strong>, então o dano ganha <strong>+1d6</strong>. Ela rola o dano da espada (1d6) + a Margem (1d6) + a Força + a Centelha, desconta a Absorção do bandido, e o que sobra abre ferimento.</div>
 
-O **Quase-Acerto** (errar por pouco ainda raspa) é **regra opcional**: o Mestre decide se a mesa a usa, e o que o livro diz sobre raspão vale quando ela usa.
+O **Quase-Acerto** (errar por pouco com um ataque que pode causar dano ainda raspa) é **regra opcional**: o Mestre decide se a mesa a usa, e o que o livro diz sobre raspão vale quando ela usa.
 
 No osso, é só isso. O resto do capítulo são as camadas que dão profundidade tática: **quando** agir, **como** se mover, **usar a posição** e **desencadear Técnicas**.
 
@@ -196,15 +196,15 @@ Sem tabuleiro, ninguém mede: o Mestre olha a tabela e diz **chega** ou **não c
 
 ### Rajada: golpes extras com a mesma arma
 
-Uma ação, um golpe: essa é a régua padrão. Duas coisas rendem mais: lutar com **duas armas** (a seguir) ou puxar uma **Rajada**, vários golpes com a **mesma** arma, corpo a corpo, declarados de uma vez, sem parar no meio.
+Uma ação, um golpe: essa é a régua padrão. Duas coisas rendem mais: lutar com **duas armas** (a seguir) ou puxar uma **Rajada**, vários golpes com a **mesma** arma, corpo a corpo, declarados de uma vez e sem interromper por vontade própria.
 
 **Nada dá ataque extra sem dizer que dá.** Ter várias armas, ou partes do corpo que servem de arma, é ter opções de ataque, e não ataques a mais: um gato pode atacar com qualquer das quatro patas ou com a mordida, e nem por isso ataca mais vezes. Os golpes a mais são os que uma regra dá pelo nome, como a Rajada e a empunhadura dupla, abaixo.
 
-A Rajada tem a forma **P → G → G → … → R**: um Preparo, os golpes em Ticks seguidos e uma Recuperação, declarada de uma vez e sem parar no meio. Cada golpe **além do primeiro** custa duas coisas: **−1d6 no acerto, acumulando** (o **1º golpe** sai **sem penalidade**, o **2º** a **−1d6** e o **3º** a **−2d6**) e **+1 Tick de Recuperação**, além do Tick do Golpe que ele próprio ocupa. Cada golpe extra soma, portanto, **+2 de Velocidade** ao ciclo inteiro (na versão simplificada também).
+A Rajada tem a forma **P → G → G → … → R**: um Preparo, os golpes em Ticks seguidos e uma Recuperação. Cada golpe **além do primeiro** custa duas coisas: **−1d6 no acerto, acumulando** (o **1º golpe** sai **sem penalidade**, o **2º** a **−1d6** e o **3º** a **−2d6**) e **+1 Tick de Recuperação**, além do Tick do Golpe que ele próprio ocupa. Cada golpe extra dado soma, portanto, **+2 de Velocidade** ao ciclo inteiro (na versão simplificada também).
 
 Há um teto de golpes por Rajada, pela classe da arma, e o ciclo fica assim:
 
-| Classe | Golpes no teto | Ciclo com 1, 2 e 3 golpes |
+| Classe | Golpes no teto | Ciclo com 1, 2 e 3 golpes dados |
 |---|:---:|:---:|
 | Leve | 3 | 5, 7 e 9 |
 | Média | 3 | 6, 8 e 10 |
@@ -216,11 +216,11 @@ A Rajada é só **corpo a corpo** (arco, besta e Arremesso não fazem: recarrega
 
 - **Alvos diferentes:** golpe a golpe, qualquer um ao alcance. É o que faz da Rajada a ferramenta contra a horda.
 - **Interrupção:** só o Preparo é interrompível; os golpes seguidos não têm janela. O espelho de quem pagou ação fora de hora **empurra os golpes restantes**, não os cancela.
-- **Sem alvo ao alcance:** os golpes restantes se perdem e a Recuperação começa. Não há reembolso. Declarou três, pagou três.
+- **Sem alvo ao alcance:** os golpes restantes se perdem. A Recuperação começa no Tick seguinte ao último golpe dado e só conta os golpes que saíram. Por exemplo, numa Rajada Leve de três golpes em que o único alvo sai do alcance após o primeiro, o ciclo termina no Tick 5, e a próxima ação pode começar no Tick 6.
 - **Uma só fonte de golpes múltiplos por ação:** a Rajada não acumula com a empunhadura dupla nem com Técnicas de ataque extra.
 - A **Investida** e o **Mirar** valem só para o primeiro golpe: compram Preparo, e há um só.
 
-Cada golpe da Rajada conta como um ataque feito pela Guarda sob pressão: uma Rajada de 3 golpes baixa a sua Esquiva e o Bloqueio em **−6** até a sua próxima ação, e a de 2 golpes (as duas Hastes e a Pesada), em **−4** (−2 por golpe, a mesma conta da empunhadura dupla).
+Cada golpe dado na Rajada conta como um ataque feito pela Guarda sob pressão: uma Rajada de 3 golpes baixa a sua Esquiva e o Bloqueio em **−6** até a sua próxima ação, e a de 2 golpes (as duas Hastes e a Pesada), em **−4** (−2 por golpe, a mesma conta da empunhadura dupla).
 
 **Multiataque de criatura.** Algumas criaturas golpeiam com várias partes do corpo no mesmo lance: garra, garra e mordida. Isso só existe quando a ficha diz, e funciona como uma Rajada com partes diferentes: a mesma forma, −1d6 acumulado a cada golpe além do primeiro, cada golpe contando para a Guarda sob pressão e um teto de 3 golpes (4 só para corpos de muitas partes, como a hidra, quando a ficha disser). Não se soma à Rajada comum.
 
@@ -370,7 +370,7 @@ O modo **Perfurante** tem um **Nível de Perfuração** (0–3) e enfrenta o **N
 - Se o Nível de Perfuração da arma for **menor** que o da armadura, o golpe **resvala, dano 0** (nem rola).
 - Se for **igual ou maior**, o gate abre: rola o dano e subtrai a **Absorção de Perfuração** (baixa, ao furar, encontra pouca proteção).
 
-**Cortante e Impacto não passam pelo gate.** Nesses modos, sempre se subtrai a absorção diretamente. É por isso que a placa completa (Nível 3) é à prova de qualquer golpe Perfurante sem Técnica, de arma de mão ou de tiro (a estocada da espada, a flecha, a lança, a besta e a picareta param em N0–N2). O Corte ainda arranha contra a Absorção de Corte dela, e quem realmente entra é o Impacto, a perfuração nível 3+ (cerco, magia), a Proeza ou a feitiçaria. O **Nível nunca soma** ao empilhar armaduras: vale sempre o maior.
+**Cortante e Impacto não passam pelo gate.** Nesses modos, sempre se subtrai a absorção diretamente. É por isso que a placa completa (Nível 3) é à prova de golpes Perfurantes sem Técnica, salvo a melhoria de qualidade. A estocada da espada, a flecha, a lança, a besta e a picareta param em N0–N2 sem essas melhorias. O Corte ainda arranha contra a Absorção de Corte dela, e quem realmente entra é o Impacto, a perfuração nível 3+ (cerco, magia ou melhoria de qualidade), a Proeza ou a feitiçaria. O **Nível nunca soma** ao empilhar armaduras: vale sempre o maior.
 
 ### Couraça
 
@@ -394,13 +394,13 @@ Cada arma tem um **modo principal**, sem custo. Algumas também têm modos **sec
 
 ## Quase-Acerto
 
-O Mestre decide se a mesa usa a regra opcional de **Quase-Acerto**. Se usar, errar por pouco ainda raspa o alvo. Como o **Quase-Acerto** funciona em detalhe (a Margem do raspão, os valores por classe de arma e de armadura, e os modificadores que o afetam) é o assunto do capítulo próprio, [Quase-Acerto](/regras/quase-acerto) (Cap. XII).
+O Mestre decide se a mesa usa a regra opcional de **Quase-Acerto**. Se usar, um ataque que pode causar dano ainda raspa o alvo quando erra por pouco. Como o **Quase-Acerto** funciona em detalhe (a Margem do raspão, os valores por classe de arma e de armadura, e os modificadores que o afetam) é o assunto do capítulo próprio, [Quase-Acerto](/regras/quase-acerto) (Cap. XII).
 
 ## Esquivar ou Bloquear
 
 Sua Defesa pode vir de duas fontes. Contra cada golpe, você usa **a melhor** delas:
 
-- **Esquiva**: com a habilidade Esquiva, mais a mobilidade do terreno. Some sai da frente.
+- **Esquiva**: com a habilidade Esquiva, mais a mobilidade do terreno. Sai da frente.
 - **Bloqueio**: com a Habilidade **Bloqueio** (a mesma para qualquer arma, escudo ou mão), mais a **Defesa da Arma** e o escudo. Apara o golpe. Sem nada nas mãos, o corpo defende pela regra da [luta desarmada](/regras/armas-e-armaduras#luta-desarmada) (Cap. XIII), que também diz o que acontece quando a mão nua bloqueia um ataque armado: o dano da arma passa, a Margem não.
 
 A **Defesa da Arma** (coluna *Defesa* em [Armas & Armaduras](/regras/armas-e-armaduras)) entra no **Bloqueio**: uma espada acrescenta **+1**, uma haste média **+2** (o alcance afasta o golpe; a Haste de Guerra, grande demais para aparar, **0**), e as **armas pesadas de duas mãos −2** (o espadão e o martelo dão muito dano, mas comprometem a guarda e **expõem o lutador entre os golpes**). Quem usa **uma só mão** pode ocupar a outra: um **escudo** (+1 a +3) ou uma **arma na mão inábil** (a Defesa dela, em geral +1) eleva o Bloqueio. E a arma da mão inábil não só defende: ela rende um **segundo ataque** na ação (ver *Empunhadura dupla*), e o Bloqueio dela continua valendo mesmo quando você golpeia com ela. É a troca central da empunhadura: **dano concentrado e alcance com as duas mãos, a muralha do escudo, ou dois golpes por vez com uma arma em cada mão.**
@@ -503,7 +503,7 @@ Investir é **gastar o Preparo correndo** em vez de andando. Você usa o Preparo
 
 **A Força a mais é da ação de Investida, e não do golpe.** Quem investe soma a Força **mais uma vez** no dano do golpe que fecha a corrida, e nenhum dado a mais: com uma mão ou com o corpo, a Força vai de **× 1 para × 2**; com arma de duas mãos (o montante, o martelo de guerra, a versátil empunhada com as duas), de **× 2 para × 3**. O mesmo golpe, dado parado ou andando, soma a Força como sempre. Vale para o personagem e para a criatura: a marrada do touro, o pisão do elefante e o mergulho da águia somam a Força uma vez no golpe comum e duas quando ele vem numa Investida.
 
-**Acompanhar o alvo que se afastou.** Nos Ticks de Preparo que faltam, quem ataca anda atrás do alvo um Deslocamento de Batalha por Tick, sem custo novo: é o Preparo andando (correndo, é a própria Investida, com o −2 a mais). No Tick do Golpe, o golpe cai no alvo declarado se ele estiver ao alcance; se não, em outro que esteja (corpo a corpo, qualquer um ao alcance da sua arma; arremesso e tiro, qualquer um no alcance da arma), como a Rajada já faz; sem ninguém, sai no ar e a Recuperação vem inteira. A posição que vale no próprio Tick do Golpe é a do começo dele. Contra alguém surpreso ou distraído, o Mestre diz se a surpresa vale para o novo alvo.
+**Acompanhar o alvo que se afastou.** Nos Ticks de Preparo que faltam, quem ataca anda atrás do alvo um Deslocamento de Batalha por Tick, sem custo novo: é o Preparo andando (correndo, é a própria Investida, com o −2 a mais). No Tick do Golpe, o golpe cai no alvo declarado se ele estiver ao alcance; se não, em outro que esteja (corpo a corpo, qualquer um ao alcance da sua arma; arremesso e tiro, qualquer um no alcance da arma), como a Rajada já faz. Sem ninguém no primeiro golpe, ele sai no ar e vem a Recuperação desse golpe. Se a Rajada já deu um golpe, vale a regra acima para os golpes restantes. A posição que vale no próprio Tick do Golpe é a do começo dele. Contra alguém surpreso ou distraído, o Mestre diz se a surpresa vale para o novo alvo.
 
 Como toda arma tem ao menos 1 Tick de Preparo, **toda arma investe**, a leve também, com a Força mais uma vez. O que se cobre depende do Preparo, e a Sora (4 m por Tick andando, 7 m por Tick no Arranque) mostra a escala:
 
@@ -627,9 +627,9 @@ O **Golpe Velado** é o ataque feito de modo que ninguém em volta perceba, às 
 
 **O resultado**, pelo total da jogada:
 
-- **Superou a Dificuldade:** o ataque é surpresa e não gera iniciativa de imediato.
-- **Abaixo da Dificuldade, mas acima da Percepção Passiva do alvo:** ainda é surpresa, mas o ataque gera iniciativa assim que for resolvido.
-- **Abaixo da Percepção Passiva do alvo (ou do grupo):** rolam iniciativa todos que notaram a Preparação do ataque.
+- **Supera a Dificuldade:** o ataque é surpresa e não gera iniciativa de imediato.
+- **Não supera a Dificuldade, mas supera a Percepção Passiva do alvo:** ainda é surpresa, mas o ataque gera iniciativa assim que for resolvido.
+- **Não supera a Percepção Passiva do alvo (ou do grupo):** rolam iniciativa todos que notaram a Preparação do ataque.
 
 <div class="callout exemplo"><span class="lbl">Exemplo</span>Uma assassina competente (Compostura 3, Furtividade 3, Centelha 2) apunhala um mercador numa feira tranquila (atenção +0). Ele e dois guardas estão de frente para ela, e o maior é um guarda com Percepção 2, Prontidão 2 e sem Centelha: Dificuldade 3 × 4 = <strong>12</strong>. Compostura + Furtividade dá 6, ou <strong>3d6</strong>; a Centelha soma 2 × mín(2, 3) = <strong>+4</strong>; a adaga cobra <strong>−2</strong>. Ela rola 3d6 + 4 − 2, média 12,5: supera a Dificuldade por pouco. Se passar, é surpresa e ninguém rola iniciativa, e a adaga fere com −1d6 no Dano.</div>
 

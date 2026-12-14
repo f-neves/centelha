@@ -41,7 +41,7 @@ A bolsa é Livre. Durante o trabalho, o custo de vida do personagem continua sai
 
 Se um profissional faria o trabalho como serviço comum do ofício dele, o preço é o de Serviços, pela renda dele. É o caso do mensageiro que leva a carta ou do rastreador que segue a trilha.
 
-A bolsa é para o trabalho pontual fora da rotina de um ofício. É o caso de trabalho com sigilo, ilegal, perigoso ou recusado pelos profissionais, ou de quando não há profissional ao alcance. Acima de Dificuldade 20 nunca há: nenhum mortal passa esses testes, e a tabela de Serviços para no Mestre de ofício (soma 12). Por exemplo, consertar a ponte da aldeia isolada, a dias de qualquer carpinteiro, é caso de bolsa, e não de Serviços.
+A bolsa é para o trabalho pontual fora da rotina de um ofício. É o caso de trabalho com sigilo, ilegal, perigoso ou recusado pelos profissionais, ou de quando não há profissional ao alcance. Acima de Dificuldade 20, o trabalho sai da tabela de Serviços e entra na bolsa. A tabela de Serviços para no Mestre de ofício (soma 12), que supera a Dificuldade 21 em cerca de 45% das vezes. Por exemplo, consertar a ponte da aldeia isolada, a dias de qualquer carpinteiro, é caso de bolsa, e não de Serviços.
 
 <p class="formula">Bolsa = Valor por pessoa × Semanas × Tarefa × Risco × Pessoas</p>
 
@@ -74,7 +74,7 @@ Os desafios 0 a 3 da tabela de valor não são provisórios, porque vêm da esca
 
 Até Dificuldade 20 um mortal passa (Braçal, Oficial, Perito, Mestre de ofício). O valor é o Livre do ofício à altura × 1,8, arredondado (o número é o da tabela abaixo). É o mesmo prêmio de risco da caçada de desafio 0 (40 ÷ 22).
 
-Acima de 20 só a Centelha passa, e o valor é o da tabela de desafio. O cálculo é desafio = (Dificuldade − 19) ÷ 2, arredondado para cima. O mestre de soma 12 precisa de +1 de Centelha a cada 2 pontos de Dificuldade para passar com 55%.
+Acima de 20, a Centelha dá ao mestre a margem de segurança, e o valor é o da tabela de desafio. O cálculo é desafio = (Dificuldade − 19) ÷ 2, arredondado para cima. O mestre de soma 12 precisa de +1 de Centelha a cada 2 pontos de Dificuldade para passar com 55%.
 
 <!-- gen:economia-recompensas-pericia -->
 
@@ -93,7 +93,7 @@ Abaixo de Dificuldade 5, paga 13. A fórmula continua acima de 31, até o desafi
 
 Os outros fatores da conta:
 
-1. **Semanas** = duração estimada (mínimo 1) + metade da viagem de ida e volta. A semana tem 8 dias. Semanas é a duração prevista no contrato, combinada antes do trabalho. Terminar antes ou depois não muda a bolsa, porque quem contrata paga pelo resultado, e não pelo tempo gasto. A viagem conta metade porque é tempo gasto, não perigo. Paga o tempo, sem o prêmio de risco.
+1. **Semanas** = duração estimada (mínimo 1) + metade da viagem de ida e volta. A semana tem 8 dias. Semanas é a duração prevista no contrato, combinada antes do trabalho. Terminar antes ou depois não muda a bolsa, porque quem contrata paga pelo resultado, e não pelo tempo gasto. A viagem conta metade como tempo gasto. O Risco multiplica a bolsa inteira, viagem incluída.
 2. **Tarefa**, por tipo de trabalho (a variação base é ×1; são sugestões):
    - **Caçar:** afugentar ou expulsar ×0,75; matar ×1; trazer parte ou prova ×1; capturar vivo ×1,5; capturar sem ferimentos ou domar ×2.
    - **Escoltar:** levar de A a B ×1; sem que ninguém saiba ×1,5.
@@ -109,6 +109,8 @@ Os outros fatores da conta:
    - Muito alto ×2, com dois ou mais agravantes.
    - Extremo ×3, quando alguém provavelmente morre mesmo dando certo.
 4. **Pessoas** é quantas o contratante decide pagar. Esse número fica combinado no contrato, como as Semanas. O grupo que vai com mais ou menos gente divide o mesmo valor. Na caça, o padrão é 4, o grupo de referência para o qual o desafio é pensado.
+
+**Exemplo com viagem.** Uma semana de trabalho e duas de ida e volta contam como duas semanas de bolsa. Com valor de 95 pc por pessoa, Tarefa ×1, Risco ×2 e quatro pessoas, a conta dá 95 × 2 × 1 × 2 × 4 = 1.520 pc. Pela régua de arredondamento, a bolsa fica em **1.500 pc**.
 
 **Tom da campanha:** numa campanha de dinheiro curto, o Valor vale metade; numa campanha heroica, o dobro.
 

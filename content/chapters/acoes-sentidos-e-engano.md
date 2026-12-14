@@ -62,24 +62,24 @@ Num **trabalho de seguir alguém**, na cena vale a regra do Esgueirar, com o alv
 
 Havendo mais de um vigia, vale o **maior** Valor Passivo, e cada vigia a mais soma +1, porque cobrem ângulos diferentes.
 
-**O Valor Passivo não é um alarme ligado o tempo todo.** Ficar abaixo dele não significa, por si só, que o vigia notou alguma coisa: significa que você não passou limpo.
+**O Valor Passivo não é um alarme ligado o tempo todo.** Não superar o Passivo não significa, por si só, que o vigia notou alguma coisa: significa que você não passou limpo.
 
-Na Acumulada, quem avança abaixo do Passivo progride e deixa rastro ao mesmo tempo. O progresso se conta contra a Dificuldade (os 70%), e a suspeita contra o Passivo inteiro.
+Na Acumulada, quem avança sem superar o Passivo progride e deixa rastro ao mesmo tempo. O progresso se conta contra a Dificuldade (os 70%), e a suspeita contra o Passivo inteiro.
 
 <div class="callout exemplo">
 <span class="lbl">Exemplo</span>
-<p>Um guarda de portão tem Passivo 10 e Dificuldade 7. Uma jogada de 8 avança 1. A jogada fica 2 abaixo do Passivo, na coluna "abaixo por menos de 6" da tabela abaixo.</p>
+<p>Um guarda de portão tem Passivo 10 e Dificuldade 7. Uma jogada de 8 avança 1. A jogada fica 2 abaixo do Passivo, na coluna "Não supera o Passivo, por menos de 6" da tabela abaixo. Um total de 10 avança 3 e cai na mesma coluna.</p>
 </div>
 
-O que acontece depois depende do **estado** dele.
+O que acontece depois depende do **estado** dele. Empatar com o Passivo conta como não superar.
 
-| Estado do vigia | Abaixo por menos de 6 | Abaixo por 6 ou mais |
+| Estado do vigia | Não supera o Passivo, por menos de 6 | Não supera o Passivo, por 6 ou mais |
 |---|---|---|
 | **Desatento** · dorme, bebe, conversa, está absorto | nada | **suspeita** |
 | **Normal** · rotina, ronda de sempre, não espera ninguém | **suspeita** | **notado** |
 | **Alerta** · alarme dado, sabe que há intrusos | **notado** | **notado** |
 
-A leitura é simples: **o estado de alerta é o que apaga a banda morta**. Um guarda que já viu alguém pular o muro detecta qualquer coisa abaixo do Valor Passivo, sem tolerância. O mesmo guarda numa noite entediada deixa passar o que raspou.
+A leitura é simples: **o estado de alerta é o que apaga a banda morta**. Um guarda que já viu alguém pular o muro detecta quem não supera o Valor Passivo, sem tolerância. O mesmo guarda numa noite entediada deixa passar o que raspou.
 
 **Suspeita** não é ser visto. É o vigia parar, olhar na direção e esperar. Custa o intervalo. O próximo sai com Dificuldade **+2**. **Duas suspeitas seguidas promovem o vigia de Normal para Alerta**.
 

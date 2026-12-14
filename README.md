@@ -2,7 +2,7 @@
 
 Centelha é um sistema de RPG de mesa em d6, do mortal ao semideus. Este repositório é a nova versão do site e do app do jogo, escrita em Rust: o livro de regras, o bestiário, os catálogos, a ficha de personagem e a mesa de jogo com o tabuleiro.
 
-Estado: em construção (fase 0, a fundação). O site atual continua sendo o oficial até esta versão ficar pronta.
+O site em Rust é a fonte oficial das regras e dos textos do jogo desde 14/12/2026. O site anterior fica congelado no commit `6efc55c2`.
 
 ## Organização
 
@@ -15,7 +15,7 @@ Estado: em construção (fase 0, a fundação). O site atual continua sendo o of
 | `crates/centelha-grid` | o tabuleiro da mesa |
 | `crates/centelha-app` | o app de Windows e Android |
 | `xtask` | tarefas do repositório (`cargo xtask ...`) |
-| `content` | capítulos, dados e imagens do jogo, copiados da fonte por `cargo xtask sync-content` (não editar à mão) |
+| `content` | fonte dos capítulos, dados e imagens do jogo, editada neste repositório (ADR 0013) |
 | `docs/adr` | registro das decisões de arquitetura |
 
 Contratos entre os crates: [`CONTRACTS.md`](CONTRACTS.md). Termos do jogo em português e em inglês: [`GLOSSARY.md`](GLOSSARY.md).

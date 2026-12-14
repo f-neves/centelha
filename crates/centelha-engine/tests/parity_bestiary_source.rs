@@ -12,6 +12,8 @@
     reason = "arquivo de teste: a falha do teste é o aviso"
 )]
 
+#[path = "../../../tools/parity/approved-creatures.rs"]
+mod approved;
 mod common;
 
 use std::collections::BTreeSet;
@@ -226,7 +228,22 @@ fn the_contract_matches_the_zod_of_the_site() {
     let k = contract();
     let cases = r["cases"].as_array().unwrap();
     assert_eq!(cases.len() as u64, r["counts"]["cases"].as_u64().unwrap());
-    let mut bases = std::collections::HashMap::new();
+    let changes: Value = serde_json::from_str(approved::CHANGES).unwrap();
+    let mut bases = changes["creatures"]
+        .as_object()
+        .unwrap()
+        .iter()
+        .map(|(id, change)| {
+            let mut input = source(id);
+            assert!(
+                k.validate_source(&input).is_ok(),
+                "fonte atual inválida: {id}"
+            );
+            // Os casos e suas mutações partem da fonte do commit de referência.
+            approved::restore(id, change, "source", &mut input);
+            (id.clone(), input)
+        })
+        .collect();
     let (fields, diffs, rejected) = check("cases", cases, &|v| k.validate_source(v), &mut bases);
     // o rascunho
     let draft = r["draft"].as_array().unwrap();

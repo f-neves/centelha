@@ -64,7 +64,7 @@ resumo: "Montarias, animais, arreios e veículos, com a manutenção, e quanto c
 | Item | Preço |
 |---|:---:|
 | Sela comum | 130 pc |
-| Sela de guerra (qualidade Boa) | 290 pc |
+| Sela de guerra | 290 pc |
 | Arreio e rédeas | 60 pc |
 | Cangalha (sela de carga) | 45 pc |
 | Ferragem completa (4 ferraduras, cravos, ferrador) | 40 pc |

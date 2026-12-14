@@ -26,13 +26,13 @@ Da tarefa, e só dela. **A Dificuldade descreve o que se está tentando, nunca o
 | 20 | Limite humano | 12 | Mestre |
 | 25 | Excepcional | 15 | Herói |
 | 30 | Sobre-humano | 18 | Semideus |
-| 35 | Lendário | 21 | além do teto do jogador |
-| 40 | Mítico | 24 | além do teto do jogador |
-| 45 | Semidivino | 27+ | além do teto do jogador |
+| 35 | Lendário | 21 | além da faixa do Semideus |
+| 40 | Mítico | 24 | além da faixa do Semideus |
+| 45 | Semidivino | 27+ | além da faixa do Semideus |
 
 As somas andam de três em três porque a régua é essa, e a conta confere na probabilidade: soma 9 contra Dificuldade 15 passa em 56% das vezes, soma 12 contra 20 passa em 55%.
 
-Como o teto mortal de Atributo + Habilidade é **12**, tudo de 25 para cima já pede Centelha, Proeza ou Arte. É por isso que esses dois degraus se chamam Herói e Semideus. Os de cima ficam além do teto do jogador.
+O teto humano de Atributo + Habilidade para o mortal é **12**. Humanos não têm modificadores raciais. Com o `+1` racial, a soma chega a 13. Na régua, a partir de 25, Centelha, Proeza ou Arte dão a chance típica dos patamares de Herói e Semideus. Os degraus de cima ficam além da faixa do Semideus.
 
 **Circunstância entra como ±2 ou ±4 na Dificuldade.** Ferramenta certa, apoio, terreno bom e tempo de sobra abaixam a Dificuldade. Pressa, distração, escuridão e condição ruim sobem a Dificuldade. É por aqui que corda, gazua, lanterna e oficina entram no jogo, sem regra nova nenhuma.
 

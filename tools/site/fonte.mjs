@@ -38,7 +38,7 @@ export function fonteDoDist(dist) {
   const origem = commitDaOrigem();
   if (!origem) throw new Error('content/ORIGEM.txt sem a linha "commit: <hash>"');
   if (commit !== origem) {
-    throw new Error(`o dist é do commit ${commit}, e o content/ORIGEM.txt diz ${origem}: monte o dist da fonte no commit da cópia; nada foi gravado`);
+    throw new Error(`o dist é do commit ${commit}, e o content/ORIGEM.txt diz ${origem}: monte o dist da fonte no commit de partida; nada foi gravado`);
   }
   return commit;
 }

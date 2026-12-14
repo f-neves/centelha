@@ -10,7 +10,7 @@
 //   files    { id, bytes, sha1 } na ordem da rota (a do monsters.json)
 //   samples  { id: texto }
 //
-// O texto da rota passa antes pela troca do nome de papel (ADR 0005) que o `sync-content` faz no `content/`.
+// O texto da rota passa antes pela troca aplicada na cópia inicial do `content/` (ADR 0005).
 
 import { createHash } from 'node:crypto';
 import { neutralize } from '../site/bestiary-top.mjs';
@@ -27,7 +27,7 @@ export async function buildCreatureFiles(route, monsters) {
   const samples = {};
   for (const p of paths) {
     const res = route.GET({ props: p.props });
-    // o `content/` tem a troca do nome de papel das notas de revisão (ADR 0005), que a cópia faz; o texto da
+    // o `content/` tem a troca do nome de papel das notas de revisão (ADR 0005), feita na cópia inicial; o texto da
     // fonte passa pela mesma troca (a lista de casos `neutralize-cases.txt` confere as duas)
     const text = neutralize(await res.text());
     files.push({ id: p.params.id, bytes: Buffer.byteLength(text, 'utf8'), sha1: createHash('sha1').update(text, 'utf8').digest('hex') });

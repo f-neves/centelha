@@ -74,7 +74,26 @@ fn the_functions_match_the_page() {
 #[test]
 fn the_tables_match_the_page() {
     let r = read_reference("probabilities.json");
-    let t = &r["tables"];
+    let mut t = r["tables"].clone();
+    let changes = common::approved_changes();
+    for change in changes["difficulty"].as_array().unwrap() {
+        let difficulty = change["difficulty"].as_u64().unwrap();
+        let key = difficulty.to_string();
+        let row = t["degraus"]
+            .as_array_mut()
+            .unwrap()
+            .iter_mut()
+            .find(|row| row["dif"] == key.as_str())
+            .unwrap();
+        assert_eq!(
+            row["desc"], change["before"],
+            "decisão {}",
+            change["question"]
+        );
+        row["desc"] = change["after"].clone();
+        assert_eq!(t["DESC_DIF"][&key], change["before"]);
+        t["DESC_DIF"][&key] = change["after"].clone();
+    }
     let steps = centelha_data::load_difficulty(&repo().join("content")).unwrap();
 
     let prob = probability_rows();
@@ -158,7 +177,7 @@ fn the_tables_match_the_page() {
     );
 
     let mut diffs = Vec::new();
-    let fields = compare("tables", &Value::Object(got), t, &mut diffs);
+    let fields = compare("tables", &Value::Object(got), &t, &mut diffs);
     println!(
         "probabilities: {fields} campos das tabelas, {} diferenças",
         diffs.len()

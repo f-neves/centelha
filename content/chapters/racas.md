@@ -9,7 +9,7 @@ Nem todo herói nasce humano. Cada povo carrega uma **herança** que molda corpo
 
 Escolher uma raça é pagar um custo em **XP** por essa herança. O **Humano** é a régua contra a qual todos os outros são descritos.
 
-<div class="callout regra"><span class="lbl">Como ler um traço racial</span>O <strong><code>+1</code> racial faz duas coisas</strong>, e é preciso ler as duas. Ele <strong>levanta o teto</strong> daquele Atributo para <strong>7</strong>, um ponto acima do teto humano de 6, mesmo em quem tem Centelha 0. Isso já vale na criação. O Atributo com o <code>+1</code> pode ser comprado até 7 (Cap. XVIII). É o único ponto acima de 6 que a herança dá. Os seguintes só vêm da Centelha (Atributos e Centelha). O <code>+1</code> também <strong>levanta o piso</strong>: aquele Atributo <strong>começa em 2</strong> em vez de 1, e esse ponto <strong>vem de graça</strong>. O <strong><code>−1</code> racial</strong> é diferente. Ele trava o Atributo em <strong>5</strong> e <strong>não mexe no piso</strong>, que continua sendo 1 como o de todo mundo. Fora o ponto de brinde, você compra cada nível com XP (Atributo = 5 + novo × 5).</div>
+<div class="callout regra"><span class="lbl">Como ler um traço racial</span>O <strong><code>+1</code> racial faz duas coisas</strong>, e é preciso ler as duas. Ele <strong>levanta o teto</strong> daquele Atributo para <strong>7</strong>, um ponto acima do teto humano de 6, mesmo em quem tem Centelha 0. Isso já vale na criação. O Atributo com o <code>+1</code> pode ser comprado até 7 (Cap. XVIII). É o único ponto acima de 6 que a herança dá. A partir da Centelha 4, as Proezas podem abrir Atributos acima de 6 (ver Atributos e Centelha). O avanço por nível acima de 4 ainda está em calibração. O <code>+1</code> também <strong>levanta o piso</strong>: aquele Atributo <strong>começa em 2</strong> em vez de 1, e esse ponto <strong>vem de graça</strong>. O <strong><code>−1</code> racial</strong> é diferente. Ele trava o Atributo em <strong>5</strong> e <strong>não mexe no piso</strong>, que continua sendo 1 como o de todo mundo. Fora o ponto de brinde, você compra cada nível com XP (Atributo = 5 + novo × 5).</div>
 
 <div class="callout regra"><span class="lbl">Vida, Tamanho e massa</span>A <strong>Vida</strong> do personagem sai do <strong>Tamanho da raça</strong>, e não da massa: o gnomo e o halfling são Pequenos, as outras raças são Médias, mesmo com a massa fora da faixa normal (um elfo de 25 kg continua Médio). A <strong>massa padrão</strong> de cada raça, o meio da faixa normal dela, cai na mesma linha da tabela de Vida pela massa (<a href="/centelha-rpg/regras/vida-ferimentos-cura">Vida, Ferimentos &amp; Cura</a>), então as duas contas dão o mesmo número (sem contar a Vitalidade do orc e do meio-orc). A massa que o jogador escreve muda o peso erguido, e não a Vida.</div>
 
@@ -28,7 +28,7 @@ Atinge a idade adulta aos **16 anos**, a maturidade plena por volta dos **30**, 
 Em regra, o humano é a **referência neutra**:
 
 - **Custo de XP:** 0, não se paga herança por ser humano.
-- **Atributos:** todos os nove respeitam o teto comum (**6**, na criação e no jogo). Nenhum sobe a 7, nenhum trava em 5.
+- **Atributos:** todos os nove respeitam o teto comum (**6**, na criação e para o mortal). A raça não sobe nenhum a 7 nem trava nenhum em 5. Em jogo, as Proezas começam a abrir Atributos acima de 6 a partir da Centelha 4.
 - **Sem traços raciais:** nenhuma visão no escuro, nenhuma resistência inata. Em troca, **nada o limita**: o humano não tem um único Atributo rebaixado, e só o meio-elfo divide isso com ele.
 
 Em Relações Sociais, o humano não tem inimizades naturais: começa em **Neutro** com a maioria dos povos, e por isso transita e negocia onde outros não conseguem.
@@ -56,7 +56,7 @@ Três exceções, e nenhuma recíproca: olha o **Elfo** (e o **Meio-Elfo**, que 
 
 ### Anão
 
-Humanóides de baixa estatura, mas muito corpulentos. Vivem nas montanhas e colinas, muitas vezes **dentro** delas. Têm pele de tons mais morenos e raramente cabelos ou olhos claros.
+Humanoides de baixa estatura, mas muito corpulentos. Vivem nas montanhas e colinas, muitas vezes **dentro** delas. Têm pele de tons mais morenos e raramente cabelos ou olhos claros.
 
 Medem de **1,20 a 1,50 m** e pesam **70–100 kg**. Atingem a idade adulta aos **20 anos**, a maturidade plena por volta dos **100**, e podem viver mais de **300 anos**.
 
@@ -143,7 +143,7 @@ Filhos de humano e orc, têm a força e o porte da herança orc temperados pelo 
 
 ### Orc
 
-Humanóides de herança metamorfa, com constituição física superior a qualquer outra raça mediana. Pele e pelos variam do marrom ao verde. Olhos e cabelos costumam ser pretos.
+Humanoides de herança metamorfa, com constituição física superior a qualquer outra raça mediana. Pele e pelos variam do marrom ao verde. Olhos e cabelos costumam ser pretos.
 
 Medem **1,80–2,30 m** e pesam **80–140 kg**. Idade adulta por volta dos 14 anos; têm vida curta (**60 anos**). São mais bestiais que os meio-orcs, e pagam por isso em juízo e trato.
 

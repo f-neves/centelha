@@ -1,12 +1,11 @@
 //! Troca dos nomes internos de papel nas notas de revisão do bestiário
-//! (ADR 0005), feita na cópia do conteúdo.
+//! (ADR 0005), usada na cópia histórica do conteúdo e preservada nos testes de paridade.
 //!
 //! As notas de procedência de algumas criaturas citam quem fez a estimativa
 //! pelo nome de um papel da equipe. No repositório em Rust esse nome vira
 //! "revisão", com a concordância ajustada ("do X" vira "da revisão"). A troca
 //! só acontece nos campos previstos de cada arquivo; o nome em qualquer outro
-//! lugar para a cópia com erro, para não estragar sem ninguém ver um texto do
-//! jogo que coincida com ele.
+//! lugar é tratado como erro para preservar o texto do jogo.
 
 /// Os nomes trocados, montados por partes para que este arquivo não seja ele
 /// mesmo um achado da varredura.

@@ -1,5 +1,5 @@
 //! A linha de Técnicas das quatro fichas de exemplo (Kael, Sora, Veil e Bram) do capítulo "Criação de
-//! personagem" sai do catálogo: não é paridade com o TypeScript, é a consistência do conteúdo copiado.
+//! personagem" sai do catálogo. A conferência é da consistência do conteúdo.
 //!
 //! A linha deixou de ser uma contagem solta ("29, de Olho de Águia, Sombra e Vento") e virou uma regra que se
 //! lê: "N, todas as de A, B e C até o nível K, menos a Tal (pede a Outra, de Outra Proeza)". O teste recalcula,

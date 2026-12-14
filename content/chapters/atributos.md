@@ -110,7 +110,7 @@ Também é o que salva a mentira pega no meio, a resposta atravessada e o plano 
 
 A faixa **1 a 6 é a régua mortal**. O **6** é o ápice que um ser humano já alcançou. Valores de **7 a 12** são **sobre-humanos**: por exemplo, a força que dobra portões de ferro ou os sentidos que leem uma cidade num relance.
 
-Esses valores só se abrem pela **Centelha**, o traço de nível de poder, com uma exceção. O primeiro ponto acima de 6 pode vir da herança racial ([Cap. VI](/regras/racas)), que leva um Atributo a 7 mesmo em quem tem Centelha 0. *Como* a Centelha eleva esse teto é assunto do [capítulo da Centelha](/regras/centelha).
+O teto normal é 6 na criação e para o mortal. A herança racial ([Cap. VI](/regras/racas)) pode levar um Atributo a 7 mesmo em quem tem Centelha 0. A partir da **Centelha 4**, as **Proezas** começam a abrir Atributos acima de 6. Quanto cada nível acima de 4 libera ainda está em calibração (ver [Centelha](/regras/centelha)).
 
 <p class="muted">Esta regra é do personagem. A criatura do bestiário não abre o sobre-humano pela Centelha, pois os Atributos dela já vêm na ficha.</p>
 

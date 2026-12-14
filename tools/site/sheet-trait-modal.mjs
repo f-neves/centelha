@@ -4,10 +4,23 @@
 // navegador. A P2 (`checkSheetTraitModal`, em `hydration.mjs`) compara o modal
 // da ficha em Rust com este arquivo.
 //   node tools/site/sheet-trait-modal.mjs <dist do site atual>   (BASE no ambiente)
-import { writeFileSync } from 'node:fs';
+import { readFileSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { detectBase, launch, serve } from './cdp.mjs';
 import { fonteDoDist } from './fonte.mjs';
+
+export function traitReference() {
+  const read = (file) => JSON.parse(readFileSync(new URL(file, import.meta.url), 'utf8'));
+  const ref = read('./sheet-trait-modal.json');
+  for (const { question, kind, key, level, before, after } of read('../parity/approved-changes.json').traits) {
+    const modal = ref.traits.find((t) => t.kind === kind && t.key === key)?.modal;
+    const row = level === undefined ? modal : modal?.niveis.find(([n]) => n === level);
+    const field = level === undefined ? 'descricao' : 2;
+    if (row?.[field] !== before) throw new Error(`Modal do traço ${key ?? kind}: falta o texto original da decisão ${question}`);
+    row[field] = after;
+  }
+  return ref;
+}
 
 // Os traços: o `data-kind` e o `data-key` da régua da linha, e o nome a
 // digitar na Secundária livre. O Antecedente Nomeado é criado antes (o

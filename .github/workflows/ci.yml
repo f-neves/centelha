@@ -156,10 +156,8 @@ jobs:
       - name: Varredura anti-rastro
         run: cargo xtask scan
 
-      # O conteúdo (content/ORIGEM.txt) e cada referência de paridade
-      # (tests/parity, source.commit) vêm do mesmo commit do site atual. O Node
-      # do próprio executor basta (o script só usa o fs).
-      - name: Conteúdo e referências do mesmo commit
+      # As referências de paridade vêm do commit de partida em content/ORIGEM.txt.
+      - name: Origem das referências de paridade
         run: |
           node --version
           node tools/ci/origem.mjs --autoteste

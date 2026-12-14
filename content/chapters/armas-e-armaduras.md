@@ -20,7 +20,7 @@ Antes do catálogo, o que cada número de uma arma quer dizer, e onde ele entra 
 - **Def. (Defesa da Arma)**: quanto a arma acrescenta ao seu **Bloqueio**.
 - **Mãos**: uma ou duas; algumas são *Versáteis* e servem nas duas formas.
 - **Modos**: os **modos de ataque** da arma (Impacto, Cortante, Perfurante). A maioria das armas tem **mais de um**, e você escolhe por golpe conforme o alvo. Um deles é o **principal** (sem custo); os **secundários** saem com **−2 ao acerto e −1d6 no dano**. O modo **Perfurante** carrega um **Nível de Perfuração**, escrito **(N0)–(N2)**. Ver *Os três modos de dano* em [Combate](/regras/combate). Não confunda com a **Penetração**, a trilha de Absorção ignorada de [Centelha](/regras/centelha): ela diz quanto da Absorção do alvo é ignorada, e o Nível de Perfuração diz se a ponta vence a armadura.
-- **Quase-Acerto**: errar por pouco ainda raspa. O raspão tem valores fixos por classe. A classe da arma vem do dano médio base. Para a armadura, vale a classe da peça. Veja [Quase-Acerto](/regras/quase-acerto).
+- **Quase-Acerto**: errar por pouco ainda raspa se o ataque puder causar dano. O raspão tem valores fixos por classe. A classe da arma vem do dano médio base. Para a armadura, vale a classe da peça. Veja [Quase-Acerto](/regras/quase-acerto).
 
 <div class="callout exemplo"><span class="lbl">Lendo uma arma</span>O <strong>Machado</strong> é <em>Média · Versátil</em>: <strong>Velocidade 6</strong> (ataque médio), <strong>1d6</strong> de dado de dano + Força, <strong>+1</strong> no pool de ataque e nenhum bônus no Bloqueio. Como é <em>Versátil</em>, empunhado a duas mãos ele soma <strong>Força×2</strong> no dano (em vez de Força×1), o mesmo machado em dois estilos.</div>
 
@@ -71,7 +71,7 @@ O que a arma vira além da Pesada (Velocidade, Preparo, Acerto) continua com o M
 - **Sangramento**, um golpe que abre Margem deixa uma ferida que continua drenando: **Sangramento igual à Margem** (máx 3). Ver *Sangramento e Estabilização* em Vida & Ferimentos.
 - **Arremessável · Munição · Pesada**: lançar; gastar munição; Pesada só descreve: em geral são armas de duas mãos e de Preparo mais lento.
 - **Recuperar a munição**: depois do combate, se o grupo controla o campo e procura por alguns minutos, recupera **metade das flechas e dos virotes disparados**, arredondando para baixo. As flechas rústicas rendem um terço. O arremesso Recuperável continua como está.
-- **Projétil rápido**: só Esquiva ou escudo hábil defendem (ver [Combate](/regras/combate), Projéteis rápidos).
+- **Projétil rápido**: só Esquiva ou escudo hábil defendem, salvo a Plumbata, que também se bloqueia com a arma (ver [Combate](/regras/combate), Projéteis rápidos).
 - **Bloqueável**: projétil rápido lançado à mão, que por isso também se bloqueia com a arma, além da Esquiva e do escudo hábil. Só a Plumbata.
 - **Prende**: um acerto deixa o alvo **Preso** até escapar. Preso, ele não se desloca, mas age (ver Manobras em [Combate](/regras/combate)). Para escapar, a jogada é Força + Atletismo contra o total do lançamento. Cada tentativa gasta a ação. A Rede não causa dano. A Boleadeira causa o dano pequeno da tabela.
 - **Distância**: a classe do tiro, a dos arcos e das bestas (ver a tabela de armas de Distância, com a Efetiva no lugar da Defesa).
@@ -155,7 +155,7 @@ O que a arma vira além da Pesada (Velocidade, Preparo, Acerto) continua com o M
 | Arco Composto | Distância | ★P(N1) | 7 | 1d6+2 | +0 | 70 m | 2 | Munição, **caro**. Com **Força 4+**, soma **Força×2** e o `+2`; **abaixo disso rende como um Arco Longo** (Força×1, sem o `+2`). Resvala na placa |
 | Besta Pequena | Distância | ★P(N1) | 9 | 1d6+2 | +1 | 40 m | 2 | Munição, recarga **parado**. Não usa Força (mecanismo). Máxima 100 m |
 | Besta Média | Distância | ★P(N1) | 12 | 1d6+4 | +1 | 60 m | 2 | Munição, recarga **parado**. Não usa Força; o virote (N1) fura couro e malha, resvala na placa. Máxima 200 m |
-| Besta Grande | Distância | ★P(N2) | 15 | 1d6+8 | +1 | 80 m | 2 | Munição, recarga **parado**, pesada. Arbalesta; o virote pesado (N2) fura malha, brigandina e as placas de N 2; dano bruto altíssimo, mas resvala na placa completa (N 3), salvo Técnica que suba o Nível. Máxima 300 m |
+| Besta Grande | Distância | ★P(N2) | 15 | 1d6+8 | +1 | 80 m | 2 | Munição, recarga **parado**, pesada. Arbalesta; o virote pesado (N2) fura malha, brigandina e as placas de N 2; dano bruto altíssimo, mas resvala na placa completa (N 3), salvo melhoria de qualidade ou Técnica que suba o Nível. Máxima 300 m |
 
 </div>
 
@@ -292,7 +292,7 @@ Com **Ofícios Gerais**, o nível exigido é 1 acima do ofício específico. Num
 A pedra-papel-tesoura sai dos números acima. **Os números desta lista são só os da ARMADURA**, direto da tabela. A [Absorção natural](/regras/combate) do defensor soma por cima, e ela não é igual nos três modos. Contra **Impacto**, o corpo entra inteiro (**Vigor + Centelha**). Contra **Corte** e **Perfuração**, entra **só a Centelha**, porque a carne não para o fio nem a ponta.
 
 - **Placa completa × Corte** = **8** de Absorção: uma espada de topo abre poucos pontos; uma lâmina leve, quase nada. **Ninguém corta placa de leve**, mas um golpe forte ainda arranha.
-- **Placa × Perfurante nível 0–2** (flecha, arco, lança, adaga, qualquer besta, picareta) = **resvala**: o Nível 3 não é vencido. A placa completa é à prova de qualquer arma de mão ou de tiro perfurante, salvo Técnica que suba o Nível de Perfuração (as Penetrantes e as Rompe-Placa).
+- **Placa × Perfurante nível 0–2** (flecha, arco, lança, adaga, qualquer besta, picareta) = **resvala**: o Nível 3 não é vencido. A placa completa é à prova de qualquer arma de mão ou de tiro perfurante, salvo a melhoria de qualidade ou Técnica que suba o Nível de Perfuração (as Penetrantes e as Rompe-Placa).
 - **Placa × Impacto** (maça, martelo) = **4** de Absorção, a menor das três (empatada com a Perfuração, também 4). **Mas é justamente aqui que o corpo devolve o que a placa não segura**, e a vantagem do malho é menor do que estes números sozinhos sugerem: ver o quadro abaixo.
 - **Placa × Perfuração nível 3+** (cerco, aríete, magia, armas épicas, Proeza) = o gate abre, e aí a placa só tem **4** de Absorção de Perfuração: dificílimo de furar, mas quando fura, fura fundo.
 - Sem armadura, o **corte** brilha; a **malha** mata o corte mas cede ao impacto; cada armadura tem seu furo.

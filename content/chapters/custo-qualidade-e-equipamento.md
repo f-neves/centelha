@@ -37,7 +37,7 @@ Uma arma ou armadura não é só "a peça". Cada **ponto de qualidade** a mais o
 
 <p class="muted"><strong>Revenda.</strong> Vender um item usado rende <strong>metade do preço de compra</strong>, qualquer que seja o item (saque, troca de equipamento, peça de qualidade). Joia e cristal são a exceção, porque são reserva de valor e não equipamento.</p>
 
-Cada ponto compra um efeito. A soma dos modificadores tem de **fechar no orçamento** da qualidade. Uma arma **Boa** (+1) leva uma melhoria de +1. Uma **Ótima** (+2) leva duas, ou uma de +2, ou ainda uma de +2 paga em parte com uma piora.
+Cada ponto compra um efeito. A soma dos modificadores tem de **fechar no orçamento** da qualidade. Uma arma **Boa** (+1) leva uma melhoria de +1. Uma **Ótima** (+2) leva duas, ou uma de +2, ou, ainda, melhorias que somam +3 pagas em parte com uma piora de −1.
 
 <div class="cat-grid">
 

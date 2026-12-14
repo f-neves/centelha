@@ -9,7 +9,7 @@ Os **Pontos de Vida** medem o quanto você suporta antes de cair. Heróis aguent
 
 Quando você sofre dano, você o **marca** na sua folha. O dano é o que sobra do golpe depois da **Absorção**. A Absorção é o número que reduz cada dano antes de virar ferimento, salvo o golpe na Fraqueza, que a ignora. Ela soma a da armadura com a natural do corpo, como detalha [Dano e Armadura](/regras/combate#dano-e-armadura).
 
-Há um número só. **Dano é dano, cura é cura**. Corte, perfuração, impacto, queimadura, queda ou veneno somam todos no mesmo lugar. Qualquer cura cura, seja ela descanso, Cura ou magia. A exceção é o dano **agravado**, o do golpe que acerta a Fraqueza de uma criatura. Ele não fecha com descanso nem com a Habilidade Cura, só com tratamento específico ou com a Arte de Cura (ver [Fraqueza e resistência](/artes/regras)). Se o mesmo tipo for a fraqueza da regeneração da criatura, vale a [Regeneração](/regras/poderes-das-criaturas#regeneração), e o dano não é agravado.
+Há um número só. **Dano é dano, cura é cura**. Corte, perfuração, impacto, queimadura, queda ou veneno somam todos no mesmo lugar. Qualquer cura cura, seja ela descanso, Cura ou magia. A exceção é o dano **agravado**, que pode vir de um golpe que acerta a Fraqueza de uma criatura. A Marca do Fim, das Artes, também torna agravado todo dano que o alvo sofre enquanto estiver marcado. Ele não fecha com descanso nem com a Habilidade Cura, só com tratamento específico ou com a Arte de Cura (ver [Fraqueza e resistência](/artes/regras)). Se o mesmo tipo for a fraqueza da regeneração da criatura, vale a [Regeneração](/regras/poderes-das-criaturas#regeneração), e o dano não é agravado.
 
 O tipo do golpe importa, e importa **antes**. É ele que escolhe a Absorção com que a sua armadura resiste. A Placa Completa absorve 8 de Corte e 4 de Impacto, então o malho contra placa continua sendo a via que era. **O tipo pesa no golpe, não na cicatriz**, fora a Fraqueza, acima.
 
@@ -110,7 +110,7 @@ Sangramentos não se somam livremente. Vale o **maior**, e cada fonte adicional 
 
 ## Tratar
 
-Quem está em 0 PV ou menos não se recupera sozinho. Enquanto o PV não chegar a 1, quem cuida faz um teste de **Tratar** por dia, com **Raciocínio + Cura**. Chame de **X** o PV negativo atual (a −16, X é 16). Como em todo teste, o total precisa **superar** a Dificuldade. Há duas Dificuldades, **metade de X** e **um quarto de X**, as duas arredondadas para cima. A X = 16, as Dificuldades são 8 e 4. A X = 15, são 8 e 4. A X = 17, são 9 e 5.
+Quem está em 0 PV ou menos não se recupera sozinho. Enquanto o PV for negativo, quem cuida faz um teste de **Tratar** por dia, com **Raciocínio + Cura**. Chame de **X** o PV negativo atual (a −16, X é 16). Como em todo teste, o total precisa **superar** a Dificuldade. Há duas Dificuldades, **metade de X** e **um quarto de X**, as duas arredondadas para cima. A X = 16, as Dificuldades são 8 e 4. A X = 15, são 8 e 4. A X = 17, são 9 e 5.
 
 | Total do teste de Tratar | Faixa | O paciente, naquele dia |
 | --- | --- | --- |
@@ -118,7 +118,7 @@ Quem está em 0 PV ou menos não se recupera sozinho. Enquanto o PV não chegar 
 | supera um quarto de X, mas não metade | **segura** | nada muda |
 | igual ou abaixo de um quarto de X | **piora** | perde **1d6 PV** |
 
-Em 0 PV exato (X = 0) qualquer resultado supera, e o paciente recupera. Com **1 PV** o paciente acorda, em Crítico, e dali em diante vale a tabela de Recuperação.
+Em 0 PV exato (X = 0) não há teste de Tratar: com cuidado, o paciente recupera até 1 PV. Com **1 PV** o paciente acorda, em Crítico, e dali em diante vale a tabela de Recuperação.
 
 **Cura, a Habilidade.** A Cura é uma Habilidade secundária (o saber de tratar o corpo). Identificar o mal (a ferida, o veneno, a doença) é **Inteligência + Cura**. O Mestre decide se é preciso rolar.
 
@@ -126,7 +126,7 @@ O tratamento que exige mão (sutura, colocar osso, cirurgia, administração int
 
 **A Arte no Tratar.** Quem cuida e conhece uma Arte de cura soma ao teste **+3 por nível da Arte de Cura**, ou **+1 por nível da Arte de Vida**. Os dois não se somam, e vale o maior. Quem a usa escolhe o nível, até o que tem na Arte, e paga a **Mana desse nível**. Como toda cura, custa 2 por nível, menos a Centelha (pode sair de graça). Um Efeito específico (Mão Firme, Campo de Alívio, Acelerar a Cura) vale o que o próprio Efeito disser.
 
-**Tratar não é Estabilizar.** Estabilizar encerra um Sangramento, numa ação, contra Dificuldade 10. Tratar é o teste do dia, de quem está em 0 PV ou menos. Quem ainda sangra precisa primeiro ser estabilizado. Enquanto sangra, continua perdendo Vida rumo ao limite.
+**Tratar não é Estabilizar.** Estabilizar encerra um Sangramento, numa ação, contra Dificuldade 10. Tratar é o cuidado diário de quem está em 0 PV ou menos. Quem ainda sangra precisa primeiro ser estabilizado. Enquanto sangra, continua perdendo Vida rumo ao limite.
 
 **Cura de PV.** Toda cura de PV (a Arte de Cura, uma Técnica como o Estancar, a magia em geral) soma ao PV negativo. Se levar o paciente a 1 PV ou mais, ele acorda na hora.
 
@@ -142,7 +142,7 @@ O tratamento que exige mão (sutura, colocar osso, cirurgia, administração int
 <li><strong>Dia 3.</strong> X é 12, e as Dificuldades são 6 e 3. Tira 9. Sora fica em −8.</li>
 <li><strong>Dia 4.</strong> As Dificuldades são 4 e 2. Tira 8. Sora fica em −4.</li>
 <li><strong>Dia 5.</strong> As Dificuldades são 2 e 1. Tira 7. Sora fica em 0.</li>
-<li><strong>Dia 6.</strong> X é 0, e qualquer resultado supera. Sora chega a 1 PV e acorda em Crítico.</li>
+<li><strong>Dia 6.</strong> X é 0. Kael cuida de Sora sem teste, e ela chega a 1 PV e acorda em Crítico.</li>
 </ul>
 <p>Um companheiro sem a Habilidade Cura (Raciocínio 3: 1d6+2) nunca recuperaria Sora a −16. O total máximo é 8, e a Dificuldade é 8. Cada dia com total 4 ou menos (rolar 1 ou 2) custaria a ela 1d6 PV.</p>
 <p>Se esse mesmo companheiro conhecer a Arte de Cura no nível 1 (+3, 2 de Mana, de graça para quem tem Centelha 2), ele rola 1d6+5 e recupera Sora na metade dos dias (total 9 ou mais), sem nunca piorá-la.</p>
@@ -158,8 +158,8 @@ A cada intervalo, você recupera o equivalente ao seu Vigor em PV. Quanto pior o
 | Machucado (31–60%) | a cada 3 dias |
 | Grave (11–30%) | a cada 5 dias |
 | Crítico (1–10%) | por semana |
-| Incapacitado (0 PV ou menos) | por dia, pelo teste de Tratar, até 1 PV |
+| Incapacitado (0 PV ou menos) | por dia, com Tratar, até 1 PV |
 
 <p class="muted">Cura é cura: a tabela vale para qualquer dano, venha ele de malho, de lâmina ou de queda, salvo o dano agravado descrito na abertura. Quem trata acelera a recuperação. <strong>Cada nível de Cura</strong> de quem cuida <strong>encurta o intervalo</strong> da tabela em <strong>10%</strong>. Com Cura 3, o "a cada 5 dias" vira 3,5 dias. Com Cura 5, cai à metade.</p>
 
-<p class="muted">O encurtamento não vale na linha "por dia", porque o dia é o menor intervalo da tabela. Também não vale para quem está em 0 PV ou menos, que sobe pelo teste de Tratar. A magia também acelera (Acelerar a Cura, na Arte de Vida).</p>
+<p class="muted">O encurtamento não vale na linha "por dia", porque o dia é o menor intervalo da tabela. Também não vale para quem está em 0 PV ou menos, que precisa de Tratar. A magia também acelera (Acelerar a Cura, na Arte de Vida).</p>

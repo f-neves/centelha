@@ -97,7 +97,7 @@
       "alcance": "no ar ao redor dele",
       "area": "nuvem de raio 3 m",
       "dano": "nenhum",
-      "resistencia": "Influência + Ocultismo do basidirond contra a Defesa Mental de quem inalou, com o Resistir do livro.",
+      "resistencia": "Vigor + Resistência de quem está na nuvem contra Dificuldade 15, como contra um veneno inalado.",
       "limiteDeUso": "O corpo guarda 2 doses e produz 1 dose a cada 6 horas. Cada uso gasta 1 dose."
     },
     {
@@ -231,7 +231,7 @@
     },
     {
       "campo": "habilidadesEspeciais.Nuvem de alucinação",
-      "motivo": "R1 e D-197. Estoque sugerido de 2 doses e 6 horas por dose para permitir duas exposições próximas e recuperação fora da luta. O efeito pendente continua para o autor. valor de molde, para a bancada (2 doses e produz 1 dose em 6 horas)."
+      "motivo": "R1 e D-197. Estoque sugerido de 2 doses e 6 horas por dose para permitir duas exposições próximas e recuperação fora da luta. Valor de molde, para a bancada (2 doses e produz 1 dose em 6 horas)."
     },
     {
       "campo": "habilidadesEspeciais.Esporos parasitas",

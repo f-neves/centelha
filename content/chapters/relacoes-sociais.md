@@ -13,7 +13,7 @@ O lado social do jogo tem **três marchas**, da mais leve à mais pesada:
 
 Comece pela régua. As outras duas marchas são escaladas dela.
 
-Há uma divisão que atravessa o capítulo inteiro, melhor dita de uma vez: **a cena com dados na mesa não move a régua.** A única exceção é o Coração nas Mãos, da Voz de Mel, adiante. A cena compra o que se consegue nela, e nada além.
+Há uma divisão que atravessa o capítulo inteiro, melhor dita de uma vez: **em geral, a cena com dados na mesa não move a régua.** A régua sobe com o Coração nas Mãos, da Voz de Mel, e desce 1 passo para quem cede a uma Ameaça ou a uma Chantagem. Fora disso, a cena compra o que se consegue nela.
 
 Quem move a régua são os **atos** e o **cortejo com calma**. Só nos casos escritos mais adiante, a régua também pode descer ao cobrar favor, vencer feio (Ameaça e Chantagem), por boato ou, no cortejo, por Firula Infeliz.
 
@@ -141,7 +141,7 @@ O Neutro é desigual. São três passos para subir do centro à Simpatia e um s�
 
 A ficha abre uma segunda porta. Um Antecedente em contexto desconta passos desses três pela metade do nível do traço, arredondada para baixo. Vale para Reputação, Contato, Posição e o Refúgio em casa ([Cap. VII](/regras/antecedentes)). Só o nível 6 desconta os três e já começa a relação em +1 (Simpatia). Dali para cima valem as regras de sempre. O teto de vidro de ±2 segura o que acumula, e só ato atravessa.
 
-Isso modela uma verdade simples. **O difícil é deixar de ser um estranho.** Conversa nenhuma tira alguém do Neutro, por boa que seja, porque em cena a régua não anda. A única exceção é o Coração nas Mãos, da Voz de Mel. Um **ato** tira. Um "serviço grande" (+2) já leva quase todo o caminho. "Salvar a vida" (+3) rompe de uma vez. Sem ato, o caminho é o **cortejo com calma**, gesto sobre gesto, e ele leva o tempo que leva.
+Isso modela uma verdade simples. **O difícil é deixar de ser um estranho.** Uma boa conversa só tira alguém do Neutro para cima com o Coração nas Mãos, da Voz de Mel. Um **ato** tira. Um "serviço grande" (+2) já leva quase todo o caminho. "Salvar a vida" (+3) rompe de uma vez. Sem ato, o caminho é o **cortejo com calma**, gesto sobre gesto, e ele leva o tempo que leva.
 
 **O teto de vidro é ±2, e ele é o segundo teto.** Tudo o que **acumula** (gesto e cortejo) para em **+2 (Apreço)** de um lado e em **−2 (Desafeto)** do outro. Só **ato** atravessa dali. Para que uma pessoa **arrisque a vida por você** (+3 e acima), ou queira sua ruína (−3 e abaixo), é preciso um **vínculo** de verdade. Esse laço nasce de histórias vividas juntos, não de favores contados. Amizade profunda, lealdade e ódio de morte se conquistam na aventura, não na conversa.
 
@@ -265,7 +265,7 @@ As três esfriam (ver A história empurra o dado). São Ataque Social e Combate 
 
 **Chantagem.** Usa Manha ou Intimidação. Quem ataca precisa ter um Segredo (Cap. VII) que atinja o alvo, no peso que o nível do Segredo descreve. O Segredo não soma na jogada, porque nenhum Antecedente soma. Ele permite a abordagem. Cobrá-lo a fundo o gasta (Cap. VII, Segredo). Sem Segredo, a mesma conversa é Ameaça. As Técnicas da Teia (Alavanca, Chantagem) seguem o texto de cada uma.
 
-**Ruptura.** Usa Persuasão ou Manha para romper um vínculo. Pode acabar uma aliança, uma amizade ou um namoro. Pode também semear desconfiança entre o alvo e alguém de quem ele gosta. Como toda cena com dados, ela só compra alcance do pedido. Aqui, o pedido é que o alvo aceite o fim ou duvide do outro. A régua só anda por ato. O rompimento de fato é o ato que o Mestre escolhe na tabela de atos contra você.
+**Ruptura.** Usa Persuasão ou Manha para romper um vínculo. Pode acabar uma aliança, uma amizade ou um namoro. Pode também semear desconfiança entre o alvo e alguém de quem ele gosta. A jogada compra alcance do pedido: que o alvo aceite o fim ou duvide do outro. A régua só anda por ato. O rompimento de fato é o ato que o Mestre escolhe na tabela de atos contra você.
 
 **Vencer feio fere a relação.** Quando o alvo cede a uma Ameaça ou a uma Chantagem, a relação dele com quem o dobrou desce 1 passo. É o mesmo passo de Favor gasta crédito. Como tudo o que não é ato, esse passo não leva a relação abaixo de −2 (o teto de vidro).
 
@@ -415,7 +415,7 @@ O cortejo não concede pedido. Ele faz **andar a régua**, um passo por vez, res
 
 - **Régua** · −6 a +6, com meio Neutro largo. O nível diz o que a pessoa faz por (ou contra) você. Pedido dentro do nível sai de graça. Acima dele, mova a régua até lá ou compre **alcance** na cena.
 - **O que move a régua** · Atos dão saltos fixos de +2 e +3 a seu favor, de −2 a −5 contra você. Gestos só contam no cortejo, um por intervalo. A Firula Infeliz pode derrubar um passo. Cobrar favor grande desce 1 passo. Sair do Neutro = 3 passos. O **teto de vidro ±2** vale para tudo o que acumula, e só ato atravessa. A régua esfria 1 passo por estação, rumo ao Neutro.
-- **Cena com dado NÃO move a régua** · Isso vale para conversa e duelo. A única exceção é o Coração nas Mãos, da Voz de Mel. A cena rende **alcance do pedido**, +1 nível por 6 de folga, só naquela cena. Para baixo, só vencer feio (Ameaça e Chantagem) desce 1 passo. No cortejo, a Firula Infeliz também pode.
+- **Em geral, cena com dado não move a régua** · Isso vale para conversa e duelo. Para cima, a exceção é o Coração nas Mãos, da Voz de Mel. A cena rende **alcance do pedido**, +1 nível por 6 de folga, só naquela cena. Para baixo, quem cede a uma Ameaça ou a uma Chantagem perde 1 passo na relação com quem o dobrou, até o piso de −2. No cortejo, a Firula Infeliz também pode.
 - **A história pesa** · Remar contra o que o alvo já sente soma o nível à Defesa Social dele. Remar a favor subtrai. ×1, sem teto (o próprio ±6 já é o limite). Zera no Neutro.
 - **Combate Social** · Ataque = [(Influência+Habilidade)/2]d6 (+2 ímpar) + Acerto da Abordagem + 2 × mín(Centelha, Habilidade). Contra a Defesa Social, o número da ficha mais o termo da história somado na hora, acima. Quando a aparência importa, some o modificador da Aparência. **Margem** = [(atk−def)/6]. Iniciativa = 1d6 + Perspicácia + Sociabilidade, sem Centelha.
 - **Resistir** · Para não ceder, gaste **1 + Margem** de Força de Vontade no lance (**teto 4**). É um pagamento, fora do limite de 1 ponto por ação. Se não pagar, cede o ponto e o pedido chega **Margem** níveis acima. Não vale contra leitura. O +4 antes do teste vale.

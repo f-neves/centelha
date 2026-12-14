@@ -114,7 +114,7 @@ Do mesmo jeito, as jogadas das Artes que forçam a alma de outra coisa a ceder (
 
 <p class="muted">Chance de passar, em porcentagem arredondada, sem Firula. A escada não é lisa por causa do +2 do ímpar: da Tensa para a Séria a Virtude 3 cai de 50 para 17, e da Séria para a Dura a Virtude 4 cai de 42 para 17. É consequência da conversão, e não defeito.</p>
 
-A tabela é a régua de personalidade em números. A **Virtude 2** só segura a Branda, e cede na maior parte do cotidiano, que é o que ela descreve. A **Virtude 5** segura quase tudo até a Séria e começa a ceder na Dura: só cede se quiser, com uma margem de azar.
+A tabela é a régua de personalidade em números. A **Virtude 2** segura a Branda metade das vezes e a Tensa raramente (17%), e cede na maior parte do cotidiano. A **Virtude 5** segura quase tudo até a Séria e começa a ceder na Dura: só cede se quiser, com uma margem de azar.
 
 Na Extrema só a **Virtude 5** e a **6** existem, e por pouco: 3% (um em trinta e seis) e 16%. E a **Virtude 1 não passa em nada**, nem na Branda: ela é quase um defeito de caráter, e o único jeito de passar é a Firula.
 

@@ -72,7 +72,7 @@ for e in $EXTENSOES; do set -- "$@" ":(icase,glob)**/*.$e"; done
 procurar --cached -z --text -i -l -E -e "$TERMOS_BINARIO" -- "$@"
 tr '\0' '\n' < "$tmp/bruto" | so_preparados > "$tmp/imagens"
 if [ -s "$tmp/imagens" ]; then
-	sed 's/^/pre-commit: imagem com metadado proibido: /; s/$/ (rode a limpeza do sync-content)/' \
+	sed 's/^/pre-commit: imagem com metadado proibido: /; s/$/ (remova os metadados da imagem)/' \
 		"$tmp/imagens" >&2
 	falhou=1
 fi

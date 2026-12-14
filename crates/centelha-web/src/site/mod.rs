@@ -337,7 +337,16 @@ impl Site {
         // Os catálogos da ficha e, no fim, o bloco do modal do traço (que leva a base).
         let bestiary = bestiary::load(content_dir, &base)?;
         let mut sheet_data = sheet_page::load_data(content_dir)?;
-        sheet_data.push(("ficha-traco", sheet_traits::trait_data(content_dir, &base)?));
+        let spark_text = glossary_source
+            .iter()
+            .find(|entry| entry.id == "centelha")
+            .map_or("O nível de poder pessoal.", |entry| {
+                entry.definition.as_str()
+            });
+        sheet_data.push((
+            "ficha-traco",
+            sheet_traits::trait_data(content_dir, &base, spark_text)?,
+        ));
         Ok(Site {
             base,
             chapters,

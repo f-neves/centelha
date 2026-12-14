@@ -165,7 +165,14 @@ fn tables() -> SheetTables {
 #[test]
 fn sheets_match_typescript() {
     let t = tables();
-    let reference = common::read_reference("sheets.json");
+    let changes = common::approved_changes();
+    let change = &changes["savedWeapon"];
+    let mut reference = common::read_reference("sheets.json");
+    for sheet in reference["sheets"].as_array_mut().unwrap() {
+        let id = sheet["id"].as_str().unwrap();
+        let paths = &change["sheets"][id];
+        common::apply_approved_weapon_text(sheet, change, paths);
+    }
     let sheets = reference["sheets"].as_array().unwrap();
     assert_eq!(sheets.len() as u64, reference["count"].as_u64().unwrap());
     assert!(sheets.len() > 150);
