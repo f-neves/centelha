@@ -143,54 +143,6 @@
    }
   },
   {
-   "label": "Secundária sem níveis",
-   "kind": "skill2",
-   "key": "escapismo",
-   "modal": {
-    "tipo": "Habilidade secundária",
-    "nome": "Escapismo",
-    "descricao": "Soltar-se do que prende: corda, algema, saco, corrente, rede e o que a Arte de prender fecha em volta. É virar o pulso, encolher a mão para fora do ferro, achar a ponta do nó e sair sem arrebentar nada. Serve a quem está Preso (rede, Arte de prender) e a quem está Imobilizado sem agarrão (amarrado, preso em gelo) e tenta se soltar sozinho. O Agarrado não rola nada, e o agarrão do corpo a corpo não é Escapismo: tem regra própria em Combate. Fica ao lado da Ginástica, que é passar por um vão: o Escapismo é a técnica de quem já está preso. Soltar-se de dentro é Escapismo; abrir o fecho com gazua é Abrir Mecanismos. A regra de escapar de cada estado (Preso, Agarrado, Imobilizado) está em Corpo e Movimento e em Combate.",
-    "niveis": [
-     [
-      "0",
-      "Leigo",
-      "Leigo · Se atrapalha para achar a ponta de uma amarra simples."
-     ],
-     [
-      "1",
-      "Iniciado",
-      "Iniciado · Pratica com cordas frouxas, quando tem tempo."
-     ],
-     [
-      "2",
-      "Competente",
-      "Competente · Tem prática com nós comuns e algemas mal ajustadas."
-     ],
-     [
-      "3",
-      "Profissional",
-      "Profissional · Artista de feira, ensaia fugas de sacos, correntes e baús."
-     ],
-     [
-      "4",
-      "Perito",
-      "Perito · Treina fugas em posições apertadas, com pouco espaço para se mover."
-     ],
-     [
-      "5",
-      "Mestre",
-      "Mestre · Prepara seu número com as amarras escolhidas pelo público."
-     ],
-     [
-      "6",
-      "Lendário",
-      "Lendário · A cidade ainda discute como saiu da cela diante dos guardas."
-     ]
-    ],
-    "url": "/centelha-rpg/regras/habilidades-secundarias#sec-escapismo"
-   }
-  },
-  {
    "label": "Secundária livre com nome",
    "kind": "skill2",
    "key": "livre-1",

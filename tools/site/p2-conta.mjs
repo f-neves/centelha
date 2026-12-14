@@ -23,8 +23,8 @@
 //                          a sessão vencida: o servidor recusa a renovação (a sessão sai do navegador e o
 //                          formulário aparece, R22) ou aceita (vale como quem já entrou);
 //   entrar sem configuração
-//                          sem os `<meta>` da configuração a página não baixa o pacote da conta, não pede nada ao
-//                          servidor e o texto não muda.
+//                          sem os `<meta>` da configuração, o aviso aparece, o formulário fica escondido e a página
+//                          não baixa o pacote da conta nem pede nada ao servidor.
 //   capítulos da barra     o nome acessível dos links de capítulo tem espaço entre o número e o título ("I O
 //                          Coração do Sistema"), como no atual; o innerText quebra a linha nos dois (tarefa 111).
 //
@@ -152,13 +152,16 @@ export async function checkAccountPart(env, rel, ctx, viewer) {
   if (viewer === 'entrar sem configuração') {
     const { page, hydrateMs } = await open(rel, { header: true });
     summary = `ilhas em ${hydrateMs} ms`;
-    if (packageRequests.length) problem('sem a configuração a página baixou o pacote da conta');
-    const before = await ev(page, 'document.body.innerText');
-    await submit(page, 'ana@exemplo.invalid');
+    // O HTML sai com o aviso escondido, como no atual; o módulo o mostra quando faltam os metadados.
+    await page.waitFor("document.querySelector('#auth-setup')?.getClientRects().length > 0", 5000)
+      .catch(() => problem('o aviso da configuração não apareceu'));
+    const setup = await ev(page, "document.querySelector('#auth-setup.aviso')?.innerText");
+    const expected = 'Área de contas ainda não configurada. Falta ligar o Supabase (banco + login). Veja supabase/README.md no projeto.';
+    if (setup?.replace(/\s+/g, ' ').trim() !== expected) problem(`texto do aviso de configuração: ${JSON.stringify(setup)}`);
+    if ((await ev(page, "document.getElementById('entrar-form')?.getClientRects().length")) !== 0) problem('o formulário devia ficar escondido');
     await sleep(400);
+    if (packageRequests.length) problem('sem a configuração a página baixou o pacote da conta');
     if (calls.length) problem(`sem a configuração a página pediu ao servidor de contas: ${JSON.stringify(calls)}`);
-    if ((await ev(page, 'document.body.innerText')) !== before) problem('sem a configuração o texto da página mudou');
-    if ((await ev(page, 'location.pathname')) !== `${env.base}${rel}` || (await ev(page, 'location.search')) !== '') problem('o formulário sem configuração saiu da página (o envio devia ser impedido)');
     return summary;
   }
 
@@ -178,7 +181,8 @@ export async function checkAccountPart(env, rel, ctx, viewer) {
     await page.send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 900, deviceScaleFactor: 1, mobile: false });
     await ev(page, `document.documentElement.dataset.theme = ${JSON.stringify(themeBefore)}`);
     const hidden = (id) => ev(page, `document.getElementById(${JSON.stringify(id)}).hidden`);
-    if ((await hidden('entrar-logado')) !== true || (await hidden('entrar-form')) !== false) problem('sem sessão o formulário devia aparecer e o quadro de quem entrou ficar escondido');
+    if ((await hidden('entrar-logado')) !== true || !(await ev(page, "document.getElementById('entrar-form').getClientRects().length"))) problem('sem sessão o formulário devia aparecer e o quadro de quem entrou ficar escondido');
+    if ((await hidden('auth-setup')) !== true) problem('com configuração o aviso devia ficar escondido');
     if (!packageRequests.length) problem('a página não baixou o pacote da conta');
     await submit(page, 'não é e-mail');
     await sleep(300);
@@ -223,7 +227,7 @@ export async function checkAccountPart(env, rel, ctx, viewer) {
     const { page, hydrateMs } = await open(rel, { ready: READY });
     summary = `ilhas em ${hydrateMs} ms`;
     const hidden = (id) => ev(page, `document.getElementById(${JSON.stringify(id)}).hidden`);
-    if ((await hidden('entrar-logado')) !== false || (await hidden('entrar-form')) !== true) problem('com sessão o quadro de quem entrou devia aparecer e o formulário sumir');
+    if ((await hidden('entrar-logado')) !== false || (await ev(page, "document.getElementById('entrar-form').getClientRects().length")) !== 0) problem('com sessão o quadro de quem entrou devia aparecer e o formulário sumir');
     if ((await text(page, '#entrar-logado-email')) !== user.email) problem(`o e-mail do aviso: ${await text(page, '#entrar-logado-email')}`);
     if (callsTo('/auth/v1/otp').length) problem('quem já entrou pediu um link');
     await ev(page, "document.getElementById('entrar-sair').click()");
@@ -262,7 +266,7 @@ export async function checkAccountPart(env, rel, ctx, viewer) {
     summary = `ilhas em ${hydrateMs} ms`;
     if (!/venceu ou já foi usado/.test((await text(page, '#entrar-aviso')) ?? '')) problem(`o link vencido: ${await text(page, '#entrar-aviso')}`);
     if ((await ev(page, 'location.hash')) !== '') problem('a # do erro ficou no endereço');
-    if ((await ev(page, "document.getElementById('entrar-form').hidden")) !== false) problem('com o link vencido o formulário devia continuar');
+    if (!(await ev(page, "document.getElementById('entrar-form').getClientRects().length"))) problem('com o link vencido o formulário devia continuar');
     return summary;
   }
 
@@ -273,7 +277,7 @@ export async function checkAccountPart(env, rel, ctx, viewer) {
     const { page, hydrateMs } = await open(rel, { ready: READY });
     summary = `ilhas em ${hydrateMs} ms`;
     const loggedHidden = await ev(page, "document.getElementById('entrar-logado').hidden");
-    const formHidden = await ev(page, "document.getElementById('entrar-form').hidden");
+    const formHidden = (await ev(page, "document.getElementById('entrar-form').getClientRects().length")) === 0;
     if (callsTo('/auth/v1/token').length !== 1) problem(`a renovação foi pedida ${callsTo('/auth/v1/token').length} vez(es), e devia ser 1`);
     if (renews) {
       if (loggedHidden !== false || formHidden !== true) problem('a sessão renovada devia valer como quem já entrou');

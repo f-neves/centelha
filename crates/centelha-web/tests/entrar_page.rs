@@ -66,6 +66,9 @@ fn the_page_has_the_whole_text_without_webassembly() {
     let html = page_html(entrar_page::PATH);
     for needle in [
         "<h1>Entrar</h1>",
+        "Área de contas ainda não configurada.",
+        "Falta ligar o Supabase (banco + login). Veja ",
+        "<code>supabase/README.md</code>",
         "Escreva o e-mail da sua conta",
         "O link vale uma vez só",
         "Enviar o link",
@@ -74,6 +77,12 @@ fn the_page_has_the_whole_text_without_webassembly() {
         "data-base=\"/centelha/\"",
     ] {
         assert!(html.contains(needle), "falta {needle}");
+    }
+    // como no atual: o aviso sai escondido e o formulário à vista; o módulo troca sem a configuração
+    for (id, hidden) in [("auth-setup", true), ("auth-forms", false)] {
+        let (_, tail) = html.split_once(&format!("id=\"{id}\"")).unwrap();
+        let (attrs, _) = tail.split_once('>').unwrap();
+        assert_eq!(attrs.contains(" hidden"), hidden, "{id}: {attrs}");
     }
     // quem já entrou fica escondido até haver sessão
     assert!(
@@ -86,7 +95,7 @@ fn the_page_has_the_whole_text_without_webassembly() {
     assert!(html.contains("data-pagefind-ignore=\"all\""));
     assert!(!html.contains("data-pagefind-body"));
     // o pacote da conta é carregado por esta página (e só quando o Supabase está configurado na página),
-    // no endereço do mesmo domínio; sem a configuração o módulo só impede o envio do formulário
+    // no endereço do mesmo domínio; o módulo acerta a visibilidade de acordo com a configuração
     assert!(
         html.contains("import(\"/centelha/pkg/centelha_conta.js\")"),
         "a página carrega o pacote da conta: {:?}",
@@ -95,7 +104,8 @@ fn the_page_has_the_whole_text_without_webassembly() {
     );
     assert!(html.contains("conta_montar_entrada"));
     assert!(html.contains("meta[name=\"centelha-supabase-url\"]"));
-    assert!(html.contains("e.preventDefault()"));
+    assert!(html.contains("getElementById(\"auth-setup\").hidden = configured"));
+    assert!(html.contains("getElementById(\"auth-forms\").hidden = !configured"));
 }
 
 #[test]

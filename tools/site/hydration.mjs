@@ -1173,7 +1173,7 @@ async function checkShell(page) {
  * zero, na ordem do capítulo):
  *   `regras/combate/`: a linha de cabeçalho da tabela 1 mede 61,3 px, com a seta de "Tipo de ação" na linha da última
  *   palavra; a da tabela 5 também mede 61,3 px, com a seta de "Preparo" na linha de baixo;
- *   `regras/armas-e-armaduras/`: o contêiner da tabela 0 (`.table-wrap`) mede 1.121,5 px (6efc55c2);
+ *   `regras/armas-e-armaduras/`: a altura do contêiner da tabela 0 (`.table-wrap`) vem de `pagina-texto.json`;
  *   `regras/acoes-e-sistema/`: tem o cabeçalho com marca.
  * A linha da seta é medida pelos nós de texto do botão (um Range neles não pega o `::after`): a seta está numa linha
  * própria quando o botão desce além do último texto.
@@ -1181,6 +1181,7 @@ async function checkShell(page) {
 async function checkSortArrow(page, rel) {
   const problems = [];
   await page.send('Emulation.setDeviceMetricsOverride', DESKTOP);
+  if (rel === 'regras/armas-e-armaduras/') await page.eval('document.fonts.ready.then(() => true)');
   await new Promise((ok) => setTimeout(ok, 100));
   const got = await page.eval(`(() => {
     const out = { bad: [], ths: 0, marked: 0, rows: {}, below: {}, height: {} };
@@ -1223,7 +1224,12 @@ async function checkSortArrow(page, rel) {
     if (!near(got.rows[1], 61.3) || got.below['1:Tipo de ação'] !== false) problems.push(`${rel}: a tabela 1 devia ter o cabeçalho de 61,3 px e a seta de "Tipo de ação" na linha da última palavra: ${got.rows[1]} px, seta embaixo ${got.below['1:Tipo de ação']}`);
     if (!near(got.rows[5], 61.3) || got.below['5:Preparo'] !== true) problems.push(`${rel}: a tabela 5 devia ter o cabeçalho de 61,3 px e a seta de "Preparo" na linha de baixo: ${got.rows[5]} px, seta embaixo ${got.below['5:Preparo']}`);
   }
-  if (rel === 'regras/armas-e-armaduras/' && !near(got.height[0], 1121.5)) problems.push(`${rel}: o contêiner da tabela 0 mede ${got.height[0]} px, e no atual 1.121,5`);
+  if (rel === 'regras/armas-e-armaduras/') {
+    const ref = JSON.parse(readFileSync(new URL('./pagina-texto.json', import.meta.url), 'utf8'));
+    const height = ref.paginas['regras/armas-e-armaduras'].tableHeight;
+    if (!Number.isFinite(height)) problems.push(`${rel}: falta a altura da tabela 0 na referência, gere com tools/site/pagina-texto.mjs`);
+    else if (!near(got.height[0], height)) problems.push(`${rel}: o contêiner da tabela 0 mede ${got.height[0]} px, e no atual ${height} px`);
+  }
   if (rel === 'regras/acoes-e-sistema/' && !got.marked) problems.push(`${rel}: sem o cabeçalho com marca do glossário`);
   return problems;
 }
@@ -4510,8 +4516,8 @@ async function checkBestiaryArt(page) {
 // barra final). Um traço de cada tipo pelo nome (o clique cai no `.nm`, fora
 // da marca); dois pela marca dentro do nome, com o mouse: abre o modal do
 // traço, não o glossário, e a página não sai do lugar. E clicar no campo do
-// nome da Secundária livre não abre nada, com o mouse. Nos 12 pelo nome o
-// clique é de DOM; o Nomeado ganha um nome digitado antes, e o modal tem de
+// nome da Secundária livre não abre nada, com o mouse. Pelo nome, o clique
+// é de DOM. O Nomeado ganha um nome digitado antes, e o modal tem de
 // mostrar o do catálogo.
 // Ao abrir o diálogo das marcas, a página guarda a rolagem e a devolve logo
 // depois e de novo em temporizadores de 0, 16 e 50 ms (`open_item`, em

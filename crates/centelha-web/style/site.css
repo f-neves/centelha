@@ -2372,7 +2372,7 @@ html[data-alinha='centro'] .content > article.wide:has(> #mesas-conteudo) { marg
 .mesa-card .papel { align-self: flex-start; font-size: var(--fs-micro); text-transform: uppercase; letter-spacing: .06em; padding: .1rem .5rem; border-radius: 999px; font-weight: 700; }
 .p-mestre { background: color-mix(in srgb, var(--gold, #b8860b) 25%, transparent); color: var(--ink); }
 .p-jogador { background: color-mix(in srgb, var(--accent) 20%, transparent); color: var(--ink); }
-#setup.aviso { border: 1px solid var(--gold, var(--rule)); border-radius: var(--r-lg); padding: 1rem; background: color-mix(in srgb, var(--gold, #caa) 12%, transparent); max-width: 40rem; }
+#setup.aviso, #auth-setup.aviso { border: 1px solid var(--gold, var(--rule)); border-radius: var(--r-lg); padding: 1rem; background: color-mix(in srgb, var(--gold, #caa) 12%, transparent); max-width: 40rem; }
 #mesas-conteudo .msg { margin-top: .8rem; }
 #mesas-conteudo .msg.erro, #mesas-conteudo .erro { color: var(--perigo); }
 @media (prefers-reduced-motion: reduce) {
@@ -2946,7 +2946,7 @@ h3.sub { font-family: 'Cinzel'; font-size: var(--fs-aux); color: var(--accent-st
 }
 
 /* A entrada por link no e-mail, entrar/ (tarefa 081): só a disposição; as cores são as do tema. */
-.entrar { max-width: 34rem; }
+.entrar > :not(#auth-setup) { max-width: 34rem; }
 .entrar label { display: block; margin-bottom: .3rem; }
 .entrar input[type='email'] { width: 100%; box-sizing: border-box; min-height: 44px; }
 .entrar-aviso { min-height: 1.5em; overflow-wrap: anywhere; }

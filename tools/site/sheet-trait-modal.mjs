@@ -16,7 +16,6 @@ export const TRAITS = [
   { label: 'Atributo', kind: 'attr', key: 'forca' },
   { label: 'Habilidade', kind: 'skill', key: 'armas' },
   { label: 'Secundária do catálogo', kind: 'skill2', key: 'equilibrio' },
-  { label: 'Secundária sem níveis', kind: 'skill2', key: 'escapismo' },
   { label: 'Secundária livre com nome', kind: 'skill2', key: 'livre-1', typed: 'Navegar <b>às</b> estrelas' },
   { label: 'Secundária livre vazia', kind: 'skill2', key: 'livre-2' },
   { label: 'Virtude', kind: 'virtue', key: 'compaixao' },

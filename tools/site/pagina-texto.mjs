@@ -12,6 +12,8 @@
 // A leitura é do HTML gravado (um `fetch` da página dentro de um `DOMParser`), e não do DOM vivo: as ilhas, o
 // auto-link das referências e os scripts da página mexem no DOM depois de carregar, e isso é assunto das provas de
 // navegador (a P2), não do texto escrito.
+// Ao gerar a referência, a página de Armas & Armaduras também fornece a altura do contêiner da primeira tabela,
+// medida no navegador a 1280 px para a P2.
 //
 //   gerar a referência, do `dist` do site atual:
 //     BASE=/centelha-rpg/ node tools/site/pagina-texto.mjs <dist do site atual> [--pages a,b,c] [--out arquivo]
@@ -216,7 +218,7 @@ function neutralizePage(p) {
 }
 
 /** Lê as páginas `pages` do `dist` (servido na base `base`). */
-export async function readPages(dist, base, pages) {
+export async function readPages(dist, base, pages, measureTable = false) {
   const server = await serve(resolve(dist), base);
   const browser = await launch();
   const out = {};
@@ -227,6 +229,16 @@ export async function readPages(dist, base, pages) {
     for (const rel of pages) {
       const r = await page.eval(`${READ_PAGE}(${JSON.stringify(rel)}, ${JSON.stringify(base)})`);
       out[rel || '(inicial)'] = r.erro ? { erro: r.erro } : neutralizePage(r);
+    }
+    const armorPage = 'regras/armas-e-armaduras';
+    if (measureTable && out[armorPage] && !out[armorPage].erro) {
+      await page.send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 900, deviceScaleFactor: 1, mobile: false });
+      await page.goto(`${server.origin}${base}${armorPage}/`);
+      await page.waitFor("!!document.querySelector('main table th.ord')", 10000);
+      out[armorPage].tableHeight = await page.eval(`document.fonts.ready.then(() => {
+        const height = document.querySelector('main table').parentElement.getBoundingClientRect().height;
+        return Math.round(height * 10) / 10;
+      })`);
     }
   } finally {
     await browser.close();
@@ -314,7 +326,7 @@ if (process.argv[1] && resolve(process.argv[1]) === resolve(fileURLToPath(import
   if (!dist) throw new Error('uso: node tools/site/pagina-texto.mjs <dist> [--pages a,b] [--out arquivo] | --compare [referência] [--classes]');
   const base = process.env.BASE || detectBase(resolve(dist));
   const pages = (opt('--pages') ? opt('--pages').split(',') : PAGES).map((p) => (p === '(inicial)' ? '' : p));
-  const got = await readPages(dist, base, pages);
+  const got = await readPages(dist, base, pages, !flag('--compare'));
   const refPath = fileURLToPath(new URL('./pagina-texto.json', import.meta.url));
   if (flag('--compare')) {
     const given = opt('--compare');
