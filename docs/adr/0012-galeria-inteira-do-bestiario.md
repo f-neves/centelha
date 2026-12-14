@@ -8,7 +8,7 @@ A cópia do conteúdo trazia o índice inteiro e os 24 arquivos de uma amostra d
 
 ## Decisão
 
-A galeria inteira entra no repositório, substituindo a amostra. A cópia traz todos os WebP versionados na pasta da galeria da fonte e para se faltar uma imagem ou miniatura citada no índice. A limpeza de metadados e a varredura do conteúdo copiado seguem iguais.
+A galeria inteira entra no repositório, substituindo a amostra. A cópia traz todos os WebP versionados na pasta da galeria da fonte e a cópia recusa se faltar uma imagem ou miniatura citada no índice. A limpeza de metadados e a varredura do conteúdo copiado seguem iguais.
 
 ## Consequências
 

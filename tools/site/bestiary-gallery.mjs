@@ -8,9 +8,10 @@
 // (`checkBestiaryGallery`, em `hydration.mjs`) roda o mesmo roteiro na página
 // em Rust e compara passo a passo.
 //
-// O conteúdo do repositório em Rust só traz as imagens da galeria de uma
-// amostra de criaturas (R43): só elas têm carrossel aqui (`GALLERY_IDS`). No
-// site atual, outras 101 têm. No andar entre criaturas, a vizinha pode ser uma
+// Até o ADR 0012, o conteúdo do repositório em Rust só trazia as imagens da
+// galeria de uma amostra de criaturas (R43), e só elas tinham carrossel aqui
+// (`GALLERY_IDS`). Desde então a galeria vem inteira; a tolerância abaixo
+// ficou e quase não age mais. No andar entre criaturas, a vizinha pode ser uma
 // delas: lá abre o carrossel, aqui o visor. Por isso cada passo grava também
 // se a ficha aberta tem carrossel (`hasGallery`); onde isso é diferente nos
 // dois sites, a comparação fica com o nome, os botões de andar e o `overflow`.
@@ -320,9 +321,9 @@ async function runAll(page, add) {
  *   atrás da janela). */
 export const GALLERY_EXCEPTIONS = ['Tab preso', 'foco na lupa', 'foco no diálogo'];
 
-/** As diferenças entre a referência e a página, por passo. O conteúdo do
- * repositório não traz as imagens da galeria de quase nenhuma criatura (R43),
- * e isso muda três coisas, que a comparação deixa passar e conta
+/** As diferenças entre a referência e a página, por passo. Até o ADR 0012, o
+ * conteúdo do repositório não trazia as imagens da galeria de quase nenhuma
+ * criatura (R43); a galeria agora vem inteira, e isso mudava três coisas, que a comparação deixa passar e conta
  * (`contentSkips`):
  * - a ficha aberta tem carrossel num site e no outro não: fica a comparação
  *   do nome, dos botões de andar, do `overflow` e da ficha; e, no passo

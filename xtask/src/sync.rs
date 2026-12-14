@@ -374,9 +374,10 @@ mod tests {
         );
     }
 
-    /// Na origem desta cópia, todos os WebP versionados da galeria estão no índice.
+    /// No `content/` copiado: cada imagem e miniatura que o índice cita está na
+    /// galeria (a galeria pode ter um arquivo que o índice ainda não cita).
     #[test]
-    fn content_has_exactly_the_indexed_gallery() {
+    fn content_has_every_indexed_gallery_file() {
         let content = repo_root().join("content");
         let index = fs::read_to_string(content.join("data/bestiario-imagens.json")).unwrap();
         let dir = content.join(GALLERY_FROM);
@@ -385,10 +386,13 @@ mod tests {
             .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
             .collect();
         let present: BTreeSet<_> = present.iter().map(String::as_str).collect();
-        assert_eq!(
-            present,
-            gallery_names_in_index(&index),
-            "content/public/bestiario-galeria difere do índice"
+        let missing: Vec<_> = gallery_names_in_index(&index)
+            .into_iter()
+            .filter(|name| !present.contains(name))
+            .collect();
+        assert!(
+            missing.is_empty(),
+            "content/public/bestiario-galeria sem: {missing:?}"
         );
     }
 }

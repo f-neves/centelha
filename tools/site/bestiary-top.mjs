@@ -18,8 +18,8 @@
 // e os cartões do rodapé (os três `<template>`), bloco a bloco, com os links e
 // a impressão do texto de cada bloco, e os botões do rodapé (fatia 3). Fica de
 // fora o selo
-// "Sem imagem": ele depende de haver arquivo de imagem, e o site atual tem a
-// galeria inteira, que aqui só chega com o domínio (R43).
+// "Sem imagem": ele depende de haver arquivo de imagem, e até o ADR 0012 a
+// galeria inteira não vinha para cá (R43).
 import { writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { detectBase, launch, serve } from './cdp.mjs';
@@ -245,8 +245,8 @@ export function printBlocks(key, value) {
  * impressão da lista. */
 export function printField(key, value) {
   // O `data-semimg` vai sem o valor, como o selo "Sem imagem" (fora desde a
-  // fatia 1): ele depende de haver o arquivo da imagem, e o site atual tem a
-  // galeria inteira, que aqui só chega com o domínio (R43). O campo `semimg`
+  // fatia 1): ele depende de haver o arquivo da imagem, e até o ADR 0012 a
+  // galeria inteira não vinha para cá (R43). O campo `semimg`
   // confere que o atributo e o selo dizem o mesmo.
   if (key === 'dados') return value.map(([n, v]) => [n, n === 'data-semimg' ? null : n === 'data-txt' && v != null ? textPrint(v) : v]);
   if (key === 'refs') return [value.length, textPrint(value.join('|'))];
