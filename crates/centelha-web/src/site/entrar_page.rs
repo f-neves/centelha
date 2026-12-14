@@ -5,8 +5,9 @@
 //! página e a liga: lê o retorno do link, mostra quem já entrou ou deixa o formulário pedir o link.
 //! O pacote comum, que todas as páginas baixam, não leva o cliente do Supabase.
 //!
-//! O aviso e o formulário já saem com a visibilidade da configuração do build. Um teste confere que os
-//! `id` de `centelha_conta_api::ids` existem no HTML pronto.
+//! Como no atual, o HTML sai com o aviso de configuração escondido e o formulário à vista; o módulo os
+//! troca quando falta a configuração. Um teste confere que os `id` de `centelha_conta_api::ids` existem
+//! no HTML pronto.
 
 use leptos::prelude::*;
 
@@ -49,13 +50,13 @@ if (configured) {{
 }
 
 #[component]
-pub fn EntrarPage(base: String, accounts: bool) -> impl IntoView {
+pub fn EntrarPage(base: String) -> impl IntoView {
     let to_tables = nav::url(&base, "mesas");
     let script = mount_script(&base);
     view! {
         <div class="entrar" id=ids::ROOT data-base=base>
             <h1>{TITLE}</h1>
-            <div id="auth-setup" class="aviso" hidden=accounts>
+            <div id="auth-setup" class="aviso" hidden>
                 <strong>"Área de contas ainda não configurada."</strong>
                 <p class="muted">"Falta ligar o Supabase (banco + login). Veja " <code>"supabase/README.md"</code> " no projeto."</p>
             </div>
@@ -67,7 +68,7 @@ pub fn EntrarPage(base: String, accounts: bool) -> impl IntoView {
                     <a href=to_tables>"Ir para Mesas / Fichas"</a>
                 </p>
             </div>
-            <div id="auth-forms" hidden=!accounts>
+            <div id="auth-forms">
                 <form class="entrar-form" id=ids::FORM novalidate>
                     <p>
                         "Escreva o e-mail da sua conta. Enviamos um link que entra direto, sem senha: "

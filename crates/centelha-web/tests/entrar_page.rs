@@ -78,8 +78,8 @@ fn the_page_has_the_whole_text_without_webassembly() {
     ] {
         assert!(html.contains(needle), "falta {needle}");
     }
-    let accounts = html.contains("<meta name=\"centelha-supabase-url\"");
-    for (id, hidden) in [("auth-setup", accounts), ("auth-forms", !accounts)] {
+    // como no atual: o aviso sai escondido e o formulário à vista; o módulo troca sem a configuração
+    for (id, hidden) in [("auth-setup", true), ("auth-forms", false)] {
         let (_, tail) = html.split_once(&format!("id=\"{id}\"")).unwrap();
         let (attrs, _) = tail.split_once('>').unwrap();
         assert_eq!(attrs.contains(" hidden"), hidden, "{id}: {attrs}");
@@ -106,29 +106,6 @@ fn the_page_has_the_whole_text_without_webassembly() {
     assert!(html.contains("meta[name=\"centelha-supabase-url\"]"));
     assert!(html.contains("getElementById(\"auth-setup\").hidden = configured"));
     assert!(html.contains("getElementById(\"auth-forms\").hidden = !configured"));
-}
-
-#[test]
-fn the_notice_and_the_form_follow_the_configuration_of_the_build() {
-    use leptos::prelude::*;
-    let attrs = |html: &str, id: &str| -> String {
-        let (_, tail) = html.split_once(&format!("id=\"{id}\"")).unwrap();
-        tail.split_once('>').unwrap().0.to_string()
-    };
-    for accounts in [true, false] {
-        let html =
-            view! { <entrar_page::EntrarPage base="/centelha/".to_string() accounts/> }.to_html();
-        assert_eq!(
-            attrs(&html, "auth-setup").contains(" hidden"),
-            accounts,
-            "{accounts}"
-        );
-        assert_eq!(
-            attrs(&html, "auth-forms").contains(" hidden"),
-            !accounts,
-            "{accounts}"
-        );
-    }
 }
 
 #[test]

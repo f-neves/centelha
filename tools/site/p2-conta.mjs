@@ -152,7 +152,7 @@ export async function checkAccountPart(env, rel, ctx, viewer) {
   if (viewer === 'entrar sem configuração') {
     const { page, hydrateMs } = await open(rel, { header: true });
     summary = `ilhas em ${hydrateMs} ms`;
-    // O HTML do CI sai com a configuração. O módulo mostra o aviso quando os metadados são retirados.
+    // O HTML sai com o aviso escondido, como no atual; o módulo o mostra quando faltam os metadados.
     await page.waitFor("document.querySelector('#auth-setup')?.getClientRects().length > 0", 5000)
       .catch(() => problem('o aviso da configuração não apareceu'));
     const setup = await ev(page, "document.querySelector('#auth-setup.aviso')?.innerText");
