@@ -136,7 +136,7 @@ O que machuca não é a altura, é a **velocidade na hora do impacto**. Essa vel
 | 200 m | 47 m/s |
 | 500 m ou mais | 54 a 55 m/s |
 
-Disso sai uma consequência que vale saber antes de rolar qualquer coisa: **cair de mil metros machuca praticamente o mesmo que cair de duzentos.** Do alto de uma torre para o alto de uma montanha, a diferença é narrativa.
+Disso sai uma consequência que vale saber antes de rolar qualquer coisa: **cair de mil metros machuca praticamente o mesmo que cair de trezentos.** Do alto de uma torre para o alto de uma montanha, a diferença é narrativa.
 
 ### O dano
 
@@ -316,7 +316,7 @@ A Mínima não cansa: é carregar, e vale a tabela de carga. Com Vigor 3, quem s
 | **Pesada** | 3P/4 | 46% a 0 | arrasta, poucos passos, e cada passo custa |
 | **Máxima** | P | **0** | ergue e segura; não vai a lugar nenhum |
 
-A conta é `velocidade = 1 − (peso ÷ 3P/4)^1,5`. A ficha faz essa conta sozinha.
+A conta é `velocidade = 1 − (peso ÷ (3P/4))^1,5` até o peso 3P/4. Acima disso, a velocidade é 0. A ficha faz essa conta sozinha.
 
 O expoente não foi escolhido, foi medido. Quinze soldados com mochila carregada andam a 96% do passo normal levando 22% do próprio peso, 87% levando 44% e 76% levando 66%: ajustar uma potência a esses três pontos dá 1,62, com resíduo menor que um ponto percentual. Somando o sprint com colete lastrado, o erro fica no fundo do poço em **1,5**. A mesma curva, esticada até zerar em 3P/4, erra em média menos de dois pontos percentuais contra tudo que se mediu.
 

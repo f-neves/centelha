@@ -5,7 +5,7 @@ titulo: "Quase-Acerto"
 resumo: "Errar por pouco ainda raspa: a válvula de dano que mantém o combate vivo mesmo contra guardas altas."
 ---
 
-No [Combate](/regras/combate), um ataque acerta quando a soma supera a Defesa. Mas **errar por pouco não é errar de tudo**: a lâmina ainda roça e a flecha ainda risca o couro.
+No [Combate](/regras/combate), um ataque acerta quando a soma supera a Defesa. Mas **errar por pouco não é errar de todo**: a lâmina ainda roça e a flecha ainda risca o couro.
 
 O Quase-Acerto é **regra opcional**. O Mestre decide se a mesa a usa. O que o livro diz sobre raspão vale quando a mesa usa a regra.
 
@@ -21,7 +21,7 @@ Depois de rolar o ataque e **não** superar a Defesa, compare o quanto faltou co
 
 <p class="formula">Errou por = (Defesa + 1) − total</p>
 
-Se você errou por **um valor menor ou igual à Margem**, é um raspão. O raspão causa:
+Se o ataque pode causar dano e você errou por **um valor menor ou igual à Margem**, é um raspão. O raspão causa:
 
 <p class="formula">Dano do raspão = Dano QA da arma − Redução QA da armadura + Centelha do atacante − Centelha do alvo (mínimo 0)</p>
 
@@ -31,7 +31,7 @@ Por si só, o raspão é só o arranhão. Não abre Margem de dano ([Combate](/r
 
 A Centelha entra dos dois lados. Quem golpeia com a fagulha acesa arranha mais fundo mesmo num raspão. Quem já Despertou ([Cap. V](/regras/centelha)) sente menos o arranhão, porque a Centelha do alvo desconta ponto a ponto. O Vigor não entra nessa conta.
 
-Um golpe de verdade nunca dói **menos** que o raspão do mesmo ataque. Se a Absorção deixou o dano do acerto abaixo do que o raspão teria causado, vale o raspão.
+Um golpe de verdade nunca dói **menos** que o raspão do mesmo ataque. Se a Absorção deixou o dano do acerto abaixo do que o raspão teria causado, vale o raspão. O piso vale depois do Nível de Perfuração: o golpe que não atravessa o Nível da armadura resvala, com dano 0.
 
 <div class="callout exemplo"><span class="lbl">Exemplo</span>
 <p>Sora (Centelha 3) ataca um cavaleiro de <strong>placa</strong>, sem Centelha, com a <strong>espada longa</strong> (dano médio 3,5, arma média). Ela rola <strong>13</strong> contra Defesa <strong>16</strong>. Precisava de 17, então errou por <strong>4</strong>.</p>
@@ -41,7 +41,7 @@ Um golpe de verdade nunca dói **menos** que o raspão do mesmo ataque. Se a Abs
 
 ## A lógica das classes
 
-Os valores são **fixos por classe**: nada de campo por arma. A classe da arma vem do **dano médio** dela. Com o dado e o bônus de dano do catálogo, a conta é `dado × 3,5 + bônus de dano`. Até **2** é leve, de **2,5 a 5,5** é média, **6 ou mais** é pesada.
+Os valores são **fixos por classe**: nada de campo por arma. A classe da arma vem do **dano médio** dela. Com o dado e o bônus de dano do catálogo, a conta é `dado × 3,5 + bônus de dano`. Até **2** é leve, de **2,5 a 5,5** é média, **6 ou mais** é pesada. Ataques que só impõem estado, como a Rede, não raspam.
 
 É o dano da ARMA, e não o do personagem. A Força de quem empunha não muda a classe, senão o mesmo aço raspava diferente em duas mãos.
 

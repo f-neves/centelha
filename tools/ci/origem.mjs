@@ -1,16 +1,13 @@
-// Prova de que o conteúdo e as referências de paridade vêm do mesmo commit do
-// site atual.
+// Confere se as referências de paridade vêm do commit de partida do conteúdo.
 //
 //   node tools/ci/origem.mjs [raiz do repositório]
 //   node tools/ci/origem.mjs --autoteste
 //
-// Lê o commit do `content/ORIGEM.txt` (a linha `commit: <hash>`, gravada pelo
-// `cargo xtask sync-content`) e o `source` de cada referência em
+// Lê o commit do `content/ORIGEM.txt` (a linha `commit: <hash>` da cópia inicial) e o `source` de cada referência em
 // `tests/parity/*.json` (o `source.json` é o próprio bloco). Falha quando
 // alguma referência traz `commit` ou `contentCommit` diferente do da origem,
 // ou não traz o `commit`. Também falha quando não pode conferir: sem o
-// `ORIGEM.txt`, sem a linha do commit, ou nenhuma referência lida. Uma cópia
-// nova de conteúdo com uma referência esquecida no commit antigo não passa.
+// `ORIGEM.txt`, sem a linha do commit, ou nenhuma referência lida.
 //
 // Também confere as referências lidas do site atual montado, fora de `tests/parity/`:
 // os JSON de `tools/site/` e `crates/centelha-web/tests/sheet-name-order.json` (o campo
@@ -106,7 +103,7 @@ export function conferir(raiz) {
 function relatar(r) {
   const l = [`origem: content/ORIGEM.txt em ${r.origem ? r.origem.slice(0, 8) : '?'}; ${r.lidas} referências conferidas em tests/parity e ${r.lidasSite} em tools/site e nos testes dos crates`];
   for (const p of r.problemas) l.push(`FALHA ${p}`);
-  if (!r.problemas.length) l.push('todas as referências vêm do mesmo commit do conteúdo');
+  if (!r.problemas.length) l.push('todas as referências vêm do commit de partida do conteúdo');
   return l;
 }
 
@@ -130,8 +127,8 @@ function autoteste() {
     { nome: 'referência de tools/site sem fonte', origem: A, refs: parity, site: { 'tools/site/sheet-trait-modal.json': { traits: [] } }, espera: /tools\/site\/sheet-trait-modal\.json: sem "fonte"/ },
     { nome: 'ordem dos nomes da ficha esquecida no commit antigo', origem: A, refs: parity, site: { 'crates/centelha-web/tests/sheet-name-order.json': { fonte: B } }, espera: /sheet-name-order\.json: fonte 67d49849/ },
     { nome: 'amostra do card em outro commit', origem: A, refs: parity, site: { 'crates/centelha-telas/tests/card_casos.json': { source: fonte(B) } }, espera: /card_casos\.json: source\.commit 67d49849/ },
-    { nome: 'a ordem dos nomes da ficha sumiu', origem: A, refs: parity, site: { 'crates/centelha-telas/tests/card_casos.json': { source: fonte(A) } }, espera: /sheet-name-order\.json: não existe/ },
-    { nome: 'a amostra do card sumiu', origem: A, refs: parity, site: { 'crates/centelha-web/tests/sheet-name-order.json': { fonte: A } }, espera: /card_casos\.json: não existe/ },
+    { nome: 'a ordem dos nomes da ficha sumiu', origem: A, refs: parity, site: { 'crates/centelha-web/tests/sheet-name-order.json': null }, espera: /sheet-name-order\.json: não existe/ },
+    { nome: 'a amostra do card sumiu', origem: A, refs: parity, site: { 'crates/centelha-telas/tests/card_casos.json': null }, espera: /card_casos\.json: não existe/ },
     { nome: 'um arquivo de tools/site a menos não é problema', origem: A, refs: parity, site: { ...fixos(A), 'tools/site/bestiary-top.json': { fonte: A } }, espera: null },
   ];
   let erradas = 0;
@@ -139,9 +136,10 @@ function autoteste() {
     const r = join(raiz, String(i));
     mkdirSync(join(r, 'content'), { recursive: true });
     mkdirSync(join(r, 'tests', 'parity'), { recursive: true });
-    writeFileSync(join(r, 'content', 'ORIGEM.txt'), `Origem do conteúdo.\n\n${c.origem ? `commit: ${c.origem}\n` : ''}data do commit: 2026-12-03\n`);
+    writeFileSync(join(r, 'content', 'ORIGEM.txt'), `Origem do conteúdo. Desde 14/12/2026, content/ é editado neste repositório.\n\n${c.origem ? `commit: ${c.origem}\n` : ''}data do commit: 2026-12-03\n`);
     for (const [n, j] of Object.entries(c.refs)) writeFileSync(join(r, 'tests', 'parity', n), JSON.stringify(j));
-    for (const [rel, j] of Object.entries(c.site ?? {})) {
+    for (const [rel, j] of Object.entries({ ...fixos(A), ...c.site })) {
+      if (j === null) continue;
       mkdirSync(join(r, ...rel.split('/').slice(0, -1)), { recursive: true });
       writeFileSync(join(r, ...rel.split('/')), JSON.stringify(j));
     }

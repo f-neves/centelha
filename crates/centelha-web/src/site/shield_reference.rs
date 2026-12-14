@@ -2,8 +2,8 @@
 //! cena, tiradas de `regras.json` no build: a régua de Dificuldade, os limiares de ferimento, os modificadores de
 //! combate (com o teto dos bônus e o porte no acerto) e a Defesa zerada.
 //!
-//! O HTML sai igual ao do frontmatter do site atual (`tests/parity/shield-page.json`, campo `reference`, de
-//! `tools/parity/shield-page.mjs`, que roda o JSX da fonte com o `regras.json`).
+//! O teste compara o HTML com o do site anterior (`tests/parity/shield-page.json`, campo `reference`)
+//! e aplica as mudanças aprovadas à referência em memória.
 
 use leptos::serde_json::Value;
 
@@ -174,6 +174,27 @@ mod tests {
         )
         .unwrap();
         let got = format!("<div class=\"ref-rapida\">{}</div>", inner_html(&rules));
-        assert_eq!(got, parity["reference"].as_str().unwrap());
+        let changes: Value = leptos::serde_json::from_str(include_str!(
+            "../../../../tools/parity/approved-changes.json"
+        ))
+        .unwrap();
+        let change = &changes["shield"];
+        let mut want = parity["reference"].as_str().unwrap().to_owned();
+        for sum in change["sums"].as_array().unwrap() {
+            let sum = sum.as_str().unwrap();
+            let cell = |key: &str| {
+                let label = change[key].as_str().unwrap();
+                format!("<td class=\"muted\">{sum} · {label}</td>")
+            };
+            let old = cell("before");
+            assert_eq!(
+                want.matches(&old).count(),
+                1,
+                "decisão {}",
+                change["question"]
+            );
+            want = want.replacen(&old, &cell("after"), 1);
+        }
+        assert_eq!(got, want);
     }
 }

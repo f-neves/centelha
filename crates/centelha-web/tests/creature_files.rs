@@ -8,8 +8,13 @@
     reason = "arquivo de teste: a falha do teste é o aviso"
 )]
 
+#[path = "../../../tools/parity/approved-creatures.rs"]
+mod approved;
+
+use std::borrow::Cow;
 use std::path::{Path, PathBuf};
 
+use centelha_engine::bestiary_source::js_compact;
 use centelha_web::site::creature_files::{CREATURE_DIR, creature_files, write_creature_files};
 use leptos::serde_json::{self, Value};
 use sha1::{Digest, Sha1};
@@ -29,6 +34,16 @@ fn sha1_hex(text: &str) -> String {
         .fold(String::new(), |s, b| format!("{s}{b:02x}"))
 }
 
+fn reference_text<'a>(changes: &Value, id: &str, text: &'a str) -> Cow<'a, str> {
+    let Some(change) = changes["creatures"].get(id) else {
+        return Cow::Borrowed(text);
+    };
+    let mut card: Value = serde_json::from_str(text).unwrap();
+    assert_eq!(js_compact(&card), text, "{id}: a escrita do JSON mudou");
+    approved::restore(id, change, "route", &mut card);
+    Cow::Owned(js_compact(&card))
+}
+
 #[test]
 fn every_creature_file_is_the_text_the_current_site_serves() {
     let r = reference();
@@ -36,10 +51,12 @@ fn every_creature_file_is_the_text_the_current_site_serves() {
     assert_eq!(want.len() as u64, r["count"].as_u64().unwrap());
     let got = creature_files(&repo().join("content")).unwrap();
     assert_eq!(got.len(), want.len());
+    let changes: Value = serde_json::from_str(approved::CHANGES).unwrap();
     let mut wrong = Vec::new();
     for ((id, text), w) in got.iter().zip(want) {
         assert_eq!(id, w["id"].as_str().unwrap(), "a ordem");
-        if text.len() as u64 != w["bytes"].as_u64().unwrap() || sha1_hex(text) != w["sha1"] {
+        let text = reference_text(&changes, id, text);
+        if text.len() as u64 != w["bytes"].as_u64().unwrap() || sha1_hex(&text) != w["sha1"] {
             wrong.push(id.clone());
         }
     }
@@ -53,7 +70,11 @@ fn every_creature_file_is_the_text_the_current_site_serves() {
     // as três de amostra, o texto inteiro (a diferença, se houver, se vê aqui)
     for (id, text) in r["samples"].as_object().unwrap() {
         let mine = &got.iter().find(|(i, _)| i == id).unwrap().1;
-        assert_eq!(mine, text.as_str().unwrap(), "{id}");
+        assert_eq!(
+            reference_text(&changes, id, mine),
+            text.as_str().unwrap(),
+            "{id}"
+        );
     }
 }
 

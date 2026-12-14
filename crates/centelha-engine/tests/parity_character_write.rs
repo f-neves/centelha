@@ -47,13 +47,17 @@ fn what_rust_saves_is_what_the_site_stores_and_what_the_site_wrote_reads_back() 
     let r = common::read_reference("character-write.json");
     let cases = r["cases"].as_array().unwrap();
     assert_eq!(cases.len() as u64, r["count"].as_u64().unwrap());
+    let changes = common::approved_changes();
+    let change = &changes["savedWeapon"];
     let (mut diffs, mut fields) = (Vec::new(), 0);
     for c in cases {
         let id = c["id"].as_str().unwrap();
         // ida: o Rust grava, e o que sai é a ficha que a tela guarda
         let saved = through_json(&for_saving(&cat, inputs[id]));
-        fields += compare(&format!("{id}:gravada"), &saved, &c["ficha"], &mut diffs);
-        order_diffs(&saved, &c["ficha"], &format!("{id}:gravada"), &mut diffs);
+        let mut expected = c["ficha"].clone();
+        common::apply_approved_weapon_text(&mut expected, change, &change["character-write"][id]);
+        fields += compare(&format!("{id}:gravada"), &saved, &expected, &mut diffs);
+        order_diffs(&saved, &expected, &format!("{id}:gravada"), &mut diffs);
         // volta: a ficha que o site gravou abre igual
         let read = for_reading(&cat, &c["ficha"]);
         fields += compare(&format!("{id}:leitura"), &read, &c["leitura"], &mut diffs);

@@ -4,7 +4,7 @@ Data: 26/11/2026. Estado: aceita (decisão do autor, R16).
 
 ## Contexto
 
-O conteúdo chega do site atual por cópia fiel (`cargo xtask sync-content`). As notas de revisão e de procedência de algumas criaturas citam quem fez uma estimativa pelo nome interno de um papel da equipe que revisou o bestiário ("estimativa do ...", "leitura da ..."). No site atual esses nomes ficam; no repositório em Rust, não.
+O conteúdo chegou do site anterior por cópia fiel (ver ADR 0013). As notas de revisão e de procedência de algumas criaturas citam quem fez uma estimativa pelo nome interno de um papel da equipe que revisou o bestiário ("estimativa do ...", "leitura da ..."). No site atual esses nomes ficam; no repositório em Rust, não.
 
 ## Decisão
 

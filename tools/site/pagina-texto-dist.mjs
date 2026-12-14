@@ -38,7 +38,7 @@ const cut = (s, n = 90) => (s.length > n ? s.slice(0, n - 1) + '…' : s);
 const nameOf = (rel) => rel || '(inicial)';
 const fileOf = (dist, rel) => (rel.endsWith('.html') ? join(dist, rel) : join(dist, rel, 'index.html'));
 
-/** Até `MAX_BLOCKS` blocos diferentes, lado a lado, na mesma régua do `comparePage` (sem o contador e sem as exceções nomeadas). */
+/** Até `MAX_BLOCKS` blocos diferentes, lado a lado, com as decisões e exceções aplicadas como em `comparePage`. */
 export function sideBySide(name, want, got) {
   ({ want, got } = applyPurpose(name, want, got));
   const counter = COUNTERS[name];
@@ -133,7 +133,7 @@ function selfTest() {
   if (p1.diffs.length || p1.want.blocos.length !== 1 || p1.got.blocos.length !== 1) fails.push(`exceções da recompensa: ${JSON.stringify(p1)}`);
   const p2 = applyPurpose('recompensa', rc([{ k: 'h2', c: '', t: 'x' }]), rc([{ k: 'h2', c: '', t: 'x' }]));
   if (p2.diffs.length !== 3) fails.push(`exceção sem bloco não reprovou: ${JSON.stringify(p2.diffs)}`);
-  if (applyPurpose('mestre', rc([]), rc([])).diffs.length) fails.push('página sem exceção acusou diferença');
+  if (applyPurpose('arcano', rc([]), rc([])).diffs.length) fails.push('página sem exceção acusou diferença');
   for (const f of fails) console.log(`FALHA ${f}`);
   if (fails.length) process.exit(1);
   console.log('ok: pagina-texto-dist, autoteste');

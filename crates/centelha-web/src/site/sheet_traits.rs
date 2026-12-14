@@ -23,7 +23,6 @@ use super::nav;
 
 /// Os textos que o site atual escreve no próprio código da ficha (o
 /// `TRACO_DESC` de `ficha-engine.ts`), e não no `content/`.
-const SPARK_TEXT: &str = "O nível de poder pessoal. A régua vai de 0 a 12, mas o personagem para em 6 (Semideus): acima disso não se destrava Proeza nenhuma, e os degraus divinos são do bestiário. Destrava os níveis das Proezas e dimensiona Energia e Mana.";
 const WILLPOWER_TEXT: &str = "Reserva de determinação (0 a 12, piso 0, custo ×2 por nível). Gasta-se para potencializar ações, resistir a medo e manipulação, e conjurar.";
 const APPEARANCE_TEXT: &str = "Traço próprio (0 a 12, piso 0, custo ×2 por nível). Modificador direcional na jogada social: ajuda alinhado (seduzir, impressionar) e atrapalha invertido (intimidar). A Compostura mascara parte dele.";
 /// A Secundária livre e a Secundária sem descrição (o `openTraitModal`).
@@ -31,7 +30,11 @@ const FREE_SECONDARY_TEXT: &str = "Uma Secundária criada nesta mesa, fora do ca
 const SECONDARY_FALLBACK_TEXT: &str = "Conhecimento ou ofício específico, de custo reduzido. Segue a mesma escala de competência das primárias.";
 
 /// O JSON do bloco `ficha-traco`, pronto para ir dentro de um `<script>`.
-pub fn trait_data(content_dir: &Path, base: &str) -> Result<String, SiteError> {
+pub(crate) fn trait_data(
+    content_dir: &Path,
+    base: &str,
+    spark_text: &str,
+) -> Result<String, SiteError> {
     let path = content_dir.join("data").join("regras.json");
     let text = std::fs::read_to_string(&path).map_err(super::io_error(&path))?;
     let rules: Json = leptos::serde_json::from_str(&text).map_err(|e| {
@@ -78,7 +81,7 @@ pub fn trait_data(content_dir: &Path, base: &str) -> Result<String, SiteError> {
     }
     kinds.insert(
         "centelha".into(),
-        fixed("Centelha", SPARK_TEXT, "escalaCentelha", "regras/centelha"),
+        fixed("Centelha", spark_text, "escalaCentelha", "regras/centelha"),
     );
     kinds.insert(
         "willpower".into(),

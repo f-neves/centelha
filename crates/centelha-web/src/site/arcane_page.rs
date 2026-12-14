@@ -1,11 +1,10 @@
 //! A página `arcano/` (O Arcano): o panorama da feitiçaria, as seis
 //! Tradições, as Escolas e o resumo de uma linha de cada Arte.
 //!
-//! Port de `src/pages/arcano.astro` do site atual, na cópia do `content/`
-//! (`content/ORIGEM.txt`). A prosa e os resumos são texto da página no site
-//! atual, e aqui também: uma troca lá entra à mão aqui (a conferência do
-//! texto das páginas, no CI, avisa). Do dado vêm a nota da fronteira
-//! (`regras.arcano.efeitos.fronteira`) e as Artes, com a categoria.
+//! Port de `src/pages/arcano.astro` do site anterior, no commit de partida
+//! (`content/ORIGEM.txt`). A prosa e os resumos estão neste módulo. Do dado
+//! vêm a nota da fronteira (`regras.arcano.efeitos.fronteira`) e as Artes,
+//! com a categoria.
 //!
 //! Diferença de propósito (tarefa 060): uma Arte sem resumo, ou um resumo de
 //! Arte que não existe, para a geração dizendo qual (no site atual, a Arte

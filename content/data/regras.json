@@ -60,7 +60,7 @@
     {
       "nivel": 4,
       "rotulo": "Campeão",
-      "texto": "Feitos conhecidos em muitos lugares; começa a quebrar as leis da física. Proezas até o nível 4."
+      "texto": "Feitos conhecidos em muitos lugares; começa a quebrar as leis da física. As Proezas chegam ao nível 4 e começam a abrir Atributos acima de 6. Quanto cada nível de Centelha acima de 4 libera ainda está em calibração."
     },
     {
       "nivel": 5,
@@ -70,12 +70,12 @@
     {
       "nivel": 6,
       "rotulo": "Semideus",
-      "texto": "Material de fábula, venerado como divindade. Proezas até o nível 6 (teto). É AQUI QUE O JOGADOR PARA: a régua segue até 12, mas os degraus acima são da ficção e do bestiário."
+      "texto": "Material de fábula, venerado como divindade. Proezas até o nível 6 (teto). A régua da Centelha segue até 12."
     },
     {
       "nivel": 7,
       "rotulo": "Ascendido",
-      "texto": "Onde o jogador para e a ficção continua: o primeiro degrau que nenhum personagem alcança. Não destrava Proeza nenhuma (o teto de nível de Proeza é 6), e daí para cima a Centelha só engorda ataque, as três Defesas, Energia e Mana. Anjo maior, senhor demoníaco, dragão ancestral."
+      "texto": "A partir daqui, o personagem continua crescendo em todos os aspectos, cada vez mais depressa. O teto de nível das Proezas continua sendo 6. Anjo maior, senhor demoníaco, dragão ancestral."
     },
     {
       "nivel": 8,
@@ -103,7 +103,7 @@
       "texto": "O teto real da régua. Divindade plena, entidade cósmica: o que não se enfrenta, se negocia ou se sobrevive."
     }
   ],
-  "notaEscalaCentelha": "A régua vai de 0 a 12, e o 12 é o teto real (`M-08`). O TETO DO JOGADOR é 6, e a razão é mecânica e não de gosto: acima de 6 a Centelha não destrava Proeza nenhuma, porque o nível máximo de Proeza é 6 e o portão é 'o nível N exige Centelha >= N'. Do 7 para cima ela só engorda ataque, as três Defesas, Energia e Mana (e, na criatura, as Habilidades que passam de 6 pela regra abaixo), que é o que convém a um deus e não a um personagem. No bestiário, as Habilidades da criatura são limitadas pela Centelha: até a Centelha 6, o teto é 6; para cada ponto de Centelha acima de 6, a criatura pode ter uma Habilidade acima de 6, até o nível da Centelha (Centelha 7, uma Habilidade até 7; Centelha 8, até duas Habilidades até 8; Centelha 9, até três até 9, e assim por diante). A regra é de criatura: o personagem segue com o teto 6. Os rótulos dos degraus 7 a 12 são os que o autor escreveu (T122, D-486): 7 Ascendido, 8 Patrono, 9 Potestade, 10 Titã, 11 Divindade, 12 Primordial. Os degraus 7, 9 e 10 existem porque o bestiário já os usa: dez criaturas passam de 6, e as dez são `tipo: chefe` com `ameaça: 6`.",
+  "notaEscalaCentelha": "A régua vai de 0 a 12, e o 12 é o teto real (`M-08`). Acima de 6, o personagem continua crescendo em todos os aspectos, cada vez mais depressa: ataque, dano, Absorção, Defesas, Energia, Mana e o resto. O nível máximo das Proezas continua sendo 6, e o portão é 'o nível N exige Centelha >= N'. No bestiário, as Habilidades da criatura são limitadas pela Centelha: até a Centelha 6, o teto é 6; para cada ponto de Centelha acima de 6, a criatura pode ter uma Habilidade acima de 6, até o nível da Centelha (Centelha 7, uma Habilidade até 7; Centelha 8, até duas Habilidades até 8; Centelha 9, até três até 9, e assim por diante). Para personagens, o teto das Habilidades segue em 6. Os rótulos dos degraus 7 a 12 são os que o autor escreveu (T122, D-486): 7 Ascendido, 8 Patrono, 9 Potestade, 10 Titã, 11 Divindade, 12 Primordial. Os degraus 7, 9 e 10 existem porque o bestiário já os usa: dez criaturas passam de 6, e as dez são `tipo: chefe` com `ameaça: 6`.",
   "escalasProeza": {
     "nota": "Cada Técnica cresce conforme seu nível (1 a 6). O TIPO de melhora define a trilha e a escala. A maioria das Técnicas é 'estado' (uma capacidade, sem número). Os valores abaixo somam por cima do 2*menor(Centelha,Habilidade) que já pesa em ataque e nas 4 defesas (Reforma da Centelha, 28/09/2026).",
     "trilhas": {
@@ -634,17 +634,17 @@
     {
       "dif": 35,
       "desafio": "Lendário",
-      "aaltura": "21 · além do teto do jogador"
+      "aaltura": "21 · além da faixa do Semideus"
     },
     {
       "dif": 40,
       "desafio": "Mítico",
-      "aaltura": "24 · além do teto do jogador"
+      "aaltura": "24 · além da faixa do Semideus"
     },
     {
       "dif": 45,
       "desafio": "Semidivino",
-      "aaltura": "27+ · além do teto do jogador"
+      "aaltura": "27+ · além da faixa do Semideus"
     }
   ],
   "ferimentos": [
@@ -1193,7 +1193,7 @@
         "reducao": 5
       }
     },
-    "nota": "Errar por ≤ margem é um raspão (não passa pela Absorção normal). Valores FIXOS por classe: a classe da arma sai do DANO MÉDIO dela (ver classePorDanoMedio), e não do número de dados. A armadura SOMA seu Bônus QA à margem (o alvo blindado é maior e mais lento, então é raspado com mais frequência) e abate o dano do raspão com a Redução. Leve nica muito e raso; pesada nica raro e fundo; a placa é nicada o tempo todo, mas a redução come quase tudo. Pode receber modificadores situacionais, de encantamento, de Proeza e de magia (ver cap. Quase-Acerto)."
+    "nota": "Num ataque que pode causar dano, errar por ≤ margem é um raspão (não passa pela Absorção normal). Ataques que só impõem estado, como a Rede, não raspam. No acerto, o piso do raspão só vale depois do Nível de Perfuração. Valores FIXOS por classe: a classe da arma sai do DANO MÉDIO dela (ver classePorDanoMedio), e não do número de dados. A armadura SOMA seu Bônus QA à margem (o alvo blindado é maior e mais lento, então é raspado com mais frequência) e abate o dano do raspão com a Redução. Leve nica muito e raso; pesada nica raro e fundo; a placa é nicada o tempo todo, mas a redução come quase tudo. Pode receber modificadores situacionais, de encantamento, de Proeza e de magia (ver cap. Quase-Acerto)."
   },
   "horda": {
     "nota": "Esquadrão único: muitos capangas iguais lutam como UMA unidade. A Magnitude mede o tamanho e soma dados; o dano acumulado vira baixas. Cumpre o pilar 'um herói vence vários fracos, mas perde para a multidão'.",
@@ -1284,7 +1284,7 @@
   "arcano": {
     "tetoNivelArte": {
       "porCentelha": [2, 3, 4, 5, 6, 6, 6],
-      "nota": "O nível máximo de cada Arte é Centelha + 2, com teto 6 (o índice é a Centelha, de 0 a 6): Centelha 0 → 2; 1 → 3; 2 → 4; 3 → 5; 4, 5 ou 6 → 6. Decisão do autor de 03/10/2026 (D-006). O teto de PROEZA continua sendo a Centelha (o nível N exige Centelha >= N); não há conflito."
+      "nota": "O nível máximo de cada Arte é Centelha + 2, com teto 6 (Centelha 0 → 2; 1 → 3; 2 → 4; 3 → 5; 4 ou mais → 6). Decisão do autor de 03/10/2026 (D-006). O teto de Proeza acompanha a Centelha até 6 (o nível N exige Centelha >= N)."
     },
     "nota": "Detalhamento do uso das Artes: improviso por parâmetros, conjuração composta (espelha o combo) e Rituais. Mana = nível do Efeito mais a soma dos níveis dos parâmetros escolhidos, menos a Centelha. Não existe rolagem geral de conjuração: os efeitos MIRADOS (o que sai da mão e voa até o alvo) rolam Percepção + Acerto Arcano, e os que tocam a mente sem projétil rolam Influência + a Habilidade social do Efeito; o resto se resolve por tabela ou por Dificuldade fixa do Efeito.",
     "feiticoTicks": [
@@ -2031,7 +2031,7 @@
                 "sofre": "o dano inteiro"
               }
             ],
-            "porqueDobrar": "Dobrar funciona como teto de propósito. Sair ILESO na borda (Dif 20) é o limite do que um mortal de ponta consegue: a régua já chama esse patamar de Limite humano, e é justamente o teto de Atributo + Habilidade sem Centelha (12). Um passo além da borda, zerar o dano exige Dif 30, Sobre-humano, que a mesma régua reserva a quem tem Centelha, Proeza ou Arte turbinando a rolagem. A partir de 3 metros a Dificuldade dobrada sai da escada inteira: não é regra dizendo que é impossível, é a própria tabela dizendo isso sozinha."
+            "porqueDobrar": "Dobrar funciona como teto de propósito. Sair ILESO na borda (Dif 20) é o limite do que um mortal de ponta consegue: a régua já chama esse patamar de Limite humano, e corresponde ao teto humano de Atributo + Habilidade sem Centelha (12). O +1 racial pode levar a soma a 13. Um passo além da borda, zerar o dano exige Dif 30, Sobre-humano, que a mesma régua reserva a quem tem Centelha, Proeza ou Arte turbinando a rolagem. A partir de 3 metros a Dificuldade dobrada sai da escada inteira: não é regra dizendo que é impossível, é a própria tabela dizendo isso sozinha."
           },
           "coberturaEDesvio": "Cobertura e desvio se multiplicam. Quem está parcialmente coberto (as pernas na faixa, por exemplo) já sofre metade do dano por cobertura; se ainda passa no desvio, a metade do desvio vale sobre essa metade, e ele sofre um QUARTO do dano. Exemplo: o fogo traz 12 de dano, e o personagem tem só as pernas na faixa: 6 pela cobertura; ele passa no desvio da linha \"metade\" e sofre 3. Passando também a Dificuldade dobrada, o dano é nenhum, como sempre.",
           "condicoes": [
@@ -2679,7 +2679,7 @@
           "investindoPorTick": 7
         },
         "rajada": {
-          "nota": "A Rajada no P/G/R (D-083): P → G → G → … → R, declarada de uma vez. Cada golpe além do primeiro soma 1 Tick de Golpe e 1 de Recuperação (+2 no ciclo) e custa −1d6 acumulativo no acerto. Só corpo a corpo.",
+          "nota": "A Rajada no P/G/R (D-083): P → G → G → … → R, declarada de uma vez. Cada golpe dado além do primeiro soma 1 Tick de Golpe e 1 de Recuperação (+2 no ciclo) e custa −1d6 acumulativo no acerto. Sem alvo ao alcance, a Recuperação começa no Tick seguinte ao último golpe dado. Só corpo a corpo.",
           "golpeExtraTicksDeGolpe": 1,
           "golpeExtraTicksDeRecuperacao": 1,
           "penDadosPorGolpeExtra": -1,
@@ -2733,7 +2733,7 @@
       "zeraEm": "livre"
     },
     "rajada": {
-      "nota": "Atacar N vezes com a MESMA arma numa ação só, declarado de uma vez, sem parar no meio: P → G → G → R. Só corpo a corpo.",
+      "nota": "Atacar N vezes com a MESMA arma numa ação só, declarado de uma vez: P → G → G → R. Sem alvo ao alcance, a Recuperação começa no Tick seguinte ao último golpe dado. Só corpo a corpo.",
       "penDadosPorGolpeExtra": -1,
       "penDadosAcumula": true,
       "velocidadePorGolpeExtra": 2,
@@ -2824,7 +2824,7 @@
     "notaCouraca": "A couraca NAO e bandeira, e nao por esquecimento: a Absorcao de cada criatura ja sai do motor com a Couraca somada pelo nivel e pelo perfil (R49, D-328; src/lib/motor.ts, absorcaoDaCouraca) e vem pronta no monsters-mesa.json. Uma bandeira de tempo de execucao a somaria DUAS VEZES. A antiga couraca de porte, por tamanho, saiu do gerador em 5da94c0d. O que a bateria mede no lugar dela e o eixo do elenco: criatura grande contra criatura media."
   },
   "social": {
-    "nota": "A Régua de Relação e os dois modos, decisão de 18-19/09/2026 (ver o capítulo X, relacoes-sociais.md). O modo RÁPIDO (com dado) não move a régua (a única exceção é o Coração nas Mãos, da Voz de Mel): a Margem compra alcance do pedido, +1 nível por 6 de folga, só naquela cena. O modo DEVAGAR é o único lugar onde a conversa move a régua, fora o Coração nas Mãos. Atos movem nos dois, com passo fixo e sem rolagem.",
+    "nota": "A Régua de Relação e os dois modos, decisão de 18-19/09/2026 (ver o capítulo X, relacoes-sociais.md). O modo RÁPIDO (com dado) não move a régua em geral (o Coração nas Mãos, da Voz de Mel, sobe a relação, e ceder a Ameaça ou Chantagem derruba a relação em 1 passo, até o piso de −2): a Margem compra alcance do pedido, +1 nível por 6 de folga, só naquela cena. O modo DEVAGAR é o único lugar onde a conversa move a régua, fora o Coração nas Mãos. Atos movem nos dois, com passo fixo e sem rolagem.",
     "regua": {
       "min": -6,
       "max": 6,
@@ -2836,7 +2836,7 @@
     },
     "modoRapido": {
       "alcancePorMargem": 1,
-      "nota": "Alcance do pedido na tabela de Pedir as coisas, e nada mais. A régua não anda.",
+      "nota": "Alcance do pedido na tabela de Pedir as coisas. A régua só anda com o Coração nas Mãos ou quando o alvo cede a Ameaça ou Chantagem (queda de 1 passo, até o piso de −2).",
       "resistencia": {
         "custoBase": 1,
         "porMargem": 1,

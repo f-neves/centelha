@@ -119,6 +119,7 @@ fn keep_list(kind: Kind) -> &'static [&'static [u8; 4]] {
     clippy::cast_possible_truncation,
     reason = "o formato limita o tamanho do bloco a 32 bits; as imagens do conteúdo ficam muito abaixo disso"
 )]
+#[cfg(test)]
 pub(crate) fn strip(kind: Kind, bytes: &[u8]) -> Result<Vec<u8>, String> {
     let keep = keep_list(kind);
     let chunks = chunks_of(kind, bytes)?;

@@ -417,7 +417,7 @@ pub fn ArtsRulesPage(base: String, data: RulesData) -> impl IntoView {
             <strong>"6 níveis"</strong> ": não é preciso " <strong>"Centelha"</strong>
             " para tocar a magia (o mortal conjura com a Mana, uma reserva própria com o valor da Força de Vontade, que não se mistura com ela), e o "
             <strong>"nível máximo"</strong> " de cada Arte é " <strong>"Centelha + 2"</strong>
-            ", até 6 (Centelha 0 → 2; 1 → 3; 2 → 4; 3 → 5; 4, 5 ou 6 → 6); a profundidade (o nível da Arte) você compra e evolui um a um."
+            ", até 6 (Centelha 0 → 2; 1 → 3; 2 → 4; 3 → 5; 4 ou mais → 6); a profundidade (o nível da Arte) você compra e evolui um a um."
         </p>
         <p class="lead">
             "Dentro do seu nível, você monta o efeito girando os parâmetros. O panorama, os nomes da feitiçaria e as Tradições de ensino estão em "

@@ -153,7 +153,7 @@
       "duracao": "até alguém estancar",
       "alcance": "o da cauda",
       "area": "um alvo",
-      "efeito": "a ferida sangra sem parar; o alvo fica Sangrando",
+      "efeito": "a ferida sangra sem parar. O alvo fica Sangrando, com Sangramento igual à Margem do golpe, no mínimo 1 e no máximo 3",
       "dano": "o do golpe, e depois o do Sangrando",
       "resistencia": "nenhum",
       "limiteDeUso": "um por golpe. Sem custo"

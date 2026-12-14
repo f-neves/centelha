@@ -40,7 +40,7 @@
     "aliases": [
       "Margem de QA"
     ],
-    "definicao": "Quanto o atacante pode faltar para acertar e ainda arrancar um raspão: Bônus QA da arma + Bônus QA da armadura do alvo. Quem erra por um valor menor ou igual a ela causa o raspão. Não é a Margem dos graus de sucesso. O Quase-Acerto é regra opcional do Mestre."
+    "definicao": "Quanto o atacante pode faltar para acertar e ainda arrancar um raspão: Bônus QA da arma + Bônus QA da armadura do alvo. Um ataque que pode causar dano raspa se errar por um valor menor ou igual a ela. Não é a Margem dos graus de sucesso. O Quase-Acerto é regra opcional do Mestre."
   },
   {
     "id": "dificuldade",
@@ -48,7 +48,7 @@
     "aliases": [
       "dif"
     ],
-    "definicao": "O alvo de uma tarefa, na mesma régua de Atributo + Habilidade (5 fácil, 10 média, 15 difícil, 20 limite humano, 25 excepcional, 30 sobre-humano; acima, 35 lendário, 40 mítico e 45 semidivino, além do teto do jogador)."
+    "definicao": "O alvo de uma tarefa, na mesma régua de Atributo + Habilidade (5 fácil, 10 média, 15 difícil, 20 limite humano, 25 excepcional, 30 sobre-humano; acima, 35 lendário, 40 mítico e 45 semidivino, além da faixa do Semideus)."
   },
   {
     "id": "soak",
@@ -81,7 +81,7 @@
       "r.perf",
       "gate"
     ],
-    "definicao": "Nível de Perfuração da arma (0–3) vs Resistência à Perfuração da armadura. Só vale para o modo Perfurante: se a Perfuração da arma for menor que a Resistência, o golpe resvala (dano 0); se for igual ou maior, o gate abre e rola-se o dano menos a absorção. Cortante e Impacto não passam pelo gate. O Nível sobe só por Técnica que diga isso. Não confundir com a Penetração, que é efeito de Técnica."
+    "definicao": "Nível de Perfuração da arma (0–3) vs Resistência à Perfuração da armadura. Só vale para o modo Perfurante: se a Perfuração da arma for menor que a Resistência, o golpe resvala (dano 0); se for igual ou maior, o gate abre e rola-se o dano menos a absorção. Cortante e Impacto não passam pelo gate. O Nível sobe só por Técnica que diga isso, salvo a melhoria de qualidade. Não confundir com a Penetração, que é efeito de Técnica."
   },
   {
     "id": "penetracao",
@@ -130,7 +130,7 @@
       "essência",
       "spark"
     ],
-    "definicao": "O nível de poder pessoal (0 a 6 para o jogador, até 12 no bestiário), do mortal ao semideus. Destrava os níveis das Proezas, limita o nível das Artes (Centelha + 2) e dimensiona Energia e Mana."
+    "definicao": "O nível de poder pessoal, de 0 a 12. Destrava os níveis das Proezas até 6, limita o nível das Artes (Centelha + 2, até 6) e dimensiona Energia e Mana. Acima de 6, o personagem continua crescendo em todos os aspectos, cada vez mais depressa."
   },
   {
     "id": "vontade",

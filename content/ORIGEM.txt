@@ -1,4 +1,4 @@
-Origem do conteúdo desta pasta (gerado por `cargo xtask sync-content`; não editar à mão).
+Origem do conteúdo desta pasta. Desde 14/12/2026, content/ é editado neste repositório.
 
 commit: 6efc55c2dcb49e2481cf763bf54d5d03ba518e2c
 data do commit: 2026-12-13T16:58:38-03:00

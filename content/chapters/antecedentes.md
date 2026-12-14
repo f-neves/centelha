@@ -64,7 +64,7 @@ Dito de outro jeito: um Antecedente **encurta o caminho até a relação**, não
 
 ### Recursos
 
-*Único.* Recursos cobre sua renda e o seu patrimônio. É o que você compra, veste, monta e mantém sem precisar rolar nem pedir favor. Cobre dinheiro vivo, propriedades, crédito e padrão de vida. Na criação, o Recursos dá um pacote de equipamento de graça (o Diplomata exige Recursos 3) e uma bolsa de 4 semanas de Livre da faixa.
+*Único.* Recursos cobre sua renda e o seu patrimônio. É o que você compra, veste, monta e mantém sem precisar rolar nem pedir favor. Cobre dinheiro vivo, propriedades, crédito e padrão de vida. Na criação, o Recursos dá um pacote de equipamento de graça (o Diplomata exige Recursos 3) e uma bolsa de 4 semanas de Livre da faixa. Quando o Recursos cobre duas faixas, o Mestre escolhe a faixa pela ocupação do herói.
 
 | Nível | O que significa |
 |:---:|---|

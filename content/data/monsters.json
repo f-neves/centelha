@@ -13819,7 +13819,7 @@
      "alcance": "no ar ao redor dele",
      "area": "nuvem de raio 3 m",
      "dano": "nenhum",
-     "resistencia": "Influência + Ocultismo do basidirond contra a Defesa Mental de quem inalou, com o Resistir do livro.",
+     "resistencia": "Vigor + Resistência de quem está na nuvem contra Dificuldade 15, como contra um veneno inalado.",
      "limiteDeUso": "O corpo guarda 2 doses e produz 1 dose a cada 6 horas. Cada uso gasta 1 dose."
     },
     {
@@ -14048,7 +14048,7 @@
   "habilidadesEspeciais": [
    {
     "nome": "Nuvem de alucinação",
-    "descricao": "Quando a nuvem se forma, quem respira os esporos e falha fica Confuso. Quem prende a respiração a tempo evita a exposição. A doença dos Esporos parasitas tem sua própria regra. Ativação: libera uma dose numa ação, com o tempo de uma ação utilitária. Duração: 6 Ticks de Confuso a partir da inalação. Alcance: no ar ao redor dele. Área: nuvem de raio 3 m. Dano: nenhum. Resistência: Influência + Ocultismo do basidirond contra a Defesa Mental de quem inalou, com o Resistir do livro. Limite de uso: O corpo guarda 2 doses e produz 1 dose a cada 6 horas. Cada uso gasta 1 dose",
+    "descricao": "Quando a nuvem se forma, quem respira os esporos e falha fica Confuso. Quem prende a respiração a tempo evita a exposição. A doença dos Esporos parasitas tem sua própria regra. Ativação: libera uma dose numa ação, com o tempo de uma ação utilitária. Duração: 6 Ticks de Confuso a partir da inalação. Alcance: no ar ao redor dele. Área: nuvem de raio 3 m. Dano: nenhum. Resistência: Vigor + Resistência de quem está na nuvem contra Dificuldade 15, como contra um veneno inalado. Limite de uso: O corpo guarda 2 doses e produz 1 dose a cada 6 horas. Cada uso gasta 1 dose",
     "classe": "regra da ficha",
     "texto": "Quando a nuvem se forma, quem respira os esporos e falha fica Confuso. Quem prende a respiração a tempo evita a exposição. A doença dos Esporos parasitas tem sua própria regra",
     "campos": [
@@ -14074,7 +14074,7 @@
      },
      {
       "rotulo": "Resistência",
-      "valor": "Influência + Ocultismo do basidirond contra a Defesa Mental de quem inalou, com o Resistir do livro."
+      "valor": "Vigor + Resistência de quem está na nuvem contra Dificuldade 15, como contra um veneno inalado."
      },
      {
       "rotulo": "Limite de uso",
@@ -44785,7 +44785,7 @@
      "duracao": "até alguém estancar",
      "alcance": "o da cauda",
      "area": "um alvo",
-     "efeito": "a ferida sangra sem parar; o alvo fica Sangrando",
+     "efeito": "a ferida sangra sem parar. O alvo fica Sangrando, com Sangramento igual à Margem do golpe, no mínimo 1 e no máximo 3",
      "dano": "o do golpe, e depois o do Sangrando",
      "resistencia": "nenhum",
      "limiteDeUso": "um por golpe. Sem custo"
@@ -45122,9 +45122,9 @@
    },
    {
     "nome": "Ferida infernal",
-    "descricao": "a ferida sangra sem parar; o alvo fica Sangrando. Ativação: o golpe da Cauda que fere. Duração: até alguém estancar. Alcance: o da cauda. Área: um alvo. Dano: o do golpe, e depois o do Sangrando. Resistência: nenhum. Limite de uso: um por golpe. Sem custo",
+    "descricao": "a ferida sangra sem parar. O alvo fica Sangrando, com Sangramento igual à Margem do golpe, no mínimo 1 e no máximo 3. Ativação: o golpe da Cauda que fere. Duração: até alguém estancar. Alcance: o da cauda. Área: um alvo. Dano: o do golpe, e depois o do Sangrando. Resistência: nenhum. Limite de uso: um por golpe. Sem custo",
     "classe": "regra da ficha",
-    "texto": "a ferida sangra sem parar; o alvo fica Sangrando",
+    "texto": "a ferida sangra sem parar. O alvo fica Sangrando, com Sangramento igual à Margem do golpe, no mínimo 1 e no máximo 3",
     "campos": [
      {
       "rotulo": "Ativação",
@@ -107159,7 +107159,7 @@
     },
     {
      "titulo": "Hábitos",
-     "texto": "Alimenta se da energia vital e emocional roubada em beijos e noites de prazer, deixando a vítima exausta, obcecada ou lentamente corrompida."
+     "texto": "Alimenta-se da energia vital e emocional roubada em beijos e noites de prazer, deixando a vítima exausta, obcecada ou lentamente corrompida."
     },
     {
      "titulo": "No mundo de Centelha",
@@ -107596,7 +107596,7 @@
    },
    {
     "titulo": "Hábitos",
-    "texto": "Alimenta se da energia vital e emocional roubada em beijos e noites de prazer, deixando a vítima exausta, obcecada ou lentamente corrompida."
+    "texto": "Alimenta-se da energia vital e emocional roubada em beijos e noites de prazer, deixando a vítima exausta, obcecada ou lentamente corrompida."
    },
    {
     "titulo": "No mundo de Centelha",
@@ -168238,7 +168238,7 @@
     },
     {
      "titulo": "Hábitos",
-     "texto": "Alimenta se da energia vital e emocional roubada em beijos e noites de prazer, deixando a vítima exausta, obcecada ou lentamente corrompida."
+     "texto": "Alimenta-se da energia vital e emocional roubada em beijos e noites de prazer, deixando a vítima exausta, obcecada ou lentamente corrompida."
     },
     {
      "titulo": "No mundo de Centelha",
@@ -168645,7 +168645,7 @@
    },
    {
     "titulo": "Hábitos",
-    "texto": "Alimenta se da energia vital e emocional roubada em beijos e noites de prazer, deixando a vítima exausta, obcecada ou lentamente corrompida."
+    "texto": "Alimenta-se da energia vital e emocional roubada em beijos e noites de prazer, deixando a vítima exausta, obcecada ou lentamente corrompida."
    },
    {
     "titulo": "No mundo de Centelha",
@@ -173099,13 +173099,13 @@
      "formas": "todas",
      "classe": "regra da ficha",
      "categoria": "substancia",
-     "efeito": "Quem falha fica Dominado. A única ordem é aproximar-se das flores na primeira oportunidade de se deslocar. A vítima continua podendo se defender.",
-     "ativacao": "sopra uma dose de pólen sobre a vítima numa ação, com o tempo de uma ação utilitária",
+     "efeito": "Quando a nuvem se forma, quem respira o pólen e falha fica Dominado. A única ordem é aproximar-se das flores na primeira oportunidade de se deslocar. A vítima continua podendo se defender.",
+     "ativacao": "libera uma dose de pólen numa ação, com o tempo de uma ação utilitária",
      "duracao": "até o fim da próxima oportunidade de se mover",
-     "alcance": "perto das flores, onde o sopro alcança a vítima",
-     "area": "um alvo que respire o pólen",
+     "alcance": "no ar em volta das flores",
+     "area": "nuvem de raio 3 m",
      "dano": "nenhum",
-     "resistencia": "Influência + Ocultismo da trepadeira contra a Defesa Mental do alvo, com o Resistir do livro.",
+     "resistencia": "Vigor + Resistência de quem está na nuvem contra Dificuldade 10, como contra um veneno inalado.",
      "limiteDeUso": "O corpo guarda 2 doses e produz 1 dose a cada 6 horas. Cada uso gasta 1 dose."
     },
     {
@@ -173336,13 +173336,13 @@
   "habilidadesEspeciais": [
    {
     "nome": "Névoa de pólen",
-    "descricao": "Quem falha fica Dominado. A única ordem é aproximar-se das flores na primeira oportunidade de se deslocar. A vítima continua podendo se defender. Ativação: sopra uma dose de pólen sobre a vítima numa ação, com o tempo de uma ação utilitária. Duração: até o fim da próxima oportunidade de se mover. Alcance: perto das flores, onde o sopro alcança a vítima. Área: um alvo que respire o pólen. Dano: nenhum. Resistência: Influência + Ocultismo da trepadeira contra a Defesa Mental do alvo, com o Resistir do livro. Limite de uso: O corpo guarda 2 doses e produz 1 dose a cada 6 horas. Cada uso gasta 1 dose",
+    "descricao": "Quando a nuvem se forma, quem respira o pólen e falha fica Dominado. A única ordem é aproximar-se das flores na primeira oportunidade de se deslocar. A vítima continua podendo se defender. Ativação: libera uma dose de pólen numa ação, com o tempo de uma ação utilitária. Duração: até o fim da próxima oportunidade de se mover. Alcance: no ar em volta das flores. Área: nuvem de raio 3 m. Dano: nenhum. Resistência: Vigor + Resistência de quem está na nuvem contra Dificuldade 10, como contra um veneno inalado. Limite de uso: O corpo guarda 2 doses e produz 1 dose a cada 6 horas. Cada uso gasta 1 dose",
     "classe": "regra da ficha",
-    "texto": "Quem falha fica Dominado. A única ordem é aproximar-se das flores na primeira oportunidade de se deslocar. A vítima continua podendo se defender",
+    "texto": "Quando a nuvem se forma, quem respira o pólen e falha fica Dominado. A única ordem é aproximar-se das flores na primeira oportunidade de se deslocar. A vítima continua podendo se defender",
     "campos": [
      {
       "rotulo": "Ativação",
-      "valor": "sopra uma dose de pólen sobre a vítima numa ação, com o tempo de uma ação utilitária"
+      "valor": "libera uma dose de pólen numa ação, com o tempo de uma ação utilitária"
      },
      {
       "rotulo": "Duração",
@@ -173350,11 +173350,11 @@
      },
      {
       "rotulo": "Alcance",
-      "valor": "perto das flores, onde o sopro alcança a vítima"
+      "valor": "no ar em volta das flores"
      },
      {
       "rotulo": "Área",
-      "valor": "um alvo que respire o pólen"
+      "valor": "nuvem de raio 3 m"
      },
      {
       "rotulo": "Dano",
@@ -173362,7 +173362,7 @@
      },
      {
       "rotulo": "Resistência",
-      "valor": "Influência + Ocultismo da trepadeira contra a Defesa Mental do alvo, com o Resistir do livro."
+      "valor": "Vigor + Resistência de quem está na nuvem contra Dificuldade 10, como contra um veneno inalado."
      },
      {
       "rotulo": "Limite de uso",

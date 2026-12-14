@@ -21,6 +21,28 @@ pub(crate) fn read_reference(name: &str) -> Value {
     serde_json::from_str(&text).unwrap()
 }
 
+pub(crate) fn approved_changes() -> Value {
+    serde_json::from_str(include_str!(
+        "../../../../tools/parity/approved-changes.json"
+    ))
+    .unwrap()
+}
+
+pub(crate) fn apply_approved_weapon_text(reference: &mut Value, change: &Value, paths: &Value) {
+    if let Some(paths) = paths.as_array() {
+        for path in paths {
+            let path = path.as_str().unwrap();
+            let text = reference.pointer_mut(path).unwrap();
+            assert_eq!(
+                *text, change["before"],
+                "decisão {}, campo {path}",
+                change["question"]
+            );
+            *text = change["after"].clone();
+        }
+    }
+}
+
 /// Um número da saída do Rust como o JSON da referência o guarda.
 pub(crate) fn num(x: f64) -> Value {
     Value::Number(

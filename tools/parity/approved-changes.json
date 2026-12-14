@@ -1,0 +1,2245 @@
+{
+  "pages": {
+    "artes/regras": [
+      {
+        "at": 2,
+        "questions": [
+          177
+        ],
+        "before": [
+          {
+            "k": "p",
+            "c": "lead",
+            "t": "Como se conjura, o que custa e o que o alvo pode fazer a respeito. Cada \u0001Arte\u0001 tem \u00016 níveis\u0001: não é preciso \u0001Centelha\u0001 para tocar a magia (o mortal conjura com a Mana, uma reserva própria com o valor da Força de Vontade, que não se mistura com ela), e o \u0001nível máximo\u0001 de cada Arte é \u0001Centelha + 2\u0001, até 6 (Centelha 0 → 2; 1 → 3; 2 → 4; 3 → 5; 4, 5 ou 6 → 6); a profundidade (o nível da Arte) você compra e evolui um a um."
+          }
+        ],
+        "after": [
+          {
+            "k": "p",
+            "c": "lead",
+            "t": "Como se conjura, o que custa e o que o alvo pode fazer a respeito. Cada \u0001Arte\u0001 tem \u00016 níveis\u0001: não é preciso \u0001Centelha\u0001 para tocar a magia (o mortal conjura com a Mana, uma reserva própria com o valor da Força de Vontade, que não se mistura com ela), e o \u0001nível máximo\u0001 de cada Arte é \u0001Centelha + 2\u0001, até 6 (Centelha 0 → 2; 1 → 3; 2 → 4; 3 → 5; 4 ou mais → 6); a profundidade (o nível da Arte) você compra e evolui um a um."
+          }
+        ]
+      },
+      {
+        "at": 210,
+        "questions": [
+          179
+        ],
+        "before": [
+          {
+            "k": "p",
+            "c": "",
+            "t": "Dobrar funciona como teto de propósito. Sair ILESO na borda (Dif 20) é o limite do que um mortal de ponta consegue: a régua já chama esse patamar de Limite humano, e é justamente o teto de Atributo + Habilidade sem Centelha (12). Um passo além da borda, zerar o dano exige Dif 30, Sobre-humano, que a mesma régua reserva a quem tem Centelha, Proeza ou Arte turbinando a rolagem. A partir de 3 metros a Dificuldade dobrada sai da escada inteira: não é regra dizendo que é impossível, é a própria tabela dizendo isso sozinha."
+          }
+        ],
+        "after": [
+          {
+            "k": "p",
+            "c": "",
+            "t": "Dobrar funciona como teto de propósito. Sair ILESO na borda (Dif 20) é o limite do que um mortal de ponta consegue: a régua já chama esse patamar de Limite humano, e corresponde ao teto humano de Atributo + Habilidade sem Centelha (12). O +1 racial pode levar a soma a 13. Um passo além da borda, zerar o dano exige Dif 30, Sobre-humano, que a mesma régua reserva a quem tem Centelha, Proeza ou Arte turbinando a rolagem. A partir de 3 metros a Dificuldade dobrada sai da escada inteira: não é regra dizendo que é impossível, é a própria tabela dizendo isso sozinha."
+          }
+        ]
+      }
+    ],
+    "glossario": [
+      {
+        "at": 7,
+        "questions": [
+          177
+        ],
+        "before": [
+          {
+            "k": "dd",
+            "c": "",
+            "t": "O nível de poder pessoal (0 a 6 para o jogador, até 12 no bestiário), do mortal ao semideus. Destrava os níveis das Proezas, limita o nível das Artes (Centelha + 2) e dimensiona Energia e Mana. \u0001 · também: essência, spark\u0001"
+          }
+        ],
+        "after": [
+          {
+            "k": "dd",
+            "c": "",
+            "t": "O nível de poder pessoal, de 0 a 12. Destrava os níveis das Proezas até 6, limita o nível das Artes (Centelha + 2, até 6) e dimensiona Energia e Mana. Acima de 6, o personagem continua crescendo em todos os aspectos, cada vez mais depressa. \u0001 · também: essência, spark\u0001"
+          }
+        ]
+      },
+      {
+        "at": 17,
+        "questions": [
+          177
+        ],
+        "before": [
+          {
+            "k": "dd",
+            "c": "",
+            "t": "O alvo de uma tarefa, na mesma régua de Atributo + Habilidade (5 fácil, 10 média, 15 difícil, 20 limite humano, 25 excepcional, 30 sobre-humano; acima, 35 lendário, 40 mítico e 45 semidivino, além do teto do jogador). \u0001 · também: dif\u0001"
+          }
+        ],
+        "after": [
+          {
+            "k": "dd",
+            "c": "",
+            "t": "O alvo de uma tarefa, na mesma régua de Atributo + Habilidade (5 fácil, 10 média, 15 difícil, 20 limite humano, 25 excepcional, 30 sobre-humano; acima, 35 lendário, 40 mítico e 45 semidivino, além da faixa do Semideus).\u0001 · também: dif\u0001"
+          }
+        ]
+      },
+      {
+        "at": 35,
+        "questions": [
+          185
+        ],
+        "before": [
+          {
+            "k": "dd",
+            "c": "",
+            "t": "Quanto o atacante pode faltar para acertar e ainda arrancar um raspão: Bônus QA da arma + Bônus QA da armadura do alvo. Quem erra por um valor menor ou igual a ela causa o raspão. Não é a Margem dos graus de sucesso. O Quase-Acerto é regra opcional do Mestre. \u0001 · também: Margem de QA\u0001"
+          }
+        ],
+        "after": [
+          {
+            "k": "dd",
+            "c": "",
+            "t": "Quanto o atacante pode faltar para acertar e ainda arrancar um raspão: Bônus QA da arma + Bônus QA da armadura do alvo. Um ataque que pode causar dano raspa se errar por um valor menor ou igual a ela. Não é a Margem dos graus de sucesso. O Quase-Acerto é regra opcional do Mestre.\u0001 · também: Margem de QA\u0001"
+          }
+        ]
+      },
+      {
+        "at": 39,
+        "questions": [
+          174
+        ],
+        "before": [
+          {
+            "k": "dd",
+            "c": "",
+            "t": "Nível de Perfuração da arma (0–3) vs Resistência à Perfuração da armadura. Só vale para o modo Perfurante: se a Perfuração da arma for menor que a Resistência, o golpe resvala (dano 0); se for igual ou maior, o gate abre e rola-se o dano menos a absorção. Cortante e Impacto não passam pelo gate. O Nível sobe só por Técnica que diga isso. Não confundir com a Penetração, que é efeito de Técnica. \u0001 · também: resistência à perfuração, r.perf, gate\u0001"
+          }
+        ],
+        "after": [
+          {
+            "k": "dd",
+            "c": "",
+            "t": "Nível de Perfuração da arma (0–3) vs Resistência à Perfuração da armadura. Só vale para o modo Perfurante: se a Perfuração da arma for menor que a Resistência, o golpe resvala (dano 0); se for igual ou maior, o gate abre e rola-se o dano menos a absorção. Cortante e Impacto não passam pelo gate. O Nível sobe só por Técnica que diga isso, salvo a melhoria de qualidade. Não confundir com a Penetração, que é efeito de Técnica.\u0001 · também: resistência à perfuração, r.perf, gate\u0001"
+          }
+        ]
+      }
+    ],
+    "regras/acoes-corpo-e-movimento": [
+      {
+        "at": 78,
+        "questions": [
+          178
+        ],
+        "before": [
+          {
+            "k": "p",
+            "c": "",
+            "t": "Disso sai uma consequência que vale saber antes de rolar qualquer coisa: \u0001cair de mil metros machuca praticamente o mesmo que cair de duzentos.\u0001 Do alto de uma torre para o alto de uma montanha, a diferença é narrativa."
+          }
+        ],
+        "after": [
+          {
+            "k": "p",
+            "c": "",
+            "t": "Disso sai uma consequência que vale saber antes de rolar qualquer coisa: \u0001cair de mil metros machuca praticamente o mesmo que cair de trezentos.\u0001 Do alto de uma torre para o alto de uma montanha, a diferença é narrativa."
+          }
+        ]
+      },
+      {
+        "at": 187,
+        "questions": [
+          180
+        ],
+        "before": [
+          {
+            "k": "p",
+            "c": "",
+            "t": "A conta é \u0001velocidade = 1 − (peso ÷ 3P/4)^1,5\u0001. A ficha faz essa conta sozinha."
+          }
+        ],
+        "after": [
+          {
+            "k": "p",
+            "c": "",
+            "t": "A conta é \u0001velocidade = 1 − (peso ÷ (3P/4))^1,5\u0001 até o peso 3P/4. Acima disso, a velocidade é 0. A ficha faz essa conta sozinha."
+          }
+        ]
+      }
+    ],
+    "regras/acoes-e-sistema": [
+      {
+        "at": 15,
+        "questions": [
+          177
+        ],
+        "before": [
+          {
+            "k": "tr",
+            "c": "",
+            "t": "\u000135\u0001 | \u0001Lendário\u0001 | \u000121\u0001 | \u0001além do teto do jogador\u0001"
+          },
+          {
+            "k": "tr",
+            "c": "",
+            "t": "\u000140\u0001 | \u0001Mítico\u0001 | \u000124\u0001 | \u0001além do teto do jogador\u0001"
+          },
+          {
+            "k": "tr",
+            "c": "",
+            "t": "\u000145\u0001 | \u0001Semidivino\u0001 | \u000127+\u0001 | \u0001além do teto do jogador\u0001"
+          }
+        ],
+        "after": [
+          {
+            "k": "tr",
+            "c": "",
+            "t": "\u000135\u0001 | \u0001Lendário\u0001 | \u000121\u0001 | \u0001além da faixa do Semideus\u0001"
+          },
+          {
+            "k": "tr",
+            "c": "",
+            "t": "\u000140\u0001 | \u0001Mítico\u0001 | \u000124\u0001 | \u0001além da faixa do Semideus\u0001"
+          },
+          {
+            "k": "tr",
+            "c": "",
+            "t": "\u000145\u0001 | \u0001Semidivino\u0001 | \u000127+\u0001 | \u0001além da faixa do Semideus\u0001"
+          }
+        ]
+      },
+      {
+        "at": 19,
+        "questions": [
+          177,
+          179
+        ],
+        "before": [
+          {
+            "k": "p",
+            "c": "",
+            "t": "Como o teto mortal de Atributo + Habilidade é \u000112\u0001, tudo de 25 para cima já pede Centelha, Proeza ou Arte. É por isso que esses dois degraus se chamam Herói e Semideus. Os de cima ficam além do teto do jogador."
+          }
+        ],
+        "after": [
+          {
+            "k": "p",
+            "c": "",
+            "t": "Como o teto humano de Atributo + Habilidade é \u000112\u0001 (humanos não têm modificador racial, e o teto não conta os modificadores de raça: com o \u0001+1\u0001 racial a soma chega a 13), tudo de 25 para cima já pede Centelha, Proeza ou Arte. É por isso que esses dois degraus se chamam Herói e Semideus. Os de cima ficam além da faixa do Semideus."
+          }
+        ]
+      }
+    ],
+    "regras/acoes-oficio-e-mundo": [
+      {
+        "at": 63,
+        "questions": [
+          173
+        ],
+        "before": [
+          {
+            "k": "tr",
+            "c": "",
+            "t": "\u0001Excelente\u0001 | \u00016\u0001 | \u000116\u0001 | \u000174\u0001 | \u0001semana\u0001 | \u0001mestre em oficina de mestre, ~12 semanas\u0001"
+          }
+        ],
+        "after": [
+          {
+            "k": "tr",
+            "c": "",
+            "t": "\u0001Excelente\u0001 | \u00016\u0001 | \u000116\u0001 | \u000174\u0001 | \u0001semana\u0001 | \u0001mestre, 37 semanas em forja comum ou cerca de 12 em oficina de mestre\u0001"
+          }
+        ]
+      },
+      {
+        "at": 66,
+        "questions": [
+          173
+        ],
+        "before": [
+          {
+            "k": "p",
+            "c": "",
+            "t": "Na oficina de mestre a Dificuldade cai para 12. São seis pontos por semana, cerca de 12 semanas. \u0001Uma espada Excelente não sai numa forja de vila\u0001: exige a soma máxima humana (12) e a oficina de mestre da régua abaixo, não um bônus à parte somado por cima. (A Técnica Obra Fina, logo adiante, muda essa conta.)"
+          }
+        ],
+        "after": [
+          {
+            "k": "p",
+            "c": "",
+            "t": "\u0001Uma espada Excelente pede Ferreiro 6, e as contas da tabela são as do mestre de soma máxima humana (12).\u0001 Numa forja de vila ele leva 37 semanas; com soma 11, avança um ponto por semana e leva 74. Na oficina de mestre da régua abaixo, a Dificuldade cai para 12: são seis pontos por semana, cerca de 12 semanas. (A Técnica Obra Fina, logo adiante, muda essa conta.)"
+          }
+        ]
+      }
+    ],
+    "regras/acoes-sentidos-e-engano": [
+      {
+        "at": 38,
+        "questions": [
+          171
+        ],
+        "before": [
+          {
+            "k": "p",
+            "c": "",
+            "t": "\u0001O Valor Passivo não é um alarme ligado o tempo todo.\u0001 Ficar abaixo dele não significa, por si só, que o vigia notou alguma coisa: significa que você não passou limpo."
+          },
+          {
+            "k": "p",
+            "c": "",
+            "t": "Na Acumulada, quem avança abaixo do Passivo progride e deixa rastro ao mesmo tempo. O progresso se conta contra a Dificuldade (os 70%), e a suspeita contra o Passivo inteiro."
+          }
+        ],
+        "after": [
+          {
+            "k": "p",
+            "c": "",
+            "t": "\u0001O Valor Passivo não é um alarme ligado o tempo todo.\u0001 Não superar o Passivo não significa, por si só, que o vigia notou alguma coisa: significa que você não passou limpo."
+          },
+          {
+            "k": "p",
+            "c": "",
+            "t": "Na Acumulada, quem avança sem superar o Passivo progride e deixa rastro ao mesmo tempo. O progresso se conta contra a Dificuldade (os 70%), e a suspeita contra o Passivo inteiro."
+          }
+        ]
+      },
+      {
+        "at": 41,
+        "questions": [
+          171
+        ],
+        "before": [
+          {
+            "k": "p",
+            "c": "",
+            "t": "Um guarda de portão tem Passivo 10 e Dificuldade 7. Uma jogada de 8 avança 1. A jogada fica 2 abaixo do Passivo, na coluna \"abaixo por menos de 6\" da tabela abaixo."
+          },
+          {
+            "k": "p",
+            "c": "",
+            "t": "O que acontece depois depende do \u0001estado\u0001 dele."
+          },
+          {
+            "k": "tr",
+            "c": "",
+            "t": "\u0001Estado do vigia\u0001 | \u0001Abaixo por menos de 6\u0001 | \u0001Abaixo por 6 ou mais\u0001"
+          }
+        ],
+        "after": [
+          {
+            "k": "p",
+            "c": "",
+            "t": "Um guarda de portão tem Passivo 10 e Dificuldade 7. Uma jogada de 8 avança 1. A jogada fica 2 abaixo do Passivo, na coluna \"Não supera o Passivo, por menos de 6\" da tabela abaixo. Um total de 10 avança 3 e cai na mesma coluna."
+          },
+          {
+            "k": "p",
+            "c": "",
+            "t": "O que acontece depois depende do \u0001estado\u0001 dele. Empatar com o Passivo conta como não superar."
+          },
+          {
+            "k": "tr",
+            "c": "",
+            "t": "\u0001Estado do vigia\u0001 | \u0001Não supera o Passivo, por menos de 6\u0001 | \u0001Não supera o Passivo, por 6 ou mais\u0001"
+          }
+        ]
+      },
+      {
+        "at": 47,
+        "questions": [
+          171
+        ],
+        "before": [
+          {
+            "k": "p",
+            "c": "",
+            "t": "A leitura é simples: \u0001o estado de alerta é o que apaga a banda morta\u0001. Um guarda que já viu alguém pular o muro detecta qualquer coisa abaixo do Valor Passivo, sem tolerância. O mesmo guarda numa noite entediada deixa passar o que raspou."
+          }
+        ],
+        "after": [
+          {
+            "k": "p",
+            "c": "",
+            "t": "A leitura é simples: \u0001o estado de alerta é o que apaga a banda morta\u0001. Um guarda que já viu alguém pular o muro detecta quem não supera o Valor Passivo, sem tolerância. O mesmo guarda numa noite entediada deixa passar o que raspou."
+          }
+        ]
+      }
+    ],
+    "regras/antecedentes": [
+      {
+        "at": 31,
+        "questions": [
+          186
+        ],
+        "before": [
+          {
+            "k": "p",
+            "c": "",
+            "t": "\u0001Único.\u0001 Recursos cobre sua renda e o seu patrimônio. É o que você compra, veste, monta e mantém sem precisar rolar nem pedir favor. Cobre dinheiro vivo, propriedades, crédito e padrão de vida. Na criação, o Recursos dá um pacote de equipamento de graça (o Diplomata exige Recursos 3) e uma bolsa de 4 semanas de Livre da faixa."
+          }
+        ],
+        "after": [
+          {
+            "k": "p",
+            "c": "",
+            "t": "\u0001Único.\u0001 Recursos cobre sua renda e o seu patrimônio. É o que você compra, veste, monta e mantém sem precisar rolar nem pedir favor. Cobre dinheiro vivo, propriedades, crédito e padrão de vida. Na criação, o Recursos dá um pacote de equipamento de graça (o Diplomata exige Recursos 3) e uma bolsa de 4 semanas de Livre da faixa. Quando o Recursos cobre duas faixas, o Mestre escolhe a faixa pela ocupação do herói."
+          }
+        ]
+      }
+    ],
+    "regras/aparencia-virtudes-vontade": [
+      {
+        "at": 70,
+        "questions": [
+          181
+        ],
+        "before": [
+          {
+            "k": "p",
+            "c": "",
+            "t": "A tabela é a régua de personalidade em números. A \u0001Virtude 2\u0001 só segura a Branda, e cede na maior parte do cotidiano, que é o que ela descreve. A \u0001Virtude 5\u0001 segura quase tudo até a Séria e começa a ceder na Dura: só cede se quiser, com uma margem de azar."
+          }
+        ],
+        "after": [
+          {
+            "k": "p",
+            "c": "",
+            "t": "A tabela é a régua de personalidade em números. A \u0001Virtude 2\u0001 segura a Branda metade das vezes e a Tensa raramente (17%), e cede na maior parte do cotidiano. A \u0001Virtude 5\u0001 segura quase tudo até a Séria e começa a ceder na Dura: só cede se quiser, com uma margem de azar."
+          }
+        ]
+      }
+    ],
+    "regras/armas-e-armaduras": [
+      {
+        "at": 13,
+        "questions": [
+          185
+        ],
+        "before": [
+          {
+            "k": "li",
+            "c": "",
+            "t": "\u0001Quase-Acerto\u0001: errar por pouco ainda raspa. O raspão tem valores fixos por classe. A classe da arma vem do dano médio base. Para a armadura, vale a classe da peça. Veja \u0001Quase-Acerto\u0001.",
+            "l": [
+              [
+                "Quase-Acerto",
+                "regras/quase-acerto"
+              ]
+            ]
+          }
+        ],
+        "after": [
+          {
+            "k": "li",
+            "c": "",
+            "t": "\u0001Quase-Acerto\u0001: errar por pouco ainda raspa se o ataque puder causar dano. O raspão tem valores fixos por classe. A classe da arma vem do dano médio base. Para a armadura, vale a classe da peça. Veja \u0001Quase-Acerto\u0001.",
+            "l": [
+              [
+                "Quase-Acerto",
+                "regras/quase-acerto"
+              ]
+            ]
+          }
+        ]
+      },
+      {
+        "at": 45,
+        "questions": [
+          165
+        ],
+        "before": [
+          {
+            "k": "li",
+            "c": "",
+            "t": "\u0001Projétil rápido\u0001: só Esquiva ou escudo hábil defendem (ver \u0001Combate\u0001, Projéteis rápidos).",
+            "l": [
+              [
+                "Combate",
+                "regras/combate"
+              ]
+            ]
+          }
+        ],
+        "after": [
+          {
+            "k": "li",
+            "c": "",
+            "t": "\u0001Projétil rápido\u0001: só Esquiva ou escudo hábil defendem, salvo a Plumbata, que também se bloqueia com a arma (ver \u0001Combate\u0001, Projéteis rápidos).",
+            "l": [
+              [
+                "Combate",
+                "regras/combate"
+              ]
+            ]
+          }
+        ]
+      },
+      {
+        "at": 104,
+        "questions": [
+          174
+        ],
+        "before": [
+          {
+            "k": "tr",
+            "c": "",
+            "t": "\u0001Besta Grande\u0001 | \u0001Distância\u0001 | \u0001★P(N2)\u0001 | \u000115\u0001 | \u00011d6+8\u0001 | \u0001+1\u0001 | \u000180 m\u0001 | \u00012\u0001 | \u0001Munição, recarga \u0001parado\u0001, pesada. Arbalesta; o virote pesado (N2) fura malha, brigandina e as placas de N 2; dano bruto altíssimo, mas resvala na placa completa (N 3), salvo Técnica que suba o Nível. Máxima 300 m\u0001"
+          }
+        ],
+        "after": [
+          {
+            "k": "tr",
+            "c": "",
+            "t": "\u0001Besta Grande\u0001 | \u0001Distância\u0001 | \u0001★P(N2)\u0001 | \u000115\u0001 | \u00011d6+8\u0001 | \u0001+1\u0001 | \u000180 m\u0001 | \u00012\u0001 | \u0001Munição, recarga \u0001parado\u0001, pesada. Arbalesta; o virote pesado (N2) fura malha, brigandina e as placas de N 2; dano bruto altíssimo, mas resvala na placa completa (N 3), salvo melhoria de qualidade ou Técnica que suba o Nível. Máxima 300 m\u0001"
+          }
+        ]
+      },
+      {
+        "at": 180,
+        "questions": [
+          174
+        ],
+        "before": [
+          {
+            "k": "li",
+            "c": "",
+            "t": "\u0001Placa × Perfurante nível 0–2\u0001 (flecha, arco, lança, adaga, qualquer besta, picareta) = \u0001resvala\u0001: o Nível 3 não é vencido. A placa completa é à prova de qualquer arma de mão ou de tiro perfurante, salvo Técnica que suba o Nível de Perfuração (as Penetrantes e as Rompe-Placa)."
+          }
+        ],
+        "after": [
+          {
+            "k": "li",
+            "c": "",
+            "t": "\u0001Placa × Perfurante nível 0–2\u0001 (flecha, arco, lança, adaga, qualquer besta, picareta) = \u0001resvala\u0001: o Nível 3 não é vencido. A placa completa é à prova de qualquer arma de mão ou de tiro perfurante, salvo a melhoria de qualidade ou Técnica que suba o Nível de Perfuração (as Penetrantes e as Rompe-Placa)."
+          }
+        ]
+      }
+    ],
+    "regras/atributos": [
+      {
+        "at": 55,
+        "questions": [
+          168
+        ],
+        "before": [
+          {
+            "k": "p",
+            "c": "",
+            "t": "Esses valores só se abrem pela \u0001Centelha\u0001, o traço de nível de poder, com uma exceção. O primeiro ponto acima de 6 pode vir da herança racial (\u0001Cap. VI\u0001), que leva um Atributo a 7 mesmo em quem tem Centelha 0. \u0001Como\u0001 a Centelha eleva esse teto é assunto do \u0001capítulo da Centelha\u0001.",
+            "l": [
+              [
+                "Cap. VI",
+                "regras/racas"
+              ],
+              [
+                "capítulo da Centelha",
+                "regras/centelha"
+              ]
+            ]
+          }
+        ],
+        "after": [
+          {
+            "k": "p",
+            "c": "",
+            "t": "O teto normal é 6 na criação e para o mortal. A herança racial (\u0001Cap. VI\u0001) pode levar um Atributo a 7 mesmo em quem tem Centelha 0. A partir da \u0001Centelha 4\u0001, as \u0001Proezas\u0001 começam a abrir Atributos acima de 6. Quanto cada nível acima de 4 libera ainda está em calibração (ver \u0001Centelha\u0001).",
+            "l": [
+              [
+                "Cap. VI",
+                "regras/racas"
+              ],
+              [
+                "Centelha",
+                "regras/centelha"
+              ]
+            ]
+          }
+        ]
+      }
+    ],
+    "regras/centelha": [
+      {
+        "at": 6,
+        "questions": [
+          177
+        ],
+        "before": [
+          {
+            "k": "p",
+            "c": "",
+            "t": "A régua vai de \u00010 a 12\u0001. A \u0001faixa do jogador é de 0 a 6\u0001. A tabela abaixo mostra a parte jogável. Os seis degraus de cima são do bestiário. Cada degrau não é “um pouco mais forte”: é um \u0001salto de tier\u0001, uma mudança de natureza."
+          }
+        ],
+        "after": [
+          {
+            "k": "p",
+            "c": "",
+            "t": "A régua vai de \u00010 a 12\u0001. A tabela abaixo vai do Mortal ao Semideus, onde as Proezas chegam ao seu teto. Cada degrau não é “um pouco mais forte”: é um \u0001salto de tier\u0001, uma mudança de natureza."
+          }
+        ]
+      },
+      {
+        "at": 16,
+        "questions": [
+          168,
+          177
+        ],
+        "before": [
+          {
+            "k": "div",
+            "c": "callout.regra",
+            "t": "\u0001O teto do jogador é 6, e a régua vai até 12\u0001A tabela acima é a \u0001faixa jogável\u0001. A régua da Centelha continua depois dela, até \u000112\u0001, e os degraus de \u00017 a 12\u0001 pertencem ao bestiário e à ficção: anjos maiores, senhores demoníacos, dragões ancestrais, o Tarrasque, divindades. \u0001Nenhum personagem chega lá\u0001, e a razão é mecânica, não de gosto: acima de 6 a Centelha \u0001não destrava Proeza nenhuma\u0001, porque o nível máximo de Proeza é 6 e o portão é \u0001o nível N exige Centelha ≥ N\u0001. Do 7 para cima ela só engorda ataque, as Defesas, Energia e Mana (e, na criatura, as Habilidades que passam de 6 pela regra abaixo), que é o que convém a um deus e não a um herói. No bestiário, as Habilidades da criatura são limitadas pela Centelha: até a Centelha 6, o teto é 6; para cada ponto de Centelha acima de 6, a criatura pode ter uma Habilidade acima de 6, até o nível da Centelha (Centelha 7, uma Habilidade até 7; Centelha 8, até duas Habilidades até 8; Centelha 9, até três até 9, e assim por diante). A regra é de criatura: o personagem segue com o teto 6. O teto 6 dos Atributos também é do personagem: na criatura, a Força e o Vigor passam de 6 pela física do corpo, e o resto dos Atributos só passa de 6 com a Centelha. \u0001Os seis degraus de cima têm nome\u0001: \u00017 · Ascendido\u0001, \u00018 · Patrono\u0001, \u00019 · Potestade\u0001, \u000110 · Titã\u0001, \u000111 · Divindade\u0001 e \u000112 · Primordial\u0001."
+          }
+        ],
+        "after": [
+          {
+            "k": "div",
+            "c": "callout.regra",
+            "t": "\u0001Acima da Centelha 6\u0001A régua da Centelha continua até \u000112\u0001. Entre os seres dos degraus de 7 a 12 estão anjos maiores, senhores demoníacos, dragões ancestrais, o Tarrasque e divindades. Acima de 6, o personagem continua crescendo em todos os aspectos, cada vez mais depressa: ataque, dano, Absorção, Defesas, Energia, Mana e o resto. O nível máximo das Proezas continua sendo 6, e o portão é \u0001o nível N exige Centelha ≥ N\u0001. No bestiário, as Habilidades da criatura são limitadas pela Centelha: até a Centelha 6, o teto é 6; para cada ponto de Centelha acima de 6, a criatura pode ter uma Habilidade acima de 6, até o nível da Centelha (Centelha 7, uma Habilidade até 7; Centelha 8, até duas Habilidades até 8; Centelha 9, até três até 9, e assim por diante). Para personagens, o teto das Habilidades segue em 6. Na criatura, a Força e o Vigor passam de 6 pela física do corpo, e o resto dos Atributos só passa de 6 com a Centelha. \u0001Os seis degraus de cima têm nome\u0001: \u00017 · Ascendido\u0001, \u00018 · Patrono\u0001, \u00019 · Potestade\u0001, \u000110 · Titã\u0001, \u000111 · Divindade\u0001 e \u000112 · Primordial\u0001."
+          }
+        ]
+      },
+      {
+        "at": 22,
+        "questions": [
+          168
+        ],
+        "before": [
+          {
+            "k": "p",
+            "c": "",
+            "t": "\u00013 · Herói.\u0001 Agora os feitos assombram quem assiste. O Herói faz o sobre-humano de verdade: salta distâncias impossíveis para qualquer pessoa, ergue pesos inacreditáveis, segura sozinho uma ponte contra um pelotão inteiro (é o patamar em que um lutador aguenta cerca de \u0001vinte capangas comuns\u0001 antes de correr risco, veja a \u0001Regra de Horda\u0001), vira uma multidão com um discurso, desperta um sentimento com um simples toque. Seus Atributos começam a ultrapassar o teto mortal e suas \u0001Proezas chegam ao nível 3\u0001. É o degrau do protagonista de saga, gente sobre quem se compõem canções.",
+            "l": [
+              [
+                "Regra de Horda",
+                "regras/combate#regra-de-horda"
+              ]
+            ]
+          },
+          {
+            "k": "p",
+            "c": "",
+            "t": "\u00014 · Campeão.\u0001 Seus feitos já são conhecidos em muitos lugares. Ele começa a quebrar as leis da física. As técnicas viram coisa indecifrável para quem olha de fora. Ele enfrenta dezenas de inimigos ao mesmo tempo sem ser tragado pela maré. Seu intelecto e sua percepção alcançam patamares que beiram o sobrenatural. Suas \u0001Proezas chegam ao nível 4.\u0001 É raro a ponto de talvez existir um em cada 250. Seu nome cruza reinos e suas histórias já começam a virar lenda."
+          }
+        ],
+        "after": [
+          {
+            "k": "p",
+            "c": "",
+            "t": "\u00013 · Herói.\u0001 Agora os feitos assombram quem assiste. O Herói faz o sobre-humano de verdade: salta distâncias impossíveis para qualquer pessoa, ergue pesos inacreditáveis, segura sozinho uma ponte contra um pelotão inteiro (é o patamar em que um lutador aguenta cerca de \u0001vinte capangas comuns\u0001 antes de correr risco, veja a \u0001Regra de Horda\u0001), vira uma multidão com um discurso, desperta um sentimento com um simples toque. Suas \u0001Proezas chegam ao nível 3\u0001. É o degrau do protagonista de saga, gente sobre quem se compõem canções.",
+            "l": [
+              [
+                "Regra de Horda",
+                "regras/combate#regra-de-horda"
+              ]
+            ]
+          },
+          {
+            "k": "p",
+            "c": "",
+            "t": "\u00014 · Campeão.\u0001 Seus feitos já são conhecidos em muitos lugares. Ele começa a quebrar as leis da física. As técnicas viram coisa indecifrável para quem olha de fora. Ele enfrenta dezenas de inimigos ao mesmo tempo sem ser tragado pela maré. Seu intelecto e sua percepção alcançam patamares que beiram o sobrenatural. Suas \u0001Proezas chegam ao nível 4\u0001 e começam a abrir Atributos acima do teto mortal. É raro a ponto de talvez existir um em cada 250. Seu nome cruza reinos e suas histórias já começam a virar lenda."
+          }
+        ]
+      },
+      {
+        "at": 25,
+        "questions": [
+          177
+        ],
+        "before": [
+          {
+            "k": "p",
+            "c": "",
+            "t": "\u00016 · Semideus.\u0001 Aqui mora o que vira fábula e conto infantil. São seres que lutaram contra criaturas que não existem mais. Voam livremente. Movem-se tão rápido que são só um borrão nos olhos de quem tenta enxergá-los. Povos inteiros os veneram como divindades. Suas \u0001Proezas chegam ao nível 6\u0001, que é o teto das Proezas e o teto do jogador. A régua da Centelha segue até 12, mas do 7 para cima nenhuma Proeza nova se abre. Existe um punhado deles no mundo todo. A passagem de cada um deixa marca na própria paisagem."
+          }
+        ],
+        "after": [
+          {
+            "k": "p",
+            "c": "",
+            "t": "\u00016 · Semideus.\u0001 Aqui mora o que vira fábula e conto infantil. São seres que lutaram contra criaturas que não existem mais. Voam livremente. Movem-se tão rápido que são só um borrão nos olhos de quem tenta enxergá-los. Povos inteiros os veneram como divindades. Suas \u0001Proezas chegam ao nível 6\u0001, que é o teto das Proezas. A régua da Centelha segue até 12, mas do 7 para cima nenhuma Proeza nova se abre. Existe um punhado deles no mundo todo. A passagem de cada um deixa marca na própria paisagem."
+          }
+        ]
+      },
+      {
+        "at": 36,
+        "questions": [
+          168
+        ],
+        "before": [
+          {
+            "k": "p",
+            "c": "",
+            "t": "\u0001Autoriza o sobre-humano (no personagem).\u0001 A Centelha é também o que permite ao personagem \u0001Atributos acima de 6\u0001 (o pico mortal): cada salto de tier abre teto além do humano, liberado pelo Mestre junto com o avanço. \u0001(A tabela exata de quanto cada nível libera ainda está em calibração.)\u0001 A herança racial abre uma única exceção: o primeiro ponto acima de 6 (o 7) num Atributo, sem Centelha. Do 8 em diante, só a Centelha."
+          }
+        ],
+        "after": [
+          {
+            "k": "p",
+            "c": "",
+            "t": "\u0001Autoriza o sobre-humano (no personagem).\u0001 O teto normal dos Atributos é \u00016\u0001 na criação e para o mortal. A partir da \u0001Centelha 4\u0001, as \u0001Proezas\u0001 começam a abrir \u0001Atributos acima de 6\u0001. \u0001(Quanto cada nível de Centelha acima de 4 libera ainda está em calibração.)\u0001 A herança racial também pode levar um Atributo a 7, mesmo sem Centelha."
+          }
+        ]
+      },
+      {
+        "at": 37,
+        "questions": [
+          177
+        ],
+        "before": [
+          {
+            "k": "p",
+            "c": "",
+            "t": "\u0001Abre a profundidade das Artes.\u0001 O nível máximo de cada Arte é Centelha + 2, até 6 (Centelha 0 → 2; 1 → 3; 2 → 4; 3 → 5; 4, 5 ou 6 → 6). A Proeza é outra conta: o nível N exige Centelha ≥ N."
+          }
+        ],
+        "after": [
+          {
+            "k": "p",
+            "c": "",
+            "t": "\u0001Abre a profundidade das Artes.\u0001 O nível máximo de cada Arte é Centelha + 2, até 6 (Centelha 0 → 2; 1 → 3; 2 → 4; 3 → 5; 4 ou mais → 6). A Proeza é outra conta: o nível N exige Centelha ≥ N."
+          }
+        ]
+      }
+    ],
+    "regras/combate": [
+      {
+        "at": 12,
+        "questions": [
+          185
+        ],
+        "before": [
+          {
+            "k": "p",
+            "c": "",
+            "t": "O \u0001Quase-Acerto\u0001 (errar por pouco ainda raspa) é \u0001regra opcional\u0001: o Mestre decide se a mesa a usa, e o que o livro diz sobre raspão vale quando ela usa."
+          }
+        ],
+        "after": [
+          {
+            "k": "p",
+            "c": "",
+            "t": "O \u0001Quase-Acerto\u0001 (errar por pouco com um ataque que pode causar dano ainda raspa) é \u0001regra opcional\u0001: o Mestre decide se a mesa a usa, e o que o livro diz sobre raspão vale quando ela usa."
+          }
+        ]
+      },
+      {
+        "at": 118,
+        "questions": [
+          188
+        ],
+        "before": [
+          {
+            "k": "p",
+            "c": "",
+            "t": "Uma ação, um golpe: essa é a régua padrão. Duas coisas rendem mais: lutar com \u0001duas armas\u0001 (a seguir) ou puxar uma \u0001Rajada\u0001, vários golpes com a \u0001mesma\u0001 arma, corpo a corpo, declarados de uma vez, sem parar no meio."
+          }
+        ],
+        "after": [
+          {
+            "k": "p",
+            "c": "",
+            "t": "Uma ação, um golpe: essa é a régua padrão. Duas coisas rendem mais: lutar com \u0001duas armas\u0001 (a seguir) ou puxar uma \u0001Rajada\u0001, vários golpes com a \u0001mesma\u0001 arma, corpo a corpo, declarados de uma vez e sem interromper por vontade própria."
+          }
+        ]
+      },
+      {
+        "at": 120,
+        "questions": [
+          188
+        ],
+        "before": [
+          {
+            "k": "p",
+            "c": "",
+            "t": "A Rajada tem a forma \u0001P → G → G → … → R\u0001: um Preparo, os golpes em Ticks seguidos e uma Recuperação, declarada de uma vez e sem parar no meio. Cada golpe \u0001além do primeiro\u0001 custa duas coisas: \u0001−1d6 no acerto, acumulando\u0001 (o \u00011º golpe\u0001 sai \u0001sem penalidade\u0001, o \u00012º\u0001 a \u0001−1d6\u0001 e o \u00013º\u0001 a \u0001−2d6\u0001) e \u0001+1 Tick de Recuperação\u0001, além do Tick do Golpe que ele próprio ocupa. Cada golpe extra soma, portanto, \u0001+2 de Velocidade\u0001 ao ciclo inteiro (na versão simplificada também)."
+          }
+        ],
+        "after": [
+          {
+            "k": "p",
+            "c": "",
+            "t": "A Rajada tem a forma \u0001P → G → G → … → R\u0001: um Preparo, os golpes em Ticks seguidos e uma Recuperação. Cada golpe \u0001além do primeiro\u0001 custa duas coisas: \u0001−1d6 no acerto, acumulando\u0001 (o \u00011º golpe\u0001 sai \u0001sem penalidade\u0001, o \u00012º\u0001 a \u0001−1d6\u0001 e o \u00013º\u0001 a \u0001−2d6\u0001) e \u0001+1 Tick de Recuperação\u0001, além do Tick do Golpe que ele próprio ocupa. Cada golpe extra dado soma, portanto, \u0001+2 de Velocidade\u0001 ao ciclo inteiro (na versão simplificada também)."
+          }
+        ]
+      },
+      {
+        "at": 122,
+        "questions": [
+          188
+        ],
+        "before": [
+          {
+            "k": "tr",
+            "c": "",
+            "t": "\u0001Classe\u0001 | \u0001Golpes no teto\u0001 | \u0001Ciclo com 1, 2 e 3 golpes\u0001"
+          }
+        ],
+        "after": [
+          {
+            "k": "tr",
+            "c": "",
+            "t": "\u0001Classe\u0001 | \u0001Golpes no teto\u0001 | \u0001Ciclo com 1, 2 e 3 golpes dados\u0001"
+          }
+        ]
+      },
+      {
+        "at": 131,
+        "questions": [
+          188
+        ],
+        "before": [
+          {
+            "k": "li",
+            "c": "",
+            "t": "\u0001Sem alvo ao alcance:\u0001 os golpes restantes se perdem e a Recuperação começa. Não há reembolso. Declarou três, pagou três."
+          }
+        ],
+        "after": [
+          {
+            "k": "li",
+            "c": "",
+            "t": "\u0001Sem alvo ao alcance:\u0001 os golpes restantes se perdem. A Recuperação começa no Tick seguinte ao último golpe dado e só conta os golpes que saíram. Por exemplo, numa Rajada Leve de três golpes que começa no Tick 1 e em que o único alvo sai do alcance após o primeiro, o ciclo termina no Tick 5, e a próxima ação pode começar no Tick 6."
+          }
+        ]
+      },
+      {
+        "at": 134,
+        "questions": [
+          188
+        ],
+        "before": [
+          {
+            "k": "p",
+            "c": "",
+            "t": "Cada golpe da Rajada conta como um ataque feito pela Guarda sob pressão: uma Rajada de 3 golpes baixa a sua Esquiva e o Bloqueio em \u0001−6\u0001 até a sua próxima ação, e a de 2 golpes (as duas Hastes e a Pesada), em \u0001−4\u0001 (−2 por golpe, a mesma conta da empunhadura dupla)."
+          }
+        ],
+        "after": [
+          {
+            "k": "p",
+            "c": "",
+            "t": "Cada golpe dado na Rajada conta como um ataque feito pela Guarda sob pressão: uma Rajada de 3 golpes baixa a sua Esquiva e o Bloqueio em \u0001−6\u0001 até a sua próxima ação, e a de 2 golpes (as duas Hastes e a Pesada), em \u0001−4\u0001 (−2 por golpe, a mesma conta da empunhadura dupla)."
+          }
+        ]
+      },
+      {
+        "at": 223,
+        "questions": [
+          174
+        ],
+        "before": [
+          {
+            "k": "p",
+            "c": "",
+            "t": "\u0001Cortante e Impacto não passam pelo gate.\u0001 Nesses modos, sempre se subtrai a absorção diretamente. É por isso que a placa completa (Nível 3) é à prova de qualquer golpe Perfurante sem Técnica, de arma de mão ou de tiro (a estocada da espada, a flecha, a lança, a besta e a picareta param em N0–N2). O Corte ainda arranha contra a Absorção de Corte dela, e quem realmente entra é o Impacto, a perfuração nível 3+ (cerco, magia), a Proeza ou a feitiçaria. O \u0001Nível nunca soma\u0001 ao empilhar armaduras: vale sempre o maior."
+          }
+        ],
+        "after": [
+          {
+            "k": "p",
+            "c": "",
+            "t": "\u0001Cortante e Impacto não passam pelo gate.\u0001 Nesses modos, sempre se subtrai a absorção diretamente. É por isso que a placa completa (Nível 3) é à prova de golpes Perfurantes sem Técnica, salvo a melhoria de qualidade. A estocada da espada, a flecha, a lança, a besta e a picareta param em N0–N2 sem a melhoria de qualidade. O Corte ainda arranha contra a Absorção de Corte dela, e quem realmente entra é o Impacto, a perfuração nível 3+ (cerco, magia ou melhoria de qualidade), a Proeza ou a feitiçaria. O \u0001Nível nunca soma\u0001 ao empilhar armaduras: vale sempre o maior."
+          }
+        ]
+      },
+      {
+        "at": 236,
+        "questions": [
+          185
+        ],
+        "before": [
+          {
+            "k": "p",
+            "c": "",
+            "t": "O Mestre decide se a mesa usa a regra opcional de \u0001Quase-Acerto\u0001. Se usar, errar por pouco ainda raspa o alvo. Como o \u0001Quase-Acerto\u0001 funciona em detalhe (a Margem do raspão, os valores por classe de arma e de armadura, e os modificadores que o afetam) é o assunto do capítulo próprio, \u0001Quase-Acerto\u0001 (Cap. XII).",
+            "l": [
+              [
+                "Quase-Acerto",
+                "regras/quase-acerto"
+              ]
+            ]
+          }
+        ],
+        "after": [
+          {
+            "k": "p",
+            "c": "",
+            "t": "O Mestre decide se a mesa usa a regra opcional de \u0001Quase-Acerto\u0001. Se usar, um ataque que pode causar dano ainda raspa o alvo quando erra por pouco. Como o \u0001Quase-Acerto\u0001 funciona em detalhe (a Margem do raspão, os valores por classe de arma e de armadura, e os modificadores que o afetam) é o assunto do capítulo próprio, \u0001Quase-Acerto\u0001 (Cap. XII).",
+            "l": [
+              [
+                "Quase-Acerto",
+                "regras/quase-acerto"
+              ]
+            ]
+          }
+        ]
+      },
+      {
+        "at": 239,
+        "questions": [
+          189
+        ],
+        "before": [
+          {
+            "k": "li",
+            "c": "",
+            "t": "\u0001Esquiva\u0001: com a habilidade Esquiva, mais a mobilidade do terreno. Some sai da frente."
+          }
+        ],
+        "after": [
+          {
+            "k": "li",
+            "c": "",
+            "t": "\u0001Esquiva\u0001: com a habilidade Esquiva, mais a mobilidade do terreno. Sai da frente."
+          }
+        ]
+      },
+      {
+        "at": 294,
+        "questions": [
+          188
+        ],
+        "before": [
+          {
+            "k": "p",
+            "c": "",
+            "t": "\u0001Acompanhar o alvo que se afastou.\u0001 Nos Ticks de Preparo que faltam, quem ataca anda atrás do alvo um Deslocamento de Batalha por Tick, sem custo novo: é o Preparo andando (correndo, é a própria Investida, com o −2 a mais). No Tick do Golpe, o golpe cai no alvo declarado se ele estiver ao alcance; se não, em outro que esteja (corpo a corpo, qualquer um ao alcance da sua arma; arremesso e tiro, qualquer um no alcance da arma), como a Rajada já faz; sem ninguém, sai no ar e a Recuperação vem inteira. A posição que vale no próprio Tick do Golpe é a do começo dele. Contra alguém surpreso ou distraído, o Mestre diz se a surpresa vale para o novo alvo."
+          }
+        ],
+        "after": [
+          {
+            "k": "p",
+            "c": "",
+            "t": "\u0001Acompanhar o alvo que se afastou.\u0001 Nos Ticks de Preparo que faltam, quem ataca anda atrás do alvo um Deslocamento de Batalha por Tick, sem custo novo: é o Preparo andando (correndo, é a própria Investida, com o −2 a mais). No Tick do Golpe, o golpe cai no alvo declarado se ele estiver ao alcance; se não, em outro que esteja (corpo a corpo, qualquer um ao alcance da sua arma; arremesso e tiro, qualquer um no alcance da arma), como a Rajada já faz. Sem ninguém no primeiro golpe, ele sai no ar e vem a Recuperação desse golpe. Se a Rajada já deu um golpe, vale a regra acima para os golpes restantes. A posição que vale no próprio Tick do Golpe é a do começo dele. Contra alguém surpreso ou distraído, o Mestre diz se a surpresa vale para o novo alvo."
+          }
+        ]
+      },
+      {
+        "at": 368,
+        "questions": [
+          163
+        ],
+        "before": [
+          {
+            "k": "li",
+            "c": "",
+            "t": "\u0001Superou a Dificuldade:\u0001 o ataque é surpresa e não gera iniciativa de imediato."
+          },
+          {
+            "k": "li",
+            "c": "",
+            "t": "\u0001Abaixo da Dificuldade, mas acima da Percepção Passiva do alvo:\u0001 ainda é surpresa, mas o ataque gera iniciativa assim que for resolvido."
+          },
+          {
+            "k": "li",
+            "c": "",
+            "t": "\u0001Abaixo da Percepção Passiva do alvo (ou do grupo):\u0001 rolam iniciativa todos que notaram a Preparação do ataque."
+          }
+        ],
+        "after": [
+          {
+            "k": "li",
+            "c": "",
+            "t": "\u0001Supera a Dificuldade:\u0001 o ataque é surpresa e não gera iniciativa de imediato."
+          },
+          {
+            "k": "li",
+            "c": "",
+            "t": "\u0001Não supera a Dificuldade, mas supera a Percepção Passiva do alvo:\u0001 ainda é surpresa, mas o ataque gera iniciativa assim que for resolvido."
+          },
+          {
+            "k": "li",
+            "c": "",
+            "t": "\u0001Não supera a Percepção Passiva do alvo (ou do grupo):\u0001 rolam iniciativa todos que notaram a Preparação do ataque."
+          }
+        ]
+      }
+    ],
+    "regras/coracao-do-sistema": [
+      {
+        "at": 23,
+        "questions": [
+          167,
+          179
+        ],
+        "before": [
+          {
+            "k": "p",
+            "c": "muted",
+            "t": "A tabela termina em 12 porque esse é o limite do mortal comum. A régua segue sem teto e na mesma proporção. Com soma 14, você rola 7d6. Com soma 16, rola 8d6. A Centelha destrava as Proezas, que são árvores de Técnicas. As Artes são as linhas de feitiçaria do Arcano. São a Centelha, as Proezas e as Artes que permitem chegar a essas somas."
+          },
+          {
+            "k": "p",
+            "c": "muted",
+            "t": "Todo personagem começa a criação com Atributo 1. Com uma Habilidade não treinada, isso dá soma \u00011\u0001. Você fica sem dados e com um total fixo de \u00012\u0001. Esse total nunca supera a Dificuldade \u00015\u0001. A limitação é intencional, e não um defeito. Quem não tem competência não alcança as dificuldades altas, nem as fáceis."
+          }
+        ],
+        "after": [
+          {
+            "k": "p",
+            "c": "muted",
+            "t": "A tabela termina em 12 porque esse é o teto humano (humanos não têm modificador racial, e o teto não conta os modificadores de raça: com o \u0001+1\u0001 racial a soma chega a 13). A régua segue sem teto e na mesma proporção. Com soma 14, você rola 7d6. Com soma 16, rola 8d6. A Centelha destrava as Proezas, que são árvores de Técnicas. As Artes são as linhas de feitiçaria do Arcano. São a Centelha, as Proezas e as Artes que permitem chegar a essas somas."
+          },
+          {
+            "k": "p",
+            "c": "muted",
+            "t": "O piso de Atributo na criação é 1, ou 2 no Atributo com +1 racial. Com Atributo 1 e uma Habilidade não treinada, a soma é \u00011\u0001. Você fica sem dados e com um total fixo de \u00012\u0001. Esse total nunca supera a Dificuldade \u00015\u0001. A limitação é intencional, e não um defeito. Quem não tem competência não alcança as dificuldades altas, nem as fáceis."
+          }
+        ]
+      },
+      {
+        "at": 53,
+        "questions": [
+          177
+        ],
+        "before": [
+          {
+            "k": "tr",
+            "c": "",
+            "t": "\u000135\u0001 | \u0001Lendário\u0001 | \u000121\u0001 | \u0001além do teto do jogador\u0001"
+          },
+          {
+            "k": "tr",
+            "c": "",
+            "t": "\u000140\u0001 | \u0001Mítico\u0001 | \u000124\u0001 | \u0001além do teto do jogador\u0001"
+          },
+          {
+            "k": "tr",
+            "c": "",
+            "t": "\u000145+\u0001 | \u0001Semidivino\u0001 | \u000127+\u0001 | \u0001além do teto do jogador\u0001"
+          }
+        ],
+        "after": [
+          {
+            "k": "tr",
+            "c": "",
+            "t": "\u000135\u0001 | \u0001Lendário\u0001 | \u000121\u0001 | \u0001além da faixa do Semideus\u0001"
+          },
+          {
+            "k": "tr",
+            "c": "",
+            "t": "\u000140\u0001 | \u0001Mítico\u0001 | \u000124\u0001 | \u0001além da faixa do Semideus\u0001"
+          },
+          {
+            "k": "tr",
+            "c": "",
+            "t": "\u000145+\u0001 | \u0001Semidivino\u0001 | \u000127+\u0001 | \u0001além da faixa do Semideus\u0001"
+          }
+        ]
+      }
+    ],
+    "regras/criacao-de-personagem": [
+      {
+        "at": 9,
+        "questions": [
+          167
+        ],
+        "before": [
+          {
+            "k": "li",
+            "c": "",
+            "t": "\u0001Atributos.\u0001 Suba do piso 1. Na criação não há teto próprio. Vale o máximo normal da ficha, \u00016\u0001. Depois entra o ajuste da raça. O Atributo com \u0001+1\u0001 racial vai até \u00017\u0001. O Atributo com \u0001−1\u0001 não passa de \u00015\u0001."
+          }
+        ],
+        "after": [
+          {
+            "k": "li",
+            "c": "",
+            "t": "\u0001Atributos.\u0001 Suba do piso 1 (o Atributo com \u0001+1\u0001 racial começa em 2, de graça). Na criação vale o máximo normal da ficha, \u00016\u0001, ajustado pela raça. O Atributo com \u0001+1\u0001 racial vai até \u00017\u0001. O Atributo com \u0001−1\u0001 não passa de \u00015\u0001."
+          }
+        ]
+      },
+      {
+        "at": 15,
+        "questions": [
+          186
+        ],
+        "before": [
+          {
+            "k": "li",
+            "c": "",
+            "t": "\u0001Equipamento.\u0001 Receba \u0001um pacote de equipamento de graça\u0001 (o Diplomata exige Recursos 3) e uma \u0001bolsa de 4 semanas de Livre\u0001 da faixa do seu Recursos (a tabela de Renda dá o Livre por semana, em \u0001Moeda, Renda e Custo de Vida\u0001). Os sete pacotes estão em \u0001Mercadorias\u0001.",
+            "l": [
+              [
+                "Moeda, Renda e Custo de Vida",
+                "regras/custo-de-servico-e-itens"
+              ],
+              [
+                "Mercadorias",
+                "regras/custo-mercadorias"
+              ]
+            ]
+          }
+        ],
+        "after": [
+          {
+            "k": "li",
+            "c": "",
+            "t": "\u0001Equipamento.\u0001 Receba \u0001um pacote de equipamento de graça\u0001 (o Diplomata exige Recursos 3) e uma \u0001bolsa de 4 semanas de Livre\u0001 da faixa do seu Recursos (a tabela de Renda dá o Livre por semana, em \u0001Moeda, Renda e Custo de Vida\u0001). Quando o Recursos cobre duas faixas, o Mestre escolhe a faixa pela ocupação do herói. Por exemplo, um carregador de cais é Braçal (28 pc), e um mensageiro de confiança é Destreinado (40 pc). Os sete pacotes estão em \u0001Mercadorias\u0001.",
+            "l": [
+              [
+                "Moeda, Renda e Custo de Vida",
+                "regras/custo-de-servico-e-itens"
+              ],
+              [
+                "Mercadorias",
+                "regras/custo-mercadorias"
+              ]
+            ]
+          }
+        ]
+      },
+      {
+        "at": 20,
+        "questions": [
+          167
+        ],
+        "before": [
+          {
+            "k": "p",
+            "c": "",
+            "t": "\u0001Atributos 1\u0001 · \u0001Habilidades 0\u0001 · \u0001Virtudes 1\u0001 · \u0001Força de Vontade 0\u0001 · \u0001Aparência 0\u0001 · \u0001Centelha 0\u0001 · nenhuma \u0001Técnica\u0001."
+          }
+        ],
+        "after": [
+          {
+            "k": "p",
+            "c": "",
+            "t": "\u0001Atributos 1\u0001 (2 no Atributo com \u0001+1\u0001 racial) · \u0001Habilidades 0\u0001 · \u0001Virtudes 1\u0001 · \u0001Força de Vontade 0\u0001 · \u0001Aparência 0\u0001 · \u0001Centelha 0\u0001 · nenhuma \u0001Técnica\u0001."
+          }
+        ]
+      },
+      {
+        "at": 42,
+        "questions": [
+          177
+        ],
+        "before": [
+          {
+            "k": "p",
+            "c": "muted",
+            "t": "Técnica de nível \u0001N\u0001 exige Centelha ≥ N. É esse portão que limita a profundidade da Proeza. Arte não exige Centelha para começar. O mortal (Centelha 0) também aprende e conjura, com a Mana, uma reserva própria com o valor da Força de Vontade. O nível máximo de cada Arte é \u0001Centelha + 2\u0001, até 6 (Centelha 0 → 2; 1 → 3; 2 → 4; 3 → 5; 4, 5 ou 6 → 6). O teto de Proeza continua igual à Centelha."
+          }
+        ],
+        "after": [
+          {
+            "k": "p",
+            "c": "muted",
+            "t": "Técnica de nível \u0001N\u0001 exige Centelha ≥ N. É esse portão que limita a profundidade da Proeza. Arte não exige Centelha para começar. O mortal (Centelha 0) também aprende e conjura, com a Mana, uma reserva própria com o valor da Força de Vontade. O nível máximo de cada Arte é \u0001Centelha + 2\u0001, até 6 (Centelha 0 → 2; 1 → 3; 2 → 4; 3 → 5; 4 ou mais → 6). O teto de Proeza acompanha a Centelha até 6."
+          }
+        ]
+      }
+    ],
+    "regras/custo-montarias-e-viagens": [
+      {
+        "at": 39,
+        "questions": [
+          187
+        ],
+        "before": [
+          {
+            "k": "tr",
+            "c": "",
+            "t": "\u0001Sela de guerra (qualidade Boa)\u0001 | \u0001290 pc\u0001"
+          }
+        ],
+        "after": [
+          {
+            "k": "tr",
+            "c": "",
+            "t": "\u0001Sela de guerra\u0001 | \u0001290 pc\u0001"
+          }
+        ]
+      }
+    ],
+    "regras/custo-qualidade-e-equipamento": [
+      {
+        "at": 20,
+        "questions": [
+          175
+        ],
+        "before": [
+          {
+            "k": "p",
+            "c": "",
+            "t": "Cada ponto compra um efeito. A soma dos modificadores tem de \u0001fechar no orçamento\u0001 da qualidade. Uma arma \u0001Boa\u0001 (+1) leva uma melhoria de +1. Uma \u0001Ótima\u0001 (+2) leva duas, ou uma de +2, ou ainda uma de +2 paga em parte com uma piora."
+          }
+        ],
+        "after": [
+          {
+            "k": "p",
+            "c": "",
+            "t": "Cada ponto compra um efeito. A soma dos modificadores tem de \u0001fechar no orçamento\u0001 da qualidade. Uma arma \u0001Boa\u0001 (+1) leva uma melhoria de +1. Uma \u0001Ótima\u0001 (+2) leva duas, ou uma de +2, ou, ainda, melhorias que somam +3 pagas em parte com uma piora de −1."
+          }
+        ]
+      }
+    ],
+    "regras/custo-servicos": [
+      {
+        "at": 20,
+        "questions": [
+          172
+        ],
+        "before": [
+          {
+            "k": "p",
+            "c": "",
+            "t": "A bolsa é para o trabalho pontual fora da rotina de um ofício. É o caso de trabalho com sigilo, ilegal, perigoso ou recusado pelos profissionais, ou de quando não há profissional ao alcance. Acima de Dificuldade 20 nunca há: nenhum mortal passa esses testes, e a tabela de Serviços para no Mestre de ofício (soma 12). Por exemplo, consertar a ponte da aldeia isolada, a dias de qualquer carpinteiro, é caso de bolsa, e não de Serviços."
+          }
+        ],
+        "after": [
+          {
+            "k": "p",
+            "c": "",
+            "t": "A bolsa é para o trabalho pontual fora da rotina de um ofício. É o caso de trabalho com sigilo, ilegal, perigoso ou recusado pelos profissionais, ou de quando não há profissional ao alcance. Acima de Dificuldade 20 nunca há: nenhum humano passa esses testes com segurança (a soma 12 só vence a Dificuldade 21 em cerca de 45% das vezes), e a tabela de Serviços para no Mestre de ofício (soma 12). Por exemplo, consertar a ponte da aldeia isolada, a dias de qualquer carpinteiro, é caso de bolsa, e não de Serviços."
+          }
+        ]
+      },
+      {
+        "at": 33,
+        "questions": [
+          172
+        ],
+        "before": [
+          {
+            "k": "p",
+            "c": "",
+            "t": "Acima de 20 só a Centelha passa, e o valor é o da tabela de desafio. O cálculo é desafio = (Dificuldade − 19) ÷ 2, arredondado para cima. O mestre de soma 12 precisa de +1 de Centelha a cada 2 pontos de Dificuldade para passar com 55%."
+          }
+        ],
+        "after": [
+          {
+            "k": "p",
+            "c": "",
+            "t": "Acima de 20, para o humano, só a Centelha dá segurança, e o valor é o da tabela de desafio. O cálculo é desafio = (Dificuldade − 19) ÷ 2, arredondado para cima. O mestre de soma 12 precisa de +1 de Centelha a cada 2 pontos de Dificuldade para passar com 55%."
+          }
+        ]
+      },
+      {
+        "at": 39,
+        "questions": [
+          176
+        ],
+        "before": [
+          {
+            "k": "li",
+            "c": "",
+            "t": "\u0001Semanas\u0001 = duração estimada (mínimo 1) + metade da viagem de ida e volta. A semana tem 8 dias. Semanas é a duração prevista no contrato, combinada antes do trabalho. Terminar antes ou depois não muda a bolsa, porque quem contrata paga pelo resultado, e não pelo tempo gasto. A viagem conta metade porque é tempo gasto, não perigo. Paga o tempo, sem o prêmio de risco."
+          }
+        ],
+        "after": [
+          {
+            "k": "li",
+            "c": "",
+            "t": "\u0001Semanas\u0001 = duração estimada (mínimo 1) + metade da viagem de ida e volta. A semana tem 8 dias. Semanas é a duração prevista no contrato, combinada antes do trabalho. Terminar antes ou depois não muda a bolsa, porque quem contrata paga pelo resultado, e não pelo tempo gasto. A viagem conta metade como tempo gasto. O Risco multiplica a bolsa inteira, viagem incluída."
+          }
+        ]
+      },
+      {
+        "at": 54,
+        "questions": [
+          176
+        ],
+        "before": [
+          {
+            "k": "li",
+            "c": "",
+            "t": "\u0001Pessoas\u0001 é quantas o contratante decide pagar. Esse número fica combinado no contrato, como as Semanas. O grupo que vai com mais ou menos gente divide o mesmo valor. Na caça, o padrão é 4, o grupo de referência para o qual o desafio é pensado."
+          }
+        ],
+        "after": [
+          {
+            "k": "li",
+            "c": "",
+            "t": "\u0001Pessoas\u0001 é quantas o contratante decide pagar. Esse número fica combinado no contrato, como as Semanas. O grupo que vai com mais ou menos gente divide o mesmo valor. Na caça, o padrão é 4, o grupo de referência para o qual o desafio é pensado."
+          },
+          {
+            "k": "p",
+            "c": "",
+            "t": "\u0001Exemplo com viagem.\u0001 Uma semana de trabalho e duas de ida e volta contam como duas semanas de bolsa. Com valor de 95 pc por pessoa, Tarefa ×1, Risco ×2 e quatro pessoas, a conta dá 95 × 2 × 1 × 2 × 4 = 1.520 pc. Pela régua de arredondamento, a bolsa fica em \u00011.500 pc\u0001."
+          }
+        ]
+      }
+    ],
+    "regras/defesas": [
+      {
+        "at": 45,
+        "questions": [
+          165
+        ],
+        "before": [
+          {
+            "k": "p",
+            "c": "",
+            "t": "\u0001Bloqueio\u0001 é uma Habilidade única. Com ela, você apara ataques com escudo, arma ou o próprio corpo, seja lá o que estiver empunhando. A defesa que a arma ou o escudo concede entra por cima, em jogo. Sem nada nas mãos, o corpo também defende pela regra da \u0001luta desarmada\u0001 (Cap. XIII). Contra um projétil rápido (flecha, virote, bala de funda), a regra é outra: só a Esquiva defende, ou o Bloqueio com escudo hábil, como explica a seção \u0001Projéteis rápidos: só Esquiva ou escudo\u0001 do Combate.",
+            "l": [
+              [
+                "luta desarmada",
+                "regras/armas-e-armaduras#luta-desarmada"
+              ],
+              [
+                "Projéteis rápidos: só Esquiva ou escudo",
+                "regras/combate#proj%C3%A9teis-r%C3%A1pidos-s%C3%B3-esquiva-ou-escudo"
+              ]
+            ]
+          }
+        ],
+        "after": [
+          {
+            "k": "p",
+            "c": "",
+            "t": "\u0001Bloqueio\u0001 é uma Habilidade única. Com ela, você apara ataques com escudo, arma ou o próprio corpo, seja lá o que estiver empunhando. A defesa que a arma ou o escudo concede entra por cima, em jogo. Sem nada nas mãos, o corpo também defende pela regra da \u0001luta desarmada\u0001 (Cap. XIII). Contra um projétil rápido (flecha, virote, bala de funda), a regra é outra: só a Esquiva defende, ou o Bloqueio com escudo hábil (a Plumbata é a exceção: também se bloqueia com a arma), como explica a seção \u0001Projéteis rápidos: só Esquiva ou escudo\u0001 do Combate.",
+            "l": [
+              [
+                "luta desarmada",
+                "regras/armas-e-armaduras#luta-desarmada"
+              ],
+              [
+                "Projéteis rápidos: só Esquiva ou escudo",
+                "regras/combate#proj%C3%A9teis-r%C3%A1pidos-s%C3%B3-esquiva-ou-escudo"
+              ]
+            ]
+          }
+        ]
+      }
+    ],
+    "regras/habilidades": [
+      {
+        "at": 19,
+        "questions": [
+          165
+        ],
+        "before": [
+          {
+            "k": "li",
+            "c": "",
+            "t": "\u0001Bloqueio\u0001 · Interceptar o golpe em vez de sair da frente dele: aparar com o escudo, encostar a lâmina para desviar a do outro, receber no antebraço, na manopla ou no que estiver na mão. É a outra maneira de não ser atingido, e a que funciona quando não há para onde correr: no corredor estreito, na parede de escudos, no cerco. Sustenta a Defesa por Bloqueio e vale seja lá o que você esteja empunhando. Contra o projétil rápido só serve com escudo hábil (cobre pelo menos 30% do corpo, do Hoplon para cima), porque ninguém apara uma flecha com a espada nem com um broquel. \u0001(Destreza · Força)\u0001"
+          }
+        ],
+        "after": [
+          {
+            "k": "li",
+            "c": "",
+            "t": "\u0001Bloqueio\u0001 · Interceptar o golpe em vez de sair da frente dele: aparar com o escudo, encostar a lâmina para desviar a do outro, receber no antebraço, na manopla ou no que estiver na mão. É a outra maneira de não ser atingido, e a que funciona quando não há para onde correr: no corredor estreito, na parede de escudos, no cerco. Sustenta a Defesa por Bloqueio e vale seja lá o que você esteja empunhando. Contra o projétil rápido só serve com escudo hábil (cobre pelo menos 30% do corpo, do Hoplon para cima), porque ninguém apara uma flecha com a espada nem com um broquel. A Plumbata é a exceção: também se bloqueia com a arma. \u0001(Destreza · Força)\u0001"
+          }
+        ]
+      }
+    ],
+    "regras/qual-sistema": [
+      {
+        "at": 15,
+        "questions": [
+          166
+        ],
+        "before": [
+          {
+            "k": "p",
+            "c": "",
+            "t": "\u0001Nenhum dos dois move a régua.\u0001 A única exceção é o Coração nas Mãos, da Voz de Mel, em Relações Sociais."
+          },
+          {
+            "k": "p",
+            "c": "",
+            "t": "A cena com dados compra \u0001alcance\u0001 do pedido. Esse alcance só vale naquela cena. Quem move a régua são os \u0001atos\u0001 e o \u0001cortejo com calma\u0001 (ver \u0001Relações Sociais\u0001).",
+            "l": [
+              [
+                "Relações Sociais",
+                "regras/relacoes-sociais"
+              ]
+            ]
+          }
+        ],
+        "after": [
+          {
+            "k": "p",
+            "c": "",
+            "t": "\u0001Em geral, nenhum dos dois move a régua.\u0001 As exceções são o Coração nas Mãos, da Voz de Mel, e a queda de 1 passo para quem cede a uma Ameaça ou a uma Chantagem, até o piso de −2. (Ver \u0001Relações Sociais\u0001.)",
+            "l": [
+              [
+                "Relações Sociais",
+                "regras/relacoes-sociais"
+              ]
+            ]
+          },
+          {
+            "k": "p",
+            "c": "",
+            "t": "A cena com dados compra \u0001alcance\u0001 do pedido. Esse alcance só vale naquela cena. Fora dessas exceções, quem move a régua são os \u0001atos\u0001 e o \u0001cortejo com calma\u0001 (ver \u0001Relações Sociais\u0001).",
+            "l": [
+              [
+                "Relações Sociais",
+                "regras/relacoes-sociais"
+              ]
+            ]
+          }
+        ]
+      },
+      {
+        "at": 19,
+        "questions": [
+          165
+        ],
+        "before": [
+          {
+            "k": "p",
+            "c": "",
+            "t": "Vale a maior das duas que cabem contra aquele golpe. Contra um \u0001projétil rápido\u0001, ninguém apara com a arma. Só a Esquiva ou o escudo hábil defendem nesse caso.",
+            "l": [
+              [
+                "projétil rápido",
+                "regras/combate#proj%C3%A9teis-r%C3%A1pidos-s%C3%B3-esquiva-ou-escudo"
+              ]
+            ]
+          }
+        ],
+        "after": [
+          {
+            "k": "p",
+            "c": "",
+            "t": "Vale a maior das duas que cabem contra aquele golpe. Contra um \u0001projétil rápido\u0001, ninguém apara com a arma. Só a Esquiva ou o escudo hábil defendem nesse caso (a Plumbata é a exceção: também se bloqueia com a arma).",
+            "l": [
+              [
+                "projétil rápido",
+                "regras/combate#proj%C3%A9teis-r%C3%A1pidos-s%C3%B3-esquiva-ou-escudo"
+              ]
+            ]
+          }
+        ]
+      },
+      {
+        "at": 26,
+        "questions": [
+          166
+        ],
+        "before": [
+          {
+            "k": "li",
+            "c": "",
+            "t": "\u0001Régua x Combate Social:\u0001 dia a dia = Régua, sem rolar dado; pedido acima do nível = jogada única, que compra \u0001alcance\u0001 só naquela cena; cena grande e tensa = Combate Social (gastar Força de Vontade para não ceder). Nenhuma das duas move a régua: isso é dos atos e do cortejo (a única exceção é o Coração nas Mãos, da Voz de Mel). (Ver \u0001Relações Sociais\u0001.)",
+            "l": [
+              [
+                "Relações Sociais",
+                "regras/relacoes-sociais"
+              ]
+            ]
+          }
+        ],
+        "after": [
+          {
+            "k": "li",
+            "c": "",
+            "t": "\u0001Régua x Combate Social:\u0001 dia a dia = Régua, sem rolar dado; pedido acima do nível = jogada única, que compra \u0001alcance\u0001 só naquela cena; cena grande e tensa = Combate Social (gastar Força de Vontade para não ceder). Nenhuma das duas move a régua em geral: isso é dos atos e do cortejo. As exceções são o Coração nas Mãos, da Voz de Mel, e a queda de 1 passo para quem cede a uma Ameaça ou a uma Chantagem, até o piso de −2. (Ver \u0001Relações Sociais\u0001.)",
+            "l": [
+              [
+                "Relações Sociais",
+                "regras/relacoes-sociais"
+              ]
+            ]
+          }
+        ]
+      },
+      {
+        "at": 28,
+        "questions": [
+          165
+        ],
+        "before": [
+          {
+            "k": "li",
+            "c": "",
+            "t": "\u0001Defesa física:\u0001 se desviou, é Esquiva. Se aparou, é Bloqueio. Vale a maior das que cabem. Contra projétil rápido, só Esquiva ou escudo hábil."
+          }
+        ],
+        "after": [
+          {
+            "k": "li",
+            "c": "",
+            "t": "\u0001Defesa física:\u0001 se desviou, é Esquiva. Se aparou, é Bloqueio. Vale a maior das que cabem. Contra projétil rápido, só Esquiva ou escudo hábil (a Plumbata é a exceção: também se bloqueia com a arma)."
+          }
+        ]
+      }
+    ],
+    "regras/quase-acerto": [
+      {
+        "at": 2,
+        "questions": [
+          189
+        ],
+        "before": [
+          {
+            "k": "p",
+            "c": "",
+            "t": "No \u0001Combate\u0001, um ataque acerta quando a soma supera a Defesa. Mas \u0001errar por pouco não é errar de tudo\u0001: a lâmina ainda roça e a flecha ainda risca o couro.",
+            "l": [
+              [
+                "Combate",
+                "regras/combate"
+              ]
+            ]
+          }
+        ],
+        "after": [
+          {
+            "k": "p",
+            "c": "",
+            "t": "No \u0001Combate\u0001, um ataque acerta quando a soma supera a Defesa. Mas \u0001errar por pouco não é errar de todo\u0001: a lâmina ainda roça e a flecha ainda risca o couro.",
+            "l": [
+              [
+                "Combate",
+                "regras/combate"
+              ]
+            ]
+          }
+        ]
+      },
+      {
+        "at": 10,
+        "questions": [
+          185
+        ],
+        "before": [
+          {
+            "k": "p",
+            "c": "",
+            "t": "Se você errou por \u0001um valor menor ou igual à Margem\u0001, é um raspão. O raspão causa:"
+          }
+        ],
+        "after": [
+          {
+            "k": "p",
+            "c": "",
+            "t": "Se o ataque pode causar dano e você errou por \u0001um valor menor ou igual à Margem\u0001, é um raspão. O raspão causa:"
+          }
+        ]
+      },
+      {
+        "at": 15,
+        "questions": [
+          184
+        ],
+        "before": [
+          {
+            "k": "p",
+            "c": "",
+            "t": "Um golpe de verdade nunca dói \u0001menos\u0001 que o raspão do mesmo ataque. Se a Absorção deixou o dano do acerto abaixo do que o raspão teria causado, vale o raspão."
+          }
+        ],
+        "after": [
+          {
+            "k": "p",
+            "c": "",
+            "t": "Um golpe de verdade nunca dói \u0001menos\u0001 que o raspão do mesmo ataque. Se a Absorção deixou o dano do acerto abaixo do que o raspão teria causado, vale o raspão. O piso vale depois do Nível de Perfuração: o golpe que não atravessa o Nível da armadura resvala, com dano 0."
+          }
+        ]
+      },
+      {
+        "at": 21,
+        "questions": [
+          185
+        ],
+        "before": [
+          {
+            "k": "p",
+            "c": "",
+            "t": "Os valores são \u0001fixos por classe\u0001: nada de campo por arma. A classe da arma vem do \u0001dano médio\u0001 dela. Com o dado e o bônus de dano do catálogo, a conta é \u0001dado × 3,5 + bônus de dano\u0001. Até \u00012\u0001 é leve, de \u00012,5 a 5,5\u0001 é média, \u00016 ou mais\u0001 é pesada."
+          }
+        ],
+        "after": [
+          {
+            "k": "p",
+            "c": "",
+            "t": "Os valores são \u0001fixos por classe\u0001: nada de campo por arma. A classe da arma vem do \u0001dano médio\u0001 dela. Com o dado e o bônus de dano do catálogo, a conta é \u0001dado × 3,5 + bônus de dano\u0001. Até \u00012\u0001 é leve, de \u00012,5 a 5,5\u0001 é média, \u00016 ou mais\u0001 é pesada. Ataques que só impõem estado, como a Rede, não raspam."
+          }
+        ]
+      }
+    ],
+    "regras/racas": [
+      {
+        "at": 4,
+        "questions": [
+          168
+        ],
+        "before": [
+          {
+            "k": "div",
+            "c": "callout.regra",
+            "t": "\u0001Como ler um traço racial\u0001O \u0001\u0001+1\u0001 racial faz duas coisas\u0001, e é preciso ler as duas. Ele \u0001levanta o teto\u0001 daquele Atributo para \u00017\u0001, um ponto acima do teto humano de 6, mesmo em quem tem Centelha 0. Isso já vale na criação. O Atributo com o \u0001+1\u0001 pode ser comprado até 7 (Cap. XVIII). É o único ponto acima de 6 que a herança dá. Os seguintes só vêm da Centelha (Atributos e Centelha). O \u0001+1\u0001 também \u0001levanta o piso\u0001: aquele Atributo \u0001começa em 2\u0001 em vez de 1, e esse ponto \u0001vem de graça\u0001. O \u0001\u0001−1\u0001 racial\u0001 é diferente. Ele trava o Atributo em \u00015\u0001 e \u0001não mexe no piso\u0001, que continua sendo 1 como o de todo mundo. Fora o ponto de brinde, você compra cada nível com XP (Atributo = 5 + novo × 5)."
+          }
+        ],
+        "after": [
+          {
+            "k": "div",
+            "c": "callout.regra",
+            "t": "\u0001Como ler um traço racial\u0001O \u0001\u0001+1\u0001 racial faz duas coisas\u0001, e é preciso ler as duas. Ele \u0001levanta o teto\u0001 daquele Atributo para \u00017\u0001, um ponto acima do teto humano de 6, mesmo em quem tem Centelha 0. Isso já vale na criação. O Atributo com o \u0001+1\u0001 pode ser comprado até 7 (Cap. XVIII). É o único ponto acima de 6 que a herança dá. A partir da Centelha 4, as Proezas podem abrir Atributos acima de 6 (ver Atributos e Centelha). O avanço por nível acima de 4 ainda está em calibração. O \u0001+1\u0001 também \u0001levanta o piso\u0001: aquele Atributo \u0001começa em 2\u0001 em vez de 1, e esse ponto \u0001vem de graça\u0001. O \u0001\u0001−1\u0001 racial\u0001 é diferente. Ele trava o Atributo em \u00015\u0001 e \u0001não mexe no piso\u0001, que continua sendo 1 como o de todo mundo. Fora o ponto de brinde, você compra cada nível com XP (Atributo = 5 + novo × 5)."
+          }
+        ]
+      },
+      {
+        "at": 14,
+        "questions": [
+          168
+        ],
+        "before": [
+          {
+            "k": "li",
+            "c": "",
+            "t": "\u0001Atributos:\u0001 todos os nove respeitam o teto comum (\u00016\u0001, na criação e no jogo). Nenhum sobe a 7, nenhum trava em 5."
+          }
+        ],
+        "after": [
+          {
+            "k": "li",
+            "c": "",
+            "t": "\u0001Atributos:\u0001 todos os nove respeitam o teto comum (\u00016\u0001, na criação e para o mortal). A raça não sobe nenhum a 7 nem trava nenhum em 5. Em jogo, as Proezas começam a abrir Atributos acima de 6 a partir da Centelha 4."
+          }
+        ]
+      },
+      {
+        "at": 30,
+        "questions": [
+          189
+        ],
+        "before": [
+          {
+            "k": "p",
+            "c": "",
+            "t": "Humanóides de baixa estatura, mas muito corpulentos. Vivem nas montanhas e colinas, muitas vezes \u0001dentro\u0001 delas. Têm pele de tons mais morenos e raramente cabelos ou olhos claros."
+          }
+        ],
+        "after": [
+          {
+            "k": "p",
+            "c": "",
+            "t": "Humanoides de baixa estatura, mas muito corpulentos. Vivem nas montanhas e colinas, muitas vezes \u0001dentro\u0001 delas. Têm pele de tons mais morenos e raramente cabelos ou olhos claros."
+          }
+        ]
+      },
+      {
+        "at": 94,
+        "questions": [
+          189
+        ],
+        "before": [
+          {
+            "k": "p",
+            "c": "",
+            "t": "Humanóides de herança metamorfa, com constituição física superior a qualquer outra raça mediana. Pele e pelos variam do marrom ao verde. Olhos e cabelos costumam ser pretos."
+          }
+        ],
+        "after": [
+          {
+            "k": "p",
+            "c": "",
+            "t": "Humanoides de herança metamorfa, com constituição física superior a qualquer outra raça mediana. Pele e pelos variam do marrom ao verde. Olhos e cabelos costumam ser pretos."
+          }
+        ]
+      }
+    ],
+    "regras/relacoes-sociais": [
+      {
+        "at": 7,
+        "questions": [
+          166
+        ],
+        "before": [
+          {
+            "k": "p",
+            "c": "",
+            "t": "Há uma divisão que atravessa o capítulo inteiro, melhor dita de uma vez: \u0001a cena com dados na mesa não move a régua.\u0001 A única exceção é o Coração nas Mãos, da Voz de Mel, adiante. A cena compra o que se consegue nela, e nada além."
+          }
+        ],
+        "after": [
+          {
+            "k": "p",
+            "c": "",
+            "t": "Há uma divisão que atravessa o capítulo inteiro, melhor dita de uma vez: \u0001em geral, a cena com dados na mesa não move a régua.\u0001 A régua sobe com o Coração nas Mãos, da Voz de Mel, e desce 1 passo para quem cede a uma Ameaça ou a uma Chantagem. Fora disso, a cena compra o que se consegue nela."
+          }
+        ]
+      },
+      {
+        "at": 84,
+        "questions": [
+          166
+        ],
+        "before": [
+          {
+            "k": "p",
+            "c": "",
+            "t": "Isso modela uma verdade simples. \u0001O difícil é deixar de ser um estranho.\u0001 Conversa nenhuma tira alguém do Neutro, por boa que seja, porque em cena a régua não anda. A única exceção é o Coração nas Mãos, da Voz de Mel. Um \u0001ato\u0001 tira. Um “serviço grande” (+2) já leva quase todo o caminho. “Salvar a vida” (+3) rompe de uma vez. Sem ato, o caminho é o \u0001cortejo com calma\u0001, gesto sobre gesto, e ele leva o tempo que leva."
+          }
+        ],
+        "after": [
+          {
+            "k": "p",
+            "c": "",
+            "t": "Isso modela uma verdade simples. \u0001O difícil é deixar de ser um estranho.\u0001 Uma boa conversa só tira alguém do Neutro para cima com o Coração nas Mãos, da Voz de Mel. Um \u0001ato\u0001 tira. Um “serviço grande” (+2) já leva quase todo o caminho. “Salvar a vida” (+3) rompe de uma vez. Sem ato, o caminho é o \u0001cortejo com calma\u0001, gesto sobre gesto, e ele leva o tempo que leva."
+          }
+        ]
+      },
+      {
+        "at": 149,
+        "questions": [
+          166
+        ],
+        "before": [
+          {
+            "k": "p",
+            "c": "",
+            "t": "\u0001Ruptura.\u0001 Usa Persuasão ou Manha para romper um vínculo. Pode acabar uma aliança, uma amizade ou um namoro. Pode também semear desconfiança entre o alvo e alguém de quem ele gosta. Como toda cena com dados, ela só compra alcance do pedido. Aqui, o pedido é que o alvo aceite o fim ou duvide do outro. A régua só anda por ato. O rompimento de fato é o ato que o Mestre escolhe na tabela de atos contra você."
+          }
+        ],
+        "after": [
+          {
+            "k": "p",
+            "c": "",
+            "t": "\u0001Ruptura.\u0001 Usa Persuasão ou Manha para romper um vínculo. Pode acabar uma aliança, uma amizade ou um namoro. Pode também semear desconfiança entre o alvo e alguém de quem ele gosta. A jogada compra alcance do pedido: que o alvo aceite o fim ou duvide do outro. A régua só anda por ato. O rompimento de fato é o ato que o Mestre escolhe na tabela de atos contra você."
+          }
+        ]
+      },
+      {
+        "at": 233,
+        "questions": [
+          166
+        ],
+        "before": [
+          {
+            "k": "li",
+            "c": "",
+            "t": "\u0001Cena com dado NÃO move a régua\u0001 · Isso vale para conversa e duelo. A única exceção é o Coração nas Mãos, da Voz de Mel. A cena rende \u0001alcance do pedido\u0001, +1 nível por 6 de folga, só naquela cena. Para baixo, só vencer feio (Ameaça e Chantagem) desce 1 passo. No cortejo, a Firula Infeliz também pode."
+          }
+        ],
+        "after": [
+          {
+            "k": "li",
+            "c": "",
+            "t": "\u0001Em geral, cena com dado não move a régua\u0001 · Isso vale para conversa e duelo. Para cima, a exceção é o Coração nas Mãos, da Voz de Mel. A cena rende \u0001alcance do pedido\u0001, +1 nível por 6 de folga, só naquela cena. Para baixo, quem cede a uma Ameaça ou a uma Chantagem perde 1 passo na relação com quem o dobrou, até o piso de −2. No cortejo, a Firula Infeliz também pode."
+          }
+        ]
+      }
+    ],
+    "regras/vida-ferimentos-cura": [
+      {
+        "at": 4,
+        "questions": [
+          170
+        ],
+        "before": [
+          {
+            "k": "p",
+            "c": "",
+            "t": "Há um número só. \u0001Dano é dano, cura é cura\u0001. Corte, perfuração, impacto, queimadura, queda ou veneno somam todos no mesmo lugar. Qualquer cura cura, seja ela descanso, Cura ou magia. A exceção é o dano \u0001agravado\u0001, o do golpe que acerta a Fraqueza de uma criatura. Ele não fecha com descanso nem com a Habilidade Cura, só com tratamento específico ou com a Arte de Cura (ver \u0001Fraqueza e resistência\u0001). Se o mesmo tipo for a fraqueza da regeneração da criatura, vale a \u0001Regeneração\u0001, e o dano não é agravado.",
+            "l": [
+              [
+                "Fraqueza e resistência",
+                "artes/regras"
+              ],
+              [
+                "Regeneração",
+                "regras/poderes-das-criaturas#regenera%C3%A7%C3%A3o"
+              ]
+            ]
+          }
+        ],
+        "after": [
+          {
+            "k": "p",
+            "c": "",
+            "t": "Há um número só. \u0001Dano é dano, cura é cura\u0001. Corte, perfuração, impacto, queimadura, queda ou veneno somam todos no mesmo lugar. Qualquer cura cura, seja ela descanso, Cura ou magia. A exceção é o dano \u0001agravado\u0001, que vem de um golpe que acerta a Fraqueza de uma criatura ou do Efeito Marca do Fim, que torna agravado todo dano que o alvo sofre enquanto estiver marcado. Esse dano não fecha com descanso nem com a Habilidade Cura, só com tratamento específico ou com a Arte de Cura (ver \u0001Fraqueza e resistência\u0001). Se o mesmo tipo for a fraqueza da regeneração da criatura, vale a \u0001Regeneração\u0001, e o dano não é agravado.",
+            "l": [
+              [
+                "Fraqueza e resistência",
+                "artes/regras"
+              ],
+              [
+                "Regeneração",
+                "regras/poderes-das-criaturas#regenera%C3%A7%C3%A3o"
+              ]
+            ]
+          }
+        ]
+      },
+      {
+        "at": 62,
+        "questions": [
+          182
+        ],
+        "before": [
+          {
+            "k": "p",
+            "c": "",
+            "t": "Quem está em 0 PV ou menos não se recupera sozinho. Enquanto o PV não chegar a 1, quem cuida faz um teste de \u0001Tratar\u0001 por dia, com \u0001Raciocínio + Cura\u0001. Chame de \u0001X\u0001 o PV negativo atual (a −16, X é 16). Como em todo teste, o total precisa \u0001superar\u0001 a Dificuldade. Há duas Dificuldades, \u0001metade de X\u0001 e \u0001um quarto de X\u0001, as duas arredondadas para cima. A X = 16, as Dificuldades são 8 e 4. A X = 15, são 8 e 4. A X = 17, são 9 e 5."
+          }
+        ],
+        "after": [
+          {
+            "k": "p",
+            "c": "",
+            "t": "Quem está em 0 PV ou menos não se recupera sozinho. Enquanto o PV for negativo, quem cuida faz um teste de \u0001Tratar\u0001 por dia, com \u0001Raciocínio + Cura\u0001. Chame de \u0001X\u0001 o PV negativo atual (a −16, X é 16). Como em todo teste, o total precisa \u0001superar\u0001 a Dificuldade. Há duas Dificuldades, \u0001metade de X\u0001 e \u0001um quarto de X\u0001, as duas arredondadas para cima. A X = 16, as Dificuldades são 8 e 4. A X = 15, são 8 e 4. A X = 17, são 9 e 5."
+          }
+        ]
+      },
+      {
+        "at": 67,
+        "questions": [
+          182
+        ],
+        "before": [
+          {
+            "k": "p",
+            "c": "",
+            "t": "Em 0 PV exato (X = 0) qualquer resultado supera, e o paciente recupera. Com \u00011 PV\u0001 o paciente acorda, em Crítico, e dali em diante vale a tabela de Recuperação."
+          }
+        ],
+        "after": [
+          {
+            "k": "p",
+            "c": "",
+            "t": "Em 0 PV exato (X = 0) não há teste de Tratar: com cuidado, o paciente recupera até 1 PV. Com \u00011 PV\u0001 o paciente acorda, em Crítico, e dali em diante vale a tabela de Recuperação."
+          }
+        ]
+      },
+      {
+        "at": 71,
+        "questions": [
+          182
+        ],
+        "before": [
+          {
+            "k": "p",
+            "c": "",
+            "t": "\u0001Tratar não é Estabilizar.\u0001 Estabilizar encerra um Sangramento, numa ação, contra Dificuldade 10. Tratar é o teste do dia, de quem está em 0 PV ou menos. Quem ainda sangra precisa primeiro ser estabilizado. Enquanto sangra, continua perdendo Vida rumo ao limite."
+          }
+        ],
+        "after": [
+          {
+            "k": "p",
+            "c": "",
+            "t": "\u0001Tratar não é Estabilizar.\u0001 Estabilizar encerra um Sangramento, numa ação, contra Dificuldade 10. Tratar é o cuidado diário de quem está em 0 PV ou menos. Quem ainda sangra precisa primeiro ser estabilizado. Enquanto sangra, continua perdendo Vida rumo ao limite."
+          }
+        ]
+      },
+      {
+        "at": 82,
+        "questions": [
+          182
+        ],
+        "before": [
+          {
+            "k": "li",
+            "c": "",
+            "t": "\u0001Dia 6.\u0001 X é 0, e qualquer resultado supera. Sora chega a 1 PV e acorda em Crítico."
+          }
+        ],
+        "after": [
+          {
+            "k": "li",
+            "c": "",
+            "t": "\u0001Dia 6.\u0001 X é 0. Kael cuida de Sora sem teste, e ela chega a 1 PV e acorda em Crítico."
+          }
+        ]
+      },
+      {
+        "at": 92,
+        "questions": [
+          182
+        ],
+        "before": [
+          {
+            "k": "tr",
+            "c": "",
+            "t": "\u0001Incapacitado (0 PV ou menos)\u0001 | \u0001por dia, pelo teste de Tratar, até 1 PV\u0001"
+          }
+        ],
+        "after": [
+          {
+            "k": "tr",
+            "c": "",
+            "t": "\u0001Incapacitado (0 PV ou menos)\u0001 | \u0001por dia, com Tratar, até 1 PV\u0001"
+          }
+        ]
+      },
+      {
+        "at": 94,
+        "questions": [
+          182
+        ],
+        "before": [
+          {
+            "k": "p",
+            "c": "muted",
+            "t": "O encurtamento não vale na linha \"por dia\", porque o dia é o menor intervalo da tabela. Também não vale para quem está em 0 PV ou menos, que sobe pelo teste de Tratar. A magia também acelera (Acelerar a Cura, na Arte de Vida)."
+          }
+        ],
+        "after": [
+          {
+            "k": "p",
+            "c": "muted",
+            "t": "O encurtamento não vale na linha \"por dia\", porque o dia é o menor intervalo da tabela. Também não vale para quem está em 0 PV ou menos, que precisa de Tratar. A magia também acelera (Acelerar a Cura, na Arte de Vida)."
+          }
+        ]
+      }
+    ],
+    "mestre": [
+      {
+        "at": 70,
+        "questions": [
+          177
+        ],
+        "before": [
+          {
+            "k": "tr",
+            "c": "",
+            "t": "\u0001\u000135\u0001\u0001 | \u0001Lendário\u0001 | \u000121\u0001 | \u0001Acima do teto do jogador (Centelha 6). Feito de quem já entra no bestiário, Proeza de nível 6 no limite.\u0001"
+          }
+        ],
+        "after": [
+          {
+            "k": "tr",
+            "c": "",
+            "t": "\u0001\u000135\u0001\u0001 | \u0001Lendário\u0001 | \u000121\u0001 | \u0001Além da faixa do Semideus. Feito de poder acima da Centelha 6 ou de uma Proeza de nível 6 levada ao limite.\u0001"
+          }
+        ]
+      },
+      {
+        "at": 71,
+        "questions": [
+          177
+        ],
+        "before": [
+          {
+            "k": "tr",
+            "c": "",
+            "t": "\u0001\u000140\u0001\u0001 | \u0001Mítico\u0001 | \u000124\u0001 | \u0001Régua de mito vivo: dragão ancestral, senhor demoníaco. Nenhum jogador alcança sem um efeito extraordinário emprestado.\u0001"
+          }
+        ],
+        "after": [
+          {
+            "k": "tr",
+            "c": "",
+            "t": "\u0001\u000140\u0001\u0001 | \u0001Mítico\u0001 | \u000124\u0001 | \u0001Régua de mito vivo: dragão ancestral, senhor demoníaco. Feito de poder extraordinário.\u0001"
+          }
+        ]
+      }
+    ]
+  },
+  "shield": {
+    "question": 177,
+    "sums": [
+      "21",
+      "24",
+      "27+"
+    ],
+    "before": "além do teto do jogador",
+    "after": "além da faixa do Semideus"
+  },
+  "creatures": {
+    "diabo-chifrudo": [
+      {
+        "question": 169,
+        "before": "a ferida sangra sem parar; o alvo fica Sangrando",
+        "after": "a ferida sangra sem parar. O alvo fica Sangrando, com Sangramento igual à Margem do golpe, no mínimo 1 e no máximo 3",
+        "source": [
+          "/habilidadesEspeciais/1/efeito"
+        ],
+        "route": [
+          "/edicao/habilidadesEspeciais/1/efeito",
+          "/habilidadesEspeciais/1/descricao",
+          "/habilidadesEspeciais/1/texto"
+        ],
+        "top": [
+          "/dados/8/1",
+          "/cartoes/0/1/1/1"
+        ]
+      }
+    ],
+    "incubo": [
+      {
+        "question": 189,
+        "before": "Alimenta se da energia vital e emocional roubada em beijos e noites de prazer, deixando a vítima exausta, obcecada ou lentamente corrompida.",
+        "after": "Alimenta-se da energia vital e emocional roubada em beijos e noites de prazer, deixando a vítima exausta, obcecada ou lentamente corrompida.",
+        "source": [
+          "/lore/2/texto"
+        ],
+        "route": [
+          "/edicao/lore/2/texto",
+          "/lore/2/texto"
+        ],
+        "top": [
+          "/cartoes/2/1/5/1"
+        ]
+      }
+    ],
+    "sucubo": [
+      {
+        "question": 189,
+        "before": "Alimenta se da energia vital e emocional roubada em beijos e noites de prazer, deixando a vítima exausta, obcecada ou lentamente corrompida.",
+        "after": "Alimenta-se da energia vital e emocional roubada em beijos e noites de prazer, deixando a vítima exausta, obcecada ou lentamente corrompida.",
+        "source": [
+          "/lore/2/texto"
+        ],
+        "route": [
+          "/edicao/lore/2/texto",
+          "/lore/2/texto"
+        ],
+        "top": [
+          "/cartoes/2/1/5/1"
+        ]
+      }
+    ],
+    "basidirond": [
+      {
+        "question": 183,
+        "before": "Influência + Ocultismo do basidirond contra a Defesa Mental de quem inalou, com o Resistir do livro.",
+        "after": "Vigor + Resistência de quem está na nuvem contra Dificuldade 15, como contra um veneno inalado.",
+        "source": [
+          "/habilidadesEspeciais/0/resistencia"
+        ],
+        "route": [
+          "/edicao/habilidadesEspeciais/0/resistencia",
+          "/habilidadesEspeciais/0/descricao",
+          "/habilidadesEspeciais/0/campos/5/valor"
+        ],
+        "top": [
+          "/dados/8/1",
+          "/cartoes/0/1/1/1"
+        ]
+      },
+      {
+        "question": 183,
+        "before": "R1 e D-197. Estoque sugerido de 2 doses e 6 horas por dose para permitir duas exposições próximas e recuperação fora da luta. O efeito pendente continua para o autor. valor de molde, para a bancada (2 doses e produz 1 dose em 6 horas).",
+        "after": "R1 e D-197. Estoque sugerido de 2 doses e 6 horas por dose para permitir duas exposições próximas e recuperação fora da luta. Valor de molde, para a bancada (2 doses e produz 1 dose em 6 horas).",
+        "source": [
+          "/revisao/6/motivo"
+        ],
+        "route": []
+      }
+    ],
+    "trepadeira-de-almiscar-amarelo": [
+      {
+        "question": 183,
+        "before": "Quem falha fica Dominado. A única ordem é aproximar-se das flores na primeira oportunidade de se deslocar. A vítima continua podendo se defender",
+        "after": "Quando a nuvem se forma, quem respira o pólen e falha fica Dominado. A única ordem é aproximar-se das flores na primeira oportunidade de se deslocar. A vítima continua podendo se defender",
+        "source": [
+          "/habilidadesEspeciais/0/efeito"
+        ],
+        "route": [
+          "/edicao/habilidadesEspeciais/0/efeito",
+          "/habilidadesEspeciais/0/descricao",
+          "/habilidadesEspeciais/0/texto"
+        ],
+        "top": [
+          "/dados/8/1",
+          "/cartoes/0/1/2/1"
+        ]
+      },
+      {
+        "question": 183,
+        "before": "sopra uma dose de pólen sobre a vítima numa ação, com o tempo de uma ação utilitária",
+        "after": "libera uma dose de pólen numa ação, com o tempo de uma ação utilitária",
+        "source": [
+          "/habilidadesEspeciais/0/ativacao"
+        ],
+        "route": [
+          "/edicao/habilidadesEspeciais/0/ativacao",
+          "/habilidadesEspeciais/0/descricao",
+          "/habilidadesEspeciais/0/campos/0/valor"
+        ],
+        "top": [
+          "/dados/8/1",
+          "/cartoes/0/1/2/1"
+        ]
+      },
+      {
+        "question": 183,
+        "before": "perto das flores, onde o sopro alcança a vítima",
+        "after": "no ar em volta das flores",
+        "source": [
+          "/habilidadesEspeciais/0/alcance"
+        ],
+        "route": [
+          "/edicao/habilidadesEspeciais/0/alcance",
+          "/habilidadesEspeciais/0/descricao",
+          "/habilidadesEspeciais/0/campos/2/valor"
+        ],
+        "top": [
+          "/dados/8/1",
+          "/cartoes/0/1/2/1"
+        ]
+      },
+      {
+        "question": 183,
+        "before": "um alvo que respire o pólen",
+        "after": "nuvem de raio 3 m",
+        "source": [
+          "/habilidadesEspeciais/0/area"
+        ],
+        "route": [
+          "/edicao/habilidadesEspeciais/0/area",
+          "/habilidadesEspeciais/0/descricao",
+          "/habilidadesEspeciais/0/campos/3/valor"
+        ],
+        "top": [
+          "/dados/8/1",
+          "/cartoes/0/1/2/1"
+        ]
+      },
+      {
+        "question": 183,
+        "before": "Influência + Ocultismo da trepadeira contra a Defesa Mental do alvo, com o Resistir do livro.",
+        "after": "Vigor + Resistência de quem está na nuvem contra Dificuldade 10, como contra um veneno inalado.",
+        "source": [
+          "/habilidadesEspeciais/0/resistencia"
+        ],
+        "route": [
+          "/edicao/habilidadesEspeciais/0/resistencia",
+          "/habilidadesEspeciais/0/descricao",
+          "/habilidadesEspeciais/0/campos/5/valor"
+        ],
+        "top": [
+          "/dados/8/1",
+          "/cartoes/0/1/2/1"
+        ]
+      },
+      {
+        "question": 183,
+        "before": "R1 e D-197. Estoque sugerido de 2 doses e 6 horas por dose para permitir duas exposições próximas e recuperação fora da luta. O efeito pendente continua para o autor. valor de molde, para a bancada (2 doses e produz 1 dose em 6 horas).",
+        "after": "R1 e D-197. Estoque sugerido de 2 doses e 6 horas por dose para permitir duas exposições próximas e recuperação fora da luta. Valor de molde, para a bancada (2 doses e produz 1 dose em 6 horas).",
+        "source": [
+          "/revisao/6/motivo"
+        ],
+        "route": []
+      }
+    ]
+  },
+  "traits": [
+    {
+      "question": 177,
+      "kind": "centelha",
+      "before": "O nível de poder pessoal. A régua vai de 0 a 12, mas o personagem para em 6 (Semideus): acima disso não se destrava Proeza nenhuma, e os degraus divinos são do bestiário. Destrava os níveis das Proezas e dimensiona Energia e Mana.",
+      "after": "O nível de poder pessoal, de 0 a 12. Destrava os níveis das Proezas até 6, limita o nível das Artes (Centelha + 2, até 6) e dimensiona Energia e Mana. Acima de 6, o personagem continua crescendo em todos os aspectos, cada vez mais depressa."
+    },
+    {
+      "question": 168,
+      "kind": "centelha",
+      "level": "4",
+      "before": "Campeão · Feitos conhecidos em muitos lugares; começa a quebrar as leis da física. Proezas até o nível 4.",
+      "after": "Campeão · Feitos conhecidos em muitos lugares; começa a quebrar as leis da física. As Proezas chegam ao nível 4 e começam a abrir Atributos acima de 6. Quanto cada nível de Centelha acima de 4 libera ainda está em calibração."
+    },
+    {
+      "question": 177,
+      "kind": "centelha",
+      "level": "6",
+      "before": "Semideus · Material de fábula, venerado como divindade. Proezas até o nível 6 (teto). É AQUI QUE O JOGADOR PARA: a régua segue até 12, mas os degraus acima são da ficção e do bestiário.",
+      "after": "Semideus · Material de fábula, venerado como divindade. Proezas até o nível 6 (teto). A régua da Centelha segue até 12."
+    },
+    {
+      "question": 177,
+      "kind": "centelha",
+      "level": "7",
+      "before": "Ascendido · Onde o jogador para e a ficção continua: o primeiro degrau que nenhum personagem alcança. Não destrava Proeza nenhuma (o teto de nível de Proeza é 6), e daí para cima a Centelha só engorda ataque, as três Defesas, Energia e Mana. Anjo maior, senhor demoníaco, dragão ancestral.",
+      "after": "Ascendido · A partir daqui, o personagem continua crescendo em todos os aspectos, cada vez mais depressa. O teto de nível das Proezas continua sendo 6. Anjo maior, senhor demoníaco, dragão ancestral."
+    },
+    {
+      "question": 186,
+      "kind": "ante",
+      "key": "recursos",
+      "before": "Recursos cobre sua renda e o seu patrimônio. É o que você compra, veste, monta e mantém sem precisar rolar nem pedir favor. Cobre dinheiro vivo, propriedades, crédito e padrão de vida. Na criação, o Recursos dá um pacote de equipamento de graça (o Diplomata exige Recursos 3) e uma bolsa de 4 semanas de Livre da faixa.",
+      "after": "Recursos cobre sua renda e o seu patrimônio. É o que você compra, veste, monta e mantém sem precisar rolar nem pedir favor. Cobre dinheiro vivo, propriedades, crédito e padrão de vida. Na criação, o Recursos dá um pacote de equipamento de graça (o Diplomata exige Recursos 3) e uma bolsa de 4 semanas de Livre da faixa. Quando o Recursos cobre duas faixas, o Mestre escolhe a faixa pela ocupação do herói."
+    }
+  ],
+  "diagrams": [
+    {
+      "question": 164,
+      "chapter": "qual-sistema",
+      "beforeKey": "870039f9d61d",
+      "key": "7f1d5b3e5c3a",
+      "labels": [
+        {
+          "before": "Alvo pode gastar Vontade: 1 + Margem (teto 4) recusa; pagar 1 encurta um grau na régua de Duração do efeito, e no menor grau anula",
+          "after": "Alvo pode gastar Vontade: 1 + Margem (teto 4) recusa; com Margem 1 ou mais, pagar só 1 encurta um grau na régua de Duração do efeito, e no menor grau anula"
+        }
+      ]
+    },
+    {
+      "question": 166,
+      "chapter": "qual-sistema",
+      "beforeKey": "6f4013e2e407",
+      "key": "682eaf02e91c",
+      "labels": [
+        {
+          "before": "Jogada única: Ataque Social vs Defesa Social compra alcance do pedido (+1 nível a cada 6 de folga), só naquela cena; a Régua não anda",
+          "after": "Jogada única: Ataque Social vs Defesa Social compra alcance do pedido (+1 nível a cada 6 de folga), só naquela cena"
+        },
+        {
+          "before": "Combate Social: o alvo gasta 1 + Margem de Vontade por lance (teto 4) para não ceder; se não segura, Cede e o pedido chega Margem níveis acima, só naquela cena; a Régua não anda",
+          "after": "Combate Social: o alvo gasta 1 + Margem de Vontade por lance (teto 4) para não ceder; se não segura, Cede e o pedido chega Margem níveis acima, só naquela cena"
+        }
+      ]
+    }
+  ],
+  "difficulty": [
+    {
+      "question": 177,
+      "difficulty": 35,
+      "before": "Acima do teto do jogador (Centelha 6). Feito de quem já entra no bestiário, Proeza de nível 6 no limite.",
+      "after": "Além da faixa do Semideus. Feito de poder acima da Centelha 6 ou de uma Proeza de nível 6 levada ao limite."
+    },
+    {
+      "question": 177,
+      "difficulty": 40,
+      "before": "Régua de mito vivo: dragão ancestral, senhor demoníaco. Nenhum jogador alcança sem um efeito extraordinário emprestado.",
+      "after": "Régua de mito vivo: dragão ancestral, senhor demoníaco. Feito de poder extraordinário."
+    }
+  ],
+  "savedWeapon": {
+    "question": 174,
+    "before": "Arbalesta de manivela: o virote pesado (N2) fura malha e brigandina, mas ainda resvala na placa completa (N3), salvo Técnica que suba o Nível. Recarga muito lenta (15 Ticks) e PARADO: o Preparo dela não admite deslocamento, nem o primeiro Tick de graça. Alcance longo; o dano bruto derruba homem e cavalo.",
+    "after": "Arbalesta de manivela: o virote pesado (N2) fura malha e brigandina, mas ainda resvala na placa completa (N3), salvo melhoria de qualidade ou Técnica que suba o Nível. Recarga muito lenta (15 Ticks) e PARADO: o Preparo dela não admite deslocamento, nem o primeiro Tick de graça. Alcance longo; o dano bruto derruba homem e cavalo.",
+    "character-write": {
+      "arma/besta-grande": [
+        "/equipamento/conjuntos/0/maoHabil/item/descricao"
+      ],
+      "sorteio/7": [
+        "/equipamento/conjuntos/2/maoHabil/item/descricao"
+      ]
+    },
+    "sheet-editor": [
+      "/cases/10901/out/combate/notas"
+    ],
+    "sheets": {
+      "arma/besta-grande": [
+        "/leitura/conjuntos/0/habil/item/descricao",
+        "/gravar/equipamento/conjuntos/0/maoHabil/item/descricao",
+        "/numeros/act/habil/w/descricao",
+        "/numeros/act/habil/w/notas",
+        "/numeros/act/habil/base/descricao",
+        "/numeros/act/habil/base/notas",
+        "/numeros/act/atk/descricao",
+        "/numeros/act/atk/notas"
+      ],
+      "sorteio/7": [
+        "/leitura/conjuntos/2/habil/item/descricao",
+        "/gravar/equipamento/conjuntos/2/maoHabil/item/descricao"
+      ],
+      "sorteio/71-gravada": [
+        "/numeros/act/inabil/base/descricao",
+        "/numeros/act/inabil/base/notas"
+      ]
+    }
+  },
+  "bestiaryFilters": [
+    {
+      "question": 183,
+      "step": "busca: \"veneno\"",
+      "insert": "basidirond",
+      "at": 3,
+      "count": ["82 adversários", "83 adversários"]
+    },
+    {
+      "question": 183,
+      "step": "busca \"veneno\" e centelha 0",
+      "insert": "basidirond",
+      "at": 1,
+      "count": ["22 adversários", "23 adversários"]
+    }
+  ]
+}

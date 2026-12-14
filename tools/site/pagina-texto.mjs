@@ -33,7 +33,7 @@ import { fonteDoDist } from './fonte.mjs';
 
 /**
  * As páginas do site atual que a referência cobre (o caminho sem a barra do fim; `` é a inicial): as de texto em código
- * e os capítulos, cujo Markdown chega por cópia mas cujo HTML o Rust monta.
+ * e os capítulos, cujo Markdown vem de content/ e cujo HTML o Rust monta.
  */
 export const PAGES = [
   // as cinco que o Rust ainda não tem (tarefa 075)
@@ -116,9 +116,25 @@ export const PURPOSE = {
   ],
 };
 
-/** Tira de `want` e de `got` os blocos das exceções nomeadas da página; a exceção que não acha bloco é diferença. */
+const APPROVED_PAGES = JSON.parse(readFileSync(new URL('../parity/approved-changes.json', import.meta.url), 'utf8')).pages;
+
+/** Aplica as decisões sobre a referência e as exceções de apresentação. */
 export function applyPurpose(name, want, got) {
   const diffs = [];
+  const changes = APPROVED_PAGES[name];
+  if (changes?.length) {
+    const blocos = [...want.blocos];
+    // As posições são as da referência gravada. Começar pelo fim mantém as
+    // posições anteriores quando uma decisão acrescenta ou tira um bloco.
+    for (const { at, questions, before, after } of changes.toReversed()) {
+      if (JSON.stringify(blocos.slice(at, at + before.length)) !== JSON.stringify(before)) {
+        diffs.push(`${name}: decisão ${questions.join(', ')} sem o trecho original no bloco ${at}`);
+        continue;
+      }
+      blocos.splice(at, before.length, ...after);
+    }
+    want = { ...want, blocos };
+  }
   for (const e of PURPOSE[name] ?? []) {
     for (const side of ['want', 'got']) {
       if (!e[side]) continue;
@@ -279,6 +295,10 @@ export function comparePage(name, want, got, { classes = false, spaces = false, 
   const diffs = [];
   if (got.erro) return [`${name}: ${got.erro}`];
   if (want.erro) return [`${name}: a referência não tem a página (${want.erro})`];
+  const purpose = applyPurpose(name, want, got);
+  want = purpose.want;
+  got = purpose.got;
+  diffs.push(...purpose.diffs);
   // o contador do Rust fica fora da comparação com o site atual e se confere contra o dado
   const counter = COUNTERS[name];
   if (counter) {
@@ -294,10 +314,6 @@ export function comparePage(name, want, got, { classes = false, spaces = false, 
       else if (Number(counter.re.exec(plain(mine[0].t))[1]) !== n) diffs.push(`${name}: o contador diz ${JSON.stringify(plain(mine[0].t))} e o dado tem ${n}`);
     }
   }
-  const purpose = applyPurpose(name, want, got);
-  want = purpose.want;
-  got = purpose.got;
-  diffs.push(...purpose.diffs);
   const same = (x, y) => sameText(x, y, spaces);
   const sameLinks = (x, y) => (x ?? []).length === (y ?? []).length && (x ?? []).every(([t, h], j) => y[j][1] === h && same(t, y[j][0]));
   const sameBlock = (x, y) => x.k === y.k && (!classes || x.c === y.c) && same(x.t, y.t);

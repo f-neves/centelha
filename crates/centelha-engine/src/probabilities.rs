@@ -448,11 +448,11 @@ pub const STEP_DESCRIPTIONS: [(u32, &str); 9] = [
     ),
     (
         35,
-        "Acima do teto do jogador (Centelha 6). Feito de quem já entra no bestiário, Proeza de nível 6 no limite.",
+        "Além da faixa do Semideus. Feito de poder acima da Centelha 6 ou de uma Proeza de nível 6 levada ao limite.",
     ),
     (
         40,
-        "Régua de mito vivo: dragão ancestral, senhor demoníaco. Nenhum jogador alcança sem um efeito extraordinário emprestado.",
+        "Régua de mito vivo: dragão ancestral, senhor demoníaco. Feito de poder extraordinário.",
     ),
     (
         45,

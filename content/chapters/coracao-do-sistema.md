@@ -35,9 +35,9 @@ Some o **Atributo** e a **Habilidade** para montar o *pool* básico. Divida a so
 | 11 | 5d6 + 2 |
 | 12 | 6d6 |
 
-<p class="muted">A tabela termina em 12 porque esse é o limite do mortal comum. A régua segue sem teto e na mesma proporção. Com soma 14, você rola 7d6. Com soma 16, rola 8d6. A Centelha destrava as Proezas, que são árvores de Técnicas. As Artes são as linhas de feitiçaria do Arcano. São a Centelha, as Proezas e as Artes que permitem chegar a essas somas.</p>
+<p class="muted">A tabela termina em 12 porque esse é o teto humano (humanos não têm modificador racial, e o teto não conta os modificadores de raça: com o <code>+1</code> racial a soma chega a 13). A régua segue sem teto e na mesma proporção. Com soma 14, você rola 7d6. Com soma 16, rola 8d6. A Centelha destrava as Proezas, que são árvores de Técnicas. As Artes são as linhas de feitiçaria do Arcano. São a Centelha, as Proezas e as Artes que permitem chegar a essas somas.</p>
 
-<p class="muted">Todo personagem começa a criação com Atributo 1. Com uma Habilidade não treinada, isso dá soma <strong>1</strong>. Você fica sem dados e com um total fixo de <strong>2</strong>. Esse total nunca supera a Dificuldade <strong>5</strong>. A limitação é intencional, e não um defeito. Quem não tem competência não alcança as dificuldades altas, nem as fáceis.</p>
+<p class="muted">O piso de Atributo na criação é 1, ou 2 no Atributo com +1 racial. Com Atributo 1 e uma Habilidade não treinada, a soma é <strong>1</strong>. Você fica sem dados e com um total fixo de <strong>2</strong>. Esse total nunca supera a Dificuldade <strong>5</strong>. A limitação é intencional, e não um defeito. Quem não tem competência não alcança as dificuldades altas, nem as fáceis.</p>
 
 <p class="muted">A saída não é mexer nesta fórmula, que sustenta ataque, Defesa, Habilidade e o bestiário inteiro. A saída é a <a href="/centelha-rpg/regras/habilidades#firulas--recompensa-à-ousadia"><strong>Firula</strong></a> <strong>de nível 2</strong>. Ao descrever a ação com criatividade e uso do cenário, você pode ganhar +1d6 naquele lance. Esse bônus devolve o dado. Com 4 ou mais nele, você supera a Dificuldade 5.</p>
 
@@ -83,9 +83,9 @@ Você tem **sucesso** quando o total **supera** o alvo. O alvo é a Defesa de um
 | 20 | Limite humano | 12 | Mestre |
 | 25 | Excepcional | 15 |  Herói |
 | 30 | Sobre-humano | 18 | Semideus|
-| 35 | Lendário | 21 | além do teto do jogador |
-| 40 | Mítico | 24 | além do teto do jogador |
-| 45+ | Semidivino | 27+ | além do teto do jogador |
+| 35 | Lendário | 21 | além da faixa do Semideus |
+| 40 | Mítico | 24 | além da faixa do Semideus |
+| 45+ | Semidivino | 27+ | além da faixa do Semideus |
 
 <p class="muted">No nível "à altura", tarefas fáceis e médias são um cara-ou-coroa; a maestria é que traz confiabilidade. Quem não tem competência não alcança as dificuldades altas.</p>
 

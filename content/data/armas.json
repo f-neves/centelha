@@ -847,7 +847,7 @@
       "pc": 950
     },
     "peso": 7,
-    "descricao": "Arbalesta de manivela: o virote pesado (N2) fura malha e brigandina, mas ainda resvala na placa completa (N3), salvo Técnica que suba o Nível. Recarga muito lenta (15 Ticks) e PARADO: o Preparo dela não admite deslocamento, nem o primeiro Tick de graça. Alcance longo; o dano bruto derruba homem e cavalo.",
+    "descricao": "Arbalesta de manivela: o virote pesado (N2) fura malha e brigandina, mas ainda resvala na placa completa (N3), salvo melhoria de qualidade ou Técnica que suba o Nível. Recarga muito lenta (15 Ticks) e PARADO: o Preparo dela não admite deslocamento, nem o primeiro Tick de graça. Alcance longo; o dano bruto derruba homem e cavalo.",
     "tags": [
       "munição",
       "recarga",

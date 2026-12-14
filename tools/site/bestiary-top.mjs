@@ -20,10 +20,12 @@
 // fora o selo
 // "Sem imagem": ele depende de haver arquivo de imagem, e até o ADR 0012 a
 // galeria inteira não vinha para cá (R43).
-import { writeFileSync } from 'node:fs';
+import { readFileSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { detectBase, launch, serve } from './cdp.mjs';
 import { fonteDoDist } from './fonte.mjs';
+
+const APPROVED_CREATURES = JSON.parse(readFileSync(new URL('../parity/approved-changes.json', import.meta.url), 'utf8')).creatures;
 
 /** Os 15 atributos do card que o filtro e a ordem leem (`CardRow::ATTRIBUTES`, na
  * ordem do motor). */
@@ -142,7 +144,7 @@ export const READ_REFS = `(() => {
   return { topo, cards, adiadas: list.querySelectorAll('template.besta-adiada').length };
 })()`;
 
-// A cópia do conteúdo troca, nas notas de revisão do bestiário, o nome de
+// A cópia inicial do conteúdo trocou, nas notas de revisão do bestiário, o nome de
 // papel por "revisão", com o artigo no feminino (ADR 0005, `xtask/src/notes.rs`).
 // O site atual tem o nome; a referência leva a mesma troca, para comparar com o
 // que o `content/` dá. Os nomes vão montados por partes, como no `notes.rs`.
@@ -285,8 +287,27 @@ export function diffTops(want, got, max = 30) {
   }
   const byId = new Map(got.map((c) => [c.id, c]));
   for (const w of want) {
-    const g = byId.get(w.id);
-    if (!g) continue;
+    const current = byId.get(w.id);
+    if (!current) continue;
+    const changes = APPROVED_CREATURES[w.id];
+    const g = changes ? structuredClone(current) : current;
+    // Repõe os trechos nos blocos antes de calcular suas impressões.
+    for (const { question, before, after, top = [] } of changes ?? []) {
+      for (const path of top) {
+        const keys = path.slice(1).split('/');
+        const key = keys.pop();
+        const parent = keys.reduce((value, part) => value?.[part], g);
+        const text = parent?.[key];
+        const inSearch = path === '/dados/8/1';
+        const expected = inSearch ? after.toLowerCase() : after;
+        const original = inSearch ? before.toLowerCase() : before;
+        if (typeof text !== 'string' || text.split(expected).length !== 2) {
+          out.push(`${w.id}${path}: esperava o trecho da decisão ${question}`);
+          continue;
+        }
+        parent[key] = text.replace(expected, original);
+      }
+    }
     for (const k of Object.keys(w)) {
       if (k === 'painel') {
         if (w[k] !== panelPrint(g[k] ?? '')) out.push(`${w.id}.painel: o texto do painel difere do site atual (${JSON.stringify((g[k] ?? '').slice(0, 200))}...)`);
