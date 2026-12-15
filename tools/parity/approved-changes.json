@@ -2398,6 +2398,16 @@
           "/sheets/84/combate/qa/armaClasse",
           "/sheets/84/resumo/qa/armaClasse"
         ]
+      },
+      {
+        "question": 185,
+        "before": "1d6 +8 (I)",
+        "after": "",
+        "paths": [
+          "/sheets/84/combate/dano",
+          "/sheets/84/resumo/dano",
+          "/sheets/84/banco/dano"
+        ]
       }
     ]
   },
@@ -2451,6 +2461,15 @@
       "insert": "basidirond",
       "at": 1,
       "count": ["22 adversários", "23 adversários"]
+    }
+  ],
+  "sheetCards": [
+    {
+      "question": 185,
+      "group": "fichas",
+      "id": "arma/rede",
+      "before": "Dano <b>1d6 +8 (I)</b>",
+      "after": "Dano <b>\u2014</b>"
     }
   ]
 }
