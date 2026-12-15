@@ -2990,6 +2990,208 @@
           }
         ]
       }
+    ],
+    "equipamentos": [
+      {
+        "at": 14,
+        "questions": [
+          192
+        ],
+        "before": [
+          {
+            "k": "label",
+            "c": "chk",
+            "t": "\u0001caro\u0001"
+          }
+        ],
+        "after": [
+          {
+            "k": "label",
+            "c": "chk",
+            "t": "\u0001caro\u0001"
+          },
+          {
+            "k": "label",
+            "c": "chk",
+            "t": "\u0001cerco\u0001"
+          }
+        ]
+      },
+      {
+        "at": 33,
+        "questions": [
+          192
+        ],
+        "before": [
+          {
+            "k": "tr",
+            "c": "astro-hvcaqdkx",
+            "t": "\u0001Sabre\u0001 | \u0001Leve\u0001 | \u00011d6−2\u0001 | \u0001+2\u0001 | \u0001+1\u0001 | \u00011\u0001 | \u00015\u0001 | \u0001★Cortante\u0001 | \u0001Armas\u0001 | \u0001\u0001"
+          }
+        ],
+        "after": [
+          {
+            "k": "tr",
+            "c": "astro-hvcaqdkx",
+            "t": "\u0001Sabre\u0001 | \u0001Leve\u0001 | \u00011d6−2\u0001 | \u0001+2\u0001 | \u0001+1\u0001 | \u00011\u0001 | \u00015\u0001 | \u0001★Cortante\u0001 | \u0001Armas\u0001 | \u0001\u0001"
+          },
+          {
+            "k": "tr",
+            "c": "astro-hvcaqdkx",
+            "t": "\u0001Clava\u0001 | \u0001Média\u0001 | \u00011d6\u0001 | \u0001+0\u0001 | \u0001+1\u0001 | \u00011\u0001 | \u00016\u0001 | \u0001★Impacto\u0001 | \u0001Armas\u0001 | \u0001 \u0001"
+          }
+        ]
+      },
+      {
+        "at": 40,
+        "questions": [
+          192
+        ],
+        "before": [
+          {
+            "k": "tr",
+            "c": "astro-hvcaqdkx",
+            "t": "\u0001Picareta de Guerra\u0001 | \u0001Média\u0001 | \u00011d6\u0001 | \u0001+1\u0001 | \u0001+1\u0001 | \u00011\u0001 | \u00016\u0001 | \u0001Impacto · ★Perfurante (N2)\u0001 | \u0001Armas\u0001 | \u0001\u0001"
+          }
+        ],
+        "after": [
+          {
+            "k": "tr",
+            "c": "astro-hvcaqdkx",
+            "t": "\u0001Picareta de Guerra\u0001 | \u0001Média\u0001 | \u00011d6\u0001 | \u0001+1\u0001 | \u0001+1\u0001 | \u00011\u0001 | \u00016\u0001 | \u0001Impacto · ★Perfurante (N2)\u0001 | \u0001Armas\u0001 | \u0001\u0001"
+          },
+          {
+            "k": "tr",
+            "c": "astro-hvcaqdkx",
+            "t": "\u0001Aríete\u0001 | \u0001Pesada\u0001 | \u00011d6+12\u0001 | \u0001−6\u0001 | \u0001−6\u0001 | \u00012\u0001 | \u00019\u0001 | \u0001★Impacto\u0001 | \u0001Armas\u0001 | \u0001pesada, cerco\u0001"
+          }
+        ]
+      },
+      {
+        "at": 44,
+        "questions": [
+          192
+        ],
+        "before": [
+          {
+            "k": "tr",
+            "c": "astro-hvcaqdkx",
+            "t": "\u0001Alabarda\u0001 | \u0001Haste\u0001 | \u00011d6+2\u0001 | \u0001+0\u0001 | \u0001+0\u0001 | \u00012\u0001 | \u00017\u0001 | \u0001★Impacto · ★Cortante · ★Perfurante (N1)\u0001 | \u0001Armas\u0001 | \u0001alcance, pesada\u0001"
+          }
+        ],
+        "after": [
+          {
+            "k": "tr",
+            "c": "astro-hvcaqdkx",
+            "t": "\u0001Alabarda\u0001 | \u0001Haste\u0001 | \u00011d6+2\u0001 | \u0001+0\u0001 | \u0001+0\u0001 | \u00012\u0001 | \u00017\u0001 | \u0001★Impacto · ★Cortante · ★Perfurante (N1)\u0001 | \u0001Armas\u0001 | \u0001alcance, pesada\u0001"
+          },
+          {
+            "k": "tr",
+            "c": "astro-hvcaqdkx",
+            "t": "\u0001Arpão\u0001 | \u0001Haste\u0001 | \u00011d6\u0001 | \u0001+1\u0001 | \u0001+2\u0001 | \u00012\u0001 | \u00016\u0001 | \u0001★Perfurante (N1)\u0001 | \u0001Armas\u0001 | \u0001alcance, arremessável\u0001"
+          }
+        ]
+      },
+      {
+        "at": 46,
+        "questions": [
+          192
+        ],
+        "before": [
+          {
+            "k": "tr",
+            "c": "astro-hvcaqdkx",
+            "t": "\u0001Corrente Farpada\u0001 | \u0001Haste\u0001 | \u00011d6\u0001 | \u0001+0\u0001 | \u0001+0\u0001 | \u00012\u0001 | \u00017\u0001 | \u0001★Cortante\u0001 | \u0001Armas\u0001 | \u0001alcance, sangramento\u0001"
+          }
+        ],
+        "after": [
+          {
+            "k": "tr",
+            "c": "astro-hvcaqdkx",
+            "t": "\u0001Corrente Farpada\u0001 | \u0001Haste\u0001 | \u00011d6\u0001 | \u0001+0\u0001 | \u0001+0\u0001 | \u00012\u0001 | \u00017\u0001 | \u0001★Cortante\u0001 | \u0001Armas\u0001 | \u0001alcance, sangramento\u0001"
+          },
+          {
+            "k": "tr",
+            "c": "astro-hvcaqdkx",
+            "t": "\u0001Foice Grande\u0001 | \u0001Haste\u0001 | \u00011d6+2\u0001 | \u0001+0\u0001 | \u0001+0\u0001 | \u00012\u0001 | \u00017\u0001 | \u0001★Cortante\u0001 | \u0001Armas\u0001 | \u0001alcance, pesada\u0001"
+          }
+        ]
+      },
+      {
+        "at": 48,
+        "questions": [
+          192
+        ],
+        "before": [
+          {
+            "k": "tr",
+            "c": "astro-hvcaqdkx",
+            "t": "\u0001Glaive\u0001 | \u0001Haste\u0001 | \u00011d6+2\u0001 | \u0001+0\u0001 | \u0001+0\u0001 | \u00012\u0001 | \u00017\u0001 | \u0001★Impacto · ★Cortante · ★Perfurante (N1)\u0001 | \u0001Armas\u0001 | \u0001alcance, pesada\u0001"
+          }
+        ],
+        "after": [
+          {
+            "k": "tr",
+            "c": "astro-hvcaqdkx",
+            "t": "\u0001Glaive\u0001 | \u0001Haste\u0001 | \u00011d6+2\u0001 | \u0001+0\u0001 | \u0001+0\u0001 | \u00012\u0001 | \u00017\u0001 | \u0001★Impacto · ★Cortante · ★Perfurante (N1)\u0001 | \u0001Armas\u0001 | \u0001alcance, pesada\u0001"
+          },
+          {
+            "k": "tr",
+            "c": "astro-hvcaqdkx",
+            "t": "\u0001Guisarme\u0001 | \u0001Haste\u0001 | \u00011d6+2\u0001 | \u0001+0\u0001 | \u0001+0\u0001 | \u00012\u0001 | \u00017\u0001 | \u0001★Cortante · Perfurante (N1)\u0001 | \u0001Armas\u0001 | \u0001alcance, pesada\u0001"
+          }
+        ]
+      },
+      {
+        "at": 50,
+        "questions": [
+          192
+        ],
+        "before": [
+          {
+            "k": "tr",
+            "c": "astro-hvcaqdkx",
+            "t": "\u0001Lança Longa\u0001 | \u0001Haste\u0001 | \u00011d6+2\u0001 | \u0001+0\u0001 | \u0001+0\u0001 | \u00012\u0001 | \u00017\u0001 | \u0001★Perfurante (N1)\u0001 | \u0001Armas\u0001 | \u0001alcance\u0001"
+          }
+        ],
+        "after": [
+          {
+            "k": "tr",
+            "c": "astro-hvcaqdkx",
+            "t": "\u0001Lança Longa\u0001 | \u0001Haste\u0001 | \u00011d6+2\u0001 | \u0001+0\u0001 | \u0001+0\u0001 | \u00012\u0001 | \u00017\u0001 | \u0001★Perfurante (N1)\u0001 | \u0001Armas\u0001 | \u0001alcance\u0001"
+          },
+          {
+            "k": "tr",
+            "c": "astro-hvcaqdkx",
+            "t": "\u0001Poleaxe\u0001 | \u0001Haste\u0001 | \u00011d6+2\u0001 | \u0001+0\u0001 | \u0001+0\u0001 | \u00012\u0001 | \u00017\u0001 | \u0001★Impacto · Cortante · Perfurante (N2)\u0001 | \u0001Armas\u0001 | \u0001alcance, pesada\u0001"
+          }
+        ]
+      },
+      {
+        "at": 61,
+        "questions": [
+          192
+        ],
+        "before": [
+          {
+            "k": "tr",
+            "c": "astro-hvcaqdkx",
+            "t": "\u0001Arco Curto\u0001 | \u0001Distância\u0001 | \u00011d6−2\u0001 | \u0001+2\u0001 | \u000130 m\u0001 | \u00012\u0001 | \u00016\u0001 | \u0001★Perfurante (N1)\u0001 | \u0001Atirador\u0001 | \u0001munição, distância, projétil rápido\u0001"
+          }
+        ],
+        "after": [
+          {
+            "k": "tr",
+            "c": "astro-hvcaqdkx",
+            "t": "\u0001Arco Curto\u0001 | \u0001Distância\u0001 | \u00011d6−2\u0001 | \u0001+2\u0001 | \u000130 m\u0001 | \u00012\u0001 | \u00016\u0001 | \u0001★Perfurante (N1)\u0001 | \u0001Atirador\u0001 | \u0001munição, distância, projétil rápido\u0001"
+          },
+          {
+            "k": "tr",
+            "c": "astro-hvcaqdkx",
+            "t": "\u0001Arco Curto Reforçado\u0001 | \u0001Distância\u0001 | \u00011d6−2\u0001 | \u0001+2\u0001 | \u000130 m\u0001 | \u00012\u0001 | \u00016\u0001 | \u0001★Perfurante (N1)\u0001 | \u0001Atirador\u0001 | \u0001munição, distância, projétil rápido\u0001"
+          }
+        ]
+      }
     ]
   },
   "shield": {
