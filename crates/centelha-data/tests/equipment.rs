@@ -112,32 +112,32 @@ fn reads_the_special_weapon_flags() {
 fn counts_every_weapon_field_of_the_content() {
     let list = load_weapons(&content()).unwrap();
     let stats = || list.iter().filter_map(|w| w.stats.as_ref());
-    assert_eq!(list.len(), 48);
+    assert_eq!(list.len(), 55);
     assert_eq!(list.iter().filter(|w| w.creature_only).count(), 1);
-    assert_eq!(list.iter().filter(|w| w.price.is_some()).count(), 39);
-    assert_eq!(list.iter().filter(|w| w.weight.is_some()).count(), 47);
-    assert_eq!(list.iter().filter(|w| w.description.is_some()).count(), 48);
-    assert_eq!(stats().count(), 48);
-    assert_eq!(stats().filter(|s| s.attribute.is_some()).count(), 48);
-    assert_eq!(stats().filter(|s| s.defense.is_some()).count(), 48);
-    assert_eq!(stats().filter(|s| s.damage_type.is_some()).count(), 48);
-    assert_eq!(stats().filter(|s| s.pierce_level.is_some()).count(), 48);
-    assert_eq!(stats().filter(|s| s.effective.is_some()).count(), 21);
-    assert_eq!(stats().filter(|s| s.max_distance.is_some()).count(), 13);
-    assert_eq!(stats().filter(|s| s.range_band.is_some()).count(), 6);
+    assert_eq!(list.iter().filter(|w| w.price.is_some()).count(), 46);
+    assert_eq!(list.iter().filter(|w| w.weight.is_some()).count(), 54);
+    assert_eq!(list.iter().filter(|w| w.description.is_some()).count(), 55);
+    assert_eq!(stats().count(), 55);
+    assert_eq!(stats().filter(|s| s.attribute.is_some()).count(), 55);
+    assert_eq!(stats().filter(|s| s.defense.is_some()).count(), 55);
+    assert_eq!(stats().filter(|s| s.damage_type.is_some()).count(), 55);
+    assert_eq!(stats().filter(|s| s.pierce_level.is_some()).count(), 55);
+    assert_eq!(stats().filter(|s| s.effective.is_some()).count(), 22);
+    assert_eq!(stats().filter(|s| s.max_distance.is_some()).count(), 14);
+    assert_eq!(stats().filter(|s| s.range_band.is_some()).count(), 7);
     assert_eq!(
         stats().filter(|s| s.free_range_fraction.is_some()).count(),
-        6
+        7
     );
-    assert_eq!(stats().filter(|s| s.sheet_mode.is_some()).count(), 2);
+    assert_eq!(stats().filter(|s| s.sheet_mode.is_some()).count(), 5);
     assert_eq!(stats().filter(|s| s.no_damage).count(), 1);
     assert_eq!(stats().filter(|s| s.range_by_mass).count(), 1);
     let modes: Vec<&AttackMode> = stats().flat_map(|s| &s.modes).collect();
-    assert_eq!(modes.len(), 65);
-    assert_eq!(modes.iter().filter(|m| m.primary).count(), 52);
+    assert_eq!(modes.len(), 75);
+    assert_eq!(modes.iter().filter(|m| m.primary).count(), 59);
     assert_eq!(
         modes.iter().filter(|m| m.pierce_level.is_some()).count(),
-        28
+        32
     );
     // o envelope guarda a peça inteira, com o bloco que o tipo nem lê
     let env = weapon(&list, "arco-curto").envelope();
