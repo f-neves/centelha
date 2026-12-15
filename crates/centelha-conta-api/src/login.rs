@@ -6,13 +6,16 @@
 //! da página.
 //!
 //! Os passos: pedir o link (`send_link`), receber o retorno do link
-//! (`read_return`), entrar com o código do mesmo e-mail (`verify_code`), saber se já há sessão (`who`) e sair (`sign_out`). O servidor
+//! (`read_return`), entrar com o código do mesmo e-mail (`verify_code`), entrar com e-mail e senha
+//! (`sign_in_with_password`), definir a senha de quem já entrou (`set_password`), saber se já há sessão
+//! (`who`) e sair (`sign_out`). O servidor
 //! decide quem entra (R22); aqui só se escolhe o texto e o destino.
 
 use centelha_supabase::{
-    Auth, Client, LoginLinkProblem, NoSession, SessionStorage, SignOutError, Transport, UrlOutcome,
-    classify_login_link_error, code_is_plausible, login_code_message, login_link_message,
-    login_link_sent_message, login_link_url_error,
+    Auth, Client, LoginLinkProblem, NoSession, PASSWORD_MIN_LENGTH, SessionStorage, SignOutError,
+    Transport, UrlOutcome, classify_login_link_error, code_is_plausible, login_code_message,
+    login_link_message, login_link_sent_message, login_link_url_error, password_sign_in_message,
+    set_password_message,
 };
 
 use crate::next;
@@ -37,6 +40,20 @@ pub const NOT_AVAILABLE_TEXT: &str = "A entrada não está disponível neste sit
 
 /// O texto de um código que não tem o formato do código do e-mail.
 pub const CODE_INVALID_TEXT: &str = "Digite o código que veio no e-mail (de 6 a 10 números).";
+
+/// O texto de uma senha em branco na entrada.
+pub const PASSWORD_EMPTY_TEXT: &str = "Escreva a sua senha.";
+
+/// O texto de uma senha nova curta demais.
+pub const PASSWORD_SHORT_TEXT: &str = "A senha precisa ter pelo menos 6 caracteres.";
+
+/// O texto de duas senhas novas diferentes.
+pub const PASSWORD_MISMATCH_TEXT: &str =
+    "As duas senhas não são iguais. Escreva a mesma nos dois campos.";
+
+/// O texto da senha nova salva.
+pub const PASSWORD_SAVED_TEXT: &str =
+    "Senha salva. Agora você entra em qualquer aparelho com o e-mail e a senha.";
 
 /// O texto do botão enquanto a espera entre dois pedidos corre.
 #[must_use]
@@ -179,6 +196,90 @@ pub async fn verify_code<T: Transport, S: SessionStorage>(
         },
         Err(e) => CodeResult::Failed {
             message: login_code_message(&e),
+        },
+    }
+}
+
+/// O que entrar com a senha deu.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum PasswordResult {
+    /// A sessão foi guardada. A página vai para `go_to`.
+    Entered { go_to: String },
+    /// O servidor recusou (senha errada, conta sem senha) ou a rede caiu.
+    Failed { message: String },
+    /// O e-mail ou a senha escritos não têm o formato: nada foi pedido.
+    Invalid { message: String },
+}
+
+/// Entra com e-mail e senha. `next` é o destino, como em [`read_return`].
+pub async fn sign_in_with_password<T: Transport, S: SessionStorage>(
+    auth: &Auth<S>,
+    client: &Client<T>,
+    email: &str,
+    password: &str,
+    now_ms: i64,
+    next: Option<&str>,
+    base: &str,
+) -> PasswordResult {
+    let email = email.trim();
+    if !email_is_plausible(email) {
+        return PasswordResult::Invalid {
+            message: EMAIL_INVALID_TEXT.to_owned(),
+        };
+    }
+    if password.is_empty() {
+        return PasswordResult::Invalid {
+            message: PASSWORD_EMPTY_TEXT.to_owned(),
+        };
+    }
+    match auth
+        .sign_in_with_password(client, email, password, now_ms)
+        .await
+    {
+        Ok(_) => PasswordResult::Entered {
+            go_to: next::destination(next, base),
+        },
+        Err(e) => PasswordResult::Failed {
+            message: password_sign_in_message(&e),
+        },
+    }
+}
+
+/// O que definir a senha deu.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum SetPasswordResult {
+    /// A senha foi salva.
+    Saved { message: String },
+    /// O servidor recusou (senha fraca, igual, sessão vencida) ou a rede caiu.
+    Failed { message: String },
+    /// A senha é curta demais ou as duas não batem: nada foi pedido.
+    Invalid { message: String },
+}
+
+/// Define a senha de quem já entrou. `confirm` é a mesma senha escrita de novo.
+pub async fn set_password<T: Transport, S: SessionStorage>(
+    auth: &Auth<S>,
+    client: &Client<T>,
+    password: &str,
+    confirm: &str,
+    now_ms: i64,
+) -> SetPasswordResult {
+    if password.chars().count() < PASSWORD_MIN_LENGTH {
+        return SetPasswordResult::Invalid {
+            message: PASSWORD_SHORT_TEXT.to_owned(),
+        };
+    }
+    if password != confirm {
+        return SetPasswordResult::Invalid {
+            message: PASSWORD_MISMATCH_TEXT.to_owned(),
+        };
+    }
+    match auth.set_password(client, password, now_ms).await {
+        Ok(()) => SetPasswordResult::Saved {
+            message: PASSWORD_SAVED_TEXT.to_owned(),
+        },
+        Err(e) => SetPasswordResult::Failed {
+            message: set_password_message(&e),
         },
     }
 }

@@ -143,7 +143,7 @@ fn the_messages_are_the_ones_the_screen_shows() {
     );
     assert_eq!(
         login_link_sent_message("a@exemplo.invalid"),
-        "Enviamos um link para a@exemplo.invalid. Abra o e-mail neste aparelho e clique nele para entrar, ou digite no campo do código o código que veio no mesmo e-mail. O link e o código valem uma vez só."
+        "Enviamos um link para a@exemplo.invalid. Abra o e-mail neste aparelho e clique nele para entrar. O link vale uma vez só."
     );
 }
 

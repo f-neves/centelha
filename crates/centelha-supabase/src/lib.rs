@@ -181,6 +181,10 @@ pub use session::{
     login_link_sent_message, login_link_url_error, parse_stored, parse_url_params, refresh_request,
     sign_in_with_otp_request, sign_out_request, storage_key, user_request, verify_otp_request,
 };
+pub use session::{
+    PASSWORD_MIN_LENGTH, PasswordProblem, classify_password_error, password_sign_in_message,
+    set_password_message, sign_in_with_password_request, update_password_request,
+};
 pub use storage::{
     Bucket, FileUpload, SignedUrl, StorageError, StorageErrorKind, Uploaded, public_url,
     public_url_unchecked, remove_request, signed_url_request, signed_urls_request, upload_request,

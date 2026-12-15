@@ -2251,7 +2251,7 @@ html[data-alinha='centro'] .content > article.wide:has(> #mesas-conteudo) { marg
 #mesas-conteudo .painel { border: 1px solid var(--rule); border-radius: var(--r-lg); padding: 1rem; background: var(--panel); }
 #mesas-conteudo .painel h2 { margin-top: 0; }
 #mesas-conteudo .painel label { display: block; margin-bottom: .7rem; font-weight: 600; }
-#mesas-conteudo .painel input, .entrar input:is([type='email'], [type='text']) { display: block; width: 100%; margin-top: .25rem; padding: .5rem; border: 1px solid var(--rule); border-radius: var(--r-md); background: var(--bg); color: var(--ink); font: inherit; }
+#mesas-conteudo .painel input, .entrar input:is([type='email'], [type='text'], [type='password']) { display: block; width: 100%; margin-top: .25rem; padding: .5rem; border: 1px solid var(--rule); border-radius: var(--r-md); background: var(--bg); color: var(--ink); font: inherit; }
 #mesas-conteudo .mf-codigo { text-transform: uppercase; }
 .mesa-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 1rem; }
 .mesa-card { display: flex; flex-direction: column; gap: .35rem; padding: 1rem; border: 1px solid var(--rule); border-radius: var(--r-lg); background: var(--panel); text-decoration: none; color: var(--ink); transition: border-color .15s, transform .15s; }
@@ -2946,7 +2946,7 @@ h3.sub { font-family: 'Cinzel'; font-size: var(--fs-aux); color: var(--accent-st
 /* A entrada por link no e-mail, entrar/ (tarefa 081), e o campo do código do mesmo e-mail: só a disposição; as cores são as do tema. */
 .entrar > :not(#auth-setup) { max-width: 34rem; }
 .entrar label { display: block; margin-bottom: .3rem; }
-.entrar input:is([type='email'], [type='text']) { width: 100%; box-sizing: border-box; min-height: 44px; }
+.entrar input:is([type='email'], [type='text'], [type='password']) { width: 100%; box-sizing: border-box; min-height: 44px; }
 .entrar-aviso { min-height: 1.5em; overflow-wrap: anywhere; }
 .entrar [hidden] { display: none; }
 

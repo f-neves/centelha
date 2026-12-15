@@ -2,7 +2,8 @@
 //! e exporta as funções que o JavaScript chama.
 //!
 //! - `conta_montar_entrada()`: a página `entrar/` a chama depois de carregar o pacote. Lê o retorno do
-//!   link, mostra quem já entrou ou liga os formulários (o do link e o do código do mesmo e-mail).
+//!   link, mostra quem já entrou (com o formulário que define a senha) ou liga os formulários (o do
+//!   link, o da senha e o do código do mesmo e-mail, que fica escondido sem SMTP próprio).
 //! - `conta_sair()`: a barra do site a chama no clique em "Sair", depois de carregar o pacote.
 //! - `conta_montar_mesas(base)`: a página `mesas/` a chama depois de carregar o pacote; a tela é a de
 //!   `centelha_telas::mesas`, com o `MesasApi` desta sessão.
@@ -13,7 +14,8 @@
 //! - `conta_montar_personagem(base)`: a página `personagem/`.
 //!
 //! Só existe no alvo `wasm32`. Nenhum pedido sai antes de a pessoa abrir a página `entrar/` ou clicar
-//! em "Sair", e nenhuma chave nem senha é digitada ou lida aqui (R34).
+//! em "Sair". A senha que a pessoa escreve vai só ao servidor de contas, no pedido de entrar ou de
+//! salvar; nada a guarda, e nenhuma chave é digitada aqui (R34).
 
 use std::cell::Cell;
 use std::rc::Rc;
@@ -22,7 +24,9 @@ use centelha_conta_api::browser::{
     BrowserStorage, client, document, ficha_api, mesas_api, now_ms, window,
 };
 use centelha_conta_api::ids;
-use centelha_conta_api::login::{self, CodeResult, ReturnResult, SendResult, SignOut, Who};
+use centelha_conta_api::login::{
+    self, CodeResult, PasswordResult, ReturnResult, SendResult, SetPasswordResult, SignOut, Who,
+};
 use centelha_conta_api::next;
 use centelha_supabase::{
     Auth, Client, DiaryContext, FetchTransport, SessionStorage, TableFilesContext,
@@ -51,6 +55,10 @@ struct Page {
     form: Element,
     email: HtmlInputElement,
     send: HtmlButtonElement,
+    password_form: Element,
+    password_email: HtmlInputElement,
+    password: HtmlInputElement,
+    password_send: HtmlButtonElement,
     code_form: Element,
     code: HtmlInputElement,
     code_send: HtmlButtonElement,
@@ -58,6 +66,12 @@ struct Page {
     logged: Element,
     logged_email: Element,
     sign_out: HtmlButtonElement,
+    set_password_form: Element,
+    set_password_username: HtmlInputElement,
+    new_password: HtmlInputElement,
+    new_password_confirm: HtmlInputElement,
+    set_password_send: HtmlButtonElement,
+    set_password_notice: Element,
     base: String,
 }
 
@@ -69,6 +83,10 @@ impl Page {
             form: by(ids::FORM)?,
             email: by(ids::EMAIL)?.dyn_into().ok()?,
             send: by(ids::SEND)?.dyn_into().ok()?,
+            password_form: by(ids::PASSWORD_FORM)?,
+            password_email: by(ids::PASSWORD_EMAIL)?.dyn_into().ok()?,
+            password: by(ids::PASSWORD)?.dyn_into().ok()?,
+            password_send: by(ids::PASSWORD_SEND)?.dyn_into().ok()?,
             code_form: by(ids::CODE_FORM)?,
             code: by(ids::CODE)?.dyn_into().ok()?,
             code_send: by(ids::CODE_SEND)?.dyn_into().ok()?,
@@ -76,6 +94,12 @@ impl Page {
             logged: by(ids::LOGGED)?,
             logged_email: by(ids::LOGGED_EMAIL)?,
             sign_out: by(ids::SIGN_OUT)?.dyn_into().ok()?,
+            set_password_form: by(ids::SET_PASSWORD_FORM)?,
+            set_password_username: by(ids::SET_PASSWORD_USERNAME)?.dyn_into().ok()?,
+            new_password: by(ids::NEW_PASSWORD)?.dyn_into().ok()?,
+            new_password_confirm: by(ids::NEW_PASSWORD_CONFIRM)?.dyn_into().ok()?,
+            set_password_send: by(ids::SET_PASSWORD_SEND)?.dyn_into().ok()?,
+            set_password_notice: by(ids::SET_PASSWORD_NOTICE)?,
             base: next::normalize_base(&root.get_attribute("data-base").unwrap_or_default()),
             root,
         })
@@ -98,13 +122,19 @@ impl Page {
         self.email.set_disabled(true);
         self.code_send.set_disabled(true);
         self.code.set_disabled(true);
+        self.password_send.set_disabled(true);
+        self.password_email.set_disabled(true);
+        self.password.set_disabled(true);
     }
 
     fn show_logged(&self, email: Option<&str>) {
         self.logged_email.set_text_content(email);
+        self.set_password_username
+            .set_value(email.unwrap_or_default());
         let _ = self.logged.remove_attribute("hidden");
         let _ = self.form.set_attribute("hidden", "");
         let _ = self.code_form.set_attribute("hidden", "");
+        let _ = self.password_form.set_attribute("hidden", "");
     }
 
     /// O botão espera `seconds` segundos antes de deixar pedir outro link.
@@ -236,6 +266,76 @@ async fn submit_code(page: &Page, client: &Client<FetchTransport>) {
     }
 }
 
+/// Entra com e-mail e senha: com a sessão guardada, vai para o destino, como o retorno do link.
+async fn submit_password(page: &Page, client: &Client<FetchTransport>) {
+    if page.password_send.disabled() {
+        return;
+    }
+    page.password_send.set_disabled(true);
+    page.say("Entrando…");
+    let wanted = query_param("proximo").or_else(stored_next);
+    match login::sign_in_with_password(
+        &Auth::new(BrowserStorage),
+        client,
+        &page.password_email.value(),
+        &page.password.value(),
+        now_ms(),
+        wanted.as_deref(),
+        &page.base,
+    )
+    .await
+    {
+        PasswordResult::Entered { go_to: to } => {
+            BrowserStorage.remove(ids::NEXT_KEY);
+            go_to(&to);
+        }
+        PasswordResult::Failed { message } | PasswordResult::Invalid { message } => {
+            page.say(&message);
+            page.password_send.set_disabled(false);
+        }
+    }
+}
+
+/// Salva a senha nova de quem já entrou; a página continua onde está.
+async fn submit_new_password(page: &Page, client: &Client<FetchTransport>) {
+    if page.set_password_send.disabled() {
+        return;
+    }
+    page.set_password_send.set_disabled(true);
+    page.set_password_notice.set_text_content(Some("Salvando…"));
+    let result = login::set_password(
+        &Auth::new(BrowserStorage),
+        client,
+        &page.new_password.value(),
+        &page.new_password_confirm.value(),
+        now_ms(),
+    )
+    .await;
+    let message = match result {
+        SetPasswordResult::Saved { message } => {
+            page.new_password.set_value("");
+            page.new_password_confirm.set_value("");
+            message
+        }
+        SetPasswordResult::Failed { message } | SetPasswordResult::Invalid { message } => message,
+    };
+    page.set_password_notice.set_text_content(Some(&message));
+    page.set_password_send.set_disabled(false);
+}
+
+fn wire_set_password(page: &Page, client: &Rc<Client<FetchTransport>>) {
+    let (p, c) = (page.clone(), Rc::clone(client));
+    let on_submit = Closure::<dyn FnMut(Event)>::new(move |e: Event| {
+        e.prevent_default();
+        let (p, c) = (p.clone(), Rc::clone(&c));
+        spawn_local(async move { submit_new_password(&p, &c).await });
+    });
+    let _ = page
+        .set_password_form
+        .add_event_listener_with_callback("submit", on_submit.as_ref().unchecked_ref());
+    on_submit.forget();
+}
+
 fn wire_form(page: &Page, client: &Rc<Client<FetchTransport>>) {
     let (p, c) = (page.clone(), Rc::clone(client));
     let on_submit = Closure::<dyn FnMut(Event)>::new(move |e: Event| {
@@ -257,6 +357,16 @@ fn wire_form(page: &Page, client: &Rc<Client<FetchTransport>>) {
         .code_form
         .add_event_listener_with_callback("submit", on_code.as_ref().unchecked_ref());
     on_code.forget();
+    let (p, c) = (page.clone(), Rc::clone(client));
+    let on_password = Closure::<dyn FnMut(Event)>::new(move |e: Event| {
+        e.prevent_default();
+        let (p, c) = (p.clone(), Rc::clone(&c));
+        spawn_local(async move { submit_password(&p, &c).await });
+    });
+    let _ = page
+        .password_form
+        .add_event_listener_with_callback("submit", on_password.as_ref().unchecked_ref());
+    on_password.forget();
 }
 
 fn wire_sign_out(page: &Page, client: &Rc<Client<FetchTransport>>) {
@@ -322,6 +432,7 @@ pub async fn conta_montar_entrada() {
     if let Who::LoggedIn { email } = login::who(&auth, &client, now_ms()).await {
         page.show_logged(email.as_deref());
         wire_sign_out(&page, &client);
+        wire_set_password(&page, &client);
         page.ready();
         return;
     }

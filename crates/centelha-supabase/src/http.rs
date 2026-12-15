@@ -16,6 +16,7 @@ pub enum Method {
     Head,
     Post,
     Patch,
+    Put,
     Delete,
 }
 
@@ -26,6 +27,7 @@ impl Method {
             Method::Head => "HEAD",
             Method::Post => "POST",
             Method::Patch => "PATCH",
+            Method::Put => "PUT",
             Method::Delete => "DELETE",
         }
     }

@@ -560,7 +560,7 @@ impl Site {
                     toc: Vec::new(),
                     refs: false,
                 },
-                Some("Entrar no Centelha por um link enviado ao seu e-mail, sem senha."),
+                Some("Entrar no Centelha por um link enviado ao seu e-mail ou com e-mail e senha."),
                 move || view! { <entrar_page::EntrarPage base/> }.into_any(),
             ),
         });

@@ -6,7 +6,8 @@
 // - `startFakeAuth`: um servidor de contas falso em `http://127.0.0.1:<porta>`
 //   (o `Config` do `centelha-supabase` aceita `http://` só para `127.0.0.1` e
 //   `localhost`), que responde só o que o cliente do site pede (`/auth/v1/user`,
-//   `/auth/v1/token`, `/auth/v1/logout`, `/auth/v1/otp`, `/auth/v1/verify` e o preflight) e anota
+//   `/auth/v1/token` (renovação e senha), `PUT /auth/v1/user`, `/auth/v1/logout`, `/auth/v1/otp`,
+//   `/auth/v1/verify` e o preflight) e anota
 //   todo o resto como pedido inesperado;
 // - `fakeMetaTransform`: o servidor da prova põe (ou troca) os dois `<meta>` da
 //   configuração no HTML que serve, apontando para o servidor falso; o `dist/`
@@ -67,6 +68,9 @@ export function storageKeyFor(url) {
 /** O código do e-mail que o servidor falso aceita. */
 export const FAKE_CODE = '123456';
 
+/** A senha que o servidor falso aceita para qualquer e-mail (de mentira, só da prova). */
+export const FAKE_PASSWORD = 'senha-da-prova';
+
 /**
  * Um usuário de mentira: `id` fixo, e-mail num domínio reservado (nunca
  * entrega). A barra mostra `user_metadata.nome` e, sem ele, o e-mail antes do
@@ -97,6 +101,8 @@ export function expectedBarLabel(user) {
  * O `otp` responde 429 ao e-mail com `+429` (o limite do e-mail embutido) e
  * 200 aos outros. O `verify` (o código do e-mail) aceita só `FAKE_CODE`, com
  * `type: "email"`, e devolve uma sessão nova do e-mail; outro código é `otp_expired`.
+ * A senha (`grant_type=password`) aceita só `FAKE_PASSWORD`, e a errada é `invalid_credentials`;
+ * o `PUT /auth/v1/user` com token conhecido aceita senha de 6 ou mais (a curta é `weak_password`).
  */
 export async function startFakeAuth() {
   const tokens = new Map();
@@ -173,6 +179,27 @@ export async function startFakeAuth() {
       const next = register({ refresh: s.refresh, user: s.user });
       const now = Math.floor(Date.now() / 1000);
       json(res, 200, { access_token: next.access, token_type: 'bearer', expires_in: 3600, expires_at: now + 3600, refresh_token: next.refreshToken, user: s.user }, origin);
+      return;
+    }
+    if (route === 'POST /auth/v1/token' && url.searchParams.get('grant_type') === 'password') {
+      let v = {};
+      try { v = JSON.parse(body); } catch {}
+      if (!v.email || v.password !== FAKE_PASSWORD) {
+        json(res, 400, { code: 400, error_code: 'invalid_credentials', msg: 'Invalid login credentials' }, origin);
+        return;
+      }
+      const s = register({ user: fakeUser('Ana', v.email) });
+      const now = Math.floor(Date.now() / 1000);
+      json(res, 200, { access_token: s.access, token_type: 'bearer', expires_in: 3600, expires_at: now + 3600, refresh_token: s.refreshToken, user: s.user }, origin);
+      return;
+    }
+    if (route === 'PUT /auth/v1/user') {
+      const s = tokens.get(bearer);
+      let v = {};
+      try { v = JSON.parse(body); } catch {}
+      if (!s) json(res, 401, { code: 401, error_code: 'bad_jwt', msg: 'invalid JWT: unable to parse or verify signature, token is unverifiable' }, origin);
+      else if (typeof v.password !== 'string' || v.password.length < 6) json(res, 422, { code: 422, error_code: 'weak_password', msg: 'Password should be at least 6 characters.' }, origin);
+      else json(res, 200, { ...s.user, updated_at: new Date().toISOString() }, origin);
       return;
     }
     if (route === 'POST /auth/v1/logout') {
@@ -294,7 +321,7 @@ export async function startFakeAuth() {
 function cors(origin) {
   return {
     'access-control-allow-origin': origin,
-    'access-control-allow-methods': 'GET, POST, PATCH, DELETE, OPTIONS',
+    'access-control-allow-methods': 'GET, POST, PUT, PATCH, DELETE, OPTIONS',
     'access-control-allow-headers': 'authorization, apikey, content-type, x-client-info, x-supabase-api-version, prefer, accept-profile, content-profile, x-upsert',
     'access-control-max-age': '600',
     vary: 'Origin',
@@ -433,6 +460,18 @@ export async function selfTest() {
     check('código: o certo dá 200 com sessão conhecida do e-mail', !!verified && verified.user.email === 'p2@exemplo.invalid' && (await get('/auth/v1/user', verified.access_token)).status === 200, `${r.status}`);
     r = await post('/auth/v1/verify', { email: 'p2@exemplo.invalid', token: '000000', type: 'email' });
     check('código: o errado dá 403 otp_expired', r.status === 403 && (await r.json()).error_code === 'otp_expired', `${r.status}`);
+    r = await post('/auth/v1/token?grant_type=password', { email: 'p2@exemplo.invalid', password: FAKE_PASSWORD });
+    const signed = r.status === 200 ? await r.json() : null;
+    check('senha: a certa dá 200 com sessão conhecida do e-mail', !!signed && signed.user.email === 'p2@exemplo.invalid' && (await get('/auth/v1/user', signed.access_token)).status === 200, `${r.status}`);
+    r = await post('/auth/v1/token?grant_type=password', { email: 'p2@exemplo.invalid', password: 'errada' });
+    check('senha: a errada dá 400 invalid_credentials', r.status === 400 && (await r.json()).error_code === 'invalid_credentials', `${r.status}`);
+    const put = (password, token) => fetch(fake.url + '/auth/v1/user', { method: 'PUT', headers: { ...h, authorization: `Bearer ${token}` }, body: JSON.stringify({ password }) });
+    r = await put('segredo1', s.access);
+    check('senha nova: com token conhecido dá 200 com o usuário', r.status === 200 && (await r.json()).id === s.user.id, `${r.status}`);
+    r = await put('12345', s.access);
+    check('senha nova: a curta dá 422 weak_password', r.status === 422 && (await r.json()).error_code === 'weak_password', `${r.status}`);
+    r = await put('segredo1', 'p2-acesso-que-nao-existe');
+    check('senha nova: sem token conhecido dá 401', r.status === 401, `${r.status}`);
     r = await fetch(fake.url + '/auth/v1/user', { method: 'OPTIONS', headers: { origin: 'http://127.0.0.1:9', 'access-control-request-headers': 'authorization, apikey' } });
     check('preflight: 204 com a origem e os cabeçalhos', r.status === 204 && r.headers.get('access-control-allow-origin') === 'http://127.0.0.1:9' && r.headers.get('access-control-allow-headers').includes('apikey'), `${r.status}`);
     const before = fake.unexpected.length;
