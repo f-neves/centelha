@@ -168,6 +168,7 @@ fn sheets_match_typescript() {
     let changes = common::approved_changes();
     let change = &changes["savedWeapon"];
     let mut reference = common::read_reference("sheets.json");
+    common::apply_approved_sheet_rules(&mut reference, &changes, "sheets");
     for sheet in reference["sheets"].as_array_mut().unwrap() {
         let id = sheet["id"].as_str().unwrap();
         let paths = &change["sheets"][id];

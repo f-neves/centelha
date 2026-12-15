@@ -210,7 +210,8 @@ fn run(t: &SheetTables, name: &str, a: &[Value]) -> Value {
 #[test]
 fn character_matches_typescript() {
     let t = tables();
-    let reference = common::read_reference("character.json");
+    let mut reference = common::read_reference("character.json");
+    common::apply_approved_sheet_rules(&mut reference, &common::approved_changes(), "character");
     let cases = reference["cases"].as_array().unwrap();
     assert_eq!(cases.len() as u64, reference["count"].as_u64().unwrap());
     let functions = reference["counts"].as_object().unwrap().len();
@@ -240,4 +241,30 @@ fn character_matches_typescript() {
         diffs.len(),
         diffs[..diffs.len().min(60)].join("\n")
     );
+}
+
+#[test]
+fn the_net_never_grazes() {
+    let t = tables();
+    for weapon in [json!("rede"), json!("Rede")] {
+        let graze = t.near_miss_between(
+            Some(&weapon),
+            Some("1d6+12"),
+            Some(12.0),
+            &[json!({"classe": "leve"})],
+        );
+        assert_eq!(graze.weapon.class, None);
+        assert_eq!(
+            [
+                graze.weapon.bonus,
+                graze.weapon.damage,
+                graze.margin,
+                graze.damage
+            ]
+            .map(num),
+            [json!(0.0), json!(0.0), json!(0.0), json!(0.0)]
+        );
+        assert!(!sheet::grazes(1.0, graze.margin));
+        assert!(graze.armor.bonus > 0.0);
+    }
 }

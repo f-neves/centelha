@@ -172,7 +172,7 @@ pub struct SheetNumbers {
 pub struct NearMiss {
     pub weapon_bonus: f64,
     pub weapon_damage: f64,
-    /// `leve`, `media` ou `pesada`; `None` sem arma nem expressão.
+    /// `leve`, `media` ou `pesada`. `None` sem dano ou sem expressão legível.
     pub weapon_class: Option<String>,
     pub armor_bonus: f64,
     pub armor_reduction: f64,
@@ -1264,7 +1264,11 @@ fn combat_summary_with(
     } else {
         damage.clone()
     };
-    let near_miss = t.near_miss(qa_weapon.as_ref(), &qa_expr, armors);
+    let near_miss = if truthy(get(w, "semDano")) {
+        t.near_miss(None, "", armors)
+    } else {
+        t.near_miss(qa_weapon.as_ref(), &qa_expr, armors)
+    };
     let ticks = to_number(get(w, "ticks"));
     let mut skills = spread(secv);
     spread_into(&mut skills, habv);

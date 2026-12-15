@@ -26,6 +26,9 @@ pub const FREE_SECONDARY: [&str; 3] = ["livre-1", "livre-2", "livre-3"];
 /// O orçamento de XP da ficha nova (`fresh()`).
 pub const FRESH_BUDGET: f64 = 1500.0;
 
+/// O último nível da Centelha do personagem.
+pub const MAX_SPARK_LEVEL: u32 = 12;
+
 /// As tabelas da ficha interativa: as da ficha e os catálogos dos traços.
 pub struct EditorTables {
     sheet: SheetTables,
@@ -375,9 +378,10 @@ pub fn attribute_floor(t: &EditorTables, sheet: &Value, key: &str) -> f64 {
 }
 
 /// `capFor`: o teto de uma trilha da ficha. `kind` é o da fonte: `attr`
-/// (com a Raça, com sinal), `skill`, `skill2`, `virtue`, `centelha`, `ante`,
-/// `anten` (6), `willpower` e `aparencia` (12), e `arte2` (a Arte pela
-/// Centelha, `arcano.tetoNivelArte`). Outro valor dá 6.
+/// (6 com o ajuste racial), `skill`, `skill2`, `virtue`, `ante`, `anten` (6),
+/// `centelha`, `willpower` e `aparencia` (12), e `arte2` (o teto de Arte pela
+/// Centelha, com a última linha de `arcano.tetoNivelArte` para níveis maiores).
+/// Outro valor dá 6.
 #[expect(
     clippy::cast_precision_loss,
     reason = "tamanho ou índice de lista pequena (muito abaixo de 2^53): exato em f64"
@@ -410,6 +414,7 @@ pub fn trait_cap(t: &EditorTables, sheet: &Value, kind: &str, key: Option<&str>)
         0.0
     };
     let base = match kind {
+        "centelha" => f64::from(MAX_SPARK_LEVEL),
         "willpower" | "aparencia" => 12.0,
         _ => 6.0,
     };
@@ -564,11 +569,12 @@ pub struct TechniqueStatus {
     pub ok: bool,
 }
 
-/// O estado de uma Técnica (`renderCaminhos`): vale com a Centelha no nível
-/// dela e todos os pré-requisitos diretos comprados.
+/// O estado de uma Técnica (`renderCaminhos`): vale até o nível 6, com
+/// Centelha suficiente e todos os pré-requisitos diretos comprados.
 pub fn technique_status(sheet: &Value, technique: &Technique) -> TechniqueStatus {
     let owned = truthy(jv::get(sheet.get("tech"), &technique.id));
-    let spark_ok = jv::num_or0(sheet.get("centelha")) >= technique.level;
+    let spark = jv::num_or0(sheet.get("centelha"));
+    let spark_ok = spark >= technique.level && technique.level <= 6.0;
     let missing: Vec<String> = technique
         .prereq
         .iter()

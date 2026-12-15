@@ -23,11 +23,11 @@ use centelha_engine::sheet::{
     ARMOR_EDIT_FIELDS, Catalog, DualWield, EditField, EditorCatalogs, EditorTables, HandRole,
     ItemKind, Movement, SHIELD_EDIT_FIELDS, SheetTables, WEAPON_EDIT_FIELDS, WEAPON_MORE_FIELDS,
     attribute_floor, carried_load, change_ancestry, clamp_specialties, current_load,
-    dual_attack_from, dual_damage_text, edit_field_base, effects_in_reach, extra_lines,
+    dual_attack_from, dual_damage_text, edit_field_base, effects_in_reach, extra_lines, for_saving,
     fresh_sheet, load_bands, load_speed_fraction, mass_chosen, normalize_sheet, overhead_lift,
     penalized_movement, penalized_speed, piece_for, pool_text, sheet_anatomy, sheet_flurry_cap,
-    short_number, spent_xp, swim_with_armor, technique_status, throw_cap, throw_range,
-    throw_reserve, throw_table_weights, trait_cap, weight_from_text, write_edit_field,
+    sheet_numbers, short_number, spent_xp, swim_with_armor, technique_status, throw_cap,
+    throw_range, throw_reserve, throw_table_weights, trait_cap, weight_from_text, write_edit_field,
 };
 use centelha_engine::sheet::{
     ArtLine, EffectsBody, art_lines, art_name, art_popup, art_print_lines, arts_reached,
@@ -448,6 +448,7 @@ fn sheet_editor_matches_typescript() {
     let changes = common::approved_changes();
     let change = &changes["savedWeapon"];
     common::apply_approved_weapon_text(&mut r, change, &change["sheet-editor"]);
+    common::apply_approved_sheet_rules(&mut r, &changes, "sheet-editor");
     let cases = r["cases"].as_array().unwrap();
     assert_eq!(cases.len() as u64, r["count"].as_u64().unwrap());
     let mut fields = 0;
@@ -492,6 +493,44 @@ fn sheet_editor_matches_typescript() {
         "ficha interativa: {} casos, {fields} campos comparados, 0 diferenças",
         cases.len()
     );
+}
+
+#[test]
+fn spark_above_six_survives_saving_and_feeds_the_sheet_numbers() {
+    let (t, techniques) = tables();
+    let mut sheet = fresh_sheet(&t);
+    assert_eq!(sheet["centelha"], json!(0));
+    click_dot(&t, &mut sheet, TraitKind::Spark, "centelha", 6.0);
+    let at_six = sheet_numbers(t.sheet_tables(), &sheet);
+    step_trait(&t, &mut sheet, TraitKind::Spark, "centelha", 1.0);
+    assert_eq!(sheet["centelha"], json!(7));
+    for level in 7..=12 {
+        let sheet = json!({"centelha": level});
+        assert_eq!(num(trait_cap(&t, &sheet, "arte2", None)), num(6.0));
+    }
+    click_dot(&t, &mut sheet, TraitKind::Spark, "centelha", 12.0);
+    step_trait(&t, &mut sheet, TraitKind::Spark, "centelha", 1.0);
+    let saved = for_saving(t.sheet_tables().catalog(), &sheet);
+    assert_eq!(saved["centelha"], json!(12));
+    let opened = normalize_sheet(&t, &saved, &mut || "piece".to_owned()).sheet;
+    assert_eq!(opened["centelha"], json!(12));
+    let at_twelve = sheet_numbers(t.sheet_tables(), &opened);
+    assert_eq!(num(at_twelve.energy - at_six.energy), num(12.0));
+    assert_eq!(num(at_twelve.mana - at_six.mana), num(12.0));
+    assert_eq!(num(at_twelve.soak.impact - at_six.soak.impact), num(6.0));
+    assert_eq!(
+        num(at_twelve.hands.versions[0].bonus - at_six.hands.versions[0].bonus),
+        num(6.0)
+    );
+    assert_eq!(num(at_twelve.hands.flat), num(at_six.hands.flat));
+    assert_eq!(num(at_twelve.dodge), num(at_six.dodge));
+    let mut technique = techniques
+        .into_iter()
+        .find(|t| num(t.level) == num(6.0))
+        .unwrap();
+    assert!(technique_status(&opened, &technique).spark_ok);
+    technique.level = 7.0;
+    assert!(!technique_status(&opened, &technique).spark_ok);
 }
 
 #[test]

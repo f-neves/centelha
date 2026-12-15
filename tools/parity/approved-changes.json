@@ -2013,11 +2013,30 @@
         "route": []
       }
     ],
+    "golem-de-pedra": [
+      {
+        "question": 190,
+        "before": "Influência + Ocultismo contra Defesa Mental com o Resistir do livro",
+        "after": "Vigor + Resistência do alvo contra Dificuldade 12. Quem passa não fica Retardado",
+        "source": [
+          "/habilidadesEspeciais/3/resistencia"
+        ],
+        "route": [
+          "/edicao/habilidadesEspeciais/3/resistencia",
+          "/habilidadesEspeciais/3/descricao",
+          "/habilidadesEspeciais/3/campos/5/valor"
+        ],
+        "top": [
+          "/dados/8/1",
+          "/cartoes/0/1/2/1"
+        ]
+      }
+    ],
     "trepadeira-de-almiscar-amarelo": [
       {
         "question": 183,
         "before": "Quem falha fica Dominado. A única ordem é aproximar-se das flores na primeira oportunidade de se deslocar. A vítima continua podendo se defender",
-        "after": "Quando a nuvem se forma, quem respira o pólen e falha fica Dominado. A única ordem é aproximar-se das flores na primeira oportunidade de se deslocar. A vítima continua podendo se defender",
+        "after": "Quando a nuvem se forma, quem respira o pólen e falha fica Dominado. A única ordem é aproximar-se das flores na primeira oportunidade de se deslocar. A vítima continua podendo se defender. Quem prende a respiração a tempo evita a exposição",
         "source": [
           "/habilidadesEspeciais/0/efeito"
         ],
@@ -2190,6 +2209,198 @@
       "after": "Régua de mito vivo: dragão ancestral, senhor demoníaco. Feito de poder extraordinário."
     }
   ],
+  "sheetRules": {
+    "sheet-editor": [
+      {
+        "question": 177,
+        "before": 6,
+        "after": 12,
+        "paths": [
+          "/cases/587/out",
+          "/cases/614/out",
+          "/cases/641/out",
+          "/cases/668/out",
+          "/cases/695/out",
+          "/cases/722/out",
+          "/cases/749/out",
+          "/cases/776/out",
+          "/cases/5750/out/v",
+          "/cases/5751/out/v",
+          "/cases/5752/out/v",
+          "/cases/6500/out/v",
+          "/cases/6501/out/v",
+          "/cases/6502/out/v",
+          "/cases/7313/out/v",
+          "/cases/7314/out/v",
+          "/cases/7315/out/v",
+          "/cases/8090/out/v",
+          "/cases/8091/out/v",
+          "/cases/8092/out/v"
+        ]
+      },
+      {
+        "question": 177,
+        "before": 6,
+        "after": 7,
+        "paths": [
+          "/cases/5748/out/v",
+          "/cases/6498/out/v",
+          "/cases/7311/out/v",
+          "/cases/8088/out/v"
+        ]
+      },
+      {
+        "question": 177,
+        "before": 6,
+        "after": 9,
+        "paths": [
+          "/cases/5749/out/v",
+          "/cases/6499/out/v",
+          "/cases/7312/out/v",
+          "/cases/8089/out/v"
+        ]
+      },
+      {
+        "question": 177,
+        "before": 0,
+        "after": 7,
+        "paths": [
+          "/cases/5760/out/v",
+          "/cases/6510/out/v"
+        ]
+      },
+      {
+        "question": 177,
+        "before": 0,
+        "after": 8,
+        "paths": [
+          "/cases/5761/out/v",
+          "/cases/6511/out/v"
+        ]
+      },
+      {
+        "question": 177,
+        "before": 0,
+        "after": 12,
+        "paths": [
+          "/cases/5762/out/v",
+          "/cases/6512/out/v"
+        ]
+      },
+      {
+        "question": 177,
+        "before": 5,
+        "after": 7,
+        "paths": [
+          "/cases/7323/out/v",
+          "/cases/8100/out/v"
+        ]
+      },
+      {
+        "question": 177,
+        "before": 5,
+        "after": 8,
+        "paths": [
+          "/cases/7324/out/v",
+          "/cases/8101/out/v"
+        ]
+      },
+      {
+        "question": 177,
+        "before": 5,
+        "after": 12,
+        "paths": [
+          "/cases/7325/out/v",
+          "/cases/8102/out/v"
+        ]
+      },
+      {
+        "question": 177,
+        "before": [],
+        "after": [
+          "centelha"
+        ],
+        "paths": [
+          "/cases/5760/out/mudou",
+          "/cases/5761/out/mudou",
+          "/cases/5762/out/mudou",
+          "/cases/6510/out/mudou",
+          "/cases/6511/out/mudou",
+          "/cases/6512/out/mudou",
+          "/cases/7323/out/mudou",
+          "/cases/7324/out/mudou",
+          "/cases/7325/out/mudou",
+          "/cases/8100/out/mudou",
+          "/cases/8101/out/mudou",
+          "/cases/8102/out/mudou"
+        ]
+      }
+    ],
+    "character": [
+      {
+        "question": 185,
+        "before": 3,
+        "after": 0,
+        "paths": [
+          "/cases/5181/out/margem"
+        ]
+      },
+      {
+        "question": 185,
+        "before": 4,
+        "after": 0,
+        "paths": [
+          "/cases/5181/out/dano",
+          "/cases/5181/out/arma/dano"
+        ]
+      },
+      {
+        "question": 185,
+        "before": 2,
+        "after": 0,
+        "paths": [
+          "/cases/5181/out/arma/bonus"
+        ]
+      },
+      {
+        "question": 185,
+        "before": "media",
+        "after": null,
+        "paths": [
+          "/cases/5181/out/arma/classe"
+        ]
+      }
+    ],
+    "sheets": [
+      {
+        "question": 185,
+        "before": 2,
+        "after": 0,
+        "paths": [
+          "/sheets/84/combate/qa/armaBonus",
+          "/sheets/84/resumo/qa/armaBonus"
+        ]
+      },
+      {
+        "question": 185,
+        "before": 4,
+        "after": 0,
+        "paths": [
+          "/sheets/84/combate/qa/armaDano",
+          "/sheets/84/resumo/qa/armaDano"
+        ]
+      },
+      {
+        "question": 185,
+        "before": "media",
+        "after": null,
+        "paths": [
+          "/sheets/84/combate/qa/armaClasse",
+          "/sheets/84/resumo/qa/armaClasse"
+        ]
+      }
+    ]
+  },
   "savedWeapon": {
     "question": 174,
     "before": "Arbalesta de manivela: o virote pesado (N2) fura malha e brigandina, mas ainda resvala na placa completa (N3), salvo Técnica que suba o Nível. Recarga muito lenta (15 Ticks) e PARADO: o Preparo dela não admite deslocamento, nem o primeiro Tick de graça. Alcance longo; o dano bruto derruba homem e cavalo.",

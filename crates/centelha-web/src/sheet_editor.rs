@@ -48,13 +48,13 @@ mod browser {
     use centelha_engine::character::appearance_mod;
     use centelha_engine::js::number_to_string as num;
     use centelha_engine::sheet::{
-        Catalog, EditorCatalogs, EditorTables, FREE_SECONDARY, SheetTables, SpecialtyScope,
-        TraitKind, add_specialty, change_ancestry, click_dot, close_specialties, derived_terms,
-        effective_appearance, for_saving, free_secondary_name, fresh_sheet, normalize_sheet,
-        open_specialties, remove_specialty, rename_specialty, set_budget, set_free_secondary_name,
-        set_identity_field, set_specialty_level, specialty_cap, specialty_count,
-        specialty_skill_level, spent_xp, step_trait, technique_status, toggle_technique, trait_cap,
-        trait_floor, trait_value,
+        Catalog, EditorCatalogs, EditorTables, FREE_SECONDARY, MAX_SPARK_LEVEL, SheetTables,
+        SpecialtyScope, TraitKind, add_specialty, change_ancestry, click_dot, close_specialties,
+        derived_terms, effective_appearance, for_saving, free_secondary_name, fresh_sheet,
+        normalize_sheet, open_specialties, remove_specialty, rename_specialty, set_budget,
+        set_free_secondary_name, set_identity_field, set_specialty_level, specialty_cap,
+        specialty_count, specialty_skill_level, spent_xp, step_trait, technique_status,
+        toggle_technique, trait_cap, trait_floor, trait_value,
     };
     use centelha_engine::sheet::{
         EffectsBody, art_level, art_popup, art_print_lines, effect_card, effect_groups,
@@ -711,10 +711,10 @@ mod browser {
             let refs = self.root_refs("power");
             let mut h = trow(
                 &format!(
-                    "<b>{}</b> <small>(0\u{2013}6)</small>",
+                    "<b>{}</b> <small>(0\u{2013}{MAX_SPARK_LEVEL})</small>",
                     refs.link("Centelha")
                 ),
-                &self.dots_html(&sheet, "centelha", "centelha", 6),
+                &self.dots_html(&sheet, "centelha", "centelha", MAX_SPARK_LEVEL),
             );
             h.push_str("<h3>Virtudes</h3>");
             for v in &self.lists.virtues {
