@@ -440,7 +440,7 @@ pub fn login_link_message(e: &AuthError) -> String {
 pub fn login_link_sent_message(email: &str) -> String {
     format!(
         "Enviamos um link para {email}. Abra o e-mail neste aparelho e clique nele para entrar, \
-         ou digite abaixo o código que veio no mesmo e-mail. O link e o código valem uma vez só."
+         ou digite no campo do código o código que veio no mesmo e-mail. O link e o código valem uma vez só."
     )
 }
 

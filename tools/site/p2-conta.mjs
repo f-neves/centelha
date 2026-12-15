@@ -231,6 +231,16 @@ export async function checkAccountPart(env, rel, ctx, viewer) {
     if (!(await ev(page, "document.getElementById('entrar-codigo-form').getClientRects().length"))) problem('sem sessão o formulário do código devia aparecer');
     const field = await ev(page, "(() => { const c = document.getElementById('entrar-codigo'); return c.inputMode + ' ' + c.autocomplete; })()");
     if (field !== 'numeric one-time-code') problem(`o campo do código: ${field}`);
+    // o campo do código com o estilo do campo de e-mail (tarefa 130), no tema escuro, a 1280 e a 375
+    const themeBefore = await ev(page, 'document.documentElement.dataset.theme');
+    await ev(page, "document.documentElement.dataset.theme = 'escuro'");
+    for (const width of [1280, 375]) {
+      await page.send('Emulation.setDeviceMetricsOverride', { width, height: 900, deviceScaleFactor: 1, mobile: width < 900 });
+      const look = await ev(page, "(() => { const c = getComputedStyle(document.getElementById('entrar-codigo')); return { fundo: c.backgroundColor, borda: c.borderTopWidth + ' ' + c.borderTopStyle, canto: c.borderTopLeftRadius, altura: c.minHeight }; })()");
+      if (look.fundo !== 'rgb(21, 23, 28)' || look.borda !== '1px solid' || look.canto !== '6px' || look.altura !== '44px') problem(`o campo do código no tema escuro a ${width} px: ${JSON.stringify(look)}`);
+    }
+    await page.send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 900, deviceScaleFactor: 1, mobile: false });
+    await ev(page, `document.documentElement.dataset.theme = ${JSON.stringify(themeBefore)}`);
     const typeCode = (email, code) => ev(page, `(() => { document.getElementById('entrar-email').value = ${JSON.stringify(email)}; document.getElementById('entrar-codigo').value = ${JSON.stringify(code)}; document.getElementById('entrar-codigo-enviar').click(); })()`);
     const email = 'ana.codigo@exemplo.invalid';
     // os pedidos do código deste e-mail, com o corpo (a lista da aba não guarda o corpo)
@@ -238,7 +248,7 @@ export async function checkAccountPart(env, rel, ctx, viewer) {
     await typeCode(email, '12345');
     await sleep(300);
     if (verifies().length) problem('o código fora do formato pediu ao servidor');
-    if (!/código de 6 números/.test((await text(page, '#entrar-aviso')) ?? '')) problem(`aviso do código fora do formato: ${await text(page, '#entrar-aviso')}`);
+    if (!/código que veio no e-mail \(de 6 a 10 números\)/.test((await text(page, '#entrar-aviso')) ?? '')) problem(`aviso do código fora do formato: ${await text(page, '#entrar-aviso')}`);
     await typeCode(email, '654321');
     await page.waitFor("document.getElementById('entrar-aviso').textContent.includes('venceu')", 10000).catch(() => {});
     const wrong = (await text(page, '#entrar-aviso')) ?? '';

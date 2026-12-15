@@ -64,14 +64,14 @@ export function storageKeyFor(url) {
   return `sb-${host.toLowerCase().split('.')[0]}-auth-token`;
 }
 
+/** O código do e-mail que o servidor falso aceita. */
+export const FAKE_CODE = '123456';
+
 /**
  * Um usuário de mentira: `id` fixo, e-mail num domínio reservado (nunca
  * entrega). A barra mostra `user_metadata.nome` e, sem ele, o e-mail antes do
  * `@` (F1): `fakeUser(null)` faz o usuário sem nome.
  */
-/** O código do e-mail que o servidor falso aceita. */
-export const FAKE_CODE = '123456';
-
 export function fakeUser(name = 'Ana', email = 'p2@exemplo.invalid') {
   return {
     id: '00000000-0000-4000-8000-000000000070',

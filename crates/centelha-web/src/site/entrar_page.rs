@@ -104,7 +104,6 @@ pub fn EntrarPage(base: String) -> impl IntoView {
                             name="codigo"
                             autocomplete="one-time-code"
                             inputmode="numeric"
-                            pattern="[0-9 -]*"
                             maxlength="14"
                             spellcheck="false"
                         />

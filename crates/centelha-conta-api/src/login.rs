@@ -36,7 +36,7 @@ pub const RETURN_FAILED_TEXT: &str =
 pub const NOT_AVAILABLE_TEXT: &str = "A entrada não está disponível neste site.";
 
 /// O texto de um código que não tem o formato do código do e-mail.
-pub const CODE_INVALID_TEXT: &str = "Digite o código de 6 números que veio no e-mail.";
+pub const CODE_INVALID_TEXT: &str = "Digite o código que veio no e-mail (de 6 a 10 números).";
 
 /// O texto do botão enquanto a espera entre dois pedidos corre.
 #[must_use]
