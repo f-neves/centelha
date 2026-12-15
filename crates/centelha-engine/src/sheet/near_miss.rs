@@ -10,9 +10,9 @@ use super::value::{get, or, property_key, to_number, truthy};
 use crate::js;
 
 /// A metade da arma no Quase-Acerto (`qaDaArma`).
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, Default, PartialEq)]
 pub struct WeaponNearMiss {
-    /// `leve`, `media` ou `pesada`; `None` sem arma nem expressão que se leia.
+    /// `leve`, `media` ou `pesada`. `None` sem dano ou sem expressão legível.
     pub class: Option<String>,
     pub bonus: f64,
     pub damage: f64,
@@ -90,13 +90,27 @@ fn or_zero(x: Option<f64>) -> f64 {
 impl SheetTables {
     /// `qaDaArma`: a classe da arma pelo dano médio (o do catálogo, quando a
     /// arma está nele pelo id ou pelo nome, ou o da expressão do dano) e o que
-    /// a classe dá.
+    /// a classe dá. Armas sem dano têm classe ausente, bônus e dano zero.
     pub fn weapon_near_miss(&self, weapon: Option<&Value>, damage: Option<&str>) -> WeaponNearMiss {
+        self.classify_weapon_near_miss(weapon, damage)
+            .unwrap_or_default()
+    }
+
+    /// `None` quando o catálogo veda o raspão para a arma.
+    fn classify_weapon_near_miss(
+        &self,
+        weapon: Option<&Value>,
+        damage: Option<&str>,
+    ) -> Option<WeaponNearMiss> {
+        let catalog_weapon = self.catalog.weapon_lookup(weapon);
+        if truthy(get(catalog_weapon, "semDano")) {
+            return None;
+        }
         let q = self.rules.near_miss.as_ref();
         let limits = q.and_then(|q| q.class_by_average_damage);
         let light = limits.and_then(|l| l.light_up_to).unwrap_or(2.0);
         let medium = limits.and_then(|l| l.medium_up_to).unwrap_or(5.5);
-        let from_catalog = self.catalog.weapon_lookup(weapon).and_then(|w| {
+        let from_catalog = catalog_weapon.and_then(|w| {
             let dice = to_number(get(Some(w), "dado"));
             let b = to_number(get(Some(w), "danoBonus"));
             let b = if b.is_nan() { 0.0 } else { b };
@@ -113,11 +127,11 @@ impl SheetTables {
             }
         });
         let w = class.and_then(|c| q.and_then(|q| q.by_weapon_class.get(c)));
-        WeaponNearMiss {
+        Some(WeaponNearMiss {
             class: class.map(str::to_owned),
             bonus: or_zero(w.and_then(|w| w.bonus)),
             damage: or_zero(w.and_then(|w| w.damage)),
-        }
+        })
     }
 
     /// `qaDeArmaduras`: soma o bônus das peças e fica com a maior redução. A
@@ -162,7 +176,8 @@ impl SheetTables {
 
     /// `quaseAcerto`: o raspão de um atacante (a arma pelo id ou nome, ou a
     /// expressão do dano, e a Centelha) contra as armaduras do alvo. A
-    /// Centelha do alvo não entra (0).
+    /// Centelha do alvo não entra (0). Armas sem dano têm margem e dano zero,
+    /// mesmo com bônus de armadura ou Centelha no encontro.
     pub fn near_miss_between(
         &self,
         weapon: Option<&Value>,
@@ -170,25 +185,33 @@ impl SheetTables {
         spark: Option<f64>,
         armors: &[Value],
     ) -> NearMissOutcome {
-        let weapon = self.weapon_near_miss(weapon, damage);
+        let weapon = self.classify_weapon_near_miss(weapon, damage);
         let armor = self.armor_near_miss(armors);
-        let g = encounter_near_miss(
-            NearMissAttacker {
-                weapon_bonus: weapon.bonus,
-                weapon_damage: weapon.damage,
-                spark: spark.unwrap_or(0.0),
+        let g = weapon.as_ref().map_or(
+            Graze {
+                margin: 0.0,
+                damage: 0.0,
             },
-            NearMissTarget {
-                armor_bonus: armor.bonus,
-                armor_reduction: armor.reduction,
-                spark: 0.0,
+            |weapon| {
+                encounter_near_miss(
+                    NearMissAttacker {
+                        weapon_bonus: weapon.bonus,
+                        weapon_damage: weapon.damage,
+                        spark: spark.unwrap_or(0.0),
+                    },
+                    NearMissTarget {
+                        armor_bonus: armor.bonus,
+                        armor_reduction: armor.reduction,
+                        spark: 0.0,
+                    },
+                )
             },
         );
         NearMissOutcome {
             margin: g.margin,
             damage: g.damage,
             ignores_soak: self.rules.near_miss.as_ref().and_then(|q| q.ignores_soak) != Some(false),
-            weapon,
+            weapon: weapon.unwrap_or_default(),
             armor,
         }
     }
@@ -196,7 +219,9 @@ impl SheetTables {
 
 /// `quaseAcertoDoEncontro`: a margem do raspão (o bônus da arma mais o da
 /// armadura) e o dano (o da arma menos a redução da armadura, mais a
-/// diferença de Centelha, nunca abaixo de 0).
+/// diferença de Centelha, nunca abaixo de 0). É só a conta: não sabe se a
+/// arma causa dano. Quem chama confere antes (arma com `semDano` não raspa,
+/// resposta 185), como faz [`SheetTables::near_miss_between`].
 pub fn encounter_near_miss(attacker: NearMissAttacker, target: NearMissTarget) -> Graze {
     Graze {
         margin: attacker.weapon_bonus + target.armor_bonus,

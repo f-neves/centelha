@@ -133,7 +133,7 @@
       "area": "um alvo",
       "efeito": "O alvo fica Retardado pelo efeito da onda",
       "dano": "nenhum",
-      "resistencia": "Influência + Ocultismo contra Defesa Mental com o Resistir do livro",
+      "resistencia": "Vigor + Resistência do alvo contra Dificuldade 12. Quem passa não fica Retardado",
       "limiteDeUso": "1 uso grátis por cena. Cada uso extra custa 1 de Energia"
     },
     {

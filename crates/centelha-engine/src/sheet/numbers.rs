@@ -172,7 +172,7 @@ pub struct SheetNumbers {
 pub struct NearMiss {
     pub weapon_bonus: f64,
     pub weapon_damage: f64,
-    /// `leve`, `media` ou `pesada`; `None` sem arma nem expressão.
+    /// `leve`, `media` ou `pesada`. `None` sem dano ou sem expressão legível.
     pub weapon_class: Option<String>,
     pub armor_bonus: f64,
     pub armor_reduction: f64,
@@ -1191,20 +1191,26 @@ fn combat_summary_with(
         .find(|(id, _, _)| is_str(main_type, id))
         .map_or("", |(_, _, s)| s);
     let ap = a.versions[0].bonus;
-    let damage = format!(
-        "{}d6{}{}",
-        to_js_string(get(w, "dado")),
-        if or0(ap) == 0.0 {
-            String::new()
-        } else {
-            format!(" {}", signed_number(ap))
-        },
-        if sigla.is_empty() {
-            String::new()
-        } else {
-            format!(" {sigla}")
-        }
-    );
+    // A arma sem dano (a Rede) não tem rolagem de dano no resumo (resposta
+    // 185): o texto fica vazio, e o cartão mostra o traço.
+    let damage = if truthy(get(w, "semDano")) {
+        String::new()
+    } else {
+        format!(
+            "{}d6{}{}",
+            to_js_string(get(w, "dado")),
+            if or0(ap) == 0.0 {
+                String::new()
+            } else {
+                format!(" {}", signed_number(ap))
+            },
+            if sigla.is_empty() {
+                String::new()
+            } else {
+                format!(" {sigla}")
+            }
+        )
+    };
     let raw = Some(sheet);
     let at = or(get(raw, "attrs"), None)
         .cloned()
@@ -1264,7 +1270,11 @@ fn combat_summary_with(
     } else {
         damage.clone()
     };
-    let near_miss = t.near_miss(qa_weapon.as_ref(), &qa_expr, armors);
+    let near_miss = if truthy(get(w, "semDano")) {
+        t.near_miss(None, "", armors)
+    } else {
+        t.near_miss(qa_weapon.as_ref(), &qa_expr, armors)
+    };
     let ticks = to_number(get(w, "ticks"));
     let mut skills = spread(secv);
     spread_into(&mut skills, habv);

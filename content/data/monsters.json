@@ -96979,7 +96979,7 @@
      "area": "um alvo",
      "efeito": "O alvo fica Retardado pelo efeito da onda",
      "dano": "nenhum",
-     "resistencia": "Influência + Ocultismo contra Defesa Mental com o Resistir do livro",
+     "resistencia": "Vigor + Resistência do alvo contra Dificuldade 12. Quem passa não fica Retardado",
      "limiteDeUso": "1 uso grátis por cena. Cada uso extra custa 1 de Energia"
     },
     {
@@ -97215,7 +97215,7 @@
    },
    {
     "nome": "onda de lentidão",
-    "descricao": "O alvo fica Retardado pelo efeito da onda. Ativação: uma ação, Velocidade 5. Duração: 6 Ticks. Alcance: 9 m. Área: um alvo. Dano: nenhum. Resistência: Influência + Ocultismo contra Defesa Mental com o Resistir do livro. Limite de uso: 1 uso grátis por cena. Cada uso extra custa 1 de Energia",
+    "descricao": "O alvo fica Retardado pelo efeito da onda. Ativação: uma ação, Velocidade 5. Duração: 6 Ticks. Alcance: 9 m. Área: um alvo. Dano: nenhum. Resistência: Vigor + Resistência do alvo contra Dificuldade 12. Quem passa não fica Retardado. Limite de uso: 1 uso grátis por cena. Cada uso extra custa 1 de Energia",
     "classe": "regra da ficha",
     "base": {
      "arte": "tempo",
@@ -97246,7 +97246,7 @@
      },
      {
       "rotulo": "Resistência",
-      "valor": "Influência + Ocultismo contra Defesa Mental com o Resistir do livro"
+      "valor": "Vigor + Resistência do alvo contra Dificuldade 12. Quem passa não fica Retardado"
      },
      {
       "rotulo": "Limite de uso",
@@ -173099,7 +173099,7 @@
      "formas": "todas",
      "classe": "regra da ficha",
      "categoria": "substancia",
-     "efeito": "Quando a nuvem se forma, quem respira o pólen e falha fica Dominado. A única ordem é aproximar-se das flores na primeira oportunidade de se deslocar. A vítima continua podendo se defender.",
+     "efeito": "Quando a nuvem se forma, quem respira o pólen e falha fica Dominado. A única ordem é aproximar-se das flores na primeira oportunidade de se deslocar. A vítima continua podendo se defender. Quem prende a respiração a tempo evita a exposição.",
      "ativacao": "libera uma dose de pólen numa ação, com o tempo de uma ação utilitária",
      "duracao": "até o fim da próxima oportunidade de se mover",
      "alcance": "no ar em volta das flores",
@@ -173336,9 +173336,9 @@
   "habilidadesEspeciais": [
    {
     "nome": "Névoa de pólen",
-    "descricao": "Quando a nuvem se forma, quem respira o pólen e falha fica Dominado. A única ordem é aproximar-se das flores na primeira oportunidade de se deslocar. A vítima continua podendo se defender. Ativação: libera uma dose de pólen numa ação, com o tempo de uma ação utilitária. Duração: até o fim da próxima oportunidade de se mover. Alcance: no ar em volta das flores. Área: nuvem de raio 3 m. Dano: nenhum. Resistência: Vigor + Resistência de quem está na nuvem contra Dificuldade 10, como contra um veneno inalado. Limite de uso: O corpo guarda 2 doses e produz 1 dose a cada 6 horas. Cada uso gasta 1 dose",
+    "descricao": "Quando a nuvem se forma, quem respira o pólen e falha fica Dominado. A única ordem é aproximar-se das flores na primeira oportunidade de se deslocar. A vítima continua podendo se defender. Quem prende a respiração a tempo evita a exposição. Ativação: libera uma dose de pólen numa ação, com o tempo de uma ação utilitária. Duração: até o fim da próxima oportunidade de se mover. Alcance: no ar em volta das flores. Área: nuvem de raio 3 m. Dano: nenhum. Resistência: Vigor + Resistência de quem está na nuvem contra Dificuldade 10, como contra um veneno inalado. Limite de uso: O corpo guarda 2 doses e produz 1 dose a cada 6 horas. Cada uso gasta 1 dose",
     "classe": "regra da ficha",
-    "texto": "Quando a nuvem se forma, quem respira o pólen e falha fica Dominado. A única ordem é aproximar-se das flores na primeira oportunidade de se deslocar. A vítima continua podendo se defender",
+    "texto": "Quando a nuvem se forma, quem respira o pólen e falha fica Dominado. A única ordem é aproximar-se das flores na primeira oportunidade de se deslocar. A vítima continua podendo se defender. Quem prende a respiração a tempo evita a exposição",
     "campos": [
      {
       "rotulo": "Ativação",

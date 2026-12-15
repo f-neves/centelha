@@ -60,15 +60,65 @@ fn opts(v: &Value) -> Opts {
     }
 }
 
+/// Uma diferença aprovada pelo autor (`sheetCards` de
+/// `tools/parity/approved-changes.json`): no card `group`/`id`, o trecho
+/// `before` da referência vira `after`. A referência gravada não se edita.
+struct Approved {
+    question: u64,
+    group: String,
+    id: String,
+    before: String,
+    after: String,
+    used: bool,
+}
+
+fn approved() -> Vec<Approved> {
+    let path = repo().join("tools/parity/approved-changes.json");
+    let v: Value = serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap();
+    let text = |c: &Value, k: &str| c[k].as_str().unwrap().to_owned();
+    v["sheetCards"]
+        .as_array()
+        .map(|a| {
+            a.iter()
+                .map(|c| Approved {
+                    question: c["question"].as_u64().unwrap(),
+                    group: text(c, "group"),
+                    id: text(c, "id"),
+                    before: text(c, "before"),
+                    after: text(c, "after"),
+                    used: false,
+                })
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
 struct Run {
     data: CardData,
     sheets: HashMap<String, Value>,
+    approved: Vec<Approved>,
     diffs: Vec<String>,
     count: usize,
 }
 
 impl Run {
     fn check(&mut self, group: &str, id: &str, sheet: &Value, o: &Opts, names: bool, want: &str) {
+        let mut want = want.to_owned();
+        for a in self
+            .approved
+            .iter_mut()
+            .filter(|a| a.group == group && a.id == id)
+        {
+            assert_eq!(
+                want.matches(a.before.as_str()).count(),
+                1,
+                "resposta {}: o trecho aprovado não está uma vez em {group} {id}",
+                a.question
+            );
+            want = want.replacen(a.before.as_str(), a.after.as_str(), 1);
+            a.used = true;
+        }
+        let want = want.as_str();
         let got = card_html(
             &self.data.tables,
             if names {
@@ -113,6 +163,7 @@ fn the_card_is_the_site_card_for_every_sheet() {
     let mut run = Run {
         data: CardData::parse(&data_json(&repo().join("content")).unwrap()).unwrap(),
         sheets,
+        approved: approved(),
         diffs: Vec::new(),
         count: 0,
     };
@@ -169,6 +220,12 @@ fn the_card_is_the_site_card_for_every_sheet() {
         );
     }
     assert!(run.count >= 360, "só {} cards", run.count);
+    if let Some(a) = run.approved.iter().find(|a| !a.used) {
+        panic!(
+            "resposta {}: o card {} {} aprovado não foi conferido",
+            a.question, a.group, a.id
+        );
+    }
     let shown: Vec<&String> = run.diffs.iter().take(4).collect();
     assert!(
         run.diffs.is_empty(),

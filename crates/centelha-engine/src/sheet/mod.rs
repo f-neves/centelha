@@ -66,8 +66,8 @@ pub use derived_terms::{
     SwimTerms, VerticalJumpTerms, derived_terms, one_decimal,
 };
 pub use editor::{
-    EditorCatalogs, EditorTables, FREE_SECONDARY, FRESH_BUDGET, PenalizedMovement, Specialty,
-    SpentXp, TechniqueStatus, attribute_floor, change_ancestry, clamp_specialties,
+    EditorCatalogs, EditorTables, FREE_SECONDARY, FRESH_BUDGET, MAX_SPARK_LEVEL, PenalizedMovement,
+    Specialty, SpentXp, TechniqueStatus, attribute_floor, change_ancestry, clamp_specialties,
     effects_in_reach, fresh_sheet, half_movement_penalty, mass_chosen, penalized_movement,
     specialty_cap, spent_xp, technique_status, trait_cap,
 };

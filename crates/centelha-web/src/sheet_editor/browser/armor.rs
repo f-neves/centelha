@@ -348,8 +348,7 @@ impl Editor {
 
     /// `renderCombate`: o conjunto em uso, o Ataque, os Modos, No tempo, a
     /// Defesa por Bloqueio, o projétil rápido, as notas da arma e a armadura
-    /// vestida. Os números e os nomes vêm do `combat_panel_from_catalog`; as frases de
-    /// regra são as do site atual, palavra por palavra.
+    /// vestida. Os números e os nomes vêm do `combat_panel_from_catalog`.
     pub(super) fn render_combat(&self) {
         let Some(box_el) = self.el("combate") else {
             return;
@@ -368,6 +367,22 @@ impl Editor {
     }
 }
 
+/// O dano do Ataque no painel de Combate. A arma sem dano também não raspa
+/// (resposta 185).
+fn damage_html(damage: &Damage) -> String {
+    match damage {
+        Damage::None => "<b>não causa dano nem raspão</b>".to_owned(),
+        Damage::Lines(lines) => {
+            let text = lines
+                .iter()
+                .map(centelha_engine::sheet::DamageLine::text)
+                .collect::<Vec<_>>()
+                .join(" · ");
+            format!("dano <b>{}</b>", escape(&text))
+        }
+    }
+}
+
 /// O HTML do painel de Combate. Todo nome e toda nota vêm escapados (o site
 /// atual os interpola crus).
 fn combat_html(c: &centelha_engine::sheet::CombatPanel) -> String {
@@ -377,21 +392,13 @@ fn combat_html(c: &centelha_engine::sheet::CombatPanel) -> String {
         "<div class=\"cmb\"><b>Conjunto em uso</b>: {}</div>",
         escape(&c.set_name)
     );
-    let damage = match &c.attack.damage {
-        Damage::None => "não causa dano".to_owned(),
-        Damage::Lines(l) => l
-            .iter()
-            .map(centelha_engine::sheet::DamageLine::text)
-            .collect::<Vec<_>>()
-            .join(" · "),
-    };
+    let damage = damage_html(&c.attack.damage);
     let _ = write!(
         h,
-        "<div class=\"cmb\"><b>Ataque</b>: {}, {}<b>{}</b> · dano <b>{}</b> · Velocidade {}</div>",
+        "<div class=\"cmb\"><b>Ataque</b>: {}, {}<b>{}</b> · {damage} · Velocidade {}</div>",
         escape(&c.weapon_name),
         if c.rolls_dice { "rola " } else { "" },
         escape(&c.attack.pool()),
-        escape(&damage),
         shown(c.speed)
     );
     if let Some(modes) = &c.modes {

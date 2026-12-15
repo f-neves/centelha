@@ -30,16 +30,28 @@ pub(crate) fn approved_changes() -> Value {
 
 pub(crate) fn apply_approved_weapon_text(reference: &mut Value, change: &Value, paths: &Value) {
     if let Some(paths) = paths.as_array() {
-        for path in paths {
-            let path = path.as_str().unwrap();
-            let text = reference.pointer_mut(path).unwrap();
-            assert_eq!(
-                *text, change["before"],
-                "decisão {}, campo {path}",
-                change["question"]
-            );
-            *text = change["after"].clone();
-        }
+        apply_approved_values(reference, change, paths);
+    }
+}
+
+pub(crate) fn apply_approved_sheet_rules(reference: &mut Value, changes: &Value, name: &str) {
+    for change in changes["sheetRules"][name].as_array().unwrap() {
+        apply_approved_values(reference, change, change["paths"].as_array().unwrap());
+    }
+}
+
+fn apply_approved_values(reference: &mut Value, change: &Value, paths: &[Value]) {
+    let before = change.get("before").unwrap();
+    let after = change.get("after").unwrap();
+    for path in paths {
+        let path = path.as_str().unwrap();
+        let field = reference.pointer_mut(path).unwrap();
+        assert_eq!(
+            &*field, before,
+            "decisão {}, campo {path}",
+            change["question"]
+        );
+        *field = after.clone();
     }
 }
 

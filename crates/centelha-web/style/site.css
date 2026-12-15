@@ -1273,7 +1273,7 @@ html[data-theme='classico'][data-fundo="ficha"] body.page-ficha .sheet-frame {
      borda e fundo e vira só o berço do SVG, um pouco maior que os 15px das outras
      porque a faísca é vazada e some se apertada demais. O clique continua chegando
      no .dot porque o SVG não recebe ponteiro. */
-  .dots[data-kind="centelha"] { gap: 5px; }
+  .dots[data-kind="centelha"] { gap: 9px 5px; flex-wrap: wrap; justify-content: flex-end; }
   .dots[data-kind="centelha"] .dot {
     width: 19px; height: 19px; border: 0; border-radius: 0; background: none;
     display: inline-flex; align-items: center; justify-content: center;
@@ -2033,6 +2033,7 @@ html[data-theme='classico'][data-fundo="ficha"] body.page-ficha .sheet-frame {
        seguraria a linha acima de 1,5rem, por mais que o min-height diga o contrário */
     body.ficha-abas :is(#attrs, #skills, #secondary, #power) .trow {
       min-height: 1.5rem; height: 1.5rem; line-height: 1.5rem; padding: 0; }
+    body.ficha-abas #power .trow:has(.dots[data-kind="centelha"]) { height: auto; }
     body.ficha-abas :is(#attrs, #skills, #secondary) .hgrid { row-gap: 0; }
     body.ficha-abas :is(#attrs, #skills, #secondary, #power) .trow :is(.rollv, .specbtn) {
       min-width: 24px; min-height: 24px; }        /* mínimo de alvo da WCAG 2.5.8 */

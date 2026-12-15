@@ -2238,6 +2238,16 @@ async function checkSheetDots(page, read) {
   const floor = await page.eval("+document.querySelector('.dots[data-key=\"forca\"]').getAttribute('aria-valuemin')");
   await click(page, '.dots[data-key="forca"] .dot[data-d="1"]');
   if ((await val('forca')) !== floor) problems.push(`ficha, o clique abaixo do piso: Força ${await val('forca')}, piso ${floor}`);
+  const spark = '.dots[data-kind="centelha"]';
+  const sparkTrack = await page.eval(`(() => {
+    const track = document.querySelector(${JSON.stringify(spark)});
+    return [track.getAttribute('aria-valuemin'), track.getAttribute('aria-valuemax'), track.querySelectorAll('.dot').length];
+  })()`);
+  if (sparkTrack.join() !== '0,12,12') problems.push(`ficha, piso, teto e bolinhas da Centelha: ${sparkTrack.join()}`);
+  await click(page, `${spark} .dot[data-d="12"]`);
+  if ((await untilTrue(async () => (await val('centelha')) === 12)) === null) problems.push(late('ficha, o clique na última bolinha não levou a Centelha a 12'));
+  await key(spark, 'ArrowRight', 39);
+  if ((await val('centelha')) !== 12) problems.push(`ficha, Centelha no teto: ${await val('centelha')}`);
   // Os Derivados contraem e expandem. Como no site atual, isso não vai para
   // a ficha gravada (o `fichaParaGravar` tira o `derivCol`): ao abrir de
   // novo, voltam contraídos.
@@ -2246,10 +2256,10 @@ async function checkSheetDots(page, read) {
   await click(page, '#deriv-toggle');
   if ((await collapsed()) === c0) problems.push('ficha, o botão dos Derivados não contraiu nem expandiu');
   // Recarregar volta igual.
-  const before = { spent: (await read()).spent, destreza: await val('destreza'), willpower: await val('willpower'), forca: await val('forca'), collapsed: true, dodge: await derived('Defesa (Esquiva)') };
+  const before = { spent: (await read()).spent, destreza: await val('destreza'), willpower: await val('willpower'), forca: await val('forca'), centelha: 12, collapsed: true, dodge: await derived('Defesa (Esquiva)') };
   await reloadAndWait(page);
   await page.waitFor("document.querySelectorAll('#derived .derv').length === 16", 10000).catch(() => {});
-  const after = { spent: (await read()).spent, destreza: await val('destreza'), willpower: await val('willpower'), forca: await val('forca'), collapsed: await collapsed(), dodge: await derived('Defesa (Esquiva)') };
+  const after = { spent: (await read()).spent, destreza: await val('destreza'), willpower: await val('willpower'), forca: await val('forca'), centelha: await val('centelha'), collapsed: await collapsed(), dodge: await derived('Defesa (Esquiva)') };
   if (JSON.stringify(before) !== JSON.stringify(after)) problems.push(`ficha, as bolinhas ao recarregar: antes ${JSON.stringify(before)}, depois ${JSON.stringify(after)}`);
   // O botão de rolar leva o Atributo ao rolador da ficha.
   await click(page, '.rollv[data-roll="attr:destreza"]');
