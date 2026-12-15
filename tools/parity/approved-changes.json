@@ -604,6 +604,141 @@
         ]
       },
       {
+        "at": 61,
+        "questions": [
+          192
+        ],
+        "before": [
+          {
+            "k": "tr",
+            "c": "",
+            "t": "\u0001Maça\u0001 | \u0001Média\u0001 | \u0001★I\u0001 | \u00016\u0001 | \u00011d6\u0001 | \u0001+1\u0001 | \u0001+1\u0001 | \u00011\u0001 | \u0001Anti-placa: o Impacto quase não é absorvido\u0001"
+          }
+        ],
+        "after": [
+          {
+            "k": "tr",
+            "c": "",
+            "t": "\u0001Maça\u0001 | \u0001Média\u0001 | \u0001★I\u0001 | \u00016\u0001 | \u00011d6\u0001 | \u0001+1\u0001 | \u0001+1\u0001 | \u00011\u0001 | \u0001Anti-placa: o Impacto quase não é absorvido\u0001"
+          },
+          {
+            "k": "tr",
+            "c": "",
+            "t": "\u0001Clava\u0001 | \u0001Média\u0001 | \u0001★I\u0001 | \u00016\u0001 | \u00011d6\u0001 | \u0001+0\u0001 | \u0001+1\u0001 | \u00011\u0001 | \u0001Pau duro, grosso na ponta: o impacto da Maça sem o equilíbrio do metal; barata\u0001"
+          }
+        ]
+      },
+      {
+        "at": 64,
+        "questions": [
+          192
+        ],
+        "before": [
+          {
+            "k": "tr",
+            "c": "",
+            "t": "\u0001Tridente\u0001 | \u0001Haste média\u0001 | \u0001★P(N1)\u0001 | \u00016\u0001 | \u00011d6\u0001 | \u0001+1\u0001 | \u0001+2\u0001 | \u00012\u0001 | \u0001Alcance, arremessável. Estocada de três pontas\u0001"
+          }
+        ],
+        "after": [
+          {
+            "k": "tr",
+            "c": "",
+            "t": "\u0001Tridente\u0001 | \u0001Haste média\u0001 | \u0001★P(N1)\u0001 | \u00016\u0001 | \u00011d6\u0001 | \u0001+1\u0001 | \u0001+2\u0001 | \u00012\u0001 | \u0001Alcance, arremessável. Estocada de três pontas\u0001"
+          },
+          {
+            "k": "tr",
+            "c": "",
+            "t": "\u0001Arpão\u0001 | \u0001Haste média\u0001 | \u0001★P(N1)\u0001 | \u00016\u0001 | \u00011d6\u0001 | \u0001+1\u0001 | \u0001+2\u0001 | \u00012\u0001 | \u0001Alcance, arremessável. Ponta farpada, com corda na base\u0001"
+          }
+        ]
+      },
+      {
+        "at": 67,
+        "questions": [
+          192
+        ],
+        "before": [
+          {
+            "k": "tr",
+            "c": "",
+            "t": "\u0001Alabarda\u0001 | \u0001Haste de Guerra\u0001 | \u0001★C · ★P(N1) · ★I\u0001 | \u00017\u0001 | \u00011d6+2\u0001 | \u0001+0\u0001 | \u0001+0\u0001 | \u00012\u0001 | \u0001Alcance, pesada (lenta). Três modos principais num cabo; cobre tudo\u0001"
+          }
+        ],
+        "after": [
+          {
+            "k": "tr",
+            "c": "",
+            "t": "\u0001Alabarda\u0001 | \u0001Haste de Guerra\u0001 | \u0001★C · ★P(N1) · ★I\u0001 | \u00017\u0001 | \u00011d6+2\u0001 | \u0001+0\u0001 | \u0001+0\u0001 | \u00012\u0001 | \u0001Alcance, pesada (lenta). Três modos principais num cabo; cobre tudo\u0001"
+          },
+          {
+            "k": "tr",
+            "c": "",
+            "t": "\u0001Foice Grande\u0001 | \u0001Haste de Guerra\u0001 | \u0001★C\u0001 | \u00017\u0001 | \u00011d6+2\u0001 | \u0001+0\u0001 | \u0001+0\u0001 | \u00012\u0001 | \u0001Alcance, pesada (lenta). Lâmina curva de lavoura: só corta\u0001"
+          },
+          {
+            "k": "tr",
+            "c": "",
+            "t": "\u0001Guisarme\u0001 | \u0001Haste de Guerra\u0001 | \u0001★C · P(N1)\u0001 | \u00017\u0001 | \u00011d6+2\u0001 | \u0001+0\u0001 | \u0001+0\u0001 | \u00012\u0001 | \u0001Alcance, pesada (lenta). Lâmina com gancho no dorso; a ponta fura as frestas\u0001"
+          },
+          {
+            "k": "tr",
+            "c": "",
+            "t": "\u0001Poleaxe\u0001 | \u0001Haste de Guerra\u0001 | \u0001★I · P(N2) · C\u0001 | \u00017\u0001 | \u00011d6+2\u0001 | \u0001+0\u0001 | \u0001+0\u0001 | \u00012\u0001 | \u0001Alcance, pesada (lenta). Martelo, bico e gume numa haste: feita contra placa\u0001"
+          }
+        ]
+      },
+      {
+        "at": 69,
+        "questions": [
+          192
+        ],
+        "before": [
+          {
+            "k": "tr",
+            "c": "",
+            "t": "\u0001Martelo de Guerra\u0001 | \u0001Pesada\u0001 | \u0001★I · P(N2)\u0001 | \u00017\u0001 | \u00012d6\u0001 | \u0001+0\u0001 | \u0001−2\u0001 | \u00012\u0001 | \u0001Esmaga placas; o bico fura quando precisa. Pouca defesa\u0001"
+          }
+        ],
+        "after": [
+          {
+            "k": "tr",
+            "c": "",
+            "t": "\u0001Martelo de Guerra\u0001 | \u0001Pesada\u0001 | \u0001★I · P(N2)\u0001 | \u00017\u0001 | \u00012d6\u0001 | \u0001+0\u0001 | \u0001−2\u0001 | \u00012\u0001 | \u0001Esmaga placas; o bico fura quando precisa. Pouca defesa\u0001"
+          },
+          {
+            "k": "tr",
+            "c": "",
+            "t": "\u0001Aríete\u0001 | \u0001Pesada\u0001 | \u0001★I\u0001 | \u00019\u0001 | \u00011d6+12\u0001 | \u0001−6\u0001 | \u0001−6\u0001 | \u00012\u0001 | \u0001Cerco. Tora de cerco para portas e muros, também arma; lenta e sem guarda. Uma pessoa já usa; em grupo, o dano soma o bônus de Força de cada participante\u0001"
+          }
+        ]
+      },
+      {
+        "at": 99,
+        "questions": [
+          192
+        ],
+        "before": [
+          {
+            "k": "tr",
+            "c": "",
+            "t": "\u0001Arco Curto\u0001 | \u0001Distância\u0001 | \u0001★P(N1)\u0001 | \u00016\u0001 | \u00011d6−2\u0001 | \u0001+2\u0001 | \u000130 m\u0001 | \u00012\u0001 | \u0001Munição. Soma Força \u0001até 3\u0001 (a Força máxima padrão do Curto); resvala na placa\u0001"
+          }
+        ],
+        "after": [
+          {
+            "k": "tr",
+            "c": "",
+            "t": "\u0001Arco Curto\u0001 | \u0001Distância\u0001 | \u0001★P(N1)\u0001 | \u00016\u0001 | \u00011d6−2\u0001 | \u0001+2\u0001 | \u000130 m\u0001 | \u00012\u0001 | \u0001Munição. Soma Força \u0001até 3\u0001 (a Força máxima padrão do Curto); resvala na placa\u0001"
+          },
+          {
+            "k": "tr",
+            "c": "",
+            "t": "\u0001Arco Curto Reforçado\u0001 | \u0001Distância\u0001 | \u0001★P(N1)\u0001 | \u00016\u0001 | \u00011d6−2\u0001 | \u0001+2\u0001 | \u000130 m\u0001 | \u00012\u0001 | \u0001Munição. Soma Força \u0001até 5\u0001; resvala na placa\u0001"
+          }
+        ]
+      },
+      {
         "at": 104,
         "questions": [
           174
@@ -644,6 +779,86 @@
         ]
       },
       {
+        "at": 111,
+        "questions": [
+          192
+        ],
+        "before": [
+          {
+            "k": "li",
+            "c": "",
+            "t": "\u0001Força máxima do arco.\u0001 Só o \u0001Arco Curto\u0001 tem uma por padrão: \u00013\u0001. Existem Curtos reforçados, com Força máxima maior e mais caros. Na linha do Curto, as colunas de 4 a 8 servem a esses arcos. O Longo e o Composto \u0001não têm\u0001 Força máxima por padrão: neles a Força no arco é a sua Força."
+          }
+        ],
+        "after": [
+          {
+            "k": "li",
+            "c": "",
+            "t": "\u0001Força máxima do arco.\u0001 Só o \u0001Arco Curto\u0001 tem uma por padrão: \u00013\u0001. Existem Curtos reforçados, com Força máxima maior e mais caros: o catálogo traz o \u0001Arco Curto Reforçado\u0001, de Força máxima 5. Na linha do Curto, as colunas de 4 a 8 servem a esses arcos. O Longo e o Composto \u0001não têm\u0001 Força máxima por padrão: neles a Força no arco é a sua Força."
+          }
+        ]
+      },
+      {
+        "at": 112,
+        "questions": [
+          192
+        ],
+        "before": [
+          {
+            "k": "li",
+            "c": "",
+            "t": "\u0001Força mínima.\u0001 Nos arcos reforçados e nos de criatura com Força máxima definida, a Força mínima é a Força máxima do arco \u0001menos 3\u0001. Quem não alcança esse mínimo não consegue armar o arco."
+          }
+        ],
+        "after": [
+          {
+            "k": "li",
+            "c": "",
+            "t": "\u0001Força mínima.\u0001 Nos arcos de criatura com Força máxima definida, a Força mínima é a Força máxima do arco \u0001menos 3\u0001; quem não alcança esse mínimo não consegue armar o arco. O \u0001Arco Curto Reforçado\u0001 do catálogo não tem Força mínima."
+          }
+        ]
+      },
+      {
+        "at": 114,
+        "questions": [
+          192
+        ],
+        "before": [
+          {
+            "k": "li",
+            "c": "",
+            "t": "\u0001O Arco Composto e a Força.\u0001 O Composto só rende o dobro da Força, e o \u0001+2\u0001, com Força 4 ou mais; com menos, rende como um Arco Longo. Isso não é a Força mínima dos arcos reforçados, que é uma regra à parte."
+          }
+        ],
+        "after": [
+          {
+            "k": "li",
+            "c": "",
+            "t": "\u0001O Arco Composto e a Força.\u0001 O Composto só rende o dobro da Força, e o \u0001+2\u0001, com Força 4 ou mais; com menos, rende como um Arco Longo. Isso não é a Força mínima dos arcos de criatura, que é uma regra à parte."
+          }
+        ]
+      },
+      {
+        "at": 125,
+        "questions": [
+          192
+        ],
+        "before": [
+          {
+            "k": "p",
+            "c": "",
+            "t": "“Arma” aqui é todo ataque que não seja desarmado: garra, mordida e chifre contam; contra um soco, o Bloqueio com as mãos para tudo. Os punhos não barram o dano de arma nenhuma: só com a aprovação do Mestre a mão nua barra também o dano da arma (um antebraço com braçadeira de aço contra uma clava, por exemplo); sem ela, o dano passa."
+          }
+        ],
+        "after": [
+          {
+            "k": "p",
+            "c": "",
+            "t": "“Arma” aqui é todo ataque que não seja desarmado: garra, mordida e chifre contam; contra um soco, o Bloqueio com as mãos para tudo. Os punhos não barram o dano de arma nenhuma, salvo de dois modos: com a \u0001Braçadeira\u0001 de aço nos antebraços, o Bloqueio desarmado barra também o dano das armas (contra uma \u0001Clava\u0001, por exemplo); sem ela, só com a aprovação do Mestre a mão nua barra o dano da arma. Fora disso, o dano passa."
+          }
+        ]
+      },
+      {
         "at": 180,
         "questions": [
           174
@@ -660,6 +875,46 @@
             "k": "li",
             "c": "",
             "t": "\u0001Placa × Perfurante nível 0–2\u0001 (flecha, arco, lança, adaga, qualquer besta, picareta) = \u0001resvala\u0001: o Nível 3 não é vencido. A placa completa é à prova de qualquer arma de mão ou de tiro perfurante, salvo a melhoria de qualidade ou Técnica que suba o Nível de Perfuração (as Penetrantes e as Rompe-Placa)."
+          }
+        ]
+      },
+      {
+        "at": 181,
+        "questions": [
+          192
+        ],
+        "before": [
+          {
+            "k": "li",
+            "c": "",
+            "t": "\u0001Placa × Impacto\u0001 (maça, martelo) = \u00014\u0001 de Absorção, a menor das três (empatada com a Perfuração, também 4). \u0001Mas é justamente aqui que o corpo devolve o que a placa não segura\u0001, e a vantagem do malho é menor do que estes números sozinhos sugerem: ver o quadro abaixo."
+          }
+        ],
+        "after": [
+          {
+            "k": "li",
+            "c": "",
+            "t": "\u0001Placa × Impacto\u0001 (maça, martelo, aríete) = \u00014\u0001 de Absorção, a menor das três (empatada com a Perfuração, também 4). \u0001Mas é justamente aqui que o corpo devolve o que a placa não segura\u0001, e a vantagem do malho é menor do que estes números sozinhos sugerem: ver o quadro abaixo."
+          }
+        ]
+      },
+      {
+        "at": 182,
+        "questions": [
+          192
+        ],
+        "before": [
+          {
+            "k": "li",
+            "c": "",
+            "t": "\u0001Placa × Perfuração nível 3+\u0001 (cerco, aríete, magia, armas épicas, Proeza) = o gate abre, e aí a placa só tem \u00014\u0001 de Absorção de Perfuração: dificílimo de furar, mas quando fura, fura fundo."
+          }
+        ],
+        "after": [
+          {
+            "k": "li",
+            "c": "",
+            "t": "\u0001Placa × Perfuração nível 3+\u0001 (máquinas de cerco, magia, armas épicas, Proeza) = o gate abre, e aí a placa só tem \u00014\u0001 de Absorção de Perfuração: dificílimo de furar, mas quando fura, fura fundo."
           }
         ]
       }
@@ -1575,6 +1830,181 @@
             "k": "p",
             "c": "",
             "t": "Cada ponto compra um efeito. A soma dos modificadores tem de \u0001fechar no orçamento\u0001 da qualidade. Uma arma \u0001Boa\u0001 (+1) leva uma melhoria de +1. Uma \u0001Ótima\u0001 (+2) leva duas, ou uma de +2, ou, ainda, melhorias que somam +3 pagas em parte com uma piora de −1."
+          }
+        ]
+      },
+      {
+        "at": 64,
+        "questions": [
+          192
+        ],
+        "before": [
+          {
+            "k": "tr",
+            "c": "",
+            "t": "\u0001Espada Longa\u0001 | \u0001250 pc\u0001"
+          }
+        ],
+        "after": [
+          {
+            "k": "tr",
+            "c": "",
+            "t": "\u0001Clava\u0001 | \u000115 pc\u0001"
+          },
+          {
+            "k": "tr",
+            "c": "",
+            "t": "\u0001Espada Longa\u0001 | \u0001250 pc\u0001"
+          }
+        ]
+      },
+      {
+        "at": 71,
+        "questions": [
+          192
+        ],
+        "before": [
+          {
+            "k": "tr",
+            "c": "",
+            "t": "\u0001Machado Pesado\u0001 | \u0001530 pc\u0001"
+          }
+        ],
+        "after": [
+          {
+            "k": "tr",
+            "c": "",
+            "t": "\u0001Aríete\u0001 | \u0001150 pc\u0001"
+          },
+          {
+            "k": "tr",
+            "c": "",
+            "t": "\u0001Machado Pesado\u0001 | \u0001530 pc\u0001"
+          }
+        ]
+      },
+      {
+        "at": 74,
+        "questions": [
+          192
+        ],
+        "before": [
+          {
+            "k": "tr",
+            "c": "",
+            "t": "\u0001Alabarda\u0001 | \u0001280 pc\u0001"
+          }
+        ],
+        "after": [
+          {
+            "k": "tr",
+            "c": "",
+            "t": "\u0001Alabarda\u0001 | \u0001280 pc\u0001"
+          },
+          {
+            "k": "tr",
+            "c": "",
+            "t": "\u0001Arpão\u0001 | \u000160 pc\u0001"
+          }
+        ]
+      },
+      {
+        "at": 77,
+        "questions": [
+          192
+        ],
+        "before": [
+          {
+            "k": "tr",
+            "c": "",
+            "t": "\u0001Forcado\u0001 | \u000125 pc\u0001"
+          }
+        ],
+        "after": [
+          {
+            "k": "tr",
+            "c": "",
+            "t": "\u0001Foice Grande\u0001 | \u0001120 pc\u0001"
+          },
+          {
+            "k": "tr",
+            "c": "",
+            "t": "\u0001Forcado\u0001 | \u000125 pc\u0001"
+          }
+        ]
+      },
+      {
+        "at": 78,
+        "questions": [
+          192
+        ],
+        "before": [
+          {
+            "k": "tr",
+            "c": "",
+            "t": "\u0001Glaive\u0001 | \u0001280 pc\u0001"
+          }
+        ],
+        "after": [
+          {
+            "k": "tr",
+            "c": "",
+            "t": "\u0001Glaive\u0001 | \u0001280 pc\u0001"
+          },
+          {
+            "k": "tr",
+            "c": "",
+            "t": "\u0001Guisarme\u0001 | \u0001250 pc\u0001"
+          }
+        ]
+      },
+      {
+        "at": 80,
+        "questions": [
+          192
+        ],
+        "before": [
+          {
+            "k": "tr",
+            "c": "",
+            "t": "\u0001Lança Longa\u0001 | \u000190 pc\u0001"
+          }
+        ],
+        "after": [
+          {
+            "k": "tr",
+            "c": "",
+            "t": "\u0001Lança Longa\u0001 | \u000190 pc\u0001"
+          },
+          {
+            "k": "tr",
+            "c": "",
+            "t": "\u0001Poleaxe\u0001 | \u0001320 pc\u0001"
+          }
+        ]
+      },
+      {
+        "at": 83,
+        "questions": [
+          192
+        ],
+        "before": [
+          {
+            "k": "tr",
+            "c": "",
+            "t": "\u0001Arco Curto\u0001 | \u0001100 pc\u0001"
+          }
+        ],
+        "after": [
+          {
+            "k": "tr",
+            "c": "",
+            "t": "\u0001Arco Curto\u0001 | \u0001100 pc\u0001"
+          },
+          {
+            "k": "tr",
+            "c": "",
+            "t": "\u0001Arco Curto Reforçado\u0001 | \u0001200 pc\u0001"
           }
         ]
       }
@@ -2640,6 +3070,208 @@
           }
         ]
       }
+    ],
+    "equipamentos": [
+      {
+        "at": 14,
+        "questions": [
+          192
+        ],
+        "before": [
+          {
+            "k": "label",
+            "c": "chk",
+            "t": "\u0001caro\u0001"
+          }
+        ],
+        "after": [
+          {
+            "k": "label",
+            "c": "chk",
+            "t": "\u0001caro\u0001"
+          },
+          {
+            "k": "label",
+            "c": "chk",
+            "t": "\u0001cerco\u0001"
+          }
+        ]
+      },
+      {
+        "at": 33,
+        "questions": [
+          192
+        ],
+        "before": [
+          {
+            "k": "tr",
+            "c": "astro-hvcaqdkx",
+            "t": "\u0001Sabre\u0001 | \u0001Leve\u0001 | \u00011d6−2\u0001 | \u0001+2\u0001 | \u0001+1\u0001 | \u00011\u0001 | \u00015\u0001 | \u0001★Cortante\u0001 | \u0001Armas\u0001 | \u0001\u0001"
+          }
+        ],
+        "after": [
+          {
+            "k": "tr",
+            "c": "astro-hvcaqdkx",
+            "t": "\u0001Sabre\u0001 | \u0001Leve\u0001 | \u00011d6−2\u0001 | \u0001+2\u0001 | \u0001+1\u0001 | \u00011\u0001 | \u00015\u0001 | \u0001★Cortante\u0001 | \u0001Armas\u0001 | \u0001\u0001"
+          },
+          {
+            "k": "tr",
+            "c": "astro-hvcaqdkx",
+            "t": "\u0001Clava\u0001 | \u0001Média\u0001 | \u00011d6\u0001 | \u0001+0\u0001 | \u0001+1\u0001 | \u00011\u0001 | \u00016\u0001 | \u0001★Impacto\u0001 | \u0001Armas\u0001 | \u0001 \u0001"
+          }
+        ]
+      },
+      {
+        "at": 40,
+        "questions": [
+          192
+        ],
+        "before": [
+          {
+            "k": "tr",
+            "c": "astro-hvcaqdkx",
+            "t": "\u0001Picareta de Guerra\u0001 | \u0001Média\u0001 | \u00011d6\u0001 | \u0001+1\u0001 | \u0001+1\u0001 | \u00011\u0001 | \u00016\u0001 | \u0001Impacto · ★Perfurante (N2)\u0001 | \u0001Armas\u0001 | \u0001\u0001"
+          }
+        ],
+        "after": [
+          {
+            "k": "tr",
+            "c": "astro-hvcaqdkx",
+            "t": "\u0001Picareta de Guerra\u0001 | \u0001Média\u0001 | \u00011d6\u0001 | \u0001+1\u0001 | \u0001+1\u0001 | \u00011\u0001 | \u00016\u0001 | \u0001Impacto · ★Perfurante (N2)\u0001 | \u0001Armas\u0001 | \u0001\u0001"
+          },
+          {
+            "k": "tr",
+            "c": "astro-hvcaqdkx",
+            "t": "\u0001Aríete\u0001 | \u0001Pesada\u0001 | \u00011d6+12\u0001 | \u0001−6\u0001 | \u0001−6\u0001 | \u00012\u0001 | \u00019\u0001 | \u0001★Impacto\u0001 | \u0001Armas\u0001 | \u0001pesada, cerco\u0001"
+          }
+        ]
+      },
+      {
+        "at": 44,
+        "questions": [
+          192
+        ],
+        "before": [
+          {
+            "k": "tr",
+            "c": "astro-hvcaqdkx",
+            "t": "\u0001Alabarda\u0001 | \u0001Haste\u0001 | \u00011d6+2\u0001 | \u0001+0\u0001 | \u0001+0\u0001 | \u00012\u0001 | \u00017\u0001 | \u0001★Impacto · ★Cortante · ★Perfurante (N1)\u0001 | \u0001Armas\u0001 | \u0001alcance, pesada\u0001"
+          }
+        ],
+        "after": [
+          {
+            "k": "tr",
+            "c": "astro-hvcaqdkx",
+            "t": "\u0001Alabarda\u0001 | \u0001Haste\u0001 | \u00011d6+2\u0001 | \u0001+0\u0001 | \u0001+0\u0001 | \u00012\u0001 | \u00017\u0001 | \u0001★Impacto · ★Cortante · ★Perfurante (N1)\u0001 | \u0001Armas\u0001 | \u0001alcance, pesada\u0001"
+          },
+          {
+            "k": "tr",
+            "c": "astro-hvcaqdkx",
+            "t": "\u0001Arpão\u0001 | \u0001Haste\u0001 | \u00011d6\u0001 | \u0001+1\u0001 | \u0001+2\u0001 | \u00012\u0001 | \u00016\u0001 | \u0001★Perfurante (N1)\u0001 | \u0001Armas\u0001 | \u0001alcance, arremessável\u0001"
+          }
+        ]
+      },
+      {
+        "at": 46,
+        "questions": [
+          192
+        ],
+        "before": [
+          {
+            "k": "tr",
+            "c": "astro-hvcaqdkx",
+            "t": "\u0001Corrente Farpada\u0001 | \u0001Haste\u0001 | \u00011d6\u0001 | \u0001+0\u0001 | \u0001+0\u0001 | \u00012\u0001 | \u00017\u0001 | \u0001★Cortante\u0001 | \u0001Armas\u0001 | \u0001alcance, sangramento\u0001"
+          }
+        ],
+        "after": [
+          {
+            "k": "tr",
+            "c": "astro-hvcaqdkx",
+            "t": "\u0001Corrente Farpada\u0001 | \u0001Haste\u0001 | \u00011d6\u0001 | \u0001+0\u0001 | \u0001+0\u0001 | \u00012\u0001 | \u00017\u0001 | \u0001★Cortante\u0001 | \u0001Armas\u0001 | \u0001alcance, sangramento\u0001"
+          },
+          {
+            "k": "tr",
+            "c": "astro-hvcaqdkx",
+            "t": "\u0001Foice Grande\u0001 | \u0001Haste\u0001 | \u00011d6+2\u0001 | \u0001+0\u0001 | \u0001+0\u0001 | \u00012\u0001 | \u00017\u0001 | \u0001★Cortante\u0001 | \u0001Armas\u0001 | \u0001alcance, pesada\u0001"
+          }
+        ]
+      },
+      {
+        "at": 48,
+        "questions": [
+          192
+        ],
+        "before": [
+          {
+            "k": "tr",
+            "c": "astro-hvcaqdkx",
+            "t": "\u0001Glaive\u0001 | \u0001Haste\u0001 | \u00011d6+2\u0001 | \u0001+0\u0001 | \u0001+0\u0001 | \u00012\u0001 | \u00017\u0001 | \u0001★Impacto · ★Cortante · ★Perfurante (N1)\u0001 | \u0001Armas\u0001 | \u0001alcance, pesada\u0001"
+          }
+        ],
+        "after": [
+          {
+            "k": "tr",
+            "c": "astro-hvcaqdkx",
+            "t": "\u0001Glaive\u0001 | \u0001Haste\u0001 | \u00011d6+2\u0001 | \u0001+0\u0001 | \u0001+0\u0001 | \u00012\u0001 | \u00017\u0001 | \u0001★Impacto · ★Cortante · ★Perfurante (N1)\u0001 | \u0001Armas\u0001 | \u0001alcance, pesada\u0001"
+          },
+          {
+            "k": "tr",
+            "c": "astro-hvcaqdkx",
+            "t": "\u0001Guisarme\u0001 | \u0001Haste\u0001 | \u00011d6+2\u0001 | \u0001+0\u0001 | \u0001+0\u0001 | \u00012\u0001 | \u00017\u0001 | \u0001★Cortante · Perfurante (N1)\u0001 | \u0001Armas\u0001 | \u0001alcance, pesada\u0001"
+          }
+        ]
+      },
+      {
+        "at": 50,
+        "questions": [
+          192
+        ],
+        "before": [
+          {
+            "k": "tr",
+            "c": "astro-hvcaqdkx",
+            "t": "\u0001Lança Longa\u0001 | \u0001Haste\u0001 | \u00011d6+2\u0001 | \u0001+0\u0001 | \u0001+0\u0001 | \u00012\u0001 | \u00017\u0001 | \u0001★Perfurante (N1)\u0001 | \u0001Armas\u0001 | \u0001alcance\u0001"
+          }
+        ],
+        "after": [
+          {
+            "k": "tr",
+            "c": "astro-hvcaqdkx",
+            "t": "\u0001Lança Longa\u0001 | \u0001Haste\u0001 | \u00011d6+2\u0001 | \u0001+0\u0001 | \u0001+0\u0001 | \u00012\u0001 | \u00017\u0001 | \u0001★Perfurante (N1)\u0001 | \u0001Armas\u0001 | \u0001alcance\u0001"
+          },
+          {
+            "k": "tr",
+            "c": "astro-hvcaqdkx",
+            "t": "\u0001Poleaxe\u0001 | \u0001Haste\u0001 | \u00011d6+2\u0001 | \u0001+0\u0001 | \u0001+0\u0001 | \u00012\u0001 | \u00017\u0001 | \u0001★Impacto · Cortante · Perfurante (N2)\u0001 | \u0001Armas\u0001 | \u0001alcance, pesada\u0001"
+          }
+        ]
+      },
+      {
+        "at": 61,
+        "questions": [
+          192
+        ],
+        "before": [
+          {
+            "k": "tr",
+            "c": "astro-hvcaqdkx",
+            "t": "\u0001Arco Curto\u0001 | \u0001Distância\u0001 | \u00011d6−2\u0001 | \u0001+2\u0001 | \u000130 m\u0001 | \u00012\u0001 | \u00016\u0001 | \u0001★Perfurante (N1)\u0001 | \u0001Atirador\u0001 | \u0001munição, distância, projétil rápido\u0001"
+          }
+        ],
+        "after": [
+          {
+            "k": "tr",
+            "c": "astro-hvcaqdkx",
+            "t": "\u0001Arco Curto\u0001 | \u0001Distância\u0001 | \u00011d6−2\u0001 | \u0001+2\u0001 | \u000130 m\u0001 | \u00012\u0001 | \u00016\u0001 | \u0001★Perfurante (N1)\u0001 | \u0001Atirador\u0001 | \u0001munição, distância, projétil rápido\u0001"
+          },
+          {
+            "k": "tr",
+            "c": "astro-hvcaqdkx",
+            "t": "\u0001Arco Curto Reforçado\u0001 | \u0001Distância\u0001 | \u00011d6−2\u0001 | \u0001+2\u0001 | \u000130 m\u0001 | \u00012\u0001 | \u00016\u0001 | \u0001★Perfurante (N1)\u0001 | \u0001Atirador\u0001 | \u0001munição, distância, projétil rápido\u0001"
+          }
+        ]
+      }
     ]
   },
   "shield": {
@@ -2931,7 +3563,422 @@
     }
   ],
   "sheetRules": {
-    "sheet-editor": [],
+    "sheet-editor": [
+      {
+        "question": 192,
+        "before": [
+          {
+            "value": "a:adaga",
+            "rotulo": "Adaga: 5/+2/1d6−2/+1"
+          },
+          {
+            "value": "a:espada-curta",
+            "rotulo": "Espada Curta: 5/+2/1d6−2/+1"
+          },
+          {
+            "value": "a:florete",
+            "rotulo": "Florete: 5/+2/1d6−2/+1"
+          },
+          {
+            "value": "a:espada-longa",
+            "rotulo": "Espada Longa: 6/+1/1d6/+1"
+          },
+          {
+            "value": "a:machado",
+            "rotulo": "Machado: 6/+1/1d6/+0"
+          },
+          {
+            "value": "a:espada-serrilhada",
+            "rotulo": "Espada Serrilhada: 6/+0/1d6/+1"
+          },
+          {
+            "value": "a:maca",
+            "rotulo": "Maça: 6/+1/1d6/+1"
+          },
+          {
+            "value": "a:picareta-de-guerra",
+            "rotulo": "Picareta de Guerra: 6/+1/1d6/+1"
+          },
+          {
+            "value": "a:lanca",
+            "rotulo": "Lança: 6/+1/1d6/+2"
+          },
+          {
+            "value": "a:tridente",
+            "rotulo": "Tridente: 6/+1/1d6/+2"
+          },
+          {
+            "value": "a:bordao",
+            "rotulo": "Bordão: 6/+1/1d6/+2"
+          },
+          {
+            "value": "a:forcado",
+            "rotulo": "Forcado: 6/+0/1d6/+1"
+          },
+          {
+            "value": "a:alabarda",
+            "rotulo": "Alabarda: 7/+0/1d6+2/+0"
+          },
+          {
+            "value": "a:glaive",
+            "rotulo": "Glaive: 7/+0/1d6+2/+0"
+          },
+          {
+            "value": "a:montante",
+            "rotulo": "Montante: 7/+0/2d6/−2"
+          },
+          {
+            "value": "a:martelo-de-guerra",
+            "rotulo": "Martelo de Guerra: 7/+0/2d6/−2"
+          },
+          {
+            "value": "a:arco-curto",
+            "rotulo": "Arco Curto: 6/+2/1d6−2/+0"
+          },
+          {
+            "value": "a:arco-longo",
+            "rotulo": "Arco Longo: 7/+0/1d6/+0"
+          },
+          {
+            "value": "a:arco-composto",
+            "rotulo": "Arco Composto: 7/+0/1d6+2/+0"
+          },
+          {
+            "value": "a:besta-pequena",
+            "rotulo": "Besta Pequena: 9/+1/1d6+2/+0"
+          },
+          {
+            "value": "a:besta-media",
+            "rotulo": "Besta Média: 12/+1/1d6+4/+0"
+          },
+          {
+            "value": "a:besta-grande",
+            "rotulo": "Besta Grande: 15/+1/1d6+8/+0"
+          },
+          {
+            "value": "a:adaga-de-arremesso",
+            "rotulo": "Adaga de Arremesso: 5/+1/1d6−2/+0"
+          },
+          {
+            "value": "a:machado-de-arremesso",
+            "rotulo": "Machado de Arremesso: 6/+1/1d6/+0"
+          },
+          {
+            "value": "a:azagaia",
+            "rotulo": "Azagaia: 6/+1/1d6/+0"
+          },
+          {
+            "value": "a:funda",
+            "rotulo": "Funda: 6/+1/1d6/+0"
+          },
+          {
+            "value": "a:plumbata",
+            "rotulo": "Plumbata: 5/+0/1d6−2/+0"
+          },
+          {
+            "value": "a:bumerangue",
+            "rotulo": "Bumerangue de retorno: 5/+1/1d6−2/+0"
+          },
+          {
+            "value": "a:rede",
+            "rotulo": "Rede: 6/+0/1d6/+0"
+          },
+          {
+            "value": "a:pilum",
+            "rotulo": "Pilum: 6/+1/1d6/+0"
+          },
+          {
+            "value": "a:shuriken",
+            "rotulo": "Shuriken: 4/+1/1d6−4/+0"
+          },
+          {
+            "value": "a:mini-faca",
+            "rotulo": "Mini-faca: 4/+1/1d6−4/+0"
+          },
+          {
+            "value": "a:kunai",
+            "rotulo": "Kunai: 4/+1/1d6−4/+0"
+          },
+          {
+            "value": "a:bumerangue-de-caca",
+            "rotulo": "Bumerangue de caça: 6/+0/1d6/+0"
+          },
+          {
+            "value": "a:bumerangue-de-caca-cortante",
+            "rotulo": "Bumerangue de caça (Cortante): 6/+0/1d6/+0"
+          },
+          {
+            "value": "a:bumerangue-de-retorno-cortante",
+            "rotulo": "Bumerangue de retorno (Cortante): 5/+1/1d6−2/+0"
+          },
+          {
+            "value": "a:boleadeira",
+            "rotulo": "Boleadeira: 6/+0/1d6−4/+0"
+          },
+          {
+            "value": "a:machadinha",
+            "rotulo": "Machadinha: 5/+1/1d6−2/+0"
+          },
+          {
+            "value": "a:machado-pesado",
+            "rotulo": "Machado Pesado: 7/+0/2d6/−2"
+          },
+          {
+            "value": "a:martelo",
+            "rotulo": "Martelo: 6/+1/1d6/+1"
+          },
+          {
+            "value": "a:bastao",
+            "rotulo": "Bastão: 5/+2/1d6−2/+1"
+          },
+          {
+            "value": "a:lanca-longa",
+            "rotulo": "Lança Longa: 7/+0/1d6+2/+0"
+          },
+          {
+            "value": "a:sabre",
+            "rotulo": "Sabre: 5/+2/1d6−2/+1"
+          },
+          {
+            "value": "a:maca-estrela",
+            "rotulo": "Maça Estrela: 6/+1/1d6/+1"
+          },
+          {
+            "value": "a:corrente-farpada",
+            "rotulo": "Corrente Farpada: 7/+0/1d6/+0"
+          },
+          {
+            "value": "a:chicote",
+            "rotulo": "Chicote: 5/+1/1d6−2/+0"
+          },
+          {
+            "value": "a:desarmado",
+            "rotulo": "Punhos: 5/+1/1d6−2/+1"
+          }
+        ],
+        "after": [
+          {
+            "value": "a:adaga",
+            "rotulo": "Adaga: 5/+2/1d6−2/+1"
+          },
+          {
+            "value": "a:espada-curta",
+            "rotulo": "Espada Curta: 5/+2/1d6−2/+1"
+          },
+          {
+            "value": "a:florete",
+            "rotulo": "Florete: 5/+2/1d6−2/+1"
+          },
+          {
+            "value": "a:espada-longa",
+            "rotulo": "Espada Longa: 6/+1/1d6/+1"
+          },
+          {
+            "value": "a:machado",
+            "rotulo": "Machado: 6/+1/1d6/+0"
+          },
+          {
+            "value": "a:espada-serrilhada",
+            "rotulo": "Espada Serrilhada: 6/+0/1d6/+1"
+          },
+          {
+            "value": "a:maca",
+            "rotulo": "Maça: 6/+1/1d6/+1"
+          },
+          {
+            "value": "a:picareta-de-guerra",
+            "rotulo": "Picareta de Guerra: 6/+1/1d6/+1"
+          },
+          {
+            "value": "a:lanca",
+            "rotulo": "Lança: 6/+1/1d6/+2"
+          },
+          {
+            "value": "a:tridente",
+            "rotulo": "Tridente: 6/+1/1d6/+2"
+          },
+          {
+            "value": "a:bordao",
+            "rotulo": "Bordão: 6/+1/1d6/+2"
+          },
+          {
+            "value": "a:forcado",
+            "rotulo": "Forcado: 6/+0/1d6/+1"
+          },
+          {
+            "value": "a:alabarda",
+            "rotulo": "Alabarda: 7/+0/1d6+2/+0"
+          },
+          {
+            "value": "a:glaive",
+            "rotulo": "Glaive: 7/+0/1d6+2/+0"
+          },
+          {
+            "value": "a:montante",
+            "rotulo": "Montante: 7/+0/2d6/−2"
+          },
+          {
+            "value": "a:martelo-de-guerra",
+            "rotulo": "Martelo de Guerra: 7/+0/2d6/−2"
+          },
+          {
+            "value": "a:arco-curto",
+            "rotulo": "Arco Curto: 6/+2/1d6−2/+0"
+          },
+          {
+            "value": "a:arco-longo",
+            "rotulo": "Arco Longo: 7/+0/1d6/+0"
+          },
+          {
+            "value": "a:arco-composto",
+            "rotulo": "Arco Composto: 7/+0/1d6+2/+0"
+          },
+          {
+            "value": "a:besta-pequena",
+            "rotulo": "Besta Pequena: 9/+1/1d6+2/+0"
+          },
+          {
+            "value": "a:besta-media",
+            "rotulo": "Besta Média: 12/+1/1d6+4/+0"
+          },
+          {
+            "value": "a:besta-grande",
+            "rotulo": "Besta Grande: 15/+1/1d6+8/+0"
+          },
+          {
+            "value": "a:adaga-de-arremesso",
+            "rotulo": "Adaga de Arremesso: 5/+1/1d6−2/+0"
+          },
+          {
+            "value": "a:machado-de-arremesso",
+            "rotulo": "Machado de Arremesso: 6/+1/1d6/+0"
+          },
+          {
+            "value": "a:azagaia",
+            "rotulo": "Azagaia: 6/+1/1d6/+0"
+          },
+          {
+            "value": "a:funda",
+            "rotulo": "Funda: 6/+1/1d6/+0"
+          },
+          {
+            "value": "a:plumbata",
+            "rotulo": "Plumbata: 5/+0/1d6−2/+0"
+          },
+          {
+            "value": "a:bumerangue",
+            "rotulo": "Bumerangue de retorno: 5/+1/1d6−2/+0"
+          },
+          {
+            "value": "a:rede",
+            "rotulo": "Rede: 6/+0/1d6/+0"
+          },
+          {
+            "value": "a:pilum",
+            "rotulo": "Pilum: 6/+1/1d6/+0"
+          },
+          {
+            "value": "a:shuriken",
+            "rotulo": "Shuriken: 4/+1/1d6−4/+0"
+          },
+          {
+            "value": "a:mini-faca",
+            "rotulo": "Mini-faca: 4/+1/1d6−4/+0"
+          },
+          {
+            "value": "a:kunai",
+            "rotulo": "Kunai: 4/+1/1d6−4/+0"
+          },
+          {
+            "value": "a:bumerangue-de-caca",
+            "rotulo": "Bumerangue de caça: 6/+0/1d6/+0"
+          },
+          {
+            "value": "a:bumerangue-de-caca-cortante",
+            "rotulo": "Bumerangue de caça (Cortante): 6/+0/1d6/+0"
+          },
+          {
+            "value": "a:bumerangue-de-retorno-cortante",
+            "rotulo": "Bumerangue de retorno (Cortante): 5/+1/1d6−2/+0"
+          },
+          {
+            "value": "a:boleadeira",
+            "rotulo": "Boleadeira: 6/+0/1d6−4/+0"
+          },
+          {
+            "value": "a:machadinha",
+            "rotulo": "Machadinha: 5/+1/1d6−2/+0"
+          },
+          {
+            "value": "a:machado-pesado",
+            "rotulo": "Machado Pesado: 7/+0/2d6/−2"
+          },
+          {
+            "value": "a:martelo",
+            "rotulo": "Martelo: 6/+1/1d6/+1"
+          },
+          {
+            "value": "a:bastao",
+            "rotulo": "Bastão: 5/+2/1d6−2/+1"
+          },
+          {
+            "value": "a:lanca-longa",
+            "rotulo": "Lança Longa: 7/+0/1d6+2/+0"
+          },
+          {
+            "value": "a:sabre",
+            "rotulo": "Sabre: 5/+2/1d6−2/+1"
+          },
+          {
+            "value": "a:maca-estrela",
+            "rotulo": "Maça Estrela: 6/+1/1d6/+1"
+          },
+          {
+            "value": "a:corrente-farpada",
+            "rotulo": "Corrente Farpada: 7/+0/1d6/+0"
+          },
+          {
+            "value": "a:chicote",
+            "rotulo": "Chicote: 5/+1/1d6−2/+0"
+          },
+          {
+            "value": "a:desarmado",
+            "rotulo": "Punhos: 5/+1/1d6−2/+1"
+          },
+          {
+            "value": "a:clava",
+            "rotulo": "Clava: 6/+0/1d6/+1"
+          },
+          {
+            "value": "a:arpao",
+            "rotulo": "Arpão: 6/+1/1d6/+2"
+          },
+          {
+            "value": "a:foice-grande",
+            "rotulo": "Foice Grande: 7/+0/1d6+2/+0"
+          },
+          {
+            "value": "a:guisarme",
+            "rotulo": "Guisarme: 7/+0/1d6+2/+0"
+          },
+          {
+            "value": "a:poleaxe",
+            "rotulo": "Poleaxe: 7/+0/1d6+2/+0"
+          },
+          {
+            "value": "a:arco-curto-reforcado",
+            "rotulo": "Arco Curto Reforçado: 6/+2/1d6−2/+0"
+          },
+          {
+            "value": "a:ariete",
+            "rotulo": "Aríete: 9/−6/1d6+12/−6"
+          }
+        ],
+        "paths": [
+          "/cases/10834/out/armas"
+        ]
+      }
+    ],
     "character": [
       {
         "question": 185,

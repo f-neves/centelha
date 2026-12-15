@@ -14,5 +14,16 @@
       "maos": 1,
       "mudaEfetiva": false
     }
+  },
+  {
+    "id": "bracadeira",
+    "nome": "Braçadeira",
+    "tipo": "extra",
+    "preco": { "pc": 80 },
+    "peso": 1.0,
+    "descricao": "Par de braçadeiras de aço para os antebraços: item extra, não arma, que também enfeita. Com elas, o Bloqueio desarmado barra também o dano das armas, sem depender da aprovação do Mestre (ver Bloqueio em Armas & Armaduras).",
+    "tags": ["extra"],
+    "so": [],
+    "efeito": {}
   }
 ]

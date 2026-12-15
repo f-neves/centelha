@@ -94,14 +94,20 @@ O que a arma vira além da Pesada (Velocidade, Preparo, Acerto) continua com o M
 | Machado | Média | ★C · I | 6 | 1d6 | +1 | 0 | 1 | Corta ou bate de chapa. Guarda menor que a espada, mas alterna pro Impacto |
 | Espada Serrilhada | Média | ★C · P(N1) | 6 | 1d6 | +0 | +1 | 1 | Sangramento (−Acerto): feridas que continuam drenando |
 | Maça | Média | ★I | 6 | 1d6 | +1 | +1 | 1 | Anti-placa: o Impacto quase não é absorvido |
+| Clava | Média | ★I | 6 | 1d6 | +0 | +1 | 1 | Pau duro, grosso na ponta: o impacto da Maça sem o equilíbrio do metal; barata |
 | Picareta de Guerra | Média | ★P(N2) · I | 6 | 1d6 | +1 | +1 | 1 | O bico vence placa de N2 pelo ponto |
 | Lança | Haste média | ★P(N1) | 6 | 1d6 | +1 | +2 | 2 | Alcance, arremessável. Estocada que controla a distância; resvala na placa |
 | Tridente | Haste média | ★P(N1) | 6 | 1d6 | +1 | +2 | 2 | Alcance, arremessável. Estocada de três pontas |
+| Arpão | Haste média | ★P(N1) | 6 | 1d6 | +1 | +2 | 2 | Alcance, arremessável. Ponta farpada, com corda na base |
 | Bordão | Haste média | ★I | 6 | 1d6 | +1 | +2 | 2 | Alcance. Também chamado Cajado: haste de madeira, sem ponta nem fio, que controla a distância e defende muito |
 | Forcado | Haste média | ★P(N0) | 6 | 1d6 | +0 | +1 | 2 | Alcance. Ferramenta do campo com dentes finos |
 | Alabarda | Haste de Guerra | ★C · ★P(N1) · ★I | 7 | 1d6+2 | +0 | +0 | 2 | Alcance, pesada (lenta). Três modos principais num cabo; cobre tudo |
+| Foice Grande | Haste de Guerra | ★C | 7 | 1d6+2 | +0 | +0 | 2 | Alcance, pesada (lenta). Lâmina curva de lavoura: só corta |
+| Guisarme | Haste de Guerra | ★C · P(N1) | 7 | 1d6+2 | +0 | +0 | 2 | Alcance, pesada (lenta). Lâmina com gancho no dorso; a ponta fura as frestas |
+| Poleaxe | Haste de Guerra | ★I · P(N2) · C | 7 | 1d6+2 | +0 | +0 | 2 | Alcance, pesada (lenta). Martelo, bico e gume numa haste: feita contra placa |
 | Montante | Pesada | ★C · P(N1) · I | 7 | 2d6 | +0 | −2 | 2 | Espadão; dano alto, guarda baixa, te expõe entre os golpes |
 | Martelo de Guerra | Pesada | ★I · P(N2) | 7 | 2d6 | +0 | −2 | 2 | Esmaga placas; o bico fura quando precisa. Pouca defesa |
+| Aríete | Pesada | ★I | 9 | 1d6+12 | −6 | −6 | 2 | Cerco. Tora de cerco para portas e muros, também arma; lenta e sem guarda. Uma pessoa já usa; em grupo, o dano soma o bônus de Força de cada participante |
 
 </div>
 
@@ -151,6 +157,7 @@ O que a arma vira além da Pesada (Velocidade, Preparo, Acerto) continua com o M
 | Arma | Classe | Modos | Velocidade | Dano | Acerto | Efetiva | Mãos | Destaque |
 |---|:---:|---|:---:|:---:|:---:|:---:|:---:|---|
 | Arco Curto | Distância | ★P(N1) | 6 | 1d6−2 | +2 | 30 m | 2 | Munição. Soma Força **até 3** (a Força máxima padrão do Curto); resvala na placa |
+| Arco Curto Reforçado | Distância | ★P(N1) | 6 | 1d6−2 | +2 | 30 m | 2 | Munição. Soma Força **até 5**; resvala na placa |
 | Arco Longo | Distância | ★P(N1) | 7 | 1d6 | +0 | 50 m | 2 | Munição. Soma **Força inteira**; resvala na placa |
 | Arco Composto | Distância | ★P(N1) | 7 | 1d6+2 | +0 | 70 m | 2 | Munição, **caro**. Com **Força 4+**, soma **Força×2** e o `+2`; **abaixo disso rende como um Arco Longo** (Força×1, sem o `+2`). Resvala na placa |
 | Besta Pequena | Distância | ★P(N1) | 9 | 1d6+2 | +1 | 40 m | 2 | Munição, recarga **parado**. Não usa Força (mecanismo). Máxima 100 m |
@@ -173,10 +180,10 @@ A **Máxima** de um arco sai da **Força no arco**: o **menor valor entre a sua 
 
 <p class="muted">Força 1 é uma criança ou um pré-adolescente (um arco juvenil); Força 2, um adulto comum; Força 3, um adulto forte; Força 6, o máximo humano. As Forças 7 e 8 dão margem a personagens e criaturas muito fortes, com ganho pequeno, porque acima do humano o limite é o arco e a flecha. Força acima de 8 conta como 8, no alcance (esta tabela) e no dano: o limite é do arco, e Força acima de 8 só rende com arma especializada. A Máxima maior do Composto, em qualquer Força, é intencional.</p>
 
-- **Força máxima do arco.** Só o **Arco Curto** tem uma por padrão: **3**. Existem Curtos reforçados, com Força máxima maior e mais caros. Na linha do Curto, as colunas de 4 a 8 servem a esses arcos. O Longo e o Composto **não têm** Força máxima por padrão: neles a Força no arco é a sua Força.
-- **Força mínima.** Nos arcos reforçados e nos de criatura com Força máxima definida, a Força mínima é a Força máxima do arco **menos 3**. Quem não alcança esse mínimo não consegue armar o arco.
+- **Força máxima do arco.** Só o **Arco Curto** tem uma por padrão: **3**. Existem Curtos reforçados, com Força máxima maior e mais caros: o catálogo traz o **Arco Curto Reforçado**, de Força máxima 5. Na linha do Curto, as colunas de 4 a 8 servem a esses arcos. O Longo e o Composto **não têm** Força máxima por padrão: neles a Força no arco é a sua Força.
+- **Força mínima.** Nos arcos de criatura com Força máxima definida, a Força mínima é a Força máxima do arco **menos 3**; quem não alcança esse mínimo não consegue armar o arco. O **Arco Curto Reforçado** do catálogo não tem Força mínima.
 - **Dano.** A mesma Força no arco limita o bônus de Força no dano.
-- **O Arco Composto e a Força.** O Composto só rende o dobro da Força, e o `+2`, com Força 4 ou mais; com menos, rende como um Arco Longo. Isso não é a Força mínima dos arcos reforçados, que é uma regra à parte.
+- **O Arco Composto e a Força.** O Composto só rende o dobro da Força, e o `+2`, com Força 4 ou mais; com menos, rende como um Arco Longo. Isso não é a Força mínima dos arcos de criatura, que é uma regra à parte.
 - **Preço.** O preço de um arco varia com o que ele entrega: uma Efetiva maior, uma Máxima maior e uma Força máxima maior. Os valores de cada tipo de arco vêm do modelo de economia.
 
 <p class="muted"><strong>Modos:</strong> <strong>I</strong> = Impacto · <strong>C</strong> = Cortante · <strong>P</strong> = Perfurante (estocada ou projétil, sem distinção). <strong>★</strong> = modo principal (sem custo); os secundários saem com <strong>−2 ao acerto e −1d6 no dano</strong>. O <strong>(N0)–(N2)</strong> após o P é o <strong>Nível de Perfuração</strong>. <strong>Velocidade</strong> = Ticks da ação · <strong>Defesa</strong> = bônus de Bloqueio da arma · <strong>Efetiva</strong> = distância sem penalidade de mira, para alvo Médio · <strong>Peso</strong> = o peso do objeto lançado, que entra na Máxima do arremesso · <strong>Mãos</strong> = empunhadura (a <em>Versátil</em> soma Força×2 quando usada com as duas mãos). No <strong>Quase-Acerto</strong>, a classe da arma vem do dano médio base. Veja o <a href="/centelha-rpg/regras/quase-acerto">capítulo próprio</a>.</p>
@@ -197,7 +204,7 @@ A mão nua pode bloquear um ataque armado, cortante, perfurante ou contundente, 
 
 A Esquiva não muda: você ainda pode sair da frente, pela regra da melhor das duas ([Combate](/regras/combate), Esquivar ou Bloquear).
 
-"Arma" aqui é todo ataque que não seja desarmado: garra, mordida e chifre contam; contra um soco, o Bloqueio com as mãos para tudo. Os punhos não barram o dano de arma nenhuma: só com a aprovação do Mestre a mão nua barra também o dano da arma (um antebraço com braçadeira de aço contra uma clava, por exemplo); sem ela, o dano passa.
+"Arma" aqui é todo ataque que não seja desarmado: garra, mordida e chifre contam; contra um soco, o Bloqueio com as mãos para tudo. Os punhos não barram o dano de arma nenhuma, salvo de dois modos: com a **Braçadeira** de aço nos antebraços, o Bloqueio desarmado barra também o dano das armas (contra uma **Clava**, por exemplo); sem ela, só com a aprovação do Mestre a mão nua barra o dano da arma. Fora disso, o dano passa.
 
 <div class="callout exemplo"><span class="lbl">Exemplo</span>Bloqueio 14, mais 1 de cada punho: <strong>16</strong>. Esquiva <strong>8</strong>. Um ataque armado chega com <strong>15</strong> de acerto. Esquivando, o golpe passa por 7 pontos (uma Margem) e rende o dano da arma <strong>mais 1d6</strong>. Bloqueando com as mãos, o golpe não passa do Bloqueio, perde a Margem e rende <strong>só o dano da arma</strong>.</div>
 
@@ -293,8 +300,8 @@ A pedra-papel-tesoura sai dos números acima. **Os números desta lista são só
 
 - **Placa completa × Corte** = **8** de Absorção: uma espada de topo abre poucos pontos; uma lâmina leve, quase nada. **Ninguém corta placa de leve**, mas um golpe forte ainda arranha.
 - **Placa × Perfurante nível 0–2** (flecha, arco, lança, adaga, qualquer besta, picareta) = **resvala**: o Nível 3 não é vencido. A placa completa é à prova de qualquer arma de mão ou de tiro perfurante, salvo a melhoria de qualidade ou Técnica que suba o Nível de Perfuração (as Penetrantes e as Rompe-Placa).
-- **Placa × Impacto** (maça, martelo) = **4** de Absorção, a menor das três (empatada com a Perfuração, também 4). **Mas é justamente aqui que o corpo devolve o que a placa não segura**, e a vantagem do malho é menor do que estes números sozinhos sugerem: ver o quadro abaixo.
-- **Placa × Perfuração nível 3+** (cerco, aríete, magia, armas épicas, Proeza) = o gate abre, e aí a placa só tem **4** de Absorção de Perfuração: dificílimo de furar, mas quando fura, fura fundo.
+- **Placa × Impacto** (maça, martelo, aríete) = **4** de Absorção, a menor das três (empatada com a Perfuração, também 4). **Mas é justamente aqui que o corpo devolve o que a placa não segura**, e a vantagem do malho é menor do que estes números sozinhos sugerem: ver o quadro abaixo.
+- **Placa × Perfuração nível 3+** (máquinas de cerco, magia, armas épicas, Proeza) = o gate abre, e aí a placa só tem **4** de Absorção de Perfuração: dificílimo de furar, mas quando fura, fura fundo.
 - Sem armadura, o **corte** brilha; a **malha** mata o corte mas cede ao impacto; cada armadura tem seu furo.
 
 <div class="callout exemplo"><span class="lbl">Exemplo</span>Um cavaleiro de <strong>placa completa</strong>, Vigor 3 e Centelha 2, contra um atacante de <strong>Força 4</strong>. Somando a Absorção natural: contra <strong>Corte</strong> ele tem 8 + (0 + 2) = <strong>10</strong>; contra <strong>Impacto</strong>, 4 + (3 + 2) = <strong>9</strong>. A diferença é de <strong>um ponto</strong>, e não de quatro. No dano médio, o <strong>martelo de guerra</strong> (2d6, duas mãos) atravessa <strong>6</strong>; o <strong>montante</strong>, que é Corte, atravessa <strong>5</strong>; e a <strong>maça de uma mão</strong> (1d6) atravessa <strong>zero</strong>.</div>

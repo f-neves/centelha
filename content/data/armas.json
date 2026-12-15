@@ -1832,5 +1832,280 @@
     "armadura": null,
     "escudo": null,
     "municao": null
+  },
+  {
+    "id": "clava",
+    "nome": "Clava",
+    "tipo": "arma",
+    "preco": {
+      "pc": 15
+    },
+    "peso": 1.2,
+    "descricao": "Pedaço de pau duro, grosso na ponta: o impacto da Maça sem o equilíbrio do metal. Barata e fácil de achar.",
+    "tags": [],
+    "arma": {
+      "classe": "media",
+      "atrib": "forca",
+      "pericia": "armas",
+      "dado": 1,
+      "danoBonus": 0,
+      "acerto": 0,
+      "defesaArma": 1,
+      "maos": 1,
+      "ticks": 6,
+      "tipoDano": "impacto",
+      "pen": 0,
+      "modos": [
+        {
+          "tipo": "impacto",
+          "principal": true
+        }
+      ]
+    },
+    "armadura": null,
+    "escudo": null,
+    "municao": null
+  },
+  {
+    "id": "arpao",
+    "nome": "Arpão",
+    "tipo": "arma",
+    "preco": {
+      "pc": 60
+    },
+    "peso": 2.2,
+    "descricao": "Haste de ponta farpada, com corda na base: estoca (N1) e se arremessa como a Lança.",
+    "tags": [
+      "alcance",
+      "arremessável"
+    ],
+    "arma": {
+      "classe": "haste",
+      "atrib": "destreza",
+      "pericia": "armas",
+      "dado": 1,
+      "danoBonus": 0,
+      "acerto": 1,
+      "defesaArma": 2,
+      "maos": 2,
+      "ticks": 6,
+      "tipoDano": "perfurante",
+      "pen": 1,
+      "modos": [
+        {
+          "tipo": "perfurante",
+          "perf": 1,
+          "principal": true
+        }
+      ]
+    },
+    "armadura": null,
+    "escudo": null,
+    "municao": null
+  },
+  {
+    "id": "foice-grande",
+    "nome": "Foice Grande",
+    "tipo": "arma",
+    "preco": {
+      "pc": 120
+    },
+    "peso": 2.5,
+    "descricao": "Lâmina curva de lavoura numa haste longa: corta com alcance e peso, mas não estoca nem malha. Lenta.",
+    "tags": [
+      "alcance",
+      "pesada"
+    ],
+    "arma": {
+      "classe": "haste",
+      "atrib": "forca",
+      "pericia": "armas",
+      "dado": 1,
+      "danoBonus": 2,
+      "acerto": 0,
+      "defesaArma": 0,
+      "maos": 2,
+      "ticks": 7,
+      "tipoDano": "corte",
+      "pen": 0,
+      "modos": [
+        {
+          "tipo": "corte",
+          "principal": true
+        }
+      ],
+      "fichaModo": "corte"
+    },
+    "armadura": null,
+    "escudo": null,
+    "municao": null
+  },
+  {
+    "id": "guisarme",
+    "nome": "Guisarme",
+    "tipo": "arma",
+    "preco": {
+      "pc": 250
+    },
+    "peso": 2.6,
+    "descricao": "Lâmina de haste com gancho no dorso: corta de longe e fura as frestas com a ponta (N1). Lenta.",
+    "tags": [
+      "alcance",
+      "pesada"
+    ],
+    "arma": {
+      "classe": "haste",
+      "atrib": "forca",
+      "pericia": "armas",
+      "dado": 1,
+      "danoBonus": 2,
+      "acerto": 0,
+      "defesaArma": 0,
+      "maos": 2,
+      "ticks": 7,
+      "tipoDano": "corte",
+      "pen": 0,
+      "modos": [
+        {
+          "tipo": "corte",
+          "principal": true
+        },
+        {
+          "tipo": "perfurante",
+          "perf": 1,
+          "principal": false
+        }
+      ],
+      "fichaModo": "corte"
+    },
+    "armadura": null,
+    "escudo": null,
+    "municao": null
+  },
+  {
+    "id": "poleaxe",
+    "nome": "Poleaxe",
+    "tipo": "arma",
+    "preco": {
+      "pc": 320
+    },
+    "peso": 2.6,
+    "descricao": "Cabeça de martelo e bico numa haste: esmaga a placa (Impacto, principal), fura com o bico (N2) e corta com o gume. Lenta.",
+    "tags": [
+      "alcance",
+      "pesada"
+    ],
+    "arma": {
+      "classe": "haste",
+      "atrib": "forca",
+      "pericia": "armas",
+      "dado": 1,
+      "danoBonus": 2,
+      "acerto": 0,
+      "defesaArma": 0,
+      "maos": 2,
+      "ticks": 7,
+      "tipoDano": "impacto",
+      "pen": 0,
+      "modos": [
+        {
+          "tipo": "impacto",
+          "principal": true
+        },
+        {
+          "tipo": "perfurante",
+          "perf": 2,
+          "principal": false
+        },
+        {
+          "tipo": "corte",
+          "principal": false
+        }
+      ],
+      "fichaModo": "impacto"
+    },
+    "armadura": null,
+    "escudo": null,
+    "municao": null
+  },
+  {
+    "id": "arco-curto-reforcado",
+    "nome": "Arco Curto Reforçado",
+    "tipo": "arma",
+    "preco": {
+      "pc": 200
+    },
+    "peso": 0.65,
+    "descricao": "Arco Curto de haste reforçada: soma Força até +5. Perfura couro e malha (N1), resvala na placa.",
+    "tags": [
+      "munição",
+      "distância",
+      "projétil rápido"
+    ],
+    "arma": {
+      "classe": "distancia",
+      "atrib": "percepcao",
+      "pericia": "atirador",
+      "dado": 1,
+      "danoBonus": -2,
+      "acerto": 2,
+      "defesaArma": 0,
+      "maos": 2,
+      "ticks": 6,
+      "forcaMult": 1,
+      "forcaCap": 5,
+      "alcance": "curto",
+      "distMax": 155,
+      "efetiva": 30,
+      "tipoDano": "perfurante",
+      "pen": 1,
+      "modos": [
+        {
+          "tipo": "perfurante",
+          "perf": 1,
+          "principal": true
+        }
+      ],
+      "alcanceLivreFrac": 0.333
+    },
+    "armadura": null,
+    "escudo": null,
+    "municao": null
+  },
+  {
+    "id": "ariete",
+    "nome": "Aríete",
+    "tipo": "arma",
+    "preco": {
+      "pc": 150
+    },
+    "peso": 40,
+    "descricao": "Tora de cerco reforçada, com cabeça de metal e alças de corda: feita para portas e muros, serve também de arma. Lenta e sem guarda. Uma pessoa só já consegue usá-la; quando várias a usam juntas, o dano soma o bônus de Força de cada participante.",
+    "tags": [
+      "pesada",
+      "cerco"
+    ],
+    "arma": {
+      "classe": "pesada",
+      "atrib": "forca",
+      "pericia": "armas",
+      "dado": 1,
+      "danoBonus": 12,
+      "acerto": -6,
+      "defesaArma": -6,
+      "maos": 2,
+      "ticks": 9,
+      "tipoDano": "impacto",
+      "pen": 0,
+      "modos": [
+        {
+          "tipo": "impacto",
+          "principal": true
+        }
+      ]
+    },
+    "armadura": null,
+    "escudo": null,
+    "municao": null
   }
 ]

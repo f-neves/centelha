@@ -50,8 +50,8 @@ fn both() -> Both {
 fn the_two_constructors_give_the_same_catalog() {
     let b = both();
     assert_eq!(b.json, b.typed);
-    // 48 armas (uma só de criatura), 14 armaduras e 8 escudos
-    assert_eq!(b.weapons.len(), 48);
+    // 55 armas (uma só de criatura; 7 do armorium, pergunta 192), 14 armaduras e 8 escudos
+    assert_eq!(b.weapons.len(), 55);
     assert_eq!(b.armors.len(), 14);
     assert_eq!(b.shields.len(), 8);
 }
