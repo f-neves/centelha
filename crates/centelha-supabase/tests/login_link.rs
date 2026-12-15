@@ -11,8 +11,10 @@
 )]
 
 use centelha_supabase::{
-    AuthError, AuthErrorKind, Config, LoginLinkProblem, classify_login_link_error,
+    AuthError, AuthErrorKind, Config, LoginCodeProblem, LoginLinkProblem,
+    classify_login_code_error, classify_login_link_error, code_is_plausible, login_code_message,
     login_link_message, login_link_sent_message, login_link_url_error, sign_in_with_otp_request,
+    verify_otp_request,
 };
 use serde_json::Value;
 
@@ -141,7 +143,7 @@ fn the_messages_are_the_ones_the_screen_shows() {
     );
     assert_eq!(
         login_link_sent_message("a@exemplo.invalid"),
-        "Enviamos um link para a@exemplo.invalid. Abra o e-mail neste aparelho e clique nele para entrar. O link vale uma vez só."
+        "Enviamos um link para a@exemplo.invalid. Abra o e-mail neste aparelho e clique nele para entrar, ou digite abaixo o código que veio no mesmo e-mail. O link e o código valem uma vez só."
     );
 }
 
@@ -196,4 +198,109 @@ fn the_request_has_no_password_and_no_account_creation() {
     assert!(body["code_challenge"].is_null() && body["code_challenge_method"].is_null());
     let shown = format!("{req:?}");
     assert!(!shown.contains("chave-anon-secreta"), "{shown}");
+}
+
+// ------------------------------------------------------------ o código do mesmo e-mail
+
+#[test]
+fn the_code_request_sends_the_digits_with_type_email() {
+    let req = verify_otp_request(
+        &Config::new("https://abcd.exemplo.invalid", "chave-anon-secreta"),
+        "a@exemplo.invalid",
+        " 123 456 ",
+    );
+    assert_eq!(req.method.as_str(), "POST");
+    assert_eq!(req.url, "https://abcd.exemplo.invalid/auth/v1/verify");
+    let body: Value = serde_json::from_str(req.body.as_deref().unwrap()).unwrap();
+    assert_eq!(body["email"], "a@exemplo.invalid");
+    assert_eq!(body["token"], "123456");
+    assert_eq!(body["type"], "email");
+    assert!(body.get("password").is_none());
+    let shown = format!("{req:?}");
+    assert!(!shown.contains("chave-anon-secreta"), "{shown}");
+}
+
+#[test]
+fn what_looks_like_the_code() {
+    for ok in [
+        "123456",
+        " 123456 ",
+        "123 456",
+        "123-456",
+        "12345678",
+        "1234567890",
+    ] {
+        assert!(code_is_plausible(ok), "{ok:?}");
+    }
+    for bad in [
+        "",
+        "12345",
+        "12345678901",
+        "12345a",
+        "abcdef",
+        "123.456",
+        "１２３４５６",
+    ] {
+        assert!(!code_is_plausible(bad), "{bad:?}");
+    }
+}
+
+#[test]
+fn every_refusal_of_the_code_has_a_message_in_portuguese() {
+    let e = |status: u16, code: Option<&str>, msg: &str| AuthError {
+        kind: AuthErrorKind::Api,
+        message: msg.into(),
+        status: Some(status),
+        code: code.map(str::to_owned),
+    };
+    let wrong = "Este código está errado, venceu ou já foi usado. Confira o e-mail mais recente ou peça um novo link.";
+    let cases = [
+        (
+            e(403, Some("otp_expired"), "Token has expired or is invalid"),
+            LoginCodeProblem::WrongOrExpired,
+            wrong,
+        ),
+        (
+            e(403, None, "Token has expired or is invalid"),
+            LoginCodeProblem::WrongOrExpired,
+            wrong,
+        ),
+        (
+            e(
+                400,
+                Some("validation_failed"),
+                "Verify requires a token or a token hash",
+            ),
+            LoginCodeProblem::Other,
+            "Não foi possível entrar com o código agora. Tente de novo em alguns minutos.",
+        ),
+        (
+            e(
+                429,
+                Some("over_request_rate_limit"),
+                "Request rate limit reached",
+            ),
+            LoginCodeProblem::TooSoon,
+            "Muitas tentativas em pouco tempo. Espere um minuto e tente de novo.",
+        ),
+        (
+            AuthError {
+                kind: AuthErrorKind::RetryableFetch,
+                message: "Failed to fetch".into(),
+                status: Some(0),
+                code: None,
+            },
+            LoginCodeProblem::Unreachable,
+            "Não deu para falar com o servidor. Confira a conexão e tente de novo.",
+        ),
+        (
+            e(500, Some("unexpected_failure"), "x"),
+            LoginCodeProblem::Other,
+            "Não foi possível entrar com o código agora. Tente de novo em alguns minutos.",
+        ),
+    ];
+    for (err, problem, text) in cases {
+        assert_eq!(classify_login_code_error(&err), problem, "{err:?}");
+        assert_eq!(login_code_message(&err), text, "{err:?}");
+    }
 }

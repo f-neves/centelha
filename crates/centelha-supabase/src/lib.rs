@@ -174,11 +174,12 @@ pub use rows::{
     PartyMember, PlaySession, Profile, Table, TableCreature, TableMember, TableNote,
 };
 pub use session::{
-    Auth, AuthError, AuthErrorKind, EXPIRY_MARGIN_MS, LoginLinkProblem, MemoryStorage, NoSession,
-    REFRESH_FAILURE_COOLDOWN_MS, SessionStorage, SignOutError, Stored, StoredSession, UrlOutcome,
-    classify_login_link_error, has_expired, login_link_message, login_link_sent_message,
-    login_link_url_error, parse_stored, parse_url_params, refresh_request,
-    sign_in_with_otp_request, sign_out_request, storage_key, user_request,
+    Auth, AuthError, AuthErrorKind, EXPIRY_MARGIN_MS, LoginCodeProblem, LoginLinkProblem,
+    MemoryStorage, NoSession, REFRESH_FAILURE_COOLDOWN_MS, SessionStorage, SignOutError, Stored,
+    StoredSession, UrlOutcome, classify_login_code_error, classify_login_link_error,
+    code_is_plausible, has_expired, login_code_message, login_link_message,
+    login_link_sent_message, login_link_url_error, parse_stored, parse_url_params, refresh_request,
+    sign_in_with_otp_request, sign_out_request, storage_key, user_request, verify_otp_request,
 };
 pub use storage::{
     Bucket, FileUpload, SignedUrl, StorageError, StorageErrorKind, Uploaded, public_url,

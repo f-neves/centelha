@@ -6,12 +6,13 @@
 //! da página.
 //!
 //! Os passos: pedir o link (`send_link`), receber o retorno do link
-//! (`read_return`), saber se já há sessão (`who`) e sair (`sign_out`). O servidor
+//! (`read_return`), entrar com o código do mesmo e-mail (`verify_code`), saber se já há sessão (`who`) e sair (`sign_out`). O servidor
 //! decide quem entra (R22); aqui só se escolhe o texto e o destino.
 
 use centelha_supabase::{
     Auth, Client, LoginLinkProblem, NoSession, SessionStorage, SignOutError, Transport, UrlOutcome,
-    classify_login_link_error, login_link_message, login_link_sent_message, login_link_url_error,
+    classify_login_link_error, code_is_plausible, login_code_message, login_link_message,
+    login_link_sent_message, login_link_url_error,
 };
 
 use crate::next;
@@ -33,6 +34,9 @@ pub const RETURN_FAILED_TEXT: &str =
 
 /// O texto de uma página montada sem o endereço do projeto (o site foi gerado sem as variáveis).
 pub const NOT_AVAILABLE_TEXT: &str = "A entrada não está disponível neste site.";
+
+/// O texto de um código que não tem o formato do código do e-mail.
+pub const CODE_INVALID_TEXT: &str = "Digite o código de 6 números que veio no e-mail.";
 
 /// O texto do botão enquanto a espera entre dois pedidos corre.
 #[must_use]
@@ -132,6 +136,49 @@ pub async fn read_return<T: Transport, S: SessionStorage>(
         },
         UrlOutcome::Failed(_) => ReturnResult::Failed {
             message: login_link_url_error(href).unwrap_or_else(|| RETURN_FAILED_TEXT.to_owned()),
+        },
+    }
+}
+
+/// O que a entrada pelo código deu.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum CodeResult {
+    /// A sessão foi guardada. A página vai para `go_to`, como no retorno do link.
+    Entered { go_to: String },
+    /// O servidor recusou o código ou a rede caiu.
+    Failed { message: String },
+    /// O e-mail ou o código escrito não têm o formato: nada foi pedido.
+    Invalid { message: String },
+}
+
+/// Entra com o código que veio no e-mail do link. `next` é o destino, como em
+/// [`read_return`].
+pub async fn verify_code<T: Transport, S: SessionStorage>(
+    auth: &Auth<S>,
+    client: &Client<T>,
+    email: &str,
+    code: &str,
+    now_ms: i64,
+    next: Option<&str>,
+    base: &str,
+) -> CodeResult {
+    let email = email.trim();
+    if !email_is_plausible(email) {
+        return CodeResult::Invalid {
+            message: EMAIL_INVALID_TEXT.to_owned(),
+        };
+    }
+    if !code_is_plausible(code) {
+        return CodeResult::Invalid {
+            message: CODE_INVALID_TEXT.to_owned(),
+        };
+    }
+    match auth.verify_code(client, email, code, now_ms).await {
+        Ok(_) => CodeResult::Entered {
+            go_to: next::destination(next, base),
+        },
+        Err(e) => CodeResult::Failed {
+            message: login_code_message(&e),
         },
     }
 }

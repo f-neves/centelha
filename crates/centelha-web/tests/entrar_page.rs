@@ -52,6 +52,9 @@ fn every_id_the_conta_package_looks_for_is_in_the_page() {
     assert_eq!(entrar_page::ids::FORM, ids::FORM);
     assert_eq!(entrar_page::ids::EMAIL, ids::EMAIL);
     assert_eq!(entrar_page::ids::SEND, ids::SEND);
+    assert_eq!(entrar_page::ids::CODE_FORM, ids::CODE_FORM);
+    assert_eq!(entrar_page::ids::CODE, ids::CODE);
+    assert_eq!(entrar_page::ids::CODE_SEND, ids::CODE_SEND);
     assert_eq!(entrar_page::ids::NOTICE, ids::NOTICE);
     assert_eq!(entrar_page::ids::LOGGED, ids::LOGGED);
     assert_eq!(entrar_page::ids::LOGGED_EMAIL, ids::LOGGED_EMAIL);
@@ -72,6 +75,10 @@ fn the_page_has_the_whole_text_without_webassembly() {
         "Escreva o e-mail da sua conta",
         "O link vale uma vez só",
         "Enviar o link",
+        "Ou digite o código que veio no mesmo e-mail",
+        "autocomplete=\"one-time-code\"",
+        "inputmode=\"numeric\"",
+        "Entrar com o código",
         "type=\"email\"",
         "role=\"status\"",
         "data-base=\"/centelha/\"",

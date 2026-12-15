@@ -15,8 +15,8 @@ use std::rc::Rc;
 use std::task::{Context, Poll, Waker};
 
 use centelha_conta_api::login::{
-    self, EMAIL_INVALID_TEXT, RESEND_WAIT_SECONDS, ReturnResult, SIGN_OUT_UNREACHABLE_TEXT,
-    SendResult, SignOut, Who,
+    self, CODE_INVALID_TEXT, CodeResult, EMAIL_INVALID_TEXT, RESEND_WAIT_SECONDS, ReturnResult,
+    SIGN_OUT_UNREACHABLE_TEXT, SendResult, SignOut, Who,
 };
 use centelha_supabase::{
     Auth, Client, Config, Error, MemoryStorage, Request, Response, SessionStorage, Transport,
@@ -489,4 +489,137 @@ fn signing_out_with_the_network_down_before_renewing_keeps_the_session_and_says_
         }
     );
     assert!(storage.get(&key()).is_some());
+}
+
+// ------------------------------------------------------------ o código do mesmo e-mail
+
+fn with_code(
+    auth: &Auth<Shared>,
+    script: &Script,
+    email: &str,
+    code: &str,
+    next: Option<&str>,
+) -> CodeResult {
+    let client = Client::new(config(), script);
+    block_on(login::verify_code(
+        auth, &client, email, code, NOW, next, BASE,
+    ))
+}
+
+#[test]
+fn the_right_code_signs_in_and_goes_to_the_next_page() {
+    let storage = storage_with(None);
+    let auth = Auth::new(storage.clone());
+    let script = Script::new(vec![Reply::Json(
+        200,
+        json!({
+            "access_token": "acesso-do-codigo",
+            "token_type": "bearer",
+            "expires_in": 3600,
+            "refresh_token": "renovacao-do-codigo",
+            "user": {"id": "u1", "email": "ana@exemplo.com"},
+        }),
+    )]);
+    let out = with_code(
+        &auth,
+        &script,
+        " ana@exemplo.com ",
+        "123 456",
+        Some("/centelha/ficha/?id=7"),
+    );
+    assert_eq!(
+        out,
+        CodeResult::Entered {
+            go_to: "/centelha/ficha/?id=7".to_owned()
+        }
+    );
+    // um pedido só, `POST /auth/v1/verify`, com o e-mail aparado, o código sem o espaço e `type: email`
+    assert_eq!(script.urls(), [format!("POST {URL}/auth/v1/verify")]);
+    let body: Value =
+        serde_json::from_str(script.requests.borrow()[0].body.as_deref().unwrap()).unwrap();
+    assert_eq!(body["email"], "ana@exemplo.com");
+    assert_eq!(body["token"], "123456");
+    assert_eq!(body["type"], "email");
+    // a sessão ficou na chave do `supabase-js`, com o vencimento contado do relógio
+    let text = storage.get(&key()).expect("sessão guardada");
+    let saved: Value = serde_json::from_str(&text).unwrap();
+    assert_eq!(saved["access_token"], "acesso-do-codigo");
+    assert_eq!(saved["expires_at"], NOW / 1000 + 3600);
+    assert_eq!(saved["user"]["email"], "ana@exemplo.com");
+    // e vale como a do link
+    let who = block_on(login::who(
+        &auth,
+        &Client::new(config(), &Script::new(vec![])),
+        NOW,
+    ));
+    assert_eq!(
+        who,
+        Who::LoggedIn {
+            email: Some("ana@exemplo.com".to_owned())
+        }
+    );
+}
+
+#[test]
+fn a_code_or_email_out_of_format_asks_for_nothing() {
+    let auth = Auth::new(storage_with(None));
+    let script = Script::new(vec![]);
+    for code in ["", "12345", "abcdef", "12345678901"] {
+        assert_eq!(
+            with_code(&auth, &script, "ana@exemplo.com", code, None),
+            CodeResult::Invalid {
+                message: CODE_INVALID_TEXT.to_owned()
+            },
+            "{code:?}"
+        );
+    }
+    assert_eq!(
+        with_code(&auth, &script, "ana", "123456", None),
+        CodeResult::Invalid {
+            message: EMAIL_INVALID_TEXT.to_owned()
+        }
+    );
+    assert!(script.requests.borrow().is_empty());
+}
+
+#[test]
+fn a_wrong_code_says_so_and_keeps_no_session() {
+    let cases = [
+        (
+            Reply::Json(
+                403,
+                json!({"code": 403, "error_code": "otp_expired", "msg": "Token has expired or is invalid"}),
+            ),
+            "está errado, venceu ou já foi usado",
+        ),
+        (
+            Reply::Json(
+                429,
+                json!({"code": 429, "error_code": "over_request_rate_limit", "msg": "Request rate limit reached"}),
+            ),
+            "Muitas tentativas",
+        ),
+        (Reply::Network, "Não deu para falar com o servidor"),
+        // 200 sem a sessão inteira não entra
+        (
+            Reply::Json(200, json!({"user": {"id": "u1"}})),
+            "Não foi possível entrar com o código",
+        ),
+    ];
+    for (reply, want) in cases {
+        let storage = storage_with(None);
+        let auth = Auth::new(storage.clone());
+        let script = Script::new(vec![reply]);
+        let CodeResult::Failed { message } =
+            with_code(&auth, &script, "ana@exemplo.com", "654321", None)
+        else {
+            panic!("{want}")
+        };
+        assert!(message.contains(want), "{message}");
+        assert!(
+            !message.contains("expired") && !message.contains("rate limit"),
+            "{message}"
+        );
+        assert!(storage.get(&key()).is_none(), "{want}");
+    }
 }
