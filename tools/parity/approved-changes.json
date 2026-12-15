@@ -686,6 +686,26 @@
         ]
       },
       {
+        "at": 54,
+        "questions": [
+          191
+        ],
+        "before": [
+          {
+            "k": "p",
+            "c": "",
+            "t": "A faixa \u00011 a 6 é a régua mortal\u0001. O \u00016\u0001 é o ápice que um ser humano já alcançou. Valores de \u00017 a 12\u0001 são \u0001sobre-humanos\u0001: por exemplo, a força que dobra portões de ferro ou os sentidos que leem uma cidade num relance."
+          }
+        ],
+        "after": [
+          {
+            "k": "p",
+            "c": "",
+            "t": "A faixa \u00011 a 6 é a régua mortal\u0001. O \u00016\u0001 é o ápice que um ser humano já alcançou. Valores \u0001de 7 em diante\u0001 são \u0001sobre-humanos\u0001: por exemplo, a força que dobra portões de ferro ou os sentidos que leem uma cidade num relance."
+          }
+        ]
+      },
+      {
         "at": 55,
         "questions": [
           168,

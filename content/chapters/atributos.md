@@ -108,7 +108,7 @@ Também é o que salva a mentira pega no meio, a resposta atravessada e o plano 
 
 ## Acima de 6
 
-A faixa **1 a 6 é a régua mortal**. O **6** é o ápice que um ser humano já alcançou. Valores de **7 a 12** são **sobre-humanos**: por exemplo, a força que dobra portões de ferro ou os sentidos que leem uma cidade num relance.
+A faixa **1 a 6 é a régua mortal**. O **6** é o ápice que um ser humano já alcançou. Valores **de 7 em diante** são **sobre-humanos**: por exemplo, a força que dobra portões de ferro ou os sentidos que leem uma cidade num relance.
 
 **Pontos sobrenaturais.** O teto natural de cada Atributo é 6, ou o da raça ([Cap. VI](/regras/racas)). A [Centelha](/regras/centelha) rege a potência do corpo e abre os **pontos sobrenaturais**. Cada ponto sobrenatural é uma Proeza (ver [As Proezas](/caminhos)), e o teto dele é **3 + Centelha**. O teto do Atributo é o maior entre o natural e 3 + Centelha. Vale também na criação.
 
