@@ -2241,7 +2241,7 @@ async function checkSheetDots(page, read) {
   const spark = '.dots[data-kind="centelha"]';
   const sparkTrack = await page.eval(`(() => {
     const track = document.querySelector(${JSON.stringify(spark)});
-    return [+track.getAttribute('aria-valuemin'), +track.getAttribute('aria-valuemax'), track.querySelectorAll('.dot').length];
+    return [track.getAttribute('aria-valuemin'), track.getAttribute('aria-valuemax'), track.querySelectorAll('.dot').length];
   })()`);
   if (sparkTrack.join() !== '0,12,12') problems.push(`ficha, piso, teto e bolinhas da Centelha: ${sparkTrack.join()}`);
   await click(page, `${spark} .dot[data-d="12"]`);

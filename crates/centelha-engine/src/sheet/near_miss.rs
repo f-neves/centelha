@@ -219,7 +219,9 @@ impl SheetTables {
 
 /// `quaseAcertoDoEncontro`: a margem do raspão (o bônus da arma mais o da
 /// armadura) e o dano (o da arma menos a redução da armadura, mais a
-/// diferença de Centelha, nunca abaixo de 0).
+/// diferença de Centelha, nunca abaixo de 0). É só a conta: não sabe se a
+/// arma causa dano. Quem chama confere antes (arma com `semDano` não raspa,
+/// resposta 185), como faz [`SheetTables::near_miss_between`].
 pub fn encounter_near_miss(attacker: NearMissAttacker, target: NearMissTarget) -> Graze {
     Graze {
         margin: attacker.weapon_bonus + target.armor_bonus,
