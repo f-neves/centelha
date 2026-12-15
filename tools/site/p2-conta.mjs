@@ -18,8 +18,12 @@
 //   entrar senha           o formulário da senha aparece com o do link, e o do código do e-mail fica escondido (volta
 //                          com SMTP próprio) e não pede nada; o campo da senha com o estilo do de e-mail; sem senha
 //                          não pede nada; a errada diz que está errada, em português, sem guardar sessão; a certa
-//                          guarda a sessão e vai para o `?proximo=` de dentro;
-//   entrar com sessão      o aviso de quem já entrou, com o e-mail, e o Sair; os formulários de entrar somem; o
+//                          guarda a sessão e vai para o `?proximo=` de dentro; o Mostrar/Ocultar troca o `type` sem
+//                          perder o valor, com o texto e o `aria` do estado, e o envio volta a ocultar; o Esqueci a
+//                          senha sem e-mail não pede nada, e com e-mail pede o mesmo link, guarda a volta em
+//                          `entrar/?senha=nova` e espera 60 s;
+//   entrar com sessão      a volta do Esqueci a senha (`?senha=nova`) abre com o foco na senha nova; o aviso de
+//                          quem já entrou, com o e-mail, e o Sair; o Mostrar das duas senhas novas; os formulários de entrar somem; o
 //                          formulário da senha nova: curta ou diferente não pede nada, a certa vai ao servidor com o
 //                          token da sessão e diz que salvou;
 //   entrar retorno         o retorno do link (`#access_token=...`) confere o usuário no servidor, guarda a sessão,
@@ -245,6 +249,31 @@ export async function checkAccountPart(env, rel, ctx, viewer) {
     }
     await page.send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 900, deviceScaleFactor: 1, mobile: false });
     await ev(page, `document.documentElement.dataset.theme = ${JSON.stringify(themeBefore)}`);
+    // o Mostrar/Ocultar: troca o type sem perder o valor, com o texto e o aria do estado; o envio volta a ocultar
+    const toggleState = (field, toggle) => ev(page, `(() => { const f = document.getElementById(${JSON.stringify(field)}), t = document.getElementById(${JSON.stringify(toggle)}); return [f.type, f.value, t.textContent.trim(), t.getAttribute('aria-pressed'), t.getAttribute('aria-label'), t.getAttribute('aria-controls'), t.type].join('|'); })()`);
+    await ev(page, "document.getElementById('entrar-senha').value = 'abc123'");
+    if ((await toggleState('entrar-senha', 'entrar-senha-mostrar')) !== 'password|abc123|Mostrar|false|Mostrar a senha|entrar-senha|button') problem(`o botão Mostrar no começo: ${await toggleState('entrar-senha', 'entrar-senha-mostrar')}`);
+    await ev(page, "document.getElementById('entrar-senha-mostrar').click()");
+    if ((await toggleState('entrar-senha', 'entrar-senha-mostrar')) !== 'text|abc123|Ocultar|true|Ocultar a senha|entrar-senha|button') problem(`a senha à vista: ${await toggleState('entrar-senha', 'entrar-senha-mostrar')}`);
+    await ev(page, "document.getElementById('entrar-senha-mostrar').click()");
+    if ((await toggleState('entrar-senha', 'entrar-senha-mostrar')) !== 'password|abc123|Mostrar|false|Mostrar a senha|entrar-senha|button') problem(`a senha oculta de novo: ${await toggleState('entrar-senha', 'entrar-senha-mostrar')}`);
+    await ev(page, "document.getElementById('entrar-senha-mostrar').click()");
+    // o Esqueci a senha: sem e-mail não pede nada; com e-mail, o mesmo link, a volta guardada em entrar/?senha=nova
+    const forgotEmail = 'ana.esqueci@exemplo.invalid';
+    await ev(page, "(() => { document.getElementById('entrar-senha-email').value = ''; document.getElementById('entrar-esqueci').click(); })()");
+    await sleep(300);
+    if (callsTo('/auth/v1/otp').length) problem('o Esqueci a senha sem e-mail pediu o link');
+    if (!/Escreva o e-mail da sua conta/.test((await text(page, '#entrar-aviso')) ?? '')) problem(`o Esqueci a senha sem e-mail: ${await text(page, '#entrar-aviso')}`);
+    if ((await ev(page, "document.getElementById('entrar-senha').type")) !== 'text') problem('o Esqueci a senha não envia o formulário e não mexe na senha à vista');
+    await ev(page, `(() => { document.getElementById('entrar-senha-email').value = ${JSON.stringify(' ' + forgotEmail + ' ')}; document.getElementById('entrar-esqueci').click(); })()`);
+    await page.waitFor("document.getElementById('entrar-aviso').textContent.startsWith('Enviamos')", 10000).catch((e) => problem(`o Esqueci a senha não enviou: ${e.message}`));
+    const forgotText = (await text(page, '#entrar-aviso')) ?? '';
+    if (!forgotText.startsWith(`Enviamos um link para ${forgotEmail}.`) || !forgotText.includes('defina a senha nova na seção Senha')) problem(`o aviso do Esqueci a senha: ${forgotText}`);
+    const forgotSent = otpsOf(forgotEmail);
+    if (forgotSent.length !== 1 || JSON.parse(forgotSent[0]?.body || '{}').create_user !== false || forgotSent[0]?.query.redirect_to !== `${env.server.origin}${env.base}entrar/`) problem(`o pedido do Esqueci a senha: ${JSON.stringify(forgotSent)}`);
+    if ((await ev(page, `localStorage.getItem(${JSON.stringify(NEXT_KEY)})`)) !== `${env.base}entrar/?senha=nova`) problem(`a volta do Esqueci a senha: ${await ev(page, `localStorage.getItem(${JSON.stringify(NEXT_KEY)})`)}`);
+    const forgotLabel = await text(page, '#entrar-esqueci');
+    if (!(await ev(page, "document.getElementById('entrar-esqueci').disabled")) || !/Pedir outro link em (60|59|58) s/.test(forgotLabel ?? '')) problem(`depois do Esqueci a senha o botão espera 60 s: ${forgotLabel}`);
     const typePassword = (email, password) => ev(page, `(() => { document.getElementById('entrar-senha-email').value = ${JSON.stringify(email)}; document.getElementById('entrar-senha').value = ${JSON.stringify(password)}; document.getElementById('entrar-senha-enviar').click(); })()`);
     const email = 'ana.senha@exemplo.invalid';
     // os pedidos da senha deste e-mail, com o corpo (a lista da aba não guarda o corpo)
@@ -252,6 +281,7 @@ export async function checkAccountPart(env, rel, ctx, viewer) {
     await typePassword(email, '');
     await sleep(300);
     if (tries().length) problem('a senha em branco pediu ao servidor');
+    if ((await ev(page, "document.getElementById('entrar-senha').type")) !== 'password') problem('o envio do formulário devia ocultar a senha');
     if (!/Escreva a sua senha/.test((await text(page, '#entrar-aviso')) ?? '')) problem(`aviso da senha em branco: ${await text(page, '#entrar-aviso')}`);
     await typePassword(email, 'senha-errada');
     await page.waitFor("document.getElementById('entrar-aviso').textContent.includes('errados')", 10000).catch(() => {});
@@ -274,8 +304,10 @@ export async function checkAccountPart(env, rel, ctx, viewer) {
     const user = fakeUser('Ana', 'ana@exemplo.invalid');
     const scenario = fakeAuth.register({ user });
     ctx.session = { scenario, kind: 'valida' };
-    const { page, hydrateMs } = await open(rel, { ready: READY });
+    // a volta do Esqueci a senha (?senha=nova) abre direto no campo da senha nova
+    const { page, hydrateMs } = await open(`${rel}?senha=nova`, { ready: READY });
     summary = `ilhas em ${hydrateMs} ms`;
+    if ((await ev(page, 'document.activeElement?.id')) !== 'entrar-nova-senha') problem(`a volta do Esqueci a senha devia pôr o foco na senha nova: ${await ev(page, 'document.activeElement?.id')}`);
     const hidden = (id) => ev(page, `document.getElementById(${JSON.stringify(id)}).hidden`);
     if ((await hidden('entrar-logado')) !== false || (await ev(page, "document.getElementById('entrar-form').getClientRects().length")) !== 0) problem('com sessão o quadro de quem entrou devia aparecer e o formulário sumir');
     if ((await ev(page, "document.getElementById('entrar-codigo-form').getClientRects().length")) !== 0) problem('com sessão o formulário do código devia sumir');
@@ -286,7 +318,14 @@ export async function checkAccountPart(env, rel, ctx, viewer) {
     if (username !== `username ${user.email}`) problem(`o e-mail escondido do formulário da senha nova: ${username}`);
     const newPassword = (a, b) => ev(page, `(() => { document.getElementById('entrar-nova-senha').value = ${JSON.stringify(a)}; document.getElementById('entrar-nova-senha-confirma').value = ${JSON.stringify(b)}; document.getElementById('entrar-nova-senha-salvar').click(); })()`);
     const puts = () => fakeAuth.requestsFor(scenario.access).filter((r) => r.method === 'PUT' && r.path === '/auth/v1/user');
+    // o Mostrar das duas senhas novas; o envio volta a ocultar
+    for (const [field, toggle] of [['entrar-nova-senha', 'entrar-nova-senha-mostrar'], ['entrar-nova-senha-confirma', 'entrar-nova-senha-confirma-mostrar']]) {
+      await ev(page, `document.getElementById(${JSON.stringify(toggle)}).click()`);
+      const shown = await ev(page, `(() => { const f = document.getElementById(${JSON.stringify(field)}), t = document.getElementById(${JSON.stringify(toggle)}); return f.type + '|' + t.getAttribute('aria-pressed') + '|' + t.getAttribute('aria-controls'); })()`);
+      if (shown !== `text|true|${field}`) problem(`o Mostrar de ${field}: ${shown}`);
+    }
     await newPassword('12345', '12345');
+    if ((await ev(page, "document.getElementById('entrar-nova-senha').type + document.getElementById('entrar-nova-senha-confirma').type")) !== 'passwordpassword') problem('o envio da senha nova devia ocultar as duas');
     await sleep(300);
     if (!/pelo menos 6/.test((await text(page, '#entrar-nova-senha-aviso')) ?? '')) problem(`a senha nova curta: ${await text(page, '#entrar-nova-senha-aviso')}`);
     await newPassword('segredo1', 'segredo2');

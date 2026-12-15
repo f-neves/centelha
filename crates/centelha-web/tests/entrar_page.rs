@@ -56,6 +56,16 @@ fn every_id_the_conta_package_looks_for_is_in_the_page() {
     assert_eq!(entrar_page::ids::PASSWORD_EMAIL, ids::PASSWORD_EMAIL);
     assert_eq!(entrar_page::ids::PASSWORD, ids::PASSWORD);
     assert_eq!(entrar_page::ids::PASSWORD_SEND, ids::PASSWORD_SEND);
+    assert_eq!(entrar_page::ids::PASSWORD_TOGGLE, ids::PASSWORD_TOGGLE);
+    assert_eq!(entrar_page::ids::FORGOT, ids::FORGOT);
+    assert_eq!(
+        entrar_page::ids::NEW_PASSWORD_TOGGLE,
+        ids::NEW_PASSWORD_TOGGLE
+    );
+    assert_eq!(
+        entrar_page::ids::NEW_PASSWORD_CONFIRM_TOGGLE,
+        ids::NEW_PASSWORD_CONFIRM_TOGGLE
+    );
     assert_eq!(entrar_page::ids::CODE_FORM, ids::CODE_FORM);
     assert_eq!(entrar_page::ids::CODE, ids::CODE);
     assert_eq!(entrar_page::ids::CODE_SEND, ids::CODE_SEND);
@@ -103,6 +113,8 @@ fn the_page_has_the_whole_text_without_webassembly() {
         "autocomplete=\"new-password\"",
         "Com a senha, você entra em qualquer aparelho sem precisar do link.",
         "Salvar senha",
+        "Esqueci a senha",
+        "Esqueceu a senha? Escreva o e-mail acima e toque em Esqueci a senha",
         "type=\"email\"",
         "role=\"status\"",
         "data-base=\"/centelha/\"",
@@ -120,6 +132,44 @@ fn the_page_has_the_whole_text_without_webassembly() {
         let (_, tail) = html.split_once(&format!("id=\"{id}\"")).unwrap();
         let (attrs, _) = tail.split_once('>').unwrap();
         assert_eq!(attrs.contains(" hidden"), hidden, "{id}: {attrs}");
+    }
+    // cada senha tem o botão Mostrar ao lado, oculta no começo, apontando para o campo dela;
+    // o Esqueci a senha e os três botões não enviam o formulário
+    for (toggle, field) in [
+        (ids::PASSWORD_TOGGLE, ids::PASSWORD),
+        (ids::NEW_PASSWORD_TOGGLE, ids::NEW_PASSWORD),
+        (ids::NEW_PASSWORD_CONFIRM_TOGGLE, ids::NEW_PASSWORD_CONFIRM),
+    ] {
+        let (head, tail) = html.split_once(&format!("id=\"{toggle}\"")).unwrap();
+        let start = head.rfind("<button").unwrap();
+        let end = tail.find("</button>").unwrap();
+        let button = format!("{}id=\"{toggle}\"{}", &head[start..], &tail[..end]);
+        for needle in [
+            "type=\"button\"".to_owned(),
+            format!("aria-controls=\"{field}\""),
+            "aria-pressed=\"false\"".to_owned(),
+            format!("aria-label=\"{}\"", ids::SHOW_PASSWORD_ARIA),
+            ids::SHOW_PASSWORD_LABEL.to_owned(),
+        ] {
+            assert!(
+                button.contains(&needle),
+                "{toggle}: falta {needle} em {button}"
+            );
+        }
+        let (_, after_field) = html.split_once(&format!("id=\"{field}\"")).unwrap();
+        assert!(
+            after_field.contains(toggle),
+            "{toggle} vem depois de {field}"
+        );
+    }
+    let (head, _) = html.split_once(&format!("id=\"{}\"", ids::FORGOT)).unwrap();
+    assert!(head[head.rfind("<button").unwrap()..].contains("type=\"button\""));
+    for field in [ids::PASSWORD, ids::NEW_PASSWORD, ids::NEW_PASSWORD_CONFIRM] {
+        let (head, _) = html.split_once(&format!("id=\"{field}\"")).unwrap();
+        assert!(
+            head[head.rfind("<input").unwrap()..].contains("type=\"password\""),
+            "{field} começa oculta"
+        );
     }
     // quem já entrou fica escondido até haver sessão
     assert!(

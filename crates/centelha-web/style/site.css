@@ -2949,6 +2949,11 @@ h3.sub { font-family: 'Cinzel'; font-size: var(--fs-aux); color: var(--accent-st
 .entrar input:is([type='email'], [type='text'], [type='password']) { width: 100%; box-sizing: border-box; min-height: 44px; }
 .entrar-aviso { min-height: 1.5em; overflow-wrap: anywhere; }
 .entrar [hidden] { display: none; }
+/* a senha com o botão Mostrar/Ocultar ao lado (o campo fica com o resto da linha) */
+.entrar .senha-campo { display: flex; gap: .4rem; align-items: stretch; }
+.entrar .senha-campo input { flex: 1 1 auto; min-width: 0; }
+.entrar .senha-mostrar { flex: 0 0 auto; min-height: 44px; }
+@media (pointer: coarse) { .entrar .senha-mostrar { min-height: 48px; min-width: 48px; } }
 
 /* ---- A mesa: o cabeçalho e a barra de abas (F5, port do MesaCab.astro) ---- */
 .mesa-carregando { color: var(--ink-soft); padding: 2rem 0; font-size: var(--fs-aux); }
