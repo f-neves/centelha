@@ -21,8 +21,8 @@ use serde_json::{Value, json};
 
 use super::link::{auth_error_of, transport_error};
 use super::{
-    Auth, AuthError, AuthErrorKind, Failure, SessionStorage, Stored, StoredSession, auth_headers,
-    session_from_token_response, storage_key,
+    Auth, AuthError, AuthErrorKind, Failure, NoSession, SessionStorage, Stored, StoredSession,
+    auth_headers, session_from_token_response, storage_key,
 };
 use crate::Client;
 use crate::config::Config;
@@ -101,7 +101,8 @@ impl<S: SessionStorage> Auth<S> {
     }
 
     /// Define a senha de quem já entrou. Usa a sessão de agora (renovada se vence); sem
-    /// sessão, o erro é `SessionMissing`. O usuário que o servidor devolve entra na
+    /// sessão, o erro é `SessionMissing`, e com a rede caída na renovação, `RetryableFetch`
+    /// com situação 0 (a sessão fica guardada). O usuário que o servidor devolve entra na
     /// sessão guardada, se ela ainda é a mesma.
     pub async fn set_password<T: Transport>(
         &self,
@@ -109,13 +110,25 @@ impl<S: SessionStorage> Auth<S> {
         password: &str,
         now_ms: i64,
     ) -> Result<(), AuthError> {
-        let session = self.session(client, now_ms).await.map_err(|_| {
-            AuthError::new(
-                AuthErrorKind::SessionMissing,
-                "Auth session missing!",
-                Some(400),
-            )
-        })?;
+        let session = self
+            .session(client, now_ms)
+            .await
+            .map_err(|why| match why {
+                // a rede caiu ao renovar a sessão vencida: ela continua guardada, e a tela diz que é a rede
+                NoSession::Unreachable => AuthError::new(
+                    AuthErrorKind::RetryableFetch,
+                    "não deu para renovar a sessão",
+                    Some(0),
+                ),
+                NoSession::Absent
+                | NoSession::Invalid
+                | NoSession::Refused
+                | NoSession::Discarded => AuthError::new(
+                    AuthErrorKind::SessionMissing,
+                    "Auth session missing!",
+                    Some(400),
+                ),
+            })?;
         let Some(token) = session.access_token().map(str::to_owned) else {
             return Err(AuthError::new(
                 AuthErrorKind::SessionMissing,

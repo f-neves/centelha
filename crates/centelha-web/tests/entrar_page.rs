@@ -64,6 +64,10 @@ fn every_id_the_conta_package_looks_for_is_in_the_page() {
     assert_eq!(entrar_page::ids::LOGGED_EMAIL, ids::LOGGED_EMAIL);
     assert_eq!(entrar_page::ids::SIGN_OUT, ids::SIGN_OUT);
     assert_eq!(entrar_page::ids::SET_PASSWORD_FORM, ids::SET_PASSWORD_FORM);
+    assert_eq!(
+        entrar_page::ids::SET_PASSWORD_USERNAME,
+        ids::SET_PASSWORD_USERNAME
+    );
     assert_eq!(entrar_page::ids::NEW_PASSWORD, ids::NEW_PASSWORD);
     assert_eq!(
         entrar_page::ids::NEW_PASSWORD_CONFIRM,

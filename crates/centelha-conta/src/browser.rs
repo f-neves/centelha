@@ -67,6 +67,7 @@ struct Page {
     logged_email: Element,
     sign_out: HtmlButtonElement,
     set_password_form: Element,
+    set_password_username: HtmlInputElement,
     new_password: HtmlInputElement,
     new_password_confirm: HtmlInputElement,
     set_password_send: HtmlButtonElement,
@@ -94,6 +95,7 @@ impl Page {
             logged_email: by(ids::LOGGED_EMAIL)?,
             sign_out: by(ids::SIGN_OUT)?.dyn_into().ok()?,
             set_password_form: by(ids::SET_PASSWORD_FORM)?,
+            set_password_username: by(ids::SET_PASSWORD_USERNAME)?.dyn_into().ok()?,
             new_password: by(ids::NEW_PASSWORD)?.dyn_into().ok()?,
             new_password_confirm: by(ids::NEW_PASSWORD_CONFIRM)?.dyn_into().ok()?,
             set_password_send: by(ids::SET_PASSWORD_SEND)?.dyn_into().ok()?,
@@ -127,6 +129,8 @@ impl Page {
 
     fn show_logged(&self, email: Option<&str>) {
         self.logged_email.set_text_content(email);
+        self.set_password_username
+            .set_value(email.unwrap_or_default());
         let _ = self.logged.remove_attribute("hidden");
         let _ = self.form.set_attribute("hidden", "");
         let _ = self.code_form.set_attribute("hidden", "");

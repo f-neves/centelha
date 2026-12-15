@@ -830,3 +830,49 @@ fn without_a_session_the_new_password_goes_nowhere() {
     assert!(message.contains("Entre de novo pelo link"), "{message}");
     assert!(script.urls().is_empty());
 }
+
+#[test]
+fn a_new_password_with_the_network_down_on_renewal_keeps_the_session() {
+    // a sessão já venceu e a rede cai ao renovar: a tela fala da rede, e a sessão fica guardada
+    let text = stored(NOW / 1000 - 10);
+    let storage = storage_with(Some(&text));
+    let script = Script::new(vec![Reply::Network]);
+    let SetPasswordResult::Failed { message } = set(&storage, &script, "segredo1", "segredo1")
+    else {
+        panic!("devia falhar");
+    };
+    assert!(
+        message.starts_with("Não deu para falar com o servidor"),
+        "{message}"
+    );
+    assert_eq!(
+        script.urls(),
+        [format!("POST {URL}/auth/v1/token?grant_type=refresh_token")]
+    );
+    assert_eq!(storage.get(&key()).as_deref(), Some(text.as_str()));
+}
+
+#[test]
+fn signing_in_with_a_password_says_when_the_email_is_not_confirmed_or_the_network_is_down() {
+    for (reply, want) in [
+        (
+            Reply::Json(
+                400,
+                json!({"code": 400, "error_code": "email_not_confirmed", "msg": "Email not confirmed"}),
+            ),
+            "ainda não foi confirmado",
+        ),
+        (Reply::Network, "Não deu para falar com o servidor"),
+    ] {
+        let storage = storage_with(None);
+        let auth = Auth::new(storage.clone());
+        let script = Script::new(vec![reply]);
+        let PasswordResult::Failed { message } =
+            with_password(&auth, &script, "ana@exemplo.com", "segredo1", None)
+        else {
+            panic!("devia falhar: {want}");
+        };
+        assert!(message.contains(want), "{message}");
+        assert_eq!(storage.get(&key()), None);
+    }
+}

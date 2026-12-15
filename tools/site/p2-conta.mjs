@@ -282,6 +282,8 @@ export async function checkAccountPart(env, rel, ctx, viewer) {
     if ((await ev(page, "document.getElementById('entrar-senha-form').getClientRects().length")) !== 0) problem('com sessão o formulário da senha devia sumir');
     // a senha nova: curta e diferente não pedem nada; a certa vai com o token da sessão e diz que salvou
     if (!(await ev(page, "document.getElementById('entrar-nova-senha-form').getClientRects().length"))) problem('com sessão o formulário da senha nova devia aparecer');
+    const username = await ev(page, "(() => { const u = document.getElementById('entrar-nova-senha-email'); return u.autocomplete + ' ' + u.value; })()");
+    if (username !== `username ${user.email}`) problem(`o e-mail escondido do formulário da senha nova: ${username}`);
     const newPassword = (a, b) => ev(page, `(() => { document.getElementById('entrar-nova-senha').value = ${JSON.stringify(a)}; document.getElementById('entrar-nova-senha-confirma').value = ${JSON.stringify(b)}; document.getElementById('entrar-nova-senha-salvar').click(); })()`);
     const puts = () => fakeAuth.requestsFor(scenario.access).filter((r) => r.method === 'PUT' && r.path === '/auth/v1/user');
     await newPassword('12345', '12345');

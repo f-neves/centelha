@@ -41,6 +41,7 @@ pub mod ids {
     pub const LOGGED_EMAIL: &str = "entrar-logado-email";
     pub const SIGN_OUT: &str = "entrar-sair";
     pub const SET_PASSWORD_FORM: &str = "entrar-nova-senha-form";
+    pub const SET_PASSWORD_USERNAME: &str = "entrar-nova-senha-email";
     pub const NEW_PASSWORD: &str = "entrar-nova-senha";
     pub const NEW_PASSWORD_CONFIRM: &str = "entrar-nova-senha-confirma";
     pub const SET_PASSWORD_SEND: &str = "entrar-nova-senha-salvar";
@@ -123,6 +124,15 @@ fn SetPasswordForm() -> impl IntoView {
         <form class="entrar-form" id=ids::SET_PASSWORD_FORM novalidate>
             <h2>"Senha"</h2>
             <p>"Com a senha, você entra em qualquer aparelho sem precisar do link."</p>
+            // o e-mail da conta, para o gerenciador de senhas guardar a senha nova com ele (o módulo o preenche)
+            <input
+                type="email"
+                id=ids::SET_PASSWORD_USERNAME
+                name="email"
+                autocomplete="username"
+                hidden
+                readonly
+            />
             <p>
                 <label for=ids::NEW_PASSWORD>"Senha nova"</label>
                 <input

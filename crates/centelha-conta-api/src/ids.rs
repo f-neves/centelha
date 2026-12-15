@@ -37,6 +37,9 @@ pub const LOGGED_EMAIL: &str = "entrar-logado-email";
 pub const SIGN_OUT: &str = "entrar-sair";
 /// O formulário de definir a senha, dentro do quadro de quem já entrou.
 pub const SET_PASSWORD_FORM: &str = "entrar-nova-senha-form";
+/// O e-mail da conta, escondido no formulário da senha nova (`autocomplete="username"`), para o
+/// gerenciador de senhas guardar a senha com ele.
+pub const SET_PASSWORD_USERNAME: &str = "entrar-nova-senha-email";
 /// O campo da senha nova.
 pub const NEW_PASSWORD: &str = "entrar-nova-senha";
 /// O campo que repete a senha nova.
@@ -47,7 +50,7 @@ pub const SET_PASSWORD_SEND: &str = "entrar-nova-senha-salvar";
 pub const SET_PASSWORD_NOTICE: &str = "entrar-nova-senha-aviso";
 
 /// Todos, na ordem da página.
-pub const ALL: [&str; 20] = [
+pub const ALL: [&str; 21] = [
     ROOT,
     FORM,
     EMAIL,
@@ -64,6 +67,7 @@ pub const ALL: [&str; 20] = [
     LOGGED_EMAIL,
     SIGN_OUT,
     SET_PASSWORD_FORM,
+    SET_PASSWORD_USERNAME,
     NEW_PASSWORD,
     NEW_PASSWORD_CONFIRM,
     SET_PASSWORD_SEND,
