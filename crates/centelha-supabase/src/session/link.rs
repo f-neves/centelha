@@ -1,9 +1,10 @@
-//! Entrar por link no e-mail (R41): o Rust não tem senha. O cliente pede o link
+//! Entrar por link no e-mail (R41; a senha veio depois, em `password`). O cliente pede o link
 //! (`signInWithOtp` do `auth-js` 2.112.3, fluxo implícito, `shouldCreateUser`
 //! falso: as contas são as que já existem) e o retorno do link é lido por
 //! [`Auth::accept_url`], que grava a sessão como o `auth-js` a grava.
 //!
-//! O mesmo e-mail traz também um código (o `{{ .Token }}` do modelo do e-mail):
+//! O mesmo e-mail pode trazer também um código (o `{{ .Token }}` do modelo do e-mail,
+//! que o plano sem SMTP próprio não deixa editar; por isso a página não mostra o campo):
 //! quem não consegue abrir o link no aparelho onde quer entrar digita o código, e
 //! [`Auth::verify_code`] o troca pela sessão (`POST /auth/v1/verify`, `type: "email"`),
 //! guardada do mesmo jeito.
@@ -73,7 +74,11 @@ pub struct AuthError {
 }
 
 impl AuthError {
-    fn new(kind: AuthErrorKind, message: impl Into<String>, status: Option<u16>) -> Self {
+    pub(super) fn new(
+        kind: AuthErrorKind,
+        message: impl Into<String>,
+        status: Option<u16>,
+    ) -> Self {
         AuthError {
             kind,
             message: message.into(),
@@ -104,7 +109,7 @@ fn error_message(data: &Value) -> String {
 }
 
 /// `handleError` do `auth-js` sobre uma resposta que não é 2xx.
-fn auth_error_of(r: &Response) -> AuthError {
+pub(super) fn auth_error_of(r: &Response) -> AuthError {
     let network = NETWORK_ERROR_CODES.contains(&r.status);
     let Ok(data) = serde_json::from_str::<Value>(&r.body) else {
         return if network {
@@ -152,7 +157,7 @@ fn auth_error_of(r: &Response) -> AuthError {
     }
 }
 
-fn transport_error(e: &Error) -> AuthError {
+pub(super) fn transport_error(e: &Error) -> AuthError {
     let message = match e {
         // o auth-js escreve só a mensagem do erro de rede (`Failed to fetch`)
         Error::Transport { message, .. } => message.clone(),
@@ -439,8 +444,8 @@ pub fn login_link_message(e: &AuthError) -> String {
 /// O texto que a tela mostra quando o link saiu.
 pub fn login_link_sent_message(email: &str) -> String {
     format!(
-        "Enviamos um link para {email}. Abra o e-mail neste aparelho e clique nele para entrar, \
-         ou digite no campo do código o código que veio no mesmo e-mail. O link e o código valem uma vez só."
+        "Enviamos um link para {email}. Abra o e-mail neste aparelho e clique nele para entrar. \
+         O link vale uma vez só."
     )
 }
 

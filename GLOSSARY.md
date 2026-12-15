@@ -499,6 +499,9 @@ Os nomes de tabela e coluna (`personagens`, `mesa_membros` e os outros) ficam co
 | cedo demais (esperar) | `TooSoon` | limite do projeto | `ProjectLimit` |
 | conta que não existe | `UnknownAccount` | código do e-mail (entrar com o código) | `verify_code`, `CodeResult` |
 | problema do código | `LoginCodeProblem` | código errado ou vencido | `WrongOrExpired` |
+| entrar com senha | `sign_in_with_password`, `PasswordResult` | definir a senha | `set_password`, `SetPasswordResult` |
+| problema da senha | `PasswordProblem` | senha errada | `WrongCredentials` |
+| senha fraca | `Weak` | entrar de novo para trocar a senha | `ReauthenticationNeeded` |
 
 Os códigos do servidor (`over_email_send_rate_limit`, `otp_disabled` e afins) ficam como ele os manda.
 

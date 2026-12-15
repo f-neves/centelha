@@ -12,7 +12,16 @@ pub const FORM: &str = "entrar-form";
 pub const EMAIL: &str = "entrar-email";
 /// O botão que pede o link.
 pub const SEND: &str = "entrar-enviar";
-/// O formulário do código que veio no mesmo e-mail do link.
+/// O formulário de entrar com e-mail e senha.
+pub const PASSWORD_FORM: &str = "entrar-senha-form";
+/// O campo do e-mail do formulário da senha.
+pub const PASSWORD_EMAIL: &str = "entrar-senha-email";
+/// O campo da senha.
+pub const PASSWORD: &str = "entrar-senha";
+/// O botão que entra com a senha.
+pub const PASSWORD_SEND: &str = "entrar-senha-enviar";
+/// O formulário do código que veio no mesmo e-mail do link. Fica escondido enquanto
+/// o e-mail do Supabase não traz o código (o modelo só se edita com SMTP próprio).
 pub const CODE_FORM: &str = "entrar-codigo-form";
 /// O campo do código.
 pub const CODE: &str = "entrar-codigo";
@@ -26,13 +35,27 @@ pub const LOGGED: &str = "entrar-logado";
 pub const LOGGED_EMAIL: &str = "entrar-logado-email";
 /// O botão "Sair" do quadro de quem já entrou.
 pub const SIGN_OUT: &str = "entrar-sair";
+/// O formulário de definir a senha, dentro do quadro de quem já entrou.
+pub const SET_PASSWORD_FORM: &str = "entrar-nova-senha-form";
+/// O campo da senha nova.
+pub const NEW_PASSWORD: &str = "entrar-nova-senha";
+/// O campo que repete a senha nova.
+pub const NEW_PASSWORD_CONFIRM: &str = "entrar-nova-senha-confirma";
+/// O botão que salva a senha nova.
+pub const SET_PASSWORD_SEND: &str = "entrar-nova-senha-salvar";
+/// A linha de aviso do formulário da senha nova (`role="status"`).
+pub const SET_PASSWORD_NOTICE: &str = "entrar-nova-senha-aviso";
 
 /// Todos, na ordem da página.
-pub const ALL: [&str; 11] = [
+pub const ALL: [&str; 20] = [
     ROOT,
     FORM,
     EMAIL,
     SEND,
+    PASSWORD_FORM,
+    PASSWORD_EMAIL,
+    PASSWORD,
+    PASSWORD_SEND,
     CODE_FORM,
     CODE,
     CODE_SEND,
@@ -40,6 +63,11 @@ pub const ALL: [&str; 11] = [
     LOGGED,
     LOGGED_EMAIL,
     SIGN_OUT,
+    SET_PASSWORD_FORM,
+    NEW_PASSWORD,
+    NEW_PASSWORD_CONFIRM,
+    SET_PASSWORD_SEND,
+    SET_PASSWORD_NOTICE,
 ];
 
 /// O `<meta name>` do endereço do projeto Supabase (o mesmo que `centelha-web` escreve).
@@ -54,6 +82,12 @@ pub const NEXT_KEY: &str = "centelha:entrar:proximo";
 
 /// O texto do botão que pede o link.
 pub const SEND_LABEL: &str = "Enviar o link";
+
+/// O texto do botão que entra com a senha.
+pub const PASSWORD_SEND_LABEL: &str = "Entrar";
+
+/// O texto do botão que salva a senha nova.
+pub const SET_PASSWORD_LABEL: &str = "Salvar senha";
 
 /// O texto do botão que entra com o código.
 pub const CODE_SEND_LABEL: &str = "Entrar com o código";

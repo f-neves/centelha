@@ -1,5 +1,5 @@
-//! A tela de entrar sem tela (tarefa 081): pedir o link, receber o retorno, saber quem está e sair,
-//! com respostas roteirizadas e o relógio dado. Sem rede e sem senha.
+//! A tela de entrar sem tela (tarefa 081): pedir o link, receber o retorno, entrar com o código ou com
+//! a senha, definir a senha, saber quem está e sair, com respostas roteirizadas e o relógio dado. Sem rede.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -15,8 +15,10 @@ use std::rc::Rc;
 use std::task::{Context, Poll, Waker};
 
 use centelha_conta_api::login::{
-    self, CODE_INVALID_TEXT, CodeResult, EMAIL_INVALID_TEXT, RESEND_WAIT_SECONDS, ReturnResult,
-    SIGN_OUT_UNREACHABLE_TEXT, SendResult, SignOut, Who,
+    self, CODE_INVALID_TEXT, CodeResult, EMAIL_INVALID_TEXT, PASSWORD_EMPTY_TEXT,
+    PASSWORD_MISMATCH_TEXT, PASSWORD_SAVED_TEXT, PASSWORD_SHORT_TEXT, PasswordResult,
+    RESEND_WAIT_SECONDS, ReturnResult, SIGN_OUT_UNREACHABLE_TEXT, SendResult, SetPasswordResult,
+    SignOut, Who,
 };
 use centelha_supabase::{
     Auth, Client, Config, Error, MemoryStorage, Request, Response, SessionStorage, Transport,
@@ -622,4 +624,209 @@ fn a_wrong_code_says_so_and_keeps_no_session() {
         );
         assert!(storage.get(&key()).is_none(), "{want}");
     }
+}
+
+// ------------------------------------------------------------ a senha
+
+fn with_password(
+    auth: &Auth<Shared>,
+    script: &Script,
+    email: &str,
+    password: &str,
+    next: Option<&str>,
+) -> PasswordResult {
+    let client = Client::new(config(), script);
+    block_on(login::sign_in_with_password(
+        auth, &client, email, password, NOW, next, BASE,
+    ))
+}
+
+#[test]
+fn the_right_password_signs_in_and_goes_to_the_next_page() {
+    let storage = storage_with(None);
+    let auth = Auth::new(storage.clone());
+    let script = Script::new(vec![Reply::Json(
+        200,
+        json!({
+            "access_token": "acesso-da-senha",
+            "token_type": "bearer",
+            "expires_in": 3600,
+            "refresh_token": "renovacao-da-senha",
+            "user": {"id": "u1", "email": "ana@exemplo.com"},
+        }),
+    )]);
+    let out = with_password(
+        &auth,
+        &script,
+        " ana@exemplo.com ",
+        "segredo 1",
+        Some("/centelha/mesas/"),
+    );
+    assert_eq!(
+        out,
+        PasswordResult::Entered {
+            go_to: "/centelha/mesas/".to_owned()
+        }
+    );
+    // um pedido só, com o e-mail aparado e a senha como foi escrita
+    assert_eq!(
+        script.urls(),
+        [format!("POST {URL}/auth/v1/token?grant_type=password")]
+    );
+    let body: Value =
+        serde_json::from_str(script.requests.borrow()[0].body.as_deref().unwrap()).unwrap();
+    assert_eq!(body["email"], "ana@exemplo.com");
+    assert_eq!(body["password"], "segredo 1");
+    let text = storage.get(&key()).expect("sessão guardada");
+    let saved: Value = serde_json::from_str(&text).unwrap();
+    assert_eq!(saved["access_token"], "acesso-da-senha");
+    assert_eq!(saved["expires_at"], NOW / 1000 + 3600);
+}
+
+#[test]
+fn a_wrong_password_says_so_in_portuguese_and_keeps_no_session() {
+    let storage = storage_with(None);
+    let auth = Auth::new(storage.clone());
+    let script = Script::new(vec![Reply::Json(
+        400,
+        json!({"code": 400, "error_code": "invalid_credentials", "msg": "Invalid login credentials"}),
+    )]);
+    let PasswordResult::Failed { message } =
+        with_password(&auth, &script, "ana@exemplo.com", "errada", None)
+    else {
+        panic!("devia falhar");
+    };
+    assert!(message.starts_with("E-mail ou senha errados."), "{message}");
+    assert!(!message.contains("Invalid"), "{message}");
+    assert_eq!(storage.get(&key()), None);
+}
+
+#[test]
+fn a_password_form_without_email_or_password_asks_for_nothing() {
+    let auth = Auth::new(storage_with(None));
+    let script = Script::new(Vec::new());
+    assert_eq!(
+        with_password(&auth, &script, "ana", "x", None),
+        PasswordResult::Invalid {
+            message: EMAIL_INVALID_TEXT.to_owned()
+        }
+    );
+    assert_eq!(
+        with_password(&auth, &script, "ana@exemplo.com", "", None),
+        PasswordResult::Invalid {
+            message: PASSWORD_EMPTY_TEXT.to_owned()
+        }
+    );
+    assert!(script.urls().is_empty());
+}
+
+fn set(storage: &Shared, script: &Script, password: &str, confirm: &str) -> SetPasswordResult {
+    let client = Client::new(config(), script);
+    block_on(login::set_password(
+        &Auth::new(storage.clone()),
+        &client,
+        password,
+        confirm,
+        NOW,
+    ))
+}
+
+#[test]
+fn setting_the_password_uses_the_session_and_keeps_the_new_user() {
+    let storage = storage_with(Some(&stored(NOW / 1000 + 3600)));
+    let script = Script::new(vec![Reply::Json(
+        200,
+        json!({"id": "u1", "email": "ana@exemplo.com", "updated_at": "2026-12-15T12:00:00Z"}),
+    )]);
+    assert_eq!(
+        set(&storage, &script, "segredo1", "segredo1"),
+        SetPasswordResult::Saved {
+            message: PASSWORD_SAVED_TEXT.to_owned()
+        }
+    );
+    assert_eq!(script.urls(), [format!("PUT {URL}/auth/v1/user")]);
+    let request = &script.requests.borrow()[0];
+    let auth_header = request
+        .headers
+        .iter()
+        .find(|(k, _)| k == "Authorization")
+        .map(|(_, v)| v.clone());
+    assert_eq!(auth_header.as_deref(), Some("Bearer acesso-de-teste"));
+    let body: Value = serde_json::from_str(request.body.as_deref().unwrap()).unwrap();
+    assert_eq!(body, json!({"password": "segredo1"}));
+    let saved: Value = serde_json::from_str(&storage.get(&key()).unwrap()).unwrap();
+    assert_eq!(saved["user"]["updated_at"], "2026-12-15T12:00:00Z");
+    assert_eq!(saved["access_token"], "acesso-de-teste");
+}
+
+#[test]
+fn a_short_or_different_new_password_asks_for_nothing() {
+    let storage = storage_with(Some(&stored(NOW / 1000 + 3600)));
+    let script = Script::new(Vec::new());
+    assert_eq!(
+        set(&storage, &script, "12345", "12345"),
+        SetPasswordResult::Invalid {
+            message: PASSWORD_SHORT_TEXT.to_owned()
+        }
+    );
+    assert_eq!(
+        set(&storage, &script, "segredo1", "segredo2"),
+        SetPasswordResult::Invalid {
+            message: PASSWORD_MISMATCH_TEXT.to_owned()
+        }
+    );
+    assert!(script.urls().is_empty());
+}
+
+#[test]
+fn the_server_refusals_of_a_new_password_have_their_own_text() {
+    for (status, code, msg, want) in [
+        (
+            422,
+            "weak_password",
+            "Password should be at least 6 characters.",
+            "fraca",
+        ),
+        (
+            422,
+            "same_password",
+            "New password should be different from the old password.",
+            "já é a sua senha",
+        ),
+        (
+            400,
+            "reauthentication_needed",
+            "Password update requires reauthentication.",
+            "logo depois de entrar",
+        ),
+        (
+            429,
+            "over_request_rate_limit",
+            "Request rate limit reached",
+            "Muitas tentativas",
+        ),
+    ] {
+        let storage = storage_with(Some(&stored(NOW / 1000 + 3600)));
+        let script = Script::new(vec![Reply::Json(
+            status,
+            json!({"code": status, "error_code": code, "msg": msg}),
+        )]);
+        let SetPasswordResult::Failed { message } = set(&storage, &script, "segredo1", "segredo1")
+        else {
+            panic!("{code}: devia falhar");
+        };
+        assert!(message.contains(want), "{code}: {message}");
+    }
+}
+
+#[test]
+fn without_a_session_the_new_password_goes_nowhere() {
+    let storage = storage_with(None);
+    let script = Script::new(Vec::new());
+    let SetPasswordResult::Failed { message } = set(&storage, &script, "segredo1", "segredo1")
+    else {
+        panic!("devia falhar");
+    };
+    assert!(message.contains("Entre de novo pelo link"), "{message}");
+    assert!(script.urls().is_empty());
 }

@@ -51,11 +51,16 @@ use crate::write::js_json;
 use crate::{Client, Config, Error};
 
 mod link;
+mod password;
 
 pub use link::{
     AuthError, AuthErrorKind, LoginCodeProblem, LoginLinkProblem, classify_login_code_error,
     classify_login_link_error, code_is_plausible, login_code_message, login_link_message,
     login_link_sent_message, login_link_url_error, sign_in_with_otp_request, verify_otp_request,
+};
+pub use password::{
+    PASSWORD_MIN_LENGTH, PasswordProblem, classify_password_error, password_sign_in_message,
+    set_password_message, sign_in_with_password_request, update_password_request,
 };
 
 /// A margem antes do vencimento em que a sessão já se renova (`EXPIRY_MARGIN_MS`).

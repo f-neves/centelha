@@ -52,6 +52,7 @@ impl Transport for FetchTransport {
             Method::Head => M::HEAD,
             Method::Post => M::POST,
             Method::Patch => M::PATCH,
+            Method::Put => M::PUT,
             Method::Delete => M::DELETE,
         };
         let mut b = RequestBuilder::new(&request.url).method(method);
@@ -121,6 +122,7 @@ impl Transport for ReqwestTransport {
             Method::Head => reqwest::Method::HEAD,
             Method::Post => reqwest::Method::POST,
             Method::Patch => reqwest::Method::PATCH,
+            Method::Put => reqwest::Method::PUT,
             Method::Delete => reqwest::Method::DELETE,
         };
         let mut b = self.client.request(method, &request.url);

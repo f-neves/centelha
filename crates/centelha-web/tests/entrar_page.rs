@@ -52,6 +52,10 @@ fn every_id_the_conta_package_looks_for_is_in_the_page() {
     assert_eq!(entrar_page::ids::FORM, ids::FORM);
     assert_eq!(entrar_page::ids::EMAIL, ids::EMAIL);
     assert_eq!(entrar_page::ids::SEND, ids::SEND);
+    assert_eq!(entrar_page::ids::PASSWORD_FORM, ids::PASSWORD_FORM);
+    assert_eq!(entrar_page::ids::PASSWORD_EMAIL, ids::PASSWORD_EMAIL);
+    assert_eq!(entrar_page::ids::PASSWORD, ids::PASSWORD);
+    assert_eq!(entrar_page::ids::PASSWORD_SEND, ids::PASSWORD_SEND);
     assert_eq!(entrar_page::ids::CODE_FORM, ids::CODE_FORM);
     assert_eq!(entrar_page::ids::CODE, ids::CODE);
     assert_eq!(entrar_page::ids::CODE_SEND, ids::CODE_SEND);
@@ -59,6 +63,17 @@ fn every_id_the_conta_package_looks_for_is_in_the_page() {
     assert_eq!(entrar_page::ids::LOGGED, ids::LOGGED);
     assert_eq!(entrar_page::ids::LOGGED_EMAIL, ids::LOGGED_EMAIL);
     assert_eq!(entrar_page::ids::SIGN_OUT, ids::SIGN_OUT);
+    assert_eq!(entrar_page::ids::SET_PASSWORD_FORM, ids::SET_PASSWORD_FORM);
+    assert_eq!(entrar_page::ids::NEW_PASSWORD, ids::NEW_PASSWORD);
+    assert_eq!(
+        entrar_page::ids::NEW_PASSWORD_CONFIRM,
+        ids::NEW_PASSWORD_CONFIRM
+    );
+    assert_eq!(entrar_page::ids::SET_PASSWORD_SEND, ids::SET_PASSWORD_SEND);
+    assert_eq!(
+        entrar_page::ids::SET_PASSWORD_NOTICE,
+        ids::SET_PASSWORD_NOTICE
+    );
     // os dois `<meta>` da configuração
     assert_eq!(ids::META_URL, SUPABASE_META_URL);
     assert_eq!(ids::META_ANON, SUPABASE_META_ANON);
@@ -79,6 +94,11 @@ fn the_page_has_the_whole_text_without_webassembly() {
         "autocomplete=\"one-time-code\"",
         "inputmode=\"numeric\"",
         "Entrar com o código",
+        "Entrar com senha",
+        "autocomplete=\"current-password\"",
+        "autocomplete=\"new-password\"",
+        "Com a senha, você entra em qualquer aparelho sem precisar do link.",
+        "Salvar senha",
         "type=\"email\"",
         "role=\"status\"",
         "data-base=\"/centelha/\"",
@@ -86,7 +106,13 @@ fn the_page_has_the_whole_text_without_webassembly() {
         assert!(html.contains(needle), "falta {needle}");
     }
     // como no atual: o aviso sai escondido e o formulário à vista; o módulo troca sem a configuração
-    for (id, hidden) in [("auth-setup", true), ("auth-forms", false)] {
+    // o formulário do código sai escondido (volta com SMTP próprio); o da senha, à vista
+    for (id, hidden) in [
+        ("auth-setup", true),
+        ("auth-forms", false),
+        (ids::CODE_FORM, true),
+        (ids::PASSWORD_FORM, false),
+    ] {
         let (_, tail) = html.split_once(&format!("id=\"{id}\"")).unwrap();
         let (attrs, _) = tail.split_once('>').unwrap();
         assert_eq!(attrs.contains(" hidden"), hidden, "{id}: {attrs}");
