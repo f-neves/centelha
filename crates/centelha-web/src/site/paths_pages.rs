@@ -496,14 +496,23 @@ pub fn load(content_dir: &Path, rules: &Rules) -> Result<Paths, SiteError> {
         path: t.path.clone(),
         autolink: false,
     }));
+    // O preço do ponto sobrenatural sai da trilha de XP `atributo`: sem ela, o
+    // gerador para com a mensagem, em vez de escrever um preço inventado.
     let price = |n: f64| {
-        number(centelha_engine::character::level_price(rules, "atributo", n).unwrap_or(0.0) + 1.0)
+        centelha_engine::character::level_price(rules, "atributo", n)
+            .map(|p| number(p + 1.0))
+            .ok_or_else(|| {
+                SiteError::Page(
+                    "regras.json sem a trilha de XP `atributo`: o preço do ponto sobrenatural sai dela"
+                        .to_string(),
+                )
+            })
     };
     let supernatural_prices = format!(
         "o 7 custa {} XP, o 8, {}, e o 9, {}",
-        price(7.0),
-        price(8.0),
-        price(9.0)
+        price(7.0)?,
+        price(8.0)?,
+        price(9.0)?
     );
     Ok(Paths {
         index,
