@@ -799,6 +799,46 @@
         ]
       },
       {
+        "at": 112,
+        "questions": [
+          192
+        ],
+        "before": [
+          {
+            "k": "li",
+            "c": "",
+            "t": "\u0001Força mínima.\u0001 Nos arcos reforçados e nos de criatura com Força máxima definida, a Força mínima é a Força máxima do arco \u0001menos 3\u0001. Quem não alcança esse mínimo não consegue armar o arco."
+          }
+        ],
+        "after": [
+          {
+            "k": "li",
+            "c": "",
+            "t": "\u0001Força mínima.\u0001 Nos arcos de criatura com Força máxima definida, a Força mínima é a Força máxima do arco \u0001menos 3\u0001; quem não alcança esse mínimo não consegue armar o arco. O \u0001Arco Curto Reforçado\u0001 do catálogo não tem Força mínima."
+          }
+        ]
+      },
+      {
+        "at": 114,
+        "questions": [
+          192
+        ],
+        "before": [
+          {
+            "k": "li",
+            "c": "",
+            "t": "\u0001O Arco Composto e a Força.\u0001 O Composto só rende o dobro da Força, e o \u0001+2\u0001, com Força 4 ou mais; com menos, rende como um Arco Longo. Isso não é a Força mínima dos arcos reforçados, que é uma regra à parte."
+          }
+        ],
+        "after": [
+          {
+            "k": "li",
+            "c": "",
+            "t": "\u0001O Arco Composto e a Força.\u0001 O Composto só rende o dobro da Força, e o \u0001+2\u0001, com Força 4 ou mais; com menos, rende como um Arco Longo. Isso não é a Força mínima dos arcos de criatura, que é uma regra à parte."
+          }
+        ]
+      },
+      {
         "at": 125,
         "questions": [
           192
@@ -835,6 +875,46 @@
             "k": "li",
             "c": "",
             "t": "\u0001Placa × Perfurante nível 0–2\u0001 (flecha, arco, lança, adaga, qualquer besta, picareta) = \u0001resvala\u0001: o Nível 3 não é vencido. A placa completa é à prova de qualquer arma de mão ou de tiro perfurante, salvo a melhoria de qualidade ou Técnica que suba o Nível de Perfuração (as Penetrantes e as Rompe-Placa)."
+          }
+        ]
+      },
+      {
+        "at": 181,
+        "questions": [
+          192
+        ],
+        "before": [
+          {
+            "k": "li",
+            "c": "",
+            "t": "\u0001Placa × Impacto\u0001 (maça, martelo) = \u00014\u0001 de Absorção, a menor das três (empatada com a Perfuração, também 4). \u0001Mas é justamente aqui que o corpo devolve o que a placa não segura\u0001, e a vantagem do malho é menor do que estes números sozinhos sugerem: ver o quadro abaixo."
+          }
+        ],
+        "after": [
+          {
+            "k": "li",
+            "c": "",
+            "t": "\u0001Placa × Impacto\u0001 (maça, martelo, aríete) = \u00014\u0001 de Absorção, a menor das três (empatada com a Perfuração, também 4). \u0001Mas é justamente aqui que o corpo devolve o que a placa não segura\u0001, e a vantagem do malho é menor do que estes números sozinhos sugerem: ver o quadro abaixo."
+          }
+        ]
+      },
+      {
+        "at": 182,
+        "questions": [
+          192
+        ],
+        "before": [
+          {
+            "k": "li",
+            "c": "",
+            "t": "\u0001Placa × Perfuração nível 3+\u0001 (cerco, aríete, magia, armas épicas, Proeza) = o gate abre, e aí a placa só tem \u00014\u0001 de Absorção de Perfuração: dificílimo de furar, mas quando fura, fura fundo."
+          }
+        ],
+        "after": [
+          {
+            "k": "li",
+            "c": "",
+            "t": "\u0001Placa × Perfuração nível 3+\u0001 (máquinas de cerco, magia, armas épicas, Proeza) = o gate abre, e aí a placa só tem \u00014\u0001 de Absorção de Perfuração: dificílimo de furar, mas quando fura, fura fundo."
           }
         ]
       }
