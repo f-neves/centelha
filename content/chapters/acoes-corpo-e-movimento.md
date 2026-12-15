@@ -51,7 +51,7 @@ Zerar o Acúmulo é voltar ao chão, e quem volta ao chão de uma altura conside
 
 <p class="formula">Vel. de Natação = 0,5 + Vigor × 0,15 + (Atletismo + Natação) ÷ 12, em m/s</p>
 
-Uma pessoa comum (Vigor 2, Atletismo e Natação 0) nada a **0,8 m/s**. O teto humano (Vigor, Atletismo e Natação 6) é de **2,4 m/s**. A armadura pesa mais na água do que em terra: cada ponto de penalidade de movimento (a metade da penalidade da armadura e do escudo, para baixo) tira **40%** da velocidade de uma casa que a ficha mostra, e com três pontos ela zera. O resultado se arredonda de novo a uma casa. Penalidade 2 ou 3 tira 40%; 4 ou 5, 80%; 6, tudo.
+Uma pessoa comum (Vigor 2, Atletismo e Natação 0) nada a **0,8 m/s**. O teto humano sem ponto sobrenatural (Vigor, Atletismo e Natação 6) é de **2,4 m/s**. A armadura pesa mais na água do que em terra: cada ponto de penalidade de movimento (a metade da penalidade da armadura e do escudo, para baixo) tira **40%** da velocidade de uma casa que a ficha mostra, e com três pontos ela zera. O resultado se arredonda de novo a uma casa. Penalidade 2 ou 3 tira 40%; 4 ou 5, 80%; 6, tudo.
 
 A carga usa uma curva própria, mais dura que a da Corrida: metade do peso máximo já zera a Vel. de Natação, contra três quartos na terra firme (o corpo para de nadar e começa a afundar, não só anda devagar). A tabela de Deslocamento com carga da ficha mostra os dois lado a lado.
 
@@ -268,6 +268,8 @@ O peso máximo do chão (**P**), com Halterofilismo 0, na massa padrão de cada 
 | **Orc** | 110 kg | 87 kg | 106 kg | 129 kg | 157 kg | 191 kg | 233 kg | 284 kg |
 | **Meio-Orc** | 90 kg | 78 kg | 95 kg | 116 kg | 141 kg | 172 kg | 209 kg | 255 kg |
 
+A tabela para na Força 6, o teto sem ponto sobrenatural. Acima dela, a fórmula continua a mesma.
+
 O mesmo humano de 70 kg com Força 3, por Halterofilismo:
 
 | Halterofilismo | 0 | 1 | 2 | 3 | 4 | 5 | 6 |
@@ -330,7 +332,7 @@ Repare que a régua de carga e a de altura se encontram: a **Leve** termina exat
 
 ### Arremessar: o FAA
 
-**FAA = Força × 2 + Atletismo + Arremesso**, de 2 a 24.
+**FAA = Força × 2 + Atletismo + Arremesso**. Sem ponto sobrenatural, vai de 2 a 24; com ele, a tabela segue até **54** (Força 15 × 2 + Atletismo 12 + Arremesso 12), pela mesma fórmula.
 
 A **Máxima**, na melhor situação possível (correndo e girando), é **7 × FAA^0,7 ÷ peso^0,4** metros, com o peso em kg. A partir de 80% de P/4, a distância cai em linha reta. Em P/4 (a terceira das três alturas), ela chega a zero e o objeto já não pode ser arremessado. A queda é intencional: perto do teto de Força a distância desaba até zero, e onde a tabela da ficha diz "não arremessa", o objeto é pesado demais para esse arremessador. A fórmula vale de 100 g para cima: abaixo disso a distância cai com o peso (o ápice é 100 g, como diz "O que o motor já responde").
 
@@ -344,6 +346,11 @@ A **Funda** e o **atlatl** dobram a Máxima final. Calcula-se a Máxima normal p
 | **16** | 64 m | 49 m | 37 m | 26 m |
 | **20** | 75 m | 57 m | 43 m | 30 m |
 | **24** | 85 m | 65 m | 49 m | 34 m |
+| **30** | 100 m | 76 m | 57 m | 40 m |
+| **36** | 113 m | 86 m | 65 m | 45 m |
+| **42** | 126 m | 96 m | 73 m | 50 m |
+| **48** | 139 m | 105 m | 80 m | 55 m |
+| **54** | 151 m | 114 m | 87 m | 60 m |
 
 **Uma mão ou duas.** O que sai de uma mão e o que sai com as duas dependem do formato e do peso.
 

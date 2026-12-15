@@ -60,7 +60,7 @@
     {
       "nivel": 4,
       "rotulo": "Campeão",
-      "texto": "Feitos conhecidos em muitos lugares; começa a quebrar as leis da física. As Proezas chegam ao nível 4 e começam a abrir Atributos acima de 6. Quanto cada nível de Centelha acima de 4 libera ainda está em calibração."
+      "texto": "Feitos conhecidos em muitos lugares; começa a quebrar as leis da física. As Proezas chegam ao nível 4, e o humano passa do teto de 6 nos Atributos."
     },
     {
       "nivel": 5,
@@ -103,7 +103,7 @@
       "texto": "O teto real da régua. Divindade plena, entidade cósmica: o que não se enfrenta, se negocia ou se sobrevive."
     }
   ],
-  "notaEscalaCentelha": "A régua vai de 0 a 12, e o 12 é o teto real (`M-08`). Acima de 6, o personagem continua crescendo em todos os aspectos, cada vez mais depressa: ataque, dano, Absorção, Defesas, Energia, Mana e o resto. O nível máximo das Proezas continua sendo 6, e o portão é 'o nível N exige Centelha >= N'. No bestiário, as Habilidades da criatura são limitadas pela Centelha: até a Centelha 6, o teto é 6; para cada ponto de Centelha acima de 6, a criatura pode ter uma Habilidade acima de 6, até o nível da Centelha (Centelha 7, uma Habilidade até 7; Centelha 8, até duas Habilidades até 8; Centelha 9, até três até 9, e assim por diante). Para personagens, o teto das Habilidades segue em 6. Os rótulos dos degraus 7 a 12 são os que o autor escreveu (T122, D-486): 7 Ascendido, 8 Patrono, 9 Potestade, 10 Titã, 11 Divindade, 12 Primordial. Os degraus 7, 9 e 10 existem porque o bestiário já os usa: dez criaturas passam de 6, e as dez são `tipo: chefe` com `ameaça: 6`.",
+  "notaEscalaCentelha": "A régua vai de 0 a 12, e o 12 é o teto real (`M-08`). Acima de 6, o personagem continua crescendo em todos os aspectos, cada vez mais depressa: ataque, dano, Absorção, Defesas, Energia, Mana e o resto. O nível máximo das Proezas continua sendo 6, e o portão é 'o nível N exige Centelha >= N'. No bestiário, as Habilidades da criatura são limitadas pela Centelha: até a Centelha 6, o teto é 6; para cada ponto de Centelha acima de 6, a criatura pode ter uma Habilidade acima de 6, até o nível da Centelha (Centelha 7, uma Habilidade até 7; Centelha 8, até duas Habilidades até 8; Centelha 9, até três até 9, e assim por diante). Para personagens, as Habilidades passam de 6 a partir da Centelha 7, até o nível da Centelha (nível sobrenatural). Os rótulos dos degraus 7 a 12 são os que o autor escreveu (T122, D-486): 7 Ascendido, 8 Patrono, 9 Potestade, 10 Titã, 11 Divindade, 12 Primordial. Os degraus 7, 9 e 10 existem porque o bestiário já os usa: dez criaturas passam de 6, e as dez são `tipo: chefe` com `ameaça: 6`.",
   "escalasProeza": {
     "nota": "Cada Técnica cresce conforme seu nível (1 a 6). O TIPO de melhora define a trilha e a escala. A maioria das Técnicas é 'estado' (uma capacidade, sem número). Os valores abaixo somam por cima do 2*menor(Centelha,Habilidade) que já pesa em ataque e nas 4 defesas (Reforma da Centelha, 28/09/2026).",
     "trilhas": {
@@ -438,7 +438,7 @@
   "forca": {
     "notaLevantamento": "Esta tabela é hoje só a escala da Arte de força (levantamentoDaArte, motor.ts): o peso erguido do personagem e da criatura é a R15, pela massa (criatura.pesoErguido; D-184, D-267), e o capítulo Corpo e Movimento a mostra gerada do motor (gen-cap-peso-erguido.mjs). FAH = (Força × 3) + Halterofilismo, de 3 a 24. Atletismo NÃO entra: erguer o máximo é contração estática, e Atletismo é mobilidade e fôlego. O que sai da tabela é o peso que se tira do CHÃO até a altura do quadril, uma vez, sem sair do lugar. Erguer o mesmo peso ACIMA DA CABEÇA custa metade disso, e ARREMESSAR custa um quarto: quanto mais alto o peso precisa ir, menos peso vai.",
     "notaCarga": "As cinco faixas de carga saem do peso máximo P: Mínima até P/8, Leve até P/4, Média até P/2, Pesada até 3P/4 e Máxima até P. A velocidade de deslocamento é vel = 1 − (peso ÷ 3P/4)^1,5. O expoente vem do ajuste da literatura de locomoção com carga: quinze soldados com mochila andam a 96% do passo carregando 22% do próprio peso, 87% carregando 44% e 76% carregando 66%, o que dá expoente 1,62 com menos de um ponto percentual de resíduo, e a varredura contra marcha e sprint juntos tem o mínimo em 1,5. Assim a Mínima acaba em 93%, a Leve em 81% e a Média em 46%. Na Pesada o deslocamento é pequeno mas existe, de 46% a zero. Acima de 3P/4 não há deslocamento nenhum: o peso se ergue e se segura, e não se leva a lugar nenhum.",
-    "notaArremesso": "FAA = (Força × 2) + Atletismo + Arremesso, de 2 a 24. Halterofilismo não entra aqui, mas entra pelo peso máximo, que é o teto do arremesso. Alcance = 7 × FAA^0,7 ÷ peso^0,4, e o número já supõe a melhor situação possível, correndo e girando. O ápice fica em 0,1 kg: abaixo disso a velocidade do braço satura e só o ar cobra, então cada vez que o peso cai pela metade o alcance perde 10%. O teto de arremesso é um quarto do peso máximo, e nos últimos 20% até ele o alcance desaba até zero.",
+    "notaArremesso": "FAA = (Força × 2) + Atletismo + Arremesso. Sem ponto sobrenatural, vai de 2 a 24; com ele, a tabela segue até 54 (Força 15 × 2 + Atletismo 12 + Arremesso 12), pela mesma fórmula. Halterofilismo não entra aqui, mas entra pelo peso máximo, que é o teto do arremesso. Alcance = 7 × FAA^0,7 ÷ peso^0,4, e o número já supõe a melhor situação possível, correndo e girando. O ápice fica em 0,1 kg: abaixo disso a velocidade do braço satura e só o ar cobra, então cada vez que o peso cai pela metade o alcance perde 10%. O teto de arremesso é um quarto do peso máximo, e nos últimos 20% até ele o alcance desaba até zero.",
     "levantamento": {
       "3": 30,
       "4": 44,
@@ -893,7 +893,7 @@
         "raciocinio",
         "prontidao"
       ],
-      "nota": "Role 1d6 + Raciocínio + Prontidão. Em quem tem ficha o resultado vai de 2 a 18; um bicho de Raciocínio e Prontidão zerados pode tirar 1. Quem tirar o MAIOR entra sozinho no Tick 1; os demais entram um Tick depois por degrau de atraso: Tick = tickDoPrimeiro + arredonda-para-cima(atraso ÷ gapPorPenalidade). Cada degrau também custa 1d6 na ação (o contrapé), e essa penalidade DECAI 1d6 por Tick que passa: quem entrou no Tick 3 com −2d6 age no 3 por −2d6, no 4 por −1d6 ou no 5 inteiro. A iniciativa não é rolada de novo: depois da entrada, quem manda é o Tick de cada um.",
+      "nota": "Role 1d6 + Raciocínio + Prontidão. Em quem tem ficha e não tem ponto sobrenatural o resultado vai de 2 a 18; um bicho de Raciocínio e Prontidão zerados pode tirar 1. Quem tirar o MAIOR entra sozinho no Tick 1; os demais entram um Tick depois por degrau de atraso: Tick = tickDoPrimeiro + arredonda-para-cima(atraso ÷ gapPorPenalidade). Cada degrau também custa 1d6 na ação (o contrapé), e essa penalidade DECAI 1d6 por Tick que passa: quem entrou no Tick 3 com −2d6 age no 3 por −2d6, no 4 por −1d6 ou no 5 inteiro. A iniciativa não é rolada de novo: depois da entrada, quem manda é o Tick de cada um.",
       "tickDoPrimeiro": 1,
       "gapPorPenalidade": 6,
       "contrapeDadosPorDegrau": -1,

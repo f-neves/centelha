@@ -30,7 +30,7 @@ A última parte indica qual traço vizinho cobre aquilo que esse traço não cob
 
 ## Os Nove Atributos
 
-Os Atributos são a matéria-prima do personagem: o que o corpo, o trato social e a mente conseguem fazer, antes de qualquer treino. São nove, em três tríades. Para um humano, vão de **1 a 6**.
+Os Atributos são a matéria-prima do personagem: o que o corpo, o trato social e a mente conseguem fazer, antes de qualquer treino. São nove, em três tríades. Para um humano sem ponto sobrenatural, vão de **1 a 6**.
 
 Nenhum Atributo nasce em 0. Um Atributo só chega a 0 por um efeito, como o enfraquecimento e a petrificação. Cada efeito diz o que acontece. **Vigor 0 mata**, como no veneno, a não ser que o efeito diga outra coisa. Na petrificação, Vigor 0 é a estátua.
 
@@ -110,9 +110,22 @@ Também é o que salva a mentira pega no meio, a resposta atravessada e o plano 
 
 A faixa **1 a 6 é a régua mortal**. O **6** é o ápice que um ser humano já alcançou. Valores de **7 a 12** são **sobre-humanos**: por exemplo, a força que dobra portões de ferro ou os sentidos que leem uma cidade num relance.
 
-O teto normal é 6 na criação e para o mortal. A herança racial ([Cap. VI](/regras/racas)) pode levar um Atributo a 7 mesmo em quem tem Centelha 0. A partir da **Centelha 4**, as **Proezas** começam a abrir Atributos acima de 6. Quanto cada nível acima de 4 libera ainda está em calibração (ver [Centelha](/regras/centelha)).
+**Pontos sobrenaturais.** O teto natural de cada Atributo é 6, ou o da raça ([Cap. VI](/regras/racas)). A [Centelha](/regras/centelha) rege a potência do corpo e abre os **pontos sobrenaturais**. Cada ponto sobrenatural é uma Proeza (ver [As Proezas](/caminhos)), e o teto dele é **3 + Centelha**. O teto do Atributo é o maior entre o natural e 3 + Centelha. Vale também na criação.
 
-<p class="muted">Esta regra é do personagem. A criatura do bestiário não abre o sobre-humano pela Centelha, pois os Atributos dela já vêm na ficha.</p>
+Em toda conta, o ponto sobrenatural vale o mesmo que o natural. A diferença está no que se vê: um halfling de Força 2 com dois pontos sobrenaturais tem Força 4, mas aparenta Força 2. Abaixo do teto natural, quem compra escolhe se o ponto é natural ou sobrenatural. Acima dele, só sobrenatural. Cada ponto sobrenatural custa **1 XP a mais** que o mesmo nível natural.
+
+Exemplos:
+
+- Com Centelha 1, qualquer um compra até 4 sobrenatural.
+- O elfo (Vigor até 5) chega a Vigor 6 com Centelha 3.
+- O humano passa de 6 na Centelha 4 e chega a 9 na Centelha 6.
+- O orc (Força até 7) chega a Força 8 com Centelha 5.
+
+Se a Centelha baixa, os pontos acima do novo teto ficam apagados até ela voltar. O XP não se perde.
+
+As Habilidades do personagem, primárias e secundárias, passam de 6 só com Centelha 7 ou mais, até o nível da Centelha. Todo nível acima de 6 é sobrenatural, com o mesmo 1 XP a mais.
+
+<p class="muted">Esta regra é do personagem. A criatura do bestiário não tem ponto sobrenatural, pois os Atributos dela já vêm na ficha.</p>
 
 ## A Aparência
 

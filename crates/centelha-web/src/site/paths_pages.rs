@@ -266,6 +266,9 @@ pub struct Paths {
     pub pages: Vec<PathPage>,
     /// As Proezas e as Técnicas no índice dos fixados, nessa ordem.
     pub refs: Vec<RefEntry>,
+    /// O preço dos pontos sobrenaturais 7, 8 e 9 de Atributo (o degrau da
+    /// trilha `atributo` mais 1 XP), já escrito para o item de cada Atributo.
+    pub supernatural_prices: String,
 }
 
 #[expect(
@@ -493,7 +496,30 @@ pub fn load(content_dir: &Path, rules: &Rules) -> Result<Paths, SiteError> {
         path: t.path.clone(),
         autolink: false,
     }));
-    Ok(Paths { index, pages, refs })
+    // O preço do ponto sobrenatural sai da trilha de XP `atributo`: sem ela, o
+    // gerador para com a mensagem, em vez de escrever um preço inventado.
+    let price = |n: f64| {
+        centelha_engine::character::level_price(rules, "atributo", n)
+            .map(|p| number(p + 1.0))
+            .ok_or_else(|| {
+                SiteError::Page(
+                    "regras.json sem a trilha de XP `atributo`: o preço do ponto sobrenatural sai dela"
+                        .to_string(),
+                )
+            })
+    };
+    let supernatural_prices = format!(
+        "o 7 custa {} XP, o 8, {}, e o 9, {}",
+        price(7.0)?,
+        price(8.0)?,
+        price(9.0)?
+    );
+    Ok(Paths {
+        index,
+        pages,
+        refs,
+        supernatural_prices,
+    })
 }
 
 /// O caminho (sem base) da página de uma Proeza; `nav::url` põe a base.
@@ -521,6 +547,7 @@ pub fn PathsIndexPage(base: String, paths: Paths) -> impl IntoView {
         .find(|n| n.slug == "caminhos")
         .map_or("", |n| n.numeral);
     let u = |p: &str| nav::url(&base, p);
+    let prices = paths.supernatural_prices;
     let sections = paths
         .index
         .into_iter()
@@ -534,6 +561,9 @@ pub fn PathsIndexPage(base: String, paths: Paths) -> impl IntoView {
                 .into_iter()
                 .map(|(attr_id, attr_name, cards)| {
                     let heading = format!("{} {attr_name}", icon(&attr_id, 18));
+                    let supernatural = format!(
+                        "{attr_name} sobrenatural: acima do teto natural, até 3 + Centelha (7 com Centelha 4, 9 com Centelha 6), pelo degrau do Atributo mais 1 XP: {prices}."
+                    );
                     let cards = cards
                         .into_iter()
                         .map(|c| {
@@ -548,6 +578,7 @@ pub fn PathsIndexPage(base: String, paths: Paths) -> impl IntoView {
                         .collect_view();
                     view! {
                         <h3 style="text-align:center" inner_html=heading></h3>
+                        <p class="muted" style="text-align:center">{supernatural}</p>
                         <div class="grid-cards">{cards}</div>
                     }
                 })
@@ -573,6 +604,14 @@ pub fn PathsIndexPage(base: String, paths: Paths) -> impl IntoView {
             ". Cada Proeza é uma árvore temática que cresce do mundano ao divino, e só floresce em quem tem "
             <strong>"Centelha"</strong> "."
         </p>
+        <div class="callout regra">
+            <span class="lbl">"Atributo sobrenatural"</span>
+            "Cada ponto sobrenatural de Atributo é uma Proeza daquele Atributo. O teto dele é "
+            <strong>"3 + Centelha"</strong>
+            ", e o teto do Atributo é o maior entre o natural (6, ou o da raça) e 3 + Centelha, também na criação. O preço é o do degrau do Atributo mais 1 XP, sem outro preço de Proeza. Em toda conta, o ponto sobrenatural vale o mesmo que o natural: muda só o que se vê. Se a Centelha baixa, os pontos acima do novo teto ficam apagados até ela voltar, sem perder o XP. A regra completa está em "
+            <a href=u("regras/atributos")>"Atributos"</a>
+            "."
+        </div>
         <div class="callout regra">
             <span class="lbl">"Como ler"</span>
             "Cada Técnica traz o nível (1 a 6, a faixa de poder), o tipo (passiva, ativa, reflexiva) e o custo em Energia ou Força de Vontade. Uma Técnica de nível "
