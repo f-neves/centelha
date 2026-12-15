@@ -660,32 +660,39 @@ mod browser {
         }
 
         /// `renderAttrs`: três colunas (Físicos, Sociais, Mentais), cada
-        /// Atributo com as bolinhas de 1 a 7 e o botão de rolar.
+        /// Atributo com as bolinhas. Diferença de propósito (pedido do autor
+        /// de 15/12/2026): todas as réguas têm tantas bolinhas quanto o maior
+        /// teto de Atributo da ficha (6 no humano, 7 na Raça com `+1`), e não
+        /// 7 fixas; e não há o botão de rolar ao lado do Atributo.
         fn render_attrs(&self) {
             let sheet = self.sheet.borrow();
             let refs = self.root_refs("attrs");
-            let html = [("fisico", "Físicos"), ("social", "Sociais"), ("mental", "Mentais")]
-                .iter()
-                .fold(String::new(), |mut out, (group, title)| {
-                    let rows: String = self
-                        .lists
-                        .attributes
-                        .iter()
-                        .filter(|a| a.group == *group)
-                        .map(|a| {
-                            let roll = format!(
-                                "<button class=\"rollv\" data-roll=\"attr:{}\" title=\"Enviar ao rolador\" aria-label=\"Rolar\">🎲</button>",
-                                a.id
-                            );
-                            trow(
-                                &refs.link(&a.name),
-                                &(self.dots_html(&sheet, "attr", &a.id, 7) + &roll),
-                            )
-                        })
-                        .collect();
-                    let _ = write!(out, "<div><h3>{title}</h3>{rows}</div>");
-                    out
-                });
+            let top = self.lists.attributes.iter().fold(6.0, |m, a| {
+                f64::max(m, trait_cap(&self.tables, &sheet, "attr", Some(&a.id)))
+            });
+            let dots = (6..=15).filter(|d| f64::from(*d) <= top).max().unwrap_or(6);
+            let html = [
+                ("fisico", "Físicos"),
+                ("social", "Sociais"),
+                ("mental", "Mentais"),
+            ]
+            .iter()
+            .fold(String::new(), |mut out, (group, title)| {
+                let rows: String = self
+                    .lists
+                    .attributes
+                    .iter()
+                    .filter(|a| a.group == *group)
+                    .map(|a| {
+                        trow(
+                            &refs.link(&a.name),
+                            &self.dots_html(&sheet, "attr", &a.id, dots),
+                        )
+                    })
+                    .collect();
+                let _ = write!(out, "<div><h3>{title}</h3>{rows}</div>");
+                out
+            });
             if let Some(e) = self.el("attrs") {
                 e.set_inner_html(&html);
             }
@@ -1373,57 +1380,6 @@ mod browser {
                 e.set_text_content(Some(&text));
             }
             self.recompute();
-        }
-
-        /// O botão de rolar de uma Habilidade (o caminho existe na fonte,
-        /// embora a ficha só desenhe o dos Atributos): a Habilidade vai ao
-        /// campo `hab`, a Especialidade volta a 0, e a tela rola até o rolador.
-        fn roll_skill(&self, key: &str) {
-            let value = trait_value(&self.sheet.borrow(), TraitKind::Skill, key);
-            let field = |n: &str| {
-                self.document
-                    .query_selector(&format!("[data-rd=\"{n}\"]"))
-                    .ok()
-                    .flatten()
-                    .and_then(|i| i.dyn_into::<HtmlInputElement>().ok())
-            };
-            let hab = field("hab");
-            if let Some(h) = &hab {
-                h.set_value(&num(value));
-            }
-            if let Some(s) = field("esp") {
-                s.set_value("0");
-            }
-            if let Some(h) = hab
-                && let Ok(ev) = web_sys::Event::new("input")
-            {
-                let _ = h.dispatch_event(&ev);
-            }
-            self.scroll_to_roller();
-        }
-
-        fn scroll_to_roller(&self) {
-            if let Ok(Some(r)) = self.document.query_selector(".rolador") {
-                let options = web_sys::ScrollIntoViewOptions::new();
-                options.set_behavior(web_sys::ScrollBehavior::Smooth);
-                options.set_block(web_sys::ScrollLogicalPosition::Center);
-                r.scroll_into_view_with_scroll_into_view_options(&options);
-            }
-        }
-
-        /// O botão de rolar: o valor do Atributo vai ao rolador da ficha, e a
-        /// tela rola até ele.
-        fn roll(&self, key: &str) {
-            let value = trait_value(&self.sheet.borrow(), TraitKind::Attribute, key);
-            if let Ok(Some(inp)) = self.document.query_selector("[data-rd=\"atr\"]")
-                && let Ok(inp) = inp.dyn_into::<HtmlInputElement>()
-            {
-                inp.set_value(&num(value));
-                if let Ok(ev) = web_sys::Event::new("input") {
-                    let _ = inp.dispatch_event(&ev);
-                }
-            }
-            self.scroll_to_roller();
         }
 
         fn render_all(&self) {
@@ -2151,15 +2107,6 @@ mod browser {
                     if let Some(kind) = kind_of(&kind_name) {
                         click_dot(&e.tables, &mut e.sheet.borrow_mut(), kind, &key, d);
                         e.changed(&kind_name, &key);
-                    }
-                    return;
-                }
-                if let Ok(Some(b)) = t.closest(".rollv") {
-                    let roll = b.get_attribute("data-roll").unwrap_or_default();
-                    if let Some(key) = roll.strip_prefix("attr:") {
-                        e.roll(key);
-                    } else if let Some((_, key)) = roll.split_once(':') {
-                        e.roll_skill(key);
                     }
                     return;
                 }

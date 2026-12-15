@@ -1304,8 +1304,6 @@ html[data-theme='classico'][data-fundo="ficha"] body.page-ficha .sheet-frame {
   /* a apagada fica parada e sem brilho, como no site atual (lá o `cs-respiro` global do CentelhaSpark.astro é
      escopado e não chega à ficha; aqui o `.centelha-spark` da folha chega, e esta regra o desfaz) */
   .dots[data-kind="centelha"] .dot svg.centelha-spark.apagada { animation: none; filter: none; }
-  .rollv { background: none; border: none; cursor: pointer; font-size: var(--fs-rotulo); opacity: .35; margin-left: .35rem; padding: 0; line-height: 1; }
-  .rollv:hover { opacity: 1; }
   .specbtn { background: none; border: none; cursor: pointer; font-size: var(--fs-micro); opacity: .4; margin-left: .35rem; padding: 0; line-height: 1; color: var(--gold); }
   .specbtn:hover, .specbtn.has { opacity: 1; }
   .specpop-h small { font-family: 'EB Garamond'; font-weight: 400; text-transform: none; letter-spacing: 0; color: var(--ink-soft); }
@@ -2016,9 +2014,8 @@ html[data-theme='classico'][data-fundo="ficha"] body.page-ficha .sheet-frame {
     /* o sumário flutuante vira redundância com as abas */
     body.ficha-abas #otp-fab, body.ficha-abas #otp-panel { display: none; }
 
-    /* linhas de toque: 48px por linha, dado de 44px à direita */
+    /* linhas de toque: 48px por linha */
     body.ficha-abas .trow { min-height: 48px; align-items: center; }
-    body.ficha-abas .trow .rollv { min-width: 44px; min-height: 44px; }
     body.ficha-abas .trow .specbtn { min-width: 36px; min-height: 44px; }
 
     /* Listas em passo de 1,5rem: a linha tem 1,5rem de altura e nada entre uma e
@@ -2035,7 +2032,7 @@ html[data-theme='classico'][data-fundo="ficha"] body.page-ficha .sheet-frame {
       min-height: 1.5rem; height: 1.5rem; line-height: 1.5rem; padding: 0; }
     body.ficha-abas #power .trow:has(.dots[data-kind="centelha"]) { height: auto; }
     body.ficha-abas :is(#attrs, #skills, #secondary) .hgrid { row-gap: 0; }
-    body.ficha-abas :is(#attrs, #skills, #secondary, #power) .trow :is(.rollv, .specbtn) {
+    body.ficha-abas :is(#attrs, #skills, #secondary, #power) .trow .specbtn {
       min-width: 24px; min-height: 24px; }        /* mínimo de alvo da WCAG 2.5.8 */
     /* O ponto continua com 15px de círculo, mas o alvo de toque ocupa a altura inteira
        da linha por um pseudo-elemento. Só na vertical: na horizontal os pontos têm 3px
@@ -2079,7 +2076,7 @@ html[data-theme='classico'][data-fundo="ficha"] body.page-ficha .sheet-frame {
   @media print {
     .ftab { display: contents !important; }
     .fdeck, .fx-bar { display: none !important; }
-    .sidebar, .topbar, .scrim, #consulta, #otp-fab, #otp-panel, .busca-modal, .ref-pop, .xp-btns, .rollv, .rolador, .skip { display: none !important; }
+    .sidebar, .topbar, .scrim, #consulta, #otp-fab, #otp-panel, .busca-modal, .ref-pop, .xp-btns, .rolador, .skip { display: none !important; }
     .shell { display: block !important; } .content { padding: 0 !important; }
     .cam-body { display: block !important; }
     /* o cartão de hover não existe no papel: cada Arte imprime os níveis alcançados,
