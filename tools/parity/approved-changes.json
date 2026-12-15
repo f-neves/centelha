@@ -1384,6 +1384,32 @@
         ]
       },
       {
+        "at": 10,
+        "questions": [
+          191
+        ],
+        "before": [
+          {
+            "k": "li",
+            "c": "",
+            "t": "\u0001Habilidades e Especialidades.\u0001 Vale o máximo normal da ficha, \u00016\u0001. As Habilidades secundárias custam menos e cobrem nichos. Cada Especialidade afia um escopo estreito de uma Habilidade."
+          }
+        ],
+        "after": [
+          {
+            "k": "li",
+            "c": "",
+            "t": "\u0001Habilidades e Especialidades.\u0001 Vale o máximo normal da ficha, \u00016\u0001. Com Centelha 7 ou mais, as Habilidades passam de 6, até a Centelha (ver \u0001Atributos\u0001). As Habilidades secundárias custam menos e cobrem nichos. Cada Especialidade afia um escopo estreito de uma Habilidade.",
+            "l": [
+              [
+                "Atributos",
+                "regras/atributos"
+              ]
+            ]
+          }
+        ]
+      },
+      {
         "at": 15,
         "questions": [
           186
@@ -1664,6 +1690,42 @@
       }
     ],
     "regras/habilidades": [
+      {
+        "at": 2,
+        "questions": [
+          191
+        ],
+        "before": [
+          {
+            "k": "p",
+            "c": "",
+            "t": "Se o \u0001Atributo\u0001 é o que você é, a Habilidade é o que você aprendeu a fazer. Elas vão de \u00010 a 6\u0001 e cobrem o tronco do que um aventureiro faz. São 24, em quatro grupos de seis.",
+            "l": [
+              [
+                "Atributo",
+                "regras/atributos"
+              ]
+            ]
+          }
+        ],
+        "after": [
+          {
+            "k": "p",
+            "c": "",
+            "t": "Se o \u0001Atributo\u0001 é o que você é, a Habilidade é o que você aprendeu a fazer. Elas vão de \u00010 a 6\u0001 (passam de 6 só com Centelha 7 ou mais, até a Centelha; ver \u0001Atributos\u0001) e cobrem o tronco do que um aventureiro faz. São 24, em quatro grupos de seis.",
+            "l": [
+              [
+                "Atributo",
+                "regras/atributos"
+              ],
+              [
+                "Atributos",
+                "regras/atributos"
+              ]
+            ]
+          }
+        ]
+      },
       {
         "at": 19,
         "questions": [
