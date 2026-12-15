@@ -1,4 +1,5 @@
-//! A página `entrar/` (tarefa 081): a entrada **por link no e-mail** (R41), sem senha.
+//! A página `entrar/` (tarefa 081): a entrada **por link no e-mail** (R41), sem senha, ou pelo
+//! código que vem no mesmo e-mail, para quem não abre o link no aparelho onde quer entrar.
 //!
 //! O gerador desenha a casca inteira (o aviso de configuração, o formulário e o quadro de quem já entrou); o
 //! pacote da conta (`centelha-conta`, sem Leptos) é carregado por um `<script type="module">` desta
@@ -26,6 +27,9 @@ pub mod ids {
     pub const FORM: &str = "entrar-form";
     pub const EMAIL: &str = "entrar-email";
     pub const SEND: &str = "entrar-enviar";
+    pub const CODE_FORM: &str = "entrar-codigo-form";
+    pub const CODE: &str = "entrar-codigo";
+    pub const CODE_SEND: &str = "entrar-codigo-enviar";
     pub const NOTICE: &str = "entrar-aviso";
     pub const LOGGED: &str = "entrar-logado";
     pub const LOGGED_EMAIL: &str = "entrar-logado-email";
@@ -90,6 +94,24 @@ pub fn EntrarPage(base: String) -> impl IntoView {
                     <p class="muted">
                         "A entrada por link vale só para contas que já existem; ela não cria conta."
                     </p>
+                </form>
+                <form class="entrar-form" id=ids::CODE_FORM novalidate>
+                    <p>
+                        <label for=ids::CODE>"Ou digite o código que veio no mesmo e-mail"</label>
+                        <input
+                            type="text"
+                            id=ids::CODE
+                            name="codigo"
+                            autocomplete="one-time-code"
+                            inputmode="numeric"
+                            maxlength="14"
+                            spellcheck="false"
+                        />
+                    </p>
+                    <p class="muted">
+                        "Serve para entrar quando o e-mail está em outro aparelho: escreva o seu e-mail acima e o código aqui."
+                    </p>
+                    <p><button type="submit" class="btn" id=ids::CODE_SEND>"Entrar com o código"</button></p>
                 </form>
                 <p class="entrar-aviso" id=ids::NOTICE role="status"></p>
             </div>

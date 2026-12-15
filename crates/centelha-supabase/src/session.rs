@@ -53,8 +53,9 @@ use crate::{Client, Config, Error};
 mod link;
 
 pub use link::{
-    AuthError, AuthErrorKind, LoginLinkProblem, classify_login_link_error, login_link_message,
-    login_link_sent_message, login_link_url_error, sign_in_with_otp_request,
+    AuthError, AuthErrorKind, LoginCodeProblem, LoginLinkProblem, classify_login_code_error,
+    classify_login_link_error, code_is_plausible, login_code_message, login_link_message,
+    login_link_sent_message, login_link_url_error, sign_in_with_otp_request, verify_otp_request,
 };
 
 /// A margem antes do vencimento em que a sessão já se renova (`EXPIRY_MARGIN_MS`).

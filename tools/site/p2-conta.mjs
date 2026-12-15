@@ -15,7 +15,10 @@
 //                          link (corpo e endereço de retorno), a espera de 60 s e o segundo clique que não pede;
 //                          `?proximo=` de dentro fica guardado e o de fora é recusado; o limite de e-mails do
 //                          projeto vira o texto em português;
-//   entrar com sessão      o aviso de quem já entrou, com o e-mail, e o Sair;
+//   entrar código          o código do mesmo e-mail: o formulário do código aparece com o do link; o código fora do
+//                          formato não pede nada; o errado diz que está errado ou venceu, em português; o certo
+//                          (com espaço no meio) guarda a sessão e vai para o `?proximo=` de dentro;
+//   entrar com sessão      o aviso de quem já entrou, com o e-mail, e o Sair; os dois formulários somem;
 //   entrar retorno         o retorno do link (`#access_token=...`) confere o usuário no servidor, guarda a sessão,
 //                          limpa a `#` e vai para o `?proximo=` de dentro; o de fora vai ao início do site; o link
 //                          vencido diz que venceu;
@@ -31,7 +34,7 @@
 // As entradas rodam em abas ao mesmo tempo: cada uma conta os pedidos da PRÓPRIA aba (o que o navegador mandou ao
 // servidor falso), e não a lista global do servidor, que mistura as outras. A barra das outras páginas (sem
 // sessão: "Entrar", sem `data-sessao`) já é conferida em toda página pelo `hydration.mjs`.
-import { ACCOUNT_LINK_SHOWN, BAR_READ, NO_CONFIG_HEADER, expectedBarLabel, fakeUser } from './p2-sessao.mjs';
+import { ACCOUNT_LINK_SHOWN, BAR_READ, FAKE_CODE, NO_CONFIG_HEADER, expectedBarLabel, fakeUser } from './p2-sessao.mjs';
 
 /** A página do livro onde a barra é conferida. */
 const BOOK = 'regras/combate/';
@@ -42,6 +45,7 @@ export const ACCOUNT_ENTRIES = [
   { rel: BOOK, part: null, viewer: 'barra com sessão' },
   { rel: BOOK, part: null, viewer: 'barra sem nome' },
   { rel: 'entrar/', part: null, viewer: 'entrar sem sessão' },
+  { rel: 'entrar/', part: null, viewer: 'entrar código' },
   { rel: 'entrar/', part: null, viewer: 'entrar com sessão' },
   { rel: 'entrar/', part: null, viewer: 'entrar retorno' },
   { rel: 'entrar/', part: null, viewer: 'entrar vencida recusada' },
@@ -220,6 +224,47 @@ export async function checkAccountPart(env, rel, ctx, viewer) {
     return summary;
   }
 
+  if (viewer === 'entrar código') {
+    const destination = `${env.base}${BOOK}?aba=pers`;
+    const { page, hydrateMs } = await open(`${rel}?proximo=${encodeURIComponent(destination)}`, { ready: READY });
+    summary = `ilhas em ${hydrateMs} ms`;
+    if (!(await ev(page, "document.getElementById('entrar-codigo-form').getClientRects().length"))) problem('sem sessão o formulário do código devia aparecer');
+    const field = await ev(page, "(() => { const c = document.getElementById('entrar-codigo'); return c.inputMode + ' ' + c.autocomplete; })()");
+    if (field !== 'numeric one-time-code') problem(`o campo do código: ${field}`);
+    // o campo do código com o estilo do campo de e-mail (tarefa 130), no tema escuro, a 1280 e a 375
+    const themeBefore = await ev(page, 'document.documentElement.dataset.theme');
+    await ev(page, "document.documentElement.dataset.theme = 'escuro'");
+    for (const width of [1280, 375]) {
+      await page.send('Emulation.setDeviceMetricsOverride', { width, height: 900, deviceScaleFactor: 1, mobile: width < 900 });
+      const look = await ev(page, "(() => { const c = getComputedStyle(document.getElementById('entrar-codigo')); return { fundo: c.backgroundColor, borda: c.borderTopWidth + ' ' + c.borderTopStyle, canto: c.borderTopLeftRadius, altura: c.minHeight }; })()");
+      if (look.fundo !== 'rgb(21, 23, 28)' || look.borda !== '1px solid' || look.canto !== '6px' || look.altura !== '44px') problem(`o campo do código no tema escuro a ${width} px: ${JSON.stringify(look)}`);
+    }
+    await page.send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 900, deviceScaleFactor: 1, mobile: false });
+    await ev(page, `document.documentElement.dataset.theme = ${JSON.stringify(themeBefore)}`);
+    const typeCode = (email, code) => ev(page, `(() => { document.getElementById('entrar-email').value = ${JSON.stringify(email)}; document.getElementById('entrar-codigo').value = ${JSON.stringify(code)}; document.getElementById('entrar-codigo-enviar').click(); })()`);
+    const email = 'ana.codigo@exemplo.invalid';
+    // os pedidos do código deste e-mail, com o corpo (a lista da aba não guarda o corpo)
+    const verifies = () => fakeAuth.requests.filter((r) => r.path === '/auth/v1/verify' && JSON.parse(r.body || '{}').email === email);
+    await typeCode(email, '12345');
+    await sleep(300);
+    if (verifies().length) problem('o código fora do formato pediu ao servidor');
+    if (!/código que veio no e-mail \(de 6 a 10 números\)/.test((await text(page, '#entrar-aviso')) ?? '')) problem(`aviso do código fora do formato: ${await text(page, '#entrar-aviso')}`);
+    await typeCode(email, '654321');
+    await page.waitFor("document.getElementById('entrar-aviso').textContent.includes('venceu')", 10000).catch(() => {});
+    const wrong = (await text(page, '#entrar-aviso')) ?? '';
+    if (!/está errado, venceu ou já foi usado/.test(wrong) || /expired|invalid/i.test(wrong)) problem(`o código errado: ${wrong}`);
+    if ((await stored(page)) !== null) problem('o código errado guardou uma sessão');
+    await typeCode(email, `${FAKE_CODE.slice(0, 3)} ${FAKE_CODE.slice(3)}`);
+    let why = '';
+    const arrived = await page.waitFor(`location.pathname + location.search === ${JSON.stringify(destination)}`, 15000).then(() => true, (e) => { why = String(e?.message ?? e); return false; });
+    if (!arrived) problem(`o código certo foi para ${await ev(page, 'location.href').catch(() => '?')}, e devia ir a ${destination} (${why})`);
+    const sent = verifies().map((c) => JSON.parse(c.body || '{}'));
+    if (sent.length !== 2 || sent.some((b) => b.type !== 'email' || b.email !== email) || sent[1]?.token !== FAKE_CODE) problem(`os pedidos do código: ${JSON.stringify(sent)}`);
+    const saved = (await stored(page)) ?? '';
+    if (arrived && !saved.includes('"access_token"')) problem('o código certo não guardou a sessão na chave do supabase-js');
+    return summary;
+  }
+
   if (viewer === 'entrar com sessão') {
     const user = fakeUser('Ana', 'ana@exemplo.invalid');
     const scenario = fakeAuth.register({ user });
@@ -228,6 +273,7 @@ export async function checkAccountPart(env, rel, ctx, viewer) {
     summary = `ilhas em ${hydrateMs} ms`;
     const hidden = (id) => ev(page, `document.getElementById(${JSON.stringify(id)}).hidden`);
     if ((await hidden('entrar-logado')) !== false || (await ev(page, "document.getElementById('entrar-form').getClientRects().length")) !== 0) problem('com sessão o quadro de quem entrou devia aparecer e o formulário sumir');
+    if ((await ev(page, "document.getElementById('entrar-codigo-form').getClientRects().length")) !== 0) problem('com sessão o formulário do código devia sumir');
     if ((await text(page, '#entrar-logado-email')) !== user.email) problem(`o e-mail do aviso: ${await text(page, '#entrar-logado-email')}`);
     if (callsTo('/auth/v1/otp').length) problem('quem já entrou pediu um link');
     await ev(page, "document.getElementById('entrar-sair').click()");

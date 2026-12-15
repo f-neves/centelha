@@ -12,6 +12,12 @@ pub const FORM: &str = "entrar-form";
 pub const EMAIL: &str = "entrar-email";
 /// O botão que pede o link.
 pub const SEND: &str = "entrar-enviar";
+/// O formulário do código que veio no mesmo e-mail do link.
+pub const CODE_FORM: &str = "entrar-codigo-form";
+/// O campo do código.
+pub const CODE: &str = "entrar-codigo";
+/// O botão que entra com o código.
+pub const CODE_SEND: &str = "entrar-codigo-enviar";
 /// A linha de aviso (`role="status"`): o link saiu, o erro, a espera.
 pub const NOTICE: &str = "entrar-aviso";
 /// O quadro de "você já entrou" (escondido até haver sessão).
@@ -22,11 +28,14 @@ pub const LOGGED_EMAIL: &str = "entrar-logado-email";
 pub const SIGN_OUT: &str = "entrar-sair";
 
 /// Todos, na ordem da página.
-pub const ALL: [&str; 8] = [
+pub const ALL: [&str; 11] = [
     ROOT,
     FORM,
     EMAIL,
     SEND,
+    CODE_FORM,
+    CODE,
+    CODE_SEND,
     NOTICE,
     LOGGED,
     LOGGED_EMAIL,
@@ -45,3 +54,6 @@ pub const NEXT_KEY: &str = "centelha:entrar:proximo";
 
 /// O texto do botão que pede o link.
 pub const SEND_LABEL: &str = "Enviar o link";
+
+/// O texto do botão que entra com o código.
+pub const CODE_SEND_LABEL: &str = "Entrar com o código";

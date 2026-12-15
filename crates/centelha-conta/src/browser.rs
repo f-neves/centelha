@@ -2,7 +2,7 @@
 //! e exporta as funções que o JavaScript chama.
 //!
 //! - `conta_montar_entrada()`: a página `entrar/` a chama depois de carregar o pacote. Lê o retorno do
-//!   link, mostra quem já entrou ou liga o formulário.
+//!   link, mostra quem já entrou ou liga os formulários (o do link e o do código do mesmo e-mail).
 //! - `conta_sair()`: a barra do site a chama no clique em "Sair", depois de carregar o pacote.
 //! - `conta_montar_mesas(base)`: a página `mesas/` a chama depois de carregar o pacote; a tela é a de
 //!   `centelha_telas::mesas`, com o `MesasApi` desta sessão.
@@ -22,7 +22,7 @@ use centelha_conta_api::browser::{
     BrowserStorage, client, document, ficha_api, mesas_api, now_ms, window,
 };
 use centelha_conta_api::ids;
-use centelha_conta_api::login::{self, ReturnResult, SendResult, SignOut, Who};
+use centelha_conta_api::login::{self, CodeResult, ReturnResult, SendResult, SignOut, Who};
 use centelha_conta_api::next;
 use centelha_supabase::{
     Auth, Client, DiaryContext, FetchTransport, SessionStorage, TableFilesContext,
@@ -51,6 +51,9 @@ struct Page {
     form: Element,
     email: HtmlInputElement,
     send: HtmlButtonElement,
+    code_form: Element,
+    code: HtmlInputElement,
+    code_send: HtmlButtonElement,
     notice: Element,
     logged: Element,
     logged_email: Element,
@@ -66,6 +69,9 @@ impl Page {
             form: by(ids::FORM)?,
             email: by(ids::EMAIL)?.dyn_into().ok()?,
             send: by(ids::SEND)?.dyn_into().ok()?,
+            code_form: by(ids::CODE_FORM)?,
+            code: by(ids::CODE)?.dyn_into().ok()?,
+            code_send: by(ids::CODE_SEND)?.dyn_into().ok()?,
             notice: by(ids::NOTICE)?,
             logged: by(ids::LOGGED)?,
             logged_email: by(ids::LOGGED_EMAIL)?,
@@ -90,12 +96,15 @@ impl Page {
         self.say(login::NOT_AVAILABLE_TEXT);
         self.send.set_disabled(true);
         self.email.set_disabled(true);
+        self.code_send.set_disabled(true);
+        self.code.set_disabled(true);
     }
 
     fn show_logged(&self, email: Option<&str>) {
         self.logged_email.set_text_content(email);
         let _ = self.logged.remove_attribute("hidden");
         let _ = self.form.set_attribute("hidden", "");
+        let _ = self.code_form.set_attribute("hidden", "");
     }
 
     /// O botão espera `seconds` segundos antes de deixar pedir outro link.
@@ -197,6 +206,36 @@ async fn submit(page: &Page, client: &Client<FetchTransport>) {
     }
 }
 
+/// Entra com o código do mesmo e-mail do link: com a sessão guardada, vai para o destino, como o retorno do link.
+async fn submit_code(page: &Page, client: &Client<FetchTransport>) {
+    if page.code_send.disabled() {
+        return;
+    }
+    page.code_send.set_disabled(true);
+    page.say("Conferindo o código…");
+    let wanted = query_param("proximo").or_else(stored_next);
+    match login::verify_code(
+        &Auth::new(BrowserStorage),
+        client,
+        &page.email.value(),
+        &page.code.value(),
+        now_ms(),
+        wanted.as_deref(),
+        &page.base,
+    )
+    .await
+    {
+        CodeResult::Entered { go_to: to } => {
+            BrowserStorage.remove(ids::NEXT_KEY);
+            go_to(&to);
+        }
+        CodeResult::Failed { message } | CodeResult::Invalid { message } => {
+            page.say(&message);
+            page.code_send.set_disabled(false);
+        }
+    }
+}
+
 fn wire_form(page: &Page, client: &Rc<Client<FetchTransport>>) {
     let (p, c) = (page.clone(), Rc::clone(client));
     let on_submit = Closure::<dyn FnMut(Event)>::new(move |e: Event| {
@@ -208,6 +247,16 @@ fn wire_form(page: &Page, client: &Rc<Client<FetchTransport>>) {
         .form
         .add_event_listener_with_callback("submit", on_submit.as_ref().unchecked_ref());
     on_submit.forget();
+    let (p, c) = (page.clone(), Rc::clone(client));
+    let on_code = Closure::<dyn FnMut(Event)>::new(move |e: Event| {
+        e.prevent_default();
+        let (p, c) = (p.clone(), Rc::clone(&c));
+        spawn_local(async move { submit_code(&p, &c).await });
+    });
+    let _ = page
+        .code_form
+        .add_event_listener_with_callback("submit", on_code.as_ref().unchecked_ref());
+    on_code.forget();
 }
 
 fn wire_sign_out(page: &Page, client: &Rc<Client<FetchTransport>>) {
