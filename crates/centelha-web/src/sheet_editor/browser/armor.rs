@@ -367,16 +367,10 @@ impl Editor {
     }
 }
 
-/// O HTML do painel de Combate. Todo nome e toda nota vêm escapados (o site
-/// atual os interpola crus).
-fn combat_html(c: &centelha_engine::sheet::CombatPanel) -> String {
-    let mut h = String::new();
-    let _ = write!(
-        h,
-        "<div class=\"cmb\"><b>Conjunto em uso</b>: {}</div>",
-        escape(&c.set_name)
-    );
-    let damage = match &c.attack.damage {
+/// O dano do Ataque no painel de Combate. A arma sem dano também não raspa
+/// (resposta 185).
+fn damage_html(damage: &Damage) -> String {
+    match damage {
         Damage::None => "<b>não causa dano nem raspão</b>".to_owned(),
         Damage::Lines(lines) => {
             let text = lines
@@ -386,7 +380,19 @@ fn combat_html(c: &centelha_engine::sheet::CombatPanel) -> String {
                 .join(" · ");
             format!("dano <b>{}</b>", escape(&text))
         }
-    };
+    }
+}
+
+/// O HTML do painel de Combate. Todo nome e toda nota vêm escapados (o site
+/// atual os interpola crus).
+fn combat_html(c: &centelha_engine::sheet::CombatPanel) -> String {
+    let mut h = String::new();
+    let _ = write!(
+        h,
+        "<div class=\"cmb\"><b>Conjunto em uso</b>: {}</div>",
+        escape(&c.set_name)
+    );
+    let damage = damage_html(&c.attack.damage);
     let _ = write!(
         h,
         "<div class=\"cmb\"><b>Ataque</b>: {}, {}<b>{}</b> · {damage} · Velocidade {}</div>",
