@@ -2,7 +2,7 @@
 //! resta e as parcelas), o Perfil (nome, conceito, jogador e a Raça),
 //! Exportar, Importar, Resetar e guardar; as bolinhas dos Atributos, da
 //! Centelha, das Virtudes, da Vontade e da Aparência (clique e setas do
-//! teclado), o botão de rolar de cada Atributo e os números dos Derivados.
+//! teclado) e os números dos Derivados.
 //!
 //! Port do que `src/lib/ficha-engine.ts` (`montarFicha`) e
 //! `src/pages/ficha.astro` do site atual fazem nessa parte. Toda conta é do
@@ -2071,8 +2071,7 @@ mod browser {
             });
         }
 
-        // As bolinhas (o clique e as setas) e o botão de rolar, delegados
-        // como no site atual.
+        // As bolinhas (o clique e as setas), delegadas como no site atual.
         {
             let e = ed.clone();
             listen(document, "click", move |ev| {
@@ -2567,7 +2566,7 @@ mod browser {
                 );
             });
         }
-        // o fim do `init` com `readOnly`: Importar, Resetar e os botões de rolar somem
+        // o fim do `init` com `readOnly`: Importar e Resetar somem
         if read_only {
             saved::hide_editing(document);
         }

@@ -527,6 +527,9 @@ fn spark_stops_at_six_and_a_saved_level_survives() {
     let opened_above = normalize_sheet(&t, &above, &mut || "piece".to_owned()).sheet;
     assert_eq!(opened_above["centelha"], json!(9));
     assert_eq!(num(trait_cap(&t, &opened_above, "arte2", None)), num(6.0));
+    // e as contas usam o nível gravado: a Energia ganha 2 por Centelha
+    let at_nine = sheet_numbers(t.sheet_tables(), &opened_above);
+    assert_eq!(num(at_nine.energy - at_six.energy), num(6.0));
     let mut technique = techniques
         .into_iter()
         .find(|t| num(t.level) == num(6.0))

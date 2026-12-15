@@ -2227,10 +2227,10 @@ async function checkSheetDots(page, read) {
   await key(`.dots[data-key="${virtue}"]`, 'ArrowLeft', 37);
   if ((await val('willpower')) !== will + 1) problems.push(`ficha, seta na Vontade: ${will} \u2192 ${await val('willpower')}`);
   if ((await val(virtue)) !== 1) problems.push(`ficha, a Virtude desceu do piso: ${await val(virtue)}`);
-  // O teto: no humano, cada Atributo tem 6 bolinhas e nenhuma acima do teto
-  // (a sétima só aparece na Raça com um Atributo que chega a 7).
-  const attrDots = await page.eval("[[...document.querySelectorAll('#attrs .dots')].map((s) => s.querySelectorAll('.dot').length).join(), document.querySelectorAll('#attrs .dot.cap').length]");
-  if (attrDots.join('|') !== '6,6,6,6,6,6,6,6,6|0') problems.push(`ficha, bolinhas dos Atributos no humano (por régua | acima do teto): ${attrDots.join('|')}`);
+  // O teto: toda régua de Atributo tem tantas bolinhas quanto o maior teto da
+  // ficha (6 + o modificador da Raça), e as de cima do teto de cada Atributo
+  // vêm marcadas. A parte 0 já trocou a Raça (a primeira diferente do humano).
+  problems.push(...(await sheetAttrDots(page, 'na Raça da ficha')));
   // O piso: clicar na primeira bolinha leva ao piso, não abaixo.
   const floor = await page.eval("+document.querySelector('.dots[data-key=\"forca\"]').getAttribute('aria-valuemin')");
   await click(page, '.dots[data-key="forca"] .dot[data-d="1"]');
@@ -2258,7 +2258,32 @@ async function checkSheetDots(page, read) {
   await page.waitFor("document.querySelectorAll('#derived .derv').length === 16", 10000).catch(() => {});
   const after = { spent: (await read()).spent, destreza: await val('destreza'), willpower: await val('willpower'), forca: await val('forca'), centelha: await val('centelha'), collapsed: await collapsed(), dodge: await derived('Defesa (Esquiva)') };
   if (JSON.stringify(before) !== JSON.stringify(after)) problems.push(`ficha, as bolinhas ao recarregar: antes ${JSON.stringify(before)}, depois ${JSON.stringify(after)}`);
+  // A troca de Raça redesenha as réguas: no humano, 6 bolinhas e nenhuma
+  // acima do teto; de volta à Raça de antes, como antes.
+  const race = await page.eval("document.getElementById('raca-sel').value");
+  const setRace = (id) => page.eval(`(() => { const s = document.getElementById('raca-sel'); s.value = ${JSON.stringify(id)}; s.dispatchEvent(new Event('change')); return s.value; })()`);
+  await setRace('humano');
+  problems.push(...(await sheetAttrDots(page, 'trocada para humano')));
+  await setRace(race);
+  problems.push(...(await sheetAttrDots(page, `de volta a ${race}`)));
   return problems;
+}
+
+// As réguas de Atributo da ficha contra o `racas.json`: todas com o maior teto
+// da Raça escolhida (6 + modificador) e as bolinhas acima do teto de cada
+// Atributo marcadas com `.cap`.
+async function sheetAttrDots(page, when) {
+  const races = JSON.parse(readFileSync(new URL('../../content/data/racas.json', import.meta.url), 'utf8'));
+  let got;
+  const want = async () => {
+    const id = await page.eval("document.getElementById('raca-sel').value");
+    const mods = races.find((r) => r.id === id)?.atributos ?? {};
+    got = await page.eval("[...document.querySelectorAll('#attrs .dots')].map((s) => [s.dataset.key, s.querySelectorAll('.dot').length, s.querySelectorAll('.dot.cap').length])");
+    const top = Math.max(6, ...got.map(([k]) => 6 + (mods[k] ?? 0)));
+    return got.length === 9 && got.every(([k, n, c]) => n === top && c === top - (6 + (mods[k] ?? 0)));
+  };
+  if ((await untilTrue(want)) === null) return [late(`ficha, bolinhas dos Atributos ${when} (chave, bolinhas, acima do teto): ${JSON.stringify(got)}`)];
+  return [];
 }
 
 // As contagens da ficha tiradas do conteúdo (`content/data`), para a Prova 2 não ficar velha a cada Habilidade nova:
