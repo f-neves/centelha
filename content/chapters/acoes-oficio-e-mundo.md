@@ -112,7 +112,7 @@ A espada serve de gabarito da régua inteira:
 
 A subida do intervalo na Ótima é o que impede a peça fina de sair no ritmo da peça de tropa.
 
-A última linha mostra o teto do sistema funcionando. A soma máxima de um humano é 12, o que dá média 18. Contra a Dificuldade 16, são dois pontos por semana, ou seja 37 semanas.
+A última linha mostra o teto do sistema funcionando. A soma máxima de um humano sem ponto sobrenatural é 12, o que dá média 18. Contra a Dificuldade 16, são dois pontos por semana, ou seja 37 semanas.
 
 **Uma espada Excelente pede Ferreiro 6, e as contas da tabela são as do mestre de soma máxima humana (12).** Numa forja de vila ele leva 37 semanas; com soma 11, avança um ponto por semana e leva 74. Na oficina de mestre da régua abaixo, a Dificuldade cai para 12: são seis pontos por semana, cerca de 12 semanas. (A Técnica Obra Fina, logo adiante, muda essa conta.)
 

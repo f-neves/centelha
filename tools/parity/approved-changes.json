@@ -126,6 +126,26 @@
     ],
     "regras/acoes-corpo-e-movimento": [
       {
+        "at": 27,
+        "questions": [
+          191
+        ],
+        "before": [
+          {
+            "k": "p",
+            "c": "",
+            "t": "Uma pessoa comum (Vigor 2, Atletismo e Natação 0) nada a \u00010,8 m/s\u0001. O teto humano (Vigor, Atletismo e Natação 6) é de \u00012,4 m/s\u0001. A armadura pesa mais na água do que em terra: cada ponto de penalidade de movimento (a metade da penalidade da armadura e do escudo, para baixo) tira \u000140%\u0001 da velocidade de uma casa que a ficha mostra, e com três pontos ela zera. O resultado se arredonda de novo a uma casa. Penalidade 2 ou 3 tira 40%; 4 ou 5, 80%; 6, tudo."
+          }
+        ],
+        "after": [
+          {
+            "k": "p",
+            "c": "",
+            "t": "Uma pessoa comum (Vigor 2, Atletismo e Natação 0) nada a \u00010,8 m/s\u0001. O teto humano sem ponto sobrenatural (Vigor, Atletismo e Natação 6) é de \u00012,4 m/s\u0001. A armadura pesa mais na água do que em terra: cada ponto de penalidade de movimento (a metade da penalidade da armadura e do escudo, para baixo) tira \u000140%\u0001 da velocidade de uma casa que a ficha mostra, e com três pontos ela zera. O resultado se arredonda de novo a uma casa. Penalidade 2 ou 3 tira 40%; 4 ou 5, 80%; 6, tudo."
+          }
+        ]
+      },
+      {
         "at": 78,
         "questions": [
           178
@@ -146,6 +166,31 @@
         ]
       },
       {
+        "at": 158,
+        "questions": [
+          191
+        ],
+        "before": [
+          {
+            "k": "tr",
+            "c": "",
+            "t": "\u0001\u0001Meio-Orc\u0001\u0001 | \u000190 kg\u0001 | \u000178 kg\u0001 | \u000195 kg\u0001 | \u0001116 kg\u0001 | \u0001141 kg\u0001 | \u0001172 kg\u0001 | \u0001209 kg\u0001 | \u0001255 kg\u0001"
+          }
+        ],
+        "after": [
+          {
+            "k": "tr",
+            "c": "",
+            "t": "\u0001\u0001Meio-Orc\u0001\u0001 | \u000190 kg\u0001 | \u000178 kg\u0001 | \u000195 kg\u0001 | \u0001116 kg\u0001 | \u0001141 kg\u0001 | \u0001172 kg\u0001 | \u0001209 kg\u0001 | \u0001255 kg\u0001"
+          },
+          {
+            "k": "p",
+            "c": "",
+            "t": "A tabela para na Força 6, o teto sem ponto sobrenatural. Acima dela, a fórmula continua a mesma."
+          }
+        ]
+      },
+      {
         "at": 187,
         "questions": [
           180
@@ -162,6 +207,71 @@
             "k": "p",
             "c": "",
             "t": "A conta é \u0001velocidade = 1 − (peso ÷ (3P/4))^1,5\u0001 até o peso 3P/4. Acima disso, a velocidade é 0. A ficha faz essa conta sozinha."
+          }
+        ]
+      },
+      {
+        "at": 194,
+        "questions": [
+          191
+        ],
+        "before": [
+          {
+            "k": "p",
+            "c": "",
+            "t": "\u0001FAA = Força × 2 + Atletismo + Arremesso\u0001, de 2 a 24."
+          }
+        ],
+        "after": [
+          {
+            "k": "p",
+            "c": "",
+            "t": "\u0001FAA = Força × 2 + Atletismo + Arremesso\u0001. Sem ponto sobrenatural, vai de 2 a 24; com ele, a tabela segue até \u000154\u0001 (Força 15 × 2 + Atletismo 12 + Arremesso 12), pela mesma fórmula."
+          }
+        ]
+      },
+      {
+        "at": 203,
+        "questions": [
+          191
+        ],
+        "before": [
+          {
+            "k": "tr",
+            "c": "",
+            "t": "\u0001\u000124\u0001\u0001 | \u000185 m\u0001 | \u000165 m\u0001 | \u000149 m\u0001 | \u000134 m\u0001"
+          }
+        ],
+        "after": [
+          {
+            "k": "tr",
+            "c": "",
+            "t": "\u0001\u000124\u0001\u0001 | \u000185 m\u0001 | \u000165 m\u0001 | \u000149 m\u0001 | \u000134 m\u0001"
+          },
+          {
+            "k": "tr",
+            "c": "",
+            "t": "\u0001\u000130\u0001\u0001 | \u0001100 m\u0001 | \u000176 m\u0001 | \u000157 m\u0001 | \u000140 m\u0001"
+          },
+          {
+            "k": "tr",
+            "c": "",
+            "t": "\u0001\u000136\u0001\u0001 | \u0001113 m\u0001 | \u000186 m\u0001 | \u000165 m\u0001 | \u000145 m\u0001"
+          },
+          {
+            "k": "tr",
+            "c": "",
+            "t": "\u0001\u000142\u0001\u0001 | \u0001126 m\u0001 | \u000196 m\u0001 | \u000173 m\u0001 | \u000150 m\u0001"
+          },
+          {
+            "k": "tr",
+            "c": "",
+            "t": "\u0001\u000148\u0001\u0001 | \u0001139 m\u0001 | \u0001105 m\u0001 | \u000180 m\u0001 | \u000155 m\u0001"
+          },
+          {
+            "k": "tr",
+            "c": "",
+            "t": "\u0001\u000154\u0001\u0001 | \u0001151 m\u0001 | \u0001114 m\u0001 | \u000187 m\u0001 | \u000160 m\u0001"
           }
         ]
       }
@@ -211,7 +321,8 @@
         "at": 19,
         "questions": [
           177,
-          179
+          179,
+          191
         ],
         "before": [
           {
@@ -224,7 +335,7 @@
           {
             "k": "p",
             "c": "",
-            "t": "Como o teto humano de Atributo + Habilidade é \u000112\u0001 (humanos não têm modificador racial, e o teto não conta os modificadores de raça: com o \u0001+1\u0001 racial a soma chega a 13), tudo de 25 para cima já pede Centelha, Proeza ou Arte. É por isso que esses dois degraus se chamam Herói e Semideus. Os de cima ficam além da faixa do Semideus."
+            "t": "Como o teto humano de Atributo + Habilidade, sem ponto sobrenatural, é \u000112\u0001 (humanos não têm modificador racial, e o teto não conta os modificadores de raça: com o \u0001+1\u0001 racial a soma chega a 13), tudo de 25 para cima já pede Centelha, Proeza ou Arte. É por isso que esses dois degraus se chamam Herói e Semideus. Os de cima ficam além da faixa do Semideus."
           }
         ]
       }
@@ -247,6 +358,26 @@
             "k": "tr",
             "c": "",
             "t": "\u0001Excelente\u0001 | \u00016\u0001 | \u000116\u0001 | \u000174\u0001 | \u0001semana\u0001 | \u0001mestre, 37 semanas em forja comum ou cerca de 12 em oficina de mestre\u0001"
+          }
+        ]
+      },
+      {
+        "at": 65,
+        "questions": [
+          191
+        ],
+        "before": [
+          {
+            "k": "p",
+            "c": "",
+            "t": "A última linha mostra o teto do sistema funcionando. A soma máxima de um humano é 12, o que dá média 18. Contra a Dificuldade 16, são dois pontos por semana, ou seja 37 semanas."
+          }
+        ],
+        "after": [
+          {
+            "k": "p",
+            "c": "",
+            "t": "A última linha mostra o teto do sistema funcionando. A soma máxima de um humano sem ponto sobrenatural é 12, o que dá média 18. Contra a Dificuldade 16, são dois pontos por semana, ou seja 37 semanas."
           }
         ]
       },
@@ -493,6 +624,26 @@
         ]
       },
       {
+        "at": 110,
+        "questions": [
+          191
+        ],
+        "before": [
+          {
+            "k": "p",
+            "c": "muted",
+            "t": "Força 1 é uma criança ou um pré-adolescente (um arco juvenil); Força 2, um adulto comum; Força 3, um adulto forte; Força 6, o máximo humano. As Forças 7 e 8 dão margem a personagens e criaturas muito fortes, com ganho pequeno, porque acima do humano o limite é o arco e a flecha. Força acima de 8 conta como 8, no alcance (esta tabela) e no dano. A Máxima maior do Composto, em qualquer Força, é intencional."
+          }
+        ],
+        "after": [
+          {
+            "k": "p",
+            "c": "muted",
+            "t": "Força 1 é uma criança ou um pré-adolescente (um arco juvenil); Força 2, um adulto comum; Força 3, um adulto forte; Força 6, o máximo humano. As Forças 7 e 8 dão margem a personagens e criaturas muito fortes, com ganho pequeno, porque acima do humano o limite é o arco e a flecha. Força acima de 8 conta como 8, no alcance (esta tabela) e no dano: o limite é do arco, e Força acima de 8 só rende com arma especializada. A Máxima maior do Composto, em qualquer Força, é intencional."
+          }
+        ]
+      },
+      {
         "at": 180,
         "questions": [
           174
@@ -515,9 +666,50 @@
     ],
     "regras/atributos": [
       {
+        "at": 16,
+        "questions": [
+          191
+        ],
+        "before": [
+          {
+            "k": "p",
+            "c": "",
+            "t": "Os Atributos são a matéria-prima do personagem: o que o corpo, o trato social e a mente conseguem fazer, antes de qualquer treino. São nove, em três tríades. Para um humano, vão de \u00011 a 6\u0001."
+          }
+        ],
+        "after": [
+          {
+            "k": "p",
+            "c": "",
+            "t": "Os Atributos são a matéria-prima do personagem: o que o corpo, o trato social e a mente conseguem fazer, antes de qualquer treino. São nove, em três tríades. Para um humano sem ponto sobrenatural, vão de \u00011 a 6\u0001."
+          }
+        ]
+      },
+      {
+        "at": 54,
+        "questions": [
+          191
+        ],
+        "before": [
+          {
+            "k": "p",
+            "c": "",
+            "t": "A faixa \u00011 a 6 é a régua mortal\u0001. O \u00016\u0001 é o ápice que um ser humano já alcançou. Valores de \u00017 a 12\u0001 são \u0001sobre-humanos\u0001: por exemplo, a força que dobra portões de ferro ou os sentidos que leem uma cidade num relance."
+          }
+        ],
+        "after": [
+          {
+            "k": "p",
+            "c": "",
+            "t": "A faixa \u00011 a 6 é a régua mortal\u0001. O \u00016\u0001 é o ápice que um ser humano já alcançou. Valores \u0001de 7 em diante\u0001 são \u0001sobre-humanos\u0001: por exemplo, a força que dobra portões de ferro ou os sentidos que leem uma cidade num relance."
+          }
+        ]
+      },
+      {
         "at": 55,
         "questions": [
-          168
+          168,
+          191
         ],
         "before": [
           {
@@ -534,13 +726,18 @@
                 "regras/centelha"
               ]
             ]
+          },
+          {
+            "k": "p",
+            "c": "muted",
+            "t": "Esta regra é do personagem. A criatura do bestiário não abre o sobre-humano pela Centelha, pois os Atributos dela já vêm na ficha."
           }
         ],
         "after": [
           {
             "k": "p",
             "c": "",
-            "t": "O teto normal é 6 na criação e para o mortal. A herança racial (\u0001Cap. VI\u0001) pode levar um Atributo a 7 mesmo em quem tem Centelha 0. A partir da \u0001Centelha 4\u0001, as \u0001Proezas\u0001 começam a abrir Atributos acima de 6. Quanto cada nível acima de 4 libera ainda está em calibração (ver \u0001Centelha\u0001).",
+            "t": "\u0001Pontos sobrenaturais.\u0001 O teto natural de cada Atributo é 6, ou o da raça (\u0001Cap. VI\u0001). A \u0001Centelha\u0001 rege a potência do corpo e abre os \u0001pontos sobrenaturais\u0001. Cada ponto sobrenatural é uma Proeza (ver \u0001As Proezas\u0001), e o teto dele é \u00013 + Centelha\u0001. O teto do Atributo é o maior entre o natural e 3 + Centelha. Vale também na criação.",
             "l": [
               [
                 "Cap. VI",
@@ -549,8 +746,57 @@
               [
                 "Centelha",
                 "regras/centelha"
+              ],
+              [
+                "As Proezas",
+                "caminhos"
               ]
             ]
+          },
+          {
+            "k": "p",
+            "c": "",
+            "t": "Em toda conta, o ponto sobrenatural vale o mesmo que o natural. A diferença está no que se vê: um halfling de Força 2 com dois pontos sobrenaturais tem Força 4, mas aparenta Força 2. Abaixo do teto natural, quem compra escolhe se o ponto é natural ou sobrenatural. Acima dele, só sobrenatural. Cada ponto sobrenatural custa \u00011 XP a mais\u0001 que o mesmo nível natural."
+          },
+          {
+            "k": "p",
+            "c": "",
+            "t": "Exemplos:"
+          },
+          {
+            "k": "li",
+            "c": "",
+            "t": "Com Centelha 1, qualquer um compra até 4 sobrenatural."
+          },
+          {
+            "k": "li",
+            "c": "",
+            "t": "O elfo (Vigor até 5) chega a Vigor 6 com Centelha 3."
+          },
+          {
+            "k": "li",
+            "c": "",
+            "t": "O humano passa de 6 na Centelha 4 e chega a 9 na Centelha 6."
+          },
+          {
+            "k": "li",
+            "c": "",
+            "t": "O orc (Força até 7) chega a Força 8 com Centelha 5."
+          },
+          {
+            "k": "p",
+            "c": "",
+            "t": "Se a Centelha baixa, os pontos acima do novo teto ficam apagados até ela voltar. O XP não se perde."
+          },
+          {
+            "k": "p",
+            "c": "",
+            "t": "As Habilidades do personagem, primárias e secundárias, passam de 6 só com Centelha 7 ou mais, até o nível da Centelha. Todo nível acima de 6 é sobrenatural, com o mesmo 1 XP a mais."
+          },
+          {
+            "k": "p",
+            "c": "muted",
+            "t": "Esta regra é do personagem. A criatura do bestiário não tem ponto sobrenatural, pois os Atributos dela já vêm na ficha."
           }
         ]
       }
@@ -580,7 +826,8 @@
         "at": 16,
         "questions": [
           168,
-          177
+          177,
+          191
         ],
         "before": [
           {
@@ -593,14 +840,15 @@
           {
             "k": "div",
             "c": "callout.regra",
-            "t": "\u0001Acima da Centelha 6\u0001A régua da Centelha continua até \u000112\u0001. Entre os seres dos degraus de 7 a 12 estão anjos maiores, senhores demoníacos, dragões ancestrais, o Tarrasque e divindades. Acima de 6, o personagem continua crescendo em todos os aspectos, cada vez mais depressa: ataque, dano, Absorção, Defesas, Energia, Mana e o resto. O nível máximo das Proezas continua sendo 6, e o portão é \u0001o nível N exige Centelha ≥ N\u0001. No bestiário, as Habilidades da criatura são limitadas pela Centelha: até a Centelha 6, o teto é 6; para cada ponto de Centelha acima de 6, a criatura pode ter uma Habilidade acima de 6, até o nível da Centelha (Centelha 7, uma Habilidade até 7; Centelha 8, até duas Habilidades até 8; Centelha 9, até três até 9, e assim por diante). Para personagens, o teto das Habilidades segue em 6. Na criatura, a Força e o Vigor passam de 6 pela física do corpo, e o resto dos Atributos só passa de 6 com a Centelha. \u0001Os seis degraus de cima têm nome\u0001: \u00017 · Ascendido\u0001, \u00018 · Patrono\u0001, \u00019 · Potestade\u0001, \u000110 · Titã\u0001, \u000111 · Divindade\u0001 e \u000112 · Primordial\u0001."
+            "t": "\u0001Acima da Centelha 6\u0001A régua da Centelha continua até \u000112\u0001. Entre os seres dos degraus de 7 a 12 estão anjos maiores, senhores demoníacos, dragões ancestrais, o Tarrasque e divindades. Acima de 6, o personagem continua crescendo em todos os aspectos, cada vez mais depressa: ataque, dano, Absorção, Defesas, Energia, Mana e o resto. O nível máximo das Proezas continua sendo 6, e o portão é \u0001o nível N exige Centelha ≥ N\u0001. No bestiário, as Habilidades da criatura são limitadas pela Centelha: até a Centelha 6, o teto é 6; para cada ponto de Centelha acima de 6, a criatura pode ter uma Habilidade acima de 6, até o nível da Centelha (Centelha 7, uma Habilidade até 7; Centelha 8, até duas Habilidades até 8; Centelha 9, até três até 9, e assim por diante). Para personagens, as Habilidades passam de 6 a partir da Centelha 7, até o nível da Centelha, e cada nível acima de 6 é sobrenatural (ver [Atributos](/regras/atributos)). Na criatura, a Força e o Vigor passam de 6 pela física do corpo, e o resto dos Atributos só passa de 6 com a Centelha. \u0001Os seis degraus de cima têm nome\u0001: \u00017 · Ascendido\u0001, \u00018 · Patrono\u0001, \u00019 · Potestade\u0001, \u000110 · Titã\u0001, \u000111 · Divindade\u0001 e \u000112 · Primordial\u0001."
           }
         ]
       },
       {
         "at": 22,
         "questions": [
-          168
+          168,
+          191
         ],
         "before": [
           {
@@ -635,7 +883,7 @@
           {
             "k": "p",
             "c": "",
-            "t": "\u00014 · Campeão.\u0001 Seus feitos já são conhecidos em muitos lugares. Ele começa a quebrar as leis da física. As técnicas viram coisa indecifrável para quem olha de fora. Ele enfrenta dezenas de inimigos ao mesmo tempo sem ser tragado pela maré. Seu intelecto e sua percepção alcançam patamares que beiram o sobrenatural. Suas \u0001Proezas chegam ao nível 4\u0001 e começam a abrir Atributos acima do teto mortal. É raro a ponto de talvez existir um em cada 250. Seu nome cruza reinos e suas histórias já começam a virar lenda."
+            "t": "\u00014 · Campeão.\u0001 Seus feitos já são conhecidos em muitos lugares. Ele começa a quebrar as leis da física. As técnicas viram coisa indecifrável para quem olha de fora. Ele enfrenta dezenas de inimigos ao mesmo tempo sem ser tragado pela maré. Seu intelecto e sua percepção alcançam patamares que beiram o sobrenatural. Suas \u0001Proezas chegam ao nível 4\u0001, e o humano passa do teto de 6 nos Atributos. É raro a ponto de talvez existir um em cada 250. Seu nome cruza reinos e suas histórias já começam a virar lenda."
           }
         ]
       },
@@ -660,9 +908,30 @@
         ]
       },
       {
+        "at": 31,
+        "questions": [
+          191
+        ],
+        "before": [
+          {
+            "k": "p",
+            "c": "",
+            "t": "A Iniciativa, a física e a social, não é jogada de Atributo + Habilidade nem de Atributo puro: é 1d6 mais uma soma fixa, e não leva Centelha, nem Especialidade, nem penalidade (de ferimento, de Desgaste, nem o −1d6 do feitiço guardado). O que muda o próprio Atributo entra na conta, como o Raciocínio rebaixado de quem guarda um feitiço. Um bônus que uma Proeza dá à Iniciativa pelo nome (Reflexos de Raio, Reflexos Premonitórios, Mente Rápida) soma na rolagem, e havendo dois vale o maior (os bônus de Proezas diferentes não somam entre si); a faixa de 2 a 18 é a de quem tem ficha e não tem esses bônus."
+          }
+        ],
+        "after": [
+          {
+            "k": "p",
+            "c": "",
+            "t": "A Iniciativa, a física e a social, não é jogada de Atributo + Habilidade nem de Atributo puro: é 1d6 mais uma soma fixa, e não leva Centelha, nem Especialidade, nem penalidade (de ferimento, de Desgaste, nem o −1d6 do feitiço guardado). O que muda o próprio Atributo entra na conta, como o Raciocínio rebaixado de quem guarda um feitiço. Um bônus que uma Proeza dá à Iniciativa pelo nome (Reflexos de Raio, Reflexos Premonitórios, Mente Rápida) soma na rolagem, e havendo dois vale o maior (os bônus de Proezas diferentes não somam entre si); a faixa de 2 a 18 é a de quem tem ficha e não tem esses bônus nem ponto sobrenatural."
+          }
+        ]
+      },
+      {
         "at": 36,
         "questions": [
-          168
+          168,
+          191
         ],
         "before": [
           {
@@ -675,7 +944,13 @@
           {
             "k": "p",
             "c": "",
-            "t": "\u0001Autoriza o sobre-humano (no personagem).\u0001 O teto normal dos Atributos é \u00016\u0001 na criação e para o mortal. A partir da \u0001Centelha 4\u0001, as \u0001Proezas\u0001 começam a abrir \u0001Atributos acima de 6\u0001. \u0001(Quanto cada nível de Centelha acima de 4 libera ainda está em calibração.)\u0001 A herança racial também pode levar um Atributo a 7, mesmo sem Centelha."
+            "t": "\u0001Autoriza o sobrenatural (no personagem).\u0001 O teto de cada Atributo é o maior entre o natural (\u00016\u0001, ou o da raça) e \u00013 + Centelha\u0001 (ver \u0001Atributos\u0001). A herança racial pode levar um Atributo a 7, mesmo sem Centelha.",
+            "l": [
+              [
+                "Atributos",
+                "regras/atributos"
+              ]
+            ]
           }
         ]
       },
@@ -738,6 +1013,38 @@
             "k": "p",
             "c": "",
             "t": "O \u0001Quase-Acerto\u0001 (errar por pouco com um ataque que pode causar dano ainda raspa) é \u0001regra opcional\u0001: o Mestre decide se a mesa a usa, e o que o livro diz sobre raspão vale quando ela usa."
+          }
+        ]
+      },
+      {
+        "at": 15,
+        "questions": [
+          191
+        ],
+        "before": [
+          {
+            "k": "p",
+            "c": "",
+            "t": "No início, cada um rola a \u0001Iniciativa = 1d6 + Raciocínio + Prontidão\u0001 (de 2 a 18 em quem tem ficha). A Iniciativa não leva Centelha, Especialidade nem penalidade (\u0001Cap. V\u0001). Você rola a Iniciativa \u0001uma vez só\u0001. Ela só diz \u0001em que Tick cada um entra na luta\u0001. Depois da entrada, vale o relógio de cada um.",
+            "l": [
+              [
+                "Cap. V",
+                "regras/centelha"
+              ]
+            ]
+          }
+        ],
+        "after": [
+          {
+            "k": "p",
+            "c": "",
+            "t": "No início, cada um rola a \u0001Iniciativa = 1d6 + Raciocínio + Prontidão\u0001 (de 2 a 18 em quem tem ficha e não tem ponto sobrenatural). A Iniciativa não leva Centelha, Especialidade nem penalidade (\u0001Cap. V\u0001). Você rola a Iniciativa \u0001uma vez só\u0001. Ela só diz \u0001em que Tick cada um entra na luta\u0001. Depois da entrada, vale o relógio de cada um.",
+            "l": [
+              [
+                "Cap. V",
+                "regras/centelha"
+              ]
+            ]
           }
         ]
       },
@@ -914,6 +1221,26 @@
         ]
       },
       {
+        "at": 279,
+        "questions": [
+          191
+        ],
+        "before": [
+          {
+            "k": "p",
+            "c": "",
+            "t": "Vai mais longe por Tick que o Deslocamento de Batalha: no Arranque, uns 40% a mais para a pessoa comum (3,5 m contra 2,5) e uns 60% para o teto humano (8 m contra 5); na Corrida, do 4º Tick em diante, mais que o dobro (5,5 m contra 2,5; 11,5 m contra 5). O preço é a guarda:"
+          }
+        ],
+        "after": [
+          {
+            "k": "p",
+            "c": "",
+            "t": "Vai mais longe por Tick que o Deslocamento de Batalha: no Arranque, uns 40% a mais para a pessoa comum (3,5 m contra 2,5) e uns 60% para o teto humano sem ponto sobrenatural (8 m contra 5); na Corrida, do 4º Tick em diante, mais que o dobro (5,5 m contra 2,5; 11,5 m contra 5). O preço é a guarda:"
+          }
+        ]
+      },
+      {
         "at": 294,
         "questions": [
           188
@@ -979,7 +1306,8 @@
         "at": 23,
         "questions": [
           167,
-          179
+          179,
+          191
         ],
         "before": [
           {
@@ -997,7 +1325,7 @@
           {
             "k": "p",
             "c": "muted",
-            "t": "A tabela termina em 12 porque esse é o teto humano (humanos não têm modificador racial, e o teto não conta os modificadores de raça: com o \u0001+1\u0001 racial a soma chega a 13). A régua segue sem teto e na mesma proporção. Com soma 14, você rola 7d6. Com soma 16, rola 8d6. A Centelha destrava as Proezas, que são árvores de Técnicas. As Artes são as linhas de feitiçaria do Arcano. São a Centelha, as Proezas e as Artes que permitem chegar a essas somas."
+            "t": "A tabela termina em 12 porque esse é o teto humano sem ponto sobrenatural (humanos não têm modificador racial, e o teto não conta os modificadores de raça: com o \u0001+1\u0001 racial a soma chega a 13). A régua segue sem teto e na mesma proporção. Com soma 14, você rola 7d6. Com soma 16, rola 8d6. A Centelha destrava as Proezas, que são árvores de Técnicas. As Artes são as linhas de feitiçaria do Arcano. São a Centelha, as Proezas e as Artes que permitem chegar a essas somas."
           },
           {
             "k": "p",
@@ -1051,7 +1379,8 @@
       {
         "at": 9,
         "questions": [
-          167
+          167,
+          191
         ],
         "before": [
           {
@@ -1064,7 +1393,39 @@
           {
             "k": "li",
             "c": "",
-            "t": "\u0001Atributos.\u0001 Suba do piso 1 (o Atributo com \u0001+1\u0001 racial começa em 2, de graça). Na criação vale o máximo normal da ficha, \u00016\u0001, ajustado pela raça. O Atributo com \u0001+1\u0001 racial vai até \u00017\u0001. O Atributo com \u0001−1\u0001 não passa de \u00015\u0001."
+            "t": "\u0001Atributos.\u0001 Suba do piso 1 (o Atributo com \u0001+1\u0001 racial começa em 2, de graça). O teto natural é \u00016\u0001, ajustado pela raça: o Atributo com \u0001+1\u0001 racial vai até \u00017\u0001, e o Atributo com \u0001−1\u0001 não passa de \u00015\u0001. Na criação vale o maior entre esse teto natural e \u00013 + Centelha\u0001, e o que passa do natural é ponto sobrenatural (ver \u0001Atributos\u0001). Com Centelha 4, por exemplo, qualquer Atributo chega a \u00017\u0001.",
+            "l": [
+              [
+                "Atributos",
+                "regras/atributos"
+              ]
+            ]
+          }
+        ]
+      },
+      {
+        "at": 10,
+        "questions": [
+          191
+        ],
+        "before": [
+          {
+            "k": "li",
+            "c": "",
+            "t": "\u0001Habilidades e Especialidades.\u0001 Vale o máximo normal da ficha, \u00016\u0001. As Habilidades secundárias custam menos e cobrem nichos. Cada Especialidade afia um escopo estreito de uma Habilidade."
+          }
+        ],
+        "after": [
+          {
+            "k": "li",
+            "c": "",
+            "t": "\u0001Habilidades e Especialidades.\u0001 Vale o máximo normal da ficha, \u00016\u0001. Com Centelha 7 ou mais, as Habilidades passam de 6, até a Centelha (ver \u0001Atributos\u0001). As Habilidades secundárias custam menos e cobrem nichos. Cada Especialidade afia um escopo estreito de uma Habilidade.",
+            "l": [
+              [
+                "Atributos",
+                "regras/atributos"
+              ]
+            ]
           }
         ]
       },
@@ -1125,6 +1486,31 @@
             "k": "p",
             "c": "",
             "t": "\u0001Atributos 1\u0001 (2 no Atributo com \u0001+1\u0001 racial) · \u0001Habilidades 0\u0001 · \u0001Virtudes 1\u0001 · \u0001Força de Vontade 0\u0001 · \u0001Aparência 0\u0001 · \u0001Centelha 0\u0001 · nenhuma \u0001Técnica\u0001."
+          }
+        ]
+      },
+      {
+        "at": 28,
+        "questions": [
+          191
+        ],
+        "before": [
+          {
+            "k": "tr",
+            "c": "",
+            "t": "\u0001Atributo\u0001 | \u00015 + (novo × 5)\u0001 | \u00011→2 = 15 · 2→3 = 20 · 3→4 = 25 · 5→6 = 35\u0001"
+          }
+        ],
+        "after": [
+          {
+            "k": "tr",
+            "c": "",
+            "t": "\u0001Atributo\u0001 | \u00015 + (novo × 5)\u0001 | \u00011→2 = 15 · 2→3 = 20 · 3→4 = 25 · 5→6 = 35\u0001"
+          },
+          {
+            "k": "tr",
+            "c": "",
+            "t": "\u0001Ponto sobrenatural (Atributo ou Habilidade)\u0001 | \u0001o mesmo nível natural + 1\u0001 | \u0001Atributo 6→7 = 41 · 7→8 = 46 · 8→9 = 51\u0001"
           }
         ]
       },
@@ -1197,7 +1583,8 @@
       {
         "at": 20,
         "questions": [
-          172
+          172,
+          191
         ],
         "before": [
           {
@@ -1210,7 +1597,7 @@
           {
             "k": "p",
             "c": "",
-            "t": "A bolsa é para o trabalho pontual fora da rotina de um ofício. É o caso de trabalho com sigilo, ilegal, perigoso ou recusado pelos profissionais, ou de quando não há profissional ao alcance. Acima de Dificuldade 20 nunca há: nenhum humano passa esses testes com segurança (a soma 12 só vence a Dificuldade 21 em cerca de 45% das vezes), e a tabela de Serviços para no Mestre de ofício (soma 12). Por exemplo, consertar a ponte da aldeia isolada, a dias de qualquer carpinteiro, é caso de bolsa, e não de Serviços."
+            "t": "A bolsa é para o trabalho pontual fora da rotina de um ofício. É o caso de trabalho com sigilo, ilegal, perigoso ou recusado pelos profissionais, ou de quando não há profissional ao alcance. Acima de Dificuldade 20 nunca há: nenhum humano sem ponto sobrenatural passa esses testes com segurança (a soma 12 só vence a Dificuldade 21 em cerca de 45% das vezes), e a tabela de Serviços para no Mestre de ofício (soma 12). Por exemplo, consertar a ponte da aldeia isolada, a dias de qualquer carpinteiro, é caso de bolsa, e não de Serviços."
           }
         ]
       },
@@ -1323,6 +1710,42 @@
       }
     ],
     "regras/habilidades": [
+      {
+        "at": 2,
+        "questions": [
+          191
+        ],
+        "before": [
+          {
+            "k": "p",
+            "c": "",
+            "t": "Se o \u0001Atributo\u0001 é o que você é, a Habilidade é o que você aprendeu a fazer. Elas vão de \u00010 a 6\u0001 e cobrem o tronco do que um aventureiro faz. São 24, em quatro grupos de seis.",
+            "l": [
+              [
+                "Atributo",
+                "regras/atributos"
+              ]
+            ]
+          }
+        ],
+        "after": [
+          {
+            "k": "p",
+            "c": "",
+            "t": "Se o \u0001Atributo\u0001 é o que você é, a Habilidade é o que você aprendeu a fazer. Elas vão de \u00010 a 6\u0001 (passam de 6 só com Centelha 7 ou mais, até a Centelha; ver \u0001Atributos\u0001) e cobrem o tronco do que um aventureiro faz. São 24, em quatro grupos de seis.",
+            "l": [
+              [
+                "Atributo",
+                "regras/atributos"
+              ],
+              [
+                "Atributos",
+                "regras/atributos"
+              ]
+            ]
+          }
+        ]
+      },
       {
         "at": 19,
         "questions": [
@@ -1576,7 +1999,8 @@
       {
         "at": 4,
         "questions": [
-          168
+          168,
+          191
         ],
         "before": [
           {
@@ -1589,14 +2013,15 @@
           {
             "k": "div",
             "c": "callout.regra",
-            "t": "\u0001Como ler um traço racial\u0001O \u0001\u0001+1\u0001 racial faz duas coisas\u0001, e é preciso ler as duas. Ele \u0001levanta o teto\u0001 daquele Atributo para \u00017\u0001, um ponto acima do teto humano de 6, mesmo em quem tem Centelha 0. Isso já vale na criação. O Atributo com o \u0001+1\u0001 pode ser comprado até 7 (Cap. XVIII). É o único ponto acima de 6 que a herança dá. A partir da Centelha 4, as Proezas podem abrir Atributos acima de 6 (ver Atributos e Centelha). O avanço por nível acima de 4 ainda está em calibração. O \u0001+1\u0001 também \u0001levanta o piso\u0001: aquele Atributo \u0001começa em 2\u0001 em vez de 1, e esse ponto \u0001vem de graça\u0001. O \u0001\u0001−1\u0001 racial\u0001 é diferente. Ele trava o Atributo em \u00015\u0001 e \u0001não mexe no piso\u0001, que continua sendo 1 como o de todo mundo. Fora o ponto de brinde, você compra cada nível com XP (Atributo = 5 + novo × 5)."
+            "t": "\u0001Como ler um traço racial\u0001O \u0001\u0001+1\u0001 racial faz duas coisas\u0001, e é preciso ler as duas. Ele \u0001levanta o teto\u0001 daquele Atributo para \u00017\u0001, um ponto acima do teto humano de 6, mesmo em quem tem Centelha 0. Isso já vale na criação. O Atributo com o \u0001+1\u0001 pode ser comprado até 7 (Cap. XVIII). É o único ponto acima de 6 que a herança dá. Os outros vêm da Centelha: o ponto sobrenatural vai até 3 + Centelha (ver Atributos). O \u0001+1\u0001 também \u0001levanta o piso\u0001: aquele Atributo \u0001começa em 2\u0001 em vez de 1, e esse ponto \u0001vem de graça\u0001. O \u0001\u0001−1\u0001 racial\u0001 é diferente. Ele trava o teto natural do Atributo em \u00015\u0001 (a Centelha 3 já leva esse Atributo a 6, com ponto sobrenatural) e \u0001não mexe no piso\u0001, que continua sendo 1 como o de todo mundo. Fora o ponto de brinde, você compra cada nível com XP (Atributo = 5 + novo × 5)."
           }
         ]
       },
       {
         "at": 14,
         "questions": [
-          168
+          168,
+          191
         ],
         "before": [
           {
@@ -1609,7 +2034,13 @@
           {
             "k": "li",
             "c": "",
-            "t": "\u0001Atributos:\u0001 todos os nove respeitam o teto comum (\u00016\u0001, na criação e para o mortal). A raça não sobe nenhum a 7 nem trava nenhum em 5. Em jogo, as Proezas começam a abrir Atributos acima de 6 a partir da Centelha 4."
+            "t": "\u0001Atributos:\u0001 todos os nove respeitam o teto comum (\u00016\u0001, sem ponto sobrenatural). A raça não sobe nenhum a 7 nem trava nenhum em 5. Na criação e em jogo, a Centelha abre pontos sobrenaturais até 3 + Centelha (ver \u0001Atributos\u0001).",
+            "l": [
+              [
+                "Atributos",
+                "regras/atributos"
+              ]
+            ]
           }
         ]
       },
@@ -1939,6 +2370,276 @@
           }
         ]
       }
+    ],
+    "caminhos": [
+      {
+        "at": 2,
+        "questions": [
+          191
+        ],
+        "before": [
+          {
+            "k": "p",
+            "c": "lead",
+            "t": "Tudo o que um personagem aprende de extraordinário (uma manobra marcial, um dom social, um sentido sobre-humano) é uma \u0001Técnica\u0001 de uma \u0001Proeza\u0001. Cada Proeza é uma árvore temática que cresce do mundano ao divino, e só floresce em quem tem \u0001Centelha\u0001.",
+            "l": [
+              [
+                "Técnica",
+                "glossario#tecnica"
+              ]
+            ]
+          }
+        ],
+        "after": [
+          {
+            "k": "p",
+            "c": "lead",
+            "t": "Tudo o que um personagem aprende de extraordinário (uma manobra marcial, um dom social, um sentido sobre-humano) é uma \u0001Técnica\u0001 de uma \u0001Proeza\u0001. Cada Proeza é uma árvore temática que cresce do mundano ao divino, e só floresce em quem tem \u0001Centelha\u0001.",
+            "l": [
+              [
+                "Técnica",
+                "glossario#tecnica"
+              ]
+            ]
+          },
+          {
+            "k": "div",
+            "c": "callout.regra",
+            "t": "\u0001Atributo sobrenatural\u0001Cada ponto sobrenatural de Atributo é uma Proeza daquele Atributo. O teto dele é \u00013 + Centelha\u0001, e o teto do Atributo é o maior entre o natural (6, ou o da raça) e 3 + Centelha, também na criação. O preço é o do degrau do Atributo mais 1 XP, sem outro preço de Proeza. Em toda conta, o ponto sobrenatural vale o mesmo que o natural: muda só o que se vê. Se a Centelha baixa, os pontos acima do novo teto ficam apagados até ela voltar, sem perder o XP. A regra completa está em \u0001Atributos\u0001.",
+            "l": [
+              [
+                "Atributos",
+                "regras/atributos"
+              ]
+            ]
+          }
+        ]
+      },
+      {
+        "at": 6,
+        "questions": [
+          191
+        ],
+        "before": [
+          {
+            "k": "h3",
+            "c": "",
+            "t": "Força"
+          }
+        ],
+        "after": [
+          {
+            "k": "h3",
+            "c": "",
+            "t": "Força"
+          },
+          {
+            "k": "p",
+            "c": "muted",
+            "t": "Força sobrenatural: acima do teto natural, até 3 + Centelha (7 com Centelha 4, 9 com Centelha 6), pelo degrau do Atributo mais 1 XP: o 7 custa 41 XP, o 8, 46, e o 9, 51."
+          }
+        ]
+      },
+      {
+        "at": 22,
+        "questions": [
+          191
+        ],
+        "before": [
+          {
+            "k": "h3",
+            "c": "",
+            "t": "Destreza"
+          }
+        ],
+        "after": [
+          {
+            "k": "h3",
+            "c": "",
+            "t": "Destreza"
+          },
+          {
+            "k": "p",
+            "c": "muted",
+            "t": "Destreza sobrenatural: acima do teto natural, até 3 + Centelha (7 com Centelha 4, 9 com Centelha 6), pelo degrau do Atributo mais 1 XP: o 7 custa 41 XP, o 8, 46, e o 9, 51."
+          }
+        ]
+      },
+      {
+        "at": 44,
+        "questions": [
+          191
+        ],
+        "before": [
+          {
+            "k": "h3",
+            "c": "",
+            "t": "Vigor"
+          }
+        ],
+        "after": [
+          {
+            "k": "h3",
+            "c": "",
+            "t": "Vigor"
+          },
+          {
+            "k": "p",
+            "c": "muted",
+            "t": "Vigor sobrenatural: acima do teto natural, até 3 + Centelha (7 com Centelha 4, 9 com Centelha 6), pelo degrau do Atributo mais 1 XP: o 7 custa 41 XP, o 8, 46, e o 9, 51."
+          }
+        ]
+      },
+      {
+        "at": 62,
+        "questions": [
+          191
+        ],
+        "before": [
+          {
+            "k": "h3",
+            "c": "",
+            "t": "Influência"
+          }
+        ],
+        "after": [
+          {
+            "k": "h3",
+            "c": "",
+            "t": "Influência"
+          },
+          {
+            "k": "p",
+            "c": "muted",
+            "t": "Influência sobrenatural: acima do teto natural, até 3 + Centelha (7 com Centelha 4, 9 com Centelha 6), pelo degrau do Atributo mais 1 XP: o 7 custa 41 XP, o 8, 46, e o 9, 51."
+          }
+        ]
+      },
+      {
+        "at": 93,
+        "questions": [
+          191
+        ],
+        "before": [
+          {
+            "k": "h3",
+            "c": "",
+            "t": "Compostura"
+          }
+        ],
+        "after": [
+          {
+            "k": "h3",
+            "c": "",
+            "t": "Compostura"
+          },
+          {
+            "k": "p",
+            "c": "muted",
+            "t": "Compostura sobrenatural: acima do teto natural, até 3 + Centelha (7 com Centelha 4, 9 com Centelha 6), pelo degrau do Atributo mais 1 XP: o 7 custa 41 XP, o 8, 46, e o 9, 51."
+          }
+        ]
+      },
+      {
+        "at": 115,
+        "questions": [
+          191
+        ],
+        "before": [
+          {
+            "k": "h3",
+            "c": "",
+            "t": "Perspicácia"
+          }
+        ],
+        "after": [
+          {
+            "k": "h3",
+            "c": "",
+            "t": "Perspicácia"
+          },
+          {
+            "k": "p",
+            "c": "muted",
+            "t": "Perspicácia sobrenatural: acima do teto natural, até 3 + Centelha (7 com Centelha 4, 9 com Centelha 6), pelo degrau do Atributo mais 1 XP: o 7 custa 41 XP, o 8, 46, e o 9, 51."
+          }
+        ]
+      },
+      {
+        "at": 121,
+        "questions": [
+          191
+        ],
+        "before": [
+          {
+            "k": "h3",
+            "c": "",
+            "t": "Percepção"
+          }
+        ],
+        "after": [
+          {
+            "k": "h3",
+            "c": "",
+            "t": "Percepção"
+          },
+          {
+            "k": "p",
+            "c": "muted",
+            "t": "Percepção sobrenatural: acima do teto natural, até 3 + Centelha (7 com Centelha 4, 9 com Centelha 6), pelo degrau do Atributo mais 1 XP: o 7 custa 41 XP, o 8, 46, e o 9, 51."
+          }
+        ]
+      },
+      {
+        "at": 140,
+        "questions": [
+          191
+        ],
+        "before": [
+          {
+            "k": "h3",
+            "c": "",
+            "t": "Inteligência"
+          }
+        ],
+        "after": [
+          {
+            "k": "h3",
+            "c": "",
+            "t": "Inteligência"
+          },
+          {
+            "k": "p",
+            "c": "muted",
+            "t": "Inteligência sobrenatural: acima do teto natural, até 3 + Centelha (7 com Centelha 4, 9 com Centelha 6), pelo degrau do Atributo mais 1 XP: o 7 custa 41 XP, o 8, 46, e o 9, 51."
+          }
+        ]
+      },
+      {
+        "at": 156,
+        "questions": [
+          191
+        ],
+        "before": [
+          {
+            "k": "h3",
+            "c": "",
+            "t": "Raciocínio"
+          }
+        ],
+        "after": [
+          {
+            "k": "h3",
+            "c": "",
+            "t": "Raciocínio"
+          },
+          {
+            "k": "p",
+            "c": "muted",
+            "t": "Raciocínio sobrenatural: acima do teto natural, até 3 + Centelha (7 com Centelha 4, 9 com Centelha 6), pelo degrau do Atributo mais 1 XP: o 7 custa 41 XP, o 8, 46, e o 9, 51."
+          }
+        ]
+      }
     ]
   },
   "shield": {
@@ -2157,11 +2858,11 @@
       "after": "O nível de poder pessoal, de 0 a 12. Destrava os níveis das Proezas até 6, limita o nível das Artes (Centelha + 2, até 6) e dimensiona Energia e Mana. Acima de 6, o personagem continua crescendo em todos os aspectos, cada vez mais depressa."
     },
     {
-      "question": 168,
+      "question": 191,
       "kind": "centelha",
       "level": "4",
       "before": "Campeão · Feitos conhecidos em muitos lugares; começa a quebrar as leis da física. Proezas até o nível 4.",
-      "after": "Campeão · Feitos conhecidos em muitos lugares; começa a quebrar as leis da física. As Proezas chegam ao nível 4 e começam a abrir Atributos acima de 6. Quanto cada nível de Centelha acima de 4 libera ainda está em calibração."
+      "after": "Campeão · Feitos conhecidos em muitos lugares; começa a quebrar as leis da física. As Proezas chegam ao nível 4, e o humano passa do teto de 6 nos Atributos."
     },
     {
       "question": 177,

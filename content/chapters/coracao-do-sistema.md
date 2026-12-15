@@ -35,7 +35,7 @@ Some o **Atributo** e a **Habilidade** para montar o *pool* básico. Divida a so
 | 11 | 5d6 + 2 |
 | 12 | 6d6 |
 
-<p class="muted">A tabela termina em 12 porque esse é o teto humano (humanos não têm modificador racial, e o teto não conta os modificadores de raça: com o <code>+1</code> racial a soma chega a 13). A régua segue sem teto e na mesma proporção. Com soma 14, você rola 7d6. Com soma 16, rola 8d6. A Centelha destrava as Proezas, que são árvores de Técnicas. As Artes são as linhas de feitiçaria do Arcano. São a Centelha, as Proezas e as Artes que permitem chegar a essas somas.</p>
+<p class="muted">A tabela termina em 12 porque esse é o teto humano sem ponto sobrenatural (humanos não têm modificador racial, e o teto não conta os modificadores de raça: com o <code>+1</code> racial a soma chega a 13). A régua segue sem teto e na mesma proporção. Com soma 14, você rola 7d6. Com soma 16, rola 8d6. A Centelha destrava as Proezas, que são árvores de Técnicas. As Artes são as linhas de feitiçaria do Arcano. São a Centelha, as Proezas e as Artes que permitem chegar a essas somas.</p>
 
 <p class="muted">O piso de Atributo na criação é 1, ou 2 no Atributo com +1 racial. Com Atributo 1 e uma Habilidade não treinada, a soma é <strong>1</strong>. Você fica sem dados e com um total fixo de <strong>2</strong>. Esse total nunca supera a Dificuldade <strong>5</strong>. A limitação é intencional, e não um defeito. Quem não tem competência não alcança as dificuldades altas, nem as fáceis.</p>
 
