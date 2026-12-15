@@ -1,5 +1,6 @@
 //! A página `entrar/` (tarefa 081): a entrada **por link no e-mail** (R41) ou **com e-mail e senha**
-//! (pedido do autor de 15/12/2026), e, para quem já entrou, o formulário que define a senha. O
+//! (pedido do autor de 15/12/2026, com o "Esqueci a senha" e o Mostrar/Ocultar de cada senha), e, para
+//! quem já entrou, o formulário que define a senha. O
 //! formulário do código do mesmo e-mail fica no HTML, escondido: volta quando houver SMTP próprio
 //! (sem ele o Supabase não deixa pôr o código no modelo do e-mail).
 //!
@@ -33,6 +34,8 @@ pub mod ids {
     pub const PASSWORD_EMAIL: &str = "entrar-senha-email";
     pub const PASSWORD: &str = "entrar-senha";
     pub const PASSWORD_SEND: &str = "entrar-senha-enviar";
+    pub const FORGOT: &str = "entrar-esqueci";
+    pub const PASSWORD_TOGGLE: &str = "entrar-senha-mostrar";
     pub const CODE_FORM: &str = "entrar-codigo-form";
     pub const CODE: &str = "entrar-codigo";
     pub const CODE_SEND: &str = "entrar-codigo-enviar";
@@ -43,7 +46,9 @@ pub mod ids {
     pub const SET_PASSWORD_FORM: &str = "entrar-nova-senha-form";
     pub const SET_PASSWORD_USERNAME: &str = "entrar-nova-senha-email";
     pub const NEW_PASSWORD: &str = "entrar-nova-senha";
+    pub const NEW_PASSWORD_TOGGLE: &str = "entrar-nova-senha-mostrar";
     pub const NEW_PASSWORD_CONFIRM: &str = "entrar-nova-senha-confirma";
+    pub const NEW_PASSWORD_CONFIRM_TOGGLE: &str = "entrar-nova-senha-confirma-mostrar";
     pub const SET_PASSWORD_SEND: &str = "entrar-nova-senha-salvar";
     pub const SET_PASSWORD_NOTICE: &str = "entrar-nova-senha-aviso";
 }
@@ -135,27 +140,53 @@ fn SetPasswordForm() -> impl IntoView {
             />
             <p>
                 <label for=ids::NEW_PASSWORD>"Senha nova"</label>
-                <input
-                    type="password"
-                    id=ids::NEW_PASSWORD
-                    name="nova-senha"
-                    autocomplete="new-password"
-                    minlength="6"
-                />
+                <span class="senha-campo">
+                    <input
+                        type="password"
+                        id=ids::NEW_PASSWORD
+                        name="nova-senha"
+                        autocomplete="new-password"
+                        minlength="6"
+                    />
+                    <ShowPassword id=ids::NEW_PASSWORD_TOGGLE field=ids::NEW_PASSWORD/>
+                </span>
             </p>
             <p>
                 <label for=ids::NEW_PASSWORD_CONFIRM>"Repita a senha nova"</label>
-                <input
-                    type="password"
-                    id=ids::NEW_PASSWORD_CONFIRM
-                    name="nova-senha-confirma"
-                    autocomplete="new-password"
-                    minlength="6"
-                />
+                <span class="senha-campo">
+                    <input
+                        type="password"
+                        id=ids::NEW_PASSWORD_CONFIRM
+                        name="nova-senha-confirma"
+                        autocomplete="new-password"
+                        minlength="6"
+                    />
+                    <ShowPassword
+                        id=ids::NEW_PASSWORD_CONFIRM_TOGGLE
+                        field=ids::NEW_PASSWORD_CONFIRM
+                    />
+                </span>
             </p>
             <p><button type="submit" class="btn" id=ids::SET_PASSWORD_SEND>"Salvar senha"</button></p>
             <p class="entrar-aviso" id=ids::SET_PASSWORD_NOTICE role="status"></p>
         </form>
+    }
+}
+
+/// O botão que mostra ou oculta a senha do campo `field` (o módulo da conta troca o `type` do campo).
+#[component]
+fn ShowPassword(id: &'static str, field: &'static str) -> impl IntoView {
+    view! {
+        <button
+            type="button"
+            class="btn senha-mostrar"
+            id=id
+            aria-controls=field
+            aria-pressed="false"
+            aria-label="Mostrar a senha"
+        >
+            "Mostrar"
+        </button>
     }
 }
 
@@ -181,14 +212,25 @@ fn PasswordForm() -> impl IntoView {
             </p>
             <p>
                 <label for=ids::PASSWORD>"Senha"</label>
-                <input
-                    type="password"
-                    id=ids::PASSWORD
-                    name="senha"
-                    autocomplete="current-password"
-                />
+                <span class="senha-campo">
+                    <input
+                        type="password"
+                        id=ids::PASSWORD
+                        name="senha"
+                        autocomplete="current-password"
+                    />
+                    <ShowPassword id=ids::PASSWORD_TOGGLE field=ids::PASSWORD/>
+                </span>
             </p>
-            <p><button type="submit" class="btn" id=ids::PASSWORD_SEND>"Entrar"</button></p>
+            <p>
+                <button type="submit" class="btn" id=ids::PASSWORD_SEND>"Entrar"</button>
+                " "
+                <button type="button" class="btn" id=ids::FORGOT>"Esqueci a senha"</button>
+            </p>
+            <p class="muted">
+                "Esqueceu a senha? Escreva o e-mail acima e toque em Esqueci a senha: enviamos o link de "
+                "entrada, e, já logado, você define a senha nova nesta página."
+            </p>
         </form>
     }
 }

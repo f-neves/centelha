@@ -5,7 +5,7 @@
 //! navegador (`browser`, só no alvo wasm32) só liga estes passos aos elementos
 //! da página.
 //!
-//! Os passos: pedir o link (`send_link`), receber o retorno do link
+//! Os passos: pedir o link (`send_link`, e o mesmo link pelo "Esqueci a senha", `send_forgot_link`), receber o retorno do link
 //! (`read_return`), entrar com o código do mesmo e-mail (`verify_code`), entrar com e-mail e senha
 //! (`sign_in_with_password`), definir a senha de quem já entrou (`set_password`), saber se já há sessão
 //! (`who`) e sair (`sign_out`). O servidor
@@ -121,6 +121,49 @@ pub async fn send_link<T: Transport>(
                 _ => None,
             },
         },
+    }
+}
+
+/// O parâmetro da página `entrar/` que leva a pessoa à seção Senha (`?senha=nova`): o destino do
+/// "Esqueci a senha".
+pub const NEW_PASSWORD_PARAM: &str = "senha";
+
+/// O valor de [`NEW_PASSWORD_PARAM`] que pede a seção Senha.
+pub const NEW_PASSWORD_VALUE: &str = "nova";
+
+/// O destino guardado pelo "Esqueci a senha": a própria página `entrar/`, com `?senha=nova`, para a
+/// pessoa voltar já logada direto na seção Senha.
+#[must_use]
+pub fn forgot_password_next(base: &str) -> String {
+    format!(
+        "{}entrar/?{NEW_PASSWORD_PARAM}={NEW_PASSWORD_VALUE}",
+        next::normalize_base(base)
+    )
+}
+
+/// O texto do link do "Esqueci a senha" enviado.
+#[must_use]
+pub fn forgot_link_sent_message(email: &str) -> String {
+    format!(
+        "Enviamos um link para {email}. Abra o e-mail no aparelho em que quer entrar e toque no \
+         link. Você volta a esta página já logado: defina a senha nova na seção Senha."
+    )
+}
+
+/// "Esqueci a senha": pede o mesmo link de entrada de [`send_link`] (o link entra sem a senha, e a
+/// senha nova se define logado), com o texto que explica o caminho até a seção Senha. Não usa a
+/// recuperação de senha do servidor, que pediria outro modelo de e-mail.
+pub async fn send_forgot_link<T: Transport>(
+    client: &Client<T>,
+    email: &str,
+    redirect_to: &str,
+) -> SendResult {
+    match send_link(client, email, redirect_to).await {
+        SendResult::Sent { wait_seconds, .. } => SendResult::Sent {
+            message: forgot_link_sent_message(email.trim()),
+            wait_seconds,
+        },
+        other => other,
     }
 }
 

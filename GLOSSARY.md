@@ -502,6 +502,7 @@ Os nomes de tabela e coluna (`personagens`, `mesa_membros` e os outros) ficam co
 | entrar com senha | `sign_in_with_password`, `PasswordResult` | definir a senha | `set_password`, `SetPasswordResult` |
 | problema da senha | `PasswordProblem` | senha errada | `WrongCredentials` |
 | senha fraca | `Weak` | entrar de novo para trocar a senha | `ReauthenticationNeeded` |
+| esqueci a senha | `send_forgot_link`, `FORGOT` | mostrar/ocultar a senha | `PASSWORD_TOGGLE`, `SHOW_PASSWORD_LABEL`, `HIDE_PASSWORD_LABEL` |
 
 Os códigos do servidor (`over_email_send_rate_limit`, `otp_disabled` e afins) ficam como ele os manda.
 

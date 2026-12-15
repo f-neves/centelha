@@ -3,7 +3,8 @@
 //!
 //! - `conta_montar_entrada()`: a página `entrar/` a chama depois de carregar o pacote. Lê o retorno do
 //!   link, mostra quem já entrou (com o formulário que define a senha) ou liga os formulários (o do
-//!   link, o da senha e o do código do mesmo e-mail, que fica escondido sem SMTP próprio).
+//!   link, o da senha, com o "Esqueci a senha" e o Mostrar/Ocultar, e o do código do mesmo e-mail, que fica
+//!   escondido sem SMTP próprio). Na volta do "Esqueci a senha" (`?senha=nova`), o foco vai à senha nova.
 //! - `conta_sair()`: a barra do site a chama no clique em "Sair", depois de carregar o pacote.
 //! - `conta_montar_mesas(base)`: a página `mesas/` a chama depois de carregar o pacote; a tela é a de
 //!   `centelha_telas::mesas`, com o `MesasApi` desta sessão.
@@ -59,6 +60,8 @@ struct Page {
     password_email: HtmlInputElement,
     password: HtmlInputElement,
     password_send: HtmlButtonElement,
+    password_toggle: HtmlButtonElement,
+    forgot: HtmlButtonElement,
     code_form: Element,
     code: HtmlInputElement,
     code_send: HtmlButtonElement,
@@ -69,7 +72,9 @@ struct Page {
     set_password_form: Element,
     set_password_username: HtmlInputElement,
     new_password: HtmlInputElement,
+    new_password_toggle: HtmlButtonElement,
     new_password_confirm: HtmlInputElement,
+    new_password_confirm_toggle: HtmlButtonElement,
     set_password_send: HtmlButtonElement,
     set_password_notice: Element,
     base: String,
@@ -87,6 +92,8 @@ impl Page {
             password_email: by(ids::PASSWORD_EMAIL)?.dyn_into().ok()?,
             password: by(ids::PASSWORD)?.dyn_into().ok()?,
             password_send: by(ids::PASSWORD_SEND)?.dyn_into().ok()?,
+            password_toggle: by(ids::PASSWORD_TOGGLE)?.dyn_into().ok()?,
+            forgot: by(ids::FORGOT)?.dyn_into().ok()?,
             code_form: by(ids::CODE_FORM)?,
             code: by(ids::CODE)?.dyn_into().ok()?,
             code_send: by(ids::CODE_SEND)?.dyn_into().ok()?,
@@ -97,7 +104,9 @@ impl Page {
             set_password_form: by(ids::SET_PASSWORD_FORM)?,
             set_password_username: by(ids::SET_PASSWORD_USERNAME)?.dyn_into().ok()?,
             new_password: by(ids::NEW_PASSWORD)?.dyn_into().ok()?,
+            new_password_toggle: by(ids::NEW_PASSWORD_TOGGLE)?.dyn_into().ok()?,
             new_password_confirm: by(ids::NEW_PASSWORD_CONFIRM)?.dyn_into().ok()?,
+            new_password_confirm_toggle: by(ids::NEW_PASSWORD_CONFIRM_TOGGLE)?.dyn_into().ok()?,
             set_password_send: by(ids::SET_PASSWORD_SEND)?.dyn_into().ok()?,
             set_password_notice: by(ids::SET_PASSWORD_NOTICE)?,
             base: next::normalize_base(&root.get_attribute("data-base").unwrap_or_default()),
@@ -125,6 +134,8 @@ impl Page {
         self.password_send.set_disabled(true);
         self.password_email.set_disabled(true);
         self.password.set_disabled(true);
+        self.password_toggle.set_disabled(true);
+        self.forgot.set_disabled(true);
     }
 
     fn show_logged(&self, email: Option<&str>) {
@@ -137,39 +148,90 @@ impl Page {
         let _ = self.password_form.set_attribute("hidden", "");
     }
 
-    /// O botão espera `seconds` segundos antes de deixar pedir outro link.
+    /// O botão "Enviar o link" espera `seconds` segundos antes de deixar pedir outro link.
     fn start_wait(&self, seconds: u64) {
-        let Some(win) = window() else {
-            self.send.set_disabled(false);
-            return;
-        };
-        self.send.set_disabled(true);
-        self.send
-            .set_text_content(Some(&login::wait_label(seconds)));
-        let left = Rc::new(Cell::new(seconds));
-        let handle = Rc::new(Cell::new(0_i32));
-        let (page, left_in, handle_in) = (self.clone(), left, Rc::clone(&handle));
-        let tick = Closure::<dyn FnMut()>::new(move || {
-            let remaining = left_in.get().saturating_sub(1);
-            left_in.set(remaining);
-            if remaining == 0 {
-                if let Some(w) = window() {
-                    w.clear_interval_with_handle(handle_in.get());
-                }
-                page.send.set_text_content(Some(ids::SEND_LABEL));
-                page.send.set_disabled(false);
-            } else {
-                page.send
-                    .set_text_content(Some(&login::wait_label(remaining)));
-            }
-        });
-        let id = win.set_interval_with_callback_and_timeout_and_arguments_0(
-            tick.as_ref().unchecked_ref(),
-            1000,
-        );
-        handle.set(id.unwrap_or(0));
-        tick.forget();
+        wait_on(&self.send, ids::SEND_LABEL, seconds);
     }
+
+    /// As três senhas voltam a ficar ocultas (ao enviar um formulário).
+    fn hide_passwords(&self) {
+        for (field, toggle) in [
+            (&self.password, &self.password_toggle),
+            (&self.new_password, &self.new_password_toggle),
+            (
+                &self.new_password_confirm,
+                &self.new_password_confirm_toggle,
+            ),
+        ] {
+            set_password_shown(field, toggle, false);
+        }
+    }
+}
+
+/// Mostra (`shown`) ou oculta a senha do campo e acerta o texto e o estado do botão.
+fn set_password_shown(field: &HtmlInputElement, toggle: &HtmlButtonElement, shown: bool) {
+    field.set_type(if shown { "text" } else { "password" });
+    toggle.set_text_content(Some(if shown {
+        ids::HIDE_PASSWORD_LABEL
+    } else {
+        ids::SHOW_PASSWORD_LABEL
+    }));
+    let _ = toggle.set_attribute("aria-pressed", if shown { "true" } else { "false" });
+    let _ = toggle.set_attribute(
+        "aria-label",
+        if shown {
+            ids::HIDE_PASSWORD_ARIA
+        } else {
+            ids::SHOW_PASSWORD_ARIA
+        },
+    );
+}
+
+/// Liga o botão Mostrar/Ocultar ao campo. O clique com o mouse não tira o foco do campo (o
+/// `mousedown` não o leva ao botão); pelo teclado, o foco fica no botão, como em todo botão.
+fn wire_toggle(field: &HtmlInputElement, toggle: &HtmlButtonElement) {
+    let keep_focus = Closure::<dyn FnMut(Event)>::new(move |e: Event| e.prevent_default());
+    let _ =
+        toggle.add_event_listener_with_callback("mousedown", keep_focus.as_ref().unchecked_ref());
+    keep_focus.forget();
+    let (f, t) = (field.clone(), toggle.clone());
+    let on_click = Closure::<dyn FnMut(Event)>::new(move |_: Event| {
+        set_password_shown(&f, &t, f.type_() == "password");
+    });
+    let _ = toggle.add_event_listener_with_callback("click", on_click.as_ref().unchecked_ref());
+    on_click.forget();
+}
+
+/// O botão fica parado `seconds` segundos, com a contagem no texto, e volta a `label`.
+fn wait_on(button: &HtmlButtonElement, label: &'static str, seconds: u64) {
+    let Some(win) = window() else {
+        button.set_disabled(false);
+        return;
+    };
+    button.set_disabled(true);
+    button.set_text_content(Some(&login::wait_label(seconds)));
+    let left = Rc::new(Cell::new(seconds));
+    let handle = Rc::new(Cell::new(0_i32));
+    let (button_in, left_in, handle_in) = (button.clone(), left, Rc::clone(&handle));
+    let tick = Closure::<dyn FnMut()>::new(move || {
+        let remaining = left_in.get().saturating_sub(1);
+        left_in.set(remaining);
+        if remaining == 0 {
+            if let Some(w) = window() {
+                w.clear_interval_with_handle(handle_in.get());
+            }
+            button_in.set_text_content(Some(label));
+            button_in.set_disabled(false);
+        } else {
+            button_in.set_text_content(Some(&login::wait_label(remaining)));
+        }
+    });
+    let id = win.set_interval_with_callback_and_timeout_and_arguments_0(
+        tick.as_ref().unchecked_ref(),
+        1000,
+    );
+    handle.set(id.unwrap_or(0));
+    tick.forget();
 }
 
 /// Vai para `url` sem deixar a página atual no histórico.
@@ -272,6 +334,7 @@ async fn submit_password(page: &Page, client: &Client<FetchTransport>) {
         return;
     }
     page.password_send.set_disabled(true);
+    page.hide_passwords();
     page.say("Entrando…");
     let wanted = query_param("proximo").or_else(stored_next);
     match login::sign_in_with_password(
@@ -296,12 +359,53 @@ async fn submit_password(page: &Page, client: &Client<FetchTransport>) {
     }
 }
 
+/// "Esqueci a senha": pede o link de entrada para o e-mail do formulário da senha, com a volta guardada
+/// na própria página `entrar/` (`?senha=nova`), que abre já logada na seção Senha.
+async fn submit_forgot(page: &Page, client: &Client<FetchTransport>) {
+    if page.forgot.disabled() {
+        return;
+    }
+    page.forgot.set_disabled(true);
+    page.say("Enviando…");
+    let origin = window()
+        .and_then(|w| w.location().origin().ok())
+        .unwrap_or_default();
+    let redirect = next::return_url(&origin, &page.base);
+    let wanted = login::forgot_password_next(&page.base);
+    match login::send_forgot_link(client, &page.password_email.value(), &redirect).await {
+        SendResult::Sent {
+            message,
+            wait_seconds,
+        } => {
+            BrowserStorage.set(ids::NEXT_KEY, &wanted);
+            page.say(&message);
+            wait_on(&page.forgot, ids::FORGOT_LABEL, wait_seconds);
+        }
+        SendResult::Failed {
+            message,
+            wait_seconds,
+        } => {
+            page.say(&message);
+            match wait_seconds {
+                Some(n) => wait_on(&page.forgot, ids::FORGOT_LABEL, n),
+                None => page.forgot.set_disabled(false),
+            }
+        }
+        SendResult::InvalidEmail { message } => {
+            page.say(&message);
+            page.forgot.set_disabled(false);
+            let _ = page.password_email.focus();
+        }
+    }
+}
+
 /// Salva a senha nova de quem já entrou; a página continua onde está.
 async fn submit_new_password(page: &Page, client: &Client<FetchTransport>) {
     if page.set_password_send.disabled() {
         return;
     }
     page.set_password_send.set_disabled(true);
+    page.hide_passwords();
     page.set_password_notice.set_text_content(Some("Salvando…"));
     let result = login::set_password(
         &Auth::new(BrowserStorage),
@@ -324,6 +428,11 @@ async fn submit_new_password(page: &Page, client: &Client<FetchTransport>) {
 }
 
 fn wire_set_password(page: &Page, client: &Rc<Client<FetchTransport>>) {
+    wire_toggle(&page.new_password, &page.new_password_toggle);
+    wire_toggle(
+        &page.new_password_confirm,
+        &page.new_password_confirm_toggle,
+    );
     let (p, c) = (page.clone(), Rc::clone(client));
     let on_submit = Closure::<dyn FnMut(Event)>::new(move |e: Event| {
         e.prevent_default();
@@ -367,6 +476,16 @@ fn wire_form(page: &Page, client: &Rc<Client<FetchTransport>>) {
         .password_form
         .add_event_listener_with_callback("submit", on_password.as_ref().unchecked_ref());
     on_password.forget();
+    wire_toggle(&page.password, &page.password_toggle);
+    let (p, c) = (page.clone(), Rc::clone(client));
+    let on_forgot = Closure::<dyn FnMut(Event)>::new(move |_: Event| {
+        let (p, c) = (p.clone(), Rc::clone(&c));
+        spawn_local(async move { submit_forgot(&p, &c).await });
+    });
+    let _ = page
+        .forgot
+        .add_event_listener_with_callback("click", on_forgot.as_ref().unchecked_ref());
+    on_forgot.forget();
 }
 
 fn wire_sign_out(page: &Page, client: &Rc<Client<FetchTransport>>) {
@@ -433,6 +552,11 @@ pub async fn conta_montar_entrada() {
         page.show_logged(email.as_deref());
         wire_sign_out(&page, &client);
         wire_set_password(&page, &client);
+        // a volta do "Esqueci a senha" (`?senha=nova`): direto no campo da senha nova
+        if query_param(login::NEW_PASSWORD_PARAM).as_deref() == Some(login::NEW_PASSWORD_VALUE) {
+            page.new_password.scroll_into_view();
+            let _ = page.new_password.focus();
+        }
         page.ready();
         return;
     }

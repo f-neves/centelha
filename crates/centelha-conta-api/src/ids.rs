@@ -20,6 +20,10 @@ pub const PASSWORD_EMAIL: &str = "entrar-senha-email";
 pub const PASSWORD: &str = "entrar-senha";
 /// O botão que entra com a senha.
 pub const PASSWORD_SEND: &str = "entrar-senha-enviar";
+/// O botão "Esqueci a senha" do formulário da senha: pede o link de entrada com o e-mail dele.
+pub const FORGOT: &str = "entrar-esqueci";
+/// O botão que mostra ou oculta a senha do formulário de entrar.
+pub const PASSWORD_TOGGLE: &str = "entrar-senha-mostrar";
 /// O formulário do código que veio no mesmo e-mail do link. Fica escondido enquanto
 /// o e-mail do Supabase não traz o código (o modelo só se edita com SMTP próprio).
 pub const CODE_FORM: &str = "entrar-codigo-form";
@@ -42,15 +46,19 @@ pub const SET_PASSWORD_FORM: &str = "entrar-nova-senha-form";
 pub const SET_PASSWORD_USERNAME: &str = "entrar-nova-senha-email";
 /// O campo da senha nova.
 pub const NEW_PASSWORD: &str = "entrar-nova-senha";
+/// O botão que mostra ou oculta a senha nova.
+pub const NEW_PASSWORD_TOGGLE: &str = "entrar-nova-senha-mostrar";
 /// O campo que repete a senha nova.
 pub const NEW_PASSWORD_CONFIRM: &str = "entrar-nova-senha-confirma";
+/// O botão que mostra ou oculta a repetição da senha nova.
+pub const NEW_PASSWORD_CONFIRM_TOGGLE: &str = "entrar-nova-senha-confirma-mostrar";
 /// O botão que salva a senha nova.
 pub const SET_PASSWORD_SEND: &str = "entrar-nova-senha-salvar";
 /// A linha de aviso do formulário da senha nova (`role="status"`).
 pub const SET_PASSWORD_NOTICE: &str = "entrar-nova-senha-aviso";
 
 /// Todos, na ordem da página.
-pub const ALL: [&str; 21] = [
+pub const ALL: [&str; 25] = [
     ROOT,
     FORM,
     EMAIL,
@@ -58,7 +66,9 @@ pub const ALL: [&str; 21] = [
     PASSWORD_FORM,
     PASSWORD_EMAIL,
     PASSWORD,
+    PASSWORD_TOGGLE,
     PASSWORD_SEND,
+    FORGOT,
     CODE_FORM,
     CODE,
     CODE_SEND,
@@ -69,7 +79,9 @@ pub const ALL: [&str; 21] = [
     SET_PASSWORD_FORM,
     SET_PASSWORD_USERNAME,
     NEW_PASSWORD,
+    NEW_PASSWORD_TOGGLE,
     NEW_PASSWORD_CONFIRM,
+    NEW_PASSWORD_CONFIRM_TOGGLE,
     SET_PASSWORD_SEND,
     SET_PASSWORD_NOTICE,
 ];
@@ -89,6 +101,18 @@ pub const SEND_LABEL: &str = "Enviar o link";
 
 /// O texto do botão que entra com a senha.
 pub const PASSWORD_SEND_LABEL: &str = "Entrar";
+
+/// O texto do botão que mostra a senha (ela está oculta).
+pub const SHOW_PASSWORD_LABEL: &str = "Mostrar";
+/// O texto do botão que oculta a senha (ela está à vista).
+pub const HIDE_PASSWORD_LABEL: &str = "Ocultar";
+/// O nome acessível do botão quando a senha está oculta.
+pub const SHOW_PASSWORD_ARIA: &str = "Mostrar a senha";
+/// O nome acessível do botão quando a senha está à vista.
+pub const HIDE_PASSWORD_ARIA: &str = "Ocultar a senha";
+
+/// O texto do botão "Esqueci a senha".
+pub const FORGOT_LABEL: &str = "Esqueci a senha";
 
 /// O texto do botão que salva a senha nova.
 pub const SET_PASSWORD_LABEL: &str = "Salvar senha";

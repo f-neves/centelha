@@ -171,6 +171,64 @@ fn the_link_goes_and_the_page_waits_a_minute() {
 }
 
 #[test]
+fn forgot_password_sends_the_same_link_and_comes_back_to_the_password_section() {
+    // o mesmo pedido do link (`POST /auth/v1/otp`, sem criar conta), com o texto que leva à seção Senha
+    let script = Script::new(vec![Reply::Json(200, json!({}))]);
+    let client = Client::new(config(), &script);
+    let out = block_on(login::send_forgot_link(
+        &client,
+        " ana@exemplo.com ",
+        RETURN_TO,
+    ));
+    let SendResult::Sent {
+        message,
+        wait_seconds,
+    } = out
+    else {
+        panic!("{out:?}")
+    };
+    assert_eq!(wait_seconds, RESEND_WAIT_SECONDS);
+    assert_eq!(message, login::forgot_link_sent_message("ana@exemplo.com"));
+    assert!(
+        message.starts_with("Enviamos um link para ana@exemplo.com."),
+        "{message}"
+    );
+    assert!(
+        message.contains("defina a senha nova na seção Senha"),
+        "{message}"
+    );
+    let requests = script.requests.borrow();
+    assert_eq!(requests.len(), 1);
+    assert!(
+        requests[0]
+            .url
+            .starts_with(&format!("{URL}/auth/v1/otp?redirect_to="))
+    );
+    let body: Value = serde_json::from_str(requests[0].body.as_deref().unwrap()).unwrap();
+    assert_eq!(body["email"], "ana@exemplo.com");
+    assert_eq!(body["create_user"], false);
+    drop(requests);
+    // a volta: a própria página entrar/, com ?senha=nova, aceita como destino deste site
+    let back = login::forgot_password_next(BASE);
+    assert_eq!(back, "/centelha/entrar/?senha=nova");
+    assert_eq!(
+        centelha_conta_api::next::destination(Some(&back), BASE),
+        back
+    );
+    // e-mail em branco: nada é pedido; o erro do servidor passa como no link
+    let script = Script::new(vec![]);
+    let client = Client::new(config(), &script);
+    let out = block_on(login::send_forgot_link(&client, "  ", RETURN_TO));
+    assert_eq!(
+        out,
+        SendResult::InvalidEmail {
+            message: EMAIL_INVALID_TEXT.to_owned()
+        }
+    );
+    assert!(script.requests.borrow().is_empty());
+}
+
+#[test]
 fn a_text_that_is_not_an_email_asks_for_nothing() {
     let script = Script::new(vec![]);
     for bad in ["", "   ", "ana", "ana@", "@exemplo.com", "ana@exemplo"] {
