@@ -79,7 +79,7 @@ As Técnicas (as habilidades individuais que compõem uma Proeza) sobem por **se
 | 3 | Herói | Centelha 3+ |
 | 4 | Campeão | Centelha 4+ |
 | 5 | Lendário | Centelha 5+ |
-| 6 | Semideus | Centelha 6 |
+| 6 | Semideus | Centelha 6+ |
 
 Uma Técnica de nível 3 só está ao alcance de um Herói (Centelha 3) ou acima. O nível 1 já serve ao Tocado. O sobre-humano de verdade mora nos níveis médios. O que dobra as leis do mundo mora nos níveis altos.
 
