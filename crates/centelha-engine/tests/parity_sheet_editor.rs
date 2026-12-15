@@ -21,13 +21,14 @@ use centelha_data::{Technique, Weapon};
 use centelha_engine::arts_fmt::{form_of, id_of};
 use centelha_engine::sheet::{
     ARMOR_EDIT_FIELDS, Catalog, DualWield, EditField, EditorCatalogs, EditorTables, HandRole,
-    ItemKind, Movement, SHIELD_EDIT_FIELDS, SheetTables, WEAPON_EDIT_FIELDS, WEAPON_MORE_FIELDS,
-    attribute_floor, carried_load, change_ancestry, clamp_specialties, current_load,
-    dual_attack_from, dual_damage_text, edit_field_base, effects_in_reach, extra_lines, for_saving,
-    fresh_sheet, load_bands, load_speed_fraction, mass_chosen, normalize_sheet, overhead_lift,
-    penalized_movement, penalized_speed, piece_for, pool_text, sheet_anatomy, sheet_flurry_cap,
-    sheet_numbers, short_number, spent_xp, swim_with_armor, technique_status, throw_cap,
-    throw_range, throw_reserve, throw_table_weights, trait_cap, weight_from_text, write_edit_field,
+    ItemKind, MAX_SPARK_LEVEL, Movement, SHIELD_EDIT_FIELDS, SheetTables, WEAPON_EDIT_FIELDS,
+    WEAPON_MORE_FIELDS, attribute_floor, carried_load, change_ancestry, clamp_specialties,
+    current_load, dual_attack_from, dual_damage_text, edit_field_base, effects_in_reach,
+    extra_lines, for_saving, fresh_sheet, load_bands, load_speed_fraction, mass_chosen,
+    normalize_sheet, overhead_lift, penalized_movement, penalized_speed, piece_for, pool_text,
+    sheet_anatomy, sheet_flurry_cap, sheet_numbers, short_number, spent_xp, swim_with_armor,
+    technique_status, throw_cap, throw_range, throw_reserve, throw_table_weights, trait_cap,
+    weight_from_text, write_edit_field,
 };
 use centelha_engine::sheet::{
     ArtLine, EffectsBody, art_lines, art_name, art_popup, art_print_lines, arts_reached,
@@ -496,34 +497,39 @@ fn sheet_editor_matches_typescript() {
 }
 
 #[test]
-fn spark_above_six_survives_saving_and_feeds_the_sheet_numbers() {
+fn spark_stops_at_six_and_a_saved_level_survives() {
     let (t, techniques) = tables();
     let mut sheet = fresh_sheet(&t);
     assert_eq!(sheet["centelha"], json!(0));
+    assert_eq!(
+        num(trait_cap(&t, &sheet, "centelha", None)),
+        num(f64::from(MAX_SPARK_LEVEL))
+    );
+    assert_eq!(MAX_SPARK_LEVEL, 6);
     click_dot(&t, &mut sheet, TraitKind::Spark, "centelha", 6.0);
     let at_six = sheet_numbers(t.sheet_tables(), &sheet);
     step_trait(&t, &mut sheet, TraitKind::Spark, "centelha", 1.0);
-    assert_eq!(sheet["centelha"], json!(7));
-    for level in 7..=12 {
-        let sheet = json!({"centelha": level});
-        assert_eq!(num(trait_cap(&t, &sheet, "arte2", None)), num(6.0));
-    }
-    click_dot(&t, &mut sheet, TraitKind::Spark, "centelha", 12.0);
-    step_trait(&t, &mut sheet, TraitKind::Spark, "centelha", 1.0);
+    assert_eq!(sheet["centelha"], json!(6));
+    click_dot(&t, &mut sheet, TraitKind::Spark, "centelha", 7.0);
+    assert_eq!(sheet["centelha"], json!(6));
     let saved = for_saving(t.sheet_tables().catalog(), &sheet);
-    assert_eq!(saved["centelha"], json!(12));
+    assert_eq!(saved["centelha"], json!(6));
     let opened = normalize_sheet(&t, &saved, &mut || "piece".to_owned()).sheet;
-    assert_eq!(opened["centelha"], json!(12));
-    let at_twelve = sheet_numbers(t.sheet_tables(), &opened);
-    assert_eq!(num(at_twelve.energy - at_six.energy), num(12.0));
-    assert_eq!(num(at_twelve.mana - at_six.mana), num(12.0));
-    assert_eq!(num(at_twelve.soak.impact - at_six.soak.impact), num(6.0));
+    assert_eq!(opened["centelha"], json!(6));
     assert_eq!(
-        num(at_twelve.hands.versions[0].bonus - at_six.hands.versions[0].bonus),
-        num(6.0)
+        num(sheet_numbers(t.sheet_tables(), &opened).energy),
+        num(at_six.energy)
     );
-    assert_eq!(num(at_twelve.hands.flat), num(at_six.hands.flat));
-    assert_eq!(num(at_twelve.dodge), num(at_six.dodge));
+    // Uma ficha gravada com Centelha acima de 6 (a ficha foi até 12 entre
+    // 14/12 e 15/12/2026) abre com o nível que tem: nada se perde.
+    let mut above = saved.clone();
+    above["centelha"] = json!(9);
+    let opened_above = normalize_sheet(&t, &above, &mut || "piece".to_owned()).sheet;
+    assert_eq!(opened_above["centelha"], json!(9));
+    assert_eq!(num(trait_cap(&t, &opened_above, "arte2", None)), num(6.0));
+    // e as contas usam o nível gravado: a Energia ganha 2 por Centelha
+    let at_nine = sheet_numbers(t.sheet_tables(), &opened_above);
+    assert_eq!(num(at_nine.energy - at_six.energy), num(6.0));
     let mut technique = techniques
         .into_iter()
         .find(|t| num(t.level) == num(6.0))

@@ -26,8 +26,10 @@ pub const FREE_SECONDARY: [&str; 3] = ["livre-1", "livre-2", "livre-3"];
 /// O orçamento de XP da ficha nova (`fresh()`).
 pub const FRESH_BUDGET: f64 = 1500.0;
 
-/// O último nível da Centelha do personagem.
-pub const MAX_SPARK_LEVEL: u32 = 12;
+/// O último nível da Centelha que a ficha do personagem edita. A régua do
+/// livro vai a 12, mas a ficha para no 6 por enquanto (pedido do autor de
+/// 15/12/2026).
+pub const MAX_SPARK_LEVEL: u32 = 6;
 
 /// As tabelas da ficha interativa: as da ficha e os catálogos dos traços.
 pub struct EditorTables {

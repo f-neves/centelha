@@ -238,7 +238,7 @@ export async function checkPersonagemPart(env, rel, ctx, viewer) {
       presentes: ['.eq-peca[data-ars]', '.eq-peca[data-arm-peca]', '[data-arm-vestir]', '.bolsa', '[data-bolsa]', '[data-fa-carga]', '[data-ante-nome]', '#raca-sel', '#xpBudget', '.idrow .txt', '#corpo-massa'].filter((s) => q(s) === 0),
       ligados: ['[data-arm-vestir]', '[data-bolsa]', '[data-bolsa-nome]', '[data-bolsa-peso]', '[data-fa-carga]', '[data-ante-nome]', '#raca-sel', '#xpBudget', '.ef-card input[type=checkbox]'].filter((s) => !off(s)),
       escreviveis: ['.idrow .txt', '#corpo-massa'].filter((s) => !rd(s)),
-      visiveis: ['#f-import', '#f-reset', '.rollv'].filter((s) => [...document.querySelectorAll(s)].some((e) => getComputedStyle(e).display !== 'none')),
+      visiveis: ['#f-import', '#f-reset'].filter((s) => [...document.querySelectorAll(s)].some((e) => getComputedStyle(e).display !== 'none')),
     };
   })()`);
   for (const [k, v] of Object.entries(ro)) if (v.length) problem(`o readOnly, ${k}: ${v.join(', ')}`);
@@ -251,10 +251,10 @@ export async function checkPersonagemPart(env, rel, ctx, viewer) {
   })()`;
   const before = await ev(page, SNAP);
   const clicked = await ev(page, `(() => {
-    // o que o readOnly do site atual deixa: abrir e fechar, ver e ampliar (o resto é edição); o .rollv ele esconde
+    // o que o readOnly do site atual deixa: abrir e fechar, ver e ampliar (o resto é edição)
     // os botões do fluxo (#status-acoes) não são da ficha: o dono de uma ficha enviada pode cancelar o envio
     // os arquivos (.arq-tools, #arqs) também não: o dono os gerencia em qualquer estado da ficha (F4d)
-    const keep = '#status-acoes, .arq-tools, #arqs, .ftab-bar, .barh-tog, #deriv-toggle, #cam-all, #fx-mais, a[href], .rolador, [data-camtog], [data-eftog], [data-ef-all], [data-ef-so], .arte-nm, [data-efpop], [data-eqm-tog], [data-eq-zoom], [data-eq-zoom-arte], .eq-lb-fechar, .trow .nm, .rollv';
+    const keep = '#status-acoes, .arq-tools, #arqs, .ftab-bar, .barh-tog, #deriv-toggle, #cam-all, #fx-mais, a[href], .rolador, [data-camtog], [data-eftog], [data-ef-all], [data-ef-so], .arte-nm, [data-efpop], [data-eqm-tog], [data-eq-zoom], [data-eq-zoom-arte], .eq-lb-fechar, .trow .nm';
     const all = [...document.querySelectorAll('#pg button, #pg .dot, #pg [data-tech], #pg input[type=checkbox], #pg .pill, #pg [data-efeito]')].filter((e) => !e.closest(keep));
     all.forEach((e) => e.click());
     return all.length;

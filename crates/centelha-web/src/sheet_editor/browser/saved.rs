@@ -135,19 +135,12 @@ fn hide(el: &Element) {
     }
 }
 
-/// O fim do `init` do `montarFicha` com `readOnly`: Importar, Resetar, o campo do arquivo e os botões de rolar
-/// somem.
+/// O fim do `init` do `montarFicha` com `readOnly`: Importar, Resetar e o campo do arquivo somem. (Os botões de
+/// rolar do Atributo, que o site atual também esconde, saíram da ficha a pedido do autor, 15/12/2026.)
 pub(super) fn hide_editing(doc: &Document) {
     for id in ["f-import", "f-reset", "f-file"] {
         if let Some(e) = doc.get_element_by_id(id) {
             hide(&e);
-        }
-    }
-    if let Ok(list) = doc.query_selector_all(".rollv") {
-        for i in 0..list.length() {
-            if let Some(e) = list.item(i).and_then(|n| n.dyn_into::<Element>().ok()) {
-                hide(&e);
-            }
         }
     }
 }

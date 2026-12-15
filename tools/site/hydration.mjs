@@ -2201,7 +2201,7 @@ async function checkSearch(page, rel) {
 async function checkSheetDots(page, read) {
   const problems = [];
   const counts = await page.eval("[document.querySelectorAll('#attrs .dots').length, document.querySelectorAll('#power .dots').length, document.querySelectorAll('#attrs .rollv').length, document.querySelectorAll('#derived .derv').length]");
-  if (counts.join() !== '9,7,9,16') problems.push(`ficha, bolinhas e Derivados (Atributos, poder, rolar, Derivados): ${counts.join()}`);
+  if (counts.join() !== '9,7,0,16') problems.push(`ficha, bolinhas e Derivados (Atributos, poder, rolar, Derivados): ${counts.join()}`);
   const val = (key) => page.eval(`+document.querySelector('.dots[data-key="${key}"]').getAttribute('aria-valuenow')`);
   const derived = (label) => page.eval(`[...document.querySelectorAll('#derived .derv')].find((r) => r.querySelector('.dl').textContent === ${JSON.stringify(label)})?.querySelector('.dv').textContent ?? null`);
   const key = async (sel, k, code) => {
@@ -2227,13 +2227,10 @@ async function checkSheetDots(page, read) {
   await key(`.dots[data-key="${virtue}"]`, 'ArrowLeft', 37);
   if ((await val('willpower')) !== will + 1) problems.push(`ficha, seta na Vontade: ${will} \u2192 ${await val('willpower')}`);
   if ((await val(virtue)) !== 1) problems.push(`ficha, a Virtude desceu do piso: ${await val(virtue)}`);
-  // O teto: a bolinha acima dele não responde.
-  const capped = await page.eval("(() => { const d = document.querySelector('#attrs .dot.cap'); return d ? d.parentElement.dataset.key : null; })()");
-  if (capped) {
-    const v = await val(capped);
-    await click(page, `.dots[data-key="${capped}"] .dot.cap`);
-    if ((await val(capped)) !== v) problems.push(`ficha, a bolinha acima do teto respondeu (${capped})`);
-  } else problems.push('ficha sem bolinha acima do teto');
+  // O teto: toda régua de Atributo tem tantas bolinhas quanto o maior teto da
+  // ficha (6 + o modificador da Raça), e as de cima do teto de cada Atributo
+  // vêm marcadas. A parte 0 já trocou a Raça (a primeira diferente do humano).
+  problems.push(...(await sheetAttrDots(page, 'na Raça da ficha')));
   // O piso: clicar na primeira bolinha leva ao piso, não abaixo.
   const floor = await page.eval("+document.querySelector('.dots[data-key=\"forca\"]').getAttribute('aria-valuemin')");
   await click(page, '.dots[data-key="forca"] .dot[data-d="1"]');
@@ -2243,11 +2240,11 @@ async function checkSheetDots(page, read) {
     const track = document.querySelector(${JSON.stringify(spark)});
     return [track.getAttribute('aria-valuemin'), track.getAttribute('aria-valuemax'), track.querySelectorAll('.dot').length];
   })()`);
-  if (sparkTrack.join() !== '0,12,12') problems.push(`ficha, piso, teto e bolinhas da Centelha: ${sparkTrack.join()}`);
-  await click(page, `${spark} .dot[data-d="12"]`);
-  if ((await untilTrue(async () => (await val('centelha')) === 12)) === null) problems.push(late('ficha, o clique na última bolinha não levou a Centelha a 12'));
+  if (sparkTrack.join() !== '0,6,6') problems.push(`ficha, piso, teto e bolinhas da Centelha: ${sparkTrack.join()}`);
+  await click(page, `${spark} .dot[data-d="6"]`);
+  if ((await untilTrue(async () => (await val('centelha')) === 6)) === null) problems.push(late('ficha, o clique na última bolinha não levou a Centelha a 6'));
   await key(spark, 'ArrowRight', 39);
-  if ((await val('centelha')) !== 12) problems.push(`ficha, Centelha no teto: ${await val('centelha')}`);
+  if ((await val('centelha')) !== 6) problems.push(`ficha, Centelha no teto: ${await val('centelha')}`);
   // Os Derivados contraem e expandem. Como no site atual, isso não vai para
   // a ficha gravada (o `fichaParaGravar` tira o `derivCol`): ao abrir de
   // novo, voltam contraídos.
@@ -2256,18 +2253,37 @@ async function checkSheetDots(page, read) {
   await click(page, '#deriv-toggle');
   if ((await collapsed()) === c0) problems.push('ficha, o botão dos Derivados não contraiu nem expandiu');
   // Recarregar volta igual.
-  const before = { spent: (await read()).spent, destreza: await val('destreza'), willpower: await val('willpower'), forca: await val('forca'), centelha: 12, collapsed: true, dodge: await derived('Defesa (Esquiva)') };
+  const before = { spent: (await read()).spent, destreza: await val('destreza'), willpower: await val('willpower'), forca: await val('forca'), centelha: 6, collapsed: true, dodge: await derived('Defesa (Esquiva)') };
   await reloadAndWait(page);
   await page.waitFor("document.querySelectorAll('#derived .derv').length === 16", 10000).catch(() => {});
   const after = { spent: (await read()).spent, destreza: await val('destreza'), willpower: await val('willpower'), forca: await val('forca'), centelha: await val('centelha'), collapsed: await collapsed(), dodge: await derived('Defesa (Esquiva)') };
   if (JSON.stringify(before) !== JSON.stringify(after)) problems.push(`ficha, as bolinhas ao recarregar: antes ${JSON.stringify(before)}, depois ${JSON.stringify(after)}`);
-  // O botão de rolar leva o Atributo ao rolador da ficha.
-  await click(page, '.rollv[data-roll="attr:destreza"]');
-  if ((await until(page, `document.querySelector('[data-rd="atr"]').value === ${JSON.stringify(String(after.destreza))}`)) === null) {
-    const atr = await page.eval("document.querySelector('[data-rd=\"atr\"]').value");
-    problems.push(late(`ficha, o botão de rolar: o rolador ficou com ${atr}, a Destreza é ${after.destreza}`));
-  }
+  // A troca de Raça redesenha as réguas: no humano, 6 bolinhas e nenhuma
+  // acima do teto; de volta à Raça de antes, como antes.
+  const race = await page.eval("document.getElementById('raca-sel').value");
+  const setRace = (id) => page.eval(`(() => { const s = document.getElementById('raca-sel'); s.value = ${JSON.stringify(id)}; s.dispatchEvent(new Event('change')); return s.value; })()`);
+  await setRace('humano');
+  problems.push(...(await sheetAttrDots(page, 'trocada para humano')));
+  await setRace(race);
+  problems.push(...(await sheetAttrDots(page, `de volta a ${race}`)));
   return problems;
+}
+
+// As réguas de Atributo da ficha contra o `racas.json`: todas com o maior teto
+// da Raça escolhida (6 + modificador) e as bolinhas acima do teto de cada
+// Atributo marcadas com `.cap`.
+async function sheetAttrDots(page, when) {
+  const races = JSON.parse(readFileSync(new URL('../../content/data/racas.json', import.meta.url), 'utf8'));
+  let got;
+  const want = async () => {
+    const id = await page.eval("document.getElementById('raca-sel').value");
+    const mods = races.find((r) => r.id === id)?.atributos ?? {};
+    got = await page.eval("[...document.querySelectorAll('#attrs .dots')].map((s) => [s.dataset.key, s.querySelectorAll('.dot').length, s.querySelectorAll('.dot.cap').length])");
+    const top = Math.max(6, ...got.map(([k]) => 6 + (mods[k] ?? 0)));
+    return got.length === 9 && got.every(([k, n, c]) => n === top && c === top - (6 + (mods[k] ?? 0)));
+  };
+  if ((await untilTrue(want)) === null) return [late(`ficha, bolinhas dos Atributos ${when} (chave, bolinhas, acima do teto): ${JSON.stringify(got)}`)];
+  return [];
 }
 
 // As contagens da ficha tiradas do conteúdo (`content/data`), para a Prova 2 não ficar velha a cada Habilidade nova:
@@ -2905,7 +2921,7 @@ async function seedSheetPhoto(page) {
 
 // A fatia 10: o quadro da foto com o enquadramento guardado, a barra de zoom,
 // o arrasto, o recarregar, o reenquadrar, a ampliação da foto
-// e da arte (inteira, fecha com Esc e no fundo), o 🎲 no rolador, as abas a
+// e da arte (inteira, fecha com Esc e no fundo), as abas a
 // 375 px com o teclado, os vitais e a barra fixa.
 async function checkSheetPhoto(page) {
   const problems = [];
@@ -2970,12 +2986,6 @@ async function checkSheetPhoto(page) {
   else await settled(lb, (l) => !l.lb && l.arte.startsWith('eq-arte arte-') && Math.abs(l.ar - piece) <= 0.02 && l.cab, (l) => `ficha, a ampliação da arte: peça ${piece}, ${J(l)}`);
   await page.eval("(() => { document.getElementById('eq-lightbox').click(); return true; })()");
   await settled(lb, (l) => l.lb && !l.ov, (l) => `ficha, o clique no fundo não fechou a ampliação da arte: ${J(l)}`);
-  // O 🎲 manda o Atributo ao rolador.
-  await page.eval("(() => { document.querySelector('[data-rd=\"atr\"]').value = ''; document.querySelector('#attrs').scrollIntoView({ block: 'start', behavior: 'instant' }); document.querySelector('#attrs .rollv').click(); return true; })()");
-  // preenche o Atributo e rola até o rolador (que fica bem mais abaixo)
-  await page.waitFor("(() => { const b = document.querySelector('.rolador').getBoundingClientRect(); return b.top < innerHeight && b.bottom > 0; })()", 4000).catch(() => {});
-  const roll = await page.eval("(() => { const b = document.querySelector('.rolador').getBoundingClientRect(); return [document.querySelector('[data-rd=\"atr\"]').value, b.top < innerHeight && b.bottom > 0]; })()");
-  if (!roll || !(Number(roll[0]) > 0) || !roll[1]) problems.push(`ficha, o 🎲: ${JSON.stringify(roll)}`);
   // Vitais e barra fixa.
   const vit = await page.eval("[document.getElementById('fvitais').textContent, document.getElementById('fx-xp').textContent, document.getElementById('xpRem').textContent]");
   if (!/^PV.+Def.+En.+Mana/.test(vit[0]) || vit[0].includes('\u2014') || vit[1] !== `Restam ${vit[2]} XP`) problems.push(`ficha, os vitais e a barra: ${JSON.stringify(vit)}`);
