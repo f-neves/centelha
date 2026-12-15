@@ -2157,11 +2157,11 @@
       "after": "O nível de poder pessoal, de 0 a 12. Destrava os níveis das Proezas até 6, limita o nível das Artes (Centelha + 2, até 6) e dimensiona Energia e Mana. Acima de 6, o personagem continua crescendo em todos os aspectos, cada vez mais depressa."
     },
     {
-      "question": 168,
+      "question": 191,
       "kind": "centelha",
       "level": "4",
       "before": "Campeão · Feitos conhecidos em muitos lugares; começa a quebrar as leis da física. Proezas até o nível 4.",
-      "after": "Campeão · Feitos conhecidos em muitos lugares; começa a quebrar as leis da física. As Proezas chegam ao nível 4 e começam a abrir Atributos acima de 6. Quanto cada nível de Centelha acima de 4 libera ainda está em calibração."
+      "after": "Campeão · Feitos conhecidos em muitos lugares; começa a quebrar as leis da física. As Proezas chegam ao nível 4, e o humano passa do teto de 6 nos Atributos."
     },
     {
       "question": 177,

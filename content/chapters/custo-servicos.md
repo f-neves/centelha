@@ -41,7 +41,7 @@ A bolsa é Livre. Durante o trabalho, o custo de vida do personagem continua sai
 
 Se um profissional faria o trabalho como serviço comum do ofício dele, o preço é o de Serviços, pela renda dele. É o caso do mensageiro que leva a carta ou do rastreador que segue a trilha.
 
-A bolsa é para o trabalho pontual fora da rotina de um ofício. É o caso de trabalho com sigilo, ilegal, perigoso ou recusado pelos profissionais, ou de quando não há profissional ao alcance. Acima de Dificuldade 20 nunca há: nenhum humano passa esses testes com segurança (a soma 12 só vence a Dificuldade 21 em cerca de 45% das vezes), e a tabela de Serviços para no Mestre de ofício (soma 12). Por exemplo, consertar a ponte da aldeia isolada, a dias de qualquer carpinteiro, é caso de bolsa, e não de Serviços.
+A bolsa é para o trabalho pontual fora da rotina de um ofício. É o caso de trabalho com sigilo, ilegal, perigoso ou recusado pelos profissionais, ou de quando não há profissional ao alcance. Acima de Dificuldade 20 nunca há: nenhum humano sem ponto sobrenatural passa esses testes com segurança (a soma 12 só vence a Dificuldade 21 em cerca de 45% das vezes), e a tabela de Serviços para no Mestre de ofício (soma 12). Por exemplo, consertar a ponte da aldeia isolada, a dias de qualquer carpinteiro, é caso de bolsa, e não de Serviços.
 
 <p class="formula">Bolsa = Valor por pessoa × Semanas × Tarefa × Risco × Pessoas</p>
 

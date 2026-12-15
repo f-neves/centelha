@@ -26,7 +26,7 @@ No osso, é só isso. O resto do capítulo são as camadas que dão profundidade
 
 ## A linha do tempo: Ticks, Velocidade e Iniciativa
 
-No início, cada um rola a **Iniciativa = 1d6 + Raciocínio + Prontidão** (de 2 a 18 em quem tem ficha). A Iniciativa não leva Centelha, Especialidade nem penalidade ([Cap. V](/regras/centelha)). Você rola a Iniciativa **uma vez só**. Ela só diz **em que Tick cada um entra na luta**. Depois da entrada, vale o relógio de cada um.
+No início, cada um rola a **Iniciativa = 1d6 + Raciocínio + Prontidão** (de 2 a 18 em quem tem ficha e não tem ponto sobrenatural). A Iniciativa não leva Centelha, Especialidade nem penalidade ([Cap. V](/regras/centelha)). Você rola a Iniciativa **uma vez só**. Ela só diz **em que Tick cada um entra na luta**. Depois da entrada, vale o relógio de cada um.
 
 <p class="formula">Quem tirar o maior entra sozinho no <strong>Tick 1</strong> · os demais entram <strong>um Tick depois por degrau de 6 pontos</strong> de atraso, arredondando para cima</p>
 
@@ -475,7 +475,7 @@ Para ir além, gaste a vez numa **ação de movimento**: Corrida ou Salto, ambas
 
 ### Corrida (Velocidade 3)
 
-Vai mais longe por Tick que o Deslocamento de Batalha: no Arranque, uns 40% a mais para a pessoa comum (3,5 m contra 2,5) e uns 60% para o teto humano (8 m contra 5); na Corrida, do 4º Tick em diante, mais que o dobro (5,5 m contra 2,5; 11,5 m contra 5). O preço é a guarda:
+Vai mais longe por Tick que o Deslocamento de Batalha: no Arranque, uns 40% a mais para a pessoa comum (3,5 m contra 2,5) e uns 60% para o teto humano sem ponto sobrenatural (8 m contra 5); na Corrida, do 4º Tick em diante, mais que o dobro (5,5 m contra 2,5; 11,5 m contra 5). O preço é a guarda:
 
 <p class="formula">Correndo: <strong>Defesa −4</strong>, enquanto corre e até a sua próxima ação começar.</p>
 

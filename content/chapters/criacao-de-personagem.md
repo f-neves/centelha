@@ -16,7 +16,7 @@ Se é a sua primeira vez, siga esta ordem. As seções abaixo detalham cada pass
 1. **Conceito.** Quem é o herói? Uma frase basta ("batedora silenciosa", "capitão que inspira tropas"). Ela guia todas as escolhas seguintes.
 2. **Orçamento.** Combine o orçamento com o Mestre: **1500** (iniciante), **2000** (veterano) ou **2600** (especialista). Todo o resto sai desse orçamento de XP.
 3. **[Raça](/regras/racas).** Escolha o povo do seu herói e **pague o custo em XP** dele. O Humano custa **0**. Os outros vão de 20 a 50. A raça vem antes dos Atributos porque é ela que **move os tetos**. Um `+1 de teto` deixa aquele Atributo chegar mais alto do que chegaria. Um `−1` o trava mais baixo. Escolher a raça depois seria escolher com a régua do passo seguinte já usada.
-4. **Atributos.** Suba do piso 1 (o Atributo com `+1` racial começa em 2, de graça). Na criação vale o máximo normal da ficha, **6**, ajustado pela raça. O Atributo com `+1` racial vai até **7**. O Atributo com `−1` não passa de **5**.
+4. **Atributos.** Suba do piso 1 (o Atributo com `+1` racial começa em 2, de graça). O teto natural é **6**, ajustado pela raça: o Atributo com `+1` racial vai até **7**, e o Atributo com `−1` não passa de **5**. Na criação vale o maior entre esse teto natural e **3 + Centelha**, e o que passa do natural é ponto sobrenatural (ver [Atributos](/regras/atributos)). Com Centelha 4, por exemplo, qualquer Atributo chega a **7**.
 5. **Habilidades e Especialidades.** Vale o máximo normal da ficha, **6**. As Habilidades secundárias custam menos e cobrem nichos. Cada Especialidade afia um escopo estreito de uma Habilidade.
 6. **Virtudes.** As quatro vão de 1 a 6.
 7. **Força de Vontade e Aparência.** Suba a Força de Vontade do piso 0. Um herói costuma levá-la a 5+. Escolha a Aparência (0–12, normal no nível 6).
@@ -48,6 +48,7 @@ O custo é para subir ao próximo ponto, em função do *novo* valor.
 | Traço | Custo do próximo ponto | Exemplos |
 |---|---|---|
 | Atributo | 5 + (novo × 5) | 1→2 = 15 · 2→3 = 20 · 3→4 = 25 · 5→6 = 35 |
+| Ponto sobrenatural (Atributo ou Habilidade) | o mesmo nível natural + 1 | Atributo 6→7 = 41 · 7→8 = 46 · 8→9 = 51 |
 | Habilidade primária | 4 + (novo × 2) | 0→1 = 6 · 2→3 = 10 · 5→6 = 16 |
 | Habilidade secundária | 2 + (novo × 1) | metade exata da primária: 3 · 4 · 5 · 6 · 7 · 8 |
 | Especialidade (prim. / sec.) | 8 + (nível × 4) / 4 + (nível × 2) | acumulativo por escopo nomeado (prim. 12 · 16 · 20 ; sec. 6 · 8 · 10). Até [nível da Habilidade ÷ 2] níveis de Especialidade por Habilidade |

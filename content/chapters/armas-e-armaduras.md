@@ -171,7 +171,7 @@ A **Máxima** de um arco sai da **Força no arco**: o **menor valor entre a sua 
 
 </div>
 
-<p class="muted">Força 1 é uma criança ou um pré-adolescente (um arco juvenil); Força 2, um adulto comum; Força 3, um adulto forte; Força 6, o máximo humano. As Forças 7 e 8 dão margem a personagens e criaturas muito fortes, com ganho pequeno, porque acima do humano o limite é o arco e a flecha. Força acima de 8 conta como 8, no alcance (esta tabela) e no dano. A Máxima maior do Composto, em qualquer Força, é intencional.</p>
+<p class="muted">Força 1 é uma criança ou um pré-adolescente (um arco juvenil); Força 2, um adulto comum; Força 3, um adulto forte; Força 6, o máximo humano. As Forças 7 e 8 dão margem a personagens e criaturas muito fortes, com ganho pequeno, porque acima do humano o limite é o arco e a flecha. Força acima de 8 conta como 8, no alcance (esta tabela) e no dano: o limite é do arco, e Força acima de 8 só rende com arma especializada. A Máxima maior do Composto, em qualquer Força, é intencional.</p>
 
 - **Força máxima do arco.** Só o **Arco Curto** tem uma por padrão: **3**. Existem Curtos reforçados, com Força máxima maior e mais caros. Na linha do Curto, as colunas de 4 a 8 servem a esses arcos. O Longo e o Composto **não têm** Força máxima por padrão: neles a Força no arco é a sua Força.
 - **Força mínima.** Nos arcos reforçados e nos de criatura com Força máxima definida, a Força mínima é a Força máxima do arco **menos 3**. Quem não alcança esse mínimo não consegue armar o arco.

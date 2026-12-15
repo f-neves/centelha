@@ -60,7 +60,7 @@
     {
       "nivel": 4,
       "rotulo": "Campeão",
-      "texto": "Feitos conhecidos em muitos lugares; começa a quebrar as leis da física. As Proezas chegam ao nível 4 e começam a abrir Atributos acima de 6. Quanto cada nível de Centelha acima de 4 libera ainda está em calibração."
+      "texto": "Feitos conhecidos em muitos lugares; começa a quebrar as leis da física. As Proezas chegam ao nível 4, e o humano passa do teto de 6 nos Atributos."
     },
     {
       "nivel": 5,
@@ -103,7 +103,7 @@
       "texto": "O teto real da régua. Divindade plena, entidade cósmica: o que não se enfrenta, se negocia ou se sobrevive."
     }
   ],
-  "notaEscalaCentelha": "A régua vai de 0 a 12, e o 12 é o teto real (`M-08`). Acima de 6, o personagem continua crescendo em todos os aspectos, cada vez mais depressa: ataque, dano, Absorção, Defesas, Energia, Mana e o resto. O nível máximo das Proezas continua sendo 6, e o portão é 'o nível N exige Centelha >= N'. No bestiário, as Habilidades da criatura são limitadas pela Centelha: até a Centelha 6, o teto é 6; para cada ponto de Centelha acima de 6, a criatura pode ter uma Habilidade acima de 6, até o nível da Centelha (Centelha 7, uma Habilidade até 7; Centelha 8, até duas Habilidades até 8; Centelha 9, até três até 9, e assim por diante). Para personagens, o teto das Habilidades segue em 6. Os rótulos dos degraus 7 a 12 são os que o autor escreveu (T122, D-486): 7 Ascendido, 8 Patrono, 9 Potestade, 10 Titã, 11 Divindade, 12 Primordial. Os degraus 7, 9 e 10 existem porque o bestiário já os usa: dez criaturas passam de 6, e as dez são `tipo: chefe` com `ameaça: 6`.",
+  "notaEscalaCentelha": "A régua vai de 0 a 12, e o 12 é o teto real (`M-08`). Acima de 6, o personagem continua crescendo em todos os aspectos, cada vez mais depressa: ataque, dano, Absorção, Defesas, Energia, Mana e o resto. O nível máximo das Proezas continua sendo 6, e o portão é 'o nível N exige Centelha >= N'. No bestiário, as Habilidades da criatura são limitadas pela Centelha: até a Centelha 6, o teto é 6; para cada ponto de Centelha acima de 6, a criatura pode ter uma Habilidade acima de 6, até o nível da Centelha (Centelha 7, uma Habilidade até 7; Centelha 8, até duas Habilidades até 8; Centelha 9, até três até 9, e assim por diante). Para personagens, as Habilidades passam de 6 a partir da Centelha 7, até o nível da Centelha (nível sobrenatural). Os rótulos dos degraus 7 a 12 são os que o autor escreveu (T122, D-486): 7 Ascendido, 8 Patrono, 9 Potestade, 10 Titã, 11 Divindade, 12 Primordial. Os degraus 7, 9 e 10 existem porque o bestiário já os usa: dez criaturas passam de 6, e as dez são `tipo: chefe` com `ameaça: 6`.",
   "escalasProeza": {
     "nota": "Cada Técnica cresce conforme seu nível (1 a 6). O TIPO de melhora define a trilha e a escala. A maioria das Técnicas é 'estado' (uma capacidade, sem número). Os valores abaixo somam por cima do 2*menor(Centelha,Habilidade) que já pesa em ataque e nas 4 defesas (Reforma da Centelha, 28/09/2026).",
     "trilhas": {
