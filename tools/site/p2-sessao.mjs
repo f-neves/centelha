@@ -6,7 +6,7 @@
 // - `startFakeAuth`: um servidor de contas falso em `http://127.0.0.1:<porta>`
 //   (o `Config` do `centelha-supabase` aceita `http://` só para `127.0.0.1` e
 //   `localhost`), que responde só o que o cliente do site pede (`/auth/v1/user`,
-//   `/auth/v1/token`, `/auth/v1/logout`, `/auth/v1/otp` e o preflight) e anota
+//   `/auth/v1/token`, `/auth/v1/logout`, `/auth/v1/otp`, `/auth/v1/verify` e o preflight) e anota
 //   todo o resto como pedido inesperado;
 // - `fakeMetaTransform`: o servidor da prova põe (ou troca) os dois `<meta>` da
 //   configuração no HTML que serve, apontando para o servidor falso; o `dist/`
@@ -64,6 +64,9 @@ export function storageKeyFor(url) {
   return `sb-${host.toLowerCase().split('.')[0]}-auth-token`;
 }
 
+/** O código do e-mail que o servidor falso aceita. */
+export const FAKE_CODE = '123456';
+
 /**
  * Um usuário de mentira: `id` fixo, e-mail num domínio reservado (nunca
  * entrega). A barra mostra `user_metadata.nome` e, sem ele, o e-mail antes do
@@ -92,7 +95,8 @@ export function expectedBarLabel(user) {
  *
  * Cenários de um token: `refresh` ('aceita' | 'recusa' | 'rede'), `user`.
  * O `otp` responde 429 ao e-mail com `+429` (o limite do e-mail embutido) e
- * 200 aos outros.
+ * 200 aos outros. O `verify` (o código do e-mail) aceita só `FAKE_CODE`, com
+ * `type: "email"`, e devolve uma sessão nova do e-mail; outro código é `otp_expired`.
  */
 export async function startFakeAuth() {
   const tokens = new Map();
@@ -173,6 +177,18 @@ export async function startFakeAuth() {
     }
     if (route === 'POST /auth/v1/logout') {
       res.writeHead(204, cors(origin)).end();
+      return;
+    }
+    if (route === 'POST /auth/v1/verify') {
+      let v = {};
+      try { v = JSON.parse(body); } catch {}
+      if (v.type !== 'email' || v.token !== FAKE_CODE || !v.email) {
+        json(res, 403, { code: 403, error_code: 'otp_expired', msg: 'Token has expired or is invalid' }, origin);
+        return;
+      }
+      const s = register({ user: fakeUser('Ana', v.email) });
+      const now = Math.floor(Date.now() / 1000);
+      json(res, 200, { access_token: s.access, token_type: 'bearer', expires_in: 3600, expires_at: now + 3600, refresh_token: s.refreshToken, user: s.user }, origin);
       return;
     }
     if (route === 'POST /auth/v1/otp') {
@@ -412,6 +428,11 @@ export async function selfTest() {
     check('link: 200 e o pedido anotado com o redirect_to e o corpo', r.status === 200 && otp?.query.redirect_to === 'http://127.0.0.1:1/centelha/entrar/' && JSON.parse(otp.body).create_user === false, `${r.status}`);
     r = await post('/auth/v1/otp', { email: 'p2+429@exemplo.invalid' });
     check('link: o e-mail com +429 dá 429', r.status === 429, `${r.status}`);
+    r = await post('/auth/v1/verify', { email: 'p2@exemplo.invalid', token: FAKE_CODE, type: 'email' });
+    const verified = r.status === 200 ? await r.json() : null;
+    check('código: o certo dá 200 com sessão conhecida do e-mail', !!verified && verified.user.email === 'p2@exemplo.invalid' && (await get('/auth/v1/user', verified.access_token)).status === 200, `${r.status}`);
+    r = await post('/auth/v1/verify', { email: 'p2@exemplo.invalid', token: '000000', type: 'email' });
+    check('código: o errado dá 403 otp_expired', r.status === 403 && (await r.json()).error_code === 'otp_expired', `${r.status}`);
     r = await fetch(fake.url + '/auth/v1/user', { method: 'OPTIONS', headers: { origin: 'http://127.0.0.1:9', 'access-control-request-headers': 'authorization, apikey' } });
     check('preflight: 204 com a origem e os cabeçalhos', r.status === 204 && r.headers.get('access-control-allow-origin') === 'http://127.0.0.1:9' && r.headers.get('access-control-allow-headers').includes('apikey'), `${r.status}`);
     const before = fake.unexpected.length;

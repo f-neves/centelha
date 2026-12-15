@@ -3,9 +3,14 @@
 //! falso: as contas são as que já existem) e o retorno do link é lido por
 //! [`Auth::accept_url`], que grava a sessão como o `auth-js` a grava.
 //!
+//! O mesmo e-mail traz também um código (o `{{ .Token }}` do modelo do e-mail):
+//! quem não consegue abrir o link no aparelho onde quer entrar digita o código, e
+//! [`Auth::verify_code`] o troca pela sessão (`POST /auth/v1/verify`, `type: "email"`),
+//! guardada do mesmo jeito.
+//!
 //! O texto em português que a tela mostra é novo do Rust (o site atual não tem
-//! entrada por link): [`login_link_message`], [`login_link_sent_message`] e
-//! [`login_link_url_error`]. Eles dizem as coisas que o servidor diz em inglês e
+//! entrada por link): [`login_link_message`], [`login_link_sent_message`],
+//! [`login_link_url_error`] e [`login_code_message`]. Eles dizem as coisas que o servidor diz em inglês e
 //! as que o e-mail embutido do Supabase obriga a explicar: ele só entrega
 //! para a equipe do projeto e manda poucos por hora.
 //!
@@ -16,7 +21,10 @@ use std::fmt;
 
 use serde_json::{Value, json};
 
-use super::{NETWORK_ERROR_CODES, api_version_from_2024, auth_headers, parse_url_params};
+use super::{
+    Auth, Failure, NETWORK_ERROR_CODES, SessionStorage, StoredSession, api_version_from_2024,
+    auth_headers, parse_url_params, session_from_token_response, storage_key,
+};
 use crate::Client;
 use crate::config::Config;
 use crate::error::Error;
@@ -215,6 +223,132 @@ impl<T: Transport> Client<T> {
     }
 }
 
+// ------------------------------------------------------------ o código do e-mail
+
+/// O texto escrito parece o código do e-mail? Só algarismos, de 6 a 10 (o
+/// projeto escolhe o tamanho; o padrão é 6). Os espaços e hífens que a pessoa
+/// põe para ler melhor caem antes.
+#[must_use]
+pub fn code_is_plausible(code: &str) -> bool {
+    let kept: Vec<char> = code
+        .chars()
+        .filter(|c| !matches!(c, ' ' | '-' | '\t'))
+        .collect();
+    (6..=10).contains(&kept.len()) && kept.iter().all(char::is_ascii_digit)
+}
+
+/// O código sem espaços nem hífens.
+fn code_digits(code: &str) -> String {
+    code.chars().filter(char::is_ascii_digit).collect()
+}
+
+/// O pedido que troca o código do e-mail pela sessão (`POST /auth/v1/verify`,
+/// o `verifyOtp` do `auth-js` com `type: "email"`).
+pub fn verify_otp_request(config: &Config, email: &str, code: &str) -> Request {
+    let body = json!({
+        "email": email,
+        "token": code_digits(code),
+        "type": "email",
+        "gotrue_meta_security": {},
+    });
+    Request {
+        method: Method::Post,
+        url: format!("{}/auth/v1/verify", config.url()),
+        headers: auth_headers(config, config.anon_key(), true),
+        body: Some(js_json(&body)),
+        bytes: None,
+    }
+}
+
+impl<S: SessionStorage> Auth<S> {
+    /// Entra com o código que veio no e-mail do link: o servidor confere o
+    /// código e devolve a sessão, que se guarda como a do retorno do link.
+    pub async fn verify_code<T: Transport>(
+        &self,
+        client: &Client<T>,
+        email: &str,
+        code: &str,
+        now_ms: i64,
+    ) -> Result<StoredSession, AuthError> {
+        let r = client
+            .transport()
+            .send(verify_otp_request(client.config(), email.trim(), code))
+            .await
+            .map_err(|e| transport_error(&e))?;
+        if !r.ok() {
+            return Err(auth_error_of(&r));
+        }
+        let status = r.status;
+        let session = session_from_token_response(Ok(r), now_ms).map_err(|f| match f {
+            Failure::Retryable => AuthError::new(
+                AuthErrorKind::RetryableFetch,
+                "a resposta não é JSON",
+                Some(0),
+            ),
+            Failure::Refused { .. } => AuthError::new(
+                AuthErrorKind::Api,
+                "a resposta não trouxe a sessão",
+                Some(status),
+            ),
+        })?;
+        self.storage
+            .set(&storage_key(client.config()), &session.to_storage_text());
+        Ok(session)
+    }
+}
+
+/// Por que o código não entrou, no que a tela precisa distinguir.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum LoginCodeProblem {
+    /// O código está errado, venceu ou já foi usado (`otp_expired`, 403).
+    WrongOrExpired,
+    /// Tentou demais em pouco tempo (429).
+    TooSoon,
+    /// A rede caiu ou o servidor está fora.
+    Unreachable,
+    /// Qualquer outra recusa.
+    Other,
+}
+
+/// Classifica o erro da entrada pelo código. Vale o código do erro; sem ele, a situação e o texto.
+pub fn classify_login_code_error(e: &AuthError) -> LoginCodeProblem {
+    if e.kind == AuthErrorKind::RetryableFetch && e.status == Some(0) {
+        return LoginCodeProblem::Unreachable;
+    }
+    let msg = e.message.to_lowercase();
+    let code = e.code.as_deref().unwrap_or("");
+    if e.status == Some(429) || code.starts_with("over_") {
+        return LoginCodeProblem::TooSoon;
+    }
+    if code == "otp_expired"
+        || code == "otp_invalid"
+        || e.status == Some(403)
+        || msg.contains("expired")
+        || msg.contains("invalid")
+    {
+        return LoginCodeProblem::WrongOrExpired;
+    }
+    LoginCodeProblem::Other
+}
+
+/// O texto que a tela mostra quando o código não entrou.
+pub fn login_code_message(e: &AuthError) -> String {
+    match classify_login_code_error(e) {
+        LoginCodeProblem::WrongOrExpired => "Este código está errado, venceu ou já foi usado. \
+            Confira o e-mail mais recente ou peça um novo link."
+            .into(),
+        LoginCodeProblem::TooSoon => {
+            "Muitas tentativas em pouco tempo. Espere um minuto e tente de novo.".into()
+        }
+        LoginCodeProblem::Unreachable => {
+            "Não deu para falar com o servidor. Confira a conexão e tente de novo.".into()
+        }
+        LoginCodeProblem::Other => {
+            "Não foi possível entrar com o código agora. Tente de novo em alguns minutos.".into()
+        }
+    }
+}
+
 // ------------------------------------------------------------ o texto da tela
 
 /// Por que o link não saiu, no que a tela precisa distinguir.
@@ -305,8 +439,8 @@ pub fn login_link_message(e: &AuthError) -> String {
 /// O texto que a tela mostra quando o link saiu.
 pub fn login_link_sent_message(email: &str) -> String {
     format!(
-        "Enviamos um link para {email}. Abra o e-mail neste aparelho e clique nele para entrar. \
-         O link vale uma vez só."
+        "Enviamos um link para {email}. Abra o e-mail neste aparelho e clique nele para entrar, \
+         ou digite no campo do código o código que veio no mesmo e-mail. O link e o código valem uma vez só."
     )
 }
 
