@@ -236,6 +236,18 @@ fn the_hash_is_the_standard_xxh64() {
     assert_eq!(hash_bytes(b"abc"), 0x44BC_2CF5_AD77_0999);
 }
 
+#[test]
+fn a_point_token_invades_only_from_inside() {
+    // raio zero é uma peça pontual (P2, CB13): dentro de outra forma ela invade; na borda exata, só encosta
+    let dot = circle(0, 0, 0);
+    assert!(dot.overlaps(circle(10, 0, 25)));
+    assert!(!dot.overlaps(circle(25, 0, 25)));
+    assert!(dot.touches(circle(25, 0, 25)));
+    // dois pontos no mesmo lugar encostam, mas nenhum tem dentro para invadir
+    assert!(!dot.overlaps(circle(0, 0, 0)));
+    assert!(dot.touches(circle(0, 0, 0)));
+}
+
 // ---- propriedades ----
 
 /// Coordenadas no mapa inteiro, com os cantos sorteados de propósito (as contas no limite das larguras).
