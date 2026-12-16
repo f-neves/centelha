@@ -2719,10 +2719,37 @@ dialog.lightbox::backdrop, dialog.galeria::backdrop { background: transparent; }
    a imagem fica no meio, no maior tamanho em que cabe inteira, na proporção
    dela (`--w` e `--h`, as medidas naturais, que o `zoom.rs` põe ao carregar). */
 .lightbox .lb-moldura { flex: 1 1 auto; min-height: 0; width: 100%; container-type: size; padding: 0; overflow: hidden; align-items: center; justify-content: center; }
-.lightbox img { width: min(100cqw - 1rem, (100cqh - 1rem) * var(--w, 3) / var(--h, 2)); height: auto; max-width: none; max-height: none; object-fit: contain; cursor: zoom-in; transition: transform .2s ease; }
-.lightbox.zoom-mais img { transform: scale(2.6); cursor: zoom-out; }
+.lightbox .lb-moldura img { width: min(100cqw - 1rem, (100cqh - 1rem) * var(--w, 3) / var(--h, 2)); height: auto; max-width: none; max-height: none; object-fit: contain; cursor: zoom-in; transition: transform .2s ease; }
+.lightbox.zoom-mais .lb-moldura img { transform: scale(2.6); cursor: zoom-out; }
 .lightbox button { cursor: pointer; }
-@media (prefers-reduced-motion: reduce) { .lightbox img { transition: none; } }
+@media (prefers-reduced-motion: reduce) { .lightbox .lb-moldura img { transition: none; } }
+/* O visor do bestiário (pedido do autor de 16/12/2026): a imagem no meio, os
+   botões redondos de criatura anterior e próxima nas bordas da tela e, entre
+   a imagem e o botão da direita, a coluna das outras imagens da criatura. */
+#lightbox { flex-direction: row; gap: .8rem; padding: .6rem 4.6rem; }
+#lightbox figure { flex: 1 1 auto; min-width: 0; width: auto; max-width: none; }
+#lightbox .crt-nav { position: static; width: 0; height: 0; margin: 0; }
+#lightbox .crt-btn { position: fixed; top: 50%; transform: translateY(-50%); z-index: 2; flex: none; width: 3.2rem; height: 3.2rem; min-height: 0; padding: 0; border-radius: 50%; align-items: center; justify-content: center; }
+#lightbox .crt-ant { left: .9rem; } #lightbox .crt-prox { right: .9rem; }
+#lightbox .crt-ant::before { content: "‹"; } #lightbox .crt-prox::before { content: "›"; }
+#lightbox .crt-btn::before { font-size: 2rem; line-height: 1; margin-top: -.15rem; }
+#lightbox .crt-rot, #lightbox .crt-nome { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+#lightbox .crt-btn:not(:disabled):hover { background: rgba(255,255,255,.25); }
+#lightbox .crt-btn:disabled { opacity: .25; }
+.lb-minis { flex: 0 0 6.5rem; align-self: center; max-height: calc(97vh - 1.2rem); overflow-y: auto; display: flex; flex-direction: column; gap: .45rem; padding: 3px; cursor: default; }
+.lb-minis[hidden] { display: none; }
+.lb-mini { flex: 0 0 auto; padding: 0; aspect-ratio: 3 / 2; overflow: hidden; border: 2px solid transparent; border-radius: var(--r-sm); background: radial-gradient(120% 90% at 50% 15%, #fbf6e7 0%, #efe4c9 62%, #e4d5b2 100%); opacity: .75; transition: opacity .15s; }
+.lb-mini:hover, .lb-mini.atual { opacity: 1; }
+.lb-mini.atual { border-color: var(--accent); box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 35%, transparent); }
+.lightbox .lb-mini img { display: block; width: 100%; height: 100%; max-width: none; max-height: none; object-fit: contain; cursor: pointer; transform: none; transition: none; }
+@media (max-width: 700px) {
+  #lightbox { flex-direction: column; padding: .6rem 3.2rem; }
+  #lightbox figure { flex: 1 1 0; min-height: 0; height: auto; width: 100%; }
+  #lightbox .crt-btn { width: 2.5rem; height: 2.5rem; }
+  #lightbox .crt-ant { left: .3rem; } #lightbox .crt-prox { right: .3rem; }
+  .lb-minis { flex: 0 0 auto; flex-direction: row; max-width: 100%; max-height: none; overflow-x: auto; overflow-y: hidden; }
+  .lb-mini { width: 4.5rem; }
+}
 /* Voltar ao topo (fatia 7): o da página do bestiário, depois de 600 px. */
 .ao-topo {
   position: fixed; right: 1.1rem; bottom: 1.1rem; z-index: 60;

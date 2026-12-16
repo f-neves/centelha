@@ -319,7 +319,7 @@ async function runAll(page, add) {
  * - `foco no diálogo`: com o carrossel ou o visor aberto, o foco fica dentro
  *   do diálogo de cima (no site atual, aberto pelo clique, ficava no `body`,
  *   atrás da janela). */
-export const GALLERY_EXCEPTIONS = ['Tab preso', 'foco na lupa', 'foco no diálogo'];
+export const GALLERY_EXCEPTIONS = ['Tab preso', 'foco na lupa', 'foco no diálogo', 'visor fica', 'setas do visor'];
 
 /** As diferenças entre a referência e a página, por passo. Até o ADR 0012, o
  * conteúdo do repositório não trazia as imagens da galeria de quase nenhuma
@@ -348,6 +348,29 @@ export function diffGallery(want, got) {
     const closedAfterOther = w.card == null && g.card == null && lastOther;
     if (w.card != null || g.card != null) lastOther = other;
     let keys = other ? ['name', 'nav', 'overflow', 'card', 'clicked'] : Object.keys(w).filter((k) => k !== 'visible' && k !== 'full');
+    // O visor do bestiário (pedido do autor de 16/12/2026): andar de criatura
+    // com o visor aberto abre a vizinha no próprio visor, com as imagens dela
+    // ao lado; no site atual, a de carrossel abria o carrossel. Fica a
+    // comparação da criatura, dos botões de andar, do `overflow` e da ficha,
+    // e o visor tem de mostrar o nome dela. Só no passo de andar com o visor
+    // já aberto (no passo anterior, visor sem carrossel): o clique na arte de
+    // uma criatura de carrossel continua abrindo o carrossel.
+    const before = i > 0 ? got[i - 1].state : null;
+    if (w.open && !w.lb && !g.open && g.lb && before?.lb && !before.open) {
+      keys = keys.filter((k) => ['name', 'nav', 'overflow', 'card', 'clicked', 'focus'].includes(k));
+      exceptions['visor fica']++;
+      if (g.lb[2] !== g.name) out.push(`${at}: o visor mostra ${JSON.stringify(g.lb[2])}, e a criatura é ${JSON.stringify(g.name)}`);
+    }
+    // No visor, as setas sozinhas andam de criatura: o `title` dos botões diz
+    // "←" e "→" (no carrossel e no site atual, "Shift + ←"). O resto do botão
+    // se compara.
+    if (g.lb && !g.open && keys.includes('nav') && Array.isArray(g.nav) && Array.isArray(w.nav)) {
+      keys = keys.filter((k) => k !== 'nav');
+      exceptions['setas do visor']++;
+      const cut = (n) => n.map((b) => (b ? b.slice(0, 3) : b));
+      if (JSON.stringify(cut(w.nav)) !== JSON.stringify(cut(g.nav))) out.push(`${at}: nav ${JSON.stringify(g.nav)} em vez de ${JSON.stringify(w.nav)}`);
+      if (!g.nav.every((b, k) => !b || b[3] === `${k ? 'Próxima criatura (→)' : 'Criatura anterior (←)'}`)) out.push(`${at}: o title dos botões do visor ${JSON.stringify(g.nav.map((b) => b?.[3]))}`);
+    }
     if (closedAfterOther) keys = keys.filter((k) => k !== 'focus');
     if (want[i].step.endsWith('Tab 8 vezes')) {
       keys = keys.filter((k) => k !== 'tabs' && k !== 'leaves');
