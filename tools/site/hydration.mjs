@@ -4207,6 +4207,9 @@ async function checkBestiaryImages(page) {
     if (!(await page.eval(LB)).open) say('o arrasto com o mouse fechou o visor');
     await drag(120);
     if ((await until(page, `(${LB}).at === 0`)) === null) say(`o arrasto com o mouse para a direita não voltou à primeira imagem (${JSON.stringify(await page.eval(LB))})`);
+    // depois de um arrasto, o clique fica 400 ms sem ampliar (o clique que o
+    // navegador dispara no fim do arrasto): o arrasto curto vem depois disso
+    await page.eval('new Promise((ok) => setTimeout(() => ok(true), 600))');
     await drag(10);
     const short = await page.eval(LB);
     if (short.at !== 0 || !short.zoom) say(`o arrasto curto com o mouse (10 px) devia ser clique: ampliar sem trocar a imagem (${JSON.stringify(short)})`);
