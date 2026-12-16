@@ -16,7 +16,9 @@
 //! 4. Uma segue a outra (`Order::Follow`): mira a posição do alvo no começo do Tick e para ao encostar.
 //!
 //! O destino de `Approach` e de `Follow` é a posição do alvo no começo do Tick; a distância de parada é medida
-//! ao longo do caminho, contra onde o alvo está no mesmo instante.
+//! ao longo do caminho, contra onde o alvo está no mesmo instante. A busca do encontro mede em 1/16 de
+//! centímetro (um raspão não escapa); a parada é conferida nas posições em centímetros (ninguém termina sobre o
+//! alvo).
 
 use std::collections::BTreeMap;
 
@@ -146,6 +148,8 @@ impl Track {
         walked.min(self.full)
     }
 
+    /// O passo gasto (milésimos de centímetro) até o instante `u` de `units`: proporcional ao tempo, para
+    /// baixo, e preso entre o começo e o fim do Tick.
     fn spent_at(&self, u: i64, units: i64) -> u64 {
         if units <= 0 {
             return 0;
@@ -259,6 +263,8 @@ fn kinks(track: &Track, units: i64, from: i64, to: i64, out: &mut Vec<i64>) {
     costs.push(track.cap);
     for c in costs {
         let u = i128::from(c) * i128::from(units) / i128::from(track.speed_millis);
+        // `u` e `u + 1`: o instante da divisa cai entre dois inteiros. Pendente de teste: tirar o `u + 1` mudou
+        // um caso em 120 mil, em 1 cm, sem dar para dizer com segurança qual dos dois está certo.
         for v in [u, u + 1] {
             if let Ok(v) = i64::try_from(v)
                 && from < v
@@ -306,7 +312,8 @@ struct Mover<'a> {
 /// O primeiro instante em `[from, to]` em que `me` chega a `dist` (de borda a borda) do alvo, que está em
 /// `target_at(u)`. Devolve o instante em que ela para: o do contato, se ali ela não invade o alvo; senão o de
 /// antes. A busca olha o caminho inteiro do subpasso, pedaço a pedaço, e não só as pontas: quem cruza o alvo no
-/// meio do subpasso para no encontro.
+/// meio do subpasso para no encontro. A busca mede em 1/16 de centímetro; a parada é conferida nas posições em
+/// centímetros.
 fn first_contact(
     me: &Mover<'_>,
     target: &Body,
@@ -324,6 +331,8 @@ fn first_contact(
         (m.0 - t.0, m.1 - t.1)
     };
     let r = |u: i64| rel(me.track.at(u, units), target_at(u));
+    // Pendente de teste: o segundo termo (já dentro do alcance em 1/16 de cm, mas não em cm, no começo do
+    // subpasso) não apareceu em 120 mil cenários de busca; ele fica por coerência com a busca fina abaixo.
     if passes_within(r(from), r(from), reach) || passes_within(rf(from), rf(from), fine_reach) {
         return Some(from);
     }
@@ -505,6 +514,8 @@ pub fn resolve_tick(
                         kinks(t, units, from, to, &mut tk);
                     }
                     if let Some(c) = cap_u {
+                        // Pendente de teste: o alvo que para no meio do subpasso dobra o caminho relativo
+                        // ali; nenhum caso em 120 mil cenários de busca dependeu deste corte.
                         tk.push(c);
                     }
                     let me = Mover { body, track };

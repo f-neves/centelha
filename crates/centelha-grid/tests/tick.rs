@@ -457,7 +457,9 @@ fn approaching_meets_where_the_mud_bends_the_walk() {
 #[test]
 fn following_meets_before_reaching_its_goal_inside_a_substep() {
     // quem segue chega ao destino no meio do subpasso, depois do encontro: o caminho relativo dobra ali, e sem
-    // o corte ela iria até o destino (-29, -1); o encontro de verdade é perto de (-22,2; 4,0)
+    // o corte ela iria até o destino (-29, -1); o encontro de verdade é perto de (-22,2; 4,0). Este teste guarda
+    // o corte do subpasso (`kinks`); ele passa também com a busca em centímetros inteiros, e não guarda a de
+    // 1/16 de centímetro (quem guarda é o do raspão e o da lama)
     let bodies = BTreeMap::from([(1, token(-6, 16, 5, 0, 0)), (2, token(-29, -1, 5, 1, 0))]);
     let orders = BTreeMap::from([
         (
@@ -510,6 +512,41 @@ fn a_graze_of_one_centimetre_is_not_missed() {
     };
     let a = at(&resolve_tick(&bodies, &orders, field), 1);
     assert!((a.x() - 105).abs() <= 2 && (a.y() - 45).abs() <= 2, "{a:?}");
+}
+
+#[test]
+fn approaching_meets_before_the_wall_stops_it() {
+    // o muro corta o passo de quem vai de encontro (o teto do trajeto) no mesmo subpasso em que o alvo chega ao
+    // alcance: o caminho relativo dobra no teto. O encontro de verdade é perto de (-4,2; 2,4), antes do muro;
+    // sem o corte no teto, ela iria até o muro, perto de (-2, 3)
+    let wall = [Wall::new(p(-2, 9), p(36, -3), 1).unwrap_or_else(|_| bad("muro"))];
+    let mud = vec![vec![p(24, 38), p(53, 38), p(53, 77), p(24, 77)]];
+    let field = Field {
+        walls: &wall,
+        difficult: &mud,
+    };
+    let bodies = BTreeMap::from([(1, token(-27, -9, 5, 0, 5)), (2, token(15, 12, 5, 1, 0))]);
+    let orders = BTreeMap::from([
+        (
+            1,
+            Order::Approach {
+                target: 2,
+                speed: 37,
+            },
+        ),
+        (
+            2,
+            Order::GoTo {
+                dest: p(-40, 28),
+                speed: 28,
+            },
+        ),
+    ]);
+    let a = at(&resolve_tick(&bodies, &orders, field), 1);
+    assert!(
+        (-6..=-4).contains(&a.x()) && (2..=3).contains(&a.y()),
+        "{a:?}"
+    );
 }
 
 proptest! {
