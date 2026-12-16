@@ -1,24 +1,24 @@
 //! O visor da arte, o cartão flutuante, o voltar ao topo e as faíscas da página
 //! do bestiário (fatia 7, tarefa 054), e o andar entre criaturas (fatia 8,
-//! tarefa 056; o carrossel em si mora em `gallery.rs`).
+//! tarefa 056; a lista das imagens de cada criatura vem de `gallery.rs`).
 //!
 //! Port do `bestiario.astro` do site atual (fonte fixada em 0f0c6e3e):
-//! - **o visor** (`#lightbox`): o clique na arte de uma criatura sem carrossel
-//!   abre a imagem inteira (`data-full`), com o nome na legenda e a legenda da
-//!   imagem no `alt` (o `cliqueNaArte`, o `abrirCard` e o `abrir`); na de
-//!   carrossel, abre o carrossel. Fecha no fundo, no ✕ e no `Esc`; ao fechar,
-//!   a ficha rola até aparecer, sem rolagem suave (o `devolverFoco`, com o
-//!   `rolarJa`), e o foco vai para a lupa, se houver. Aberto por cima do
-//!   carrossel, fecha de volta para ele;
+//! - **o visor** (`#lightbox`): o clique na arte de uma criatura abre a
+//!   imagem inteira (`data-full`), com o nome na legenda e a legenda da
+//!   imagem no `alt` (o `cliqueNaArte`, o `abrirCard` e o `abrir`). Pedido
+//!   do autor de 16/12/2026: a arte abre direto o visor, também na criatura
+//!   de várias imagens, que aparecem nas miniaturas; o carrossel do site
+//!   atual saiu. Fecha no fundo, no ✕ e no `Esc`; ao fechar, a ficha rola até
+//!   aparecer, sem rolagem suave (o `devolverFoco`, com o `rolarJa`), e o
+//!   foco vai para a lupa, se houver;
 //! - **o visor grande** (pedido do autor de 16/12/2026): a imagem no meio,
 //!   os botões redondos de criatura anterior e próxima nas bordas da tela, e
 //!   à direita as miniaturas das outras imagens da mesma criatura (quando ela
-//!   tem mais de uma). As setas ← e → trocam de criatura e ↑ e ↓, de imagem.
-//!   Andar de criatura com o visor aberto abre a vizinha no próprio visor
-//!   (no site atual, a de carrossel abria o carrossel). O clique fora da
-//!   imagem fecha;
+//!   tem mais de uma). As setas ← e → trocam de criatura e ↑ e ↓, de imagem;
+//!   o arrasto na imagem para os lados (mouse, dedo ou caneta) também.
+//!   O clique fora da imagem fecha;
 //! - **o andar entre criaturas**: os botões "Criatura anterior" e "Próxima
-//!   criatura" do visor e do carrossel, e Shift com ← e →, andam pela lista
+//!   criatura" do visor, e ← e →, andam pela lista
 //!   que a página mostra agora (na ordem dela, só as fichas à vista que têm
 //!   arte), sem dar a volta: nas pontas o botão fica desligado. Se ainda há
 //!   fichas adiadas, o primeiro passo monta todas antes de olhar (o
@@ -140,9 +140,7 @@ fn subtitle(card: &Element) -> String {
         .join(" ")
 }
 
-/// O visor: as peças, para o carrossel também abrir a tela cheia. Um
-/// `<dialog>` modal (tarefa 058): por cima do carrossel, quando ele abre o
-/// visor.
+/// O visor: um `<dialog>` modal (tarefa 058).
 #[derive(Clone)]
 pub(super) struct Lightbox {
     document: Document,
@@ -161,15 +159,6 @@ pub(super) struct Lightbox {
 pub(super) type Shot = (String, String, String);
 
 impl Lightbox {
-    /// `abrir`: uma imagem só, sem miniaturas.
-    pub(super) fn open(&self, src: &str, name: &str, legend: &str) {
-        self.open_set(
-            vec![(src.to_string(), String::new(), legend.to_string())],
-            0,
-            name,
-        );
-    }
-
     /// As imagens de uma criatura, mostrando a `start`; com duas ou mais, as
     /// miniaturas aparecem ao lado.
     pub(super) fn open_set(&self, shots: Vec<Shot>, start: usize, name: &str) {
@@ -321,8 +310,7 @@ struct View {
     document: Document,
     list: Element,
     lightbox: Lightbox,
-    gallery: Option<Rc<super::gallery::Gallery>>,
-    nav: Vec<(bool, NavPair)>,
+    nav: Option<NavPair>,
     /// A ficha da criatura que está no visor (`cardDoVisor`).
     card: RefCell<Option<Element>>,
     /// `montarTodas`: a montagem a liga depois de criar a página.
@@ -333,20 +321,14 @@ struct View {
 pub(super) type MountAll = Rc<RefCell<Option<Rc<dyn Fn()>>>>;
 
 impl View {
-    fn gallery_open(&self) -> bool {
-        self.gallery.as_ref().is_some_and(|g| g.is_open())
-    }
-
-    /// `fechar`: esconde, solta a imagem e devolve a página, a não ser que
-    /// o carrossel esteja por baixo (`devolverFoco`).
+    /// `fechar`: esconde, solta a imagem e devolve a página (`devolverFoco`).
     fn close(&self, no_focus: bool) {
         self.lightbox.root.close();
         let _ = self.lightbox.image.remove_attribute("src");
         if let Some(t) = &self.lightbox.thumbs {
             t.set_text_content(None);
         }
-        let open = self.gallery_open();
-        body_overflow(&self.document, if open { "hidden" } else { "" });
+        body_overflow(&self.document, "");
         if !no_focus {
             self.return_focus();
         }
@@ -355,9 +337,6 @@ impl View {
     /// `devolverFoco`: a lupa da criatura em que se fechou, ou, sem lupa, a
     /// ficha só rola até aparecer.
     fn return_focus(&self) {
-        if self.gallery_open() {
-            return;
-        }
         let Some(card) = self.card.borrow().clone() else {
             return;
         };
@@ -372,42 +351,10 @@ impl View {
         }
     }
 
-    /// `abrirCard`: o carrossel, se a criatura tem, ou o visor.
-    fn open_card(&self, card: &Element, opener: Option<HtmlElement>, switching: bool) {
-        let Some(img) = card
-            .query_selector(".arte img[data-full]")
-            .ok()
-            .flatten()
-            .and_then(|i| i.dyn_into::<HtmlElement>().ok())
-        else {
-            return;
-        };
-        *self.card.borrow_mut() = Some(card.clone());
-        let attr = |n: &str| img.get_attribute(n).unwrap_or_default();
-        let name = attr("data-nome");
-        let opener = opener.or_else(|| {
-            card.query_selector(".arte-lupa")
-                .ok()
-                .flatten()
-                .and_then(|l| l.dyn_into::<HtmlElement>().ok())
-        });
-        let opener = opener.unwrap_or_else(|| img.clone());
-        if let (Some(text), Some(g)) = (img.get_attribute("data-galeria"), &self.gallery) {
-            g.open(&text, &name, Some(opener));
-        } else {
-            if switching && let Some(g) = &self.gallery {
-                g.close(true);
-            }
-            self.lightbox
-                .open(&attr("data-full"), &name, &attr("data-legenda"));
-        }
-        self.update_nav();
-    }
-
-    /// A criatura no próprio visor (andar com o visor aberto): todas as
-    /// imagens dela, a primeira à vista; o carrossel, se estava por baixo,
-    /// fecha.
-    fn open_in_lightbox(&self, card: &Element) {
+    /// `abrirCard`: a criatura no visor, com todas as imagens dela, a
+    /// primeira à vista. Pedido do autor de 16/12/2026: a arte abre direto o
+    /// visor; o carrossel saiu.
+    fn open_card(&self, card: &Element) {
         let Some(img) = card.query_selector(".arte img[data-full]").ok().flatten() else {
             return;
         };
@@ -418,9 +365,6 @@ impl View {
             .get_attribute("data-galeria")
             .and_then(|t| super::gallery::shots(&t))
             .unwrap_or_else(|| vec![(attr("data-full"), String::new(), attr("data-legenda"))]);
-        if let Some(g) = &self.gallery {
-            g.close(true);
-        }
         self.lightbox.open_set(shots, 0, &name);
         self.update_nav();
     }
@@ -436,16 +380,8 @@ impl View {
         else {
             return;
         };
-        // Quem abriu é a lupa do card, também no clique na arte: a `<img>`
-        // não recebe foco, e no site atual o foco ia para o `body` ao fechar
-        // (tarefa 058).
-        let lens = card
-            .query_selector(".arte-lupa")
-            .ok()
-            .flatten()
-            .and_then(|l| l.dyn_into::<HtmlElement>().ok());
-        let opener = lens.or_else(|| target.clone().dyn_into::<HtmlElement>().ok());
-        self.open_card(&card, opener, false);
+        // ao fechar, o foco vai para a lupa do card (`devolverFoco`)
+        self.open_card(&card);
     }
 
     /// As fichas à vista que têm arte, na ordem da página.
@@ -495,27 +431,15 @@ impl View {
         let (previous, next) = (self.neighbor(-1, false), self.neighbor(1, false));
         // Com fichas ainda adiadas, o fim da lista de agora não é o fim.
         let next_on = next.is_some() || (self.card.borrow().is_some() && self.deferred_left());
-        for (in_gallery, pair) in &self.nav {
-            // no visor, as setas sozinhas; no carrossel elas trocam a imagem
-            let (back, ahead) = if *in_gallery {
-                ("Shift + ←", "Shift + →")
-            } else {
-                ("←", "→")
-            };
+        if let Some(pair) = &self.nav {
             paint(
                 &pair.previous,
                 previous.as_ref(),
                 previous.is_some(),
                 "Criatura anterior",
-                back,
+                "←",
             );
-            paint(
-                &pair.next,
-                next.as_ref(),
-                next_on,
-                "Próxima criatura",
-                ahead,
-            );
+            paint(&pair.next, next.as_ref(), next_on, "Próxima criatura", "→");
         }
     }
 
@@ -526,13 +450,8 @@ impl View {
             self.update_nav();
             return;
         };
-        if self.lightbox.is_open() {
-            self.open_in_lightbox(&target);
-        } else {
-            self.open_card(&target, None, true);
-        }
-        let in_gallery = self.gallery_open() && !self.lightbox.is_open();
-        let Some((_, pair)) = self.nav.iter().find(|(g, _)| *g == in_gallery) else {
+        self.open_card(&target);
+        let Some(pair) = &self.nav else {
             return;
         };
         let button = if dir > 0 { &pair.next } else { &pair.previous };
@@ -540,16 +459,13 @@ impl View {
             .ok()
             .and_then(|d| d.as_bool())
             .unwrap_or(false);
-        let close = if in_gallery {
-            by_id::<HtmlElement>(&self.document, "gal-fechar")
-        } else {
-            self.lightbox
-                .root
-                .query_selector(".lb-fechar")
-                .ok()
-                .flatten()
-                .and_then(|x| x.dyn_into::<HtmlElement>().ok())
-        };
+        let close = self
+            .lightbox
+            .root
+            .query_selector(".lb-fechar")
+            .ok()
+            .flatten()
+            .and_then(|x| x.dyn_into::<HtmlElement>().ok());
         let focus = if disabled {
             close
         } else {
@@ -692,6 +608,103 @@ fn bind_card(document: &Document, list: &Element) {
     });
 }
 
+/// O arrasto mínimo, em px, que troca a imagem do visor.
+const SWIPE_PX: f64 = 40.0;
+
+/// Por quanto tempo, depois de um arrasto, o clique na imagem não amplia.
+const CLICK_AFTER_SWIPE_MS: f64 = 400.0;
+
+/// O arrasto na imagem, para os lados e de 40 px ou mais, passa para a imagem
+/// anterior ou a seguinte da mesma criatura: com o mouse, o dedo ou a caneta
+/// (pedido do autor de 16/12/2026; o carrossel só tinha o toque). Vale só
+/// com um ponteiro do começo ao fim e sem a ampliação do clique; o clique que
+/// vem logo depois do arrasto não amplia nem fecha. Arrasto menor continua
+/// sendo clique. A imagem não se arrasta como arquivo (`dragstart`), e o CSS
+/// (`touch-action: pan-y`) deixa a rolagem vertical do celular com a página.
+fn bind_swipe(lightbox: &Lightbox) {
+    // o ponteiro que começou o gesto e onde; nada sem gesto válido
+    let start = Rc::new(Cell::new(None::<(i32, f64, f64)>));
+    let swiped_at = Rc::new(Cell::new(f64::NEG_INFINITY));
+    let image = lightbox.image.clone();
+    let _ = image.set_attribute("draggable", "false");
+    listen(&image, "dragstart", |ev| ev.prevent_default());
+    let pointer = |ev: &web_sys::Event| ev.dyn_ref::<web_sys::PointerEvent>().cloned();
+    let (s, root, img) = (start.clone(), lightbox.root.clone(), image.clone());
+    listen(&image, "pointerdown", move |ev| {
+        let Some(p) = pointer(&ev) else {
+            return;
+        };
+        // um segundo ponteiro, outro botão ou a imagem ampliada desfazem o
+        // gesto
+        if s.get().is_some() || p.button() != 0 || root.class_list().contains("zoom-mais") {
+            s.set(None);
+            return;
+        }
+        s.set(Some((
+            p.pointer_id(),
+            f64::from(p.client_x()),
+            f64::from(p.client_y()),
+        )));
+        let _ = img.set_pointer_capture(p.pointer_id());
+    });
+    let (s, w, lb) = (start.clone(), swiped_at.clone(), lightbox.clone());
+    listen(&image, "pointerup", move |ev| {
+        let Some(p) = pointer(&ev) else {
+            return;
+        };
+        let Some((id, x0, y0)) = s.get() else {
+            return;
+        };
+        if id != p.pointer_id() {
+            return;
+        }
+        s.set(None);
+        let dx = f64::from(p.client_x()) - x0;
+        let dy = f64::from(p.client_y()) - y0;
+        if dx.abs() >= SWIPE_PX && dx.abs() > dy.abs() {
+            // no toque o navegador não dispara clique depois do arrasto: a
+            // trava é só do mouse e da caneta
+            if p.pointer_type() != "touch" {
+                w.set(js_sys::Date::now());
+            }
+            lb.step(dx < 0.0);
+        }
+    });
+    for event in ["pointercancel", "lostpointercapture"] {
+        let s = start.clone();
+        listen(&image, event, move |_| s.set(None));
+    }
+    // O clique que o navegador dispara no fim do arrasto para no visor, antes
+    // da imagem (não amplia) e do fundo (não fecha). A trava vale para um
+    // clique só, e nunca para um botão: o ✕, as miniaturas e os de andar.
+    let options = web_sys::AddEventListenerOptions::new();
+    options.set_capture(true);
+    let img = image.clone();
+    let c = Closure::<dyn FnMut(web_sys::Event)>::new(move |ev: web_sys::Event| {
+        if js_sys::Date::now() - swiped_at.get() >= CLICK_AFTER_SWIPE_MS {
+            return;
+        }
+        swiped_at.set(f64::NEG_INFINITY);
+        let Some(t) = ev.target().and_then(|t| t.dyn_into::<Element>().ok()) else {
+            return;
+        };
+        let on_image = t.is_same_node(Some(&img));
+        let on_background = t.closest("figure, button").ok().flatten().is_none();
+        if on_image || on_background {
+            ev.stop_immediate_propagation();
+            ev.prevent_default();
+        }
+    });
+    let _ = lightbox
+        .root
+        .add_event_listener_with_callback_and_add_event_listener_options(
+            "click",
+            c.as_ref().unchecked_ref(),
+            &options,
+        );
+    c.forget();
+}
+
 fn bind_viewer(document: &Document, list: &Element) -> MountAll {
     let mount_all: MountAll = Rc::new(RefCell::new(None));
     let (Some(root), Some(image), Some(caption)) = (
@@ -725,16 +738,12 @@ fn bind_viewer(document: &Document, list: &Element) -> MountAll {
             }
         });
     }
-    let gallery = super::gallery::Gallery::start(document, lightbox.clone());
-    let nav = [(true, "gal"), (false, "lb")]
-        .into_iter()
-        .filter_map(|(g, prefix)| Some((g, NavPair::read(document, prefix)?)))
-        .collect();
+    bind_swipe(&lightbox);
+    let nav = NavPair::read(document, "lb");
     let view = Rc::new(View {
         document: document.clone(),
         list: list.clone(),
         lightbox,
-        gallery,
         nav,
         card: RefCell::new(None),
         mount_all: mount_all.clone(),
@@ -770,14 +779,14 @@ fn bind_viewer(document: &Document, list: &Element) -> MountAll {
             v.close(false);
         }
     });
-    for (_, pair) in &view.nav {
+    if let Some(pair) = &view.nav {
         for (button, dir) in [(&pair.previous, -1), (&pair.next, 1)] {
             let v = view.clone();
             listen(button, "click", move |_| v.navigate(dir));
         }
     }
     // No visor, ← e → (com ou sem Shift) trocam de criatura e ↑ e ↓, de
-    // imagem; no carrossel, só Shift com ← e → troca de criatura.
+    // imagem.
     let v = view.clone();
     listen(document, "keydown", move |ev| {
         let Some(k) = ev.dyn_ref::<web_sys::KeyboardEvent>() else {
@@ -786,15 +795,14 @@ fn bind_viewer(document: &Document, list: &Element) -> MountAll {
         if k.ctrl_key() || k.alt_key() || k.meta_key() {
             return;
         }
-        let in_lightbox = v.lightbox.is_open();
-        if !(in_lightbox || (v.gallery_open() && k.shift_key())) {
+        if !v.lightbox.is_open() {
             return;
         }
         match k.key().as_str() {
             "ArrowLeft" => v.navigate(-1),
             "ArrowRight" => v.navigate(1),
-            "ArrowUp" if in_lightbox => v.lightbox.step(false),
-            "ArrowDown" if in_lightbox => v.lightbox.step(true),
+            "ArrowUp" => v.lightbox.step(false),
+            "ArrowDown" => v.lightbox.step(true),
             _ => return,
         }
         ev.prevent_default();
@@ -921,7 +929,7 @@ impl Sparks {
     }
 }
 
-/// Liga o visor, o carrossel, o cartão, o voltar ao topo e as faíscas, e
+/// Liga o visor, o cartão, o voltar ao topo e as faíscas, e
 /// devolve as faíscas, para a montagem observar as fichas que entram, e o
 /// lugar do `montarTodas`, que a montagem preenche.
 pub(super) fn start(window: &Window, document: &Document, list: &Element) -> (Sparks, MountAll) {

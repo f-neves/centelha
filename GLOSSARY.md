@@ -891,15 +891,16 @@ Nomes de classe e atributo do site atual que ficam por paridade: `eq-img`, `eq-f
 | blocos enxutos dos marcadores | `MarkerBlocks`, `marker_blocks` | texto das páginas por blocos (P2) | `pagina-texto.mjs`, `comparePage` |
 | contadores escritos na geração (exceção) | `COUNTERS` | texto de um bloco sem os marcadores, e a comparação | `plain`, `sameText` |
 
-## Carrossel e andar entre criaturas (acréscimo de 07/12, tarefa 056)
+## As imagens da criatura no visor e o andar entre criaturas (acréscimo de 07/12, tarefa 056; revisto em 16/12, o carrossel saiu)
 
 | Português | Inglês | Português | Inglês |
 |---|---|---|---|
-| carrossel das imagens da criatura | `gallery` | dados do carrossel no card | `gallery_json`, `data-galeria` |
-| máximo de imagens no carrossel | `MAX_CAROUSEL` | criatura vizinha | `neighbor` |
+| as imagens da criatura, lidas do card | `gallery`, `shots` | dados das imagens no card | `gallery_json`, `data-galeria` |
+| máximo de imagens no card | `MAX_CAROUSEL` | criatura vizinha | `neighbor` |
 | criaturas à vista, na ordem do filtro | `visible` | andar entre criaturas | `navigate`, `update_nav` |
 | montar as fichas adiadas | `mount_all` | entradas da P2 sozinhas numa parte | `HYDRATION_ALONE_PARTS` |
-| entrada do toque no carrossel (P2) | `[toque]` | | |
+| entrada das imagens no visor (P2) | `[imagens]`, `checkBestiaryImages` | arrasto que troca a imagem do visor | `bind_swipe` |
+| arrasto mínimo que troca a imagem | `SWIPE_PX` | trava do clique depois do arrasto | `CLICK_AFTER_SWIPE_MS` |
 
 ## Erros do editor do bestiário (acréscimo de 07/12, tarefa 077)
 
@@ -932,7 +933,7 @@ Nomes de classe e atributo do site atual que ficam por paridade: `eq-img`, `eq-f
 
 | Português | Inglês | Português | Inglês |
 |---|---|---|---|
-| entrada dos filtros do bestiário (P2) | `[filtros]` | entrada do carrossel sem roteiro (P2) | `[carrossel 2]` |
+| entrada dos filtros do bestiário (P2) | `[filtros]` | | |
 | aviso do permalink lento (P2) | `HYDRATION_PERMALINK_SLOW_MS` | conferência das tabelas do Mestre (P2) | `checkMasterTables` |
 | tela do editor do bestiário | `BestiaryEditorScreen` | página do editor (casca) | `editor_page` |
 | resumos das Artes no Arcano | `SUMMARIES` | erro de página na geração | `SiteError::Page` |

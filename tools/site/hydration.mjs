@@ -42,7 +42,6 @@ import { NAVIGATING, detectBase, launch, listPages, serve, waitSelfTest as cdpWa
 import { READ_PAGE as BESTIARY_READ_PAGE, READ_REFS as BESTIARY_READ_REFS, READ_TOP as BESTIARY_READ_TOP, diffPage as bestiaryDiffPage, diffTops as bestiaryDiffTops } from './bestiary-top.mjs';
 import { FORM_WIDTHS, FORMS_READY, READ_FORMS, diffForms } from './bestiary-forms.mjs';
 import { MOUNTED_RUST, diffScript as bestiaryDiffScript, runScript as bestiaryRunScript, waitReport as bestiaryWaitReport, watchPackage as bestiaryWatchPackage, waitSelfTest as bestiaryWaitSelfTest } from './bestiary-filters.mjs';
-import { diffGallery as bestiaryDiffGallery, runGallery as bestiaryRunGallery, stepsOf as bestiaryGalleryStepsOf } from './bestiary-gallery.mjs';
 import { READ_VIEWER as BESTIARY_READ_VIEWER, SCROLL_TO as bestiaryScrollTo, clickAt as bestiaryClickAt, diffViewer as bestiaryDiffViewer, press as bestiaryPress, runViewer as bestiaryRunViewer, stepsOf as bestiaryStepsOf } from './bestiary-viewer.mjs';
 import { ACCOUNT_LINK_SHOWN, BAR_READ, BAR_SELECTOR, FAKE_ANON, HOST_RESOLVER_RULES, META_URL, checkMarked, fakeMetaTransform, guardNetwork, markedPages, selfTest as sessionSelfTest, sessionScript, startFakeAuth, storageKeyFor } from './p2-sessao.mjs';
 import { ACCOUNT_ENTRIES, checkAccountPart, isAccountViewer } from './p2-conta.mjs';
@@ -133,8 +132,8 @@ const P2_WATCH_READ = `(() => { const w = window.__p2watch; window.__p2watchOff?
 const dist = resolve(process.argv[2] ?? 'dist');
 const base = detectBase(dist);
 // `PAGES` (caminhos separados por vírgula) limita a prova a essas páginas. No
-// bestiário, `bestiario/[visor]` (ou `[cartão]`, `[cartão 2]`, `[carrossel]`, `[carrossel 2]`,
-// `[andar]`, `[filtros]`, `[página]`; mais de uma, repetindo o caminho) roda só essas
+// bestiário, `bestiario/[visor]` (ou `[cartão]`, `[cartão 2]`, `[imagens]`,
+// `[filtros]`, `[página]`; mais de uma, repetindo o caminho) roda só essas
 // entradas: o Repetir mede uma entrada sem as outras.
 // A vírgula dentro dos colchetes é do nome da entrada (`personagem/[com sessão, retrato 375]`), não separa páginas.
 // O campo vazio é a página inicial (`PAGES=',ficha/'`) e fica, como no split antigo (tarefa 128).
@@ -253,19 +252,16 @@ const cpuRate = Math.max(1, Number(process.env.P2_CPU ?? '1') || 1);
 // `PAGE_REPEAT=n` faz o mesmo com as outras páginas (com `PAGES`, para medir uma
 // oscilação numa página só).
 const pageRepeat = Math.max(1, Number.parseInt(process.env.PAGE_REPEAT ?? '1', 10) || 1);
-// O bestiário tem mais oito entradas (`viewer`, tarefas 054, 055, 056, 058 e 063),
+// O bestiário tem mais cinco entradas (`viewer`, tarefas 054, 055, 058 e 063),
 // cada uma com aba e limite próprios: o visor com o voltar ao topo, o cartão
 // flutuante em duas metades das criaturas (`CARD_PARTS` em
-// bestiary-viewer.mjs), o carrossel (o roteiro comparado, o srcset e os
-// diálogos), o carrossel 2 (as provas sem referência: o layout-shift e a
-// imagem inteira nas três larguras; separado na tarefa 058, porque junto a
-// entrada passava de 60 s em release), o toque no carrossel (separado no PR
-// 260: junto, a entrada passava de 60 s em depuração), e o andar entre criaturas
-// com "Ver todas" (bestiary-gallery.mjs), e os filtros (o roteiro de
+// bestiary-viewer.mjs), as várias imagens de uma criatura no visor (pedido
+// do autor de 16/12/2026: a arte abre direto o visor; o carrossel e as
+// quatro entradas dele saíram), e os filtros (o roteiro de
 // bestiary-filters.mjs; separados na tarefa 063: com eles, a entrada da
 // página levava de 75 a 78 s em release no CI, 45 s só dos filtros). Numa
 // entrada só com a página, o CI em depuração levava 108 s.
-const entries = allPages.flatMap((rel) => (isSheet(rel) ? sheetOnly.flatMap((part) => Array.from({ length: sheetRepeat }, () => ({ rel, part }))) : Array.from({ length: pageRepeat }, () => (rel === 'bestiario/' ? [{ rel, part: null }, { rel, part: null, viewer: 'visor' }, { rel, part: null, viewer: 'cartão' }, { rel, part: null, viewer: 'cartão 2' }, { rel, part: null, viewer: 'carrossel' }, { rel, part: null, viewer: 'carrossel 2' }, { rel, part: null, viewer: 'toque' }, { rel, part: null, viewer: 'andar' }, { rel, part: null, viewer: 'filtros' }].filter((e) => !onlyEntry.has(rel) || onlyEntry.get(rel).includes(e.viewer ?? 'página')) : [{ rel, part: null }])).flat()));
+const entries = allPages.flatMap((rel) => (isSheet(rel) ? sheetOnly.flatMap((part) => Array.from({ length: sheetRepeat }, () => ({ rel, part }))) : Array.from({ length: pageRepeat }, () => (rel === 'bestiario/' ? [{ rel, part: null }, { rel, part: null, viewer: 'visor' }, { rel, part: null, viewer: 'cartão' }, { rel, part: null, viewer: 'cartão 2' }, { rel, part: null, viewer: 'imagens' }, { rel, part: null, viewer: 'filtros' }].filter((e) => !onlyEntry.has(rel) || onlyEntry.get(rel).includes(e.viewer ?? 'página')) : [{ rel, part: null }])).flat()));
 // A conta (tarefa 081, `p2-conta.mjs`): a barra do menu e a página `entrar/`, uma entrada por cenário, contra o
 // servidor de contas falso. Com `PAGES`, entram as das páginas pedidas (e `entrar/[entrar retorno]` pede uma só).
 entries.push(...ACCOUNT_ENTRIES.filter((e) => allPages.includes(e.rel) && (!onlyEntry.has(e.rel) || onlyEntry.get(e.rel).includes(e.viewer))));
@@ -845,8 +841,7 @@ async function checkBestiaryViewerPart(contextId, rel, ctx, part) {
     ctx.times.push(`bestiário Filters ${((Date.now() - t) / 1000).toFixed(1)}`);
     return `ilhas em ${hydrateMs} ms`;
   }
-  const gallery = part === 'carrossel' || part === 'carrossel 2' || part === 'toque' || part === 'andar';
-  ctx.problems.push(...(await (gallery ? checkBestiaryGallery(page, part) : checkBestiaryViewer(page, part))));
+  ctx.problems.push(...(await (part === 'imagens' ? checkBestiaryImages(page) : checkBestiaryViewer(page, part))));
   ctx.times.push(`bestiário Viewer ${((Date.now() - t) / 1000).toFixed(1)}`);
   return `ilhas em ${hydrateMs} ms`;
 }
@@ -4138,14 +4133,6 @@ async function checkMasterTables(page) {
   return problems;
 }
 
-// O carrossel das imagens e o andar entre criaturas do bestiário (fatia 8,
-// tarefa 056), em entradas próprias da prova (`part`: 'carrossel', com o
-// srcset e os diálogos; 'carrossel 2', só as provas sem referência; 'toque';
-// ou 'andar', com "Ver todas"): a parte do roteiro de
-// `bestiary-gallery.mjs` comparada com a do site atual
-// (`bestiary-gallery.json`). Sem referência: a imagem nunca cortada no quadro
-// do carrossel e na grade, no celular, em 1024 px e na tela larga; e abrir,
-// trocar de imagem e fechar não pulam.
 // Troca a largura da janela e espera a barra lateral parar. Ao passar de 900 px para o celular ela vira gaveta e
 // desliza para fora da tela em 0,22 s; com o CI carregado o deslize demora mais que as três tentativas do clique, e
 // ela cobria a arte ("coberto por <aside id="nav" ...>", tarefa 127). Dois quadros para a transição começar e
@@ -4155,236 +4142,256 @@ async function setViewportSettled(page, metrics) {
   await page.eval("new Promise((ok) => { const t0 = performance.now(); const s = document.querySelector('.sidebar'); const go = () => (!s || !s.getAnimations().length || performance.now() - t0 > 5000 ? ok(true) : requestAnimationFrame(go)); requestAnimationFrame(() => requestAnimationFrame(go)); })");
 }
 
-async function checkBestiaryGallery(page, part) {
+// As várias imagens de uma criatura no visor, numa entrada própria da prova
+// (`part` 'imagens'). Pedido do autor de 16/12/2026: a arte abre direto o
+// visor; o carrossel do site atual (`#galeria`, tarefa 056) saiu, e com ele a
+// comparação com a referência dele (`bestiary-gallery.json`). Sem referência:
+// - o clique na arte do aasimar abre o visor, com todas as imagens dele na
+//   coluna à direita da imagem e a primeira marcada; não há `#galeria`;
+// - ↓ e ↑ trocam a imagem; o clique numa miniatura volta a ela;
+// - → abre a criatura seguinte no próprio visor, e ← volta ao aasimar;
+// - o arrasto com o mouse (pressionar, mover e soltar), de 120 px para os
+//   lados, troca a imagem e não amplia; o de 10 px é clique e amplia; o
+//   arrasto de um dedo também troca, e o de dois dedos não;
+// - a imagem cabe inteira no visor no celular, em 1024 px e na tela larga;
+// - o foco volta à lupa do aasimar, com o visor aberto pela arte e pela lupa
+//   e fechado pelo ✕, pelo fundo e pelo `Esc`; cinco Tabs não saem do visor;
+//   a criatura de uma imagem só abre pela lupa com o Enter; a legenda é
+//   região viva.
+async function checkBestiaryImages(page) {
   const problems = [];
   const say = (m) => problems.push(`bestiário, ${m}`);
   await page.waitFor("!document.querySelector('template.besta-adiada') && document.documentElement.hasAttribute('data-bestiario-montado')", 20000).catch(() => {});
-  // o roteiro comparado, o srcset e os diálogos; o carrossel 2 não os roda
-  if (part !== 'carrossel 2') {
-    const ref = JSON.parse(readFileSync(new URL('./bestiary-gallery.json', import.meta.url), 'utf8'));
-    const parts = { carrossel: ['carrossel'], toque: ['toque'], andar: ['andar', 'todas'] }[part];
-    // o srcset antes do roteiro: depois dele, as imagens grandes já estão no
-    // cache, e o navegador as usa em qualquer largura
-    if (part === 'carrossel') problems.push(...(await checkGallerySrcset(page)));
-    const got = await bestiaryRunGallery(page, parts);
-    const diff = bestiaryDiffGallery(bestiaryGalleryStepsOf(ref.steps, parts), got);
-    for (const d of diff.diffs.slice(0, 20)) say(`o ${parts.join(' e o ')}: ${d}`);
-    // o toque é o roteiro e, sem referência, a pinça e o arrasto cancelado
-    // (a entrada passou de 60 s junto com o carrossel)
-    if (part === 'toque') return [...problems, ...(await checkGalleryTouch(page))];
-    // as exceções de propósito (tarefa 058) têm de aparecer: sem elas, a prova
-    // do comportamento novo não rodou
-    if (part === 'carrossel' && !diff.exceptions['Tab preso']) say('o carrossel: o passo do Tab não foi conferido (exceção "Tab preso")');
-    if (part === 'carrossel' && !diff.exceptions['foco no diálogo']) say('o carrossel: nenhum passo com o foco dentro do diálogo (exceção "foco no diálogo")');
-    if (!diff.exceptions['foco na lupa']) say(`o ${parts.join(' e o ')}: nenhum passo com o foco na lupa (exceção "foco na lupa")`);
-    // o atalho do visor (16/12/2026); o andar que fica no visor tem prova
-    // própria no bloco "o visor com as imagens da criatura ao lado"
-    if (part === 'andar' && !diff.exceptions['setas do visor']) say('o andar: nenhum passo com os botões do visor conferidos (exceção "setas do visor")');
-    if (part === 'carrossel') problems.push(...(await checkGalleryDialogs(page)));
-  }
-  // o carrossel termina aqui; as provas sem referência dele são do carrossel 2
-  if (part === 'carrossel') return problems;
-  const shown = "(() => { const g = document.getElementById('galeria'); return !!g && g.open; })()";
-  // A imagem inteira: `object-fit: contain`, a caixa da imagem dentro do
-  // quadro (ou da célula), e o quadro na largura da janela.
-  const FIT = `(() => {
-    const r = (e) => e.getBoundingClientRect();
-    const inside = (p, q) => p.left >= q.left - 0.5 && p.top >= q.top - 0.5 && p.right <= q.right + 0.5 && p.bottom <= q.bottom + 0.5;
-    const grid = !document.getElementById('gal-grade').hidden;
-    const boxes = grid ? [...document.querySelectorAll('#gal-grade .gal-celula')].map((c) => [c, c.querySelector('img')]) : [[document.getElementById('gal-quadro'), document.getElementById('gal-img')]];
-    const bad = boxes.filter(([b, i]) => !i || getComputedStyle(i).objectFit !== 'contain' || !inside(r(i), r(b)) || r(b).left < -0.5 || r(b).right > innerWidth + 0.5);
-    return { n: boxes.length, bad: bad.map(([b]) => b.className) };
+  const open = "!!document.getElementById('lightbox')?.open";
+  const LB = `(() => { const d = document.getElementById('lightbox'), m = document.getElementById('lb-minis'), all = [...m.querySelectorAll('.lb-mini')];
+    return { open: d.open, zoom: d.classList.contains('zoom-mais'), src: document.getElementById('lb-img').getAttribute('src'), cap: document.getElementById('lb-cap').textContent,
+      minis: m.hidden ? 0 : all.length, at: all.findIndex((b) => b.classList.contains('atual')), current: all.filter((b) => b.getAttribute('aria-current') === 'true').length,
+      side: m.hidden ? null : m.getBoundingClientRect().left >= document.querySelector('#lightbox .lb-moldura').getBoundingClientRect().right - 0.5 };
   })()`;
-  const sizes = [PHONE, { ...DESKTOP, width: 1024 }, { ...DESKTOP, width: 1440 }];
-  if (part === 'carrossel 2') {
-    // abrir, trocar de imagem e fechar não pulam (layout-shift)
-    await page.eval("(() => { window.__p2gcls = 0; new PerformanceObserver((l) => { for (const e of l.getEntries()) if (!e.hadRecentInput) window.__p2gcls += e.value; }).observe({ type: 'layout-shift' }); return true; })()");
-    await bestiaryClickAt(page, '#aasimar .arte img');
-    if ((await until(page, shown)) === null) say(late('o carrossel não abriu pela arte do aasimar'));
-    await bestiaryClickAt(page, '#gal-prox');
-    await bestiaryPress(page, 'ArrowRight', 'ArrowRight', 39);
+  const frames = 'new Promise((ok) => requestAnimationFrame(() => requestAnimationFrame(() => ok(true))))';
+  const closeLb = async () => {
     await bestiaryPress(page, 'Escape', 'Escape', 27);
-    await page.eval('new Promise((ok) => requestAnimationFrame(() => requestAnimationFrame(() => ok(true))))');
-    const cls = await page.eval('window.__p2gcls');
-    if (cls > 0.001) say(`abrir, trocar e fechar o carrossel pula a página: layout-shift ${cls.toFixed(4)}`);
-    // o quadro nas três larguras, em cada imagem do aasimar
-    try {
-      for (const m of sizes) {
-        await setViewportSettled(page, m);
-        const hit = await bestiaryClickAt(page, '#aasimar .arte img');
-        if (hit !== true || (await until(page, shown)) === null) { say(`o carrossel em ${m.width} px: o clique na arte do aasimar não o abriu (${hit})`); continue; }
-        for (let k = 0; k < 4; k++) {
-          const f = await page.eval(FIT);
-          if (f.bad.length) say(`o carrossel em ${m.width} px, imagem ${k + 1}: a imagem não cabe inteira no quadro (${JSON.stringify(f)})`);
-          await bestiaryPress(page, 'ArrowRight', 'ArrowRight', 39);
-        }
-        await bestiaryPress(page, 'Escape', 'Escape', 27);
+    await until(page, `!(${open})`);
+  };
+  if (await page.eval("!!document.getElementById('galeria') || !!document.querySelector('[id^=\"gal-\"]')")) say('o carrossel antigo (#galeria) ainda está na página');
+  const total = await page.eval("(() => { const i = document.querySelector('#aasimar .arte img[data-galeria]'); return i ? JSON.parse(i.dataset.galeria).itens.length : 0; })()");
+  if (total < 2) say('o visor com as imagens: o aasimar sem data-galeria');
+  else if ((await bestiaryClickAt(page, '#aasimar .arte img')) !== true || (await until(page, `${open} && !document.getElementById('lb-minis').hidden && document.getElementById('lb-img').complete`)) === null) say(`o visor com as imagens: o clique na arte do aasimar não abriu o visor com as miniaturas (${JSON.stringify(await page.eval(LB))})`);
+  else {
+    const a = await page.eval(LB);
+    if (a.minis !== total || a.at !== 0 || a.current !== 1 || a.side !== true) say(`o visor com as imagens: ${JSON.stringify(a)} (eram ${total} miniaturas à direita da imagem, a primeira marcada)`);
+    const first = a.src;
+    await bestiaryPress(page, 'ArrowDown', 'ArrowDown', 40);
+    if ((await until(page, `(${LB}).at === 1`)) === null) say(`o visor com as imagens: ↓ não passou à segunda (${JSON.stringify(await page.eval(LB))})`);
+    if ((await page.eval(LB)).src === first) say('o visor com as imagens: ↓ não trocou a imagem');
+    await bestiaryPress(page, 'ArrowUp', 'ArrowUp', 38);
+    if ((await until(page, `(${LB}).at === 0 && (${LB}).src === ${JSON.stringify(first)}`)) === null) say(`o visor com as imagens: ↑ não voltou à primeira (${JSON.stringify(await page.eval(LB))})`);
+    await bestiaryClickAt(page, `#lb-minis .lb-mini:nth-child(${total})`);
+    if ((await until(page, `(${LB}).at === ${total - 1}`)) === null) say(`o visor com as imagens: o clique na última miniatura não passou a ela (${JSON.stringify(await page.eval(LB))})`);
+    if (!(await page.eval(LB)).open) say('o visor com as imagens: o clique na miniatura fechou o visor');
+    await bestiaryClickAt(page, '#lb-minis .lb-mini:nth-child(1)');
+    await until(page, `(${LB}).at === 0`);
+    // o arrasto com o mouse
+    const center = await page.eval("(() => { const b = document.getElementById('lb-img').getBoundingClientRect(); return { x: Math.round(b.x + b.width / 2), y: Math.round(b.y + b.height / 2) }; })()");
+    const drag = async (dx, y = center.y) => {
+      const mouse = (type, x, extra = {}) => page.send('Input.dispatchMouseEvent', { type, x, y, button: 'left', ...extra });
+      await mouse('mouseMoved', center.x, { button: 'none' });
+      await mouse('mousePressed', center.x, { buttons: 1, clickCount: 1 });
+      for (let k = 1; k <= 4; k++) await mouse('mouseMoved', center.x + Math.round((dx * k) / 4), { buttons: 1 });
+      await mouse('mouseReleased', center.x + dx, { buttons: 0, clickCount: 1 });
+      await page.eval(frames);
+    };
+    await drag(-120);
+    if ((await until(page, `(${LB}).at === 1`)) === null) say(`o arrasto com o mouse para a esquerda não passou à imagem seguinte (${JSON.stringify(await page.eval(LB))})`);
+    if ((await page.eval(LB)).zoom) say('o arrasto com o mouse ligou o zoom');
+    if (!(await page.eval(LB)).open) say('o arrasto com o mouse fechou o visor');
+    await drag(120);
+    if ((await until(page, `(${LB}).at === 0`)) === null) say(`o arrasto com o mouse para a direita não voltou à primeira imagem (${JSON.stringify(await page.eval(LB))})`);
+    // a trava do clique depois do arrasto vale uma vez só: o arrasto curto,
+    // logo em seguida, é clique e amplia
+    await drag(10);
+    const short = await page.eval(LB);
+    if (short.at !== 0 || !short.zoom) say(`o arrasto curto com o mouse (10 px) devia ser clique: ampliar sem trocar a imagem (${JSON.stringify(short)})`);
+    if (short.zoom) {
+      await bestiaryClickAt(page, '#lb-img');
+      await until(page, `!(${LB}).zoom`);
+    }
+    // o arrasto que termina fora da imagem, no fundo escuro, troca e não fecha
+    {
+      const left = await page.eval("Math.round(document.getElementById('lb-img').getBoundingClientRect().left)");
+      const before = (await page.eval(LB)).at;
+      await drag(Math.max(5, left - 15) - center.x);
+      if ((await until(page, `(${LB}).at === ${(before + 1) % total}`)) === null) say(`o arrasto com o mouse até o fundo não trocou a imagem (${JSON.stringify(await page.eval(LB))})`);
+      if (!(await page.eval(LB)).open) say('o arrasto com o mouse até o fundo fechou o visor');
+      // o clique numa miniatura logo depois de um arrasto é aceito
+      await drag(-120);
+      await bestiaryClickAt(page, '#lb-minis .lb-mini:nth-child(1)');
+      if ((await until(page, `(${LB}).at === 0`)) === null) say(`o clique numa miniatura logo depois do arrasto não foi aceito (${JSON.stringify(await page.eval(LB))})`);
+      if ((await page.eval(LB)).zoom) {
+        await bestiaryClickAt(page, '#lb-img');
+        await until(page, `!(${LB}).zoom`);
       }
-    } finally {
-      await page.send('Emulation.setDeviceMetricsOverride', DESKTOP);
     }
-    return problems;
-  }
-  // a grade de "Ver todas" nas três larguras (o aasimar já com as 10 imagens
-  // da parte `todas` do roteiro)
-  try {
-    for (const m of sizes) {
-      await setViewportSettled(page, m);
-      const hit = await bestiaryClickAt(page, '#aasimar .arte img');
-      if (hit !== true || (await until(page, shown)) === null) { say(`a grade em ${m.width} px: o clique na arte do aasimar não abriu o carrossel (${hit})`); continue; }
-      await bestiaryClickAt(page, '#gal-todas');
-      if ((await until(page, "!document.getElementById('gal-grade').hidden")) === null) say(late(`a grade em ${m.width} px: "Ver todas" não abriu a grade`));
-      const f = await page.eval(FIT);
-      if (f.n !== 10 || f.bad.length) say(`a grade em ${m.width} px: ${f.n} células (eram 10), e a imagem não cabe inteira em ${JSON.stringify(f.bad)}`);
-      await bestiaryPress(page, 'Escape', 'Escape', 27);
-    }
-  } finally {
-    await page.send('Emulation.setDeviceMetricsOverride', DESKTOP);
-  }
-  return problems;
-}
-
-// O `srcset` da imagem grande do carrossel (tarefa 058, diferença de
-// propósito: no site atual ela é sempre o arquivo inteiro). A imagem escolhida
-// é a menor que cobre a caixa: no celular (375 px, densidade 1), a miniatura
-// de 384 px; em 1440 px, o arquivo de 1200 px. Cada largura numa criatura
-// ainda não aberta, para o cache não escolher por ela.
-async function checkGallerySrcset(page) {
-  const problems = [];
-  const chosen = "(() => { const i = document.getElementById('gal-img'); return i && i.complete && i.currentSrc ? [i.currentSrc.split('/').pop(), Math.round(i.getBoundingClientRect().width)] : null; })()";
-  try {
-    for (const [m, id, want] of [[PHONE, 'zumbi-humano', /_mini\.webp$/], [{ ...DESKTOP, width: 1440 }, 'arconte-cao', /_\d+\.webp$/]]) {
-      await setViewportSettled(page, m);
-      const hit = await bestiaryClickAt(page, `#${id} .arte-lupa`);
-      const got = (await until(page, `(${chosen}) !== null`, 8000)) === null ? null : await page.eval(chosen);
-      if (hit !== true || !got) problems.push(`bestiário, o srcset do carrossel em ${m.width} px: o carrossel do ${id} não abriu, ou a imagem não carregou (${hit})`);
-      else if (!want.test(got[0])) problems.push(`bestiário, o srcset do carrossel em ${m.width} px: a imagem escolhida foi ${got[0]} para uma caixa de ${got[1]} px (devia ser a ${m.width < 700 ? 'miniatura de 384 px' : 'grande, de 1200 px'})`);
-      await bestiaryPress(page, 'Escape', 'Escape', 27);
-    }
-  } finally {
-    await page.send('Emulation.setDeviceMetricsOverride', DESKTOP);
-  }
-  return problems;
-}
-
-// O toque no carrossel (tarefa 058, diferença de propósito, na entrada
-// [toque]): o arrasto com dois dedos e o arrasto cancelado não
-// trocam a imagem, e o de um dedo troca. Sem relógio: só a ordem dos toques.
-async function checkGalleryTouch(page) {
-  const problems = [];
-  const say = (m) => problems.push(`bestiário, ${m}`);
-  const open = (id) => `!!document.getElementById(${JSON.stringify(id)})?.open`;
-  // o toque: a pinça e o arrasto cancelado não trocam; um dedo troca
-  await page.send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 2 });
-  try {
-    await bestiaryClickAt(page, '#arqueiro .arte-lupa');
-    if ((await until(page, open('galeria'))) === null) say('o toque: o carrossel do arqueiro não abriu');
-    else {
-      const box = await page.eval("(() => { const b = document.getElementById('gal-quadro').getBoundingClientRect(); return { x: Math.round(b.x + b.width / 2), y: Math.round(b.y + b.height / 2) }; })()");
-      const count = () => page.eval("document.getElementById('gal-cont').textContent");
+    // o arrasto com o dedo: um dedo troca, dois não
+    await page.send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 2 });
+    try {
       const touch = (type, points) => page.send('Input.dispatchTouchEvent', { type, touchPoints: points });
-      const after = () => page.eval('new Promise((ok) => requestAnimationFrame(() => requestAnimationFrame(() => ok(true))))');
-      const c0 = await count();
-      await touch('touchStart', [{ x: box.x, y: box.y, id: 0 }, { x: box.x + 30, y: box.y, id: 1 }]);
-      // os dois dedos andam juntos 60 px: afastá-los dá o zoom da página (a
-      // pinça do navegador), e o zoom muda a escala dos toques seguintes
-      await touch('touchMove', [{ x: box.x - 60, y: box.y, id: 0 }, { x: box.x - 30, y: box.y, id: 1 }]);
+      const before = (await page.eval(LB)).at;
+      await touch('touchStart', [{ x: center.x, y: center.y, id: 0 }, { x: center.x + 30, y: center.y, id: 1 }]);
+      await touch('touchMove', [{ x: center.x - 60, y: center.y, id: 0 }, { x: center.x - 30, y: center.y, id: 1 }]);
       await touch('touchEnd', []);
-      await after();
+      await page.eval(frames);
       await page.send('Emulation.resetPageScaleFactor').catch(() => {});
-      const c1 = await count();
-      await touch('touchStart', [{ x: box.x, y: box.y, id: 0 }]);
-      await touch('touchMove', [{ x: box.x - 60, y: box.y + 2, id: 0 }]);
-      await touch('touchCancel', []);
-      await after();
-      const c2 = await count();
-      // de novo com dois dedos, mas soltando um de cada vez: o navegador
-      // entrega um toque por dedo, então o primeiro `touchstart` tem um dedo
-      // só, em box.x; o último a sair é também um toque só (um dedo mudou,
-      // nenhum ficou), 60 px à esquerda dele. Só a regra do um dedo do
-      // começo ao fim o recusa. Um toque sem o dedo 0 solta só o dedo 0.
-      await touch('touchStart', [{ x: box.x, y: box.y, id: 0 }, { x: box.x + 30, y: box.y, id: 1 }]);
-      await touch('touchMove', [{ x: box.x - 90, y: box.y, id: 0 }, { x: box.x - 60, y: box.y, id: 1 }]);
-      await touch('touchMove', [{ x: box.x - 60, y: box.y, id: 1 }]);
+      const two = (await page.eval(LB)).at;
+      if (two !== before) say(`o arrasto com dois dedos trocou a imagem (${before} → ${two})`);
+      await touch('touchStart', [{ x: center.x, y: center.y, id: 0 }]);
+      await touch('touchMove', [{ x: center.x - 30, y: center.y + 2, id: 0 }]);
+      await touch('touchMove', [{ x: center.x - 70, y: center.y + 2, id: 0 }]);
       await touch('touchEnd', []);
-      await after();
-      await page.send('Emulation.resetPageScaleFactor').catch(() => {});
-      const c1b = await count();
-      await touch('touchStart', [{ x: box.x, y: box.y, id: 0 }]);
-      await touch('touchMove', [{ x: box.x - 60, y: box.y + 2, id: 0 }]);
-      await touch('touchEnd', []);
-      await after();
-      const c3 = await count();
-      if (c1 !== c0) say(`o toque: o arrasto com dois dedos trocou a imagem (${c0} → ${c1})`);
-      if (c1b !== c2) say(`o toque: o arrasto com dois dedos, soltos um de cada vez, trocou a imagem (${c2} → ${c1b})`);
-      if (c2 !== c0) say(`o toque: o arrasto cancelado trocou a imagem (${c0} → ${c2})`);
-      if (c3 === c1b) say(`o toque: o arrasto de um dedo, de 60 px, não trocou a imagem (${c1b})`);
-      await bestiaryPress(page, 'Escape', 'Escape', 27);
+      if ((await until(page, `(${LB}).at === ${(two + 1) % total}`)) === null) say(`o arrasto de um dedo, de 70 px, não trocou a imagem (${JSON.stringify(await page.eval(LB))})`);
+    } finally {
+      await page.send('Emulation.setTouchEmulationEnabled', { enabled: false });
+    }
+    // andar de criatura no próprio visor
+    const name = (await page.eval(LB)).cap;
+    await bestiaryPress(page, 'ArrowRight', 'ArrowRight', 39);
+    if ((await until(page, `(${LB}).open && (${LB}).cap !== ${JSON.stringify(name)}`)) === null) say(`o visor com as imagens: → não abriu a criatura seguinte no visor (${JSON.stringify(await page.eval(LB))})`);
+    await bestiaryPress(page, 'ArrowLeft', 'ArrowLeft', 37);
+    if ((await until(page, `(${LB}).open && (${LB}).cap === ${JSON.stringify(name)} && (${LB}).minis === ${total} && (${LB}).at === 0`)) === null) say(`o visor com as imagens: ← não voltou ao aasimar com as miniaturas e a primeira imagem (${JSON.stringify(await page.eval(LB))})`);
+    await closeLb();
+  }
+  // os botões de andar: o nome da vizinha, o aria-label e o title, e
+  // desligados nas pontas (a primeira e a última ficha à vista com arte)
+  const NAV = `(() => ['ant', 'prox'].map((k) => { const b = document.getElementById('lb-crt-' + k); return b ? { off: b.disabled, name: b.querySelector('.crt-nome')?.textContent ?? '', aria: b.getAttribute('aria-label'), title: b.title } : null; }))()`;
+  const ENDS = "(() => { const v = [...document.querySelectorAll('.besta')].filter((c) => c.style.display !== 'none' && c.querySelector('.arte img[data-full]')); return v.length ? v.map((c) => [c.id, c.querySelector('.arte img').dataset.nome, c.getAttribute('data-nome') ?? '']) : null; })()";
+  const walk = async (label, steps) => {
+    const v = await page.eval(ENDS);
+    if (!v || v.length < 2) { say(`o andar ${label}: menos de duas fichas à vista (${JSON.stringify(v)})`); return; }
+    const [first, second] = v;
+    const last = v[v.length - 1];
+    const prev = v[v.length - 2];
+    if ((await bestiaryClickAt(page, `#${first[0]} .arte img`)) !== true || (await until(page, open)) === null) { say(`o andar ${label}: a primeira ficha (${first[0]}) não abriu o visor`); return; }
+    let n = await page.eval(NAV);
+    if (!n[0]?.off || n[1]?.off || n[1]?.name !== second[2] || n[1]?.aria !== `Próxima criatura: ${second[2]}` || n[1]?.title !== 'Próxima criatura (→)' || n[0]?.aria !== 'Criatura anterior' || n[0]?.title !== 'Criatura anterior (←)') say(`o andar ${label}, na primeira (${first[1]}): botões ${JSON.stringify(n)} (anterior desligado; próxima com ${second[2]})`);
+    for (let k = 1; k < Math.min(steps, v.length); k++) {
+      await bestiaryPress(page, 'ArrowRight', 'ArrowRight', 39);
+      if ((await until(page, `(${LB}).cap === ${JSON.stringify(v[k][1])}`)) === null) { say(`o andar ${label}: o passo ${k} foi para ${(await page.eval(LB)).cap}, e não para ${v[k][1]}`); break; }
+    }
+    await closeLb();
+    if ((await bestiaryClickAt(page, `#${last[0]} .arte img`)) !== true || (await until(page, open)) === null) { say(`o andar ${label}: a última ficha (${last[0]}) não abriu o visor`); return; }
+    n = await page.eval(NAV);
+    if (!n[1]?.off || n[0]?.off || n[0]?.name !== prev[2] || n[0]?.aria !== `Criatura anterior: ${prev[2]}`) say(`o andar ${label}, na última (${last[1]}): botões ${JSON.stringify(n)} (próxima desligada; anterior com ${prev[2]})`);
+    await bestiaryPress(page, 'ArrowRight', 'ArrowRight', 39);
+    await page.eval(frames);
+    if ((await page.eval(LB)).cap !== last[1]) say(`o andar ${label}: → na última saiu dela (${(await page.eval(LB)).cap})`);
+    await closeLb();
+  };
+  await walk('na ordem', 3);
+  const search = (q) => page.eval(`(() => { const q = document.querySelector('[data-bf="q"]'); if (!q) return false; q.value = ${JSON.stringify(q)}; q.dispatchEvent(new Event('input', { bubbles: true })); return true; })()`);
+  if (!(await search('zumbi'))) say('o andar com filtro: a busca do bestiário não foi achada');
+  else {
+    await page.eval(frames);
+    const shown = await page.eval(ENDS);
+    const all = await page.eval("document.querySelectorAll('.besta .arte img[data-full]').length");
+    if (!shown || shown.length >= all) say(`o andar com filtro: a busca "zumbi" não filtrou (${shown?.length} de ${all})`);
+    else await walk('com a busca "zumbi"', shown.length);
+    await search('');
+    await page.eval(frames);
+  }
+  // abrir o visor e trocar de imagem não pulam a página
+  {
+    await page.eval("(() => { document.querySelector('#aasimar .arte img')?.scrollIntoView({ block: 'center', behavior: 'instant' }); return true; })()");
+    await page.eval("new Promise((ok) => { let last = performance.now(); const o = new PerformanceObserver(() => { last = performance.now(); }); o.observe({ type: 'layout-shift' }); const go = () => (performance.now() - last > 300 ? (o.disconnect(), ok(true)) : setTimeout(go, 50)); setTimeout(go, 50); setTimeout(() => { o.disconnect(); ok(false); }, 5000); })");
+    await page.eval("(() => { window.__p2icls = 0; window.__p2isrc = []; new PerformanceObserver((l) => { for (const e of l.getEntries()) if (!e.hadRecentInput) { window.__p2icls += e.value; for (const x of e.sources ?? []) { const n = x.node; window.__p2isrc.push(n ? (n.id ? '#' + n.id : n.nodeName) : '?'); } } }).observe({ type: 'layout-shift' }); return true; })()");
+    await bestiaryClickAt(page, '#aasimar .arte img');
+    await until(page, `${open} && document.getElementById('lb-img').complete`);
+    for (let k = 1; k < total; k++) { await bestiaryPress(page, 'ArrowDown', 'ArrowDown', 40); await until(page, `(${LB}).at === ${k} && document.getElementById('lb-img').complete`); }
+    await page.eval(frames);
+    const cls = await page.eval('window.__p2icls');
+    if (cls >= 0.01) say(`abrir o visor e trocar de imagem pula a página: layout-shift ${cls.toFixed(4)} (${[...new Set(await page.eval('window.__p2isrc'))].slice(0, 6).join(', ') || 'sem fonte'})`);
+    await closeLb();
+  }
+  // a imagem inteira no visor, com as miniaturas, nas três larguras
+  try {
+    for (const m of [PHONE, { ...DESKTOP, width: 1024 }, { ...DESKTOP, width: 1440 }]) {
+      await setViewportSettled(page, m);
+      await page.eval(frames);
+      const hit = await bestiaryClickAt(page, '#aasimar .arte img');
+      if (hit !== true || (await until(page, `${open} && document.getElementById('lb-img').complete`)) === null) { say(`o visor em ${m.width} px: o clique na arte do aasimar não o abriu (${hit})`); continue; }
+      for (let k = 0; k < total; k++) {
+        if (k) { await bestiaryPress(page, 'ArrowDown', 'ArrowDown', 40); await until(page, `(${LB}).at === ${k} && document.getElementById('lb-img').complete`); }
+        const f = (await page.eval(BESTIARY_READ_VIEWER('aasimar'))).frame;
+        if (!f || !f.inFrame || !f.inWindow || !f.ratio || f.fit !== 'contain') say(`o visor em ${m.width} px, imagem ${k + 1} do aasimar: a imagem não cabe inteira (${JSON.stringify(f)})`);
+      }
+      await closeLb();
     }
   } finally {
-    await page.send('Emulation.setTouchEmulationEnabled', { enabled: false });
+    await setViewportSettled(page, DESKTOP);
   }
-  return problems;
-}
-
-// O carrossel e o visor como diálogos (tarefa 058, diferenças de propósito):
-// - o foco volta à lupa do aasimar, aberto pela arte e pela lupa, fechado
-//   pelo ✕, pelo fundo e pelo `Esc` (no site atual, aberto pela arte, ia
-//   para o `body`);
-// - cinco Tabs com o carrossel aberto não saem dele;
-// - a criatura de uma imagem só abre o visor pela lupa, com o teclado; cinco
-//   Tabs não saem do visor, e o `Esc` devolve o foco à lupa;
-// - a contagem do carrossel e a legenda do visor são regiões vivas.
-async function checkGalleryDialogs(page) {
-  const problems = [];
-  const say = (m) => problems.push(`bestiário, ${m}`);
-  const open = (id) => `!!document.getElementById(${JSON.stringify(id)})?.open`;
+  // o foco ao fechar, o Tab preso e a lupa pelo teclado
   const focusIs = (sel) => page.eval(`(() => { const e = document.activeElement; return e === document.querySelector(${JSON.stringify(sel)}) ? true : (e === document.body ? 'body' : e.tagName.toLowerCase() + '.' + e.className); })()`);
   const lens = '#aasimar .arte-lupa';
   for (const [how, opener] of [['pela arte', '#aasimar .arte img'], ['pela lupa', lens]]) {
-    for (const [by, close] of [['no ✕', () => bestiaryClickAt(page, '#gal-fechar')], ['no fundo', async () => { for (const type of ['mousePressed', 'mouseReleased']) await page.send('Input.dispatchMouseEvent', { type, x: 6, y: 450, button: 'left', clickCount: 1 }); }], ['no Esc', () => bestiaryPress(page, 'Escape', 'Escape', 27)]]) {
+    for (const [by, close] of [['no ✕', () => bestiaryClickAt(page, '#lightbox .lb-fechar')], ['no fundo', async () => { for (const type of ['mousePressed', 'mouseReleased']) await page.send('Input.dispatchMouseEvent', { type, x: 6, y: 450, button: 'left', clickCount: 1 }); }], ['no Esc', () => bestiaryPress(page, 'Escape', 'Escape', 27)]]) {
       await bestiaryClickAt(page, opener);
-      if ((await until(page, open('galeria'))) === null) { say(`o foco ao fechar: o carrossel não abriu ${how}`); continue; }
+      if ((await until(page, open)) === null) { say(`o foco ao fechar: o visor não abriu ${how}`); continue; }
       await close();
-      if ((await until(page, `!(${open('galeria')})`)) === null) { say(`o foco ao fechar: o carrossel aberto ${how} não fechou ${by}`); continue; }
+      if ((await until(page, `!(${open})`)) === null) { say(`o foco ao fechar: o visor aberto ${how} não fechou ${by}`); continue; }
       const f = await focusIs(lens);
-      if (f !== true) say(`o foco ao fechar o carrossel aberto ${how}, ${by}: em ${f}, e não na lupa do aasimar`);
+      if (f !== true) say(`o foco ao fechar o visor aberto ${how}, ${by}: em ${f}, e não na lupa do aasimar`);
     }
   }
-  const tabs = async (root) => {
+  const tabs = async () => {
     const out = [];
     for (let i = 0; i < 5; i++) {
       await bestiaryPress(page, 'Tab', 'Tab', 9);
       // o diálogo modal passa o foco pela barra do navegador (o `body` na
       // página) depois do último botão: isso não é sair
-      out.push(await page.eval(`(() => { const a = document.activeElement; return !a || a === document.body || !!a.closest('#${root}'); })()`));
+      out.push(await page.eval("(() => { const a = document.activeElement; return !a || a === document.body || !!a.closest('#lightbox'); })()"));
     }
     return out;
   };
   await bestiaryClickAt(page, lens);
-  if ((await until(page, open('galeria'))) === null) say('o Tab: o carrossel não abriu');
+  if ((await until(page, open)) === null) say('o Tab: o visor do aasimar não abriu');
   else {
-    const t = await tabs('galeria');
-    if (t.includes(false)) say(`o Tab saiu do carrossel aberto (dentro a cada Tab: ${t.join(', ')})`);
+    const t = await tabs();
+    if (t.includes(false)) say(`o Tab saiu do visor do aasimar (dentro a cada Tab: ${t.join(', ')})`);
   }
-  await bestiaryPress(page, 'Escape', 'Escape', 27);
-  // a criatura de uma imagem só, pelo teclado
+  await closeLb();
   const single = await page.eval("(() => { const c = [...document.querySelectorAll('.besta')].find((c) => c.querySelector('.arte img[data-full]:not([data-galeria])') && c.querySelector('.arte-lupa')); if (!c) return null; const l = c.querySelector('.arte-lupa'); l.scrollIntoView({ block: 'center', behavior: 'instant' }); l.focus({ preventScroll: true }); return c.id; })()");
-  if (!single) say('a lupa da criatura de uma imagem só: nenhuma criatura sem carrossel tem lupa');
+  if (!single) say('a lupa da criatura de uma imagem só: nenhuma criatura de uma imagem tem lupa');
   else {
     for (const type of ['keyDown', 'keyUp']) await page.send('Input.dispatchKeyEvent', { type, key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13, ...(type === 'keyDown' ? { text: '\r' } : {}) });
-    if ((await until(page, open('lightbox'))) === null) say(`a lupa do ${single}: o Enter não abriu o visor`);
+    if ((await until(page, open)) === null) say(`a lupa do ${single}: o Enter não abriu o visor`);
     else {
-      const t = await tabs('lightbox');
+      if (!(await page.eval("document.getElementById('lb-minis').hidden"))) say(`o visor do ${single}, de uma imagem só, mostra miniaturas`);
+      const t = await tabs();
       if (t.includes(false)) say(`o Tab saiu do visor aberto (dentro a cada Tab: ${t.join(', ')})`);
       await bestiaryPress(page, 'Escape', 'Escape', 27);
-      if ((await until(page, `!(${open('lightbox')})`)) === null) say(`o visor do ${single} não fechou no Esc`);
+      if ((await until(page, `!(${open})`)) === null) say(`o visor do ${single} não fechou no Esc`);
       const f = await focusIs(`#${single} .arte-lupa`);
       if (f !== true) say(`o foco ao fechar o visor do ${single} pelo Esc: em ${f}, e não na lupa`);
     }
   }
-  const live = await page.eval("[document.getElementById('gal-cont')?.getAttribute('aria-live'), document.getElementById('lb-cap')?.getAttribute('aria-live')]");
-  if (live[0] !== 'polite' || live[1] !== 'polite') say(`as regiões vivas: a contagem do carrossel com aria-live ${live[0]}, a legenda do visor com ${live[1]} (as duas "polite")`);
+  const live = await page.eval("document.getElementById('lb-cap')?.getAttribute('aria-live')");
+  if (live !== 'polite') say(`a legenda do visor com aria-live ${live} (devia ser "polite")`);
+  // por último: o andar a partir da última ficha montada chega à primeira
+  // das adiadas, que monta antes. A página monta as adiadas sozinha, quadro a
+  // quadro, logo depois de abrir (rápido demais para pegar no meio): aqui as
+  // três fichas depois da terceira voltam a ser `<template class="besta-adiada">`,
+  // como o gerador as escreve, e a ilha as monta de novo pelo `montarTodas`.
+  const edge = await page.eval(`(() => { const v = [...document.querySelectorAll('.besta')].filter((c) => c.style.display !== 'none' && c.querySelector('.arte img[data-full]')); if (v.length < 6) return null;
+    for (const c of v.slice(3, 6)) { const t = document.createElement('template'); t.className = 'besta-adiada'; t.innerHTML = c.outerHTML; c.replaceWith(t); }
+    return [v[2].id, v[2].querySelector('.arte img').dataset.nome, v[3].querySelector('.arte img').dataset.nome]; })()`);
+  if (!edge) say('o andar até as fichas adiadas: menos de seis fichas à vista');
+  else if ((await bestiaryClickAt(page, `#${edge[0]} .arte img`)) !== true || (await until(page, open)) === null) say(`o andar até as fichas adiadas: a ficha ${edge[0]} não abriu o visor`);
+  else {
+    const n = await page.eval(NAV);
+    if (n[1]?.off) say(`o andar até as fichas adiadas: com adiadas depois, a próxima ficou desligada (${JSON.stringify(n)})`);
+    await bestiaryPress(page, 'ArrowRight', 'ArrowRight', 39);
+    if ((await until(page, `(${LB}).cap === ${JSON.stringify(edge[2])} && !document.querySelector('template.besta-adiada')`, 10000)) === null) say(`o andar até as fichas adiadas: → na ${edge[1]} não foi para ${edge[2]}, ou as adiadas não montaram (${JSON.stringify(await page.eval(LB))})`);
+    await closeLb();
+  }
   return problems;
 }
 
@@ -4511,40 +4518,6 @@ async function checkBestiaryViewer(page, part) {
       const again = await page.eval(LB);
       if (!again.open || again.zoom) say(`o zoom do visor: aberto de novo, ${JSON.stringify(again)} (o zoom tinha de sair)`);
       await bestiaryPress(page, 'Escape', 'Escape', 27);
-    }
-  }
-  // o visor com as imagens da criatura ao lado (pedido do autor de
-  // 16/12/2026): aberto pela imagem do carrossel do aasimar, mostra todas as
-  // imagens dele na coluna; ↓ e o clique numa miniatura trocam a imagem; →
-  // abre a criatura seguinte no próprio visor, e o carrossel fecha
-  {
-    const LB = `(() => { const d = document.getElementById('lightbox'), m = document.getElementById('lb-minis'), all = [...m.querySelectorAll('.lb-mini')];
-      return { open: d.open, gal: document.getElementById('galeria').open, src: document.getElementById('lb-img').getAttribute('src'), cap: document.getElementById('lb-cap').textContent,
-        minis: m.hidden ? 0 : all.length, at: all.findIndex((b) => b.classList.contains('atual')), current: all.filter((b) => b.getAttribute('aria-current') === 'true').length,
-        side: m.hidden ? null : m.getBoundingClientRect().left >= document.querySelector('#lightbox .lb-moldura').getBoundingClientRect().right - 0.5 };
-    })()`;
-    const total = await page.eval("(() => { const i = document.querySelector('#aasimar .arte img[data-galeria]'); return i ? JSON.parse(i.dataset.galeria).itens.length : 0; })()");
-    if (total < 2) say('o visor com as imagens: o aasimar sem data-galeria');
-    else if ((await bestiaryClickAt(page, '#aasimar .arte img')) !== true || (await until(page, "document.getElementById('galeria').open")) === null) say('o visor com as imagens: o carrossel do aasimar não abriu');
-    else {
-      await bestiaryClickAt(page, '#gal-img');
-      if ((await until(page, "document.getElementById('lightbox').open && !document.getElementById('lb-minis').hidden")) === null) say(`o visor com as imagens: a imagem do carrossel não abriu o visor com as miniaturas (${JSON.stringify(await page.eval(LB))})`);
-      let a = await page.eval(LB);
-      if (a.minis !== total || a.at !== 0 || a.current !== 1 || a.side !== true) say(`o visor com as imagens: ${JSON.stringify(a)} (eram ${total} miniaturas à direita da imagem, a primeira marcada)`);
-      const first = a.src;
-      await bestiaryPress(page, 'ArrowDown', 'ArrowDown', 40);
-      if ((await until(page, `(${LB}).at === 1`)) === null) say(`o visor com as imagens: ↓ não passou à segunda (${JSON.stringify(await page.eval(LB))})`);
-      if ((await page.eval(LB)).src === first) say('o visor com as imagens: ↓ não trocou a imagem');
-      await bestiaryClickAt(page, '#lb-minis .lb-mini:nth-child(1)');
-      if ((await until(page, `(${LB}).at === 0 && (${LB}).src === ${JSON.stringify(first)}`)) === null) say(`o visor com as imagens: o clique na primeira miniatura não voltou a ela (${JSON.stringify(await page.eval(LB))})`);
-      if (!(await page.eval(LB)).open) say('o visor com as imagens: o clique na miniatura fechou o visor');
-      const name = (await page.eval(LB)).cap;
-      await bestiaryPress(page, 'ArrowRight', 'ArrowRight', 39);
-      if ((await until(page, `(${LB}).open && !(${LB}).gal && (${LB}).cap !== ${JSON.stringify(name)}`)) === null) say(`o visor com as imagens: → não abriu a criatura seguinte no visor (${JSON.stringify(await page.eval(LB))})`);
-      await bestiaryPress(page, 'ArrowLeft', 'ArrowLeft', 37);
-      if ((await until(page, `(${LB}).open && (${LB}).cap === ${JSON.stringify(name)} && (${LB}).minis === ${total}`)) === null) say(`o visor com as imagens: ← não voltou ao aasimar com as miniaturas (${JSON.stringify(await page.eval(LB))})`);
-      await bestiaryPress(page, 'Escape', 'Escape', 27);
-      await until(page, "!document.getElementById('lightbox').open");
     }
   }
   // por último (recarrega a página), com movimento reduzido: nenhuma faísca

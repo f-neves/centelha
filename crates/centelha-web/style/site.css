@@ -2692,11 +2692,11 @@ body.page-ficha #erro.erro { color: var(--perigo); }
 /* O visor da arte (fatia 7), como o `bestiario.astro`. */
 .lightbox { position: fixed; inset: 0; z-index: 90; display: flex; align-items: center; justify-content: center; padding: 1.5rem; background: color-mix(in srgb, #1a120a 82%, transparent); backdrop-filter: blur(3px); animation: lb-in .18s ease; }
 .lightbox[hidden] { display: none; }
-/* O visor e o carrossel são `<dialog>` (tarefa 058): eles mesmos cobrem a
-   tela, como o cartão, e o fundo do navegador fica transparente. */
-dialog.lightbox, dialog.galeria { width: 100%; height: 100%; max-width: none; max-height: none; margin: 0; border: 0; color: inherit; overflow: visible; }
-dialog.lightbox:not([open]), dialog.galeria:not([open]) { display: none; }
-dialog.lightbox::backdrop, dialog.galeria::backdrop { background: transparent; }
+/* O visor é um `<dialog>` (tarefa 058): ele mesmo cobre a tela, como o
+   cartão, e o fundo do navegador fica transparente. */
+dialog.lightbox { width: 100%; height: 100%; max-width: none; max-height: none; margin: 0; border: 0; color: inherit; overflow: visible; }
+dialog.lightbox:not([open]) { display: none; }
+dialog.lightbox::backdrop { background: transparent; }
 .lightbox figure { margin: 0; max-width: min(680px, 92vw); max-height: 88vh; display: flex; flex-direction: column; align-items: center; gap: .6rem; }
 /* Mesma receita do card: pergaminho na moldura, multiply na arte. Sem isso o
    fundo branco do PNG fica opaco por cima do gradiente e o zoom sai branco. */
@@ -2743,7 +2743,7 @@ dialog.lightbox::backdrop, dialog.galeria::backdrop { background: transparent; }
    crescem com a largura da tela. Os 4,4rem da altura são o respiro, a
    legenda de uma linha e o vão entre ela e a imagem. */
 #lightbox .lb-moldura { background: none; padding: 0; border-radius: 6px; }
-#lightbox .lb-moldura img { mix-blend-mode: normal; }
+#lightbox .lb-moldura img { mix-blend-mode: normal; touch-action: pan-y pinch-zoom; user-select: none; -webkit-user-drag: none; }
 @media (min-width: 701px) {
   #lightbox { --minis-w: clamp(7rem, 15vw, 15rem); justify-content: center; }
   #lightbox:has(.lb-minis[hidden]) { --minis-w: 0rem; }
@@ -2830,12 +2830,9 @@ dialog.lightbox::backdrop, dialog.galeria::backdrop { background: transparent; }
 /* A lupa da criatura de uma imagem só (tarefa 058): o símbolo pelo CSS, fora
    do texto da página. */
 .arte-lupa:empty::before { content: "⌕"; }
-.galeria { position: fixed; inset: 0; z-index: 85; display: flex; align-items: center; justify-content: center; padding: 1rem; background: color-mix(in srgb, #1a120a 82%, transparent); }
-.galeria[hidden] { display: none; }
-.gal-caixa { width: min(980px, 100%); max-height: calc(100vh - 2rem); overflow: auto; background: var(--panel); border: 1px solid var(--panel-border); border-radius: var(--r-lg); padding: .8rem 1rem 1rem; box-shadow: 0 18px 50px rgba(0,0,0,.5); }
-.gal-topo { display: flex; align-items: center; gap: .8rem; margin-bottom: .6rem; }
-/* Trocar de criatura dentro do visor (carrossel e tela cheia): dois botões
-   lado a lado, alvo de toque de 2,75 rem. */
+/* Trocar de criatura dentro do visor: dois botões, alvo de toque de
+   2,75 rem. Pedido do autor de 16/12/2026: a arte abre direto o visor; o
+   carrossel saiu. */
 .crt-nav { display: flex; gap: .5rem; width: 100%; margin: 0 0 .6rem; }
 .crt-btn { flex: 1 1 0; min-width: 0; min-height: 2.75rem; display: flex; flex-direction: column; justify-content: center; gap: .05rem; padding: .25rem .7rem; border: 1px solid var(--panel-border); background: var(--bg); color: var(--ink); border-radius: var(--r-sm); cursor: pointer; font: inherit; }
 .crt-ant { align-items: flex-start; text-align: left; } .crt-prox { align-items: flex-end; text-align: right; }
@@ -2847,33 +2844,6 @@ dialog.lightbox::backdrop, dialog.galeria::backdrop { background: transparent; }
 .lightbox .crt-nav { margin: .2rem 0 0; }
 .lightbox .crt-btn { background: rgba(255,255,255,.12); border-color: rgba(255,255,255,.22); color: #f3e8cf; }
 .lightbox .crt-nome { color: #d8c9a8; }
-.gal-topo h2 { margin: 0; flex: 1 1 auto; font-size: var(--fs-h3); }
-.gal-fechar, .gal-voltar { border: 1px solid var(--panel-border); background: var(--bg); color: var(--ink); border-radius: var(--r-sm); cursor: pointer; padding: .3rem .7rem; }
-.gal-fechar { width: 2.2rem; height: 2.2rem; padding: 0; border-radius: 50%; }
-.gal-corpo { display: grid; grid-template-columns: minmax(0, 1fr) 7.5rem; gap: .8rem; align-items: start; }
-.gal-corpo[hidden], .gal-grade[hidden], .gal-voltar[hidden], .gal-todas[hidden] { display: none; }
-.gal-quadro { position: relative; margin: 0; aspect-ratio: 3 / 2; display: flex; align-items: center; justify-content: center; overflow: hidden; border-radius: var(--r-md);
-  background: radial-gradient(120% 90% at 50% 15%, #fbf6e7 0%, #efe4c9 62%, #e4d5b2 100%); }
-.gal-quadro img { width: 100%; height: 100%; object-fit: contain; mix-blend-mode: multiply; cursor: zoom-in; }
-.gal-seta { position: absolute; top: 50%; transform: translateY(-50%); z-index: 2; width: 2.4rem; height: 2.4rem; border: none; border-radius: 50%; cursor: pointer; font-size: 1.5rem; line-height: 1; color: #f3e8cf; background: color-mix(in srgb, #1a120a 55%, transparent); }
-.gal-seta:hover { background: color-mix(in srgb, #1a120a 75%, transparent); }
-.gal-ant { left: .5rem; } .gal-prox { right: .5rem; }
-.gal-meta { display: flex; justify-content: flex-end; gap: 1rem; margin: .4rem 0 0; font-size: var(--fs-aux); color: var(--ink-soft); }
-.gal-minis { display: flex; flex-direction: column; gap: .4rem; max-height: 30rem; overflow-y: auto; padding: 2px; }
-.gal-mini { flex: 0 0 auto; padding: 0; aspect-ratio: 3 / 2; overflow: hidden; cursor: pointer; border: 2px solid transparent; border-radius: var(--r-sm); background: #efe4c9; }
-.gal-mini img { display: block; width: 100%; height: 100%; object-fit: contain; }
-.gal-mini.atual { border-color: var(--accent); box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 35%, transparent); }
-.gal-todas-wrap { margin: .7rem 0 0; text-align: center; }
-.gal-todas { border: 1px solid var(--accent-texto); background: transparent; color: var(--accent-texto); border-radius: var(--r-sm); cursor: pointer; padding: .35rem .9rem; font-family: 'Cinzel'; }
-.gal-grade { display: grid; grid-template-columns: repeat(auto-fill, minmax(8rem, 1fr)); gap: .5rem; }
-.gal-celula { padding: 0; aspect-ratio: 3 / 2; overflow: hidden; cursor: zoom-in; border: 1px solid var(--panel-border); border-radius: var(--r-sm); background: #efe4c9; }
-.gal-celula img { display: block; width: 100%; height: 100%; object-fit: contain; }
-@media (max-width: 700px) {
-  .gal-corpo { grid-template-columns: minmax(0, 1fr); }
-  .gal-minis { flex-direction: row; max-height: none; overflow-x: auto; overflow-y: hidden; scroll-snap-type: x proximity; padding-bottom: .4rem; }
-  .gal-mini { width: 5.5rem; scroll-snap-align: center; }
-}
-@media (prefers-reduced-motion: reduce) { .galeria * { transition: none; animation: none; } }
 /* O cartão flutuante (fatia 7). Aqui é um `<dialog>` aberto com `showModal`:
    ele mesmo cobre a tela, no lugar do `div` fixo do site atual, e o fundo
    do navegador fica transparente. */
