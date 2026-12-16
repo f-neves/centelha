@@ -2904,8 +2904,9 @@ async function checkSheetArmorEvil(page) {
     const c = document.querySelector('#eq-armaduras [data-arm-peca="mal2"]');
     if (!c) return null;
     const cmb = document.getElementById('combate').textContent;
+    // as imagens do Armorium (ADR 0014) vêm do índice, não do texto do jogador
     return {
-      bad: boxes.reduce((n, b) => n + b.querySelectorAll('img, [data-pwn], [onerror]').length, 0),
+      bad: boxes.reduce((n, b) => n + b.querySelectorAll('img:not(.eq-arte-img):not(.eqv-op img), [data-pwn], [onerror]').length, 0),
       nome: c.querySelector('.eq-peca-nome').textContent === ${JSON.stringify(evil)},
       open: !c.querySelector('.eq-mod').hidden,
       campo: c.querySelector('input[data-eqm="arm:mal2:impacto"]')?.getAttribute('value') === ${JSON.stringify(quote)},
