@@ -229,6 +229,7 @@ pub fn clean_arsenal(t: &EditorTables, sheet: &mut Value) {
         .filter(|p| {
             used.iter().any(|u| strict_eq(Some(u), p.get("uid")))
                 || truthy(p.get("img"))
+                || truthy(p.get("versao"))
                 || truthy(p.get("mod"))
                 || differs_from_origin(
                     cat,

@@ -1,0 +1,70 @@
+{
+  "estilos": [
+    {
+      "id": "comum",
+      "nome": "Comum"
+    },
+    {
+      "id": "gotico",
+      "nome": "Gótico (humanos)"
+    },
+    {
+      "id": "art-deco",
+      "nome": "Art Déco (anões)"
+    },
+    {
+      "id": "art-nouveau",
+      "nome": "Art Nouveau (elfos)"
+    },
+    {
+      "id": "cottage",
+      "nome": "Cottage (halflings)"
+    },
+    {
+      "id": "nordico",
+      "nome": "Nórdico (orcs)"
+    }
+  ],
+  "itens": {
+    "arco-composto": [
+      "comum",
+      "gotico",
+      "art-deco",
+      "art-nouveau",
+      "cottage",
+      "nordico"
+    ],
+    "bracadeira": [
+      "comum",
+      "gotico",
+      "art-deco",
+      "art-nouveau",
+      "cottage",
+      "nordico"
+    ],
+    "brigandina": [
+      "comum",
+      "gotico",
+      "art-deco",
+      "art-nouveau",
+      "cottage",
+      "nordico"
+    ],
+    "espada-longa": [
+      "comum",
+      "gotico",
+      "art-deco",
+      "art-nouveau",
+      "cottage",
+      "nordico"
+    ],
+    "heater": [
+      "comum",
+      "gotico",
+      "art-deco",
+      "art-nouveau",
+      "cottage",
+      "nordico"
+    ]
+  }
+}

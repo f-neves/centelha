@@ -9,7 +9,9 @@
 //! os eventos.
 //!
 //! Só a foto do jogador é enquadrada (a exceção da R31). A arte do sistema
-//! continua inteira, e a ampliação a mostra inteira (R10 e R32).
+//! continua inteira, e a ampliação a mostra inteira (R10 e R32). A arte do
+//! sistema é a imagem do Armorium, quando o item tem (`super::armorium`), ou
+//! a folha recortada antiga.
 //!
 //! Faltas de propósito: o envio e a remoção do arquivo (o ✎ "Trocar a
 //! imagem", o × "Tirar a imagem", o "＋ imagem" e o "escolher uma imagem…")
@@ -90,6 +92,20 @@ pub(super) fn piece_slot(
         return format!("<span class=\"eq-img {class}\" aria-hidden=\"true\"></span>");
     }
     let tag = if ro { "span" } else { "div" };
+    // a imagem do Armorium, na versão guardada na peça (ADR 0014)
+    if let Some((mini, full, version)) = super::armorium::image(art, Some(piece)) {
+        let label = if name.is_empty() {
+            "Arte da peça".to_owned()
+        } else {
+            format!("{name} ({version})")
+        };
+        return format!(
+            "<{tag} class=\"eq-img {class} arte armorium\"><img class=\"eq-arte-img\" src=\"{}\" alt=\"{}\" loading=\"lazy\" decoding=\"async\" />{}</{tag}>",
+            escape(&mini),
+            escape(&label),
+            zoom_button("data-eq-zoom", &full, name)
+        );
+    }
     format!(
         "<{tag} class=\"eq-img {class} arte\"><span class=\"eq-arte arte-{}\" role=\"img\" aria-label=\"{}\"></span>{}</{tag}>",
         escape(art),

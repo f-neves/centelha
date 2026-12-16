@@ -1659,6 +1659,16 @@ html[data-theme='classico'][data-fundo="ficha"] body.page-ficha .sheet-frame {
   .eq-img.arte:hover .eq-img-troca, .eq-img.arte:focus-within .eq-img-troca { opacity: 1; }
   .eq-img-troca:hover { background: var(--accent); color: var(--on-accent); }
   .eq-img-rm:hover { background: var(--perigo-bg); color: var(--on-perigo); }
+  /* a imagem do Armorium (ADR 0014): inteira no quadro, como a foto sem zoom */
+  .eq-arte-img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; padding: .4rem; }
+  /* a escolha da versão no painel de ajuste: uma miniatura por versão */
+  .eqv { display: flex; flex-direction: column; gap: .3rem; flex-basis: 100%; }
+  .eqv-lista { display: flex; flex-wrap: wrap; gap: .35rem; }
+  .eqv-op { width: 48px; height: 48px; padding: 2px; border: 1px solid var(--panel-border); border-radius: var(--r-sm);
+    background: var(--bg-soft); cursor: pointer; }
+  .eqv-op img { width: 100%; height: 100%; object-fit: contain; }
+  .eqv-op.on { border-color: var(--accent); box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 45%, transparent); }
+  .eqv-op:hover { border-color: var(--accent); }
 
   /* armaduras: painel de absorção ao lado das peças */
   .eq-arm-grid { display: grid; grid-template-columns: 13rem minmax(0, 1fr); gap: .8rem; align-items: start; }
@@ -3546,3 +3556,25 @@ h3.sub { font-family: 'Cinzel'; font-size: var(--fs-aux); color: var(--accent-st
 .admin-pg .contas-tab .acoes { display: flex; gap: .4rem; }
 .admin-pg .btn.mini { padding: .15rem .5rem; font-size: var(--fs-micro); }
 .admin-pg .erro { color: var(--perigo); }
+
+/* O Armorium (ADR 0014): a galeria das peças. A imagem vai inteira
+   (`contain`), num quadro quadrado; o seletor escolhe a versão só com CSS. */
+.armorium .av-sel { display: flex; flex-wrap: wrap; gap: .4rem 1.2rem; align-items: center; margin: 0 0 1.2rem; padding: .6rem .9rem; border: 1px solid var(--panel-border); border-radius: var(--r-md); background: var(--panel); }
+.armorium .av-sel legend { font-family: 'Cinzel', serif; font-size: var(--fs-aux); padding: 0 .3rem; }
+.armorium .av-estilos { display: flex; flex-wrap: wrap; gap: .2rem .9rem; }
+.armorium .chk { display: inline-flex; align-items: center; gap: .35rem; min-height: 44px; cursor: pointer; }
+.armorium .av-grade { display: grid; grid-template-columns: repeat(auto-fill, minmax(10.5rem, 1fr)); gap: .9rem; margin: .6rem 0 1.6rem; }
+.armorium .av-card { margin: 0; border: 1px solid var(--panel-border); border-radius: var(--r-md); background: var(--panel); overflow: hidden; }
+.armorium .av-quadro {
+  aspect-ratio: 1; display: flex; align-items: center; justify-content: center;
+  background: radial-gradient(120% 90% at 50% 15%, #fbf6e7 0%, #efe4c9 62%, #e4d5b2 100%);
+  border-bottom: 1px solid var(--panel-border);
+}
+.armorium .av-img { display: flex; width: 100%; height: 100%; align-items: center; justify-content: center; cursor: zoom-in; }
+.armorium .av-img img { width: 100%; height: 100%; object-fit: contain; padding: .5rem; }
+.armorium figcaption { padding: .4rem .6rem; text-align: center; font-size: var(--fs-aux); }
+/* sem `:has` no navegador, só a comum aparece */
+@supports not selector(:has(a)) {
+  .armorium .av-img:not([data-e="comum"]), .armorium .av-img[data-r="1"] { display: none; }
+  .armorium .av-sel { display: none; }
+}

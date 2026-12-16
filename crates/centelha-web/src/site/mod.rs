@@ -6,6 +6,7 @@
 
 pub mod account_pages;
 pub mod arcane_page;
+pub mod armorium;
 pub mod arts;
 pub mod arts_pages;
 pub mod arts_rules;
@@ -265,6 +266,10 @@ pub struct Site {
     paths: paths_pages::Paths,
     /// O bestiário: o topo de cada card, na ordem da página.
     bestiary: bestiary::Bestiary,
+    /// O índice das imagens do Armorium (ADR 0014).
+    armorium: armorium::Armorium,
+    /// O miolo da página `armorium/`.
+    armorium_html: String,
     /// Os blocos de dados da página do editor do bestiário.
     editor_data: Vec<(&'static str, String)>,
     /// O índice de referências (o cartão, a marcação e o `ref-index.json`).
@@ -347,6 +352,14 @@ impl Site {
             "ficha-traco",
             sheet_traits::trait_data(content_dir, &base, spark_text)?,
         ));
+        let armorium = armorium::Armorium::load(content_dir)?;
+        sheet_data.push(("ficha-armorium", armorium.sheet_json(&base)));
+        let armorium_html = armorium::gallery_html(
+            &base,
+            content_dir,
+            &armorium,
+            &armorium::groups(content_dir, &armorium)?,
+        )?;
         Ok(Site {
             base,
             chapters,
@@ -365,6 +378,8 @@ impl Site {
             sheet_techniques: sheet_page::techniques_html(content_dir, &rules)?,
             paths,
             bestiary,
+            armorium,
+            armorium_html,
             editor_data: editor_data::load_data(content_dir)?,
             ref_targets,
             diagrams,
@@ -456,6 +471,33 @@ impl Site {
                 equipment_page,
                 Some("Catálogo filtrável de armas, armaduras e escudos, com dano, Absorção e os trade-offs."),
                 move || view! { <EquipmentPage base=base.clone() equipment=equipment.clone()/> }.into_any(),
+            ),
+        });
+        // A galeria do Armorium (ADR 0014).
+        let armorium_html = self.armorium_html.clone();
+        let armorium_page = PageInfo {
+            path: "armorium".to_string(),
+            title: "Armorium".to_string(),
+            wide: true,
+            toc: Vec::new(),
+            refs: false,
+        };
+        pages.push(Page {
+            path: "armorium/index.html".to_string(),
+            html: self.document_with_headings(
+                armorium_page,
+                Some("As imagens das armas, armaduras e escudos, na versão comum, na Relíquia e no estilo de cada povo."),
+                move || {
+                    let html = armorium_html.clone();
+                    view! {
+                        <h1>"Armorium"</h1>
+                        <p class="lead">
+                            "As armas, armaduras e escudos do Centelha. A versão comum é a padrão; a Relíquia e o estilo de cada povo são alternativas de aparência e não mudam regra nenhuma. Na ficha, cada peça guarda a versão escolhida."
+                        </p>
+                        <div inner_html=html></div>
+                    }
+                    .into_any()
+                },
             ),
         });
         // O rolador de dados.
@@ -1092,6 +1134,7 @@ impl Site {
         std::fs::write(&index, self.ref_index_json()).map_err(io_error(&index))?;
         self.copy_public_files(out_dir)?;
         self.copy_bestiary_images(out_dir)?;
+        self.copy_armorium_images(out_dir)?;
         // o card completo de cada criatura, que o editor do bestiário busca ao abrir uma
         creature_files::write_creature_files(&self.content_dir, out_dir)?;
         // o bestiário magro que a aba Criaturas da mesa busca ao abrir
@@ -1265,6 +1308,12 @@ impl Site {
                 files.push(entry.file_name().to_string_lossy().into_owned());
             }
         }
+        files.extend(
+            self.armorium
+                .files()
+                .into_iter()
+                .map(|f| format!("{}/{f}", armorium::IMAGE_DIR)),
+        );
         for dir in bestiary::IMAGE_DIRS {
             let folder = public.join(dir);
             for entry in std::fs::read_dir(&folder).map_err(io_error(&folder))? {
@@ -1289,6 +1338,20 @@ impl Site {
                     std::fs::copy(entry.path(), &target).map_err(io_error(&target))?;
                 }
             }
+        }
+        Ok(())
+    }
+
+    /// Copia as imagens do Armorium que o índice lista, byte a byte.
+    fn copy_armorium_images(&self, out_dir: &Path) -> Result<(), SiteError> {
+        let from = self.content_dir.join("public").join(armorium::IMAGE_DIR);
+        let to = out_dir.join(armorium::IMAGE_DIR);
+        for file in self.armorium.files() {
+            let target = to.join(&file);
+            if let Some(parent) = target.parent() {
+                std::fs::create_dir_all(parent).map_err(io_error(parent))?;
+            }
+            std::fs::copy(from.join(&file), &target).map_err(io_error(&target))?;
         }
         Ok(())
     }

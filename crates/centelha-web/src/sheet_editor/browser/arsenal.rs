@@ -317,6 +317,11 @@ pub(super) fn catalog_card(
         format!(
             "<span class=\"eq-img {class} eqp-arte eqp-sem-arte\"><span class=\"eq-img-ph\"><b>\u{ff0b}</b>seu item</span></span>"
         )
+    } else if let Some((mini, _, _)) = super::armorium::image(id, None) {
+        format!(
+            "<span class=\"eq-img {class} arte eqp-arte armorium\"><img class=\"eq-arte-img\" src=\"{}\" alt=\"\" loading=\"lazy\" decoding=\"async\" /></span>",
+            escape(&mini)
+        )
     } else {
         format!(
             "<span class=\"eq-img {class} arte eqp-arte\"><span class=\"eq-arte arte-{}\"></span></span>",
@@ -744,8 +749,9 @@ impl Editor {
             )
         };
         format!(
-            "<div class=\"eq-mod\" data-eq-pan=\"{k}\"{}>{name}{body}{reset}{}</div>",
+            "<div class=\"eq-mod\" data-eq-pan=\"{k}\"{}>{name}{body}{reset}{}{}</div>",
             if open { "" } else { " hidden" },
+            super::armorium::version_block(key, piece, art_id(piece), self.read_only),
             super::photo::frame_block(key, piece, self.read_only)
         )
     }

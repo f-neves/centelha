@@ -107,7 +107,7 @@ pub use pgr::{
 };
 pub use photo::{
     PhotoFrame, PhotoPlacement, ZOOM_MAX, photo_frame, photo_placement, photo_zoom,
-    reset_photo_frame, set_photo_zoom,
+    reset_photo_frame, set_photo_zoom, set_piece_version,
 };
 pub use strength::{
     LoadBand, StrengthNumbers, bag_weight, carried_load, chart_min_weight, current_load,
