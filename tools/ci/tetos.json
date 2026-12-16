@@ -22,9 +22,9 @@
     },
     {
       "arquivo": "pkg/centelha_bestiario_bg.wasm",
-      "base": 117906,
-      "teto": 121000,
-      "motivo": "o WebAssembly do bestiário (ADR 0006, nota de 06/12), que só a página bestiario/ baixa: as ilhas comuns que a página usa mais a da página do bestiário, com `opt-level = \"z\"`. 117.906 B com gzip, medida do CI do PR 264 em fcbdf14. A tarefa 058 pôs na ilha o carrossel e o visor como <dialog>, o foco na lupa pelo focus_steady, o srcset, a regra do um dedo e a lupa em toda arte: +937 B (+0,8%) sobre os 116.969 B da fatia 8. Teto de 121.000 B: a base mais 2% (120.264 B), arredondado ao milhar seguinte."
+      "base": 121205,
+      "teto": 124000,
+      "motivo": "Atualização de 16/12/2026 (PR 368): o zoom a mais do visor (o clique na imagem amplia a partir do ponto clicado, o ponteiro anda pela ampliação) e as medidas naturais da imagem para o visor grande, +205 B sobre o teto antigo de 121.000 B; 121.205 B com gzip, medida do CI em 28bd8c2. Teto de 124.000 B: a base mais 2% (123.629 B), arredondado ao milhar seguinte. Histórico: o WebAssembly do bestiário (ADR 0006, nota de 06/12), que só a página bestiario/ baixa: as ilhas comuns que a página usa mais a da página do bestiário, com `opt-level = \"z\"`. 117.906 B com gzip, medida do CI do PR 264 em fcbdf14. A tarefa 058 pôs na ilha o carrossel e o visor como <dialog>, o foco na lupa pelo focus_steady, o srcset, a regra do um dedo e a lupa em toda arte: +937 B (+0,8%) sobre os 116.969 B da fatia 8. Teto de 121.000 B: a base mais 2% (120.264 B), arredondado ao milhar seguinte."
     },
     {
       "arquivo": "pkg/centelha_conta_bg.wasm",
