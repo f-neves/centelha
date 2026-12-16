@@ -2743,7 +2743,7 @@ dialog.lightbox::backdrop { background: transparent; }
    crescem com a largura da tela. Os 4,4rem da altura são o respiro, a
    legenda de uma linha e o vão entre ela e a imagem. */
 #lightbox .lb-moldura { background: none; padding: 0; border-radius: 6px; }
-#lightbox .lb-moldura img { mix-blend-mode: normal; touch-action: pan-y; user-select: none; -webkit-user-drag: none; }
+#lightbox .lb-moldura img { mix-blend-mode: normal; touch-action: pan-y pinch-zoom; user-select: none; -webkit-user-drag: none; }
 @media (min-width: 701px) {
   #lightbox { --minis-w: clamp(7rem, 15vw, 15rem); justify-content: center; }
   #lightbox:has(.lb-minis[hidden]) { --minis-w: 0rem; }

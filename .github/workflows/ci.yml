@@ -491,11 +491,12 @@ jobs:
   # A prova 2 do ADR 0003 (hidratação), em release e em depuração, cada uma
   # dividida em doze partes que rodam ao mesmo tempo: juntas, são todas as
   # páginas, com as mesmas conferências (HYDRATION_SHARD em hydration.mjs). As
-  # sete últimas são uma entrada cada (HYDRATION_ALONE): as seis do bestiário
-  # (a página, o visor, as duas metades do cartão, as várias imagens no visor
-  # e os filtros; tarefas 053 a 055, 058 e 063; os filtros da página saíram na
-  # tarefa 063, que passavam de 60 s em release; as quatro entradas do
-  # carrossel saíram com ele, pedido do autor de 16/12/2026) e o editor do
+  # sete últimas recebem em rodízio as 13 entradas das páginas sozinhas
+  # (HYDRATION_ALONE): as seis do bestiário (a página, o visor, as duas
+  # metades do cartão, as várias imagens no visor e os filtros; tarefas 053 a
+  # 055, 058 e 063; os filtros da página saíram na tarefa 063, que passavam
+  # de 60 s em release; as quatro entradas do carrossel saíram com ele, pedido
+  # do autor de 16/12/2026), as seis `mesa:` e o editor do
   # bestiário (tarefa 059: 59 s em release numa parte comum de 4 abas, contra
   # 18 a 23 s sozinho).
   prova2:

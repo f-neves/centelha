@@ -662,17 +662,35 @@ fn bind_swipe(lightbox: &Lightbox) {
         let dx = f64::from(p.client_x()) - x0;
         let dy = f64::from(p.client_y()) - y0;
         if dx.abs() >= SWIPE_PX && dx.abs() > dy.abs() {
-            w.set(js_sys::Date::now());
+            // no toque o navegador não dispara clique depois do arrasto: a
+            // trava é só do mouse e da caneta
+            if p.pointer_type() != "touch" {
+                w.set(js_sys::Date::now());
+            }
             lb.step(dx < 0.0);
         }
     });
-    let s = start;
-    listen(&image, "pointercancel", move |_| s.set(None));
-    // o clique logo depois do arrasto para no visor, antes da imagem
+    for event in ["pointercancel", "lostpointercapture"] {
+        let s = start.clone();
+        listen(&image, event, move |_| s.set(None));
+    }
+    // O clique que o navegador dispara no fim do arrasto para no visor, antes
+    // da imagem (não amplia) e do fundo (não fecha). A trava vale para um
+    // clique só, e nunca para um botão: o ✕, as miniaturas e os de andar.
     let options = web_sys::AddEventListenerOptions::new();
     options.set_capture(true);
+    let img = image.clone();
     let c = Closure::<dyn FnMut(web_sys::Event)>::new(move |ev: web_sys::Event| {
-        if js_sys::Date::now() - swiped_at.get() < CLICK_AFTER_SWIPE_MS {
+        if js_sys::Date::now() - swiped_at.get() >= CLICK_AFTER_SWIPE_MS {
+            return;
+        }
+        swiped_at.set(f64::NEG_INFINITY);
+        let Some(t) = ev.target().and_then(|t| t.dyn_into::<Element>().ok()) else {
+            return;
+        };
+        let on_image = t.is_same_node(Some(&img));
+        let on_background = t.closest("figure, button").ok().flatten().is_none();
+        if on_image || on_background {
             ev.stop_immediate_propagation();
             ev.prevent_default();
         }
