@@ -107,7 +107,8 @@ while (pendentes.length) {
   await Promise.all(Array.from({ length: PEDIDOS_JUNTOS }, async () => {
     while (fila.length) {
       const a = fila.shift();
-      if (pausaAte > Date.now()) await dormir(pausaAte - Date.now());
+      // outro 429 pode ter alongado a pausa durante a espera; nunca além do limite
+      while (pausaAte > Date.now() && Date.now() < limite) await dormir(Math.min(pausaAte, limite) - Date.now());
       // Passada a espera total, o que falta nem é pedido: conta como pendente.
       if (Date.now() >= limite) {
         if (!a.situacao.startsWith('situação')) a.situacao = `não pedido: a espera de ${esperaS} s acabou`;
