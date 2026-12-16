@@ -10,10 +10,13 @@
 
 #![deny(clippy::float_arithmetic)]
 
+pub mod area;
 pub mod error;
 pub mod geometry;
 pub mod hash;
+pub mod path;
 pub mod rules;
+pub mod tick;
 
 pub use error::GridError;
 pub use geometry::{Dir, Frac, Point, Shape, Side};
