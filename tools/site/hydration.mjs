@@ -2798,7 +2798,8 @@ async function checkSheetArmor(page, read) {
   await add('[data-arm-add]', 'couro');
   let c = await cards();
   if (c.length !== n0 + 1 || c[n0][0] !== 'Couro endurecido' || !c[n0][1].includes('vestida') || c[n0][2] !== '✓ Vestida') problems.push(`ficha, adicionar o Couro: ${JSON.stringify(c)}`);
-  if (!(await page.eval(`getComputedStyle(document.querySelector('${card(0)} .eq-arte.arte-couro')).backgroundImage.includes('armaduras.webp')`))) problems.push('ficha, a arte do Couro sem a folha armaduras.webp');
+  // o Couro tem imagem do Armorium (ADR 0014): a versão comum, no lugar da folha armaduras.webp
+  if (!(await page.eval(`!!document.querySelector('${card(0)} .eq-img.armorium img.eq-arte-img[src$="armorium/comum/couro.webp"]')`))) problems.push('ficha, o Couro sem a imagem comum do Armorium');
   const a1 = await abs();
   if (!a1.includes('1 peça vestida')) problems.push(`ficha, a Absorção com o Couro: ${a1}`);
   if (!(await combat()).includes('Armadura: Couro endurecido.')) problems.push(`ficha, o Combate sem o Couro: ${JSON.stringify(await combat())}`);
@@ -2994,9 +2995,10 @@ async function checkSheetPhoto(page) {
   await page.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
   await page.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
   await settled(lb, (l) => l.lb && !l.ov, (l) => `ficha, o Esc não fechou a ampliação da foto: ${J(l)}`);
-  const piece = await page.eval("(() => { const z = document.querySelector('#eq-armaduras [data-eq-zoom-arte]'); if (!z) return null; const b = z.closest('.eq-img').querySelector('.eq-arte').getBoundingClientRect(); z.click(); return b.width / b.height; })()");
-  if (!piece) problems.push('ficha, sem a arte de armadura para ampliar');
-  else await settled(lb, (l) => !l.lb && l.arte.startsWith('eq-arte arte-') && Math.abs(l.ar - piece) <= 0.02 && l.cab, (l) => `ficha, a ampliação da arte: peça ${piece}, ${J(l)}`);
+  // as armaduras do catálogo têm imagem do Armorium (ADR 0014): a lupa amplia a imagem inteira
+  const piece = await page.eval("(() => { const z = document.querySelector('#eq-armaduras .eq-img.armorium [data-eq-zoom]'); if (!z) return null; z.click(); return z.getAttribute('data-eq-zoom'); })()");
+  if (!piece) problems.push('ficha, sem a imagem de armadura para ampliar');
+  else await settled(lb, (l) => !l.lb && l.img === piece && /armorium\/comum\/[a-z-]+\.webp$/.test(l.img) && !!l.cap && l.ov === 'hidden', (l) => `ficha, a ampliação da imagem da armadura: ${piece}, ${J(l)}`);
   await page.eval("(() => { document.getElementById('eq-lightbox').click(); return true; })()");
   await settled(lb, (l) => l.lb && !l.ov, (l) => `ficha, o clique no fundo não fechou a ampliação da arte: ${J(l)}`);
   // Vitais e barra fixa.
