@@ -144,6 +144,35 @@ fn difficult_ground_costs_double_only_inside() {
 }
 
 #[test]
+fn an_odd_line_keeps_its_half_centimetre() {
+    // Linha de 101 cm de largura sobre o eixo x: um ponto a 50,5 cm do eixo ainda está dentro (borda)
+    let wide = Area::line_from(
+        p(0, 0),
+        0,
+        Dir::new(1, 0).unwrap_or_else(|_| bad("dir")),
+        1000,
+        101,
+    )
+    .unwrap_or_else(|_| bad("linha"));
+    let narrow = Area::line_from(
+        p(0, 0),
+        0,
+        Dir::new(1, 0).unwrap_or_else(|_| bad("dir")),
+        1000,
+        100,
+    )
+    .unwrap_or_else(|_| bad("linha"));
+    // um ponto de raio zero em y = 50: dentro das duas; em y = 51: fora das duas (50,5 < 51)
+    assert_eq!(fraction_inside(circle(500, 50, 0), wide), 1000);
+    assert_eq!(fraction_inside(circle(500, 50, 0), narrow), 1000);
+    assert_eq!(fraction_inside(circle(500, 51, 0), wide), 0);
+    // a diferença aparece na base: um círculo de raio 1 em y = 51 tem parte dentro só na de 101
+    assert!(
+        fraction_inside(circle(500, 51, 1), wide) > fraction_inside(circle(500, 51, 1), narrow)
+    );
+}
+
+#[test]
 fn an_odd_wall_keeps_its_half_centimetre() {
     // muro de 1 cm sobre o eixo x: a peça de raio 25 a 25 cm do eixo invade meio centímetro dele
     let wall = [Wall::new(p(-100, 0), p(100, 0), 1).unwrap_or_else(|_| bad("muro"))];

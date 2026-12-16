@@ -393,6 +393,22 @@ fn following_stops_at_contact_inside_a_substep() {
     assert!((4..=5).contains(&f.x()), "{out:?}");
 }
 
+#[test]
+fn between_allies_in_the_same_spot_the_lower_number_stays() {
+    // dois aliados vindo ao mesmo ponto, um de cada lado: fica a de menor número, qualquer que seja o lado
+    for (low_x, high_x) in [(0, 1000), (1000, 0)] {
+        let bodies = BTreeMap::from([(3, body(low_x, 0, 0, 100)), (7, body(high_x, 0, 0, 100))]);
+        let dest = p(500, 0);
+        let orders = BTreeMap::from([
+            (3, Order::GoTo { dest, speed: 1000 }),
+            (7, Order::GoTo { dest, speed: 1000 }),
+        ]);
+        let out = resolve_tick(&bodies, &orders, Field::default());
+        assert_eq!(at(&out, 3), dest, "a de menor número fica");
+        assert_ne!(at(&out, 7), dest);
+    }
+}
+
 proptest! {
     #[test]
     fn nobody_walks_more_than_the_step(

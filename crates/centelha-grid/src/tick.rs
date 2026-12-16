@@ -1,18 +1,22 @@
 //! CB5: o movimento no Tick simultâneo.
 //!
 //! Todas as peças que andam no mesmo Tick andam juntas, em subpassos (nenhum acima de 25 cm de caminho), e cada
-//! decisão de um subpasso usa só o que valia no começo dele (posições, caminhos e quem já parou): o resultado não
-//! depende da ordem em que o motor percorre as peças. Os quatro casos:
+//! decisão de um subpasso usa só o que valia no começo dele (posições, caminhos e quem já parou): nos subpassos,
+//! o resultado não depende da ordem em que o motor percorre as peças. A exceção é o assentamento do fim, quando
+//! peças de pé terminam uma sobre a outra (caso 3): entre inimigos decide a FAH e o número só desempata FAH
+//! igual; entre aliados no mesmo lugar, fica a de menor número; com três ou mais, os pares se resolvem em ordem
+//! de número, e a volta ao começo do Tick, se ainda sobrar alguém sobre alguém, também. Os quatro casos:
 //!
 //! 1. Caminhos que se cruzam, destinos diferentes: passam, se uma não quer interferir na outra (`Order::GoTo`).
 //! 2. Uma vai de encontro à outra (`Order::Approach`): anda até a distância de combate (o alcance dela) e para;
 //!    se as duas vão uma contra a outra, cada uma anda na proporção da própria velocidade.
-//! 3. Mesmo destino: aliados ficam lado a lado; entre inimigos, fica com o lugar quem tem o maior FAH, e o outro
-//!    vai para o lugar livre mais perto, encostado; FAH igual, as duas param encostadas.
+//! 3. Mesmo destino: entre aliados, fica a de menor número (ou a que não andou) e a outra vai para o lado; entre
+//!    inimigos, fica com o lugar quem tem a maior FAH, e a outra vai para o lugar livre mais perto, encostada;
+//!    FAH igual, as duas recuam juntas até encostar.
 //! 4. Uma segue a outra (`Order::Follow`): mira a posição do alvo no começo do Tick e para ao encostar.
 //!
-//! O alvo de `Approach` e de `Follow` é a posição dele no começo do Tick, e a distância de
-//! parada é medida contra a posição do alvo no começo de cada subpasso.
+//! O destino de `Approach` e de `Follow` é a posição do alvo no começo do Tick; a distância de parada é medida
+//! ao longo do caminho, contra onde o alvo está no mesmo instante.
 
 use std::collections::BTreeMap;
 

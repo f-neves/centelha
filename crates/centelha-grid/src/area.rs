@@ -39,7 +39,7 @@ pub enum Area {
         /// O comprimento a partir do ápice.
         radius: i32,
     },
-    /// A Linha: a faixa que sai do início na direção dada, com o comprimento e a meia largura dados.
+    /// A Linha: a faixa que sai do início na direção dada, com o comprimento e a largura dados.
     Line {
         /// O início (o centro de quem lança).
         start: Point,
@@ -47,8 +47,8 @@ pub enum Area {
         dir: Dir,
         /// O comprimento a partir do início.
         length: i32,
-        /// A metade da largura (50 cm na Linha do livro).
-        half_width: i32,
+        /// A largura total (1 m na Linha do livro), centrada no eixo.
+        width: i32,
     },
 }
 
@@ -98,7 +98,7 @@ impl Area {
             start: caster,
             dir,
             length,
-            half_width: check_len(width)? / 2,
+            width: check_len(width)?,
         })
     }
 
@@ -126,14 +126,15 @@ impl Area {
                 start,
                 dir,
                 length,
-                half_width,
+                width,
             } => {
                 let (vx, vy) = (x - scaled(start.x()), y - scaled(start.y()));
                 let (fx, fy) = dir_i128(dir);
                 let n = fx * fx + fy * fy;
                 let d = fx * vx + fy * vy;
                 let c = fx * vy - fy * vx;
-                let (l, w) = (scaled(length), scaled(half_width));
+                // a meia largura escalada é exata (SCALE é par): largura ímpar não perde o meio centímetro
+                let (l, w) = (scaled(length), scaled(width) / 2);
                 d >= 0 && d * d <= l * l * n && c * c <= w * w * n
             }
         }
