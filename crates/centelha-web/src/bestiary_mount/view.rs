@@ -774,7 +774,7 @@ fn bind_viewer(document: &Document, list: &Element) -> MountAll {
             return;
         }
         let in_lightbox = v.lightbox.is_open();
-        if !in_lightbox && !(v.gallery_open() && k.shift_key()) {
+        if !(in_lightbox || (v.gallery_open() && k.shift_key())) {
             return;
         }
         match k.key().as_str() {
