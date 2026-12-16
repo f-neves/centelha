@@ -1,0 +1,72 @@
+//! O zoom a mais do visor de imagem (o do bestiário e o do Armorium): com o
+//! visor aberto, o clique na imagem a amplia mais, a partir do ponto clicado;
+//! mexer o ponteiro sobre ela anda pela imagem ampliada; outro clique volta ao
+//! tamanho do visor. A imagem continua inteira no visor; a ampliação é só
+//! enquanto o leitor quer (como a lupa da foto da peça na ficha).
+//!
+//! Só o comportamento: o CSS (`.zoom-mais`) e o fechar ficam com cada visor.
+
+/// A classe do visor com o zoom a mais.
+pub const CLASS: &str = "zoom-mais";
+
+#[cfg(feature = "hydrate")]
+mod browser {
+    use wasm_bindgen::JsCast;
+    use wasm_bindgen::closure::Closure;
+    use web_sys::{Element, HtmlElement, HtmlImageElement, MouseEvent};
+
+    use super::CLASS;
+
+    fn listen(target: &web_sys::EventTarget, event: &str, f: impl FnMut(web_sys::Event) + 'static) {
+        let closure = Closure::<dyn FnMut(web_sys::Event)>::new(f);
+        let _ = target.add_event_listener_with_callback(event, closure.as_ref().unchecked_ref());
+        closure.forget();
+    }
+
+    /// O ponto do ponteiro na imagem, em porcentagem, como origem da escala.
+    fn aim(img: &HtmlImageElement, ev: &MouseEvent) {
+        let r = img.get_bounding_client_rect();
+        if r.width() <= 0.0 || r.height() <= 0.0 {
+            return;
+        }
+        let pct = |v: f64| (v * 100.0).clamp(0.0, 100.0);
+        let x = pct((f64::from(ev.client_x()) - r.left()) / r.width());
+        let y = pct((f64::from(ev.client_y()) - r.top()) / r.height());
+        let el: &HtmlElement = img;
+        let _ = el
+            .style()
+            .set_property("transform-origin", &format!("{x:.1}% {y:.1}%"));
+    }
+
+    /// Liga o zoom a mais na imagem do visor `root`. O clique na imagem não
+    /// chega ao visor (que fecha no clique fora dela).
+    pub fn bind(root: &Element, img: &HtmlImageElement) {
+        {
+            let (root, im) = (root.clone(), img.clone());
+            listen(img, "click", move |ev| {
+                ev.stop_propagation();
+                let on = !root.class_list().contains(CLASS);
+                if let Some(m) = ev.dyn_ref::<MouseEvent>() {
+                    aim(&im, m);
+                }
+                let _ = root.class_list().toggle_with_force(CLASS, on);
+            });
+        }
+        let (root, im) = (root.clone(), img.clone());
+        listen(img, "pointermove", move |ev| {
+            if root.class_list().contains(CLASS)
+                && let Some(m) = ev.dyn_ref::<MouseEvent>()
+            {
+                aim(&im, m);
+            }
+        });
+    }
+
+    /// Volta ao tamanho do visor (ao trocar de imagem ou fechar).
+    pub fn reset(root: &Element) {
+        let _ = root.class_list().remove_1(CLASS);
+    }
+}
+
+#[cfg(feature = "hydrate")]
+pub use browser::{bind, reset};

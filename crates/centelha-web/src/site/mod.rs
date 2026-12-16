@@ -58,6 +58,8 @@ use leptos::hydration::HydrationScripts;
 use leptos::prelude::*;
 use leptos::reactive::owner::Owner;
 
+use crate::armorium_viewer::ArmoriumViewer;
+
 use markdown::{Diagrams, DiagramsError, Markdown};
 use pages::{
     ChapterPage, EquipmentPage, GlossaryPage, HomeCounts, HomePage, IslandsTestPage, Layout,
@@ -495,6 +497,15 @@ impl Site {
                             "As armas, armaduras e escudos do Centelha. A versão comum é a padrão; a Relíquia e o estilo de cada povo são alternativas de aparência e não mudam regra nenhuma. Na ficha, cada peça guarda a versão escolhida."
                         </p>
                         <div inner_html=html></div>
+                        // o visor da peça, como o do bestiário (a ilha o liga)
+                        <dialog class="lightbox" id="av-visor" aria-labelledby="av-visor-cap">
+                            <button class="lb-fechar" aria-label="Fechar">"✕"</button>
+                            <figure>
+                                <span class="lb-moldura"><img id="av-visor-img" alt=""/></span>
+                                <figcaption id="av-visor-cap" class="cinzel lb-cap" aria-live="polite"></figcaption>
+                            </figure>
+                        </dialog>
+                        <ArmoriumViewer/>
                     }
                     .into_any()
                 },
