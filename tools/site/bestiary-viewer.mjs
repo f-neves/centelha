@@ -330,6 +330,14 @@ export function diffViewer(want, got, { skip = [] } = {}) {
         if (typeof g.focus !== 'string' || !/@(lightbox|infobox)$/.test(g.focus)) out.push(`${at}: com o visor aberto, o foco em ${JSON.stringify(g.focus)}, e não dentro dele`);
         continue;
       }
+      // O visor grande (pedido do autor de 16/12/2026, PR 368): a imagem ocupa
+      // quase a tela, então o tamanho da moldura e da imagem é outro que o do
+      // site anterior. Continua valendo o resto: contain, a proporção, a imagem
+      // dentro da moldura e a moldura dentro da janela.
+      if (!otherArt && k === 'frame' && w.frame && g.frame) {
+        for (const f of ['fit', 'inFrame', 'inWindow', 'ratio']) if (w.frame[f] !== g.frame[f]) out.push(`${at}: moldura.${f} ${JSON.stringify(g.frame[f])} em vez de ${JSON.stringify(w.frame[f])}`);
+        continue;
+      }
       if (otherArt && ['src', 'alt', 'art', 'frame'].includes(k)) {
         // a imagem é outra: da moldura, só o que não depende dela
         if (k === 'frame' && w.frame && g.frame) {

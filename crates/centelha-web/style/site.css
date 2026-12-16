@@ -2715,8 +2715,11 @@ dialog.lightbox::backdrop, dialog.galeria::backdrop { background: transparent; }
    ampliada (`zoom.rs`); a moldura segura a ampliação. Fora da imagem fecha. */
 .lightbox { padding: .6rem; cursor: zoom-out; }
 .lightbox figure { max-width: 98vw; max-height: 97vh; width: 100%; height: 100%; justify-content: center; }
-.lightbox .lb-moldura { padding: .5rem; overflow: hidden; }
-.lightbox img { height: calc(97vh - 5.5rem); max-height: none; width: auto; max-width: calc(98vw - 2rem); object-fit: contain; cursor: zoom-in; transition: transform .2s ease; }
+/* A moldura cresce até onde a legenda e os botões deixam, na largura toda;
+   a imagem fica no meio, no maior tamanho em que cabe inteira, na proporção
+   dela (`--w` e `--h`, as medidas naturais, que o `zoom.rs` põe ao carregar). */
+.lightbox .lb-moldura { flex: 1 1 auto; min-height: 0; width: 100%; container-type: size; padding: 0; overflow: hidden; align-items: center; justify-content: center; }
+.lightbox img { width: min(100cqw - 1rem, (100cqh - 1rem) * var(--w, 3) / var(--h, 2)); height: auto; max-width: none; max-height: none; object-fit: contain; cursor: zoom-in; transition: transform .2s ease; }
 .lightbox.zoom-mais img { transform: scale(2.6); cursor: zoom-out; }
 .lightbox button { cursor: pointer; }
 @media (prefers-reduced-motion: reduce) { .lightbox img { transition: none; } }

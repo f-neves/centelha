@@ -59,6 +59,16 @@ mod browser {
                 let _ = root.class_list().toggle_with_force(CLASS, on);
             });
         }
+        {
+            // as medidas naturais, para o CSS dar o maior tamanho que cabe
+            let im = img.clone();
+            listen(img, "load", move |_| {
+                let el: &HtmlElement = &im;
+                let style = el.style();
+                let _ = style.set_property("--w", &im.natural_width().to_string());
+                let _ = style.set_property("--h", &im.natural_height().to_string());
+            });
+        }
         let (root, im) = (root.clone(), img.clone());
         listen(img, "pointermove", move |ev| {
             if root.class_list().contains(CLASS)
