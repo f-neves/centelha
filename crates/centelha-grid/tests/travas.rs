@@ -40,6 +40,36 @@ fn has_word(line: &str, word: &str) -> bool {
     })
 }
 
+/// Um literal de ponto flutuante sem o nome do tipo (`1.5`, `2.`, `1e5`), que o compilador infere como `f64`.
+/// Fora de texto entre aspas; `0..10` (intervalo) e `1.max(2)` (método) não contam.
+fn has_float_literal(line: &str) -> bool {
+    let mut in_str = false;
+    let chars: Vec<char> = line.chars().collect();
+    for (i, &c) in chars.iter().enumerate() {
+        if c == '"' {
+            in_str = !in_str;
+            continue;
+        }
+        if in_str || !c.is_ascii_digit() {
+            continue;
+        }
+        let prev = i.checked_sub(1).and_then(|k| chars.get(k)).copied();
+        if prev.is_some_and(|p| is_word_char(p) && !p.is_ascii_digit()) {
+            continue; // dígito dentro de um nome (x1, f64)
+        }
+        let next = chars.get(i + 1).copied();
+        let after = chars.get(i + 2).copied();
+        let dot = next == Some('.')
+            && !after.is_some_and(|a| a == '.' || a.is_ascii_alphabetic() || a == '_');
+        let exp = matches!(next, Some('e' | 'E'))
+            && after.is_some_and(|a| a.is_ascii_digit() || a == '-' || a == '+');
+        if dot || exp {
+            return true;
+        }
+    }
+    false
+}
+
 #[test]
 fn the_engine_has_no_floats_and_no_unordered_tables() {
     let mut files = Vec::new();
@@ -56,6 +86,9 @@ fn the_engine_has_no_floats_and_no_unordered_tables() {
                 if has_word(code, word) {
                     found.push(format!("{name}:{}: {word}", n + 1));
                 }
+            }
+            if has_float_literal(code) {
+                found.push(format!("{name}:{}: literal de ponto flutuante", n + 1));
             }
         }
     }
@@ -76,4 +109,11 @@ fn the_scan_finds_what_it_looks_for() {
     assert!(has_word("let x = 2.5_f64;", "f64"), "sufixo com sublinhado");
     assert!(has_word("let x = 3f32;", "f32"));
     assert!(!has_word("let f64x = 1;", "f64"));
+    assert!(has_float_literal("let custo = 1.5;"), "literal inferido");
+    assert!(has_float_literal("let x = 2.;"));
+    assert!(has_float_literal("let x = 1e5;"));
+    assert!(!has_float_literal("for i in 0..10 {"));
+    assert!(!has_float_literal("let m = 1.max(2);"));
+    assert!(!has_float_literal("let x1 = 3;"));
+    assert!(!has_float_literal("let s = \"1.5 m\";"));
 }

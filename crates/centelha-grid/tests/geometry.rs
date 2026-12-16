@@ -20,8 +20,7 @@ fn unreachable_point(e: GridError) -> Point {
 }
 
 fn circle(x: i32, y: i32, r: i32) -> Shape {
-    Shape::circle(p(x, y), r)
-        .unwrap_or_else(|_| Shape::circle(p(0, 0), 0).unwrap_or_else(|_| unreachable_shape()))
+    Shape::circle(p(x, y), r).unwrap_or_else(|_| unreachable_shape())
 }
 
 #[allow(clippy::panic)]
@@ -208,6 +207,16 @@ fn lengths_in_thousandths_round_up() {
     assert_eq!(length_millis(3, 4), 5_000);
     assert_eq!(length_millis(1, 1), 1_415); // √2 = 1,41421...
     assert_eq!(length_millis(0, 0), 0);
+    assert_eq!(
+        length_millis(5_000_000, 0),
+        5_000_000_000,
+        "fora do mapa também, sem saturar"
+    );
+    assert_eq!(
+        length_millis(i32::MIN, i32::MIN),
+        3_037_000_499_977,
+        "2^31·√2 = 3.037.000.499,97..."
+    );
     assert_eq!(length_millis(2 * COORD_MAX, 2 * COORD_MAX), 92_679_072); // 65534·√2 = 92.679,0715...
 }
 
