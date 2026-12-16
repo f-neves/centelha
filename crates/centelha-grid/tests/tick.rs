@@ -279,6 +279,120 @@ fn walls_and_still_tokens_stop_the_walk() {
     );
 }
 
+#[test]
+fn three_in_the_same_spot_end_apart() {
+    // três inimigos de mesma FAH indo ao mesmo ponto: ninguém termina sobre ninguém
+    let mut bodies = BTreeMap::new();
+    for (id, x, side) in [(1, -200, 0), (2, 100, 1), (3, -100, 2)] {
+        bodies.insert(id, body(x, 0, side, 100));
+    }
+    let orders: BTreeMap<u32, Order> = (1..=3)
+        .map(|id| {
+            (
+                id,
+                Order::GoTo {
+                    dest: p(0, 0),
+                    speed: 200,
+                },
+            )
+        })
+        .collect();
+    let out = resolve_tick(&bodies, &orders, Field::default());
+    let s = |q| Shape::circle(q, 25).unwrap_or_else(|_| bad("forma"));
+    for (a, b) in [(1, 2), (1, 3), (2, 3)] {
+        assert!(
+            !s(at(&out, a)).overlaps(s(at(&out, b))),
+            "{a} e {b}: {out:?}"
+        );
+    }
+}
+
+#[test]
+fn an_order_to_stay_still_still_blocks() {
+    // a peça com ordem de ir ao próprio lugar continua parada e barra quem passa
+    let bodies = BTreeMap::from([(1, body(0, 0, 0, 100)), (2, body(500, 0, 1, 100))]);
+    let orders = BTreeMap::from([
+        (
+            1,
+            Order::GoTo {
+                dest: p(1000, 0),
+                speed: 1000,
+            },
+        ),
+        (
+            2,
+            Order::GoTo {
+                dest: p(500, 0),
+                speed: 1000,
+            },
+        ),
+    ]);
+    let end = at(&resolve_tick(&bodies, &orders, Field::default()), 1);
+    assert!((449..=450).contains(&end.x()), "{end:?}");
+}
+
+#[test]
+fn the_shorter_reach_keeps_walking_after_the_longer_stops() {
+    // frente a frente, alcances de 100 e 90: a de 100 para antes, e a de 90 ainda chega ao alcance dela
+    let mut a = body(0, 0, 0, 100);
+    let mut b = body(160, 0, 1, 100);
+    a.reach = 100;
+    b.reach = 90;
+    let bodies = BTreeMap::from([(1, a), (2, b)]);
+    let orders = BTreeMap::from([
+        (
+            1,
+            Order::Approach {
+                target: 2,
+                speed: 25,
+            },
+        ),
+        (
+            2,
+            Order::Approach {
+                target: 1,
+                speed: 25,
+            },
+        ),
+    ]);
+    let out = resolve_tick(&bodies, &orders, Field::default());
+    let e = edge(at(&out, 1), at(&out, 2));
+    assert!((89..=90).contains(&e), "{e} {out:?}");
+}
+
+#[test]
+fn following_stops_at_contact_inside_a_substep() {
+    // raios de 1 cm: as duas se encontram no meio do subpasso; quem segue para ali e não atravessa
+    let small = |x: i32, side: u32| Body {
+        pos: p(x, 0),
+        radius: 1,
+        side,
+        standing: true,
+        overhead_lift: 1,
+        reach: 0,
+    };
+    let bodies = BTreeMap::from([(1, small(0, 0)), (2, small(12, 1))]);
+    let orders = BTreeMap::from([
+        (
+            1,
+            Order::Follow {
+                target: 2,
+                speed: 25,
+            },
+        ),
+        (
+            2,
+            Order::GoTo {
+                dest: p(-13, 0),
+                speed: 25,
+            },
+        ),
+    ]);
+    let out = resolve_tick(&bodies, &orders, Field::default());
+    let f = at(&out, 1);
+    assert!((4..=5).contains(&f.x()), "{out:?}");
+}
+
 proptest! {
     #[test]
     fn nobody_walks_more_than_the_step(
@@ -345,5 +459,37 @@ proptest! {
         let out = resolve_tick(&bodies, &orders, field);
         prop_assert!(clear(at(&out, 1)), "{:?}", at(&out, 1));
         prop_assert!(clear(at(&out, 2)), "{:?}", at(&out, 2));
+    }
+
+    #[test]
+    fn three_or_more_never_end_on_each_other(
+        xs in proptest::collection::vec((-600..600i32, -600..600i32, 0..1200i32, 0..3u32, 0..3u8, 0..3u32), 3..6),
+    ) {
+        let s = |q| Shape::circle(q, 25).unwrap_or_else(|_| bad("forma"));
+        let starts: Vec<Point> = xs.iter().map(|(x, y, ..)| p(*x, *y)).collect();
+        for (i, a) in starts.iter().enumerate() {
+            for b in &starts[i + 1..] {
+                prop_assume!(!s(*a).overlaps(s(*b)));
+            }
+        }
+        let n = u32::try_from(xs.len()).unwrap_or(0);
+        let mut bodies = BTreeMap::new();
+        let mut orders = BTreeMap::new();
+        for (id, (x, y, speed, lift, kind, side)) in (0..n).zip(&xs) {
+            bodies.insert(id, body(*x, *y, *side, *lift));
+            let target = (id + 1) % n;
+            let o = match kind {
+                0 => Order::GoTo { dest: p(0, 0), speed: *speed },
+                1 => Order::Approach { target, speed: *speed },
+                _ => Order::Follow { target, speed: *speed },
+            };
+            orders.insert(id, o);
+        }
+        let out = resolve_tick(&bodies, &orders, Field::default());
+        for a in 0..n {
+            for b in a + 1..n {
+                prop_assert!(!s(at(&out, a)).overlaps(s(at(&out, b))), "{} e {}: {:?}", a, b, out);
+            }
+        }
     }
 }

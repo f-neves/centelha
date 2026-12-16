@@ -17,18 +17,14 @@ use crate::geometry::{Point, RADIUS_MAX, Shape, dist2_segment_segment, length_mi
 pub struct Wall {
     a: Point,
     b: Point,
-    half_thickness: i32,
+    thickness: i32,
 }
 
 impl Wall {
     /// O muro de `a` a `b` com a espessura total dada (de 0 a 2·`RADIUS_MAX`).
     pub fn new(a: Point, b: Point, thickness: i32) -> Result<Self, crate::GridError> {
         if (0..=2 * RADIUS_MAX).contains(&thickness) {
-            Ok(Self {
-                a,
-                b,
-                half_thickness: thickness / 2,
-            })
+            Ok(Self { a, b, thickness })
         } else {
             Err(crate::GridError::BadRadius)
         }
@@ -77,8 +73,12 @@ pub fn check_path(
         let (a, b) = (pair[0], pair[1]);
         let seg = index(i);
         for (w, wall) in walls.iter().enumerate() {
-            let limit = i128::from(radius) + i128::from(wall.half_thickness);
-            if dist2_segment_segment(a, b, wall.a, wall.b).cmp_int(limit * limit) == Ordering::Less
+            // invade se a distância ao eixo do muro é menor que raio + espessura/2; em dobro, sem arredondar
+            let twice = 2 * i128::from(radius) + i128::from(wall.thickness);
+            let d2 = dist2_segment_segment(a, b, wall.a, wall.b);
+            if d2
+                .times(4)
+                .is_none_or(|q| q.cmp_int(twice * twice) == Ordering::Less)
             {
                 return Err(PathRefusal::Blocked {
                     segment: seg,

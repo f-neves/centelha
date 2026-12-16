@@ -132,15 +132,36 @@ fn difficult_ground_costs_double_only_inside() {
             &[],
             &[],
             std::slice::from_ref(&sq)
-        )
-        .map(|c| c % 1000 < 1000),
-        Ok(true)
+        ),
+        // 800·√2 cm, cortado na quina em dois pedaços de 565.685,4 milésimos, cada um para cima
+        Ok(1_131_372)
     );
     // começa dentro e sai
     assert_eq!(
         check_path(25, &[p(500, 0), p(1000, 0)], &[], &[], &[sq]),
         Ok(100_000 * 2 + 400_000)
     );
+}
+
+#[test]
+fn an_odd_wall_keeps_its_half_centimetre() {
+    // muro de 1 cm sobre o eixo x: a peça de raio 25 a 25 cm do eixo invade meio centímetro dele
+    let wall = [Wall::new(p(-100, 0), p(100, 0), 1).unwrap_or_else(|_| bad("muro"))];
+    let along = |y: i32| check_path(25, &[p(-500, y), p(500, y)], &wall, &[], &[]);
+    assert!(along(25).is_err());
+    assert!(along(26).is_ok());
+    // muro de 2 cm: a 26 cm encosta (pode)
+    let wall = [Wall::new(p(-100, 0), p(100, 0), 2).unwrap_or_else(|_| bad("muro"))];
+    assert!(check_path(25, &[p(-500, 26), p(500, 26)], &wall, &[], &[]).is_ok());
+    assert!(check_path(25, &[p(-500, 25), p(500, 25)], &wall, &[], &[]).is_err());
+}
+
+#[test]
+fn the_ten_percent_line_is_exact() {
+    // 82 das 812 amostras da base (10,1%): mais de 10%, metade sem teste
+    let f = fraction_inside(circle(0, 0, 25), burst(0, 1, 8));
+    assert_eq!(f, 101);
+    assert_eq!(band(f), AreaBand::Half);
 }
 
 #[test]

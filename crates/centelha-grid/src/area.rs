@@ -170,7 +170,8 @@ fn base_contains_scaled(base: Shape, x: i128, y: i128) -> bool {
     (apx * apx + apy * apy) * den - t * t <= r2 * den
 }
 
-/// CB7: a fração da base dentro da área, em milésimos (de 0 a 1000).
+/// CB7: a fração da base dentro da área, em milésimos (de 0 a 1000), arredondada para cima: assim as faixas
+/// (mais de 10%, mais de 50%) saem exatas, porque o teto passa de um inteiro só quando a fração passa dele.
 pub fn fraction_inside(base: Shape, area: Area) -> u32 {
     let (a, b) = base.axis();
     let r = i128::from(base.radius());
@@ -196,7 +197,7 @@ pub fn fraction_inside(base: Shape, area: Area) -> u32 {
         let inside = area.contains_scaled(scaled(a.x()), scaled(a.y()));
         return if inside { 1000 } else { 0 };
     }
-    u32::try_from(in_area * 1000 / in_base).unwrap_or(1000)
+    u32::try_from((in_area * 1000 + in_base - 1) / in_base).unwrap_or(1000)
 }
 
 /// A faixa de dano pela fração do corpo dentro da área (CB7, T175).

@@ -210,9 +210,131 @@ fn stop_distance(order: Order, body: &Body) -> Option<(u32, i32)> {
     }
 }
 
+/// Os instantes (em `u` de `units`) em `(from, to)` em que o trajeto muda de ritmo: as divisas do terreno
+/// difícil, o teto e o destino. Entre dois deles a peça anda em reta com velocidade constante.
+fn kinks(track: &Track, units: i64, from: i64, to: i64, out: &mut Vec<i64>) {
+    if track.speed_millis == 0 {
+        return;
+    }
+    let mut costs = Vec::with_capacity(track.pieces.len() + 1);
+    let mut acc: u64 = 0;
+    for &(len, doubled) in &track.pieces {
+        acc = acc.saturating_add(if doubled { len.saturating_mul(2) } else { len });
+        costs.push(acc);
+    }
+    costs.push(track.cap);
+    for c in costs {
+        let u = i128::from(c) * i128::from(units) / i128::from(track.speed_millis);
+        for v in [u, u + 1] {
+            if let Ok(v) = i64::try_from(v)
+                && from < v
+                && v < to
+            {
+                out.push(v);
+            }
+        }
+    }
+}
+
+/// O segmento de `r0` a `r1` passa a até `reach` da origem (a borda conta).
+fn passes_within(r0: (i128, i128), r1: (i128, i128), reach: i128) -> bool {
+    let rr = reach * reach;
+    let (vx, vy) = (r1.0 - r0.0, r1.1 - r0.1);
+    let vv = vx * vx + vy * vy;
+    let a2 = r0.0 * r0.0 + r0.1 * r0.1;
+    if vv == 0 {
+        return a2 <= rr;
+    }
+    let t = -(r0.0 * vx + r0.1 * vy);
+    if t <= 0 {
+        a2 <= rr
+    } else if t >= vv {
+        r1.0 * r1.0 + r1.1 * r1.1 <= rr
+    } else {
+        // |r0|² - t²/vv <= reach², vezes vv
+        a2 * vv - t * t <= rr * vv
+    }
+}
+
+fn rel(p: Point, q: Point) -> (i128, i128) {
+    (
+        i128::from(p.x()) - i128::from(q.x()),
+        i128::from(p.y()) - i128::from(q.y()),
+    )
+}
+
+/// Uma peça andando no subpasso: o trajeto e o corpo.
+struct Mover<'a> {
+    body: &'a Body,
+    track: &'a Track,
+}
+
+/// O primeiro instante em `[from, to]` em que `me` chega a `dist` (de borda a borda) do alvo, que está em
+/// `target_at(u)`. Devolve o instante em que ela para: o do contato, se ali ela não invade o alvo; senão o de
+/// antes. A busca olha o caminho inteiro do subpasso, pedaço a pedaço, e não só as pontas: quem cruza o alvo no
+/// meio do subpasso para no encontro.
+fn first_contact(
+    me: &Mover<'_>,
+    target: &Body,
+    target_at: &dyn Fn(i64) -> Point,
+    target_kinks: &[i64],
+    dist: i32,
+    (from, to, units): (i64, i64, i64),
+) -> Option<i64> {
+    let reach = i128::from(me.body.radius) + i128::from(target.radius) + i128::from(dist.max(0));
+    let r = |u: i64| rel(me.track.at(u, units), target_at(u));
+    if passes_within(r(from), r(from), reach) {
+        return Some(from);
+    }
+    let mut cuts = vec![from, to];
+    kinks(me.track, units, from, to, &mut cuts);
+    cuts.extend(
+        target_kinks
+            .iter()
+            .copied()
+            .filter(|u| from < *u && *u < to),
+    );
+    cuts.sort_unstable();
+    cuts.dedup();
+    for w in cuts.windows(2) {
+        let (a, b) = (w[0], w[1]);
+        let ra = r(a);
+        if !passes_within(ra, r(b), reach) {
+            continue;
+        }
+        let (mut lo, mut hi) = (a, b);
+        while hi - lo > 1 {
+            let mid = lo + (hi - lo) / 2;
+            if passes_within(ra, r(mid), reach) {
+                hi = mid;
+            } else {
+                lo = mid;
+            }
+        }
+        let clean = match (
+            shape(me.body, me.track.at(hi, units)),
+            shape(target, target_at(hi)),
+        ) {
+            (Some(x), Some(y)) => !x.overlaps(y),
+            _ => false,
+        };
+        return Some(if clean && passes_within(r(hi), r(hi), reach) {
+            hi
+        } else {
+            lo
+        });
+    }
+    None
+}
+
 /// CB5 e CB8: resolve o movimento de um Tick simultâneo. Devolve a posição final de cada peça (as que não andam
-/// ficam onde estão). Cada peça anda em reta para o destino; o terreno difícil gasta o passo em dobro; muro e
-/// peça de pé que não anda barram (encostar pode). Ordens de peças que não existem são ignoradas.
+/// ficam onde estão).
+///
+/// Cada peça anda em reta para o destino, todas ao mesmo tempo, em subpassos. O terreno difícil gasta o passo
+/// em dobro. Muro barra sempre; peça de pé barra quando está parada (não andou, ou já parou neste Tick); peças
+/// andando se cruzam (caso 1). Quem vai de encontro ou segue para ao chegar à distância do alvo, conferida ao
+/// longo do caminho e contra onde o alvo está no mesmo instante; dentro de um subpasso, quem para primeiro para
+/// antes, e as outras passam a ver essa peça parada. Ordens de peças que não existem são ignoradas.
 pub fn resolve_tick(
     bodies: &BTreeMap<u32, Body>,
     orders: &BTreeMap<u32, Order>,
@@ -232,122 +354,240 @@ pub fn resolve_tick(
         / i64::from(MAX_SUBSTEP_CM))
     .clamp(1, MAX_SUBSTEPS);
     let units = substeps * FINE;
-    // as peças de pé que não andam barram o caminho das outras, como os muros
+    // o muro baixa o teto de cada trajeto de uma vez; as peças paradas barram subpasso a subpasso
     let tracks: BTreeMap<u32, Track> = moving
         .iter()
         .filter_map(|(id, order, goal)| {
             let body = bodies.get(id)?;
-            let still: Vec<Shape> = bodies
-                .iter()
-                .filter(|(o, b)| *o != id && b.standing && body.standing && !orders.contains_key(o))
-                .filter_map(|(_, b)| shape(b, b.pos))
-                .collect();
             let mut t = Track::new(body.pos, *goal, order.speed(), field);
-            t.limit(body.radius, field, &still);
+            t.limit(body.radius, field, &[]);
             Some((*id, t))
         })
         .collect();
     let mut progress: BTreeMap<u32, i64> = moving.iter().map(|(id, _, _)| (*id, 0)).collect();
-    let mut stopped: BTreeMap<u32, bool> = BTreeMap::new();
+    // parada: quem não tem ordem, ou cujo trajeto não sai do lugar
+    let mut stopped: BTreeMap<u32, bool> = bodies
+        .iter()
+        .map(|(id, b)| {
+            let still = tracks.get(id).is_none_or(|t| t.at_cost(t.cap) == b.pos);
+            (*id, still)
+        })
+        .collect();
 
     for k in 1..=substeps {
+        let to = k * FINE;
         let snapshot = cur.clone();
         let stopped_before = stopped.clone();
-        for (id, order, _) in &moving {
+        let is_stopped = |id: &u32| stopped_before.get(id).copied().unwrap_or(true);
+        // as peças de pé paradas no começo do subpasso, que barram quem anda
+        let still: Vec<(u32, Shape)> = bodies
+            .iter()
+            .filter(|(id, b)| b.standing && is_stopped(id))
+            .filter_map(|(id, b)| Some((*id, shape(b, snapshot.get(id).copied()?)?)))
+            .collect();
+        // quem anda neste subpasso, e até onde, se ninguém mais parar antes
+        let active: Vec<(u32, Order)> = moving
+            .iter()
+            .filter(|(id, _, _)| !is_stopped(id))
+            .map(|(id, o, _)| (*id, *o))
+            .collect();
+        let mut fixed: BTreeMap<u32, (i64, bool)> = BTreeMap::new();
+        // o limite pelas peças paradas não depende de ninguém mais: uma vez só
+        let mut blocked: BTreeMap<u32, i64> = BTreeMap::new();
+        for (id, _) in &active {
             let (Some(body), Some(track)) = (bodies.get(id), tracks.get(id)) else {
                 continue;
             };
-            if stopped.get(id).copied().unwrap_or(false) {
+            let from = progress.get(id).copied().unwrap_or(0);
+            if !body.standing {
                 continue;
             }
-            let from = progress.get(id).copied().unwrap_or(0);
-            let to = k * FINE;
-            let mut reached = to;
-            if let Some((target, dist)) = stop_distance(*order, body)
-                && let (Some(tb), Some(tpos)) =
-                    (bodies.get(&target), snapshot.get(&target).copied())
-            {
-                // onde o alvo está no mesmo instante u: parado, ele fica; andando, segue o caminho dele
-                // (as duas que vão uma contra a outra param no mesmo instante, cada uma na sua velocidade)
-                let target_track = tracks
-                    .get(&target)
-                    .filter(|_| !stopped_before.get(&target).copied().unwrap_or(false));
-                let target_at = |u: i64| target_track.map_or(tpos, |t| t.at(u, units));
-                let near = |u: i64| {
-                    let (Some(me), Some(ts)) =
-                        (shape(body, track.at(u, units)), shape(tb, target_at(u)))
-                    else {
-                        return false;
-                    };
-                    me.within(ts, dist).unwrap_or(false)
-                };
-                if near(from) {
-                    stopped.insert(*id, true);
+            let start = track.at(from, units);
+            let end = track.at(to, units);
+            // só as paradas perto do trecho do subpasso (a caixa do trecho com os dois raios em volta)
+            let near_box = |s: &Shape| {
+                let (a, b) = s.axis();
+                let pad = i64::from(body.radius) + i64::from(s.radius());
+                let lo = |p: i32, q: i32| i64::from(p.min(q));
+                let hi = |p: i32, q: i32| i64::from(p.max(q));
+                lo(a.x(), b.x()) <= hi(start.x(), end.x()) + pad
+                    && hi(a.x(), b.x()) >= lo(start.x(), end.x()) - pad
+                    && lo(a.y(), b.y()) <= hi(start.y(), end.y()) + pad
+                    && hi(a.y(), b.y()) >= lo(start.y(), end.y()) - pad
+            };
+            let others: Vec<Shape> = still
+                .iter()
+                .filter(|(o, s)| o != id && near_box(s))
+                .map(|(_, s)| *s)
+                .collect();
+            let ok = |u: i64| {
+                check_path(body.radius, &[start, track.at(u, units)], &[], &others, &[]).is_ok()
+            };
+            if !ok(to) {
+                let (mut lo, mut hi) = (from, to);
+                while hi - lo > 1 {
+                    let mid = lo + (hi - lo) / 2;
+                    if ok(mid) {
+                        lo = mid;
+                    } else {
+                        hi = mid;
+                    }
+                }
+                blocked.insert(*id, lo);
+            }
+        }
+        // quem chega primeiro ao alvo para primeiro; as outras passam a ver essa parada
+        loop {
+            let mut candidates: Vec<(i64, u32)> = Vec::new();
+            for (id, order) in &active {
+                if fixed.contains_key(id) {
                     continue;
                 }
-                if near(to) {
-                    // o último ponto fora da distância de parada, em 1/1024 do subpasso
-                    let (mut lo, mut hi) = (from, to);
-                    while hi - lo > 1 {
-                        let mid = lo + (hi - lo) / 2;
-                        if near(mid) { hi = mid } else { lo = mid }
+                let (Some(body), Some(track)) = (bodies.get(id), tracks.get(id)) else {
+                    continue;
+                };
+                let from = progress.get(id).copied().unwrap_or(0);
+                let mut when = blocked.get(id).copied();
+                if let Some((target, dist)) = stop_distance(*order, body)
+                    && let (Some(tb), Some(tpos)) =
+                        (bodies.get(&target), snapshot.get(&target).copied())
+                {
+                    let moving_target = tracks.get(&target).filter(|_| !is_stopped(&target));
+                    let cap_u = fixed.get(&target).map(|f| f.0);
+                    let target_at = |u: i64| {
+                        moving_target.map_or(tpos, |t| t.at(cap_u.map_or(u, |c| u.min(c)), units))
+                    };
+                    let mut tk = Vec::new();
+                    if let Some(t) = moving_target {
+                        kinks(t, units, from, to, &mut tk);
                     }
-                    reached = hi;
-                    stopped.insert(*id, true);
+                    if let Some(c) = cap_u {
+                        tk.push(c);
+                    }
+                    let me = Mover { body, track };
+                    if let Some(u) =
+                        first_contact(&me, tb, &target_at, &tk, dist, (from, to, units))
+                    {
+                        when = Some(when.map_or(u, |w| w.min(u)));
+                    }
+                }
+                if let Some(u) = when {
+                    candidates.push((u, *id));
                 }
             }
+            let Some(&(first, _)) = candidates.iter().min() else {
+                break;
+            };
+            for (u, id) in candidates {
+                if u == first {
+                    fixed.insert(id, (u, true));
+                }
+            }
+        }
+        for (id, _) in &active {
+            let (reached, stops) = fixed.get(id).copied().unwrap_or((to, false));
+            let Some(track) = tracks.get(id) else {
+                continue;
+            };
             progress.insert(*id, reached);
             cur.insert(*id, track.at(reached, units));
+            // chegou ao fim do trajeto (destino ou teto): também fica parada
+            let done = track.at(reached, units) == track.at_cost(track.cap);
+            if stops || done {
+                stopped.insert(*id, true);
+            }
         }
     }
-    settle(bodies, &moving, field, &mut cur);
+    settle(bodies, field, &mut cur);
     cur
 }
 
-/// Duas peças de pé terminam uma sobre a outra: aplica o caso 3 (mesmo destino).
-fn settle(
-    bodies: &BTreeMap<u32, Body>,
-    moving: &[(u32, Order, Point)],
-    field: Field<'_>,
-    cur: &mut BTreeMap<u32, Point>,
-) {
-    let moved = |id: u32| moving.iter().any(|(m, _, _)| *m == id);
+/// Duas peças de pé terminam uma sobre a outra: aplica o caso 3 (mesmo destino). Os pares são vistos em ordem
+/// de número, de novo e de novo, até nenhum par se invadir; com três ou mais no mesmo lugar, a ordem dos números
+/// decide quem é resolvido antes. Quando uma volta não muda mais nada (ou depois de `4·n` voltas), quem ainda
+/// invade alguém volta ao começo do Tick.
+fn settle(bodies: &BTreeMap<u32, Body>, field: Field<'_>, cur: &mut BTreeMap<u32, Point>) {
     let ids: Vec<u32> = bodies.keys().copied().collect();
-    // cada par uma vez, em ordem de id; uma peça deslocada não volta a ser conferida contra as anteriores
-    for (i, &a) in ids.iter().enumerate() {
-        for &b in ids.iter().skip(i + 1) {
-            if !moved(a) && !moved(b) {
-                continue;
+    let moved = |cur: &BTreeMap<u32, Point>, id: u32| {
+        cur.get(&id).copied() != bodies.get(&id).map(|b| b.pos)
+    };
+    let overlapping = |cur: &BTreeMap<u32, Point>, a: u32, b: u32| {
+        let (Some(ba), Some(bb)) = (bodies.get(&a), bodies.get(&b)) else {
+            return false;
+        };
+        if !ba.standing || !bb.standing {
+            return false; // quem está de pé pode terminar sobre o caído
+        }
+        match (
+            cur.get(&a).and_then(|p| shape(ba, *p)),
+            cur.get(&b).and_then(|p| shape(bb, *p)),
+        ) {
+            (Some(x), Some(y)) => x.overlaps(y),
+            _ => false,
+        }
+    };
+    let rounds = 4 * ids.len().max(1);
+    for _ in 0..rounds {
+        let before = cur.clone();
+        for (i, &a) in ids.iter().enumerate() {
+            for &b in ids.iter().skip(i + 1) {
+                if !moved(cur, a) && !moved(cur, b) {
+                    continue;
+                }
+                if !overlapping(cur, a, b) {
+                    continue;
+                }
+                let (Some(ba), Some(bb)) = (bodies.get(&a), bodies.get(&b)) else {
+                    continue;
+                };
+                // quem fica com o lugar: entre aliados, quem não andou ou o de menor número; entre inimigos, a
+                // maior FAH
+                let winner = if ba.side == bb.side {
+                    if moved(cur, a) && !moved(cur, b) {
+                        b
+                    } else {
+                        a
+                    }
+                } else if ba.overhead_lift > bb.overhead_lift {
+                    a
+                } else if bb.overhead_lift > ba.overhead_lift {
+                    b
+                } else {
+                    // FAH igual: nenhuma fica com o lugar; as duas recuam juntas pelo próprio caminho
+                    back_off_pair(bodies, a, b, cur);
+                    continue;
+                };
+                let loser = if winner == a { b } else { a };
+                if moved(cur, loser) || !moved(cur, winner) {
+                    displace(bodies, winner, loser, field, cur);
+                } else {
+                    // quem perdeu estava parado: quem chegou não fica, volta pelo próprio caminho
+                    back_off_pair(bodies, a, b, cur);
+                }
             }
-            let (Some(ba), Some(bb)) = (bodies.get(&a), bodies.get(&b)) else {
-                continue;
-            };
-            if !ba.standing || !bb.standing {
-                continue; // quem está de pé pode terminar sobre o caído
+        }
+        if *cur == before {
+            break; // nenhuma volta mexe mais em ninguém
+        }
+    }
+    // o que sobrou: quem ainda invade alguém volta ao começo, até ninguém invadir
+    loop {
+        let mut back = None;
+        'pairs: for (i, &a) in ids.iter().enumerate() {
+            for &b in ids.iter().skip(i + 1) {
+                if overlapping(cur, a, b) {
+                    back = [a, b].into_iter().find(|id| moved(cur, *id));
+                    if back.is_some() {
+                        break 'pairs;
+                    }
+                }
             }
-            let (Some(pa), Some(pb)) = (cur.get(&a).copied(), cur.get(&b).copied()) else {
-                continue;
-            };
-            let (Some(sa), Some(sb)) = (shape(ba, pa), shape(bb, pb)) else {
-                continue;
-            };
-            if !sa.overlaps(sb) {
-                continue;
-            }
-            // quem fica com o lugar: entre aliados, quem não andou ou o de menor id; entre inimigos, o maior FAH
-            let winner = if ba.side == bb.side {
-                if moved(a) && !moved(b) { b } else { a }
-            } else if ba.overhead_lift > bb.overhead_lift {
-                a
-            } else if bb.overhead_lift > ba.overhead_lift {
-                b
-            } else {
-                // FAH igual: nenhuma fica com o lugar; as duas recuam juntas pelo próprio caminho até encostar
-                back_off_pair(bodies, a, b, cur);
-                continue;
-            };
-            let loser = if winner == a { b } else { a };
-            displace(bodies, winner, loser, field, cur);
+        }
+        let Some(id) = back else {
+            return;
+        };
+        if let Some(b) = bodies.get(&id) {
+            cur.insert(id, b.pos);
         }
     }
 }

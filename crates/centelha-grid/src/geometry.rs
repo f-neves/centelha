@@ -128,6 +128,14 @@ impl Frac {
         Self { num: n, den: 1 }
     }
 
+    /// A mesma fração vezes um inteiro pequeno (para comparar com meias medidas sem arredondar).
+    pub(crate) fn times(self, k: i128) -> Option<Self> {
+        Some(Self {
+            num: self.num.checked_mul(k)?,
+            den: self.den,
+        })
+    }
+
     /// O numerador.
     pub fn num(self) -> i128 {
         self.num
