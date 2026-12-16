@@ -2656,7 +2656,19 @@ async function checkSheetArsenal(page, read) {
   let c = await cards();
   if (c.length !== n0 + 3 || c[n0][0] !== 'Espada Longa' || c[n0 + 2][0] !== '<b>Faca</b> & cia' || !focus) problems.push(`ficha, adicionar ao arsenal: ${JSON.stringify(c)}, foco no nome ${focus}`);
   if (await page.eval("!!document.querySelector('#eq-arsenal .eq-peca-nome b')")) problems.push('ficha, o nome da peça entrou como HTML');
-  if (!(await page.eval("getComputedStyle(document.querySelector('#eq-arsenal .eq-arte.arte-espada-longa')).backgroundImage.includes('laminas.webp')"))) problems.push('ficha, a arte da Espada Longa sem a folha laminas.webp');
+  // a Espada Longa tem imagem no Armorium (ADR 0014): a versão comum, inteira, no lugar da folha antiga
+  if (!(await page.eval("!!document.querySelector('#eq-arsenal .eq-img.armorium img.eq-arte-img[src$=\"armorium/comum/espada-longa.mini.webp\"]')"))) problems.push('ficha, a Espada Longa sem a imagem comum do Armorium');
+  // a versão da imagem: no ajuste, a miniatura da Relíquia nórdica; a peça guarda `versao` e o quadro troca
+  {
+    const sword = `#eq-arsenal .eq-peca:nth-of-type(${n0 + 1})`;
+    await click(page, `${sword} [data-eqm-tog]`);
+    await page.waitFor(`!!document.querySelector('${sword} .eqv-op[data-v="nordico-reliquia"]')`, 3000).catch(() => {});
+    await click(page, `${sword} .eqv-op[data-v="nordico-reliquia"]`);
+    await sleep(50);
+    const v = await page.eval(`[document.querySelector('${sword} img.eq-arte-img')?.getAttribute('src') || '', document.querySelector('${sword} .eqv-op.on')?.dataset.v || '', (JSON.parse(localStorage.getItem('centelha:ficha')).equipamento?.arsenal || []).some((p) => p.ref === 'a:espada-longa' && p.versao === 'nordico-reliquia')]`);
+    if (!v[0].endsWith('armorium/nordico/espada-longa-reliquia.mini.webp') || v[1] !== 'nordico-reliquia' || !v[2]) problems.push(`ficha, a versão da imagem da Espada Longa: ${JSON.stringify(v)}`);
+    await click(page, `${sword} [data-eqm-tog]`);
+  }
   // A mão: a espada na hábil, o escudo na inábil.
   await click(page, `#eq-arsenal .eq-peca:nth-of-type(${n0 + 1}) .eq-uso-op:nth-child(2)`);
   await click(page, `#eq-arsenal .eq-peca:nth-of-type(${n0 + 2}) .eq-uso-op:nth-child(3)`);
@@ -3028,7 +3040,8 @@ async function checkSheetPhotoEvil(page) {
   const r = await page.eval(`(() => {
     const quote = ${photoEvil()};
     const b = document.getElementById('eq-arsenal');
-    const imgs = [...b.querySelectorAll('img')];
+    // as imagens do Armorium (ADR 0014) são do sistema: só a foto do jogador conta
+    const imgs = [...b.querySelectorAll('img')].filter((i) => !i.classList.contains('eq-arte-img') && !i.closest('.eqv-op'));
     const q = b.querySelector('[data-eq-quadro="ars:img4"]');
     return { n: imgs.length, src: q?.querySelector('img')?.getAttribute('src') === quote, zoom: q?.querySelector('[data-eq-zoom]')?.getAttribute('data-eq-zoom') === quote, arte: ['img1', 'img2', 'img3'].filter((u) => b.querySelector('[data-ars="' + u + '"] > .eq-img.arte')).length, bad: b.querySelectorAll('[data-pwn], [onerror], [onload]').length, pwn: !!window.__pwn };
   })()`);
@@ -3172,7 +3185,7 @@ async function checkSheetArsenalEvil(page) {
     const box = document.getElementById('eq-arsenal');
     const field = (k) => c.querySelector('input[data-eqm="ars:mal1:' + k + '"]')?.getAttribute('value');
     return {
-      bad: box.querySelectorAll('img:not([data-eq-foto="ars:img4"]), [data-pwn], [onerror], b b, .eq-n b:not(:first-child)').length,
+      bad: box.querySelectorAll('img:not([data-eq-foto="ars:img4"]):not(.eq-arte-img):not(.eqv-op img), [data-pwn], [onerror], b b, .eq-n b:not(:first-child)').length,
       open: !c.querySelector('.eq-mod').hidden,
       dano: c.querySelectorAll('.eq-n')[2]?.textContent.includes('<img src=x'),
       dado: field('dado') === ${JSON.stringify(dice)},
