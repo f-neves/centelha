@@ -549,7 +549,7 @@ fn armor_pieces(cat: &Catalog, s: &mut Map<String, Value>, new_uid: &mut dyn FnM
             if let Some(b) = g("base") {
                 o.insert("base".into(), b.clone());
             }
-            for k in ["nome", "mod", "item", "img", "enq"] {
+            for k in ["nome", "mod", "item", "img", "enq", "versao"] {
                 if let Some(v) = g(k).filter(|v| truthy(Some(v))) {
                     o.insert(k.into(), v.clone());
                 }

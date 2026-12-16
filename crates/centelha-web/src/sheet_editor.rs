@@ -31,6 +31,7 @@ mod browser {
     use crate::ui_dialog::{close_on_backdrop, dialog};
     use std::fmt::Write as _;
     mod armor;
+    mod armorium;
     mod arsenal;
     mod calc;
     mod marks;
@@ -2024,6 +2025,7 @@ mod browser {
         armor::bind(&ed);
         strength::bind(&ed);
         photo::bind(&ed);
+        armorium::bind(&ed);
         tabs::bind(&ed);
         calc::bind(document);
         trait_modal::bind(document);

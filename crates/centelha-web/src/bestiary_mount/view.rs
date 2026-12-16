@@ -148,6 +148,8 @@ impl Lightbox {
     /// `abrir`: a imagem, o `alt` (a legenda, ou "Ilustração de" e o nome) e
     /// o nome embaixo.
     pub(super) fn open(&self, src: &str, name: &str, legend: &str) {
+        // a imagem nova começa no tamanho do visor
+        crate::zoom::reset(&self.root);
         self.image.set_src(src);
         if legend.is_empty() {
             self.image.set_alt(&format!("Ilustração de {name}"));
@@ -563,6 +565,8 @@ fn bind_viewer(document: &Document, list: &Element) -> MountAll {
         image,
         caption,
     };
+    // o clique na imagem amplia mais (e não fecha o visor)
+    crate::zoom::bind(&lightbox.root, &lightbox.image);
     let gallery = super::gallery::Gallery::start(document, lightbox.clone());
     let nav = [(true, "gal"), (false, "lb")]
         .into_iter()
@@ -589,7 +593,14 @@ fn bind_viewer(document: &Document, list: &Element) -> MountAll {
             .target()
             .and_then(|t| t.dyn_into::<Element>().ok())
             .is_some_and(|t| t.class_list().contains("lb-fechar"));
-        if on_close || is_target(&ev, &v.lightbox.root) {
+        // fora da imagem fecha: o fundo, a moldura, a legenda; os botões de
+        // andar entre criaturas, não (o clique na imagem nem chega aqui)
+        let on_button = ev
+            .target()
+            .and_then(|t| t.dyn_into::<Element>().ok())
+            .and_then(|t| t.closest("button").ok().flatten())
+            .is_some();
+        if on_close || is_target(&ev, &v.lightbox.root) || !on_button {
             v.close(false);
         }
     });

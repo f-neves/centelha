@@ -241,7 +241,7 @@ async function runLightbox(page, add) {
   }
   await page.eval(AFTER);
   add(`visor ${first}: clique no fundo`, await page.eval(READ_VIEWER(first)));
-  // o clique na moldura (fora da imagem) não fecha
+  // o clique na legenda (fora da imagem): fecha desde 16/12/2026 (antes, não fechava)
   await clickAt(page, `#${first} .arte img`);
   await clickAt(page, '#lightbox figcaption');
   add(`visor ${first}: clique na legenda`, await page.eval(READ_VIEWER(first)));
@@ -308,6 +308,12 @@ export function diffViewer(want, got, { skip = [] } = {}) {
     const g = got[i].state;
     const at = `passo "${want[i].step}"`;
     if (want[i].step !== got[i].step) { out.push(`passo ${i}: "${got[i].step}" em vez de "${want[i].step}"`); break; }
+    // Pedido do autor de 16/12/2026 (PR 368): o clique fora da imagem fecha o
+    // visor, a legenda também. No site anterior a legenda o deixava aberto.
+    if (/: clique na legenda$/.test(want[i].step)) {
+      if (g.open !== false || g.overflow !== '') out.push(`${at}: o clique na legenda não fechou o visor (open ${JSON.stringify(g.open)}, overflow ${JSON.stringify(g.overflow)})`);
+      continue;
+    }
     const otherArt = ('cardArt' in w && w.cardArt !== g.cardArt) || ('cardFull' in w && w.cardFull !== g.cardFull);
     if (otherArt) {
       contentSkips++;
@@ -328,6 +334,14 @@ export function diffViewer(want, got, { skip = [] } = {}) {
         if (w.focus !== g.focus) focusInDialog++;
         // o visor da arte (#lightbox) ou o cartão da criatura (#infobox)
         if (typeof g.focus !== 'string' || !/@(lightbox|infobox)$/.test(g.focus)) out.push(`${at}: com o visor aberto, o foco em ${JSON.stringify(g.focus)}, e não dentro dele`);
+        continue;
+      }
+      // O visor grande (pedido do autor de 16/12/2026, PR 368): a imagem ocupa
+      // quase a tela, então o tamanho da moldura e da imagem é outro que o do
+      // site anterior. Continua valendo o resto: contain, a proporção, a imagem
+      // dentro da moldura e a moldura dentro da janela.
+      if (!otherArt && k === 'frame' && w.frame && g.frame) {
+        for (const f of ['fit', 'inFrame', 'inWindow', 'ratio']) if (w.frame[f] !== g.frame[f]) out.push(`${at}: moldura.${f} ${JSON.stringify(g.frame[f])} em vez de ${JSON.stringify(w.frame[f])}`);
         continue;
       }
       if (otherArt && ['src', 'alt', 'art', 'frame'].includes(k)) {

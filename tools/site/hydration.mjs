@@ -1012,6 +1012,7 @@ async function checkPage(contextId, rel, ctx, sheetPart) {
   // 4h2. As duas últimas páginas públicas da fase 2 (tarefa 067).
   if (rel === 'marcadores/') problems.push(...(await checkMarkersPage(contextId, ctx, page, url)));
   if (rel === 'recompensa/') problems.push(...(await checkRewardPage(page)));
+  if (rel === 'armorium/') problems.push(...(await checkArmoriumPage(page)));
 
   // 4i. A busca (por último: escolher um resultado sai da página).
   problems.push(...(await checkSearch(page, rel)));
@@ -2656,7 +2657,19 @@ async function checkSheetArsenal(page, read) {
   let c = await cards();
   if (c.length !== n0 + 3 || c[n0][0] !== 'Espada Longa' || c[n0 + 2][0] !== '<b>Faca</b> & cia' || !focus) problems.push(`ficha, adicionar ao arsenal: ${JSON.stringify(c)}, foco no nome ${focus}`);
   if (await page.eval("!!document.querySelector('#eq-arsenal .eq-peca-nome b')")) problems.push('ficha, o nome da peça entrou como HTML');
-  if (!(await page.eval("getComputedStyle(document.querySelector('#eq-arsenal .eq-arte.arte-espada-longa')).backgroundImage.includes('laminas.webp')"))) problems.push('ficha, a arte da Espada Longa sem a folha laminas.webp');
+  // a Espada Longa tem imagem no Armorium (ADR 0014): a versão comum, inteira, no lugar da folha antiga
+  if (!(await page.eval("!!document.querySelector('#eq-arsenal .eq-img.armorium img.eq-arte-img[src$=\"armorium/comum/espada-longa.webp\"]')"))) problems.push('ficha, a Espada Longa sem a imagem comum do Armorium');
+  // a versão da imagem: no ajuste, a miniatura da Relíquia nórdica; a peça guarda `versao` e o quadro troca
+  {
+    const sword = `#eq-arsenal .eq-peca:nth-of-type(${n0 + 1})`;
+    await click(page, `${sword} [data-eqm-tog]`);
+    await page.waitFor(`!!document.querySelector('${sword} .eqv-op[data-v="nordico-reliquia"]')`, 3000).catch(() => {});
+    await click(page, `${sword} .eqv-op[data-v="nordico-reliquia"]`);
+    await sleep(50);
+    const v = await page.eval(`[document.querySelector('${sword} img.eq-arte-img')?.getAttribute('src') || '', document.querySelector('${sword} .eqv-op.on')?.dataset.v || '', (JSON.parse(localStorage.getItem('centelha:ficha')).equipamento?.arsenal || []).some((p) => p.ref === 'a:espada-longa' && p.versao === 'nordico-reliquia')]`);
+    if (!v[0].endsWith('armorium/nordico/espada-longa-reliquia.webp') || v[1] !== 'nordico-reliquia' || !v[2]) problems.push(`ficha, a versão da imagem da Espada Longa: ${JSON.stringify(v)}`);
+    await click(page, `${sword} [data-eqm-tog]`);
+  }
   // A mão: a espada na hábil, o escudo na inábil.
   await click(page, `#eq-arsenal .eq-peca:nth-of-type(${n0 + 1}) .eq-uso-op:nth-child(2)`);
   await click(page, `#eq-arsenal .eq-peca:nth-of-type(${n0 + 2}) .eq-uso-op:nth-child(3)`);
@@ -2786,7 +2799,8 @@ async function checkSheetArmor(page, read) {
   await add('[data-arm-add]', 'couro');
   let c = await cards();
   if (c.length !== n0 + 1 || c[n0][0] !== 'Couro endurecido' || !c[n0][1].includes('vestida') || c[n0][2] !== '✓ Vestida') problems.push(`ficha, adicionar o Couro: ${JSON.stringify(c)}`);
-  if (!(await page.eval(`getComputedStyle(document.querySelector('${card(0)} .eq-arte.arte-couro')).backgroundImage.includes('armaduras.webp')`))) problems.push('ficha, a arte do Couro sem a folha armaduras.webp');
+  // o Couro tem imagem do Armorium (ADR 0014): a versão comum, no lugar da folha armaduras.webp
+  if (!(await page.eval(`!!document.querySelector('${card(0)} .eq-img.armorium img.eq-arte-img[src$="armorium/comum/couro.webp"]')`))) problems.push('ficha, o Couro sem a imagem comum do Armorium');
   const a1 = await abs();
   if (!a1.includes('1 peça vestida')) problems.push(`ficha, a Absorção com o Couro: ${a1}`);
   if (!(await combat()).includes('Armadura: Couro endurecido.')) problems.push(`ficha, o Combate sem o Couro: ${JSON.stringify(await combat())}`);
@@ -2891,8 +2905,9 @@ async function checkSheetArmorEvil(page) {
     const c = document.querySelector('#eq-armaduras [data-arm-peca="mal2"]');
     if (!c) return null;
     const cmb = document.getElementById('combate').textContent;
+    // as imagens do Armorium (ADR 0014) vêm do índice, não do texto do jogador
     return {
-      bad: boxes.reduce((n, b) => n + b.querySelectorAll('img, [data-pwn], [onerror]').length, 0),
+      bad: boxes.reduce((n, b) => n + b.querySelectorAll('img:not(.eq-img.armorium > img.eq-arte-img):not(.eqv-op > img), [data-pwn], [onerror]').length, 0),
       nome: c.querySelector('.eq-peca-nome').textContent === ${JSON.stringify(evil)},
       open: !c.querySelector('.eq-mod').hidden,
       campo: c.querySelector('input[data-eqm="arm:mal2:impacto"]')?.getAttribute('value') === ${JSON.stringify(quote)},
@@ -2982,9 +2997,10 @@ async function checkSheetPhoto(page) {
   await page.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
   await page.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
   await settled(lb, (l) => l.lb && !l.ov, (l) => `ficha, o Esc não fechou a ampliação da foto: ${J(l)}`);
-  const piece = await page.eval("(() => { const z = document.querySelector('#eq-armaduras [data-eq-zoom-arte]'); if (!z) return null; const b = z.closest('.eq-img').querySelector('.eq-arte').getBoundingClientRect(); z.click(); return b.width / b.height; })()");
-  if (!piece) problems.push('ficha, sem a arte de armadura para ampliar');
-  else await settled(lb, (l) => !l.lb && l.arte.startsWith('eq-arte arte-') && Math.abs(l.ar - piece) <= 0.02 && l.cab, (l) => `ficha, a ampliação da arte: peça ${piece}, ${J(l)}`);
+  // as armaduras do catálogo têm imagem do Armorium (ADR 0014): a lupa amplia a imagem inteira
+  const piece = await page.eval("(() => { const z = document.querySelector('#eq-armaduras .eq-img.armorium [data-eq-zoom]'); if (!z) return null; z.click(); return z.getAttribute('data-eq-zoom'); })()");
+  if (!piece) problems.push('ficha, sem a imagem de armadura para ampliar');
+  else await settled(lb, (l) => !l.lb && l.img === piece && /armorium\/comum\/[a-z-]+\.webp$/.test(l.img) && !!l.cap && l.ov === 'hidden', (l) => `ficha, a ampliação da imagem da armadura: ${piece}, ${J(l)}`);
   await page.eval("(() => { document.getElementById('eq-lightbox').click(); return true; })()");
   await settled(lb, (l) => l.lb && !l.ov, (l) => `ficha, o clique no fundo não fechou a ampliação da arte: ${J(l)}`);
   // Vitais e barra fixa.
@@ -3028,7 +3044,8 @@ async function checkSheetPhotoEvil(page) {
   const r = await page.eval(`(() => {
     const quote = ${photoEvil()};
     const b = document.getElementById('eq-arsenal');
-    const imgs = [...b.querySelectorAll('img')];
+    // as imagens do Armorium (ADR 0014) são do sistema: só a foto do jogador conta
+    const imgs = [...b.querySelectorAll('img')].filter((i) => !i.matches('.eq-img.armorium > img.eq-arte-img, .eqv-op > img'));
     const q = b.querySelector('[data-eq-quadro="ars:img4"]');
     return { n: imgs.length, src: q?.querySelector('img')?.getAttribute('src') === quote, zoom: q?.querySelector('[data-eq-zoom]')?.getAttribute('data-eq-zoom') === quote, arte: ['img1', 'img2', 'img3'].filter((u) => b.querySelector('[data-ars="' + u + '"] > .eq-img.arte')).length, bad: b.querySelectorAll('[data-pwn], [onerror], [onload]').length, pwn: !!window.__pwn };
   })()`);
@@ -3172,7 +3189,7 @@ async function checkSheetArsenalEvil(page) {
     const box = document.getElementById('eq-arsenal');
     const field = (k) => c.querySelector('input[data-eqm="ars:mal1:' + k + '"]')?.getAttribute('value');
     return {
-      bad: box.querySelectorAll('img:not([data-eq-foto="ars:img4"]), [data-pwn], [onerror], b b, .eq-n b:not(:first-child)').length,
+      bad: box.querySelectorAll('img:not([data-eq-foto="ars:img4"]):not(.eq-img.armorium > img.eq-arte-img):not(.eqv-op > img), [data-pwn], [onerror], b b, .eq-n b:not(:first-child)').length,
       open: !c.querySelector('.eq-mod').hidden,
       dano: c.querySelectorAll('.eq-n')[2]?.textContent.includes('<img src=x'),
       dado: field('dado') === ${JSON.stringify(dice)},
@@ -4467,6 +4484,32 @@ async function checkBestiaryViewer(page, part) {
   } finally {
     await page.send('Emulation.setDeviceMetricsOverride', DESKTOP);
   }
+  // o zoom a mais (pedido do autor de 16/12/2026, PR 368): o clique na
+  // imagem do visor amplia e o segundo volta; o clique fora dela fecha, e o
+  // visor abre de novo sem o zoom
+  {
+    const LB = "(() => { const d = document.getElementById('lightbox'); return { open: d.open, zoom: d.classList.contains('zoom-mais'), ov: document.body.style.overflow }; })()";
+    const outside = async () => {
+      for (const type of ['mousePressed', 'mouseReleased']) await page.send('Input.dispatchMouseEvent', { type, x: 8, y: 450, button: 'left', clickCount: 1 });
+    };
+    if ((await bestiaryClickAt(page, '#aboleth .arte img')) !== true || (await until(page, "document.getElementById('lightbox').open && document.getElementById('lb-img').complete")) === null) say('o zoom do visor: o clique na arte do aboleth não abriu o visor');
+    else {
+      await bestiaryClickAt(page, '#lb-img');
+      if ((await until(page, "document.getElementById('lightbox').classList.contains('zoom-mais')")) === null) say(`o zoom do visor: o clique na imagem não ampliou (${JSON.stringify(await page.eval(LB))})`);
+      await bestiaryClickAt(page, '#lb-img');
+      if ((await until(page, "!document.getElementById('lightbox').classList.contains('zoom-mais')")) === null) say(`o zoom do visor: o segundo clique na imagem não voltou (${JSON.stringify(await page.eval(LB))})`);
+      if (!(await page.eval(LB)).open) say('o zoom do visor: o clique na imagem fechou o visor');
+      await bestiaryClickAt(page, '#lb-img');
+      await until(page, "document.getElementById('lightbox').classList.contains('zoom-mais')");
+      await outside();
+      if ((await until(page, "!document.getElementById('lightbox').open && document.body.style.overflow === ''")) === null) say(`o zoom do visor: o clique fora da imagem não fechou (${JSON.stringify(await page.eval(LB))})`);
+      await bestiaryClickAt(page, '#aboleth .arte img');
+      await until(page, "document.getElementById('lightbox').open");
+      const again = await page.eval(LB);
+      if (!again.open || again.zoom) say(`o zoom do visor: aberto de novo, ${JSON.stringify(again)} (o zoom tinha de sair)`);
+      await bestiaryPress(page, 'Escape', 'Escape', 27);
+    }
+  }
   // por último (recarrega a página), com movimento reduzido: nenhuma faísca
   // animada à vista nem rodando, e o voltar ao topo some de novo ao voltar ao
   // alto mesmo sem transição (no site atual ele fica invisível e clicável)
@@ -4949,6 +4992,64 @@ async function checkMarkersPage(contextId, ctx, page, url) {
   } finally {
     await page.eval(`(() => { ${saved === null ? `localStorage.removeItem(${JSON.stringify(KEY)})` : `localStorage.setItem(${JSON.stringify(KEY)}, ${JSON.stringify(saved)})`}; return true; })()`);
     await reloadAndWait(page);
+  }
+  return problems;
+}
+
+/**
+ * `armorium/` (ADR 0014): o seletor de versão, só de CSS (o estilo e a
+ * Relíquia trocam a imagem de cada peça); o visor, que abre no clique numa
+ * peça com a imagem inteira e o nome dela; o zoom a mais no clique na imagem;
+ * e o fechar no clique fora da imagem e no ✕ (pedido do autor de 16/12/2026).
+ */
+async function checkArmoriumPage(page) {
+  const problems = [];
+  const say = (m) => problems.push(`armorium, ${m}`);
+  const SHOWN = "[...document.querySelector('.av-card').querySelectorAll('a.av-img')].filter((a) => getComputedStyle(a).display !== 'none').map((a) => a.dataset.e + ':' + a.dataset.r).join()";
+  const VIS = "(() => { const d = document.getElementById('av-visor'), i = document.getElementById('av-visor-img'); return { open: d.open, src: i.getAttribute('src'), cap: document.getElementById('av-visor-cap').textContent, zoom: d.classList.contains('zoom-mais'), ov: document.body.style.overflow }; })()";
+  const pick = (v) => click(page, `.av-sel label:has(> input[name="av-estilo"][value="${v}"])`);
+  const outside = async () => {
+    for (const type of ['mousePressed', 'mouseReleased']) await page.send('Input.dispatchMouseEvent', { type, x: 8, y: 450, button: 'left', clickCount: 1 });
+  };
+  try {
+    if ((await page.eval(SHOWN)) !== 'comum:0') say(`de partida, a primeira peça mostra ${await page.eval(SHOWN)} (era comum:0)`);
+    await pick('nordico');
+    if ((await until(page, `${SHOWN} === 'nordico:0'`)) === null) say(`o estilo nórdico: a primeira peça mostra ${await page.eval(SHOWN)}`);
+    await click(page, '.av-sel label.av-rel');
+    if ((await until(page, `${SHOWN} === 'nordico:1'`)) === null) say(`a Relíquia nórdica: a primeira peça mostra ${await page.eval(SHOWN)}`);
+    await click(page, '.av-sel label.av-rel');
+    await pick('comum');
+    if ((await until(page, `${SHOWN} === 'comum:0'`)) === null) say(`de volta à comum: a primeira peça mostra ${await page.eval(SHOWN)}`);
+
+    const card = '.av-card a.av-img[data-e="comum"][data-r="0"]';
+    const want = await page.eval(`(() => { const a = document.querySelector('${card}'); return { src: a.getAttribute('href'), cap: a.querySelector('img').alt }; })()`);
+    const open = async () => {
+      await click(page, card);
+      return until(page, "document.getElementById('av-visor').open && document.getElementById('av-visor-img').complete && document.getElementById('av-visor-img').naturalWidth > 0", 5000);
+    };
+    if ((await open()) === null) { say(`o clique na peça não abriu o visor com a imagem (${JSON.stringify(await page.eval(VIS))})`); return problems; }
+    let v = await page.eval(VIS);
+    if (v.src !== want.src || v.cap !== want.cap || v.ov !== 'hidden' || v.zoom) say(`o visor aberto: ${JSON.stringify(v)} (esperado ${JSON.stringify(want)}, a página sem rolagem e sem zoom)`);
+    const fit = await page.eval("(() => { const b = document.getElementById('av-visor-img').getBoundingClientRect(); return b.width > innerWidth * 0.3 || b.height > innerHeight * 0.6 ? (b.left >= -0.5 && b.top >= -0.5 && b.right <= innerWidth + 0.5 && b.bottom <= innerHeight + 0.5) : 'pequena'; })()");
+    if (fit !== true) say(`a imagem do visor não ocupa a tela ou sai dela (${fit})`);
+    await click(page, '#av-visor-img');
+    if ((await until(page, "document.getElementById('av-visor').classList.contains('zoom-mais')")) === null) say(`o clique na imagem não ampliou (${JSON.stringify(await page.eval(VIS))})`);
+    await click(page, '#av-visor-img');
+    if ((await until(page, "!document.getElementById('av-visor').classList.contains('zoom-mais')")) === null) say('o segundo clique na imagem não voltou do zoom');
+    if (!(await page.eval(VIS)).open) say('o clique na imagem fechou o visor');
+    await click(page, '#av-visor-img');
+    await until(page, "document.getElementById('av-visor').classList.contains('zoom-mais')");
+    await outside();
+    if ((await until(page, "!document.getElementById('av-visor').open && document.body.style.overflow === ''")) === null) say(`o clique fora da imagem não fechou o visor (${JSON.stringify(await page.eval(VIS))})`);
+    if ((await open()) === null) say('o visor não abriu de novo');
+    else {
+      v = await page.eval(VIS);
+      if (v.zoom) say('o visor abriu de novo ainda com o zoom');
+      await click(page, '#av-visor .lb-fechar');
+      if ((await until(page, "!document.getElementById('av-visor').open && document.body.style.overflow === ''")) === null) say('o ✕ não fechou o visor');
+    }
+  } catch (e) {
+    say(`a prova parou: ${e.message}`);
   }
   return problems;
 }

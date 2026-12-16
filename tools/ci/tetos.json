@@ -4,9 +4,9 @@
   "pacotes": [
     {
       "arquivo": "pkg/centelha_web_bg.wasm",
-      "base": 133763,
-      "teto": 137000,
-      "motivo": "o WebAssembly comum, que todas as páginas baixam: 133.763 B com gzip, medida do CI do PR 280 em 0cadca2 (tarefa 067). Lista de marcadores na ilha Markers, tarefa 067, +2,7 KB medidos (no mesmo build local, 131.105 B sem a lista e 133.804 B com ela; contra a base anterior do CI, 131.180 B, +2.583 B): a escrita da lista, o marker_list do motor e a leitura dos dois blocos da página. Decisão registrada na tarefa: no comum, que fica em cache para todas as páginas, e não num pacote próprio para marcadores/. Teto de 137.000 B: a base mais 2% (136.439 B), arredondado ao milhar seguinte."
+      "base": 137596,
+      "teto": 141000,
+      "motivo": "Atualização de 16/12/2026 (PR 368, ADR 0014): a ilha ArmoriumViewer (o visor da galeria armorium/) e o zoom a mais do visor, +596 B sobre o teto antigo de 137.000 B; 137.596 B com gzip, medida do CI em 758b3f7. Teto de 141.000 B: a base mais 2% (140.348 B), arredondado ao milhar seguinte. Histórico: o WebAssembly comum, que todas as páginas baixam: 133.763 B com gzip, medida do CI do PR 280 em 0cadca2 (tarefa 067). Lista de marcadores na ilha Markers, tarefa 067, +2,7 KB medidos (no mesmo build local, 131.105 B sem a lista e 133.804 B com ela; contra a base anterior do CI, 131.180 B, +2.583 B): a escrita da lista, o marker_list do motor e a leitura dos dois blocos da página. Decisão registrada na tarefa: no comum, que fica em cache para todas as páginas, e não num pacote próprio para marcadores/. Teto de 137.000 B: a base mais 2% (136.439 B), arredondado ao milhar seguinte."
     },
     {
       "arquivo": "pkg/centelha_ficha_bg.wasm",
@@ -22,9 +22,9 @@
     },
     {
       "arquivo": "pkg/centelha_bestiario_bg.wasm",
-      "base": 117906,
-      "teto": 121000,
-      "motivo": "o WebAssembly do bestiário (ADR 0006, nota de 06/12), que só a página bestiario/ baixa: as ilhas comuns que a página usa mais a da página do bestiário, com `opt-level = \"z\"`. 117.906 B com gzip, medida do CI do PR 264 em fcbdf14. A tarefa 058 pôs na ilha o carrossel e o visor como <dialog>, o foco na lupa pelo focus_steady, o srcset, a regra do um dedo e a lupa em toda arte: +937 B (+0,8%) sobre os 116.969 B da fatia 8. Teto de 121.000 B: a base mais 2% (120.264 B), arredondado ao milhar seguinte."
+      "base": 121205,
+      "teto": 124000,
+      "motivo": "Atualização de 16/12/2026 (PR 368): o zoom a mais do visor (o clique na imagem amplia a partir do ponto clicado, o ponteiro anda pela ampliação) e as medidas naturais da imagem para o visor grande, +205 B sobre o teto antigo de 121.000 B; 121.205 B com gzip, medida do CI em 28bd8c2. Teto de 124.000 B: a base mais 2% (123.629 B), arredondado ao milhar seguinte. Histórico: o WebAssembly do bestiário (ADR 0006, nota de 06/12), que só a página bestiario/ baixa: as ilhas comuns que a página usa mais a da página do bestiário, com `opt-level = \"z\"`. 117.906 B com gzip, medida do CI do PR 264 em fcbdf14. A tarefa 058 pôs na ilha o carrossel e o visor como <dialog>, o foco na lupa pelo focus_steady, o srcset, a regra do um dedo e a lupa em toda arte: +937 B (+0,8%) sobre os 116.969 B da fatia 8. Teto de 121.000 B: a base mais 2% (120.264 B), arredondado ao milhar seguinte."
     },
     {
       "arquivo": "pkg/centelha_conta_bg.wasm",

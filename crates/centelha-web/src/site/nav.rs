@@ -91,7 +91,16 @@ pub const NAV: &[NavItem] = &[
     item("regras/relacoes-sociais", "Relações Sociais", "X"),
     item("regras/defesas", "As Três Defesas", "XI"),
     item("regras/quase-acerto", "Quase-Acerto", "XII"),
-    item("regras/armas-e-armaduras", "Armas & Armaduras", "XIII"),
+    NavItem {
+        slug: "regras/armas-e-armaduras",
+        title: "Armas & Armaduras",
+        numeral: "XIII",
+        sub: &[
+            sub("regras/armas-e-armaduras", "Armas & Armaduras"),
+            // a galeria das imagens das peças (ADR 0014)
+            sub("armorium", "Armorium"),
+        ],
+    },
     NavItem {
         slug: "regras/custo-de-servico-e-itens",
         title: "Custo de Serviço & Itens",

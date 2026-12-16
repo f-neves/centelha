@@ -191,7 +191,7 @@ impl Editor {
                 let dis = if ro { " disabled" } else { "" };
                 let _ = write!(
                     cards,
-                    "<div class=\"eq-peca arm{}{}\" data-arm-peca=\"{u}\"{sortable}>{}<div class=\"eq-peca-corpo\"><div class=\"eq-peca-nome\">{n}</div><div class=\"eq-nums\" data-arm-nums=\"{u}\">{}</div><button type=\"button\" class=\"eq-vestir{}\" data-arm-vestir=\"{u}\"{dis}>{}</button>{actions}</div><div class=\"eq-mod\" data-eq-pan=\"{k}\"{}><label class=\"eqm-c eqm-nome\"><span>Nome</span><input type=\"text\" class=\"eq-nome-in\" data-arm-nome=\"{u}\" value=\"{}\" placeholder=\"{}\"{dis} aria-label=\"Nome desta peça\" /></label>{fields}{reset}{}</div></div>",
+                    "<div class=\"eq-peca arm{}{}\" data-arm-peca=\"{u}\"{sortable}>{}<div class=\"eq-peca-corpo\"><div class=\"eq-peca-nome\">{n}</div><div class=\"eq-nums\" data-arm-nums=\"{u}\">{}</div><button type=\"button\" class=\"eq-vestir{}\" data-arm-vestir=\"{u}\"{dis}>{}</button>{actions}</div><div class=\"eq-mod\" data-eq-pan=\"{k}\"{}><label class=\"eqm-c eqm-nome\"><span>Nome</span><input type=\"text\" class=\"eq-nome-in\" data-arm-nome=\"{u}\" value=\"{}\" placeholder=\"{}\"{dis} aria-label=\"Nome desta peça\" /></label>{fields}{reset}{}{}</div></div>",
                     if worn { " vestida" } else { "" },
                     if adjusted { " ajustado" } else { "" },
                     super::photo::piece_slot(
@@ -209,6 +209,7 @@ impl Editor {
                     if open.contains(&key) { "" } else { " hidden" },
                     escape(&own_name),
                     escape(&book_name),
+                    super::armorium::version_block(&key, &p, art_id(&p), ro),
                     super::photo::frame_block(&key, &p, ro),
                 );
             }

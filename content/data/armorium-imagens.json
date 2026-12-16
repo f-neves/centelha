@@ -1,0 +1,477 @@
+{
+  "estilos": [
+    {
+      "id": "comum",
+      "nome": "Comum"
+    },
+    {
+      "id": "gotico",
+      "nome": "Gótico (humanos)"
+    },
+    {
+      "id": "art-deco",
+      "nome": "Art Déco (anões)"
+    },
+    {
+      "id": "art-nouveau",
+      "nome": "Art Nouveau (elfos)"
+    },
+    {
+      "id": "cottage",
+      "nome": "Cottage (halflings)"
+    },
+    {
+      "id": "nordico",
+      "nome": "Nórdico (orcs)"
+    }
+  ],
+  "itens": {
+    "adaga": [
+      "comum",
+      "gotico",
+      "art-deco",
+      "art-nouveau",
+      "cottage"
+    ],
+    "adaga-de-arremesso": [
+      "comum",
+      "gotico",
+      "art-deco",
+      "art-nouveau",
+      "cottage",
+      "nordico"
+    ],
+    "alabarda": [
+      "comum",
+      "gotico",
+      "art-deco",
+      "art-nouveau",
+      "cottage",
+      "nordico"
+    ],
+    "arco-composto": [
+      "comum",
+      "gotico",
+      "art-deco",
+      "art-nouveau",
+      "cottage",
+      "nordico"
+    ],
+    "arco-curto": [
+      "comum",
+      "gotico",
+      "art-deco",
+      "art-nouveau",
+      "cottage"
+    ],
+    "arco-curto-reforcado": [
+      "comum",
+      "gotico",
+      "art-nouveau",
+      "cottage"
+    ],
+    "arpao": [
+      "comum",
+      "gotico",
+      "art-deco",
+      "art-nouveau",
+      "cottage",
+      "nordico"
+    ],
+    "azagaia": [
+      "comum",
+      "gotico",
+      "art-deco",
+      "art-nouveau",
+      "cottage",
+      "nordico"
+    ],
+    "bastao": [
+      "comum",
+      "gotico",
+      "art-deco",
+      "art-nouveau",
+      "cottage",
+      "nordico"
+    ],
+    "boleadeira": [
+      "comum",
+      "gotico",
+      "art-deco",
+      "art-nouveau",
+      "cottage",
+      "nordico"
+    ],
+    "bordao": [
+      "comum",
+      "gotico",
+      "art-deco",
+      "art-nouveau",
+      "cottage",
+      "nordico"
+    ],
+    "bracadeira": [
+      "comum",
+      "gotico",
+      "art-deco",
+      "art-nouveau",
+      "cottage",
+      "nordico"
+    ],
+    "brigandina": [
+      "comum",
+      "gotico",
+      "art-deco",
+      "art-nouveau",
+      "cottage",
+      "nordico"
+    ],
+    "broquel": [
+      "comum",
+      "gotico",
+      "art-deco",
+      "art-nouveau",
+      "cottage",
+      "nordico"
+    ],
+    "bumerangue": [
+      "comum",
+      "gotico",
+      "art-deco",
+      "art-nouveau",
+      "cottage",
+      "nordico"
+    ],
+    "bumerangue-de-caca": [
+      "comum",
+      "art-deco",
+      "cottage"
+    ],
+    "bumerangue-de-caca-cortante": [
+      "comum",
+      "gotico",
+      "art-deco",
+      "art-nouveau",
+      "cottage",
+      "nordico"
+    ],
+    "bumerangue-de-retorno-cortante": [
+      "comum",
+      "gotico",
+      "art-deco",
+      "art-nouveau",
+      "cottage",
+      "nordico"
+    ],
+    "camisa-de-malha": [
+      "comum",
+      "gotico",
+      "art-deco",
+      "art-nouveau",
+      "cottage",
+      "nordico"
+    ],
+    "clava": [
+      "comum",
+      "gotico",
+      "art-deco",
+      "art-nouveau",
+      "cottage",
+      "nordico"
+    ],
+    "couro": [
+      "comum",
+      "gotico",
+      "art-deco",
+      "art-nouveau",
+      "cottage",
+      "nordico"
+    ],
+    "espada-curta": [
+      "comum",
+      "gotico",
+      "art-deco",
+      "art-nouveau",
+      "nordico"
+    ],
+    "espada-longa": [
+      "comum",
+      "gotico",
+      "art-deco",
+      "art-nouveau",
+      "cottage",
+      "nordico"
+    ],
+    "espada-serrilhada": [
+      "comum",
+      "gotico",
+      "art-deco",
+      "art-nouveau",
+      "cottage",
+      "nordico"
+    ],
+    "foice-grande": [
+      "comum",
+      "art-nouveau",
+      "nordico"
+    ],
+    "funda": [
+      "comum",
+      "gotico",
+      "art-deco",
+      "art-nouveau",
+      "cottage",
+      "nordico"
+    ],
+    "gambeson": [
+      "comum",
+      "gotico",
+      "art-deco",
+      "art-nouveau",
+      "cottage",
+      "nordico"
+    ],
+    "glaive": [
+      "comum",
+      "gotico",
+      "art-deco",
+      "art-nouveau",
+      "cottage",
+      "nordico"
+    ],
+    "guisarme": [
+      "comum",
+      "gotico",
+      "art-deco",
+      "art-nouveau",
+      "cottage",
+      "nordico"
+    ],
+    "heater": [
+      "comum",
+      "gotico",
+      "art-deco",
+      "art-nouveau",
+      "cottage",
+      "nordico"
+    ],
+    "kite": [
+      "comum",
+      "gotico",
+      "art-deco",
+      "art-nouveau",
+      "cottage",
+      "nordico"
+    ],
+    "lamelar": [
+      "comum",
+      "gotico",
+      "art-deco",
+      "art-nouveau",
+      "cottage",
+      "nordico"
+    ],
+    "maca": [
+      "comum",
+      "gotico",
+      "art-deco",
+      "art-nouveau",
+      "cottage",
+      "nordico"
+    ],
+    "maca-estrela": [
+      "comum",
+      "gotico",
+      "art-deco",
+      "art-nouveau",
+      "cottage",
+      "nordico"
+    ],
+    "machadinha": [
+      "comum",
+      "gotico",
+      "art-deco",
+      "art-nouveau",
+      "cottage"
+    ],
+    "machado": [
+      "comum",
+      "art-deco",
+      "art-nouveau",
+      "cottage",
+      "nordico"
+    ],
+    "machado-de-arremesso": [
+      "comum",
+      "gotico",
+      "art-deco",
+      "art-nouveau",
+      "cottage",
+      "nordico"
+    ],
+    "machado-pesado": [
+      "comum",
+      "gotico",
+      "art-deco",
+      "art-nouveau",
+      "cottage",
+      "nordico"
+    ],
+    "malha": [
+      "comum",
+      "gotico",
+      "art-nouveau",
+      "cottage",
+      "nordico"
+    ],
+    "martelo": [
+      "comum",
+      "gotico",
+      "art-deco",
+      "art-nouveau",
+      "cottage",
+      "nordico"
+    ],
+    "martelo-de-guerra": [
+      "comum",
+      "art-deco",
+      "art-nouveau",
+      "cottage",
+      "nordico"
+    ],
+    "montante": [
+      "comum",
+      "gotico",
+      "art-deco",
+      "art-nouveau",
+      "cottage",
+      "nordico"
+    ],
+    "paves": [
+      "comum",
+      "gotico",
+      "art-deco",
+      "art-nouveau",
+      "cottage",
+      "nordico"
+    ],
+    "peitoral": [
+      "comum",
+      "gotico",
+      "art-deco",
+      "art-nouveau",
+      "cottage",
+      "nordico"
+    ],
+    "peitoral-reforcado": [
+      "comum",
+      "gotico",
+      "art-deco",
+      "art-nouveau",
+      "cottage",
+      "nordico"
+    ],
+    "picareta-de-guerra": [
+      "comum",
+      "art-deco",
+      "art-nouveau"
+    ],
+    "pilum": [
+      "comum",
+      "gotico",
+      "art-nouveau",
+      "cottage",
+      "nordico"
+    ],
+    "placa-articulada": [
+      "comum",
+      "gotico",
+      "art-deco",
+      "art-nouveau",
+      "nordico"
+    ],
+    "placa-completa": [
+      "comum",
+      "gotico",
+      "art-deco",
+      "art-nouveau",
+      "cottage",
+      "nordico"
+    ],
+    "placa-municao": [
+      "comum",
+      "gotico",
+      "art-deco",
+      "art-nouveau",
+      "cottage",
+      "nordico"
+    ],
+    "placa-transicao": [
+      "comum",
+      "gotico",
+      "art-deco",
+      "art-nouveau",
+      "cottage",
+      "nordico"
+    ],
+    "plumbata": [
+      "comum",
+      "art-deco",
+      "art-nouveau"
+    ],
+    "poleaxe": [
+      "comum",
+      "gotico",
+      "art-deco",
+      "art-nouveau",
+      "cottage",
+      "nordico"
+    ],
+    "rede": [
+      "comum",
+      "gotico",
+      "art-deco",
+      "art-nouveau",
+      "cottage",
+      "nordico"
+    ],
+    "redondo": [
+      "comum",
+      "gotico",
+      "art-deco",
+      "art-nouveau",
+      "cottage",
+      "nordico"
+    ],
+    "sabre": [
+      "comum",
+      "gotico",
+      "art-deco",
+      "art-nouveau",
+      "cottage",
+      "nordico"
+    ],
+    "scutum": [
+      "comum",
+      "gotico",
+      "art-deco",
+      "art-nouveau",
+      "cottage",
+      "nordico"
+    ],
+    "targe": [
+      "comum",
+      "gotico",
+      "art-deco",
+      "art-nouveau",
+      "cottage",
+      "nordico"
+    ],
+    "tridente": [
+      "comum",
+      "gotico",
+      "art-deco",
+      "art-nouveau"
+    ]
+  }
+}

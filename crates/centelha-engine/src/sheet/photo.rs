@@ -126,6 +126,21 @@ pub fn reset_photo_frame(sheet: &mut Value, key: &str) {
     }
 }
 
+/// A versão da imagem do Armorium que a peça mostra (ADR 0014): o estilo,
+/// com `-reliquia` na Relíquia. A comum (`comum` ou vazio) é a padrão e não
+/// se guarda. Peça que não existe não muda nada.
+pub fn set_piece_version(sheet: &mut Value, key: &str, version: &str) {
+    let Some(piece) = piece_mut(sheet, key) else {
+        return;
+    };
+    let p = object(piece);
+    if version.is_empty() || version == "comum" {
+        p.shift_remove("versao");
+    } else {
+        p.insert("versao".into(), json!(version));
+    }
+}
+
 /// Onde a foto fica no quadro (`enquadraFoto`).
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct PhotoPlacement {
@@ -171,6 +186,18 @@ pub fn photo_placement(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_version_is_kept_only_when_not_common() {
+        let mut sheet = json!({"arsenal": [{"uid": "a1", "ref": "a:adaga"}], "equip": {"armaduras": [{"uid": "b1", "base": "couro", "vestida": true}]}});
+        set_piece_version(&mut sheet, "ars:a1", "nordico-reliquia");
+        assert_eq!(sheet["arsenal"][0]["versao"], "nordico-reliquia");
+        set_piece_version(&mut sheet, "ars:a1", "comum");
+        assert_eq!(sheet["arsenal"][0].get("versao"), None);
+        set_piece_version(&mut sheet, "arm:b1", "gotico");
+        assert_eq!(sheet["equip"]["armaduras"][0]["versao"], "gotico");
+        set_piece_version(&mut sheet, "arm:zz", "gotico");
+    }
 
     #[test]
     fn the_frame_defaults_to_no_zoom_and_no_offset() {

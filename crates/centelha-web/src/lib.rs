@@ -34,6 +34,14 @@ pub mod account_link;
     feature = "reward"
 )))]
 pub mod art_filter;
+// O visor da galeria do Armorium (ADR 0014): só no pacote comum.
+#[cfg(not(any(
+    feature = "sheet",
+    feature = "bestiary",
+    feature = "bestiary-editor",
+    feature = "reward"
+)))]
+pub mod armorium_viewer;
 #[cfg(not(any(
     feature = "sheet",
     feature = "bestiary",
@@ -140,10 +148,12 @@ pub mod technique_filter;
 #[cfg(any(feature = "ssr", feature = "sheet"))]
 pub mod technique_pill;
 pub mod theme;
+// O zoom a mais do visor de imagem: o do bestiário e o do Armorium.
 #[cfg(not(any(feature = "bestiary", feature = "bestiary-editor")))]
 pub mod toc;
 #[cfg(any(feature = "sheet", feature = "bestiary", feature = "bestiary-editor"))]
 mod ui_dialog;
+pub mod zoom;
 
 #[cfg(feature = "ssr")]
 pub mod site;
