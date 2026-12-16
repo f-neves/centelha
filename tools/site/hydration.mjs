@@ -2657,7 +2657,7 @@ async function checkSheetArsenal(page, read) {
   if (c.length !== n0 + 3 || c[n0][0] !== 'Espada Longa' || c[n0 + 2][0] !== '<b>Faca</b> & cia' || !focus) problems.push(`ficha, adicionar ao arsenal: ${JSON.stringify(c)}, foco no nome ${focus}`);
   if (await page.eval("!!document.querySelector('#eq-arsenal .eq-peca-nome b')")) problems.push('ficha, o nome da peça entrou como HTML');
   // a Espada Longa tem imagem no Armorium (ADR 0014): a versão comum, inteira, no lugar da folha antiga
-  if (!(await page.eval("!!document.querySelector('#eq-arsenal .eq-img.armorium img.eq-arte-img[src$=\"armorium/comum/espada-longa.mini.webp\"]')"))) problems.push('ficha, a Espada Longa sem a imagem comum do Armorium');
+  if (!(await page.eval("!!document.querySelector('#eq-arsenal .eq-img.armorium img.eq-arte-img[src$=\"armorium/comum/espada-longa.webp\"]')"))) problems.push('ficha, a Espada Longa sem a imagem comum do Armorium');
   // a versão da imagem: no ajuste, a miniatura da Relíquia nórdica; a peça guarda `versao` e o quadro troca
   {
     const sword = `#eq-arsenal .eq-peca:nth-of-type(${n0 + 1})`;
@@ -2666,7 +2666,7 @@ async function checkSheetArsenal(page, read) {
     await click(page, `${sword} .eqv-op[data-v="nordico-reliquia"]`);
     await sleep(50);
     const v = await page.eval(`[document.querySelector('${sword} img.eq-arte-img')?.getAttribute('src') || '', document.querySelector('${sword} .eqv-op.on')?.dataset.v || '', (JSON.parse(localStorage.getItem('centelha:ficha')).equipamento?.arsenal || []).some((p) => p.ref === 'a:espada-longa' && p.versao === 'nordico-reliquia')]`);
-    if (!v[0].endsWith('armorium/nordico/espada-longa-reliquia.mini.webp') || v[1] !== 'nordico-reliquia' || !v[2]) problems.push(`ficha, a versão da imagem da Espada Longa: ${JSON.stringify(v)}`);
+    if (!v[0].endsWith('armorium/nordico/espada-longa-reliquia.webp') || v[1] !== 'nordico-reliquia' || !v[2]) problems.push(`ficha, a versão da imagem da Espada Longa: ${JSON.stringify(v)}`);
     await click(page, `${sword} [data-eqm-tog]`);
   }
   // A mão: a espada na hábil, o escudo na inábil.

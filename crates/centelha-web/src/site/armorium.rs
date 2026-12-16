@@ -184,9 +184,14 @@ pub fn groups(content_dir: &Path, armorium: &Armorium) -> Result<Vec<Group>, Sit
                 .collect()
         })
     };
+    // a classe mora no bloco `arma` (o catálogo achatado a põe na raiz)
     let ranged = |x: &Value| {
+        let class = x
+            .get("arma")
+            .and_then(|a| a.get("classe"))
+            .or_else(|| x.get("classe"));
         matches!(
-            x.get("classe").and_then(Value::as_str),
+            class.and_then(Value::as_str),
             Some("distancia" | "arremesso")
         )
     };
@@ -291,11 +296,13 @@ pub fn gallery_html(
                     };
                     let _ = write!(
                         h,
-                        "<a class=\"av-img\" data-e=\"{}\" data-r=\"{}\" href=\"{folder}{}\"><img src=\"{folder}{}\" width=\"{w}\" height=\"{ht}\" alt=\"{alt}\" loading=\"lazy\" decoding=\"async\" /></a>",
+                        "<a class=\"av-img\" data-e=\"{}\" data-r=\"{}\" href=\"{folder}{}\"><img src=\"{folder}{}\" srcset=\"{folder}{} 256w, {folder}{} 768w\" sizes=\"11rem\" width=\"{w}\" height=\"{ht}\" alt=\"{alt}\" loading=\"lazy\" decoding=\"async\" /></a>",
                         esc(&s.id),
                         u8::from(relic),
                         esc(&full),
                         esc(&mini),
+                        esc(&mini),
+                        esc(&full),
                     );
                 }
             }

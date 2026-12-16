@@ -93,7 +93,8 @@ pub(super) fn piece_slot(
     }
     let tag = if ro { "span" } else { "div" };
     // a imagem do Armorium, na versão guardada na peça (ADR 0014)
-    if let Some((mini, full, version)) = super::armorium::image(art, Some(piece)) {
+    // (a imagem inteira: o quadro da peça tem 20rem, mais que a miniatura)
+    if let Some((_, full, version)) = super::armorium::image(art, Some(piece)) {
         let label = if name.is_empty() {
             "Arte da peça".to_owned()
         } else {
@@ -101,7 +102,7 @@ pub(super) fn piece_slot(
         };
         return format!(
             "<{tag} class=\"eq-img {class} arte armorium\"><img class=\"eq-arte-img\" src=\"{}\" alt=\"{}\" loading=\"lazy\" decoding=\"async\" />{}</{tag}>",
-            escape(&mini),
+            escape(&full),
             escape(&label),
             zoom_button("data-eq-zoom", &full, name)
         );
