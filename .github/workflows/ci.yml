@@ -224,7 +224,12 @@ jobs:
           exit "$faltam"
 
       - name: Build para WebAssembly
-        run: cargo build -p centelha-engine -p centelha-data --target wasm32-unknown-unknown
+        run: cargo build -p centelha-engine -p centelha-data -p centelha-grid --target wasm32-unknown-unknown
+
+      # O motor do Grid (ADR 0015) roda no navegador e na Edge Function: o clippy
+      # no wasm32 pega o que só compila no nativo.
+      - name: Clippy do motor do Grid (WebAssembly)
+        run: cargo clippy -p centelha-grid --target wasm32-unknown-unknown -- -D warnings
 
       # O cliente do Supabase também roda no navegador: o clippy no wasm32
       # pega dependência ou código que só compila no nativo.

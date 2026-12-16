@@ -1,12 +1,17 @@
 [package]
 name = "centelha-grid"
-description = "O tabuleiro da mesa. Só o nome até a decisão do framework (spike da Fase 0)."
+description = "O motor do tabuleiro da mesa: estado, geometria e tempo, só com inteiros e sem IO."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 publish.workspace = true
 
 [dependencies]
+# Hash estável dos bytes canônicos (XXH64), igual em 32 e 64 bits.
+twox-hash = { workspace = true }
+
+[dev-dependencies]
+proptest = { workspace = true }
 
 [lints]
 workspace = true

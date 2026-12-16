@@ -5,10 +5,10 @@ Versão 3 (fase 1; site e app pelo ADR 0003; a ficha como JSON pelo ADR 0004). E
 ## Dependências permitidas
 
 ```text
-centelha-data      <- centelha-engine <- centelha-grid
-       ^                  ^                    ^
-       |                  |                    |
-       +---- centelha-web (site) --------------+
+centelha-data      <- centelha-engine <- centelha-grid (o motor do tabuleiro, ADR 0015; ainda sem dependente)
+       ^                  ^
+       |                  |
+       +---- centelha-web (site)
 centelha-supabase  <- centelha-conta-api, centelha-conta, centelha-app, centelha-telas
 centelha-conta-api <- centelha-conta, centelha-criaturas, centelha-grupo, centelha-escudo, centelha-preferencias (a sessão e os passos, rlib; ADR 0010)
 centelha-telas     <- centelha-conta, centelha-criaturas, centelha-grupo, centelha-escudo, centelha-preferencias (só no wasm32)
@@ -30,7 +30,8 @@ xtask              (sozinho; não é dependência de ninguém)
 - `centelha-telas` depende, entre os crates do workspace, só de `centelha-supabase` (os traits e os tipos da camada de página; no `wasm32`, das ligações com a página). Nunca de Leptos, de `centelha-engine` nem do `centelha-conta`; quem o usa é só o `centelha-conta`, no `wasm32`.
 - `centelha-conta-api` (tarefa 101, PR 314; ADR 0010) é `rlib`, sem exports para a página: a sessão, os passos e os traits ligados ao navegador (`BrowserApi`, `SessionApi` e os das áreas). Depende só de `centelha-supabase` e `serde_json` (no `wasm32`, `js-sys` e `web-sys`). Nunca de Leptos nem de `centelha-engine`, e sem `[features]`: a API não muda conforme quem compila.
 - Os pacotes por aba (ADR 0010), `centelha-criaturas` (PR 314), `centelha-grupo` (PR 315) e `centelha-escudo` (PR 318), e o `centelha-preferencias` (PR 333, a página `configuracoes/`), são `cdylib` e `rlib` e dependem só de `centelha-conta-api`, `centelha-telas` (e, nas Criaturas e no Escudo, `centelha-supabase`), mais `wasm-bindgen` e `wasm-bindgen-futures` `=0.4.80`. Nunca de Leptos nem de `centelha-engine`. O `centelha-conta` depende de `centelha-conta-api`, `centelha-supabase` e `centelha-telas`. O `centelha-telas` usa `centelha-engine`, `centelha-data` e `centelha-ficha-card` só como dependências de desenvolvimento (testes de paridade).
-- Nenhuma dependência circular. Um crate de interface (`web`, `grid`, `app`) nunca refaz uma conta que o `engine` já faz.
+- `centelha-grid` (ADR 0015) depende só de `centelha-engine`, `centelha-data` e bibliotecas sem IO (hoje `twox-hash`). Nunca de `web-sys`, Leptos, `centelha-supabase` ou relógio. O `centelha-engine` nunca depende dele. Enquanto o ADR 0015 for proposta, nenhum crate do workspace depende do `centelha-grid`. Previstos no ADR 0015, sem contrato ainda: a tela do Grid (`centelha-grid-view`, que dependerá do `centelha-grid` e será usada pelo `centelha-web`), a cola da Edge Function (`centelha-grid-wasm`) e a compilação do mapa (`centelha-grid-mapa`).
+- Nenhuma dependência circular. Um crate de interface (`web`, `app`, e a tela do Grid quando existir) nunca refaz uma conta que o `engine` ou o `grid` já faz.
 
 ## Regras de todos os crates
 
@@ -165,7 +166,7 @@ xtask              (sozinho; não é dependência de ninguém)
 - `casting` (PRs 58 e 67): `ElementalSource::{None, Common, Special}` (que fonte do elemento há; quem decide se há condição especial é o Mestre), `elemental_source_discount(&SheetRules, ElementalSource) -> f64` (0; `fonteElemental.desconto`; na especial `min(desconto + descontoExtra, tetoTotal)`, T26: sem a fonte comum a condição especial não vale), `casting_cost(&SheetRules, Option<&Effect>, art_level, &[(&str, f64)], spark, ElementalSource) -> CastingCost { base, parameters, stretched, total, spark, source_discount, mana }` (a parte pura do `custoDe`, sem Grid nem Ticks), `mana_paid(&SheetRules, total, spark, ElementalSource) -> f64` (`max(0, total − Centelha − desconto da fonte)`; a abundância da fonte fica com o Mestre), `IMPROVISATION_PARAMETERS`. Vale para a conjuração normal; o Ritual e a composta ainda não.
 - `js::pow` com arredondamento correto (ADR 0002, nota de 26/11); `js::array_length` e `js::or_zero` públicos.
 - `js::max`, `js::min`, `js::number_to_string`: `Math.max`, `Math.min` e `String(número)` do JavaScript.
-- Daqui em diante, por fase: derivados da ficha e das criaturas (fase 1), combate e tempo em Ticks, Artes, lógica do Grid (fase 3). Cada módulo entra no contrato quando a API proposta é aprovada neste arquivo.
+- Daqui em diante, por fase: derivados da ficha e das criaturas (fase 1), combate e tempo em Ticks, Artes. A lógica do Grid fica no `centelha-grid` (ADR 0015). Cada módulo entra no contrato quando a API proposta é aprovada neste arquivo.
 
 **Aritmética:** os números do TypeScript são `f64`. O port usa `f64` onde o TypeScript faz conta com fração e reproduz `Math.round` (o .5 sobe, inclusive nos negativos: `Math.round(-2.5) == -2`), `Math.floor` e `Math.trunc` exatamente.
 
@@ -375,7 +376,7 @@ Framework e versões: ADR 0003 (Leptos com ilhas; site estático gerado por nós
 - Árvore de Técnicas (PR 74, port de `ArvoreTecnicas.astro`): o gerador escreve os nós (botões com `data-prereq` e `data-chain`) e um painel `.arv-detalhe[data-for]` por nó, escondido; a ilha `FeatTree` só mede os nós, desenha as setas, mostra o painel e realça a cadeia, sem conta de regra. O painel segue o `select()` do site atual (Nível, modificador, tipo/custo, Rascunho, sem XP) e o `title` do modificador nele é `rótulo: valor` (o `modOf`); na lista de Técnicas o `title` é o do `modProeza`, com a unidade (`technique_modifier`).
 - Busca (ADR 0003, nota de 26/11 sobre a busca, PR 28): só entra no índice o texto que o site atual indexa. O que lá nasce no navegador e aqui sai pronto no HTML leva `data-pagefind-ignore` (hoje o `.arv-wrap` e cada `.arv-detalhe`); as navegações também (trilha, barra do topo, barra lateral, `artes-nav`, `ef-indice`, `ef-abas`). Uma exceção por painel: as outras formas das criaturas no bestiário (`section[data-forma-painel]`, escondidas até o seletor de Forma) entram no índice, porque o site atual as indexa; é `PAINEIS_PERMITIDOS` em `tools/ci/busca-escondido.mjs` (só essa página e só esse atributo), e os `<template>` ficam fora do índice, como no atual.
 
-**Consome:** `centelha-data` (leitura de `content/`, no gerador; no navegador, pela feature `hydrate` desde a tarefa 067, e pelas features `sheet`, `bestiary-editor` e `reward`), `centelha-engine` (toda conta que uma página mostra), `leptos`, `leptos_meta`, `wasm-bindgen`, `web-sys`, `js-sys`, `serde`, e só na feature `ssr` o `pulldown-cmark` (Markdown) e o que a chave dos diagramas pedir (SHA-1). Versões no ADR 0003. Não depende do `centelha-supabase` (tarefa 083); o `centelha-conta` só como dependência de desenvolvimento (os testes da barra e de `entrar/`). Depois, `centelha-grid`.
+**Consome:** `centelha-data` (leitura de `content/`, no gerador; no navegador, pela feature `hydrate` desde a tarefa 067, e pelas features `sheet`, `bestiary-editor` e `reward`), `centelha-engine` (toda conta que uma página mostra), `leptos`, `leptos_meta`, `wasm-bindgen`, `web-sys`, `js-sys`, `serde`, e só na feature `ssr` o `pulldown-cmark` (Markdown) e o que a chave dos diagramas pedir (SHA-1). Versões no ADR 0003. Não depende do `centelha-supabase` (tarefa 083); o `centelha-conta` só como dependência de desenvolvimento (os testes da barra e de `entrar/`). Depois, a tela do Grid (`centelha-grid-view`, prevista no ADR 0015).
 - **Removida na tarefa 083**: a feature `supabase` do `centelha-web` (PR 136) e o módulo `centelha_web::supabase` (o `BrowserStorage`, `page_config`, `client`, `auth` e as exportações de prova do `localStorage`) saíram; nenhum pacote os ligava, e o pacote da conta (`centelha-conta`, ADR 0009) tem o seu `BrowserStorage` e a sua configuração. O `centelha-web` não depende mais do `centelha-supabase`. Ficam as constantes do gerador: Constantes `SUPABASE_ENV_URL` e `SUPABASE_ENV_ANON` (`PUBLIC_SUPABASE_URL`, `PUBLIC_SUPABASE_ANON_KEY`) e `SUPABASE_META_URL` e `SUPABASE_META_ANON` (os nomes dos `<meta>`). No gerador, `site::supabase_meta(url, anon) -> String` escreve os dois `<meta>`, escapados, em toda página completa (não no redirecionamento de `artes/`), só quando as duas variáveis existem, não estão em branco e o endereço começa por `http://` ou `https://`; sem elas a página sai igual, byte a byte, e nada pede ao Supabase. O roteiro de prova manual `tools/site/supabase-session.mjs` saiu junto (tarefa 083), e os passos `clippy-supabase` e `doc-supabase` saíram do CI. Medida (gzip): o cliente em uso soma 112.169 B ao pacote comum (141.866 para 254.035) e 54.736 B à ficha (500.632 para 555.368), antes do Storage; o pacote das páginas de conta se decide na F1, por página (ADR 0006, nota de 06/12).
 
 **Armazenamento do navegador (R26).** Até o domínio próprio, o site em Rust e o site atual moram na mesma origem (`f-neves.github.io`) e dividem o `localStorage`, o `sessionStorage` e a sessão do Supabase. Regras:
@@ -408,11 +409,21 @@ Framework e versões: ADR 0003 (Leptos com ilhas; site estático gerado por nós
 
 ## centelha-grid
 
-**Faz (fase 3):** o tabuleiro da mesa, desenhado em canvas, como ilha Leptos (`#[island]`: no modo ilhas só a ilha roda no navegador) usada pelo `centelha-web` (e, pelo WebView, no app). O elemento é pego por `NodeRef::<Canvas>` e o desenho roda só no cliente. Texto no canvas: o canvas não troca a fonte sozinho quando ela chega; antes de desenhar texto, esperar `document.fonts.load(...)` da fonte usada e redesenhar quando ela chegar. Rótulos pequenos do tabuleiro podem usar a fonte do sistema se a legibilidade pedir (decisão de desenho na fase 3).
+**Faz:** o motor do tabuleiro da mesa (ADR 0015): a geometria do chão e, nas próximas entregas, o estado, a intenção, o evento, a visão e o tempo. Determinístico e só com inteiros: posição, altura e distância em centímetros (`i32`), contas intermediárias em `i64` e `i128`, raiz quadrada inteira. Nenhum `f32` ou `f64`, nenhum `HashMap` ou `HashSet` (o teste `tests/travas.rs` varre o código-fonte e reprova), nenhuma conta que estoure sem `checked_*`. Compila para nativo e `wasm32-unknown-unknown`. Sem IO, sem relógio, sem desenho.
 
-**Consome:** `centelha-engine` (posições, alcance, tempo em Ticks), `centelha-data`, `leptos`, `web-sys`. Nunca o `centelha-supabase` direto: a mesa passa os dados ao Grid.
+**Unidades:** centímetros inteiros. A tela mostra metros; converter é da tela. Coordenadas validadas em ±32.767 cm e raios até 4.096 cm na entrada (`Point::new`, `Shape::circle`, `Shape::capsule`); fora disso, `GridError`.
 
-**Expõe:** a definir quando o Grid começar. A bancada de desempenho (ganchos de medida do modo de teste) entra nesse contrato.
+**Expõe:**
+
+- `Point` (ponto do chão), `Dir` (direção como vetor inteiro reduzido), `Shape` (a forma da peça no chão: círculo ou cápsula), `Frac` (quadrado de distância como fração exata), `Side` (`Front`, `Flank`, `Rear`), `GridError`.
+- Geometria: `orient`, `on_segment`, `segments_cross`, `point_in_polygon` (a borda conta), `dist2`, `dist2_point_segment`, `dist2_segment_segment`, `length_millis`; e, na forma, `within` (ao alcance, de borda a borda, a borda incluída), `touches` (encostar conta), `overlaps` (só sobreposição de dentro), `edge_distance_ceil` (arredondada para cima) e `is_close` (colado).
+- `attack_side(alvo, direção, atacante) -> Side`: frente, flancos e costas com 90° cada, e o empate na linha para quem defende.
+- `rules`: os números das regras do campo de batalha que o motor usa, cada um com a regra que o decide.
+- `hash`: `Canonical` (bytes canônicos em little-endian, na ordem que quem escreve fixa) e `hash_bytes` (XXH64 com semente 0). Nunca o JSON.
+
+**Regras:** só as do livro (pelo `centelha-engine`) e as do campo de batalha. Cada função que aplica uma regra do campo de batalha cita o número dela (CB1...) no comentário.
+
+**Erros:** `GridError` (`enum`), nunca `String`.
 
 ## centelha-app
 

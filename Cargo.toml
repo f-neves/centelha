@@ -52,3 +52,6 @@ pulldown-cmark = { version = "=0.13.6", default-features = false, features = ["h
 sha1 = "=0.11.0"
 # O contexto de render das ilhas no gerador (a mesma versão que o leptos usa).
 hydration_context = "=0.3.2"
+# O motor do Grid (ADR 0015): o hash estável e os testes de propriedade.
+twox-hash = { version = "=2.1.5", default-features = false, features = ["xxhash64"] }
+proptest = { version = "=1.12.0", default-features = false, features = ["std"] }
