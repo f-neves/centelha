@@ -39,7 +39,7 @@ use wasm_bindgen::JsCast;
 use wasm_bindgen::closure::Closure;
 use web_sys::{Document, Element, HtmlDialogElement, HtmlElement, HtmlImageElement};
 
-use super::view::{Lightbox, by_id, focus_now, is_target, listen};
+use super::view::{Lightbox, Shot, by_id, focus_now, is_target, listen};
 
 /// Quantas imagens o carrossel mostra (`MAX_NO_CARROSSEL`).
 pub(super) const MAX_IN_CAROUSEL: usize = 8;
@@ -103,6 +103,23 @@ fn read_data(text: &str) -> Option<Data> {
         })
         .collect();
     Some(Data { base, total, items })
+}
+
+/// As imagens de um `data-galeria` para o visor, todas, na ordem.
+pub(super) fn shots(text: &str) -> Option<Vec<Shot>> {
+    let d = read_data(text)?;
+    Some(
+        d.items
+            .iter()
+            .map(|it| {
+                (
+                    format!("{}{}", d.base, it.file),
+                    format!("{}{}", d.base, it.thumbnail),
+                    it.caption.clone(),
+                )
+            })
+            .collect(),
+    )
 }
 
 #[derive(Default)]
@@ -191,6 +208,17 @@ impl Gallery {
             format!("{}{}", d.base, it.thumbnail),
             it.caption.clone(),
         ))
+    }
+
+    /// Todas as imagens, para o visor mostrar ao lado.
+    fn all_shots(&self) -> Vec<Shot> {
+        let len = self
+            .state
+            .borrow()
+            .data
+            .as_ref()
+            .map_or(0, |d| d.items.len());
+        (0..len).filter_map(|k| self.item(k)).collect()
     }
 
     /// Um passo para trás (`false`) ou para a frente (`true`), dando a volta
@@ -299,7 +327,7 @@ impl Gallery {
             .as_ref()
             .map_or(0, |d| d.items.len());
         for k in 0..len {
-            let Some((src, mini, caption)) = self.item(k) else {
+            let Some((_, mini, caption)) = self.item(k) else {
                 continue;
             };
             let label = if caption.is_empty() {
@@ -313,7 +341,7 @@ impl Gallery {
             let g = self.clone();
             listen(&b, "click", move |_| {
                 let name = g.state.borrow().name.clone();
-                g.lightbox.open(&src, &name, &caption);
+                g.lightbox.open_set(g.all_shots(), k, &name);
             });
             let _ = self.grid.append_child(&b);
         }
@@ -456,11 +484,8 @@ impl Gallery {
             if js_sys::Date::now() - g.swiped_at.get() < CLICK_AFTER_SWIPE_MS {
                 return;
             }
-            let Some((src, _, caption)) = g.item(g.index.get()) else {
-                return;
-            };
             let name = g.state.borrow().name.clone();
-            g.lightbox.open(&src, &name, &caption);
+            g.lightbox.open_set(g.all_shots(), g.index.get(), &name);
         });
     }
 
