@@ -4375,20 +4375,21 @@ async function checkBestiaryImages(page) {
   }
   const live = await page.eval("document.getElementById('lb-cap')?.getAttribute('aria-live')");
   if (live !== 'polite') say(`a legenda do visor com aria-live ${live} (devia ser "polite")`);
-  // por último (recarrega a página): o andar a partir da última ficha montada
-  // chega à primeira das adiadas, que monta antes
-  await reloadAndWait(page);
-  const edge = await page.eval("(() => { const t = document.querySelector('template.besta-adiada'); if (!t) return null; let c = t.previousElementSibling; while (c && !(c.classList.contains('besta') && c.querySelector('.arte img[data-full]'))) c = c.previousElementSibling; return c ? [c.id, c.querySelector('.arte img').dataset.nome] : null; })()");
-  if (!edge) say('o andar até as fichas adiadas: a página recarregada já não tinha ficha adiada, ou nenhuma ficha montada antes dela');
+  // por último: o andar a partir da última ficha montada chega à primeira
+  // das adiadas, que monta antes. A página monta as adiadas sozinha, quadro a
+  // quadro, logo depois de abrir (rápido demais para pegar no meio): aqui as
+  // três fichas depois da terceira voltam a ser `<template class="besta-adiada">`,
+  // como o gerador as escreve, e a ilha as monta de novo pelo `montarTodas`.
+  const edge = await page.eval(`(() => { const v = [...document.querySelectorAll('.besta')].filter((c) => c.style.display !== 'none' && c.querySelector('.arte img[data-full]')); if (v.length < 6) return null;
+    for (const c of v.slice(3, 6)) { const t = document.createElement('template'); t.className = 'besta-adiada'; t.innerHTML = c.outerHTML; c.replaceWith(t); }
+    return [v[2].id, v[2].querySelector('.arte img').dataset.nome, v[3].querySelector('.arte img').dataset.nome]; })()`);
+  if (!edge) say('o andar até as fichas adiadas: menos de seis fichas à vista');
   else if ((await bestiaryClickAt(page, `#${edge[0]} .arte img`)) !== true || (await until(page, open)) === null) say(`o andar até as fichas adiadas: a ficha ${edge[0]} não abriu o visor`);
   else {
+    const n = await page.eval(NAV);
+    if (n[1]?.off) say(`o andar até as fichas adiadas: com adiadas depois, a próxima ficou desligada (${JSON.stringify(n)})`);
     await bestiaryPress(page, 'ArrowRight', 'ArrowRight', 39);
-    if ((await until(page, `(${LB}).cap !== ${JSON.stringify(edge[1])} && !document.querySelector('template.besta-adiada')`, 10000)) === null) say(`o andar até as fichas adiadas: → na ${edge[1]} não andou, ou as adiadas não montaram (${JSON.stringify(await page.eval(LB))})`);
-    else {
-      const want = await page.eval(`(() => { const v = [...document.querySelectorAll('.besta')].filter((c) => c.style.display !== 'none' && c.querySelector('.arte img[data-full]')); const k = v.findIndex((c) => c.id === ${JSON.stringify(edge[0])}); return v[k + 1]?.querySelector('.arte img').dataset.nome ?? null; })()`);
-      const got = (await page.eval(LB)).cap;
-      if (got !== want) say(`o andar até as fichas adiadas: → na ${edge[1]} foi para ${got}, e não para ${want}`);
-    }
+    if ((await until(page, `(${LB}).cap === ${JSON.stringify(edge[2])} && !document.querySelector('template.besta-adiada')`, 10000)) === null) say(`o andar até as fichas adiadas: → na ${edge[1]} não foi para ${edge[2]}, ou as adiadas não montaram (${JSON.stringify(await page.eval(LB))})`);
     await closeLb();
   }
   return problems;
