@@ -23,19 +23,26 @@ mod browser {
         closure.forget();
     }
 
-    /// O ponto do ponteiro na imagem, em porcentagem, como origem da escala.
+    /// O ponto do ponteiro na imagem, em porcentagem inteira, como origem da
+    /// escala. Inteira de propósito: formatar `f64` traz para o WebAssembly a
+    /// máquina de texto de ponto flutuante (uns 10 KB com gzip).
+    #[expect(
+        clippy::cast_possible_truncation,
+        clippy::cast_sign_loss,
+        reason = "a porcentagem já está entre 0 e 100"
+    )]
     fn aim(img: &HtmlImageElement, ev: &MouseEvent) {
         let r = img.get_bounding_client_rect();
         if r.width() <= 0.0 || r.height() <= 0.0 {
             return;
         }
-        let pct = |v: f64| (v * 100.0).clamp(0.0, 100.0);
+        let pct = |v: f64| (v * 100.0).clamp(0.0, 100.0).round() as u32;
         let x = pct((f64::from(ev.client_x()) - r.left()) / r.width());
         let y = pct((f64::from(ev.client_y()) - r.top()) / r.height());
         let el: &HtmlElement = img;
         let _ = el
             .style()
-            .set_property("transform-origin", &format!("{x:.1}% {y:.1}%"));
+            .set_property("transform-origin", &format!("{x}% {y}%"));
     }
 
     /// Liga o zoom a mais na imagem do visor `root`. O clique na imagem não
