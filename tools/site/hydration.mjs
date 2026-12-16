@@ -1012,6 +1012,7 @@ async function checkPage(contextId, rel, ctx, sheetPart) {
   // 4h2. As duas últimas páginas públicas da fase 2 (tarefa 067).
   if (rel === 'marcadores/') problems.push(...(await checkMarkersPage(contextId, ctx, page, url)));
   if (rel === 'recompensa/') problems.push(...(await checkRewardPage(page)));
+  if (rel === 'armorium/') problems.push(...(await checkArmoriumPage(page)));
 
   // 4i. A busca (por último: escolher um resultado sai da página).
   problems.push(...(await checkSearch(page, rel)));
@@ -2906,7 +2907,7 @@ async function checkSheetArmorEvil(page) {
     const cmb = document.getElementById('combate').textContent;
     // as imagens do Armorium (ADR 0014) vêm do índice, não do texto do jogador
     return {
-      bad: boxes.reduce((n, b) => n + b.querySelectorAll('img:not(.eq-arte-img):not(.eqv-op img), [data-pwn], [onerror]').length, 0),
+      bad: boxes.reduce((n, b) => n + b.querySelectorAll('img:not(.eq-img.armorium > img.eq-arte-img):not(.eqv-op > img), [data-pwn], [onerror]').length, 0),
       nome: c.querySelector('.eq-peca-nome').textContent === ${JSON.stringify(evil)},
       open: !c.querySelector('.eq-mod').hidden,
       campo: c.querySelector('input[data-eqm="arm:mal2:impacto"]')?.getAttribute('value') === ${JSON.stringify(quote)},
@@ -3044,7 +3045,7 @@ async function checkSheetPhotoEvil(page) {
     const quote = ${photoEvil()};
     const b = document.getElementById('eq-arsenal');
     // as imagens do Armorium (ADR 0014) são do sistema: só a foto do jogador conta
-    const imgs = [...b.querySelectorAll('img')].filter((i) => !i.classList.contains('eq-arte-img') && !i.closest('.eqv-op'));
+    const imgs = [...b.querySelectorAll('img')].filter((i) => !i.matches('.eq-img.armorium > img.eq-arte-img, .eqv-op > img'));
     const q = b.querySelector('[data-eq-quadro="ars:img4"]');
     return { n: imgs.length, src: q?.querySelector('img')?.getAttribute('src') === quote, zoom: q?.querySelector('[data-eq-zoom]')?.getAttribute('data-eq-zoom') === quote, arte: ['img1', 'img2', 'img3'].filter((u) => b.querySelector('[data-ars="' + u + '"] > .eq-img.arte')).length, bad: b.querySelectorAll('[data-pwn], [onerror], [onload]').length, pwn: !!window.__pwn };
   })()`);
@@ -3188,7 +3189,7 @@ async function checkSheetArsenalEvil(page) {
     const box = document.getElementById('eq-arsenal');
     const field = (k) => c.querySelector('input[data-eqm="ars:mal1:' + k + '"]')?.getAttribute('value');
     return {
-      bad: box.querySelectorAll('img:not([data-eq-foto="ars:img4"]):not(.eq-arte-img):not(.eqv-op img), [data-pwn], [onerror], b b, .eq-n b:not(:first-child)').length,
+      bad: box.querySelectorAll('img:not([data-eq-foto="ars:img4"]):not(.eq-img.armorium > img.eq-arte-img):not(.eqv-op > img), [data-pwn], [onerror], b b, .eq-n b:not(:first-child)').length,
       open: !c.querySelector('.eq-mod').hidden,
       dano: c.querySelectorAll('.eq-n')[2]?.textContent.includes('<img src=x'),
       dado: field('dado') === ${JSON.stringify(dice)},
@@ -4483,6 +4484,32 @@ async function checkBestiaryViewer(page, part) {
   } finally {
     await page.send('Emulation.setDeviceMetricsOverride', DESKTOP);
   }
+  // o zoom a mais (pedido do autor de 16/12/2026, PR 368): o clique na
+  // imagem do visor amplia e o segundo volta; o clique fora dela fecha, e o
+  // visor abre de novo sem o zoom
+  {
+    const LB = "(() => { const d = document.getElementById('lightbox'); return { open: d.open, zoom: d.classList.contains('zoom-mais'), ov: document.body.style.overflow }; })()";
+    const outside = async () => {
+      for (const type of ['mousePressed', 'mouseReleased']) await page.send('Input.dispatchMouseEvent', { type, x: 8, y: 450, button: 'left', clickCount: 1 });
+    };
+    if ((await bestiaryClickAt(page, '#aboleth .arte img')) !== true || (await until(page, "document.getElementById('lightbox').open && document.getElementById('lb-img').complete")) === null) say('o zoom do visor: o clique na arte do aboleth não abriu o visor');
+    else {
+      await bestiaryClickAt(page, '#lb-img');
+      if ((await until(page, "document.getElementById('lightbox').classList.contains('zoom-mais')")) === null) say(`o zoom do visor: o clique na imagem não ampliou (${JSON.stringify(await page.eval(LB))})`);
+      await bestiaryClickAt(page, '#lb-img');
+      if ((await until(page, "!document.getElementById('lightbox').classList.contains('zoom-mais')")) === null) say(`o zoom do visor: o segundo clique na imagem não voltou (${JSON.stringify(await page.eval(LB))})`);
+      if (!(await page.eval(LB)).open) say('o zoom do visor: o clique na imagem fechou o visor');
+      await bestiaryClickAt(page, '#lb-img');
+      await until(page, "document.getElementById('lightbox').classList.contains('zoom-mais')");
+      await outside();
+      if ((await until(page, "!document.getElementById('lightbox').open && document.body.style.overflow === ''")) === null) say(`o zoom do visor: o clique fora da imagem não fechou (${JSON.stringify(await page.eval(LB))})`);
+      await bestiaryClickAt(page, '#aboleth .arte img');
+      await until(page, "document.getElementById('lightbox').open");
+      const again = await page.eval(LB);
+      if (!again.open || again.zoom) say(`o zoom do visor: aberto de novo, ${JSON.stringify(again)} (o zoom tinha de sair)`);
+      await bestiaryPress(page, 'Escape', 'Escape', 27);
+    }
+  }
   // por último (recarrega a página), com movimento reduzido: nenhuma faísca
   // animada à vista nem rodando, e o voltar ao topo some de novo ao voltar ao
   // alto mesmo sem transição (no site atual ele fica invisível e clicável)
@@ -4965,6 +4992,64 @@ async function checkMarkersPage(contextId, ctx, page, url) {
   } finally {
     await page.eval(`(() => { ${saved === null ? `localStorage.removeItem(${JSON.stringify(KEY)})` : `localStorage.setItem(${JSON.stringify(KEY)}, ${JSON.stringify(saved)})`}; return true; })()`);
     await reloadAndWait(page);
+  }
+  return problems;
+}
+
+/**
+ * `armorium/` (ADR 0014): o seletor de versão, só de CSS (o estilo e a
+ * Relíquia trocam a imagem de cada peça); o visor, que abre no clique numa
+ * peça com a imagem inteira e o nome dela; o zoom a mais no clique na imagem;
+ * e o fechar no clique fora da imagem e no ✕ (pedido do autor de 16/12/2026).
+ */
+async function checkArmoriumPage(page) {
+  const problems = [];
+  const say = (m) => problems.push(`armorium, ${m}`);
+  const SHOWN = "[...document.querySelector('.av-card').querySelectorAll('a.av-img')].filter((a) => getComputedStyle(a).display !== 'none').map((a) => a.dataset.e + ':' + a.dataset.r).join()";
+  const VIS = "(() => { const d = document.getElementById('av-visor'), i = document.getElementById('av-visor-img'); return { open: d.open, src: i.getAttribute('src'), cap: document.getElementById('av-visor-cap').textContent, zoom: d.classList.contains('zoom-mais'), ov: document.body.style.overflow }; })()";
+  const pick = (v) => click(page, `.av-sel label:has(> input[name="av-estilo"][value="${v}"])`);
+  const outside = async () => {
+    for (const type of ['mousePressed', 'mouseReleased']) await page.send('Input.dispatchMouseEvent', { type, x: 8, y: 450, button: 'left', clickCount: 1 });
+  };
+  try {
+    if ((await page.eval(SHOWN)) !== 'comum:0') say(`de partida, a primeira peça mostra ${await page.eval(SHOWN)} (era comum:0)`);
+    await pick('nordico');
+    if ((await until(page, `${SHOWN} === 'nordico:0'`)) === null) say(`o estilo nórdico: a primeira peça mostra ${await page.eval(SHOWN)}`);
+    await click(page, '.av-sel label.av-rel');
+    if ((await until(page, `${SHOWN} === 'nordico:1'`)) === null) say(`a Relíquia nórdica: a primeira peça mostra ${await page.eval(SHOWN)}`);
+    await click(page, '.av-sel label.av-rel');
+    await pick('comum');
+    if ((await until(page, `${SHOWN} === 'comum:0'`)) === null) say(`de volta à comum: a primeira peça mostra ${await page.eval(SHOWN)}`);
+
+    const card = '.av-card a.av-img[data-e="comum"][data-r="0"]';
+    const want = await page.eval(`(() => { const a = document.querySelector('${card}'); return { src: a.getAttribute('href'), cap: a.querySelector('img').alt }; })()`);
+    const open = async () => {
+      await click(page, card);
+      return until(page, "document.getElementById('av-visor').open && document.getElementById('av-visor-img').complete && document.getElementById('av-visor-img').naturalWidth > 0", 5000);
+    };
+    if ((await open()) === null) { say(`o clique na peça não abriu o visor com a imagem (${JSON.stringify(await page.eval(VIS))})`); return problems; }
+    let v = await page.eval(VIS);
+    if (v.src !== want.src || v.cap !== want.cap || v.ov !== 'hidden' || v.zoom) say(`o visor aberto: ${JSON.stringify(v)} (esperado ${JSON.stringify(want)}, a página sem rolagem e sem zoom)`);
+    const fit = await page.eval("(() => { const b = document.getElementById('av-visor-img').getBoundingClientRect(); return b.width > innerWidth * 0.3 || b.height > innerHeight * 0.6 ? (b.left >= -0.5 && b.top >= -0.5 && b.right <= innerWidth + 0.5 && b.bottom <= innerHeight + 0.5) : 'pequena'; })()");
+    if (fit !== true) say(`a imagem do visor não ocupa a tela ou sai dela (${fit})`);
+    await click(page, '#av-visor-img');
+    if ((await until(page, "document.getElementById('av-visor').classList.contains('zoom-mais')")) === null) say(`o clique na imagem não ampliou (${JSON.stringify(await page.eval(VIS))})`);
+    await click(page, '#av-visor-img');
+    if ((await until(page, "!document.getElementById('av-visor').classList.contains('zoom-mais')")) === null) say('o segundo clique na imagem não voltou do zoom');
+    if (!(await page.eval(VIS)).open) say('o clique na imagem fechou o visor');
+    await click(page, '#av-visor-img');
+    await until(page, "document.getElementById('av-visor').classList.contains('zoom-mais')");
+    await outside();
+    if ((await until(page, "!document.getElementById('av-visor').open && document.body.style.overflow === ''")) === null) say(`o clique fora da imagem não fechou o visor (${JSON.stringify(await page.eval(VIS))})`);
+    if ((await open()) === null) say('o visor não abriu de novo');
+    else {
+      v = await page.eval(VIS);
+      if (v.zoom) say('o visor abriu de novo ainda com o zoom');
+      await click(page, '#av-visor .lb-fechar');
+      if ((await until(page, "!document.getElementById('av-visor').open && document.body.style.overflow === ''")) === null) say('o ✕ não fechou o visor');
+    }
+  } catch (e) {
+    say(`a prova parou: ${e.message}`);
   }
   return problems;
 }

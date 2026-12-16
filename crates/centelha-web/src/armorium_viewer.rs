@@ -51,6 +51,13 @@ mod browser {
             let (doc, dialog, img, cap) =
                 (document.clone(), dialog.clone(), img.clone(), cap.clone());
             listen(&document, "click", move |ev| {
+                // Ctrl, Cmd, Shift ou o botão do meio: o navegador abre a imagem
+                // em outra aba, como num link comum
+                if let Some(m) = ev.dyn_ref::<web_sys::MouseEvent>()
+                    && (m.ctrl_key() || m.meta_key() || m.shift_key() || m.button() != 0)
+                {
+                    return;
+                }
                 let Some(a) = ev
                     .target()
                     .and_then(|t| t.dyn_into::<Element>().ok())
