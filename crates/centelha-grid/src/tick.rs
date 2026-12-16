@@ -2,8 +2,7 @@
 //!
 //! Todas as peças que andam no mesmo Tick andam juntas, em subpassos (nenhum acima de 25 cm de caminho), e cada
 //! decisão de um subpasso usa só o que valia no começo dele (posições, caminhos e quem já parou): o resultado não
-//! depende da ordem em que o motor
-//! percorre as peças. Os quatro casos:
+//! depende da ordem em que o motor percorre as peças. Os quatro casos:
 //!
 //! 1. Caminhos que se cruzam, destinos diferentes: passam, se uma não quer interferir na outra (`Order::GoTo`).
 //! 2. Uma vai de encontro à outra (`Order::Approach`): anda até a distância de combate (o alcance dela) e para;
