@@ -1,0 +1,36 @@
+//! O desenho do Grid (tarefa G003): a cena meio 3D em WebGL2, direto pelo `web-sys`, sem `unsafe`.
+//!
+//! A conta (câmera, cena, malhas, clique por raio, névoa) é Rust puro, testada no nativo. O desenho no navegador
+//! fica atrás da feature `web` ([`web`]). Nada daqui decide regra: posição, distância, custo e lado vêm do motor
+//! (`centelha-grid`), em centímetros inteiros; o `f32` fica só no desenho e na câmera (plano do Grid, §6.1).
+
+pub mod camera;
+pub mod fog;
+pub mod math;
+pub mod mesh;
+pub mod num;
+pub mod pick;
+pub mod scene;
+
+#[cfg(feature = "web")]
+pub mod web;
+
+/// Os `id` da página `grid/`: o gerador os escreve, e o desenho os procura.
+pub mod ids {
+    /// O palco: o canvas e os rótulos por cima.
+    pub const STAGE: &str = "grid-palco";
+    pub const CANVAS: &str = "grid-tela";
+    /// Os dois rótulos: o da peça escolhida e o da peça sob o ponteiro.
+    pub const LABELS: [&str; 2] = ["grid-rotulo-0", "grid-rotulo-1"];
+    /// A linha da qualidade (o nível da qualidade automática, e o aviso sem aceleração de vídeo).
+    pub const QUALITY: &str = "grid-qualidade";
+    pub const MEASURE: &str = "grid-medir";
+    /// O passo da medida em curso ("clique nas peças", "parado").
+    pub const STEP: &str = "grid-passo";
+    /// A caixa com os números da medida, para copiar.
+    pub const NUMBERS: &str = "grid-numeros";
+    /// O aviso de erro (sem WebGL2, programa que não ligou).
+    pub const ERROR: &str = "grid-erro";
+    /// O `<script type="application/json">` com o endereço do mapa e as ilustrações.
+    pub const DATA: &str = "grid-dados";
+}

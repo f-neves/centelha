@@ -39,8 +39,8 @@ const PAGEFIND_VERSION: &str = "1.6.0";
 mod pkg_names;
 use pkg_names::{
     BESTIARY_EDITOR_PKG_NAME, BESTIARY_PKG_NAME, CONTA_PKG_NAME, CRIATURAS_PKG_NAME,
-    ESCUDO_PKG_NAME, FICHA_CARD_PKG_NAME, GRUPO_PKG_NAME, PKG_NAME, PREFERENCIAS_PKG_NAME,
-    REWARD_PKG_NAME, SHEET_PKG_NAME,
+    ESCUDO_PKG_NAME, FICHA_CARD_PKG_NAME, GRID_PKG_NAME, GRUPO_PKG_NAME, PKG_NAME,
+    PREFERENCIAS_PKG_NAME, REWARD_PKG_NAME, SHEET_PKG_NAME,
 };
 /// A informação de depuração do gerador nativo (`CARGO_PROFILE_DEV_DEBUG`):
 /// nenhuma. Com ela, o linker passava de 7 GB ao recompilar o `centelha-web`.
@@ -87,6 +87,13 @@ const PACKAGES: &[Package] = &[
         feature: Some("reward"),
         stem: "centelha_web",
         name: REWARD_PKG_NAME,
+    },
+    // O Grid local (tarefa G003): só a página `grid/` o carrega.
+    Package {
+        krate: "centelha-web",
+        feature: Some("grid"),
+        stem: "centelha_web",
+        name: GRID_PKG_NAME,
     },
     Package {
         krate: "centelha-conta",

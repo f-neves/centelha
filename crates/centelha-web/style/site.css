@@ -3608,3 +3608,25 @@ h3.sub { font-family: 'Cinzel'; font-size: var(--fs-aux); color: var(--accent-st
   .armorium .av-img:not([data-e="comum"]), .armorium .av-img[data-r="1"] { display: none; }
   .armorium .av-sel { display: none; }
 }
+
+/* O Grid local (tarefa G003): a página grid/, versão de teste, fora do menu. O canvas ocupa a largura e
+   uma altura de tabuleiro; os rótulos (o nome da peça escolhida e o da peça sob o ponteiro) ficam por cima,
+   sem pegar o ponteiro. */
+.grid-aviso { padding: .55rem .8rem; border: 1px solid var(--gold); border-radius: var(--r-sm); background: var(--panel); color: var(--ink); }
+.grid-palco { position: relative; width: 100%; height: min(70vh, 46rem); min-height: 20rem; margin: 1rem 0 .5rem; border: 1px solid var(--panel-border); border-radius: var(--r-sm); overflow: hidden; background: #121110; }
+.grid-tela { display: block; width: 100%; height: 100%; touch-action: none; cursor: grab; }
+.grid-tela:active { cursor: grabbing; }
+.grid-rotulos { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
+.grid-rotulo { position: absolute; left: 0; top: 0; padding: .1rem .45rem; border-radius: var(--r-sm); background: rgba(15, 13, 10, .82); color: #f3ead4; font-size: .9rem; white-space: nowrap; translate: -50% -100%; will-change: transform; }
+.grid-rotulo::after { content: attr(data-nome); }
+.grid-rotulo[hidden], .grid-erro[hidden] { display: none; }
+.grid-erro { position: absolute; inset: auto 1rem 1rem 1rem; margin: 0; padding: .6rem .8rem; border-radius: var(--r-sm); background: var(--panel); color: var(--perigo); border: 1px solid var(--perigo); }
+.grid-barra { display: flex; flex-wrap: wrap; gap: .4rem 1rem; align-items: center; }
+.grid-barra p { margin: 0; }
+.grid-numeros textarea { width: 100%; font-family: ui-monospace, Consolas, monospace; font-size: .85rem; }
+/* Na página do Grid o fundo fica parado, como com movimento reduzido: o selo girando e as fagulhas subindo
+   pintam a página a cada quadro, e o Chrome então segura o quadro do canvas mais dois quadros antes de
+   mostrar (o clique levava uns 60 ms até a tela, contra 16 ms com o fundo parado). */
+body:has(.grid-palco) .cfundo .bg-sparks, body:has(.grid-palco) .cfundo .bg-sparks2 { animation: none; }
+body:has(.grid-palco) .cfundo .bg-seal.animated { display: none; }
+body:has(.grid-palco) .cfundo .bg-seal.still { display: block; }

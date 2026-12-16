@@ -296,3 +296,54 @@ fn no_page_waits_for_idle_to_load_the_islands() {
         }
     }
 }
+
+// ------------------------------------------------------------ o Grid local (tarefa G003)
+
+/// `grid/`: o pacote próprio, `noindex` e fora da busca, o canvas e o bloco de dados (o mapa de teste e 60
+/// ilustrações do bestiário, cada uma com o arquivo em `content/public/` e o tamanho dele); nenhuma outra
+/// página leva a ela.
+#[test]
+fn the_grid_page_brings_its_package_and_data_and_no_page_links_to_it() {
+    use centelha_grid_view::ids;
+    use centelha_web::site::grid_page::{ARTS, MAP_FILE, PATH};
+    use leptos::serde_json::Value;
+    let html = page(&format!("{PATH}/index.html"));
+    assert!(html.contains("pkg/centelha_grid.js"), "o pacote da página");
+    assert!(!html.contains("pkg/centelha_web.js"), "o comum não entra");
+    assert!(html.contains("<meta name=\"robots\" content=\"noindex\">"));
+    assert!(html.contains("data-pagefind-ignore=\"all\""));
+    assert!(html.contains(&format!("id=\"{}\"", ids::CANVAS)));
+    let start = format!("id=\"{}\">", ids::DATA);
+    let data = html
+        .split_once(&start)
+        .unwrap()
+        .1
+        .split_once("</script>")
+        .unwrap()
+        .0;
+    let data: Value = leptos::serde_json::from_str(data).unwrap();
+    assert_eq!(data["mapa"], format!("/centelha/{MAP_FILE}"));
+    let arts = data["artes"].as_array().unwrap();
+    assert_eq!(arts.len(), ARTS);
+    for a in arts {
+        let src = a["src"].as_str().unwrap();
+        let file = content_dir()
+            .join("public")
+            .join(src.trim_start_matches("/centelha/"));
+        let bytes = std::fs::read(&file).unwrap_or_else(|_| panic!("sem o arquivo de {src}"));
+        let size = centelha_web::site::bestiary::webp_size(&bytes).unwrap();
+        assert_eq!(
+            (a["w"].as_u64().unwrap(), a["h"].as_u64().unwrap()),
+            (u64::from(size.0), u64::from(size.1)),
+            "{src}"
+        );
+        assert!(!a["nome"].as_str().unwrap().is_empty(), "{src}");
+    }
+    let link = format!("href=\"/centelha/{PATH}/");
+    for p in pages()
+        .iter()
+        .filter(|p| p.path != format!("{PATH}/index.html"))
+    {
+        assert!(!p.html.contains(&link), "{} leva ao Grid", p.path);
+    }
+}

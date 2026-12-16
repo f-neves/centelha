@@ -1,6 +1,6 @@
 //! Os pacotes WebAssembly do `centelha-web` não se combinam: `sheet` (a ficha), `bestiary` (o bestiário),
-//! `bestiary-editor` (o editor do bestiário) e `reward` (a calculadora de recompensa) são quatro cortes das
-//! ilhas, cada um com o seu pacote. O
+//! `bestiary-editor` (o editor do bestiário), `reward` (a calculadora de recompensa) e `grid` (o Grid local) são
+//! cinco cortes das ilhas, cada um com o seu pacote. O
 //! `lib.rs` recusa na compilação qualquer par deles (`compile_error!`); este teste compila cada par e
 //! confere que a compilação para com a mensagem, e que cada um sozinho compila.
 #![allow(
@@ -43,6 +43,10 @@ fn each_pair_of_the_cuts_is_refused_at_compile_time() {
         ("reward", "sheet"),
         ("reward", "bestiary"),
         ("reward", "bestiary-editor"),
+        ("grid", "sheet"),
+        ("grid", "bestiary"),
+        ("grid", "bestiary-editor"),
+        ("grid", "reward"),
     ] {
         let (ok, err) = check(&format!("{a},{b}"));
         assert!(!ok, "{a} e {b} compilaram juntas");
@@ -60,7 +64,7 @@ fn each_pair_of_the_cuts_is_refused_at_compile_time() {
 
 #[test]
 fn each_cut_alone_compiles() {
-    for f in ["sheet", "bestiary", "bestiary-editor", "reward"] {
+    for f in ["sheet", "bestiary", "bestiary-editor", "reward", "grid"] {
         let (ok, err) = check(f);
         assert!(ok, "{f} sozinha não compila:\n{err}");
     }

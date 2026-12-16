@@ -282,6 +282,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "centelha-grid-view"
+version = "0.1.0"
+dependencies = [
+ "glam",
+ "js-sys",
+ "libm",
+ "wasm-bindgen",
+ "wasm-bindgen-futures",
+ "web-sys",
+]
+
+[[package]]
 name = "centelha-grupo"
 version = "0.1.0"
 dependencies = [
@@ -339,6 +351,7 @@ dependencies = [
  "centelha-data",
  "centelha-engine",
  "centelha-ficha-card",
+ "centelha-grid-view",
  "hydration_context",
  "js-sys",
  "leptos",
@@ -799,6 +812,15 @@ dependencies = [
  "r-efi",
  "rand_core",
  "wasm-bindgen",
+]
+
+[[package]]
+name = "glam"
+version = "0.34.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "627003914c6057c9c8f0832ee4f870b5a4f599d0cfa83f4072675114860cd0ff"
+dependencies = [
+ "libm",
 ]
 
 [[package]]

@@ -51,3 +51,7 @@ pub const ESCUDO_PKG_NAME: &str = "centelha_escudo";
 /// O WebAssembly das preferências de leitura (`centelha-preferencias`, ADR 0010, F12, tarefa 105): a tela de
 /// `configuracoes/` e a sessão para gravar na conta, sem o Leptos. Só `configuracoes/` o carrega, por `import()`.
 pub const PREFERENCIAS_PKG_NAME: &str = "centelha_preferencias";
+
+/// O WebAssembly do Grid local (feature `grid`, tarefa G003): as ilhas comuns que a página usa mais o desenho em
+/// WebGL2 (`centelha-grid-view`). Só `grid/` o carrega.
+pub const GRID_PKG_NAME: &str = "centelha_grid";

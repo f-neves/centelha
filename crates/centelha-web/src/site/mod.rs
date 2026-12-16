@@ -18,6 +18,7 @@ pub mod editor_data;
 pub mod editor_page;
 pub mod entrar_page;
 pub mod equipment;
+pub mod grid_page;
 pub mod heading_ids;
 pub mod links;
 pub mod markdown;
@@ -72,8 +73,8 @@ pub const DEFAULT_BASE: &str = "/centelha/";
 mod pkg_names;
 pub use pkg_names::{
     BESTIARY_EDITOR_PKG_NAME, BESTIARY_PKG_NAME, CONTA_PKG_NAME, CRIATURAS_PKG_NAME,
-    ESCUDO_PKG_NAME, FICHA_CARD_PKG_NAME, GRUPO_PKG_NAME, PKG_NAME, PREFERENCIAS_PKG_NAME,
-    REWARD_PKG_NAME, SHEET_PKG_NAME,
+    ESCUDO_PKG_NAME, FICHA_CARD_PKG_NAME, GRID_PKG_NAME, GRUPO_PKG_NAME, PKG_NAME,
+    PREFERENCIAS_PKG_NAME, REWARD_PKG_NAME, SHEET_PKG_NAME,
 };
 
 /// O pacote que a página carrega: o da ficha em `ficha/`, o do bestiário em
@@ -84,6 +85,7 @@ pub fn pkg_for(path: &str) -> &'static str {
         "bestiario" => BESTIARY_PKG_NAME,
         "bestiario/editor" => BESTIARY_EDITOR_PKG_NAME,
         reward_page::PATH => REWARD_PKG_NAME,
+        grid_page::PATH => GRID_PKG_NAME,
         _ => PKG_NAME,
     }
 }
@@ -286,6 +288,8 @@ pub struct Site {
     marker_data: Vec<(&'static str, String)>,
     /// `recompensa/`: `recompensas.json` e as faixas de `renda.json`.
     reward: reward_page::Reward,
+    /// `grid/`: o bloco de dados (o mapa de teste e as ilustrações das peças).
+    grid_data: String,
     /// O miolo da Referência relâmpago do Escudo (`mesa`), de `regras.json`.
     shield_reference: String,
     diagrams: Diagrams,
@@ -354,6 +358,7 @@ impl Site {
             "ficha-traco",
             sheet_traits::trait_data(content_dir, &base, spark_text)?,
         ));
+        let grid_data = grid_page::data_json(content_dir, &base, &bestiary.cards)?;
         let armorium = armorium::Armorium::load(content_dir)?;
         sheet_data.push(("ficha-armorium", armorium.sheet_json(&base)));
         let armorium_html = armorium::gallery_html(
@@ -374,6 +379,7 @@ impl Site {
             master,
             marker_data: marker_data::load_data(content_dir)?,
             reward: reward_page::load(content_dir)?,
+            grid_data,
             shield_reference: shield_reference::inner_html(&rules_json(content_dir)?),
             techniques: techniques::load(content_dir, &rules)?,
             sheet_data,
@@ -724,6 +730,22 @@ impl Site {
                     view! { <reward_page::RewardPage base=base.clone() reward=reward.clone()/> }
                         .into_any()
                 },
+            ),
+        });
+        // O Grid local (tarefa G003): fora do menu e da busca, com `noindex`, sem link de nenhuma página.
+        let data = self.grid_data.clone();
+        pages.push(Page {
+            path: format!("{}/index.html", grid_page::PATH),
+            html: self.document(
+                PageInfo {
+                    path: grid_page::PATH.to_string(),
+                    title: grid_page::TITLE.to_string(),
+                    wide: true,
+                    toc: Vec::new(),
+                    refs: false,
+                },
+                Some(grid_page::DESCRIPTION),
+                move || view! { <grid_page::GridPage data=data.clone()/> }.into_any(),
             ),
         });
         // Mesas / Fichas (fase 3, tarefa 068): o HTML fixo; as listas e as ações vêm com o pacote da conta.
@@ -1141,6 +1163,11 @@ impl Site {
             let path = art.join(name);
             std::fs::write(&path, bytes).map_err(io_error(&path))?;
         }
+        let map = out_dir.join(grid_page::MAP_FILE);
+        if let Some(dir) = map.parent() {
+            std::fs::create_dir_all(dir).map_err(io_error(dir))?;
+        }
+        std::fs::write(&map, grid_page::MAP_BYTES).map_err(io_error(&map))?;
         let index = out_dir.join("ref-index.json");
         std::fs::write(&index, self.ref_index_json()).map_err(io_error(&index))?;
         self.copy_public_files(out_dir)?;
@@ -1312,6 +1339,7 @@ impl Site {
                 .iter()
                 .map(|(name, _)| format!("assets/equipamento/{name}")),
         );
+        files.push(grid_page::MAP_FILE.to_string());
         let public = self.content_dir.join("public");
         for entry in std::fs::read_dir(&public).map_err(io_error(&public))? {
             let entry = entry.map_err(io_error(&public))?;
@@ -1442,7 +1470,8 @@ fn glossary_scales(
     Ok(scales)
 }
 
-/// As páginas fora da busca e com `noindex`: o editor do bestiário (tarefa 059), a entrada (tarefa 081) e as que
+/// As páginas fora da busca e com `noindex`: o editor do bestiário (tarefa 059), a entrada (tarefa 081), o Grid
+/// local (tarefa G003) e as que
 /// exigem login e só têm texto útil depois da sessão (`mesas/`, tarefa 068, `personagem/`, tarefa 071, as da mesa, F5, F7, F9 e F10,
 /// e `conta/` e `admin/`, tarefa 106).
 /// O `<main>` leva `data-pagefind-ignore="all"`, sem `data-pagefind-body`.
@@ -1454,6 +1483,7 @@ pub(crate) fn out_of_search(path: &str) -> bool {
         account_pages::ACCOUNT_PATH,
         account_pages::ADMIN_PATH,
         personagem_page::PATH,
+        grid_page::PATH,
         table_page::PAGES[0].path,
         table_page::PAGES[1].path,
         table_page::PAGES[2].path,

@@ -20,7 +20,7 @@
 // As ilhas que a página `ficha/` não usa ficam fora do WebAssembly dela
 // (`#[cfg(not(feature = "sheet"))]`), e as que `bestiario/` e
 // `bestiario/editor/` não usam, fora dos deles (features `bestiary` e
-// `bestiary-editor`, tarefa 059; e `recompensa/`, feature `reward`, tarefa 067): cada `#[island]` é uma exportação do pacote, e
+// `bestiary-editor`, tarefa 059; `recompensa/`, feature `reward`, tarefa 067; e `grid/`, feature `grid`, tarefa G003): cada `#[island]` é uma exportação do pacote, e
 // sem o corte todas entram em todos. O gerador (`ssr`) e o pacote comum
 // (`hydrate`) seguem com todas, menos as próprias da ficha e do bestiário. A
 // P2 confere que a página não pede ilha que o pacote dela não tem
@@ -31,7 +31,8 @@ pub mod account_link;
     feature = "sheet",
     feature = "bestiary",
     feature = "bestiary-editor",
-    feature = "reward"
+    feature = "reward",
+    feature = "grid"
 )))]
 pub mod art_filter;
 // O visor da galeria do Armorium (ADR 0014): só no pacote comum.
@@ -39,14 +40,16 @@ pub mod art_filter;
     feature = "sheet",
     feature = "bestiary",
     feature = "bestiary-editor",
-    feature = "reward"
+    feature = "reward",
+    feature = "grid"
 )))]
 pub mod armorium_viewer;
 #[cfg(not(any(
     feature = "sheet",
     feature = "bestiary",
     feature = "bestiary-editor",
-    feature = "reward"
+    feature = "reward",
+    feature = "grid"
 )))]
 pub mod back_to_top;
 // Cada pacote é um só dos três cortes (o `xtask` tem um teste que confere os três pares): a ficha (`sheet`), o bestiário (`bestiary`) ou o editor do
@@ -70,6 +73,16 @@ compile_error!("as features `reward` e `bestiary` não se combinam: cada uma é 
 compile_error!(
     "as features `reward` e `bestiary-editor` não se combinam: cada uma é um pacote próprio"
 );
+#[cfg(all(feature = "grid", feature = "sheet"))]
+compile_error!("as features `grid` e `sheet` não se combinam: cada uma é um pacote próprio");
+#[cfg(all(feature = "grid", feature = "bestiary"))]
+compile_error!("as features `grid` e `bestiary` não se combinam: cada uma é um pacote próprio");
+#[cfg(all(feature = "grid", feature = "bestiary-editor"))]
+compile_error!(
+    "as features `grid` e `bestiary-editor` não se combinam: cada uma é um pacote próprio"
+);
+#[cfg(all(feature = "grid", feature = "reward"))]
+compile_error!("as features `grid` e `reward` não se combinam: cada uma é um pacote próprio");
 
 // O motor do editor do bestiário: no WebAssembly dele (feature `bestiary-editor`) e no gerador (`ssr`,
 // que o testa e escreve os dados da página).
@@ -90,32 +103,45 @@ pub mod derived_calc;
     feature = "sheet",
     feature = "bestiary",
     feature = "bestiary-editor",
-    feature = "reward"
+    feature = "reward",
+    feature = "grid"
 )))]
 pub mod effect_tabs;
 #[cfg(not(any(
     feature = "sheet",
     feature = "bestiary",
     feature = "bestiary-editor",
-    feature = "reward"
+    feature = "reward",
+    feature = "grid"
 )))]
 pub mod equipment_filter;
 #[cfg(not(any(
     feature = "sheet",
     feature = "bestiary",
     feature = "bestiary-editor",
-    feature = "reward"
+    feature = "reward",
+    feature = "grid"
 )))]
 pub mod feat_tree;
 #[cfg(not(any(
     feature = "sheet",
     feature = "bestiary",
     feature = "bestiary-editor",
-    feature = "reward"
+    feature = "reward",
+    feature = "grid"
 )))]
 pub mod markers;
-#[cfg(not(any(feature = "bestiary", feature = "bestiary-editor", feature = "reward")))]
+#[cfg(not(any(
+    feature = "bestiary",
+    feature = "bestiary-editor",
+    feature = "reward",
+    feature = "grid"
+)))]
 pub mod roller;
+// O Grid local (tarefa G003): a ilha que liga o desenho (`centelha-grid-view`) só entra no WebAssembly dele
+// (feature `grid`, `centelha_grid`); o gerador escreve a casca da página.
+#[cfg(any(feature = "ssr", feature = "grid"))]
+pub mod grid_screen;
 // A calculadora de recompensa só entra no WebAssembly dela (feature `reward`, tarefa 067); o gerador
 // escreve com ela o resultado dos valores iniciais.
 #[cfg(any(feature = "ssr", feature = "reward"))]
@@ -123,7 +149,12 @@ pub mod reward_calc;
 pub mod scroll_shadow;
 pub mod search;
 pub mod search_match;
-#[cfg(not(any(feature = "bestiary", feature = "bestiary-editor", feature = "reward")))]
+#[cfg(not(any(
+    feature = "bestiary",
+    feature = "bestiary-editor",
+    feature = "reward",
+    feature = "grid"
+)))]
 pub mod shapes;
 // A ficha só entra no WebAssembly dela (feature `sheet`); o gerador a desenha.
 #[cfg(any(feature = "ssr", feature = "sheet"))]
@@ -135,14 +166,16 @@ pub mod spark;
     feature = "sheet",
     feature = "bestiary",
     feature = "bestiary-editor",
-    feature = "reward"
+    feature = "reward",
+    feature = "grid"
 )))]
 pub mod tables;
 #[cfg(not(any(
     feature = "sheet",
     feature = "bestiary",
     feature = "bestiary-editor",
-    feature = "reward"
+    feature = "reward",
+    feature = "grid"
 )))]
 pub mod technique_filter;
 #[cfg(any(feature = "ssr", feature = "sheet"))]

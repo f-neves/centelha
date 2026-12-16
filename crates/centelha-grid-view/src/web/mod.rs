@@ -1,0 +1,1035 @@
+//! O desenho no navegador: o contexto WebGL2, o laço sob demanda, a câmera pelo ponteiro, o clique por raio, as
+//! imagens, a perda de contexto e a qualidade automática.
+//!
+//! Desenho sob demanda (pesquisa 13, §4.1): um só `requestAnimationFrame` guardado; um quadro só sai quando a
+//! câmera, uma peça, uma imagem ou uma animação muda. Com a cena parada, nenhum quadro.
+//!
+//! Parâmetros pela barra de endereço (tarefa G003, item 7): `pecas` (30 ou 60), `camada` (256 ou 512), `aa` (0,
+//! `contexto`, 2 ou 4), `aniso` (1 a 16), `escala` (a resolução interna, de 0,25 a 1), `mapa` (`inteiro` ou
+//! `ladrilhos`). E `teste=cartao`, a cena do teste de imagem da P2 (um cartão só, de frente).
+
+mod gl;
+mod measure;
+mod shaders;
+
+use std::cell::RefCell;
+use std::collections::VecDeque;
+
+use js_sys::{Array, Object, Promise, Reflect};
+use wasm_bindgen::JsCast;
+use wasm_bindgen::prelude::*;
+use wasm_bindgen_futures::{JsFuture, spawn_local};
+use web_sys::{
+    AddEventListenerOptions, Blob, Document, Element, HtmlCanvasElement, HtmlElement, ImageBitmap,
+    ImageBitmapOptions, Performance, PointerEvent, PremultiplyAlpha, ResizeObserver, ResizeQuality,
+    Response, UrlSearchParams, WebGl2RenderingContext as G, WebGlContextAttributes,
+    WebGlPowerPreference, WheelEvent, Window,
+};
+
+use self::gl::{Aa, Renderer};
+use crate::camera::{Camera, FOV_DEG, radians};
+use crate::ids;
+use crate::math::Vec3;
+use crate::num::fixed;
+use crate::pick::{Hit, pick};
+use crate::scene::{self, Art, FRAME, Scene};
+
+/// O teto de pixels do desenho (1920 × 1080): acima disso, o canvas é desenhado menor e esticado.
+const MAX_PIXELS: f64 = 1920.0 * 1080.0;
+/// A qualidade automática: numa janela de 2 s com a cena mexendo, mais de 5% dos quadros acima de 20 ms baixa
+/// a resolução para 75% e tira o antisserrilhado próprio.
+const QUALITY_WINDOW_MS: f64 = 2000.0;
+const QUALITY_SLOW_MS: f64 = 20.0;
+const QUALITY_SLOW_SHARE: f64 = 0.05;
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(crate) struct Config {
+    pub(crate) pieces: usize,
+    pub(crate) layer: i32,
+    pub(crate) aa: Aa,
+    pub(crate) aniso: f32,
+    pub(crate) scale: f64,
+    pub(crate) tiles: bool,
+    pub(crate) test_card: bool,
+    /// `medir=curto`: o roteiro em segundos, para conferir o botão sem esperar minuto e meio.
+    pub(crate) short: bool,
+}
+
+fn config(search: &str) -> Config {
+    let q = UrlSearchParams::new_with_str(search).ok();
+    let get = |k: &str| q.as_ref().and_then(|q| q.get(k)).unwrap_or_default();
+    let pieces = if get("pecas") == "60" { 60 } else { 30 };
+    let layer = match get("camada").as_str() {
+        "256" => 256,
+        "512" => 512,
+        _ if pieces > 32 => 256,
+        _ => 512,
+    };
+    let aa = match get("aa").as_str() {
+        "0" => Aa::Off,
+        "2" => Aa::Msaa(2),
+        "4" => Aa::Msaa(4),
+        _ => Aa::Context,
+    };
+    // `parseFloat` do navegador, e não `str::parse`: a leitura de número do `core` pesa uns 8 KB.
+    let number = |k: &str, default: f64| {
+        let v = js_sys::parse_float(&get(k).replace(',', "."));
+        if v.is_finite() { v } else { default }
+    };
+    let aniso = number("aniso", 4.0) as f32;
+    let scale = f64::from(crate::math::clamp(number("escala", 1.0) as f32, 0.25, 1.0));
+    Config {
+        pieces,
+        layer,
+        aa,
+        aniso,
+        scale,
+        tiles: get("mapa") == "ladrilhos",
+        test_card: get("teste") == "cartao",
+        short: get("medir") == "curto",
+    }
+}
+
+/// Uma ilustração da página: o endereço e o tamanho original.
+#[derive(Debug, Clone)]
+struct ArtSrc {
+    src: String,
+    art: Art,
+}
+
+#[derive(Debug, Clone, Copy)]
+struct Drag {
+    id: i32,
+    x: f64,
+    y: f64,
+    moved: bool,
+    pan: bool,
+}
+
+/// Os momentos da abertura e da perda de contexto (ms do `performance.now()`).
+#[derive(Debug, Default, Clone, Copy)]
+pub(crate) struct Times {
+    pub(crate) first_frame: Option<f64>,
+    pub(crate) map_full: Option<f64>,
+    pub(crate) arts_full: Option<f64>,
+    pub(crate) linked: Option<f64>,
+    restored_at: Option<f64>,
+    pub(crate) restored_ms: Option<f64>,
+    /// A abertura por partes, em ms: a cena, o contexto, o desenhista e o resto do `start`.
+    pub(crate) start: [f64; 4],
+}
+
+#[derive(Debug, Default, Clone, Copy)]
+pub(crate) struct Stats {
+    pub(crate) frames: u64,
+    pub(crate) calls: u32,
+    pub(crate) draws: u32,
+    pub(crate) cpu_ms: f64,
+}
+
+struct App {
+    cfg: Config,
+    win: Window,
+    perf: Performance,
+    canvas: HtmlCanvasElement,
+    labels: Vec<HtmlElement>,
+    quality_el: Option<Element>,
+    step_el: Option<Element>,
+    numbers_el: Option<Element>,
+    error_el: Option<HtmlElement>,
+    scene: Scene,
+    cam: Camera,
+    arts: Vec<ArtSrc>,
+    map_src: String,
+    ctx: Option<G>,
+    r: Option<Renderer>,
+    software: bool,
+    map_bmp: Option<ImageBitmap>,
+    map_tiles: VecDeque<(ImageBitmap, i32, i32)>,
+    map_alloc: bool,
+    art_bmp: Vec<Option<ImageBitmap>>,
+    art_queue: VecDeque<u32>,
+    raf_pending: bool,
+    chained: bool,
+    last_ts: f64,
+    dirty_inst: bool,
+    drag: Option<Drag>,
+    spin: Option<f32>,
+    css: (f64, f64),
+    size: (i32, i32),
+    resize: bool,
+    scale: f64,
+    quality: u8,
+    win_start: f64,
+    win_frames: u32,
+    win_slow: u32,
+    /// O último quadro ainda subia textura (a qualidade automática não conta esses quadros).
+    loading: bool,
+    stats: Stats,
+    times: Times,
+    meas: Option<measure::Run>,
+    card_rect: Option<[f64; 4]>,
+}
+
+/// O quadro: um só, guardado para sempre (nenhuma alocação por quadro).
+type FrameCb = Closure<dyn FnMut(f64)>;
+
+thread_local! {
+    static APP: RefCell<Option<App>> = const { RefCell::new(None) };
+    static RAF: RefCell<Option<FrameCb>> = const { RefCell::new(None) };
+}
+
+/// Mexe no estado do desenho. Nenhuma função chamada daqui chama `with` de novo.
+fn with<R>(f: impl FnOnce(&mut App) -> R) -> Option<R> {
+    APP.with(|a| a.try_borrow_mut().ok()?.as_mut().map(f))
+}
+
+fn by_id(doc: &Document, id: &str) -> Option<Element> {
+    doc.get_element_by_id(id)
+}
+
+fn listen<E: wasm_bindgen::convert::FromWasmAbi + 'static>(
+    target: &web_sys::EventTarget,
+    name: &str,
+    passive: bool,
+    f: impl FnMut(E) + 'static,
+) {
+    let cb = Closure::<dyn FnMut(E)>::new(f);
+    let opts = AddEventListenerOptions::new();
+    opts.set_passive(passive);
+    let _ = target.add_event_listener_with_callback_and_add_event_listener_options(
+        name,
+        cb.as_ref().unchecked_ref(),
+        &opts,
+    );
+    // Os ouvintes vivem enquanto a página: a página não tem outra tela para trocar.
+    cb.forget();
+}
+
+/// Liga o desenho na página `grid/`. Sem WebGL2, mostra o aviso e para.
+pub fn start() {
+    let Some(win) = web_sys::window() else { return };
+    let Some(doc) = win.document() else { return };
+    let Some(canvas) =
+        by_id(&doc, ids::CANVAS).and_then(|e| e.dyn_into::<HtmlCanvasElement>().ok())
+    else {
+        return;
+    };
+    let Some(perf) = win.performance() else {
+        return;
+    };
+    let t0 = perf.now();
+    let cfg = config(&win.location().search().unwrap_or_default());
+    let error_el = by_id(&doc, ids::ERROR).and_then(|e| e.dyn_into::<HtmlElement>().ok());
+    let (map_src, arts) = page_data(&doc);
+    let scene = if cfg.test_card {
+        arts.first()
+            .map_or_else(|| scene::fixed(0, &[]), |a| scene::single_card(&a.art))
+    } else {
+        let list: Vec<Art> = arts.iter().map(|a| a.art.clone()).collect();
+        scene::fixed(cfg.pieces, &list)
+    };
+    let layers = if cfg.test_card {
+        1
+    } else {
+        arts.len().min(cfg.pieces)
+    };
+    let mut cam = Camera::new(scene::MAP_W, scene::MAP_H, 1.6);
+    if cfg.test_card
+        && let Some(p) = scene.pieces.first()
+    {
+        // De frente e na altura do meio do cartão: o retângulo da ilustração sai retângulo na tela.
+        cam.pitch = 0.0;
+        cam.yaw = 0.0;
+        cam.target = p.pos + Vec3::new(0.0, p.height * 0.5, 0.0);
+        cam.distance = (p.height * 0.5) / libm::tanf(radians(FOV_DEG) * 0.5) / 0.8;
+    }
+
+    let t1 = perf.now();
+    let (ctx, software) = match context(&canvas, cfg) {
+        Some(c) => c,
+        None => {
+            if let Some(e) = &error_el {
+                e.set_text_content(Some(
+                    "Este navegador não abriu o WebGL2: o tabuleiro não pode ser desenhado aqui.",
+                ));
+                e.set_hidden(false);
+            }
+            return;
+        }
+    };
+    let t2 = perf.now();
+    let r = match Renderer::new(ctx.clone(), &scene, cfg.layer, layers, cfg.aa, cfg.aniso) {
+        Ok(r) => Some(r),
+        Err(e) => {
+            show_error(error_el.as_ref(), &e);
+            None
+        }
+    };
+    let t3 = perf.now();
+    let labels = ids::LABELS
+        .iter()
+        .filter_map(|id| by_id(&doc, id).and_then(|e| e.dyn_into::<HtmlElement>().ok()))
+        .collect();
+    let n_arts = layers;
+    let app = App {
+        cfg,
+        win: win.clone(),
+        perf: perf.clone(),
+        canvas: canvas.clone(),
+        labels,
+        quality_el: by_id(&doc, ids::QUALITY),
+        step_el: by_id(&doc, ids::STEP),
+        numbers_el: by_id(&doc, ids::NUMBERS),
+        error_el,
+        scene,
+        cam,
+        arts,
+        map_src,
+        ctx: Some(ctx),
+        r,
+        software,
+        map_bmp: None,
+        map_tiles: VecDeque::new(),
+        map_alloc: false,
+        art_bmp: vec![None; n_arts],
+        art_queue: VecDeque::new(),
+        raf_pending: false,
+        chained: false,
+        last_ts: 0.0,
+        dirty_inst: false,
+        drag: None,
+        spin: None,
+        css: (0.0, 0.0),
+        size: (0, 0),
+        resize: true,
+        scale: cfg.scale,
+        quality: 0,
+        win_start: 0.0,
+        win_frames: 0,
+        win_slow: 0,
+        loading: true,
+        stats: Stats::default(),
+        times: Times::default(),
+        meas: None,
+        card_rect: None,
+    };
+    APP.with(|a| *a.borrow_mut() = Some(app));
+    RAF.with(|c| {
+        *c.borrow_mut() = Some(Closure::new(|ts: f64| {
+            with(|a| a.frame(ts));
+        }));
+    });
+    with(|a| {
+        a.read_size();
+        a.show_quality();
+        a.request();
+    });
+    wire(&doc, &canvas);
+    measure::observe_long_frames();
+    expose(&win);
+    load(cfg);
+    let t4 = perf.now();
+    with(|a| a.times.start = [t1 - t0, t2 - t1, t3 - t2, t4 - t3]);
+}
+
+fn show_error(el: Option<&HtmlElement>, e: &JsValue) {
+    if let Some(el) = el {
+        el.set_text_content(Some(&format!(
+            "O desenho parou: {}",
+            e.as_string().unwrap_or_default()
+        )));
+        el.set_hidden(false);
+    }
+}
+
+/// O contexto WebGL2: primeiro pedindo que não seja desenho por software; se falhar, aceitando (e avisando).
+fn context(canvas: &HtmlCanvasElement, cfg: Config) -> Option<(G, bool)> {
+    let attrs = |fail: bool| {
+        let a = WebGlContextAttributes::new();
+        a.set_antialias(cfg.aa == Aa::Context);
+        a.set_stencil(false);
+        a.set_depth(true);
+        a.set_power_preference(WebGlPowerPreference::Default);
+        // A P2 lê os pixels do cartão do teste de imagem: só nessa cena o quadro fica guardado.
+        a.set_preserve_drawing_buffer(cfg.test_card);
+        a.set_fail_if_major_performance_caveat(fail);
+        a
+    };
+    for fail in [true, false] {
+        if let Ok(Some(c)) = canvas.get_context_with_context_options("webgl2", &attrs(fail))
+            && let Ok(g) = c.dyn_into::<G>()
+        {
+            return Some((g, !fail));
+        }
+    }
+    None
+}
+
+/// O endereço do mapa e as ilustrações, do bloco de dados da página.
+fn page_data(doc: &Document) -> (String, Vec<ArtSrc>) {
+    let text = by_id(doc, ids::DATA)
+        .and_then(|e| e.text_content())
+        .unwrap_or_default();
+    let Ok(data) = js_sys::JSON::parse(&text) else {
+        return (String::new(), Vec::new());
+    };
+    let s = |o: &JsValue, k: &str| {
+        Reflect::get(o, &JsValue::from_str(k))
+            .ok()
+            .and_then(|v| v.as_string())
+            .unwrap_or_default()
+    };
+    let n = |o: &JsValue, k: &str| {
+        Reflect::get(o, &JsValue::from_str(k))
+            .ok()
+            .and_then(|v| v.as_f64())
+            .unwrap_or(1.0) as u32
+    };
+    let map = s(&data, "mapa");
+    let list = Reflect::get(&data, &JsValue::from_str("artes"))
+        .ok()
+        .map(|v| Array::from(&v))
+        .map(|a| {
+            a.iter()
+                .map(|o| ArtSrc {
+                    src: s(&o, "src"),
+                    art: Art {
+                        name: s(&o, "nome"),
+                        width: n(&o, "w"),
+                        height: n(&o, "h"),
+                    },
+                })
+                .collect()
+        })
+        .unwrap_or_default();
+    (map, list)
+}
+
+async fn fetch_blob(win: &Window, url: &str) -> Result<Blob, JsValue> {
+    let resp: Response = JsFuture::from(win.fetch_with_str(url)).await?.dyn_into()?;
+    if !resp.ok() {
+        return Err(JsValue::from_str(&format!("{url}: {}", resp.status())));
+    }
+    JsFuture::from(resp.blob()?).await?.dyn_into()
+}
+
+async fn bitmap(p: Result<Promise, JsValue>) -> Result<ImageBitmap, JsValue> {
+    JsFuture::from(p?).await?.dyn_into()
+}
+
+/// Baixa e decodifica as imagens fora da linha principal (`createImageBitmap`); cada uma pede um quadro ao
+/// chegar, e o quadro sobe no máximo duas ilustrações e um ladrilho.
+fn load(cfg: Config) {
+    let Some(win) = web_sys::window() else { return };
+    let (map_src, arts) = with(|a| (a.map_src.clone(), a.arts.clone())).unwrap_or_default();
+    let layers = with(|a| a.art_bmp.len()).unwrap_or(0);
+    if !cfg.test_card && !map_src.is_empty() {
+        let win = win.clone();
+        spawn_local(async move {
+            let res = async {
+                let blob = fetch_blob(&win, &map_src).await?;
+                let bmp = bitmap(win.create_image_bitmap_with_blob(&blob)).await?;
+                let tiles = if cfg.tiles {
+                    let (w, h) = (bmp.width() as i32, bmp.height() as i32);
+                    let (tw, th) = ((w + 2) / 3, (h + 1) / 2);
+                    let mut out = Vec::new();
+                    for j in 0..2 {
+                        for i in 0..3 {
+                            let (x, y) = (i * tw, j * th);
+                            let (sw, sh) = (tw.min(w - x), th.min(h - y));
+                            let t = bitmap(
+                                win.create_image_bitmap_with_image_bitmap_and_a_sx_and_a_sy_and_a_sw_and_a_sh(
+                                    &bmp, x, y, sw, sh,
+                                ),
+                            )
+                            .await?;
+                            out.push((t, x, y));
+                        }
+                    }
+                    out
+                } else {
+                    Vec::new()
+                };
+                Ok::<_, JsValue>((bmp, tiles))
+            }
+            .await;
+            with(|a| match res {
+                Ok((bmp, tiles)) => {
+                    a.map_tiles = tiles.into();
+                    a.map_bmp = Some(bmp);
+                    a.map_alloc = false;
+                    a.request();
+                }
+                Err(e) => show_error(a.error_el.as_ref(), &e),
+            });
+        });
+    }
+    for (i, art) in arts.into_iter().take(layers).enumerate() {
+        let win = win.clone();
+        spawn_local(async move {
+            let res = async {
+                let blob = fetch_blob(&win, &art.src).await?;
+                let o = ImageBitmapOptions::new();
+                o.set_resize_width(cfg.layer as u32);
+                o.set_resize_height(cfg.layer as u32);
+                o.set_resize_quality(ResizeQuality::High);
+                o.set_premultiply_alpha(PremultiplyAlpha::Premultiply);
+                bitmap(win.create_image_bitmap_with_blob_and_image_bitmap_options(&blob, &o)).await
+            }
+            .await;
+            with(|a| match res {
+                Ok(bmp) => {
+                    if let Some(slot) = a.art_bmp.get_mut(i) {
+                        *slot = Some(bmp);
+                        a.art_queue.push_back(i as u32);
+                        a.request();
+                    }
+                }
+                Err(e) => show_error(a.error_el.as_ref(), &e),
+            });
+        });
+    }
+}
+
+fn wire(doc: &Document, canvas: &HtmlCanvasElement) {
+    let target: &web_sys::EventTarget = canvas.as_ref();
+    listen(target, "pointerdown", true, |e: PointerEvent| {
+        with(|a| a.pointer_down(&e));
+    });
+    listen(target, "pointermove", true, |e: PointerEvent| {
+        with(|a| a.pointer_move(&e));
+    });
+    listen(target, "pointerup", true, |e: PointerEvent| {
+        with(|a| a.pointer_up(&e));
+    });
+    listen(target, "pointercancel", true, |_: PointerEvent| {
+        with(|a| a.drag = None);
+    });
+    listen(target, "pointerleave", true, |_: PointerEvent| {
+        with(|a| a.hover(None));
+    });
+    listen(target, "wheel", false, |e: WheelEvent| {
+        e.prevent_default();
+        with(|a| {
+            a.cam.zoom(libm::expf(e.delta_y() as f32 * 0.001));
+            a.request();
+        });
+    });
+    listen(target, "contextmenu", false, |e: web_sys::Event| {
+        e.prevent_default()
+    });
+    listen(target, "webglcontextlost", false, |e: web_sys::Event| {
+        // Sem o `preventDefault`, o navegador não devolve o contexto.
+        e.prevent_default();
+        with(|a| {
+            a.r = None;
+            a.map_alloc = false;
+        });
+    });
+    listen(
+        target,
+        "webglcontextrestored",
+        false,
+        |_: web_sys::Event| {
+            with(App::restore);
+        },
+    );
+    let ro = Closure::<dyn FnMut(JsValue)>::new(|_: JsValue| {
+        with(|a| {
+            a.read_size();
+            a.request();
+        });
+    });
+    if let Ok(obs) = ResizeObserver::new(ro.as_ref().unchecked_ref()) {
+        obs.observe(canvas);
+    }
+    ro.forget();
+    if let Some(btn) = by_id(doc, ids::MEASURE) {
+        let t: &web_sys::EventTarget = btn.as_ref();
+        listen(t, "click", true, |_: web_sys::Event| {
+            with(measure::start);
+        });
+    }
+}
+
+/// `window.centelhaGrid.estado()`: o que a P2 e a medida leem, em JSON, sem custo por quadro.
+fn expose(win: &Window) {
+    let obj = Object::new();
+    let estado = Closure::<dyn Fn() -> String>::new(|| with(App::state).unwrap_or_default());
+    let _ = Reflect::set(&obj, &JsValue::from_str("estado"), estado.as_ref());
+    estado.forget();
+    let _ = Reflect::set(win, &JsValue::from_str("centelhaGrid"), &obj);
+}
+
+impl App {
+    /// Pede um quadro, se ainda não houver um pedido.
+    fn request(&mut self) {
+        if self.raf_pending {
+            return;
+        }
+        self.raf_pending = true;
+        let win = &self.win;
+        RAF.with(|c| {
+            if let Some(cb) = c.borrow().as_ref() {
+                let _ = win.request_animation_frame(cb.as_ref().unchecked_ref());
+            }
+        });
+    }
+
+    /// Pede o quadro seguinte de dentro do quadro: a animação continua.
+    fn chain(&mut self) {
+        self.request();
+        self.chained = true;
+    }
+
+    fn read_size(&mut self) {
+        let (w, h) = (
+            f64::from(self.canvas.client_width()),
+            f64::from(self.canvas.client_height()),
+        );
+        if (w, h) != self.css {
+            self.css = (w, h);
+            self.resize = true;
+        }
+    }
+
+    fn apply_size(&mut self) {
+        let dpr = self.win.device_pixel_ratio().max(1.0);
+        let (mut w, mut h) = (self.css.0 * dpr * self.scale, self.css.1 * dpr * self.scale);
+        if w * h > MAX_PIXELS {
+            let k = (MAX_PIXELS / (w * h)).sqrt();
+            w *= k;
+            h *= k;
+        }
+        let (w, h) = ((w.round() as i32).max(1), (h.round() as i32).max(1));
+        if (w, h) != self.size {
+            self.size = (w, h);
+            self.canvas.set_width(w as u32);
+            self.canvas.set_height(h as u32);
+        }
+        self.cam.aspect = w as f32 / h as f32;
+        self.resize = false;
+    }
+
+    fn ndc(&self, e: &PointerEvent) -> (f32, f32) {
+        let (w, h) = (self.css.0.max(1.0), self.css.1.max(1.0));
+        (
+            (2.0 * f64::from(e.offset_x()) / w - 1.0) as f32,
+            (1.0 - 2.0 * f64::from(e.offset_y()) / h) as f32,
+        )
+    }
+
+    fn pick_at(&self, e: &PointerEvent) -> Option<Hit> {
+        let (x, y) = self.ndc(e);
+        let ray = self.cam.ray(x, y)?;
+        pick(&self.scene, &ray, self.cam.right())
+    }
+
+    fn hover(&mut self, piece: Option<usize>) {
+        if self.scene.hovered != piece {
+            self.scene.hovered = piece;
+            self.dirty_inst = true;
+            self.request();
+        }
+    }
+
+    fn pointer_down(&mut self, e: &PointerEvent) {
+        if self.drag.is_some() {
+            return;
+        }
+        let _ = self.canvas.set_pointer_capture(e.pointer_id());
+        self.drag = Some(Drag {
+            id: e.pointer_id(),
+            x: f64::from(e.client_x()),
+            y: f64::from(e.client_y()),
+            moved: false,
+            pan: e.button() == 2 || e.shift_key(),
+        });
+    }
+
+    fn pointer_move(&mut self, e: &PointerEvent) {
+        let Some(mut d) = self.drag.filter(|d| d.id == e.pointer_id()) else {
+            let hit = self.pick_at(e);
+            self.hover(match hit {
+                Some(Hit::Piece(i)) => Some(i),
+                _ => None,
+            });
+            return;
+        };
+        let (x, y) = (f64::from(e.client_x()), f64::from(e.client_y()));
+        let (dx, dy) = ((x - d.x) as f32, (y - d.y) as f32);
+        if !d.moved && dx.abs() + dy.abs() < 4.0 {
+            return;
+        }
+        d.moved = true;
+        d.x = x;
+        d.y = y;
+        if d.pan {
+            self.cam.pan(dx, dy, self.css.1 as f32);
+        } else {
+            self.cam.orbit(-dx * 0.006, dy * 0.004);
+        }
+        self.drag = Some(d);
+        self.request();
+    }
+
+    fn pointer_up(&mut self, e: &PointerEvent) {
+        let Some(d) = self.drag.filter(|d| d.id == e.pointer_id()) else {
+            return;
+        };
+        self.drag = None;
+        if d.moved || e.button() != 0 {
+            return;
+        }
+        // O clique: escolhe a peça sob o ponteiro; no chão, desfaz a escolha.
+        let selected = match self.pick_at(e) {
+            Some(Hit::Piece(i)) => Some(i),
+            Some(Hit::Floor { .. }) => None,
+            Some(Hit::Wall) | None => self.scene.selected,
+        };
+        if let Some(m) = self.meas.as_mut() {
+            m.clicked();
+        }
+        if selected != self.scene.selected {
+            self.scene.selected = selected;
+            self.dirty_inst = true;
+        }
+        // Todo clique pinta um quadro: é o que a medida do clique até a pintura mede.
+        self.request();
+        measure::after_click(self);
+    }
+
+    /// A volta do contexto: refaz o desenhista e sobe de novo as imagens já decodificadas, de uma vez.
+    fn restore(&mut self) {
+        let Some(ctx) = self.ctx.clone() else { return };
+        let layers = self.art_bmp.len();
+        match Renderer::new(
+            ctx,
+            &self.scene,
+            self.cfg.layer,
+            layers,
+            self.cfg.aa,
+            self.cfg.aniso,
+        ) {
+            Ok(r) => self.r = Some(r),
+            Err(e) => {
+                show_error(self.error_el.as_ref(), &e);
+                return;
+            }
+        }
+        if self.quality > 0
+            && let Some(r) = self.r.as_mut()
+        {
+            r.set_samples(0);
+        }
+        self.art_queue = (0..layers as u32)
+            .filter(|&i| self.art_bmp[i as usize].is_some())
+            .collect();
+        self.map_alloc = false;
+        if self.cfg.tiles {
+            // Os ladrilhos já subiram uma vez: na volta, a imagem inteira.
+            self.map_tiles.clear();
+        }
+        self.times.restored_at = Some(self.perf.now());
+        self.times.restored_ms = None;
+        self.size = (0, 0);
+        self.resize = true;
+        self.request();
+    }
+
+    /// Sobe o que chegou: no máximo um ladrilho (ou o mapa inteiro) e duas ilustrações por quadro; depois de uma
+    /// volta de contexto, tudo de uma vez. Devolve se ainda falta subir algo.
+    fn uploads(&mut self) -> bool {
+        let Some(r) = self.r.as_mut() else {
+            return false;
+        };
+        let burst = self.times.restored_at.is_some();
+        if let Some(bmp) = &self.map_bmp
+            && !r.map_ready()
+        {
+            if !self.map_alloc {
+                if r.alloc_map(bmp.width() as i32, bmp.height() as i32).is_ok() {
+                    self.map_alloc = true;
+                }
+            } else if let Some((t, x, y)) = self.map_tiles.pop_front() {
+                let _ = r.upload_map(&t, x, y);
+                t.close();
+                if self.map_tiles.is_empty() {
+                    r.finish_map();
+                }
+            } else if r.upload_map(bmp, 0, 0).is_ok() {
+                r.finish_map();
+            }
+        }
+        let per_frame = if burst { usize::MAX } else { 2 };
+        let mut n = 0;
+        while n < per_frame {
+            let Some(i) = self.art_queue.pop_front() else {
+                break;
+            };
+            if let Some(Some(bmp)) = self.art_bmp.get(i as usize) {
+                let _ = r.upload_art(i, bmp);
+                self.dirty_inst = true;
+            }
+            n += 1;
+        }
+        r.finish_arts();
+        let map_pending = self.map_bmp.is_some() && !r.map_ready();
+        if burst && map_pending {
+            return self.uploads();
+        }
+        map_pending || !self.art_queue.is_empty()
+    }
+
+    fn frame(&mut self, ts: f64) {
+        self.raf_pending = false;
+        self.stats.frames += 1;
+        let continuous = self.chained;
+        self.chained = false;
+        let dt = if continuous && self.last_ts > 0.0 {
+            ts - self.last_ts
+        } else {
+            0.0
+        };
+        self.last_ts = ts;
+        if !continuous || self.loading {
+            // A janela da qualidade automática só conta a cena mexendo de seguida: uma pausa (sem quadro) ou a
+            // subida das texturas (quadros lentos de propósito) recomeça a janela.
+            self.win_frames = 0;
+            self.win_slow = 0;
+        }
+        if dt > 0.0 && !self.loading {
+            self.auto_quality(ts, dt);
+            if let Some(m) = self.meas.as_mut() {
+                m.delta(dt);
+            }
+        }
+        if self.resize {
+            self.apply_size();
+        }
+        if let Some(speed) = self.spin {
+            self.cam.orbit(speed * (dt as f32) / 1000.0, 0.0);
+        }
+        let t0 = self.perf.now();
+        let status = match self.r.as_mut() {
+            Some(r) => r.ready(&self.scene),
+            None => return,
+        };
+        match status {
+            Ok(true) => {
+                self.times.linked.get_or_insert(t0);
+            }
+            Ok(false) => {
+                self.chain();
+                return;
+            }
+            Err(e) => {
+                show_error(self.error_el.as_ref(), &e);
+                self.r = None;
+                return;
+            }
+        }
+        if let Some(r) = self.r.as_ref() {
+            let _ = r.gl.take();
+        }
+        let pending = self.uploads();
+        self.loading = pending;
+        let Some(r) = self.r.as_mut() else { return };
+        if self.dirty_inst {
+            r.update_instances(&self.scene);
+            self.dirty_inst = false;
+        }
+        let gpu = self.meas.as_mut().map(|m| m.gpu_begin(&r.gl.raw));
+        let (w, h) = self.size;
+        if let Err(e) = r.draw(&self.cam, w, h) {
+            show_error(self.error_el.as_ref(), &e);
+        }
+        if let (Some(m), Some(true)) = (self.meas.as_mut(), gpu) {
+            m.gpu_end(&r.gl.raw);
+        }
+        let (calls, draws) = r.gl.take();
+        let map_ready = r.map_ready();
+        let arts_ready = r.finish_arts();
+        let now = self.perf.now();
+        self.stats.calls = calls;
+        self.stats.draws = draws;
+        self.stats.cpu_ms = now - t0;
+        if let Some(m) = self.meas.as_mut() {
+            m.frame(calls, draws, now - t0);
+        }
+        self.times.first_frame.get_or_insert(now);
+        if map_ready {
+            self.times.map_full.get_or_insert(now);
+        }
+        if arts_ready {
+            self.times.arts_full.get_or_insert(now);
+        }
+        if let Some(at) = self.times.restored_at
+            && !pending
+        {
+            self.times.restored_ms = Some(now - at);
+            self.times.restored_at = None;
+        }
+        self.place_labels();
+        if self.cfg.test_card {
+            self.card_rect = self.art_rect();
+        }
+        if pending || self.spin.is_some() {
+            self.chain();
+        }
+    }
+
+    /// A qualidade automática (tarefa G003, item 6), só com a cena mexendo: numa janela de 2 s, mais de 5% dos
+    /// quadros acima de 20 ms baixa a resolução interna para 75% e tira o antisserrilhado próprio.
+    fn auto_quality(&mut self, ts: f64, dt: f64) {
+        if self.quality > 0 {
+            return;
+        }
+        if self.win_frames == 0 {
+            self.win_start = ts;
+        }
+        self.win_frames += 1;
+        if dt > QUALITY_SLOW_MS {
+            self.win_slow += 1;
+        }
+        if ts - self.win_start >= QUALITY_WINDOW_MS {
+            let share = f64::from(self.win_slow) / f64::from(self.win_frames.max(1));
+            self.win_frames = 0;
+            self.win_slow = 0;
+            if share > QUALITY_SLOW_SHARE {
+                self.quality = 1;
+                self.scale *= 0.75;
+                self.resize = true;
+                if let Some(r) = self.r.as_mut() {
+                    r.set_samples(0);
+                }
+                self.show_quality();
+            }
+        }
+    }
+
+    fn show_quality(&self) {
+        let Some(el) = &self.quality_el else { return };
+        let aa = match self.cfg.aa {
+            Aa::Off => "sem antisserrilhado".to_owned(),
+            Aa::Context => "antisserrilhado do navegador".to_owned(),
+            Aa::Msaa(n) if self.quality == 0 => format!("antisserrilhado {n}×"),
+            Aa::Msaa(_) => "sem antisserrilhado".to_owned(),
+        };
+        let level = if self.quality == 0 {
+            "normal"
+        } else {
+            "reduzida pela qualidade automática"
+        };
+        let pct = fixed(self.scale * 100.0, 0);
+        let mut text = format!("Qualidade {level}: resolução {pct}%, {aa}.");
+        if self.software {
+            text.push_str(" Sem aceleração de vídeo: o desenho pode ficar lento.");
+        }
+        el.set_text_content(Some(&text));
+    }
+
+    /// Os nomes: só na peça escolhida e na peça sob o ponteiro (plano §6.5), em HTML por cima do canvas.
+    fn place_labels(&self) {
+        let mut shown = [None, None];
+        shown[0] = self.scene.selected;
+        if self.scene.hovered != self.scene.selected {
+            shown[1] = self.scene.hovered;
+        }
+        for (el, piece) in self.labels.iter().zip(shown) {
+            let at = piece.and_then(|i| self.scene.pieces.get(i)).and_then(|p| {
+                let top = p.pos + Vec3::new(0.0, p.height + 0.12, 0.0);
+                self.cam.project(top).map(|s| (s, p.name.as_str()))
+            });
+            let Some(((x, y), name)) = at else {
+                el.set_hidden(true);
+                continue;
+            };
+            let px = ((f64::from(x) * 0.5 + 0.5) * self.css.0).round();
+            let py = ((0.5 - f64::from(y) * 0.5) * self.css.1).round();
+            // O nome vai num atributo e aparece pelo `::after` do CSS: o rótulo segue o ponteiro e a escolha,
+            // e não entra no texto da página.
+            if el.get_attribute("data-nome").as_deref() != Some(name) {
+                let _ = el.set_attribute("data-nome", name);
+            }
+            let _ = el.style().set_property(
+                "transform",
+                &format!("translate({}px, {}px)", fixed(px, 0), fixed(py, 0)),
+            );
+            el.set_hidden(false);
+        }
+    }
+
+    /// O retângulo da ilustração do cartão do teste, em pixels CSS do canvas: x, y, largura, altura.
+    fn art_rect(&self) -> Option<[f64; 4]> {
+        let p = self.scene.pieces.first()?;
+        let right = self.cam.right();
+        let half = p.width * 0.5 - FRAME;
+        let a = p.pos + right * (-half) + Vec3::new(0.0, FRAME, 0.0);
+        let b = p.pos + right * half + Vec3::new(0.0, p.height - FRAME, 0.0);
+        let (ax, ay) = self.cam.project(a)?;
+        let (bx, by) = self.cam.project(b)?;
+        let px = |x: f32| (f64::from(x) * 0.5 + 0.5) * self.css.0;
+        let py = |y: f32| (0.5 - f64::from(y) * 0.5) * self.css.1;
+        let (x0, x1) = (px(ax).min(px(bx)), px(ax).max(px(bx)));
+        let (y0, y1) = (py(ay).min(py(by)), py(ay).max(py(by)));
+        Some([x0, y0, x1 - x0, y1 - y0])
+    }
+
+    fn state(&mut self) -> String {
+        let t = self.times;
+        let opt = |v: Option<f64>| v.map_or_else(|| "null".to_owned(), |v| fixed(v, 1));
+        let rect = self.card_rect.map_or_else(
+            || "null".to_owned(),
+            |[x, y, w, h]| {
+                format!(
+                    "{{\"x\":{},\"y\":{},\"w\":{},\"h\":{}}}",
+                    fixed(x, 2),
+                    fixed(y, 2),
+                    fixed(w, 2),
+                    fixed(h, 2)
+                )
+            },
+        );
+        let (tex, buf) = self
+            .r
+            .as_ref()
+            .map_or((0.0, 0.0), |r| (r.bytes_tex, r.bytes_buf));
+        format!(
+            "{{\"quadros\":{},\"chamadas\":{},\"desenhos\":{},\"cpu_ms\":{},\"perdido\":{},\"mapa\":{},\"artes\":{},\
+             \"primeiro_quadro_ms\":{},\"mapa_ms\":{},\"artes_ms\":{},\"restaurado_ms\":{},\"qualidade\":{},\
+             \"largura\":{},\"altura\":{},\"pecas\":{},\"camada\":{},\"textura_bytes\":{},\"buffer_bytes\":{},\
+             \"cartao\":{rect},\"selecionada\":{},\"sob_o_ponteiro\":{},\"software\":{},\"inicio\":[{},{},{},{}]}}",
+            self.stats.frames,
+            self.stats.calls,
+            self.stats.draws,
+            fixed(self.stats.cpu_ms, 2),
+            self.r.is_none(),
+            t.map_full.is_some(),
+            t.arts_full.is_some(),
+            opt(t.first_frame),
+            opt(t.map_full),
+            opt(t.arts_full),
+            opt(t.restored_ms),
+            self.quality,
+            self.size.0,
+            self.size.1,
+            self.scene.pieces.len(),
+            self.cfg.layer,
+            fixed(tex, 0),
+            fixed(buf, 0),
+            self.scene
+                .selected
+                .map_or_else(|| "null".to_owned(), |i| i.to_string()),
+            self.scene
+                .hovered
+                .map_or_else(|| "null".to_owned(), |i| i.to_string()),
+            self.software,
+            fixed(t.start[0], 1),
+            fixed(t.start[1], 1),
+            fixed(t.start[2], 1),
+            fixed(t.start[3], 1),
+        )
+    }
+}

@@ -87,6 +87,9 @@ const itens = [
   // O WebAssembly próprio da calculadora de recompensa (só `recompensa/` o baixa; tarefa 067).
   medir('WebAssembly da recompensa (`pkg/centelha_recompensa_bg.wasm`)', [join(dist, 'pkg', 'centelha_recompensa_bg.wasm')]),
   medir('cola JS da recompensa (`pkg/centelha_recompensa.js`)', [join(dist, 'pkg', 'centelha_recompensa.js')]),
+  // O WebAssembly do Grid local (só `grid/` o baixa; tarefa G003).
+  medir('WebAssembly do Grid (`pkg/centelha_grid_bg.wasm`)', [join(dist, 'pkg', 'centelha_grid_bg.wasm')]),
+  medir('cola JS do Grid (`pkg/centelha_grid.js`)', [join(dist, 'pkg', 'centelha_grid.js')]),
   medir('HTML do combate (`regras/combate/index.html`)', [join(dist, 'regras', 'combate', 'index.html')]),
   // Cada arquivo com gzip à parte (é como o servidor manda), somados.
   medir('índice da busca (`pagefind/`, todos os arquivos)', existsSync(pagefind) ? arquivos(pagefind) : []),

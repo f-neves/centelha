@@ -398,6 +398,9 @@ const ORACLE = `(table, col, dir) => {
 // comparação fica a mesma.
 // O que a ilha das abas dos Efeitos esconde ou abre depois de montar: desfeito
 // para comparar o texto com o de antes das ilhas, e refeito depois.
+// O limite da diferença média por canal (0 a 255) entre a ilustração no cartão e a original, as duas a 48 px.
+const GRID_CARD_DIFF = 12;
+
 const UNDO_ISLAND_VIEW = `(() => {
   const saved = [];
   document.querySelectorAll('.ef-grupo, .ef-grupo-tit, .ef-grupo-sub').forEach((e) => { saved.push([e, 'hidden', e.hidden]); e.hidden = false; });
@@ -409,7 +412,7 @@ const UNDO_ISLAND_VIEW = `(() => {
   // A ficha escreve a barra de XP, o seletor e a linha da Raça, as bolinhas
   // e os Derivados a partir da ficha guardada: volta ao que o gerador
   // escreveu.
-  for (const [sel, text] of [['#xpSpent', '0'], ['#xpRem', '1500'], ['#xpBreak', ''], ['#raca-info', ''], ['#raca-sel', ''], ['#attrs', ''], ['#power', ''], ['#skills', ''], ['#secondary', ''], ['#artes', ''], ['#efeitos-esp', ''], ['#antecedentes', ''], ['#eq-arsenal', ''], ['#eq-arsenal-add', ''], ['#eq-armaduras', ''], ['#eq-armaduras-add', ''], ['#eq-absorcao', ''], ['div.panel#combate', ''], ['#eq-bolsas', ''], ['#corpo-massa-nota', ''], ['#forca-arremesso', ''], ['#fvitais', ''], ['#fx-xp', ''], ['#derived', ''], ['#deriv-toggle', 'Expandir'], ['#ed-titulo', 'Editar criatura'], ['#ed-der', ''], ['#ed-validacao', ''], ['#ed-problemas', ''], ['#ed-status', '']]) {
+  for (const [sel, text] of [['#xpSpent', '0'], ['#xpRem', '1500'], ['#xpBreak', ''], ['#raca-info', ''], ['#raca-sel', ''], ['#attrs', ''], ['#power', ''], ['#skills', ''], ['#secondary', ''], ['#artes', ''], ['#efeitos-esp', ''], ['#antecedentes', ''], ['#eq-arsenal', ''], ['#eq-arsenal-add', ''], ['#eq-armaduras', ''], ['#eq-armaduras-add', ''], ['#eq-absorcao', ''], ['div.panel#combate', ''], ['#eq-bolsas', ''], ['#corpo-massa-nota', ''], ['#forca-arremesso', ''], ['#fvitais', ''], ['#fx-xp', ''], ['#derived', ''], ['#deriv-toggle', 'Expandir'], ['#ed-titulo', 'Editar criatura'], ['#ed-der', ''], ['#ed-validacao', ''], ['#ed-problemas', ''], ['#ed-status', ''], ['#grid-qualidade', ''], ['#grid-passo', '']]) {
     const e = document.querySelector(sel);
     if (e) { saved.push([e, 'innerHTML', e.innerHTML]); e.innerHTML = text; }
   }
@@ -484,6 +487,9 @@ const SESSION_KEY = storageKeyFor(fakeAuth.url);
 const server = await serve(dist, base, { transformHtml: fakeMetaTransform(fakeAuth.url, FAKE_ANON) });
 // Abas em segundo plano não podem ter o relógio nem o desenho freados.
 const browser = await launch(undefined, [
+  // O Grid local desenha em WebGL2 (tarefa G003): sem placa de vídeo (o CI), o Chrome só cria o contexto com o
+  // SwiftShader liberado (a queda automática para ele saiu no Chrome 137).
+  '--enable-unsafe-swiftshader',
   '--disable-background-timer-throttling',
   '--disable-backgrounding-occluded-windows',
   '--disable-renderer-backgrounding',
@@ -1008,6 +1014,12 @@ async function checkPage(contextId, rel, ctx, sheetPart) {
   if (rel === 'marcadores/') problems.push(...(await checkMarkersPage(contextId, ctx, page, url)));
   if (rel === 'recompensa/') problems.push(...(await checkRewardPage(page)));
   if (rel === 'armorium/') problems.push(...(await checkArmoriumPage(page)));
+  // 4h3. O Grid local (tarefa G003).
+  if (rel === 'grid/') {
+    const t = Date.now();
+    problems.push(...(await checkGridPage(contextId, ctx, page, url)));
+    ctx.times.push(`grid ${((Date.now() - t) / 1000).toFixed(1)}`);
+  }
 
   // 4i. A busca (por último: escolher um resultado sai da página).
   problems.push(...(await checkSearch(page, rel)));
@@ -5171,15 +5183,110 @@ async function checkRoller(page) {
 }
 
 /**
- * Cada página baixa um WebAssembly só: `ficha/`, `bestiario/`, `bestiario/editor/` e `recompensa/` o seu, o resto
+ * `grid/`, o Grid local (tarefa G003): o desenho em WebGL2 da cena fixa.
+ * - a página abre, a ilha liga o desenho, o mapa e as ilustrações sobem, e o quadro tem de 4 a 7 chamadas de
+ *   desenho e menos de 50 chamadas WebGL (plano do Grid, §6.1);
+ * - desenho sob demanda: parada, a cena não pinta nenhum quadro em 1,5 s; arrastar a câmera pinta, e ao soltar
+ *   para de novo;
+ * - a perda de contexto (`WEBGL_lose_context`): a cena volta sem recarregar;
+ * - o teste de imagem (`?teste=cartao`, um cartão só, de frente): a ilustração no cartão tem a proporção da
+ *   original e, reduzida a 48 px de largura, a mesma imagem (a diferença média por canal fica abaixo do limite):
+ *   nem esticada nem cortada (regra 9).
+ */
+async function checkGridPage(contextId, ctx, page, url) {
+  const problems = [];
+  const say = (m) => problems.push(`grid, ${m}`);
+  const STATE = "(window.centelhaGrid ? JSON.parse(window.centelhaGrid.estado()) : null)";
+  const error = await page.eval("(() => { const e = document.getElementById('grid-erro'); return e && !e.hidden ? e.textContent : null; })()");
+  if (error) { say(`o desenho não ligou: ${error}`); return problems; }
+  if ((await until(page, `(() => { const s = ${STATE}; return !!s && s.mapa && s.artes; })()`, 30000)) === null) {
+    say(`o mapa e as ilustrações não subiram em 30 s: ${JSON.stringify(await page.eval(STATE))}`);
+    return problems;
+  }
+  const quiet = () => new Promise((ok) => setTimeout(ok, 1500));
+  // Parada: a contagem de quadros não anda (o último quadro da subida já saiu).
+  await quiet();
+  let s = await page.eval(STATE);
+  if (s.desenhos < 4 || s.desenhos > 7) say(`o quadro teve ${s.desenhos} chamadas de desenho (de 4 a 7)`);
+  if (s.chamadas >= 50) say(`o quadro teve ${s.chamadas} chamadas WebGL (menos de 50)`);
+  if (s.pecas !== 30) say(`a cena tem ${s.pecas} peças, e não 30`);
+  await quiet();
+  const still = await page.eval(STATE);
+  if (still.quadros !== s.quadros) say(`parada, a cena pintou ${still.quadros - s.quadros} quadros em 1,5 s (o desenho é sob demanda)`);
+  // Arrastar a câmera pinta; soltar para.
+  const box = await page.eval("(() => { const c = document.getElementById('grid-tela'); c.scrollIntoView({ block: 'center', behavior: 'instant' }); const r = c.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()");
+  await page.send('Input.dispatchMouseEvent', { type: 'mousePressed', x: box.x, y: box.y, button: 'left', clickCount: 1 });
+  for (let i = 1; i <= 8; i++) {
+    await page.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: box.x + i * 12, y: box.y + i * 3, button: 'left', buttons: 1 });
+    await page.eval('new Promise((ok) => requestAnimationFrame(() => ok(true)))');
+  }
+  await page.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: box.x + 96, y: box.y + 24, button: 'left', clickCount: 1 });
+  const dragged = await page.eval(STATE);
+  if (dragged.quadros <= still.quadros) say('arrastar a câmera não pintou nenhum quadro');
+  await quiet();
+  const settled = await page.eval(STATE);
+  await quiet();
+  const after = await page.eval(STATE);
+  if (after.quadros !== settled.quadros) say(`depois de soltar, a cena seguiu pintando (${after.quadros - settled.quadros} quadros em 1,5 s)`);
+  // A perda de contexto e a volta, sem recarregar.
+  const lost = await page.eval("(() => { const gl = document.getElementById('grid-tela').getContext('webgl2'); const x = gl && gl.getExtension('WEBGL_lose_context'); if (!x) return false; x.loseContext(); setTimeout(() => x.restoreContext(), 50); return true; })()");
+  if (!lost) say('sem WEBGL_lose_context para a prova da perda de contexto');
+  else if ((await until(page, `(() => { const s = ${STATE}; return !!s && !s.perdido && s.restaurado_ms !== null; })()`, 10000)) === null) say(`a cena não voltou da perda de contexto em 10 s: ${JSON.stringify(await page.eval(STATE))}`);
+  else {
+    s = await page.eval(STATE);
+    if (s.restaurado_ms > 5000) say(`a volta da perda de contexto levou ${s.restaurado_ms} ms`);
+    if (s.desenhos < 4 || s.desenhos > 7) say(`depois da volta, o quadro teve ${s.desenhos} chamadas de desenho`);
+  }
+  problems.push(...(await checkGridCard(contextId, ctx, url)));
+  return problems;
+}
+
+/** O teste de imagem do Grid: um cartão só, de frente (`?teste=cartao`). */
+async function checkGridCard(contextId, ctx, url) {
+  const problems = [];
+  const say = (m) => problems.push(`grid, o teste de imagem: ${m}`);
+  const { page } = await openWithIslands(contextId, ctx, `${url}?teste=cartao`);
+  try {
+    if ((await until(page, "(() => { const s = window.centelhaGrid && JSON.parse(window.centelhaGrid.estado()); return !!s && s.artes && !!s.cartao; })()", 30000)) === null) {
+      say('a ilustração do cartão não subiu em 30 s');
+      return problems;
+    }
+    const r = await page.eval(`(async () => {
+      const s = JSON.parse(window.centelhaGrid.estado());
+      const r = s.cartao;
+      const cv = document.getElementById('grid-tela');
+      const k = cv.width / cv.clientWidth;
+      const a = JSON.parse(document.getElementById('grid-dados').textContent).artes[0];
+      const img = new Image();
+      img.src = a.src;
+      await img.decode();
+      const W = 48, H = Math.max(1, Math.round(48 * r.h / r.w));
+      const read = (draw) => { const c = new OffscreenCanvas(W, H).getContext('2d'); draw(c); return c.getImageData(0, 0, W, H).data; };
+      const got = read((c) => c.drawImage(cv, r.x * k, r.y * k, r.w * k, r.h * k, 0, 0, W, H));
+      const want = read((c) => { c.fillStyle = 'rgb(222, 207, 171)'; c.fillRect(0, 0, W, H); c.drawImage(img, 0, 0, W, H); });
+      let sum = 0;
+      for (let i = 0; i < got.length; i += 4) for (let j = 0; j < 3; j++) sum += Math.abs(got[i + j] - want[i + j]);
+      return { aspect: r.w / r.h, want: a.w / a.h, diff: sum / (W * H * 3), rect: r };
+    })()`);
+    if (Math.abs(r.aspect / r.want - 1) > 0.02) say(`a ilustração no cartão tem proporção ${r.aspect.toFixed(3)}, e a original ${r.want.toFixed(3)} (esticada)`);
+    if (!(r.diff < GRID_CARD_DIFF)) say(`a ilustração no cartão difere da original: diferença média de ${r.diff.toFixed(1)} por canal (limite ${GRID_CARD_DIFF}; cortada ou esticada)`);
+  } finally {
+    await page.close();
+    ctx.opened.splice(ctx.opened.indexOf(page), 1);
+  }
+  return problems;
+}
+
+/**
+ * Cada página baixa um WebAssembly só: `ficha/`, `bestiario/`, `bestiario/editor/`, `recompensa/` e `grid/` o seu, o resto
  * o comum. A página `entrar/` baixa também o da conta (`centelha_conta_bg.wasm`, tarefa 081, ADR 0009), e só ela: a
  * barra das outras páginas só o carrega no clique em "Sair".
  */
 async function checkWasm(page) {
   const got = await page.eval("performance.getEntriesByType('resource').map((r) => r.name.split('?')[0]).filter((n) => n.endsWith('.wasm') && n.includes('/pkg/')).map((n) => n.split('/').pop())");
-  const [sheet, bestiary, editor, reward] = await page.eval("[!!document.getElementById('ficha-regras'), !!document.querySelector('.besta-list'), !!document.getElementById('editor-regras'), !!document.querySelector('.recompensa')]");
+  const [sheet, bestiary, editor, reward, grid] = await page.eval("[!!document.getElementById('ficha-regras'), !!document.querySelector('.besta-list'), !!document.getElementById('editor-regras'), !!document.querySelector('.recompensa'), !!document.getElementById('grid-tela')]");
   const entrar = await page.eval("!!document.getElementById('entrar-form')");
-  const want = sheet ? 'centelha_ficha_bg.wasm' : bestiary ? 'centelha_bestiario_bg.wasm' : editor ? 'centelha_bestiario_editor_bg.wasm' : reward ? 'centelha_recompensa_bg.wasm' : 'centelha_web_bg.wasm';
+  const want = sheet ? 'centelha_ficha_bg.wasm' : bestiary ? 'centelha_bestiario_bg.wasm' : editor ? 'centelha_bestiario_editor_bg.wasm' : reward ? 'centelha_recompensa_bg.wasm' : grid ? 'centelha_grid_bg.wasm' : 'centelha_web_bg.wasm';
   const wanted = (entrar ? [want, 'centelha_conta_bg.wasm'] : [want]).sort();
   if (JSON.stringify([...got].sort()) !== JSON.stringify(wanted)) return [`WebAssembly baixado: ${JSON.stringify(got)}; esperado só ${wanted.join(' e ')}`];
   return [];
