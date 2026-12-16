@@ -4177,6 +4177,9 @@ async function checkBestiaryGallery(page, part) {
     if (part === 'carrossel' && !diff.exceptions['Tab preso']) say('o carrossel: o passo do Tab não foi conferido (exceção "Tab preso")');
     if (part === 'carrossel' && !diff.exceptions['foco no diálogo']) say('o carrossel: nenhum passo com o foco dentro do diálogo (exceção "foco no diálogo")');
     if (!diff.exceptions['foco na lupa']) say(`o ${parts.join(' e o ')}: nenhum passo com o foco na lupa (exceção "foco na lupa")`);
+    // o atalho do visor (16/12/2026); o andar que fica no visor tem prova
+    // própria no bloco "o visor com as imagens da criatura ao lado"
+    if (part === 'andar' && !diff.exceptions['setas do visor']) say('o andar: nenhum passo com os botões do visor conferidos (exceção "setas do visor")');
     if (part === 'carrossel') problems.push(...(await checkGalleryDialogs(page)));
   }
   // o carrossel termina aqui; as provas sem referência dele são do carrossel 2
@@ -4508,6 +4511,40 @@ async function checkBestiaryViewer(page, part) {
       const again = await page.eval(LB);
       if (!again.open || again.zoom) say(`o zoom do visor: aberto de novo, ${JSON.stringify(again)} (o zoom tinha de sair)`);
       await bestiaryPress(page, 'Escape', 'Escape', 27);
+    }
+  }
+  // o visor com as imagens da criatura ao lado (pedido do autor de
+  // 16/12/2026): aberto pela imagem do carrossel do aasimar, mostra todas as
+  // imagens dele na coluna; ↓ e o clique numa miniatura trocam a imagem; →
+  // abre a criatura seguinte no próprio visor, e o carrossel fecha
+  {
+    const LB = `(() => { const d = document.getElementById('lightbox'), m = document.getElementById('lb-minis'), all = [...m.querySelectorAll('.lb-mini')];
+      return { open: d.open, gal: document.getElementById('galeria').open, src: document.getElementById('lb-img').getAttribute('src'), cap: document.getElementById('lb-cap').textContent,
+        minis: m.hidden ? 0 : all.length, at: all.findIndex((b) => b.classList.contains('atual')), current: all.filter((b) => b.getAttribute('aria-current') === 'true').length,
+        side: m.hidden ? null : m.getBoundingClientRect().left >= document.querySelector('#lightbox .lb-moldura').getBoundingClientRect().right - 0.5 };
+    })()`;
+    const total = await page.eval("(() => { const i = document.querySelector('#aasimar .arte img[data-galeria]'); return i ? JSON.parse(i.dataset.galeria).itens.length : 0; })()");
+    if (total < 2) say('o visor com as imagens: o aasimar sem data-galeria');
+    else if ((await bestiaryClickAt(page, '#aasimar .arte img')) !== true || (await until(page, "document.getElementById('galeria').open")) === null) say('o visor com as imagens: o carrossel do aasimar não abriu');
+    else {
+      await bestiaryClickAt(page, '#gal-img');
+      if ((await until(page, "document.getElementById('lightbox').open && !document.getElementById('lb-minis').hidden")) === null) say(`o visor com as imagens: a imagem do carrossel não abriu o visor com as miniaturas (${JSON.stringify(await page.eval(LB))})`);
+      let a = await page.eval(LB);
+      if (a.minis !== total || a.at !== 0 || a.current !== 1 || a.side !== true) say(`o visor com as imagens: ${JSON.stringify(a)} (eram ${total} miniaturas à direita da imagem, a primeira marcada)`);
+      const first = a.src;
+      await bestiaryPress(page, 'ArrowDown', 'ArrowDown', 40);
+      if ((await until(page, `(${LB}).at === 1`)) === null) say(`o visor com as imagens: ↓ não passou à segunda (${JSON.stringify(await page.eval(LB))})`);
+      if ((await page.eval(LB)).src === first) say('o visor com as imagens: ↓ não trocou a imagem');
+      await bestiaryClickAt(page, '#lb-minis .lb-mini:nth-child(1)');
+      if ((await until(page, `(${LB}).at === 0 && (${LB}).src === ${JSON.stringify(first)}`)) === null) say(`o visor com as imagens: o clique na primeira miniatura não voltou a ela (${JSON.stringify(await page.eval(LB))})`);
+      if (!(await page.eval(LB)).open) say('o visor com as imagens: o clique na miniatura fechou o visor');
+      const name = (await page.eval(LB)).cap;
+      await bestiaryPress(page, 'ArrowRight', 'ArrowRight', 39);
+      if ((await until(page, `(${LB}).open && !(${LB}).gal && (${LB}).cap !== ${JSON.stringify(name)}`)) === null) say(`o visor com as imagens: → não abriu a criatura seguinte no visor (${JSON.stringify(await page.eval(LB))})`);
+      await bestiaryPress(page, 'ArrowLeft', 'ArrowLeft', 37);
+      if ((await until(page, `(${LB}).open && (${LB}).cap === ${JSON.stringify(name)} && (${LB}).minis === ${total}`)) === null) say(`o visor com as imagens: ← não voltou ao aasimar com as miniaturas (${JSON.stringify(await page.eval(LB))})`);
+      await bestiaryPress(page, 'Escape', 'Escape', 27);
+      await until(page, "!document.getElementById('lightbox').open");
     }
   }
   // por último (recarrega a página), com movimento reduzido: nenhuma faísca

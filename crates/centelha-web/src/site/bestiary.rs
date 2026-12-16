@@ -781,12 +781,18 @@ fn stats_view(stats: Vec<Stat>) -> impl IntoView {
 /// Os botões de andar entre criaturas do visor (`lb`) e do carrossel
 /// (`gal`); a ilha escreve o nome da vizinha, o `title` e o `aria-label`.
 fn creature_nav(prefix: &'static str) -> impl IntoView {
+    // no visor (`lb`), as setas sozinhas também andam (pedido do autor de 16/12/2026)
+    let (back, ahead) = if prefix == "lb" {
+        ("ArrowLeft Shift+ArrowLeft", "ArrowRight Shift+ArrowRight")
+    } else {
+        ("Shift+ArrowLeft", "Shift+ArrowRight")
+    };
     view! {
         <nav class="crt-nav" aria-label="Trocar de criatura">
-            <button type="button" class="crt-btn crt-ant" id=format!("{prefix}-crt-ant") aria-keyshortcuts="Shift+ArrowLeft">
+            <button type="button" class="crt-btn crt-ant" id=format!("{prefix}-crt-ant") aria-keyshortcuts=back>
                 <span class="crt-rot">"‹ Criatura anterior"</span><span class="crt-nome"></span>
             </button>
-            <button type="button" class="crt-btn crt-prox" id=format!("{prefix}-crt-prox") aria-keyshortcuts="Shift+ArrowRight">
+            <button type="button" class="crt-btn crt-prox" id=format!("{prefix}-crt-prox") aria-keyshortcuts=ahead>
                 <span class="crt-rot">"Próxima criatura ›"</span><span class="crt-nome"></span>
             </button>
         </nav>
@@ -1164,6 +1170,9 @@ pub fn BestiaryPage(data: Bestiary) -> impl IntoView {
                 <figcaption id="lb-cap" class="cinzel" aria-live="polite"></figcaption>
                 {creature_nav("lb")}
             </figure>
+            // as outras imagens da mesma criatura (a ilha preenche; pedido do
+            // autor de 16/12/2026)
+            <div class="lb-minis" id="lb-minis" role="group" aria-label="Imagens da criatura" hidden></div>
         </dialog>
         // O carrossel: vazio até alguém abrir; a ilha o preenche com o
         // `data-galeria` do card. Fora do índice da busca: os rótulos dos
