@@ -3,7 +3,8 @@
 use std::collections::BTreeMap;
 
 use centelha_grid::geometry::length_millis;
-use centelha_grid::tick::{Body, Order, resolve_tick};
+use centelha_grid::path::{Wall, check_path};
+use centelha_grid::tick::{Body, Field, Order, resolve_tick};
 use centelha_grid::{Point, Shape};
 use proptest::prelude::*;
 
@@ -61,7 +62,7 @@ fn crossing_paths_pass_when_nobody_interferes() {
                 },
             ),
         ]);
-        let out = resolve_tick(&bodies, &orders);
+        let out = resolve_tick(&bodies, &orders, Field::default());
         assert_eq!(at(&out, 1), p(1000, 500));
         assert_eq!(at(&out, 2), p(500, 1000));
     }
@@ -87,7 +88,7 @@ fn approaching_each_other_meets_at_combat_distance_by_speed() {
             },
         ),
     ]);
-    let out = resolve_tick(&bodies, &orders);
+    let out = resolve_tick(&bodies, &orders, Field::default());
     let (a, b) = (at(&out, 1), at(&out, 2));
     assert!(
         (100..=102).contains(&edge(a, b)),
@@ -109,7 +110,7 @@ fn approaching_a_standing_target_stops_at_reach() {
             speed: 2000,
         },
     )]);
-    let out = resolve_tick(&bodies, &orders);
+    let out = resolve_tick(&bodies, &orders, Field::default());
     assert!((100..=101).contains(&edge(at(&out, 1), p(1000, 0))));
     // sem passo suficiente, anda o passo inteiro
     let short = BTreeMap::from([(
@@ -119,10 +120,16 @@ fn approaching_a_standing_target_stops_at_reach() {
             speed: 300,
         },
     )]);
-    assert_eq!(at(&resolve_tick(&bodies, &short), 1), p(300, 0));
+    assert_eq!(
+        at(&resolve_tick(&bodies, &short, Field::default()), 1),
+        p(300, 0)
+    );
     // já dentro do alcance: não anda
     let close = BTreeMap::from([(1, body(0, 0, 0, 100)), (2, body(120, 0, 1, 100))]);
-    assert_eq!(at(&resolve_tick(&close, &orders), 1), p(0, 0));
+    assert_eq!(
+        at(&resolve_tick(&close, &orders, Field::default()), 1),
+        p(0, 0)
+    );
 }
 
 #[test]
@@ -134,7 +141,7 @@ fn same_spot_between_enemies_goes_to_the_stronger() {
         (1, Order::GoTo { dest, speed: 1000 }),
         (2, Order::GoTo { dest, speed: 1000 }),
     ]);
-    let out = resolve_tick(&bodies, &orders);
+    let out = resolve_tick(&bodies, &orders, Field::default());
     assert_eq!(at(&out, 2), dest, "o mais forte fica");
     let e = edge(at(&out, 1), dest);
     assert!((0..=2).contains(&e), "o mais fraco fica encostado: {e}");
@@ -149,7 +156,7 @@ fn same_spot_with_equal_strength_nobody_keeps_it() {
         (1, Order::GoTo { dest, speed: 1000 }),
         (2, Order::GoTo { dest, speed: 1000 }),
     ]);
-    let out = resolve_tick(&bodies, &orders);
+    let out = resolve_tick(&bodies, &orders, Field::default());
     let (a, b) = (at(&out, 1), at(&out, 2));
     assert_ne!(a, dest);
     assert_ne!(b, dest);
@@ -168,7 +175,7 @@ fn allies_never_end_on_each_other() {
         (1, Order::GoTo { dest, speed: 1000 }),
         (2, Order::GoTo { dest, speed: 1000 }),
     ]);
-    let out = resolve_tick(&bodies, &orders);
+    let out = resolve_tick(&bodies, &orders, Field::default());
     assert!(edge(at(&out, 1), at(&out, 2)) <= 2);
     assert!(edge(at(&out, 1), at(&out, 2)) == 0 || at(&out, 1) != at(&out, 2));
     let s = |q| Shape::circle(q, 25).unwrap_or_else(|_| bad("forma"));
@@ -187,7 +194,10 @@ fn ending_over_a_fallen_token_is_allowed() {
             speed: 1000,
         },
     )]);
-    assert_eq!(at(&resolve_tick(&bodies, &orders), 1), p(500, 0));
+    assert_eq!(
+        at(&resolve_tick(&bodies, &orders, Field::default()), 1),
+        p(500, 0)
+    );
 }
 
 #[test]
@@ -210,9 +220,63 @@ fn following_aims_where_the_target_started() {
             },
         ),
     ]);
-    let out = resolve_tick(&bodies, &orders);
+    let out = resolve_tick(&bodies, &orders, Field::default());
     assert_eq!(at(&out, 1), p(300, 0));
     assert_eq!(at(&out, 2), p(1300, 0));
+}
+
+#[test]
+fn difficult_ground_halves_the_walk() {
+    // 10 m de passo; os 4 m do meio são terreno difícil: 3 m + 4 m (custo 8) não cabem, anda 3 m + 3,5 m
+    let bodies = BTreeMap::from([(1, body(0, 0, 0, 100))]);
+    let mud = vec![vec![p(300, -500), p(700, -500), p(700, 500), p(300, 500)]];
+    let field = Field {
+        walls: &[],
+        difficult: &mud,
+    };
+    let orders = BTreeMap::from([(
+        1,
+        Order::GoTo {
+            dest: p(2000, 0),
+            speed: 1000,
+        },
+    )]);
+    assert_eq!(at(&resolve_tick(&bodies, &orders, field), 1), p(650, 0));
+    // sem o terreno, anda os 10 m
+    assert_eq!(
+        at(&resolve_tick(&bodies, &orders, Field::default()), 1),
+        p(1000, 0)
+    );
+}
+
+#[test]
+fn walls_and_still_tokens_stop_the_walk() {
+    // muro de 10 cm de espessura em x = 500: a peça de raio 25 encosta nele (centro em 470)
+    let wall = [Wall::new(p(500, -1000), p(500, 1000), 10).unwrap_or_else(|_| bad("muro"))];
+    let field = Field {
+        walls: &wall,
+        difficult: &[],
+    };
+    let bodies = BTreeMap::from([(1, body(0, 0, 0, 100))]);
+    let orders = BTreeMap::from([(
+        1,
+        Order::GoTo {
+            dest: p(1000, 0),
+            speed: 1000,
+        },
+    )]);
+    let end = at(&resolve_tick(&bodies, &orders, field), 1);
+    assert!((469..=470).contains(&end.x()) && end.y() == 0, "{end:?}");
+    // uma peça de pé parada no caminho barra; caída, não
+    let mut still = body(500, 0, 1, 100);
+    let with = |b: Body| BTreeMap::from([(1, body(0, 0, 0, 100)), (2, b)]);
+    let end = at(&resolve_tick(&with(still), &orders, Field::default()), 1);
+    assert!((449..=450).contains(&end.x()), "{end:?}");
+    still.standing = false;
+    assert_eq!(
+        at(&resolve_tick(&with(still), &orders, Field::default()), 1),
+        p(1000, 0)
+    );
 }
 
 proptest! {
@@ -224,7 +288,7 @@ proptest! {
         let bodies = BTreeMap::from([(1, body(x1, y1, 0, 100)), (2, body(x2, y2, 1, 100))]);
         let o1 = if approach { Order::Approach { target: 2, speed: s1 } } else { Order::GoTo { dest: p(x2, y1), speed: s1 } };
         let orders = BTreeMap::from([(1, o1), (2, Order::GoTo { dest: p(x1, y2), speed: s2 })]);
-        let out = resolve_tick(&bodies, &orders);
+        let out = resolve_tick(&bodies, &orders, Field::default());
         // sem disputa de lugar, ninguém anda mais que o passo (com 1 cm de folga por componente)
         let a = at(&out, 1);
         let b = at(&out, 2);
@@ -256,9 +320,30 @@ proptest! {
                 (a, order(b, p(x2, y2), s1)),
                 (b, Order::GoTo { dest: p(x1, y1), speed: s2 }),
             ]);
-            let out = resolve_tick(&bodies, &orders);
+            let out = resolve_tick(&bodies, &orders, Field::default());
             (at(&out, a), at(&out, b))
         };
         prop_assert_eq!(run(1, 2), run(2, 1));
+    }
+
+    #[test]
+    fn nobody_ends_inside_a_wall(
+        x1 in -1500..1500i32, y1 in -1500..1500i32, x2 in -1500..1500i32, y2 in -1500..1500i32,
+        wx in -800..800i32, wy in -800..800i32, wl in 0..1500i32, vertical in any::<bool>(),
+        s1 in 0..1500i32, s2 in 0..1500i32, f1 in 0..3u32, f2 in 0..3u32,
+    ) {
+        let (a, b) = if vertical { (p(wx, wy), p(wx, wy + wl)) } else { (p(wx, wy), p(wx + wl, wy)) };
+        let walls = [Wall::new(a, b, 20).unwrap_or_else(|_| bad("muro"))];
+        let field = Field { walls: &walls, difficult: &[] };
+        let clear = |q: Point| check_path(25, &[q, q], &walls, &[], &[]).is_ok();
+        prop_assume!(clear(p(x1, y1)) && clear(p(x2, y2)));
+        let bodies = BTreeMap::from([(1, body(x1, y1, 0, f1)), (2, body(x2, y2, 1, f2))]);
+        let orders = BTreeMap::from([
+            (1, Order::GoTo { dest: p(x2, y2), speed: s1 }),
+            (2, Order::GoTo { dest: p(x1, y1), speed: s2 }),
+        ]);
+        let out = resolve_tick(&bodies, &orders, field);
+        prop_assert!(clear(at(&out, 1)), "{:?}", at(&out, 1));
+        prop_assert!(clear(at(&out, 2)), "{:?}", at(&out, 2));
     }
 }

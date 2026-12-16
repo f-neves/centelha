@@ -17,6 +17,7 @@
 use std::collections::BTreeMap;
 
 use crate::geometry::{Point, Shape, length_millis};
+use crate::path::{Wall, check_path, segment_pieces};
 
 /// O maior passo de um subpasso, em centímetros.
 const MAX_SUBSTEP_CM: i32 = 25;
@@ -80,20 +81,114 @@ impl Order {
     }
 }
 
-fn shape(b: &Body, pos: Point) -> Option<Shape> {
-    Shape::circle(pos, b.radius).ok()
+/// O chão do Tick (CB8): os muros e o terreno difícil.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct Field<'a> {
+    /// Os muros: ninguém atravessa nem termina dentro de um.
+    pub walls: &'a [Wall],
+    /// As regiões de terreno difícil (polígonos), onde o passo custa o dobro.
+    pub difficult: &'a [Vec<Point>],
 }
 
-/// A posição depois de andar `speed · u / units` centímetros de `start` para `goal`, sem passar do destino.
-fn along(start: Point, goal: Point, speed: i32, u: i64, units: i64) -> Point {
-    let (dx, dy) = (goal.x() - start.x(), goal.y() - start.y());
-    let len = i128::from(length_millis(dx, dy));
-    if len == 0 || units == 0 {
-        return start;
+/// O trajeto de uma peça no Tick: a reta do começo ao destino, os pedaços com o custo de cada um, e o teto do
+/// gasto (o passo, ou menos se um muro ou uma peça parada estiver no caminho), tudo em milésimos de centímetro.
+#[derive(Debug, Clone)]
+struct Track {
+    start: Point,
+    goal: Point,
+    full: u64,
+    pieces: Vec<(u64, bool)>,
+    cap: u64,
+    speed_millis: u64,
+}
+
+impl Track {
+    fn new(start: Point, goal: Point, speed: i32, field: Field<'_>) -> Self {
+        let full = length_millis(goal.x() - start.x(), goal.y() - start.y());
+        let pieces = segment_pieces(start, goal, field.difficult).unwrap_or_default();
+        let speed_millis = u64::try_from(speed).unwrap_or(0) * 1000;
+        Self {
+            start,
+            goal,
+            full,
+            pieces,
+            cap: speed_millis,
+            speed_millis,
+        }
     }
-    let walked = (i128::from(speed) * 1000 * i128::from(u) / i128::from(units)).min(len);
-    let step = |d: i32| i32::try_from(i128::from(d) * walked / len).unwrap_or(0);
-    Point::new(start.x() + step(dx), start.y() + step(dy)).unwrap_or(start)
+
+    /// A posição depois de gastar `spent` (milésimos de centímetro de passo), sem passar do destino nem do teto.
+    fn at_cost(&self, spent: u64) -> Point {
+        let mut left = spent.min(self.cap);
+        let mut walked: u64 = 0;
+        for &(len, doubled) in &self.pieces {
+            let cost = if doubled { len.saturating_mul(2) } else { len };
+            if left >= cost {
+                left -= cost;
+                walked = walked.saturating_add(len);
+            } else {
+                walked = walked.saturating_add(if doubled { left / 2 } else { left });
+                break;
+            }
+        }
+        lerp(self.start, self.goal, walked.min(self.full), self.full)
+    }
+
+    /// A posição no instante `u` de `units` do Tick: o gasto é proporcional ao tempo.
+    fn at(&self, u: i64, units: i64) -> Point {
+        if units <= 0 {
+            return self.start;
+        }
+        let u = u64::try_from(u.clamp(0, units)).unwrap_or(0);
+        let units = u64::try_from(units).unwrap_or(1);
+        let spent = u128::from(self.speed_millis) * u128::from(u) / u128::from(units);
+        self.at_cost(u64::try_from(spent).unwrap_or(u64::MAX))
+    }
+
+    /// Baixa o teto até o último gasto em que a peça, arrastada do começo, não invade muro nem peça parada.
+    fn limit(&mut self, radius: i32, field: Field<'_>, still: &[Shape]) {
+        let ok = |spent: u64| {
+            check_path(
+                radius,
+                &[self.start, self.at_cost(spent)],
+                field.walls,
+                still,
+                &[],
+            )
+            .is_ok()
+        };
+        if ok(self.cap) {
+            return;
+        }
+        let (mut lo, mut hi) = (0, self.cap);
+        if !ok(0) {
+            self.cap = 0; // já começou sobre o que barra: fica onde está
+            return;
+        }
+        while hi - lo > 1 {
+            let mid = lo + (hi - lo) / 2;
+            if ok(mid) {
+                lo = mid;
+            } else {
+                hi = mid;
+            }
+        }
+        self.cap = lo;
+    }
+}
+
+/// O ponto a `walked / full` do caminho de `a` a `b`, arredondado para o lado de `a`.
+fn lerp(a: Point, b: Point, walked: u64, full: u64) -> Point {
+    if full == 0 {
+        return a;
+    }
+    let (w, f) = (i128::from(walked), i128::from(full));
+    let step = |d: i32| i32::try_from(i128::from(d) * w / f).unwrap_or(0);
+    Point::new(a.x() + step(b.x() - a.x()), a.y() + step(b.y() - a.y())).unwrap_or(a)
+}
+
+fn shape(b: &Body, pos: Point) -> Option<Shape> {
+    Shape::circle(pos, b.radius).ok()
 }
 
 /// O destino da ordem, pelas posições do começo do Tick.
@@ -115,11 +210,13 @@ fn stop_distance(order: Order, body: &Body) -> Option<(u32, i32)> {
     }
 }
 
-/// CB5: resolve o movimento de um Tick simultâneo. Devolve a posição final de cada peça (as que não andam
-/// ficam onde estão). Ordens de peças que não existem são ignoradas.
+/// CB5 e CB8: resolve o movimento de um Tick simultâneo. Devolve a posição final de cada peça (as que não andam
+/// ficam onde estão). Cada peça anda em reta para o destino; o terreno difícil gasta o passo em dobro; muro e
+/// peça de pé que não anda barram (encostar pode). Ordens de peças que não existem são ignoradas.
 pub fn resolve_tick(
     bodies: &BTreeMap<u32, Body>,
     orders: &BTreeMap<u32, Order>,
+    field: Field<'_>,
 ) -> BTreeMap<u32, Point> {
     let mut cur: BTreeMap<u32, Point> = bodies.iter().map(|(id, b)| (*id, b.pos)).collect();
     let moving: Vec<(u32, Order, Point)> = orders
@@ -131,23 +228,38 @@ pub fn resolve_tick(
         })
         .collect();
     let max_speed = moving.iter().map(|(_, o, _)| o.speed()).max().unwrap_or(0);
-    let substeps = (i64::from(max_speed) + i64::from(MAX_SUBSTEP_CM) - 1)
-        / i64::from(MAX_SUBSTEP_CM).clamp(1, MAX_SUBSTEPS);
+    let substeps = ((i64::from(max_speed) + i64::from(MAX_SUBSTEP_CM) - 1)
+        / i64::from(MAX_SUBSTEP_CM))
+    .clamp(1, MAX_SUBSTEPS);
     let units = substeps * FINE;
+    // as peças de pé que não andam barram o caminho das outras, como os muros
+    let tracks: BTreeMap<u32, Track> = moving
+        .iter()
+        .filter_map(|(id, order, goal)| {
+            let body = bodies.get(id)?;
+            let still: Vec<Shape> = bodies
+                .iter()
+                .filter(|(o, b)| *o != id && b.standing && body.standing && !orders.contains_key(o))
+                .filter_map(|(_, b)| shape(b, b.pos))
+                .collect();
+            let mut t = Track::new(body.pos, *goal, order.speed(), field);
+            t.limit(body.radius, field, &still);
+            Some((*id, t))
+        })
+        .collect();
     let mut progress: BTreeMap<u32, i64> = moving.iter().map(|(id, _, _)| (*id, 0)).collect();
     let mut stopped: BTreeMap<u32, bool> = BTreeMap::new();
 
     for k in 1..=substeps {
         let snapshot = cur.clone();
         let stopped_before = stopped.clone();
-        for (id, order, goal) in &moving {
-            let (Some(body), Some(start)) = (bodies.get(id), bodies.get(id).map(|b| b.pos)) else {
+        for (id, order, _) in &moving {
+            let (Some(body), Some(track)) = (bodies.get(id), tracks.get(id)) else {
                 continue;
             };
             if stopped.get(id).copied().unwrap_or(false) {
                 continue;
             }
-            let speed = order.speed();
             let from = progress.get(id).copied().unwrap_or(0);
             let to = k * FINE;
             let mut reached = to;
@@ -157,19 +269,14 @@ pub fn resolve_tick(
             {
                 // onde o alvo está no mesmo instante u: parado, ele fica; andando, segue o caminho dele
                 // (as duas que vão uma contra a outra param no mesmo instante, cada uma na sua velocidade)
-                let target_move = moving
-                    .iter()
-                    .find(|(m, _, _)| *m == target)
+                let target_track = tracks
+                    .get(&target)
                     .filter(|_| !stopped_before.get(&target).copied().unwrap_or(false));
-                let target_at = |u: i64| match target_move {
-                    Some((_, o, g)) => along(tb.pos, *g, o.speed(), u, units),
-                    None => tpos,
-                };
+                let target_at = |u: i64| target_track.map_or(tpos, |t| t.at(u, units));
                 let near = |u: i64| {
-                    let (Some(me), Some(ts)) = (
-                        shape(body, along(start, *goal, speed, u, units)),
-                        shape(tb, target_at(u)),
-                    ) else {
+                    let (Some(me), Some(ts)) =
+                        (shape(body, track.at(u, units)), shape(tb, target_at(u)))
+                    else {
                         return false;
                     };
                     me.within(ts, dist).unwrap_or(false)
@@ -190,10 +297,10 @@ pub fn resolve_tick(
                 }
             }
             progress.insert(*id, reached);
-            cur.insert(*id, along(start, *goal, speed, reached, units));
+            cur.insert(*id, track.at(reached, units));
         }
     }
-    settle(bodies, &moving, &mut cur);
+    settle(bodies, &moving, field, &mut cur);
     cur
 }
 
@@ -201,6 +308,7 @@ pub fn resolve_tick(
 fn settle(
     bodies: &BTreeMap<u32, Body>,
     moving: &[(u32, Order, Point)],
+    field: Field<'_>,
     cur: &mut BTreeMap<u32, Point>,
 ) {
     let moved = |id: u32| moving.iter().any(|(m, _, _)| *m == id);
@@ -239,7 +347,7 @@ fn settle(
                 continue;
             };
             let loser = if winner == a { b } else { a };
-            displace(bodies, winner, loser, cur);
+            displace(bodies, winner, loser, field, cur);
         }
     }
 }
@@ -253,16 +361,10 @@ fn back_off_pair(bodies: &BTreeMap<u32, Body>, a: u32, b: u32, cur: &mut BTreeMa
     let (Some(ea), Some(eb)) = (cur.get(&a).copied(), cur.get(&b).copied()) else {
         return;
     };
-    let speed = |s: Point, e: Point| {
-        i32::try_from(length_millis(e.x() - s.x(), e.y() - s.y()).div_ceil(1000))
-            .unwrap_or(i32::MAX)
-    };
-    let (sa, sb) = (speed(ba.pos, ea), speed(bb.pos, eb));
+    let fine = FINE.unsigned_abs();
     let at = |u: i64| {
-        (
-            along(ba.pos, ea, sa, u, FINE),
-            along(bb.pos, eb, sb, u, FINE),
-        )
+        let u = u.unsigned_abs();
+        (lerp(ba.pos, ea, u, fine), lerp(bb.pos, eb, u, fine))
     };
     let clear = |u: i64| {
         let (pa, pb) = at(u);
@@ -286,7 +388,13 @@ fn back_off_pair(bodies: &BTreeMap<u32, Body>, a: u32, b: u32, cur: &mut BTreeMa
 }
 
 /// Põe `loser` no lugar livre mais perto, encostado em `winner`, começando pelo lado de onde ele veio.
-fn displace(bodies: &BTreeMap<u32, Body>, winner: u32, loser: u32, cur: &mut BTreeMap<u32, Point>) {
+fn displace(
+    bodies: &BTreeMap<u32, Body>,
+    winner: u32,
+    loser: u32,
+    field: Field<'_>,
+    cur: &mut BTreeMap<u32, Point>,
+) {
     let (Some(w), Some(l)) = (bodies.get(&winner), bodies.get(&loser)) else {
         return;
     };
@@ -357,7 +465,7 @@ fn displace(bodies: &BTreeMap<u32, Body>, winner: u32, loser: u32, cur: &mut BTr
                     .get(id)
                     .and_then(|p| shape(b, *p))
                     .is_none_or(|s| !s.overlaps(ls))
-        });
+        }) && check_path(l.radius, &[spot, spot], field.walls, &[], &[]).is_ok();
         if free {
             cur.insert(loser, spot);
             return;

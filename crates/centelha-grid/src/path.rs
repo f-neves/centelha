@@ -192,11 +192,16 @@ fn inside_at(a: Point, b: Point, t: Param, polygon: &[Point]) -> bool {
     inside
 }
 
-/// O custo de um trecho: o comprimento, com o que fica dentro do terreno difícil em dobro.
-fn segment_cost(a: Point, b: Point, difficult: &[Vec<Point>]) -> Option<u64> {
+/// Os pedaços de um trecho, em ordem: o comprimento de cada um em milésimos de centímetro (para cima) e se ele
+/// está no terreno difícil. Trecho de comprimento zero não tem pedaço.
+pub(crate) fn segment_pieces(
+    a: Point,
+    b: Point,
+    difficult: &[Vec<Point>],
+) -> Option<Vec<(u64, bool)>> {
     let full = u128::from(length_millis(b.x() - a.x(), b.y() - a.y()));
     if full == 0 {
-        return Some(0);
+        return Some(Vec::new());
     }
     let mut params = vec![Param { n: 0, d: 1 }, Param { n: 1, d: 1 }];
     for polygon in difficult {
@@ -204,7 +209,7 @@ fn segment_cost(a: Point, b: Point, difficult: &[Vec<Point>]) -> Option<u64> {
     }
     params.sort_by(|p, q| p.cmp(*q));
     params.dedup_by(|p, q| p.cmp(*q) == Ordering::Equal);
-    let mut total: u128 = 0;
+    let mut pieces = Vec::with_capacity(params.len());
     for pair in params.windows(2) {
         let (p, q) = (pair[0], pair[1]);
         // o meio do pedaço decide se ele está dentro (o status não muda entre dois cortes)
@@ -216,8 +221,16 @@ fn segment_cost(a: Point, b: Point, difficult: &[Vec<Point>]) -> Option<u64> {
         // comprimento do pedaço: full · (q - p), para cima
         let num = u128::try_from(q.n * p.d - p.n * q.d).ok()?;
         let den = u128::try_from(p.d * q.d).ok()?;
-        let piece = (full * num).div_ceil(den);
-        total = total.checked_add(if doubled { piece * 2 } else { piece })?;
+        pieces.push((u64::try_from((full * num).div_ceil(den)).ok()?, doubled));
     }
-    u64::try_from(total).ok()
+    Some(pieces)
+}
+
+/// O custo de um trecho: o comprimento, com o que fica dentro do terreno difícil em dobro.
+fn segment_cost(a: Point, b: Point, difficult: &[Vec<Point>]) -> Option<u64> {
+    let mut total: u64 = 0;
+    for (len, doubled) in segment_pieces(a, b, difficult)? {
+        total = total.checked_add(if doubled { len.checked_mul(2)? } else { len })?;
+    }
+    Some(total)
 }
