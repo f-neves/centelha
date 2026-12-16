@@ -16,7 +16,9 @@
 //! 4. Uma segue a outra (`Order::Follow`): mira a posição do alvo no começo do Tick e para ao encostar.
 //!
 //! O destino de `Approach` e de `Follow` é a posição do alvo no começo do Tick; a distância de parada é medida
-//! ao longo do caminho, contra onde o alvo está no mesmo instante.
+//! ao longo do caminho, contra onde o alvo está no mesmo instante. A busca do encontro mede em 1/16 de
+//! centímetro (um raspão não escapa); a parada é conferida nas posições em centímetros (ninguém termina sobre o
+//! alvo).
 
 use std::collections::BTreeMap;
 
@@ -28,6 +30,9 @@ const MAX_SUBSTEP_CM: i32 = 25;
 
 /// As frações de um subpasso na busca do ponto exato de parada.
 const FINE: i64 = 1024;
+
+/// A busca do contato mede em 1/16 de centímetro.
+const SUB_CM: i128 = 16;
 
 /// O teto de subpassos (uma Corrida de 1 km cabe).
 const MAX_SUBSTEPS: i64 = 4096;
@@ -123,6 +128,11 @@ impl Track {
 
     /// A posição depois de gastar `spent` (milésimos de centímetro de passo), sem passar do destino nem do teto.
     fn at_cost(&self, spent: u64) -> Point {
+        lerp(self.start, self.goal, self.walked(spent), self.full)
+    }
+
+    /// Quanto anda (milésimos de centímetro) com o gasto `spent`.
+    fn walked(&self, spent: u64) -> u64 {
         let mut left = spent.min(self.cap);
         let mut walked: u64 = 0;
         for &(len, doubled) in &self.pieces {
@@ -135,18 +145,42 @@ impl Track {
                 break;
             }
         }
-        lerp(self.start, self.goal, walked.min(self.full), self.full)
+        walked.min(self.full)
     }
 
-    /// A posição no instante `u` de `units` do Tick: o gasto é proporcional ao tempo.
-    fn at(&self, u: i64, units: i64) -> Point {
+    /// O passo gasto (milésimos de centímetro) até o instante `u` de `units`: proporcional ao tempo, para
+    /// baixo, e preso entre o começo e o fim do Tick.
+    fn spent_at(&self, u: i64, units: i64) -> u64 {
         if units <= 0 {
-            return self.start;
+            return 0;
         }
         let u = u64::try_from(u.clamp(0, units)).unwrap_or(0);
         let units = u64::try_from(units).unwrap_or(1);
         let spent = u128::from(self.speed_millis) * u128::from(u) / u128::from(units);
-        self.at_cost(u64::try_from(spent).unwrap_or(u64::MAX))
+        u64::try_from(spent).unwrap_or(u64::MAX)
+    }
+
+    /// A posição no instante `u` em 1/`SUB_CM` de centímetro, para a busca do contato: o arredondamento para o
+    /// centímetro inteiro esconderia um encontro raspando.
+    fn fine(&self, u: i64, units: i64) -> (i128, i128) {
+        let walked = i128::from(self.walked(self.spent_at(u, units)));
+        let full = i128::from(self.full);
+        let at = |a: i32, b: i32| {
+            let base = i128::from(a) * SUB_CM;
+            if full == 0 {
+                return base;
+            }
+            base + (i128::from(b) - i128::from(a)) * SUB_CM * walked / full
+        };
+        (
+            at(self.start.x(), self.goal.x()),
+            at(self.start.y(), self.goal.y()),
+        )
+    }
+
+    /// A posição no instante `u` de `units` do Tick: o gasto é proporcional ao tempo.
+    fn at(&self, u: i64, units: i64) -> Point {
+        self.at_cost(self.spent_at(u, units))
     }
 
     /// Baixa o teto até o último gasto em que a peça, arrastada do começo, não invade muro nem peça parada.
@@ -229,6 +263,8 @@ fn kinks(track: &Track, units: i64, from: i64, to: i64, out: &mut Vec<i64>) {
     costs.push(track.cap);
     for c in costs {
         let u = i128::from(c) * i128::from(units) / i128::from(track.speed_millis);
+        // `u` e `u + 1`: o instante da divisa cai entre dois inteiros. Pendente de teste: tirar o `u + 1` mudou
+        // um caso em 120 mil, em 1 cm, sem dar para dizer com segurança qual dos dois está certo.
         for v in [u, u + 1] {
             if let Ok(v) = i64::try_from(v)
                 && from < v
@@ -276,18 +312,28 @@ struct Mover<'a> {
 /// O primeiro instante em `[from, to]` em que `me` chega a `dist` (de borda a borda) do alvo, que está em
 /// `target_at(u)`. Devolve o instante em que ela para: o do contato, se ali ela não invade o alvo; senão o de
 /// antes. A busca olha o caminho inteiro do subpasso, pedaço a pedaço, e não só as pontas: quem cruza o alvo no
-/// meio do subpasso para no encontro.
+/// meio do subpasso para no encontro. A busca mede em 1/16 de centímetro; a parada é conferida nas posições em
+/// centímetros.
 fn first_contact(
     me: &Mover<'_>,
     target: &Body,
     target_at: &dyn Fn(i64) -> Point,
+    target_fine: &dyn Fn(i64) -> (i128, i128),
     target_kinks: &[i64],
     dist: i32,
     (from, to, units): (i64, i64, i64),
 ) -> Option<i64> {
     let reach = i128::from(me.body.radius) + i128::from(target.radius) + i128::from(dist.max(0));
+    let fine_reach = reach * SUB_CM;
+    // o caminho relativo em 1/16 de cm, para achar o encontro; a parada confere as posições de verdade
+    let rf = |u: i64| {
+        let (m, t) = (me.track.fine(u, units), target_fine(u));
+        (m.0 - t.0, m.1 - t.1)
+    };
     let r = |u: i64| rel(me.track.at(u, units), target_at(u));
-    if passes_within(r(from), r(from), reach) {
+    // Pendente de teste: o segundo termo (já dentro do alcance em 1/16 de cm, mas não em cm, no começo do
+    // subpasso) não apareceu em 120 mil cenários de busca; ele fica por coerência com a busca fina abaixo.
+    if passes_within(r(from), r(from), reach) || passes_within(rf(from), rf(from), fine_reach) {
         return Some(from);
     }
     let mut cuts = vec![from, to];
@@ -302,14 +348,14 @@ fn first_contact(
     cuts.dedup();
     for w in cuts.windows(2) {
         let (a, b) = (w[0], w[1]);
-        let ra = r(a);
-        if !passes_within(ra, r(b), reach) {
+        let ra = rf(a);
+        if !passes_within(ra, rf(b), fine_reach) {
             continue;
         }
         let (mut lo, mut hi) = (a, b);
         while hi - lo > 1 {
             let mid = lo + (hi - lo) / 2;
-            if passes_within(ra, r(mid), reach) {
+            if passes_within(ra, rf(mid), fine_reach) {
                 hi = mid;
             } else {
                 lo = mid;
@@ -458,20 +504,30 @@ pub fn resolve_tick(
                 {
                     let moving_target = tracks.get(&target).filter(|_| !is_stopped(&target));
                     let cap_u = fixed.get(&target).map(|f| f.0);
-                    let target_at = |u: i64| {
-                        moving_target.map_or(tpos, |t| t.at(cap_u.map_or(u, |c| u.min(c)), units))
-                    };
+                    let capped = |u: i64| cap_u.map_or(u, |c| u.min(c));
+                    let target_at = |u: i64| moving_target.map_or(tpos, |t| t.at(capped(u), units));
+                    let still_fine = (i128::from(tpos.x()) * SUB_CM, i128::from(tpos.y()) * SUB_CM);
+                    let target_fine =
+                        |u: i64| moving_target.map_or(still_fine, |t| t.fine(capped(u), units));
                     let mut tk = Vec::new();
                     if let Some(t) = moving_target {
                         kinks(t, units, from, to, &mut tk);
                     }
                     if let Some(c) = cap_u {
+                        // Pendente de teste: o alvo que para no meio do subpasso dobra o caminho relativo
+                        // ali; nenhum caso em 120 mil cenários de busca dependeu deste corte.
                         tk.push(c);
                     }
                     let me = Mover { body, track };
-                    if let Some(u) =
-                        first_contact(&me, tb, &target_at, &tk, dist, (from, to, units))
-                    {
+                    if let Some(u) = first_contact(
+                        &me,
+                        tb,
+                        &target_at,
+                        &target_fine,
+                        &tk,
+                        dist,
+                        (from, to, units),
+                    ) {
                         when = Some(when.map_or(u, |w| w.min(u)));
                     }
                 }
