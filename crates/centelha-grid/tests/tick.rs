@@ -17,13 +17,13 @@ fn p(x: i32, y: i32) -> Point {
     Point::new(x, y).unwrap_or_else(|_| bad("ponto"))
 }
 
-fn body(x: i32, y: i32, side: u32, fah: u32) -> Body {
+fn body(x: i32, y: i32, side: u32, lift: u32) -> Body {
     Body {
         pos: p(x, y),
         radius: 25,
         side,
         standing: true,
-        fah,
+        overhead_lift: lift,
         reach: 100,
     }
 }
@@ -134,7 +134,7 @@ fn approaching_a_standing_target_stops_at_reach() {
 
 #[test]
 fn same_spot_between_enemies_goes_to_the_stronger() {
-    // caso 3 (R66): o maior FAH fica com o lugar; o outro vai para o lado, encostado
+    // caso 3: o maior FAH fica com o lugar; o outro vai para o lado, encostado
     let bodies = BTreeMap::from([(1, body(0, 0, 0, 100)), (2, body(1000, 0, 1, 300))]);
     let dest = p(500, 0);
     let orders = BTreeMap::from([

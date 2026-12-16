@@ -420,6 +420,9 @@ Framework e versões: ADR 0003 (Leptos com ilhas; site estático gerado por nós
 - `attack_side(alvo, direção, atacante) -> Side`: frente, flancos e costas com 90° cada, e o empate na linha para quem defende.
 - `rules`: os números das regras do campo de batalha que o motor usa, cada um com a regra que o decide.
 - `hash`: `Canonical` (bytes canônicos em little-endian, na ordem que quem escreve fixa) e `hash_bytes` (XXH64 com semente 0). Nunca o JSON.
+- `area` (CB7): `Area` (`burst`, `fan_from`, `line_from`), `fraction_inside(base, área) -> u32` (a fração do corpo dentro, em milésimos, numa grade fixa de 32 × 32) e `band(milésimos) -> AreaBand`.
+- `path` (CB8): `Wall`, `check_path(raio, pontos, muros, peças que barram, terreno difícil) -> Result<u64, PathRefusal>` (o custo em milésimos de centímetro, o terreno difícil em dobro; muro e peça barram, encostar pode).
+- `tick` (CB5 e CB8): `resolve_tick(peças, ordens, chão) -> BTreeMap<u32, Point>`, o movimento simultâneo de um Tick em subpassos de até 25 cm, que não depende da ordem das peças. Ir de encontro para no alcance; mesmo destino entre inimigos fica com a maior FAH; o terreno difícil gasta o passo em dobro; muro e peça de pé parada barram.
 
 **Regras:** só as do livro (pelo `centelha-engine`) e as do campo de batalha. Cada função que aplica uma regra do campo de batalha cita o número dela (CB1...) no comentário.
 

@@ -39,8 +39,8 @@ pub struct Body {
     pub side: u32,
     /// De pé (quem está caído não barra nem é barrado).
     pub standing: bool,
-    /// O FAH (o peso máximo que ergue), que decide o empurrão entre inimigos.
-    pub fah: u32,
+    /// A FAH (levantar acima da cabeça), que decide o lugar disputado entre inimigos: a maior fica com ele.
+    pub overhead_lift: u32,
     /// O alcance do ataque declarado, em centímetros, de borda a borda (a distância de combate).
     pub reach: i32,
 }
@@ -337,9 +337,9 @@ fn settle(
             // quem fica com o lugar: entre aliados, quem não andou ou o de menor id; entre inimigos, o maior FAH
             let winner = if ba.side == bb.side {
                 if moved(a) && !moved(b) { b } else { a }
-            } else if ba.fah > bb.fah {
+            } else if ba.overhead_lift > bb.overhead_lift {
                 a
-            } else if bb.fah > ba.fah {
+            } else if bb.overhead_lift > ba.overhead_lift {
                 b
             } else {
                 // FAH igual: nenhuma fica com o lugar; as duas recuam juntas pelo próprio caminho até encostar
