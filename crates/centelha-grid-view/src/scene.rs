@@ -2,9 +2,9 @@
 //! por metro), três níveis de chão (o térreo, uma plataforma a 1,5 m e outra a 3 m) com duas rampas, 200 trechos
 //! de muro, 30 ou 60 peças em cartões, duas áreas, um caminho fantasma e a névoa.
 //!
-//! Tudo sai de um gerador com semente fixa: a mesma cena em toda abertura e em toda máquina. As posições ficam
-//! em metros, em `f32`, porque aqui só se desenha; nada daqui é regra (o motor, nas fatias 2 e 3, recebe
-//! centímetros inteiros).
+//! Tudo sai de um gerador com semente fixa: a mesma cena em toda abertura e em toda máquina. O que o motor lê
+//! (onde a peça está, para onde olha, o terreno difícil) fica em centímetros inteiros; o resto fica em metros,
+//! em `f32`, porque só se desenha.
 
 use crate::math::{Vec3, clamp, cos, sin, sqrt};
 
@@ -15,8 +15,13 @@ pub const MAP_H: f32 = 20.0;
 pub const FRAME: f32 = 0.05;
 /// A caixa onde a ilustração cabe inteira, em metros (largura, altura).
 pub const ART_BOX: (f32, f32) = (1.2, 1.3);
-/// O raio do anel no chão, em metros.
+/// O raio do anel no chão, em metros (um pouco além da base da peça).
 pub const RING: f32 = 0.55;
+/// O raio da base de cada peça no chão, em centímetros (o motor confere o caminho com ele).
+pub const TOKEN_R_CM: i32 = 50;
+/// O passo de teste de cada peça, em centímetros: as peças da cena não têm ficha, e o livro dá o passo da batalha
+/// pela ficha (2 + (Destreza + Atletismo) ÷ 4 m por Tick). A régua mostra quanto sobra dele.
+pub const STEP_CM: i32 = 900;
 /// Quantos trechos de muro a cena tem.
 pub const WALLS: usize = 200;
 /// Onde fica a primeira peça (o começo do caminho e o vértice do leque), no meio de uma sala.
@@ -106,9 +111,12 @@ pub fn art_size(width: u32, height: u32) -> (f32, f32) {
 /// Uma peça: o pé no chão, para onde olha, a camada da ilustração e o tamanho do cartão (com a moldura).
 #[derive(Debug, Clone, PartialEq)]
 pub struct Piece {
+    /// O centro da base em centímetros inteiros, como o motor lê: `(x, y)` do motor é `(x, z)` da tela.
+    pub cm: (i32, i32),
+    /// Para onde a frente aponta, como o `Dir` do motor (vetor inteiro reduzido, no plano x, z).
+    pub dir: (i32, i32),
+    /// O pé no chão, em metros, para o desenho (sai de `cm` e da altura do chão).
     pub pos: Vec3,
-    /// Para onde a frente aponta, em radianos (0 é +x, sentido de +x para +z).
-    pub facing: f32,
     pub layer: u32,
     pub width: f32,
     pub height: f32,
@@ -130,15 +138,31 @@ pub enum AreaShape {
     },
 }
 
+impl Piece {
+    /// A frente como vetor de comprimento 1 no chão (x, z), para o desenho.
+    pub fn facing_xz(&self) -> (f32, f32) {
+        let (x, z) = (self.dir.0 as f32, self.dir.1 as f32);
+        let len = sqrt(x * x + z * z);
+        if len > 0.0 { (x / len, z / len) } else { (1.0, 0.0) }
+    }
+}
+
+/// Uma borda que barra o caminho sem ser muro: a beira das plataformas e os lados das rampas.
+pub type Ledge = ((f32, f32), (f32, f32));
+
 #[derive(Debug, Clone, PartialEq)]
 pub struct Scene {
     pub regions: Vec<Region>,
     pub walls: Vec<Wall>,
+    /// As beiras que barram o caminho: as das plataformas (menos onde a rampa chega) e os lados das rampas.
+    pub ledges: Vec<Ledge>,
+    /// O terreno difícil, em polígonos de centímetros inteiros (o motor cobra o trecho dentro em dobro).
+    pub difficult: Vec<Vec<(i32, i32)>>,
     /// As faces verticais das plataformas (desenhadas com os muros, sem clique).
     pub sides: Vec<Wall>,
     pub pieces: Vec<Piece>,
     pub areas: Vec<AreaShape>,
-    /// O caminho fantasma, já na altura do chão.
+    /// O caminho fantasma até o ponteiro, já na altura do chão (vazio sem peça escolhida).
     pub path: Vec<Vec3>,
     pub selected: Option<usize>,
     pub hovered: Option<usize>,
@@ -237,7 +261,9 @@ fn walls(regions: &[Region], rng: &mut Lcg) -> Vec<Wall> {
         }
     }
     const SIDE: f32 = 3.6;
-    const DOOR: f32 = 1.0;
+    // A porta dá passagem à base de 50 cm de raio, com o muro de 20 cm de espessura (1 m de base, 10 cm de folga
+    // de cada lado).
+    const DOOR: f32 = 1.4;
     let half = (SIDE - DOOR) * 0.5;
     for (x, z) in rooms {
         let corners = [(x, z), (x + SIDE, z), (x + SIDE, z + SIDE), (x, z + SIDE)];
@@ -259,7 +285,7 @@ fn walls(regions: &[Region], rng: &mut Lcg) -> Vec<Wall> {
         if b.0 < 0.5 || b.0 > MAP_W - 0.5 || b.1 < 0.5 || b.1 > MAP_H - 0.5 {
             continue;
         }
-        let clear = dist_to_segment(FIRST, (x, z), b) > 1.6
+        let clear = dist_to_segment(FIRST, (x, z), b) > 1.8
             && out.iter().all(|w| {
                 dist_to_segment((x, z), w.a, w.b) > 0.6 && dist_to_segment(b, w.a, w.b) > 0.6
             });
@@ -300,11 +326,111 @@ fn sides(regions: &[Region]) -> Vec<Wall> {
     out
 }
 
+/// Tira de `[a, b]` os intervalos dados (cada um `(início, fim)`), devolvendo o que sobra.
+fn subtract(a: f32, b: f32, cuts: &[(f32, f32)]) -> Vec<(f32, f32)> {
+    let mut out = vec![(a, b)];
+    for &(c0, c1) in cuts {
+        out = out
+            .into_iter()
+            .flat_map(|(s, e)| {
+                if c1 <= s || c0 >= e {
+                    vec![(s, e)]
+                } else {
+                    [(s, c0), (c1, e)]
+                        .into_iter()
+                        .filter(|(p, q)| q - p > 1e-4)
+                        .collect()
+                }
+            })
+            .collect();
+    }
+    out
+}
+
+/// As beiras que barram: as quatro bordas de cada plataforma, menos o trecho onde o alto de uma rampa encosta, e
+/// os dois lados compridos de cada rampa. O pé da rampa fica aberto.
+pub fn ledges(regions: &[Region]) -> Vec<Ledge> {
+    let ramps: Vec<&Region> = regions.iter().filter(|r| r.slope != Slope::Flat).collect();
+    let mut out = Vec::new();
+    for r in regions
+        .iter()
+        .filter(|r| r.slope == Slope::Flat && r.h0 > 0.0)
+    {
+        // Bordas em x constante (oeste e leste) cortadas em z; bordas em z constante cortadas em x.
+        for x in [r.x0, r.x1] {
+            let cuts: Vec<(f32, f32)> = ramps
+                .iter()
+                .filter(|m| m.slope == Slope::AlongX && (m.x1 - x).abs() < 1e-4)
+                .map(|m| (m.z0, m.z1))
+                .collect();
+            for (s, e) in subtract(r.z0, r.z1, &cuts) {
+                out.push(((x, s), (x, e)));
+            }
+        }
+        for z in [r.z0, r.z1] {
+            let cuts: Vec<(f32, f32)> = ramps
+                .iter()
+                .filter(|m| m.slope == Slope::AlongZ && (m.z1 - z).abs() < 1e-4)
+                .map(|m| (m.x0, m.x1))
+                .collect();
+            for (s, e) in subtract(r.x0, r.x1, &cuts) {
+                out.push(((s, z), (e, z)));
+            }
+        }
+    }
+    for m in ramps {
+        match m.slope {
+            Slope::AlongX => {
+                out.push(((m.x0, m.z0), (m.x1, m.z0)));
+                out.push(((m.x0, m.z1), (m.x1, m.z1)));
+            }
+            Slope::AlongZ => {
+                out.push(((m.x0, m.z0), (m.x0, m.z1)));
+                out.push(((m.x1, m.z0), (m.x1, m.z1)));
+            }
+            Slope::Flat => {}
+        }
+    }
+    out
+}
+
+/// O terreno difícil da cena de teste, em centímetros: um lamaçal no térreo (no caminho da primeira peça até a
+/// rampa), entulho a oeste da plataforma e um charco irregular no sul.
+pub fn difficult() -> Vec<Vec<(i32, i32)>> {
+    vec![
+        vec![(1300, 750), (1400, 750), (1400, 1000), (1300, 1000)],
+        vec![(1450, 800), (1750, 800), (1750, 950), (1450, 950)],
+        vec![(1300, 1300), (1475, 1225), (1450, 1450), (1350, 1500), (1250, 1425)],
+    ]
+}
+
+/// A direção inteira (como o `Dir` do motor) mais perto do ângulo dado, em passos de 1/1000, reduzida pelo mdc.
+pub fn dir_from_angle(a: f32) -> (i32, i32) {
+    let (x, z) = (
+        libm::roundf(cos(a) * 1000.0) as i32,
+        libm::roundf(sin(a) * 1000.0) as i32,
+    );
+    let (mut p, mut q) = (x.unsigned_abs(), z.unsigned_abs());
+    while q != 0 {
+        (p, q) = (q, p % q);
+    }
+    let g = p.max(1) as i32;
+    (x / g, z / g)
+}
+
+/// O pé no chão, em metros, do ponto em centímetros.
+pub fn foot(regions: &[Region], cm: (i32, i32)) -> Vec3 {
+    let (x, z) = (cm.0 as f32 / 100.0, cm.1 as f32 / 100.0);
+    Vec3::new(x, height_at(regions, x, z), z)
+}
+
 fn piece(regions: &[Region], x: f32, z: f32, facing: f32, layer: u32, art: &Art) -> Piece {
     let (w, h) = art_size(art.width, art.height);
+    let cm = (libm::roundf(x * 100.0) as i32, libm::roundf(z * 100.0) as i32);
     Piece {
-        pos: Vec3::new(x, height_at(regions, x, z), z),
-        facing,
+        cm,
+        dir: dir_from_angle(facing),
+        pos: foot(regions, cm),
         layer,
         width: w + 2.0 * FRAME,
         height: h + 2.0 * FRAME,
@@ -319,6 +445,7 @@ pub fn fixed(count: usize, arts: &[Art]) -> Scene {
     let mut rng = Lcg(0x00C3_A7E1);
     let walls = walls(&regions, &mut rng);
     let sides = sides(&regions);
+    let ledges = ledges(&regions);
     let mut pieces: Vec<Piece> = Vec::with_capacity(count);
     let mut tries = 0;
     while pieces.len() < count && !arts.is_empty() && tries < 20_000 {
@@ -334,6 +461,7 @@ pub fn fixed(count: usize, arts: &[Art]) -> Scene {
             || walls
                 .iter()
                 .all(|w| dist_to_segment((x, z), w.a, w.b) > 0.7)
+                && ledges.iter().all(|&(a, b)| dist_to_segment((x, z), a, b) > 0.7)
                 && pieces.iter().all(|p| {
                     let (dx, dz) = (p.pos.x - x, p.pos.z - z);
                     dx * dx + dz * dz > 1.3 * 1.3
@@ -344,20 +472,11 @@ pub fn fixed(count: usize, arts: &[Art]) -> Scene {
             pieces.push(piece(&regions, x, z, facing, layer as u32, &arts[layer]));
         }
     }
-    let path = path(
-        &regions,
-        &[
-            FIRST,
-            (13.6, 7.4),
-            (14.2, 6.3),
-            (17.9, 6.3),
-            (20.0, 6.0),
-            (21.5, 4.8),
-        ],
-    );
     Scene {
         regions,
         walls,
+        ledges,
+        difficult: difficult(),
         sides,
         pieces,
         areas: vec![
@@ -374,7 +493,7 @@ pub fn fixed(count: usize, arts: &[Art]) -> Scene {
                 len: 5.5,
             },
         ],
-        path,
+        path: Vec::new(),
         selected: (count > 0).then_some(0),
         hovered: None,
     }
@@ -387,6 +506,8 @@ pub fn single_card(art: &Art) -> Scene {
     Scene {
         regions,
         walls: Vec::new(),
+        ledges: Vec::new(),
+        difficult: Vec::new(),
         sides: Vec::new(),
         pieces: vec![card],
         areas: Vec::new(),
@@ -447,7 +568,7 @@ mod tests {
                 2
             );
             assert_eq!(s.areas.len(), 2);
-            assert!(s.path.len() > 10);
+            assert_eq!(s.difficult.len(), 3);
         }
     }
 
@@ -474,5 +595,40 @@ mod tests {
         }
         // O meio da rampa do térreo à plataforma fica a meia altura.
         assert!((height_at(&s.regions, 16.0, 6.0) - 0.75).abs() < 1e-5);
+    }
+
+    #[test]
+    fn pieces_keep_away_from_ledges_and_their_cm_matches_the_foot() {
+        let s = fixed(60, &arts(60));
+        for p in &s.pieces {
+            let (x, z) = (p.cm.0 as f32 / 100.0, p.cm.1 as f32 / 100.0);
+            assert!((p.pos.x - x).abs() < 1e-5 && (p.pos.z - z).abs() < 1e-5);
+            assert_ne!(p.dir, (0, 0));
+            for &(a, b) in &s.ledges {
+                assert!(dist_to_segment((x, z), a, b) > 0.6, "{:?} perto de {a:?}-{b:?}", p.cm);
+            }
+        }
+    }
+
+    #[test]
+    fn ramps_open_their_top_and_foot() {
+        let l = ledges(&regions());
+        // A beira oeste da plataforma de 1,5 m (x = 18) abre de z = 5 a 7,5, onde a rampa chega.
+        let west: Vec<_> = l
+            .iter()
+            .filter(|((ax, _), (bx, _))| (*ax - 18.0).abs() < 1e-4 && (*bx - 18.0).abs() < 1e-4)
+            .collect();
+        assert!(west.iter().all(|((_, s), (_, e))| *e <= 5.0 + 1e-4 || *s >= 7.5 - 1e-4), "{west:?}");
+        assert_eq!(west.len(), 2);
+        // O pé da rampa (x = 14) não tem beira.
+        assert!(!l.iter().any(|((ax, _), (bx, _))| (*ax - 14.0).abs() < 1e-4 && (*bx - 14.0).abs() < 1e-4));
+    }
+
+    #[test]
+    fn dir_from_angle_is_reduced_and_points_the_right_way() {
+        assert_eq!(dir_from_angle(0.0), (1, 0));
+        assert_eq!(dir_from_angle(core::f32::consts::FRAC_PI_2), (0, 1));
+        assert_eq!(dir_from_angle(core::f32::consts::FRAC_PI_4), (1, 1));
+        assert_eq!(dir_from_angle(core::f32::consts::PI), (-1, 0));
     }
 }
