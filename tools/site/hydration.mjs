@@ -486,17 +486,21 @@ const fakeAuth = await startFakeAuth();
 const SESSION_KEY = storageKeyFor(fakeAuth.url);
 const server = await serve(dist, base, { transformHtml: fakeMetaTransform(fakeAuth.url, FAKE_ANON) });
 // Abas em segundo plano não podem ter o relógio nem o desenho freados.
-const browser = await launch(undefined, [
-  // O Grid local desenha em WebGL2 (tarefa G003): sem placa de vídeo (o CI), o Chrome só cria o contexto com o
-  // SwiftShader liberado (a queda automática para ele saiu no Chrome 137).
-  '--enable-unsafe-swiftshader',
+const BROWSER_ARGS = [
   '--disable-background-timer-throttling',
   '--disable-backgrounding-occluded-windows',
   '--disable-renderer-backgrounding',
   // Nenhum nome de fora resolve (tarefa 070): um pedido para fora falha antes
   // de sair da máquina; a guarda de cada aba (`newTab`) acusa.
   HOST_RESOLVER_RULES,
-]);
+];
+const browser = await launch(undefined, BROWSER_ARGS);
+// O Grid local desenha em WebGL2 (tarefa G003): sem placa de vídeo (o CI), o Chrome só cria o contexto com o
+// SwiftShader liberado (a queda automática para ele saiu no Chrome 137). O SwiftShader muda o desenho do texto
+// das outras páginas (as alturas das tabelas de regras/combate/ e regras/armas-e-armaduras/ mudam): a página
+// grid/ roda num navegador à parte, aberto só se ela estiver na fila.
+let webglBrowser = null;
+const browserFor = (rel) => (rel === 'grid/' ? (webglBrowser ??= launch(undefined, ['--enable-unsafe-swiftshader', ...BROWSER_ARGS])) : Promise.resolve(browser));
 
 // A ligação da sessão falsa, conferida antes de qualquer página (tarefa 070):
 // uma aba aberta pelo `newTab` acusa um pedido para fora (a guarda está
@@ -585,14 +589,15 @@ const worker = async (limit) => {
     // (localStorage, sessionStorage, cookies), e não o que a página anterior
     // da mesma aba deixou (o tema trocado no passo 4, por exemplo). O
     // servidor manda `no-store`, então não há cache a perder.
+    const owner = await browserFor(pages[i].rel);
     let mark = Date.now();
-    const { browserContextId } = await browser.send('Target.createBrowserContext');
+    const { browserContextId } = await owner.send('Target.createBrowserContext');
     contextMs += Date.now() - mark;
     try {
-      results[i] = await runPage(browserContextId, pages[i]);
+      results[i] = await runPage(browserContextId, pages[i], owner);
     } finally {
       mark = Date.now();
-      await browser.send('Target.disposeBrowserContext', { browserContextId }).catch(() => {});
+      await owner.send('Target.disposeBrowserContext', { browserContextId }).catch(() => {});
       contextMs += Date.now() - mark;
     }
     flush();
@@ -622,6 +627,7 @@ if (fakeAuth.unexpected.length) {
 }
 
 await browser.close();
+if (webglBrowser) await (await webglBrowser).close();
 await server.close();
 await fakeAuth.close();
 console.log(`(${((Date.now() - runStarted) / 1000).toFixed(1)} s com ${tabs} abas; criar e descartar os ${pages.length} contextos somou ${(contextMs / 1000).toFixed(2)} s, ${(contextMs / Math.max(1, pages.length)).toFixed(0)} ms por página)`);
@@ -633,12 +639,12 @@ process.exit(failures ? 1 : 0);
  * conferência que lança, a página que passa do tempo) vira problema desta
  * página, e as abas dela fecham; as outras seguem.
  */
-async function runPage(contextId, { rel, part, viewer }) {
+async function runPage(contextId, { rel, part, viewer }, owner = browser) {
   // As abas abertas, os problemas e as mensagens do console e as exceções da
   // página: as mensagens entram no fim mesmo se a prova parar no meio.
   // O tema de partida (`startTheme`): toda aba da página começa nele, até o
   // passo 4 trocar.
-  const ctx = { opened: [], problems: [], messages: [], offs: [], times: [], theme: startTheme(rel, part), themeChecked: false, viewer };
+  const ctx = { opened: [], problems: [], messages: [], offs: [], times: [], theme: startTheme(rel, part), themeChecked: false, viewer, browser: owner };
   const label = viewer ? `${rel} [${viewer === 'visor' ? 'visor e topo' : viewer}]` : part === null ? rel : `${rel} [ficha, parte ${part + 1} de ${SHEET_PARTS.length}]`;
   let summary = '';
   let timer;
@@ -698,7 +704,7 @@ async function reopenTheme(contextId, ctx) {
 
 /** Uma aba nova no contexto, fechada no fim da página. */
 async function newTab(contextId, ctx) {
-  const p = await browser.newPage({ browserContextId: contextId, newWindow: true });
+  const p = await (ctx.browser ?? browser).newPage({ browserContextId: contextId, newWindow: true });
   ctx.opened.push(p);
   // `P2_CPU=n` desacelera a CPU de cada aba n vezes (o job de repetir, para
   // pôr à prova uma corrida que só aparece com a máquina ocupada; tarefa 065).
@@ -5238,6 +5244,8 @@ async function checkGridPage(contextId, ctx, page, url) {
     if (s.desenhos < 4 || s.desenhos > 7) say(`depois da volta, o quadro teve ${s.desenhos} chamadas de desenho`);
   }
   problems.push(...(await checkGridCard(contextId, ctx, url)));
+  // O aviso de desempenho do driver quando o teste de imagem lê o canvas (drawImage): vem da prova, não da página.
+  for (let i = ctx.messages.length - 1; i >= 0; i--) if (/GPU stall due to ReadPixels/.test(ctx.messages[i])) ctx.messages.splice(i, 1);
   return problems;
 }
 
