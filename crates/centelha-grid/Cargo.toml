@@ -8,10 +8,10 @@ publish.workspace = true
 
 [dependencies]
 # Hash estável dos bytes canônicos (XXH64), igual em 32 e 64 bits.
-twox-hash = { version = "=2.1.5", default-features = false, features = ["xxhash64"] }
+twox-hash = { workspace = true }
 
 [dev-dependencies]
-proptest = { version = "=1.12.0", default-features = false, features = ["std"] }
+proptest = { workspace = true }
 
 [lints]
 workspace = true

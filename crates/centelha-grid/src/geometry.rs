@@ -140,7 +140,12 @@ impl Frac {
 
     /// Compara com o inteiro `n`, sem dividir.
     pub fn cmp_int(self, n: i128) -> Ordering {
-        self.num.cmp(&(n * self.den))
+        match n.checked_mul(self.den) {
+            Some(scaled) => self.num.cmp(&scaled),
+            // n·den passou do i128: como den > 0, o produto tem o sinal de n e é maior em módulo que num
+            None if n > 0 => Ordering::Less,
+            None => Ordering::Greater,
+        }
     }
 
     /// A raiz quadrada arredondada para cima, em unidades inteiras (P6: a tela nunca promete o que a regra nega).
@@ -227,11 +232,12 @@ pub fn dist2_segment_segment(a: Point, b: Point, c: Point, d: Point) -> Frac {
 /// O comprimento de um vetor em milésimos de centímetro, arredondado para cima:
 /// `1000·|v| <= length_millis(v) < 1000·|v| + 1`.
 pub fn length_millis(dx: i32, dy: i32) -> u64 {
-    let (dx, dy) = (u64::from(dx.unsigned_abs()), u64::from(dy.unsigned_abs()));
-    // dx² + dy² < 2^33 com as coordenadas do mapa; vezes 10⁶ fica abaixo de 2^53. Fora do mapa, satura.
-    let n = (dx * dx + dy * dy).saturating_mul(1_000_000);
+    // em u128 nada estoura (dx² + dy² < 2^63, vezes 10⁶ < 2^83); o resultado cabe em u64 para qualquer i32
+    let (dx, dy) = (u128::from(dx.unsigned_abs()), u128::from(dy.unsigned_abs()));
+    let n = (dx * dx + dy * dy) * 1_000_000;
     let s = n.isqrt();
-    if s * s == n { s } else { s + 1 }
+    let l = if s * s == n { s } else { s + 1 };
+    u64::try_from(l).unwrap_or(u64::MAX)
 }
 
 /// A forma de uma peça no chão: um círculo ou uma cápsula (segmento com raio, como o cavalo).
@@ -287,7 +293,8 @@ impl Shape {
         self.axis_dist2(other).cmp_int(limit * limit) != Ordering::Greater
     }
 
-    /// As formas se invadem (só sobreposição de dentro com dentro; encostar não é bater, P2).
+    /// As formas se invadem: a distância entre os eixos é menor que a soma dos raios (encostar não é bater, P2).
+    /// Uma forma de raio zero é uma peça pontual; dentro de outra forma, ela invade.
     pub fn overlaps(self, other: Self) -> bool {
         let limit = i128::from(self.r) + i128::from(other.r);
         self.axis_dist2(other).cmp_int(limit * limit) == Ordering::Less

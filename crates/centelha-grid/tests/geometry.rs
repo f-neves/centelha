@@ -3,8 +3,8 @@
 use std::cmp::Ordering;
 
 use centelha_grid::geometry::{
-    COORD_MAX, RADIUS_MAX, attack_side, dist2, dist2_point_segment, dist2_segment_segment,
-    length_millis, on_segment, orient, point_in_polygon, segments_cross,
+    COORD_MAX, RADIUS_MAX, attack_side, dist2_point_segment, dist2_segment_segment, length_millis,
+    on_segment, orient, point_in_polygon, segments_cross,
 };
 use centelha_grid::hash::{Canonical, hash_bytes};
 use centelha_grid::{Dir, GridError, Point, Shape, Side};
@@ -20,8 +20,7 @@ fn unreachable_point(e: GridError) -> Point {
 }
 
 fn circle(x: i32, y: i32, r: i32) -> Shape {
-    Shape::circle(p(x, y), r)
-        .unwrap_or_else(|_| Shape::circle(p(0, 0), 0).unwrap_or_else(|_| unreachable_shape()))
+    Shape::circle(p(x, y), r).unwrap_or_else(|_| unreachable_shape())
 }
 
 #[allow(clippy::panic)]
@@ -208,6 +207,16 @@ fn lengths_in_thousandths_round_up() {
     assert_eq!(length_millis(3, 4), 5_000);
     assert_eq!(length_millis(1, 1), 1_415); // √2 = 1,41421...
     assert_eq!(length_millis(0, 0), 0);
+    assert_eq!(
+        length_millis(5_000_000, 0),
+        5_000_000_000,
+        "fora do mapa também, sem saturar"
+    );
+    assert_eq!(
+        length_millis(i32::MIN, i32::MIN),
+        3_037_000_499_977,
+        "2^31·√2 = 3.037.000.499,97..."
+    );
     assert_eq!(length_millis(2 * COORD_MAX, 2 * COORD_MAX), 92_679_072); // 65534·√2 = 92.679,0715...
 }
 
@@ -222,12 +231,26 @@ fn the_hash_is_the_standard_xxh64() {
         [255, 255, 255, 255, 2, 0, 0, 0, 3, 4, 0, 0, 0, 0, 0, 0, 0]
     );
     assert_eq!(c.hash(), hash_bytes(c.as_bytes()));
+    // vetores publicados do XXH64 com semente 0 para entradas não vazias
+    assert_eq!(hash_bytes(b"a"), 0xD24E_C4F1_A98C_6E5B);
+    assert_eq!(hash_bytes(b"abc"), 0x44BC_2CF5_AD77_0999);
 }
 
 // ---- propriedades ----
 
+/// Coordenadas no mapa inteiro, com os cantos sorteados de propósito (as contas no limite das larguras).
 fn coord() -> impl Strategy<Value = i32> {
-    -COORD_MAX / 2..=COORD_MAX / 2
+    prop_oneof![
+        1 => Just(-COORD_MAX),
+        1 => Just(COORD_MAX),
+        1 => -COORD_MAX..=-COORD_MAX + 3,
+        1 => COORD_MAX - 3..=COORD_MAX,
+        6 => -COORD_MAX..=COORD_MAX,
+    ]
+}
+
+fn radius() -> impl Strategy<Value = i32> {
+    prop_oneof![1 => Just(0), 1 => Just(RADIUS_MAX), 4 => 0..=RADIUS_MAX]
 }
 
 fn point() -> impl Strategy<Value = Point> {
@@ -235,7 +258,7 @@ fn point() -> impl Strategy<Value = Point> {
 }
 
 fn shape() -> impl Strategy<Value = Shape> {
-    (point(), point(), 0..=RADIUS_MAX, any::<bool>()).prop_map(|(a, b, r, round)| {
+    (point(), point(), radius(), any::<bool>()).prop_map(|(a, b, r, round)| {
         let b = if round { a } else { b };
         Shape::capsule(a, b, r).unwrap_or_else(|_| unreachable_shape())
     })
@@ -245,13 +268,112 @@ fn rot90(q: Point) -> Point {
     p(-q.y(), q.x())
 }
 
-fn shift(q: Point, dx: i32, dy: i32) -> Point {
-    p(q.x() + dx, q.y() + dy)
+fn shift(q: Point, dx: i32, dy: i32) -> Option<Point> {
+    Point::new(q.x() + dx, q.y() + dy).ok()
 }
 
-fn map_shape(s: Shape, f: impl Fn(Point) -> Point) -> Shape {
+fn map_shape(s: Shape, f: impl Fn(Point) -> Option<Point>) -> Option<Shape> {
     let (a, b) = s.axis();
-    Shape::capsule(f(a), f(b), s.radius()).unwrap_or_else(|_| unreachable_shape())
+    Shape::capsule(f(a)?, f(b)?, s.radius()).ok()
+}
+
+/// Juiz da distância de ponto a segmento, por outro caminho: o ponto mais perto `a + t·(b - a)`, com `t = tn/td`
+/// preso entre 0 e 1, e o quadrado de `td·(p - a) - tn·(b - a)` sobre `td²`. Devolve (numerador, denominador).
+fn judge_point_segment(q: Point, a: Point, b: Point) -> (i128, i128) {
+    let (rx, ry) = (
+        i128::from(b.x()) - i128::from(a.x()),
+        i128::from(b.y()) - i128::from(a.y()),
+    );
+    let (vx, vy) = (
+        i128::from(q.x()) - i128::from(a.x()),
+        i128::from(q.y()) - i128::from(a.y()),
+    );
+    let rr = rx * rx + ry * ry;
+    let (tn, td) = if rr == 0 {
+        (0, 1)
+    } else {
+        ((vx * rx + vy * ry).clamp(0, rr), rr)
+    };
+    let (ex, ey) = (td * vx - tn * rx, td * vy - tn * ry);
+    (ex * ex + ey * ey, td * td)
+}
+
+/// Compara `a/b` com `c/d` (numeradores não negativos, denominadores positivos) sem multiplicar em cruz, pela
+/// expansão em fração contínua: nada estoura, mesmo com numeradores perto de 2^100.
+fn cmp_frac(mut a: i128, mut b: i128, mut c: i128, mut d: i128) -> Ordering {
+    let mut flip = false;
+    loop {
+        let (q1, q2) = (a / b, c / d);
+        if q1 != q2 {
+            let o = q1.cmp(&q2);
+            return if flip { o.reverse() } else { o };
+        }
+        let (r1, r2) = (a % b, c % d);
+        match (r1 == 0, r2 == 0) {
+            (true, true) => return Ordering::Equal,
+            (true, false) => {
+                return if flip {
+                    Ordering::Greater
+                } else {
+                    Ordering::Less
+                };
+            }
+            (false, true) => {
+                return if flip {
+                    Ordering::Less
+                } else {
+                    Ordering::Greater
+                };
+            }
+            (false, false) => {
+                // a/b = q + r1/b: comparar r1/b com r2/d é comparar d/r2 com b/r1
+                (a, b, c, d) = (b, r1, d, r2);
+                flip = !flip;
+            }
+        }
+    }
+}
+
+fn cmp_with(f: centelha_grid::Frac, (n, d): (i128, i128)) -> Ordering {
+    cmp_frac(f.num(), f.den(), n, d)
+}
+
+/// Juiz do cruzamento: resolve a interseção das retas em frações e, se forem paralelas, compara as projeções.
+fn judge_cross(a: Point, b: Point, c: Point, d: Point) -> bool {
+    let f = |q: Point| (i128::from(q.x()), i128::from(q.y()));
+    let (a, b, c, d) = (f(a), f(b), f(c), f(d));
+    let r = (b.0 - a.0, b.1 - a.1);
+    let s = (d.0 - c.0, d.1 - c.1);
+    let ca = (c.0 - a.0, c.1 - a.1);
+    // um dos dois é um ponto só: cruza se o ponto está no outro (na reta e dentro da caixa)
+    let on = |p: (i128, i128), q0: (i128, i128), q1: (i128, i128)| {
+        (q1.0 - q0.0) * (p.1 - q0.1) - (q1.1 - q0.1) * (p.0 - q0.0) == 0
+            && q0.0.min(q1.0) <= p.0
+            && p.0 <= q0.0.max(q1.0)
+            && q0.1.min(q1.1) <= p.1
+            && p.1 <= q0.1.max(q1.1)
+    };
+    if r == (0, 0) {
+        return on(a, c, d);
+    }
+    if s == (0, 0) {
+        return on(c, a, b);
+    }
+    let den = r.0 * s.1 - r.1 * s.0;
+    if den != 0 {
+        let t = ca.0 * s.1 - ca.1 * s.0;
+        let u = ca.0 * r.1 - ca.1 * r.0;
+        let (t, u, den) = if den < 0 { (-t, -u, -den) } else { (t, u, den) };
+        return (0..=den).contains(&t) && (0..=den).contains(&u);
+    }
+    if ca.0 * r.1 - ca.1 * r.0 != 0 {
+        return false; // paralelas em retas diferentes
+    }
+    // na mesma reta (ou pontos): os intervalos das projeções na maior direção se sobrepõem
+    let key = |q: (i128, i128)| if r.0 != 0 || s.0 != 0 { q.0 } else { q.1 };
+    let (lo1, hi1) = (key(a).min(key(b)), key(a).max(key(b)));
+    let (lo2, hi2) = (key(c).min(key(d)), key(c).max(key(d)));
+    lo1 <= hi2 && lo2 <= hi1
 }
 
 proptest! {
@@ -278,11 +400,14 @@ proptest! {
     fn geometry_ignores_translation_and_quarter_turns(
         a in shape(), b in shape(), dx in -1000..=1000i32, dy in -1000..=1000i32,
     ) {
+        let turned = |s| map_shape(s, |q| Some(rot90(q)));
+        let (Some(ta), Some(tb)) = (turned(a), turned(b)) else { return Err(TestCaseError::fail("giro fora do mapa")) };
+        prop_assert_eq!(ta.edge_distance_ceil(tb), a.edge_distance_ceil(b));
+        prop_assert_eq!(ta.overlaps(tb), a.overlaps(b));
         let moved = |s| map_shape(s, |q| shift(q, dx, dy));
-        let turned = |s| map_shape(s, rot90);
-        prop_assert_eq!(moved(a).edge_distance_ceil(moved(b)), a.edge_distance_ceil(b));
-        prop_assert_eq!(turned(a).edge_distance_ceil(turned(b)), a.edge_distance_ceil(b));
-        prop_assert_eq!(turned(a).overlaps(turned(b)), a.overlaps(b));
+        if let (Some(ma), Some(mb)) = (moved(a), moved(b)) {
+            prop_assert_eq!(ma.edge_distance_ceil(mb), a.edge_distance_ceil(b));
+        }
     }
 
     #[test]
@@ -293,7 +418,7 @@ proptest! {
         let turned = attack_side(rot90(t), dir(-fy, fx), rot90(at));
         prop_assert_eq!(side, turned);
         // espelhar pela direção da peça troca o flanco esquerdo pelo direito, mas não o lado
-        let v = (i64::from(at.x() - t.x()), i64::from(at.y() - t.y()));
+        let v = (i64::from(at.x()) - i64::from(t.x()), i64::from(at.y()) - i64::from(t.y()));
         let (fx64, fy64) = (i64::from(fx), i64::from(fy));
         let n = fx64 * fx64 + fy64 * fy64;
         // reflexão de v pela reta da direção: 2(v·f)f/n - v, só quando cai em inteiros
@@ -312,30 +437,67 @@ proptest! {
     #[test]
     fn length_bounds(dx in -2 * COORD_MAX..=2 * COORD_MAX, dy in -2 * COORD_MAX..=2 * COORD_MAX) {
         let l = u128::from(length_millis(dx, dy));
-        let n = (i128::from(dx) * i128::from(dx) + i128::from(dy) * i128::from(dy)) as u128 * 1_000_000;
+        let n = u128::from(dx.unsigned_abs()).pow(2) * 1_000_000 + u128::from(dy.unsigned_abs()).pow(2) * 1_000_000;
         // l = teto de √n: (l - 1)² < n <= l²
         prop_assert!(l * l >= n);
         prop_assert!(l == 0 || (l - 1) * (l - 1) < n);
     }
 
     #[test]
-    fn point_distance_matches_a_brute_judge(q in point(), a in point(), b in point()) {
-        // juiz: o exato nunca passa da distância a um ponto que está no segmento, e nunca é negativo
-        let exact = dist2_point_segment(q, a, b);
-        prop_assert!(exact.cmp_int(0) != Ordering::Less);
-        let mut best = i128::from(dist2(q, a)).min(i128::from(dist2(q, b)));
-        let (ax, ay) = (i64::from(a.x()), i64::from(a.y()));
-        let (dx, dy) = (i64::from(b.x()) - ax, i64::from(b.y()) - ay);
-        for k in 0..=64i64 {
-            // só os pontos que caem exatamente no segmento
-            if (dx * k) % 64 != 0 || (dy * k) % 64 != 0 {
-                continue;
-            }
-            let ex = i128::from(ax + dx * k / 64) - i128::from(q.x());
-            let ey = i128::from(ay + dy * k / 64) - i128::from(q.y());
-            best = best.min(ex * ex + ey * ey);
+    fn point_distance_matches_a_judge(q in point(), a in point(), b in point()) {
+        // o mesmo número por outra conta: os dois limites de uma vez
+        prop_assert_eq!(cmp_with(dist2_point_segment(q, a, b), judge_point_segment(q, a, b)), Ordering::Equal);
+    }
+
+    #[test]
+    fn segment_distance_matches_a_judge(a in point(), b in point(), c in point(), d in point()) {
+        let crosses = judge_cross(a, b, c, d);
+        prop_assert_eq!(segments_cross(a, b, c, d), crosses);
+        let got = dist2_segment_segment(a, b, c, d);
+        if crosses {
+            prop_assert_eq!(got.cmp_int(0), Ordering::Equal);
+        } else {
+            let best = [
+                judge_point_segment(a, c, d),
+                judge_point_segment(b, c, d),
+                judge_point_segment(c, a, b),
+                judge_point_segment(d, a, b),
+            ];
+            // igual a uma das quatro e não maior que nenhuma: é a menor, pelo juiz
+            prop_assert!(best.iter().any(|j| cmp_with(got, *j) == Ordering::Equal));
+            prop_assert!(best.iter().all(|j| cmp_with(got, *j) != Ordering::Greater));
         }
-        // a amostra nunca fica abaixo do exato (o exato é o mínimo sobre o segmento contínuo)
-        prop_assert!(exact.cmp_int(best) != Ordering::Greater);
+    }
+
+    #[test]
+    fn segments_cross_near_each_other(a in point(), dx in -3..=3i32, dy in -3..=3i32, ex in -3..=3i32, ey in -3..=3i32, fx in -3..=3i32, fy in -3..=3i32) {
+        // pontos amontoados: colineares, pontas que se tocam e segmentos de um ponto saem muito mais
+        let near = |x: i32, y: i32| shift(a, x, y);
+        if let (Some(b), Some(c), Some(d)) = (near(dx, dy), near(ex, ey), near(fx, fy)) {
+            prop_assert_eq!(segments_cross(a, b, c, d), judge_cross(a, b, c, d));
+        }
+    }
+
+    #[test]
+    fn point_in_rectangle_matches_the_box(q in point(), c in point(), w in 0..=2000i32, h in 0..=2000i32) {
+        let x2 = c.x().saturating_add(w).min(COORD_MAX);
+        let y2 = c.y().saturating_add(h).min(COORD_MAX);
+        let rect = [c, p(x2, c.y()), p(x2, y2), p(c.x(), y2)];
+        let in_box = (c.x()..=x2).contains(&q.x()) && (c.y()..=y2).contains(&q.y());
+        prop_assert_eq!(point_in_polygon(q, &rect), in_box);
+        // perto do canto, para pegar a borda
+        if let Some(r) = shift(c, w.min(3), h.min(3)) {
+            let in_box = (c.x()..=x2).contains(&r.x()) && (c.y()..=y2).contains(&r.y());
+            prop_assert_eq!(point_in_polygon(r, &rect), in_box);
+        }
+    }
+
+    #[test]
+    fn point_in_triangle_matches_the_signs(q in point(), a in point(), b in point(), c in point()) {
+        prop_assume!(orient(a, b, c) != 0);
+        // dentro ou na borda: os três produtos vetoriais têm o mesmo sinal ou são zero
+        let s = [orient(a, b, q).signum(), orient(b, c, q).signum(), orient(c, a, q).signum()];
+        let judge = !(s.contains(&1) && s.contains(&-1));
+        prop_assert_eq!(point_in_polygon(q, &[a, b, c]), judge);
     }
 }

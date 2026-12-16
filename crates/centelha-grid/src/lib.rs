@@ -5,8 +5,8 @@
 //! sem `checked_*`: o mesmo estado dá o mesmo resultado no nativo, no navegador e no Deno, conferido por hash.
 //! O teste `tests/travas.rs` varre o código-fonte do crate e reprova `f32`, `f64`, `HashMap` e `HashSet`.
 //!
-//! As regras do campo de batalha que este crate aplica citam o seu número (CB1...) no comentário da função.
-//! Elas ficam em `docs/grid/campo-de-batalha.md`; o motor só aplica regra que está lá ou no livro.
+//! As regras do campo de batalha (como o tabuleiro mede o que o livro diz, ADR 0015, item 9) citam o seu número
+//! (CB1...) no comentário da função que as aplica, com a decisão do autor; o motor só aplica regra decidida.
 
 #![deny(clippy::float_arithmetic)]
 
