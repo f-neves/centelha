@@ -10,6 +10,13 @@
 //!   a ficha rola até aparecer, sem rolagem suave (o `devolverFoco`, com o
 //!   `rolarJa`), e o foco vai para a lupa, se houver. Aberto por cima do
 //!   carrossel, fecha de volta para ele;
+//! - **o visor grande** (pedido do autor de 16/12/2026): a imagem no meio,
+//!   os botões redondos de criatura anterior e próxima nas bordas da tela, e
+//!   à direita as miniaturas das outras imagens da mesma criatura (quando ela
+//!   tem mais de uma). As setas ← e → trocam de criatura e ↑ e ↓, de imagem.
+//!   Andar de criatura com o visor aberto abre a vizinha no próprio visor
+//!   (no site atual, a de carrossel abria o carrossel). O clique fora da
+//!   imagem fecha;
 //! - **o andar entre criaturas**: os botões "Criatura anterior" e "Próxima
 //!   criatura" do visor e do carrossel, e Shift com ← e →, andam pela lista
 //!   que a página mostra agora (na ordem dela, só as fichas à vista que têm
@@ -43,7 +50,7 @@
 //! diálogo da mesa. Aqui o botão fica fora do seletor do cartão; a mesa não é
 //! desta fatia.
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
 use wasm_bindgen::JsCast;
@@ -142,25 +149,129 @@ pub(super) struct Lightbox {
     root: HtmlDialogElement,
     image: HtmlImageElement,
     caption: Element,
+    /// A coluna das miniaturas (`#lb-minis`): as imagens da mesma criatura.
+    thumbs: Option<Element>,
+    shots: Rc<RefCell<Vec<Shot>>>,
+    index: Rc<Cell<usize>>,
+    name: Rc<RefCell<String>>,
 }
 
+/// Uma imagem do visor: o endereço, o da miniatura (vazio se não há) e a
+/// legenda (vazia se não há).
+pub(super) type Shot = (String, String, String);
+
 impl Lightbox {
-    /// `abrir`: a imagem, o `alt` (a legenda, ou "Ilustração de" e o nome) e
-    /// o nome embaixo.
+    /// `abrir`: uma imagem só, sem miniaturas.
     pub(super) fn open(&self, src: &str, name: &str, legend: &str) {
-        // a imagem nova começa no tamanho do visor
-        crate::zoom::reset(&self.root);
-        self.image.set_src(src);
-        if legend.is_empty() {
-            self.image.set_alt(&format!("Ilustração de {name}"));
-        } else {
-            self.image.set_alt(legend);
-        }
-        self.caption.set_text_content(Some(name));
+        self.open_set(
+            vec![(src.to_string(), String::new(), legend.to_string())],
+            0,
+            name,
+        );
+    }
+
+    /// As imagens de uma criatura, mostrando a `start`; com duas ou mais, as
+    /// miniaturas aparecem ao lado.
+    pub(super) fn open_set(&self, shots: Vec<Shot>, start: usize, name: &str) {
+        name.clone_into(&mut self.name.borrow_mut());
+        *self.shots.borrow_mut() = shots;
+        self.build_thumbs();
         if !self.root.open() {
             let _ = self.root.show_modal();
         }
+        // depois do `show_modal`: com o diálogo à vista, a miniatura marcada
+        // rola até aparecer
+        self.show(start);
         body_overflow(&self.document, "hidden");
+    }
+
+    /// A imagem `i`: o `alt` (a legenda, ou "Ilustração de" e o nome), o
+    /// nome embaixo e a miniatura marcada.
+    fn show(&self, i: usize) {
+        let n = self.shots.borrow().len();
+        if n == 0 {
+            return;
+        }
+        let idx = i % n;
+        self.index.set(idx);
+        let Some((src, _, legend)) = self.shots.borrow().get(idx).cloned() else {
+            return;
+        };
+        let name = self.name.borrow().clone();
+        // a imagem nova começa no tamanho do visor
+        crate::zoom::reset(&self.root);
+        self.image.set_src(&src);
+        if legend.is_empty() {
+            self.image.set_alt(&format!("Ilustração de {name}"));
+        } else {
+            self.image.set_alt(&legend);
+        }
+        self.caption.set_text_content(Some(&name));
+        let Some(thumbs) = &self.thumbs else {
+            return;
+        };
+        let Ok(minis) = thumbs.query_selector_all(".lb-mini") else {
+            return;
+        };
+        for k in 0..minis.length() {
+            let Some(b) = minis.get(k).and_then(|b| b.dyn_into::<Element>().ok()) else {
+                continue;
+            };
+            let current = k as usize == idx;
+            let _ = b.class_list().toggle_with_force("atual", current);
+            let _ = b.set_attribute("aria-current", if current { "true" } else { "false" });
+            if current {
+                let options = web_sys::ScrollIntoViewOptions::new();
+                options.set_block(web_sys::ScrollLogicalPosition::Nearest);
+                options.set_inline(web_sys::ScrollLogicalPosition::Nearest);
+                b.scroll_into_view_with_scroll_into_view_options(&options);
+            }
+        }
+    }
+
+    /// A imagem anterior ou a seguinte da mesma criatura, dando a volta.
+    pub(super) fn step(&self, forward: bool) {
+        let n = self.shots.borrow().len();
+        if n < 2 {
+            return;
+        }
+        let i = self.index.get();
+        self.show(if forward {
+            (i + 1) % n
+        } else {
+            (i + n - 1) % n
+        });
+    }
+
+    /// As miniaturas: só com duas imagens ou mais.
+    fn build_thumbs(&self) {
+        let Some(thumbs) = &self.thumbs else {
+            return;
+        };
+        thumbs.set_text_content(None);
+        let shots = self.shots.borrow().clone();
+        let n = shots.len();
+        let _ = thumbs.toggle_attribute_with_force("hidden", n < 2);
+        if n < 2 {
+            return;
+        }
+        for (k, (src, mini, _)) in shots.iter().enumerate() {
+            let Ok(b) = self.document.create_element("button") else {
+                continue;
+            };
+            let _ = b.set_attribute("type", "button");
+            b.set_class_name("lb-mini");
+            let _ = b.set_attribute("aria-label", &format!("Imagem {} de {n}", k + 1));
+            let _ = b.set_attribute("data-i", &k.to_string());
+            if let Ok(img) = self.document.create_element("img") {
+                let _ = img.set_attribute("src", if mini.is_empty() { src } else { mini });
+                let _ = img.set_attribute("alt", "");
+                let _ = img.set_attribute("loading", "lazy");
+                let _ = img.set_attribute("decoding", "async");
+                let _ = b.append_child(&img);
+            }
+            let _ = thumbs.append_child(&b);
+        }
     }
 
     pub(super) fn is_open(&self) -> bool {
@@ -231,6 +342,9 @@ impl View {
     fn close(&self, no_focus: bool) {
         self.lightbox.root.close();
         let _ = self.lightbox.image.remove_attribute("src");
+        if let Some(t) = &self.lightbox.thumbs {
+            t.set_text_content(None);
+        }
         let open = self.gallery_open();
         body_overflow(&self.document, if open { "hidden" } else { "" });
         if !no_focus {
@@ -287,6 +401,27 @@ impl View {
             self.lightbox
                 .open(&attr("data-full"), &name, &attr("data-legenda"));
         }
+        self.update_nav();
+    }
+
+    /// A criatura no próprio visor (andar com o visor aberto): todas as
+    /// imagens dela, a primeira à vista; o carrossel, se estava por baixo,
+    /// fecha.
+    fn open_in_lightbox(&self, card: &Element) {
+        let Some(img) = card.query_selector(".arte img[data-full]").ok().flatten() else {
+            return;
+        };
+        *self.card.borrow_mut() = Some(card.clone());
+        let attr = |n: &str| img.get_attribute(n).unwrap_or_default();
+        let name = attr("data-nome");
+        let shots = img
+            .get_attribute("data-galeria")
+            .and_then(|t| super::gallery::shots(&t))
+            .unwrap_or_else(|| vec![(attr("data-full"), String::new(), attr("data-legenda"))]);
+        if let Some(g) = &self.gallery {
+            g.close(true);
+        }
+        self.lightbox.open_set(shots, 0, &name);
         self.update_nav();
     }
 
@@ -360,20 +495,26 @@ impl View {
         let (previous, next) = (self.neighbor(-1, false), self.neighbor(1, false));
         // Com fichas ainda adiadas, o fim da lista de agora não é o fim.
         let next_on = next.is_some() || (self.card.borrow().is_some() && self.deferred_left());
-        for (_, pair) in &self.nav {
+        for (in_gallery, pair) in &self.nav {
+            // no visor, as setas sozinhas; no carrossel elas trocam a imagem
+            let (back, ahead) = if *in_gallery {
+                ("Shift + ←", "Shift + →")
+            } else {
+                ("←", "→")
+            };
             paint(
                 &pair.previous,
                 previous.as_ref(),
                 previous.is_some(),
                 "Criatura anterior",
-                "Shift + ←",
+                back,
             );
             paint(
                 &pair.next,
                 next.as_ref(),
                 next_on,
                 "Próxima criatura",
-                "Shift + →",
+                ahead,
             );
         }
     }
@@ -386,10 +527,11 @@ impl View {
             return;
         };
         if self.lightbox.is_open() {
-            self.close(true);
+            self.open_in_lightbox(&target);
+        } else {
+            self.open_card(&target, None, true);
         }
-        self.open_card(&target, None, true);
-        let in_gallery = self.gallery_open();
+        let in_gallery = self.gallery_open() && !self.lightbox.is_open();
         let Some((_, pair)) = self.nav.iter().find(|(g, _)| *g == in_gallery) else {
             return;
         };
@@ -564,9 +706,25 @@ fn bind_viewer(document: &Document, list: &Element) -> MountAll {
         root,
         image,
         caption,
+        thumbs: document.get_element_by_id("lb-minis"),
+        shots: Rc::new(RefCell::new(Vec::new())),
+        index: Rc::new(Cell::new(0)),
+        name: Rc::new(RefCell::new(String::new())),
     };
     // o clique na imagem amplia mais (e não fecha o visor)
     crate::zoom::bind(&lightbox.root, &lightbox.image);
+    // um ouvinte só para as miniaturas, que mudam a cada abertura
+    if let Some(thumbs) = &lightbox.thumbs {
+        let lb = lightbox.clone();
+        listen(thumbs, "click", move |ev| {
+            let i = target_closest(&ev, ".lb-mini[data-i]")
+                .and_then(|b| b.get_attribute("data-i"))
+                .and_then(|i| i.parse::<usize>().ok());
+            if let Some(i) = i {
+                lb.show(i);
+            }
+        });
+    }
     let gallery = super::gallery::Gallery::start(document, lightbox.clone());
     let nav = [(true, "gal"), (false, "lb")]
         .into_iter()
@@ -618,25 +776,28 @@ fn bind_viewer(document: &Document, list: &Element) -> MountAll {
             listen(button, "click", move |_| v.navigate(dir));
         }
     }
-    // Shift com ← e →, com o visor ou o carrossel aberto
+    // No visor, ← e → (com ou sem Shift) trocam de criatura e ↑ e ↓, de
+    // imagem; no carrossel, só Shift com ← e → troca de criatura.
     let v = view.clone();
     listen(document, "keydown", move |ev| {
-        if !v.gallery_open() && !v.lightbox.is_open() {
-            return;
-        }
         let Some(k) = ev.dyn_ref::<web_sys::KeyboardEvent>() else {
             return;
         };
-        if !k.shift_key() || k.ctrl_key() || k.alt_key() || k.meta_key() {
+        if k.ctrl_key() || k.alt_key() || k.meta_key() {
             return;
         }
-        let dir = match k.key().as_str() {
-            "ArrowLeft" => -1,
-            "ArrowRight" => 1,
+        let in_lightbox = v.lightbox.is_open();
+        if !(in_lightbox || (v.gallery_open() && k.shift_key())) {
+            return;
+        }
+        match k.key().as_str() {
+            "ArrowLeft" => v.navigate(-1),
+            "ArrowRight" => v.navigate(1),
+            "ArrowUp" if in_lightbox => v.lightbox.step(false),
+            "ArrowDown" if in_lightbox => v.lightbox.step(true),
             _ => return,
-        };
+        }
         ev.prevent_default();
-        v.navigate(dir);
     });
     mount_all
 }
