@@ -409,6 +409,109 @@ fn between_allies_in_the_same_spot_the_lower_number_stays() {
     }
 }
 
+fn token(x: i32, y: i32, radius: i32, side: u32, reach: i32) -> Body {
+    Body {
+        pos: p(x, y),
+        radius,
+        side,
+        standing: true,
+        overhead_lift: 1,
+        reach,
+    }
+}
+
+#[test]
+fn approaching_meets_where_the_mud_bends_the_walk() {
+    // as duas mudam de ritmo nas divisas da lama dentro do mesmo subpasso (uma entra, a outra sai). Sem cortar o
+    // subpasso nas divisas, a corda entre as pontas não chega ao alcance e quem vai de encontro passa do ponto
+    // (terminaria em (13, 34)); o encontro de verdade é perto de (2,7; 34,1)
+    let mud = vec![vec![p(9, 18), p(45, 18), p(45, 47), p(9, 47)]];
+    let field = Field {
+        walls: &[],
+        difficult: &mud,
+    };
+    let bodies = BTreeMap::from([(1, token(-22, 36, 5, 0, 6)), (2, token(16, 33, 2, 1, 0))]);
+    let orders = BTreeMap::from([
+        (
+            1,
+            Order::Approach {
+                target: 2,
+                speed: 40,
+            },
+        ),
+        (
+            2,
+            Order::GoTo {
+                dest: p(-40, -55),
+                speed: 38,
+            },
+        ),
+    ]);
+    let a = at(&resolve_tick(&bodies, &orders, field), 1);
+    assert!(
+        (1..=3).contains(&a.x()) && (34..=35).contains(&a.y()),
+        "{a:?}"
+    );
+}
+
+#[test]
+fn following_meets_before_reaching_its_goal_inside_a_substep() {
+    // quem segue chega ao destino no meio do subpasso, depois do encontro: o caminho relativo dobra ali, e sem
+    // o corte ela iria até o destino (-29, -1); o encontro de verdade é perto de (-22,2; 4,0)
+    let bodies = BTreeMap::from([(1, token(-6, 16, 5, 0, 0)), (2, token(-29, -1, 5, 1, 0))]);
+    let orders = BTreeMap::from([
+        (
+            1,
+            Order::Follow {
+                target: 2,
+                speed: 54,
+            },
+        ),
+        (
+            2,
+            Order::GoTo {
+                dest: p(-54, 55),
+                speed: 20,
+            },
+        ),
+    ]);
+    let a = at(&resolve_tick(&bodies, &orders, Field::default()), 1);
+    assert!(
+        (-23..=-21).contains(&a.x()) && (4..=5).contains(&a.y()),
+        "{a:?}"
+    );
+}
+
+#[test]
+fn a_graze_of_one_centimetre_is_not_missed() {
+    // os caminhos raspam: a menor distância entre os centros é 14,0 cm, um pouco abaixo dos 15 cm da soma dos raios.
+    // Medindo o encontro em centímetros inteiros, o raspão escapava e quem segue ia até o fim (75, 159)
+    let bodies = BTreeMap::from([(1, token(143, -99, 10, 0, 0)), (2, token(75, 159, 5, 1, 0))]);
+    let orders = BTreeMap::from([
+        (
+            1,
+            Order::Follow {
+                target: 2,
+                speed: 295,
+            },
+        ),
+        (
+            2,
+            Order::GoTo {
+                dest: p(121, -179),
+                speed: 222,
+            },
+        ),
+    ]);
+    let mud = vec![vec![p(7, 82), p(70, 82), p(70, 189), p(7, 189)]];
+    let field = Field {
+        walls: &[],
+        difficult: &mud,
+    };
+    let a = at(&resolve_tick(&bodies, &orders, field), 1);
+    assert!((a.x() - 105).abs() <= 2 && (a.y() - 45).abs() <= 2, "{a:?}");
+}
+
 proptest! {
     #[test]
     fn nobody_walks_more_than_the_step(
