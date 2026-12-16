@@ -23,7 +23,9 @@
 //! `data-full`, `data-nome` e `data-legenda`. O carrossel veio na fatia 8: a
 //! criatura com duas imagens ou mais no índice leva a lupa, o selo
 //! "N imagens", o `title` que promete o clique na arte e o `data-galeria`, e
-//! a página, a caixa `#galeria` e os botões de andar entre criaturas.
+//! a página, os botões de andar entre criaturas. Pedido do autor de
+//! 16/12/2026: a arte abre direto o visor, com as outras imagens nas
+//! miniaturas; a caixa do carrossel (`#galeria`) saiu.
 
 use std::fmt::Write as _;
 use std::path::Path;
@@ -59,7 +61,7 @@ pub const OPEN_CARDS: usize = 40;
 /// esperar a rolagem (ADR 0006, item 2); as outras, com `loading="lazy"`.
 const EAGER_CARDS: usize = 3;
 
-/// A pasta das imagens do carrossel (`NOME_PASTA_GALERIA`).
+/// A pasta das imagens de cada criatura (`NOME_PASTA_GALERIA`).
 pub const GALLERY_DIR: &str = "bestiario-galeria";
 
 /// As pastas de `content/public/` que a página usa e que o gerador copia.
@@ -76,8 +78,8 @@ pub struct Art {
     /// A legenda da imagem do índice (`data-legenda`, o `alt` do visor).
     pub caption: Option<String>,
     /// A criatura tem duas imagens ou mais no índice: o `data-galeria` (o
-    /// JSON que o carrossel lê) e quantas são. O clique na arte abre o
-    /// carrossel (fatia 8).
+    /// JSON que o visor lê) e quantas são. O clique na arte abre o visor,
+    /// com as imagens nas miniaturas (fatia 8; pedido do autor de 16/12/2026).
     pub gallery: Option<(String, usize)>,
 }
 
@@ -778,15 +780,11 @@ fn stats_view(stats: Vec<Stat>) -> impl IntoView {
         .collect_view()
 }
 
-/// Os botões de andar entre criaturas do visor (`lb`) e do carrossel
-/// (`gal`); a ilha escreve o nome da vizinha, o `title` e o `aria-label`.
+/// Os botões de andar entre criaturas do visor; a ilha escreve o nome da
+/// vizinha, o `title` e o `aria-label`. As setas, com ou sem Shift, também
+/// andam (pedido do autor de 16/12/2026).
 fn creature_nav(prefix: &'static str) -> impl IntoView {
-    // no visor (`lb`), as setas sozinhas também andam (pedido do autor de 16/12/2026)
-    let (back, ahead) = if prefix == "lb" {
-        ("ArrowLeft Shift+ArrowLeft", "ArrowRight Shift+ArrowRight")
-    } else {
-        ("Shift+ArrowLeft", "Shift+ArrowRight")
-    };
+    let (back, ahead) = ("ArrowLeft Shift+ArrowLeft", "ArrowRight Shift+ArrowRight");
     view! {
         <nav class="crt-nav" aria-label="Trocar de criatura">
             <button type="button" class="crt-btn crt-ant" id=format!("{prefix}-crt-ant") aria-keyshortcuts=back>
@@ -808,7 +806,7 @@ fn picture(art: Option<Art>, name: &str, eager: bool) -> AnyView {
     };
     let (srcset, sizes) = a.srcset.map_or((None, None), |(s, z)| (Some(s), Some(z)));
     // O visor (fatia 7): a imagem inteira (`data-full`), o nome e a legenda;
-    // e o carrossel (fatia 8): o `data-galeria`, o `title`, o selo e a lupa,
+    // e as várias imagens (fatia 8): o `data-galeria`, o `title`, o selo e a lupa,
     // como o `BestaCard.astro`. Diferença de propósito (tarefa 058): a lupa
     // vai em toda arte, para o visor abrir também pelo teclado; no site
     // atual, a criatura de uma imagem só não tem lupa, e a `<img>` não recebe
@@ -1155,14 +1153,13 @@ pub fn BestiaryPage(data: Bestiary) -> impl IntoView {
             {deferred}
         </div>
         // O visor da arte, o voltar ao topo e o cartão flutuante (fatia 7), e
-        // o carrossel e o andar entre criaturas (fatia 8), como o
-        // `bestiario.astro`. O cartão, o visor e o carrossel são `<dialog>`
-        // abertos com `showModal` (tarefa 058), para o Tab ficar dentro deles
-        // e a página de trás ficar inerte; no site atual são `div` (o do
-        // carrossel com `aria-modal`, mas sem prender o Tab). O visor aberto
-        // pelo carrossel fica por cima dele, e o `Esc` fecha o de cima.
-        // A legenda do visor e a contagem do carrossel são regiões vivas: o
-        // leitor de tela ouve a troca de imagem e de criatura.
+        // o andar entre criaturas (fatia 8), como o `bestiario.astro`. O
+        // cartão e o visor são `<dialog>` abertos com `showModal` (tarefa
+        // 058), para o Tab ficar dentro deles e a página de trás ficar
+        // inerte; no site atual são `div`. A legenda do visor é região viva:
+        // o leitor de tela ouve a troca de criatura. O carrossel do site
+        // atual saiu (pedido do autor de 16/12/2026): a arte abre direto o
+        // visor, com as outras imagens nas miniaturas.
         <dialog class="lightbox" id="lightbox" aria-labelledby="lb-cap">
             <button class="lb-fechar" aria-label="Fechar">"✕"</button>
             <figure>
@@ -1173,33 +1170,6 @@ pub fn BestiaryPage(data: Bestiary) -> impl IntoView {
             // as outras imagens da mesma criatura (a ilha preenche; pedido do
             // autor de 16/12/2026)
             <div class="lb-minis" id="lb-minis" role="group" aria-label="Imagens da criatura" hidden></div>
-        </dialog>
-        // O carrossel: vazio até alguém abrir; a ilha o preenche com o
-        // `data-galeria` do card. Fora do índice da busca: os rótulos dos
-        // botões não são texto da página (no site atual, o "← Voltar ao
-        // carrossel" entra no índice, escondido).
-        <dialog class="galeria" id="galeria" aria-labelledby="gal-nome" data-pagefind-ignore="all">
-            <div class="gal-caixa">
-                <header class="gal-topo">
-                    <h2 class="cinzel" id="gal-nome"></h2>
-                    <button class="gal-voltar" id="gal-voltar" type="button" hidden>"← Voltar ao carrossel"</button>
-                    <button class="gal-fechar" id="gal-fechar" type="button" aria-label="Fechar">"✕"</button>
-                </header>
-                {creature_nav("gal")}
-                <div class="gal-corpo" id="gal-corpo">
-                    <div class="gal-palco">
-                        <figure class="gal-quadro" id="gal-quadro">
-                            <img id="gal-img" alt="" decoding="async"/>
-                            <button class="gal-seta gal-ant" id="gal-ant" type="button" aria-label="Imagem anterior">"‹"</button>
-                            <button class="gal-seta gal-prox" id="gal-prox" type="button" aria-label="Próxima imagem">"›"</button>
-                        </figure>
-                        <p class="gal-meta"><span class="gal-cont" id="gal-cont" aria-live="polite"></span></p>
-                    </div>
-                    <div class="gal-minis" id="gal-minis"></div>
-                </div>
-                <p class="gal-todas-wrap"><button class="gal-todas" id="gal-todas" type="button" hidden></button></p>
-                <div class="gal-grade" id="gal-grade" hidden></div>
-            </div>
         </dialog>
         <button id="ao-topo" class="ao-topo" aria-label="Voltar ao topo" title="Voltar ao topo" hidden>"↑"</button>
         <dialog class="infobox" id="infobox" aria-labelledby="ib-nome">
