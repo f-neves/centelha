@@ -2740,7 +2740,8 @@ dialog.lightbox::backdrop, dialog.galeria::backdrop { background: transparent; }
    então o visor mostra só a imagem, com um contorno fino e a sombra. A
    imagem e a coluna das outras imagens ficam juntas no meio da tela, a
    imagem no maior tamanho que a altura e a largura deixam, e as miniaturas
-   crescem com a largura da tela. */
+   crescem com a largura da tela. Os 4,4rem da altura são o respiro, a
+   legenda de uma linha e o vão entre ela e a imagem. */
 #lightbox .lb-moldura { background: none; padding: 0; border-radius: 6px; }
 #lightbox .lb-moldura img { mix-blend-mode: normal; }
 @media (min-width: 701px) {
@@ -2748,8 +2749,8 @@ dialog.lightbox::backdrop, dialog.galeria::backdrop { background: transparent; }
   #lightbox:has(.lb-minis[hidden]) { --minis-w: 0rem; }
   #lightbox figure { flex: 0 1 auto; width: auto; }
   #lightbox .lb-moldura { flex: none; width: auto; container-type: normal; box-shadow: 0 0 0 1px rgba(243,232,207,.3), 0 18px 50px rgba(0,0,0,.55); }
-  #lightbox .lb-moldura img { display: block; width: min(100vw - 10rem - var(--minis-w), (100dvh - 4.1rem) * var(--w, 3) / var(--h, 2)); }
-  #lightbox .lb-minis { flex: 0 0 var(--minis-w); max-height: calc(100dvh - 4.1rem); align-self: flex-start; }
+  #lightbox .lb-moldura img { display: block; width: min(100vw - 10rem - var(--minis-w), (100dvh - 4.4rem) * var(--w, 3) / var(--h, 2)); }
+  #lightbox .lb-minis { flex: 0 0 var(--minis-w); max-height: calc(100dvh - 4.4rem); align-self: center; }
 }
 @media (max-width: 700px) {
   #lightbox .lb-moldura { box-shadow: none; }
