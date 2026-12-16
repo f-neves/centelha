@@ -2736,6 +2736,25 @@ dialog.lightbox::backdrop, dialog.galeria::backdrop { background: transparent; }
 #lightbox .crt-rot, #lightbox .crt-nome { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 #lightbox .crt-btn:not(:disabled):hover { background: rgba(255,255,255,.25); }
 #lightbox .crt-btn:disabled { opacity: .25; }
+/* Sem moldura (pedido do autor de 16/12/2026): a arte já traz o papel dela,
+   então o visor mostra só a imagem, com um contorno fino e a sombra. A
+   imagem e a coluna das outras imagens ficam juntas no meio da tela, a
+   imagem no maior tamanho que a altura e a largura deixam, e as miniaturas
+   crescem com a largura da tela. */
+#lightbox .lb-moldura { background: none; padding: 0; border-radius: 6px; }
+#lightbox .lb-moldura img { mix-blend-mode: normal; }
+@media (min-width: 701px) {
+  #lightbox { --minis-w: clamp(7rem, 15vw, 15rem); justify-content: center; }
+  #lightbox:has(.lb-minis[hidden]) { --minis-w: 0rem; }
+  #lightbox figure { flex: 0 1 auto; width: auto; }
+  #lightbox .lb-moldura { flex: none; width: auto; container-type: normal; box-shadow: 0 0 0 1px rgba(243,232,207,.3), 0 18px 50px rgba(0,0,0,.55); }
+  #lightbox .lb-moldura img { display: block; width: min(100vw - 10rem - var(--minis-w), (100dvh - 4.1rem) * var(--w, 3) / var(--h, 2)); }
+  #lightbox .lb-minis { flex: 0 0 var(--minis-w); max-height: calc(100dvh - 4.1rem); align-self: flex-start; }
+}
+@media (max-width: 700px) {
+  #lightbox .lb-moldura { box-shadow: none; }
+  #lightbox .lb-moldura img { border-radius: 6px; box-shadow: 0 0 0 1px rgba(243,232,207,.3), 0 12px 32px rgba(0,0,0,.55); }
+}
 .lb-minis { flex: 0 0 6.5rem; align-self: center; max-height: calc(97vh - 1.2rem); overflow-y: auto; display: flex; flex-direction: column; gap: .45rem; padding: 3px; cursor: default; }
 .lb-minis[hidden] { display: none; }
 .lb-mini { flex: 0 0 auto; padding: 0; aspect-ratio: 3 / 2; overflow: hidden; border: 2px solid transparent; border-radius: var(--r-sm); background: radial-gradient(120% 90% at 50% 15%, #fbf6e7 0%, #efe4c9 62%, #e4d5b2 100%); opacity: .75; transition: opacity .15s; }
