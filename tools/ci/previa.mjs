@@ -10,6 +10,11 @@
 // crescente, até `--espera` segundos no total (padrão 300). Passado o limite,
 // sai com código 1 e a lista do que não conferiu. Arquivos que começam com
 // ponto (`.nojekyll`) o Pages não serve, e ficam de fora.
+//
+// Com milhares de arquivos (as imagens do Armorium, ADR 0014), o Pages passa a
+// responder 429 (pedidos demais). O 429 não é falha do arquivo: todos os
+// pedidos param pelo tempo do `Retry-After` (ou 30 s), e o arquivo volta para
+// a fila da mesma rodada. Os pedidos vão de 4 em 4.
 import { createHash } from 'node:crypto';
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join, relative, resolve, sep } from 'node:path';
@@ -36,6 +41,10 @@ const limite = Date.now() + esperaS * 1000;
 const POR_PEDIDO_MS = 20000;
 const sha = (b) => createHash('sha256').update(b).digest('hex');
 const dormir = (ms) => new Promise((ok) => setTimeout(ok, ms));
+// Até quando todos os pedidos esperam depois de um 429, e quantos houve.
+let pausaAte = 0;
+let freados = 0;
+const PEDIDOS_JUNTOS = 4;
 
 const arquivos = [];
 const andar = (d) => {
@@ -58,11 +67,19 @@ const alvos = arquivos.map((p) => {
   return { rel, url, hash: sha(readFileSync(p)), situacao: 'não pedido' };
 });
 
-/** Pede um alvo; devolve true se confere. */
+/** Pede um alvo; devolve true se confere, 'freado' num 429. */
 async function conferir(a) {
   try {
     const r = await fetch(a.url, { redirect: 'manual', headers: { 'cache-control': 'no-cache' }, signal: AbortSignal.timeout(POR_PEDIDO_MS) });
     const corpo = Buffer.from(await r.arrayBuffer());
+    if (r.status === 429) {
+      const s = Number(r.headers.get('retry-after'));
+      const ms = (Number.isFinite(s) && s > 0 ? Math.min(s, 120) : 30) * 1000;
+      pausaAte = Math.max(pausaAte, Date.now() + ms);
+      freados++;
+      a.situacao = 'situação 429';
+      return 'freado';
+    }
     if (r.status !== 200) {
       a.situacao = `situação ${r.status}`;
       return false;
@@ -87,16 +104,20 @@ while (pendentes.length) {
   rodada++;
   const fila = [...pendentes];
   const falhos = [];
-  await Promise.all(Array.from({ length: 8 }, async () => {
+  await Promise.all(Array.from({ length: PEDIDOS_JUNTOS }, async () => {
     while (fila.length) {
       const a = fila.shift();
+      // outro 429 pode ter alongado a pausa durante a espera; nunca além do limite
+      while (pausaAte > Date.now() && Date.now() < limite) await dormir(Math.min(pausaAte, limite) - Date.now());
       // Passada a espera total, o que falta nem é pedido: conta como pendente.
       if (Date.now() >= limite) {
-        a.situacao = `não pedido: a espera de ${esperaS} s acabou`;
+        if (!a.situacao.startsWith('situação')) a.situacao = `não pedido: a espera de ${esperaS} s acabou`;
         falhos.push(a);
         continue;
       }
-      if (!(await conferir(a))) falhos.push(a);
+      const ok = await conferir(a);
+      if (ok === 'freado') fila.push(a);
+      else if (!ok) falhos.push(a);
     }
   }));
   pendentes = falhos;
@@ -114,7 +135,7 @@ const t404 = await r404.text();
 if (r404.status !== 404) problemas.push(`endereço inexistente deu ${r404.status}, esperado 404`);
 else if (!t404.includes('class="brand"')) problemas.push('endereço inexistente deu 404, mas sem a página "não encontrada" do site');
 
-console.log(`prévia em ${base}: ${alvos.length - pendentes.length} de ${alvos.length} arquivos do artefato com 200 e o mesmo SHA-256 (${rodada} rodada${rodada > 1 ? 's' : ''})`);
+console.log(`prévia em ${base}: ${alvos.length - pendentes.length} de ${alvos.length} arquivos do artefato com 200 e o mesmo SHA-256 (${rodada} rodada${rodada > 1 ? 's' : ''}${freados ? `, ${freados} respostas 429 esperadas` : ''})`);
 const tipos = {};
 for (const a of alvos) if (a.tipo) tipos[a.rel.slice(a.rel.lastIndexOf('.'))] ??= a.tipo;
 for (const e of ['.html', '.wasm', '.js', '.css']) if (tipos[e]) console.log(`  tipo ${e}: ${tipos[e]}`);
