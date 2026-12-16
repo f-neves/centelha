@@ -140,7 +140,12 @@ impl Frac {
 
     /// Compara com o inteiro `n`, sem dividir.
     pub fn cmp_int(self, n: i128) -> Ordering {
-        self.num.cmp(&(n * self.den))
+        match n.checked_mul(self.den) {
+            Some(scaled) => self.num.cmp(&scaled),
+            // n·den passou do i128: como den > 0, o produto tem o sinal de n e é maior em módulo que num
+            None if n > 0 => Ordering::Less,
+            None => Ordering::Greater,
+        }
     }
 
     /// A raiz quadrada arredondada para cima, em unidades inteiras (P6: a tela nunca promete o que a regra nega).

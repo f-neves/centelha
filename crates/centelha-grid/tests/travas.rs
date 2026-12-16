@@ -27,10 +27,16 @@ fn is_word_char(c: char) -> bool {
 }
 
 fn has_word(line: &str, word: &str) -> bool {
+    // `f32` e `f64` também valem como sufixo de literal (`1.0f64`, `2.5_f64`): aí o que vem antes é dígito ou `_`
+    let suffix = word.starts_with('f');
     line.match_indices(word).any(|(i, _)| {
         let before = line[..i].chars().next_back();
         let after = line[i + word.len()..].chars().next();
-        !before.is_some_and(is_word_char) && !after.is_some_and(is_word_char)
+        let starts = match before {
+            None => true,
+            Some(c) => !is_word_char(c) || (suffix && (c.is_ascii_digit() || c == '_')),
+        };
+        starts && !after.is_some_and(is_word_char)
     })
 }
 
@@ -63,4 +69,11 @@ fn the_scan_finds_what_it_looks_for() {
     assert!(has_word("use std::collections::HashMap;", "HashMap"));
     assert!(!has_word("let f640 = 1;", "f64"));
     assert!(!has_word("BTreeHashMapish", "HashMap"));
+    assert!(
+        has_word("let x = 1.0f64;", "f64"),
+        "sufixo grudado no literal"
+    );
+    assert!(has_word("let x = 2.5_f64;", "f64"), "sufixo com sublinhado");
+    assert!(has_word("let x = 3f32;", "f32"));
+    assert!(!has_word("let f64x = 1;", "f64"));
 }
