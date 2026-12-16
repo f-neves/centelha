@@ -476,6 +476,13 @@ jobs:
         if: ${{ inputs.ficha_parte == '' && inputs.paginas == '' }}
         run: cargo clippy -p centelha-web --lib --target wasm32-unknown-unknown --features reward -- -D warnings
 
+      - &clippy-grid
+        name: Clippy do Grid local (grid, WebAssembly; as duas contas, a própria e a glam)
+        if: ${{ inputs.ficha_parte == '' && inputs.paginas == '' }}
+        run: |
+          cargo clippy -p centelha-web --lib --target wasm32-unknown-unknown --features grid -- -D warnings
+          cargo clippy -p centelha-grid-view --target wasm32-unknown-unknown --features web,glam -- -D warnings
+
       # O pacote da conta e as telas que ele monta (mesas/, tarefa 068), e o pacote da ficha resumida
       # (tarefa 072): a ligação ao navegador só compila no wasm32, e o clippy nativo não a vê.
       - name: Clippy da conta, das telas e da ficha resumida (WebAssembly)
@@ -678,6 +685,7 @@ jobs:
       - *clippy-bestiary
       - *clippy-bestiary-editor
       - *clippy-reward
+      - *clippy-grid
       - *testes
       - *montar
       - *medida-main

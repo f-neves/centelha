@@ -1,0 +1,234 @@
+//! As malhas e as instâncias, já em bytes para o `bufferData` (`f32` em little-endian, como o wasm guarda):
+//! sem `unsafe` e sem dependência (pesquisa 13, §1.3, caminho A).
+//!
+//! | Buffer | Por vértice ou instância | Bytes |
+//! |---|---|---|
+//! | chão | posição (3) | 12 por vértice |
+//! | muros e faces das plataformas | posição (3), luz (1) | 16 por vértice |
+//! | cartões | pé (3), largura e altura (2), camada (1), estado (1), pronta (1) | 32 por instância |
+//! | anel e sombra | pé (3), raio (1), frente (1), estado (1), inclinação em x e z (2) | 32 por instância |
+//! | caminho | posição (3), distância percorrida (1) | 16 por vértice |
+
+use crate::math::Vec3;
+use crate::scene::{Region, Scene, Slope, Wall, region_at};
+
+/// Escreve `f32` em bytes.
+#[derive(Debug, Default)]
+pub struct Bytes(pub Vec<u8>);
+
+impl Bytes {
+    pub fn with_capacity(n: usize) -> Self {
+        Self(Vec::with_capacity(n))
+    }
+
+    pub fn f(&mut self, v: f32) -> &mut Self {
+        self.0.extend_from_slice(&v.to_le_bytes());
+        self
+    }
+
+    pub fn v3(&mut self, v: Vec3) -> &mut Self {
+        self.f(v.x).f(v.y).f(v.z)
+    }
+
+    pub fn len(&self) -> usize {
+        self.0.len()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.0.is_empty()
+    }
+}
+
+/// O estado de uma peça no desenho.
+pub const STATE_NORMAL: f32 = 0.0;
+pub const STATE_HOVER: f32 = 1.0;
+pub const STATE_SELECTED: f32 = 2.0;
+
+fn corners(r: &Region) -> [Vec3; 4] {
+    let p = |x: f32, z: f32| Vec3::new(x, r.height_at(x, z), z);
+    [p(r.x0, r.z0), p(r.x1, r.z0), p(r.x1, r.z1), p(r.x0, r.z1)]
+}
+
+/// O chão: dois triângulos por região. Devolve os bytes e o número de vértices.
+pub fn floor(scene: &Scene) -> (Bytes, i32) {
+    let mut b = Bytes::with_capacity(scene.regions.len() * 6 * 12);
+    for r in &scene.regions {
+        let c = corners(r);
+        for i in [0, 2, 1, 0, 3, 2] {
+            b.v3(c[i]);
+        }
+    }
+    let n = scene.regions.len() * 6;
+    (b, n as i32)
+}
+
+fn wall_box(b: &mut Bytes, w: &Wall) {
+    let (dx, dz) = (w.b.0 - w.a.0, w.b.1 - w.a.1);
+    let len = crate::math::sqrt(dx * dx + dz * dz).max(1e-6);
+    let (ux, uz) = (dx / len, dz / len);
+    let (nx, nz) = (-uz * w.thickness * 0.5, ux * w.thickness * 0.5);
+    let (y0, y1) = (w.base, w.base + w.height);
+    let p = |x: f32, z: f32, y: f32| Vec3::new(x, y, z);
+    let a0 = p(w.a.0 + nx, w.a.1 + nz, y0);
+    let a1 = p(w.a.0 - nx, w.a.1 - nz, y0);
+    let b0 = p(w.b.0 + nx, w.b.1 + nz, y0);
+    let b1 = p(w.b.0 - nx, w.b.1 - nz, y0);
+    let up = Vec3::new(0.0, y1 - y0, 0.0);
+    // A luz de cada face: de cima e de um lado, fixa (sem normal no shader).
+    let side = |nx: f32, nz: f32| {
+        0.62 + 0.25 * (nx * 0.6 - nz * 0.8) / (nx * nx + nz * nz).sqrt().max(1e-6)
+    };
+    let mut quad = |q: [Vec3; 4], light: f32| {
+        for i in [0, 1, 2, 0, 2, 3] {
+            b.v3(q[i]).f(light);
+        }
+    };
+    quad([a0 + up, b0 + up, b1 + up, a1 + up], 1.0);
+    quad([a0, b0, b0 + up, a0 + up], side(nx, nz));
+    quad([b1, a1, a1 + up, b1 + up], side(-nx, -nz));
+    quad([a1, a0, a0 + up, a1 + up], side(-ux, -uz));
+    quad([b0, b1, b1 + up, b0 + up], side(ux, uz));
+}
+
+/// Os muros e as faces das plataformas: caixas sem a tampa de baixo, 10 triângulos cada.
+pub fn walls(scene: &Scene) -> (Bytes, i32) {
+    let count = scene.walls.len() + scene.sides.len();
+    let mut b = Bytes::with_capacity(count * 30 * 16);
+    for w in scene.walls.iter().chain(&scene.sides) {
+        wall_box(&mut b, w);
+    }
+    (b, (count * 30) as i32)
+}
+
+fn state(scene: &Scene, i: usize) -> f32 {
+    if scene.selected == Some(i) {
+        STATE_SELECTED
+    } else if scene.hovered == Some(i) {
+        STATE_HOVER
+    } else {
+        STATE_NORMAL
+    }
+}
+
+/// As instâncias dos cartões. `ready(camada)` diz se a ilustração já subiu.
+pub fn cards(scene: &Scene, ready: &dyn Fn(u32) -> bool) -> Bytes {
+    let mut b = Bytes::with_capacity(scene.pieces.len() * 32);
+    for (i, p) in scene.pieces.iter().enumerate() {
+        b.v3(p.pos)
+            .f(p.width)
+            .f(p.height)
+            .f(p.layer as f32)
+            .f(state(scene, i))
+            .f(if ready(p.layer) { 1.0 } else { 0.0 });
+    }
+    b
+}
+
+/// As instâncias do contorno: a peça sob o ponteiro e a selecionada, no formato dos cartões.
+pub fn outlines(scene: &Scene) -> Bytes {
+    let mut b = Bytes::with_capacity(64);
+    let mut seen = None;
+    for i in [scene.selected, scene.hovered].into_iter().flatten() {
+        if seen == Some(i) {
+            continue;
+        }
+        seen = Some(i);
+        if let Some(p) = scene.pieces.get(i) {
+            b.v3(p.pos)
+                .f(p.width)
+                .f(p.height)
+                .f(p.layer as f32)
+                .f(state(scene, i))
+                .f(1.0);
+        }
+    }
+    b
+}
+
+/// As instâncias do anel com a sombra.
+pub fn rings(scene: &Scene) -> Bytes {
+    let mut b = Bytes::with_capacity(scene.pieces.len() * 32);
+    for (i, p) in scene.pieces.iter().enumerate() {
+        let (sx, sz) = region_at(&scene.regions, p.pos.x, p.pos.z)
+            .filter(|r| r.slope != Slope::Flat)
+            .map_or((0.0, 0.0), Region::gradient);
+        b.v3(p.pos)
+            .f(crate::scene::RING)
+            .f(p.facing)
+            .f(state(scene, i))
+            .f(sx)
+            .f(sz);
+    }
+    b
+}
+
+/// O caminho fantasma: uma faixa de triângulos, dois vértices por ponto, abertos na perpendicular do chão, 2 cm
+/// acima dele. `width` em metros.
+pub fn path(points: &[Vec3], width: f32) -> (Bytes, i32) {
+    let mut b = Bytes::with_capacity(points.len() * 2 * 16);
+    let mut dist = 0.0;
+    for (i, p) in points.iter().enumerate() {
+        let prev = points.get(i.wrapping_sub(1)).copied().unwrap_or(*p);
+        let next = points.get(i + 1).copied().unwrap_or(*p);
+        let d = Vec3::new(next.x - prev.x, 0.0, next.z - prev.z).normalize();
+        let n = Vec3::new(-d.z, 0.0, d.x) * (width * 0.5);
+        if i > 0 {
+            dist += (*p - prev).length();
+        }
+        let lift = Vec3::new(0.0, 0.02, 0.0);
+        b.v3(*p + n + lift).f(dist);
+        b.v3(*p - n + lift).f(dist);
+    }
+    (b, (points.len() * 2) as i32)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::scene::{Art, fixed};
+
+    fn scene() -> Scene {
+        let arts: Vec<Art> = (0..60)
+            .map(|i| Art {
+                name: format!("c{i}"),
+                width: 600,
+                height: 400,
+            })
+            .collect();
+        fixed(60, &arts)
+    }
+
+    #[test]
+    fn sizes_match_the_layout() {
+        let s = scene();
+        let (f, nf) = floor(&s);
+        assert_eq!(f.len(), nf as usize * 12);
+        let (w, nw) = walls(&s);
+        assert_eq!(w.len(), nw as usize * 16);
+        assert_eq!(cards(&s, &|_| true).len(), 60 * 32);
+        assert_eq!(rings(&s).len(), 60 * 32);
+        let (p, np) = path(&s.path, 0.12);
+        assert_eq!(p.len(), np as usize * 16);
+    }
+
+    #[test]
+    fn the_triangle_budget_holds() {
+        // Plano §6.1: até 10 mil triângulos na cena.
+        let s = scene();
+        let tris = floor(&s).1 / 3
+            + walls(&s).1 / 3
+            + 2 * s.pieces.len() as i32 * 2
+            + s.path.len() as i32 * 2;
+        assert!(tris < 10_000, "{tris} triângulos");
+    }
+
+    #[test]
+    fn outline_has_selected_and_hovered_once() {
+        let mut s = scene();
+        s.selected = Some(3);
+        s.hovered = Some(3);
+        assert_eq!(outlines(&s).len(), 32);
+        s.hovered = Some(4);
+        assert_eq!(outlines(&s).len(), 64);
+    }
+}

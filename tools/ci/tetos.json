@@ -67,6 +67,12 @@
       "base": 158309,
       "teto": 162000,
       "motivo": "o WebAssembly da calculadora de recompensa (tarefa 067), que só a página recompensa/ baixa: as ilhas comuns que a página usa mais a calculadora, a conta do motor (centelha_engine::reward, pt_number) e o leitor de recompensas.json. 158.309 B com gzip, medida do CI do PR 280 em 0cadca2. Teto de 162.000 B: a base mais 2% (161.476 B), arredondado ao milhar seguinte."
+    },
+    {
+      "arquivo": "pkg/centelha_grid_bg.wasm",
+      "base": 143481,
+      "teto": 147000,
+      "motivo": "o WebAssembly do Grid local (tarefa G003, fatia 1), que só a página grid/ baixa: as ilhas comuns da página mais o desenho em WebGL2 (centelha-grid-view: a cena de teste, a câmera, o clique por raio, os sete passes e a medida). O desenho sozinho soma 42.443 B com gzip (o mesmo pacote com o start vazio tem 101.301 B). 143.481 B com gzip, medida do CI do PR 376 em a501dc3. Teto de 147.000 B: a base mais 2% (146.351 B), arredondado ao milhar seguinte."
     }
   ]
 }
