@@ -1,7 +1,7 @@
 //! O desenho do Grid (tarefa G003): a cena meio 3D em WebGL2, direto pelo `web-sys`, sem `unsafe`.
 //!
 //! A conta (câmera, cena, malhas, clique por raio, névoa) é Rust puro, testada no nativo. O desenho no navegador
-//! fica atrás da feature `web` ([`web`]). Nada daqui decide regra: posição, distância, custo e lado vêm do motor
+//! fica atrás da feature `web` (o módulo `web`). Nada daqui decide regra: posição, distância, custo e lado vêm do motor
 //! (`centelha-grid`), em centímetros inteiros; o `f32` fica só no desenho e na câmera (plano do Grid, §6.1).
 
 pub mod camera;
