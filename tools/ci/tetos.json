@@ -4,9 +4,9 @@
   "pacotes": [
     {
       "arquivo": "pkg/centelha_web_bg.wasm",
-      "base": 133763,
-      "teto": 137000,
-      "motivo": "o WebAssembly comum, que todas as páginas baixam: 133.763 B com gzip, medida do CI do PR 280 em 0cadca2 (tarefa 067). Lista de marcadores na ilha Markers, tarefa 067, +2,7 KB medidos (no mesmo build local, 131.105 B sem a lista e 133.804 B com ela; contra a base anterior do CI, 131.180 B, +2.583 B): a escrita da lista, o marker_list do motor e a leitura dos dois blocos da página. Decisão registrada na tarefa: no comum, que fica em cache para todas as páginas, e não num pacote próprio para marcadores/. Teto de 137.000 B: a base mais 2% (136.439 B), arredondado ao milhar seguinte."
+      "base": 137596,
+      "teto": 141000,
+      "motivo": "Atualização de 16/12/2026 (PR 368, ADR 0014): a ilha ArmoriumViewer (o visor da galeria armorium/) e o zoom a mais do visor, +596 B sobre o teto antigo de 137.000 B; 137.596 B com gzip, medida do CI em 758b3f7. Teto de 141.000 B: a base mais 2% (140.348 B), arredondado ao milhar seguinte. Histórico: o WebAssembly comum, que todas as páginas baixam: 133.763 B com gzip, medida do CI do PR 280 em 0cadca2 (tarefa 067). Lista de marcadores na ilha Markers, tarefa 067, +2,7 KB medidos (no mesmo build local, 131.105 B sem a lista e 133.804 B com ela; contra a base anterior do CI, 131.180 B, +2.583 B): a escrita da lista, o marker_list do motor e a leitura dos dois blocos da página. Decisão registrada na tarefa: no comum, que fica em cache para todas as páginas, e não num pacote próprio para marcadores/. Teto de 137.000 B: a base mais 2% (136.439 B), arredondado ao milhar seguinte."
     },
     {
       "arquivo": "pkg/centelha_ficha_bg.wasm",
