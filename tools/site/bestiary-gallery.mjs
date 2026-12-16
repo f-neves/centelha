@@ -352,8 +352,11 @@ export function diffGallery(want, got) {
     // com o visor aberto abre a vizinha no próprio visor, com as imagens dela
     // ao lado; no site atual, a de carrossel abria o carrossel. Fica a
     // comparação da criatura, dos botões de andar, do `overflow` e da ficha,
-    // e o visor tem de mostrar o nome dela.
-    if (w.open && !w.lb && !g.open && g.lb) {
+    // e o visor tem de mostrar o nome dela. Só no passo de andar com o visor
+    // já aberto (no passo anterior, visor sem carrossel): o clique na arte de
+    // uma criatura de carrossel continua abrindo o carrossel.
+    const before = i > 0 ? got[i - 1].state : null;
+    if (w.open && !w.lb && !g.open && g.lb && before?.lb && !before.open) {
       keys = keys.filter((k) => ['name', 'nav', 'overflow', 'card', 'clicked', 'focus'].includes(k));
       exceptions['visor fica']++;
       if (g.lb[2] !== g.name) out.push(`${at}: o visor mostra ${JSON.stringify(g.lb[2])}, e a criatura é ${JSON.stringify(g.name)}`);

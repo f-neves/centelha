@@ -176,10 +176,12 @@ impl Lightbox {
         name.clone_into(&mut self.name.borrow_mut());
         *self.shots.borrow_mut() = shots;
         self.build_thumbs();
-        self.show(start);
         if !self.root.open() {
             let _ = self.root.show_modal();
         }
+        // depois do `show_modal`: com o diálogo à vista, a miniatura marcada
+        // rola até aparecer
+        self.show(start);
         body_overflow(&self.document, "hidden");
     }
 
@@ -260,6 +262,7 @@ impl Lightbox {
             let _ = b.set_attribute("type", "button");
             b.set_class_name("lb-mini");
             let _ = b.set_attribute("aria-label", &format!("Imagem {} de {n}", k + 1));
+            let _ = b.set_attribute("data-i", &k.to_string());
             if let Ok(img) = self.document.create_element("img") {
                 let _ = img.set_attribute("src", if mini.is_empty() { src } else { mini });
                 let _ = img.set_attribute("alt", "");
@@ -267,8 +270,6 @@ impl Lightbox {
                 let _ = img.set_attribute("decoding", "async");
                 let _ = b.append_child(&img);
             }
-            let lb = self.clone();
-            listen(&b, "click", move |_| lb.show(k));
             let _ = thumbs.append_child(&b);
         }
     }
@@ -712,6 +713,18 @@ fn bind_viewer(document: &Document, list: &Element) -> MountAll {
     };
     // o clique na imagem amplia mais (e não fecha o visor)
     crate::zoom::bind(&lightbox.root, &lightbox.image);
+    // um ouvinte só para as miniaturas, que mudam a cada abertura
+    if let Some(thumbs) = &lightbox.thumbs {
+        let lb = lightbox.clone();
+        listen(thumbs, "click", move |ev| {
+            let i = target_closest(&ev, ".lb-mini[data-i]")
+                .and_then(|b| b.get_attribute("data-i"))
+                .and_then(|i| i.parse::<usize>().ok());
+            if let Some(i) = i {
+                lb.show(i);
+            }
+        });
+    }
     let gallery = super::gallery::Gallery::start(document, lightbox.clone());
     let nav = [(true, "gal"), (false, "lb")]
         .into_iter()

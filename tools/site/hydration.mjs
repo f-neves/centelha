@@ -4177,6 +4177,9 @@ async function checkBestiaryGallery(page, part) {
     if (part === 'carrossel' && !diff.exceptions['Tab preso']) say('o carrossel: o passo do Tab não foi conferido (exceção "Tab preso")');
     if (part === 'carrossel' && !diff.exceptions['foco no diálogo']) say('o carrossel: nenhum passo com o foco dentro do diálogo (exceção "foco no diálogo")');
     if (!diff.exceptions['foco na lupa']) say(`o ${parts.join(' e o ')}: nenhum passo com o foco na lupa (exceção "foco na lupa")`);
+    // o atalho do visor (16/12/2026); o andar que fica no visor tem prova
+    // própria no bloco "o visor com as imagens da criatura ao lado"
+    if (part === 'andar' && !diff.exceptions['setas do visor']) say('o andar: nenhum passo com os botões do visor conferidos (exceção "setas do visor")');
     if (part === 'carrossel') problems.push(...(await checkGalleryDialogs(page)));
   }
   // o carrossel termina aqui; as provas sem referência dele são do carrossel 2

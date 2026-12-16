@@ -2722,7 +2722,7 @@ dialog.lightbox::backdrop, dialog.galeria::backdrop { background: transparent; }
 .lightbox .lb-moldura img { width: min(100cqw - 1rem, (100cqh - 1rem) * var(--w, 3) / var(--h, 2)); height: auto; max-width: none; max-height: none; object-fit: contain; cursor: zoom-in; transition: transform .2s ease; }
 .lightbox.zoom-mais .lb-moldura img { transform: scale(2.6); cursor: zoom-out; }
 .lightbox button { cursor: pointer; }
-@media (prefers-reduced-motion: reduce) { .lightbox img { transition: none; } }
+@media (prefers-reduced-motion: reduce) { .lightbox .lb-moldura img { transition: none; } }
 /* O visor do bestiário (pedido do autor de 16/12/2026): a imagem no meio, os
    botões redondos de criatura anterior e próxima nas bordas da tela e, entre
    a imagem e o botão da direita, a coluna das outras imagens da criatura. */
