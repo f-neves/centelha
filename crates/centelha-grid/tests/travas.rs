@@ -47,7 +47,13 @@ fn code_only(src: &str) -> String {
     let c: Vec<char> = src.chars().collect();
     let mut out = String::with_capacity(src.len());
     let blank = |out: &mut String, ch: char| out.push(if ch == '\n' { '\n' } else { ' ' });
-    let word_before = |i: usize| i > 0 && c.get(i - 1).copied().is_some_and(is_word_char);
+    // o `r` de um texto cru pode vir depois de `b` ou `c` (br#"..."#, cr"..."); fora isso, faz parte de um nome
+    let word_at = |k: usize| c.get(k).copied().is_some_and(is_word_char);
+    let word_before = |i: usize| {
+        i > 0
+            && word_at(i - 1)
+            && !(matches!(c.get(i - 1), Some('b' | 'c')) && (i < 2 || !word_at(i - 2)))
+    };
     let mut i = 0;
     while let Some(&ch) = c.get(i) {
         let next = c.get(i + 1).copied();
@@ -163,7 +169,9 @@ fn has_float_literal(line: &str) -> bool {
             i += 1;
             continue;
         }
-        let after_dot = i > 0 && c.get(i - 1) == Some(&'.');
+        // campo de tupla (x.0); depois de `..` (intervalo) é número de verdade
+        let after_dot =
+            i > 0 && c.get(i - 1) == Some(&'.') && (i < 2 || c.get(i - 2) != Some(&'.'));
         let start = i;
         if ch == '0' && matches!(c.get(i + 1), Some('x' | 'o' | 'b')) {
             i += 2;
@@ -262,6 +270,11 @@ fn the_scan_finds_what_it_looks_for() {
         "campo de tupla aninhado"
     );
     assert!(!has_float_literal("let h = 0x10e5;"), "hexadecimal");
+    assert!(
+        has_float_literal("let v = [0..2.5];"),
+        "depois de um intervalo"
+    );
+    assert!(has_float_literal("let v = ..1.5;"));
     assert!(!has_float_literal("let y12e3 = 1;"), "nome com dígitos");
     // a varredura do arquivo inteiro: comentários e textos não contam, mas o código depois deles conta
     let one = |src: &str| scan("x.rs", src);
@@ -276,6 +289,17 @@ fn the_scan_finds_what_it_looks_for() {
     );
     assert!(one("let r = r#\"2.5 \"f64\" \"#;").is_empty(), "texto cru");
     assert!(one("fn f<'a>(x: &'a str) {}").is_empty(), "tempo de vida");
+    assert!(
+        one("let r = br#\"a \"1.5\" b\"#;").is_empty(),
+        "texto cru de bytes"
+    );
+    assert!(one("let r = cr\"1.5\";").is_empty());
+    assert!(one("let r = c\"1.5\";").is_empty());
+    assert_eq!(
+        one("let bar = 1; let z = 1.5;").len(),
+        1,
+        "nome terminado em r não abre texto cru"
+    );
     assert_eq!(
         one("let q = b'\"'; let z = 1.5;").len(),
         1,
