@@ -55,6 +55,13 @@ Estado: **aprovado em 25/11/2026; é regra.** Identificador de termo do jogo sai
 | Grid | `grid` | | o tabuleiro da mesa |
 | Arena | `arena` | | |
 | Peça (token) | `token` | | |
+| Lado do ataque | `Side` | | no Grid, de onde vem o ataque em relação à direção do alvo (ADR 0015) |
+| Frente | `front` | | lado do ataque (`Side::Front`) |
+| Flanco | `flank` | | lado do ataque (`Side::Flank`) |
+| Costas | `rear` | | lado do ataque (`Side::Rear`) |
+| Forma (da peça no chão) | `Shape` | | no Grid, círculo ou cápsula; não confundir com a forma de criatura (`form`) |
+| Ao alcance | `within` | | no Grid, de borda a borda, a borda incluída |
+| Colado | `close` | | no Grid, a até 1 m de borda a borda (`is_close`) |
 | Encontro | `encounter` | | |
 | Combatente | `combatant` | | |
 | Lance (resolver golpe) | `strike` | | `lance.ts` |
