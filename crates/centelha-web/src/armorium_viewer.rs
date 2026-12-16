@@ -89,3 +89,8 @@ mod browser {
         });
     }
 }
+
+#[cfg(not(feature = "hydrate"))]
+mod browser {
+    pub(super) fn start() {}
+}
