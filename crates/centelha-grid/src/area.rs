@@ -1,0 +1,227 @@
+//! CB7: quem a área atinge, e quanto do corpo dela fica dentro.
+//!
+//! A área é um dos moldes do Arcano (`regras.json`, `arcano.moldes.lista`): a Explosão (círculo), o Leque (setor
+//! de 60° a partir de quem lança) e a Linha (faixa de 1 m de largura). O motor mede a fração da base da peça que
+//! fica dentro, em milésimos, e a faixa de dano sai dela (T175): mais de 50%, inteiro; mais de 10%, metade; até
+//! 10%, metade com teste leve; nada dentro, fora.
+//!
+//! A fração é contada numa grade fixa de 32 × 32 pontos sobre a caixa da base (os centros das células), com as
+//! contas em inteiros escalados por 64: a mesma peça na mesma área dá sempre a mesma contagem, em qualquer máquina.
+//! A resolução é de cerca de um milésimo da caixa; uma peça com menos que isso dentro conta como fora.
+//! Por enquanto a conta é no chão; a altura (T173) entra com o voo.
+
+use crate::GridError;
+use crate::geometry::{Dir, Point, REACH_MAX, Shape};
+use crate::rules::{AREA_FULL_ABOVE_MILLIS, AREA_HALF_ABOVE_MILLIS};
+
+/// Pontos por lado da grade de amostra.
+const SAMPLES: i128 = 32;
+
+/// A escala das contas da amostra: o dobro de `SAMPLES`, para os centros das células caírem em inteiros.
+const SCALE: i128 = 2 * SAMPLES;
+
+/// Uma área no chão, já com as medidas em centímetros a partir do centro de quem lança.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Area {
+    /// A Explosão: o círculo de centro e raio dados.
+    Burst {
+        /// O centro.
+        center: Point,
+        /// O raio.
+        radius: i32,
+    },
+    /// O Leque: o setor de 60° (30° para cada lado da direção) a partir do ápice, até o raio dado.
+    Fan {
+        /// O ápice (o centro de quem lança).
+        apex: Point,
+        /// A direção do meio do leque.
+        dir: Dir,
+        /// O comprimento a partir do ápice.
+        radius: i32,
+    },
+    /// A Linha: a faixa que sai do início na direção dada, com o comprimento e a meia largura dados.
+    Line {
+        /// O início (o centro de quem lança).
+        start: Point,
+        /// A direção.
+        dir: Dir,
+        /// O comprimento a partir do início.
+        length: i32,
+        /// A metade da largura (50 cm na Linha do livro).
+        half_width: i32,
+    },
+}
+
+fn check_len(v: i32) -> Result<i32, GridError> {
+    if (0..=REACH_MAX).contains(&v) {
+        Ok(v)
+    } else {
+        Err(GridError::BadReach)
+    }
+}
+
+impl Area {
+    /// A Explosão de raio `radius` em `center`.
+    pub fn burst(center: Point, radius: i32) -> Result<Self, GridError> {
+        Ok(Self::Burst {
+            center,
+            radius: check_len(radius)?,
+        })
+    }
+
+    /// O Leque de quem lança, com o comprimento contado da borda da base dele (P1): o ápice fica no centro e o
+    /// raio é o raio da base mais o comprimento do molde.
+    pub fn fan_from(
+        caster: Point,
+        caster_radius: i32,
+        dir: Dir,
+        length: i32,
+    ) -> Result<Self, GridError> {
+        let radius = check_len(caster_radius.saturating_add(check_len(length)?))?;
+        Ok(Self::Fan {
+            apex: caster,
+            dir,
+            radius,
+        })
+    }
+
+    /// A Linha de quem lança, com o comprimento contado da borda da base dele (P1) e a largura total `width`.
+    pub fn line_from(
+        caster: Point,
+        caster_radius: i32,
+        dir: Dir,
+        length: i32,
+        width: i32,
+    ) -> Result<Self, GridError> {
+        let length = check_len(caster_radius.saturating_add(check_len(length)?))?;
+        Ok(Self::Line {
+            start: caster,
+            dir,
+            length,
+            half_width: check_len(width)? / 2,
+        })
+    }
+
+    /// O ponto escalado `(x, y)` (coordenadas vezes `SCALE`) está dentro da área, borda incluída (P2).
+    fn contains_scaled(self, x: i128, y: i128) -> bool {
+        match self {
+            Self::Burst { center, radius } => {
+                let (dx, dy) = (x - scaled(center.x()), y - scaled(center.y()));
+                let r = scaled(radius);
+                dx * dx + dy * dy <= r * r
+            }
+            Self::Fan { apex, dir, radius } => {
+                let (vx, vy) = (x - scaled(apex.x()), y - scaled(apex.y()));
+                let r = scaled(radius);
+                if vx * vx + vy * vy > r * r {
+                    return false;
+                }
+                let (fx, fy) = dir_i128(dir);
+                let d = fx * vx + fy * vy;
+                let c = fx * vy - fy * vx;
+                // dentro de 30° para cada lado: d >= 0 e tan² <= 1/3, ou seja 3c² <= d²
+                d >= 0 && 3 * c * c <= d * d
+            }
+            Self::Line {
+                start,
+                dir,
+                length,
+                half_width,
+            } => {
+                let (vx, vy) = (x - scaled(start.x()), y - scaled(start.y()));
+                let (fx, fy) = dir_i128(dir);
+                let n = fx * fx + fy * fy;
+                let d = fx * vx + fy * vy;
+                let c = fx * vy - fy * vx;
+                let (l, w) = (scaled(length), scaled(half_width));
+                d >= 0 && d * d <= l * l * n && c * c <= w * w * n
+            }
+        }
+    }
+}
+
+fn scaled(v: i32) -> i128 {
+    i128::from(v) * SCALE
+}
+
+fn dir_i128(d: Dir) -> (i128, i128) {
+    let (x, y) = d.components();
+    (i128::from(x), i128::from(y))
+}
+
+/// O ponto escalado está dentro da base (o eixo engordado pelo raio).
+fn base_contains_scaled(base: Shape, x: i128, y: i128) -> bool {
+    let (a, b) = base.axis();
+    let (ax, ay, bx, by) = (scaled(a.x()), scaled(a.y()), scaled(b.x()), scaled(b.y()));
+    let r = scaled(base.radius());
+    let (abx, aby) = (bx - ax, by - ay);
+    let (apx, apy) = (x - ax, y - ay);
+    let den = abx * abx + aby * aby;
+    let t = apx * abx + apy * aby;
+    let r2 = r * r;
+    if den == 0 || t <= 0 {
+        return apx * apx + apy * apy <= r2;
+    }
+    if t >= den {
+        let (bpx, bpy) = (x - bx, y - by);
+        return bpx * bpx + bpy * bpy <= r2;
+    }
+    // |ap|² - t²/den <= r², multiplicado por den
+    (apx * apx + apy * apy) * den - t * t <= r2 * den
+}
+
+/// CB7: a fração da base dentro da área, em milésimos (de 0 a 1000).
+pub fn fraction_inside(base: Shape, area: Area) -> u32 {
+    let (a, b) = base.axis();
+    let r = i128::from(base.radius());
+    let min_x = i128::from(a.x().min(b.x())) - r;
+    let min_y = i128::from(a.y().min(b.y())) - r;
+    let span_x = i128::from(a.x().abs_diff(b.x())) + 2 * r;
+    let span_y = i128::from(a.y().abs_diff(b.y())) + 2 * r;
+    let (mut in_base, mut in_area) = (0i128, 0i128);
+    for i in 0..SAMPLES {
+        let x = SCALE * min_x + (2 * i + 1) * span_x;
+        for j in 0..SAMPLES {
+            let y = SCALE * min_y + (2 * j + 1) * span_y;
+            if base_contains_scaled(base, x, y) {
+                in_base += 1;
+                if area.contains_scaled(x, y) {
+                    in_area += 1;
+                }
+            }
+        }
+    }
+    if in_base == 0 {
+        // base sem área (raio zero): vale o ponto do eixo
+        let inside = area.contains_scaled(scaled(a.x()), scaled(a.y()));
+        return if inside { 1000 } else { 0 };
+    }
+    u32::try_from(in_area * 1000 / in_base).unwrap_or(1000)
+}
+
+/// A faixa de dano pela fração do corpo dentro da área (CB7, T175).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum AreaBand {
+    /// Nada dentro: a área não pega.
+    Out,
+    /// Até 10% dentro: metade do dano, com teste leve (dificuldade 5) para não tomar nada.
+    Light,
+    /// Mais de 10% e até 50%: metade do dano.
+    Half,
+    /// Mais de 50%: o dano inteiro.
+    Full,
+}
+
+/// A faixa de uma fração em milésimos. Depois dela, quem ainda pode sair rola o teste do livro e, se passar,
+/// desce um degrau (T175): isso é da resolução do dano, não da geometria.
+pub fn band(millis: u32) -> AreaBand {
+    if millis == 0 {
+        AreaBand::Out
+    } else if millis <= AREA_HALF_ABOVE_MILLIS {
+        AreaBand::Light
+    } else if millis <= AREA_FULL_ABOVE_MILLIS {
+        AreaBand::Half
+    } else {
+        AreaBand::Full
+    }
+}
