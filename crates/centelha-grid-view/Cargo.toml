@@ -36,7 +36,6 @@ web-sys = { workspace = true, optional = true, features = [
     "ImageBitmap",
     "ImageBitmapOptions",
     "Location",
-    "MediaQueryList",
     "Navigator",
     "Performance",
     "PerformanceEntry",

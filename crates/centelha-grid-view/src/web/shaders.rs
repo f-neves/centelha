@@ -204,7 +204,7 @@ void main() {
   float band = smoothstep(0.84, 0.88, r) * (1.0 - smoothstep(0.98, 1.02, r));
   float a = atan(v_uv.y, v_uv.x) - v_face;
   a = abs(mod(a + 3.14159265, 6.2831853) - 3.14159265);
-  vec3 col = a <= 0.785398 ? vec3(0.96, 0.80, 0.30) : (a >= 2.356194 ? vec3(0.86, 0.26, 0.20) : vec3(0.55, 0.72, 0.96));
+  vec3 col = a <= 0.785398 ? vec3(0.96, 0.80, 0.30) : (a > 2.356194 ? vec3(0.86, 0.26, 0.20) : vec3(0.55, 0.72, 0.96));
   float seam = 1.0 - smoothstep(0.0, 0.035, min(abs(a - 0.785398), abs(a - 2.356194)));
   col *= 1.0 - 0.6 * seam;
   float ring = band * (v_state > 1.5 ? 1.0 : (v_state > 0.5 ? 0.9 : 0.62));
