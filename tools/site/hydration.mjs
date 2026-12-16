@@ -342,8 +342,10 @@ const THEMES = ['classico', 'escuro', 'legivel'];
 // prova (todas as páginas de `dist`, a ficha contada por parte), rodando os
 // três temas. Cada tema cobre sempre o mesmo terço, e uma página repetida
 // (`PAGES`, `PAGE_REPEAT`, `SHEET_PART`) começa no mesmo tema da rodada
-// normal. Uma página fora da lista (não deve haver) cai num tema pelo nome.
-const fullOrder = listPages(dist).flatMap((rel) => (isSheet(rel) ? SHEET_PARTS.map((_, part) => `${rel}|${part}`) : [`${rel}|null`]));
+// normal. Uma página fora da lista cai num tema pelo nome: é o caso de `grid/` (tarefa G003), a versão de teste
+// fora do menu, que fica fora da rodada para não deslocar o tema de partida das páginas depois dela (as alturas
+// conferidas em regras/combate/ e regras/armas-e-armaduras/ dependem do tema).
+const fullOrder = listPages(dist).filter((rel) => rel !== 'grid/').flatMap((rel) => (isSheet(rel) ? SHEET_PARTS.map((_, part) => `${rel}|${part}`) : [`${rel}|null`]));
 function startTheme(rel, part) {
   const i = fullOrder.indexOf(`${rel}|${part}`);
   return THEMES[(i >= 0 ? i : [...rel].reduce((h, c) => h + c.charCodeAt(0), 0)) % THEMES.length];
@@ -496,9 +498,8 @@ const BROWSER_ARGS = [
 ];
 const browser = await launch(undefined, BROWSER_ARGS);
 // O Grid local desenha em WebGL2 (tarefa G003): sem placa de vídeo (o CI), o Chrome só cria o contexto com o
-// SwiftShader liberado (a queda automática para ele saiu no Chrome 137). O SwiftShader muda o desenho do texto
-// das outras páginas (as alturas das tabelas de regras/combate/ e regras/armas-e-armaduras/ mudam): a página
-// grid/ roda num navegador à parte, aberto só se ela estiver na fila.
+// SwiftShader liberado (a queda automática para ele saiu no Chrome 137). Para não mudar o navegador em que as
+// outras páginas rodam, a página grid/ roda num navegador à parte, aberto só se ela estiver na fila.
 let webglBrowser = null;
 const browserFor = (rel) => (rel === 'grid/' ? (webglBrowser ??= launch(undefined, ['--enable-unsafe-swiftshader', ...BROWSER_ARGS])) : Promise.resolve(browser));
 
