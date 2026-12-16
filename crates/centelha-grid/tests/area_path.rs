@@ -53,7 +53,7 @@ fn whole_half_and_no_body_inside() {
     assert_eq!(fraction_inside(token, burst(0, 0, 200)), 1000);
     assert_eq!(fraction_inside(token, burst(1000, 0, 200)), 0);
     // a Explosão de raio enorme com o centro bem longe corta a peça quase numa reta pelo meio
-    let half = fraction_inside(token, burst(100_00, 0, 100_00));
+    let half = fraction_inside(token, burst(10_000, 0, 10_000));
     assert!((480..=520).contains(&half), "{half}");
     // a Linha de 1 m de largura, com a borda passando pelo centro da peça: metade exata pela simetria da grade
     assert_eq!(fraction_inside(token, line(-500, 50, dir(1, 0), 1000)), 500);
@@ -104,18 +104,36 @@ fn difficult_ground_costs_double_only_inside() {
     // um quadrado de 2 m no meio de 10 m: 8 m normais e 2 m em dobro
     let sq = vec![p(400, -100), p(600, -100), p(600, 100), p(400, 100)];
     assert_eq!(
-        check_path(25, &[p(0, 0), p(1000, 0)], &[], &[], &[sq.clone()]),
+        check_path(
+            25,
+            &[p(0, 0), p(1000, 0)],
+            &[],
+            &[],
+            std::slice::from_ref(&sq)
+        ),
         Ok(1_200_000)
     );
     // andar exatamente na divisa paga o de cima (P2)
     assert_eq!(
-        check_path(25, &[p(400, -100), p(600, -100)], &[], &[], &[sq.clone()]),
+        check_path(
+            25,
+            &[p(400, -100), p(600, -100)],
+            &[],
+            &[],
+            std::slice::from_ref(&sq)
+        ),
         Ok(400_000)
     );
     // passar raspando a quina não muda nada
     assert_eq!(
-        check_path(25, &[p(0, -300), p(800, 500)], &[], &[], &[sq.clone()])
-            .map(|c| c % 1000 < 1000),
+        check_path(
+            25,
+            &[p(0, -300), p(800, 500)],
+            &[],
+            &[],
+            std::slice::from_ref(&sq)
+        )
+        .map(|c| c % 1000 < 1000),
         Ok(true)
     );
     // começa dentro e sai
@@ -170,7 +188,7 @@ proptest! {
     fn path_cost_is_between_one_and_two_lengths(a in point(), b in point(), c in point(), w in 1..3000i32, h in 1..3000i32) {
         let sq = vec![c, p(c.x() + w.min(COORD_MAX - c.x()), c.y()), p(c.x() + w.min(COORD_MAX - c.x()), c.y() + h.min(COORD_MAX - c.y())), p(c.x(), c.y() + h.min(COORD_MAX - c.y()))];
         let plain = check_path(10, &[a, b], &[], &[], &[]);
-        let rough = check_path(10, &[a, b], &[], &[], &[sq.clone()]);
+        let rough = check_path(10, &[a, b], &[], &[], std::slice::from_ref(&sq));
         let back = check_path(10, &[b, a], &[], &[], &[sq]);
         let (Ok(plain), Ok(rough), Ok(back)) = (plain, rough, back) else { return Err(TestCaseError::fail("recusou sem muro")) };
         // cada pedaço arredonda para cima: no máximo 1 milésimo a mais por pedaço (até 5 pedaços num retângulo)
