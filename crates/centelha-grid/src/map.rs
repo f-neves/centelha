@@ -1,4 +1,4 @@
-//! O mapa (ADR 0015, item 8): a leitura do `mapa.json`, versão 1.
+//! O mapa (ADR 0015, item 8): a leitura do `mapa.json`, versões 1 e 2.
 //!
 //! O formato, tudo em centímetros inteiros, com a origem no canto do mapa:
 //!
@@ -23,6 +23,13 @@
 //!   motor não tiver altura (CB10).
 //! - Todo ponto fica dentro do mapa: x de 0 a `largura`, y de 0 a `altura`, as duas de 1 a 32.767.
 //!
+//! A **versão 2** (CB10, fatia 5a) só acrescenta a altura do piso, e a 1 continua sendo lida como era. Um
+//! `piso` pode ter `"altura": z` (constante) ou `"rampa": { "de": [x, y, z], "ate": [x, y, z] }` (a altura
+//! cresce em linha reta ao longo do eixo `de-ate` e fica constante além das pontas), nunca os dois. As alturas
+//! vão de −32.767 a 32.767 cm (o fosso fica abaixo de 0). O piso sem altura e o terreno difícil não mudam a
+//! altura do chão; fora de todo piso com altura, o chão fica em 0. Quando dois pisos com altura se sobrepõem,
+//! vale o que vem depois na lista. A escada é uma rampa com um terreno difícil por cima (R73, A5).
+//!
 //! A leitura é estrita: campo desconhecido, campo faltando, campo repetido, tipo errado, número com fração ou
 //! expoente, número fora da faixa, versão diferente de 1, texto vazio, muro ou beira de comprimento zero e
 //! polígono degenerado dão `GridError::Map`, sem arredondar nem saturar. Os tetos, para nenhum mapa aceito
@@ -35,6 +42,7 @@ use std::fmt;
 
 use crate::GridError;
 use crate::geometry::{COORD_MAX, Point, segments_cross};
+use crate::ground::{Ground, GroundLevel, Slope};
 use crate::path::Wall;
 use crate::sight::Sight;
 
@@ -50,11 +58,20 @@ const MAX_FIELDS: usize = 16;
 /// O máximo de vértices de uma região (a conferência dos lados que se cruzam é quadrática).
 pub const MAX_VERTICES: usize = 1024;
 
+/// O máximo de pisos com altura ou rampa (versão 2): cada um vira um nível do chão, que a conferência do
+/// caminho percorre (CB10).
+pub const MAX_LEVELS: usize = 1024;
+
+/// O máximo de vértices somando todos os pisos com altura ou rampa: a conferência do caminho passa por todos os
+/// lados dos níveis que o trecho pode tocar, e a busca do Tick a repete. No pior caso medido (4 pentes de 1.024
+/// vértices sobrepostos, com as 40 peças barradas por eles), um Tick leva 240 ms no nativo.
+pub const MAX_LEVEL_VERTICES: usize = 4096;
+
 /// O máximo de muros mais beiras (a grade da visão indexa os muros em `u32`).
 pub const MAX_SEGMENTS: usize = 100_000;
 
-/// A única versão do formato.
-pub const VERSION: i64 = 1;
+/// A versão mais nova do formato. A 1 continua sendo lida.
+pub const VERSION: i64 = 2;
 
 /// O que está errado no `mapa.json`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -95,6 +112,8 @@ pub enum MapError {
     DegenerateRegion,
     /// Região com dois lados que se cruzam ou se encostam (fora os vizinhos, no vértice comum).
     CrossingRegion,
+    /// Região com `altura` e `rampa` ao mesmo tempo (versão 2).
+    HeightAndRamp,
 }
 
 impl fmt::Display for MapError {
@@ -116,6 +135,7 @@ impl fmt::Display for MapError {
             Self::DegenerateWall => f.write_str("muro de comprimento zero"),
             Self::DegenerateRegion => f.write_str("região degenerada"),
             Self::CrossingRegion => f.write_str("região com lados que se cruzam"),
+            Self::HeightAndRamp => f.write_str("região com altura e rampa ao mesmo tempo"),
         }
     }
 }
@@ -445,6 +465,7 @@ pub enum RegionKind {
 pub struct Region {
     kind: RegionKind,
     points: Vec<Point>,
+    slope: Option<Slope>,
 }
 
 impl Region {
@@ -457,11 +478,18 @@ impl Region {
     pub fn points(&self) -> &[Point] {
         &self.points
     }
+
+    /// A altura do piso (versão 2, CB10): constante (`altura`) ou rampa. `None` no piso sem altura e no
+    /// terreno difícil.
+    pub fn slope(&self) -> Option<Slope> {
+        self.slope
+    }
 }
 
 /// Um mapa lido e conferido.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Map {
+    version: i64,
     name: String,
     source: String,
     license: String,
@@ -486,6 +514,47 @@ fn point(v: &Json, width: i32, height: i32) -> Result<Point, MapError> {
     match (x, y) {
         (Some(x), Some(y)) => Point::new(x, y).map_err(|_| MapError::OutOfRange),
         _ => Err(MapError::OutOfRange),
+    }
+}
+
+/// A faixa de uma altura do chão, em cm: a mesma das coordenadas, com sinal (o fosso fica abaixo de 0).
+const Z_RANGE: (i32, i32) = (-COORD_MAX, COORD_MAX);
+
+/// A altura de um piso (versão 2): `altura` constante, `rampa` com `de` e `ate` (`[x, y, z]`, com x e y dentro
+/// do mapa e pontas diferentes no chão), ou nenhuma.
+fn slope(g: &Fields<'_>, width: i32, height: i32) -> Result<Option<Slope>, MapError> {
+    let has = |k: &str| g.0.iter().any(|(key, _)| key == k);
+    match (has("altura"), has("rampa")) {
+        (true, true) => Err(MapError::HeightAndRamp),
+        (true, false) => Ok(Some(Slope::Flat(g.int("altura", Z_RANGE.0, Z_RANGE.1)?))),
+        (false, false) => Ok(None),
+        (false, true) => {
+            let r = Fields::of(g.get("rampa")?, "rampa", &["de", "ate"])?;
+            let end = |key: &'static str| -> Result<(Point, i32), MapError> {
+                let Json::List(xyz) = r.get(key)? else {
+                    return Err(MapError::WrongType);
+                };
+                let [x, y, Json::Int(z)] = xyz.as_slice() else {
+                    return Err(MapError::WrongType);
+                };
+                let p = point(&Json::List(vec![x.clone(), y.clone()]), width, height)?;
+                let z = i32::try_from(*z)
+                    .ok()
+                    .filter(|z| (Z_RANGE.0..=Z_RANGE.1).contains(z))
+                    .ok_or(MapError::OutOfRange)?;
+                Ok((p, z))
+            };
+            let ((from, z_from), (to, z_to)) = (end("de")?, end("ate")?);
+            if from == to {
+                return Err(MapError::DegenerateRegion);
+            }
+            Ok(Some(Slope::Ramp {
+                from,
+                z_from,
+                to,
+                z_to,
+            }))
+        }
     }
 }
 
@@ -572,12 +641,12 @@ impl Map {
         let Json::Object(top) = v else {
             return Err(MapError::WrongType);
         };
-        match top.iter().find(|(k, _)| k == "version") {
+        let version = match top.iter().find(|(k, _)| k == "version") {
             None => return Err(MapError::MissingField("version")),
-            Some((_, Json::Int(VERSION))) => {}
+            Some((_, Json::Int(n @ 1..=VERSION))) => *n,
             Some((_, Json::Int(_))) => return Err(MapError::Version),
             Some(_) => return Err(MapError::WrongType),
-        }
+        };
         let f = Fields::of(
             v,
             "mapa",
@@ -593,7 +662,15 @@ impl Map {
         let height = f.int("altura", 1, COORD_MAX)?;
         let mut regions = Vec::new();
         for r in f.list("regioes", MAX_SEGMENTS)? {
-            let g = Fields::of(r, "regiao", &["tipo", "pontos"])?;
+            // a altura do piso só existe na versão 2, e só no piso
+            let floor = matches!(r, Json::Object(o)
+                if o.iter().any(|(k, v)| k == "tipo" && *v == Json::Str("piso".to_owned())));
+            let keys: &[&str] = if version >= 2 && floor {
+                &["tipo", "pontos", "altura", "rampa"]
+            } else {
+                &["tipo", "pontos"]
+            };
+            let g = Fields::of(r, "regiao", keys)?;
             let kind = match g.get("tipo")? {
                 Json::Str(s) if s == "piso" => RegionKind::Floor,
                 Json::Str(s) if s == "terreno-dificil" => RegionKind::Difficult,
@@ -606,7 +683,18 @@ impl Map {
                 .map(|p| point(p, width, height))
                 .collect::<Result<Vec<_>, _>>()?;
             check_polygon(&points)?;
-            regions.push(Region { kind, points });
+            let slope = slope(&g, width, height)?;
+            regions.push(Region {
+                kind,
+                points,
+                slope,
+            });
+        }
+        let levels = regions.iter().filter(|r| r.slope.is_some());
+        if levels.clone().count() > MAX_LEVELS
+            || levels.map(|r| r.points.len()).sum::<usize>() > MAX_LEVEL_VERTICES
+        {
+            return Err(MapError::OutOfRange);
         }
         let (walls_in, edges_in) = (
             f.list("muros", MAX_SEGMENTS)?,
@@ -638,6 +726,7 @@ impl Map {
             return Err(MapError::OutOfRange);
         }
         Ok(Self {
+            version,
             name,
             source,
             license,
@@ -648,6 +737,22 @@ impl Map {
             hides,
             edges,
         })
+    }
+
+    /// A versão do arquivo lido (1 ou 2).
+    pub fn version(&self) -> i64 {
+        self.version
+    }
+
+    /// O chão com as alturas (CB10): os pisos com `altura` ou `rampa`, na ordem do arquivo (o último que contém
+    /// o ponto vale). Num mapa da versão 1, ou sem altura nenhuma, o chão é plano.
+    pub fn ground(&self) -> Ground {
+        Ground::new(
+            self.regions
+                .iter()
+                .filter_map(|r| r.slope.map(|s| GroundLevel::new(r.points.clone(), s)))
+                .collect(),
+        )
     }
 
     /// O nome do mapa.
