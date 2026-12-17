@@ -103,13 +103,41 @@ struct ArtSrc {
     art: Art,
 }
 
-/// As peças andando o resultado de um Tick: cada uma em reta de onde estava até onde o motor a pôs (o motor anda
-/// em reta), todas juntas, a [`WALK_M_PER_S`].
+/// As peças andando o resultado de um Tick: cada uma pelas dobras que o motor andou, de onde estava até onde ele
+/// a pôs, todas juntas, a [`WALK_M_PER_S`].
 #[derive(Debug, Clone)]
 struct Anim {
     moves: Vec<Move>,
     started: Option<f64>,
     ms: f64,
+}
+
+/// O comprimento da linha quebrada, em cm.
+fn via_len(via: &[(i32, i32)]) -> f32 {
+    via.windows(2)
+        .map(|w| {
+            let (dx, dy) = ((w[1].0 - w[0].0) as f32, (w[1].1 - w[0].1) as f32);
+            crate::math::sqrt(dx * dx + dy * dy)
+        })
+        .sum()
+}
+
+/// O ponto a uma fração `k` (0 a 1) do comprimento da linha quebrada, em cm.
+fn along(via: &[(i32, i32)], k: f32) -> (i32, i32) {
+    let mut left = via_len(via) * k;
+    for w in via.windows(2) {
+        let (dx, dy) = ((w[1].0 - w[0].0) as f32, (w[1].1 - w[0].1) as f32);
+        let len = crate::math::sqrt(dx * dx + dy * dy);
+        if left <= len && len > 0.0 {
+            let t = left / len;
+            return (
+                w[0].0 + libm::roundf(dx * t) as i32,
+                w[0].1 + libm::roundf(dy * t) as i32,
+            );
+        }
+        left -= len;
+    }
+    via.last().copied().unwrap_or((0, 0))
 }
 
 /// A velocidade das peças andando na tela, em metros por segundo (só o desenho: o motor já decidiu onde param).
@@ -849,9 +877,9 @@ impl App {
         }
     }
 
-    /// O desenho das ordens guardadas: o trecho do próximo Tick (até o vértice) num tom, os seguintes em outro.
+    /// O desenho das ordens guardadas: o caminho que falta de cada uma (ir), ou a reta até o alvo.
     fn plan_lines(&self) -> Vec<(Vec<Vec3>, Vec<f32>)> {
-        use crate::mesh::{KIND_LATER, KIND_ORDER};
+        use crate::mesh::KIND_ORDER;
         let m = |p: (i32, i32)| (p.0 as f32 / 100.0, p.1 as f32 / 100.0);
         let mut out = Vec::new();
         for (i, plan) in self.plans.iter().enumerate() {
@@ -874,10 +902,9 @@ impl App {
                     }
                 }
             }
-            for (k, (a, b)) in legs.into_iter().enumerate() {
+            for (a, b) in legs {
                 let line = scene::path(&self.scene.regions, &[m(a), m(b)]);
-                let kind = if k == 0 { KIND_ORDER } else { KIND_LATER };
-                let kinds = vec![kind; line.len()];
+                let kinds = vec![KIND_ORDER; line.len()];
                 out.push((line, kinds));
             }
         }
@@ -949,13 +976,7 @@ impl App {
         if let Some(el) = &self.tick_el {
             el.set_text_content(Some(&format!("Tick {}", self.ticks)));
         }
-        let far = moves
-            .iter()
-            .map(|m| {
-                let (dx, dy) = ((m.to.0 - m.from.0) as f32, (m.to.1 - m.from.1) as f32);
-                crate::math::sqrt(dx * dx + dy * dy) / 100.0
-            })
-            .fold(0.0f32, f32::max);
+        let far = moves.iter().map(|m| via_len(&m.via)).fold(0.0f32, f32::max) / 100.0;
         self.anim = Some(Anim {
             moves,
             started: None,
@@ -985,9 +1006,7 @@ impl App {
                 p.dir = m.dir;
                 p.pos = scene::foot(&self.scene.regions, m.to);
             } else {
-                let lerp = |a: i32, b: i32| a + libm::roundf((b - a) as f32 * k) as i32;
-                let at = (lerp(m.from.0, m.to.0), lerp(m.from.1, m.to.1));
-                p.pos = scene::foot(&self.scene.regions, at);
+                p.pos = scene::foot(&self.scene.regions, along(&m.via, k));
             }
         }
         self.dirty_inst = true;

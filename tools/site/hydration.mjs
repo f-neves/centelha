@@ -5299,13 +5299,13 @@ async function checkGridMove(page, say, STATE) {
     return after;
   };
   let moved = null;
-  // Uma ordem de ir em reta (dois pontos): o clique só guarda a ordem; o Tick a manda ao motor, e a peça para no
+  // Uma ordem de ir que cabe no passo: o clique só guarda a ordem; o Tick a manda ao motor, e a peça para no
   // ponto que o motor aceitou.
   for (const [dx, dy] of near) {
     const at = await point(`centelhaGrid.tela(${sx + dx}, ${sy + dy})`);
     if (!at) continue;
     const st = await hover(at);
-    if (st.rota?.resultado !== 'ok' || st.rota.pontos !== 2) continue;
+    if (st.rota?.resultado !== 'ok') continue;
     const r = await ruler();
     if (!r || r.nome !== st.rota.regua || r.ok !== '1') say(`a régua não mostra o caminho aceito: ${JSON.stringify(r)} contra ${JSON.stringify(st.rota)}`);
     if (st.desenhos > 7 || st.chamadas >= 50) say(`com o caminho, o quadro teve ${st.desenhos} desenhos e ${st.chamadas} chamadas WebGL`);

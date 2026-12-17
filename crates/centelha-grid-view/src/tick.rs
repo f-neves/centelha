@@ -2,10 +2,9 @@
 //! área pega, com a faixa (CB7). A tela guarda as ordens e anima o resultado; quem decide onde cada peça para, e
 //! quanto do corpo fica dentro da área, é o motor.
 //!
-//! Provisório, até o motor andar pela rota (combinado com a dona do motor): o `resolve_tick` anda em reta, então a
-//! ordem de ir guarda os vértices do caminho que a tela achou e, a cada Tick, manda um `GoTo` só até o próximo
-//! vértice, com o passo inteiro. A peça para no vértice e o resto do passo daquele Tick se perde. O desenho marca
-//! o trecho de cada Tick.
+//! A ordem de ir guarda os pontos do caminho que a tela achou e vai inteira ao motor (`Order::GoAlong`): o passo,
+//! o terreno e o encontro contam ao longo das dobras. Depois do Tick, a ordem fica com o que falta a partir de onde
+//! o motor pôs a peça.
 
 use std::collections::BTreeMap;
 
@@ -19,7 +18,7 @@ use crate::scene::{AreaShape, STEP_CM, Scene, TOKEN_R_CM};
 /// A ordem de uma peça, guardada entre os Ticks.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Plan {
-    /// Ir pelo caminho: os vértices que faltam, o próximo primeiro (o motor recebe só ele).
+    /// Ir pelo caminho: os pontos que faltam, sem o começo (o motor recebe todos).
     Go(Vec<Point>),
     /// Ir de encontro à peça (para no alcance de quem vai).
     Approach(usize),
@@ -39,12 +38,14 @@ impl Plan {
 }
 
 /// Uma peça que se moveu no Tick: de onde, para onde (em cm) e para onde fica olhando.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Move {
     pub piece: usize,
     pub from: (i32, i32),
     pub to: (i32, i32),
     pub dir: (i32, i32),
+    /// Por onde passou, de `from` a `to`: as dobras do caminho que o motor andou (em reta, só as duas pontas).
+    pub via: Vec<(i32, i32)>,
 }
 
 /// As ordens guardadas, uma vaga por peça (pelo índice na cena).
@@ -80,7 +81,11 @@ pub fn orders(plans: &[Option<Plan>]) -> BTreeMap<u32, Order> {
     for (i, plan) in plans.iter().enumerate() {
         let Ok(id) = u32::try_from(i) else { continue };
         let order = match plan {
-            Some(Plan::Go(rest)) => rest.first().map(|&dest| Order::GoTo { dest, speed }),
+            Some(Plan::Go(rest)) if !rest.is_empty() => Some(Order::GoAlong {
+                path: rest.clone(),
+                speed,
+            }),
+            Some(Plan::Go(_)) => None,
             Some(Plan::Approach(t)) => u32::try_from(*t)
                 .ok()
                 .map(|target| Order::Approach { target, speed }),
@@ -96,8 +101,35 @@ pub fn orders(plans: &[Option<Plan>]) -> BTreeMap<u32, Order> {
     out
 }
 
-/// Roda um Tick: o motor resolve todas as ordens juntas. Devolve quem se moveu e atualiza as ordens: a de ir
-/// perde o vértice alcançado e acaba no último; qualquer ordem acaba se a peça não saiu do lugar.
+/// O que falta do caminho `rest` (sem o começo `from`) com a peça em `to`: os pontos depois do trecho em que ela
+/// parou. O motor guarda a posição em cm inteiros, então o trecho é o primeiro a até 2 cm dela (ou o mais perto).
+pub fn remaining(from: Point, rest: &[Point], to: Point) -> Vec<Point> {
+    use centelha_grid::geometry::dist2_point_segment;
+    let mut prev = from;
+    let mut best = (i128::MAX, rest.len());
+    for (k, &q) in rest.iter().enumerate() {
+        let d = dist2_point_segment(to, prev, q);
+        let (n, den) = (d.num(), d.den().max(1));
+        if n <= 4 * den {
+            best = (0, k);
+            break;
+        }
+        let approx = n / den;
+        if approx < best.0 {
+            best = (approx, k);
+        }
+        prev = q;
+    }
+    let k = best.1.min(rest.len());
+    let mut out: Vec<Point> = rest[k..].to_vec();
+    if out.first() == Some(&to) {
+        out.remove(0);
+    }
+    out
+}
+
+/// Roda um Tick: o motor resolve todas as ordens juntas. Devolve quem se moveu e atualiza as ordens: a de ir fica
+/// com o que falta do caminho e acaba no último ponto; qualquer ordem acaba se a peça não saiu do lugar.
 pub fn run(scene: &Scene, board: &Board, plans: &mut Plans) -> Vec<Move> {
     let start = bodies(scene);
     let end = resolve_tick(&start, &orders(plans), board.field());
@@ -106,11 +138,12 @@ pub fn run(scene: &Scene, board: &Board, plans: &mut Plans) -> Vec<Move> {
         let i = id as usize;
         let Some(&to) = end.get(&id) else { continue };
         let still = to == body.pos;
+        let mut via = vec![body.pos];
         let done = match plans.get_mut(i).and_then(Option::as_mut) {
             Some(Plan::Go(rest)) => {
-                if rest.first() == Some(&to) {
-                    rest.remove(0);
-                }
+                let left = remaining(body.pos, rest, to);
+                via.extend_from_slice(&rest[..rest.len() - left.len()]);
+                *rest = left;
                 still || rest.is_empty()
             }
             Some(_) => still,
@@ -122,13 +155,18 @@ pub fn run(scene: &Scene, board: &Board, plans: &mut Plans) -> Vec<Move> {
         if still {
             continue;
         }
+        if via.last() != Some(&to) {
+            via.push(to);
+        }
         let before = scene.pieces[i].dir;
-        let dir = Dir::between(body.pos, to).map_or(before, Dir::components);
+        let last = via.len().saturating_sub(2);
+        let dir = Dir::between(via[last], to).map_or(before, Dir::components);
         moves.push(Move {
             piece: i,
             from: (body.pos.x(), body.pos.y()),
             to: (to.x(), to.y()),
             dir,
+            via: via.iter().map(|q| (q.x(), q.y())).collect(),
         });
     }
     // Quem vai de encontro ou segue fica olhando para onde o alvo terminou.
@@ -335,8 +373,10 @@ mod tests {
     }
 
     #[test]
-    fn a_tick_moves_to_the_next_vertex_only() {
-        let s = scene(30);
+    fn a_tick_walks_the_whole_path_within_the_step() {
+        // Uma peça só, sem muros: o caminho em L cabe no passo, e o motor o anda inteiro.
+        let mut s = scene(1);
+        s.walls.clear();
         let b = Board::new(&s);
         let start = s.pieces[0].cm;
         let mid = p(start.0 + 120, start.1);
@@ -344,9 +384,50 @@ mod tests {
         let mut plans = vec![Some(Plan::Go(vec![mid, end]))];
         let moves = run(&s, &b, &mut plans);
         let m = moves.iter().find(|m| m.piece == 0).expect("andou");
-        assert_eq!(m.to, (mid.x(), mid.y()), "o primeiro Tick para no vértice");
-        assert_eq!(m.dir, (1, 0));
+        assert_eq!(
+            m.to,
+            (end.x(), end.y()),
+            "o Tick dobra a curva e chega ao fim"
+        );
+        assert_eq!(m.dir, (0, 1));
+        assert_eq!(plans[0], None, "a ordem acabou");
+    }
+
+    #[test]
+    fn a_long_path_stops_at_the_step_and_keeps_the_rest() {
+        let mut s = scene(1);
+        s.walls.clear();
+        s.ledges.clear();
+        s.difficult.clear();
+        let b = Board::new(&s);
+        let (x, y) = s.pieces[0].cm;
+        let corner = p(x + 600, y);
+        let end = p(x + 600, y + 600);
+        let mut plans = vec![Some(Plan::Go(vec![corner, end]))];
+        let moves = run(&s, &b, &mut plans);
+        let m = &moves[0];
+        assert_eq!(
+            m.to,
+            (x + 600, y + 300),
+            "9 m pelo caminho: 6 até a dobra e 3 depois"
+        );
+        assert_eq!(m.via, vec![(x, y), (x + 600, y), (x + 600, y + 300)]);
         assert_eq!(plans[0], Some(Plan::Go(vec![end])));
+    }
+
+    #[test]
+    fn what_is_left_of_the_path() {
+        let a = p(0, 0);
+        let rest = [p(400, 0), p(400, 400), p(800, 400)];
+        assert_eq!(remaining(a, &rest, p(200, 0)), rest.to_vec());
+        assert_eq!(remaining(a, &rest, p(400, 0)), rest[1..].to_vec());
+        assert_eq!(
+            remaining(a, &rest, p(401, 150)),
+            rest[1..].to_vec(),
+            "1 cm fora do trecho"
+        );
+        assert_eq!(remaining(a, &rest, p(600, 400)), rest[2..].to_vec());
+        assert!(remaining(a, &rest, p(800, 400)).is_empty());
     }
 
     #[test]

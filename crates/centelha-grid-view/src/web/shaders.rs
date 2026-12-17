@@ -257,7 +257,7 @@ void main() {
 ";
 
 /// Normal em ciano, terreno difícil em laranja, além do passo em cinza com o traço mais curto, recusado em
-/// vermelho. As ordens guardadas: o trecho do próximo Tick em creme, os seguintes em pardo, de traço curto.
+/// vermelho. As ordens guardadas em creme.
 pub(crate) const LINE_FS: &str = "
 in float v_d;
 flat in float v_kind;

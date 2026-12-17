@@ -189,9 +189,8 @@ pub const KIND_NORMAL: f32 = 0.0;
 pub const KIND_DIFFICULT: f32 = 1.0;
 pub const KIND_OVER: f32 = 2.0;
 pub const KIND_REFUSED: f32 = 3.0;
-/// A ordem guardada: o trecho do próximo Tick (até o vértice) e os trechos depois dele.
+/// A ordem guardada: o caminho que falta.
 pub const KIND_ORDER: f32 = 4.0;
-pub const KIND_LATER: f32 = 5.0;
 
 /// O caminho fantasma: uma faixa de triângulos, dois vértices por ponto, abertos na perpendicular do chão, 2 cm
 /// acima dele, cada um com a distância percorrida e o tipo do trecho. `width` em metros.
