@@ -1,6 +1,7 @@
 //! O `mapa.json` (ADR 0015, item 8): o mapa de teste do repositório, um teste por erro da leitura estrita, e as
 //! propriedades: bytes quaisquer nunca derrubam o leitor, e um mapa escrito volta igual.
 
+use centelha_grid::ground::Slope;
 use centelha_grid::map::{MAX_BYTES, Map, MapError, RegionKind};
 use centelha_grid::path::{Wall, check_path};
 use centelha_grid::sight::{MAX_CELL_IDS, Sight, cell_ids};
@@ -20,7 +21,10 @@ fn wall(a: (i32, i32), b: (i32, i32), t: i32) -> Wall {
     Wall::new(p(a.0, a.1), p(b.0, b.1), t).unwrap_or_else(|_| bad("muro"))
 }
 
-const ROOM: &str = include_str!("../maps/sala-de-teste/mapa.json");
+const ROOM: &str = include_str!("../maps/sala-de-teste/mapa-v1.json");
+
+/// A sala de hoje (versão 3, G009): a página `grid/` desenha esta.
+const ROOM_V3: &str = include_str!("../maps/sala-de-teste/mapa.json");
 
 /// Um mapa mínimo de 10 × 10 m, com as três listas dadas.
 fn small(regions: &str, walls: &str, edges: &str) -> String {
@@ -39,6 +43,39 @@ fn err(text: &str) -> MapError {
 
 fn read(text: &str) -> Map {
     Map::from_json(text).unwrap_or_else(|e| bad(&format!("devia ler: {e}")))
+}
+
+/// O mapa v3 da sala: os quatro pisos com altura, os nove muros (a mureta com topo, a viga com base) e o chão
+/// em três pontos. Uma mudança no arquivo da sala aparece aqui, e não só na P2 da página.
+#[test]
+fn the_v3_test_room_brings_its_heights() {
+    let m = read(ROOM_V3);
+    assert_eq!(m.version(), 3);
+    let g = m.ground();
+    let ramp = |from: (i32, i32), to: (i32, i32)| Slope::Ramp {
+        from: p(from.0, from.1),
+        z_from: 0,
+        to: p(to.0, to.1),
+        z_to: 100,
+    };
+    let slopes: Vec<Slope> = g.levels().iter().map(|l| l.slope()).collect();
+    assert_eq!(
+        slopes,
+        vec![
+            Slope::Flat(300),
+            ramp((1800, 800), (1800, 1000)),
+            ramp((1200, 1425), (1600, 1425)),
+            Slope::Flat(100),
+        ]
+    );
+    assert_eq!(m.walls().len(), 9);
+    let heights: Vec<_> = m.walls().iter().map(|w| w.heights()).collect();
+    let mut want = vec![None; 7];
+    want.extend([Some((i32::MIN, 100)), Some((200, i32::MAX))]);
+    assert_eq!(heights, want);
+    assert_eq!(g.floor_at(p(1400, 1425)), 50);
+    assert_eq!(g.floor_at(p(1900, 1200)), 100);
+    assert_eq!(g.floor_at(p(1600, 200)), 300);
 }
 
 #[test]

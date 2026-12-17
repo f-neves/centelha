@@ -373,7 +373,7 @@ fn the_map_version_two_refuses_bad_heights() {
 
 #[test]
 fn the_test_room_reads_the_same_as_version_two() {
-    let room = include_str!("../maps/sala-de-teste/mapa.json");
+    let room = include_str!("../maps/sala-de-teste/mapa-v1.json");
     let one = Map::from_json(room).unwrap_or_else(|e| bad(&format!("{e}")));
     let two = Map::from_json(&room.replacen("\"version\": 1", "\"version\": 2", 1))
         .unwrap_or_else(|e| bad(&format!("{e}")));

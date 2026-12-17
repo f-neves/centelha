@@ -6,6 +6,9 @@
 //! (onde a peça está, para onde olha, o terreno difícil) fica em centímetros inteiros; o resto fica em metros,
 //! em `f32`, porque só se desenha.
 
+use centelha_grid::ground::{Ground, Support};
+use centelha_grid::sight::lying_height;
+
 use crate::math::{Vec3, clamp, cos, sin, sqrt};
 
 /// O tamanho do mapa, em metros.
@@ -93,6 +96,8 @@ pub struct Wall {
     /// Tapa a visão e a área (CB3, CB7). O muro da sala com `tapa: false` (uma grade, um parapeito) só barra o
     /// caminho.
     pub hides: bool,
+    /// A base e o topo para a visão, em cm absolutos (`base` e `topo` do mapa v3); `None` no muro de altura cheia.
+    pub heights_cm: Option<(i32, i32)>,
 }
 
 /// O tamanho de uma ilustração, em pixels, e o nome da criatura.
@@ -133,6 +138,12 @@ pub struct Piece {
     pub lift: u32,
     /// O alcance do ataque, em cm de borda a borda: onde para quem vai de encontro (CB5, caso 2).
     pub reach: i32,
+    /// A altura do corpo de pé, em cm (CB13): o olho fica no topo, e o degrau e a descida escalam com ela (CB10).
+    pub tall_cm: i32,
+    /// A largura e o comprimento do corpo, em cm: com a altura, dão a altura da peça caída (`lying_height`).
+    pub size_cm: (i32, i32),
+    /// O apoio (`corpo.apoio`): quanto custa subir (R75).
+    pub support: Support,
 }
 
 /// Uma área no chão.
@@ -159,6 +170,15 @@ pub enum AreaShape {
 }
 
 impl Piece {
+    /// A altura da peça para a visão, em cm: de pé, a do corpo; caída, a menor medida da ficha (R73, A2).
+    pub fn body_height(&self) -> i32 {
+        if self.standing {
+            self.tall_cm.max(1)
+        } else {
+            lying_height(self.size_cm.0, self.size_cm.1, self.tall_cm)
+        }
+    }
+
     /// A frente como vetor de comprimento 1 no chão (x, z), para o desenho.
     pub fn facing_xz(&self) -> (f32, f32) {
         let (x, z) = (self.dir.0 as f32, self.dir.1 as f32);
@@ -193,6 +213,24 @@ pub struct Scene {
     pub path: Vec<Vec3>,
     pub selected: Option<usize>,
     pub hovered: Option<usize>,
+    /// O chão do motor (CB10), quando a cena vem de um mapa com altura. Sem ele (a cena de carga), o chão do
+    /// motor é plano, e a altura das regiões é só desenho.
+    pub ground: Option<Ground>,
+}
+
+impl Scene {
+    /// O pé no chão, em metros, do ponto em centímetros: a altura pelo chão do motor (`floor_at`), se houver;
+    /// senão, pela região mais alta do desenho.
+    pub fn foot(&self, cm: (i32, i32)) -> Vec3 {
+        match (&self.ground, crate::board::point(cm)) {
+            (Some(g), Some(p)) => Vec3::new(
+                cm.0 as f32 / 100.0,
+                g.floor_at(p) as f32 / 100.0,
+                cm.1 as f32 / 100.0,
+            ),
+            _ => foot(&self.regions, cm),
+        }
+    }
 }
 
 /// Um gerador simples e fixo (LCG de 32 bits): a mesma cena em toda máquina.
@@ -282,6 +320,7 @@ fn walls(regions: &[Region], rng: &mut Lcg) -> Vec<Wall> {
             height,
             thickness: 0.2,
             hides: true,
+            heights_cm: None,
         });
     };
     // As salas: 18 salas de 3,2 m, cada lado em dois trechos com uma porta no meio, dois deles rachados (180 trechos), com 1,6 m de
@@ -388,6 +427,7 @@ fn sides(regions: &[Region]) -> Vec<Wall> {
                 height: r.h0 - under,
                 thickness: 0.02,
                 hides: false,
+                heights_cm: None,
             });
         }
     }
@@ -529,6 +569,9 @@ pub(crate) fn piece(
         standing: true,
         lift: 0,
         reach: CLOSE_REACH_CM,
+        tall_cm: 170,
+        size_cm: (50, 50),
+        support: Support::Biped,
     }
 }
 
@@ -603,6 +646,7 @@ pub fn fixed(count: usize, arts: &[Art]) -> Scene {
         path: Vec::new(),
         selected: (count > 0).then_some(0),
         hovered: None,
+        ground: None,
     }
 }
 
@@ -623,6 +667,7 @@ pub fn single_card(art: &Art) -> Scene {
         path: Vec::new(),
         selected: None,
         hovered: None,
+        ground: None,
     }
 }
 

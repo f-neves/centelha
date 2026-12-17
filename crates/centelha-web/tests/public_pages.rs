@@ -316,6 +316,9 @@ fn the_grid_page_brings_its_package_and_data_and_no_page_links_to_it() {
     // G008: a área olha muro e o Leque nasce na frente de quem lança; os avisos provisórios saíram
     assert!(!html.contains("ainda não olha muro") && !html.contains("atravessa muro"));
     assert!(html.contains("começam na frente de quem lança"));
+    // G009: a altura na sala (a mureta, o palco, o custo de subir e a recusa da descida)
+    assert!(html.contains("a mureta esconde quem está caído atrás dela"));
+    assert!(html.contains("cada metro subido conta 2, ou 1,5 para o quadrúpede"));
     let start = format!("id=\"{}\">", ids::DATA);
     let data = html
         .split_once(&start)

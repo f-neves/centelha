@@ -5332,7 +5332,7 @@ async function checkGridMove(page, say, STATE) {
   const [sx, sy] = s.pecas_cm[sel];
   // A sala de teste (G008): o mapa do motor, e não a cena de carga; o muro que tapa corta a área (CB7, a peça
   // que a explosão alcança atrás do muro fica fora); o Leque nasce na frente de quem lança (R70).
-  if (s.cena !== 'sala' || s.pecas !== 10 || JSON.stringify(s.mapa_cm) !== '[2000,1500]' || JSON.stringify(s.muros) !== '[7,6]') {
+  if (s.cena !== 'sala' || s.pecas !== 14 || JSON.stringify(s.mapa_cm) !== '[2000,1500]' || JSON.stringify(s.muros) !== '[9,8]') {
     say(`a página não abriu na sala de teste: ${JSON.stringify({ cena: s.cena, pecas: s.pecas, mapa_cm: s.mapa_cm, muros: s.muros })}`);
   } else {
     await page.eval("document.getElementById('grid-area-explosao').click()");
@@ -5377,6 +5377,8 @@ async function checkGridMove(page, say, STATE) {
       if (st9.rota.resultado === 'sem_lugar') say(`ao lado da peça 9, escondida, o motor da régua recusou o lugar: ${JSON.stringify(st9.rota)}`);
     }
     if (tried9 === 0) say('nenhum ponto ao lado da peça 9 deu caminho na régua (a prova da CB8 não rodou)');
+    await checkGridHeight(s, sel, { point, hover, click, ruler, say, STATE, page });
+    s = await page.eval(STATE);
   }
   const near = [[0, 300], [300, 0], [0, -300], [-300, 0], [200, 200], [-200, 200], [200, -200], [-200, -200], [0, 150], [150, 0], [0, -150], [-150, 0]];
   const tick = async () => {
@@ -5539,6 +5541,74 @@ async function checkGridMove(page, say, STATE) {
   if ((await page.eval(STATE)).area !== null) say('o Esc não desligou a área');
   await page.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: canvas.x + 2, y: canvas.y + 2 });
   return;
+}
+
+/**
+ * A altura na sala (tarefa G009): o pé de cada peça pelo chão do motor; a visão do topo da peça (a mureta esconde
+ * a caída e não a de pé; o palco esconde a caída rente embaixo dele e não a de pé); a régua com o custo de subir
+ * (k = 1,5 no quadrúpede, 2 no bípede) e a recusa da descida de 3 m com o texto montado dos números do motor. No
+ * fim, a peça escolhida antes volta a ser a escolhida, sem ordem nova.
+ */
+async function checkGridHeight(s, sel, { point, hover, click, ruler, say, STATE, page }) {
+  // o chão: o palco a 1 m, a plataforma a 3 m
+  if (Number(s.pes_cm[12]) !== 100) say(`a peça 12, no palco, está com o pé a ${s.pes_cm[12]} cm, e não a 100`);
+  if (Number(s.pes_cm[10]) !== 300) say(`a peça 10, na plataforma, está com o pé a ${s.pes_cm[10]} cm, e não a 300`);
+  // o corpo: a caída com a menor medida da ficha (50 cm), o quadrúpede com o apoio dele
+  if (s.corpos[5][1] !== 0 || s.corpos[5][4] !== 50 || s.corpos[13][4] !== 50) say(`as peças caídas não têm a altura de caída (50 cm): ${JSON.stringify([s.corpos[5], s.corpos[13]])}`);
+  if (s.corpos[8][5] !== 1) say(`a peça 8 devia ser quadrúpede: ${JSON.stringify(s.corpos[8])}`);
+  // a visão com altura, peça a peça
+  const sees = (i, j) => s.veem[i][j] === '1';
+  if (!sees(4, 11)) say('a mureta escondeu da peça 4 a peça 11, de pé atrás dela (a visão não olha a altura)');
+  if (sees(4, 5)) say('a peça 4 vê a peça 5, caída atrás da mureta (a mureta devia escondê-la)');
+  if (!sees(12, 3)) say('do palco, a peça 12 não vê a peça 3, de pé ao pé dele');
+  if (sees(12, 13)) say('do palco, a peça 12 vê a peça 13, caída rente embaixo da beira (o palco devia escondê-la)');
+  const pick = async (k) => {
+    const at = await point(`centelhaGrid.peca(${k})`);
+    if (!at || (await hover(at)).sob_o_ponteiro !== k) return false;
+    await click(at);
+    return (await page.eval(STATE)).selecionada === k;
+  };
+  // a régua com a subida: o caminho até o palco sobe 1 m
+  const climb = async (k, goals, k2, text) => {
+    if (!(await pick(k))) { say(`não deu para escolher a peça ${k} pelo cartão`); return; }
+    for (const [gx, gy] of goals) {
+      const at = await point(`centelhaGrid.tela(${gx}, ${gy})`);
+      if (!at) continue;
+      const st = await hover(at);
+      if (st.sob_o_ponteiro !== null || !st.rota) continue;
+      const r = await ruler();
+      if (!['ok', 'passa'].includes(st.rota.resultado)) { say(`a peça ${k} não acha caminho até o palco em (${gx}, ${gy}): ${JSON.stringify(st.rota)}`); return; }
+      const want = k2 * 100 * 1000;
+      if (!(st.rota.subida > want - 3000 && st.rota.subida <= want)) say(`a subida de 1 m da peça ${k} custa ${st.rota.subida} milésimos de cm, e com k = ${k2} são ${want}`);
+      if (!r || !r.nome.includes(`subida +${text} m`)) say(`a régua da peça ${k} não mostra "subida +${text} m": ${JSON.stringify(r)}`);
+      return;
+    }
+    say(`nenhum ponto do palco deu caminho na régua da peça ${k}`);
+  };
+  await climb(8, [[1700, 1425], [1700, 1300], [1750, 1460]], 1.5, '1,5');
+  await climb(6, [[1800, 1100], [1700, 1100], [1850, 1150]], 2, '2,0');
+  // a descida da plataforma (3 m): o motor recusa, e a régua diz por quê; o clique não vira ordem
+  if (!(await pick(10))) say('não deu para escolher a peça 10, na plataforma, pelo cartão');
+  else {
+    const before = await page.eval(STATE);
+    let tried = 0;
+    for (const [gx, gy] of [[1880, 520], [1900, 560], [1860, 600]]) {
+      const at = await point(`centelhaGrid.tela(${gx}, ${gy})`);
+      if (!at) continue;
+      const st = await hover(at);
+      if (st.sob_o_ponteiro !== null || !st.rota) continue;
+      tried++;
+      const r = await ruler();
+      const want = 'descida de 3,0 m: acima do que se desce andando (saltar para baixo)';
+      if (st.rota.resultado !== 'subida_recusada' || !r || r.nome !== want || r.ok !== '0') say(`descer da plataforma para (${gx}, ${gy}) devia ser recusado com "${want}": ${JSON.stringify({ rota: st.rota, regua: r })}`);
+      await click(at);
+      const after = await page.eval(STATE);
+      if (after.ordens !== before.ordens) say('o clique na descida recusada virou ordem');
+      break;
+    }
+    if (tried === 0) say('nenhum ponto abaixo da plataforma deu régua (a prova da descida não rodou)');
+  }
+  if (!(await pick(sel))) say(`não deu para voltar a escolher a peça ${sel}`);
 }
 
 /** O mapa quebrado (`?cena=quebrada`, tarefa G008): a página mostra o erro do `Map` em português, sem pânico. */

@@ -1,51 +1,102 @@
-//! A sala de teste (tarefa G008): a cena da página `grid/` sai do `mapa.json` do motor
-//! (`crates/centelha-grid/maps/sala-de-teste/mapa.json`), lido e conferido pelo `Map`. A tela desenha só o que o
-//! mapa traz: o piso, o terreno difícil, os muros (o que tapa a visão e o que não tapa) e as beiras. Não há imagem
-//! do mapa; o chão fica na cor de base.
+//! A sala de teste (tarefas G008 e G009): a cena da página `grid/` sai do `mapa.json` do motor
+//! (`crates/centelha-grid/maps/sala-de-teste/mapa.json`, versão 3), lido e conferido pelo `Map`. A tela desenha só
+//! o que o mapa traz: o piso em níveis (o térreo, um palco de 1 m, uma plataforma de 3 m), a rampa e a escada, o
+//! terreno difícil, os muros (o que tapa a visão, o que não tapa, a mureta com topo e a viga com base) e as beiras.
+//! Não há imagem do mapa; o chão fica na cor de base.
+//!
+//! O chão do motor (`Map::ground`) vai junto na cena: o pé de cada peça, o custo de subir e a visão com altura
+//! saem dele. O desenho só repete as alturas em `f32`: cada piso do mapa vira a caixa do polígono (a sala só tem
+//! retângulos), plano ou em rampa ao longo de x ou de z, e as faces verticais entre níveis são desenhadas em
+//! pedaços de até 25 cm, da altura de baixo à de cima.
 //!
 //! As peças ficam numa disposição fixa que mostra as regras: a primeira (do jogador) encostada no muro que tapa,
-//! com uma do mestre logo atrás dele; uma no terreno difícil; uma de cada lado do trecho de muro que não tapa; e
-//! uma do mestre no canto noroeste, escondida de todas as do jogador. As do jogador ficam ao sul do muro comprido.
-//! Os corpos (lado, FAH, alcance, a caída) são os mesmos da cena de carga (`scene::bodies`).
+//! com uma do mestre logo atrás dele; uma no terreno difícil; uma de cada lado do trecho de muro que não tapa; uma
+//! do mestre no canto noroeste, escondida de todas as do jogador; uma caída e uma de pé atrás da mureta, que a
+//! peça 4 olha; uma do jogador em cima do palco, com uma caída rente embaixo dele e uma de pé mais longe; um
+//! quadrúpede ao pé da rampa; e uma do mestre na plataforma de 3 m, de onde só se sai saltando.
 //!
 //! A cena de carga (30 × 20 m, 200 trechos de muro) continua em [`scene::fixed`], para a medida (`?cena=carga`).
 
 use core::f32::consts::PI;
 
 use centelha_grid::GridError;
+use centelha_grid::ground::{Slope as GroundSlope, Support};
 use centelha_grid::map::{Map, RegionKind};
 
-use crate::scene::{self, Art, Region, Scene, Wall};
+use crate::scene::{self, Art, CLOSE_REACH_CM, Region, Scene, Slope, Wall};
 
 /// O texto do mapa da sala, embutido no pacote.
 pub const MAP_JSON: &str = include_str!("../../centelha-grid/maps/sala-de-teste/mapa.json");
 
-/// A altura de desenho do muro que tapa e do que não tapa (uma grade baixa), em metros.
+/// A altura de desenho do muro que tapa e do que não tapa (uma grade baixa), em metros. O muro sem topo vai até o
+/// céu para a visão; o desenho para nessa altura.
 const WALL_H: f32 = 2.0;
 const LOW_WALL_H: f32 = 1.0;
 
-/// As peças da sala: o centro em cm e para onde olham (radianos).
-pub const PIECES: [((i32, i32), f32); 10] = [
+/// Uma peça da sala: o centro em cm, para onde olha (radianos), o lado, se está de pé e se é quadrúpede.
+#[derive(Debug, Clone, Copy)]
+pub struct Spot {
+    pub cm: (i32, i32),
+    pub facing: f32,
+    pub side: u32,
+    pub standing: bool,
+    pub quadruped: bool,
+}
+
+const fn spot(cm: (i32, i32), facing: f32, side: u32) -> Spot {
+    Spot {
+        cm,
+        facing,
+        side,
+        standing: true,
+        quadruped: false,
+    }
+}
+
+const fn lying(cm: (i32, i32), facing: f32, side: u32) -> Spot {
+    Spot {
+        standing: false,
+        ..spot(cm, facing, side)
+    }
+}
+
+/// A altura e a medida do corpo do quadrúpede de teste, em cm (de pé; largura, comprimento).
+pub const QUADRUPED_TALL_CM: i32 = 120;
+pub const QUADRUPED_SIZE_CM: (i32, i32) = (40, 120);
+
+/// As peças da sala.
+pub const PIECES: [Spot; 14] = [
     // 0, do jogador: encostada no lado sul do muro que tapa, olhando para o leste ao longo dele
-    ((500, 790), 0.0),
+    spot((500, 790), 0.0, 0),
     // 1, do mestre: logo atrás do mesmo muro, ao norte
-    ((500, 560), PI / 2.0),
+    spot((500, 560), PI / 2.0, 1),
     // 2, do jogador: no meio do terreno difícil
-    ((1080, 1120), PI),
-    // 3, do mestre
-    ((1550, 1000), PI),
-    // 4, do jogador
-    ((300, 1200), 0.0),
-    // 5, do mestre, caída
-    ((800, 1320), 1.5 * PI),
+    spot((1080, 1120), PI, 0),
+    // 3, do mestre: de pé ao pé do palco, que a peça 12 vê por cima da beira
+    spot((1550, 1000), PI, 1),
+    // 4, do jogador: ao norte da mureta, olhando para ela
+    spot((350, 1060), PI / 2.0, 0),
+    // 5, do mestre, caída atrás da mureta: a mureta a esconde da peça 4
+    lying((280, 1340), 1.5 * PI, 1),
     // 6, do jogador: ao sul do trecho que não tapa
-    ((1560, 860), 1.5 * PI),
+    spot((1560, 860), 1.5 * PI, 0),
     // 7, do mestre: ao norte do trecho que não tapa
-    ((1560, 540), PI / 2.0),
-    // 8, do jogador
-    ((1250, 1350), 1.5 * PI),
+    spot((1560, 540), PI / 2.0, 1),
+    // 8, do jogador: o quadrúpede, ao pé da rampa
+    Spot {
+        quadruped: true,
+        ..spot((1100, 1425), 0.0, 0)
+    },
     // 9, do mestre: no canto noroeste, que nenhuma peça do jogador vê (CB8: fica fora da régua)
-    ((250, 150), 0.0),
+    spot((250, 150), 0.0, 1),
+    // 10, do mestre: na plataforma de 3 m (descer dali passa dos 2 m: é salto)
+    spot((1880, 150), PI / 2.0, 1),
+    // 11, do mestre: de pé atrás da mureta, que não a esconde da peça 4
+    spot((440, 1340), 1.5 * PI, 1),
+    // 12, do jogador: em cima do palco, olhando para o oeste
+    spot((1900, 1200), PI, 0),
+    // 13, do mestre, caída rente ao palco: o palco a esconde da peça 12
+    lying((1540, 1200), 0.0, 1),
 ];
 
 /// A cena da sala com as ilustrações dadas (repetidas se faltarem), ou o erro do mapa em português.
@@ -70,10 +121,114 @@ fn m(v: i32) -> f32 {
     v as f32 / 100.0
 }
 
+/// A altura da rampa do motor no ponto (x, y) em cm, em metros: linear ao longo do eixo `from-to`, constante
+/// fora dele (a mesma regra de `Slope::Ramp`).
+fn ramp_at(slope: GroundSlope, x: f32, y: f32) -> f32 {
+    match slope {
+        GroundSlope::Flat(z) => m(z),
+        GroundSlope::Ramp {
+            from,
+            z_from,
+            to,
+            z_to,
+        } => {
+            let (fx, fy) = (from.x() as f32, from.y() as f32);
+            let (dx, dy) = (to.x() as f32 - fx, to.y() as f32 - fy);
+            let len2 = (dx * dx + dy * dy).max(1.0);
+            let t = (((x - fx) * dx + (y - fy) * dy) / len2).clamp(0.0, 1.0);
+            m(z_from) + t * (m(z_to) - m(z_from))
+        }
+    }
+}
+
+/// Os pisos do mapa no desenho: a caixa de cada polígono, com a altura do motor nos lados. O piso sem altura
+/// fica no 0, como no motor.
+fn regions(map: &Map) -> Vec<Region> {
+    let mut out = vec![Region::flat(0.0, 0.0, m(map.width()), m(map.height()), 0.0)];
+    for r in map
+        .regions()
+        .iter()
+        .filter(|r| r.kind() == RegionKind::Floor)
+    {
+        let xs = r.points().iter().map(|p| p.x());
+        let ys = r.points().iter().map(|p| p.y());
+        let (Some(x0), Some(x1), Some(y0), Some(y1)) =
+            (xs.clone().min(), xs.max(), ys.clone().min(), ys.max())
+        else {
+            continue;
+        };
+        let slope = r.slope().unwrap_or(GroundSlope::Flat(0));
+        let (cx, cy) = ((x0 + x1) as f32 * 0.5, (y0 + y1) as f32 * 0.5);
+        let mut g = Region::flat(m(x0), m(y0), m(x1), m(y1), ramp_at(slope, cx, cy));
+        if let GroundSlope::Ramp { from, to, .. } = slope {
+            // a rampa ao longo de x (eixo mais em x) ou de z
+            let along_x = (to.x() - from.x()).abs() >= (to.y() - from.y()).abs();
+            let (a, b) = if along_x {
+                ((x0 as f32, cy), (x1 as f32, cy))
+            } else {
+                ((cx, y0 as f32), (cx, y1 as f32))
+            };
+            g.h0 = ramp_at(slope, a.0, a.1);
+            g.h1 = ramp_at(slope, b.0, b.1);
+            g.slope = if along_x {
+                Slope::AlongX
+            } else {
+                Slope::AlongZ
+            };
+        }
+        out.push(g);
+    }
+    out
+}
+
+/// As faces verticais entre níveis: as bordas dos pisos altos e os lados das rampas ([`scene::ledges`]), em
+/// pedaços de até 25 cm, cada um da altura de um lado à do outro. Na borda do mapa não há face.
+fn faces(regions: &[Region], width: f32, height: f32) -> Vec<Wall> {
+    let inside = |(x, z): (f32, f32)| x >= 0.0 && z >= 0.0 && x <= width && z <= height;
+    let mut out = Vec::new();
+    for (a, b) in scene::ledges(regions) {
+        let (dx, dz) = (b.0 - a.0, b.1 - a.1);
+        let len = crate::math::sqrt(dx * dx + dz * dz);
+        if len <= 0.0 {
+            continue;
+        }
+        let (nx, nz) = (-dz / len * 0.02, dx / len * 0.02);
+        let n = libm::ceilf(len / 0.25).max(1.0) as usize;
+        for k in 0..n {
+            let (t0, t1) = (k as f32 / n as f32, (k + 1) as f32 / n as f32);
+            let p0 = (a.0 + dx * t0, a.1 + dz * t0);
+            let p1 = (a.0 + dx * t1, a.1 + dz * t1);
+            let mid = ((p0.0 + p1.0) * 0.5, (p0.1 + p1.1) * 0.5);
+            let (s0, s1) = ((mid.0 + nx, mid.1 + nz), (mid.0 - nx, mid.1 - nz));
+            if !inside(s0) || !inside(s1) {
+                continue;
+            }
+            let (h0, h1) = (
+                scene::height_at(regions, s0.0, s0.1),
+                scene::height_at(regions, s1.0, s1.1),
+            );
+            let (lo, hi) = (h0.min(h1), h0.max(h1));
+            if hi - lo > 0.01 {
+                out.push(Wall {
+                    a: p0,
+                    b: p1,
+                    base: lo,
+                    height: hi - lo,
+                    thickness: 0.02,
+                    hides: false,
+                    heights_cm: None,
+                });
+            }
+        }
+    }
+    out
+}
+
 /// A cena do mapa conferido.
 pub fn from_map(map: &Map, arts: &[Art]) -> Scene {
     let (width, height) = (m(map.width()), m(map.height()));
-    let regions = vec![Region::flat(0.0, 0.0, width, height, 0.0)];
+    let regions = regions(map);
+    let ground = map.ground();
     let difficult = map
         .regions()
         .iter()
@@ -84,13 +239,31 @@ pub fn from_map(map: &Map, arts: &[Art]) -> Scene {
         .walls()
         .iter()
         .zip(map.hides())
-        .map(|(w, &hides)| Wall {
-            a: (m(w.a().x()), m(w.a().y())),
-            b: (m(w.b().x()), m(w.b().y())),
-            base: 0.0,
-            height: if hides { WALL_H } else { LOW_WALL_H },
-            thickness: m(w.thickness()),
-            hides,
+        .map(|(w, &hides)| {
+            let (a, b) = ((m(w.a().x()), m(w.a().y())), (m(w.b().x()), m(w.b().y())));
+            let floor = scene::height_at(&regions, (a.0 + b.0) * 0.5, (a.1 + b.1) * 0.5);
+            let tall = if hides { WALL_H } else { LOW_WALL_H };
+            let (bottom, top) = match w.heights() {
+                None => (floor, floor + tall),
+                Some((lo, hi)) => {
+                    let bottom = if lo == i32::MIN { floor } else { m(lo) };
+                    let top = if hi == i32::MAX {
+                        (floor + tall).max(bottom + 1.0)
+                    } else {
+                        m(hi)
+                    };
+                    (bottom, top)
+                }
+            };
+            Wall {
+                a,
+                b,
+                base: bottom,
+                height: (top - bottom).max(0.01),
+                thickness: m(w.thickness()),
+                hides,
+                heights_cm: w.heights(),
+            }
         })
         .collect();
     let ledges = map
@@ -98,35 +271,49 @@ pub fn from_map(map: &Map, arts: &[Art]) -> Scene {
         .iter()
         .map(|e| ((m(e.a().x()), m(e.a().y())), (m(e.b().x()), m(e.b().y()))))
         .collect::<Vec<_>>();
-    // a beira sem altura: um friso baixo no chão, só para ver onde barra
-    let sides = ledges
-        .iter()
-        .map(|&(a, b)| Wall {
-            a,
-            b,
-            base: 0.0,
-            height: 0.08,
-            thickness: 0.04,
-            hides: false,
-        })
-        .collect();
+    // as faces entre níveis, e a beira do mapa como um friso baixo no chão, para ver onde barra
+    let mut sides = faces(&regions, width, height);
+    sides.extend(ledges.iter().map(|&(a, b)| Wall {
+        a,
+        b,
+        base: scene::height_at(&regions, (a.0 + b.0) * 0.5, (a.1 + b.1) * 0.5),
+        height: 0.08,
+        thickness: 0.04,
+        hides: false,
+        heights_cm: None,
+    }));
     let mut pieces = Vec::new();
     if !arts.is_empty() {
-        for (i, &((x, y), facing)) in PIECES.iter().enumerate() {
+        for (i, s) in PIECES.iter().enumerate() {
             let layer = i % arts.len();
-            pieces.push(scene::piece(
+            let mut p = scene::piece(
                 &regions,
-                m(x),
-                m(y),
-                facing,
+                m(s.cm.0),
+                m(s.cm.1),
+                s.facing,
                 layer as u32,
                 &arts[layer],
-            ));
+            );
+            p.side = s.side;
+            p.standing = s.standing;
+            p.lift = 100 + ((i as u32 * 73) % 201);
+            if s.quadruped {
+                p.support = Support::Quadruped;
+                p.tall_cm = QUADRUPED_TALL_CM;
+                p.size_cm = QUADRUPED_SIZE_CM;
+            }
+            pieces.push(p);
         }
     }
-    scene::bodies(&mut pieces);
+    // o par de inimigos com a FAH igual (CB5, caso 3) e a peça de alcance 2 m, como na cena de carga
+    if pieces.len() > 3 {
+        pieces[3].lift = pieces[2].lift;
+    }
+    if let Some(p) = pieces.get_mut(1) {
+        p.reach = 2 * CLOSE_REACH_CM;
+    }
     let selected = (!pieces.is_empty()).then_some(0);
-    Scene {
+    let mut s = Scene {
         width,
         height,
         regions,
@@ -139,17 +326,24 @@ pub fn from_map(map: &Map, arts: &[Art]) -> Scene {
         path: Vec::new(),
         selected,
         hovered: None,
+        ground: Some(ground),
+    };
+    // o pé de cada peça pelo chão do motor
+    for i in 0..s.pieces.len() {
+        s.pieces[i].pos = s.foot(s.pieces[i].cm);
     }
+    s
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::board::{Board, point};
+    use crate::board::{Board, Outcome, climb_text, point};
     use crate::scene::{TOKEN_R_CM, dist_to_segment};
     use crate::tick::{Tool, hits};
     use crate::vision::Vision;
     use centelha_grid::area::fraction_inside;
+    use centelha_grid::sight::Viewer;
     use centelha_grid::{Point, Shape};
 
     fn arts(n: usize) -> Vec<Art> {
@@ -176,36 +370,206 @@ mod tests {
             .iter()
             .zip(map.hides())
             .filter(|&(_, &h)| h)
-            .map(|(w, _)| (w.a(), w.b(), w.thickness()))
+            .map(|(w, _)| (w.a(), w.b(), w.thickness(), w.heights()))
             .collect();
         let s = from_map(&map, &arts(10));
         let b = Board::new(&s);
         let got: Vec<_> = b
             .scene_walls()
             .iter()
-            .map(|w| (w.a(), w.b(), w.thickness()))
+            .map(|w| (w.a(), w.b(), w.thickness(), w.heights()))
             .collect();
         assert_eq!(got, want);
     }
 
     #[test]
     fn the_room_is_what_the_map_brings() {
-        let s = scene(&arts(10)).expect("a sala abre");
+        let s = scene(&arts(14)).expect("a sala abre");
         assert_eq!((s.width, s.height), (20.0, 15.0));
-        assert_eq!(s.walls.len(), 7);
+        assert_eq!(s.walls.len(), 9);
         assert_eq!(s.walls.iter().filter(|w| !w.hides).count(), 1);
+        // a mureta (topo 1 m) e a viga (base 2 m) desenhadas na altura real
+        let low = &s.walls[7];
+        assert_eq!(
+            (low.base, low.height, low.heights_cm),
+            (0.0, 1.0, Some((i32::MIN, 100)))
+        );
+        let beam = &s.walls[8];
+        assert_eq!((beam.base, beam.heights_cm), (2.0, Some((200, i32::MAX))));
         assert_eq!(s.ledges.len(), 2);
-        assert_eq!(s.difficult.len(), 2);
+        assert_eq!(s.difficult.len(), 3);
         assert_eq!(s.pieces.len(), PIECES.len());
         assert_eq!(s.selected, Some(0));
         // os muros que tapam são os da visão; o que não tapa só barra o caminho
         let b = Board::new(&s);
-        assert_eq!(b.scene_walls().len(), 6);
+        assert_eq!(b.scene_walls().len(), 8);
+        // os níveis: o palco a 1 m, a plataforma a 3 m, a rampa de 0 a 1 m ao longo de x e a escada ao longo de z
+        let h = |x: f32, z: f32| scene::height_at(&s.regions, x, z);
+        assert_eq!((h(18.0, 12.0), h(17.0, 2.0), h(5.0, 5.0)), (1.0, 3.0, 0.0));
+        assert!((h(14.0, 14.25) - 0.5).abs() < 1e-5);
+        assert!((h(18.0, 9.0) - 0.5).abs() < 1e-5);
+        // as faces: a beira oeste do palco (de 0 a 1 m), sem face onde a rampa e a escada chegam
+        let face_at = |x: f32, z: f32| {
+            s.sides
+                .iter()
+                .any(|w| dist_to_segment((x, z), w.a, w.b) < 0.01 && w.height > 0.05)
+        };
+        assert!(face_at(16.0, 12.0));
+        assert!(!face_at(16.0, 14.0), "a rampa chega ao palco");
+        assert!(!face_at(18.0, 10.0), "a escada chega ao palco");
+        assert!(face_at(14.5, 2.0), "a plataforma tem face");
+    }
+
+    #[test]
+    fn the_pieces_stand_on_the_engine_floor() {
+        let s = scene(&arts(14)).expect("sala");
+        let g = s.ground.as_ref().expect("chão");
+        for (i, q) in s.pieces.iter().enumerate() {
+            let floor = g.floor_at(point(q.cm).expect("p")) as f32 / 100.0;
+            assert_eq!(q.pos.y, floor, "peça {i}");
+        }
+        assert_eq!(s.pieces[12].pos.y, 1.0);
+        assert_eq!(s.pieces[10].pos.y, 3.0);
+        assert_eq!(s.pieces[8].support, Support::Quadruped);
+        assert_eq!(s.pieces.iter().filter(|p| !p.standing).count(), 2);
+        // caída, a altura é a menor medida da ficha (50 cm), e não a de pé
+        assert_eq!(s.pieces[5].body_height(), 50);
+        assert_eq!(s.pieces[11].body_height(), 170);
+    }
+
+    #[test]
+    fn the_low_wall_hides_who_lies_and_not_who_stands() {
+        let s = scene(&arts(14)).expect("sala");
+        let b = Board::new(&s);
+        let v = Vision::new(&s, &b);
+        assert!(v.sees(4, 11), "a de pé aparece por cima da mureta");
+        assert!(!v.sees(4, 5), "a caída fica atrás da mureta");
+        // sem a altura (o `sees` plano), a mureta tapa a de pé também
+        let (a, c) = (
+            point(s.pieces[4].cm).expect("p"),
+            point(s.pieces[11].cm).expect("p"),
+        );
+        assert!(!v.sight().sees(a, TOKEN_R_CM, c, TOKEN_R_CM));
+        // com a altura de pé, a caída apareceria
+        let mut up = s.clone();
+        up.pieces[5].standing = true;
+        assert!(Vision::new(&up, &b).sees(4, 5));
+    }
+
+    #[test]
+    fn the_stage_hides_who_lies_right_below_it() {
+        let s = scene(&arts(14)).expect("sala");
+        let b = Board::new(&s);
+        let v = Vision::new(&s, &b);
+        assert!(v.sees(12, 3), "a de pé ao pé do palco aparece");
+        assert!(
+            !v.sees(12, 13),
+            "a caída rente ao palco fica embaixo da beira"
+        );
+        let mut up = s.clone();
+        up.pieces[13].standing = true;
+        assert!(Vision::new(&up, &b).sees(12, 13));
+        // o jogador segue sem ver a 9, nem da plataforma de ninguém
+        assert!(!v.side_sees(0, 9));
+    }
+
+    #[test]
+    fn the_beam_hides_only_what_grows_into_it() {
+        let s = scene(&arts(14)).expect("sala");
+        let b = Board::new(&s);
+        let v = Vision::new(&s, &b);
+        let at = |x, y, h| Viewer {
+            pos: p(x, y),
+            radius: TOKEN_R_CM,
+            foot: 0,
+            height: h,
+        };
+        let g = b.ground();
+        assert!(
+            v.sight()
+                .sees_with_height(g, at(1200, 150, 170), at(1200, 450, 170))
+        );
+        assert!(
+            !v.sight()
+                .sees_with_height(g, at(1200, 150, 400), at(1200, 450, 400))
+        );
+    }
+
+    #[test]
+    fn the_climb_costs_k_times_the_rise_by_support() {
+        let s = scene(&arts(14)).expect("sala");
+        let b = Board::new(&s);
+        // o quadrúpede sobe a rampa até o palco: 1 m, com k = 1,5
+        let r = b.route(&s, 8, p(1700, 1425)).expect("rota");
+        assert_eq!(r.outcome, Outcome::Ok, "{}", b.ruler(&s, &r));
+        assert!((148_000..=150_000).contains(&r.climb), "{}", r.climb);
+        assert!(
+            b.ruler(&s, &r).contains("subida +1,5 m"),
+            "{}",
+            b.ruler(&s, &r)
+        );
+        // a mesma conta do motor, ponto a ponto
+        let g = b.ground().expect("chão");
+        assert_eq!(r.climb, g.climb_cost(Support::Quadruped, &r.points));
+        // o bípede sobe a escada: k = 2
+        let r = b.route(&s, 6, p(1800, 1100)).expect("rota");
+        assert!(r.confirmable(), "{}", b.ruler(&s, &r));
+        assert!((198_000..=200_000).contains(&r.climb), "{}", r.climb);
+        assert!(
+            b.ruler(&s, &r).contains("subida +2,0 m"),
+            "{}",
+            b.ruler(&s, &r)
+        );
+        assert_eq!(r.climb, g.climb_cost(Support::Biped, &r.points));
+    }
+
+    #[test]
+    fn the_drop_from_the_platform_is_refused_with_the_engine_numbers() {
+        let s = scene(&arts(14)).expect("sala");
+        let b = Board::new(&s);
+        let r = b.route(&s, 10, p(1880, 520)).expect("rota");
+        let Outcome::Climb(c) = r.outcome else {
+            panic!("{:?}: {}", r.outcome, b.ruler(&s, &r));
+        };
+        assert_eq!((c.rise, c.steep), (-300, false));
+        assert_eq!(
+            b.ruler(&s, &r),
+            "descida de 3,0 m: acima do que se desce andando (saltar para baixo)"
+        );
+        // subir ao palco pelo lado é degrau de 1 m: a busca dá a volta pela rampa ou pela escada
+        let g = b.ground().expect("chão");
+        let c = g
+            .check_climb(170, &[p(1550, 1200), p(1650, 1200)])
+            .expect_err("degrau");
+        assert_eq!(
+            climb_text(c),
+            "degrau de 1,0 m: alto demais para subir andando"
+        );
+        let r = b.route(&s, 6, p(1700, 1200)).expect("rota");
+        assert!(!matches!(r.outcome, Outcome::Climb(_)), "{:?}", r.outcome);
+    }
+
+    #[test]
+    fn a_steep_ramp_is_a_wall_to_climb() {
+        let text = r#"{"version": 3, "nome": "Paredão", "fonte": "Centelha", "licenca": "teste",
+            "largura": 2000, "altura": 1500,
+            "regioes": [{ "tipo": "piso", "pontos": [[700, 0], [800, 0], [800, 1500], [700, 1500]],
+                          "rampa": { "de": [700, 790, 0], "ate": [800, 790, 200] } },
+                        { "tipo": "piso", "pontos": [[800, 0], [2000, 0], [2000, 1500], [800, 1500]], "altura": 200 }],
+            "muros": [], "beiras": []}"#;
+        let s = from_json(text, &arts(1)).expect("mapa");
+        let b = Board::new(&s);
+        let r = b.route(&s, 0, p(760, 790)).expect("rota");
+        let Outcome::Climb(c) = r.outcome else {
+            panic!("{:?}: {}", r.outcome, b.ruler(&s, &r));
+        };
+        assert!(c.steep && c.rise > 0, "{c:?}");
+        assert_eq!(b.ruler(&s, &r), "paredão: subir aqui é escalar");
     }
 
     #[test]
     fn the_pieces_stand_clear_of_walls_and_each_other() {
-        let s = scene(&arts(10)).expect("sala");
+        let s = scene(&arts(14)).expect("sala");
         let r = TOKEN_R_CM as f32 / 100.0;
         for (i, q) in s.pieces.iter().enumerate() {
             let at = (q.pos.x, q.pos.z);
@@ -233,7 +597,7 @@ mod tests {
 
     #[test]
     fn the_wall_cuts_the_area_and_the_low_wall_does_not() {
-        let s = scene(&arts(10)).expect("sala");
+        let s = scene(&arts(14)).expect("sala");
         let b = Board::new(&s);
         let v = Vision::new(&s, &b);
         // a explosão ao lado da peça 0 alcança a base da 1, mas o muro está no meio
@@ -260,7 +624,7 @@ mod tests {
 
     #[test]
     fn the_fan_starts_in_front_of_the_caster_against_the_wall() {
-        let s = scene(&arts(10)).expect("sala");
+        let s = scene(&arts(14)).expect("sala");
         let c = point(s.pieces[0].cm).expect("p");
         let area = Tool::Fan.area(c, p(c.x() + 300, c.y())).expect("leque");
         assert_eq!(area.origin(), p(c.x() + TOKEN_R_CM, c.y()));

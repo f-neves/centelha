@@ -30,6 +30,8 @@ use web_sys::{
     WebGlPowerPreference, WheelEvent, Window,
 };
 
+use centelha_grid::ground::Support;
+
 use self::gl::{Aa, Renderer};
 use crate::board::{self, Board, Route};
 use crate::camera::{Camera, FOV_DEG, radians};
@@ -763,7 +765,7 @@ fn expose(win: &Window) {
     // `tela(x, y)`: o ponto do chão em cm na tela (pixels CSS do canvas); `peca(i)`: o meio do cartão da peça.
     let tela = Closure::<dyn Fn(i32, i32) -> String>::new(|x: i32, y: i32| {
         with(|a| {
-            let p = scene::foot(&a.scene.regions, (x, y));
+            let p = a.scene.foot((x, y));
             a.screen_json(p)
         })
         .unwrap_or_default()
@@ -1070,15 +1072,18 @@ impl App {
         let walked = ((ts - t0) / 1000.0) as f32 * WALK_M_PER_S * 100.0;
         let done = ts - t0 >= a.ms;
         for m in &a.moves {
+            let pos = self.scene.foot(if done {
+                m.to
+            } else {
+                ticks::at_distance(&m.via, walked)
+            });
             let Some(p) = self.scene.pieces.get_mut(m.piece) else {
                 continue;
             };
+            p.pos = pos;
             if done {
                 p.cm = m.to;
                 p.dir = m.dir;
-                p.pos = scene::foot(&self.scene.regions, m.to);
-            } else {
-                p.pos = scene::foot(&self.scene.regions, ticks::at_distance(&m.via, walked));
             }
         }
         self.dirty_inst = true;
@@ -1549,7 +1554,7 @@ impl App {
                 .map(|p| (p.pos, board::side_text(side).to_owned()))
         } else if let (Some(tool), Some(at)) = (self.tool, self.aim.filter(|_| self.anim.is_none()))
         {
-            let p = scene::foot(&self.scene.regions, (at.x(), at.y()));
+            let p = self.scene.foot((at.x(), at.y()));
             let drawn = !self.scene.areas.is_empty();
             Some((
                 p,
@@ -1648,16 +1653,18 @@ impl App {
                     board::Outcome::Refused(_) => "recusado",
                     board::Outcome::NoRoom(_) => "sem_lugar",
                     board::Outcome::NoPath => "sem_caminho",
+                    board::Outcome::Climb(_) => "subida_recusada",
                 };
                 let last = r
                     .points
                     .last()
                     .map_or_else(|| "null".to_owned(), |p| format!("[{},{}]", p.x(), p.y()));
                 format!(
-                    "{{\"resultado\":\"{outcome}\",\"pontos\":{},\"ate\":{last},\"comprimento\":{},\"custo\":{},\"regua\":\"{}\"}}",
+                    "{{\"resultado\":\"{outcome}\",\"pontos\":{},\"ate\":{last},\"comprimento\":{},\"custo\":{},\"subida\":{},\"regua\":\"{}\"}}",
                     r.points.len(),
                     r.length,
                     r.cost.map_or_else(|| "null".to_owned(), |c| c.to_string()),
+                    r.climb,
                     self.board.ruler(&self.scene, r).replace('"', "'")
                 )
             },
@@ -1706,11 +1713,17 @@ impl App {
             .iter()
             .map(|p| {
                 format!(
-                    "[{},{},{},{}]",
+                    "[{},{},{},{},{},{}]",
                     p.side,
                     u8::from(p.standing),
                     p.lift,
-                    p.reach
+                    p.reach,
+                    p.body_height(),
+                    match p.support {
+                        Support::Biped => 0,
+                        Support::Quadruped => 1,
+                        Support::Other => 2,
+                    }
                 )
             })
             .collect::<Vec<_>>()
@@ -1724,6 +1737,25 @@ impl App {
                 .join(",")
         };
         let (seen0, seen1) = (flags(0), flags(1));
+        // quem vê quem, peça a peça: uma linha de 0 e 1 por peça
+        let n = self.scene.pieces.len();
+        let pairs = (0..n)
+            .map(|i| {
+                let row: String = (0..n)
+                    .map(|j| if self.vision.sees(i, j) { '1' } else { '0' })
+                    .collect();
+                format!("\"{row}\"")
+            })
+            .collect::<Vec<_>>()
+            .join(",");
+        // o pé de cada peça no desenho, em cm (o chão do motor)
+        let feet = self
+            .scene
+            .pieces
+            .iter()
+            .map(|p| fixed(f64::from(p.pos.y) * 100.0, 0))
+            .collect::<Vec<_>>()
+            .join(",");
         // quantas células da névoa estão nunca vistas, já vistas e visíveis agora
         let mut fog_count = [0u32; 3];
         for v in self.vision.fog() {
@@ -1763,7 +1795,7 @@ impl App {
              \"rota\":{route},\"lado\":{side},\"andando\":{},\"ordens\":{},\"pecas_cm\":[{cms}],\"pecas_dir\":[{dirs}],\"rota_ms\":[{},{}],\
              \"tick\":{},\"planos\":[{plans}],\"corpos\":[{bodies}],\"area\":{area},\"vistas\":[[{seen0}],[{seen1}]],\
              \"visao\":{{\"pares\":{},\"raios\":{},\"ms\":{},\"vezes\":{},\"nevoa\":[{},{},{}]}},\
-             \"cena\":\"{}\",\"mapa_cm\":[{},{}],\"muros\":[{},{}]}}",
+             \"cena\":\"{}\",\"mapa_cm\":[{},{}],\"muros\":[{},{}],\"veem\":[{pairs}],\"pes_cm\":[{feet}]}}",
             self.stats.frames,
             self.stats.calls,
             self.stats.draws,
