@@ -549,6 +549,348 @@ fn approaching_meets_before_the_wall_stops_it() {
     );
 }
 
+fn along(path: &[(i32, i32)], speed: i32) -> Order {
+    Order::GoAlong {
+        path: path.iter().map(|&(x, y)| p(x, y)).collect(),
+        speed,
+    }
+}
+
+fn near(q: Point, x: i32, y: i32, tol: i32) -> bool {
+    (q.x() - x).abs() <= tol && (q.y() - y).abs() <= tol
+}
+
+#[test]
+fn a_path_of_one_point_walks_like_go_to() {
+    // compatível: o caminho de um ponto só dá o mesmo que `GoTo`, com muro, lama e as quatro ordens em volta
+    let walls = [Wall::new(p(300, -200), p(300, 120), 20).unwrap_or_else(|_| bad("muro"))];
+    let mud = vec![vec![p(100, -50), p(250, -50), p(250, 300), p(100, 300)]];
+    let field = Field {
+        walls: &walls,
+        difficult: &mud,
+    };
+    let bodies = BTreeMap::from([
+        (1, body(0, 0, 0, 100)),
+        (2, body(600, 200, 1, 150)),
+        (3, body(-200, 300, 1, 100)),
+    ]);
+    let others = [
+        (
+            2,
+            Order::Approach {
+                target: 1,
+                speed: 300,
+            },
+        ),
+        (
+            3,
+            Order::Follow {
+                target: 1,
+                speed: 250,
+            },
+        ),
+    ];
+    for dest in [p(500, 0), p(500, 300), p(0, 0), p(-400, -100)] {
+        let mut a = BTreeMap::from(others.clone());
+        let mut b = BTreeMap::from(others.clone());
+        a.insert(1, Order::GoTo { dest, speed: 450 });
+        b.insert(
+            1,
+            Order::GoAlong {
+                path: vec![dest],
+                speed: 450,
+            },
+        );
+        assert_eq!(
+            resolve_tick(&bodies, &a, field),
+            resolve_tick(&bodies, &b, field),
+            "{dest:?}"
+        );
+        // o começo repetido e pontos repetidos em seguida não mudam nada
+        b.insert(
+            1,
+            Order::GoAlong {
+                path: vec![p(0, 0), dest, dest],
+                speed: 450,
+            },
+        );
+        assert_eq!(
+            resolve_tick(&bodies, &a, field),
+            resolve_tick(&bodies, &b, field),
+            "{dest:?}"
+        );
+    }
+}
+
+#[test]
+fn an_empty_path_stays_and_blocks() {
+    let bodies = BTreeMap::from([(1, body(0, 0, 0, 100)), (2, body(300, 0, 1, 100))]);
+    let orders = BTreeMap::from([
+        (
+            1,
+            Order::GoAlong {
+                path: Vec::new(),
+                speed: 500,
+            },
+        ),
+        (
+            2,
+            Order::GoTo {
+                dest: p(-300, 0),
+                speed: 500,
+            },
+        ),
+    ]);
+    let out = resolve_tick(&bodies, &orders, Field::default());
+    assert_eq!(at(&out, 1), p(0, 0));
+    assert_eq!(edge(at(&out, 1), at(&out, 2)), 0, "{out:?}");
+}
+
+#[test]
+fn turning_a_corner_loses_no_step() {
+    // 3 m até a dobra e mais 2 m depois dela: o passo de 5 m acaba no meio do segundo trecho, sem perder nada
+    let bodies = BTreeMap::from([(1, body(0, 0, 0, 100))]);
+    let orders = BTreeMap::from([(1, along(&[(300, 0), (300, 400)], 500))]);
+    assert_eq!(
+        at(&resolve_tick(&bodies, &orders, Field::default()), 1),
+        p(300, 200)
+    );
+    // com um passo de 25 m, chega ao fim do caminho e para ali
+    let orders = BTreeMap::from([(1, along(&[(300, 0), (300, 400)], 2500))]);
+    assert_eq!(
+        at(&resolve_tick(&bodies, &orders, Field::default()), 1),
+        p(300, 400)
+    );
+}
+
+#[test]
+fn mud_at_the_bend_is_paid_on_both_sides() {
+    // a lama cobre a dobra: 1 m dela antes (custa 2 m) e 1 m depois; o passo de 6 m paga 3 + 2 até a dobra e,
+    // com o 1 m que sobra, anda 50 cm na lama depois dela
+    let mud = vec![vec![p(300, -100), p(500, -100), p(500, 100), p(300, 100)]];
+    let field = Field {
+        walls: &[],
+        difficult: &mud,
+    };
+    let bodies = BTreeMap::from([(1, body(0, 0, 0, 100))]);
+    let orders = BTreeMap::from([(1, along(&[(400, 0), (400, 400)], 600))]);
+    assert_eq!(at(&resolve_tick(&bodies, &orders, field), 1), p(400, 50));
+}
+
+#[test]
+fn a_path_that_hits_a_wall_walks_until_it_touches() {
+    // o segundo trecho bate num muro (de espessura zero, em y = 200): a ordem não é recusada; a peça anda pelo
+    // caminho até encostar no muro e para (CB8), como `GoTo` faz numa reta
+    let walls = [Wall::new(p(300, 200), p(500, 200), 0).unwrap_or_else(|_| bad("muro"))];
+    let field = Field {
+        walls: &walls,
+        difficult: &[],
+    };
+    let bodies = BTreeMap::from([(1, body(0, 0, 0, 100))]);
+    let orders = BTreeMap::from([(1, along(&[(400, 0), (400, 400)], 2000))]);
+    assert_eq!(at(&resolve_tick(&bodies, &orders, field), 1), p(400, 175));
+}
+
+#[test]
+fn a_still_token_at_the_corner_stops_the_walk_before_the_bend() {
+    // a dobra cai no meio de um subpasso: a peça parada perto da quina barra o caminho de verdade (que passa
+    // pela quina), mesmo sem tocar a corda entre as pontas do subpasso
+    let small = |x, y, radius| Body {
+        pos: p(x, y),
+        radius,
+        side: 0,
+        standing: true,
+        overhead_lift: 100,
+        reach: 0,
+    };
+    let bodies = BTreeMap::from([(1, small(0, 0, 5)), (2, small(103, -3, 2))]);
+    let orders = BTreeMap::from([(1, along(&[(100, 0), (100, 100)], 190))]);
+    let a = at(&resolve_tick(&bodies, &orders, Field::default()), 1);
+    assert!(a.y() == 0 && (95..=96).contains(&a.x()), "{a:?}");
+}
+
+#[test]
+fn a_still_token_past_a_sharp_bend_is_seen() {
+    // a peça volta quase pelo mesmo caminho: no subpasso da dobra, as duas pontas ficam longe da peça parada
+    // em (106, 0), mas a dobra em (100, 0) passa a 6 cm dela; a caixa de busca conta a dobra, e a peça para antes
+    let small = |x, y, radius| Body {
+        pos: p(x, y),
+        radius,
+        side: 0,
+        standing: true,
+        overhead_lift: 100,
+        reach: 0,
+    };
+    let bodies = BTreeMap::from([(1, small(0, 0, 5)), (2, small(106, 0, 2))]);
+    let orders = BTreeMap::from([(1, along(&[(100, 0), (0, 10)], 190))]);
+    let a = at(&resolve_tick(&bodies, &orders, Field::default()), 1);
+    assert!(a.y() == 0 && (98..=99).contains(&a.x()), "{a:?}");
+}
+
+#[test]
+fn approaching_meets_a_target_that_turns_inside_a_substep() {
+    // a dobra de B cai no meio de um subpasso (3 subpassos; B passa por (40, 37) a 61% do Tick): o caminho
+    // relativo dobra ali. O movimento contínuo dá o encontro com A perto de (32,2; 39,0); sem o corte na dobra,
+    // A passaria por B e iria até (59, 53)
+    let small = |x, y, radius, side, reach| Body {
+        pos: p(x, y),
+        radius,
+        side,
+        standing: true,
+        overhead_lift: 1,
+        reach,
+    };
+    let bodies = BTreeMap::from([(1, small(9, 27, 1, 0, 3)), (2, small(59, 53, 5, 1, 0))]);
+    let orders = BTreeMap::from([
+        (
+            1,
+            Order::Approach {
+                target: 2,
+                speed: 59,
+            },
+        ),
+        (2, along(&[(40, 37), (41, 28)], 53)),
+    ]);
+    let out = resolve_tick(&bodies, &orders, Field::default());
+    assert!(near(at(&out, 1), 32, 39, 1), "{out:?}");
+}
+
+#[test]
+fn following_sees_no_contact_that_the_bend_avoids() {
+    // B dobra no meio de um subpasso e se afasta; pela corda do subpasso haveria um encontro que não existe. A
+    // segue até onde B começou, (12, -29), sem encostar
+    let small = |x, y, radius, side| Body {
+        pos: p(x, y),
+        radius,
+        side,
+        standing: true,
+        overhead_lift: 1,
+        reach: 0,
+    };
+    let bodies = BTreeMap::from([(1, small(30, 10, 2, 0)), (2, small(12, -29, 1, 1))]);
+    let orders = BTreeMap::from([
+        (
+            1,
+            Order::Follow {
+                target: 2,
+                speed: 46,
+            },
+        ),
+        (2, along(&[(23, -14), (-1, -39)], 28)),
+    ]);
+    let out = resolve_tick(&bodies, &orders, Field::default());
+    assert_eq!(at(&out, 1), p(12, -29), "{out:?}");
+}
+
+#[test]
+fn backing_off_from_a_tie_goes_back_along_the_own_path() {
+    // inimigas de FAH igual chegam juntas, no fim do Tick, ao mesmo lugar, (100, 0): A por 10 m em volta do muro,
+    // B por 2 m em reta. As duas
+    // recuam pelo próprio caminho, na mesma fração dele: A sobe pela última perna (a reta de volta ao começo de
+    // A atravessaria o muro), e B volta para a direita
+    let walls = [Wall::new(p(0, -100), p(0, 300), 20).unwrap_or_else(|_| bad("muro"))];
+    let field = Field {
+        walls: &walls,
+        difficult: &[],
+    };
+    let bodies = BTreeMap::from([(1, body(-100, 0, 0, 100)), (2, body(300, 0, 1, 100))]);
+    let orders = BTreeMap::from([
+        (1, along(&[(-100, 400), (100, 400), (100, 0)], 1000)),
+        (
+            2,
+            Order::GoTo {
+                dest: p(100, 0),
+                speed: 200,
+            },
+        ),
+    ]);
+    let out = resolve_tick(&bodies, &orders, field);
+    let (a, b) = (at(&out, 1), at(&out, 2));
+    assert!(a.x() == 100 && (40..=60).contains(&a.y()), "{out:?}");
+    assert!(b.y() == 0 && (101..=115).contains(&b.x()), "{out:?}");
+    assert!(edge(a, b) >= 0, "{out:?}");
+}
+
+#[test]
+fn a_path_that_passes_its_own_end_keeps_walking() {
+    // ida e volta: a peça termina onde começou, mas andou; quem cruza o começo dela enquanto ela está longe passa
+    let bodies = BTreeMap::from([(1, body(0, 0, 0, 100)), (2, body(0, 300, 1, 100))]);
+    let orders = BTreeMap::from([
+        (1, along(&[(300, 0), (0, 0)], 600)),
+        (
+            2,
+            Order::GoTo {
+                dest: p(0, -300),
+                speed: 600,
+            },
+        ),
+    ]);
+    let out = resolve_tick(&bodies, &orders, Field::default());
+    assert_eq!((at(&out, 1), at(&out, 2)), (p(0, 0), p(0, -300)), "{out:?}");
+    // um laço que passa pelo próprio fim no fim de um subpasso (1 m de 5 m, no subpasso 4 de 20): ela não para
+    // ali, e quem cruza esse ponto depois passa
+    let bodies = BTreeMap::from([(1, body(0, 0, 0, 100)), (2, body(100, -300, 1, 100))]);
+    let orders = BTreeMap::from([
+        (1, along(&[(200, 0), (200, 100), (100, 0)], 500)),
+        (
+            2,
+            Order::GoTo {
+                dest: p(100, 300),
+                speed: 500,
+            },
+        ),
+    ]);
+    let out = resolve_tick(&bodies, &orders, Field::default());
+    assert_eq!(
+        (at(&out, 1), at(&out, 2)),
+        (p(100, 0), p(100, 200)),
+        "{out:?}"
+    );
+}
+
+#[test]
+fn approaching_meets_a_target_walking_a_corner() {
+    // B vira a quina em (400, 0) e sobe; A vai de encontro a ela (alcance de 1 m) e a encontra depois da dobra.
+    // O movimento contínuo dá o encontro com A perto de (480,0; 205,7); pela corda (B em reta até o fim), não
+    // haveria encontro neste Tick
+    let bodies = BTreeMap::from([(1, body(700, 300, 0, 100)), (2, body(0, 0, 1, 100))]);
+    let orders = BTreeMap::from([
+        (
+            1,
+            Order::Approach {
+                target: 2,
+                speed: 400,
+            },
+        ),
+        (2, along(&[(400, 0), (400, 400)], 800)),
+    ]);
+    let out = resolve_tick(&bodies, &orders, Field::default());
+    let a = at(&out, 1);
+    assert!(near(a, 480, 206, 2), "{out:?}");
+    assert!(edge(a, at(&out, 2)) >= 0, "{out:?}");
+}
+
+#[test]
+fn following_meets_a_target_walking_a_corner() {
+    // o mesmo, seguindo uma aliada: A para ao encostar, perto de (441,8; 189,3). B segue subindo e, no mesmo
+    // subpasso, ainda passa por cima de A; entre aliadas, fica quem tem o menor número (A), e B vai para o lado
+    let bodies = BTreeMap::from([(1, body(700, 300, 0, 100)), (2, body(0, 0, 0, 100))]);
+    let orders = BTreeMap::from([
+        (
+            1,
+            Order::Follow {
+                target: 2,
+                speed: 400,
+            },
+        ),
+        (2, along(&[(400, 0), (400, 400)], 800)),
+    ]);
+    let out = resolve_tick(&bodies, &orders, Field::default());
+    let a = at(&out, 1);
+    assert!(near(a, 442, 189, 2), "{out:?}");
+    assert!(edge(a, at(&out, 2)) >= 0, "{out:?}");
+}
+
 proptest! {
     #[test]
     fn nobody_walks_more_than_the_step(
@@ -646,6 +988,73 @@ proptest! {
             for b in a + 1..n {
                 prop_assert!(!s(at(&out, a)).overlaps(s(at(&out, b))), "{} e {}: {:?}", a, b, out);
             }
+        }
+    }
+
+    #[test]
+    fn the_order_of_the_ids_does_not_matter_on_a_path(
+        x1 in -1500..1500i32, y1 in -1500..1500i32, x2 in -1500..1500i32, y2 in -1500..1500i32,
+        vx in -1500..1500i32, vy in -1500..1500i32,
+        s1 in 0..1500i32, s2 in 0..1500i32, f1 in 0..3u32, f2 in 0..3u32, kind in 0..3u8,
+    ) {
+        // com caminhos de duas pernas, trocar os números das peças troca só os números no resultado
+        let run = |a: u32, b: u32| {
+            let bodies = BTreeMap::from([(a, body(x1, y1, 0, f1)), (b, body(x2, y2, 1, f2))]);
+            let first = match kind {
+                0 => along(&[(vx, vy), (x2, y2)], s1),
+                1 => Order::Approach { target: b, speed: s1 },
+                _ => Order::Follow { target: b, speed: s1 },
+            };
+            let orders = BTreeMap::from([(a, first), (b, along(&[(vy, vx), (x1, y1)], s2))]);
+            let out = resolve_tick(&bodies, &orders, Field::default());
+            (at(&out, a), at(&out, b))
+        };
+        prop_assert_eq!(run(1, 2), run(2, 1));
+    }
+
+    #[test]
+    fn a_path_of_one_point_is_go_to(
+        x1 in -1500..1500i32, y1 in -1500..1500i32, x2 in -1500..1500i32, y2 in -1500..1500i32,
+        dx in -1500..1500i32, dy in -1500..1500i32, wx in -800..800i32, wy in -800..800i32,
+        s1 in 0..1500i32, s2 in 0..1500i32, kind in 0..3u8,
+    ) {
+        let walls = [Wall::new(p(wx, wy), p(wx + 300, wy + 100), 20).unwrap_or_else(|_| bad("muro"))];
+        let mud = vec![vec![p(wy, wx), p(wy + 400, wx), p(wy + 400, wx + 300), p(wy, wx + 300)]];
+        let field = Field { walls: &walls, difficult: &mud };
+        let bodies = BTreeMap::from([(1, body(x1, y1, 0, 100)), (2, body(x2, y2, 1, 100))]);
+        let second = match kind {
+            0 => Order::GoTo { dest: p(x1, y1), speed: s2 },
+            1 => Order::Approach { target: 1, speed: s2 },
+            _ => Order::Follow { target: 1, speed: s2 },
+        };
+        let a = BTreeMap::from([(1, Order::GoTo { dest: p(dx, dy), speed: s1 }), (2, second.clone())]);
+        let b = BTreeMap::from([(1, Order::GoAlong { path: vec![p(dx, dy)], speed: s1 }), (2, second)]);
+        prop_assert_eq!(resolve_tick(&bodies, &a, field), resolve_tick(&bodies, &b, field));
+    }
+
+    #[test]
+    fn nobody_ends_inside_a_wall_on_a_path(
+        x1 in -1500..1500i32, y1 in -1500..1500i32, x2 in -1500..1500i32, y2 in -1500..1500i32,
+        vx in -1500..1500i32, vy in -1500..1500i32,
+        wx in -800..800i32, wy in -800..800i32, wl in 0..1500i32, vertical in any::<bool>(),
+        s1 in 0..2500i32, s2 in 0..2500i32, f1 in 0..3u32, f2 in 0..3u32,
+    ) {
+        let (a, b) = if vertical { (p(wx, wy), p(wx, wy + wl)) } else { (p(wx, wy), p(wx + wl, wy)) };
+        let walls = [Wall::new(a, b, 20).unwrap_or_else(|_| bad("muro"))];
+        let field = Field { walls: &walls, difficult: &[] };
+        let clear = |q: Point| check_path(25, &[q, q], &walls, &[], &[]).is_ok();
+        prop_assume!(clear(p(x1, y1)) && clear(p(x2, y2)));
+        let bodies = BTreeMap::from([(1, body(x1, y1, 0, f1)), (2, body(x2, y2, 1, f2))]);
+        let orders = BTreeMap::from([
+            (1, along(&[(vx, vy), (x2, y2)], s1)),
+            (2, along(&[(vy, vx), (x1, y1)], s2)),
+        ]);
+        let out = resolve_tick(&bodies, &orders, field);
+        prop_assert!(clear(at(&out, 1)), "{:?}", at(&out, 1));
+        prop_assert!(clear(at(&out, 2)), "{:?}", at(&out, 2));
+        let s = |q| Shape::circle(q, 25).unwrap_or_else(|_| bad("forma"));
+        if !s(p(x1, y1)).overlaps(s(p(x2, y2))) {
+            prop_assert!(!s(at(&out, 1)).overlaps(s(at(&out, 2))), "{:?}", out);
         }
     }
 }
