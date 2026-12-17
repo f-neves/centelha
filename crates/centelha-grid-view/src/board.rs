@@ -233,6 +233,7 @@ impl Board {
         centelha_grid::tick::Field {
             walls: &self.walls,
             difficult: &self.difficult,
+            ground: None,
         }
     }
 
