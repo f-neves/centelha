@@ -70,9 +70,9 @@
     },
     {
       "arquivo": "pkg/centelha_grid_bg.wasm",
-      "base": 195974,
+      "base": 195306,
       "teto": 200000,
-      "motivo": "o WebAssembly do Grid local (tarefa G003), que só a página grid/ baixa: as ilhas comuns da página, o desenho em WebGL2 (centelha-grid-view) e o motor centelha-grid. Fatia 1: 143.481 B com gzip (PR 376). Fatia 2, com check_path, attack_side e a busca do caminho: 164.623 B (PR 377). Fatia 3, com o Tick (resolve_tick com a rota, depois dos cortes de tamanho do motor) e as áreas (fraction_inside): 190.439 B com gzip, medida do CI do PR 380 em 9ce09d0. Teto anterior de 195.000 B. Visão do motor (tarefa G007), com o Sight (sees e clear) no lugar do círculo de 9 m, a tabela dos pares e a névoa por raio: 195.974 B com gzip, medida local no ramo frontend/grid-visao. Teto de 200.000 B: a base mais 2% (199.894 B), arredondado ao milhar seguinte, como a tarefa G007 pede."
+      "motivo": "o WebAssembly do Grid local (tarefa G003), que só a página grid/ baixa: as ilhas comuns da página, o desenho em WebGL2 (centelha-grid-view) e o motor centelha-grid. Fatia 1: 143.481 B com gzip (PR 376). Fatia 2, com check_path, attack_side e a busca do caminho: 164.623 B (PR 377). Fatia 3, com o Tick (resolve_tick com a rota, depois dos cortes de tamanho do motor) e as áreas (fraction_inside): 190.439 B com gzip, medida do CI do PR 380 em 9ce09d0. Teto anterior de 195.000 B. Visão do motor (tarefa G007), com o Sight (sees e clear) no lugar do círculo de 9 m, a tabela dos pares e a névoa por raio: 195.306 B com gzip, medida do CI do PR 385 em a5f2607b. Teto de 200.000 B: a base mais 2% (199.213 B), arredondado ao milhar seguinte, como a tarefa G007 pede."
     }
   ]
 }
