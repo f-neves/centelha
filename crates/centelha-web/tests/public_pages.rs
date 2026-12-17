@@ -313,6 +313,9 @@ fn the_grid_page_brings_its_package_and_data_and_no_page_links_to_it() {
     assert!(html.contains("<meta name=\"robots\" content=\"noindex\">"));
     assert!(html.contains("data-pagefind-ignore=\"all\""));
     assert!(html.contains(&format!("id=\"{}\"", ids::CANVAS)));
+    // G008: a área olha muro e o Leque nasce na frente de quem lança; os avisos provisórios saíram
+    assert!(!html.contains("ainda não olha muro") && !html.contains("atravessa muro"));
+    assert!(html.contains("começam na frente de quem lança"));
     let start = format!("id=\"{}\">", ids::DATA);
     let data = html
         .split_once(&start)

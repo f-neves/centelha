@@ -5,16 +5,16 @@
 //! A mesma textura leva, no segundo canal, o terreno difícil (255 dentro, pelo `point_in_polygon` do motor no
 //! centro de cada célula): o chão o pinta sem outra chamada de desenho.
 
-use crate::scene::{MAP_H, MAP_W};
+use crate::scene::Scene;
 
 /// Células por metro.
 pub const CELLS_PER_M: f32 = 4.0;
 
 /// A largura e a altura da textura, em células.
-pub fn size() -> (usize, usize) {
+pub fn size(scene: &Scene) -> (usize, usize) {
     (
-        (MAP_W * CELLS_PER_M) as usize,
-        (MAP_H * CELLS_PER_M) as usize,
+        libm::ceilf(scene.width * CELLS_PER_M) as usize,
+        libm::ceilf(scene.height * CELLS_PER_M) as usize,
     )
 }
 
@@ -27,13 +27,14 @@ pub fn cell_center(i: i32, j: i32) -> (i32, i32) {
 }
 
 /// Os bytes da textura RG8: a névoa (`fog`, um byte por célula) e o terreno difícil, dois por célula.
-pub fn texels(difficult: &[Vec<(i32, i32)>], fog: &[u8]) -> Vec<u8> {
+pub fn texels(scene: &Scene, fog: &[u8]) -> Vec<u8> {
     use centelha_grid::geometry::point_in_polygon;
-    let polys: Vec<Vec<centelha_grid::Point>> = difficult
+    let polys: Vec<Vec<centelha_grid::Point>> = scene
+        .difficult
         .iter()
         .map(|p| p.iter().filter_map(|&q| crate::board::point(q)).collect())
         .collect();
-    let (w, _) = size();
+    let (w, _) = size(scene);
     let step = 100.0 / CELLS_PER_M;
     let mut out = Vec::new();
     for (k, &fog) in fog.iter().enumerate() {
@@ -56,9 +57,9 @@ mod tests {
 
     #[test]
     fn the_second_channel_marks_the_difficult_ground() {
-        let (w0, h0) = size();
-        let t = texels(&crate::scene::difficult(), &vec![0; w0 * h0]);
-        let (w, h) = size();
+        let s = crate::scene::fixed(0, &[]);
+        let (w, h) = size(&s);
+        let t = texels(&s, &vec![0; w * h]);
         assert_eq!(t.len(), w * h * 2);
         // O centro do lamaçal (14,1 m; 9,7 m) é difícil; o meio do mapa a oeste não.
         let at = |x: f32, z: f32| {

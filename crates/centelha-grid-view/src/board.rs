@@ -17,7 +17,7 @@ use centelha_grid::path::{Blocker, PathRefusal, Wall, check_path};
 use crate::math::Vec3;
 use crate::mesh::{KIND_DIFFICULT, KIND_NORMAL, KIND_OVER, KIND_REFUSED};
 use crate::num::comma;
-use crate::scene::{MAP_H, MAP_W, STEP_CM, Scene, TOKEN_R_CM, dist_to_segment};
+use crate::scene::{STEP_CM, Scene, TOKEN_R_CM, dist_to_segment};
 
 /// O lado da célula da busca, em centímetros.
 pub const CELL_CM: i32 = 10;
@@ -74,6 +74,8 @@ pub struct Board {
     walls: Vec<Wall>,
     /// Quantos dos `walls` são muros da cena (os outros são beiras e a borda do mapa).
     scene_walls: usize,
+    /// Os muros da cena que tapam a visão e a área (`hides`), na forma do motor.
+    hiding: Vec<Wall>,
     difficult: Vec<Vec<Point>>,
     cols: i32,
     rows: i32,
@@ -115,14 +117,20 @@ impl Board {
                 });
             }
         };
+        let mut hiding = Vec::new();
         for w in &scene.walls {
+            let before = walls.len();
             push(w.a, w.b, cm_of(w.thickness), &mut walls);
+            if w.hides && walls.len() > before {
+                hiding.extend(walls.last().copied());
+            }
         }
         let scene_walls = walls.len();
         for &(a, b) in &scene.ledges {
             push(a, b, 0, &mut walls);
         }
-        let c = [(0.0, 0.0), (MAP_W, 0.0), (MAP_W, MAP_H), (0.0, MAP_H)];
+        let (mw, mh) = (scene.width, scene.height);
+        let c = [(0.0, 0.0), (mw, 0.0), (mw, mh), (0.0, mh)];
         for k in 0..4 {
             push(c[k], c[(k + 1) % 4], 0, &mut walls);
         }
@@ -131,8 +139,8 @@ impl Board {
             .iter()
             .map(|poly| poly.iter().filter_map(|&p| point(p)).collect())
             .collect();
-        let cols = cm_of(MAP_W) / CELL_CM;
-        let rows = cm_of(MAP_H) / CELL_CM;
+        let cols = (cm_of(mw) + CELL_CM - 1) / CELL_CM;
+        let rows = (cm_of(mh) + CELL_CM - 1) / CELL_CM;
         let n = (cols * rows) as usize;
         let mut blocked = vec![false; n];
         for bar in &bars {
@@ -161,6 +169,7 @@ impl Board {
         Self {
             walls,
             scene_walls,
+            hiding,
             difficult,
             cols,
             rows,
@@ -170,10 +179,10 @@ impl Board {
         }
     }
 
-    /// Os muros da cena, sem as beiras nem a borda do mapa: os que tapam a visão (CB3, plana). A beira só tapa
-    /// quando houver altura (CONTRACTS, `sight`).
+    /// Os muros da cena que tapam (CB3, plana): sem as beiras, sem a borda do mapa e sem o muro que não tapa
+    /// (`tapa: false` no mapa). A beira só tapa quando houver altura (CONTRACTS, `sight`).
     pub fn scene_walls(&self) -> &[Wall] {
-        &self.walls[..self.scene_walls]
+        &self.hiding
     }
 
     /// Põe o que o lado `side` (0 ou 1) vê de cada peça, na ordem da cena.
