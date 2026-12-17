@@ -12,6 +12,7 @@ pub mod mesh;
 pub mod num;
 pub mod pick;
 pub mod scene;
+pub mod tick;
 
 #[cfg(feature = "web")]
 pub mod web;
@@ -25,6 +26,13 @@ pub mod ids {
     pub const LABELS: [&str; 2] = ["grid-rotulo-0", "grid-rotulo-1"];
     /// A régua: o que o caminho até o ponteiro anda, gasta e deixa do passo, ou o lado do ataque (do motor).
     pub const RULER: &str = "grid-regua";
+    /// O botão do Tick e o número do Tick.
+    pub const TICK: &str = "grid-tick";
+    pub const TICK_N: &str = "grid-tick-n";
+    /// O modo do clique em outra peça: ir (escolhe), ir de encontro, seguir.
+    pub const MODES: [&str; 3] = ["grid-ordem-ir", "grid-ordem-encontro", "grid-ordem-seguir"];
+    /// As ferramentas de área: Explosão, Leque, Linha.
+    pub const TOOLS: [&str; 3] = ["grid-area-explosao", "grid-area-leque", "grid-area-linha"];
     /// A linha da qualidade (o nível da qualidade automática, e o aviso sem aceleração de vídeo).
     pub const QUALITY: &str = "grid-qualidade";
     pub const MEASURE: &str = "grid-medir";

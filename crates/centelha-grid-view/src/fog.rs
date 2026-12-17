@@ -18,6 +18,13 @@ pub fn size() -> (usize, usize) {
     )
 }
 
+/// O ponto (em metros) está visível agora: até 9 m de onde a primeira peça começa. É a visão de teste da cena
+/// (fixa, desenhada na névoa); a de verdade sai do motor quando ele tiver visão.
+pub fn seen_now(x: f32, z: f32) -> bool {
+    let (dx, dz) = (x - FIRST.0, z - FIRST.1);
+    dx * dx + dz * dz <= 81.0
+}
+
 /// Os bytes da textura, linha a linha (z), de oeste para leste (x).
 pub fn cells() -> Vec<u8> {
     let (w, h) = size();
@@ -28,8 +35,7 @@ pub fn cells() -> Vec<u8> {
                 (i as f32 + 0.5) / CELLS_PER_M,
                 (j as f32 + 0.5) / CELLS_PER_M,
             );
-            let (dx, dz) = (x - FIRST.0, z - FIRST.1);
-            out.push(if dx * dx + dz * dz <= 81.0 {
+            out.push(if seen_now(x, z) {
                 255
             } else if x < 21.0 {
                 128

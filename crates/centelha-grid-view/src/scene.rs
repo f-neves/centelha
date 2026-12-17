@@ -122,6 +122,14 @@ pub struct Piece {
     pub width: f32,
     pub height: f32,
     pub name: String,
+    /// O lado no Tick (CB5): 0 as peças do jogador, 1 as do mestre. Peças do mesmo lado são aliadas.
+    pub side: u32,
+    /// De pé; caída não barra nem é barrada (CB5).
+    pub standing: bool,
+    /// A FAH (levantar acima da cabeça), que decide o lugar disputado entre inimigos (CB5, caso 3).
+    pub lift: u32,
+    /// O alcance do ataque, em cm de borda a borda: onde para quem vai de encontro (CB5, caso 2).
+    pub reach: i32,
 }
 
 /// Uma área no chão.
@@ -136,6 +144,14 @@ pub enum AreaShape {
         dir: f32,
         half: f32,
         len: f32,
+    },
+    /// Faixa a partir de (x, z), na direção `dir` (radianos), com comprimento `len` e largura total `width`.
+    Line {
+        x: f32,
+        z: f32,
+        dir: f32,
+        len: f32,
+        width: f32,
     },
 }
 
@@ -494,6 +510,33 @@ fn piece(regions: &[Region], x: f32, z: f32, facing: f32, layer: u32, art: &Art)
         width: w + 2.0 * FRAME,
         height: h + 2.0 * FRAME,
         name: art.name.clone(),
+        side: 0,
+        standing: true,
+        lift: 0,
+        reach: CLOSE_REACH_CM,
+    }
+}
+
+/// O alcance de teste de quem vai de encontro: a distância de combate do livro (1 m).
+pub const CLOSE_REACH_CM: i32 = 100;
+
+/// Os corpos de teste do Tick (CB5), fixos pelo índice: lados alternados (o jogador nas pares, a primeira
+/// incluída), uma peça caída, FAH de 100 a 300 com um par de inimigos empatado, e uma peça de alcance 2 m.
+fn bodies(pieces: &mut [Piece]) {
+    for (i, p) in pieces.iter_mut().enumerate() {
+        p.side = (i % 2) as u32;
+        p.lift = 100 + ((i as u32 * 73) % 201);
+        p.reach = CLOSE_REACH_CM;
+    }
+    // o par de inimigos com a FAH igual (as duas recuam no lugar disputado)
+    if pieces.len() > 3 {
+        pieces[3].lift = pieces[2].lift;
+    }
+    if let Some(p) = pieces.get_mut(1) {
+        p.reach = 2 * CLOSE_REACH_CM;
+    }
+    if let Some(p) = pieces.get_mut(5) {
+        p.standing = false;
     }
 }
 
@@ -531,6 +574,7 @@ pub fn fixed(count: usize, arts: &[Art]) -> Scene {
             pieces.push(piece(&regions, x, z, facing, layer as u32, &arts[layer]));
         }
     }
+    bodies(&mut pieces);
     Scene {
         regions,
         walls,
@@ -538,20 +582,7 @@ pub fn fixed(count: usize, arts: &[Art]) -> Scene {
         difficult: difficult(),
         sides,
         pieces,
-        areas: vec![
-            AreaShape::Circle {
-                x: 6.6,
-                z: 13.0,
-                r: 2.6,
-            },
-            AreaShape::Fan {
-                x: FIRST.0,
-                z: FIRST.1,
-                dir: -0.35,
-                half: 0.52,
-                len: 5.5,
-            },
-        ],
+        areas: Vec::new(),
         path: Vec::new(),
         selected: (count > 0).then_some(0),
         hovered: None,
@@ -626,7 +657,15 @@ mod tests {
                 s.regions.iter().filter(|r| r.slope != Slope::Flat).count(),
                 2
             );
-            assert_eq!(s.areas.len(), 2);
+            assert!(s.areas.is_empty(), "a área sai da ferramenta, não da cena");
+            let p = &s.pieces;
+            assert!(p.iter().any(|q| q.side == 0) && p.iter().any(|q| q.side == 1));
+            assert_eq!(p.iter().filter(|q| !q.standing).count(), 1);
+            assert!(p.iter().all(|q| (100..=300).contains(&q.lift)));
+            assert_ne!(p[2].side, p[3].side);
+            assert_eq!(p[2].lift, p[3].lift, "um par de inimigos com a FAH igual");
+            assert!(p.iter().any(|q| q.lift != p[0].lift));
+            assert_eq!(p[1].reach, 200);
             assert_eq!(s.difficult.len(), 3);
         }
     }

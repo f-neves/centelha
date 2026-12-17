@@ -1,0 +1,435 @@
+//! O Tick e as áreas (tarefa G003, fatia 3): as ordens de várias peças, o `resolve_tick` do motor (CB5) e quem a
+//! área pega, com a faixa (CB7). A tela guarda as ordens e anima o resultado; quem decide onde cada peça para, e
+//! quanto do corpo fica dentro da área, é o motor.
+//!
+//! Provisório, até o motor andar pela rota (combinado com a dona do motor): o `resolve_tick` anda em reta, então a
+//! ordem de ir guarda os vértices do caminho que a tela achou e, a cada Tick, manda um `GoTo` só até o próximo
+//! vértice, com o passo inteiro. A peça para no vértice e o resto do passo daquele Tick se perde. O desenho marca
+//! o trecho de cada Tick.
+
+use std::collections::BTreeMap;
+
+use centelha_grid::area::{Area, AreaBand, band, fraction_inside};
+use centelha_grid::tick::{Body, Order, resolve_tick};
+use centelha_grid::{Dir, Point, Shape};
+
+use crate::board::{Board, point};
+use crate::scene::{AreaShape, STEP_CM, Scene, TOKEN_R_CM};
+
+/// A ordem de uma peça, guardada entre os Ticks.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Plan {
+    /// Ir pelo caminho: os vértices que faltam, o próximo primeiro (o motor recebe só ele).
+    Go(Vec<Point>),
+    /// Ir de encontro à peça (para no alcance de quem vai).
+    Approach(usize),
+    /// Seguir a peça (para ao encostar).
+    Follow(usize),
+}
+
+impl Plan {
+    /// O nome da ordem no estado da página.
+    pub fn kind(&self) -> &'static str {
+        match self {
+            Self::Go(_) => "ir",
+            Self::Approach(_) => "encontro",
+            Self::Follow(_) => "seguir",
+        }
+    }
+}
+
+/// Uma peça que se moveu no Tick: de onde, para onde (em cm) e para onde fica olhando.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Move {
+    pub piece: usize,
+    pub from: (i32, i32),
+    pub to: (i32, i32),
+    pub dir: (i32, i32),
+}
+
+/// Os corpos do motor no começo do Tick, um por peça (o número é o índice na cena).
+pub fn bodies(scene: &Scene) -> BTreeMap<u32, Body> {
+    scene
+        .pieces
+        .iter()
+        .enumerate()
+        .filter_map(|(i, p)| {
+            Some((
+                u32::try_from(i).ok()?,
+                Body {
+                    pos: point(p.cm)?,
+                    radius: TOKEN_R_CM,
+                    side: p.side,
+                    standing: p.standing,
+                    overhead_lift: p.lift,
+                    reach: p.reach,
+                },
+            ))
+        })
+        .collect()
+}
+
+/// As ordens do motor para este Tick, todas com o passo de teste.
+pub fn orders(plans: &BTreeMap<usize, Plan>) -> BTreeMap<u32, Order> {
+    let speed = STEP_CM;
+    plans
+        .iter()
+        .filter_map(|(&i, plan)| {
+            let order = match plan {
+                Plan::Go(rest) => Order::GoTo {
+                    dest: *rest.first()?,
+                    speed,
+                },
+                Plan::Approach(t) => Order::Approach {
+                    target: u32::try_from(*t).ok()?,
+                    speed,
+                },
+                Plan::Follow(t) => Order::Follow {
+                    target: u32::try_from(*t).ok()?,
+                    speed,
+                },
+            };
+            Some((u32::try_from(i).ok()?, order))
+        })
+        .collect()
+}
+
+/// Roda um Tick: o motor resolve todas as ordens juntas. Devolve quem se moveu e atualiza as ordens: a de ir
+/// perde o vértice alcançado e acaba no último; qualquer ordem acaba se a peça não saiu do lugar.
+pub fn run(scene: &Scene, board: &Board, plans: &mut BTreeMap<usize, Plan>) -> Vec<Move> {
+    let start = bodies(scene);
+    let end = resolve_tick(&start, &orders(plans), board.field());
+    let mut moves = Vec::new();
+    for (&id, body) in &start {
+        let i = id as usize;
+        let Some(&to) = end.get(&id) else { continue };
+        let still = to == body.pos;
+        let plan = plans.get_mut(&i);
+        let done = match plan {
+            Some(Plan::Go(rest)) => {
+                if rest.first() == Some(&to) {
+                    rest.remove(0);
+                }
+                still || rest.is_empty()
+            }
+            Some(_) => still,
+            None => false,
+        };
+        if done {
+            plans.remove(&i);
+        }
+        if still {
+            continue;
+        }
+        let before = scene.pieces[i].dir;
+        let dir = Dir::between(body.pos, to).map_or(before, Dir::components);
+        moves.push(Move {
+            piece: i,
+            from: (body.pos.x(), body.pos.y()),
+            to: (to.x(), to.y()),
+            dir,
+        });
+    }
+    // Quem vai de encontro ou segue fica olhando para onde o alvo terminou.
+    let ends: BTreeMap<usize, (i32, i32)> = moves.iter().map(|m| (m.piece, m.to)).collect();
+    let at = |j: usize| ends.get(&j).copied().or(scene.pieces.get(j).map(|p| p.cm));
+    for m in &mut moves {
+        let target = match plans.get(&m.piece) {
+            Some(Plan::Approach(t) | Plan::Follow(t)) => Some(*t),
+            _ => None,
+        };
+        if let Some(t) = target.and_then(at).and_then(point)
+            && let Some(from) = point(m.to)
+            && let Ok(d) = Dir::between(from, t)
+        {
+            m.dir = d.components();
+        }
+    }
+    moves
+}
+
+/// As ferramentas de área: os três moldes do Arcano, com as medidas de teste.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Tool {
+    /// A Explosão de 3 m de raio, no ponto apontado.
+    Burst,
+    /// O Leque de 6 m a partir da borda de quem lança, na direção do ponto apontado.
+    Fan,
+    /// A Linha de 10 m × 1 m a partir da borda de quem lança, na direção do ponto apontado.
+    Line,
+}
+
+/// O raio de teste da Explosão, em cm.
+pub const BURST_CM: i32 = 300;
+/// O comprimento de teste do Leque, da borda da base de quem lança (P1), em cm.
+pub const FAN_CM: i32 = 600;
+/// O comprimento e a largura de teste da Linha, em cm.
+pub const LINE_CM: (i32, i32) = (1000, 100);
+
+impl Tool {
+    /// O nome da ferramenta no estado da página.
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Burst => "explosao",
+            Self::Fan => "leque",
+            Self::Line => "linha",
+        }
+    }
+
+    /// A área do motor lançada por `caster` (centro em cm) para o ponto `at`.
+    pub fn area(self, caster: Point, at: Point) -> Option<Area> {
+        match self {
+            Self::Burst => Area::burst(at, BURST_CM).ok(),
+            Self::Fan => {
+                Area::fan_from(caster, TOKEN_R_CM, Dir::between(caster, at).ok()?, FAN_CM).ok()
+            }
+            Self::Line => Area::line_from(
+                caster,
+                TOKEN_R_CM,
+                Dir::between(caster, at).ok()?,
+                LINE_CM.0,
+                LINE_CM.1,
+            )
+            .ok(),
+        }
+    }
+}
+
+/// O que a área faz numa peça: a fração da base dentro, em milésimos, e a faixa, as duas do motor.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct AreaHit {
+    pub piece: usize,
+    pub millis: u32,
+    pub band: AreaBand,
+}
+
+/// A faixa como número para o anel: 0 fora, 1 leve, 2 metade, 3 inteiro.
+pub fn band_index(b: AreaBand) -> u8 {
+    match b {
+        AreaBand::Out => 0,
+        AreaBand::Light => 1,
+        AreaBand::Half => 2,
+        AreaBand::Full => 3,
+    }
+}
+
+/// O nome da faixa no texto da página.
+pub fn band_name(b: AreaBand) -> &'static str {
+    match b {
+        AreaBand::Out => "fora",
+        AreaBand::Light => "leve",
+        AreaBand::Half => "metade",
+        AreaBand::Full => "inteiro",
+    }
+}
+
+/// Quem a área pega: as peças com alguma fração dentro (a faixa `Out` fica de fora).
+pub fn hits(scene: &Scene, area: Area) -> Vec<AreaHit> {
+    scene
+        .pieces
+        .iter()
+        .enumerate()
+        .filter_map(|(i, p)| {
+            let base = Shape::circle(point(p.cm)?, TOKEN_R_CM).ok()?;
+            let millis = fraction_inside(base, area);
+            let b = band(millis);
+            (b != AreaBand::Out).then_some(AreaHit {
+                piece: i,
+                millis,
+                band: b,
+            })
+        })
+        .collect()
+}
+
+fn angle(d: Dir) -> f32 {
+    let (x, y) = d.components();
+    libm::atan2f(y as f32, x as f32)
+}
+
+/// A forma da área para o desenho, em metros.
+pub fn shape(area: Area) -> AreaShape {
+    let m = |v: i32| v as f32 / 100.0;
+    match area {
+        Area::Burst { center, radius } => AreaShape::Circle {
+            x: m(center.x()),
+            z: m(center.y()),
+            r: m(radius),
+        },
+        Area::Fan { apex, dir, radius } => AreaShape::Fan {
+            x: m(apex.x()),
+            z: m(apex.y()),
+            dir: angle(dir),
+            half: core::f32::consts::FRAC_PI_6,
+            len: m(radius),
+        },
+        Area::Line {
+            start,
+            dir,
+            length,
+            width,
+        } => AreaShape::Line {
+            x: m(start.x()),
+            z: m(start.y()),
+            dir: angle(dir),
+            len: m(length),
+            width: m(width),
+        },
+    }
+}
+
+/// O texto da área na régua: o molde, quantas peças pega e cada uma com a faixa e o milésimo do motor.
+pub fn area_text(scene: &Scene, tool: Tool, hits: &[AreaHit]) -> String {
+    let what = match tool {
+        Tool::Burst => "explosão de 3 m",
+        Tool::Fan => "leque de 6 m",
+        Tool::Line => "linha de 10 m",
+    };
+    if hits.is_empty() {
+        return format!("{what}: não pega ninguém");
+    }
+    let list: Vec<String> = hits
+        .iter()
+        .map(|h| {
+            let name = scene.pieces.get(h.piece).map_or("?", |p| p.name.as_str());
+            format!("{name} {} ({}‰)", band_name(h.band), h.millis)
+        })
+        .collect();
+    format!("{what}: {}", list.join(" · "))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::scene::{Art, fixed};
+
+    fn scene(n: usize) -> Scene {
+        let arts: Vec<Art> = (0..60)
+            .map(|i| Art {
+                name: format!("c{i}"),
+                width: 600,
+                height: 400,
+            })
+            .collect();
+        fixed(n, &arts)
+    }
+
+    fn p(x: i32, y: i32) -> Point {
+        Point::new(x, y).expect("ponto")
+    }
+
+    #[test]
+    fn a_tick_moves_to_the_next_vertex_only() {
+        let s = scene(30);
+        let b = Board::new(&s);
+        let start = s.pieces[0].cm;
+        let mid = p(start.0 + 120, start.1);
+        let end = p(start.0 + 120, start.1 + 80);
+        let mut plans = BTreeMap::from([(0, Plan::Go(vec![mid, end]))]);
+        let moves = run(&s, &b, &mut plans);
+        let m = moves.iter().find(|m| m.piece == 0).expect("andou");
+        assert_eq!(m.to, (mid.x(), mid.y()), "o primeiro Tick para no vértice");
+        assert_eq!(m.dir, (1, 0));
+        assert_eq!(plans.get(&0), Some(&Plan::Go(vec![end])));
+    }
+
+    #[test]
+    fn the_engine_cuts_by_the_step() {
+        // Um vértice a 12 m em reta livre? A conta é do motor: o teste só confere que a peça para no passo.
+        let s = scene(1);
+        let b = Board::new(&s);
+        let start = s.pieces[0].cm;
+        let far = p(start.0, start.1 + 1300);
+        let mut plans = BTreeMap::from([(0, Plan::Go(vec![far]))]);
+        let moves = run(&s, &b, &mut plans);
+        if let Some(m) = moves.first() {
+            let (dx, dy) = (m.to.0 - m.from.0, m.to.1 - m.from.1);
+            assert!(dx * dx + dy * dy <= STEP_CM * STEP_CM, "{m:?}");
+        }
+    }
+
+    #[test]
+    fn an_order_ends_when_the_piece_stays() {
+        let s = scene(30);
+        let b = Board::new(&s);
+        let here = point(s.pieces[0].cm).expect("ponto");
+        let mut plans = BTreeMap::from([(0, Plan::Go(vec![here]))]);
+        assert!(run(&s, &b, &mut plans).is_empty());
+        assert!(plans.is_empty());
+    }
+
+    #[test]
+    fn approach_stops_at_reach_and_faces_the_target() {
+        // Duas peças sozinhas num chão aberto: a 1 vai de encontro à 0 e para com 2 m de borda a borda.
+        let mut s = scene(2);
+        s.pieces[0].cm = (500, 1700);
+        s.pieces[1].cm = (1200, 1700);
+        s.walls.clear();
+        let b = Board::new(&s);
+        let mut plans = BTreeMap::from([(1, Plan::Approach(0))]);
+        let moves = run(&s, &b, &mut plans);
+        let m = moves.iter().find(|m| m.piece == 1).expect("andou");
+        let gap = (m.to.0 - 500) - 2 * TOKEN_R_CM;
+        assert!(
+            (gap - s.pieces[1].reach).abs() <= 1,
+            "parou a {gap} cm de borda a borda"
+        );
+        assert_eq!(m.dir, (-1, 0));
+    }
+
+    #[test]
+    fn the_bands_come_from_the_engine() {
+        let s = scene(30);
+        let c = point(s.pieces[0].cm).expect("ponto");
+        let area = Tool::Burst.area(c, c).expect("área");
+        let h = hits(&s, area);
+        let first = h.iter().find(|h| h.piece == 0).expect("a peça do centro");
+        assert_eq!(first.millis, 1000);
+        assert_eq!(first.band, AreaBand::Full);
+        for x in &h {
+            let base =
+                Shape::circle(point(s.pieces[x.piece].cm).expect("p"), TOKEN_R_CM).expect("s");
+            assert_eq!(x.millis, fraction_inside(base, area));
+            assert_eq!(x.band, band(x.millis));
+        }
+        // um ponto em que a borda da explosão corta a base: metade ou leve, nunca inteiro
+        let edge = p(c.x() + BURST_CM + 20, c.y());
+        let area = Tool::Burst.area(c, edge).expect("área");
+        let base = Shape::circle(c, TOKEN_R_CM).expect("s");
+        let millis = fraction_inside(base, area);
+        assert!(millis > 0 && millis < 500, "{millis}");
+    }
+
+    #[test]
+    fn fan_and_line_start_at_the_edge_of_the_caster() {
+        let c = p(1000, 1000);
+        let at = p(1500, 1000);
+        match Tool::Fan.area(c, at) {
+            Some(Area::Fan { radius, .. }) => assert_eq!(radius, TOKEN_R_CM + FAN_CM),
+            other => panic!("{other:?}"),
+        }
+        match Tool::Line.area(c, at) {
+            Some(Area::Line { length, width, .. }) => {
+                assert_eq!((length, width), (TOKEN_R_CM + LINE_CM.0, LINE_CM.1));
+            }
+            other => panic!("{other:?}"),
+        }
+        assert!(Tool::Fan.area(c, c).is_none(), "sem direção, sem leque");
+        match shape(Tool::Line.area(c, at).expect("linha")) {
+            AreaShape::Line { dir, len, .. } => {
+                assert!(dir.abs() < 1e-6);
+                assert!((len - 10.5).abs() < 1e-6);
+            }
+            other => panic!("{other:?}"),
+        }
+    }
+
+    #[test]
+    fn the_area_text_lists_band_and_millis() {
+        let s = scene(30);
+        let c = point(s.pieces[0].cm).expect("ponto");
+        let area = Tool::Burst.area(c, c).expect("área");
+        let t = area_text(&s, Tool::Burst, &hits(&s, area));
+        assert!(t.starts_with("explosão de 3 m: c0 inteiro (1000‰)"), "{t}");
+    }
+}
