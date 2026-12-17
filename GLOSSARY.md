@@ -77,6 +77,9 @@ Estado: **aprovado em 25/11/2026; é regra.** Identificador de termo do jogo sai
 | degrau | `step_up_cm` | | o que a peça sobe andando (CB10) |
 | descida (andando) | `step_down_cm` | | a maior descida que ainda é andar; acima, é salto (R73) |
 | altura da queda | `fall_height` | | só a medida; o dano é do motor de regras |
+| apoio (bípede, quadrúpede, outro) | `Support` (`Biped`, `Quadruped`, `Other`) | | `corpo.apoio` da ficha de criatura |
+| custo da subida | `climb_cost` | | k vezes o que sobe; k = 2, ou 1,5 no quadrúpede (R74, R75) |
+| paredão | `steep` | | rampa acima de 45° na direção andada |
 | Alcance (do ataque, no Grid) | `reach` | | de borda a borda |
 | ordem de movimento no Tick (ir a, ir por um caminho, ir de encontro, seguir) | `Order` (`GoTo`, `GoAlong`, `Approach`, `Follow`) | | |
 | peça no Tick / chão do Tick | `Body` / `Field` | | |

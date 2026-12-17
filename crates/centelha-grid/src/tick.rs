@@ -25,8 +25,8 @@
 use std::collections::BTreeMap;
 
 use crate::geometry::{Point, Shape, length_millis};
-use crate::ground::Ground;
-use crate::path::{Wall, check_path, segment_pieces};
+use crate::ground::{Ground, Support};
+use crate::path::{Param, Wall, check_path, difficult_cuts, inside_at, segment_pieces};
 
 /// O maior passo de um subpasso, em centímetros.
 const MAX_SUBSTEP_CM: i32 = 25;
@@ -57,6 +57,8 @@ pub struct Body {
     pub reach: i32,
     /// A altura do corpo, em cm (CB13, no mínimo 1): escala o degrau e a descida (CB10).
     pub height: i32,
+    /// O apoio (`corpo.apoio`): decide quanto custa subir (CB10, R75).
+    pub support: Support,
 }
 
 /// O que a peça declarou para o chão neste Tick.
@@ -116,13 +118,54 @@ pub struct Field<'a> {
     pub ground: Option<&'a Ground>,
 }
 
-/// Um trecho do trajeto, de um ponto ao seguinte: o comprimento, os pedaços com o terreno de cada um, e o
-/// custo do trecho inteiro, tudo em milésimos de centímetro.
+/// Um trecho do trajeto, de um ponto ao seguinte: o comprimento, os pedaços (o comprimento e o custo de cada
+/// um), e o custo do trecho inteiro, tudo em milésimos de centímetro.
 #[derive(Debug, Clone)]
 struct Leg {
     full: u64,
-    pieces: Vec<(u64, bool)>,
+    pieces: Vec<(u64, u64)>,
     cost: u64,
+}
+
+/// Os pedaços do trecho `a-b`, em ordem: o comprimento e o custo de cada um, em milésimos de centímetro. O
+/// terreno difícil custa o dobro do comprimento (CB8), e a subida soma `k` vezes o que sobe (CB10, R74 e R75): na
+/// rampa, ao longo do pedaço; na divisa, num pedaço de comprimento zero, pago ao passar por ela. Sem chão com
+/// alturas, os pedaços são os do terreno difícil, como antes da altura.
+fn leg_pieces(a: Point, b: Point, field: Field<'_>, support: Support) -> Option<Vec<(u64, u64)>> {
+    let plain = |len: u64, doubled: bool| (len, if doubled { len.saturating_mul(2) } else { len });
+    let Some(ground) = field.ground.filter(|g| !g.is_flat()) else {
+        let pieces = segment_pieces(a, b, field.difficult)?;
+        return Some(pieces.into_iter().map(|(l, d)| plain(l, d)).collect());
+    };
+    let full = u128::from(length_millis(b.x() - a.x(), b.y() - a.y()));
+    if full == 0 {
+        return Some(Vec::new());
+    }
+    let marks = ground.marks(support, a, b, &difficult_cuts(a, b, field.difficult));
+    let mut out = Vec::with_capacity(2 * marks.params.len());
+    for (g, w) in marks.params.windows(2).enumerate() {
+        if marks.steps[g] > 0 {
+            out.push((0, marks.steps[g]));
+        }
+        let (p, q) = (w[0], w[1]);
+        let mid = Param {
+            n: p.n * q.d + q.n * p.d,
+            d: 2 * p.d * q.d,
+        };
+        let doubled = field
+            .difficult
+            .iter()
+            .any(|poly| inside_at(a, b, mid, poly));
+        // o comprimento do pedaço: full · (q - p), para cima, como em `segment_pieces`
+        let num = u128::try_from(q.n * p.d - p.n * q.d).ok()?;
+        let den = u128::try_from(p.d * q.d).ok()?;
+        let (len, cost) = plain(u64::try_from((full * num).div_ceil(den)).ok()?, doubled);
+        out.push((len, cost.saturating_add(marks.ramps[g])));
+    }
+    if let Some(&last) = marks.steps.last().filter(|&&c| c > 0) {
+        out.push((0, last));
+    }
+    Some(out)
 }
 
 /// O trajeto de uma peça no Tick: os pontos do começo ao destino (uma reta, ou o caminho de `GoAlong`), os
@@ -139,7 +182,7 @@ struct Track {
 impl Track {
     /// O trajeto de `start` pelos pontos de `path`. Um trecho cujos pedaços não dá para contar encerra o
     /// trajeto ali (a peça não passa dele), como a reta sem pedaços não sai do lugar.
-    fn new(start: Point, path: &[Point], speed: i32, field: Field<'_>) -> Self {
+    fn new(start: Point, path: &[Point], speed: i32, field: Field<'_>, support: Support) -> Self {
         let mut points = vec![start];
         let mut legs = Vec::new();
         for &next in path {
@@ -147,12 +190,12 @@ impl Track {
             if next == last {
                 continue;
             }
-            let Some(pieces) = segment_pieces(last, next, field.difficult) else {
+            let Some(pieces) = leg_pieces(last, next, field, support) else {
                 break;
             };
-            let cost = pieces.iter().fold(0_u64, |acc, &(len, doubled)| {
-                acc.saturating_add(if doubled { len.saturating_mul(2) } else { len })
-            });
+            let cost = pieces
+                .iter()
+                .fold(0_u64, |acc, &(_, cost)| acc.saturating_add(cost));
             legs.push(Leg {
                 full: length_millis(next.x() - last.x(), next.y() - last.y()),
                 pieces,
@@ -181,13 +224,18 @@ impl Track {
                 continue;
             }
             let mut walked: u64 = 0;
-            for &(len, doubled) in &leg.pieces {
-                let cost = if doubled { len.saturating_mul(2) } else { len };
+            for &(len, cost) in &leg.pieces {
                 if left >= cost {
                     left -= cost;
                     walked = walked.saturating_add(len);
+                } else if len == 0 {
+                    // sem passo para o degrau: fica antes da divisa, que já é do nível de cima (P2)
+                    walked = walked.saturating_sub(1);
+                    break;
                 } else {
-                    walked = walked.saturating_add(if doubled { left / 2 } else { left });
+                    // o custo cresce em linha reta ao longo do pedaço
+                    let part = u128::from(len) * u128::from(left) / u128::from(cost);
+                    walked = walked.saturating_add(u64::try_from(part).unwrap_or(len));
                     break;
                 }
             }
@@ -344,7 +392,7 @@ fn stop_distance(order: &Order, body: &Body) -> Option<(u32, i32)> {
 }
 
 /// Os instantes (em `u` de `units`) em `(from, to)` em que o trajeto muda de ritmo ou de rumo: as divisas do
-/// terreno difícil, os pontos do caminho, o teto e o destino. Entre dois deles a peça anda em reta com
+/// terreno difícil e do chão, os pontos do caminho, o teto e o destino. Entre dois deles a peça anda em reta com
 /// velocidade constante.
 fn kinks(track: &Track, units: i64, from: i64, to: i64, out: &mut Vec<i64>) {
     if track.speed_millis == 0 {
@@ -352,8 +400,8 @@ fn kinks(track: &Track, units: i64, from: i64, to: i64, out: &mut Vec<i64>) {
     }
     let mut costs = Vec::new();
     let mut acc: u64 = 0;
-    for &(len, doubled) in track.legs.iter().flat_map(|leg| &leg.pieces) {
-        acc = acc.saturating_add(if doubled { len.saturating_mul(2) } else { len });
+    for &(_, cost) in track.legs.iter().flat_map(|leg| &leg.pieces) {
+        acc = acc.saturating_add(cost);
         costs.push(acc);
     }
     costs.push(track.cap);
@@ -509,7 +557,7 @@ pub fn resolve_tick(
     let mut tracks: Vec<Option<Track>> = (0..all.len()).map(|_| None).collect();
     for (i, order, path) in &moving {
         let body = &all[*i];
-        let mut t = Track::new(body.pos, path, order.speed(), field);
+        let mut t = Track::new(body.pos, path, order.speed(), field, body.support);
         t.limit(body.radius, body.height, field);
         tracks[*i] = Some(t);
     }
