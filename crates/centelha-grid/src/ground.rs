@@ -305,6 +305,11 @@ impl GroundLevel {
 
     /// A altura no ponto `(px/d, py/d)`, com `d > 0`, arredondada para baixo.
     fn z_scaled(&self, px: i128, py: i128, d: i128) -> i32 {
+        self.z_rounded(px, py, d, false)
+    }
+
+    /// A altura no ponto `(px/d, py/d)`, com `d > 0`, arredondada para baixo ou, com `up`, para cima.
+    fn z_rounded(&self, px: i128, py: i128, d: i128, up: bool) -> i32 {
         match self.slope {
             Slope::Flat(z) => z,
             Slope::Ramp {
@@ -328,7 +333,12 @@ impl GroundLevel {
                     return z_to;
                 }
                 let dz = i128::from(z_to) - i128::from(z_from);
-                let z = i128::from(z_from) + (dz * num).div_euclid(den);
+                let step = if up {
+                    (dz * num + den - 1).div_euclid(den)
+                } else {
+                    (dz * num).div_euclid(den)
+                };
+                let z = i128::from(z_from) + step;
                 i32::try_from(z).unwrap_or(z_from)
             }
         }
@@ -391,6 +401,39 @@ pub(crate) struct Sweep {
     pub(crate) levels: Vec<Option<usize>>,
 }
 
+/// O que o chão tapa numa coluna vertical vista de um olho ([`Ground::shade`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Shade {
+    /// Nada: o chão não passa por cima de nenhum raio.
+    Clear,
+    /// Os pontos da coluna abaixo de um limiar (cm, uma fração exata): `floor` e `ceil` são o piso e o teto
+    /// dele. O ponto `z` fica à vista quando `z >= ceil`.
+    Below { floor: i64, ceil: i64 },
+    /// A coluna inteira: o olho está abaixo do chão.
+    Full,
+}
+
+impl Shade {
+    /// Se o ponto da coluna à altura `z` (cm) fica à vista pelo chão.
+    pub fn sees(self, z: i32) -> bool {
+        match self {
+            Self::Clear => true,
+            Self::Below { ceil, .. } => i64::from(z) >= ceil,
+            Self::Full => false,
+        }
+    }
+
+    /// Se algum trecho de altura positiva da coluna de `foot` a `top` (cm) fica à vista: `top` acima de
+    /// `foot` e do limiar.
+    pub fn sees_part(self, foot: i32, top: i32) -> bool {
+        match self {
+            Self::Clear => foot < top,
+            Self::Below { floor, .. } => foot < top && i64::from(top) > floor,
+            Self::Full => false,
+        }
+    }
+}
+
 /// O custo da subida ao longo de um trecho (`Ground::marks`).
 pub(crate) struct Marks {
     /// Os cortes, em ordem, de 0 a 1.
@@ -443,6 +486,15 @@ impl Ground {
         let px = i128::from(a.x()) * t.d + rx * t.n;
         let py = i128::from(a.y()) * t.d + ry * t.n;
         self.levels[i].z_scaled(px, py, t.d)
+    }
+
+    /// A altura exata do chão no ponto arredondada para cima, em cm: o pé de quem está de pé ali, para a visão
+    /// (o `floor_at` arredonda para baixo, e na rampa o pé ficaria até 1 cm dentro do chão exato que a visão usa).
+    pub fn surface_ceil(&self, p: Point) -> i32 {
+        let t = Param { n: 0, d: 1 };
+        self.level_at(&self.near(p, p), p, p, t).map_or(0, |i| {
+            self.levels[i].z_rounded(i128::from(p.x()), i128::from(p.y()), 1, true)
+        })
     }
 
     /// A altura do chão no ponto, em cm.
@@ -747,12 +799,164 @@ impl Ground {
         Sweep { params, levels }
     }
 
+    /// O chão exato do nível `level` (ou de fora) no ponto `t` do trecho `a-b`, como fração `(num, den)`.
+    #[cfg(test)]
+    fn z_exact(&self, level: Option<usize>, a: Point, b: Point, t: Param) -> (i128, i128) {
+        let slope = level.map_or(Slope::Flat(0), |l| self.levels[l].slope);
+        match slope {
+            Slope::Flat(z) => (i128::from(z), 1),
+            Slope::Ramp {
+                from,
+                z_from,
+                to,
+                z_to,
+            } => {
+                let (vx, vy) = (
+                    i128::from(to.x()) - i128::from(from.x()),
+                    i128::from(to.y()) - i128::from(from.y()),
+                );
+                let vv = vx * vx + vy * vy;
+                let px = i128::from(a.x()) * t.d + (i128::from(b.x()) - i128::from(a.x())) * t.n;
+                let py = i128::from(a.y()) * t.d + (i128::from(b.y()) - i128::from(a.y())) * t.n;
+                let proj =
+                    (px - i128::from(from.x()) * t.d) * vx + (py - i128::from(from.y()) * t.d) * vy;
+                if vv == 0 || proj <= 0 {
+                    (i128::from(z_from), 1)
+                } else if proj >= vv * t.d {
+                    (i128::from(z_to), 1)
+                } else {
+                    let dz = i128::from(z_to) - i128::from(z_from);
+                    (i128::from(z_from) * vv * t.d + dz * proj, vv * t.d)
+                }
+            }
+        }
+    }
+
+    /// O raio do olho (`eye`, `ez`) ao ponto `z` da coluna em `to` passa abaixo do chão do nível `level` no
+    /// ponto `t`: a comparação direta das duas alturas, em frações.
+    #[cfg(test)]
+    fn under(
+        &self,
+        level: Option<usize>,
+        eye: Point,
+        ez: i32,
+        to: Point,
+        z: i32,
+        t: Param,
+    ) -> bool {
+        let (gn, gd) = self.z_exact(level, eye, to, t);
+        let alt = i128::from(ez) * t.d + (i128::from(z) - i128::from(ez)) * t.n;
+        alt * gd < gn * t.d
+    }
+
+    /// `shade` de referência para um ponto `z`: a varredura ingênua e a comparação direta em cada corte e nas
+    /// pontas de cada pedaço.
+    #[cfg(test)]
+    fn hidden_naive(&self, eye: Point, ez: i32, to: Point, z: i32) -> bool {
+        if eye == to {
+            return false;
+        }
+        let sw = self.sweep_naive(eye, to, &[]);
+        sw.levels.iter().enumerate().any(|(e, &level)| {
+            let ends: &[Param] = if e % 2 == 0 {
+                &sw.params[e / 2..=e / 2]
+            } else {
+                &sw.params[e / 2..=e / 2 + 1]
+            };
+            ends.iter().any(|&t| self.under(level, eye, ez, to, z, t))
+        })
+    }
+
     /// `check_climb` sobre a varredura de referência.
     #[cfg(test)]
     fn check_climb_naive(&self, height: i32, points: &[Point]) -> Result<(), ClimbRefusal> {
         self.check_with(height, points, None, |a, b, extra| {
             self.sweep_naive(a, b, extra)
         })
+    }
+
+    /// CB3 com altura: o que o chão tapa na coluna vertical em `to`, vista do olho em `eye` à altura `eye_z` (cm
+    /// absolutos). O raio do olho a um ponto `z` da coluna é barrado se, em algum ponto do caminho, passa abaixo
+    /// do chão; tocar a superfície não barra. O chão aqui é o exato, sem o arredondamento de `floor_at`: cada
+    /// nível é um plano, ou uma rampa constante além das pontas, e o raio é uma reta, então a diferença entre os
+    /// dois só muda de sentido nos cortes da varredura (lados dos polígonos e retas das pontas das rampas). Basta
+    /// olhar o chão em cada corte (a borda é do nível que vale no ponto, P2) e, de cada pedaço, as duas pontas pelo
+    /// nível do pedaço (o limite de quem chega à beira por dentro).
+    ///
+    /// Num corte em `t` (de 0 a 1) com chão `g`, o raio passa abaixo dele quando `z < eye_z + (g - eye_z) / t`;
+    /// em `t = 0` (o próprio olho), quando `eye_z < g`, qualquer que seja `z`. O limiar de cada ponto é uma fração
+    /// exata, guardada só pelo piso e pelo teto, que bastam para comparar com alturas inteiras.
+    pub fn shade(&self, eye: Point, eye_z: i32, to: Point) -> Shade {
+        if self.levels.is_empty() || eye == to {
+            return Shade::Clear;
+        }
+        let sw = self.sweep(eye, to, &[]);
+        let ez = i128::from(eye_z);
+        let (rx, ry) = (
+            i128::from(to.x()) - i128::from(eye.x()),
+            i128::from(to.y()) - i128::from(eye.y()),
+        );
+        let mut worst: Option<(i128, i128)> = None;
+        // o limiar menos `ez`, `num / den` com `den > 0`, do nível `level` no ponto `t`; `None` com `t = 0` e o
+        // olho abaixo do chão
+        let mut look = |level: Option<usize>, t: Param| -> bool {
+            let slope = level.map_or(Slope::Flat(0), |l| self.levels[l].slope);
+            // a altura do chão no ponto, `g = gn / gd`, e o limiar `(g - ez) · t.d / t.n`, sem o `t.d` da rampa
+            let (num, den) = match slope {
+                Slope::Flat(z) => ((i128::from(z) - ez) * t.d, t.n),
+                Slope::Ramp {
+                    from,
+                    z_from,
+                    to: end,
+                    z_to,
+                } => {
+                    let (vx, vy) = (
+                        i128::from(end.x()) - i128::from(from.x()),
+                        i128::from(end.y()) - i128::from(from.y()),
+                    );
+                    let vv = vx * vx + vy * vy;
+                    // a projeção no eixo, (P - from)·v, vezes t.d
+                    let proj = ((i128::from(eye.x()) - i128::from(from.x())) * vx
+                        + (i128::from(eye.y()) - i128::from(from.y())) * vy)
+                        * t.d
+                        + (rx * vx + ry * vy) * t.n;
+                    if proj <= 0 {
+                        ((i128::from(z_from) - ez) * t.d, t.n)
+                    } else if proj >= vv * t.d {
+                        ((i128::from(z_to) - ez) * t.d, t.n)
+                    } else {
+                        let dz = i128::from(z_to) - i128::from(z_from);
+                        ((i128::from(z_from) - ez) * vv * t.d + dz * proj, vv * t.n)
+                    }
+                }
+            };
+            if t.n == 0 {
+                return num > 0; // o olho abaixo do chão: tapa tudo
+            }
+            let (lo, hi) = (
+                ez + num.div_euclid(den),
+                ez + (num + den - 1).div_euclid(den),
+            );
+            worst = Some(worst.map_or((lo, hi), |(a, b)| (a.max(lo), b.max(hi))));
+            false
+        };
+        for (e, &level) in sw.levels.iter().enumerate() {
+            let full = if e % 2 == 0 {
+                look(level, sw.params[e / 2])
+            } else {
+                look(level, sw.params[e / 2]) || look(level, sw.params[e / 2 + 1])
+            };
+            if full {
+                return Shade::Full;
+            }
+        }
+        match worst {
+            Some((floor, ceil)) => Shade::Below {
+                floor: i64::try_from(floor).unwrap_or(i64::MAX),
+                ceil: i64::try_from(ceil).unwrap_or(i64::MAX),
+            },
+            None => Shade::Clear,
+        }
     }
 
     /// A altura da queda de quem sai de `from` e chega ao chão em `to`, em cm: a diferença entre as bases (CB10),
@@ -767,7 +971,7 @@ impl Ground {
 
 #[cfg(test)]
 mod tests {
-    use super::{Ground, GroundLevel, Slope, Strip, mid};
+    use super::{Ground, GroundLevel, Shade, Slope, Strip, mid};
     use crate::geometry::Point;
     use crate::path::{Param, inside_at};
     use proptest::prelude::*;
@@ -877,6 +1081,57 @@ mod tests {
                     Some((t, false)) => last.cmp(t) == std::cmp::Ordering::Less,
                 };
                 prop_assert_eq!(got, want, "até {:?}", last);
+            }
+        }
+
+        // o que o chão tapa numa coluna: o limiar dá, para cada altura inteira, o mesmo que comparar o raio com o
+        // chão ponto a ponto na varredura ingênua; e nenhum ponto sorteado no caminho tem o raio abaixo do chão
+        // sem que a coluna esteja tapada ali
+        #[test]
+        fn the_shade_matches_the_naive_ray(
+            levels in prop::collection::vec(
+                (prop::collection::vec((0_i32..=8, 0_i32..=8), 3..6), -300_i32..=300, any::<bool>(), (0_i32..=8, 0_i32..=8, -300_i32..=300)),
+                1..5,
+            ),
+            (ax, ay, bx, by) in (0_i32..=10, 0_i32..=10, 0_i32..=10, 0_i32..=10),
+            ez in -350_i32..=400,
+            ks in prop::collection::vec(1_i128..64, 8),
+        ) {
+            let g = Ground::new(levels.iter().map(|(pts, z, ramp, (fx, fy, zt))| {
+                let poly: Vec<Point> = pts.iter().map(|&(x, y)| p(2 * x, 2 * y)).collect();
+                let from = poly[0];
+                let to = p(2 * fx, 2 * fy);
+                let slope = if *ramp && from != to {
+                    Slope::Ramp { from, z_from: *z, to, z_to: *zt }
+                } else {
+                    Slope::Flat(*z)
+                };
+                GroundLevel::new(poly, slope)
+            }).collect());
+            let (eye, to) = (p(2 * ax, 2 * ay), p(2 * bx, 2 * by));
+            let shade = g.shade(eye, ez, to);
+            let all: Vec<usize> = (0..g.levels.len()).collect();
+            for z in -320_i32..=420 {
+                prop_assert_eq!(shade.sees(z), !g.hidden_naive(eye, ez, to, z), "z {}: {:?}", z, shade);
+                for &k in &ks {
+                    let t = Param { n: k, d: 64 };
+                    let level = g.level_at(&all, eye, to, t);
+                    if eye != to && g.under(level, eye, ez, to, z, t) {
+                        prop_assert!(!shade.sees(z), "z {} tapado em {}/64", z, k);
+                    }
+                }
+            }
+            // `sees_part`: ver um trecho de altura positiva pede ver o topo, e basta ver um centímetro abaixo dele
+            if let Shade::Below { floor, ceil } = shade {
+                prop_assert!(ceil == floor || ceil == floor + 1);
+            }
+            for (foot, top) in [(-5, 0), (0, 170), (100, 101), (-300, 400), (10, 10)] {
+                if shade.sees_part(foot, top) {
+                    prop_assert!(foot < top && shade.sees(top));
+                }
+                if foot < top && shade.sees(top - 1) {
+                    prop_assert!(shade.sees_part(foot, top));
+                }
             }
         }
 

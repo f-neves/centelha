@@ -1,4 +1,4 @@
-//! O mapa (ADR 0015, item 8): a leitura do `mapa.json`, versões 1 e 2.
+//! O mapa (ADR 0015, item 8): a leitura do `mapa.json`, versões 1, 2 e 3.
 //!
 //! O formato, tudo em centímetros inteiros, com a origem no canto do mapa:
 //!
@@ -30,8 +30,13 @@
 //! altura do chão; fora de todo piso com altura, o chão fica em 0. Quando dois pisos com altura se sobrepõem,
 //! vale o que vem depois na lista. A escada é uma rampa com um terreno difícil por cima (R73, A5).
 //!
+//! A **versão 3** (CB3, fatia 5b) só acrescenta a altura do muro: `"base": z` e `"topo": z`, os dois opcionais,
+//! em cm absolutos de −32.767 a 32.767, com a base abaixo do topo. Sem base, o muro vai até o fundo; sem topo,
+//! até o céu; sem os dois, tapa como nas versões 1 e 2. A altura só muda a visão: o muro de qualquer altura barra
+//! o caminho.
+//!
 //! A leitura é estrita: campo desconhecido, campo faltando, campo repetido, tipo errado, número com fração ou
-//! expoente, número fora da faixa, versão diferente de 1, texto vazio, muro ou beira de comprimento zero e
+//! expoente, número fora da faixa, versão fora de 1 a 3, texto vazio, muro ou beira de comprimento zero e
 //! polígono degenerado dão `GridError::Map`, sem arredondar nem saturar. Os tetos, para nenhum mapa aceito
 //! custar memória ou tempo demais: 4 MiB de texto, 16 níveis de aninhamento, 16 chaves por objeto, 1.024
 //! vértices por região, 100 mil muros mais beiras, e os muros que tapam cobrindo até `sight::MAX_CELL_IDS`
@@ -71,7 +76,7 @@ pub const MAX_LEVEL_VERTICES: usize = 4096;
 pub const MAX_SEGMENTS: usize = 100_000;
 
 /// A versão mais nova do formato. A 1 continua sendo lida.
-pub const VERSION: i64 = 2;
+pub const VERSION: i64 = 3;
 
 /// O que está errado no `mapa.json`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -97,7 +102,7 @@ pub enum MapError {
     MissingField(&'static str),
     /// O valor não é do tipo que o campo pede.
     WrongType,
-    /// `version` diferente de 1.
+    /// `version` fora de 1 a 3.
     Version,
     /// Número fora da faixa do campo (ou fora do `i32`), ponto fora do mapa, lista grande demais, ou muros que
     /// tapam cobrindo células demais da grade da visão.
@@ -704,17 +709,34 @@ impl Map {
             return Err(MapError::OutOfRange);
         }
         let (mut walls, mut hides) = (Vec::new(), Vec::new());
+        // a base e o topo do muro só existem na versão 3
+        let wall_keys: &[&str] = if version >= 3 {
+            &["de", "ate", "espessura", "tapa", "base", "topo"]
+        } else {
+            &["de", "ate", "espessura", "tapa"]
+        };
         for w in walls_in {
-            let (g, a, b) = segment(
-                w,
-                "muro",
-                &["de", "ate", "espessura", "tapa"],
-                width,
-                height,
-            )?;
+            let (g, a, b) = segment(w, "muro", wall_keys, width, height)?;
             let t = g.int("espessura", 0, 2 * crate::geometry::RADIUS_MAX)?;
             hides.push(g.flag("tapa")?);
-            walls.push(Wall::new(a, b, t).map_err(|_| MapError::OutOfRange)?);
+            let mut wall = Wall::new(a, b, t).map_err(|_| MapError::OutOfRange)?;
+            let has = |k: &str| g.0.iter().any(|(key, _)| key == k);
+            if has("base") || has("topo") {
+                let base = if has("base") {
+                    g.int("base", Z_RANGE.0, Z_RANGE.1)?
+                } else {
+                    i32::MIN
+                };
+                let top = if has("topo") {
+                    g.int("topo", Z_RANGE.0, Z_RANGE.1)?
+                } else {
+                    i32::MAX
+                };
+                wall = wall
+                    .with_heights(base, top)
+                    .map_err(|_| MapError::OutOfRange)?;
+            }
+            walls.push(wall);
         }
         let mut edges = Vec::new();
         for e in edges_in {

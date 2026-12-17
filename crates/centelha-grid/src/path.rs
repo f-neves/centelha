@@ -18,13 +18,22 @@ pub struct Wall {
     pub(crate) a: Point,
     pub(crate) b: Point,
     pub(crate) thickness: i32,
+    /// A base e o topo, em cm absolutos (CB3, fatia 5b); o muro de altura cheia vai de `i32::MIN` a `i32::MAX`.
+    pub(crate) base: i32,
+    pub(crate) top: i32,
 }
 
 impl Wall {
     /// O muro de `a` a `b` com a espessura total dada (de 0 a 2·`RADIUS_MAX`).
     pub fn new(a: Point, b: Point, thickness: i32) -> Result<Self, crate::GridError> {
         if (0..=2 * RADIUS_MAX).contains(&thickness) {
-            Ok(Self { a, b, thickness })
+            Ok(Self {
+                a,
+                b,
+                thickness,
+                base: i32::MIN,
+                top: i32::MAX,
+            })
         } else {
             Err(crate::GridError::BadRadius)
         }
@@ -43,6 +52,21 @@ impl Wall {
     /// A espessura total, em cm (a metade fica de cada lado do eixo).
     pub fn thickness(&self) -> i32 {
         self.thickness
+    }
+
+    /// O mesmo muro com base e topo, em cm absolutos, `base < top` (CB3, fatia 5b). Só a visão olha a altura: o
+    /// caminho continua barrado pelo muro inteiro, de qualquer altura.
+    pub fn with_heights(self, base: i32, top: i32) -> Result<Self, crate::GridError> {
+        if base < top {
+            Ok(Self { base, top, ..self })
+        } else {
+            Err(crate::GridError::BadHeight)
+        }
+    }
+
+    /// A base e o topo, em cm absolutos; `None` no muro de altura cheia.
+    pub fn heights(&self) -> Option<(i32, i32)> {
+        (self.base != i32::MIN || self.top != i32::MAX).then_some((self.base, self.top))
     }
 }
 

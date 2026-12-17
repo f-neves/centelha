@@ -18,10 +18,14 @@
 //! ela só escolhe quais muros testar.
 
 use crate::geometry::{COORD_MAX, Point, dist2_segment_segment};
+use crate::ground::{Ground, Shade};
 use crate::path::Wall;
 
 /// O lado da célula da grade, em centímetros.
 const CELL: i64 = 200;
+
+/// O teto das alturas na conta do muro com base e topo, em cm.
+const HEIGHT_CLAMP: i32 = 1 << 20;
 
 /// As colunas da silhueta.
 const COLUMNS: i64 = 7;
@@ -175,6 +179,21 @@ impl Sight {
 
     /// Nenhum muro tapa o segmento de `from` a `to`.
     pub fn clear(&self, from: Point, to: Point) -> bool {
+        self.clear_with(from, to, |w| Self::blocks(w, from, to))
+    }
+
+    /// Nenhum muro tapa o raio do olho em `eye`, à altura `ez` (cm absolutos), ao ponto `to` à altura `z`: o muro
+    /// de altura cheia tapa como em [`Sight::clear`], e o de base e topo só onde o raio está entre os dois.
+    fn clear_at(&self, eye: Point, ez: i32, to: Point, z: i32) -> bool {
+        self.clear_with(eye, to, |w| match w.heights() {
+            None => Self::blocks(w, eye, to),
+            Some(_) => hides_between(w, eye, ez, to, z),
+        })
+    }
+
+    /// Nenhum dos muros que podem encostar no segmento de `from` a `to` (pela grade e pela caixa) passa em
+    /// `hides`.
+    fn clear_with(&self, from: Point, to: Point, hides: impl Fn(&Wall) -> bool) -> bool {
         if self.cols == 0 {
             return true;
         }
@@ -231,7 +250,7 @@ impl Sight {
                     if bx1 < lo_x || bx0 > hi_x || by1 < lo_y || by0 > hi_y {
                         continue;
                     }
-                    if Self::blocks(w, from, to) {
+                    if hides(w) {
                         return false;
                     }
                 }
@@ -293,6 +312,18 @@ impl Sight {
     /// Do olho em `eye`, alguma coluna da silhueta da base redonda de centro `center` e raio `radius` está à
     /// vista.
     fn sees_one_way(&self, eye: Point, center: Point, radius: i32) -> bool {
+        self.any_column(eye, center, radius, |q| self.clear(eye, q))
+    }
+
+    /// Alguma coluna da silhueta da base redonda de centro `center` e raio `radius`, vista de `eye`, passa em
+    /// `visible`.
+    fn any_column(
+        &self,
+        eye: Point,
+        center: Point,
+        radius: i32,
+        visible: impl Fn(Point) -> bool,
+    ) -> bool {
         let (dx, dy) = (
             i64::from(center.x()) - i64::from(eye.x()),
             i64::from(center.y()) - i64::from(eye.y()),
@@ -321,7 +352,7 @@ impl Sight {
             ) else {
                 return false;
             };
-            Point::new(x, y).is_ok_and(|q| self.clear(eye, q))
+            Point::new(x, y).is_ok_and(&visible)
         })
     }
 
@@ -330,6 +361,141 @@ impl Sight {
     pub fn sees(&self, a: Point, radius_a: i32, b: Point, radius_b: i32) -> bool {
         self.sees_one_way(a, b, radius_b) || self.sees_one_way(b, a, radius_a)
     }
+
+    /// CB3 com altura (fatia 5b): `a` vê `b` se do olho de `a`, no topo da peça (R73, A1), algum dos 49 pontos
+    /// da silhueta de `b` está à vista: as 7 colunas de [`Sight::sees`], cada uma com 7 alturas inteiras do pé
+    /// ao topo ([`column_heights`]). O raio a um ponto é barrado pelo muro de altura cheia que ele toca, pelo
+    /// muro de base e topo onde passa entre os dois, e pelo chão onde passa abaixo dele ([`Ground::shade`]). As
+    /// duas se veem se uma vê a outra. Sem chão (ou com o chão plano) e sem muro com altura, a resposta é a de
+    /// [`Sight::sees`].
+    ///
+    /// O pé de cada peça é levantado, se preciso, ao chão exato no centro arredondado para cima
+    /// ([`Ground::surface_ceil`]): a visão usa o chão exato, e o pé de quem está de pé numa rampa, pelo
+    /// `floor_at`, fica até 1 cm abaixo dele. Como a altura mínima é 1 cm, isso só protege quem passar um pé mais
+    /// baixo que o chão.
+    pub fn sees_with_height(&self, ground: Option<&Ground>, a: Viewer, b: Viewer) -> bool {
+        let g = ground.filter(|g| !g.is_flat());
+        if g.is_none() && !self.walls.iter().any(|w| w.heights().is_some()) {
+            return self.sees(a.pos, a.radius, b.pos, b.radius);
+        }
+        let foot = |v: Viewer| g.map_or(v.foot, |g| v.foot.max(g.surface_ceil(v.pos)));
+        let one_way = |from: Viewer, to: Viewer| {
+            let ez = foot(from).saturating_add(from.height);
+            let heights = column_heights(foot(to), to.height);
+            self.any_column(from.pos, to.pos, to.radius, |q| {
+                let shade = g.map_or(Shade::Clear, |g| g.shade(from.pos, ez, q));
+                heights
+                    .iter()
+                    .any(|&z| shade.sees(z) && self.clear_at(from.pos, ez, q, z))
+            })
+        };
+        one_way(a, b) || one_way(b, a)
+    }
+}
+
+/// As 7 alturas de uma coluna da silhueta, do pé `foot` com o corpo de altura `height`: os meios de 7 faixas
+/// iguais, `foot + (2k + 1)·height / 14`, arredondados ao inteiro mais perto, com o meio para cima.
+pub fn column_heights(foot: i32, height: i32) -> [i32; 7] {
+    let (f, h) = (i64::from(foot), i64::from(height.max(1)));
+    core::array::from_fn(|k| {
+        let k = i64::try_from(k).unwrap_or(0);
+        i32::try_from(f + ((2 * k + 1) * h + 7).div_euclid(14)).unwrap_or(i32::MAX)
+    })
+}
+
+/// O muro de base e topo tapa o raio do olho (`eye`, `ez`) ao ponto (`to`, `z`): algum ponto do raio com a
+/// altura entre a base e o topo (fechados) fica a meia espessura do eixo ou menos. A altura do raio é linear,
+/// então esses pontos são um pedaço `[lo, hi]` dele; e a distância ao eixo, ao longo do raio, é convexa: se as
+/// pontas do pedaço ficam longe, o mais perto fica no meio dele, onde o raio cruza o eixo ou passa mais perto de
+/// uma ponta do eixo. Tudo em inteiros, sem raiz.
+fn hides_between(w: &Wall, eye: Point, ez: i32, to: Point, z: i32) -> bool {
+    // as alturas presas a ±2^20 cm (o mapa vai a ±32.767): a ordem entre elas não muda, e as contas abaixo cabem
+    // no `i128` (diferenças de altura até 2^21, produtos até cerca de 2^108)
+    let clamp = |v: i32| i128::from(v.clamp(-HEIGHT_CLAMP, HEIGHT_CLAMP));
+    let (base, top) = (clamp(w.base), clamp(w.top));
+    let (ez, dz) = (clamp(ez), clamp(z) - clamp(ez));
+    // o pedaço [lo / d, hi / d] de t, com d > 0
+    let (mut lo, mut hi, d) = if dz == 0 {
+        if base <= ez && ez <= top {
+            (0, 1, 1)
+        } else {
+            return false;
+        }
+    } else if dz > 0 {
+        (base - ez, top - ez, dz)
+    } else {
+        (ez - top, ez - base, -dz)
+    };
+    lo = lo.max(0);
+    hi = hi.min(d);
+    if lo > hi {
+        return false;
+    }
+    let v = |p: Point| (i128::from(p.x()), i128::from(p.y()));
+    let ((ex, ey), (qx, qy), (ax, ay), (bx, by)) = (v(eye), v(to), v(w.a), v(w.b));
+    let (rx, ry) = (qx - ex, qy - ey);
+    let (abx, aby) = (bx - ax, by - ay);
+    let th = i128::from(w.thickness);
+    let th2 = th * th;
+    // a ponta do pedaço em t = n / d, vezes d, perto do eixo: 4·dist² <= th²
+    let near = |n: i128| {
+        let (px, py) = (ex * d + rx * n, ey * d + ry * n);
+        let (vx, vy) = (px - ax * d, py - ay * d);
+        let len2 = abx * abx + aby * aby;
+        let u = vx * abx + vy * aby;
+        if len2 == 0 || u <= 0 {
+            return 4 * (vx * vx + vy * vy) <= th2 * d * d;
+        }
+        if u >= len2 * d {
+            let (wx, wy) = (px - bx * d, py - by * d);
+            return 4 * (wx * wx + wy * wy) <= th2 * d * d;
+        }
+        let c = vx * aby - vy * abx;
+        4 * c * c <= th2 * d * d * len2
+    };
+    if near(lo) || near(hi) {
+        return true;
+    }
+    // `n / m` (com m > 0) dentro de [lo / d, hi / d]
+    let within = |n: i128, m: i128| n * d >= lo * m && n * d <= hi * m;
+    // o raio cruza o eixo
+    let den = rx * aby - ry * abx;
+    if den != 0 {
+        let (aex, aey) = (ax - ex, ay - ey);
+        let (tn, sn) = (aex * aby - aey * abx, aex * ry - aey * rx);
+        let (tn, sn, den) = if den > 0 {
+            (tn, sn, den)
+        } else {
+            (-tn, -sn, -den)
+        };
+        if (0..=den).contains(&sn) && within(tn, den) {
+            return true;
+        }
+    }
+    // o raio passa mais perto de uma ponta do eixo no meio do pedaço
+    let rr = rx * rx + ry * ry;
+    rr > 0
+        && [(ax, ay), (bx, by)].iter().any(|&(px, py)| {
+            let (x, y) = (px - ex, py - ey);
+            let c = x * ry - y * rx;
+            within(x * rx + y * ry, rr) && 4 * c * c <= th2 * rr
+        })
+}
+
+/// Uma peça para a visão com altura: o centro e o raio da base, o pé (a altura absoluta da base, em cm) e a
+/// altura do corpo (de pé, ou caída pela [`lying_height`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Viewer {
+    pub pos: Point,
+    pub radius: i32,
+    pub foot: i32,
+    pub height: i32,
+}
+
+/// A altura da peça caída (R73, A2): a menor entre a largura, o comprimento e a altura da ficha, no mínimo
+/// 1 cm.
+pub fn lying_height(width: i32, length: i32, height: i32) -> i32 {
+    width.min(length).min(height).max(1)
 }
 
 type P = (i128, i128);
@@ -391,4 +557,80 @@ fn blocks_scaled(w: &Wall, p: P, q: P, scale: i128) -> bool {
         || near_s(q, a, b, t2)
         || near_s(a, p, q, t2)
         || near_s(b, p, q, t2)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{blocks_scaled, hides_between};
+    use crate::geometry::Point;
+    use crate::path::Wall;
+    use proptest::prelude::*;
+
+    #[allow(clippy::panic)]
+    fn p(x: i32, y: i32) -> Point {
+        Point::new(x, y).unwrap_or_else(|_| panic!("ponto"))
+    }
+
+    proptest! {
+        #![proptest_config(ProptestConfig::with_cases(20_000))]
+
+        // o muro de base e topo tapa o raio exatamente quando o pedaço do raio entre a base e o topo (achado à
+        // parte, em frações) encosta na cápsula do muro, pela conta escalada da área
+        #[test]
+        fn a_wall_with_heights_hides_the_part_of_the_ray_between_them(
+            (ax, ay, bx, by) in (0_i32..=12, 0_i32..=12, 0_i32..=12, 0_i32..=12),
+            (ex, ey, qx, qy) in (0_i32..=12, 0_i32..=12, 0_i32..=12, 0_i32..=12),
+            thickness in 0_i32..=6,
+            (base, span) in (-20_i32..=20, 1_i32..=20),
+            (ez, z) in (-25_i32..=25, -25_i32..=25),
+        ) {
+            if (ax, ay) == (bx, by) {
+                return Ok(());
+            }
+            #[allow(clippy::panic)]
+            let w = Wall::new(p(ax, ay), p(bx, by), thickness)
+                .and_then(|w| w.with_heights(base, base + span))
+                .unwrap_or_else(|_| panic!("muro"));
+            let (e, q) = (p(ex, ey), p(qx, qy));
+            // t em [lo/d, hi/d], pelas duas desigualdades da altura, uma a uma
+            let (top, dz) = (base + span, z - ez);
+            let ts: Vec<(i32, i32)> = (0..=2 * 60)
+                .map(|k| (k, 2 * 60))
+                .filter(|&(n, d)| {
+                    let alt2 = ez * d + dz * n; // altura · d
+                    base * d <= alt2 && alt2 <= top * d
+                })
+                .collect();
+            let want_coarse = ts.iter().any(|&(n, d)| {
+                let s = |v: Point, o: Point, n: i32| (
+                    i128::from(o.x()) * i128::from(d) + i128::from(v.x() - o.x()) * i128::from(n),
+                    i128::from(o.y()) * i128::from(d) + i128::from(v.y() - o.y()) * i128::from(n),
+                );
+                let pt = s(q, e, n);
+                blocks_scaled(&w, pt, pt, i128::from(d))
+            });
+            // o pedaço exato
+            let (lo, hi, d) = if dz == 0 {
+                if base <= ez && ez <= top { (0, 1, 1) } else { (1, 0, 1) }
+            } else if dz > 0 {
+                (base - ez, top - ez, dz)
+            } else {
+                (ez - top, ez - base, -dz)
+            };
+            let (lo, hi) = (lo.max(0), hi.min(d));
+            let want = lo <= hi && {
+                let s = |n: i32| (
+                    i128::from(e.x()) * i128::from(d) + i128::from(q.x() - e.x()) * i128::from(n),
+                    i128::from(e.y()) * i128::from(d) + i128::from(q.y() - e.y()) * i128::from(n),
+                );
+                blocks_scaled(&w, s(lo), s(hi), i128::from(d))
+            };
+            let got = hides_between(&w, e, ez, q, z);
+            prop_assert_eq!(got, want);
+            // um ponto sorteado do raio que encosta já tapa
+            if want_coarse {
+                prop_assert!(got);
+            }
+        }
+    }
 }
