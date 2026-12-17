@@ -5308,6 +5308,14 @@ async function checkGridMove(page, say, STATE) {
   };
   const ruler = () => page.eval("(() => { const e = document.getElementById('grid-regua'); return e && !e.hidden ? { nome: e.dataset.nome, ok: e.dataset.ok } : null; })()");
   let s = await page.eval(STATE);
+  // A visão do motor (G007): ao abrir, todos os pares uma vez; cada lado vê as próprias peças; a névoa tem o que
+  // se vê agora e o nunca visto (a névoa olha até 12 m de cada peça do jogador).
+  {
+    const n = s.pecas_cm.length;
+    if (s.visao.vezes === 0 && s.visao.pares !== n * (n - 1) / 2) say(`ao abrir, a visão fez ${s.visao.pares} pares, e são ${n * (n - 1) / 2}`);
+    for (let k = 0; k < n; k++) if (s.vistas[s.corpos[k][0]][k] !== 1) say(`o lado ${s.corpos[k][0]} não vê a própria peça ${k}`);
+    if (!(s.visao.nevoa[2] > 0 && s.visao.nevoa[0] > 0)) say(`a névoa não tem o visível e o nunca visto: ${JSON.stringify(s.visao.nevoa)}`);
+  }
   if (s.selecionada === null) {
     // A prova geral da página pode ter apertado Esc (que solta a peça): o clique no cartão escolhe de novo.
     for (let k = 0; k < s.pecas_cm.length && s.selecionada === null; k++) {
@@ -5351,6 +5359,10 @@ async function checkGridMove(page, say, STATE) {
     if (!plan || plan.tipo !== 'ir' || JSON.stringify(plan.pontos.at(-1)) !== JSON.stringify(st.rota.ate)) say(`a ordem guardada não é a do caminho aceito: ${JSON.stringify(plan)} contra ${JSON.stringify(st.rota.ate)}`);
     if (kept.andando || JSON.stringify(kept.pecas_cm) !== JSON.stringify(st.pecas_cm)) say('o clique no chão moveu a peça antes do Tick');
     const done = await tick();
+    // só a peça que andou refaz os pares dela: n - 1 (CONTRACTS, `sight`), e a névoa é refeita uma vez
+    const nn = done.pecas_cm.length;
+    if (done.visao.vezes !== st.visao.vezes + 1) say(`depois do Tick a visão rodou ${done.visao.vezes - st.visao.vezes} vezes`);
+    if (done.visao.pares > nn - 1) say(`depois do Tick de uma peça, a visão refez ${done.visao.pares} pares (o máximo é ${nn - 1})`);
     if (JSON.stringify(done.pecas_cm[sel]) !== JSON.stringify(st.rota.ate)) say(`a peça parou em ${JSON.stringify(done.pecas_cm[sel])}, e o motor aceitou ${JSON.stringify(st.rota.ate)}`);
     if (done.planos.some((p) => p.peca === sel)) say(`a ordem não acabou com a peça no ponto: ${JSON.stringify(done.planos)}`);
     moved = done;
@@ -5362,13 +5374,13 @@ async function checkGridMove(page, say, STATE) {
   await new Promise((ok) => setTimeout(ok, 1500));
   const b = await page.eval(STATE);
   if (b.quadros !== a.quadros) say(`depois de andar, a cena seguiu pintando (${b.quadros - a.quadros} quadros em 1,5 s)`);
-  // Sem lugar: ao lado de outra peça, a menos que a soma das bases. Só as de pé que quem anda vê (do mesmo lado,
-  // ou a até 9 m do ponto de visão da cena, 1170, 690): caída não barra (CB5), e a régua não revela quem o jogador
-  // não vê (CB8).
+  // Sem lugar: ao lado de outra peça, a menos que a soma das bases. Só as de pé que o lado de quem anda vê (do
+  // mesmo lado, ou vista por alguma peça do lado, pelo `sees` do motor, em `vistas`): caída não barra (CB5), e a
+  // régua não revela quem o jogador não vê (CB8).
   s = b;
   const names = await page.eval("JSON.parse(document.getElementById('grid-dados').textContent).artes.map((a) => a.nome)");
   const nameOf = (k) => names[k % names.length];
-  const seen = (k) => s.corpos[k][0] === s.corpos[sel][0] || Math.hypot(s.pecas_cm[k][0] - 1170, s.pecas_cm[k][1] - 690) <= 900;
+  const seen = (k) => s.vistas[s.corpos[sel][0]][k] === 1;
   const blocks = (k) => s.corpos[k][1] === 1 && seen(k);
   for (let k = 0; k < s.pecas_cm.length; k++) {
     if (k === sel || blocks(k)) continue;

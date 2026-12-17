@@ -1,0 +1,351 @@
+//! A visão do motor na tela (tarefa G007): o `Sight` do `centelha-grid` (CB3, plana: todo muro tapa da base ao
+//! topo) decide quem vê quem e o que cada peça vê do chão.
+//!
+//! - Só os muros da cena tapam a visão. A beira de plataforma não tapa enquanto não houver altura (CONTRACTS,
+//!   `sight`), e a borda do mapa não tapa nada lá dentro; as duas seguem barrando só o caminho.
+//! - Quem vê quem: a tabela dos pares sai do `sees` do motor uma vez ao abrir. Depois, quando peças andam, só os
+//!   pares de quem andou são refeitos (n − 1 por peça), nunca todos a cada quadro (aviso do CONTRACTS).
+//! - Um lado vê uma peça se ela é do lado ou se alguma peça do lado a vê. A régua só conta como barreira quem o
+//!   lado de quem anda vê (CB8); no Tick, o motor conta com todas.
+//! - A névoa é a do jogador (lado 0): a célula de 25 cm está visível agora se o raio do olho de alguma peça do
+//!   lado até o centro dela está livre (`clear`), até [`FOG_RADIUS_CM`]; já vista se esteve visível alguma vez
+//!   nesta página; senão, nunca vista. Cada peça guarda as células que vê, e só a que andou refaz as dela.
+
+use centelha_grid::Point;
+use centelha_grid::sight::Sight;
+
+use crate::board::{Board, point};
+use crate::fog;
+use crate::scene::{Scene, TOKEN_R_CM};
+
+/// Até onde a névoa olha de cada peça, em cm. A visão entre peças não tem distância máxima (CB3); a névoa tem,
+/// pelo custo: um raio por célula de 25 cm dentro do círculo.
+pub const FOG_RADIUS_CM: i32 = 1200;
+
+/// Os três estados da névoa, no byte da textura.
+pub const NEVER: u8 = 0;
+pub const SEEN: u8 = 128;
+pub const NOW: u8 = 255;
+
+/// O raio da base em cm a partir do raio da ficha em metros: arredondado para cima, no mínimo 1 cm. Com raio 0 o
+/// olho encostado na face de um muro fica cego (CONTRACTS, `sight`).
+pub fn base_radius_cm(radius_m: f32) -> i32 {
+    (libm::ceilf(radius_m * 100.0 - 1e-3) as i32).max(1)
+}
+
+#[derive(Debug, Clone)]
+pub struct Vision {
+    sight: Sight,
+    eyes: Vec<Option<Point>>,
+    sides: Vec<u32>,
+    radius: i32,
+    /// `pairs[i * n + j]`: as peças `i` e `j` se veem (simétrica).
+    pairs: Vec<bool>,
+    /// As células da névoa que cada peça do lado 0 vê (vazio para as do outro lado).
+    cells: Vec<Vec<u32>>,
+    /// As células que o lado 0 já viu alguma vez.
+    ever: Vec<bool>,
+    /// Quantos `sees` e quantos `clear` a última atualização pediu ao motor (para a medida).
+    pub last_sees: u32,
+    pub last_clear: u32,
+}
+
+impl Vision {
+    /// Monta a visão da cena: todos os pares e a névoa de cada peça do jogador, uma vez.
+    pub fn new(scene: &Scene, board: &Board) -> Self {
+        let n = scene.pieces.len();
+        let mut v = Self {
+            sight: Sight::new(board.scene_walls()),
+            eyes: scene.pieces.iter().map(|p| point(p.cm)).collect(),
+            sides: scene.pieces.iter().map(|p| p.side).collect(),
+            radius: base_radius_cm(TOKEN_R_CM as f32 / 100.0),
+            pairs: vec![false; n * n],
+            cells: vec![Vec::new(); n],
+            ever: vec![false; fog::size().0 * fog::size().1],
+            last_sees: 0,
+            last_clear: 0,
+        };
+        v.recompute_all();
+        v
+    }
+
+    /// Refaz todos os pares e toda a névoa. Só para abrir a página (e para a mutação da medida).
+    pub fn recompute_all(&mut self) {
+        let n = self.eyes.len();
+        self.last_sees = 0;
+        self.last_clear = 0;
+        for i in 0..n {
+            for j in i + 1..n {
+                self.pair(i, j);
+            }
+            self.fog_of(i);
+        }
+        self.mark_ever();
+    }
+
+    /// As peças `moved` andaram: lê as posições novas e refaz só os pares delas (n − 1 cada, sem repetir o par de
+    /// duas que andaram) e a névoa delas.
+    pub fn moved(&mut self, scene: &Scene, moved: &[usize]) {
+        self.last_sees = 0;
+        self.last_clear = 0;
+        let n = self.eyes.len();
+        for &k in moved {
+            if let Some(p) = scene.pieces.get(k) {
+                self.eyes[k] = point(p.cm);
+            }
+        }
+        for (a, &k) in moved.iter().enumerate() {
+            if k >= n {
+                continue;
+            }
+            for j in 0..n {
+                // o par de duas que andaram é feito uma vez só, pela primeira da lista
+                if j == k || moved[..a].contains(&j) {
+                    continue;
+                }
+                self.pair(k, j);
+            }
+            self.fog_of(k);
+        }
+        self.mark_ever();
+    }
+
+    fn pair(&mut self, i: usize, j: usize) {
+        let n = self.eyes.len();
+        let seen = match (self.eyes[i], self.eyes[j]) {
+            (Some(a), Some(b)) => {
+                self.last_sees += 1;
+                self.sight.sees(a, self.radius, b, self.radius)
+            }
+            _ => false,
+        };
+        self.pairs[i * n + j] = seen;
+        self.pairs[j * n + i] = seen;
+    }
+
+    /// As células que a peça `i` vê, se ela é do jogador.
+    fn fog_of(&mut self, i: usize) {
+        self.cells[i].clear();
+        let Some(eye) = self.eyes[i].filter(|_| self.sides[i] == 0) else {
+            return;
+        };
+        let (w, h) = fog::size();
+        let step = fog::CELL_CM;
+        let (ex, ey) = (eye.x(), eye.y());
+        let r = FOG_RADIUS_CM;
+        let (i0, i1) = (
+            ((ex - r) / step).max(0),
+            ((ex + r) / step).min(w as i32 - 1),
+        );
+        let (j0, j1) = (
+            ((ey - r) / step).max(0),
+            ((ey + r) / step).min(h as i32 - 1),
+        );
+        let mut out = Vec::new();
+        for j in j0..=j1 {
+            for c in i0..=i1 {
+                let (x, y) = fog::cell_center(c, j);
+                let (dx, dy) = (i64::from(x - ex), i64::from(y - ey));
+                if dx * dx + dy * dy > i64::from(r) * i64::from(r) {
+                    continue;
+                }
+                let Some(q) = point((x, y)) else { continue };
+                self.last_clear += 1;
+                if self.sight.clear(eye, q) {
+                    out.push((j as usize * w + c as usize) as u32);
+                }
+            }
+        }
+        self.cells[i] = out;
+    }
+
+    fn mark_ever(&mut self) {
+        for list in &self.cells {
+            for &c in list {
+                self.ever[c as usize] = true;
+            }
+        }
+    }
+
+    /// As peças `i` e `j` se veem (CB3).
+    pub fn sees(&self, i: usize, j: usize) -> bool {
+        let n = self.eyes.len();
+        i != j && i < n && j < n && self.pairs[i * n + j]
+    }
+
+    /// O lado `side` vê a peça `j`: ela é do lado, ou alguma peça do lado a vê.
+    pub fn side_sees(&self, side: u32, j: usize) -> bool {
+        self.sides.get(j) == Some(&side)
+            || (0..self.eyes.len()).any(|i| self.sides[i] == side && self.sees(i, j))
+    }
+
+    /// O que o lado `side` vê de cada peça, na ordem da cena.
+    pub fn seen_by(&self, side: u32) -> Vec<bool> {
+        (0..self.eyes.len())
+            .map(|j| self.side_sees(side, j))
+            .collect()
+    }
+
+    /// A névoa do jogador, um byte por célula: [`NOW`], [`SEEN`] ou [`NEVER`].
+    pub fn fog(&self) -> Vec<u8> {
+        let mut out: Vec<u8> = self
+            .ever
+            .iter()
+            .map(|&e| if e { SEEN } else { NEVER })
+            .collect();
+        for list in &self.cells {
+            for &c in list {
+                out[c as usize] = NOW;
+            }
+        }
+        out
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::scene::{self, Wall};
+
+    /// Uma cena de duas ou três peças, sem muros, beiras nem lama, com um muro opcional.
+    fn bare(n: usize) -> Scene {
+        let arts: Vec<scene::Art> = (0..60)
+            .map(|i| scene::Art {
+                name: format!("c{i}"),
+                width: 600,
+                height: 400,
+            })
+            .collect();
+        let mut s = scene::fixed(n, &arts);
+        s.walls.clear();
+        s.ledges.clear();
+        s.difficult.clear();
+        s
+    }
+
+    fn wall(a: (f32, f32), b: (f32, f32)) -> Wall {
+        Wall {
+            a,
+            b,
+            thickness: 0.2,
+            height: 2.0,
+            base: 0.0,
+        }
+    }
+
+    #[test]
+    fn the_base_radius_rounds_up_to_at_least_one_cm() {
+        assert_eq!(base_radius_cm(0.5), 50);
+        assert_eq!(base_radius_cm(0.501), 51);
+        assert_eq!(base_radius_cm(0.0025), 1);
+        assert_eq!(base_radius_cm(0.0), 1);
+    }
+
+    #[test]
+    fn a_wall_hides_and_only_the_movers_pairs_are_redone() {
+        let mut s = bare(3);
+        s.pieces[0].cm = (500, 1000);
+        s.pieces[1].cm = (1500, 1000);
+        s.pieces[2].cm = (1000, 400);
+        // um muro de 4 m entre a 0 e a 1, que não tapa a 2
+        s.walls.push(wall((10.0, 8.0), (10.0, 12.0)));
+        let b = Board::new(&s);
+        let mut v = Vision::new(&s, &b);
+        assert!(!v.sees(0, 1), "o muro tapa");
+        assert!(v.sees(0, 2) && v.sees(1, 2));
+        assert_eq!(v.last_sees, 3, "abrir faz todos os pares");
+        // o lado do jogador (0 e 2) vê a 1 pela 2; o mestre só tem a 1, e o muro tapa a 0 dela
+        assert!(v.side_sees(0, 1), "a 2, do jogador, vê a 1");
+        assert!(!v.side_sees(1, 0), "a 1 é a única do mestre, e o muro tapa");
+        // a 1 dá a volta no muro
+        s.pieces[1].cm = (1000, 1500);
+        v.moved(&s, &[1]);
+        assert_eq!(v.last_sees, 2, "só os n − 1 pares de quem andou");
+        assert!(v.sees(0, 1));
+        assert!(v.side_sees(1, 0));
+    }
+
+    #[test]
+    fn the_ruler_only_counts_what_the_movers_side_sees() {
+        let mut s = bare(3);
+        s.pieces[0].cm = (500, 1000);
+        s.pieces[1].cm = (1500, 1000);
+        s.pieces[2].cm = (1000, 400);
+        s.walls.push(wall((10.0, 8.0), (10.0, 12.0)));
+        let mut b = Board::new(&s);
+        let v = Vision::new(&s, &b);
+        b.set_seen(0, v.seen_by(0));
+        b.set_seen(1, v.seen_by(1));
+        // o mestre (a 1) não vê a 0 atrás do muro: ela não aparece entre o que barra a régua dele (CB8)
+        assert_eq!(b.blocker_ids(&s, 1), vec![2]);
+        // o jogador vê a 1 pela 2: a 0 conta com as duas
+        assert_eq!(b.blocker_ids(&s, 0), vec![1, 2]);
+    }
+
+    #[test]
+    fn the_fog_stops_at_walls_and_remembers() {
+        let mut s = bare(1);
+        s.pieces[0].cm = (500, 1000);
+        s.walls.push(wall((8.0, 5.0), (8.0, 15.0)));
+        let b = Board::new(&s);
+        let mut v = Vision::new(&s, &b);
+        let f = v.fog();
+        let (w, _) = fog::size();
+        let at = |f: &[u8], x_cm: i32, y_cm: i32| {
+            f[(y_cm / fog::CELL_CM) as usize * w + (x_cm / fog::CELL_CM) as usize]
+        };
+        assert_eq!(at(&f, 700, 1000), NOW, "antes do muro");
+        assert_eq!(at(&f, 900, 1000), NEVER, "atrás do muro");
+        assert_eq!(at(&f, 500, 400), NOW, "ao lado, sem muro no meio");
+        assert_eq!(at(&f, 2500, 1000), NEVER, "além do alcance da névoa");
+        // a peça sai: o que ela via fica como já visto
+        s.pieces[0].cm = (2000, 1000);
+        v.moved(&s, &[0]);
+        let f = v.fog();
+        assert_eq!(at(&f, 500, 400), SEEN);
+        assert_eq!(at(&f, 2500, 1000), NOW);
+    }
+
+    #[test]
+    fn two_movers_share_their_pair_once() {
+        let s = bare(4);
+        let b = Board::new(&s);
+        let mut v = Vision::new(&s, &b);
+        assert_eq!(v.last_sees, 6);
+        v.moved(&s, &[0, 1]);
+        assert_eq!(
+            v.last_sees,
+            3 + 2,
+            "3 pares da primeira, 2 da segunda (sem repetir o par das duas)"
+        );
+    }
+
+    /// A medida no nativo: `cargo test --release -p centelha-grid-view vision::tests::cost -- --ignored --nocapture`.
+    #[test]
+    #[ignore = "medida, não prova"]
+    fn cost() {
+        for n in [30, 60] {
+            let arts: Vec<scene::Art> = (0..60)
+                .map(|i| scene::Art {
+                    name: format!("c{i}"),
+                    width: 600,
+                    height: 400,
+                })
+                .collect();
+            let s = scene::fixed(n, &arts);
+            let b = Board::new(&s);
+            let t = std::time::Instant::now();
+            let mut v = Vision::new(&s, &b);
+            let open = t.elapsed();
+            let (sees, clear) = (v.last_sees, v.last_clear);
+            let t = std::time::Instant::now();
+            let moved: Vec<usize> = (0..n).step_by(2).collect();
+            v.moved(&s, &moved);
+            let tick = t.elapsed();
+            println!(
+                "{n} peças: abrir {open:?} ({sees} pares, {clear} raios); metade anda {tick:?} ({} pares, {} raios)",
+                v.last_sees, v.last_clear
+            );
+        }
+    }
+}

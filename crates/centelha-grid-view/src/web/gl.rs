@@ -111,8 +111,8 @@ pub(crate) struct Renderer {
     pub(crate) layer: i32,
     art_ready: Vec<bool>,
     art_mips: bool,
-    /// A névoa fica presa na unidade 2; guardada aqui para o objeto viver tanto quanto o desenhista.
-    _tex_fog: WebGlTexture,
+    /// A névoa fica presa na unidade 2 (RG8: a névoa e o terreno difícil); reescrita quando a visão muda.
+    tex_fog: WebGlTexture,
     area_locs: Option<(
         WebGlUniformLocation,
         WebGlUniformLocation,
@@ -225,6 +225,7 @@ impl Renderer {
         layers: usize,
         aa: Aa,
         aniso: f32,
+        fog: &[u8],
     ) -> Result<Self, JsValue> {
         let gl = &raw;
         let parallel = gl
@@ -331,7 +332,7 @@ impl Renderer {
             h as i32,
             G::RG,
             G::UNSIGNED_BYTE,
-            Some(&crate::fog::texels(&scene.difficult)),
+            Some(&crate::fog::texels(&scene.difficult, fog)),
         )?;
         gl.pixel_storei(G::UNPACK_ALIGNMENT, 4);
         bytes_tex += (w * h * 2) as f64 + 4.0;
@@ -358,7 +359,7 @@ impl Renderer {
             layer,
             art_ready: vec![false; layers],
             art_mips: false,
-            _tex_fog: tex_fog,
+            tex_fog,
             area_locs: None,
             aniso,
             samples,
@@ -473,6 +474,28 @@ impl Renderer {
         gl.uniform4fv_with_f32_array(Some(la), &a);
         gl.uniform4fv_with_f32_array(Some(lb), &b);
         gl.uniform1i(Some(ln), n as i32);
+    }
+
+    /// Reescreve a névoa (um byte por célula, da visão do motor) com o terreno difícil no segundo canal.
+    pub(crate) fn set_fog(&self, scene: &Scene, fog: &[u8]) -> Result<(), JsValue> {
+        let gl = self.gl.c();
+        let (w, h) = crate::fog::size();
+        gl.active_texture(G::TEXTURE2);
+        gl.bind_texture(G::TEXTURE_2D, Some(&self.tex_fog));
+        gl.pixel_storei(G::UNPACK_ALIGNMENT, 1);
+        gl.tex_sub_image_2d_with_i32_and_i32_and_u32_and_type_and_opt_u8_array(
+            G::TEXTURE_2D,
+            0,
+            0,
+            0,
+            w as i32,
+            h as i32,
+            G::RG,
+            G::UNSIGNED_BYTE,
+            Some(&crate::fog::texels(&scene.difficult, fog)),
+        )?;
+        gl.pixel_storei(G::UNPACK_ALIGNMENT, 4);
+        Ok(())
     }
 
     /// Reescreve o caminho fantasma (o buffer cresce se precisar).
