@@ -79,6 +79,9 @@ pub struct Board {
     rows: i32,
     blocked: Vec<bool>,
     hard: Vec<bool>,
+    /// O que cada lado vê de cada peça (`seen[lado][peça]`), da visão do motor (CB3, `vision`). Sem visão
+    /// posta, tudo conta como visto.
+    seen: [Vec<bool>; 2],
 }
 
 /// Um trecho que barra, em metros, com a distância mínima do centro da peça até ele, em cm.
@@ -163,37 +166,57 @@ impl Board {
             rows,
             blocked,
             hard,
+            seen: [Vec::new(), Vec::new()],
         }
+    }
+
+    /// Os muros da cena, sem as beiras nem a borda do mapa: os que tapam a visão (CB3, plana). A beira só tapa
+    /// quando houver altura (CONTRACTS, `sight`).
+    pub fn scene_walls(&self) -> &[Wall] {
+        &self.walls[..self.scene_walls]
+    }
+
+    /// Põe o que o lado `side` (0 ou 1) vê de cada peça, na ordem da cena.
+    pub fn set_seen(&mut self, side: u32, seen: Vec<bool>) {
+        if let Some(s) = self.seen.get_mut(side as usize) {
+            *s = seen;
+        }
+    }
+
+    fn side_sees(&self, side: u32, piece: usize) -> bool {
+        self.seen
+            .get(side as usize)
+            .and_then(|s| s.get(piece))
+            .copied()
+            .unwrap_or(true)
     }
 
     /// As outras peças, como o motor as lê (círculos), na ordem da cena sem a que anda.
     /// As peças que barram o caminho de `mover` na conta da tela: as outras, de pé (caída não barra, CB5), menos
-    /// as do outro lado que quem anda não vê agora (CB8: a régua não revela quem o jogador não vê; no Tick, o
-    /// motor conta com todas).
-    pub fn blocker_ids(scene: &Scene, mover: usize) -> Vec<usize> {
+    /// as do outro lado que o lado de quem anda não vê agora, pelo `sees` do motor (CB8: a régua não revela quem o
+    /// jogador não vê; no Tick, o motor conta com todas).
+    pub fn blocker_ids(&self, scene: &Scene, mover: usize) -> Vec<usize> {
         let side = scene.pieces.get(mover).map_or(0, |p| p.side);
         scene
             .pieces
             .iter()
             .enumerate()
             .filter(|&(i, p)| i != mover && p.standing)
-            .filter(|(_, p)| {
-                p.side == side || crate::fog::seen_now(p.cm.0 as f32 / 100.0, p.cm.1 as f32 / 100.0)
-            })
+            .filter(|&(i, p)| p.side == side || self.side_sees(side, i))
             .map(|(i, _)| i)
             .collect()
     }
 
-    fn tokens(scene: &Scene, mover: usize) -> Vec<Shape> {
-        Self::blocker_ids(scene, mover)
+    fn tokens(&self, scene: &Scene, mover: usize) -> Vec<Shape> {
+        self.blocker_ids(scene, mover)
             .into_iter()
             .filter_map(|i| Shape::circle(point(scene.pieces[i].cm)?, TOKEN_R_CM).ok())
             .collect()
     }
 
     /// O índice na cena da peça que o motor apontou (`Blocker::Token(k)` conta na lista de [`Self::blocker_ids`]).
-    pub fn token_piece(scene: &Scene, mover: usize, k: u32) -> Option<usize> {
-        Self::blocker_ids(scene, mover).get(k as usize).copied()
+    pub fn token_piece(&self, scene: &Scene, mover: usize, k: u32) -> Option<usize> {
+        self.blocker_ids(scene, mover).get(k as usize).copied()
     }
 
     /// O chão do Tick para o motor: os mesmos muros (com beiras e borda) e o terreno difícil da régua.
@@ -221,7 +244,7 @@ impl Board {
     /// O caminho da peça `mover` até `goal`: a busca, o esticar e a conferência do motor.
     pub fn route(&self, scene: &Scene, mover: usize, goal: Point) -> Option<Route> {
         let start = point(scene.pieces.get(mover)?.cm)?;
-        let tokens = Self::tokens(scene, mover);
+        let tokens = self.tokens(scene, mover);
         let done = |points: Vec<Point>, cost: Option<u64>, outcome: Outcome| Route {
             mover,
             length: length(&points),
@@ -429,7 +452,10 @@ impl Board {
             Blocker::Wall(_) => "uma beira".to_owned(),
             Blocker::Token(k) => scene
                 .pieces
-                .get(Self::token_piece(scene, route.mover, k).unwrap_or(usize::MAX))
+                .get(
+                    self.token_piece(scene, route.mover, k)
+                        .unwrap_or(usize::MAX),
+                )
                 .map_or_else(|| "outra peça".to_owned(), |p| p.name.clone()),
         };
         match (route.outcome, route.cost) {
@@ -571,7 +597,7 @@ mod tests {
         for i in 0..s.pieces.len() {
             let at = point(s.pieces[i].cm).expect("ponto");
             assert!(
-                b.check(&[at, at], &Board::tokens(&s, i)).is_ok(),
+                b.check(&[at, at], &b.tokens(&s, i)).is_ok(),
                 "a peça {i} em {:?} já invade algo",
                 s.pieces[i].cm
             );
@@ -584,7 +610,7 @@ mod tests {
         let b = Board::new(&s);
         // Da primeira peça (no meio da sala de 9,6 a 13,2 m em x e 5,6 a 9,2 m em z) até o primeiro lugar livre
         // fora da sala, perto de (14,5 m; 10 m).
-        let tokens = Board::tokens(&s, 0);
+        let tokens = b.tokens(&s, 0);
         let mut spots: Vec<Point> = (0..60)
             .flat_map(|i| (0..40).map(move |j| p(i * 50, j * 50)))
             .filter(|q| !(900..=1400).contains(&q.x()) || !(500..=950).contains(&q.y()))

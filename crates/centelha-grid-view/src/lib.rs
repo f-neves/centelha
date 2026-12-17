@@ -13,6 +13,7 @@ pub mod num;
 pub mod pick;
 pub mod scene;
 pub mod tick;
+pub mod vision;
 
 #[cfg(feature = "web")]
 pub mod web;
