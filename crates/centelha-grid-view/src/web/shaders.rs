@@ -138,7 +138,8 @@ void main() {
 }
 ";
 
-/// As áreas: a malha do chão de novo; cada ponto vê se está dentro de uma das formas.
+/// As áreas: a malha do chão de novo; cada ponto vê se está dentro de uma das formas (círculo, leque ou faixa).
+/// É só o desenho: quem a área pega, e com que faixa, sai do `fraction_inside` do motor.
 pub(crate) const AREA_FS: &str = "
 uniform vec4 u_a[4];
 uniform vec4 u_b[4];
@@ -160,6 +161,12 @@ void main() {
       inside = d <= a.w;
       edge = smoothstep(a.w - 0.10, a.w, d);
       col = vec3(0.98, 0.47, 0.16);
+    } else if (a.x > 1.5) {
+      float t = dot(v, b.xy);
+      float s = abs(v.x * b.y - v.y * b.x);
+      inside = t >= 0.0 && t <= a.w && s <= b.z;
+      edge = max(smoothstep(b.z - 0.08, b.z, s), smoothstep(a.w - 0.08, a.w, t));
+      col = vec3(0.30, 0.80, 0.98);
     } else {
       float c = d > 0.0 ? dot(v / d, b.xy) : 1.0;
       inside = d <= a.w && c >= b.z;
@@ -210,8 +217,10 @@ void main() {
   float r = length(v_uv);
   if (r > 1.3) discard;
   float shadow = 0.38 * (1.0 - smoothstep(0.25, 1.15, r));
-  float mark = floor(v_state / 4.0 + 0.01) - 1.0;
-  float st = v_state - 4.0 * floor(v_state / 4.0 + 0.01);
+  float bandv = floor(v_state / 16.0 + 0.001);
+  float rest = v_state - 16.0 * bandv;
+  float mark = floor(rest / 4.0 + 0.01) - 1.0;
+  float st = rest - 4.0 * floor(rest / 4.0 + 0.01);
   float d = dot(v_face, v_uv);
   float c = abs(v_face.x * v_uv.y - v_face.y * v_uv.x);
   float side = d >= c ? 0.0 : (-d > c ? 2.0 : 1.0);
@@ -223,9 +232,14 @@ void main() {
   float band = smoothstep(inner, inner + 0.04, r) * (1.0 - smoothstep(0.98, 1.02, r));
   if (marked) col = mix(col, vec3(1.0), 0.35);
   float ring = band * (marked || st > 1.5 ? 1.0 : (st > 0.5 ? 0.9 : 0.62));
-  float alpha = ring + shadow * (1.0 - ring);
+  // a faixa da área (do motor): o miolo pintado, mais forte quanto maior a faixa
+  float fill = bandv > 0.5 ? (1.0 - smoothstep(0.80, 0.84, r)) * (bandv > 2.5 ? 0.62 : (bandv > 1.5 ? 0.42 : 0.22)) : 0.0;
+  vec3 fcol = bandv > 2.5 ? vec3(0.95, 0.25, 0.15) : (bandv > 1.5 ? vec3(0.98, 0.60, 0.18) : vec3(0.98, 0.90, 0.45));
+  vec3 base = col * ring + fcol * fill * (1.0 - ring);
+  float a2 = ring + fill * (1.0 - ring);
+  float alpha = a2 + shadow * (1.0 - a2);
   if (alpha <= 0.003) discard;
-  o = vec4(col * ring / max(alpha, 0.001), alpha);
+  o = vec4(base / max(alpha, 0.001), alpha);
 }
 ";
 
@@ -243,16 +257,17 @@ void main() {
 ";
 
 /// Normal em ciano, terreno difícil em laranja, além do passo em cinza com o traço mais curto, recusado em
-/// vermelho.
+/// vermelho. As ordens guardadas em creme.
 pub(crate) const LINE_FS: &str = "
 in float v_d;
 flat in float v_kind;
 out vec4 o;
 void main() {
-  float on = v_kind > 1.5 && v_kind < 2.5 ? 0.35 : 0.62;
+  float on = v_kind > 1.5 && v_kind < 2.5 ? 0.35 : (v_kind > 4.5 ? 0.3 : 0.62);
   if (fract(v_d * 2.5) > on) discard;
   vec3 col = v_kind < 0.5 ? vec3(0.55, 0.95, 1.0)
-    : (v_kind < 1.5 ? vec3(1.0, 0.62, 0.20) : (v_kind < 2.5 ? vec3(0.78, 0.76, 0.72) : vec3(1.0, 0.30, 0.25)));
-  o = vec4(col, 0.95);
+    : (v_kind < 1.5 ? vec3(1.0, 0.62, 0.20) : (v_kind < 2.5 ? vec3(0.78, 0.76, 0.72)
+    : (v_kind < 3.5 ? vec3(1.0, 0.30, 0.25) : (v_kind < 4.5 ? vec3(0.98, 0.93, 0.70) : vec3(0.70, 0.66, 0.55)))));
+  o = vec4(col, v_kind > 4.5 ? 0.7 : 0.95);
 }
 ";

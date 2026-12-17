@@ -367,7 +367,7 @@ impl Renderer {
             bytes_tex,
             bytes_buf,
         };
-        r.update_instances(scene, None);
+        r.update_instances(scene, None, &[]);
         Ok(r)
     }
 
@@ -450,6 +450,21 @@ impl Renderer {
                         0.0,
                     ],
                 ),
+                AreaShape::Line {
+                    x,
+                    z,
+                    dir,
+                    len,
+                    width,
+                } => (
+                    [2.0, x, z, len],
+                    [
+                        crate::math::cos(dir),
+                        crate::math::sin(dir),
+                        width * 0.5,
+                        0.0,
+                    ],
+                ),
             };
             a[i * 4..i * 4 + 4].copy_from_slice(&va);
             b[i * 4..i * 4 + 4].copy_from_slice(&vb);
@@ -470,7 +485,12 @@ impl Renderer {
 
     /// Reescreve as instâncias dos cartões, do contorno e dos anéis (ao escolher, passar sobre uma peça ou mover).
     /// `mark` é a peça sob o ponteiro com o setor do lado do ataque.
-    pub(crate) fn update_instances(&mut self, scene: &Scene, mark: Option<(usize, u8)>) {
+    pub(crate) fn update_instances(
+        &mut self,
+        scene: &Scene,
+        mark: Option<(usize, u8)>,
+        bands: &[u8],
+    ) {
         let ready = &self.art_ready;
         let gl = self.gl.c();
         let cards = mesh::cards(scene, &|l| ready.get(l as usize).copied().unwrap_or(false));
@@ -481,7 +501,7 @@ impl Renderer {
         gl.bind_buffer(G::ARRAY_BUFFER, Some(&self.outline.buf));
         gl.buffer_sub_data_with_i32_and_u8_array(G::ARRAY_BUFFER, 0, &outline.0);
         self.outline.count = (outline.len() / 32) as i32;
-        let rings = mesh::rings(scene, mark);
+        let rings = mesh::rings(scene, mark, bands);
         gl.bind_buffer(G::ARRAY_BUFFER, Some(&self.rings.buf));
         gl.buffer_sub_data_with_i32_and_u8_array(G::ARRAY_BUFFER, 0, &rings.0);
         self.rings.count = (rings.len() / 32) as i32;

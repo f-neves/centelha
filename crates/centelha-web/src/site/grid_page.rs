@@ -74,6 +74,21 @@ pub fn GridPage(data: String) -> impl IntoView {
                     <strong>"Versão de teste."</strong>
                     " Tudo roda só neste navegador: nada é salvo, e não há outros jogadores."
                 </p>
+                <div class="grid-ordens" role="group" aria-label="Ordens e áreas">
+                    <span class="grid-grupo" role="group" aria-label="O clique em outra peça">
+                        <button type="button" class="btn" id=ids::MODES[0] aria-pressed="true">"Ir"</button>
+                        <button type="button" class="btn" id=ids::MODES[1] aria-pressed="false">"Encontro"</button>
+                        <button type="button" class="btn" id=ids::MODES[2] aria-pressed="false">"Seguir"</button>
+                    </span>
+                    <span class="grid-grupo" role="group" aria-label="Áreas">
+                        <button type="button" class="btn" id=ids::TOOLS[0] aria-pressed="false">"Explosão"</button>
+                        <button type="button" class="btn" id=ids::TOOLS[1] aria-pressed="false">"Leque"</button>
+                        <button type="button" class="btn" id=ids::TOOLS[2] aria-pressed="false">"Linha"</button>
+                    </span>
+                    <span class="grid-nota">"(a área ainda não olha muro)"</span>
+                    <button type="button" class="btn grid-tick" id=ids::TICK>"Tick"</button>
+                    <span class="grid-tick-n" id=ids::TICK_N role="status">"Tick 0"</span>
+                </div>
                 <div class="grid-barra">
                     <p class="grid-qualidade" id=ids::QUALITY></p>
                     <button type="button" class="btn" id=ids::MEASURE>"Medir"</button>
@@ -90,8 +105,8 @@ pub fn GridPage(data: String) -> impl IntoView {
                 <p class="grid-erro" id=ids::ERROR role="alert" hidden></p>
             </div>
         </div>
-        <p class="lead">"Esta página mostra o desenho do Grid enquanto ele é construído. A cena de exemplo é um mapa de 30 × 20 metros com três níveis de chão, duas rampas, muros, terreno difícil, peças com as ilustrações do bestiário e duas áreas."</p>
-        <p class="muted">"Arraste para girar a câmera; com o botão direito (ou com Shift), arraste o mapa; a roda do mouse aproxima e afasta. Clique numa peça para escolhê-la (clique de novo, ou Esc, para soltar). Com uma peça escolhida, o caminho até o ponteiro aparece no chão com a régua: quanto anda, quanto gasta (o terreno difícil conta em dobro) e quanto sobra do passo de teste de 9 metros. Clique no chão para mandar a peça até lá. Sobre outra peça, a régua mostra de que lado vem o ataque, e o anel dela acende esse lado."</p>
+        <p class="lead">"Esta página mostra o desenho do Grid enquanto ele é construído. A cena de exemplo é um mapa de 30 × 20 metros com três níveis de chão, duas rampas, muros, terreno difícil, peças com as ilustrações do bestiário e as ferramentas de área."</p>
+        <p class="muted">"Arraste para girar a câmera; com o botão direito (ou com Shift), arraste o mapa; a roda do mouse aproxima e afasta. Clique numa peça para escolhê-la (clique de novo, ou Esc, para soltar). Com uma peça escolhida, o caminho até o ponteiro aparece no chão com a régua: quanto anda, quanto gasta (o terreno difícil conta em dobro) e quanto sobra do passo de teste de 9 metros. Clique no chão para dar a ordem de ir até lá; com Encontro ou Seguir ligado, clique em outra peça para ir de encontro a ela (para no alcance) ou segui-la. Cada peça guarda uma ordem (Delete tira a da escolhida). O botão Tick manda todas as ordens juntas ao motor, que resolve quem passa, quem para e quem fica com o lugar, e as peças andam o que ele decidiu. Cada Tick anda o passo de teste (9 m) pelo caminho, dobrando as curvas; o que falta fica para o próximo. Sobre outra peça, a régua mostra de que lado vem o ataque, e o anel dela acende esse lado. As áreas (Explosão de 3 m no ponteiro; Leque de 6 m e Linha de 10 m a partir da peça escolhida) pintam cada peça pela faixa: inteiro, metade ou leve. Por enquanto a área atravessa muro (a cobertura entra com a linha de visão), e quem lança fica fora do próprio Leque e da própria Linha, até a decisão do autor. Metade das peças é do jogador e metade do mestre (a primeira é do jogador); uma está caída e não barra ninguém; as do mestre fora da visão não contam na régua."</p>
         <details class="grid-numeros">
             <summary>"Os números da medida"</summary>
             <p class="muted">"O botão Medir gira a câmera, pede 20 cliques e deixa a cena parada por um minuto; depois os números aparecem aqui, para copiar."</p>

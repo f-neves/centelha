@@ -1,0 +1,639 @@
+//! O Tick e as áreas (tarefa G003, fatia 3): as ordens de várias peças, o `resolve_tick` do motor (CB5) e quem a
+//! área pega, com a faixa (CB7). A tela guarda as ordens e anima o resultado; quem decide onde cada peça para, e
+//! quanto do corpo fica dentro da área, é o motor.
+//!
+//! A ordem de ir guarda os pontos do caminho que a tela achou e vai inteira ao motor (`Order::GoAlong`): o passo,
+//! o terreno e o encontro contam ao longo das dobras. Depois do Tick, a ordem fica com o que falta a partir de onde
+//! o motor pôs a peça.
+
+use std::collections::BTreeMap;
+
+use centelha_grid::area::{Area, AreaBand, band, fraction_inside};
+use centelha_grid::tick::{Body, Order, resolve_tick};
+use centelha_grid::{Dir, Point, Shape};
+
+use crate::board::{Board, point};
+use crate::scene::{AreaShape, STEP_CM, Scene, TOKEN_R_CM};
+
+/// A ordem de uma peça, guardada entre os Ticks.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Plan {
+    /// Ir pelo caminho: os pontos que faltam, sem o começo (o motor recebe todos).
+    Go(Vec<Point>),
+    /// Ir de encontro à peça (para no alcance de quem vai).
+    Approach(usize),
+    /// Seguir a peça (para ao encostar).
+    Follow(usize),
+}
+
+impl Plan {
+    /// O nome da ordem no estado da página.
+    pub fn kind(&self) -> &'static str {
+        match self {
+            Self::Go(_) => "ir",
+            Self::Approach(_) => "encontro",
+            Self::Follow(_) => "seguir",
+        }
+    }
+}
+
+/// Uma peça que se moveu no Tick: de onde, para onde (em cm) e para onde fica olhando.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Move {
+    pub piece: usize,
+    pub from: (i32, i32),
+    pub to: (i32, i32),
+    pub dir: (i32, i32),
+    /// Por onde passou, de `from` a `to`: as dobras do caminho que o motor andou (em reta, só as duas pontas).
+    pub via: Vec<(i32, i32)>,
+}
+
+/// As ordens guardadas, uma vaga por peça (pelo índice na cena).
+pub type Plans = Vec<Option<Plan>>;
+
+/// Os corpos do motor no começo do Tick, um por peça (o número é o índice na cena). Montados um a um: o
+/// `collect` de um mapa ordenado traz uma ordenação inteira por tipo, e o pacote cresce à toa.
+pub fn bodies(scene: &Scene) -> BTreeMap<u32, Body> {
+    let mut out = BTreeMap::new();
+    for (i, p) in scene.pieces.iter().enumerate() {
+        let (Ok(id), Some(pos)) = (u32::try_from(i), point(p.cm)) else {
+            continue;
+        };
+        out.insert(
+            id,
+            Body {
+                pos,
+                radius: TOKEN_R_CM,
+                side: p.side,
+                standing: p.standing,
+                overhead_lift: p.lift,
+                reach: p.reach,
+            },
+        );
+    }
+    out
+}
+
+/// As ordens do motor para este Tick, todas com o passo de teste.
+pub fn orders(plans: &[Option<Plan>]) -> BTreeMap<u32, Order> {
+    let speed = STEP_CM;
+    let mut out = BTreeMap::new();
+    for (i, plan) in plans.iter().enumerate() {
+        let Ok(id) = u32::try_from(i) else { continue };
+        let order = match plan {
+            Some(Plan::Go(rest)) if !rest.is_empty() => Some(Order::GoAlong {
+                path: rest.clone(),
+                speed,
+            }),
+            Some(Plan::Go(_)) => None,
+            Some(Plan::Approach(t)) => u32::try_from(*t)
+                .ok()
+                .map(|target| Order::Approach { target, speed }),
+            Some(Plan::Follow(t)) => u32::try_from(*t)
+                .ok()
+                .map(|target| Order::Follow { target, speed }),
+            None => None,
+        };
+        if let Some(o) = order {
+            out.insert(id, o);
+        }
+    }
+    out
+}
+
+/// O que falta do caminho `rest` (sem o começo `from`) com a peça em `to`: os pontos depois do trecho em que ela
+/// parou. O motor guarda a posição em cm inteiros, então o trecho é o primeiro a até 2 cm dela (ou o mais perto).
+///
+/// Isso só vale porque o caminho da tela é o menor que a busca achou e não cruza a si mesmo: o primeiro trecho
+/// perto da peça é o trecho em que ela está. Com um caminho desenhado à mão, que pode cruzar a si mesmo, o motor
+/// teria de devolver o trecho em que a peça parou.
+pub fn remaining(from: Point, rest: &[Point], to: Point) -> Vec<Point> {
+    use centelha_grid::geometry::dist2_point_segment;
+    let mut prev = from;
+    let mut best = (i128::MAX, rest.len());
+    for (k, &q) in rest.iter().enumerate() {
+        let d = dist2_point_segment(to, prev, q);
+        let (n, den) = (d.num(), d.den().max(1));
+        if n <= 4 * den {
+            best = (0, k);
+            break;
+        }
+        let approx = n / den;
+        if approx < best.0 {
+            best = (approx, k);
+        }
+        prev = q;
+    }
+    let k = best.1.min(rest.len());
+    let mut out: Vec<Point> = rest[k..].to_vec();
+    if out.first() == Some(&to) {
+        out.remove(0);
+    }
+    out
+}
+
+/// Roda um Tick: o motor resolve todas as ordens juntas. Devolve quem se moveu e atualiza as ordens: a de ir fica
+/// com o que falta do caminho e acaba no último ponto; qualquer ordem acaba se a peça não saiu do lugar.
+pub fn run(scene: &Scene, board: &Board, plans: &mut Plans) -> Vec<Move> {
+    let start = bodies(scene);
+    let end = resolve_tick(&start, &orders(plans), board.field());
+    let mut moves = Vec::new();
+    for (&id, body) in &start {
+        let i = id as usize;
+        let Some(&to) = end.get(&id) else { continue };
+        let still = to == body.pos;
+        let mut via = vec![body.pos];
+        let done = match plans.get_mut(i).and_then(Option::as_mut) {
+            Some(Plan::Go(rest)) => {
+                let left = remaining(body.pos, rest, to);
+                via.extend_from_slice(&rest[..rest.len() - left.len()]);
+                *rest = left;
+                still || rest.is_empty()
+            }
+            Some(_) => still,
+            None => false,
+        };
+        if done && let Some(slot) = plans.get_mut(i) {
+            *slot = None;
+        }
+        if still {
+            continue;
+        }
+        if via.last() != Some(&to) {
+            via.push(to);
+        }
+        let before = scene.pieces[i].dir;
+        let last = via.len().saturating_sub(2);
+        let dir = Dir::between(via[last], to).map_or(before, Dir::components);
+        moves.push(Move {
+            piece: i,
+            from: (body.pos.x(), body.pos.y()),
+            to: (to.x(), to.y()),
+            dir,
+            via: via.iter().map(|q| (q.x(), q.y())).collect(),
+        });
+    }
+    // Quem vai de encontro fica olhando para onde o alvo terminou (vira para quem ataca). Quem segue não ataca
+    // (CB14): fica com a direção do último trecho que andou, como quem vai.
+    let ends: Vec<(usize, (i32, i32))> = moves.iter().map(|m| (m.piece, m.to)).collect();
+    let at = |j: usize| {
+        ends.iter()
+            .find(|e| e.0 == j)
+            .map(|e| e.1)
+            .or(scene.pieces.get(j).map(|p| p.cm))
+    };
+    for m in &mut moves {
+        let target = match plans.get(m.piece) {
+            Some(Some(Plan::Approach(t))) => Some(*t),
+            _ => None,
+        };
+        if let Some(t) = target.and_then(at).and_then(point)
+            && let Some(from) = point(m.to)
+            && let Ok(d) = Dir::between(from, t)
+        {
+            m.dir = d.components();
+        }
+    }
+    moves
+}
+
+/// O comprimento da linha quebrada, em cm.
+pub fn via_len(via: &[(i32, i32)]) -> f32 {
+    via.windows(2)
+        .map(|w| {
+            let (dx, dy) = ((w[1].0 - w[0].0) as f32, (w[1].1 - w[0].1) as f32);
+            crate::math::sqrt(dx * dx + dy * dy)
+        })
+        .sum()
+}
+
+/// O ponto a `d` cm do começo da linha quebrada, parado no fim dela (o desenho da peça andando o Tick).
+pub fn at_distance(via: &[(i32, i32)], d: f32) -> (i32, i32) {
+    let mut left = d.max(0.0);
+    for w in via.windows(2) {
+        let (dx, dy) = ((w[1].0 - w[0].0) as f32, (w[1].1 - w[0].1) as f32);
+        let len = crate::math::sqrt(dx * dx + dy * dy);
+        if left <= len && len > 0.0 {
+            let t = left / len;
+            return (
+                w[0].0 + libm::roundf(dx * t) as i32,
+                w[0].1 + libm::roundf(dy * t) as i32,
+            );
+        }
+        left -= len;
+    }
+    via.last().copied().unwrap_or((0, 0))
+}
+
+/// As ferramentas de área: os três moldes do Arcano, com as medidas de teste.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Tool {
+    /// A Explosão de 3 m de raio, no ponto apontado.
+    Burst,
+    /// O Leque de 6 m a partir da borda de quem lança, na direção do ponto apontado.
+    Fan,
+    /// A Linha de 10 m × 1 m a partir da borda de quem lança, na direção do ponto apontado.
+    Line,
+}
+
+/// O raio de teste da Explosão, em cm.
+pub const BURST_CM: i32 = 300;
+/// O comprimento de teste do Leque, da borda da base de quem lança (P1), em cm.
+pub const FAN_CM: i32 = 600;
+/// O comprimento e a largura de teste da Linha, em cm.
+pub const LINE_CM: (i32, i32) = (1000, 100);
+
+impl Tool {
+    /// O nome da ferramenta no estado da página.
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Burst => "explosao",
+            Self::Fan => "leque",
+            Self::Line => "linha",
+        }
+    }
+
+    /// A área do motor lançada por `caster` (centro em cm) para o ponto `at`.
+    pub fn area(self, caster: Point, at: Point) -> Option<Area> {
+        match self {
+            Self::Burst => Area::burst(at, BURST_CM).ok(),
+            Self::Fan => {
+                Area::fan_from(caster, TOKEN_R_CM, Dir::between(caster, at).ok()?, FAN_CM).ok()
+            }
+            Self::Line => Area::line_from(
+                caster,
+                TOKEN_R_CM,
+                Dir::between(caster, at).ok()?,
+                LINE_CM.0,
+                LINE_CM.1,
+            )
+            .ok(),
+        }
+    }
+}
+
+/// O que a área faz numa peça: a fração da base dentro, em milésimos, e a faixa, as duas do motor.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct AreaHit {
+    pub piece: usize,
+    pub millis: u32,
+    pub band: AreaBand,
+}
+
+/// A faixa como número para o anel: 0 fora, 1 leve, 2 metade, 3 inteiro.
+pub fn band_index(b: AreaBand) -> u8 {
+    match b {
+        AreaBand::Out => 0,
+        AreaBand::Light => 1,
+        AreaBand::Half => 2,
+        AreaBand::Full => 3,
+    }
+}
+
+/// O nome da faixa no texto da página.
+pub fn band_name(b: AreaBand) -> &'static str {
+    match b {
+        AreaBand::Out => "fora",
+        AreaBand::Light => "leve",
+        AreaBand::Half => "metade",
+        AreaBand::Full => "inteiro",
+    }
+}
+
+/// Quem a área pega: as peças com alguma fração dentro (a faixa `Out` fica de fora). `caster` fica de fora no
+/// Leque e na Linha, que saem do centro dele (provisório, até o motor dizer se quem lança fica na própria área).
+pub fn hits(scene: &Scene, area: Area, caster: Option<usize>) -> Vec<AreaHit> {
+    let skip = match area {
+        Area::Burst { .. } => None,
+        _ => caster,
+    };
+    scene
+        .pieces
+        .iter()
+        .enumerate()
+        .filter(|&(i, _)| Some(i) != skip)
+        .filter_map(|(i, p)| {
+            let base = Shape::circle(point(p.cm)?, TOKEN_R_CM).ok()?;
+            let millis = fraction_inside(base, area);
+            let b = band(millis);
+            (b != AreaBand::Out).then_some(AreaHit {
+                piece: i,
+                millis,
+                band: b,
+            })
+        })
+        .collect()
+}
+
+fn angle(d: Dir) -> f32 {
+    let (x, y) = d.components();
+    libm::atan2f(y as f32, x as f32)
+}
+
+/// A forma da área para o desenho, em metros.
+pub fn shape(area: Area) -> AreaShape {
+    let m = |v: i32| v as f32 / 100.0;
+    match area {
+        Area::Burst { center, radius } => AreaShape::Circle {
+            x: m(center.x()),
+            z: m(center.y()),
+            r: m(radius),
+        },
+        Area::Fan { apex, dir, radius } => AreaShape::Fan {
+            x: m(apex.x()),
+            z: m(apex.y()),
+            dir: angle(dir),
+            half: core::f32::consts::FRAC_PI_6,
+            len: m(radius),
+        },
+        Area::Line {
+            start,
+            dir,
+            length,
+            width,
+        } => AreaShape::Line {
+            x: m(start.x()),
+            z: m(start.y()),
+            dir: angle(dir),
+            len: m(length),
+            width: m(width),
+        },
+    }
+}
+
+/// O texto da área na régua: o molde, quantas peças pega e cada uma com a faixa e o milésimo do motor. Sem área
+/// (o Leque e a Linha sem peça escolhida), o que falta.
+pub fn area_text(scene: &Scene, tool: Tool, hits: &[AreaHit], drawn: bool) -> String {
+    let what = match tool {
+        Tool::Burst => "explosão de 3 m",
+        Tool::Fan => "leque de 6 m",
+        Tool::Line => "linha de 10 m",
+    };
+    if !drawn {
+        return format!("{what}: escolha a peça que lança");
+    }
+    // Provisório, até a decisão do autor: quem lança fica fora do próprio Leque e da própria Linha.
+    let note = match tool {
+        Tool::Burst => "",
+        Tool::Fan | Tool::Line => " (quem lança fica fora, por enquanto)",
+    };
+    if hits.is_empty() {
+        return format!("{what}: não pega ninguém{note}");
+    }
+    let list: Vec<String> = hits
+        .iter()
+        .map(|h| {
+            let name = scene.pieces.get(h.piece).map_or("?", |p| p.name.as_str());
+            format!("{name} {} ({}‰)", band_name(h.band), h.millis)
+        })
+        .collect();
+    format!("{what}: {}{note}", list.join(" · "))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::scene::{Art, fixed};
+
+    fn scene(n: usize) -> Scene {
+        let arts: Vec<Art> = (0..60)
+            .map(|i| Art {
+                name: format!("c{i}"),
+                width: 600,
+                height: 400,
+            })
+            .collect();
+        fixed(n, &arts)
+    }
+
+    fn p(x: i32, y: i32) -> Point {
+        Point::new(x, y).expect("ponto")
+    }
+
+    #[test]
+    fn a_tick_walks_the_whole_path_within_the_step() {
+        // Uma peça só, sem muros: o caminho em L cabe no passo, e o motor o anda inteiro.
+        let mut s = scene(1);
+        s.walls.clear();
+        let b = Board::new(&s);
+        let start = s.pieces[0].cm;
+        let mid = p(start.0 + 120, start.1);
+        let end = p(start.0 + 120, start.1 + 80);
+        let mut plans = vec![Some(Plan::Go(vec![mid, end]))];
+        let moves = run(&s, &b, &mut plans);
+        let m = moves.iter().find(|m| m.piece == 0).expect("andou");
+        assert_eq!(
+            m.to,
+            (end.x(), end.y()),
+            "o Tick dobra a curva e chega ao fim"
+        );
+        assert_eq!(m.dir, (0, 1));
+        assert_eq!(plans[0], None, "a ordem acabou");
+    }
+
+    #[test]
+    fn a_long_path_stops_at_the_step_and_keeps_the_rest() {
+        let mut s = scene(1);
+        s.walls.clear();
+        s.ledges.clear();
+        s.difficult.clear();
+        let b = Board::new(&s);
+        let (x, y) = s.pieces[0].cm;
+        let corner = p(x + 600, y);
+        let end = p(x + 600, y + 600);
+        let mut plans = vec![Some(Plan::Go(vec![corner, end]))];
+        let moves = run(&s, &b, &mut plans);
+        let m = &moves[0];
+        assert_eq!(
+            m.to,
+            (x + 600, y + 300),
+            "9 m pelo caminho: 6 até a dobra e 3 depois"
+        );
+        assert_eq!(m.via, vec![(x, y), (x + 600, y), (x + 600, y + 300)]);
+        assert_eq!(plans[0], Some(Plan::Go(vec![end])));
+    }
+
+    #[test]
+    fn pieces_walk_the_same_distance_at_the_same_instant() {
+        // CB5: duas peças com caminhos de tamanhos diferentes andam juntas, na mesma velocidade; a do caminho
+        // curto chega antes e para no fim dele.
+        let short = [(0, 0), (300, 0)];
+        let long = [(0, 1000), (400, 1000), (400, 1500)];
+        assert!((via_len(&short) - 300.0).abs() < 1e-3);
+        assert!((via_len(&long) - 900.0).abs() < 1e-3);
+        for d in [0.0, 150.0, 299.0] {
+            let a = at_distance(&short, d);
+            let b = at_distance(&long, d);
+            let walked_a = a.0 as f32;
+            let walked_b = if b.1 == 1000 {
+                b.0 as f32
+            } else {
+                400.0 + (b.1 - 1000) as f32
+            };
+            assert!(
+                (walked_a - d).abs() <= 1.0 && (walked_b - d).abs() <= 1.0,
+                "{d}: {a:?} {b:?}"
+            );
+        }
+        assert_eq!(at_distance(&short, 600.0), (300, 0), "a curta parou no fim");
+        assert_eq!(
+            at_distance(&long, 600.0),
+            (400, 1200),
+            "a longa segue pela dobra"
+        );
+        assert_eq!(at_distance(&long, 2000.0), (400, 1500));
+    }
+
+    #[test]
+    fn who_follows_faces_where_it_walked() {
+        // CB14: seguir não é ataque: quem segue fica com a direção do trecho que andou, não a do alvo.
+        let mut s = scene(2);
+        s.walls.clear();
+        s.ledges.clear();
+        s.difficult.clear();
+        s.pieces[0].cm = (500, 1700);
+        s.pieces[1].cm = (1200, 1200);
+        let b = Board::new(&s);
+        // o alvo anda para oeste no mesmo Tick: a frente de quem ataca iria para onde ele terminou
+        let mut follow = vec![Some(Plan::Go(vec![p(100, 1700)])), Some(Plan::Follow(0))];
+        let m = run(&s, &b, &mut follow)
+            .into_iter()
+            .find(|m| m.piece == 1)
+            .expect("andou");
+        let walked = Dir::between(point(m.from).expect("p"), point(m.to).expect("p"))
+            .expect("d")
+            .components();
+        assert_eq!(m.dir, walked, "a frente é a do trecho, não a do alvo");
+        let to_target = Dir::between(point(m.to).expect("p"), p(100, 1700))
+            .expect("d")
+            .components();
+        assert_ne!(walked, to_target, "o caso distingue as duas frentes");
+    }
+
+    #[test]
+    fn what_is_left_of_the_path() {
+        let a = p(0, 0);
+        let rest = [p(400, 0), p(400, 400), p(800, 400)];
+        assert_eq!(remaining(a, &rest, p(200, 0)), rest.to_vec());
+        assert_eq!(remaining(a, &rest, p(400, 0)), rest[1..].to_vec());
+        assert_eq!(
+            remaining(a, &rest, p(401, 150)),
+            rest[1..].to_vec(),
+            "1 cm fora do trecho"
+        );
+        assert_eq!(remaining(a, &rest, p(600, 400)), rest[2..].to_vec());
+        assert!(remaining(a, &rest, p(800, 400)).is_empty());
+    }
+
+    #[test]
+    fn the_engine_cuts_by_the_step() {
+        // Um vértice a 12 m em reta livre? A conta é do motor: o teste só confere que a peça para no passo.
+        let s = scene(1);
+        let b = Board::new(&s);
+        let start = s.pieces[0].cm;
+        let far = p(start.0, start.1 + 1300);
+        let mut plans = vec![Some(Plan::Go(vec![far]))];
+        let moves = run(&s, &b, &mut plans);
+        if let Some(m) = moves.first() {
+            let (dx, dy) = (m.to.0 - m.from.0, m.to.1 - m.from.1);
+            assert!(dx * dx + dy * dy <= STEP_CM * STEP_CM, "{m:?}");
+        }
+    }
+
+    #[test]
+    fn an_order_ends_when_the_piece_stays() {
+        let s = scene(30);
+        let b = Board::new(&s);
+        let here = point(s.pieces[0].cm).expect("ponto");
+        let mut plans = vec![Some(Plan::Go(vec![here]))];
+        assert!(run(&s, &b, &mut plans).is_empty());
+        assert!(plans.iter().all(Option::is_none));
+    }
+
+    #[test]
+    fn approach_stops_at_reach_and_faces_the_target() {
+        // Duas peças sozinhas num chão aberto: a 1 vai de encontro à 0 e para com 2 m de borda a borda.
+        let mut s = scene(2);
+        s.pieces[0].cm = (500, 1700);
+        s.pieces[1].cm = (1200, 1700);
+        s.walls.clear();
+        let b = Board::new(&s);
+        let mut plans = vec![None, Some(Plan::Approach(0))];
+        let moves = run(&s, &b, &mut plans);
+        let m = moves.iter().find(|m| m.piece == 1).expect("andou");
+        let gap = (m.to.0 - 500) - 2 * TOKEN_R_CM;
+        assert!(
+            (gap - s.pieces[1].reach).abs() <= 1,
+            "parou a {gap} cm de borda a borda"
+        );
+        assert_eq!(m.dir, (-1, 0));
+    }
+
+    #[test]
+    fn the_bands_come_from_the_engine() {
+        let s = scene(30);
+        let c = point(s.pieces[0].cm).expect("ponto");
+        let area = Tool::Burst.area(c, c).expect("área");
+        let h = hits(&s, area, Some(0));
+        let first = h.iter().find(|h| h.piece == 0).expect("a peça do centro");
+        assert_eq!(first.millis, 1000);
+        assert_eq!(first.band, AreaBand::Full);
+        for x in &h {
+            let base =
+                Shape::circle(point(s.pieces[x.piece].cm).expect("p"), TOKEN_R_CM).expect("s");
+            assert_eq!(x.millis, fraction_inside(base, area));
+            assert_eq!(x.band, band(x.millis));
+        }
+        // um ponto em que a borda da explosão corta a base: metade ou leve, nunca inteiro
+        let edge = p(c.x() + BURST_CM + 20, c.y());
+        let area = Tool::Burst.area(c, edge).expect("área");
+        let base = Shape::circle(c, TOKEN_R_CM).expect("s");
+        let millis = fraction_inside(base, area);
+        assert!(millis > 0 && millis < 500, "{millis}");
+    }
+
+    #[test]
+    fn fan_and_line_start_at_the_edge_of_the_caster() {
+        let c = p(1000, 1000);
+        let at = p(1500, 1000);
+        match Tool::Fan.area(c, at) {
+            Some(Area::Fan { radius, .. }) => assert_eq!(radius, TOKEN_R_CM + FAN_CM),
+            other => panic!("{other:?}"),
+        }
+        match Tool::Line.area(c, at) {
+            Some(Area::Line { length, width, .. }) => {
+                assert_eq!((length, width), (TOKEN_R_CM + LINE_CM.0, LINE_CM.1));
+            }
+            other => panic!("{other:?}"),
+        }
+        assert!(Tool::Fan.area(c, c).is_none(), "sem direção, sem leque");
+        match shape(Tool::Line.area(c, at).expect("linha")) {
+            AreaShape::Line { dir, len, .. } => {
+                assert!(dir.abs() < 1e-6);
+                assert!((len - 10.5).abs() < 1e-6);
+            }
+            other => panic!("{other:?}"),
+        }
+    }
+
+    #[test]
+    fn the_area_text_lists_band_and_millis() {
+        let s = scene(30);
+        let c = point(s.pieces[0].cm).expect("ponto");
+        let area = Tool::Burst.area(c, c).expect("área");
+        let t = area_text(&s, Tool::Burst, &hits(&s, area, None), true);
+        assert!(t.starts_with("explosão de 3 m: c0 inteiro (1000‰)"), "{t}");
+        assert_eq!(
+            area_text(&s, Tool::Fan, &[], false),
+            "leque de 6 m: escolha a peça que lança"
+        );
+        assert_eq!(
+            area_text(&s, Tool::Line, &[], true),
+            "linha de 10 m: não pega ninguém (quem lança fica fora, por enquanto)"
+        );
+        // o Leque sai do centro de quem lança: quem lança fica de fora da lista
+        let fan = Tool::Fan.area(c, p(c.x() + 300, c.y())).expect("leque");
+        assert!(hits(&s, fan, None).iter().any(|h| h.piece == 0));
+        assert!(hits(&s, fan, Some(0)).iter().all(|h| h.piece != 0));
+    }
+}

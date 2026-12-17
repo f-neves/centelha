@@ -5288,7 +5288,19 @@ async function checkGridMove(page, say, STATE) {
   if (sel === null) { say('não deu para escolher uma peça pelo clique no cartão'); return; }
   const [sx, sy] = s.pecas_cm[sel];
   const near = [[0, 300], [300, 0], [0, -300], [-300, 0], [200, 200], [-200, 200], [200, -200], [-200, -200], [0, 150], [150, 0], [0, -150], [-150, 0]];
+  const tick = async () => {
+    const before = await page.eval(STATE);
+    await page.eval("document.getElementById('grid-tick').click()");
+    if ((await until(page, `(() => { const s = ${STATE}; return !!s && !s.andando; })()`, 8000)) === null) say('as peças não terminaram de andar o Tick em 8 s');
+    const after = await page.eval(STATE);
+    if (after.tick !== before.tick + 1) say(`o botão Tick foi do Tick ${before.tick} ao ${after.tick}`);
+    const text = await page.eval("document.getElementById('grid-tick-n').textContent");
+    if (text !== `Tick ${after.tick}`) say(`o número do Tick na barra é "${text}", e o estado diz ${after.tick}`);
+    return after;
+  };
   let moved = null;
+  // Uma ordem de ir que cabe no passo: o clique só guarda a ordem; o Tick a manda ao motor, e a peça para no
+  // ponto que o motor aceitou.
   for (const [dx, dy] of near) {
     const at = await point(`centelhaGrid.tela(${sx + dx}, ${sy + dy})`);
     if (!at) continue;
@@ -5298,10 +5310,14 @@ async function checkGridMove(page, say, STATE) {
     if (!r || r.nome !== st.rota.regua || r.ok !== '1') say(`a régua não mostra o caminho aceito: ${JSON.stringify(r)} contra ${JSON.stringify(st.rota)}`);
     if (st.desenhos > 7 || st.chamadas >= 50) say(`com o caminho, o quadro teve ${st.desenhos} desenhos e ${st.chamadas} chamadas WebGL`);
     await click(at);
-    if ((await until(page, `(() => { const s = ${STATE}; return !!s && !s.andando; })()`, 8000)) === null) say('a peça não terminou de andar em 8 s');
-    const done = await page.eval(STATE);
+    const kept = await page.eval(STATE);
+    if (kept.ordens !== s.ordens + 1) say(`o clique deu ${kept.ordens - s.ordens} ordens, e não 1`);
+    const plan = kept.planos.find((p) => p.peca === sel);
+    if (!plan || plan.tipo !== 'ir' || JSON.stringify(plan.pontos.at(-1)) !== JSON.stringify(st.rota.ate)) say(`a ordem guardada não é a do caminho aceito: ${JSON.stringify(plan)} contra ${JSON.stringify(st.rota.ate)}`);
+    if (kept.andando || JSON.stringify(kept.pecas_cm) !== JSON.stringify(st.pecas_cm)) say('o clique no chão moveu a peça antes do Tick');
+    const done = await tick();
     if (JSON.stringify(done.pecas_cm[sel]) !== JSON.stringify(st.rota.ate)) say(`a peça parou em ${JSON.stringify(done.pecas_cm[sel])}, e o motor aceitou ${JSON.stringify(st.rota.ate)}`);
-    if (done.ordens !== s.ordens + 1) say(`o clique deu ${done.ordens - s.ordens} ordens, e não 1`);
+    if (done.planos.some((p) => p.peca === sel)) say(`a ordem não acabou com a peça no ponto: ${JSON.stringify(done.planos)}`);
     moved = done;
     break;
   }
@@ -5311,11 +5327,30 @@ async function checkGridMove(page, say, STATE) {
   await new Promise((ok) => setTimeout(ok, 1500));
   const b = await page.eval(STATE);
   if (b.quadros !== a.quadros) say(`depois de andar, a cena seguiu pintando (${b.quadros - a.quadros} quadros em 1,5 s)`);
-  // Sem lugar: ao lado de outra peça, a menos que a soma das bases.
+  // Sem lugar: ao lado de outra peça, a menos que a soma das bases. Só as de pé que quem anda vê (do mesmo lado,
+  // ou a até 9 m do ponto de visão da cena, 1170, 690): caída não barra (CB5), e a régua não revela quem o jogador
+  // não vê (CB8).
   s = b;
+  const names = await page.eval("JSON.parse(document.getElementById('grid-dados').textContent).artes.map((a) => a.nome)");
+  const nameOf = (k) => names[k % names.length];
+  const seen = (k) => s.corpos[k][0] === s.corpos[sel][0] || Math.hypot(s.pecas_cm[k][0] - 1170, s.pecas_cm[k][1] - 690) <= 900;
+  const blocks = (k) => s.corpos[k][1] === 1 && seen(k);
+  for (let k = 0; k < s.pecas_cm.length; k++) {
+    if (k === sel || blocks(k)) continue;
+    // peça caída ou escondida: a régua nunca diz que ela barra
+    for (const [dx, dy] of [[0, 40], [40, 0], [0, -40], [-40, 0]]) {
+      const at = await point(`centelhaGrid.tela(${s.pecas_cm[k][0] + dx}, ${s.pecas_cm[k][1] + dy})`);
+      if (!at) continue;
+      const st = await hover(at);
+      if (st.sob_o_ponteiro !== null) continue;
+      const r = await ruler();
+      const why = s.corpos[k][1] === 0 ? 'caída' : 'que o jogador não vê';
+      if (r && r.nome === `não cabe aí: ${nameOf(k)}` && names.filter((n) => n === nameOf(k)).length === 1) say(`a régua diz que a peça ${k}, ${why}, barra: ${r.nome}`);
+    }
+  }
   let refused = false;
   for (let k = 0; k < s.pecas_cm.length && !refused; k++) {
-    if (k === sel) continue;
+    if (k === sel || !blocks(k)) continue;
     for (const [dx, dy] of [[0, 40], [40, 0], [0, -40], [-40, 0]]) {
       const at = await point(`centelhaGrid.tela(${s.pecas_cm[k][0] + dx}, ${s.pecas_cm[k][1] + dy})`);
       if (!at) continue;
@@ -5351,6 +5386,59 @@ async function checkGridMove(page, say, STATE) {
     sides++;
   }
   if (sides === 0) say('não deu para pôr o ponteiro sobre outra peça');
+  // Ir de encontro (CB5, caso 2): a ordem guardada pelo clique em outra peça, e o Tick para quem vai no alcance
+  // dele, sem entrar nele (o motor decide; a tela só não pode passar do alcance).
+  s = await page.eval(STATE);
+  const reach = s.corpos[sel][3];
+  for (let k = 0; k < s.pecas_cm.length; k++) {
+    if (k === sel) continue;
+    const gap = Math.hypot(s.pecas_cm[k][0] - s.pecas_cm[sel][0], s.pecas_cm[k][1] - s.pecas_cm[sel][1]) - 100;
+    if (gap <= reach + 20 || gap > 600) continue;
+    const at = await point(`centelhaGrid.peca(${k})`);
+    if (!at || (await hover(at)).sob_o_ponteiro !== k) continue;
+    await page.eval("document.getElementById('grid-ordem-encontro').click()");
+    await click(at);
+    await page.eval("document.getElementById('grid-ordem-ir').click()");
+    const kept = await page.eval(STATE);
+    if (kept.selecionada !== sel) say(`no modo de encontro, o clique em outra peça trocou a escolha (${kept.selecionada})`);
+    const plan = kept.planos.find((p) => p.peca === sel);
+    if (!plan || plan.tipo !== 'encontro' || plan.alvo !== k) say(`o clique em outra peça no modo de encontro não guardou a ordem: ${JSON.stringify(kept.planos)}`);
+    const done = await tick();
+    const after = Math.hypot(done.pecas_cm[k][0] - done.pecas_cm[sel][0], done.pecas_cm[k][1] - done.pecas_cm[sel][1]) - 100;
+    if (after < reach - 2) say(`quem foi de encontro parou a ${after.toFixed(0)} cm de borda a borda, dentro do alcance de ${reach} cm`);
+    if (after >= gap) say(`quem foi de encontro não se aproximou (${gap.toFixed(0)} para ${after.toFixed(0)} cm)`);
+    break;
+  }
+  // As áreas (CB7): a faixa de cada peça pega é a do milésimo do motor, e a régua mostra a lista.
+  s = await page.eval(STATE);
+  await page.eval("document.getElementById('grid-area-explosao').click()");
+  let areas = 0;
+  for (let k = 0; k < s.pecas_cm.length && areas < 2; k++) {
+    const at = await point(`centelhaGrid.tela(${s.pecas_cm[k][0] + 120}, ${s.pecas_cm[k][1]})`);
+    if (!at) continue;
+    const st = await hover(at);
+    if (!st.area || st.sob_o_ponteiro !== null || st.area.desenho !== 1) continue;
+    const want = (m) => (m === 0 ? 0 : m <= 100 ? 1 : m <= 500 ? 2 : 3);
+    for (const [i, m, band] of st.area.pega) {
+      if (band !== want(m)) say(`a peça ${i} está na faixa ${band} com ${m}‰ dentro (a do CB7 é ${want(m)})`);
+    }
+    if (!st.area.pega.some(([i]) => i === k)) say(`a explosão de 3 m a 1,2 m da peça ${k} não a pegou: ${JSON.stringify(st.area)}`);
+    const r = await ruler();
+    if (!r || r.nome !== st.area.texto) say(`com a área, a régua mostra ${JSON.stringify(r)}, e não ${JSON.stringify(st.area.texto)}`);
+    // a borda da explosão cortando a base: a peça entra com parte dela, e a faixa segue o milésimo
+    const edge = await point(`centelhaGrid.tela(${s.pecas_cm[k][0] + 330}, ${s.pecas_cm[k][1]})`);
+    const se = edge ? await hover(edge) : null;
+    if (se?.area?.desenho === 1 && se.sob_o_ponteiro === null) {
+      const hit = se.area.pega.find(([i]) => i === k);
+      if (!hit || !(hit[1] > 0 && hit[1] < 500)) say(`com a borda da explosão na base da peça ${k}, ela devia entrar com parte: ${JSON.stringify(hit)}`);
+      else if (hit[2] !== want(hit[1])) say(`a peça ${k} está na faixa ${hit[2]} com ${hit[1]}‰ dentro (a do CB7 é ${want(hit[1])})`);
+    }
+    areas++;
+  }
+  if (areas === 0) say('não deu para apontar a explosão perto de uma peça');
+  await page.eval("document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))");
+  await page.eval("window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))");
+  if ((await page.eval(STATE)).area !== null) say('o Esc não desligou a área');
   await page.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: canvas.x + 2, y: canvas.y + 2 });
   return;
 }

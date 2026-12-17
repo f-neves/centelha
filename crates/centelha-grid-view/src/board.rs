@@ -167,20 +167,41 @@ impl Board {
     }
 
     /// As outras peças, como o motor as lê (círculos), na ordem da cena sem a que anda.
-    fn tokens(scene: &Scene, mover: usize) -> Vec<Shape> {
+    /// As peças que barram o caminho de `mover` na conta da tela: as outras, de pé (caída não barra, CB5), menos
+    /// as do outro lado que quem anda não vê agora (CB8: a régua não revela quem o jogador não vê; no Tick, o
+    /// motor conta com todas).
+    pub fn blocker_ids(scene: &Scene, mover: usize) -> Vec<usize> {
+        let side = scene.pieces.get(mover).map_or(0, |p| p.side);
         scene
             .pieces
             .iter()
             .enumerate()
-            .filter(|&(i, _)| i != mover)
-            .filter_map(|(_, p)| Shape::circle(point(p.cm)?, TOKEN_R_CM).ok())
+            .filter(|&(i, p)| i != mover && p.standing)
+            .filter(|(_, p)| {
+                p.side == side || crate::fog::seen_now(p.cm.0 as f32 / 100.0, p.cm.1 as f32 / 100.0)
+            })
+            .map(|(i, _)| i)
             .collect()
     }
 
-    /// O índice na cena da peça que o motor apontou (`Blocker::Token(k)` conta sem a que anda).
-    pub fn token_piece(mover: usize, k: u32) -> usize {
-        let k = k as usize;
-        if k >= mover { k + 1 } else { k }
+    fn tokens(scene: &Scene, mover: usize) -> Vec<Shape> {
+        Self::blocker_ids(scene, mover)
+            .into_iter()
+            .filter_map(|i| Shape::circle(point(scene.pieces[i].cm)?, TOKEN_R_CM).ok())
+            .collect()
+    }
+
+    /// O índice na cena da peça que o motor apontou (`Blocker::Token(k)` conta na lista de [`Self::blocker_ids`]).
+    pub fn token_piece(scene: &Scene, mover: usize, k: u32) -> Option<usize> {
+        Self::blocker_ids(scene, mover).get(k as usize).copied()
+    }
+
+    /// O chão do Tick para o motor: os mesmos muros (com beiras e borda) e o terreno difícil da régua.
+    pub fn field(&self) -> centelha_grid::tick::Field<'_> {
+        centelha_grid::tick::Field {
+            walls: &self.walls,
+            difficult: &self.difficult,
+        }
     }
 
     /// O muro do motor de índice `i` é um muro da cena (e não uma beira ou a borda do mapa)?
@@ -408,7 +429,7 @@ impl Board {
             Blocker::Wall(_) => "uma beira".to_owned(),
             Blocker::Token(k) => scene
                 .pieces
-                .get(Self::token_piece(route.mover, k))
+                .get(Self::token_piece(scene, route.mover, k).unwrap_or(usize::MAX))
                 .map_or_else(|| "outra peça".to_owned(), |p| p.name.clone()),
         };
         match (route.outcome, route.cost) {

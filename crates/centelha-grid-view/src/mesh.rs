@@ -147,8 +147,9 @@ pub fn outlines(scene: &Scene) -> Bytes {
 
 /// As instâncias do anel com a sombra: o pé, a frente (x, z) com comprimento 1, o estado e a inclinação do chão.
 /// O estado leva também o setor marcado: `estado + 4 · (1 + setor)`, com o setor 0 frente, 1 flanco, 2 costas
-/// (o lado do ataque contra a peça sob o ponteiro, que sai do motor).
-pub fn rings(scene: &Scene, mark: Option<(usize, u8)>) -> Bytes {
+/// (o lado do ataque contra a peça sob o ponteiro, que sai do motor), e a faixa da área em que a peça está:
+/// `+ 16 · faixa` (0 fora, 1 leve, 2 metade, 3 inteiro, do motor). `bands` vem pelo índice da peça.
+pub fn rings(scene: &Scene, mark: Option<(usize, u8)>, bands: &[u8]) -> Bytes {
     let mut b = Bytes::with_capacity(scene.pieces.len() * 32);
     for (i, p) in scene.pieces.iter().enumerate() {
         let (sx, sz) = region_at(&scene.regions, p.pos.x, p.pos.z)
@@ -161,7 +162,7 @@ pub fn rings(scene: &Scene, mark: Option<(usize, u8)>) -> Bytes {
         b.v3(p.pos)
             .f(fx)
             .f(fz)
-            .f(state(scene, i) + marked)
+            .f(state(scene, i) + marked + 16.0 * f32::from(bands.get(i).copied().unwrap_or(0)))
             .f(sx)
             .f(sz);
     }
@@ -188,6 +189,8 @@ pub const KIND_NORMAL: f32 = 0.0;
 pub const KIND_DIFFICULT: f32 = 1.0;
 pub const KIND_OVER: f32 = 2.0;
 pub const KIND_REFUSED: f32 = 3.0;
+/// A ordem guardada: o caminho que falta.
+pub const KIND_ORDER: f32 = 4.0;
 
 /// O caminho fantasma: uma faixa de triângulos, dois vértices por ponto, abertos na perpendicular do chão, 2 cm
 /// acima dele, cada um com a distância percorrida e o tipo do trecho. `width` em metros.
@@ -208,6 +211,26 @@ pub fn path(points: &[Vec3], kinds: &[f32], width: f32) -> (Bytes, i32) {
         b.v3(*p - n + lift).f(dist).f(kind);
     }
     (b, (points.len() * 2) as i32)
+}
+
+/// Vários caminhos numa faixa só: entre um e outro, dois vértices repetidos (triângulos sem área), para uma
+/// chamada de desenho só.
+pub fn paths(list: &[(Vec<Vec3>, Vec<f32>)], width: f32) -> (Bytes, i32) {
+    const V: usize = 20;
+    let mut out = Bytes::with_capacity(list.iter().map(|l| l.0.len() * 2 * V + 2 * V).sum());
+    let mut n = 0;
+    for (points, kinds) in list.iter().filter(|l| l.0.len() >= 2) {
+        let (b, k) = path(points, kinds, width);
+        if n > 0 {
+            let last = out.0[out.0.len() - V..].to_vec();
+            out.0.extend_from_slice(&last);
+            out.0.extend_from_slice(&b.0[..V]);
+            n += 2;
+        }
+        out.0.extend_from_slice(&b.0);
+        n += k;
+    }
+    (out, n)
 }
 
 #[cfg(test)]
@@ -234,7 +257,15 @@ mod tests {
         let (w, nw) = walls(&s);
         assert_eq!(w.len(), nw as usize * 16);
         assert_eq!(cards(&s, &|_| true).len(), 60 * 32);
-        assert_eq!(rings(&s, None).len(), 60 * 32);
+        assert_eq!(rings(&s, None, &[]).len(), 60 * 32);
+        let one = |pts: usize| (vec![Vec3::new(0.0, 0.0, 0.0); pts], vec![0.0; pts]);
+        let (b, n) = paths(&[one(3), one(1), one(4)], 0.1);
+        assert_eq!(
+            n,
+            6 + 2 + 8,
+            "a segunda (um ponto só) fica de fora; a junta tem dois vértices"
+        );
+        assert_eq!(b.len(), n as usize * 20);
         let pts = [Vec3::new(1.0, 0.0, 1.0), Vec3::new(2.0, 0.0, 1.0)];
         let (p, np) = path(&pts, &[0.0, 1.0], 0.12);
         assert_eq!(p.len(), np as usize * 20);

@@ -1,7 +1,9 @@
 //! O desenho no navegador: o contexto WebGL2, o laço sob demanda, a câmera pelo ponteiro, o clique por raio, as
 //! imagens, a perda de contexto e a qualidade automática. E mover (fatia 2): com uma peça escolhida, o caminho
-//! fantasma até o ponteiro e a régua, do motor; o clique no chão confirma a ordem, e a peça anda; sobre outra
-//! peça, o lado do ataque, do motor.
+//! fantasma até o ponteiro e a régua, do motor; sobre outra peça, o lado do ataque, do motor. E o Tick (fatia 3):
+//! o clique no chão (ou, no modo de encontro ou de seguir, em outra peça) guarda a ordem da peça escolhida; o botão
+//! Tick manda todas as ordens ao `resolve_tick` do motor e anima o resultado; as áreas mostram quem pegam, com a
+//! faixa do motor.
 //!
 //! Desenho sob demanda (pesquisa 13, §4.1): um só `requestAnimationFrame` guardado; um quadro só sai quando a
 //! câmera, uma peça, uma imagem ou uma animação muda. Com a cena parada, nenhum quadro.
@@ -36,6 +38,7 @@ use crate::math::Vec3;
 use crate::num::fixed;
 use crate::pick::{Hit, pick};
 use crate::scene::{self, Art, FRAME, Scene};
+use crate::tick::{self as ticks, AreaHit, Move, Plan, Plans, Tool};
 
 /// O teto de pixels do desenho (1920 × 1080): acima disso, o canvas é desenhado menor e esticado.
 const MAX_PIXELS: f64 = 1920.0 * 1080.0;
@@ -100,18 +103,26 @@ struct ArtSrc {
     art: Art,
 }
 
-/// A peça andando a ordem confirmada: pelos pontos do caminho desenhado, a [`WALK_M_PER_S`].
+/// As peças andando o resultado de um Tick: cada uma pelas dobras que o motor andou, de onde estava até onde ele
+/// a pôs, todas juntas, a [`WALK_M_PER_S`].
 #[derive(Debug, Clone)]
-struct Walk {
-    piece: usize,
-    line: Vec<Vec3>,
+struct Anim {
+    moves: Vec<Move>,
     started: Option<f64>,
-    to_cm: (i32, i32),
-    to_dir: (i32, i32),
+    ms: f64,
 }
 
-/// A velocidade da peça andando na tela, em metros por segundo (só o desenho: o motor já aceitou o caminho).
+/// A velocidade das peças andando na tela, em metros por segundo (só o desenho: o motor já decidiu onde param).
 const WALK_M_PER_S: f32 = 4.0;
+
+/// A ordem que o clique em outra peça dá (a escolha do modo na barra): ir até o chão clicado é sempre o clique no
+/// chão.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Mode {
+    Go,
+    Approach,
+    Follow,
+}
 
 #[derive(Debug, Clone, Copy)]
 struct Drag {
@@ -194,9 +205,22 @@ struct App {
     route_dirty: bool,
     /// O lado do ataque da escolhida contra a peça sob o ponteiro (do motor) e o setor marcado no anel dela.
     side: Option<centelha_grid::Side>,
-    walk: Option<Walk>,
-    /// Quantas ordens de mover a pessoa confirmou.
+    /// As ordens guardadas, por peça, até o Tick.
+    plans: Plans,
+    /// Os Ticks já resolvidos (a fita do tempo, por enquanto só o número).
+    ticks: u32,
+    anim: Option<Anim>,
+    /// Quantas ordens a pessoa deu.
     orders: u32,
+    /// O desenho das ordens guardadas mudou (refeito no próximo quadro, com o caminho fantasma).
+    plans_dirty: bool,
+    mode: Mode,
+    /// A ferramenta de área ligada, o último ponto do chão sob o ponteiro e o que a área pega (do motor).
+    tool: Option<Tool>,
+    aim: Option<centelha_grid::Point>,
+    area_hits: Vec<AreaHit>,
+    area_dirty: bool,
+    tick_el: Option<Element>,
     ruler_el: Option<HtmlElement>,
     /// Quanto levou a última conta do caminho (a busca, o esticar e o motor), em ms, e a maior até agora.
     route_ms: (f64, f64),
@@ -350,8 +374,17 @@ pub fn start() {
         route: None,
         route_dirty: false,
         side: None,
-        walk: None,
+        plans: Vec::new(),
+        ticks: 0,
+        anim: None,
         orders: 0,
+        plans_dirty: false,
+        mode: Mode::Go,
+        tool: None,
+        aim: None,
+        area_hits: Vec::new(),
+        area_dirty: false,
+        tick_el: by_id(&doc, ids::TICK_N),
         ruler_el: by_id(&doc, ids::RULER).and_then(|e| e.dyn_into::<HtmlElement>().ok()),
         route_ms: (0.0, 0.0),
     };
@@ -556,8 +589,20 @@ fn wire(doc: &Document, canvas: &HtmlCanvasElement) {
     if let Some(win) = web_sys::window() {
         let t: &web_sys::EventTarget = win.as_ref();
         listen(t, "keydown", true, |e: web_sys::KeyboardEvent| {
-            if e.key() == "Escape" {
-                with(|a| a.select(None));
+            match e.key().as_str() {
+                "Escape" => {
+                    with(|a| {
+                        if a.tool.is_some() {
+                            a.set_tool(None);
+                        } else {
+                            a.select(None);
+                        }
+                    });
+                }
+                "Delete" | "Backspace" => {
+                    with(App::drop_order);
+                }
+                _ => {}
             }
         });
     }
@@ -597,6 +642,34 @@ fn wire(doc: &Document, canvas: &HtmlCanvasElement) {
         obs.observe(canvas);
     }
     ro.forget();
+    if let Some(btn) = by_id(doc, ids::TICK) {
+        let t: &web_sys::EventTarget = btn.as_ref();
+        listen(t, "click", true, |_: web_sys::Event| {
+            with(App::tick);
+        });
+    }
+    for (id, mode) in ids::MODES
+        .iter()
+        .zip([Mode::Go, Mode::Approach, Mode::Follow])
+    {
+        if let Some(btn) = by_id(doc, id) {
+            let t: &web_sys::EventTarget = btn.as_ref();
+            listen(t, "click", true, move |_: web_sys::Event| {
+                with(|a| a.set_mode(mode));
+            });
+        }
+    }
+    for (id, tool) in ids::TOOLS.iter().zip([Tool::Burst, Tool::Fan, Tool::Line]) {
+        if let Some(btn) = by_id(doc, id) {
+            let t: &web_sys::EventTarget = btn.as_ref();
+            listen(t, "click", true, move |_: web_sys::Event| {
+                with(|a| {
+                    let next = (a.tool != Some(tool)).then_some(tool);
+                    a.set_tool(next);
+                });
+            });
+        }
+    }
     if let Some(btn) = by_id(doc, ids::MEASURE) {
         let t: &web_sys::EventTarget = btn.as_ref();
         listen(t, "click", true, |_: web_sys::Event| {
@@ -727,6 +800,7 @@ impl App {
             self.refresh_side();
             self.dirty_inst = true;
             self.route_dirty = true;
+            self.area_dirty = true;
             self.request();
         }
     }
@@ -739,95 +813,256 @@ impl App {
         }
     }
 
-    /// Refaz o caminho até o ponteiro (no quadro, uma vez por mudança) e o desenho dele.
+    /// Refaz o caminho até o ponteiro (no quadro, uma vez por mudança) e o desenho dele, junto com o das ordens
+    /// guardadas (uma faixa só). Com uma ferramenta de área ligada, ou com as peças andando, sem caminho fantasma.
     fn refresh_route(&mut self) {
-        if !self.route_dirty || self.walk.is_some() {
+        if !(self.route_dirty || self.plans_dirty) || self.anim.is_some() {
             return;
         }
-        let Some(r) = self.r.as_mut() else { return };
-        self.route_dirty = false;
-        let t0 = self.perf.now();
-        self.route = match (self.scene.selected, self.goal) {
-            (Some(i), Some(g)) => self.board.route(&self.scene, i, g),
-            _ => None,
-        };
-        if self.route.is_some() {
-            let ms = self.perf.now() - t0;
-            self.route_ms = (ms, self.route_ms.1.max(ms));
+        if self.r.is_none() {
+            return;
         }
+        if self.route_dirty {
+            let t0 = self.perf.now();
+            self.route = match (self.scene.selected, self.goal, self.tool) {
+                (Some(i), Some(g), None) => self.board.route(&self.scene, i, g),
+                _ => None,
+            };
+            if self.route.is_some() {
+                let ms = self.perf.now() - t0;
+                self.route_ms = (ms, self.route_ms.1.max(ms));
+            }
+        }
+        self.route_dirty = false;
+        self.plans_dirty = false;
         let (line, kinds) = self
             .route
             .as_ref()
             .map(|route| self.board.drawn(&self.scene, route))
             .unwrap_or_default();
-        let (bytes, n) = crate::mesh::path(&line, &kinds, 0.12);
-        r.set_path(&bytes.0, n);
-        self.scene.path = line;
+        let mut list = self.plan_lines();
+        self.scene.path = line.clone();
+        list.push((line, kinds));
+        let (bytes, n) = crate::mesh::paths(&list, 0.12);
+        if let Some(r) = self.r.as_mut() {
+            r.set_path(&bytes.0, n);
+        }
     }
 
-    /// Confirma a ordem até o ponto do clique, se o motor aceita: a peça começa a andar (passar do passo de teste é só aviso).
+    /// O desenho das ordens guardadas: o caminho que falta de cada uma (ir), ou a reta até o alvo.
+    fn plan_lines(&self) -> Vec<(Vec<Vec3>, Vec<f32>)> {
+        use crate::mesh::KIND_ORDER;
+        let m = |p: (i32, i32)| (p.0 as f32 / 100.0, p.1 as f32 / 100.0);
+        let mut out = Vec::new();
+        for (i, plan) in self.plans.iter().enumerate() {
+            let Some(plan) = plan else { continue };
+            let Some(piece) = self.scene.pieces.get(i) else {
+                continue;
+            };
+            let mut legs: Vec<((i32, i32), (i32, i32))> = Vec::new();
+            match plan {
+                Plan::Go(rest) => {
+                    let mut at = piece.cm;
+                    for q in rest {
+                        legs.push((at, (q.x(), q.y())));
+                        at = (q.x(), q.y());
+                    }
+                }
+                Plan::Approach(t) | Plan::Follow(t) => {
+                    if let Some(t) = self.scene.pieces.get(*t) {
+                        legs.push((piece.cm, t.cm));
+                    }
+                }
+            }
+            for (a, b) in legs {
+                let line = scene::path(&self.scene.regions, &[m(a), m(b)]);
+                let kinds = vec![KIND_ORDER; line.len()];
+                out.push((line, kinds));
+            }
+        }
+        out
+    }
+
+    /// Guarda a ordem de ir até o ponto do clique, se o motor aceita o caminho (passar do passo de teste é só
+    /// aviso). A peça só anda no Tick.
     fn order(&mut self, goal: centelha_grid::Point) {
         let Some(i) = self.scene.selected else { return };
-        if self.walk.is_some() {
+        if self.anim.is_some() {
             return;
         }
         let Some(route) = self.board.route(&self.scene, i, goal) else {
             return;
         };
-        if !route.confirmable() {
-            self.goal = Some(goal);
-            self.route = Some(route);
-            self.route_dirty = false;
-            return;
+        let ok = route.confirmable();
+        self.goal = Some(goal);
+        if ok {
+            self.set_plan(i, Some(Plan::Go(route.points[1..].to_vec())));
+            self.orders += 1;
+            self.plans_dirty = true;
         }
-        let (line, _) = self.board.drawn(&self.scene, &route);
-        let before = self.scene.pieces[i].dir;
-        self.walk = Some(Walk {
-            piece: i,
-            line,
-            started: None,
-            to_cm: (goal.x(), goal.y()),
-            to_dir: board::facing_after(&route, before),
-        });
         self.route = Some(route);
-        self.orders += 1;
+        self.route_dirty = false;
+        self.plans_dirty = true;
     }
 
-    /// Um passo da peça andando; no fim, ela fica no ponto em cm que o motor aceitou, olhando para onde andou.
-    fn step_walk(&mut self, ts: f64) {
-        let Some(w) = self.walk.as_mut() else { return };
-        let t0 = *w.started.get_or_insert(ts);
-        let mut left = WALK_M_PER_S * ((ts - t0) / 1000.0) as f32;
-        let mut at = w.line.first().copied();
-        let mut done = true;
-        for pair in w.line.windows(2) {
-            let len = (pair[1] - pair[0]).length();
-            if left <= len {
-                let k = if len > 0.0 { left / len } else { 1.0 };
-                at = Some(pair[0] + (pair[1] - pair[0]) * k);
-                done = false;
-                break;
-            }
-            left -= len;
-            at = Some(pair[1]);
+    /// Guarda a ordem de ir de encontro ou seguir a peça `target` (no modo escolhido na barra).
+    fn order_piece(&mut self, target: usize) {
+        let (Some(i), None) = (self.scene.selected, self.anim.as_ref()) else {
+            return;
+        };
+        let plan = match self.mode {
+            Mode::Approach => Plan::Approach(target),
+            Mode::Follow => Plan::Follow(target),
+            Mode::Go => return,
+        };
+        self.set_plan(i, Some(plan));
+        self.orders += 1;
+        self.plans_dirty = true;
+        self.request();
+    }
+
+    fn set_plan(&mut self, i: usize, plan: Option<Plan>) {
+        if self.plans.len() <= i {
+            self.plans.resize(i + 1, None);
         }
-        let (i, to_cm, to_dir) = (w.piece, w.to_cm, w.to_dir);
-        if let Some(p) = self.scene.pieces.get_mut(i) {
+        self.plans[i] = plan;
+    }
+
+    /// Tira a ordem da peça escolhida.
+    fn drop_order(&mut self) {
+        if let Some(i) = self.scene.selected
+            && self.plans.get_mut(i).and_then(Option::take).is_some()
+        {
+            self.plans_dirty = true;
+            self.request();
+        }
+    }
+
+    /// O botão Tick: o motor resolve todas as ordens juntas, e as peças andam até onde ele as pôs.
+    fn tick(&mut self) {
+        if self.anim.is_some() {
+            return;
+        }
+        let moves = ticks::run(&self.scene, &self.board, &mut self.plans);
+        self.ticks += 1;
+        if let Some(el) = &self.tick_el {
+            el.set_text_content(Some(&format!("Tick {}", self.ticks)));
+        }
+        let far = moves
+            .iter()
+            .map(|m| ticks::via_len(&m.via))
+            .fold(0.0f32, f32::max)
+            / 100.0;
+        self.anim = Some(Anim {
+            moves,
+            started: None,
+            ms: f64::from(far / WALK_M_PER_S * 1000.0).max(250.0),
+        });
+        // durante a animação, sem caminho nem ordens desenhados
+        if let Some(r) = self.r.as_mut() {
+            r.set_path(&[], 0);
+        }
+        self.scene.path.clear();
+        self.route = None;
+        self.request();
+    }
+
+    /// Um quadro das peças andando o Tick; no fim, cada uma fica no ponto em cm que o motor deu.
+    fn step_anim(&mut self, ts: f64) {
+        let Some(a) = self.anim.as_mut() else { return };
+        let t0 = *a.started.get_or_insert(ts);
+        // Cada peça anda pelo próprio caminho na mesma velocidade e para no fim dele: a ordem de chegada na tela é
+        // a do motor (CB5). A animação dura o caminho mais longo.
+        let walked = ((ts - t0) / 1000.0) as f32 * WALK_M_PER_S * 100.0;
+        let done = ts - t0 >= a.ms;
+        for m in &a.moves {
+            let Some(p) = self.scene.pieces.get_mut(m.piece) else {
+                continue;
+            };
             if done {
-                p.cm = to_cm;
-                p.dir = to_dir;
-                p.pos = scene::foot(&self.scene.regions, to_cm);
-            } else if let Some(at) = at {
-                p.pos = at;
+                p.cm = m.to;
+                p.dir = m.dir;
+                p.pos = scene::foot(&self.scene.regions, m.to);
+            } else {
+                p.pos = scene::foot(&self.scene.regions, ticks::at_distance(&m.via, walked));
             }
         }
         self.dirty_inst = true;
         if done {
-            self.walk = None;
+            self.anim = None;
             self.refresh_side();
             self.route_dirty = true;
+            self.plans_dirty = true;
+            self.area_dirty = true;
         }
         self.chain();
+    }
+
+    fn set_mode(&mut self, mode: Mode) {
+        self.mode = mode;
+        if let Some(doc) = self.win.document() {
+            for (id, m) in ids::MODES
+                .iter()
+                .zip([Mode::Go, Mode::Approach, Mode::Follow])
+            {
+                if let Some(b) = by_id(&doc, id) {
+                    let _ =
+                        b.set_attribute("aria-pressed", if m == mode { "true" } else { "false" });
+                }
+            }
+        }
+    }
+
+    fn set_tool(&mut self, tool: Option<Tool>) {
+        self.tool = tool;
+        if let Some(doc) = self.win.document() {
+            for (id, t) in ids::TOOLS.iter().zip([Tool::Burst, Tool::Fan, Tool::Line]) {
+                if let Some(b) = by_id(&doc, id) {
+                    let on = Some(t) == tool;
+                    let _ = b.set_attribute("aria-pressed", if on { "true" } else { "false" });
+                }
+            }
+        }
+        self.area_dirty = true;
+        self.route_dirty = true;
+        self.request();
+    }
+
+    /// Refaz a área (a forma e quem ela pega, do motor) quando a ferramenta, a escolha ou o ponto mudam.
+    fn refresh_area(&mut self) {
+        if !self.area_dirty || self.anim.is_some() {
+            return;
+        }
+        self.area_dirty = false;
+        let caster = self
+            .scene
+            .selected
+            .and_then(|i| self.scene.pieces.get(i))
+            .and_then(|p| board::point(p.cm));
+        let area = match (self.tool, self.aim) {
+            (Some(Tool::Burst), Some(at)) => Tool::Burst.area(at, at),
+            (Some(t), Some(at)) => caster.and_then(|c| t.area(c, at)),
+            _ => None,
+        };
+        self.area_hits = area
+            .map(|a| ticks::hits(&self.scene, a, self.scene.selected))
+            .unwrap_or_default();
+        self.scene.areas = area.map(ticks::shape).into_iter().collect();
+        if let Some(r) = self.r.as_ref() {
+            r.set_areas(&self.scene.areas);
+        }
+        self.dirty_inst = true;
+    }
+
+    /// A faixa de cada peça na área (para o anel), pelo índice.
+    fn bands(&self) -> Vec<u8> {
+        let mut out = vec![0; self.scene.pieces.len()];
+        for h in &self.area_hits {
+            if let Some(b) = out.get_mut(h.piece) {
+                *b = ticks::band_index(h.band);
+            }
+        }
+        out
     }
 
     fn pointer_down(&mut self, e: &PointerEvent) {
@@ -851,10 +1086,18 @@ impl App {
                 Some(Hit::Piece(i)) => Some(i),
                 _ => None,
             });
-            self.set_goal(match hit {
+            let floor = match hit {
                 Some(Hit::Floor { x_cm, z_cm, .. }) => board::point((x_cm, z_cm)),
                 _ => None,
-            });
+            };
+            self.set_goal(floor);
+            if floor.is_some() && floor != self.aim {
+                self.aim = floor;
+                if self.tool.is_some() {
+                    self.area_dirty = true;
+                    self.request();
+                }
+            }
             return;
         };
         let (x, y) = (f64::from(e.client_x()), f64::from(e.client_y()));
@@ -882,9 +1125,17 @@ impl App {
         if d.moved || e.button() != 0 {
             return;
         }
-        // O clique: numa peça, escolhe (ou solta, se já era a escolhida); no chão, com uma peça escolhida,
-        // confirma a ordem de mover até ali, se o motor aceita.
+        // O clique: numa peça, escolhe (ou solta, se já era a escolhida), ou, no modo de encontro ou de seguir,
+        // guarda essa ordem para a escolhida; no chão, guarda a ordem de ir até ali, se o motor aceita o caminho.
+        // Com uma ferramenta de área ligada, o chão não dá ordem.
         match self.pick_at(e) {
+            Some(Hit::Piece(i))
+                if self.mode != Mode::Go
+                    && self.tool.is_none()
+                    && self.scene.selected.is_some_and(|s| s != i) =>
+            {
+                self.order_piece(i);
+            }
             Some(Hit::Piece(i)) => {
                 let next = if self.scene.selected == Some(i) {
                     None
@@ -894,7 +1145,9 @@ impl App {
                 self.select(next);
             }
             Some(Hit::Floor { x_cm, z_cm, .. }) => {
-                if let Some(g) = board::point((x_cm, z_cm)) {
+                if let Some(g) = board::point((x_cm, z_cm))
+                    && self.tool.is_none()
+                {
                     self.order(g);
                 }
             }
@@ -940,6 +1193,7 @@ impl App {
             self.map_tiles.clear();
         }
         self.route_dirty = true;
+        self.plans_dirty = true;
         self.dirty_inst = true;
         self.times.restored_at = Some(self.perf.now());
         self.times.restored_ms = None;
@@ -1045,12 +1299,18 @@ impl App {
         }
         let pending = self.uploads();
         self.loading = pending;
-        self.step_walk(ts);
+        self.step_anim(ts);
         self.refresh_route();
+        self.refresh_area();
         let mark = self.mark();
+        let bands = if self.dirty_inst {
+            self.bands()
+        } else {
+            Vec::new()
+        };
         let Some(r) = self.r.as_mut() else { return };
         if self.dirty_inst {
-            r.update_instances(&self.scene, mark);
+            r.update_instances(&self.scene, mark, &bands);
             self.dirty_inst = false;
         }
         let gpu = self.meas.as_mut().map(|m| m.gpu_begin(&r.gl.raw));
@@ -1183,7 +1443,15 @@ impl App {
                 .pieces
                 .get(t)
                 .map(|p| (p.pos, board::side_text(side).to_owned()))
-        } else if let Some(route) = self.route.as_ref().filter(|_| self.walk.is_none()) {
+        } else if let (Some(tool), Some(at)) = (self.tool, self.aim.filter(|_| self.anim.is_none()))
+        {
+            let p = scene::foot(&self.scene.regions, (at.x(), at.y()));
+            let drawn = !self.scene.areas.is_empty();
+            Some((
+                p,
+                ticks::area_text(&self.scene, tool, &self.area_hits, drawn),
+            ))
+        } else if let Some(route) = self.route.as_ref().filter(|_| self.anim.is_none()) {
             self.scene
                 .path
                 .last()
@@ -1201,7 +1469,7 @@ impl App {
         if el.get_attribute("data-nome").as_deref() != Some(text.as_str()) {
             let _ = el.set_attribute("data-nome", &text);
         }
-        let ok = if self.side.is_some() {
+        let ok = if self.side.is_some() || self.tool.is_some() {
             "1"
         } else {
             match self.route.as_ref().map(|r| r.outcome) {
@@ -1308,12 +1576,68 @@ impl App {
             .map(|p| format!("[{},{}]", p.dir.0, p.dir.1))
             .collect::<Vec<_>>()
             .join(",");
+        let plans = self
+            .plans
+            .iter()
+            .enumerate()
+            .filter_map(|(i, p)| Some((i, p.as_ref()?)))
+            .map(|(i, p)| {
+                let what = match p {
+                    Plan::Go(rest) => format!(
+                        "\"pontos\":[{}]",
+                        rest.iter()
+                            .map(|q| format!("[{},{}]", q.x(), q.y()))
+                            .collect::<Vec<_>>()
+                            .join(",")
+                    ),
+                    Plan::Approach(t) | Plan::Follow(t) => format!("\"alvo\":{t}"),
+                };
+                format!("{{\"peca\":{i},\"tipo\":\"{}\",{what}}}", p.kind())
+            })
+            .collect::<Vec<_>>()
+            .join(",");
+        let bodies = self
+            .scene
+            .pieces
+            .iter()
+            .map(|p| {
+                format!(
+                    "[{},{},{},{}]",
+                    p.side,
+                    u8::from(p.standing),
+                    p.lift,
+                    p.reach
+                )
+            })
+            .collect::<Vec<_>>()
+            .join(",");
+        let area = match self.tool {
+            None => "null".to_owned(),
+            Some(t) => format!(
+                "{{\"tipo\":\"{}\",\"desenho\":{},\"pega\":[{}],\"texto\":\"{}\"}}",
+                t.name(),
+                self.scene.areas.len(),
+                self.area_hits
+                    .iter()
+                    .map(|h| format!("[{},{},{}]", h.piece, h.millis, ticks::band_index(h.band)))
+                    .collect::<Vec<_>>()
+                    .join(","),
+                ticks::area_text(
+                    &self.scene,
+                    t,
+                    &self.area_hits,
+                    !self.scene.areas.is_empty()
+                )
+                .replace('"', "'")
+            ),
+        };
         format!(
             "{{\"quadros\":{},\"chamadas\":{},\"desenhos\":{},\"cpu_ms\":{},\"perdido\":{},\"mapa\":{},\"artes\":{},\
              \"primeiro_quadro_ms\":{},\"mapa_ms\":{},\"artes_ms\":{},\"restaurado_ms\":{},\"qualidade\":{},\
              \"largura\":{},\"altura\":{},\"pecas\":{},\"camada\":{},\"textura_bytes\":{},\"buffer_bytes\":{},\
              \"cartao\":{rect},\"selecionada\":{},\"sob_o_ponteiro\":{},\"software\":{},\"inicio\":[{},{},{},{}],\
-             \"rota\":{route},\"lado\":{side},\"andando\":{},\"ordens\":{},\"pecas_cm\":[{cms}],\"pecas_dir\":[{dirs}],\"rota_ms\":[{},{}]}}",
+             \"rota\":{route},\"lado\":{side},\"andando\":{},\"ordens\":{},\"pecas_cm\":[{cms}],\"pecas_dir\":[{dirs}],\"rota_ms\":[{},{}],\
+             \"tick\":{},\"planos\":[{plans}],\"corpos\":[{bodies}],\"area\":{area}}}",
             self.stats.frames,
             self.stats.calls,
             self.stats.draws,
@@ -1343,10 +1667,11 @@ impl App {
             fixed(t.start[1], 1),
             fixed(t.start[2], 1),
             fixed(t.start[3], 1),
-            self.walk.is_some(),
+            self.anim.is_some(),
             self.orders,
             fixed(self.route_ms.0, 2),
             fixed(self.route_ms.1, 2),
+            self.ticks,
         )
     }
 }
