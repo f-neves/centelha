@@ -207,7 +207,7 @@ pub(crate) fn segment_pieces(
     for polygon in difficult {
         cuts(a, b, polygon, &mut params);
     }
-    params.sort_by(|p, q| p.cmp(*q));
+    sort_params(&mut params);
     params.dedup_by(|p, q| p.cmp(*q) == Ordering::Equal);
     let mut pieces = Vec::with_capacity(params.len());
     for pair in params.windows(2) {
@@ -226,6 +226,21 @@ pub(crate) fn segment_pieces(
     Some(pieces)
 }
 
+/// Põe os cortes em ordem, por inserção: estável, com o mesmo resultado do `sort_by`, e sem levar para o pacote
+/// o código da ordenação da biblioteca. É O(n²) no pior caso, com `n` = 2 + os cortes do trecho com as bordas do
+/// terreno difícil (até 2 por aresta, quando a aresta está sobre o trecho; muros e peças não entram). Na cena de
+/// teste (3 polígonos convexos, 13 arestas), `n` fica em no máximo 28, e na prática entre 2 e 6. O teste
+/// `a_comb_of_mud_crossed_backwards_stays_fast` passa por 500 cortes em ordem inversa.
+fn sort_params(v: &mut [Param]) {
+    for i in 1..v.len() {
+        let mut j = i;
+        while j > 0 && v[j - 1].cmp(v[j]) == Ordering::Greater {
+            v.swap(j - 1, j);
+            j -= 1;
+        }
+    }
+}
+
 /// O custo de um trecho: o comprimento, com o que fica dentro do terreno difícil em dobro.
 fn segment_cost(a: Point, b: Point, difficult: &[Vec<Point>]) -> Option<u64> {
     let mut total: u64 = 0;
@@ -233,4 +248,27 @@ fn segment_cost(a: Point, b: Point, difficult: &[Vec<Point>]) -> Option<u64> {
         total = total.checked_add(if doubled { len.checked_mul(2)? } else { len })?;
     }
     Some(total)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Param, sort_params};
+    use proptest::prelude::*;
+
+    proptest! {
+        // a ordenação por inserção dá a mesma lista, item por item, que a ordenação estável da biblioteca, também
+        // com frações iguais escritas de jeitos diferentes (1/2 e 2/4)
+        #[test]
+        fn insertion_sort_matches_the_stable_sort(
+            raw in prop::collection::vec((-6_i128..=6, 1_i128..=4, 1_i128..=3), 0..40),
+        ) {
+            let v: Vec<Param> = raw.iter().map(|&(n, d, k)| Param { n: n * k, d: d * k }).collect();
+            let mut mine = v.clone();
+            sort_params(&mut mine);
+            let mut std = v;
+            std.sort_by(|p, q| p.cmp(*q));
+            let pairs = |w: &[Param]| w.iter().map(|p| (p.n, p.d)).collect::<Vec<_>>();
+            prop_assert_eq!(pairs(&mine), pairs(&std));
+        }
+    }
 }
