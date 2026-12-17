@@ -17,7 +17,7 @@ mod measure;
 mod shaders;
 
 use std::cell::RefCell;
-use std::collections::{BTreeMap, VecDeque};
+use std::collections::VecDeque;
 
 use js_sys::{Array, Object, Promise, Reflect};
 use wasm_bindgen::JsCast;
@@ -38,7 +38,7 @@ use crate::math::Vec3;
 use crate::num::fixed;
 use crate::pick::{Hit, pick};
 use crate::scene::{self, Art, FRAME, Scene};
-use crate::tick::{self as ticks, AreaHit, Move, Plan, Tool};
+use crate::tick::{self as ticks, AreaHit, Move, Plan, Plans, Tool};
 
 /// O teto de pixels do desenho (1920 × 1080): acima disso, o canvas é desenhado menor e esticado.
 const MAX_PIXELS: f64 = 1920.0 * 1080.0;
@@ -206,7 +206,7 @@ struct App {
     /// O lado do ataque da escolhida contra a peça sob o ponteiro (do motor) e o setor marcado no anel dela.
     side: Option<centelha_grid::Side>,
     /// As ordens guardadas, por peça, até o Tick.
-    plans: BTreeMap<usize, Plan>,
+    plans: Plans,
     /// Os Ticks já resolvidos (a fita do tempo, por enquanto só o número).
     ticks: u32,
     anim: Option<Anim>,
@@ -374,7 +374,7 @@ pub fn start() {
         route: None,
         route_dirty: false,
         side: None,
-        plans: BTreeMap::new(),
+        plans: Vec::new(),
         ticks: 0,
         anim: None,
         orders: 0,
@@ -854,7 +854,8 @@ impl App {
         use crate::mesh::{KIND_LATER, KIND_ORDER};
         let m = |p: (i32, i32)| (p.0 as f32 / 100.0, p.1 as f32 / 100.0);
         let mut out = Vec::new();
-        for (&i, plan) in &self.plans {
+        for (i, plan) in self.plans.iter().enumerate() {
+            let Some(plan) = plan else { continue };
             let Some(piece) = self.scene.pieces.get(i) else {
                 continue;
             };
@@ -896,7 +897,7 @@ impl App {
         let ok = route.confirmable();
         self.goal = Some(goal);
         if ok {
-            self.plans.insert(i, Plan::Go(route.points[1..].to_vec()));
+            self.set_plan(i, Some(Plan::Go(route.points[1..].to_vec())));
             self.orders += 1;
             self.plans_dirty = true;
         }
@@ -915,16 +916,23 @@ impl App {
             Mode::Follow => Plan::Follow(target),
             Mode::Go => return,
         };
-        self.plans.insert(i, plan);
+        self.set_plan(i, Some(plan));
         self.orders += 1;
         self.plans_dirty = true;
         self.request();
     }
 
+    fn set_plan(&mut self, i: usize, plan: Option<Plan>) {
+        if self.plans.len() <= i {
+            self.plans.resize(i + 1, None);
+        }
+        self.plans[i] = plan;
+    }
+
     /// Tira a ordem da peça escolhida.
     fn drop_order(&mut self) {
         if let Some(i) = self.scene.selected
-            && self.plans.remove(&i).is_some()
+            && self.plans.get_mut(i).and_then(Option::take).is_some()
         {
             self.plans_dirty = true;
             self.request();
@@ -1040,7 +1048,7 @@ impl App {
             _ => None,
         };
         self.area_hits = area
-            .map(|a| ticks::hits(&self.scene, a))
+            .map(|a| ticks::hits(&self.scene, a, self.scene.selected))
             .unwrap_or_default();
         self.scene.areas = area.map(ticks::shape).into_iter().collect();
         if let Some(r) = self.r.as_ref() {
@@ -1441,7 +1449,11 @@ impl App {
         } else if let (Some(tool), Some(at)) = (self.tool, self.aim.filter(|_| self.anim.is_none()))
         {
             let p = scene::foot(&self.scene.regions, (at.x(), at.y()));
-            Some((p, ticks::area_text(&self.scene, tool, &self.area_hits)))
+            let drawn = !self.scene.areas.is_empty();
+            Some((
+                p,
+                ticks::area_text(&self.scene, tool, &self.area_hits, drawn),
+            ))
         } else if let Some(route) = self.route.as_ref().filter(|_| self.anim.is_none()) {
             self.scene
                 .path
@@ -1570,6 +1582,8 @@ impl App {
         let plans = self
             .plans
             .iter()
+            .enumerate()
+            .filter_map(|(i, p)| Some((i, p.as_ref()?)))
             .map(|(i, p)| {
                 let what = match p {
                     Plan::Go(rest) => format!(
@@ -1611,7 +1625,13 @@ impl App {
                     .map(|h| format!("[{},{},{}]", h.piece, h.millis, ticks::band_index(h.band)))
                     .collect::<Vec<_>>()
                     .join(","),
-                ticks::area_text(&self.scene, t, &self.area_hits).replace('"', "'")
+                ticks::area_text(
+                    &self.scene,
+                    t,
+                    &self.area_hits,
+                    !self.scene.areas.is_empty()
+                )
+                .replace('"', "'")
             ),
         };
         format!(

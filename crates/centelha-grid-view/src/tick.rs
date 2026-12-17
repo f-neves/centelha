@@ -47,56 +47,58 @@ pub struct Move {
     pub dir: (i32, i32),
 }
 
-/// Os corpos do motor no começo do Tick, um por peça (o número é o índice na cena).
+/// As ordens guardadas, uma vaga por peça (pelo índice na cena).
+pub type Plans = Vec<Option<Plan>>;
+
+/// Os corpos do motor no começo do Tick, um por peça (o número é o índice na cena). Montados um a um: o
+/// `collect` de um mapa ordenado traz uma ordenação inteira por tipo, e o pacote cresce à toa.
 pub fn bodies(scene: &Scene) -> BTreeMap<u32, Body> {
-    scene
-        .pieces
-        .iter()
-        .enumerate()
-        .filter_map(|(i, p)| {
-            Some((
-                u32::try_from(i).ok()?,
-                Body {
-                    pos: point(p.cm)?,
-                    radius: TOKEN_R_CM,
-                    side: p.side,
-                    standing: p.standing,
-                    overhead_lift: p.lift,
-                    reach: p.reach,
-                },
-            ))
-        })
-        .collect()
+    let mut out = BTreeMap::new();
+    for (i, p) in scene.pieces.iter().enumerate() {
+        let (Ok(id), Some(pos)) = (u32::try_from(i), point(p.cm)) else {
+            continue;
+        };
+        out.insert(
+            id,
+            Body {
+                pos,
+                radius: TOKEN_R_CM,
+                side: p.side,
+                standing: p.standing,
+                overhead_lift: p.lift,
+                reach: p.reach,
+            },
+        );
+    }
+    out
 }
 
 /// As ordens do motor para este Tick, todas com o passo de teste.
-pub fn orders(plans: &BTreeMap<usize, Plan>) -> BTreeMap<u32, Order> {
+pub fn orders(plans: &[Option<Plan>]) -> BTreeMap<u32, Order> {
     let speed = STEP_CM;
-    plans
-        .iter()
-        .filter_map(|(&i, plan)| {
-            let order = match plan {
-                Plan::Go(rest) => Order::GoTo {
-                    dest: *rest.first()?,
-                    speed,
-                },
-                Plan::Approach(t) => Order::Approach {
-                    target: u32::try_from(*t).ok()?,
-                    speed,
-                },
-                Plan::Follow(t) => Order::Follow {
-                    target: u32::try_from(*t).ok()?,
-                    speed,
-                },
-            };
-            Some((u32::try_from(i).ok()?, order))
-        })
-        .collect()
+    let mut out = BTreeMap::new();
+    for (i, plan) in plans.iter().enumerate() {
+        let Ok(id) = u32::try_from(i) else { continue };
+        let order = match plan {
+            Some(Plan::Go(rest)) => rest.first().map(|&dest| Order::GoTo { dest, speed }),
+            Some(Plan::Approach(t)) => u32::try_from(*t)
+                .ok()
+                .map(|target| Order::Approach { target, speed }),
+            Some(Plan::Follow(t)) => u32::try_from(*t)
+                .ok()
+                .map(|target| Order::Follow { target, speed }),
+            None => None,
+        };
+        if let Some(o) = order {
+            out.insert(id, o);
+        }
+    }
+    out
 }
 
 /// Roda um Tick: o motor resolve todas as ordens juntas. Devolve quem se moveu e atualiza as ordens: a de ir
 /// perde o vértice alcançado e acaba no último; qualquer ordem acaba se a peça não saiu do lugar.
-pub fn run(scene: &Scene, board: &Board, plans: &mut BTreeMap<usize, Plan>) -> Vec<Move> {
+pub fn run(scene: &Scene, board: &Board, plans: &mut Plans) -> Vec<Move> {
     let start = bodies(scene);
     let end = resolve_tick(&start, &orders(plans), board.field());
     let mut moves = Vec::new();
@@ -104,8 +106,7 @@ pub fn run(scene: &Scene, board: &Board, plans: &mut BTreeMap<usize, Plan>) -> V
         let i = id as usize;
         let Some(&to) = end.get(&id) else { continue };
         let still = to == body.pos;
-        let plan = plans.get_mut(&i);
-        let done = match plan {
+        let done = match plans.get_mut(i).and_then(Option::as_mut) {
             Some(Plan::Go(rest)) => {
                 if rest.first() == Some(&to) {
                     rest.remove(0);
@@ -115,8 +116,8 @@ pub fn run(scene: &Scene, board: &Board, plans: &mut BTreeMap<usize, Plan>) -> V
             Some(_) => still,
             None => false,
         };
-        if done {
-            plans.remove(&i);
+        if done && let Some(slot) = plans.get_mut(i) {
+            *slot = None;
         }
         if still {
             continue;
@@ -131,11 +132,16 @@ pub fn run(scene: &Scene, board: &Board, plans: &mut BTreeMap<usize, Plan>) -> V
         });
     }
     // Quem vai de encontro ou segue fica olhando para onde o alvo terminou.
-    let ends: BTreeMap<usize, (i32, i32)> = moves.iter().map(|m| (m.piece, m.to)).collect();
-    let at = |j: usize| ends.get(&j).copied().or(scene.pieces.get(j).map(|p| p.cm));
+    let ends: Vec<(usize, (i32, i32))> = moves.iter().map(|m| (m.piece, m.to)).collect();
+    let at = |j: usize| {
+        ends.iter()
+            .find(|e| e.0 == j)
+            .map(|e| e.1)
+            .or(scene.pieces.get(j).map(|p| p.cm))
+    };
     for m in &mut moves {
-        let target = match plans.get(&m.piece) {
-            Some(Plan::Approach(t) | Plan::Follow(t)) => Some(*t),
+        let target = match plans.get(m.piece) {
+            Some(Some(Plan::Approach(t) | Plan::Follow(t))) => Some(*t),
             _ => None,
         };
         if let Some(t) = target.and_then(at).and_then(point)
@@ -223,12 +229,18 @@ pub fn band_name(b: AreaBand) -> &'static str {
     }
 }
 
-/// Quem a área pega: as peças com alguma fração dentro (a faixa `Out` fica de fora).
-pub fn hits(scene: &Scene, area: Area) -> Vec<AreaHit> {
+/// Quem a área pega: as peças com alguma fração dentro (a faixa `Out` fica de fora). `caster` fica de fora no
+/// Leque e na Linha, que saem do centro dele (provisório, até o motor dizer se quem lança fica na própria área).
+pub fn hits(scene: &Scene, area: Area, caster: Option<usize>) -> Vec<AreaHit> {
+    let skip = match area {
+        Area::Burst { .. } => None,
+        _ => caster,
+    };
     scene
         .pieces
         .iter()
         .enumerate()
+        .filter(|&(i, _)| Some(i) != skip)
         .filter_map(|(i, p)| {
             let base = Shape::circle(point(p.cm)?, TOKEN_R_CM).ok()?;
             let millis = fraction_inside(base, area);
@@ -278,13 +290,17 @@ pub fn shape(area: Area) -> AreaShape {
     }
 }
 
-/// O texto da área na régua: o molde, quantas peças pega e cada uma com a faixa e o milésimo do motor.
-pub fn area_text(scene: &Scene, tool: Tool, hits: &[AreaHit]) -> String {
+/// O texto da área na régua: o molde, quantas peças pega e cada uma com a faixa e o milésimo do motor. Sem área
+/// (o Leque e a Linha sem peça escolhida), o que falta.
+pub fn area_text(scene: &Scene, tool: Tool, hits: &[AreaHit], drawn: bool) -> String {
     let what = match tool {
         Tool::Burst => "explosão de 3 m",
         Tool::Fan => "leque de 6 m",
         Tool::Line => "linha de 10 m",
     };
+    if !drawn {
+        return format!("{what}: escolha a peça que lança");
+    }
     if hits.is_empty() {
         return format!("{what}: não pega ninguém");
     }
@@ -325,12 +341,12 @@ mod tests {
         let start = s.pieces[0].cm;
         let mid = p(start.0 + 120, start.1);
         let end = p(start.0 + 120, start.1 + 80);
-        let mut plans = BTreeMap::from([(0, Plan::Go(vec![mid, end]))]);
+        let mut plans = vec![Some(Plan::Go(vec![mid, end]))];
         let moves = run(&s, &b, &mut plans);
         let m = moves.iter().find(|m| m.piece == 0).expect("andou");
         assert_eq!(m.to, (mid.x(), mid.y()), "o primeiro Tick para no vértice");
         assert_eq!(m.dir, (1, 0));
-        assert_eq!(plans.get(&0), Some(&Plan::Go(vec![end])));
+        assert_eq!(plans[0], Some(Plan::Go(vec![end])));
     }
 
     #[test]
@@ -340,7 +356,7 @@ mod tests {
         let b = Board::new(&s);
         let start = s.pieces[0].cm;
         let far = p(start.0, start.1 + 1300);
-        let mut plans = BTreeMap::from([(0, Plan::Go(vec![far]))]);
+        let mut plans = vec![Some(Plan::Go(vec![far]))];
         let moves = run(&s, &b, &mut plans);
         if let Some(m) = moves.first() {
             let (dx, dy) = (m.to.0 - m.from.0, m.to.1 - m.from.1);
@@ -353,9 +369,9 @@ mod tests {
         let s = scene(30);
         let b = Board::new(&s);
         let here = point(s.pieces[0].cm).expect("ponto");
-        let mut plans = BTreeMap::from([(0, Plan::Go(vec![here]))]);
+        let mut plans = vec![Some(Plan::Go(vec![here]))];
         assert!(run(&s, &b, &mut plans).is_empty());
-        assert!(plans.is_empty());
+        assert!(plans.iter().all(Option::is_none));
     }
 
     #[test]
@@ -366,7 +382,7 @@ mod tests {
         s.pieces[1].cm = (1200, 1700);
         s.walls.clear();
         let b = Board::new(&s);
-        let mut plans = BTreeMap::from([(1, Plan::Approach(0))]);
+        let mut plans = vec![None, Some(Plan::Approach(0))];
         let moves = run(&s, &b, &mut plans);
         let m = moves.iter().find(|m| m.piece == 1).expect("andou");
         let gap = (m.to.0 - 500) - 2 * TOKEN_R_CM;
@@ -382,7 +398,7 @@ mod tests {
         let s = scene(30);
         let c = point(s.pieces[0].cm).expect("ponto");
         let area = Tool::Burst.area(c, c).expect("área");
-        let h = hits(&s, area);
+        let h = hits(&s, area, Some(0));
         let first = h.iter().find(|h| h.piece == 0).expect("a peça do centro");
         assert_eq!(first.millis, 1000);
         assert_eq!(first.band, AreaBand::Full);
@@ -429,7 +445,15 @@ mod tests {
         let s = scene(30);
         let c = point(s.pieces[0].cm).expect("ponto");
         let area = Tool::Burst.area(c, c).expect("área");
-        let t = area_text(&s, Tool::Burst, &hits(&s, area));
+        let t = area_text(&s, Tool::Burst, &hits(&s, area, None), true);
         assert!(t.starts_with("explosão de 3 m: c0 inteiro (1000‰)"), "{t}");
+        assert_eq!(
+            area_text(&s, Tool::Fan, &[], false),
+            "leque de 6 m: escolha a peça que lança"
+        );
+        // o Leque sai do centro de quem lança: quem lança fica de fora da lista
+        let fan = Tool::Fan.area(c, p(c.x() + 300, c.y())).expect("leque");
+        assert!(hits(&s, fan, None).iter().any(|h| h.piece == 0));
+        assert!(hits(&s, fan, Some(0)).iter().all(|h| h.piece != 0));
     }
 }
