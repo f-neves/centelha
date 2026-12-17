@@ -3,7 +3,9 @@
 
 use std::collections::BTreeMap;
 
-use centelha_grid::ground::{ClimbRefusal, Ground, GroundLevel, Slope, step_down_cm, step_up_cm};
+use centelha_grid::ground::{
+    ClimbRefusal, Ground, GroundLevel, Slope, Support, step_down_cm, step_up_cm,
+};
 use centelha_grid::map::{Map, MapError};
 use centelha_grid::tick::{Body, Field, Order, resolve_tick};
 use centelha_grid::{GridError, Point};
@@ -120,7 +122,8 @@ fn a_human_steps_up_fifty_and_down_two_metres() {
                 up,
                 Err(ClimbRefusal {
                     segment: 0,
-                    rise: z
+                    rise: z,
+                    steep: false
                 })
             );
         }
@@ -134,7 +137,8 @@ fn a_human_steps_up_fifty_and_down_two_metres() {
                 down,
                 Err(ClimbRefusal {
                     segment: 1,
-                    rise: -z
+                    rise: -z,
+                    steep: false
                 })
             );
         }
@@ -160,7 +164,8 @@ fn the_ramp_leads_up_and_its_side_bars() {
         g.check_climb(170, &[p(600, 300), p(600, 100)]),
         Err(ClimbRefusal {
             segment: 0,
-            rise: 100
+            rise: 100,
+            steep: false
         })
     );
     // pelo lado da rampa: no x = 100 a rampa está a 25 cm (passa); no x = 300, a 75 cm (barra)
@@ -169,7 +174,8 @@ fn the_ramp_leads_up_and_its_side_bars() {
         g.check_climb(170, &[p(300, 300), p(300, 100)]),
         Err(ClimbRefusal {
             segment: 0,
-            rise: 75
+            rise: 75,
+            steep: false
         })
     );
     // e no chão plano ninguém é barrado
@@ -190,7 +196,8 @@ fn going_over_and_back_checks_both_edges() {
         g.check_climb(100, &[p(0, 100), p(600, 100)]),
         Err(ClimbRefusal {
             segment: 0,
-            rise: 40
+            rise: 40,
+            steep: false
         })
     );
     // andar rente à borda (sobre ela) não sobe: a borda é da plataforma, então a peça está nela o tempo todo
@@ -214,6 +221,7 @@ fn body(x: i32, y: i32) -> Body {
         overhead_lift: 100,
         reach: 100,
         height: 170,
+        support: Support::Biped,
     }
 }
 
@@ -238,7 +246,8 @@ fn the_tick_stops_at_an_edge_too_high_and_climbs_the_ramp() {
     };
     let end = resolve_tick(&bodies, &go(800), field)[&1];
     assert!(end.x() < 400 && end.x() > 350, "parou na beira: {end:?}");
-    // com uma rampa até o palco, chega
+    // com uma rampa até o palco, sobe; os 80 cm subidos custam 160 cm de passo (R74), então dos 900 cm ela anda
+    // 740 no plano
     let ramp = Ground::new(vec![
         ramp_x(0, 400, 0, 80),
         flat(rect(400, 0, 900, 200), 80),
@@ -248,7 +257,7 @@ fn the_tick_stops_at_an_edge_too_high_and_climbs_the_ramp() {
         difficult: &[],
         ground: Some(&ramp),
     };
-    assert_eq!(resolve_tick(&bodies, &go(800), field)[&1], p(800, 100));
+    assert_eq!(resolve_tick(&bodies, &go(800), field)[&1], p(740, 100));
     // sem chão (plano), igual a hoje
     let field = Field {
         walls: &[],
@@ -405,7 +414,8 @@ fn stopping_on_the_edge_already_climbs() {
         stage.check_climb(170, &[p(0, 100), p(400, 100)]),
         Err(ClimbRefusal {
             segment: 0,
-            rise: 80
+            rise: 80,
+            steep: false
         })
     );
     // e sair da beira já é descer: 80 cm cabem na descida, 3 m não
@@ -415,7 +425,8 @@ fn stopping_on_the_edge_already_climbs() {
         wall.check_climb(170, &[p(400, 100), p(0, 100)]),
         Err(ClimbRefusal {
             segment: 0,
-            rise: -300
+            rise: -300,
+            steep: false
         })
     );
     // o trecho de comprimento zero na beira não sobe nem desce
@@ -496,7 +507,8 @@ fn touching_a_corner_counts_as_entering_the_level() {
             walk(k),
             Err(ClimbRefusal {
                 segment: 0,
-                rise: -164
+                rise: -164,
+                steep: false
             }),
             "passo {k}"
         );
@@ -507,7 +519,8 @@ fn touching_a_corner_counts_as_entering_the_level() {
         block.check_climb(170, &[p(0, 200), p(200, 0)]),
         Err(ClimbRefusal {
             segment: 0,
-            rise: 80
+            rise: 80,
+            steep: false
         })
     );
     assert!(block.check_climb(170, &[p(0, 199), p(199, 0)]).is_ok());

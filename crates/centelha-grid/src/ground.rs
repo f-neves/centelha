@@ -15,7 +15,7 @@
 //! Dentro de um nível a altura é contínua (constante ou a rampa), então nada mais precisa ser conferido. A
 //! lateral de uma rampa é uma divisa como as outras: barra se a diferença passar do degrau.
 
-use crate::geometry::Point;
+use crate::geometry::{Point, length_millis};
 use core::cmp::Ordering;
 use std::collections::BTreeSet;
 
@@ -221,6 +221,69 @@ impl GroundLevel {
         }
     }
 
+    /// Os pontos do trecho `a-b` (estritamente entre 0 e 1) em que ele cruza as retas que passam pelas pontas do
+    /// eixo da rampa, de través: ali a altura da rampa deixa de ser constante. Fora da rampa, nenhum.
+    fn axis_params(&self, a: Point, b: Point) -> Vec<Param> {
+        let Slope::Ramp { from, to, .. } = self.slope else {
+            return Vec::new();
+        };
+        let (vx, vy) = (
+            i128::from(to.x()) - i128::from(from.x()),
+            i128::from(to.y()) - i128::from(from.y()),
+        );
+        let (rx, ry) = (
+            i128::from(b.x()) - i128::from(a.x()),
+            i128::from(b.y()) - i128::from(a.y()),
+        );
+        let rv = rx * vx + ry * vy;
+        if rv == 0 {
+            return Vec::new(); // o trecho anda de través: a altura não muda ao longo dele
+        }
+        [from, to]
+            .iter()
+            .filter_map(|e| {
+                let n = (i128::from(e.x()) - i128::from(a.x())) * vx
+                    + (i128::from(e.y()) - i128::from(a.y())) * vy;
+                let (n, d) = if rv < 0 { (-n, -rv) } else { (n, rv) };
+                (0 < n && n < d).then_some(Param { n, d })
+            })
+            .collect()
+    }
+
+    /// A rampa ao longo do pedaço de `p` a `q` do trecho `a-b`, se a altura varia nele: `(dz·(r·v), |v|²)`, com a
+    /// subida do pedaço igual a `dz·(r·v)·(q - p) / |v|²` centímetros. O pedaço não pode cruzar as retas das pontas
+    /// do eixo (`axis_params`), e o meio dele diz de que lado ele está.
+    fn ramp_on(&self, a: Point, b: Point, p: Param, q: Param) -> Option<(i128, i128)> {
+        let Slope::Ramp {
+            from,
+            z_from,
+            to,
+            z_to,
+        } = self.slope
+        else {
+            return None;
+        };
+        let (vx, vy) = (
+            i128::from(to.x()) - i128::from(from.x()),
+            i128::from(to.y()) - i128::from(from.y()),
+        );
+        let (rx, ry) = (
+            i128::from(b.x()) - i128::from(a.x()),
+            i128::from(b.y()) - i128::from(a.y()),
+        );
+        let vv = vx * vx + vy * vy;
+        let m = mid(p, q);
+        let px = i128::from(a.x()) * m.d + rx * m.n;
+        let py = i128::from(a.y()) * m.d + ry * m.n;
+        let num = (px - i128::from(from.x()) * m.d) * vx + (py - i128::from(from.y()) * m.d) * vy;
+        // dentro do eixo: 0 < num / (|v|²·d) < 1
+        if vv == 0 || num <= 0 || num >= vv * m.d {
+            return None;
+        }
+        let dz = i128::from(z_to) - i128::from(z_from);
+        Some((dz * (rx * vx + ry * vy), vv))
+    }
+
     /// Se a caixa do nível encosta na caixa do trecho `a-b` (borda incluída).
     fn meets_box(&self, a: Point, b: Point) -> bool {
         let (x0, y0, x1, y1) = self.bbox;
@@ -283,8 +346,59 @@ pub struct Ground {
 pub struct ClimbRefusal {
     /// O trecho (do ponto `i` ao `i + 1`).
     pub segment: u32,
-    /// A diferença de altura na divisa, em cm: positiva para cima, negativa para baixo.
+    /// Para cima, positivo; para baixo, negativo. Na divisa, a diferença de altura entre os dois níveis, em cm; no
+    /// paredão, a inclinação da rampa na direção andada, em cm por metro, truncada (acima de 100 em módulo).
     pub rise: i32,
+    /// Paredão: a rampa, na direção em que a peça anda, sobe ou desce mais que 1 em 1 (45°, R74 e R75). Subir ali
+    /// é escalar, e descer é "saltar para baixo" (R73, A4): os dois são do motor de regras.
+    pub steep: bool,
+}
+
+/// O apoio do corpo (`corpo.apoio` da ficha de criatura): decide quanto custa subir (R75). A ficha de personagem
+/// não tem o campo, e vale `Biped`.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum Support {
+    /// Bípede (`bipede`).
+    #[default]
+    Biped,
+    /// Quadrúpede (`quadrupede`).
+    Quadruped,
+    /// Outro (`outro`: serpente, amorfo, nadador e o resto), que sobe como o bípede.
+    Other,
+}
+
+impl Support {
+    /// O fator da subida em meios (R74 e R75): cada centímetro subido custa `k` centímetros de passo, com `k = 2`
+    /// para o bípede e para `outro` e `k = 1,5` para o quadrúpede. Em meios, para a conta ficar inteira.
+    pub fn climb_halves(self) -> u64 {
+        match self {
+            Self::Quadruped => CLIMB_HALVES_QUADRUPED,
+            Self::Biped | Self::Other => CLIMB_HALVES_BIPED,
+        }
+    }
+}
+
+/// O `k` da subida do bípede e de `outro`, em meios: 2 (R74).
+pub const CLIMB_HALVES_BIPED: u64 = 4;
+
+/// O `k` da subida do quadrúpede, em meios: 1,5 (R75).
+pub const CLIMB_HALVES_QUADRUPED: u64 = 3;
+
+/// A varredura de um trecho: os cortes em ordem e o nível em cada ponto olhado. `levels[2g]` é o nível no corte
+/// `g`, e `levels[2g + 1]` é o do pedaço entre os cortes `g` e `g + 1`.
+pub(crate) struct Sweep {
+    pub(crate) params: Vec<Param>,
+    pub(crate) levels: Vec<Option<usize>>,
+}
+
+/// O custo da subida ao longo de um trecho (`Ground::marks`).
+pub(crate) struct Marks {
+    /// Os cortes, em ordem, de 0 a 1.
+    pub(crate) params: Vec<Param>,
+    /// O custo dos degraus em cada corte, em milésimos de centímetro.
+    pub(crate) steps: Vec<u64>,
+    /// O custo da subida em cada pedaço de rampa, em milésimos de centímetro.
+    pub(crate) ramps: Vec<u64>,
 }
 
 impl Ground {
@@ -347,64 +461,247 @@ impl Ground {
     /// que para exatamente nesse canto. Assim, o que barra um trecho barra todo trecho mais longo na mesma reta, e
     /// a busca do Tick pode cortar ao meio.
     pub fn check_climb(&self, height: i32, points: &[Point]) -> Result<(), ClimbRefusal> {
+        self.check_with(height, points, None, |a, b, extra| self.sweep(a, b, extra))
+    }
+
+    /// Até onde o trecho `a-b` passa pela conferência de `check_climb`, numa varredura só: `None` se passa
+    /// inteiro; `Some((t, true))` se o começo até a fração `last` passa exatamente quando `last <= t`, e
+    /// `Some((t, false))` quando `last < t`. É o que o Tick confere enquanto anda: o ponto exato da ordem, e não
+    /// a posição arredondada ao centímetro, que mudaria a direção do trecho e a inclinação andada.
+    ///
+    /// O que barra é o primeiro ponto olhado que não passa: um corte (o começo que chega a ele já o pisa, P2) ou
+    /// um pedaço (o começo só entra nele depois do corte em que ele começa).
+    pub(crate) fn climb_limit(&self, height: i32, a: Point, b: Point) -> Option<(Param, bool)> {
+        if self.levels.is_empty() || a == b {
+            return None;
+        }
+        let sw = self.sweep(a, b, &[]);
+        let (e, _) = self.first_refusal(0, height, a, b, &sw)?;
+        Some((sw.params[e / 2], e % 2 == 1))
+    }
+
+    /// `check_climb` com o último trecho só até a fração `last` dele, pela varredura com o corte em `last`: a
+    /// conta de referência de [`Ground::climb_limit`].
+    #[cfg(test)]
+    fn check_climb_until(
+        &self,
+        height: i32,
+        points: &[Point],
+        last: Param,
+    ) -> Result<(), ClimbRefusal> {
+        self.check_with(height, points, Some(last), |a, b, extra| {
+            self.sweep(a, b, extra)
+        })
+    }
+
+    /// A conferência de `check_climb` sobre a varredura que `sweep` dá a cada trecho. Com `until`, o último
+    /// trecho só conta até essa fração.
+    fn check_with(
+        &self,
+        height: i32,
+        points: &[Point],
+        until: Option<Param>,
+        sweep: impl Fn(Point, Point, &[Param]) -> Sweep,
+    ) -> Result<(), ClimbRefusal> {
         if self.levels.is_empty() {
             return Ok(());
         }
-        let (up, down) = (step_up_cm(height), step_down_cm(height));
+        let segments = points.len().saturating_sub(1);
         for (i, pair) in points.windows(2).enumerate() {
             let (a, b) = (pair[0], pair[1]);
             if a == b {
                 continue;
             }
-            let near = self.near(a, b);
-            if near.is_empty() {
-                continue; // o trecho todo no chão de fora
-            }
-            let strips: Vec<Strip> = near
-                .iter()
-                .map(|&l| Strip::new(a, b, &self.levels[l].polygon))
-                .collect();
-            let mut params: Vec<Param> =
-                strips.iter().flat_map(|s| s.cuts.iter().copied()).collect();
-            params.sort_unstable_by(|p, q| p.cmp(*q));
-            params.dedup_by(|p, q| p.cmp(*q) == Ordering::Equal);
-            // os pontos olhados, em ordem: o corte `g` é o ponto `2g`, e o meio entre os cortes `g` e `g + 1` é o
-            // ponto `2g + 1`. Cada nível só muda nos próprios cortes: no corte e no pedaço que começa nele
-            let mut changes: Vec<(usize, usize, bool)> = Vec::new();
-            for (k, s) in strips.iter().enumerate() {
-                for (j, &t) in s.cuts.iter().enumerate() {
-                    let g = params.binary_search_by(|p| p.cmp(t)).unwrap_or_else(|g| g);
-                    changes.push((2 * g, k, s.at[j]));
-                    if let Some(&inside) = s.between.get(j) {
-                        changes.push((2 * g + 1, k, inside));
-                    }
+            let cut = until.filter(|_| i + 1 == segments);
+            let sw = sweep(a, b, cut.as_slice());
+            // os pontos olhados vão até o corte `last` (o ponto `2g`), ou até o fim
+            let end = match cut {
+                Some(t) => {
+                    let g = sw
+                        .params
+                        .binary_search_by(|p| p.cmp(t))
+                        .unwrap_or_else(|g| g.min(sw.params.len() - 1));
+                    2 * g + 1
                 }
-            }
-            changes.sort_unstable();
-            // os níveis em que o ponto está, pela posição em `near`: vale o maior
-            let mut holding: BTreeSet<usize> = BTreeSet::new();
-            let mut next = changes.iter().peekable();
-            let mut before = None;
-            for e in 0..2 * params.len() - 1 {
-                while let Some(&&(_, k, inside)) = next.peek().filter(|c| c.0 == e) {
-                    if inside {
-                        holding.insert(k);
-                    } else {
-                        holding.remove(&k);
-                    }
-                    next.next();
-                }
-                let after = holding.last().map(|&k| near[k]);
-                // a divisa entre um corte e o pedaço que começa nele é o corte; entre o pedaço e o corte do fim,
-                // é esse corte
-                if e > 0 && after != before {
-                    let at = params[e / 2];
-                    self.climb(i, up, down, (before, after), a, b, at)?;
-                }
-                before = after;
+                None => sw.levels.len(),
+            };
+            if let Some((e, refusal)) = self.first_refusal(i, height, a, b, &sw)
+                && e < end
+            {
+                return Err(refusal);
             }
         }
         Ok(())
+    }
+
+    /// O primeiro ponto olhado da varredura `sw` do trecho `i` (`a-b`) que não passa, e a recusa.
+    fn first_refusal(
+        &self,
+        i: usize,
+        height: i32,
+        a: Point,
+        b: Point,
+        sw: &Sweep,
+    ) -> Option<(usize, ClimbRefusal)> {
+        let (up, down) = (step_up_cm(height), step_down_cm(height));
+        for e in 1..sw.levels.len() {
+            let (before, after) = (sw.levels[e - 1], sw.levels[e]);
+            // a divisa entre um corte e o pedaço que começa nele é o corte; entre o pedaço e o corte do fim, é
+            // esse corte
+            if after != before
+                && let Err(r) = self.climb(i, up, down, (before, after), a, b, sw.params[e / 2])
+            {
+                return Some((e, r));
+            }
+            // o paredão: o pedaço de rampa mais íngreme que 1 em 1 na direção andada
+            if e % 2 == 1 {
+                let (p, q) = (sw.params[e / 2], sw.params[e / 2 + 1]);
+                if let Some(per_m) = after.and_then(|l| self.steep(l, a, b, p, q)) {
+                    let refusal = ClimbRefusal {
+                        segment: u32::try_from(i).unwrap_or(u32::MAX),
+                        rise: per_m,
+                        steep: true,
+                    };
+                    return Some((e, refusal));
+                }
+            }
+        }
+        None
+    }
+
+    /// Se o pedaço de `p` a `q` do trecho `a-b`, no nível `l`, sobe ou desce mais que 1 em 1, a inclinação em cm
+    /// por metro (truncada). A conta de sim ou não é exata e não tem raiz: `|subida| > comprimento`, ou seja,
+    /// `(dz·(r·v))² > |r|²·|v|⁴`, sem depender do tamanho do pedaço.
+    fn steep(&self, l: usize, a: Point, b: Point, p: Param, q: Param) -> Option<i32> {
+        let (slope, vv) = self.levels[l].ramp_on(a, b, p, q)?;
+        let (rx, ry) = (
+            i128::from(b.x()) - i128::from(a.x()),
+            i128::from(b.y()) - i128::from(a.y()),
+        );
+        if slope * slope <= (rx * rx + ry * ry) * vv * vv {
+            return None;
+        }
+        // cm por metro = 100 · subida / comprimento = 100 · 1000 · slope / (|v|² · comprimento em milésimos)
+        let len = i128::from(length_millis(b.x() - a.x(), b.y() - a.y()));
+        let per_m = 100_000 * slope / (vv * len).max(1);
+        Some(i32::try_from(per_m).unwrap_or(if per_m > 0 { i32::MAX } else { i32::MIN }))
+    }
+
+    /// A varredura do trecho `a-b` (que não pode ter comprimento zero), cortado nos lados dos níveis, nas retas das
+    /// pontas das rampas e em `extra`. O nível é olhado em cada corte e no meio de cada pedaço. O ponto do corte
+    /// entra sozinho porque a borda pertence ao nível (P2): a ponta que para na beira já subiu, e o trecho que só
+    /// encosta no canto de um nível passa por ele, do mesmo jeito que o trecho que para exatamente nesse canto.
+    /// Assim, o que barra um trecho barra todo trecho mais longo na mesma reta, e a busca do Tick pode cortar ao
+    /// meio.
+    pub(crate) fn sweep(&self, a: Point, b: Point, extra: &[Param]) -> Sweep {
+        let near = self.near(a, b);
+        let strips: Vec<Strip> = near
+            .iter()
+            .map(|&l| Strip::new(a, b, &self.levels[l].polygon))
+            .collect();
+        let mut params: Vec<Param> = vec![Param { n: 0, d: 1 }, Param { n: 1, d: 1 }];
+        params.extend(strips.iter().flat_map(|s| s.cuts.iter().copied()));
+        params.extend(near.iter().flat_map(|&l| self.levels[l].axis_params(a, b)));
+        params.extend(extra.iter().copied());
+        params.sort_unstable_by(|p, q| p.cmp(*q));
+        params.dedup_by(|p, q| p.cmp(*q) == Ordering::Equal);
+        // cada nível só muda nos próprios cortes: no corte e no pedaço que começa nele
+        let mut changes: Vec<(usize, usize, bool)> = Vec::new();
+        for (k, s) in strips.iter().enumerate() {
+            for (j, &t) in s.cuts.iter().enumerate() {
+                let g = params.binary_search_by(|p| p.cmp(t)).unwrap_or_else(|g| g);
+                changes.push((2 * g, k, s.at[j]));
+                if let Some(&inside) = s.between.get(j) {
+                    changes.push((2 * g + 1, k, inside));
+                }
+            }
+        }
+        changes.sort_unstable();
+        // os níveis em que o ponto está, pela posição em `near`: vale o maior
+        let mut holding: BTreeSet<usize> = BTreeSet::new();
+        let mut next = changes.iter().peekable();
+        let mut levels = Vec::with_capacity(2 * params.len() - 1);
+        for e in 0..2 * params.len() - 1 {
+            while let Some(&&(_, k, inside)) = next.peek().filter(|c| c.0 == e) {
+                if inside {
+                    holding.insert(k);
+                } else {
+                    holding.remove(&k);
+                }
+                next.next();
+            }
+            levels.push(holding.last().map(|&k| near[k]));
+        }
+        Sweep { params, levels }
+    }
+
+    /// CB10 (R74, R75): quanto custa subir pelo caminho, em milésimos de centímetro de passo, por cima do
+    /// comprimento e do terreno difícil, que `check_path` conta. Cada centímetro subido custa `k` centímetros (2
+    /// para o bípede e para `outro`, 1,5 para o quadrúpede), no degrau da divisa e na rampa; descer não custa nada.
+    /// Na rampa, a subida é a da reta exata, arredondada para baixo uma vez por pedaço; no degrau, a diferença
+    /// entre as alturas inteiras dos dois níveis, a mesma de `check_climb`. Não confere o degrau alto nem o
+    /// paredão: isso é `check_climb`.
+    pub fn climb_cost(&self, support: Support, points: &[Point]) -> u64 {
+        let mut total: u64 = 0;
+        for pair in points.windows(2) {
+            let (a, b) = (pair[0], pair[1]);
+            if a == b || self.levels.is_empty() {
+                continue;
+            }
+            let m = self.marks(support, a, b, &[]);
+            let sum = m
+                .steps
+                .iter()
+                .chain(&m.ramps)
+                .fold(0_u64, |acc, &c| acc.saturating_add(c));
+            total = total.saturating_add(sum);
+        }
+        total
+    }
+
+    /// O custo da subida ao longo do trecho `a-b` (comprimento maior que zero), cortado também em `extra`: o dos
+    /// degraus em cada corte (`steps`, um por corte) e o das rampas em cada pedaço (`ramps`, um por pedaço), em
+    /// milésimos de centímetro.
+    pub(crate) fn marks(&self, support: Support, a: Point, b: Point, extra: &[Param]) -> Marks {
+        let half_millis = u128::from(support.climb_halves()) * 500;
+        let sw = self.sweep(a, b, extra);
+        let mut steps = vec![0_u64; sw.params.len()];
+        let mut ramps = vec![0_u64; sw.params.len() - 1];
+        for e in 1..sw.levels.len() {
+            let (before, after) = (sw.levels[e - 1], sw.levels[e]);
+            let at = sw.params[e / 2];
+            if after != before {
+                let rise =
+                    i64::from(self.z_of(after, a, b, at)) - i64::from(self.z_of(before, a, b, at));
+                if let Ok(rise) = u128::try_from(rise) {
+                    let c = u64::try_from(half_millis * rise).unwrap_or(u64::MAX);
+                    steps[e / 2] = steps[e / 2].saturating_add(c);
+                }
+            }
+            if e % 2 == 1 {
+                let (p, q) = (sw.params[e / 2], sw.params[e / 2 + 1]);
+                let ramp = after.and_then(|l| self.levels[l].ramp_on(a, b, p, q));
+                if let Some((slope, vv)) = ramp.filter(|&(slope, _)| slope > 0) {
+                    // subida = slope·(q - p) / |v|², com q - p = (q.n·p.d - p.n·q.d) / (p.d·q.d)
+                    let dn = q.n * p.d - p.n * q.d;
+                    let (Ok(slope), Ok(dn), Ok(vv), Ok(dd)) = (
+                        u128::try_from(slope),
+                        u128::try_from(dn),
+                        u128::try_from(vv),
+                        u128::try_from(p.d * q.d),
+                    ) else {
+                        continue;
+                    };
+                    let c = half_millis * (slope * dn) / (vv * dd);
+                    ramps[e / 2] = u64::try_from(c).unwrap_or(u64::MAX);
+                }
+            }
+        }
+        Marks {
+            params: sw.params,
+            steps,
+            ramps,
+        }
     }
 
     /// Confere a divisa entre os níveis `before` e `after` no ponto `at` do trecho `i`.
@@ -424,40 +721,38 @@ impl Ground {
             return Err(ClimbRefusal {
                 segment: u32::try_from(i).unwrap_or(u32::MAX),
                 rise: i32::try_from(rise).unwrap_or(if rise > 0 { i32::MAX } else { i32::MIN }),
+                steep: false,
             });
         }
         Ok(())
     }
 
-    /// A mesma conferência, olhando todos os níveis em cada ponto, sem as faixas: a referência dos testes.
+    /// A mesma varredura, olhando todos os níveis em cada ponto, sem as faixas: a referência dos testes.
+    #[cfg(test)]
+    fn sweep_naive(&self, a: Point, b: Point, extra: &[Param]) -> Sweep {
+        let all: Vec<usize> = (0..self.levels.len()).collect();
+        let mut params = vec![Param { n: 0, d: 1 }, Param { n: 1, d: 1 }];
+        for level in &self.levels {
+            cuts(a, b, &level.polygon, &mut params);
+            params.extend(level.axis_params(a, b));
+        }
+        params.extend(extra.iter().copied());
+        crate::path::sort_params(&mut params);
+        params.dedup_by(|p, q| p.cmp(*q) == Ordering::Equal);
+        let mut levels = vec![self.level_at(&all, a, b, params[0])];
+        for w in params.windows(2) {
+            levels.push(self.level_at(&all, a, b, mid(w[0], w[1])));
+            levels.push(self.level_at(&all, a, b, w[1]));
+        }
+        Sweep { params, levels }
+    }
+
+    /// `check_climb` sobre a varredura de referência.
     #[cfg(test)]
     fn check_climb_naive(&self, height: i32, points: &[Point]) -> Result<(), ClimbRefusal> {
-        let (up, down) = (step_up_cm(height), step_down_cm(height));
-        let all: Vec<usize> = (0..self.levels.len()).collect();
-        for (i, pair) in points.windows(2).enumerate() {
-            let (a, b) = (pair[0], pair[1]);
-            if a == b {
-                continue;
-            }
-            let mut params = vec![Param { n: 0, d: 1 }, Param { n: 1, d: 1 }];
-            for level in &self.levels {
-                cuts(a, b, &level.polygon, &mut params);
-            }
-            crate::path::sort_params(&mut params);
-            params.dedup_by(|p, q| p.cmp(*q) == Ordering::Equal);
-            let mut before = self.level_at(&all, a, b, params[0]);
-            for w in params.windows(2) {
-                let (p, q) = (w[0], w[1]);
-                for (t, at) in [(mid(p, q), p), (q, q)] {
-                    let after = self.level_at(&all, a, b, t);
-                    if after != before {
-                        self.climb(i, up, down, (before, after), a, b, at)?;
-                    }
-                    before = after;
-                }
-            }
-        }
-        Ok(())
+        self.check_with(height, points, None, |a, b, extra| {
+            self.sweep_naive(a, b, extra)
+        })
     }
 
     /// A altura da queda de quem sai de `from` e chega ao chão em `to`, em cm: a diferença entre as bases (CB10),
@@ -474,7 +769,7 @@ impl Ground {
 mod tests {
     use super::{Ground, GroundLevel, Slope, Strip, mid};
     use crate::geometry::Point;
-    use crate::path::inside_at;
+    use crate::path::{Param, inside_at};
     use proptest::prelude::*;
 
     #[allow(clippy::panic)]
@@ -508,6 +803,81 @@ mod tests {
             }).collect());
             let pts: Vec<Point> = path.iter().map(|&(x, y)| p(2 * x, 2 * y)).collect();
             prop_assert_eq!(g.check_climb(h, &pts), g.check_climb_naive(h, &pts));
+        }
+
+        // a varredura dá, em cada corte e em cada meio, o mesmo nível que olhar todos os níveis naquele ponto
+        #[test]
+        fn the_sweep_matches_level_at(
+            levels in prop::collection::vec(
+                (prop::collection::vec((0_i32..=8, 0_i32..=8), 3..6), -300_i32..=300, any::<bool>()),
+                1..5,
+            ),
+            (ax, ay, bx, by) in (0_i32..=10, 0_i32..=10, 0_i32..=10, 0_i32..=10),
+        ) {
+            let g = Ground::new(levels.iter().map(|(pts, z, ramp)| {
+                let poly: Vec<Point> = pts.iter().map(|&(x, y)| p(2 * x, 2 * y)).collect();
+                let slope = if *ramp && poly[0] != poly[1] {
+                    Slope::Ramp { from: poly[0], z_from: 0, to: poly[1], z_to: *z }
+                } else {
+                    Slope::Flat(*z)
+                };
+                GroundLevel::new(poly, slope)
+            }).collect());
+            let (a, b) = (p(2 * ax, 2 * ay), p(2 * bx, 2 * by));
+            if a == b {
+                return Ok(());
+            }
+            let sw = g.sweep(a, b, &[]);
+            let all: Vec<usize> = (0..g.levels.len()).collect();
+            prop_assert_eq!(sw.levels.len(), 2 * sw.params.len() - 1);
+            for (e, &level) in sw.levels.iter().enumerate() {
+                let t = if e % 2 == 0 {
+                    sw.params[e / 2]
+                } else {
+                    mid(sw.params[e / 2], sw.params[e / 2 + 1])
+                };
+                prop_assert_eq!(level, g.level_at(&all, a, b, t), "ponto {}", e);
+            }
+        }
+
+        // o limite de uma varredura só dá a mesma resposta que conferir o começo do trecho até cada fração, com o
+        // corte nela
+        #[test]
+        fn the_climb_limit_matches_the_prefix_check(
+            levels in prop::collection::vec(
+                (prop::collection::vec((0_i32..=8, 0_i32..=8), 3..6), -300_i32..=300, any::<bool>()),
+                1..5,
+            ),
+            (ax, ay, bx, by) in (0_i32..=10, 0_i32..=10, 0_i32..=10, 0_i32..=10),
+            h in 1_i32..=400,
+            (n, d) in (0_i128..=64, 1_i128..=64),
+        ) {
+            let g = Ground::new(levels.iter().map(|(pts, z, ramp)| {
+                let poly: Vec<Point> = pts.iter().map(|&(x, y)| p(2 * x, 2 * y)).collect();
+                let slope = if *ramp && poly[0] != poly[1] {
+                    Slope::Ramp { from: poly[0], z_from: 0, to: poly[1], z_to: *z }
+                } else {
+                    Slope::Flat(*z)
+                };
+                GroundLevel::new(poly, slope)
+            }).collect());
+            let (a, b) = (p(2 * ax, 2 * ay), p(2 * bx, 2 * by));
+            if a == b {
+                return Ok(());
+            }
+            let sw = g.sweep(a, b, &[]);
+            // as frações sorteadas e as dos próprios cortes, onde a diferença entre `<` e `<=` aparece
+            let mut lasts = vec![Param { n: n.min(d), d }];
+            lasts.extend(sw.params.iter().copied());
+            for last in lasts {
+                let want = g.check_climb_until(h, &[a, b], last).is_ok();
+                let got = match g.climb_limit(h, a, b) {
+                    None => true,
+                    Some((t, true)) => last.cmp(t) != std::cmp::Ordering::Greater,
+                    Some((t, false)) => last.cmp(t) == std::cmp::Ordering::Less,
+                };
+                prop_assert_eq!(got, want, "até {:?}", last);
+            }
         }
 
         // a paridade de uma vez dá o mesmo que `inside_at` em cada corte e em cada meio, com polígonos quaisquer

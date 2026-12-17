@@ -3,6 +3,7 @@
 use std::collections::BTreeMap;
 
 use centelha_grid::geometry::length_millis;
+use centelha_grid::ground::Support;
 use centelha_grid::path::{Wall, check_path};
 use centelha_grid::tick::{Body, Field, Order, resolve_tick};
 use centelha_grid::{Point, Shape};
@@ -26,6 +27,7 @@ fn body(x: i32, y: i32, side: u32, lift: u32) -> Body {
         overhead_lift: lift,
         reach: 100,
         height: 170,
+        support: Support::Biped,
     }
 }
 
@@ -374,6 +376,7 @@ fn following_stops_at_contact_inside_a_substep() {
         overhead_lift: 1,
         reach: 0,
         height: 170,
+        support: Support::Biped,
     };
     let bodies = BTreeMap::from([(1, small(0, 0)), (2, small(12, 1))]);
     let orders = BTreeMap::from([
@@ -422,6 +425,7 @@ fn token(x: i32, y: i32, radius: i32, side: u32, reach: i32) -> Body {
         overhead_lift: 1,
         reach,
         height: 170,
+        support: Support::Biped,
     }
 }
 
@@ -714,6 +718,7 @@ fn a_still_token_at_the_corner_stops_the_walk_before_the_bend() {
         overhead_lift: 100,
         reach: 0,
         height: 170,
+        support: Support::Biped,
     };
     let bodies = BTreeMap::from([(1, small(0, 0, 5)), (2, small(103, -3, 2))]);
     let orders = BTreeMap::from([(1, along(&[(100, 0), (100, 100)], 190))]);
@@ -733,6 +738,7 @@ fn a_still_token_past_a_sharp_bend_is_seen() {
         overhead_lift: 100,
         reach: 0,
         height: 170,
+        support: Support::Biped,
     };
     let bodies = BTreeMap::from([(1, small(0, 0, 5)), (2, small(106, 0, 2))]);
     let orders = BTreeMap::from([(1, along(&[(100, 0), (0, 10)], 190))]);
@@ -753,6 +759,7 @@ fn approaching_meets_a_target_that_turns_inside_a_substep() {
         overhead_lift: 1,
         reach,
         height: 170,
+        support: Support::Biped,
     };
     let bodies = BTreeMap::from([(1, small(9, 27, 1, 0, 3)), (2, small(59, 53, 5, 1, 0))]);
     let orders = BTreeMap::from([
@@ -781,6 +788,7 @@ fn following_sees_no_contact_that_the_bend_avoids() {
         overhead_lift: 1,
         reach: 0,
         height: 170,
+        support: Support::Biped,
     };
     let bodies = BTreeMap::from([(1, small(30, 10, 2, 0)), (2, small(12, -29, 1, 1))]);
     let orders = BTreeMap::from([

@@ -219,9 +219,7 @@ pub(crate) fn segment_pieces(
         return Some(Vec::new());
     }
     let mut params = vec![Param { n: 0, d: 1 }, Param { n: 1, d: 1 }];
-    for polygon in difficult {
-        cuts(a, b, polygon, &mut params);
-    }
+    params.extend(difficult_cuts(a, b, difficult));
     sort_params(&mut params);
     params.dedup_by(|p, q| p.cmp(*q) == Ordering::Equal);
     let mut pieces = Vec::with_capacity(params.len());
@@ -239,6 +237,15 @@ pub(crate) fn segment_pieces(
         pieces.push((u64::try_from((full * num).div_ceil(den)).ok()?, doubled));
     }
     Some(pieces)
+}
+
+/// Os cortes do trecho `a-b` com as bordas do terreno difícil, fora de ordem e com repetidos.
+pub(crate) fn difficult_cuts(a: Point, b: Point, difficult: &[Vec<Point>]) -> Vec<Param> {
+    let mut out = Vec::new();
+    for polygon in difficult {
+        cuts(a, b, polygon, &mut out);
+    }
+    out
 }
 
 /// Põe os cortes em ordem, por inserção: estável, com o mesmo resultado do `sort_by`, e sem levar para o pacote

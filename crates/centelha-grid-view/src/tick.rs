@@ -9,6 +9,7 @@
 use std::collections::BTreeMap;
 
 use centelha_grid::area::{Area, AreaBand, band, fraction_seen};
+use centelha_grid::ground::Support;
 use centelha_grid::sight::Sight;
 use centelha_grid::tick::{Body, Order, resolve_tick};
 use centelha_grid::{Dir, Point, Shape};
@@ -70,6 +71,7 @@ pub fn bodies(scene: &Scene) -> BTreeMap<u32, Body> {
                 overhead_lift: p.lift,
                 reach: p.reach,
                 height: 170,
+                support: Support::Biped,
             },
         );
     }
