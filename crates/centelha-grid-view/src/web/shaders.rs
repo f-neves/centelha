@@ -45,7 +45,7 @@ out vec4 o;
 void main() {
   vec3 base = vec3(0.36, 0.34, 0.28);
   vec3 c = u_map.z > 0.5 ? texture(u_mapt, v_w.xz * u_map.xy).rgb : base;
-  c *= 1.0 + v_w.y * 0.05;
+  c *= 1.0 + v_w.y * 0.10;
   // O terreno difícil: um tom de barro com listras finas, para o caminho em outra cor se ler por cima.
   float hard = smoothstep(0.45, 0.55, texture(u_fog, v_w.xz * u_map.xy).g);
   float stripe = step(0.5, fract((v_w.x + v_w.z) * 3.0));

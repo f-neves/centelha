@@ -1,5 +1,11 @@
-//! A visão do motor na tela (tarefa G007): o `Sight` do `centelha-grid` (CB3, plana: todo muro tapa da base ao
-//! topo) decide quem vê quem e o que cada peça vê do chão.
+//! A visão do motor na tela (tarefas G007 e G009): o `Sight` do `centelha-grid` (CB3) decide quem vê quem e o que
+//! cada peça vê do chão.
+//!
+//! - Com altura (G009): o olho fica no topo da peça (o pé pelo chão do motor mais a altura do corpo, ou a da peça
+//!   caída), e quem vê quem sai do `sees_with_height` (os 49 pontos da silhueta). A mureta tapa só o que fica
+//!   abaixo do topo dela, a viga só o que passa entre a base e o topo, e o chão tapa o que fica rente embaixo de
+//!   uma beira alta. A névoa olha, de cada olho, o chão da célula (`clear_with_height`). Sem chão e sem muro com
+//!   altura (a cena de carga), as duas contas dão o mesmo que o `sees` e o `clear` planos.
 //!
 //! - Só os muros da cena tapam a visão. A beira de plataforma não tapa enquanto não houver altura (CONTRACTS,
 //!   `sight`), e a borda do mapa não tapa nada lá dentro; as duas seguem barrando só o caminho.
@@ -12,7 +18,8 @@
 //!   nesta página; senão, nunca vista. Cada peça guarda as células que vê, e só a que andou refaz as dela.
 
 use centelha_grid::Point;
-use centelha_grid::sight::Sight;
+use centelha_grid::ground::Ground;
+use centelha_grid::sight::{Sight, Viewer};
 
 use crate::board::{Board, point};
 use crate::fog;
@@ -34,7 +41,12 @@ pub const EYE_R_CM: i32 = if TOKEN_R_CM > 1 { TOKEN_R_CM } else { 1 };
 #[derive(Debug, Clone)]
 pub struct Vision {
     sight: Sight,
+    /// O chão do motor (CB10), se a cena tem altura.
+    ground: Option<Ground>,
     eyes: Vec<Option<Point>>,
+    /// O pé (a altura do chão sob o centro) e a altura de cada peça, em cm.
+    feet: Vec<i32>,
+    tall: Vec<i32>,
     sides: Vec<u32>,
     radius: i32,
     /// `pairs[i * n + j]`: as peças `i` e `j` se veem (simétrica).
@@ -54,9 +66,13 @@ impl Vision {
     /// Monta a visão da cena: todos os pares e a névoa de cada peça do jogador, uma vez.
     pub fn new(scene: &Scene, board: &Board) -> Self {
         let n = scene.pieces.len();
+        let ground = board.ground().cloned();
         let mut v = Self {
             sight: Sight::new(board.scene_walls()),
             eyes: scene.pieces.iter().map(|p| point(p.cm)).collect(),
+            feet: vec![0; n],
+            tall: scene.pieces.iter().map(|p| p.body_height()).collect(),
+            ground,
             sides: scene.pieces.iter().map(|p| p.side).collect(),
             radius: EYE_R_CM,
             pairs: vec![false; n * n],
@@ -66,8 +82,28 @@ impl Vision {
             last_sees: 0,
             last_clear: 0,
         };
+        for i in 0..n {
+            v.feet[i] = v.floor(v.eyes[i]);
+        }
         v.recompute_all();
         v
+    }
+
+    /// A altura do chão do motor no ponto, em cm (0 sem chão).
+    fn floor(&self, at: Option<Point>) -> i32 {
+        match (&self.ground, at) {
+            (Some(g), Some(p)) => g.floor_at(p),
+            _ => 0,
+        }
+    }
+
+    fn viewer(&self, i: usize) -> Option<Viewer> {
+        Some(Viewer {
+            pos: self.eyes[i]?,
+            radius: self.radius,
+            foot: self.feet[i],
+            height: self.tall[i],
+        })
     }
 
     /// Refaz todos os pares e toda a névoa. Só para abrir a página (e para a mutação da medida).
@@ -93,6 +129,8 @@ impl Vision {
         for &k in moved {
             if let Some(p) = scene.pieces.get(k) {
                 self.eyes[k] = point(p.cm);
+                self.feet[k] = self.floor(self.eyes[k]);
+                self.tall[k] = p.body_height();
             }
         }
         for (a, &k) in moved.iter().enumerate() {
@@ -113,10 +151,10 @@ impl Vision {
 
     fn pair(&mut self, i: usize, j: usize) {
         let n = self.eyes.len();
-        let seen = match (self.eyes[i], self.eyes[j]) {
+        let seen = match (self.viewer(i), self.viewer(j)) {
             (Some(a), Some(b)) => {
                 self.last_sees += 1;
-                self.sight.sees(a, self.radius, b, self.radius)
+                self.sight.sees_with_height(self.ground.as_ref(), a, b)
             }
             _ => false,
         };
@@ -130,6 +168,10 @@ impl Vision {
         let Some(eye) = self.eyes[i].filter(|_| self.sides[i] == 0) else {
             return;
         };
+        // o olho no topo da peça, com o pé subido ao chão exato, como no `sees_with_height`
+        let g = self.ground.as_ref();
+        let foot = g.map_or(self.feet[i], |g| self.feet[i].max(g.surface_ceil(eye)));
+        let eye_z = foot.saturating_add(self.tall[i]);
         let (w, h) = self.fog_size;
         let step = fog::CELL_CM;
         let (ex, ey) = (eye.x(), eye.y());
@@ -152,7 +194,8 @@ impl Vision {
                 }
                 let Some(q) = point((x, y)) else { continue };
                 self.last_clear += 1;
-                if self.sight.clear(eye, q) {
+                let z = g.map_or(0, |g| g.surface_ceil(q));
+                if self.sight.clear_with_height(g, eye, eye_z, q, z) {
                     out.push((j as usize * w + c as usize) as u32);
                 }
             }
@@ -257,6 +300,7 @@ mod tests {
             height: 2.0,
             base: 0.0,
             hides: true,
+            heights_cm: None,
         }
     }
 
@@ -385,5 +429,28 @@ mod tests {
                 v.last_sees, v.last_clear
             );
         }
+    }
+
+    /// A névoa com altura (G009): de cima do palco, a peça 12 não vê o chão rente embaixo da beira, mas vê o chão
+    /// mais longe e o do próprio palco.
+    #[test]
+    fn the_stage_hides_the_ground_right_below_it() {
+        let arts: Vec<scene::Art> = (0..14)
+            .map(|i| scene::Art {
+                name: format!("c{i}"),
+                width: 600,
+                height: 400,
+            })
+            .collect();
+        let s = crate::sala::scene(&arts).expect("sala");
+        let b = Board::new(&s);
+        let v = Vision::new(&s, &b);
+        let w = v.fog_size.0;
+        let cell =
+            |x: i32, y: i32| ((y / fog::CELL_CM) as usize * w + (x / fog::CELL_CM) as usize) as u32;
+        let sees = |x, y| v.cells[12].contains(&cell(x, y));
+        assert!(!sees(1587, 1287), "rente à beira do palco");
+        assert!(sees(1112, 1287), "longe da beira");
+        assert!(sees(1800, 1300), "em cima do palco");
     }
 }
