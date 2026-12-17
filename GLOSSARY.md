@@ -68,7 +68,7 @@ Estado: **aprovado em 25/11/2026; é regra.** Identificador de termo do jogo sai
 | Muro | `Wall` | | no Grid, segmento com espessura que barra |
 | terreno difícil | `difficult` | | no Grid, polígono onde o passo custa o dobro |
 | Alcance (do ataque, no Grid) | `reach` | | de borda a borda |
-| ordem de movimento no Tick (ir a, ir de encontro, seguir) | `Order` (`GoTo`, `Approach`, `Follow`) | | |
+| ordem de movimento no Tick (ir a, ir por um caminho, ir de encontro, seguir) | `Order` (`GoTo`, `GoAlong`, `Approach`, `Follow`) | | |
 | peça no Tick / chão do Tick | `Body` / `Field` | | |
 | Encontro | `encounter` | | |
 | Combatente | `combatant` | | |
