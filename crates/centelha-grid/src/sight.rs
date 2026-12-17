@@ -187,6 +187,10 @@ impl Sight {
     /// um dos 49 pontos: o chão tapa onde o raio passa abaixo dele (`Ground::shade`), o muro de altura cheia como
     /// em [`Sight::clear`], o de base e topo só onde o raio passa entre os dois. Para a névoa, que olha um ponto
     /// do chão de cada célula, sem montar uma peça em cada uma.
+    ///
+    /// `eye_z` entra como vem: ao contrário de `sees_with_height`, que sobe o pé de cada peça ao chão exato
+    /// ([`Ground::surface_ceil`]), aqui quem chama dá o olho já acima do chão (o pé subido mais a altura). Um olho
+    /// abaixo do chão no próprio ponto não vê nada. O muro é conferido uma vez, antes do chão.
     pub fn clear_with_height(
         &self,
         ground: Option<&Ground>,
@@ -195,11 +199,10 @@ impl Sight {
         to: Point,
         z: i32,
     ) -> bool {
-        let walls = |z: i32| self.clear_at(eye, eye_z, to, z);
-        match ground.filter(|g| !g.is_flat()) {
-            Some(g) => g.sees_any(eye, eye_z, to, &[z; 7], walls),
-            None => walls(z),
-        }
+        self.clear_at(eye, eye_z, to, z)
+            && ground
+                .filter(|g| !g.is_flat())
+                .is_none_or(|g| g.sees_any(eye, eye_z, to, &[z; 7], |_| true))
     }
 
     /// Nenhum muro tapa o raio do olho em `eye`, à altura `ez` (cm absolutos), ao ponto `to` à altura `z`: o muro

@@ -139,6 +139,31 @@ fn under_a_beam_growing_can_hide() {
 }
 
 #[test]
+fn the_point_ray_touches_the_ground_and_not_below() {
+    // a rampa de 1 em 4 (de 0 em x = 0 a 100 em x = 400): no meio, o chão é 50 exato
+    let ramp = Ground::new(vec![GroundLevel::new(
+        rect(-100, -100, 600, 100),
+        Slope::Ramp {
+            from: p(0, 0),
+            z_from: 0,
+            to: p(400, 0),
+            z_to: 100,
+        },
+    )]);
+    // um plano de 30
+    let flat = Ground::new(vec![GroundLevel::new(
+        rect(-100, -100, 600, 100),
+        Slope::Flat(30),
+    )]);
+    let s = open();
+    for (g, eye_z, z) in [(&ramp, 170, 50), (&flat, 200, 30)] {
+        // o raio chega ao chão exatamente no ponto: livre; um centímetro abaixo, tapado
+        assert!(s.clear_with_height(Some(g), p(0, 0), eye_z, p(200, 0), z));
+        assert!(!s.clear_with_height(Some(g), p(0, 0), eye_z, p(200, 0), z - 1));
+    }
+}
+
+#[test]
 fn lying_is_the_smallest_dimension() {
     assert_eq!(lying_height(50, 180, 170), 50);
     assert_eq!(lying_height(300, 200, 80), 80);

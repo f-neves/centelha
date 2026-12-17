@@ -9,6 +9,7 @@ use proptest::prelude::*;
 use centelha_grid::Point;
 use centelha_grid::geometry::length_millis;
 use centelha_grid::ground::{ClimbRefusal, Ground, GroundLevel, Slope, Support};
+use centelha_grid::path::{Wall, check_path};
 use centelha_grid::tick::{Body, Field, Order, resolve_tick};
 
 #[allow(clippy::panic)]
@@ -411,6 +412,47 @@ proptest! {
             }
             // a reta do começo até onde ela para é aceita pelo chão
             prop_assert_eq!(g.check_climb(height, &[path[0], end]), Ok(()));
+            before = end;
+        }
+    }
+
+    // com muros no caminho (e o chão ou não), mais passo nunca anda menos: o muro é lido no ponto exato da
+    // ordem, como o chão; e a reta do começo até onde a peça para não invade muro nem é recusada pelo chão
+    #[test]
+    fn a_wall_never_makes_more_speed_walk_less(
+        levels in prop::collection::vec(small_level(), 0..3),
+        walls in prop::collection::vec((-40_i32..=80, -40_i32..=80, -40_i32..=80, -40_i32..=80, 0_i32..=12), 1..4),
+        a in (-30_i32..=60, -30_i32..=60),
+        b in (-30_i32..=60, -30_i32..=60),
+        radius in 0_i32..=8,
+        with_ground in any::<bool>(),
+    ) {
+        if a == b {
+            return Ok(());
+        }
+        let g = Ground::new(levels);
+        let ground = with_ground.then_some(&g);
+        let ws: Vec<Wall> = walls.iter().filter_map(|&(ax, ay, bx, by, t)| Wall::new(p(ax, ay), p(bx, by), t).ok()).collect();
+        let start = p(a.0, a.1);
+        let blocked_at_start = check_path(radius, &[start, start], &ws, &[], &[]).is_err();
+        let top = i32::try_from(length_millis(b.0 - a.0, b.1 - a.1) / 1000 * 3 + 4).unwrap_or(i32::MAX);
+        let mut before = start;
+        for s in 0..=top {
+            let mut body = body(a.0, a.1, Support::Biped);
+            body.radius = radius;
+            let bodies = BTreeMap::from([(1, body)]);
+            let orders = BTreeMap::from([(1, Order::GoTo { dest: p(b.0, b.1), speed: s })]);
+            let field = Field { walls: &ws, difficult: &[], ground };
+            let end = resolve_tick(&bodies, &orders, field)[&1];
+            prop_assert!(along(a, b, end) >= along(a, b, before), "{s}: {before:?} -> {end:?}");
+            if blocked_at_start {
+                prop_assert_eq!(end, start);
+            } else {
+                prop_assert!(check_path(radius, &[start, end], &ws, &[], &[]).is_ok(), "{s}: {end:?} invade");
+            }
+            if let Some(g) = ground {
+                prop_assert_eq!(g.check_climb(170, &[start, end]), Ok(()));
+            }
             before = end;
         }
     }
