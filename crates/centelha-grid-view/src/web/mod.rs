@@ -39,6 +39,7 @@ use crate::num::fixed;
 use crate::pick::{Hit, pick};
 use crate::scene::{self, Art, FRAME, Scene};
 use crate::tick::{self as ticks, AreaHit, Move, Plan, Plans, Tool};
+use crate::vision::{self, Vision};
 
 /// O teto de pixels do desenho (1920 × 1080): acima disso, o canvas é desenhado menor e esticado.
 const MAX_PIXELS: f64 = 1920.0 * 1080.0;
@@ -198,6 +199,12 @@ struct App {
     card_rect: Option<[f64; 4]>,
     /// O tabuleiro do motor (muros, beiras, terreno difícil) e a grade da busca.
     board: Board,
+    /// Quem vê quem e a névoa, do `Sight` do motor (G007).
+    vision: Vision,
+    /// Quanto a última conta da visão levou (ao abrir ou depois do Tick), em ms, e quantas vezes ela rodou depois
+    /// de abrir.
+    vision_ms: f64,
+    vision_moves: u32,
     /// O ponto do chão sob o ponteiro, em cm do motor.
     goal: Option<centelha_grid::Point>,
     /// O caminho até `goal` com o que o motor disse; refeito no próximo quadro quando `route_dirty`.
@@ -314,7 +321,23 @@ pub fn start() {
         }
     };
     let t2 = perf.now();
-    let r = match Renderer::new(ctx.clone(), &scene, cfg.layer, layers, cfg.aa, cfg.aniso) {
+    // A visão do motor (G007): o tabuleiro e a visão vêm antes do desenhista, que já sobe a névoa dela.
+    let mut board = Board::new(&scene);
+    let tv = perf.now();
+    let vision = Vision::new(&scene, &board);
+    let vision_ms = perf.now() - tv;
+    board.set_seen(0, vision.seen_by(0));
+    board.set_seen(1, vision.seen_by(1));
+    let fog_now = vision.fog();
+    let r = match Renderer::new(
+        ctx.clone(),
+        &scene,
+        cfg.layer,
+        layers,
+        cfg.aa,
+        cfg.aniso,
+        &fog_now,
+    ) {
         Ok(r) => Some(r),
         Err(e) => {
             show_error(error_el.as_ref(), &e);
@@ -327,7 +350,6 @@ pub fn start() {
         .filter_map(|id| by_id(&doc, id).and_then(|e| e.dyn_into::<HtmlElement>().ok()))
         .collect();
     let n_arts = layers;
-    let board = Board::new(&scene);
     let app = App {
         cfg,
         win: win.clone(),
@@ -370,6 +392,9 @@ pub fn start() {
         meas: None,
         card_rect: None,
         board,
+        vision,
+        vision_ms,
+        vision_moves: 0,
         goal: None,
         route: None,
         route_dirty: false,
@@ -968,6 +993,22 @@ impl App {
     }
 
     /// Um quadro das peças andando o Tick; no fim, cada uma fica no ponto em cm que o motor deu.
+    /// A visão depois que peças andaram: os pares e a névoa delas, o que cada lado vê na régua e a textura.
+    fn refresh_vision(&mut self, moved: &[usize]) {
+        if moved.is_empty() {
+            return;
+        }
+        let t = self.perf.now();
+        self.vision.moved(&self.scene, moved);
+        self.board.set_seen(0, self.vision.seen_by(0));
+        self.board.set_seen(1, self.vision.seen_by(1));
+        if let Some(r) = self.r.as_ref() {
+            let _ = r.set_fog(&self.scene, &self.vision.fog());
+        }
+        self.vision_ms = self.perf.now() - t;
+        self.vision_moves += 1;
+    }
+
     fn step_anim(&mut self, ts: f64) {
         let Some(a) = self.anim.as_mut() else { return };
         let t0 = *a.started.get_or_insert(ts);
@@ -989,7 +1030,15 @@ impl App {
         }
         self.dirty_inst = true;
         if done {
+            // Só quem saiu do lugar refaz os pares e a névoa (n - 1 pares por peça, CONTRACTS `sight`).
+            let moved: Vec<usize> = a
+                .moves
+                .iter()
+                .filter(|m| m.from != m.to)
+                .map(|m| m.piece)
+                .collect();
             self.anim = None;
+            self.refresh_vision(&moved);
             self.refresh_side();
             self.route_dirty = true;
             self.plans_dirty = true;
@@ -1172,6 +1221,7 @@ impl App {
             layers,
             self.cfg.aa,
             self.cfg.aniso,
+            &self.vision.fog(),
         ) {
             Ok(r) => self.r = Some(r),
             Err(e) => {
@@ -1611,6 +1661,24 @@ impl App {
             })
             .collect::<Vec<_>>()
             .join(",");
+        let flags = |side: u32| {
+            self.vision
+                .seen_by(side)
+                .iter()
+                .map(|&v| if v { "1" } else { "0" })
+                .collect::<Vec<_>>()
+                .join(",")
+        };
+        let (seen0, seen1) = (flags(0), flags(1));
+        // quantas células da névoa estão nunca vistas, já vistas e visíveis agora
+        let mut fog_count = [0u32; 3];
+        for v in self.vision.fog() {
+            fog_count[match v {
+                vision::NEVER => 0,
+                vision::SEEN => 1,
+                _ => 2,
+            }] += 1;
+        }
         let area = match self.tool {
             None => "null".to_owned(),
             Some(t) => format!(
@@ -1637,7 +1705,8 @@ impl App {
              \"largura\":{},\"altura\":{},\"pecas\":{},\"camada\":{},\"textura_bytes\":{},\"buffer_bytes\":{},\
              \"cartao\":{rect},\"selecionada\":{},\"sob_o_ponteiro\":{},\"software\":{},\"inicio\":[{},{},{},{}],\
              \"rota\":{route},\"lado\":{side},\"andando\":{},\"ordens\":{},\"pecas_cm\":[{cms}],\"pecas_dir\":[{dirs}],\"rota_ms\":[{},{}],\
-             \"tick\":{},\"planos\":[{plans}],\"corpos\":[{bodies}],\"area\":{area}}}",
+             \"tick\":{},\"planos\":[{plans}],\"corpos\":[{bodies}],\"area\":{area},\"vistas\":[[{seen0}],[{seen1}]],\
+             \"visao\":{{\"pares\":{},\"raios\":{},\"ms\":{},\"vezes\":{},\"nevoa\":[{},{},{}]}}}}",
             self.stats.frames,
             self.stats.calls,
             self.stats.draws,
@@ -1672,6 +1741,13 @@ impl App {
             fixed(self.route_ms.0, 2),
             fixed(self.route_ms.1, 2),
             self.ticks,
+            self.vision.last_sees,
+            self.vision.last_clear,
+            fixed(self.vision_ms, 1),
+            self.vision_moves,
+            fog_count[0],
+            fog_count[1],
+            fog_count[2],
         )
     }
 }

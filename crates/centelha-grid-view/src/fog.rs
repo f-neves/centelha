@@ -1,11 +1,11 @@
-//! A névoa da cena de teste: uma textura R8 de uma célula a cada 25 cm (pesquisa 13, §2.9), com três estados num
-//! byte: 0 nunca visto, 128 já visto, 255 visível agora. Na cena fixa, quem vê é a primeira peça (até 9 m), e a
-//! metade oeste do mapa já foi vista. Na fatia que liga o motor, a visão sai dele; aqui é só o desenho.
+//! A névoa: uma textura de uma célula a cada 25 cm (pesquisa 13, §2.9), com três estados num byte: 0 nunca visto,
+//! 128 já visto, 255 visível agora. Quem decide o que cada peça vê é o motor (`vision`, tarefa G007); aqui é só a
+//! grade e a textura.
 //!
 //! A mesma textura leva, no segundo canal, o terreno difícil (255 dentro, pelo `point_in_polygon` do motor no
 //! centro de cada célula): o chão o pinta sem outra chamada de desenho.
 
-use crate::scene::{FIRST, MAP_H, MAP_W};
+use crate::scene::{MAP_H, MAP_W};
 
 /// Células por metro.
 pub const CELLS_PER_M: f32 = 4.0;
@@ -18,37 +18,16 @@ pub fn size() -> (usize, usize) {
     )
 }
 
-/// O ponto (em metros) está visível agora: até 9 m de onde a primeira peça começa. É a visão de teste da cena
-/// (fixa, desenhada na névoa); a de verdade sai do motor quando ele tiver visão.
-pub fn seen_now(x: f32, z: f32) -> bool {
-    let (dx, dz) = (x - FIRST.0, z - FIRST.1);
-    dx * dx + dz * dz <= 81.0
+/// O lado da célula, em cm.
+pub const CELL_CM: i32 = 25;
+
+/// O centro da célula `(i, j)` em cm inteiros (`(x, y)` do motor).
+pub fn cell_center(i: i32, j: i32) -> (i32, i32) {
+    (i * CELL_CM + CELL_CM / 2, j * CELL_CM + CELL_CM / 2)
 }
 
-/// Os bytes da textura, linha a linha (z), de oeste para leste (x).
-pub fn cells() -> Vec<u8> {
-    let (w, h) = size();
-    let mut out = Vec::with_capacity(w * h);
-    for j in 0..h {
-        for i in 0..w {
-            let (x, z) = (
-                (i as f32 + 0.5) / CELLS_PER_M,
-                (j as f32 + 0.5) / CELLS_PER_M,
-            );
-            out.push(if seen_now(x, z) {
-                255
-            } else if x < 21.0 {
-                128
-            } else {
-                0
-            });
-        }
-    }
-    out
-}
-
-/// Os bytes da textura RG8: a névoa e o terreno difícil, dois por célula.
-pub fn texels(difficult: &[Vec<(i32, i32)>]) -> Vec<u8> {
+/// Os bytes da textura RG8: a névoa (`fog`, um byte por célula) e o terreno difícil, dois por célula.
+pub fn texels(difficult: &[Vec<(i32, i32)>], fog: &[u8]) -> Vec<u8> {
     use centelha_grid::geometry::point_in_polygon;
     let polys: Vec<Vec<centelha_grid::Point>> = difficult
         .iter()
@@ -57,7 +36,7 @@ pub fn texels(difficult: &[Vec<(i32, i32)>]) -> Vec<u8> {
     let (w, _) = size();
     let step = 100.0 / CELLS_PER_M;
     let mut out = Vec::new();
-    for (k, fog) in cells().into_iter().enumerate() {
+    for (k, &fog) in fog.iter().enumerate() {
         let (i, j) = (k % w, k / w);
         let c = (
             libm::roundf((i as f32 + 0.5) * step) as i32,
@@ -76,18 +55,9 @@ mod tests {
     use super::*;
 
     #[test]
-    fn the_three_states_are_there() {
-        let c = cells();
-        let (w, h) = size();
-        assert_eq!(c.len(), w * h);
-        for v in [0u8, 128, 255] {
-            assert!(c.contains(&v), "falta o estado {v}");
-        }
-    }
-
-    #[test]
     fn the_second_channel_marks_the_difficult_ground() {
-        let t = texels(&crate::scene::difficult());
+        let (w0, h0) = size();
+        let t = texels(&crate::scene::difficult(), &vec![0; w0 * h0]);
         let (w, h) = size();
         assert_eq!(t.len(), w * h * 2);
         // O centro do lamaçal (14,1 m; 9,7 m) é difícil; o meio do mapa a oeste não.
