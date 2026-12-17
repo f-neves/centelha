@@ -29,6 +29,21 @@ impl Wall {
             Err(crate::GridError::BadRadius)
         }
     }
+
+    /// Uma ponta do eixo do muro.
+    pub fn a(&self) -> Point {
+        self.a
+    }
+
+    /// A outra ponta do eixo do muro.
+    pub fn b(&self) -> Point {
+        self.b
+    }
+
+    /// A espessura total, em cm (a metade fica de cada lado do eixo).
+    pub fn thickness(&self) -> i32 {
+        self.thickness
+    }
 }
 
 /// O que barrou um trecho do caminho.

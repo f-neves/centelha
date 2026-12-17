@@ -556,3 +556,16 @@ fn the_cell_count_matches_the_grid() {
         6
     );
 }
+
+#[test]
+fn the_walls_can_be_read_back() {
+    let m = read(&small(
+        "",
+        r#"{"de": [10, 20], "ate": [300, 20], "espessura": 40, "tapa": true}"#,
+        r#"{"de": [0, 500], "ate": [700, 500]}"#,
+    ));
+    let w = m.walls()[0];
+    assert_eq!((w.a(), w.b(), w.thickness()), (p(10, 20), p(300, 20), 40));
+    let e = m.edges()[0];
+    assert_eq!((e.a(), e.b(), e.thickness()), (p(0, 500), p(700, 500), 0));
+}
