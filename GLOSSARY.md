@@ -68,6 +68,9 @@ Estado: **aprovado em 25/11/2026; é regra.** Identificador de termo do jogo sai
 | Muro | `Wall` | | no Grid, segmento com espessura que barra |
 | Linha de visão / ver (no Grid) | `Sight` (`sees`, `clear`) | | CB3; as duas peças se veem se uma vê alguma coluna da silhueta da outra |
 | terreno difícil | `difficult` | | no Grid, polígono onde o passo custa o dobro |
+| Mapa (do Grid) | `Map` | | o `mapa.json`: regiões, muros e beiras, em centímetros |
+| beira (de plataforma) | `edge` | | no Grid, barra o caminho como muro de espessura 0; sem altura, não tapa |
+| região (piso, terreno difícil) | `Region` (`Floor`, `Difficult`) | | polígono do mapa |
 | Alcance (do ataque, no Grid) | `reach` | | de borda a borda |
 | ordem de movimento no Tick (ir a, ir por um caminho, ir de encontro, seguir) | `Order` (`GoTo`, `GoAlong`, `Approach`, `Follow`) | | |
 | peça no Tick / chão do Tick | `Body` / `Field` | | |
