@@ -467,45 +467,50 @@ fn first_contact(
 /// ficam onde estão).
 ///
 /// Cada peça anda para o destino, em reta ou pelos pontos do caminho (`GoAlong`), todas ao mesmo tempo, em
-/// subpassos. O terreno difícil gasta o passo
-/// em dobro. Muro barra sempre; peça de pé barra quando está parada (não andou, ou já parou neste Tick); peças
-/// andando se cruzam (caso 1). Quem vai de encontro ou segue para ao chegar à distância do alvo, conferida ao
-/// longo do caminho e contra onde o alvo está no mesmo instante; dentro de um subpasso, quem para primeiro para
-/// antes, e as outras passam a ver essa peça parada. Ordens de peças que não existem são ignoradas.
+/// subpassos. O terreno difícil gasta o passo em dobro. Muro barra sempre; peça de pé barra quando está parada
+/// (não andou, ou já parou neste Tick); peças andando se cruzam (caso 1). Quem vai de encontro ou segue para ao
+/// chegar à distância do alvo, conferida ao longo do caminho e contra onde o alvo está no mesmo instante; dentro
+/// de um subpasso, quem para primeiro para antes, e as outras passam a ver essa peça parada. Ordens de peças que
+/// não existem são ignoradas.
 pub fn resolve_tick(
     bodies: &BTreeMap<u32, Body>,
     orders: &BTreeMap<u32, Order>,
     field: Field<'_>,
 ) -> BTreeMap<u32, Point> {
-    let mut cur: BTreeMap<u32, Point> = bodies.iter().map(|(id, b)| (*id, b.pos)).collect();
-    let moving: Vec<(u32, &Order, Vec<Point>)> = orders
-        .iter()
-        .filter_map(|(id, o)| bodies.get(id).map(|b| (*id, o, path_of(o, bodies, b.pos))))
-        .collect();
+    // Por dentro, as peças vão por posição na lista, na ordem dos números (a do mapa de entrada): listas e não
+    // mapas, para o pacote não levar uma cópia do código do mapa para cada tipo guardado.
+    let ids: Vec<u32> = bodies.keys().copied().collect();
+    let all: Vec<Body> = bodies.values().copied().collect();
+    let index = |id: u32| ids.binary_search(&id).ok();
+    let mut cur: Vec<Point> = all.iter().map(|b| b.pos).collect();
+    let mut moving: Vec<(usize, &Order, Vec<Point>)> = Vec::new();
+    for (id, o) in orders {
+        if let Some(i) = index(*id) {
+            moving.push((i, o, path_of(o, bodies, all[i].pos)));
+        }
+    }
     let max_speed = moving.iter().map(|(_, o, _)| o.speed()).max().unwrap_or(0);
     let substeps = ((i64::from(max_speed) + i64::from(MAX_SUBSTEP_CM) - 1)
         / i64::from(MAX_SUBSTEP_CM))
     .clamp(1, MAX_SUBSTEPS);
     let units = substeps * FINE;
     // o muro baixa o teto de cada trajeto de uma vez; as peças paradas barram subpasso a subpasso
-    let tracks: BTreeMap<u32, Track> = moving
-        .iter()
-        .filter_map(|(id, order, path)| {
-            let body = bodies.get(id)?;
-            let mut t = Track::new(body.pos, path, order.speed(), field);
-            t.limit(body.radius, field);
-            Some((*id, t))
-        })
-        .collect();
-    let mut progress: BTreeMap<u32, i64> = moving.iter().map(|(id, _, _)| (*id, 0)).collect();
+    // sem `vec![None; n]`, que levaria para o pacote o código de copiar um trajeto
+    let mut tracks: Vec<Option<Track>> = (0..all.len()).map(|_| None).collect();
+    for (i, order, path) in &moving {
+        let body = &all[*i];
+        let mut t = Track::new(body.pos, path, order.speed(), field);
+        t.limit(body.radius, field);
+        tracks[*i] = Some(t);
+    }
+    let mut progress: Vec<i64> = vec![0; all.len()];
     // parada: quem não tem ordem, ou cujo trajeto não sai do lugar (nem passa de um ponto do caminho)
-    let mut stopped: BTreeMap<u32, bool> = bodies
+    let mut stopped: Vec<bool> = all
         .iter()
-        .map(|(id, b)| {
-            let still = tracks
-                .get(id)
-                .is_none_or(|t| t.at_cost(t.cap) == b.pos && t.leg_at(t.cap) == 0);
-            (*id, still)
+        .zip(&tracks)
+        .map(|(b, t)| {
+            t.as_ref()
+                .is_none_or(|t| t.at_cost(t.cap) == b.pos && t.leg_at(t.cap) == 0)
         })
         .collect();
 
@@ -513,27 +518,28 @@ pub fn resolve_tick(
         let to = k * FINE;
         let snapshot = cur.clone();
         let stopped_before = stopped.clone();
-        let is_stopped = |id: &u32| stopped_before.get(id).copied().unwrap_or(true);
+        let is_stopped = |i: usize| stopped_before.get(i).copied().unwrap_or(true);
         // as peças de pé paradas no começo do subpasso, que barram quem anda
-        let still: Vec<(u32, Shape)> = bodies
+        let still: Vec<(usize, Shape)> = all
             .iter()
-            .filter(|(id, b)| b.standing && is_stopped(id))
-            .filter_map(|(id, b)| Some((*id, shape(b, snapshot.get(id).copied()?)?)))
+            .enumerate()
+            .filter(|(i, b)| b.standing && is_stopped(*i))
+            .filter_map(|(i, b)| Some((i, shape(b, snapshot[i])?)))
             .collect();
         // quem anda neste subpasso, e até onde, se ninguém mais parar antes
-        let active: Vec<(u32, &Order)> = moving
+        let active: Vec<(usize, &Order)> = moving
             .iter()
-            .filter(|(id, _, _)| !is_stopped(id))
-            .map(|(id, o, _)| (*id, *o))
+            .filter(|(i, _, _)| !is_stopped(*i))
+            .map(|(i, o, _)| (*i, *o))
             .collect();
-        let mut fixed: BTreeMap<u32, (i64, bool)> = BTreeMap::new();
+        let mut fixed: Vec<Option<(i64, bool)>> = vec![None; all.len()];
         // o limite pelas peças paradas não depende de ninguém mais: uma vez só
-        let mut blocked: BTreeMap<u32, i64> = BTreeMap::new();
-        for (id, _) in &active {
-            let (Some(body), Some(track)) = (bodies.get(id), tracks.get(id)) else {
+        let mut blocked: Vec<Option<i64>> = vec![None; all.len()];
+        for &(i, _) in &active {
+            let (body, Some(track)) = (&all[i], tracks[i].as_ref()) else {
                 continue;
             };
-            let from = progress.get(id).copied().unwrap_or(0);
+            let from = progress[i];
             if !body.standing {
                 continue;
             }
@@ -566,7 +572,7 @@ pub fn resolve_tick(
             };
             let others: Vec<Shape> = still
                 .iter()
-                .filter(|(o, s)| o != id && near_box(s))
+                .filter(|(o, s)| *o != i && near_box(s))
                 .map(|(_, s)| *s)
                 .collect();
             let ok = |u: i64| {
@@ -589,27 +595,27 @@ pub fn resolve_tick(
                         hi = mid;
                     }
                 }
-                blocked.insert(*id, lo);
+                blocked[i] = Some(lo);
             }
         }
         // quem chega primeiro ao alvo para primeiro; as outras passam a ver essa parada
         loop {
-            let mut candidates: Vec<(i64, u32)> = Vec::new();
-            for (id, order) in &active {
-                if fixed.contains_key(id) {
+            let mut candidates: Vec<(i64, usize)> = Vec::new();
+            for &(i, order) in &active {
+                if fixed[i].is_some() {
                     continue;
                 }
-                let (Some(body), Some(track)) = (bodies.get(id), tracks.get(id)) else {
+                let (body, Some(track)) = (&all[i], tracks[i].as_ref()) else {
                     continue;
                 };
-                let from = progress.get(id).copied().unwrap_or(0);
-                let mut when = blocked.get(id).copied();
+                let from = progress[i];
+                let mut when = blocked[i];
                 if let Some((target, dist)) = stop_distance(order, body)
-                    && let (Some(tb), Some(tpos)) =
-                        (bodies.get(&target), snapshot.get(&target).copied())
+                    && let Some(ti) = index(target)
                 {
-                    let moving_target = tracks.get(&target).filter(|_| !is_stopped(&target));
-                    let cap_u = fixed.get(&target).map(|f| f.0);
+                    let (tb, tpos) = (&all[ti], snapshot[ti]);
+                    let moving_target = tracks[ti].as_ref().filter(|_| !is_stopped(ti));
+                    let cap_u = fixed[ti].map(|f| f.0);
                     let capped = |u: i64| cap_u.map_or(u, |c| u.min(c));
                     let target_at = |u: i64| moving_target.map_or(tpos, |t| t.at(capped(u), units));
                     let still_fine = (i128::from(tpos.x()) * SUB_CM, i128::from(tpos.y()) * SUB_CM);
@@ -638,90 +644,82 @@ pub fn resolve_tick(
                     }
                 }
                 if let Some(u) = when {
-                    candidates.push((u, *id));
+                    candidates.push((u, i));
                 }
             }
-            let Some(&(first, _)) = candidates.iter().min() else {
+            let Some(first) = candidates.iter().map(|c| c.0).min() else {
                 break;
             };
-            for (u, id) in candidates {
+            for (u, i) in candidates {
                 if u == first {
-                    fixed.insert(id, (u, true));
+                    fixed[i] = Some((u, true));
                 }
             }
         }
-        for (id, _) in &active {
-            let (reached, stops) = fixed.get(id).copied().unwrap_or((to, false));
-            let Some(track) = tracks.get(id) else {
+        for &(i, _) in &active {
+            let (reached, stops) = fixed[i].unwrap_or((to, false));
+            let Some(track) = tracks[i].as_ref() else {
                 continue;
             };
-            progress.insert(*id, reached);
-            cur.insert(*id, track.at(reached, units));
+            progress[i] = reached;
+            cur[i] = track.at(reached, units);
             // chegou ao fim do trajeto (destino ou teto): também fica parada
             let done = track.at(reached, units) == track.at_cost(track.cap)
                 && (track.legs.len() <= 1
                     || track.leg_at(track.spent_at(reached, units)) == track.leg_at(track.cap));
             if stops || done {
-                stopped.insert(*id, true);
+                stopped[i] = true;
             }
         }
     }
-    // o caminho que cada uma andou, para o recuo do assentamento ser pelo próprio caminho (em ordem de número;
-    // uma lista e não um mapa, para não gerar mais uma cópia do código do mapa no pacote)
-    let walked: Vec<(u32, Vec<Point>)> = tracks
+    // o caminho que cada uma andou, para o recuo do assentamento ser pelo próprio caminho (vazio para quem não
+    // tem ordem)
+    let walked: Vec<Vec<Point>> = tracks
         .iter()
-        .map(|(id, t)| {
-            let u = progress.get(id).copied().unwrap_or(0);
-            (*id, t.walked_path(t.spent_at(u, units)))
+        .zip(&progress)
+        .map(|(t, &u)| {
+            t.as_ref()
+                .map(|t| t.walked_path(t.spent_at(u, units)))
+                .unwrap_or_default()
         })
         .collect();
-    settle(bodies, field, &walked, &mut cur);
-    cur
+    settle(&all, field, &walked, &mut cur);
+    let mut out = BTreeMap::new();
+    for (id, p) in ids.into_iter().zip(cur) {
+        out.insert(id, p);
+    }
+    out
 }
 
 /// Duas peças de pé terminam uma sobre a outra: aplica o caso 3 (mesmo destino). Os pares são vistos em ordem
 /// de número, de novo e de novo, até nenhum par se invadir; com três ou mais no mesmo lugar, a ordem dos números
 /// decide quem é resolvido antes. Quando uma volta não muda mais nada (ou depois de `4·n` voltas), quem ainda
-/// invade alguém volta ao começo do Tick.
-fn settle(
-    bodies: &BTreeMap<u32, Body>,
-    field: Field<'_>,
-    walked: &[(u32, Vec<Point>)],
-    cur: &mut BTreeMap<u32, Point>,
-) {
-    let ids: Vec<u32> = bodies.keys().copied().collect();
-    let moved = |cur: &BTreeMap<u32, Point>, id: u32| {
-        cur.get(&id).copied() != bodies.get(&id).map(|b| b.pos)
-    };
-    let overlapping = |cur: &BTreeMap<u32, Point>, a: u32, b: u32| {
-        let (Some(ba), Some(bb)) = (bodies.get(&a), bodies.get(&b)) else {
-            return false;
-        };
+/// invade alguém volta ao começo do Tick. As peças vão por posição na lista, na ordem dos números.
+fn settle(all: &[Body], field: Field<'_>, walked: &[Vec<Point>], cur: &mut [Point]) {
+    let n = all.len();
+    let moved = |cur: &[Point], i: usize| cur[i] != all[i].pos;
+    let overlapping = |cur: &[Point], a: usize, b: usize| {
+        let (ba, bb) = (&all[a], &all[b]);
         if !ba.standing || !bb.standing {
             return false; // quem está de pé pode terminar sobre o caído
         }
-        match (
-            cur.get(&a).and_then(|p| shape(ba, *p)),
-            cur.get(&b).and_then(|p| shape(bb, *p)),
-        ) {
+        match (shape(ba, cur[a]), shape(bb, cur[b])) {
             (Some(x), Some(y)) => x.overlaps(y),
             _ => false,
         }
     };
-    let rounds = 4 * ids.len().max(1);
+    let rounds = 4 * n.max(1);
     for _ in 0..rounds {
-        let before = cur.clone();
-        for (i, &a) in ids.iter().enumerate() {
-            for &b in ids.iter().skip(i + 1) {
+        let before = cur.to_vec();
+        for a in 0..n {
+            for b in a + 1..n {
                 if !moved(cur, a) && !moved(cur, b) {
                     continue;
                 }
                 if !overlapping(cur, a, b) {
                     continue;
                 }
-                let (Some(ba), Some(bb)) = (bodies.get(&a), bodies.get(&b)) else {
-                    continue;
-                };
+                let (ba, bb) = (&all[a], &all[b]);
                 // quem fica com o lugar: entre aliados, quem não andou ou o de menor número; entre inimigos, a
                 // maior FAH
                 let winner = if ba.side == bb.side {
@@ -736,59 +734,48 @@ fn settle(
                     b
                 } else {
                     // FAH igual: nenhuma fica com o lugar; as duas recuam juntas pelo próprio caminho
-                    back_off_pair(bodies, walked, a, b, cur);
+                    back_off_pair(all, walked, a, b, cur);
                     continue;
                 };
                 let loser = if winner == a { b } else { a };
                 if moved(cur, loser) || !moved(cur, winner) {
-                    displace(bodies, winner, loser, field, cur);
+                    displace(all, winner, loser, field, cur);
                 } else {
                     // quem perdeu estava parado: quem chegou não fica, volta pelo próprio caminho
-                    back_off_pair(bodies, walked, a, b, cur);
+                    back_off_pair(all, walked, a, b, cur);
                 }
             }
         }
-        if *cur == before {
+        if *cur == *before {
             break; // nenhuma volta mexe mais em ninguém
         }
     }
     // o que sobrou: quem ainda invade alguém volta ao começo, até ninguém invadir
     loop {
         let mut back = None;
-        'pairs: for (i, &a) in ids.iter().enumerate() {
-            for &b in ids.iter().skip(i + 1) {
+        'pairs: for a in 0..n {
+            for b in a + 1..n {
                 if overlapping(cur, a, b) {
-                    back = [a, b].into_iter().find(|id| moved(cur, *id));
+                    back = [a, b].into_iter().find(|&i| moved(cur, i));
                     if back.is_some() {
                         break 'pairs;
                     }
                 }
             }
         }
-        let Some(id) = back else {
+        let Some(i) = back else {
             return;
         };
-        if let Some(b) = bodies.get(&id) {
-            cur.insert(id, b.pos);
-        }
+        cur[i] = all[i].pos;
     }
 }
 
-/// O caminho de volta de `id`: do começo do Tick, pelos pontos do trajeto que ela passou, até onde ela está
-/// agora. Numa reta (ou sem ordem), só o começo e a posição.
-fn way_back(
-    bodies: &BTreeMap<u32, Body>,
-    walked: &[(u32, Vec<Point>)],
-    id: u32,
-    now: Point,
-) -> Vec<Point> {
-    let own = walked
-        .binary_search_by_key(&id, |(k, _)| *k)
-        .ok()
-        .and_then(|i| walked.get(i));
-    let mut out = match own {
-        Some((_, path)) if !path.is_empty() => path[..path.len() - 1].to_vec(),
-        _ => bodies.get(&id).map(|b| vec![b.pos]).unwrap_or_default(),
+/// O caminho de volta da peça `i`: do começo do Tick, pelos pontos do trajeto que ela passou, até onde ela
+/// está agora. Numa reta (ou sem ordem), só o começo e a posição.
+fn way_back(all: &[Body], walked: &[Vec<Point>], i: usize, now: Point) -> Vec<Point> {
+    let mut out = match walked.get(i) {
+        Some(path) if !path.is_empty() => path[..path.len() - 1].to_vec(),
+        _ => vec![all[i].pos],
     };
     out.push(now);
     out
@@ -830,23 +817,10 @@ fn along(path: &[Point], u: u64) -> Option<Point> {
 
 /// Recua `a` e `b` juntas, cada uma pelo caminho de onde veio e na mesma fração dele, até a última fração em que
 /// não se invadem. A mesma conta para as duas, sem depender de qual vem primeiro.
-fn back_off_pair(
-    bodies: &BTreeMap<u32, Body>,
-    walked: &[(u32, Vec<Point>)],
-    a: u32,
-    b: u32,
-    cur: &mut BTreeMap<u32, Point>,
-) {
-    let (Some(ba), Some(bb)) = (bodies.get(&a), bodies.get(&b)) else {
-        return;
-    };
-    let (Some(ea), Some(eb)) = (cur.get(&a).copied(), cur.get(&b).copied()) else {
-        return;
-    };
-    let (wa, wb) = (
-        way_back(bodies, walked, a, ea),
-        way_back(bodies, walked, b, eb),
-    );
+fn back_off_pair(all: &[Body], walked: &[Vec<Point>], a: usize, b: usize, cur: &mut [Point]) {
+    let (ba, bb) = (&all[a], &all[b]);
+    let (ea, eb) = (cur[a], cur[b]);
+    let (wa, wb) = (way_back(all, walked, a, ea), way_back(all, walked, b, eb));
     let at = |u: i64| {
         let u = u.unsigned_abs();
         (along(&wa, u).unwrap_or(ea), along(&wb, u).unwrap_or(eb))
@@ -868,24 +842,14 @@ fn back_off_pair(
         }
     }
     let (pa, pb) = at(lo);
-    cur.insert(a, pa);
-    cur.insert(b, pb);
+    cur[a] = pa;
+    cur[b] = pb;
 }
 
 /// Põe `loser` no lugar livre mais perto, encostado em `winner`, começando pelo lado de onde ele veio.
-fn displace(
-    bodies: &BTreeMap<u32, Body>,
-    winner: u32,
-    loser: u32,
-    field: Field<'_>,
-    cur: &mut BTreeMap<u32, Point>,
-) {
-    let (Some(w), Some(l)) = (bodies.get(&winner), bodies.get(&loser)) else {
-        return;
-    };
-    let Some(wp) = cur.get(&winner).copied() else {
-        return;
-    };
+fn displace(all: &[Body], winner: usize, loser: usize, field: Field<'_>, cur: &mut [Point]) {
+    let (w, l) = (&all[winner], &all[loser]);
+    let wp = cur[winner];
     let gap = i64::from(w.radius) + i64::from(l.radius) + 1;
     // as 16 direções, por vetores inteiros, a partir da que aponta para o começo do perdedor
     const DIRS: [(i64, i64); 16] = [
@@ -943,19 +907,14 @@ fn displace(
         };
         let Ok(spot) = Point::new(x, y) else { continue };
         let Some(ls) = shape(l, spot) else { continue };
-        let free = bodies.iter().all(|(id, b)| {
-            *id == loser
-                || !b.standing
-                || cur
-                    .get(id)
-                    .and_then(|p| shape(b, *p))
-                    .is_none_or(|s| !s.overlaps(ls))
+        let free = all.iter().enumerate().all(|(i, b)| {
+            i == loser || !b.standing || shape(b, cur[i]).is_none_or(|s| !s.overlaps(ls))
         }) && check_path(l.radius, &[spot, spot], field.walls, &[], &[]).is_ok();
         if free {
-            cur.insert(loser, spot);
+            cur[loser] = spot;
             return;
         }
     }
     // sem lugar livre em volta: fica onde estava no começo do Tick
-    cur.insert(loser, l.pos);
+    cur[loser] = l.pos;
 }
