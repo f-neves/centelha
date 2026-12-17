@@ -4,7 +4,7 @@
 use centelha_grid::Point;
 use centelha_grid::ground::{Ground, GroundLevel, Shade, Slope};
 use centelha_grid::path::Wall;
-use centelha_grid::sight::{Sight, Viewer, lying_height};
+use centelha_grid::sight::{Sight, Viewer, column_heights, lying_height};
 use proptest::prelude::*;
 
 #[allow(clippy::panic)]
@@ -96,6 +96,37 @@ fn walls_still_hide_from_base_to_top() {
 }
 
 #[test]
+fn the_column_heights_are_the_middles_of_seven_bands() {
+    assert_eq!(column_heights(0, 170), [12, 36, 61, 85, 109, 134, 158]);
+    assert_eq!(column_heights(100, 14), [101, 103, 105, 107, 109, 111, 113]);
+    // o meio exato arredonda para cima
+    assert_eq!(column_heights(0, 1), [0, 0, 0, 1, 1, 1, 1]);
+}
+
+#[test]
+fn a_wall_with_heights_hides_only_between_them() {
+    let low = |base: i32, top: i32| {
+        Wall::new(p(500, 0), p(500, 1000), 10)
+            .and_then(|w| w.with_heights(base, top))
+            .unwrap_or_else(|_| bad("muro"))
+    };
+    // a mureta de 1 m: os de 1,70 m se veem por cima; o caído (40 cm) logo atrás dela some
+    let s = Sight::new(&[low(0, 100)]);
+    assert!(s.sees_with_height(None, at(0, 0, 170), at(1000, 0, 170)));
+    assert!(!s.sees_with_height(None, at(0, 0, 40), at(560, 0, 40)));
+    // a viga de 2 a 3 m: quem está embaixo dela se vê
+    let s = Sight::new(&[low(200, 300)]);
+    assert!(s.sees_with_height(None, at(0, 0, 170), at(1000, 0, 170)));
+    // a mureta de altura cheia tapa todos
+    let full = Wall::new(p(500, 0), p(500, 1000), 10).unwrap_or_else(|_| bad("muro"));
+    assert!(!Sight::new(&[full]).sees_with_height(None, at(0, 0, 600), at(1000, 0, 600)));
+    // base no topo ou acima é recusada
+    assert!(full.with_heights(100, 100).is_err());
+    assert_eq!(full.heights(), None);
+    assert_eq!(low(0, 100).heights(), Some((0, 100)));
+}
+
+#[test]
 fn lying_is_the_smallest_dimension() {
     assert_eq!(lying_height(50, 180, 170), 50);
     assert_eq!(lying_height(300, 200, 80), 80);
@@ -114,12 +145,18 @@ proptest! {
     ) {
         let walls: Vec<Wall> = Wall::new(p(wall.0, wall.1), p(wall.2, wall.3), wall.4).into_iter().collect();
         let s = Sight::new(&walls);
+        // um muro de base e topo longe de tudo obriga a conta dos 49 pontos, que tem de dar o mesmo
+        let mut far = walls.clone();
+        far.extend(Wall::new(p(30000, 30000), p(30100, 30000), 10).and_then(|w| w.with_heights(0, 100)));
+        let s49 = Sight::new(&far);
         let a = Viewer { pos: p(ax, ay), radius: ra, foot: z, height: ha };
         let b = Viewer { pos: p(bx, by), radius: rb, foot: z, height: hb };
         let flat = s.sees(a.pos, ra, b.pos, rb);
         let one = Ground::new(vec![GroundLevel::new(rect(-200, -200, 2200, 2200), Slope::Flat(z))]);
         prop_assert_eq!(s.sees_with_height(Some(&one), a, b), flat);
         prop_assert_eq!(s.sees_with_height(None, a, b), flat);
+        prop_assert_eq!(s49.sees_with_height(None, a, b), flat);
+        prop_assert_eq!(s49.sees_with_height(Some(&one), a, b), flat);
     }
 
     // crescer nunca esconde: o olho mais alto só levanta o raio (no ponto t, sobe (1 - t) vezes o que o olho

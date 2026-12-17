@@ -232,7 +232,7 @@ fn wrong_type() {
 #[test]
 fn version() {
     assert_eq!(
-        err(&small("", "", "").replace("\"version\": 1", "\"version\": 3")),
+        err(&small("", "", "").replace("\"version\": 1", "\"version\": 4")),
         MapError::Version
     );
     for v in ["0", "-1", "9223372036854775807"] {
@@ -242,7 +242,7 @@ fn version() {
         );
     }
     // a versão vem antes dos outros campos: uma versão nova pode ter campos novos
-    assert_eq!(err(r#"{"version": 3, "outro": true}"#), MapError::Version);
+    assert_eq!(err(r#"{"version": 4, "outro": true}"#), MapError::Version);
 }
 
 #[test]
@@ -574,4 +574,35 @@ fn the_walls_can_be_read_back() {
     assert_eq!((w.a(), w.b(), w.thickness()), (p(10, 20), p(300, 20), 40));
     let e = m.edges()[0];
     assert_eq!((e.a(), e.b(), e.thickness()), (p(0, 500), p(700, 500), 0));
+}
+
+#[test]
+fn version_three_reads_the_wall_heights() {
+    let v3 = |walls: &str| small("", walls, "").replace("\"version\": 1", "\"version\": 3");
+    let wall = r#""de": [0, 500], "ate": [800, 500], "espessura": 20, "tapa": true"#;
+    let m = read(&v3(&format!(
+        r#"{{{wall}, "base": 0, "topo": 100}}, {{{wall}, "base": 200}}, {{{wall}, "topo": -10}}, {{{wall}}}"#
+    )));
+    let heights: Vec<_> = m.walls().iter().map(|w| w.heights()).collect();
+    assert_eq!(
+        heights,
+        [
+            Some((0, 100)),
+            Some((200, i32::MAX)),
+            Some((i32::MIN, -10)),
+            None
+        ]
+    );
+    // a base precisa ficar abaixo do topo, e as duas na faixa das alturas
+    assert_eq!(
+        err(&v3(&format!(r#"{{{wall}, "base": 100, "topo": 100}}"#))),
+        MapError::OutOfRange
+    );
+    assert_eq!(
+        err(&v3(&format!(r#"{{{wall}, "topo": 32768}}"#))),
+        MapError::OutOfRange
+    );
+    // a versão 2 não tem altura de muro
+    let v2 = v3(&format!(r#"{{{wall}, "base": 0}}"#)).replace("\"version\": 3", "\"version\": 2");
+    assert_eq!(err(&v2), MapError::UnknownField("muro"));
 }

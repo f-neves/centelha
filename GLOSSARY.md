@@ -80,6 +80,10 @@ Estado: **aprovado em 25/11/2026; é regra.** Identificador de termo do jogo sai
 | apoio (bípede, quadrúpede, outro) | `Support` (`Biped`, `Quadruped`, `Other`) | | `corpo.apoio` da ficha de criatura |
 | custo da subida | `climb_cost` | | k vezes o que sobe; k = 2, ou 1,5 no quadrúpede (R74, R75) |
 | paredão | `steep` | | rampa acima de 45° na direção andada |
+| peça na visão com altura | `Viewer` | | centro, raio, pé e altura do corpo (CB3, fatia 5b) |
+| o que o chão tapa (numa coluna) | `Shade` (`Clear`, `Below`, `Full`) | | `Ground::shade`: o limiar de altura abaixo do qual o chão tapa |
+| altura da peça caída | `lying_height` | | a menor entre largura, comprimento e altura (R73, A2) |
+| base e topo do muro | `with_heights`, `heights` | | `base` e `topo` no `mapa.json` versão 3 |
 | Alcance (do ataque, no Grid) | `reach` | | de borda a borda |
 | ordem de movimento no Tick (ir a, ir por um caminho, ir de encontro, seguir) | `Order` (`GoTo`, `GoAlong`, `Approach`, `Follow`) | | |
 | peça no Tick / chão do Tick | `Body` / `Field` | | |

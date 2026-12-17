@@ -15,6 +15,8 @@ pub enum GridError {
     ZeroDirection,
     /// Uma conta passaria do tipo dela.
     Overflow,
+    /// Muro com a base no topo ou acima dele.
+    BadHeight,
     /// O `mapa.json` está errado (`map`).
     Map(crate::map::MapError),
 }
@@ -27,6 +29,7 @@ impl fmt::Display for GridError {
             Self::BadReach => f.write_str("alcance fora do limite"),
             Self::ZeroDirection => f.write_str("direção sem sentido"),
             Self::Overflow => f.write_str("conta fora do limite"),
+            Self::BadHeight => f.write_str("altura fora do limite"),
             Self::Map(e) => write!(f, "mapa: {e}"),
         }
     }
