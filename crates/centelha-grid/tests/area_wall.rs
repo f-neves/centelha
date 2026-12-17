@@ -105,6 +105,11 @@ fn a_long_base_sideways_on_a_3_4_5_direction() {
     let o = line.origin();
     assert_eq!(fraction_inside(circle(o.x(), o.y(), 0), line), 0);
     assert_eq!(fraction_inside(circle(o.x() - 3, o.y() - 4, 0), line), 1000);
+    // o ápice do Leque também não conta
+    let fan = Area::fan_from(horse, dir(-3, -4), 1000).unwrap_or_else(|_| bad("leque"));
+    let o = fan.origin();
+    assert_eq!(fraction_inside(circle(o.x(), o.y(), 0), fan), 0);
+    assert_eq!(fraction_inside(circle(o.x() - 3, o.y() - 4, 0), fan), 1000);
 }
 
 #[test]

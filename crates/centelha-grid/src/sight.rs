@@ -26,6 +26,29 @@ const CELL: i64 = 200;
 /// As colunas da silhueta.
 const COLUMNS: i64 = 7;
 
+/// O teto de ids na grade (cada muro conta uma vez em cada célula que a caixa dele cobre): 2 milhões de `u32`,
+/// 8 MB. Um mapa de 655 m com muros longos e grossos passaria de gigabytes sem ele.
+pub const MAX_CELL_IDS: u64 = 2_000_000;
+
+/// Quantos ids a grade de `Sight::new` guardaria para estes muros: a soma das células que a caixa de cada muro
+/// (com a meia espessura) cobre. É conta só sobre as caixas, sem montar a grade.
+pub fn cell_ids(walls: &[Wall]) -> u64 {
+    let boxes: Vec<(i64, i64, i64, i64)> = walls.iter().map(wall_box).collect();
+    let (x0, y0) = boxes
+        .iter()
+        .fold((i64::MAX, i64::MAX), |(a, c), &(bx0, _, by0, _)| {
+            (a.min(bx0), c.min(by0))
+        });
+    boxes
+        .iter()
+        .map(|&(bx0, bx1, by0, by1)| {
+            let cols = (bx1 - x0) / CELL - (bx0 - x0) / CELL + 1;
+            let rows = (by1 - y0) / CELL - (by0 - y0) / CELL + 1;
+            u64::try_from(cols * rows).unwrap_or(u64::MAX)
+        })
+        .fold(0_u64, u64::saturating_add)
+}
+
 /// Os muros de um mapa, prontos para a linha de visão.
 #[derive(Debug, Clone)]
 pub struct Sight {
@@ -60,7 +83,17 @@ fn wall_box(w: &Wall) -> (i64, i64, i64, i64) {
 }
 
 impl Sight {
-    /// Monta a grade com os muros que tapam a visão.
+    /// Como `new`, mas recusa (`GridError::Overflow`) os muros que pediriam mais de `MAX_CELL_IDS` ids na grade.
+    /// Use para muros que vêm de fora (o mapa já confere isso na leitura).
+    pub fn try_new(walls: &[Wall]) -> Result<Self, crate::GridError> {
+        if cell_ids(walls) > MAX_CELL_IDS {
+            return Err(crate::GridError::Overflow);
+        }
+        Ok(Self::new(walls))
+    }
+
+    /// Monta a grade com os muros que tapam a visão. Sem teto: a memória cresce com as células que as caixas
+    /// dos muros cobrem (`cell_ids`); para muros que vêm de fora, `try_new`.
     pub fn new(walls: &[Wall]) -> Self {
         let boxes: Vec<(i64, i64, i64, i64)> = walls.iter().map(wall_box).collect();
         let (x0, x1, y0, y1) = boxes.iter().fold(

@@ -15,17 +15,20 @@ pub enum GridError {
     ZeroDirection,
     /// Uma conta passaria do tipo dela.
     Overflow,
+    /// O `mapa.json` está errado (`map`).
+    Map(crate::map::MapError),
 }
 
 impl fmt::Display for GridError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str(match self {
-            Self::OutOfMap => "fora do mapa",
-            Self::BadRadius => "raio fora do limite",
-            Self::BadReach => "alcance fora do limite",
-            Self::ZeroDirection => "direção sem sentido",
-            Self::Overflow => "conta fora do limite",
-        })
+        match self {
+            Self::OutOfMap => f.write_str("fora do mapa"),
+            Self::BadRadius => f.write_str("raio fora do limite"),
+            Self::BadReach => f.write_str("alcance fora do limite"),
+            Self::ZeroDirection => f.write_str("direção sem sentido"),
+            Self::Overflow => f.write_str("conta fora do limite"),
+            Self::Map(e) => write!(f, "mapa: {e}"),
+        }
     }
 }
 
