@@ -68,6 +68,9 @@ Estado: **aprovado em 25/11/2026; é regra.** Identificador de termo do jogo sai
 | Muro | `Wall` | | no Grid, segmento com espessura que barra |
 | Linha de visão / ver (no Grid) | `Sight` (`sees`, `clear`) | | CB3; as duas peças se veem se uma vê alguma coluna da silhueta da outra |
 | terreno difícil | `difficult` | | no Grid, polígono onde o passo custa o dobro |
+| Mapa (do Grid) | `Map` | | o `mapa.json`: regiões, muros e beiras, em centímetros |
+| beira (de plataforma) | `edge` | | no Grid, barra o caminho como muro de espessura 0; sem altura, não tapa |
+| região (piso, terreno difícil) | `Region` (`Floor`, `Difficult`) | | polígono do mapa |
 | Alcance (do ataque, no Grid) | `reach` | | de borda a borda |
 | ordem de movimento no Tick (ir a, ir por um caminho, ir de encontro, seguir) | `Order` (`GoTo`, `GoAlong`, `Approach`, `Follow`) | | |
 | peça no Tick / chão do Tick | `Body` / `Field` | | |
@@ -165,6 +168,8 @@ Nomes de Caminhos, Técnicas, Artes, criaturas e lugares são texto do jogo: fic
 | categoria | `category` | | |
 
 **P/G/R** (as três parcelas da Velocidade, `pgr`): o campo vira `timing`, com `windup` (Preparo), `blow` (Golpe) e `recovery` (Recuperação). Na leitura, `#[serde(rename = "pgr")]`.
+
+**A parte do tempo de uma peça** (acréscimo de 17/12/2026, do ensaio da fita do tempo, tarefa G006): o tipo é `TimingPhase`, com `windup`, `blow` e `recovery` (as do P/G/R), `idle` (livre: sem ação, e quem está livre declara no Tick; diferente da ação livre, `free_action`), `debt` (a dívida: o tempo que uma ação fora de hora, paga na Recuperação, empurra para o futuro) e `out_of_combat` (quem ainda não entrou na briga). A ação declarada é `action`.
 
 **Tamanhos:** `minusculo` `Minuscule`, `miudo` `Tiny`, `pequeno` `Small`, `medio` `Medium`, `grande` `Large`, `enorme` `Huge`, `imenso` `Immense`, `colossal` `Colossal`.
 

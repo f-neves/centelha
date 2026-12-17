@@ -3659,3 +3659,78 @@ article.wide:has(.grid-jogo) { max-width: none; }
 body:has(.grid-palco) .cfundo .bg-sparks, body:has(.grid-palco) .cfundo .bg-sparks2 { animation: none; }
 body:has(.grid-palco) .cfundo .bg-seal.animated { display: none; }
 body:has(.grid-palco) .cfundo .bg-seal.still { display: block; }
+
+/* O ensaio de papel da fita do tempo (grid/fita/, tarefa G006): estático; os botões de Tick são rádios, e o
+   quadro de cada Tick aparece pelo rádio marcado. */
+.grid-ensaio { margin-top: .5rem; }
+.fita-radio { position: absolute; opacity: 0; width: 1px; height: 1px; }
+.fita-passo { margin: 0 .35rem .6rem 0; cursor: pointer; }
+.fita-radio:checked + .fita-passo { background: var(--accent-strong); color: var(--on-accent-strong); }
+.fita-radio:focus-visible + .fita-passo { outline: 2px solid var(--accent); outline-offset: 2px; }
+.fita-quadro { display: none; }
+#fita-t14:checked ~ .fita-quadros .fita-quadro[data-t="14"],
+#fita-t15:checked ~ .fita-quadros .fita-quadro[data-t="15"],
+#fita-t16:checked ~ .fita-quadros .fita-quadro[data-t="16"],
+#fita-t17:checked ~ .fita-quadros .fita-quadro[data-t="17"] { display: block; }
+.fita-fila, .fita-variacao, .fita-legenda { background: var(--panel); border: 1px solid var(--panel-border); border-radius: 8px; padding: .8rem 1rem; margin: 0 0 1rem; }
+.fita-fila h3, .fita-variacao h3, .fita-legenda h2 { margin: 0 0 .4rem; font-size: 1.05rem; }
+.fita-legenda ul, .fita-resto { list-style: none; padding: 0; margin: .3rem 0; }
+.fita-legenda li, .fita-resto li { margin: .3rem 0; }
+.fita-declara { margin: .2rem 0 .5rem; padding-left: 0; list-style: none; }
+.fita-declara li { margin: .2rem 0; }
+.fita-ordem { display: inline-block; min-width: 2rem; font-weight: 700; color: var(--ink); }
+.fita-entrando { border: 1px dashed var(--ink-soft); border-radius: 4px; padding: 0 .3rem; color: var(--ink); }
+.fita-regra { margin: .3rem 0; }
+.fita-chip { display: inline-block; min-width: 5.5rem; text-align: center; padding: .05rem .4rem; border-radius: 4px; font-size: .85rem; color: var(--ink); border: 1px solid var(--panel-border); }
+
+/* as partes do tempo, nas três variações */
+.fita-preparo { background: repeating-linear-gradient(135deg, color-mix(in srgb, var(--accent) 16%, var(--panel)) 0 6px, var(--panel) 6px 11px); border-color: var(--accent-soft); }
+.fita-golpe { background: var(--accent-strong); color: var(--on-accent-strong); border-color: var(--accent-strong); font-weight: 700; }
+.fita-recuperacao { background: color-mix(in srgb, var(--accent) 34%, var(--panel)); border-color: var(--accent-soft); }
+.fita-divida { background: var(--panel); border: 2px solid var(--perigo); }
+.fita-livre { background: var(--panel); border: 1px dotted var(--ink-soft); }
+.fita-fora { background: transparent; border: 1px dashed var(--panel-border); }
+.fita-previa { border-style: dashed; border-width: 2px; border-color: var(--ink); }
+.fita-passado { opacity: .45; }
+
+/* variação A: fita por peça */
+.fita-rolagem { overflow-x: auto; }
+.fita-pecas { min-width: 40rem; }
+.fita-linha { display: grid; grid-template-columns: 8.5rem repeat(12, minmax(2.3rem, 1fr)); align-items: stretch; margin: 3px 0; position: relative; }
+.fita-linha > * { grid-row: 1; }
+.fita-quem { grid-column: 1; display: flex; flex-direction: column; justify-content: center; line-height: 1.15; padding-right: .4rem; }
+.fita-quem small { color: var(--ink-soft); }
+.fita-n { text-align: center; font-size: .85rem; color: var(--ink-soft); }
+.fita-agora-n { font-weight: 700; color: var(--ink); }
+.fita-agora { border-left: 2px solid var(--gold); border-right: 2px solid var(--gold); margin: -3px 0; z-index: 2; pointer-events: none; }
+.fita-cabeca .fita-agora-n { border-bottom: 3px solid var(--gold); }
+.fita-bloco { position: relative; z-index: 1; margin: 2px 1px; min-height: 2rem; display: flex; align-items: center; justify-content: center; border-radius: 4px; font-size: .8rem; color: var(--ink); border: 1px solid var(--panel-border); white-space: nowrap; overflow: hidden; }
+.fita-bloco.fita-livre { color: var(--ink-soft); }
+.fita-bloco.fita-golpe { background: var(--accent-strong); color: var(--on-accent-strong); font-size: 1rem; }
+.fita-bloco.fita-fora { color: var(--ink-soft); border: 1px dashed var(--panel-border); }
+.fita-bloco.fita-livre { border: 1px dotted var(--ink-soft); }
+.fita-bloco.fita-divida, .fita-peca.fita-divida { border: 2px solid var(--perigo); }
+.fita-bloco.fita-previa, .fita-peca.fita-previa { border: 2px dashed var(--ink); }
+
+/* variação B: fita por Tick */
+.fita-colunas { display: grid; grid-template-columns: repeat(6, minmax(9rem, 1fr)); gap: .5rem; min-width: 56rem; }
+.fita-coluna { border: 1px solid var(--panel-border); border-radius: 6px; padding: .4rem .5rem; }
+.fita-coluna-agora { border: 2px solid var(--gold); }
+.fita-coluna h4 { margin: 0 0 .3rem; font-size: .95rem; }
+.fita-coluna ul { list-style: none; padding: 0; margin: 0; }
+.fita-ev { border-radius: 4px; padding: .15rem .35rem; margin: .2rem 0; font-size: .85rem; color: var(--ink); border: 1px solid var(--panel-border); }
+.fita-ev.fita-golpe { background: var(--accent-strong); color: var(--on-accent-strong); }
+.fita-ocupados { font-size: .8rem; margin: .4rem 0 0; }
+
+/* variação C: fila sobre o tabuleiro */
+.fita-faixa { margin: .2rem 0 .5rem; }
+.fita-tabuleiro { position: relative; aspect-ratio: 16 / 7; min-height: 16rem; min-width: 44rem; background: var(--panel-2); border: 1px solid var(--panel-border); border-radius: 6px; overflow: hidden; }
+.fita-rastros { position: absolute; inset: 0; width: 100%; height: 100%; }
+.fita-rastro { stroke: var(--ink-soft); stroke-width: 1.5; stroke-dasharray: 5 4; vector-effect: non-scaling-stroke; }
+.fita-peca { position: absolute; transform: translate(-50%, -1.2rem); display: flex; flex-direction: column; align-items: center; gap: 1px; padding: .15rem .35rem; border-radius: 6px; font-size: .8rem; color: var(--ink); border: 1px solid var(--panel-border); text-align: center; }
+.fita-ficha { width: 1.9rem; height: 1.9rem; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-weight: 700; color: var(--ink); background: var(--panel); border: 2px solid var(--accent-soft); }
+.fita-mestre .fita-ficha { border-color: var(--perigo); }
+.fita-peca.fita-golpe { background: var(--accent-strong); color: var(--on-accent-strong); }
+.fita-peca.fita-golpe .fita-ficha { color: var(--ink); }
+.fita-nome { font-weight: 700; }
+.fita-marca { white-space: nowrap; }

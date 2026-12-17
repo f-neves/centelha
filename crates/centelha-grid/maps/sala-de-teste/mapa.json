@@ -1,0 +1,26 @@
+{
+  "version": 1,
+  "nome": "Sala de teste",
+  "fonte": "Centelha",
+  "licenca": "a definir pelo autor",
+  "largura": 2000,
+  "altura": 1500,
+  "regioes": [
+    { "tipo": "piso", "pontos": [[0, 0], [2000, 0], [2000, 1500], [0, 1500]] },
+    { "tipo": "terreno-dificil", "pontos": [[900, 1000], [1200, 950], [1250, 1250], [950, 1300]] },
+    { "tipo": "terreno-dificil", "pontos": [[200, 900], [500, 900], [500, 1000], [200, 1000]] }
+  ],
+  "muros": [
+    { "de": [0, 700], "ate": [800, 700], "espessura": 20, "tapa": true },
+    { "de": [1000, 700], "ate": [1400, 700], "espessura": 20, "tapa": true },
+    { "de": [1400, 700], "ate": [1700, 700], "espessura": 20, "tapa": false },
+    { "de": [1700, 700], "ate": [2000, 700], "espessura": 20, "tapa": true },
+    { "de": [300, 200], "ate": [600, 450], "espessura": 10, "tapa": true },
+    { "de": [600, 1150], "ate": [700, 1150], "espessura": 60, "tapa": true },
+    { "de": [1300, 1150], "ate": [1400, 1150], "espessura": 60, "tapa": true }
+  ],
+  "beiras": [
+    { "de": [1450, 0], "ate": [1450, 350] },
+    { "de": [1450, 350], "ate": [1800, 350] }
+  ]
+}
