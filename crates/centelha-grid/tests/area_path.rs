@@ -28,11 +28,11 @@ fn burst(x: i32, y: i32, r: i32) -> Area {
 }
 
 fn line(x: i32, y: i32, d: Dir, length: i32) -> Area {
-    Area::line_from(p(x, y), 0, d, length, 100).unwrap_or_else(|_| bad("linha"))
+    Area::line_from(circle(x, y, 0), d, length, 100).unwrap_or_else(|_| bad("linha"))
 }
 
 fn fan(x: i32, y: i32, d: Dir, length: i32) -> Area {
-    Area::fan_from(p(x, y), 0, d, length).unwrap_or_else(|_| bad("leque"))
+    Area::fan_from(circle(x, y, 0), d, length).unwrap_or_else(|_| bad("leque"))
 }
 
 #[test]
@@ -79,8 +79,8 @@ fn the_fan_opens_thirty_degrees_to_each_side() {
 
 #[test]
 fn length_counts_from_the_edge_of_the_caster() {
-    // P1: quem lança tem raio 50; a Linha de 4 m chega a 4,5 m do centro dele
-    let l = Area::line_from(p(0, 0), 50, dir(1, 0), 400, 100).unwrap_or_else(|_| bad("linha"));
+    // P1 e R70: quem lança tem raio 50; a Linha de 4 m nasce na frente dele e chega a 4,5 m do centro
+    let l = Area::line_from(circle(0, 0, 50), dir(1, 0), 400, 100).unwrap_or_else(|_| bad("linha"));
     let tip = |x| Shape::circle(p(x, 0), 0).unwrap_or_else(|_| bad("ponto"));
     assert_eq!(fraction_inside(tip(450), l), 1000);
     assert_eq!(fraction_inside(tip(451), l), 0);
@@ -147,16 +147,14 @@ fn difficult_ground_costs_double_only_inside() {
 fn an_odd_line_keeps_its_half_centimetre() {
     // Linha de 101 cm de largura sobre o eixo x: um ponto a 50,5 cm do eixo ainda está dentro (borda)
     let wide = Area::line_from(
-        p(0, 0),
-        0,
+        circle(0, 0, 0),
         Dir::new(1, 0).unwrap_or_else(|_| bad("dir")),
         1000,
         101,
     )
     .unwrap_or_else(|_| bad("linha"));
     let narrow = Area::line_from(
-        p(0, 0),
-        0,
+        circle(0, 0, 0),
         Dir::new(1, 0).unwrap_or_else(|_| bad("dir")),
         1000,
         100,
@@ -252,18 +250,19 @@ proptest! {
         prop_assume!(dx != 0 || dy != 0);
         let token = Shape::circle(t, r).unwrap_or_else(|_| bad("peça"));
         let turned = Shape::circle(rot90(t), r).unwrap_or_else(|_| bad("peça"));
-        let l = Area::line_from(c, 0, dir(dx, dy), len, 100).unwrap_or_else(|_| bad("linha"));
-        let lt = Area::line_from(rot90(c), 0, dir(-dy, dx), len, 100).unwrap_or_else(|_| bad("linha"));
+        let (cs, ct) = (Shape::circle(c, 0).unwrap_or_else(|_| bad("ponto")), Shape::circle(rot90(c), 0).unwrap_or_else(|_| bad("ponto")));
+        let l = Area::line_from(cs, dir(dx, dy), len, 100).unwrap_or_else(|_| bad("linha"));
+        let lt = Area::line_from(ct, dir(-dy, dx), len, 100).unwrap_or_else(|_| bad("linha"));
         prop_assert_eq!(fraction_inside(token, l), fraction_inside(turned, lt));
-        let f = Area::fan_from(c, 0, dir(dx, dy), len).unwrap_or_else(|_| bad("leque"));
-        let ft = Area::fan_from(rot90(c), 0, dir(-dy, dx), len).unwrap_or_else(|_| bad("leque"));
+        let f = Area::fan_from(cs, dir(dx, dy), len).unwrap_or_else(|_| bad("leque"));
+        let ft = Area::fan_from(ct, dir(-dy, dx), len).unwrap_or_else(|_| bad("leque"));
         prop_assert_eq!(fraction_inside(token, f), fraction_inside(turned, ft));
         prop_assert!(fraction_inside(token, f) <= 1000);
     }
 }
 
 /// O pior caso da ordenação dos cortes: um pente de lama com 250 dentes, que o trecho atravessa, com as bordas
-/// listadas de trás para a frente (cada corte novo vai para o começo da lista). São 500 cortes, quase 20 vezes o
+/// listadas de trás para a frente (cada corte novo vai para o começo da lista). São 500 cortes, cerca de 18 vezes o
 /// máximo da cena de teste; o custo sai exato e a conta não passa de um segundo mesmo sem otimização.
 #[test]
 fn a_comb_of_mud_crossed_backwards_stays_fast() {

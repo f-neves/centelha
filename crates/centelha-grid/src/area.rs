@@ -5,14 +5,24 @@
 //! fica dentro, em milésimos, e a faixa de dano sai dela (T175): mais de 50%, inteiro; mais de 10%, metade; até
 //! 10%, metade com teste leve; nada dentro, fora.
 //!
+//! O Leque e a Linha nascem na frente da base de quem lança, na direção dada, e o comprimento conta dali (R70):
+//! quem lança nunca fica na própria área. A Explosão nasce no centro dela.
+//!
 //! A fração é contada numa grade fixa de 32 × 32 pontos sobre a caixa da base (os centros das células), com as
 //! contas em inteiros escalados por 64: a mesma peça na mesma área dá sempre a mesma contagem, em qualquer máquina.
 //! A resolução é de cerca de um milésimo da caixa; uma peça com menos que isso dentro conta como fora.
+//!
+//! O muro tapa a área (CB7): com a visão do mapa (`fraction_seen`), um ponto da base só conta se o raio da origem
+//! da área até ele passa livre, pela mesma regra da linha de visão (`sight`). A origem é o centro da Explosão ou a
+//! frente de quem lança. Sem a visão (`fraction_inside`), nenhum muro conta: é o caso de o Mestre desligar a regra.
 //! Por enquanto a conta é no chão; a altura (T173) entra com o voo.
+
+use std::cmp::Ordering;
 
 use crate::GridError;
 use crate::geometry::{Dir, Point, REACH_MAX, Shape};
 use crate::rules::{AREA_FULL_ABOVE_MILLIS, AREA_HALF_ABOVE_MILLIS};
+use crate::sight::Sight;
 
 /// Pontos por lado da grade de amostra.
 const SAMPLES: i128 = 32;
@@ -20,7 +30,7 @@ const SAMPLES: i128 = 32;
 /// A escala das contas da amostra: o dobro de `SAMPLES`, para os centros das células caírem em inteiros.
 const SCALE: i128 = 2 * SAMPLES;
 
-/// Uma área no chão, já com as medidas em centímetros a partir do centro de quem lança.
+/// Uma área no chão, já com as medidas em centímetros a partir da origem dela.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Area {
     /// A Explosão: o círculo de centro e raio dados.
@@ -32,7 +42,7 @@ pub enum Area {
     },
     /// O Leque: o setor de 60° (30° para cada lado da direção) a partir do ápice, até o raio dado.
     Fan {
-        /// O ápice (o centro de quem lança).
+        /// O ápice (a frente de quem lança, `front_of`).
         apex: Point,
         /// A direção do meio do leque.
         dir: Dir,
@@ -41,7 +51,7 @@ pub enum Area {
     },
     /// A Linha: a faixa que sai do início na direção dada, com o comprimento e a largura dados.
     Line {
-        /// O início (o centro de quem lança).
+        /// O início (a frente de quem lança, `front_of`).
         start: Point,
         /// A direção.
         dir: Dir,
@@ -69,37 +79,34 @@ impl Area {
         })
     }
 
-    /// O Leque de quem lança, com o comprimento contado da borda da base dele (P1): o ápice fica no centro e o
-    /// raio é o raio da base mais o comprimento do molde.
-    pub fn fan_from(
-        caster: Point,
-        caster_radius: i32,
-        dir: Dir,
-        length: i32,
-    ) -> Result<Self, GridError> {
-        let radius = check_len(caster_radius.saturating_add(check_len(length)?))?;
+    /// O Leque de quem lança, com a base `caster`, na direção `dir`: o ápice fica na frente da base (`front_of`,
+    /// R70) e o raio é o comprimento do molde, contado dali.
+    pub fn fan_from(caster: Shape, dir: Dir, length: i32) -> Result<Self, GridError> {
         Ok(Self::Fan {
-            apex: caster,
+            apex: front_of(caster, dir)?,
             dir,
-            radius,
+            radius: check_len(length)?,
         })
     }
 
-    /// A Linha de quem lança, com o comprimento contado da borda da base dele (P1) e a largura total `width`.
-    pub fn line_from(
-        caster: Point,
-        caster_radius: i32,
-        dir: Dir,
-        length: i32,
-        width: i32,
-    ) -> Result<Self, GridError> {
-        let length = check_len(caster_radius.saturating_add(check_len(length)?))?;
+    /// A Linha de quem lança, com a base `caster`, na direção `dir`: começa na frente da base (`front_of`, R70),
+    /// com o comprimento contado dali e a largura total `width`.
+    pub fn line_from(caster: Shape, dir: Dir, length: i32, width: i32) -> Result<Self, GridError> {
         Ok(Self::Line {
-            start: caster,
+            start: front_of(caster, dir)?,
             dir,
-            length,
+            length: check_len(length)?,
             width: check_len(width)?,
         })
+    }
+
+    /// A origem: o centro da Explosão, o ápice do Leque ou o início da Linha. É dela que o muro tapa (CB7).
+    pub fn origin(self) -> Point {
+        match self {
+            Self::Burst { center, .. } => center,
+            Self::Fan { apex, .. } => apex,
+            Self::Line { start, .. } => start,
+        }
     }
 
     /// O ponto escalado `(x, y)` (coordenadas vezes `SCALE`) está dentro da área, borda incluída (P2).
@@ -150,6 +157,47 @@ fn dir_i128(d: Dir) -> (i128, i128) {
     (i128::from(x), i128::from(y))
 }
 
+/// R70: a frente da base na direção `dir`, onde o Leque e a Linha nascem. É o ponto da borda mais à frente: a
+/// ponta do eixo mais à frente (o meio do eixo, se as duas pontas estão igualmente à frente) mais o raio na
+/// direção. Cada coordenada é arredondada para fora, no sentido da direção (menos de 1,5 cm por eixo, contando o
+/// meio centímetro do meio do eixo): assim nenhum ponto da base fica mais à frente que a origem, e quem lança fica
+/// fora da própria área. Só a base de raio zero fica na origem, e a borda da área conta (P2); a CB13 dá raio de
+/// 1 cm ou mais a toda peça.
+pub fn front_of(base: Shape, dir: Dir) -> Result<Point, GridError> {
+    let (a, b) = base.axis();
+    let (fx, fy) = dir.components();
+    let ahead = |p: Point| i64::from(p.x()) * i64::from(fx) + i64::from(p.y()) * i64::from(fy);
+    // a ponta mais à frente, em dobro: o meio do eixo pode cair no meio centímetro
+    let (sx2, sy2) = match ahead(a).cmp(&ahead(b)) {
+        Ordering::Greater => (2 * i64::from(a.x()), 2 * i64::from(a.y())),
+        Ordering::Less => (2 * i64::from(b.x()), 2 * i64::from(b.y())),
+        Ordering::Equal => (
+            i64::from(a.x()) + i64::from(b.x()),
+            i64::from(a.y()) + i64::from(b.y()),
+        ),
+    };
+    let n = i128::from(fx) * i128::from(fx) + i128::from(fy) * i128::from(fy);
+    let r = i128::from(base.radius());
+    let coord = |s2: i64, f: i32| -> Result<i32, GridError> {
+        // |r·f| / |dir| arredondado para cima: k² · n >= r² · f², com k o menor inteiro assim
+        let q = r * r * i128::from(f) * i128::from(f);
+        let floor = u128::try_from(q / n)
+            .map_err(|_| GridError::Overflow)?
+            .isqrt();
+        let mut k = i64::try_from(floor).map_err(|_| GridError::Overflow)?;
+        if i128::from(k) * i128::from(k) * n < q {
+            k += 1;
+        }
+        let v = match f.cmp(&0) {
+            Ordering::Greater => s2.div_euclid(2) + s2.rem_euclid(2) + k,
+            Ordering::Less => s2.div_euclid(2) - k,
+            Ordering::Equal => s2.div_euclid(2),
+        };
+        i32::try_from(v).map_err(|_| GridError::OutOfMap)
+    };
+    Point::new(coord(sx2, fx)?, coord(sy2, fy)?)
+}
+
 /// O ponto escalado está dentro da base (o eixo engordado pelo raio).
 fn base_contains_scaled(base: Shape, x: i128, y: i128) -> bool {
     let (a, b) = base.axis();
@@ -173,13 +221,41 @@ fn base_contains_scaled(base: Shape, x: i128, y: i128) -> bool {
 
 /// CB7: a fração da base dentro da área, em milésimos (de 0 a 1000), arredondada para cima: assim as faixas
 /// (mais de 10%, mais de 50%) saem exatas, porque o teto passa de um inteiro só quando a fração passa dele.
+/// Nenhum muro conta (o Mestre desligou a regra, ou o mapa não tem muro).
 pub fn fraction_inside(base: Shape, area: Area) -> u32 {
+    fraction(base, area, None)
+}
+
+/// CB7 com o muro: como `fraction_inside`, mas um ponto da base só conta se o raio da origem da área até ele
+/// passa livre dos muros de `sight` (a regra da linha de visão: o muro tapa o raio que encosta nele).
+pub fn fraction_seen(base: Shape, area: Area, sight: &Sight) -> u32 {
+    fraction(base, area, Some(sight))
+}
+
+fn fraction(base: Shape, area: Area, sight: Option<&Sight>) -> u32 {
     let (a, b) = base.axis();
     let r = i128::from(base.radius());
     let min_x = i128::from(a.x().min(b.x())) - r;
     let min_y = i128::from(a.y().min(b.y())) - r;
     let span_x = i128::from(a.x().abs_diff(b.x())) + 2 * r;
     let span_y = i128::from(a.y().abs_diff(b.y())) + 2 * r;
+    // os muros que podem tapar: os que encostam na caixa que junta a origem e a base (todo raio fica nela)
+    let o = area.origin();
+    let (ox, oy) = (i128::from(o.x()), i128::from(o.y()));
+    let near = sight.map_or_else(Vec::new, |s| {
+        s.walls_in_box(
+            min_x.min(ox),
+            (min_x + span_x).max(ox),
+            min_y.min(oy),
+            (min_y + span_y).max(oy),
+        )
+    });
+    let seen = |x: i128, y: i128| match sight {
+        Some(s) if !near.is_empty() => {
+            s.clear_scaled(&near, (scaled(o.x()), scaled(o.y())), (x, y), SCALE)
+        }
+        _ => true,
+    };
     let (mut in_base, mut in_area) = (0i128, 0i128);
     for i in 0..SAMPLES {
         let x = SCALE * min_x + (2 * i + 1) * span_x;
@@ -187,16 +263,16 @@ pub fn fraction_inside(base: Shape, area: Area) -> u32 {
             let y = SCALE * min_y + (2 * j + 1) * span_y;
             if base_contains_scaled(base, x, y) {
                 in_base += 1;
-                if area.contains_scaled(x, y) {
+                if area.contains_scaled(x, y) && seen(x, y) {
                     in_area += 1;
                 }
             }
         }
     }
     if in_base == 0 {
-        // base sem área (raio zero): vale o ponto do eixo
-        let inside = area.contains_scaled(scaled(a.x()), scaled(a.y()));
-        return if inside { 1000 } else { 0 };
+        // não acontece: o eixo é uma diagonal da caixa, e as amostras da diagonal caem nele (mesmo com raio zero);
+        // fica só para não dividir por zero
+        return 0;
     }
     u32::try_from((in_area * 1000 + in_base - 1) / in_base).unwrap_or(1000)
 }
