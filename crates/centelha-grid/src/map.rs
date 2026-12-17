@@ -58,6 +58,15 @@ const MAX_FIELDS: usize = 16;
 /// O máximo de vértices de uma região (a conferência dos lados que se cruzam é quadrática).
 pub const MAX_VERTICES: usize = 1024;
 
+/// O máximo de pisos com altura ou rampa (versão 2): cada um vira um nível do chão, que a conferência do
+/// caminho percorre (CB10).
+pub const MAX_LEVELS: usize = 1024;
+
+/// O máximo de vértices somando todos os pisos com altura ou rampa: a conferência do caminho passa por todos os
+/// lados dos níveis que o trecho pode tocar, e a busca do Tick a repete. No pior caso medido (4 pentes de 1.024
+/// vértices sobrepostos, com as 40 peças barradas por eles), um Tick leva 240 ms no nativo.
+pub const MAX_LEVEL_VERTICES: usize = 4096;
+
 /// O máximo de muros mais beiras (a grade da visão indexa os muros em `u32`).
 pub const MAX_SEGMENTS: usize = 100_000;
 
@@ -680,6 +689,12 @@ impl Map {
                 points,
                 slope,
             });
+        }
+        let levels = regions.iter().filter(|r| r.slope.is_some());
+        if levels.clone().count() > MAX_LEVELS
+            || levels.map(|r| r.points.len()).sum::<usize>() > MAX_LEVEL_VERTICES
+        {
+            return Err(MapError::OutOfRange);
         }
         let (walls_in, edges_in) = (
             f.list("muros", MAX_SEGMENTS)?,

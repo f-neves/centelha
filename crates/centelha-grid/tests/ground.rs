@@ -482,3 +482,112 @@ fn the_displaced_loser_is_not_put_up_on_a_platform() {
     };
     assert_eq!(resolve_tick(&bodies, &orders, field)[&2], p(551, 500));
 }
+
+#[test]
+fn touching_a_corner_counts_as_entering_the_level() {
+    // o caso da revisão: um fosso de 164 cm (x de 0 a 20, y de 30 a 40) e uma peça de 1 cm (desce 1 cm), andando
+    // de (41, 44) em passos de (−3, −2). No passo 7 ela para no canto (20, 30); no 8 passa por ele. Os dois barram:
+    // a borda é do fosso (P2), então encostar no canto é descer nele.
+    let pit = Ground::new(vec![flat(rect(0, 30, 20, 40), -164)]);
+    let walk = |k: i32| pit.check_climb(1, &[p(41, 44), p(41 - 3 * k, 44 - 2 * k)]);
+    assert_eq!(walk(6), Ok(()));
+    for k in 7..=12 {
+        assert_eq!(
+            walk(k),
+            Err(ClimbRefusal {
+                segment: 0,
+                rise: -164
+            }),
+            "passo {k}"
+        );
+    }
+    // e o canto de uma plataforma alta: passar raspando nele também é subir
+    let block = Ground::new(vec![flat(rect(100, 100, 200, 200), 80)]);
+    assert_eq!(
+        block.check_climb(170, &[p(0, 200), p(200, 0)]),
+        Err(ClimbRefusal {
+            segment: 0,
+            rise: 80
+        })
+    );
+    assert!(block.check_climb(170, &[p(0, 199), p(199, 0)]).is_ok());
+}
+
+proptest! {
+    #![proptest_config(ProptestConfig::with_cases(4096))]
+
+    // o que barra um trecho barra todo trecho mais longo na mesma reta, a partir do mesmo ponto: é o que deixa a
+    // busca do Tick cortar ao meio (CB8)
+    #[test]
+    fn a_refused_walk_stays_refused_further_on(
+        levels in prop::collection::vec((0_i32..=6, 0_i32..=6, 1_i32..=3, 1_i32..=3, -300_i32..=300), 1..4),
+        ramp in (-100_i32..=100, -100_i32..=100),
+        start in (0_i32..=20, 0_i32..=20),
+        step in (-3_i32..=3, -3_i32..=3),
+        (k1, k2) in (0_i32..=12, 0_i32..=12),
+        h in 1_i32..=400,
+    ) {
+        let mut all: Vec<GroundLevel> = levels
+            .iter()
+            .map(|&(x, y, w, d, z)| flat(rect(2 * x, 2 * y, 2 * (x + w), 2 * (y + d)), z))
+            .collect();
+        all.insert(0, GroundLevel::new(
+            rect(4, 4, 12, 12),
+            Slope::Ramp { from: p(4, 8), z_from: ramp.0, to: p(12, 8), z_to: ramp.1 },
+        ));
+        let g = Ground::new(all);
+        let (k1, k2) = (k1.min(k2), k1.max(k2));
+        let at = |k: i32| p(start.0 + step.0 * k, start.1 + step.1 * k);
+        let a = p(start.0, start.1);
+        if g.check_climb(h, &[a, at(k1)]).is_err() {
+            prop_assert!(g.check_climb(h, &[a, at(k2)]).is_err(), "k1 {k1} k2 {k2}");
+        }
+        // e com uma dobra antes: o caminho de dois trechos também
+        let b = p(start.0 + 1, start.1);
+        let bent = |k: i32| p(b.x() + step.0 * k, b.y() + step.1 * k);
+        if g.check_climb(h, &[a, b, bent(k1)]).is_err() {
+            prop_assert!(g.check_climb(h, &[a, b, bent(k2)]).is_err());
+        }
+    }
+}
+
+#[test]
+fn the_map_caps_the_levels() {
+    let tri = |i: usize| {
+        let x = 10 * (i % 90);
+        let y = 10 * (i / 90);
+        format!(
+            r#"{{"tipo": "piso", "pontos": [[{x}, {y}], [{}, {y}], [{x}, {}]], "altura": 5}}"#,
+            x + 5,
+            y + 5
+        )
+    };
+    let many = |n: usize| v2(&(0..n).map(tri).collect::<Vec<_>>().join(","));
+    let ok = Map::from_json(&many(1024)).unwrap_or_else(|e| bad(&format!("{e}")));
+    assert_eq!(ok.ground().levels().len(), 1024);
+    assert_eq!(err(&many(1025)), MapError::OutOfRange);
+    // os pisos sem altura não contam
+    let flat_floors = (0..1025)
+        .map(|i| tri(i).replace(r#", "altura": 5"#, ""))
+        .collect::<Vec<_>>()
+        .join(",");
+    assert!(Map::from_json(&v2(&flat_floors)).is_ok());
+    // e a soma dos vértices: 4 pisos de 1.024 vértices cabem, mais um triângulo não
+    let comb = |i: usize, n: usize| {
+        let y0 = 60 * i;
+        let mut pts: Vec<String> = (0..n - 2)
+            .map(|k| format!("[{}, {}]", k, y0 + 10 + 20 * (k % 2)))
+            .collect();
+        pts.push(format!("[{}, {y0}]", n - 3));
+        pts.push(format!("[0, {y0}]"));
+        format!(
+            r#"{{"tipo": "piso", "pontos": [{}], "altura": 5}}"#,
+            pts.join(", ")
+        )
+    };
+    let wide = (0..4).map(|i| comb(i, 1024)).collect::<Vec<_>>().join(",");
+    let wide_map = |regions: &str| v2(regions).replace(r#""largura": 1000"#, r#""largura": 2000"#);
+    assert!(Map::from_json(&wide_map(&wide)).is_ok());
+    let over = format!("{wide},{}", tri(899));
+    assert_eq!(err(&wide_map(&over)), MapError::OutOfRange);
+}

@@ -74,8 +74,8 @@ Estado: **aprovado em 25/11/2026; é regra.** Identificador de termo do jogo sai
 | chão (com altura) | `Ground` | | no Grid, os níveis do chão; fora deles, altura 0 |
 | nível do chão | `GroundLevel` | | polígono com altura constante ou rampa; não confundir com `level` (o Nível de poder) |
 | rampa | `Ramp` (de `Slope`) | | altura linear ao longo de um eixo |
-| degrau | `step_up` | | o que a peça sobe andando (CB10) |
-| descida (andando) | `step_down` | | a maior descida que ainda é andar; acima, é salto (R73) |
+| degrau | `step_up_cm` | | o que a peça sobe andando (CB10) |
+| descida (andando) | `step_down_cm` | | a maior descida que ainda é andar; acima, é salto (R73) |
 | altura da queda | `fall_height` | | só a medida; o dano é do motor de regras |
 | Alcance (do ataque, no Grid) | `reach` | | de borda a borda |
 | ordem de movimento no Tick (ir a, ir por um caminho, ir de encontro, seguir) | `Order` (`GoTo`, `GoAlong`, `Approach`, `Follow`) | | |
