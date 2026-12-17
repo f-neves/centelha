@@ -120,10 +120,12 @@ fn walls_of_zero_thickness_leave_no_gap_at_a_corner() {
 }
 
 #[test]
-fn a_wide_map_doubles_the_cell_and_gives_the_same_answer() {
+fn the_widest_map_gives_the_answer_of_every_wall() {
+    // os muros nos cantos do maior mapa, um deles com a maior espessura: a grade de 369 × 369 células
     let list = [
-        ((-32_000, -32_000), (-31_000, -32_000), 20),
+        ((-32_767, -32_767), (-31_000, -32_767), 8192),
         ((32_000, 32_000), (32_000, 31_000), 20),
+        ((32_767, 32_767), (32_767, 32_767), 0),
         ((0, -100), (0, 100), 10),
     ];
     let s = sight(&list);
@@ -133,6 +135,9 @@ fn a_wide_map_doubles_the_cell_and_gives_the_same_answer() {
         (p(-100, 0), p(100, 0)),
         (p(-100, 200), p(100, 200)),
         (p(-32_767, -32_767), p(32_767, 32_767)),
+        (p(-32_767, -28_000), p(-20_000, -28_000)),
+        (p(-32_767, -28_670), p(-20_000, -28_670)),
+        (p(32_000, 32_767), p(32_767, 32_000)),
     ] {
         assert_eq!(s.clear(a, b), brute_clear(&list, a, b), "{a:?} {b:?}");
     }

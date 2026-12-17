@@ -13,17 +13,15 @@
 //! com a espessura em dobro para a meia espessura ímpar não arredondar.
 //!
 //! Para não testar todo muro em todo raio, os muros ficam numa grade de 2 m (célula com a caixa do muro mais a
-//! meia espessura); o raio só olha as células por onde passa. A grade dobra a célula se o mapa passar de
-//! `MAX_CELLS` células. O resultado não depende da grade, só o tempo: ela só escolhe quais muros testar.
+//! meia espessura); o raio só olha as células por onde passa. O maior mapa (coordenadas em ±32.767 cm, muros
+//! de até 81,92 m de espessura) dá 369 × 369 = 136.161 células. O resultado não depende da grade, só o tempo:
+//! ela só escolhe quais muros testar.
 
 use crate::geometry::{COORD_MAX, Point, dist2_segment_segment};
 use crate::path::Wall;
 
-/// O lado da célula da grade, em centímetros, antes de dobrar.
-const CELL_CM: i64 = 200;
-
-/// O maior número de células da grade (um mapa de 655 m de lado em células de 2 m dá cerca de 107 mil).
-const MAX_CELLS: i64 = 1 << 18;
+/// O lado da célula da grade, em centímetros.
+const CELL: i64 = 200;
 
 /// As colunas da silhueta.
 const COLUMNS: i64 = 7;
@@ -34,8 +32,6 @@ pub struct Sight {
     walls: Vec<Wall>,
     /// A caixa de cada muro com a meia espessura (`wall_box`), para descartar o muro longe do raio sem a conta.
     boxes: Vec<(i64, i64, i64, i64)>,
-    /// O lado da célula, em cm.
-    cell: i64,
     /// O canto da grade (o menor x e o menor y), em cm.
     x0: i64,
     y0: i64,
@@ -74,7 +70,6 @@ impl Sight {
         let mut sight = Self {
             walls: walls.to_vec(),
             boxes: Vec::new(),
-            cell: CELL_CM,
             x0: 0,
             y0: 0,
             cols: 0,
@@ -85,13 +80,8 @@ impl Sight {
         if walls.is_empty() {
             return sight;
         }
-        let mut cell = CELL_CM;
-        while ((x1 - x0) / cell + 1) * ((y1 - y0) / cell + 1) > MAX_CELLS {
-            cell *= 2;
-        }
-        let (cols, rows) = ((x1 - x0) / cell + 1, (y1 - y0) / cell + 1);
+        let (cols, rows) = ((x1 - x0) / CELL + 1, (y1 - y0) / CELL + 1);
         let cells = usize::try_from(cols * rows).unwrap_or(0);
-        sight.cell = cell;
         sight.x0 = x0;
         sight.y0 = y0;
         sight.cols = cols;
@@ -99,10 +89,10 @@ impl Sight {
         // as células de cada muro (a caixa dele), contadas primeiro e guardadas em seguida
         let span = |&(bx0, bx1, by0, by1): &(i64, i64, i64, i64)| {
             (
-                (bx0 - x0) / cell,
-                (bx1 - x0) / cell,
-                (by0 - y0) / cell,
-                (by1 - y0) / cell,
+                (bx0 - x0) / CELL,
+                (bx1 - x0) / CELL,
+                (by0 - y0) / CELL,
+                (by1 - y0) / CELL,
             )
         };
         let mut count = vec![0_u32; cells + 1];
@@ -163,14 +153,14 @@ impl Sight {
         );
         let (lo_x, hi_x) = (px.min(qx), px.max(qx));
         let (lo_y, hi_y) = (py.min(qy), py.max(qy));
-        let col = |x: i64| (x - self.x0).div_euclid(self.cell);
-        let row = |y: i64| (y - self.y0).div_euclid(self.cell);
+        let col = |x: i64| (x - self.x0).div_euclid(CELL);
+        let row = |y: i64| (y - self.y0).div_euclid(CELL);
         let (c0, c1) = (col(lo_x).max(0), col(hi_x).min(self.cols - 1));
         for c in c0..=c1 {
             // o pedaço do segmento dentro da coluna (fechada) e as linhas que ele cobre: a linha de um ponto é a do
             // y dele arredondado para baixo, então o piso das duas pontas basta
-            let xa = (self.x0 + c * self.cell).max(lo_x);
-            let xb = (self.x0 + (c + 1) * self.cell).min(hi_x);
+            let xa = (self.x0 + c * CELL).max(lo_x);
+            let xb = (self.x0 + (c + 1) * CELL).min(hi_x);
             let (ya, yb) = if px == qx {
                 (py.min(qy), py.max(qy))
             } else {
