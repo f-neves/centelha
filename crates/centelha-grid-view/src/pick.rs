@@ -173,15 +173,17 @@ mod tests {
 
     #[test]
     fn the_floor_point_is_rounded_to_cm_and_has_the_ramp_height() {
-        let s = scene();
-        let target = Vec3::new(16.0, height_at(&s.regions, 16.0, 6.0), 6.0);
+        let mut s = scene();
+        // Sem peças: só o chão da rampa no meio da tela.
+        s.pieces.clear();
+        let target = Vec3::new(16.5, height_at(&s.regions, 16.5, 6.0), 6.0);
         let c = camera_on(target);
         let hit = c.ray(0.0, 0.0).and_then(|r| pick(&s, &r, c.right()));
         let Some(Hit::Floor { x_cm, z_cm, y }) = hit else {
             return assert!(matches!(hit, Some(Hit::Floor { .. })), "{hit:?}");
         };
         assert!(
-            (x_cm - 1600).abs() <= 1 && (z_cm - 600).abs() <= 1,
+            (x_cm - 1650).abs() <= 1 && (z_cm - 600).abs() <= 1,
             "{x_cm}, {z_cm}"
         );
         assert!((y - 0.75).abs() < 0.02, "altura {y}");

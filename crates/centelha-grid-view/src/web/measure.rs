@@ -366,7 +366,7 @@ fn report(a: &App) -> String {
         Aa::Context => "contexto".to_owned(),
         Aa::Msaa(n) => n.to_string(),
     };
-    let _ = writeln!(out, "Grid, medida da fatia 1 (tarefa G003)");
+    let _ = writeln!(out, "Grid, medida (tarefa G003)");
     let _ = writeln!(out, "Navegador: {nav}");
     let _ = writeln!(out, "Vídeo: {renderer} ({vendor})");
     let _ = writeln!(

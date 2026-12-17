@@ -289,10 +289,10 @@ impl Renderer {
             MAX_PIECES,
             &[(1, 3, 0), (2, 3, 12), (3, 2, 24)],
         )?;
-        let (lb, nl) = mesh::path(&scene.path, 0.12);
+        let (lb, nl) = mesh::path(&scene.path, &[], 0.12);
         let vao = new_vao(gl)?;
         let buf = new_buffer(gl, G::ARRAY_BUFFER, &lb.0, G::DYNAMIC_DRAW)?;
-        attribs(gl, &[(0, 4, 0)], 16, 0);
+        attribs(gl, &[(0, 4, 0), (1, 1, 16)], 20, 0);
         let line = Mesh {
             vao,
             buf,
@@ -320,7 +320,7 @@ impl Renderer {
         gl.active_texture(G::TEXTURE2);
         let tex_fog = texture(gl, G::TEXTURE_2D, G::LINEAR)?;
         let (w, h) = crate::fog::size();
-        gl.tex_storage_2d(G::TEXTURE_2D, 1, G::R8, w as i32, h as i32);
+        gl.tex_storage_2d(G::TEXTURE_2D, 1, G::RG8, w as i32, h as i32);
         gl.pixel_storei(G::UNPACK_ALIGNMENT, 1);
         gl.tex_sub_image_2d_with_i32_and_i32_and_u32_and_type_and_opt_u8_array(
             G::TEXTURE_2D,
@@ -329,12 +329,12 @@ impl Renderer {
             0,
             w as i32,
             h as i32,
-            G::RED,
+            G::RG,
             G::UNSIGNED_BYTE,
-            Some(&crate::fog::cells()),
+            Some(&crate::fog::texels(&scene.difficult)),
         )?;
         gl.pixel_storei(G::UNPACK_ALIGNMENT, 4);
-        bytes_tex += (w * h) as f64 + 4.0;
+        bytes_tex += (w * h * 2) as f64 + 4.0;
 
         let samples = match aa {
             Aa::Msaa(n) => n.min(max_samples),
@@ -367,7 +367,7 @@ impl Renderer {
             bytes_tex,
             bytes_buf,
         };
-        r.update_instances(scene);
+        r.update_instances(scene, None);
         Ok(r)
     }
 
@@ -460,8 +460,17 @@ impl Renderer {
         gl.uniform1i(Some(ln), n as i32);
     }
 
-    /// Reescreve as instâncias dos cartões, do contorno e dos anéis (ao escolher ou passar sobre uma peça).
-    pub(crate) fn update_instances(&mut self, scene: &Scene) {
+    /// Reescreve o caminho fantasma (o buffer cresce se precisar).
+    pub(crate) fn set_path(&mut self, bytes: &[u8], count: i32) {
+        let gl = self.gl.c();
+        gl.bind_buffer(G::ARRAY_BUFFER, Some(&self.line.buf));
+        gl.buffer_data_with_u8_array(G::ARRAY_BUFFER, bytes, G::DYNAMIC_DRAW);
+        self.line.count = count;
+    }
+
+    /// Reescreve as instâncias dos cartões, do contorno e dos anéis (ao escolher, passar sobre uma peça ou mover).
+    /// `mark` é a peça sob o ponteiro com o setor do lado do ataque.
+    pub(crate) fn update_instances(&mut self, scene: &Scene, mark: Option<(usize, u8)>) {
         let ready = &self.art_ready;
         let gl = self.gl.c();
         let cards = mesh::cards(scene, &|l| ready.get(l as usize).copied().unwrap_or(false));
@@ -472,7 +481,7 @@ impl Renderer {
         gl.bind_buffer(G::ARRAY_BUFFER, Some(&self.outline.buf));
         gl.buffer_sub_data_with_i32_and_u8_array(G::ARRAY_BUFFER, 0, &outline.0);
         self.outline.count = (outline.len() / 32) as i32;
-        let rings = mesh::rings(scene);
+        let rings = mesh::rings(scene, mark);
         gl.bind_buffer(G::ARRAY_BUFFER, Some(&self.rings.buf));
         gl.buffer_sub_data_with_i32_and_u8_array(G::ARRAY_BUFFER, 0, &rings.0);
         self.rings.count = (rings.len() / 32) as i32;
@@ -642,7 +651,7 @@ impl Renderer {
             .f(1.0 / MAP_H)
             .f(if self.map_ready { 1.0 } else { 0.0 })
             .f(0.0);
-        ubo.f(FRAME).f(0.0).f(0.0).f(0.0);
+        ubo.f(FRAME).f(crate::scene::RING).f(0.0).f(0.0);
         g.c().bind_buffer(G::UNIFORM_BUFFER, Some(&self.ubo));
         g.c()
             .buffer_sub_data_with_i32_and_u8_array(G::UNIFORM_BUFFER, 0, &ubo.0);

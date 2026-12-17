@@ -1,6 +1,6 @@
 //! Os sete programas (GLSL ES 3.00). O bloco `Cena` (std140, só `mat4` e `vec4`) chega por um buffer de
 //! uniformes, atualizado com um `bufferSubData` por quadro. Texturas em unidades fixas: 0 o mapa, 1 a matriz das
-//! ilustrações, 2 a névoa.
+//! ilustrações, 2 a névoa (no vermelho) com o terreno difícil (no verde).
 
 /// O começo de todo shader: a versão, a precisão e o bloco da cena.
 const HEAD: &str = "#version 300 es
@@ -46,6 +46,10 @@ void main() {
   vec3 base = vec3(0.36, 0.34, 0.28);
   vec3 c = u_map.z > 0.5 ? texture(u_mapt, v_w.xz * u_map.xy).rgb : base;
   c *= 1.0 + v_w.y * 0.05;
+  // O terreno difícil: um tom de barro com listras finas, para o caminho em outra cor se ler por cima.
+  float hard = smoothstep(0.45, 0.55, texture(u_fog, v_w.xz * u_map.xy).g);
+  float stripe = step(0.5, fract((v_w.x + v_w.z) * 3.0));
+  c = mix(c, c * vec3(0.78, 0.62, 0.42), hard * (0.55 + 0.25 * stripe));
   o = vec4(c * fogv(v_w.xz), 1.0);
 }
 ";
@@ -172,63 +176,83 @@ void main() {
 }
 ";
 
-/// O anel com a sombra: um quadrilátero deitado por peça, inclinado como a rampa.
+/// O anel com a sombra: um quadrilátero deitado por peça, inclinado como a rampa. `i_fs` é a frente (x, z) com
+/// comprimento 1 e o estado; o raio do anel vem de `u_card.y`.
 pub(crate) const RING_VS: &str = "
 layout(location = 0) in vec2 a_c;
 layout(location = 1) in vec3 i_pos;
-layout(location = 2) in vec3 i_rfs;
+layout(location = 2) in vec3 i_fs;
 layout(location = 3) in vec2 i_slope;
 out vec2 v_uv;
-flat out float v_face;
+flat out vec2 v_face;
 flat out float v_state;
 void main() {
-  vec2 off = a_c * i_rfs.x * 1.3;
+  vec2 off = a_c * u_card.y * 1.3;
   v_uv = a_c * 1.3;
-  v_face = i_rfs.y;
-  v_state = i_rfs.z;
+  v_face = i_fs.xy;
+  v_state = i_fs.z;
   vec3 p = i_pos + vec3(off.x, dot(off, i_slope) + 0.03, off.y);
   gl_Position = u_vp * vec4(p, 1.0);
 }
 ";
 
-/// A sombra em mancha no meio e o anel com a frente, os dois flancos e as costas (90° cada, CB1).
+/// A sombra em mancha no meio e o anel com a frente, os dois flancos e as costas (90° cada, CB1). O setor sai da
+/// mesma conta do `attack_side` do motor, sem ângulo: com `d` o produto escalar da frente com o ponto e `c` o
+/// módulo do vetorial, frente com `d >= c`, costas com `-d > c` (no empate, o lado melhor para quem defende, CB2);
+/// `mesh::ring_sector` repete a conta e o teste a confere contra o motor. O estado traz também o setor marcado (o
+/// lado do ataque contra a peça sob o ponteiro): `estado + 4 · (1 + setor)`.
 pub(crate) const RING_FS: &str = "
 in vec2 v_uv;
-flat in float v_face;
+flat in vec2 v_face;
 flat in float v_state;
 out vec4 o;
 void main() {
   float r = length(v_uv);
   if (r > 1.3) discard;
   float shadow = 0.38 * (1.0 - smoothstep(0.25, 1.15, r));
-  float band = smoothstep(0.84, 0.88, r) * (1.0 - smoothstep(0.98, 1.02, r));
-  float a = atan(v_uv.y, v_uv.x) - v_face;
-  a = abs(mod(a + 3.14159265, 6.2831853) - 3.14159265);
-  vec3 col = a <= 0.785398 ? vec3(0.96, 0.80, 0.30) : (a >= 2.356194 ? vec3(0.86, 0.26, 0.20) : vec3(0.55, 0.72, 0.96));
-  float seam = 1.0 - smoothstep(0.0, 0.035, min(abs(a - 0.785398), abs(a - 2.356194)));
+  float mark = floor(v_state / 4.0 + 0.01) - 1.0;
+  float st = v_state - 4.0 * floor(v_state / 4.0 + 0.01);
+  float d = dot(v_face, v_uv);
+  float c = abs(v_face.x * v_uv.y - v_face.y * v_uv.x);
+  float side = d >= c ? 0.0 : (-d > c ? 2.0 : 1.0);
+  vec3 col = side < 0.5 ? vec3(0.96, 0.80, 0.30) : (side > 1.5 ? vec3(0.86, 0.26, 0.20) : vec3(0.55, 0.72, 0.96));
+  float seam = 1.0 - smoothstep(0.0, 0.035, abs(abs(d) - c) / max(r, 0.001));
   col *= 1.0 - 0.6 * seam;
-  float ring = band * (v_state > 1.5 ? 1.0 : (v_state > 0.5 ? 0.9 : 0.62));
+  bool marked = mark > -0.5 && abs(side - mark) < 0.5;
+  float inner = marked ? 0.70 : 0.84;
+  float band = smoothstep(inner, inner + 0.04, r) * (1.0 - smoothstep(0.98, 1.02, r));
+  if (marked) col = mix(col, vec3(1.0), 0.35);
+  float ring = band * (marked || st > 1.5 ? 1.0 : (st > 0.5 ? 0.9 : 0.62));
   float alpha = ring + shadow * (1.0 - ring);
   if (alpha <= 0.003) discard;
   o = vec4(col * ring / max(alpha, 0.001), alpha);
 }
 ";
 
-/// O caminho fantasma: a faixa tracejada pela distância percorrida.
+/// O caminho fantasma: a faixa tracejada pela distância percorrida, com a cor do tipo do trecho.
 pub(crate) const LINE_VS: &str = "
 layout(location = 0) in vec4 a_pos;
+layout(location = 1) in float a_kind;
 out float v_d;
+flat out float v_kind;
 void main() {
   v_d = a_pos.w;
+  v_kind = a_kind;
   gl_Position = u_vp * vec4(a_pos.xyz, 1.0);
 }
 ";
 
+/// Normal em ciano, terreno difícil em laranja, além do passo em cinza com o traço mais curto, recusado em
+/// vermelho.
 pub(crate) const LINE_FS: &str = "
 in float v_d;
+flat in float v_kind;
 out vec4 o;
 void main() {
-  if (fract(v_d * 2.5) > 0.62) discard;
-  o = vec4(0.55, 0.95, 1.0, 0.95);
+  float on = v_kind > 1.5 && v_kind < 2.5 ? 0.35 : 0.62;
+  if (fract(v_d * 2.5) > on) discard;
+  vec3 col = v_kind < 0.5 ? vec3(0.55, 0.95, 1.0)
+    : (v_kind < 1.5 ? vec3(1.0, 0.62, 0.20) : (v_kind < 2.5 ? vec3(0.78, 0.76, 0.72) : vec3(1.0, 0.30, 0.25)));
+  o = vec4(col, 0.95);
 }
 ";

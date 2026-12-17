@@ -5235,6 +5235,7 @@ async function checkGridPage(contextId, ctx, page, url) {
   await quiet();
   const after = await page.eval(STATE);
   if (after.quadros !== settled.quadros) say(`depois de soltar, a cena seguiu pintando (${after.quadros - settled.quadros} quadros em 1,5 s)`);
+  await checkGridMove(page, say, STATE);
   // A perda de contexto e a volta, sem recarregar.
   const lost = await page.eval("(() => { const gl = document.getElementById('grid-tela').getContext('webgl2'); const x = gl && gl.getExtension('WEBGL_lose_context'); if (!x) return false; x.loseContext(); setTimeout(() => x.restoreContext(), 50); return true; })()");
   if (!lost) say('sem WEBGL_lose_context para a prova da perda de contexto');
@@ -5248,6 +5249,110 @@ async function checkGridPage(contextId, ctx, page, url) {
   // O aviso de desempenho do driver quando o teste de imagem lê o canvas (drawImage): vem da prova, não da página.
   for (let i = ctx.messages.length - 1; i >= 0; i--) if (/GPU stall due to ReadPixels/.test(ctx.messages[i])) ctx.messages.splice(i, 1);
   return problems;
+}
+
+/**
+ * Mover no Grid (tarefa G003, fatia 2): com a peça escolhida, o ponteiro num ponto do chão perto dela mostra o
+ * caminho com a régua do motor, e o clique leva a peça exatamente ao ponto que o motor aceitou; perto de outra
+ * peça, o motor recusa ("sem lugar"), a régua fica vermelha e o clique não vira ordem; sobre outra peça, o lado do
+ * ataque é o que a conta inteira do CB1 dá (a mesma do `attack_side`, aqui em JS, só para conferir a ligação).
+ * Depois de andar, a cena para de pintar.
+ */
+async function checkGridMove(page, say, STATE) {
+  const canvas = await page.eval("(() => { const r = document.getElementById('grid-tela').getBoundingClientRect(); return { x: r.x, y: r.y, w: r.width, h: r.height }; })()");
+  const frame = () => page.eval('new Promise((ok) => requestAnimationFrame(() => requestAnimationFrame(() => ok(true))))');
+  const point = async (expr) => {
+    const at = JSON.parse(await page.eval(expr));
+    if (!at || at[0] < 4 || at[1] < 4 || at[0] > canvas.w - 4 || at[1] > canvas.h - 4) return null;
+    return { x: canvas.x + at[0], y: canvas.y + at[1] };
+  };
+  const hover = async (at) => { await page.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: at.x, y: at.y }); await frame(); return page.eval(STATE); };
+  const click = async (at) => {
+    for (const type of ['mousePressed', 'mouseReleased']) await page.send('Input.dispatchMouseEvent', { type, x: at.x, y: at.y, button: 'left', clickCount: 1, buttons: type === 'mousePressed' ? 1 : 0 });
+    await frame();
+  };
+  const ruler = () => page.eval("(() => { const e = document.getElementById('grid-regua'); return e && !e.hidden ? { nome: e.dataset.nome, ok: e.dataset.ok } : null; })()");
+  let s = await page.eval(STATE);
+  if (s.selecionada === null) {
+    // A prova geral da página pode ter apertado Esc (que solta a peça): o clique no cartão escolhe de novo.
+    for (let k = 0; k < s.pecas_cm.length && s.selecionada === null; k++) {
+      const at = await point(`centelhaGrid.peca(${k})`);
+      if (!at) continue;
+      if ((await hover(at)).sob_o_ponteiro !== k) continue;
+      await click(at);
+      s = await page.eval(STATE);
+      if (s.selecionada !== k) say(`o clique no cartão da peça ${k} não a escolheu (${s.selecionada})`);
+    }
+  }
+  const sel = s.selecionada;
+  if (sel === null) { say('não deu para escolher uma peça pelo clique no cartão'); return; }
+  const [sx, sy] = s.pecas_cm[sel];
+  const near = [[0, 300], [300, 0], [0, -300], [-300, 0], [200, 200], [-200, 200], [200, -200], [-200, -200], [0, 150], [150, 0], [0, -150], [-150, 0]];
+  let moved = null;
+  for (const [dx, dy] of near) {
+    const at = await point(`centelhaGrid.tela(${sx + dx}, ${sy + dy})`);
+    if (!at) continue;
+    const st = await hover(at);
+    if (st.rota?.resultado !== 'ok') continue;
+    const r = await ruler();
+    if (!r || r.nome !== st.rota.regua || r.ok !== '1') say(`a régua não mostra o caminho aceito: ${JSON.stringify(r)} contra ${JSON.stringify(st.rota)}`);
+    if (st.desenhos > 7 || st.chamadas >= 50) say(`com o caminho, o quadro teve ${st.desenhos} desenhos e ${st.chamadas} chamadas WebGL`);
+    await click(at);
+    if ((await until(page, `(() => { const s = ${STATE}; return !!s && !s.andando; })()`, 8000)) === null) say('a peça não terminou de andar em 8 s');
+    const done = await page.eval(STATE);
+    if (JSON.stringify(done.pecas_cm[sel]) !== JSON.stringify(st.rota.ate)) say(`a peça parou em ${JSON.stringify(done.pecas_cm[sel])}, e o motor aceitou ${JSON.stringify(st.rota.ate)}`);
+    if (done.ordens !== s.ordens + 1) say(`o clique deu ${done.ordens - s.ordens} ordens, e não 1`);
+    moved = done;
+    break;
+  }
+  if (!moved) { say(`nenhum ponto perto da peça escolhida deu um caminho aceito pelo motor: ${JSON.stringify(await page.eval(STATE))}`); return; }
+  await new Promise((ok) => setTimeout(ok, 600));
+  const a = await page.eval(STATE);
+  await new Promise((ok) => setTimeout(ok, 1500));
+  const b = await page.eval(STATE);
+  if (b.quadros !== a.quadros) say(`depois de andar, a cena seguiu pintando (${b.quadros - a.quadros} quadros em 1,5 s)`);
+  // Sem lugar: ao lado de outra peça, a menos que a soma das bases.
+  s = b;
+  let refused = false;
+  for (let k = 0; k < s.pecas_cm.length && !refused; k++) {
+    if (k === sel) continue;
+    for (const [dx, dy] of [[0, 40], [40, 0], [0, -40], [-40, 0]]) {
+      const at = await point(`centelhaGrid.tela(${s.pecas_cm[k][0] + dx}, ${s.pecas_cm[k][1] + dy})`);
+      if (!at) continue;
+      const st = await hover(at);
+      if (st.rota?.resultado !== 'sem_lugar') continue;
+      const r = await ruler();
+      if (!r || r.ok !== '0' || !/^não cabe aí/.test(r.nome)) say(`sem lugar, a régua devia ficar vermelha com "não cabe aí": ${JSON.stringify(r)}`);
+      await click(at);
+      const after = await page.eval(STATE);
+      if (after.ordens !== s.ordens || after.andando || JSON.stringify(after.pecas_cm) !== JSON.stringify(s.pecas_cm)) say(`o clique num lugar recusado virou ordem: ${JSON.stringify({ ordens: after.ordens, andando: after.andando })}`);
+      refused = true;
+      break;
+    }
+  }
+  if (!refused) say('nenhum ponto ao lado de outra peça deu "sem lugar" do motor');
+  // O lado do ataque sobre outra peça.
+  let sides = 0;
+  for (let k = 0; k < s.pecas_cm.length && sides < 3; k++) {
+    if (k === sel) continue;
+    const at = await point(`centelhaGrid.peca(${k})`);
+    if (!at) continue;
+    const st = await hover(at);
+    if (st.sob_o_ponteiro !== k) continue;
+    const [tx, ty] = st.pecas_cm[k];
+    const [fx, fy] = st.pecas_dir[k];
+    const [ax, ay] = st.pecas_cm[sel];
+    const d = fx * (ax - tx) + fy * (ay - ty);
+    const c = Math.abs(fx * (ay - ty) - fy * (ax - tx));
+    const want = d >= c ? 'ataque pela frente' : -d > c ? 'ataque pelas costas' : 'ataque pelo flanco';
+    if (st.lado !== want) say(`sobre a peça ${k}, o lado do ataque é "${st.lado}", e a conta do CB1 dá "${want}"`);
+    const r = await ruler();
+    if (!r || r.nome !== want) say(`sobre a peça ${k}, a régua mostra ${JSON.stringify(r)}, e não "${want}"`);
+    sides++;
+  }
+  if (sides === 0) say('não deu para pôr o ponteiro sobre outra peça');
+  await page.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: canvas.x + 2, y: canvas.y + 2 });
+  return;
 }
 
 /** O teste de imagem do Grid: um cartão só, de frente (`?teste=cartao`). */

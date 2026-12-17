@@ -1,0 +1,797 @@
+//! A ponte com o motor (tarefa G003, fatia 2): mover uma peça.
+//!
+//! A tela procura o caminho e o motor confere (CB8): a busca roda numa grade de 10 cm sobre a cena, com uma folga
+//! de 3 cm além do que o motor pede, e o caminho achado é esticado (cada atalho só entra se o motor o aceitar e
+//! não custar mais que o trecho que ele troca). O que vale é sempre o `check_path` do motor no caminho final: a
+//! distância, o custo (terreno difícil em dobro) e a recusa (muro, beira ou peça). O lado do ataque sai do
+//! `attack_side` do motor (CB1 e CB2). Nada daqui decide regra; o `f32` fica só na busca e no desenho.
+
+use std::cmp::Reverse;
+use std::collections::BinaryHeap;
+
+use centelha_grid::geometry::{
+    Dir, Point, Shape, Side, attack_side, length_millis, point_in_polygon,
+};
+use centelha_grid::path::{Blocker, PathRefusal, Wall, check_path};
+
+use crate::math::Vec3;
+use crate::mesh::{KIND_DIFFICULT, KIND_NORMAL, KIND_OVER, KIND_REFUSED};
+use crate::num::comma;
+use crate::scene::{MAP_H, MAP_W, STEP_CM, Scene, TOKEN_R_CM, dist_to_segment};
+
+/// O lado da célula da busca, em centímetros.
+pub const CELL_CM: i32 = 10;
+/// A folga da busca além do que o motor pede, em centímetros.
+const MARGIN_CM: f32 = 3.0;
+/// Perto do começo e do fim (até esta distância, em cm), a busca passa por células apertadas: a peça pode estar
+/// encostada no limite do motor, e quem decide é ele.
+const NEAR_CM: f32 = 25.0;
+
+/// O ponto do motor em centímetros, ou nada fora de ±32 767.
+pub fn point(cm: (i32, i32)) -> Option<Point> {
+    Point::new(cm.0, cm.1).ok()
+}
+
+/// O que o caminho até o ponteiro deu.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Outcome {
+    /// O motor aceita, e o custo cabe no passo.
+    Ok,
+    /// O motor aceita, mas o custo passa do passo de teste: só um aviso na régua (a ordem vale).
+    Over,
+    /// O motor recusa o caminho: o trecho bate no que está indicado.
+    Refused(Blocker),
+    /// O lugar de chegada não cabe a peça (o motor recusa ficar parado ali).
+    NoRoom(Blocker),
+    /// A busca não achou caminho, nem em linha reta (ou a conta passaria do limite). Não é recusa do motor: a
+    /// tela só não tem o que propor.
+    NoPath,
+}
+
+/// O caminho de uma peça até um ponto, com o que o motor disse.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Route {
+    pub mover: usize,
+    pub points: Vec<Point>,
+    /// O comprimento, em milésimos de centímetro (a soma do `length_millis` do motor por trecho).
+    pub length: u64,
+    /// O custo do `check_path`, em milésimos de centímetro, quando o motor aceita.
+    pub cost: Option<u64>,
+    pub outcome: Outcome,
+}
+
+impl Route {
+    /// O caminho pode virar ordem: o motor aceita. Passar do passo de teste é só aviso.
+    pub fn confirmable(&self) -> bool {
+        matches!(self.outcome, Outcome::Ok | Outcome::Over)
+    }
+}
+
+/// O tabuleiro do motor tirado da cena: os muros (os da cena com 20 cm, as beiras e a borda do mapa com 0), o
+/// terreno difícil, e a grade da busca já com os muros carimbados.
+#[derive(Debug, Clone)]
+pub struct Board {
+    walls: Vec<Wall>,
+    /// Quantos dos `walls` são muros da cena (os outros são beiras e a borda do mapa).
+    scene_walls: usize,
+    difficult: Vec<Vec<Point>>,
+    cols: i32,
+    rows: i32,
+    blocked: Vec<bool>,
+    hard: Vec<bool>,
+}
+
+/// Um trecho que barra, em metros, com a distância mínima do centro da peça até ele, em cm.
+struct Bar {
+    a: (f32, f32),
+    b: (f32, f32),
+    clear_cm: f32,
+}
+
+fn cm_of(v: f32) -> i32 {
+    libm::roundf(v * 100.0) as i32
+}
+
+impl Board {
+    pub fn new(scene: &Scene) -> Self {
+        let mut walls = Vec::new();
+        let mut bars = Vec::new();
+        let mut push = |a: (f32, f32), b: (f32, f32), t_cm: i32, walls: &mut Vec<Wall>| {
+            let (pa, pb) = (
+                point((cm_of(a.0), cm_of(a.1))),
+                point((cm_of(b.0), cm_of(b.1))),
+            );
+            if let (Some(pa), Some(pb)) = (pa, pb)
+                && let Ok(w) = Wall::new(pa, pb, t_cm)
+            {
+                walls.push(w);
+                bars.push(Bar {
+                    a,
+                    b,
+                    clear_cm: (TOKEN_R_CM as f32) + t_cm as f32 * 0.5,
+                });
+            }
+        };
+        for w in &scene.walls {
+            push(w.a, w.b, cm_of(w.thickness), &mut walls);
+        }
+        let scene_walls = walls.len();
+        for &(a, b) in &scene.ledges {
+            push(a, b, 0, &mut walls);
+        }
+        let c = [(0.0, 0.0), (MAP_W, 0.0), (MAP_W, MAP_H), (0.0, MAP_H)];
+        for k in 0..4 {
+            push(c[k], c[(k + 1) % 4], 0, &mut walls);
+        }
+        let difficult: Vec<Vec<Point>> = scene
+            .difficult
+            .iter()
+            .map(|poly| poly.iter().filter_map(|&p| point(p)).collect())
+            .collect();
+        let cols = cm_of(MAP_W) / CELL_CM;
+        let rows = cm_of(MAP_H) / CELL_CM;
+        let n = (cols * rows) as usize;
+        let mut blocked = vec![false; n];
+        for bar in &bars {
+            stamp_bar(&mut blocked, cols, rows, bar);
+        }
+        // O terreno difícil por célula: só as células dentro da caixa de cada polígono fazem a conta.
+        let mut hard = vec![false; n];
+        for poly in &difficult {
+            let (Some(x0), Some(x1), Some(y0), Some(y1)) = (
+                poly.iter().map(|p| p.x()).min(),
+                poly.iter().map(|p| p.x()).max(),
+                poly.iter().map(|p| p.y()).min(),
+                poly.iter().map(|p| p.y()).max(),
+            ) else {
+                continue;
+            };
+            for j in (y0 / CELL_CM).max(0)..=(y1 / CELL_CM).min(rows - 1) {
+                for i in (x0 / CELL_CM).max(0)..=(x1 / CELL_CM).min(cols - 1) {
+                    let k = (j * cols + i) as usize;
+                    if point(center(k, cols)).is_some_and(|p| point_in_polygon(p, poly)) {
+                        hard[k] = true;
+                    }
+                }
+            }
+        }
+        Self {
+            walls,
+            scene_walls,
+            difficult,
+            cols,
+            rows,
+            blocked,
+            hard,
+        }
+    }
+
+    /// As outras peças, como o motor as lê (círculos), na ordem da cena sem a que anda.
+    fn tokens(scene: &Scene, mover: usize) -> Vec<Shape> {
+        scene
+            .pieces
+            .iter()
+            .enumerate()
+            .filter(|&(i, _)| i != mover)
+            .filter_map(|(_, p)| Shape::circle(point(p.cm)?, TOKEN_R_CM).ok())
+            .collect()
+    }
+
+    /// O índice na cena da peça que o motor apontou (`Blocker::Token(k)` conta sem a que anda).
+    pub fn token_piece(mover: usize, k: u32) -> usize {
+        let k = k as usize;
+        if k >= mover { k + 1 } else { k }
+    }
+
+    /// O muro do motor de índice `i` é um muro da cena (e não uma beira ou a borda do mapa)?
+    pub fn is_scene_wall(&self, i: u32) -> bool {
+        (i as usize) < self.scene_walls
+    }
+
+    fn check(&self, points: &[Point], tokens: &[Shape]) -> Result<u64, PathRefusal> {
+        check_path(TOKEN_R_CM, points, &self.walls, tokens, &self.difficult)
+    }
+
+    /// O ponto está em terreno difícil (pelo motor: a borda conta como dentro).
+    pub fn is_difficult(&self, p: Point) -> bool {
+        self.difficult.iter().any(|poly| point_in_polygon(p, poly))
+    }
+
+    /// O caminho da peça `mover` até `goal`: a busca, o esticar e a conferência do motor.
+    pub fn route(&self, scene: &Scene, mover: usize, goal: Point) -> Option<Route> {
+        let start = point(scene.pieces.get(mover)?.cm)?;
+        let tokens = Self::tokens(scene, mover);
+        let done = |points: Vec<Point>, cost: Option<u64>, outcome: Outcome| Route {
+            mover,
+            length: length(&points),
+            points,
+            cost,
+            outcome,
+        };
+        // Parar no ponto de chegada: o motor recusa se a peça não cabe ali.
+        if let Err(PathRefusal::Blocked { by, .. }) = self.check(&[goal, goal], &tokens) {
+            return Some(done(vec![start, goal], None, Outcome::NoRoom(by)));
+        }
+        if start == goal {
+            return Some(done(vec![start], Some(0), Outcome::Ok));
+        }
+        let mut blocked = self.blocked.clone();
+        for t in &tokens {
+            let (c, _) = t.axis();
+            stamp_disc(
+                &mut blocked,
+                self.cols,
+                self.rows,
+                (c.x(), c.y()),
+                (TOKEN_R_CM + t.radius()) as f32,
+            );
+        }
+        let points = match self.search(&blocked, start, goal) {
+            Some(cells) => {
+                let mut raw = Vec::with_capacity(cells.len() + 1);
+                raw.push(start);
+                for &k in cells.iter().skip(1).take(cells.len().saturating_sub(2)) {
+                    if let Some(p) = point(center(k, self.cols)) {
+                        raw.push(p);
+                    }
+                }
+                raw.push(goal);
+                self.stretch(&raw, &tokens)
+            }
+            // Sem rota pela grade (a folga dela é maior que a do motor): a linha reta, se o motor aceitar,
+            // antes de dizer que não há caminho.
+            None if self.check(&[start, goal], &tokens).is_ok() => vec![start, goal],
+            None => return Some(done(vec![start, goal], None, Outcome::NoPath)),
+        };
+        Some(match self.check(&points, &tokens) {
+            Ok(cost) if cost > u64::from(STEP_CM.unsigned_abs()) * 1000 => {
+                done(points, Some(cost), Outcome::Over)
+            }
+            Ok(cost) => done(points, Some(cost), Outcome::Ok),
+            Err(PathRefusal::Blocked { by, .. }) => done(points, None, Outcome::Refused(by)),
+            Err(PathRefusal::Overflow) => done(points, None, Outcome::NoPath),
+        })
+    }
+
+    fn cell_of(&self, p: Point) -> usize {
+        let i = (p.x() / CELL_CM).clamp(0, self.cols - 1);
+        let j = (p.y() / CELL_CM).clamp(0, self.rows - 1);
+        (j * self.cols + i) as usize
+    }
+
+    /// A* em 8 direções (sem cortar quina), com o passo em dobro na célula de terreno difícil.
+    fn search(&self, blocked: &[bool], start: Point, goal: Point) -> Option<Vec<usize>> {
+        let (s, g) = (self.cell_of(start), self.cell_of(goal));
+        let near = |k: usize, p: Point| {
+            let c = center(k, self.cols);
+            let (dx, dy) = ((c.0 - p.x()) as f32, (c.1 - p.y()) as f32);
+            dx * dx + dy * dy <= NEAR_CM * NEAR_CM
+        };
+        let open = |k: usize| !blocked[k] || near(k, start) || near(k, goal);
+        let cols = self.cols;
+        let (gi, gj) = ((g as i32) % cols, (g as i32) / cols);
+        let h = |k: usize| {
+            let (i, j) = ((k as i32) % cols, (k as i32) / cols);
+            let (dx, dy) = ((i - gi).unsigned_abs(), (j - gj).unsigned_abs());
+            10 * dx.max(dy) + 4 * dx.min(dy)
+        };
+        let n = blocked.len();
+        let mut cost = vec![u32::MAX; n];
+        let mut from = vec![u32::MAX; n];
+        let mut heap = BinaryHeap::new();
+        cost[s] = 0;
+        heap.push(Reverse((h(s), s)));
+        while let Some(Reverse((_, k))) = heap.pop() {
+            if k == g {
+                let mut out = vec![g];
+                let mut c = g;
+                while c != s {
+                    c = from[c] as usize;
+                    out.push(c);
+                }
+                out.reverse();
+                return Some(out);
+            }
+            let (i, j) = ((k as i32) % cols, (k as i32) / cols);
+            for (di, dj) in [
+                (1, 0),
+                (-1, 0),
+                (0, 1),
+                (0, -1),
+                (1, 1),
+                (1, -1),
+                (-1, 1),
+                (-1, -1),
+            ] {
+                let (ni, nj) = (i + di, j + dj);
+                if ni < 0 || nj < 0 || ni >= cols || nj >= self.rows {
+                    continue;
+                }
+                let m = (nj * cols + ni) as usize;
+                if !open(m) {
+                    continue;
+                }
+                let diagonal = di != 0 && dj != 0;
+                if diagonal && !(open((j * cols + ni) as usize) && open((nj * cols + i) as usize)) {
+                    continue;
+                }
+                let step = if diagonal { 14 } else { 10 } * if self.hard[m] { 2 } else { 1 };
+                let c = cost[k].saturating_add(step);
+                if c < cost[m] {
+                    cost[m] = c;
+                    from[m] = k as u32;
+                    heap.push(Reverse((c + h(m), m)));
+                }
+            }
+        }
+        None
+    }
+
+    /// Estica o caminho da grade: de cada ponto fixo, segue o mais longe que o motor aceita em linha reta sem
+    /// custar mais que os trechos que o atalho troca.
+    fn stretch(&self, raw: &[Point], tokens: &[Shape]) -> Vec<Point> {
+        if raw.len() <= 2 {
+            return raw.to_vec();
+        }
+        // O custo acumulado pelos trechos da grade (um trecho que o motor recusa pesa muito).
+        let mut acc = Vec::with_capacity(raw.len());
+        acc.push(0_u64);
+        for pair in raw.windows(2) {
+            let c = self.check(pair, tokens).unwrap_or(u64::MAX / 4);
+            acc.push(acc[acc.len() - 1].saturating_add(c));
+        }
+        let fits = |a: usize, b: usize| {
+            self.check(&[raw[a], raw[b]], tokens)
+                .is_ok_and(|c| c <= acc[b] - acc[a])
+        };
+        let mut out = vec![raw[0]];
+        let mut anchor = 0;
+        for k in 2..raw.len() {
+            if !fits(anchor, k) {
+                out.push(raw[k - 1]);
+                anchor = k - 1;
+            }
+        }
+        out.push(raw[raw.len() - 1]);
+        out
+    }
+
+    /// O caminho para o desenho: cortado a cada 25 cm, na altura do chão, com o tipo de cada ponto (normal,
+    /// terreno difícil, além do passo ou recusado). O âmbar ("além do passo") segue o resultado do motor: com
+    /// `Ok`, nenhum ponto; com `Over`, pelo menos o último. A conta do desenho, em f32 e com o terreno amostrado a
+    /// cada 25 cm, só posiciona onde ele começa.
+    pub fn drawn(&self, scene: &Scene, route: &Route) -> (Vec<Vec3>, Vec<f32>) {
+        let pts: Vec<(f32, f32)> = route
+            .points
+            .iter()
+            .map(|p| (p.x() as f32 / 100.0, p.y() as f32 / 100.0))
+            .collect();
+        let line = crate::scene::path(&scene.regions, &pts);
+        let refused = matches!(
+            route.outcome,
+            Outcome::Refused(_) | Outcome::NoRoom(_) | Outcome::NoPath
+        );
+        let step = STEP_CM as f32;
+        let mut spent = 0.0;
+        let mut kinds = Vec::with_capacity(line.len());
+        for (i, p) in line.iter().enumerate() {
+            let hard = point((cm_of(p.x), cm_of(p.z))).is_some_and(|q| self.is_difficult(q));
+            if i > 0 {
+                let q = line[i - 1];
+                let (dx, dz) = (p.x - q.x, p.z - q.z);
+                spent +=
+                    crate::math::sqrt(dx * dx + dz * dz) * 100.0 * if hard { 2.0 } else { 1.0 };
+            }
+            let over = match route.outcome {
+                Outcome::Over => spent > step + 0.5 || i + 1 == line.len(),
+                _ => false,
+            };
+            kinds.push(if refused {
+                KIND_REFUSED
+            } else if over {
+                KIND_OVER
+            } else if hard {
+                KIND_DIFFICULT
+            } else {
+                KIND_NORMAL
+            });
+        }
+        (line, kinds)
+    }
+
+    /// O texto da régua, com os números do motor: o que anda, o que gasta e o que sobra do passo, ou por que não.
+    pub fn ruler(&self, scene: &Scene, route: &Route) -> String {
+        let m = |v: u64| comma(v as f64 / 100_000.0, 1);
+        let step = u64::from(STEP_CM.unsigned_abs()) * 1000;
+        let what = |by: Blocker| match by {
+            Blocker::Wall(i) if self.is_scene_wall(i) => "um muro".to_owned(),
+            Blocker::Wall(_) => "uma beira".to_owned(),
+            Blocker::Token(k) => scene
+                .pieces
+                .get(Self::token_piece(route.mover, k))
+                .map_or_else(|| "outra peça".to_owned(), |p| p.name.clone()),
+        };
+        match (route.outcome, route.cost) {
+            (Outcome::Ok, Some(cost)) => {
+                let mut s = format!("anda {} m", m(route.length));
+                if cost != route.length {
+                    s.push_str(&format!(" · gasta {} m (terreno difícil)", m(cost)));
+                }
+                s.push_str(&format!(" · sobram {} m", m(step - cost)));
+                s
+            }
+            (Outcome::Over, Some(cost)) => format!(
+                "gasta {} m: passa {} m do passo de teste de {} m",
+                m(cost),
+                m(cost - step),
+                m(step)
+            ),
+            (Outcome::Refused(by), _) => format!("o caminho bate em {}", what(by)),
+            (Outcome::NoRoom(by), _) => format!("não cabe aí: {}", what(by)),
+            _ => "não achei caminho até aí".to_owned(),
+        }
+    }
+}
+
+/// O comprimento do caminho em milésimos de centímetro, trecho a trecho pelo motor.
+fn length(points: &[Point]) -> u64 {
+    points
+        .windows(2)
+        .map(|w| length_millis(w[1].x() - w[0].x(), w[1].y() - w[0].y()))
+        .fold(0_u64, u64::saturating_add)
+}
+
+fn center(k: usize, cols: i32) -> (i32, i32) {
+    let (i, j) = ((k as i32) % cols, (k as i32) / cols);
+    (i * CELL_CM + CELL_CM / 2, j * CELL_CM + CELL_CM / 2)
+}
+
+/// Marca as células cujo centro fica a menos de `clear_cm` + a folga do trecho.
+fn stamp_bar(blocked: &mut [bool], cols: i32, rows: i32, bar: &Bar) {
+    let reach = bar.clear_cm + MARGIN_CM;
+    let lo = |v: f32| ((v * 100.0 - reach) / CELL_CM as f32).floor() as i32;
+    let hi = |v: f32| ((v * 100.0 + reach) / CELL_CM as f32).ceil() as i32;
+    let (i0, i1) = (
+        lo(bar.a.0.min(bar.b.0)).max(0),
+        hi(bar.a.0.max(bar.b.0)).min(cols - 1),
+    );
+    let (j0, j1) = (
+        lo(bar.a.1.min(bar.b.1)).max(0),
+        hi(bar.a.1.max(bar.b.1)).min(rows - 1),
+    );
+    for j in j0..=j1 {
+        for i in i0..=i1 {
+            let k = (j * cols + i) as usize;
+            let c = center(k, cols);
+            let p = (c.0 as f32 / 100.0, c.1 as f32 / 100.0);
+            if dist_to_segment(p, bar.a, bar.b) * 100.0 < reach {
+                blocked[k] = true;
+            }
+        }
+    }
+}
+
+/// Marca as células cujo centro fica a menos de `clear_cm` + a folga do ponto (cm).
+fn stamp_disc(blocked: &mut [bool], cols: i32, rows: i32, c: (i32, i32), clear_cm: f32) {
+    let reach = clear_cm + MARGIN_CM;
+    let r = (reach / CELL_CM as f32).ceil() as i32 + 1;
+    let (ci, cj) = (c.0 / CELL_CM, c.1 / CELL_CM);
+    for j in (cj - r).max(0)..=(cj + r).min(rows - 1) {
+        for i in (ci - r).max(0)..=(ci + r).min(cols - 1) {
+            let k = (j * cols + i) as usize;
+            let q = center(k, cols);
+            let (dx, dy) = ((q.0 - c.0) as f32, (q.1 - c.1) as f32);
+            if dx * dx + dy * dy < reach * reach {
+                blocked[k] = true;
+            }
+        }
+    }
+}
+
+/// O lado do ataque da peça `attacker` contra a peça `target`, pelo motor (CB1 e CB2).
+pub fn side(scene: &Scene, attacker: usize, target: usize) -> Option<Side> {
+    let (a, t) = (scene.pieces.get(attacker)?, scene.pieces.get(target)?);
+    let facing = Dir::new(t.dir.0, t.dir.1).ok()?;
+    Some(attack_side(point(t.cm)?, facing, point(a.cm)?))
+}
+
+/// O setor do anel do lado: 0 frente, 1 flanco, 2 costas.
+pub fn side_index(s: Side) -> u8 {
+    match s {
+        Side::Front => 0,
+        Side::Flank => 1,
+        Side::Rear => 2,
+    }
+}
+
+/// O texto do lado do ataque.
+pub fn side_text(s: Side) -> &'static str {
+    match s {
+        Side::Front => "ataque pela frente",
+        Side::Flank => "ataque pelo flanco",
+        Side::Rear => "ataque pelas costas",
+    }
+}
+
+/// Para onde a peça olha depois de andar: a direção do último trecho, pelo motor; parada, a mesma.
+pub fn facing_after(route: &Route, before: (i32, i32)) -> (i32, i32) {
+    let n = route.points.len();
+    if n < 2 {
+        return before;
+    }
+    Dir::between(route.points[n - 2], route.points[n - 1]).map_or(before, Dir::components)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::mesh::ring_sector;
+    use crate::scene::{Art, fixed};
+
+    fn scene(n: usize) -> Scene {
+        let arts: Vec<Art> = (0..60)
+            .map(|i| Art {
+                name: format!("c{i}"),
+                width: 600,
+                height: 400,
+            })
+            .collect();
+        fixed(n, &arts)
+    }
+
+    fn p(x: i32, y: i32) -> Point {
+        point((x, y)).expect("ponto")
+    }
+
+    #[test]
+    fn every_piece_stands_where_the_engine_lets_it() {
+        let s = scene(60);
+        let b = Board::new(&s);
+        for i in 0..s.pieces.len() {
+            let at = point(s.pieces[i].cm).expect("ponto");
+            assert!(
+                b.check(&[at, at], &Board::tokens(&s, i)).is_ok(),
+                "a peça {i} em {:?} já invade algo",
+                s.pieces[i].cm
+            );
+        }
+    }
+
+    #[test]
+    fn the_route_leaves_the_room_through_the_door_and_the_engine_agrees() {
+        let s = scene(30);
+        let b = Board::new(&s);
+        // Da primeira peça (no meio da sala de 9,6 a 13,2 m em x e 5,6 a 9,2 m em z) até o primeiro lugar livre
+        // fora da sala, perto de (14,5 m; 10 m).
+        let tokens = Board::tokens(&s, 0);
+        let mut spots: Vec<Point> = (0..60)
+            .flat_map(|i| (0..40).map(move |j| p(i * 50, j * 50)))
+            .filter(|q| !(900..=1400).contains(&q.x()) || !(500..=950).contains(&q.y()))
+            .filter(|q| b.check(&[*q, *q], &tokens).is_ok())
+            .collect();
+        spots.sort_by_key(|q| (q.x() - 1450).pow(2) + (q.y() - 1000).pow(2));
+        let goal = spots[0];
+        let r = b.route(&s, 0, goal).expect("rota");
+        assert!(matches!(r.outcome, Outcome::Ok | Outcome::Over), "{r:?}");
+        assert_eq!(b.check(&r.points, &tokens).ok(), r.cost);
+        assert_eq!(r.points.first(), point(s.pieces[0].cm).as_ref());
+        assert_eq!(r.points.last(), Some(&goal));
+        // Esticado: bem menos pontos que células.
+        assert!(r.points.len() < 12, "{} pontos", r.points.len());
+    }
+
+    #[test]
+    fn a_goal_inside_a_wall_has_no_room() {
+        let s = scene(30);
+        let b = Board::new(&s);
+        let w = s.walls[0];
+        let mid = (
+            libm::roundf((w.a.0 + w.b.0) * 50.0) as i32,
+            libm::roundf((w.a.1 + w.b.1) * 50.0) as i32,
+        );
+        let r = b.route(&s, 0, p(mid.0, mid.1)).expect("rota");
+        assert!(
+            matches!(r.outcome, Outcome::NoRoom(Blocker::Wall(i)) if b.is_scene_wall(i)),
+            "{r:?}"
+        );
+        assert!(!r.confirmable());
+    }
+
+    #[test]
+    fn difficult_ground_costs_double_and_the_ruler_says_so() {
+        let s = scene(30);
+        let b = Board::new(&s);
+        // O lamaçal de 13 a 14 m em x, de 7,5 a 10 m em z: um caminho reto que o cruza inteiro.
+        let mut t = s.clone();
+        t.pieces[0].cm = (1350, 1100);
+        let r = b.route(&t, 0, p(1350, 700)).expect("rota");
+        if r.outcome == Outcome::Ok {
+            let cost = r.cost.expect("custo");
+            assert!(cost > r.length, "custo {cost} e comprimento {}", r.length);
+            assert!(
+                b.ruler(&t, &r).contains("terreno difícil"),
+                "{}",
+                b.ruler(&t, &r)
+            );
+        }
+    }
+
+    #[test]
+    fn beyond_the_step_only_warns() {
+        let r = Route {
+            mover: 0,
+            points: vec![p(0, 0), p(1000, 0)],
+            length: 1_000_000,
+            cost: Some(1_000_000),
+            outcome: Outcome::Over,
+        };
+        assert!(r.confirmable());
+        let s = scene(30);
+        let b = Board::new(&s);
+        assert_eq!(
+            b.ruler(&s, &r),
+            "gasta 10,0 m: passa 1,0 m do passo de teste de 9,0 m"
+        );
+    }
+
+    #[test]
+    fn the_amber_follows_the_engine() {
+        // Uma reta que cruza a lama (140 cm, em dobro) e termina perto dos 9 m de custo: de 25 em 25 cm, a
+        // conta do desenho erra a divisa, mas o âmbar só aparece quando o motor diz que passou do passo.
+        let s = scene(30);
+        let b = Board::new(&s);
+        let mut seen = (false, false);
+        for x0 in 700..=760 {
+            let points = vec![p(x0, 970), p(1500, 970)];
+            let cost = check_path(TOKEN_R_CM, &points, &[], &[], &b.difficult).expect("sem muros");
+            let length = length_millis(1500 - x0, 0);
+            assert!(cost > length, "a reta cruza a lama");
+            let step = u64::from(STEP_CM.unsigned_abs()) * 1000;
+            let outcome = if cost > step {
+                Outcome::Over
+            } else {
+                Outcome::Ok
+            };
+            let r = Route {
+                mover: 0,
+                points,
+                length,
+                cost: Some(cost),
+                outcome,
+            };
+            let (line, kinds) = b.drawn(&s, &r);
+            assert_eq!(line.len(), kinds.len());
+            match outcome {
+                Outcome::Ok => {
+                    seen.0 = true;
+                    assert!(!kinds.contains(&KIND_OVER), "x0 {x0}: {}", b.ruler(&s, &r));
+                }
+                _ => {
+                    seen.1 = true;
+                    assert_eq!(kinds.last(), Some(&KIND_OVER), "x0 {x0}");
+                }
+            }
+            if step - cost.min(step) == 10_000 {
+                assert!(
+                    b.ruler(&s, &r).ends_with("sobram 0,1 m"),
+                    "{}",
+                    b.ruler(&s, &r)
+                );
+                assert!(!kinds.contains(&KIND_OVER));
+            }
+        }
+        assert_eq!(seen, (true, true));
+    }
+
+    #[test]
+    fn with_no_grid_route_the_straight_line_is_tried() {
+        // A grade toda fechada (só abre perto da origem e do alvo): a busca não acha nada, e a linha reta, que o
+        // motor aceita, vale.
+        let s = scene(30);
+        let mut b = Board::new(&s);
+        b.blocked.iter_mut().for_each(|c| *c = true);
+        let start = s.pieces[0].cm;
+        let r = b.route(&s, 0, p(start.0 + 80, start.1)).expect("rota");
+        assert_eq!(r.outcome, Outcome::Ok, "{r:?}");
+        assert_eq!(r.points.len(), 2);
+    }
+
+    #[test]
+    fn the_ring_sector_matches_the_engine_side() {
+        // A frente gira de 15 em 15 graus; o atacante gira em volta, de 15 em 15 graus, e a 1 grau de cada lado
+        // das quatro linhas (45° e 135° para cada lado). O desenho pinta o mesmo setor que o motor diz.
+        let deg = core::f32::consts::PI / 180.0;
+        let mut checked = 0;
+        for f in (0..360).step_by(15) {
+            let fa = f as f32 * deg;
+            let dir = crate::scene::dir_from_angle(fa);
+            let facing = Dir::new(dir.0, dir.1).expect("direção");
+            let (fx, fz) = {
+                let (x, z) = (dir.0 as f32, dir.1 as f32);
+                let l = crate::math::sqrt(x * x + z * z);
+                (x / l, z / l)
+            };
+            let base = crate::math::atan2(dir.1 as f32, dir.0 as f32);
+            let mut offsets: Vec<f32> = (0..360).step_by(15).map(|o| o as f32).collect();
+            for line in [45.0, 135.0, 225.0, 315.0] {
+                offsets.push(line - 1.0);
+                offsets.push(line + 1.0);
+            }
+            for o in offsets {
+                if (o % 45.0 == 0.0) && (o % 90.0 != 0.0) {
+                    continue; // em cima da linha: o f32 não garante o empate (testado à parte)
+                }
+                let a = base + o * deg;
+                let (vx, vz) = (crate::math::cos(a) * 300.0, crate::math::sin(a) * 300.0);
+                let attacker = p(
+                    1000 + libm::roundf(vx) as i32,
+                    1000 + libm::roundf(vz) as i32,
+                );
+                let engine = side_index(attack_side(p(1000, 1000), facing, attacker));
+                let v = ((attacker.x() - 1000) as f32, (attacker.y() - 1000) as f32);
+                assert_eq!(
+                    ring_sector((fx, fz), v),
+                    engine,
+                    "frente {f}°, atacante a {o}° da frente"
+                );
+                checked += 1;
+            }
+        }
+        assert_eq!(checked, 24 * 28);
+    }
+
+    #[test]
+    fn on_the_exact_lines_the_tie_goes_to_the_defender() {
+        // Em cima das linhas, com vetores inteiros: o motor dá a frente nos 45° e o flanco nos 135° (CB2), e a
+        // conta do anel, sem normalizar, dá o mesmo.
+        for f in [(1, 0), (0, 1), (-1, 0), (0, -1), (1, 1), (-1, 1), (3, 1)] {
+            let facing = Dir::new(f.0, f.1).expect("direção");
+            // girar 45° em inteiros: (x - y, x + y) e (x + y, y - x); girar 135°: (-x - y, x - y) e (y - x, -x - y).
+            let (x, y) = f;
+            for v in [(x - y, x + y), (x + y, y - x)] {
+                let front = attack_side(p(0, 0), facing, p(v.0 * 100, v.1 * 100));
+                assert_eq!(front, Side::Front, "{f:?} {v:?}");
+                let ring = ring_sector(
+                    (x as f32, y as f32),
+                    ((v.0 * 100) as f32, (v.1 * 100) as f32),
+                );
+                assert_eq!(ring, 0);
+            }
+            for v in [(-x - y, x - y), (y - x, -x - y)] {
+                let flank = attack_side(p(0, 0), facing, p(v.0 * 100, v.1 * 100));
+                assert_eq!(flank, Side::Flank, "{f:?} {v:?}");
+                let ring = ring_sector(
+                    (x as f32, y as f32),
+                    ((v.0 * 100) as f32, (v.1 * 100) as f32),
+                );
+                assert_eq!(ring, 1);
+            }
+        }
+    }
+
+    #[test]
+    fn the_side_text_comes_from_the_engine() {
+        let mut s = scene(30);
+        s.pieces[1].cm = (1000, 1000);
+        s.pieces[1].dir = (1, 0);
+        s.pieces[0].cm = (1300, 1000);
+        assert_eq!(side(&s, 0, 1), Some(Side::Front));
+        s.pieces[0].cm = (1000, 1300);
+        assert_eq!(side(&s, 0, 1), Some(Side::Flank));
+        s.pieces[0].cm = (700, 1000);
+        assert_eq!(side(&s, 0, 1), Some(Side::Rear));
+        assert_eq!(side_text(Side::Rear), "ataque pelas costas");
+    }
+
+    #[test]
+    fn after_moving_the_piece_faces_the_last_step() {
+        let r = Route {
+            mover: 0,
+            points: vec![p(0, 0), p(300, 0), p(300, 200)],
+            length: 0,
+            cost: Some(0),
+            outcome: Outcome::Ok,
+        };
+        assert_eq!(facing_after(&r, (1, 0)), (0, 1));
+    }
+}
