@@ -8,9 +8,8 @@
 //! - a ação declarada no Tick começa nele mesmo (N1);
 //! - quem está livre declara da menor chave para a maior: nos Ticks de entrada, a iniciativa rolada; depois,
 //!   Raciocínio + Prontidão. Quem ainda está entrando declara antes, em bloco;
-//! - tudo começa junto; resolve na ordem inversa da declaração, mas todos com o retrato do fim das declarações: o
-//!   que acontece no Tick só conta no seguinte (N6), fora a interposição e o desvio de área, que valem no Tick
-//!   do Golpe. Golpes no mesmo Tick resolvem juntos;
+//! - tudo começa junto; resolve na ordem inversa da declaração, mas todos com o retrato do fim das declarações:
+//!   o ferimento, a condição, a queda, a posição e a Guarda sob pressão que nascem neste Tick só valem do próximo em diante (N6), fora a interposição e o desvio de área, que valem no Tick do Golpe. Golpes no mesmo Tick resolvem juntos;
 //! - a declaração é aberta (N7), mas o alvo de tiro, arremesso e Arte fica escondido até resolver (N8);
 //! - quem está em Preparo não reage, pode desistir e pode ser interrompido; quem está em Recuperação não pode
 //!   desistir, mas pode pagar uma ação fora de hora, que empurra o fim para o futuro (a dívida).
@@ -122,6 +121,8 @@ pub struct Token {
     /// Quem ainda está entrando: o Tick da entrada (declara pela iniciativa rolada).
     pub enters: Option<i32>,
     pub actions: &'static [Action],
+    /// A marca na ficha da variação C (a inicial, ou duas letras quando duas começam igual).
+    pub mark: &'static str,
     /// O lugar no tabuleiro da variação C, em % da largura e da altura.
     pub spot: (u8, u8),
 }
@@ -141,7 +142,7 @@ pub const TOKENS: &[Token] = &[
             Action {
                 decl: 9,
                 what: "espada leve",
-                target: Some("Lobo"),
+                target: Some("Fera"),
                 windup: 1,
                 recovery: 3,
                 debt: None,
@@ -149,12 +150,13 @@ pub const TOKENS: &[Token] = &[
             Action {
                 decl: 14,
                 what: "espada leve",
-                target: Some("Lobo"),
+                target: Some("Fera"),
                 windup: 1,
                 recovery: 3,
                 debt: None,
             },
         ],
+        mark: "G",
         spot: (30, 40),
     },
     Token {
@@ -163,7 +165,7 @@ pub const TOKENS: &[Token] = &[
         wits: 2,
         alertness: 2,
         dexterity: 3,
-        initiative: 3,
+        initiative: 6,
         enters: None,
         actions: &[
             Action {
@@ -183,6 +185,7 @@ pub const TOKENS: &[Token] = &[
                 debt: None,
             },
         ],
+        mark: "O",
         spot: (48, 22),
     },
     Token {
@@ -201,6 +204,7 @@ pub const TOKENS: &[Token] = &[
             recovery: 1,
             debt: None,
         }],
+        mark: "A",
         spot: (10, 78),
     },
     Token {
@@ -221,7 +225,7 @@ pub const TOKENS: &[Token] = &[
                 debt: Some(Debt {
                     at: 13,
                     ticks: 2,
-                    why: "pagou uma ação fora de hora: interpôs-se entre o Lobo e o Arqueiro, a 2 m (a distância em metros, no mínimo 2)",
+                    why: "pagou uma ação fora de hora: interpôs-se entre a Fera e o Arqueiro, a 2 m (a distância em metros, no mínimo 2)",
                 }),
             },
             Action {
@@ -233,10 +237,11 @@ pub const TOKENS: &[Token] = &[
                 debt: None,
             },
         ],
+        mark: "Ft",
         spot: (12, 24),
     },
     Token {
-        name: "Lobo",
+        name: "Fera",
         game_master: true,
         wits: 2,
         alertness: 4,
@@ -261,6 +266,7 @@ pub const TOKENS: &[Token] = &[
                 debt: None,
             },
         ],
+        mark: "Fe",
         spot: (42, 76),
     },
     Token {
@@ -269,7 +275,7 @@ pub const TOKENS: &[Token] = &[
         wits: 4,
         alertness: 4,
         dexterity: 5,
-        initiative: 5,
+        initiative: 10,
         enters: Some(15),
         actions: &[Action {
             decl: 15,
@@ -279,6 +285,7 @@ pub const TOKENS: &[Token] = &[
             recovery: 3,
             debt: None,
         }],
+        mark: "B",
         spot: (80, 70),
     },
 ];
@@ -366,7 +373,7 @@ fn act_text(a: &Action) -> String {
 }
 
 fn with_article(name: &str) -> String {
-    let fem = matches!(name, "Guerreira" | "Feiticeira");
+    let fem = matches!(name, "Guerreira" | "Feiticeira" | "Fera");
     format!("{} {name}", if fem { "a" } else { "o" })
 }
 
@@ -439,7 +446,7 @@ fn queue(now: i32) -> impl IntoView {
             <h3>{format!("Tick {now}: quem declara, nesta ordem")}</h3>
             <ol class="fita-declara">{items}</ol>
             <p class="fita-regra">
-                <strong>"Tudo começa junto; resolve na ordem inversa da declaração, mas todos com o retrato do fim das declarações: o que acontece neste Tick só conta no próximo (N6), fora a interposição e o desvio de área, que valem no Tick do Golpe."</strong>
+                <strong>"Tudo começa junto; resolve na ordem inversa da declaração, mas todos com o retrato do fim das declarações: o ferimento, a condição, a queda, a posição e a Guarda sob pressão que nascem neste Tick só valem do próximo em diante (N6), fora a interposição e o desvio de área, que valem no Tick do Golpe."</strong>
             </p>
             <p class="fita-regra muted">
                 "A declaração é aberta: quem declara depois vê o que já foi declarado. O alvo de tiro, arremesso e Arte fica escondido até resolver."
@@ -656,7 +663,7 @@ fn on_board(now: i32) -> impl IntoView {
             );
             view! {
                 <div class=class style=format!("left: {}%; top: {}%", p.spot.0, p.spot.1)>
-                    <span class="fita-ficha" aria-hidden="true">{&p.name[..1]}</span>
+                    <span class="fita-ficha" aria-hidden="true">{p.mark}</span>
                     <span class="fita-nome">{p.name}</span>
                     <span class="fita-marca">{mark}</span>
                 </div>
@@ -676,7 +683,7 @@ fn on_board(now: i32) -> impl IntoView {
     view! {
         <p class="fita-faixa">
             <strong>{format!("Tick {now} · declaram: ")}</strong>{strip}
-            " · tudo começa junto; o que acontece neste Tick só conta no próximo"
+            " · tudo começa junto; o que nasce neste Tick (ferimento, queda, posição, Guarda) só vale no próximo"
         </p>
         <div class="fita-rolagem">
             <div class="fita-tabuleiro" role="img" aria-label=format!("O tabuleiro no Tick {now}, com a marca de cada peça")>
@@ -743,7 +750,7 @@ pub fn FitaPage() -> impl IntoView {
                 <li><span class="fita-chip fita-livre">"livre"</span>": sem ação; quem está livre declara no Tick."</li>
                 <li><span class="fita-chip fita-previa">"tracejado"</span>": o que a peça acabou de declarar neste Tick (a ação começa nele mesmo)."</li>
             </ul>
-            <p class="muted">"A ordem de declarar: quem ainda está entrando declara antes, em bloco, pela iniciativa rolada; depois quem está livre, do menor Raciocínio + Prontidão (R+P) para o maior; no empate, o menor Raciocínio, depois a menor Destreza, depois a menor iniciativa, depois sorteio. Os tempos são os da tabela do livro: espada leve 1/1/3, machado pesado 3/1/3, arco curto 4/1/1 (mirar 1 Tick soma 1 ao Preparo), Arte 3/1/1, mordida e adaga 1/1/3."</p>
+            <p class="muted">"A ordem de declarar: quem ainda está entrando declara antes, em bloco, pela iniciativa rolada; depois quem está livre, do menor Raciocínio + Prontidão (R+P) para o maior; no empate, o menor Raciocínio, depois a menor Destreza, depois a menor iniciativa, depois sorteio. Os tempos são os da tabela do livro: espada leve e adaga 1/1/3 (Leve), machado pesado 3/1/3, arco curto 4/1/1 (mirar 1 Tick soma 1 ao Preparo), Arte 3/1/1. A Fera não tem ficha: a mordida dela é inventada, com o tempo de uma arma Leve (1/1/3). A iniciativa de cada peça cabe no 1d6 + R + P do livro."</p>
         </section>
         <div class="fita">
             {steps}
@@ -789,7 +796,7 @@ mod tests {
         assert_eq!(names(14), ["Ogro", "Guerreira"], "R+P 4 antes de 9");
         assert_eq!(names(15), ["Bandido"]);
         assert_eq!(names(16), ["Feiticeira"]);
-        assert_eq!(names(17), ["Lobo"]);
+        assert_eq!(names(17), ["Fera"]);
         // cada peça livre num quadro declara nele (nenhuma fica livre sem declarar)
         for t in TICKS {
             for p in TOKENS {
@@ -832,6 +839,22 @@ mod tests {
             TOKENS.len(),
             "duas peças empatam até a iniciativa"
         );
+    }
+
+    #[test]
+    fn the_initiative_fits_one_d6_plus_wits_and_alertness() {
+        // combate.md: Iniciativa = 1d6 + Raciocínio + Prontidão
+        for t in TOKENS {
+            let rp = t.wits + t.alertness;
+            assert!(
+                (rp + 1..=rp + 6).contains(&t.initiative),
+                "{}: {} fora de {}..={}",
+                t.name,
+                t.initiative,
+                rp + 1,
+                rp + 6
+            );
+        }
     }
 
     #[test]
