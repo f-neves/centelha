@@ -207,6 +207,56 @@ impl Sight {
         true
     }
 
+    /// Os muros cuja caixa (com a meia espessura) encosta na caixa dada, em cm: os únicos que podem tapar um raio
+    /// que fica todo dentro dela. A área (CB7) pede uma vez por peça e testa só esses.
+    pub(crate) fn walls_in_box(
+        &self,
+        lo_x: i128,
+        hi_x: i128,
+        lo_y: i128,
+        hi_y: i128,
+    ) -> Vec<usize> {
+        self.boxes
+            .iter()
+            .enumerate()
+            .filter(|&(_, &(bx0, bx1, by0, by1))| {
+                let (bx0, bx1, by0, by1) = (
+                    i128::from(bx0),
+                    i128::from(bx1),
+                    i128::from(by0),
+                    i128::from(by1),
+                );
+                bx1 >= lo_x && bx0 <= hi_x && by1 >= lo_y && by0 <= hi_y
+            })
+            .map(|(k, _)| k)
+            .collect()
+    }
+
+    /// Nenhum dos muros `near` (índices, como os de `walls_in_box`) tapa o segmento de `from` a `to`, dados em
+    /// coordenadas vezes `scale` (a área conta em 1/64 de cm). A regra é a de `clear`: o muro a meia espessura
+    /// ou menos tapa. Com `scale` 1 e pontos inteiros, a resposta é a de `clear`.
+    pub(crate) fn clear_scaled(
+        &self,
+        near: &[usize],
+        from: (i128, i128),
+        to: (i128, i128),
+        scale: i128,
+    ) -> bool {
+        let (lo_x, hi_x) = (from.0.min(to.0), from.0.max(to.0));
+        let (lo_y, hi_y) = (from.1.min(to.1), from.1.max(to.1));
+        near.iter().all(|&k| {
+            let (Some(w), Some(&(bx0, bx1, by0, by1))) = (self.walls.get(k), self.boxes.get(k))
+            else {
+                return true;
+            };
+            let s = |v: i64| i128::from(v) * scale;
+            if s(bx1) < lo_x || s(bx0) > hi_x || s(by1) < lo_y || s(by0) > hi_y {
+                return true;
+            }
+            !blocks_scaled(w, from, to, scale)
+        })
+    }
+
     /// Do olho em `eye`, alguma coluna da silhueta da base redonda de centro `center` e raio `radius` está à
     /// vista.
     fn sees_one_way(&self, eye: Point, center: Point, radius: i32) -> bool {
@@ -247,4 +297,65 @@ impl Sight {
     pub fn sees(&self, a: Point, radius_a: i32, b: Point, radius_b: i32) -> bool {
         self.sees_one_way(a, b, radius_b) || self.sees_one_way(b, a, radius_a)
     }
+}
+
+type P = (i128, i128);
+
+fn orient_s(a: P, b: P, c: P) -> i128 {
+    (b.0 - a.0) * (c.1 - a.1) - (b.1 - a.1) * (c.0 - a.0)
+}
+
+fn on_segment_s(p: P, a: P, b: P) -> bool {
+    orient_s(a, b, p) == 0
+        && a.0.min(b.0) <= p.0
+        && p.0 <= a.0.max(b.0)
+        && a.1.min(b.1) <= p.1
+        && p.1 <= a.1.max(b.1)
+}
+
+/// O mesmo teste de `geometry::segments_cross`, em coordenadas escaladas.
+fn cross_s(a: P, b: P, c: P, d: P) -> bool {
+    let o1 = orient_s(a, b, c).signum();
+    let o2 = orient_s(a, b, d).signum();
+    let o3 = orient_s(c, d, a).signum();
+    let o4 = orient_s(c, d, b).signum();
+    if o1 * o2 < 0 && o3 * o4 < 0 {
+        return true;
+    }
+    (o1 == 0 && on_segment_s(c, a, b))
+        || (o2 == 0 && on_segment_s(d, a, b))
+        || (o3 == 0 && on_segment_s(a, c, d))
+        || (o4 == 0 && on_segment_s(b, c, d))
+}
+
+/// O ponto `p` fica a meia espessura do segmento `a-b` ou menos: 4·d² <= t², com `t2` = t².
+fn near_s(p: P, a: P, b: P, t2: i128) -> bool {
+    let (abx, aby) = (b.0 - a.0, b.1 - a.1);
+    let (apx, apy) = (p.0 - a.0, p.1 - a.1);
+    let den = abx * abx + aby * aby;
+    let t = apx * abx + apy * aby;
+    if den == 0 || t <= 0 {
+        return 4 * (apx * apx + apy * apy) <= t2;
+    }
+    if t >= den {
+        let (bpx, bpy) = (p.0 - b.0, p.1 - b.1);
+        return 4 * (bpx * bpx + bpy * bpy) <= t2;
+    }
+    // |ap|² - t²/den <= t2/4, multiplicado por 4·den
+    4 * ((apx * apx + apy * apy) * den - t * t) <= t2 * den
+}
+
+/// `Sight::blocks` em coordenadas vezes `scale`: o muro tapa se o segmento `p-q` o cruza ou passa a meia
+/// espessura do eixo dele ou menos. As contas cabem no `i128`: diferenças escaladas até cerca de 2^24,
+/// produtos de quatro delas até cerca de 2^97.
+fn blocks_scaled(w: &Wall, p: P, q: P, scale: i128) -> bool {
+    let pt = |v: Point| (i128::from(v.x()) * scale, i128::from(v.y()) * scale);
+    let (a, b) = (pt(w.a), pt(w.b));
+    let t = i128::from(w.thickness) * scale;
+    let t2 = t * t;
+    cross_s(p, q, a, b)
+        || near_s(p, a, b, t2)
+        || near_s(q, a, b, t2)
+        || near_s(a, p, q, t2)
+        || near_s(b, p, q, t2)
 }

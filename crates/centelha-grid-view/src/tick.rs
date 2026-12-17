@@ -238,7 +238,7 @@ pub enum Tool {
 
 /// O raio de teste da Explosão, em cm.
 pub const BURST_CM: i32 = 300;
-/// O comprimento de teste do Leque, da borda da base de quem lança (P1), em cm.
+/// O comprimento de teste do Leque, da frente da base de quem lança (R70), em cm.
 pub const FAN_CM: i32 = 600;
 /// O comprimento e a largura de teste da Linha, em cm.
 pub const LINE_CM: (i32, i32) = (1000, 100);
@@ -257,12 +257,14 @@ impl Tool {
     pub fn area(self, caster: Point, at: Point) -> Option<Area> {
         match self {
             Self::Burst => Area::burst(at, BURST_CM).ok(),
-            Self::Fan => {
-                Area::fan_from(caster, TOKEN_R_CM, Dir::between(caster, at).ok()?, FAN_CM).ok()
-            }
+            Self::Fan => Area::fan_from(
+                Shape::circle(caster, TOKEN_R_CM).ok()?,
+                Dir::between(caster, at).ok()?,
+                FAN_CM,
+            )
+            .ok(),
             Self::Line => Area::line_from(
-                caster,
-                TOKEN_R_CM,
+                Shape::circle(caster, TOKEN_R_CM).ok()?,
                 Dir::between(caster, at).ok()?,
                 LINE_CM.0,
                 LINE_CM.1,
@@ -301,7 +303,7 @@ pub fn band_name(b: AreaBand) -> &'static str {
 }
 
 /// Quem a área pega: as peças com alguma fração dentro (a faixa `Out` fica de fora). `caster` fica de fora no
-/// Leque e na Linha, que saem do centro dele (provisório, até o motor dizer se quem lança fica na própria área).
+/// Leque e na Linha; o motor já põe a origem na frente dele (R70), então o pulo não muda mais nada.
 pub fn hits(scene: &Scene, area: Area, caster: Option<usize>) -> Vec<AreaHit> {
     let skip = match area {
         Area::Burst { .. } => None,
@@ -597,12 +599,14 @@ mod tests {
         let c = p(1000, 1000);
         let at = p(1500, 1000);
         match Tool::Fan.area(c, at) {
-            Some(Area::Fan { radius, .. }) => assert_eq!(radius, TOKEN_R_CM + FAN_CM),
+            Some(Area::Fan { apex, radius, .. }) => {
+                assert_eq!((apex, radius), (p(1000 + TOKEN_R_CM, 1000), FAN_CM));
+            }
             other => panic!("{other:?}"),
         }
         match Tool::Line.area(c, at) {
             Some(Area::Line { length, width, .. }) => {
-                assert_eq!((length, width), (TOKEN_R_CM + LINE_CM.0, LINE_CM.1));
+                assert_eq!((length, width), LINE_CM);
             }
             other => panic!("{other:?}"),
         }
@@ -610,7 +614,7 @@ mod tests {
         match shape(Tool::Line.area(c, at).expect("linha")) {
             AreaShape::Line { dir, len, .. } => {
                 assert!(dir.abs() < 1e-6);
-                assert!((len - 10.5).abs() < 1e-6);
+                assert!((len - 10.0).abs() < 1e-6);
             }
             other => panic!("{other:?}"),
         }
@@ -631,9 +635,9 @@ mod tests {
             area_text(&s, Tool::Line, &[], true),
             "linha de 10 m: não pega ninguém (quem lança fica fora, por enquanto)"
         );
-        // o Leque sai do centro de quem lança: quem lança fica de fora da lista
+        // R70: o Leque nasce na frente de quem lança, que fica fora mesmo sem o pulo
         let fan = Tool::Fan.area(c, p(c.x() + 300, c.y())).expect("leque");
-        assert!(hits(&s, fan, None).iter().any(|h| h.piece == 0));
+        assert!(hits(&s, fan, None).iter().all(|h| h.piece != 0));
         assert!(hits(&s, fan, Some(0)).iter().all(|h| h.piece != 0));
     }
 }
