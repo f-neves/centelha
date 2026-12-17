@@ -9,7 +9,8 @@
 //! - quem está livre declara da menor chave para a maior: nos Ticks de entrada, a iniciativa rolada; depois,
 //!   Raciocínio + Prontidão. Quem ainda está entrando declara antes, em bloco;
 //! - tudo começa junto; resolve na ordem inversa da declaração, mas todos com o retrato do fim das declarações: o
-//!   que acontece no Tick só conta no seguinte (N6). Golpes no mesmo Tick resolvem juntos;
+//!   que acontece no Tick só conta no seguinte (N6), fora a interposição e o desvio de área, que valem no Tick
+//!   do Golpe. Golpes no mesmo Tick resolvem juntos;
 //! - a declaração é aberta (N7), mas o alvo de tiro, arremesso e Arte fica escondido até resolver (N8);
 //! - quem está em Preparo não reage, pode desistir e pode ser interrompido; quem está em Recuperação não pode
 //!   desistir, mas pode pagar uma ação fora de hora, que empurra o fim para o futuro (a dívida).
@@ -332,7 +333,8 @@ fn free_at(p: &Token, now: i32) -> Option<i32> {
 }
 
 /// A ordem de declarar de quem já está na briga, do livro: Raciocínio + Prontidão, e no empate o Raciocínio,
-/// depois a Destreza, depois a iniciativa (sempre do menor para o maior).
+/// depois a Destreza, depois a iniciativa (sempre do menor para o maior), depois sorteio. O ensaio não sorteia:
+/// os dados inventados não empatam até a iniciativa.
 pub fn declare_key(t: &Token) -> (i32, i32, i32, i32) {
     (t.wits + t.alertness, t.wits, t.dexterity, t.initiative)
 }
@@ -437,7 +439,7 @@ fn queue(now: i32) -> impl IntoView {
             <h3>{format!("Tick {now}: quem declara, nesta ordem")}</h3>
             <ol class="fita-declara">{items}</ol>
             <p class="fita-regra">
-                <strong>"Tudo começa junto; resolve na ordem inversa da declaração, mas todos com o retrato do fim das declarações: o que acontece neste Tick só conta no próximo (N6)."</strong>
+                <strong>"Tudo começa junto; resolve na ordem inversa da declaração, mas todos com o retrato do fim das declarações: o que acontece neste Tick só conta no próximo (N6), fora a interposição e o desvio de área, que valem no Tick do Golpe."</strong>
             </p>
             <p class="fita-regra muted">
                 "A declaração é aberta: quem declara depois vê o que já foi declarado. O alvo de tiro, arremesso e Arte fica escondido até resolver."
@@ -741,7 +743,7 @@ pub fn FitaPage() -> impl IntoView {
                 <li><span class="fita-chip fita-livre">"livre"</span>": sem ação; quem está livre declara no Tick."</li>
                 <li><span class="fita-chip fita-previa">"tracejado"</span>": o que a peça acabou de declarar neste Tick (a ação começa nele mesmo)."</li>
             </ul>
-            <p class="muted">"A ordem de declarar: quem ainda está entrando declara antes, em bloco, pela iniciativa rolada; depois quem está livre, do menor Raciocínio + Prontidão (R+P) para o maior; no empate, o menor Raciocínio, depois a menor Destreza, depois a menor iniciativa. Os tempos são os da tabela do livro: espada leve 1/1/3, machado pesado 3/1/3, arco curto 4/1/1 (mirar 1 Tick soma 1 ao Preparo), Arte 3/1/1, mordida e adaga 1/1/3."</p>
+            <p class="muted">"A ordem de declarar: quem ainda está entrando declara antes, em bloco, pela iniciativa rolada; depois quem está livre, do menor Raciocínio + Prontidão (R+P) para o maior; no empate, o menor Raciocínio, depois a menor Destreza, depois a menor iniciativa, depois sorteio. Os tempos são os da tabela do livro: espada leve 1/1/3, machado pesado 3/1/3, arco curto 4/1/1 (mirar 1 Tick soma 1 ao Preparo), Arte 3/1/1, mordida e adaga 1/1/3."</p>
         </section>
         <div class="fita">
             {steps}
@@ -818,6 +820,18 @@ mod tests {
         assert!(declare_key(&with(3, 6, 9, 9)) < declare_key(&with(4, 5, 1, 1)));
         assert!(declare_key(&with(4, 5, 2, 9)) < declare_key(&with(4, 5, 3, 1)));
         assert!(declare_key(&with(4, 5, 3, 1)) < declare_key(&with(4, 5, 3, 2)));
+    }
+
+    #[test]
+    fn the_invented_data_never_needs_the_draw() {
+        let mut keys: Vec<_> = TOKENS.iter().map(declare_key).collect();
+        keys.sort_unstable();
+        keys.dedup();
+        assert_eq!(
+            keys.len(),
+            TOKENS.len(),
+            "duas peças empatam até a iniciativa"
+        );
     }
 
     #[test]
