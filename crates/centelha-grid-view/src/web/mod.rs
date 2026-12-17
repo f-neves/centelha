@@ -112,34 +112,6 @@ struct Anim {
     ms: f64,
 }
 
-/// O comprimento da linha quebrada, em cm.
-fn via_len(via: &[(i32, i32)]) -> f32 {
-    via.windows(2)
-        .map(|w| {
-            let (dx, dy) = ((w[1].0 - w[0].0) as f32, (w[1].1 - w[0].1) as f32);
-            crate::math::sqrt(dx * dx + dy * dy)
-        })
-        .sum()
-}
-
-/// O ponto a uma fração `k` (0 a 1) do comprimento da linha quebrada, em cm.
-fn along(via: &[(i32, i32)], k: f32) -> (i32, i32) {
-    let mut left = via_len(via) * k;
-    for w in via.windows(2) {
-        let (dx, dy) = ((w[1].0 - w[0].0) as f32, (w[1].1 - w[0].1) as f32);
-        let len = crate::math::sqrt(dx * dx + dy * dy);
-        if left <= len && len > 0.0 {
-            let t = left / len;
-            return (
-                w[0].0 + libm::roundf(dx * t) as i32,
-                w[0].1 + libm::roundf(dy * t) as i32,
-            );
-        }
-        left -= len;
-    }
-    via.last().copied().unwrap_or((0, 0))
-}
-
 /// A velocidade das peças andando na tela, em metros por segundo (só o desenho: o motor já decidiu onde param).
 const WALK_M_PER_S: f32 = 4.0;
 
@@ -976,7 +948,11 @@ impl App {
         if let Some(el) = &self.tick_el {
             el.set_text_content(Some(&format!("Tick {}", self.ticks)));
         }
-        let far = moves.iter().map(|m| via_len(&m.via)).fold(0.0f32, f32::max) / 100.0;
+        let far = moves
+            .iter()
+            .map(|m| ticks::via_len(&m.via))
+            .fold(0.0f32, f32::max)
+            / 100.0;
         self.anim = Some(Anim {
             moves,
             started: None,
@@ -995,8 +971,10 @@ impl App {
     fn step_anim(&mut self, ts: f64) {
         let Some(a) = self.anim.as_mut() else { return };
         let t0 = *a.started.get_or_insert(ts);
-        let k = ((ts - t0) / a.ms).clamp(0.0, 1.0) as f32;
-        let done = k >= 1.0;
+        // Cada peça anda pelo próprio caminho na mesma velocidade e para no fim dele: a ordem de chegada na tela é
+        // a do motor (CB5). A animação dura o caminho mais longo.
+        let walked = ((ts - t0) / 1000.0) as f32 * WALK_M_PER_S * 100.0;
+        let done = ts - t0 >= a.ms;
         for m in &a.moves {
             let Some(p) = self.scene.pieces.get_mut(m.piece) else {
                 continue;
@@ -1006,7 +984,7 @@ impl App {
                 p.dir = m.dir;
                 p.pos = scene::foot(&self.scene.regions, m.to);
             } else {
-                p.pos = scene::foot(&self.scene.regions, along(&m.via, k));
+                p.pos = scene::foot(&self.scene.regions, ticks::at_distance(&m.via, walked));
             }
         }
         self.dirty_inst = true;
