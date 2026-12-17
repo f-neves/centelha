@@ -88,11 +88,14 @@ pub fn orders(plans: &[Option<Plan>]) -> BTreeMap<u32, Order> {
             Some(Plan::Go(rest)) if !rest.is_empty() => Some(Order::GoAlong {
                 path: rest.clone(),
                 speed,
+                jump: false,
             }),
             Some(Plan::Go(_)) => None,
-            Some(Plan::Approach(t)) => u32::try_from(*t)
-                .ok()
-                .map(|target| Order::Approach { target, speed }),
+            Some(Plan::Approach(t)) => u32::try_from(*t).ok().map(|target| Order::Approach {
+                target,
+                speed,
+                jump: false,
+            }),
             Some(Plan::Follow(t)) => u32::try_from(*t)
                 .ok()
                 .map(|target| Order::Follow { target, speed }),

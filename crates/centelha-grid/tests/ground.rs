@@ -234,6 +234,7 @@ fn the_tick_stops_at_an_edge_too_high_and_climbs_the_ramp() {
             Order::GoTo {
                 dest: p(x, 100),
                 speed: 900,
+                jump: false,
             },
         )])
     };
@@ -460,6 +461,7 @@ fn the_displaced_loser_is_not_put_up_on_a_platform() {
             Order::GoTo {
                 dest: p(500, 500),
                 speed: 1000,
+                jump: false,
             },
         ),
         (
@@ -467,6 +469,7 @@ fn the_displaced_loser_is_not_put_up_on_a_platform() {
             Order::GoAlong {
                 path: vec![p(900, 900), p(500, 900), p(500, 500)],
                 speed: 2400,
+                jump: false,
             },
         ),
     ]);
