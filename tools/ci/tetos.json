@@ -70,9 +70,9 @@
     },
     {
       "arquivo": "pkg/centelha_grid_bg.wasm",
-      "base": 190507,
+      "base": 190439,
       "teto": 195000,
-      "motivo": "o WebAssembly do Grid local (tarefa G003), que só a página grid/ baixa: as ilhas comuns da página, o desenho em WebGL2 (centelha-grid-view) e o motor centelha-grid. Fatia 1: 143.481 B com gzip (PR 376). Fatia 2, com check_path, attack_side e a busca do caminho: 164.623 B (PR 377). Fatia 3, com o Tick (resolve_tick com a rota, depois dos cortes de tamanho do motor) e as áreas (fraction_inside): 190.507 B com gzip na medida local de release com wasm-opt -Oz; a base passa à medida do CI quando o PR rodar. Teto de 195.000 B: a base mais 2% (194.318 B), arredondado ao milhar seguinte, com aval da coordenação."
+      "motivo": "o WebAssembly do Grid local (tarefa G003), que só a página grid/ baixa: as ilhas comuns da página, o desenho em WebGL2 (centelha-grid-view) e o motor centelha-grid. Fatia 1: 143.481 B com gzip (PR 376). Fatia 2, com check_path, attack_side e a busca do caminho: 164.623 B (PR 377). Fatia 3, com o Tick (resolve_tick com a rota, depois dos cortes de tamanho do motor) e as áreas (fraction_inside): 190.439 B com gzip, medida do CI do PR 380 em 9ce09d0. Teto de 195.000 B: a base mais 2% (194.248 B), arredondado ao milhar seguinte, com aval da coordenação."
     }
   ]
 }
