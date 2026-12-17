@@ -6,7 +6,7 @@
 //! As peças ficam numa disposição fixa que mostra as regras: a primeira (do jogador) encostada no muro que tapa,
 //! com uma do mestre logo atrás dele; uma no terreno difícil; uma de cada lado do trecho de muro que não tapa; e
 //! uma do mestre no canto noroeste, escondida de todas as do jogador. As do jogador ficam ao sul do muro comprido.
-//! Os corpos (lado, FAH, alcance, a caída) são os mesmos da cena de carga ([`scene::bodies`]).
+//! Os corpos (lado, FAH, alcance, a caída) são os mesmos da cena de carga (`scene::bodies`).
 //!
 //! A cena de carga (30 × 20 m, 200 trechos de muro) continua em [`scene::fixed`], para a medida (`?cena=carga`).
 

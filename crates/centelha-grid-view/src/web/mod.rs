@@ -1052,10 +1052,10 @@ impl App {
         self.vision.moved(&self.scene, moved);
         self.board.set_seen(0, self.vision.seen_by(0));
         self.board.set_seen(1, self.vision.seen_by(1));
-        if let Some(r) = self.r.as_ref() {
-            if let Err(e) = r.set_fog(&self.scene, &self.vision.fog()) {
-                show_error(self.error_el.as_ref(), &e);
-            }
+        if let Some(r) = self.r.as_ref()
+            && let Err(e) = r.set_fog(&self.scene, &self.vision.fog())
+        {
+            show_error(self.error_el.as_ref(), &e);
         }
         self.vision_ms = self.perf.now() - t;
         self.vision_moves += 1;
