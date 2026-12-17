@@ -18,7 +18,7 @@
 //! ela só escolhe quais muros testar.
 
 use crate::geometry::{COORD_MAX, Point, dist2_segment_segment};
-use crate::ground::{Ground, Shade};
+use crate::ground::Ground;
 use crate::path::Wall;
 
 /// O lado da célula da grade, em centímetros.
@@ -383,10 +383,11 @@ impl Sight {
             let ez = foot(from).saturating_add(from.height);
             let heights = column_heights(foot(to), to.height);
             self.any_column(from.pos, to.pos, to.radius, |q| {
-                let shade = g.map_or(Shade::Clear, |g| g.shade(from.pos, ez, q));
-                heights
-                    .iter()
-                    .any(|&z| shade.sees(z) && self.clear_at(from.pos, ez, q, z))
+                let walls = |z: i32| self.clear_at(from.pos, ez, q, z);
+                match g {
+                    Some(g) => g.sees_any(from.pos, ez, q, &heights, walls),
+                    None => heights.iter().any(|&z| walls(z)),
+                }
             })
         };
         one_way(a, b) || one_way(b, a)
