@@ -141,6 +141,90 @@ pub fn check_path(
     Ok(total)
 }
 
+/// CB8 no ponto exato da ordem: se a peça de raio `radius`, andando em reta de `s` até o ponto a `w / full` do
+/// caminho de `s` a `e` (que não precisa cair num inteiro), não invade nenhum muro. É a conta de `check_path`
+/// (invade quem fica a menos de raio + espessura/2 do eixo; encostar pode), em frações: a menor distância entre o
+/// pedaço andado e o eixo é zero, se eles se cruzam, ou a de uma das quatro pontas ao outro segmento. Andar mais
+/// só aumenta o pedaço, então o resultado nunca volta a ser `true` quando `w` cresce. As contas cabem no `i128`:
+/// coordenadas até 2^16, `full` até 2^27 (o trecho mais longo do mapa em milésimos), produtos até cerca de 2^124.
+pub(crate) fn prefix_free(
+    radius: i32,
+    s: Point,
+    e: Point,
+    w: u64,
+    full: u64,
+    walls: &[Wall],
+) -> bool {
+    let (f, w) = (i128::from(full.max(1)), i128::from(w.min(full)));
+    let v = |p: Point| (i128::from(p.x()), i128::from(p.y()));
+    let (sp, ep) = (v(s), v(e));
+    let dir = (ep.0 - sp.0, ep.1 - sp.1);
+    // o ponto andado vezes `f`, e cada ponto inteiro vezes `f`
+    let pf = (sp.0 * f + dir.0 * w, sp.1 * f + dir.1 * w);
+    let scaled = |p: (i128, i128)| (p.0 * f, p.1 * f);
+    let sub = |p: (i128, i128), q: (i128, i128)| (p.0 - q.0, p.1 - q.1);
+    let dot = |p: (i128, i128), q: (i128, i128)| p.0 * q.0 + p.1 * q.1;
+    let cross = |p: (i128, i128), q: (i128, i128)| p.0 * q.1 - p.1 * q.0;
+    walls.iter().all(|wall| {
+        let twice = 2 * i128::from(radius) + i128::from(wall.thickness);
+        let t2 = twice * twice;
+        let (a, b) = (v(wall.a), v(wall.b));
+        let ab = sub(b, a);
+        let den_ab = dot(ab, ab);
+        // (1) o pedaço e o eixo se cruzam (fechados), nas coordenadas vezes `f`
+        let (sf, af, bf) = (scaled(sp), scaled(a), scaled(b));
+        let side = |p: (i128, i128), q: (i128, i128), r: (i128, i128)| {
+            cross(sub(q, p), sub(r, p)).signum()
+        };
+        let within = |p: (i128, i128), q: (i128, i128), r: (i128, i128)| {
+            r.0 >= p.0.min(q.0) && r.0 <= p.0.max(q.0) && r.1 >= p.1.min(q.1) && r.1 <= p.1.max(q.1)
+        };
+        let (o1, o2) = (side(sf, pf, af), side(sf, pf, bf));
+        let (o3, o4) = (side(af, bf, sf), side(af, bf, pf));
+        let cross_ok = if o1 == 0 && o2 == 0 && o3 == 0 && o4 == 0 {
+            within(sf, pf, af) || within(sf, pf, bf) || within(af, bf, sf) || within(af, bf, pf)
+        } else {
+            o1 * o2 <= 0 && o3 * o4 <= 0
+        };
+        if cross_ok {
+            return t2 <= 0;
+        }
+        // (2) as pontas do pedaço ao eixo: `s` inteiro, e o ponto andado (vezes `f`)
+        let point_to_axis = |pf: (i128, i128), scale: i128| -> bool {
+            // `pf` é o ponto vezes `scale`; passa se 4·dist² >= twice²
+            let ap = sub(pf, (a.0 * scale, a.1 * scale));
+            let t = dot(ap, ab);
+            if den_ab == 0 || t <= 0 {
+                return 4 * dot(ap, ap) >= t2 * scale * scale;
+            }
+            if t >= den_ab * scale {
+                let bp = sub(pf, (b.0 * scale, b.1 * scale));
+                return 4 * dot(bp, bp) >= t2 * scale * scale;
+            }
+            4 * (dot(ap, ap) * den_ab - t * t) >= t2 * den_ab * scale * scale
+        };
+        if !point_to_axis(sp, 1) || !point_to_axis(pf, f) {
+            return false;
+        }
+        // (3) as pontas do eixo ao pedaço: a projeção na reta da ordem, `u = dot(q - s, dir) / |dir|²`, presa
+        // entre 0 e `w / f`
+        let den_d = dot(dir, dir);
+        let end_to_piece = |q: (i128, i128)| -> bool {
+            let sq = sub(q, sp);
+            let u = dot(sq, dir);
+            if den_d == 0 || u <= 0 {
+                return 4 * dot(sq, sq) >= t2;
+            }
+            if u * f >= w * den_d {
+                let pq = sub(scaled(q), pf);
+                return 4 * dot(pq, pq) >= t2 * f * f;
+            }
+            4 * (dot(sq, sq) * den_d - u * u) >= t2 * den_d
+        };
+        end_to_piece(a) && end_to_piece(b)
+    })
+}
+
 /// Uma posição ao longo de um trecho: a fração `n / d` dele, com `d > 0`.
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct Param {
@@ -298,8 +382,68 @@ fn segment_cost(a: Point, b: Point, difficult: &[Vec<Point>]) -> Option<u64> {
 
 #[cfg(test)]
 mod tests {
-    use super::{Param, sort_params};
+    use super::{Param, Wall, check_path, prefix_free, sort_params};
+    use crate::geometry::Point;
     use proptest::prelude::*;
+
+    #[allow(clippy::panic)]
+    fn p(x: i32, y: i32) -> Point {
+        Point::new(x, y).unwrap_or_else(|_| panic!("ponto"))
+    }
+
+    // encostar no muro pode, também no ponto exato: ao longo da face, e com a ponta do pedaço a raio da quina
+    #[test]
+    fn touching_is_not_intruding() {
+        let w = Wall::new(p(0, 0), p(0, 100), 0).unwrap_or_else(|_| panic!("muro"));
+        let ws = [w];
+        assert!(prefix_free(5, p(5, -50), p(5, 150), 1000, 1000, &ws));
+        assert!(!prefix_free(6, p(5, -50), p(5, 150), 1000, 1000, &ws));
+        // a ponta andada em (3, -4), a 5 da quina (0, 0): a 16/17 do caminho de (3, -20) a (3, -3)
+        assert!(prefix_free(5, p(3, -20), p(3, -3), 16, 17, &ws));
+        assert!(!prefix_free(5, p(3, -20), p(3, -3), 17, 17, &ws));
+        // e a quina a 5 do meio do pedaço, que passa em y = -5
+        assert!(prefix_free(5, p(-8, -5), p(8, -5), 1, 1, &ws));
+        assert!(!prefix_free(5, p(-8, -4), p(8, -4), 1, 1, &ws));
+        for (s, e) in [
+            ((5, -50), (5, 150)),
+            ((3, -20), (3, -4)),
+            ((-8, -5), (8, -5)),
+            ((-8, -4), (8, -4)),
+        ] {
+            let (s, e) = (p(s.0, s.1), p(e.0, e.1));
+            assert_eq!(
+                prefix_free(5, s, e, 9, 9, &ws),
+                check_path(5, &[s, e], &ws, &[], &[]).is_ok()
+            );
+        }
+    }
+
+    proptest! {
+        #![proptest_config(ProptestConfig::with_cases(20_000))]
+
+        // o pedaço exato da ordem: quando o ponto andado cai num inteiro, dá o mesmo que `check_path` da reta até
+        // ele; e andar mais nunca volta a passar
+        #[test]
+        fn the_exact_prefix_matches_the_path_check(
+            (sx, sy, vx, vy) in (-300_i32..=300, -300_i32..=300, -40_i32..=40, -40_i32..=40),
+            (k, j, j2) in (1_i32..=12, 0_i32..=12, 0_i32..=12),
+            radius in 0_i32..=60,
+            walls in prop::collection::vec((-400_i32..=400, -400_i32..=400, -400_i32..=400, -400_i32..=400, 0_i32..=40), 1..4),
+        ) {
+            let ws: Vec<Wall> = walls.iter().filter_map(|&(ax, ay, bx, by, t)| Wall::new(p(ax, ay), p(bx, by), t).ok()).collect();
+            let (j, j2) = (j.min(k), j2.min(k));
+            let (s, e) = (p(sx, sy), p(sx + k * vx, sy + k * vy));
+            let at = p(sx + j * vx, sy + j * vy);
+            let (ku, ju, j2u) = (k.unsigned_abs().into(), j.unsigned_abs().into(), j2.unsigned_abs().into());
+            let exact = prefix_free(radius, s, e, ju, ku, &ws);
+            prop_assert_eq!(exact, check_path(radius, &[s, at], &ws, &[], &[]).is_ok());
+            // monótono: o mesmo pedaço com outro denominador, e um pedaço maior
+            prop_assert_eq!(exact, prefix_free(radius, s, e, ju * 7, ku * 7, &ws));
+            if j2 >= j && prefix_free(radius, s, e, j2u, ku, &ws) {
+                prop_assert!(exact);
+            }
+        }
+    }
 
     proptest! {
         // a ordenação por inserção dá a mesma lista, item por item, que a ordenação estável da biblioteca, também

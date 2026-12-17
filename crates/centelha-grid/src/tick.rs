@@ -26,7 +26,9 @@ use std::collections::BTreeMap;
 
 use crate::geometry::{Point, Shape, length_millis};
 use crate::ground::{Ground, Support};
-use crate::path::{Param, Wall, check_path, difficult_cuts, inside_at, segment_pieces};
+use crate::path::{
+    Param, Wall, check_path, difficult_cuts, inside_at, prefix_free, segment_pieces,
+};
 
 /// O maior passo de um subpasso, em centímetros.
 const MAX_SUBSTEP_CM: i32 = 25;
@@ -334,61 +336,19 @@ impl Track {
         out
     }
 
-    /// Baixa o teto até o último gasto em que a peça, andando do começo pelo trajeto, não invade muro (CB8: o
-    /// trecho que bate não recusa a ordem; a peça anda até encostar e para).
-    ///
-    /// O chão (CB10) vem antes, em [`Track::ground_cap`]; depois, muro e chão juntos na posição arredondada.
-    fn limit(&mut self, radius: i32, height: i32, field: Field<'_>) {
-        if let Some(g) = field.ground {
-            self.cap = self.ground_cap(g, height);
-        }
-        // numa reta, sem montar a lista (o caminho é o começo e a posição)
-        let path = |spent: u64| {
-            if self.legs.len() <= 1 {
-                vec![self.points[0], self.at_cost(spent)]
-            } else {
-                self.walked_path(spent)
-            }
-        };
-        // o chão já passa no teto
-        if check_path(radius, &path(self.cap), field.walls, &[], &[]).is_ok() {
-            return;
-        }
-        let ok = |spent: u64| {
-            let path = path(spent);
-            check_path(radius, &path, field.walls, &[], &[]).is_ok()
-                && field
-                    .ground
-                    .is_none_or(|g| g.check_climb(height, &path).is_ok())
-        };
-        let (mut lo, mut hi) = (0, self.cap);
-        if !ok(0) {
-            self.cap = 0; // já começou sobre o que barra: fica onde está
-            return;
-        }
-        while hi - lo > 1 {
-            let mid = lo + (hi - lo) / 2;
-            if ok(mid) {
-                lo = mid;
-            } else {
-                hi = mid;
-            }
-        }
-        self.cap = lo;
-    }
-}
-
-impl Track {
-    /// O teto do gasto pelo chão (CB10), que cresce junto com o passo: quem tem mais passo nunca para antes.
+    /// Baixa o teto pelo que barra a peça no caminho, os muros (CB8: o trecho que bate não recusa a ordem; a peça
+    /// anda até encostar e para) e o chão (CB10), de modo que quem tem mais passo nunca para antes.
     ///
     /// Primeiro o ponto exato do trajeto, na direção da ordem: a posição arredondada ao centímetro mudaria a
-    /// direção do último trecho, e com ela a inclinação andada e as divisas tocadas, e o que barra num gasto
-    /// deixaria de barrar num gasto maior. Depois, a posição arredondada: a peça fica no último ponto inteiro,
-    /// até esse gasto, a que a reta do começo do trecho chega sem ser barrada (o arredondamento não a põe de
-    /// lado sobre um nível que a reta da ordem não toca). As duas buscas dependem só do trajeto, e o teto de
-    /// cada uma é o maior gasto que passa até o teto anterior, então o resultado nunca diminui com o passo.
-    fn ground_cap(&self, g: &Ground, height: i32) -> u64 {
-        // o primeiro trecho barrado e o último milésimo andado nele que passa; o gasto exato é o maior até lá
+    /// direção do último trecho, e com ela o que ele toca (um muro de raspão, a inclinação andada, as divisas),
+    /// e o que barra num gasto deixaria de barrar num gasto maior. No primeiro trecho barrado, o último milésimo
+    /// andado cujo pedaço exato, do começo do trecho até ali, não invade muro ([`prefix_free`]) nem é recusado pelo
+    /// chão ([`Ground::climb_limit`]); o teto é o maior gasto até lá. Depois, a posição arredondada: a peça fica
+    /// no último ponto inteiro, até esse gasto, a que a reta do começo do trecho chega sem muro nem chão que a
+    /// barre (o arredondamento não a põe de lado dentro de um muro, nem sobre um nível que a reta da ordem não
+    /// toca). As duas buscas dependem só do trajeto, e o teto de cada uma é o maior gasto que passa até o teto
+    /// anterior, então o resultado nunca diminui com o passo.
+    fn limit(&mut self, radius: i32, height: i32, field: Field<'_>) {
         let mut cap = self.cap;
         // só os trechos até onde o passo chega
         let reach = self.leg_at(cap);
@@ -398,16 +358,39 @@ impl Track {
             .enumerate()
             .take(reach + 1)
             .find_map(|(i, leg)| {
-                let (t, upto) = g.climb_limit(height, self.points[i], self.points[i + 1])?;
-                // walked / full <= t, ou < t: full · t para baixo, ou para cima menos um
-                let (n, d) = (u128::try_from(t.n).ok()?, u128::try_from(t.d).ok()?);
-                let full = u128::from(leg.full);
-                let w = if upto {
-                    full * n / d
-                } else {
-                    (full * n).div_ceil(d).saturating_sub(1)
+                let (a, b) = (self.points[i], self.points[i + 1]);
+                // o chão: walked / full <= t, ou < t (full · t para baixo, ou para cima menos um)
+                let by_ground = field.ground.and_then(|g| {
+                    let (t, upto) = g.climb_limit(height, a, b)?;
+                    let (n, d) = (u128::try_from(t.n).ok()?, u128::try_from(t.d).ok()?);
+                    let full = u128::from(leg.full);
+                    let w = if upto {
+                        full * n / d
+                    } else {
+                        (full * n).div_ceil(d).saturating_sub(1)
+                    };
+                    Some(u64::try_from(w).unwrap_or(u64::MAX))
+                });
+                // os muros: o maior milésimo cujo pedaço exato passa (o começo do trecho passa, senão o trecho
+                // anterior já teria parado nele; no primeiro, a peça fica onde está)
+                let free = |w: u64| prefix_free(radius, a, b, w, leg.full, field.walls);
+                let by_walls = (!free(leg.full)).then(|| {
+                    let (mut lo, mut hi) = (0, leg.full);
+                    while hi - lo > 1 {
+                        let mid = lo + (hi - lo) / 2;
+                        if free(mid) {
+                            lo = mid;
+                        } else {
+                            hi = mid;
+                        }
+                    }
+                    lo
+                });
+                let w = match (by_ground, by_walls) {
+                    (Some(g), Some(m)) => Some(g.min(m)),
+                    (g, m) => g.or(m),
                 };
-                Some((i, u64::try_from(w).unwrap_or(u64::MAX)))
+                w.map(|w| (i, w))
             });
         if let Some((li, lw)) = limit {
             let passes = |spent: u64| {
@@ -440,7 +423,10 @@ impl Track {
             };
             let (from, to) = (self.points[i], self.points[i + 1]);
             if (whole(from.x(), to.x()) && whole(from.y(), to.y()))
-                || g.check_climb(height, &[from, at]).is_ok()
+                || (check_path(radius, &[from, at], field.walls, &[], &[]).is_ok()
+                    && field
+                        .ground
+                        .is_none_or(|g| g.check_climb(height, &[from, at]).is_ok()))
             {
                 break;
             }
@@ -460,7 +446,7 @@ impl Track {
             }
             cap = lo;
         }
-        cap
+        self.cap = cap;
     }
 }
 
