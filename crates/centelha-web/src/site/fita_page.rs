@@ -8,8 +8,8 @@
 //! - a ação declarada no Tick começa nele mesmo (N1);
 //! - quem está livre declara da menor chave para a maior: nos Ticks de entrada, a iniciativa rolada; depois,
 //!   Raciocínio + Prontidão. Quem ainda está entrando declara antes, em bloco;
-//! - tudo começa junto; resolve na ordem inversa da declaração, que só decide o que se narra primeiro; o retrato
-//!   vale para todos (N6), e Golpes no mesmo Tick resolvem juntos;
+//! - tudo começa junto; resolve na ordem inversa da declaração, mas todos com o retrato do fim das declarações: o
+//!   que acontece no Tick só conta no seguinte (N6). Golpes no mesmo Tick resolvem juntos;
 //! - a declaração é aberta (N7), mas o alvo de tiro, arremesso e Arte fica escondido até resolver (N8);
 //! - quem está em Preparo não reage, pode desistir e pode ser interrompido; quem está em Recuperação não pode
 //!   desistir, mas pode pagar uma ação fora de hora, que empurra o fim para o futuro (a dívida).
@@ -32,9 +32,9 @@ const AHEAD: i32 = 9;
 
 /// Em que parte do tempo a peça está num Tick.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub enum Phase {
+pub enum TimingPhase {
     /// Ainda não entrou na briga.
-    Out,
+    OutOfCombat,
     /// Livre: nem Preparo, nem Golpe, nem Recuperação (`idle`).
     Idle,
     Windup,
@@ -44,36 +44,36 @@ pub enum Phase {
     Debt,
 }
 
-impl Phase {
+impl TimingPhase {
     fn class(self) -> &'static str {
         match self {
-            Phase::Out => "fora",
-            Phase::Idle => "livre",
-            Phase::Windup => "preparo",
-            Phase::Blow => "golpe",
-            Phase::Recovery => "recuperacao",
-            Phase::Debt => "divida",
+            TimingPhase::OutOfCombat => "fora",
+            TimingPhase::Idle => "livre",
+            TimingPhase::Windup => "preparo",
+            TimingPhase::Blow => "golpe",
+            TimingPhase::Recovery => "recuperacao",
+            TimingPhase::Debt => "divida",
         }
     }
 
     fn name(self) -> &'static str {
         match self {
-            Phase::Out => "fora",
-            Phase::Idle => "livre",
-            Phase::Windup => "Preparo",
-            Phase::Blow => "Golpe",
-            Phase::Recovery => "Recuperação",
-            Phase::Debt => "dívida",
+            TimingPhase::OutOfCombat => "fora",
+            TimingPhase::Idle => "livre",
+            TimingPhase::Windup => "Preparo",
+            TimingPhase::Blow => "Golpe",
+            TimingPhase::Recovery => "Recuperação",
+            TimingPhase::Debt => "dívida",
         }
     }
 
     fn letter(self) -> &'static str {
         match self {
-            Phase::Out | Phase::Idle => "",
-            Phase::Windup => "P",
-            Phase::Blow => "G",
-            Phase::Recovery => "R",
-            Phase::Debt => "D",
+            TimingPhase::OutOfCombat | TimingPhase::Idle => "",
+            TimingPhase::Windup => "P",
+            TimingPhase::Blow => "G",
+            TimingPhase::Recovery => "R",
+            TimingPhase::Debt => "D",
         }
     }
 }
@@ -88,7 +88,7 @@ pub struct Debt {
 
 /// Uma ação: declarada no Tick `decl`, com Preparo de `windup` Ticks, Golpe de 1 e Recuperação de `recovery`.
 #[derive(Debug)]
-pub struct Act {
+pub struct Action {
     pub decl: i32,
     pub what: &'static str,
     /// O alvo; `None` quando é tiro, arremesso ou Arte, que escondem o alvo até resolver (N8).
@@ -98,7 +98,7 @@ pub struct Act {
     pub debt: Option<Debt>,
 }
 
-impl Act {
+impl Action {
     fn blow(&self) -> i32 {
         self.decl + self.windup
     }
@@ -109,29 +109,35 @@ impl Act {
 }
 
 #[derive(Debug)]
-pub struct Piece {
+pub struct Token {
     pub name: &'static str,
     /// Do mestre (senão, do jogador).
-    pub gm: bool,
-    /// Raciocínio + Prontidão, a chave da declaração depois da entrada.
-    pub key: i32,
-    /// Quem ainda está entrando: o Tick da entrada e a iniciativa rolada.
-    pub enters: Option<(i32, i32)>,
-    pub acts: &'static [Act],
+    pub game_master: bool,
+    /// Raciocínio, Prontidão, Destreza e iniciativa: a chave e os desempates da declaração.
+    pub wits: i32,
+    pub alertness: i32,
+    pub dexterity: i32,
+    pub initiative: i32,
+    /// Quem ainda está entrando: o Tick da entrada (declara pela iniciativa rolada).
+    pub enters: Option<i32>,
+    pub actions: &'static [Action],
     /// O lugar no tabuleiro da variação C, em % da largura e da altura.
     pub spot: (u8, u8),
 }
 
 /// A cena inventada. Os tempos vêm da tabela do livro: Leve 1/1/3, Pesada 3/1/3, Arco Curto 4/1/1 (Mirar soma
 /// 1 Tick ao Preparo), Arte 3/1/1.
-pub const PIECES: &[Piece] = &[
-    Piece {
+pub const TOKENS: &[Token] = &[
+    Token {
         name: "Guerreira",
-        gm: false,
-        key: 9,
+        game_master: false,
+        wits: 4,
+        alertness: 5,
+        dexterity: 6,
+        initiative: 12,
         enters: None,
-        acts: &[
-            Act {
+        actions: &[
+            Action {
                 decl: 9,
                 what: "espada leve",
                 target: Some("Lobo"),
@@ -139,7 +145,7 @@ pub const PIECES: &[Piece] = &[
                 recovery: 3,
                 debt: None,
             },
-            Act {
+            Action {
                 decl: 14,
                 what: "espada leve",
                 target: Some("Lobo"),
@@ -150,13 +156,16 @@ pub const PIECES: &[Piece] = &[
         ],
         spot: (30, 40),
     },
-    Piece {
+    Token {
         name: "Ogro",
-        gm: true,
-        key: 4,
+        game_master: true,
+        wits: 2,
+        alertness: 2,
+        dexterity: 3,
+        initiative: 3,
         enters: None,
-        acts: &[
-            Act {
+        actions: &[
+            Action {
                 decl: 7,
                 what: "machado pesado",
                 target: Some("Guerreira"),
@@ -164,7 +173,7 @@ pub const PIECES: &[Piece] = &[
                 recovery: 3,
                 debt: None,
             },
-            Act {
+            Action {
                 decl: 14,
                 what: "machado pesado",
                 target: Some("Guerreira"),
@@ -175,12 +184,15 @@ pub const PIECES: &[Piece] = &[
         ],
         spot: (48, 22),
     },
-    Piece {
+    Token {
         name: "Arqueiro",
-        gm: false,
-        key: 7,
+        game_master: false,
+        wits: 3,
+        alertness: 4,
+        dexterity: 7,
+        initiative: 9,
         enters: None,
-        acts: &[Act {
+        actions: &[Action {
             decl: 12,
             what: "arco curto, mirando 1 Tick",
             target: None,
@@ -190,13 +202,16 @@ pub const PIECES: &[Piece] = &[
         }],
         spot: (10, 78),
     },
-    Piece {
+    Token {
         name: "Feiticeira",
-        gm: false,
-        key: 11,
+        game_master: false,
+        wits: 6,
+        alertness: 5,
+        dexterity: 3,
+        initiative: 14,
         enters: None,
-        acts: &[
-            Act {
+        actions: &[
+            Action {
                 decl: 9,
                 what: "Arte",
                 target: None,
@@ -205,10 +220,10 @@ pub const PIECES: &[Piece] = &[
                 debt: Some(Debt {
                     at: 13,
                     ticks: 2,
-                    why: "pagou uma ação fora de hora contra a mordida do Lobo",
+                    why: "pagou uma ação fora de hora: interpôs-se entre o Lobo e o Arqueiro, a 2 m (a distância em metros, no mínimo 2)",
                 }),
             },
-            Act {
+            Action {
                 decl: 16,
                 what: "Arte",
                 target: None,
@@ -219,21 +234,24 @@ pub const PIECES: &[Piece] = &[
         ],
         spot: (12, 24),
     },
-    Piece {
+    Token {
         name: "Lobo",
-        gm: true,
-        key: 6,
+        game_master: true,
+        wits: 2,
+        alertness: 4,
+        dexterity: 6,
+        initiative: 8,
         enters: None,
-        acts: &[
-            Act {
+        actions: &[
+            Action {
                 decl: 12,
                 what: "mordida",
-                target: Some("Feiticeira"),
+                target: Some("Arqueiro"),
                 windup: 1,
                 recovery: 3,
                 debt: None,
             },
-            Act {
+            Action {
                 decl: 17,
                 what: "mordida",
                 target: Some("Arqueiro"),
@@ -244,12 +262,15 @@ pub const PIECES: &[Piece] = &[
         ],
         spot: (42, 76),
     },
-    Piece {
+    Token {
         name: "Bandido",
-        gm: true,
-        key: 8,
-        enters: Some((15, 5)),
-        acts: &[Act {
+        game_master: true,
+        wits: 4,
+        alertness: 4,
+        dexterity: 5,
+        initiative: 5,
+        enters: Some(15),
+        actions: &[Action {
             decl: 15,
             what: "adaga",
             target: Some("Arqueiro"),
@@ -263,42 +284,42 @@ pub const PIECES: &[Piece] = &[
 
 /// O que se sabe da peça no Tick `t`, olhando do Tick `now`: a parte do tempo, a ação (índice) e se é o que
 /// ela acabou de declarar agora (a prévia, em tracejado). O que ela ainda não declarou aparece como livre.
-pub fn phase_at(p: &Piece, t: i32, now: i32) -> (Phase, Option<usize>, bool) {
-    if let Some((tick, _)) = p.enters
+pub fn phase_at(p: &Token, t: i32, now: i32) -> (TimingPhase, Option<usize>, bool) {
+    if let Some(tick) = p.enters
         && t < tick
     {
-        return (Phase::Out, None, false);
+        return (TimingPhase::OutOfCombat, None, false);
     }
-    for (i, a) in p.acts.iter().enumerate() {
+    for (i, a) in p.actions.iter().enumerate() {
         if a.decl > now || t < a.decl {
             continue;
         }
         let ghost = a.decl == now;
         if t < a.blow() {
-            return (Phase::Windup, Some(i), ghost);
+            return (TimingPhase::Windup, Some(i), ghost);
         }
         if t == a.blow() {
-            return (Phase::Blow, Some(i), ghost);
+            return (TimingPhase::Blow, Some(i), ghost);
         }
         if t <= a.end() {
-            return (Phase::Recovery, Some(i), ghost);
+            return (TimingPhase::Recovery, Some(i), ghost);
         }
         if let Some(d) = &a.debt
             && d.at <= now
             && t <= a.end() + d.ticks
         {
-            return (Phase::Debt, Some(i), ghost);
+            return (TimingPhase::Debt, Some(i), ghost);
         }
     }
-    (Phase::Idle, None, false)
+    (TimingPhase::Idle, None, false)
 }
 
 /// O Tick em que a peça fica livre de novo, olhando do Tick `now` (`None` se já está livre ou fora).
-fn free_at(p: &Piece, now: i32) -> Option<i32> {
+fn free_at(p: &Token, now: i32) -> Option<i32> {
     let (ph, act, _) = phase_at(p, now, now);
-    let a = &p.acts[act?];
+    let a = &p.actions[act?];
     match ph {
-        Phase::Out | Phase::Idle => None,
+        TimingPhase::OutOfCombat | TimingPhase::Idle => None,
         _ => Some(
             a.end()
                 + a.debt
@@ -310,25 +331,32 @@ fn free_at(p: &Piece, now: i32) -> Option<i32> {
     }
 }
 
+/// A ordem de declarar de quem já está na briga, do livro: Raciocínio + Prontidão, e no empate o Raciocínio,
+/// depois a Destreza, depois a iniciativa (sempre do menor para o maior).
+pub fn declare_key(t: &Token) -> (i32, i32, i32, i32) {
+    (t.wits + t.alertness, t.wits, t.dexterity, t.initiative)
+}
+
 /// Quem declara no Tick `now`, na ordem: quem está entrando antes, em bloco, pela iniciativa; depois quem está
 /// livre, do menor Raciocínio + Prontidão para o maior.
-pub fn declarers(now: i32) -> Vec<&'static Piece> {
-    let declares = |p: &Piece| p.acts.iter().any(|a| a.decl == now);
-    let mut entering: Vec<&Piece> = PIECES
+pub fn declarers(now: i32) -> Vec<&'static Token> {
+    let declares = |p: &Token| p.actions.iter().any(|a| a.decl == now);
+    let mut entering: Vec<&Token> = TOKENS
         .iter()
-        .filter(|p| p.enters.is_some_and(|(t, _)| t == now) && declares(p))
+        .filter(|p| p.enters == Some(now) && declares(p))
         .collect();
-    entering.sort_by_key(|p| p.enters.map_or(0, |e| e.1));
-    let mut rest: Vec<&Piece> = PIECES
+    entering.sort_by_key(|p| p.initiative);
+    let mut rest: Vec<&Token> = TOKENS
         .iter()
-        .filter(|p| p.enters.is_none_or(|(t, _)| t != now) && declares(p))
+        .filter(|p| p.enters != Some(now) && declares(p))
         .collect();
-    rest.sort_by_key(|p| p.key);
+    // a chave e a cadeia de desempate do livro: R+P, Raciocínio, Destreza, iniciativa
+    rest.sort_by_key(|p| declare_key(p));
     entering.extend(rest);
     entering
 }
 
-fn act_text(a: &Act) -> String {
+fn act_text(a: &Action) -> String {
     match a.target {
         Some(t) => format!("{} contra {}", a.what, with_article(t)),
         None => format!("{}, alvo escondido até resolver", a.what),
@@ -340,19 +368,19 @@ fn with_article(name: &str) -> String {
     format!("{} {name}", if fem { "a" } else { "o" })
 }
 
-fn side(p: &Piece) -> &'static str {
-    if p.gm { "mestre" } else { "jogador" }
+fn side(p: &Token) -> &'static str {
+    if p.game_master { "mestre" } else { "jogador" }
 }
 
 /// A nota embaixo do nome, na fita por peça: o lado e a chave de declarar que vale no Tick.
-fn who_note(p: &Piece, now: i32) -> String {
+fn who_note(p: &Token, now: i32) -> String {
     match p.enters {
-        Some((t, init)) if now <= t => format!("{} · entra no {t} (iniciativa {init})", side(p)),
-        _ => format!("{} · R+P {}", side(p), p.key),
+        Some(t) if now <= t => format!("{} · entra no {t} (iniciativa {})", side(p), p.initiative),
+        _ => format!("{} · R+P {}", side(p), p.wits + p.alertness),
     }
 }
 
-fn join_names(list: &[&Piece]) -> String {
+fn join_names(list: &[&Token]) -> String {
     let names: Vec<&str> = list.iter().map(|p| p.name).collect();
     match names.len() {
         0 => String::new(),
@@ -361,8 +389,8 @@ fn join_names(list: &[&Piece]) -> String {
     }
 }
 
-fn in_phase(now: i32, ph: Phase) -> Vec<&'static Piece> {
-    PIECES
+fn in_phase(now: i32, ph: TimingPhase) -> Vec<&'static Token> {
+    TOKENS
         .iter()
         .filter(|p| {
             let (x, _, ghost) = phase_at(p, now, now);
@@ -374,17 +402,16 @@ fn in_phase(now: i32, ph: Phase) -> Vec<&'static Piece> {
 /// A fila do Tick `now`: quem declara e em que ordem, e o resto do Tick.
 fn queue(now: i32) -> impl IntoView {
     let order = declarers(now);
-    let reverse: Vec<&Piece> = order.iter().rev().copied().collect();
     let items = order
         .iter()
         .enumerate()
         .filter_map(|(i, p)| {
-            let a = p.acts.iter().find(|a| a.decl == now)?;
+            let a = p.actions.iter().find(|a| a.decl == now)?;
             let key = match p.enters {
-                Some((t, init)) if t == now => format!("entrando, iniciativa {init}"),
-                _ => format!("R+P {}", p.key),
+                Some(t) if t == now => format!("entrando, iniciativa {}", p.initiative),
+                _ => format!("R+P {}", p.wits + p.alertness),
             };
-            let entering = p.enters.is_some_and(|(t, _)| t == now);
+            let entering = p.enters == Some(now);
             Some(view! {
                 <li>
                     <span class="fita-ordem">{format!("{}º", i + 1)}</span>
@@ -396,10 +423,10 @@ fn queue(now: i32) -> impl IntoView {
             })
         })
         .collect_view();
-    let blows = in_phase(now, Phase::Blow);
-    let windup = in_phase(now, Phase::Windup);
-    let recovery = in_phase(now, Phase::Recovery);
-    let debt = in_phase(now, Phase::Debt);
+    let blows = in_phase(now, TimingPhase::Blow);
+    let windup = in_phase(now, TimingPhase::Windup);
+    let recovery = in_phase(now, TimingPhase::Recovery);
+    let debt = in_phase(now, TimingPhase::Debt);
     let blow_text = match blows.len() {
         0 => "nenhum".to_string(),
         1 => blows[0].name.to_string(),
@@ -410,8 +437,7 @@ fn queue(now: i32) -> impl IntoView {
             <h3>{format!("Tick {now}: quem declara, nesta ordem")}</h3>
             <ol class="fita-declara">{items}</ol>
             <p class="fita-regra">
-                <strong>"Tudo começa junto; resolve na ordem inversa da declaração; o retrato vale para todos (N6)."</strong>
-                {(reverse.len() > 1).then(|| format!(" Narra-se primeiro: {}.", reverse.iter().map(|p| p.name).collect::<Vec<_>>().join(", depois ")))}
+                <strong>"Tudo começa junto; resolve na ordem inversa da declaração, mas todos com o retrato do fim das declarações: o que acontece neste Tick só conta no próximo (N6)."</strong>
             </p>
             <p class="fita-regra muted">
                 "A declaração é aberta: quem declara depois vê o que já foi declarado. O alvo de tiro, arremesso e Arte fica escondido até resolver."
@@ -427,7 +453,7 @@ fn queue(now: i32) -> impl IntoView {
                 {(!debt.is_empty()).then(|| {
                     let why: Vec<String> = debt
                         .iter()
-                        .filter_map(|p| p.acts.iter().find_map(|a| a.debt.as_ref()).map(|d| format!("{} {} ({} Ticks)", p.name, d.why, d.ticks)))
+                        .filter_map(|p| p.actions.iter().find_map(|a| a.debt.as_ref()).map(|d| format!("{} {} ({} Ticks)", p.name, d.why, d.ticks)))
                         .collect();
                     view! { <li><span class="fita-chip fita-divida">"dívida"</span>" "{why.join("; ")}"."</li> }
                 })}
@@ -456,15 +482,15 @@ fn by_piece(now: i32) -> impl IntoView {
             view! { <span class=class style=format!("grid-column: {}", i + 2)>{t.to_string()}</span> }
         })
         .collect_view();
-    let rows = PIECES
+    let rows = TOKENS
         .iter()
         .map(|p| {
-            let mut runs: Vec<(Phase, Option<usize>, bool, bool, usize, usize)> = Vec::new();
+            let mut runs: Vec<(TimingPhase, Option<usize>, bool, bool, usize, usize)> = Vec::new();
             for (i, t) in ticks.iter().enumerate() {
                 let (ph, act, ghost) = phase_at(p, *t, now);
                 let past = *t < now;
                 match runs.last_mut() {
-                    Some(r) if r.0 == ph && r.1 == act && r.2 == ghost && r.3 == past && ph != Phase::Blow => r.5 += 1,
+                    Some(r) if r.0 == ph && r.1 == act && r.2 == ghost && r.3 == past && ph != TimingPhase::Blow => r.5 += 1,
                     _ => runs.push((ph, act, ghost, past, i, 1)),
                 }
             }
@@ -479,9 +505,9 @@ fn by_piece(now: i32) -> impl IntoView {
                         class.push_str(" fita-passado");
                     }
                     let text = match ph {
-                        Phase::Out => "fora".to_string(),
-                        Phase::Idle => "livre".to_string(),
-                        Phase::Blow => "⚔".to_string(),
+                        TimingPhase::OutOfCombat => "fora".to_string(),
+                        TimingPhase::Idle => "livre".to_string(),
+                        TimingPhase::Blow => "⚔".to_string(),
                         _ if len >= 2 => format!("{} {len}", ph.name()),
                         _ => ph.letter().to_string(),
                     };
@@ -527,29 +553,29 @@ fn by_tick(now: i32) -> impl IntoView {
                     events.push(("livre", format!("{}º declara: {}", i + 1, p.name)));
                 }
             }
-            for p in PIECES {
-                if t > now && p.enters.is_some_and(|(e, _)| e == t) {
+            for p in TOKENS {
+                if t > now && p.enters == Some(t) {
                     events.push(("fora", format!("entra: {}", p.name)));
                 }
                 let (ph, act, _) = phase_at(p, t, now);
-                if let (Phase::Blow, Some(i)) = (ph, act) {
-                    let a = &p.acts[i];
+                if let (TimingPhase::Blow, Some(i)) = (ph, act) {
+                    let a = &p.actions[i];
                     let target = a.target.map_or_else(|| "alvo escondido".to_string(), |x| format!("em {x}"));
                     events.push(("golpe", format!("Golpe: {} ({target})", p.name)));
                 }
-                if t > now && ph == Phase::Idle && phase_at(p, t - 1, now).0 != Phase::Idle {
+                if t > now && ph == TimingPhase::Idle && phase_at(p, t - 1, now).0 != TimingPhase::Idle {
                     events.push(("livre", format!("fica livre: {}", p.name)));
                 }
             }
-            let busy = |want: Phase| {
-                PIECES
+            let busy = |want: TimingPhase| {
+                TOKENS
                     .iter()
                     .filter(|p| phase_at(p, t, now).0 == want)
                     .map(|p| p.name)
                     .collect::<Vec<_>>()
                     .join(", ")
             };
-            let rest = [Phase::Windup, Phase::Recovery, Phase::Debt]
+            let rest = [TimingPhase::Windup, TimingPhase::Recovery, TimingPhase::Debt]
                 .into_iter()
                 .filter_map(|ph| {
                     let who = busy(ph);
@@ -583,8 +609,8 @@ fn on_board(now: i32) -> impl IntoView {
     let lines = order
         .iter()
         .filter_map(|p| {
-            let a = p.acts.iter().find(|a| a.decl == now)?;
-            let target = PIECES.iter().find(|q| Some(q.name) == a.target)?;
+            let a = p.actions.iter().find(|a| a.decl == now)?;
+            let target = TOKENS.iter().find(|q| Some(q.name) == a.target)?;
             Some(view! {
                 <line
                     x1=p.spot.0.to_string()
@@ -596,20 +622,23 @@ fn on_board(now: i32) -> impl IntoView {
             })
         })
         .collect_view();
-    let tokens = PIECES
+    let tokens = TOKENS
         .iter()
         .map(|p| {
             let (ph, act, ghost) = phase_at(p, now, now);
             let place = order.iter().position(|q| q.name == p.name);
             let mark = match (ph, place) {
-                (Phase::Out, _) => format!("entra no {}", p.enters.map_or(0, |e| e.0)),
+                (TimingPhase::OutOfCombat, _) => format!("entra no {}", p.enters.unwrap_or(0)),
                 (_, Some(i)) => format!("{}º a declarar", i + 1),
-                (Phase::Idle, None) => "livre".to_string(),
-                (Phase::Windup, _) => {
-                    format!("Preparo · golpe no {}", act.map_or(0, |i| p.acts[i].blow()))
+                (TimingPhase::Idle, None) => "livre".to_string(),
+                (TimingPhase::Windup, _) => {
+                    format!(
+                        "Preparo · golpe no {}",
+                        act.map_or(0, |i| p.actions[i].blow())
+                    )
                 }
-                (Phase::Blow, _) => "Golpe agora".to_string(),
-                (Phase::Recovery | Phase::Debt, _) => {
+                (TimingPhase::Blow, _) => "Golpe agora".to_string(),
+                (TimingPhase::Recovery | TimingPhase::Debt, _) => {
                     format!(
                         "{} · livre no {}",
                         ph.name(),
@@ -621,7 +650,7 @@ fn on_board(now: i32) -> impl IntoView {
                 "fita-peca fita-{}{}{}",
                 if place.is_some() { "livre" } else { ph.class() },
                 if ghost { " fita-previa" } else { "" },
-                if p.gm { " fita-mestre" } else { "" }
+                if p.game_master { " fita-mestre" } else { "" }
             );
             view! {
                 <div class=class style=format!("left: {}%; top: {}%", p.spot.0, p.spot.1)>
@@ -645,7 +674,7 @@ fn on_board(now: i32) -> impl IntoView {
     view! {
         <p class="fita-faixa">
             <strong>{format!("Tick {now} · declaram: ")}</strong>{strip}
-            " · tudo começa junto; resolve ao contrário"
+            " · tudo começa junto; o que acontece neste Tick só conta no próximo"
         </p>
         <div class="fita-rolagem">
             <div class="fita-tabuleiro" role="img" aria-label=format!("O tabuleiro no Tick {now}, com a marca de cada peça")>
@@ -712,7 +741,7 @@ pub fn FitaPage() -> impl IntoView {
                 <li><span class="fita-chip fita-livre">"livre"</span>": sem ação; quem está livre declara no Tick."</li>
                 <li><span class="fita-chip fita-previa">"tracejado"</span>": o que a peça acabou de declarar neste Tick (a ação começa nele mesmo)."</li>
             </ul>
-            <p class="muted">"A ordem de declarar: quem ainda está entrando declara antes, em bloco, pela iniciativa rolada; depois quem está livre, do menor Raciocínio + Prontidão (R+P) para o maior. Os tempos são os da tabela do livro: espada leve 1/1/3, machado pesado 3/1/3, arco curto 4/1/1 (mirar 1 Tick soma 1 ao Preparo), Arte 3/1/1."</p>
+            <p class="muted">"A ordem de declarar: quem ainda está entrando declara antes, em bloco, pela iniciativa rolada; depois quem está livre, do menor Raciocínio + Prontidão (R+P) para o maior; no empate, o menor Raciocínio, depois a menor Destreza, depois a menor iniciativa. Os tempos são os da tabela do livro: espada leve 1/1/3, machado pesado 3/1/3, arco curto 4/1/1 (mirar 1 Tick soma 1 ao Preparo), Arte 3/1/1, mordida e adaga 1/1/3."</p>
         </section>
         <div class="fita">
             {steps}
@@ -725,28 +754,31 @@ pub fn FitaPage() -> impl IntoView {
 mod tests {
     use super::*;
 
-    fn piece(name: &str) -> &'static Piece {
-        PIECES.iter().find(|p| p.name == name).expect("peça")
+    fn token(name: &str) -> &'static Token {
+        TOKENS.iter().find(|p| p.name == name).expect("peça")
     }
 
     #[test]
     fn the_phases_follow_the_table() {
         // a Guerreira declara no 14 (N1): Preparo no 14, Golpe no 15, Recuperação do 16 ao 18, livre no 19
-        let g = piece("Guerreira");
-        assert_eq!(phase_at(g, 14, 14), (Phase::Windup, Some(1), true));
-        assert_eq!(phase_at(g, 15, 15).0, Phase::Blow);
-        assert_eq!(phase_at(g, 18, 15).0, Phase::Recovery);
-        assert_eq!(phase_at(g, 19, 15).0, Phase::Idle);
+        let g = token("Guerreira");
+        assert_eq!(phase_at(g, 14, 14), (TimingPhase::Windup, Some(1), true));
+        assert_eq!(phase_at(g, 15, 15).0, TimingPhase::Blow);
+        assert_eq!(phase_at(g, 18, 15).0, TimingPhase::Recovery);
+        assert_eq!(phase_at(g, 19, 15).0, TimingPhase::Idle);
         // a Feiticeira: Golpe no 12, Recuperação no 13, dívida no 14 e no 15
-        let f = piece("Feiticeira");
-        assert_eq!(phase_at(f, 13, 14).0, Phase::Recovery);
-        assert_eq!(phase_at(f, 15, 14).0, Phase::Debt);
+        let f = token("Feiticeira");
+        assert_eq!(phase_at(f, 13, 14).0, TimingPhase::Recovery);
+        assert_eq!(phase_at(f, 15, 14).0, TimingPhase::Debt);
         assert_eq!(free_at(f, 14), Some(16));
         // o que ainda não foi declarado aparece como livre
-        assert_eq!(phase_at(f, 17, 15).0, Phase::Idle);
-        assert_eq!(phase_at(f, 17, 16).0, Phase::Windup);
+        assert_eq!(phase_at(f, 17, 15).0, TimingPhase::Idle);
+        assert_eq!(phase_at(f, 17, 16).0, TimingPhase::Windup);
         // quem está entrando fica fora até entrar
-        assert_eq!(phase_at(piece("Bandido"), 14, 14).0, Phase::Out);
+        assert_eq!(
+            phase_at(token("Bandido"), 14, 14).0,
+            TimingPhase::OutOfCombat
+        );
     }
 
     #[test]
@@ -758,9 +790,13 @@ mod tests {
         assert_eq!(names(17), ["Lobo"]);
         // cada peça livre num quadro declara nele (nenhuma fica livre sem declarar)
         for t in TICKS {
-            for p in PIECES {
+            for p in TOKENS {
                 let (ph, _, ghost) = phase_at(p, t, t);
-                assert!(ph != Phase::Idle, "{} livre no {t} sem declarar", p.name);
+                assert!(
+                    ph != TimingPhase::Idle,
+                    "{} livre no {t} sem declarar",
+                    p.name
+                );
                 if ghost {
                     assert!(declarers(t).iter().any(|q| q.name == p.name));
                 }
@@ -769,10 +805,26 @@ mod tests {
     }
 
     #[test]
+    fn the_tie_goes_by_wits_then_dexterity_then_initiative() {
+        let base = token("Guerreira");
+        let with = |wits, alertness, dexterity, initiative| Token {
+            wits,
+            alertness,
+            dexterity,
+            initiative,
+            ..*base
+        };
+        // R+P igual (9): decide o Raciocínio; depois a Destreza; depois a iniciativa
+        assert!(declare_key(&with(3, 6, 9, 9)) < declare_key(&with(4, 5, 1, 1)));
+        assert!(declare_key(&with(4, 5, 2, 9)) < declare_key(&with(4, 5, 3, 1)));
+        assert!(declare_key(&with(4, 5, 3, 1)) < declare_key(&with(4, 5, 3, 2)));
+    }
+
+    #[test]
     fn two_blows_in_the_same_tick() {
-        let blows: Vec<&str> = PIECES
+        let blows: Vec<&str> = TOKENS
             .iter()
-            .filter(|p| phase_at(p, 17, 17).0 == Phase::Blow)
+            .filter(|p| phase_at(p, 17, 17).0 == TimingPhase::Blow)
             .map(|p| p.name)
             .collect();
         assert_eq!(blows, ["Ogro", "Arqueiro"]);

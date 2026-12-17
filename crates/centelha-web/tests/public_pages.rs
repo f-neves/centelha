@@ -1,3 +1,4 @@
+//! As páginas sem ilha da tarefa 060 (`arvore/`, `arcano/` e `mestre/`), no
 //! HTML que o gerador escreve: as contagens saem do dado e do motor, e não de
 //! número fixo.
 //! - `arvore/`: um cartão por Proeza do `caminhos.json`, cada um com o link da

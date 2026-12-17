@@ -165,6 +165,8 @@ Nomes de Caminhos, Técnicas, Artes, criaturas e lugares são texto do jogo: fic
 
 **P/G/R** (as três parcelas da Velocidade, `pgr`): o campo vira `timing`, com `windup` (Preparo), `blow` (Golpe) e `recovery` (Recuperação). Na leitura, `#[serde(rename = "pgr")]`.
 
+**A parte do tempo de uma peça** (acréscimo de 17/12/2026, do ensaio da fita do tempo, tarefa G006): o tipo é `TimingPhase`, com `windup`, `blow` e `recovery` (as do P/G/R), `idle` (livre: sem ação, e quem está livre declara no Tick; diferente da ação livre, `free_action`), `debt` (a dívida: o tempo que uma ação fora de hora, paga na Recuperação, empurra para o futuro) e `out_of_combat` (quem ainda não entrou na briga). A ação declarada é `action`.
+
 **Tamanhos:** `minusculo` `Minuscule`, `miudo` `Tiny`, `pequeno` `Small`, `medio` `Medium`, `grande` `Large`, `enorme` `Huge`, `imenso` `Immense`, `colossal` `Colossal`.
 
 **Perfis de Couraça:** `rigida` `Rigid`, `couro` `Leather`, `mole` `Soft`. **Linha de PV:** `acima` `Above`, `abaixo` `Below`.
