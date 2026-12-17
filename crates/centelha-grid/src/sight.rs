@@ -182,6 +182,26 @@ impl Sight {
         self.clear_with(from, to, |w| Self::blocks(w, from, to))
     }
 
+    /// CB3 com altura, de ponto a ponto: o raio do olho em `eye`, à altura `eye_z` (cm absolutos), ao ponto `to`
+    /// à altura `z` fica livre do chão e dos muros, com o mesmo teste que [`Sight::sees_with_height`] faz em cada
+    /// um dos 49 pontos: o chão tapa onde o raio passa abaixo dele (`Ground::shade`), o muro de altura cheia como
+    /// em [`Sight::clear`], o de base e topo só onde o raio passa entre os dois. Para a névoa, que olha um ponto
+    /// do chão de cada célula, sem montar uma peça em cada uma.
+    pub fn clear_with_height(
+        &self,
+        ground: Option<&Ground>,
+        eye: Point,
+        eye_z: i32,
+        to: Point,
+        z: i32,
+    ) -> bool {
+        let walls = |z: i32| self.clear_at(eye, eye_z, to, z);
+        match ground.filter(|g| !g.is_flat()) {
+            Some(g) => g.sees_any(eye, eye_z, to, &[z; 7], walls),
+            None => walls(z),
+        }
+    }
+
     /// Nenhum muro tapa o raio do olho em `eye`, à altura `ez` (cm absolutos), ao ponto `to` à altura `z`: o muro
     /// de altura cheia tapa como em [`Sight::clear`], e o de base e topo só onde o raio está entre os dois.
     fn clear_at(&self, eye: Point, ez: i32, to: Point, z: i32) -> bool {
@@ -562,8 +582,9 @@ fn blocks_scaled(w: &Wall, p: P, q: P, scale: i128) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::{blocks_scaled, hides_between};
+    use super::{Sight, Viewer, blocks_scaled, column_heights, hides_between};
     use crate::geometry::Point;
+    use crate::ground::{Ground, GroundLevel, Slope};
     use crate::path::Wall;
     use proptest::prelude::*;
 
@@ -632,6 +653,46 @@ mod tests {
             if want_coarse {
                 prop_assert!(got);
             }
+        }
+    }
+
+    proptest! {
+        #![proptest_config(ProptestConfig::with_cases(2048))]
+
+        // o raio de ponto a ponto monta a visão das peças: uma vê a outra se e só se, num sentido ou no outro, o
+        // raio do olho chega a algum dos 49 pontos da silhueta
+        #[test]
+        fn the_point_ray_builds_the_piece_sight(
+            (ax, ay, bx, by) in (0_i32..=1000, 0_i32..=1000, 0_i32..=1000, 0_i32..=1000),
+            (fa, fb) in (0_i32..=300, 0_i32..=300),
+            (ha, hb) in (1_i32..=400, 1_i32..=400),
+            levels in prop::collection::vec((0_i32..=1000, 1_i32..=300, 0_i32..=500, any::<bool>()), 0..4),
+            walls in prop::collection::vec((0_i32..=1000, 0_i32..=1000, 0_i32..=1000, 0_i32..=1000, 0_i32..=300, 1_i32..=300, any::<bool>()), 0..3),
+        ) {
+            let g = Ground::new(levels.iter().map(|&(x0, w, z, ramp)| {
+                let rect = vec![p(x0, 0), p(x0 + w, 0), p(x0 + w, 1000), p(x0, 1000)];
+                let slope = if ramp {
+                    Slope::Ramp { from: p(x0, 500), z_from: 0, to: p(x0 + w, 500), z_to: z }
+                } else {
+                    Slope::Flat(z)
+                };
+                GroundLevel::new(rect, slope)
+            }).collect());
+            let ws: Vec<Wall> = walls.iter().filter_map(|&(x0, y0, x1, y1, base, tall, full)| {
+                let w = Wall::new(p(x0, y0), p(x1, y1), 10).ok()?;
+                if full { Some(w) } else { w.with_heights(base, base + tall).ok() }
+            }).collect();
+            let s = Sight::new(&ws);
+            let (pa, pb) = (p(ax, ay), p(bx, by));
+            let a = Viewer { pos: pa, radius: 25, foot: fa.max(g.surface_ceil(pa)), height: ha };
+            let b = Viewer { pos: pb, radius: 25, foot: fb.max(g.surface_ceil(pb)), height: hb };
+            let one_way = |f: Viewer, t: Viewer| {
+                let hs = column_heights(t.foot, t.height);
+                s.any_column(f.pos, t.pos, t.radius, |q| {
+                    hs.iter().any(|&z| s.clear_with_height(Some(&g), f.pos, f.foot + f.height, q, z))
+                })
+            };
+            prop_assert_eq!(s.sees_with_height(Some(&g), a, b), one_way(a, b) || one_way(b, a));
         }
     }
 }
