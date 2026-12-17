@@ -14,8 +14,10 @@ pub mod area;
 pub mod error;
 pub mod geometry;
 pub mod hash;
+pub mod map;
 pub mod path;
 pub mod rules;
+pub mod sight;
 pub mod tick;
 
 pub use error::GridError;
