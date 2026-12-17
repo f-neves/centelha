@@ -127,6 +127,18 @@ fn a_wall_with_heights_hides_only_between_them() {
 }
 
 #[test]
+fn under_a_beam_growing_can_hide() {
+    // a viga de 2 m a 4,5 m no meio: os de 1,70 m se veem por baixo dela; os de 4 m, não, porque todo raio entre
+    // eles passa na altura da viga. Por isso "crescer nunca esconde" só vale sem muro com base e topo
+    let beam = Wall::new(p(500, 0), p(500, 1000), 10)
+        .and_then(|w| w.with_heights(200, 450))
+        .unwrap_or_else(|_| bad("viga"));
+    let s = Sight::new(&[beam]);
+    assert!(s.sees_with_height(None, at(0, 0, 170), at(1000, 0, 170)));
+    assert!(!s.sees_with_height(None, at(0, 0, 400), at(1000, 0, 400)));
+}
+
+#[test]
 fn lying_is_the_smallest_dimension() {
     assert_eq!(lying_height(50, 180, 170), 50);
     assert_eq!(lying_height(300, 200, 80), 80);
@@ -208,5 +220,31 @@ proptest! {
         let a = Viewer { pos: pa, radius: ra, foot: g.floor_at(pa), height: ha };
         let b = Viewer { pos: pb, radius: rb, foot: g.floor_at(pb), height: hb };
         prop_assert!(open().sees_with_height(Some(&g), a, b));
+    }
+
+    // a resposta é a mesma trocando as duas peças: basta uma ver a outra
+    #[test]
+    fn swapping_the_pieces_gives_the_same(
+        (ax, ay, bx, by) in (0_i32..=1000, 0_i32..=1000, 0_i32..=1000, 0_i32..=1000),
+        (fa, fb) in (0_i32..=300, 0_i32..=300),
+        (ha, hb) in (1_i32..=400, 1_i32..=400),
+        levels in prop::collection::vec((0_i32..=1000, 1_i32..=300, 0_i32..=500, any::<bool>()), 0..4),
+        walls in prop::collection::vec((0_i32..=1000, 0_i32..=1000, 0_i32..=1000, 0_i32..=1000, 0_i32..=300, 1_i32..=300), 0..3),
+    ) {
+        let g = Ground::new(levels.iter().map(|&(x0, w, z, ramp)| {
+            let slope = if ramp {
+                Slope::Ramp { from: p(x0, 500), z_from: 0, to: p(x0 + w, 500), z_to: z }
+            } else {
+                Slope::Flat(z)
+            };
+            GroundLevel::new(rect(x0, 0, x0 + w, 1000), slope)
+        }).collect());
+        let ws: Vec<Wall> = walls.iter().filter_map(|&(x0, y0, x1, y1, base, tall)| {
+            Wall::new(p(x0, y0), p(x1, y1), 10).and_then(|w| w.with_heights(base, base + tall)).ok()
+        }).collect();
+        let s = Sight::new(&ws);
+        let a = Viewer { pos: p(ax, ay), radius: 25, foot: fa, height: ha };
+        let b = Viewer { pos: p(bx, by), radius: 25, foot: fb, height: hb };
+        prop_assert_eq!(s.sees_with_height(Some(&g), a, b), s.sees_with_height(Some(&g), b, a));
     }
 }

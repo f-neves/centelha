@@ -349,6 +349,375 @@ impl GroundLevel {
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Ground {
     levels: Vec<GroundLevel>,
+    /// A grade dos limites do chão, montada com os níveis: só poupa conta da visão, nunca muda a resposta.
+    bounds: Bounds,
+}
+
+/// Quantas células a grade dos limites tem, no máximo (com a folga): 16.384, 128 KB (dois `i32` por célula).
+const BOUNDS_CELLS: i64 = 16_384;
+/// O lado mínimo da célula da grade dos limites, em cm.
+const BOUNDS_SIDE_MIN: i64 = 20;
+
+/// A grade dos limites do chão: em cada célula quadrada fechada de lado `side`, a altura do chão (a exata, a da
+/// visão) fica entre `lo` e `hi`. A grade cobre a caixa de todos os níveis com uma célula de folga de cada lado,
+/// então uma célula fora dela não encosta em nenhum nível e tem o chão em 0.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+struct Bounds {
+    x0: i64,
+    y0: i64,
+    side: i64,
+    nx: i64,
+    ny: i64,
+    lo: Vec<i32>,
+    hi: Vec<i32>,
+    /// O maior `hi` (no mínimo 0, o chão fora da grade): nenhum ponto do chão fica acima dele.
+    peak: i32,
+}
+
+impl Bounds {
+    /// Monta a grade. Numa célula, o chão é o do nível de maior índice que contém o ponto, ou 0. Os níveis vão do
+    /// último ao primeiro: a borda de um nível que encosta na célula põe a altura dele nos limites; um nível que
+    /// cobre a célula inteira (nenhuma borda dele encosta e o centro está dentro) também, e os de índice menor
+    /// deixam de valer ali. Célula que nenhum nível cobre inteira também tem chão 0 em algum ponto, ou pode ter.
+    /// A borda é marcada com folga (pedaços do lado de no máximo uma célula, arredondados, com a caixa alargada),
+    /// e marcar a mais só afrouxa os limites.
+    fn new(levels: &[GroundLevel]) -> Self {
+        // o nível sem vértice não contém ponto nenhum: fica de fora da grade
+        let Some(first) = levels.iter().find(|l| !l.polygon.is_empty()) else {
+            return Self::default();
+        };
+        let (mut bx0, mut by0, mut bx1, mut by1) = first.bbox;
+        for l in levels.iter().filter(|l| !l.polygon.is_empty()) {
+            bx0 = bx0.min(l.bbox.0);
+            by0 = by0.min(l.bbox.1);
+            bx1 = bx1.max(l.bbox.2);
+            by1 = by1.max(l.bbox.3);
+        }
+        // o menor lado com as células (e a folga) dentro do teto, par, para o centro da célula cair num inteiro
+        let (w, h) = (
+            i64::from(bx1) - i64::from(bx0),
+            i64::from(by1) - i64::from(by0),
+        );
+        // a grade tem `w / s + 3` colunas: a folga de cada lado e a célula do resto
+        let count = |s: i64| (w / s + 3) * (h / s + 3);
+        let mut top = BOUNDS_SIDE_MIN;
+        while count(top) > BOUNDS_CELLS {
+            top *= 2;
+        }
+        let mut low = top / 2;
+        // `count(low) > teto` ou `low` abaixo do mínimo; `count(top) <= teto`
+        while top - low > 1 {
+            let m = low + (top - low) / 2;
+            if m >= BOUNDS_SIDE_MIN && count(m) <= BOUNDS_CELLS {
+                top = m;
+            } else {
+                low = m;
+            }
+        }
+        let side = top + top % 2;
+        let (x0, y0) = (i64::from(bx0) - side, i64::from(by0) - side);
+        let nx = (i64::from(bx1) - x0) / side + 2;
+        let ny = (i64::from(by1) - y0) / side + 2;
+        let cells = usize::try_from(nx * ny).unwrap_or(0);
+        let mut g = Self {
+            x0,
+            y0,
+            side,
+            nx,
+            ny,
+            lo: vec![i32::MAX; cells],
+            hi: vec![i32::MIN; cells],
+            peak: 0,
+        };
+        let mut covered = vec![false; cells];
+        let mut mark = vec![usize::MAX; cells];
+        // a próxima célula livre (não coberta) a partir de cada uma, com a sentinela no fim
+        let mut next: Vec<usize> = (0..=cells).collect();
+        let mut floors: Vec<i64> = Vec::new();
+        for (li, l) in levels.iter().enumerate().rev() {
+            if l.polygon.is_empty() {
+                continue;
+            }
+            let (zmin, zmax) = match l.slope {
+                Slope::Flat(z) => (z, z),
+                Slope::Ramp { z_from, z_to, .. } => (z_from.min(z_to), z_from.max(z_to)),
+            };
+            let n = l.polygon.len();
+            // a borda
+            for i in 0..n {
+                let (p, q) = (l.polygon[i], l.polygon[(i + 1) % n]);
+                let (px, py) = (i64::from(p.x()), i64::from(p.y()));
+                let (dx, dy) = (i64::from(q.x()) - px, i64::from(q.y()) - py);
+                // em pedaços de no máximo uma célula em cada eixo, com as pontas exatas vezes `k`: as células
+                // fechadas que encostam na caixa de cada pedaço
+                let k = dx.abs().max(dy.abs()) / side + 1;
+                let ks = k * side;
+                let cells_of = |a: i64, b: i64, n: i64| {
+                    let (lo, hi) = (a.min(b), a.max(b));
+                    (
+                        (-((-lo).div_euclid(ks)) - 1).clamp(0, n - 1),
+                        hi.div_euclid(ks).clamp(0, n - 1),
+                    )
+                };
+                for j in 0..k {
+                    let (cx0, cx1) =
+                        cells_of((px - x0) * k + dx * j, (px - x0) * k + dx * (j + 1), nx);
+                    let (cy0, cy1) =
+                        cells_of((py - y0) * k + dy * j, (py - y0) * k + dy * (j + 1), ny);
+                    for cy in cy0..=cy1 {
+                        for cx in cx0..=cx1 {
+                            let c = g.index(cx, cy);
+                            mark[c] = li;
+                            if !covered[c] {
+                                g.lo[c] = g.lo[c].min(zmin);
+                                g.hi[c] = g.hi[c].max(zmax);
+                            }
+                        }
+                    }
+                }
+            }
+            // as células inteiras dentro, linha a linha pelo centro: a paridade dos lados que cruzam a reta do
+            // centro à direita dele. Numa célula sem borda marcada, o cruzamento fica fora dela, à esquerda ou à
+            // direita, e basta o piso dele para saber de que lado: a célula de borda direita `r` tem à direita os
+            // cruzamentos de piso `>= r`. Cada célula coberta sai da lista das livres (`next`), e cada linha só
+            // anda pelas livres
+            let (bx0, by0, bx1, by1) = l.bbox;
+            let (cx0, cx1) = g.span(i64::from(bx0) - x0, i64::from(bx1) - x0, nx);
+            let (cy0, cy1) = g.span(i64::from(by0) - y0, i64::from(by1) - y0, ny);
+            for cy in cy0..=cy1 {
+                let yc = y0 + cy * side + side / 2;
+                floors.clear();
+                for i in 0..n {
+                    let (c, d) = (l.polygon[i], l.polygon[(i + 1) % n]);
+                    let (cx, cyy, dx, dyy) = (
+                        i64::from(c.x()),
+                        i64::from(c.y()),
+                        i64::from(d.x()),
+                        i64::from(d.y()),
+                    );
+                    if (cyy > yc) != (dyy > yc) {
+                        // x = cx + (yc - cy)·(dx - cx) / (dy - cy), com o denominador positivo
+                        let (mut num, mut den) = ((yc - cyy) * (dx - cx), dyy - cyy);
+                        if den < 0 {
+                            (num, den) = (-num, -den);
+                        }
+                        floors.push(cx + num.div_euclid(den));
+                    }
+                }
+                floors.sort_unstable();
+                let len = floors.len();
+                // as células com `k` cruzamentos à esquerda (bordas direitas `r` em `(f[k-1], f[k]]`) ficam dentro
+                // quando sobram ímpares à direita
+                for k in 0..len {
+                    if (len - k).is_multiple_of(2) {
+                        continue;
+                    }
+                    let first = if k == 0 {
+                        cx0
+                    } else {
+                        // a menor célula com a borda direita acima de f[k-1]
+                        (floors[k - 1] - x0).div_euclid(side).max(cx0)
+                    };
+                    let last = ((floors[k] - x0).div_euclid(side) - 1).min(cx1);
+                    if first > last {
+                        continue;
+                    }
+                    let end = g.index(last, cy);
+                    let mut c = find(&mut next, g.index(first, cy));
+                    while c <= end {
+                        if mark[c] != li {
+                            g.lo[c] = g.lo[c].min(zmin);
+                            g.hi[c] = g.hi[c].max(zmax);
+                            covered[c] = true;
+                            next[c] = c + 1;
+                        }
+                        c = find(&mut next, c + 1);
+                    }
+                }
+            }
+        }
+        for c in 0..cells {
+            if !covered[c] {
+                g.lo[c] = g.lo[c].min(0);
+                g.hi[c] = g.hi[c].max(0);
+            }
+            g.peak = g.peak.max(g.hi[c]);
+        }
+        g
+    }
+
+    /// As células (de 0 a `n - 1`) que encostam no intervalo fechado `[a, b]`, medido da origem da grade, com
+    /// uma de folga para baixo.
+    fn span(&self, a: i64, b: i64, n: i64) -> (i64, i64) {
+        (
+            (a.div_euclid(self.side) - 1).clamp(0, n - 1),
+            b.div_euclid(self.side).clamp(0, n - 1),
+        )
+    }
+
+    fn index(&self, cx: i64, cy: i64) -> usize {
+        usize::try_from(cy * self.nx + cx).unwrap_or(0)
+    }
+
+    /// Os limites da célula `(cx, cy)`; fora da grade, o chão é 0.
+    fn at(&self, cx: i64, cy: i64) -> (i32, i32) {
+        if (0..self.nx).contains(&cx) && (0..self.ny).contains(&cy) {
+            let c = self.index(cx, cy);
+            (self.lo[c], self.hi[c])
+        } else {
+            (0, 0)
+        }
+    }
+
+    /// Para cada altura `zs[i]`: `Some(false)` se o raio do olho (`eye`, `ez`) ao ponto (`to`, `zs[i]`) passa
+    /// abaixo do limite de baixo de alguma célula onde está (logo, abaixo do chão), `Some(true)` se fica no
+    /// limite de cima ou acima em todas as células por onde passa (logo, nunca abaixo do chão), e `None` se a
+    /// grade não decide. Anda pelo raio em ordem e para quando todas as alturas ficam tapadas.
+    fn verdict(&self, eye: Point, ez: i32, to: Point, zs: &[i32; 7]) -> [Option<bool>; 7] {
+        let (ex, ey) = (i64::from(eye.x()), i64::from(eye.y()));
+        let (dx, dy) = (i64::from(to.x()) - ex, i64::from(to.y()) - ey);
+        let ez = i128::from(ez);
+        let mut hidden = [false; 7];
+        let mut unsure = [false; 7];
+        let side = self.side.max(1);
+        // a altura do raio é linear em t: a menor de um pedaço fica numa ponta dele. Abaixo do limite de baixo,
+        // tapa; abaixo do de cima, a grade não decide
+        let look = |enter: (i128, i128),
+                    exit: (i128, i128),
+                    (glo, ghi): (i32, i32),
+                    hidden: &mut [bool; 7],
+                    unsure: &mut [bool; 7]| {
+            for (i, &z) in zs.iter().enumerate() {
+                let slope = i128::from(z) - ez;
+                let (n, d) = if slope >= 0 { enter } else { exit };
+                let h = ez * d + slope * n;
+                if h < i128::from(glo) * d {
+                    hidden[i] = true;
+                }
+                if h < i128::from(ghi) * d {
+                    unsure[i] = true;
+                }
+            }
+        };
+        // o raio cortado na caixa da grade, `[t_in, t_out]`; fora dela (a borda incluída) nenhuma célula encosta
+        // num nível e o chão é 0, num pedaço só de cada lado
+        let inside = (self.nx > 0 && self.ny > 0)
+            .then(|| {
+                let (bx1, by1) = (self.x0 + self.nx * side, self.y0 + self.ny * side);
+                let x = clip(ex, dx, self.x0, bx1)?;
+                let y = clip(ey, dy, self.y0, by1)?;
+                let t_in = max_frac(max_frac(x.0, y.0), (0, 1));
+                let t_out = min_frac(min_frac(x.1, y.1), (1, 1));
+                (t_in.0 * t_out.1 <= t_out.0 * t_in.1).then_some((t_in, t_out))
+            })
+            .flatten();
+        let Some((t_in, t_out)) = inside else {
+            look((0, 1), (1, 1), (0, 0), &mut hidden, &mut unsure);
+            return finish(hidden, unsure);
+        };
+        // só quando o raio sai mesmo da caixa: `t_in` e `t_out` ficam então na borda dela, onde o chão é 0
+        if t_in.0 > 0 {
+            look((0, 1), t_in, (0, 0), &mut hidden, &mut unsure);
+        }
+        if t_out.0 < t_out.1 {
+            look(t_out, (1, 1), (0, 0), &mut hidden, &mut unsure);
+        }
+        // as células por onde o raio passa, em ordem (a do olho é a do piso das coordenadas dele). Em cada uma, o
+        // pedaço `[enter, exit]` de `t`; o próximo corte com uma reta da grade em x é `tx = nx / |dx|`, e em y,
+        // `ty = ny / |dy|`. Todo ponto do raio fica na célula fechada do pedaço que o contém
+        // a primeira é a do piso das coordenadas do ponto em `t_in`
+        let floor_at_t = |e: i64, d: i64, o: i64| {
+            let (n, q) = t_in;
+            i64::try_from(
+                (i128::from(e - o) * q + i128::from(d) * n).div_euclid(q * i128::from(side)),
+            )
+            .unwrap_or(i64::MIN)
+        };
+        let (mut cx, mut cy) = (floor_at_t(ex, dx, self.x0), floor_at_t(ey, dy, self.y0));
+        let next_line = |e: i64, o: i64, c: i64, d: i64| -> i64 {
+            if d > 0 {
+                o + (c + 1) * side - e
+            } else {
+                e - (o + c * side)
+            }
+        };
+        let (adx, ady) = (i128::from(dx.abs()), i128::from(dy.abs()));
+        let mut tx = (dx != 0).then(|| i128::from(next_line(ex, self.x0, cx, dx)));
+        let mut ty = (dy != 0).then(|| i128::from(next_line(ey, self.y0, cy, dy)));
+        let mut enter = t_in;
+        loop {
+            // a saída: o menor entre tx, ty e o fim na caixa
+            let mut exit = t_out;
+            if let Some(n) = tx {
+                exit = min_frac(exit, (n, adx));
+            }
+            if let Some(n) = ty {
+                exit = min_frac(exit, (n, ady));
+            }
+            look(enter, exit, self.at(cx, cy), &mut hidden, &mut unsure);
+            if exit.0 * t_out.1 == t_out.0 * exit.1 || hidden.iter().all(|&h| h) {
+                break;
+            }
+            // passa para a célula vizinha pela reta que o raio cruza (pelas duas, na quina)
+            let at_x = tx.is_some_and(|n| n * exit.1 == exit.0 * adx);
+            let at_y = ty.is_some_and(|n| n * exit.1 == exit.0 * ady);
+            if at_x {
+                cx += dx.signum();
+                tx = tx.map(|n| n + i128::from(side));
+            }
+            if at_y {
+                cy += dy.signum();
+                ty = ty.map(|n| n + i128::from(side));
+            }
+            enter = exit;
+        }
+        finish(hidden, unsure)
+    }
+}
+
+/// A decisão da grade para cada altura: tapada, sem decisão, ou à vista.
+fn finish(hidden: [bool; 7], unsure: [bool; 7]) -> [Option<bool>; 7] {
+    core::array::from_fn(|i| {
+        if hidden[i] {
+            Some(false)
+        } else if unsure[i] {
+            None
+        } else {
+            Some(true)
+        }
+    })
+}
+
+/// O intervalo de `t` (frações `(n, d)` com `d > 0`) em que `a + d·t` fica em `[lo, hi]`; com `d = 0`, todo `t`
+/// ou nenhum.
+fn clip(a: i64, d: i64, lo: i64, hi: i64) -> Option<((i128, i128), (i128, i128))> {
+    let (a, d, lo, hi) = (i128::from(a), i128::from(d), i128::from(lo), i128::from(hi));
+    if d == 0 {
+        (lo <= a && a <= hi).then_some(((0, 1), (1, 1)))
+    } else if d > 0 {
+        Some(((lo - a, d), (hi - a, d)))
+    } else {
+        Some(((a - hi, -d), (a - lo, -d)))
+    }
+}
+
+fn max_frac(p: (i128, i128), q: (i128, i128)) -> (i128, i128) {
+    if p.0 * q.1 >= q.0 * p.1 { p } else { q }
+}
+
+/// A próxima célula livre a partir de `c` na lista `next` (cada célula aponta para si, se livre, ou para uma
+/// adiante), encurtando o caminho.
+fn find(next: &mut [usize], mut c: usize) -> usize {
+    while next[c] != c {
+        let n = next[next[c]];
+        next[c] = n;
+        c = n;
+    }
+    c
+}
+
+fn min_frac(p: (i128, i128), q: (i128, i128)) -> (i128, i128) {
+    if p.0 * q.1 <= q.0 * p.1 { p } else { q }
 }
 
 /// Por que o caminho não sobe ou não desce.
@@ -447,7 +816,8 @@ pub(crate) struct Marks {
 impl Ground {
     /// O chão com os níveis dados.
     pub fn new(levels: Vec<GroundLevel>) -> Self {
-        Self { levels }
+        let bounds = Bounds::new(&levels);
+        Self { levels, bounds }
     }
 
     /// Os níveis, na ordem.
@@ -875,6 +1245,53 @@ impl Ground {
         })
     }
 
+    /// Se alguma das alturas `zs` da coluna de `to` fica à vista do olho pelo chão e passa em `accept` (os
+    /// muros, para a visão): o mesmo que `zs.iter().any(|&z| self.shade(eye, eye_z, to).sees(z) && accept(z))`,
+    /// com `accept` sem efeito. Primeiro sem conta, as alturas cujo raio nunca desce abaixo do chão mais alto;
+    /// depois pela grade dos limites (o raio passa abaixo do limite de baixo de alguma célula, e fica tapado, ou
+    /// fica no de cima ou acima em todas, e fica à vista); e só pela varredura quando a grade não decide. O raio
+    /// do olho ao ponto fica à vista se não passa abaixo do chão em nenhum ponto, que é a conta do `shade`.
+    pub fn sees_any(
+        &self,
+        eye: Point,
+        eye_z: i32,
+        to: Point,
+        zs: &[i32; 7],
+        accept: impl Fn(i32) -> bool,
+    ) -> bool {
+        if self.levels.is_empty() || eye == to {
+            return zs.iter().any(|&z| accept(z));
+        }
+        let mut done = [false; 7];
+        for (i, &z) in zs.iter().enumerate() {
+            if eye_z.min(z) >= self.bounds.peak {
+                if accept(z) {
+                    return true;
+                }
+                done[i] = true;
+            }
+        }
+        if done.iter().all(|&d| d) {
+            return false;
+        }
+        let v = self.bounds.verdict(eye, eye_z, to, zs);
+        for (i, &z) in zs.iter().enumerate() {
+            if !done[i] && v[i].is_some() {
+                if v[i] == Some(true) && accept(z) {
+                    return true;
+                }
+                done[i] = true;
+            }
+        }
+        if done.iter().all(|&d| d) {
+            return false;
+        }
+        let shade = self.shade(eye, eye_z, to);
+        zs.iter()
+            .zip(done)
+            .any(|(&z, d)| !d && shade.sees(z) && accept(z))
+    }
+
     /// CB3 com altura: o que o chão tapa na coluna vertical em `to`, vista do olho em `eye` à altura `eye_z` (cm
     /// absolutos). O raio do olho a um ponto `z` da coluna é barrado se, em algum ponto do caminho, passa abaixo
     /// do chão; tocar a superfície não barra. O chão aqui é o exato, sem o arredondamento de `floor_at`: cada
@@ -1152,6 +1569,199 @@ mod tests {
             }
             for (j, w) in s.cuts.windows(2).enumerate() {
                 prop_assert_eq!(s.between[j], inside_at(a, b, mid(w[0], w[1]), &poly), "pedaço {}", j);
+            }
+        }
+    }
+
+    /// Um nível sorteado num campo de 30 m: retângulo, pente (dentes em cima), rampa ou polígono qualquer.
+    fn shape(kind: u8, (x, y, w, h): (i32, i32, i32, i32), z: i32, zt: i32, n: i32) -> GroundLevel {
+        let (w, h) = (w.max(4), h.max(4));
+        let rect = vec![p(x, y), p(x + w, y), p(x + w, y + h), p(x, y + h)];
+        match kind % 5 {
+            // o nível sem vértice, que não contém nada
+            4 => GroundLevel::new(Vec::new(), Slope::Flat(z)),
+            0 => GroundLevel::new(rect, Slope::Flat(z)),
+            1 => {
+                let teeth = n.clamp(1, 40);
+                let tw = (w / (2 * teeth)).max(1);
+                let mut poly = vec![p(x, y), p(x + 2 * teeth * tw, y)];
+                for j in (0..2 * teeth).rev() {
+                    let top = if j % 2 == 0 { y + h } else { y + h / 2 };
+                    poly.push(p(x + (j + 1) * tw, top));
+                    poly.push(p(x + j * tw, top));
+                }
+                GroundLevel::new(poly, Slope::Flat(z))
+            }
+            2 => GroundLevel::new(
+                rect,
+                Slope::Ramp {
+                    from: p(x + w / 4, y),
+                    z_from: z,
+                    to: p(x + w - w / 4, y + n),
+                    z_to: zt,
+                },
+            ),
+            _ => GroundLevel::new(
+                vec![
+                    p(x, y),
+                    p(x + w, y + n),
+                    p(x + w / 2, y + h),
+                    p(x + n, y + h / 3),
+                ],
+                Slope::Flat(z),
+            ),
+        }
+    }
+
+    // um nível sem vértice não contém ponto nenhum, nem quebra a grade; com um nível pequeno num campo grande,
+    // o raio fora da caixa da grade é um pedaço só
+    #[test]
+    fn a_level_without_vertices_is_left_out() {
+        let empty = GroundLevel::new(Vec::new(), Slope::Flat(500));
+        let g = Ground::new(vec![empty.clone()]);
+        assert_eq!(g.bounds.nx, 0);
+        assert_eq!(g.floor_at(p(10, 10)), 0);
+        let zs = [10, 20, 30, 40, 50, 60, 70];
+        assert!(g.sees_any(p(0, 0), 100, p(30000, 0), &zs, |_| true));
+        let small = GroundLevel::new(
+            vec![p(15000, -100), p(15200, -100), p(15200, 100), p(15000, 100)],
+            Slope::Flat(300),
+        );
+        let g = Ground::new(vec![empty, small]);
+        assert_eq!(
+            g.bounds.verdict(p(0, 0), 100, p(30000, 0), &zs),
+            [Some(false); 7]
+        );
+        assert_eq!(
+            g.bounds.verdict(p(0, 500), 100, p(30000, 500), &zs),
+            [Some(true); 7]
+        );
+        assert!(!g.sees_any(p(0, 0), 100, p(30000, 0), &zs, |_| true));
+    }
+
+    // a grade nunca passa do teto de células, nem nos mapas mais largos ou mais finos
+    #[test]
+    fn the_grid_stays_under_its_cap() {
+        for (w, h) in [
+            (65_534, 65_534),
+            (116, 63_392),
+            (63_392, 116),
+            (1, 1),
+            (40, 65_534),
+            (20_000, 333),
+        ] {
+            let g = Ground::new(vec![GroundLevel::new(
+                vec![
+                    p(-32_767, -32_767),
+                    p(-32_767 + w, -32_767),
+                    p(-32_767 + w, -32_767 + h),
+                    p(-32_767, -32_767 + h),
+                ],
+                Slope::Flat(10),
+            )]);
+            let b = &g.bounds;
+            assert!(b.nx * b.ny <= 16_384, "{w} x {h}: {} x {}", b.nx, b.ny);
+            assert_eq!(usize::try_from(b.nx * b.ny).ok(), Some(b.lo.len()));
+            assert!(b.side >= 20 && b.side % 2 == 0);
+        }
+    }
+
+    fn field() -> impl Strategy<Value = Ground> {
+        prop::collection::vec(
+            (
+                any::<u8>(),
+                (0_i32..3000, 0_i32..3000, 0_i32..3000, 0_i32..3000),
+                -300_i32..=300,
+                -300_i32..=300,
+                0_i32..60,
+            ),
+            1..12,
+        )
+        .prop_map(|v| {
+            Ground::new(
+                v.into_iter()
+                    .map(|(k, r, z, zt, n)| shape(k, r, z, zt, n))
+                    .collect(),
+            )
+        })
+    }
+
+    proptest! {
+        #![proptest_config(ProptestConfig::with_cases(512))]
+
+        // a grade dos limites: o chão exato em todo ponto fica entre os limites de cada célula fechada que o contém
+        #[test]
+        fn the_bounds_hold_the_ground(
+            g in field(),
+            pts in prop::collection::vec((-100_i32..6100, -100_i32..6100), 64),
+        ) {
+            let b = &g.bounds;
+            let t = Param { n: 0, d: 1 };
+            let all: Vec<usize> = (0..g.levels.len()).collect();
+            // sem grade (só níveis sem vértice), o chão é 0 em toda parte
+            if b.nx == 0 {
+                for &(x, y) in &pts {
+                    prop_assert_eq!(g.floor_at(p(x, y)), 0);
+                }
+                return Ok(());
+            }
+            // os pontos sorteados, os vértices e as quinas das células perto deles
+            let mut probe: Vec<Point> = pts.iter().map(|&(x, y)| p(x, y)).collect();
+            probe.extend(g.levels.iter().flat_map(|l| l.polygon.iter().copied()));
+            for &(x, y) in &pts {
+                let (cx, cy) = ((i64::from(x) - b.x0).div_euclid(b.side), (i64::from(y) - b.y0).div_euclid(b.side));
+                let (qx, qy) = (b.x0 + cx * b.side, b.y0 + cy * b.side);
+                if let (Ok(qx), Ok(qy)) = (i32::try_from(qx), i32::try_from(qy)) {
+                    probe.push(p(qx, qy));
+                }
+            }
+            for q in probe {
+                let (num, den) = g.z_exact(g.level_at(&all, q, q, t), q, q, t);
+                prop_assert!(den > 0);
+                let (rx, ry) = (i64::from(q.x()) - b.x0, i64::from(q.y()) - b.y0);
+                let cxs = [rx.div_euclid(b.side), (rx - 1).div_euclid(b.side)];
+                let cys = [ry.div_euclid(b.side), (ry - 1).div_euclid(b.side)];
+                for &cx in &cxs {
+                    for &cy in &cys {
+                        // a célula fechada contém o ponto
+                        if rx < cx * b.side || rx > (cx + 1) * b.side || ry < cy * b.side || ry > (cy + 1) * b.side {
+                            continue;
+                        }
+                        let (lo, hi) = b.at(cx, cy);
+                        prop_assert!(
+                            i128::from(lo) * den <= num && num <= i128::from(hi) * den,
+                            "ponto {:?} na célula {},{}: chão {}/{} fora de [{}, {}]", q, cx, cy, num, den, lo, hi
+                        );
+                    }
+                }
+            }
+        }
+
+        // a visão pela grade dá o mesmo que pela varredura, altura por altura
+        #[test]
+        fn the_bounds_see_like_the_sweep(
+            g in field(),
+            rays in prop::collection::vec(((-100_i32..6100, -100_i32..6100), (-100_i32..6100, -100_i32..6100), -350_i32..450, prop::array::uniform7(-350_i32..450)), 16),
+        ) {
+            for ((ax, ay), (bx, by), ez, zs) in rays {
+                let (eye, to) = (p(ax, ay), p(bx, by));
+                let shade = g.shade(eye, ez, to);
+                let sees = |z: i32| eye == to || shade.sees(z);
+                // o que a grade decide é o que a varredura diz
+                if eye != to {
+                    let v = g.bounds.verdict(eye, ez, to, &zs);
+                    for i in 0..7 {
+                        if let Some(b) = v[i] {
+                            prop_assert_eq!(b, sees(zs[i]), "altura {} de {:?}: {:?} {} {:?} {:?}", i, zs, eye, ez, to, shade);
+                        }
+                    }
+                }
+                // e `sees_any`, com cada subconjunto das alturas aceito pelos muros, dá o mesmo que a varredura
+                for mask in [0_u32, 1, 0x7f, 0x40, 0x2a, 0x15, 0x08] {
+                    let accept = |z: i32| zs.iter().enumerate().any(|(i, &w)| w == z && mask >> i & 1 == 1);
+                    let want = zs.iter().any(|&z| sees(z) && accept(z));
+                    prop_assert_eq!(g.sees_any(eye, ez, to, &zs, accept), want, "máscara {:#x}", mask);
+                }
             }
         }
     }
