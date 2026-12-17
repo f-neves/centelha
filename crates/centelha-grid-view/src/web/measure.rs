@@ -446,10 +446,14 @@ fn report(a: &App) -> String {
     let o = |v: Option<f64>| v.map_or_else(|| "sem dado".to_owned(), ms);
     let _ = writeln!(
         out,
-        "6. Abertura (do início da navegação): programas ligados em {} ms; primeiro quadro em {} ms; mapa cheio em {} ms; ilustrações em {} ms",
+        "6. Abertura (do início da navegação): programas ligados em {} ms; primeiro quadro em {} ms; mapa cheio {}; ilustrações em {} ms",
         o(t.linked),
         o(t.first_frame),
-        o(t.map_full),
+        if a.map_src.is_empty() {
+            "sem imagem (a sala de teste)".to_owned()
+        } else {
+            format!("em {} ms", o(t.map_full))
+        },
         o(t.arts_full),
     );
     let long = LONG.with(|l| l.borrow().clone());

@@ -51,7 +51,7 @@ pub struct Region {
 }
 
 impl Region {
-    const fn flat(x0: f32, z0: f32, x1: f32, z1: f32, h: f32) -> Self {
+    pub(crate) const fn flat(x0: f32, z0: f32, x1: f32, z1: f32, h: f32) -> Self {
         Self {
             x0,
             z0,
@@ -90,6 +90,9 @@ pub struct Wall {
     pub base: f32,
     pub height: f32,
     pub thickness: f32,
+    /// Tapa a visão e a área (CB3, CB7). O muro da sala com `tapa: false` (uma grade, um parapeito) só barra o
+    /// caminho.
+    pub hides: bool,
 }
 
 /// O tamanho de uma ilustração, em pixels, e o nome da criatura.
@@ -173,6 +176,9 @@ pub type Ledge = ((f32, f32), (f32, f32));
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct Scene {
+    /// O tamanho do mapa, em metros (largura em x, altura em z).
+    pub width: f32,
+    pub height: f32,
     pub regions: Vec<Region>,
     pub walls: Vec<Wall>,
     /// As beiras que barram o caminho: as das plataformas (menos onde a rampa chega) e os lados das rampas.
@@ -275,6 +281,7 @@ fn walls(regions: &[Region], rng: &mut Lcg) -> Vec<Wall> {
             base: height_at(regions, mid.0, mid.1),
             height,
             thickness: 0.2,
+            hides: true,
         });
     };
     // As salas: 18 salas de 3,2 m, cada lado em dois trechos com uma porta no meio, dois deles rachados (180 trechos), com 1,6 m de
@@ -380,6 +387,7 @@ fn sides(regions: &[Region]) -> Vec<Wall> {
                 base: under,
                 height: r.h0 - under,
                 thickness: 0.02,
+                hides: false,
             });
         }
     }
@@ -496,7 +504,14 @@ pub fn foot(regions: &[Region], cm: (i32, i32)) -> Vec3 {
     Vec3::new(x, height_at(regions, x, z), z)
 }
 
-fn piece(regions: &[Region], x: f32, z: f32, facing: f32, layer: u32, art: &Art) -> Piece {
+pub(crate) fn piece(
+    regions: &[Region],
+    x: f32,
+    z: f32,
+    facing: f32,
+    layer: u32,
+    art: &Art,
+) -> Piece {
     let (w, h) = art_size(art.width, art.height);
     let cm = (
         libm::roundf(x * 100.0) as i32,
@@ -522,7 +537,7 @@ pub const CLOSE_REACH_CM: i32 = 100;
 
 /// Os corpos de teste do Tick (CB5), fixos pelo índice: lados alternados (o jogador nas pares, a primeira
 /// incluída), uma peça caída, FAH de 100 a 300 com um par de inimigos empatado, e uma peça de alcance 2 m.
-fn bodies(pieces: &mut [Piece]) {
+pub(crate) fn bodies(pieces: &mut [Piece]) {
     for (i, p) in pieces.iter_mut().enumerate() {
         p.side = (i % 2) as u32;
         p.lift = 100 + ((i as u32 * 73) % 201);
@@ -576,6 +591,8 @@ pub fn fixed(count: usize, arts: &[Art]) -> Scene {
     }
     bodies(&mut pieces);
     Scene {
+        width: MAP_W,
+        height: MAP_H,
         regions,
         walls,
         ledges,
@@ -594,6 +611,8 @@ pub fn single_card(art: &Art) -> Scene {
     let regions = vec![Region::flat(0.0, 0.0, MAP_W, MAP_H, 0.0)];
     let card = piece(&regions, MAP_W * 0.5, MAP_H * 0.5, 0.0, 0, art);
     Scene {
+        width: MAP_W,
+        height: MAP_H,
         regions,
         walls: Vec::new(),
         ledges: Vec::new(),

@@ -11,6 +11,7 @@ pub mod math;
 pub mod mesh;
 pub mod num;
 pub mod pick;
+pub mod sala;
 pub mod scene;
 pub mod tick;
 pub mod vision;

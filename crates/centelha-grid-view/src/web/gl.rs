@@ -16,7 +16,7 @@ use web_sys::{
 use super::shaders::{self, source};
 use crate::camera::Camera;
 use crate::mesh::{self, Bytes};
-use crate::scene::{AreaShape, FRAME, MAP_H, MAP_W, Scene};
+use crate::scene::{AreaShape, FRAME, Scene};
 
 /// `COMPLETION_STATUS_KHR` do `KHR_parallel_shader_compile` (registro da Khronos).
 const COMPLETION_STATUS_KHR: u32 = 0x91B1;
@@ -113,6 +113,8 @@ pub(crate) struct Renderer {
     art_mips: bool,
     /// A névoa fica presa na unidade 2 (RG8: a névoa e o terreno difícil); reescrita quando a visão muda.
     tex_fog: WebGlTexture,
+    /// O tamanho do mapa em metros (a névoa e a imagem cobrem o mapa inteiro).
+    map_m: (f32, f32),
     area_locs: Option<(
         WebGlUniformLocation,
         WebGlUniformLocation,
@@ -320,7 +322,7 @@ impl Renderer {
         let mut bytes_tex = f64::from(layer) * f64::from(layer) * 4.0 * layers as f64 * 4.0 / 3.0;
         gl.active_texture(G::TEXTURE2);
         let tex_fog = texture(gl, G::TEXTURE_2D, G::LINEAR)?;
-        let (w, h) = crate::fog::size();
+        let (w, h) = crate::fog::size(scene);
         gl.tex_storage_2d(G::TEXTURE_2D, 1, G::RG8, w as i32, h as i32);
         gl.pixel_storei(G::UNPACK_ALIGNMENT, 1);
         gl.tex_sub_image_2d_with_i32_and_i32_and_u32_and_type_and_opt_u8_array(
@@ -332,7 +334,7 @@ impl Renderer {
             h as i32,
             G::RG,
             G::UNSIGNED_BYTE,
-            Some(&crate::fog::texels(&scene.difficult, fog)),
+            Some(&crate::fog::texels(scene, fog)),
         )?;
         gl.pixel_storei(G::UNPACK_ALIGNMENT, 4);
         bytes_tex += (w * h * 2) as f64 + 4.0;
@@ -360,6 +362,7 @@ impl Renderer {
             art_ready: vec![false; layers],
             art_mips: false,
             tex_fog,
+            map_m: (scene.width, scene.height),
             area_locs: None,
             aniso,
             samples,
@@ -479,11 +482,11 @@ impl Renderer {
     /// Reescreve a névoa (um byte por célula, da visão do motor) com o terreno difícil no segundo canal.
     pub(crate) fn set_fog(&self, scene: &Scene, fog: &[u8]) -> Result<(), JsValue> {
         let gl = self.gl.c();
-        let (w, h) = crate::fog::size();
+        let (w, h) = crate::fog::size(scene);
         gl.active_texture(G::TEXTURE2);
         gl.bind_texture(G::TEXTURE_2D, Some(&self.tex_fog));
         gl.pixel_storei(G::UNPACK_ALIGNMENT, 1);
-        gl.tex_sub_image_2d_with_i32_and_i32_and_u32_and_type_and_opt_u8_array(
+        let res = gl.tex_sub_image_2d_with_i32_and_i32_and_u32_and_type_and_opt_u8_array(
             G::TEXTURE_2D,
             0,
             0,
@@ -492,10 +495,11 @@ impl Renderer {
             h as i32,
             G::RG,
             G::UNSIGNED_BYTE,
-            Some(&crate::fog::texels(&scene.difficult, fog)),
-        )?;
+            Some(&crate::fog::texels(scene, fog)),
+        );
+        // o alinhamento volta a 4 mesmo quando a subida falha
         gl.pixel_storei(G::UNPACK_ALIGNMENT, 4);
-        Ok(())
+        res
     }
 
     /// Reescreve o caminho fantasma (o buffer cresce se precisar).
@@ -690,8 +694,8 @@ impl Renderer {
         }
         let right = cam.right();
         ubo.f(right.x).f(0.0).f(right.z).f(0.0);
-        ubo.f(1.0 / MAP_W)
-            .f(1.0 / MAP_H)
+        ubo.f(1.0 / self.map_m.0)
+            .f(1.0 / self.map_m.1)
             .f(if self.map_ready { 1.0 } else { 0.0 })
             .f(0.0);
         ubo.f(FRAME).f(crate::scene::RING).f(0.0).f(0.0);

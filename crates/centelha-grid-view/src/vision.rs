@@ -27,11 +27,9 @@ pub const NEVER: u8 = 0;
 pub const SEEN: u8 = 128;
 pub const NOW: u8 = 255;
 
-/// O raio da base em cm a partir do raio da ficha em metros: arredondado para cima, no mínimo 1 cm. Com raio 0 o
-/// olho encostado na face de um muro fica cego (CONTRACTS, `sight`).
-pub fn base_radius_cm(radius_m: f32) -> i32 {
-    (libm::ceilf(radius_m * 100.0 - 1e-3) as i32).max(1)
-}
+/// O raio da base no `sees`, em cm: o da peça, no mínimo 1 cm. Com raio 0 o olho encostado na face de um muro
+/// fica cego (CONTRACTS, `sight`).
+pub const EYE_R_CM: i32 = if TOKEN_R_CM > 1 { TOKEN_R_CM } else { 1 };
 
 #[derive(Debug, Clone)]
 pub struct Vision {
@@ -48,6 +46,8 @@ pub struct Vision {
     /// Quantos `sees` e quantos `clear` a última atualização pediu ao motor (para a medida).
     pub last_sees: u32,
     pub last_clear: u32,
+    /// O tamanho da grade da névoa, em células.
+    fog_size: (usize, usize),
 }
 
 impl Vision {
@@ -58,10 +58,11 @@ impl Vision {
             sight: Sight::new(board.scene_walls()),
             eyes: scene.pieces.iter().map(|p| point(p.cm)).collect(),
             sides: scene.pieces.iter().map(|p| p.side).collect(),
-            radius: base_radius_cm(TOKEN_R_CM as f32 / 100.0),
+            radius: EYE_R_CM,
             pairs: vec![false; n * n],
             cells: vec![Vec::new(); n],
-            ever: vec![false; fog::size().0 * fog::size().1],
+            ever: vec![false; fog::size(scene).0 * fog::size(scene).1],
+            fog_size: fog::size(scene),
             last_sees: 0,
             last_clear: 0,
         };
@@ -129,7 +130,7 @@ impl Vision {
         let Some(eye) = self.eyes[i].filter(|_| self.sides[i] == 0) else {
             return;
         };
-        let (w, h) = fog::size();
+        let (w, h) = self.fog_size;
         let step = fog::CELL_CM;
         let (ex, ey) = (eye.x(), eye.y());
         let r = FOG_RADIUS_CM;
@@ -186,7 +187,14 @@ impl Vision {
             .collect()
     }
 
-    /// A névoa do jogador, um byte por célula: [`NOW`], [`SEEN`] ou [`NEVER`].
+    /// A visão dos muros que tapam, a mesma da área (CB7, `fraction_seen`).
+    pub fn sight(&self) -> &Sight {
+        &self.sight
+    }
+
+    /// A névoa do jogador, um byte por célula: [`NOW`], [`SEEN`] ou [`NEVER`]. A base de cada peça que o jogador
+    /// vê fica visível agora, mesmo além de [`FOG_RADIUS_CM`]: o `sees` não tem distância máxima, e a peça vista
+    /// não pode ficar numa célula nunca vista.
     pub fn fog(&self) -> Vec<u8> {
         let mut out: Vec<u8> = self
             .ever
@@ -196,6 +204,24 @@ impl Vision {
         for list in &self.cells {
             for &c in list {
                 out[c as usize] = NOW;
+            }
+        }
+        let (w, h) = self.fog_size;
+        let step = fog::CELL_CM;
+        for j in 0..self.eyes.len() {
+            let Some(eye) = self.eyes[j].filter(|_| self.side_sees(0, j)) else {
+                continue;
+            };
+            let (ex, ey) = (eye.x(), eye.y());
+            let r = self.radius;
+            for cj in ((ey - r) / step).max(0)..=((ey + r) / step).min(h as i32 - 1) {
+                for ci in ((ex - r) / step).max(0)..=((ex + r) / step).min(w as i32 - 1) {
+                    let (x, y) = fog::cell_center(ci, cj);
+                    let (dx, dy) = (i64::from(x - ex), i64::from(y - ey));
+                    if dx * dx + dy * dy <= i64::from(r) * i64::from(r) {
+                        out[cj as usize * w + ci as usize] = NOW;
+                    }
+                }
             }
         }
         out
@@ -230,15 +256,8 @@ mod tests {
             thickness: 0.2,
             height: 2.0,
             base: 0.0,
+            hides: true,
         }
-    }
-
-    #[test]
-    fn the_base_radius_rounds_up_to_at_least_one_cm() {
-        assert_eq!(base_radius_cm(0.5), 50);
-        assert_eq!(base_radius_cm(0.501), 51);
-        assert_eq!(base_radius_cm(0.0025), 1);
-        assert_eq!(base_radius_cm(0.0), 1);
     }
 
     #[test]
@@ -283,6 +302,25 @@ mod tests {
     }
 
     #[test]
+    fn a_piece_seen_beyond_the_fog_radius_is_lit_now() {
+        let mut s = bare(2);
+        s.pieces[0].cm = (200, 1000);
+        s.pieces[1].cm = (2000, 1000);
+        let b = Board::new(&s);
+        let v = Vision::new(&s, &b);
+        assert!(v.side_sees(0, 1), "sem muro, o jogador vê a 1 a 18 m");
+        assert_eq!(s.pieces[1].side, 1);
+        let f = v.fog();
+        let (w, _) = fog::size(&s);
+        let at = |x_cm: i32, y_cm: i32| {
+            f[(y_cm / fog::CELL_CM) as usize * w + (x_cm / fog::CELL_CM) as usize]
+        };
+        // a 1 fica a 18 m, além dos 12 m da névoa ([`FOG_RADIUS_CM`])
+        assert_eq!(at(2000, 1000), NOW, "a célula do centro dela");
+        assert_eq!(at(1700, 1000), NEVER, "entre o raio da névoa e ela, nada");
+    }
+
+    #[test]
     fn the_fog_stops_at_walls_and_remembers() {
         let mut s = bare(1);
         s.pieces[0].cm = (500, 1000);
@@ -290,7 +328,7 @@ mod tests {
         let b = Board::new(&s);
         let mut v = Vision::new(&s, &b);
         let f = v.fog();
-        let (w, _) = fog::size();
+        let (w, _) = fog::size(&s);
         let at = |f: &[u8], x_cm: i32, y_cm: i32| {
             f[(y_cm / fog::CELL_CM) as usize * w + (x_cm / fog::CELL_CM) as usize]
         };

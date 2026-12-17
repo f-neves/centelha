@@ -8,8 +8,9 @@
 
 use std::collections::BTreeMap;
 
-use centelha_grid::area::{Area, AreaBand, band, fraction_inside};
+use centelha_grid::area::{Area, AreaBand, band, fraction_seen};
 use centelha_grid::ground::Support;
+use centelha_grid::sight::Sight;
 use centelha_grid::tick::{Body, Order, resolve_tick};
 use centelha_grid::{Dir, Point, Shape};
 
@@ -305,9 +306,10 @@ pub fn band_name(b: AreaBand) -> &'static str {
     }
 }
 
-/// Quem a área pega: as peças com alguma fração dentro (a faixa `Out` fica de fora). `caster` fica de fora no
-/// Leque e na Linha; o motor já põe a origem na frente dele (R70), então o pulo não muda mais nada.
-pub fn hits(scene: &Scene, area: Area, caster: Option<usize>) -> Vec<AreaHit> {
+/// Quem a área pega: as peças com alguma fração dentro que a origem vê (CB7: o muro que tapa corta a área, pelo
+/// `fraction_seen` do motor com o `sight` dos muros que tapam). A faixa `Out` fica de fora. `caster` fica de fora
+/// no Leque e na Linha; o motor já põe a origem na frente dele (R70), então o pulo não muda mais nada.
+pub fn hits(scene: &Scene, area: Area, caster: Option<usize>, sight: &Sight) -> Vec<AreaHit> {
     let skip = match area {
         Area::Burst { .. } => None,
         _ => caster,
@@ -319,7 +321,7 @@ pub fn hits(scene: &Scene, area: Area, caster: Option<usize>) -> Vec<AreaHit> {
         .filter(|&(i, _)| Some(i) != skip)
         .filter_map(|(i, p)| {
             let base = Shape::circle(point(p.cm)?, TOKEN_R_CM).ok()?;
-            let millis = fraction_inside(base, area);
+            let millis = fraction_seen(base, area, sight);
             let b = band(millis);
             (b != AreaBand::Out).then_some(AreaHit {
                 piece: i,
@@ -366,8 +368,8 @@ pub fn shape(area: Area) -> AreaShape {
     }
 }
 
-/// O texto da área na régua: o molde, quantas peças pega e cada uma com a faixa e o milésimo do motor. Sem área
-/// (o Leque e a Linha sem peça escolhida), o que falta.
+/// O texto da área na régua: o molde, quantas peças pega e cada uma com a faixa e o milésimo da base que a origem
+/// vê, do motor. Sem área (o Leque e a Linha sem peça escolhida), o que falta.
 pub fn area_text(scene: &Scene, tool: Tool, hits: &[AreaHit], drawn: bool) -> String {
     let what = match tool {
         Tool::Burst => "explosão de 3 m",
@@ -377,10 +379,10 @@ pub fn area_text(scene: &Scene, tool: Tool, hits: &[AreaHit], drawn: bool) -> St
     if !drawn {
         return format!("{what}: escolha a peça que lança");
     }
-    // Provisório, até a decisão do autor: quem lança fica fora do próprio Leque e da própria Linha.
+    // R70: o Leque e a Linha começam na frente de quem lança.
     let note = match tool {
         Tool::Burst => "",
-        Tool::Fan | Tool::Line => " (quem lança fica fora, por enquanto)",
+        Tool::Fan | Tool::Line => " (da frente de quem lança)",
     };
     if hits.is_empty() {
         return format!("{what}: não pega ninguém{note}");
@@ -389,7 +391,7 @@ pub fn area_text(scene: &Scene, tool: Tool, hits: &[AreaHit], drawn: bool) -> St
         .iter()
         .map(|h| {
             let name = scene.pieces.get(h.piece).map_or("?", |p| p.name.as_str());
-            format!("{name} {} ({}‰)", band_name(h.band), h.millis)
+            format!("{name} {} ({}‰ à vista)", band_name(h.band), h.millis)
         })
         .collect();
     format!("{what}: {}{note}", list.join(" · "))
@@ -399,6 +401,7 @@ pub fn area_text(scene: &Scene, tool: Tool, hits: &[AreaHit], drawn: bool) -> St
 mod tests {
     use super::*;
     use crate::scene::{Art, fixed};
+    use centelha_grid::area::fraction_inside;
 
     fn scene(n: usize) -> Scene {
         let arts: Vec<Art> = (0..60)
@@ -579,14 +582,15 @@ mod tests {
         let s = scene(30);
         let c = point(s.pieces[0].cm).expect("ponto");
         let area = Tool::Burst.area(c, c).expect("área");
-        let h = hits(&s, area, Some(0));
+        let sight = Sight::new(Board::new(&s).scene_walls());
+        let h = hits(&s, area, Some(0), &sight);
         let first = h.iter().find(|h| h.piece == 0).expect("a peça do centro");
         assert_eq!(first.millis, 1000);
         assert_eq!(first.band, AreaBand::Full);
         for x in &h {
             let base =
                 Shape::circle(point(s.pieces[x.piece].cm).expect("p"), TOKEN_R_CM).expect("s");
-            assert_eq!(x.millis, fraction_inside(base, area));
+            assert_eq!(x.millis, fraction_seen(base, area, &sight));
             assert_eq!(x.band, band(x.millis));
         }
         // um ponto em que a borda da explosão corta a base: metade ou leve, nunca inteiro
@@ -628,19 +632,23 @@ mod tests {
         let s = scene(30);
         let c = point(s.pieces[0].cm).expect("ponto");
         let area = Tool::Burst.area(c, c).expect("área");
-        let t = area_text(&s, Tool::Burst, &hits(&s, area, None), true);
-        assert!(t.starts_with("explosão de 3 m: c0 inteiro (1000‰)"), "{t}");
+        let sight = Sight::new(Board::new(&s).scene_walls());
+        let t = area_text(&s, Tool::Burst, &hits(&s, area, None, &sight), true);
+        assert!(
+            t.starts_with("explosão de 3 m: c0 inteiro (1000‰ à vista)"),
+            "{t}"
+        );
         assert_eq!(
             area_text(&s, Tool::Fan, &[], false),
             "leque de 6 m: escolha a peça que lança"
         );
         assert_eq!(
             area_text(&s, Tool::Line, &[], true),
-            "linha de 10 m: não pega ninguém (quem lança fica fora, por enquanto)"
+            "linha de 10 m: não pega ninguém (da frente de quem lança)"
         );
         // R70: o Leque nasce na frente de quem lança, que fica fora mesmo sem o pulo
         let fan = Tool::Fan.area(c, p(c.x() + 300, c.y())).expect("leque");
-        assert!(hits(&s, fan, None).iter().all(|h| h.piece != 0));
-        assert!(hits(&s, fan, Some(0)).iter().all(|h| h.piece != 0));
+        assert!(hits(&s, fan, None, &sight).iter().all(|h| h.piece != 0));
+        assert!(hits(&s, fan, Some(0), &sight).iter().all(|h| h.piece != 0));
     }
 }

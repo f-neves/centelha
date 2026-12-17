@@ -2,9 +2,10 @@
 //! da busca, com `noindex`, e nenhuma página leva a ela. Ela leva só ao ensaio da fita do tempo (`grid/fita/`,
 //! tarefa G006).
 //!
-//! Tudo roda no navegador, sem servidor e sem conta: a cena fixa (o mapa de teste, os muros, as peças) e o
-//! desenho em WebGL2 do `centelha-grid-view`. As ilustrações das peças são as do próprio bestiário
-//! (`bestiario/<id>_criatura.webp`), inteiras; o mapa é uma imagem gerada para o teste (`tools/grid/mapa-teste.py`).
+//! Tudo roda no navegador, sem servidor e sem conta: a sala de teste (o `mapa.json` do motor, lido pelo `Map`,
+//! tarefa G008) e o desenho em WebGL2 do `centelha-grid-view`. As ilustrações das peças são as do próprio
+//! bestiário (`bestiario/<id>_criatura.webp`), inteiras. A cena de carga (`?cena=carga`, a da medida) usa a imagem
+//! gerada para o teste (`tools/grid/mapa-teste.py`); a sala não tem imagem.
 
 use std::path::Path;
 
@@ -87,7 +88,7 @@ pub fn GridPage(base: String, data: String) -> impl IntoView {
                         <button type="button" class="btn" id=ids::TOOLS[1] aria-pressed="false">"Leque"</button>
                         <button type="button" class="btn" id=ids::TOOLS[2] aria-pressed="false">"Linha"</button>
                     </span>
-                    <span class="grid-nota">"(a área ainda não olha muro)"</span>
+                    <span class="grid-nota">"(o leque e a linha começam na frente de quem lança)"</span>
                     <button type="button" class="btn grid-tick" id=ids::TICK>"Tick"</button>
                     <span class="grid-tick-n" id=ids::TICK_N role="status">"Tick 0"</span>
                 </div>
@@ -107,8 +108,8 @@ pub fn GridPage(base: String, data: String) -> impl IntoView {
                 <p class="grid-erro" id=ids::ERROR role="alert" hidden></p>
             </div>
         </div>
-        <p class="lead">"Esta página mostra o desenho do Grid enquanto ele é construído. A cena de exemplo é um mapa de 30 × 20 metros com três níveis de chão, duas rampas, muros, terreno difícil, peças com as ilustrações do bestiário e as ferramentas de área."</p>
-        <p class="muted">"Arraste para girar a câmera; com o botão direito (ou com Shift), arraste o mapa; a roda do mouse aproxima e afasta. Clique numa peça para escolhê-la (clique de novo, ou Esc, para soltar). Com uma peça escolhida, o caminho até o ponteiro aparece no chão com a régua: quanto anda, quanto gasta (o terreno difícil conta em dobro) e quanto sobra do passo de teste de 9 metros. Clique no chão para dar a ordem de ir até lá; com Encontro ou Seguir ligado, clique em outra peça para ir de encontro a ela (para no alcance) ou segui-la. Cada peça guarda uma ordem (Delete tira a da escolhida). O botão Tick manda todas as ordens juntas ao motor, que resolve quem passa, quem para e quem fica com o lugar, e as peças andam o que ele decidiu. Cada Tick anda o passo de teste (9 m) pelo caminho, dobrando as curvas; o que falta fica para o próximo. Sobre outra peça, a régua mostra de que lado vem o ataque, e o anel dela acende esse lado. As áreas (Explosão de 3 m no ponteiro; Leque de 6 m e Linha de 10 m a partir da peça escolhida) pintam cada peça pela faixa: inteiro, metade ou leve. Por enquanto a área atravessa muro (a cobertura entra com a linha de visão), e quem lança fica fora do próprio Leque e da própria Linha, até a decisão do autor. Metade das peças é do jogador e metade do mestre (a primeira é do jogador); uma está caída e não barra ninguém; as do mestre fora da visão não contam na régua."</p>
+        <p class="lead">"Esta página mostra o desenho do Grid enquanto ele é construído. A cena é a sala de teste: um mapa de 20 × 15 metros lido pelo motor, com muros (um trecho deixa ver através), beiras, terreno difícil, peças com as ilustrações do bestiário e as ferramentas de área."</p>
+        <p class="muted">"Arraste para girar a câmera; com o botão direito (ou com Shift), arraste o mapa; a roda do mouse aproxima e afasta. Clique numa peça para escolhê-la (clique de novo, ou Esc, para soltar). Com uma peça escolhida, o caminho até o ponteiro aparece no chão com a régua: quanto anda, quanto gasta (o terreno difícil conta em dobro) e quanto sobra do passo de teste de 9 metros. Clique no chão para dar a ordem de ir até lá; com Encontro ou Seguir ligado, clique em outra peça para ir de encontro a ela (para no alcance) ou segui-la. Cada peça guarda uma ordem (Delete tira a da escolhida). O botão Tick manda todas as ordens juntas ao motor, que resolve quem passa, quem para e quem fica com o lugar, e as peças andam o que ele decidiu. Cada Tick anda o passo de teste (9 m) pelo caminho, dobrando as curvas; o que falta fica para o próximo. Sobre outra peça, a régua mostra de que lado vem o ataque, e o anel dela acende esse lado. As áreas (Explosão de 3 m no ponteiro; Leque de 6 m e Linha de 10 m a partir da peça escolhida) pintam cada peça pela faixa: inteiro, metade ou leve. O muro que tapa corta a área: cada peça conta só a parte da base que a origem da área vê, e a régua mostra esse milésimo. O Leque e a Linha começam na frente de quem lança, que nunca fica na própria área. Metade das peças é do jogador e metade do mestre (a primeira é do jogador); uma está caída e não barra ninguém; as do mestre fora da visão não contam na régua."</p>
         <p class="muted grid-ensaio">
             <a href=fita>"Ensaio da fita do tempo"</a>
             ": um protótipo estático, sem motor, de como mostrar quem age em cada Tick."

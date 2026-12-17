@@ -197,6 +197,7 @@ mod tests {
             base: 0.0,
             height: 2.0,
             thickness: 0.2,
+            hides: true,
         };
         let r = Ray {
             origin: Vec3::new(2.0, 1.0, 5.0),
