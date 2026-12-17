@@ -461,47 +461,112 @@ impl Ground {
     /// que para exatamente nesse canto. Assim, o que barra um trecho barra todo trecho mais longo na mesma reta, e
     /// a busca do Tick pode cortar ao meio.
     pub fn check_climb(&self, height: i32, points: &[Point]) -> Result<(), ClimbRefusal> {
-        self.check_with(height, points, |a, b| self.sweep(a, b, &[]))
+        self.check_with(height, points, None, |a, b, extra| self.sweep(a, b, extra))
     }
 
-    /// A conferência de `check_climb` sobre a varredura que `sweep` dá a cada trecho.
+    /// Até onde o trecho `a-b` passa pela conferência de `check_climb`, numa varredura só: `None` se passa
+    /// inteiro; `Some((t, true))` se o começo até a fração `last` passa exatamente quando `last <= t`, e
+    /// `Some((t, false))` quando `last < t`. É o que o Tick confere enquanto anda: o ponto exato da ordem, e não
+    /// a posição arredondada ao centímetro, que mudaria a direção do trecho e a inclinação andada.
+    ///
+    /// O que barra é o primeiro ponto olhado que não passa: um corte (o começo que chega a ele já o pisa, P2) ou
+    /// um pedaço (o começo só entra nele depois do corte em que ele começa).
+    pub(crate) fn climb_limit(&self, height: i32, a: Point, b: Point) -> Option<(Param, bool)> {
+        if self.levels.is_empty() || a == b {
+            return None;
+        }
+        let sw = self.sweep(a, b, &[]);
+        let (e, _) = self.first_refusal(0, height, a, b, &sw)?;
+        Some((sw.params[e / 2], e % 2 == 1))
+    }
+
+    /// `check_climb` com o último trecho só até a fração `last` dele, pela varredura com o corte em `last`: a
+    /// conta de referência de [`Ground::climb_limit`].
+    #[cfg(test)]
+    fn check_climb_until(
+        &self,
+        height: i32,
+        points: &[Point],
+        last: Param,
+    ) -> Result<(), ClimbRefusal> {
+        self.check_with(height, points, Some(last), |a, b, extra| {
+            self.sweep(a, b, extra)
+        })
+    }
+
+    /// A conferência de `check_climb` sobre a varredura que `sweep` dá a cada trecho. Com `until`, o último
+    /// trecho só conta até essa fração.
     fn check_with(
         &self,
         height: i32,
         points: &[Point],
-        sweep: impl Fn(Point, Point) -> Sweep,
+        until: Option<Param>,
+        sweep: impl Fn(Point, Point, &[Param]) -> Sweep,
     ) -> Result<(), ClimbRefusal> {
         if self.levels.is_empty() {
             return Ok(());
         }
-        let (up, down) = (step_up_cm(height), step_down_cm(height));
+        let segments = points.len().saturating_sub(1);
         for (i, pair) in points.windows(2).enumerate() {
             let (a, b) = (pair[0], pair[1]);
             if a == b {
                 continue;
             }
-            let sw = sweep(a, b);
-            for e in 1..sw.levels.len() {
-                let (before, after) = (sw.levels[e - 1], sw.levels[e]);
-                // a divisa entre um corte e o pedaço que começa nele é o corte; entre o pedaço e o corte do fim,
-                // é esse corte
-                if after != before {
-                    self.climb(i, up, down, (before, after), a, b, sw.params[e / 2])?;
+            let cut = until.filter(|_| i + 1 == segments);
+            let sw = sweep(a, b, cut.as_slice());
+            // os pontos olhados vão até o corte `last` (o ponto `2g`), ou até o fim
+            let end = match cut {
+                Some(t) => {
+                    let g = sw
+                        .params
+                        .binary_search_by(|p| p.cmp(t))
+                        .unwrap_or_else(|g| g.min(sw.params.len() - 1));
+                    2 * g + 1
                 }
-                // o paredão: o pedaço de rampa mais íngreme que 1 em 1 na direção andada
-                if e % 2 == 1 {
-                    let (p, q) = (sw.params[e / 2], sw.params[e / 2 + 1]);
-                    if let Some(per_m) = after.and_then(|l| self.steep(l, a, b, p, q)) {
-                        return Err(ClimbRefusal {
-                            segment: u32::try_from(i).unwrap_or(u32::MAX),
-                            rise: per_m,
-                            steep: true,
-                        });
-                    }
-                }
+                None => sw.levels.len(),
+            };
+            if let Some((e, refusal)) = self.first_refusal(i, height, a, b, &sw)
+                && e < end
+            {
+                return Err(refusal);
             }
         }
         Ok(())
+    }
+
+    /// O primeiro ponto olhado da varredura `sw` do trecho `i` (`a-b`) que não passa, e a recusa.
+    fn first_refusal(
+        &self,
+        i: usize,
+        height: i32,
+        a: Point,
+        b: Point,
+        sw: &Sweep,
+    ) -> Option<(usize, ClimbRefusal)> {
+        let (up, down) = (step_up_cm(height), step_down_cm(height));
+        for e in 1..sw.levels.len() {
+            let (before, after) = (sw.levels[e - 1], sw.levels[e]);
+            // a divisa entre um corte e o pedaço que começa nele é o corte; entre o pedaço e o corte do fim, é
+            // esse corte
+            if after != before
+                && let Err(r) = self.climb(i, up, down, (before, after), a, b, sw.params[e / 2])
+            {
+                return Some((e, r));
+            }
+            // o paredão: o pedaço de rampa mais íngreme que 1 em 1 na direção andada
+            if e % 2 == 1 {
+                let (p, q) = (sw.params[e / 2], sw.params[e / 2 + 1]);
+                if let Some(per_m) = after.and_then(|l| self.steep(l, a, b, p, q)) {
+                    let refusal = ClimbRefusal {
+                        segment: u32::try_from(i).unwrap_or(u32::MAX),
+                        rise: per_m,
+                        steep: true,
+                    };
+                    return Some((e, refusal));
+                }
+            }
+        }
+        None
     }
 
     /// Se o pedaço de `p` a `q` do trecho `a-b`, no nível `l`, sobe ou desce mais que 1 em 1, a inclinação em cm
@@ -685,7 +750,9 @@ impl Ground {
     /// `check_climb` sobre a varredura de referência.
     #[cfg(test)]
     fn check_climb_naive(&self, height: i32, points: &[Point]) -> Result<(), ClimbRefusal> {
-        self.check_with(height, points, |a, b| self.sweep_naive(a, b, &[]))
+        self.check_with(height, points, None, |a, b, extra| {
+            self.sweep_naive(a, b, extra)
+        })
     }
 
     /// A altura da queda de quem sai de `from` e chega ao chão em `to`, em cm: a diferença entre as bases (CB10),
@@ -702,7 +769,7 @@ impl Ground {
 mod tests {
     use super::{Ground, GroundLevel, Slope, Strip, mid};
     use crate::geometry::Point;
-    use crate::path::inside_at;
+    use crate::path::{Param, inside_at};
     use proptest::prelude::*;
 
     #[allow(clippy::panic)]
@@ -770,6 +837,46 @@ mod tests {
                     mid(sw.params[e / 2], sw.params[e / 2 + 1])
                 };
                 prop_assert_eq!(level, g.level_at(&all, a, b, t), "ponto {}", e);
+            }
+        }
+
+        // o limite de uma varredura só dá a mesma resposta que conferir o começo do trecho até cada fração, com o
+        // corte nela
+        #[test]
+        fn the_climb_limit_matches_the_prefix_check(
+            levels in prop::collection::vec(
+                (prop::collection::vec((0_i32..=8, 0_i32..=8), 3..6), -300_i32..=300, any::<bool>()),
+                1..5,
+            ),
+            (ax, ay, bx, by) in (0_i32..=10, 0_i32..=10, 0_i32..=10, 0_i32..=10),
+            h in 1_i32..=400,
+            (n, d) in (0_i128..=64, 1_i128..=64),
+        ) {
+            let g = Ground::new(levels.iter().map(|(pts, z, ramp)| {
+                let poly: Vec<Point> = pts.iter().map(|&(x, y)| p(2 * x, 2 * y)).collect();
+                let slope = if *ramp && poly[0] != poly[1] {
+                    Slope::Ramp { from: poly[0], z_from: 0, to: poly[1], z_to: *z }
+                } else {
+                    Slope::Flat(*z)
+                };
+                GroundLevel::new(poly, slope)
+            }).collect());
+            let (a, b) = (p(2 * ax, 2 * ay), p(2 * bx, 2 * by));
+            if a == b {
+                return Ok(());
+            }
+            let sw = g.sweep(a, b, &[]);
+            // as frações sorteadas e as dos próprios cortes, onde a diferença entre `<` e `<=` aparece
+            let mut lasts = vec![Param { n: n.min(d), d }];
+            lasts.extend(sw.params.iter().copied());
+            for last in lasts {
+                let want = g.check_climb_until(h, &[a, b], last).is_ok();
+                let got = match g.climb_limit(h, a, b) {
+                    None => true,
+                    Some((t, true)) => last.cmp(t) != std::cmp::Ordering::Greater,
+                    Some((t, false)) => last.cmp(t) == std::cmp::Ordering::Less,
+                };
+                prop_assert_eq!(got, want, "até {:?}", last);
             }
         }
 

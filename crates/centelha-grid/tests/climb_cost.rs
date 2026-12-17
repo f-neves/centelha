@@ -4,7 +4,10 @@
 
 use std::collections::BTreeMap;
 
+use proptest::prelude::*;
+
 use centelha_grid::Point;
+use centelha_grid::geometry::length_millis;
 use centelha_grid::ground::{ClimbRefusal, Ground, GroundLevel, Slope, Support};
 use centelha_grid::tick::{Body, Field, Order, resolve_tick};
 
@@ -52,7 +55,20 @@ fn body(x: i32, y: i32, support: Support) -> Body {
 }
 
 fn walk(g: &Ground, support: Support, from: (i32, i32), to: (i32, i32), speed: i32) -> Point {
-    let bodies = BTreeMap::from([(1, body(from.0, from.1, support))]);
+    walk_tall(g, support, 170, from, to, speed)
+}
+
+fn walk_tall(
+    g: &Ground,
+    support: Support,
+    height: i32,
+    from: (i32, i32),
+    to: (i32, i32),
+    speed: i32,
+) -> Point {
+    let mut b = body(from.0, from.1, support);
+    b.height = height;
+    let bodies = BTreeMap::from([(1, b)]);
     let orders = BTreeMap::from([(
         1,
         Order::GoTo {
@@ -246,9 +262,156 @@ fn the_tick_stops_before_a_step_it_cannot_pay() {
 #[test]
 fn the_tick_stops_at_the_foot_of_a_wall_ramp() {
     let g = Ground::new(vec![ramp_x(400, 500, 0, 150)]);
-    let end = walk(&g, Support::Quadruped, (0, 100), (800, 100), 900);
-    assert!(
-        end.x() <= 400 && end.x() > 380,
-        "parou no pé do paredão: {end:?}"
+    // o pé da rampa (x 400) ainda é chão a 0: a peça para exatamente nele
+    assert_eq!(
+        walk(&g, Support::Quadruped, (0, 100), (800, 100), 900),
+        p(400, 100)
     );
+}
+
+/// Quanto `q` andou de `a` na direção de `b` (o produto escalar, sem dividir pelo comprimento).
+fn along(a: (i32, i32), b: (i32, i32), q: Point) -> i64 {
+    i64::from(q.x() - a.0) * i64::from(b.0 - a.0) + i64::from(q.y() - a.1) * i64::from(b.1 - a.1)
+}
+
+#[test]
+fn the_wall_is_read_along_the_order_not_the_rounded_position() {
+    // a ordem cruza a rampa a 0,96 de inclinação; a reta até a posição arredondada passaria de 1 em 1, e com 16
+    // de passo a peça ficaria no começo, atrás de onde fica com 15
+    let g = Ground::new(vec![GroundLevel::new(
+        vec![p(-23, 33), p(58, 32), p(6, -24)],
+        Slope::Ramp {
+            from: p(8, 35),
+            z_from: 18,
+            to: p(-30, 35),
+            z_to: -21,
+        },
+    )]);
+    let (a, b) = ((-8, 26), (57, 50));
+    assert_eq!(g.check_climb(133, &[p(a.0, a.1), p(b.0, b.1)]), Ok(()));
+    let ends: Vec<Point> = (10..=20)
+        .map(|s| walk_tall(&g, Support::Biped, 133, a, b, s))
+        .collect();
+    assert_eq!(ends[6], p(-4, 27), "com 16 de passo");
+    for w in ends.windows(2) {
+        assert!(along(a, b, w[1]) >= along(a, b, w[0]), "{ends:?}");
+    }
+}
+
+#[test]
+fn the_step_at_the_end_is_not_reached_without_paying_it() {
+    // 66,031 cm de chão e 8 cm do degrau (4 cm subidos pelo bípede) na quina do destino: 74,031 cm
+    let g = Ground::new(vec![GroundLevel::new(
+        rect(-6, 28, 33, 61),
+        Slope::Ramp {
+            from: p(57, 26),
+            z_from: 55,
+            to: p(35, 46),
+            z_to: 4,
+        },
+    )]);
+    let (a, b) = ((48, -10), (-6, 28));
+    let path = [p(a.0, a.1), p(b.0, b.1)];
+    assert_eq!(length_millis(b.0 - a.0, b.1 - a.1), 66_031);
+    assert_eq!(g.climb_cost(Support::Biped, &path), 8_000);
+    for s in 67..=74 {
+        assert_ne!(
+            walk_tall(&g, Support::Biped, 146, a, b, s),
+            p(b.0, b.1),
+            "com {s} de passo"
+        );
+    }
+    assert_eq!(walk_tall(&g, Support::Biped, 146, a, b, 75), p(b.0, b.1));
+}
+
+/// Um nível pequeno: retângulo ou triângulo, plano, rampa qualquer, ou rampa perto de 1 em 1 ao longo de um eixo.
+fn small_level() -> impl Strategy<Value = GroundLevel> {
+    let c = -30_i32..=60;
+    let poly = prop_oneof![
+        (c.clone(), c.clone(), c.clone(), c.clone()).prop_map(|(x0, x1, y0, y1)| {
+            rect(x0.min(x1), y0.min(y1), x0.max(x1) + 1, y0.max(y1) + 1)
+        }),
+        prop::collection::vec((c.clone(), c.clone()), 3)
+            .prop_map(|v| v.into_iter().map(|(x, y)| p(x, y)).collect()),
+    ];
+    let slope = prop_oneof![
+        (-60_i32..=60).prop_map(Slope::Flat),
+        (
+            (c.clone(), c.clone(), -60_i32..=60),
+            (c.clone(), c, -60_i32..=60)
+        )
+            .prop_map(|((fx, fy, zf), (tx, ty, zt))| {
+                if (fx, fy) == (tx, ty) {
+                    Slope::Flat(zf)
+                } else {
+                    Slope::Ramp {
+                        from: p(fx, fy),
+                        z_from: zf,
+                        to: p(tx, ty),
+                        z_to: zt,
+                    }
+                }
+            }),
+        (
+            (-10_i32..=40, -10_i32..=40, -20_i32..=20),
+            5_i32..=50,
+            -1_i32..=1,
+            0_usize..4,
+            any::<bool>()
+        )
+            .prop_map(|((fx, fy, zf), len, d, axis, up)| {
+                let to = [
+                    (fx + len, fy),
+                    (fx - len, fy),
+                    (fx, fy + len),
+                    (fx, fy - len),
+                ][axis];
+                let dz = if up { len + d } else { -(len + d) };
+                Slope::Ramp {
+                    from: p(fx, fy),
+                    z_from: zf,
+                    to: p(to.0, to.1),
+                    z_to: zf + dz,
+                }
+            }),
+    ];
+    (poly, slope).prop_map(|(poly, slope)| GroundLevel::new(poly, slope))
+}
+
+proptest! {
+    #![proptest_config(ProptestConfig::with_cases(512))]
+
+    // com mais passo, a peça nunca anda menos ao longo da ordem; e chega ao destino exatamente quando o passo
+    // cobre o chão e a subida, se nada barra o caminho
+    #[test]
+    fn more_speed_never_walks_less(
+        levels in prop::collection::vec(small_level(), 1..5),
+        a in (-30_i32..=60, -30_i32..=60),
+        b in (-30_i32..=60, -30_i32..=60),
+        height in 100_i32..=250,
+        support in prop_oneof![Just(Support::Biped), Just(Support::Quadruped), Just(Support::Other)],
+    ) {
+        if a == b {
+            return Ok(());
+        }
+        let g = Ground::new(levels);
+        let path = [p(a.0, a.1), p(b.0, b.1)];
+        let need = length_millis(b.0 - a.0, b.1 - a.1) + g.climb_cost(support, &path);
+        let free = g.check_climb(height, &path).is_ok();
+        let top = i32::try_from(need / 1000 + 2).unwrap_or(i32::MAX);
+        let mut before = p(a.0, a.1);
+        for s in 0..=top {
+            let end = walk_tall(&g, support, height, a, b, s);
+            prop_assert!(along(a, b, end) >= along(a, b, before), "{s}: {before:?} -> {end:?}");
+            let paid = u64::try_from(s).unwrap_or(0) * 1000 >= need;
+            if end == path[1] {
+                prop_assert!(paid, "{s}: chegou sem pagar {need}");
+            } else if free {
+                prop_assert!(!paid, "{s}: pagou {need} e não chegou ({end:?})");
+            }
+            // a reta do começo até onde ela para é aceita pelo chão
+            prop_assert_eq!(g.check_climb(height, &[path[0], end]), Ok(()));
+            before = end;
+        }
+    }
 }

@@ -118,12 +118,16 @@ pub struct Field<'a> {
     pub ground: Option<&'a Ground>,
 }
 
-/// Um trecho do trajeto, de um ponto ao seguinte: o comprimento, os pedaços (o comprimento e o custo de cada
-/// um), e o custo do trecho inteiro, tudo em milésimos de centímetro.
+/// Um pedaço de um trecho: o comprimento e o custo, em milésimos de centímetro, e se é o degrau de uma divisa
+/// (comprimento zero, pago ao passar por ela).
+type Piece = (u64, u64, bool);
+
+/// Um trecho do trajeto, de um ponto ao seguinte: o comprimento, os pedaços, e o custo do trecho inteiro, tudo
+/// em milésimos de centímetro.
 #[derive(Debug, Clone)]
 struct Leg {
     full: u64,
-    pieces: Vec<(u64, u64)>,
+    pieces: Vec<Piece>,
     cost: u64,
 }
 
@@ -131,8 +135,14 @@ struct Leg {
 /// terreno difícil custa o dobro do comprimento (CB8), e a subida soma `k` vezes o que sobe (CB10, R74 e R75): na
 /// rampa, ao longo do pedaço; na divisa, num pedaço de comprimento zero, pago ao passar por ela. Sem chão com
 /// alturas, os pedaços são os do terreno difícil, como antes da altura.
-fn leg_pieces(a: Point, b: Point, field: Field<'_>, support: Support) -> Option<Vec<(u64, u64)>> {
-    let plain = |len: u64, doubled: bool| (len, if doubled { len.saturating_mul(2) } else { len });
+fn leg_pieces(a: Point, b: Point, field: Field<'_>, support: Support) -> Option<Vec<Piece>> {
+    let plain = |len: u64, doubled: bool| {
+        (
+            len,
+            if doubled { len.saturating_mul(2) } else { len },
+            false,
+        )
+    };
     let Some(ground) = field.ground.filter(|g| !g.is_flat()) else {
         let pieces = segment_pieces(a, b, field.difficult)?;
         return Some(pieces.into_iter().map(|(l, d)| plain(l, d)).collect());
@@ -143,9 +153,15 @@ fn leg_pieces(a: Point, b: Point, field: Field<'_>, support: Support) -> Option<
     }
     let marks = ground.marks(support, a, b, &difficult_cuts(a, b, field.difficult));
     let mut out = Vec::with_capacity(2 * marks.params.len());
+    // o comprimento até cada corte, full · t para cima: os pedaços somam `full`, e a divisa do corte `t` fica
+    // exatamente em ceil(full · t) andados
+    let upto = |t: Param| -> Option<u64> {
+        let (n, d) = (u128::try_from(t.n).ok()?, u128::try_from(t.d).ok()?);
+        u64::try_from((full * n).div_ceil(d)).ok()
+    };
     for (g, w) in marks.params.windows(2).enumerate() {
         if marks.steps[g] > 0 {
-            out.push((0, marks.steps[g]));
+            out.push((0, marks.steps[g], true));
         }
         let (p, q) = (w[0], w[1]);
         let mid = Param {
@@ -156,14 +172,11 @@ fn leg_pieces(a: Point, b: Point, field: Field<'_>, support: Support) -> Option<
             .difficult
             .iter()
             .any(|poly| inside_at(a, b, mid, poly));
-        // o comprimento do pedaço: full · (q - p), para cima, como em `segment_pieces`
-        let num = u128::try_from(q.n * p.d - p.n * q.d).ok()?;
-        let den = u128::try_from(p.d * q.d).ok()?;
-        let (len, cost) = plain(u64::try_from((full * num).div_ceil(den)).ok()?, doubled);
-        out.push((len, cost.saturating_add(marks.ramps[g])));
+        let (len, cost, _) = plain(upto(q)?.saturating_sub(upto(p)?), doubled);
+        out.push((len, cost.saturating_add(marks.ramps[g]), false));
     }
     if let Some(&last) = marks.steps.last().filter(|&&c| c > 0) {
-        out.push((0, last));
+        out.push((0, last, true));
     }
     Some(out)
 }
@@ -195,7 +208,7 @@ impl Track {
             };
             let cost = pieces
                 .iter()
-                .fold(0_u64, |acc, &(_, cost)| acc.saturating_add(cost));
+                .fold(0_u64, |acc, &(_, cost, _)| acc.saturating_add(cost));
             legs.push(Leg {
                 full: length_millis(next.x() - last.x(), next.y() - last.y()),
                 pieces,
@@ -224,12 +237,13 @@ impl Track {
                 continue;
             }
             let mut walked: u64 = 0;
-            for &(len, cost) in &leg.pieces {
+            for &(len, cost, step) in &leg.pieces {
                 if left >= cost {
                     left -= cost;
                     walked = walked.saturating_add(len);
-                } else if len == 0 {
-                    // sem passo para o degrau: fica antes da divisa, que já é do nível de cima (P2)
+                } else if step {
+                    // sem passo para o degrau: fica antes da divisa, que já é do nível de cima (P2); a divisa
+                    // está em ceil(full · t) andados, então um milésimo antes fica antes de `t`
                     walked = walked.saturating_sub(1);
                     break;
                 } else {
@@ -322,24 +336,31 @@ impl Track {
 
     /// Baixa o teto até o último gasto em que a peça, andando do começo pelo trajeto, não invade muro (CB8: o
     /// trecho que bate não recusa a ordem; a peça anda até encostar e para).
+    ///
+    /// O chão (CB10) vem antes, em [`Track::ground_cap`]; depois, muro e chão juntos na posição arredondada.
     fn limit(&mut self, radius: i32, height: i32, field: Field<'_>) {
-        let ok = |spent: u64| {
-            let blocked = |path: &[Point]| {
-                check_path(radius, path, field.walls, &[], &[]).is_err()
-                    || field
-                        .ground
-                        .is_some_and(|g| g.check_climb(height, path).is_err())
-            };
-            // numa reta, sem montar a lista (o caminho é o começo e a posição)
+        if let Some(g) = field.ground {
+            self.cap = self.ground_cap(g, height);
+        }
+        // numa reta, sem montar a lista (o caminho é o começo e a posição)
+        let path = |spent: u64| {
             if self.legs.len() <= 1 {
-                !blocked(&[self.points[0], self.at_cost(spent)])
+                vec![self.points[0], self.at_cost(spent)]
             } else {
-                !blocked(&self.walked_path(spent))
+                self.walked_path(spent)
             }
         };
-        if ok(self.cap) {
+        // o chão já passa no teto
+        if check_path(radius, &path(self.cap), field.walls, &[], &[]).is_ok() {
             return;
         }
+        let ok = |spent: u64| {
+            let path = path(spent);
+            check_path(radius, &path, field.walls, &[], &[]).is_ok()
+                && field
+                    .ground
+                    .is_none_or(|g| g.check_climb(height, &path).is_ok())
+        };
         let (mut lo, mut hi) = (0, self.cap);
         if !ok(0) {
             self.cap = 0; // já começou sobre o que barra: fica onde está
@@ -354,6 +375,92 @@ impl Track {
             }
         }
         self.cap = lo;
+    }
+}
+
+impl Track {
+    /// O teto do gasto pelo chão (CB10), que cresce junto com o passo: quem tem mais passo nunca para antes.
+    ///
+    /// Primeiro o ponto exato do trajeto, na direção da ordem: a posição arredondada ao centímetro mudaria a
+    /// direção do último trecho, e com ela a inclinação andada e as divisas tocadas, e o que barra num gasto
+    /// deixaria de barrar num gasto maior. Depois, a posição arredondada: a peça fica no último ponto inteiro,
+    /// até esse gasto, a que a reta do começo do trecho chega sem ser barrada (o arredondamento não a põe de
+    /// lado sobre um nível que a reta da ordem não toca). As duas buscas dependem só do trajeto, e o teto de
+    /// cada uma é o maior gasto que passa até o teto anterior, então o resultado nunca diminui com o passo.
+    fn ground_cap(&self, g: &Ground, height: i32) -> u64 {
+        // o primeiro trecho barrado e o último milésimo andado nele que passa; o gasto exato é o maior até lá
+        let mut cap = self.cap;
+        // só os trechos até onde o passo chega
+        let reach = self.leg_at(cap);
+        let limit = self
+            .legs
+            .iter()
+            .enumerate()
+            .take(reach + 1)
+            .find_map(|(i, leg)| {
+                let (t, upto) = g.climb_limit(height, self.points[i], self.points[i + 1])?;
+                // walked / full <= t, ou < t: full · t para baixo, ou para cima menos um
+                let (n, d) = (u128::try_from(t.n).ok()?, u128::try_from(t.d).ok()?);
+                let full = u128::from(leg.full);
+                let w = if upto {
+                    full * n / d
+                } else {
+                    (full * n).div_ceil(d).saturating_sub(1)
+                };
+                Some((i, u64::try_from(w).unwrap_or(u64::MAX)))
+            });
+        if let Some((li, lw)) = limit {
+            let passes = |spent: u64| {
+                self.locate(spent)
+                    .is_none_or(|(i, walked)| i < li || (i == li && walked <= lw))
+            };
+            if !passes(cap) {
+                // `passes(0)` vale: o começo não anda nada
+                let (mut lo, mut hi) = (0, cap);
+                while hi - lo > 1 {
+                    let mid = lo + (hi - lo) / 2;
+                    if passes(mid) {
+                        lo = mid;
+                    } else {
+                        hi = mid;
+                    }
+                }
+                cap = lo;
+            }
+        }
+        // os pontos inteiros do trecho, do mais longe para trás, até um que a reta do começo do trecho alcança;
+        // o começo do trecho sempre alcança
+        while let Some((i, walked)) = self.locate(cap) {
+            let at = self.at_cost(cap);
+            // o ponto exato já é inteiro: a reta até ele é a da ordem, já conferida
+            let whole = |a: i32, b: i32| {
+                (i128::from(b) - i128::from(a)) * i128::from(walked)
+                    % i128::from(self.legs[i].full.max(1))
+                    == 0
+            };
+            let (from, to) = (self.points[i], self.points[i + 1]);
+            if (whole(from.x(), to.x()) && whole(from.y(), to.y()))
+                || g.check_climb(height, &[from, at]).is_ok()
+            {
+                break;
+            }
+            // o maior gasto antes deste ponto: a posição anda para a frente com o gasto, então a busca é
+            // uma bissecção entre o começo do trecho (outro ponto, porque o começo passa) e `cap`
+            let mut lo = self.legs[..i]
+                .iter()
+                .fold(0_u64, |acc, leg| acc.saturating_add(leg.cost));
+            let mut hi = cap;
+            while hi - lo > 1 {
+                let mid = lo + (hi - lo) / 2;
+                if self.at_cost(mid) == at {
+                    hi = mid;
+                } else {
+                    lo = mid;
+                }
+            }
+            cap = lo;
+        }
+        cap
     }
 }
 
@@ -400,7 +507,7 @@ fn kinks(track: &Track, units: i64, from: i64, to: i64, out: &mut Vec<i64>) {
     }
     let mut costs = Vec::new();
     let mut acc: u64 = 0;
-    for &(_, cost) in track.legs.iter().flat_map(|leg| &leg.pieces) {
+    for &(_, cost, _) in track.legs.iter().flat_map(|leg| &leg.pieces) {
         acc = acc.saturating_add(cost);
         costs.push(acc);
     }
