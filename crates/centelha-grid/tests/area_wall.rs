@@ -88,6 +88,38 @@ fn the_front_of_a_long_base_is_its_tip() {
 }
 
 #[test]
+fn a_long_base_sideways_on_a_3_4_5_direction() {
+    // o eixo de lado e a direção 3-4-5: 40·(3, 4)/5 cai em cm inteiro, nada arredonda, e a frente fica na borda
+    // de lado da cápsula; a borda de trás da Linha e do Leque não conta, e quem lança fica fora
+    let horse = capsule((0, 0), (40, -30), 40);
+    for d in [dir(-3, -4), dir(-9, -12), dir(3, 4)] {
+        let (fx, fy) = d.components();
+        assert_eq!(front(horse, d), (20 + 8 * fx, -15 + 8 * fy), "{d:?}");
+        let line = Area::line_from(horse, d, 1000, 100).unwrap_or_else(|_| bad("linha"));
+        let fan = Area::fan_from(horse, d, 1000).unwrap_or_else(|_| bad("leque"));
+        assert_eq!(fraction_inside(horse, line), 0, "{d:?}");
+        assert_eq!(fraction_inside(horse, fan), 0, "{d:?}");
+    }
+    // a origem em si não conta, nem para uma peça pontual parada nela
+    let line = Area::line_from(horse, dir(-3, -4), 1000, 100).unwrap_or_else(|_| bad("linha"));
+    let o = line.origin();
+    assert_eq!(fraction_inside(circle(o.x(), o.y(), 0), line), 0);
+    assert_eq!(fraction_inside(circle(o.x() - 3, o.y() - 4, 0), line), 1000);
+}
+
+#[test]
+fn a_wall_box_that_just_touches_counts() {
+    // espessura par: a caixa do muro (x de -20 a 0) encosta na caixa da origem e da peça (x de 0 a 300) só na
+    // borda, e o muro tapa: a origem fica a meia espessura do eixo dele
+    let area = burst(0, 0, 1000);
+    let s = sight(&[((-10, -100), (-10, 100), 20)]);
+    assert_eq!(fraction_seen(circle(300, 0, 0), area, &s), 0);
+    assert!(!s.clear(p(0, 0), p(300, 0)));
+    let s = sight(&[((-11, -100), (-11, 100), 20)]);
+    assert_eq!(fraction_seen(circle(300, 0, 0), area, &s), 1000);
+}
+
+#[test]
 fn the_front_must_be_on_the_map() {
     let c = circle(COORD_MAX - 10, 0, 50);
     assert_eq!(front_of(c, dir(1, 0)), Err(GridError::OutOfMap));
@@ -305,6 +337,34 @@ proptest! {
         let line = Area::line_from(caster, d, length, 100).unwrap_or_else(|_| bad("linha"));
         prop_assert_eq!(fraction_inside(caster, fan), 0);
         prop_assert_eq!(fraction_inside(caster, line), 0);
+    }
+
+    // o caso exato: cápsula de lado e direção pitagórica (o arredondamento não empurra nada)
+    #[test]
+    fn the_caster_is_never_in_its_own_area_on_exact_edges(
+        (x, y) in (coord(2000), coord(2000)),
+        k in 1..=60_i32,
+        r in 1..=300_i32,
+        which in 0..8_usize,
+        sx in prop::bool::ANY,
+        sy in prop::bool::ANY,
+        scale in 1..=4_i32,
+        length in 0..=2000_i32,
+    ) {
+        let triples = [(3, 4), (4, 3), (5, 12), (12, 5), (8, 15), (7, 24), (1, 0), (0, 1)];
+        let (a, b) = triples[which];
+        let (fx, fy) = (if sx { -a } else { a } * scale, if sy { -b } else { b } * scale);
+        let caster = capsule((x, y), (x - k * fy / scale, y + k * fx / scale), r);
+        let d = dir(fx, fy);
+        let fan = Area::fan_from(caster, d, length).unwrap_or_else(|_| bad("leque"));
+        let line = Area::line_from(caster, d, length, 100).unwrap_or_else(|_| bad("linha"));
+        prop_assert_eq!(fraction_inside(caster, fan), 0);
+        prop_assert_eq!(fraction_inside(caster, line), 0);
+        let round = circle(x, y, r);
+        let fan = Area::fan_from(round, d, length).unwrap_or_else(|_| bad("leque"));
+        let line = Area::line_from(round, d, length, 100).unwrap_or_else(|_| bad("linha"));
+        prop_assert_eq!(fraction_inside(round, fan), 0);
+        prop_assert_eq!(fraction_inside(round, line), 0);
     }
 
     // a frente fica fora da base, a menos de 1,5 cm por eixo da borda exata: medida na direção, de r a r + 3

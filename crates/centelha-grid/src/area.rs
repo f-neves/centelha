@@ -6,7 +6,9 @@
 //! 10%, metade com teste leve; nada dentro, fora.
 //!
 //! O Leque e a Linha nascem na frente da base de quem lança, na direção dada, e o comprimento conta dali (R70):
-//! quem lança nunca fica na própria área. A Explosão nasce no centro dela.
+//! quem lança nunca fica na própria área. A Explosão nasce no centro dela. A borda da área conta (P2), menos a
+//! de trás do Leque e da Linha (o ápice, e a linha que passa pelo início): ela passa na frente de quem lança, e
+//! nenhum ponto da base dele fica à frente dela.
 //!
 //! A fração é contada numa grade fixa de 32 × 32 pontos sobre a caixa da base (os centros das células), com as
 //! contas em inteiros escalados por 64: a mesma peça na mesma área dá sempre a mesma contagem, em qualquer máquina.
@@ -126,8 +128,9 @@ impl Area {
                 let (fx, fy) = dir_i128(dir);
                 let d = fx * vx + fy * vy;
                 let c = fx * vy - fy * vx;
-                // dentro de 30° para cada lado: d >= 0 e tan² <= 1/3, ou seja 3c² <= d²
-                d >= 0 && 3 * c * c <= d * d
+                // dentro de 30° para cada lado: d > 0 e tan² <= 1/3, ou seja 3c² <= d²; o ápice é a frente de
+                // quem lança e fica fora (R70)
+                d > 0 && 3 * c * c <= d * d
             }
             Self::Line {
                 start,
@@ -142,7 +145,8 @@ impl Area {
                 let c = fx * vy - fy * vx;
                 // a meia largura escalada é exata (SCALE é par): largura ímpar não perde o meio centímetro
                 let (l, w) = (scaled(length), scaled(width) / 2);
-                d >= 0 && d * d <= l * l * n && c * c <= w * w * n
+                // d > 0: a linha de trás passa na frente de quem lança e fica fora (R70)
+                d > 0 && d * d <= l * l * n && c * c <= w * w * n
             }
         }
     }
@@ -160,9 +164,9 @@ fn dir_i128(d: Dir) -> (i128, i128) {
 /// R70: a frente da base na direção `dir`, onde o Leque e a Linha nascem. É o ponto da borda mais à frente: a
 /// ponta do eixo mais à frente (o meio do eixo, se as duas pontas estão igualmente à frente) mais o raio na
 /// direção. Cada coordenada é arredondada para fora, no sentido da direção (menos de 1,5 cm por eixo, contando o
-/// meio centímetro do meio do eixo): assim nenhum ponto da base fica mais à frente que a origem, e quem lança fica
-/// fora da própria área. Só a base de raio zero fica na origem, e a borda da área conta (P2); a CB13 dá raio de
-/// 1 cm ou mais a toda peça.
+/// meio centímetro do meio do eixo): assim nenhum ponto da base fica mais à frente que a origem. A borda pode
+/// coincidir com ela (direção 3-4-5 numa cápsula de lado, por exemplo, em que nada arredonda), e por isso o Leque
+/// e a Linha não contam a borda de trás: quem lança fica fora da própria área, qualquer que seja a base.
 pub fn front_of(base: Shape, dir: Dir) -> Result<Point, GridError> {
     let (a, b) = base.axis();
     let (fx, fy) = dir.components();
