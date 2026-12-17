@@ -357,7 +357,9 @@ impl Board {
     }
 
     /// O caminho para o desenho: cortado a cada 25 cm, na altura do chão, com o tipo de cada ponto (normal,
-    /// terreno difícil, além do passo ou recusado). O corte do passo é a conta do desenho; a régua usa o motor.
+    /// terreno difícil, além do passo ou recusado). O âmbar ("além do passo") segue o resultado do motor: com
+    /// `Ok`, nenhum ponto; com `Over`, pelo menos o último. A conta do desenho, em f32 e com o terreno amostrado a
+    /// cada 25 cm, só posiciona onde ele começa.
     pub fn drawn(&self, scene: &Scene, route: &Route) -> (Vec<Vec3>, Vec<f32>) {
         let pts: Vec<(f32, f32)> = route
             .points
@@ -380,9 +382,13 @@ impl Board {
                 spent +=
                     crate::math::sqrt(dx * dx + dz * dz) * 100.0 * if hard { 2.0 } else { 1.0 };
             }
+            let over = match route.outcome {
+                Outcome::Over => spent > step + 0.5 || i + 1 == line.len(),
+                _ => false,
+            };
             kinds.push(if refused {
                 KIND_REFUSED
-            } else if spent > step + 0.5 {
+            } else if over {
                 KIND_OVER
             } else if hard {
                 KIND_DIFFICULT
@@ -626,6 +632,55 @@ mod tests {
             b.ruler(&s, &r),
             "gasta 10,0 m: passa 1,0 m do passo de teste de 9,0 m"
         );
+    }
+
+    #[test]
+    fn the_amber_follows_the_engine() {
+        // Uma reta que cruza a lama (140 cm, em dobro) e termina perto dos 9 m de custo: de 25 em 25 cm, a
+        // conta do desenho erra a divisa, mas o âmbar só aparece quando o motor diz que passou do passo.
+        let s = scene(30);
+        let b = Board::new(&s);
+        let mut seen = (false, false);
+        for x0 in 700..=760 {
+            let points = vec![p(x0, 970), p(1500, 970)];
+            let cost = check_path(TOKEN_R_CM, &points, &[], &[], &b.difficult).expect("sem muros");
+            let length = length_millis(1500 - x0, 0);
+            assert!(cost > length, "a reta cruza a lama");
+            let step = u64::from(STEP_CM.unsigned_abs()) * 1000;
+            let outcome = if cost > step {
+                Outcome::Over
+            } else {
+                Outcome::Ok
+            };
+            let r = Route {
+                mover: 0,
+                points,
+                length,
+                cost: Some(cost),
+                outcome,
+            };
+            let (line, kinds) = b.drawn(&s, &r);
+            assert_eq!(line.len(), kinds.len());
+            match outcome {
+                Outcome::Ok => {
+                    seen.0 = true;
+                    assert!(!kinds.contains(&KIND_OVER), "x0 {x0}: {}", b.ruler(&s, &r));
+                }
+                _ => {
+                    seen.1 = true;
+                    assert_eq!(kinds.last(), Some(&KIND_OVER), "x0 {x0}");
+                }
+            }
+            if step - cost.min(step) == 10_000 {
+                assert!(
+                    b.ruler(&s, &r).ends_with("sobram 0,1 m"),
+                    "{}",
+                    b.ruler(&s, &r)
+                );
+                assert!(!kinds.contains(&KIND_OVER));
+            }
+        }
+        assert_eq!(seen, (true, true));
     }
 
     #[test]

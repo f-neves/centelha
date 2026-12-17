@@ -765,7 +765,7 @@ impl App {
         self.scene.path = line;
     }
 
-    /// Confirma a ordem até o ponto do clique, se o motor aceita e cabe no passo: a peça começa a andar.
+    /// Confirma a ordem até o ponto do clique, se o motor aceita: a peça começa a andar (passar do passo de teste é só aviso).
     fn order(&mut self, goal: centelha_grid::Point) {
         let Some(i) = self.scene.selected else { return };
         if self.walk.is_some() {
@@ -883,7 +883,7 @@ impl App {
             return;
         }
         // O clique: numa peça, escolhe (ou solta, se já era a escolhida); no chão, com uma peça escolhida,
-        // confirma a ordem de mover até ali, se o motor aceita e cabe no passo.
+        // confirma a ordem de mover até ali, se o motor aceita.
         match self.pick_at(e) {
             Some(Hit::Piece(i)) => {
                 let next = if self.scene.selected == Some(i) {
