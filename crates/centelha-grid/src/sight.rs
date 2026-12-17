@@ -18,6 +18,7 @@
 //! ela só escolhe quais muros testar.
 
 use crate::geometry::{COORD_MAX, Point, dist2_segment_segment};
+use crate::ground::Ground;
 use crate::path::Wall;
 
 /// O lado da célula da grade, em centímetros.
@@ -293,6 +294,18 @@ impl Sight {
     /// Do olho em `eye`, alguma coluna da silhueta da base redonda de centro `center` e raio `radius` está à
     /// vista.
     fn sees_one_way(&self, eye: Point, center: Point, radius: i32) -> bool {
+        self.any_column(eye, center, radius, |q| self.clear(eye, q))
+    }
+
+    /// Alguma coluna da silhueta da base redonda de centro `center` e raio `radius`, vista de `eye`, passa em
+    /// `visible`.
+    fn any_column(
+        &self,
+        eye: Point,
+        center: Point,
+        radius: i32,
+        visible: impl Fn(Point) -> bool,
+    ) -> bool {
         let (dx, dy) = (
             i64::from(center.x()) - i64::from(eye.x()),
             i64::from(center.y()) - i64::from(eye.y()),
@@ -321,7 +334,7 @@ impl Sight {
             ) else {
                 return false;
             };
-            Point::new(x, y).is_ok_and(|q| self.clear(eye, q))
+            Point::new(x, y).is_ok_and(&visible)
         })
     }
 
@@ -330,6 +343,40 @@ impl Sight {
     pub fn sees(&self, a: Point, radius_a: i32, b: Point, radius_b: i32) -> bool {
         self.sees_one_way(a, b, radius_b) || self.sees_one_way(b, a, radius_a)
     }
+
+    /// CB3 com altura (fatia 5b): `a` vê `b` se do olho de `a`, no topo da peça (R73, A1), algum raio chega a
+    /// um trecho de altura positiva de alguma coluna da silhueta de `b`, do pé ao topo, sem passar por muro (que
+    /// ainda tapa da base ao topo) nem abaixo do chão ([`Ground::shade`]). As duas se veem se uma vê a outra.
+    /// Sem chão, ou com o chão plano, a resposta é a de [`Sight::sees`].
+    pub fn sees_with_height(&self, ground: Option<&Ground>, a: Viewer, b: Viewer) -> bool {
+        let Some(g) = ground.filter(|g| !g.is_flat()) else {
+            return self.sees(a.pos, a.radius, b.pos, b.radius);
+        };
+        let one_way = |from: Viewer, to: Viewer| {
+            let ez = from.foot.saturating_add(from.height);
+            let top = to.foot.saturating_add(to.height);
+            self.any_column(from.pos, to.pos, to.radius, |q| {
+                self.clear(from.pos, q) && g.shade(from.pos, ez, q).sees_part(to.foot, top)
+            })
+        };
+        one_way(a, b) || one_way(b, a)
+    }
+}
+
+/// Uma peça para a visão com altura: o centro e o raio da base, o pé (a altura absoluta da base, em cm) e a
+/// altura do corpo (de pé, ou caída pela [`lying_height`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Viewer {
+    pub pos: Point,
+    pub radius: i32,
+    pub foot: i32,
+    pub height: i32,
+}
+
+/// A altura da peça caída (R73, A2): a menor entre a largura, o comprimento e a altura da ficha, no mínimo
+/// 1 cm.
+pub fn lying_height(width: i32, length: i32, height: i32) -> i32 {
+    width.min(length).min(height).max(1)
 }
 
 type P = (i128, i128);
