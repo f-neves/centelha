@@ -7,12 +7,14 @@
 //! igual; entre aliados no mesmo lugar, fica a de menor número; com três ou mais, os pares se resolvem em ordem
 //! de número, e a volta ao começo do Tick, se ainda sobrar alguém sobre alguém, também. Os quatro casos:
 //!
-//! 1. Caminhos que se cruzam, destinos diferentes: passam, se uma não quer interferir na outra (`Order::GoTo`).
+//! 1. Caminhos que se cruzam, destinos diferentes: passam, se uma não quer interferir na outra (`Order::GoTo`, em
+//!    reta, ou `Order::GoAlong`, pelos pontos do caminho que a tela achou; o passo, o terreno e o encontro contam
+//!    ao longo das dobras).
 //! 2. Uma vai de encontro à outra (`Order::Approach`): anda até a distância de combate (o alcance dela) e para;
 //!    se as duas vão uma contra a outra, cada uma anda na proporção da própria velocidade.
 //! 3. Mesmo destino: entre aliados, fica a de menor número (ou a que não andou) e a outra vai para o lado; entre
 //!    inimigos, fica com o lugar quem tem a maior FAH, e a outra vai para o lugar livre mais perto, encostada;
-//!    FAH igual, as duas recuam juntas até encostar.
+//!    FAH igual, as duas recuam juntas, cada uma pelo próprio caminho, até encostar.
 //! 4. Uma segue a outra (`Order::Follow`): mira a posição do alvo no começo do Tick e para ao encostar.
 //!
 //! O destino de `Approach` e de `Follow` é a posição do alvo no começo do Tick; a distância de parada é medida
@@ -55,12 +57,21 @@ pub struct Body {
 }
 
 /// O que a peça declarou para o chão neste Tick.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Order {
     /// Ir a um ponto, sem interferir em ninguém.
     GoTo {
         /// O destino.
         dest: Point,
+        /// Quanto anda neste Tick, em centímetros.
+        speed: i32,
+    },
+    /// Ir pelos pontos de um caminho, em ordem, sem interferir em ninguém (CB8: o caminho que a tela achou e
+    /// conferiu). Os pontos vêm depois do começo; pontos repetidos em seguida contam uma vez, e o último é o
+    /// destino. Um caminho de um ponto só anda igual a `GoTo` até esse ponto; um caminho vazio fica parado.
+    GoAlong {
+        /// Os pontos do caminho, sem o começo.
+        path: Vec<Point>,
         /// Quanto anda neste Tick, em centímetros.
         speed: i32,
     },
@@ -81,11 +92,12 @@ pub enum Order {
 }
 
 impl Order {
-    fn speed(self) -> i32 {
+    fn speed(&self) -> i32 {
         match self {
             Self::GoTo { speed, .. }
+            | Self::GoAlong { speed, .. }
             | Self::Approach { speed, .. }
-            | Self::Follow { speed, .. } => speed.max(0),
+            | Self::Follow { speed, .. } => (*speed).max(0),
         }
     }
 }
@@ -99,53 +111,102 @@ pub struct Field<'a> {
     pub difficult: &'a [Vec<Point>],
 }
 
-/// O trajeto de uma peça no Tick: a reta do começo ao destino, os pedaços com o custo de cada um, e o teto do
-/// gasto (o passo, ou menos se um muro ou uma peça parada estiver no caminho), tudo em milésimos de centímetro.
+/// Um trecho do trajeto, de um ponto ao seguinte: o comprimento, os pedaços com o terreno de cada um, e o
+/// custo do trecho inteiro, tudo em milésimos de centímetro.
 #[derive(Debug, Clone)]
-struct Track {
-    start: Point,
-    goal: Point,
+struct Leg {
     full: u64,
     pieces: Vec<(u64, bool)>,
+    cost: u64,
+}
+
+/// O trajeto de uma peça no Tick: os pontos do começo ao destino (uma reta, ou o caminho de `GoAlong`), os
+/// trechos entre eles, e o teto do gasto (o passo, ou menos se um muro estiver no caminho), em milésimos de
+/// centímetro.
+#[derive(Debug, Clone)]
+struct Track {
+    points: Vec<Point>,
+    legs: Vec<Leg>,
     cap: u64,
     speed_millis: u64,
 }
 
 impl Track {
-    fn new(start: Point, goal: Point, speed: i32, field: Field<'_>) -> Self {
-        let full = length_millis(goal.x() - start.x(), goal.y() - start.y());
-        let pieces = segment_pieces(start, goal, field.difficult).unwrap_or_default();
+    /// O trajeto de `start` pelos pontos de `path`. Um trecho cujos pedaços não dá para contar encerra o
+    /// trajeto ali (a peça não passa dele), como a reta sem pedaços não sai do lugar.
+    fn new(start: Point, path: &[Point], speed: i32, field: Field<'_>) -> Self {
+        let mut points = vec![start];
+        let mut legs = Vec::new();
+        for &next in path {
+            let Some(&last) = points.last() else { break };
+            if next == last {
+                continue;
+            }
+            let Some(pieces) = segment_pieces(last, next, field.difficult) else {
+                break;
+            };
+            let cost = pieces.iter().fold(0_u64, |acc, &(len, doubled)| {
+                acc.saturating_add(if doubled { len.saturating_mul(2) } else { len })
+            });
+            legs.push(Leg {
+                full: length_millis(next.x() - last.x(), next.y() - last.y()),
+                pieces,
+                cost,
+            });
+            points.push(next);
+        }
         let speed_millis = u64::try_from(speed).unwrap_or(0) * 1000;
         Self {
-            start,
-            goal,
-            full,
-            pieces,
+            points,
+            legs,
             cap: speed_millis,
             speed_millis,
         }
     }
 
-    /// A posição depois de gastar `spent` (milésimos de centímetro de passo), sem passar do destino nem do teto.
-    fn at_cost(&self, spent: u64) -> Point {
-        lerp(self.start, self.goal, self.walked(spent), self.full)
+    /// Onde a peça está depois de gastar `spent` (milésimos de centímetro de passo), sem passar do destino nem
+    /// do teto: o trecho e quanto andou dentro dele. Ao fechar um trecho que não é o último, ela está no começo
+    /// do seguinte. Sem trecho nenhum, `None`: ela não sai do começo.
+    fn locate(&self, spent: u64) -> Option<(usize, u64)> {
+        let last = self.legs.len().checked_sub(1)?;
+        let mut left = spent.min(self.cap);
+        for (i, leg) in self.legs.iter().enumerate() {
+            if i < last && left >= leg.cost {
+                left -= leg.cost;
+                continue;
+            }
+            let mut walked: u64 = 0;
+            for &(len, doubled) in &leg.pieces {
+                let cost = if doubled { len.saturating_mul(2) } else { len };
+                if left >= cost {
+                    left -= cost;
+                    walked = walked.saturating_add(len);
+                } else {
+                    walked = walked.saturating_add(if doubled { left / 2 } else { left });
+                    break;
+                }
+            }
+            return Some((i, walked.min(leg.full)));
+        }
+        None
     }
 
-    /// Quanto anda (milésimos de centímetro) com o gasto `spent`.
-    fn walked(&self, spent: u64) -> u64 {
-        let mut left = spent.min(self.cap);
-        let mut walked: u64 = 0;
-        for &(len, doubled) in &self.pieces {
-            let cost = if doubled { len.saturating_mul(2) } else { len };
-            if left >= cost {
-                left -= cost;
-                walked = walked.saturating_add(len);
-            } else {
-                walked = walked.saturating_add(if doubled { left / 2 } else { left });
-                break;
-            }
+    /// O trecho em que a peça está depois de gastar `spent` (0 sem trecho nenhum).
+    fn leg_at(&self, spent: u64) -> usize {
+        self.locate(spent).map_or(0, |(i, _)| i)
+    }
+
+    /// A posição depois de gastar `spent` (milésimos de centímetro de passo), sem passar do destino nem do teto.
+    fn at_cost(&self, spent: u64) -> Point {
+        match self.locate(spent) {
+            Some((i, walked)) => lerp(
+                self.points[i],
+                self.points[i + 1],
+                walked,
+                self.legs[i].full,
+            ),
+            None => self.points[0],
         }
-        walked.min(self.full)
     }
 
     /// O passo gasto (milésimos de centímetro) até o instante `u` de `units`: proporcional ao tempo, para
@@ -163,19 +224,20 @@ impl Track {
     /// A posição no instante `u` em 1/`SUB_CM` de centímetro, para a busca do contato: o arredondamento para o
     /// centímetro inteiro esconderia um encontro raspando.
     fn fine(&self, u: i64, units: i64) -> (i128, i128) {
-        let walked = i128::from(self.walked(self.spent_at(u, units)));
-        let full = i128::from(self.full);
-        let at = |a: i32, b: i32| {
-            let base = i128::from(a) * SUB_CM;
+        let Some((i, walked)) = self.locate(self.spent_at(u, units)) else {
+            let s = self.points[0];
+            return (i128::from(s.x()) * SUB_CM, i128::from(s.y()) * SUB_CM);
+        };
+        let (a, b) = (self.points[i], self.points[i + 1]);
+        let (walked, full) = (i128::from(walked), i128::from(self.legs[i].full));
+        let at = |p: i32, q: i32| {
+            let base = i128::from(p) * SUB_CM;
             if full == 0 {
                 return base;
             }
-            base + (i128::from(b) - i128::from(a)) * SUB_CM * walked / full
+            base + (i128::from(q) - i128::from(p)) * SUB_CM * walked / full
         };
-        (
-            at(self.start.x(), self.goal.x()),
-            at(self.start.y(), self.goal.y()),
-        )
+        (at(a.x(), b.x()), at(a.y(), b.y()))
     }
 
     /// A posição no instante `u` de `units` do Tick: o gasto é proporcional ao tempo.
@@ -183,17 +245,39 @@ impl Track {
         self.at_cost(self.spent_at(u, units))
     }
 
-    /// Baixa o teto até o último gasto em que a peça, arrastada do começo, não invade muro nem peça parada.
-    fn limit(&mut self, radius: i32, field: Field<'_>, still: &[Shape]) {
+    /// O caminho de fato entre os instantes `from` e `to`: a posição em `from`, os pontos do trajeto que ela
+    /// passa no meio, e a posição em `to`. Numa reta, só as duas pontas.
+    fn span(&self, from: i64, to: i64, units: i64) -> Vec<Point> {
+        let (i0, i1) = (
+            self.leg_at(self.spent_at(from, units)),
+            self.leg_at(self.spent_at(to, units)),
+        );
+        let mut out = Vec::with_capacity(i1.saturating_sub(i0) + 2);
+        out.push(self.at(from, units));
+        out.extend(self.points.iter().take(i1 + 1).skip(i0 + 1));
+        out.push(self.at(to, units));
+        out
+    }
+
+    /// O caminho do começo até gastar `spent`: os pontos do trajeto já passados e a posição.
+    fn walked_path(&self, spent: u64) -> Vec<Point> {
+        let i = self.leg_at(spent);
+        let mut out: Vec<Point> = self.points.iter().take(i + 1).copied().collect();
+        out.push(self.at_cost(spent));
+        out
+    }
+
+    /// Baixa o teto até o último gasto em que a peça, andando do começo pelo trajeto, não invade muro (CB8: o
+    /// trecho que bate não recusa a ordem; a peça anda até encostar e para).
+    fn limit(&mut self, radius: i32, field: Field<'_>) {
         let ok = |spent: u64| {
-            check_path(
-                radius,
-                &[self.start, self.at_cost(spent)],
-                field.walls,
-                still,
-                &[],
-            )
-            .is_ok()
+            let blocked = |path: &[Point]| check_path(radius, path, field.walls, &[], &[]).is_err();
+            // numa reta, sem montar a lista (o caminho é o começo e a posição)
+            if self.legs.len() <= 1 {
+                !blocked(&[self.points[0], self.at_cost(spent)])
+            } else {
+                !blocked(&self.walked_path(spent))
+            }
         };
         if ok(self.cap) {
             return;
@@ -229,34 +313,36 @@ fn shape(b: &Body, pos: Point) -> Option<Shape> {
     Shape::circle(pos, b.radius).ok()
 }
 
-/// O destino da ordem, pelas posições do começo do Tick.
-fn goal_of(order: Order, start: &BTreeMap<u32, Body>, own: Point) -> Point {
+/// Os pontos que a ordem manda percorrer depois do começo, pelas posições do começo do Tick.
+fn path_of(order: &Order, start: &BTreeMap<u32, Body>, own: Point) -> Vec<Point> {
     match order {
-        Order::GoTo { dest, .. } => dest,
+        Order::GoTo { dest, .. } => vec![*dest],
+        Order::GoAlong { path, .. } => path.clone(),
         Order::Approach { target, .. } | Order::Follow { target, .. } => {
-            start.get(&target).map_or(own, |t| t.pos)
+            vec![start.get(target).map_or(own, |t| t.pos)]
         }
     }
 }
 
 /// A distância de parada contra o alvo: o alcance em `Approach`, encostar em `Follow`.
-fn stop_distance(order: Order, body: &Body) -> Option<(u32, i32)> {
+fn stop_distance(order: &Order, body: &Body) -> Option<(u32, i32)> {
     match order {
-        Order::GoTo { .. } => None,
-        Order::Approach { target, .. } => Some((target, body.reach.max(0))),
-        Order::Follow { target, .. } => Some((target, 0)),
+        Order::GoTo { .. } | Order::GoAlong { .. } => None,
+        Order::Approach { target, .. } => Some((*target, body.reach.max(0))),
+        Order::Follow { target, .. } => Some((*target, 0)),
     }
 }
 
-/// Os instantes (em `u` de `units`) em `(from, to)` em que o trajeto muda de ritmo: as divisas do terreno
-/// difícil, o teto e o destino. Entre dois deles a peça anda em reta com velocidade constante.
+/// Os instantes (em `u` de `units`) em `(from, to)` em que o trajeto muda de ritmo ou de rumo: as divisas do
+/// terreno difícil, os pontos do caminho, o teto e o destino. Entre dois deles a peça anda em reta com
+/// velocidade constante.
 fn kinks(track: &Track, units: i64, from: i64, to: i64, out: &mut Vec<i64>) {
     if track.speed_millis == 0 {
         return;
     }
-    let mut costs = Vec::with_capacity(track.pieces.len() + 1);
+    let mut costs = Vec::new();
     let mut acc: u64 = 0;
-    for &(len, doubled) in &track.pieces {
+    for &(len, doubled) in track.legs.iter().flat_map(|leg| &leg.pieces) {
         acc = acc.saturating_add(if doubled { len.saturating_mul(2) } else { len });
         costs.push(acc);
     }
@@ -380,7 +466,8 @@ fn first_contact(
 /// CB5 e CB8: resolve o movimento de um Tick simultâneo. Devolve a posição final de cada peça (as que não andam
 /// ficam onde estão).
 ///
-/// Cada peça anda em reta para o destino, todas ao mesmo tempo, em subpassos. O terreno difícil gasta o passo
+/// Cada peça anda para o destino, em reta ou pelos pontos do caminho (`GoAlong`), todas ao mesmo tempo, em
+/// subpassos. O terreno difícil gasta o passo
 /// em dobro. Muro barra sempre; peça de pé barra quando está parada (não andou, ou já parou neste Tick); peças
 /// andando se cruzam (caso 1). Quem vai de encontro ou segue para ao chegar à distância do alvo, conferida ao
 /// longo do caminho e contra onde o alvo está no mesmo instante; dentro de um subpasso, quem para primeiro para
@@ -391,13 +478,9 @@ pub fn resolve_tick(
     field: Field<'_>,
 ) -> BTreeMap<u32, Point> {
     let mut cur: BTreeMap<u32, Point> = bodies.iter().map(|(id, b)| (*id, b.pos)).collect();
-    let moving: Vec<(u32, Order, Point)> = orders
+    let moving: Vec<(u32, &Order, Vec<Point>)> = orders
         .iter()
-        .filter_map(|(id, o)| {
-            bodies
-                .get(id)
-                .map(|b| (*id, *o, goal_of(*o, bodies, b.pos)))
-        })
+        .filter_map(|(id, o)| bodies.get(id).map(|b| (*id, o, path_of(o, bodies, b.pos))))
         .collect();
     let max_speed = moving.iter().map(|(_, o, _)| o.speed()).max().unwrap_or(0);
     let substeps = ((i64::from(max_speed) + i64::from(MAX_SUBSTEP_CM) - 1)
@@ -407,19 +490,21 @@ pub fn resolve_tick(
     // o muro baixa o teto de cada trajeto de uma vez; as peças paradas barram subpasso a subpasso
     let tracks: BTreeMap<u32, Track> = moving
         .iter()
-        .filter_map(|(id, order, goal)| {
+        .filter_map(|(id, order, path)| {
             let body = bodies.get(id)?;
-            let mut t = Track::new(body.pos, *goal, order.speed(), field);
-            t.limit(body.radius, field, &[]);
+            let mut t = Track::new(body.pos, path, order.speed(), field);
+            t.limit(body.radius, field);
             Some((*id, t))
         })
         .collect();
     let mut progress: BTreeMap<u32, i64> = moving.iter().map(|(id, _, _)| (*id, 0)).collect();
-    // parada: quem não tem ordem, ou cujo trajeto não sai do lugar
+    // parada: quem não tem ordem, ou cujo trajeto não sai do lugar (nem passa de um ponto do caminho)
     let mut stopped: BTreeMap<u32, bool> = bodies
         .iter()
         .map(|(id, b)| {
-            let still = tracks.get(id).is_none_or(|t| t.at_cost(t.cap) == b.pos);
+            let still = tracks
+                .get(id)
+                .is_none_or(|t| t.at_cost(t.cap) == b.pos && t.leg_at(t.cap) == 0);
             (*id, still)
         })
         .collect();
@@ -436,7 +521,7 @@ pub fn resolve_tick(
             .filter_map(|(id, b)| Some((*id, shape(b, snapshot.get(id).copied()?)?)))
             .collect();
         // quem anda neste subpasso, e até onde, se ninguém mais parar antes
-        let active: Vec<(u32, Order)> = moving
+        let active: Vec<(u32, &Order)> = moving
             .iter()
             .filter(|(id, _, _)| !is_stopped(id))
             .map(|(id, o, _)| (*id, *o))
@@ -452,18 +537,32 @@ pub fn resolve_tick(
             if !body.standing {
                 continue;
             }
-            let start = track.at(from, units);
-            let end = track.at(to, units);
-            // só as paradas perto do trecho do subpasso (a caixa do trecho com os dois raios em volta)
+            // a caixa do caminho do subpasso: as pontas e os pontos do trajeto que ele passa
+            let (i0, i1) = if track.legs.len() <= 1 {
+                (0, 0)
+            } else {
+                (
+                    track.leg_at(track.spent_at(from, units)),
+                    track.leg_at(track.spent_at(to, units)),
+                )
+            };
+            let span = [track.at(from, units), track.at(to, units)]
+                .into_iter()
+                .chain(track.points.iter().take(i1 + 1).skip(i0 + 1).copied());
+            let (x0, x1, y0, y1) = span.fold(
+                (i32::MAX, i32::MIN, i32::MAX, i32::MIN),
+                |(x0, x1, y0, y1), q| (x0.min(q.x()), x1.max(q.x()), y0.min(q.y()), y1.max(q.y())),
+            );
+            // só as paradas perto do caminho do subpasso (a caixa dele com os dois raios em volta)
             let near_box = |s: &Shape| {
                 let (a, b) = s.axis();
                 let pad = i64::from(body.radius) + i64::from(s.radius());
                 let lo = |p: i32, q: i32| i64::from(p.min(q));
                 let hi = |p: i32, q: i32| i64::from(p.max(q));
-                lo(a.x(), b.x()) <= hi(start.x(), end.x()) + pad
-                    && hi(a.x(), b.x()) >= lo(start.x(), end.x()) - pad
-                    && lo(a.y(), b.y()) <= hi(start.y(), end.y()) + pad
-                    && hi(a.y(), b.y()) >= lo(start.y(), end.y()) - pad
+                lo(a.x(), b.x()) <= i64::from(x1) + pad
+                    && hi(a.x(), b.x()) >= i64::from(x0) - pad
+                    && lo(a.y(), b.y()) <= i64::from(y1) + pad
+                    && hi(a.y(), b.y()) >= i64::from(y0) - pad
             };
             let others: Vec<Shape> = still
                 .iter()
@@ -471,7 +570,14 @@ pub fn resolve_tick(
                 .map(|(_, s)| *s)
                 .collect();
             let ok = |u: i64| {
-                check_path(body.radius, &[start, track.at(u, units)], &[], &others, &[]).is_ok()
+                let path_ok =
+                    |path: &[Point]| check_path(body.radius, path, &[], &others, &[]).is_ok();
+                // numa reta, sem montar a lista (o caminho do subpasso é só as duas pontas)
+                if track.legs.len() <= 1 {
+                    path_ok(&[track.at(from, units), track.at(u, units)])
+                } else {
+                    path_ok(&track.span(from, u, units))
+                }
             };
             if !ok(to) {
                 let (mut lo, mut hi) = (from, to);
@@ -498,7 +604,7 @@ pub fn resolve_tick(
                 };
                 let from = progress.get(id).copied().unwrap_or(0);
                 let mut when = blocked.get(id).copied();
-                if let Some((target, dist)) = stop_distance(*order, body)
+                if let Some((target, dist)) = stop_distance(order, body)
                     && let (Some(tb), Some(tpos)) =
                         (bodies.get(&target), snapshot.get(&target).copied())
                 {
@@ -552,13 +658,24 @@ pub fn resolve_tick(
             progress.insert(*id, reached);
             cur.insert(*id, track.at(reached, units));
             // chegou ao fim do trajeto (destino ou teto): também fica parada
-            let done = track.at(reached, units) == track.at_cost(track.cap);
+            let done = track.at(reached, units) == track.at_cost(track.cap)
+                && (track.legs.len() <= 1
+                    || track.leg_at(track.spent_at(reached, units)) == track.leg_at(track.cap));
             if stops || done {
                 stopped.insert(*id, true);
             }
         }
     }
-    settle(bodies, field, &mut cur);
+    // o caminho que cada uma andou, para o recuo do assentamento ser pelo próprio caminho (em ordem de número;
+    // uma lista e não um mapa, para não gerar mais uma cópia do código do mapa no pacote)
+    let walked: Vec<(u32, Vec<Point>)> = tracks
+        .iter()
+        .map(|(id, t)| {
+            let u = progress.get(id).copied().unwrap_or(0);
+            (*id, t.walked_path(t.spent_at(u, units)))
+        })
+        .collect();
+    settle(bodies, field, &walked, &mut cur);
     cur
 }
 
@@ -566,7 +683,12 @@ pub fn resolve_tick(
 /// de número, de novo e de novo, até nenhum par se invadir; com três ou mais no mesmo lugar, a ordem dos números
 /// decide quem é resolvido antes. Quando uma volta não muda mais nada (ou depois de `4·n` voltas), quem ainda
 /// invade alguém volta ao começo do Tick.
-fn settle(bodies: &BTreeMap<u32, Body>, field: Field<'_>, cur: &mut BTreeMap<u32, Point>) {
+fn settle(
+    bodies: &BTreeMap<u32, Body>,
+    field: Field<'_>,
+    walked: &[(u32, Vec<Point>)],
+    cur: &mut BTreeMap<u32, Point>,
+) {
     let ids: Vec<u32> = bodies.keys().copied().collect();
     let moved = |cur: &BTreeMap<u32, Point>, id: u32| {
         cur.get(&id).copied() != bodies.get(&id).map(|b| b.pos)
@@ -614,7 +736,7 @@ fn settle(bodies: &BTreeMap<u32, Body>, field: Field<'_>, cur: &mut BTreeMap<u32
                     b
                 } else {
                     // FAH igual: nenhuma fica com o lugar; as duas recuam juntas pelo próprio caminho
-                    back_off_pair(bodies, a, b, cur);
+                    back_off_pair(bodies, walked, a, b, cur);
                     continue;
                 };
                 let loser = if winner == a { b } else { a };
@@ -622,7 +744,7 @@ fn settle(bodies: &BTreeMap<u32, Body>, field: Field<'_>, cur: &mut BTreeMap<u32
                     displace(bodies, winner, loser, field, cur);
                 } else {
                     // quem perdeu estava parado: quem chegou não fica, volta pelo próprio caminho
-                    back_off_pair(bodies, a, b, cur);
+                    back_off_pair(bodies, walked, a, b, cur);
                 }
             }
         }
@@ -652,26 +774,89 @@ fn settle(bodies: &BTreeMap<u32, Body>, field: Field<'_>, cur: &mut BTreeMap<u32
     }
 }
 
-/// Recua `a` e `b` juntas, cada uma pela reta de onde veio e na mesma fração do caminho, até a última fração
-/// em que não se invadem. A mesma conta para as duas, sem depender de qual vem primeiro.
-fn back_off_pair(bodies: &BTreeMap<u32, Body>, a: u32, b: u32, cur: &mut BTreeMap<u32, Point>) {
+/// O caminho de volta de `id`: do começo do Tick, pelos pontos do trajeto que ela passou, até onde ela está
+/// agora. Numa reta (ou sem ordem), só o começo e a posição.
+fn way_back(
+    bodies: &BTreeMap<u32, Body>,
+    walked: &[(u32, Vec<Point>)],
+    id: u32,
+    now: Point,
+) -> Vec<Point> {
+    let own = walked
+        .binary_search_by_key(&id, |(k, _)| *k)
+        .ok()
+        .and_then(|i| walked.get(i));
+    let mut out = match own {
+        Some((_, path)) if !path.is_empty() => path[..path.len() - 1].to_vec(),
+        _ => bodies.get(&id).map(|b| vec![b.pos]).unwrap_or_default(),
+    };
+    out.push(now);
+    out
+}
+
+/// O ponto à fração `u / FINE` do caminho `path`, medida pelo comprimento, arredondado para o lado do começo
+/// de cada trecho. Numa reta é o mesmo que `lerp(começo, fim, u, FINE)`. Caminho vazio: `None`.
+fn along(path: &[Point], u: u64) -> Option<Point> {
+    let lens: Vec<u64> = path
+        .windows(2)
+        .map(|w| length_millis(w[1].x() - w[0].x(), w[1].y() - w[0].y()))
+        .collect();
+    let total = lens.iter().fold(0_u64, |acc, &l| acc.saturating_add(l));
+    let (&first, &last) = (path.first()?, path.last()?);
+    if total == 0 {
+        return Some(first);
+    }
+    // a posição no caminho, na escala `total · FINE`
+    let fine = i128::from(FINE);
+    let target = i128::from(total) * i128::from(u);
+    let mut before: i128 = 0;
+    for (w, &len) in path.windows(2).zip(&lens) {
+        let len = i128::from(len);
+        if len == 0 {
+            continue;
+        }
+        if target <= (before + len) * fine {
+            let (a, b) = (w[0], w[1]);
+            let (num, den) = (target - before * fine, len * fine);
+            let step = |d: i32| i32::try_from(i128::from(d) * num / den).unwrap_or(0);
+            return Some(
+                Point::new(a.x() + step(b.x() - a.x()), a.y() + step(b.y() - a.y())).unwrap_or(a),
+            );
+        }
+        before += len;
+    }
+    Some(last)
+}
+
+/// Recua `a` e `b` juntas, cada uma pelo caminho de onde veio e na mesma fração dele, até a última fração em que
+/// não se invadem. A mesma conta para as duas, sem depender de qual vem primeiro.
+fn back_off_pair(
+    bodies: &BTreeMap<u32, Body>,
+    walked: &[(u32, Vec<Point>)],
+    a: u32,
+    b: u32,
+    cur: &mut BTreeMap<u32, Point>,
+) {
     let (Some(ba), Some(bb)) = (bodies.get(&a), bodies.get(&b)) else {
         return;
     };
     let (Some(ea), Some(eb)) = (cur.get(&a).copied(), cur.get(&b).copied()) else {
         return;
     };
-    let fine = FINE.unsigned_abs();
+    let (wa, wb) = (
+        way_back(bodies, walked, a, ea),
+        way_back(bodies, walked, b, eb),
+    );
     let at = |u: i64| {
         let u = u.unsigned_abs();
-        (lerp(ba.pos, ea, u, fine), lerp(bb.pos, eb, u, fine))
+        (along(&wa, u).unwrap_or(ea), along(&wb, u).unwrap_or(eb))
     };
     let clear = |u: i64| {
         let (pa, pb) = at(u);
         matches!((shape(ba, pa), shape(bb, pb)), (Some(x), Some(y)) if !x.overlaps(y))
     };
     if !clear(0) {
-        return; // já começaram uma sobre a outra: não há para onde recuar pela reta
+        return; // já começaram uma sobre a outra: não há para onde recuar pelo caminho
     }
     let (mut lo, mut hi) = (0, FINE);
     while hi - lo > 1 {
