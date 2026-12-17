@@ -25,8 +25,11 @@
 //!
 //! A leitura é estrita: campo desconhecido, campo faltando, campo repetido, tipo errado, número com fração ou
 //! expoente, número fora da faixa, versão diferente de 1, texto vazio, muro ou beira de comprimento zero e
-//! polígono degenerado dão `GridError::Map`, sem arredondar nem saturar. A entrada tem até 4 MiB e 16 níveis de
-//! aninhamento. O leitor de JSON é próprio, sem dependência: só aceita inteiros, que é tudo o que o mapa usa.
+//! polígono degenerado dão `GridError::Map`, sem arredondar nem saturar. Os tetos, para nenhum mapa aceito
+//! custar memória ou tempo demais: 4 MiB de texto, 16 níveis de aninhamento, 16 chaves por objeto, 1.024
+//! vértices por região, 100 mil muros mais beiras, e os muros que tapam cobrindo até `sight::MAX_CELL_IDS`
+//! células da grade da visão. Um BOM no começo do texto é pulado. O leitor de JSON é próprio, sem dependência:
+//! só aceita inteiros, que é tudo o que o mapa usa.
 
 use std::fmt;
 
@@ -40,6 +43,9 @@ pub const MAX_BYTES: usize = 4 * 1024 * 1024;
 
 /// O aninhamento máximo de objetos e listas.
 const MAX_DEPTH: u32 = 16;
+
+/// O máximo de chaves num objeto: a conferência da chave repetida é quadrática, e o formato tem no máximo 9.
+const MAX_FIELDS: usize = 16;
 
 /// O máximo de vértices de uma região (a conferência dos lados que se cruzam é quadrática).
 pub const MAX_VERTICES: usize = 1024;
@@ -66,15 +72,18 @@ pub enum MapError {
     NotInteger,
     /// A mesma chave duas vezes no mesmo objeto.
     DuplicateField,
-    /// Uma chave que o formato não tem.
-    UnknownField,
-    /// Falta uma chave obrigatória.
-    MissingField,
+    /// Mais de 16 chaves num objeto (o formato tem no máximo 9).
+    TooManyFields,
+    /// Uma chave que o formato não tem, no objeto dado (`mapa`, `regiao`, `muro` ou `beira`).
+    UnknownField(&'static str),
+    /// Falta a chave obrigatória dada.
+    MissingField(&'static str),
     /// O valor não é do tipo que o campo pede.
     WrongType,
     /// `version` diferente de 1.
     Version,
-    /// Número fora da faixa do campo (ou fora do `i32`), ponto fora do mapa, ou lista grande demais.
+    /// Número fora da faixa do campo (ou fora do `i32`), ponto fora do mapa, lista grande demais, ou muros que
+    /// tapam cobrindo células demais da grade da visão.
     OutOfRange,
     /// Texto obrigatório vazio (`nome`, `fonte`, `licenca`).
     EmptyText,
@@ -96,8 +105,9 @@ impl fmt::Display for MapError {
             Self::TooDeep => f.write_str("aninhamento fundo demais"),
             Self::NotInteger => f.write_str("número que não é inteiro"),
             Self::DuplicateField => f.write_str("campo repetido"),
-            Self::UnknownField => f.write_str("campo desconhecido"),
-            Self::MissingField => f.write_str("campo faltando"),
+            Self::TooManyFields => f.write_str("campos demais num objeto"),
+            Self::UnknownField(within) => write!(f, "campo desconhecido em {within}"),
+            Self::MissingField(key) => write!(f, "falta o campo {key}"),
             Self::WrongType => f.write_str("tipo errado"),
             Self::Version => f.write_str("versão do mapa desconhecida"),
             Self::OutOfRange => f.write_str("valor fora da faixa"),
@@ -316,6 +326,9 @@ impl Reader<'_> {
         }
         loop {
             self.skip_space();
+            if fields.len() == MAX_FIELDS {
+                return Err(MapError::TooManyFields);
+            }
             let key = self.string()?;
             self.skip_space();
             self.expect(b':')?;
@@ -342,10 +355,12 @@ fn parse(text: &str) -> Result<Json, MapError> {
     if text.len() > MAX_BYTES {
         return Err(MapError::TooLarge);
     }
+    // o BOM do começo (alguns editores gravam) é pulado; as posições dos erros contam com ele
+    let at = if text.starts_with('\u{feff}') { 3 } else { 0 };
     let mut r = Reader {
         text,
         bytes: text.as_bytes(),
-        at: 0,
+        at,
     };
     let v = r.value(0)?;
     r.skip_space();
@@ -360,25 +375,25 @@ fn parse(text: &str) -> Result<Json, MapError> {
 struct Fields<'a>(&'a [(String, Json)]);
 
 impl<'a> Fields<'a> {
-    fn of(v: &'a Json, allowed: &[&str]) -> Result<Self, MapError> {
+    fn of(v: &'a Json, within: &'static str, allowed: &[&str]) -> Result<Self, MapError> {
         let Json::Object(list) = v else {
             return Err(MapError::WrongType);
         };
         if list.iter().any(|(k, _)| !allowed.contains(&k.as_str())) {
-            return Err(MapError::UnknownField);
+            return Err(MapError::UnknownField(within));
         }
         Ok(Self(list))
     }
 
-    fn get(&self, key: &str) -> Result<&'a Json, MapError> {
+    fn get(&self, key: &'static str) -> Result<&'a Json, MapError> {
         self.0
             .iter()
             .find(|(k, _)| k == key)
             .map(|(_, v)| v)
-            .ok_or(MapError::MissingField)
+            .ok_or(MapError::MissingField(key))
     }
 
-    fn int(&self, key: &str, lo: i32, hi: i32) -> Result<i32, MapError> {
+    fn int(&self, key: &'static str, lo: i32, hi: i32) -> Result<i32, MapError> {
         let Json::Int(n) = self.get(key)? else {
             return Err(MapError::WrongType);
         };
@@ -388,7 +403,7 @@ impl<'a> Fields<'a> {
             .ok_or(MapError::OutOfRange)
     }
 
-    fn text(&self, key: &str) -> Result<String, MapError> {
+    fn text(&self, key: &'static str) -> Result<String, MapError> {
         let Json::Str(s) = self.get(key)? else {
             return Err(MapError::WrongType);
         };
@@ -398,14 +413,14 @@ impl<'a> Fields<'a> {
         Ok(s.clone())
     }
 
-    fn flag(&self, key: &str) -> Result<bool, MapError> {
+    fn flag(&self, key: &'static str) -> Result<bool, MapError> {
         match self.get(key)? {
             Json::Bool(b) => Ok(*b),
             _ => Err(MapError::WrongType),
         }
     }
 
-    fn list(&self, key: &str, max: usize) -> Result<&'a [Json], MapError> {
+    fn list(&self, key: &'static str, max: usize) -> Result<&'a [Json], MapError> {
         let Json::List(items) = self.get(key)? else {
             return Err(MapError::WrongType);
         };
@@ -474,14 +489,25 @@ fn point(v: &Json, width: i32, height: i32) -> Result<Point, MapError> {
     }
 }
 
+/// Os muros que tapam.
+fn hiding(walls: &[Wall], hides: &[bool]) -> Vec<Wall> {
+    walls
+        .iter()
+        .zip(hides)
+        .filter(|&(_, &h)| h)
+        .map(|(w, _)| *w)
+        .collect()
+}
+
 /// Um muro ou beira: os campos conferidos e as duas pontas, que não podem coincidir.
 fn segment<'a>(
     s: &'a Json,
+    within: &'static str,
     keys: &[&str],
     width: i32,
     height: i32,
 ) -> Result<(Fields<'a>, Point, Point), MapError> {
-    let g = Fields::of(s, keys)?;
+    let g = Fields::of(s, within, keys)?;
     let a = point(g.get("de")?, width, height)?;
     let b = point(g.get("ate")?, width, height)?;
     if a == b {
@@ -547,13 +573,14 @@ impl Map {
             return Err(MapError::WrongType);
         };
         match top.iter().find(|(k, _)| k == "version") {
-            None => return Err(MapError::MissingField),
+            None => return Err(MapError::MissingField("version")),
             Some((_, Json::Int(VERSION))) => {}
             Some((_, Json::Int(_))) => return Err(MapError::Version),
             Some(_) => return Err(MapError::WrongType),
         }
         let f = Fields::of(
             v,
+            "mapa",
             &[
                 "version", "nome", "fonte", "licenca", "largura", "altura", "regioes", "muros",
                 "beiras",
@@ -566,7 +593,7 @@ impl Map {
         let height = f.int("altura", 1, COORD_MAX)?;
         let mut regions = Vec::new();
         for r in f.list("regioes", MAX_SEGMENTS)? {
-            let g = Fields::of(r, &["tipo", "pontos"])?;
+            let g = Fields::of(r, "regiao", &["tipo", "pontos"])?;
             let kind = match g.get("tipo")? {
                 Json::Str(s) if s == "piso" => RegionKind::Floor,
                 Json::Str(s) if s == "terreno-dificil" => RegionKind::Difficult,
@@ -590,15 +617,25 @@ impl Map {
         }
         let (mut walls, mut hides) = (Vec::new(), Vec::new());
         for w in walls_in {
-            let (g, a, b) = segment(w, &["de", "ate", "espessura", "tapa"], width, height)?;
+            let (g, a, b) = segment(
+                w,
+                "muro",
+                &["de", "ate", "espessura", "tapa"],
+                width,
+                height,
+            )?;
             let t = g.int("espessura", 0, 2 * crate::geometry::RADIUS_MAX)?;
             hides.push(g.flag("tapa")?);
             walls.push(Wall::new(a, b, t).map_err(|_| MapError::OutOfRange)?);
         }
         let mut edges = Vec::new();
         for e in edges_in {
-            let (_, a, b) = segment(e, &["de", "ate"], width, height)?;
+            let (_, a, b) = segment(e, "beira", &["de", "ate"], width, height)?;
             edges.push(Wall::new(a, b, 0).map_err(|_| MapError::OutOfRange)?);
+        }
+        // a grade da visão tem teto de memória: os muros que tapam não podem pedir mais que ele
+        if crate::sight::cell_ids(&hiding(&walls, &hides)) > crate::sight::MAX_CELL_IDS {
+            return Err(MapError::OutOfRange);
         }
         Ok(Self {
             name,
@@ -684,16 +721,10 @@ impl Map {
         out
     }
 
-    /// A visão do mapa (CB3 e CB7): só os muros que tapam. Beira e borda não tapam.
+    /// A visão do mapa (CB3 e CB7): só os muros que tapam. Beira e borda não tapam. A leitura já conferiu o teto
+    /// da grade (`sight::MAX_CELL_IDS`).
     pub fn sight(&self) -> Sight {
-        let hiding: Vec<Wall> = self
-            .walls
-            .iter()
-            .zip(&self.hides)
-            .filter(|&(_, &h)| h)
-            .map(|(w, _)| *w)
-            .collect();
-        Sight::new(&hiding)
+        Sight::new(&hiding(&self.walls, &self.hides))
     }
 }
 
@@ -746,8 +777,10 @@ mod tests {
             "tru",
             "nul",
             "1 2",
-            "\u{feff}{}",
             "[1] x",
+            "[1]\u{feff}",
+            "\u{feff}\u{feff}1",
+            "\u{feff}",
         ] {
             assert!(
                 matches!(parse(bad), Err(MapError::Syntax { .. })),
@@ -760,6 +793,7 @@ mod tests {
         assert_eq!(parse("9223372036854775808"), Err(MapError::OutOfRange));
         assert_eq!(parse("-9223372036854775808"), Ok(Json::Int(i64::MIN)));
         assert_eq!(parse("{\"a\":1,\"a\":2}"), Err(MapError::DuplicateField));
+        assert_eq!(parse("\u{feff}[1]"), Ok(Json::List(vec![Json::Int(1)])));
     }
 
     #[test]

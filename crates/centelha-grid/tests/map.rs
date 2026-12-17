@@ -3,6 +3,7 @@
 
 use centelha_grid::map::{MAX_BYTES, Map, MapError, RegionKind};
 use centelha_grid::path::{Wall, check_path};
+use centelha_grid::sight::{MAX_CELL_IDS, Sight, cell_ids};
 use centelha_grid::{GridError, Point};
 use proptest::prelude::*;
 
@@ -146,17 +147,24 @@ fn duplicate_field() {
 fn unknown_field() {
     assert_eq!(
         err(&small("", "", "").replace("\"nome\"", "\"cor\": 1, \"nome\"")),
-        MapError::UnknownField
+        MapError::UnknownField("mapa")
     );
     let w = r#"{"de": [0, 0], "ate": [10, 0], "espessura": 20, "tapa": true, "porta": false}"#;
-    assert_eq!(err(&small("", w, "")), MapError::UnknownField);
+    assert_eq!(err(&small("", w, "")), MapError::UnknownField("muro"));
     assert_eq!(
         err(&small(
             "",
             "",
             r#"{"de": [0, 0], "ate": [10, 0], "espessura": 0}"#
         )),
-        MapError::UnknownField
+        MapError::UnknownField("beira")
+    );
+    let r = r#"{"tipo": "piso", "pontos": [[0, 0], [10, 0], [0, 10]], "cor": 1}"#;
+    assert_eq!(err(&small(r, "", "")), MapError::UnknownField("regiao"));
+    // a mensagem diz onde
+    assert_eq!(
+        MapError::UnknownField("muro").to_string(),
+        "campo desconhecido em muro"
     );
 }
 
@@ -164,11 +172,11 @@ fn unknown_field() {
 fn missing_field() {
     assert_eq!(
         err(&small("", "", "").replace("\"licenca\": \"x\",", "")),
-        MapError::MissingField
+        MapError::MissingField("licenca")
     );
     assert_eq!(
         err(&small("", "", "").replace("\"version\": 1,", "")),
-        MapError::MissingField
+        MapError::MissingField("version")
     );
     assert_eq!(
         err(&small(
@@ -176,7 +184,11 @@ fn missing_field() {
             r#"{"de": [0, 0], "ate": [10, 0], "espessura": 20}"#,
             ""
         )),
-        MapError::MissingField
+        MapError::MissingField("tapa")
+    );
+    assert_eq!(
+        MapError::MissingField("tapa").to_string(),
+        "falta o campo tapa"
     );
 }
 
@@ -461,4 +473,86 @@ proptest! {
             prop_assert_eq!(r.kind(), if k { RegionKind::Floor } else { RegionKind::Difficult });
         }
     }
+}
+
+#[test]
+fn too_many_fields_in_one_object() {
+    // 16 chaves passam pelo leitor (e caem depois, por não serem do formato); 17 param no leitor
+    let keys = |n: usize| {
+        let mut list = vec!["\"version\": 1".to_owned()];
+        list.extend((1..n).map(|i| format!("\"k{i}\": 1")));
+        format!("{{{}}}", list.join(", "))
+    };
+    assert_eq!(err(&keys(16)), MapError::UnknownField("mapa"));
+    assert_eq!(err(&keys(17)), MapError::TooManyFields);
+    // 80 mil chaves num objeto de 1 MB param na 17ª, sem comparar todas com todas
+    let huge = keys(80_000);
+    let start = std::time::Instant::now();
+    assert_eq!(err(&huge), MapError::TooManyFields);
+    assert!(start.elapsed() < std::time::Duration::from_secs(1));
+    // o mesmo dentro de um muro
+    let w = keys(17);
+    assert_eq!(err(&small("", &w, "")), MapError::TooManyFields);
+}
+
+#[test]
+fn a_bom_at_the_start_is_skipped() {
+    let with_bom = format!("\u{feff}{ROOM}");
+    assert_eq!(read(&with_bom).name(), read(ROOM).name());
+    // só no começo: no meio é erro de sintaxe
+    let inside = ROOM.replacen('{', "{\u{feff}", 1);
+    assert!(matches!(err(&inside), MapError::Syntax { .. }));
+    assert!(matches!(
+        err(&format!("\u{feff}\u{feff}{ROOM}")),
+        MapError::Syntax { .. }
+    ));
+}
+
+/// Muros que tapam, de canto a canto do maior mapa e com a espessura máxima: a grade da visão de cada um cobre
+/// dezenas de milhares de células.
+fn huge_walls(n: usize, tapa: bool) -> (String, Vec<Wall>) {
+    let one =
+        format!(r#"{{"de": [0, 0], "ate": [32767, 32767], "espessura": 8192, "tapa": {tapa}}}"#);
+    let list = vec![one; n].join(", ");
+    let text = format!(
+        r#"{{"version": 1, "nome": "m", "fonte": "Centelha", "licenca": "x", "largura": 32767, "altura": 32767,
+        "regioes": [], "muros": [{list}], "beiras": []}}"#
+    );
+    (text, vec![wall((0, 0), (32767, 32767), 8192); n])
+}
+
+#[test]
+fn the_sight_grid_has_a_memory_ceiling() {
+    let per_wall = cell_ids(&huge_walls(1, true).1);
+    assert!(per_wall > 30_000, "{per_wall}");
+    // o maior número de muros que cabe no teto, e um a mais
+    let fits = usize::try_from(MAX_CELL_IDS / per_wall).unwrap_or_else(|_| bad("conta"));
+    let (ok, walls_ok) = huge_walls(fits, true);
+    assert!(cell_ids(&walls_ok) <= MAX_CELL_IDS);
+    let map = read(&ok);
+    assert_eq!(map.walls().len(), fits);
+    let (over, walls_over) = huge_walls(fits + 1, true);
+    assert!(cell_ids(&walls_over) > MAX_CELL_IDS);
+    assert_eq!(err(&over), MapError::OutOfRange);
+    // muro que não tapa não entra na grade da visão, então não conta
+    let (open, _) = huge_walls(fits + 1, false);
+    assert_eq!(read(&open).walls().len(), fits + 1);
+    // quem monta a visão sem mapa tem o mesmo teto
+    assert!(Sight::try_new(&walls_ok).is_ok());
+    assert_eq!(Sight::try_new(&walls_over).err(), Some(GridError::Overflow));
+    assert_eq!(cell_ids(&[]), 0);
+}
+
+#[test]
+fn the_cell_count_matches_the_grid() {
+    // um muro curto, dentro de uma célula, e um que cruza a borda de célula: 1 e 2 células
+    assert_eq!(cell_ids(&[wall((10, 10), (20, 10), 0)]), 1);
+    assert_eq!(cell_ids(&[wall((10, 10), (210, 10), 0)]), 2);
+    // a meia espessura alarga a caixa: 10 ± 2 em y, e x de 8 a 212
+    assert_eq!(cell_ids(&[wall((10, 10), (210, 10), 4)]), 2);
+    // dois muros contam a soma, com a grade começando no menor canto
+    assert_eq!(
+        cell_ids(&[wall((0, 0), (0, 400), 0), wall((0, 0), (400, 0), 0)]),
+        6
+    );
 }
