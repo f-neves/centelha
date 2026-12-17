@@ -65,26 +65,33 @@ pub fn data_json(content_dir: &Path, base: &str, cards: &[CardTop]) -> Result<St
 #[component]
 pub fn GridPage(data: String) -> impl IntoView {
     view! {
-        <p class="grid-aviso" role="note">
-            <strong>"Versão de teste."</strong>
-            " Esta página mostra o desenho do Grid enquanto ele é construído. Tudo roda só neste navegador: nada é salvo, e não há outros jogadores."
-        </p>
-        <h1>{TITLE}</h1>
-        <p class="lead">"Uma cena de exemplo: um mapa de 30 × 20 metros com três níveis de chão, duas rampas, muros, peças com as ilustrações do bestiário, duas áreas e um caminho."</p>
-        <div class="grid-palco" id=ids::STAGE>
-            <canvas id=ids::CANVAS class="grid-tela" aria-label="O tabuleiro da cena de exemplo, desenhado em 3D"></canvas>
-            <div class="grid-rotulos" aria-hidden="true">
-                <span class="grid-rotulo" id=ids::LABELS[0] hidden></span>
-                <span class="grid-rotulo" id=ids::LABELS[1] hidden></span>
+        // A tela de jogo: o título, o aviso e a barra numa faixa compacta, e o palco com toda a largura e a altura
+        // que sobram ao lado do menu, sem rolar. A explicação fica abaixo.
+        <div class="grid-jogo">
+            <div class="grid-topo">
+                <h1>{TITLE}</h1>
+                <p class="grid-aviso" role="note">
+                    <strong>"Versão de teste."</strong>
+                    " Tudo roda só neste navegador: nada é salvo, e não há outros jogadores."
+                </p>
+                <div class="grid-barra">
+                    <p class="grid-qualidade" id=ids::QUALITY></p>
+                    <button type="button" class="btn" id=ids::MEASURE>"Medir"</button>
+                    <p class="grid-passo" id=ids::STEP role="status"></p>
+                </div>
             </div>
-            <p class="grid-erro" id=ids::ERROR role="alert" hidden></p>
+            <div class="grid-palco" id=ids::STAGE>
+                <canvas id=ids::CANVAS class="grid-tela" aria-label="O tabuleiro da cena de exemplo, desenhado em 3D"></canvas>
+                <div class="grid-rotulos" aria-hidden="true">
+                    <span class="grid-rotulo" id=ids::LABELS[0] hidden></span>
+                    <span class="grid-rotulo" id=ids::LABELS[1] hidden></span>
+                    <span class="grid-rotulo grid-regua" id=ids::RULER hidden></span>
+                </div>
+                <p class="grid-erro" id=ids::ERROR role="alert" hidden></p>
+            </div>
         </div>
-        <div class="grid-barra">
-            <p class="grid-qualidade" id=ids::QUALITY></p>
-            <button type="button" class="btn" id=ids::MEASURE>"Medir"</button>
-            <p class="grid-passo" id=ids::STEP role="status"></p>
-        </div>
-        <p class="muted">"Arraste para girar a câmera; com o botão direito (ou com Shift), arraste o mapa; a roda do mouse aproxima e afasta. Clique numa peça para escolhê-la; clique no chão para soltar."</p>
+        <p class="lead">"Esta página mostra o desenho do Grid enquanto ele é construído. A cena de exemplo é um mapa de 30 × 20 metros com três níveis de chão, duas rampas, muros, terreno difícil, peças com as ilustrações do bestiário e duas áreas."</p>
+        <p class="muted">"Arraste para girar a câmera; com o botão direito (ou com Shift), arraste o mapa; a roda do mouse aproxima e afasta. Clique numa peça para escolhê-la (clique de novo, ou Esc, para soltar). Com uma peça escolhida, o caminho até o ponteiro aparece no chão com a régua: quanto anda, quanto gasta (o terreno difícil conta em dobro) e quanto sobra do passo de teste de 9 metros. Clique no chão para mandar a peça até lá. Sobre outra peça, a régua mostra de que lado vem o ataque, e o anel dela acende esse lado."</p>
         <details class="grid-numeros">
             <summary>"Os números da medida"</summary>
             <p class="muted">"O botão Medir gira a câmera, pede 20 cliques e deixa a cena parada por um minuto; depois os números aparecem aqui, para copiar."</p>

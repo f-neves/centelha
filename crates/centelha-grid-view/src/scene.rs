@@ -19,13 +19,14 @@ pub const ART_BOX: (f32, f32) = (1.2, 1.3);
 pub const RING: f32 = 0.55;
 /// O raio da base de cada peça no chão, em centímetros (o motor confere o caminho com ele).
 pub const TOKEN_R_CM: i32 = 50;
-/// O passo de teste de cada peça, em centímetros: as peças da cena não têm ficha, e o livro dá o passo da batalha
-/// pela ficha (2 + (Destreza + Atletismo) ÷ 4 m por Tick). A régua mostra quanto sobra dele.
+/// O passo de teste de cada peça, em centímetros. Provisório, até as peças terem ficha: o livro dá o passo da
+/// batalha pela ficha (2 + (Destreza + Atletismo) ÷ 4 m por Tick). A régua mostra quanto sobra dele, e passar dele
+/// é só aviso (não impede a ordem). Quando o passo da ficha existir, a comparação vai para o motor.
 pub const STEP_CM: i32 = 900;
 /// Quantos trechos de muro a cena tem.
 pub const WALLS: usize = 200;
 /// Onde fica a primeira peça (o começo do caminho e o vértice do leque), no meio de uma sala.
-pub const FIRST: (f32, f32) = (11.4, 7.4);
+pub const FIRST: (f32, f32) = (11.7, 6.9);
 
 /// Para onde o chão sobe numa rampa.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -143,7 +144,11 @@ impl Piece {
     pub fn facing_xz(&self) -> (f32, f32) {
         let (x, z) = (self.dir.0 as f32, self.dir.1 as f32);
         let len = sqrt(x * x + z * z);
-        if len > 0.0 { (x / len, z / len) } else { (1.0, 0.0) }
+        if len > 0.0 {
+            (x / len, z / len)
+        } else {
+            (1.0, 0.0)
+        }
     }
 }
 
@@ -190,7 +195,7 @@ pub fn regions() -> Vec<Region> {
         Region::flat(18.0, 1.0, 29.0, 9.0, 1.5),
         Region::flat(24.0, 1.5, 28.5, 5.5, 3.0),
         Region {
-            x0: 14.0,
+            x0: 15.0,
             z0: 5.0,
             x1: 18.0,
             z1: 7.5,
@@ -236,6 +241,14 @@ pub fn dist_to_segment(p: (f32, f32), a: (f32, f32), b: (f32, f32)) -> f32 {
     sqrt(qx * qx + qz * qz)
 }
 
+/// As caixas dos dois trechos ficam a mais de `gap` uma da outra (então os trechos também).
+fn far(a: (f32, f32), b: (f32, f32), c: (f32, f32), d: (f32, f32), gap: f32) -> bool {
+    a.0.max(b.0) + gap < c.0.min(d.0)
+        || c.0.max(d.0) + gap < a.0.min(b.0)
+        || a.1.max(b.1) + gap < c.1.min(d.1)
+        || c.1.max(d.1) + gap < a.1.min(b.1)
+}
+
 fn walls(regions: &[Region], rng: &mut Lcg) -> Vec<Wall> {
     let mut out = Vec::with_capacity(WALLS);
     let wall = |a: (f32, f32), b: (f32, f32), height: f32, out: &mut Vec<Wall>| {
@@ -248,19 +261,20 @@ fn walls(regions: &[Region], rng: &mut Lcg) -> Vec<Wall> {
             thickness: 0.2,
         });
     };
-    // As salas: 18 salas de 3,6 m, cada lado em dois trechos com uma porta de 1 m no meio (144 trechos).
+    // As salas: 18 salas de 3,2 m, cada lado em dois trechos com uma porta no meio, dois deles rachados (180 trechos), com 1,6 m de
+    // corredor entre elas (a peça de 1 m de base passa).
     let mut rooms = Vec::new();
-    for x in [0.8, 5.2, 9.6] {
-        for z in [0.8, 5.6, 10.4, 15.2] {
+    for x in [0.5, 5.3, 10.1] {
+        for z in [0.5, 5.3, 10.1, 14.9] {
             rooms.push((x, z));
         }
     }
-    for x in [15.2, 19.6, 24.0] {
-        for z in [10.6, 15.6] {
+    for x in [14.8, 19.6, 24.4] {
+        for z in [10.6, 15.4] {
             rooms.push((x, z));
         }
     }
-    const SIDE: f32 = 3.6;
+    const SIDE: f32 = 3.2;
     // A porta dá passagem à base de 50 cm de raio, com o muro de 20 cm de espessura (1 m de base, 10 cm de folga
     // de cada lado).
     const DOOR: f32 = 1.4;
@@ -270,24 +284,54 @@ fn walls(regions: &[Region], rng: &mut Lcg) -> Vec<Wall> {
         for k in 0..4 {
             let (a, b) = (corners[k], corners[(k + 1) % 4]);
             let (ux, uz) = ((b.0 - a.0) / SIDE, (b.1 - a.1) / SIDE);
+            if k % 2 == 0 {
+                // O primeiro trecho do primeiro e do terceiro lado sai rachado, em dois: a cena fica com os 200
+                // trechos sem encher de ruínas os corredores.
+                let m = (a.0 + ux * half * 0.5, a.1 + uz * half * 0.5);
+                wall(a, m, 2.0, &mut out);
+                wall(m, (a.0 + ux * half, a.1 + uz * half), 2.0, &mut out);
+                wall((b.0 - ux * half, b.1 - uz * half), b, 2.0, &mut out);
+                continue;
+            }
             wall(a, (a.0 + ux * half, a.1 + uz * half), 2.0, &mut out);
             wall((b.0 - ux * half, b.1 - uz * half), b, 2.0, &mut out);
         }
     }
+    let rooms_walls = out.len();
+    let edges = ledges(regions);
     // As ruínas: o resto em trechos curtos e baixos, espalhados fora das salas.
     // Com limite de tentativas: a cena é fixa, e o teste confere que saem os 200.
     let mut tries = 0;
-    while out.len() < WALLS && tries < 100_000 {
+    while out.len() < WALLS && tries < 1_000_000 {
         tries += 1;
         let (x, z) = (rng.range(1.0, MAP_W - 1.0), rng.range(1.0, MAP_H - 1.0));
-        let (len, ang) = (rng.range(0.8, 1.8), rng.range(0.0, core::f32::consts::PI));
+        let (len, ang) = (rng.range(0.5, 1.2), rng.range(0.0, core::f32::consts::PI));
         let b = (x + cos(ang) * len, z + sin(ang) * len);
         if b.0 < 0.5 || b.0 > MAP_W - 0.5 || b.1 < 0.5 || b.1 > MAP_H - 0.5 {
             continue;
         }
         let clear = dist_to_segment(FIRST, (x, z), b) > 1.8
-            && out.iter().all(|w| {
-                dist_to_segment((x, z), w.a, w.b) > 0.6 && dist_to_segment(b, w.a, w.b) > 0.6
+            && out.iter().enumerate().all(|(k, w)| {
+                // Das salas e das beiras, longe o bastante para não fechar um corredor (a peça passa entre a
+                // ruína e o resto); entre ruínas, só sem encostar.
+                let gap = if k < rooms_walls { 1.27 } else { 0.6 };
+                // Longe pela caixa: nem precisa da conta.
+                if far((x, z), b, w.a, w.b, gap) {
+                    return true;
+                }
+                let mid = ((x + b.0) * 0.5, (z + b.1) * 0.5);
+                [(x, z), b, mid]
+                    .iter()
+                    .all(|&q| dist_to_segment(q, w.a, w.b) > gap)
+                    && dist_to_segment(w.a, (x, z), b) > gap
+                    && dist_to_segment(w.b, (x, z), b) > gap
+            })
+            && edges.iter().all(|&(la, lb)| {
+                far((x, z), b, la, lb, 1.27)
+                    || dist_to_segment(la, (x, z), b) > 1.27
+                        && dist_to_segment(lb, (x, z), b) > 1.27
+                        && dist_to_segment((x, z), la, lb) > 1.27
+                        && dist_to_segment(b, la, lb) > 1.27
             });
         if clear {
             wall((x, z), b, 1.1, &mut out);
@@ -349,6 +393,12 @@ fn subtract(a: f32, b: f32, cuts: &[(f32, f32)]) -> Vec<(f32, f32)> {
 
 /// As beiras que barram: as quatro bordas de cada plataforma, menos o trecho onde o alto de uma rampa encosta, e
 /// os dois lados compridos de cada rampa. O pé da rampa fica aberto.
+///
+/// Simplificação da cena de teste, enquanto o motor não tem altura: a beira entra no motor como muro de espessura
+/// zero. Vale aqui porque os desníveis (1,5 m e 3 m) passam dos 50 cm do degrau (CB10). Dois limites: perto do
+/// pé da rampa o lado tem menos de 50 cm, e pela CB10 ali se passaria andando, mas a cena barra o lado inteiro;
+/// e descer da beira (queda) ou subir escalando não são andar, ficam fora da fatia 2 (o muro já barra os dois).
+/// Com a CB10 no motor, a beira deixa de ser muro e vira desnível medido pela altura da peça.
 pub fn ledges(regions: &[Region]) -> Vec<Ledge> {
     let ramps: Vec<&Region> = regions.iter().filter(|r| r.slope != Slope::Flat).collect();
     let mut out = Vec::new();
@@ -394,13 +444,19 @@ pub fn ledges(regions: &[Region]) -> Vec<Ledge> {
     out
 }
 
-/// O terreno difícil da cena de teste, em centímetros: um lamaçal no térreo (no caminho da primeira peça até a
-/// rampa), entulho a oeste da plataforma e um charco irregular no sul.
+/// O terreno difícil da cena de teste, em centímetros: um lamaçal no corredor a leste da sala da primeira peça,
+/// entulho ao lado da rampa e um charco irregular no térreo ao norte dela.
 pub fn difficult() -> Vec<Vec<(i32, i32)>> {
     vec![
-        vec![(1300, 750), (1400, 750), (1400, 1000), (1300, 1000)],
-        vec![(1450, 800), (1750, 800), (1750, 950), (1450, 950)],
-        vec![(1300, 1300), (1475, 1225), (1450, 1450), (1350, 1500), (1250, 1425)],
+        vec![(1340, 880), (1480, 880), (1480, 1060), (1340, 1060)],
+        vec![(1500, 780), (1780, 780), (1780, 900), (1500, 900)],
+        vec![
+            (1450, 150),
+            (1700, 100),
+            (1750, 350),
+            (1600, 450),
+            (1420, 380),
+        ],
     ]
 }
 
@@ -426,7 +482,10 @@ pub fn foot(regions: &[Region], cm: (i32, i32)) -> Vec3 {
 
 fn piece(regions: &[Region], x: f32, z: f32, facing: f32, layer: u32, art: &Art) -> Piece {
     let (w, h) = art_size(art.width, art.height);
-    let cm = (libm::roundf(x * 100.0) as i32, libm::roundf(z * 100.0) as i32);
+    let cm = (
+        libm::roundf(x * 100.0) as i32,
+        libm::roundf(z * 100.0) as i32,
+    );
     Piece {
         cm,
         dir: dir_from_angle(facing),
@@ -458,14 +517,14 @@ pub fn fixed(count: usize, arts: &[Art]) -> Scene {
         let facing = rng.range(0.0, core::f32::consts::TAU);
         // A primeira peça (a do caminho e do leque) fica sempre no meio da sala dela.
         let free = pieces.is_empty()
-            || walls
-                .iter()
-                .all(|w| dist_to_segment((x, z), w.a, w.b) > 0.7)
-                && ledges.iter().all(|&(a, b)| dist_to_segment((x, z), a, b) > 0.7)
-                && pieces.iter().all(|p| {
-                    let (dx, dz) = (p.pos.x - x, p.pos.z - z);
-                    dx * dx + dz * dz > 1.3 * 1.3
-                });
+            || walls.iter().all(|w| {
+                far((x, z), (x, z), w.a, w.b, 0.7) || dist_to_segment((x, z), w.a, w.b) > 0.7
+            }) && ledges.iter().all(|&(a, b)| {
+                far((x, z), (x, z), a, b, 0.7) || dist_to_segment((x, z), a, b) > 0.7
+            }) && pieces.iter().all(|p| {
+                let (dx, dz) = (p.pos.x - x, p.pos.z - z);
+                dx * dx + dz * dz > 1.3 * 1.3
+            });
         if free {
             let i = pieces.len();
             let layer = i % arts.len();
@@ -594,7 +653,7 @@ mod tests {
             assert!((p.pos.y - height_at(&s.regions, p.pos.x, p.pos.z)).abs() < 1e-5);
         }
         // O meio da rampa do térreo à plataforma fica a meia altura.
-        assert!((height_at(&s.regions, 16.0, 6.0) - 0.75).abs() < 1e-5);
+        assert!((height_at(&s.regions, 16.5, 6.0) - 0.75).abs() < 1e-5);
     }
 
     #[test]
@@ -605,7 +664,11 @@ mod tests {
             assert!((p.pos.x - x).abs() < 1e-5 && (p.pos.z - z).abs() < 1e-5);
             assert_ne!(p.dir, (0, 0));
             for &(a, b) in &s.ledges {
-                assert!(dist_to_segment((x, z), a, b) > 0.6, "{:?} perto de {a:?}-{b:?}", p.cm);
+                assert!(
+                    dist_to_segment((x, z), a, b) > 0.6,
+                    "{:?} perto de {a:?}-{b:?}",
+                    p.cm
+                );
             }
         }
     }
@@ -618,10 +681,17 @@ mod tests {
             .iter()
             .filter(|((ax, _), (bx, _))| (*ax - 18.0).abs() < 1e-4 && (*bx - 18.0).abs() < 1e-4)
             .collect();
-        assert!(west.iter().all(|((_, s), (_, e))| *e <= 5.0 + 1e-4 || *s >= 7.5 - 1e-4), "{west:?}");
+        assert!(
+            west.iter()
+                .all(|((_, s), (_, e))| *e <= 5.0 + 1e-4 || *s >= 7.5 - 1e-4),
+            "{west:?}"
+        );
         assert_eq!(west.len(), 2);
         // O pé da rampa (x = 14) não tem beira.
-        assert!(!l.iter().any(|((ax, _), (bx, _))| (*ax - 14.0).abs() < 1e-4 && (*bx - 14.0).abs() < 1e-4));
+        assert!(
+            !l.iter()
+                .any(|((ax, _), (bx, _))| (*ax - 14.0).abs() < 1e-4 && (*bx - 14.0).abs() < 1e-4)
+        );
     }
 
     #[test]

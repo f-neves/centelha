@@ -13,6 +13,8 @@ web = ["dep:wasm-bindgen", "dep:wasm-bindgen-futures", "dep:web-sys", "dep:js-sy
 glam = ["dep:glam"]
 
 [dependencies]
+# O motor do Grid: o caminho, o custo e o lado do ataque saem dele (a tela não decide regra).
+centelha-grid = { path = "../centelha-grid" }
 # Seno, cosseno e tangente em f32 (a mesma versão do Cargo.lock).
 libm = "=0.2.16"
 glam = { version = "=0.34.3", optional = true, default-features = false, features = ["libm"] }
@@ -33,6 +35,7 @@ web-sys = { workspace = true, optional = true, features = [
     "HtmlCanvasElement",
     "HtmlElement",
     "HtmlTextAreaElement",
+    "KeyboardEvent",
     "ImageBitmap",
     "ImageBitmapOptions",
     "Location",

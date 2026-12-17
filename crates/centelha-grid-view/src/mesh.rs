@@ -145,29 +145,57 @@ pub fn outlines(scene: &Scene) -> Bytes {
     b
 }
 
-/// As instâncias do anel com a sombra.
-pub fn rings(scene: &Scene) -> Bytes {
+/// As instâncias do anel com a sombra: o pé, a frente (x, z) com comprimento 1, o estado e a inclinação do chão.
+/// O estado leva também o setor marcado: `estado + 4 · (1 + setor)`, com o setor 0 frente, 1 flanco, 2 costas
+/// (o lado do ataque contra a peça sob o ponteiro, que sai do motor).
+pub fn rings(scene: &Scene, mark: Option<(usize, u8)>) -> Bytes {
     let mut b = Bytes::with_capacity(scene.pieces.len() * 32);
     for (i, p) in scene.pieces.iter().enumerate() {
         let (sx, sz) = region_at(&scene.regions, p.pos.x, p.pos.z)
             .filter(|r| r.slope != Slope::Flat)
             .map_or((0.0, 0.0), Region::gradient);
+        let (fx, fz) = p.facing_xz();
+        let marked = mark
+            .filter(|&(j, _)| j == i)
+            .map_or(0.0, |(_, side)| 4.0 * (1.0 + f32::from(side)));
         b.v3(p.pos)
-            .f(crate::scene::RING)
-            .f(p.facing)
-            .f(state(scene, i))
+            .f(fx)
+            .f(fz)
+            .f(state(scene, i) + marked)
             .f(sx)
             .f(sz);
     }
     b
 }
 
+/// O setor do anel no ponto `v` (x, z) a partir do centro, com a frente `f` (x, z): 0 frente, 1 flanco, 2 costas.
+/// É a conta do `RING_FS`, a mesma do `attack_side` do motor (CB1 e CB2): frente com `d >= |c|`, costas com
+/// `-d > |c|`, sem ângulo nem constante.
+pub fn ring_sector(f: (f32, f32), v: (f32, f32)) -> u8 {
+    let d = f.0 * v.0 + f.1 * v.1;
+    let c = (f.0 * v.1 - f.1 * v.0).abs();
+    if d >= c {
+        0
+    } else if -d > c {
+        2
+    } else {
+        1
+    }
+}
+
+/// O tipo do trecho do caminho fantasma: normal, terreno difícil, além do passo, recusado pelo motor.
+pub const KIND_NORMAL: f32 = 0.0;
+pub const KIND_DIFFICULT: f32 = 1.0;
+pub const KIND_OVER: f32 = 2.0;
+pub const KIND_REFUSED: f32 = 3.0;
+
 /// O caminho fantasma: uma faixa de triângulos, dois vértices por ponto, abertos na perpendicular do chão, 2 cm
-/// acima dele. `width` em metros.
-pub fn path(points: &[Vec3], width: f32) -> (Bytes, i32) {
-    let mut b = Bytes::with_capacity(points.len() * 2 * 16);
+/// acima dele, cada um com a distância percorrida e o tipo do trecho. `width` em metros.
+pub fn path(points: &[Vec3], kinds: &[f32], width: f32) -> (Bytes, i32) {
+    let mut b = Bytes::with_capacity(points.len() * 2 * 20);
     let mut dist = 0.0;
     for (i, p) in points.iter().enumerate() {
+        let kind = kinds.get(i).copied().unwrap_or(0.0);
         let prev = points.get(i.wrapping_sub(1)).copied().unwrap_or(*p);
         let next = points.get(i + 1).copied().unwrap_or(*p);
         let d = Vec3::new(next.x - prev.x, 0.0, next.z - prev.z).normalize();
@@ -176,8 +204,8 @@ pub fn path(points: &[Vec3], width: f32) -> (Bytes, i32) {
             dist += (*p - prev).length();
         }
         let lift = Vec3::new(0.0, 0.02, 0.0);
-        b.v3(*p + n + lift).f(dist);
-        b.v3(*p - n + lift).f(dist);
+        b.v3(*p + n + lift).f(dist).f(kind);
+        b.v3(*p - n + lift).f(dist).f(kind);
     }
     (b, (points.len() * 2) as i32)
 }
@@ -206,19 +234,17 @@ mod tests {
         let (w, nw) = walls(&s);
         assert_eq!(w.len(), nw as usize * 16);
         assert_eq!(cards(&s, &|_| true).len(), 60 * 32);
-        assert_eq!(rings(&s).len(), 60 * 32);
-        let (p, np) = path(&s.path, 0.12);
-        assert_eq!(p.len(), np as usize * 16);
+        assert_eq!(rings(&s, None).len(), 60 * 32);
+        let pts = [Vec3::new(1.0, 0.0, 1.0), Vec3::new(2.0, 0.0, 1.0)];
+        let (p, np) = path(&pts, &[0.0, 1.0], 0.12);
+        assert_eq!(p.len(), np as usize * 20);
     }
 
     #[test]
     fn the_triangle_budget_holds() {
         // Plano §6.1: até 10 mil triângulos na cena.
         let s = scene();
-        let tris = floor(&s).1 / 3
-            + walls(&s).1 / 3
-            + 2 * s.pieces.len() as i32 * 2
-            + s.path.len() as i32 * 2;
+        let tris = floor(&s).1 / 3 + walls(&s).1 / 3 + 2 * s.pieces.len() as i32 * 2 + 400 * 2;
         assert!(tris < 10_000, "{tris} triângulos");
     }
 

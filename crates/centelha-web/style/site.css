@@ -3614,12 +3614,29 @@ h3.sub { font-family: 'Cinzel'; font-size: var(--fs-aux); color: var(--accent-st
    sem pegar o ponteiro. */
 .grid-aviso { padding: .55rem .8rem; border: 1px solid var(--gold); border-radius: var(--r-sm); background: var(--panel); color: var(--ink); }
 .grid-palco { position: relative; width: 100%; height: min(70vh, 46rem); min-height: 20rem; margin: 1rem 0 .5rem; border: 1px solid var(--panel-border); border-radius: var(--r-sm); overflow: hidden; background: #121110; }
+/* A tela de jogo (pedido de 16/12): o artigo usa a largura toda ao lado do menu, e a faixa do topo com o palco
+   cabe na altura da janela, sem rolar (a trilha de navegação fica acima; no celular, a barra fixa também). */
+.content:has(.grid-jogo) { padding-top: .5rem; }
+article.wide:has(.grid-jogo) { max-width: none; }
+.content:has(.grid-jogo) .crumbs { margin-bottom: .4rem; }
+.grid-jogo { display: flex; flex-direction: column; gap: .4rem; height: calc(100dvh - 2.9rem); min-height: 24rem; margin-bottom: 1rem; }
+@media (max-width: 900px) { .grid-jogo { height: calc(100dvh - 6.6rem); } }
+.grid-topo { display: flex; flex-wrap: wrap; align-items: center; gap: .3rem 1rem; }
+.grid-topo h1 { margin: 0; font-size: 1.3rem; }
+.grid-topo .grid-aviso { margin: 0; padding: .2rem .6rem; font-size: .9rem; }
+.grid-topo .grid-barra { margin-left: auto; font-size: .85rem; }
+.grid-topo .grid-barra .btn { padding-block: .2rem; }
+.grid-jogo .grid-palco { flex: 1 1 auto; height: auto; min-height: 14rem; margin: 0; }
 .grid-tela { display: block; width: 100%; height: 100%; touch-action: none; cursor: grab; }
 .grid-tela:active { cursor: grabbing; }
 .grid-rotulos { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
 .grid-rotulo { position: absolute; left: 0; top: 0; padding: .1rem .45rem; border-radius: var(--r-sm); background: rgba(15, 13, 10, .82); color: #f3ead4; font-size: .9rem; white-space: nowrap; translate: -50% -100%; will-change: transform; }
 .grid-rotulo::after { content: attr(data-nome); }
 .grid-rotulo[hidden], .grid-erro[hidden] { display: none; }
+/* A régua fica abaixo do ponto de chegada (ou do pé da peça apontada); em vermelho quando não vira ordem. */
+.grid-regua { translate: -50% 35%; font-size: .85rem; border: 1px solid rgba(140, 240, 255, .55); }
+.grid-regua[data-ok="0"] { border-color: rgba(255, 110, 90, .8); color: #ffd9cf; }
+.grid-regua[data-ok="aviso"] { border-color: rgba(240, 190, 90, .8); color: #fbe6bd; }
 .grid-erro { position: absolute; inset: auto 1rem 1rem 1rem; margin: 0; padding: .6rem .8rem; border-radius: var(--r-sm); background: var(--panel); color: var(--perigo); border: 1px solid var(--perigo); }
 .grid-barra { display: flex; flex-wrap: wrap; gap: .4rem 1rem; align-items: center; }
 .grid-barra p { margin: 0; }

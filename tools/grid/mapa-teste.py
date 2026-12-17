@@ -44,11 +44,11 @@ def main(out):
     img = Image.composite(tint(img, light, (78, 96, 58)), img, grass)
     d = ImageDraw.Draw(img)
 
-    # O piso das salas (as 18 salas de 3,6 m da cena).
-    rooms = [(x, z) for x in (0.8, 5.2, 9.6) for z in (0.8, 5.6, 10.4, 15.2)]
-    rooms += [(x, z) for x in (15.2, 19.6, 24.0) for z in (10.6, 15.6)]
+    # O piso das salas (as 18 salas de 3,2 m da cena).
+    rooms = [(x, z) for x in (0.5, 5.3, 10.1) for z in (0.5, 5.3, 10.1, 14.9)]
+    rooms += [(x, z) for x in (14.8, 19.6, 24.4) for z in (10.6, 15.4)]
     for x, z in rooms:
-        x0, z0, x1, z1 = rect((x, z, x + 3.6, z + 3.6))
+        x0, z0, x1, z1 = rect((x, z, x + 3.2, z + 3.2))
         d.rectangle([x0, z0, x1, z1], fill=(128, 118, 104))
         for gx in range(x0, x1, 50):
             for gz in range(z0, z1, 50):
@@ -63,7 +63,7 @@ def main(out):
             for gz in range(r[1], r[3], 100):
                 v = rnd.randint(-12, 12)
                 d.rectangle([gx + 3, gz + 3, gx + 96, gz + 96], fill=(base + v, base - 8 + v, base - 22 + v))
-    for x0, z0, x1, z1 in ((14.0, 5.0, 18.0, 7.5), (20.5, 2.5, 24.0, 4.5)):
+    for x0, z0, x1, z1 in ((15.0, 5.0, 18.0, 7.5), (20.5, 2.5, 24.0, 4.5)):
         r = rect((x0, z0, x1, z1))
         d.rectangle(r, fill=(122, 92, 60))
         for gx in range(r[0], r[2], 25):

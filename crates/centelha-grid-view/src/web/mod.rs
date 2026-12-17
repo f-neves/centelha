@@ -1,5 +1,7 @@
 //! O desenho no navegador: o contexto WebGL2, o laço sob demanda, a câmera pelo ponteiro, o clique por raio, as
-//! imagens, a perda de contexto e a qualidade automática.
+//! imagens, a perda de contexto e a qualidade automática. E mover (fatia 2): com uma peça escolhida, o caminho
+//! fantasma até o ponteiro e a régua, do motor; o clique no chão confirma a ordem, e a peça anda; sobre outra
+//! peça, o lado do ataque, do motor.
 //!
 //! Desenho sob demanda (pesquisa 13, §4.1): um só `requestAnimationFrame` guardado; um quadro só sai quando a
 //! câmera, uma peça, uma imagem ou uma animação muda. Com a cena parada, nenhum quadro.
@@ -27,6 +29,7 @@ use web_sys::{
 };
 
 use self::gl::{Aa, Renderer};
+use crate::board::{self, Board, Route};
 use crate::camera::{Camera, FOV_DEG, radians};
 use crate::ids;
 use crate::math::Vec3;
@@ -96,6 +99,19 @@ struct ArtSrc {
     src: String,
     art: Art,
 }
+
+/// A peça andando a ordem confirmada: pelos pontos do caminho desenhado, a [`WALK_M_PER_S`].
+#[derive(Debug, Clone)]
+struct Walk {
+    piece: usize,
+    line: Vec<Vec3>,
+    started: Option<f64>,
+    to_cm: (i32, i32),
+    to_dir: (i32, i32),
+}
+
+/// A velocidade da peça andando na tela, em metros por segundo (só o desenho: o motor já aceitou o caminho).
+const WALK_M_PER_S: f32 = 4.0;
 
 #[derive(Debug, Clone, Copy)]
 struct Drag {
@@ -169,6 +185,21 @@ struct App {
     times: Times,
     meas: Option<measure::Run>,
     card_rect: Option<[f64; 4]>,
+    /// O tabuleiro do motor (muros, beiras, terreno difícil) e a grade da busca.
+    board: Board,
+    /// O ponto do chão sob o ponteiro, em cm do motor.
+    goal: Option<centelha_grid::Point>,
+    /// O caminho até `goal` com o que o motor disse; refeito no próximo quadro quando `route_dirty`.
+    route: Option<Route>,
+    route_dirty: bool,
+    /// O lado do ataque da escolhida contra a peça sob o ponteiro (do motor) e o setor marcado no anel dela.
+    side: Option<centelha_grid::Side>,
+    walk: Option<Walk>,
+    /// Quantas ordens de mover a pessoa confirmou.
+    orders: u32,
+    ruler_el: Option<HtmlElement>,
+    /// Quanto levou a última conta do caminho (a busca, o esticar e o motor), em ms, e a maior até agora.
+    route_ms: (f64, f64),
 }
 
 /// O quadro: um só, guardado para sempre (nenhuma alocação por quadro).
@@ -272,6 +303,7 @@ pub fn start() {
         .filter_map(|id| by_id(&doc, id).and_then(|e| e.dyn_into::<HtmlElement>().ok()))
         .collect();
     let n_arts = layers;
+    let board = Board::new(&scene);
     let app = App {
         cfg,
         win: win.clone(),
@@ -313,6 +345,15 @@ pub fn start() {
         times: Times::default(),
         meas: None,
         card_rect: None,
+        board,
+        goal: None,
+        route: None,
+        route_dirty: false,
+        side: None,
+        walk: None,
+        orders: 0,
+        ruler_el: by_id(&doc, ids::RULER).and_then(|e| e.dyn_into::<HtmlElement>().ok()),
+        route_ms: (0.0, 0.0),
     };
     APP.with(|a| *a.borrow_mut() = Some(app));
     RAF.with(|c| {
@@ -507,8 +548,19 @@ fn wire(doc: &Document, canvas: &HtmlCanvasElement) {
         with(|a| a.drag = None);
     });
     listen(target, "pointerleave", true, |_: PointerEvent| {
-        with(|a| a.hover(None));
+        with(|a| {
+            a.hover(None);
+            a.set_goal(None);
+        });
     });
+    if let Some(win) = web_sys::window() {
+        let t: &web_sys::EventTarget = win.as_ref();
+        listen(t, "keydown", true, |e: web_sys::KeyboardEvent| {
+            if e.key() == "Escape" {
+                with(|a| a.select(None));
+            }
+        });
+    }
     listen(target, "wheel", false, |e: WheelEvent| {
         e.prevent_default();
         with(|a| {
@@ -559,6 +611,27 @@ fn expose(win: &Window) {
     let estado = Closure::<dyn Fn() -> String>::new(|| with(App::state).unwrap_or_default());
     let _ = Reflect::set(&obj, &JsValue::from_str("estado"), estado.as_ref());
     estado.forget();
+    // `tela(x, y)`: o ponto do chão em cm na tela (pixels CSS do canvas); `peca(i)`: o meio do cartão da peça.
+    let tela = Closure::<dyn Fn(i32, i32) -> String>::new(|x: i32, y: i32| {
+        with(|a| {
+            let p = scene::foot(&a.scene.regions, (x, y));
+            a.screen_json(p)
+        })
+        .unwrap_or_default()
+    });
+    let _ = Reflect::set(&obj, &JsValue::from_str("tela"), tela.as_ref());
+    tela.forget();
+    let peca = Closure::<dyn Fn(u32) -> String>::new(|i: u32| {
+        with(|a| {
+            a.scene.pieces.get(i as usize).map_or_else(
+                || "null".to_owned(),
+                |p| a.screen_json(p.pos + Vec3::new(0.0, p.height * 0.5, 0.0)),
+            )
+        })
+        .unwrap_or_default()
+    });
+    let _ = Reflect::set(&obj, &JsValue::from_str("peca"), peca.as_ref());
+    peca.forget();
     let _ = Reflect::set(win, &JsValue::from_str("centelhaGrid"), &obj);
 }
 
@@ -629,9 +702,132 @@ impl App {
     fn hover(&mut self, piece: Option<usize>) {
         if self.scene.hovered != piece {
             self.scene.hovered = piece;
+            self.refresh_side();
             self.dirty_inst = true;
             self.request();
         }
+    }
+
+    /// O lado do ataque da escolhida contra a peça sob o ponteiro, pelo motor.
+    fn refresh_side(&mut self) {
+        self.side = match (self.scene.selected, self.scene.hovered) {
+            (Some(a), Some(t)) if a != t => board::side(&self.scene, a, t),
+            _ => None,
+        };
+    }
+
+    /// O setor marcado no anel da peça sob o ponteiro.
+    fn mark(&self) -> Option<(usize, u8)> {
+        Some((self.scene.hovered?, board::side_index(self.side?)))
+    }
+
+    fn select(&mut self, piece: Option<usize>) {
+        if self.scene.selected != piece {
+            self.scene.selected = piece;
+            self.refresh_side();
+            self.dirty_inst = true;
+            self.route_dirty = true;
+            self.request();
+        }
+    }
+
+    fn set_goal(&mut self, goal: Option<centelha_grid::Point>) {
+        if self.goal != goal {
+            self.goal = goal;
+            self.route_dirty = true;
+            self.request();
+        }
+    }
+
+    /// Refaz o caminho até o ponteiro (no quadro, uma vez por mudança) e o desenho dele.
+    fn refresh_route(&mut self) {
+        if !self.route_dirty || self.walk.is_some() {
+            return;
+        }
+        let Some(r) = self.r.as_mut() else { return };
+        self.route_dirty = false;
+        let t0 = self.perf.now();
+        self.route = match (self.scene.selected, self.goal) {
+            (Some(i), Some(g)) => self.board.route(&self.scene, i, g),
+            _ => None,
+        };
+        if self.route.is_some() {
+            let ms = self.perf.now() - t0;
+            self.route_ms = (ms, self.route_ms.1.max(ms));
+        }
+        let (line, kinds) = self
+            .route
+            .as_ref()
+            .map(|route| self.board.drawn(&self.scene, route))
+            .unwrap_or_default();
+        let (bytes, n) = crate::mesh::path(&line, &kinds, 0.12);
+        r.set_path(&bytes.0, n);
+        self.scene.path = line;
+    }
+
+    /// Confirma a ordem até o ponto do clique, se o motor aceita e cabe no passo: a peça começa a andar.
+    fn order(&mut self, goal: centelha_grid::Point) {
+        let Some(i) = self.scene.selected else { return };
+        if self.walk.is_some() {
+            return;
+        }
+        let Some(route) = self.board.route(&self.scene, i, goal) else {
+            return;
+        };
+        if !route.confirmable() {
+            self.goal = Some(goal);
+            self.route = Some(route);
+            self.route_dirty = false;
+            return;
+        }
+        let (line, _) = self.board.drawn(&self.scene, &route);
+        let before = self.scene.pieces[i].dir;
+        self.walk = Some(Walk {
+            piece: i,
+            line,
+            started: None,
+            to_cm: (goal.x(), goal.y()),
+            to_dir: board::facing_after(&route, before),
+        });
+        self.route = Some(route);
+        self.orders += 1;
+    }
+
+    /// Um passo da peça andando; no fim, ela fica no ponto em cm que o motor aceitou, olhando para onde andou.
+    fn step_walk(&mut self, ts: f64) {
+        let Some(w) = self.walk.as_mut() else { return };
+        let t0 = *w.started.get_or_insert(ts);
+        let mut left = WALK_M_PER_S * ((ts - t0) / 1000.0) as f32;
+        let mut at = w.line.first().copied();
+        let mut done = true;
+        for pair in w.line.windows(2) {
+            let len = (pair[1] - pair[0]).length();
+            if left <= len {
+                let k = if len > 0.0 { left / len } else { 1.0 };
+                at = Some(pair[0] + (pair[1] - pair[0]) * k);
+                done = false;
+                break;
+            }
+            left -= len;
+            at = Some(pair[1]);
+        }
+        let (i, to_cm, to_dir) = (w.piece, w.to_cm, w.to_dir);
+        if let Some(p) = self.scene.pieces.get_mut(i) {
+            if done {
+                p.cm = to_cm;
+                p.dir = to_dir;
+                p.pos = scene::foot(&self.scene.regions, to_cm);
+            } else if let Some(at) = at {
+                p.pos = at;
+            }
+        }
+        self.dirty_inst = true;
+        if done {
+            self.walk = None;
+            self.refresh_side();
+            self.route_dirty = true;
+        }
+        self.chain();
     }
 
     fn pointer_down(&mut self, e: &PointerEvent) {
@@ -653,6 +849,10 @@ impl App {
             let hit = self.pick_at(e);
             self.hover(match hit {
                 Some(Hit::Piece(i)) => Some(i),
+                _ => None,
+            });
+            self.set_goal(match hit {
+                Some(Hit::Floor { x_cm, z_cm, .. }) => board::point((x_cm, z_cm)),
                 _ => None,
             });
             return;
@@ -682,18 +882,26 @@ impl App {
         if d.moved || e.button() != 0 {
             return;
         }
-        // O clique: escolhe a peça sob o ponteiro; no chão, desfaz a escolha.
-        let selected = match self.pick_at(e) {
-            Some(Hit::Piece(i)) => Some(i),
-            Some(Hit::Floor { .. }) => None,
-            Some(Hit::Wall) | None => self.scene.selected,
-        };
+        // O clique: numa peça, escolhe (ou solta, se já era a escolhida); no chão, com uma peça escolhida,
+        // confirma a ordem de mover até ali, se o motor aceita e cabe no passo.
+        match self.pick_at(e) {
+            Some(Hit::Piece(i)) => {
+                let next = if self.scene.selected == Some(i) {
+                    None
+                } else {
+                    Some(i)
+                };
+                self.select(next);
+            }
+            Some(Hit::Floor { x_cm, z_cm, .. }) => {
+                if let Some(g) = board::point((x_cm, z_cm)) {
+                    self.order(g);
+                }
+            }
+            Some(Hit::Wall) | None => {}
+        }
         if let Some(m) = self.meas.as_mut() {
             m.clicked();
-        }
-        if selected != self.scene.selected {
-            self.scene.selected = selected;
-            self.dirty_inst = true;
         }
         // Todo clique pinta um quadro: é o que a medida do clique até a pintura mede.
         self.request();
@@ -731,6 +939,8 @@ impl App {
             // Os ladrilhos já subiram uma vez: na volta, a imagem inteira.
             self.map_tiles.clear();
         }
+        self.route_dirty = true;
+        self.dirty_inst = true;
         self.times.restored_at = Some(self.perf.now());
         self.times.restored_ms = None;
         self.size = (0, 0);
@@ -835,9 +1045,12 @@ impl App {
         }
         let pending = self.uploads();
         self.loading = pending;
+        self.step_walk(ts);
+        self.refresh_route();
+        let mark = self.mark();
         let Some(r) = self.r.as_mut() else { return };
         if self.dirty_inst {
-            r.update_instances(&self.scene);
+            r.update_instances(&self.scene, mark);
             self.dirty_inst = false;
         }
         let gpu = self.meas.as_mut().map(|m| m.gpu_begin(&r.gl.raw));
@@ -872,6 +1085,7 @@ impl App {
             self.times.restored_at = None;
         }
         self.place_labels();
+        self.place_ruler();
         if self.cfg.test_card {
             self.card_rect = self.art_rect();
         }
@@ -961,6 +1175,63 @@ impl App {
         }
     }
 
+    /// A régua: o lado do ataque sob a peça apontada, ou o caminho no ponto de chegada. O texto sai do motor.
+    fn place_ruler(&self) {
+        let Some(el) = &self.ruler_el else { return };
+        let what = if let (Some(side), Some(t)) = (self.side, self.scene.hovered) {
+            self.scene
+                .pieces
+                .get(t)
+                .map(|p| (p.pos, board::side_text(side).to_owned()))
+        } else if let Some(route) = self.route.as_ref().filter(|_| self.walk.is_none()) {
+            self.scene
+                .path
+                .last()
+                .map(|&end| (end, self.board.ruler(&self.scene, route)))
+        } else {
+            None
+        };
+        let at = what.and_then(|(p, text)| self.cam.project(p).map(|s| (s, text)));
+        let Some(((x, y), text)) = at else {
+            el.set_hidden(true);
+            return;
+        };
+        let px = ((f64::from(x) * 0.5 + 0.5) * self.css.0).round();
+        let py = ((0.5 - f64::from(y) * 0.5) * self.css.1).round();
+        if el.get_attribute("data-nome").as_deref() != Some(text.as_str()) {
+            let _ = el.set_attribute("data-nome", &text);
+        }
+        let ok = if self.side.is_some() {
+            "1"
+        } else {
+            match self.route.as_ref().map(|r| r.outcome) {
+                Some(board::Outcome::Ok) => "1",
+                Some(board::Outcome::Over) => "aviso",
+                _ => "0",
+            }
+        };
+        let _ = el.set_attribute("data-ok", ok);
+        let _ = el.style().set_property(
+            "transform",
+            &format!("translate({}px, {}px)", fixed(px, 0), fixed(py, 0)),
+        );
+        el.set_hidden(false);
+    }
+
+    /// Um ponto do mundo em pixels CSS do canvas, como `[x,y]`, ou `null` fora da tela.
+    fn screen_json(&self, p: Vec3) -> String {
+        self.cam.project(p).map_or_else(
+            || "null".to_owned(),
+            |(x, y)| {
+                format!(
+                    "[{},{}]",
+                    fixed((f64::from(x) * 0.5 + 0.5) * self.css.0, 1),
+                    fixed((0.5 - f64::from(y) * 0.5) * self.css.1, 1)
+                )
+            },
+        )
+    }
+
     /// O retângulo da ilustração do cartão do teste, em pixels CSS do canvas: x, y, largura, altura.
     fn art_rect(&self) -> Option<[f64; 4]> {
         let p = self.scene.pieces.first()?;
@@ -996,11 +1267,53 @@ impl App {
             .r
             .as_ref()
             .map_or((0.0, 0.0), |r| (r.bytes_tex, r.bytes_buf));
+        let route = self.route.as_ref().map_or_else(
+            || "null".to_owned(),
+            |r| {
+                let outcome = match r.outcome {
+                    board::Outcome::Ok => "ok",
+                    board::Outcome::Over => "passa",
+                    board::Outcome::Refused(_) => "recusado",
+                    board::Outcome::NoRoom(_) => "sem_lugar",
+                    board::Outcome::NoPath => "sem_caminho",
+                };
+                let last = r
+                    .points
+                    .last()
+                    .map_or_else(|| "null".to_owned(), |p| format!("[{},{}]", p.x(), p.y()));
+                format!(
+                    "{{\"resultado\":\"{outcome}\",\"pontos\":{},\"ate\":{last},\"comprimento\":{},\"custo\":{},\"regua\":\"{}\"}}",
+                    r.points.len(),
+                    r.length,
+                    r.cost.map_or_else(|| "null".to_owned(), |c| c.to_string()),
+                    self.board.ruler(&self.scene, r).replace('"', "'")
+                )
+            },
+        );
+        let side = self.side.map_or_else(
+            || "null".to_owned(),
+            |s| format!("\"{}\"", board::side_text(s)),
+        );
+        let cms = self
+            .scene
+            .pieces
+            .iter()
+            .map(|p| format!("[{},{}]", p.cm.0, p.cm.1))
+            .collect::<Vec<_>>()
+            .join(",");
+        let dirs = self
+            .scene
+            .pieces
+            .iter()
+            .map(|p| format!("[{},{}]", p.dir.0, p.dir.1))
+            .collect::<Vec<_>>()
+            .join(",");
         format!(
             "{{\"quadros\":{},\"chamadas\":{},\"desenhos\":{},\"cpu_ms\":{},\"perdido\":{},\"mapa\":{},\"artes\":{},\
              \"primeiro_quadro_ms\":{},\"mapa_ms\":{},\"artes_ms\":{},\"restaurado_ms\":{},\"qualidade\":{},\
              \"largura\":{},\"altura\":{},\"pecas\":{},\"camada\":{},\"textura_bytes\":{},\"buffer_bytes\":{},\
-             \"cartao\":{rect},\"selecionada\":{},\"sob_o_ponteiro\":{},\"software\":{},\"inicio\":[{},{},{},{}]}}",
+             \"cartao\":{rect},\"selecionada\":{},\"sob_o_ponteiro\":{},\"software\":{},\"inicio\":[{},{},{},{}],\
+             \"rota\":{route},\"lado\":{side},\"andando\":{},\"ordens\":{},\"pecas_cm\":[{cms}],\"pecas_dir\":[{dirs}],\"rota_ms\":[{},{}]}}",
             self.stats.frames,
             self.stats.calls,
             self.stats.draws,
@@ -1030,6 +1343,10 @@ impl App {
             fixed(t.start[1], 1),
             fixed(t.start[2], 1),
             fixed(t.start[3], 1),
+            self.walk.is_some(),
+            self.orders,
+            fixed(self.route_ms.0, 2),
+            fixed(self.route_ms.1, 2),
         )
     }
 }
