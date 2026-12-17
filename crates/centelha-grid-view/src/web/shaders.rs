@@ -139,7 +139,8 @@ void main() {
 ";
 
 /// As áreas: a malha do chão de novo; cada ponto vê se está dentro de uma das formas (círculo, leque ou faixa).
-/// É só o desenho: quem a área pega, e com que faixa, sai do `fraction_inside` do motor.
+/// É só o desenho: quem a área pega, e com que faixa, sai do `fraction_seen` do motor, com o `Sight` dos muros que
+/// tapam (o desenho não corta a forma no muro).
 pub(crate) const AREA_FS: &str = "
 uniform vec4 u_a[4];
 uniform vec4 u_b[4];

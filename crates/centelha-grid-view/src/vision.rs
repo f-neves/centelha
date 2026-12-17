@@ -302,6 +302,25 @@ mod tests {
     }
 
     #[test]
+    fn a_piece_seen_beyond_the_fog_radius_is_lit_now() {
+        let mut s = bare(2);
+        s.pieces[0].cm = (200, 1000);
+        s.pieces[1].cm = (2000, 1000);
+        let b = Board::new(&s);
+        let v = Vision::new(&s, &b);
+        assert!(v.side_sees(0, 1), "sem muro, o jogador vê a 1 a 18 m");
+        assert_eq!(s.pieces[1].side, 1);
+        let f = v.fog();
+        let (w, _) = fog::size(&s);
+        let at = |x_cm: i32, y_cm: i32| {
+            f[(y_cm / fog::CELL_CM) as usize * w + (x_cm / fog::CELL_CM) as usize]
+        };
+        // a 1 fica a 18 m, além dos 12 m da névoa ([`FOG_RADIUS_CM`])
+        assert_eq!(at(2000, 1000), NOW, "a célula do centro dela");
+        assert_eq!(at(1700, 1000), NEVER, "entre o raio da névoa e ela, nada");
+    }
+
+    #[test]
     fn the_fog_stops_at_walls_and_remembers() {
         let mut s = bare(1);
         s.pieces[0].cm = (500, 1000);

@@ -55,9 +55,13 @@ pub fn scene(arts: &[Art]) -> Result<Scene, String> {
 
 /// A cena de um `mapa.json` qualquer: o erro do `Map` vira o texto da página, sem pânico.
 pub fn from_json(text: &str, arts: &[Art]) -> Result<Scene, String> {
-    let map = Map::from_json(text).map_err(|e| match e {
-        GridError::Map(e) => format!("O mapa não abriu: {e}"),
-        e => format!("O mapa não abriu: {e}"),
+    let map = Map::from_json(text).map_err(|e| {
+        // o erro do mapa sem o prefixo "mapa: " do `GridError`
+        let why = match &e {
+            GridError::Map(m) => m.to_string(),
+            other => other.to_string(),
+        };
+        format!("O mapa não abriu: {why}")
     })?;
     Ok(from_map(&map, arts))
 }
@@ -160,6 +164,28 @@ mod tests {
 
     fn p(x: i32, y: i32) -> Point {
         Point::new(x, y).expect("ponto")
+    }
+
+    /// Os muros que tapam saem de duas fontes, a cena (em metros, desenhada) e o `Map`: as duas têm de dar os
+    /// mesmos muros do motor, ponta a ponta e na espessura.
+    #[test]
+    fn the_board_walls_that_hide_are_the_maps() {
+        let map = Map::from_json(MAP_JSON).expect("mapa");
+        let want: Vec<_> = map
+            .walls()
+            .iter()
+            .zip(map.hides())
+            .filter(|&(_, &h)| h)
+            .map(|(w, _)| (w.a(), w.b(), w.thickness()))
+            .collect();
+        let s = from_map(&map, &arts(10));
+        let b = Board::new(&s);
+        let got: Vec<_> = b
+            .scene_walls()
+            .iter()
+            .map(|w| (w.a(), w.b(), w.thickness()))
+            .collect();
+        assert_eq!(got, want);
     }
 
     #[test]

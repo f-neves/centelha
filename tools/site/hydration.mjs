@@ -5360,6 +5360,23 @@ async function checkGridMove(page, say, STATE) {
     }
     await page.eval("document.getElementById('grid-area-leque').click()");
     if ((await page.eval(STATE)).area !== null) say('o segundo clique no botão da área não a desligou');
+    // CB8: a peça 9 (do mestre, no canto noroeste) fica escondida de todo o jogador; ao lado dela, a régua de
+    // quem é do jogador nunca diz que ela barra. O contador acusa se nenhum ponto ao lado dela foi exercido.
+    if (s.corpos[sel][0] !== 0 || s.vistas[0][9] !== 0) say(`a peça 9 devia estar escondida do jogador (escolhida ${sel}, do lado ${s.corpos[sel][0]}; vistas ${JSON.stringify(s.vistas[0])})`);
+    const names9 = await page.eval("JSON.parse(document.getElementById('grid-dados').textContent).artes.map((a) => a.nome)");
+    const name9 = names9[9 % names9.length];
+    let tried9 = 0;
+    for (const [dx, dy] of [[-60, 0], [0, -60], [-60, -40], [60, -60], [-70, 30]]) {
+      const at9 = await point(`centelhaGrid.tela(${s.pecas_cm[9][0] + dx}, ${s.pecas_cm[9][1] + dy})`);
+      if (!at9) continue;
+      const st9 = await hover(at9);
+      if (st9.sob_o_ponteiro !== null || !st9.rota) continue;
+      tried9++;
+      const r9 = await ruler();
+      if (r9 && r9.nome === `não cabe aí: ${name9}`) say(`ao lado da peça 9, escondida do jogador, a régua diz que ela barra: ${r9.nome}`);
+      if (st9.rota.resultado === 'sem_lugar') say(`ao lado da peça 9, escondida, o motor da régua recusou o lugar: ${JSON.stringify(st9.rota)}`);
+    }
+    if (tried9 === 0) say('nenhum ponto ao lado da peça 9 deu caminho na régua (a prova da CB8 não rodou)');
   }
   const near = [[0, 300], [300, 0], [0, -300], [-300, 0], [200, 200], [-200, 200], [200, -200], [-200, -200], [0, 150], [150, 0], [0, -150], [-150, 0]];
   const tick = async () => {
