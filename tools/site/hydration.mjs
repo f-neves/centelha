@@ -342,10 +342,11 @@ const THEMES = ['classico', 'escuro', 'legivel'];
 // prova (todas as páginas de `dist`, a ficha contada por parte), rodando os
 // três temas. Cada tema cobre sempre o mesmo terço, e uma página repetida
 // (`PAGES`, `PAGE_REPEAT`, `SHEET_PART`) começa no mesmo tema da rodada
-// normal. Uma página fora da lista cai num tema pelo nome: é o caso de `grid/` (tarefa G003), a versão de teste
+// normal. Uma página fora da lista cai num tema pelo nome: é o caso de `grid/` (tarefa G003) e de `grid/fita/`
+// (tarefa G006), as versões de teste
 // fora do menu, que fica fora da rodada para não deslocar o tema de partida das páginas depois dela (as alturas
 // conferidas em regras/combate/ e regras/armas-e-armaduras/ dependem do tema).
-const fullOrder = listPages(dist).filter((rel) => rel !== 'grid/').flatMap((rel) => (isSheet(rel) ? SHEET_PARTS.map((_, part) => `${rel}|${part}`) : [`${rel}|null`]));
+const fullOrder = listPages(dist).filter((rel) => !rel.startsWith('grid/')).flatMap((rel) => (isSheet(rel) ? SHEET_PARTS.map((_, part) => `${rel}|${part}`) : [`${rel}|null`]));
 function startTheme(rel, part) {
   const i = fullOrder.indexOf(`${rel}|${part}`);
   return THEMES[(i >= 0 ? i : [...rel].reduce((h, c) => h + c.charCodeAt(0), 0)) % THEMES.length];
@@ -1027,6 +1028,7 @@ async function checkPage(contextId, rel, ctx, sheetPart) {
     problems.push(...(await checkGridPage(contextId, ctx, page, url)));
     ctx.times.push(`grid ${((Date.now() - t) / 1000).toFixed(1)}`);
   }
+  if (rel === 'grid/fita/') problems.push(...(await checkFitaPage(page)));
 
   // 4i. A busca (por último: escolher um resultado sai da página).
   problems.push(...(await checkSearch(page, rel)));
@@ -5185,6 +5187,39 @@ async function checkRoller(page) {
   const want = { hidden: false, main: 4, dropped: 1, bonusDice: 1, desc: '(4d6 +2, −1 menor +1d6 +2)' };
   if (Object.entries(want).some(([k, v]) => r[k] !== v) || r.sum !== r.total || !/^(Sucesso! supera 5|Falha: não supera 5)/.test(r.res ?? '')) {
     problems.push(`rolador, rolagem: ${JSON.stringify(r)}`);
+  }
+  return problems;
+}
+
+/**
+ * `grid/fita/`, o ensaio de papel da fita do tempo (tarefa G006): estático. Cada botão de Tick mostra um quadro
+ * só, o dele, com a fila e as três variações visíveis e com altura; a fita por peça tem uma linha por peça e os
+ * blocos dentro da largura dela; nenhuma ilustração.
+ */
+async function checkFitaPage(page) {
+  const problems = [];
+  const say = (m) => problems.push(`fita, ${m}`);
+  const ticks = await page.eval("[...document.querySelectorAll('.fita-radio')].map((r) => r.id.slice(6))");
+  if (ticks.length !== 4) say(`há ${ticks.length} botões de Tick, e o ensaio tem 4`);
+  for (const t of ticks) {
+    await page.eval(`document.querySelector('label[for="fita-t${t}"]').click()`);
+    const s = await page.eval(`(() => {
+      const shown = [...document.querySelectorAll('.fita-quadro')].filter((q) => q.getBoundingClientRect().height > 0);
+      const q = shown[0];
+      if (!q) return { shown: 0 };
+      const vars = [...q.querySelectorAll('.fita-variacao')].map((v) => v.getBoundingClientRect().height);
+      const rows = q.querySelectorAll('[data-variacao="a"] .fita-linha:not(.fita-cabeca)').length;
+      const strip = q.querySelector('.fita-pecas').getBoundingClientRect();
+      const out = [...q.querySelectorAll('.fita-bloco')].filter((b) => { const r = b.getBoundingClientRect(); return r.right > strip.right + 1 || r.width < 8; }).length;
+      const queue = q.querySelectorAll('.fita-declara li').length;
+      return { shown: shown.length, t: q.dataset.t, vars, rows, out, queue, imgs: document.querySelectorAll('main img').length };
+    })()`);
+    if (s.shown !== 1 || s.t !== t) { say(`com o Tick ${t}, ${s.shown} quadros à vista (o ${s.t})`); continue; }
+    if (s.vars.length !== 3 || s.vars.some((h) => h < 80)) say(`no Tick ${t}, as variações têm alturas ${s.vars.join(', ')}`);
+    if (s.rows !== 6) say(`no Tick ${t}, a fita por peça tem ${s.rows} linhas, e a cena tem 6 peças`);
+    if (s.out) say(`no Tick ${t}, ${s.out} blocos saem da fita ou somem`);
+    if (s.queue < 1) say(`no Tick ${t}, a fila não tem ninguém declarando`);
+    if (s.imgs) say(`há ${s.imgs} imagens no ensaio, que não usa ilustração`);
   }
   return problems;
 }

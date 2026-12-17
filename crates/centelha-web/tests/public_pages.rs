@@ -339,6 +339,11 @@ fn the_grid_page_brings_its_package_and_data_and_no_page_links_to_it() {
         );
         assert!(!a["nome"].as_str().unwrap().is_empty(), "{src}");
     }
+    // o Grid leva só ao ensaio da fita (tarefa G006); nenhuma outra página leva ao Grid nem ao ensaio
+    assert!(html.contains(&format!(
+        "href=\"/centelha/{}/\"",
+        centelha_web::site::fita_page::PATH
+    )));
     let link = format!("href=\"/centelha/{PATH}/");
     for p in pages()
         .iter()
@@ -346,4 +351,50 @@ fn the_grid_page_brings_its_package_and_data_and_no_page_links_to_it() {
     {
         assert!(!p.html.contains(&link), "{} leva ao Grid", p.path);
     }
+}
+
+/// `grid/fita/` (tarefa G006): estática, com `noindex` e fora da busca, sem o pacote do Grid; os quatro quadros
+/// prontos, cada um com a fila e as três variações, e o primeiro marcado.
+#[test]
+fn the_time_strip_rehearsal_is_static_and_has_its_frames() {
+    use centelha_web::site::fita_page::{PATH, TICKS};
+    let html = page(&format!("{PATH}/index.html"));
+    assert!(html.contains("<meta name=\"robots\" content=\"noindex\">"));
+    assert!(html.contains("data-pagefind-ignore=\"all\""));
+    assert!(
+        !html.contains("centelha_grid"),
+        "o pacote do Grid não entra"
+    );
+    assert!(!html.contains("<img"), "sem ilustração");
+    for t in TICKS {
+        assert!(
+            html.contains(&format!("id=\"fita-t{t}\"")),
+            "o botão do Tick {t}"
+        );
+        let frame = html
+            .split_once(&format!("data-t=\"{t}\""))
+            .unwrap_or_else(|| panic!("o quadro do Tick {t}"))
+            .1;
+        let frame = frame.split("data-t=\"").next().unwrap();
+        assert!(
+            frame.contains(&format!("Tick {t}: quem declara")),
+            "a fila do {t}"
+        );
+        for v in ["a", "b", "c"] {
+            assert!(
+                frame.contains(&format!("data-variacao=\"{v}\"")),
+                "a variação {v} no {t}"
+            );
+        }
+        assert!(frame.contains("Tudo começa junto; resolve na ordem inversa da declaração"));
+    }
+    assert_eq!(
+        html.matches("\" checked class=\"fita-radio\"").count(),
+        1,
+        "um quadro marcado"
+    );
+    assert!(
+        html.contains(&format!("id=\"fita-t{}\" checked", TICKS[0])),
+        "o primeiro"
+    );
 }

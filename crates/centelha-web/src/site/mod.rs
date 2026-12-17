@@ -18,6 +18,7 @@ pub mod editor_data;
 pub mod editor_page;
 pub mod entrar_page;
 pub mod equipment;
+pub mod fita_page;
 pub mod grid_page;
 pub mod heading_ids;
 pub mod links;
@@ -733,7 +734,7 @@ impl Site {
             ),
         });
         // O Grid local (tarefa G003): fora do menu e da busca, com `noindex`, sem link de nenhuma página.
-        let data = self.grid_data.clone();
+        let (base, data) = (self.base.clone(), self.grid_data.clone());
         pages.push(Page {
             path: format!("{}/index.html", grid_page::PATH),
             html: self.document(
@@ -745,7 +746,25 @@ impl Site {
                     refs: false,
                 },
                 Some(grid_page::DESCRIPTION),
-                move || view! { <grid_page::GridPage data=data.clone()/> }.into_any(),
+                move || {
+                    view! { <grid_page::GridPage base=base.clone() data=data.clone()/> }.into_any()
+                },
+            ),
+        });
+        // O ensaio de papel da fita do tempo (tarefa G006): estático, fora do menu e da busca, com `noindex`; só
+        // a página `grid/` leva a ele.
+        pages.push(Page {
+            path: format!("{}/index.html", fita_page::PATH),
+            html: self.document(
+                PageInfo {
+                    path: fita_page::PATH.to_string(),
+                    title: fita_page::TITLE.to_string(),
+                    wide: true,
+                    toc: Vec::new(),
+                    refs: false,
+                },
+                Some(fita_page::DESCRIPTION),
+                move || view! { <fita_page::FitaPage/> }.into_any(),
             ),
         });
         // Mesas / Fichas (fase 3, tarefa 068): o HTML fixo; as listas e as ações vêm com o pacote da conta.
@@ -1471,7 +1490,7 @@ fn glossary_scales(
 }
 
 /// As páginas fora da busca e com `noindex`: o editor do bestiário (tarefa 059), a entrada (tarefa 081), o Grid
-/// local (tarefa G003) e as que
+/// local (tarefa G003), o ensaio da fita (tarefa G006) e as que
 /// exigem login e só têm texto útil depois da sessão (`mesas/`, tarefa 068, `personagem/`, tarefa 071, as da mesa, F5, F7, F9 e F10,
 /// e `conta/` e `admin/`, tarefa 106).
 /// O `<main>` leva `data-pagefind-ignore="all"`, sem `data-pagefind-body`.
@@ -1484,6 +1503,7 @@ pub(crate) fn out_of_search(path: &str) -> bool {
         account_pages::ADMIN_PATH,
         personagem_page::PATH,
         grid_page::PATH,
+        fita_page::PATH,
         table_page::PAGES[0].path,
         table_page::PAGES[1].path,
         table_page::PAGES[2].path,
