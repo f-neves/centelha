@@ -70,9 +70,9 @@
     },
     {
       "arquivo": "pkg/centelha_grid_bg.wasm",
-      "base": 143481,
-      "teto": 147000,
-      "motivo": "o WebAssembly do Grid local (tarefa G003, fatia 1), que só a página grid/ baixa: as ilhas comuns da página mais o desenho em WebGL2 (centelha-grid-view: a cena de teste, a câmera, o clique por raio, os sete passes e a medida). O desenho sozinho soma 42.443 B com gzip (o mesmo pacote com o start vazio tem 101.301 B). 143.481 B com gzip, medida do CI do PR 376 em a501dc3. Teto de 147.000 B: a base mais 2% (146.351 B), arredondado ao milhar seguinte."
+      "base": 164593,
+      "teto": 168000,
+      "motivo": "o WebAssembly do Grid local (tarefa G003), que só a página grid/ baixa: as ilhas comuns da página, o desenho em WebGL2 (centelha-grid-view) e, desde a fatia 2, o motor centelha-grid (check_path, attack_side) com a busca do caminho. Fatia 1: 143.481 B com gzip (CI do PR 376). Fatia 2: entra o motor centelha-grid e a busca do caminho, 164.593 B com gzip na medida local de release com wasm-opt -Oz; a base passa à medida do CI quando o PR rodar. A parte do Grid (o pacote menos o mesmo build com o start vazio, 101.291 B) soma 63.302 B. Teto de 168.000 B: a base mais 2% (167.885 B), arredondado ao milhar seguinte, com aval da coordenação."
     }
   ]
 }
