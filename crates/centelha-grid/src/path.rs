@@ -119,13 +119,13 @@ pub fn check_path(
 
 /// Uma posição ao longo de um trecho: a fração `n / d` dele, com `d > 0`.
 #[derive(Debug, Clone, Copy)]
-struct Param {
-    n: i128,
-    d: i128,
+pub(crate) struct Param {
+    pub(crate) n: i128,
+    pub(crate) d: i128,
 }
 
 impl Param {
-    fn cmp(self, other: Self) -> Ordering {
+    pub(crate) fn cmp(self, other: Self) -> Ordering {
         (self.n * other.d).cmp(&(other.n * self.d))
     }
 }
@@ -146,7 +146,7 @@ fn dot(u: (i128, i128), v: (i128, i128)) -> i128 {
 }
 
 /// As posições ao longo de `a-b` em que ele encontra a borda do polígono.
-fn cuts(a: Point, b: Point, polygon: &[Point], out: &mut Vec<Param>) {
+pub(crate) fn cuts(a: Point, b: Point, polygon: &[Point], out: &mut Vec<Param>) {
     let r = sub(b, a);
     let rr = dot(r, r);
     let n = polygon.len();
@@ -178,7 +178,7 @@ fn cuts(a: Point, b: Point, polygon: &[Point], out: &mut Vec<Param>) {
 }
 
 /// O ponto `a + (b - a)·n/d` está no polígono, borda incluída (P2). As contas vão multiplicadas por `d`.
-fn inside_at(a: Point, b: Point, t: Param, polygon: &[Point]) -> bool {
+pub(crate) fn inside_at(a: Point, b: Point, t: Param, polygon: &[Point]) -> bool {
     let r = sub(b, a);
     let px = i128::from(a.x()) * t.d + r.0 * t.n;
     let py = i128::from(a.y()) * t.d + r.1 * t.n;
@@ -246,7 +246,7 @@ pub(crate) fn segment_pieces(
 /// terreno difícil (até 2 por aresta, quando a aresta está sobre o trecho; muros e peças não entram). Na cena de
 /// teste (3 polígonos convexos, 13 arestas), `n` fica em no máximo 28, e na prática entre 2 e 6. O teste
 /// `a_comb_of_mud_crossed_backwards_stays_fast` passa por 500 cortes em ordem inversa.
-fn sort_params(v: &mut [Param]) {
+pub(crate) fn sort_params(v: &mut [Param]) {
     for i in 1..v.len() {
         let mut j = i;
         while j > 0 && v[j - 1].cmp(v[j]) == Ordering::Greater {

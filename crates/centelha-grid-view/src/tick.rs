@@ -68,6 +68,7 @@ pub fn bodies(scene: &Scene) -> BTreeMap<u32, Body> {
                 standing: p.standing,
                 overhead_lift: p.lift,
                 reach: p.reach,
+                height: 170,
             },
         );
     }

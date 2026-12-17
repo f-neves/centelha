@@ -25,6 +25,7 @@
 use std::collections::BTreeMap;
 
 use crate::geometry::{Point, Shape, length_millis};
+use crate::ground::Ground;
 use crate::path::{Wall, check_path, segment_pieces};
 
 /// O maior passo de um subpasso, em centímetros.
@@ -54,6 +55,8 @@ pub struct Body {
     pub overhead_lift: u32,
     /// O alcance do ataque declarado, em centímetros, de borda a borda (a distância de combate).
     pub reach: i32,
+    /// A altura do corpo, em cm (CB13, no mínimo 1): escala o degrau e a descida (CB10).
+    pub height: i32,
 }
 
 /// O que a peça declarou para o chão neste Tick.
@@ -102,13 +105,15 @@ impl Order {
     }
 }
 
-/// O chão do Tick (CB8): os muros e o terreno difícil.
+/// O chão do Tick (CB8, CB10): os muros, o terreno difícil e as alturas.
 #[derive(Debug, Clone, Copy, Default)]
 pub struct Field<'a> {
     /// Os muros: ninguém atravessa nem termina dentro de um.
     pub walls: &'a [Wall],
     /// As regiões de terreno difícil (polígonos), onde o passo custa o dobro.
     pub difficult: &'a [Vec<Point>],
+    /// O chão com alturas (CB10). `None` é o chão plano: ninguém sobe nem desce.
+    pub ground: Option<&'a Ground>,
 }
 
 /// Um trecho do trajeto, de um ponto ao seguinte: o comprimento, os pedaços com o terreno de cada um, e o
@@ -269,9 +274,14 @@ impl Track {
 
     /// Baixa o teto até o último gasto em que a peça, andando do começo pelo trajeto, não invade muro (CB8: o
     /// trecho que bate não recusa a ordem; a peça anda até encostar e para).
-    fn limit(&mut self, radius: i32, field: Field<'_>) {
+    fn limit(&mut self, radius: i32, height: i32, field: Field<'_>) {
         let ok = |spent: u64| {
-            let blocked = |path: &[Point]| check_path(radius, path, field.walls, &[], &[]).is_err();
+            let blocked = |path: &[Point]| {
+                check_path(radius, path, field.walls, &[], &[]).is_err()
+                    || field
+                        .ground
+                        .is_some_and(|g| g.check_climb(height, path).is_err())
+            };
             // numa reta, sem montar a lista (o caminho é o começo e a posição)
             if self.legs.len() <= 1 {
                 !blocked(&[self.points[0], self.at_cost(spent)])
@@ -500,7 +510,7 @@ pub fn resolve_tick(
     for (i, order, path) in &moving {
         let body = &all[*i];
         let mut t = Track::new(body.pos, path, order.speed(), field);
-        t.limit(body.radius, field);
+        t.limit(body.radius, body.height, field);
         tracks[*i] = Some(t);
     }
     let mut progress: Vec<i64> = vec![0; all.len()];
@@ -909,7 +919,10 @@ fn displace(all: &[Body], winner: usize, loser: usize, field: Field<'_>, cur: &m
         let Some(ls) = shape(l, spot) else { continue };
         let free = all.iter().enumerate().all(|(i, b)| {
             i == loser || !b.standing || shape(b, cur[i]).is_none_or(|s| !s.overlaps(ls))
-        }) && check_path(l.radius, &[spot, spot], field.walls, &[], &[]).is_ok();
+        }) && check_path(l.radius, &[spot, spot], field.walls, &[], &[]).is_ok()
+            && field
+                .ground
+                .is_none_or(|g| g.check_climb(l.height, &[wp, spot]).is_ok());
         if free {
             cur[loser] = spot;
             return;

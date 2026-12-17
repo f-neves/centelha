@@ -13,6 +13,7 @@
 pub mod area;
 pub mod error;
 pub mod geometry;
+pub mod ground;
 pub mod hash;
 pub mod map;
 pub mod path;

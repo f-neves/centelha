@@ -71,6 +71,12 @@ Estado: **aprovado em 25/11/2026; é regra.** Identificador de termo do jogo sai
 | Mapa (do Grid) | `Map` | | o `mapa.json`: regiões, muros e beiras, em centímetros |
 | beira (de plataforma) | `edge` | | no Grid, barra o caminho como muro de espessura 0; sem altura, não tapa |
 | região (piso, terreno difícil) | `Region` (`Floor`, `Difficult`) | | polígono do mapa |
+| chão (com altura) | `Ground` | | no Grid, os níveis do chão; fora deles, altura 0 |
+| nível do chão | `GroundLevel` | | polígono com altura constante ou rampa; não confundir com `level` (o Nível de poder) |
+| rampa | `Ramp` (de `Slope`) | | altura linear ao longo de um eixo |
+| degrau | `step_up` | | o que a peça sobe andando (CB10) |
+| descida (andando) | `step_down` | | a maior descida que ainda é andar; acima, é salto (R73) |
+| altura da queda | `fall_height` | | só a medida; o dano é do motor de regras |
 | Alcance (do ataque, no Grid) | `reach` | | de borda a borda |
 | ordem de movimento no Tick (ir a, ir por um caminho, ir de encontro, seguir) | `Order` (`GoTo`, `GoAlong`, `Approach`, `Follow`) | | |
 | peça no Tick / chão do Tick | `Body` / `Field` | | |

@@ -25,6 +25,7 @@ fn body(x: i32, y: i32, side: u32, lift: u32) -> Body {
         standing: true,
         overhead_lift: lift,
         reach: 100,
+        height: 170,
     }
 }
 
@@ -233,6 +234,7 @@ fn difficult_ground_halves_the_walk() {
     let field = Field {
         walls: &[],
         difficult: &mud,
+        ground: None,
     };
     let orders = BTreeMap::from([(
         1,
@@ -256,6 +258,7 @@ fn walls_and_still_tokens_stop_the_walk() {
     let field = Field {
         walls: &wall,
         difficult: &[],
+        ground: None,
     };
     let bodies = BTreeMap::from([(1, body(0, 0, 0, 100))]);
     let orders = BTreeMap::from([(
@@ -370,6 +373,7 @@ fn following_stops_at_contact_inside_a_substep() {
         standing: true,
         overhead_lift: 1,
         reach: 0,
+        height: 170,
     };
     let bodies = BTreeMap::from([(1, small(0, 0)), (2, small(12, 1))]);
     let orders = BTreeMap::from([
@@ -417,6 +421,7 @@ fn token(x: i32, y: i32, radius: i32, side: u32, reach: i32) -> Body {
         standing: true,
         overhead_lift: 1,
         reach,
+        height: 170,
     }
 }
 
@@ -429,6 +434,7 @@ fn approaching_meets_where_the_mud_bends_the_walk() {
     let field = Field {
         walls: &[],
         difficult: &mud,
+        ground: None,
     };
     let bodies = BTreeMap::from([(1, token(-22, 36, 5, 0, 6)), (2, token(16, 33, 2, 1, 0))]);
     let orders = BTreeMap::from([
@@ -509,6 +515,7 @@ fn a_graze_of_one_centimetre_is_not_missed() {
     let field = Field {
         walls: &[],
         difficult: &mud,
+        ground: None,
     };
     let a = at(&resolve_tick(&bodies, &orders, field), 1);
     assert!((a.x() - 105).abs() <= 2 && (a.y() - 45).abs() <= 2, "{a:?}");
@@ -524,6 +531,7 @@ fn approaching_meets_before_the_wall_stops_it() {
     let field = Field {
         walls: &wall,
         difficult: &mud,
+        ground: None,
     };
     let bodies = BTreeMap::from([(1, token(-27, -9, 5, 0, 5)), (2, token(15, 12, 5, 1, 0))]);
     let orders = BTreeMap::from([
@@ -568,6 +576,7 @@ fn a_path_of_one_point_walks_like_go_to() {
     let field = Field {
         walls: &walls,
         difficult: &mud,
+        ground: None,
     };
     let bodies = BTreeMap::from([
         (1, body(0, 0, 0, 100)),
@@ -671,6 +680,7 @@ fn mud_at_the_bend_is_paid_on_both_sides() {
     let field = Field {
         walls: &[],
         difficult: &mud,
+        ground: None,
     };
     let bodies = BTreeMap::from([(1, body(0, 0, 0, 100))]);
     let orders = BTreeMap::from([(1, along(&[(400, 0), (400, 400)], 600))]);
@@ -685,6 +695,7 @@ fn a_path_that_hits_a_wall_walks_until_it_touches() {
     let field = Field {
         walls: &walls,
         difficult: &[],
+        ground: None,
     };
     let bodies = BTreeMap::from([(1, body(0, 0, 0, 100))]);
     let orders = BTreeMap::from([(1, along(&[(400, 0), (400, 400)], 2000))]);
@@ -702,6 +713,7 @@ fn a_still_token_at_the_corner_stops_the_walk_before_the_bend() {
         standing: true,
         overhead_lift: 100,
         reach: 0,
+        height: 170,
     };
     let bodies = BTreeMap::from([(1, small(0, 0, 5)), (2, small(103, -3, 2))]);
     let orders = BTreeMap::from([(1, along(&[(100, 0), (100, 100)], 190))]);
@@ -720,6 +732,7 @@ fn a_still_token_past_a_sharp_bend_is_seen() {
         standing: true,
         overhead_lift: 100,
         reach: 0,
+        height: 170,
     };
     let bodies = BTreeMap::from([(1, small(0, 0, 5)), (2, small(106, 0, 2))]);
     let orders = BTreeMap::from([(1, along(&[(100, 0), (0, 10)], 190))]);
@@ -739,6 +752,7 @@ fn approaching_meets_a_target_that_turns_inside_a_substep() {
         standing: true,
         overhead_lift: 1,
         reach,
+        height: 170,
     };
     let bodies = BTreeMap::from([(1, small(9, 27, 1, 0, 3)), (2, small(59, 53, 5, 1, 0))]);
     let orders = BTreeMap::from([
@@ -766,6 +780,7 @@ fn following_sees_no_contact_that_the_bend_avoids() {
         standing: true,
         overhead_lift: 1,
         reach: 0,
+        height: 170,
     };
     let bodies = BTreeMap::from([(1, small(30, 10, 2, 0)), (2, small(12, -29, 1, 1))]);
     let orders = BTreeMap::from([
@@ -792,6 +807,7 @@ fn backing_off_from_a_tie_goes_back_along_the_own_path() {
     let field = Field {
         walls: &walls,
         difficult: &[],
+        ground: None,
     };
     let bodies = BTreeMap::from([(1, body(-100, 0, 0, 100)), (2, body(300, 0, 1, 100))]);
     let orders = BTreeMap::from([
@@ -946,7 +962,7 @@ proptest! {
     ) {
         let (a, b) = if vertical { (p(wx, wy), p(wx, wy + wl)) } else { (p(wx, wy), p(wx + wl, wy)) };
         let walls = [Wall::new(a, b, 20).unwrap_or_else(|_| bad("muro"))];
-        let field = Field { walls: &walls, difficult: &[] };
+        let field = Field { walls: &walls, difficult: &[], ground: None };
         let clear = |q: Point| check_path(25, &[q, q], &walls, &[], &[]).is_ok();
         prop_assume!(clear(p(x1, y1)) && clear(p(x2, y2)));
         let bodies = BTreeMap::from([(1, body(x1, y1, 0, f1)), (2, body(x2, y2, 1, f2))]);
@@ -1020,7 +1036,7 @@ proptest! {
     ) {
         let walls = [Wall::new(p(wx, wy), p(wx + 300, wy + 100), 20).unwrap_or_else(|_| bad("muro"))];
         let mud = vec![vec![p(wy, wx), p(wy + 400, wx), p(wy + 400, wx + 300), p(wy, wx + 300)]];
-        let field = Field { walls: &walls, difficult: &mud };
+        let field = Field { walls: &walls, difficult: &mud, ground: None };
         let bodies = BTreeMap::from([(1, body(x1, y1, 0, 100)), (2, body(x2, y2, 1, 100))]);
         let second = match kind {
             0 => Order::GoTo { dest: p(x1, y1), speed: s2 },
@@ -1041,7 +1057,7 @@ proptest! {
     ) {
         let (a, b) = if vertical { (p(wx, wy), p(wx, wy + wl)) } else { (p(wx, wy), p(wx + wl, wy)) };
         let walls = [Wall::new(a, b, 20).unwrap_or_else(|_| bad("muro"))];
-        let field = Field { walls: &walls, difficult: &[] };
+        let field = Field { walls: &walls, difficult: &[], ground: None };
         let clear = |q: Point| check_path(25, &[q, q], &walls, &[], &[]).is_ok();
         prop_assume!(clear(p(x1, y1)) && clear(p(x2, y2)));
         let bodies = BTreeMap::from([(1, body(x1, y1, 0, f1)), (2, body(x2, y2, 1, f2))]);
