@@ -37,6 +37,7 @@ use crate::ids;
 use crate::math::Vec3;
 use crate::num::fixed;
 use crate::pick::{Hit, pick};
+use crate::sala;
 use crate::scene::{self, Art, FRAME, Scene};
 use crate::tick::{self as ticks, AreaHit, Move, Plan, Plans, Tool};
 use crate::vision::{self, Vision};
@@ -60,6 +61,27 @@ pub(crate) struct Config {
     pub(crate) test_card: bool,
     /// `medir=curto`: o roteiro em segundos, para conferir o botão sem esperar minuto e meio.
     pub(crate) short: bool,
+    /// A cena: a sala de teste (padrão), a de carga (`cena=carga`, a da medida) ou a sala com o mapa quebrado
+    /// (`cena=quebrada`, a prova da mensagem de erro).
+    pub(crate) stage: Stage,
+}
+
+/// Qual cena a página abre.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Stage {
+    Room,
+    Load,
+    Broken,
+}
+
+impl Stage {
+    fn name(self) -> &'static str {
+        match self {
+            Self::Room => "sala",
+            Self::Load => "carga",
+            Self::Broken => "quebrada",
+        }
+    }
 }
 
 fn config(search: &str) -> Config {
@@ -94,6 +116,11 @@ fn config(search: &str) -> Config {
         tiles: get("mapa") == "ladrilhos",
         test_card: get("teste") == "cartao",
         short: get("medir") == "curto",
+        stage: match get("cena").as_str() {
+            "carga" => Stage::Load,
+            "quebrada" => Stage::Broken,
+            _ => Stage::Room,
+        },
     }
 }
 
@@ -226,6 +253,8 @@ struct App {
     tool: Option<Tool>,
     aim: Option<centelha_grid::Point>,
     area_hits: Vec<AreaHit>,
+    /// A origem da área desenhada: o centro da Explosão ou a frente de quem lança (R70), de onde o muro tapa.
+    area_origin: Option<centelha_grid::Point>,
     area_dirty: bool,
     tick_el: Option<Element>,
     ruler_el: Option<HtmlElement>,
@@ -283,20 +312,41 @@ pub fn start() {
     let t0 = perf.now();
     let cfg = config(&win.location().search().unwrap_or_default());
     let error_el = by_id(&doc, ids::ERROR).and_then(|e| e.dyn_into::<HtmlElement>().ok());
-    let (map_src, arts) = page_data(&doc);
+    let (mut map_src, arts) = page_data(&doc);
+    let list: Vec<Art> = arts.iter().map(|a| a.art.clone()).collect();
     let scene = if cfg.test_card {
         arts.first()
             .map_or_else(|| scene::fixed(0, &[]), |a| scene::single_card(&a.art))
-    } else {
-        let list: Vec<Art> = arts.iter().map(|a| a.art.clone()).collect();
+    } else if cfg.stage == Stage::Load {
         scene::fixed(cfg.pieces, &list)
+    } else {
+        // A sala de teste (G008): o mapa do motor; o mapa quebrado só para a prova da mensagem.
+        let text = if cfg.stage == Stage::Broken {
+            sala::MAP_JSON.replace("\"tapa\": false", "\"tapa\": 0")
+        } else {
+            sala::MAP_JSON.to_owned()
+        };
+        match sala::from_json(&text, &list) {
+            Ok(s) => {
+                // a sala não tem imagem: o chão fica na cor de base
+                map_src.clear();
+                s
+            }
+            Err(msg) => {
+                if let Some(e) = &error_el {
+                    e.set_text_content(Some(&msg));
+                    e.set_hidden(false);
+                }
+                return;
+            }
+        }
     };
     let layers = if cfg.test_card {
         1
     } else {
-        arts.len().min(cfg.pieces)
+        arts.len().min(scene.pieces.len())
     };
-    let mut cam = Camera::new(scene::MAP_W, scene::MAP_H, 1.6);
+    let mut cam = Camera::new(scene.width, scene.height, 1.6);
     if cfg.test_card
         && let Some(p) = scene.pieces.first()
     {
@@ -408,6 +458,7 @@ pub fn start() {
         tool: None,
         aim: None,
         area_hits: Vec::new(),
+        area_origin: None,
         area_dirty: false,
         tick_el: by_id(&doc, ids::TICK_N),
         ruler_el: by_id(&doc, ids::RULER).and_then(|e| e.dyn_into::<HtmlElement>().ok()),
@@ -992,7 +1043,6 @@ impl App {
         self.request();
     }
 
-    /// Um quadro das peças andando o Tick; no fim, cada uma fica no ponto em cm que o motor deu.
     /// A visão depois que peças andaram: os pares e a névoa delas, o que cada lado vê na régua e a textura.
     fn refresh_vision(&mut self, moved: &[usize]) {
         if moved.is_empty() {
@@ -1003,12 +1053,15 @@ impl App {
         self.board.set_seen(0, self.vision.seen_by(0));
         self.board.set_seen(1, self.vision.seen_by(1));
         if let Some(r) = self.r.as_ref() {
-            let _ = r.set_fog(&self.scene, &self.vision.fog());
+            if let Err(e) = r.set_fog(&self.scene, &self.vision.fog()) {
+                show_error(self.error_el.as_ref(), &e);
+            }
         }
         self.vision_ms = self.perf.now() - t;
         self.vision_moves += 1;
     }
 
+    /// Um quadro das peças andando o Tick; no fim, cada uma fica no ponto em cm que o motor deu.
     fn step_anim(&mut self, ts: f64) {
         let Some(a) = self.anim.as_mut() else { return };
         let t0 = *a.started.get_or_insert(ts);
@@ -1094,8 +1147,9 @@ impl App {
             _ => None,
         };
         self.area_hits = area
-            .map(|a| ticks::hits(&self.scene, a, self.scene.selected))
+            .map(|a| ticks::hits(&self.scene, a, self.scene.selected, self.vision.sight()))
             .unwrap_or_default();
+        self.area_origin = area.map(centelha_grid::area::Area::origin);
         self.scene.areas = area.map(ticks::shape).into_iter().collect();
         if let Some(r) = self.r.as_ref() {
             r.set_areas(&self.scene.areas);
@@ -1682,9 +1736,11 @@ impl App {
         let area = match self.tool {
             None => "null".to_owned(),
             Some(t) => format!(
-                "{{\"tipo\":\"{}\",\"desenho\":{},\"pega\":[{}],\"texto\":\"{}\"}}",
+                "{{\"tipo\":\"{}\",\"desenho\":{},\"origem\":{},\"pega\":[{}],\"texto\":\"{}\"}}",
                 t.name(),
                 self.scene.areas.len(),
+                self.area_origin
+                    .map_or_else(|| "null".to_owned(), |o| format!("[{},{}]", o.x(), o.y())),
                 self.area_hits
                     .iter()
                     .map(|h| format!("[{},{},{}]", h.piece, h.millis, ticks::band_index(h.band)))
@@ -1706,13 +1762,14 @@ impl App {
              \"cartao\":{rect},\"selecionada\":{},\"sob_o_ponteiro\":{},\"software\":{},\"inicio\":[{},{},{},{}],\
              \"rota\":{route},\"lado\":{side},\"andando\":{},\"ordens\":{},\"pecas_cm\":[{cms}],\"pecas_dir\":[{dirs}],\"rota_ms\":[{},{}],\
              \"tick\":{},\"planos\":[{plans}],\"corpos\":[{bodies}],\"area\":{area},\"vistas\":[[{seen0}],[{seen1}]],\
-             \"visao\":{{\"pares\":{},\"raios\":{},\"ms\":{},\"vezes\":{},\"nevoa\":[{},{},{}]}}}}",
+             \"visao\":{{\"pares\":{},\"raios\":{},\"ms\":{},\"vezes\":{},\"nevoa\":[{},{},{}]}},\
+             \"cena\":\"{}\",\"mapa_cm\":[{},{}],\"muros\":[{},{}]}}",
             self.stats.frames,
             self.stats.calls,
             self.stats.draws,
             fixed(self.stats.cpu_ms, 2),
             self.r.is_none(),
-            t.map_full.is_some(),
+            t.map_full.is_some() || self.map_src.is_empty(),
             t.arts_full.is_some(),
             opt(t.first_frame),
             opt(t.map_full),
@@ -1748,6 +1805,15 @@ impl App {
             fog_count[0],
             fog_count[1],
             fog_count[2],
+            if self.cfg.test_card {
+                "cartao"
+            } else {
+                self.cfg.stage.name()
+            },
+            libm::roundf(self.scene.width * 100.0) as i32,
+            libm::roundf(self.scene.height * 100.0) as i32,
+            self.scene.walls.len(),
+            self.scene.walls.iter().filter(|w| w.hides).count(),
         )
     }
 }

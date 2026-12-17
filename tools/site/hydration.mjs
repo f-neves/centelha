@@ -5251,7 +5251,6 @@ async function checkGridPage(contextId, ctx, page, url) {
   let s = await page.eval(STATE);
   if (s.desenhos < 4 || s.desenhos > 7) say(`o quadro teve ${s.desenhos} chamadas de desenho (de 4 a 7)`);
   if (s.chamadas >= 50) say(`o quadro teve ${s.chamadas} chamadas WebGL (menos de 50)`);
-  if (s.pecas !== 30) say(`a cena tem ${s.pecas} peças, e não 30`);
   await quiet();
   const still = await page.eval(STATE);
   if (still.quadros !== s.quadros) say(`parada, a cena pintou ${still.quadros - s.quadros} quadros em 1,5 s (o desenho é sob demanda)`);
@@ -5281,6 +5280,7 @@ async function checkGridPage(contextId, ctx, page, url) {
     if (s.desenhos < 4 || s.desenhos > 7) say(`depois da volta, o quadro teve ${s.desenhos} chamadas de desenho`);
   }
   problems.push(...(await checkGridCard(contextId, ctx, url)));
+  problems.push(...(await checkGridBroken(contextId, ctx, url)));
   // O aviso de desempenho do driver quando o teste de imagem lê o canvas (drawImage): vem da prova, não da página.
   for (let i = ctx.messages.length - 1; i >= 0; i--) if (/GPU stall due to ReadPixels/.test(ctx.messages[i])) ctx.messages.splice(i, 1);
   return problems;
@@ -5330,6 +5330,37 @@ async function checkGridMove(page, say, STATE) {
   const sel = s.selecionada;
   if (sel === null) { say('não deu para escolher uma peça pelo clique no cartão'); return; }
   const [sx, sy] = s.pecas_cm[sel];
+  // A sala de teste (G008): o mapa do motor, e não a cena de carga; o muro que tapa corta a área (CB7, a peça
+  // que a explosão alcança atrás do muro fica fora); o Leque nasce na frente de quem lança (R70).
+  if (s.cena !== 'sala' || s.pecas !== 10 || JSON.stringify(s.mapa_cm) !== '[2000,1500]' || JSON.stringify(s.muros) !== '[7,6]') {
+    say(`a página não abriu na sala de teste: ${JSON.stringify({ cena: s.cena, pecas: s.pecas, mapa_cm: s.mapa_cm, muros: s.muros })}`);
+  } else {
+    await page.eval("document.getElementById('grid-area-explosao').click()");
+    const at = await point('centelhaGrid.tela(620, 800)');
+    const st = at ? await hover(at) : null;
+    if (!st?.area || st.area.desenho !== 1 || Math.hypot(st.area.origem[0] - 620, st.area.origem[1] - 800) > 10) say(`a explosão em (620, 800) não ficou lá: ${JSON.stringify(st?.area)}`);
+    else {
+      // quem a explosão alcança sem muro (o círculo de 3 m encosta na base de 50 cm) e não entrou: o muro tapou
+      const [ox, oy] = st.area.origem;
+      const reach = st.pecas_cm.map((c, k) => (Math.hypot(c[0] - ox, c[1] - oy) < 300 + 50 ? k : -1)).filter((k) => k >= 0);
+      const cut = reach.filter((k) => !st.area.pega.some(([i]) => i === k));
+      if (!cut.includes(1)) say(`a explosão ao lado do muro pegou a peça 1, atrás dele (a área não olha muro): ${JSON.stringify(st.area)}`);
+      if (!st.area.pega.some(([i]) => i === 0)) say(`a explosão ao lado da peça 0 não a pegou: ${JSON.stringify(st.area)}`);
+      if (!/à vista/.test(st.area.texto)) say(`a régua da área não diz o milésimo à vista: ${st.area.texto}`);
+    }
+    await page.eval("document.getElementById('grid-area-explosao').click()");
+    await page.eval("document.getElementById('grid-area-leque').click()");
+    const ahead = await point(`centelhaGrid.tela(${sx + 300}, ${sy})`);
+    const sf = ahead ? await hover(ahead) : null;
+    if (!sf?.area?.origem) say(`o leque não foi desenhado: ${JSON.stringify(sf?.area)}`);
+    else {
+      const d = Math.hypot(sf.area.origem[0] - sx, sf.area.origem[1] - sy);
+      if (d < 50 || d > 52) say(`o leque nasce a ${d.toFixed(1)} cm do centro de quem lança, e não na frente da base (50 cm): ${JSON.stringify(sf.area.origem)}`);
+      if (!/da frente de quem lança/.test(sf.area.texto)) say(`a régua do leque não diz que ele começa na frente de quem lança: ${sf.area.texto}`);
+    }
+    await page.eval("document.getElementById('grid-area-leque').click()");
+    if ((await page.eval(STATE)).area !== null) say('o segundo clique no botão da área não a desligou');
+  }
   const near = [[0, 300], [300, 0], [0, -300], [-300, 0], [200, 200], [-200, 200], [200, -200], [-200, -200], [0, 150], [150, 0], [0, -150], [-150, 0]];
   const tick = async () => {
     const before = await page.eval(STATE);
@@ -5465,29 +5496,50 @@ async function checkGridMove(page, say, STATE) {
     if (!at) continue;
     const st = await hover(at);
     if (!st.area || st.sob_o_ponteiro !== null || st.area.desenho !== 1) continue;
+    // o ponteiro atrás de um muro alto acerta o muro, e o chão apontado fica longe: outra peça
+    if (Math.hypot(st.area.origem[0] - s.pecas_cm[k][0] - 120, st.area.origem[1] - s.pecas_cm[k][1]) > 20) continue;
     const want = (m) => (m === 0 ? 0 : m <= 100 ? 1 : m <= 500 ? 2 : 3);
     for (const [i, m, band] of st.area.pega) {
       if (band !== want(m)) say(`a peça ${i} está na faixa ${band} com ${m}‰ dentro (a do CB7 é ${want(m)})`);
     }
-    if (!st.area.pega.some(([i]) => i === k)) say(`a explosão de 3 m a 1,2 m da peça ${k} não a pegou: ${JSON.stringify(st.area)}`);
+    // um muro que tapa entre o centro e a peça a deixa fora (CB7): vale a próxima peça
+    if (!st.area.pega.some(([i]) => i === k)) continue;
     const r = await ruler();
     if (!r || r.nome !== st.area.texto) say(`com a área, a régua mostra ${JSON.stringify(r)}, e não ${JSON.stringify(st.area.texto)}`);
     // a borda da explosão cortando a base: a peça entra com parte dela, e a faixa segue o milésimo
     const edge = await point(`centelhaGrid.tela(${s.pecas_cm[k][0] + 330}, ${s.pecas_cm[k][1]})`);
     const se = edge ? await hover(edge) : null;
-    if (se?.area?.desenho === 1 && se.sob_o_ponteiro === null) {
+    if (se?.area?.desenho === 1 && se.sob_o_ponteiro === null && Math.hypot(se.area.origem[0] - s.pecas_cm[k][0] - 330, se.area.origem[1] - s.pecas_cm[k][1]) <= 20) {
       const hit = se.area.pega.find(([i]) => i === k);
       if (!hit || !(hit[1] > 0 && hit[1] < 500)) say(`com a borda da explosão na base da peça ${k}, ela devia entrar com parte: ${JSON.stringify(hit)}`);
       else if (hit[2] !== want(hit[1])) say(`a peça ${k} está na faixa ${hit[2]} com ${hit[1]}‰ dentro (a do CB7 é ${want(hit[1])})`);
     }
     areas++;
   }
-  if (areas === 0) say('não deu para apontar a explosão perto de uma peça');
+  if (areas === 0) say('nenhuma explosão a 1,2 m de uma peça a pegou');
   await page.eval("document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))");
   await page.eval("window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))");
   if ((await page.eval(STATE)).area !== null) say('o Esc não desligou a área');
   await page.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: canvas.x + 2, y: canvas.y + 2 });
   return;
+}
+
+/** O mapa quebrado (`?cena=quebrada`, tarefa G008): a página mostra o erro do `Map` em português, sem pânico. */
+async function checkGridBroken(contextId, ctx, url) {
+  const problems = [];
+  const say = (m) => problems.push(`grid, o mapa quebrado: ${m}`);
+  const { page } = await openWithIslands(contextId, ctx, `${url}?cena=quebrada`);
+  try {
+    const ERR = "(() => { const e = document.getElementById('grid-erro'); return e && !e.hidden ? e.textContent : null; })()";
+    await until(page, ERR, 15000);
+    const text = await page.eval(ERR);
+    if (text !== 'O mapa não abriu: tipo errado') say(`a mensagem é ${JSON.stringify(text)}, e não "O mapa não abriu: tipo errado"`);
+    if (await page.eval('!!window.centelhaGrid')) say('com o mapa quebrado, o desenho ligou assim mesmo');
+  } finally {
+    await page.close();
+    ctx.opened.splice(ctx.opened.indexOf(page), 1);
+  }
+  return problems;
 }
 
 /** O teste de imagem do Grid: um cartão só, de frente (`?teste=cartao`). */
