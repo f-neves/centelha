@@ -344,6 +344,10 @@ impl Sight {
         self.sees_one_way(a, b, radius_b) || self.sees_one_way(b, a, radius_a)
     }
 
+    /// O pé de cada peça é levantado, se preciso, ao chão exato no centro arredondado para cima
+    /// ([`Ground::surface_ceil`]): a visão usa o chão exato, e o pé de quem está de pé numa rampa, pelo
+    /// `floor_at`, pode ficar até 1 cm dentro dele.
+    ///
     /// CB3 com altura (fatia 5b): `a` vê `b` se do olho de `a`, no topo da peça (R73, A1), algum raio chega a
     /// um trecho de altura positiva de alguma coluna da silhueta de `b`, do pé ao topo, sem passar por muro (que
     /// ainda tapa da base ao topo) nem abaixo do chão ([`Ground::shade`]). As duas se veem se uma vê a outra.
@@ -352,11 +356,13 @@ impl Sight {
         let Some(g) = ground.filter(|g| !g.is_flat()) else {
             return self.sees(a.pos, a.radius, b.pos, b.radius);
         };
+        // o pé nunca abaixo do chão exato no centro (o `floor_at` da rampa pode ficar até 1 cm dentro dele)
+        let foot = |v: Viewer| v.foot.max(g.surface_ceil(v.pos));
         let one_way = |from: Viewer, to: Viewer| {
-            let ez = from.foot.saturating_add(from.height);
-            let top = to.foot.saturating_add(to.height);
+            let ez = foot(from).saturating_add(from.height);
+            let (bottom, top) = (foot(to), foot(to).saturating_add(to.height));
             self.any_column(from.pos, to.pos, to.radius, |q| {
-                self.clear(from.pos, q) && g.shade(from.pos, ez, q).sees_part(to.foot, top)
+                self.clear(from.pos, q) && g.shade(from.pos, ez, q).sees_part(bottom, top)
             })
         };
         one_way(a, b) || one_way(b, a)

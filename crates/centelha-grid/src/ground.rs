@@ -305,6 +305,11 @@ impl GroundLevel {
 
     /// A altura no ponto `(px/d, py/d)`, com `d > 0`, arredondada para baixo.
     fn z_scaled(&self, px: i128, py: i128, d: i128) -> i32 {
+        self.z_rounded(px, py, d, false)
+    }
+
+    /// A altura no ponto `(px/d, py/d)`, com `d > 0`, arredondada para baixo ou, com `up`, para cima.
+    fn z_rounded(&self, px: i128, py: i128, d: i128, up: bool) -> i32 {
         match self.slope {
             Slope::Flat(z) => z,
             Slope::Ramp {
@@ -328,7 +333,12 @@ impl GroundLevel {
                     return z_to;
                 }
                 let dz = i128::from(z_to) - i128::from(z_from);
-                let z = i128::from(z_from) + (dz * num).div_euclid(den);
+                let step = if up {
+                    (dz * num + den - 1).div_euclid(den)
+                } else {
+                    (dz * num).div_euclid(den)
+                };
+                let z = i128::from(z_from) + step;
                 i32::try_from(z).unwrap_or(z_from)
             }
         }
@@ -476,6 +486,15 @@ impl Ground {
         let px = i128::from(a.x()) * t.d + rx * t.n;
         let py = i128::from(a.y()) * t.d + ry * t.n;
         self.levels[i].z_scaled(px, py, t.d)
+    }
+
+    /// A altura exata do chão no ponto arredondada para cima, em cm: o pé de quem está de pé ali, para a visão
+    /// (o `floor_at` arredonda para baixo, e na rampa o pé ficaria até 1 cm dentro do chão exato que a visão usa).
+    pub fn surface_ceil(&self, p: Point) -> i32 {
+        let t = Param { n: 0, d: 1 };
+        self.level_at(&self.near(p, p), p, p, t).map_or(0, |i| {
+            self.levels[i].z_rounded(i128::from(p.x()), i128::from(p.y()), 1, true)
+        })
     }
 
     /// A altura do chão no ponto, em cm.

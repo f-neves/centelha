@@ -117,7 +117,7 @@ proptest! {
         let a = Viewer { pos: p(ax, ay), radius: ra, foot: z, height: ha };
         let b = Viewer { pos: p(bx, by), radius: rb, foot: z, height: hb };
         let flat = s.sees(a.pos, ra, b.pos, rb);
-        let one = Ground::new(vec![GroundLevel::new(rect(-10, -10, 2010, 2010), Slope::Flat(z))]);
+        let one = Ground::new(vec![GroundLevel::new(rect(-200, -200, 2200, 2200), Slope::Flat(z))]);
         prop_assert_eq!(s.sees_with_height(Some(&one), a, b), flat);
         prop_assert_eq!(s.sees_with_height(None, a, b), flat);
     }
@@ -145,5 +145,31 @@ proptest! {
             prop_assert!(s.sees_with_height(Some(&g), at(ax, fa, ha + grow), b));
             prop_assert!(s.sees_with_height(Some(&g), a, at(bx, fb, hb + grow)));
         }
+    }
+
+    // de pé em qualquer ponto de uma rampa (no trecho plano dela), com o pé pelo `floor_at`, a peça é sempre
+    // vista por quem está a até 1 m na mesma rampa, sem nada no meio, qualquer que seja a altura das duas
+    #[test]
+    fn a_piece_on_a_ramp_is_seen_from_close(
+        (fx, fy, vx, vy) in (-200_i32..=200, -200_i32..=200, -400_i32..=400, -400_i32..=400),
+        (z0, dz) in (-300_i32..=300, -400_i32..=400),
+        (ax, ay) in (-150_i32..=150, -150_i32..=150),
+        (dx, dy) in (-70_i32..=70, -70_i32..=70),
+        (ha, hb, ra, rb) in (1_i32..=400, 1_i32..=400, 1_i32..=60, 1_i32..=60),
+    ) {
+        if (vx, vy) == (0, 0) {
+            return Ok(());
+        }
+        // o eixo atravessa todo o quadro: o chão é um plano só em volta das peças
+        let from = p(fx - 10 * vx.signum() * 200, fy - 10 * vy.signum() * 200);
+        let to = p(fx + 10 * vx.signum() * 200 + vx, fy + 10 * vy.signum() * 200 + vy);
+        let g = Ground::new(vec![GroundLevel::new(
+            rect(-5000, -5000, 5000, 5000),
+            Slope::Ramp { from, z_from: z0, to, z_to: z0 + dz },
+        )]);
+        let (pa, pb) = (p(ax, ay), p(ax + dx, ay + dy));
+        let a = Viewer { pos: pa, radius: ra, foot: g.floor_at(pa), height: ha };
+        let b = Viewer { pos: pb, radius: rb, foot: g.floor_at(pb), height: hb };
+        prop_assert!(open().sees_with_height(Some(&g), a, b));
     }
 }
