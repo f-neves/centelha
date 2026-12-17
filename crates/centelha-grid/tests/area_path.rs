@@ -261,3 +261,29 @@ proptest! {
         prop_assert!(fraction_inside(token, f) <= 1000);
     }
 }
+
+/// O pior caso da ordenação dos cortes: um pente de lama com 250 dentes, que o trecho atravessa, com as bordas
+/// listadas de trás para a frente (cada corte novo vai para o começo da lista). São 500 cortes, quase 20 vezes o
+/// máximo da cena de teste; o custo sai exato e a conta não passa de um segundo mesmo sem otimização.
+#[test]
+fn a_comb_of_mud_crossed_backwards_stays_fast() {
+    let teeth: i32 = 250;
+    // dente k em x de 20k a 20k + 10, de y = 0 a 100, sobre uma base de y = -100 a 0
+    let mut comb = vec![p(0, -100), p(20 * teeth - 10, -100)];
+    for k in (0..teeth).rev() {
+        comb.push(p(20 * k + 10, 100));
+        comb.push(p(20 * k, 100));
+        if k > 0 {
+            comb.push(p(20 * k, 0));
+            comb.push(p(20 * k - 10, 0));
+        }
+    }
+    let start = std::time::Instant::now();
+    let cost = check_path(0, &[p(-10, 50), p(20 * teeth, 50)], &[], &[], &[comb]);
+    let took = start.elapsed();
+    // o trecho mede 20·250 + 10 cm, dos quais 250 dentes de 10 cm em dobro
+    let full = i64::from(20 * teeth + 10);
+    let mud = i64::from(10 * teeth);
+    assert_eq!(cost, Ok(u64::try_from((full + mud) * 1000).unwrap_or(0)));
+    assert!(took < std::time::Duration::from_secs(1), "levou {took:?}");
+}

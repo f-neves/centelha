@@ -467,11 +467,11 @@ fn first_contact(
 /// ficam onde estão).
 ///
 /// Cada peça anda para o destino, em reta ou pelos pontos do caminho (`GoAlong`), todas ao mesmo tempo, em
-/// subpassos. O terreno difícil gasta o passo
-/// em dobro. Muro barra sempre; peça de pé barra quando está parada (não andou, ou já parou neste Tick); peças
-/// andando se cruzam (caso 1). Quem vai de encontro ou segue para ao chegar à distância do alvo, conferida ao
-/// longo do caminho e contra onde o alvo está no mesmo instante; dentro de um subpasso, quem para primeiro para
-/// antes, e as outras passam a ver essa peça parada. Ordens de peças que não existem são ignoradas.
+/// subpassos. O terreno difícil gasta o passo em dobro. Muro barra sempre; peça de pé barra quando está parada
+/// (não andou, ou já parou neste Tick); peças andando se cruzam (caso 1). Quem vai de encontro ou segue para ao
+/// chegar à distância do alvo, conferida ao longo do caminho e contra onde o alvo está no mesmo instante; dentro
+/// de um subpasso, quem para primeiro para antes, e as outras passam a ver essa peça parada. Ordens de peças que
+/// não existem são ignoradas.
 pub fn resolve_tick(
     bodies: &BTreeMap<u32, Body>,
     orders: &BTreeMap<u32, Order>,
@@ -495,7 +495,8 @@ pub fn resolve_tick(
     .clamp(1, MAX_SUBSTEPS);
     let units = substeps * FINE;
     // o muro baixa o teto de cada trajeto de uma vez; as peças paradas barram subpasso a subpasso
-    let mut tracks: Vec<Option<Track>> = vec![None; all.len()];
+    // sem `vec![None; n]`, que levaria para o pacote o código de copiar um trajeto
+    let mut tracks: Vec<Option<Track>> = (0..all.len()).map(|_| None).collect();
     for (i, order, path) in &moving {
         let body = &all[*i];
         let mut t = Track::new(body.pos, path, order.speed(), field);
