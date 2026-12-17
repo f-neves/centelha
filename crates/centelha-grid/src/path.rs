@@ -15,9 +15,9 @@ use crate::geometry::{Point, RADIUS_MAX, Shape, dist2_segment_segment, length_mi
 /// Um muro: o segmento `a-b` com a metade da espessura.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Wall {
-    a: Point,
-    b: Point,
-    thickness: i32,
+    pub(crate) a: Point,
+    pub(crate) b: Point,
+    pub(crate) thickness: i32,
 }
 
 impl Wall {

@@ -16,6 +16,7 @@ pub mod geometry;
 pub mod hash;
 pub mod path;
 pub mod rules;
+pub mod sight;
 pub mod tick;
 
 pub use error::GridError;
