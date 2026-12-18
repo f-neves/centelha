@@ -124,11 +124,11 @@ pub fn jump_fall(height_cm: i32, size: Size, body_cm: i32) -> JumpFall {
     }
 }
 
-/// O dano em dados ("3d6", "2", "1d6+2"), ou "sem dano".
+/// O dano em dados ("3d6", "1d6+2"), o fixo sozinho com a palavra ("2 de dano"), ou "sem dano".
 pub fn damage_text(d: Damage) -> String {
     match (d.dice, d.flat) {
         (0, 0) => "sem dano".to_owned(),
-        (0, f) => f.to_string(),
+        (0, f) => format!("{f} de dano"),
         (n, 0) => format!("{n}d6"),
         (n, f) => format!("{n}d6+{f}"),
     }

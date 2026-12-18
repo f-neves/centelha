@@ -460,9 +460,9 @@ mod tests {
         let g = s.ground.as_ref().expect("chão");
         for (i, q) in s.pieces.iter().enumerate() {
             let floor = g.floor_at(point(q.cm).expect("p")) as f32 / 100.0;
-            assert_eq!(q.pos.y, floor + q.fly_cm as f32 / 100.0, "peça {i}");
+            assert_eq!(q.pos.y, floor + q.fly_cm() as f32 / 100.0, "peça {i}");
         }
-        assert_eq!((s.pieces[14].fly_cm, s.pieces[15].fly_cm), (70, 80));
+        assert_eq!((s.pieces[14].fly_cm(), s.pieces[15].fly_cm()), (70, 80));
         assert_eq!(s.pieces[12].pos.y, 1.0);
         assert_eq!(s.pieces[10].pos.y, 3.0);
         assert_eq!(s.pieces[8].support, Support::Quadruped);
@@ -802,7 +802,7 @@ mod tests {
         let text = b.ruler(&s, &r);
         assert!(
             text.starts_with(
-                "salta para baixo: queda de 3,0 m · 1 Tick no ar · D5 de pé · 2 · sem dano com 11 · anda "
+                "salta para baixo: queda de 3,0 m · 1 Tick no ar · D5 de pé · 2 de dano · sem dano com 11 · anda "
             ),
             "{text}"
         );
@@ -813,7 +813,7 @@ mod tests {
         let text = b.ruler(&small, &b.route_with(&small, 10, goal, true).expect("rota"));
         assert!(
             text.starts_with(
-                "salta para baixo: queda de 3,0 m · 1 Tick no ar · D5 de pé · 1 · sem dano com 11 · anda "
+                "salta para baixo: queda de 3,0 m · 1 Tick no ar · D5 de pé · 1 de dano · sem dano com 11 · anda "
             ),
             "{text}"
         );
@@ -831,7 +831,7 @@ mod tests {
         let text = b.ruler(&small, &b.route_with(&small, 10, goal, true).expect("rota"));
         assert!(
             text.starts_with(
-                "salta para baixo: queda de 3,0 m · 1 Tick no ar · 1 de Recuperação · interrompe a ação · D5 de pé · 2 · "
+                "salta para baixo: queda de 3,0 m · 1 Tick no ar · 1 de Recuperação · interrompe a ação · D5 de pé · 2 de dano · "
             ),
             "{text}"
         );
@@ -840,7 +840,9 @@ mod tests {
         fallen.plummet = true;
         let text = fallen.ruler(&s, &r);
         assert!(
-            text.starts_with("salta para baixo: queda de 3,0 m · 1 Tick no ar · 2 · Caído · anda "),
+            text.starts_with(
+                "salta para baixo: queda de 3,0 m · 1 Tick no ar · 2 de dano · Caído · anda "
+            ),
             "{text}"
         );
         // o Tick: a peça para no pouso, com a altura da queda, e a ordem acaba
@@ -989,7 +991,7 @@ mod tests {
         assert_eq!((f.air, f.recovery, f.interrupts), (1, 0, false));
         assert_eq!(
             land(300, Size::Medium, 170),
-            "1 Tick no ar · D5 de pé · 2 · sem dano com 11"
+            "1 Tick no ar · D5 de pé · 2 de dano · sem dano com 11"
         );
         // Grande de 3 m de corpo, caindo 10 m: os limites são 3 e 5 vezes o corpo (9 m e 15 m), então interrompe e
         // fica com 1 de Recuperação; a 7 m, onde o Médio já para, ele continua
@@ -1024,7 +1026,7 @@ mod tests {
         // as grandes alturas: o valor fixo e a Recuperação pelos Ticks no ar
         assert_eq!(
             land(4000, Size::Medium, 170),
-            "4 Ticks no ar · 4 de Recuperação · interrompe a ação · D55 de pé · 81 · sem dano com 217"
+            "4 Ticks no ar · 4 de Recuperação · interrompe a ação · D55 de pé · 81 de dano · sem dano com 217"
         );
         // até 2 m não há Tick no ar; abaixo de 1 m não há teste nem dano, nem despencando
         assert_eq!(land(199, Size::Medium, 170), "D2 de pé · sem dano");

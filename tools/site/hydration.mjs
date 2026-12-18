@@ -5714,7 +5714,7 @@ async function checkGridJump({ point, hover, click, ruler, say, STATE, page, tic
     const r = await ruler();
     // a queda pelo motor de regras (Quedas, R77): a peça 10 é Média, 3 m são 1 Tick no ar, sem Recuperação (a ação
     // continua), pedem D5 para chegar de pé, com 2 de dano fixo, e 11 chegam sem dano
-    const want = /^salta para baixo: queda de 3,0 m · 1 Tick no ar · D5 de pé · 2 · sem dano com 11 · anda \d+,\d m até o pouso$/;
+    const want = /^salta para baixo: queda de 3,0 m · 1 Tick no ar · D5 de pé · 2 de dano · sem dano com 11 · anda \d+,\d m até o pouso$/;
     if (st.rota.salto?.queda !== 300 || !r || !want.test(r.nome) || r.nome !== st.rota.regua || r.ok !== '1') say(`a régua do salto devia mostrar a queda de 3,0 m com o dano: ${JSON.stringify({ rota: st.rota, regua: r })}`);
     const f = st.rota.salto ?? {};
     if (f.dificuldade !== 5 || f.dados !== 0 || f.fixo !== 2 || f.sem_dano !== 11) say(`a queda do salto devia ser D5, 2 fixos e sem dano com 11: ${JSON.stringify(st.rota.salto)}`);
@@ -5724,7 +5724,7 @@ async function checkGridJump({ point, hover, click, ruler, say, STATE, page, tic
     await page.eval("document.getElementById('grid-nao-age').click()");
     const down = await hover({ x: at.x + 1, y: at.y });
     const rd = await ruler();
-    const wantDown = /^salta para baixo: queda de 3,0 m · 1 Tick no ar · 2 · Caído · anda \d+,\d m até o pouso$/;
+    const wantDown = /^salta para baixo: queda de 3,0 m · 1 Tick no ar · 2 de dano · Caído · anda \d+,\d m até o pouso$/;
     if (down.nao_age !== true || (await plummet()) !== 'true' || !rd || !wantDown.test(rd.nome) || rd.nome !== down.rota?.regua) say(`com "Não pode agir", a régua do salto devia mostrar o Despencar: ${JSON.stringify({ nao_age: down.nao_age, aria: await plummet(), regua: rd, rota: down.rota?.regua })}`);
     await page.eval("document.getElementById('grid-nao-age').click()");
     const back = await hover(at);

@@ -15,7 +15,7 @@ pub fn viewer(scene: &Scene, board: &Board, i: usize) -> Option<Viewer> {
     let p = scene.pieces.get(i)?;
     let pos = point(p.cm)?;
     let floor = board.ground().map_or(0, |g| {
-        if p.fly_cm > 0 {
+        if p.fly_cm() > 0 {
             g.surface_ceil(pos)
         } else {
             g.floor_at(pos)
@@ -24,7 +24,7 @@ pub fn viewer(scene: &Scene, board: &Board, i: usize) -> Option<Viewer> {
     Some(Viewer {
         pos,
         radius: TOKEN_R_CM,
-        foot: floor.saturating_add(p.fly_cm),
+        foot: floor.saturating_add(p.fly_cm()),
         height: p.body_height(),
     })
 }
