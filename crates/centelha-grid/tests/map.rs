@@ -81,7 +81,7 @@ fn the_v3_test_room_brings_its_heights() {
 }
 
 /// A sala v4: a v3 com a porta aberta no vão de 800 a 1000, a janela no lugar do muro 2 (que barrava sem tapar) e
-/// a porta secreta de 300 a 400 dentro do muro 0, partido em 0 e 11. Nos estados iniciais, o caminho e a visão
+/// a porta secreta de 300 a 500 dentro do muro 0, partido em 0 e 11. Nos estados iniciais, o caminho e a visão
 /// são os da v3; a versão dos jogadores junta o muro 0 de volta, sem pista da secreta.
 #[test]
 fn the_v4_test_room_is_the_v3_with_doors() {
@@ -125,8 +125,8 @@ fn the_v4_test_room_is_the_v3_with_doors() {
     assert_eq!(v4.walls()[1..9], v3.walls()[1..9]);
     assert_eq!(v4.walls()[0], wall((0, 700), (300, 700), 20));
     assert_eq!(v4.walls()[9], wall((800, 700), (1000, 700), 20));
-    assert_eq!(v4.walls()[10], wall((300, 700), (400, 700), 20));
-    assert_eq!(v4.walls()[11], wall((400, 700), (800, 700), 20));
+    assert_eq!(v4.walls()[10], wall((300, 700), (500, 700), 20));
+    assert_eq!(v4.walls()[11], wall((500, 700), (800, 700), 20));
     assert_eq!(v4.edges(), v3.edges());
     assert_eq!(v4.regions(), v3.regions());
 
@@ -135,15 +135,15 @@ fn the_v4_test_room_is_the_v3_with_doors() {
     let pairs = [
         (p(900, 500), p(900, 900)),
         (p(1550, 500), p(1550, 900)),
-        (p(350, 500), p(350, 900)),
+        (p(400, 500), p(400, 900)),
         (p(150, 500), p(150, 900)),
-        (p(600, 500), p(600, 900)),
+        (p(650, 500), p(650, 900)),
         (p(1200, 500), p(1200, 900)),
         (p(100, 690), p(1900, 690)),
     ];
     let walls = |m: &Map, st: &[(usize, DoorState)]| m.path_walls_with(st);
     let go = |w: &[Wall], m: &Map, (a, b): (Point, Point)| {
-        check_path(25, &[a, b], w, &[], &m.difficult()).is_ok()
+        check_path(50, &[a, b], w, &[], &m.difficult()).is_ok()
     };
     let (w3, w4) = (v3.path_walls(), walls(&v4, &[]));
     let (s3, s4) = (v3.sight(), v4.sight());
@@ -196,7 +196,7 @@ fn the_v4_test_room_for_players_hides_the_secret_door() {
     assert_eq!(shown.for_players(), shown);
     assert_eq!(
         shown.for_players().walls()[10],
-        wall((300, 700), (400, 700), 20)
+        wall((300, 700), (500, 700), 20)
     );
     // revelar o que não é porta secreta não muda nada
     for i in [0, 2, 9, 11, 99] {

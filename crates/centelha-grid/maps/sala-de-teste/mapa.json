@@ -26,8 +26,8 @@
     { "de": [200, 1250], "ate": [500, 1250], "espessura": 20, "tapa": true, "topo": 100 },
     { "de": [1050, 300], "ate": [1350, 300], "espessura": 20, "tapa": true, "base": 200 },
     { "de": [800, 700], "ate": [1000, 700], "espessura": 20, "tipo": "porta", "estado": "aberta", "secreta": false, "quem_abre": "todos" },
-    { "de": [300, 700], "ate": [400, 700], "espessura": 20, "tipo": "porta", "estado": "fechada", "secreta": true, "quem_abre": "mestre" },
-    { "de": [400, 700], "ate": [800, 700], "espessura": 20, "tapa": true }
+    { "de": [300, 700], "ate": [500, 700], "espessura": 20, "tipo": "porta", "estado": "fechada", "secreta": true, "quem_abre": "mestre" },
+    { "de": [500, 700], "ate": [800, 700], "espessura": 20, "tapa": true }
   ],
   "beiras": [
     { "de": [1450, 0], "ate": [1450, 350] },
