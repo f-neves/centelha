@@ -771,8 +771,19 @@ mod tests {
         let t = target(&s, &b, v.sight(), 3, 7).expect("alvo");
         assert_eq!(t.cover.level, CoverLevel::Partial, "{:?}", t.cover);
         assert_eq!(target_text(t), " · não alcança · cobertura parcial");
-        // caída, a peça 6 não cobre
+        // caída, a peça 6 não cobre. Quem ataca e o alvo ficam com 40 cm de corpo, abaixo dos 50 cm da 6 deitada:
+        // o corpo dela ainda estaria no caminho, e só o Caído a tira da conta
+        s.pieces[3].tall_cm = 40;
+        s.pieces[7].tall_cm = 40;
+        let t = target(&s, &b, v.sight(), 3, 7).expect("alvo");
+        assert_eq!(
+            t.cover.level,
+            CoverLevel::Partial,
+            "de pé, baixos: {:?}",
+            t.cover
+        );
         s.pieces[6].standing = false;
+        assert!(s.pieces[6].body_height() > 40);
         let t = target(&s, &b, v.sight(), 3, 7).expect("alvo");
         assert_eq!(t.cover.level, CoverLevel::Open, "{:?}", t.cover);
         assert_eq!(target_text(t), " · não alcança · sem cobertura");
