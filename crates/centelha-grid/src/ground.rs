@@ -731,8 +731,9 @@ pub struct ClimbRefusal {
     /// Para cima, positivo; para baixo, negativo. Na divisa, a diferença de altura entre os dois níveis, em cm; no
     /// paredão, a inclinação da rampa na direção andada, em cm por metro, truncada (acima de 100 em módulo).
     pub rise: i32,
-    /// Paredão: a rampa, na direção em que a peça anda, sobe ou desce mais que 1 em 1 (45°, R74 e R75). Subir ali
-    /// é escalar, e descer é "saltar para baixo" (R73, A4): os dois são do motor de regras.
+    /// Paredão: a rampa, na direção em que a peça anda, sobe mais que 1 em 1 (45°, R74 e R75) ou desce mais que
+    /// √3 em 1 (60°, R78). Subir ali é escalar, e descer é escalar ou "saltar para baixo" (R73, A4): os dois são
+    /// do motor de regras. A descida de 45° a 60° passa, com teste ([`Ground::descent_checks`]).
     pub steep: bool,
 }
 
@@ -849,6 +850,70 @@ pub(crate) struct Marks {
     pub(crate) steps: Vec<u64>,
     /// O custo da subida em cada pedaço de rampa, em milésimos de centímetro.
     pub(crate) ramps: Vec<u64>,
+    /// O que a descida devolve em cada pedaço de rampa (R78), em milésimos de centímetro: 0,25 × a altura
+    /// descida, no máximo 0,25 × o comprimento do pedaço.
+    pub(crate) gains: Vec<u64>,
+}
+
+/// O comprimento andado até o corte `t` de um trecho de `full` milésimos: `full · t` para cima, como no Tick. Os
+/// pedaços entre cortes somam `full`.
+pub(crate) fn walked_upto(full: u64, t: Param) -> u64 {
+    let (Ok(n), Ok(d)) = (u128::try_from(t.n), u128::try_from(t.d)) else {
+        return 0;
+    };
+    u64::try_from((u128::from(full) * n).div_ceil(d.max(1))).unwrap_or(u64::MAX)
+}
+
+/// A inclinação de 52° na descida (R78), em cm por metro: 1,28 m de altura por metro no plano (52,0°).
+pub const DESCENT_TEST_CM_PER_M: i32 = 128;
+
+/// A Dificuldade-base do teste de Equilíbrio na descida de 45° a 52° (R78).
+pub const DESCENT_DIFFICULTY_LOW: u8 = 5;
+
+/// A Dificuldade-base do teste de Equilíbrio na descida de 52° a 60° (R78).
+pub const DESCENT_DIFFICULTY_HIGH: u8 = 10;
+
+/// A faixa de um pedaço de rampa pela inclinação na direção andada (R74, R75, R78).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Grade {
+    /// Até 45°, subindo ou descendo: anda sem teste.
+    Within,
+    /// Descendo, de 45° a 52° (Dificuldade 5) ou de 52° a 60° (Dificuldade 10): anda com teste de Equilíbrio.
+    Balance(u8),
+    /// O paredão: subindo, acima de 45°; descendo, acima de 60°.
+    Wall,
+}
+
+/// A faixa pela subida `slope` (o `dz·(r·v)` de `ramp_on`, positivo subindo), `rr = |r|²` e `vv = |v|²`. A
+/// tangente da inclinação andada é `|slope| / (vv·|r|)`, e cada borda é comparada sem raiz, pelos quadrados:
+/// `slope² ≤ c²·rr·vv²`, com `c` = 1 (45°), 1,28 (52°) e √3 (60°). A borda pertence à faixa mais branda.
+fn grade(slope: i128, rr: i128, vv: i128) -> Grade {
+    let (s2, base) = (slope * slope, rr * vv * vv);
+    let per_m = i128::from(DESCENT_TEST_CM_PER_M);
+    if s2 <= base {
+        Grade::Within
+    } else if slope > 0 {
+        Grade::Wall
+    } else if 100 * 100 * s2 <= per_m * per_m * base {
+        Grade::Balance(DESCENT_DIFFICULTY_LOW)
+    } else if s2 <= 3 * base {
+        Grade::Balance(DESCENT_DIFFICULTY_HIGH)
+    } else {
+        Grade::Wall
+    }
+}
+
+/// Um teste de Equilíbrio na descida de uma rampa íngreme (R78): um por trecho de rampa, na entrada.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct DescentCheck {
+    /// O trecho do caminho em que a peça entra na rampa (do ponto `i` ao `i + 1`).
+    pub segment: u32,
+    /// A entrada: o primeiro ponto inteiro andado na rampa (o ponto a `ceil(full · t)` milésimos do trecho,
+    /// arredondado para o lado do começo). Na falha, a peça fica Caída onde pisou.
+    pub entry: Point,
+    /// A Dificuldade-base: 5 de 45° a 52°, 10 de 52° a 60° (a maior do trecho de rampa). Correr, investir e o chão
+    /// molhado, solto ou com gelo somam no motor de regras.
+    pub difficulty: u8,
 }
 
 impl Ground {
@@ -1153,7 +1218,7 @@ impl Ground {
             {
                 return Some((e, r));
             }
-            // o paredão: o pedaço de rampa mais íngreme que 1 em 1 na direção andada
+            // o paredão: o pedaço de rampa mais íngreme que 1 em 1 subindo, ou que √3 em 1 descendo
             if e % 2 == 1 {
                 let (p, q) = (sw.params[e / 2], sw.params[e / 2 + 1]);
                 if let Some(per_m) = after.and_then(|l| self.steep(l, a, b, p, q)) {
@@ -1169,16 +1234,16 @@ impl Ground {
         None
     }
 
-    /// Se o pedaço de `p` a `q` do trecho `a-b`, no nível `l`, sobe ou desce mais que 1 em 1, a inclinação em cm
-    /// por metro (truncada). A conta de sim ou não é exata e não tem raiz: `|subida| > comprimento`, ou seja,
-    /// `(dz·(r·v))² > |r|²·|v|⁴`, sem depender do tamanho do pedaço.
+    /// Se o pedaço de `p` a `q` do trecho `a-b`, no nível `l`, é paredão (sobe mais que 1 em 1, ou desce mais que
+    /// √3 em 1, R78), a inclinação em cm por metro (truncada). A conta de sim ou não é exata e não tem raiz (a de
+    /// [`grade`]), sem depender do tamanho do pedaço.
     fn steep(&self, l: usize, a: Point, b: Point, p: Param, q: Param) -> Option<i32> {
         let (slope, vv) = self.levels[l].ramp_on(a, b, p, q)?;
         let (rx, ry) = (
             i128::from(b.x()) - i128::from(a.x()),
             i128::from(b.y()) - i128::from(a.y()),
         );
-        if slope * slope <= (rx * rx + ry * ry) * vv * vv {
+        if grade(slope, rx * rx + ry * ry, vv) != Grade::Wall {
             return None;
         }
         // cm por metro = 100 · subida / comprimento = 100 · 1000 · slope / (|v|² · comprimento em milésimos)
@@ -1240,7 +1305,7 @@ impl Ground {
     /// para o bípede e para `outro`, 1,5 para o quadrúpede), no degrau da divisa e na rampa; descer não custa nada.
     /// Na rampa, a subida é a da reta exata, arredondada para baixo uma vez por pedaço; no degrau, a diferença
     /// entre as alturas inteiras dos dois níveis, a mesma de `check_climb`. Não confere o degrau alto nem o
-    /// paredão: isso é `check_climb`.
+    /// paredão: isso é `check_climb`. O que a descida devolve (R78) é [`Ground::descent_gain`].
     pub fn climb_cost(&self, support: Support, points: &[Point]) -> u64 {
         let mut total: u64 = 0;
         for pair in points.windows(2) {
@@ -1259,14 +1324,89 @@ impl Ground {
         total
     }
 
+    /// R78: quanto a descida pelas rampas devolve de passo, em milésimos de centímetro, pelo caminho. Cada
+    /// centímetro descido na rampa devolve 0,25 cm, e o ganho de cada pedaço fica em no máximo 0,25 × o comprimento
+    /// dele (o de 45°): mais íngreme que isso, o corpo freia. O degrau da divisa não devolve nada. O custo do
+    /// caminho no Tick é o comprimento (dobrado no terreno difícil) mais [`Ground::climb_cost`] menos este ganho,
+    /// e nunca fica abaixo de 0,75 × o comprimento.
+    pub fn descent_gain(&self, points: &[Point]) -> u64 {
+        let mut total: u64 = 0;
+        for pair in points.windows(2) {
+            let (a, b) = (pair[0], pair[1]);
+            if a == b || self.levels.is_empty() {
+                continue;
+            }
+            let m = self.marks(Support::Biped, a, b, &[]);
+            let sum = m.gains.iter().fold(0_u64, |acc, &c| acc.saturating_add(c));
+            total = total.saturating_add(sum);
+        }
+        total
+    }
+
+    /// R78: os testes de Equilíbrio da descida pelo caminho, em ordem. Cada trecho de rampa (os pedaços seguidos
+    /// do mesmo nível, mesmo atravessando um ponto do caminho) que desce mais que 45° na direção andada pede um
+    /// teste, na entrada, com a Dificuldade-base da faixa mais íngreme do trecho: 5 até 52° (1,28 m por metro,
+    /// [`DESCENT_TEST_CM_PER_M`]) e 10 até 60°, bordas incluídas na faixa mais branda. Um pedaço mais brando, de
+    /// outro nível ou fora de rampa encerra o trecho. Acima de 60° não é rampa: [`Ground::check_climb`] recusa
+    /// como paredão, e aqui o pedaço só encerra o trecho. A jogada e as somas da Dificuldade são do motor de
+    /// regras.
+    pub fn descent_checks(&self, points: &[Point]) -> Vec<DescentCheck> {
+        let mut out: Vec<DescentCheck> = Vec::new();
+        if self.levels.is_empty() {
+            return out;
+        }
+        // o nível do trecho de rampa aberto e a posição do teste dele em `out`
+        let mut open: Option<(usize, usize)> = None;
+        for (i, pair) in points.windows(2).enumerate() {
+            let (a, b) = (pair[0], pair[1]);
+            if a == b {
+                continue;
+            }
+            let sw = self.sweep(a, b, &[]);
+            let full = length_millis(b.x() - a.x(), b.y() - a.y());
+            let (rx, ry) = (
+                i128::from(b.x()) - i128::from(a.x()),
+                i128::from(b.y()) - i128::from(a.y()),
+            );
+            for (g, w) in sw.params.windows(2).enumerate() {
+                let (p, q) = (w[0], w[1]);
+                let band = sw.levels[2 * g + 1].and_then(|l| {
+                    let (slope, vv) = self.levels[l].ramp_on(a, b, p, q)?;
+                    match grade(slope, rx * rx + ry * ry, vv) {
+                        Grade::Balance(d) => Some((l, d)),
+                        Grade::Within | Grade::Wall => None,
+                    }
+                });
+                let Some((l, d)) = band else {
+                    open = None;
+                    continue;
+                };
+                match open {
+                    Some((ol, k)) if ol == l => out[k].difficulty = out[k].difficulty.max(d),
+                    _ => {
+                        out.push(DescentCheck {
+                            segment: u32::try_from(i).unwrap_or(u32::MAX),
+                            entry: lerp(a, b, walked_upto(full, p), full),
+                            difficulty: d,
+                        });
+                        open = Some((l, out.len() - 1));
+                    }
+                }
+            }
+        }
+        out
+    }
+
     /// O custo da subida ao longo do trecho `a-b` (comprimento maior que zero), cortado também em `extra`: o dos
     /// degraus em cada corte (`steps`, um por corte) e o das rampas em cada pedaço (`ramps`, um por pedaço), em
     /// milésimos de centímetro.
     pub(crate) fn marks(&self, support: Support, a: Point, b: Point, extra: &[Param]) -> Marks {
         let half_millis = u128::from(support.climb_halves()) * 500;
         let sw = self.sweep(a, b, extra);
+        let full = length_millis(b.x() - a.x(), b.y() - a.y());
         let mut steps = vec![0_u64; sw.params.len()];
         let mut ramps = vec![0_u64; sw.params.len() - 1];
+        let mut gains = vec![0_u64; sw.params.len() - 1];
         for e in 1..sw.levels.len() {
             let (before, after) = (sw.levels[e - 1], sw.levels[e]);
             let at = sw.params[e / 2];
@@ -1281,6 +1421,21 @@ impl Ground {
             if e % 2 == 1 {
                 let (p, q) = (sw.params[e / 2], sw.params[e / 2 + 1]);
                 let ramp = after.and_then(|l| self.levels[l].ramp_on(a, b, p, q));
+                // a descida (R78): 0,25 × a altura descida, 250 milésimos por centímetro, para baixo, e no máximo
+                // 0,25 × o comprimento do pedaço; mais íngreme que 45° o ganho fica no de 45°
+                if let Some((slope, vv)) = ramp.filter(|&(slope, _)| slope < 0) {
+                    let dn = q.n * p.d - p.n * q.d;
+                    if let (Ok(drop), Ok(dn), Ok(vv), Ok(dd)) = (
+                        u128::try_from(-slope),
+                        u128::try_from(dn),
+                        u128::try_from(vv),
+                        u128::try_from(p.d * q.d),
+                    ) {
+                        let len = walked_upto(full, q).saturating_sub(walked_upto(full, p));
+                        let gain = u64::try_from(250 * (drop * dn) / (vv * dd)).unwrap_or(u64::MAX);
+                        gains[e / 2] = gain.min(len / 4);
+                    }
+                }
                 if let Some((slope, vv)) = ramp.filter(|&(slope, _)| slope > 0) {
                     // subida = slope·(q - p) / |v|², com q - p = (q.n·p.d - p.n·q.d) / (p.d·q.d)
                     let dn = q.n * p.d - p.n * q.d;
@@ -1301,6 +1456,7 @@ impl Ground {
             params: sw.params,
             steps,
             ramps,
+            gains,
         }
     }
 
