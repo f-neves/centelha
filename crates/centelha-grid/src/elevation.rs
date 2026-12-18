@@ -16,7 +16,7 @@
 //! Rente, até o maior entre 10 m e o dobro do Rente é No ar, e acima disso é Alto.
 
 use crate::GridError;
-use crate::geometry::{Shape, dist2};
+use crate::geometry::{REACH_MAX, Shape, dist2};
 use crate::ground::{Ground, REFERENCE_HEIGHT_CM};
 use crate::sight::Viewer;
 
@@ -131,4 +131,29 @@ pub fn reaches(
     let big_r = i128::from(attacker.radius) + i128::from(target.radius);
     let left = d2 - big_r * big_r - s;
     Ok(left <= 0 || left * left <= 4 * big_r * big_r * s)
+}
+
+/// CB4 com o Golpe saltando (R79, GitLab 194): quem gasta o Preparo saltando está, no Tick do Golpe, no alto do
+/// Salto vertical, e o alcance para cima soma essa altura. É o [`reaches`] com o pé do atacante subido `jump` cm
+/// acima do pé que conta (o dado, ou o chão sob o centro). A altura do salto é a da ficha (`Força × 20 + Atletismo ×
+/// 10 + Destreza × 4 + 50 por Centelha`, menos a da armadura), que o motor de regras dá; o −2 na Defesa no
+/// Preparo, no Golpe e na Recuperação, a soma com a Investida e o chão firme do impulso também são dele. Fora de
+/// 0 a [`REACH_MAX`], dá `GridError::BadReach`.
+pub fn reaches_jumping(
+    ground: Option<&Ground>,
+    attacker: Viewer,
+    target: Viewer,
+    reach: i32,
+    jump: i32,
+) -> Result<bool, GridError> {
+    if !(0..=REACH_MAX).contains(&jump) {
+        return Err(GridError::BadReach);
+    }
+    let lifted =
+        i32::try_from(foot(ground, attacker) + i64::from(jump)).map_err(|_| GridError::BadReach)?;
+    let attacker = Viewer {
+        foot: lifted,
+        ..attacker
+    };
+    reaches(ground, attacker, target, reach)
 }

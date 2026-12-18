@@ -4,7 +4,7 @@
 use proptest::prelude::*;
 
 use centelha_grid::elevation::{
-    FlightBand, flight_band, high_ground, high_ground_cm, low_band_cm, reaches,
+    FlightBand, flight_band, high_ground, high_ground_cm, low_band_cm, reaches, reaches_jumping,
 };
 use centelha_grid::ground::{Ground, GroundLevel, Slope};
 use centelha_grid::sight::Viewer;
@@ -253,6 +253,66 @@ fn reach_crosses_the_height_of_the_target() {
     assert_eq!(reaches(None, wide, human, 100), Err(GridError::BadRadius));
 }
 
+#[test]
+fn the_jumping_strike_adds_the_vertical_jump() {
+    // Golpe saltando (R79, GitLab 194): a pessoa comum (Força 2, Atletismo 1, Destreza 2) salta 58 cm, e o
+    // alcance para cima, com 1 m, passa de 2,70 m para 3,28 m
+    let human = piece(0, 0, 170);
+    assert_eq!(
+        reaches_jumping(None, human, piece(50, 328, 170), 100, 58),
+        Ok(true)
+    );
+    assert_eq!(
+        reaches_jumping(None, human, piece(50, 329, 170), 100, 58),
+        Ok(false)
+    );
+    // sem salto, é o `reaches`
+    assert_eq!(
+        reaches_jumping(None, human, piece(50, 270, 170), 100, 0),
+        Ok(true)
+    );
+    assert_eq!(
+        reaches_jumping(None, human, piece(50, 271, 170), 100, 0),
+        Ok(false)
+    );
+    // o salto sobe do pé que conta: do palco de 2,90 m, com o pé dado em 0, o voador a 6,18 m (2,90 + 1,70 + 1 +
+    // 0,58) ainda está ao alcance
+    let g = platform(290);
+    assert_eq!(
+        reaches_jumping(Some(&g), human, piece(50, 618, 170), 100, 58),
+        Ok(true)
+    );
+    assert_eq!(
+        reaches_jumping(Some(&g), human, piece(50, 619, 170), 100, 58),
+        Ok(false)
+    );
+    // subir pode tirar do alcance quem estava embaixo: no palco, 1,20 m acima de quem está no chão, com 1,50 m
+    // de alcance chega; saltando 31 cm, não
+    let above = piece(0, 290, 170);
+    assert_eq!(
+        reaches_jumping(Some(&g), above, piece(140, 0, 170), 150, 0),
+        Ok(true)
+    );
+    assert_eq!(
+        reaches_jumping(Some(&g), above, piece(140, 0, 170), 150, 31),
+        Ok(false)
+    );
+    // os limites da altura do salto
+    assert_eq!(
+        reaches_jumping(None, human, human, 100, -1),
+        Err(GridError::BadReach)
+    );
+    assert_eq!(
+        reaches_jumping(None, human, human, 100, 100_001),
+        Err(GridError::BadReach)
+    );
+    // o teto vale: 1 km de salto ainda é medido (o alvo 1 km acima, com o pé no topo de quem saltou)
+    assert_eq!(
+        reaches_jumping(None, human, piece(0, 100_170, 170), 0, 100_000),
+        Ok(true)
+    );
+}
+
 fn coord() -> impl Strategy<Value = i32> {
     -2_000..2_000i32
 }
@@ -322,6 +382,16 @@ proptest! {
         if reaches(g.as_ref(), a, b, reach) == Ok(true) {
             prop_assert_eq!(reaches(g.as_ref(), a, b, reach + more), Ok(true));
         }
+    }
+
+    #[test]
+    fn the_jump_is_the_attacker_standing_higher(
+        g in ground(), (a, b) in pair(), reach in 0..3_000i32, jump in 0..400i32,
+    ) {
+        // saltar `jump` é estar de pé `jump` cm acima do pé que conta; sem salto, é o `reaches`
+        let up = Viewer { foot: i32::try_from(foot_of(g.as_ref(), a)).unwrap_or(0) + jump, ..a };
+        prop_assert_eq!(reaches_jumping(g.as_ref(), a, b, reach, jump), reaches(g.as_ref(), up, b, reach));
+        prop_assert_eq!(reaches_jumping(g.as_ref(), a, b, reach, 0), reaches(g.as_ref(), a, b, reach));
     }
 
     #[test]

@@ -1735,6 +1735,31 @@
         ]
       },
       {
+        "at": 115,
+        "questions": [
+          "R79"
+        ],
+        "before": [
+          {
+            "k": "p",
+            "c": "",
+            "t": "Sem arma (punho, mordida, garra, coice), vale só o corpo, e a ficha de um ataque natural pode dizer outro alcance (a cauda, a língua, o tentáculo). Quem anda em quatro patas, ou tem outra forma, alcança menos que um bípede do mesmo Tamanho, e abaixo de Pequeno ou acima de Enorme o Mestre segue o mesmo padrão. A arma leve é a que menos alcança e a haste é a que mais: é isso que a arma comprida compra."
+          }
+        ],
+        "after": [
+          {
+            "k": "p",
+            "c": "",
+            "t": "Sem arma (punho, mordida, garra, coice), vale só o corpo, e a ficha de um ataque natural pode dizer outro alcance (a cauda, a língua, o tentáculo). Quem anda em quatro patas, ou tem outra forma, alcança menos que um bípede do mesmo Tamanho, e abaixo de Pequeno ou acima de Enorme o Mestre segue o mesmo padrão. A arma leve é a que menos alcança e a haste é a que mais: é isso que a arma comprida compra."
+          },
+          {
+            "k": "p",
+            "c": "",
+            "t": "Para cima, quem gasta o Preparo saltando soma ao alcance a altura do Salto vertical, no Tick do Golpe (ver Golpe saltando, adiante)."
+          }
+        ]
+      },
+      {
         "at": 118,
         "questions": [
           188
@@ -1943,6 +1968,73 @@
             "k": "p",
             "c": "",
             "t": "\u0001Acompanhar o alvo que se afastou.\u0001 Nos Ticks de Preparo que faltam, quem ataca anda atrás do alvo um Deslocamento de Batalha por Tick, sem custo novo: é o Preparo andando (correndo, é a própria Investida, com o −2 a mais). No Tick do Golpe, o golpe cai no alvo declarado se ele estiver ao alcance; se não, em outro que esteja (corpo a corpo, qualquer um ao alcance da sua arma; arremesso e tiro, qualquer um no alcance da arma), como a Rajada já faz. Sem ninguém no primeiro golpe, ele sai no ar e vem a Recuperação desse golpe. Se a Rajada já deu um golpe, vale a regra acima para os golpes restantes. A posição que vale no próprio Tick do Golpe é a do começo dele. Contra alguém surpreso ou distraído, o Mestre diz se a surpresa vale para o novo alvo."
+          }
+        ]
+      },
+      {
+        "at": 303,
+        "questions": [
+          "R79"
+        ],
+        "before": [
+          {
+            "k": "p",
+            "c": "",
+            "t": "\u0001Mergulhar é investir no ar.\u0001 Se a ficha diz que a criatura caça mergulhando, ela gasta o Preparo \u0001mergulhando\u0001. A águia, o falcão, o grifo e o roc são exemplos. É a mesma Investida, com a descida no lugar da corrida. A Defesa fica em \u0001−2 a mais\u0001, e a \u0001Força soma mais uma vez\u0001 no dano do golpe que fecha o mergulho, sem dado a mais. Nenhum mergulho passa de \u000155 m/s\u0001, a velocidade-limite da queda (ver \u0001Cair\u0001). Os poderes de mergulho dos dragões (Iniciativa e primeiro golpe) seguem como poder de criatura.",
+            "l": [
+              [
+                "Cair",
+                "regras/acoes-corpo-e-movimento#cair"
+              ]
+            ]
+          }
+        ],
+        "after": [
+          {
+            "k": "p",
+            "c": "",
+            "t": "\u0001Mergulhar é investir no ar.\u0001 Se a ficha diz que a criatura caça mergulhando, ela gasta o Preparo \u0001mergulhando\u0001. A águia, o falcão, o grifo e o roc são exemplos. É a mesma Investida, com a descida no lugar da corrida. A Defesa fica em \u0001−2 a mais\u0001, e a \u0001Força soma mais uma vez\u0001 no dano do golpe que fecha o mergulho, sem dado a mais. Nenhum mergulho passa de \u000155 m/s\u0001, a velocidade-limite da queda (ver \u0001Cair\u0001). Os poderes de mergulho dos dragões (Iniciativa e primeiro golpe) seguem como poder de criatura.",
+            "l": [
+              [
+                "Cair",
+                "regras/acoes-corpo-e-movimento#cair"
+              ]
+            ]
+          },
+          {
+            "k": "h3",
+            "c": "",
+            "t": "Golpe saltando"
+          },
+          {
+            "k": "p",
+            "c": "",
+            "t": "Quem ataca corpo a corpo pode \u0001gastar o Preparo saltando\u0001, para alcançar quem está acima. No Tick do Golpe, o corpo está no alto do Salto vertical (ver Salto, adiante), e o alcance para cima soma essa altura. Não gasta ação e não pede teste."
+          },
+          {
+            "k": "li",
+            "c": "",
+            "t": "\u0001O preço\u0001 · Defesa \u0001−2 a mais\u0001 no Preparo, no Golpe e na Recuperação, somado às outras penalidades: no ar não se esquiva direito."
+          },
+          {
+            "k": "li",
+            "c": "",
+            "t": "\u0001Com a Investida\u0001 · pode correr, saltar e golpear. Os dois −2 a mais somam, e a Defesa fica em \u0001−4 a mais\u0001."
+          },
+          {
+            "k": "li",
+            "c": "",
+            "t": "\u0001O impulso\u0001 · pede chão firme: não sai da água nem de cima de uma corda."
+          },
+          {
+            "k": "li",
+            "c": "",
+            "t": "\u0001A volta\u0001 · o corpo volta ao chão no Tick seguinte ao Golpe, sem dano: a altura do próprio salto não machuca."
+          },
+          {
+            "k": "p",
+            "c": "",
+            "t": "Uma pessoa comum (Força 2, Atletismo 1, Destreza 2, sem Centelha) salta 58 cm. Com 1 m de alcance, ela chega ao pé de quem voa a até 2,70 m do chão; saltando, a até 3,28 m."
           }
         ]
       },

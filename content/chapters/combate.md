@@ -192,6 +192,8 @@ O golpe de arma ou de punho cai em quem está **ao alcance**, e o alcance é fí
 
 Sem arma (punho, mordida, garra, coice), vale só o corpo, e a ficha de um ataque natural pode dizer outro alcance (a cauda, a língua, o tentáculo). Quem anda em quatro patas, ou tem outra forma, alcança menos que um bípede do mesmo Tamanho, e abaixo de Pequeno ou acima de Enorme o Mestre segue o mesmo padrão. A arma leve é a que menos alcança e a haste é a que mais: é isso que a arma comprida compra.
 
+Para cima, quem gasta o Preparo saltando soma ao alcance a altura do Salto vertical, no Tick do Golpe (ver Golpe saltando, adiante).
+
 Sem tabuleiro, ninguém mede: o Mestre olha a tabela e diz **chega** ou **não chega**, pelo bom senso, e arredonda para o lado que a cena pede.
 
 ### Rajada: golpes extras com a mesma arma
@@ -520,6 +522,17 @@ Quanto maior o Preparo, mais longe e mais forte vai o golpe que investe, e a pes
 ### Investida do ar
 
 **Mergulhar é investir no ar.** Se a ficha diz que a criatura caça mergulhando, ela gasta o Preparo **mergulhando**. A águia, o falcão, o grifo e o roc são exemplos. É a mesma Investida, com a descida no lugar da corrida. A Defesa fica em **−2 a mais**, e a **Força soma mais uma vez** no dano do golpe que fecha o mergulho, sem dado a mais. Nenhum mergulho passa de **55 m/s**, a velocidade-limite da queda (ver [Cair](/regras/acoes-corpo-e-movimento#cair)). Os poderes de mergulho dos dragões (Iniciativa e primeiro golpe) seguem como poder de criatura.
+
+### Golpe saltando
+
+Quem ataca corpo a corpo pode **gastar o Preparo saltando**, para alcançar quem está acima. No Tick do Golpe, o corpo está no alto do Salto vertical (ver Salto, adiante), e o alcance para cima soma essa altura. Não gasta ação e não pede teste.
+
+- **O preço** · Defesa **−2 a mais** no Preparo, no Golpe e na Recuperação, somado às outras penalidades: no ar não se esquiva direito.
+- **Com a Investida** · pode correr, saltar e golpear. Os dois −2 a mais somam, e a Defesa fica em **−4 a mais**.
+- **O impulso** · pede chão firme: não sai da água nem de cima de uma corda.
+- **A volta** · o corpo volta ao chão no Tick seguinte ao Golpe, sem dano: a altura do próprio salto não machuca.
+
+Uma pessoa comum (Força 2, Atletismo 1, Destreza 2, sem Centelha) salta 58 cm. Com 1 m de alcance, ela chega ao pé de quem voa a até 2,70 m do chão; saltando, a até 3,28 m.
 
 ### Atropelar e Pisoteio
 
