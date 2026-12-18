@@ -58,9 +58,12 @@ pub(crate) const WALL_VS: &str = "
 layout(location = 0) in vec4 a_pos;
 out vec3 v_w;
 out float v_light;
+flat out int v_look;
 void main() {
   v_w = a_pos.xyz;
-  v_light = a_pos.w;
+  float k = floor(a_pos.w * 0.5);
+  v_look = int(k);
+  v_light = a_pos.w - 2.0 * k;
   gl_Position = u_vp * vec4(a_pos.xyz, 1.0);
 }
 ";
@@ -68,10 +71,16 @@ void main() {
 pub(crate) const WALL_FS: &str = "
 in vec3 v_w;
 in float v_light;
+flat in int v_look;
 out vec4 o;
 void main() {
-  vec3 stone = vec3(0.58, 0.55, 0.50);
-  o = vec4(stone * v_light * fogv(v_w.xz), 1.0);
+  // pedra; porta fechada e aberta (madeira, a aberta mais clara); janela (vidro); porta secreta, marcada no modo Mestre
+  vec3 c = vec3(0.58, 0.55, 0.50);
+  if (v_look == 1) c = vec3(0.52, 0.34, 0.18);
+  else if (v_look == 2) c = vec3(0.70, 0.50, 0.28);
+  else if (v_look == 3) c = vec3(0.45, 0.66, 0.78);
+  else if (v_look == 4) c = mix(vec3(0.58, 0.55, 0.50), vec3(0.75, 0.20, 0.55), 0.5 + 0.5 * step(0.5, fract(v_w.y * 2.5)));
+  o = vec4(c * v_light * fogv(v_w.xz), 1.0);
 }
 ";
 

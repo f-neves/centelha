@@ -70,7 +70,7 @@ impl Vision {
         let n = scene.pieces.len();
         let ground = board.ground().cloned();
         let mut v = Self {
-            sight: Sight::new(board.scene_walls()),
+            sight: board.sight().clone(),
             eyes: scene.pieces.iter().map(|p| point(p.cm)).collect(),
             feet: vec![0; n],
             tall: scene.pieces.iter().map(|p| p.body_height()).collect(),
@@ -117,6 +117,13 @@ impl Vision {
             foot: self.feet[i],
             height: self.tall[i],
         })
+    }
+
+    /// A visão mudou (uma porta abriu ou fechou, G015): troca os muros e refaz todos os pares e a névoa, uma vez. O
+    /// que o lado 0 já viu fica.
+    pub fn set_sight(&mut self, sight: Sight) {
+        self.sight = sight;
+        self.recompute_all();
     }
 
     /// Refaz todos os pares e toda a névoa. Só para abrir a página (e para a mutação da medida).

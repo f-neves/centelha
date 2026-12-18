@@ -30,6 +30,7 @@ use centelha_grid::geometry::{
 };
 use centelha_grid::ground::{ClimbRefusal, Ground, JumpDown, Support};
 use centelha_grid::path::{Blocker, PathRefusal, Wall, check_path};
+use centelha_grid::sight::Sight;
 
 use crate::math::Vec3;
 use crate::mesh::{KIND_DIFFICULT, KIND_NORMAL, KIND_OVER, KIND_REFUSED};
@@ -207,14 +208,15 @@ impl Route {
 }
 
 /// O tabuleiro do motor tirado da cena: os muros (os da cena com 20 cm, as beiras e a borda do mapa com 0), o
-/// terreno difícil, e a grade da busca já com os muros carimbados.
+/// terreno difícil, e a grade da busca já com os muros carimbados. Na cena com portas (G015), os muros que barram
+/// e a visão são os do motor com os estados de agora (`Map::path_walls_with` e `Map::sight_with`).
 #[derive(Debug, Clone)]
 pub struct Board {
     walls: Vec<Wall>,
     /// Quantos dos `walls` são muros da cena (os outros são beiras e a borda do mapa).
     scene_walls: usize,
-    /// Os muros da cena que tapam a visão e a área (`hides`), na forma do motor.
-    hiding: Vec<Wall>,
+    /// A visão do motor: os muros que tapam a visão e a área agora.
+    sight: Sight,
     difficult: Vec<Vec<Point>>,
     cols: i32,
     rows: i32,
@@ -261,28 +263,43 @@ impl Board {
                 });
             }
         };
-        let mut hiding = Vec::new();
-        for w in &scene.walls {
-            let before = walls.len();
-            push(w.a, w.b, cm_of(w.thickness), &mut walls);
-            if w.hides && walls.len() > before {
-                // para a visão, o muro com base e topo (mapa v3); o caminho barra o muro inteiro
-                hiding.extend(walls.last().map(|&m| {
-                    w.heights_cm
-                        .and_then(|(lo, hi)| m.with_heights(lo, hi).ok())
-                        .unwrap_or(m)
-                }));
-            }
-        }
-        let scene_walls = walls.len();
-        for &(a, b) in &scene.ledges {
-            push(a, b, 0, &mut walls);
-        }
         let (mw, mh) = (scene.width, scene.height);
-        let c = [(0.0, 0.0), (mw, 0.0), (mw, mh), (0.0, mh)];
-        for k in 0..4 {
-            push(c[k], c[(k + 1) % 4], 0, &mut walls);
-        }
+        let (scene_walls, sight) = if let Some(doors) = &scene.doors {
+            // as listas do motor, com as portas como estão agora: o que barra (muros, beiras e borda) e a visão
+            let engine = doors.path_walls();
+            for w in &engine {
+                let (a, b) = (w.a(), w.b());
+                let m = |p: Point| (p.x() as f32 / 100.0, p.y() as f32 / 100.0);
+                push(m(a), m(b), w.thickness(), &mut walls);
+            }
+            (
+                engine.len().saturating_sub(doors.not_walls()),
+                doors.sight(),
+            )
+        } else {
+            let mut hiding = Vec::new();
+            for w in &scene.walls {
+                let before = walls.len();
+                push(w.a, w.b, cm_of(w.thickness), &mut walls);
+                if w.hides && walls.len() > before {
+                    // para a visão, o muro com base e topo (mapa v3); o caminho barra o muro inteiro
+                    hiding.extend(walls.last().map(|&m| {
+                        w.heights_cm
+                            .and_then(|(lo, hi)| m.with_heights(lo, hi).ok())
+                            .unwrap_or(m)
+                    }));
+                }
+            }
+            let scene_walls = walls.len();
+            for &(a, b) in &scene.ledges {
+                push(a, b, 0, &mut walls);
+            }
+            let c = [(0.0, 0.0), (mw, 0.0), (mw, mh), (0.0, mh)];
+            for k in 0..4 {
+                push(c[k], c[(k + 1) % 4], 0, &mut walls);
+            }
+            (scene_walls, Sight::new(&hiding))
+        };
         let difficult: Vec<Vec<Point>> = scene
             .difficult
             .iter()
@@ -327,7 +344,7 @@ impl Board {
             floor,
             walls,
             scene_walls,
-            hiding,
+            sight,
             difficult,
             cols,
             rows,
@@ -338,10 +355,25 @@ impl Board {
         }
     }
 
-    /// Os muros da cena que tapam (CB3, com a base e o topo do mapa v3): sem as beiras, sem a borda do mapa e sem o muro que não tapa
-    /// (`tapa: false` no mapa). A beira só tapa quando houver altura (CONTRACTS, `sight`).
-    pub fn scene_walls(&self) -> &[Wall] {
-        &self.hiding
+    /// A visão do motor (CB3, com a base e o topo do mapa v3): só os muros que tapam agora, sem as beiras, sem a
+    /// borda do mapa e sem o muro que não tapa (`tapa: false` no mapa). A beira só tapa quando houver altura
+    /// (CONTRACTS, `sight`).
+    pub fn sight(&self) -> &Sight {
+        &self.sight
+    }
+
+    /// Os muros que barram o caminho, como o motor os lê (com as beiras e a borda do mapa no fim).
+    pub fn walls(&self) -> &[Wall] {
+        &self.walls
+    }
+
+    /// O mesmo tabuleiro com os muros refeitos pela cena (as portas mudaram): o resto fica (a visão de cada lado
+    /// e o "Não pode agir").
+    pub fn rebuilt(&self, scene: &Scene) -> Self {
+        let mut b = Self::new(scene);
+        b.seen = self.seen.clone();
+        b.plummet = self.plummet;
+        b
     }
 
     /// Põe o que o lado `side` (0 ou 1) vê de cada peça, na ordem da cena.

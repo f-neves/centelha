@@ -502,6 +502,15 @@ impl Renderer {
         res
     }
 
+    /// Reescreve os muros (uma porta abriu ou fechou, ou o modo da tela mudou: G015).
+    pub(crate) fn set_walls(&mut self, scene: &Scene) {
+        let (bytes, count) = mesh::walls(scene);
+        let gl = self.gl.c();
+        gl.bind_buffer(G::ARRAY_BUFFER, Some(&self.walls.buf));
+        gl.buffer_data_with_u8_array(G::ARRAY_BUFFER, &bytes.0, G::STATIC_DRAW);
+        self.walls.count = count;
+    }
+
     /// Reescreve o caminho fantasma (o buffer cresce se precisar).
     pub(crate) fn set_path(&mut self, bytes: &[u8], count: i32) {
         let gl = self.gl.c();

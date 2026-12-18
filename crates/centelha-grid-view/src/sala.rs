@@ -24,10 +24,11 @@ use centelha_grid::GridError;
 use centelha_grid::ground::{Slope as GroundSlope, Support};
 use centelha_grid::map::{Map, RegionKind};
 
+use crate::doors::Doors;
 use crate::scene::{self, Art, CLOSE_REACH_CM, Region, Scene, Slope, Wall};
 
 /// O texto do mapa da sala, embutido no pacote.
-pub const MAP_JSON: &str = include_str!("../../centelha-grid/maps/sala-de-teste/mapa-v3.json");
+pub const MAP_JSON: &str = include_str!("../../centelha-grid/maps/sala-de-teste/mapa.json");
 
 /// A altura de desenho do muro que tapa e do que não tapa (uma grade baixa), em metros. O muro sem topo vai até o
 /// céu para a visão; o desenho para nessa altura.
@@ -268,10 +269,13 @@ pub fn from_map(map: &Map, arts: &[Art]) -> Scene {
         .walls()
         .iter()
         .zip(map.hides())
-        .map(|(w, &hides)| {
+        .enumerate()
+        .map(|(i, (w, &hides))| {
             let (a, b) = ((m(w.a().x()), m(w.a().y())), (m(w.b().x()), m(w.b().y())));
             let floor = scene::height_at(&regions, (a.0 + b.0) * 0.5, (a.1 + b.1) * 0.5);
-            let tall = if hides { WALL_H } else { LOW_WALL_H };
+            // a porta e a janela têm a altura do muro alto, abertas ou fechadas; o muro que não tapa é uma grade
+            let opening = map.openings().iter().any(|o| o.wall() == i);
+            let tall = if hides || opening { WALL_H } else { LOW_WALL_H };
             let (bottom, top) = match w.heights() {
                 None => (floor, floor + tall),
                 Some((lo, hi)) => {
@@ -361,6 +365,7 @@ pub fn from_map(map: &Map, arts: &[Art]) -> Scene {
         selected,
         hovered: None,
         ground: Some(ground),
+        doors: Some(Doors::new(map)),
     };
     // o pé de cada peça pelo chão do motor
     for i in 0..s.pieces.len() {
@@ -373,6 +378,7 @@ pub fn from_map(map: &Map, arts: &[Art]) -> Scene {
 mod tests {
     use super::*;
     use crate::board::{Board, Outcome, climb_text, point};
+    use crate::doors::Look;
     use crate::scene::{TOKEN_R_CM, dist_to_segment};
     use crate::tick::{Tool, hits};
     use crate::vision::Vision;
@@ -397,31 +403,25 @@ mod tests {
     /// Os muros que tapam saem de duas fontes, a cena (em metros, desenhada) e o `Map`: as duas têm de dar os
     /// mesmos muros do motor, ponta a ponta e na espessura.
     #[test]
-    fn the_board_walls_that_hide_are_the_maps() {
+    fn the_board_walls_are_the_maps() {
         let map = Map::from_json(MAP_JSON).expect("mapa");
-        let want: Vec<_> = map
-            .walls()
-            .iter()
-            .zip(map.hides())
-            .filter(|&(_, &h)| h)
-            .map(|(w, _)| (w.a(), w.b(), w.thickness(), w.heights()))
-            .collect();
+        let ends = |ws: &[centelha_grid::path::Wall]| -> Vec<_> {
+            ws.iter().map(|w| (w.a(), w.b(), w.thickness())).collect()
+        };
         let s = from_map(&map, &arts(10));
         let b = Board::new(&s);
-        let got: Vec<_> = b
-            .scene_walls()
-            .iter()
-            .map(|w| (w.a(), w.b(), w.thickness(), w.heights()))
-            .collect();
-        assert_eq!(got, want);
+        // sem mexer em porta, o que barra é o `path_walls` do motor, na mesma ordem (o `Blocker::Wall` conta nela)
+        assert_eq!(ends(b.walls()), ends(&map.path_walls()));
     }
 
     #[test]
     fn the_room_is_what_the_map_brings() {
         let s = scene(&arts(16)).expect("a sala abre");
         assert_eq!((s.width, s.height), (20.0, 15.0));
-        assert_eq!(s.walls.len(), 9);
-        assert_eq!(s.walls.iter().filter(|w| !w.hides).count(), 1);
+        // mapa v4 (G015): o muro 0 cortado em três (0, a porta secreta 10 e o 11), a janela no 2 e a porta 9 no vão;
+        // no estado inicial, não tapam a janela e a porta aberta
+        assert_eq!(s.walls.len(), 12);
+        assert_eq!(s.walls.iter().filter(|w| !w.hides).count(), 2);
         // a mureta (topo 1 m) e a viga (base 2 m) desenhadas na altura real
         let low = &s.walls[7];
         assert_eq!(
@@ -434,9 +434,6 @@ mod tests {
         assert_eq!(s.difficult.len(), 3);
         assert_eq!(s.pieces.len(), PIECES.len());
         assert_eq!(s.selected, Some(0));
-        // os muros que tapam são os da visão; o que não tapa só barra o caminho
-        let b = Board::new(&s);
-        assert_eq!(b.scene_walls().len(), 8);
         // os níveis: o palco a 1 m, a plataforma a 3 m, a rampa de 0 a 1 m ao longo de x e a escada ao longo de z
         let h = |x: f32, z: f32| scene::height_at(&s.regions, x, z);
         assert_eq!((h(18.0, 12.0), h(17.0, 2.0), h(5.0, 5.0)), (1.0, 3.0, 0.0));
@@ -1103,8 +1100,177 @@ mod tests {
         assert_eq!(e, "O mapa não abriu: falta o campo nome");
         let e = from_json("{", &arts(1)).expect_err("quebrado");
         assert!(e.starts_with("O mapa não abriu: JSON malformado"), "{e}");
-        let bad = MAP_JSON.replace("\"tapa\": false", "\"tapa\": 0");
+        let bad = MAP_JSON.replace("\"tapa\": true", "\"tapa\": 0");
         let e = from_json(&bad, &arts(1)).expect_err("quebrado");
         assert_eq!(e, "O mapa não abriu: tipo errado");
+    }
+
+    // ---- as portas e as janelas (G015): os índices da sala v4
+    const WINDOW: usize = 2;
+    const DOOR: usize = 9;
+    const SECRET: usize = 10;
+
+    fn walks(b: &Board, from: (i32, i32), to: (i32, i32)) -> bool {
+        centelha_grid::path::check_path(
+            TOKEN_R_CM,
+            &[p(from.0, from.1), p(to.0, to.1)],
+            b.walls(),
+            &[],
+            &[],
+        )
+        .is_ok()
+    }
+
+    fn clear(b: &Board, from: (i32, i32), to: (i32, i32)) -> bool {
+        b.sight().clear(p(from.0, from.1), p(to.0, to.1))
+    }
+
+    fn doors(s: &mut Scene) -> &mut Doors {
+        s.doors.as_mut().expect("a sala tem portas")
+    }
+
+    #[test]
+    fn the_room_doors_are_the_maps() {
+        let s = scene(&arts(16)).expect("a sala abre");
+        let d = s.doors.as_ref().expect("portas");
+        let got: Vec<_> = d
+            .doors()
+            .iter()
+            .map(|o| (o.wall, o.kind, o.is_open(), o.secret, o.opener))
+            .collect();
+        use centelha_grid::map::{Opener, OpeningKind};
+        assert_eq!(
+            got,
+            vec![
+                (WINDOW, OpeningKind::Window, false, false, Opener::Everyone),
+                (DOOR, OpeningKind::Door, true, false, Opener::Everyone),
+                (SECRET, OpeningKind::Door, false, true, Opener::Master),
+            ]
+        );
+    }
+
+    #[test]
+    fn a_closed_door_bars_the_path_and_the_sight_and_an_open_one_does_not() {
+        let mut s = scene(&arts(16)).expect("a sala abre");
+        let (n, so) = ((900, 600), (900, 800));
+        let open = Board::new(&s);
+        assert!(
+            walks(&open, n, so) && clear(&open, n, so),
+            "a porta 9 começa aberta"
+        );
+        assert!(doors(&mut s).toggle(DOOR));
+        let shut = open.rebuilt(&s);
+        assert!(!walks(&shut, n, so), "fechada, barra");
+        assert!(!clear(&shut, n, so), "fechada, tapa");
+        // a lista do motor tem o muro a mais, e é a `path_walls_with` com a porta fechada
+        assert_eq!(shut.walls().len(), open.walls().len() + 1);
+        // a visão das peças: a 14 (voando ao norte) e a 2 (ao sul) se veem pela porta aberta, e não pela fechada
+        assert!(Vision::new(&scene(&arts(16)).expect("sala"), &open).sees(2, 14));
+        assert!(!Vision::new(&s, &shut).sees(2, 14));
+        assert!(doors(&mut s).toggle(DOOR));
+        let again = shut.rebuilt(&s);
+        assert!(
+            walks(&again, n, so) && clear(&again, n, so),
+            "aberta de novo"
+        );
+    }
+
+    #[test]
+    fn the_window_lets_the_sight_through_and_not_the_path() {
+        let mut s = scene(&arts(16)).expect("a sala abre");
+        let b = Board::new(&s);
+        let (n, so) = ((1550, 600), (1550, 800));
+        assert!(!walks(&b, n, so));
+        assert!(clear(&b, n, so));
+        // a janela não muda o que barra: o clique não a abre
+        assert!(!doors(&mut s).can_toggle(WINDOW));
+        assert!(!doors(&mut s).toggle(WINDOW));
+    }
+
+    #[test]
+    fn opening_and_closing_redoes_the_route() {
+        let mut s = scene(&arts(16)).expect("a sala abre");
+        // a peça 1 está ao norte do muro do meio, que vai de ponta a ponta: o vão é a porta 9
+        let goal = p(900, 900);
+        let open = Board::new(&s);
+        let through = open.route(&s, 1, goal).expect("rota");
+        assert!(through.confirmable(), "{:?}", through.outcome);
+        assert!(doors(&mut s).toggle(DOOR));
+        let shut = open.rebuilt(&s);
+        let blocked = shut.route(&s, 1, goal);
+        assert!(
+            blocked.as_ref().is_none_or(|r| !r.confirmable()),
+            "com a porta fechada, não há caminho: {blocked:?}"
+        );
+        assert!(doors(&mut s).toggle(DOOR));
+        let back = shut.rebuilt(&s).route(&s, 1, goal).expect("rota");
+        assert_eq!(back.points, through.points);
+    }
+
+    #[test]
+    fn the_player_view_does_not_show_the_secret_door() {
+        let mut s = scene(&arts(16)).expect("a sala abre");
+        let (n, so) = ((400, 600), (400, 800));
+        assert_eq!(
+            s.look(SECRET),
+            Look::Secret,
+            "o Mestre vê a porta secreta marcada"
+        );
+        // o Mestre abre a porta secreta: para ele, ela passa
+        assert!(doors(&mut s).toggle(SECRET));
+        let master = Board::new(&s);
+        assert!(clear(&master, n, so), "visão");
+        assert!(walks(&master, n, so), "caminho");
+        // como jogador: a versão dos jogadores, com o muro 0 inteiro no lugar da porta secreta, que segue barrando
+        doors(&mut s).set_as_player(true);
+        let player = master.rebuilt(&s);
+        assert!(!walks(&player, n, so) && !clear(&player, n, so));
+        assert_eq!(s.look(SECRET), Look::Stone, "sem nada que a distinga");
+        assert!(!doors(&mut s).can_toggle(SECRET));
+        let map = Map::from_json(MAP_JSON).expect("mapa");
+        let players = map.for_players();
+        assert_eq!(
+            player.walls().len(),
+            players.walls().len() - 1 + map.edges().len() + 4,
+            "a porta 9, aberta, não barra"
+        );
+        let whole = (p(0, 700), p(800, 700));
+        assert!(
+            player.walls().iter().any(|w| (w.a(), w.b()) == whole),
+            "o muro 0 inteiro"
+        );
+        assert!(!master.walls().iter().any(|w| (w.a(), w.b()) == whole));
+        // a porta que todos abrem, o jogador abre; a janela, não
+        assert!(doors(&mut s).can_toggle(DOOR));
+        assert!(!doors(&mut s).reveal_all(), "o jogador não revela");
+    }
+
+    #[test]
+    fn revealing_shows_the_door_to_the_players() {
+        let mut s = scene(&arts(16)).expect("a sala abre");
+        let (n, so) = ((400, 600), (400, 800));
+        assert!(doors(&mut s).toggle(SECRET));
+        assert!(doors(&mut s).reveal_all());
+        assert!(!doors(&mut s).reveal_all(), "uma vez só");
+        doors(&mut s).set_as_player(true);
+        let player = Board::new(&s);
+        // revelada, a porta é comum para os jogadores: aparece, e o estado do Mestre (aberta) vale para eles
+        assert_eq!(s.look(SECRET), Look::DoorOpen);
+        assert!(walks(&player, n, so) && clear(&player, n, so));
+        assert!(
+            !player
+                .walls()
+                .iter()
+                .any(|w| (w.a(), w.b()) == (p(0, 700), p(800, 700)))
+        );
+        // quem abre continua sendo o Mestre
+        assert!(!doors(&mut s).can_toggle(SECRET));
+        doors(&mut s).set_as_player(false);
+        assert!(doors(&mut s).toggle(SECRET));
+        assert_eq!(
+            s.look(SECRET),
+            Look::DoorClosed,
+            "revelada e fechada, sem a marca de secreta"
+        );
     }
 }

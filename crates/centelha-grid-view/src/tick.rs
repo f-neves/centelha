@@ -600,7 +600,7 @@ mod tests {
         let s = scene(30);
         let c = point(s.pieces[0].cm).expect("ponto");
         let area = Tool::Burst.area(c, c).expect("área");
-        let sight = Sight::new(Board::new(&s).scene_walls());
+        let sight = Board::new(&s).sight().clone();
         let h = hits(&s, area, Some(0), &sight);
         let first = h.iter().find(|h| h.piece == 0).expect("a peça do centro");
         assert_eq!(first.millis, 1000);
@@ -650,7 +650,7 @@ mod tests {
         let s = scene(30);
         let c = point(s.pieces[0].cm).expect("ponto");
         let area = Tool::Burst.area(c, c).expect("área");
-        let sight = Sight::new(Board::new(&s).scene_walls());
+        let sight = Board::new(&s).sight().clone();
         let t = area_text(&s, Tool::Burst, &hits(&s, area, None, &sight), true);
         assert!(
             t.starts_with("explosão de 3 m: c0 inteiro (1000‰ à vista)"),
