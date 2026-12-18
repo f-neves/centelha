@@ -377,8 +377,12 @@ async function checkMaster(page, { problem, calls, user, fakeAuth, hydrateMs }) 
   const ask = await ev(`((d) => d && [d.querySelector('.ui-dlg-tit').textContent, d.querySelector('.ui-dlg-msg').textContent, d.querySelector('.ui-dlg-ok').textContent, document.activeElement?.className])(${dialog})`);
   if (JSON.stringify(ask?.slice(0, 3)) !== JSON.stringify(['Aprovar ficha', `Atenção: XP estourado (restam ${open.resto}). Aprovar mesmo assim?`, 'Aprovar assim mesmo'])) problem(`a pergunta do XP estourado: ${JSON.stringify(ask)}`);
   await ev(`${dialog}.querySelector('.ui-dlg-cancelar').click()`);
+  // O diálogo sai da página no evento `close`, que o navegador entrega numa tarefa depois do clique (tarefa G010).
+  // Com o processo da página dividido com outras abas, como no runner do CI, essa tarefa chegou a passar de 300 ms;
+  // a prova esperava 300 ms fixos e acusava o diálogo ainda lá. Agora espera ele sair, no mesmo limite de 4 s da
+  // abertura; ficar na página continua sendo falha.
+  await page.waitFor("!document.querySelector('dialog.ui-dlg')", 4000).catch(() => problem('o diálogo cancelado ficou na página'));
   await sleep(300);
-  if (await ev('!!document.querySelector(\'dialog.ui-dlg\')')) problem('o diálogo cancelado ficou na página');
   if (posts().length) problem(`cancelar a aprovação gravou: ${JSON.stringify(posts())}`);
 
   // devolver: o recado num diálogo; o ✕ não grava
@@ -398,8 +402,16 @@ async function checkMaster(page, { problem, calls, user, fakeAuth, hydrateMs }) 
   if (back.length !== 1 || back[0].path !== '/rest/v1/rpc/devolver_ficha' || back[0].body !== JSON.stringify({ p_id: 'p2-pers-1-mestre-enviado', p_nota: 'Baixe a <Força> "já"' })) problem(`o pedido de devolver: ${JSON.stringify(back)}`);
 
   // Salvar XP: grava o que está na caixa, diz que salvou e recarrega
+  // O "XP salvo (recarregando…)" fica 700 ms na tela, até a página recarregar. Com a aba lenta, a leitura de 25 em
+  // 25 ms podia perder essa janela (tarefa G010): um observador anota o texto na sessão da aba, que sobrevive à
+  // recarga, e a prova aceita a anotação ou o texto à vista. O texto continua tendo de aparecer em até 4 s.
+  await ev(`(() => {
+    sessionStorage.removeItem('p2-xp-salvo');
+    const mark = () => { if (document.getElementById('xp-salvo')?.textContent === 'XP salvo (recarregando…)') sessionStorage.setItem('p2-xp-salvo', '1'); };
+    new MutationObserver(mark).observe(document.body, { childList: true, characterData: true, subtree: true });
+  })()`);
   await ev("((i) => { i.value = '25'; document.getElementById('xp-salvar').click(); })(document.getElementById('xp-input'))");
-  await page.waitFor("document.getElementById('xp-salvo')?.textContent === 'XP salvo (recarregando…)'", 4000).catch(() => problem('o "XP salvo" não apareceu'));
+  await page.waitFor("sessionStorage.getItem('p2-xp-salvo') === '1' || document.getElementById('xp-salvo')?.textContent === 'XP salvo (recarregando…)'", 4000).catch(() => problem('o "XP salvo" não apareceu'));
   await reloaded('salvar o XP');
   const xp = posts().slice(1);
   let xpBody = null;

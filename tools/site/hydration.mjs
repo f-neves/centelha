@@ -262,42 +262,46 @@ const pageRepeat = Math.max(1, Number.parseInt(process.env.PAGE_REPEAT ?? '1', 1
 // página levava de 75 a 78 s em release no CI, 45 s só dos filtros). Numa
 // entrada só com a página, o CI em depuração levava 108 s.
 const entries = allPages.flatMap((rel) => (isSheet(rel) ? sheetOnly.flatMap((part) => Array.from({ length: sheetRepeat }, () => ({ rel, part }))) : Array.from({ length: pageRepeat }, () => (rel === 'bestiario/' ? [{ rel, part: null }, { rel, part: null, viewer: 'visor' }, { rel, part: null, viewer: 'cartão' }, { rel, part: null, viewer: 'cartão 2' }, { rel, part: null, viewer: 'imagens' }, { rel, part: null, viewer: 'filtros' }].filter((e) => !onlyEntry.has(rel) || onlyEntry.get(rel).includes(e.viewer ?? 'página')) : [{ rel, part: null }])).flat()));
+// As páginas que pedem login trocam a entrada simples pelas dos cenários: com `PAGE_REPEAT`, saem todas as cópias da
+// simples, e os cenários da mesa e do personagem se repetem o mesmo número de vezes (tarefa G010: medir uma
+// oscilação num cenário só, como `PAGES='mesa/grupo/[com sessão]' PAGE_REPEAT=30`).
+const dropPlain = (rel) => {
+  for (let i = entries.length - 1; i >= 0; i--) if (entries[i].rel === rel && !entries[i].viewer) entries.splice(i, 1);
+};
+// Os outros cenários não se repetem: o servidor falso deles guarda estado por conta durante a prova inteira (a conta
+// excluída no admin/ some da lista seguinte), e a segunda volta acharia o mundo mudado.
+const repeated = (list) => list.flatMap((e) => Array.from({ length: pageRepeat }, () => e));
 // A conta (tarefa 081, `p2-conta.mjs`): a barra do menu e a página `entrar/`, uma entrada por cenário, contra o
 // servidor de contas falso. Com `PAGES`, entram as das páginas pedidas (e `entrar/[entrar retorno]` pede uma só).
 entries.push(...ACCOUNT_ENTRIES.filter((e) => allPages.includes(e.rel) && (!onlyEntry.has(e.rel) || onlyEntry.get(e.rel).includes(e.viewer))));
 // `mesas/` (tarefa 068) pede login: sem sessão a entrada simples só iria para `entrar/`. Ela sai, e entram as quatro
 // de `p2-mesas.mjs` (sem configuração, sem sessão, com sessão, e com sessão sem assinatura).
 {
-  const plain = entries.findIndex((e) => e.rel === MESAS_REL && !e.viewer);
-  if (plain >= 0) entries.splice(plain, 1);
+  dropPlain(MESAS_REL);
   entries.push(...MESAS_ENTRIES.filter((e) => allPages.includes(e.rel) && (!onlyEntry.has(e.rel) || onlyEntry.get(e.rel).includes(e.viewer))));
 }
 // `conta/` e `admin/` (F2 e F11, tarefa 106) pedem login: saem as entradas simples e entram as de `p2-conta-admin.mjs`.
 for (const rel of CONTA_ADMIN_RELS) {
-  const plain = entries.findIndex((e) => e.rel === rel && !e.viewer);
-  if (plain >= 0) entries.splice(plain, 1);
+  dropPlain(rel);
 }
 entries.push(...CONTA_ADMIN_ENTRIES.filter((e) => allPages.includes(e.rel) && (!onlyEntry.has(e.rel) || onlyEntry.get(e.rel).includes(e.viewer))));
 // As páginas da mesa (F5) também pedem login: saem as entradas simples e entram as de `p2-mesa.mjs`.
 for (const rel of MESA_RELS) {
-  const plain = entries.findIndex((e) => e.rel === rel && !e.viewer);
-  if (plain >= 0) entries.splice(plain, 1);
+  dropPlain(rel);
 }
-entries.push(...MESA_ENTRIES.filter((e) => allPages.includes(e.rel) && (!onlyEntry.has(e.rel) || onlyEntry.get(e.rel).includes(e.viewer))));
+entries.push(...repeated(MESA_ENTRIES.filter((e) => allPages.includes(e.rel) && (!onlyEntry.has(e.rel) || onlyEntry.get(e.rel).includes(e.viewer)))));
 // O "Adicionar à Mesa" do bestiário (tarefa 108, `p2-bestiario-mesa.mjs`): uma entrada por cenário, contra o servidor
 // de contas falso. Com `PAGES`, `bestiario/[mesa: com mesas]` roda só a dela.
 entries.push(...BESTIARY_TABLE_ENTRIES.filter((e) => allPages.includes(e.rel) && (!onlyEntry.has(e.rel) || onlyEntry.get(e.rel).includes(e.viewer))));
 // `personagem/` (tarefa 071) também pede login: a entrada simples sai, e entram as de `p2-personagem.mjs`.
 {
-  const plain = entries.findIndex((e) => e.rel === PERSONAGEM_REL && !e.viewer);
-  if (plain >= 0) entries.splice(plain, 1);
-  entries.push(...PERSONAGEM_ENTRIES.filter((e) => allPages.includes(e.rel) && (!onlyEntry.has(e.rel) || onlyEntry.get(e.rel).includes(e.viewer))));
+  dropPlain(PERSONAGEM_REL);
+  entries.push(...repeated(PERSONAGEM_ENTRIES.filter((e) => allPages.includes(e.rel) && (!onlyEntry.has(e.rel) || onlyEntry.get(e.rel).includes(e.viewer)))));
 }
 // `configuracoes/` (tarefa 105): a tela muda o texto ao montar (as saídas e a linha da conta); a entrada simples sai, e
 // entram as de `p2-preferencias.mjs` (a página sem o Supabase, sem conta e com conta, e um capítulo com a config, sem e com conta).
 {
-  const plain = entries.findIndex((e) => e.rel === PREFS_REL && !e.viewer);
-  if (plain >= 0) entries.splice(plain, 1);
+  dropPlain(PREFS_REL);
   entries.push(...PREFS_ENTRIES.filter((e) => allPages.includes(e.rel) && (!onlyEntry.has(e.rel) || onlyEntry.get(e.rel).includes(e.viewer))));
 }
 // `HYDRATION_ALONE` (caminhos separados por vírgula) põe essas páginas sozinhas

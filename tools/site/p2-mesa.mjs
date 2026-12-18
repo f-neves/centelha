@@ -352,8 +352,12 @@ export async function checkMesaPart(env, rel, ctx, viewer) {
       trilha: [...document.querySelectorAll('main nav.crumbs > *')].filter((x) => !x.classList.contains('crumb-sep')).map((x) => x.textContent),
     };
   })()`;
-  const ready = (page) => page.waitFor("!document.getElementById('mesa-topo').hidden || !document.getElementById('mesa-erro').hidden", 15000)
-    .catch(() => problem('o cabeçalho não apareceu'));
+  // O cabeçalho ou o erro à vista. A conta aceita a página ainda sem os dois elementos (tarefa G010): logo depois
+  // de uma navegação, como a do jogador do Escudo para o Grupo, o `location` já é o da página nova e o documento
+  // dela ainda está sendo lido; `getElementById` dá null, e o erro de leitura derrubava a espera na primeira volta,
+  // como se o cabeçalho nunca viesse. A condição não mudou: o cabeçalho ou o erro, à vista, em até 15 s.
+  const ready = (page) => page.waitFor("(() => { const t = document.getElementById('mesa-topo'), e = document.getElementById('mesa-erro'); return (!!t && !t.hidden) || (!!e && !e.hidden); })()", 15000)
+    .catch(async (e) => problem(`o cabeçalho não apareceu (em ${await where(page)}: ${e.message})`));
   const dialogOpen = (page) => page.waitFor("!!document.querySelector('dialog.ui-dlg[open]')", 5000).then(() => true, () => false);
   const press = (page, sel) => ev(page, `document.querySelector(${JSON.stringify(sel)}).click()`);
   // espera uma condição do lado do Node (os pedidos anotados), até `ms`
