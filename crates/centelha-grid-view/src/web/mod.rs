@@ -1795,12 +1795,15 @@ impl App {
                     || "null".to_owned(),
                     |j| {
                         format!(
-                            "{{\"queda\":{},\"dano\":{},\"caido\":{},\"dificuldade\":{},\"pouso\":[{},{}],\"beira\":[{},{}]}}",
+                            "{{\"queda\":{},\"dificuldade\":{},\"dados\":{},\"fixo\":{},\"sem_dano\":{},\"pouso\":[{},{}],\"beira\":[{},{}]}}",
                             j.down.height,
-                            j.fall.fall.damage,
-                            j.fall.fall.prone,
                             j.fall
-                                .landing
+                                .difficulty
+                                .map_or_else(|| "null".to_owned(), |d| d.to_string()),
+                            j.fall.damage.dice,
+                            j.fall.damage.flat,
+                            j.fall
+                                .clean
                                 .map_or_else(|| "null".to_owned(), |d| d.to_string()),
                             j.down.land.x(),
                             j.down.land.y(),
