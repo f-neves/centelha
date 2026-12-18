@@ -407,6 +407,28 @@ jobs:
           retention-days: 1
           include-hidden-files: true
 
+      # TEMPORÁRIO (ramo grid/folga-wasm): o WebAssembly do Grid com os nomes,
+      # para medir o que pesa. Sai antes da revisão.
+      - name: WebAssembly do Grid com nomes (temporário)
+        run: |
+          set -e
+          raw=target/wasm32-unknown-unknown/release/centelha_web.wasm
+          mkdir -p medida
+          env CARGO_PROFILE_RELEASE_OPT_LEVEL=z cargo build -p centelha-web --lib --target wasm32-unknown-unknown --features grid --release
+          cp "$raw" medida/centelha_grid_cru.wasm
+          "$WASM_BINDGEN" --target web --no-typescript --out-name centelha_grid --out-dir medida/bind "$raw"
+          "$WASM_OPT" -Oz -g --enable-bulk-memory --enable-nontrapping-float-to-int --enable-sign-ext --enable-mutable-globals -o medida/centelha_grid_nomes.wasm medida/bind/centelha_grid_bg.wasm
+          "$WASM_OPT" -Oz --enable-bulk-memory --enable-nontrapping-float-to-int --enable-sign-ext --enable-mutable-globals -o medida/centelha_grid_sem_nomes.wasm medida/bind/centelha_grid_bg.wasm
+          cmp medida/centelha_grid_sem_nomes.wasm dist/pkg/centelha_grid_bg.wasm && echo "igual ao do dist" || echo "DIFERENTE do dist"
+          ls -l medida medida/bind
+
+      - name: Guardar o WebAssembly do Grid com nomes (temporário)
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: grid-nomes
+          path: medida/
+          retention-days: 3
+
       - name: Montar o site (WebAssembly de depuração)
         run: cargo xtask site --dev
 
