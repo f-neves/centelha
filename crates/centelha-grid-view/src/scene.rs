@@ -6,6 +6,7 @@
 //! (onde a peça está, para onde olha, o terreno difícil) fica em centímetros inteiros; o resto fica em metros,
 //! em `f32`, porque só se desenha.
 
+use centelha_data::bestiary::Size;
 use centelha_grid::ground::{Ground, Support};
 use centelha_grid::sight::lying_height;
 
@@ -146,6 +147,9 @@ pub struct Piece {
     pub support: Support,
     /// Quanto o pé fica acima do chão, em cm: 0 no chão; a peça que voa (G011) fica com o pé aí, parada.
     pub fly_cm: i32,
+    /// O Tamanho da postura atual: o fator do dano da queda (G012). Vem da ficha e do bestiário, nunca de
+    /// `tall_cm` ou `size_cm`.
+    pub size: Size,
 }
 
 /// Uma área no chão.
@@ -580,6 +584,7 @@ pub(crate) fn piece(
         size_cm: (50, 50),
         support: Support::Biped,
         fly_cm: 0,
+        size: Size::Medium,
     }
 }
 
