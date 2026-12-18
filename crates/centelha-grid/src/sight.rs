@@ -4,8 +4,9 @@
 //! outra; e as duas se veem se uma vê a outra (nos dois sentidos, CB3). A silhueta de uma base redonda de raio
 //! `r`, vista do olho, é a faixa de largura `2r` atravessada na linha de visão; as colunas ficam no meio de 7
 //! fatias iguais dela, a ±6/7, ±4/7, ±2/7 e 0 do raio a partir do centro. A peça vê em volta toda (360°), outra
-//! criatura não tapa e não há distância máxima. A base em cápsula (CB6) e a altura (CB10, com os trapézios
-//! verticais e a cobertura da CB11) ficam para as próximas entregas.
+//! criatura não tapa e não há distância máxima. A base em cápsula (CB6) fica para depois; a altura
+//! (CB10) entra por [`Sight::sees_with_height`] (fatia 5b), e a cobertura por muro e chão (CB11), por
+//! [`Sight::cover`] (fatia 5d).
 //!
 //! Um muro tapa o raio que passa a meia espessura do eixo dele ou menos: encostar na face (ou na quina, que é
 //! redonda, como no caminho) já tapa. Assim um muro de espessura zero tapa o raio que o toca, e dois muros que se
@@ -17,9 +18,12 @@
 //! de até 81,92 m de espessura) dá 369 × 369 = 136.161 células. O resultado não depende da grade, só o tempo:
 //! ela só escolhe quais muros testar.
 
+use core::cell::{Cell, RefCell};
+
 use crate::geometry::{COORD_MAX, Point, dist2_segment_segment};
-use crate::ground::Ground;
+use crate::ground::{Ground, Shade};
 use crate::path::Wall;
+use crate::rules::{BORDERLINE_COVER_MILLIS, HEAVY_COVER_MILLIS, PARTIAL_COVER_MILLIS};
 
 /// O lado da célula da grade, em centímetros.
 const CELL: i64 = 200;
@@ -415,6 +419,116 @@ impl Sight {
         };
         one_way(a, b) || one_way(b, a)
     }
+
+    /// CB11 (R63, pergunta 114): quanto do corpo do alvo os muros e o chão cobrem, vistos do olho do atacante (no
+    /// topo dele, R73, A1). Em cada uma das 7 colunas da silhueta ([`Sight::sees`]), a altura do corpo é cortada
+    /// em fatias de 1 cm (de [`COVER_SAMPLES_MAX`] fatias iguais, no corpo mais alto que isso), e cada fatia é
+    /// olhada no meio dela, arredondado como em [`column_heights`], com o mesmo teste de ponto de
+    /// [`Sight::sees_with_height`]. A fração coberta é a das fatias tapadas nas 7 colunas juntas, em milésimos
+    /// arredondados para cima: o empate vai para quem defende.
+    ///
+    /// O nível: `Total` quando as peças não se veem ([`Sight::sees_with_height`]; "total só sem nenhuma linha de
+    /// visão"), qualquer que seja a fração; senão, `Heavy` a partir de [`HEAVY_COVER_MILLIS`] e `Partial` a partir
+    /// de [`PARTIAL_COVER_MILLIS`], as bordas incluídas. `borderline` marca a fração a menos de
+    /// [`BORDERLINE_COVER_MILLIS`] de um dos dois limites, fora do `Total`. Criatura no caminho não entra aqui.
+    pub fn cover(&self, ground: Option<&Ground>, attacker: Viewer, target: Viewer) -> CoverReading {
+        let g = ground.filter(|g| !g.is_flat());
+        let foot = |v: Viewer| g.map_or(v.foot, |g| v.foot.max(g.surface_ceil(v.pos)));
+        let ez = foot(attacker).saturating_add(attacker.height);
+        let (tf, th) = (i64::from(foot(target)), i64::from(target.height.max(1)));
+        let n = th.min(COVER_SAMPLES_MAX);
+        let zs: Vec<i32> = (0..n)
+            .map(|k| {
+                i32::try_from(tf + ((2 * k + 1) * th + n).div_euclid(2 * n)).unwrap_or(i32::MAX)
+            })
+            .collect();
+        let (covered, columns) = (Cell::new(0_u64), Cell::new(0_u64));
+        self.any_column(attacker.pos, target.pos, target.radius, |q| {
+            columns.set(columns.get() + 1);
+            covered.set(covered.get() + self.covered_in_column(g, attacker.pos, ez, q, &zs));
+            false
+        });
+        let total = columns.get() * u64::try_from(n).unwrap_or(1);
+        let millis = if total == 0 {
+            0 // o mesmo centro: nada cobre
+        } else {
+            u32::try_from((1000 * covered.get()).div_ceil(total)).unwrap_or(1000)
+        };
+        let level = if !self.sees_with_height(ground, attacker, target) {
+            CoverLevel::Total
+        } else if millis >= HEAVY_COVER_MILLIS {
+            CoverLevel::Heavy
+        } else if millis >= PARTIAL_COVER_MILLIS {
+            CoverLevel::Partial
+        } else {
+            CoverLevel::Open
+        };
+        let borderline = level != CoverLevel::Total
+            && [PARTIAL_COVER_MILLIS, HEAVY_COVER_MILLIS]
+                .iter()
+                .any(|&l| millis.abs_diff(l) < BORDERLINE_COVER_MILLIS);
+        CoverReading {
+            millis,
+            level,
+            borderline,
+        }
+    }
+
+    /// Quantas das alturas `zs` da coluna em `to` ficam tapadas do olho (`eye`, `ez`): o muro de altura cheia
+    /// tapa a coluna inteira, o de base e topo e o chão, ponto a ponto, como em [`Sight::sees_with_height`].
+    fn covered_in_column(
+        &self,
+        g: Option<&Ground>,
+        eye: Point,
+        ez: i32,
+        to: Point,
+        zs: &[i32],
+    ) -> u64 {
+        let all = u64::try_from(zs.len()).unwrap_or(u64::MAX);
+        let tall = RefCell::new(Vec::new());
+        let open = self.clear_with(eye, to, |w| match w.heights() {
+            None => Self::blocks(w, eye, to),
+            Some(_) => {
+                tall.borrow_mut().push(*w);
+                false
+            }
+        });
+        if !open {
+            return all;
+        }
+        let tall = tall.into_inner();
+        let shade = g.map_or(Shade::Clear, |g| g.shade(eye, ez, to));
+        let seen = zs
+            .iter()
+            .filter(|&&z| shade.sees(z) && tall.iter().all(|w| !hides_between(w, eye, ez, to, z)))
+            .count();
+        all - u64::try_from(seen).unwrap_or(all)
+    }
+}
+
+/// O corpo mais alto que isso, em cm, é olhado em `COVER_SAMPLES_MAX` fatias iguais por coluna, e não de 1 em 1 cm
+/// ([`Sight::cover`]).
+pub const COVER_SAMPLES_MAX: i64 = 256;
+
+/// O nível da cobertura (CB11; combate.md:544 e :558).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub enum CoverLevel {
+    /// Sem cobertura: menos de 30% coberto.
+    Open,
+    /// Parcial (+2): de 30% a menos de 70%.
+    Partial,
+    /// Pesada (+4): 70% ou mais, com alguma parte à vista.
+    Heavy,
+    /// Total: nenhuma linha de visão.
+    Total,
+}
+
+/// A medida da cobertura ([`Sight::cover`]): a fração coberta em milésimos, o nível e o aviso de limítrofe.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct CoverReading {
+    pub millis: u32,
+    pub level: CoverLevel,
+    pub borderline: bool,
 }
 
 /// As 7 alturas de uma coluna da silhueta, do pé `foot` com o corpo de altura `height`: os meios de 7 faixas
