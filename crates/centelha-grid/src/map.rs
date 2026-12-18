@@ -86,6 +86,9 @@ pub const MAX_LEVEL_VERTICES: usize = 4096;
 /// O máximo de muros mais beiras (a grade da visão indexa os muros em `u32`).
 pub const MAX_SEGMENTS: usize = 100_000;
 
+/// O máximo de aberturas (portas e janelas) de um mapa (versão 4, plano do Grid §7.3).
+pub const MAX_OPENINGS: usize = 200;
+
 /// A versão mais nova do formato. A 1 continua sendo lida.
 pub const VERSION: i64 = 4;
 
@@ -137,6 +140,8 @@ pub enum MapError {
     OpeningField(&'static str),
     /// Porta secreta aberta, ou janela secreta (versão 4): a porta secreta começa fechada.
     SecretOpening,
+    /// Mais de 200 aberturas (muros com `tipo`) no mapa (versão 4).
+    TooManyOpenings,
 }
 
 impl fmt::Display for MapError {
@@ -162,6 +167,7 @@ impl fmt::Display for MapError {
             Self::BadValue(key) => write!(f, "valor desconhecido no campo {key}"),
             Self::OpeningField(key) => write!(f, "o campo {key} não cabe nesse muro"),
             Self::SecretOpening => f.write_str("só a porta fechada pode ser secreta"),
+            Self::TooManyOpenings => f.write_str("aberturas demais (o teto é 200 muros com tipo)"),
         }
     }
 }
@@ -805,6 +811,9 @@ impl Map {
             let (g, a, b) = segment(w, "muro", wall_keys, width, height)?;
             let t = g.int("espessura", 0, 2 * crate::geometry::RADIUS_MAX)?;
             if let Some(o) = opening(&g, walls.len())? {
+                if openings.len() == MAX_OPENINGS {
+                    return Err(MapError::TooManyOpenings);
+                }
                 hides.push(o.effect(o.initial()).1);
                 openings.push(o);
             } else {

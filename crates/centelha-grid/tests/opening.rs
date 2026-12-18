@@ -346,6 +346,40 @@ fn the_four_fields_come_together_and_without_tapa() {
 }
 
 #[test]
+fn a_map_takes_at_most_200_openings() {
+    let one = |i: i32| {
+        format!(
+            r#"{{"de": [0, {i}], "ate": [9, {i}], "espessura": 2, "tipo": "janela", "estado": "aberta",
+            "secreta": false, "quem_abre": "todos"}}"#
+        )
+    };
+    let plain =
+        |i: i32| format!(r#"{{"de": [0, {i}], "ate": [9, {i}], "espessura": 2, "tapa": true}}"#);
+    let map = |n: i32, extra: i32| {
+        let mut walls: Vec<String> = (0..n).map(one).collect();
+        walls.extend((n..n + extra).map(plain));
+        small(4, &walls.join(", "))
+    };
+    assert_eq!(read(&map(200, 0)).openings().len(), 200);
+    assert_eq!(err(&map(201, 0)), MapError::TooManyOpenings);
+    // os muros comuns não contam: 200 aberturas e mais 300 muros passam, e o 201º depois de muros também cai
+    assert_eq!(read(&map(200, 300)).walls().len(), 500);
+    let mut late: Vec<String> = (0..300).map(plain).collect();
+    late.extend((300..501).map(one));
+    assert_eq!(err(&small(4, &late.join(", "))), MapError::TooManyOpenings);
+    // as secretas contam, e a janela e a porta contam igual
+    let secret = |i: i32| {
+        format!(
+            r#"{{"de": [0, {i}], "ate": [9, {i}], "espessura": 2, "tipo": "porta", "estado": "fechada",
+            "secreta": true, "quem_abre": "mestre"}}"#
+        )
+    };
+    let all: Vec<String> = (0..201).map(secret).collect();
+    assert_eq!(err(&small(4, &all.join(", "))), MapError::TooManyOpenings);
+    assert!(Map::from_json(&small(4, &all[..200].join(", "))).is_ok());
+}
+
+#[test]
 fn only_a_closed_door_can_be_secret() {
     let secret = |kind, state| opening(kind, state, "true", "mestre");
     assert_eq!(
