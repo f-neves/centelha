@@ -108,6 +108,19 @@ export function expectedFailure(viewer, url, text, fakeUrl) {
 }
 
 const routed = new WeakSet();
+// A exclusão da Ju (entrada `admin relê sem rede`) fica presa no servidor falso até a prova vencer a sessão
+// (tarefa G010). Antes ela esperava 400 ms fixos: se a prova demorasse mais do que isso para vencer a sessão (a aba
+// lenta no runner), a releitura saía com a sessão ainda boa e o caminho sem rede não era provado. Um portão por
+// servidor falso; o limite de 15 s só evita prender a prova se ela cair antes de abrir.
+const juGates = new WeakMap();
+const juGate = (fakeAuth) => {
+  if (!juGates.has(fakeAuth)) {
+    let release;
+    const promise = new Promise((ok) => { release = ok; setTimeout(ok, 15000); });
+    juGates.set(fakeAuth, { promise, release });
+  }
+  return juGates.get(fakeAuth);
+};
 /** As rotas do `eh_admin` e das funções da conta, uma vez por servidor falso. */
 function addRoutes(fakeAuth) {
   if (routed.has(fakeAuth)) return;
@@ -153,7 +166,8 @@ function addRoutes(fakeAuth) {
   });
   fakeAuth.route('POST', (p) => p === '/rest/v1/rpc/admin_excluir_conta', async ({ entry, session }) => {
     if (!session) return denied;
-    await new Promise((ok) => setTimeout(ok, 400));
+    if (session.user.id === JU.id) await juGate(fakeAuth).promise;
+    else await new Promise((ok) => setTimeout(ok, 400));
     const uid = JSON.parse(entry.body || '{}').p_uid;
     if (!(session.user.id in lists) || uid === 'p2-conta-recusa') return BAD('nao permitido');
     goneOf(session.user.id).add(uid);
@@ -370,10 +384,11 @@ export async function checkContaAdminPart(env, rel, ctx, viewer) {
     await pressOn(page, del);
     await dialog(page);
     await answer(page, '.ui-dlg-ok');
-    // a exclusão já saiu (o servidor segura 400 ms): a sessão vence e a renovação cai por rede
+    // a exclusão já saiu (o servidor a segura até a sessão vencer): a sessão vence e a renovação cai por rede
     if (!(await waitUntil(() => rpc('admin_excluir_conta').length === 1, 3000))) problem('a exclusão não saiu');
     scenario.refresh = 'rede';
     await ev(page, `(() => { const k = ${JSON.stringify(env.SESSION_KEY)}; const s = JSON.parse(localStorage.getItem(k)); s.expires_at = Math.floor(Date.now() / 1000) - 10; localStorage.setItem(k, JSON.stringify(s)); })()`);
+    juGate(fakeAuth).release();
     const error = await dialog(page);
     if (!error || !error.text.includes(UNREACHABLE) || error.ok !== 'Fechar') problem(`o aviso sem rede pelo diálogo: ${JSON.stringify(error)}`);
     if (error) await answer(page, '.ui-dlg-ok');
