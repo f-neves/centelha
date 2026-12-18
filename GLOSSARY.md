@@ -82,6 +82,10 @@ Estado: **aprovado em 25/11/2026; é regra.** Identificador de termo do jogo sai
 | apoio (bípede, quadrúpede, outro) | `Support` (`Biped`, `Quadruped`, `Other`) | | `corpo.apoio` da ficha de criatura |
 | custo da subida | `climb_cost` | | k vezes o que sobe; k = 2, ou 1,5 no quadrúpede (R74, R75) |
 | paredão | `steep` | | rampa acima de 45° na direção andada |
+| faixa de voo (no chão, Rente, No ar, Alto) | `FlightBand` (`Grounded`, `Low`, `Aloft`, `High`) | | CB10 (R73, A3): pela elevação do pé sobre o chão; cada faixa começa onde a de baixo acaba, e o número que a fecha ainda é dela |
+| Rente (o topo da faixa) | `low_band_cm` | | 2 m na referência, escalado pela altura de quem voa |
+| terreno alto | `high_ground` / `high_ground_cm` | | o −2 do livro; o desnível escala pela altura de quem defende (R73, A6); quem voa Rente não dá |
+| alcance com altura | `reaches` | | CB4: o plano de borda a borda, e a faixa do corpo mais o alcance cruzando a do alvo |
 | peça na visão com altura | `Viewer` | | centro, raio, pé e altura do corpo (CB3, fatia 5b) |
 | o que o chão tapa (numa coluna) | `Shade` (`Clear`, `Below`, `Full`) | | `Ground::shade`: o limiar de altura abaixo do qual o chão tapa |
 | altura da peça caída | `lying_height` | | a menor entre largura, comprimento e altura (R73, A2) |
