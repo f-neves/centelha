@@ -344,7 +344,11 @@ impl Board {
         };
         g.check_climb(body.0, points).map_err(Refusal::Climb)?;
         let climb = g.climb_cost(body.1, points);
-        Ok((cost.saturating_add(climb), climb))
+        // o custo do Tick: a descida pela rampa devolve passo (R78)
+        let cost = cost
+            .saturating_add(climb)
+            .saturating_sub(g.descent_gain(points));
+        Ok((cost, climb))
     }
 
     /// O ponto está em terreno difícil (pelo motor: a borda conta como dentro).
