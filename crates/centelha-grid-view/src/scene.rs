@@ -144,6 +144,8 @@ pub struct Piece {
     pub size_cm: (i32, i32),
     /// O apoio (`corpo.apoio`): quanto custa subir (R75).
     pub support: Support,
+    /// Quanto o pé fica acima do chão, em cm: 0 no chão; a peça que voa (G011) fica com o pé aí, parada.
+    pub fly_cm: i32,
 }
 
 /// Uma área no chão.
@@ -171,6 +173,11 @@ pub enum AreaShape {
 
 impl Piece {
     /// A altura da peça para a visão, em cm: de pé, a do corpo; caída, a menor medida da ficha (R73, A2).
+    /// O pé desenhado sobre o chão `floor` (em metros): o chão mais o quanto a peça voa.
+    pub fn lifted(&self, floor: Vec3) -> Vec3 {
+        floor + Vec3::new(0.0, self.fly_cm as f32 / 100.0, 0.0)
+    }
+
     pub fn body_height(&self) -> i32 {
         if self.standing {
             self.tall_cm.max(1)
@@ -572,6 +579,7 @@ pub(crate) fn piece(
         tall_cm: 170,
         size_cm: (50, 50),
         support: Support::Biped,
+        fly_cm: 0,
     }
 }
 

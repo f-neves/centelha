@@ -6,6 +6,7 @@
 
 pub mod board;
 pub mod camera;
+pub mod elevation;
 pub mod fog;
 pub mod math;
 pub mod mesh;

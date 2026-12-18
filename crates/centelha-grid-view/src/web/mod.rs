@@ -35,6 +35,7 @@ use centelha_grid::ground::Support;
 use self::gl::{Aa, Renderer};
 use crate::board::{self, Board, Route};
 use crate::camera::{Camera, FOV_DEG, radians};
+use crate::elevation;
 use crate::ids;
 use crate::math::Vec3;
 use crate::num::fixed;
@@ -190,6 +191,11 @@ struct App {
     perf: Performance,
     canvas: HtmlCanvasElement,
     labels: Vec<HtmlElement>,
+    /// A etiqueta da faixa de voo de cada peça (G011), escondida no chão, e a faixa de cada uma, do motor.
+    band_els: Vec<HtmlElement>,
+    bands: Vec<centelha_grid::elevation::FlightBand>,
+    /// A escolhida está em terreno alto contra a peça sob o ponteiro (do motor), quando há as duas.
+    high: Option<bool>,
     quality_el: Option<Element>,
     step_el: Option<Element>,
     numbers_el: Option<Element>,
@@ -408,12 +414,31 @@ pub fn start() {
         .filter_map(|id| by_id(&doc, id).and_then(|e| e.dyn_into::<HtmlElement>().ok()))
         .collect();
     let n_arts = layers;
+    // uma etiqueta de faixa por peça, junto dos rótulos, escondida até a peça voar
+    let holder = by_id(&doc, ids::LABELS[0]).and_then(|e| e.parent_element());
+    let band_els: Vec<HtmlElement> = (0..scene.pieces.len())
+        .filter_map(|i| {
+            let el = doc.create_element("span").ok()?;
+            el.set_class_name("grid-rotulo grid-faixa");
+            let _ = el.set_attribute("data-peca", &i.to_string());
+            let el = el.dyn_into::<HtmlElement>().ok()?;
+            el.set_hidden(true);
+            holder.as_ref()?.append_child(&el).ok()?;
+            Some(el)
+        })
+        .collect();
+    let bands = (0..scene.pieces.len())
+        .map(|i| elevation::band(&scene, &board, i))
+        .collect();
     let app = App {
         cfg,
         win: win.clone(),
         perf: perf.clone(),
         canvas: canvas.clone(),
         labels,
+        band_els,
+        bands,
+        high: None,
         quality_el: by_id(&doc, ids::QUALITY),
         step_el: by_id(&doc, ids::STEP),
         numbers_el: by_id(&doc, ids::NUMBERS),
@@ -881,6 +906,10 @@ impl App {
             (Some(a), Some(t)) if a != t => board::side(&self.scene, a, t),
             _ => None,
         };
+        self.high = match (self.scene.selected, self.scene.hovered) {
+            (Some(a), Some(t)) if a != t => elevation::high(&self.scene, &self.board, a, t),
+            _ => None,
+        };
     }
 
     /// O setor marcado no anel da peça sob o ponteiro.
@@ -1122,7 +1151,7 @@ impl App {
         let walked = ((ts - t0) / 1000.0) as f32 * WALK_M_PER_S * 100.0;
         let done = ts - t0 >= a.ms;
         for m in &a.moves {
-            let pos = self.scene.foot(if done {
+            let floor = self.scene.foot(if done {
                 m.to
             } else {
                 ticks::at_distance(&m.via, walked)
@@ -1130,7 +1159,7 @@ impl App {
             let Some(p) = self.scene.pieces.get_mut(m.piece) else {
                 continue;
             };
-            p.pos = pos;
+            p.pos = p.lifted(floor);
             if done {
                 p.cm = m.to;
                 p.dir = m.dir;
@@ -1147,6 +1176,11 @@ impl App {
                 .collect();
             self.anim = None;
             self.refresh_vision(&moved);
+            for &i in &moved {
+                if let Some(b) = self.bands.get_mut(i) {
+                    *b = elevation::band(&self.scene, &self.board, i);
+                }
+            }
             self.refresh_side();
             self.route_dirty = true;
             self.plans_dirty = true;
@@ -1504,6 +1538,7 @@ impl App {
             self.times.restored_at = None;
         }
         self.place_labels();
+        self.place_bands();
         self.place_ruler();
         if self.cfg.test_card {
             self.card_rect = self.art_rect();
@@ -1594,14 +1629,51 @@ impl App {
         }
     }
 
+    /// As etiquetas da faixa de voo (G011): na peça que não está no chão, acima do nome, se o jogador a vê (a
+    /// etiqueta não revela quem ele não vê, CB8).
+    fn place_bands(&self) {
+        for (i, el) in self.band_els.iter().enumerate() {
+            let text = self
+                .bands
+                .get(i)
+                .copied()
+                .and_then(elevation::band_text)
+                .filter(|_| self.board.side_sees(0, i));
+            let at = text.and_then(|t| {
+                let p = self.scene.pieces.get(i)?;
+                let top = p.pos + Vec3::new(0.0, p.height + 0.12, 0.0);
+                self.cam.project(top).map(|s| (s, t))
+            });
+            let Some(((x, y), text)) = at else {
+                el.set_hidden(true);
+                continue;
+            };
+            let px = ((f64::from(x) * 0.5 + 0.5) * self.css.0).round();
+            let py = ((0.5 - f64::from(y) * 0.5) * self.css.1).round();
+            if el.get_attribute("data-nome").as_deref() != Some(text) {
+                let _ = el.set_attribute("data-nome", text);
+            }
+            let _ = el.style().set_property(
+                "transform",
+                &format!("translate({}px, {}px)", fixed(px, 0), fixed(py, 0)),
+            );
+            el.set_hidden(false);
+        }
+    }
+
     /// A régua: o lado do ataque sob a peça apontada, ou o caminho no ponto de chegada. O texto sai do motor.
+    /// Com o atacante em terreno alto contra a peça apontada (G011), a marca "terreno alto", sem número.
     fn place_ruler(&self) {
         let Some(el) = &self.ruler_el else { return };
         let what = if let (Some(side), Some(t)) = (self.side, self.scene.hovered) {
-            self.scene
-                .pieces
-                .get(t)
-                .map(|p| (p.pos, board::side_text(side).to_owned()))
+            self.scene.pieces.get(t).map(|p| {
+                let mark = if self.high == Some(true) {
+                    " · terreno alto"
+                } else {
+                    ""
+                };
+                (p.pos, format!("{}{mark}", board::side_text(side)))
+            })
         } else if let (Some(tool), Some(at)) = (self.tool, self.aim.filter(|_| self.anim.is_none()))
         {
             let p = self.scene.foot((at.x(), at.y()));
@@ -1806,6 +1878,15 @@ impl App {
                 .join(",")
         };
         let (seen0, seen1) = (flags(0), flags(1));
+        let high = self
+            .high
+            .map_or_else(|| "null".to_owned(), |h| h.to_string());
+        let bands = self
+            .bands
+            .iter()
+            .map(|&b| format!("\"{}\"", elevation::band_name(b)))
+            .collect::<Vec<_>>()
+            .join(",");
         let falls = self
             .falls
             .iter()
@@ -1870,7 +1951,7 @@ impl App {
              \"rota\":{route},\"lado\":{side},\"andando\":{},\"ordens\":{},\"pecas_cm\":[{cms}],\"pecas_dir\":[{dirs}],\"rota_ms\":[{},{}],\
              \"tick\":{},\"planos\":[{plans}],\"corpos\":[{bodies}],\"area\":{area},\"vistas\":[[{seen0}],[{seen1}]],\
              \"visao\":{{\"pares\":{},\"raios\":{},\"ms\":{},\"vezes\":{},\"nevoa\":[{},{},{}]}},\
-             \"cena\":\"{}\",\"mapa_cm\":[{},{}],\"muros\":[{},{}],\"veem\":[{pairs}],\"pes_cm\":[{feet}],\"saltar\":{},\"quedas\":[{falls}]}}",
+             \"cena\":\"{}\",\"mapa_cm\":[{},{}],\"muros\":[{},{}],\"veem\":[{pairs}],\"pes_cm\":[{feet}],\"saltar\":{},\"quedas\":[{falls}],\"terreno_alto\":{high},\"faixas\":[{bands}]}}",
             self.stats.frames,
             self.stats.calls,
             self.stats.draws,

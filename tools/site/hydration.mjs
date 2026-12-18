@@ -5336,7 +5336,7 @@ async function checkGridMove(page, say, STATE) {
   const [sx, sy] = s.pecas_cm[sel];
   // A sala de teste (G008): o mapa do motor, e não a cena de carga; o muro que tapa corta a área (CB7, a peça
   // que a explosão alcança atrás do muro fica fora); o Leque nasce na frente de quem lança (R70).
-  if (s.cena !== 'sala' || s.pecas !== 14 || JSON.stringify(s.mapa_cm) !== '[2000,1500]' || JSON.stringify(s.muros) !== '[9,8]') {
+  if (s.cena !== 'sala' || s.pecas !== 16 || JSON.stringify(s.mapa_cm) !== '[2000,1500]' || JSON.stringify(s.muros) !== '[9,8]') {
     say(`a página não abriu na sala de teste: ${JSON.stringify({ cena: s.cena, pecas: s.pecas, mapa_cm: s.mapa_cm, muros: s.muros })}`);
   } else {
     await page.eval("document.getElementById('grid-area-explosao').click()");
@@ -5483,7 +5483,8 @@ async function checkGridMove(page, say, STATE) {
     const want = d >= c ? 'ataque pela frente' : -d > c ? 'ataque pelas costas' : 'ataque pelo flanco';
     if (st.lado !== want) say(`sobre a peça ${k}, o lado do ataque é "${st.lado}", e a conta do CB1 dá "${want}"`);
     const r = await ruler();
-    if (!r || r.nome !== want) say(`sobre a peça ${k}, a régua mostra ${JSON.stringify(r)}, e não "${want}"`);
+    const shown = st.terreno_alto ? `${want} · terreno alto` : want;
+    if (!r || r.nome !== shown) say(`sobre a peça ${k}, a régua mostra ${JSON.stringify(r)}, e não "${shown}"`);
     sides++;
   }
   if (sides === 0) say('não deu para pôr o ponteiro sobre outra peça');
@@ -5613,7 +5614,38 @@ async function checkGridHeight(s, sel, { point, hover, click, ruler, say, STATE,
     }
     if (tried === 0) say('nenhum ponto abaixo da plataforma deu régua (a prova da descida não rodou)');
   }
+  await checkGridElevation({ point, hover, say, STATE, page, pick, ruler });
   if (!(await pick(sel))) say(`não deu para voltar a escolher a peça ${sel}`);
+}
+
+/**
+ * O terreno alto e as faixas de voo (tarefa G011): a régua marca "terreno alto" do palco sobre a peça de pé ao pé
+ * dele, e não de baixo para cima; a peça 15, No ar a 80 cm, não tem terreno alto sobre quem está de pé no chão (o
+ * desnível que conta é o da altura do alvo). As duas que voam têm a etiqueta da faixa: a 14 no topo do Rente (a
+ * borda é da faixa de baixo), a 15 No ar; as outras, nenhuma.
+ */
+async function checkGridElevation({ point, hover, say, STATE, page, pick, ruler }) {
+  const s = await page.eval(STATE);
+  if (JSON.stringify(s.faixas.slice(14)) !== '["rente","no_ar"]' || s.faixas.slice(0, 14).some((f) => f !== 'chao')) say(`as faixas de voo: ${JSON.stringify(s.faixas)}`);
+  const tags = await page.eval("[...document.querySelectorAll('.grid-faixa')].map((e) => [Number(e.dataset.peca), e.hidden ? null : e.dataset.nome])");
+  for (const [k, text] of tags) {
+    const want = k === 14 ? 'Rente' : k === 15 ? 'No ar' : null;
+    // a etiqueta fora da tela fica escondida: só a que devia aparecer e não aparece, ou a que aparece errada
+    if (text !== want && !(text === null && want !== null && !(await point(`centelhaGrid.peca(${k})`)))) say(`a etiqueta da faixa da peça ${k} é ${JSON.stringify(text)}, e não ${JSON.stringify(want)}`);
+  }
+  if (tags.length !== s.pecas) say(`há ${tags.length} etiquetas de faixa para ${s.pecas} peças`);
+  const aim = async (a, t, want, why) => {
+    if (!(await pick(a))) { say(`não deu para escolher a peça ${a}`); return; }
+    const at = await point(`centelhaGrid.peca(${t})`);
+    const st = at ? await hover(at) : null;
+    if (!st || st.sob_o_ponteiro !== t) { say(`não deu para apontar a peça ${t} com a ${a} escolhida`); return; }
+    const r = await ruler();
+    const marked = !!r && r.nome.endsWith(' · terreno alto');
+    if (st.terreno_alto !== want || marked !== want) say(`${why}: ${JSON.stringify({ terreno_alto: st.terreno_alto, regua: r })}`);
+  };
+  await aim(12, 3, true, 'do palco sobre a peça 3, de pé ao pé dele, a régua devia marcar terreno alto');
+  await aim(3, 12, false, 'de baixo, a peça 3 não está em terreno alto contra a 12, no palco');
+  await aim(15, 7, false, 'a peça 15, No ar a 80 cm, não está em terreno alto contra a 7, de pé no chão (o desnível é pela altura do alvo)');
 }
 
 /**

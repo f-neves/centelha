@@ -41,6 +41,9 @@ pub struct Spot {
     pub side: u32,
     pub standing: bool,
     pub quadruped: bool,
+    /// A peça que voa (G011): a altura do corpo e quanto o pé fica acima do chão, em cm (0: a de sempre, no chão).
+    pub tall_cm: i32,
+    pub fly_cm: i32,
 }
 
 const fn spot(cm: (i32, i32), facing: f32, side: u32) -> Spot {
@@ -50,8 +53,23 @@ const fn spot(cm: (i32, i32), facing: f32, side: u32) -> Spot {
         side,
         standing: true,
         quadruped: false,
+        tall_cm: 0,
+        fly_cm: 0,
     }
 }
+
+/// Uma peça pequena (60 cm) que voa parada a `fly_cm` do chão (G011).
+const fn flyer(cm: (i32, i32), facing: f32, side: u32, fly_cm: i32) -> Spot {
+    Spot {
+        tall_cm: FLYER_TALL_CM,
+        fly_cm,
+        ..spot(cm, facing, side)
+    }
+}
+
+/// A altura do corpo das peças que voam, em cm: o Rente delas vai até 70 cm (`low_band_cm(60)`), e o terreno
+/// alto contra elas começa em 36 cm (`high_ground_cm(60)`).
+pub const FLYER_TALL_CM: i32 = 60;
 
 const fn lying(cm: (i32, i32), facing: f32, side: u32) -> Spot {
     Spot {
@@ -65,7 +83,7 @@ pub const QUADRUPED_TALL_CM: i32 = 120;
 pub const QUADRUPED_SIZE_CM: (i32, i32) = (40, 120);
 
 /// As peças da sala.
-pub const PIECES: [Spot; 14] = [
+pub const PIECES: [Spot; 16] = [
     // 0, do jogador: encostada no lado sul do muro que tapa, olhando para o leste ao longo dele
     spot((500, 790), 0.0, 0),
     // 1, do mestre: logo atrás do mesmo muro, ao norte
@@ -97,6 +115,11 @@ pub const PIECES: [Spot; 14] = [
     spot((1900, 1200), PI, 0),
     // 13, do mestre, caída rente ao palco: o palco a esconde da peça 12
     lying((1540, 1200), 0.0, 1),
+    // 14, do mestre, voando a 70 cm, o topo do Rente dela (a borda é da faixa de baixo: Rente)
+    flyer((900, 450), PI / 2.0, 1, 70),
+    // 15, do mestre, voando a 80 cm: No ar; contra quem está de pé no chão não é terreno alto (o desnível que
+    // conta é o da altura do alvo, 1 m para 170 cm)
+    flyer((1200, 500), PI / 2.0, 1, 80),
 ];
 
 /// A cena da sala com as ilustrações dadas (repetidas se faltarem), ou o erro do mapa em português.
@@ -302,6 +325,10 @@ pub fn from_map(map: &Map, arts: &[Art]) -> Scene {
                 p.tall_cm = QUADRUPED_TALL_CM;
                 p.size_cm = QUADRUPED_SIZE_CM;
             }
+            if s.tall_cm > 0 {
+                p.tall_cm = s.tall_cm;
+            }
+            p.fly_cm = s.fly_cm;
             pieces.push(p);
         }
     }
@@ -330,7 +357,7 @@ pub fn from_map(map: &Map, arts: &[Art]) -> Scene {
     };
     // o pé de cada peça pelo chão do motor
     for i in 0..s.pieces.len() {
-        s.pieces[i].pos = s.foot(s.pieces[i].cm);
+        s.pieces[i].pos = s.pieces[i].lifted(s.foot(s.pieces[i].cm));
     }
     s
 }
@@ -384,7 +411,7 @@ mod tests {
 
     #[test]
     fn the_room_is_what_the_map_brings() {
-        let s = scene(&arts(14)).expect("a sala abre");
+        let s = scene(&arts(16)).expect("a sala abre");
         assert_eq!((s.width, s.height), (20.0, 15.0));
         assert_eq!(s.walls.len(), 9);
         assert_eq!(s.walls.iter().filter(|w| !w.hides).count(), 1);
@@ -422,12 +449,13 @@ mod tests {
 
     #[test]
     fn the_pieces_stand_on_the_engine_floor() {
-        let s = scene(&arts(14)).expect("sala");
+        let s = scene(&arts(16)).expect("sala");
         let g = s.ground.as_ref().expect("chão");
         for (i, q) in s.pieces.iter().enumerate() {
             let floor = g.floor_at(point(q.cm).expect("p")) as f32 / 100.0;
-            assert_eq!(q.pos.y, floor, "peça {i}");
+            assert_eq!(q.pos.y, floor + q.fly_cm as f32 / 100.0, "peça {i}");
         }
+        assert_eq!((s.pieces[14].fly_cm, s.pieces[15].fly_cm), (70, 80));
         assert_eq!(s.pieces[12].pos.y, 1.0);
         assert_eq!(s.pieces[10].pos.y, 3.0);
         assert_eq!(s.pieces[8].support, Support::Quadruped);
@@ -439,7 +467,7 @@ mod tests {
 
     #[test]
     fn the_low_wall_hides_who_lies_and_not_who_stands() {
-        let s = scene(&arts(14)).expect("sala");
+        let s = scene(&arts(16)).expect("sala");
         let b = Board::new(&s);
         let v = Vision::new(&s, &b);
         assert!(v.sees(4, 11), "a de pé aparece por cima da mureta");
@@ -458,7 +486,7 @@ mod tests {
 
     #[test]
     fn the_stage_hides_who_lies_right_below_it() {
-        let s = scene(&arts(14)).expect("sala");
+        let s = scene(&arts(16)).expect("sala");
         let b = Board::new(&s);
         let v = Vision::new(&s, &b);
         assert!(v.sees(12, 3), "a de pé ao pé do palco aparece");
@@ -475,7 +503,7 @@ mod tests {
 
     #[test]
     fn the_beam_hides_only_what_grows_into_it() {
-        let s = scene(&arts(14)).expect("sala");
+        let s = scene(&arts(16)).expect("sala");
         let b = Board::new(&s);
         let v = Vision::new(&s, &b);
         let at = |x, y, h| Viewer {
@@ -497,7 +525,7 @@ mod tests {
 
     #[test]
     fn the_climb_costs_k_times_the_rise_by_support() {
-        let s = scene(&arts(14)).expect("sala");
+        let s = scene(&arts(16)).expect("sala");
         let b = Board::new(&s);
         // o quadrúpede sobe a rampa até o palco: 1 m, com k = 1,5
         let r = b.route(&s, 8, p(1700, 1425)).expect("rota");
@@ -525,7 +553,7 @@ mod tests {
 
     #[test]
     fn the_drop_from_the_platform_is_refused_with_the_engine_numbers() {
-        let s = scene(&arts(14)).expect("sala");
+        let s = scene(&arts(16)).expect("sala");
         let b = Board::new(&s);
         let r = b.route(&s, 10, p(1880, 520)).expect("rota");
         let Outcome::Climb(c) = r.outcome else {
@@ -580,9 +608,39 @@ mod tests {
     }
 
     #[test]
+    fn the_flyers_wear_the_band_of_the_engine() {
+        use crate::elevation::{band, band_text};
+        let s = scene(&arts(16)).expect("sala");
+        let b = Board::new(&s);
+        let texts: Vec<Option<&str>> = (0..16).map(|i| band_text(band(&s, &b, i))).collect();
+        // a 70 cm, o topo do Rente da peça de 60 cm: a borda fica na faixa de baixo
+        assert_eq!(texts[14], Some("Rente"));
+        assert_eq!(texts[15], Some("No ar"));
+        assert!(texts[..14].iter().all(Option::is_none), "{texts:?}");
+    }
+
+    #[test]
+    fn the_high_ground_scales_with_the_target() {
+        use crate::elevation::high;
+        let s = scene(&arts(16)).expect("sala");
+        let b = Board::new(&s);
+        // do palco (1 m) sobre a peça de pé ao pé dele: 1 m para 170 cm, terreno alto; de baixo, não
+        assert_eq!(high(&s, &b, 12, 3), Some(true));
+        assert_eq!(high(&s, &b, 3, 12), Some(false));
+        // da plataforma (3 m) sobre quem está no chão
+        assert_eq!(high(&s, &b, 10, 7), Some(true));
+        // No ar a 80 cm sobre quem está de pé no chão: o desnível que conta é o do alvo (1 m), e não o de quem
+        // ataca (36 cm para 60 cm)
+        assert_eq!(high(&s, &b, 15, 7), Some(false));
+        // Rente nunca está em terreno alto, nem sobre a caída
+        assert_eq!(high(&s, &b, 14, 5), Some(false));
+        assert_eq!(high(&s, &b, 99, 3), None);
+    }
+
+    #[test]
     fn the_jump_from_the_platform_lands_and_stops() {
         use crate::tick::{Plan, run};
-        let mut s = scene(&arts(14)).expect("sala");
+        let mut s = scene(&arts(16)).expect("sala");
         let b = Board::new(&s);
         let goal = p(1880, 520);
         // sem o salto, recusado; com ele, o motor mede a queda e a régua mostra a altura, sem dano
@@ -604,7 +662,7 @@ mod tests {
         );
         assert!(text.ends_with(" m até o pouso"), "{text}");
         // o Tick: a peça para no pouso, com a altura da queda, e a ordem acaba
-        let mut plans = vec![None; 14];
+        let mut plans = vec![None; 16];
         plans[10] = Some(Plan::Jump(j.path[1..].to_vec()));
         let moves = run(&s, &b, &mut plans);
         let m = moves.iter().find(|m| m.piece == 10).expect("andou");
@@ -620,7 +678,7 @@ mod tests {
 
     #[test]
     fn the_pieces_stand_clear_of_walls_and_each_other() {
-        let s = scene(&arts(14)).expect("sala");
+        let s = scene(&arts(16)).expect("sala");
         let r = TOKEN_R_CM as f32 / 100.0;
         for (i, q) in s.pieces.iter().enumerate() {
             let at = (q.pos.x, q.pos.z);
@@ -648,7 +706,7 @@ mod tests {
 
     #[test]
     fn the_wall_cuts_the_area_and_the_low_wall_does_not() {
-        let s = scene(&arts(14)).expect("sala");
+        let s = scene(&arts(16)).expect("sala");
         let b = Board::new(&s);
         let v = Vision::new(&s, &b);
         // a explosão ao lado da peça 0 alcança a base da 1, mas o muro está no meio
@@ -675,7 +733,7 @@ mod tests {
 
     #[test]
     fn the_fan_starts_in_front_of_the_caster_against_the_wall() {
-        let s = scene(&arts(14)).expect("sala");
+        let s = scene(&arts(16)).expect("sala");
         let c = point(s.pieces[0].cm).expect("p");
         let area = Tool::Fan.area(c, p(c.x() + 300, c.y())).expect("leque");
         assert_eq!(area.origin(), p(c.x() + TOKEN_R_CM, c.y()));

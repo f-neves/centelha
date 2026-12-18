@@ -235,7 +235,8 @@ impl Board {
         }
     }
 
-    fn side_sees(&self, side: u32, piece: usize) -> bool {
+    /// O lado `side` vê a peça `piece` agora (pela visão posta; sem visão, tudo conta como visto).
+    pub fn side_sees(&self, side: u32, piece: usize) -> bool {
         self.seen
             .get(side as usize)
             .and_then(|s| s.get(piece))

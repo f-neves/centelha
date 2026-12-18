@@ -47,6 +47,8 @@ pub struct Vision {
     /// O pé (a altura do chão sob o centro) e a altura de cada peça, em cm.
     feet: Vec<i32>,
     tall: Vec<i32>,
+    /// Quanto cada peça voa acima do chão, em cm (G011): o pé é o chão mais isso.
+    fly: Vec<i32>,
     sides: Vec<u32>,
     radius: i32,
     /// `pairs[i * n + j]`: as peças `i` e `j` se veem (simétrica).
@@ -72,6 +74,7 @@ impl Vision {
             eyes: scene.pieces.iter().map(|p| point(p.cm)).collect(),
             feet: vec![0; n],
             tall: scene.pieces.iter().map(|p| p.body_height()).collect(),
+            fly: scene.pieces.iter().map(|p| p.fly_cm).collect(),
             ground,
             sides: scene.pieces.iter().map(|p| p.side).collect(),
             radius: EYE_R_CM,
@@ -83,7 +86,7 @@ impl Vision {
             last_clear: 0,
         };
         for i in 0..n {
-            v.feet[i] = v.floor(v.eyes[i]);
+            v.feet[i] = v.floor(v.eyes[i]).saturating_add(v.fly[i]);
         }
         v.recompute_all();
         v
@@ -129,7 +132,8 @@ impl Vision {
         for &k in moved {
             if let Some(p) = scene.pieces.get(k) {
                 self.eyes[k] = point(p.cm);
-                self.feet[k] = self.floor(self.eyes[k]);
+                self.fly[k] = p.fly_cm;
+                self.feet[k] = self.floor(self.eyes[k]).saturating_add(p.fly_cm);
                 self.tall[k] = p.body_height();
             }
         }
@@ -435,7 +439,7 @@ mod tests {
     /// mais longe e o do próprio palco.
     #[test]
     fn the_stage_hides_the_ground_right_below_it() {
-        let arts: Vec<scene::Art> = (0..14)
+        let arts: Vec<scene::Art> = (0..16)
             .map(|i| scene::Art {
                 name: format!("c{i}"),
                 width: 600,
