@@ -2,7 +2,7 @@
 //! propriedades: bytes quaisquer nunca derrubam o leitor, e um mapa escrito volta igual.
 
 use centelha_grid::ground::Slope;
-use centelha_grid::map::{MAX_BYTES, Map, MapError, RegionKind};
+use centelha_grid::map::{DoorState, MAX_BYTES, Map, MapError, Opener, OpeningKind, RegionKind};
 use centelha_grid::path::{Wall, check_path};
 use centelha_grid::sight::{MAX_CELL_IDS, Sight, cell_ids};
 use centelha_grid::{GridError, Point};
@@ -23,8 +23,10 @@ fn wall(a: (i32, i32), b: (i32, i32), t: i32) -> Wall {
 
 const ROOM: &str = include_str!("../maps/sala-de-teste/mapa-v1.json");
 
-/// A sala de hoje (versão 3, G009): a página `grid/` desenha esta.
-const ROOM_V3: &str = include_str!("../maps/sala-de-teste/mapa.json");
+/// A sala na versão 3 (G009), guardada como era: a sala de hoje é a v4, com a porta, a janela e a secreta.
+const ROOM_V3: &str = include_str!("../maps/sala-de-teste/mapa-v3.json");
+/// A sala de hoje (versão 4): a v3 com a porta aberta no vão, a janela no muro 2 e a porta secreta no muro 0.
+const ROOM_V4: &str = include_str!("../maps/sala-de-teste/mapa.json");
 
 /// Um mapa mínimo de 10 × 10 m, com as três listas dadas.
 fn small(regions: &str, walls: &str, edges: &str) -> String {
@@ -76,6 +78,130 @@ fn the_v3_test_room_brings_its_heights() {
     assert_eq!(g.floor_at(p(1400, 1425)), 50);
     assert_eq!(g.floor_at(p(1900, 1200)), 100);
     assert_eq!(g.floor_at(p(1600, 200)), 300);
+}
+
+/// A sala v4: a v3 com a porta aberta no vão de 800 a 1000, a janela no lugar do muro 2 (que barrava sem tapar) e
+/// a porta secreta de 300 a 500 dentro do muro 0, partido em 0 e 11. Nos estados iniciais, o caminho e a visão
+/// são os da v3; a versão dos jogadores junta o muro 0 de volta, sem pista da secreta.
+#[test]
+fn the_v4_test_room_is_the_v3_with_doors() {
+    let v3 = read(ROOM_V3);
+    let v4 = read(ROOM_V4);
+    assert_eq!(v4.version(), 4);
+    assert_eq!(v4.walls().len(), 12);
+    // as aberturas: (muro, tipo, estado inicial, secreta, quem abre)
+    let openings: Vec<_> = v4
+        .openings()
+        .iter()
+        .map(|o| (o.wall(), o.kind(), o.initial(), o.secret(), o.opener()))
+        .collect();
+    assert_eq!(
+        openings,
+        vec![
+            (
+                2,
+                OpeningKind::Window,
+                DoorState::Closed,
+                false,
+                Opener::Everyone
+            ),
+            (
+                9,
+                OpeningKind::Door,
+                DoorState::Open,
+                false,
+                Opener::Everyone
+            ),
+            (
+                10,
+                OpeningKind::Door,
+                DoorState::Closed,
+                true,
+                Opener::Master
+            ),
+        ]
+    );
+    // os muros de 1 a 8 não mudaram; o 0 virou 0 + 10 + 11, e o 9 tapa o vão
+    assert_eq!(v4.walls()[1..9], v3.walls()[1..9]);
+    assert_eq!(v4.walls()[0], wall((0, 700), (300, 700), 20));
+    assert_eq!(v4.walls()[9], wall((800, 700), (1000, 700), 20));
+    assert_eq!(v4.walls()[10], wall((300, 700), (500, 700), 20));
+    assert_eq!(v4.walls()[11], wall((500, 700), (800, 700), 20));
+    assert_eq!(v4.edges(), v3.edges());
+    assert_eq!(v4.regions(), v3.regions());
+
+    // o caminho e a visão, nos estados iniciais, iguais aos da v3: pelo vão, pela janela, pela secreta, pelo
+    // resto do muro 0 e pelo muro 1
+    let pairs = [
+        (p(900, 500), p(900, 900)),
+        (p(1550, 500), p(1550, 900)),
+        (p(400, 500), p(400, 900)),
+        (p(150, 500), p(150, 900)),
+        (p(650, 500), p(650, 900)),
+        (p(1200, 500), p(1200, 900)),
+        (p(100, 690), p(1900, 690)),
+    ];
+    let walls = |m: &Map, st: &[(usize, DoorState)]| m.path_walls_with(st);
+    let go = |w: &[Wall], m: &Map, (a, b): (Point, Point)| {
+        check_path(50, &[a, b], w, &[], &m.difficult()).is_ok()
+    };
+    let (w3, w4) = (v3.path_walls(), walls(&v4, &[]));
+    let (s3, s4) = (v3.sight(), v4.sight());
+    for pair in pairs {
+        assert_eq!(go(&w4, &v4, pair), go(&w3, &v3, pair), "caminho {pair:?}");
+        assert_eq!(
+            s4.clear(pair.0, pair.1),
+            s3.clear(pair.0, pair.1),
+            "visão {pair:?}"
+        );
+    }
+    assert!(go(&w4, &v4, pairs[0]) && s4.clear(pairs[0].0, pairs[0].1));
+    assert!(!go(&w4, &v4, pairs[1]) && s4.clear(pairs[1].0, pairs[1].1));
+    assert!(!go(&w4, &v4, pairs[2]) && !s4.clear(pairs[2].0, pairs[2].1));
+
+    // a porta 9 fechada barra e tapa; a secreta aberta pelo Mestre deixa passar e ver
+    let closed = [(9, DoorState::Closed)];
+    assert!(!go(&walls(&v4, &closed), &v4, pairs[0]));
+    assert!(!v4.sight_with(&closed).clear(pairs[0].0, pairs[0].1));
+    let secret = [(10, DoorState::Open)];
+    assert!(go(&walls(&v4, &secret), &v4, pairs[2]));
+    assert!(v4.sight_with(&secret).clear(pairs[2].0, pairs[2].1));
+}
+
+/// A versão dos jogadores da sala v4: o muro 0 inteiro, como na v3, e as outras aberturas na mesma ordem.
+#[test]
+fn the_v4_test_room_for_players_hides_the_secret_door() {
+    let v3 = read(ROOM_V3);
+    let v4 = read(ROOM_V4);
+    let (players, origin) = v4.for_players_with_origin();
+    assert_eq!(players.walls().len(), 10);
+    assert_eq!(players.walls()[..9], v3.walls()[..]);
+    assert_eq!(players.walls()[9], wall((800, 700), (1000, 700), 20));
+    assert_eq!(players.hides()[..9], v3.hides()[..]);
+    assert_eq!(origin[0], vec![0, 10, 11]);
+    assert_eq!(origin[9], vec![9]);
+    let kept: Vec<_> = players
+        .openings()
+        .iter()
+        .map(|o| (o.wall(), o.secret()))
+        .collect();
+    assert_eq!(kept, vec![(2, false), (9, false)]);
+    assert!(!players.players_json().contains("secreta\": true"));
+    assert_eq!(read(&v4.players_json()), players);
+    assert_eq!(read(&v4.to_json()), v4);
+
+    // revelada, a secreta aparece para os jogadores, e o mapa não esconde mais nada
+    let shown = v4.reveal(10);
+    assert_eq!(shown.walls(), v4.walls());
+    assert_eq!(shown.for_players(), shown);
+    assert_eq!(
+        shown.for_players().walls()[10],
+        wall((300, 700), (500, 700), 20)
+    );
+    // revelar o que não é porta secreta não muda nada
+    for i in [0, 2, 9, 11, 99] {
+        assert_eq!(v4.reveal(i), v4, "{i}");
+    }
 }
 
 #[test]
