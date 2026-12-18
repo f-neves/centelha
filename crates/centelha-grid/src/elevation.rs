@@ -16,7 +16,7 @@
 //! Rente, até o maior entre 10 m e o dobro do Rente é No ar, e acima disso é Alto.
 
 use crate::GridError;
-use crate::geometry::Shape;
+use crate::geometry::{Shape, dist2};
 use crate::ground::{Ground, REFERENCE_HEIGHT_CM};
 use crate::sight::Viewer;
 
@@ -96,11 +96,12 @@ pub fn high_ground(ground: Option<&Ground>, attacker: Viewer, target: Viewer) ->
         && foot(ground, attacker) - foot(ground, target) >= i64::from(high_ground_cm(target.height))
 }
 
-/// CB4: o atacante alcança o alvo com o alcance `reach` (cm). No plano, de borda a borda ([`Shape::within`]); na
-/// altura, a faixa do corpo do atacante aumentada pelo alcance para cima e para baixo, `[pé − r, pé + h + r]`,
-/// cruza a faixa do corpo do alvo, `[pé, pé + h]`, borda incluída (P2). Com todos no mesmo pé, dá o `within`.
-/// O que cada faixa de voo deixa alcançar (No ar só com haste, ataque natural longo, tiro, arremesso ou Arte) é
-/// do motor de regras, não daqui.
+/// CB4 (R79): o atacante alcança o alvo com o alcance `reach` (cm) em qualquer direção, também para cima: a
+/// distância de borda a borda entre os dois corpos, em 3D, é no máximo `reach` (borda incluída, P2). Cada corpo
+/// é o cilindro em pé da base (o círculo de centro `pos` e raio `radius`), do pé ao pé mais a altura (a altura
+/// com piso de 1 cm). Entre dois cilindros em pé, a distância é `√(g² + v²)`: `g` é a folga no plano entre os
+/// círculos (a do [`Shape::within`]) e `v` a folga entre as faixas `[pé, pé + h]` (zero se elas se cruzam). A
+/// conta é exata, em inteiros. Com os dois no mesmo pé, dá o `within`, e o erro de raio ou de alcance é o dele.
 pub fn reaches(
     ground: Option<&Ground>,
     attacker: Viewer,
@@ -117,6 +118,17 @@ pub fn reaches(
         i64::from(attacker.height.max(1)),
         i64::from(target.height.max(1)),
     );
-    let r = i64::from(reach);
-    Ok(fa - r <= fb + hb && fa + ha + r >= fb)
+    let r = i128::from(reach);
+    let v = i128::from((fb - (fa + ha)).max(fa - (fb + hb)).max(0));
+    if v > r {
+        return Ok(false);
+    }
+    // g ≤ √s, com s = r² − v², é o mesmo que |centro a centro| ≤ R + √s, com R a soma dos raios. Ao quadrado:
+    // D − R² − s ≤ 2R√s (D, o quadrado da distância dos centros); e, com o lado esquerdo positivo, de novo ao
+    // quadrado: (D − R² − s)² ≤ 4R²s. Em i128 nada estoura (D < 2^34, R² < 2^27, s ≤ 10^10).
+    let s = r * r - v * v;
+    let d2 = i128::from(dist2(attacker.pos, target.pos));
+    let big_r = i128::from(attacker.radius) + i128::from(target.radius);
+    let left = d2 - big_r * big_r - s;
+    Ok(left <= 0 || left * left <= 4 * big_r * big_r * s)
 }

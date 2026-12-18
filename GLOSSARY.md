@@ -92,7 +92,7 @@ Estado: **aprovado em 25/11/2026; é regra.** Identificador de termo do jogo sai
 | faixa de voo (no chão, Rente, No ar, Alto) | `FlightBand` (`Grounded`, `Low`, `Aloft`, `High`) | | CB10 (R73, A3): pela elevação do pé sobre o chão; cada faixa começa onde a de baixo acaba, e o número que a fecha ainda é dela |
 | Rente (o topo da faixa) | `low_band_cm` | | 2 m na referência, escalado pela altura de quem voa |
 | terreno alto | `high_ground` / `high_ground_cm` | | o −2 do livro; o desnível escala pela altura de quem defende (R73, A6); quem voa Rente não dá |
-| alcance com altura | `reaches` | | CB4: o plano de borda a borda, e a faixa do corpo mais o alcance cruzando a do alvo |
+| alcance com altura | `reaches` | | CB4 (R79): a distância de borda a borda em 3D entre os corpos, em qualquer direção, até o alcance |
 | peça na visão com altura | `Viewer` | | centro, raio, pé e altura do corpo (CB3, fatia 5b) |
 | cobertura (a medida) | `Sight::cover` / `CoverReading` | | CB11: a fração coberta em milésimos, o nível e o aviso de limítrofe |
 | nível da cobertura (sem, parcial, pesada, total) | `CoverLevel` (`Open`, `Partial`, `Heavy`, `Total`) | | parcial +2 a partir de 30%, pesada +4 a partir de 70%; total só sem linha de visão |
