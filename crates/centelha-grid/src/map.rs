@@ -941,6 +941,18 @@ impl Map {
         &self.openings
     }
 
+    /// O mapa com a porta secreta do muro `wall` revelada: a mesma porta, no mesmo estado inicial, sem o
+    /// `secreta`. Depois disso, a versão dos jogadores (`for_players`) mostra essa porta. O índice que não é de
+    /// uma porta secreta devolve o mesmo mapa.
+    #[must_use]
+    pub fn reveal(&self, wall: usize) -> Map {
+        let mut m = self.clone();
+        if let Some(o) = m.openings.iter_mut().find(|o| o.wall == wall) {
+            o.secret = false;
+        }
+        m
+    }
+
     /// As beiras de plataforma, como muros de espessura 0.
     pub fn edges(&self) -> &[Wall] {
         &self.edges

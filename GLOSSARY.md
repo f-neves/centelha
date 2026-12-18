@@ -82,6 +82,7 @@ Estado: **aprovado em 25/11/2026; é regra.** Identificador de termo do jogo sai
 | estado da porta (aberta, fechada) | `DoorState` (`Open`, `Closed`) / `"estado"` | | o inicial vem do mapa, os da partida vêm da mesa |
 | quem abre (o Mestre, todos) | `Opener` (`Master`, `Everyone`) / `"quem_abre"` | | `"mestre"` ou `"todos"` |
 | versão dos jogadores (do mapa) | `Map::for_players`, `players_json` | | CB12: o que vai ao navegador do jogador, sem o que o Mestre esconde |
+| revelar (a porta secreta) | `Map::reveal` | | o Mestre mostra a porta: ela deixa de ser secreta e passa a chegar aos jogadores |
 | região (piso, terreno difícil) | `Region` (`Floor`, `Difficult`) | | polígono do mapa |
 | chão (com altura) | `Ground` | | no Grid, os níveis do chão; fora deles, altura 0 |
 | nível do chão | `GroundLevel` | | polígono com altura constante ou rampa; não confundir com `level` (o Nível de poder) |

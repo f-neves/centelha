@@ -1,0 +1,33 @@
+{
+  "version": 3,
+  "nome": "Sala de teste",
+  "fonte": "Centelha",
+  "licenca": "a definir pelo autor",
+  "largura": 2000,
+  "altura": 1500,
+  "regioes": [
+    { "tipo": "piso", "pontos": [[0, 0], [2000, 0], [2000, 1500], [0, 1500]] },
+    { "tipo": "terreno-dificil", "pontos": [[900, 1000], [1200, 950], [1250, 1250], [950, 1300]] },
+    { "tipo": "terreno-dificil", "pontos": [[200, 900], [500, 900], [500, 1000], [200, 1000]] },
+    { "tipo": "piso", "pontos": [[1450, 0], [2000, 0], [2000, 350], [1450, 350]], "altura": 300 },
+    { "tipo": "piso", "pontos": [[1750, 800], [1850, 800], [1850, 1000], [1750, 1000]], "rampa": { "de": [1800, 800, 0], "ate": [1800, 1000, 100] } },
+    { "tipo": "terreno-dificil", "pontos": [[1750, 800], [1850, 800], [1850, 1000], [1750, 1000]] },
+    { "tipo": "piso", "pontos": [[1200, 1350], [1600, 1350], [1600, 1500], [1200, 1500]], "rampa": { "de": [1200, 1425, 0], "ate": [1600, 1425, 100] } },
+    { "tipo": "piso", "pontos": [[1600, 1000], [2000, 1000], [2000, 1500], [1600, 1500]], "altura": 100 }
+  ],
+  "muros": [
+    { "de": [0, 700], "ate": [800, 700], "espessura": 20, "tapa": true },
+    { "de": [1000, 700], "ate": [1400, 700], "espessura": 20, "tapa": true },
+    { "de": [1400, 700], "ate": [1700, 700], "espessura": 20, "tapa": false },
+    { "de": [1700, 700], "ate": [2000, 700], "espessura": 20, "tapa": true },
+    { "de": [300, 200], "ate": [600, 450], "espessura": 10, "tapa": true },
+    { "de": [600, 1150], "ate": [700, 1150], "espessura": 60, "tapa": true },
+    { "de": [1300, 1150], "ate": [1400, 1150], "espessura": 60, "tapa": true },
+    { "de": [200, 1250], "ate": [500, 1250], "espessura": 20, "tapa": true, "topo": 100 },
+    { "de": [1050, 300], "ate": [1350, 300], "espessura": 20, "tapa": true, "base": 200 }
+  ],
+  "beiras": [
+    { "de": [1450, 0], "ate": [1450, 350] },
+    { "de": [1450, 350], "ate": [1800, 350] }
+  ]
+}

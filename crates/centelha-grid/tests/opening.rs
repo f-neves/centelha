@@ -27,7 +27,7 @@ fn read(text: &str) -> Map {
     Map::from_json(text).unwrap_or_else(|e| bad(&format!("devia ler: {e}")))
 }
 
-const ROOM_V3: &str = include_str!("../maps/sala-de-teste/mapa.json");
+const ROOM_V3: &str = include_str!("../maps/sala-de-teste/mapa-v3.json");
 
 /// Um mapa de 10 × 10 m na versão dada, só com os muros dados.
 fn small(version: i64, walls: &str) -> String {
