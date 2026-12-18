@@ -28,6 +28,7 @@ pub mod character;
 pub mod collate;
 pub mod creature;
 pub mod dice;
+pub mod fall;
 pub mod js;
 pub mod js_regex;
 pub mod markers;
