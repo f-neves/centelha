@@ -565,6 +565,57 @@ mod tests {
         };
         assert!(c.steep && c.rise > 0, "{c:?}");
         assert_eq!(b.ruler(&s, &r), "paredão: subir aqui é escalar");
+        // com o salto ligado, o paredão continua recusado: subindo, e descendo também
+        let r = b.route_with(&s, 0, p(760, 790), true).expect("rota");
+        assert!(
+            matches!(r.outcome, Outcome::Climb(c) if c.steep),
+            "{:?}",
+            r.outcome
+        );
+        let g = b.ground().expect("chão");
+        let c = g
+            .check_climb_jump(170, &[p(900, 790), p(600, 790)])
+            .expect_err("o paredão não se salta");
+        assert!(c.steep && c.rise < 0, "{c:?}");
+    }
+
+    #[test]
+    fn the_jump_from_the_platform_lands_and_stops() {
+        use crate::tick::{Plan, run};
+        let mut s = scene(&arts(14)).expect("sala");
+        let b = Board::new(&s);
+        let goal = p(1880, 520);
+        // sem o salto, recusado; com ele, o motor mede a queda e a régua mostra a altura, sem dano
+        assert!(matches!(
+            b.route_with(&s, 10, goal, false).expect("rota").outcome,
+            Outcome::Climb(_)
+        ));
+        let r = b.route_with(&s, 10, goal, true).expect("rota");
+        assert_eq!(r.outcome, Outcome::Jump, "{}", b.ruler(&s, &r));
+        assert!(r.confirmable());
+        let j = r.jump.clone().expect("salto");
+        assert_eq!(j.down.height, 300);
+        assert_eq!(r.points.last(), Some(&j.down.land));
+        assert_eq!(j.path.last(), Some(&goal));
+        let text = b.ruler(&s, &r);
+        assert!(
+            text.starts_with("salta para baixo: queda de 3,0 m · anda "),
+            "{text}"
+        );
+        assert!(text.ends_with(" m até o pouso"), "{text}");
+        // o Tick: a peça para no pouso, com a altura da queda, e a ordem acaba
+        let mut plans = vec![None; 14];
+        plans[10] = Some(Plan::Jump(j.path[1..].to_vec()));
+        let moves = run(&s, &b, &mut plans);
+        let m = moves.iter().find(|m| m.piece == 10).expect("andou");
+        assert_eq!(m.to, (j.down.land.x(), j.down.land.y()));
+        assert_eq!(m.fall, Some(300));
+        assert_eq!(plans[10], None);
+        // no próximo Tick ela fica no pouso
+        s.pieces[10].cm = m.to;
+        s.pieces[10].pos = s.foot(m.to);
+        assert!(run(&s, &b, &mut plans).iter().all(|m| m.piece != 10));
+        assert_eq!(s.pieces[10].pos.y, 0.0);
     }
 
     #[test]

@@ -5540,6 +5540,7 @@ async function checkGridMove(page, say, STATE) {
     areas++;
   }
   if (areas === 0) say('nenhuma explosão a 1,2 m de uma peça a pegou');
+  await checkGridJump({ point, hover, click, ruler, say, STATE, page, tick, nameOf });
   await page.eval("document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))");
   await page.eval("window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))");
   if ((await page.eval(STATE)).area !== null) say('o Esc não desligou a área');
@@ -5613,6 +5614,59 @@ async function checkGridHeight(s, sel, { point, hover, click, ruler, say, STATE,
     if (tried === 0) say('nenhum ponto abaixo da plataforma deu régua (a prova da descida não rodou)');
   }
   if (!(await pick(sel))) say(`não deu para voltar a escolher a peça ${sel}`);
+}
+
+/**
+ * Saltar para baixo (tarefa G011, R73 A4): com o botão ligado, a descida de 3 m da plataforma vira salto; a régua
+ * mostra a altura da queda (sem dano) e termina no pouso do motor; o Tick para a peça no pouso, no chão, com a ordem
+ * acabada e a queda no registro; no Tick seguinte ela fica lá. No fim, o botão volta a ficar desligado.
+ */
+async function checkGridJump({ point, hover, click, ruler, say, STATE, page, tick, nameOf }) {
+  const pressed = () => page.eval("document.getElementById('grid-saltar').getAttribute('aria-pressed')");
+  // a área ligada antes não deixa caminho: o Esc a desliga
+  if ((await page.eval(STATE)).area !== null) await page.eval("window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))");
+  const at10 = await point('centelhaGrid.peca(10)');
+  if (!at10 || (await hover(at10)).sob_o_ponteiro !== 10) { say('não deu para pôr o ponteiro na peça 10, na plataforma'); return; }
+  await click(at10);
+  if ((await page.eval(STATE)).selecionada !== 10) { say('não deu para escolher a peça 10 pelo cartão'); return; }
+  await page.eval("document.getElementById('grid-saltar').click()");
+  const on = await page.eval(STATE);
+  if (on.saltar !== true || (await pressed()) !== 'true') say(`o botão "Saltar para baixo" não ligou: ${JSON.stringify({ saltar: on.saltar, aria: await pressed() })}`);
+  let st = null;
+  let at = null;
+  for (const [gx, gy] of [[1880, 520], [1900, 560], [1860, 600]]) {
+    at = await point(`centelhaGrid.tela(${gx}, ${gy})`);
+    if (!at) continue;
+    const got = await hover(at);
+    if (got.sob_o_ponteiro !== null || got.rota?.resultado !== 'salto') continue;
+    st = got;
+    break;
+  }
+  try {
+    if (!st) { say(`com o salto ligado, nenhum ponto abaixo da plataforma virou salto: ${JSON.stringify((await page.eval(STATE)).rota)}`); return; }
+    const r = await ruler();
+    const want = /^salta para baixo: queda de 3,0 m · anda \d+,\d m até o pouso$/;
+    if (st.rota.salto?.queda !== 300 || !r || !want.test(r.nome) || r.nome !== st.rota.regua || r.ok !== '1') say(`a régua do salto devia mostrar a queda de 3,0 m: ${JSON.stringify({ rota: st.rota, regua: r })}`);
+    const land = st.rota.salto?.pouso;
+    if (JSON.stringify(st.rota.ate) !== JSON.stringify(land)) say(`o caminho do salto não termina no pouso: ${JSON.stringify(st.rota)}`);
+    await click(at);
+    const kept = await page.eval(STATE);
+    const plan = kept.planos.find((p) => p.peca === 10);
+    if (kept.ordens !== st.ordens + 1 || !plan || plan.tipo !== 'salto') say(`o clique no salto não guardou a ordem de saltar: ${JSON.stringify(kept.planos)}`);
+    const done = await tick();
+    if (JSON.stringify(done.pecas_cm[10]) !== JSON.stringify(land)) say(`a peça 10 parou em ${JSON.stringify(done.pecas_cm[10])}, e o pouso do motor é ${JSON.stringify(land)}`);
+    if (Number(done.pes_cm[10]) !== 0) say(`depois do salto, a peça 10 está com o pé a ${done.pes_cm[10]} cm, e não no chão`);
+    if (done.planos.some((p) => p.peca === 10)) say(`a ordem do salto não acabou no pouso: ${JSON.stringify(done.planos)}`);
+    if (JSON.stringify(done.quedas) !== '[[10,300]]') say(`as quedas do Tick: ${JSON.stringify(done.quedas)}, e não [[10,300]]`);
+    const log = await page.eval("document.getElementById('grid-registro').textContent");
+    if (log !== `${nameOf(10)} saltou para baixo: queda de 3,0 m.`) say(`o registro do Tick diz "${log}"`);
+    const again = await tick();
+    if (JSON.stringify(again.pecas_cm[10]) !== JSON.stringify(land)) say(`no Tick seguinte, a peça 10 saiu do pouso para ${JSON.stringify(again.pecas_cm[10])}`);
+    if (again.quedas.length !== 0 || (await page.eval("document.getElementById('grid-registro').textContent")) !== '') say('o Tick seguinte, sem salto, ficou com a queda no registro');
+  } finally {
+    await page.eval("document.getElementById('grid-saltar').click()");
+    if ((await page.eval(STATE)).saltar !== false || (await pressed()) !== 'false') say('o botão "Saltar para baixo" não desligou');
+  }
 }
 
 /** O mapa quebrado (`?cena=quebrada`, tarefa G008): a página mostra o erro do `Map` em português, sem pânico. */

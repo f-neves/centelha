@@ -9,6 +9,10 @@
 //! Com o chão do motor (G009, CB10), o caminho também passa pelo `check_climb` (o degrau, a descida e o paredão,
 //! escalados pela altura de quem anda) e o custo soma o `climb_cost` (cada centímetro subido custa 2, ou 1,5 no
 //! quadrúpede). A busca só não atravessa a divisa que o motor recusa e já prefere o caminho que sobe menos.
+//!
+//! Com "saltar para baixo" ligado (G011, R73 A4), a descida acima da que se anda vira salto pelo
+//! `check_climb_jump` do motor: a régua mostra a altura da queda (sem dano nem teste, que são do motor de regras) e
+//! a ordem vai com `jump: true`. O paredão continua recusado.
 
 use std::cmp::Reverse;
 use std::collections::BinaryHeap;
@@ -16,7 +20,7 @@ use std::collections::BinaryHeap;
 use centelha_grid::geometry::{
     Dir, Point, Shape, Side, attack_side, length_millis, point_in_polygon,
 };
-use centelha_grid::ground::{ClimbRefusal, Ground, Support};
+use centelha_grid::ground::{ClimbRefusal, Ground, JumpDown, Support};
 use centelha_grid::path::{Blocker, PathRefusal, Wall, check_path};
 
 use crate::math::Vec3;
@@ -54,6 +58,16 @@ pub enum Outcome {
     /// O motor recusa subir ou descer (CB10): o degrau alto, a descida acima da que se anda, ou o paredão. A
     /// tela só mostra isso quando a busca não acha outro caminho e a linha reta para nisso.
     Climb(ClimbRefusal),
+    /// Com "saltar para baixo" ligado, o motor aceita o caminho com o salto (`check_climb_jump`): a peça anda até
+    /// a beira, pousa logo depois da divisa e para ali.
+    Jump,
+}
+
+/// O salto de uma rota: o que o motor mediu e o caminho inteiro que vai na ordem (o motor para a peça no pouso).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Jump {
+    pub down: JumpDown,
+    pub path: Vec<Point>,
 }
 
 /// O caminho de uma peça até um ponto, com o que o motor disse.
@@ -68,12 +82,14 @@ pub struct Route {
     /// A parte do custo que é subida (`climb_cost` do motor), em milésimos de centímetro.
     pub climb: u64,
     pub outcome: Outcome,
+    /// O salto, quando o resultado é [`Outcome::Jump`]; os `points` vão só até o pouso.
+    pub jump: Option<Jump>,
 }
 
 impl Route {
     /// O caminho pode virar ordem: o motor aceita. Passar do passo de teste é só aviso.
     pub fn confirmable(&self) -> bool {
-        matches!(self.outcome, Outcome::Ok | Outcome::Over)
+        matches!(self.outcome, Outcome::Ok | Outcome::Over | Outcome::Jump)
     }
 }
 
@@ -310,6 +326,7 @@ impl Board {
             cost: cost.map(|c| c.0),
             climb: cost.map_or(0, |c| c.1),
             outcome,
+            jump: None,
         };
         // Parar no ponto de chegada: o motor recusa se a peça não cabe ali.
         if let Err(Refusal::Path(PathRefusal::Blocked { by, .. })) =
@@ -363,6 +380,59 @@ impl Board {
             }
             Err(Refusal::Climb(c)) => done(points, None, Outcome::Climb(c)),
             Err(Refusal::Path(PathRefusal::Overflow)) => done(points, None, Outcome::NoPath),
+        })
+    }
+
+    /// O caminho da peça `mover` até `goal`, com "saltar para baixo" ligado ou não. Ligado, a descida que barra
+    /// vira salto quando o motor aceita (`check_climb_jump`), pelo caminho recusado ou em linha reta; se nenhum
+    /// serve, fica a rota andando, com a recusa dela.
+    pub fn route_with(
+        &self,
+        scene: &Scene,
+        mover: usize,
+        goal: Point,
+        jump: bool,
+    ) -> Option<Route> {
+        let walk = self.route(scene, mover, goal)?;
+        if !jump {
+            return Some(walk);
+        }
+        let start = *walk.points.first()?;
+        let mut tries = Vec::new();
+        if matches!(walk.outcome, Outcome::Climb(_)) {
+            tries.push(walk.points.clone());
+        }
+        let straight = vec![start, goal];
+        if !tries.contains(&straight) {
+            tries.push(straight);
+        }
+        Some(
+            tries
+                .into_iter()
+                .find_map(|path| self.jump_route(scene, mover, path))
+                .unwrap_or(walk),
+        )
+    }
+
+    /// A rota do salto pelo caminho `path`, se o motor aceita saltar nele: até a beira andando, a queda e o pouso.
+    /// Os muros e as peças contam até o pouso; o custo é o do plano (descer não custa passo) mais o que sobe antes.
+    fn jump_route(&self, scene: &Scene, mover: usize, path: Vec<Point>) -> Option<Route> {
+        let g = self.ground.as_ref()?;
+        let piece = scene.pieces.get(mover)?;
+        let down = g.check_climb_jump(piece.body_height(), &path).ok()??;
+        let mut walked = path.get(..=down.segment as usize)?.to_vec();
+        walked.push(down.land);
+        let tokens = self.tokens(scene, mover);
+        let cost = check_path(TOKEN_R_CM, &walked, &self.walls, &tokens, &self.difficult).ok()?;
+        let climb = g.climb_cost(piece.support, &walked);
+        Some(Route {
+            mover,
+            length: length(&walked),
+            points: walked,
+            cost: Some(cost.saturating_add(climb)),
+            climb,
+            outcome: Outcome::Jump,
+            jump: Some(Jump { down, path }),
         })
     }
 
@@ -582,6 +652,18 @@ impl Board {
             (Outcome::Refused(by), _) => format!("o caminho bate em {}", what(by)),
             (Outcome::NoRoom(by), _) => format!("não cabe aí: {}", what(by)),
             (Outcome::Climb(c), _) => climb_text(c),
+            (Outcome::Jump, Some(cost)) => {
+                let h = route.jump.as_ref().map_or(0, |j| j.down.height);
+                let mut s = format!(
+                    "salta para baixo: queda de {} m · anda {} m até o pouso{climb}",
+                    comma(f64::from(h) / 100.0, 1),
+                    m(route.length)
+                );
+                if cost > step {
+                    s.push_str(&format!(" · passa {} m do passo de teste", m(cost - step)));
+                }
+                s
+            }
             _ => "não achei caminho até aí".to_owned(),
         }
     }
@@ -594,7 +676,8 @@ enum Refusal {
 }
 
 /// O texto da recusa de subir ou descer, montado dos campos do `ClimbRefusal` (R73, A4; R74 e R75). No paredão, o
-/// `rise` é a inclinação, e não uma altura: o número não aparece. "Saltar para baixo" é só texto, sem ação.
+/// `rise` é a inclinação, e não uma altura: o número não aparece. Na descida, "saltar para baixo" é o botão que
+/// liga o salto (G011).
 pub fn climb_text(c: ClimbRefusal) -> String {
     let h = comma(f64::from(c.rise.unsigned_abs()) / 100.0, 1);
     match (c.steep, c.rise > 0) {
@@ -801,6 +884,7 @@ mod tests {
             cost: Some(1_000_000),
             climb: 0,
             outcome: Outcome::Over,
+            jump: None,
         };
         assert!(r.confirmable());
         let s = scene(30);
@@ -836,6 +920,7 @@ mod tests {
                 cost: Some(cost),
                 climb: 0,
                 outcome,
+                jump: None,
             };
             let (line, kinds) = b.drawn(&s, &r);
             assert_eq!(line.len(), kinds.len());
@@ -970,6 +1055,7 @@ mod tests {
             cost: Some(0),
             climb: 0,
             outcome: Outcome::Ok,
+            jump: None,
         };
         assert_eq!(facing_after(&r, (1, 0)), (0, 1));
     }

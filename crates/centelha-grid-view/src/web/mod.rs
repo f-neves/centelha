@@ -259,6 +259,12 @@ struct App {
     area_origin: Option<centelha_grid::Point>,
     area_dirty: bool,
     tick_el: Option<Element>,
+    /// "Saltar para baixo" ligado: a régua e a ordem de ir saltam a descida que barra (G011).
+    jump: bool,
+    jump_el: Option<Element>,
+    /// O registro do último Tick e as quedas dele (peça, cm).
+    log_el: Option<Element>,
+    falls: Vec<(usize, i32)>,
     ruler_el: Option<HtmlElement>,
     /// Quanto levou a última conta do caminho (a busca, o esticar e o motor), em ms, e a maior até agora.
     route_ms: (f64, f64),
@@ -463,6 +469,10 @@ pub fn start() {
         area_origin: None,
         area_dirty: false,
         tick_el: by_id(&doc, ids::TICK_N),
+        jump: false,
+        jump_el: by_id(&doc, ids::JUMP),
+        log_el: by_id(&doc, ids::LOG),
+        falls: Vec::new(),
         ruler_el: by_id(&doc, ids::RULER).and_then(|e| e.dyn_into::<HtmlElement>().ok()),
         route_ms: (0.0, 0.0),
     };
@@ -748,6 +758,12 @@ fn wire(doc: &Document, canvas: &HtmlCanvasElement) {
             });
         }
     }
+    if let Some(btn) = by_id(doc, ids::JUMP) {
+        let t: &web_sys::EventTarget = btn.as_ref();
+        listen(t, "click", true, |_: web_sys::Event| {
+            with(App::toggle_jump);
+        });
+    }
     if let Some(btn) = by_id(doc, ids::MEASURE) {
         let t: &web_sys::EventTarget = btn.as_ref();
         listen(t, "click", true, |_: web_sys::Event| {
@@ -903,7 +919,7 @@ impl App {
         if self.route_dirty {
             let t0 = self.perf.now();
             self.route = match (self.scene.selected, self.goal, self.tool) {
-                (Some(i), Some(g), None) => self.board.route(&self.scene, i, g),
+                (Some(i), Some(g), None) => self.board.route_with(&self.scene, i, g, self.jump),
                 _ => None,
             };
             if self.route.is_some() {
@@ -939,7 +955,7 @@ impl App {
             };
             let mut legs: Vec<((i32, i32), (i32, i32))> = Vec::new();
             match plan {
-                Plan::Go(rest) => {
+                Plan::Go(rest) | Plan::Jump(rest) => {
                     let mut at = piece.cm;
                     for q in rest {
                         legs.push((at, (q.x(), q.y())));
@@ -968,13 +984,17 @@ impl App {
         if self.anim.is_some() {
             return;
         }
-        let Some(route) = self.board.route(&self.scene, i, goal) else {
+        let Some(route) = self.board.route_with(&self.scene, i, goal, self.jump) else {
             return;
         };
         let ok = route.confirmable();
         self.goal = Some(goal);
         if ok {
-            self.set_plan(i, Some(Plan::Go(route.points[1..].to_vec())));
+            let plan = match &route.jump {
+                Some(j) => Plan::Jump(j.path[1..].to_vec()),
+                None => Plan::Go(route.points[1..].to_vec()),
+            };
+            self.set_plan(i, Some(plan));
             self.orders += 1;
             self.plans_dirty = true;
         }
@@ -1006,6 +1026,16 @@ impl App {
         self.plans[i] = plan;
     }
 
+    /// Liga ou desliga "saltar para baixo": a régua refaz o caminho até o ponteiro.
+    fn toggle_jump(&mut self) {
+        self.jump = !self.jump;
+        if let Some(el) = &self.jump_el {
+            let _ = el.set_attribute("aria-pressed", if self.jump { "true" } else { "false" });
+        }
+        self.route_dirty = true;
+        self.request();
+    }
+
     /// Tira a ordem da peça escolhida.
     fn drop_order(&mut self) {
         if let Some(i) = self.scene.selected
@@ -1025,6 +1055,26 @@ impl App {
         self.ticks += 1;
         if let Some(el) = &self.tick_el {
             el.set_text_content(Some(&format!("Tick {}", self.ticks)));
+        }
+        // o registro: quem saltou e a altura da queda (sem dano: a queda é do motor de regras)
+        self.falls = moves
+            .iter()
+            .filter_map(|m| Some((m.piece, m.fall?)))
+            .collect();
+        if let Some(el) = &self.log_el {
+            let text = self
+                .falls
+                .iter()
+                .map(|&(i, cm)| {
+                    let name = self.scene.pieces.get(i).map_or("", |p| p.name.as_str());
+                    format!(
+                        "{name} saltou para baixo: queda de {} m.",
+                        crate::num::comma(f64::from(cm) / 100.0, 1)
+                    )
+                })
+                .collect::<Vec<_>>()
+                .join(" ");
+            el.set_text_content(Some(&text));
         }
         let far = moves
             .iter()
@@ -1584,6 +1634,11 @@ impl App {
             match self.route.as_ref().map(|r| r.outcome) {
                 Some(board::Outcome::Ok) => "1",
                 Some(board::Outcome::Over) => "aviso",
+                Some(board::Outcome::Jump) => {
+                    let over = self.route.as_ref().and_then(|r| r.cost).unwrap_or(0)
+                        > u64::from(scene::STEP_CM.unsigned_abs()) * 1000;
+                    if over { "aviso" } else { "1" }
+                }
                 _ => "0",
             }
         };
@@ -1654,13 +1709,27 @@ impl App {
                     board::Outcome::NoRoom(_) => "sem_lugar",
                     board::Outcome::NoPath => "sem_caminho",
                     board::Outcome::Climb(_) => "subida_recusada",
+                    board::Outcome::Jump => "salto",
                 };
+                let jump = r.jump.as_ref().map_or_else(
+                    || "null".to_owned(),
+                    |j| {
+                        format!(
+                            "{{\"queda\":{},\"pouso\":[{},{}],\"beira\":[{},{}]}}",
+                            j.down.height,
+                            j.down.land.x(),
+                            j.down.land.y(),
+                            j.down.edge.x(),
+                            j.down.edge.y()
+                        )
+                    },
+                );
                 let last = r
                     .points
                     .last()
                     .map_or_else(|| "null".to_owned(), |p| format!("[{},{}]", p.x(), p.y()));
                 format!(
-                    "{{\"resultado\":\"{outcome}\",\"pontos\":{},\"ate\":{last},\"comprimento\":{},\"custo\":{},\"subida\":{},\"regua\":\"{}\"}}",
+                    "{{\"resultado\":\"{outcome}\",\"pontos\":{},\"ate\":{last},\"comprimento\":{},\"custo\":{},\"subida\":{},\"salto\":{jump},\"regua\":\"{}\"}}",
                     r.points.len(),
                     r.length,
                     r.cost.map_or_else(|| "null".to_owned(), |c| c.to_string()),
@@ -1694,7 +1763,7 @@ impl App {
             .filter_map(|(i, p)| Some((i, p.as_ref()?)))
             .map(|(i, p)| {
                 let what = match p {
-                    Plan::Go(rest) => format!(
+                    Plan::Go(rest) | Plan::Jump(rest) => format!(
                         "\"pontos\":[{}]",
                         rest.iter()
                             .map(|q| format!("[{},{}]", q.x(), q.y()))
@@ -1737,6 +1806,12 @@ impl App {
                 .join(",")
         };
         let (seen0, seen1) = (flags(0), flags(1));
+        let falls = self
+            .falls
+            .iter()
+            .map(|(i, cm)| format!("[{i},{cm}]"))
+            .collect::<Vec<_>>()
+            .join(",");
         // quem vê quem, peça a peça: uma linha de 0 e 1 por peça
         let n = self.scene.pieces.len();
         let pairs = (0..n)
@@ -1795,7 +1870,7 @@ impl App {
              \"rota\":{route},\"lado\":{side},\"andando\":{},\"ordens\":{},\"pecas_cm\":[{cms}],\"pecas_dir\":[{dirs}],\"rota_ms\":[{},{}],\
              \"tick\":{},\"planos\":[{plans}],\"corpos\":[{bodies}],\"area\":{area},\"vistas\":[[{seen0}],[{seen1}]],\
              \"visao\":{{\"pares\":{},\"raios\":{},\"ms\":{},\"vezes\":{},\"nevoa\":[{},{},{}]}},\
-             \"cena\":\"{}\",\"mapa_cm\":[{},{}],\"muros\":[{},{}],\"veem\":[{pairs}],\"pes_cm\":[{feet}]}}",
+             \"cena\":\"{}\",\"mapa_cm\":[{},{}],\"muros\":[{},{}],\"veem\":[{pairs}],\"pes_cm\":[{feet}],\"saltar\":{},\"quedas\":[{falls}]}}",
             self.stats.frames,
             self.stats.calls,
             self.stats.draws,
@@ -1846,6 +1921,7 @@ impl App {
             libm::roundf(self.scene.height * 100.0) as i32,
             self.scene.walls.len(),
             self.scene.walls.iter().filter(|w| w.hides).count(),
+            self.jump,
         )
     }
 }
