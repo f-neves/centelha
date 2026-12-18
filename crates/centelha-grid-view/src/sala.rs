@@ -24,6 +24,7 @@ use centelha_grid::GridError;
 use centelha_grid::ground::{Slope as GroundSlope, Support};
 use centelha_grid::map::{Map, RegionKind};
 
+use crate::doors::Doors;
 use crate::scene::{self, Art, CLOSE_REACH_CM, Region, Scene, Slope, Wall};
 
 /// O texto do mapa da sala, embutido no pacote.
@@ -268,10 +269,13 @@ pub fn from_map(map: &Map, arts: &[Art]) -> Scene {
         .walls()
         .iter()
         .zip(map.hides())
-        .map(|(w, &hides)| {
+        .enumerate()
+        .map(|(i, (w, &hides))| {
             let (a, b) = ((m(w.a().x()), m(w.a().y())), (m(w.b().x()), m(w.b().y())));
             let floor = scene::height_at(&regions, (a.0 + b.0) * 0.5, (a.1 + b.1) * 0.5);
-            let tall = if hides { WALL_H } else { LOW_WALL_H };
+            // a porta e a janela têm a altura do muro alto, abertas ou fechadas; o muro que não tapa é uma grade
+            let opening = map.openings().iter().any(|o| o.wall() == i);
+            let tall = if hides || opening { WALL_H } else { LOW_WALL_H };
             let (bottom, top) = match w.heights() {
                 None => (floor, floor + tall),
                 Some((lo, hi)) => {
@@ -361,6 +365,7 @@ pub fn from_map(map: &Map, arts: &[Art]) -> Scene {
         selected,
         hovered: None,
         ground: Some(ground),
+        doors: Some(Doors::new(map)),
     };
     // o pé de cada peça pelo chão do motor
     for i in 0..s.pieces.len() {
@@ -397,23 +402,15 @@ mod tests {
     /// Os muros que tapam saem de duas fontes, a cena (em metros, desenhada) e o `Map`: as duas têm de dar os
     /// mesmos muros do motor, ponta a ponta e na espessura.
     #[test]
-    fn the_board_walls_that_hide_are_the_maps() {
+    fn the_board_walls_are_the_maps() {
         let map = Map::from_json(MAP_JSON).expect("mapa");
-        let want: Vec<_> = map
-            .walls()
-            .iter()
-            .zip(map.hides())
-            .filter(|&(_, &h)| h)
-            .map(|(w, _)| (w.a(), w.b(), w.thickness(), w.heights()))
-            .collect();
+        let ends = |ws: &[centelha_grid::path::Wall]| -> Vec<_> {
+            ws.iter().map(|w| (w.a(), w.b(), w.thickness())).collect()
+        };
         let s = from_map(&map, &arts(10));
         let b = Board::new(&s);
-        let got: Vec<_> = b
-            .scene_walls()
-            .iter()
-            .map(|w| (w.a(), w.b(), w.thickness(), w.heights()))
-            .collect();
-        assert_eq!(got, want);
+        // sem mexer em porta, o que barra é o `path_walls` do motor, na mesma ordem (o `Blocker::Wall` conta nela)
+        assert_eq!(ends(b.walls()), ends(&map.path_walls()));
     }
 
     #[test]
@@ -434,9 +431,6 @@ mod tests {
         assert_eq!(s.difficult.len(), 3);
         assert_eq!(s.pieces.len(), PIECES.len());
         assert_eq!(s.selected, Some(0));
-        // os muros que tapam são os da visão; o que não tapa só barra o caminho
-        let b = Board::new(&s);
-        assert_eq!(b.scene_walls().len(), 8);
         // os níveis: o palco a 1 m, a plataforma a 3 m, a rampa de 0 a 1 m ao longo de x e a escada ao longo de z
         let h = |x: f32, z: f32| scene::height_at(&s.regions, x, z);
         assert_eq!((h(18.0, 12.0), h(17.0, 2.0), h(5.0, 5.0)), (1.0, 3.0, 0.0));

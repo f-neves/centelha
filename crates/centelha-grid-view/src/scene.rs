@@ -11,6 +11,7 @@ use centelha_grid::elevation::FLY_MIN_CM;
 use centelha_grid::ground::{Ground, Support};
 use centelha_grid::sight::lying_height;
 
+use crate::doors::{Doors, Look};
 use crate::math::{Vec3, clamp, cos, sin, sqrt};
 
 /// O tamanho do mapa, em metros.
@@ -241,9 +242,35 @@ pub struct Scene {
     /// O chão do motor (CB10), quando a cena vem de um mapa com altura. Sem ele (a cena de carga), o chão do
     /// motor é plano, e a altura das regiões é só desenho.
     pub ground: Option<Ground>,
+    /// As portas e as janelas do mapa (G015), com o estado de agora e o modo da tela. Sem elas (a cena de
+    /// carga), todo muro barra e o `hides` de cada um diz se tapa.
+    pub doors: Option<Doors>,
 }
 
 impl Scene {
+    /// O muro `i` da cena como o desenho e o clique o veem: a porta aberta é a folha girada na dobradiça (a ponta
+    /// `a`), do comprimento do vão, para o lado de `-normal`; o resto é o próprio muro.
+    pub fn drawn_wall(&self, i: usize) -> Option<Wall> {
+        let w = *self.walls.get(i)?;
+        let look = self.doors.as_ref().map_or(Look::Stone, |d| d.look(i));
+        Some(match look {
+            Look::DoorOpen => {
+                let (dx, dz) = (w.b.0 - w.a.0, w.b.1 - w.a.1);
+                Wall {
+                    b: (w.a.0 + dz, w.a.1 - dx),
+                    thickness: DOOR_LEAF_M,
+                    ..w
+                }
+            }
+            _ => w,
+        })
+    }
+
+    /// O que o desenho mostra do muro `i`.
+    pub fn look(&self, i: usize) -> Look {
+        self.doors.as_ref().map_or(Look::Stone, |d| d.look(i))
+    }
+
     /// O pé no chão, em metros, do ponto em centímetros: a altura pelo chão do motor (`floor_at`), se houver;
     /// senão, pela região mais alta do desenho.
     pub fn foot(&self, cm: (i32, i32)) -> Vec3 {
@@ -257,6 +284,9 @@ impl Scene {
         }
     }
 }
+
+/// A espessura da folha da porta aberta no desenho, em metros.
+pub const DOOR_LEAF_M: f32 = 0.06;
 
 /// Um gerador simples e fixo (LCG de 32 bits): a mesma cena em toda máquina.
 #[derive(Debug)]
@@ -674,6 +704,7 @@ pub fn fixed(count: usize, arts: &[Art]) -> Scene {
         selected: (count > 0).then_some(0),
         hovered: None,
         ground: None,
+        doors: None,
     }
 }
 
@@ -695,6 +726,7 @@ pub fn single_card(art: &Art) -> Scene {
         selected: None,
         hovered: None,
         ground: None,
+        doors: None,
     }
 }
 

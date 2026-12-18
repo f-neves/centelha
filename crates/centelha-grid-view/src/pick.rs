@@ -14,8 +14,9 @@ use crate::scene::{Region, Scene, Wall};
 pub enum Hit {
     /// O cartão da peça de índice `usize`.
     Piece(usize),
-    /// Um muro: nada a escolher.
-    Wall,
+    /// O muro de índice `usize` em `Scene::walls`, como desenhado (a porta aberta é a folha): só a porta faz
+    /// algo com o clique (G015).
+    Wall(usize),
     /// O chão, no ponto `(x, z)` em centímetros inteiros, na altura `y` (metros).
     Floor { x_cm: i32, z_cm: i32, y: f32 },
 }
@@ -113,8 +114,10 @@ pub fn pick(scene: &Scene, ray: &Ray, right: Vec3) -> Option<Hit> {
             Hit::Piece(i),
         );
     }
-    for w in &scene.walls {
-        take(ray_wall(ray, w), Hit::Wall);
+    for i in 0..scene.walls.len() {
+        if let Some(w) = scene.drawn_wall(i) {
+            take(ray_wall(ray, &w), Hit::Wall(i));
+        }
     }
     for r in &scene.regions {
         if let Some(t) = ray_region(ray, r) {

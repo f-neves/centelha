@@ -62,7 +62,9 @@ pub fn floor(scene: &Scene) -> (Bytes, i32) {
     (b, n as i32)
 }
 
-fn wall_box(b: &mut Bytes, w: &Wall) {
+/// A caixa do muro. `look` é o código do material ([`crate::doors::Look::code`]): vai somado ao dobro na luz, e
+/// o shader separa os dois (a luz fica abaixo de 2).
+fn wall_box(b: &mut Bytes, w: &Wall, look: f32) {
     let (dx, dz) = (w.b.0 - w.a.0, w.b.1 - w.a.1);
     let len = crate::math::sqrt(dx * dx + dz * dz).max(1e-6);
     let (ux, uz) = (dx / len, dz / len);
@@ -80,7 +82,7 @@ fn wall_box(b: &mut Bytes, w: &Wall) {
     };
     let mut quad = |q: [Vec3; 4], light: f32| {
         for i in [0, 1, 2, 0, 2, 3] {
-            b.v3(q[i]).f(light);
+            b.v3(q[i]).f(light + 2.0 * look);
         }
     };
     quad([a0 + up, b0 + up, b1 + up, a1 + up], 1.0);
@@ -90,12 +92,18 @@ fn wall_box(b: &mut Bytes, w: &Wall) {
     quad([b0, b1, b1 + up, b0 + up], side(ux, uz));
 }
 
-/// Os muros e as faces das plataformas: caixas sem a tampa de baixo, 10 triângulos cada.
+/// Os muros e as faces das plataformas: caixas sem a tampa de baixo, 10 triângulos cada. A porta, a janela e a
+/// porta secreta (no modo Mestre) levam o material próprio, e a porta aberta é a folha girada (G015).
 pub fn walls(scene: &Scene) -> (Bytes, i32) {
     let count = scene.walls.len() + scene.sides.len();
     let mut b = Bytes::with_capacity(count * 30 * 16);
-    for w in scene.walls.iter().chain(&scene.sides) {
-        wall_box(&mut b, w);
+    for i in 0..scene.walls.len() {
+        if let Some(w) = scene.drawn_wall(i) {
+            wall_box(&mut b, &w, scene.look(i).code());
+        }
+    }
+    for w in &scene.sides {
+        wall_box(&mut b, w, 0.0);
     }
     (b, (count * 30) as i32)
 }

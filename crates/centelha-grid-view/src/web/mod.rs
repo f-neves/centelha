@@ -35,6 +35,9 @@ use centelha_grid::ground::Support;
 use self::gl::{Aa, Renderer};
 use crate::board::{self, Board, Route};
 use crate::camera::{Camera, FOV_DEG, radians};
+use centelha_grid::map::OpeningKind;
+
+use crate::doors::{Door, Doors};
 use crate::elevation;
 use crate::ids;
 use crate::math::Vec3;
@@ -275,6 +278,11 @@ struct App {
     jump: bool,
     jump_el: Option<Element>,
     plummet_el: Option<Element>,
+    as_player_el: Option<Element>,
+    reveal_el: Option<Element>,
+    /// Quantas vezes as portas mudaram as listas do motor, e quanto levou a última vez, em ms (G015).
+    door_changes: u32,
+    door_ms: f64,
     /// O registro do último Tick e as quedas dele (peça, cm).
     log_el: Option<Element>,
     falls: Vec<(usize, i32)>,
@@ -507,6 +515,10 @@ pub fn start() {
         jump: false,
         jump_el: by_id(&doc, ids::JUMP),
         plummet_el: by_id(&doc, ids::PLUMMET),
+        as_player_el: by_id(&doc, ids::AS_PLAYER),
+        reveal_el: by_id(&doc, ids::REVEAL),
+        door_changes: 0,
+        door_ms: 0.0,
         log_el: by_id(&doc, ids::LOG),
         falls: Vec::new(),
         ruler_el: by_id(&doc, ids::RULER).and_then(|e| e.dyn_into::<HtmlElement>().ok()),
@@ -806,6 +818,18 @@ fn wire(doc: &Document, canvas: &HtmlCanvasElement) {
             with(App::toggle_plummet);
         });
     }
+    if let Some(btn) = by_id(doc, ids::AS_PLAYER) {
+        let t: &web_sys::EventTarget = btn.as_ref();
+        listen(t, "click", true, |_: web_sys::Event| {
+            with(App::toggle_as_player);
+        });
+    }
+    if let Some(btn) = by_id(doc, ids::REVEAL) {
+        let t: &web_sys::EventTarget = btn.as_ref();
+        listen(t, "click", true, |_: web_sys::Event| {
+            with(App::reveal);
+        });
+    }
     if let Some(btn) = by_id(doc, ids::MEASURE) {
         let t: &web_sys::EventTarget = btn.as_ref();
         listen(t, "click", true, |_: web_sys::Event| {
@@ -841,6 +865,24 @@ fn expose(win: &Window) {
     });
     let _ = Reflect::set(&obj, &JsValue::from_str("peca"), peca.as_ref());
     peca.forget();
+    // `muro(i)`: o meio do muro `i` como desenhado (a porta aberta é a folha), na metade da altura (G015)
+    let muro = Closure::<dyn Fn(u32) -> String>::new(|i: u32| {
+        with(|a| {
+            a.scene.drawn_wall(i as usize).map_or_else(
+                || "null".to_owned(),
+                |w| {
+                    a.screen_json(Vec3::new(
+                        (w.a.0 + w.b.0) * 0.5,
+                        w.base + w.height * 0.5,
+                        (w.a.1 + w.b.1) * 0.5,
+                    ))
+                },
+            )
+        })
+        .unwrap_or_default()
+    });
+    let _ = Reflect::set(&obj, &JsValue::from_str("muro"), muro.as_ref());
+    muro.forget();
     let _ = Reflect::set(win, &JsValue::from_str("centelhaGrid"), &obj);
 }
 
@@ -1101,6 +1143,60 @@ impl App {
                 if self.board.plummet { "true" } else { "false" },
             );
         }
+        self.request();
+    }
+
+    /// Liga ou desliga "Ver como jogador" (G015): as listas saem da versão do mapa dos jogadores.
+    fn toggle_as_player(&mut self) {
+        let Some(d) = self.scene.doors.as_mut() else {
+            return;
+        };
+        let on = !d.as_player();
+        d.set_as_player(on);
+        if let Some(el) = &self.as_player_el {
+            let _ = el.set_attribute("aria-pressed", if on { "true" } else { "false" });
+        }
+        self.doors_changed();
+    }
+
+    /// O Mestre revela a porta secreta (G015): para os jogadores, ela vira porta comum.
+    fn reveal(&mut self) {
+        if self.scene.doors.as_mut().is_some_and(Doors::reveal_all) {
+            self.doors_changed();
+        }
+    }
+
+    /// As portas mudaram (estado, modo ou revelação): refaz uma vez as listas do motor, a visão, a névoa e o
+    /// desenho dos muros, e a régua refaz o caminho.
+    fn doors_changed(&mut self) {
+        let t = self.perf.now();
+        self.board = self.board.rebuilt(&self.scene);
+        self.vision.set_sight(self.board.sight().clone());
+        self.board.set_seen(0, self.vision.seen_by(0));
+        self.board.set_seen(1, self.vision.seen_by(1));
+        if let Some(r) = self.r.as_mut() {
+            r.set_walls(&self.scene);
+            if let Err(e) = r.set_fog(&self.scene, &self.vision.fog()) {
+                show_error(self.error_el.as_ref(), &e);
+            }
+        }
+        if let Some(el) = &self.reveal_el {
+            let can = self
+                .scene
+                .doors
+                .as_ref()
+                .is_some_and(|d| !d.as_player() && d.doors().iter().any(Door::hidden));
+            if can {
+                let _ = el.remove_attribute("disabled");
+            } else {
+                let _ = el.set_attribute("disabled", "");
+            }
+        }
+        self.door_changes += 1;
+        self.door_ms = self.perf.now() - t;
+        self.route_dirty = true;
+        self.area_dirty = true;
+        self.refresh_side();
         self.request();
     }
 
@@ -1382,7 +1478,10 @@ impl App {
                     self.order(g);
                 }
             }
-            Some(Hit::Wall) | None => {}
+            Some(Hit::Wall(i)) if self.scene.doors.as_mut().is_some_and(|d| d.toggle(i)) => {
+                self.doors_changed();
+            }
+            Some(Hit::Wall(_)) | None => {}
         }
         if let Some(m) = self.meas.as_mut() {
             m.clicked();
@@ -1940,6 +2039,28 @@ impl App {
                 .join(",")
         };
         let (seen0, seen1) = (flags(0), flags(1));
+        // as aberturas: [muro, "porta" ou "janela", aberta, secreta, revelada, pode abrir agora]
+        let doors = self.scene.doors.as_ref().map_or_else(String::new, |d| {
+            d.doors()
+                .iter()
+                .map(|o| {
+                    format!(
+                        "[{},\"{}\",{},{},{},{}]",
+                        o.wall,
+                        if o.kind == OpeningKind::Door {
+                            "porta"
+                        } else {
+                            "janela"
+                        },
+                        o.is_open(),
+                        o.secret,
+                        o.revealed,
+                        d.can_toggle(o.wall)
+                    )
+                })
+                .collect::<Vec<_>>()
+                .join(",")
+        });
         let high = self
             .high
             .map_or_else(|| "null".to_owned(), |h| h.to_string());
@@ -2026,7 +2147,8 @@ impl App {
              \"tick\":{},\"planos\":[{plans}],\"corpos\":[{bodies}],\"area\":{area},\"vistas\":[[{seen0}],[{seen1}]],\
              \"visao\":{{\"pares\":{},\"raios\":{},\"ms\":{},\"vezes\":{},\"nevoa\":[{},{},{}]}},\
              \"cena\":\"{}\",\"mapa_cm\":[{},{}],\"muros\":[{},{}],\"veem\":[{pairs}],\"pes_cm\":[{feet}],\"saltar\":{},\"quedas\":[{falls}],\"nao_age\":{},\"terreno_alto\":{high},\"faixas\":[{bands}],\
-             \"alvo\":{aim},\"alvo_ms\":{},\"alvo_consultas\":{}}}",
+             \"alvo\":{aim},\"alvo_ms\":{},\"alvo_consultas\":{},\"portas\":[{doors}],\"ver_jogador\":{},\"barram\":{},\
+             \"portas_mudancas\":{},\"portas_ms\":{}}}",
             self.stats.frames,
             self.stats.calls,
             self.stats.draws,
@@ -2081,6 +2203,10 @@ impl App {
             self.board.plummet,
             fixed(self.target_ms, 3),
             self.target_queries,
+            self.scene.doors.as_ref().is_some_and(Doors::as_player),
+            self.board.walls().len(),
+            self.door_changes,
+            fixed(self.door_ms, 2),
         )
     }
 }

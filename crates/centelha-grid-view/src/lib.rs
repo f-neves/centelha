@@ -6,6 +6,7 @@
 
 pub mod board;
 pub mod camera;
+pub mod doors;
 pub mod elevation;
 pub mod fog;
 pub mod math;
@@ -37,6 +38,10 @@ pub mod ids {
     pub const JUMP: &str = "grid-saltar";
     /// O interruptor de teste "Não pode agir" (G014): o salto vira Despencar.
     pub const PLUMMET: &str = "grid-nao-age";
+    /// O interruptor de teste "Ver como jogador" (G015): a tela usa a versão do mapa dos jogadores.
+    pub const AS_PLAYER: &str = "grid-ver-jogador";
+    /// O botão do Mestre que revela a porta secreta (G015).
+    pub const REVEAL: &str = "grid-revelar";
     /// O registro do último Tick: quem saltou e a altura da queda.
     pub const LOG: &str = "grid-registro";
     /// O modo do clique em outra peça: ir (escolhe), ir de encontro, seguir.
