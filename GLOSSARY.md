@@ -78,6 +78,9 @@ Estado: **aprovado em 25/11/2026; é regra.** Identificador de termo do jogo sai
 | descida (andando) | `step_down_cm` | | a maior descida que ainda é andar; acima, é salto (R73) |
 | saltar para baixo | `JumpDown` / `check_climb_jump` | | a descida maior que `step_down_cm` (ver descida, acima), declarada na ordem: beira, pouso e altura; o salto encerra o Tick (fatia 5c) |
 | declarar o salto | `jump` (na ordem) | | em `GoTo`, `GoAlong` e `Approach`; sem ele, a descida grande é barrada como antes |
+| Cair, dano da queda | `fall`, `table_damage` | | a tabela de Cair do livro (`FALL_TABLE`), em cm; o dano é bruto, sem a Absorção |
+| Amortecer | `cushion`, `CushionRoll` (`NotRolled`, `Failed`, `Success`) | | a Reflexiva da queda: `cushioned_damage`; `CUSHION_*` são os números do livro |
+| teto da queda | `FALL_DAMAGE_CEILING` | | o "teto em 355" do livro |
 | altura da queda | `fall_height` | | só a medida; o dano é do motor de regras |
 | apoio (bípede, quadrúpede, outro) | `Support` (`Biped`, `Quadruped`, `Other`) | | `corpo.apoio` da ficha de criatura |
 | custo da subida | `climb_cost` | | k vezes o que sobe; k = 2, ou 1,5 no quadrúpede (R74, R75) |
