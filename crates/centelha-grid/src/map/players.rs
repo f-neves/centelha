@@ -1,0 +1,211 @@
+//! A versão do mapa para os jogadores (CB12, R63, pergunta 116).
+//!
+//! O mapa sai em duas versões: a do Mestre, completa, e a dos jogadores, que é a que vai ao navegador deles. Na
+//! dos jogadores a porta secreta chega como um muro comum: sem `tipo`, `estado`, `secreta` nem `quem_abre`, com
+//! `tapa: true`. As outras aberturas (a porta que todos veem e a janela) seguem como estão, com o `quem_abre`
+//! que diz a quem a tela deixa tentar abrir. Revelar a porta secreta é um evento da mesa, que manda o trecho
+//! novo; o estado das portas na partida é da mesa, não do mapa.
+//!
+//! **A parede não chega partida.** A porta secreta é um trecho próprio da lista de muros, e só a chave não
+//! esconderia onde ela está: a parede chegaria em três pedaços retos, e o do meio com a largura de uma porta.
+//! Por isso a versão dos jogadores junta o trecho da porta secreta com o vizinho que continua a mesma reta,
+//! encosta na ponta dele e tem a mesma espessura, a mesma base e o mesmo topo e o mesmo `tapa`, de cada lado.
+//! O trecho que sai vale a união dos pedaços (o muro é medido por distância ao eixo, e a união de eixos
+//! contíguos na mesma reta dá o mesmo muro), tem a direção do primeiro pedaço que não é porta secreta, e fica
+//! na posição do primeiro pedaço. Os índices dos muros mudam por isso: `for_players_with_origin` devolve, para
+//! cada muro da versão dos jogadores, os índices dos muros do Mestre que ele cobre, e é por essa lista que a
+//! mesa traduz os estados das portas à vista e o evento de revelar.
+//!
+//! **O limite:** o que a junção não alcança continua dizendo onde a porta está. A porta sem vizinho que sirva
+//! (na ponta da parede, ou entre dois pedaços de espessura, altura ou `tapa` diferentes) fica como um trecho
+//! sozinho, do tamanho da porta; o editor deve cortar a parede em trechos regulares, ou deixar a porta secreta
+//! entre pedaços iguais. Um lado sem vizinho compatível não impede a junção do outro lado.
+
+use super::{Map, Opening};
+use crate::geometry::Point;
+use crate::path::Wall;
+
+/// Se `w` continua `s` a partir da ponta `end` de `s`: encosta nela, na mesma reta, e segue para o lado oposto.
+fn continues(s: &Wall, end: Point, w: &Wall) -> bool {
+    let far_s = if s.a() == end { s.b() } else { s.a() };
+    let far_w = if w.a() == end {
+        w.b()
+    } else if w.b() == end {
+        w.a()
+    } else {
+        return false;
+    };
+    let d = |p: Point, q: Point| {
+        (
+            i64::from(p.x()) - i64::from(q.x()),
+            i64::from(p.y()) - i64::from(q.y()),
+        )
+    };
+    let ((ux, uy), (vx, vy)) = (d(far_s, end), d(far_w, end));
+    ux * vy - uy * vx == 0 && ux * vx + uy * vy < 0
+}
+
+/// A raiz do conjunto de `i` (a menor das raízes que o conjunto já teve).
+fn root(parent: &mut [usize], mut i: usize) -> usize {
+    while let Some(&p) = parent.get(i) {
+        if p == i {
+            break;
+        }
+        i = p;
+    }
+    i
+}
+
+impl Map {
+    /// A versão do mapa para os jogadores (CB12): cada porta secreta vira um muro comum, que tapa, junto com
+    /// os vizinhos que continuam a parede (veja o módulo). O resto fica como está. Num mapa sem porta secreta,
+    /// o resultado é igual ao mapa. Os índices dos muros só mudam onde houve junção:
+    /// `for_players_with_origin` diz como.
+    pub fn for_players(&self) -> Self {
+        self.for_players_with_origin().0
+    }
+
+    /// A versão dos jogadores e, para cada muro dela, os índices dos muros do Mestre que ele cobre, em ordem
+    /// (um só, fora onde a porta secreta juntou pedaços). Quem guarda os estados das portas pelo índice do
+    /// Mestre traduz por aqui: uma porta à vista cobre sempre um muro só.
+    pub fn for_players_with_origin(&self) -> (Self, Vec<Vec<usize>>) {
+        let mut players = self.clone();
+        let secret: Vec<usize> = self
+            .openings
+            .iter()
+            .filter(|o| o.secret())
+            .map(Opening::wall)
+            .collect();
+        players.openings.retain(|o| !o.secret());
+        let n = self.walls.len();
+        if secret.is_empty() {
+            return (players, (0..n).map(|i| vec![i]).collect());
+        }
+        let plain = |i: usize| {
+            players
+                .openings
+                .binary_search_by_key(&i, |o| o.wall)
+                .is_err()
+        };
+        // quem se junta a quem: cada ponta de cada porta secreta pega o primeiro vizinho que serve
+        let mut parent: Vec<usize> = (0..n).collect();
+        for &s in &secret {
+            let Some(sw) = self.walls.get(s) else {
+                continue;
+            };
+            for end in [sw.a(), sw.b()] {
+                let next = self.walls.iter().enumerate().find(|&(j, w)| {
+                    j != s
+                        && plain(j)
+                        && self.hides.get(j) == self.hides.get(s)
+                        && (w.thickness, w.base, w.top) == (sw.thickness, sw.base, sw.top)
+                        && continues(sw, end, w)
+                });
+                if let Some((j, _)) = next {
+                    let (rs, rj) = (root(&mut parent, s), root(&mut parent, j));
+                    if let Some(p) = parent.get_mut(rs.max(rj)) {
+                        *p = rs.min(rj);
+                    }
+                }
+            }
+        }
+        // os grupos, na ordem do primeiro pedaço de cada um
+        let mut groups: Vec<Vec<usize>> = Vec::new();
+        let mut group_of_root: Vec<Option<usize>> = vec![None; n];
+        for i in 0..n {
+            let r = root(&mut parent, i);
+            match group_of_root.get(r).copied().flatten() {
+                Some(g) => {
+                    if let Some(group) = groups.get_mut(g) {
+                        group.push(i);
+                    }
+                }
+                None => {
+                    if let Some(slot) = group_of_root.get_mut(r) {
+                        *slot = Some(groups.len());
+                    }
+                    groups.push(vec![i]);
+                }
+            }
+        }
+        let (mut walls, mut hides, mut openings) = (Vec::new(), Vec::new(), Vec::new());
+        for group in &groups {
+            let first = group.first().copied().unwrap_or(0);
+            // a direção é a do primeiro pedaço que não é porta secreta
+            let lead = group
+                .iter()
+                .copied()
+                .find(|i| !secret.contains(i))
+                .unwrap_or(first);
+            if let (Some(&w), Some(&h)) = (self.walls.get(lead), self.hides.get(lead)) {
+                let wall = if group.len() > 1 {
+                    merged(&self.walls, group, w)
+                } else {
+                    w
+                };
+                if let Some(o) = self
+                    .openings
+                    .iter()
+                    .find(|o| o.wall == first && !o.secret())
+                {
+                    openings.push(Opening {
+                        wall: walls.len(),
+                        ..*o
+                    });
+                }
+                walls.push(wall);
+                hides.push(h);
+            }
+        }
+        players.walls = walls;
+        players.hides = hides;
+        players.openings = openings;
+        (players, groups)
+    }
+
+    /// O `mapa.json` da versão dos jogadores, o que vai ao navegador deles: o texto de `for_players` escrito.
+    /// Sem nenhuma abertura sobrando, o arquivo sai na versão 3 (a 4 só existe por causa delas), para a versão
+    /// não dizer que o mapa tinha porta secreta.
+    pub fn players_json(&self) -> String {
+        let players = self.for_players();
+        let version = if players.openings.is_empty() {
+            players.version.min(3)
+        } else {
+            players.version
+        };
+        players.write(version)
+    }
+}
+
+/// O muro que cobre os pedaços do grupo, que estão todos na mesma reta: vai da ponta mais para trás à mais para
+/// a frente na direção de `lead`, com a espessura e as alturas dele.
+fn merged(walls: &[Wall], group: &[usize], lead: Wall) -> Wall {
+    let (o, dx, dy) = (
+        lead.a(),
+        i64::from(lead.b().x()) - i64::from(lead.a().x()),
+        i64::from(lead.b().y()) - i64::from(lead.a().y()),
+    );
+    let along = |p: Point| {
+        (i64::from(p.x()) - i64::from(o.x())) * dx + (i64::from(p.y()) - i64::from(o.y())) * dy
+    };
+    let ends: Vec<Point> = group
+        .iter()
+        .filter_map(|&i| walls.get(i))
+        .flat_map(|w| [w.a(), w.b()])
+        .collect();
+    let back = ends
+        .iter()
+        .copied()
+        .min_by_key(|&p| along(p))
+        .unwrap_or(lead.a());
+    let front = ends
+        .iter()
+        .copied()
+        .max_by_key(|&p| along(p))
+        .unwrap_or(lead.b());
+    Wall {
+        a: back,
+        b: front,
+        ..lead
+    }
+}
