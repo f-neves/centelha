@@ -123,6 +123,21 @@ pub fn size_damage(damage: u32, size: Size) -> u32 {
     u32::try_from(u64::from(damage) * u64::from(num) / u64::from(den)).unwrap_or(u32::MAX)
 }
 
+/// A menor Dificuldade da escada do Amortecer que, superada, faz pousar sem dano a queda de `height_cm` para uma
+/// criatura de Tamanho `size` (sem Circunstância; ela move a escada, e quem chama a aplica). `None` quando a queda
+/// já não dá dano sem jogada (o Minúsculo, ou menos de 2 m). É o menor múltiplo de 5 cujos degraus deixam menos
+/// de 2 m: `5 × floor(altura / 200)`; igualar a Dificuldade ainda é o degrau de baixo.
+pub fn landing_difficulty(height_cm: i32, size: Size) -> Option<i32> {
+    if fall(height_cm, CushionRoll::NotRolled, size).damage == 0 {
+        return None;
+    }
+    // o menor k com altura − k·degrau abaixo da primeira linha (2 m): k = floor((altura − 2 m) / degrau) + 1,
+    // com altura >= 2 m porque há dano; com o degrau de 2 m, é floor(altura / 200)
+    let first = i64::from(FALL_TABLE[0].0);
+    let steps = (i64::from(height_cm) - first).div_euclid(i64::from(CUSHION_STEP_CM)) + 1;
+    i32::try_from(steps * i64::from(CUSHION_STEP_DIFFICULTY)).ok()
+}
+
 /// O resultado da queda.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Fall {
