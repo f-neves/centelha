@@ -86,7 +86,7 @@ impl Vision {
             last_clear: 0,
         };
         for i in 0..n {
-            v.feet[i] = v.floor(v.eyes[i]).saturating_add(v.fly[i]);
+            v.feet[i] = v.foot_of(i);
         }
         v.recompute_all();
         v
@@ -97,6 +97,16 @@ impl Vision {
         match (&self.ground, at) {
             (Some(g), Some(p)) => g.floor_at(p),
             _ => 0,
+        }
+    }
+
+    /// O pé da peça `i`, em cm: no chão, o `floor_at`; quem voa conta do chão exato sob o centro (`surface_ceil`,
+    /// como o motor), mais o quanto voa (o mesmo de `elevation::viewer`).
+    fn foot_of(&self, i: usize) -> i32 {
+        let fly = self.fly.get(i).copied().unwrap_or(0);
+        match (&self.ground, self.eyes.get(i).copied().flatten()) {
+            (Some(g), Some(p)) if fly > 0 => g.surface_ceil(p).saturating_add(fly),
+            _ => self.floor(self.eyes.get(i).copied().flatten()),
         }
     }
 
@@ -133,7 +143,7 @@ impl Vision {
             if let Some(p) = scene.pieces.get(k) {
                 self.eyes[k] = point(p.cm);
                 self.fly[k] = p.fly_cm;
-                self.feet[k] = self.floor(self.eyes[k]).saturating_add(p.fly_cm);
+                self.feet[k] = self.foot_of(k);
                 self.tall[k] = p.body_height();
             }
         }

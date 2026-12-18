@@ -172,12 +172,12 @@ pub enum AreaShape {
 }
 
 impl Piece {
-    /// A altura da peça para a visão, em cm: de pé, a do corpo; caída, a menor medida da ficha (R73, A2).
     /// O pé desenhado sobre o chão `floor` (em metros): o chão mais o quanto a peça voa.
     pub fn lifted(&self, floor: Vec3) -> Vec3 {
         floor + Vec3::new(0.0, self.fly_cm as f32 / 100.0, 0.0)
     }
 
+    /// A altura da peça para a visão, em cm: de pé, a do corpo; caída, a menor medida da ficha (R73, A2).
     pub fn body_height(&self) -> i32 {
         if self.standing {
             self.tall_cm.max(1)

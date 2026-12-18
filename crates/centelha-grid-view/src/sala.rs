@@ -617,6 +617,27 @@ mod tests {
         assert_eq!(texts[14], Some("Rente"));
         assert_eq!(texts[15], Some("No ar"));
         assert!(texts[..14].iter().all(Option::is_none), "{texts:?}");
+        // na rampa, o pé de quem voa conta do chão exato (`surface_ceil`): a 1 cm e a 70 cm segue Rente em todo
+        // ponto (do `floor_at`, que arredonda para baixo, a de 1 cm cairia no chão)
+        let mut s = s;
+        let g = s.ground.clone().expect("chão");
+        let mut odd = 0;
+        for y in (1360..1500).step_by(7) {
+            for x in (1210..1600).step_by(13) {
+                let at = p(x, y);
+                odd += usize::from(g.floor_at(at) != g.surface_ceil(at));
+                s.pieces[14].cm = (x, y);
+                for fly in [1, 70] {
+                    s.pieces[14].fly_cm = fly;
+                    assert_eq!(
+                        band_text(band(&s, &b, 14)),
+                        Some("Rente"),
+                        "({x}, {y}) a {fly} cm"
+                    );
+                }
+            }
+        }
+        assert!(odd > 0, "a rampa devia ter pontos em que o chão arredonda");
     }
 
     #[test]

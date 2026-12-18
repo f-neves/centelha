@@ -8,12 +8,19 @@ use centelha_grid::sight::Viewer;
 use crate::board::{Board, point};
 use crate::scene::{Scene, TOKEN_R_CM};
 
-/// A peça `i` como o motor a lê: o centro e a base, o pé (o chão sob o centro mais o quanto ela voa) e a altura
-/// do corpo.
+/// A peça `i` como o motor a lê: o centro e a base, o pé e a altura do corpo. No chão, o pé é o `floor_at`; quem
+/// voa conta do chão exato sob o centro (`surface_ceil`, como o motor sobe o pé), mais o quanto voa: numa rampa,
+/// o `floor_at` arredonda para baixo e tiraria 1 cm da elevação.
 pub fn viewer(scene: &Scene, board: &Board, i: usize) -> Option<Viewer> {
     let p = scene.pieces.get(i)?;
     let pos = point(p.cm)?;
-    let floor = board.ground().map_or(0, |g| g.floor_at(pos));
+    let floor = board.ground().map_or(0, |g| {
+        if p.fly_cm > 0 {
+            g.surface_ceil(pos)
+        } else {
+            g.floor_at(pos)
+        }
+    });
     Some(Viewer {
         pos,
         radius: TOKEN_R_CM,
