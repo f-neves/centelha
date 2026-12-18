@@ -5712,11 +5712,12 @@ async function checkGridJump({ point, hover, click, ruler, say, STATE, page, tic
   try {
     if (!st) { say(`com o salto ligado, nenhum ponto abaixo da plataforma virou salto: ${JSON.stringify((await page.eval(STATE)).rota)}`); return; }
     const r = await ruler();
-    // a queda pelo motor de regras (G012): a peça 10 é Média, 3 m dão 7 de dano, Caído, e superar D5 pousa sem dano
-    const want = /^salta para baixo: queda de 3,0 m · dano 7 · Caído · D5 pousa sem dano · anda \d+,\d m até o pouso$/;
+    // a queda pelo motor de regras (Quedas, R77): a peça 10 é Média, 3 m pedem D5 para chegar de pé, com 2 de dano
+    // fixo, e 11 chegam sem dano
+    const want = /^salta para baixo: queda de 3,0 m · D5 de pé · 2 · sem dano com 11 · anda \d+,\d m até o pouso$/;
     if (st.rota.salto?.queda !== 300 || !r || !want.test(r.nome) || r.nome !== st.rota.regua || r.ok !== '1') say(`a régua do salto devia mostrar a queda de 3,0 m com o dano: ${JSON.stringify({ rota: st.rota, regua: r })}`);
     const f = st.rota.salto ?? {};
-    if (f.dano !== 7 || f.caido !== true || f.dificuldade !== 5) say(`a queda do salto devia ser dano 7, Caído e D5: ${JSON.stringify(st.rota.salto)}`);
+    if (f.dificuldade !== 5 || f.dados !== 0 || f.fixo !== 2 || f.sem_dano !== 11) say(`a queda do salto devia ser D5, 2 fixos e sem dano com 11: ${JSON.stringify(st.rota.salto)}`);
     const land = st.rota.salto?.pouso;
     if (JSON.stringify(st.rota.ate) !== JSON.stringify(land)) say(`o caminho do salto não termina no pouso: ${JSON.stringify(st.rota)}`);
     await click(at);

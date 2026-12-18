@@ -798,25 +798,25 @@ mod tests {
         let text = b.ruler(&s, &r);
         assert!(
             text.starts_with(
-                "salta para baixo: queda de 3,0 m · dano 7 · Caído · D5 pousa sem dano · anda "
+                "salta para baixo: queda de 3,0 m · D5 de pé · 2 · sem dano com 11 · anda "
             ),
             "{text}"
         );
         assert!(text.ends_with(" m até o pouso"), "{text}");
-        // o dano segue o Tamanho de quem salta, pelo motor: Pequeno ½, Minúsculo nada e de pé
+        // o dano segue o Tamanho de quem salta, pelo motor: Pequeno ½ (os 2 fixos viram 1), Minúsculo nada
         let mut small = s.clone();
         small.pieces[10].size = Size::Small;
         let text = b.ruler(&small, &b.route_with(&small, 10, goal, true).expect("rota"));
         assert!(
             text.starts_with(
-                "salta para baixo: queda de 3,0 m · dano 3 · Caído · D5 pousa sem dano · anda "
+                "salta para baixo: queda de 3,0 m · D5 de pé · 1 · sem dano com 11 · anda "
             ),
             "{text}"
         );
         small.pieces[10].size = Size::Minuscule;
         let text = b.ruler(&small, &b.route_with(&small, 10, goal, true).expect("rota"));
         assert!(
-            text.starts_with("salta para baixo: queda de 3,0 m · dano 0 · anda "),
+            text.starts_with("salta para baixo: queda de 3,0 m · D5 de pé · sem dano · anda "),
             "{text}"
         );
         // o Tick: a peça para no pouso, com a altura da queda, e a ordem acaba
@@ -942,20 +942,42 @@ mod tests {
     #[test]
     fn the_jump_fall_comes_from_the_engine() {
         use crate::board::{fall_text, jump_fall};
-        let f = jump_fall(1000, Size::Medium);
+        use centelha_engine::fall::Damage;
+        // 7 m, o exemplo do livro: Dificuldade 10, 3d6, sem dano com 28
+        let f = jump_fall(700, Size::Medium);
         assert_eq!(
-            (f.fall.damage, f.fall.prone, f.landing),
-            (22, true, Some(25))
+            (f.difficulty, f.damage, f.clean),
+            (Some(10), Damage { dice: 3, flat: 0 }, Some(28))
         );
-        assert_eq!(fall_text(f), "dano 22 · Caído · D25 pousa sem dano");
-        let f = jump_fall(1000, Size::Small);
-        assert_eq!((f.fall.damage, f.fall.prone), (11, true));
-        assert_eq!(fall_text(f), "dano 11 · Caído · D25 pousa sem dano");
-        let f = jump_fall(1000, Size::Minuscule);
-        assert_eq!((f.fall.damage, f.fall.prone, f.landing), (0, false, None));
-        assert_eq!(fall_text(f), "dano 0");
-        // abaixo de 2 m não há dano nem Dificuldade
-        assert_eq!(fall_text(jump_fall(199, Size::Medium)), "dano 0");
+        assert_eq!(fall_text(f), "D10 de pé · 3d6 · sem dano com 28");
+        assert_eq!(
+            fall_text(jump_fall(1000, Size::Medium)),
+            "D25 de pé · 5d6 · sem dano com 55"
+        );
+        // o Tamanho divide os dados: o Pequeno fica com 2d6 e chega sem dano com 4 degraus
+        assert_eq!(
+            fall_text(jump_fall(1000, Size::Small)),
+            "D25 de pé · 2d6 · sem dano com 49"
+        );
+        assert_eq!(
+            fall_text(jump_fall(1000, Size::Minuscule)),
+            "D25 de pé · sem dano"
+        );
+        // os 2 fixos dos 3 m e o valor das grandes alturas
+        assert_eq!(
+            fall_text(jump_fall(300, Size::Medium)),
+            "D5 de pé · 2 · sem dano com 11"
+        );
+        assert_eq!(
+            fall_text(jump_fall(4000, Size::Medium)),
+            "D55 de pé · 81 · sem dano com 217"
+        );
+        // abaixo de 1 m não há teste
+        assert_eq!(
+            fall_text(jump_fall(199, Size::Medium)),
+            "D2 de pé · sem dano"
+        );
+        assert_eq!(fall_text(jump_fall(99, Size::Medium)), "sem teste");
     }
 
     #[test]

@@ -329,78 +329,162 @@
         ]
       },
       {
-        "at": 67,
+        "at": 64,
         "questions": [
-          "R77"
-        ],
-        "before": [
-          {
-            "k": "p",
-            "c": "",
-            "t": "\u0001Modo\u0001 · \u0001nenhum para a queda em si\u0001, que é consequência e não tentativa. O que existe são duas Reflexivas: agarrar a borda antes, e amortecer depois. Quem perdeu o voo tem uma terceira, Recobrar o voo."
-          }
-        ],
-        "after": [
-          {
-            "k": "p",
-            "c": "",
-            "t": "\u0001Modo\u0001 · \u0001nenhum para a queda em si\u0001, que é consequência e não tentativa. O que existe são duas Reflexivas: agarrar a borda antes, e amortecer depois. Quem salta de propósito rola o amortecer ao pousar, como parte do movimento. Quem perdeu o voo tem uma terceira Reflexiva, Recobrar o voo."
-          }
-        ]
-      },
-      {
-        "at": 78,
-        "questions": [
+          "R77",
           178
         ],
         "before": [
           {
             "k": "p",
             "c": "",
-            "t": "Disso sai uma consequência que vale saber antes de rolar qualquer coisa: \u0001cair de mil metros machuca praticamente o mesmo que cair de duzentos.\u0001 Do alto de uma torre para o alto de uma montanha, a diferença é narrativa."
-          }
-        ],
-        "after": [
+            "t": "Quem está Voando \u0001cai\u0001 quando o Efeito, a Arte ou a Técnica acaba, ou quando fica \u0001Atordoado, Paralisado, Imobilizado ou Inconsciente\u0001: esses só caem, sem jogada. A queda é a de \u0001Cair\u0001, pela tabela, na altura da faixa em que estava, que o Mestre diz. Uma ferida na asa fica com o Mestre. Quem tem asas ou o poder ainda ativos e \u0001pode agir\u0001 tem uma Reflexiva: \u0001Recobrar o voo\u0001.",
+            "l": [
+              [
+                "Cair",
+                "regras/acoes-corpo-e-movimento#cair"
+              ],
+              [
+                "Recobrar o voo",
+                "regras/acoes-corpo-e-movimento#recobrar-o-voo--reflexiva"
+              ]
+            ]
+          },
           {
             "k": "p",
             "c": "",
-            "t": "Disso sai uma consequência que vale saber antes de rolar qualquer coisa: \u0001cair de mil metros machuca praticamente o mesmo que cair de trezentos.\u0001 Do alto de uma torre para o alto de uma montanha, a diferença é narrativa."
-          }
-        ]
-      },
-      {
-        "at": 81,
-        "questions": [
-          "R77"
-        ],
-        "before": [
+            "t": "\u0001Carga\u0001: a carga pesada corta o voo (o Efeito Asas diz); quanto, o Mestre decide."
+          },
+          {
+            "k": "h2",
+            "c": "",
+            "t": "Cair"
+          },
+          {
+            "k": "p",
+            "c": "",
+            "t": "\u0001Modo\u0001 · \u0001nenhum para a queda em si\u0001, que é consequência e não tentativa. O que existe são duas Reflexivas: agarrar a borda antes, e amortecer depois. Quem perdeu o voo tem uma terceira, Recobrar o voo."
+          },
+          {
+            "k": "h3",
+            "c": "",
+            "t": "O ar segura, e por isso existe um teto"
+          },
+          {
+            "k": "p",
+            "c": "",
+            "t": "O que machuca não é a altura, é a \u0001velocidade na hora do impacto\u0001. Essa velocidade não cresce para sempre. Um corpo humano em queda descontrolada satura perto de \u000155 m/s\u0001. A partir daí, mais altura quase não acrescenta nada."
+          },
+          {
+            "k": "tr",
+            "c": "",
+            "t": "\u0001Altura\u0001 | \u0001Velocidade ao chegar\u0001"
+          },
+          {
+            "k": "tr",
+            "c": "",
+            "t": "\u00015 m\u0001 | \u000110 m/s\u0001"
+          },
+          {
+            "k": "tr",
+            "c": "",
+            "t": "\u000115 m\u0001 | \u000117 m/s\u0001"
+          },
+          {
+            "k": "tr",
+            "c": "",
+            "t": "\u000130 m\u0001 | \u000123 m/s\u0001"
+          },
+          {
+            "k": "tr",
+            "c": "",
+            "t": "\u000150 m\u0001 | \u000129 m/s\u0001"
+          },
+          {
+            "k": "tr",
+            "c": "",
+            "t": "\u0001100 m\u0001 | \u000138 m/s\u0001"
+          },
+          {
+            "k": "tr",
+            "c": "",
+            "t": "\u0001200 m\u0001 | \u000147 m/s\u0001"
+          },
+          {
+            "k": "tr",
+            "c": "",
+            "t": "\u0001500 m ou mais\u0001 | \u000154 a 55 m/s\u0001"
+          },
+          {
+            "k": "p",
+            "c": "",
+            "t": "Disso sai uma consequência que vale saber antes de rolar qualquer coisa: \u0001cair de mil metros machuca praticamente o mesmo que cair de duzentos.\u0001 Do alto de uma torre para o alto de uma montanha, a diferença é narrativa."
+          },
+          {
+            "k": "h3",
+            "c": "",
+            "t": "O dano"
+          },
+          {
+            "k": "p",
+            "c": "",
+            "t": "\u0001Valor fixo, não jogada.\u0001 O dano vai de 5 a mais de 300, e rolar cem dados não é jogo. A variação de “como você caiu” mora na Reflexiva de amortecer, que é onde ela é interessante."
+          },
           {
             "k": "p",
             "c": "formula",
             "t": "Dano de \u0001Impacto\u0001: o valor da tabela menos a Absorção. A Absorção natural de Impacto é o Vigor (+ Centelha), mais a da armadura."
-          }
-        ],
-        "after": [
+          },
           {
-            "k": "p",
-            "c": "formula",
-            "t": "Dano de \u0001Impacto\u0001: o valor da tabela, na altura que sobra depois do Amortecer, vezes o fator do Tamanho, menos a Absorção. A Absorção natural de Impacto é o Vigor (+ Centelha), mais a da armadura."
-          }
-        ]
-      },
-      {
-        "at": 92,
-        "questions": [
-          "R77"
-        ],
-        "before": [
+            "k": "tr",
+            "c": "",
+            "t": "\u0001Altura\u0001 | \u0001Dano\u0001 | \u0001Altura\u0001 | \u0001Dano\u0001"
+          },
           {
-            "k": "p",
-            "c": "muted",
-            "t": "\u0001Regra de bolso do Mestre:\u0001 até uns 30 metros, dano ≈ altura × 2,2. Acima disso, tabela."
-          }
-        ],
-        "after": [
+            "k": "tr",
+            "c": "",
+            "t": "\u00012 m\u0001 | \u0001\u00015\u0001\u0001 | \u000130 m\u0001 | \u0001\u000163\u0001\u0001"
+          },
+          {
+            "k": "tr",
+            "c": "",
+            "t": "\u00013 m\u0001 | \u0001\u00017\u0001\u0001 | \u000140 m\u0001 | \u0001\u000181\u0001\u0001"
+          },
+          {
+            "k": "tr",
+            "c": "",
+            "t": "\u00015 m\u0001 | \u0001\u000111\u0001\u0001 | \u000150 m\u0001 | \u0001\u000198\u0001\u0001"
+          },
+          {
+            "k": "tr",
+            "c": "",
+            "t": "\u00017 m\u0001 | \u0001\u000116\u0001\u0001 | \u000175 m\u0001 | \u0001\u0001137\u0001\u0001"
+          },
+          {
+            "k": "tr",
+            "c": "",
+            "t": "\u000110 m\u0001 | \u0001\u000122\u0001\u0001 | \u0001100 m\u0001 | \u0001\u0001169\u0001\u0001"
+          },
+          {
+            "k": "tr",
+            "c": "",
+            "t": "\u000112 m\u0001 | \u0001\u000127\u0001\u0001 | \u0001150 m\u0001 | \u0001\u0001221\u0001\u0001"
+          },
+          {
+            "k": "tr",
+            "c": "",
+            "t": "\u000115 m\u0001 | \u0001\u000133\u0001\u0001 | \u0001200 m\u0001 | \u0001\u0001258\u0001\u0001"
+          },
+          {
+            "k": "tr",
+            "c": "",
+            "t": "\u000120 m\u0001 | \u0001\u000143\u0001\u0001 | \u0001300 m ou mais\u0001 | \u0001\u0001304\u0001, teto em \u0001355\u0001\u0001"
+          },
+          {
+            "k": "tr",
+            "c": "",
+            "t": "\u000125 m\u0001 | \u0001\u000153\u0001\u0001 | \u0001\u0001 | \u0001\u0001"
+          },
           {
             "k": "p",
             "c": "muted",
@@ -409,51 +493,59 @@
           {
             "k": "h3",
             "c": "",
-            "t": "O Tamanho"
+            "t": "A altura que mata um não mata outro"
           },
           {
             "k": "p",
             "c": "",
-            "t": "Quanto menor o corpo, menos a queda machuca. O ar freia o bicho pequeno antes que ele pegue velocidade, e o peso que as pernas precisam parar é pouco: o camundongo cai num poço e sai andando. O valor da tabela é multiplicado pelo fator do \u0001Tamanho da postura atual\u0001, arredondando para baixo, antes da Absorção."
+            "t": "Sai sozinho do Vigor, que entra \u0001duas vezes\u0001: nos Pontos de Vida e na Absorção de Impacto."
           },
           {
             "k": "tr",
             "c": "",
-            "t": "\u0001Tamanho\u0001 | \u0001Fator\u0001 | \u0001Queda de 10 m\u0001"
+            "t": "\u0001Quem cai\u0001 | \u0001PV\u0001 | \u0001Absorção\u0001 | \u0001Desmaia a partir de\u0001 | \u0001Morre a partir de\u0001"
           },
           {
             "k": "tr",
             "c": "",
-            "t": "\u0001Minúsculo\u0001 | \u0001\u00010\u0001, nunca toma dano de queda\u0001 | \u00010\u0001"
+            "t": "\u0001Pessoa comum · Vigor 2\u0001 | \u000131\u0001 | \u00012\u0001 | \u0001\u000115 m\u0001\u0001 | \u0001\u000123 m\u0001\u0001"
           },
           {
             "k": "tr",
             "c": "",
-            "t": "\u0001Miúdo\u0001 | \u0001\u0001¼\u0001\u0001 | \u00015\u0001"
+            "t": "\u0001Robusto · Vigor 4\u0001 | \u000137\u0001 | \u00014\u0001 | \u0001\u000119 m\u0001\u0001 | \u0001\u000128 m\u0001\u0001"
           },
           {
             "k": "tr",
             "c": "",
-            "t": "\u0001Pequeno\u0001 | \u0001\u0001½\u0001\u0001 | \u000111\u0001"
+            "t": "\u0001Herói · Vigor 6, Centelha 2\u0001 | \u000143\u0001 | \u00018\u0001 | \u0001\u000124 m\u0001\u0001 | \u0001\u000136 m\u0001\u0001"
           },
           {
             "k": "tr",
             "c": "",
-            "t": "\u0001Médio ou maior\u0001 | \u0001\u00011\u0001\u0001 | \u000122\u0001"
+            "t": "\u0001Colosso · Vigor 6, Centelha 6\u0001 | \u000143\u0001 | \u000112\u0001 | \u0001\u000126 m\u0001\u0001 | \u0001\u000138 m\u0001\u0001"
           },
           {
             "k": "p",
             "c": "",
-            "t": "Os maiores não sofrem mais pela tabela: o peso deles já pesa, mas os Pontos de Vida também crescem."
-          }
-        ]
-      },
-      {
-        "at": 103,
-        "questions": [
-          "R77"
-        ],
-        "before": [
+            "t": "Desmaia é cair a 0 PV (o dano líquido iguala o PV): chegar a Incapacitado normalmente deixa Inconsciente, e as exceções são as Proezas e o Mestre (\u0001Queda e Morte\u0001); morre é chegar a −(PV máximo ÷ 2), como no Cap. IV.",
+            "l": [
+              [
+                "Queda e Morte",
+                "regras/vida-ferimentos-cura#queda-e-morte"
+              ]
+            ]
+          },
+          {
+            "k": "p",
+            "c": "",
+            "t": "E os quinze metros da pessoa comum não são chute: é a altura em que, na vida real, cerca de metade dos adultos morre sem socorro. No jogo, é a altura em que ela cai a 0 PV e desmaia, e a morte vem aos 23. Aos vinte e cinco morrem nove em cada dez, e a tabela concorda."
+          },
+          {
+            "k": "h3",
+            "c": "",
+            "t": "Amortecer · Reflexiva"
+          },
           {
             "k": "p",
             "c": "",
@@ -503,137 +595,27 @@
             "k": "p",
             "c": "",
             "t": "A jogada \u0001salva de verdade entre 7 e 20 metros\u0001, que é a faixa em que a queda decide se você levanta ou apaga: um sucesso empurra 4 m para cima a altura do desmaio e a da morte (a pessoa comum passa de 15 para 19 m e de 23 para 27), e cada Margem mais 3 m. Acima de trinta ela continua empurrando as duas alturas, mas não existe rolar no chão que resolva uma queda de prédio."
-          }
-        ],
-        "after": [
-          {
-            "k": "p",
-            "c": "",
-            "t": "O maior entre Destreza e Vigor + Atletismo, secundária \u0001Ginástica\u0001. A jogada não tem uma Dificuldade só: ela sobe uma escada. \u0001Cada Dificuldade de 5 que o total supera tira 2 metros da queda.\u0001 O que sobra vai à tabela de Dano, lida por interpolação e arredondando para baixo. Se sobrar menos de 2 metros, não há dano. É o que um bom rolamento faz de verdade: alonga a parada em vez de anular a queda, e quem tem mais preparo alonga mais."
           },
           {
-            "k": "tr",
+            "k": "h3",
             "c": "",
-            "t": "\u0001Supera a Dificuldade\u0001 | \u0001Tira da queda\u0001 | \u0001Quem chega lá\u0001"
-          },
-          {
-            "k": "tr",
-            "c": "",
-            "t": "\u00015\u0001 | \u00012 m\u0001 | \u0001Iniciante\u0001"
-          },
-          {
-            "k": "tr",
-            "c": "",
-            "t": "\u000110\u0001 | \u00014 m\u0001 | \u0001Competente\u0001"
-          },
-          {
-            "k": "tr",
-            "c": "",
-            "t": "\u000115\u0001 | \u00016 m\u0001 | \u0001Perito\u0001"
-          },
-          {
-            "k": "tr",
-            "c": "",
-            "t": "\u000120\u0001 | \u00018 m\u0001 | \u0001Mestre\u0001"
-          },
-          {
-            "k": "tr",
-            "c": "",
-            "t": "\u000125\u0001 | \u000110 m\u0001 | \u0001Herói\u0001"
-          },
-          {
-            "k": "tr",
-            "c": "",
-            "t": "\u000130\u0001 | \u000112 m\u0001 | \u0001Semideus\u0001"
+            "t": "Agarrar a borda · Reflexiva"
           },
           {
             "k": "p",
             "c": "",
-            "t": "A escada segue sem teto, de 5 em 5."
+            "t": "Havendo borda, telhado, galho ou corda ao alcance, existe uma \u0001primeira\u0001 Reflexiva, antes da de amortecer. A jogada é Destreza + Atletismo contra \u0001Dificuldade 15\u0001. Passando, a queda não acontece e o personagem fica pendurado."
           },
-          {
-            "k": "p",
-            "c": "",
-            "t": "\u0001Saltar para baixo\u0001 · quem salta de propósito rola a mesma jogada ao pousar, e ela não gasta ação: faz parte do movimento. Por isso quem treinou desce alturas maiores sem se machucar. Um Perito salta 6 metros e pousa de pé."
-          },
-          {
-            "k": "p",
-            "c": "",
-            "t": "\u0001Sobrou dano na tabela, fica Caído\u0001, mesmo que a Absorção o zere. Sem dano, fica de pé."
-          },
-          {
-            "k": "p",
-            "c": "",
-            "t": "Uma queda de 10 metros para um Médio, pelo total da jogada:"
-          },
-          {
-            "k": "tr",
-            "c": "",
-            "t": "\u0001Total\u0001 | \u0001Tira\u0001 | \u0001Sobra\u0001 | \u0001Dano\u0001"
-          },
-          {
-            "k": "tr",
-            "c": "",
-            "t": "\u00013\u0001 | \u0001nada\u0001 | \u000110 m\u0001 | \u000122\u0001"
-          },
-          {
-            "k": "tr",
-            "c": "",
-            "t": "\u00018\u0001 | \u00012 m\u0001 | \u00018 m\u0001 | \u000118\u0001"
-          },
-          {
-            "k": "tr",
-            "c": "",
-            "t": "\u000114\u0001 | \u00014 m\u0001 | \u00016 m\u0001 | \u000113\u0001"
-          },
-          {
-            "k": "tr",
-            "c": "",
-            "t": "\u000119\u0001 | \u00016 m\u0001 | \u00014 m\u0001 | \u00019\u0001"
-          },
-          {
-            "k": "tr",
-            "c": "",
-            "t": "\u000124\u0001 | \u00018 m\u0001 | \u00012 m\u0001 | \u00015\u0001"
-          },
-          {
-            "k": "tr",
-            "c": "",
-            "t": "\u000126\u0001 | \u000110 m\u0001 | \u00010\u0001 | \u00010\u0001"
-          },
-          {
-            "k": "p",
-            "c": "",
-            "t": "Cada degrau empurra 2 metros para cima a altura do desmaio e a da morte. Quem rola 1d6 chega no máximo ao primeiro degrau; um Mestre empurra as duas alturas em 8 metros. Acima de trinta a jogada continua empurrando, mas não existe rolar no chão que resolva uma queda de prédio."
-          }
-        ]
-      },
-      {
-        "at": 115,
-        "questions": [
-          "R77"
-        ],
-        "before": [
           {
             "k": "p",
             "c": "",
             "t": "\u0001Circunstância\u0001 (nas duas Reflexivas) · água funda \u0001−4\u0001, e a partir dali vale Nadar · neve, feno, lama ou copa de árvore \u0001−2\u0001 · pedra, escada ou entulho \u0001+2\u0001 · cair de costas, Surpreso ou Inconsciente \u0001anula as duas\u0001."
-          }
-        ],
-        "after": [
+          },
           {
-            "k": "p",
+            "k": "h3",
             "c": "",
-            "t": "\u0001Circunstância\u0001 (nas duas Reflexivas) · água funda \u0001−4\u0001, e a partir dali vale Nadar · neve, feno, lama ou copa de árvore \u0001−2\u0001 · pedra, escada ou entulho \u0001+2\u0001 · cair de costas, Surpreso ou Inconsciente \u0001anula as duas\u0001. No Amortecer, a Circunstância move a escada inteira: com −2, os degraus ficam em 3, 8, 13, e assim por diante."
-          }
-        ]
-      },
-      {
-        "at": 117,
-        "questions": [
-          "R77"
-        ],
-        "before": [
+            "t": "Recobrar o voo · Reflexiva"
+          },
           {
             "k": "p",
             "c": "",
@@ -644,7 +626,538 @@
           {
             "k": "p",
             "c": "",
-            "t": "Esta Reflexiva vale para quem perdeu o voo, ainda tem as asas ou o poder ativos e \u0001pode agir\u0001. A jogada é \u0001Destreza + Voo\u0001 contra \u0001Dificuldade 10\u0001. Passando, \u0001a queda não acontece\u0001 e o personagem fica pairando. Falhando, cai pela tabela. Quem está Atordoado, Paralisado, Imobilizado ou Inconsciente não rola: só cai."
+            "t": "Quem está Voando \u0001cai\u0001 quando o Efeito, a Arte ou a Técnica acaba, ou quando fica \u0001Atordoado, Paralisado, Imobilizado ou Inconsciente\u0001: esses só caem, sem jogada: \u0001despencam\u0001 (\u0001Quedas\u0001), da altura da faixa em que estavam, que o Mestre diz. Uma ferida na asa fica com o Mestre. Quem tem asas ou o poder ainda ativos e \u0001pode agir\u0001 tem uma Reflexiva: \u0001Recobrar o voo\u0001.",
+            "l": [
+              [
+                "Quedas",
+                "regras/acoes-corpo-e-movimento#quedas"
+              ],
+              [
+                "Recobrar o voo",
+                "regras/acoes-corpo-e-movimento#recobrar-o-voo--reflexiva"
+              ]
+            ]
+          },
+          {
+            "k": "p",
+            "c": "",
+            "t": "\u0001Carga\u0001: a carga pesada corta o voo (o Efeito Asas diz); quanto, o Mestre decide."
+          },
+          {
+            "k": "h2",
+            "c": "",
+            "t": "Quedas"
+          },
+          {
+            "k": "p",
+            "c": "",
+            "t": "\u0001Modo\u0001 · \u0001nenhum para a queda em si\u0001, que é consequência e não tentativa. Há dois casos:"
+          },
+          {
+            "k": "li",
+            "c": "",
+            "t": "\u0001Aterrissar\u0001 · quem cai livre e consciente, com o corpo solto para tentar cair de pé, faz o teste do Aterrissar. Vale para quem salta, escorrega ou é empurrado e tem liberdade no ar."
+          },
+          {
+            "k": "li",
+            "c": "",
+            "t": "\u0001Despencar\u0001 · quem não pode agir (Atordoado, Paralisado, Imobilizado, Inconsciente, dormindo) não testa: toma o dano inteiro e fica sempre \u0001Caído\u0001."
+          },
+          {
+            "k": "p",
+            "c": "",
+            "t": "Antes do chão ainda há duas Reflexivas: Agarrar a borda e, para quem perdeu o voo, Recobrar o voo."
+          },
+          {
+            "k": "h3",
+            "c": "",
+            "t": "O ar segura, e por isso existe um teto"
+          },
+          {
+            "k": "p",
+            "c": "",
+            "t": "O que machuca não é a altura, é a \u0001velocidade na hora do impacto\u0001. Essa velocidade não cresce para sempre. Um corpo humano em queda descontrolada satura perto de \u000155 m/s\u0001. A partir daí, mais altura quase não acrescenta nada."
+          },
+          {
+            "k": "tr",
+            "c": "",
+            "t": "\u0001Altura\u0001 | \u0001Velocidade ao chegar\u0001"
+          },
+          {
+            "k": "tr",
+            "c": "",
+            "t": "\u00015 m\u0001 | \u000110 m/s\u0001"
+          },
+          {
+            "k": "tr",
+            "c": "",
+            "t": "\u000115 m\u0001 | \u000117 m/s\u0001"
+          },
+          {
+            "k": "tr",
+            "c": "",
+            "t": "\u000130 m\u0001 | \u000123 m/s\u0001"
+          },
+          {
+            "k": "tr",
+            "c": "",
+            "t": "\u000150 m\u0001 | \u000129 m/s\u0001"
+          },
+          {
+            "k": "tr",
+            "c": "",
+            "t": "\u0001100 m\u0001 | \u000138 m/s\u0001"
+          },
+          {
+            "k": "tr",
+            "c": "",
+            "t": "\u0001200 m\u0001 | \u000147 m/s\u0001"
+          },
+          {
+            "k": "tr",
+            "c": "",
+            "t": "\u0001500 m ou mais\u0001 | \u000154 a 55 m/s\u0001"
+          },
+          {
+            "k": "p",
+            "c": "",
+            "t": "Disso sai uma consequência que vale saber antes de rolar qualquer coisa: \u0001cair de mil metros machuca praticamente o mesmo que cair de trezentos.\u0001 Do alto de uma torre para o alto de uma montanha, a diferença é narrativa."
+          },
+          {
+            "k": "h3",
+            "c": "",
+            "t": "Aterrissar · Reflexiva"
+          },
+          {
+            "k": "p",
+            "c": "",
+            "t": "O maior entre Destreza e Vigor, mais Atletismo, secundária \u0001Ginástica\u0001. A \u0001penalidade da armadura\u0001 entra no teste: quanto mais pesada a armadura, pior a aterrissagem. A Dificuldade e o dano saem da escada, pela altura da queda; uma altura entre duas linhas usa a linha de baixo."
+          },
+          {
+            "k": "li",
+            "c": "",
+            "t": "\u0001Alcançou a Dificuldade\u0001 · chega de pé. Cada \u00016 acima\u0001 da Dificuldade tira \u00011d6\u0001 do dano."
+          },
+          {
+            "k": "li",
+            "c": "",
+            "t": "\u0001Ficou abaixo\u0001 · toma o dano inteiro e fica \u0001Caído\u0001."
+          },
+          {
+            "k": "tr",
+            "c": "",
+            "t": "\u0001Altura\u0001 | \u0001Dificuldade (de pé)\u0001 | \u0001Dano\u0001"
+          },
+          {
+            "k": "tr",
+            "c": "",
+            "t": "\u00011 m\u0001 | \u00012\u0001 | \u00010\u0001"
+          },
+          {
+            "k": "tr",
+            "c": "",
+            "t": "\u00012 m\u0001 | \u00015\u0001 | \u00010\u0001"
+          },
+          {
+            "k": "tr",
+            "c": "",
+            "t": "\u00013 m\u0001 | \u00015\u0001 | \u00012\u0001"
+          },
+          {
+            "k": "tr",
+            "c": "",
+            "t": "\u00014 m\u0001 | \u000110\u0001 | \u00011d6\u0001"
+          },
+          {
+            "k": "tr",
+            "c": "",
+            "t": "\u00015 m\u0001 | \u000110\u0001 | \u00012d6\u0001"
+          },
+          {
+            "k": "tr",
+            "c": "",
+            "t": "\u00016 m\u0001 | \u000110\u0001 | \u00012d6\u0001"
+          },
+          {
+            "k": "tr",
+            "c": "",
+            "t": "\u00017 m\u0001 | \u000110\u0001 | \u00013d6\u0001"
+          },
+          {
+            "k": "tr",
+            "c": "",
+            "t": "\u00018 m\u0001 | \u000115\u0001 | \u00013d6\u0001"
+          },
+          {
+            "k": "tr",
+            "c": "",
+            "t": "\u00019 m\u0001 | \u000120\u0001 | \u00014d6\u0001"
+          },
+          {
+            "k": "tr",
+            "c": "",
+            "t": "\u000110 m\u0001 | \u000125\u0001 | \u00015d6\u0001"
+          },
+          {
+            "k": "tr",
+            "c": "",
+            "t": "\u000112 m\u0001 | \u000130\u0001 | \u00017d6\u0001"
+          },
+          {
+            "k": "tr",
+            "c": "",
+            "t": "\u000115 m\u0001 | \u000135\u0001 | \u00019d6\u0001"
+          },
+          {
+            "k": "tr",
+            "c": "",
+            "t": "\u000120 m\u0001 | \u000140\u0001 | \u000112d6\u0001"
+          },
+          {
+            "k": "tr",
+            "c": "",
+            "t": "\u000125 m\u0001 | \u000145\u0001 | \u000115d6\u0001"
+          },
+          {
+            "k": "tr",
+            "c": "",
+            "t": "\u000130 m\u0001 | \u000150\u0001 | \u000118d6\u0001"
+          },
+          {
+            "k": "p",
+            "c": "",
+            "t": "Os 2 de dano dos 3 m são fixos e saem inteiros com 6 acima da Dificuldade. \u0001Acima de 30 m\u0001, a Dificuldade sobe 5 a cada 10 m (40 m, 55; 50 m, 60), e o dano deixa de ser dado: é o valor da tabela das grandes alturas, adiante, e cada 6 acima da Dificuldade tira 3 dele."
+          },
+          {
+            "k": "p",
+            "c": "",
+            "t": "\u0001Saltar para baixo\u0001 · quem salta de propósito faz o mesmo teste ao pousar, e ele não gasta ação: faz parte do movimento."
+          },
+          {
+            "k": "p",
+            "c": "",
+            "t": "\u0001Exemplo, 7 m\u0001 (Dificuldade 10, 3d6). Com total 9, fica Caído e toma 3d6. Com 10, chega de pé e toma 3d6. Com 28, chega de pé sem dano. Com Centelha 3 e total 18: o 8 acima da Dificuldade tira 1d6, e o Mestre rola 2d6 − 6."
+          },
+          {
+            "k": "h3",
+            "c": "",
+            "t": "Despencar"
+          },
+          {
+            "k": "p",
+            "c": "",
+            "t": "Sem teste. Toma o dano inteiro da escada na altura da queda (os dados ou, acima de 30 m, o valor da tabela) e fica \u0001Caído\u0001, sempre."
+          },
+          {
+            "k": "h3",
+            "c": "",
+            "t": "O dano"
+          },
+          {
+            "k": "p",
+            "c": "",
+            "t": "O dano da queda não é absorvido como os outros. Nem o Vigor nem a armadura tiram dano da queda; a armadura já pesou no teste, e o teste com Destreza ou Vigor já conta o corpo. Só a \u0001Centelha\u0001 absorve."
+          },
+          {
+            "k": "p",
+            "c": "formula",
+            "t": "Dano da queda: os dados que sobram (ou o valor da tabela, acima de 30 m), vezes o fator do Tamanho, menos \u00012 × Centelha\u0001, nunca abaixo de zero."
+          },
+          {
+            "k": "p",
+            "c": "",
+            "t": "\u0001As grandes alturas\u0001 · acima de 30 m o dano é este valor fixo, lido por interpolação entre duas linhas e arredondando para baixo:"
+          },
+          {
+            "k": "tr",
+            "c": "",
+            "t": "\u0001Altura\u0001 | \u0001Dano\u0001"
+          },
+          {
+            "k": "tr",
+            "c": "",
+            "t": "\u000130 m\u0001 | \u0001\u000163\u0001\u0001"
+          },
+          {
+            "k": "tr",
+            "c": "",
+            "t": "\u000140 m\u0001 | \u0001\u000181\u0001\u0001"
+          },
+          {
+            "k": "tr",
+            "c": "",
+            "t": "\u000150 m\u0001 | \u0001\u000198\u0001\u0001"
+          },
+          {
+            "k": "tr",
+            "c": "",
+            "t": "\u000175 m\u0001 | \u0001\u0001137\u0001\u0001"
+          },
+          {
+            "k": "tr",
+            "c": "",
+            "t": "\u0001100 m\u0001 | \u0001\u0001169\u0001\u0001"
+          },
+          {
+            "k": "tr",
+            "c": "",
+            "t": "\u0001150 m\u0001 | \u0001\u0001221\u0001\u0001"
+          },
+          {
+            "k": "tr",
+            "c": "",
+            "t": "\u0001200 m\u0001 | \u0001\u0001258\u0001\u0001"
+          },
+          {
+            "k": "tr",
+            "c": "",
+            "t": "\u0001300 m ou mais\u0001 | \u0001\u0001304\u0001, teto em \u0001355\u0001\u0001"
+          },
+          {
+            "k": "p",
+            "c": "",
+            "t": "Os 63 dos 30 m são a média dos 18d6 da escada: a tabela continua de onde os dados param."
+          },
+          {
+            "k": "h3",
+            "c": "",
+            "t": "O Tamanho"
+          },
+          {
+            "k": "p",
+            "c": "",
+            "t": "Quanto menor o corpo, menos a queda machuca. O ar freia o bicho pequeno antes que ele pegue velocidade, e o peso que as pernas precisam parar é pouco: o camundongo cai num poço e sai andando. O fator do \u0001Tamanho da postura atual\u0001 divide o número de dados, arredondando para baixo; o dano fixo (os 2 dos 3 m e o valor acima de 30 m) se divide igual."
+          },
+          {
+            "k": "tr",
+            "c": "",
+            "t": "\u0001Tamanho\u0001 | \u0001Fator\u0001 | \u0001Queda de 10 m\u0001"
+          },
+          {
+            "k": "tr",
+            "c": "",
+            "t": "\u0001Minúsculo\u0001 | \u0001\u00010\u0001, nunca toma dano de queda\u0001 | \u00010\u0001"
+          },
+          {
+            "k": "tr",
+            "c": "",
+            "t": "\u0001Miúdo\u0001 | \u0001\u0001¼\u0001\u0001 | \u00011d6\u0001"
+          },
+          {
+            "k": "tr",
+            "c": "",
+            "t": "\u0001Pequeno\u0001 | \u0001\u0001½\u0001\u0001 | \u00012d6\u0001"
+          },
+          {
+            "k": "tr",
+            "c": "",
+            "t": "\u0001Médio ou maior\u0001 | \u0001\u00011\u0001\u0001 | \u00015d6\u0001"
+          },
+          {
+            "k": "p",
+            "c": "",
+            "t": "Os maiores não sofrem mais pela escada: o peso deles já pesa, mas os Pontos de Vida também crescem."
+          },
+          {
+            "k": "h3",
+            "c": "",
+            "t": "A altura que mata um não mata outro"
+          },
+          {
+            "k": "p",
+            "c": "",
+            "t": "Despencando, pela média dos dados (3,5 por d6), menos 2 × Centelha:"
+          },
+          {
+            "k": "tr",
+            "c": "",
+            "t": "\u0001Quem cai\u0001 | \u0001PV\u0001 | \u0001Centelha tira\u0001 | \u0001Desmaia a partir de\u0001 | \u0001Morre a partir de\u0001"
+          },
+          {
+            "k": "tr",
+            "c": "",
+            "t": "\u0001Pessoa comum · Vigor 2\u0001 | \u000131\u0001 | \u00010\u0001 | \u0001\u000115 m\u0001\u0001 | \u0001\u000125 m\u0001\u0001"
+          },
+          {
+            "k": "tr",
+            "c": "",
+            "t": "\u0001Robusto · Vigor 4\u0001 | \u000137\u0001 | \u00010\u0001 | \u0001\u000120 m\u0001\u0001 | \u0001\u000130 m\u0001\u0001"
+          },
+          {
+            "k": "tr",
+            "c": "",
+            "t": "\u0001Herói · Vigor 6, Centelha 2\u0001 | \u000143\u0001 | \u00014\u0001 | \u0001\u000125 m\u0001\u0001 | \u0001\u000134 m\u0001\u0001"
+          },
+          {
+            "k": "tr",
+            "c": "",
+            "t": "\u0001Colosso · Vigor 6, Centelha 6\u0001 | \u000143\u0001 | \u000112\u0001 | \u0001\u000130 m\u0001\u0001 | \u0001\u000138 m\u0001\u0001"
+          },
+          {
+            "k": "p",
+            "c": "",
+            "t": "Desmaia é cair a 0 PV (o dano iguala o PV): chegar a Incapacitado normalmente deixa Inconsciente, e as exceções são as Proezas e o Mestre (\u0001Queda e Morte\u0001); morre é chegar a −(PV máximo ÷ 2), como no Cap. IV.",
+            "l": [
+              [
+                "Queda e Morte",
+                "regras/vida-ferimentos-cura#queda-e-morte"
+              ]
+            ]
+          },
+          {
+            "k": "p",
+            "c": "",
+            "t": "E os quinze metros da pessoa comum não são chute: é a altura em que, na vida real, cerca de metade dos adultos morre sem socorro. No jogo, é a altura em que ela despenca a 0 PV, e a morte vem aos 25. Aos vinte e cinco morrem nove em cada dez, e a tabela concorda. Quem aterrissa empurra essas alturas para cima, e quem tem Centelha empurra mais."
+          },
+          {
+            "k": "h3",
+            "c": "",
+            "t": "Quanto tempo a queda leva"
+          },
+          {
+            "k": "p",
+            "c": "",
+            "t": "O tempo conta pela altura inteira da queda, com teste ou sem. O número que fecha a faixa é dela: 5 m é 1 Tick no ar, sem Recuperação."
+          },
+          {
+            "k": "tr",
+            "c": "",
+            "t": "\u0001Altura\u0001 | \u0001No ar\u0001 | \u0001Recuperação\u0001 | \u0001A ação em curso\u0001"
+          },
+          {
+            "k": "tr",
+            "c": "",
+            "t": "\u0001até 2 m\u0001 | \u0001instantâneo\u0001 | \u0001nenhuma\u0001 | \u0001continua\u0001"
+          },
+          {
+            "k": "tr",
+            "c": "",
+            "t": "\u00012 a 5 m\u0001 | \u00011 Tick\u0001 | \u0001nenhuma\u0001 | \u0001continua\u0001"
+          },
+          {
+            "k": "tr",
+            "c": "",
+            "t": "\u00015 a 8 m\u0001 | \u00011 Tick\u0001 | \u00011 Tick\u0001 | \u0001é interrompida\u0001"
+          },
+          {
+            "k": "tr",
+            "c": "",
+            "t": "\u00018 a 20 m\u0001 | \u00012 Ticks\u0001 | \u00011 Tick\u0001 | \u0001é interrompida\u0001"
+          },
+          {
+            "k": "tr",
+            "c": "",
+            "t": "\u000120 a 30 m\u0001 | \u00013 Ticks\u0001 | \u0001igual aos Ticks no ar, no máximo 5\u0001 | \u0001é interrompida\u0001"
+          },
+          {
+            "k": "tr",
+            "c": "",
+            "t": "\u000130 a 50 m\u0001 | \u00014 Ticks\u0001 | \u0001igual aos Ticks no ar, no máximo 5\u0001 | \u0001é interrompida\u0001"
+          },
+          {
+            "k": "tr",
+            "c": "",
+            "t": "\u000150 a 100 m\u0001 | \u00015 Ticks\u0001 | \u0001igual aos Ticks no ar, no máximo 5\u0001 | \u0001é interrompida\u0001"
+          },
+          {
+            "k": "tr",
+            "c": "",
+            "t": "\u0001100 a 200 m\u0001 | \u00017 Ticks\u0001 | \u0001igual aos Ticks no ar, no máximo 5\u0001 | \u0001é interrompida\u0001"
+          },
+          {
+            "k": "tr",
+            "c": "",
+            "t": "\u0001200 a 300 m\u0001 | \u00019 Ticks\u0001 | \u0001igual aos Ticks no ar, no máximo 5\u0001 | \u0001é interrompida\u0001"
+          },
+          {
+            "k": "tr",
+            "c": "",
+            "t": "\u0001acima de 300 m\u0001 | \u0001+1 Tick a cada 50 m\u0001 | \u0001igual aos Ticks no ar, no máximo 5\u0001 | \u0001é interrompida\u0001"
+          },
+          {
+            "k": "p",
+            "c": "",
+            "t": "Até 5 m, a queda é a continuação da ação que vinha (se havia uma). A Recuperação vale para quem continua em condição de agir depois do dano."
+          },
+          {
+            "k": "p",
+            "c": "",
+            "t": "\u0001O Tamanho no tempo\u0001 · os Ticks no ar são os mesmos para todos. Na Recuperação e na ação interrompida, Médio e menores usam os metros da tabela. Do Grande para cima, os limites de 5 m e 8 m viram \u00013 e 5 vezes a altura do corpo\u0001: um Grande de 3 m continua a ação até 9 m e tem 1 Tick de Recuperação de 9 m a 15 m; acima, vale a tabela. O Minúsculo nunca entra em Recuperação."
+          },
+          {
+            "k": "h3",
+            "c": "",
+            "t": "O que se faz no ar"
+          },
+          {
+            "k": "li",
+            "c": "",
+            "t": "\u0001Livre\u0001 (fora de Preparo, Golpe e Recuperação) · as ações que fazem sentido no ar: sacar ou largar uma arma, gritar um aviso, procurar onde se agarrar, mirar. O Mestre diz o que dá."
+          },
+          {
+            "k": "li",
+            "c": "",
+            "t": "\u0001Em Preparo\u0001 · continua o Preparo ou o interrompe."
+          },
+          {
+            "k": "li",
+            "c": "",
+            "t": "\u0001Em Golpe\u0001 · o Golpe se resolve normalmente, antes de a queda começar."
+          },
+          {
+            "k": "li",
+            "c": "",
+            "t": "\u0001Em Recuperação\u0001 · só Reflexivas: Agarrar a borda, o teste do Aterrissar, Recobrar o voo."
+          },
+          {
+            "k": "h3",
+            "c": "",
+            "t": "Golpe ao Aterrissar"
+          },
+          {
+            "k": "p",
+            "c": "",
+            "t": "Quem aterrissa pode golpear quem está embaixo no Tick em que toca o chão, desde que o Preparo do ataque esteja concluído. O Preparo inteiro pode ser feito durante a queda."
+          },
+          {
+            "k": "li",
+            "c": "",
+            "t": "\u0001A força da queda\u0001 · de 2 a 5 m, o Golpe soma a \u0001Força mais uma vez\u0001 ao dano; acima de 5 m, \u0001duas vezes\u0001. Não acumula com a Investida."
+          },
+          {
+            "k": "li",
+            "c": "",
+            "t": "\u0001A ordem\u0001 · o Golpe sai antes do dano da queda, e quem saltou toma o dano da queda do mesmo jeito."
+          },
+          {
+            "k": "p",
+            "c": "",
+            "t": "Com Força 3, quem salta de 6 m sobre um inimigo soma +6 ao dano do Golpe, e faz o teste do Aterrissar com Dificuldade 10 e 2d6."
+          },
+          {
+            "k": "h3",
+            "c": "",
+            "t": "Agarrar a borda · Reflexiva"
+          },
+          {
+            "k": "p",
+            "c": "",
+            "t": "Havendo borda, telhado, galho ou corda ao alcance, existe uma \u0001primeira\u0001 Reflexiva, antes do Aterrissar. A jogada é Destreza + Atletismo contra \u0001Dificuldade 15\u0001. Passando, a queda não acontece e o personagem fica pendurado."
+          },
+          {
+            "k": "p",
+            "c": "",
+            "t": "\u0001Circunstância\u0001 (no Agarrar e no Aterrissar) · água funda \u0001−4\u0001, e a partir dali vale Nadar · neve, feno, lama ou copa de árvore \u0001−2\u0001 · pedra, escada ou entulho \u0001+2\u0001. A Circunstância soma à Dificuldade: com −2, a Dificuldade 10 vira 8, e os 6 acima contam dali. Cair de costas ou Surpreso tira as duas Reflexivas: a queda é Despencar."
+          },
+          {
+            "k": "h3",
+            "c": "",
+            "t": "Recobrar o voo · Reflexiva"
+          },
+          {
+            "k": "p",
+            "c": "",
+            "t": "Esta Reflexiva vale para quem perdeu o voo, ainda tem as asas ou o poder ativos e \u0001pode agir\u0001. A jogada é \u0001Destreza + Voo\u0001 contra \u0001Dificuldade 10\u0001. Passando, \u0001a queda não acontece\u0001 e o personagem fica pairando. Falhando, cai e aterrissa. Quem está Atordoado, Paralisado, Imobilizado ou Inconsciente não rola: despenca."
           }
         ]
       },
@@ -819,6 +1332,26 @@
             "k": "p",
             "c": "",
             "t": "Como o teto humano de Atributo + Habilidade, sem ponto sobrenatural, é \u000112\u0001 (humanos não têm modificador racial, e o teto não conta os modificadores de raça: com o \u0001+1\u0001 racial a soma chega a 13), tudo de 25 para cima já pede Centelha, Proeza ou Arte. É por isso que esses dois degraus se chamam Herói e Semideus. Os de cima ficam além da faixa do Semideus."
+          }
+        ]
+      },
+      {
+        "at": 79,
+        "questions": [
+          "R77"
+        ],
+        "before": [
+          {
+            "k": "p",
+            "c": "",
+            "t": "Uma jogada que não consome a ação do lance. Notar o vulto, reagir ao chão que cede, amortecer a queda."
+          }
+        ],
+        "after": [
+          {
+            "k": "p",
+            "c": "",
+            "t": "Uma jogada que não consome a ação do lance. Notar o vulto, reagir ao chão que cede, cair de pé numa queda."
           }
         ]
       }
@@ -2058,7 +2591,8 @@
       {
         "at": 303,
         "questions": [
-          "R79"
+          "R79",
+          "R77"
         ],
         "before": [
           {
@@ -2077,11 +2611,11 @@
           {
             "k": "p",
             "c": "",
-            "t": "\u0001Mergulhar é investir no ar.\u0001 Se a ficha diz que a criatura caça mergulhando, ela gasta o Preparo \u0001mergulhando\u0001. A águia, o falcão, o grifo e o roc são exemplos. É a mesma Investida, com a descida no lugar da corrida. A Defesa fica em \u0001−2 a mais\u0001, e a \u0001Força soma mais uma vez\u0001 no dano do golpe que fecha o mergulho, sem dado a mais. Nenhum mergulho passa de \u000155 m/s\u0001, a velocidade-limite da queda (ver \u0001Cair\u0001). Os poderes de mergulho dos dragões (Iniciativa e primeiro golpe) seguem como poder de criatura.",
+            "t": "\u0001Mergulhar é investir no ar.\u0001 Se a ficha diz que a criatura caça mergulhando, ela gasta o Preparo \u0001mergulhando\u0001. A águia, o falcão, o grifo e o roc são exemplos. É a mesma Investida, com a descida no lugar da corrida. A Defesa fica em \u0001−2 a mais\u0001, e a \u0001Força soma mais uma vez\u0001 no dano do golpe que fecha o mergulho, sem dado a mais. Nenhum mergulho passa de \u000155 m/s\u0001, a velocidade-limite da queda (ver \u0001Quedas\u0001). Os poderes de mergulho dos dragões (Iniciativa e primeiro golpe) seguem como poder de criatura.",
             "l": [
               [
-                "Cair",
-                "regras/acoes-corpo-e-movimento#cair"
+                "Quedas",
+                "regras/acoes-corpo-e-movimento#quedas"
               ]
             ]
           },

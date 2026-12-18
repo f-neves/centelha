@@ -142,7 +142,7 @@ Na Longa a régua de altura fica mais baixa. A soma 12 (média 18) avança até 
 
 ### Reflexiva
 
-Uma jogada que não consome a ação do lance. Notar o vulto, reagir ao chão que cede, amortecer a queda.
+Uma jogada que não consome a ação do lance. Notar o vulto, reagir ao chão que cede, cair de pé numa queda.
 
 ### Passiva
 

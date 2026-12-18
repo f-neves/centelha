@@ -83,11 +83,13 @@ Estado: **aprovado em 25/11/2026; é regra.** Identificador de termo do jogo sai
 | descida (andando) | `step_down_cm` | | a maior descida que ainda é andar; acima, é salto (R73) |
 | saltar para baixo | `JumpDown` / `check_climb_jump` | | a descida maior que `step_down_cm` (ver descida, acima), declarada na ordem: beira, pouso e altura; o salto encerra o Tick (fatia 5c) |
 | declarar o salto | `jump` (na ordem) | | em `GoTo`, `GoAlong` e `Approach`; sem ele, a descida grande é barrada como antes |
-| Cair, dano da queda | `fall`, `table_damage` | | a tabela de Cair do livro (`FALL_TABLE`), em cm; o dano é bruto, sem a Absorção |
-| Amortecer | `cushion`, `CushionRoll` (`NotRolled`, `Rolled`) | | a Reflexiva da queda (no salto de propósito, parte do movimento): `cushion_cm`, `cushioned_height_cm`, `cushioned_damage` |
-| degrau do Amortecer | `CUSHION_STEP_DIFFICULTY` / `CUSHION_STEP_CM` | | cada Dificuldade de 5 que o total supera tira 2 m da queda (R77) |
-| Dificuldade para pousar sem dano | `landing_difficulty` | | a menor Dificuldade do Amortecer que, superada, zera o dano da queda |
-| fator do Tamanho (na queda) | `size_factor` / `size_damage` | | Minúsculo 0, Miúdo ¼, Pequeno ½, Médio ou maior 1, para baixo (R77) |
+| Quedas, dano da queda | `fall`, `full_damage`, `Damage` (`dice`, `flat`) | | a escada do livro (`LADDER`) até 30 m e a tabela das grandes alturas (`HIGH_TABLE`, `high_damage`) acima, em cm |
+| Aterrissar | `Landing::Land` | | quem cai livre e consciente testa; alcançou a Dificuldade (`difficulty`), de pé; cada 6 acima (`MARGIN_STEP`) tira 1d6 |
+| Despencar | `Landing::Plummet` | | sem teste, o dano inteiro, sempre Caído |
+| total para chegar sem dano | `clean_total` | | o menor total do Aterrissar que zera o dano |
+| Absorção da queda (Centelha) | `spark_absorption`, `final_damage` | | 2 por ponto de Centelha; nem Vigor nem armadura |
+| fator do Tamanho (na queda) | `size_factor` / `size_damage` | | Minúsculo 0, Miúdo ¼, Pequeno ½, Médio ou maior 1, nos dados e no fixo, para baixo (R77) |
+| tempo da queda | `air_ticks`, `recovery_ticks`, `interrupts`, `recovery_limits` | | os Ticks no ar, a Recuperação e a ação interrompida, pela altura inteira e pelo Tamanho (GitLab 191 e 200) |
 | a queda (o resultado) / Caído | `Fall` / `prone` | | `fall`: a altura que sobrou, o dano bruto e Caído (houve dano antes da Absorção) |
 | teto da queda | `FALL_DAMAGE_CEILING` | | o "teto em 355" do livro |
 | altura da queda | `fall_height` | | só a medida; o dano é do motor de regras |
