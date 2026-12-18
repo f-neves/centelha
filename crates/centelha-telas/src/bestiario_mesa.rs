@@ -14,6 +14,8 @@
 
 #[cfg(target_arch = "wasm32")]
 mod browser;
+#[cfg(any(test, target_arch = "wasm32"))]
+mod busy;
 #[cfg(target_arch = "wasm32")]
 pub use browser::abrir;
 

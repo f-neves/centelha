@@ -121,9 +121,9 @@ export async function checkBestiaryTablePart(env, rel, ctx, viewer) {
   if (wasmAsked.includes('centelha_criaturas_bg.wasm')) problem('a página baixou o pacote das Criaturas antes do clique');
   const click = () => ev(`document.getElementById(${JSON.stringify(card.id)}).querySelector('.besta-mesa').click()`);
   // O clique que vem logo depois de outro fluxo: repete até abrir um aviso ou a janela, por até 5 s (tarefa 128). A
-  // trava do "Adicionar à Mesa" (`BUSY`, bestiario_mesa/browser.rs) só solta quando o fluxo anterior acaba, no
+  // trava do "Adicionar à Mesa" (`Busy`, bestiario_mesa/busy.rs) só solta quando o fluxo anterior acaba, no
   // `close` do aviso; com a máquina carregada isso passava dos 300 ms do `pressUi`, o clique caía com a trava presa
-  // e nada abria. Repetir é seguro: com a trava presa, ou com algo já aberto, o clique extra não começa outro fluxo.
+  // e nada abria. Repetir é seguro: com a trava presa, o clique extra não começa outro fluxo (até a I001, ele a soltava).
   const clickOpen = async () => {
     const end = Date.now() + 5000;
     do {
@@ -142,7 +142,7 @@ export async function checkBestiaryTablePart(env, rel, ctx, viewer) {
     // o fluxo acaba no evento `close` do aviso, que vem depois do `open` desligar
     await wait(300);
     const other = await uiDialog();
-    if (other) problem(`depois de responder com ${sel}, abriu outro aviso: ${other}`);
+    if (other) problem(`depois de responder com ${sel}, abriu outro aviso: ${JSON.stringify(other)}`);
   };
   const expectUi = async (want, what) => {
     const got = await waitUi();
