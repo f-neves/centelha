@@ -5483,7 +5483,7 @@ async function checkGridMove(page, say, STATE) {
     const want = d >= c ? 'ataque pela frente' : -d > c ? 'ataque pelas costas' : 'ataque pelo flanco';
     if (st.lado !== want) say(`sobre a peça ${k}, o lado do ataque é "${st.lado}", e a conta do CB1 dá "${want}"`);
     const r = await ruler();
-    const shown = st.terreno_alto ? `${want} · terreno alto` : want;
+    const shown = `${st.terreno_alto ? `${want} · terreno alto` : want}${gridAimText(st.alvo)}`;
     if (!r || r.nome !== shown) say(`sobre a peça ${k}, a régua mostra ${JSON.stringify(r)}, e não "${shown}"`);
     sides++;
   }
@@ -5615,6 +5615,7 @@ async function checkGridHeight(s, sel, { point, hover, click, ruler, say, STATE,
     if (tried === 0) say('nenhum ponto abaixo da plataforma deu régua (a prova da descida não rodou)');
   }
   await checkGridElevation({ point, hover, say, STATE, page, pick, ruler });
+  await checkGridTarget({ point, hover, say, page, pick, ruler });
   if (!(await pick(sel))) say(`não deu para voltar a escolher a peça ${sel}`);
 }
 
@@ -5640,12 +5641,46 @@ async function checkGridElevation({ point, hover, say, STATE, page, pick, ruler 
     const st = at ? await hover(at) : null;
     if (!st || st.sob_o_ponteiro !== t) { say(`não deu para apontar a peça ${t} com a ${a} escolhida`); return; }
     const r = await ruler();
-    const marked = !!r && r.nome.endsWith(' · terreno alto');
+    const marked = !!r && r.nome.includes(' · terreno alto');
     if (st.terreno_alto !== want || marked !== want) say(`${why}: ${JSON.stringify({ terreno_alto: st.terreno_alto, regua: r })}`);
   };
   await aim(12, 3, true, 'do palco sobre a peça 3, de pé ao pé dele, a régua devia marcar terreno alto');
   await aim(3, 12, false, 'de baixo, a peça 3 não está em terreno alto contra a 12, no palco');
   await aim(15, 7, false, 'a peça 15, No ar a 80 cm, não está em terreno alto contra a 7, de pé no chão (o desnível é pela altura do alvo)');
+}
+
+/** O texto do alvo na régua (G013), montado do estado: " · alcança · cobertura parcial (limítrofe)". */
+function gridAimText(alvo) {
+  if (!alvo) return '';
+  const cover = { nenhuma: 'sem cobertura', parcial: 'cobertura parcial', pesada: 'cobertura pesada', total: 'cobertura total' }[alvo.cobertura];
+  return ` · ${alvo.alcanca ? 'alcança' : 'não alcança'} · ${cover}${alvo.limitrofe ? ' (limítrofe)' : ''}`;
+}
+
+/**
+ * O alvo (tarefa G013, R79 e R80): com uma peça escolhida e o ponteiro sobre outra, a régua diz se o corpo a corpo
+ * alcança (em 3D, pelo `reaches` do motor) e a cobertura do alvo (pelo `cover_with_bystanders`, com as outras peças
+ * no caminho). A 6 alcança a 3, que está a 40 cm dela, sem cobertura; a 3 não alcança a 7, e a 6, de pé no meio,
+ * dá cobertura parcial (o trecho de muro entre elas não tapa); da 6, o muro dá à 1 cobertura pesada, limítrofe. A
+ * cobertura roda por consulta: o ponteiro parado sobre o mesmo alvo não pede outra.
+ */
+async function checkGridTarget({ point, hover, say, page, pick, ruler }) {
+  const aim = async (a, t, want, why) => {
+    if (!(await pick(a))) { say(`não deu para escolher a peça ${a}`); return; }
+    const at = await point(`centelhaGrid.peca(${t})`);
+    const st = at ? await hover(at) : null;
+    if (!st || st.sob_o_ponteiro !== t) { say(`não deu para apontar a peça ${t} com a ${a} escolhida`); return; }
+    const r = await ruler();
+    const got = st.alvo && { alcanca: st.alvo.alcanca, cobertura: st.alvo.cobertura, limitrofe: st.alvo.limitrofe };
+    if (JSON.stringify(got) !== JSON.stringify(want) || !r || !r.nome.endsWith(gridAimText(st.alvo))) say(`${why}: ${JSON.stringify({ alvo: st.alvo, regua: r })}`);
+    if (want.cobertura === 'parcial' && !(st.alvo?.milesimos >= 300)) say(`${why}: a parcial com ${st.alvo?.milesimos} milésimos`);
+    if (!(Number(st.alvo_ms) >= 0)) say(`${why}: a consulta sem tempo medido (${st.alvo_ms})`);
+    // o ponteiro mexe sobre o mesmo alvo: nenhuma consulta nova
+    const again = await hover({ x: at.x + 1, y: at.y + 1 });
+    if (again.sob_o_ponteiro === t && again.alvo_consultas !== st.alvo_consultas) say(`${why}: o ponteiro parado no mesmo alvo pediu outra cobertura (${st.alvo_consultas} -> ${again.alvo_consultas})`);
+  };
+  await aim(6, 3, { alcanca: true, cobertura: 'nenhuma', limitrofe: false }, 'a peça 6 contra a 3, a 40 cm, devia alcançar sem cobertura');
+  await aim(3, 7, { alcanca: false, cobertura: 'parcial', limitrofe: false }, 'a peça 3 contra a 7, com a 6 de pé no caminho, devia dar cobertura parcial');
+  await aim(6, 1, { alcanca: false, cobertura: 'pesada', limitrofe: true }, 'a peça 6 contra a 1, atrás do muro, devia dar cobertura pesada limítrofe');
 }
 
 /**
@@ -5677,11 +5712,12 @@ async function checkGridJump({ point, hover, click, ruler, say, STATE, page, tic
   try {
     if (!st) { say(`com o salto ligado, nenhum ponto abaixo da plataforma virou salto: ${JSON.stringify((await page.eval(STATE)).rota)}`); return; }
     const r = await ruler();
-    // a queda pelo motor de regras (G012): a peça 10 é Média, 3 m dão 7 de dano, Caído, e superar D5 pousa sem dano
-    const want = /^salta para baixo: queda de 3,0 m · dano 7 · Caído · D5 pousa sem dano · anda \d+,\d m até o pouso$/;
+    // a queda pelo motor de regras (Quedas, R77): a peça 10 é Média, 3 m pedem D5 para chegar de pé, com 2 de dano
+    // fixo, e 11 chegam sem dano
+    const want = /^salta para baixo: queda de 3,0 m · D5 de pé · 2 · sem dano com 11 · anda \d+,\d m até o pouso$/;
     if (st.rota.salto?.queda !== 300 || !r || !want.test(r.nome) || r.nome !== st.rota.regua || r.ok !== '1') say(`a régua do salto devia mostrar a queda de 3,0 m com o dano: ${JSON.stringify({ rota: st.rota, regua: r })}`);
     const f = st.rota.salto ?? {};
-    if (f.dano !== 7 || f.caido !== true || f.dificuldade !== 5) say(`a queda do salto devia ser dano 7, Caído e D5: ${JSON.stringify(st.rota.salto)}`);
+    if (f.dificuldade !== 5 || f.dados !== 0 || f.fixo !== 2 || f.sem_dano !== 11) say(`a queda do salto devia ser D5, 2 fixos e sem dano com 11: ${JSON.stringify(st.rota.salto)}`);
     const land = st.rota.salto?.pouso;
     if (JSON.stringify(st.rota.ate) !== JSON.stringify(land)) say(`o caminho do salto não termina no pouso: ${JSON.stringify(st.rota)}`);
     await click(at);

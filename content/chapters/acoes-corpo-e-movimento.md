@@ -137,13 +137,18 @@ Sem espaço para abrir as asas (corredor estreito, copa fechada, dentro de casa)
 
 ### Perder o voo
 
-Quem está Voando **cai** quando o Efeito, a Arte ou a Técnica acaba, ou quando fica **Atordoado, Paralisado, Imobilizado ou Inconsciente**: esses só caem, sem jogada. A queda é a de [Cair](#cair), pela tabela, na altura da faixa em que estava, que o Mestre diz. Uma ferida na asa fica com o Mestre. Quem tem asas ou o poder ainda ativos e **pode agir** tem uma Reflexiva: [Recobrar o voo](#recobrar-o-voo--reflexiva).
+Quem está Voando **cai** quando o Efeito, a Arte ou a Técnica acaba, ou quando fica **Atordoado, Paralisado, Imobilizado ou Inconsciente**: esses só caem, sem jogada: **despencam** ([Quedas](#quedas)), da altura da faixa em que estavam, que o Mestre diz. Uma ferida na asa fica com o Mestre. Quem tem asas ou o poder ainda ativos e **pode agir** tem uma Reflexiva: [Recobrar o voo](#recobrar-o-voo--reflexiva).
 
 **Carga**: a carga pesada corta o voo (o Efeito Asas diz); quanto, o Mestre decide.
 
-## Cair
+## Quedas
 
-**Modo** · **nenhum para a queda em si**, que é consequência e não tentativa. O que existe são duas Reflexivas: agarrar a borda antes, e amortecer depois. Quem salta de propósito rola o amortecer ao pousar, como parte do movimento. Quem perdeu o voo tem uma terceira Reflexiva, Recobrar o voo.
+**Modo** · **nenhum para a queda em si**, que é consequência e não tentativa. Há dois casos:
+
+- **Aterrissar** · quem cai livre e consciente, com o corpo solto para tentar cair de pé, faz o teste do Aterrissar. Vale para quem salta, escorrega ou é empurrado e tem liberdade no ar.
+- **Despencar** · quem não pode agir (Atordoado, Paralisado, Imobilizado, Inconsciente, dormindo) não testa: toma o dano inteiro e fica sempre **Caído**.
+
+Antes do chão ainda há duas Reflexivas: Agarrar a borda e, para quem perdeu o voo, Recobrar o voo.
 
 ### O ar segura, e por isso existe um teto
 
@@ -161,95 +166,136 @@ O que machuca não é a altura, é a **velocidade na hora do impacto**. Essa vel
 
 Disso sai uma consequência que vale saber antes de rolar qualquer coisa: **cair de mil metros machuca praticamente o mesmo que cair de trezentos.** Do alto de uma torre para o alto de uma montanha, a diferença é narrativa.
 
+### Aterrissar · Reflexiva
+
+O maior entre Destreza e Vigor, mais Atletismo, secundária **Ginástica**. A **penalidade da armadura** entra no teste: quanto mais pesada a armadura, pior a aterrissagem. A Dificuldade e o dano saem da escada, pela altura da queda; uma altura entre duas linhas usa a linha de baixo.
+
+- **Alcançou a Dificuldade** · chega de pé. Cada **6 acima** da Dificuldade tira **1d6** do dano.
+- **Ficou abaixo** · toma o dano inteiro e fica **Caído**.
+
+| Altura | Dificuldade (de pé) | Dano |
+|:--:|:--:|:--:|
+| 1 m | 2 | 0 |
+| 2 m | 5 | 0 |
+| 3 m | 5 | 2 |
+| 4 m | 10 | 1d6 |
+| 5 m | 10 | 2d6 |
+| 6 m | 10 | 2d6 |
+| 7 m | 10 | 3d6 |
+| 8 m | 15 | 3d6 |
+| 9 m | 20 | 4d6 |
+| 10 m | 25 | 5d6 |
+| 12 m | 30 | 7d6 |
+| 15 m | 35 | 9d6 |
+| 20 m | 40 | 12d6 |
+| 25 m | 45 | 15d6 |
+| 30 m | 50 | 18d6 |
+
+Os 2 de dano dos 3 m são fixos e saem inteiros com 6 acima da Dificuldade. **Acima de 30 m**, a Dificuldade sobe 5 a cada 10 m (40 m, 55; 50 m, 60), e o dano deixa de ser dado: é o valor da tabela das grandes alturas, adiante, e cada 6 acima da Dificuldade tira 3 dele.
+
+**Saltar para baixo** · quem salta de propósito faz o mesmo teste ao pousar, e ele não gasta ação: faz parte do movimento.
+
+**Exemplo, 7 m** (Dificuldade 10, 3d6). Com total 9, fica Caído e toma 3d6. Com 10, chega de pé e toma 3d6. Com 28, chega de pé sem dano. Com Centelha 3 e total 18: o 8 acima da Dificuldade tira 1d6, e o Mestre rola 2d6 − 6.
+
+### Despencar
+
+Sem teste. Toma o dano inteiro da escada na altura da queda (os dados ou, acima de 30 m, o valor da tabela) e fica **Caído**, sempre.
+
 ### O dano
 
-**Valor fixo, não jogada.** O dano vai de 5 a mais de 300, e rolar cem dados não é jogo. A variação de "como você caiu" mora na Reflexiva de amortecer, que é onde ela é interessante.
+O dano da queda não é absorvido como os outros. Nem o Vigor nem a armadura tiram dano da queda; a armadura já pesou no teste, e o teste com Destreza ou Vigor já conta o corpo. Só a **Centelha** absorve.
 
-<p class="formula">Dano de <b>Impacto</b>: o valor da tabela, na altura que sobra depois do Amortecer, vezes o fator do Tamanho, menos a Absorção. A Absorção natural de Impacto é o Vigor (+ Centelha), mais a da armadura.</p>
+<p class="formula">Dano da queda: os dados que sobram (ou o valor da tabela, acima de 30 m), vezes o fator do Tamanho, menos <b>2 × Centelha</b>, nunca abaixo de zero.</p>
 
-| Altura | Dano | Altura | Dano |
-|:--:|:--:|:--:|:--:|
-| 2 m | **5** | 30 m | **63** |
-| 3 m | **7** | 40 m | **81** |
-| 5 m | **11** | 50 m | **98** |
-| 7 m | **16** | 75 m | **137** |
-| 10 m | **22** | 100 m | **169** |
-| 12 m | **27** | 150 m | **221** |
-| 15 m | **33** | 200 m | **258** |
-| 20 m | **43** | 300 m ou mais | **304**, teto em **355** |
-| 25 m | **53** | | |
+**As grandes alturas** · acima de 30 m o dano é este valor fixo, lido por interpolação entre duas linhas e arredondando para baixo:
 
-<p class="muted"><strong>Regra de bolso do Mestre:</strong> até uns 30 metros, dano ≈ altura × 2,2. Acima disso, tabela.</p>
+| Altura | Dano |
+|:--:|:--:|
+| 30 m | **63** |
+| 40 m | **81** |
+| 50 m | **98** |
+| 75 m | **137** |
+| 100 m | **169** |
+| 150 m | **221** |
+| 200 m | **258** |
+| 300 m ou mais | **304**, teto em **355** |
+
+Os 63 dos 30 m são a média dos 18d6 da escada: a tabela continua de onde os dados param.
 
 ### O Tamanho
 
-Quanto menor o corpo, menos a queda machuca. O ar freia o bicho pequeno antes que ele pegue velocidade, e o peso que as pernas precisam parar é pouco: o camundongo cai num poço e sai andando. O valor da tabela é multiplicado pelo fator do **Tamanho da postura atual**, arredondando para baixo, antes da Absorção.
+Quanto menor o corpo, menos a queda machuca. O ar freia o bicho pequeno antes que ele pegue velocidade, e o peso que as pernas precisam parar é pouco: o camundongo cai num poço e sai andando. O fator do **Tamanho da postura atual** divide o número de dados, arredondando para baixo; o dano fixo (os 2 dos 3 m e o valor acima de 30 m) se divide igual.
 
 | Tamanho | Fator | Queda de 10 m |
 |---|:--:|:--:|
 | Minúsculo | **0**, nunca toma dano de queda | 0 |
-| Miúdo | **¼** | 5 |
-| Pequeno | **½** | 11 |
-| Médio ou maior | **1** | 22 |
+| Miúdo | **¼** | 1d6 |
+| Pequeno | **½** | 2d6 |
+| Médio ou maior | **1** | 5d6 |
 
-Os maiores não sofrem mais pela tabela: o peso deles já pesa, mas os Pontos de Vida também crescem.
+Os maiores não sofrem mais pela escada: o peso deles já pesa, mas os Pontos de Vida também crescem.
 
 ### A altura que mata um não mata outro
 
-Sai sozinho do Vigor, que entra **duas vezes**: nos Pontos de Vida e na Absorção de Impacto.
+Despencando, pela média dos dados (3,5 por d6), menos 2 × Centelha:
 
-| Quem cai | PV | Absorção | Desmaia a partir de | Morre a partir de |
+| Quem cai | PV | Centelha tira | Desmaia a partir de | Morre a partir de |
 |---|:--:|:--:|:--:|:--:|
-| Pessoa comum · Vigor 2 | 31 | 2 | **15 m** | **23 m** |
-| Robusto · Vigor 4 | 37 | 4 | **19 m** | **28 m** |
-| Herói · Vigor 6, Centelha 2 | 43 | 8 | **24 m** | **36 m** |
-| Colosso · Vigor 6, Centelha 6 | 43 | 12 | **26 m** | **38 m** |
+| Pessoa comum · Vigor 2 | 31 | 0 | **15 m** | **25 m** |
+| Robusto · Vigor 4 | 37 | 0 | **20 m** | **30 m** |
+| Herói · Vigor 6, Centelha 2 | 43 | 4 | **25 m** | **34 m** |
+| Colosso · Vigor 6, Centelha 6 | 43 | 12 | **30 m** | **38 m** |
 
-Desmaia é cair a 0 PV (o dano líquido iguala o PV): chegar a Incapacitado normalmente deixa Inconsciente, e as exceções são as Proezas e o Mestre ([Queda e Morte](/regras/vida-ferimentos-cura#queda-e-morte)); morre é chegar a −(PV máximo ÷ 2), como no Cap. IV.
+Desmaia é cair a 0 PV (o dano iguala o PV): chegar a Incapacitado normalmente deixa Inconsciente, e as exceções são as Proezas e o Mestre ([Queda e Morte](/regras/vida-ferimentos-cura#queda-e-morte)); morre é chegar a −(PV máximo ÷ 2), como no Cap. IV.
 
-E os quinze metros da pessoa comum não são chute: é a altura em que, na vida real, cerca de metade dos adultos morre sem socorro. No jogo, é a altura em que ela cai a 0 PV e desmaia, e a morte vem aos 23. Aos vinte e cinco morrem nove em cada dez, e a tabela concorda.
+E os quinze metros da pessoa comum não são chute: é a altura em que, na vida real, cerca de metade dos adultos morre sem socorro. No jogo, é a altura em que ela despenca a 0 PV, e a morte vem aos 25. Aos vinte e cinco morrem nove em cada dez, e a tabela concorda. Quem aterrissa empurra essas alturas para cima, e quem tem Centelha empurra mais.
 
-### Amortecer · Reflexiva
+### Quanto tempo a queda leva
 
-O maior entre Destreza e Vigor + Atletismo, secundária **Ginástica**. A jogada não tem uma Dificuldade só: ela sobe uma escada. **Cada Dificuldade de 5 que o total supera tira 2 metros da queda.** O que sobra vai à tabela de Dano, lida por interpolação e arredondando para baixo. Se sobrar menos de 2 metros, não há dano. É o que um bom rolamento faz de verdade: alonga a parada em vez de anular a queda, e quem tem mais preparo alonga mais.
+O tempo conta pela altura inteira da queda, com teste ou sem. O número que fecha a faixa é dela: 5 m é 1 Tick no ar, sem Recuperação.
 
-| Supera a Dificuldade | Tira da queda | Quem chega lá |
-|:--:|:--:|---|
-| 5 | 2 m | Iniciante |
-| 10 | 4 m | Competente |
-| 15 | 6 m | Perito |
-| 20 | 8 m | Mestre |
-| 25 | 10 m | Herói |
-| 30 | 12 m | Semideus |
+| Altura | No ar | Recuperação | A ação em curso |
+|:--:|:--:|:--:|---|
+| até 2 m | instantâneo | nenhuma | continua |
+| 2 a 5 m | 1 Tick | nenhuma | continua |
+| 5 a 8 m | 1 Tick | 1 Tick | é interrompida |
+| 8 a 20 m | 2 Ticks | 1 Tick | é interrompida |
+| 20 a 30 m | 3 Ticks | igual aos Ticks no ar, no máximo 5 | é interrompida |
+| 30 a 50 m | 4 Ticks | igual aos Ticks no ar, no máximo 5 | é interrompida |
+| 50 a 100 m | 5 Ticks | igual aos Ticks no ar, no máximo 5 | é interrompida |
+| 100 a 200 m | 7 Ticks | igual aos Ticks no ar, no máximo 5 | é interrompida |
+| 200 a 300 m | 9 Ticks | igual aos Ticks no ar, no máximo 5 | é interrompida |
+| acima de 300 m | +1 Tick a cada 50 m | igual aos Ticks no ar, no máximo 5 | é interrompida |
 
-A escada segue sem teto, de 5 em 5.
+Até 5 m, a queda é a continuação da ação que vinha (se havia uma). A Recuperação vale para quem continua em condição de agir depois do dano.
 
-**Saltar para baixo** · quem salta de propósito rola a mesma jogada ao pousar, e ela não gasta ação: faz parte do movimento. Por isso quem treinou desce alturas maiores sem se machucar. Um Perito salta 6 metros e pousa de pé.
+**O Tamanho no tempo** · os Ticks no ar são os mesmos para todos. Na Recuperação e na ação interrompida, Médio e menores usam os metros da tabela. Do Grande para cima, os limites de 5 m e 8 m viram **3 e 5 vezes a altura do corpo**: um Grande de 3 m continua a ação até 9 m e tem 1 Tick de Recuperação de 9 m a 15 m; acima, vale a tabela. O Minúsculo nunca entra em Recuperação.
 
-**Sobrou dano na tabela, fica Caído**, mesmo que a Absorção o zere. Sem dano, fica de pé.
+### O que se faz no ar
 
-Uma queda de 10 metros para um Médio, pelo total da jogada:
+- **Livre** (fora de Preparo, Golpe e Recuperação) · as ações que fazem sentido no ar: sacar ou largar uma arma, gritar um aviso, procurar onde se agarrar, mirar. O Mestre diz o que dá.
+- **Em Preparo** · continua o Preparo ou o interrompe.
+- **Em Golpe** · o Golpe se resolve normalmente, antes de a queda começar.
+- **Em Recuperação** · só Reflexivas: Agarrar a borda, o teste do Aterrissar, Recobrar o voo.
 
-| Total | Tira | Sobra | Dano |
-|:--:|:--:|:--:|:--:|
-| 3 | nada | 10 m | 22 |
-| 8 | 2 m | 8 m | 18 |
-| 14 | 4 m | 6 m | 13 |
-| 19 | 6 m | 4 m | 9 |
-| 24 | 8 m | 2 m | 5 |
-| 26 | 10 m | 0 | 0 |
+### Golpe ao Aterrissar
 
-Cada degrau empurra 2 metros para cima a altura do desmaio e a da morte. Quem rola 1d6 chega no máximo ao primeiro degrau; um Mestre empurra as duas alturas em 8 metros. Acima de trinta a jogada continua empurrando, mas não existe rolar no chão que resolva uma queda de prédio.
+Quem aterrissa pode golpear quem está embaixo no Tick em que toca o chão, desde que o Preparo do ataque esteja concluído. O Preparo inteiro pode ser feito durante a queda.
+
+- **A força da queda** · de 2 a 5 m, o Golpe soma a **Força mais uma vez** ao dano; acima de 5 m, **duas vezes**. Não acumula com a Investida.
+- **A ordem** · o Golpe sai antes do dano da queda, e quem saltou toma o dano da queda do mesmo jeito.
+
+Com Força 3, quem salta de 6 m sobre um inimigo soma +6 ao dano do Golpe, e faz o teste do Aterrissar com Dificuldade 10 e 2d6.
 
 ### Agarrar a borda · Reflexiva
 
-Havendo borda, telhado, galho ou corda ao alcance, existe uma **primeira** Reflexiva, antes da de amortecer. A jogada é Destreza + Atletismo contra **Dificuldade 15**. Passando, a queda não acontece e o personagem fica pendurado.
+Havendo borda, telhado, galho ou corda ao alcance, existe uma **primeira** Reflexiva, antes do Aterrissar. A jogada é Destreza + Atletismo contra **Dificuldade 15**. Passando, a queda não acontece e o personagem fica pendurado.
 
-**Circunstância** (nas duas Reflexivas) · água funda **−4**, e a partir dali vale Nadar · neve, feno, lama ou copa de árvore **−2** · pedra, escada ou entulho **+2** · cair de costas, Surpreso ou Inconsciente **anula as duas**. No Amortecer, a Circunstância move a escada inteira: com −2, os degraus ficam em 3, 8, 13, e assim por diante.
+**Circunstância** (no Agarrar e no Aterrissar) · água funda **−4**, e a partir dali vale Nadar · neve, feno, lama ou copa de árvore **−2** · pedra, escada ou entulho **+2**. A Circunstância soma à Dificuldade: com −2, a Dificuldade 10 vira 8, e os 6 acima contam dali. Cair de costas ou Surpreso tira as duas Reflexivas: a queda é Despencar.
 
 ### Recobrar o voo · Reflexiva
 
-Esta Reflexiva vale para quem perdeu o voo, ainda tem as asas ou o poder ativos e **pode agir**. A jogada é **Destreza + Voo** contra **Dificuldade 10**. Passando, **a queda não acontece** e o personagem fica pairando. Falhando, cai pela tabela. Quem está Atordoado, Paralisado, Imobilizado ou Inconsciente não rola: só cai.
+Esta Reflexiva vale para quem perdeu o voo, ainda tem as asas ou o poder ativos e **pode agir**. A jogada é **Destreza + Voo** contra **Dificuldade 10**. Passando, **a queda não acontece** e o personagem fica pairando. Falhando, cai e aterrissa. Quem está Atordoado, Paralisado, Imobilizado ou Inconsciente não rola: despenca.
 
 ## Feito de força
 

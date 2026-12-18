@@ -42,6 +42,7 @@ use crate::num::fixed;
 use crate::pick::{Hit, pick};
 use crate::sala;
 use crate::scene::{self, Art, FRAME, Scene};
+use crate::strike;
 use crate::tick::{self as ticks, AreaHit, Move, Plan, Plans, Tool};
 use crate::vision::{self, Vision};
 
@@ -196,6 +197,11 @@ struct App {
     bands: Vec<centelha_grid::elevation::FlightBand>,
     /// A escolhida está em terreno alto contra a peça sob o ponteiro (do motor), quando há as duas.
     high: Option<bool>,
+    /// O alcance e a cobertura da escolhida contra a peça sob o ponteiro (G013, do motor), quanto a última consulta
+    /// levou, em ms, e quantas consultas houve: a cobertura roda por consulta, não por quadro.
+    target: Option<strike::Target>,
+    target_ms: f64,
+    target_queries: u32,
     quality_el: Option<Element>,
     step_el: Option<Element>,
     numbers_el: Option<Element>,
@@ -439,6 +445,9 @@ pub fn start() {
         band_els,
         bands,
         high: None,
+        target: None,
+        target_ms: 0.0,
+        target_queries: 0,
         quality_el: by_id(&doc, ids::QUALITY),
         step_el: by_id(&doc, ids::STEP),
         numbers_el: by_id(&doc, ids::NUMBERS),
@@ -908,6 +917,16 @@ impl App {
         };
         self.high = match (self.scene.selected, self.scene.hovered) {
             (Some(a), Some(t)) if a != t => elevation::high(&self.scene, &self.board, a, t),
+            _ => None,
+        };
+        self.target = match (self.scene.selected, self.scene.hovered) {
+            (Some(a), Some(t)) if a != t => {
+                let t0 = self.perf.now();
+                let got = strike::target(&self.scene, &self.board, self.vision.sight(), a, t);
+                self.target_ms = self.perf.now() - t0;
+                self.target_queries += 1;
+                got
+            }
             _ => None,
         };
     }
@@ -1672,7 +1691,8 @@ impl App {
                 } else {
                     ""
                 };
-                (p.pos, format!("{}{mark}", board::side_text(side)))
+                let aim = self.target.map(strike::target_text).unwrap_or_default();
+                (p.pos, format!("{}{mark}{aim}", board::side_text(side)))
             })
         } else if let (Some(tool), Some(at)) = (self.tool, self.aim.filter(|_| self.anim.is_none()))
         {
@@ -1795,12 +1815,15 @@ impl App {
                     || "null".to_owned(),
                     |j| {
                         format!(
-                            "{{\"queda\":{},\"dano\":{},\"caido\":{},\"dificuldade\":{},\"pouso\":[{},{}],\"beira\":[{},{}]}}",
+                            "{{\"queda\":{},\"dificuldade\":{},\"dados\":{},\"fixo\":{},\"sem_dano\":{},\"pouso\":[{},{}],\"beira\":[{},{}]}}",
                             j.down.height,
-                            j.fall.fall.damage,
-                            j.fall.fall.prone,
                             j.fall
-                                .landing
+                                .difficulty
+                                .map_or_else(|| "null".to_owned(), |d| d.to_string()),
+                            j.fall.damage.dice,
+                            j.fall.damage.flat,
+                            j.fall
+                                .clean
                                 .map_or_else(|| "null".to_owned(), |d| d.to_string()),
                             j.down.land.x(),
                             j.down.land.y(),
@@ -1894,6 +1917,18 @@ impl App {
         let high = self
             .high
             .map_or_else(|| "null".to_owned(), |h| h.to_string());
+        let aim = self.target.map_or_else(
+            || "null".to_owned(),
+            |t| {
+                format!(
+                    "{{\"alcanca\":{},\"cobertura\":\"{}\",\"milesimos\":{},\"limitrofe\":{}}}",
+                    t.reaches,
+                    strike::cover_name(t.cover.level),
+                    t.cover.millis,
+                    t.cover.borderline
+                )
+            },
+        );
         let bands = self
             .bands
             .iter()
@@ -1964,7 +1999,8 @@ impl App {
              \"rota\":{route},\"lado\":{side},\"andando\":{},\"ordens\":{},\"pecas_cm\":[{cms}],\"pecas_dir\":[{dirs}],\"rota_ms\":[{},{}],\
              \"tick\":{},\"planos\":[{plans}],\"corpos\":[{bodies}],\"area\":{area},\"vistas\":[[{seen0}],[{seen1}]],\
              \"visao\":{{\"pares\":{},\"raios\":{},\"ms\":{},\"vezes\":{},\"nevoa\":[{},{},{}]}},\
-             \"cena\":\"{}\",\"mapa_cm\":[{},{}],\"muros\":[{},{}],\"veem\":[{pairs}],\"pes_cm\":[{feet}],\"saltar\":{},\"quedas\":[{falls}],\"terreno_alto\":{high},\"faixas\":[{bands}]}}",
+             \"cena\":\"{}\",\"mapa_cm\":[{},{}],\"muros\":[{},{}],\"veem\":[{pairs}],\"pes_cm\":[{feet}],\"saltar\":{},\"quedas\":[{falls}],\"terreno_alto\":{high},\"faixas\":[{bands}],\
+             \"alvo\":{aim},\"alvo_ms\":{},\"alvo_consultas\":{}}}",
             self.stats.frames,
             self.stats.calls,
             self.stats.draws,
@@ -2016,6 +2052,8 @@ impl App {
             self.scene.walls.len(),
             self.scene.walls.iter().filter(|w| w.hides).count(),
             self.jump,
+            fixed(self.target_ms, 3),
+            self.target_queries,
         )
     }
 }

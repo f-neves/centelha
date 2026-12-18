@@ -521,7 +521,7 @@ Quanto maior o Preparo, mais longe e mais forte vai o golpe que investe, e a pes
 
 ### Investida do ar
 
-**Mergulhar é investir no ar.** Se a ficha diz que a criatura caça mergulhando, ela gasta o Preparo **mergulhando**. A águia, o falcão, o grifo e o roc são exemplos. É a mesma Investida, com a descida no lugar da corrida. A Defesa fica em **−2 a mais**, e a **Força soma mais uma vez** no dano do golpe que fecha o mergulho, sem dado a mais. Nenhum mergulho passa de **55 m/s**, a velocidade-limite da queda (ver [Cair](/regras/acoes-corpo-e-movimento#cair)). Os poderes de mergulho dos dragões (Iniciativa e primeiro golpe) seguem como poder de criatura.
+**Mergulhar é investir no ar.** Se a ficha diz que a criatura caça mergulhando, ela gasta o Preparo **mergulhando**. A águia, o falcão, o grifo e o roc são exemplos. É a mesma Investida, com a descida no lugar da corrida. A Defesa fica em **−2 a mais**, e a **Força soma mais uma vez** no dano do golpe que fecha o mergulho, sem dado a mais. Nenhum mergulho passa de **55 m/s**, a velocidade-limite da queda (ver [Quedas](/regras/acoes-corpo-e-movimento#quedas)). Os poderes de mergulho dos dragões (Iniciativa e primeiro golpe) seguem como poder de criatura.
 
 ### Golpe saltando
 

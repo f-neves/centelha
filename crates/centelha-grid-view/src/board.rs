@@ -14,15 +14,15 @@
 //! `check_climb_jump` do motor: a régua mostra a altura da queda e a ordem vai com `jump: true`. O paredão
 //! continua recusado.
 //!
-//! A queda do salto (G012, R77) sai do `centelha_engine::fall`: o dano sem jogada de Amortecer, com o Tamanho de
-//! quem salta, o Caído do motor e a Dificuldade que o Amortecer precisa superar para pousar sem dano. A conta não
-//! se refaz aqui; a Absorção fica de fora (o dano é o de antes dela).
+//! A queda do salto (G012, R77) sai do `centelha_engine::fall`: a Dificuldade do Aterrissar para chegar de pé, o
+//! dano em dados de quem a alcança sem margem (com o Tamanho de quem salta) e o menor total que chega sem dano. A
+//! conta não se refaz aqui; a Centelha fica de fora (o dano é o de antes dela).
 
 use std::cmp::Reverse;
 use std::collections::BinaryHeap;
 
 use centelha_data::bestiary::Size;
-use centelha_engine::fall::{CushionRoll, Fall, fall, landing_difficulty};
+use centelha_engine::fall::{Damage, Landing, clean_total, difficulty, fall};
 use centelha_grid::geometry::{
     Dir, Point, Shape, Side, attack_side, length_millis, point_in_polygon,
 };
@@ -74,36 +74,60 @@ pub enum Outcome {
 pub struct Jump {
     pub down: JumpDown,
     pub path: Vec<Point>,
-    /// O que a queda custa pela regra de Cair, com o Tamanho de quem salta.
+    /// O que a queda custa pela regra de Quedas, com o Tamanho de quem salta.
     pub fall: JumpFall,
 }
 
-/// A queda do salto pelo motor de regras (G012): o resultado sem jogada e a Dificuldade que zera o dano.
+/// A queda do salto pelo motor de regras (G012, R77): o teste do Aterrissar e o dano.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct JumpFall {
-    /// A queda sem jogada de Amortecer (`NotRolled`): o dano antes da Absorção e o Caído.
-    pub fall: Fall,
-    /// A Dificuldade de 5 que o Amortecer precisa superar para pousar sem dano; nenhuma quando já não há dano.
-    pub landing: Option<i32>,
+    /// A Dificuldade do Aterrissar para chegar de pé; nenhuma abaixo de 1 m (não há teste).
+    pub difficulty: Option<i32>,
+    /// O dano de quem alcança a Dificuldade sem margem (o mesmo de quem fica abaixo, que fica Caído), com o
+    /// Tamanho, antes da Centelha.
+    pub damage: Damage,
+    /// O menor total que chega de pé e sem dano.
+    pub clean: Option<i32>,
 }
 
 /// A queda de `height_cm` para uma criatura de Tamanho `size`, toda pelo `centelha_engine::fall`.
 pub fn jump_fall(height_cm: i32, size: Size) -> JumpFall {
+    let difficulty = difficulty(height_cm);
+    let total = difficulty.unwrap_or(0);
     JumpFall {
-        fall: fall(height_cm, CushionRoll::NotRolled, size),
-        landing: landing_difficulty(height_cm, size),
+        difficulty,
+        damage: fall(
+            height_cm,
+            Landing::Land {
+                total,
+                circumstance: 0,
+            },
+            size,
+        )
+        .damage,
+        clean: clean_total(height_cm, size),
     }
 }
 
-/// O texto da queda na régua: o dano, o Caído e a Dificuldade que pousa sem dano ("dano 22 · Caído · D25 pousa
-/// sem dano").
-pub fn fall_text(f: JumpFall) -> String {
-    let mut s = format!("dano {}", f.fall.damage);
-    if f.fall.prone {
-        s.push_str(" · Caído");
+/// O dano em dados ("3d6", "2", "1d6+2"), ou "sem dano".
+pub fn damage_text(d: Damage) -> String {
+    match (d.dice, d.flat) {
+        (0, 0) => "sem dano".to_owned(),
+        (0, f) => f.to_string(),
+        (n, 0) => format!("{n}d6"),
+        (n, f) => format!("{n}d6+{f}"),
     }
-    if let Some(d) = f.landing {
-        s.push_str(&format!(" · D{d} pousa sem dano"));
+}
+
+/// O texto da queda na régua: a Dificuldade do Aterrissar, o dano de quem chega de pé no limite e o total que
+/// chega sem dano ("D10 de pé · 3d6 · sem dano com 28"); abaixo de 1 m, "sem teste".
+pub fn fall_text(f: JumpFall) -> String {
+    let Some(d) = f.difficulty else {
+        return "sem teste".to_owned();
+    };
+    let mut s = format!("D{d} de pé · {}", damage_text(f.damage));
+    if let Some(c) = f.clean.filter(|_| !f.damage.is_zero()) {
+        s.push_str(&format!(" · sem dano com {c}"));
     }
     s
 }
