@@ -248,6 +248,49 @@ pub fn length_millis(dx: i32, dy: i32) -> u64 {
     u64::try_from(l).unwrap_or(u64::MAX)
 }
 
+/// O ponto a `walked / full` do caminho de `a` a `b`, arredondado para o lado de `a` (a posição da peça no Tick).
+pub(crate) fn lerp(a: Point, b: Point, walked: u64, full: u64) -> Point {
+    if full == 0 {
+        return a;
+    }
+    let (w, f) = (i128::from(walked), i128::from(full));
+    let step = |d: i32| i32::try_from(i128::from(d) * w / f).unwrap_or(0);
+    Point::new(a.x() + step(b.x() - a.x()), a.y() + step(b.y() - a.y())).unwrap_or(a)
+}
+
+/// As distâncias de `a` a `b`, em módulo, por eixo, e `full` (que não pode ser zero), para os passos de [`lerp`].
+fn axes(a: Point, b: Point, full: u64) -> ([u128; 2], u128) {
+    let d = |p: i32, q: i32| u128::from((i64::from(q) - i64::from(p)).unsigned_abs());
+    ([d(a.x(), b.x()), d(a.y(), b.y())], u128::from(full.max(1)))
+}
+
+/// O primeiro milésimo depois de `w` em que [`lerp`] dá outro ponto: num eixo de distância `d`, o ponto muda
+/// quando `d·w/full` passa ao inteiro seguinte. `None` se nenhum eixo anda.
+pub(crate) fn next_turn(a: Point, b: Point, w: u64, full: u64) -> Option<u64> {
+    let (ds, f) = axes(a, b, full);
+    let w = u128::from(w);
+    let next = ds
+        .iter()
+        .filter(|&&d| d > 0)
+        .map(|&d| ((d * w / f + 1) * f).div_ceil(d))
+        .min()?;
+    u64::try_from(next).ok()
+}
+
+/// O último milésimo antes de `w` em que [`lerp`] dá outro ponto: num eixo de distância `d` em que `d·w/full`
+/// tem parte inteira `k >= 1`, o último milésimo com parte inteira menor é `ceil(k·full/d) − 1`. `None` se o
+/// ponto em `w` já é `a`.
+pub(crate) fn prev_turn(a: Point, b: Point, w: u64, full: u64) -> Option<u64> {
+    let (ds, f) = axes(a, b, full);
+    let w = u128::from(w);
+    let prev = ds
+        .iter()
+        .filter(|&&d| d > 0 && d * w / f >= 1)
+        .map(|&d| (d * w / f * f).div_ceil(d) - 1)
+        .max()?;
+    u64::try_from(prev).ok()
+}
+
 /// A forma de uma peça no chão: um círculo ou uma cápsula (segmento com raio, como o cavalo).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Shape {

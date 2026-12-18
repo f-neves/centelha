@@ -24,8 +24,8 @@
 
 use std::collections::BTreeMap;
 
-use crate::geometry::{Point, Shape, length_millis};
-use crate::ground::{Ground, Support};
+use crate::geometry::{Point, Shape, length_millis, lerp, prev_turn};
+use crate::ground::{Ground, JumpDown, Support, walked_limit};
 use crate::path::{
     Param, Wall, check_path, difficult_cuts, inside_at, prefix_free, segment_pieces,
 };
@@ -72,6 +72,9 @@ pub enum Order {
         dest: Point,
         /// Quanto anda neste Tick, em centímetros.
         speed: i32,
+        /// Declara "saltar para baixo" (R73, A4): a primeira descida do caminho maior que a da peça, numa divisa,
+        /// vira salto; a peça pousa logo depois da divisa e para ali. Sem a declaração, essa descida barra.
+        jump: bool,
     },
     /// Ir pelos pontos de um caminho, em ordem, sem interferir em ninguém (CB8: o caminho que a tela achou e
     /// conferiu). Os pontos vêm depois do começo; pontos repetidos em seguida contam uma vez, e o último é o
@@ -81,6 +84,9 @@ pub enum Order {
         path: Vec<Point>,
         /// Quanto anda neste Tick, em centímetros.
         speed: i32,
+        /// Declara "saltar para baixo" (R73, A4): a primeira descida do caminho maior que a da peça, numa divisa,
+        /// vira salto; a peça pousa logo depois da divisa e para ali. Sem a declaração, essa descida barra.
+        jump: bool,
     },
     /// Ir de encontro a uma peça para atacar ou segurar: para na distância de combate.
     Approach {
@@ -88,6 +94,9 @@ pub enum Order {
         target: u32,
         /// Quanto anda neste Tick, em centímetros.
         speed: i32,
+        /// Declara "saltar para baixo" (R73, A4): a primeira descida do caminho maior que a da peça, numa divisa,
+        /// vira salto; a peça pousa logo depois da divisa e para ali. Sem a declaração, essa descida barra.
+        jump: bool,
     },
     /// Seguir uma peça: mira onde ela estava no começo do Tick e para ao encostar.
     Follow {
@@ -105,6 +114,15 @@ impl Order {
             | Self::GoAlong { speed, .. }
             | Self::Approach { speed, .. }
             | Self::Follow { speed, .. } => (*speed).max(0),
+        }
+    }
+
+    fn jump(&self) -> bool {
+        match self {
+            Self::GoTo { jump, .. } | Self::GoAlong { jump, .. } | Self::Approach { jump, .. } => {
+                *jump
+            }
+            Self::Follow { .. } => false,
         }
     }
 }
@@ -190,8 +208,23 @@ fn leg_pieces(a: Point, b: Point, field: Field<'_>, support: Support) -> Option<
 struct Track {
     points: Vec<Point>,
     legs: Vec<Leg>,
+    /// O trecho da ordem de cada trecho do trajeto (os pontos repetidos em seguida não fazem trecho).
+    src: Vec<u32>,
     cap: u64,
     speed_millis: u64,
+    /// O salto, quando a peça o declarou e tem passo para chegar ao pouso: o teto é então o gasto até o pouso.
+    jump: Option<Leap>,
+}
+
+/// O salto de um trajeto: o gasto até a beira (onde a peça para sem saltar), a beira, o pouso, o pé na beira
+/// (cm) e o trecho da ordem.
+#[derive(Debug, Clone, Copy)]
+struct Leap {
+    pre: u64,
+    edge: Point,
+    land: Point,
+    foot: i32,
+    segment: u32,
 }
 
 impl Track {
@@ -200,7 +233,8 @@ impl Track {
     fn new(start: Point, path: &[Point], speed: i32, field: Field<'_>, support: Support) -> Self {
         let mut points = vec![start];
         let mut legs = Vec::new();
-        for &next in path {
+        let mut src = Vec::new();
+        for (k, &next) in path.iter().enumerate() {
             let Some(&last) = points.last() else { break };
             if next == last {
                 continue;
@@ -216,14 +250,17 @@ impl Track {
                 pieces,
                 cost,
             });
+            src.push(u32::try_from(k).unwrap_or(u32::MAX));
             points.push(next);
         }
         let speed_millis = u64::try_from(speed).unwrap_or(0) * 1000;
         Self {
             points,
             legs,
+            src,
             cap: speed_millis,
             speed_millis,
+            jump: None,
         }
     }
 
@@ -343,12 +380,19 @@ impl Track {
     /// direção do último trecho, e com ela o que ele toca (um muro de raspão, a inclinação andada, as divisas),
     /// e o que barra num gasto deixaria de barrar num gasto maior. No primeiro trecho barrado, o último milésimo
     /// andado cujo pedaço exato, do começo do trecho até ali, não invade muro ([`prefix_free`]) nem é recusado pelo
-    /// chão ([`Ground::climb_limit`]); o teto é o maior gasto até lá. Depois, a posição arredondada: a peça fica
+    /// chão (`Ground::climb_block`); o teto é o maior gasto até lá. Depois, a posição arredondada: a peça fica
     /// no último ponto inteiro, até esse gasto, a que a reta do começo do trecho chega sem muro nem chão que a
     /// barre (o arredondamento não a põe de lado dentro de um muro, nem sobre um nível que a reta da ordem não
     /// toca). As duas buscas dependem só do trajeto, e o teto de cada uma é o maior gasto que passa até o teto
     /// anterior, então o resultado nunca diminui com o passo.
-    fn limit(&mut self, radius: i32, height: i32, field: Field<'_>) {
+    ///
+    /// Com o salto declarado (`jump`), se o que barra primeiro é uma descida maior que a da peça numa divisa, e os
+    /// muros deixam passar dela, a peça pousa no primeiro ponto inteiro depois da divisa
+    /// ([`Ground::landing`]) cuja reta do começo do trecho também não invade muro, quando tem passo para chegar
+    /// lá: o teto vira o gasto até o pouso, e o salto encerra o trajeto. Sem passo para o pouso, ela para na beira,
+    /// como sem o salto. O pouso não depende do passo, e fica depois da beira, então o resultado continua sem
+    /// diminuir com o passo.
+    fn limit(&mut self, radius: i32, height: i32, field: Field<'_>, jump: bool) {
         let mut cap = self.cap;
         // só os trechos até onde o passo chega
         let reach = self.leg_at(cap);
@@ -359,17 +403,10 @@ impl Track {
             .take(reach + 1)
             .find_map(|(i, leg)| {
                 let (a, b) = (self.points[i], self.points[i + 1]);
-                // o chão: walked / full <= t, ou < t (full · t para baixo, ou para cima menos um)
+                // o chão: walked / full <= t, ou < t (full · t para baixo, ou para cima menos um), e se é um salto
                 let by_ground = field.ground.and_then(|g| {
-                    let (t, upto) = g.climb_limit(height, a, b)?;
-                    let (n, d) = (u128::try_from(t.n).ok()?, u128::try_from(t.d).ok()?);
-                    let full = u128::from(leg.full);
-                    let w = if upto {
-                        full * n / d
-                    } else {
-                        (full * n).div_ceil(d).saturating_sub(1)
-                    };
-                    Some(u64::try_from(w).unwrap_or(u64::MAX))
+                    let (t, upto, drop) = g.climb_block(height, a, b)?;
+                    Some((walked_limit(t, upto, leg.full), drop))
                 });
                 // os muros: o maior milésimo cujo pedaço exato passa (o começo do trecho passa, senão o trecho
                 // anterior já teria parado nele; no primeiro, a peça fica onde está)
@@ -387,12 +424,16 @@ impl Track {
                     lo
                 });
                 let w = match (by_ground, by_walls) {
-                    (Some(g), Some(m)) => Some(g.min(m)),
-                    (g, m) => g.or(m),
+                    (Some((g, _)), Some(m)) => Some(g.min(m)),
+                    (g, m) => g.map(|g| g.0).or(m),
                 };
-                w.map(|w| (i, w))
+                // o salto: a descida barra primeiro, e os muros deixam passar dela (até o milésimo `until`)
+                let leap = by_ground
+                    .filter(|&(g, drop)| drop && by_walls.is_none_or(|m| m > g))
+                    .map(|(g, _)| (g, by_walls.unwrap_or(leg.full)));
+                w.map(|w| (i, w, leap))
             });
-        if let Some((li, lw)) = limit {
+        if let Some((li, lw, _)) = limit {
             let passes = |spent: u64| {
                 self.locate(spent)
                     .is_none_or(|(i, walked)| i < li || (i == li && walked <= lw))
@@ -446,18 +487,65 @@ impl Track {
             }
             cap = lo;
         }
+        if jump
+            && let (Some((li, _, Some(edge))), Some(ground)) = (limit, field.ground)
+            && let Some(leap) = self.leap(radius, height, field.walls, ground, (li, edge), cap)
+        {
+            cap = leap.0;
+            self.jump = Some(leap.1);
+        }
         self.cap = cap;
     }
-}
 
-/// O ponto a `walked / full` do caminho de `a` a `b`, arredondado para o lado de `a`.
-fn lerp(a: Point, b: Point, walked: u64, full: u64) -> Point {
-    if full == 0 {
-        return a;
+    /// O salto do trecho `li`, cuja divisa exata está logo depois do milésimo `from` e cujos muros deixam passar
+    /// até o milésimo `until`, para quem para na beira, com o gasto `pre`, sem saltar: o gasto até o pouso e o
+    /// salto, se o passo chega ao pouso. O pouso é procurado depois da divisa, no milésimo andado: um ponto
+    /// arredondado antes dela que caia fora do nível (numa ordem que corre rente à borda) não é salto.
+    fn leap(
+        &self,
+        radius: i32,
+        height: i32,
+        walls: &[Wall],
+        ground: &Ground,
+        (li, (from, until)): (usize, (u64, u64)),
+        pre: u64,
+    ) -> Option<(u64, Leap)> {
+        let (a, b) = (self.points[li], self.points[li + 1]);
+        let full = self.legs[li].full;
+        let ok = |p: Point| check_path(radius, &[a, p], walls, &[], &[]).is_ok();
+        let (w, land, foot) = ground.landing(height, a, b, (from, until, full), ok)?;
+        // o primeiro milésimo em que a posição já é o pouso (a busca do pouso pode ter começado no meio dele)
+        let w = prev_turn(a, b, w, full).map_or(0, |v| v + 1);
+        // o menor gasto que chega ao pouso: a posição anda para a frente com o gasto
+        let reached = |spent: u64| {
+            self.locate(spent)
+                .is_some_and(|(i, walked)| i > li || (i == li && walked >= w))
+        };
+        if !reached(self.speed_millis) {
+            return None;
+        }
+        let (mut lo, mut hi) = (0, self.speed_millis);
+        while hi - lo > 1 {
+            let mid = lo + (hi - lo) / 2;
+            if reached(mid) {
+                hi = mid;
+            } else {
+                lo = mid;
+            }
+        }
+        // o gasto mínimo para no pouso (o andado passa por todos os milésimos), e antes dele a posição é outra: o
+        // Tick para a peça ali, e o salto é inteiro; se não parar no pouso, não salta
+        (self.at_cost(hi) == land).then_some((
+            hi,
+            Leap {
+                pre,
+                edge: self.at_cost(pre),
+                land,
+                foot,
+                segment: self.src.get(li).copied().unwrap_or(u32::MAX),
+            },
+        ))
     }
-    let (w, f) = (i128::from(walked), i128::from(full));
-    let step = |d: i32| i32::try_from(i128::from(d) * w / f).unwrap_or(0);
-    Point::new(a.x() + step(b.x() - a.x()), a.y() + step(b.y() - a.y())).unwrap_or(a)
 }
 
 fn shape(b: &Body, pos: Point) -> Option<Shape> {
@@ -623,11 +711,38 @@ fn first_contact(
 /// chegar à distância do alvo, conferida ao longo do caminho e contra onde o alvo está no mesmo instante; dentro
 /// de um subpasso, quem para primeiro para antes, e as outras passam a ver essa peça parada. Ordens de peças que
 /// não existem são ignoradas.
+///
+/// É [`resolve_tick_full`] sem os saltos.
 pub fn resolve_tick(
     bodies: &BTreeMap<u32, Body>,
     orders: &BTreeMap<u32, Order>,
     field: Field<'_>,
 ) -> BTreeMap<u32, Point> {
+    resolve_tick_full(bodies, orders, field).positions
+}
+
+/// O resultado de um Tick: a posição final de cada peça e os saltos para baixo (R73, A4) de quem saltou.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct TickOutcome {
+    /// A posição final de cada peça (as que não andam ficam onde estão).
+    pub positions: BTreeMap<u32, Point>,
+    /// Os saltos, pela peça: a altura e o pouso, para o motor de regras decidir a queda.
+    pub drops: BTreeMap<u32, JumpDown>,
+}
+
+/// CB5, CB8 e CB10: [`resolve_tick`] com os saltos para baixo declarados nas ordens (`jump`).
+///
+/// A peça que salta anda até a beira, pousa no primeiro ponto inteiro depois da divisa, no nível de baixo, e
+/// para ali: o salto encerra o movimento dela neste Tick, porque o motor de regras ainda vai decidir a queda.
+/// Descer não custa passo, então o salto custa só a distância no plano até o pouso. O salto é inteiro ou não é:
+/// quem é parado antes do pouso (por uma peça, ou pelo alvo de `Approach`) fica na beira. Se o assentamento do
+/// fim a tira do pouso, o salto conta quando o lugar final se alcança andando do pouso e não da beira, e o pouso
+/// passa a ser esse lugar.
+pub fn resolve_tick_full(
+    bodies: &BTreeMap<u32, Body>,
+    orders: &BTreeMap<u32, Order>,
+    field: Field<'_>,
+) -> TickOutcome {
     // Por dentro, as peças vão por posição na lista, na ordem dos números (a do mapa de entrada): listas e não
     // mapas, para o pacote não levar uma cópia do código do mapa para cada tipo guardado.
     let ids: Vec<u32> = bodies.keys().copied().collect();
@@ -651,7 +766,7 @@ pub fn resolve_tick(
     for (i, order, path) in &moving {
         let body = &all[*i];
         let mut t = Track::new(body.pos, path, order.speed(), field, body.support);
-        t.limit(body.radius, body.height, field);
+        t.limit(body.radius, body.height, field, order.jump());
         tracks[*i] = Some(t);
     }
     let mut progress: Vec<i64> = vec![0; all.len()];
@@ -823,23 +938,57 @@ pub fn resolve_tick(
             }
         }
     }
+    // o gasto final de cada uma; quem saltou e foi parado antes do pouso fica na beira
+    let spent: Vec<u64> = tracks
+        .iter()
+        .zip(&progress)
+        .map(|(t, &u)| {
+            t.as_ref().map_or(0, |t| {
+                let s = t.spent_at(u, units);
+                match t.jump {
+                    Some(j) if s < t.cap => s.min(j.pre),
+                    _ => s,
+                }
+            })
+        })
+        .collect();
+    for (i, t) in tracks.iter().enumerate() {
+        if let Some(t) = t.as_ref().filter(|t| t.jump.is_some()) {
+            cur[i] = t.at_cost(spent[i]);
+        }
+    }
     // o caminho que cada uma andou, para o recuo do assentamento ser pelo próprio caminho (vazio para quem não
     // tem ordem)
     let walked: Vec<Vec<Point>> = tracks
         .iter()
-        .zip(&progress)
-        .map(|(t, &u)| {
-            t.as_ref()
-                .map(|t| t.walked_path(t.spent_at(u, units)))
-                .unwrap_or_default()
-        })
+        .zip(&spent)
+        .map(|(t, &s)| t.as_ref().map(|t| t.walked_path(s)).unwrap_or_default())
         .collect();
     settle(&all, field, &walked, &mut cur);
-    let mut out = BTreeMap::new();
-    for (id, p) in ids.into_iter().zip(cur) {
-        out.insert(id, p);
+    let mut drops = BTreeMap::new();
+    if let Some(ground) = field.ground {
+        for (i, t) in tracks.iter().enumerate() {
+            let Some((t, j)) = t.as_ref().and_then(|t| Some((t, t.jump?))) else {
+                continue;
+            };
+            let (at, height) = (cur[i], all[i].height);
+            let fell = spent[i] >= t.cap
+                && (at == j.land
+                    || (ground.check_climb(height, &[j.land, at]).is_ok()
+                        && ground.check_climb(height, &[j.edge, at]).is_err()));
+            if fell {
+                let drop = JumpDown {
+                    segment: j.segment,
+                    edge: j.edge,
+                    land: at,
+                    height: ground.fall_height(j.foot, at),
+                };
+                drops.insert(ids[i], drop);
+            }
+        }
     }
-    out
+    let positions = ids.into_iter().zip(cur).collect();
+    TickOutcome { positions, drops }
 }
 
 /// Duas peças de pé terminam uma sobre a outra: aplica o caso 3 (mesmo destino). Os pares são vistos em ordem

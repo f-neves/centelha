@@ -1,0 +1,554 @@
+//! R73 (A4): saltar para baixo. A peça que declara o salto passa pela primeira descida do caminho maior que a
+//! dela, numa divisa, pousa no primeiro ponto inteiro do nível de baixo e para ali. O Grid só mede (a beira, o
+//! pouso e a altura); a altura segura, o teste, o dano e o estado Caído são do motor de regras.
+
+use std::collections::BTreeMap;
+
+use proptest::prelude::*;
+
+use centelha_grid::Point;
+use centelha_grid::geometry::length_millis;
+use centelha_grid::ground::{ClimbRefusal, Ground, GroundLevel, JumpDown, Slope, Support};
+use centelha_grid::path::{Wall, check_path};
+use centelha_grid::tick::{Body, Field, Order, TickOutcome, resolve_tick, resolve_tick_full};
+
+#[allow(clippy::panic)]
+fn bad<T>(what: &str) -> T {
+    panic!("valor de teste inválido: {what}")
+}
+
+fn p(x: i32, y: i32) -> Point {
+    Point::new(x, y).unwrap_or_else(|_| bad("ponto"))
+}
+
+fn rect(x0: i32, y0: i32, x1: i32, y1: i32) -> Vec<Point> {
+    vec![p(x0, y0), p(x1, y0), p(x1, y1), p(x0, y1)]
+}
+
+fn flat(poly: Vec<Point>, z: i32) -> GroundLevel {
+    GroundLevel::new(poly, Slope::Flat(z))
+}
+
+/// Uma plataforma de 3 m, de x 0 a 400 (a borda é dela), sobre o chão 0.
+fn platform() -> Ground {
+    Ground::new(vec![flat(rect(0, -200, 400, 200), 300)])
+}
+
+fn body(x: i32, y: i32) -> Body {
+    Body {
+        pos: p(x, y),
+        radius: 25,
+        side: 0,
+        standing: true,
+        overhead_lift: 100,
+        reach: 100,
+        height: 170,
+        support: Support::Biped,
+    }
+}
+
+fn field(g: &Ground) -> Field<'_> {
+    Field {
+        walls: &[],
+        difficult: &[],
+        ground: Some(g),
+    }
+}
+
+fn go(g: &Ground, from: (i32, i32), to: (i32, i32), speed: i32, jump: bool) -> TickOutcome {
+    let bodies = BTreeMap::from([(1, body(from.0, from.1))]);
+    let orders = BTreeMap::from([(
+        1,
+        Order::GoTo {
+            dest: p(to.0, to.1),
+            speed,
+            jump,
+        },
+    )]);
+    resolve_tick_full(&bodies, &orders, field(g))
+}
+
+#[test]
+fn without_the_jump_the_drop_is_refused_as_before() {
+    let g = platform();
+    let out = go(&g, (200, 0), (600, 0), 1000, false);
+    assert_eq!(out.positions[&1], p(400, 0), "para na beira");
+    assert!(out.drops.is_empty());
+    // o mesmo que o resolve_tick
+    let bodies = BTreeMap::from([(1, body(200, 0))]);
+    let orders = BTreeMap::from([(
+        1,
+        Order::GoTo {
+            dest: p(600, 0),
+            speed: 1000,
+            jump: false,
+        },
+    )]);
+    assert_eq!(resolve_tick(&bodies, &orders, field(&g)), out.positions);
+    assert_eq!(
+        g.check_climb(170, &[p(200, 0), p(600, 0)]),
+        Err(ClimbRefusal {
+            segment: 0,
+            rise: -300,
+            steep: false
+        })
+    );
+}
+
+#[test]
+fn the_jump_lands_on_the_first_whole_point_below_and_ends_the_tick() {
+    let g = platform();
+    let leap = JumpDown {
+        segment: 0,
+        edge: p(400, 0),
+        land: p(401, 0),
+        height: 300,
+    };
+    // com passo para ir a 600, a peça pousa em 401 e para: o salto encerra o Tick
+    let out = go(&g, (200, 0), (600, 0), 1000, true);
+    assert_eq!(out.positions[&1], p(401, 0));
+    assert_eq!(out.drops.get(&1), Some(&leap));
+    assert_eq!(
+        g.check_climb_jump(170, &[p(200, 0), p(600, 0)]),
+        Ok(Some(leap))
+    );
+    // a altura é a do fall_height: do chão de cima na divisa ao pouso
+    assert_eq!(g.fall_height(300, leap.land), leap.height);
+    assert_eq!(g.floor_at(leap.land), 0);
+    // na diagonal (400, 100): a divisa é na metade exata, mas o trecho mede 412.311 milésimos (para cima), e a
+    // metade arredondada fica um pouco antes dela; x passa de 400 quando y já é 50
+    let leap = JumpDown {
+        segment: 0,
+        edge: p(399, 49),
+        land: p(401, 50),
+        height: 300,
+    };
+    let out = go(&g, (200, 0), (600, 100), 1000, true);
+    assert_eq!(out.positions[&1], p(401, 50));
+    assert_eq!(out.drops.get(&1), Some(&leap));
+    assert_eq!(
+        g.check_climb_jump(170, &[p(200, 0), p(600, 100)]),
+        Ok(Some(leap))
+    );
+}
+
+#[test]
+fn the_jump_costs_only_the_plane() {
+    // de 200 a 401: 201 cm de passo, sem nada pela descida de 3 m
+    let g = platform();
+    let out = go(&g, (200, 0), (600, 0), 201, true);
+    assert_eq!(out.positions[&1], p(401, 0));
+    assert_eq!(out.drops.len(), 1);
+    // sem passo para o pouso, não salta: para na beira, como sem o salto
+    let out = go(&g, (200, 0), (600, 0), 200, true);
+    assert_eq!(out.positions[&1], p(400, 0));
+    assert!(out.drops.is_empty());
+    let out = go(&g, (200, 0), (600, 0), 150, true);
+    assert_eq!(out.positions[&1], p(350, 0));
+    assert!(out.drops.is_empty());
+}
+
+#[test]
+fn the_landing_is_after_the_edge_along_the_order() {
+    // a borda corre em diagonal (3 para 1): o ponto arredondado da divisa exata, (−4, 11), já cai embaixo, mas
+    // fica no milésimo da divisa; o pouso é o primeiro ponto depois dela, (−5, 11)
+    let g = Ground::new(vec![flat(
+        vec![p(1197, 411), p(-1203, -389), p(397, -1189)],
+        300,
+    )]);
+    let d = g.check_climb_jump(170, &[p(6, 11), p(-60, 7)]);
+    assert_eq!(d.map(|d| d.map(|d| d.land)), Ok(Some(p(-5, 11))));
+    let out = go(&g, (6, 11), (-60, 7), 1000, true);
+    assert_eq!(out.positions[&1], p(-5, 11));
+    assert_eq!(d.ok().flatten().as_ref(), out.drops.get(&1));
+}
+
+#[test]
+fn a_descent_within_the_walk_is_not_a_jump() {
+    // 1 m desce andando (até 2 m para 170 cm): o salto declarado não muda nada
+    let g = Ground::new(vec![flat(rect(0, -200, 400, 200), 100)]);
+    let out = go(&g, (200, 0), (600, 0), 1000, true);
+    assert_eq!(out.positions[&1], p(600, 0));
+    assert!(out.drops.is_empty());
+    assert_eq!(g.check_climb_jump(170, &[p(200, 0), p(600, 0)]), Ok(None));
+}
+
+#[test]
+fn climbing_and_the_steep_ramp_are_not_jumps() {
+    // subir os 3 m: a recusa de sempre, com o salto ou sem
+    let g = platform();
+    for jump in [false, true] {
+        let out = go(&g, (600, 0), (200, 0), 1000, jump);
+        assert_eq!(out.positions[&1], p(401, 0));
+        assert!(out.drops.is_empty());
+    }
+    assert_eq!(
+        g.check_climb_jump(170, &[p(600, 0), p(200, 0)]),
+        Err(ClimbRefusal {
+            segment: 0,
+            rise: 300,
+            steep: false
+        })
+    );
+    // a rampa que desce 3 m em 1 m é paredão: continua recusada
+    let steep = Ground::new(vec![
+        flat(rect(0, -200, 400, 200), 300),
+        GroundLevel::new(
+            rect(400, -200, 500, 200),
+            Slope::Ramp {
+                from: p(400, 0),
+                z_from: 300,
+                to: p(500, 0),
+                z_to: 0,
+            },
+        ),
+    ]);
+    let walk = go(&steep, (200, 0), (600, 0), 1000, false);
+    let out = go(&steep, (200, 0), (600, 0), 1000, true);
+    assert_eq!(out.positions, walk.positions);
+    assert!(out.drops.is_empty());
+    let refusal = steep.check_climb_jump(170, &[p(200, 0), p(600, 0)]);
+    assert!(matches!(refusal, Err(r) if r.steep), "{refusal:?}");
+}
+
+#[test]
+fn a_piece_on_the_landing_keeps_the_jumper_on_the_edge() {
+    let g = platform();
+    let run = |blocker: i32| {
+        let bodies = BTreeMap::from([(1, body(200, 0)), (2, body(blocker, 0))]);
+        let orders = BTreeMap::from([(
+            1,
+            Order::GoTo {
+                dest: p(600, 0),
+                speed: 1000,
+                jump: true,
+            },
+        )]);
+        resolve_tick_full(&bodies, &orders, field(&g))
+    };
+    // parada em 450, ela barra antes do pouso: a peça fica na beira, sem salto
+    let out = run(450);
+    assert_eq!(out.positions[&1], p(400, 0));
+    assert!(out.drops.is_empty());
+    // em 451, o pouso encosta e não invade
+    let out = run(451);
+    assert_eq!(out.positions[&1], p(401, 0));
+    assert_eq!(out.drops.get(&1).map(|d| d.land), Some(p(401, 0)));
+}
+
+#[test]
+fn a_jumper_pushed_aside_after_landing_still_fell() {
+    // as duas saltam para perto do mesmo lugar; a 2 perde o lugar no assentamento e vai para o lado, ainda
+    // embaixo: o salto dela conta, com o pouso onde ela ficou
+    let g = platform();
+    let bodies = BTreeMap::from([(1, body(200, 0)), (2, body(200, 40))]);
+    let go = |dest: Point| Order::GoTo {
+        dest,
+        speed: 1000,
+        jump: true,
+    };
+    let orders = BTreeMap::from([(1, go(p(600, 0))), (2, go(p(600, 40)))]);
+    let out = resolve_tick_full(&bodies, &orders, field(&g));
+    assert_eq!(out.positions[&1], p(401, 0));
+    let two = out.positions[&2];
+    assert_ne!(two, p(401, 40), "a 2 foi para o lado");
+    assert!(two.x() > 400, "{two:?} ficou embaixo");
+    assert_eq!(out.drops.get(&1).map(|d| d.land), Some(p(401, 0)));
+    let d = out
+        .drops
+        .get(&2)
+        .copied()
+        .unwrap_or_else(|| bad("o salto da 2"));
+    assert_eq!((d.edge, d.land, d.height), (p(400, 40), two, 300));
+}
+
+#[test]
+fn the_segment_is_the_one_of_the_order() {
+    // o salto no terceiro trecho, contando o ponto repetido
+    let g = platform();
+    let path = vec![p(300, 0), p(300, 0), p(600, 0)];
+    let bodies = BTreeMap::from([(1, body(200, 0))]);
+    let orders = BTreeMap::from([(
+        1,
+        Order::GoAlong {
+            path: path.clone(),
+            speed: 1000,
+            jump: true,
+        },
+    )]);
+    let out = resolve_tick_full(&bodies, &orders, field(&g));
+    let leap = JumpDown {
+        segment: 2,
+        edge: p(400, 0),
+        land: p(401, 0),
+        height: 300,
+    };
+    assert_eq!(out.drops.get(&1), Some(&leap));
+    let mut all = vec![p(200, 0)];
+    all.extend(path);
+    assert_eq!(g.check_climb_jump(170, &all), Ok(Some(leap)));
+}
+
+#[test]
+fn approach_jumps_down_to_its_target() {
+    // o alvo está embaixo, em 600: com o alcance de 100, a peça pararia em 450, mas o salto para no pouso
+    let g = platform();
+    for (jump, end) in [(false, p(400, 0)), (true, p(401, 0))] {
+        let bodies = BTreeMap::from([(1, body(200, 0)), (2, body(600, 0))]);
+        let orders = BTreeMap::from([(
+            1,
+            Order::Approach {
+                target: 2,
+                speed: 1000,
+                jump,
+            },
+        )]);
+        let out = resolve_tick_full(&bodies, &orders, field(&g));
+        assert_eq!(out.positions[&1], end);
+        assert_eq!(out.drops.len(), usize::from(jump));
+    }
+}
+
+#[test]
+fn a_wall_past_the_edge_keeps_the_jumper_up() {
+    // um muro a 25 cm da beira (o raio): a peça encosta nele na beira e não há onde pousar
+    let g = platform();
+    let wall = [Wall::new(p(425, -100), p(425, 100), 0).unwrap_or_else(|_| bad("muro"))];
+    let bodies = BTreeMap::from([(1, body(200, 0))]);
+    let orders = BTreeMap::from([(
+        1,
+        Order::GoTo {
+            dest: p(600, 0),
+            speed: 1000,
+            jump: true,
+        },
+    )]);
+    let f = Field {
+        walls: &wall,
+        difficult: &[],
+        ground: Some(&g),
+    };
+    let out = resolve_tick_full(&bodies, &orders, f);
+    assert_eq!(out.positions[&1], p(400, 0));
+    assert!(out.drops.is_empty());
+    // com o muro 1 cm mais longe, o pouso encosta nele
+    let wall = [Wall::new(p(426, -100), p(426, 100), 0).unwrap_or_else(|_| bad("muro"))];
+    let f = Field {
+        walls: &wall,
+        difficult: &[],
+        ground: Some(&g),
+    };
+    let out = resolve_tick_full(&bodies, &orders, f);
+    assert_eq!(out.positions[&1], p(401, 0));
+    assert_eq!(out.drops.len(), 1);
+}
+
+#[test]
+fn the_landing_line_must_clear_the_walls_and_a_stop_before_it_keeps_the_edge() {
+    // um muro paralelo à ordem, a 25,2 cm dela: a reta exata passa, mas as retas arredondadas até (401, 50),
+    // (402, 50) e (403, 50) chegam a menos de 25 cm (o raio), e o pouso é (404, 51), que fica na reta exata
+    let g = platform();
+    let wall = [Wall::new(p(400, 24), p(420, 29), 0).unwrap_or_else(|_| bad("muro"))];
+    let f = Field {
+        walls: &wall,
+        difficult: &[],
+        ground: Some(&g),
+    };
+    for q in [p(401, 50), p(402, 50), p(403, 50)] {
+        assert!(check_path(25, &[p(200, 0), q], &wall, &[], &[]).is_err());
+    }
+    let run = |blocker: Option<Point>| {
+        let mut bodies = BTreeMap::from([(1, body(200, 0))]);
+        if let Some(at) = blocker {
+            bodies.insert(2, body(at.x(), at.y()));
+        }
+        resolve_tick_full(&bodies, &order((600, 100), 1000, true), f)
+    };
+    let out = run(None);
+    let leap = JumpDown {
+        segment: 0,
+        edge: p(396, 49),
+        land: p(404, 51),
+        height: 300,
+    };
+    assert_eq!(out.positions[&1], leap.land);
+    assert_eq!(out.drops.get(&1), Some(&leap));
+    // uma peça parada adiante encosta quando ela está entre a beira e o pouso: o salto não acontece, e ela volta
+    // à beira, que é onde pararia sem saltar
+    let out = run(Some(p(450, 62)));
+    assert_eq!(out.positions[&1], leap.edge);
+    assert!(out.drops.is_empty());
+}
+
+fn along(a: (i32, i32), b: (i32, i32), q: Point) -> i64 {
+    i64::from(q.x() - a.0) * i64::from(b.0 - a.0) + i64::from(q.y() - a.1) * i64::from(b.1 - a.1)
+}
+
+/// Um nível pequeno: retângulo ou triângulo, plano ou rampa qualquer.
+fn small_level() -> impl Strategy<Value = GroundLevel> {
+    let c = -30_i32..=60;
+    let poly = prop_oneof![
+        (c.clone(), c.clone(), c.clone(), c.clone()).prop_map(|(x0, x1, y0, y1)| {
+            rect(x0.min(x1), y0.min(y1), x0.max(x1) + 1, y0.max(y1) + 1)
+        }),
+        prop::collection::vec((c.clone(), c.clone()), 3)
+            .prop_map(|v| v.into_iter().map(|(x, y)| p(x, y)).collect()),
+    ];
+    let slope = prop_oneof![
+        3 => (-80_i32..=80).prop_map(Slope::Flat),
+        1 => ((c.clone(), c.clone(), -80_i32..=80), (c.clone(), c, -80_i32..=80)).prop_map(
+            |((fx, fy, zf), (tx, ty, zt))| {
+                if (fx, fy) == (tx, ty) {
+                    Slope::Flat(zf)
+                } else {
+                    Slope::Ramp {
+                        from: p(fx, fy),
+                        z_from: zf,
+                        to: p(tx, ty),
+                        z_to: zt,
+                    }
+                }
+            }
+        ),
+    ];
+    (poly, slope).prop_map(|(poly, slope)| GroundLevel::new(poly, slope))
+}
+
+fn order(b: (i32, i32), speed: i32, jump: bool) -> BTreeMap<u32, Order> {
+    BTreeMap::from([(
+        1,
+        Order::GoTo {
+            dest: p(b.0, b.1),
+            speed,
+            jump,
+        },
+    )])
+}
+
+proptest! {
+    #![proptest_config(ProptestConfig::with_cases(1024))]
+
+    // o salto do Tick é o do chão: com passo de sobra e sem muros, a peça pousa onde check_climb_jump diz, com a
+    // mesma beira e a mesma altura; sem salto no chão, ela anda como sem a declaração
+    #[test]
+    fn the_tick_jump_is_the_ground_jump(
+        levels in prop::collection::vec(small_level(), 1..4),
+        a in (-30_i32..=60, -30_i32..=60),
+        b in (-30_i32..=60, -30_i32..=60),
+        height in 8_i32..=60,
+    ) {
+        if a == b {
+            return Ok(());
+        }
+        let g = Ground::new(levels);
+        let mut piece = body(a.0, a.1);
+        piece.height = height;
+        piece.radius = 0;
+        let bodies = BTreeMap::from([(1, piece)]);
+        let out = resolve_tick_full(&bodies, &order(b, 100_000, true), field(&g));
+        let walk = resolve_tick_full(&bodies, &order(b, 100_000, false), field(&g));
+        prop_assert!(walk.drops.is_empty());
+        let end = out.positions[&1];
+        match g.check_climb_jump(height, &[p(a.0, a.1), p(b.0, b.1)]) {
+            Ok(None) => {
+                prop_assert_eq!(end, p(b.0, b.1));
+                prop_assert!(out.drops.is_empty());
+            }
+            Ok(Some(d)) => {
+                prop_assert_eq!(out.drops.get(&1), Some(&d));
+                prop_assert_eq!(end, d.land);
+                // a beira é onde a peça para sem o salto, e o pouso não se alcança andando
+                prop_assert_eq!(walk.positions[&1], d.edge);
+                prop_assert!(g.check_climb(height, &[p(a.0, a.1), d.land]).is_err());
+                prop_assert!(d.height > 0);
+            }
+            Err(_) => {
+                prop_assert!(out.drops.is_empty());
+                prop_assert_eq!(end, walk.positions[&1]);
+            }
+        }
+    }
+
+    // o check_climb_jump é o check_climb, menos a descida saltada
+    #[test]
+    fn the_jump_check_is_the_climb_check_but_the_drop(
+        levels in prop::collection::vec(small_level(), 1..4),
+        pts in prop::collection::vec((-30_i32..=60, -30_i32..=60), 2..4),
+        height in 8_i32..=60,
+    ) {
+        let g = Ground::new(levels);
+        let path: Vec<Point> = pts.iter().map(|&(x, y)| p(x, y)).collect();
+        match (g.check_climb_jump(height, &path), g.check_climb(height, &path)) {
+            (Ok(None), walked) => prop_assert_eq!(walked, Ok(())),
+            (Err(r), walked) => prop_assert_eq!(walked, Err(r)),
+            (Ok(Some(d)), walked) => {
+                let Err(r) = walked else {
+                    return Err(TestCaseError::fail("salto num caminho que passa andando"));
+                };
+                prop_assert!(r.rise < 0 && !r.steep, "{:?}", r);
+                prop_assert_eq!(r.segment, d.segment);
+                // até a beira, anda; o pouso é do nível de baixo
+                let i = usize::try_from(d.segment).unwrap_or(0);
+                let mut to_edge = path[..=i].to_vec();
+                to_edge.push(d.edge);
+                prop_assert_eq!(g.check_climb(height, &to_edge), Ok(()));
+                let mut to_land = path[..=i].to_vec();
+                to_land.push(d.land);
+                prop_assert!(g.check_climb(height, &to_land).is_err());
+                prop_assert!(d.height > 0);
+            }
+        }
+    }
+
+    // com o salto, mais passo nunca anda menos, com muros ou sem; quem salta para no pouso, e o pouso não muda
+    // com o passo; quem não salta para onde a reta do começo passa andando, sem invadir muro
+    #[test]
+    fn the_jump_never_makes_more_speed_walk_less(
+        levels in prop::collection::vec(small_level(), 1..3),
+        walls in prop::collection::vec((-40_i32..=80, -40_i32..=80, -40_i32..=80, -40_i32..=80, 0_i32..=12), 0..3),
+        a in (-30_i32..=60, -30_i32..=60),
+        b in (-30_i32..=60, -30_i32..=60),
+        radius in 0_i32..=6,
+        height in 8_i32..=60,
+    ) {
+        if a == b {
+            return Ok(());
+        }
+        let g = Ground::new(levels);
+        let ws: Vec<Wall> = walls.iter().filter_map(|&(ax, ay, bx, by, t)| Wall::new(p(ax, ay), p(bx, by), t).ok()).collect();
+        let start = p(a.0, a.1);
+        let blocked_at_start = check_path(radius, &[start, start], &ws, &[], &[]).is_err();
+        let top = i32::try_from(length_millis(b.0 - a.0, b.1 - a.1) / 1000 + 4).unwrap_or(i32::MAX);
+        let mut before = start;
+        let mut landed: Option<JumpDown> = None;
+        for s in 0..=top {
+            let mut piece = body(a.0, a.1);
+            piece.radius = radius;
+            piece.height = height;
+            let bodies = BTreeMap::from([(1, piece)]);
+            let f = Field { walls: &ws, difficult: &[], ground: Some(&g) };
+            let out = resolve_tick_full(&bodies, &order(b, s, true), f);
+            let end = out.positions[&1];
+            prop_assert!(along(a, b, end) >= along(a, b, before), "{s}: {before:?} -> {end:?}");
+            match (out.drops.get(&1), landed) {
+                (Some(d), None) => {
+                    prop_assert_eq!(end, d.land);
+                    prop_assert!(check_path(radius, &[start, end], &ws, &[], &[]).is_ok());
+                    prop_assert!(g.check_climb(height, &[start, end]).is_err());
+                    landed = Some(*d);
+                }
+                (Some(d), Some(l)) => prop_assert_eq!(*d, l, "{}: o pouso mudou com o passo", s),
+                (None, Some(_)) => return Err(TestCaseError::fail(format!("{s}: deixou de saltar"))),
+                (None, None) => {
+                    if blocked_at_start {
+                        prop_assert_eq!(end, start);
+                    } else {
+                        prop_assert!(check_path(radius, &[start, end], &ws, &[], &[]).is_ok());
+                    }
+                    prop_assert_eq!(g.check_climb(height, &[start, end]), Ok(()));
+                }
+            }
+            before = end;
+        }
+    }
+}

@@ -55,6 +55,7 @@ fn crossing_paths_pass_when_nobody_interferes() {
                 Order::GoTo {
                     dest: p(1000, 500),
                     speed: 1000,
+                    jump: false,
                 },
             ),
             (
@@ -62,6 +63,7 @@ fn crossing_paths_pass_when_nobody_interferes() {
                 Order::GoTo {
                     dest: p(500, 1000),
                     speed: 1000,
+                    jump: false,
                 },
             ),
         ]);
@@ -81,6 +83,7 @@ fn approaching_each_other_meets_at_combat_distance_by_speed() {
             Order::Approach {
                 target: 2,
                 speed: 600,
+                jump: false,
             },
         ),
         (
@@ -88,6 +91,7 @@ fn approaching_each_other_meets_at_combat_distance_by_speed() {
             Order::Approach {
                 target: 1,
                 speed: 300,
+                jump: false,
             },
         ),
     ]);
@@ -111,6 +115,7 @@ fn approaching_a_standing_target_stops_at_reach() {
         Order::Approach {
             target: 2,
             speed: 2000,
+            jump: false,
         },
     )]);
     let out = resolve_tick(&bodies, &orders, Field::default());
@@ -121,6 +126,7 @@ fn approaching_a_standing_target_stops_at_reach() {
         Order::Approach {
             target: 2,
             speed: 300,
+            jump: false,
         },
     )]);
     assert_eq!(
@@ -141,8 +147,22 @@ fn same_spot_between_enemies_goes_to_the_stronger() {
     let bodies = BTreeMap::from([(1, body(0, 0, 0, 100)), (2, body(1000, 0, 1, 300))]);
     let dest = p(500, 0);
     let orders = BTreeMap::from([
-        (1, Order::GoTo { dest, speed: 1000 }),
-        (2, Order::GoTo { dest, speed: 1000 }),
+        (
+            1,
+            Order::GoTo {
+                dest,
+                speed: 1000,
+                jump: false,
+            },
+        ),
+        (
+            2,
+            Order::GoTo {
+                dest,
+                speed: 1000,
+                jump: false,
+            },
+        ),
     ]);
     let out = resolve_tick(&bodies, &orders, Field::default());
     assert_eq!(at(&out, 2), dest, "o mais forte fica");
@@ -156,8 +176,22 @@ fn same_spot_with_equal_strength_nobody_keeps_it() {
     let bodies = BTreeMap::from([(1, body(0, 0, 0, 200)), (2, body(1000, 0, 1, 200))]);
     let dest = p(500, 0);
     let orders = BTreeMap::from([
-        (1, Order::GoTo { dest, speed: 1000 }),
-        (2, Order::GoTo { dest, speed: 1000 }),
+        (
+            1,
+            Order::GoTo {
+                dest,
+                speed: 1000,
+                jump: false,
+            },
+        ),
+        (
+            2,
+            Order::GoTo {
+                dest,
+                speed: 1000,
+                jump: false,
+            },
+        ),
     ]);
     let out = resolve_tick(&bodies, &orders, Field::default());
     let (a, b) = (at(&out, 1), at(&out, 2));
@@ -175,8 +209,22 @@ fn allies_never_end_on_each_other() {
     let bodies = BTreeMap::from([(1, body(0, 0, 0, 100)), (2, body(1000, 0, 0, 100))]);
     let dest = p(500, 0);
     let orders = BTreeMap::from([
-        (1, Order::GoTo { dest, speed: 1000 }),
-        (2, Order::GoTo { dest, speed: 1000 }),
+        (
+            1,
+            Order::GoTo {
+                dest,
+                speed: 1000,
+                jump: false,
+            },
+        ),
+        (
+            2,
+            Order::GoTo {
+                dest,
+                speed: 1000,
+                jump: false,
+            },
+        ),
     ]);
     let out = resolve_tick(&bodies, &orders, Field::default());
     assert!(edge(at(&out, 1), at(&out, 2)) <= 2);
@@ -195,6 +243,7 @@ fn ending_over_a_fallen_token_is_allowed() {
         Order::GoTo {
             dest: p(500, 0),
             speed: 1000,
+            jump: false,
         },
     )]);
     assert_eq!(
@@ -220,6 +269,7 @@ fn following_aims_where_the_target_started() {
             Order::GoTo {
                 dest: p(2000, 0),
                 speed: 1000,
+                jump: false,
             },
         ),
     ]);
@@ -243,6 +293,7 @@ fn difficult_ground_halves_the_walk() {
         Order::GoTo {
             dest: p(2000, 0),
             speed: 1000,
+            jump: false,
         },
     )]);
     assert_eq!(at(&resolve_tick(&bodies, &orders, field), 1), p(650, 0));
@@ -268,6 +319,7 @@ fn walls_and_still_tokens_stop_the_walk() {
         Order::GoTo {
             dest: p(1000, 0),
             speed: 1000,
+            jump: false,
         },
     )]);
     let end = at(&resolve_tick(&bodies, &orders, field), 1);
@@ -298,6 +350,7 @@ fn three_in_the_same_spot_end_apart() {
                 Order::GoTo {
                     dest: p(0, 0),
                     speed: 200,
+                    jump: false,
                 },
             )
         })
@@ -322,6 +375,7 @@ fn an_order_to_stay_still_still_blocks() {
             Order::GoTo {
                 dest: p(1000, 0),
                 speed: 1000,
+                jump: false,
             },
         ),
         (
@@ -329,6 +383,7 @@ fn an_order_to_stay_still_still_blocks() {
             Order::GoTo {
                 dest: p(500, 0),
                 speed: 1000,
+                jump: false,
             },
         ),
     ]);
@@ -350,6 +405,7 @@ fn the_shorter_reach_keeps_walking_after_the_longer_stops() {
             Order::Approach {
                 target: 2,
                 speed: 25,
+                jump: false,
             },
         ),
         (
@@ -357,6 +413,7 @@ fn the_shorter_reach_keeps_walking_after_the_longer_stops() {
             Order::Approach {
                 target: 1,
                 speed: 25,
+                jump: false,
             },
         ),
     ]);
@@ -392,6 +449,7 @@ fn following_stops_at_contact_inside_a_substep() {
             Order::GoTo {
                 dest: p(-13, 0),
                 speed: 25,
+                jump: false,
             },
         ),
     ]);
@@ -407,8 +465,22 @@ fn between_allies_in_the_same_spot_the_lower_number_stays() {
         let bodies = BTreeMap::from([(3, body(low_x, 0, 0, 100)), (7, body(high_x, 0, 0, 100))]);
         let dest = p(500, 0);
         let orders = BTreeMap::from([
-            (3, Order::GoTo { dest, speed: 1000 }),
-            (7, Order::GoTo { dest, speed: 1000 }),
+            (
+                3,
+                Order::GoTo {
+                    dest,
+                    speed: 1000,
+                    jump: false,
+                },
+            ),
+            (
+                7,
+                Order::GoTo {
+                    dest,
+                    speed: 1000,
+                    jump: false,
+                },
+            ),
         ]);
         let out = resolve_tick(&bodies, &orders, Field::default());
         assert_eq!(at(&out, 3), dest, "a de menor número fica");
@@ -447,6 +519,7 @@ fn approaching_meets_where_the_mud_bends_the_walk() {
             Order::Approach {
                 target: 2,
                 speed: 40,
+                jump: false,
             },
         ),
         (
@@ -454,6 +527,7 @@ fn approaching_meets_where_the_mud_bends_the_walk() {
             Order::GoTo {
                 dest: p(-40, -55),
                 speed: 38,
+                jump: false,
             },
         ),
     ]);
@@ -484,6 +558,7 @@ fn following_meets_before_reaching_its_goal_inside_a_substep() {
             Order::GoTo {
                 dest: p(-54, 55),
                 speed: 20,
+                jump: false,
             },
         ),
     ]);
@@ -512,6 +587,7 @@ fn a_graze_of_one_centimetre_is_not_missed() {
             Order::GoTo {
                 dest: p(121, -179),
                 speed: 222,
+                jump: false,
             },
         ),
     ]);
@@ -544,6 +620,7 @@ fn approaching_meets_before_the_wall_stops_it() {
             Order::Approach {
                 target: 2,
                 speed: 37,
+                jump: false,
             },
         ),
         (
@@ -551,6 +628,7 @@ fn approaching_meets_before_the_wall_stops_it() {
             Order::GoTo {
                 dest: p(-40, 28),
                 speed: 28,
+                jump: false,
             },
         ),
     ]);
@@ -565,6 +643,7 @@ fn along(path: &[(i32, i32)], speed: i32) -> Order {
     Order::GoAlong {
         path: path.iter().map(|&(x, y)| p(x, y)).collect(),
         speed,
+        jump: false,
     }
 }
 
@@ -593,6 +672,7 @@ fn a_path_of_one_point_walks_like_go_to() {
             Order::Approach {
                 target: 1,
                 speed: 300,
+                jump: false,
             },
         ),
         (
@@ -606,12 +686,20 @@ fn a_path_of_one_point_walks_like_go_to() {
     for dest in [p(500, 0), p(500, 300), p(0, 0), p(-400, -100)] {
         let mut a = BTreeMap::from(others.clone());
         let mut b = BTreeMap::from(others.clone());
-        a.insert(1, Order::GoTo { dest, speed: 450 });
+        a.insert(
+            1,
+            Order::GoTo {
+                dest,
+                speed: 450,
+                jump: false,
+            },
+        );
         b.insert(
             1,
             Order::GoAlong {
                 path: vec![dest],
                 speed: 450,
+                jump: false,
             },
         );
         assert_eq!(
@@ -625,6 +713,7 @@ fn a_path_of_one_point_walks_like_go_to() {
             Order::GoAlong {
                 path: vec![p(0, 0), dest, dest],
                 speed: 450,
+                jump: false,
             },
         );
         assert_eq!(
@@ -644,6 +733,7 @@ fn an_empty_path_stays_and_blocks() {
             Order::GoAlong {
                 path: Vec::new(),
                 speed: 500,
+                jump: false,
             },
         ),
         (
@@ -651,6 +741,7 @@ fn an_empty_path_stays_and_blocks() {
             Order::GoTo {
                 dest: p(-300, 0),
                 speed: 500,
+                jump: false,
             },
         ),
     ]);
@@ -768,6 +859,7 @@ fn approaching_meets_a_target_that_turns_inside_a_substep() {
             Order::Approach {
                 target: 2,
                 speed: 59,
+                jump: false,
             },
         ),
         (2, along(&[(40, 37), (41, 28)], 53)),
@@ -825,6 +917,7 @@ fn backing_off_from_a_tie_goes_back_along_the_own_path() {
             Order::GoTo {
                 dest: p(100, 0),
                 speed: 200,
+                jump: false,
             },
         ),
     ]);
@@ -846,6 +939,7 @@ fn a_path_that_passes_its_own_end_keeps_walking() {
             Order::GoTo {
                 dest: p(0, -300),
                 speed: 600,
+                jump: false,
             },
         ),
     ]);
@@ -861,6 +955,7 @@ fn a_path_that_passes_its_own_end_keeps_walking() {
             Order::GoTo {
                 dest: p(100, 300),
                 speed: 500,
+                jump: false,
             },
         ),
     ]);
@@ -884,6 +979,7 @@ fn approaching_meets_a_target_walking_a_corner() {
             Order::Approach {
                 target: 2,
                 speed: 400,
+                jump: false,
             },
         ),
         (2, along(&[(400, 0), (400, 400)], 800)),
@@ -922,8 +1018,8 @@ proptest! {
         s1 in 0..1500i32, s2 in 0..1500i32, approach in any::<bool>(),
     ) {
         let bodies = BTreeMap::from([(1, body(x1, y1, 0, 100)), (2, body(x2, y2, 1, 100))]);
-        let o1 = if approach { Order::Approach { target: 2, speed: s1 } } else { Order::GoTo { dest: p(x2, y1), speed: s1 } };
-        let orders = BTreeMap::from([(1, o1), (2, Order::GoTo { dest: p(x1, y2), speed: s2 })]);
+        let o1 = if approach { Order::Approach { target: 2, speed: s1, jump: false  } } else { Order::GoTo { dest: p(x2, y1), speed: s1, jump: false  } };
+        let orders = BTreeMap::from([(1, o1), (2, Order::GoTo { dest: p(x1, y2), speed: s2, jump: false  })]);
         let out = resolve_tick(&bodies, &orders, Field::default());
         // sem disputa de lugar, ninguém anda mais que o passo (com 1 cm de folga por componente)
         let a = at(&out, 1);
@@ -946,15 +1042,15 @@ proptest! {
     ) {
         // entre inimigos, trocar os números das peças troca só os números no resultado
         let order = |target: u32, dest: Point, speed: i32| match kind {
-            0 => Order::GoTo { dest, speed },
-            1 => Order::Approach { target, speed },
+            0 => Order::GoTo { dest, speed, jump: false  },
+            1 => Order::Approach { target, speed, jump: false  },
             _ => Order::Follow { target, speed },
         };
         let run = |a: u32, b: u32| {
             let bodies = BTreeMap::from([(a, body(x1, y1, 0, f1)), (b, body(x2, y2, 1, f2))]);
             let orders = BTreeMap::from([
                 (a, order(b, p(x2, y2), s1)),
-                (b, Order::GoTo { dest: p(x1, y1), speed: s2 }),
+                (b, Order::GoTo { dest: p(x1, y1), speed: s2, jump: false  }),
             ]);
             let out = resolve_tick(&bodies, &orders, Field::default());
             (at(&out, a), at(&out, b))
@@ -975,8 +1071,8 @@ proptest! {
         prop_assume!(clear(p(x1, y1)) && clear(p(x2, y2)));
         let bodies = BTreeMap::from([(1, body(x1, y1, 0, f1)), (2, body(x2, y2, 1, f2))]);
         let orders = BTreeMap::from([
-            (1, Order::GoTo { dest: p(x2, y2), speed: s1 }),
-            (2, Order::GoTo { dest: p(x1, y1), speed: s2 }),
+            (1, Order::GoTo { dest: p(x2, y2), speed: s1, jump: false  }),
+            (2, Order::GoTo { dest: p(x1, y1), speed: s2, jump: false  }),
         ]);
         let out = resolve_tick(&bodies, &orders, field);
         prop_assert!(clear(at(&out, 1)), "{:?}", at(&out, 1));
@@ -1001,8 +1097,8 @@ proptest! {
             bodies.insert(id, body(*x, *y, *side, *lift));
             let target = (id + 1) % n;
             let o = match kind {
-                0 => Order::GoTo { dest: p(0, 0), speed: *speed },
-                1 => Order::Approach { target, speed: *speed },
+                0 => Order::GoTo { dest: p(0, 0), speed: *speed, jump: false  },
+                1 => Order::Approach { target, speed: *speed, jump: false  },
                 _ => Order::Follow { target, speed: *speed },
             };
             orders.insert(id, o);
@@ -1026,7 +1122,7 @@ proptest! {
             let bodies = BTreeMap::from([(a, body(x1, y1, 0, f1)), (b, body(x2, y2, 1, f2))]);
             let first = match kind {
                 0 => along(&[(vx, vy), (x2, y2)], s1),
-                1 => Order::Approach { target: b, speed: s1 },
+                1 => Order::Approach { target: b, speed: s1, jump: false  },
                 _ => Order::Follow { target: b, speed: s1 },
             };
             let orders = BTreeMap::from([(a, first), (b, along(&[(vy, vx), (x1, y1)], s2))]);
@@ -1047,12 +1143,12 @@ proptest! {
         let field = Field { walls: &walls, difficult: &mud, ground: None };
         let bodies = BTreeMap::from([(1, body(x1, y1, 0, 100)), (2, body(x2, y2, 1, 100))]);
         let second = match kind {
-            0 => Order::GoTo { dest: p(x1, y1), speed: s2 },
-            1 => Order::Approach { target: 1, speed: s2 },
+            0 => Order::GoTo { dest: p(x1, y1), speed: s2, jump: false  },
+            1 => Order::Approach { target: 1, speed: s2, jump: false  },
             _ => Order::Follow { target: 1, speed: s2 },
         };
-        let a = BTreeMap::from([(1, Order::GoTo { dest: p(dx, dy), speed: s1 }), (2, second.clone())]);
-        let b = BTreeMap::from([(1, Order::GoAlong { path: vec![p(dx, dy)], speed: s1 }), (2, second)]);
+        let a = BTreeMap::from([(1, Order::GoTo { dest: p(dx, dy), speed: s1, jump: false  }), (2, second.clone())]);
+        let b = BTreeMap::from([(1, Order::GoAlong { path: vec![p(dx, dy)], speed: s1, jump: false  }), (2, second)]);
         prop_assert_eq!(resolve_tick(&bodies, &a, field), resolve_tick(&bodies, &b, field));
     }
 
