@@ -420,6 +420,17 @@ jobs:
           "$WASM_OPT" -Oz -g --enable-bulk-memory --enable-nontrapping-float-to-int --enable-sign-ext --enable-mutable-globals -o medida/centelha_grid_nomes.wasm medida/bind/centelha_grid_bg.wasm
           "$WASM_OPT" -Oz --enable-bulk-memory --enable-nontrapping-float-to-int --enable-sign-ext --enable-mutable-globals -o medida/centelha_grid_sem_nomes.wasm medida/bind/centelha_grid_bg.wasm
           cmp medida/centelha_grid_sem_nomes.wasm dist/pkg/centelha_grid_bg.wasm && echo "igual ao do dist" || echo "DIFERENTE do dist"
+          feats="--enable-bulk-memory --enable-nontrapping-float-to-int --enable-sign-ext --enable-mutable-globals"
+          b=medida/bind/centelha_grid_bg.wasm
+          "$WASM_OPT" -Oz --converge $feats -o medida/v_converge.wasm "$b"
+          "$WASM_OPT" -Oz -Oz $feats -o medida/v_oz2.wasm "$b"
+          "$WASM_OPT" -Oz --strip-producers --strip-target-features $feats -o medida/v_strip.wasm "$b"
+          "$WASM_OPT" -Oz --converge --strip-producers --strip-target-features $feats -o medida/v_converge_strip.wasm "$b"
+          env CARGO_PROFILE_RELEASE_OPT_LEVEL=z CARGO_PROFILE_RELEASE_LTO=fat CARGO_TARGET_DIR=target-fat cargo build -p centelha-web --lib --target wasm32-unknown-unknown --features grid --release
+          "$WASM_BINDGEN" --target web --no-typescript --out-name centelha_grid --out-dir medida/bind-fat target-fat/wasm32-unknown-unknown/release/centelha_web.wasm
+          "$WASM_OPT" -Oz $feats -o medida/v_fat.wasm medida/bind-fat/centelha_grid_bg.wasm
+          "$WASM_OPT" -Oz --converge --strip-producers --strip-target-features $feats -o medida/v_fat_converge_strip.wasm medida/bind-fat/centelha_grid_bg.wasm
+          for f in dist/pkg/centelha_grid_bg.wasm medida/v_*.wasm; do echo "$(gzip -9 -n -c "$f" | wc -c) B gzip, $(wc -c < "$f") B: $f"; done
           ls -l medida medida/bind
 
       - name: Guardar o WebAssembly do Grid com nomes (temporário)
