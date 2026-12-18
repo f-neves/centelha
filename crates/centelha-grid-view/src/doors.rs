@@ -204,10 +204,11 @@ impl Doors {
                 d.revealed = true;
             }
         }
-        let shown = self.doors.iter().filter(|d| d.revealed).fold(
-            self.master.clone(),
-            |m, _d| m, /* ESPERA_REVEAL: m.reveal(d.wall) */
-        );
+        let shown = self
+            .doors
+            .iter()
+            .filter(|d| d.revealed)
+            .fold(self.master.clone(), |m, d| m.reveal(d.wall));
         (self.players, self.origin) = shown.for_players_with_origin();
         true
     }
