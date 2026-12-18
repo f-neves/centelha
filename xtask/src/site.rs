@@ -10,8 +10,10 @@
 //!    `bestiario/`; ADR 0006, nota de 06/12).
 //! 4. `wasm-bindgen --target web` grava cada WebAssembly e o script de cola
 //!    dele em `dist/pkg/`.
-//! 5. `wasm-opt -Oz` encolhe cada WebAssembly (com a lista de recursos
-//!    explícita: `--all-features` gera um arquivo que o navegador recusa).
+//! 5. `wasm-opt -Oz --converge` encolhe cada WebAssembly até ele parar de
+//!    encolher, e tira as seções `producers` e `target_features` (com a lista
+//!    de recursos explícita: `--all-features` gera um arquivo que o navegador
+//!    recusa).
 //! 6. O índice da busca: o Pagefind lê o `dist/` pronto e grava
 //!    `dist/pagefind/`, sem as interfaces prontas dele (a busca do site tem
 //!    interface própria). O texto das páginas não depende dele.
@@ -132,6 +134,12 @@ const PACKAGES: &[Package] = &[
         name: PREFERENCIAS_PKG_NAME,
     },
 ];
+/// O que o `wasm-opt` faz além do `-Oz` (medida de 18/12/2026, no pacote do Grid: −1.233 B com gzip):
+/// `--converge` repete as passadas até o arquivo parar de encolher, e os dois `--strip` tiram as seções
+/// `producers` (os nomes e versões das ferramentas) e `target_features` (a lista de recursos, que o navegador
+/// não lê). Nada disso muda o que o código faz.
+const WASM_OPT_EXTRA: &[&str] = &["--converge", "--strip-producers", "--strip-target-features"];
+
 const WASM_FEATURES: &[&str] = &[
     "--enable-bulk-memory",
     "--enable-nontrapping-float-to-int",
@@ -411,6 +419,7 @@ pub(crate) fn run(args: &[String]) -> Result<(), String> {
             exec(
                 Command::new(&opt)
                     .arg("-Oz")
+                    .args(WASM_OPT_EXTRA)
                     .args(WASM_FEATURES)
                     .arg("-o")
                     .arg(&final_wasm)
@@ -445,7 +454,7 @@ pub(crate) fn run(args: &[String]) -> Result<(), String> {
             if options.dev {
                 "depuração"
             } else {
-                "release, wasm-opt -Oz"
+                "release, wasm-opt -Oz --converge"
             },
             size(&pkg.join(format!("{name}.js"))),
         );
