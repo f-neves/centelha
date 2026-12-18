@@ -81,6 +81,7 @@ Estado: **aprovado em 25/11/2026; é regra.** Identificador de termo do jogo sai
 | Cair, dano da queda | `fall`, `table_damage` | | a tabela de Cair do livro (`FALL_TABLE`), em cm; o dano é bruto, sem a Absorção |
 | Amortecer | `cushion`, `CushionRoll` (`NotRolled`, `Rolled`) | | a Reflexiva da queda (no salto de propósito, parte do movimento): `cushion_cm`, `cushioned_height_cm`, `cushioned_damage` |
 | degrau do Amortecer | `CUSHION_STEP_DIFFICULTY` / `CUSHION_STEP_CM` | | cada Dificuldade de 5 que o total supera tira 2 m da queda (R77) |
+| Dificuldade para pousar sem dano | `landing_difficulty` | | a menor Dificuldade do Amortecer que, superada, zera o dano da queda |
 | fator do Tamanho (na queda) | `size_factor` / `size_damage` | | Minúsculo 0, Miúdo ¼, Pequeno ½, Médio ou maior 1, para baixo (R77) |
 | a queda (o resultado) / Caído | `Fall` / `prone` | | `fall`: a altura que sobrou, o dano bruto e Caído (houve dano antes da Absorção) |
 | teto da queda | `FALL_DAMAGE_CEILING` | | o "teto em 355" do livro |

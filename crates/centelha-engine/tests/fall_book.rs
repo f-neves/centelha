@@ -5,7 +5,7 @@
 use centelha_data::bestiary::Size;
 use centelha_engine::fall::{
     CUSHION_STEP_CM, CUSHION_STEP_DIFFICULTY, CushionRoll, FALL_DAMAGE_CEILING, FALL_TABLE,
-    cushion_cm, cushioned_damage, fall, size_damage, size_factor, table_damage,
+    cushion_cm, cushioned_damage, fall, landing_difficulty, size_damage, size_factor, table_damage,
 };
 
 #[allow(clippy::panic)]
@@ -314,4 +314,66 @@ fn the_damage_never_goes_down_with_the_height_nor_up_with_the_roll_or_the_size()
         fall(i32::MIN, CushionRoll::NotRolled, Size::Medium).damage,
         0
     );
+}
+
+#[test]
+fn the_landing_difficulty_is_the_book() {
+    let text = chapter();
+    let found = tables(&text, "### Amortecer · Reflexiva");
+    // a escada: a linha que tira 6 m é a do Perito, e o livro diz que ele salta 6 metros e pousa de pé
+    let perito = found[0]
+        .iter()
+        .find(|row| row[1] == "6 m")
+        .unwrap_or_else(|| bad("a escada não tem a linha de 6 m"));
+    assert_eq!(perito[2], "Perito");
+    assert!(text.contains("Um Perito salta 6 metros e pousa de pé."));
+    let perito_d = i32::try_from(first_number(&perito[0])).unwrap_or(0);
+    assert_eq!(landing_difficulty(600, Size::Medium), Some(perito_d));
+    // o exemplo de 10 m: o primeiro total com Dano 0 supera a D, que é (total − 1) para baixo ao múltiplo de 5
+    assert!(text.contains("Uma queda de 10 metros para um Médio"));
+    let clean = found[1]
+        .iter()
+        .find(|row| first_number(&row[3]) == 0)
+        .unwrap_or_else(|| bad("o exemplo não tem total sem dano"));
+    let total = i32::try_from(first_number(&clean[0])).unwrap_or(0);
+    let example_d = (total - 1) / CUSHION_STEP_DIFFICULTY * CUSHION_STEP_DIFFICULTY;
+    assert_eq!(landing_difficulty(1_000, Size::Medium), Some(example_d));
+    // e o total anterior do exemplo, que ainda machuca, não supera essa D
+    let before = found[1]
+        .iter()
+        .take_while(|row| first_number(&row[3]) > 0)
+        .last()
+        .unwrap_or_else(|| bad("o exemplo não tem total com dano"));
+    assert!(first_number(&before[0]) <= i64::from(example_d));
+    assert_eq!(landing_difficulty(999, Size::Medium), Some(20));
+    assert_eq!(landing_difficulty(1_000, Size::Small), Some(25));
+    assert_eq!(landing_difficulty(200, Size::Tiny), Some(5));
+    assert_eq!(landing_difficulty(199, Size::Colossal), None);
+    assert_eq!(landing_difficulty(30_000, Size::Minuscule), None);
+    assert_eq!(landing_difficulty(i32::MIN, Size::Medium), None);
+    assert_eq!(landing_difficulty(i32::MAX, Size::Medium), Some(53_687_090));
+}
+
+#[test]
+fn the_landing_difficulty_is_the_least_that_lands_clean() {
+    for h in (-50..=31_000).step_by(7) {
+        for size in Size::ALL {
+            let plain = fall(h, CushionRoll::NotRolled, size);
+            match landing_difficulty(h, size) {
+                None => assert_eq!(plain.damage, 0, "{h} cm, {size:?}"),
+                Some(d) => {
+                    assert_eq!(d % CUSHION_STEP_DIFFICULTY, 0);
+                    // superar dá 0 e de pé; igualar ainda machuca e deixa Caído
+                    assert_eq!(
+                        fall(h, rolled(d + 1), size).damage,
+                        0,
+                        "{h} cm, {size:?}, D{d}"
+                    );
+                    assert!(!fall(h, rolled(d + 1), size).prone);
+                    let at = fall(h, rolled(d), size);
+                    assert!(at.damage > 0 && at.prone, "{h} cm, {size:?}, D{d}");
+                }
+            }
+        }
+    }
 }
