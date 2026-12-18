@@ -1,11 +1,12 @@
-//! Cair contra o livro: as constantes de `fall` são as do capítulo Ações · Corpo e Movimento, e a escada do
-//! Amortecer, o fator do Tamanho e o exemplo de 10 m saem das contas como o livro mostra. Se alguém mudar o livro,
+//! Quedas contra o livro: as constantes de `fall` são as do capítulo Ações · Corpo e Movimento, e o exemplo de 7 m,
+//! o fator do Tamanho, a altura que mata e o tempo saem das contas como o livro mostra. Se alguém mudar o livro,
 //! este teste acusa.
 
 use centelha_data::bestiary::Size;
 use centelha_engine::fall::{
-    CUSHION_STEP_CM, CUSHION_STEP_DIFFICULTY, CushionRoll, FALL_DAMAGE_CEILING, FALL_TABLE,
-    cushion_cm, cushioned_damage, fall, landing_difficulty, size_damage, size_factor, table_damage,
+    AIR_TICKS, Damage, FALL_DAMAGE_CEILING, HIGH_TABLE, LADDER, Landing, air_ticks, clean_total,
+    difficulty, fall, final_damage, full_damage, high_damage, interrupts, recovery_ticks,
+    size_damage, size_factor, spark_absorption,
 };
 
 #[allow(clippy::panic)]
@@ -67,313 +68,367 @@ fn first_number(cell: &str) -> i64 {
     digits.parse().unwrap_or_else(|_| bad("célula sem número"))
 }
 
-fn rolled(total: i32) -> CushionRoll {
-    CushionRoll::Rolled {
+fn land(total: i32) -> Landing {
+    Landing::Land {
         total,
         circumstance: 0,
     }
 }
 
+const fn dmg(dice: u32, flat: u32) -> Damage {
+    Damage { dice, flat }
+}
+
+/// O dano como o livro escreve: "0", "2", "3d6".
+fn parse_damage(cell: &str) -> Damage {
+    match cell.split_once("d6") {
+        Some((n, _)) => dmg(n.trim().parse().unwrap_or_else(|_| bad("dados")), 0),
+        None => dmg(0, u32::try_from(first_number(cell)).unwrap_or(0)),
+    }
+}
+
 #[test]
-fn the_fall_table_is_the_book() {
+fn the_ladder_is_the_book() {
     let text = chapter();
-    let mut rows: Vec<(i32, u32)> = Vec::new();
-    let mut ceiling = None;
+    let found = tables(&text, "### Aterrissar · Reflexiva");
+    assert_eq!(found.len(), 1, "o Aterrissar devia ter uma tabela");
+    let rows: Vec<(i32, i32, u32, u32)> = found[0]
+        .iter()
+        .map(|r| {
+            let d = parse_damage(&r[2]);
+            (
+                i32::try_from(first_number(&r[0]) * 100).unwrap_or(0),
+                i32::try_from(first_number(&r[1])).unwrap_or(0),
+                d.dice,
+                d.flat,
+            )
+        })
+        .collect();
+    assert_eq!(rows, LADDER.to_vec());
+    let aterrissar = section(&text, "### Aterrissar · Reflexiva");
+    assert!(aterrissar.contains("Cada **6 acima** da Dificuldade tira **1d6** do dano."));
+    assert!(aterrissar.contains("a Dificuldade sobe 5 a cada 10 m (40 m, 55; 50 m, 60)"));
+    assert!(aterrissar.contains("cada 6 acima da Dificuldade tira 3 dele"));
+}
+
+#[test]
+fn the_high_table_is_the_book() {
+    let text = chapter();
     let found = tables(&text, "### O dano");
     assert_eq!(found.len(), 1, "a seção do dano devia ter uma tabela");
-    for row in &found[0] {
-        for pair in row.chunks(2) {
-            let [height, damage] = pair else { continue };
-            if height.is_empty() {
-                continue;
+    let mut ceiling = None;
+    let rows: Vec<(i32, u32)> = found[0]
+        .iter()
+        .map(|r| {
+            if let Some(at) = r[1].find("teto em") {
+                ceiling = Some(u32::try_from(first_number(&r[1][at..])).unwrap_or(0));
             }
-            let h = i32::try_from(first_number(height) * 100).unwrap_or(0);
-            let d = u32::try_from(first_number(damage)).unwrap_or(0);
-            rows.push((h, d));
-            if let Some(at) = damage.find("teto em") {
-                ceiling = Some(u32::try_from(first_number(&damage[at..])).unwrap_or(0));
-            }
-        }
-    }
-    rows.sort_unstable();
-    assert_eq!(rows, FALL_TABLE.to_vec());
+            (
+                i32::try_from(first_number(&r[0]) * 100).unwrap_or(0),
+                u32::try_from(first_number(&r[1])).unwrap_or(0),
+            )
+        })
+        .collect();
+    assert_eq!(rows, HIGH_TABLE.to_vec());
     assert_eq!(ceiling, Some(FALL_DAMAGE_CEILING));
-    assert!(text.contains("| 300 m ou mais | **304**, teto em **355** |"));
+    // os 63 dos 30 m são a média dos 18d6 da escada
+    assert_eq!(dmg(18, 0).mean_tenths(), u64::from(HIGH_TABLE[0].1) * 10);
+    assert!(section(&text, "### O dano").contains("menos <b>2 × Centelha</b>"));
 }
 
 #[test]
-fn the_cushion_ladder_is_the_book() {
+fn the_seven_metre_example_is_the_book() {
     let text = chapter();
-    let amortecer = section(&text, "### Amortecer · Reflexiva");
-    let rule = format!(
-        "**Cada Dificuldade de {CUSHION_STEP_DIFFICULTY} que o total supera tira {} metros da queda.**",
-        CUSHION_STEP_CM / 100
+    assert!(text.contains("**Exemplo, 7 m** (Dificuldade 10, 3d6). Com total 9, fica Caído e toma 3d6. Com 10, chega de pé e toma 3d6. Com 28, chega de pé sem dano. Com Centelha 3 e total 18: o 8 acima da Dificuldade tira 1d6, e o Mestre rola 2d6 − 6."));
+    let m = Size::Medium;
+    assert_eq!(difficulty(700), Some(10));
+    assert_eq!(fall(700, land(9), m), fall(700, Landing::Plummet, m));
+    assert_eq!(fall(700, land(9), m).damage, dmg(3, 0));
+    assert!(fall(700, land(9), m).prone);
+    assert_eq!(fall(700, land(10), m).damage, dmg(3, 0));
+    assert!(!fall(700, land(10), m).prone);
+    assert_eq!(fall(700, land(15), m).damage, dmg(3, 0));
+    assert_eq!(fall(700, land(16), m).damage, dmg(2, 0));
+    assert_eq!(fall(700, land(18), m).damage, dmg(2, 0));
+    assert_eq!(fall(700, land(27), m).damage, dmg(1, 0));
+    assert_eq!(fall(700, land(28), m).damage, dmg(0, 0));
+    assert_eq!(clean_total(700, m), Some(28));
+    // 2d6 − 6: a Centelha 3 tira 6 do que se rolou, nunca abaixo de 0
+    assert_eq!(spark_absorption(3), 6);
+    assert_eq!(
+        (final_damage(9, 3), final_damage(6, 3), final_damage(2, 3)),
+        (3, 0, 0)
     );
-    assert!(
-        amortecer.contains(&rule),
-        "a regra do Amortecer mudou no livro"
-    );
-    assert!(amortecer.contains("lida por interpolação e arredondando para baixo"));
-    assert!(amortecer.contains("Se sobrar menos de 2 metros, não há dano."));
-    assert!(amortecer.contains("A escada segue sem teto, de 5 em 5."));
-    let found = tables(&text, "### Amortecer · Reflexiva");
-    assert_eq!(found.len(), 2, "o Amortecer devia ter a escada e o exemplo");
-    let ladder = &found[0];
-    assert_eq!(ladder.len(), 6, "a escada do Amortecer mudou de tamanho");
-    for (k, row) in ladder.iter().enumerate() {
-        let difficulty = i32::try_from(first_number(&row[0])).unwrap_or(0);
-        let cut = first_number(&row[1]) * 100;
-        let step = i32::try_from(k + 1).unwrap_or(0);
-        assert_eq!(difficulty, step * CUSHION_STEP_DIFFICULTY, "degrau {step}");
-        // superar é passar dela: a Dificuldade em si ainda é o degrau de baixo
-        assert_eq!(
-            cushion_cm(rolled(difficulty + 1)),
-            cut,
-            "supera {difficulty}"
-        );
-        assert_eq!(
-            cushion_cm(rolled(difficulty)),
-            cut - i64::from(CUSHION_STEP_CM),
-            "iguala {difficulty}"
-        );
-    }
 }
 
 #[test]
-fn the_ten_metre_example_is_the_book() {
-    let text = chapter();
-    assert!(text.contains("Uma queda de 10 metros para um Médio, pelo total da jogada:"));
-    let found = tables(&text, "### Amortecer · Reflexiva");
-    let example = &found[1];
-    assert_eq!(example.len(), 6, "o exemplo de 10 m mudou de tamanho");
-    for row in example {
-        let total = i32::try_from(first_number(&row[0])).unwrap_or(0);
-        let cut = if row[1] == "nada" {
-            0
-        } else {
-            first_number(&row[1]) * 100
-        };
-        let left = i32::try_from(first_number(&row[2]) * 100).unwrap_or(0);
-        let damage = u32::try_from(first_number(&row[3])).unwrap_or(0);
-        let got = fall(1_000, rolled(total), Size::Medium);
-        assert_eq!(cushion_cm(rolled(total)), cut, "total {total}");
-        assert_eq!(got.table_cm, left, "total {total}");
-        assert_eq!(got.damage, damage, "total {total}");
-        assert_eq!(got.prone, damage > 0, "total {total}");
+fn the_ladder_reads_the_line_below_and_the_margin_as_the_book_says() {
+    let m = Size::Medium;
+    // entre duas linhas, a de baixo; abaixo de 1 m, nada
+    assert_eq!((difficulty(99), full_damage(99)), (None, dmg(0, 0)));
+    assert_eq!(fall(99, Landing::Plummet, m), fall(99, land(-50), m));
+    assert!(!fall(99, Landing::Plummet, m).prone);
+    assert_eq!(
+        (difficulty(100), difficulty(299), difficulty(399)),
+        (Some(2), Some(5), Some(5))
+    );
+    assert_eq!(
+        (full_damage(299), full_damage(300), full_damage(399)),
+        (dmg(0, 0), dmg(0, 2), dmg(0, 2))
+    );
+    assert_eq!(full_damage(2_999), dmg(15, 0));
+    assert_eq!(
+        (difficulty(3_000), full_damage(3_000)),
+        (Some(50), dmg(18, 0))
+    );
+    // acima de 30 m: o fixo interpolado e +5 a cada 10 m completos
+    assert_eq!(
+        (difficulty(3_001), full_damage(3_001)),
+        (Some(50), dmg(0, 63))
+    );
+    assert_eq!(
+        (difficulty(3_999), difficulty(4_000), difficulty(5_000)),
+        (Some(50), Some(55), Some(60))
+    );
+    assert_eq!(full_damage(3_500), dmg(0, 72));
+    // a tabela até 30 m dá a linha de 30 m, e o total sem dano conta os fixos
+    assert_eq!((high_damage(0), high_damage(3_000)), (63, 63));
+    assert_eq!(clean_total(300, m), Some(11));
+    assert_eq!(clean_total(4_000, m), Some(217));
+    assert_eq!(clean_total(99, m), None);
+    assert_eq!(full_damage(100_000), dmg(0, 304));
+    // os 2 dos 3 m saem com 6 acima; acima de 30 m, cada 6 tira 3
+    assert_eq!(fall(300, land(10), m).damage, dmg(0, 2));
+    assert_eq!(fall(300, land(11), m).damage, dmg(0, 0));
+    assert_eq!(fall(4_000, land(55), m).damage, dmg(0, 81));
+    assert_eq!(fall(4_000, land(61), m).damage, dmg(0, 78));
+    assert_eq!(fall(4_000, land(54), m), fallen(81));
+    // a Circunstância soma à Dificuldade: na neve (−2), a de 10 vira 8
+    let snow = |total| Landing::Land {
+        total,
+        circumstance: -2,
+    };
+    assert!(!fall(700, snow(8), m).prone);
+    assert!(fall(700, snow(7), m).prone);
+    assert_eq!(fall(700, snow(14), m).damage, dmg(2, 0));
+}
+
+fn fallen(flat: u32) -> centelha_engine::fall::Fall {
+    centelha_engine::fall::Fall {
+        damage: dmg(0, flat),
+        prone: true,
     }
 }
 
 #[test]
 fn the_size_factor_is_the_book() {
     let text = chapter();
-    let tamanho = section(&text, "### O Tamanho");
-    assert!(tamanho.contains(
-        "multiplicado pelo fator do **Tamanho da postura atual**, arredondando para baixo"
-    ));
     let found = tables(&text, "### O Tamanho");
+    assert_eq!(found.len(), 1, "o Tamanho devia ter uma tabela");
+    let sizes = [Size::Minuscule, Size::Tiny, Size::Small, Size::Medium];
+    let fractions = ["0", "¼", "½", "1"];
+    assert_eq!(found[0].len(), sizes.len());
+    for ((row, size), fraction) in found[0].iter().zip(sizes).zip(fractions) {
+        assert!(row[1].starts_with(fraction), "{row:?}");
+        let ten = size_damage(full_damage(1_000), size);
+        let want = if ten.is_zero() {
+            "0".to_owned()
+        } else {
+            format!("{}d6", ten.dice)
+        };
+        assert_eq!(row[2], want, "{row:?}");
+    }
+    assert_eq!(size_factor(Size::Small), (1, 2));
+    for big in [Size::Large, Size::Huge, Size::Immense, Size::Colossal] {
+        assert_eq!(size_factor(big), (1, 1));
+    }
+    // o fixo se divide igual, para baixo
+    assert_eq!(size_damage(dmg(0, 2), Size::Small), dmg(0, 1));
+    assert_eq!(size_damage(dmg(0, 2), Size::Tiny), dmg(0, 0));
+    assert_eq!(size_damage(dmg(7, 81), Size::Tiny), dmg(1, 20));
+    // a margem vem antes do Tamanho
+    assert_eq!(fall(700, land(16), Size::Small).damage, dmg(1, 0));
+    assert_eq!(clean_total(1_000, Size::Small), Some(49));
+    assert_eq!(clean_total(1_000, Size::Minuscule), Some(25));
+}
+
+/// A menor altura, em metros inteiros, em que despencar (pela média) menos a Centelha chega a `need` décimos.
+fn first_height(spark: u32, need: u64) -> i64 {
+    (1..=400)
+        .find(|&m: &i64| {
+            let h = i32::try_from(m * 100).unwrap_or(0);
+            let mean = fall(h, Landing::Plummet, Size::Medium).damage.mean_tenths();
+            mean.saturating_sub(u64::from(spark_absorption(spark)) * 10) >= need
+        })
+        .unwrap_or_else(|| bad("nenhuma altura"))
+}
+
+#[test]
+fn the_height_that_kills_is_the_book() {
+    let text = chapter();
+    let found = tables(&text, "### A altura que mata um não mata outro");
+    assert_eq!(found.len(), 1);
+    let sparks = [0, 0, 2, 6];
+    assert_eq!(found[0].len(), sparks.len());
+    for (row, spark) in found[0].iter().zip(sparks) {
+        let hp = u64::try_from(first_number(&row[1])).unwrap_or(0);
+        assert_eq!(
+            first_number(&row[2]),
+            i64::from(spark_absorption(spark)),
+            "{row:?}"
+        );
+        // desmaia: o dano iguala o PV; morre: chega a −(PV ÷ 2), o dano chega a 1,5 × PV
+        assert_eq!(
+            first_height(spark, hp * 10),
+            first_number(&row[3]),
+            "desmaia {row:?}"
+        );
+        assert_eq!(
+            first_height(spark, hp * 15),
+            first_number(&row[4]),
+            "morre {row:?}"
+        );
+    }
+}
+
+#[test]
+fn the_time_is_the_book() {
+    let text = chapter();
+    let found = tables(&text, "### Quanto tempo a queda leva");
     assert_eq!(found.len(), 1);
     let rows = &found[0];
-    let names: Vec<&str> = rows.iter().map(|r| r[0].as_str()).collect();
-    assert_eq!(names, ["Minúsculo", "Miúdo", "Pequeno", "Médio ou maior"]);
-    let groups: [&[Size]; 4] = [
-        &[Size::Minuscule],
-        &[Size::Tiny],
-        &[Size::Small],
-        &[
-            Size::Medium,
-            Size::Large,
-            Size::Huge,
-            Size::Immense,
-            Size::Colossal,
-        ],
-    ];
-    for (row, sizes) in rows.iter().zip(groups) {
-        let factor = match row[1].split(',').next().unwrap_or("").trim() {
-            "0" => (0, 1),
-            "¼" => (1, 4),
-            "½" => (1, 2),
-            "1" => (1, 1),
-            other => bad(&format!("fator desconhecido no livro: {other}")),
+    assert_eq!(rows.len(), AIR_TICKS.len() + 1);
+    let m = Size::Medium;
+    for (row, &(top, ticks)) in rows.iter().zip(AIR_TICKS.iter()) {
+        // a faixa fecha no número dela: o topo é o último número da célula
+        let last: i64 = row[0]
+            .split(|c: char| !c.is_ascii_digit())
+            .rfind(|s| !s.is_empty())
+            .and_then(|s| s.parse().ok())
+            .unwrap_or_else(|| bad("altura"));
+        assert_eq!(last * 100, i64::from(top), "{row:?}");
+        let air = if ticks == 0 {
+            "instantâneo".to_owned()
+        } else {
+            format!("{ticks} Tick")
         };
-        let ten = u32::try_from(first_number(&row[2])).unwrap_or(0);
-        for &size in sizes {
-            assert_eq!(size_factor(size), factor, "{size:?}");
-            let got = fall(1_000, CushionRoll::NotRolled, size);
-            assert_eq!(got.damage, ten, "{size:?}");
-            assert_eq!(got.prone, ten > 0, "{size:?}");
+        assert!(row[1].starts_with(&air), "{row:?}");
+        assert_eq!(air_ticks(top), ticks);
+        let rec = recovery_ticks(top, m, 170);
+        if rec == 0 {
+            assert_eq!(row[2], "nenhuma", "{row:?}");
+        } else if top <= 2_000 {
+            assert_eq!(row[2], format!("{rec} Tick"), "{row:?}");
+        } else {
+            assert_eq!(rec, ticks.min(5), "{row:?}");
+            assert!(row[2].starts_with("igual aos Ticks no ar, no máximo 5"));
         }
+        let cont = if interrupts(top, m, 170) {
+            "é interrompida"
+        } else {
+            "continua"
+        };
+        assert_eq!(row[3], cont, "{row:?}");
     }
-    // Size::ALL inteiro está na tabela
-    let listed: usize = groups.iter().map(|g| g.len()).sum();
-    assert_eq!(listed, Size::ALL.len());
+    // acima de 300 m, +1 a cada 50 m ou fração
+    assert_eq!(
+        (air_ticks(30_001), air_ticks(35_000), air_ticks(35_001)),
+        (10, 10, 11)
+    );
+    assert_eq!(recovery_ticks(100_000, m, 170), 5);
+    assert_eq!(
+        (
+            air_ticks(200),
+            air_ticks(201),
+            air_ticks(800),
+            air_ticks(801)
+        ),
+        (0, 1, 1, 2)
+    );
 }
 
 #[test]
-fn the_circumstance_moves_the_ladder_as_the_book_says() {
+fn the_size_moves_the_recovery_as_the_book_says() {
     let text = chapter();
     assert!(text.contains(
-        "No Amortecer, a Circunstância move a escada inteira: com −2, os degraus ficam em 3, 8, 13, e assim por diante."
+        "um Grande de 3 m continua a ação até 9 m e tem 1 Tick de Recuperação de 9 m a 15 m"
     ));
-    let soft = |total| CushionRoll::Rolled {
-        total,
-        circumstance: -2,
-    };
-    // com −2 os degraus ficam em 3, 8, 13: superar 3 tira 2 m, superar 8 tira 4 m
-    assert_eq!(cushion_cm(soft(3)), 0);
-    assert_eq!(cushion_cm(soft(4)), 200);
-    assert_eq!(cushion_cm(soft(8)), 200);
-    assert_eq!(cushion_cm(soft(9)), 400);
-    assert_eq!(cushion_cm(soft(14)), 600);
-    let hard = |total| CushionRoll::Rolled {
-        total,
-        circumstance: 2,
-    };
-    assert_eq!(cushion_cm(hard(7)), 0);
-    assert_eq!(cushion_cm(hard(8)), 200);
-}
-
-#[test]
-fn the_table_reads_between_the_lines_rounding_down() {
-    assert_eq!(table_damage(199), 0);
-    assert_eq!(table_damage(0), 0);
-    assert_eq!(table_damage(-500), 0);
-    assert_eq!(table_damage(200), 5);
-    assert_eq!(table_damage(250), 6); // 5 + 2·50/100
-    assert_eq!(table_damage(299), 6); // 5 + 2·99/100 = 6,98
-    assert_eq!(table_damage(600), 13); // 11 + 5·100/200 = 13,5
-    assert_eq!(table_damage(29_999), 303);
-    assert_eq!(table_damage(30_000), 304);
-    assert_eq!(table_damage(100_000), 304);
-    assert_eq!(table_damage(i32::MAX), 304);
-}
-
-#[test]
-fn the_size_rounds_down() {
-    // 2 m: 5 na tabela; Miúdo 5/4 = 1,25, Pequeno 2,5
-    assert_eq!(size_damage(5, Size::Tiny), 1);
-    assert_eq!(size_damage(5, Size::Small), 2);
-    assert_eq!(size_damage(3, Size::Tiny), 0);
-    assert_eq!(size_damage(304, Size::Colossal), 304);
-    assert_eq!(size_damage(u32::MAX, Size::Small), u32::MAX / 2);
-    assert_eq!(size_damage(u32::MAX, Size::Medium), u32::MAX);
-    // Miúdo a 2 m: dano 1, Caído; a menos de 2 m, de pé
+    let l = Size::Large;
     assert_eq!(
-        fall(200, CushionRoll::NotRolled, Size::Tiny),
-        centelha_engine::fall::Fall {
-            table_cm: 200,
-            damage: 1,
-            prone: true
-        }
+        (interrupts(900, l, 300), recovery_ticks(900, l, 300)),
+        (false, 0)
     );
-    assert!(!fall(199, CushionRoll::NotRolled, Size::Colossal).prone);
-    // Minúsculo nunca toma dano nem fica Caído
     assert_eq!(
-        fall(i32::MAX, CushionRoll::NotRolled, Size::Minuscule).damage,
-        0
+        (interrupts(901, l, 300), recovery_ticks(901, l, 300)),
+        (true, 1)
     );
-    assert!(!fall(i32::MAX, CushionRoll::NotRolled, Size::Minuscule).prone);
+    assert_eq!(
+        (
+            recovery_ticks(1_500, l, 300),
+            recovery_ticks(2_000, l, 300),
+            recovery_ticks(2_001, l, 300)
+        ),
+        (1, 1, 3)
+    );
+    // o Enorme de 6 m: 1 Tick de 18 m a 30 m
+    let h = Size::Huge;
+    assert_eq!(
+        (recovery_ticks(1_800, h, 600), recovery_ticks(1_801, h, 600)),
+        (0, 1)
+    );
+    assert_eq!(
+        (recovery_ticks(3_000, h, 600), recovery_ticks(3_001, h, 600)),
+        (1, 4)
+    );
+    // o Médio e os menores usam os metros; o Minúsculo nunca entra em Recuperação
+    assert_eq!(
+        (
+            recovery_ticks(500, Size::Small, 60),
+            recovery_ticks(501, Size::Small, 60)
+        ),
+        (0, 1)
+    );
+    assert_eq!(recovery_ticks(5_000, Size::Minuscule, 5), 0);
+    assert!(interrupts(501, Size::Minuscule, 5));
 }
 
 #[test]
 fn the_damage_never_goes_down_with_the_height_nor_up_with_the_roll_or_the_size() {
-    let mut before = 0;
-    for h in -100..=31_000 {
-        let d = table_damage(h);
-        assert!(d >= before, "{h} cm: {d} < {before}");
-        assert!(d <= FALL_DAMAGE_CEILING);
-        before = d;
-    }
-    for h in (0..=31_000).step_by(37) {
-        let mut last = cushioned_damage(h, CushionRoll::NotRolled);
-        for total in -10..80 {
-            let d = cushioned_damage(h, rolled(total));
-            assert!(d <= last, "{h} cm, total {total}");
-            last = d;
-            let mut by_size = 0;
-            for size in Size::ALL {
-                let f = fall(h, rolled(total), size);
-                assert!(f.damage >= by_size, "{h} cm, total {total}, {size:?}");
-                assert!(f.damage <= d);
-                assert_eq!(f.prone, f.damage > 0);
-                by_size = f.damage;
+    let sizes = [
+        Size::Minuscule,
+        Size::Tiny,
+        Size::Small,
+        Size::Medium,
+        Size::Large,
+    ];
+    let mut last = 0;
+    for h in (0..=40_000).step_by(25) {
+        let mean = fall(h, Landing::Plummet, Size::Medium).damage.mean_tenths();
+        assert!(mean >= last, "{h}");
+        last = mean;
+        assert!(full_damage(h).flat == 0 || full_damage(h).dice == 0);
+        if h > 3_000 {
+            assert_eq!(full_damage(h).flat, high_damage(h));
+        }
+        let mut before = u64::MAX;
+        for total in -5..=250 {
+            let f = fall(h, land(total), Size::Medium);
+            assert!(f.damage.mean_tenths() <= before, "{h} {total}");
+            before = f.damage.mean_tenths();
+            if let Some(clean) = clean_total(h, Size::Medium) {
+                assert_eq!(
+                    f.damage.is_zero() && !f.prone,
+                    total >= clean,
+                    "{h} {total}"
+                );
             }
         }
-    }
-    assert_eq!(cushion_cm(rolled(i32::MIN)), 0);
-    assert_eq!(cushion_cm(rolled(1)), 0);
-    assert_eq!(cushion_cm(rolled(0)), 0);
-    assert_eq!(
-        cushion_cm(CushionRoll::Rolled {
-            total: i32::MAX,
-            circumstance: i32::MIN
-        }),
-        (i64::from(i32::MAX) - i64::from(i32::MIN) - 1) / 5 * 200
-    );
-    assert_eq!(fall(i32::MAX, rolled(i32::MAX), Size::Medium).damage, 0);
-    assert_eq!(
-        fall(i32::MIN, CushionRoll::NotRolled, Size::Medium).damage,
-        0
-    );
-}
-
-#[test]
-fn the_landing_difficulty_is_the_book() {
-    let text = chapter();
-    let found = tables(&text, "### Amortecer · Reflexiva");
-    // a escada: a linha que tira 6 m é a do Perito, e o livro diz que ele salta 6 metros e pousa de pé
-    let perito = found[0]
-        .iter()
-        .find(|row| row[1] == "6 m")
-        .unwrap_or_else(|| bad("a escada não tem a linha de 6 m"));
-    assert_eq!(perito[2], "Perito");
-    assert!(text.contains("Um Perito salta 6 metros e pousa de pé."));
-    let perito_d = i32::try_from(first_number(&perito[0])).unwrap_or(0);
-    assert_eq!(landing_difficulty(600, Size::Medium), Some(perito_d));
-    // o exemplo de 10 m: o primeiro total com Dano 0 supera a D, que é (total − 1) para baixo ao múltiplo de 5
-    assert!(text.contains("Uma queda de 10 metros para um Médio"));
-    let clean = found[1]
-        .iter()
-        .find(|row| first_number(&row[3]) == 0)
-        .unwrap_or_else(|| bad("o exemplo não tem total sem dano"));
-    let total = i32::try_from(first_number(&clean[0])).unwrap_or(0);
-    let example_d = (total - 1) / CUSHION_STEP_DIFFICULTY * CUSHION_STEP_DIFFICULTY;
-    assert_eq!(landing_difficulty(1_000, Size::Medium), Some(example_d));
-    // e o total anterior do exemplo, que ainda machuca, não supera essa D
-    let before = found[1]
-        .iter()
-        .take_while(|row| first_number(&row[3]) > 0)
-        .last()
-        .unwrap_or_else(|| bad("o exemplo não tem total com dano"));
-    assert!(first_number(&before[0]) <= i64::from(example_d));
-    assert_eq!(landing_difficulty(999, Size::Medium), Some(20));
-    assert_eq!(landing_difficulty(1_000, Size::Small), Some(25));
-    assert_eq!(landing_difficulty(200, Size::Tiny), Some(5));
-    assert_eq!(landing_difficulty(199, Size::Colossal), None);
-    assert_eq!(landing_difficulty(30_000, Size::Minuscule), None);
-    assert_eq!(landing_difficulty(i32::MIN, Size::Medium), None);
-    assert_eq!(landing_difficulty(i32::MAX, Size::Medium), Some(53_687_090));
-}
-
-#[test]
-fn the_landing_difficulty_is_the_least_that_lands_clean() {
-    for h in (-50..=31_000).step_by(7) {
-        for size in Size::ALL {
-            let plain = fall(h, CushionRoll::NotRolled, size);
-            match landing_difficulty(h, size) {
-                None => assert_eq!(plain.damage, 0, "{h} cm, {size:?}"),
-                Some(d) => {
-                    assert_eq!(d % CUSHION_STEP_DIFFICULTY, 0);
-                    // superar dá 0 e de pé; igualar ainda machuca e deixa Caído
-                    assert_eq!(
-                        fall(h, rolled(d + 1), size).damage,
-                        0,
-                        "{h} cm, {size:?}, D{d}"
-                    );
-                    assert!(!fall(h, rolled(d + 1), size).prone);
-                    let at = fall(h, rolled(d), size);
-                    assert!(at.damage > 0 && at.prone, "{h} cm, {size:?}, D{d}");
-                }
-            }
+        for pair in sizes.windows(2) {
+            let (a, b) = (
+                size_damage(full_damage(h), pair[0]),
+                size_damage(full_damage(h), pair[1]),
+            );
+            assert!(a.mean_tenths() <= b.mean_tenths(), "{h}");
         }
     }
 }
