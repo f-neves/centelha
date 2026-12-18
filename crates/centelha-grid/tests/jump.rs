@@ -1,6 +1,6 @@
 //! R73 (A4): saltar para baixo. A peça que declara o salto passa pela primeira descida do caminho maior que a
 //! dela, numa divisa, pousa no primeiro ponto inteiro do nível de baixo e para ali. O Grid só mede (a beira, o
-//! pouso e a altura); a altura segura, o teste, o dano e o estado Caído são do motor de regras.
+//! pouso e a altura); o Amortecer, o fator do Tamanho, o dano e o estado Caído são do motor de regras.
 
 use std::collections::BTreeMap;
 

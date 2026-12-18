@@ -1,9 +1,11 @@
-//! Cair contra o livro: as constantes de `fall` são as do capítulo Ações · Corpo e Movimento, e o Amortecer dá a
-//! tabela que o livro mostra. Se alguém mudar o livro, este teste acusa.
+//! Cair contra o livro: as constantes de `fall` são as do capítulo Ações · Corpo e Movimento, e a escada do
+//! Amortecer, o fator do Tamanho e o exemplo de 10 m saem das contas como o livro mostra. Se alguém mudar o livro,
+//! este teste acusa.
 
+use centelha_data::bestiary::Size;
 use centelha_engine::fall::{
-    CUSHION_DIFFICULTY, CUSHION_MARGIN_CM, CUSHION_SUCCESS_CM, CushionRoll, FALL_DAMAGE_CEILING,
-    FALL_TABLE, cushioned_damage, table_damage,
+    CUSHION_STEP_CM, CUSHION_STEP_DIFFICULTY, CushionRoll, FALL_DAMAGE_CEILING, FALL_TABLE,
+    cushion_cm, cushioned_damage, fall, size_damage, size_factor, table_damage,
 };
 
 #[allow(clippy::panic)]
@@ -17,23 +19,42 @@ fn chapter() -> String {
     std::fs::read_to_string(path).unwrap_or_else(|_| bad("o capítulo não abriu"))
 }
 
-/// As linhas de tabela da seção que começa em `title`, até o próximo título.
-fn table_rows(text: &str, title: &str) -> Vec<Vec<String>> {
+/// O texto da seção que começa em `title`, até o próximo título.
+fn section<'a>(text: &'a str, title: &str) -> &'a str {
     let start = text
-        .find(title)
+        .find(&format!("\n{title}\n"))
         .unwrap_or_else(|| bad("a seção não está no capítulo"));
-    let body = &text[start + title.len()..];
+    let body = &text[start + title.len() + 2..];
     let end = body.find("\n#").unwrap_or(body.len());
-    body[..end]
-        .lines()
-        .filter(|l| l.starts_with('|') && l.contains(" m |"))
-        .map(|l| {
-            l.trim_matches('|')
-                .split('|')
-                .map(|c| c.replace('*', "").trim().to_string())
-                .collect()
-        })
-        .collect()
+    &body[..end]
+}
+
+/// As tabelas da seção, cada uma com as linhas do corpo (sem o cabeçalho e o separador), as células sem `*`.
+fn tables(text: &str, title: &str) -> Vec<Vec<Vec<String>>> {
+    let mut out: Vec<Vec<Vec<String>>> = Vec::new();
+    let mut current: Option<Vec<Vec<String>>> = None;
+    for line in section(text, title).lines() {
+        if !line.starts_with('|') {
+            out.extend(current.take());
+            continue;
+        }
+        let cells: Vec<String> = line
+            .trim_matches('|')
+            .split('|')
+            .map(|c| c.replace('*', "").trim().to_string())
+            .collect();
+        match current.as_mut() {
+            // a primeira linha é o cabeçalho
+            None => current = Some(Vec::new()),
+            Some(_)
+                if cells
+                    .iter()
+                    .all(|c| c.chars().all(|ch| matches!(ch, '-' | ':'))) => {}
+            Some(rows) => rows.push(cells),
+        }
+    }
+    out.extend(current.take());
+    out
 }
 
 /// O primeiro número inteiro do texto.
@@ -46,12 +67,21 @@ fn first_number(cell: &str) -> i64 {
     digits.parse().unwrap_or_else(|_| bad("célula sem número"))
 }
 
+fn rolled(total: i32) -> CushionRoll {
+    CushionRoll::Rolled {
+        total,
+        circumstance: 0,
+    }
+}
+
 #[test]
 fn the_fall_table_is_the_book() {
     let text = chapter();
     let mut rows: Vec<(i32, u32)> = Vec::new();
     let mut ceiling = None;
-    for row in table_rows(&text, "### O dano") {
+    let found = tables(&text, "### O dano");
+    assert_eq!(found.len(), 1, "a seção do dano devia ter uma tabela");
+    for row in &found[0] {
         for pair in row.chunks(2) {
             let [height, damage] = pair else { continue };
             if height.is_empty() {
@@ -72,41 +102,134 @@ fn the_fall_table_is_the_book() {
 }
 
 #[test]
-fn the_cushion_numbers_are_the_book() {
+fn the_cushion_ladder_is_the_book() {
     let text = chapter();
+    let amortecer = section(&text, "### Amortecer · Reflexiva");
     let rule = format!(
-        "contra **Dificuldade {CUSHION_DIFFICULTY}**. O sucesso não tira dano bruto. Ele **tira {} metros da altura efetiva**, e cada Margem tira mais {}.",
-        CUSHION_SUCCESS_CM / 100,
-        CUSHION_MARGIN_CM / 100
+        "**Cada Dificuldade de {CUSHION_STEP_DIFFICULTY} que o total supera tira {} metros da queda.**",
+        CUSHION_STEP_CM / 100
     );
-    assert!(text.contains(&rule), "a regra do Amortecer mudou no livro");
     assert!(
-        text.contains(
-            "Entre duas linhas da tabela, lê-se por interpolação, arredondando para baixo."
-        )
+        amortecer.contains(&rule),
+        "a regra do Amortecer mudou no livro"
     );
+    assert!(amortecer.contains("lida por interpolação e arredondando para baixo"));
+    assert!(amortecer.contains("Se sobrar menos de 2 metros, não há dano."));
+    assert!(amortecer.contains("A escada segue sem teto, de 5 em 5."));
+    let found = tables(&text, "### Amortecer · Reflexiva");
+    assert_eq!(found.len(), 2, "o Amortecer devia ter a escada e o exemplo");
+    let ladder = &found[0];
+    assert_eq!(ladder.len(), 6, "a escada do Amortecer mudou de tamanho");
+    for (k, row) in ladder.iter().enumerate() {
+        let difficulty = i32::try_from(first_number(&row[0])).unwrap_or(0);
+        let cut = first_number(&row[1]) * 100;
+        let step = i32::try_from(k + 1).unwrap_or(0);
+        assert_eq!(difficulty, step * CUSHION_STEP_DIFFICULTY, "degrau {step}");
+        // superar é passar dela: a Dificuldade em si ainda é o degrau de baixo
+        assert_eq!(
+            cushion_cm(rolled(difficulty + 1)),
+            cut,
+            "supera {difficulty}"
+        );
+        assert_eq!(
+            cushion_cm(rolled(difficulty)),
+            cut - i64::from(CUSHION_STEP_CM),
+            "iguala {difficulty}"
+        );
+    }
 }
 
 #[test]
-fn the_cushion_gives_the_book_table() {
+fn the_ten_metre_example_is_the_book() {
     let text = chapter();
-    let rows = table_rows(&text, "### Amortecer");
-    assert_eq!(rows.len(), 6, "a tabela do Amortecer mudou de tamanho");
-    for row in rows {
-        let h = i32::try_from(first_number(&row[0]) * 100).unwrap_or(0);
-        let expect: Vec<u32> = row[1..]
-            .iter()
-            .map(|c| u32::try_from(first_number(c)).unwrap_or(0))
-            .collect();
-        let got = vec![
-            cushioned_damage(h, CushionRoll::NotRolled),
-            cushioned_damage(h, CushionRoll::Success { margins: 0 }),
-            cushioned_damage(h, CushionRoll::Success { margins: 1 }),
-            cushioned_damage(h, CushionRoll::Success { margins: 2 }),
-        ];
-        assert_eq!(got, expect, "{h} cm");
-        assert_eq!(cushioned_damage(h, CushionRoll::Failed), expect[0]);
+    assert!(text.contains("Uma queda de 10 metros para um Médio, pelo total da jogada:"));
+    let found = tables(&text, "### Amortecer · Reflexiva");
+    let example = &found[1];
+    assert_eq!(example.len(), 6, "o exemplo de 10 m mudou de tamanho");
+    for row in example {
+        let total = i32::try_from(first_number(&row[0])).unwrap_or(0);
+        let cut = if row[1] == "nada" {
+            0
+        } else {
+            first_number(&row[1]) * 100
+        };
+        let left = i32::try_from(first_number(&row[2]) * 100).unwrap_or(0);
+        let damage = u32::try_from(first_number(&row[3])).unwrap_or(0);
+        let got = fall(1_000, rolled(total), Size::Medium);
+        assert_eq!(cushion_cm(rolled(total)), cut, "total {total}");
+        assert_eq!(got.table_cm, left, "total {total}");
+        assert_eq!(got.damage, damage, "total {total}");
+        assert_eq!(got.prone, damage > 0, "total {total}");
     }
+}
+
+#[test]
+fn the_size_factor_is_the_book() {
+    let text = chapter();
+    let tamanho = section(&text, "### O Tamanho");
+    assert!(tamanho.contains(
+        "multiplicado pelo fator do **Tamanho da postura atual**, arredondando para baixo"
+    ));
+    let found = tables(&text, "### O Tamanho");
+    assert_eq!(found.len(), 1);
+    let rows = &found[0];
+    let names: Vec<&str> = rows.iter().map(|r| r[0].as_str()).collect();
+    assert_eq!(names, ["Minúsculo", "Miúdo", "Pequeno", "Médio ou maior"]);
+    let groups: [&[Size]; 4] = [
+        &[Size::Minuscule],
+        &[Size::Tiny],
+        &[Size::Small],
+        &[
+            Size::Medium,
+            Size::Large,
+            Size::Huge,
+            Size::Immense,
+            Size::Colossal,
+        ],
+    ];
+    for (row, sizes) in rows.iter().zip(groups) {
+        let factor = match row[1].split(',').next().unwrap_or("").trim() {
+            "0" => (0, 1),
+            "¼" => (1, 4),
+            "½" => (1, 2),
+            "1" => (1, 1),
+            other => bad(&format!("fator desconhecido no livro: {other}")),
+        };
+        let ten = u32::try_from(first_number(&row[2])).unwrap_or(0);
+        for &size in sizes {
+            assert_eq!(size_factor(size), factor, "{size:?}");
+            let got = fall(1_000, CushionRoll::NotRolled, size);
+            assert_eq!(got.damage, ten, "{size:?}");
+            assert_eq!(got.prone, ten > 0, "{size:?}");
+        }
+    }
+    // Size::ALL inteiro está na tabela
+    let listed: usize = groups.iter().map(|g| g.len()).sum();
+    assert_eq!(listed, Size::ALL.len());
+}
+
+#[test]
+fn the_circumstance_moves_the_ladder_as_the_book_says() {
+    let text = chapter();
+    assert!(text.contains(
+        "No Amortecer, a Circunstância move a escada inteira: com −2, os degraus ficam em 3, 8, 13, e assim por diante."
+    ));
+    let soft = |total| CushionRoll::Rolled {
+        total,
+        circumstance: -2,
+    };
+    // com −2 os degraus ficam em 3, 8, 13: superar 3 tira 2 m, superar 8 tira 4 m
+    assert_eq!(cushion_cm(soft(3)), 0);
+    assert_eq!(cushion_cm(soft(4)), 200);
+    assert_eq!(cushion_cm(soft(8)), 200);
+    assert_eq!(cushion_cm(soft(9)), 400);
+    assert_eq!(cushion_cm(soft(14)), 600);
+    let hard = |total| CushionRoll::Rolled {
+        total,
+        circumstance: 2,
+    };
+    assert_eq!(cushion_cm(hard(7)), 0);
+    assert_eq!(cushion_cm(hard(8)), 200);
 }
 
 #[test]
@@ -125,7 +248,34 @@ fn the_table_reads_between_the_lines_rounding_down() {
 }
 
 #[test]
-fn the_damage_never_goes_down_with_the_height_nor_up_with_the_margins() {
+fn the_size_rounds_down() {
+    // 2 m: 5 na tabela; Miúdo 5/4 = 1,25, Pequeno 2,5
+    assert_eq!(size_damage(5, Size::Tiny), 1);
+    assert_eq!(size_damage(5, Size::Small), 2);
+    assert_eq!(size_damage(3, Size::Tiny), 0);
+    assert_eq!(size_damage(304, Size::Colossal), 304);
+    assert_eq!(size_damage(u32::MAX, Size::Small), u32::MAX / 2);
+    assert_eq!(size_damage(u32::MAX, Size::Medium), u32::MAX);
+    // Miúdo a 2 m: dano 1, Caído; a menos de 2 m, de pé
+    assert_eq!(
+        fall(200, CushionRoll::NotRolled, Size::Tiny),
+        centelha_engine::fall::Fall {
+            table_cm: 200,
+            damage: 1,
+            prone: true
+        }
+    );
+    assert!(!fall(199, CushionRoll::NotRolled, Size::Colossal).prone);
+    // Minúsculo nunca toma dano nem fica Caído
+    assert_eq!(
+        fall(i32::MAX, CushionRoll::NotRolled, Size::Minuscule).damage,
+        0
+    );
+    assert!(!fall(i32::MAX, CushionRoll::NotRolled, Size::Minuscule).prone);
+}
+
+#[test]
+fn the_damage_never_goes_down_with_the_height_nor_up_with_the_roll_or_the_size() {
     let mut before = 0;
     for h in -100..=31_000 {
         let d = table_damage(h);
@@ -135,15 +285,33 @@ fn the_damage_never_goes_down_with_the_height_nor_up_with_the_margins() {
     }
     for h in (0..=31_000).step_by(37) {
         let mut last = cushioned_damage(h, CushionRoll::NotRolled);
-        for margins in 0..12 {
-            let d = cushioned_damage(h, CushionRoll::Success { margins });
-            assert!(d <= last, "{h} cm, {margins} Margens");
+        for total in -10..80 {
+            let d = cushioned_damage(h, rolled(total));
+            assert!(d <= last, "{h} cm, total {total}");
             last = d;
+            let mut by_size = 0;
+            for size in Size::ALL {
+                let f = fall(h, rolled(total), size);
+                assert!(f.damage >= by_size, "{h} cm, total {total}, {size:?}");
+                assert!(f.damage <= d);
+                assert_eq!(f.prone, f.damage > 0);
+                by_size = f.damage;
+            }
         }
     }
+    assert_eq!(cushion_cm(rolled(i32::MIN)), 0);
+    assert_eq!(cushion_cm(rolled(1)), 0);
+    assert_eq!(cushion_cm(rolled(0)), 0);
     assert_eq!(
-        cushioned_damage(i32::MAX, CushionRoll::Success { margins: u32::MAX }),
+        cushion_cm(CushionRoll::Rolled {
+            total: i32::MAX,
+            circumstance: i32::MIN
+        }),
+        (i64::from(i32::MAX) - i64::from(i32::MIN) - 1) / 5 * 200
+    );
+    assert_eq!(fall(i32::MAX, rolled(i32::MAX), Size::Medium).damage, 0);
+    assert_eq!(
+        fall(i32::MIN, CushionRoll::NotRolled, Size::Medium).damage,
         0
     );
-    assert_eq!(cushioned_damage(i32::MIN, CushionRoll::NotRolled), 0);
 }

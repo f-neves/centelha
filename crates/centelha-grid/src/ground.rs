@@ -737,8 +737,8 @@ pub struct ClimbRefusal {
 }
 
 /// Um salto para baixo (R73, A4): a peça que declarou o salto passa pela primeira descida do caminho maior que
-/// a dela, numa divisa, e pousa logo depois. O Grid só mede; a altura segura, o teste, o dano e o estado Caído são
-/// do motor de regras (R76, R77).
+/// a dela, numa divisa, e pousa logo depois. O Grid só mede; o Amortecer, o fator do Tamanho, o dano e o estado
+/// Caído são do motor de regras (R77, `centelha_engine::fall`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct JumpDown {
     /// O trecho do salto (do ponto `i` ao `i + 1`).
@@ -1541,7 +1541,7 @@ impl Ground {
     }
 
     /// A altura da queda de quem sai de `from` e chega ao chão em `to`, em cm: a diferença entre as bases (CB10),
-    /// nunca negativa. O dano e a altura segura de cada criatura são do motor de regras (R73, A7).
+    /// nunca negativa. O Amortecer e o dano de cada criatura são do motor de regras (R73, A7; R77).
     pub fn fall_height(&self, from_foot: i32, to: Point) -> i32 {
         (i64::from(from_foot) - i64::from(self.floor_at(to)))
             .clamp(0, i64::from(i32::MAX))
