@@ -6,7 +6,7 @@
 //! fatias iguais dela, a ±6/7, ±4/7, ±2/7 e 0 do raio a partir do centro. A peça vê em volta toda (360°), outra
 //! criatura não tapa e não há distância máxima. A base em cápsula (CB6) fica para depois; a altura
 //! (CB10) entra por [`Sight::sees_with_height`] (fatia 5b), e a cobertura por muro e chão (CB11), por
-//! [`Sight::cover`] (fatia 5d).
+//! [`Sight::cover`] (fatia 5d). A outra peça não tapa a visão, mas cobre: [`Sight::creature_cover`] (R80).
 //!
 //! Um muro tapa o raio que passa a meia espessura do eixo dele ou menos: encostar na face (ou na quina, que é
 //! redonda, como no caminho) já tapa. Assim um muro de espessura zero tapa o raio que o toca, e dois muros que se
@@ -19,8 +19,9 @@
 //! ela só escolhe quais muros testar.
 
 use core::cell::{Cell, RefCell};
+use core::cmp::Ordering;
 
-use crate::geometry::{COORD_MAX, Point, dist2_segment_segment};
+use crate::geometry::{COORD_MAX, Point, dist2_point_segment, dist2_segment_segment};
 use crate::ground::{Ground, Shade};
 use crate::path::Wall;
 use crate::rules::{BORDERLINE_COVER_MILLIS, HEAVY_COVER_MILLIS, PARTIAL_COVER_MILLIS};
@@ -430,7 +431,7 @@ impl Sight {
     /// O nível: `Total` quando as peças não se veem ([`Sight::sees_with_height`]; "total só sem nenhuma linha de
     /// visão"), qualquer que seja a fração; senão, `Heavy` a partir de [`HEAVY_COVER_MILLIS`] e `Partial` a partir
     /// de [`PARTIAL_COVER_MILLIS`], as bordas incluídas. `borderline` marca a fração a menos de
-    /// [`BORDERLINE_COVER_MILLIS`] de um dos dois limites, fora do `Total`. Criatura no caminho não entra aqui.
+    /// [`BORDERLINE_COVER_MILLIS`] de um dos dois limites, fora do `Total`. A criatura no caminho fica na [`Sight::creature_cover`].
     ///
     /// A visão vale nos dois sentidos (CB3): se o alvo vê o atacante e o atacante não vê nada do alvo, as peças
     /// se veem, e o nível é `Heavy` com a fração em 1000, não `Total`.
@@ -438,28 +439,10 @@ impl Sight {
     /// O custo cresce com os muros com altura no caminho vezes as fatias (uns 7 ms com 200 muros e o corpo de
     /// 5,12 m): é para uma consulta por ataque ou pelo cursor, não para todos os pares a cada quadro.
     pub fn cover(&self, ground: Option<&Ground>, attacker: Viewer, target: Viewer) -> CoverReading {
-        let g = ground.filter(|g| !g.is_flat());
-        let foot = |v: Viewer| g.map_or(v.foot, |g| v.foot.max(g.surface_ceil(v.pos)));
-        let ez = foot(attacker).saturating_add(attacker.height);
-        let (tf, th) = (i64::from(foot(target)), i64::from(target.height.max(1)));
-        let n = th.min(COVER_SAMPLES_MAX);
-        let zs: Vec<i32> = (0..n)
-            .map(|k| {
-                i32::try_from(tf + ((2 * k + 1) * th + n).div_euclid(2 * n)).unwrap_or(i32::MAX)
-            })
-            .collect();
-        let (covered, columns) = (Cell::new(0_u64), Cell::new(0_u64));
-        self.any_column(attacker.pos, target.pos, target.radius, |q| {
-            columns.set(columns.get() + 1);
-            covered.set(covered.get() + self.covered_in_column(g, attacker.pos, ez, q, &zs));
-            false
+        let (g, ez, zs) = cover_slices(ground, attacker, target);
+        let millis = self.covered_millis(attacker.pos, target, &zs, |q, zs| {
+            self.covered_in_column(g, attacker.pos, ez, q, zs)
         });
-        let total = columns.get() * u64::try_from(n).unwrap_or(1);
-        let millis = if total == 0 {
-            0 // o mesmo centro: nada cobre
-        } else {
-            u32::try_from((1000 * covered.get()).div_ceil(total)).unwrap_or(1000)
-        };
         let level = if !self.sees_with_height(ground, attacker, target) {
             CoverLevel::Total
         } else if millis >= HEAVY_COVER_MILLIS {
@@ -509,6 +492,197 @@ impl Sight {
             .filter(|&&z| shade.sees(z) && tall.iter().all(|w| !hides_between(w, eye, ez, to, z)))
             .count();
         all - u64::try_from(seen).unwrap_or(all)
+    }
+
+    /// A fração coberta, em milésimos arredondados para cima, das fatias `zs` nas 7 colunas da silhueta do alvo
+    /// vista de `eye`: `covered(coluna, zs)` diz quantas fatias da coluna ficam tapadas.
+    fn covered_millis(
+        &self,
+        eye: Point,
+        target: Viewer,
+        zs: &[i32],
+        covered: impl Fn(Point, &[i32]) -> u64,
+    ) -> u32 {
+        let (sum, columns) = (Cell::new(0_u64), Cell::new(0_u64));
+        self.any_column(eye, target.pos, target.radius, |q| {
+            columns.set(columns.get() + 1);
+            sum.set(sum.get() + covered(q, zs));
+            false
+        });
+        let total = columns.get() * u64::try_from(zs.len()).unwrap_or(1);
+        if total == 0 {
+            0 // o mesmo centro: nada cobre
+        } else {
+            u32::try_from((1000 * sum.get()).div_ceil(total)).unwrap_or(1000)
+        }
+    }
+
+    /// CB11 (R63, pergunta 114; R80, GitLab 198): quanto do corpo do alvo os corpos das outras peças cobrem,
+    /// vistos do olho do atacante, pelas mesmas fatias e colunas da [`Sight::cover`]. Cada corpo é o cilindro em pé
+    /// da base (o círculo de centro `pos` e raio `radius`), do pé ao pé mais a altura (com piso de 1 cm), e o pé
+    /// sobe ao chão como na `cover`. A fatia está tapada se o raio do olho a ela passa por algum corpo (encostar
+    /// conta). Os muros e o chão não entram aqui: a [`Sight::cover_with_bystanders`] junta as duas medidas.
+    ///
+    /// O nível nunca passa de `Partial` ("outra criatura no caminho dá no máximo parcial"): `Partial` a partir de
+    /// [`PARTIAL_COVER_MILLIS`], a borda incluída, e `Open` abaixo, mesmo com 1000 milésimos. `borderline` marca a
+    /// fração a menos de [`BORDERLINE_COVER_MILLIS`] de 300. A peça Caída não cobre, e quem ataca e o alvo não
+    /// cobrem a si mesmos: as peças iguais a um dos dois ficam de fora. Aliado e inimigo contam igual.
+    ///
+    /// Só os corpos perto do corredor entre o atacante e o alvo (a distância do centro ao segmento entre os centros
+    /// até os dois raios, mais 2 cm do arredondamento das colunas) entram na conta.
+    pub fn creature_cover(
+        &self,
+        ground: Option<&Ground>,
+        attacker: Viewer,
+        target: Viewer,
+        bystanders: &[Bystander],
+    ) -> CoverReading {
+        let (g, ez, zs) = cover_slices(ground, attacker, target);
+        let near = |b: &Viewer| {
+            let lim = i128::from(b.radius) + i128::from(target.radius) + 2;
+            dist2_point_segment(b.pos, attacker.pos, target.pos).cmp_int(lim * lim)
+                != Ordering::Greater
+        };
+        let bodies: Vec<(Viewer, i32)> = bystanders
+            .iter()
+            .filter(|b| !b.prone && b.body != attacker && b.body != target)
+            .map(|b| b.body)
+            .filter(near)
+            .map(|b| (b, raised_foot(g, b)))
+            .collect();
+        let millis = if bodies.is_empty() {
+            0
+        } else {
+            self.covered_millis(attacker.pos, target, &zs, |q, zs| {
+                let hidden = zs
+                    .iter()
+                    .filter(|&&z| {
+                        bodies
+                            .iter()
+                            .any(|&(b, foot)| body_hides(b, foot, attacker.pos, ez, q, z))
+                    })
+                    .count();
+                u64::try_from(hidden).unwrap_or(u64::MAX)
+            })
+        };
+        let level = if millis >= PARTIAL_COVER_MILLIS {
+            CoverLevel::Partial
+        } else {
+            CoverLevel::Open
+        };
+        CoverReading {
+            millis,
+            level,
+            borderline: millis.abs_diff(PARTIAL_COVER_MILLIS) < BORDERLINE_COVER_MILLIS,
+        }
+    }
+
+    /// CB11 (R80, GitLab 198): a cobertura com os muros, o chão e as outras peças. O Grid mede os muros e o chão
+    /// ([`Sight::cover`]) e, à parte, os corpos ([`Sight::creature_cover`]), e fica com a leitura de nível maior;
+    /// no empate, a dos muros. Como a dos corpos para em `Partial`, ela só é medida quando os muros dão `Open`, e
+    /// nunca sobe a cobertura acima de parcial.
+    pub fn cover_with_bystanders(
+        &self,
+        ground: Option<&Ground>,
+        attacker: Viewer,
+        target: Viewer,
+        bystanders: &[Bystander],
+    ) -> CoverReading {
+        let walls = self.cover(ground, attacker, target);
+        if walls.level >= CoverLevel::Partial {
+            return walls;
+        }
+        let bodies = self.creature_cover(ground, attacker, target, bystanders);
+        if bodies.level > walls.level {
+            bodies
+        } else {
+            walls
+        }
+    }
+}
+
+/// Uma peça que pode estar no caminho da cobertura (CB11, R80): o corpo e se está Caída (a peça Caída não cobre).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Bystander {
+    pub body: Viewer,
+    pub prone: bool,
+}
+
+/// O pé da peça, subido ao chão exato no centro arredondado para cima (como na [`Sight::sees_with_height`]).
+fn raised_foot(g: Option<&Ground>, v: Viewer) -> i32 {
+    g.map_or(v.foot, |g| v.foot.max(g.surface_ceil(v.pos)))
+}
+
+/// O chão que conta (sem o plano), a altura do olho do atacante e as alturas das fatias do corpo do alvo
+/// ([`Sight::cover`]): fatias de 1 cm, ou [`COVER_SAMPLES_MAX`] fatias iguais no corpo mais alto que isso, cada uma
+/// olhada no meio, arredondado como em [`column_heights`].
+fn cover_slices(
+    ground: Option<&Ground>,
+    attacker: Viewer,
+    target: Viewer,
+) -> (Option<&Ground>, i32, Vec<i32>) {
+    let g = ground.filter(|g| !g.is_flat());
+    let ez = raised_foot(g, attacker).saturating_add(attacker.height);
+    let (tf, th) = (
+        i64::from(raised_foot(g, target)),
+        i64::from(target.height.max(1)),
+    );
+    let n = th.min(COVER_SAMPLES_MAX);
+    let zs = (0..n)
+        .map(|k| i32::try_from(tf + ((2 * k + 1) * th + n).div_euclid(2 * n)).unwrap_or(i32::MAX))
+        .collect();
+    (g, ez, zs)
+}
+
+/// O corpo em pé (o cilindro da base de `body`, do pé `foot` ao pé mais a altura, com piso de 1 cm) tapa o raio
+/// do olho (`eye`, `ez`) ao ponto (`to`, `z`): algum ponto do raio fica dentro dele, a borda incluída. A altura do
+/// raio é linear, então os pontos dele na faixa do corpo são um pedaço `[lo / d, hi / d]`; no plano, o quadrado da
+/// distância ao centro, ao longo do raio, é uma parábola, e o ponto mais perto do pedaço é o vértice dela preso ao
+/// pedaço. Tudo em inteiros, sem raiz.
+fn body_hides(body: Viewer, foot: i32, eye: Point, ez: i32, to: Point, z: i32) -> bool {
+    // as alturas presas a ±2^20 cm, como no muro com base e topo
+    let clamp = |v: i32| i128::from(v.clamp(-HEIGHT_CLAMP, HEIGHT_CLAMP));
+    let (bottom, top) = (clamp(foot), clamp(foot.saturating_add(body.height.max(1))));
+    let (ez, dz) = (clamp(ez), clamp(z) - clamp(ez));
+    let (mut lo, mut hi, d) = if dz == 0 {
+        if bottom <= ez && ez <= top {
+            (0, 1, 1)
+        } else {
+            return false;
+        }
+    } else if dz > 0 {
+        (bottom - ez, top - ez, dz)
+    } else {
+        (ez - top, ez - bottom, -dz)
+    };
+    lo = lo.max(0);
+    hi = hi.min(d);
+    if lo > hi {
+        return false;
+    }
+    let v = |p: Point| (i128::from(p.x()), i128::from(p.y()));
+    let ((ex, ey), (qx, qy), (cx, cy)) = (v(eye), v(to), v(body.pos));
+    let (wx, wy) = (ex - cx, ey - cy);
+    let (rx, ry) = (qx - ex, qy - ey);
+    let r = i128::from(body.radius);
+    // o ponto do raio em t = a / b (b > 0) está no círculo: |w·b + a·(q − e)|² ≤ r²·b². Em i128 nada estoura (os
+    // vetores até 2^17, o b até 2^35, os quadrados até cerca de 2^106)
+    let inside = |a: i128, b: i128| {
+        let (px, py) = (wx * b + rx * a, wy * b + ry * a);
+        px * px + py * py <= r * r * b * b
+    };
+    let m = rx * rx + ry * ry;
+    if m == 0 {
+        return inside(0, 1);
+    }
+    // o vértice da parábola em t = n / m, preso em [lo / d, hi / d]
+    let n = -(wx * rx + wy * ry);
+    if n * d < lo * m {
+        inside(lo, d)
+    } else if n * d > hi * m {
+        inside(hi, d)
+    } else {
+        inside(n, m)
     }
 }
 
