@@ -431,6 +431,12 @@ impl Sight {
     /// visão"), qualquer que seja a fração; senão, `Heavy` a partir de [`HEAVY_COVER_MILLIS`] e `Partial` a partir
     /// de [`PARTIAL_COVER_MILLIS`], as bordas incluídas. `borderline` marca a fração a menos de
     /// [`BORDERLINE_COVER_MILLIS`] de um dos dois limites, fora do `Total`. Criatura no caminho não entra aqui.
+    ///
+    /// A visão vale nos dois sentidos (CB3): se o alvo vê o atacante e o atacante não vê nada do alvo, as peças
+    /// se veem, e o nível é `Heavy` com a fração em 1000, não `Total`.
+    ///
+    /// O custo cresce com os muros com altura no caminho vezes as fatias (uns 7 ms com 200 muros e o corpo de
+    /// 5,12 m): é para uma consulta por ataque ou pelo cursor, não para todos os pares a cada quadro.
     pub fn cover(&self, ground: Option<&Ground>, attacker: Viewer, target: Viewer) -> CoverReading {
         let g = ground.filter(|g| !g.is_flat());
         let foot = |v: Viewer| g.map_or(v.foot, |g| v.foot.max(g.surface_ceil(v.pos)));
@@ -517,7 +523,8 @@ pub enum CoverLevel {
     Open,
     /// Parcial (+2): de 30% a menos de 70%.
     Partial,
-    /// Pesada (+4): 70% ou mais, com alguma parte à vista.
+    /// Pesada (+4): 70% ou mais, e as peças se veem (em algum dos dois sentidos, CB3). Com 1000 milésimos, é o
+    /// alvo que vê o atacante.
     Heavy,
     /// Total: nenhuma linha de visão.
     Total,
