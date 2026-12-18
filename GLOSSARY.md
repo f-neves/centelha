@@ -76,6 +76,8 @@ Estado: **aprovado em 25/11/2026; é regra.** Identificador de termo do jogo sai
 | rampa | `Ramp` (de `Slope`) | | altura linear ao longo de um eixo |
 | degrau | `step_up_cm` | | o que a peça sobe andando (CB10) |
 | descida (andando) | `step_down_cm` | | a maior descida que ainda é andar; acima, é salto (R73) |
+| saltar para baixo | `JumpDown` / `check_climb_jump` | | a descida maior que `step_down_cm` (ver descida, acima), declarada na ordem: beira, pouso e altura; o salto encerra o Tick (fatia 5c) |
+| declarar o salto | `jump` (na ordem) | | em `GoTo`, `GoAlong` e `Approach`; sem ele, a descida grande é barrada como antes |
 | altura da queda | `fall_height` | | só a medida; o dano é do motor de regras |
 | apoio (bípede, quadrúpede, outro) | `Support` (`Biped`, `Quadruped`, `Other`) | | `corpo.apoio` da ficha de criatura |
 | custo da subida | `climb_cost` | | k vezes o que sobe; k = 2, ou 1,5 no quadrúpede (R74, R75) |
@@ -85,8 +87,9 @@ Estado: **aprovado em 25/11/2026; é regra.** Identificador de termo do jogo sai
 | altura da peça caída | `lying_height` | | a menor entre largura, comprimento e altura (R73, A2) |
 | base e topo do muro | `with_heights`, `heights` | | `base` e `topo` no `mapa.json` versão 3 |
 | Alcance (do ataque, no Grid) | `reach` | | de borda a borda |
-| ordem de movimento no Tick (ir a, ir por um caminho, ir de encontro, seguir) | `Order` (`GoTo`, `GoAlong`, `Approach`, `Follow`) | | |
+| ordem de movimento no Tick (ir a, ir por um caminho, ir de encontro, seguir) | `Order` (`GoTo`, `GoAlong`, `Approach`, `Follow`) | | `GoTo`, `GoAlong` e `Approach` levam `jump` (declarar o salto) |
 | peça no Tick / chão do Tick | `Body` / `Field` | | |
+| resultado do Tick | `TickOutcome` / `resolve_tick_full` | | as posições e as quedas (`drops`) do Tick; `resolve_tick` dá só as posições |
 | Encontro | `encounter` | | |
 | Combatente | `combatant` | | |
 | Lance (resolver golpe) | `strike` | | `lance.ts` |

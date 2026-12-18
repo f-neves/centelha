@@ -442,7 +442,7 @@ proptest! {
             let mut body = body(a.0, a.1, Support::Biped);
             body.radius = radius;
             let bodies = BTreeMap::from([(1, body)]);
-            let orders = BTreeMap::from([(1, Order::GoTo { dest: p(b.0, b.1), speed: s, jump: false  })]);
+            let orders = BTreeMap::from([(1, Order::GoTo { dest: p(b.0, b.1), speed: s, jump: false })]);
             let field = Field { walls: &ws, difficult: &[], ground };
             let end = resolve_tick(&bodies, &orders, field)[&1];
             prop_assert!(along(a, b, end) >= along(a, b, before), "{s}: {before:?} -> {end:?}");
