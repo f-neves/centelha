@@ -192,6 +192,29 @@ fn a_tall_body_is_seen_in_256_slices() {
 }
 
 #[test]
+fn when_only_the_target_sees_it_is_heavy_and_not_total() {
+    // uma viga de 40 a 75 cm no meio do caminho: do olho do atacante (100 cm), o raio a qualquer altura do alvo de
+    // 50 cm passa nela a (100 + z) / 2, entre 50,5 e 75, e fica tapado; do olho do alvo (50 cm), o raio à altura 7
+    // do atacante passa a 28,5, abaixo da viga. A visão vale nos dois sentidos (CB3): as peças se veem, e a
+    // cobertura é pesada com tudo coberto
+    let beam = Wall::new(p(200, -1000), p(200, 1000), 0)
+        .and_then(|w| w.with_heights(40, 75))
+        .unwrap_or_else(|_| bad("viga"));
+    let s = Sight::new(&[beam]);
+    let (attacker, target) = (at(0, 0, 100), at(400, 0, 50));
+    assert!(s.sees_with_height(None, attacker, target));
+    assert_eq!(
+        s.cover(None, attacker, target),
+        reading(1000, CoverLevel::Heavy, false)
+    );
+    // ao contrário, do olho de 50 cm, a viga tapa o atacante de antes de z = 30 a 100: 71 de 100 fatias
+    assert_eq!(
+        s.cover(None, target, attacker),
+        reading(710, CoverLevel::Heavy, true)
+    );
+}
+
+#[test]
 fn the_same_place_is_not_covered() {
     let s = low_wall(500);
     assert_eq!(
