@@ -14,6 +14,7 @@ pub mod num;
 pub mod pick;
 pub mod sala;
 pub mod scene;
+pub mod strike;
 pub mod tick;
 pub mod vision;
 

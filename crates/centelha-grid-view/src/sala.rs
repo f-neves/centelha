@@ -835,6 +835,111 @@ mod tests {
     }
 
     #[test]
+    fn the_reach_counts_in_three_dimensions() {
+        use crate::elevation::viewer;
+        use crate::strike::target;
+        let mut s = scene(&arts(16)).expect("sala");
+        // a peça 2 no terreno difícil (chão 0) e a peça 0 a 60 cm de borda a borda no plano, a leste dela
+        let at = (1080, 1120);
+        let gap = 60;
+        s.pieces[2].cm = at;
+        s.pieces[0].cm = (at.0 + 2 * TOKEN_R_CM + gap, at.1);
+        let b = Board::new(&s);
+        let v = Vision::new(&s, &b);
+        let tall = s.pieces[2].tall_cm;
+        let reach = |s: &Scene, r: i32| {
+            let mut s = s.clone();
+            s.pieces[2].reach = r;
+            target(&s, &b, v.sight(), 2, 0).expect("alvo").reaches
+        };
+        // mesmo pé: igual ao plano (o `within` do motor)
+        let (va, vt) = (viewer(&s, &b, 2).expect("2"), viewer(&s, &b, 0).expect("0"));
+        assert_eq!((va.foot, vt.foot), (0, 0));
+        for r in [59, 60, 61, 99, 100] {
+            let flat = Shape::circle(va.pos, va.radius)
+                .expect("base")
+                .within(Shape::circle(vt.pos, vt.radius).expect("base"), r)
+                .expect("alcance");
+            assert_eq!(reach(&s, r), flat, "alcance {r}");
+        }
+        assert!(!reach(&s, 59) && reach(&s, 60));
+        // o alvo 80 cm acima da cabeça: 60 no plano e 80 na vertical são 100 de borda a borda
+        s.pieces[0].fly_cm = tall + 80;
+        assert_eq!(viewer(&s, &b, 0).expect("0").foot, tall + 80);
+        assert!(reach(&s, 100), "1 m alcança");
+        assert!(!reach(&s, 99), "99 cm não alcança");
+    }
+
+    #[test]
+    fn the_cover_counts_the_pieces_in_the_way() {
+        use crate::strike::{target, target_text, wall_cover};
+        use centelha_grid::sight::CoverLevel;
+        let mut s = scene(&arts(16)).expect("sala");
+        let b = Board::new(&s);
+        let v = Vision::new(&s, &b);
+        // a peça 3 contra a 7: o trecho que não tapa fica no meio, e a peça 6, de pé, está no caminho
+        let open = wall_cover(&s, &b, v.sight(), 3, 7).expect("muros");
+        assert_eq!(open.level, CoverLevel::Open);
+        let t = target(&s, &b, v.sight(), 3, 7).expect("alvo");
+        assert_eq!(t.cover.level, CoverLevel::Partial, "{:?}", t.cover);
+        assert_eq!(target_text(t), " · não alcança · cobertura parcial");
+        // caída, a peça 6 não cobre. Quem ataca e o alvo ficam com 40 cm de corpo, abaixo dos 50 cm da 6 deitada:
+        // o corpo dela ainda estaria no caminho, e só o Caído a tira da conta
+        s.pieces[3].tall_cm = 40;
+        s.pieces[7].tall_cm = 40;
+        let t = target(&s, &b, v.sight(), 3, 7).expect("alvo");
+        assert_eq!(
+            t.cover.level,
+            CoverLevel::Partial,
+            "de pé, baixos: {:?}",
+            t.cover
+        );
+        s.pieces[6].standing = false;
+        assert!(s.pieces[6].body_height() > 40);
+        let t = target(&s, &b, v.sight(), 3, 7).expect("alvo");
+        assert_eq!(t.cover.level, CoverLevel::Open, "{:?}", t.cover);
+        assert_eq!(target_text(t), " · não alcança · sem cobertura");
+        // o muro que dá pesada continua pesada com uma peça de pé no meio do caminho
+        let s = {
+            let mut s = scene(&arts(16)).expect("sala");
+            let (a, z) = (s.pieces[1].cm, s.pieces[12].cm);
+            s.pieces[9].cm = ((a.0 + z.0) / 2, (a.1 + z.1) / 2);
+            s
+        };
+        // o tabuleiro e a visão da cena nova, e não os da anterior
+        let b = Board::new(&s);
+        let v = Vision::new(&s, &b);
+        let walls = wall_cover(&s, &b, v.sight(), 1, 12).expect("muros");
+        assert_eq!(walls.level, CoverLevel::Heavy);
+        // a peça 9 sozinha, sem os muros, cobre o alvo: ela está mesmo no caminho
+        let body = |i| crate::elevation::viewer(&s, &b, i).expect("peça");
+        let alone = v.sight().creature_cover(
+            b.ground(),
+            body(1),
+            body(12),
+            &[centelha_grid::sight::Bystander {
+                body: body(9),
+                prone: false,
+            }],
+        );
+        assert_eq!(alone.level, CoverLevel::Partial, "{alone:?}");
+        let t = target(&s, &b, v.sight(), 1, 12).expect("alvo");
+        assert_eq!(t.cover, walls);
+        // o limítrofe aparece no texto
+        let edge = target(&s, &b, v.sight(), 6, 1).expect("alvo");
+        assert!(edge.cover.borderline, "{:?}", edge.cover);
+        assert_eq!(
+            target_text(edge),
+            " · não alcança · cobertura pesada (limítrofe)"
+        );
+        // perto: a 6 alcança a 3, sem cobertura; contra si mesma, nada
+        let near = target(&s, &b, v.sight(), 6, 3).expect("alvo");
+        assert_eq!(target_text(near), " · alcança · sem cobertura");
+        assert_eq!(target(&s, &b, v.sight(), 6, 6), None);
+        assert_eq!(target(&s, &b, v.sight(), 6, 99), None);
+    }
+
+    #[test]
     fn the_jump_fall_comes_from_the_engine() {
         use crate::board::{fall_text, jump_fall};
         use centelha_engine::fall::Damage;
