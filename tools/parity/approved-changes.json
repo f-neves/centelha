@@ -126,6 +126,91 @@
     ],
     "regras/acoes-corpo-e-movimento": [
       {
+        "at": 23,
+        "questions": [
+          "R78"
+        ],
+        "before": [
+          {
+            "k": "p",
+            "c": "",
+            "t": "\u0001Circunstância\u0001 · corda e equipamento \u0001−4\u0001 · molhado ou com gelo \u0001+2\u0001 · escuridão \u0001+2\u0001 · carga acima da faixa Leve \u0001+2\u0001 · uma das mãos ocupada \u0001+4\u0001."
+          }
+        ],
+        "after": [
+          {
+            "k": "p",
+            "c": "",
+            "t": "\u0001Circunstância\u0001 · corda e equipamento \u0001−4\u0001 · molhado ou com gelo \u0001+2\u0001 · escuridão \u0001+2\u0001 · carga acima da faixa Leve \u0001+2\u0001 · uma das mãos ocupada \u0001+4\u0001."
+          },
+          {
+            "k": "h2",
+            "c": "",
+            "t": "Descer rampa"
+          },
+          {
+            "k": "p",
+            "c": "",
+            "t": "Descer uma ladeira a pé pode render um pouco de movimento, ou derrubar quem desce. A inclinação é medida na direção em que se anda: 45° é 1 m de altura para cada metro no plano, e 60° é cerca de 1,7 m."
+          },
+          {
+            "k": "tr",
+            "c": "",
+            "t": "\u0001Inclinação, descendo\u0001 | \u0001Movimento\u0001 | \u0001Teste\u0001"
+          },
+          {
+            "k": "tr",
+            "c": "",
+            "t": "\u0001\u0001até 45°\u0001\u0001 | \u0001cada metro de altura descido devolve \u00010,25 m\u0001 de movimento\u0001 | \u0001nenhum\u0001"
+          },
+          {
+            "k": "tr",
+            "c": "",
+            "t": "\u0001\u0001de 45° a 52°\u0001\u0001 | \u0001o ganho fica no de 45°\u0001 | \u0001Equilíbrio, Dificuldade \u00015\u0001\u0001"
+          },
+          {
+            "k": "tr",
+            "c": "",
+            "t": "\u0001\u0001de 52° a 60°\u0001\u0001 | \u0001o ganho fica no de 45°\u0001 | \u0001Equilíbrio, Dificuldade \u000110\u0001\u0001"
+          },
+          {
+            "k": "tr",
+            "c": "",
+            "t": "\u0001\u0001acima de 60°\u0001\u0001 | \u0001não é rampa: desce escalando, ou salta e aterrissa\u0001 | \u0001o da ação escolhida\u0001"
+          },
+          {
+            "k": "p",
+            "c": "",
+            "t": "\u0001Movimento\u0001 · a descida custa o comprimento no plano menos 0,25 × a altura descida, e o ganho nunca passa de 0,25 × o comprimento no plano. Uma ladeira de 4 m no plano que desce 2 m custa 3,5 m de movimento. Descendo 4 m (45°), custa 3 m, e mais íngreme que isso continua custando 3 m."
+          },
+          {
+            "k": "p",
+            "c": "",
+            "t": "\u0001Jogada\u0001 · Destreza + Atletismo, secundária \u0001Equilíbrio\u0001. Um teste por trecho de rampa, na entrada."
+          },
+          {
+            "k": "p",
+            "c": "",
+            "t": "\u0001Circunstância\u0001 · correndo ou investindo \u0001+5\u0001 · chão molhado, solto (cascalho, areia, lama) ou com gelo \u0001+5\u0001."
+          },
+          {
+            "k": "p",
+            "c": "",
+            "t": "\u0001Falha\u0001 · fica Caído onde pisou, e o movimento acaba. Ao errar por 6 ou mais, escorrega até o pé da rampa e fica Caído, sem dano: escorregar não é cair."
+          },
+          {
+            "k": "p",
+            "c": "",
+            "t": "Os números são os mesmos para todo corpo, quadrúpede também."
+          },
+          {
+            "k": "p",
+            "c": "",
+            "t": "\u0001Sem tabuleiro\u0001 · vira Firula: o jogador descreve a descida, o Mestre julga, e a tabela serve de ordem de grandeza."
+          }
+        ]
+      },
+      {
         "at": 27,
         "questions": [
           191
@@ -142,6 +227,26 @@
             "k": "p",
             "c": "",
             "t": "Uma pessoa comum (Vigor 2, Atletismo e Natação 0) nada a \u00010,8 m/s\u0001. O teto humano sem ponto sobrenatural (Vigor, Atletismo e Natação 6) é de \u00012,4 m/s\u0001. A armadura pesa mais na água do que em terra: cada ponto de penalidade de movimento (a metade da penalidade da armadura e do escudo, para baixo) tira \u000140%\u0001 da velocidade de uma casa que a ficha mostra, e com três pontos ela zera. O resultado se arredonda de novo a uma casa. Penalidade 2 ou 3 tira 40%; 4 ou 5, 80%; 6, tudo."
+          }
+        ]
+      },
+      {
+        "at": 54,
+        "questions": [
+          "R80"
+        ],
+        "before": [
+          {
+            "k": "tr",
+            "c": "",
+            "t": "\u0001\u0001Rente\u0001\u0001 | \u0001voando colado ao chão ou a uma superfície\u0001 | \u0001todo mundo, como no corpo a corpo. O alvo no chão não sofre a penalidade de terreno alto contra quem voa Rente\u0001"
+          }
+        ],
+        "after": [
+          {
+            "k": "tr",
+            "c": "",
+            "t": "\u0001\u0001Rente\u0001\u0001 | \u0001voando baixo, a pelo menos 50 cm do chão ou de uma superfície\u0001 | \u0001todo mundo, como no corpo a corpo. O alvo no chão não sofre a penalidade de terreno alto contra quem voa Rente\u0001"
           }
         ]
       },
@@ -186,6 +291,38 @@
               [
                 "Alcance do corpo a corpo",
                 "regras/combate#alcance-do-corpo-a-corpo"
+              ]
+            ]
+          }
+        ]
+      },
+      {
+        "at": 62,
+        "questions": [
+          "R80"
+        ],
+        "before": [
+          {
+            "k": "li",
+            "c": "",
+            "t": "\u0001Arte contra quem voa\u0001: a regra de área e volume está em \u0001Combate\u0001: a área no chão não pega quem voa acima, o volume pega quem está dentro.",
+            "l": [
+              [
+                "Combate",
+                "regras/combate#contra-area"
+              ]
+            ]
+          }
+        ],
+        "after": [
+          {
+            "k": "li",
+            "c": "",
+            "t": "\u0001Arte contra quem voa\u0001: a regra de área e volume está em \u0001Combate\u0001: a área no chão não pega quem voa, em nenhuma faixa, e o volume pega quem está dentro.",
+            "l": [
+              [
+                "Combate",
+                "regras/combate#contra-area"
               ]
             ]
           }
@@ -1650,6 +1787,31 @@
         ]
       },
       {
+        "at": 115,
+        "questions": [
+          "R79"
+        ],
+        "before": [
+          {
+            "k": "p",
+            "c": "",
+            "t": "Sem arma (punho, mordida, garra, coice), vale só o corpo, e a ficha de um ataque natural pode dizer outro alcance (a cauda, a língua, o tentáculo). Quem anda em quatro patas, ou tem outra forma, alcança menos que um bípede do mesmo Tamanho, e abaixo de Pequeno ou acima de Enorme o Mestre segue o mesmo padrão. A arma leve é a que menos alcança e a haste é a que mais: é isso que a arma comprida compra."
+          }
+        ],
+        "after": [
+          {
+            "k": "p",
+            "c": "",
+            "t": "Sem arma (punho, mordida, garra, coice), vale só o corpo, e a ficha de um ataque natural pode dizer outro alcance (a cauda, a língua, o tentáculo). Quem anda em quatro patas, ou tem outra forma, alcança menos que um bípede do mesmo Tamanho, e abaixo de Pequeno ou acima de Enorme o Mestre segue o mesmo padrão. A arma leve é a que menos alcança e a haste é a que mais: é isso que a arma comprida compra."
+          },
+          {
+            "k": "p",
+            "c": "",
+            "t": "Para cima, quem gasta o Preparo saltando soma ao alcance a altura do Salto vertical, no Tick do Golpe (ver Golpe saltando, adiante)."
+          }
+        ]
+      },
+      {
         "at": 118,
         "questions": [
           188
@@ -1822,6 +1984,38 @@
         ]
       },
       {
+        "at": 262,
+        "questions": [
+          "R80"
+        ],
+        "before": [
+          {
+            "k": "p",
+            "c": "",
+            "t": "\u0001Área e volume, e quem voa.\u0001 Há efeito de \u0001área\u0001 (no chão: a bola, o cone, a linha, o sopro) e efeito de \u0001volume\u0001 (com altura: o muro, a coluna, a cúpula). Quem está na área é afetado, mas se a área é no chão e a criatura está \u0001acima\u0001 do efeito, ela não é afetada. Se o efeito é um volume e a criatura, voando ou não, está \u0001dentro\u0001 dele, é afetada normalmente. A fronteira entre estar “acima” e estar “dentro” é do Mestre, sem medida. A Arte mirada continua pela jogada de Percepção + Acerto Arcano. Ver \u0001Voar\u0001.",
+            "l": [
+              [
+                "Voar",
+                "regras/acoes-corpo-e-movimento#voar"
+              ]
+            ]
+          }
+        ],
+        "after": [
+          {
+            "k": "p",
+            "c": "",
+            "t": "\u0001Área e volume, e quem voa.\u0001 Há efeito de \u0001área\u0001 (no chão: a bola, o cone, a linha, o sopro) e efeito de \u0001volume\u0001 (com altura: o muro, a coluna, a cúpula). A área de \u0001contato\u0001 (tremor, ácido, gelo, eletricidade) pega só quem toca o chão. A área que \u0001pega acima\u0001 do chão (fogo e lava, espinhos, frio intenso) vai até \u000150 cm\u0001 acima dele, salvo quando a Arte disser outro número. \u0001Quem voa não é pego por área no chão\u0001, em nenhuma altura: quem voa fica a pelo menos 50 cm do chão. Se o efeito é um volume e a criatura, voando ou não, está \u0001dentro\u0001 dele, é afetada normalmente. Sem tabuleiro, o Mestre diz quem toca o chão e quem está dentro do volume. A Arte mirada continua pela jogada de Percepção + Acerto Arcano. Ver \u0001Voar\u0001.",
+            "l": [
+              [
+                "Voar",
+                "regras/acoes-corpo-e-movimento#voar"
+              ]
+            ]
+          }
+        ]
+      },
+      {
         "at": 279,
         "questions": [
           191
@@ -1858,6 +2052,73 @@
             "k": "p",
             "c": "",
             "t": "\u0001Acompanhar o alvo que se afastou.\u0001 Nos Ticks de Preparo que faltam, quem ataca anda atrás do alvo um Deslocamento de Batalha por Tick, sem custo novo: é o Preparo andando (correndo, é a própria Investida, com o −2 a mais). No Tick do Golpe, o golpe cai no alvo declarado se ele estiver ao alcance; se não, em outro que esteja (corpo a corpo, qualquer um ao alcance da sua arma; arremesso e tiro, qualquer um no alcance da arma), como a Rajada já faz. Sem ninguém no primeiro golpe, ele sai no ar e vem a Recuperação desse golpe. Se a Rajada já deu um golpe, vale a regra acima para os golpes restantes. A posição que vale no próprio Tick do Golpe é a do começo dele. Contra alguém surpreso ou distraído, o Mestre diz se a surpresa vale para o novo alvo."
+          }
+        ]
+      },
+      {
+        "at": 303,
+        "questions": [
+          "R79"
+        ],
+        "before": [
+          {
+            "k": "p",
+            "c": "",
+            "t": "\u0001Mergulhar é investir no ar.\u0001 Se a ficha diz que a criatura caça mergulhando, ela gasta o Preparo \u0001mergulhando\u0001. A águia, o falcão, o grifo e o roc são exemplos. É a mesma Investida, com a descida no lugar da corrida. A Defesa fica em \u0001−2 a mais\u0001, e a \u0001Força soma mais uma vez\u0001 no dano do golpe que fecha o mergulho, sem dado a mais. Nenhum mergulho passa de \u000155 m/s\u0001, a velocidade-limite da queda (ver \u0001Cair\u0001). Os poderes de mergulho dos dragões (Iniciativa e primeiro golpe) seguem como poder de criatura.",
+            "l": [
+              [
+                "Cair",
+                "regras/acoes-corpo-e-movimento#cair"
+              ]
+            ]
+          }
+        ],
+        "after": [
+          {
+            "k": "p",
+            "c": "",
+            "t": "\u0001Mergulhar é investir no ar.\u0001 Se a ficha diz que a criatura caça mergulhando, ela gasta o Preparo \u0001mergulhando\u0001. A águia, o falcão, o grifo e o roc são exemplos. É a mesma Investida, com a descida no lugar da corrida. A Defesa fica em \u0001−2 a mais\u0001, e a \u0001Força soma mais uma vez\u0001 no dano do golpe que fecha o mergulho, sem dado a mais. Nenhum mergulho passa de \u000155 m/s\u0001, a velocidade-limite da queda (ver \u0001Cair\u0001). Os poderes de mergulho dos dragões (Iniciativa e primeiro golpe) seguem como poder de criatura.",
+            "l": [
+              [
+                "Cair",
+                "regras/acoes-corpo-e-movimento#cair"
+              ]
+            ]
+          },
+          {
+            "k": "h3",
+            "c": "",
+            "t": "Golpe saltando"
+          },
+          {
+            "k": "p",
+            "c": "",
+            "t": "Quem ataca corpo a corpo pode \u0001gastar o Preparo saltando\u0001, para alcançar quem está acima. No Tick do Golpe, o corpo está no alto do Salto vertical (ver Salto, adiante), e o alcance para cima soma essa altura. Não gasta ação e não pede teste."
+          },
+          {
+            "k": "li",
+            "c": "",
+            "t": "\u0001O preço\u0001 · Defesa \u0001−2 a mais\u0001 no Preparo, no Golpe e na Recuperação, somado às outras penalidades: no ar não se esquiva direito."
+          },
+          {
+            "k": "li",
+            "c": "",
+            "t": "\u0001Com a Investida\u0001 · pode correr, saltar e golpear. Os dois −2 a mais somam, e a Defesa fica em \u0001−4 a mais\u0001."
+          },
+          {
+            "k": "li",
+            "c": "",
+            "t": "\u0001O impulso\u0001 · pede chão firme: não sai da água nem de cima de uma corda."
+          },
+          {
+            "k": "li",
+            "c": "",
+            "t": "\u0001A volta\u0001 · o corpo volta ao chão no Tick seguinte ao Golpe, sem dano: a altura do próprio salto não machuca."
+          },
+          {
+            "k": "p",
+            "c": "",
+            "t": "Uma pessoa comum (Força 2, Atletismo 1, Destreza 2, sem Centelha) salta 58 cm. Com 1 m de alcance, ela chega ao pé de quem voa a até 2,70 m do chão; saltando, a até 3,28 m."
           }
         ]
       },

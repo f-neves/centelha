@@ -45,6 +45,29 @@ Zerar o Acúmulo é voltar ao chão, e quem volta ao chão de uma altura conside
 
 **Circunstância** · corda e equipamento **−4** · molhado ou com gelo **+2** · escuridão **+2** · carga acima da faixa Leve **+2** · uma das mãos ocupada **+4**.
 
+## Descer rampa
+
+Descer uma ladeira a pé pode render um pouco de movimento, ou derrubar quem desce. A inclinação é medida na direção em que se anda: 45° é 1 m de altura para cada metro no plano, e 60° é cerca de 1,7 m.
+
+| Inclinação, descendo | Movimento | Teste |
+|---|---|---|
+| **até 45°** | cada metro de altura descido devolve **0,25 m** de movimento | nenhum |
+| **de 45° a 52°** | o ganho fica no de 45° | Equilíbrio, Dificuldade **5** |
+| **de 52° a 60°** | o ganho fica no de 45° | Equilíbrio, Dificuldade **10** |
+| **acima de 60°** | não é rampa: desce escalando, ou salta e aterrissa | o da ação escolhida |
+
+**Movimento** · a descida custa o comprimento no plano menos 0,25 × a altura descida, e o ganho nunca passa de 0,25 × o comprimento no plano. Uma ladeira de 4 m no plano que desce 2 m custa 3,5 m de movimento. Descendo 4 m (45°), custa 3 m, e mais íngreme que isso continua custando 3 m.
+
+**Jogada** · Destreza + Atletismo, secundária **Equilíbrio**. Um teste por trecho de rampa, na entrada.
+
+**Circunstância** · correndo ou investindo **+5** · chão molhado, solto (cascalho, areia, lama) ou com gelo **+5**.
+
+**Falha** · fica Caído onde pisou, e o movimento acaba. Ao errar por 6 ou mais, escorrega até o pé da rampa e fica Caído, sem dano: escorregar não é cair.
+
+Os números são os mesmos para todo corpo, quadrúpede também.
+
+**Sem tabuleiro** · vira Firula: o jogador descreve a descida, o Mestre julga, e a tabela serve de ordem de grandeza.
+
 ## Nadar
 
 **Água calma é deslocamento, não teste.** Nadar em lago parado ou mar de bonança é contínuo, do mesmo tipo que andar ou correr. Consulte a **Vel. de Natação** na ficha (aba de derivados, perto da Vel. de Corrida) e não role nada. Só a água brava, abaixo, continua exigindo jogada.
@@ -99,7 +122,7 @@ A altitude aqui fica sem metros. O **Mestre diz** em que faixa está quem voa. A
 
 | Faixa | O que é | Quem o alcança |
 |---|---|---|
-| **Rente** | voando colado ao chão ou a uma superfície | todo mundo, como no corpo a corpo. O alvo no chão não sofre a penalidade de terreno alto contra quem voa Rente |
+| **Rente** | voando baixo, a pelo menos 50 cm do chão ou de uma superfície | todo mundo, como no corpo a corpo. O alvo no chão não sofre a penalidade de terreno alto contra quem voa Rente |
 | **No ar** | acima do alcance de um golpe de quem está de pé | haste, ataque natural longo, tiro, arremesso e Arte |
 | **Alto** | longe o bastante para sair do campo da luta | só tiro de longe e Arte de alcance; quem voa escolhe quando desce |
 
@@ -110,7 +133,7 @@ Sem espaço para abrir as asas (corredor estreito, copa fechada, dentro de casa)
 - Contra um ataque de quem voa **acima**, o alvo sofre **−2 na Defesa** por terreno alto (Vantagem tática, em [Combate](/regras/combate#vantagem-tática-posição-e-número)).
 - Quem voa luta com o **Tamanho da postura atual**: de asas abertas, o Tamanho maior.
 - O corpo a corpo alcança em **qualquer direção**, também para cima, até o alcance do corpo e da arma, medido de borda a borda ([Alcance do corpo a corpo](/regras/combate#alcance-do-corpo-a-corpo)). Sem tabuleiro, o Mestre diz se chega.
-- **Arte contra quem voa**: a regra de área e volume está em [Combate](/regras/combate#contra-area): a área no chão não pega quem voa acima, o volume pega quem está dentro.
+- **Arte contra quem voa**: a regra de área e volume está em [Combate](/regras/combate#contra-area): a área no chão não pega quem voa, em nenhuma faixa, e o volume pega quem está dentro.
 
 ### Perder o voo
 

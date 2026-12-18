@@ -66,6 +66,10 @@ Estado: **aprovado em 25/11/2026; é regra.** Identificador de termo do jogo sai
 | Explosão / Leque / Linha (moldes) | `Burst` / `Fan` / `Line` | | `arcano.moldes.lista` |
 | faixa de dano da área (inteiro, metade, metade com teste, fora) | `AreaBand` (`Full`, `Half`, `Light`, `Out`) | | pela fração do corpo dentro |
 | área no chão (com altura) | `fraction_on_ground` | | R80: a área acompanha o chão de cada ponto e pega até a altura que quem chama dá (`area_height`) |
+| o corpo na área no chão (pé, altura, voa) | `Standing` (`foot`, `height`, `flying`) | | R80 (GitLab 196): quem voa nunca é pego por área no chão |
+| área de contato (tremor, ácido, gelo, eletricidade) | `AREA_CONTACT_CM` | | altura 0: só quem toca o chão |
+| área que pega acima do chão (fogo e lava, espinhos, frio intenso) | `AREA_ABOVE_GROUND_CM` | | 50 cm, salvo quando a Arte diz outro número (GitLab 202) |
+| a menor altura do voo | `FLY_MIN_CM` | | 50 cm acima do chão (R80, GitLab 196) |
 | Muro | `Wall` | | no Grid, segmento com espessura que barra |
 | Linha de visão / ver (no Grid) | `Sight` (`sees`, `clear`) | | CB3; as duas peças se veem se uma vê alguma coluna da silhueta da outra |
 | terreno difícil | `difficult` | | no Grid, polígono onde o passo custa o dobro |
@@ -96,11 +100,14 @@ Estado: **aprovado em 25/11/2026; é regra.** Identificador de termo do jogo sai
 | altura da queda | `fall_height` | | só a medida; o dano é do motor de regras |
 | apoio (bípede, quadrúpede, outro) | `Support` (`Biped`, `Quadruped`, `Other`) | | `corpo.apoio` da ficha de criatura |
 | custo da subida | `climb_cost` | | k vezes o que sobe; k = 2, ou 1,5 no quadrúpede (R74, R75) |
-| paredão | `steep` | | rampa acima de 45° na direção andada |
+| paredão | `steep` | | rampa acima de 45° subindo, ou acima de 60° descendo (R78), na direção andada |
+| ganho da descida | `descent_gain` | | R78: 0,25 × o que desce na rampa, até 0,25 × o plano |
+| teste da descida (Equilíbrio, na entrada da rampa) | `DescentCheck` (`descent_checks`) | | R78: Dificuldade 5 de 45° a 52°, 10 de 52° a 60° |
 | faixa de voo (no chão, Rente, No ar, Alto) | `FlightBand` (`Grounded`, `Low`, `Aloft`, `High`) | | CB10 (R73, A3): pela elevação do pé sobre o chão; cada faixa começa onde a de baixo acaba, e o número que a fecha ainda é dela |
 | Rente (o topo da faixa) | `low_band_cm` | | 2 m na referência, escalado pela altura de quem voa |
 | terreno alto | `high_ground` / `high_ground_cm` | | o −2 do livro; o desnível escala pela altura de quem defende (R73, A6); quem voa Rente não dá |
 | alcance com altura | `reaches` | | CB4 (R79): a distância de borda a borda em 3D entre os corpos, em qualquer direção, até o alcance |
+| Golpe saltando | `reaches_jumping` | | R79 (GitLab 194): o Preparo gasto saltando; no Tick do Golpe o alcance para cima soma o Salto vertical |
 | peça na visão com altura | `Viewer` | | centro, raio, pé e altura do corpo (CB3, fatia 5b) |
 | cobertura (a medida) | `Sight::cover` / `CoverReading` | | CB11: a fração coberta em milésimos, o nível e o aviso de limítrofe |
 | nível da cobertura (sem, parcial, pesada, total) | `CoverLevel` (`Open`, `Partial`, `Heavy`, `Total`) | | parcial +2 a partir de 30%, pesada +4 a partir de 70%; total só sem linha de visão |
