@@ -319,11 +319,32 @@ fn the_damage_never_goes_down_with_the_height_nor_up_with_the_roll_or_the_size()
 #[test]
 fn the_landing_difficulty_is_the_book() {
     let text = chapter();
-    // "Um Perito salta 6 metros e pousa de pé": o Perito supera 15
+    let found = tables(&text, "### Amortecer · Reflexiva");
+    // a escada: a linha que tira 6 m é a do Perito, e o livro diz que ele salta 6 metros e pousa de pé
+    let perito = found[0]
+        .iter()
+        .find(|row| row[1] == "6 m")
+        .unwrap_or_else(|| bad("a escada não tem a linha de 6 m"));
+    assert_eq!(perito[2], "Perito");
     assert!(text.contains("Um Perito salta 6 metros e pousa de pé."));
-    assert_eq!(landing_difficulty(600, Size::Medium), Some(15));
-    // o exemplo de 10 m: o primeiro total sem dano é o 26, que supera 25
-    assert_eq!(landing_difficulty(1_000, Size::Medium), Some(25));
+    let perito_d = i32::try_from(first_number(&perito[0])).unwrap_or(0);
+    assert_eq!(landing_difficulty(600, Size::Medium), Some(perito_d));
+    // o exemplo de 10 m: o primeiro total com Dano 0 supera a D, que é (total − 1) para baixo ao múltiplo de 5
+    assert!(text.contains("Uma queda de 10 metros para um Médio"));
+    let clean = found[1]
+        .iter()
+        .find(|row| first_number(&row[3]) == 0)
+        .unwrap_or_else(|| bad("o exemplo não tem total sem dano"));
+    let total = i32::try_from(first_number(&clean[0])).unwrap_or(0);
+    let example_d = (total - 1) / CUSHION_STEP_DIFFICULTY * CUSHION_STEP_DIFFICULTY;
+    assert_eq!(landing_difficulty(1_000, Size::Medium), Some(example_d));
+    // e o total anterior do exemplo, que ainda machuca, não supera essa D
+    let before = found[1]
+        .iter()
+        .take_while(|row| first_number(&row[3]) > 0)
+        .last()
+        .unwrap_or_else(|| bad("o exemplo não tem total com dano"));
+    assert!(first_number(&before[0]) <= i64::from(example_d));
     assert_eq!(landing_difficulty(999, Size::Medium), Some(20));
     assert_eq!(landing_difficulty(1_000, Size::Small), Some(25));
     assert_eq!(landing_difficulty(200, Size::Tiny), Some(5));
