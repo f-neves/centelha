@@ -905,6 +905,20 @@ impl Ground {
         })
     }
 
+    /// O [`Ground::surface_ceil`] procurando o nível só entre os `near` (índices em ordem crescente, como os de
+    /// [`Ground::levels_near`], que precisam trazer todo nível cuja caixa contém o ponto).
+    pub(crate) fn surface_ceil_in(&self, near: &[usize], p: Point) -> i32 {
+        let t = Param { n: 0, d: 1 };
+        self.level_at(near, p, p, t).map_or(0, |i| {
+            self.levels[i].z_rounded(i128::from(p.x()), i128::from(p.y()), 1, true)
+        })
+    }
+
+    /// Os índices, em ordem, dos níveis cuja caixa encosta na caixa de `a` a `b`.
+    pub(crate) fn levels_near(&self, a: Point, b: Point) -> Vec<usize> {
+        self.near(a, b)
+    }
+
     /// A altura do chão no ponto, em cm.
     pub fn floor_at(&self, p: Point) -> i32 {
         let t = Param { n: 0, d: 1 };

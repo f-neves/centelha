@@ -17,12 +17,17 @@
 //! O muro tapa a área (CB7): com a visão do mapa (`fraction_seen`), um ponto da base só conta se o raio da origem
 //! da área até ele passa livre, pela mesma regra da linha de visão (`sight`). A origem é o centro da Explosão ou a
 //! frente de quem lança. Sem a visão (`fraction_inside`), nenhum muro conta: é o caso de o Mestre desligar a regra.
-//! Por enquanto a conta é no chão; a altura (T173) entra com o voo.
+//!
+//! Com altura (5d-1; R80, GitLab 197): a área no chão acompanha o chão de cada ponto e pega até uma altura acima
+//! dele, que quem chama dá (`fraction_on_ground`; o número é do autor, GitLab 196). Um ponto da base só conta se,
+//! ali, o corpo da peça (do pé ao pé mais a altura) cruza a faixa do chão ao chão mais a altura da área. O degrau
+//! não barra a área: só o muro, como sem altura.
 
 use std::cmp::Ordering;
 
 use crate::GridError;
 use crate::geometry::{Dir, Point, REACH_MAX, Shape};
+use crate::ground::{Ground, Slope};
 use crate::rules::{AREA_FULL_ABOVE_MILLIS, AREA_HALF_ABOVE_MILLIS};
 use crate::sight::Sight;
 
@@ -227,16 +232,65 @@ fn base_contains_scaled(base: Shape, x: i128, y: i128) -> bool {
 /// (mais de 10%, mais de 50%) saem exatas, porque o teto passa de um inteiro só quando a fração passa dele.
 /// Nenhum muro conta (o Mestre desligou a regra, ou o mapa não tem muro).
 pub fn fraction_inside(base: Shape, area: Area) -> u32 {
-    fraction(base, area, None)
+    fraction(base, area, None, None)
 }
 
 /// CB7 com o muro: como `fraction_inside`, mas um ponto da base só conta se o raio da origem da área até ele
 /// passa livre dos muros de `sight` (a regra da linha de visão: o muro tapa o raio que encosta nele).
 pub fn fraction_seen(base: Shape, area: Area, sight: &Sight) -> u32 {
-    fraction(base, area, Some(sight))
+    fraction(base, area, Some(sight), None)
 }
 
-fn fraction(base: Shape, area: Area, sight: Option<&Sight>) -> u32 {
+/// O corpo da peça e a altura que a área pega acima do chão, para a conta com altura.
+#[derive(Clone, Copy)]
+struct Reach<'g> {
+    ground: Option<&'g Ground>,
+    foot: i64,
+    top: i64,
+    area_height: i64,
+}
+
+/// CB7 com o chão (5d-1; R80, GitLab 197): como `fraction_seen` (ou `fraction_inside`, sem `sight`), mas um ponto
+/// da base só conta se, ali, o corpo da peça cruza a faixa da área: do chão sob o ponto ao chão mais
+/// `area_height` (cm, de quem chama: a altura da área é do autor, GitLab 196), bordas incluídas (P2).
+///
+/// - O corpo vai do pé ao pé mais `height` (com piso de 1 cm). O pé que conta é o maior entre o dado e o chão sob
+///   as pontas do eixo da base (o [`Ground::surface_ceil`], ou 0 sem chão, como na elevação): ninguém fica abaixo
+///   do chão.
+/// - O chão sob o ponto é o do ponto da amostra arredondado ao centímetro mais perto (o meio para cima), com a
+///   altura do nível ali arredondada para cima, como o pé de quem está de pé ([`Ground::surface_ceil`]): assim
+///   quem está de pé na rampa toca o chão da área mesmo com a altura 0. O corpo cruza a faixa se o pé não passa
+///   do chão mais a altura da área e o topo alcança o chão.
+/// - Sem chão (`None`), o chão é 0 em todo ponto. O degrau não barra a área; o muro barra como em `fraction_seen`.
+/// - Com a altura 0, a área pega só o corpo que toca o chão. Mais altura nunca pega menos.
+///
+/// Erro: `GridError::BadReach` se `area_height` sai de 0 a `REACH_MAX`.
+pub fn fraction_on_ground(
+    base: Shape,
+    foot: i32,
+    height: i32,
+    area: Area,
+    ground: Option<&Ground>,
+    sight: Option<&Sight>,
+    area_height: i32,
+) -> Result<u32, GridError> {
+    let area_height = i64::from(check_len(area_height)?);
+    let ground = ground.filter(|g| !g.is_flat());
+    let (a, b) = base.axis();
+    let raised = ground.map_or(foot.max(0), |g| {
+        foot.max(g.surface_ceil(a)).max(g.surface_ceil(b))
+    });
+    let foot = i64::from(raised);
+    let reach = Reach {
+        ground,
+        foot,
+        top: foot + i64::from(height.max(1)),
+        area_height,
+    };
+    Ok(fraction(base, area, sight, Some(reach)))
+}
+
+fn fraction(base: Shape, area: Area, sight: Option<&Sight>, reach: Option<Reach>) -> u32 {
     let (a, b) = base.axis();
     let r = i128::from(base.radius());
     let min_x = i128::from(a.x().min(b.x())) - r;
@@ -260,6 +314,63 @@ fn fraction(base: Shape, area: Area, sight: Option<&Sight>) -> u32 {
         }
         _ => true,
     };
+    // a faixa da área no ponto: o chão sob o ponto arredondado ao centímetro, e o corpo cruzando do chão ao chão
+    // mais a altura da área
+    let levels = match reach {
+        Some(Reach {
+            ground: Some(g), ..
+        }) => {
+            let corner = |x: i128, y: i128| {
+                let c = |v: i128| i32::try_from(v).unwrap_or(0);
+                Point::new(c(x), c(y)).ok()
+            };
+            // os pontos da amostra ficam dentro da caixa da base, e arredondados ao centímetro mais perto não saem
+            // dela (a caixa tem cantos inteiros)
+            match (corner(min_x, min_y), corner(min_x + span_x, min_y + span_y)) {
+                (Some(lo), Some(hi)) => g.levels_near(lo, hi),
+                _ => (0..g.levels().len()).collect(),
+            }
+        }
+        _ => Vec::new(),
+    };
+    // o atalho: com o chão de todo ponto entre `lo` e `hi` (os níveis por perto e o chão de fora, 0), o corpo
+    // que cruza a faixa nos dois extremos cruza em todo ponto, e o que não alcança nenhum dos dois não cruza em
+    // nenhum; só o resto olha ponto a ponto
+    let shortcut = reach.and_then(|r| {
+        let (lo, hi) = r.ground.map_or((0, 0), |g| {
+            levels.iter().fold((0_i64, 0_i64), |(lo, hi), &i| {
+                let (a, b) = match g.levels()[i].slope() {
+                    Slope::Flat(z) => (z, z),
+                    Slope::Ramp { z_from, z_to, .. } => (z_from.min(z_to), z_from.max(z_to)),
+                };
+                (lo.min(i64::from(a)), hi.max(i64::from(b)))
+            })
+        });
+        if r.foot <= lo + r.area_height && r.top >= hi {
+            Some(true)
+        } else if r.foot > hi + r.area_height || r.top < lo {
+            Some(false)
+        } else {
+            None
+        }
+    });
+    let reached = |x: i128, y: i128| match (reach, shortcut) {
+        (None, _) => true,
+        (Some(_), Some(all)) => all,
+        (Some(r), None) => {
+            let floor = r.ground.map_or(0, |g| {
+                let round = |v: i128| i32::try_from((v + SCALE / 2).div_euclid(SCALE)).ok();
+                match (round(x), round(y)) {
+                    (Some(px), Some(py)) => {
+                        Point::new(px, py).map_or(0, |q| g.surface_ceil_in(&levels, q))
+                    }
+                    _ => 0,
+                }
+            });
+            let floor = i64::from(floor);
+            r.foot <= floor + r.area_height && r.top >= floor
+        }
+    };
     let (mut in_base, mut in_area) = (0i128, 0i128);
     for i in 0..SAMPLES {
         let x = SCALE * min_x + (2 * i + 1) * span_x;
@@ -267,7 +378,7 @@ fn fraction(base: Shape, area: Area, sight: Option<&Sight>) -> u32 {
             let y = SCALE * min_y + (2 * j + 1) * span_y;
             if base_contains_scaled(base, x, y) {
                 in_base += 1;
-                if area.contains_scaled(x, y) && seen(x, y) {
+                if area.contains_scaled(x, y) && reached(x, y) && seen(x, y) {
                     in_area += 1;
                 }
             }
