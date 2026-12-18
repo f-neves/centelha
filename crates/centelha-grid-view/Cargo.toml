@@ -15,6 +15,10 @@ glam = ["dep:glam"]
 [dependencies]
 # O motor do Grid: o caminho, o custo e o lado do ataque saem dele (a tela não decide regra).
 centelha-grid = { path = "../centelha-grid" }
+# O motor de regras só para a queda do salto (G012): o dano de Cair, o Caído e a Dificuldade que pousa sem dano.
+centelha-engine = { path = "../centelha-engine" }
+# O Tamanho da criatura, que a queda pede.
+centelha-data = { path = "../centelha-data" }
 # Seno, cosseno e tangente em f32 (a mesma versão do Cargo.lock).
 libm = "=0.2.16"
 glam = { version = "=0.34.3", optional = true, default-features = false, features = ["libm"] }

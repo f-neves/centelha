@@ -11,12 +11,18 @@
 //! quadrúpede). A busca só não atravessa a divisa que o motor recusa e já prefere o caminho que sobe menos.
 //!
 //! Com "saltar para baixo" ligado (G011, R73 A4), a descida acima da que se anda vira salto pelo
-//! `check_climb_jump` do motor: a régua mostra a altura da queda (sem dano nem teste, que são do motor de regras) e
-//! a ordem vai com `jump: true`. O paredão continua recusado.
+//! `check_climb_jump` do motor: a régua mostra a altura da queda e a ordem vai com `jump: true`. O paredão
+//! continua recusado.
+//!
+//! A queda do salto (G012, R77) sai do `centelha_engine::fall`: o dano sem jogada de Amortecer, com o Tamanho de
+//! quem salta, o Caído do motor e a Dificuldade que o Amortecer precisa superar para pousar sem dano. A conta não
+//! se refaz aqui; a Absorção fica de fora (o dano é o de antes dela).
 
 use std::cmp::Reverse;
 use std::collections::BinaryHeap;
 
+use centelha_data::bestiary::Size;
+use centelha_engine::fall::{CushionRoll, Fall, fall, landing_difficulty};
 use centelha_grid::geometry::{
     Dir, Point, Shape, Side, attack_side, length_millis, point_in_polygon,
 };
@@ -68,6 +74,38 @@ pub enum Outcome {
 pub struct Jump {
     pub down: JumpDown,
     pub path: Vec<Point>,
+    /// O que a queda custa pela regra de Cair, com o Tamanho de quem salta.
+    pub fall: JumpFall,
+}
+
+/// A queda do salto pelo motor de regras (G012): o resultado sem jogada e a Dificuldade que zera o dano.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct JumpFall {
+    /// A queda sem jogada de Amortecer (`NotRolled`): o dano antes da Absorção e o Caído.
+    pub fall: Fall,
+    /// A Dificuldade de 5 que o Amortecer precisa superar para pousar sem dano; nenhuma quando já não há dano.
+    pub landing: Option<i32>,
+}
+
+/// A queda de `height_cm` para uma criatura de Tamanho `size`, toda pelo `centelha_engine::fall`.
+pub fn jump_fall(height_cm: i32, size: Size) -> JumpFall {
+    JumpFall {
+        fall: fall(height_cm, CushionRoll::NotRolled, size),
+        landing: landing_difficulty(height_cm, size),
+    }
+}
+
+/// O texto da queda na régua: o dano, o Caído e a Dificuldade que pousa sem dano ("dano 22 · Caído · D25 pousa
+/// sem dano").
+pub fn fall_text(f: JumpFall) -> String {
+    let mut s = format!("dano {}", f.fall.damage);
+    if f.fall.prone {
+        s.push_str(" · Caído");
+    }
+    if let Some(d) = f.landing {
+        s.push_str(&format!(" · D{d} pousa sem dano"));
+    }
+    s
 }
 
 /// O caminho de uma peça até um ponto, com o que o motor disse.
@@ -433,7 +471,11 @@ impl Board {
             cost: Some(cost.saturating_add(climb)),
             climb,
             outcome: Outcome::Jump,
-            jump: Some(Jump { down, path }),
+            jump: Some(Jump {
+                fall: jump_fall(down.height, piece.size),
+                down,
+                path,
+            }),
         })
     }
 
@@ -654,10 +696,13 @@ impl Board {
             (Outcome::NoRoom(by), _) => format!("não cabe aí: {}", what(by)),
             (Outcome::Climb(c), _) => climb_text(c),
             (Outcome::Jump, Some(cost)) => {
-                let h = route.jump.as_ref().map_or(0, |j| j.down.height);
+                let Some(j) = route.jump.as_ref() else {
+                    return "não achei caminho até aí".to_owned();
+                };
                 let mut s = format!(
-                    "salta para baixo: queda de {} m · anda {} m até o pouso{climb}",
-                    comma(f64::from(h) / 100.0, 1),
+                    "salta para baixo: queda de {} m · {} · anda {} m até o pouso{climb}",
+                    comma(f64::from(j.down.height) / 100.0, 1),
+                    fall_text(j.fall),
                     m(route.length)
                 );
                 if cost > step {

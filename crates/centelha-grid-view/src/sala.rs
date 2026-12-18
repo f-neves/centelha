@@ -19,6 +19,7 @@
 
 use core::f32::consts::PI;
 
+use centelha_data::bestiary::Size;
 use centelha_grid::GridError;
 use centelha_grid::ground::{Slope as GroundSlope, Support};
 use centelha_grid::map::{Map, RegionKind};
@@ -44,6 +45,8 @@ pub struct Spot {
     /// A peça que voa (G011): a altura do corpo e quanto o pé fica acima do chão, em cm (0: a de sempre, no chão).
     pub tall_cm: i32,
     pub fly_cm: i32,
+    /// O Tamanho, para o dano da queda (G012): Médio, e Miúdo nas que voam.
+    pub size: Size,
 }
 
 const fn spot(cm: (i32, i32), facing: f32, side: u32) -> Spot {
@@ -55,6 +58,7 @@ const fn spot(cm: (i32, i32), facing: f32, side: u32) -> Spot {
         quadruped: false,
         tall_cm: 0,
         fly_cm: 0,
+        size: Size::Medium,
     }
 }
 
@@ -63,6 +67,7 @@ const fn flyer(cm: (i32, i32), facing: f32, side: u32, fly_cm: i32) -> Spot {
     Spot {
         tall_cm: FLYER_TALL_CM,
         fly_cm,
+        size: Size::Tiny,
         ..spot(cm, facing, side)
     }
 }
@@ -329,6 +334,7 @@ pub fn from_map(map: &Map, arts: &[Art]) -> Scene {
                 p.tall_cm = s.tall_cm;
             }
             p.fly_cm = s.fly_cm;
+            p.size = s.size;
             pieces.push(p);
         }
     }
@@ -678,10 +684,28 @@ mod tests {
         assert_eq!(j.path.last(), Some(&goal));
         let text = b.ruler(&s, &r);
         assert!(
-            text.starts_with("salta para baixo: queda de 3,0 m · anda "),
+            text.starts_with(
+                "salta para baixo: queda de 3,0 m · dano 7 · Caído · D5 pousa sem dano · anda "
+            ),
             "{text}"
         );
         assert!(text.ends_with(" m até o pouso"), "{text}");
+        // o dano segue o Tamanho de quem salta, pelo motor: Pequeno ½, Minúsculo nada e de pé
+        let mut small = s.clone();
+        small.pieces[10].size = Size::Small;
+        let text = b.ruler(&small, &b.route_with(&small, 10, goal, true).expect("rota"));
+        assert!(
+            text.starts_with(
+                "salta para baixo: queda de 3,0 m · dano 3 · Caído · D5 pousa sem dano · anda "
+            ),
+            "{text}"
+        );
+        small.pieces[10].size = Size::Minuscule;
+        let text = b.ruler(&small, &b.route_with(&small, 10, goal, true).expect("rota"));
+        assert!(
+            text.starts_with("salta para baixo: queda de 3,0 m · dano 0 · anda "),
+            "{text}"
+        );
         // o Tick: a peça para no pouso, com a altura da queda, e a ordem acaba
         let mut plans = vec![None; 16];
         plans[10] = Some(Plan::Jump(j.path[1..].to_vec()));
@@ -695,6 +719,22 @@ mod tests {
         s.pieces[10].pos = s.foot(m.to);
         assert!(run(&s, &b, &mut plans).iter().all(|m| m.piece != 10));
         assert_eq!(s.pieces[10].pos.y, 0.0);
+    }
+
+    #[test]
+    fn the_jump_fall_comes_from_the_engine() {
+        use crate::board::{fall_text, jump_fall};
+        let f = jump_fall(1000, Size::Medium);
+        assert_eq!((f.fall.damage, f.fall.prone, f.landing), (22, true, Some(25)));
+        assert_eq!(fall_text(f), "dano 22 · Caído · D25 pousa sem dano");
+        let f = jump_fall(1000, Size::Small);
+        assert_eq!((f.fall.damage, f.fall.prone), (11, true));
+        assert_eq!(fall_text(f), "dano 11 · Caído · D25 pousa sem dano");
+        let f = jump_fall(1000, Size::Minuscule);
+        assert_eq!((f.fall.damage, f.fall.prone, f.landing), (0, false, None));
+        assert_eq!(fall_text(f), "dano 0");
+        // abaixo de 2 m não há dano nem Dificuldade
+        assert_eq!(fall_text(jump_fall(199, Size::Medium)), "dano 0");
     }
 
     #[test]
