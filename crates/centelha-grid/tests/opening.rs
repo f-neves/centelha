@@ -437,11 +437,13 @@ fn a_door_counts_as_closed_for_the_sight_grid_ceiling() {
 // A versão dos jogadores (CB12).
 
 /// Um mapa com os três tipos: uma porta secreta (a de índice 1), uma porta que todos veem e uma janela.
+const FIRST: &str = r#"{"de": [0, 500], "ate": [400, 500], "espessura": 20, "tapa": true}"#;
+
 fn mixed() -> String {
     small(
         4,
         &format!(
-            r#"{{"de": [0, 500], "ate": [400, 500], "espessura": 20, "tapa": true}}, {},
+            r#"{FIRST}, {},
             {{"de": [600, 500], "ate": [1000, 500], "espessura": 20, "tapa": true, "topo": 250}}, {}, {}"#,
             opening("porta", "fechada", "true", "mestre"),
             opening("porta", "aberta", "false", "todos").replace("500", "700"),
@@ -450,35 +452,49 @@ fn mixed() -> String {
     )
 }
 
-/// O mesmo mapa com a porta secreta já escrita como um muro comum (que tapa): o que o navegador deve receber.
+/// O mesmo mapa com a porta secreta já escrita como um muro comum, junto com o pedaço da esquerda (o da direita
+/// tem outro topo e não se junta): o que o navegador deve receber.
 fn mixed_plain() -> String {
     mixed().replacen(
-        &opening("porta", "fechada", "true", "mestre"),
-        r#"{"de": [400, 500], "ate": [600, 500], "espessura": 20, "tapa": true}"#,
+        &format!("{FIRST}, {}", opening("porta", "fechada", "true", "mestre")),
+        r#"{"de": [0, 500], "ate": [600, 500], "espessura": 20, "tapa": true}"#,
         1,
     )
+}
+
+fn wall(a: (i32, i32), b: (i32, i32), t: i32) -> Wall {
+    Wall::new(p(a.0, a.1), p(b.0, b.1), t).unwrap_or_else(|_| bad("muro"))
 }
 
 #[test]
 fn the_players_map_has_the_secret_door_as_a_plain_wall() {
     let m = read(&mixed());
     assert_eq!(m.openings().len(), 3);
-    let players = m.for_players();
-    // os índices dos muros e o que eles são não mudam; só a lista das aberturas perde a secreta
-    assert_eq!(players.walls(), m.walls());
-    assert_eq!(players.hides(), m.hides());
+    let (players, origin) = m.for_players_with_origin();
+    assert_eq!(players, m.for_players());
+    // a secreta juntou-se ao pedaço da esquerda: 5 muros viraram 4, e a lista diz de onde cada um veio
+    assert_eq!(origin, vec![vec![0, 1], vec![2], vec![3], vec![4]]);
+    assert_eq!(players.walls().len(), 4);
+    assert_eq!(
+        players.walls().first(),
+        Some(&wall((0, 500), (600, 500), 20))
+    );
+    assert_eq!(players.hides(), [true, true, false, false]);
+    // só a lista das aberturas perde a secreta, e as outras seguem os muros novos
     assert_eq!(
         players
             .openings()
             .iter()
             .map(|o| o.wall())
             .collect::<Vec<_>>(),
-        [3, 4]
+        [2, 3]
     );
     assert!(players.openings().iter().all(|o| !o.secret()));
+    for o in players.openings() {
+        assert_eq!(origin[o.wall()].len(), 1);
+    }
     // o muro da porta secreta tapa e barra, como muro (e como a porta fechada do Mestre)
-    assert!(players.hides().get(1).copied().unwrap_or(false));
-    assert_eq!(players.path_walls(), m.path_walls());
+    assert_eq!(players.path_walls().len(), m.path_walls().len() - 1);
     let (n, s) = (p(500, 400), p(500, 600));
     assert!(!walks(&players.path_walls(), n, s));
     assert!(!players.sight().clear(n, s));
@@ -497,11 +513,38 @@ fn the_players_map_has_the_secret_door_as_a_plain_wall() {
     );
 }
 
+/// A parede reta de 0 a 1.000 em y = 500, cortada nos pontos dados, cada pedaço com a direção e o texto dados.
+fn cut_wall(cuts: &[i32], reversed: &[bool], secret: usize) -> String {
+    let xs: Vec<i32> = std::iter::once(0)
+        .chain(cuts.iter().copied())
+        .chain(std::iter::once(1000))
+        .collect();
+    let pieces: Vec<String> = xs
+        .windows(2)
+        .enumerate()
+        .map(|(i, w)| {
+            let (a, b) = if reversed.get(i).copied().unwrap_or(false) {
+                (w[1], w[0])
+            } else {
+                (w[0], w[1])
+            };
+            if i == secret {
+                format!(
+                    r#"{{"de": [{a}, 500], "ate": [{b}, 500], "espessura": 20, "tipo": "porta", "estado": "fechada", "secreta": true, "quem_abre": "mestre"}}"#
+                )
+            } else {
+                format!(r#"{{"de": [{a}, 500], "ate": [{b}, 500], "espessura": 20, "tapa": true}}"#)
+            }
+        })
+        .collect();
+    small(4, &pieces.join(", "))
+}
+
 /// O canário: o JSON dos jogadores não tem nenhuma marca da porta secreta, e é, byte a byte, o JSON do mapa em
 /// que a porta já era um muro comum.
 #[test]
 fn the_canary_the_players_json_does_not_betray_the_secret_door() {
-    // só a porta secreta: o JSON sai sem nenhuma palavra de abertura, e na versão 3
+    // só a porta secreta, sem vizinho: o JSON sai sem nenhuma palavra de abertura, e na versão 3
     let only = small(4, &opening("porta", "fechada", "true", "mestre"));
     let json = read(&only).players_json();
     for word in [
@@ -527,16 +570,165 @@ fn the_canary_the_players_json_does_not_betray_the_secret_door() {
         r#"{"de": [400, 500], "ate": [600, 500], "espessura": 20, "tapa": true}"#,
     );
     assert_eq!(json, read(&plain).to_json());
+    // o limite: sem vizinho, a porta fica sozinha, do tamanho dela (o CONTRACTS registra)
+    assert!(json.contains(r#"{"de":[400,500],"ate":[600,500],"espessura":20,"tapa":true}"#));
     // com outras aberturas à vista, a versão fica 4 e o muro da secreta é igual ao de um muro comum
     let json = read(&mixed()).players_json();
     assert_eq!(json, read(&mixed_plain()).to_json());
     assert!(!json.contains("\"secreta\":true"));
     assert_eq!(json.matches("\"quem_abre\"").count(), 2);
     assert_eq!(json.matches("\"secreta\"").count(), 2);
-    // a ordem não distingue: a secreta saiu na posição dela, entre os muros, sem marca nem índice
-    assert!(json.contains(r#"{"de":[400,500],"ate":[600,500],"espessura":20,"tapa":true}"#));
     // o do Mestre, sim, a tem
     assert!(read(&mixed()).to_json().contains("\"secreta\":true"));
+}
+
+/// O canário da parede: a parede reta com a porta secreta no meio chega aos jogadores como um trecho só, igual
+/// à parede sem porta, qualquer que seja a direção em que cada pedaço foi desenhado.
+#[test]
+fn the_canary_a_straight_wall_with_a_secret_door_arrives_as_one_wall() {
+    let whole = |reversed: bool| {
+        let (a, b) = if reversed { (1000, 0) } else { (0, 1000) };
+        small(
+            3,
+            &format!(r#"{{"de": [{a}, 500], "ate": [{b}, 500], "espessura": 20, "tapa": true}}"#),
+        )
+    };
+    let plain = read(&whole(false)).to_json();
+    assert_eq!(read(&cut_wall(&[400, 600], &[], 1)).players_json(), plain);
+    // a porta desenhada ao contrário não aparece: a direção é a do primeiro pedaço que não é porta
+    assert_eq!(
+        read(&cut_wall(&[400, 600], &[false, true, false], 1)).players_json(),
+        plain
+    );
+    assert_eq!(
+        read(&cut_wall(&[400, 600], &[true, true, true], 1)).players_json(),
+        read(&whole(true)).to_json()
+    );
+    // a porta num pedaço da ponta se junta ao vizinho que tem, e o resultado também é a parede inteira
+    assert_eq!(read(&cut_wall(&[400], &[], 1)).players_json(), plain);
+    assert_eq!(read(&cut_wall(&[400], &[], 0)).players_json(), plain);
+    // cada porta junta só os vizinhos dela: a parede de cinco pedaços com a porta no meio fica em três
+    let five = read(&cut_wall(&[200, 400, 600, 800], &[], 2));
+    let (players, origin) = five.for_players_with_origin();
+    assert_eq!(origin, vec![vec![0], vec![1, 2, 3], vec![4]]);
+    assert_eq!(players.walls().len(), 3);
+    // e uma parede sem porta secreta não é mexida
+    let (same, ids) = read(&whole(false)).for_players_with_origin();
+    assert_eq!((same.walls().len(), ids), (1, vec![vec![0]]));
+}
+
+/// Um muro comum de `y = 500` com os pontos dados, e a porta secreta do mesmo tipo entre dois pontos.
+fn flat(x0: i32, x1: i32) -> String {
+    format!(r#"{{"de": [{x0}, 500], "ate": [{x1}, 500], "espessura": 20, "tapa": true}}"#)
+}
+
+fn secret_door(x0: i32, x1: i32) -> String {
+    opening("porta", "fechada", "true", "mestre")
+        .replace("[400, 500]", &format!("[{x0}, 500]"))
+        .replace("[600, 500]", &format!("[{x1}, 500]"))
+}
+
+/// Os casos que o Grid-RS pediu para a junção: duas portas secretas seguidas, o canto e o T, a porta à vista
+/// ao lado, e três muros na mesma ponta (vale a ordem do arquivo).
+#[test]
+fn the_join_handles_chains_corners_public_doors_and_ties() {
+    // duas portas secretas seguidas entre dois muros: um trecho só, igual à parede sem porta
+    let chain = read(&small(
+        4,
+        &format!(
+            "{}, {}, {}, {}",
+            flat(0, 300),
+            secret_door(300, 500),
+            secret_door(500, 700),
+            flat(700, 1000)
+        ),
+    ));
+    let (players, origin) = chain.for_players_with_origin();
+    assert_eq!(origin, vec![vec![0, 1, 2, 3]]);
+    assert_eq!(players.walls(), [wall((0, 500), (1000, 500), 20)]);
+    assert_eq!(
+        chain.players_json(),
+        read(&small(3, &flat(0, 1000))).to_json()
+    );
+    // o canto e o T: o muro que encosta em ângulo não se junta; o da mesma reta, sim, em qualquer ordem
+    let up = r#"{"de": [400, 500], "ate": [400, 800], "espessura": 20, "tapa": true}"#;
+    let down = r#"{"de": [400, 100], "ate": [400, 500], "espessura": 20, "tapa": true}"#;
+    for order in [
+        format!("{up}, {}, {}", flat(0, 400), secret_door(400, 600)),
+        format!("{}, {up}, {}", flat(0, 400), secret_door(400, 600)),
+        format!("{}, {}, {up}", flat(0, 400), secret_door(400, 600)),
+        format!("{up}, {down}, {}", secret_door(400, 600)),
+    ] {
+        let m = read(&small(4, &order));
+        let (players, origin) = m.for_players_with_origin();
+        let joined = origin.iter().filter(|g| g.len() > 1).count();
+        let has_flat = order.contains(&flat(0, 400));
+        assert_eq!(joined, usize::from(has_flat), "{order}");
+        assert_eq!(
+            players.walls().len(),
+            m.walls().len() - usize::from(has_flat),
+            "{order}"
+        );
+        // o muro em ângulo segue lá, inteiro
+        assert!(players.walls().contains(&wall((400, 500), (400, 800), 20)) || !order.contains(up));
+    }
+    // a porta à vista ao lado (fechada, com tudo igual) nunca entra: perderia o tipo e o estado
+    let public = opening("porta", "fechada", "false", "todos")
+        .replace("[400, 500]", "[0, 500]")
+        .replace("[600, 500]", "[400, 500]");
+    let m = read(&small(4, &format!("{public}, {}", secret_door(400, 600))));
+    let (players, origin) = m.for_players_with_origin();
+    assert_eq!(origin, vec![vec![0], vec![1]]);
+    assert_eq!(players.openings().len(), 1);
+    // três muros na mesma ponta: o primeiro do arquivo se junta, e o outro fica como está
+    for (first, second, joined_from) in [((0, 400), (100, 400), 0), ((100, 400), (0, 400), 100)] {
+        let m = read(&small(
+            4,
+            &format!(
+                "{}, {}, {}",
+                flat(first.0, first.1),
+                flat(second.0, second.1),
+                secret_door(400, 600)
+            ),
+        ));
+        let (players, origin) = m.for_players_with_origin();
+        assert_eq!(origin, vec![vec![0, 2], vec![1]]);
+        assert_eq!(players.walls()[0], wall((joined_from, 500), (600, 500), 20));
+        assert_eq!(players.walls()[1], m.walls()[1]);
+    }
+}
+
+/// Quem não serve de vizinho (outra espessura, outra altura, outro `tapa`, ou fora da reta) fica como está, e a
+/// porta fica sozinha: é o limite que o CONTRACTS registra.
+#[test]
+fn a_neighbour_that_does_not_match_is_not_joined() {
+    let door = opening("porta", "fechada", "true", "mestre");
+    let left = |extra: &str| {
+        format!(r#"{{"de": [0, 500], "ate": [400, 500], "espessura": 20, "tapa": true{extra}}}"#)
+    };
+    for (what, bad_left) in [
+        ("espessura", left("").replace("20", "30")),
+        ("topo", left(r#", "topo": 200"#)),
+        ("base", left(r#", "base": 5"#)),
+        ("tapa", left("").replace("true", "false")),
+        ("reta", left("").replace("[400, 500]", "[400, 501]")),
+        ("longe", left("").replace("[400, 500]", "[399, 500]")),
+    ] {
+        let m = read(&small(4, &format!("{bad_left}, {door}")));
+        let (players, origin) = m.for_players_with_origin();
+        assert_eq!(origin, vec![vec![0], vec![1]], "{what}");
+        assert_eq!(players.walls().len(), 2, "{what}");
+    }
+    // a janela ou a porta à vista ao lado não se juntam: são aberturas
+    let window = opening("janela", "fechada", "false", "todos")
+        .replace("[400, 500]", "[200, 500]")
+        .replace("[600, 500]", "[400, 500]");
+    let m = read(&small(4, &format!("{window}, {door}")));
+    assert_eq!(m.for_players_with_origin().1, vec![vec![0], vec![1]]);
+    // dois pedaços do mesmo lado que se sobrepõem à porta não são vizinhos
+    let overlap = left("").replace("[400, 500]", "[500, 500]");
+    let m = read(&small(4, &format!("{overlap}, {door}")));
+    assert_eq!(m.for_players_with_origin().1, vec![vec![0], vec![1]]);
 }
 
 #[test]
@@ -650,31 +842,72 @@ proptest! {
         prop_assert_eq!(back.regions(), m.regions());
     }
 
-    // com segredos: a dos jogadores não tem nenhuma secreta, é a mesma para o caminho e a visão iniciais, e vale
-    // uma vez só (`for_players` da dos jogadores é ela mesma)
+    // com segredos: a dos jogadores não tem nenhuma secreta, cada muro dela diz de onde veio, e o caminho e a
+    // visão iniciais são os mesmos; vale uma vez só (`for_players` da dos jogadores é ela mesma)
     #[test]
     fn the_players_map_has_no_secret_and_the_same_walls(walls in drawn(true)) {
         let m = read(&text_of(&walls));
-        let players = m.for_players();
+        let (players, origin) = m.for_players_with_origin();
         prop_assert!(players.openings().iter().all(|o| !o.secret()));
-        prop_assert_eq!(
-            players.openings().len(),
-            m.openings().iter().filter(|o| !o.secret()).count()
-        );
-        prop_assert_eq!(players.walls(), m.walls());
-        prop_assert_eq!(players.hides(), m.hides());
-        prop_assert_eq!(players.path_walls(), m.path_walls());
+        let visible: Vec<_> = m.openings().iter().filter(|o| !o.secret()).collect();
+        prop_assert_eq!(players.openings().len(), visible.len());
+        // a lista de origem é uma partição dos muros do Mestre, e a porta à vista aponta para o muro dela
+        prop_assert_eq!(origin.len(), players.walls().len());
+        let mut all: Vec<usize> = origin.iter().flatten().copied().collect();
+        all.sort_unstable();
+        prop_assert_eq!(all, (0..m.walls().len()).collect::<Vec<_>>());
+        for (po, mo) in players.openings().iter().zip(&visible) {
+            prop_assert_eq!(origin[po.wall()].clone(), vec![mo.wall()]);
+            prop_assert_eq!((po.kind(), po.initial(), po.opener()), (mo.kind(), mo.initial(), mo.opener()));
+            prop_assert_eq!(players.walls()[po.wall()], m.walls()[mo.wall()]);
+        }
+        for (j, from) in origin.iter().enumerate() {
+            prop_assert_eq!(players.hides()[j], m.hides()[from[0]]);
+            prop_assert_eq!(players.walls()[j].thickness(), m.walls()[from[0]].thickness());
+        }
         for (a, b) in PROBES {
-            prop_assert_eq!(
-                players.sight().clear(p(a.0, a.1), p(b.0, b.1)),
-                m.sight().clear(p(a.0, a.1), p(b.0, b.1))
-            );
+            let (a, b) = (p(a.0, a.1), p(b.0, b.1));
+            prop_assert_eq!(players.sight().clear(a, b), m.sight().clear(a, b));
+            prop_assert_eq!(walks(&players.path_walls(), a, b), walks(&m.path_walls(), a, b));
         }
         prop_assert_eq!(players.for_players(), players.clone());
         // o texto: nenhuma marca de segredo, e a mesma quantidade de aberturas à vista
         let json = m.players_json();
         prop_assert!(!json.contains("\"secreta\":true"));
         prop_assert_eq!(json.matches("\"tipo\"").count(), players.openings().len());
+    }
+
+    // a parede reta cortada em pedaços, com a porta secreta num deles: chega aos jogadores como o modelo diz,
+    // com a porta junta dos vizinhos, e a porta sozinha só quando não tem vizinho
+    #[test]
+    fn a_cut_wall_arrives_without_the_door_piece(
+        cuts in prop::collection::btree_set(1..1000_i32, 0..5),
+        reversed in prop::collection::vec(any::<bool>(), 6),
+        pick in 0..6_usize,
+    ) {
+        let cuts: Vec<i32> = cuts.into_iter().collect();
+        let n = cuts.len() + 1;
+        let s = pick % n;
+        let m = read(&cut_wall(&cuts, &reversed, s));
+        // o modelo: os vizinhos imediatos da porta se juntam a ela
+        let xs: Vec<i32> = std::iter::once(0).chain(cuts.iter().copied()).chain(std::iter::once(1000)).collect();
+        let (g0, g1) = (s.saturating_sub(1), (s + 1).min(n - 1));
+        let lead = if g0 < s { g0 } else { g1.max(s) };
+        let lead = if lead == s && g1 > s { g1 } else { lead };
+        let piece = |i: usize| {
+            let (a, b) = (xs[i], xs[i + 1]);
+            if reversed[i] { (b, a) } else { (a, b) }
+        };
+        let mut want: Vec<(i32, i32)> = (0..g0).map(piece).collect();
+        let (lo, hi) = (xs[g0], xs[g1 + 1]);
+        want.push(if lead == s && g0 == g1 { piece(s) } else if reversed[lead] { (hi, lo) } else { (lo, hi) });
+        want.extend((g1 + 1..n).map(piece));
+        let plain = want
+            .iter()
+            .map(|&(a, b)| format!(r#"{{"de": [{a}, 500], "ate": [{b}, 500], "espessura": 20, "tapa": true}}"#))
+            .collect::<Vec<_>>()
+            .join(", ");
+        prop_assert_eq!(m.players_json(), read(&small(3, &plain)).to_json());
     }
 
     // o que uma abertura barra depende só do tipo e do estado dado, e os pares de quem chama mandam

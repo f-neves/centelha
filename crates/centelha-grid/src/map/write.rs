@@ -1,11 +1,4 @@
-//! A escrita do `mapa.json` e a versão do mapa para os jogadores (CB12, R63, pergunta 116).
-//!
-//! O mapa sai em duas versões: a do Mestre, completa, e a dos jogadores, que é a que vai ao navegador deles. Na
-//! dos jogadores a porta secreta chega como um muro comum: sem `tipo`, `estado`, `secreta` nem `quem_abre`, com
-//! `tapa: true`, no mesmo lugar da lista, com a mesma espessura e as mesmas alturas. As outras aberturas
-//! (a porta que todos veem e a janela) seguem como estão, com o `quem_abre` que diz a quem a tela deixa tentar
-//! abrir. Revelar a porta secreta é um evento da mesa, que manda o trecho novo; o estado das portas na partida
-//! é da mesa, não do mapa.
+//! A escrita do `mapa.json`, do Mestre e dos jogadores (a versão dos jogadores está em `players`).
 
 use super::{DoorState, Map, Opener, OpeningKind, RegionKind};
 use crate::ground::Slope;
@@ -56,34 +49,12 @@ fn ends(out: &mut String, w: &Wall) {
 }
 
 impl Map {
-    /// A versão do mapa para os jogadores (CB12): cada porta secreta vira um muro comum, que tapa, e sai da lista
-    /// das aberturas. O resto fica igual, e os índices dos muros não mudam (a mesa guarda os estados por eles).
-    /// Num mapa sem porta secreta, o resultado é igual ao mapa.
-    pub fn for_players(&self) -> Self {
-        let mut players = self.clone();
-        players.openings.retain(|o| !o.secret());
-        players
-    }
-
-    /// O `mapa.json` da versão dos jogadores, o que vai ao navegador deles: o texto de `for_players` escrito.
-    /// Sem nenhuma abertura sobrando, o arquivo sai na versão 3 (a 4 só existe por causa delas), para a versão
-    /// não dizer que o mapa tinha porta secreta.
-    pub fn players_json(&self) -> String {
-        let players = self.for_players();
-        let version = if players.openings.is_empty() {
-            players.version.min(3)
-        } else {
-            players.version
-        };
-        players.write(version)
-    }
-
     /// O `mapa.json` deste mapa, completo, na versão em que foi lido (o Mestre). Lê de volta o mesmo mapa.
     pub fn to_json(&self) -> String {
         self.write(self.version)
     }
 
-    fn write(&self, version: i64) -> String {
+    pub(super) fn write(&self, version: i64) -> String {
         let mut out = format!("{{\"version\":{version},\"nome\":");
         text(&mut out, &self.name);
         out.push_str(",\"fonte\":");

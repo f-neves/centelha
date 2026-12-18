@@ -50,6 +50,7 @@
 //! só aceita inteiros, que é tudo o que o mapa usa.
 
 mod opening;
+mod players;
 mod write;
 
 use std::fmt;
