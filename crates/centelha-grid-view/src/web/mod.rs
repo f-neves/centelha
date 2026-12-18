@@ -274,6 +274,7 @@ struct App {
     /// "Saltar para baixo" ligado: a régua e a ordem de ir saltam a descida que barra (G011).
     jump: bool,
     jump_el: Option<Element>,
+    plummet_el: Option<Element>,
     /// O registro do último Tick e as quedas dele (peça, cm).
     log_el: Option<Element>,
     falls: Vec<(usize, i32)>,
@@ -505,6 +506,7 @@ pub fn start() {
         tick_el: by_id(&doc, ids::TICK_N),
         jump: false,
         jump_el: by_id(&doc, ids::JUMP),
+        plummet_el: by_id(&doc, ids::PLUMMET),
         log_el: by_id(&doc, ids::LOG),
         falls: Vec::new(),
         ruler_el: by_id(&doc, ids::RULER).and_then(|e| e.dyn_into::<HtmlElement>().ok()),
@@ -798,6 +800,12 @@ fn wire(doc: &Document, canvas: &HtmlCanvasElement) {
             with(App::toggle_jump);
         });
     }
+    if let Some(btn) = by_id(doc, ids::PLUMMET) {
+        let t: &web_sys::EventTarget = btn.as_ref();
+        listen(t, "click", true, |_: web_sys::Event| {
+            with(App::toggle_plummet);
+        });
+    }
     if let Some(btn) = by_id(doc, ids::MEASURE) {
         let t: &web_sys::EventTarget = btn.as_ref();
         listen(t, "click", true, |_: web_sys::Event| {
@@ -1081,6 +1089,18 @@ impl App {
             let _ = el.set_attribute("aria-pressed", if self.jump { "true" } else { "false" });
         }
         self.route_dirty = true;
+        self.request();
+    }
+
+    /// Liga ou desliga o interruptor de teste "Não pode agir" (G014): a régua do salto mostra o Despencar.
+    fn toggle_plummet(&mut self) {
+        self.board.plummet = !self.board.plummet;
+        if let Some(el) = &self.plummet_el {
+            let _ = el.set_attribute(
+                "aria-pressed",
+                if self.board.plummet { "true" } else { "false" },
+            );
+        }
         self.request();
     }
 
@@ -1815,8 +1835,14 @@ impl App {
                     || "null".to_owned(),
                     |j| {
                         format!(
-                            "{{\"queda\":{},\"dificuldade\":{},\"dados\":{},\"fixo\":{},\"sem_dano\":{},\"pouso\":[{},{}],\"beira\":[{},{}]}}",
+                            "{{\"queda\":{},\"ar\":{},\"recuperacao\":{},\"interrompe\":{},\"despenca\":[{},{},{}],\"dificuldade\":{},\"dados\":{},\"fixo\":{},\"sem_dano\":{},\"pouso\":[{},{}],\"beira\":[{},{}]}}",
                             j.down.height,
+                            j.fall.air,
+                            j.fall.recovery,
+                            j.fall.interrupts,
+                            j.fall.plummet.damage.dice,
+                            j.fall.plummet.damage.flat,
+                            j.fall.plummet.prone,
                             j.fall
                                 .difficulty
                                 .map_or_else(|| "null".to_owned(), |d| d.to_string()),
@@ -1999,7 +2025,7 @@ impl App {
              \"rota\":{route},\"lado\":{side},\"andando\":{},\"ordens\":{},\"pecas_cm\":[{cms}],\"pecas_dir\":[{dirs}],\"rota_ms\":[{},{}],\
              \"tick\":{},\"planos\":[{plans}],\"corpos\":[{bodies}],\"area\":{area},\"vistas\":[[{seen0}],[{seen1}]],\
              \"visao\":{{\"pares\":{},\"raios\":{},\"ms\":{},\"vezes\":{},\"nevoa\":[{},{},{}]}},\
-             \"cena\":\"{}\",\"mapa_cm\":[{},{}],\"muros\":[{},{}],\"veem\":[{pairs}],\"pes_cm\":[{feet}],\"saltar\":{},\"quedas\":[{falls}],\"terreno_alto\":{high},\"faixas\":[{bands}],\
+             \"cena\":\"{}\",\"mapa_cm\":[{},{}],\"muros\":[{},{}],\"veem\":[{pairs}],\"pes_cm\":[{feet}],\"saltar\":{},\"quedas\":[{falls}],\"nao_age\":{},\"terreno_alto\":{high},\"faixas\":[{bands}],\
              \"alvo\":{aim},\"alvo_ms\":{},\"alvo_consultas\":{}}}",
             self.stats.frames,
             self.stats.calls,
@@ -2052,6 +2078,7 @@ impl App {
             self.scene.walls.len(),
             self.scene.walls.iter().filter(|w| w.hides).count(),
             self.jump,
+            self.board.plummet,
             fixed(self.target_ms, 3),
             self.target_queries,
         )

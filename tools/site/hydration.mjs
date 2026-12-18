@@ -5712,12 +5712,23 @@ async function checkGridJump({ point, hover, click, ruler, say, STATE, page, tic
   try {
     if (!st) { say(`com o salto ligado, nenhum ponto abaixo da plataforma virou salto: ${JSON.stringify((await page.eval(STATE)).rota)}`); return; }
     const r = await ruler();
-    // a queda pelo motor de regras (Quedas, R77): a peça 10 é Média, 3 m pedem D5 para chegar de pé, com 2 de dano
-    // fixo, e 11 chegam sem dano
-    const want = /^salta para baixo: queda de 3,0 m · D5 de pé · 2 · sem dano com 11 · anda \d+,\d m até o pouso$/;
+    // a queda pelo motor de regras (Quedas, R77): a peça 10 é Média, 3 m são 1 Tick no ar, sem Recuperação (a ação
+    // continua), pedem D5 para chegar de pé, com 2 de dano fixo, e 11 chegam sem dano
+    const want = /^salta para baixo: queda de 3,0 m · 1 Tick no ar · D5 de pé · 2 de dano · sem dano com 11 · anda \d+,\d m até o pouso$/;
     if (st.rota.salto?.queda !== 300 || !r || !want.test(r.nome) || r.nome !== st.rota.regua || r.ok !== '1') say(`a régua do salto devia mostrar a queda de 3,0 m com o dano: ${JSON.stringify({ rota: st.rota, regua: r })}`);
     const f = st.rota.salto ?? {};
     if (f.dificuldade !== 5 || f.dados !== 0 || f.fixo !== 2 || f.sem_dano !== 11) say(`a queda do salto devia ser D5, 2 fixos e sem dano com 11: ${JSON.stringify(st.rota.salto)}`);
+    if (f.ar !== 1 || f.recuperacao !== 0 || f.interrompe !== false || JSON.stringify(f.despenca) !== '[0,2,true]') say(`a queda do salto devia ter 1 Tick no ar, sem Recuperação, sem interromper, e Despencar com 2 e Caído: ${JSON.stringify(st.rota.salto)}`);
+    // o interruptor de teste "Não pode agir" (G014): a mesma régua vira o Despencar, e volta
+    const plummet = () => page.eval("document.getElementById('grid-nao-age').getAttribute('aria-pressed')");
+    await page.eval("document.getElementById('grid-nao-age').click()");
+    const down = await hover({ x: at.x + 1, y: at.y });
+    const rd = await ruler();
+    const wantDown = /^salta para baixo: queda de 3,0 m · 1 Tick no ar · 2 de dano · Caído · anda \d+,\d m até o pouso$/;
+    if (down.nao_age !== true || (await plummet()) !== 'true' || !rd || !wantDown.test(rd.nome) || rd.nome !== down.rota?.regua) say(`com "Não pode agir", a régua do salto devia mostrar o Despencar: ${JSON.stringify({ nao_age: down.nao_age, aria: await plummet(), regua: rd, rota: down.rota?.regua })}`);
+    await page.eval("document.getElementById('grid-nao-age').click()");
+    const back = await hover(at);
+    if (back.nao_age !== false || (await plummet()) !== 'false' || !want.test(back.rota?.regua ?? '')) say(`desligado "Não pode agir", a régua do salto não voltou ao Aterrissar: ${JSON.stringify({ nao_age: back.nao_age, rota: back.rota?.regua })}`);
     const land = st.rota.salto?.pouso;
     if (JSON.stringify(st.rota.ate) !== JSON.stringify(land)) say(`o caminho do salto não termina no pouso: ${JSON.stringify(st.rota)}`);
     await click(at);

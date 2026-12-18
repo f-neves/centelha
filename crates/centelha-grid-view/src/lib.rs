@@ -35,6 +35,8 @@ pub mod ids {
     pub const TICK_N: &str = "grid-tick-n";
     /// O botão "saltar para baixo" (liga e desliga o salto na régua e na ordem de ir).
     pub const JUMP: &str = "grid-saltar";
+    /// O interruptor de teste "Não pode agir" (G014): o salto vira Despencar.
+    pub const PLUMMET: &str = "grid-nao-age";
     /// O registro do último Tick: quem saltou e a altura da queda.
     pub const LOG: &str = "grid-registro";
     /// O modo do clique em outra peça: ir (escolhe), ir de encontro, seguir.

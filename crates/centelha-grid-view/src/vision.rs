@@ -74,7 +74,7 @@ impl Vision {
             eyes: scene.pieces.iter().map(|p| point(p.cm)).collect(),
             feet: vec![0; n],
             tall: scene.pieces.iter().map(|p| p.body_height()).collect(),
-            fly: scene.pieces.iter().map(|p| p.fly_cm).collect(),
+            fly: scene.pieces.iter().map(|p| p.fly_cm()).collect(),
             ground,
             sides: scene.pieces.iter().map(|p| p.side).collect(),
             radius: EYE_R_CM,
@@ -142,7 +142,7 @@ impl Vision {
         for &k in moved {
             if let Some(p) = scene.pieces.get(k) {
                 self.eyes[k] = point(p.cm);
-                self.fly[k] = p.fly_cm;
+                self.fly[k] = p.fly_cm();
                 self.feet[k] = self.foot_of(k);
                 self.tall[k] = p.body_height();
             }

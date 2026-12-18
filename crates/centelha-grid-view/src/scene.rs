@@ -7,6 +7,7 @@
 //! em `f32`, porque só se desenha.
 
 use centelha_data::bestiary::Size;
+use centelha_grid::elevation::FLY_MIN_CM;
 use centelha_grid::ground::{Ground, Support};
 use centelha_grid::sight::lying_height;
 
@@ -145,8 +146,9 @@ pub struct Piece {
     pub size_cm: (i32, i32),
     /// O apoio (`corpo.apoio`): quanto custa subir (R75).
     pub support: Support,
-    /// Quanto o pé fica acima do chão, em cm: 0 no chão; a peça que voa (G011) fica com o pé aí, parada.
-    pub fly_cm: i32,
+    /// Quanto o pé fica acima do chão, em cm: 0 no chão; a peça que voa (G011) fica com o pé aí, parada. Privado:
+    /// só o [`Piece::set_fly`] escreve, e ele garante os 50 cm (G014); a leitura é pelo [`Piece::fly_cm`].
+    fly_cm: i32,
     /// O Tamanho da postura atual: o fator do dano da queda (G012). Vem da ficha e do bestiário, nunca de
     /// `tall_cm` ou `size_cm`.
     pub size: Size,
@@ -176,6 +178,18 @@ pub enum AreaShape {
 }
 
 impl Piece {
+    /// Põe a peça voando a `cm` do chão sob ela (G014, R80): quem voa fica a pelo menos `FLY_MIN_CM` do motor (50
+    /// cm), e o pedido abaixo disso sobe para lá; 0 ou menos é no chão. O pé conta do chão sob o centro onde a peça
+    /// estiver, então a altura vale ao pôr e ao mover.
+    pub fn set_fly(&mut self, cm: i32) {
+        self.fly_cm = if cm > 0 { cm.max(FLY_MIN_CM) } else { 0 };
+    }
+
+    /// Quanto o pé fica acima do chão, em cm: 0 no chão, ou pelo menos `FLY_MIN_CM` para quem voa.
+    pub fn fly_cm(&self) -> i32 {
+        self.fly_cm
+    }
+
     /// O pé desenhado sobre o chão `floor` (em metros): o chão mais o quanto a peça voa.
     pub fn lifted(&self, floor: Vec3) -> Vec3 {
         floor + Vec3::new(0.0, self.fly_cm as f32 / 100.0, 0.0)
