@@ -35,6 +35,7 @@ use centelha_grid::ground::Support;
 use self::gl::{Aa, Renderer};
 use crate::board::{self, Board, Route};
 use crate::camera::{Camera, FOV_DEG, radians};
+use crate::elevation;
 use crate::ids;
 use crate::math::Vec3;
 use crate::num::fixed;
@@ -190,6 +191,11 @@ struct App {
     perf: Performance,
     canvas: HtmlCanvasElement,
     labels: Vec<HtmlElement>,
+    /// A etiqueta da faixa de voo de cada peça (G011), escondida no chão, e a faixa de cada uma, do motor.
+    band_els: Vec<HtmlElement>,
+    bands: Vec<centelha_grid::elevation::FlightBand>,
+    /// A escolhida está em terreno alto contra a peça sob o ponteiro (do motor), quando há as duas.
+    high: Option<bool>,
     quality_el: Option<Element>,
     step_el: Option<Element>,
     numbers_el: Option<Element>,
@@ -259,6 +265,12 @@ struct App {
     area_origin: Option<centelha_grid::Point>,
     area_dirty: bool,
     tick_el: Option<Element>,
+    /// "Saltar para baixo" ligado: a régua e a ordem de ir saltam a descida que barra (G011).
+    jump: bool,
+    jump_el: Option<Element>,
+    /// O registro do último Tick e as quedas dele (peça, cm).
+    log_el: Option<Element>,
+    falls: Vec<(usize, i32)>,
     ruler_el: Option<HtmlElement>,
     /// Quanto levou a última conta do caminho (a busca, o esticar e o motor), em ms, e a maior até agora.
     route_ms: (f64, f64),
@@ -402,12 +414,31 @@ pub fn start() {
         .filter_map(|id| by_id(&doc, id).and_then(|e| e.dyn_into::<HtmlElement>().ok()))
         .collect();
     let n_arts = layers;
+    // uma etiqueta de faixa por peça, junto dos rótulos, escondida até a peça voar
+    let holder = by_id(&doc, ids::LABELS[0]).and_then(|e| e.parent_element());
+    let band_els: Vec<HtmlElement> = (0..scene.pieces.len())
+        .filter_map(|i| {
+            let el = doc.create_element("span").ok()?;
+            el.set_class_name("grid-rotulo grid-faixa");
+            let _ = el.set_attribute("data-peca", &i.to_string());
+            let el = el.dyn_into::<HtmlElement>().ok()?;
+            el.set_hidden(true);
+            holder.as_ref()?.append_child(&el).ok()?;
+            Some(el)
+        })
+        .collect();
+    let bands = (0..scene.pieces.len())
+        .map(|i| elevation::band(&scene, &board, i))
+        .collect();
     let app = App {
         cfg,
         win: win.clone(),
         perf: perf.clone(),
         canvas: canvas.clone(),
         labels,
+        band_els,
+        bands,
+        high: None,
         quality_el: by_id(&doc, ids::QUALITY),
         step_el: by_id(&doc, ids::STEP),
         numbers_el: by_id(&doc, ids::NUMBERS),
@@ -463,6 +494,10 @@ pub fn start() {
         area_origin: None,
         area_dirty: false,
         tick_el: by_id(&doc, ids::TICK_N),
+        jump: false,
+        jump_el: by_id(&doc, ids::JUMP),
+        log_el: by_id(&doc, ids::LOG),
+        falls: Vec::new(),
         ruler_el: by_id(&doc, ids::RULER).and_then(|e| e.dyn_into::<HtmlElement>().ok()),
         route_ms: (0.0, 0.0),
     };
@@ -748,6 +783,12 @@ fn wire(doc: &Document, canvas: &HtmlCanvasElement) {
             });
         }
     }
+    if let Some(btn) = by_id(doc, ids::JUMP) {
+        let t: &web_sys::EventTarget = btn.as_ref();
+        listen(t, "click", true, |_: web_sys::Event| {
+            with(App::toggle_jump);
+        });
+    }
     if let Some(btn) = by_id(doc, ids::MEASURE) {
         let t: &web_sys::EventTarget = btn.as_ref();
         listen(t, "click", true, |_: web_sys::Event| {
@@ -865,6 +906,10 @@ impl App {
             (Some(a), Some(t)) if a != t => board::side(&self.scene, a, t),
             _ => None,
         };
+        self.high = match (self.scene.selected, self.scene.hovered) {
+            (Some(a), Some(t)) if a != t => elevation::high(&self.scene, &self.board, a, t),
+            _ => None,
+        };
     }
 
     /// O setor marcado no anel da peça sob o ponteiro.
@@ -903,7 +948,7 @@ impl App {
         if self.route_dirty {
             let t0 = self.perf.now();
             self.route = match (self.scene.selected, self.goal, self.tool) {
-                (Some(i), Some(g), None) => self.board.route(&self.scene, i, g),
+                (Some(i), Some(g), None) => self.board.route_with(&self.scene, i, g, self.jump),
                 _ => None,
             };
             if self.route.is_some() {
@@ -939,7 +984,7 @@ impl App {
             };
             let mut legs: Vec<((i32, i32), (i32, i32))> = Vec::new();
             match plan {
-                Plan::Go(rest) => {
+                Plan::Go(rest) | Plan::Jump(rest) => {
                     let mut at = piece.cm;
                     for q in rest {
                         legs.push((at, (q.x(), q.y())));
@@ -968,13 +1013,17 @@ impl App {
         if self.anim.is_some() {
             return;
         }
-        let Some(route) = self.board.route(&self.scene, i, goal) else {
+        let Some(route) = self.board.route_with(&self.scene, i, goal, self.jump) else {
             return;
         };
         let ok = route.confirmable();
         self.goal = Some(goal);
         if ok {
-            self.set_plan(i, Some(Plan::Go(route.points[1..].to_vec())));
+            let plan = match &route.jump {
+                Some(j) => Plan::Jump(j.path[1..].to_vec()),
+                None => Plan::Go(route.points[1..].to_vec()),
+            };
+            self.set_plan(i, Some(plan));
             self.orders += 1;
             self.plans_dirty = true;
         }
@@ -1006,6 +1055,16 @@ impl App {
         self.plans[i] = plan;
     }
 
+    /// Liga ou desliga "saltar para baixo": a régua refaz o caminho até o ponteiro.
+    fn toggle_jump(&mut self) {
+        self.jump = !self.jump;
+        if let Some(el) = &self.jump_el {
+            let _ = el.set_attribute("aria-pressed", if self.jump { "true" } else { "false" });
+        }
+        self.route_dirty = true;
+        self.request();
+    }
+
     /// Tira a ordem da peça escolhida.
     fn drop_order(&mut self) {
         if let Some(i) = self.scene.selected
@@ -1025,6 +1084,26 @@ impl App {
         self.ticks += 1;
         if let Some(el) = &self.tick_el {
             el.set_text_content(Some(&format!("Tick {}", self.ticks)));
+        }
+        // o registro: quem saltou e a altura da queda (sem dano: a queda é do motor de regras)
+        self.falls = moves
+            .iter()
+            .filter_map(|m| Some((m.piece, m.fall?)))
+            .collect();
+        if let Some(el) = &self.log_el {
+            let text = self
+                .falls
+                .iter()
+                .map(|&(i, cm)| {
+                    let name = self.scene.pieces.get(i).map_or("", |p| p.name.as_str());
+                    format!(
+                        "{name} saltou para baixo: queda de {} m.",
+                        crate::num::comma(f64::from(cm) / 100.0, 1)
+                    )
+                })
+                .collect::<Vec<_>>()
+                .join(" ");
+            el.set_text_content(Some(&text));
         }
         let far = moves
             .iter()
@@ -1072,7 +1151,7 @@ impl App {
         let walked = ((ts - t0) / 1000.0) as f32 * WALK_M_PER_S * 100.0;
         let done = ts - t0 >= a.ms;
         for m in &a.moves {
-            let pos = self.scene.foot(if done {
+            let floor = self.scene.foot(if done {
                 m.to
             } else {
                 ticks::at_distance(&m.via, walked)
@@ -1080,7 +1159,7 @@ impl App {
             let Some(p) = self.scene.pieces.get_mut(m.piece) else {
                 continue;
             };
-            p.pos = pos;
+            p.pos = p.lifted(floor);
             if done {
                 p.cm = m.to;
                 p.dir = m.dir;
@@ -1097,6 +1176,11 @@ impl App {
                 .collect();
             self.anim = None;
             self.refresh_vision(&moved);
+            for &i in &moved {
+                if let Some(b) = self.bands.get_mut(i) {
+                    *b = elevation::band(&self.scene, &self.board, i);
+                }
+            }
             self.refresh_side();
             self.route_dirty = true;
             self.plans_dirty = true;
@@ -1454,6 +1538,7 @@ impl App {
             self.times.restored_at = None;
         }
         self.place_labels();
+        self.place_bands();
         self.place_ruler();
         if self.cfg.test_card {
             self.card_rect = self.art_rect();
@@ -1544,14 +1629,51 @@ impl App {
         }
     }
 
+    /// As etiquetas da faixa de voo (G011): na peça que não está no chão, acima do nome, se o jogador a vê (a
+    /// etiqueta não revela quem ele não vê, CB8).
+    fn place_bands(&self) {
+        for (i, el) in self.band_els.iter().enumerate() {
+            let text = self
+                .bands
+                .get(i)
+                .copied()
+                .and_then(elevation::band_text)
+                .filter(|_| self.board.side_sees(0, i));
+            let at = text.and_then(|t| {
+                let p = self.scene.pieces.get(i)?;
+                let top = p.pos + Vec3::new(0.0, p.height + 0.12, 0.0);
+                self.cam.project(top).map(|s| (s, t))
+            });
+            let Some(((x, y), text)) = at else {
+                el.set_hidden(true);
+                continue;
+            };
+            let px = ((f64::from(x) * 0.5 + 0.5) * self.css.0).round();
+            let py = ((0.5 - f64::from(y) * 0.5) * self.css.1).round();
+            if el.get_attribute("data-nome").as_deref() != Some(text) {
+                let _ = el.set_attribute("data-nome", text);
+            }
+            let _ = el.style().set_property(
+                "transform",
+                &format!("translate({}px, {}px)", fixed(px, 0), fixed(py, 0)),
+            );
+            el.set_hidden(false);
+        }
+    }
+
     /// A régua: o lado do ataque sob a peça apontada, ou o caminho no ponto de chegada. O texto sai do motor.
+    /// Com o atacante em terreno alto contra a peça apontada (G011), a marca "terreno alto", sem número.
     fn place_ruler(&self) {
         let Some(el) = &self.ruler_el else { return };
         let what = if let (Some(side), Some(t)) = (self.side, self.scene.hovered) {
-            self.scene
-                .pieces
-                .get(t)
-                .map(|p| (p.pos, board::side_text(side).to_owned()))
+            self.scene.pieces.get(t).map(|p| {
+                let mark = if self.high == Some(true) {
+                    " · terreno alto"
+                } else {
+                    ""
+                };
+                (p.pos, format!("{}{mark}", board::side_text(side)))
+            })
         } else if let (Some(tool), Some(at)) = (self.tool, self.aim.filter(|_| self.anim.is_none()))
         {
             let p = self.scene.foot((at.x(), at.y()));
@@ -1584,6 +1706,11 @@ impl App {
             match self.route.as_ref().map(|r| r.outcome) {
                 Some(board::Outcome::Ok) => "1",
                 Some(board::Outcome::Over) => "aviso",
+                Some(board::Outcome::Jump) => {
+                    let over = self.route.as_ref().and_then(|r| r.cost).unwrap_or(0)
+                        > u64::from(scene::STEP_CM.unsigned_abs()) * 1000;
+                    if over { "aviso" } else { "1" }
+                }
                 _ => "0",
             }
         };
@@ -1654,13 +1781,27 @@ impl App {
                     board::Outcome::NoRoom(_) => "sem_lugar",
                     board::Outcome::NoPath => "sem_caminho",
                     board::Outcome::Climb(_) => "subida_recusada",
+                    board::Outcome::Jump => "salto",
                 };
+                let jump = r.jump.as_ref().map_or_else(
+                    || "null".to_owned(),
+                    |j| {
+                        format!(
+                            "{{\"queda\":{},\"pouso\":[{},{}],\"beira\":[{},{}]}}",
+                            j.down.height,
+                            j.down.land.x(),
+                            j.down.land.y(),
+                            j.down.edge.x(),
+                            j.down.edge.y()
+                        )
+                    },
+                );
                 let last = r
                     .points
                     .last()
                     .map_or_else(|| "null".to_owned(), |p| format!("[{},{}]", p.x(), p.y()));
                 format!(
-                    "{{\"resultado\":\"{outcome}\",\"pontos\":{},\"ate\":{last},\"comprimento\":{},\"custo\":{},\"subida\":{},\"regua\":\"{}\"}}",
+                    "{{\"resultado\":\"{outcome}\",\"pontos\":{},\"ate\":{last},\"comprimento\":{},\"custo\":{},\"subida\":{},\"salto\":{jump},\"regua\":\"{}\"}}",
                     r.points.len(),
                     r.length,
                     r.cost.map_or_else(|| "null".to_owned(), |c| c.to_string()),
@@ -1694,7 +1835,7 @@ impl App {
             .filter_map(|(i, p)| Some((i, p.as_ref()?)))
             .map(|(i, p)| {
                 let what = match p {
-                    Plan::Go(rest) => format!(
+                    Plan::Go(rest) | Plan::Jump(rest) => format!(
                         "\"pontos\":[{}]",
                         rest.iter()
                             .map(|q| format!("[{},{}]", q.x(), q.y()))
@@ -1737,6 +1878,21 @@ impl App {
                 .join(",")
         };
         let (seen0, seen1) = (flags(0), flags(1));
+        let high = self
+            .high
+            .map_or_else(|| "null".to_owned(), |h| h.to_string());
+        let bands = self
+            .bands
+            .iter()
+            .map(|&b| format!("\"{}\"", elevation::band_name(b)))
+            .collect::<Vec<_>>()
+            .join(",");
+        let falls = self
+            .falls
+            .iter()
+            .map(|(i, cm)| format!("[{i},{cm}]"))
+            .collect::<Vec<_>>()
+            .join(",");
         // quem vê quem, peça a peça: uma linha de 0 e 1 por peça
         let n = self.scene.pieces.len();
         let pairs = (0..n)
@@ -1795,7 +1951,7 @@ impl App {
              \"rota\":{route},\"lado\":{side},\"andando\":{},\"ordens\":{},\"pecas_cm\":[{cms}],\"pecas_dir\":[{dirs}],\"rota_ms\":[{},{}],\
              \"tick\":{},\"planos\":[{plans}],\"corpos\":[{bodies}],\"area\":{area},\"vistas\":[[{seen0}],[{seen1}]],\
              \"visao\":{{\"pares\":{},\"raios\":{},\"ms\":{},\"vezes\":{},\"nevoa\":[{},{},{}]}},\
-             \"cena\":\"{}\",\"mapa_cm\":[{},{}],\"muros\":[{},{}],\"veem\":[{pairs}],\"pes_cm\":[{feet}]}}",
+             \"cena\":\"{}\",\"mapa_cm\":[{},{}],\"muros\":[{},{}],\"veem\":[{pairs}],\"pes_cm\":[{feet}],\"saltar\":{},\"quedas\":[{falls}],\"terreno_alto\":{high},\"faixas\":[{bands}]}}",
             self.stats.frames,
             self.stats.calls,
             self.stats.draws,
@@ -1846,6 +2002,7 @@ impl App {
             libm::roundf(self.scene.height * 100.0) as i32,
             self.scene.walls.len(),
             self.scene.walls.iter().filter(|w| w.hides).count(),
+            self.jump,
         )
     }
 }

@@ -3646,6 +3646,8 @@ article.wide:has(.grid-jogo) { max-width: none; }
 .grid-rotulo::after { content: attr(data-nome); }
 .grid-rotulo[hidden], .grid-erro[hidden] { display: none; }
 /* A régua fica abaixo do ponto de chegada (ou do pé da peça apontada); em vermelho quando não vira ordem. */
+/* A faixa de voo (G011) fica acima do nome, menor e em âmbar. */
+.grid-faixa { translate: -50% -210%; font-size: .78rem; border: 1px solid rgba(240, 190, 90, .7); }
 .grid-regua { translate: -50% 35%; font-size: .85rem; border: 1px solid rgba(140, 240, 255, .55); }
 .grid-regua[data-ok="0"] { border-color: rgba(255, 110, 90, .8); color: #ffd9cf; }
 .grid-regua[data-ok="aviso"] { border-color: rgba(240, 190, 90, .8); color: #fbe6bd; }

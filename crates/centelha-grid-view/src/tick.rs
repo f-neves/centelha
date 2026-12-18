@@ -10,7 +10,7 @@ use std::collections::BTreeMap;
 
 use centelha_grid::area::{Area, AreaBand, band, fraction_seen};
 use centelha_grid::sight::Sight;
-use centelha_grid::tick::{Body, Order, resolve_tick};
+use centelha_grid::tick::{Body, Order, resolve_tick_full};
 use centelha_grid::{Dir, Point, Shape};
 
 use crate::board::{Board, point};
@@ -21,6 +21,9 @@ use crate::scene::{AreaShape, STEP_CM, Scene, TOKEN_R_CM};
 pub enum Plan {
     /// Ir pelo caminho: os pontos que faltam, sem o começo (o motor recebe todos).
     Go(Vec<Point>),
+    /// Ir pelo caminho saltando a primeira descida acima da que se anda (R73, A4): a ordem vai com `jump: true`, e
+    /// o motor para a peça no pouso.
+    Jump(Vec<Point>),
     /// Ir de encontro à peça (para no alcance de quem vai).
     Approach(usize),
     /// Seguir a peça (para ao encostar).
@@ -32,6 +35,7 @@ impl Plan {
     pub fn kind(&self) -> &'static str {
         match self {
             Self::Go(_) => "ir",
+            Self::Jump(_) => "salto",
             Self::Approach(_) => "encontro",
             Self::Follow(_) => "seguir",
         }
@@ -47,6 +51,9 @@ pub struct Move {
     pub dir: (i32, i32),
     /// Por onde passou, de `from` a `to`: as dobras do caminho que o motor andou (em reta, só as duas pontas).
     pub via: Vec<(i32, i32)>,
+    /// A altura da queda, em cm, se a peça saltou para baixo neste Tick (`drops` do motor). Sem dano: o motor de
+    /// regras é quem decide a queda.
+    pub fall: Option<i32>,
 }
 
 /// As ordens guardadas, uma vaga por peça (pelo índice na cena).
@@ -69,7 +76,7 @@ pub fn bodies(scene: &Scene) -> BTreeMap<u32, Body> {
                 standing: p.standing,
                 overhead_lift: p.lift,
                 reach: p.reach,
-                height: p.tall_cm,
+                height: p.body_height(),
                 support: p.support,
             },
         );
@@ -89,7 +96,12 @@ pub fn orders(plans: &[Option<Plan>]) -> BTreeMap<u32, Order> {
                 speed,
                 jump: false,
             }),
-            Some(Plan::Go(_)) => None,
+            Some(Plan::Jump(rest)) if !rest.is_empty() => Some(Order::GoAlong {
+                path: rest.clone(),
+                speed,
+                jump: true,
+            }),
+            Some(Plan::Go(_) | Plan::Jump(_)) => None,
             Some(Plan::Approach(t)) => u32::try_from(*t).ok().map(|target| Order::Approach {
                 target,
                 speed,
@@ -139,22 +151,25 @@ pub fn remaining(from: Point, rest: &[Point], to: Point) -> Vec<Point> {
 }
 
 /// Roda um Tick: o motor resolve todas as ordens juntas. Devolve quem se moveu e atualiza as ordens: a de ir fica
-/// com o que falta do caminho e acaba no último ponto; qualquer ordem acaba se a peça não saiu do lugar.
+/// com o que falta do caminho e acaba no último ponto; qualquer ordem acaba se a peça não saiu do lugar. A de
+/// saltar acaba no pouso: o salto encerra o movimento da peça.
 pub fn run(scene: &Scene, board: &Board, plans: &mut Plans) -> Vec<Move> {
     let start = bodies(scene);
-    let end = resolve_tick(&start, &orders(plans), board.field());
+    let outcome = resolve_tick_full(&start, &orders(plans), board.field());
+    let end = &outcome.positions;
     let mut moves = Vec::new();
     for (&id, body) in &start {
         let i = id as usize;
         let Some(&to) = end.get(&id) else { continue };
         let still = to == body.pos;
+        let fall = outcome.drops.get(&id).map(|d| d.height);
         let mut via = vec![body.pos];
         let done = match plans.get_mut(i).and_then(Option::as_mut) {
-            Some(Plan::Go(rest)) => {
+            Some(Plan::Go(rest) | Plan::Jump(rest)) => {
                 let left = remaining(body.pos, rest, to);
                 via.extend_from_slice(&rest[..rest.len() - left.len()]);
                 *rest = left;
-                still || rest.is_empty()
+                still || rest.is_empty() || fall.is_some()
             }
             Some(_) => still,
             None => false,
@@ -177,6 +192,7 @@ pub fn run(scene: &Scene, board: &Board, plans: &mut Plans) -> Vec<Move> {
             to: (to.x(), to.y()),
             dir,
             via: via.iter().map(|q| (q.x(), q.y())).collect(),
+            fall,
         });
     }
     // Quem vai de encontro fica olhando para onde o alvo terminou (vira para quem ataca). Quem segue não ataca

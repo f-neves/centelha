@@ -6,6 +6,7 @@
 
 pub mod board;
 pub mod camera;
+pub mod elevation;
 pub mod fog;
 pub mod math;
 pub mod mesh;
@@ -31,6 +32,10 @@ pub mod ids {
     /// O botão do Tick e o número do Tick.
     pub const TICK: &str = "grid-tick";
     pub const TICK_N: &str = "grid-tick-n";
+    /// O botão "saltar para baixo" (liga e desliga o salto na régua e na ordem de ir).
+    pub const JUMP: &str = "grid-saltar";
+    /// O registro do último Tick: quem saltou e a altura da queda.
+    pub const LOG: &str = "grid-registro";
     /// O modo do clique em outra peça: ir (escolhe), ir de encontro, seguir.
     pub const MODES: [&str; 3] = ["grid-ordem-ir", "grid-ordem-encontro", "grid-ordem-seguir"];
     /// As ferramentas de área: Explosão, Leque, Linha.
