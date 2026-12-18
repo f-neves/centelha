@@ -1,5 +1,5 @@
 //! A sala de teste (tarefas G008 e G009): a cena da página `grid/` sai do `mapa.json` do motor
-//! (`crates/centelha-grid/maps/sala-de-teste/mapa.json`, versão 3), lido e conferido pelo `Map`. A tela desenha só
+//! (`crates/centelha-grid/maps/sala-de-teste/mapa-v3.json`, versão 3), lido e conferido pelo `Map`. A tela desenha só
 //! o que o mapa traz: o piso em níveis (o térreo, um palco de 1 m, uma plataforma de 3 m), a rampa e a escada, o
 //! terreno difícil, os muros (o que tapa a visão, o que não tapa, a mureta com topo e a viga com base) e as beiras.
 //! Não há imagem do mapa; o chão fica na cor de base.
@@ -28,7 +28,7 @@ use crate::doors::Doors;
 use crate::scene::{self, Art, CLOSE_REACH_CM, Region, Scene, Slope, Wall};
 
 /// O texto do mapa da sala, embutido no pacote.
-pub const MAP_JSON: &str = include_str!("../../centelha-grid/maps/sala-de-teste/mapa.json");
+pub const MAP_JSON: &str = include_str!("../../centelha-grid/maps/sala-de-teste/mapa-v3.json");
 
 /// A altura de desenho do muro que tapa e do que não tapa (uma grade baixa), em metros. O muro sem topo vai até o
 /// céu para a visão; o desenho para nessa altura.
