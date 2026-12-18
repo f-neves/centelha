@@ -99,7 +99,7 @@ A altitude aqui fica sem metros. O **Mestre diz** em que faixa está quem voa. A
 
 | Faixa | O que é | Quem o alcança |
 |---|---|---|
-| **Rente** | voando colado ao chão ou a uma superfície | todo mundo, como no corpo a corpo. O alvo no chão não sofre a penalidade de terreno alto contra quem voa Rente |
+| **Rente** | voando baixo, a pelo menos 50 cm do chão ou de uma superfície | todo mundo, como no corpo a corpo. O alvo no chão não sofre a penalidade de terreno alto contra quem voa Rente |
 | **No ar** | acima do alcance de um golpe de quem está de pé | haste, ataque natural longo, tiro, arremesso e Arte |
 | **Alto** | longe o bastante para sair do campo da luta | só tiro de longe e Arte de alcance; quem voa escolhe quando desce |
 
@@ -110,7 +110,7 @@ Sem espaço para abrir as asas (corredor estreito, copa fechada, dentro de casa)
 - Contra um ataque de quem voa **acima**, o alvo sofre **−2 na Defesa** por terreno alto (Vantagem tática, em [Combate](/regras/combate#vantagem-tática-posição-e-número)).
 - Quem voa luta com o **Tamanho da postura atual**: de asas abertas, o Tamanho maior.
 - O corpo a corpo alcança em **qualquer direção**, também para cima, até o alcance do corpo e da arma, medido de borda a borda ([Alcance do corpo a corpo](/regras/combate#alcance-do-corpo-a-corpo)). Sem tabuleiro, o Mestre diz se chega.
-- **Arte contra quem voa**: a regra de área e volume está em [Combate](/regras/combate#contra-area): a área no chão não pega quem voa acima, o volume pega quem está dentro.
+- **Arte contra quem voa**: a regra de área e volume está em [Combate](/regras/combate#contra-area): a área no chão não pega quem voa, em nenhuma faixa, e o volume pega quem está dentro.
 
 ### Perder o voo
 

@@ -29,6 +29,10 @@ pub const LOW_BAND_REF_CM: i32 = 200;
 /// O menor topo da faixa No ar (CB10, A3), em cm: 10 m, ou o dobro do Rente, se for maior.
 pub const ALOFT_MIN_TOP_CM: i32 = 1_000;
 
+/// A menor altura do voo (R80, GitLab 196), em cm acima do chão: quem voa fica a pelo menos 50 cm, que é onde o
+/// Rente começa. A tela põe a peça que voa nessa altura ou acima; a [`flight_band`] continua lendo só a elevação.
+pub const FLY_MIN_CM: i32 = 50;
+
 /// `reference · h / 170`, arredondado para cima ou para baixo; `h` vale no mínimo 1, e com as referências daqui o
 /// resultado já fica em pelo menos 1 cm.
 fn scaled(reference: i32, height: i32, up: bool) -> i32 {
