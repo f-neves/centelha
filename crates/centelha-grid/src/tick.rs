@@ -153,7 +153,8 @@ struct Leg {
 
 /// Os pedaços do trecho `a-b`, em ordem: o comprimento e o custo de cada um, em milésimos de centímetro. O
 /// terreno difícil custa o dobro do comprimento (CB8), e a subida soma `k` vezes o que sobe (CB10, R74 e R75): na
-/// rampa, ao longo do pedaço; na divisa, num pedaço de comprimento zero, pago ao passar por ela. Sem chão com
+/// rampa, ao longo do pedaço; na divisa, num pedaço de comprimento zero, pago ao passar por ela. A descida na rampa
+/// devolve 0,25 × o que desce, até 0,25 × o comprimento do pedaço (R78). Sem chão com
 /// alturas, os pedaços são os do terreno difícil, como antes da altura.
 fn leg_pieces(a: Point, b: Point, field: Field<'_>, support: Support) -> Option<Vec<Piece>> {
     let plain = |len: u64, doubled: bool| {
@@ -193,7 +194,11 @@ fn leg_pieces(a: Point, b: Point, field: Field<'_>, support: Support) -> Option<
             .iter()
             .any(|poly| inside_at(a, b, mid, poly));
         let (len, cost, _) = plain(upto(q)?.saturating_sub(upto(p)?), doubled);
-        out.push((len, cost.saturating_add(marks.ramps[g]), false));
+        // a descida devolve no máximo 0,25 × `len` (R78): o custo do pedaço fica em pelo menos 0,75 × `len`
+        let cost = cost
+            .saturating_add(marks.ramps[g])
+            .saturating_sub(marks.gains[g]);
+        out.push((len, cost, false));
     }
     if let Some(&last) = marks.steps.last().filter(|&&c| c > 0) {
         out.push((0, last, true));
