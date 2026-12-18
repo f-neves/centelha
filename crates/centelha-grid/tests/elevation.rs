@@ -196,19 +196,40 @@ fn flying_low_gives_no_high_ground_and_flying_above_does() {
 
 #[test]
 fn reach_crosses_the_height_of_the_target() {
-    // CB4: o humano com 1 m de alcance chega ao voador cujo pé está até 2,70 m (1,70 m do corpo mais 1 m).
+    // CB4 (R79): o humano com 1 m de alcance chega, bem embaixo, ao voador cujo pé está até 2,70 m (1,70 m do
+    // corpo mais 1 m)
     let human = piece(0, 0, 170);
-    assert_eq!(reaches(None, human, piece(60, 270, 170), 100), Ok(true));
-    assert_eq!(reaches(None, human, piece(60, 271, 170), 100), Ok(false));
-    // de cima de um palco de 3 m, com 1,30 m de alcance, chega à cabeça de quem está no chão; com 1,29 m, não
-    let g = platform(300);
-    let above = piece(0, 300, 170);
-    assert_eq!(reaches(Some(&g), above, piece(160, 0, 170), 130), Ok(true));
-    assert_eq!(reaches(Some(&g), above, piece(160, 0, 170), 129), Ok(false));
+    assert_eq!(reaches(None, human, piece(50, 270, 170), 100), Ok(true));
+    assert_eq!(reaches(None, human, piece(50, 271, 170), 100), Ok(false));
+    // na diagonal, borda a borda em 3D: 60 cm no plano e 80 cm na altura são 1 m (3, 4, 5)
+    assert_eq!(reaches(None, human, piece(110, 250, 170), 100), Ok(true));
+    assert_eq!(reaches(None, human, piece(110, 250, 170), 99), Ok(false));
+    assert_eq!(reaches(None, human, piece(110, 251, 170), 100), Ok(false));
+    // o que a caixa antiga (plano e altura cada um até o alcance) pegava e a distância em 3D não pega: 10 cm no
+    // plano e 1 m na altura passam de 1 m
+    assert_eq!(reaches(None, human, piece(60, 270, 170), 100), Ok(false));
+    assert_eq!(reaches(None, human, piece(60, 270, 170), 101), Ok(true));
+    // de cima de um palco de 2,90 m, à cabeça de quem está no chão: 90 cm no plano e 1,20 m na altura são 1,50 m
+    let g = platform(290);
+    let above = piece(0, 290, 170);
+    assert_eq!(reaches(Some(&g), above, piece(140, 0, 170), 150), Ok(true));
+    assert_eq!(reaches(Some(&g), above, piece(140, 0, 170), 149), Ok(false));
     // o mesmo com o pé dado em 0: o pé que conta é o chão do palco
     let stale = piece(0, 0, 170);
-    assert_eq!(reaches(Some(&g), stale, piece(160, 0, 170), 130), Ok(true));
-    assert_eq!(reaches(Some(&g), stale, piece(160, 0, 170), 129), Ok(false));
+    assert_eq!(reaches(Some(&g), stale, piece(140, 0, 170), 150), Ok(true));
+    assert_eq!(reaches(Some(&g), stale, piece(140, 0, 170), 149), Ok(false));
+    // de baixo para cima é o mesmo: quem está no chão alcança quem está no palco
+    assert_eq!(reaches(Some(&g), piece(140, 0, 170), stale, 150), Ok(true));
+    assert_eq!(reaches(Some(&g), piece(140, 0, 170), stale, 149), Ok(false));
+    // peças pontuais (raio 0): a distância é a dos eixos e das faixas
+    let dot = |x, foot| Viewer {
+        pos: p(x, 0),
+        radius: 0,
+        foot,
+        height: 100,
+    };
+    assert_eq!(reaches(None, dot(0, 0), dot(30, 140), 50), Ok(true));
+    assert_eq!(reaches(None, dot(0, 0), dot(30, 141), 50), Ok(false));
     // longe no plano, a altura não salva
     assert_eq!(reaches(None, human, piece(151, 0, 170), 100), Ok(false));
     assert_eq!(reaches(None, human, piece(150, 0, 170), 100), Ok(true));
@@ -247,6 +268,22 @@ fn viewer() -> impl Strategy<Value = Viewer> {
     )
 }
 
+/// Duas peças perto uma da outra (a segunda a até 4 m da primeira em cada eixo), para o alcance acertar às vezes.
+fn pair() -> impl Strategy<Value = (Viewer, Viewer)> {
+    (viewer(), viewer(), -400..400i32, -400..400i32).prop_map(|(a, b, dx, dy)| {
+        let b = Viewer {
+            pos: p(a.pos.x() + dx, a.pos.y() + dy),
+            ..b
+        };
+        (a, b)
+    })
+}
+
+/// O pé que conta, como no `elevation`: o dado, ou o chão sob o centro, se for mais alto.
+fn foot_of(g: Option<&Ground>, v: Viewer) -> i64 {
+    i64::from(v.foot).max(i64::from(g.map_or(0, |g| g.surface_ceil(v.pos))))
+}
+
 fn ground() -> impl Strategy<Value = Option<Ground>> {
     prop_oneof![
         Just(None),
@@ -280,7 +317,7 @@ proptest! {
 
     #[test]
     fn more_reach_never_reaches_less(
-        g in ground(), a in viewer(), b in viewer(), reach in 0..3_000i32, more in 0..3_000i32,
+        g in ground(), (a, b) in pair(), reach in 0..3_000i32, more in 0..3_000i32,
     ) {
         if reaches(g.as_ref(), a, b, reach) == Ok(true) {
             prop_assert_eq!(reaches(g.as_ref(), a, b, reach + more), Ok(true));
@@ -288,10 +325,36 @@ proptest! {
     }
 
     #[test]
-    fn reach_is_the_same_both_ways_on_the_same_height(
-        g in ground(), a in viewer(), b in viewer(), reach in 0..3_000i32,
+    fn reach_is_the_same_both_ways(
+        g in ground(), (a, b) in pair(), reach in 0..3_000i32,
     ) {
-        let b = Viewer { height: a.height, ..b };
         prop_assert_eq!(reaches(g.as_ref(), a, b, reach), reaches(g.as_ref(), b, a, reach));
+    }
+
+    #[test]
+    fn the_3d_reach_is_inside_the_old_box(g in ground(), (a, b) in pair(), reach in 0..3_000i32) {
+        // a caixa de antes: o plano até o alcance e a faixa do corpo aumentada pelo alcance; a distância em 3D
+        // nunca alcança fora dela
+        if reaches(g.as_ref(), a, b, reach) == Ok(true) {
+            let (fa, fb) = (foot_of(g.as_ref(), a), foot_of(g.as_ref(), b));
+            let (ha, hb) = (i64::from(a.height.max(1)), i64::from(b.height.max(1)));
+            let r = i64::from(reach);
+            prop_assert!(fa - r <= fb + hb && fa + ha + r >= fb);
+        }
+    }
+
+    #[test]
+    fn the_reach_is_the_3d_edge_distance(g in ground(), (a, b) in pair(), reach in 0..3_000i32) {
+        // o oráculo em f64, longe da borda (a borda exata fica com os casos à mão)
+        let (fa, fb) = (foot_of(g.as_ref(), a), foot_of(g.as_ref(), b));
+        let (ha, hb) = (i64::from(a.height.max(1)), i64::from(b.height.max(1)));
+        let v = f64::from(i32::try_from((fb - (fa + ha)).max(fa - (fb + hb)).max(0)).unwrap_or(i32::MAX));
+        let (dx, dy) = (f64::from(b.pos.x() - a.pos.x()), f64::from(b.pos.y() - a.pos.y()));
+        let gap = ((dx * dx + dy * dy).sqrt() - f64::from(a.radius) - f64::from(b.radius)).max(0.0);
+        let dist = (gap * gap + v * v).sqrt();
+        let r = f64::from(reach);
+        if (dist - r).abs() > 1e-6 {
+            prop_assert_eq!(reaches(g.as_ref(), a, b, reach), Ok(dist < r));
+        }
     }
 }
