@@ -146,6 +146,52 @@
         ]
       },
       {
+        "at": 55,
+        "questions": [
+          "R79"
+        ],
+        "before": [
+          {
+            "k": "tr",
+            "c": "",
+            "t": "\u0001\u0001No ar\u0001\u0001 | \u0001acima do alcance de um golpe de quem está de pé\u0001 | \u0001haste, ataque natural longo, tiro, arremesso e Arte (o corpo a corpo comum não chega)\u0001"
+          }
+        ],
+        "after": [
+          {
+            "k": "tr",
+            "c": "",
+            "t": "\u0001\u0001No ar\u0001\u0001 | \u0001acima do alcance de um golpe de quem está de pé\u0001 | \u0001haste, ataque natural longo, tiro, arremesso e Arte\u0001"
+          }
+        ]
+      },
+      {
+        "at": 61,
+        "questions": [
+          "R79"
+        ],
+        "before": [
+          {
+            "k": "li",
+            "c": "",
+            "t": "Contra quem está \u0001no ar\u0001, o chão só alcança pela faixa dele. O Mestre decide."
+          }
+        ],
+        "after": [
+          {
+            "k": "li",
+            "c": "",
+            "t": "O corpo a corpo alcança em \u0001qualquer direção\u0001, também para cima, até o alcance do corpo e da arma, medido de borda a borda (\u0001Alcance do corpo a corpo\u0001). Sem tabuleiro, o Mestre diz se chega.",
+            "l": [
+              [
+                "Alcance do corpo a corpo",
+                "regras/combate#alcance-do-corpo-a-corpo"
+              ]
+            ]
+          }
+        ]
+      },
+      {
         "at": 67,
         "questions": [
           "R77"
