@@ -4,9 +4,9 @@
 
 use centelha_data::bestiary::Size;
 use centelha_engine::fall::{
-    AIR_TICKS, Damage, FALL_DAMAGE_CEILING, HIGH_TABLE, LADDER, Landing, air_ticks, clean_total,
-    difficulty, fall, final_damage, full_damage, high_damage, interrupts, recovery_ticks,
-    size_damage, size_factor, spark_absorption,
+    AIR_TICK_EVERY_CM_ABOVE, AIR_TICKS, Damage, FALL_DAMAGE_CEILING, HIGH_TABLE, LADDER, Landing,
+    RECOVERY_MAX_TICKS, air_ticks, clean_total, difficulty, fall, final_damage, full_damage,
+    high_damage, interrupts, recovery_ticks, size_damage, size_factor, spark_absorption,
 };
 
 #[allow(clippy::panic)]
@@ -268,9 +268,12 @@ fn the_height_that_kills_is_the_book() {
     let text = chapter();
     let found = tables(&text, "### A altura que mata um não mata outro");
     assert_eq!(found.len(), 1);
-    let sparks = [0, 0, 2, 6];
-    assert_eq!(found[0].len(), sparks.len());
-    for (row, spark) in found[0].iter().zip(sparks) {
+    assert_eq!(found[0].len(), 4);
+    for row in &found[0] {
+        // a Centelha da linha, no texto de quem cai ("Herói · Vigor 6, Centelha 2"); sem ela, 0
+        let spark = row[0].find("Centelha").map_or(0, |at| {
+            u32::try_from(first_number(&row[0][at..])).unwrap_or_else(|_| bad("Centelha"))
+        });
         let hp = u64::try_from(first_number(&row[1])).unwrap_or(0);
         assert_eq!(
             first_number(&row[2]),
@@ -299,6 +302,13 @@ fn the_time_is_the_book() {
     let rows = &found[0];
     assert_eq!(rows.len(), AIR_TICKS.len() + 1);
     let m = Size::Medium;
+    // o teto da Recuperação, lido do texto ("no máximo 5")
+    let cap = |cell: &str| {
+        let at = cell
+            .find("no máximo")
+            .unwrap_or_else(|| bad("célula sem teto"));
+        u32::try_from(first_number(&cell[at..])).unwrap_or_else(|_| bad("teto"))
+    };
     for (row, &(top, ticks)) in rows.iter().zip(AIR_TICKS.iter()) {
         // a faixa fecha no número dela: o topo é o último número da célula
         let last: i64 = row[0]
@@ -320,8 +330,9 @@ fn the_time_is_the_book() {
         } else if top <= 2_000 {
             assert_eq!(row[2], format!("{rec} Tick"), "{row:?}");
         } else {
-            assert_eq!(rec, ticks.min(5), "{row:?}");
-            assert!(row[2].starts_with("igual aos Ticks no ar, no máximo 5"));
+            assert!(row[2].starts_with("igual aos Ticks no ar"), "{row:?}");
+            assert_eq!(cap(&row[2]), RECOVERY_MAX_TICKS, "{row:?}");
+            assert_eq!(rec, ticks.min(cap(&row[2])), "{row:?}");
         }
         let cont = if interrupts(top, m, 170) {
             "é interrompida"
@@ -330,6 +341,29 @@ fn the_time_is_the_book() {
         };
         assert_eq!(row[3], cont, "{row:?}");
     }
+    // a última linha: acima do topo da tabela, +1 Tick a cada 50 m (ou fração; o número que fecha a faixa é dela)
+    let last = rows.last().unwrap_or_else(|| bad("tabela vazia"));
+    let (top, ticks) = AIR_TICKS[AIR_TICKS.len() - 1];
+    assert!(last[0].starts_with("acima de"), "{last:?}");
+    assert_eq!(first_number(&last[0]) * 100, i64::from(top), "{last:?}");
+    assert!(last[1].contains("+1 Tick a cada 50 m"), "{last:?}");
+    let every = last[1]
+        .find("a cada")
+        .map(|at| first_number(&last[1][at..]))
+        .unwrap_or_else(|| bad("passo"));
+    assert_eq!(every * 100, i64::from(AIR_TICK_EVERY_CM_ABOVE), "{last:?}");
+    for k in 1..=4_i32 {
+        let step = AIR_TICK_EVERY_CM_ABOVE * k;
+        assert_eq!(air_ticks(top + step), ticks + k.unsigned_abs(), "{k}");
+        assert_eq!(
+            air_ticks(top + step - AIR_TICK_EVERY_CM_ABOVE + 1),
+            ticks + k.unsigned_abs(),
+            "{k}"
+        );
+    }
+    assert_eq!(cap(&last[2]), RECOVERY_MAX_TICKS, "{last:?}");
+    assert_eq!(recovery_ticks(top + 1, m, 170), cap(&last[2]));
+    assert_eq!(last[3], "é interrompida", "{last:?}");
     // acima de 300 m, +1 a cada 50 m ou fração
     assert_eq!(
         (air_ticks(30_001), air_ticks(35_000), air_ticks(35_001)),
