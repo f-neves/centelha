@@ -7,6 +7,7 @@
 //! em `f32`, porque só se desenha.
 
 use centelha_data::bestiary::Size;
+use centelha_grid::elevation::FLY_MIN_CM;
 use centelha_grid::ground::{Ground, Support};
 use centelha_grid::sight::lying_height;
 
@@ -176,6 +177,13 @@ pub enum AreaShape {
 }
 
 impl Piece {
+    /// Põe a peça voando a `cm` do chão sob ela (G014, R80): quem voa fica a pelo menos `FLY_MIN_CM` do motor (50
+    /// cm), e o pedido abaixo disso sobe para lá; 0 ou menos é no chão. O pé conta do chão sob o centro onde a peça
+    /// estiver, então a altura vale ao pôr e ao mover.
+    pub fn set_fly(&mut self, cm: i32) {
+        self.fly_cm = if cm > 0 { cm.max(FLY_MIN_CM) } else { 0 };
+    }
+
     /// O pé desenhado sobre o chão `floor` (em metros): o chão mais o quanto a peça voa.
     pub fn lifted(&self, floor: Vec3) -> Vec3 {
         floor + Vec3::new(0.0, self.fly_cm as f32 / 100.0, 0.0)

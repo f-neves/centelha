@@ -22,7 +22,9 @@ use std::cmp::Reverse;
 use std::collections::BinaryHeap;
 
 use centelha_data::bestiary::Size;
-use centelha_engine::fall::{Damage, Landing, clean_total, difficulty, fall};
+use centelha_engine::fall::{
+    Damage, Fall, Landing, air_ticks, clean_total, difficulty, fall, interrupts, recovery_ticks,
+};
 use centelha_grid::geometry::{
     Dir, Point, Shape, Side, attack_side, length_millis, point_in_polygon,
 };
@@ -88,10 +90,19 @@ pub struct JumpFall {
     pub damage: Damage,
     /// O menor total que chega de pé e sem dano.
     pub clean: Option<i32>,
+    /// Os Ticks no ar (G014), iguais para todos os Tamanhos.
+    pub air: u32,
+    /// Os Ticks de Recuperação, pelo Tamanho e pela altura do corpo de quem cai.
+    pub recovery: u32,
+    /// A ação em curso é interrompida.
+    pub interrupts: bool,
+    /// O Despencar, de quem não pode agir: o dano inteiro, sem teste, e o Caído do motor.
+    pub plummet: Fall,
 }
 
-/// A queda de `height_cm` para uma criatura de Tamanho `size`, toda pelo `centelha_engine::fall`.
-pub fn jump_fall(height_cm: i32, size: Size) -> JumpFall {
+/// A queda de `height_cm` para uma criatura de Tamanho `size` e corpo de `body_cm` de altura (a da postura
+/// atual), toda pelo `centelha_engine::fall`.
+pub fn jump_fall(height_cm: i32, size: Size, body_cm: i32) -> JumpFall {
     let difficulty = difficulty(height_cm);
     let total = difficulty.unwrap_or(0);
     JumpFall {
@@ -106,6 +117,10 @@ pub fn jump_fall(height_cm: i32, size: Size) -> JumpFall {
         )
         .damage,
         clean: clean_total(height_cm, size),
+        air: air_ticks(height_cm),
+        recovery: recovery_ticks(height_cm, size, body_cm),
+        interrupts: interrupts(height_cm, size, body_cm),
+        plummet: fall(height_cm, Landing::Plummet, size),
     }
 }
 
@@ -119,17 +134,53 @@ pub fn damage_text(d: Damage) -> String {
     }
 }
 
-/// O texto da queda na régua: a Dificuldade do Aterrissar, o dano de quem chega de pé no limite e o total que
-/// chega sem dano ("D10 de pé · 3d6 · sem dano com 28"); abaixo de 1 m, "sem teste".
-pub fn fall_text(f: JumpFall) -> String {
-    let Some(d) = f.difficulty else {
-        return "sem teste".to_owned();
+/// O texto da queda na régua. Os Ticks no ar vêm primeiro, quando há. Quem pode agir (Aterrissar) tem depois a
+/// Recuperação, se a ação em curso é interrompida, a Dificuldade, o dano de quem chega de pé no limite e o total
+/// que chega sem dano ("1 Tick no ar · 1 de Recuperação · interrompe a ação · D10 de pé · 3d6 · sem dano com
+/// 28"); abaixo de 1 m, "sem teste". Quem não pode agir (`plummet`, Despencar) tem o dano inteiro e o Caído
+/// ("1 Tick no ar · 3d6 · Caído").
+pub fn fall_text(f: JumpFall, plummet: bool) -> String {
+    let mut s = String::new();
+    let mut part = |p: &str| {
+        if !s.is_empty() {
+            s.push_str(" · ");
+        }
+        s.push_str(p);
     };
-    let mut s = format!("D{d} de pé · {}", damage_text(f.damage));
+    if f.air > 0 {
+        part(&format!("{} no ar", ticks(f.air)));
+    }
+    if plummet {
+        part(&damage_text(f.plummet.damage));
+        if f.plummet.prone {
+            part("Caído");
+        }
+        return s;
+    }
+    if f.recovery > 0 {
+        part(&format!("{} de Recuperação", f.recovery));
+    }
+    if f.interrupts {
+        part("interrompe a ação");
+    }
+    let Some(d) = f.difficulty else {
+        part("sem teste");
+        return s;
+    };
+    part(&format!("D{d} de pé · {}", damage_text(f.damage)));
     if let Some(c) = f.clean.filter(|_| !f.damage.is_zero()) {
-        s.push_str(&format!(" · sem dano com {c}"));
+        part(&format!("sem dano com {c}"));
     }
     s
+}
+
+/// "1 Tick", "2 Ticks".
+fn ticks(n: u32) -> String {
+    if n == 1 {
+        "1 Tick".to_owned()
+    } else {
+        format!("{n} Ticks")
+    }
 }
 
 /// O caminho de uma peça até um ponto, com o que o motor disse.
@@ -175,6 +226,8 @@ pub struct Board {
     /// O que cada lado vê de cada peça (`seen[lado][peça]`), da visão do motor (CB3, `vision`). Sem visão
     /// posta, tudo conta como visto.
     seen: [Vec<bool>; 2],
+    /// O interruptor de teste "não pode agir" (G014): a régua do salto mostra o Despencar no lugar do Aterrissar.
+    pub plummet: bool,
 }
 
 /// Um trecho que barra, em metros, com a distância mínima do centro da peça até ele, em cm.
@@ -281,6 +334,7 @@ impl Board {
             blocked,
             hard,
             seen: [Vec::new(), Vec::new()],
+            plummet: false,
         }
     }
 
@@ -505,7 +559,7 @@ impl Board {
             climb,
             outcome: Outcome::Jump,
             jump: Some(Jump {
-                fall: jump_fall(down.height, piece.size),
+                fall: jump_fall(down.height, piece.size, piece.body_height()),
                 down,
                 path,
             }),
@@ -735,7 +789,7 @@ impl Board {
                 let mut s = format!(
                     "salta para baixo: queda de {} m · {} · anda {} m até o pouso{climb}",
                     comma(f64::from(j.down.height) / 100.0, 1),
-                    fall_text(j.fall),
+                    fall_text(j.fall, self.plummet),
                     m(route.length)
                 );
                 if cost > step {

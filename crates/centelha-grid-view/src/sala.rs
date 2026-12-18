@@ -334,7 +334,7 @@ pub fn from_map(map: &Map, arts: &[Art]) -> Scene {
             if s.tall_cm > 0 {
                 p.tall_cm = s.tall_cm;
             }
-            p.fly_cm = s.fly_cm;
+            p.set_fly(s.fly_cm);
             p.size = s.size;
             pieces.push(p);
         }
@@ -736,8 +736,9 @@ mod tests {
         assert_eq!(texts[14], Some("Rente"));
         assert_eq!(texts[15], Some("No ar"));
         assert!(texts[..14].iter().all(Option::is_none), "{texts:?}");
-        // na rampa, o pé de quem voa conta do chão exato (`surface_ceil`): a 1 cm e a 70 cm segue Rente em todo
-        // ponto (do `floor_at`, que arredonda para baixo, a de 1 cm cairia no chão)
+        // na rampa, o pé de quem voa conta do chão exato (`surface_ceil`): a 50 e a 70 cm segue Rente em todo
+        // ponto, e a 71 cm, No ar (do `floor_at`, que arredonda para baixo, a de 71 cm cairia no Rente). Ao mover
+        // pela rampa, o pé fica sempre a pelo menos 50 cm do chão sob ela
         let mut s = s;
         let g = s.ground.clone().expect("chão");
         let mut odd = 0;
@@ -746,14 +747,17 @@ mod tests {
                 let at = p(x, y);
                 odd += usize::from(g.floor_at(at) != g.surface_ceil(at));
                 s.pieces[14].cm = (x, y);
-                for fly in [1, 70] {
-                    s.pieces[14].fly_cm = fly;
+                for (fly, want) in [(50, "Rente"), (70, "Rente"), (71, "No ar")] {
+                    s.pieces[14].set_fly(fly);
                     assert_eq!(
                         band_text(band(&s, &b, 14)),
-                        Some("Rente"),
+                        Some(want),
                         "({x}, {y}) a {fly} cm"
                     );
                 }
+                s.pieces[14].set_fly(30);
+                let v = crate::elevation::viewer(&s, &b, 14).expect("peça");
+                assert_eq!(v.foot - g.surface_ceil(at), 50, "({x}, {y}) pedindo 30 cm");
             }
         }
         assert!(odd > 0, "a rampa devia ter pontos em que o chão arredonda");
@@ -798,7 +802,7 @@ mod tests {
         let text = b.ruler(&s, &r);
         assert!(
             text.starts_with(
-                "salta para baixo: queda de 3,0 m · D5 de pé · 2 · sem dano com 11 · anda "
+                "salta para baixo: queda de 3,0 m · 1 Tick no ar · D5 de pé · 2 · sem dano com 11 · anda "
             ),
             "{text}"
         );
@@ -809,14 +813,34 @@ mod tests {
         let text = b.ruler(&small, &b.route_with(&small, 10, goal, true).expect("rota"));
         assert!(
             text.starts_with(
-                "salta para baixo: queda de 3,0 m · D5 de pé · 1 · sem dano com 11 · anda "
+                "salta para baixo: queda de 3,0 m · 1 Tick no ar · D5 de pé · 1 · sem dano com 11 · anda "
             ),
             "{text}"
         );
         small.pieces[10].size = Size::Minuscule;
         let text = b.ruler(&small, &b.route_with(&small, 10, goal, true).expect("rota"));
         assert!(
-            text.starts_with("salta para baixo: queda de 3,0 m · D5 de pé · sem dano · anda "),
+            text.starts_with(
+                "salta para baixo: queda de 3,0 m · 1 Tick no ar · D5 de pé · sem dano · anda "
+            ),
+            "{text}"
+        );
+        // um Grande de corpo baixo (90 cm): 3 m passam de 3 vezes o corpo, e a ação é interrompida
+        small.pieces[10].size = Size::Large;
+        small.pieces[10].tall_cm = 90;
+        let text = b.ruler(&small, &b.route_with(&small, 10, goal, true).expect("rota"));
+        assert!(
+            text.starts_with(
+                "salta para baixo: queda de 3,0 m · 1 Tick no ar · 1 de Recuperação · interrompe a ação · D5 de pé · 2 · "
+            ),
+            "{text}"
+        );
+        // o interruptor "não pode agir": Despencar, o dano inteiro e Caído
+        let mut fallen = b.clone();
+        fallen.plummet = true;
+        let text = fallen.ruler(&s, &r);
+        assert!(
+            text.starts_with("salta para baixo: queda de 3,0 m · 1 Tick no ar · 2 · Caído · anda "),
             "{text}"
         );
         // o Tick: a peça para no pouso, com a altura da queda, e a ordem acaba
@@ -864,7 +888,7 @@ mod tests {
         }
         assert!(!reach(&s, 59) && reach(&s, 60));
         // o alvo 80 cm acima da cabeça: 60 no plano e 80 na vertical são 100 de borda a borda
-        s.pieces[0].fly_cm = tall + 80;
+        s.pieces[0].set_fly(tall + 80);
         assert_eq!(viewer(&s, &b, 0).expect("0").foot, tall + 80);
         assert!(reach(&s, 100), "1 m alcança");
         assert!(!reach(&s, 99), "99 cm não alcança");
@@ -943,41 +967,69 @@ mod tests {
     fn the_jump_fall_comes_from_the_engine() {
         use crate::board::{fall_text, jump_fall};
         use centelha_engine::fall::Damage;
-        // 7 m, o exemplo do livro: Dificuldade 10, 3d6, sem dano com 28
-        let f = jump_fall(700, Size::Medium);
+        let land = |h, size, body| fall_text(jump_fall(h, size, body), false);
+        let plummet = |h, size, body| fall_text(jump_fall(h, size, body), true);
+        // 7 m Médio, o exemplo do livro: 1 Tick no ar, 1 de Recuperação, a ação interrompida, D10, 3d6, sem dano
+        // com 28
+        let f = jump_fall(700, Size::Medium, 170);
         assert_eq!(
             (f.difficulty, f.damage, f.clean),
             (Some(10), Damage { dice: 3, flat: 0 }, Some(28))
         );
-        assert_eq!(fall_text(f), "D10 de pé · 3d6 · sem dano com 28");
+        assert_eq!((f.air, f.recovery, f.interrupts), (1, 1, true));
         assert_eq!(
-            fall_text(jump_fall(1000, Size::Medium)),
-            "D25 de pé · 5d6 · sem dano com 55"
+            fall_text(f, false),
+            "1 Tick no ar · 1 de Recuperação · interrompe a ação · D10 de pé · 3d6 · sem dano com 28"
         );
+        // despencando: o dano inteiro e Caído, sem teste
+        assert!(f.plummet.prone);
+        assert_eq!(fall_text(f, true), "1 Tick no ar · 3d6 · Caído");
+        // 3 m Médio: 1 Tick no ar, sem Recuperação, a ação continua
+        let f = jump_fall(300, Size::Medium, 170);
+        assert_eq!((f.air, f.recovery, f.interrupts), (1, 0, false));
+        assert_eq!(
+            land(300, Size::Medium, 170),
+            "1 Tick no ar · D5 de pé · 2 · sem dano com 11"
+        );
+        // Grande de 3 m de corpo, caindo 10 m: os limites são 3 e 5 vezes o corpo (9 m e 15 m), então interrompe e
+        // fica com 1 de Recuperação; a 7 m, onde o Médio já para, ele continua
+        let f = jump_fall(1000, Size::Large, 300);
+        assert_eq!((f.air, f.recovery, f.interrupts), (2, 1, true));
+        assert_eq!(
+            land(1000, Size::Large, 300),
+            "2 Ticks no ar · 1 de Recuperação · interrompe a ação · D25 de pé · 5d6 · sem dano com 55"
+        );
+        let f = jump_fall(700, Size::Large, 300);
+        assert_eq!((f.recovery, f.interrupts), (0, false));
         // o Tamanho divide os dados: o Pequeno fica com 2d6 e chega sem dano com 4 degraus
         assert_eq!(
-            fall_text(jump_fall(1000, Size::Small)),
-            "D25 de pé · 2d6 · sem dano com 49"
+            land(1000, Size::Small, 100),
+            "2 Ticks no ar · 1 de Recuperação · interrompe a ação · D25 de pé · 2d6 · sem dano com 49"
         );
+        // o Minúsculo tem a ação interrompida, mas nunca entra em Recuperação
         assert_eq!(
-            fall_text(jump_fall(1000, Size::Minuscule)),
-            "D25 de pé · sem dano"
+            land(1000, Size::Minuscule, 10),
+            "2 Ticks no ar · interrompe a ação · D25 de pé · sem dano"
         );
-        // os 2 fixos dos 3 m e o valor das grandes alturas
+        // o Despencar é sempre Caído, mesmo sem dano (o Minúsculo)
+        for size in [Size::Minuscule, Size::Small, Size::Medium, Size::Large] {
+            for h in [100, 300, 700, 1000, 4000] {
+                assert!(jump_fall(h, size, 170).plummet.prone, "{size:?} {h}");
+            }
+        }
         assert_eq!(
-            fall_text(jump_fall(300, Size::Medium)),
-            "D5 de pé · 2 · sem dano com 11"
+            plummet(1000, Size::Minuscule, 10),
+            "2 Ticks no ar · sem dano · Caído"
         );
+        // as grandes alturas: o valor fixo e a Recuperação pelos Ticks no ar
         assert_eq!(
-            fall_text(jump_fall(4000, Size::Medium)),
-            "D55 de pé · 81 · sem dano com 217"
+            land(4000, Size::Medium, 170),
+            "4 Ticks no ar · 4 de Recuperação · interrompe a ação · D55 de pé · 81 · sem dano com 217"
         );
-        // abaixo de 1 m não há teste
-        assert_eq!(
-            fall_text(jump_fall(199, Size::Medium)),
-            "D2 de pé · sem dano"
-        );
-        assert_eq!(fall_text(jump_fall(99, Size::Medium)), "sem teste");
+        // até 2 m não há Tick no ar; abaixo de 1 m não há teste nem dano, nem despencando
+        assert_eq!(land(199, Size::Medium, 170), "D2 de pé · sem dano");
+        assert_eq!(land(99, Size::Medium, 170), "sem teste");
+        assert_eq!(plummet(99, Size::Medium, 170), "sem dano");
     }
 
     #[test]
