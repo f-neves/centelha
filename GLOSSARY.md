@@ -65,6 +65,7 @@ Estado: **aprovado em 25/11/2026; é regra.** Identificador de termo do jogo sai
 | Área (de efeito, no Grid) | `Area` | | um molde do Arcano posto no chão |
 | Explosão / Leque / Linha (moldes) | `Burst` / `Fan` / `Line` | | `arcano.moldes.lista` |
 | faixa de dano da área (inteiro, metade, metade com teste, fora) | `AreaBand` (`Full`, `Half`, `Light`, `Out`) | | pela fração do corpo dentro |
+| área no chão (com altura) | `fraction_on_ground` | | R80: a área acompanha o chão de cada ponto e pega até a altura que quem chama dá (`area_height`) |
 | Muro | `Wall` | | no Grid, segmento com espessura que barra |
 | Linha de visão / ver (no Grid) | `Sight` (`sees`, `clear`) | | CB3; as duas peças se veem se uma vê alguma coluna da silhueta da outra |
 | terreno difícil | `difficult` | | no Grid, polígono onde o passo custa o dobro |
