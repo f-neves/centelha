@@ -15,7 +15,7 @@
 //! Dentro de um nível a altura é contínua (constante ou a rampa), então nada mais precisa ser conferido. A
 //! lateral de uma rampa é uma divisa como as outras: barra se a diferença passar do degrau.
 
-use crate::geometry::{Point, length_millis};
+use crate::geometry::{Point, length_millis, lerp, next_turn, prev_turn};
 use core::cmp::Ordering;
 use std::collections::BTreeSet;
 
@@ -355,6 +355,9 @@ pub struct Ground {
 
 /// Quantas células a grade dos limites tem, no máximo (com a folga): 16.384, 128 KB (dois `i32` por célula).
 const BOUNDS_CELLS: i64 = 16_384;
+
+/// Quantos pontos inteiros depois da beira o salto olha para pousar (o primeiro que serve, em geral o primeiro).
+const LANDING_TRIES: usize = 256;
 /// O lado mínimo da célula da grade dos limites, em cm.
 const BOUNDS_SIDE_MIN: i64 = 20;
 
@@ -733,6 +736,41 @@ pub struct ClimbRefusal {
     pub steep: bool,
 }
 
+/// Um salto para baixo (R73, A4): a peça que declarou o salto passa pela primeira descida do caminho maior que
+/// a dela, numa divisa, e pousa logo depois. O Grid só mede; a altura segura, o teste, o dano e o estado Caído são
+/// do motor de regras (R76, R77).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct JumpDown {
+    /// O trecho do salto (do ponto `i` ao `i + 1`).
+    pub segment: u32,
+    /// A beira: onde a peça pararia sem saltar, o último ponto inteiro antes da divisa.
+    pub edge: Point,
+    /// O pouso: o primeiro ponto inteiro do trecho depois da divisa, já no nível de baixo.
+    pub land: Point,
+    /// A altura da queda, em cm: [`Ground::fall_height`] do chão exato do nível de cima, na divisa, ao pouso.
+    pub height: i32,
+}
+
+/// A recusa é uma descida maior que a da peça numa divisa: a que a peça pode saltar (o paredão não).
+fn is_drop(r: &ClimbRefusal) -> bool {
+    !r.steep && r.rise < 0
+}
+
+/// O último milésimo andado de um trecho de `full` milésimos que passa por um bloqueio em `t`: `full · t` para
+/// baixo se o ponto `t` passa (`upto`), e um milésimo antes de `full · t` para cima se não passa.
+pub(crate) fn walked_limit(t: Param, upto: bool, full: u64) -> u64 {
+    let (Ok(n), Ok(d)) = (u128::try_from(t.n), u128::try_from(t.d)) else {
+        return 0;
+    };
+    let full = u128::from(full);
+    let w = if upto {
+        full * n / d.max(1)
+    } else {
+        (full * n).div_ceil(d.max(1)).saturating_sub(1)
+    };
+    u64::try_from(w).unwrap_or(u64::MAX)
+}
+
 /// O apoio do corpo (`corpo.apoio` da ficha de criatura): decide quanto custa subir (R75). A ficha de personagem
 /// não tem o campo, e vale `Biped`.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -886,24 +924,150 @@ impl Ground {
         self.check_with(height, points, None, |a, b, extra| self.sweep(a, b, extra))
     }
 
+    /// `climb_block` sem o salto.
+    #[cfg(test)]
+    pub(crate) fn climb_limit(&self, height: i32, a: Point, b: Point) -> Option<(Param, bool)> {
+        self.climb_block(height, a, b).map(|(t, upto, _)| (t, upto))
+    }
+
     /// Até onde o trecho `a-b` passa pela conferência de `check_climb`, numa varredura só: `None` se passa
-    /// inteiro; `Some((t, true))` se o começo até a fração `last` passa exatamente quando `last <= t`, e
-    /// `Some((t, false))` quando `last < t`. É o que o Tick confere enquanto anda: o ponto exato da ordem, e não
+    /// inteiro; `Some((t, true, _))` se o começo até a fração `last` passa exatamente quando `last <= t`, e
+    /// `Some((t, false, _))` quando `last < t`. É o que o Tick confere enquanto anda: o ponto exato da ordem, e não
     /// a posição arredondada ao centímetro, que mudaria a direção do trecho e a inclinação andada.
     ///
     /// O que barra é o primeiro ponto olhado que não passa: um corte (o começo que chega a ele já o pisa, P2) ou
     /// um pedaço (o começo só entra nele depois do corte em que ele começa).
-    pub(crate) fn climb_limit(&self, height: i32, a: Point, b: Point) -> Option<(Param, bool)> {
+    ///
+    /// O terceiro valor diz se o que barra é uma descida maior que a da peça numa divisa, que ela pode saltar
+    /// (R73, A4); subida e paredão não.
+    pub(crate) fn climb_block(
+        &self,
+        height: i32,
+        a: Point,
+        b: Point,
+    ) -> Option<(Param, bool, bool)> {
         if self.levels.is_empty() || a == b {
             return None;
         }
         let sw = self.sweep(a, b, &[]);
-        let (e, _) = self.first_refusal(0, height, a, b, &sw)?;
-        Some((sw.params[e / 2], e % 2 == 1))
+        let (e, r) = self.first_refusal(0, height, a, b, &sw)?;
+        Some((sw.params[e / 2], e % 2 == 1, is_drop(&r)))
+    }
+
+    /// CB10 com o salto declarado (R73, A4): como [`Ground::check_climb`], mas a primeira descida do caminho maior
+    /// que a da peça, numa divisa, vira salto, e o resto do caminho não é conferido (o salto encerra o movimento).
+    /// `Ok(None)`: o caminho passa andando. `Ok(Some(salto))`: a peça anda até a beira e pousa no primeiro ponto
+    /// inteiro do trecho depois da divisa, no nível de baixo. A recusa fica como em `check_climb` quando o que barra
+    /// primeiro é subida ou paredão, ou quando nenhum ponto serve de pouso.
+    ///
+    /// Os pontos inteiros são os do Tick: o ponto a `w / full` do trecho, em milésimos de centímetro, arredondado
+    /// para o lado do começo. A beira é o último deles, até a divisa, cuja reta do começo do trecho passa andando;
+    /// o pouso, o primeiro depois da divisa (no milésimo andado) cuja reta do começo do trecho salta uma divisa e
+    /// fica, de lá até ele, no nível de baixo. O pouso é procurado em até 256 pontos depois da divisa.
+    pub fn check_climb_jump(
+        &self,
+        height: i32,
+        points: &[Point],
+    ) -> Result<Option<JumpDown>, ClimbRefusal> {
+        if self.levels.is_empty() {
+            return Ok(None);
+        }
+        for (i, pair) in points.windows(2).enumerate() {
+            let (a, b) = (pair[0], pair[1]);
+            if a == b {
+                continue;
+            }
+            let sw = self.sweep(a, b, &[]);
+            let Some((e, r)) = self.first_refusal(i, height, a, b, &sw) else {
+                continue;
+            };
+            if !is_drop(&r) {
+                return Err(r);
+            }
+            let full = length_millis(b.x() - a.x(), b.y() - a.y());
+            let from = walked_limit(sw.params[e / 2], e % 2 == 1, full);
+            let Some((_, land, foot)) = self.landing(height, a, b, (from, full, full), |_| true)
+            else {
+                return Err(r);
+            };
+            let (_, edge) = self.edge(height, a, b, from, full);
+            return Ok(Some(JumpDown {
+                segment: r.segment,
+                edge,
+                land,
+                height: self.fall_height(foot, land),
+            }));
+        }
+        Ok(None)
+    }
+
+    /// O pouso do salto no trecho `a-b` de `full` milésimos, cuja divisa exata está logo depois do milésimo
+    /// `from`: o primeiro ponto inteiro ([`lerp`]) depois dele, até o milésimo `until`, cuja reta desde `a` salta e pousa nele
+    /// ([`Ground::jump_to`]) e que `ok` aceita. Olha no máximo `LANDING_TRIES` pontos. Devolve o milésimo, o ponto
+    /// e o pé na beira (cm).
+    pub(crate) fn landing(
+        &self,
+        height: i32,
+        a: Point,
+        b: Point,
+        (from, until, full): (u64, u64, u64),
+        ok: impl Fn(Point) -> bool,
+    ) -> Option<(u64, Point, i32)> {
+        let mut w = from.checked_add(1)?;
+        for _ in 0..LANDING_TRIES {
+            if w > until.min(full) {
+                return None;
+            }
+            let p = lerp(a, b, w, full);
+            if let Some(foot) = self.jump_to(height, a, p)
+                && ok(p)
+            {
+                return Some((w, p, foot));
+            }
+            w = next_turn(a, b, w, full)?;
+        }
+        None
+    }
+
+    /// Se a reta de `a` a `p` é um salto que pousa em `p`: o primeiro ponto dela que barra quem anda é uma descida
+    /// numa divisa (não o paredão), e dali até `p` ela fica no mesmo nível. Devolve o pé na beira: o chão exato do
+    /// nível de cima na divisa, em cm.
+    fn jump_to(&self, height: i32, a: Point, p: Point) -> Option<i32> {
+        if a == p {
+            return None;
+        }
+        let sw = self.sweep(a, p, &[]);
+        let (e, r) = self.first_refusal(0, height, a, p, &sw)?;
+        let below = sw.levels[e];
+        if !is_drop(&r) || sw.levels[e..].iter().any(|&l| l != below) {
+            return None;
+        }
+        Some(self.z_of(sw.levels[e - 1], a, p, sw.params[e / 2]))
+    }
+
+    /// A beira do trecho `a-b` de `full` milésimos: do milésimo `from` (a divisa exata) para trás, o primeiro
+    /// ponto inteiro ([`lerp`]) a que a reta desde `a` chega andando, e o milésimo. É o recuo do Tick, sem os muros.
+    fn edge(&self, height: i32, a: Point, b: Point, from: u64, full: u64) -> (u64, Point) {
+        let mut w = from;
+        loop {
+            let p = lerp(a, b, w, full);
+            let whole = |s: i32, e: i32| {
+                (i128::from(e) - i128::from(s)) * i128::from(w) % i128::from(full.max(1)) == 0
+            };
+            if (whole(a.x(), b.x()) && whole(a.y(), b.y()))
+                || self.check_climb(height, &[a, p]).is_ok()
+            {
+                return (w, p);
+            }
+            match prev_turn(a, b, w, full) {
+                Some(v) => w = v,
+                None => return (0, a),
+            }
+        }
     }
 
     /// `check_climb` com o último trecho só até a fração `last` dele, pela varredura com o corte em `last`: a
-    /// conta de referência de [`Ground::climb_limit`].
+    /// conta de referência de `Ground::climb_limit`.
     #[cfg(test)]
     fn check_climb_until(
         &self,
@@ -1389,6 +1553,7 @@ impl Ground {
 #[cfg(test)]
 mod tests {
     use super::{Ground, GroundLevel, Shade, Slope, Strip, mid};
+
     use crate::geometry::Point;
     use crate::path::{Param, inside_at};
     use proptest::prelude::*;
