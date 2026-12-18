@@ -5336,7 +5336,7 @@ async function checkGridMove(page, say, STATE) {
   const [sx, sy] = s.pecas_cm[sel];
   // A sala de teste (G008): o mapa do motor, e não a cena de carga; o muro que tapa corta a área (CB7, a peça
   // que a explosão alcança atrás do muro fica fora); o Leque nasce na frente de quem lança (R70).
-  if (s.cena !== 'sala' || s.pecas !== 16 || JSON.stringify(s.mapa_cm) !== '[2000,1500]' || JSON.stringify(s.muros) !== '[9,8]') {
+  if (s.cena !== 'sala' || s.pecas !== 16 || JSON.stringify(s.mapa_cm) !== '[2000,1500]' || JSON.stringify(s.muros) !== '[12,10]') {
     say(`a página não abriu na sala de teste: ${JSON.stringify({ cena: s.cena, pecas: s.pecas, mapa_cm: s.mapa_cm, muros: s.muros })}`);
   } else {
     await page.eval("document.getElementById('grid-area-explosao').click()");
@@ -5616,7 +5616,54 @@ async function checkGridHeight(s, sel, { point, hover, click, ruler, say, STATE,
   }
   await checkGridElevation({ point, hover, say, STATE, page, pick, ruler });
   await checkGridTarget({ point, hover, say, page, pick, ruler });
+  await checkGridDoors({ point, click, say, STATE, page });
   if (!(await pick(sel))) say(`não deu para voltar a escolher a peça ${sel}`);
+}
+
+/**
+ * As portas e as janelas (tarefa G015, mapa v4): a janela 2, a porta 9 (aberta, todos abrem) e a porta secreta 10
+ * (só o Mestre). O clique na porta abre e fecha, e as listas do motor são refeitas uma vez por clique; a janela não
+ * abre. "Ver como jogador" usa o mapa dos jogadores: a secreta não abre nem aparece, e o Revelar fica desligado.
+ * Revelar, no modo do Mestre, a deixa revelada (fica por último: não se desfaz).
+ */
+async function checkGridDoors({ point, click, say, STATE, page }) {
+  const doorsOf = (s) => JSON.stringify(s.portas);
+  const revealOff = () => page.eval("document.getElementById('grid-revelar').hasAttribute('disabled')");
+  let s = await page.eval(STATE);
+  const start = '[[2,"janela",false,false,false,false],[9,"porta",true,false,false,true],[10,"porta",false,true,false,true]]';
+  if (doorsOf(s) !== start || s.ver_jogador !== false) { say(`as aberturas da sala ao abrir: ${doorsOf(s)}, ver_jogador ${s.ver_jogador}`); return; }
+  if (await revealOff()) say('o Revelar começou desligado, com a porta secreta escondida');
+  const at = async (i) => point(`centelhaGrid.muro(${i})`);
+  // a porta 9: fecha e abre, uma mudança das listas por clique, com um muro a mais no que barra quando fechada
+  const door = await at(9);
+  if (!door) { say('a porta 9 não está na tela'); return; }
+  await click(door);
+  const shut = await page.eval(STATE);
+  if (shut.portas[1][2] !== false || shut.portas_mudancas !== s.portas_mudancas + 1 || shut.barram !== s.barram + 1) say(`o clique na porta 9 não a fechou uma vez: ${JSON.stringify({ porta: shut.portas[1], mudancas: [s.portas_mudancas, shut.portas_mudancas], barram: [s.barram, shut.barram] })}`);
+  const closed = await at(9);
+  if (closed) await click(closed);
+  const reopened = await page.eval(STATE);
+  if (reopened.portas[1][2] !== true || reopened.portas_mudancas !== s.portas_mudancas + 2 || reopened.barram !== s.barram) say(`o segundo clique na porta 9 não a abriu: ${JSON.stringify({ porta: reopened.portas[1], mudancas: reopened.portas_mudancas, barram: reopened.barram })}`);
+  // a janela não abre
+  const win = await at(2);
+  if (win) await click(win);
+  if ((await page.eval(STATE)).portas_mudancas !== reopened.portas_mudancas) say('o clique na janela mudou as listas');
+  // ver como jogador: a secreta some para o jogador, não abre, e o Revelar desliga
+  await page.eval("document.getElementById('grid-ver-jogador').click()");
+  const player = await page.eval(STATE);
+  const pressed = await page.eval("document.getElementById('grid-ver-jogador').getAttribute('aria-pressed')");
+  if (player.ver_jogador !== true || pressed !== 'true' || player.portas[2][5] !== false || player.portas[1][5] !== true || !(await revealOff())) say(`"Ver como jogador" não ligou o mapa dos jogadores: ${JSON.stringify({ ver: player.ver_jogador, aria: pressed, portas: player.portas, revelar_desligado: await revealOff() })}`);
+  const secret = await at(10);
+  if (secret) await click(secret);
+  if ((await page.eval(STATE)).portas_mudancas !== player.portas_mudancas) say('como jogador, o clique na porta secreta mudou as listas');
+  await page.eval("document.getElementById('grid-ver-jogador').click()");
+  const master = await page.eval(STATE);
+  if (master.ver_jogador !== false || (await revealOff())) say('desligado "Ver como jogador", a tela não voltou ao Mestre');
+  // revelar
+  await page.eval("document.getElementById('grid-revelar').click()");
+  const shown = await page.eval(STATE);
+  if (shown.portas[2][4] !== true || !(await revealOff()) || shown.portas_mudancas !== master.portas_mudancas + 1) say(`o Revelar não revelou a porta secreta: ${JSON.stringify({ portas: shown.portas, revelar_desligado: await revealOff() })}`);
+  if (shown.portas_ms > 200) say(`refazer as listas pelas portas levou ${shown.portas_ms} ms`);
 }
 
 /**
