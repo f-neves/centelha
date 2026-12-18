@@ -1,16 +1,18 @@
-//! Cair: o dano bruto da queda pela altura (livro, Ações · Corpo e Movimento, "Cair").
+//! Cair: o dano bruto da queda pela altura (livro, Ações · Corpo e Movimento, "Cair"; R77 de 18/12/2026).
 //!
 //! O dano é de Impacto e é um valor fixo, não jogada: a tabela de Cair, com interpolação entre duas linhas
-//! "arredondando para baixo", e "300 m ou mais" dando 304. A Absorção de Impacto (Vigor, Centelha e armadura) não
-//! entra aqui: quem aplica o dano a tira. O Amortecer (Reflexiva, Destreza + Atletismo contra Dificuldade 10)
-//! não tira dano bruto: o sucesso tira 4 m da altura efetiva, e cada Margem mais 3 m. A Circunstância (água,
-//! neve, pedra, "anula as duas") e quem rola são de quem chama.
+//! "arredondando para baixo", e "300 m ou mais" dando 304. Antes da tabela vem o Amortecer (Reflexiva na queda;
+//! no salto de propósito, parte do movimento): cada Dificuldade de 5 que o total supera tira 2 m da queda, e o
+//! que sobra vai à tabela. Depois da tabela vem o fator do Tamanho da postura atual, arredondando para baixo.
+//! Com dano (antes da Absorção), Caído; sem dano, de pé.
+//!
+//! A Absorção de Impacto (Vigor, Centelha e armadura) não entra aqui: quem aplica o dano a tira. Quem rola, o
+//! total da jogada, a Circunstância e o "anula as duas" (de costas, Surpreso, Inconsciente) são de quem chama.
 //!
 //! Os números são os do livro, em constantes; o teste `fall_book` os compara com o capítulo. Tudo em inteiros:
 //! a altura em centímetros, como o Grid mede a queda (`fall_height`).
-//!
-//! A altura segura por Tamanho (R76) e o teste abaixo dela (R77) entram depois, com a decisão do autor sobre a
-//! altura que a tabela usa acima da altura segura.
+
+use centelha_data::bestiary::Size;
 
 /// A tabela de Cair: (altura em cm, dano). A primeira linha é a de 2 m; a última, a de "300 m ou mais".
 pub const FALL_TABLE: [(i32, u32); 17] = [
@@ -33,22 +35,18 @@ pub const FALL_TABLE: [(i32, u32); 17] = [
     (30_000, 304),
 ];
 
-/// O teto que o livro dá ao dano da queda ("304, teto em 355"). A tabela nunca passa de 304; o teto fica aqui
-/// para a tela e para quem somar dano à queda.
+/// O teto que o livro dá ao dano da queda ("304, teto em 355"). A tabela nunca passa de 304, e o fator do Tamanho
+/// nunca aumenta o dano; o teto fica aqui para a tela e para quem somar dano à queda.
 pub const FALL_DAMAGE_CEILING: u32 = 355;
 
-/// A Dificuldade do Amortecer.
-pub const CUSHION_DIFFICULTY: i32 = 10;
+/// O degrau da escada do Amortecer: cada Dificuldade de 5 que o total supera.
+pub const CUSHION_STEP_DIFFICULTY: i32 = 5;
 
-/// O que o sucesso no Amortecer tira da altura efetiva, em cm.
-pub const CUSHION_SUCCESS_CM: i32 = 400;
-
-/// O que cada Margem do Amortecer tira a mais, em cm.
-pub const CUSHION_MARGIN_CM: i32 = 300;
+/// O que cada degrau do Amortecer tira da queda, em cm.
+pub const CUSHION_STEP_CM: i32 = 200;
 
 /// O dano bruto da tabela de Cair para a altura `height_cm`: entre duas linhas, a interpolação arredondada para
-/// baixo; de 300 m para cima, 304. Abaixo da primeira linha (2 m), o livro de hoje não dá dano: a R77 pode mudar
-/// esse trecho.
+/// baixo; de 300 m para cima, 304. Abaixo da primeira linha (2 m), 0.
 pub fn table_damage(height_cm: i32) -> u32 {
     let (first, last) = (FALL_TABLE[0], FALL_TABLE[FALL_TABLE.len() - 1]);
     if height_cm < first.0 {
@@ -67,25 +65,82 @@ pub fn table_damage(height_cm: i32) -> u32 {
     d0 + u32::try_from(num / den).unwrap_or(0)
 }
 
-/// O resultado do Amortecer.
+/// O Amortecer da queda.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum CushionRoll {
-    /// Não rolou (ou a Circunstância anulou a Reflexiva).
+    /// Sem jogada: de costas, Surpreso, Inconsciente, Atordoado (a Circunstância que "anula as duas"). A queda vai
+    /// inteira à tabela.
     NotRolled,
-    /// Rolou e falhou: a altura fica a mesma.
-    Failed,
-    /// Passou, com `margins` Margens.
-    Success { margins: u32 },
+    /// Rolou: `total` é o total da jogada (o maior entre Destreza e Vigor + Atletismo, secundária Ginástica) e
+    /// `circumstance` é a Circunstância (−4 na água funda, −2 na neve, +2 na pedra), que move a escada inteira.
+    Rolled { total: i32, circumstance: i32 },
 }
 
-/// O dano bruto da queda de `height_cm` (a altura efetiva) depois do Amortecer: a tabela na altura que sobra,
-/// nunca abaixo de zero.
+/// O que o Amortecer tira da queda, em cm: 2 m por Dificuldade de 5 que o total supera, com a Circunstância
+/// movendo a escada (o total conta com a Circunstância de sinal trocado), nunca negativo e sem teto.
+pub fn cushion_cm(roll: CushionRoll) -> i64 {
+    match roll {
+        CushionRoll::NotRolled => 0,
+        CushionRoll::Rolled {
+            total,
+            circumstance,
+        } => {
+            let against = i64::from(total) - i64::from(circumstance);
+            // superar a Dificuldade 5k é chegar a 5k + 1: os degraus vencidos são floor((total − 1) / 5)
+            let steps = (against - 1)
+                .div_euclid(i64::from(CUSHION_STEP_DIFFICULTY))
+                .max(0);
+            steps * i64::from(CUSHION_STEP_CM)
+        }
+    }
+}
+
+/// A altura que sobra para a tabela depois do Amortecer, em cm, nunca abaixo de zero.
+pub fn cushioned_height_cm(height_cm: i32, roll: CushionRoll) -> i32 {
+    let left = (i64::from(height_cm) - cushion_cm(roll)).max(0);
+    i32::try_from(left).unwrap_or(i32::MAX)
+}
+
+/// O dano da tabela de Cair na altura que sobra depois do Amortecer, sem o fator do Tamanho.
 pub fn cushioned_damage(height_cm: i32, roll: CushionRoll) -> u32 {
-    let cut = match roll {
-        CushionRoll::NotRolled | CushionRoll::Failed => 0,
-        CushionRoll::Success { margins } => i64::from(CUSHION_SUCCESS_CM)
-            .saturating_add(i64::from(CUSHION_MARGIN_CM).saturating_mul(i64::from(margins))),
-    };
-    let left = (i64::from(height_cm) - cut).max(0);
-    table_damage(i32::try_from(left).unwrap_or(i32::MAX))
+    table_damage(cushioned_height_cm(height_cm, roll))
+}
+
+/// O fator do Tamanho sobre o valor da tabela, como fração (numerador, denominador): Minúsculo 0, Miúdo ¼,
+/// Pequeno ½, Médio ou maior 1.
+pub fn size_factor(size: Size) -> (u32, u32) {
+    match size {
+        Size::Minuscule => (0, 1),
+        Size::Tiny => (1, 4),
+        Size::Small => (1, 2),
+        Size::Medium | Size::Large | Size::Huge | Size::Immense | Size::Colossal => (1, 1),
+    }
+}
+
+/// O dano `damage` vezes o fator do Tamanho, arredondando para baixo.
+pub fn size_damage(damage: u32, size: Size) -> u32 {
+    let (num, den) = size_factor(size);
+    u32::try_from(u64::from(damage) * u64::from(num) / u64::from(den)).unwrap_or(u32::MAX)
+}
+
+/// O resultado da queda.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Fall {
+    /// A altura que sobrou para a tabela, em cm.
+    pub table_cm: i32,
+    /// O dano bruto de Impacto: a tabela vezes o fator do Tamanho, antes da Absorção.
+    pub damage: u32,
+    /// Caído: houve dano (antes da Absorção, mesmo que ela o zere).
+    pub prone: bool,
+}
+
+/// A queda de `height_cm` com o Amortecer `roll`, para uma criatura de Tamanho `size` (o da postura atual).
+pub fn fall(height_cm: i32, roll: CushionRoll, size: Size) -> Fall {
+    let table_cm = cushioned_height_cm(height_cm, roll);
+    let damage = size_damage(table_damage(table_cm), size);
+    Fall {
+        table_cm,
+        damage,
+        prone: damage > 0,
+    }
 }

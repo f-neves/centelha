@@ -146,6 +146,26 @@
         ]
       },
       {
+        "at": 67,
+        "questions": [
+          "R77"
+        ],
+        "before": [
+          {
+            "k": "p",
+            "c": "",
+            "t": "\u0001Modo\u0001 · \u0001nenhum para a queda em si\u0001, que é consequência e não tentativa. O que existe são duas Reflexivas: agarrar a borda antes, e amortecer depois. Quem perdeu o voo tem uma terceira, Recobrar o voo."
+          }
+        ],
+        "after": [
+          {
+            "k": "p",
+            "c": "",
+            "t": "\u0001Modo\u0001 · \u0001nenhum para a queda em si\u0001, que é consequência e não tentativa. O que existe são duas Reflexivas: agarrar a borda antes, e amortecer depois. Quem salta de propósito rola o amortecer ao pousar, como parte do movimento. Quem perdeu o voo tem uma terceira Reflexiva, Recobrar o voo."
+          }
+        ]
+      },
+      {
         "at": 78,
         "questions": [
           178
@@ -162,6 +182,266 @@
             "k": "p",
             "c": "",
             "t": "Disso sai uma consequência que vale saber antes de rolar qualquer coisa: \u0001cair de mil metros machuca praticamente o mesmo que cair de trezentos.\u0001 Do alto de uma torre para o alto de uma montanha, a diferença é narrativa."
+          }
+        ]
+      },
+      {
+        "at": 81,
+        "questions": [
+          "R77"
+        ],
+        "before": [
+          {
+            "k": "p",
+            "c": "formula",
+            "t": "Dano de \u0001Impacto\u0001: o valor da tabela menos a Absorção. A Absorção natural de Impacto é o Vigor (+ Centelha), mais a da armadura."
+          }
+        ],
+        "after": [
+          {
+            "k": "p",
+            "c": "formula",
+            "t": "Dano de \u0001Impacto\u0001: o valor da tabela, na altura que sobra depois do Amortecer, vezes o fator do Tamanho, menos a Absorção. A Absorção natural de Impacto é o Vigor (+ Centelha), mais a da armadura."
+          }
+        ]
+      },
+      {
+        "at": 92,
+        "questions": [
+          "R77"
+        ],
+        "before": [
+          {
+            "k": "p",
+            "c": "muted",
+            "t": "\u0001Regra de bolso do Mestre:\u0001 até uns 30 metros, dano ≈ altura × 2,2. Acima disso, tabela."
+          }
+        ],
+        "after": [
+          {
+            "k": "p",
+            "c": "muted",
+            "t": "\u0001Regra de bolso do Mestre:\u0001 até uns 30 metros, dano ≈ altura × 2,2. Acima disso, tabela."
+          },
+          {
+            "k": "h3",
+            "c": "",
+            "t": "O Tamanho"
+          },
+          {
+            "k": "p",
+            "c": "",
+            "t": "Quanto menor o corpo, menos a queda machuca. O ar freia o bicho pequeno antes que ele pegue velocidade, e o peso que as pernas precisam parar é pouco: o camundongo cai num poço e sai andando. O valor da tabela é multiplicado pelo fator do \u0001Tamanho da postura atual\u0001, arredondando para baixo, antes da Absorção."
+          },
+          {
+            "k": "tr",
+            "c": "",
+            "t": "\u0001Tamanho\u0001 | \u0001Fator\u0001 | \u0001Queda de 10 m\u0001"
+          },
+          {
+            "k": "tr",
+            "c": "",
+            "t": "\u0001Minúsculo\u0001 | \u0001\u00010\u0001, nunca toma dano de queda\u0001 | \u00010\u0001"
+          },
+          {
+            "k": "tr",
+            "c": "",
+            "t": "\u0001Miúdo\u0001 | \u0001\u0001¼\u0001\u0001 | \u00015\u0001"
+          },
+          {
+            "k": "tr",
+            "c": "",
+            "t": "\u0001Pequeno\u0001 | \u0001\u0001½\u0001\u0001 | \u000111\u0001"
+          },
+          {
+            "k": "tr",
+            "c": "",
+            "t": "\u0001Médio ou maior\u0001 | \u0001\u00011\u0001\u0001 | \u000122\u0001"
+          },
+          {
+            "k": "p",
+            "c": "",
+            "t": "Os maiores não sofrem mais pela tabela: o peso deles já pesa, mas os Pontos de Vida também crescem."
+          }
+        ]
+      },
+      {
+        "at": 103,
+        "questions": [
+          "R77"
+        ],
+        "before": [
+          {
+            "k": "p",
+            "c": "",
+            "t": "Destreza + Atletismo, secundária \u0001Ginástica\u0001, contra \u0001Dificuldade 10\u0001. O sucesso não tira dano bruto. Ele \u0001tira 4 metros da altura efetiva\u0001, e cada Margem tira mais 3. É o que um bom rolamento faz de verdade, alongar a parada em vez de anular a queda."
+          },
+          {
+            "k": "p",
+            "c": "",
+            "t": "Cada valor é o da tabela de Dano na altura que sobra. Entre duas linhas da tabela, lê-se por interpolação, arredondando para baixo."
+          },
+          {
+            "k": "tr",
+            "c": "",
+            "t": "\u0001Altura\u0001 | \u0001Sem jogada\u0001 | \u0001Sucesso\u0001 | \u0001Uma Margem\u0001 | \u0001Duas Margens\u0001"
+          },
+          {
+            "k": "tr",
+            "c": "",
+            "t": "\u00017 m\u0001 | \u000116\u0001 | \u00017\u0001 | \u0001\u00010\u0001\u0001 | \u00010\u0001"
+          },
+          {
+            "k": "tr",
+            "c": "",
+            "t": "\u000110 m\u0001 | \u000122\u0001 | \u000113\u0001 | \u00017\u0001 | \u0001\u00010\u0001\u0001"
+          },
+          {
+            "k": "tr",
+            "c": "",
+            "t": "\u000115 m\u0001 | \u000133\u0001 | \u000124\u0001 | \u000118\u0001 | \u000111\u0001"
+          },
+          {
+            "k": "tr",
+            "c": "",
+            "t": "\u000120 m\u0001 | \u000143\u0001 | \u000135\u0001 | \u000129\u0001 | \u000122\u0001"
+          },
+          {
+            "k": "tr",
+            "c": "",
+            "t": "\u000130 m\u0001 | \u000163\u0001 | \u000155\u0001 | \u000149\u0001 | \u000143\u0001"
+          },
+          {
+            "k": "tr",
+            "c": "",
+            "t": "\u000150 m\u0001 | \u000198\u0001 | \u000191\u0001 | \u000186\u0001 | \u000181\u0001"
+          },
+          {
+            "k": "p",
+            "c": "",
+            "t": "A jogada \u0001salva de verdade entre 7 e 20 metros\u0001, que é a faixa em que a queda decide se você levanta ou apaga: um sucesso empurra 4 m para cima a altura do desmaio e a da morte (a pessoa comum passa de 15 para 19 m e de 23 para 27), e cada Margem mais 3 m. Acima de trinta ela continua empurrando as duas alturas, mas não existe rolar no chão que resolva uma queda de prédio."
+          }
+        ],
+        "after": [
+          {
+            "k": "p",
+            "c": "",
+            "t": "O maior entre Destreza e Vigor + Atletismo, secundária \u0001Ginástica\u0001. A jogada não tem uma Dificuldade só: ela sobe uma escada. \u0001Cada Dificuldade de 5 que o total supera tira 2 metros da queda.\u0001 O que sobra vai à tabela de Dano, lida por interpolação e arredondando para baixo. Se sobrar menos de 2 metros, não há dano. É o que um bom rolamento faz de verdade: alonga a parada em vez de anular a queda, e quem tem mais preparo alonga mais."
+          },
+          {
+            "k": "tr",
+            "c": "",
+            "t": "\u0001Supera a Dificuldade\u0001 | \u0001Tira da queda\u0001 | \u0001Quem chega lá\u0001"
+          },
+          {
+            "k": "tr",
+            "c": "",
+            "t": "\u00015\u0001 | \u00012 m\u0001 | \u0001Iniciante\u0001"
+          },
+          {
+            "k": "tr",
+            "c": "",
+            "t": "\u000110\u0001 | \u00014 m\u0001 | \u0001Competente\u0001"
+          },
+          {
+            "k": "tr",
+            "c": "",
+            "t": "\u000115\u0001 | \u00016 m\u0001 | \u0001Perito\u0001"
+          },
+          {
+            "k": "tr",
+            "c": "",
+            "t": "\u000120\u0001 | \u00018 m\u0001 | \u0001Mestre\u0001"
+          },
+          {
+            "k": "tr",
+            "c": "",
+            "t": "\u000125\u0001 | \u000110 m\u0001 | \u0001Herói\u0001"
+          },
+          {
+            "k": "tr",
+            "c": "",
+            "t": "\u000130\u0001 | \u000112 m\u0001 | \u0001Semideus\u0001"
+          },
+          {
+            "k": "p",
+            "c": "",
+            "t": "A escada segue sem teto, de 5 em 5."
+          },
+          {
+            "k": "p",
+            "c": "",
+            "t": "\u0001Saltar para baixo\u0001 · quem salta de propósito rola a mesma jogada ao pousar, e ela não gasta ação: faz parte do movimento. Por isso quem treinou desce alturas maiores sem se machucar. Um Perito salta 6 metros e pousa de pé."
+          },
+          {
+            "k": "p",
+            "c": "",
+            "t": "\u0001Sobrou dano na tabela, fica Caído\u0001, mesmo que a Absorção o zere. Sem dano, fica de pé."
+          },
+          {
+            "k": "p",
+            "c": "",
+            "t": "Uma queda de 10 metros para um Médio, pelo total da jogada:"
+          },
+          {
+            "k": "tr",
+            "c": "",
+            "t": "\u0001Total\u0001 | \u0001Tira\u0001 | \u0001Sobra\u0001 | \u0001Dano\u0001"
+          },
+          {
+            "k": "tr",
+            "c": "",
+            "t": "\u00013\u0001 | \u0001nada\u0001 | \u000110 m\u0001 | \u000122\u0001"
+          },
+          {
+            "k": "tr",
+            "c": "",
+            "t": "\u00018\u0001 | \u00012 m\u0001 | \u00018 m\u0001 | \u000118\u0001"
+          },
+          {
+            "k": "tr",
+            "c": "",
+            "t": "\u000114\u0001 | \u00014 m\u0001 | \u00016 m\u0001 | \u000113\u0001"
+          },
+          {
+            "k": "tr",
+            "c": "",
+            "t": "\u000119\u0001 | \u00016 m\u0001 | \u00014 m\u0001 | \u00019\u0001"
+          },
+          {
+            "k": "tr",
+            "c": "",
+            "t": "\u000124\u0001 | \u00018 m\u0001 | \u00012 m\u0001 | \u00015\u0001"
+          },
+          {
+            "k": "tr",
+            "c": "",
+            "t": "\u000126\u0001 | \u000110 m\u0001 | \u00010\u0001 | \u00010\u0001"
+          },
+          {
+            "k": "p",
+            "c": "",
+            "t": "Cada degrau empurra 2 metros para cima a altura do desmaio e a da morte. Quem rola 1d6 chega no máximo ao primeiro degrau; um Mestre empurra as duas alturas em 8 metros. Acima de trinta a jogada continua empurrando, mas não existe rolar no chão que resolva uma queda de prédio."
+          }
+        ]
+      },
+      {
+        "at": 115,
+        "questions": [
+          "R77"
+        ],
+        "before": [
+          {
+            "k": "p",
+            "c": "",
+            "t": "\u0001Circunstância\u0001 (nas duas Reflexivas) · água funda \u0001−4\u0001, e a partir dali vale Nadar · neve, feno, lama ou copa de árvore \u0001−2\u0001 · pedra, escada ou entulho \u0001+2\u0001 · cair de costas, Surpreso ou Inconsciente \u0001anula as duas\u0001."
+          }
+        ],
+        "after": [
+          {
+            "k": "p",
+            "c": "",
+            "t": "\u0001Circunstância\u0001 (nas duas Reflexivas) · água funda \u0001−4\u0001, e a partir dali vale Nadar · neve, feno, lama ou copa de árvore \u0001−2\u0001 · pedra, escada ou entulho \u0001+2\u0001 · cair de costas, Surpreso ou Inconsciente \u0001anula as duas\u0001. No Amortecer, a Circunstância move a escada inteira: com −2, os degraus ficam em 3, 8, 13, e assim por diante."
           }
         ]
       },

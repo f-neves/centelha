@@ -120,7 +120,7 @@ Quem está Voando **cai** quando o Efeito, a Arte ou a Técnica acaba, ou quando
 
 ## Cair
 
-**Modo** · **nenhum para a queda em si**, que é consequência e não tentativa. O que existe são duas Reflexivas: agarrar a borda antes, e amortecer depois. Quem perdeu o voo tem uma terceira, Recobrar o voo.
+**Modo** · **nenhum para a queda em si**, que é consequência e não tentativa. O que existe são duas Reflexivas: agarrar a borda antes, e amortecer depois. Quem salta de propósito rola o amortecer ao pousar, como parte do movimento. Quem perdeu o voo tem uma terceira Reflexiva, Recobrar o voo.
 
 ### O ar segura, e por isso existe um teto
 
@@ -142,7 +142,7 @@ Disso sai uma consequência que vale saber antes de rolar qualquer coisa: **cair
 
 **Valor fixo, não jogada.** O dano vai de 5 a mais de 300, e rolar cem dados não é jogo. A variação de "como você caiu" mora na Reflexiva de amortecer, que é onde ela é interessante.
 
-<p class="formula">Dano de <b>Impacto</b>: o valor da tabela menos a Absorção. A Absorção natural de Impacto é o Vigor (+ Centelha), mais a da armadura.</p>
+<p class="formula">Dano de <b>Impacto</b>: o valor da tabela, na altura que sobra depois do Amortecer, vezes o fator do Tamanho, menos a Absorção. A Absorção natural de Impacto é o Vigor (+ Centelha), mais a da armadura.</p>
 
 | Altura | Dano | Altura | Dano |
 |:--:|:--:|:--:|:--:|
@@ -157,6 +157,19 @@ Disso sai uma consequência que vale saber antes de rolar qualquer coisa: **cair
 | 25 m | **53** | | |
 
 <p class="muted"><strong>Regra de bolso do Mestre:</strong> até uns 30 metros, dano ≈ altura × 2,2. Acima disso, tabela.</p>
+
+### O Tamanho
+
+Quanto menor o corpo, menos a queda machuca. O ar freia o bicho pequeno antes que ele pegue velocidade, e o peso que as pernas precisam parar é pouco: o camundongo cai num poço e sai andando. O valor da tabela é multiplicado pelo fator do **Tamanho da postura atual**, arredondando para baixo, antes da Absorção.
+
+| Tamanho | Fator | Queda de 10 m |
+|---|:--:|:--:|
+| Minúsculo | **0**, nunca toma dano de queda | 0 |
+| Miúdo | **¼** | 5 |
+| Pequeno | **½** | 11 |
+| Médio ou maior | **1** | 22 |
+
+Os maiores não sofrem mais pela tabela: o peso deles já pesa, mas os Pontos de Vida também crescem.
 
 ### A altura que mata um não mata outro
 
@@ -175,26 +188,41 @@ E os quinze metros da pessoa comum não são chute: é a altura em que, na vida 
 
 ### Amortecer · Reflexiva
 
-Destreza + Atletismo, secundária **Ginástica**, contra **Dificuldade 10**. O sucesso não tira dano bruto. Ele **tira 4 metros da altura efetiva**, e cada Margem tira mais 3. É o que um bom rolamento faz de verdade, alongar a parada em vez de anular a queda.
+O maior entre Destreza e Vigor + Atletismo, secundária **Ginástica**. A jogada não tem uma Dificuldade só: ela sobe uma escada. **Cada Dificuldade de 5 que o total supera tira 2 metros da queda.** O que sobra vai à tabela de Dano, lida por interpolação e arredondando para baixo. Se sobrar menos de 2 metros, não há dano. É o que um bom rolamento faz de verdade: alonga a parada em vez de anular a queda, e quem tem mais preparo alonga mais.
 
-Cada valor é o da tabela de Dano na altura que sobra. Entre duas linhas da tabela, lê-se por interpolação, arredondando para baixo.
+| Supera a Dificuldade | Tira da queda | Quem chega lá |
+|:--:|:--:|---|
+| 5 | 2 m | Iniciante |
+| 10 | 4 m | Competente |
+| 15 | 6 m | Perito |
+| 20 | 8 m | Mestre |
+| 25 | 10 m | Herói |
+| 30 | 12 m | Semideus |
 
-| Altura | Sem jogada | Sucesso | Uma Margem | Duas Margens |
-|:--:|:--:|:--:|:--:|:--:|
-| 7 m | 16 | 7 | **0** | 0 |
-| 10 m | 22 | 13 | 7 | **0** |
-| 15 m | 33 | 24 | 18 | 11 |
-| 20 m | 43 | 35 | 29 | 22 |
-| 30 m | 63 | 55 | 49 | 43 |
-| 50 m | 98 | 91 | 86 | 81 |
+A escada segue sem teto, de 5 em 5.
 
-A jogada **salva de verdade entre 7 e 20 metros**, que é a faixa em que a queda decide se você levanta ou apaga: um sucesso empurra 4 m para cima a altura do desmaio e a da morte (a pessoa comum passa de 15 para 19 m e de 23 para 27), e cada Margem mais 3 m. Acima de trinta ela continua empurrando as duas alturas, mas não existe rolar no chão que resolva uma queda de prédio.
+**Saltar para baixo** · quem salta de propósito rola a mesma jogada ao pousar, e ela não gasta ação: faz parte do movimento. Por isso quem treinou desce alturas maiores sem se machucar. Um Perito salta 6 metros e pousa de pé.
+
+**Sobrou dano na tabela, fica Caído**, mesmo que a Absorção o zere. Sem dano, fica de pé.
+
+Uma queda de 10 metros para um Médio, pelo total da jogada:
+
+| Total | Tira | Sobra | Dano |
+|:--:|:--:|:--:|:--:|
+| 3 | nada | 10 m | 22 |
+| 8 | 2 m | 8 m | 18 |
+| 14 | 4 m | 6 m | 13 |
+| 19 | 6 m | 4 m | 9 |
+| 24 | 8 m | 2 m | 5 |
+| 26 | 10 m | 0 | 0 |
+
+Cada degrau empurra 2 metros para cima a altura do desmaio e a da morte. Quem rola 1d6 chega no máximo ao primeiro degrau; um Mestre empurra as duas alturas em 8 metros. Acima de trinta a jogada continua empurrando, mas não existe rolar no chão que resolva uma queda de prédio.
 
 ### Agarrar a borda · Reflexiva
 
 Havendo borda, telhado, galho ou corda ao alcance, existe uma **primeira** Reflexiva, antes da de amortecer. A jogada é Destreza + Atletismo contra **Dificuldade 15**. Passando, a queda não acontece e o personagem fica pendurado.
 
-**Circunstância** (nas duas Reflexivas) · água funda **−4**, e a partir dali vale Nadar · neve, feno, lama ou copa de árvore **−2** · pedra, escada ou entulho **+2** · cair de costas, Surpreso ou Inconsciente **anula as duas**.
+**Circunstância** (nas duas Reflexivas) · água funda **−4**, e a partir dali vale Nadar · neve, feno, lama ou copa de árvore **−2** · pedra, escada ou entulho **+2** · cair de costas, Surpreso ou Inconsciente **anula as duas**. No Amortecer, a Circunstância move a escada inteira: com −2, os degraus ficam em 3, 8, 13, e assim por diante.
 
 ### Recobrar o voo · Reflexiva
 
