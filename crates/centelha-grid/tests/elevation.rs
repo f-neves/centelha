@@ -205,6 +205,10 @@ fn reach_crosses_the_height_of_the_target() {
     let above = piece(0, 300, 170);
     assert_eq!(reaches(Some(&g), above, piece(160, 0, 170), 130), Ok(true));
     assert_eq!(reaches(Some(&g), above, piece(160, 0, 170), 129), Ok(false));
+    // o mesmo com o pé dado em 0: o pé que conta é o chão do palco
+    let stale = piece(0, 0, 170);
+    assert_eq!(reaches(Some(&g), stale, piece(160, 0, 170), 130), Ok(true));
+    assert_eq!(reaches(Some(&g), stale, piece(160, 0, 170), 129), Ok(false));
     // longe no plano, a altura não salva
     assert_eq!(reaches(None, human, piece(151, 0, 170), 100), Ok(false));
     assert_eq!(reaches(None, human, piece(150, 0, 170), 100), Ok(true));
