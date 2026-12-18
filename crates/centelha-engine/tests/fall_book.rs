@@ -5,7 +5,7 @@
 use centelha_data::bestiary::Size;
 use centelha_engine::fall::{
     CUSHION_STEP_CM, CUSHION_STEP_DIFFICULTY, CushionRoll, FALL_DAMAGE_CEILING, FALL_TABLE,
-    cushion_cm, cushioned_damage, fall, size_damage, size_factor, table_damage,
+    cushion_cm, cushioned_damage, fall, landing_difficulty, size_damage, size_factor, table_damage,
 };
 
 #[allow(clippy::panic)]
@@ -314,4 +314,45 @@ fn the_damage_never_goes_down_with_the_height_nor_up_with_the_roll_or_the_size()
         fall(i32::MIN, CushionRoll::NotRolled, Size::Medium).damage,
         0
     );
+}
+
+#[test]
+fn the_landing_difficulty_is_the_book() {
+    let text = chapter();
+    // "Um Perito salta 6 metros e pousa de pé": o Perito supera 15
+    assert!(text.contains("Um Perito salta 6 metros e pousa de pé."));
+    assert_eq!(landing_difficulty(600, Size::Medium), Some(15));
+    // o exemplo de 10 m: o primeiro total sem dano é o 26, que supera 25
+    assert_eq!(landing_difficulty(1_000, Size::Medium), Some(25));
+    assert_eq!(landing_difficulty(999, Size::Medium), Some(20));
+    assert_eq!(landing_difficulty(1_000, Size::Small), Some(25));
+    assert_eq!(landing_difficulty(200, Size::Tiny), Some(5));
+    assert_eq!(landing_difficulty(199, Size::Colossal), None);
+    assert_eq!(landing_difficulty(30_000, Size::Minuscule), None);
+    assert_eq!(landing_difficulty(i32::MIN, Size::Medium), None);
+    assert_eq!(landing_difficulty(i32::MAX, Size::Medium), Some(53_687_090));
+}
+
+#[test]
+fn the_landing_difficulty_is_the_least_that_lands_clean() {
+    for h in (-50..=31_000).step_by(7) {
+        for size in Size::ALL {
+            let plain = fall(h, CushionRoll::NotRolled, size);
+            match landing_difficulty(h, size) {
+                None => assert_eq!(plain.damage, 0, "{h} cm, {size:?}"),
+                Some(d) => {
+                    assert_eq!(d % CUSHION_STEP_DIFFICULTY, 0);
+                    // superar dá 0 e de pé; igualar ainda machuca e deixa Caído
+                    assert_eq!(
+                        fall(h, rolled(d + 1), size).damage,
+                        0,
+                        "{h} cm, {size:?}, D{d}"
+                    );
+                    assert!(!fall(h, rolled(d + 1), size).prone);
+                    let at = fall(h, rolled(d), size);
+                    assert!(at.damage > 0 && at.prone, "{h} cm, {size:?}, D{d}");
+                }
+            }
+        }
+    }
 }
