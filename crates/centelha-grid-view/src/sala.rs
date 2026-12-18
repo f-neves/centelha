@@ -670,6 +670,63 @@ mod tests {
     }
 
     #[test]
+    fn the_cost_of_a_jump_down_a_ramp_is_the_cost_of_the_tick() {
+        use centelha_grid::tick::{Body, Field, Order, resolve_tick};
+        use std::collections::BTreeMap;
+        // um patamar a 6 m, uma rampa de 4 m no plano que desce a 4 m (27°) e, na ponta dela, a beira de 4 m até o
+        // chão: a rota anda a rampa (que devolve 50 cm, R78) e salta
+        let text = r#"{"version": 3, "nome": "Beira", "fonte": "Centelha", "licenca": "teste",
+            "largura": 2000, "altura": 1500,
+            "regioes": [{ "tipo": "piso", "pontos": [[0, 0], [700, 0], [700, 1500], [0, 1500]], "altura": 600 },
+                        { "tipo": "piso", "pontos": [[700, 0], [1100, 0], [1100, 1500], [700, 1500]],
+                          "rampa": { "de": [700, 790, 600], "ate": [1100, 790, 400] } }],
+            "muros": [], "beiras": []}"#;
+        let mut s = from_json(text, &arts(1)).expect("mapa");
+        s.pieces[0].cm = (500, 790);
+        let b = Board::new(&s);
+        let r = b.route_with(&s, 0, p(1300, 790), true).expect("rota");
+        assert_eq!(r.outcome, Outcome::Jump, "{}", b.ruler(&s, &r));
+        let cost = r.cost.expect("custo");
+        let g = b.ground().expect("chão");
+        assert_eq!(g.descent_gain(&r.points), 50_000);
+        assert_eq!(cost, r.length - 50_000);
+        let land = *r.points.last().expect("pouso");
+        // o Tick pousa com o passo do custo da tela, e não pousa com 1 cm a menos
+        let piece = &s.pieces[0];
+        let jump = r.jump.as_ref().expect("salto");
+        let walk = |speed: i32| {
+            let body = Body {
+                pos: p(500, 790),
+                radius: TOKEN_R_CM,
+                side: 0,
+                standing: true,
+                overhead_lift: 100,
+                reach: 100,
+                height: piece.tall_cm,
+                support: piece.support,
+            };
+            let order = Order::GoAlong {
+                path: jump.path[1..].to_vec(),
+                speed,
+                jump: true,
+            };
+            let field = Field {
+                walls: &[],
+                difficult: &[],
+                ground: Some(g),
+            };
+            resolve_tick(
+                &BTreeMap::from([(0, body)]),
+                &BTreeMap::from([(0, order)]),
+                field,
+            )[&0]
+        };
+        let speed = i32::try_from(cost.div_ceil(1000)).expect("passo");
+        assert_eq!(walk(speed), land);
+        assert_ne!(walk(speed - 1), land);
+    }
+
+    #[test]
     fn the_flyers_wear_the_band_of_the_engine() {
         use crate::elevation::{band, band_text};
         let s = scene(&arts(16)).expect("sala");
