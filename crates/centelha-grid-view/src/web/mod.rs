@@ -1715,11 +1715,19 @@ impl App {
             }
         };
         let _ = el.set_attribute("data-ok", ok);
+        // a régua longa (o salto com o dano, G012) não sai pela borda do canvas: o centro fica a meia largura dela
+        el.set_hidden(false);
+        let half = f64::from(el.offset_width()) * 0.5;
+        let px = if self.css.0 > 2.0 * half {
+            // max e min, e não clamp: o assert do clamp traz a formatação de f64 (uns 10 KB no pacote)
+            px.max(half).min(self.css.0 - half)
+        } else {
+            self.css.0 * 0.5
+        };
         let _ = el.style().set_property(
             "transform",
             &format!("translate({}px, {}px)", fixed(px, 0), fixed(py, 0)),
         );
-        el.set_hidden(false);
     }
 
     /// Um ponto do mundo em pixels CSS do canvas, como `[x,y]`, ou `null` fora da tela.
