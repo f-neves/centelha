@@ -22,6 +22,11 @@
 //! dele, que quem chama dá (`fraction_on_ground`; o número é do autor, GitLab 196). Um ponto da base só conta se,
 //! ali, o corpo da peça (do pé ao pé mais a altura) cruza a faixa do chão ao chão mais a altura da área. O degrau
 //! não barra a área: só o muro, como sem altura.
+//!
+//! Quem voa (R80, GitLab 196) fica a pelo menos 50 cm do chão e nunca é pego por área no chão, qualquer que seja a
+//! altura dela: só por volume. A área de contato (tremor, ácido, gelo, eletricidade) tem altura 0 e pega só quem
+//! toca o chão; a que pega acima do chão (fogo e lava, espinhos, frio intenso) vai a 50 cm, salvo quando a Arte
+//! disser outro número (GitLab 202).
 
 use std::cmp::Ordering;
 
@@ -30,6 +35,24 @@ use crate::geometry::{Dir, Point, REACH_MAX, Shape};
 use crate::ground::{Ground, Slope};
 use crate::rules::{AREA_FULL_ABOVE_MILLIS, AREA_HALF_ABOVE_MILLIS};
 use crate::sight::Sight;
+
+/// A altura da área de contato (R80, GitLab 196): tremor, ácido, gelo, eletricidade. Pega só quem toca o chão.
+pub const AREA_CONTACT_CM: i32 = 0;
+
+/// A altura padrão da área no chão que pega acima dele (R80, GitLab 202): fogo e lava, espinhos, frio intenso,
+/// até 50 cm, salvo quando a Arte disser outro número.
+pub const AREA_ABOVE_GROUND_CM: i32 = 50;
+
+/// O corpo da peça para a área no chão: o pé e a altura do corpo (cm) e se ela voa.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Standing {
+    /// O pé, em cm absolutos.
+    pub foot: i32,
+    /// A altura do corpo, em cm (com piso de 1 cm).
+    pub height: i32,
+    /// A peça voa: a área no chão não a pega (R80, GitLab 196).
+    pub flying: bool,
+}
 
 /// Pontos por lado da grade de amostra.
 const SAMPLES: i128 = 32;
@@ -262,19 +285,24 @@ struct Reach<'g> {
 ///   quem está de pé na rampa toca o chão da área mesmo com a altura 0. O corpo cruza a faixa se o pé não passa
 ///   do chão mais a altura da área e o topo alcança o chão.
 /// - Sem chão (`None`), o chão é 0 em todo ponto. O degrau não barra a área; o muro barra como em `fraction_seen`.
-/// - Com a altura 0, a área pega só o corpo que toca o chão. Mais altura nunca pega menos.
+/// - Com a altura 0 ([`AREA_CONTACT_CM`]), a área pega só o corpo que toca o chão. Mais altura nunca pega menos.
+/// - Quem voa (`body.flying`, R80, GitLab 196) dá 0, qualquer que seja a altura da área: área no chão não pega quem
+///   voa, só volume.
 ///
 /// Erro: `GridError::BadReach` se `area_height` sai de 0 a `REACH_MAX`.
 pub fn fraction_on_ground(
     base: Shape,
-    foot: i32,
-    height: i32,
+    body: Standing,
     area: Area,
     ground: Option<&Ground>,
     sight: Option<&Sight>,
     area_height: i32,
 ) -> Result<u32, GridError> {
     let area_height = i64::from(check_len(area_height)?);
+    if body.flying {
+        return Ok(0);
+    }
+    let Standing { foot, height, .. } = body;
     let ground = ground.filter(|g| !g.is_flat());
     let (a, b) = base.axis();
     let raised = ground.map_or(foot.max(0), |g| {
