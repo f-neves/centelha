@@ -1,6 +1,6 @@
 //! A janela no navegador: acha os elementos que a página já tem, preenche, abre e liga os botões.
 
-use std::cell::{Cell, RefCell};
+use std::cell::RefCell;
 use std::rc::Rc;
 
 use centelha_supabase::{
@@ -12,29 +12,10 @@ use wasm_bindgen::closure::Closure;
 use wasm_bindgen_futures::JsFuture;
 use web_sys::{Document, Element, Event, HtmlDialogElement, HtmlElement, HtmlInputElement};
 
+use super::busy::Busy;
 use super::{DONE_TITLE, changes, done_text, ids, list_html, subtitle, title};
 use crate::UNREACHABLE_TEXT;
 use crate::ui_dialog::{Dialog, open};
-
-thread_local! {
-    /// A janela está carregando, aberta ou gravando: outro clique não começa outra.
-    static BUSY: Cell<bool> = const { Cell::new(false) };
-}
-
-/// Solta a trava quando o fluxo acaba, por qualquer caminho.
-struct Busy;
-
-impl Busy {
-    fn take() -> Option<Self> {
-        (!BUSY.replace(true)).then_some(Self)
-    }
-}
-
-impl Drop for Busy {
-    fn drop(&mut self) {
-        BUSY.set(false);
-    }
-}
 
 /// O `uiAviso`.
 async fn notice(doc: &Document, title: &str, message: &str) {
