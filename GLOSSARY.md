@@ -87,6 +87,9 @@ Estado: **aprovado em 25/11/2026; é regra.** Identificador de termo do jogo sai
 | terreno alto | `high_ground` / `high_ground_cm` | | o −2 do livro; o desnível escala pela altura de quem defende (R73, A6); quem voa Rente não dá |
 | alcance com altura | `reaches` | | CB4: o plano de borda a borda, e a faixa do corpo mais o alcance cruzando a do alvo |
 | peça na visão com altura | `Viewer` | | centro, raio, pé e altura do corpo (CB3, fatia 5b) |
+| cobertura (a medida) | `Sight::cover` / `CoverReading` | | CB11: a fração coberta em milésimos, o nível e o aviso de limítrofe |
+| nível da cobertura (sem, parcial, pesada, total) | `CoverLevel` (`Open`, `Partial`, `Heavy`, `Total`) | | parcial +2 a partir de 30%, pesada +4 a partir de 70%; total só sem linha de visão |
+| limítrofe (cobertura) | `borderline` | | a menos de 5 pontos de um limite (`BORDERLINE_COVER_MILLIS`) |
 | o que o chão tapa (numa coluna) | `Shade` (`Clear`, `Below`, `Full`) | | `Ground::shade`: o limiar de altura abaixo do qual o chão tapa |
 | altura da peça caída | `lying_height` | | a menor entre largura, comprimento e altura (R73, A2) |
 | base e topo do muro | `with_heights`, `heights` | | `base` e `topo` no `mapa.json` versão 3 |
