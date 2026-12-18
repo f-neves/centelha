@@ -45,7 +45,8 @@ pub struct Spot {
     /// A peça que voa (G011): a altura do corpo e quanto o pé fica acima do chão, em cm (0: a de sempre, no chão).
     pub tall_cm: i32,
     pub fly_cm: i32,
-    /// O Tamanho, para o dano da queda (G012): Médio, e Miúdo nas que voam.
+    /// O Tamanho, para o dano da queda (G012): Médio, e Miúdo nas que voam. Aqui é dado da sala de teste; no jogo,
+    /// o Tamanho vem da ficha e do bestiário, nunca da altura do corpo em cm (não derive um do outro).
     pub size: Size,
 }
 
@@ -725,7 +726,10 @@ mod tests {
     fn the_jump_fall_comes_from_the_engine() {
         use crate::board::{fall_text, jump_fall};
         let f = jump_fall(1000, Size::Medium);
-        assert_eq!((f.fall.damage, f.fall.prone, f.landing), (22, true, Some(25)));
+        assert_eq!(
+            (f.fall.damage, f.fall.prone, f.landing),
+            (22, true, Some(25))
+        );
         assert_eq!(fall_text(f), "dano 22 · Caído · D25 pousa sem dano");
         let f = jump_fall(1000, Size::Small);
         assert_eq!((f.fall.damage, f.fall.prone), (11, true));

@@ -285,6 +285,8 @@ dependencies = [
 name = "centelha-grid-view"
 version = "0.1.0"
 dependencies = [
+ "centelha-data",
+ "centelha-engine",
  "centelha-grid",
  "glam",
  "js-sys",

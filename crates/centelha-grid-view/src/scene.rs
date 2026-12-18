@@ -147,7 +147,8 @@ pub struct Piece {
     pub support: Support,
     /// Quanto o pé fica acima do chão, em cm: 0 no chão; a peça que voa (G011) fica com o pé aí, parada.
     pub fly_cm: i32,
-    /// O Tamanho da postura atual: o fator do dano da queda (G012).
+    /// O Tamanho da postura atual: o fator do dano da queda (G012). Vem da ficha e do bestiário, nunca de
+    /// `tall_cm` ou `size_cm`.
     pub size: Size,
 }
 
