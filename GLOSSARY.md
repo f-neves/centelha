@@ -97,6 +97,8 @@ Estado: **aprovado em 25/11/2026; é regra.** Identificador de termo do jogo sai
 | cobertura (a medida) | `Sight::cover` / `CoverReading` | | CB11: a fração coberta em milésimos, o nível e o aviso de limítrofe |
 | nível da cobertura (sem, parcial, pesada, total) | `CoverLevel` (`Open`, `Partial`, `Heavy`, `Total`) | | parcial +2 a partir de 30%, pesada +4 a partir de 70%; total só sem linha de visão |
 | limítrofe (cobertura) | `borderline` | | a menos de 5 pontos de um limite (`BORDERLINE_COVER_MILLIS`) |
+| criatura no caminho (cobertura) | `Bystander` / `Sight::creature_cover` | | CB11, R80: o corpo e se está Caída; cobre até parcial, e a Caída não cobre |
+| cobertura com as criaturas | `Sight::cover_with_bystanders` | | R80: a maior entre a dos muros e chão e a das criaturas |
 | o que o chão tapa (numa coluna) | `Shade` (`Clear`, `Below`, `Full`) | | `Ground::shade`: o limiar de altura abaixo do qual o chão tapa |
 | altura da peça caída | `lying_height` | | a menor entre largura, comprimento e altura (R73, A2) |
 | base e topo do muro | `with_heights`, `heights` | | `base` e `topo` no `mapa.json` versão 3 |
