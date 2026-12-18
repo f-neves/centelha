@@ -5652,19 +5652,30 @@ async function checkGridDoors({ point, click, say, STATE, page }) {
   await page.eval("document.getElementById('grid-ver-jogador').click()");
   const player = await page.eval(STATE);
   const pressed = await page.eval("document.getElementById('grid-ver-jogador').getAttribute('aria-pressed')");
-  if (player.ver_jogador !== true || pressed !== 'true' || player.portas[2][5] !== false || player.portas[1][5] !== true || !(await revealOff())) say(`"Ver como jogador" não ligou o mapa dos jogadores: ${JSON.stringify({ ver: player.ver_jogador, aria: pressed, portas: player.portas, revelar_desligado: await revealOff() })}`);
+  if (player.ver_jogador !== true || pressed !== 'true' || !(await revealOff())) say(`"Ver como jogador" não ligou o mapa dos jogadores: ${JSON.stringify({ ver: player.ver_jogador, aria: pressed, revelar_desligado: await revealOff() })}`);
+  // como jogador, o estado só tem o que vem da versão dos jogadores: a janela e a porta 9, nenhuma secreta, e os
+  // 10 muros dela (o muro 0 inteiro no lugar da secreta), 8 que tapam
+  const playerDoors = '[[2,"janela",false,false,false,false],[9,"porta",true,false,false,true]]';
+  if (doorsOf(player) !== playerDoors || player.portas.some((d) => d[3] === true) || JSON.stringify(player.muros) !== '[10,8]') say(`como jogador, o estado mostra o que não é dos jogadores: ${JSON.stringify({ portas: player.portas, muros: player.muros })}`);
   const secret = await at(10);
   if (secret) await click(secret);
   if ((await page.eval(STATE)).portas_mudancas !== player.portas_mudancas) say('como jogador, o clique na porta secreta mudou as listas');
   await page.eval("document.getElementById('grid-ver-jogador').click()");
   const master = await page.eval(STATE);
-  if (master.ver_jogador !== false || (await revealOff())) say('desligado "Ver como jogador", a tela não voltou ao Mestre');
+  if (master.ver_jogador !== false || (await revealOff()) || doorsOf(master) !== start || JSON.stringify(master.muros) !== '[12,10]') say(`desligado "Ver como jogador", a tela não voltou ao Mestre: ${JSON.stringify({ ver: master.ver_jogador, portas: master.portas, muros: master.muros })}`);
   // revelar
   await page.eval("document.getElementById('grid-revelar').click()");
   const shown = await page.eval(STATE);
   if (shown.portas[2][4] !== true || !(await revealOff()) || shown.portas_mudancas !== master.portas_mudancas + 1) say(`o Revelar não revelou a porta secreta: ${JSON.stringify({ portas: shown.portas, revelar_desligado: await revealOff() })}`);
   // o pacote de depuração levou 579 ms no CI (o de release, menos de 200): o limite pega o refazer por quadro
   if (shown.portas_ms > 1500) say(`refazer as listas pelas portas levou ${shown.portas_ms} ms`);
+  // revelada, os jogadores veem a porta 10, comum (sem a marca de secreta), e os 12 muros
+  await page.eval("document.getElementById('grid-ver-jogador').click()");
+  const after = await page.eval(STATE);
+  const revealedDoors = '[[2,"janela",false,false,false,false],[9,"porta",true,false,false,true],[10,"porta",false,false,false,false]]';
+  if (doorsOf(after) !== revealedDoors || JSON.stringify(after.muros) !== '[12,10]') say(`revelada, a porta secreta não apareceu comum aos jogadores: ${JSON.stringify({ portas: after.portas, muros: after.muros })}`);
+  await page.eval("document.getElementById('grid-ver-jogador').click()");
+  if ((await page.eval(STATE)).ver_jogador !== false) say('a tela não voltou ao Mestre depois da revelação');
 }
 
 /**
