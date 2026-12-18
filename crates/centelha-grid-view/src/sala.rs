@@ -906,6 +906,9 @@ mod tests {
             s.pieces[9].cm = ((a.0 + z.0) / 2, (a.1 + z.1) / 2);
             s
         };
+        // o tabuleiro e a visão da cena nova, e não os da anterior
+        let b = Board::new(&s);
+        let v = Vision::new(&s, &b);
         let walls = wall_cover(&s, &b, v.sight(), 1, 12).expect("muros");
         assert_eq!(walls.level, CoverLevel::Heavy);
         // a peça 9 sozinha, sem os muros, cobre o alvo: ela está mesmo no caminho
