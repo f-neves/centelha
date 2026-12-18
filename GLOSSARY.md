@@ -71,6 +71,13 @@ Estado: **aprovado em 25/11/2026; é regra.** Identificador de termo do jogo sai
 | terreno difícil | `difficult` | | no Grid, polígono onde o passo custa o dobro |
 | Mapa (do Grid) | `Map` | | o `mapa.json`: regiões, muros e beiras, em centímetros |
 | beira (de plataforma) | `edge` | | no Grid, barra o caminho como muro de espessura 0; sem altura, não tapa |
+| abertura (porta ou janela, no Grid) | `Opening` (`OpeningKind::Door`, `Window`) | | `mapa.json` versão 4: um muro com `tipo`, `estado`, `secreta` e `quem_abre` (CB12) |
+| porta | `Door` / `"tipo": "porta"` | | fechada barra o caminho e tapa a visão; aberta não barra nada |
+| janela | `Window` / `"tipo": "janela"` | | barra o caminho e deixa passar a visão, aberta ou fechada |
+| porta secreta | `Opening::secret` / `"secreta"` | | começa fechada; na versão dos jogadores (`Map::for_players`) chega como muro comum |
+| estado da porta (aberta, fechada) | `DoorState` (`Open`, `Closed`) / `"estado"` | | o inicial vem do mapa, os da partida vêm da mesa |
+| quem abre (o Mestre, todos) | `Opener` (`Master`, `Everyone`) / `"quem_abre"` | | `"mestre"` ou `"todos"` |
+| versão dos jogadores (do mapa) | `Map::for_players`, `players_json` | | CB12: o que vai ao navegador do jogador, sem o que o Mestre esconde |
 | região (piso, terreno difícil) | `Region` (`Floor`, `Difficult`) | | polígono do mapa |
 | chão (com altura) | `Ground` | | no Grid, os níveis do chão; fora deles, altura 0 |
 | nível do chão | `GroundLevel` | | polígono com altura constante ou rampa; não confundir com `level` (o Nível de poder) |

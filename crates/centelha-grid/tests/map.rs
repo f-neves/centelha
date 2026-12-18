@@ -269,7 +269,7 @@ fn wrong_type() {
 #[test]
 fn version() {
     assert_eq!(
-        err(&small("", "", "").replace("\"version\": 1", "\"version\": 4")),
+        err(&small("", "", "").replace("\"version\": 1", "\"version\": 5")),
         MapError::Version
     );
     for v in ["0", "-1", "9223372036854775807"] {
@@ -279,7 +279,7 @@ fn version() {
         );
     }
     // a versão vem antes dos outros campos: uma versão nova pode ter campos novos
-    assert_eq!(err(r#"{"version": 4, "outro": true}"#), MapError::Version);
+    assert_eq!(err(r#"{"version": 5, "outro": true}"#), MapError::Version);
 }
 
 #[test]
