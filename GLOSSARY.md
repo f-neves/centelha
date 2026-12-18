@@ -93,7 +93,9 @@ Estado: **aprovado em 25/11/2026; é regra.** Identificador de termo do jogo sai
 | altura da queda | `fall_height` | | só a medida; o dano é do motor de regras |
 | apoio (bípede, quadrúpede, outro) | `Support` (`Biped`, `Quadruped`, `Other`) | | `corpo.apoio` da ficha de criatura |
 | custo da subida | `climb_cost` | | k vezes o que sobe; k = 2, ou 1,5 no quadrúpede (R74, R75) |
-| paredão | `steep` | | rampa acima de 45° na direção andada |
+| paredão | `steep` | | rampa acima de 45° subindo, ou acima de 60° descendo (R78), na direção andada |
+| ganho da descida | `descent_gain` | | R78: 0,25 × o que desce na rampa, até 0,25 × o plano |
+| teste da descida (Equilíbrio, na entrada da rampa) | `DescentCheck` (`descent_checks`) | | R78: Dificuldade 5 de 45° a 52°, 10 de 52° a 60° |
 | faixa de voo (no chão, Rente, No ar, Alto) | `FlightBand` (`Grounded`, `Low`, `Aloft`, `High`) | | CB10 (R73, A3): pela elevação do pé sobre o chão; cada faixa começa onde a de baixo acaba, e o número que a fecha ainda é dela |
 | Rente (o topo da faixa) | `low_band_cm` | | 2 m na referência, escalado pela altura de quem voa |
 | terreno alto | `high_ground` / `high_ground_cm` | | o −2 do livro; o desnível escala pela altura de quem defende (R73, A6); quem voa Rente não dá |

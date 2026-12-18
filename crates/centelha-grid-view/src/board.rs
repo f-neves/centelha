@@ -344,7 +344,11 @@ impl Board {
         };
         g.check_climb(body.0, points).map_err(Refusal::Climb)?;
         let climb = g.climb_cost(body.1, points);
-        Ok((cost.saturating_add(climb), climb))
+        // o custo do Tick: a descida pela rampa devolve passo (R78)
+        let cost = cost
+            .saturating_add(climb)
+            .saturating_sub(g.descent_gain(points));
+        Ok((cost, climb))
     }
 
     /// O ponto está em terreno difícil (pelo motor: a borda conta como dentro).
@@ -454,7 +458,8 @@ impl Board {
     }
 
     /// A rota do salto pelo caminho `path`, se o motor aceita saltar nele: até a beira andando, a queda e o pouso.
-    /// Os muros e as peças contam até o pouso; o custo é o do plano (descer não custa passo) mais o que sobe antes.
+    /// Os muros e as peças contam até o pouso; o custo é o do plano (a queda não custa passo) mais o que sobe antes,
+    /// menos o que a descida pela rampa devolve (R78), o mesmo do Tick.
     fn jump_route(&self, scene: &Scene, mover: usize, path: Vec<Point>) -> Option<Route> {
         let g = self.ground.as_ref()?;
         let piece = scene.pieces.get(mover)?;
@@ -464,11 +469,15 @@ impl Board {
         let tokens = self.tokens(scene, mover);
         let cost = check_path(TOKEN_R_CM, &walked, &self.walls, &tokens, &self.difficult).ok()?;
         let climb = g.climb_cost(piece.support, &walked);
+        // o custo do Tick: a descida pela rampa antes da beira devolve passo (R78)
+        let cost = cost
+            .saturating_add(climb)
+            .saturating_sub(g.descent_gain(&walked));
         Some(Route {
             mover,
             length: length(&walked),
             points: walked,
-            cost: Some(cost.saturating_add(climb)),
+            cost: Some(cost),
             climb,
             outcome: Outcome::Jump,
             jump: Some(Jump {

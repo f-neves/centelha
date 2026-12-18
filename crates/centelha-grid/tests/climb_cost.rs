@@ -164,7 +164,7 @@ fn a_step_costs_k_times_its_height() {
 
 #[test]
 fn steeper_than_forty_five_degrees_is_a_wall() {
-    // 150 cm em 1 m: paredão subindo e descendo, para todos
+    // 150 cm em 1 m: paredão subindo, para todos; descendo, passa (até 60°, com teste, R78)
     let g = Ground::new(vec![ramp_x(100, 200, 0, 150)]);
     assert_eq!(
         g.check_climb(170, &[p(0, 100), p(300, 100)]),
@@ -174,11 +174,14 @@ fn steeper_than_forty_five_degrees_is_a_wall() {
             steep: true
         })
     );
+    assert_eq!(g.check_climb(1000, &[p(300, 100), p(0, 100)]), Ok(()));
+    // 180 cm em 1 m (mais que √3): paredão descendo também
+    let wall = Ground::new(vec![ramp_x(100, 200, 0, 180)]);
     assert_eq!(
-        g.check_climb(1000, &[p(300, 100), p(0, 100)]),
+        wall.check_climb(1000, &[p(300, 100), p(0, 100)]),
         Err(ClimbRefusal {
             segment: 0,
-            rise: -150,
+            rise: -180,
             steep: true
         })
     );
@@ -398,7 +401,8 @@ proptest! {
         }
         let g = Ground::new(levels);
         let path = [p(a.0, a.1), p(b.0, b.1)];
-        let need = length_millis(b.0 - a.0, b.1 - a.1) + g.climb_cost(support, &path);
+        let need = length_millis(b.0 - a.0, b.1 - a.1) + g.climb_cost(support, &path)
+            - g.descent_gain(&path);
         let free = g.check_climb(height, &path).is_ok();
         let top = i32::try_from(need / 1000 + 2).unwrap_or(i32::MAX);
         let mut before = p(a.0, a.1);
