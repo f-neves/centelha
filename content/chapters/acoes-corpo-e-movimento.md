@@ -226,7 +226,7 @@ Havendo borda, telhado, galho ou corda ao alcance, existe uma **primeira** Refle
 
 ### Recobrar o voo · Reflexiva
 
-Esta Reflexiva vale para quem perdeu o voo, ainda tem as asas ou o poder ativos e **pode agir**. A jogada é **Destreza + Voo** contra **Dificuldade 10**, o espelho do Amortecer. Passando, **a queda não acontece** e o personagem fica pairando. Falhando, cai pela tabela. Quem está Atordoado, Paralisado, Imobilizado ou Inconsciente não rola: só cai.
+Esta Reflexiva vale para quem perdeu o voo, ainda tem as asas ou o poder ativos e **pode agir**. A jogada é **Destreza + Voo** contra **Dificuldade 10**. Passando, **a queda não acontece** e o personagem fica pairando. Falhando, cai pela tabela. Quem está Atordoado, Paralisado, Imobilizado ou Inconsciente não rola: só cai.
 
 ## Feito de força
 

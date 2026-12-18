@@ -446,6 +446,26 @@
         ]
       },
       {
+        "at": 117,
+        "questions": [
+          "R77"
+        ],
+        "before": [
+          {
+            "k": "p",
+            "c": "",
+            "t": "Esta Reflexiva vale para quem perdeu o voo, ainda tem as asas ou o poder ativos e \u0001pode agir\u0001. A jogada é \u0001Destreza + Voo\u0001 contra \u0001Dificuldade 10\u0001, o espelho do Amortecer. Passando, \u0001a queda não acontece\u0001 e o personagem fica pairando. Falhando, cai pela tabela. Quem está Atordoado, Paralisado, Imobilizado ou Inconsciente não rola: só cai."
+          }
+        ],
+        "after": [
+          {
+            "k": "p",
+            "c": "",
+            "t": "Esta Reflexiva vale para quem perdeu o voo, ainda tem as asas ou o poder ativos e \u0001pode agir\u0001. A jogada é \u0001Destreza + Voo\u0001 contra \u0001Dificuldade 10\u0001. Passando, \u0001a queda não acontece\u0001 e o personagem fica pairando. Falhando, cai pela tabela. Quem está Atordoado, Paralisado, Imobilizado ou Inconsciente não rola: só cai."
+          }
+        ]
+      },
+      {
         "at": 158,
         "questions": [
           191
