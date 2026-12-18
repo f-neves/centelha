@@ -1,10 +1,14 @@
 //! CB7 com o chão (5d-1; R80, GitLab 197): a área no chão acompanha o chão de cada ponto e pega até a altura que
-//! quem chama dá (GitLab 196, ainda com o autor; aqui 200 cm, a recomendada). Os casos da tarefa à mão; depois as
-//! propriedades.
+//! quem chama dá (aqui 200 cm, e 0 e 50 cm nos casos do contato e do fogo, GitLab 196 e 202). Quem voa nunca é
+//! pego. Os casos da tarefa à mão; depois as propriedades.
 
 use proptest::prelude::*;
 
-use centelha_grid::area::{Area, fraction_inside, fraction_on_ground, fraction_seen};
+use centelha_grid::area::{
+    AREA_ABOVE_GROUND_CM, AREA_CONTACT_CM, Area, Standing, fraction_inside, fraction_on_ground,
+    fraction_seen,
+};
+use centelha_grid::elevation::FLY_MIN_CM;
 use centelha_grid::ground::{Ground, GroundLevel, Slope};
 use centelha_grid::path::Wall;
 use centelha_grid::sight::Sight;
@@ -45,8 +49,19 @@ fn step() -> Ground {
 
 /// A fração da base de raio 25 em `(x, y)`, com o pé e a altura do corpo dados, na Explosão, com a altura `h`.
 fn hit(g: Option<&Ground>, x: i32, y: i32, foot: i32, h: i32) -> u32 {
-    fraction_on_ground(base(x, y, 25), foot, 170, burst(), g, None, h)
-        .unwrap_or_else(|_| bad("fração"))
+    fraction_on_ground(
+        base(x, y, 25),
+        Standing {
+            foot,
+            height: 170,
+            flying: false,
+        },
+        burst(),
+        g,
+        None,
+        h,
+    )
+    .unwrap_or_else(|_| bad("fração"))
 }
 
 #[test]
@@ -67,8 +82,19 @@ fn each_point_takes_the_floor_of_the_nearest_centimetre() {
     // a base de raio 16 em x = 0 tem as colunas da amostra nos meios centímetros (de -15,5 a 15,5): a de -0,5
     // arredonda para 0, a borda do degrau, e conta; por isso passa da metade
     let g = step();
-    let f = fraction_on_ground(base(0, 200, 16), 300, 170, burst(), Some(&g), None, H)
-        .unwrap_or_else(|_| bad("fração"));
+    let f = fraction_on_ground(
+        base(0, 200, 16),
+        Standing {
+            foot: 300,
+            height: 170,
+            flying: false,
+        },
+        burst(),
+        Some(&g),
+        None,
+        H,
+    )
+    .unwrap_or_else(|_| bad("fração"));
     assert!(f > 500 && f < 600, "{f}");
 }
 
@@ -79,17 +105,50 @@ fn a_long_base_stands_on_the_highest_end() {
     let g = step();
     let horse = Shape::capsule(p(-100, 0), p(100, 0), 20).unwrap_or_else(|_| bad("base"));
     assert_eq!(
-        fraction_on_ground(horse, 0, 170, burst(), Some(&g), None, 300),
+        fraction_on_ground(
+            horse,
+            Standing {
+                foot: 0,
+                height: 170,
+                flying: false
+            },
+            burst(),
+            Some(&g),
+            None,
+            300
+        ),
         Ok(1000)
     );
     let back = Shape::capsule(p(100, 0), p(-100, 0), 20).unwrap_or_else(|_| bad("base"));
     assert_eq!(
-        fraction_on_ground(back, 0, 170, burst(), Some(&g), None, 300),
+        fraction_on_ground(
+            back,
+            Standing {
+                foot: 0,
+                height: 170,
+                flying: false
+            },
+            burst(),
+            Some(&g),
+            None,
+            300
+        ),
         Ok(1000)
     );
     // com 2 m, a parte de baixo fica fora (o pé a 3 m passa do chão mais 2 m)
-    let half = fraction_on_ground(horse, 0, 170, burst(), Some(&g), None, H)
-        .unwrap_or_else(|_| bad("fração"));
+    let half = fraction_on_ground(
+        horse,
+        Standing {
+            foot: 0,
+            height: 170,
+            flying: false,
+        },
+        burst(),
+        Some(&g),
+        None,
+        H,
+    )
+    .unwrap_or_else(|_| bad("fração"));
     assert!(half > 400 && half < 600, "{half}");
 }
 
@@ -99,8 +158,19 @@ fn the_part_of_the_base_under_a_higher_floor_needs_the_body_to_reach_it() {
     // chega a 300 cm conta
     let g = step();
     let at = |height| {
-        fraction_on_ground(base(-10, 0, 25), 0, height, burst(), Some(&g), None, H)
-            .unwrap_or_else(|_| bad("fração"))
+        fraction_on_ground(
+            base(-10, 0, 25),
+            Standing {
+                foot: 0,
+                height,
+                flying: false,
+            },
+            burst(),
+            Some(&g),
+            None,
+            H,
+        )
+        .unwrap_or_else(|_| bad("fração"))
     };
     assert_eq!(at(300), 1000);
     let short = at(299);
@@ -113,11 +183,55 @@ fn the_part_of_the_base_under_a_higher_floor_needs_the_body_to_reach_it() {
         GroundLevel::new(rect(-30, -40, -20, 40), Slope::Flat(400)),
     ]);
     let at = |height| {
-        fraction_on_ground(base(-10, 0, 25), 0, height, burst(), Some(&pillar), None, H)
-            .unwrap_or_else(|_| bad("fração"))
+        fraction_on_ground(
+            base(-10, 0, 25),
+            Standing {
+                foot: 0,
+                height,
+                flying: false,
+            },
+            burst(),
+            Some(&pillar),
+            None,
+            H,
+        )
+        .unwrap_or_else(|_| bad("fração"))
     };
     assert!(at(300) > at(299), "{} {}", at(300), at(299));
     assert!(at(300) < 1000);
+}
+
+#[test]
+fn whoever_flies_is_never_caught_by_an_area_on_the_ground() {
+    // R80 (GitLab 196): quem voa fica a pelo menos 50 cm do chão, e nenhuma área no chão o pega, qualquer que seja a
+    // altura dela: só volume
+    assert_eq!(
+        (FLY_MIN_CM, AREA_CONTACT_CM, AREA_ABOVE_GROUND_CM),
+        (50, 0, 50)
+    );
+    let g = step();
+    let fly = |foot: i32, h: i32, flying: bool, ground: Option<&Ground>| {
+        let body = Standing {
+            foot,
+            height: 170,
+            flying,
+        };
+        fraction_on_ground(base(-150, 0, 25), body, burst(), ground, None, h)
+    };
+    for h in [0, AREA_ABOVE_GROUND_CM, H, 100_000] {
+        assert_eq!(fly(FLY_MIN_CM, h, true, Some(&g)), Ok(0), "{h}");
+        assert_eq!(fly(0, h, true, None), Ok(0), "{h}");
+    }
+    // sem voar, o mesmo corpo a 50 cm cai no fogo (a borda conta) e não no contato
+    assert_eq!(fly(FLY_MIN_CM, AREA_ABOVE_GROUND_CM, false, None), Ok(1000));
+    assert_eq!(
+        fly(FLY_MIN_CM + 1, AREA_ABOVE_GROUND_CM, false, None),
+        Ok(0)
+    );
+    assert_eq!(fly(FLY_MIN_CM, AREA_CONTACT_CM, false, None), Ok(0));
+    assert_eq!(fly(0, AREA_CONTACT_CM, false, None), Ok(1000));
+    // quem voa e passa altura errada continua com o erro
+    assert_eq!(fly(FLY_MIN_CM, -1, true, None), Err(GridError::BadReach));
 }
 
 #[test]
@@ -156,9 +270,31 @@ fn height_zero_takes_only_who_touches_the_floor() {
     assert_eq!(hit(None, -150, 0, 0, 0), 1000);
     assert_eq!(hit(None, -150, 0, 1, 0), 0);
     // o pé abaixo do chão sobe ao chão (0, sem chão), e a altura do corpo tem piso de 1 cm
-    let sunk = fraction_on_ground(base(-150, 0, 25), -40, 1, burst(), None, None, 0);
+    let sunk = fraction_on_ground(
+        base(-150, 0, 25),
+        Standing {
+            foot: -40,
+            height: 1,
+            flying: false,
+        },
+        burst(),
+        None,
+        None,
+        0,
+    );
     assert_eq!(sunk, Ok(1000));
-    let flat = fraction_on_ground(base(-150, 0, 25), 0, -5, burst(), None, None, 0);
+    let flat = fraction_on_ground(
+        base(-150, 0, 25),
+        Standing {
+            foot: 0,
+            height: -5,
+            flying: false,
+        },
+        burst(),
+        None,
+        None,
+        0,
+    );
     assert_eq!(flat, Ok(1000));
     // na rampa o chão exato a x = -151 é 74,5 cm, e quem está de pé ali (pé em 75) toca o chão da área
     let ramp = Ground::new(vec![GroundLevel::new(
@@ -170,8 +306,20 @@ fn height_zero_takes_only_who_touches_the_floor() {
             z_to: 100,
         },
     )]);
-    let point =
-        |foot, h| fraction_on_ground(base(-151, 0, 0), foot, 170, burst(), Some(&ramp), None, h);
+    let point = |foot, h| {
+        fraction_on_ground(
+            base(-151, 0, 0),
+            Standing {
+                foot,
+                height: 170,
+                flying: false,
+            },
+            burst(),
+            Some(&ramp),
+            None,
+            h,
+        )
+    };
     assert_eq!(point(0, 0), Ok(1000));
     assert_eq!(point(75, 0), Ok(1000));
     assert_eq!(point(76, 0), Ok(0));
@@ -186,18 +334,51 @@ fn the_wall_still_blocks_and_the_height_is_checked() {
     let b = base(-150, 0, 25);
     assert_eq!(fraction_seen(b, burst(), &sight), 0);
     assert_eq!(
-        fraction_on_ground(b, 0, 170, burst(), None, Some(&sight), H),
+        fraction_on_ground(
+            b,
+            Standing {
+                foot: 0,
+                height: 170,
+                flying: false
+            },
+            burst(),
+            None,
+            Some(&sight),
+            H
+        ),
         Ok(0)
     );
     // do lado de cá, o mesmo que sem altura
     let front = base(150, 0, 25);
     assert_eq!(
-        fraction_on_ground(front, 0, 170, burst(), None, Some(&sight), H),
+        fraction_on_ground(
+            front,
+            Standing {
+                foot: 0,
+                height: 170,
+                flying: false
+            },
+            burst(),
+            None,
+            Some(&sight),
+            H
+        ),
         Ok(fraction_seen(front, burst(), &sight))
     );
     // a altura fora de 0 a REACH_MAX
     assert_eq!(
-        fraction_on_ground(b, 0, 170, burst(), None, None, -1),
+        fraction_on_ground(
+            b,
+            Standing {
+                foot: 0,
+                height: 170,
+                flying: false
+            },
+            burst(),
+            None,
+            None,
+            -1
+        ),
         Err(GridError::BadReach)
     );
 }
@@ -258,7 +439,7 @@ proptest! {
         g in ground(), x in coord(), y in coord(), r in 0..80i32, foot in -100..800i32,
         height in 1..300i32, h in 0..600i32,
     ) {
-        let got = fraction_on_ground(base(x, y, r), foot, height, burst(), g.as_ref(), None, h);
+        let got = fraction_on_ground(base(x, y, r), Standing { foot, height, flying: false }, burst(), g.as_ref(), None, h);
         prop_assert_eq!(got, Ok(oracle(g.as_ref(), x, y, r, foot, height, h)));
     }
 
@@ -269,7 +450,7 @@ proptest! {
     ) {
         let b = base(x, y, r);
         let at = |h| {
-            fraction_on_ground(b, foot, height, burst(), g.as_ref(), None, h)
+            fraction_on_ground(b, Standing { foot, height, flying: false }, burst(), g.as_ref(), None, h)
                 .unwrap_or_else(|_| bad("fração"))
         };
         prop_assert!(at(h + more) >= at(h));
@@ -282,7 +463,7 @@ proptest! {
         // sem chão e de pé no chão, a altura não muda nada
         let b = base(x, y, r);
         prop_assert_eq!(
-            fraction_on_ground(b, 0, height, burst(), None, None, h),
+            fraction_on_ground(b, Standing { foot: 0, height, flying: false }, burst(), None, None, h),
             Ok(fraction_inside(b, burst()))
         );
     }
@@ -293,7 +474,7 @@ proptest! {
         height in 1..300i32, h in 0..600i32,
     ) {
         let b = base(x, y, r);
-        let got = fraction_on_ground(b, foot, height, burst(), g.as_ref(), None, h)
+        let got = fraction_on_ground(b, Standing { foot, height, flying: false }, burst(), g.as_ref(), None, h)
             .unwrap_or_else(|_| bad("fração"));
         prop_assert!(got <= fraction_inside(b, burst()));
     }

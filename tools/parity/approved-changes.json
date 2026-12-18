@@ -231,6 +231,26 @@
         ]
       },
       {
+        "at": 54,
+        "questions": [
+          "R80"
+        ],
+        "before": [
+          {
+            "k": "tr",
+            "c": "",
+            "t": "\u0001\u0001Rente\u0001\u0001 | \u0001voando colado ao chão ou a uma superfície\u0001 | \u0001todo mundo, como no corpo a corpo. O alvo no chão não sofre a penalidade de terreno alto contra quem voa Rente\u0001"
+          }
+        ],
+        "after": [
+          {
+            "k": "tr",
+            "c": "",
+            "t": "\u0001\u0001Rente\u0001\u0001 | \u0001voando baixo, a pelo menos 50 cm do chão ou de uma superfície\u0001 | \u0001todo mundo, como no corpo a corpo. O alvo no chão não sofre a penalidade de terreno alto contra quem voa Rente\u0001"
+          }
+        ]
+      },
+      {
         "at": 55,
         "questions": [
           "R79"
@@ -271,6 +291,38 @@
               [
                 "Alcance do corpo a corpo",
                 "regras/combate#alcance-do-corpo-a-corpo"
+              ]
+            ]
+          }
+        ]
+      },
+      {
+        "at": 62,
+        "questions": [
+          "R80"
+        ],
+        "before": [
+          {
+            "k": "li",
+            "c": "",
+            "t": "\u0001Arte contra quem voa\u0001: a regra de área e volume está em \u0001Combate\u0001: a área no chão não pega quem voa acima, o volume pega quem está dentro.",
+            "l": [
+              [
+                "Combate",
+                "regras/combate#contra-area"
+              ]
+            ]
+          }
+        ],
+        "after": [
+          {
+            "k": "li",
+            "c": "",
+            "t": "\u0001Arte contra quem voa\u0001: a regra de área e volume está em \u0001Combate\u0001: a área no chão não pega quem voa, em nenhuma faixa, e o volume pega quem está dentro.",
+            "l": [
+              [
+                "Combate",
+                "regras/combate#contra-area"
               ]
             ]
           }
@@ -1928,6 +1980,38 @@
             "k": "li",
             "c": "",
             "t": "\u0001Esquiva\u0001: com a habilidade Esquiva, mais a mobilidade do terreno. Sai da frente."
+          }
+        ]
+      },
+      {
+        "at": 262,
+        "questions": [
+          "R80"
+        ],
+        "before": [
+          {
+            "k": "p",
+            "c": "",
+            "t": "\u0001Área e volume, e quem voa.\u0001 Há efeito de \u0001área\u0001 (no chão: a bola, o cone, a linha, o sopro) e efeito de \u0001volume\u0001 (com altura: o muro, a coluna, a cúpula). Quem está na área é afetado, mas se a área é no chão e a criatura está \u0001acima\u0001 do efeito, ela não é afetada. Se o efeito é um volume e a criatura, voando ou não, está \u0001dentro\u0001 dele, é afetada normalmente. A fronteira entre estar “acima” e estar “dentro” é do Mestre, sem medida. A Arte mirada continua pela jogada de Percepção + Acerto Arcano. Ver \u0001Voar\u0001.",
+            "l": [
+              [
+                "Voar",
+                "regras/acoes-corpo-e-movimento#voar"
+              ]
+            ]
+          }
+        ],
+        "after": [
+          {
+            "k": "p",
+            "c": "",
+            "t": "\u0001Área e volume, e quem voa.\u0001 Há efeito de \u0001área\u0001 (no chão: a bola, o cone, a linha, o sopro) e efeito de \u0001volume\u0001 (com altura: o muro, a coluna, a cúpula). A área de \u0001contato\u0001 (tremor, ácido, gelo, eletricidade) pega só quem toca o chão. A área que \u0001pega acima\u0001 do chão (fogo e lava, espinhos, frio intenso) vai até \u000150 cm\u0001 acima dele, salvo quando a Arte disser outro número. \u0001Quem voa não é pego por área no chão\u0001, em nenhuma altura: quem voa fica a pelo menos 50 cm do chão. Se o efeito é um volume e a criatura, voando ou não, está \u0001dentro\u0001 dele, é afetada normalmente. Sem tabuleiro, o Mestre diz quem toca o chão e quem está dentro do volume. A Arte mirada continua pela jogada de Percepção + Acerto Arcano. Ver \u0001Voar\u0001.",
+            "l": [
+              [
+                "Voar",
+                "regras/acoes-corpo-e-movimento#voar"
+              ]
+            ]
           }
         ]
       },
