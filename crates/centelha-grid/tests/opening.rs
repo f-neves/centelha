@@ -628,7 +628,7 @@ fn secret_door(x0: i32, x1: i32) -> String {
         .replace("[600, 500]", &format!("[{x1}, 500]"))
 }
 
-/// Os casos que o Grid-RS pediu para a junção: duas portas secretas seguidas, o canto e o T, a porta à vista
+/// Os casos da junção: duas portas secretas seguidas, o canto e o T, a porta à vista
 /// ao lado, e três muros na mesma ponta (vale a ordem do arquivo).
 #[test]
 fn the_join_handles_chains_corners_public_doors_and_ties() {
