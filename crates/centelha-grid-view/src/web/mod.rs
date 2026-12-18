@@ -351,7 +351,7 @@ pub fn start() {
     } else {
         // A sala de teste (G008): o mapa do motor; o mapa quebrado só para a prova da mensagem.
         let text = if cfg.stage == Stage::Broken {
-            sala::MAP_JSON.replace("\"tapa\": false", "\"tapa\": 0")
+            sala::MAP_JSON.replace("\"tapa\": true", "\"tapa\": 0")
         } else {
             sala::MAP_JSON.to_owned()
         };
