@@ -41,6 +41,7 @@ use centelha_grid::map::OpeningKind;
 use crate::doors::{Door, Doors};
 use crate::elevation;
 use crate::ids;
+use crate::json;
 use crate::math::Vec3;
 use crate::num::fixed;
 use crate::pick::{Hit, pick};
@@ -1956,147 +1957,241 @@ impl App {
     }
 
     fn state(&mut self) -> String {
+        // aos pedaços, sem `format!` (G022): o mesmo texto de antes, campo a campo e na mesma ordem
         let t = self.times;
-        let opt = |v: Option<f64>| v.map_or_else(|| "null".to_owned(), |v| fixed(v, 1));
-        let rect = self.card_rect.map_or_else(
-            || "null".to_owned(),
-            |[x, y, w, h]| {
-                format!(
-                    "{{\"x\":{},\"y\":{},\"w\":{},\"h\":{}}}",
-                    fixed(x, 2),
-                    fixed(y, 2),
-                    fixed(w, 2),
-                    fixed(h, 2)
-                )
-            },
-        );
+        let mut s = String::with_capacity(4096);
+        let o = &mut s;
+        o.push('{');
+        json::key(o, "quadros");
+        json::put(o, self.stats.frames);
+        json::key(o, "chamadas");
+        json::put(o, self.stats.calls);
+        json::key(o, "desenhos");
+        json::put(o, self.stats.draws);
+        json::key(o, "cpu_ms");
+        o.push_str(&fixed(self.stats.cpu_ms, 2));
+        json::key(o, "perdido");
+        json::put(o, self.r.is_none());
+        json::key(o, "mapa");
+        json::put(o, t.map_full.is_some() || self.map_src.is_empty());
+        json::key(o, "artes");
+        json::put(o, t.arts_full.is_some());
+        for (k, v) in [
+            ("primeiro_quadro_ms", t.first_frame),
+            ("mapa_ms", t.map_full),
+            ("artes_ms", t.arts_full),
+            ("restaurado_ms", t.restored_ms),
+        ] {
+            json::key(o, k);
+            match v {
+                Some(v) => o.push_str(&fixed(v, 1)),
+                None => o.push_str("null"),
+            }
+        }
+        json::key(o, "qualidade");
+        json::put(o, self.quality);
+        json::key(o, "largura");
+        json::put(o, self.size.0);
+        json::key(o, "altura");
+        json::put(o, self.size.1);
+        json::key(o, "pecas");
+        json::put(o, self.scene.pieces.len());
+        json::key(o, "camada");
+        json::put(o, self.cfg.layer);
         let (tex, buf) = self
             .r
             .as_ref()
             .map_or((0.0, 0.0), |r| (r.bytes_tex, r.bytes_buf));
-        let route = self.route.as_ref().map_or_else(
-            || "null".to_owned(),
-            |r| {
-                let outcome = match r.outcome {
-                    board::Outcome::Ok => "ok",
-                    board::Outcome::Over => "passa",
-                    board::Outcome::Refused(_) => "recusado",
-                    board::Outcome::NoRoom(_) => "sem_lugar",
-                    board::Outcome::NoPath => "sem_caminho",
-                    board::Outcome::Climb(_) => "subida_recusada",
-                    board::Outcome::Jump => "salto",
-                };
-                let jump = r.jump.as_ref().map_or_else(
-                    || "null".to_owned(),
-                    |j| {
-                        format!(
-                            "{{\"queda\":{},\"ar\":{},\"recuperacao\":{},\"interrompe\":{},\"despenca\":[{},{},{}],\"dificuldade\":{},\"dados\":{},\"fixo\":{},\"sem_dano\":{},\"pouso\":[{},{}],\"beira\":[{},{}]}}",
-                            j.down.height,
-                            j.fall.air,
-                            j.fall.recovery,
-                            j.fall.interrupts,
-                            j.fall.plummet.damage.dice,
-                            j.fall.plummet.damage.flat,
-                            j.fall.plummet.prone,
-                            j.fall
-                                .difficulty
-                                .map_or_else(|| "null".to_owned(), |d| d.to_string()),
-                            j.fall.damage.dice,
-                            j.fall.damage.flat,
-                            j.fall
-                                .clean
-                                .map_or_else(|| "null".to_owned(), |d| d.to_string()),
-                            j.down.land.x(),
-                            j.down.land.y(),
-                            j.down.edge.x(),
-                            j.down.edge.y()
-                        )
-                    },
-                );
-                let last = r
-                    .points
-                    .last()
-                    .map_or_else(|| "null".to_owned(), |p| format!("[{},{}]", p.x(), p.y()));
-                format!(
-                    "{{\"resultado\":\"{outcome}\",\"pontos\":{},\"ate\":{last},\"comprimento\":{},\"custo\":{},\"subida\":{},\"salto\":{jump},\"regua\":\"{}\"}}",
-                    r.points.len(),
-                    r.length,
-                    r.cost.map_or_else(|| "null".to_owned(), |c| c.to_string()),
-                    r.climb,
-                    self.board.ruler(&self.scene, r).replace('"', "'")
-                )
-            },
-        );
-        let side = self.side.map_or_else(
-            || "null".to_owned(),
-            |s| format!("\"{}\"", board::side_text(s)),
-        );
-        let cms = self
-            .scene
-            .pieces
-            .iter()
-            .map(|p| format!("[{},{}]", p.cm.0, p.cm.1))
-            .collect::<Vec<_>>()
-            .join(",");
-        let dirs = self
-            .scene
-            .pieces
-            .iter()
-            .map(|p| format!("[{},{}]", p.dir.0, p.dir.1))
-            .collect::<Vec<_>>()
-            .join(",");
-        let fita = fita::with_fita(|f| f.state()).unwrap_or_else(|| "null".to_owned());
+        json::key(o, "textura_bytes");
+        o.push_str(&fixed(tex, 0));
+        json::key(o, "buffer_bytes");
+        o.push_str(&fixed(buf, 0));
+        json::key(o, "cartao");
+        match self.card_rect {
+            None => o.push_str("null"),
+            Some(r) => {
+                o.push('{');
+                for (k, v) in ["x", "y", "w", "h"].into_iter().zip(r) {
+                    json::key(o, k);
+                    o.push_str(&fixed(v, 2));
+                }
+                o.push('}');
+            }
+        }
+        json::key(o, "selecionada");
+        json::opt(o, self.scene.selected);
+        json::key(o, "sob_o_ponteiro");
+        json::opt(o, self.scene.hovered);
+        json::key(o, "software");
+        json::put(o, self.software);
+        json::key(o, "inicio");
+        o.push('[');
+        json::list(o, t.start, |o, v| o.push_str(&fixed(v, 1)));
+        o.push(']');
+        json::key(o, "rota");
+        match self.route.as_ref() {
+            None => o.push_str("null"),
+            Some(r) => self.route_state(o, r),
+        }
+        json::key(o, "lado");
+        match self.side {
+            None => o.push_str("null"),
+            Some(side) => json::quoted(o, board::side_text(side)),
+        }
+        json::key(o, "andando");
+        json::put(o, self.anim.is_some());
+        json::key(o, "ordens");
+        json::put(o, self.orders);
+        json::key(o, "pecas_cm");
+        o.push('[');
+        json::list(o, &self.scene.pieces, |o, p| json::pair(o, p.cm.0, p.cm.1));
+        o.push(']');
+        json::key(o, "pecas_dir");
+        o.push('[');
+        json::list(o, &self.scene.pieces, |o, p| {
+            json::pair(o, p.dir.0, p.dir.1)
+        });
+        o.push(']');
+        json::key(o, "rota_ms");
+        o.push('[');
+        o.push_str(&fixed(self.route_ms.0, 2));
+        o.push(',');
+        o.push_str(&fixed(self.route_ms.1, 2));
+        o.push(']');
+        json::key(o, "tick");
+        json::put(o, fita::with_fita(|f| f.fita.clock().tick()).unwrap_or(0));
+        json::key(o, "planos");
+        o.push('[');
         let plans = self
             .plans
             .iter()
             .enumerate()
-            .filter_map(|(i, p)| Some((i, p.as_ref()?)))
-            .map(|(i, p)| {
-                let what = match p {
-                    Plan::Go(rest) | Plan::Jump(rest) => format!(
-                        "\"pontos\":[{}]",
-                        rest.iter()
-                            .map(|q| format!("[{},{}]", q.x(), q.y()))
-                            .collect::<Vec<_>>()
-                            .join(",")
-                    ),
-                    Plan::Approach(t) | Plan::Follow(t) => format!("\"alvo\":{t}"),
-                };
-                format!("{{\"peca\":{i},\"tipo\":\"{}\",{what}}}", p.kind())
-            })
-            .collect::<Vec<_>>()
-            .join(",");
-        let bodies = self
-            .scene
-            .pieces
-            .iter()
-            .map(|p| {
-                format!(
-                    "[{},{},{},{},{},{}]",
-                    p.side,
-                    u8::from(p.standing),
-                    p.lift,
-                    p.reach,
-                    p.body_height(),
-                    match p.support {
-                        Support::Biped => 0,
-                        Support::Quadruped => 1,
-                        Support::Other => 2,
-                    }
-                )
-            })
-            .collect::<Vec<_>>()
-            .join(",");
-        let flags = |side: u32| {
-            self.vision
-                .seen_by(side)
-                .iter()
-                .map(|&v| if v { "1" } else { "0" })
-                .collect::<Vec<_>>()
-                .join(",")
-        };
-        let (seen0, seen1) = (flags(0), flags(1));
-        // as aberturas: [muro, "porta" ou "janela", aberta, secreta, revelada, pode abrir agora]
+            .filter_map(|(i, p)| Some((i, p.as_ref()?)));
+        json::list(o, plans, |o, (i, p)| {
+            o.push_str("{\"peca\":");
+            json::put(o, i);
+            o.push_str(",\"tipo\":");
+            json::quoted(o, p.kind());
+            match p {
+                Plan::Go(rest) | Plan::Jump(rest) => {
+                    o.push_str(",\"pontos\":[");
+                    json::list(o, rest, |o, q| json::pair(o, q.x(), q.y()));
+                    o.push(']');
+                }
+                Plan::Approach(t) | Plan::Follow(t) => {
+                    o.push_str(",\"alvo\":");
+                    json::put(o, t);
+                }
+            }
+            o.push('}');
+        });
+        o.push(']');
+        json::key(o, "corpos");
+        o.push('[');
+        json::list(o, &self.scene.pieces, |o, p| {
+            o.push('[');
+            let support = match p.support {
+                Support::Biped => 0,
+                Support::Quadruped => 1,
+                Support::Other => 2,
+            };
+            json::list(
+                o,
+                [
+                    i64::from(p.side),
+                    i64::from(u8::from(p.standing)),
+                    i64::from(p.lift),
+                    i64::from(p.reach),
+                    i64::from(p.body_height()),
+                    support,
+                ],
+                json::put,
+            );
+            o.push(']');
+        });
+        o.push(']');
+        json::key(o, "area");
+        match self.tool {
+            None => o.push_str("null"),
+            Some(t) => {
+                o.push_str("{\"tipo\":");
+                json::quoted(o, t.name());
+                o.push_str(",\"desenho\":");
+                json::put(o, self.scene.areas.len());
+                o.push_str(",\"origem\":");
+                match self.area_origin {
+                    None => o.push_str("null"),
+                    Some(p) => json::pair(o, p.x(), p.y()),
+                }
+                o.push_str(",\"pega\":[");
+                json::list(o, &self.area_hits, |o, h| {
+                    o.push('[');
+                    json::put(o, h.piece);
+                    o.push(',');
+                    json::put(o, h.millis);
+                    o.push(',');
+                    json::put(o, ticks::band_index(h.band));
+                    o.push(']');
+                });
+                o.push_str("],\"texto\":");
+                let text = ticks::area_text(
+                    &self.scene,
+                    t,
+                    &self.area_hits,
+                    !self.scene.areas.is_empty(),
+                );
+                json::quoted(o, &text.replace('"', "'"));
+                o.push('}');
+            }
+        }
+        json::key(o, "vistas");
+        o.push('[');
+        json::list(o, [0, 1], |o, side| {
+            o.push('[');
+            json::list(o, self.vision.seen_by(side), |o, v| {
+                o.push(if v { '1' } else { '0' });
+            });
+            o.push(']');
+        });
+        o.push(']');
+        // quantas células da névoa estão nunca vistas, já vistas e visíveis agora
+        let mut fog_count = [0u32; 3];
+        for v in self.vision.fog() {
+            fog_count[match v {
+                vision::NEVER => 0,
+                vision::SEEN => 1,
+                _ => 2,
+            }] += 1;
+        }
+        json::key(o, "visao");
+        o.push('{');
+        json::key(o, "pares");
+        json::put(o, self.vision.last_sees);
+        json::key(o, "raios");
+        json::put(o, self.vision.last_clear);
+        json::key(o, "ms");
+        o.push_str(&fixed(self.vision_ms, 1));
+        json::key(o, "vezes");
+        json::put(o, self.vision_moves);
+        json::key(o, "nevoa");
+        o.push('[');
+        json::list(o, fog_count, json::put);
+        o.push_str("]}");
+        json::key(o, "cena");
+        json::quoted(
+            o,
+            if self.cfg.test_card {
+                "cartao"
+            } else {
+                self.cfg.stage.name()
+            },
+        );
+        json::key(o, "mapa_cm");
+        json::pair(
+            o,
+            libm::roundf(self.scene.width * 100.0) as i32,
+            libm::roundf(self.scene.height * 100.0) as i32,
+        );
         let walls_shown = self
             .scene
             .doors
@@ -2108,174 +2203,174 @@ impl App {
                     self.scene.walls.iter().filter(|w| w.hides).count(),
                 )
             });
-        // no modo jogador, só o que vem da versão dos jogadores, pelo índice dela
-        let doors = self.scene.doors.as_ref().map_or_else(String::new, |d| {
-            d.shown()
-                .iter()
-                .map(|(index, o)| {
-                    format!(
-                        "[{},\"{}\",{},{},{},{}]",
-                        index,
-                        if o.kind == OpeningKind::Door {
-                            "porta"
-                        } else {
-                            "janela"
-                        },
-                        o.is_open(),
-                        o.secret,
-                        o.revealed,
-                        d.can_toggle(o.wall)
-                    )
-                })
-                .collect::<Vec<_>>()
-                .join(",")
-        });
-        let high = self
-            .high
-            .map_or_else(|| "null".to_owned(), |h| h.to_string());
-        let aim = self.target.map_or_else(
-            || "null".to_owned(),
-            |t| {
-                format!(
-                    "{{\"alcanca\":{},\"cobertura\":\"{}\",\"milesimos\":{},\"limitrofe\":{}}}",
-                    t.reaches,
-                    strike::cover_name(t.cover.level),
-                    t.cover.millis,
-                    t.cover.borderline
-                )
-            },
-        );
-        let bands = self
-            .bands
-            .iter()
-            .map(|&b| format!("\"{}\"", elevation::band_name(b)))
-            .collect::<Vec<_>>()
-            .join(",");
-        let falls = self
-            .falls
-            .iter()
-            .map(|(i, cm)| format!("[{i},{cm}]"))
-            .collect::<Vec<_>>()
-            .join(",");
+        json::key(o, "muros");
+        json::pair(o, walls_shown.0, walls_shown.1);
         // quem vê quem, peça a peça: uma linha de 0 e 1 por peça
         let n = self.scene.pieces.len();
-        let pairs = (0..n)
-            .map(|i| {
-                let row: String = (0..n)
-                    .map(|j| if self.vision.sees(i, j) { '1' } else { '0' })
-                    .collect();
-                format!("\"{row}\"")
-            })
-            .collect::<Vec<_>>()
-            .join(",");
+        json::key(o, "veem");
+        o.push('[');
+        json::list(o, 0..n, |o, i| {
+            o.push('"');
+            for j in 0..n {
+                o.push(if self.vision.sees(i, j) { '1' } else { '0' });
+            }
+            o.push('"');
+        });
+        o.push(']');
         // o pé de cada peça no desenho, em cm (o chão do motor)
-        let feet = self
-            .scene
-            .pieces
-            .iter()
-            .map(|p| fixed(f64::from(p.pos.y) * 100.0, 0))
-            .collect::<Vec<_>>()
-            .join(",");
-        // quantas células da névoa estão nunca vistas, já vistas e visíveis agora
-        let mut fog_count = [0u32; 3];
-        for v in self.vision.fog() {
-            fog_count[match v {
-                vision::NEVER => 0,
-                vision::SEEN => 1,
-                _ => 2,
-            }] += 1;
+        json::key(o, "pes_cm");
+        o.push('[');
+        json::list(o, &self.scene.pieces, |o, p| {
+            o.push_str(&fixed(f64::from(p.pos.y) * 100.0, 0));
+        });
+        o.push(']');
+        json::key(o, "saltar");
+        json::put(o, self.jump);
+        json::key(o, "quedas");
+        o.push('[');
+        json::list(o, &self.falls, |o, &(i, cm)| json::pair(o, i, cm));
+        o.push(']');
+        json::key(o, "nao_age");
+        json::put(o, self.board.plummet);
+        json::key(o, "terreno_alto");
+        json::opt(o, self.high);
+        json::key(o, "faixas");
+        o.push('[');
+        json::list(o, &self.bands, |o, &b| {
+            json::quoted(o, elevation::band_name(b))
+        });
+        o.push(']');
+        json::key(o, "alvo");
+        match self.target {
+            None => o.push_str("null"),
+            Some(t) => {
+                o.push_str("{\"alcanca\":");
+                json::put(o, t.reaches);
+                o.push_str(",\"cobertura\":");
+                json::quoted(o, strike::cover_name(t.cover.level));
+                o.push_str(",\"milesimos\":");
+                json::put(o, t.cover.millis);
+                o.push_str(",\"limitrofe\":");
+                json::put(o, t.cover.borderline);
+                o.push('}');
+            }
         }
-        let area = match self.tool {
-            None => "null".to_owned(),
-            Some(t) => format!(
-                "{{\"tipo\":\"{}\",\"desenho\":{},\"origem\":{},\"pega\":[{}],\"texto\":\"{}\"}}",
-                t.name(),
-                self.scene.areas.len(),
-                self.area_origin
-                    .map_or_else(|| "null".to_owned(), |o| format!("[{},{}]", o.x(), o.y())),
-                self.area_hits
-                    .iter()
-                    .map(|h| format!("[{},{},{}]", h.piece, h.millis, ticks::band_index(h.band)))
-                    .collect::<Vec<_>>()
-                    .join(","),
-                ticks::area_text(
-                    &self.scene,
-                    t,
-                    &self.area_hits,
-                    !self.scene.areas.is_empty()
-                )
-                .replace('"', "'")
-            ),
+        json::key(o, "alvo_ms");
+        o.push_str(&fixed(self.target_ms, 3));
+        json::key(o, "alvo_consultas");
+        json::put(o, self.target_queries);
+        // as aberturas: [muro, "porta" ou "janela", aberta, secreta, revelada, pode abrir agora]; no modo jogador,
+        // só o que vem da versão dos jogadores, pelo índice dela
+        json::key(o, "portas");
+        o.push('[');
+        if let Some(d) = self.scene.doors.as_ref() {
+            json::list(o, d.shown(), |o, (index, door)| {
+                o.push('[');
+                json::put(o, index);
+                o.push(',');
+                json::quoted(
+                    o,
+                    if door.kind == OpeningKind::Door {
+                        "porta"
+                    } else {
+                        "janela"
+                    },
+                );
+                for v in [
+                    door.is_open(),
+                    door.secret,
+                    door.revealed,
+                    d.can_toggle(door.wall),
+                ] {
+                    o.push(',');
+                    json::put(o, v);
+                }
+                o.push(']');
+            });
+        }
+        o.push(']');
+        json::key(o, "ver_jogador");
+        json::put(o, self.scene.doors.as_ref().is_some_and(Doors::as_player));
+        json::key(o, "barram");
+        json::put(o, self.board.walls().len());
+        json::key(o, "portas_mudancas");
+        json::put(o, self.door_changes);
+        json::key(o, "portas_ms");
+        o.push_str(&fixed(self.door_ms, 2));
+        json::key(o, "fita");
+        match fita::with_fita(|f| f.state()) {
+            Some(f) => o.push_str(&f),
+            None => o.push_str("null"),
+        }
+        o.push('}');
+        s
+    }
+
+    /// A rota no estado da P2: o resultado, os pontos, o salto e o texto da régua.
+    fn route_state(&self, o: &mut String, r: &Route) {
+        let outcome = match r.outcome {
+            board::Outcome::Ok => "ok",
+            board::Outcome::Over => "passa",
+            board::Outcome::Refused(_) => "recusado",
+            board::Outcome::NoRoom(_) => "sem_lugar",
+            board::Outcome::NoPath => "sem_caminho",
+            board::Outcome::Climb(_) => "subida_recusada",
+            board::Outcome::Jump => "salto",
         };
-        format!(
-            "{{\"quadros\":{},\"chamadas\":{},\"desenhos\":{},\"cpu_ms\":{},\"perdido\":{},\"mapa\":{},\"artes\":{},\
-             \"primeiro_quadro_ms\":{},\"mapa_ms\":{},\"artes_ms\":{},\"restaurado_ms\":{},\"qualidade\":{},\
-             \"largura\":{},\"altura\":{},\"pecas\":{},\"camada\":{},\"textura_bytes\":{},\"buffer_bytes\":{},\
-             \"cartao\":{rect},\"selecionada\":{},\"sob_o_ponteiro\":{},\"software\":{},\"inicio\":[{},{},{},{}],\
-             \"rota\":{route},\"lado\":{side},\"andando\":{},\"ordens\":{},\"pecas_cm\":[{cms}],\"pecas_dir\":[{dirs}],\"rota_ms\":[{},{}],\
-             \"tick\":{},\"planos\":[{plans}],\"corpos\":[{bodies}],\"area\":{area},\"vistas\":[[{seen0}],[{seen1}]],\
-             \"visao\":{{\"pares\":{},\"raios\":{},\"ms\":{},\"vezes\":{},\"nevoa\":[{},{},{}]}},\
-             \"cena\":\"{}\",\"mapa_cm\":[{},{}],\"muros\":[{},{}],\"veem\":[{pairs}],\"pes_cm\":[{feet}],\"saltar\":{},\"quedas\":[{falls}],\"nao_age\":{},\"terreno_alto\":{high},\"faixas\":[{bands}],\
-             \"alvo\":{aim},\"alvo_ms\":{},\"alvo_consultas\":{},\"portas\":[{doors}],\"ver_jogador\":{},\"barram\":{},\
-             \"portas_mudancas\":{},\"portas_ms\":{},\"fita\":{fita}}}",
-            self.stats.frames,
-            self.stats.calls,
-            self.stats.draws,
-            fixed(self.stats.cpu_ms, 2),
-            self.r.is_none(),
-            t.map_full.is_some() || self.map_src.is_empty(),
-            t.arts_full.is_some(),
-            opt(t.first_frame),
-            opt(t.map_full),
-            opt(t.arts_full),
-            opt(t.restored_ms),
-            self.quality,
-            self.size.0,
-            self.size.1,
-            self.scene.pieces.len(),
-            self.cfg.layer,
-            fixed(tex, 0),
-            fixed(buf, 0),
-            self.scene
-                .selected
-                .map_or_else(|| "null".to_owned(), |i| i.to_string()),
-            self.scene
-                .hovered
-                .map_or_else(|| "null".to_owned(), |i| i.to_string()),
-            self.software,
-            fixed(t.start[0], 1),
-            fixed(t.start[1], 1),
-            fixed(t.start[2], 1),
-            fixed(t.start[3], 1),
-            self.anim.is_some(),
-            self.orders,
-            fixed(self.route_ms.0, 2),
-            fixed(self.route_ms.1, 2),
-            fita::with_fita(|f| f.fita.clock().tick()).unwrap_or(0),
-            self.vision.last_sees,
-            self.vision.last_clear,
-            fixed(self.vision_ms, 1),
-            self.vision_moves,
-            fog_count[0],
-            fog_count[1],
-            fog_count[2],
-            if self.cfg.test_card {
-                "cartao"
-            } else {
-                self.cfg.stage.name()
-            },
-            libm::roundf(self.scene.width * 100.0) as i32,
-            libm::roundf(self.scene.height * 100.0) as i32,
-            walls_shown.0,
-            walls_shown.1,
-            self.jump,
-            self.board.plummet,
-            fixed(self.target_ms, 3),
-            self.target_queries,
-            self.scene.doors.as_ref().is_some_and(Doors::as_player),
-            self.board.walls().len(),
-            self.door_changes,
-            fixed(self.door_ms, 2),
-        )
+        o.push('{');
+        json::key(o, "resultado");
+        json::quoted(o, outcome);
+        json::key(o, "pontos");
+        json::put(o, r.points.len());
+        json::key(o, "ate");
+        match r.points.last() {
+            None => o.push_str("null"),
+            Some(p) => json::pair(o, p.x(), p.y()),
+        }
+        json::key(o, "comprimento");
+        json::put(o, r.length);
+        json::key(o, "custo");
+        json::opt(o, r.cost);
+        json::key(o, "subida");
+        json::put(o, r.climb);
+        json::key(o, "salto");
+        match r.jump.as_ref() {
+            None => o.push_str("null"),
+            Some(j) => {
+                o.push('{');
+                json::key(o, "queda");
+                json::put(o, j.down.height);
+                json::key(o, "ar");
+                json::put(o, j.fall.air);
+                json::key(o, "recuperacao");
+                json::put(o, j.fall.recovery);
+                json::key(o, "interrompe");
+                json::put(o, j.fall.interrupts);
+                json::key(o, "despenca");
+                o.push('[');
+                json::put(o, j.fall.plummet.damage.dice);
+                o.push(',');
+                json::put(o, j.fall.plummet.damage.flat);
+                o.push(',');
+                json::put(o, j.fall.plummet.prone);
+                o.push(']');
+                json::key(o, "dificuldade");
+                json::opt(o, j.fall.difficulty);
+                json::key(o, "dados");
+                json::put(o, j.fall.damage.dice);
+                json::key(o, "fixo");
+                json::put(o, j.fall.damage.flat);
+                json::key(o, "sem_dano");
+                json::opt(o, j.fall.clean);
+                json::key(o, "pouso");
+                json::pair(o, j.down.land.x(), j.down.land.y());
+                json::key(o, "beira");
+                json::pair(o, j.down.edge.x(), j.down.edge.y());
+                o.push('}');
+            }
+        }
+        json::key(o, "regua");
+        json::quoted(o, &self.board.ruler(&self.scene, r).replace('"', "'"));
+        o.push('}');
     }
 }
