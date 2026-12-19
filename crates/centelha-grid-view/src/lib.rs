@@ -74,6 +74,16 @@ pub mod ids {
     pub const FITA_MODE: &str = "grid-fita-modo";
     pub const FITA_MSG: &str = "grid-fita-aviso";
     pub const FITA_GUARD: &str = "grid-fita-defesa";
+    /// A entrada na luta, de teste (G019): a Iniciativa, o Raciocínio, a Prontidão, a Destreza e o 1d6 de
+    /// desempate da peça escolhida, o Tick base, o botão de entrar e a linha da ordem de declaração.
+    pub const FITA_INIT: &str = "grid-fita-iniciativa";
+    pub const FITA_WITS: &str = "grid-fita-raciocinio";
+    pub const FITA_ALERT: &str = "grid-fita-prontidao";
+    pub const FITA_DEX: &str = "grid-fita-destreza";
+    pub const FITA_ROLL: &str = "grid-fita-d6";
+    pub const FITA_BASE: &str = "grid-fita-base";
+    pub const FITA_ENTER: &str = "grid-fita-entrar";
+    pub const FITA_ORDER: &str = "grid-fita-ordem";
     /// O `<script type="application/json">` com o endereço do mapa e as ilustrações.
     pub const DATA: &str = "grid-dados";
 }

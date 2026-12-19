@@ -51,7 +51,8 @@ fn actions(content_dir: &Path) -> Result<Vec<fita::Weapon>, SiteError> {
 }
 
 /// O bloco de dados da página: o endereço do mapa, as primeiras [`ARTS`] ilustrações do bestiário, em ordem
-/// de nome de arquivo, com o tamanho original e o nome da criatura, e as ações da fita (`armas`: o nome, a linha
+/// de nome de arquivo, com o tamanho original, o nome da criatura e a `chave` da ordem de declaração da fita
+/// (G019: o Raciocínio, a Prontidão e a Destreza da criatura), e as ações da fita (`armas`: o nome, a linha
 /// `[P, G, R]` ou o motivo da recusa, o teto da Rajada e, com a linha, `distancia` e `recarga`).
 pub fn data_json(content_dir: &Path, base: &str, cards: &[CardTop]) -> Result<GridData, SiteError> {
     let dir = content_dir.join("public").join("bestiario");
@@ -62,6 +63,7 @@ pub fn data_json(content_dir: &Path, base: &str, cards: &[CardTop]) -> Result<Gr
         .filter(|f| f.ends_with("_criatura.webp"))
         .collect();
     files.sort();
+    let creatures = centelha_data::load_bestiary(content_dir)?;
     let mut arts = Vec::with_capacity(ARTS);
     for file in files.into_iter().take(ARTS) {
         let path = dir.join(&file);
@@ -74,9 +76,13 @@ pub fn data_json(content_dir: &Path, base: &str, cards: &[CardTop]) -> Result<Gr
             .iter()
             .find(|c| c.id == id)
             .map_or_else(|| id.replace('-', " "), |c| c.name.clone());
-        arts.push(
-            json!({ "nome": name, "src": format!("{base}bestiario/{file}"), "w": w, "h": h }),
-        );
+        let mut art =
+            json!({ "nome": name, "src": format!("{base}bestiario/{file}"), "w": w, "h": h });
+        if let Some(c) = creatures.iter().find(|c| c.id == id) {
+            let alertness = c.skills.get("prontidao").copied().unwrap_or(0);
+            art["chave"] = json!([c.attributes.wits, alertness, c.attributes.dexterity]);
+        }
+        arts.push(art);
     }
     let list = actions(content_dir)?;
     let weapons: Vec<Value> = list
@@ -104,8 +110,8 @@ pub fn data_json(content_dir: &Path, base: &str, cards: &[CardTop]) -> Result<Gr
     })
 }
 
-/// A fita do tempo, abaixo do tabuleiro (G016 e G017): os controles de declarar e os eventos da mesa, o aviso, a
-/// tabela que a ilha escreve, a Defesa da célula e a legenda.
+/// A fita do tempo, abaixo do tabuleiro (G016, G017 e G019): os controles de declarar, os eventos da mesa e a
+/// entrada na luta, o aviso, a tabela que a ilha escreve, a Defesa da célula, a ordem de declaração e a legenda.
 #[component]
 fn GridFita(actions: Vec<String>) -> impl IntoView {
     let options = actions
@@ -139,28 +145,55 @@ fn GridFita(actions: Vec<String>) -> impl IntoView {
                 <label>"Quanto " <input type="number" id=ids::FITA_AMOUNT min="0" max="99" step="0.5" value="2"/></label>
                 <button type="button" class="btn" id=ids::FITA_EVENT_GO>"Aplicar"</button>
             </div>
+            <div class="grid-fita-barra" role="group" aria-label="Entrada na luta pela Iniciativa, de teste">
+                <label>"Iniciativa " <input type="number" id=ids::FITA_INIT min="0" max="99" inputmode="numeric"/></label>
+                <label>"Raciocínio " <input type="number" id=ids::FITA_WITS min="0" max="20" value="0" inputmode="numeric"/></label>
+                <label>"Prontidão " <input type="number" id=ids::FITA_ALERT min="0" max="20" value="0" inputmode="numeric"/></label>
+                <label>"Destreza " <input type="number" id=ids::FITA_DEX min="0" max="20" value="0" inputmode="numeric"/></label>
+                <label>"1d6 " <input type="number" id=ids::FITA_ROLL min="0" max="6" value="0" inputmode="numeric"/></label>
+                <label>"Tick base " <input type="number" id=ids::FITA_BASE min="1" max="99" value="1" inputmode="numeric"/></label>
+                <button type="button" class="btn" id=ids::FITA_ENTER>"Entrar na luta"</button>
+            </div>
             <p class="grid-fita-aviso" id=ids::FITA_MSG role="status"></p>
             <div class="fita-rolagem" id=ids::FITA_GRID></div>
             <p class="grid-fita-defesa" id=ids::FITA_GUARD role="status"></p>
-            <p class="muted grid-fita-legenda">
-                "Cada linha é uma peça e cada coluna um Tick; a coluna marcada é o Tick de agora. "
-                <span class="fita-chip fita-preparo">"P"</span>" Preparo, "
-                <span class="fita-chip fita-golpe">"G"</span>" Golpe, "
-                <span class="fita-chip fita-recuperacao">"R"</span>" Recuperação, "
-                <span class="fita-chip fita-divida">"D"</span>" Dívida (o preço da ação fora de hora), "
-                <span class="fita-chip fita-queda">"Q"</span>" Recuperação da queda, "
-                <span class="fita-chip fita-arranque">"A"</span>" Arranque, "
-                <span class="fita-chip fita-corrida">"C"</span>" Corrida, "
-                <span class="fita-chip fita-salto">"S"</span>" Salto; a célula vazia é livre. "
-                "Tudo vem do relógio do motor: a fase de cada Tick e a Defesa que ela cobra. "
-                "Passe o ponteiro ou o foco numa célula para ler a Defesa da peça naquele Tick; com o foco na fita, as setas andam pelas células. "
-                "Declarar põe a ação na peça a partir do Tick de agora; o motor recusa quem não está livre e a arma sem linha no livro, e diz por quê. "
-                "Os eventos da mesa são controles de teste: numa mesa de verdade eles chegam pela rede, de quem age fora de hora, de quem perde o alvo ou de quem cai. Cada um vale para a peça escolhida, no Tick de agora, e o motor recusa o que a fase não permite, com o motivo. "
-                "A Investida gasta o Preparo correndo e é só corpo a corpo. A Corrida e o Salto são ações de 3 Ticks: a Corrida anda no Arranque nos 3 primeiros Ticks seguidos correndo e na Corrida depois, e para a qualquer Tick; o Salto não se interrompe. "
-                "O botão Tick anda o relógio com as ordens de movimento: no Golpe e na Recuperação a peça não anda, e o registro diz por quê. "
-                "O botão do tempo troca entre P/G/R e o tempo simplificado e recomeça o relógio no Tick 1."
-            </p>
+            <p class="grid-fita-ordem"><span id=ids::FITA_ORDER role="status"></span>
+                " A resolução é na ordem inversa e só decide o que se narra primeiro; o motor não recusa quem declara fora da ordem."</p>
+            <FitaLegenda/>
         </section>
+    }
+}
+
+/// A legenda da fita, abaixo da tabela.
+#[component]
+fn FitaLegenda() -> impl IntoView {
+    view! {
+        <p class="muted grid-fita-legenda">
+            "Cada linha é uma peça e cada coluna um Tick; a coluna marcada é o Tick de agora. "
+            <span class="fita-chip fita-preparo">"P"</span>" Preparo, "
+            <span class="fita-chip fita-golpe">"G"</span>" Golpe, "
+            <span class="fita-chip fita-recuperacao">"R"</span>" Recuperação, "
+            <span class="fita-chip fita-divida">"D"</span>" Dívida (o preço da ação fora de hora), "
+            <span class="fita-chip fita-queda">"Q"</span>" Recuperação da queda, "
+            <span class="fita-chip fita-arranque">"A"</span>" Arranque, "
+            <span class="fita-chip fita-corrida">"C"</span>" Corrida, "
+            <span class="fita-chip fita-salto">"S"</span>" Salto, "
+            <span class="fita-chip fita-entrada">"F"</span>" fora da luta (antes da entrada); a célula vazia é livre. "
+            "O número pequeno na célula é o contrapé daquele Tick, em dados (−2 é −2d6), que o motor dá. "
+            "Tudo vem do relógio do motor: a fase de cada Tick e a Defesa que ela cobra. "
+            "Passe o ponteiro ou o foco numa célula para ler a Defesa da peça naquele Tick; com o foco na fita, as setas andam pelas células. "
+            "Declarar põe a ação na peça a partir do Tick de agora; o motor recusa quem não está livre e a arma sem linha no livro, e diz por quê. "
+            "Os eventos da mesa são controles de teste: numa mesa de verdade eles chegam pela rede, de quem age fora de hora, de quem perde o alvo ou de quem cai. Cada um vale para a peça escolhida, no Tick de agora, e o motor recusa o que a fase não permite, com o motivo. "
+            "A Investida gasta o Preparo correndo e é só corpo a corpo. A Corrida e o Salto são ações de 3 Ticks: a Corrida anda no Arranque nos 3 primeiros Ticks seguidos correndo e na Corrida depois, e para a qualquer Tick; o Salto não se interrompe. "
+            "O botão Tick anda o relógio com as ordens de movimento: no Golpe e na Recuperação a peça não anda, e o registro diz por quê. "
+            "O botão do tempo troca entre P/G/R e o tempo simplificado e recomeça o relógio no Tick 1. "
+            "A entrada na luta é de teste: digite a Iniciativa de cada peça (na mesa de verdade, a rolagem vem da mesa) e entre na luta. "
+            "A maior entra no Tick base, que é 1 e muda para o caso da surpresa; as outras entram um Tick depois por degrau de 6 pontos de atraso, com 1d6 de contrapé por degrau, que cai 1d6 por Tick. "
+            "A peça sem Iniciativa já está na luta. Antes de entrar, a peça não declara nem anda, e o motor diz por quê. "
+            "A ação leva o contrapé do Tick em que foi declarada, nos dois sistemas. "
+            "A ordem de declaração do Tick sai do motor: primeiro quem está entrando, pela menor Iniciativa (no empate, o menor Raciocínio e o 1d6), depois quem já está na luta, pelo menor Raciocínio + Prontidão, Raciocínio, Destreza e, por fim, o 1d6 de desempate. "
+            "Os atributos começam pelos do bestiário quando a peça é uma criatura dele."
+        </p>
     }
 }
 

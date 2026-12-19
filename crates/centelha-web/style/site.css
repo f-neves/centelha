@@ -3705,6 +3705,11 @@ body:has(.grid-palco) .cfundo .bg-seal.still { display: block; }
 .fita-arranque { background: repeating-linear-gradient(90deg, color-mix(in srgb, var(--gold) 30%, var(--panel)) 0 5px, var(--panel) 5px 9px); border: 1px solid var(--gold); }
 .fita-corrida { background: color-mix(in srgb, var(--gold) 40%, var(--panel)); border: 1px solid var(--gold); font-weight: 700; }
 .fita-salto { background: radial-gradient(circle, color-mix(in srgb, var(--gold) 45%, var(--panel)) 0 2px, transparent 2.5px) 0 0 / 7px 7px, var(--panel); border: 2px double var(--gold); }
+/* G019: fora da luta (antes da entrada pela Iniciativa), em listras finas de tinta com a borda tracejada; o
+   contrapé do Tick, pequeno ao lado da letra, e a linha da ordem de declaração */
+.fita-entrada { background: repeating-linear-gradient(45deg, color-mix(in srgb, var(--ink-soft) 22%, var(--panel)) 0 2px, var(--panel) 2px 6px); border: 1px dashed var(--ink); color: var(--ink); }
+.fita-grade td.fita-bloco .fita-contrape { font-size: .68rem; font-weight: 700; margin-left: .1rem; vertical-align: super; line-height: 0; }
+.grid-fita-ordem { min-height: 1.4em; margin: .3rem 0; }
 
 /* O ensaio de papel da fita do tempo (grid/fita/, tarefa G006): estático; os botões de Tick são rádios, e o
    quadro de cada Tick aparece pelo rádio marcado. */
