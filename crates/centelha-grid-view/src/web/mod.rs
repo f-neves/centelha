@@ -1317,6 +1317,8 @@ impl App {
         .collect::<Vec<_>>()
         .join(" ");
         el.set_text_content(Some(&text));
+        // o mais novo fica no fim: a faixa rola até ele
+        el.set_scroll_top(el.scroll_height());
     }
 
     /// As portas mudaram (estado, modo ou revelação): refaz uma vez as listas do motor, a visão, a névoa e o
