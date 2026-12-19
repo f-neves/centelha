@@ -5,7 +5,7 @@
 //! muros de 20 cm e 3 manchas de lama de 3 m. 80% das peças recebem ordem (ir a um ponto, ir de encontro ou
 //! seguir, com passo de 1 a 12 m). Todas entram no relógio (P/G/R; na versão simplificada nas sementes múltiplas
 //! de 4) com os passos da ficha sorteados, e metade declara uma ação: um ataque da tabela do livro (1/1/3, 2/1/3,
-//! 3/1/3 ou 9/1/2), com Rajada de 2 ou Mirar de 1 a 3 sorteados e Investida, Golpe saltando e guarda da outra mão
+//! 3/1/3 ou 9/1/2), com Rajada de 2, Mirar de 1 a 3 ou a dupla (`cicloExtra` 0 ou 1) sorteados e Investida, Golpe saltando e guarda da outra mão
 //! em alguns, ou, numa em oito, uma Corrida ou um Salto de 3 Ticks. Quatro Ticks seguidos pelo `step`, com as
 //! mesmas ordens; antes de cada Tick, cada peça recebe um evento sorteado da mesa em três de cada dez (a ação fora
 //! de hora dos três tipos, o espelho, o limiar, a desistência, a falta de alvo ou a queda), e a resposta do
@@ -30,9 +30,9 @@ use centelha_grid::timing::Timing;
 use centelha_grid::{Point, Shape};
 
 /// 100 sementes com 40 peças.
-const S2_100X40: u64 = 0xd9b0_ab18_3aab_6428;
+const S2_100X40: u64 = 0x97e2_be8d_8fff_46f0;
 /// 20 sementes com 200 peças.
-const S2_20X200: u64 = 0x6468_61bd_cf91_3b29;
+const S2_20X200: u64 = 0x8180_5810_a9df_0c32;
 
 /// O gerador da bancada (congruencial de 64 bits; os 31 bits de cima).
 struct Lcg(u64);
@@ -212,9 +212,16 @@ fn scenario(seed: u64, tokens: u32) -> u64 {
         let Ok(mut t) = Timing::new(w, b, rc) else {
             continue;
         };
+        let mut dual = false;
         match r.next() % 4 {
             0 => t = t.flurry(1 + r.next() % 2, 2).unwrap_or(t),
             1 => t = t.aim(1 + r.next() % 3).unwrap_or(t),
+            2 => {
+                if let Ok(d) = t.dual(r.next() % 2) {
+                    t = d;
+                    dual = true;
+                }
+            }
             _ => {}
         }
         let kind = match r.next() % 16 {
@@ -224,7 +231,7 @@ fn scenario(seed: u64, tokens: u32) -> u64 {
                 charge: r.next().is_multiple_of(4),
                 jumping: r.next().is_multiple_of(8),
                 off_hand_guard: r.next().is_multiple_of(8),
-                dual: false,
+                dual,
             },
         };
         let timing = match kind {
