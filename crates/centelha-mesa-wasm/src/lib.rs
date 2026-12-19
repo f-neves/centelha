@@ -1,0 +1,56 @@
+//! O motor da mesa (ADR 0017) em WebAssembly, para a função do servidor: as chamadas do
+//! `centelha_grid::board::wire` com os nomes em português (`novo_combate`, `intencao`, `desfazer`, `refazer` e
+//! `aplicar`), sem estado de uma chamada para outra. O mapa e os JSON entram em texto, os instantâneos em bytes
+//! (`Uint8Array`), e cada chamada devolve o texto JSON da resposta, o mesmo do motor nativo, byte a byte: as
+//! fixtures de `crates/centelha-grid/tests/fixtures/mesa/` passam pelo WebAssembly no Node e no Deno
+//! (`tools/mesa/fixtures.mjs`).
+//!
+//! O `desfazer` recebe a intenção `{"v":1,"tipo":"desfazer","evento":seq}`, como ela chega do navegador, e não o
+//! `seq` como número (o `u64` viraria `BigInt`): é o `undo_by_intent` do motor.
+//!
+//! `cargo xtask mesa` monta o WebAssembly, a cola e os tipos em `target/mesa/pkg/`, fora do `dist/` do site, com
+//! teto próprio (`tools/ci/tetos-mesa.json`). Quem carrega chama `initSync({ module: bytes })` da cola e depois as
+//! funções. No nativo o crate fica vazio: as chamadas são as do `board::wire`, testadas lá.
+
+/// As chamadas para o JavaScript.
+#[cfg(target_arch = "wasm32")]
+pub mod server {
+    use centelha_grid::board::wire;
+    use wasm_bindgen::prelude::wasm_bindgen;
+
+    /// O combate novo no mapa, com `system` `pgr` ou `simplificado`: o `wire::new_combat`.
+    #[wasm_bindgen(js_name = novo_combate)]
+    pub fn new_combat(map_json: &str, system: &str) -> String {
+        wire::new_combat(map_json, system)
+    }
+
+    /// A intenção de quem pede (`mestre` ou `jogador:N`, do JWT) no estado do instantâneo: o `wire::intent`.
+    #[wasm_bindgen(js_name = intencao)]
+    pub fn intent(snapshot: &[u8], map_json: &str, role: &str, intent_json: &str) -> String {
+        wire::intent(snapshot, map_json, role, intent_json)
+    }
+
+    /// O Mestre desfaz pela intenção `desfazer`, com o base e o histórico depois dele: o `wire::undo_by_intent`.
+    #[wasm_bindgen(js_name = desfazer)]
+    pub fn undo(
+        base: &[u8],
+        map_json: &str,
+        role: &str,
+        log_json: &str,
+        intent_json: &str,
+    ) -> String {
+        wire::undo_by_intent(base, map_json, role, log_json, intent_json)
+    }
+
+    /// O estado refeito a partir do base com o histórico: o `wire::replay`.
+    #[wasm_bindgen(js_name = refazer)]
+    pub fn replay(base: &[u8], map_json: &str, log_json: &str) -> String {
+        wire::replay(base, map_json, log_json)
+    }
+
+    /// Um evento aplicado ao estado do instantâneo: o `wire::apply`.
+    #[wasm_bindgen(js_name = aplicar)]
+    pub fn apply(snapshot: &[u8], map_json: &str, event_json: &str) -> String {
+        wire::apply(snapshot, map_json, event_json)
+    }
+}

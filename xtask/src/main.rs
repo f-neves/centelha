@@ -4,6 +4,7 @@
 //! - `scan`: varre os arquivos versionados, os nomes e as mensagens de commit
 //!   atrás de termos proibidos.
 //! - `site`: monta o site estático em `dist/` (páginas, WebAssembly e cola).
+//! - `mesa`: monta o WebAssembly da mesa para a função do servidor em `target/mesa/`.
 
 // Etapa 3 dos lints (ADR 0008): o grupo `pedantic` do clippy vale neste crate,
 // com as quatro lints que a ADR deixa de fora. O grupo é ligado aqui porque o
@@ -17,6 +18,7 @@
 )]
 
 mod images;
+mod mesa;
 #[cfg(test)]
 mod notes;
 mod scan;
@@ -31,9 +33,10 @@ fn main() -> ExitCode {
         Some("sync-content") => sync::run(),
         Some("scan") => scan::run(&args[1..]),
         Some("site") => site::run(&args[1..]),
+        Some("mesa") => mesa::run(&args[1..]),
         _ => {
             eprintln!(
-                "uso: cargo xtask <sync-content | scan [--no-commits] | site [--dev] [--busca] [--out <pasta>]>"
+                "uso: cargo xtask <sync-content | scan [--no-commits] | site [--dev] [--busca] [--out <pasta>] | mesa [--dev] [--out <pasta>]>"
             );
             return ExitCode::from(2);
         }

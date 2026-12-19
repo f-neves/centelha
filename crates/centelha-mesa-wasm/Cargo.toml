@@ -1,0 +1,18 @@
+[package]
+name = "centelha-mesa-wasm"
+description = "O motor da mesa (ADR 0017) em WebAssembly para a função do servidor: as chamadas do board::wire, com os nomes em português."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+# Só no alvo wasm32: no nativo o crate fica vazio.
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+centelha-grid = { path = "../centelha-grid" }
+wasm-bindgen = { workspace = true }
+
+[lints]
+workspace = true

@@ -1,0 +1,164 @@
+// As fixtures da mesa pelo WebAssembly do servidor: cada resposta, byte a byte.
+//
+//   node tools/mesa/fixtures.mjs [pkg]
+//   deno run --allow-read tools/mesa/fixtures.mjs [pkg]
+//
+// Carrega a cola de `cargo xtask mesa` (padrão `target/mesa/pkg`) com `initSync`
+// e passa pelas cinco chamadas cada fixture com resposta de
+// `crates/centelha-grid/tests/fixtures/mesa/`, como o `LEIA-ME.md` de lá
+// descreve: o cenário em ordem (o instantâneo de entrada, o `base_passo` e o
+// histórico), as recusas e as aceitas. Cada resposta tem de ser o texto exato da
+// fixture; e o `JSON.stringify` da `resposta` lida também, que é o que o
+// LEIA-ME promete ao servidor. Para na primeira diferença, com o arquivo e o
+// byte.
+//
+// O mesmo arquivo roda no Node e no Deno: só usa os módulos `node:`, que os
+// dois têm. A única diferença entre os dois está em `runtime()`, que diz em
+// qual rodou.
+import { readFileSync, readdirSync } from 'node:fs';
+import { join, resolve } from 'node:path';
+import process from 'node:process';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+
+const ROOT = resolve(fileURLToPath(new URL('../..', import.meta.url)));
+const FIXTURES = join(ROOT, 'crates/centelha-grid/tests/fixtures/mesa');
+
+function runtime() {
+  return typeof globalThis.Deno === 'undefined'
+    ? `node ${process.version}`
+    : `deno ${globalThis.Deno.version.deno}`;
+}
+
+function fail(msg) {
+  console.error(`FALHA ${msg}`);
+  process.exit(1);
+}
+
+const read = (dir, name) => readFileSync(join(FIXTURES, dir, name), 'utf8');
+const list = (dir) => readdirSync(join(FIXTURES, dir)).filter((n) => n.endsWith('.json')).sort();
+
+/** O texto da `resposta` como está no arquivo: é sempre o último campo. */
+function rawReply(file, text) {
+  const key = '"resposta":';
+  const at = text.lastIndexOf(key);
+  if (at < 0 || !text.endsWith('}')) fail(`${file}: sem "resposta" no fim`);
+  return text.slice(at + key.length, -1);
+}
+
+function same(file, got, want) {
+  if (got === want) return;
+  let i = 0;
+  while (i < got.length && got[i] === want[i]) i += 1;
+  fail(
+    `${file}: a resposta difere no caractere ${i}\n` +
+      `  esperado: ${want.slice(Math.max(0, i - 40), i + 80)}\n` +
+      `  veio:     ${got.slice(Math.max(0, i - 40), i + 80)}`,
+  );
+}
+
+function bytes(b64) {
+  return Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
+}
+
+const pkg = resolve(process.argv[2] ?? join(ROOT, 'target/mesa/pkg'));
+const mesa = await import(pathToFileURL(join(pkg, 'centelha_mesa.js')).href);
+mesa.initSync({ module: readFileSync(join(pkg, 'centelha_mesa_bg.wasm')) });
+
+const map = read('', 'mapa.json');
+let checked = 0;
+
+/** Confere a resposta da chamada contra a fixture e devolve a resposta lida. */
+function check(file, text, got) {
+  const raw = rawReply(file, text);
+  const parsed = JSON.parse(text).resposta;
+  same(file, got, raw);
+  same(`${file} (JSON.stringify)`, JSON.stringify(parsed), raw);
+  checked += 1;
+  return parsed;
+}
+
+// O cenário, em ordem: o estado e os eventos de cada passo.
+const snapshots = [];
+const events = [];
+const log = (from, to) =>
+  `[${events.slice(from + 1, to + 1).flat().map((e) => JSON.stringify(e)).join(',')}]`;
+const steps = list('cenario');
+if (steps.length === 0) fail('nenhum passo em cenario/');
+for (const [n, name] of steps.entries()) {
+  if (!name.startsWith(String(n).padStart(2, '0'))) fail(`cenario/${name}: fora da ordem`);
+  const file = `cenario/${name}`;
+  const text = read('cenario', name);
+  const step = JSON.parse(text);
+  const now = snapshots[n - 1];
+  let got;
+  switch (step.chamada) {
+    case 'novo_combate':
+      got = mesa.novo_combate(map, step.sistema);
+      break;
+    case 'intencao':
+      got = mesa.intencao(now, map, step.papel, JSON.stringify(step.intencao));
+      break;
+    case 'desfazer':
+      got = mesa.desfazer(
+        snapshots[step.base_passo],
+        map,
+        step.papel,
+        log(step.base_passo, n - 1),
+        JSON.stringify(step.intencao),
+      );
+      break;
+    case 'refazer':
+      got = mesa.refazer(snapshots[step.base_passo], map, log(step.base_passo, n - 1));
+      break;
+    case 'aplicar':
+      got = mesa.aplicar(snapshots[step.instantaneo_passo], map, JSON.stringify(step.evento));
+      break;
+    default:
+      fail(`${file}: chamada desconhecida ${step.chamada}`);
+  }
+  const reply = check(file, text, got);
+  snapshots.push(reply.instantaneo === undefined ? now : bytes(reply.instantaneo));
+  events.push(reply.eventos ?? []);
+}
+
+// As recusas.
+for (const name of list('recusas')) {
+  const file = `recusas/${name}`;
+  const text = read('recusas', name);
+  const r = JSON.parse(text);
+  let got;
+  if (r.chamada === 'intencao') {
+    got = mesa.intencao(snapshots[4], map, r.papel, r.intencao_texto + ' '.repeat(r.espacos_no_fim));
+  } else if (r.chamada === 'desfazer') {
+    got = mesa.desfazer(
+      snapshots[r.base_passo],
+      map,
+      r.papel,
+      log(r.base_passo, r.ate_passo),
+      r.intencao_texto,
+    );
+  } else {
+    fail(`${file}: chamada desconhecida ${r.chamada}`);
+  }
+  check(file, text, got);
+}
+
+// As aceitas: o texto dado e o canônico dão a mesma resposta.
+for (const name of list('aceitas')) {
+  const file = `aceitas/${name}`;
+  const text = read('aceitas', name);
+  const a = JSON.parse(text);
+  const snap = snapshots[a.instantaneo_passo];
+  let call;
+  if (a.leitura === 'evento') {
+    call = (t) => mesa.aplicar(snap, map, t);
+  } else if (a.leitura === 'intencao') {
+    call = (t) => mesa.intencao(snap, map, a.papel, t);
+  } else {
+    fail(`${file}: leitura desconhecida ${a.leitura}`);
+  }
+  check(file, text, call(a.texto));
+  check(`${file} (canônico)`, text, call(a.canonico));
+}
+
+console.log(`${checked} respostas iguais às fixtures da mesa (${runtime()}, ${pkg})`);

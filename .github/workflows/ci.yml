@@ -231,6 +231,11 @@ jobs:
       - name: Clippy do motor do Grid (WebAssembly)
         run: cargo clippy -p centelha-grid --target wasm32-unknown-unknown -- -D warnings
 
+      # O WebAssembly da mesa para a função do servidor (ADR 0017): no nativo o
+      # crate fica vazio, e o clippy só vê as chamadas no wasm32.
+      - name: Clippy do WebAssembly da mesa
+        run: cargo clippy -p centelha-mesa-wasm --target wasm32-unknown-unknown -- -D warnings
+
       # O cliente do Supabase também roda no navegador: o clippy no wasm32
       # pega dependência ou código que só compila no nativo.
       - name: Clippy do cliente do Supabase (WebAssembly)
@@ -396,6 +401,34 @@ jobs:
         run: |
           node tools/ci/busca-escondido.mjs --autoteste
           node tools/ci/busca-escondido.mjs dist
+
+      # O WebAssembly da mesa para a função do servidor (ADR 0017, crate
+      # centelha-mesa-wasm), em target/mesa/: fora do dist/ e do teto do Grid.
+      # A medida (gzip -9 -n) vai para o resumo da execução.
+      - &mesa
+        name: WebAssembly da mesa
+        if: ${{ inputs.ficha_parte == '' && inputs.paginas == '' }}
+        run: |
+          cargo xtask mesa
+          tamanho=$(gzip -9 -n -c target/mesa/pkg/centelha_mesa_bg.wasm | wc -c)
+          echo "WebAssembly da mesa: $tamanho B com gzip -9 -n" | tee -a "$GITHUB_STEP_SUMMARY"
+
+      # O Deno da função do servidor (o Edge do Supabase), na versão fixa.
+      - &deno
+        name: Deno
+        if: ${{ inputs.ficha_parte == '' && inputs.paginas == '' }}
+        uses: denoland/setup-deno@v2.0.5
+        with:
+          deno-version: 2.9.9
+
+      # Cada fixture da mesa pelo WebAssembly, byte a byte, no Node e no Deno.
+      - &mesa-fixtures
+        name: Fixtures da mesa pelo WebAssembly (Node e Deno)
+        if: ${{ inputs.ficha_parte == '' && inputs.paginas == '' }}
+        run: |
+          node tools/mesa/fixtures.mjs target/mesa/pkg
+          deno --version
+          deno run --allow-read tools/mesa/fixtures.mjs target/mesa/pkg
 
       # As provas de navegador mais longas (a de hidratação e as capturas) rodam
       # nos jobs abaixo, em paralelo, com o dist/ montado aqui.
@@ -699,6 +732,9 @@ jobs:
       - *ilhas
       - *busca
       - *busca-escondido
+      - *mesa
+      - *deno
+      - *mesa-fixtures
 
       - name: Prova de hidratação (release)
         if: needs.plano.outputs.release == 'true'
