@@ -1,62 +1,148 @@
-//! O relógio da mesa (a fita do tempo, parte b1): a ação em curso de cada peça, a fase dela em cada Tick, a
-//! Defesa que a fase cobra e o Tick que junta o tempo com o chão (`step`, por cima do [`resolve_tick_full`], que
-//! continua só geometria).
+//! O relógio da mesa (a fita do tempo, partes b1 e b2): a ação em curso de cada peça, a fase dela em cada Tick,
+//! a Defesa que a fase cobra, os eventos da mesa que mexem no tempo e o Tick que junta o tempo com o chão
+//! (`step`, por cima do [`resolve_tick_full`], que continua só geometria).
 //!
 //! Pelas lacunas da fita aceitas em 18/12/2026:
 //! - L2: o Tick da declaração é o primeiro do Preparo, e a peça fica livre no Tick seguinte ao último da
 //!   Recuperação. A contagem começa no Tick 1.
+//! - L3: a Rajada sem alvo perde os golpes restantes (veja [`ClockEvent::NoTarget`]).
 //! - L7: a Defesa de cada fase (veja [`Clock::guard`]).
-//! - L8: o motor guarda a fase e confere as travas de tempo; o que depende de dado chega como evento da mesa
-//!   ([`Clock::apply`]), entre um Tick e outro.
+//! - L8: o motor guarda a fase, a dívida e a trava, e confere as travas de tempo; o que depende de dado (o acerto
+//!   do espelho, o teste do limiar, a falta de alvo) chega como evento da mesa ([`Clock::apply`]), entre um Tick
+//!   e outro.
 //! - L11: o que a peça pode andar em cada fase (veja [`step`]). A besta não trava o passo no Preparo (a L10
 //!   ainda é pergunta ao autor).
-//!
-//! A ação fora de hora, a dívida, o espelho, o limiar, a desistência, o corte da Rajada, a Corrida e a
-//! Recuperação da queda entram na parte b2.
+//! - L12: a Corrida conta os Ticks seguidos correndo (Arranque nos 3 primeiros, Corrida depois), e o Salto não
+//!   se interrompe.
+//! - L9, PROVISÓRIO (pergunta ao autor): a Recuperação da queda (veja [`ClockEvent::Fall`]).
 
 use std::collections::BTreeMap;
 use std::fmt;
 
 use crate::hash::Canonical;
 use crate::tick::{Body, Field, Order, TickOutcome, resolve_tick_full};
-use crate::timing::{Timing, TimingPhase};
+use crate::timing::{MAX_CYCLE_TICKS, Timing, TimingPhase};
 
 /// O sistema de tempo da mesa (combate.md, "Dois sistemas de tempo"). A régua P/G/R é a mesma nos dois (L6); o
 /// Simultâneo é o P/G/R rodando Tick a Tick, e não um terceiro sistema.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Mode {
-    /// Três fases: a Recuperação cobra −2 de Defesa por golpe pendurado.
+    /// Três fases: a Recuperação cobra −2 de Defesa por golpe pendurado, e acaba nela.
     Pgr,
-    /// A versão simplificada: a ação rola na declaração, e os Ticks só marcam a Defesa (−2 em cada Tick de
-    /// Recuperação).
+    /// A versão simplificada: a ação rola na declaração, e os Ticks só marcam a Defesa; o −2 por golpe dado vale
+    /// até a próxima ação.
     Simplified,
 }
 
-/// A ação que a peça declara: a régua (com a Rajada, o Mirar e a dupla já feitos no [`Timing`]) e o que muda a
-/// Defesa e o passo.
+/// O tipo da ação.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ActionKind {
+    /// Um ataque (de arma, natural ou Arte), com o que muda a Defesa e o passo.
+    Strike {
+        /// Investida: o Preparo se gasta correndo (combate.md, "Investida"), com −2 a mais de Defesa no Preparo.
+        charge: bool,
+        /// Golpe saltando (R79): −2 a mais de Defesa no Preparo, no Golpe e na Recuperação.
+        jumping: bool,
+        /// Golpeia com uma mão e guarda com a outra arma (ou tem Ambidestria): o Golpe cobra −2 em vez de −4.
+        off_hand_guard: bool,
+    },
+    /// A Corrida (combate.md, "Corrida"): corre todos os Ticks, interrompe-se a qualquer Tick, e a Defesa fica em
+    /// −4 enquanto corre e até a próxima ação começar.
+    Run,
+    /// O Salto (combate.md, "Salto"): não se interrompe, não muda a Defesa, e o passo é o do salto (a ordem com
+    /// `jump`, PR 412).
+    Jump,
+}
+
+/// A ação que a peça declara: a régua (com a Rajada, o Mirar e a dupla já feitos no [`Timing`]) e o tipo.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Action {
     /// A régua.
     pub timing: Timing,
-    /// Investida: o Preparo se gasta correndo (combate.md, "Investida"), com −2 a mais de Defesa no Preparo.
-    pub charge: bool,
-    /// Golpe saltando (R79): −2 a mais de Defesa no Preparo, no Golpe e na Recuperação.
-    pub jumping: bool,
-    /// Golpeia com uma mão e guarda com a outra arma (ou tem Ambidestria): o Golpe cobra −2 em vez de −4.
-    pub off_hand_guard: bool,
+    /// O tipo.
+    pub kind: ActionKind,
 }
 
-/// A ação em curso de uma peça e o Tick em que foi declarada.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+/// A ação em curso de uma peça, o Tick em que foi declarada e as pausas do espelho: `(início, Ticks)`, contados
+/// da declaração, em ordem.
+#[derive(Debug, Clone, PartialEq, Eq)]
 struct Running {
     action: Action,
     declared_at: u32,
+    pauses: Vec<(u32, u32)>,
+}
+
+/// Onde a ação está num Tick: os Ticks de régua andados (sem as pausas) e se o Tick é de pausa do espelho.
+struct Position {
+    along: u32,
+    paused: bool,
+}
+
+impl Running {
+    fn position(&self, tick: u32) -> Position {
+        let rel = tick.saturating_sub(self.declared_at);
+        let mut shift = 0_u32;
+        for &(start, len) in &self.pauses {
+            if rel < start {
+                break;
+            }
+            if rel < start.saturating_add(len) {
+                return Position {
+                    along: start.saturating_sub(shift),
+                    paused: true,
+                };
+            }
+            shift = shift.saturating_add(len);
+        }
+        Position {
+            along: rel.saturating_sub(shift),
+            paused: false,
+        }
+    }
+
+    /// A fase no Tick: a pausa do espelho conta como Preparo (a mão volta a armar).
+    fn phase(&self, tick: u32) -> TimingPhase {
+        let at = self.position(tick);
+        if at.paused {
+            TimingPhase::Windup
+        } else {
+            self.action.timing.phase(at.along)
+        }
+    }
+
+    /// Antes do primeiro Golpe: o único trecho que se interrompe (combate.md, "Rajada": "só o Preparo é
+    /// interrompível; os golpes seguidos não têm janela").
+    fn before_first_blow(&self, tick: u32) -> bool {
+        self.position(tick).along < self.action.timing.windup()
+    }
+
+    fn length(&self) -> u32 {
+        self.pauses
+            .iter()
+            .fold(self.action.timing.speed(), |s, &(_, l)| s.saturating_add(l))
+    }
 }
 
 /// O tempo de uma peça.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct PieceClock {
     running: Option<Running>,
+    /// A dívida: Ticks de ação fora de hora, pagos depois da Recuperação (e da queda).
+    debt: u32,
+    /// A trava de uma ação fora de hora por ação.
+    off_beat_used: bool,
+    /// Já declarou a primeira ação na luta.
+    acted: bool,
+    /// Ticks seguidos correndo (Corrida ou Investida no Preparo).
+    run_streak: u32,
+    /// A Defesa que vale até a próxima ação começar (o −4 da Corrida; na simplificada, o −2 por golpe dado).
+    guard_carry: i32,
+    /// O Tick em que a peça desistiu (nele não declara ataque).
+    gave_up_at: Option<u32>,
+    /// Centímetros pagos neste Tick com ação fora de hora (andar ou sair da área).
+    move_paid: i32,
+    /// PROVISÓRIO (L9): o Tick em que a Recuperação da queda acaba (o primeiro sem ela).
+    fall_until: Option<u32>,
 }
 
 /// Os passos da ficha que o Tick usa, em centímetros por Tick: o Deslocamento de Batalha, o Arranque e a
@@ -74,6 +160,32 @@ pub struct Pace {
 /// Os Ticks do Arranque, antes da Corrida (combate.md, "Corrida": "os 3 primeiros Ticks").
 pub const DASH_TICKS: u32 = 3;
 
+/// Os centímetros de um Tick de ação fora de hora a pé (combate.md: "1 Tick por metro").
+pub const CM_PER_PAID_TICK: i32 = 100;
+
+/// A ação fora de hora (combate.md, "Três fases"): cobra Ticks de dívida.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum OffBeat {
+    /// Andar `cm` (1 Tick por metro começado). Conta na trava de uma por ação.
+    Move {
+        /// A distância.
+        cm: i32,
+    },
+    /// Sair de uma área, andando `cm` (1 Tick por metro começado). Não conta na trava, os Ticks se somam, vale
+    /// também no Tick do Golpe, para quem está livre e antes da primeira ação. No Preparo, só depois de desistir
+    /// ([`ClockEvent::GiveUp`]).
+    AreaDodge {
+        /// A distância.
+        cm: i32,
+    },
+    /// Outra ação fora de hora, com o preço do catálogo em Ticks (levantar-se 3, atacar a Velocidade da arma...).
+    /// Conta na trava.
+    Other {
+        /// O preço.
+        ticks: u32,
+    },
+}
+
 /// Um evento da mesa para o relógio.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ClockEvent {
@@ -84,6 +196,48 @@ pub enum ClockEvent {
         /// A ação.
         action: Action,
     },
+    /// A peça paga uma ação fora de hora, na Recuperação, na dívida ou na queda (e, só o desvio de área, no
+    /// Golpe).
+    OffBeat {
+        /// A peça.
+        piece: u32,
+        /// O que ela faz.
+        what: OffBeat,
+    },
+    /// O espelho: o ataque fora de hora acertou a peça, e a ação dela atrasa `ticks`. No Preparo, ou entre os
+    /// Golpes de uma ação de vários Golpes (empurra os que faltam; combate.md, "Rajada").
+    Delay {
+        /// A peça atingida.
+        piece: u32,
+        /// Os Ticks que o atacante pagou.
+        ticks: u32,
+    },
+    /// O limiar: a peça falhou o teste do golpe no Preparo, e a ação cai. Só no P/G/R ("A regra vale no P/G/R").
+    Dropped {
+        /// A peça.
+        piece: u32,
+    },
+    /// A peça desiste da ação no Preparo e fica livre no Tick de agora, para mover, desviar de área ou se
+    /// interpor, nunca para atacar. A Corrida desiste a qualquer Tick; o Salto, nunca.
+    GiveUp {
+        /// A peça.
+        piece: u32,
+    },
+    /// Sem alvo ao alcance no Tick do Golpe (L3): os golpes restantes se perdem, e a Recuperação conta só os que
+    /// saíram. Leitura: sem alvo no primeiro golpe, ele sai no ar e conta.
+    NoTarget {
+        /// A peça.
+        piece: u32,
+    },
+    /// PROVISÓRIO (L9): a peça caiu, e a mesa dá os Ticks de Recuperação da queda (`fall::recovery_ticks`). Com
+    /// Recuperação, a ação em curso é interrompida (a mesma altura que dá Recuperação interrompe, `fall::interrupts`)
+    /// e a Recuperação da queda começa no Tick de agora, o seguinte ao pouso. Sem Recuperação, nada muda.
+    Fall {
+        /// A peça.
+        piece: u32,
+        /// Os Ticks de Recuperação da queda.
+        rest: u32,
+    },
 }
 
 /// O que o relógio recusa, com a trava que barrou.
@@ -91,19 +245,73 @@ pub enum ClockEvent {
 pub enum ClockRefusal {
     /// A peça não está no relógio.
     UnknownPiece,
-    /// A peça ainda está na ação dela, na fase dada: só quem está livre declara.
+    /// A peça ainda está ocupada, na fase dada: só quem está livre declara.
     Busy(TimingPhase),
+    /// No Tick em que desistiu, a peça não declara ataque.
+    AttackAfterGiveUp,
+    /// Quem está em Preparo não reage.
+    WindupDoesNotReact,
+    /// Ninguém reage antes da própria primeira ação na luta (o desvio de área é a exceção).
+    BeforeFirstAction,
+    /// Uma ação fora de hora por ação (o desvio de área não conta).
+    OneOffBeatPerAction,
+    /// Não há ação fora de hora nesta fase.
+    NoOffBeatNow(TimingPhase),
+    /// Não há ação em curso.
+    NoAction,
+    /// O espelho só atrasa no Preparo, ou entre os Golpes de uma ação de vários Golpes.
+    NotDelayable(TimingPhase),
+    /// Só se interrompe (limiar ou desistência) antes do primeiro Golpe.
+    PastTheWindup(TimingPhase),
+    /// Entre os Golpes (na pausa do espelho) não se interrompe: os golpes seguidos não têm janela.
+    BetweenBlows,
+    /// O Salto não se interrompe.
+    JumpCannotStop,
+    /// O limiar vale só no P/G/R.
+    OnlyInPgr,
+    /// "Sem alvo" só no Tick de Golpe de um ataque.
+    NotInBlow(TimingPhase),
+    /// Preço zero.
+    NoTicks,
+    /// Passaria do teto da régua (`MAX_CYCLE_TICKS`).
+    TooLong,
 }
 
 impl fmt::Display for ClockRefusal {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::UnknownPiece => f.write_str("a peça não está na luta"),
-            Self::Busy(phase) => write!(
+            Self::Busy(p) => write!(
                 f,
                 "só quem está livre declara, e a peça está em {}",
-                phase_name(*phase)
+                phase_name(*p)
             ),
+            Self::AttackAfterGiveUp => f.write_str("quem desistiu não ataca no mesmo Tick"),
+            Self::WindupDoesNotReact => f.write_str("quem está em Preparo não reage"),
+            Self::BeforeFirstAction => f.write_str("ninguém reage antes da própria primeira ação"),
+            Self::OneOffBeatPerAction => f.write_str("é uma ação fora de hora por ação"),
+            Self::NoOffBeatNow(p) => write!(f, "não há ação fora de hora em {}", phase_name(*p)),
+            Self::NoAction => f.write_str("a peça não tem ação em curso"),
+            Self::NotDelayable(p) => write!(
+                f,
+                "o espelho atrasa só no Preparo ou entre golpes, e a peça está em {}",
+                phase_name(*p)
+            ),
+            Self::PastTheWindup(p) => write!(
+                f,
+                "só se interrompe no Preparo, e a peça está em {}",
+                phase_name(*p)
+            ),
+            Self::BetweenBlows => f.write_str("entre os golpes não se interrompe"),
+            Self::JumpCannotStop => f.write_str("o Salto não se interrompe"),
+            Self::OnlyInPgr => f.write_str("o limiar vale só no P/G/R"),
+            Self::NotInBlow(p) => write!(
+                f,
+                "sem alvo só no Tick do Golpe, e a peça está em {}",
+                phase_name(*p)
+            ),
+            Self::NoTicks => f.write_str("a ação fora de hora tem preço"),
+            Self::TooLong => f.write_str("a ação passaria do teto de Ticks"),
         }
     }
 }
@@ -116,17 +324,23 @@ fn phase_name(phase: TimingPhase) -> &'static str {
         TimingPhase::Blow(_) => "Golpe",
         TimingPhase::Recovery => "Recuperação",
         TimingPhase::Idle => "nada",
+        TimingPhase::Debt => "dívida",
+        TimingPhase::FallRest => "Recuperação da queda",
     }
 }
 
 /// Por que a ordem de movimento de uma peça não andou neste Tick (L11).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum MoveRefusal {
-    /// No Tick do Golpe não se anda.
+    /// No Tick do Golpe não se anda (só saindo da área, pago).
     Blow,
-    /// Na Recuperação só se anda pagando, como ação fora de hora (parte b2).
+    /// Na Recuperação só se anda pagando, como ação fora de hora.
     Recovery,
-    /// Em Preparo, sem os passos da ficha ([`Pace`]) não há como saber quanto anda.
+    /// Na dívida só se anda pagando, como ação fora de hora.
+    Debt,
+    /// Na Recuperação da queda só se anda pagando, como ação fora de hora (provisório, L9).
+    FallRest,
+    /// Sem os passos da ficha ([`Pace`]) não há como saber quanto anda.
     NoPace,
 }
 
@@ -135,6 +349,8 @@ impl fmt::Display for MoveRefusal {
         f.write_str(match self {
             Self::Blow => "no Tick do Golpe não se anda",
             Self::Recovery => "na Recuperação só se anda pagando, como ação fora de hora",
+            Self::Debt => "na dívida só se anda pagando, como ação fora de hora",
+            Self::FallRest => "na Recuperação da queda só se anda pagando, como ação fora de hora",
             Self::NoPace => "falta o Deslocamento da peça",
         })
     }
@@ -155,6 +371,36 @@ pub struct Clock {
     tick: u32,
     mode: Mode,
     pieces: BTreeMap<u32, PieceClock>,
+}
+
+/// Os Ticks de `cm` pagos a 1 por metro começado.
+fn paid_ticks(cm: i32) -> Result<u32, ClockRefusal> {
+    if cm <= 0 {
+        return Err(ClockRefusal::NoTicks);
+    }
+    let ticks = (i64::from(cm) + i64::from(CM_PER_PAID_TICK) - 1) / i64::from(CM_PER_PAID_TICK);
+    u32::try_from(ticks).map_err(|_| ClockRefusal::TooLong)
+}
+
+/// O −2 por golpe (a Guarda sob pressão).
+fn per_blow(blows: u32) -> i32 {
+    // o teto da régua (1.000 Ticks) cabe folgado no i32
+    -2 * i32::try_from(blows).unwrap_or(i32::MAX / 4)
+}
+
+/// O que barra interromper (limiar ou desistência) a ação `r` no Tick: só antes do primeiro Golpe, e nunca no
+/// Salto.
+fn interruptible(r: &Running, tick: u32, phase: TimingPhase) -> Result<(), ClockRefusal> {
+    if r.action.kind == ActionKind::Jump {
+        return Err(ClockRefusal::JumpCannotStop);
+    }
+    if r.before_first_blow(tick) {
+        return Ok(());
+    }
+    if r.position(tick).paused {
+        return Err(ClockRefusal::BetweenBlows);
+    }
+    Err(ClockRefusal::PastTheWindup(phase))
 }
 
 impl Clock {
@@ -184,35 +430,192 @@ impl Clock {
 
     /// A ação em curso da peça, se houver.
     pub fn action(&self, piece: u32) -> Option<Action> {
-        self.pieces.get(&piece)?.running.map(|r| r.action)
+        self.pieces.get(&piece)?.running.as_ref().map(|r| r.action)
     }
 
-    /// A fase da peça no Tick de agora; `None` se ela não está no relógio.
+    /// A dívida da peça, em Ticks.
+    pub fn debt(&self, piece: u32) -> Option<u32> {
+        self.pieces.get(&piece).map(|p| p.debt)
+    }
+
+    /// A fase da peça no Tick de agora; `None` se ela não está no relógio. Depois da ação vêm a Recuperação da
+    /// queda e a dívida, nessa ordem, e só então a peça fica livre.
     pub fn phase(&self, piece: u32) -> Option<TimingPhase> {
         let p = self.pieces.get(&piece)?;
-        Some(match p.running {
-            None => TimingPhase::Idle,
-            Some(r) => r
-                .action
-                .timing
-                .phase(self.tick.saturating_sub(r.declared_at)),
-        })
+        Some(self.phase_of(p))
+    }
+
+    fn phase_of(&self, p: &PieceClock) -> TimingPhase {
+        if let Some(r) = &p.running {
+            let phase = r.phase(self.tick);
+            if phase != TimingPhase::Idle {
+                return phase;
+            }
+        }
+        // a Recuperação da queda começa no Tick do evento e sai no `advance` do último Tick dela
+        if p.fall_until.is_some() {
+            return TimingPhase::FallRest;
+        }
+        if p.debt > 0 {
+            return TimingPhase::Debt;
+        }
+        TimingPhase::Idle
     }
 
     /// Aplica um evento da mesa, entre um Tick e outro. Se recusa, nada muda.
     pub fn apply(&mut self, event: ClockEvent) -> Result<(), ClockRefusal> {
+        let tick = self.tick;
+        let mode = self.mode;
+        let piece = match event {
+            ClockEvent::Declare { piece, .. }
+            | ClockEvent::OffBeat { piece, .. }
+            | ClockEvent::Delay { piece, .. }
+            | ClockEvent::Dropped { piece }
+            | ClockEvent::GiveUp { piece }
+            | ClockEvent::NoTarget { piece }
+            | ClockEvent::Fall { piece, .. } => piece,
+        };
+        let phase = self.phase(piece).ok_or(ClockRefusal::UnknownPiece)?;
+        let Some(p) = self.pieces.get_mut(&piece) else {
+            return Err(ClockRefusal::UnknownPiece);
+        };
         match event {
-            ClockEvent::Declare { piece, action } => {
-                let phase = self.phase(piece).ok_or(ClockRefusal::UnknownPiece)?;
+            ClockEvent::Declare { action, .. } => {
                 if phase != TimingPhase::Idle {
                     return Err(ClockRefusal::Busy(phase));
                 }
-                let tick = self.tick;
-                if let Some(p) = self.pieces.get_mut(&piece) {
-                    p.running = Some(Running {
-                        action,
-                        declared_at: tick,
-                    });
+                if p.gave_up_at == Some(tick) && matches!(action.kind, ActionKind::Strike { .. }) {
+                    return Err(ClockRefusal::AttackAfterGiveUp);
+                }
+                p.running = Some(Running {
+                    action,
+                    declared_at: tick,
+                    pauses: Vec::new(),
+                });
+                p.acted = true;
+                p.off_beat_used = false;
+                p.guard_carry = 0;
+                Ok(())
+            }
+            ClockEvent::OffBeat { what, .. } => {
+                let (ticks, cm, counts) = match what {
+                    OffBeat::Move { cm } => (paid_ticks(cm)?, cm, true),
+                    OffBeat::AreaDodge { cm } => (paid_ticks(cm)?, cm, false),
+                    OffBeat::Other { ticks } => {
+                        if ticks == 0 {
+                            return Err(ClockRefusal::NoTicks);
+                        }
+                        (ticks, 0, true)
+                    }
+                };
+                match phase {
+                    TimingPhase::Recovery | TimingPhase::Debt | TimingPhase::FallRest => {}
+                    // o desvio de área vale no Golpe e também para quem está livre (quem ainda não entrou na
+                    // luta, ou quem desistiu para desviar)
+                    TimingPhase::Blow(_) | TimingPhase::Idle if !counts => {}
+                    TimingPhase::Windup => return Err(ClockRefusal::WindupDoesNotReact),
+                    other => return Err(ClockRefusal::NoOffBeatNow(other)),
+                }
+                if counts {
+                    if !p.acted {
+                        return Err(ClockRefusal::BeforeFirstAction);
+                    }
+                    if p.off_beat_used {
+                        return Err(ClockRefusal::OneOffBeatPerAction);
+                    }
+                }
+                let debt = p.debt.saturating_add(ticks);
+                if debt > MAX_CYCLE_TICKS {
+                    return Err(ClockRefusal::TooLong);
+                }
+                p.debt = debt;
+                p.off_beat_used |= counts;
+                p.move_paid = p.move_paid.saturating_add(cm);
+                Ok(())
+            }
+            ClockEvent::Delay { ticks, .. } => {
+                if ticks == 0 {
+                    return Err(ClockRefusal::NoTicks);
+                }
+                let Some(r) = p.running.as_mut() else {
+                    return Err(ClockRefusal::NoAction);
+                };
+                if r.action.kind == ActionKind::Jump {
+                    return Err(ClockRefusal::JumpCannotStop);
+                }
+                let at = r.position(tick);
+                // entre os golpes: do segundo em diante (o primeiro Golpe sem Preparo é o da ação de golpe único)
+                let delayable = match phase {
+                    TimingPhase::Windup => true,
+                    TimingPhase::Blow(j) => j >= 1,
+                    _ => false,
+                };
+                if !delayable {
+                    return Err(ClockRefusal::NotDelayable(phase));
+                }
+                if r.length().saturating_add(ticks) > MAX_CYCLE_TICKS {
+                    return Err(ClockRefusal::TooLong);
+                }
+                let rel = tick.saturating_sub(r.declared_at);
+                match r.pauses.last_mut() {
+                    // já numa pausa: ela cresce
+                    Some(last) if at.paused => last.1 = last.1.saturating_add(ticks),
+                    _ => r.pauses.push((rel, ticks)),
+                }
+                Ok(())
+            }
+            ClockEvent::Dropped { .. } => {
+                if mode != Mode::Pgr {
+                    return Err(ClockRefusal::OnlyInPgr);
+                }
+                let Some(r) = &p.running else {
+                    return Err(ClockRefusal::NoAction);
+                };
+                interruptible(r, tick, phase)?;
+                p.running = None;
+                Ok(())
+            }
+            ClockEvent::GiveUp { .. } => {
+                let Some(r) = &p.running else {
+                    return Err(ClockRefusal::NoAction);
+                };
+                if r.action.kind == ActionKind::Run {
+                    // a Corrida para a qualquer Tick; quem correu leva o −4 até a próxima ação
+                    if tick > r.declared_at {
+                        p.guard_carry = -4;
+                    }
+                } else {
+                    interruptible(r, tick, phase)?;
+                }
+                p.running = None;
+                p.gave_up_at = Some(tick);
+                Ok(())
+            }
+            ClockEvent::NoTarget { .. } => {
+                let Some(r) = p.running.as_mut() else {
+                    return Err(ClockRefusal::NoAction);
+                };
+                let (TimingPhase::Blow(j), ActionKind::Strike { .. }) = (phase, r.action.kind)
+                else {
+                    return Err(ClockRefusal::NotInBlow(phase));
+                };
+                let t = r.action.timing;
+                // os golpes que saíram: os de antes deste; sem nenhum, o primeiro sai no ar e conta
+                let out = j.max(1);
+                if out < t.blows() {
+                    let recovery = t.recovery().saturating_sub(t.blows() - out);
+                    r.action.timing = Timing::new(t.windup(), out, recovery)
+                        .map_err(|_| ClockRefusal::TooLong)?;
+                }
+                Ok(())
+            }
+            ClockEvent::Fall { rest, .. } => {
+                if rest > MAX_CYCLE_TICKS {
+                    return Err(ClockRefusal::TooLong);
+                }
+                if rest > 0 {
+                    p.running = None;
+                    p.fall_until = Some(tick.saturating_add(rest));
                 }
                 Ok(())
             }
@@ -220,40 +623,71 @@ impl Clock {
     }
 
     /// A Defesa que a fase da peça cobra no Tick de agora (L7; combate.md, "O tempo de cada ataque", "Dois
-    /// sistemas de tempo", "Investida" e "Golpe saltando"), sempre zero ou negativa:
-    /// - Preparo: −2, com −2 a mais na Investida;
-    /// - Golpe: −4, ou −2 para quem guarda com a outra arma;
-    /// - Recuperação: no P/G/R, −2 por golpe pendurado (os da ação), e acaba nela; na versão simplificada, −2, qualquer que seja o número de golpes ("−2 até a próxima
-    ///   ação");
+    /// sistemas de tempo", "Rajada", "Corrida", "Investida" e "Golpe saltando"), sempre zero ou negativa:
+    /// - ataque no Preparo (e na pausa do espelho): −2, com −2 a mais na Investida;
+    /// - ataque no Golpe: −4, ou −2 para quem guarda com a outra arma;
+    /// - ataque na Recuperação: −2 por golpe dado (a Guarda sob pressão), nos dois sistemas;
     /// - Golpe saltando: −2 a mais no Preparo, no Golpe e na Recuperação;
-    /// - livre: 0.
+    /// - Corrida: −4 em todos os Ticks dela;
+    /// - Salto: 0;
+    /// - livre e dívida: o que vale até a próxima ação: o −4 de quem correu e, na simplificada, o −2 por golpe
+    ///   do último ataque (combate.md, "Rajada": "−6 até a sua próxima ação" na Rajada de 3);
+    /// - Recuperação da queda: 0 (provisório, L9).
     ///
     /// As condições (Caído e as outras) são da mesa. `None` se a peça não está no relógio.
     pub fn guard(&self, piece: u32) -> Option<i32> {
-        let phase = self.phase(piece)?;
-        let Some(action) = self.action(piece) else {
-            return Some(0);
-        };
-        let jumping = if action.jumping { -2 } else { 0 };
-        Some(match phase {
-            TimingPhase::Idle => 0,
-            TimingPhase::Windup => -2 + if action.charge { -2 } else { 0 } + jumping,
-            TimingPhase::Blow(_) => (if action.off_hand_guard { -2 } else { -4 }) + jumping,
-            TimingPhase::Recovery => {
-                let hanging = match self.mode {
-                    // o teto da régua (1.000 Ticks) cabe folgado no i32
-                    Mode::Pgr => i32::try_from(action.timing.blows()).unwrap_or(i32::MAX / 4),
-                    Mode::Simplified => 1,
-                };
-                -2 * hanging + jumping
+        let p = self.pieces.get(&piece)?;
+        let phase = self.phase_of(p);
+        let running = p.running.as_ref().map(|r| r.action);
+        Some(match (phase, running) {
+            (TimingPhase::FallRest, _) => 0,
+            (TimingPhase::Idle | TimingPhase::Debt, _) | (_, None) => p.guard_carry,
+            (
+                _,
+                Some(Action {
+                    kind: ActionKind::Run,
+                    ..
+                }),
+            ) => -4,
+            (
+                _,
+                Some(Action {
+                    kind: ActionKind::Jump,
+                    ..
+                }),
+            ) => 0,
+            (
+                phase,
+                Some(Action {
+                    timing,
+                    kind:
+                        ActionKind::Strike {
+                            charge,
+                            jumping,
+                            off_hand_guard,
+                        },
+                }),
+            ) => {
+                let air = if jumping { -2 } else { 0 };
+                match phase {
+                    TimingPhase::Windup => -2 + if charge { -2 } else { 0 } + air,
+                    TimingPhase::Blow(_) => (if off_hand_guard { -2 } else { -4 }) + air,
+                    _ => per_blow(timing.blows()) + air,
+                }
             }
         })
     }
 
     /// Escreve o relógio no hash, nesta ordem: o Tick (`u32`), o sistema (`u8`: 0 P/G/R, 1 simplificada), o
-    /// número de peças (`u32`) e, peça a peça em ordem de número, o número (`u32`) e a ação (`u8` 0 sem ação; 1 e
-    /// então o Preparo, os Golpes, a Recuperação e o Tick da declaração, em `u32`, e os três sinais num `u8`:
-    /// Investida 1, saltando 2, guarda da outra mão 4).
+    /// número de peças (`u32`) e, peça a peça em ordem de número:
+    /// - o número (`u32`);
+    /// - a ação: `u8` 0 sem ação; ou 1 e então o tipo (`u8`: 0 ataque, 1 Corrida, 2 Salto), o Preparo, os Golpes,
+    ///   a Recuperação e o Tick da declaração (`u32`), os sinais do ataque num `u8` (Investida 1, saltando 2,
+    ///   guarda da outra mão 4), o número de pausas do espelho (`u32`) e cada uma, início e Ticks (`u32`);
+    /// - a dívida (`u32`), as travas num `u8` (ação fora de hora usada 1, já agiu 2), os Ticks correndo
+    ///   (`u32`), a Defesa até a próxima ação (`i32`), o Tick da desistência (`u8` 0, ou 1 e o `u32`), os
+    ///   centímetros pagos no Tick (`i32`) e a Recuperação da queda (`u8` 0, ou 1 e o Tick em que acaba, o primeiro
+    ///   sem ela, em `u32`).
     pub fn write(&self, c: &mut Canonical) {
         c.u32(self.tick).u8(match self.mode {
             Mode::Pgr => 0,
@@ -262,69 +696,132 @@ impl Clock {
         c.u32(u32::try_from(self.pieces.len()).unwrap_or(u32::MAX));
         for (id, p) in &self.pieces {
             c.u32(*id);
-            match p.running {
+            match &p.running {
                 None => {
                     c.u8(0);
                 }
                 Some(r) => {
                     let t = r.action.timing;
-                    let flags = u8::from(r.action.charge)
-                        | (u8::from(r.action.jumping) << 1)
-                        | (u8::from(r.action.off_hand_guard) << 2);
+                    let (kind, flags) = match r.action.kind {
+                        ActionKind::Strike {
+                            charge,
+                            jumping,
+                            off_hand_guard,
+                        } => (
+                            0,
+                            u8::from(charge)
+                                | (u8::from(jumping) << 1)
+                                | (u8::from(off_hand_guard) << 2),
+                        ),
+                        ActionKind::Run => (1, 0),
+                        ActionKind::Jump => (2, 0),
+                    };
                     c.u8(1)
+                        .u8(kind)
                         .u32(t.windup())
                         .u32(t.blows())
                         .u32(t.recovery())
                         .u32(r.declared_at)
-                        .u8(flags);
+                        .u8(flags)
+                        .u32(u32::try_from(r.pauses.len()).unwrap_or(u32::MAX));
+                    for &(start, len) in &r.pauses {
+                        c.u32(start).u32(len);
+                    }
                 }
             }
+            c.u32(p.debt)
+                .u8(u8::from(p.off_beat_used) | (u8::from(p.acted) << 1))
+                .u32(p.run_streak)
+                .i32(p.guard_carry);
+            match p.gave_up_at {
+                None => c.u8(0),
+                Some(t) => c.u8(1).u32(t),
+            };
+            c.i32(p.move_paid);
+            match p.fall_until {
+                None => c.u8(0),
+                Some(t) => c.u8(1).u32(t),
+            };
         }
     }
 
-    /// Quanto a peça pode andar neste Tick pela fase (L11): `Ok(None)` sem teto (livre, ou fora do relógio),
-    /// `Ok(Some(cm))` com teto, ou a recusa.
+    /// Quanto a peça pode andar neste Tick pela fase (L11): `Ok(None)` sem teto (livre, Salto, ou fora do
+    /// relógio), `Ok(Some(cm))` com teto, ou a recusa.
     fn move_cap(&self, piece: u32, pace: Option<&Pace>) -> Result<Option<i32>, MoveRefusal> {
-        let (Some(phase), Some(action)) = (self.phase(piece), self.action(piece)) else {
+        let Some(p) = self.pieces.get(&piece) else {
             return Ok(None);
         };
-        match phase {
-            TimingPhase::Idle => Ok(None),
-            TimingPhase::Blow(_) => Err(MoveRefusal::Blow),
-            TimingPhase::Recovery => Err(MoveRefusal::Recovery),
-            TimingPhase::Windup => {
-                let pace = pace.ok_or(MoveRefusal::NoPace)?;
-                let cm = if action.charge {
-                    // a Investida corre o Preparo: Arranque nos 3 primeiros Ticks, Corrida depois
-                    let since = self
-                        .pieces
-                        .get(&piece)
-                        .and_then(|p| p.running)
-                        .map_or(0, |r| self.tick.saturating_sub(r.declared_at));
-                    if since < DASH_TICKS {
-                        pace.dash_cm
-                    } else {
-                        pace.run_cm
-                    }
-                } else {
-                    pace.movement_cm
-                };
-                Ok(Some(cm.max(0)))
+        let phase = self.phase_of(p);
+        let paid = (p.move_paid > 0).then_some(p.move_paid);
+        let running_speed = |pace: Option<&Pace>| {
+            let pace = pace.ok_or(MoveRefusal::NoPace)?;
+            let cm = if p.run_streak < DASH_TICKS {
+                pace.dash_cm
+            } else {
+                pace.run_cm
+            };
+            Ok(Some(cm.max(0)))
+        };
+        let kind = p.running.as_ref().map(|r| r.action.kind);
+        match (phase, kind) {
+            (TimingPhase::Idle, _) => Ok(None),
+            (TimingPhase::Debt, _) => paid.map(Some).ok_or(MoveRefusal::Debt),
+            (TimingPhase::FallRest, _) => paid.map(Some).ok_or(MoveRefusal::FallRest),
+            (_, Some(ActionKind::Jump)) => Ok(None),
+            (_, Some(ActionKind::Run)) => running_speed(pace),
+            (TimingPhase::Windup, Some(ActionKind::Strike { charge: true, .. })) => {
+                running_speed(pace)
             }
+            (TimingPhase::Windup, _) => {
+                let pace = pace.ok_or(MoveRefusal::NoPace)?;
+                Ok(Some(pace.movement_cm.max(0)))
+            }
+            (TimingPhase::Blow(_), _) => paid.map(Some).ok_or(MoveRefusal::Blow),
+            (_, _) => paid.map(Some).ok_or(MoveRefusal::Recovery),
         }
     }
 
-    /// O relógio anda um Tick: a ação que terminou sai, e a peça fica livre.
+    /// O relógio anda um Tick: os Ticks correndo contam, a dívida paga um Tick, o que foi pago no Tick some, e a
+    /// ação que terminou sai, deixando a Defesa que vale até a próxima.
     fn advance(&mut self) {
-        self.tick = self.tick.saturating_add(1);
         let tick = self.tick;
-        for p in self.pieces.values_mut() {
-            if let Some(r) = p.running
-                && r.action.timing.phase(tick.saturating_sub(r.declared_at)) == TimingPhase::Idle
+        let next = tick.saturating_add(1);
+        let mode = self.mode;
+        let phases: Vec<TimingPhase> = self.pieces.values().map(|p| self.phase_of(p)).collect();
+        for (p, phase) in self.pieces.values_mut().zip(phases) {
+            let running = p.running.as_ref().map(|r| r.action.kind);
+            let runs = match (running, phase) {
+                (Some(ActionKind::Run), _) => true,
+                (Some(ActionKind::Strike { charge, .. }), TimingPhase::Windup) => charge,
+                _ => false,
+            };
+            p.run_streak = if runs {
+                p.run_streak.saturating_add(1)
+            } else {
+                0
+            };
+            if phase == TimingPhase::Debt {
+                p.debt = p.debt.saturating_sub(1);
+            }
+            p.move_paid = 0;
+            p.gave_up_at = None;
+            if let Some(r) = &p.running
+                && r.phase(next) == TimingPhase::Idle
             {
+                p.guard_carry = match (r.action.kind, mode) {
+                    (ActionKind::Run, _) => -4,
+                    (ActionKind::Strike { .. }, Mode::Simplified) => {
+                        per_blow(r.action.timing.blows())
+                    }
+                    _ => 0,
+                };
                 p.running = None;
             }
+            if p.fall_until.is_some_and(|until| next >= until) {
+                p.fall_until = None;
+            }
         }
+        self.tick = next;
     }
 }
 
@@ -343,10 +840,13 @@ fn capped(order: &Order, cap: i32) -> Order {
 /// Um Tick com o relógio: cada ordem passa pela fase da peça (L11), o chão anda ([`resolve_tick_full`]) e o
 /// relógio passa ao Tick seguinte.
 ///
-/// - Preparo: anda até o Deslocamento de Batalha; na Investida, até o Arranque nos 3 primeiros Ticks da ação e
-///   até a Corrida depois. A ordem com passo maior é cortada no teto.
-/// - Golpe: não anda ([`MoveRefusal::Blow`]).
-/// - Recuperação: não anda ([`MoveRefusal::Recovery`]); andar ali é ação fora de hora, da parte b2.
+/// - Preparo do ataque: anda até o Deslocamento de Batalha; na Investida, corre (abaixo). A ordem com passo
+///   maior é cortada no teto.
+/// - Corrida, e a Investida no Preparo: o Arranque nos 3 primeiros Ticks seguidos correndo e a Corrida depois
+///   (L12); a Corrida declarada logo depois de outra já corre na velocidade de Corrida.
+/// - Salto: a ordem inteira (o salto é a regra da ordem com `jump`).
+/// - Golpe: não anda ([`MoveRefusal::Blow`]), salvo os centímetros pagos para sair da área.
+/// - Recuperação, dívida e Recuperação da queda: só os centímetros pagos com ação fora de hora neste Tick.
 /// - Livre, e a peça fora do relógio: anda como a ordem pede.
 ///
 /// A ordem recusada fica de fora do Tick, e a peça fica onde está.

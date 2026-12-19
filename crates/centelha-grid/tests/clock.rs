@@ -1,11 +1,12 @@
-//! O relógio da mesa (a fita do tempo, parte b1): as fases Tick a Tick pelos exemplos do capítulo (L2), a
-//! Defesa de cada fase (L7), o passo de cada fase (L11) e o hash do relógio.
+//! O relógio da mesa (a fita do tempo, partes b1 e b2): as fases Tick a Tick pelos exemplos do capítulo (L2), a
+//! Defesa de cada fase (L7), o passo de cada fase (L11), os eventos da mesa (a ação fora de hora, o espelho, o
+//! limiar, a desistência, o corte da Rajada e a queda), a Corrida e o Salto, e o hash do relógio.
 
 use std::collections::BTreeMap;
 
 use centelha_grid::Point;
 use centelha_grid::clock::{
-    Action, Clock, ClockEvent, ClockRefusal, Mode, MoveRefusal, Pace, step,
+    Action, ActionKind, Clock, ClockEvent, ClockRefusal, Mode, MoveRefusal, Pace, step,
 };
 use centelha_grid::ground::Support;
 use centelha_grid::hash::Canonical;
@@ -27,11 +28,17 @@ fn timing(w: u32, b: u32, r: u32) -> Timing {
 }
 
 fn strike(t: Timing) -> Action {
+    with(t, false, false, false)
+}
+
+fn with(t: Timing, charge: bool, jumping: bool, off_hand_guard: bool) -> Action {
     Action {
         timing: t,
-        charge: false,
-        jumping: false,
-        off_hand_guard: false,
+        kind: ActionKind::Strike {
+            charge,
+            jumping,
+            off_hand_guard,
+        },
     }
 }
 
@@ -184,8 +191,9 @@ fn guards(mode: Mode, action: Action) -> Vec<i32> {
     out
 }
 
-/// L7: Preparo −2, Golpe −4, Recuperação −2 por golpe pendurado no P/G/R; os acréscimos da Investida, do Golpe
-/// saltando e da guarda da outra mão; na versão simplificada, o custo total é 2 × Velocidade + 2.
+/// L7: Preparo −2, Golpe −4, Recuperação −2 por golpe pendurado; os acréscimos da Investida, do Golpe saltando e
+/// da guarda da outra mão; na versão simplificada, o custo nos Ticks da ação é 2 × Velocidade + 2, e o −2 por
+/// golpe fica até a próxima ação.
 #[test]
 fn the_guard_of_each_phase() {
     let light = timing(1, 1, 3);
@@ -201,29 +209,16 @@ fn the_guard_of_each_phase() {
     let dual = light.dual(0).unwrap_or_else(|_| bad("dupla"));
     assert_eq!(guards(Mode::Pgr, strike(dual)), vec![-2, -4, -4, -4, -4, 0]);
     let medium = timing(2, 1, 3);
-    let charge = Action {
-        charge: true,
-        ..strike(medium)
-    };
+    let charge = with(medium, true, false, false);
     assert_eq!(guards(Mode::Pgr, charge), vec![-4, -4, -4, -2, -2, -2, 0]);
-    let jumping = Action {
-        jumping: true,
-        ..strike(medium)
-    };
+    let jumping = with(medium, false, true, false);
     assert_eq!(guards(Mode::Pgr, jumping), vec![-4, -4, -6, -4, -4, -4, 0]);
     // correr, saltar e golpear: os dois −2 a mais somam (−4 a mais no Preparo)
-    let both = Action {
-        charge: true,
-        jumping: true,
-        ..strike(medium)
-    };
+    let both = with(medium, true, true, false);
     assert_eq!(guards(Mode::Pgr, both)[0], -6);
-    let guarded = Action {
-        off_hand_guard: true,
-        ..strike(medium)
-    };
+    let guarded = with(medium, false, false, true);
     assert_eq!(guards(Mode::Pgr, guarded), vec![-2, -2, -2, -2, -2, -2, 0]);
-    // versão simplificada: −2 em cada Tick de Recuperação, e o total é 2V + 2
+    // versão simplificada: −2 em cada Tick de Recuperação, e o total nos Ticks da ação é 2V + 2; livre, o −2 fica
     for t in [
         light,
         medium,
@@ -232,19 +227,39 @@ fn the_guard_of_each_phase() {
         timing(3, 1, 1),
     ] {
         let g = guards(Mode::Simplified, strike(t));
-        let total: i32 = g.iter().sum();
+        let (free, during) = g.split_last().unwrap_or_else(|| bad("guarda"));
+        let total: i32 = during.iter().sum();
         let v = i32::try_from(t.speed()).unwrap_or(0);
         assert_eq!(total, -(2 * v + 2), "{t:?}");
+        assert_eq!(*free, -2, "{t:?}");
     }
-    // na simplificada, a Recuperação fica em −2 qualquer que seja o número de golpes ("−2 até a próxima ação")
+    // na simplificada, cada golpe dado conta (combate.md, "Rajada": "−6 até a sua próxima ação" com 3 golpes, −4
+    // com 2), na Recuperação e livre até a próxima ação
     assert_eq!(
         guards(Mode::Simplified, strike(flurry)),
-        vec![-2, -4, -4, -4, -2, -2, -2, -2, -2, 0]
+        vec![-2, -4, -4, -4, -6, -6, -6, -6, -6, -6]
     );
     assert_eq!(
         guards(Mode::Simplified, strike(dual)),
-        vec![-2, -4, -4, -2, -2, 0]
+        vec![-2, -4, -4, -4, -4, -4]
     );
+    // o Golpe saltando não fica depois da ação
+    assert_eq!(
+        guards(Mode::Simplified, with(light, false, true, false)),
+        vec![-4, -6, -4, -4, -4, -2]
+    );
+    // a próxima ação zera o que ficou
+    let mut c = Clock::new(Mode::Simplified);
+    c.join(1);
+    declare(&mut c, 1, strike(flurry));
+    for _ in 0..flurry.speed() {
+        idle_tick(&mut c);
+    }
+    assert_eq!(c.guard(1), Some(-6));
+    idle_tick(&mut c);
+    assert_eq!(c.guard(1), Some(-6), "livre, o −6 fica");
+    declare(&mut c, 1, strike(light));
+    assert_eq!(c.guard(1), Some(-2));
     // fora do relógio
     assert_eq!(Clock::new(Mode::Pgr).guard(9), None);
 }
@@ -298,14 +313,7 @@ fn the_charge_runs_the_windup() {
     let mut c = Clock::new(Mode::Pgr);
     c.join(1);
     // a Besta Grande não investe, mas a régua longa mostra o Arranque e a Corrida
-    declare(
-        &mut c,
-        1,
-        Action {
-            charge: true,
-            ..strike(timing(5, 1, 1))
-        },
-    );
+    declare(&mut c, 1, with(timing(5, 1, 1), true, false, false));
     let mut walked = Vec::new();
     for _ in 0..5 {
         let orders: BTreeMap<u32, Order> = [(1, go(30_000, 5000))].into();
@@ -324,21 +332,26 @@ fn the_clock_hash_writes_its_fields() {
     let mut c = Clock::new(Mode::Simplified);
     c.join(5);
     c.join(2);
-    declare(
-        &mut c,
-        5,
-        Action {
-            charge: true,
-            off_hand_guard: true,
-            ..strike(timing(2, 1, 3))
-        },
-    );
+    declare(&mut c, 5, with(timing(2, 1, 3), true, false, true));
     let mut w = Canonical::new();
     c.write(&mut w);
     let mut want = Canonical::new();
     want.u32(1).u8(1).u32(2);
+    // a peça 2: sem ação, sem dívida, sem travas, sem Corrida, sem Defesa que fica, sem desistência, nada pago,
+    // sem queda
     want.u32(2).u8(0);
-    want.u32(5).u8(1).u32(2).u32(1).u32(3).u32(1).u8(0b101);
+    want.u32(0).u8(0).u32(0).i32(0).u8(0).i32(0).u8(0);
+    // a peça 5: ataque 2/1/3 declarado no 1, Investida e guarda da outra mão, sem pausa; já agiu
+    want.u32(5)
+        .u8(1)
+        .u8(0)
+        .u32(2)
+        .u32(1)
+        .u32(3)
+        .u32(1)
+        .u8(0b101)
+        .u32(0);
+    want.u32(0).u8(0b10).u32(0).i32(0).u8(0).i32(0).u8(0);
     assert_eq!(w.as_bytes(), want.as_bytes());
     // o Tick que anda muda o hash; dois relógios iguais dão o mesmo
     let same = c.clone();
@@ -355,21 +368,26 @@ fn the_clock_hash_writes_its_fields() {
     pgr.write(&mut x);
     let mut y = Canonical::new();
     y.u32(1).u8(0).u32(1).u32(2).u8(0);
+    y.u32(0).u8(0).u32(0).i32(0).u8(0).i32(0).u8(0);
     assert_eq!(x.as_bytes(), y.as_bytes());
     // os outros dois sinais
     let mut s = Clock::new(Mode::Pgr);
     s.join(1);
-    declare(
-        &mut s,
-        1,
-        Action {
-            jumping: true,
-            ..strike(timing(1, 1, 3))
-        },
-    );
+    declare(&mut s, 1, with(timing(1, 1, 3), false, true, false));
     let mut z = Canonical::new();
     s.write(&mut z);
-    assert_eq!(z.as_bytes().last(), Some(&0b010));
+    let mut want = Canonical::new();
+    want.u32(1).u8(0).u32(1).u32(1);
+    want.u8(1)
+        .u8(0)
+        .u32(1)
+        .u32(1)
+        .u32(3)
+        .u32(1)
+        .u8(0b010)
+        .u32(0);
+    want.u32(0).u8(0b10).u32(0).i32(0).u8(0).i32(0).u8(0);
+    assert_eq!(z.as_bytes(), want.as_bytes());
 }
 
 proptest! {
@@ -390,7 +408,7 @@ proptest! {
             let t = Timing::new(*w, *b, *r).unwrap_or_else(|_| bad("régua"));
             let start = c.tick();
             prop_assert_eq!(c.phase(1), Some(TimingPhase::Idle));
-            c.apply(ClockEvent::Declare { piece: 1, action: Action { timing: t, charge: *charge, jumping: *jumping, off_hand_guard: *guard } })
+            c.apply(ClockEvent::Declare { piece: 1, action: with(t, *charge, *jumping, *guard) })
                 .unwrap_or_else(|e| bad(&format!("{e}")));
             let mut last = 0_u8;
             while c.tick() < start + t.speed() {
@@ -407,7 +425,8 @@ proptest! {
                 idle_tick(&mut c);
             }
             prop_assert_eq!(c.phase(1), Some(TimingPhase::Idle));
-            prop_assert_eq!(c.guard(1), Some(0));
+            let after = if simplified { -2 * i32::try_from(*b).unwrap_or(0) } else { 0 };
+            prop_assert_eq!(c.guard(1), Some(after));
             prop_assert_eq!(c.action(1), None);
         }
     }

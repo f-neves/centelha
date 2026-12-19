@@ -1,13 +1,17 @@
-//! A bancada S2 versionada: os cenários fixos por semente, com o relógio da mesa (fita, b1), e os hashes
+//! A bancada S2 versionada: os cenários fixos por semente, com o relógio da mesa (fita, b1 e b2), e os hashes
 //! conferidos como constantes. Mudou o motor e o hash mudou: o PR diz por quê e troca a constante.
 //!
 //! Cada cenário tem `tokens` peças em dois lados num campo de 40 m (raios de 25, 50 e 100 cm; 10% caídas), 4
 //! muros de 20 cm e 3 manchas de lama de 3 m. 80% das peças recebem ordem (ir a um ponto, ir de encontro ou
-//! seguir, com passo de 1 a 12 m). Todas entram no relógio P/G/R com os passos da ficha sorteados, e metade
-//! declara uma ação da tabela do livro (1/1/3, 2/1/3, 3/1/3 ou 9/1/2), com Rajada de 2 ou Mirar de 1 a 3
-//! sorteados e Investida, Golpe saltando e guarda da outra mão em algumas. Quatro Ticks seguidos pelo `step`,
-//! com as mesmas ordens. O hash leva a Defesa de cada peça em cada Tick, as recusas, o relógio no fim e, por
-//! peça, a posição final, a fração dentro de uma explosão de 3 m no meio e o custo do caminho do começo ao fim.
+//! seguir, com passo de 1 a 12 m). Todas entram no relógio (P/G/R; na versão simplificada nas sementes múltiplas
+//! de 4) com os passos da ficha sorteados, e metade declara uma ação: um ataque da tabela do livro (1/1/3, 2/1/3,
+//! 3/1/3 ou 9/1/2), com Rajada de 2 ou Mirar de 1 a 3 sorteados e Investida, Golpe saltando e guarda da outra mão
+//! em alguns, ou, numa em oito, uma Corrida ou um Salto de 3 Ticks. Quatro Ticks seguidos pelo `step`, com as
+//! mesmas ordens; antes de cada Tick, cada peça recebe um evento sorteado da mesa em três de cada dez (a ação fora
+//! de hora dos três tipos, o espelho, o limiar, a desistência, a falta de alvo ou a queda), e a resposta do
+//! relógio entra no hash. O hash leva a Defesa de cada peça em cada Tick, as respostas aos eventos, as recusas
+//! de passo, o relógio no fim e, por peça, a posição final, a fração dentro de uma explosão de 3 m no meio e o
+//! custo do caminho do começo ao fim.
 //! Os hashes dos cenários se encadeiam (`acc.rotate_left(5) ^ cenário`), da semente 1 em diante.
 //!
 //! A medida de tempo e a conferência no wasm ficam na bancada de fora do repositório.
@@ -15,7 +19,9 @@
 use std::collections::BTreeMap;
 
 use centelha_grid::area::{Area, fraction_inside};
-use centelha_grid::clock::{Action, Clock, ClockEvent, Mode, MoveRefusal, Pace, step};
+use centelha_grid::clock::{
+    Action, ActionKind, Clock, ClockEvent, ClockRefusal, Mode, MoveRefusal, OffBeat, Pace, step,
+};
 use centelha_grid::ground::Support;
 use centelha_grid::hash::Canonical;
 use centelha_grid::path::{Wall, check_path};
@@ -24,9 +30,9 @@ use centelha_grid::timing::Timing;
 use centelha_grid::{Point, Shape};
 
 /// 100 sementes com 40 peças.
-const S2_100X40: u64 = 0x1473_5484_0fd7_dd5f;
+const S2_100X40: u64 = 0x5877_88c7_98f1_9cd5;
 /// 20 sementes com 200 peças.
-const S2_20X200: u64 = 0x4e3b_8a65_09d8_d167;
+const S2_20X200: u64 = 0xfcd3_ff05_d0d6_4995;
 
 /// O gerador da bancada (congruencial de 64 bits; os 31 bits de cima).
 struct Lcg(u64);
@@ -56,7 +62,64 @@ fn refusal_byte(why: MoveRefusal) -> u8 {
         MoveRefusal::Blow => 0,
         MoveRefusal::Recovery => 1,
         MoveRefusal::NoPace => 2,
+        MoveRefusal::Debt => 3,
+        MoveRefusal::FallRest => 4,
     }
+}
+
+/// A resposta do relógio a um evento, num byte: 0 aceito, e cada recusa com o seu número.
+fn answer_byte(answer: Result<(), ClockRefusal>) -> u8 {
+    match answer {
+        Ok(()) => 0,
+        Err(why) => match why {
+            ClockRefusal::UnknownPiece => 1,
+            ClockRefusal::Busy(_) => 2,
+            ClockRefusal::AttackAfterGiveUp => 3,
+            ClockRefusal::WindupDoesNotReact => 4,
+            ClockRefusal::BeforeFirstAction => 5,
+            ClockRefusal::OneOffBeatPerAction => 6,
+            ClockRefusal::NoOffBeatNow(_) => 7,
+            ClockRefusal::NoAction => 8,
+            ClockRefusal::NotDelayable(_) => 9,
+            ClockRefusal::PastTheWindup(_) => 10,
+            ClockRefusal::BetweenBlows => 11,
+            ClockRefusal::JumpCannotStop => 12,
+            ClockRefusal::OnlyInPgr => 13,
+            ClockRefusal::NotInBlow(_) => 14,
+            ClockRefusal::NoTicks => 15,
+            ClockRefusal::TooLong => 16,
+        },
+    }
+}
+
+/// O evento sorteado da mesa para a peça, em três de cada dez.
+fn event(r: &mut Lcg, piece: u32) -> Option<ClockEvent> {
+    let roll = r.next() % 30;
+    let cm = r.range(50, 400);
+    let ticks = 1 + r.next() % 3;
+    Some(match roll {
+        0 => ClockEvent::OffBeat {
+            piece,
+            what: OffBeat::Move { cm },
+        },
+        1 => ClockEvent::OffBeat {
+            piece,
+            what: OffBeat::AreaDodge { cm },
+        },
+        2 => ClockEvent::OffBeat {
+            piece,
+            what: OffBeat::Other { ticks },
+        },
+        3 => ClockEvent::Delay { piece, ticks },
+        4 => ClockEvent::Dropped { piece },
+        5 => ClockEvent::GiveUp { piece },
+        6 | 7 => ClockEvent::NoTarget { piece },
+        8 => ClockEvent::Fall {
+            piece,
+            rest: ticks - 1,
+        },
+        _ => return None,
+    })
 }
 
 fn scenario(seed: u64, tokens: u32) -> u64 {
@@ -122,7 +185,12 @@ fn scenario(seed: u64, tokens: u32) -> u64 {
             ]
         })
         .collect();
-    let mut clock = Clock::new(Mode::Pgr);
+    let mode = if seed.is_multiple_of(4) {
+        Mode::Simplified
+    } else {
+        Mode::Pgr
+    };
+    let mut clock = Clock::new(mode);
     let mut paces = BTreeMap::new();
     for id in 0..tokens {
         clock.join(id);
@@ -148,12 +216,20 @@ fn scenario(seed: u64, tokens: u32) -> u64 {
             1 => t = t.aim(1 + r.next() % 3).unwrap_or(t),
             _ => {}
         }
-        let action = Action {
-            timing: t,
-            charge: r.next().is_multiple_of(4),
-            jumping: r.next().is_multiple_of(8),
-            off_hand_guard: r.next().is_multiple_of(8),
+        let kind = match r.next() % 16 {
+            0 => ActionKind::Run,
+            1 => ActionKind::Jump,
+            _ => ActionKind::Strike {
+                charge: r.next().is_multiple_of(4),
+                jumping: r.next().is_multiple_of(8),
+                off_hand_guard: r.next().is_multiple_of(8),
+            },
         };
+        let timing = match kind {
+            ActionKind::Strike { .. } => t,
+            _ => Timing::new(2, 1, 0).unwrap_or(t),
+        };
+        let action = Action { timing, kind };
         let _ = clock.apply(ClockEvent::Declare { piece: id, action });
     }
     let field = Field {
@@ -164,6 +240,11 @@ fn scenario(seed: u64, tokens: u32) -> u64 {
     let mut steps = Canonical::new();
     let mut now = bodies.clone();
     for _ in 0..4 {
+        for id in 0..tokens {
+            if let Some(e) = event(&mut r, id) {
+                steps.u32(id).u8(answer_byte(clock.apply(e)));
+            }
+        }
         for id in 0..tokens {
             steps.u32(id).i32(clock.guard(id).unwrap_or(i32::MIN));
         }

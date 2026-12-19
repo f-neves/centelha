@@ -102,7 +102,15 @@ Estado: **aprovado em 25/11/2026; é regra.** Identificador de termo do jogo sai
 | régua de uma ação (Preparo, Golpe e Recuperação em Ticks inteiros) | `Timing` (`windup`, `blows`, `recovery`, `speed`) | | a fita do tempo; `flurry` (Rajada), `aim` (Mirar), `dual` (empunhadura dupla), `phase` (`TimingPhase`) |
 | linha do livro em Ticks | `BookLine`, `book_line`, `weapon_line`, `creature_line` (`centelha_engine::ticks`) | | a fronteira dos dados para o Grid: recusa número quebrado (`TickError::Fraction`) e arma sem linha no livro (`NoBookLine`) |
 | relógio da mesa / tempo de uma peça | `Clock` / `PieceClock` | | a fita do tempo; o sistema é `Mode` (`Pgr`, `Simplified`) |
-| declarar a ação / a ação em curso | `ClockEvent::Declare` / `Action` (`charge`, `jumping`, `off_hand_guard`) | | `off_hand_guard`: golpeia com uma mão e guarda com a outra arma (o −4 do Golpe vira −2) |
+| declarar a ação / a ação em curso | `ClockEvent::Declare` / `Action` (`timing`, `kind`) | | |
+| tipo da ação: ataque, Corrida, Salto | `ActionKind` (`Strike { charge, jumping, off_hand_guard }`, `Run`, `Jump`) | | `off_hand_guard`: golpeia com uma mão e guarda com a outra arma (o −4 do Golpe vira −2) |
+| ação fora de hora (andar, sair da área, outra) | `ClockEvent::OffBeat` / `OffBeat` (`Move`, `AreaDodge`, `Other`) | | paga em dívida (`Clock::debt`); `AreaDodge` é o desvio de área, fora da trava de uma por ação |
+| o espelho (atrasa a ação) | `ClockEvent::Delay` | | no Preparo, ou entre os Golpes da Rajada (empurra os que faltam) |
+| a ação cai pelo limiar | `ClockEvent::Dropped` | | o teste do golpe no Preparo falhou; só no P/G/R |
+| desistir (no Preparo) | `ClockEvent::GiveUp` | | livre no Tick de agora, sem atacar nesse Tick; a Corrida para a qualquer Tick, o Salto nunca |
+| sem alvo ao alcance (a Rajada perde os golpes restantes) | `ClockEvent::NoTarget` | | |
+| a queda no relógio / Recuperação da queda | `ClockEvent::Fall` / `TimingPhase::FallRest` | | provisório (L9) |
+| a trava que recusou | `ClockRefusal` | | cada recusa diz a trava (`OneOffBeatPerAction`, `WindupDoesNotReact`, `BeforeFirstAction`...) |
 | os passos da ficha no Tick | `Pace` (`movement_cm`, `dash_cm`, `run_cm`) | | Deslocamento de Batalha, Arranque e Corrida, em cm por Tick |
 | mapa por partes (o editor monta o mapa) | `Map::from_parts`, `Parts` (`RegionPart`, `WallPart`, `OpeningPart`), `Map::parts` | | sai sempre na versão 4, com as conferências da leitura do `mapa.json` |
 | teto da queda | `FALL_DAMAGE_CEILING` | | o "teto em 355" do livro |
