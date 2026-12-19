@@ -213,6 +213,19 @@ impl Doors {
         Ok(revealed)
     }
 
+    /// Põe o estado da abertura do muro `wall` e, se `reveal`, a revelação, como um evento da mesa já validado os
+    /// traz. Devolve `false` (e nada muda) se o muro não é abertura.
+    pub(crate) fn set(&mut self, wall: usize, state: DoorState, reveal: bool) -> bool {
+        let Ok(k) = self.doors.binary_search_by_key(&wall, |d| d.wall) else {
+            return false;
+        };
+        self.doors.get_mut(k).is_some_and(|d| {
+            d.state = state;
+            d.revealed |= reveal;
+            true
+        })
+    }
+
     /// O mapa dos jogadores com as portas secretas reveladas até aqui: cada uma vira porta comum, e as outras
     /// secretas continuam muro (`Map::for_players_with_origin`, com a lista de origem de cada muro).
     pub fn players_map(&self, map: &Map) -> (Map, Vec<Vec<usize>>) {

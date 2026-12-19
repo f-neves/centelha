@@ -25,6 +25,12 @@ use crate::hash::{Canonical, hash_bytes};
 use crate::map::{MAX_BYTES, Map};
 use crate::tick::Body;
 
+mod intent;
+
+pub use intent::{
+    ApplyError, EVENT_VERSION, Event, EventKind, Intent, ROUTE_MAX, Refusal, Role, apply, validate,
+};
+
 /// A marca do começo do instantâneo.
 const MAGIC: &[u8; 3] = b"CGB";
 
@@ -79,6 +85,17 @@ pub struct Piece {
 }
 
 impl Piece {
+    /// As medidas estão nos limites do instantâneo: o raio de 1 a `RADIUS_MAX`, o alcance de 0 a `REACH_MAX`, a
+    /// altura de 1 a `REACH_MAX` e cada passo de 0 a `REACH_MAX`.
+    pub fn is_valid(&self) -> bool {
+        (1..=RADIUS_MAX).contains(&self.radius)
+            && (0..=REACH_MAX).contains(&self.reach)
+            && (1..=REACH_MAX).contains(&self.height)
+            && [self.pace.movement_cm, self.pace.dash_cm, self.pace.run_cm]
+                .iter()
+                .all(|v| (0..=REACH_MAX).contains(v))
+    }
+
     /// O corpo da peça para o Tick.
     pub fn body(&self) -> Body {
         Body {

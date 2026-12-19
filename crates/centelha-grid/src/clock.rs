@@ -533,9 +533,15 @@ impl<T> ById<T> {
         self.0.get(i).map(|(_, v)| v)
     }
 
-    fn get_mut(&mut self, id: u32) -> Option<&mut T> {
+    pub(crate) fn get_mut(&mut self, id: u32) -> Option<&mut T> {
         let i = self.find(id).ok()?;
         self.0.get_mut(i).map(|(_, v)| v)
+    }
+
+    /// Tira a entrada da peça; devolve a que havia.
+    pub(crate) fn remove(&mut self, id: u32) -> Option<T> {
+        let i = self.find(id).ok()?;
+        Some(self.0.remove(i).1)
     }
 
     /// Se a peça tem entrada.
@@ -699,6 +705,11 @@ impl Clock {
         if !self.pieces.contains(piece) {
             self.pieces.insert(piece, PieceClock::default());
         }
+    }
+
+    /// Tira a peça do relógio, com todo o tempo dela (a peça saiu do tabuleiro). Se não estava, nada muda.
+    pub(crate) fn leave(&mut self, piece: u32) {
+        self.pieces.remove(piece);
     }
 
     /// L13: põe a peça no relógio com a entrada dada (do [`entry`]): fora da luta ([`TimingPhase::OutOfCombat`])
