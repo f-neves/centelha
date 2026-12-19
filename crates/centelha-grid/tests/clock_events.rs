@@ -1,0 +1,878 @@
+//! Os eventos da mesa no relógio (a fita do tempo, parte b2): a ação fora de hora com a dívida e as travas, o
+//! espelho, o limiar, a desistência, a Rajada sem alvo, a Corrida, o Salto e a Recuperação da queda (provisória,
+//! L9).
+
+use std::collections::BTreeMap;
+
+use centelha_grid::Point;
+use centelha_grid::clock::{
+    Action, ActionKind, Clock, ClockEvent, ClockRefusal, Mode, MoveRefusal, OffBeat, Pace, step,
+};
+use centelha_grid::ground::Support;
+use centelha_grid::hash::Canonical;
+use centelha_grid::tick::{Body, Field, Order};
+use centelha_grid::timing::{Timing, TimingPhase};
+use proptest::prelude::*;
+
+#[allow(clippy::panic)]
+fn bad<T>(what: &str) -> T {
+    panic!("valor de teste inválido: {what}")
+}
+
+fn p(x: i32, y: i32) -> Point {
+    Point::new(x, y).unwrap_or_else(|_| bad("ponto"))
+}
+
+fn timing(w: u32, b: u32, r: u32) -> Timing {
+    Timing::new(w, b, r).unwrap_or_else(|_| bad("régua"))
+}
+
+fn strike(t: Timing) -> Action {
+    Action {
+        timing: t,
+        kind: ActionKind::Strike {
+            charge: false,
+            jumping: false,
+            off_hand_guard: false,
+            dual: false,
+        },
+    }
+}
+
+fn run(t: Timing) -> Action {
+    Action {
+        timing: t,
+        kind: ActionKind::Run,
+    }
+}
+
+fn jump(t: Timing) -> Action {
+    Action {
+        timing: t,
+        kind: ActionKind::Jump,
+    }
+}
+
+fn body(x: i32) -> Body {
+    Body {
+        pos: p(x, 0),
+        radius: 50,
+        side: 1,
+        standing: true,
+        overhead_lift: 10,
+        reach: 100,
+        height: 170,
+        support: Support::Biped,
+    }
+}
+
+fn go(x: i32, speed: i32) -> Order {
+    Order::GoTo {
+        dest: p(x, 0),
+        speed,
+        jump: false,
+    }
+}
+
+const PACE: Pace = Pace {
+    movement_cm: 250,
+    dash_cm: 600,
+    run_cm: 900,
+};
+
+fn ok(c: &mut Clock, e: ClockEvent) {
+    c.apply(e)
+        .unwrap_or_else(|why| bad(&format!("{e:?}: {why}")));
+}
+
+fn declare(c: &mut Clock, piece: u32, action: Action) {
+    ok(c, ClockEvent::Declare { piece, action });
+}
+
+fn idle_tick(c: &mut Clock) {
+    step(
+        c,
+        &BTreeMap::new(),
+        &BTreeMap::new(),
+        Field::default(),
+        &BTreeMap::new(),
+    );
+}
+
+/// As fases da peça 1 a partir do Tick de agora, por `n` Ticks.
+fn phases(c: &mut Clock, n: usize) -> Vec<TimingPhase> {
+    let mut out = Vec::new();
+    for _ in 0..n {
+        out.push(c.phase(1).unwrap_or_else(|| bad("fase")));
+        idle_tick(c);
+    }
+    out
+}
+
+use TimingPhase::{Blow, Debt, FallRest, Idle, Recovery, Windup};
+
+/// A ação fora de hora: na Recuperação, 1 Tick por metro começado vai para a dívida, que se paga depois da
+/// Recuperação; uma por ação; o desvio de área não conta na trava e soma os Ticks.
+#[test]
+fn the_off_beat_goes_into_debt() {
+    let mut c = Clock::new(Mode::Pgr);
+    c.join(1);
+    declare(&mut c, 1, strike(timing(1, 1, 3)));
+    // no Preparo não se reage
+    assert_eq!(
+        c.apply(ClockEvent::OffBeat {
+            piece: 1,
+            what: OffBeat::Move { cm: 100 },
+        }),
+        Err(ClockRefusal::WindupDoesNotReact)
+    );
+    idle_tick(&mut c);
+    // no Golpe, só o desvio de área
+    assert_eq!(
+        c.apply(ClockEvent::OffBeat {
+            piece: 1,
+            what: OffBeat::Other { ticks: 3 },
+        }),
+        Err(ClockRefusal::NoOffBeatNow(Blow(0)))
+    );
+    ok(
+        &mut c,
+        ClockEvent::OffBeat {
+            piece: 1,
+            what: OffBeat::AreaDodge { cm: 150 },
+        },
+    );
+    assert_eq!(c.debt(1), Some(2));
+    idle_tick(&mut c);
+    // Recuperação: anda 2,5 m (3 Ticks), e a segunda ação fora de hora é recusada
+    ok(
+        &mut c,
+        ClockEvent::OffBeat {
+            piece: 1,
+            what: OffBeat::Move { cm: 250 },
+        },
+    );
+    assert_eq!(c.debt(1), Some(5));
+    let before = c.clone();
+    assert_eq!(
+        c.apply(ClockEvent::OffBeat {
+            piece: 1,
+            what: OffBeat::Other { ticks: 3 },
+        }),
+        Err(ClockRefusal::OneOffBeatPerAction)
+    );
+    assert_eq!(c, before, "a recusa não muda nada");
+    // o desvio de área ainda cabe, e soma
+    ok(
+        &mut c,
+        ClockEvent::OffBeat {
+            piece: 1,
+            what: OffBeat::AreaDodge { cm: 100 },
+        },
+    );
+    assert_eq!(c.debt(1), Some(6));
+    // preço zero
+    assert_eq!(
+        c.apply(ClockEvent::OffBeat {
+            piece: 1,
+            what: OffBeat::AreaDodge { cm: 0 },
+        }),
+        Err(ClockRefusal::NoTicks)
+    );
+    // o resto da Recuperação (Ticks 3 a 5), os 6 Ticks de dívida (6 a 11) e livre no 12
+    let seen = phases(&mut c, 9);
+    assert_eq!(
+        seen,
+        vec![
+            Recovery, Recovery, Recovery, Debt, Debt, Debt, Debt, Debt, Debt
+        ]
+    );
+    assert_eq!(c.tick(), 12);
+    assert_eq!(c.phase(1), Some(Idle));
+    // na dívida, uma ação fora de hora nova só depois da próxima ação: a trava ainda é da mesma
+    let mut d = Clock::new(Mode::Pgr);
+    d.join(1);
+    declare(&mut d, 1, strike(timing(1, 1, 1)));
+    idle_tick(&mut d);
+    idle_tick(&mut d);
+    ok(
+        &mut d,
+        ClockEvent::OffBeat {
+            piece: 1,
+            what: OffBeat::Other { ticks: 3 },
+        },
+    );
+    idle_tick(&mut d);
+    assert_eq!(d.phase(1), Some(Debt));
+    assert_eq!(
+        d.apply(ClockEvent::OffBeat {
+            piece: 1,
+            what: OffBeat::Move { cm: 50 },
+        }),
+        Err(ClockRefusal::OneOffBeatPerAction)
+    );
+    // a ação seguinte solta a trava
+    idle_tick(&mut d);
+    idle_tick(&mut d);
+    idle_tick(&mut d);
+    declare(&mut d, 1, strike(timing(1, 1, 1)));
+    idle_tick(&mut d);
+    idle_tick(&mut d);
+    ok(
+        &mut d,
+        ClockEvent::OffBeat {
+            piece: 1,
+            what: OffBeat::Move { cm: 50 },
+        },
+    );
+    assert_eq!(
+        ClockRefusal::OneOffBeatPerAction.to_string(),
+        "é uma ação fora de hora por ação"
+    );
+}
+
+/// Livre, só o desvio de área (quem ainda não entrou na luta também desvia); a outra ação fora de hora, não.
+/// Na Recuperação da queda, antes da primeira ação, só o desvio de área.
+#[test]
+fn before_the_first_action_only_the_area_dodge() {
+    let mut c = Clock::new(Mode::Pgr);
+    c.join(1);
+    assert_eq!(
+        c.apply(ClockEvent::OffBeat {
+            piece: 1,
+            what: OffBeat::Move { cm: 100 },
+        }),
+        Err(ClockRefusal::NoOffBeatNow(Idle))
+    );
+    ok(
+        &mut c,
+        ClockEvent::OffBeat {
+            piece: 1,
+            what: OffBeat::AreaDodge { cm: 300 },
+        },
+    );
+    assert_eq!(c.phase(1), Some(Debt));
+    // caiu antes de agir: na Recuperação da queda, a ação fora de hora barra na trava da primeira ação
+    let mut f = Clock::new(Mode::Pgr);
+    f.join(1);
+    ok(&mut f, ClockEvent::Fall { piece: 1, rest: 2 });
+    assert_eq!(
+        f.apply(ClockEvent::OffBeat {
+            piece: 1,
+            what: OffBeat::Other { ticks: 3 },
+        }),
+        Err(ClockRefusal::BeforeFirstAction)
+    );
+    ok(
+        &mut f,
+        ClockEvent::OffBeat {
+            piece: 1,
+            what: OffBeat::AreaDodge { cm: 100 },
+        },
+    );
+    assert_eq!(phases(&mut f, 4), vec![FallRest, FallRest, Debt, Idle]);
+}
+
+/// Na dívida e na Recuperação, a ordem de andar só anda os centímetros pagos naquele Tick.
+#[test]
+fn the_paid_move_walks() {
+    let bodies: BTreeMap<u32, Body> = [(1, body(0))].into();
+    let paces: BTreeMap<u32, Pace> = [(1, PACE)].into();
+    let orders: BTreeMap<u32, Order> = [(1, go(5000, 1000))].into();
+    let mut c = Clock::new(Mode::Pgr);
+    c.join(1);
+    declare(&mut c, 1, strike(timing(1, 1, 2)));
+    idle_tick(&mut c);
+    idle_tick(&mut c);
+    assert_eq!(c.phase(1), Some(Recovery));
+    ok(
+        &mut c,
+        ClockEvent::OffBeat {
+            piece: 1,
+            what: OffBeat::Move { cm: 180 },
+        },
+    );
+    let out = step(&mut c, &bodies, &orders, Field::default(), &paces);
+    assert!(out.refused.is_empty());
+    assert_eq!(out.tick.positions.get(&1), Some(&p(180, 0)));
+    // o pago vale só no Tick do pagamento
+    let out = step(&mut c, &bodies, &orders, Field::default(), &paces);
+    assert_eq!(out.refused.get(&1), Some(&MoveRefusal::Recovery));
+    assert_eq!(c.phase(1), Some(Debt));
+    let out = step(&mut c, &bodies, &orders, Field::default(), &paces);
+    assert_eq!(out.refused.get(&1), Some(&MoveRefusal::Debt));
+    // o desvio de área no Golpe também anda
+    let mut g = Clock::new(Mode::Pgr);
+    g.join(1);
+    declare(&mut g, 1, strike(timing(1, 1, 2)));
+    idle_tick(&mut g);
+    ok(
+        &mut g,
+        ClockEvent::OffBeat {
+            piece: 1,
+            what: OffBeat::AreaDodge { cm: 300 },
+        },
+    );
+    let out = step(&mut g, &bodies, &orders, Field::default(), &paces);
+    assert_eq!(out.tick.positions.get(&1), Some(&p(300, 0)));
+    // duas no mesmo Tick: os centímetros somam
+    let mut h = Clock::new(Mode::Pgr);
+    h.join(1);
+    declare(&mut h, 1, strike(timing(1, 1, 2)));
+    idle_tick(&mut h);
+    idle_tick(&mut h);
+    ok(
+        &mut h,
+        ClockEvent::OffBeat {
+            piece: 1,
+            what: OffBeat::Move { cm: 100 },
+        },
+    );
+    ok(
+        &mut h,
+        ClockEvent::OffBeat {
+            piece: 1,
+            what: OffBeat::AreaDodge { cm: 200 },
+        },
+    );
+    let out = step(&mut h, &bodies, &orders, Field::default(), &paces);
+    assert_eq!(out.tick.positions.get(&1), Some(&p(300, 0)));
+}
+
+/// A dívida não passa do teto da régua.
+#[test]
+fn the_debt_has_a_ceiling() {
+    let mut c = Clock::new(Mode::Pgr);
+    c.join(1);
+    declare(&mut c, 1, strike(timing(1, 1, 2)));
+    idle_tick(&mut c);
+    idle_tick(&mut c);
+    ok(
+        &mut c,
+        ClockEvent::OffBeat {
+            piece: 1,
+            what: OffBeat::Other { ticks: 1_000 },
+        },
+    );
+    assert_eq!(
+        c.apply(ClockEvent::OffBeat {
+            piece: 1,
+            what: OffBeat::AreaDodge { cm: 100 },
+        }),
+        Err(ClockRefusal::TooLong)
+    );
+    assert_eq!(c.debt(1), Some(1_000));
+}
+
+fn hash(c: &Clock) -> u64 {
+    let mut w = Canonical::new();
+    c.write(&mut w);
+    w.hash()
+}
+
+/// Cada campo do tempo da peça entra no hash: relógios que só diferem num deles dão hashes diferentes.
+#[test]
+fn every_field_reaches_the_hash() {
+    let base = || {
+        let mut c = Clock::new(Mode::Pgr);
+        c.join(1);
+        c
+    };
+    let mut all = vec![hash(&base())];
+    // a pausa do espelho, curta e longa
+    for ticks in [1, 2] {
+        let mut c = base();
+        declare(&mut c, 1, strike(timing(3, 1, 1)));
+        ok(&mut c, ClockEvent::Delay { piece: 1, ticks });
+        all.push(hash(&c));
+    }
+    // a dívida e a trava, e só o desvio (dívida sem trava)
+    let mut d = base();
+    declare(&mut d, 1, strike(timing(1, 1, 2)));
+    idle_tick(&mut d);
+    idle_tick(&mut d);
+    let recovering = d.clone();
+    all.push(hash(&recovering));
+    // andar 1 m e desviar 1 m: a mesma dívida e os mesmos centímetros, só a trava muda
+    ok(
+        &mut d,
+        ClockEvent::OffBeat {
+            piece: 1,
+            what: OffBeat::Move { cm: 100 },
+        },
+    );
+    all.push(hash(&d));
+    let mut e = recovering.clone();
+    ok(
+        &mut e,
+        ClockEvent::OffBeat {
+            piece: 1,
+            what: OffBeat::AreaDodge { cm: 100 },
+        },
+    );
+    all.push(hash(&e));
+    // a desistência
+    let mut g = base();
+    declare(&mut g, 1, strike(timing(3, 1, 1)));
+    ok(&mut g, ClockEvent::GiveUp { piece: 1 });
+    all.push(hash(&g));
+    // a queda
+    for rest in [1, 2] {
+        let mut f = base();
+        ok(&mut f, ClockEvent::Fall { piece: 1, rest });
+        all.push(hash(&f));
+    }
+    // a Corrida que ficou (o −4) e os Ticks correndo
+    let mut r = base();
+    declare(&mut r, 1, run(timing(1, 1, 0)));
+    idle_tick(&mut r);
+    all.push(hash(&r));
+    idle_tick(&mut r);
+    all.push(hash(&r));
+    // o Salto e a Corrida declarados
+    let mut j = base();
+    declare(&mut j, 1, jump(timing(1, 1, 0)));
+    all.push(hash(&j));
+    let mut k = base();
+    declare(&mut k, 1, run(timing(1, 1, 0)));
+    all.push(hash(&k));
+    // a dupla
+    let mut s = base();
+    declare(&mut s, 1, strike(timing(1, 2, 2)));
+    all.push(hash(&s));
+    let mut dw = base();
+    declare(
+        &mut dw,
+        1,
+        Action {
+            timing: timing(1, 2, 2),
+            kind: ActionKind::Strike {
+                charge: false,
+                jumping: false,
+                off_hand_guard: false,
+                dual: true,
+            },
+        },
+    );
+    all.push(hash(&dw));
+    // a desistência não fica depois do Tick: igual a quem caiu pelo limiar no mesmo Tick
+    let mut dropped = base();
+    declare(&mut dropped, 1, strike(timing(3, 1, 1)));
+    ok(&mut dropped, ClockEvent::Dropped { piece: 1 });
+    idle_tick(&mut g);
+    idle_tick(&mut dropped);
+    assert_eq!(hash(&g), hash(&dropped));
+    let n = all.len();
+    all.sort_unstable();
+    all.dedup();
+    assert_eq!(all.len(), n, "dois relógios diferentes com o mesmo hash");
+}
+
+/// O espelho: no Preparo, o Preparo cresce; entre os golpes da Rajada, empurra os que faltam (a espera conta como
+/// Preparo, −2); no Golpe de uma ação de golpe só, não atrasa.
+#[test]
+fn the_mirror_delays() {
+    let mut c = Clock::new(Mode::Pgr);
+    c.join(1);
+    declare(&mut c, 1, strike(timing(2, 1, 1)));
+    idle_tick(&mut c);
+    ok(&mut c, ClockEvent::Delay { piece: 1, ticks: 2 });
+    let mut seen = vec![Windup];
+    seen.extend(phases(&mut c, 5));
+    assert_eq!(
+        seen,
+        vec![Windup, Windup, Windup, Windup, Blow(0), Recovery]
+    );
+    assert_eq!(c.phase(1), Some(Idle));
+    // a Rajada de 3: o espelho no segundo golpe empurra o segundo e o terceiro
+    let flurry = timing(1, 1, 3)
+        .flurry(3, 3)
+        .unwrap_or_else(|_| bad("rajada"));
+    let mut r = Clock::new(Mode::Pgr);
+    r.join(1);
+    declare(&mut r, 1, strike(flurry));
+    idle_tick(&mut r);
+    assert_eq!(
+        r.apply(ClockEvent::Delay { piece: 1, ticks: 1 }),
+        Err(ClockRefusal::NotDelayable(Blow(0)))
+    );
+    idle_tick(&mut r);
+    assert_eq!(r.phase(1), Some(Blow(1)));
+    ok(&mut r, ClockEvent::Delay { piece: 1, ticks: 2 });
+    assert_eq!(r.guard(1), Some(-2));
+    // na espera, o espelho de novo estica a mesma espera
+    idle_tick(&mut r);
+    ok(&mut r, ClockEvent::Delay { piece: 1, ticks: 1 });
+    // na espera não se desiste nem cai pelo limiar
+    assert_eq!(
+        r.apply(ClockEvent::GiveUp { piece: 1 }),
+        Err(ClockRefusal::BetweenBlows)
+    );
+    assert_eq!(
+        r.apply(ClockEvent::Dropped { piece: 1 }),
+        Err(ClockRefusal::BetweenBlows)
+    );
+    let seen = phases(&mut r, 10);
+    assert_eq!(
+        seen,
+        vec![
+            Windup,
+            Windup,
+            Blow(1),
+            Blow(2),
+            Recovery,
+            Recovery,
+            Recovery,
+            Recovery,
+            Recovery,
+            Idle
+        ]
+    );
+    // na Recuperação não atrasa
+    let mut q = Clock::new(Mode::Pgr);
+    q.join(1);
+    declare(&mut q, 1, strike(timing(1, 1, 2)));
+    idle_tick(&mut q);
+    idle_tick(&mut q);
+    assert_eq!(
+        q.apply(ClockEvent::Delay { piece: 1, ticks: 1 }),
+        Err(ClockRefusal::NotDelayable(Recovery))
+    );
+    assert_eq!(
+        q.apply(ClockEvent::Delay { piece: 1, ticks: 0 }),
+        Err(ClockRefusal::NoTicks)
+    );
+    let mut free = Clock::new(Mode::Pgr);
+    free.join(1);
+    assert_eq!(
+        free.apply(ClockEvent::Delay { piece: 1, ticks: 1 }),
+        Err(ClockRefusal::NoAction)
+    );
+    // o teto da régua
+    let mut long = Clock::new(Mode::Pgr);
+    long.join(1);
+    declare(&mut long, 1, strike(timing(2, 1, 1)));
+    assert_eq!(
+        long.apply(ClockEvent::Delay {
+            piece: 1,
+            ticks: 997,
+        }),
+        Err(ClockRefusal::TooLong)
+    );
+    ok(
+        &mut long,
+        ClockEvent::Delay {
+            piece: 1,
+            ticks: 996,
+        },
+    );
+}
+
+/// O limiar: só no P/G/R e só no Preparo; a ação cai, e a peça está livre no Tick de agora.
+#[test]
+fn the_threshold_drops_the_action() {
+    let mut c = Clock::new(Mode::Pgr);
+    c.join(1);
+    declare(&mut c, 1, strike(timing(2, 1, 1)));
+    idle_tick(&mut c);
+    ok(&mut c, ClockEvent::Dropped { piece: 1 });
+    assert_eq!((c.phase(1), c.action(1)), (Some(Idle), None));
+    // pode declarar ataque no mesmo Tick (caiu, não desistiu)
+    declare(&mut c, 1, strike(timing(2, 1, 1)));
+    idle_tick(&mut c);
+    idle_tick(&mut c);
+    assert_eq!(
+        c.apply(ClockEvent::Dropped { piece: 1 }),
+        Err(ClockRefusal::PastTheWindup(Blow(0)))
+    );
+    let mut s = Clock::new(Mode::Simplified);
+    s.join(1);
+    declare(&mut s, 1, strike(timing(2, 1, 1)));
+    assert_eq!(
+        s.apply(ClockEvent::Dropped { piece: 1 }),
+        Err(ClockRefusal::OnlyInPgr)
+    );
+    let mut j = Clock::new(Mode::Pgr);
+    j.join(1);
+    declare(&mut j, 1, jump(timing(2, 1, 0)));
+    assert_eq!(
+        j.apply(ClockEvent::Dropped { piece: 1 }),
+        Err(ClockRefusal::JumpCannotStop)
+    );
+}
+
+/// A desistência: no Preparo, livre no Tick de agora, sem atacar nesse Tick; o Salto não desiste; a Corrida para a
+/// qualquer Tick.
+#[test]
+fn giving_up() {
+    let mut c = Clock::new(Mode::Pgr);
+    c.join(1);
+    declare(&mut c, 1, strike(timing(3, 1, 1)));
+    idle_tick(&mut c);
+    ok(&mut c, ClockEvent::GiveUp { piece: 1 });
+    assert_eq!(c.phase(1), Some(Idle));
+    let before = c.clone();
+    assert_eq!(
+        c.apply(ClockEvent::Declare {
+            piece: 1,
+            action: strike(timing(1, 1, 1)),
+        }),
+        Err(ClockRefusal::AttackAfterGiveUp)
+    );
+    assert_eq!(c, before);
+    // mover, sim (a Corrida); e no Tick seguinte, atacar também
+    declare(&mut c, 1, run(timing(2, 1, 0)));
+    ok(&mut c, ClockEvent::GiveUp { piece: 1 });
+    assert_eq!(c.guard(1), Some(0), "não chegou a correr");
+    idle_tick(&mut c);
+    declare(&mut c, 1, strike(timing(1, 1, 1)));
+    idle_tick(&mut c);
+    assert_eq!(
+        c.apply(ClockEvent::GiveUp { piece: 1 }),
+        Err(ClockRefusal::PastTheWindup(Blow(0)))
+    );
+    let mut j = Clock::new(Mode::Pgr);
+    j.join(1);
+    declare(&mut j, 1, jump(timing(2, 1, 0)));
+    assert_eq!(
+        j.apply(ClockEvent::GiveUp { piece: 1 }),
+        Err(ClockRefusal::JumpCannotStop)
+    );
+    assert_eq!(
+        j.apply(ClockEvent::Delay { piece: 1, ticks: 1 }),
+        Err(ClockRefusal::JumpCannotStop)
+    );
+    assert_eq!(j.guard(1), Some(0), "o Salto não muda a Defesa");
+    // a Corrida no último Tick ainda para
+    let mut r = Clock::new(Mode::Pgr);
+    r.join(1);
+    declare(&mut r, 1, run(timing(2, 1, 0)));
+    idle_tick(&mut r);
+    idle_tick(&mut r);
+    assert_eq!(r.phase(1), Some(Blow(0)));
+    ok(&mut r, ClockEvent::GiveUp { piece: 1 });
+    assert_eq!(
+        r.guard(1),
+        Some(-4),
+        "quem correu fica em −4 até a próxima ação"
+    );
+    assert_eq!(
+        Clock::new(Mode::Pgr).apply(ClockEvent::GiveUp { piece: 1 }),
+        Err(ClockRefusal::UnknownPiece)
+    );
+}
+
+/// A Rajada sem alvo (combate.md, "Rajada"): a Rajada Leve de três golpes do Tick 1, sem alvo depois do primeiro,
+/// termina no Tick 5, e a próxima ação começa no 6. Sem alvo no primeiro golpe, ele sai no ar e conta.
+#[test]
+fn no_target_cuts_the_flurry() {
+    let flurry = timing(1, 1, 3)
+        .flurry(3, 3)
+        .unwrap_or_else(|_| bad("rajada"));
+    let mut c = Clock::new(Mode::Pgr);
+    c.join(1);
+    declare(&mut c, 1, strike(flurry));
+    assert_eq!(
+        c.apply(ClockEvent::NoTarget { piece: 1 }),
+        Err(ClockRefusal::NotInBlow(Windup))
+    );
+    idle_tick(&mut c);
+    idle_tick(&mut c);
+    assert_eq!((c.tick(), c.phase(1)), (3, Some(Blow(1))));
+    ok(&mut c, ClockEvent::NoTarget { piece: 1 });
+    assert_eq!(c.guard(1), Some(-2), "um golpe dado, −2");
+    let seen = phases(&mut c, 4);
+    assert_eq!(seen, vec![Recovery, Recovery, Recovery, Idle]);
+    assert_eq!(c.tick(), 7);
+    // sem alvo no primeiro golpe: ele sai no ar e conta, e os outros dois se perdem
+    let mut f = Clock::new(Mode::Pgr);
+    f.join(1);
+    declare(&mut f, 1, strike(flurry));
+    idle_tick(&mut f);
+    ok(&mut f, ClockEvent::NoTarget { piece: 1 });
+    assert_eq!(f.guard(1), Some(-4));
+    assert_eq!(
+        phases(&mut f, 5),
+        vec![Blow(0), Recovery, Recovery, Recovery, Idle]
+    );
+    // a dupla de leves (1/2/2) sem alvo no segundo golpe: o golpe perdido vira Recuperação, 1/1/3, e o ciclo
+    // fica em 5 (Ticks 1 a 5, livre no 6); a conta da Rajada daria 1/1/1
+    let dual = Action {
+        timing: timing(1, 2, 2),
+        kind: ActionKind::Strike {
+            charge: false,
+            jumping: false,
+            off_hand_guard: false,
+            dual: true,
+        },
+    };
+    for (action, want) in [
+        (dual, vec![Recovery, Recovery, Recovery, Idle]),
+        (strike(timing(1, 2, 2)), vec![Recovery, Idle, Idle, Idle]),
+    ] {
+        let mut d = Clock::new(Mode::Pgr);
+        d.join(1);
+        declare(&mut d, 1, action);
+        idle_tick(&mut d);
+        idle_tick(&mut d);
+        assert_eq!((d.tick(), d.phase(1)), (3, Some(Blow(1))));
+        ok(&mut d, ClockEvent::NoTarget { piece: 1 });
+        assert_eq!(d.guard(1), Some(-2), "um golpe dado");
+        assert_eq!(phases(&mut d, 4), want, "{action:?}");
+    }
+    // a Corrida não tem alvo
+    let mut r = Clock::new(Mode::Pgr);
+    r.join(1);
+    declare(&mut r, 1, run(timing(1, 1, 0)));
+    idle_tick(&mut r);
+    assert_eq!(
+        r.apply(ClockEvent::NoTarget { piece: 1 }),
+        Err(ClockRefusal::NotInBlow(Blow(0)))
+    );
+}
+
+/// A Corrida: Arranque nos 3 primeiros Ticks seguidos correndo, Corrida depois, também numa Corrida declarada logo
+/// depois de outra; −4 de Defesa enquanto corre e até a próxima ação.
+#[test]
+fn the_run_keeps_its_streak() {
+    let bodies: BTreeMap<u32, Body> = [(1, body(0))].into();
+    let paces: BTreeMap<u32, Pace> = [(1, PACE)].into();
+    let mut c = Clock::new(Mode::Pgr);
+    c.join(1);
+    let mut walked = Vec::new();
+    let mut guards = Vec::new();
+    for _ in 0..2 {
+        declare(&mut c, 1, run(timing(2, 1, 0)));
+        for _ in 0..3 {
+            guards.push(c.guard(1));
+            let orders: BTreeMap<u32, Order> = [(1, go(30_000, 5000))].into();
+            let out = step(&mut c, &bodies, &orders, Field::default(), &paces);
+            walked.push(out.tick.positions.get(&1).map(|q| q.x()));
+        }
+    }
+    assert_eq!(
+        walked,
+        vec![
+            Some(600),
+            Some(600),
+            Some(600),
+            Some(900),
+            Some(900),
+            Some(900)
+        ]
+    );
+    assert!(guards.iter().all(|g| *g == Some(-4)));
+    assert_eq!((c.phase(1), c.guard(1)), (Some(Idle), Some(-4)));
+    // parado um Tick, a conta recomeça
+    idle_tick(&mut c);
+    declare(&mut c, 1, run(timing(2, 1, 0)));
+    let orders: BTreeMap<u32, Order> = [(1, go(30_000, 5000))].into();
+    let out = step(&mut c, &bodies, &orders, Field::default(), &paces);
+    assert_eq!(out.tick.positions.get(&1), Some(&p(600, 0)));
+    // o ataque zera o −4, mesmo que caia pelo limiar
+    idle_tick(&mut c);
+    idle_tick(&mut c);
+    declare(&mut c, 1, strike(timing(1, 1, 1)));
+    assert_eq!(c.guard(1), Some(-2));
+    ok(&mut c, ClockEvent::Dropped { piece: 1 });
+    assert_eq!((c.phase(1), c.guard(1)), (Some(Idle), Some(0)));
+    // sem os passos da ficha, a Corrida não anda; o Salto anda a ordem inteira
+    let mut n = Clock::new(Mode::Pgr);
+    n.join(1);
+    declare(&mut n, 1, run(timing(2, 1, 0)));
+    let out = step(&mut n, &bodies, &orders, Field::default(), &BTreeMap::new());
+    assert_eq!(out.refused.get(&1), Some(&MoveRefusal::NoPace));
+    let mut j = Clock::new(Mode::Pgr);
+    j.join(1);
+    declare(&mut j, 1, jump(timing(2, 1, 0)));
+    let out = step(&mut j, &bodies, &orders, Field::default(), &BTreeMap::new());
+    assert_eq!(out.tick.positions.get(&1), Some(&p(5000, 0)));
+}
+
+/// PROVISÓRIO (L9): a queda com Recuperação interrompe a ação; a Recuperação da queda vem antes da dívida, não
+/// muda a Defesa e não anda sem pagar.
+#[test]
+fn the_fall_rest_comes_before_the_debt() {
+    let bodies: BTreeMap<u32, Body> = [(1, body(0))].into();
+    let paces: BTreeMap<u32, Pace> = [(1, PACE)].into();
+    let orders: BTreeMap<u32, Order> = [(1, go(5000, 1000))].into();
+    let mut c = Clock::new(Mode::Pgr);
+    c.join(1);
+    declare(&mut c, 1, strike(timing(1, 1, 2)));
+    idle_tick(&mut c);
+    idle_tick(&mut c);
+    ok(
+        &mut c,
+        ClockEvent::OffBeat {
+            piece: 1,
+            what: OffBeat::Other { ticks: 1 },
+        },
+    );
+    let before = c.clone();
+    ok(&mut c, ClockEvent::Fall { piece: 1, rest: 0 });
+    assert_eq!(c, before, "sem Recuperação, nada muda");
+    ok(&mut c, ClockEvent::Fall { piece: 1, rest: 2 });
+    assert_eq!((c.action(1), c.guard(1)), (None, Some(0)));
+    // quem correu e caiu: na Recuperação da queda, a Defesa não leva o −4
+    let mut r = Clock::new(Mode::Pgr);
+    r.join(1);
+    declare(&mut r, 1, run(timing(1, 1, 0)));
+    idle_tick(&mut r);
+    idle_tick(&mut r);
+    assert_eq!(r.guard(1), Some(-4));
+    ok(&mut r, ClockEvent::Fall { piece: 1, rest: 1 });
+    assert_eq!(r.guard(1), Some(0));
+    let out = step(&mut c, &bodies, &orders, Field::default(), &paces);
+    assert_eq!(out.refused.get(&1), Some(&MoveRefusal::FallRest));
+    assert_eq!(phases(&mut c, 3), vec![FallRest, Debt, Idle]);
+    assert_eq!(
+        c.apply(ClockEvent::Fall {
+            piece: 1,
+            rest: 1001,
+        }),
+        Err(ClockRefusal::TooLong)
+    );
+}
+
+proptest! {
+    // eventos e Ticks quaisquer: nada entra em pânico, a Defesa fica entre −10 e 0, a recusa não muda nada, a
+    // dívida não passa do teto e, sem eventos novos, a peça fica livre
+    #[test]
+    fn the_events_keep_the_clock_sane(
+        events in prop::collection::vec((0..9_u8, 0..400_i32, 0..4_u32, 0..4_u32), 1..40),
+        simplified in any::<bool>(),
+    ) {
+        let mut c = Clock::new(if simplified { Mode::Simplified } else { Mode::Pgr });
+        c.join(1);
+        for (kind, cm, ticks, line) in events {
+            let t = [timing(1, 1, 3), timing(2, 1, 3), timing(1, 3, 5), timing(9, 1, 2)][line as usize];
+            let e = match kind {
+                0 => ClockEvent::Declare { piece: 1, action: strike(t) },
+                1 => ClockEvent::Declare { piece: 1, action: if ticks % 2 == 0 { run(t) } else { jump(t) } },
+                2 => ClockEvent::OffBeat { piece: 1, what: OffBeat::Move { cm } },
+                3 => ClockEvent::OffBeat { piece: 1, what: OffBeat::AreaDodge { cm } },
+                4 => ClockEvent::OffBeat { piece: 1, what: OffBeat::Other { ticks } },
+                5 => ClockEvent::Delay { piece: 1, ticks },
+                6 => ClockEvent::Dropped { piece: 1 },
+                7 => ClockEvent::GiveUp { piece: 1 },
+                _ => ClockEvent::NoTarget { piece: 1 },
+            };
+            let before = c.clone();
+            if c.apply(e).is_err() {
+                prop_assert_eq!(&c, &before);
+            }
+            let g = c.guard(1).unwrap_or(1);
+            prop_assert!((-10..=0).contains(&g), "{}", g);
+            prop_assert!(c.debt(1).unwrap_or(u32::MAX) <= 1_000);
+            idle_tick(&mut c);
+        }
+        for _ in 0..2_100 {
+            if c.phase(1) == Some(Idle) {
+                break;
+            }
+            idle_tick(&mut c);
+        }
+        prop_assert_eq!(c.phase(1), Some(Idle));
+        prop_assert_eq!(c.debt(1), Some(0));
+    }
+}
