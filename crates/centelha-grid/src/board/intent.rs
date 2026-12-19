@@ -13,14 +13,20 @@
 
 use std::fmt;
 
+use std::collections::BTreeMap;
+
 use super::{Board, MAX_PIECES, Owner, Piece};
-use crate::clock::{Action, ClockEvent, ClockRefusal, OffBeat};
+use crate::clock::{
+    Action, ById, ClockEvent, ClockRefusal, Entry, MoveRefusal, OffBeat, Pace, capped, entry, step,
+};
 use crate::door::{DoorAction, DoorActor, DoorRefusal, reaches_opening};
-use crate::geometry::{Dir, Point, Shape};
-use crate::ground::{ClimbRefusal, Ground};
+use crate::geometry::{Dir, Point, REACH_MAX, Shape};
+use crate::ground::{ClimbRefusal, Ground, JumpDown};
 use crate::map::{DoorState, Map};
 use crate::path::{PathRefusal, Wall, check_path};
 use crate::sight::{Viewer, lying_height};
+use crate::tick::{Body, Field, Order};
+use crate::timing::TimingPhase;
 
 /// A versão do formato do evento.
 pub const EVENT_VERSION: u8 = 1;
@@ -142,6 +148,42 @@ pub enum Intent {
         /// Abrir, fechar ou revelar.
         action: DoorAction,
     },
+    /// A iniciativa rolada pela mesa (só o Mestre): `(peça, iniciativa, 1d6 de desempate)`, o 1d6 de 0 (não houve)
+    /// a 6. As peças entram no relógio a partir do Tick de agora ([`entry`]), e a iniciativa e o 1d6 vão para as
+    /// chaves da peça. Recusada inteira se alguma peça não existe, já está no relógio ou vem repetida.
+    Initiative {
+        /// As rolagens.
+        rolls: Vec<(u32, i32, u8)>,
+    },
+    /// A ordem de movimento da peça para o Tick (do dono ou do Mestre), para peça no relógio. A ordem nova troca a
+    /// anterior; vale quando o Mestre fecha o Tick.
+    Order {
+        /// A peça.
+        piece: u32,
+        /// A ordem.
+        order: Order,
+    },
+    /// Fechar o Tick (só o Mestre).
+    CloseTick,
+    /// Desfazer o evento `seq`, o último que ainda vale (só o Mestre). Pede o histórico: vai pelo [`undo`], não
+    /// pelo [`validate`].
+    Undo {
+        /// O evento.
+        seq: u64,
+    },
+}
+
+/// A entrada de uma peça no relógio pela iniciativa.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Entering {
+    /// A peça.
+    pub piece: u32,
+    /// O Tick e os degraus da entrada.
+    pub entry: Entry,
+    /// A iniciativa rolada.
+    pub initiative: i32,
+    /// O 1d6 de desempate (0 quando não houve).
+    pub roll: u8,
 }
 
 /// Um evento da mesa: a versão do formato, o número e o que aconteceu.
@@ -204,6 +246,34 @@ pub enum EventKind {
         /// A ação revelou a porta.
         revealed: bool,
     },
+    /// `entrada`: a entrada de cada peça, com a iniciativa e o 1d6.
+    Entered {
+        /// As entradas, em ordem de peça.
+        entries: Vec<Entering>,
+    },
+    /// `ordem`: a ordem de movimento da peça para o Tick.
+    Ordered {
+        /// A peça.
+        piece: u32,
+        /// A ordem.
+        order: Order,
+    },
+    /// `tick`: o Tick que fechou, as posições que mudaram, as recusas de passo e os saltos para baixo.
+    TickClosed {
+        /// O Tick que fechou.
+        tick: u32,
+        /// As posições novas, em ordem de peça.
+        positions: Vec<(u32, Point)>,
+        /// As ordens que não andaram, e por quê.
+        refused: Vec<(u32, MoveRefusal)>,
+        /// Os saltos, para o Mestre decidir a queda.
+        drops: Vec<(u32, JumpDown)>,
+    },
+    /// `desfeito`: o evento desfeito.
+    Reverted {
+        /// O evento.
+        seq: u64,
+    },
 }
 
 /// Por que a mesa recusou a intenção. A recusa não muda nada.
@@ -250,6 +320,28 @@ pub enum Refusal {
     NeedsPiece,
     /// O número do evento passaria do limite.
     Overflow,
+    /// A peça já está no relógio.
+    AlreadyIn,
+    /// A mesma peça veio duas vezes.
+    Repeated,
+    /// A rolagem está vazia, ou o 1d6 passa de 6.
+    BadRoll,
+    /// A ordem tem passo, caminho ou alvo fora do limite.
+    BadOrder,
+    /// A fase da peça não deixa andar agora.
+    Move(MoveRefusal),
+    /// Desfazer pede o histórico ([`undo`]).
+    NeedsHistory,
+    /// O histórico não casa com o instantâneo.
+    BadHistory,
+    /// O último evento que ainda vale está no instantâneo dado ou antes: refaça de um mais antigo.
+    OlderBase,
+    /// Não há o que desfazer.
+    NothingToUndo,
+    /// Só o último evento que ainda vale se desfaz.
+    NotLast,
+    /// Desfazer não se desfaz.
+    UndoUndo,
 }
 
 impl fmt::Display for Refusal {
@@ -257,6 +349,7 @@ impl fmt::Display for Refusal {
         match self {
             Self::Clock(r) => r.fmt(f),
             Self::Door(r) => f.write_str(r.text()),
+            Self::Move(r) => r.fmt(f),
             other => f.write_str(match other {
                 Self::MapMismatch => "o mapa não é o do combate",
                 Self::MasterOnly => "só o Mestre faz isso",
@@ -274,6 +367,18 @@ impl fmt::Display for Refusal {
                 Self::TooLong => "o caminho é longo demais",
                 Self::Reach => "a peça não alcança a porta",
                 Self::NeedsPiece => "escolha uma peça",
+                Self::AlreadyIn => "a peça já está na luta",
+                Self::Repeated => "a mesma peça veio duas vezes",
+                Self::BadRoll => "a rolagem está vazia ou o 1d6 passa de 6",
+                Self::BadOrder => "a ordem tem passo, caminho ou alvo fora do limite",
+                Self::NeedsHistory => "desfazer pede o histórico",
+                Self::BadHistory => "o histórico não casa com o instantâneo",
+                Self::OlderBase => {
+                    "o evento a desfazer está antes do instantâneo: refaça de um mais antigo"
+                }
+                Self::NothingToUndo => "não há o que desfazer",
+                Self::NotLast => "só o último evento que ainda vale se desfaz",
+                Self::UndoUndo => "desfazer não se desfaz",
                 _ => "o combate chegou ao fim da numeração",
             }),
         }
@@ -294,6 +399,10 @@ pub enum ApplyError {
     /// O evento não casa com o estado (a peça que não existe, o caminho que não começa nela, o relógio que
     /// recusa, o muro que não é abertura).
     Mismatch,
+    /// O desfeito não se aplica sozinho: o estado se refaz pelo histórico ([`replay`]).
+    NeedsHistory,
+    /// O histórico desfaz um evento do instantâneo dado ou de antes: refaça de um mais antigo.
+    OlderBase,
 }
 
 impl fmt::Display for ApplyError {
@@ -303,6 +412,8 @@ impl fmt::Display for ApplyError {
             Self::Seq => "o evento não é o seguinte",
             Self::MapMismatch => "o mapa não é o do combate",
             Self::Mismatch => "o evento não casa com o estado",
+            Self::NeedsHistory => "o desfeito se aplica pelo histórico",
+            Self::OlderBase => "o histórico desfaz um evento do instantâneo ou de antes",
         })
     }
 }
@@ -355,15 +466,15 @@ fn measure(map: &Map, ground: &Ground, p: &Piece, route: &[Point]) -> Result<u64
         .saturating_sub(ground.descent_gain(route)))
 }
 
-/// Os muros que barram para quem pede: para o Mestre, as portas como estão; para o jogador, a porta secreta não
-/// revelada barra como o muro que ele vê, mesmo aberta.
-fn walls_for(board: &Board, map: &Map, role: Role) -> Vec<Wall> {
+/// Os muros que barram, com as portas de agora; com `hide` (o jogador, e o Tick para todos), a porta secreta
+/// não revelada barra como o muro que o jogador vê, mesmo aberta.
+fn walls_for(board: &Board, map: &Map, hide: bool) -> Vec<Wall> {
     let states: Vec<(usize, DoorState)> = board
         .doors
         .all()
         .iter()
         .map(|d| {
-            let hidden = role != Role::Master
+            let hidden = hide
                 && !d.revealed
                 && map
                     .openings()
@@ -397,7 +508,7 @@ fn passes(
     check_path(
         p.radius,
         route,
-        &walls_for(board, map, role),
+        &walls_for(board, map, role != Role::Master),
         &blockers(board, id),
         &[],
     )
@@ -419,7 +530,7 @@ fn free(board: &Board, map: &Map, radius: i32, at: Point, except: Option<u32>) -
     check_path(
         radius,
         &[at, at],
-        &walls_for(board, map, Role::Master),
+        &walls_for(board, map, false),
         &others,
         &[],
     )
@@ -492,6 +603,40 @@ fn door(
         state,
         revealed,
     })
+}
+
+/// A iniciativa: as peças existem, fora do relógio e sem repetir, e o 1d6 de 0 a 6; a entrada a partir do Tick de
+/// agora.
+fn initiative(board: &Board, rolls: &[(u32, i32, u8)]) -> Result<EventKind, Refusal> {
+    if rolls.is_empty() || rolls.iter().any(|&(_, _, d)| d > 6) {
+        return Err(Refusal::BadRoll);
+    }
+    for (k, &(piece, _, _)) in rolls.iter().enumerate() {
+        if rolls[..k].iter().any(|&(q, _, _)| q == piece) {
+            return Err(Refusal::Repeated);
+        }
+        if !board.pieces.contains(piece) {
+            return Err(Refusal::UnknownPiece);
+        }
+        if board.clock.phase(piece).is_some() {
+            return Err(Refusal::AlreadyIn);
+        }
+    }
+    let pairs: Vec<(u32, i32)> = rolls.iter().map(|&(p, i, _)| (p, i)).collect();
+    let entries = entry(board.clock.tick(), &pairs);
+    let mut list: Vec<Entering> = rolls
+        .iter()
+        .filter_map(|&(piece, initiative, roll)| {
+            entries.get(piece).map(|&entry| Entering {
+                piece,
+                entry,
+                initiative,
+                roll,
+            })
+        })
+        .collect();
+    list.sort_by_key(|e| e.piece);
+    Ok(EventKind::Entered { entries: list })
 }
 
 /// Valida a intenção de quem pede no estado e no mapa: devolve os eventos, numerados depois do último aplicado,
@@ -667,6 +812,35 @@ pub fn validate(
             wall,
             action,
         } => vec![door(board, map, &ground, role, (*piece, *wall, *action))?],
+        Intent::Initiative { rolls } => {
+            master(role)?;
+            vec![initiative(board, rolls)?]
+        }
+        Intent::Order { piece, order } => {
+            let p = own(board, role, *piece)?;
+            if board.clock.phase(*piece).is_none() {
+                return Err(Refusal::Clock(ClockRefusal::UnknownPiece));
+            }
+            if !order_fits(*piece, order, &board.pieces) {
+                return Err(Refusal::BadOrder);
+            }
+            board
+                .clock
+                .move_cap(*piece, Some(&p.pace))
+                .map_err(Refusal::Move)?;
+            vec![EventKind::Ordered {
+                piece: *piece,
+                order: order.clone(),
+            }]
+        }
+        Intent::CloseTick => {
+            master(role)?;
+            vec![close(board, map, &ground)]
+        }
+        Intent::Undo { .. } => {
+            master(role)?;
+            return Err(Refusal::NeedsHistory);
+        }
     };
     let mut seq = board.seq;
     kinds
@@ -683,7 +857,8 @@ pub fn validate(
 }
 
 /// Aplica um evento ao estado. O erro só aparece quando o evento não casa com o estado (a versão, o número fora
-/// de ordem, o mapa trocado, a peça que não existe), e aí nada muda.
+/// de ordem, o mapa trocado, a peça que não existe), e aí nada muda. O desfeito não se aplica sozinho: o estado
+/// sem o evento desfeito se refaz pelo histórico ([`replay`]).
 pub fn apply(board: &mut Board, map: &Map, event: &Event) -> Result<(), ApplyError> {
     if event.v != EVENT_VERSION {
         return Err(ApplyError::Version);
@@ -694,22 +869,41 @@ pub fn apply(board: &mut Board, map: &Map, event: &Event) -> Result<(), ApplyErr
     if board.map != Board::map_hash(map) {
         return Err(ApplyError::MapMismatch);
     }
-    let ok =
-        match &event.kind {
-            EventKind::Placed { piece, body } => {
-                let fits = !board.pieces.contains(*piece)
-                    && board.pieces.len() < MAX_PIECES
-                    && body.is_valid();
-                fits && board.pieces.insert(*piece, *body).is_none()
+    if matches!(event.kind, EventKind::Reverted { .. }) {
+        return Err(ApplyError::NeedsHistory);
+    }
+    if !apply_kind(board, map, &event.kind) {
+        return Err(ApplyError::Mismatch);
+    }
+    board.seq = event.seq;
+    Ok(())
+}
+
+/// Aplica o que o evento traz, sem olhar o número. Devolve `false` (e nada muda) se não casa com o estado.
+fn apply_kind(board: &mut Board, map: &Map, kind: &EventKind) -> bool {
+    match kind {
+        EventKind::Placed { piece, body } => {
+            let fits = !board.pieces.contains(*piece)
+                && board.pieces.len() < MAX_PIECES
+                && body.is_valid();
+            fits && board.pieces.insert(*piece, *body).is_none()
+        }
+        EventKind::Removed { piece } => {
+            let out = board.pieces.remove(*piece).is_some();
+            if out {
+                board.clock.leave(*piece);
+                // a ordem da peça e as que miram nela saem junto
+                board.orders = board
+                    .orders
+                    .iter()
+                    .filter(|&(&id, o)| id != *piece && target(o) != Some(*piece))
+                    .map(|(&id, o)| (id, o.clone()))
+                    .collect();
             }
-            EventKind::Removed { piece } => {
-                let out = board.pieces.remove(*piece).is_some();
-                if out {
-                    board.clock.leave(*piece);
-                }
-                out
-            }
-            EventKind::Moved { piece, path, .. } => board.pieces.get_mut(*piece).is_some_and(|p| {
+            out
+        }
+        EventKind::Moved { piece, path, .. } => {
+            board.pieces.get_mut(*piece).is_some_and(|p| {
                 match (path.first(), path.last(), path.len() >= 2) {
                     (Some(&from), Some(&to), true) if from == p.pos => {
                         p.pos = to;
@@ -717,31 +911,238 @@ pub fn apply(board: &mut Board, map: &Map, event: &Event) -> Result<(), ApplyErr
                     }
                     _ => false,
                 }
-            }),
-            EventKind::Repositioned { piece, to } => {
-                board.pieces.get_mut(*piece).map(|p| p.pos = *to).is_some()
+            })
+        }
+        EventKind::Repositioned { piece, to } => {
+            board.pieces.get_mut(*piece).map(|p| p.pos = *to).is_some()
+        }
+        EventKind::Faced { piece, facing } => board
+            .pieces
+            .get_mut(*piece)
+            .map(|p| p.facing = *facing)
+            .is_some(),
+        EventKind::Clock(e) => board.clock.apply(*e).is_ok(),
+        EventKind::Door {
+            wall,
+            state,
+            revealed,
+        } => {
+            let secret = map
+                .openings()
+                .iter()
+                .any(|o| o.wall() == *wall && o.secret());
+            (secret || !revealed) && board.doors.set(*wall, *state, *revealed)
+        }
+        EventKind::Entered { entries } => {
+            let mut seen = Vec::with_capacity(entries.len());
+            let fits = !entries.is_empty()
+                && entries.iter().all(|e| {
+                    let new = !seen.contains(&e.piece);
+                    seen.push(e.piece);
+                    new && e.roll <= 6
+                        && board.pieces.contains(e.piece)
+                        && board.clock.phase(e.piece).is_none()
+                });
+            if fits {
+                for e in entries {
+                    board.clock.join_at(e.piece, e.entry);
+                    if let Some(k) = board.pieces.get_mut(e.piece).and_then(|p| p.key.as_mut()) {
+                        k.initiative = e.initiative;
+                        k.roll = e.roll;
+                    }
+                }
             }
-            EventKind::Faced { piece, facing } => board
-                .pieces
-                .get_mut(*piece)
-                .map(|p| p.facing = *facing)
-                .is_some(),
-            EventKind::Clock(e) => board.clock.apply(*e).is_ok(),
-            EventKind::Door {
-                wall,
-                state,
-                revealed,
-            } => {
-                let secret = map
-                    .openings()
-                    .iter()
-                    .any(|o| o.wall() == *wall && o.secret());
-                (secret || !revealed) && board.doors.set(*wall, *state, *revealed)
+            fits
+        }
+        EventKind::Ordered { piece, order } => {
+            let fits =
+                board.clock.phase(*piece).is_some() && order_fits(*piece, order, &board.pieces);
+            if fits {
+                board.orders.insert(*piece, order.clone());
             }
-        };
-    if !ok {
-        return Err(ApplyError::Mismatch);
+            fits
+        }
+        EventKind::TickClosed {
+            tick, positions, ..
+        } => {
+            let fits = *tick == board.clock.tick()
+                && positions.iter().all(|(id, _)| board.pieces.contains(*id));
+            if fits {
+                for (id, at) in positions {
+                    if let Some(p) = board.pieces.get_mut(*id) {
+                        p.pos = *at;
+                    }
+                }
+                board.clock.advance();
+                board.orders = ById::new();
+            }
+            fits
+        }
+        EventKind::Reverted { .. } => false,
     }
-    board.seq = event.seq;
-    Ok(())
+}
+
+/// O alvo da ordem, se ela mira uma peça.
+fn target(o: &Order) -> Option<u32> {
+    match o {
+        Order::Approach { target, .. } | Order::Follow { target, .. } => Some(*target),
+        Order::GoTo { .. } | Order::GoAlong { .. } => None,
+    }
+}
+
+/// A ordem da peça `id` vale: o passo de 0 a `REACH_MAX`, o caminho de até [`ROUTE_MAX`] pontos, e o alvo uma
+/// outra peça do tabuleiro.
+pub(super) fn order_fits(id: u32, o: &Order, pieces: &ById<Piece>) -> bool {
+    let speed = match o {
+        Order::GoTo { speed, .. }
+        | Order::GoAlong { speed, .. }
+        | Order::Approach { speed, .. }
+        | Order::Follow { speed, .. } => *speed,
+    };
+    let path_ok = match o {
+        Order::GoAlong { path, .. } => path.len() <= ROUTE_MAX,
+        _ => true,
+    };
+    (0..=REACH_MAX).contains(&speed)
+        && path_ok
+        && target(o).is_none_or(|t| t != id && pieces.contains(t))
+}
+
+/// Fecha o Tick (ADR 0017, fatia 3): o `step` com todas as peças, as ordens pendentes (a peça livre até o
+/// Deslocamento de Batalha), os muros com as portas de agora (a secreta escondida barra todos, como muro), o
+/// terreno difícil e o chão. O evento traz o resultado: as posições que mudaram, as recusas de passo e os saltos.
+fn close(board: &Board, map: &Map, ground: &Ground) -> EventKind {
+    let bodies: BTreeMap<u32, Body> = board.pieces.iter().map(|(&id, p)| (id, p.body())).collect();
+    let paces: ById<Pace> = board.pieces.iter().map(|(&id, p)| (id, p.pace)).collect();
+    let orders: BTreeMap<u32, Order> = board
+        .orders
+        .iter()
+        .map(|(&id, o)| {
+            let free = board.clock.phase(id) == Some(TimingPhase::Idle);
+            let o = match board.pieces.get(id) {
+                Some(p) if free => capped(o, p.pace.movement_cm.max(0)),
+                _ => o.clone(),
+            };
+            (id, o)
+        })
+        .collect();
+    let walls = walls_for(board, map, true);
+    let difficult = map.difficult();
+    let mut clock = board.clock.clone();
+    let tick = clock.tick();
+    let out = step(
+        &mut clock,
+        &bodies,
+        &orders,
+        Field {
+            walls: &walls,
+            difficult: &difficult,
+            ground: Some(ground),
+        },
+        &paces,
+    );
+    EventKind::TickClosed {
+        tick,
+        positions: out
+            .tick
+            .positions
+            .iter()
+            .filter(|&(id, at)| bodies.get(id).is_some_and(|b| b.pos != *at))
+            .map(|(&id, &at)| (id, at))
+            .collect(),
+        refused: out.refused.iter().map(|(&id, &r)| (id, r)).collect(),
+        drops: out.tick.drops.iter().map(|(&id, &d)| (id, d)).collect(),
+    }
+}
+
+/// Os eventos que ainda valem no histórico depois do `base` (os números, em ordem), conferindo o histórico: a
+/// versão, os números seguidos a partir do `base`, e cada desfeito mirando o último que ainda valia. O desfeito
+/// que mira um evento do `base` ou de antes pede um `base` mais antigo (`OlderBase`).
+fn still_valid(base: u64, log: &[Event]) -> Result<Vec<u64>, ApplyError> {
+    let mut valid: Vec<u64> = Vec::new();
+    let mut expect = base;
+    for e in log {
+        expect = expect.checked_add(1).ok_or(ApplyError::Seq)?;
+        if e.v != EVENT_VERSION {
+            return Err(ApplyError::Version);
+        }
+        if e.seq != expect {
+            return Err(ApplyError::Seq);
+        }
+        match e.kind {
+            EventKind::Reverted { seq } => match valid.last() {
+                Some(&top) if top == seq => {
+                    valid.pop();
+                }
+                None if seq <= base => return Err(ApplyError::OlderBase),
+                _ => return Err(ApplyError::Mismatch),
+            },
+            _ => valid.push(e.seq),
+        }
+    }
+    Ok(valid)
+}
+
+/// Refaz o estado a partir do `base` (o instantâneo do começo de um Tick, ou o combate novo) com o histórico
+/// depois dele: aplica os eventos que ainda valem e pula os desfeitos. O `seq` do estado refeito é o do último
+/// evento gravado. Puro.
+pub fn replay(base: &Board, map: &Map, log: &[Event]) -> Result<Board, ApplyError> {
+    if base.map != Board::map_hash(map) {
+        return Err(ApplyError::MapMismatch);
+    }
+    let valid = still_valid(base.seq, log)?;
+    let mut b = base.clone();
+    for e in log.iter().filter(|e| valid.binary_search(&e.seq).is_ok()) {
+        if !apply_kind(&mut b, map, &e.kind) {
+            return Err(ApplyError::Mismatch);
+        }
+    }
+    b.seq = log.last().map_or(base.seq, |e| e.seq);
+    Ok(b)
+}
+
+/// O Mestre desfaz o evento `seq`, que tem de ser o último que ainda vale (ADR 0017, item 8). `base` é o
+/// instantâneo do começo de um Tick, ou o combate novo, e `log` o histórico depois dele. Devolve o evento
+/// `desfeito` e o estado refeito sem o evento. Puro.
+pub fn undo(
+    base: &Board,
+    map: &Map,
+    role: Role,
+    log: &[Event],
+    seq: u64,
+) -> Result<(Event, Board), Refusal> {
+    master(role)?;
+    if base.map != Board::map_hash(map) {
+        return Err(Refusal::MapMismatch);
+    }
+    let valid = still_valid(base.seq, log).map_err(|e| match e {
+        ApplyError::OlderBase => Refusal::OlderBase,
+        _ => Refusal::BadHistory,
+    })?;
+    if log
+        .iter()
+        .any(|e| e.seq == seq && matches!(e.kind, EventKind::Reverted { .. }))
+    {
+        return Err(Refusal::UndoUndo);
+    }
+    match valid.last() {
+        None if base.seq == 0 => return Err(Refusal::NothingToUndo),
+        None => return Err(Refusal::OlderBase),
+        Some(&top) if top != seq => return Err(Refusal::NotLast),
+        Some(_) => {}
+    }
+    let next = log
+        .last()
+        .map_or(base.seq, |e| e.seq)
+        .checked_add(1)
+        .ok_or(Refusal::Overflow)?;
+    let event = Event {
+        v: EVENT_VERSION,
+        seq: next,
+        kind: EventKind::Reverted { seq },
+    };
+    let mut all = log.to_vec();
+    all.push(event.clone());
+    let board = replay(base, map, &all).map_err(|_| Refusal::BadHistory)?;
+    Ok((event, board))
 }

@@ -23,12 +23,13 @@ use crate::geometry::{Dir, Point, RADIUS_MAX, REACH_MAX};
 use crate::ground::Support;
 use crate::hash::{Canonical, hash_bytes};
 use crate::map::{MAX_BYTES, Map};
-use crate::tick::Body;
+use crate::tick::{Body, Order};
 
 mod intent;
 
 pub use intent::{
-    ApplyError, EVENT_VERSION, Event, EventKind, Intent, ROUTE_MAX, Refusal, Role, apply, validate,
+    ApplyError, EVENT_VERSION, Entering, Event, EventKind, Intent, ROUTE_MAX, Refusal, Role, apply,
+    replay, undo, validate,
 };
 
 /// A marca do começo do instantâneo.
@@ -44,6 +45,10 @@ pub const MAX_PIECES: usize = 1024;
 /// O menor tamanho de uma peça no arquivo: o número, x, y, o raio, a direção (dois números), de pé, o lado, a
 /// FAH, o alcance, a altura, o apoio, o dono, os três passos e as chaves, um byte cada.
 const PIECE_MIN: usize = 17;
+
+/// O menor tamanho de uma ordem pendente no arquivo: o número da peça, o tipo, o alvo (ou a contagem do caminho)
+/// e o passo, um byte cada.
+const ORDER_MIN: usize = 4;
 
 /// De quem é a peça.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -239,6 +244,104 @@ impl Piece {
     }
 }
 
+/// A ordem no hash ([`Board::write`]).
+fn write_order(o: &Order, c: &mut Canonical) {
+    match o {
+        Order::GoTo { dest, speed, jump } => {
+            c.u8(0)
+                .i32(dest.x())
+                .i32(dest.y())
+                .i32(*speed)
+                .u8(u8::from(*jump));
+        }
+        Order::GoAlong { path, speed, jump } => {
+            c.u8(1).u32(u32::try_from(path.len()).unwrap_or(u32::MAX));
+            for q in path {
+                c.i32(q.x()).i32(q.y());
+            }
+            c.i32(*speed).u8(u8::from(*jump));
+        }
+        Order::Approach {
+            target,
+            speed,
+            jump,
+        } => {
+            c.u8(2).u32(*target).i32(*speed).u8(u8::from(*jump));
+        }
+        Order::Follow { target, speed } => {
+            c.u8(3).u32(*target).i32(*speed);
+        }
+    }
+}
+
+/// A ordem no instantâneo: o tipo num byte e os campos na ordem do hash, em LEB128.
+fn encode_order(o: &Order, w: &mut Writer) {
+    match o {
+        Order::GoTo { dest, speed, jump } => {
+            w.byte(0)
+                .i(i64::from(dest.x()))
+                .i(i64::from(dest.y()))
+                .i(i64::from(*speed))
+                .byte(u8::from(*jump));
+        }
+        Order::GoAlong { path, speed, jump } => {
+            w.byte(1).len(path.len());
+            for q in path {
+                w.i(i64::from(q.x())).i(i64::from(q.y()));
+            }
+            w.i(i64::from(*speed)).byte(u8::from(*jump));
+        }
+        Order::Approach {
+            target,
+            speed,
+            jump,
+        } => {
+            w.byte(2)
+                .u(u64::from(*target))
+                .i(i64::from(*speed))
+                .byte(u8::from(*jump));
+        }
+        Order::Follow { target, speed } => {
+            w.byte(3).u(u64::from(*target)).i(i64::from(*speed));
+        }
+    }
+}
+
+fn decode_order(r: &mut Reader<'_>) -> Result<Order, BoardError> {
+    let point = |r: &mut Reader<'_>| -> Result<Point, BoardError> {
+        Point::new(r.i32()?, r.i32()?).map_err(|_| BoardError::Invalid)
+    };
+    Ok(match r.byte()? {
+        0 => Order::GoTo {
+            dest: point(r)?,
+            speed: r.i32()?,
+            jump: flag(r)?,
+        },
+        1 => {
+            let n = len_max(r, 2, ROUTE_MAX)?;
+            let mut path = Vec::with_capacity(n);
+            for _ in 0..n {
+                path.push(point(r)?);
+            }
+            Order::GoAlong {
+                path,
+                speed: r.i32()?,
+                jump: flag(r)?,
+            }
+        }
+        2 => Order::Approach {
+            target: r.u32()?,
+            speed: r.i32()?,
+            jump: flag(r)?,
+        },
+        3 => Order::Follow {
+            target: r.u32()?,
+            speed: r.i32()?,
+        },
+        _ => return Err(BoardError::Invalid),
+    })
+}
+
 fn support_byte(s: Support) -> u8 {
     match s {
         Support::Biped => 0,
@@ -255,6 +358,7 @@ pub struct Board {
     clock: Clock,
     doors: Doors,
     pieces: ById<Piece>,
+    orders: ById<Order>,
 }
 
 /// Por que o instantâneo foi recusado. Qualquer recusa leva ao mesmo caminho: o estado se refaz pelos eventos.
@@ -349,11 +453,12 @@ impl Board {
             clock: Clock::new(mode),
             doors: Doors::new(map),
             pieces: ById::new(),
+            orders: ById::new(),
         }
     }
 
-    /// O estado montado pelas partes, para refazer pelos eventos e para os testes. As peças do relógio têm de
-    /// estar no tabuleiro.
+    /// O estado montado pelas partes, para refazer pelos eventos e para os testes, sem ordens pendentes. As peças
+    /// do relógio têm de estar no tabuleiro.
     pub fn from_parts(
         map: u64,
         seq: u64,
@@ -367,6 +472,7 @@ impl Board {
             clock,
             doors,
             pieces,
+            orders: ById::new(),
         };
         b.check()?;
         Ok(b)
@@ -402,9 +508,18 @@ impl Board {
         &self.pieces
     }
 
-    /// As peças do relógio estão no tabuleiro.
+    /// As ordens do Tick que ainda não fechou (ADR 0017, fatia 3), pela peça.
+    pub fn orders(&self) -> &ById<Order> {
+        &self.orders
+    }
+
+    /// As peças do relógio estão no tabuleiro, e cada ordem pendente é de uma peça do relógio e vale
+    /// ([`intent::order_fits`]).
     fn check(&self) -> Result<(), BoardError> {
-        if self.clock.piece_ids().all(|id| self.pieces.contains(id)) {
+        let orders_ok = self.orders.iter().all(|(&id, o)| {
+            self.clock.phase(id).is_some() && intent::order_fits(id, o, &self.pieces)
+        });
+        if orders_ok && self.clock.piece_ids().all(|id| self.pieces.contains(id)) {
             Ok(())
         } else {
             Err(BoardError::Invalid)
@@ -415,7 +530,10 @@ impl Board {
     /// e as peças (a contagem em `u32` e, peça a peça em ordem de número, o número em `u32`, x, y, o raio e a
     /// direção em `i32`, de pé em `u8`, o lado e a FAH em `u32`, o alcance e a altura em `i32`, o apoio em `u8`
     /// (bípede 0, quadrúpede 1, outro 2), o dono (`u8` 0 do Mestre, ou 1 e o membro em `u32`), os três passos em
-    /// `i32` e as chaves (`u8` 0, ou 1, as quatro em `i32` e o 1d6 em `u8`)). Só para o Mestre, a função e os
+    /// `i32` e as chaves (`u8` 0, ou 1, as quatro em `i32` e o 1d6 em `u8`)), e as ordens pendentes (a contagem em
+    /// `u32` e, por ordem em ordem de número, a peça em `u32` e a ordem: o tipo em `u8` (0 ir a um ponto, 1 ir pelo
+    /// caminho, 2 ir de encontro, 3 seguir), o destino (x, y em `i32`), o caminho (a contagem em `u32` e os pontos)
+    /// ou o alvo (`u32`), o passo em `i32` e, menos no seguir, o salto em `u8`). Só para o Mestre, a função e os
     /// testes (ADR 0017, item 7).
     pub fn write(&self, c: &mut Canonical) {
         c.u64(self.map).u64(self.seq);
@@ -425,6 +543,11 @@ impl Board {
         for (id, p) in self.pieces.iter() {
             c.u32(*id);
             p.write(c);
+        }
+        c.u32(u32::try_from(self.orders.len()).unwrap_or(u32::MAX));
+        for (id, o) in self.orders.iter() {
+            c.u32(*id);
+            write_order(o, c);
         }
     }
 
@@ -448,6 +571,11 @@ impl Board {
         for (id, p) in self.pieces.iter() {
             w.u(u64::from(*id));
             p.encode(&mut w);
+        }
+        w.len(self.orders.len());
+        for (id, o) in self.orders.iter() {
+            w.u(u64::from(*id));
+            encode_order(o, &mut w);
         }
         if w.0.len() > MAX_BYTES {
             return Err(BoardError::TooBig);
@@ -490,10 +618,30 @@ impl Board {
             last = Some(id);
             pieces.insert(id, Piece::decode(&mut r)?);
         }
+        let n = len_max(&mut r, ORDER_MIN, MAX_PIECES)?;
+        let mut orders = ById::new();
+        let mut last: Option<u32> = None;
+        for _ in 0..n {
+            let id = r.u32()?;
+            if last.is_some_and(|l| l >= id) {
+                return Err(BoardError::Order);
+            }
+            last = Some(id);
+            orders.insert(id, decode_order(&mut r)?);
+        }
         if r.at != bytes.len() {
             return Err(BoardError::Trailing);
         }
-        Self::from_parts(u64::from_le_bytes(map), seq, clock, doors, pieces)
+        let b = Self {
+            map: u64::from_le_bytes(map),
+            seq,
+            clock,
+            doors,
+            pieces,
+            orders,
+        };
+        b.check()?;
+        Ok(b)
     }
 
     /// Lê o instantâneo do combate no mapa dado: o arquivo ([`Board::decode`]), o hash do mapa e as portas, que
