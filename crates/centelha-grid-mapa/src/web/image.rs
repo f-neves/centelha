@@ -1,8 +1,8 @@
 //! A imagem do mapa (passo 1 e medida 1 da S4): subir, reduzir no navegador, mandar à textura do WebGL2 e
 //! gravar em WebP.
 //!
-//! - A imagem entra pelo `createImageBitmap`, já reduzida para no máximo `MAX_SIDE` px no lado maior (a de 8.192
-//!   px é reduzida, não recusada).
+//! - A imagem é decodificada e reduzida num worker, para no máximo `MAX_SIDE` px no lado maior (a de 8.192 px é
+//!   reduzida, não recusada).
 //! - Com a escala conhecida (dois pontos e a distância, ou o `pixels_per_grid` do UVTT), a densidade fica entre
 //!   100 e 150 px por metro: acima de 150, a imagem é reduzida a 150.
 //! - A textura: `texStorage2D` e um `texSubImage2D` por faixa de `STRIP` linhas, cada faixa numa volta do laço
@@ -14,12 +14,13 @@ use std::rc::Rc;
 
 pub(super) use crate::raster::{MAX_DENSITY, target_size};
 use js_sys::Promise;
+use js_sys::Reflect;
 use wasm_bindgen::JsCast;
 use wasm_bindgen::prelude::*;
 use wasm_bindgen_futures::JsFuture;
 use web_sys::{
-    Blob, HtmlCanvasElement, ImageBitmap, ImageBitmapOptions, ResizeQuality,
-    WebGl2RenderingContext as Gl, Window,
+    Blob, BlobPropertyBag, HtmlCanvasElement, ImageBitmap, MessageEvent, Url,
+    WebGl2RenderingContext as Gl, Window, Worker,
 };
 
 /// As linhas de cada faixa mandada à textura.
@@ -48,8 +49,77 @@ pub(super) async fn yield_now(win: &Window) {
     let _ = JsFuture::from(promise).await;
 }
 
-/// Do arquivo à textura: decodifica (já reduzido ao lado máximo e, com a escala dada, à densidade máxima) e
-/// manda à textura de um WebGL2 próprio. Devolve os tempos e o bitmap.
+/// O worker que decodifica e reduz. A primeira mensagem leva o `Blob` e volta com o tamanho original; a segunda
+/// leva o tamanho final e volta com o bitmap (transferido). A redução é um `drawImage` num `OffscreenCanvas` com
+/// `imageSmoothingQuality = "medium"`: no Chrome, o `createImageBitmap` com `resizeWidth` reduz na linha
+/// principal (uma tarefa de 700 a 800 ms para 8.192 px), e o `"high"` do canvas também passa de 1 s.
+const WORKER: &str = "let b;onmessage=async e=>{const m=e.data;try{if(m.blob){b=await createImageBitmap(m.blob);\
+postMessage({w:b.width,h:b.height});return}let r=b;if(m.w!==b.width||m.h!==b.height){const c=new OffscreenCanvas(m.w,m.h);\
+const x=c.getContext('2d');x.imageSmoothingQuality='medium';x.drawImage(b,0,0,m.w,m.h);b.close();\
+r=c.transferToImageBitmap()}b=null;postMessage({bmp:r},[r])}catch(err){postMessage({erro:String(err)})}};";
+
+/// A próxima mensagem do worker (o `data`), ou o erro dele.
+async fn next_message(worker: &Worker) -> Result<JsValue, JsValue> {
+    let promise = Promise::new(&mut |resolve, reject| {
+        let on_message = Closure::once_into_js(move |e: MessageEvent| {
+            let _ = resolve.call1(&JsValue::NULL, &e.data());
+        });
+        let on_error = Closure::once_into_js(move |e: JsValue| {
+            let _ = reject.call1(&JsValue::NULL, &e);
+        });
+        worker.set_onmessage(Some(on_message.unchecked_ref()));
+        worker.set_onerror(Some(on_error.unchecked_ref()));
+    });
+    let data = JsFuture::from(promise).await?;
+    let err = Reflect::get(&data, &JsValue::from_str("erro"))?;
+    if err.is_undefined() {
+        Ok(data)
+    } else {
+        Err(err)
+    }
+}
+
+/// Decodifica o `blob` num worker e o reduz ao tamanho que `size` dá para o original. Devolve o tamanho original
+/// e o bitmap.
+pub(super) async fn decode(
+    blob: &Blob,
+    size: impl FnOnce(u32, u32) -> (u32, u32),
+) -> Result<((u32, u32), ImageBitmap), JsValue> {
+    let parts = js_sys::Array::of1(&JsValue::from_str(WORKER));
+    let opts = BlobPropertyBag::new();
+    opts.set_type("text/javascript");
+    let script = Blob::new_with_str_sequence_and_options(&parts, &opts)?;
+    let url = Url::create_object_url_with_blob(&script)?;
+    let worker = Worker::new(&url)?;
+    let _ = Url::revoke_object_url(&url);
+    let result = async {
+        let msg = js_sys::Object::new();
+        Reflect::set(&msg, &JsValue::from_str("blob"), blob)?;
+        worker.post_message(&msg)?;
+        let dims = next_message(&worker).await?;
+        let get = |k: &str| {
+            Reflect::get(&dims, &JsValue::from_str(k))
+                .ok()
+                .and_then(|v| v.as_f64())
+                .unwrap_or(0.0) as u32
+        };
+        let source = (get("w"), get("h"));
+        let (w, h) = size(source.0, source.1);
+        let msg = js_sys::Object::new();
+        Reflect::set(&msg, &JsValue::from_str("w"), &JsValue::from(w))?;
+        Reflect::set(&msg, &JsValue::from_str("h"), &JsValue::from(h))?;
+        worker.post_message(&msg)?;
+        let out = next_message(&worker).await?;
+        let bmp: ImageBitmap = Reflect::get(&out, &JsValue::from_str("bmp"))?.dyn_into()?;
+        Ok::<_, JsValue>((source, bmp))
+    }
+    .await;
+    worker.terminate();
+    result
+}
+
+/// Do arquivo à textura: decodifica num worker (já reduzido ao lado máximo e, com a escala dada, à densidade
+/// máxima) e manda à textura de um WebGL2 próprio. Devolve os tempos e o bitmap.
 pub(super) async fn pipeline(
     win: &Window,
     doc: &web_sys::Document,
@@ -58,15 +128,8 @@ pub(super) async fn pipeline(
 ) -> Result<(Timing, ImageBitmap), JsValue> {
     let now = || win.performance().map_or(0.0, |p| p.now());
     let t0 = now();
-    let full = bitmap(win, blob, None).await?;
-    let source = (full.width(), full.height());
-    let size = target_size(source.0, source.1, cm_per_px);
-    let bmp = if size == source {
-        full
-    } else {
-        full.close();
-        bitmap(win, blob, Some(size)).await?
-    };
+    let (source, bmp) = decode(blob, |w, h| target_size(w, h, cm_per_px)).await?;
+    let size = (bmp.width(), bmp.height());
     let t1 = now();
     let canvas: HtmlCanvasElement = doc.create_element("canvas")?.dyn_into()?;
     let gl: Gl = canvas
@@ -85,26 +148,6 @@ pub(super) async fn pipeline(
         },
         bmp,
     ))
-}
-
-/// Decodifica o `blob`, reduzido a `size` se for menor que o original (o original vem num primeiro
-/// `createImageBitmap`, sem redução, só para saber o tamanho).
-pub(super) async fn bitmap(
-    win: &Window,
-    blob: &Blob,
-    size: Option<(u32, u32)>,
-) -> Result<ImageBitmap, JsValue> {
-    let promise = match size {
-        Some((w, h)) => {
-            let opts = ImageBitmapOptions::new();
-            opts.set_resize_width(w);
-            opts.set_resize_height(h);
-            opts.set_resize_quality(ResizeQuality::High);
-            win.create_image_bitmap_with_blob_and_image_bitmap_options(blob, &opts)?
-        }
-        None => win.create_image_bitmap_with_blob(blob)?,
-    };
-    JsFuture::from(promise).await?.dyn_into()
 }
 
 /// Manda o bitmap à textura em faixas, uma por volta do laço. A textura é recriada a cada imagem.

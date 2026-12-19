@@ -340,11 +340,8 @@ impl App {
             let Some(app) = APP.with(|a| a.borrow().clone()) else {
                 return;
             };
-            let (win, doc) = {
-                let a = app.borrow();
-                (a.win.clone(), a.doc.clone())
-            };
-            if let Ok(bmp) = image::bitmap(&win, &blob, Some(target)).await {
+            let doc = app.borrow().doc.clone();
+            if let Ok(bmp) = image::decode(&blob, |_, _| target).await.map(|(_, b)| b) {
                 let webp = image::webp(&doc, &bmp).await.ok();
                 let mut a = app.borrow_mut();
                 a.picture = Some(Picture {
