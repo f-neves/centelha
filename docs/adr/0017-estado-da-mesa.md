@@ -39,7 +39,8 @@ O servidor precisa do formato do evento estável antes das tabelas, do `anexar_e
    - `Role`: `Master` ou `Player(membro)`. Na função, vem do JWT, nunca do corpo do pedido.
    - `Intent`, o que o navegador pede:
      - `Place` e `Remove`;
-     - `Move { piece, route, expect }`, com `expect` a posição em que o cliente viu a peça. É o pressuposto da intenção: quem mexe em peças diferentes não se recusa;
+     - `Move { piece, route, expect }`, com `expect` a posição em que o cliente viu a peça. É o pressuposto da intenção: quem mexe em peças diferentes não se recusa. Só fora do relógio: na luta, a peça anda pela ordem do Tick (fatia 3), e a ação fora de hora que anda é uma intenção só, com a rota, que paga o relógio e anda juntos ou é recusada inteira (a recusa do relógio antes da do caminho);
+     - `Reposition { piece, to }`, só do Mestre: põe a peça noutro lugar sem caminho, com o destino livre de muro e de peça, e mantém todo o tempo dela no relógio;
      - `Face`;
      - os eventos do relógio com a peça: declarar, desistir, ação fora de hora, espelho, limiar, sem alvo e queda;
      - `Door { wall, action }`;
@@ -65,6 +66,7 @@ O servidor precisa do formato do evento estável antes das tabelas, do `anexar_e
    | `colocada` | `Placed` | a peça inteira |
    | `retirada` | `Removed` | a peça |
    | `movida` | `Moved` | a peça, o caminho e o custo |
+   | `reposicionada` | `Repositioned` | a peça e o destino |
    | `virada` | `Faced` | a peça e a direção |
    | `relogio` | `Clock` | o `ClockEvent` aplicado |
    | `porta` | `Door` | o muro, o estado e se revelou |

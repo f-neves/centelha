@@ -99,6 +99,10 @@ Estado: **aprovado em 25/11/2026; é regra.** Identificador de termo do jogo sai
 | peça no tabuleiro (corpo, direção, dono, passos e chaves) | `Piece` | | a peça do Tick é o `Body` |
 | dono da peça (o Mestre ou um jogador) | `Owner` (`Master`, `Player`) | | o jogador pelo número do membro da mesa |
 | instantâneo (do estado da mesa) | `Board::encode` / `Board::decode` | | cache; a verdade são os eventos |
+| intenção (o que o navegador pede à mesa) | `Intent` | | validada por `validate`, que devolve os eventos ou a recusa (`Refusal`) |
+| evento da mesa | `Event` / `EventKind` | | `tipo` no JSON: `colocada`, `retirada`, `movida`, `reposicionada`, `virada`, `relogio`, `porta`... |
+| papel (o Mestre ou um jogador) | `Role` (`Master`, `Player`) | | vem do JWT, nunca do corpo do pedido |
+| reposicionar (o Mestre põe a peça noutro lugar, sem caminho) | `Intent::Reposition` / `EventKind::Repositioned` | | mantém o tempo da peça no relógio |
 | região (piso, terreno difícil) | `Region` (`Floor`, `Difficult`) | | polígono do mapa |
 | chão (com altura) | `Ground` | | no Grid, os níveis do chão; fora deles, altura 0 |
 | nível do chão | `GroundLevel` | | polígono com altura constante ou rampa; não confundir com `level` (o Nível de poder) |
