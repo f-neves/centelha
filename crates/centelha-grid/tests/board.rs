@@ -430,6 +430,17 @@ fn the_snapshot_is_of_one_map() {
         "secreta": false, "quem_abre": "todos"}"#,
     );
     assert_eq!(Board::read(&bytes, &other), Err(BoardError::MapMismatch));
+    // as mesmas aberturas, e uma parede a mais: outro mapa pelo hash
+    let wider = map_of(
+        r#"{"de": [100, 100], "ate": [200, 100], "espessura": 10, "tipo": "porta", "estado": "aberta",
+        "secreta": false, "quem_abre": "todos"},
+        {"de": [200, 500], "ate": [400, 500], "espessura": 20, "tapa": true},
+        {"de": [400, 500], "ate": [600, 500], "espessura": 20, "tipo": "porta", "estado": "fechada",
+        "secreta": true, "quem_abre": "mestre"},
+        {"de": [700, 700], "ate": [900, 700], "espessura": 20, "tapa": true}"#,
+    );
+    assert_eq!(Doors::new(&wider), Doors::new(&map));
+    assert_eq!(Board::read(&bytes, &wider), Err(BoardError::MapMismatch));
     assert_eq!(Board::read(&bytes, &map).map(|d| d.hash()), Ok(b.hash()));
     // o mapa certo pelo hash, e as portas de outro mapa
     let fake = |doors: Doors| {
@@ -568,8 +579,11 @@ fn the_broken_files() {
         (edit(piece_at + 10, 3), BoardError::Invalid),
         (edit(piece_at + 11, 2), BoardError::Invalid),
         (edit(piece_at + 15, 2), BoardError::Invalid),
-        // o alcance negativo
+        // o alcance negativo e os três passos negativos
         (edit(piece_at + 8, 1), BoardError::Invalid),
+        (edit(piece_at + 12, 1), BoardError::Invalid),
+        (edit(piece_at + 13, 1), BoardError::Invalid),
+        (edit(piece_at + 14, 1), BoardError::Invalid),
     ];
     // o seq com byte sobrando, e o que passa de 64 bits
     let mut f = plain.clone();
