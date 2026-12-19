@@ -4,7 +4,8 @@
 use proptest::prelude::*;
 
 use centelha_grid::elevation::{
-    FlightBand, flight_band, high_ground, high_ground_cm, low_band_cm, reaches, reaches_jumping,
+    FLY_MIN_CM, FlightBand, LOW_BAND_MIN_CM, flight_band, high_ground, high_ground_cm, low_band_cm,
+    reaches, reaches_jumping,
 };
 use centelha_grid::ground::{Ground, GroundLevel, Slope};
 use centelha_grid::sight::Viewer;
@@ -44,8 +45,10 @@ fn piece(x: i32, foot: i32, height: i32) -> Viewer {
 fn the_numbers_follow_the_size_table() {
     // CB10, a tabela por Tamanho: altura, terreno alto e Rente, em cm.
     let table = [
-        (5, 3, 5),
-        (30, 18, 35),
+        (5, 3, 100),
+        (30, 18, 100),
+        (85, 50, 100),
+        (86, 51, 101),
         (105, 62, 123),
         (170, 100, 200),
         (300, 177, 352),
@@ -60,8 +63,9 @@ fn the_numbers_follow_the_size_table() {
             "altura {h}"
         );
     }
-    assert_eq!((high_ground_cm(0), low_band_cm(0)), (1, 1));
-    assert_eq!((high_ground_cm(-50), low_band_cm(1)), (1, 1));
+    // GitLab 203: o Rente nunca acaba abaixo de 1 m
+    assert_eq!((high_ground_cm(0), low_band_cm(0)), (1, 100));
+    assert_eq!((high_ground_cm(-50), low_band_cm(1)), (1, 100));
 }
 
 #[test]
@@ -427,4 +431,26 @@ proptest! {
             prop_assert_eq!(reaches(g.as_ref(), a, b, reach), Ok(dist < r));
         }
     }
+}
+
+/// GitLab 203: a frase do Voar no capítulo diz os números do Grid: o Rente vai de 50 cm a 2 m para 1,70 m, na
+/// proporção da altura, e nunca acaba abaixo de 1 m.
+#[test]
+fn the_low_band_floor_is_the_book() {
+    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../content/chapters/acoes-corpo-e-movimento.md");
+    let text = std::fs::read_to_string(path).unwrap_or_default();
+    assert!(text.contains(
+        "No tabuleiro, a faixa Rente vai de 50 cm até 2 m para um corpo de 1,70 m, na proporção da altura de quem \
+         voa, e nunca acaba abaixo de 1 m: todo voador tem pelo menos a faixa de 50 cm a 1 m."
+    ));
+    assert_eq!(
+        (
+            FLY_MIN_CM,
+            low_band_cm(170),
+            LOW_BAND_MIN_CM,
+            low_band_cm(60)
+        ),
+        (50, 200, 100, 100)
+    );
 }

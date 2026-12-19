@@ -34,6 +34,10 @@ pub struct Weapon {
     pub line: Result<(u32, u32, u32), String>,
     /// O teto da Rajada da classe da arma (`combate.rajada.teto`); 1 sem Rajada.
     pub flurry_cap: u32,
+    /// Arma a distância (tiro ou arremesso, do `BookLine::ranged`): não investe.
+    pub ranged: bool,
+    /// Arma com recarga (a besta, do `BookLine::reload`): o Preparo não anda (L10).
+    pub reload: bool,
 }
 
 /// A ação de teste, a primeira da lista: uma linha curta inventada (Preparo 3, Golpe 1, Recuperação 2) com
@@ -43,6 +47,8 @@ pub fn test_action() -> Weapon {
         name: "Ação de teste".into(),
         line: Ok((3, 1, 2)),
         flurry_cap: 3,
+        ranged: false,
+        reload: false,
     }
 }
 
@@ -64,7 +70,11 @@ pub fn catalog(rules: &SheetRules, weapons: &[CatalogWeapon]) -> Vec<Weapon> {
         .map(|w| {
             let ticks = w.stats.as_ref().and_then(|s| s.ticks);
             let item = serde_json::json!({ "id": w.id, "nome": w.name, "ticks": ticks });
-            let line = weapon_line(rules, weapons, &item)
+            let book = weapon_line(rules, weapons, &item);
+            let (ranged, reload) = book
+                .as_ref()
+                .map_or((false, false), |l| (l.ranged, l.reload));
+            let line = book
                 .map(|l| (l.windup, l.blow, l.recovery))
                 .map_err(|e| e.to_string());
             let class = weapon_class(weapons, Some(&w.id));
@@ -72,6 +82,8 @@ pub fn catalog(rules: &SheetRules, weapons: &[CatalogWeapon]) -> Vec<Weapon> {
                 name: w.name.clone(),
                 line,
                 flurry_cap: flurry_cap_ticks(rules, class).unwrap_or(1).max(1),
+                ranged,
+                reload,
             }
         })
         .collect()
@@ -85,8 +97,9 @@ pub struct Declaration {
     pub aim: u32,
 }
 
-/// A ação de ataque com a régua dada. Num lugar só: a forma do `Action` muda na parte b2 do motor.
-pub fn strike(timing: Timing) -> Action {
+/// A ação de ataque da arma `w` com a régua dada: a distância e a recarga vêm da arma. Num lugar só: a forma do
+/// `Action` muda com o motor.
+pub fn strike(timing: Timing, w: &Weapon) -> Action {
     Action {
         timing,
         kind: ActionKind::Strike {
@@ -94,6 +107,8 @@ pub fn strike(timing: Timing) -> Action {
             jumping: false,
             off_hand_guard: false,
             dual: false,
+            ranged: w.ranged,
+            reload: w.reload,
         },
     }
 }
@@ -224,7 +239,7 @@ impl Fita {
         self.clock
             .apply(ClockEvent::Declare {
                 piece: id,
-                action: strike(t),
+                action: strike(t, w),
             })
             .map_err(|e| e.to_string())?;
         Ok(t)
@@ -370,6 +385,8 @@ mod tests {
             name: "Besta Média".into(),
             line: Ok((9, 1, 2)),
             flurry_cap: 1,
+            ranged: true,
+            reload: true,
         }
     }
 
@@ -379,6 +396,8 @@ mod tests {
             name: "Adaga".into(),
             line: Ok((2, 1, 1)),
             flurry_cap: 3,
+            ranged: false,
+            reload: false,
         }
     }
 
@@ -450,6 +469,8 @@ mod tests {
             name: "Aríete".into(),
             line: Err("sem linha no livro".into()),
             flurry_cap: 1,
+            ranged: false,
+            reload: false,
         };
         let mut g = Fita::new(Mode::Pgr, 1);
         assert_eq!(g.declare(0, &ram, PLAIN), Err("sem linha no livro".into()));
@@ -512,6 +533,55 @@ mod tests {
         assert_eq!(
             refusal_text("Lobo", MoveRefusal::Blow),
             "Lobo não andou: no Tick do Golpe não se anda."
+        );
+    }
+
+    /// L10: a besta declarada pela fita leva a recarga ao relógio, e o Preparo não anda, nem no primeiro Tick, nas
+    /// duas versões; a tela diz por quê.
+    #[test]
+    fn the_crossbow_from_the_fita_reloads_standing_still() {
+        for mode in [Mode::Pgr, Mode::Simplified] {
+            let mut f = Fita::new(mode, 1);
+            assert!(f.declare(0, &crossbow(), PLAIN).is_ok());
+            let bodies: BTreeMap<u32, Body> = [(
+                0,
+                Body {
+                    pos: pt(500, 500),
+                    radius: 30,
+                    side: 0,
+                    standing: true,
+                    overhead_lift: 0,
+                    reach: 100,
+                    height: 170,
+                    support: Support::Biped,
+                },
+            )]
+            .into();
+            let orders: BTreeMap<u32, Order> = [(
+                0,
+                Order::GoTo {
+                    dest: pt(900, 500),
+                    speed: 100,
+                    jump: false,
+                },
+            )]
+            .into();
+            let paces: BTreeMap<u32, Pace> = [(
+                0,
+                Pace {
+                    movement_cm: 100,
+                    dash_cm: 100,
+                    run_cm: 100,
+                },
+            )]
+            .into();
+            let out = f.step(&bodies, &orders, Field::default(), &paces);
+            assert_eq!(out.refused.get(&0), Some(&MoveRefusal::Reload), "{mode:?}");
+            assert_eq!(out.tick.positions.get(&0), Some(&pt(500, 500)));
+        }
+        assert_eq!(
+            refusal_text("Lobo", MoveRefusal::Reload),
+            "Lobo não andou: a besta recarrega parada: para andar, desista da recarga."
         );
     }
 
@@ -614,6 +684,20 @@ mod catalog_tests {
         // a Besta Média do catálogo, declarada no Tick 1
         let crossbow = named(&list, "Besta Média");
         assert_eq!(crossbow.line, Ok((9, 1, 2)));
+        // a distância e a recarga vêm do motor: a besta tem as duas, o arco e a azagaia só a distância
+        let flags = |name: &str| {
+            let w = named(&list, name);
+            (w.ranged, w.reload)
+        };
+        assert_eq!(
+            [
+                flags("Besta Média"),
+                flags("Arco Curto"),
+                flags("Azagaia"),
+                flags("Adaga")
+            ],
+            [(true, true), (true, false), (true, false), (false, false)]
+        );
         let mut f = Fita::new(Mode::Pgr, 1);
         assert!(
             f.declare(0, &crossbow, Declaration { flurry: 1, aim: 0 })

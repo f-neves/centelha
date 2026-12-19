@@ -5,8 +5,10 @@
 //! muros de 20 cm e 3 manchas de lama de 3 m. 80% das peças recebem ordem (ir a um ponto, ir de encontro ou
 //! seguir, com passo de 1 a 12 m). Todas entram no relógio (P/G/R; na versão simplificada nas sementes múltiplas
 //! de 4) com os passos da ficha sorteados, e metade declara uma ação: um ataque da tabela do livro (1/1/3, 2/1/3,
-//! 3/1/3 ou 9/1/2), com Rajada de 2, Mirar de 1 a 3 ou a dupla (`cicloExtra` 0 ou 1) sorteados e Investida, Golpe saltando e guarda da outra mão
-//! em alguns, ou, numa em oito, uma Corrida ou um Salto de 3 Ticks. Quatro Ticks seguidos pelo `step`, com as
+//! 3/1/3 ou 9/1/2), com Rajada de 2, Mirar de 1 a 3 ou a dupla (`cicloExtra` 0 ou 1) sorteados e Investida, Golpe
+//! saltando, guarda da outra mão e tiro (metade com recarga) em alguns, ou, numa em oito, uma Corrida ou um Salto
+//! de 3 Ticks; a resposta da declaração entra no hash (a Investida a distância é recusada). Quatro Ticks seguidos
+//! pelo `step`, com as
 //! mesmas ordens; antes de cada Tick, cada peça recebe um evento sorteado da mesa em três de cada dez (a ação fora
 //! de hora dos três tipos, o espelho, o limiar, a desistência, a falta de alvo ou a queda), e a resposta do
 //! relógio entra no hash. O hash leva a Defesa de cada peça em cada Tick, as respostas aos eventos, as recusas
@@ -30,9 +32,9 @@ use centelha_grid::timing::Timing;
 use centelha_grid::{Point, Shape};
 
 /// 100 sementes com 40 peças.
-const S2_100X40: u64 = 0x97e2_be8d_8fff_46f0;
+const S2_100X40: u64 = 0x7943_f4eb_776e_53b1;
 /// 20 sementes com 200 peças.
-const S2_20X200: u64 = 0x8180_5810_a9df_0c32;
+const S2_20X200: u64 = 0xd40f_7458_ab3d_63e8;
 
 /// O gerador da bancada (congruencial de 64 bits; os 31 bits de cima).
 struct Lcg(u64);
@@ -65,6 +67,7 @@ fn refusal_byte(why: MoveRefusal) -> u8 {
         MoveRefusal::Debt => 3,
         MoveRefusal::FallRest => 4,
         MoveRefusal::NotFirstTick => 5,
+        MoveRefusal::Reload => 6,
     }
 }
 
@@ -89,6 +92,7 @@ fn answer_byte(answer: Result<(), ClockRefusal>) -> u8 {
             ClockRefusal::NotInBlow(_) => 14,
             ClockRefusal::NoTicks => 15,
             ClockRefusal::TooLong => 16,
+            ClockRefusal::ChargeNeedsMelee => 17,
         },
     }
 }
@@ -192,6 +196,7 @@ fn scenario(seed: u64, tokens: u32) -> u64 {
         Mode::Pgr
     };
     let mut clock = Clock::new(mode);
+    let mut steps = Canonical::new();
     let mut paces = BTreeMap::new();
     for id in 0..tokens {
         clock.join(id);
@@ -227,26 +232,33 @@ fn scenario(seed: u64, tokens: u32) -> u64 {
         let kind = match r.next() % 16 {
             0 => ActionKind::Run,
             1 => ActionKind::Jump,
-            _ => ActionKind::Strike {
-                charge: r.next().is_multiple_of(4),
-                jumping: r.next().is_multiple_of(8),
-                off_hand_guard: r.next().is_multiple_of(8),
-                dual,
-            },
+            _ => {
+                // o tiro em um de cada quatro, e metade com recarga; a Investida a distância é recusada
+                let ranged = r.next().is_multiple_of(4);
+                ActionKind::Strike {
+                    charge: r.next().is_multiple_of(4),
+                    jumping: r.next().is_multiple_of(8),
+                    off_hand_guard: r.next().is_multiple_of(8),
+                    dual,
+                    ranged,
+                    reload: ranged && r.next().is_multiple_of(2),
+                }
+            }
         };
         let timing = match kind {
             ActionKind::Strike { .. } => t,
             _ => Timing::new(2, 1, 0).unwrap_or(t),
         };
         let action = Action { timing, kind };
-        let _ = clock.apply(ClockEvent::Declare { piece: id, action });
+        steps.u32(id).u8(answer_byte(
+            clock.apply(ClockEvent::Declare { piece: id, action }),
+        ));
     }
     let field = Field {
         walls: &walls,
         difficult: &mud,
         ground: None,
     };
-    let mut steps = Canonical::new();
     let mut now = bodies.clone();
     for _ in 0..4 {
         for id in 0..tokens {

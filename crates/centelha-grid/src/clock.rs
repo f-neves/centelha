@@ -10,11 +10,12 @@
 //! - L8: o motor guarda a fase, a dívida e a trava, e confere as travas de tempo; o que depende de dado (o acerto
 //!   do espelho, o teste do limiar, a falta de alvo) chega como evento da mesa ([`Clock::apply`]), entre um Tick
 //!   e outro.
-//! - L11: o que a peça pode andar em cada fase (veja [`step`]). A besta não trava o passo no Preparo (a L10
-//!   ainda é pergunta ao autor).
+//! - L11: o que a peça pode andar em cada fase (veja [`step`]).
+//! - L10: a besta recarrega parada: o Preparo com recarga não anda, nem no primeiro Tick de graça
+//!   ([`MoveRefusal::Reload`]). A Investida é só corpo a corpo ([`ClockRefusal::ChargeNeedsMelee`]).
 //! - L12: a Corrida conta os Ticks seguidos correndo (Arranque nos 3 primeiros, Corrida depois), e o Salto não
 //!   se interrompe.
-//! - L9, PROVISÓRIO (pergunta ao autor): a Recuperação da queda (veja [`ClockEvent::Fall`]).
+//! - L9: a Recuperação da queda (veja [`ClockEvent::Fall`]).
 
 use std::collections::BTreeMap;
 use std::fmt;
@@ -48,6 +49,11 @@ pub enum ActionKind {
         /// A empunhadura dupla (`Timing::dual`): o ciclo não depende do número de golpes, e o golpe perdido sem alvo
         /// vira Recuperação ([`ClockEvent::NoTarget`]).
         dual: bool,
+        /// Arma a distância (tiro ou arremesso): não investe ([`ClockRefusal::ChargeNeedsMelee`]).
+        ranged: bool,
+        /// Arma com recarga (a besta): o Preparo não anda, nem no primeiro Tick de graça ([`MoveRefusal::Reload`]);
+        /// para andar, a peça desiste primeiro ([`ClockEvent::GiveUp`]). Não investe.
+        reload: bool,
     },
     /// A Corrida (combate.md, "Corrida"): corre todos os Ticks, interrompe-se a qualquer Tick, e a Defesa fica em
     /// −4 enquanto corre e até a próxima ação começar.
@@ -144,7 +150,7 @@ pub struct PieceClock {
     gave_up_at: Option<u32>,
     /// Centímetros pagos neste Tick com ação fora de hora (andar ou sair da área).
     move_paid: i32,
-    /// PROVISÓRIO (L9): o Tick em que a Recuperação da queda acaba (o primeiro sem ela).
+    /// L9: o Tick em que a Recuperação da queda acaba (o primeiro sem ela).
     fall_until: Option<u32>,
 }
 
@@ -234,7 +240,7 @@ pub enum ClockEvent {
         /// A peça.
         piece: u32,
     },
-    /// PROVISÓRIO (L9): a peça caiu, e a mesa dá os Ticks de Recuperação da queda (`fall::recovery_ticks`). Com
+    /// L9: a peça caiu, e a mesa dá os Ticks de Recuperação da queda (`fall::recovery_ticks`). Com
     /// Recuperação, a ação em curso é interrompida (a mesma altura que dá Recuperação interrompe, `fall::interrupts`)
     /// e a Recuperação da queda começa no Tick de agora, o seguinte ao pouso. Sem Recuperação, nada muda.
     Fall {
@@ -280,6 +286,8 @@ pub enum ClockRefusal {
     NoTicks,
     /// Passaria do teto da régua (`MAX_CYCLE_TICKS`).
     TooLong,
+    /// A Investida é só corpo a corpo: arco, besta e arremesso não investem.
+    ChargeNeedsMelee,
 }
 
 impl fmt::Display for ClockRefusal {
@@ -317,6 +325,7 @@ impl fmt::Display for ClockRefusal {
             ),
             Self::NoTicks => f.write_str("a ação fora de hora tem preço"),
             Self::TooLong => f.write_str("a ação passaria do teto de Ticks"),
+            Self::ChargeNeedsMelee => f.write_str("a Investida é só corpo a corpo"),
         }
     }
 }
@@ -343,12 +352,15 @@ pub enum MoveRefusal {
     Recovery,
     /// Na dívida só se anda pagando, como ação fora de hora.
     Debt,
-    /// Na Recuperação da queda só se anda pagando, como ação fora de hora (provisório, L9).
+    /// Na Recuperação da queda só se anda pagando, como ação fora de hora (L9).
     FallRest,
     /// Na versão simplificada, só o primeiro Tick do ataque anda de graça (combate.md, "Movimento"; L11).
     NotFirstTick,
     /// Sem os passos da ficha ([`Pace`]) não há como saber quanto anda.
     NoPace,
+    /// A arma com recarga não anda no Preparo, nos dois sistemas e inclusive no primeiro Tick (combate.md,
+    /// "Recarga"): para andar, a peça desiste da recarga primeiro.
+    Reload,
 }
 
 impl fmt::Display for MoveRefusal {
@@ -360,6 +372,7 @@ impl fmt::Display for MoveRefusal {
             Self::FallRest => "na Recuperação da queda só se anda pagando, como ação fora de hora",
             Self::NotFirstTick => "na versão simplificada só o primeiro Tick da ação anda de graça",
             Self::NoPace => "falta o Deslocamento da peça",
+            Self::Reload => "a besta recarrega parada: para andar, desista da recarga",
         })
     }
 }
@@ -489,6 +502,16 @@ impl Clock {
         };
         match event {
             ClockEvent::Declare { action, .. } => {
+                if let ActionKind::Strike {
+                    charge: true,
+                    ranged,
+                    reload,
+                    ..
+                } = action.kind
+                    && (ranged || reload)
+                {
+                    return Err(ClockRefusal::ChargeNeedsMelee);
+                }
                 if phase != TimingPhase::Idle {
                     return Err(ClockRefusal::Busy(phase));
                 }
@@ -647,7 +670,7 @@ impl Clock {
     /// - Salto: 0;
     /// - livre e dívida: o que vale até a próxima ação: o −4 de quem correu e, na simplificada, o −2 por golpe
     ///   do último ataque (combate.md, "Rajada": "−6 até a sua próxima ação" na Rajada de 3);
-    /// - Recuperação da queda: 0 (provisório, L9).
+    /// - Recuperação da queda: 0 (L9: a Defesa só cai pelas condições, como Caído).
     ///
     /// As condições (Caído e as outras) são da mesa. `None` se a peça não está no relógio.
     pub fn guard(&self, piece: u32) -> Option<i32> {
@@ -699,7 +722,7 @@ impl Clock {
     /// - o número (`u32`);
     /// - a ação: `u8` 0 sem ação; ou 1 e então o tipo (`u8`: 0 ataque, 1 Corrida, 2 Salto), o Preparo, os Golpes,
     ///   a Recuperação e o Tick da declaração (`u32`), os sinais do ataque num `u8` (Investida 1, saltando 2,
-    ///   guarda da outra mão 4, dupla 8), o número de pausas do espelho (`u32`) e cada uma, início e Ticks (`u32`);
+    ///   guarda da outra mão 4, dupla 8, recarga 16, a distância 32), o número de pausas do espelho (`u32`) e cada uma, início e Ticks (`u32`);
     /// - a dívida (`u32`), as travas num `u8` (ação fora de hora usada 1, já agiu 2), os Ticks correndo
     ///   (`u32`), a Defesa até a próxima ação (`i32`), o Tick da desistência (`u8` 0, ou 1 e o `u32`), os
     ///   centímetros pagos no Tick (`i32`) e a Recuperação da queda (`u8` 0, ou 1 e o Tick em que acaba, o primeiro
@@ -724,12 +747,16 @@ impl Clock {
                             jumping,
                             off_hand_guard,
                             dual,
+                            ranged,
+                            reload,
                         } => (
                             0,
                             u8::from(charge)
                                 | (u8::from(jumping) << 1)
                                 | (u8::from(off_hand_guard) << 2)
-                                | (u8::from(dual) << 3),
+                                | (u8::from(dual) << 3)
+                                | (u8::from(reload) << 4)
+                                | (u8::from(ranged) << 5),
                         ),
                         ActionKind::Run => (1, 0),
                         ActionKind::Jump => (2, 0),
@@ -787,6 +814,9 @@ impl Clock {
             (TimingPhase::FallRest, _) => paid.map(Some).ok_or(MoveRefusal::FallRest),
             (_, Some(ActionKind::Jump)) => Ok(None),
             (_, Some(ActionKind::Run)) => running_speed(pace),
+            (TimingPhase::Windup, Some(ActionKind::Strike { reload: true, .. })) => {
+                Err(MoveRefusal::Reload)
+            }
             (TimingPhase::Windup, Some(ActionKind::Strike { charge: true, .. })) => {
                 running_speed(pace)
             }
@@ -869,7 +899,8 @@ fn capped(order: &Order, cap: i32) -> Order {
 /// - Preparo do ataque: anda até o Deslocamento de Batalha; na Investida, corre (abaixo). A ordem com passo
 ///   maior é cortada no teto. Na versão simplificada, o ataque sem Investida anda só no primeiro Tick (o passo
 ///   de graça, combate.md, "Movimento"; L11), e os outros Ticks do Preparo são recusados
-///   ([`MoveRefusal::NotFirstTick`]).
+///   ([`MoveRefusal::NotFirstTick`]). Com recarga (a besta), o Preparo não anda nos dois sistemas, nem no primeiro
+///   Tick ([`MoveRefusal::Reload`]): para andar, a peça desiste primeiro.
 /// - Corrida, e a Investida no Preparo: o Arranque nos 3 primeiros Ticks seguidos correndo e a Corrida depois
 ///   (L12); a Corrida declarada logo depois de outra já corre na velocidade de Corrida.
 /// - Salto: a ordem inteira (o salto é a regra da ordem com `jump`).

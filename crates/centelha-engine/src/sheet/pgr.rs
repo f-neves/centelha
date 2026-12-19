@@ -94,6 +94,15 @@ pub fn sheet_book_row<'r>(
     book_row(rules, class, speed, id)
 }
 
+/// A classe de tempo de uma arma da ficha, a mesma que escolhe a linha do livro da [`sheet_book_row`]: a classe
+/// explícita, senão a do catálogo, senão pela Velocidade.
+pub fn sheet_time_class(weapons: &[Weapon], w: &Value) -> TimeClass {
+    weapon_keys(w, |name, ticks, explicit| {
+        timeline::time_class(weapons, name, ticks, explicit)
+    })
+    .0
+}
+
 /// A classe de tempo, a Velocidade (`ticks`, 5 sem ela) e o id de uma arma da ficha.
 fn weapon_keys(
     w: &Value,
