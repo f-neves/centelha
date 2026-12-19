@@ -410,13 +410,11 @@ pub fn start() {
     let (ctx, software) = match context(&canvas, cfg) {
         Some(c) => c,
         None => {
+            // o texto do aviso já está no HTML do servidor (G022)
             if let Some(e) = &error_el {
-                e.set_text_content(Some(
-                    "Este navegador não abriu o WebGL2: o tabuleiro não pode ser desenhado aqui.",
-                ));
                 e.set_hidden(false);
             }
-            fita::without_board(&doc, error_el.as_ref());
+            fita::without_board(&doc);
             return;
         }
     };

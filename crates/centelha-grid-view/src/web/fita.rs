@@ -660,14 +660,8 @@ pub(super) fn start(
     });
 }
 
-/// Sem WebGL2: o botão Tick anda só o relógio, e o aviso diz que a fita segue funcionando.
-pub(super) fn without_board(doc: &Document, error: Option<&HtmlElement>) {
-    if let Some(e) = error {
-        let text = e.text_content().unwrap_or_default();
-        e.set_text_content(Some(&format!(
-            "{text} A fita do tempo, abaixo, funciona sem ele: o botão Tick anda o relógio sem ordens de movimento."
-        )));
-    }
+/// Sem WebGL2: o botão Tick anda só o relógio (o aviso, que diz que a fita segue funcionando, vem do HTML).
+pub(super) fn without_board(doc: &Document) {
     if let Some(b) = by_id(doc, ids::TICK) {
         let t: &web_sys::EventTarget = b.as_ref();
         listen(t, "click", true, |_: web_sys::Event| {

@@ -246,7 +246,8 @@ pub fn GridPage(base: String, data: GridData) -> impl IntoView {
                     <span class="grid-rotulo" id=ids::LABELS[1] hidden></span>
                     <span class="grid-rotulo grid-regua" id=ids::RULER hidden></span>
                 </div>
-                <p class="grid-erro" id=ids::ERROR role="alert" hidden></p>
+                // o aviso de sem WebGL2 vem pronto no HTML, escondido: o wasm só o mostra (G022); outro erro troca o texto
+                <p class="grid-erro" id=ids::ERROR role="alert" hidden>"Este navegador não abriu o WebGL2: o tabuleiro não pode ser desenhado aqui. A fita do tempo, abaixo, funciona sem ele: o botão Tick anda o relógio sem ordens de movimento."</p>
             </div>
         </div>
         <GridFita actions=actions/>
