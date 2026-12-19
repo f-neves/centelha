@@ -217,23 +217,11 @@ impl Doors {
         self.doors().iter().any(Door::hidden)
     }
 
-    /// Os estados de agora, pelos índices da versão dos jogadores: só as aberturas que eles veem (uma porta à
-    /// vista cobre sempre um muro só).
-    fn player_states(&self) -> Vec<(usize, DoorState)> {
-        self.origin
-            .iter()
-            .enumerate()
-            .filter_map(|(j, from)| match from.as_slice() {
-                [i] => self.at(*i).filter(|d| !d.hidden()).map(|d| (j, d.state)),
-                _ => None,
-            })
-            .collect()
-    }
-
     /// O mapa do modo de agora e os estados nos índices dele.
     fn current(&self) -> (&Map, Vec<(usize, DoorState)>) {
         if self.as_player {
-            (&self.players, self.player_states())
+            // os estados que o jogador conhece, nos índices do mapa dele, pelo motor
+            (&self.players, self.now.players_states(&self.master))
         } else {
             (&self.master, self.now.states())
         }
