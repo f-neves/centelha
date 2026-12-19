@@ -447,8 +447,9 @@ fn aiming_is_the_chapter() {
         .aim(AIM_MAX_TICKS)
         .unwrap_or_else(|e| bad(&format!("{e}")));
     assert_eq!((three.windup(), three.speed()), (5, 9));
-    assert_eq!(medium.aim(0), Ok(medium));
-    assert_eq!(medium.aim(4), Err(TimingError::AimOverCap));
+    assert_eq!(medium.aim(1).map(|t| (t.windup(), t.speed())), Ok((3, 7)));
+    assert_eq!(medium.aim(0), Err(TimingError::AimOutsideRange));
+    assert_eq!(medium.aim(4), Err(TimingError::AimOutsideRange));
     // na Rajada, o Mirar é só do primeiro golpe: o Preparo cresce, os golpes e a Recuperação ficam
     let flurry = medium.flurry(3, 3).unwrap_or_else(|e| bad(&format!("{e}")));
     let aimed = flurry.aim(1).unwrap_or_else(|e| bad(&format!("{e}")));

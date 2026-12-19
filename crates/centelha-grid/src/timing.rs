@@ -40,8 +40,8 @@ pub enum TimingError {
     NotSingle,
     /// A Rajada pede zero golpes, ou mais que o teto da classe.
     FlurryOutsideCap,
-    /// O Mirar passa de [`AIM_MAX_TICKS`].
-    AimOverCap,
+    /// O Mirar fora de 1 a [`AIM_MAX_TICKS`] (sem Mirar é não chamar o `aim`).
+    AimOutsideRange,
     /// O ciclo da dupla não cabe o Preparo e os dois Golpes.
     DualShort,
 }
@@ -54,7 +54,7 @@ impl fmt::Display for TimingError {
             Self::TooLong => "ciclo longo demais",
             Self::NotSingle => "a linha já tem mais de um Golpe",
             Self::FlurryOutsideCap => "a Rajada passa do teto da arma",
-            Self::AimOverCap => "o Mirar vai até 3 Ticks",
+            Self::AimOutsideRange => "o Mirar vai de 1 a 3 Ticks",
             Self::DualShort => "o ciclo da dupla não cabe os dois Golpes",
         })
     }
@@ -147,11 +147,11 @@ impl Timing {
         Self::new(self.windup, n, recovery)
     }
 
-    /// Mirar `m` Ticks (L3): o Preparo cresce `m` (de 0 a [`AIM_MAX_TICKS`]), e com ele a Velocidade. Na Rajada,
+    /// Mirar `m` Ticks (L3): o Preparo cresce `m` (de 1 a [`AIM_MAX_TICKS`]; sem Mirar, não se chama o `aim`), e com ele a Velocidade. Na Rajada,
     /// vale só para o primeiro golpe, o único que tem Preparo: o resultado é o mesmo.
     pub fn aim(&self, m: u32) -> Result<Self, TimingError> {
-        if m > AIM_MAX_TICKS {
-            return Err(TimingError::AimOverCap);
+        if m == 0 || m > AIM_MAX_TICKS {
+            return Err(TimingError::AimOutsideRange);
         }
         let windup = self.windup.checked_add(m).ok_or(TimingError::TooLong)?;
         Self::new(windup, self.blows, self.recovery)
