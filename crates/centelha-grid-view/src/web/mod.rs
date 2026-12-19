@@ -38,7 +38,7 @@ use crate::board::{self, Board, Route};
 use crate::camera::{Camera, FOV_DEG, radians};
 use centelha_grid::map::OpeningKind;
 
-use crate::doors::{Door, Doors};
+use crate::doors::{self, Doors, Note};
 use crate::elevation;
 use crate::ids;
 use crate::math::Vec3;
@@ -286,8 +286,16 @@ struct App {
     /// Quantas vezes as portas mudaram as listas do motor, e quanto levou a última vez, em ms (G015).
     door_changes: u32,
     door_ms: f64,
-    /// O registro do último Tick e as quedas dele (peça, cm).
+    /// "Revelar a porta" armado: o próximo clique num muro é o Mestre revelando aquela porta (G021).
+    reveal_armed: bool,
+    /// O registro do Tick: as notas de porta desde o último Tick (G021), o texto do último Tick (quedas e
+    /// recusas) e a última recusa de porta; e as quedas do último Tick (peça, cm).
     log_el: Option<Element>,
+    door_notes: Vec<Note>,
+    tick_text: String,
+    door_refusal: String,
+    /// O último Tick fechou as notas de porta: a próxima mudança começa o registro de novo.
+    notes_closed: bool,
     falls: Vec<(usize, i32)>,
     ruler_el: Option<HtmlElement>,
     /// Quanto levou a última conta do caminho (a busca, o esticar e o motor), em ms, e a maior até agora.
@@ -537,7 +545,12 @@ pub fn start() {
         reveal_el: by_id(&doc, ids::REVEAL),
         door_changes: 0,
         door_ms: 0.0,
+        reveal_armed: false,
         log_el: by_id(&doc, ids::LOG),
+        door_notes: Vec::new(),
+        tick_text: String::new(),
+        door_refusal: String::new(),
+        notes_closed: false,
         falls: Vec::new(),
         ruler_el: by_id(&doc, ids::RULER).and_then(|e| e.dyn_into::<HtmlElement>().ok()),
         route_ms: (0.0, 0.0),
@@ -1197,14 +1210,113 @@ impl App {
         if let Some(el) = &self.as_player_el {
             let _ = el.set_attribute("aria-pressed", if on { "true" } else { "false" });
         }
+        // a recusa ficou para quem estava na tela; no outro modo, o registro só tem o que esse modo conhece
+        self.door_refusal.clear();
+        self.reveal_armed = false;
         self.doors_changed();
+        self.write_log();
     }
 
-    /// O Mestre revela a porta secreta (G015): para os jogadores, ela vira porta comum.
+    /// "Revelar a porta" (G021): arma ou desarma o próximo clique num muro como o Mestre revelando aquela porta.
     fn reveal(&mut self) {
-        if self.scene.doors.as_mut().is_some_and(Doors::reveal_all) {
-            self.doors_changed();
+        let can = self
+            .scene
+            .doors
+            .as_ref()
+            .is_some_and(|d| !d.as_player() && d.any_hidden());
+        self.reveal_armed = can && !self.reveal_armed;
+        self.reveal_button();
+    }
+
+    /// O botão de revelar: ligado só no modo Mestre com porta secreta escondida, e marcado quando armado.
+    fn reveal_button(&self) {
+        let Some(el) = &self.reveal_el else { return };
+        let can = self
+            .scene
+            .doors
+            .as_ref()
+            .is_some_and(|d| !d.as_player() && d.any_hidden());
+        if can {
+            let _ = el.remove_attribute("disabled");
+        } else {
+            let _ = el.set_attribute("disabled", "");
         }
+        let pressed = if can && self.reveal_armed {
+            "true"
+        } else {
+            "false"
+        };
+        let _ = el.set_attribute("aria-pressed", pressed);
+    }
+
+    /// O clique num muro (G021): com "Revelar a porta" armado, o Mestre revela aquela; senão, quem está na tela
+    /// (`doors::actor`) abre ou fecha a porta, pelo motor. A recusa vai ao registro com a frase do motor; a janela
+    /// fica de fora.
+    fn door_click(&mut self, wall: usize) {
+        let piece = self.scene.selected;
+        let watchers = self.vision.viewers(0);
+        let Some(d) = self.scene.doors.as_mut() else {
+            return;
+        };
+        let (actor, action) = if self.reveal_armed && !d.as_player() {
+            self.reveal_armed = false;
+            (
+                centelha_grid::door::DoorActor::Master,
+                centelha_grid::door::DoorAction::Reveal,
+            )
+        } else {
+            let Some(action) = d.click_action(wall) else {
+                return;
+            };
+            if piece.is_some_and(|i| !doors::reaches(i, wall)) {
+                return;
+            }
+            let side = piece.and_then(|i| self.scene.pieces.get(i)).map(|p| p.side);
+            (doors::actor(d.as_player(), side), action)
+        };
+        // quem agiu, no registro: a peça escolhida; no modo jogador, só a peça do jogador tem nome ali
+        let named = piece
+            .and_then(|i| self.scene.pieces.get(i))
+            .filter(|p| !d.as_player() || p.side == 0)
+            .map(|p| p.name.clone());
+        let who = match actor {
+            centelha_grid::door::DoorActor::Master => None,
+            _ => named.or_else(|| Some("O jogador".to_owned())),
+        };
+        match d.act(actor, action, wall, &watchers, who.clone()) {
+            Ok(note) => {
+                if self.notes_closed {
+                    self.door_notes.clear();
+                    self.tick_text.clear();
+                    self.notes_closed = false;
+                }
+                self.door_notes.push(note);
+                self.door_refusal.clear();
+                self.doors_changed();
+            }
+            Err(why) => {
+                self.door_refusal = doors::refusal_text(who.as_deref(), why);
+                self.reveal_button();
+            }
+        }
+        self.write_log();
+    }
+
+    /// Escreve o registro: as notas de porta (no modo jogador, sem as da porta escondida), o último Tick e a
+    /// última recusa de porta.
+    fn write_log(&self) {
+        let Some(el) = &self.log_el else { return };
+        let as_player = self.scene.doors.as_ref().is_some_and(Doors::as_player);
+        let text = [
+            doors::notes_text(&self.door_notes, as_player),
+            self.tick_text.clone(),
+            self.door_refusal.clone(),
+        ]
+        .into_iter()
+        .filter(|t| !t.is_empty())
+        .collect::<Vec<_>>()
+        .join(" ");
+        el.set_text_content(Some(&text));
     }
 
     /// As portas mudaram (estado, modo ou revelação): refaz uma vez as listas do motor, a visão, a névoa e o
@@ -1221,18 +1333,7 @@ impl App {
                 show_error(self.error_el.as_ref(), &e);
             }
         }
-        if let Some(el) = &self.reveal_el {
-            let can = self
-                .scene
-                .doors
-                .as_ref()
-                .is_some_and(|d| !d.as_player() && d.doors().iter().any(Door::hidden));
-            if can {
-                let _ = el.remove_attribute("disabled");
-            } else {
-                let _ = el.set_attribute("disabled", "");
-            }
-        }
+        self.reveal_button();
         self.door_changes += 1;
         self.door_ms = self.perf.now() - t;
         self.route_dirty = true;
@@ -1273,8 +1374,8 @@ impl App {
             .iter()
             .filter_map(|m| Some((m.piece, m.fall?)))
             .collect();
-        if let Some(el) = &self.log_el {
-            let text = self
+        {
+            self.tick_text = self
                 .falls
                 .iter()
                 .map(|&(i, cm)| {
@@ -1294,7 +1395,13 @@ impl App {
                 }))
                 .collect::<Vec<_>>()
                 .join(" ");
-            el.set_text_content(Some(&text));
+            // as notas de porta antes deste Tick entram no registro dele; as de antes do Tick anterior já saíram
+            if self.notes_closed {
+                self.door_notes.clear();
+            }
+            self.notes_closed = true;
+            self.door_refusal.clear();
+            self.write_log();
         }
         let far = moves
             .iter()
@@ -1534,10 +1641,8 @@ impl App {
                     self.order(g);
                 }
             }
-            Some(Hit::Wall(i)) if self.scene.doors.as_mut().is_some_and(|d| d.toggle(i)) => {
-                self.doors_changed();
-            }
-            Some(Hit::Wall(_)) | None => {}
+            Some(Hit::Wall(i)) => self.door_click(i),
+            None => {}
         }
         if let Some(m) = self.meas.as_mut() {
             m.clicked();

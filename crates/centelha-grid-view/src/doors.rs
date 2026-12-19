@@ -1,21 +1,24 @@
-//! As portas e as janelas da página `grid/` (G015, CB12): o estado de cada abertura na tela e as listas do motor
-//! que saem dele.
+//! As portas e as janelas da página `grid/` (G015, G021, CB12): a tela das aberturas sobre a porta em jogo do motor.
 //!
-//! O mapa diz o estado inicial; o estado durante a partida é da tela (na mesa, será um evento). As listas que
-//! barram o caminho e que tapam a visão vêm do motor, com os estados atuais: `Map::path_walls_with` e
-//! `Map::sight_with`. A tela não decide o que uma porta aberta faz.
+//! O estado de cada abertura na partida (aberta ou fechada, revelada ou não) é o `centelha_grid::door::Doors` do
+//! motor, o mesmo que o estado da mesa guarda. Abrir, fechar e revelar passam pelo `Doors::apply` dele, com o ator
+//! que age, e a recusa volta com a frase do motor. As listas que barram o caminho e que tapam a visão também vêm
+//! do motor, com os estados atuais: `Map::path_walls_with` e `Map::sight_with`. A tela não decide o que uma porta
+//! aberta faz, nem quem pode abri-la.
 //!
-//! **Os dois modos.** No modo Mestre (o de sempre), a tela usa o mapa completo: a porta secreta aparece marcada,
-//! e o Mestre abre e fecha qualquer abertura. No modo "ver como jogador", a tela usa a versão dos jogadores
-//! (`Map::for_players_with_origin`): a porta secreta não revelada é um muro comum, e só abre o que tem
-//! `quem_abre: todos`. Os estados do Mestre passam para os índices dos jogadores pela lista de origem.
+//! **Os dois modos.** No modo Mestre (o de sempre), a tela usa o mapa completo: a porta secreta aparece marcada.
+//! No modo "ver como jogador", a tela usa o mapa dos jogadores (`door::Doors::players_map`): a porta secreta não
+//! revelada é um muro comum, e a revelada, porta comum. O mapa dos jogadores renumera os muros, e os estados
+//! passam para os índices dele pela lista de origem que vem junto.
 //!
-//! **Revelar.** O Mestre revela a porta secreta: a versão dos jogadores passa a sair do mapa com ela revelada
-//! (`Map::reveal`), e nela a porta é comum. O evento de rede fica para quando houver servidor.
+//! **Quem age** ([`actor`]): no modo jogador, sempre o jogador; no modo Mestre, a peça escolhida pelo lado dela
+//! (lado 0, jogador; lado 1, NPC) e, sem peça, o Mestre. A secreta aberta à vista de uma peça de jogador fica
+//! revelada (o motor decide, com as peças do lado 0 como vigias).
 
+use centelha_grid::door::{self, DoorAction, DoorActor, DoorRefusal};
 use centelha_grid::map::{DoorState, Map, Opener, OpeningKind};
 use centelha_grid::path::Wall;
-use centelha_grid::sight::Sight;
+use centelha_grid::sight::{Sight, Viewer};
 
 /// Uma abertura na tela: o muro do mapa (do Mestre) que ela é e o estado agora.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -69,49 +72,126 @@ impl Look {
     }
 }
 
+/// Quem age na porta, pelo modo da tela e pelo lado da peça escolhida (`None` sem peça). No modo jogador, sempre o
+/// jogador; no modo Mestre, a peça do lado 0 é de jogador, a do outro lado é NPC, e sem peça age o Mestre.
+pub fn actor(as_player: bool, piece_side: Option<u32>) -> DoorActor {
+    match (as_player, piece_side) {
+        (true, _) | (false, Some(0)) => DoorActor::Player,
+        (false, Some(_)) => DoorActor::Npc,
+        (false, None) => DoorActor::Master,
+    }
+}
+
+/// A peça alcança a abertura do muro `wall`? O lugar único do critério: o alcance da porta espera a regra do autor
+/// e a função do motor; até lá, toda peça alcança toda porta, e a tela não faz conta de distância.
+pub fn reaches(_piece: usize, _wall: usize) -> bool {
+    true
+}
+
+/// Uma mudança feita numa porta, para o registro do Tick.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Note {
+    /// Quem agiu: o nome da peça, ou `None` para o Mestre pelo controle dele.
+    pub who: Option<String>,
+    pub action: DoorAction,
+    /// O motor revelou a porta aos jogadores nesta ação.
+    pub revealed: bool,
+    /// Depois da ação, a porta segue escondida dos jogadores: a nota não aparece no modo jogador.
+    pub hidden: bool,
+}
+
+impl Note {
+    /// A frase da nota no registro.
+    pub fn text(&self) -> String {
+        let who = self.who.as_deref().unwrap_or("O Mestre");
+        let mut t = String::from(who);
+        t.push_str(match (self.action, self.revealed, self.hidden) {
+            (DoorAction::Reveal, ..) => " revelou a porta secreta aos jogadores.",
+            (DoorAction::Open, true, _) => {
+                " abriu a porta secreta à vista de uma peça de jogador: ela fica revelada."
+            }
+            (DoorAction::Open, false, true) => {
+                " abriu a porta secreta longe da vista dos jogadores: ela segue secreta."
+            }
+            (DoorAction::Open, false, false) => " abriu a porta.",
+            (DoorAction::Close, _, true) => " fechou a porta secreta.",
+            (DoorAction::Close, _, false) => " fechou a porta.",
+        });
+        t
+    }
+}
+
+/// O registro das notas de porta: no modo jogador, sem as da porta que segue escondida.
+pub fn notes_text(notes: &[Note], as_player: bool) -> String {
+    notes
+        .iter()
+        .filter(|n| !(as_player && n.hidden))
+        .map(Note::text)
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
+/// A frase da recusa no registro: quem tentou e o porquê, na frase do motor.
+pub fn refusal_text(who: Option<&str>, why: DoorRefusal) -> String {
+    let mut t = String::from(who.unwrap_or("O Mestre"));
+    t.push_str(": ");
+    t.push_str(why.text());
+    t.push('.');
+    t
+}
+
 /// As aberturas do mapa e o modo da tela.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Doors {
     master: Map,
+    /// O estado da partida, do motor.
+    now: door::Doors,
     players: Map,
     /// Para cada muro da versão dos jogadores, os muros do Mestre que ele cobre.
     origin: Vec<Vec<usize>>,
-    doors: Vec<Door>,
     as_player: bool,
 }
 
 impl Doors {
     /// As aberturas do mapa, nos estados iniciais, no modo Mestre.
     pub fn new(map: &Map) -> Self {
-        let doors = map
-            .openings()
-            .iter()
-            .map(|o| Door {
-                wall: o.wall(),
-                kind: o.kind(),
-                state: o.initial(),
-                secret: o.secret(),
-                opener: o.opener(),
-                revealed: false,
-            })
-            .collect();
-        let (players, origin) = map.for_players_with_origin();
+        let now = door::Doors::new(map);
+        let (players, origin) = now.players_map(map);
         Self {
             master: map.clone(),
+            now,
             players,
             origin,
-            doors,
             as_player: false,
         }
     }
 
-    pub fn doors(&self) -> &[Door] {
-        &self.doors
+    /// As aberturas, na ordem do mapa, com o estado de agora.
+    pub fn doors(&self) -> Vec<Door> {
+        self.now
+            .all()
+            .iter()
+            .filter_map(|d| self.at(d.wall))
+            .collect()
     }
 
-    /// A abertura do muro `wall` (índice do Mestre), se houver.
-    pub fn at(&self, wall: usize) -> Option<&Door> {
-        self.doors.iter().find(|d| d.wall == wall)
+    /// A abertura do muro `wall` (índice do Mestre), se houver, com o estado de agora.
+    pub fn at(&self, wall: usize) -> Option<Door> {
+        let d = self.now.get(wall)?;
+        let o = self.master.openings().iter().find(|o| o.wall() == wall)?;
+        Some(Door {
+            wall,
+            kind: o.kind(),
+            state: d.state,
+            secret: o.secret(),
+            opener: o.opener(),
+            revealed: d.revealed,
+        })
+    }
+
+    /// O estado da partida, como o motor o guarda.
+    pub fn engine(&self) -> &door::Doors {
+        &self.now
     }
 
     pub fn as_player(&self) -> bool {
@@ -123,9 +203,9 @@ impl Doors {
         self.as_player = on;
     }
 
-    /// Os estados de agora, pelos índices do Mestre.
-    fn master_states(&self) -> Vec<(usize, DoorState)> {
-        self.doors.iter().map(|d| (d.wall, d.state)).collect()
+    /// Há porta secreta que os jogadores ainda não conhecem (para o botão de revelar do Mestre).
+    pub fn any_hidden(&self) -> bool {
+        self.doors().iter().any(Door::hidden)
     }
 
     /// Os estados de agora, pelos índices da versão dos jogadores: só as aberturas que eles veem (uma porta à
@@ -146,7 +226,7 @@ impl Doors {
         if self.as_player {
             (&self.players, self.player_states())
         } else {
-            (&self.master, self.master_states())
+            (&self.master, self.now.states())
         }
     }
 
@@ -167,50 +247,53 @@ impl Doors {
         map.sight_with(&states)
     }
 
-    /// Quem está na tela pode abrir ou fechar a abertura do muro `wall`? A janela não muda o que barra, e não
-    /// abre aqui. No modo Mestre, toda porta; no modo jogador, só a de `quem_abre: todos` que eles conhecem.
-    pub fn can_toggle(&self, wall: usize) -> bool {
-        self.at(wall).is_some_and(|d| {
-            d.kind == OpeningKind::Door
-                && (!self.as_player || (d.opener == Opener::Everyone && !d.hidden()))
+    /// O que o clique no muro `wall` pede: fechar a aberta, abrir as outras (também o muro que não é abertura, para
+    /// o motor recusar com a frase dele). `None` na janela, que a tela não abre nem fecha.
+    pub fn click_action(&self, wall: usize) -> Option<DoorAction> {
+        match self.at(wall) {
+            Some(d) if d.kind == OpeningKind::Window => None,
+            Some(d) if d.is_open() => Some(DoorAction::Close),
+            _ => Some(DoorAction::Open),
+        }
+    }
+
+    /// `actor` faz `action` na abertura do muro `wall`, pelo motor (`door::Doors::apply`), com as peças de jogador
+    /// `watchers` como vigias. Devolve a nota da mudança, ou a recusa do motor (e nada muda).
+    pub fn act(
+        &mut self,
+        actor: DoorActor,
+        action: DoorAction,
+        wall: usize,
+        watchers: &[Viewer],
+        who: Option<String>,
+    ) -> Result<Note, DoorRefusal> {
+        let revealed = self
+            .now
+            .apply(&self.master, actor, action, wall, watchers)?;
+        if revealed {
+            (self.players, self.origin) = self.now.players_map(&self.master);
+        }
+        Ok(Note {
+            who,
+            action,
+            revealed,
+            hidden: self.at(wall).is_some_and(|d| d.hidden()),
         })
     }
 
-    /// Abre a porta fechada e fecha a aberta, se quem está na tela pode. Devolve se mudou.
-    pub fn toggle(&mut self, wall: usize) -> bool {
-        if !self.can_toggle(wall) {
+    /// Quem está na tela (o Mestre, ou o jogador no modo jogador) pode abrir ou fechar a porta do muro `wall`
+    /// agora? Pergunta ao motor numa cópia; a janela fica de fora, como no clique.
+    pub fn can_toggle(&self, wall: usize) -> bool {
+        let Some(action) = self.click_action(wall) else {
             return false;
-        }
-        match self.doors.iter_mut().find(|d| d.wall == wall) {
-            Some(d) => {
-                d.state = match d.state {
-                    DoorState::Open => DoorState::Closed,
-                    DoorState::Closed => DoorState::Open,
-                };
-                true
-            }
-            None => false,
-        }
-    }
-
-    /// O Mestre revela as portas secretas: a versão dos jogadores sai do mapa com elas reveladas. Só no modo
-    /// Mestre. Devolve se alguma foi revelada agora.
-    pub fn reveal_all(&mut self) -> bool {
-        if self.as_player || !self.doors.iter().any(Door::hidden) {
-            return false;
-        }
-        for d in &mut self.doors {
-            if d.secret {
-                d.revealed = true;
-            }
-        }
-        let shown = self
-            .doors
-            .iter()
-            .filter(|d| d.revealed)
-            .fold(self.master.clone(), |m, d| m.reveal(d.wall));
-        (self.players, self.origin) = shown.for_players_with_origin();
-        true
+        };
+        let who = actor(self.as_player, None);
+        self.at(wall).is_some()
+            && self
+                .now
+                .clone()
+                .apply(&self.master, who, action, wall, &[])
+                .is_ok()
     }
 
     /// As aberturas como o modo de agora as conhece, para o estado da P2: no modo Mestre, todas, pelo índice do
@@ -218,7 +301,7 @@ impl Doors {
     /// escondida, nem a marca de secreta ou de revelada da que já foi revelada).
     pub fn shown(&self) -> Vec<(usize, Door)> {
         if !self.as_player {
-            return self.doors.iter().map(|d| (d.wall, *d)).collect();
+            return self.doors().into_iter().map(|d| (d.wall, d)).collect();
         }
         self.origin
             .iter()
@@ -230,7 +313,7 @@ impl Doors {
                         Door {
                             secret: false,
                             revealed: false,
-                            ..*d
+                            ..d
                         },
                     )
                 }),

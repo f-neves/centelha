@@ -244,6 +244,15 @@ impl Vision {
             || (0..self.eyes.len()).any(|i| self.sides[i] == side && self.sees(i, j))
     }
 
+    /// As peças do lado `side` como a visão as olha (o mesmo olho, pé e altura): os vigias da porta secreta aberta à
+    /// vista (G021, `door::Doors::apply`), com o lado 0.
+    pub fn viewers(&self, side: u32) -> Vec<Viewer> {
+        (0..self.eyes.len())
+            .filter(|&i| self.sides.get(i) == Some(&side))
+            .filter_map(|i| self.viewer(i))
+            .collect()
+    }
+
     /// O que o lado `side` vê de cada peça, na ordem da cena.
     pub fn seen_by(&self, side: u32) -> Vec<bool> {
         (0..self.eyes.len())

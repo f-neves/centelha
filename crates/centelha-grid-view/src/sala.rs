@@ -389,11 +389,12 @@ mod tests {
         crate::tick::run(s, b, plans, &mut f).0
     }
     use crate::board::{Board, Outcome, climb_text, point};
-    use crate::doors::Look;
+    use crate::doors::{self as door_view, Look, Note};
     use crate::scene::{TOKEN_R_CM, dist_to_segment};
     use crate::tick::{Tool, hits};
     use crate::vision::Vision;
     use centelha_grid::area::fraction_inside;
+    use centelha_grid::door::{DoorAction, DoorActor, DoorRefusal};
     use centelha_grid::sight::Viewer;
     use centelha_grid::{Point, Shape};
 
@@ -1167,6 +1168,20 @@ mod tests {
         s.doors.as_mut().expect("a sala tem portas")
     }
 
+    /// O Mestre clica no muro: abre a fechada, fecha a aberta (pelo motor). Devolve se mudou.
+    fn master_click(s: &mut Scene, wall: usize) -> bool {
+        let d = doors(s);
+        d.click_action(wall)
+            .is_some_and(|a| d.act(DoorActor::Master, a, wall, &[], None).is_ok())
+    }
+
+    /// O Mestre revela a porta do muro `wall`. Devolve se revelou.
+    fn master_reveal(s: &mut Scene, wall: usize) -> bool {
+        doors(s)
+            .act(DoorActor::Master, DoorAction::Reveal, wall, &[], None)
+            .is_ok()
+    }
+
     #[test]
     fn the_room_doors_are_the_maps() {
         let s = scene(&arts(16)).expect("a sala abre");
@@ -1196,7 +1211,7 @@ mod tests {
             walks(&open, n, so) && clear(&open, n, so),
             "a porta 9 começa aberta"
         );
-        assert!(doors(&mut s).toggle(DOOR));
+        assert!(master_click(&mut s, DOOR));
         let shut = open.rebuilt(&s);
         assert!(!walks(&shut, n, so), "fechada, barra");
         assert!(!clear(&shut, n, so), "fechada, tapa");
@@ -1205,7 +1220,7 @@ mod tests {
         // a visão das peças: a 14 (voando ao norte) e a 2 (ao sul) se veem pela porta aberta, e não pela fechada
         assert!(Vision::new(&scene(&arts(16)).expect("sala"), &open).sees(2, 14));
         assert!(!Vision::new(&s, &shut).sees(2, 14));
-        assert!(doors(&mut s).toggle(DOOR));
+        assert!(master_click(&mut s, DOOR));
         let again = shut.rebuilt(&s);
         assert!(
             walks(&again, n, so) && clear(&again, n, so),
@@ -1222,7 +1237,7 @@ mod tests {
         assert!(clear(&b, n, so));
         // a janela não muda o que barra: o clique não a abre
         assert!(!doors(&mut s).can_toggle(WINDOW));
-        assert!(!doors(&mut s).toggle(WINDOW));
+        assert_eq!(doors(&mut s).click_action(WINDOW), None);
     }
 
     #[test]
@@ -1233,14 +1248,14 @@ mod tests {
         let open = Board::new(&s);
         let through = open.route(&s, 1, goal).expect("rota");
         assert!(through.confirmable(), "{:?}", through.outcome);
-        assert!(doors(&mut s).toggle(DOOR));
+        assert!(master_click(&mut s, DOOR));
         let shut = open.rebuilt(&s);
         let blocked = shut.route(&s, 1, goal);
         assert!(
             blocked.as_ref().is_none_or(|r| !r.confirmable()),
             "com a porta fechada, não há caminho: {blocked:?}"
         );
-        assert!(doors(&mut s).toggle(DOOR));
+        assert!(master_click(&mut s, DOOR));
         let back = shut.rebuilt(&s).route(&s, 1, goal).expect("rota");
         assert_eq!(back.points, through.points);
     }
@@ -1255,7 +1270,7 @@ mod tests {
             "o Mestre vê a porta secreta marcada"
         );
         // o Mestre abre a porta secreta: para ele, ela passa
-        assert!(doors(&mut s).toggle(SECRET));
+        assert!(master_click(&mut s, SECRET));
         let master = Board::new(&s);
         assert!(clear(&master, n, so), "visão");
         assert!(walks(&master, n, so), "caminho");
@@ -1280,16 +1295,20 @@ mod tests {
         assert!(!master.walls().iter().any(|w| (w.a(), w.b()) == whole));
         // a porta que todos abrem, o jogador abre; a janela, não
         assert!(doors(&mut s).can_toggle(DOOR));
-        assert!(!doors(&mut s).reveal_all(), "o jogador não revela");
+        assert_eq!(
+            doors(&mut s).act(DoorActor::Player, DoorAction::Reveal, SECRET, &[], None),
+            Err(DoorRefusal::NotAnOpening),
+            "o jogador não revela, e para ele ali é muro"
+        );
     }
 
     #[test]
     fn revealing_shows_the_door_to_the_players() {
         let mut s = scene(&arts(16)).expect("a sala abre");
         let (n, so) = ((400, 600), (400, 800));
-        assert!(doors(&mut s).toggle(SECRET));
-        assert!(doors(&mut s).reveal_all());
-        assert!(!doors(&mut s).reveal_all(), "uma vez só");
+        assert!(master_click(&mut s, SECRET));
+        assert!(master_reveal(&mut s, SECRET));
+        assert!(!master_reveal(&mut s, SECRET), "uma vez só");
         doors(&mut s).set_as_player(true);
         let player = Board::new(&s);
         // revelada, a porta é comum para os jogadores: aparece, e o estado do Mestre (aberta) vale para eles
@@ -1304,7 +1323,7 @@ mod tests {
         // quem abre continua sendo o Mestre
         assert!(!doors(&mut s).can_toggle(SECRET));
         doors(&mut s).set_as_player(false);
-        assert!(doors(&mut s).toggle(SECRET));
+        assert!(master_click(&mut s, SECRET));
         assert_eq!(
             s.look(SECRET),
             Look::DoorClosed,
@@ -1359,7 +1378,7 @@ mod tests {
         assert_eq!(doors(&mut s).player_walls(), Some((10, 8)));
         // revelada, a porta aparece aos jogadores, comum, no índice dela
         doors(&mut s).set_as_player(false);
-        assert!(doors(&mut s).reveal_all());
+        assert!(master_reveal(&mut s, SECRET));
         doors(&mut s).set_as_player(true);
         let shown = doors(&mut s).shown();
         assert_eq!(
@@ -1368,5 +1387,158 @@ mod tests {
         );
         assert!(shown.iter().all(|(_, d)| !d.secret && !d.revealed));
         assert_eq!(doors(&mut s).player_walls(), Some((12, 10)));
+    }
+
+    // ---- a porta em jogo (G021): pela peça, pelo motor
+
+    /// A peça `i` da sala clica no muro `wall`, no modo Mestre: o ator vem do lado dela, e os vigias são as peças
+    /// de jogador da visão.
+    fn piece_click(s: &mut Scene, i: usize, wall: usize) -> Result<Note, DoorRefusal> {
+        let board = Board::new(s);
+        let watchers = Vision::new(s, &board).viewers(0);
+        let side = s.pieces[i].side;
+        let name = s.pieces[i].name.clone();
+        let d = doors(s);
+        let actor = door_view::actor(d.as_player(), Some(side));
+        let action = d.click_action(wall).expect("não é janela");
+        d.act(actor, action, wall, &watchers, Some(name))
+    }
+
+    #[test]
+    fn who_acts_comes_from_the_mode_and_the_side_of_the_piece() {
+        assert_eq!(door_view::actor(false, None), DoorActor::Master);
+        assert_eq!(door_view::actor(false, Some(0)), DoorActor::Player);
+        assert_eq!(door_view::actor(false, Some(1)), DoorActor::Npc);
+        // no modo jogador, quem está na tela é o jogador, com qualquer peça
+        assert_eq!(door_view::actor(true, None), DoorActor::Player);
+        assert_eq!(door_view::actor(true, Some(1)), DoorActor::Player);
+        // o alcance espera a regra: hoje, toda peça alcança toda porta
+        assert!(door_view::reaches(0, DOOR) && door_view::reaches(9, SECRET));
+    }
+
+    #[test]
+    fn a_piece_opens_and_closes_the_door() {
+        let mut s = scene(&arts(16)).expect("a sala abre");
+        // a peça 0, de jogador, fecha a porta 9 (todos abrem) e abre de novo
+        let shut = piece_click(&mut s, 0, DOOR).expect("o jogador fecha a porta 9");
+        assert_eq!(
+            (shut.action, shut.revealed, shut.hidden),
+            (DoorAction::Close, false, false)
+        );
+        assert!(!doors(&mut s).at(DOOR).expect("porta").is_open());
+        assert_eq!(shut.text(), format!("{} fechou a porta.", s.pieces[0].name));
+        let open = piece_click(&mut s, 0, DOOR).expect("e abre");
+        assert_eq!(open.action, DoorAction::Open);
+        assert!(doors(&mut s).at(DOOR).expect("porta").is_open());
+        // o estado é o do motor
+        assert_eq!(
+            doors(&mut s).engine().get(DOOR).map(|d| d.state),
+            Some(centelha_grid::map::DoorState::Open)
+        );
+        // a peça 1, do Mestre (NPC), abre a porta secreta, que só o Mestre abre
+        assert!(piece_click(&mut s, 1, SECRET).is_ok());
+        assert!(doors(&mut s).at(SECRET).expect("porta").is_open());
+        // a peça de jogador não abre a do Mestre depois de revelada: a frase do motor
+        assert_eq!(
+            piece_click(&mut s, 0, SECRET),
+            Err(DoorRefusal::MasterOpens)
+        );
+    }
+
+    #[test]
+    fn the_players_refusal_on_the_secret_door_is_the_walls() {
+        let mut s = scene(&arts(16)).expect("a sala abre");
+        // o muro 0 é muro comum; a 10 é a porta secreta escondida
+        let wall = piece_click(&mut s, 0, 0);
+        let secret = piece_click(&mut s, 0, SECRET);
+        assert_eq!(wall, Err(DoorRefusal::NotAnOpening));
+        assert_eq!(secret, wall, "a mesma variante");
+        let name = s.pieces[0].name.clone();
+        let text = |r: &Result<Note, DoorRefusal>| {
+            door_view::refusal_text(Some(&name), *r.as_ref().expect_err("recusa"))
+        };
+        assert_eq!(text(&secret), text(&wall), "a mesma frase");
+        assert_eq!(
+            text(&secret),
+            format!("{name}: aqui não há porta nem janela.")
+        );
+        // e nada mudou: a porta segue fechada e escondida
+        let d = doors(&mut s).at(SECRET).expect("porta");
+        assert!(!d.is_open() && d.hidden());
+        // o que a tela mostra ao jogador: o mesmo do muro (pedra), e nada da porta no estado
+        doors(&mut s).set_as_player(true);
+        assert_eq!(s.look(SECRET), Look::Stone);
+        assert_eq!(s.look(SECRET), s.look(0));
+        assert!(
+            doors(&mut s)
+                .shown()
+                .iter()
+                .all(|(_, d)| d.kind != centelha_grid::map::OpeningKind::Door || d.wall == DOOR)
+        );
+        // no modo jogador, quem age é o jogador, mesmo com a peça do Mestre escolhida
+        let actor = door_view::actor(true, Some(1));
+        let d = doors(&mut s);
+        assert_eq!(
+            d.act(actor, DoorAction::Open, SECRET, &[], None),
+            d.clone().act(actor, DoorAction::Open, 0, &[], None)
+        );
+    }
+
+    #[test]
+    fn opening_in_sight_reveals_and_far_from_sight_does_not() {
+        // à vista: a peça 0, de jogador, está logo ao sul da porta secreta; a peça 1, do Mestre, abre do norte
+        let mut s = scene(&arts(16)).expect("a sala abre");
+        let seen = piece_click(&mut s, 1, SECRET).expect("o NPC abre");
+        assert!(seen.revealed && !seen.hidden);
+        assert!(
+            seen.text()
+                .ends_with("à vista de uma peça de jogador: ela fica revelada.")
+        );
+        assert!(doors(&mut s).at(SECRET).expect("porta").revealed);
+        // longe da vista: sem peça de jogador que veja o trecho, ela abre e segue secreta
+        let mut s = scene(&arts(16)).expect("a sala abre");
+        for p in s.pieces.iter_mut().filter(|p| p.side == 0) {
+            p.cm = FAR;
+        }
+        let far = piece_click(&mut s, 1, SECRET).expect("o NPC abre");
+        assert!(!far.revealed && far.hidden);
+        let d = doors(&mut s).at(SECRET).expect("porta");
+        assert!(d.is_open() && d.hidden());
+        // fechar não revela
+        let shut = piece_click(&mut s, 1, SECRET).expect("o NPC fecha");
+        assert!(!shut.revealed && shut.hidden);
+        // e a nota da porta escondida não aparece no registro do jogador
+        let notes = [far, shut];
+        assert_eq!(door_view::notes_text(&notes, true), "");
+        assert!(door_view::notes_text(&notes, false).contains("longe da vista dos jogadores"));
+    }
+
+    /// Um lugar da sala de onde nenhuma peça vê o trecho da porta secreta.
+    const FAR: (i32, i32) = (1700, 1300);
+
+    #[test]
+    fn after_the_reveal_the_player_sees_the_door() {
+        let mut s = scene(&arts(16)).expect("a sala abre");
+        let (n, so) = ((400, 600), (400, 800));
+        let note = piece_click(&mut s, 1, SECRET).expect("o NPC abre à vista");
+        assert!(note.revealed);
+        doors(&mut s).set_as_player(true);
+        let player = Board::new(&s);
+        // revelada e aberta: o jogador a vê aberta, passa e vê por ela, e o registro dele tem a nota
+        assert_eq!(s.look(SECRET), Look::DoorOpen);
+        assert!(walks(&player, n, so) && clear(&player, n, so));
+        assert!(door_view::notes_text(&[note], true).contains("fica revelada"));
+        let shown = doors(&mut s).shown();
+        assert!(
+            shown
+                .iter()
+                .any(|(j, d)| *j == SECRET && d.is_open() && !d.secret && !d.revealed)
+        );
+        // o jogador fecha? não: quem abre é o Mestre (a frase do motor)
+        assert!(!doors(&mut s).can_toggle(SECRET));
+        assert_eq!(
+            doors(&mut s).act(DoorActor::Player, DoorAction::Close, SECRET, &[], None),
+            Err(DoorRefusal::MasterOpens)
+        );
     }
 }
