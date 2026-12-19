@@ -5,7 +5,7 @@
 
 use std::path::{Path, PathBuf};
 
-use centelha_data::bestiary::Timing as CreatureTiming;
+use centelha_data::bestiary::{AttackClass, Timing as CreatureTiming};
 use centelha_data::rules::PgrRow;
 use centelha_data::{SheetRules, Weapon, load_bestiary, load_weapons, parse_sheet_rules};
 use centelha_engine::sheet::{sheet_anatomy, sheet_book_row};
@@ -234,6 +234,54 @@ fn every_catalog_weapon_is_the_sheet() {
         without, WITHOUT_BOOK_LINE,
         "as armas sem linha no livro mudaram"
     );
+}
+
+/// L10 e a Investida só corpo a corpo: a recarga é a tag `recarga` do catálogo (as três bestas) e a distância é a
+/// classe de tempo da linha (`distancia` ou `arremesso`); a classe explícita do item manda (a adaga lançada). O
+/// capítulo diz as duas regras.
+#[test]
+fn the_reload_and_the_range_are_the_catalog() {
+    let rules = rules();
+    let weapons = weapons();
+    let mut reloads = Vec::new();
+    for w in &weapons {
+        let ticks = w.stats.as_ref().and_then(|s| s.ticks);
+        let class = w.stats.as_ref().map(|s| s.class);
+        for item in [
+            json!({ "id": w.id, "ticks": ticks }),
+            json!({ "nome": w.name, "ticks": ticks }),
+        ] {
+            let Ok(l) = weapon_line(&rules, &weapons, &item) else {
+                continue;
+            };
+            assert_eq!(
+                l.ranged,
+                matches!(class, Some(AttackClass::Ranged | AttackClass::Thrown)),
+                "{item}"
+            );
+            assert_eq!(l.reload, w.tags.iter().any(|t| t == "recarga"), "{item}");
+            assert!(!l.reload || l.ranged, "{item}");
+            if l.reload && item.get("id").is_some() {
+                reloads.push(w.id.clone());
+            }
+        }
+    }
+    assert_eq!(reloads, ["besta-pequena", "besta-media", "besta-grande"]);
+    // a classe explícita manda: a adaga lançada é arremesso, e a arma fora do catálogo não recarrega
+    let thrown = json!({ "id": "adaga", "ticks": 5, "classe": "arremesso" });
+    if let Ok(l) = weapon_line(&rules, &weapons, &thrown) {
+        assert!(l.ranged && !l.reload);
+    }
+    let melee = json!({ "id": "adaga", "ticks": 5 });
+    let l = weapon_line(&rules, &weapons, &melee).unwrap_or_else(|e| bad(&format!("{e}")));
+    assert!(!l.ranged && !l.reload);
+    let text = chapter();
+    assert!(
+        section(&text, "### Investida")
+            .contains("A Investida é só corpo a corpo: arco, besta e arremesso não investem.")
+    );
+    assert!(text.contains("O Grid trava o passo da besta no Preparo, inclusive no primeiro Tick de graça, e diz por quê: para andar, a peça desiste da recarga primeiro, e então anda."));
+    assert!(!text.contains("O Grid não trava o passo sozinho"));
 }
 
 /// As armas do catálogo sem linha na tabela do livro: o aríete (Velocidade 9, que nenhum grupo da tabela traz).

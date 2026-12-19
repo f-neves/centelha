@@ -466,3 +466,16 @@ fn the_damage_never_goes_down_with_the_height_nor_up_with_the_roll_or_the_size()
         }
     }
 }
+
+/// L9 (resposta do autor de 19/12/2026): a Recuperação da queda no capítulo, como o relógio do Grid a conta (sem
+/// ação nova, só a fora de hora e o desvio de área; sem abrir a guarda; do Tick seguinte ao pouso; a dívida soma).
+#[test]
+fn the_fall_rest_is_the_book() {
+    let text = chapter();
+    assert!(text.contains(
+        "Nos Ticks de Recuperação da queda, não se declara ação nova; cabem a ação fora de hora e o desvio de área. \
+         Esses Ticks não abrem a guarda: a Defesa só cai pelas condições (Caído, por exemplo). A contagem começa \
+         depois do pouso: o primeiro Tick de Recuperação é o seguinte ao Tick em que a peça toca o chão. A dívida \
+         soma: a que a peça já devia e a das ações fora de hora feitas nesses Ticks se pagam depois deles."
+    ));
+}

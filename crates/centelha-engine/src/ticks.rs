@@ -17,8 +17,8 @@ use centelha_data::rules::PgrRow;
 use centelha_data::{SheetRules, Weapon};
 use serde_json::Value;
 
-use crate::sheet::sheet_book_row;
-use crate::timeline::{TimeClass, TimeSystem, dual_wield_extra_cycle, flurry_cap};
+use crate::sheet::{sheet_book_row, sheet_time_class};
+use crate::timeline::{TimeClass, TimeSystem, catalog_weapon, dual_wield_extra_cycle, flurry_cap};
 
 /// O maior número de Ticks que um campo da régua aceita (a Besta Grande tem 15; a Arte esticada, 28).
 pub const MAX_FIELD_TICKS: u32 = 1_000;
@@ -34,6 +34,12 @@ pub struct BookLine {
     pub blow: u32,
     /// Recuperação.
     pub recovery: u32,
+    /// Arma a distância: a classe de tempo da arma é `distancia` (arco, besta) ou `arremesso`. Não investe
+    /// (combate.md, "Investida"). Só a [`weapon_line`] a acende.
+    pub ranged: bool,
+    /// Arma com recarga (a tag `recarga` do catálogo, as três bestas; combate.md, "Recarga"): o Preparo não
+    /// anda, nem no primeiro Tick de graça. Só a [`weapon_line`] a acende.
+    pub reload: bool,
 }
 
 /// O que a fronteira recusa.
@@ -93,6 +99,8 @@ fn line(speed: u32, windup: u32, blow: u32, recovery: u32) -> Result<BookLine, T
         windup,
         blow,
         recovery,
+        ranged: false,
+        reload: false,
     })
 }
 
@@ -107,13 +115,27 @@ pub fn book_line(row: &PgrRow) -> Result<BookLine, TickError> {
 }
 
 /// A linha do livro de uma arma da ficha (o item, com `id` ou `nome`, `ticks` e `classe`), a mesma que a ficha
-/// mostra; sem linha no livro, [`TickError::NoBookLine`].
+/// mostra; sem linha no livro, [`TickError::NoBookLine`]. A distância vem da classe de tempo que escolhe a linha
+/// (`distancia` ou `arremesso`), e a recarga, da arma do catálogo (pelo `id`, senão pelo `nome`) com a tag
+/// `recarga`.
 pub fn weapon_line(
     rules: &SheetRules,
     weapons: &[Weapon],
     w: &Value,
 ) -> Result<BookLine, TickError> {
-    book_line(sheet_book_row(rules, weapons, w).ok_or(TickError::NoBookLine)?)
+    let line = book_line(sheet_book_row(rules, weapons, w).ok_or(TickError::NoBookLine)?)?;
+    let key = |k: &str| w.get(k).and_then(Value::as_str).filter(|s| !s.is_empty());
+    let reload = catalog_weapon(weapons, key("id").or_else(|| key("nome")))
+        .is_some_and(|c| c.tags.iter().any(|t| t == "recarga"));
+    let ranged = matches!(
+        sheet_time_class(weapons, w),
+        TimeClass::Ranged | TimeClass::Thrown
+    );
+    Ok(BookLine {
+        ranged,
+        reload,
+        ..line
+    })
 }
 
 /// O `pgr` de um ataque do bestiário em Ticks inteiros.
@@ -182,7 +204,9 @@ mod tests {
                 speed: 5,
                 windup: 1,
                 blow: 1,
-                recovery: 3
+                recovery: 3,
+                ranged: false,
+                reload: false
             })
         );
         assert_eq!(line(6, 1, 1, 3), Err(TickError::Sum));

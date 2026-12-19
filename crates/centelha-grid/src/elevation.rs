@@ -9,7 +9,8 @@
 //!
 //! - terreno alto (o −2 do livro): 1 m na referência, `100·h/170` arredondado **para cima** (P3: o empate vai
 //!   para quem defende, e é a altura de quem defende que escala, A6), no mínimo 1 cm;
-//! - Rente: 2 m na referência, `200·h/170` arredondado para baixo, no mínimo 1 cm (A3).
+//! - Rente: 2 m na referência, `200·h/170` arredondado para baixo, e nunca abaixo de 1 m (A3; GitLab 203): todo
+//!   voador tem pelo menos a faixa de 50 cm a 1 m.
 //!
 //! As faixas de voo (A3) começam onde a de baixo acaba, e o número que fecha uma faixa ainda é dela (como em
 //! "Rente até o escalado"): pela elevação `e` do pé sobre o chão sob o centro, `e ≤ 0` é o chão, até o Rente é
@@ -25,6 +26,9 @@ pub const HIGH_GROUND_REF_CM: i32 = 100;
 
 /// O topo do Rente na referência (CB10, A3), em cm.
 pub const LOW_BAND_REF_CM: i32 = 200;
+
+/// O menor topo do Rente (GitLab 203), em cm: todo voador tem pelo menos a faixa Rente de 50 cm a 1 m.
+pub const LOW_BAND_MIN_CM: i32 = 100;
 
 /// O menor topo da faixa No ar (CB10, A3), em cm: 10 m, ou o dobro do Rente, se for maior.
 pub const ALOFT_MIN_TOP_CM: i32 = 1_000;
@@ -48,9 +52,10 @@ pub fn high_ground_cm(height: i32) -> i32 {
     scaled(HIGH_GROUND_REF_CM, height, true)
 }
 
-/// CB10 (A3): o topo do Rente da peça de altura `height`, em cm acima do chão.
+/// CB10 (A3): o topo do Rente da peça de altura `height`, em cm acima do chão: o escalado, e nunca menos que
+/// [`LOW_BAND_MIN_CM`] (GitLab 203).
 pub fn low_band_cm(height: i32) -> i32 {
-    scaled(LOW_BAND_REF_CM, height, false)
+    scaled(LOW_BAND_REF_CM, height, false).max(LOW_BAND_MIN_CM)
 }
 
 /// A faixa de voo (CB10, A3; Voar, no livro).

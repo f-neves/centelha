@@ -128,6 +128,8 @@ A altitude aqui fica sem metros. O **Mestre diz** em que faixa está quem voa. A
 
 Sem espaço para abrir as asas (corredor estreito, copa fechada, dentro de casa), quem voa fica **Rente**, e vale *Restrição de corpo e de lugar* (pouco espaço), em [Combate](/regras/combate#restrição-de-corpo-e-de-lugar).
 
+No tabuleiro, a faixa Rente vai de 50 cm até 2 m para um corpo de 1,70 m, na proporção da altura de quem voa, e nunca acaba abaixo de 1 m: todo voador tem pelo menos a faixa de 50 cm a 1 m.
+
 ### Golpe entre quem voa e quem está no chão
 
 - Contra um ataque de quem voa **acima**, o alvo sofre **−2 na Defesa** por terreno alto (Vantagem tática, em [Combate](/regras/combate#vantagem-tática-posição-e-número)).
@@ -268,6 +270,8 @@ O tempo conta pela altura inteira da queda, com teste ou sem. O número que fech
 | acima de 300 m | +1 Tick a cada 50 m | igual aos Ticks no ar, no máximo 5 | é interrompida |
 
 Até 5 m, a queda é a continuação da ação que vinha (se havia uma). A Recuperação vale para quem continua em condição de agir depois do dano.
+
+Nos Ticks de Recuperação da queda, não se declara ação nova; cabem a ação fora de hora e o desvio de área. Esses Ticks não abrem a guarda: a Defesa só cai pelas condições (Caído, por exemplo). A contagem começa depois do pouso: o primeiro Tick de Recuperação é o seguinte ao Tick em que a peça toca o chão. A dívida soma: a que a peça já devia e a das ações fora de hora feitas nesses Ticks se pagam depois deles.
 
 **O Tamanho no tempo** · os Ticks no ar são os mesmos para todos. Na Recuperação e na ação interrompida, Médio e menores usam os metros da tabela. Do Grande para cima, os limites de 5 m e 8 m viram **3 e 5 vezes a altura do corpo**: um Grande de 3 m continua a ação até 9 m e tem 1 Tick de Recuperação de 9 m a 15 m; acima, vale a tabela. O Minúsculo nunca entra em Recuperação.
 

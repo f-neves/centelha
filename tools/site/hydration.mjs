@@ -5680,8 +5680,8 @@ async function checkGridDoors({ point, click, say, STATE, page }) {
 
 /**
  * O terreno alto e as faixas de voo (tarefa G011): a régua marca "terreno alto" do palco sobre a peça de pé ao pé
- * dele, e não de baixo para cima; a peça 15, No ar a 80 cm, não tem terreno alto sobre quem está de pé no chão (o
- * desnível que conta é o da altura do alvo). As duas que voam têm a etiqueta da faixa: a 14 no topo do Rente (a
+ * dele, e não de baixo para cima; a peça 15, No ar a 1,10 m, tem terreno alto sobre quem está de pé no chão (o
+ * desnível que conta é o da altura do alvo, 1 m). As duas que voam têm a etiqueta da faixa: a 14 no topo do Rente (a
  * borda é da faixa de baixo), a 15 No ar; as outras, nenhuma.
  */
 async function checkGridElevation({ point, hover, say, STATE, page, pick, ruler }) {
@@ -5705,7 +5705,7 @@ async function checkGridElevation({ point, hover, say, STATE, page, pick, ruler 
   };
   await aim(12, 3, true, 'do palco sobre a peça 3, de pé ao pé dele, a régua devia marcar terreno alto');
   await aim(3, 12, false, 'de baixo, a peça 3 não está em terreno alto contra a 12, no palco');
-  await aim(15, 7, false, 'a peça 15, No ar a 80 cm, não está em terreno alto contra a 7, de pé no chão (o desnível é pela altura do alvo)');
+  await aim(15, 7, true, 'a peça 15, No ar a 1,10 m, está em terreno alto contra a 7, de pé no chão (o desnível é pela altura do alvo)');
 }
 
 /** O texto do alvo na régua (G013), montado do estado: " · alcança · cobertura parcial (limítrofe)". */

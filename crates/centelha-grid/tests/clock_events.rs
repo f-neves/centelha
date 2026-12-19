@@ -1,6 +1,6 @@
 //! Os eventos da mesa no relógio (a fita do tempo, parte b2): a ação fora de hora com a dívida e as travas, o
-//! espelho, o limiar, a desistência, a Rajada sem alvo, a Corrida, o Salto e a Recuperação da queda (provisória,
-//! L9).
+//! espelho, o limiar, a desistência, a Rajada sem alvo, a Corrida, o Salto, a Recuperação da queda (L9), a
+//! recarga e a Investida só corpo a corpo (L10).
 
 use std::collections::BTreeMap;
 
@@ -35,6 +35,23 @@ fn strike(t: Timing) -> Action {
             jumping: false,
             off_hand_guard: false,
             dual: false,
+            ranged: false,
+            reload: false,
+        },
+    }
+}
+
+/// O tiro: a distância, com ou sem recarga (a besta).
+fn shot(t: Timing, reload: bool) -> Action {
+    Action {
+        timing: t,
+        kind: ActionKind::Strike {
+            charge: false,
+            jumping: false,
+            off_hand_guard: false,
+            dual: false,
+            ranged: true,
+            reload,
         },
     }
 }
@@ -451,10 +468,18 @@ fn every_field_reaches_the_hash() {
                 jumping: false,
                 off_hand_guard: false,
                 dual: true,
+                ranged: false,
+                reload: false,
             },
         },
     );
     all.push(hash(&dw));
+    // o tiro, e o tiro com recarga
+    for reload in [false, true] {
+        let mut sh = base();
+        declare(&mut sh, 1, shot(timing(1, 2, 2), reload));
+        all.push(hash(&sh));
+    }
     // a desistência não fica depois do Tick: igual a quem caiu pelo limiar no mesmo Tick
     let mut dropped = base();
     declare(&mut dropped, 1, strike(timing(3, 1, 1)));
@@ -704,6 +729,8 @@ fn no_target_cuts_the_flurry() {
             jumping: false,
             off_hand_guard: false,
             dual: true,
+            ranged: false,
+            reload: false,
         },
     };
     for (action, want) in [
@@ -789,7 +816,7 @@ fn the_run_keeps_its_streak() {
     assert_eq!(out.tick.positions.get(&1), Some(&p(5000, 0)));
 }
 
-/// PROVISÓRIO (L9): a queda com Recuperação interrompe a ação; a Recuperação da queda vem antes da dívida, não
+/// L9: a queda com Recuperação interrompe a ação; a Recuperação da queda vem antes da dívida, não
 /// muda a Defesa e não anda sem pagar.
 #[test]
 fn the_fall_rest_comes_before_the_debt() {
@@ -875,6 +902,8 @@ fn the_simplified_mode_walks_only_the_first_tick() {
             jumping: false,
             off_hand_guard: false,
             dual: false,
+            ranged: false,
+            reload: false,
         },
     };
     assert_eq!(
@@ -889,6 +918,121 @@ fn the_simplified_mode_walks_only_the_first_tick() {
     assert_eq!(
         MoveRefusal::NotFirstTick.to_string(),
         "na versão simplificada só o primeiro Tick da ação anda de graça"
+    );
+}
+
+/// L10: a besta recarrega parada. O Preparo com recarga não anda nos dois sistemas, nem no primeiro Tick de graça,
+/// e diz por quê; o arco (a distância, sem recarga) anda como qualquer ataque. Para andar, a peça desiste da
+/// recarga, e no mesmo Tick já anda livre.
+#[test]
+fn the_crossbow_reloads_standing_still() {
+    let bodies: BTreeMap<u32, Body> = [(1, body(0))].into();
+    let paces: BTreeMap<u32, Pace> = [(1, PACE)].into();
+    let orders: BTreeMap<u32, Order> = [(1, go(5000, 1000))].into();
+    let walk = |mode: Mode, action: Action| {
+        let mut c = Clock::new(mode);
+        c.join(1);
+        declare(&mut c, 1, action);
+        (0..3)
+            .map(|_| {
+                let out = step(&mut c, &bodies, &orders, Field::default(), &paces);
+                (
+                    out.tick.positions.get(&1).map(|q| q.x()),
+                    out.refused.get(&1).copied(),
+                )
+            })
+            .collect::<Vec<_>>()
+    };
+    let still = vec![(Some(0), Some(MoveRefusal::Reload)); 3];
+    let crossbow = shot(timing(3, 1, 1), true);
+    assert_eq!(walk(Mode::Simplified, crossbow), still);
+    assert_eq!(walk(Mode::Pgr, crossbow), still);
+    let bow = shot(timing(3, 1, 1), false);
+    assert_eq!(
+        walk(Mode::Pgr, bow),
+        vec![(Some(250), None), (Some(250), None), (Some(250), None)]
+    );
+    assert_eq!(walk(Mode::Simplified, bow)[0], (Some(250), None));
+    // desiste no segundo Tick e anda a ordem inteira, livre
+    for mode in [Mode::Pgr, Mode::Simplified] {
+        let mut c = Clock::new(mode);
+        c.join(1);
+        declare(&mut c, 1, crossbow);
+        let out = step(&mut c, &bodies, &orders, Field::default(), &paces);
+        assert_eq!(out.refused.get(&1), Some(&MoveRefusal::Reload));
+        ok(&mut c, ClockEvent::GiveUp { piece: 1 });
+        let out = step(&mut c, &bodies, &orders, Field::default(), &paces);
+        assert_eq!(out.refused.get(&1), None);
+        assert_eq!(out.tick.positions.get(&1), Some(&p(1000, 0)));
+    }
+    // no Golpe e na Recuperação, a recusa é a de sempre
+    let mut c = Clock::new(Mode::Pgr);
+    c.join(1);
+    declare(&mut c, 1, shot(timing(1, 1, 1), true));
+    let refused: Vec<_> = (0..3)
+        .map(|_| {
+            step(&mut c, &bodies, &orders, Field::default(), &paces)
+                .refused
+                .get(&1)
+                .copied()
+        })
+        .collect();
+    assert_eq!(
+        refused,
+        [
+            Some(MoveRefusal::Reload),
+            Some(MoveRefusal::Blow),
+            Some(MoveRefusal::Recovery)
+        ]
+    );
+    assert_eq!(
+        MoveRefusal::Reload.to_string(),
+        "a besta recarrega parada: para andar, desista da recarga"
+    );
+}
+
+/// A Investida é só corpo a corpo: arco, besta e arremesso não investem, e a recusa vem na declaração, sem mudar
+/// nada. A Investida corpo a corpo segue valendo.
+#[test]
+fn the_charge_is_melee_only() {
+    let charge = |ranged: bool, reload: bool| Action {
+        timing: timing(3, 1, 1),
+        kind: ActionKind::Strike {
+            charge: true,
+            jumping: false,
+            off_hand_guard: false,
+            dual: false,
+            ranged,
+            reload,
+        },
+    };
+    for mode in [Mode::Pgr, Mode::Simplified] {
+        for (ranged, reload) in [(true, false), (true, true), (false, true)] {
+            let mut c = Clock::new(mode);
+            c.join(1);
+            let before = c.clone();
+            assert_eq!(
+                c.apply(ClockEvent::Declare {
+                    piece: 1,
+                    action: charge(ranged, reload)
+                }),
+                Err(ClockRefusal::ChargeNeedsMelee),
+                "{mode:?} {ranged} {reload}"
+            );
+            assert_eq!(c, before);
+        }
+        let mut c = Clock::new(mode);
+        c.join(1);
+        declare(&mut c, 1, charge(false, false));
+        assert_eq!(c.phase(1), Some(Windup));
+    }
+    // o tiro sem Investida se declara
+    let mut c = Clock::new(Mode::Pgr);
+    c.join(1);
+    declare(&mut c, 1, shot(timing(3, 1, 1), true));
+    assert_eq!(
+        ClockRefusal::ChargeNeedsMelee.to_string(),
+        "a Investida é só corpo a corpo"
     );
 }
 

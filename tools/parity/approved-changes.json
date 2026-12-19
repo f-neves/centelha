@@ -271,6 +271,43 @@
         ]
       },
       {
+        "at": 57,
+        "questions": [
+          203
+        ],
+        "before": [
+          {
+            "k": "p",
+            "c": "",
+            "t": "Sem espaço para abrir as asas (corredor estreito, copa fechada, dentro de casa), quem voa fica \u0001Rente\u0001, e vale \u0001Restrição de corpo e de lugar\u0001 (pouco espaço), em \u0001Combate\u0001.",
+            "l": [
+              [
+                "Combate",
+                "regras/combate#restri%C3%A7%C3%A3o-de-corpo-e-de-lugar"
+              ]
+            ]
+          }
+        ],
+        "after": [
+          {
+            "k": "p",
+            "c": "",
+            "t": "Sem espaço para abrir as asas (corredor estreito, copa fechada, dentro de casa), quem voa fica \u0001Rente\u0001, e vale \u0001Restrição de corpo e de lugar\u0001 (pouco espaço), em \u0001Combate\u0001.",
+            "l": [
+              [
+                "Combate",
+                "regras/combate#restri%C3%A7%C3%A3o-de-corpo-e-de-lugar"
+              ]
+            ]
+          },
+          {
+            "k": "p",
+            "c": "",
+            "t": "No tabuleiro, a faixa Rente vai de 50 cm até 2 m para um corpo de 1,70 m, na proporção da altura de quem voa, e nunca acaba abaixo de 1 m: todo voador tem pelo menos a faixa de 50 cm a 1 m."
+          }
+        ]
+      },
+      {
         "at": 61,
         "questions": [
           "R79"
@@ -332,7 +369,8 @@
         "at": 64,
         "questions": [
           "R77",
-          178
+          178,
+          "L9"
         ],
         "before": [
           {
@@ -1078,6 +1116,11 @@
             "k": "p",
             "c": "",
             "t": "Até 5 m, a queda é a continuação da ação que vinha (se havia uma). A Recuperação vale para quem continua em condição de agir depois do dano."
+          },
+          {
+            "k": "p",
+            "c": "",
+            "t": "Nos Ticks de Recuperação da queda, não se declara ação nova; cabem a ação fora de hora e o desvio de área. Esses Ticks não abrem a guarda: a Defesa só cai pelas condições (Caído, por exemplo). A contagem começa depois do pouso: o primeiro Tick de Recuperação é o seguinte ao Tick em que a peça toca o chão. A dívida soma: a que a peça já devia e a das ações fora de hora feitas nesses Ticks se pagam depois deles."
           },
           {
             "k": "p",
@@ -2569,6 +2612,31 @@
         ]
       },
       {
+        "at": 289,
+        "questions": [
+          "Investida só corpo a corpo (19/12/2026)"
+        ],
+        "before": [
+          {
+            "k": "p",
+            "c": "",
+            "t": "Investir é \u0001gastar o Preparo correndo\u0001 em vez de andando. Você usa o Preparo que a sua arma já tem e se desloca à velocidade de Corrida. Isso não cria uma ação nem uma regra nova."
+          }
+        ],
+        "after": [
+          {
+            "k": "p",
+            "c": "",
+            "t": "Investir é \u0001gastar o Preparo correndo\u0001 em vez de andando. Você usa o Preparo que a sua arma já tem e se desloca à velocidade de Corrida. Isso não cria uma ação nem uma regra nova."
+          },
+          {
+            "k": "p",
+            "c": "",
+            "t": "A Investida é só corpo a corpo: arco, besta e arremesso não investem."
+          }
+        ]
+      },
+      {
         "at": 294,
         "questions": [
           188
@@ -2653,6 +2721,26 @@
             "k": "p",
             "c": "",
             "t": "Uma pessoa comum (Força 2, Atletismo 1, Destreza 2, sem Centelha) salta 58 cm. Com 1 m de alcance, ela chega ao pé de quem voa a até 2,70 m do chão; saltando, a até 3,28 m."
+          }
+        ]
+      },
+      {
+        "at": 317,
+        "questions": [
+          "L10"
+        ],
+        "before": [
+          {
+            "k": "p",
+            "c": "muted",
+            "t": "Mexer-se durante a recarga é desistir dela: os Ticks de manivela já girados se perdem (ver \u0001Desistir no Preparo\u0001, em \u0001Dois sistemas de tempo\u0001). O Grid não trava o passo sozinho: por enquanto é o Mestre que segura."
+          }
+        ],
+        "after": [
+          {
+            "k": "p",
+            "c": "muted",
+            "t": "Mexer-se durante a recarga é desistir dela: os Ticks de manivela já girados se perdem (ver \u0001Desistir no Preparo\u0001, em \u0001Dois sistemas de tempo\u0001). O Grid trava o passo da besta no Preparo, inclusive no primeiro Tick de graça, e diz por quê: para andar, a peça desiste da recarga primeiro, e então anda."
           }
         ]
       },

@@ -103,7 +103,7 @@ pub use panel::{
 };
 pub use pgr::{
     ExtraLine, extra_lines, sheet_anatomy, sheet_anatomy_from_catalog, sheet_book_row,
-    sheet_flurry_cap, sheet_flurry_cap_from_catalog,
+    sheet_flurry_cap, sheet_flurry_cap_from_catalog, sheet_time_class,
 };
 pub use photo::{
     PhotoFrame, PhotoPlacement, ZOOM_MAX, photo_frame, photo_placement, photo_zoom,

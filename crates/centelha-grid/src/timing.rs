@@ -84,7 +84,7 @@ pub enum TimingPhase {
     /// A dívida: os Ticks de ação fora de hora, pagos depois da Recuperação, que empurram a próxima ação. Só o
     /// relógio (`clock`) dá esta fase; a régua de uma ação, não.
     Debt,
-    /// PROVISÓRIO (L9, pergunta ao autor): a Recuperação da queda, do Tick seguinte ao pouso em diante. Só o
+    /// L9: a Recuperação da queda, do Tick seguinte ao pouso em diante. Só o
     /// relógio (`clock`) dá esta fase.
     FallRest,
 }

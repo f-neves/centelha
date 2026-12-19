@@ -101,15 +101,17 @@ Estado: **aprovado em 25/11/2026; é regra.** Identificador de termo do jogo sai
 | a queda (o resultado) / Caído | `Fall` / `prone` | | `fall`: a altura que sobrou, o dano bruto e Caído (houve dano antes da Absorção) |
 | régua de uma ação (Preparo, Golpe e Recuperação em Ticks inteiros) | `Timing` (`windup`, `blows`, `recovery`, `speed`) | | a fita do tempo; `flurry` (Rajada), `aim` (Mirar), `dual` (empunhadura dupla), `phase` (`TimingPhase`) |
 | linha do livro em Ticks | `BookLine`, `book_line`, `weapon_line`, `creature_line` (`centelha_engine::ticks`) | | a fronteira dos dados para o Grid: recusa número quebrado (`TickError::Fraction`) e arma sem linha no livro (`NoBookLine`) |
+| arma a distância (tiro e arremesso) | `ranged` (`BookLine`, `ActionKind::Strike`) | | pela classe de tempo (`sheet_time_class`): `distancia` ou `arremesso`; não investe (`ClockRefusal::ChargeNeedsMelee`) |
+| recarga (a besta) | `reload` (`BookLine`, `ActionKind::Strike`), `MoveRefusal::Reload` | | a tag `recarga` do catálogo; o Preparo não anda (L10) |
 | relógio da mesa / tempo de uma peça | `Clock` / `PieceClock` | | a fita do tempo; o sistema é `Mode` (`Pgr`, `Simplified`) |
 | declarar a ação / a ação em curso | `ClockEvent::Declare` / `Action` (`timing`, `kind`) | | |
-| tipo da ação: ataque, Corrida, Salto | `ActionKind` (`Strike { charge, jumping, off_hand_guard, dual }`, `Run`, `Jump`) | | `off_hand_guard`: golpeia com uma mão e guarda com a outra arma (o −4 do Golpe vira −2); `dual`: a empunhadura dupla |
+| tipo da ação: ataque, Corrida, Salto | `ActionKind` (`Strike { charge, jumping, off_hand_guard, dual, ranged, reload }`, `Run`, `Jump`) | | `off_hand_guard`: golpeia com uma mão e guarda com a outra arma (o −4 do Golpe vira −2); `dual`: a empunhadura dupla |
 | ação fora de hora (andar, sair da área, outra) | `ClockEvent::OffBeat` / `OffBeat` (`Move`, `AreaDodge`, `Other`) | | paga em dívida (`Clock::debt`); `AreaDodge` é o desvio de área, fora da trava de uma por ação |
 | o espelho (atrasa a ação) | `ClockEvent::Delay` | | no Preparo, ou entre os Golpes da Rajada (empurra os que faltam) |
 | a ação cai pelo limiar | `ClockEvent::Dropped` | | o teste do golpe no Preparo falhou; só no P/G/R |
 | desistir (no Preparo) | `ClockEvent::GiveUp` | | livre no Tick de agora, sem atacar nesse Tick; a Corrida para a qualquer Tick, o Salto nunca |
 | sem alvo ao alcance (a Rajada perde os golpes restantes) | `ClockEvent::NoTarget` | | |
-| a queda no relógio / Recuperação da queda | `ClockEvent::Fall` / `TimingPhase::FallRest` | | provisório (L9) |
+| a queda no relógio / Recuperação da queda | `ClockEvent::Fall` / `TimingPhase::FallRest` | | L9 |
 | a trava que recusou | `ClockRefusal` | | cada recusa diz a trava (`OneOffBeatPerAction`, `WindupDoesNotReact`, `BeforeFirstAction`...) |
 | os passos da ficha no Tick | `Pace` (`movement_cm`, `dash_cm`, `run_cm`) | | Deslocamento de Batalha, Arranque e Corrida, em cm por Tick |
 | mapa por partes (o editor monta o mapa) | `Map::from_parts`, `Parts` (`RegionPart`, `WallPart`, `OpeningPart`), `Map::parts` | | sai sempre na versão 4, com as conferências da leitura do `mapa.json` |
@@ -121,7 +123,7 @@ Estado: **aprovado em 25/11/2026; é regra.** Identificador de termo do jogo sai
 | ganho da descida | `descent_gain` | | R78: 0,25 × o que desce na rampa, até 0,25 × o plano |
 | teste da descida (Equilíbrio, na entrada da rampa) | `DescentCheck` (`descent_checks`) | | R78: Dificuldade 5 de 45° a 52°, 10 de 52° a 60° |
 | faixa de voo (no chão, Rente, No ar, Alto) | `FlightBand` (`Grounded`, `Low`, `Aloft`, `High`) | | CB10 (R73, A3): pela elevação do pé sobre o chão; cada faixa começa onde a de baixo acaba, e o número que a fecha ainda é dela |
-| Rente (o topo da faixa) | `low_band_cm` | | 2 m na referência, escalado pela altura de quem voa |
+| Rente (o topo da faixa) | `low_band_cm` | | 2 m na referência, escalado pela altura de quem voa, e nunca abaixo de 1 m (`LOW_BAND_MIN_CM`, GitLab 203) |
 | terreno alto | `high_ground` / `high_ground_cm` | | o −2 do livro; o desnível escala pela altura de quem defende (R73, A6); quem voa Rente não dá |
 | alcance com altura | `reaches` | | CB4 (R79): a distância de borda a borda em 3D entre os corpos, em qualquer direção, até o alcance |
 | Golpe saltando | `reaches_jumping` | | R79 (GitLab 194): o Preparo gasto saltando; no Tick do Golpe o alcance para cima soma o Salto vertical |
