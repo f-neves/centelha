@@ -5988,38 +5988,74 @@ async function checkGridHeight(s, sel, { point, hover, click, ruler, say, STATE,
   }
   await checkGridElevation({ point, hover, say, STATE, page, pick, ruler });
   await checkGridTarget({ point, hover, say, page, pick, ruler });
-  await checkGridDoors({ point, click, say, STATE, page });
+  await checkGridDoors({ point, click, say, STATE, page, pick });
   if (!(await pick(sel))) say(`não deu para voltar a escolher a peça ${sel}`);
 }
 
 /**
- * As portas e as janelas (tarefa G015, mapa v4): a janela 2, a porta 9 (aberta, todos abrem) e a porta secreta 10
- * (só o Mestre). O clique na porta abre e fecha, e as listas do motor são refeitas uma vez por clique; a janela não
- * abre. "Ver como jogador" usa o mapa dos jogadores: a secreta não abre nem aparece, e o Revelar fica desligado.
- * Revelar, no modo do Mestre, a deixa revelada (fica por último: não se desfaz).
+ * As portas e as janelas (tarefas G015 e G021, mapa v4): a janela 2, a porta 9 (aberta, todos abrem) e a porta
+ * secreta 10 (só o Mestre). Sem peça escolhida, age o Mestre: o clique na porta abre e fecha pelo motor, as listas
+ * são refeitas uma vez por clique e cada mudança entra no registro; a janela não abre; o clique no muro comum é
+ * recusado com a frase do motor. Com a peça 0 (do jogador) escolhida, a porta secreta escondida dá a mesma recusa
+ * do muro 0, letra por letra, e a porta 9, longe dela, a recusa do alcance de toque. "Ver como jogador" usa o mapa dos jogadores: a secreta não abre nem aparece (nem no
+ * registro), a recusa é a do muro, e o Revelar fica desligado. Revelar arma o próximo clique: na porta 9, a
+ * recusa "esta não é secreta"; na 10, a revelação (fica por último: não se desfaz).
  */
-async function checkGridDoors({ point, click, say, STATE, page }) {
+async function checkGridDoors({ point, click, say, STATE, page, pick }) {
   const doorsOf = (s) => JSON.stringify(s.portas);
   const revealOff = () => page.eval("document.getElementById('grid-revelar').hasAttribute('disabled')");
+  const revealPressed = () => page.eval("document.getElementById('grid-revelar').getAttribute('aria-pressed')");
+  const log = () => page.eval("document.getElementById('grid-registro').textContent");
+  const at = async (i) => point(`centelhaGrid.muro(${i})`);
+  // sem peça escolhida: quem age é o Mestre
   let s = await page.eval(STATE);
+  if (s.selecionada !== null) {
+    const was = await point(`centelhaGrid.peca(${s.selecionada})`);
+    if (was) await click(was);
+    s = await page.eval(STATE);
+    if (s.selecionada !== null) { say(`não deu para soltar a peça ${s.selecionada} antes da prova das portas`); return; }
+  }
   const start = '[[2,"janela",false,false,false,false],[9,"porta",true,false,false,true],[10,"porta",false,true,false,true]]';
   if (doorsOf(s) !== start || s.ver_jogador !== false) { say(`as aberturas da sala ao abrir: ${doorsOf(s)}, ver_jogador ${s.ver_jogador}`); return; }
   if (await revealOff()) say('o Revelar começou desligado, com a porta secreta escondida');
-  const at = async (i) => point(`centelhaGrid.muro(${i})`);
   // a porta 9: fecha e abre, uma mudança das listas por clique, com um muro a mais no que barra quando fechada
   const door = await at(9);
   if (!door) { say('a porta 9 não está na tela'); return; }
   await click(door);
   const shut = await page.eval(STATE);
   if (shut.portas[1][2] !== false || shut.portas_mudancas !== s.portas_mudancas + 1 || shut.barram !== s.barram + 1) say(`o clique na porta 9 não a fechou uma vez: ${JSON.stringify({ porta: shut.portas[1], mudancas: [s.portas_mudancas, shut.portas_mudancas], barram: [s.barram, shut.barram] })}`);
+  if (!(await log()).endsWith('O Mestre fechou a porta.')) say(`o registro não diz que o Mestre fechou a porta 9: ${JSON.stringify(await log())}`);
   const closed = await at(9);
   if (closed) await click(closed);
   const reopened = await page.eval(STATE);
   if (reopened.portas[1][2] !== true || reopened.portas_mudancas !== s.portas_mudancas + 2 || reopened.barram !== s.barram) say(`o segundo clique na porta 9 não a abriu: ${JSON.stringify({ porta: reopened.portas[1], mudancas: reopened.portas_mudancas, barram: reopened.barram })}`);
+  if (!(await log()).endsWith('O Mestre fechou a porta. O Mestre abriu a porta.')) say(`o registro não tem as duas mudanças da porta 9: ${JSON.stringify(await log())}`);
   // a janela não abre
   const win = await at(2);
   if (win) await click(win);
   if ((await page.eval(STATE)).portas_mudancas !== reopened.portas_mudancas) say('o clique na janela mudou as listas');
+  // o muro comum: a recusa do motor, e nada muda
+  const plain = async () => { const w = await at(0); if (w) await click(w); return log(); };
+  const wallMaster = await plain();
+  if (!wallMaster.endsWith('O Mestre: aqui não há porta nem janela.') || (await page.eval(STATE)).portas_mudancas !== reopened.portas_mudancas) say(`o clique do Mestre no muro 0 não deu a recusa do motor: ${JSON.stringify(wallMaster)}`);
+  // a peça 0, do jogador: a porta secreta escondida dá a mesma recusa do muro
+  if (!(await pick(0))) say('não deu para escolher a peça 0 para a prova da porta secreta');
+  else {
+    const wallText = await plain();
+    const secretAt = await at(10);
+    if (secretAt) await click(secretAt);
+    const secretText = await log();
+    const after = await page.eval(STATE);
+    if (!wallText.endsWith(': aqui não há porta nem janela.') || secretText !== wallText || after.portas_mudancas !== reopened.portas_mudancas || doorsOf(after) !== start) say(`a peça do jogador na porta secreta devia ter a recusa do muro, idêntica: ${JSON.stringify({ muro: wallText, secreta: secretText, portas: after.portas })}`);
+    // a porta 9 fica a uns 3 m da peça 0: fora do alcance de toque, a recusa diz isso, e nada muda
+    const far = await at(9);
+    if (far) await click(far);
+    const farState = await page.eval(STATE);
+    if (!(await log()).endsWith(': a peça não alcança a porta.') || farState.portas_mudancas !== reopened.portas_mudancas || doorsOf(farState) !== start) say(`a peça 0 longe da porta 9 devia ser recusada pelo alcance: ${JSON.stringify({ registro: await log(), portas: farState.portas })}`);
+    const me = await point('centelhaGrid.peca(0)');
+    if (me) await click(me);
+    if ((await page.eval(STATE)).selecionada !== null) say('não deu para soltar a peça 0');
+  }
   // ver como jogador: a secreta some para o jogador, não abre, e o Revelar desliga
   await page.eval("document.getElementById('grid-ver-jogador').click()");
   const player = await page.eval(STATE);
@@ -6029,16 +6065,30 @@ async function checkGridDoors({ point, click, say, STATE, page }) {
   // 10 muros dela (o muro 0 inteiro no lugar da secreta), 8 que tapam
   const playerDoors = '[[2,"janela",false,false,false,false],[9,"porta",true,false,false,true]]';
   if (doorsOf(player) !== playerDoors || player.portas.some((d) => d[3] === true) || JSON.stringify(player.muros) !== '[10,8]') say(`como jogador, o estado mostra o que não é dos jogadores: ${JSON.stringify({ portas: player.portas, muros: player.muros })}`);
+  if ((await log()).includes('secreta')) say(`como jogador, o registro fala da porta secreta: ${JSON.stringify(await log())}`);
   const secret = await at(10);
   if (secret) await click(secret);
+  const playerSecret = await log();
   if ((await page.eval(STATE)).portas_mudancas !== player.portas_mudancas) say('como jogador, o clique na porta secreta mudou as listas');
+  const playerWall = await plain();
+  if (!playerSecret.endsWith('O jogador: aqui não há porta nem janela.') || playerSecret !== playerWall) say(`como jogador, a porta secreta devia dar a recusa do muro, idêntica: ${JSON.stringify({ secreta: playerSecret, muro: playerWall })}`);
   await page.eval("document.getElementById('grid-ver-jogador').click()");
   const master = await page.eval(STATE);
   if (master.ver_jogador !== false || (await revealOff()) || doorsOf(master) !== start || JSON.stringify(master.muros) !== '[12,10]') say(`desligado "Ver como jogador", a tela não voltou ao Mestre: ${JSON.stringify({ ver: master.ver_jogador, portas: master.portas, muros: master.muros })}`);
-  // revelar
+  // revelar arma o próximo clique: na porta 9, a recusa do motor, e desarma
   await page.eval("document.getElementById('grid-revelar').click()");
+  if ((await revealPressed()) !== 'true') say('o Revelar não ficou armado');
+  const nine = await at(9);
+  if (nine) await click(nine);
+  const notSecret = await page.eval(STATE);
+  if (!(await log()).endsWith('O Mestre: esta não é secreta.') || (await revealPressed()) !== 'false' || notSecret.portas_mudancas !== master.portas_mudancas || doorsOf(notSecret) !== start) say(`revelar a porta 9 devia ser recusado, e o Revelar desarmar: ${JSON.stringify({ registro: await log(), armado: await revealPressed(), portas: notSecret.portas })}`);
+  // na porta 10, a revelação
+  await page.eval("document.getElementById('grid-revelar').click()");
+  const ten = await at(10);
+  if (ten) await click(ten);
   const shown = await page.eval(STATE);
-  if (shown.portas[2][4] !== true || !(await revealOff()) || shown.portas_mudancas !== master.portas_mudancas + 1) say(`o Revelar não revelou a porta secreta: ${JSON.stringify({ portas: shown.portas, revelar_desligado: await revealOff() })}`);
+  if (shown.portas[2][4] !== true || shown.portas[2][2] !== false || !(await revealOff()) || shown.portas_mudancas !== master.portas_mudancas + 1) say(`o Revelar não revelou a porta secreta: ${JSON.stringify({ portas: shown.portas, revelar_desligado: await revealOff() })}`);
+  if (!(await log()).endsWith('O Mestre revelou a porta secreta aos jogadores.')) say(`o registro não diz que o Mestre revelou a porta: ${JSON.stringify(await log())}`);
   // o pacote de depuração levou 579 ms no CI (o de release, menos de 200): o limite pega o refazer por quadro
   if (shown.portas_ms > 1500) say(`refazer as listas pelas portas levou ${shown.portas_ms} ms`);
   // revelada, os jogadores veem a porta 10, comum (sem a marca de secreta), e os 12 muros
