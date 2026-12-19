@@ -22,7 +22,7 @@ fn start() {}
 /// Sonda de tamanho da mesa (só no ramo da sonda): as chamadas do servidor no pacote da grid/.
 #[cfg(all(feature = "grid-mesa", target_arch = "wasm32"))]
 #[wasm_bindgen::prelude::wasm_bindgen]
-pub fn sonda_grid_mesa(
+pub(crate) fn sonda_grid_mesa(
     snapshot: &[u8],
     map_json: &str,
     role: &str,
