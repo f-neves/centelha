@@ -781,12 +781,21 @@ fn a_secret_door_in_a_see_through_wall_is_refused() {
     read(&small(4, &format!("{left}, {seen}")));
     let window = opening("janela", "fechada", "false", "todos");
     read(&small(4, &format!("{left}, {window}")));
+    // com uma porta secreta bem posta em outra parede, a porta à vista ao lado do muro que não tapa segue passando
+    let elsewhere = door.replace("500]", "900]");
+    let hiding_elsewhere = r#"{"de": [0, 900], "ate": [400, 900], "espessura": 20, "tapa": true}"#;
+    read(&small(
+        4,
+        &format!("{hiding_elsewhere}, {elsewhere}, {left}, {seen}"),
+    ));
     for other in [
         left.replace("20,", "30,"),
         left.replace(r#""espessura": 20"#, r#""espessura": 20, "topo": 200"#),
         left.replace("[400, 500]", "[400, 501]"),
         left.replace("[400, 500]", "[399, 500]"),
+        // encosta na ponta da porta, mas volta por cima dela, ou faz canto (em L)
         left.replace("[0, 500]", "[500, 500]"),
+        left.replace("[0, 500]", "[400, 800]"),
     ] {
         read(&small(4, &format!("{other}, {door}")));
     }

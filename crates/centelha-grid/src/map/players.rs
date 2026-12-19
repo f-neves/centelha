@@ -58,19 +58,39 @@ pub(super) fn check_secrets(
     hides: &[bool],
     openings: &[Opening],
 ) -> Result<(), MapError> {
-    let is_opening = |j: usize| openings.iter().any(|o| o.wall == j);
+    if !openings.iter().any(Opening::secret) {
+        return Ok(());
+    }
+    // quem é abertura, calculado uma vez
+    let mut is_opening = vec![false; walls.len()];
+    for o in openings {
+        if let Some(slot) = is_opening.get_mut(o.wall) {
+            *slot = true;
+        }
+    }
+    // as pontas dos muros comuns que não tapam, em ordem, para achar quem encosta numa ponta por busca binária
+    // (o mapa grande tem 50.000 muros e 200 portas secretas)
+    let mut ends: Vec<((i32, i32), usize)> = walls
+        .iter()
+        .enumerate()
+        .filter(|&(j, _)| hides.get(j) == Some(&false) && is_opening.get(j) == Some(&false))
+        .flat_map(|(j, w)| [((w.a().x(), w.a().y()), j), ((w.b().x(), w.b().y()), j)])
+        .collect();
+    ends.sort_unstable();
     for o in openings.iter().filter(|o| o.secret()) {
         let Some(sw) = walls.get(o.wall) else {
             continue;
         };
         for end in [sw.a(), sw.b()] {
-            let open_neighbour = walls.iter().enumerate().any(|(j, w)| {
-                // a própria porta é abertura e fica de fora aqui
-                !is_opening(j)
-                    && hides.get(j) == Some(&false)
-                    && same_shape(sw, w)
-                    && continues(sw, end, w)
-            });
+            let key = (end.x(), end.y());
+            let from = ends.partition_point(|(k, _)| *k < key);
+            let open_neighbour = ends
+                .get(from..)
+                .unwrap_or_default()
+                .iter()
+                .take_while(|(k, _)| *k == key)
+                .filter_map(|&(_, j)| walls.get(j))
+                .any(|w| same_shape(sw, w) && continues(sw, end, w));
             if open_neighbour {
                 return Err(MapError::SecretInSeeThroughWall {
                     wall: u32::try_from(o.wall).unwrap_or(u32::MAX),
