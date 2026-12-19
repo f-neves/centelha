@@ -2040,13 +2040,25 @@ impl App {
         };
         let (seen0, seen1) = (flags(0), flags(1));
         // as aberturas: [muro, "porta" ou "janela", aberta, secreta, revelada, pode abrir agora]
+        let walls_shown = self
+            .scene
+            .doors
+            .as_ref()
+            .and_then(Doors::player_walls)
+            .unwrap_or_else(|| {
+                (
+                    self.scene.walls.len(),
+                    self.scene.walls.iter().filter(|w| w.hides).count(),
+                )
+            });
+        // no modo jogador, só o que vem da versão dos jogadores, pelo índice dela
         let doors = self.scene.doors.as_ref().map_or_else(String::new, |d| {
-            d.doors()
+            d.shown()
                 .iter()
-                .map(|o| {
+                .map(|(index, o)| {
                     format!(
                         "[{},\"{}\",{},{},{},{}]",
-                        o.wall,
+                        index,
                         if o.kind == OpeningKind::Door {
                             "porta"
                         } else {
@@ -2197,8 +2209,8 @@ impl App {
             },
             libm::roundf(self.scene.width * 100.0) as i32,
             libm::roundf(self.scene.height * 100.0) as i32,
-            self.scene.walls.len(),
-            self.scene.walls.iter().filter(|w| w.hides).count(),
+            walls_shown.0,
+            walls_shown.1,
             self.jump,
             self.board.plummet,
             fixed(self.target_ms, 3),
