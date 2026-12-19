@@ -1,5 +1,5 @@
 //! O JSON da mesa (ADR 0017, fatia 4): o evento e a intenção em texto, e as chamadas que a função do servidor
-//! usa ([`new_combat`], [`intent`], [`undo`], [`replay`] e [`apply`]).
+//! usa ([`new_combat`], [`intent`], [`undo`] e [`undo_by_intent`], [`replay`] e [`apply`]).
 //!
 //! A leitura é estrita: campo a mais, campo faltando, campo repetido, tipo desconhecido, versão diferente de 1,
 //! número com fração ou expoente, número fora da faixa do campo ou acima de 2^53 − 1 em módulo (o maior inteiro
@@ -1664,19 +1664,56 @@ pub fn intent(snapshot: &[u8], map_json: &str, role: &str, intent_json: &str) ->
 pub fn undo(base: &[u8], map_json: &str, role: &str, log_json: &str, seq: u64) -> String {
     let run = || -> Result<String, Fail> {
         let role = read_role(role)?;
-        let map = read_map(map_json)?;
-        let base = Board::read(base, &map)?;
-        let log = log_from_json(log_json)?;
-        let (event, board) = super::undo(&base, &map, role, &log, seq)?;
-        let mut o = Out::default();
-        o.open().key("eventos").list();
-        write_event(&mut o, &event);
-        o.end();
-        write_state(&mut o, &board)?;
-        o.close();
-        finish(o)
+        undo_reply(base, map_json, role, log_json, seq)
     };
     run().unwrap_or_else(|f| f.json("recusa"))
+}
+
+/// O desfazer pela intenção, como ela chega do navegador (`{"v":1,"tipo":"desfazer","evento":seq}`): a chamada
+/// do servidor, que assim não passa o `seq` como número. A ordem da conferência: a leitura estrita da intenção, o
+/// tipo (outra intenção dá `nao_e_desfazer`), o papel (só o Mestre) e as regras de [`undo`], que dá a mesma
+/// resposta.
+pub fn undo_by_intent(
+    base: &[u8],
+    map_json: &str,
+    role: &str,
+    log_json: &str,
+    intent_json: &str,
+) -> String {
+    let run = || -> Result<String, Fail> {
+        let Intent::Undo { seq } = intent_from_json(intent_json)? else {
+            return Err(Fail::new(
+                "nao_e_desfazer",
+                "a chamada desfazer pede a intenção desfazer",
+            ));
+        };
+        let role = read_role(role)?;
+        if role != Role::Master {
+            return Err(Refusal::MasterOnly.into());
+        }
+        undo_reply(base, map_json, role, log_json, seq)
+    };
+    run().unwrap_or_else(|f| f.json("recusa"))
+}
+
+fn undo_reply(
+    base: &[u8],
+    map_json: &str,
+    role: Role,
+    log_json: &str,
+    seq: u64,
+) -> Result<String, Fail> {
+    let map = read_map(map_json)?;
+    let base = Board::read(base, &map)?;
+    let log = log_from_json(log_json)?;
+    let (event, board) = super::undo(&base, &map, role, &log, seq)?;
+    let mut o = Out::default();
+    o.open().key("eventos").list();
+    write_event(&mut o, &event);
+    o.end();
+    write_state(&mut o, &board)?;
+    o.close();
+    finish(o)
 }
 
 /// Refaz o estado a partir do `base` com a lista dos eventos depois dele, pulando os desfeitos: para quando o

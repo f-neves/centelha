@@ -681,6 +681,53 @@ fn the_call_errors() {
     assert!(wire::intent(&snap, MAP, "jogador:7", &face(1)).starts_with("{\"eventos\""));
 }
 
+/// O desfazer pela intenção: a mesma resposta do desfazer pelo número, e a ordem da conferência (a leitura
+/// estrita, o tipo, o papel e as regras do desfazer, com o mapa, o instantâneo e o histórico).
+#[test]
+fn the_undo_by_intent() {
+    let b = Board::new(&map(), Mode::Pgr);
+    let snap = b.encode().unwrap_or_else(|e| bad(&format!("{e}")));
+    let log = r#"[{"v":1,"seq":1,"tipo":"tick","tick":1,"posicoes":[],"recusas":[],"saltos":[]}]"#;
+    let undo = |n: u64| format!(r#"{{"v":1,"tipo":"desfazer","evento":{n}}}"#);
+    let by = |snap: &[u8], map: &str, role: &str, log: &str, it: &str| {
+        code(&wire::undo_by_intent(snap, map, role, log, it), "recusa")
+    };
+    // a mesma resposta do desfazer pelo número, a que vale e as recusas das regras
+    for (n, log) in [(1, log), (2, log), (1, "[]")] {
+        assert_eq!(
+            wire::undo_by_intent(&snap, MAP, "mestre", log, &undo(n)),
+            wire::undo(&snap, MAP, "mestre", log, n)
+        );
+    }
+    let ok = wire::undo_by_intent(&snap, MAP, "mestre", log, &undo(1));
+    assert!(
+        ok.starts_with(r#"{"eventos":[{"v":1,"seq":2,"tipo":"desfeito","evento":1}],"hash":""#),
+        "{ok}"
+    );
+    assert_eq!(by(&snap, MAP, "mestre", log, &undo(2)), "nao_e_o_ultimo");
+    // a ordem: a leitura estrita, o tipo, o papel e então o resto
+    let close = r#"{"v":1,"tipo":"fechar_tick"}"#;
+    let minus_zero = r#"{"v":1,"tipo":"desfazer","evento":-0}"#;
+    assert_eq!(by(&snap, MAP, "x", log, minus_zero), "json_invalido");
+    assert_eq!(by(&snap, MAP, "x", log, close), "nao_e_desfazer");
+    assert_eq!(by(&snap, MAP, "jogador:1", log, close), "nao_e_desfazer");
+    assert_eq!(by(&snap, MAP, "mestre", log, close), "nao_e_desfazer");
+    assert_eq!(by(&snap, "{}", "x", "[1]", &undo(1)), "papel_invalido");
+    assert_eq!(by(b"CGB", "{}", "jogador:1", "[1]", &undo(1)), "so_mestre");
+    assert_eq!(by(b"CGB", "{}", "mestre", "[1]", &undo(1)), "mapa_invalido");
+    assert_eq!(
+        by(b"CGB", MAP, "mestre", "[1]", &undo(1)),
+        "instantaneo_invalido"
+    );
+    assert_eq!(by(&snap, MAP, "mestre", "[1]", &undo(1)), "json_invalido");
+    let other = MAP.replace("\"m\"", "\"outro\"");
+    assert_eq!(by(&snap, &other, "mestre", log, &undo(1)), "mapa_errado");
+    assert_eq!(
+        wire::undo_by_intent(&snap, MAP, "mestre", log, close),
+        r#"{"recusa":"nao_e_desfazer","frase":"a chamada desfazer pede a intenção desfazer"}"#
+    );
+}
+
 /// A ida e volta de cada variante: escrever e ler dá o mesmo valor, e ler e escrever dá o mesmo texto. Cada
 /// palavra e cada sinal na sua posição (o apoio, o dono, as chaves, o tipo da ação e os seis sinais do ataque, a
 /// porta, a ordem, o motivo do passo).
