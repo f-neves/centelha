@@ -2524,7 +2524,9 @@ body.page-ficha #erro.erro { color: var(--perigo); }
 .filtros:has(> .besta-nova) input[type='search'] { font-family: 'EB Garamond', Georgia, serif; font-size: var(--fs-aux); }
 .filtros:has(> .besta-nova) .busca input { min-width: 13rem; }
 .filtros:has(> .besta-nova) select { min-width: 11rem; font-size: var(--fs-aux); }
-.filtros:has(> .besta-nova) fieldset { max-width: 100%; }
+/* cada fieldset numa linha inteira: chegando aos pedaços, o primeiro cabia ao lado dos campos de cima
+   enquanto tinha poucas fichas e descia quando chegavam as outras (G018) */
+.filtros:has(> .besta-nova) fieldset { flex: 1 1 100%; max-width: 100%; }
 .filtros:has(> .besta-nova) .cats { display: flex; flex-wrap: wrap; gap: .1rem .4rem; }
 .filtros:has(> .besta-nova) .chk { margin-right: .4rem; font-family: 'EB Garamond', Georgia, serif; font-size: var(--fs-rotulo); color: var(--ink); }
 .filtros .bf-count { width: 100%; margin: 0; }
