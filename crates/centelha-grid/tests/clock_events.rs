@@ -6,8 +6,8 @@ use std::collections::BTreeMap;
 
 use centelha_grid::Point;
 use centelha_grid::clock::{
-    Action, ActionKind, Clock, ClockEvent, ClockRefusal, Mode, MoveRefusal, OffBeat, Pace, Stride,
-    step,
+    Action, ActionKind, ById, Clock, ClockEvent, ClockRefusal, Mode, MoveRefusal, OffBeat, Pace,
+    Stride, step,
 };
 use centelha_grid::ground::Support;
 use centelha_grid::hash::Canonical;
@@ -113,7 +113,7 @@ fn idle_tick(c: &mut Clock) {
         &BTreeMap::new(),
         &BTreeMap::new(),
         Field::default(),
-        &BTreeMap::new(),
+        &ById::new(),
     );
 }
 
@@ -295,7 +295,7 @@ fn before_the_first_action_only_the_area_dodge() {
 #[test]
 fn the_paid_move_walks() {
     let bodies: BTreeMap<u32, Body> = [(1, body(0))].into();
-    let paces: BTreeMap<u32, Pace> = [(1, PACE)].into();
+    let paces: ById<Pace> = [(1, PACE)].into_iter().collect();
     let orders: BTreeMap<u32, Order> = [(1, go(5000, 1000))].into();
     let mut c = Clock::new(Mode::Pgr);
     c.join(1);
@@ -315,10 +315,10 @@ fn the_paid_move_walks() {
     assert_eq!(out.tick.positions.get(&1), Some(&p(180, 0)));
     // o pago vale só no Tick do pagamento
     let out = step(&mut c, &bodies, &orders, Field::default(), &paces);
-    assert_eq!(out.refused.get(&1), Some(&MoveRefusal::Recovery));
+    assert_eq!(out.refused.get(1), Some(&MoveRefusal::Recovery));
     assert_eq!(c.phase(1), Some(Debt));
     let out = step(&mut c, &bodies, &orders, Field::default(), &paces);
-    assert_eq!(out.refused.get(&1), Some(&MoveRefusal::Debt));
+    assert_eq!(out.refused.get(1), Some(&MoveRefusal::Debt));
     // o desvio de área no Golpe também anda
     let mut g = Clock::new(Mode::Pgr);
     g.join(1);
@@ -764,7 +764,7 @@ fn no_target_cuts_the_flurry() {
 #[test]
 fn the_run_keeps_its_streak() {
     let bodies: BTreeMap<u32, Body> = [(1, body(0))].into();
-    let paces: BTreeMap<u32, Pace> = [(1, PACE)].into();
+    let paces: ById<Pace> = [(1, PACE)].into_iter().collect();
     let mut c = Clock::new(Mode::Pgr);
     c.join(1);
     let mut walked = Vec::new();
@@ -808,12 +808,12 @@ fn the_run_keeps_its_streak() {
     let mut n = Clock::new(Mode::Pgr);
     n.join(1);
     declare(&mut n, 1, run(timing(2, 1, 0)));
-    let out = step(&mut n, &bodies, &orders, Field::default(), &BTreeMap::new());
-    assert_eq!(out.refused.get(&1), Some(&MoveRefusal::NoPace));
+    let out = step(&mut n, &bodies, &orders, Field::default(), &ById::new());
+    assert_eq!(out.refused.get(1), Some(&MoveRefusal::NoPace));
     let mut j = Clock::new(Mode::Pgr);
     j.join(1);
     declare(&mut j, 1, jump(timing(2, 1, 0)));
-    let out = step(&mut j, &bodies, &orders, Field::default(), &BTreeMap::new());
+    let out = step(&mut j, &bodies, &orders, Field::default(), &ById::new());
     assert_eq!(out.tick.positions.get(&1), Some(&p(5000, 0)));
 }
 
@@ -824,7 +824,7 @@ fn the_run_keeps_its_streak() {
 fn the_stride_is_the_step() {
     use Stride::{Dash, Run};
     let bodies: BTreeMap<u32, Body> = [(1, body(0))].into();
-    let paces: BTreeMap<u32, Pace> = [(1, PACE)].into();
+    let paces: ById<Pace> = [(1, PACE)].into_iter().collect();
     let orders: BTreeMap<u32, Order> = [(1, go(30_000, 5000))].into();
     let cm = |s: Option<Stride>| match s {
         Some(Dash) => Some(PACE.dash_cm),
@@ -971,7 +971,7 @@ fn the_stride_is_the_step() {
 #[test]
 fn the_fall_rest_comes_before_the_debt() {
     let bodies: BTreeMap<u32, Body> = [(1, body(0))].into();
-    let paces: BTreeMap<u32, Pace> = [(1, PACE)].into();
+    let paces: ById<Pace> = [(1, PACE)].into_iter().collect();
     let orders: BTreeMap<u32, Order> = [(1, go(5000, 1000))].into();
     let mut c = Clock::new(Mode::Pgr);
     c.join(1);
@@ -1000,7 +1000,7 @@ fn the_fall_rest_comes_before_the_debt() {
     ok(&mut r, ClockEvent::Fall { piece: 1, rest: 1 });
     assert_eq!(r.guard(1), Some(0));
     let out = step(&mut c, &bodies, &orders, Field::default(), &paces);
-    assert_eq!(out.refused.get(&1), Some(&MoveRefusal::FallRest));
+    assert_eq!(out.refused.get(1), Some(&MoveRefusal::FallRest));
     assert_eq!(phases(&mut c, 3), vec![FallRest, Debt, Idle]);
     assert_eq!(
         c.apply(ClockEvent::Fall {
@@ -1016,7 +1016,7 @@ fn the_fall_rest_comes_before_the_debt() {
 #[test]
 fn the_simplified_mode_walks_only_the_first_tick() {
     let bodies: BTreeMap<u32, Body> = [(1, body(0))].into();
-    let paces: BTreeMap<u32, Pace> = [(1, PACE)].into();
+    let paces: ById<Pace> = [(1, PACE)].into_iter().collect();
     let orders: BTreeMap<u32, Order> = [(1, go(5000, 1000))].into();
     let walk = |mode: Mode, action: Action| {
         let mut c = Clock::new(mode);
@@ -1027,7 +1027,7 @@ fn the_simplified_mode_walks_only_the_first_tick() {
                 let out = step(&mut c, &bodies, &orders, Field::default(), &paces);
                 (
                     out.tick.positions.get(&1).map(|q| q.x()),
-                    out.refused.get(&1).copied(),
+                    out.refused.get(1).copied(),
                 )
             })
             .collect::<Vec<_>>()
@@ -1077,7 +1077,7 @@ fn the_simplified_mode_walks_only_the_first_tick() {
 #[test]
 fn the_crossbow_reloads_standing_still() {
     let bodies: BTreeMap<u32, Body> = [(1, body(0))].into();
-    let paces: BTreeMap<u32, Pace> = [(1, PACE)].into();
+    let paces: ById<Pace> = [(1, PACE)].into_iter().collect();
     let orders: BTreeMap<u32, Order> = [(1, go(5000, 1000))].into();
     let walk = |mode: Mode, action: Action| {
         let mut c = Clock::new(mode);
@@ -1088,7 +1088,7 @@ fn the_crossbow_reloads_standing_still() {
                 let out = step(&mut c, &bodies, &orders, Field::default(), &paces);
                 (
                     out.tick.positions.get(&1).map(|q| q.x()),
-                    out.refused.get(&1).copied(),
+                    out.refused.get(1).copied(),
                 )
             })
             .collect::<Vec<_>>()
@@ -1109,10 +1109,10 @@ fn the_crossbow_reloads_standing_still() {
         c.join(1);
         declare(&mut c, 1, crossbow);
         let out = step(&mut c, &bodies, &orders, Field::default(), &paces);
-        assert_eq!(out.refused.get(&1), Some(&MoveRefusal::Reload));
+        assert_eq!(out.refused.get(1), Some(&MoveRefusal::Reload));
         ok(&mut c, ClockEvent::GiveUp { piece: 1 });
         let out = step(&mut c, &bodies, &orders, Field::default(), &paces);
-        assert_eq!(out.refused.get(&1), None);
+        assert_eq!(out.refused.get(1), None);
         assert_eq!(out.tick.positions.get(&1), Some(&p(1000, 0)));
     }
     // no Golpe e na Recuperação, a recusa é a de sempre
@@ -1123,7 +1123,7 @@ fn the_crossbow_reloads_standing_still() {
         .map(|_| {
             step(&mut c, &bodies, &orders, Field::default(), &paces)
                 .refused
-                .get(&1)
+                .get(1)
                 .copied()
         })
         .collect();
