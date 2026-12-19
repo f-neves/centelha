@@ -1,0 +1,491 @@
+//! O estado da mesa (ADR 0017): um combate inteiro num valor só, o instantâneo em binário e o hash.
+//!
+//! A fonte da verdade são os eventos; o instantâneo ([`Board::encode`]) é cache. O que a leitura recusa, ou a
+//! versão desconhecida, se refaz pelos eventos desde o começo do combate. O instantâneo guarda o `seq` do último
+//! evento aplicado, e quem o usa confere esse `seq` com o último gravado antes de confiar nele.
+//!
+//! O formato (versão 1):
+//! - `CGB` em ASCII e a versão num byte;
+//! - o XXH64 do `Map::to_json` do Mestre em `u64` little-endian, o único campo de largura fixa;
+//! - o `seq`, o relógio (na ordem do `Clock::write`), as portas e as peças em ordem de número.
+//!
+//! Todo número depois do cabeçalho é LEB128 na escrita mais curta, com zigue-zague nos com sinal, e cada lista
+//! leva a contagem na frente. A leitura é estrita ([`BoardError`]): não reserva memória pela contagem lida (cada
+//! contagem cabe no que resta pelo menor tamanho dos itens), recusa a ordem quebrada e o valor que não existe, e
+//! o arquivo passa de 4 MiB antes de qualquer leitura.
+
+use std::fmt;
+
+use crate::clock::{ById, Clock, DeclareKey, Mode, Pace};
+use crate::codec::{CodecError, Reader, Writer};
+use crate::door::Doors;
+use crate::geometry::{Dir, Point, RADIUS_MAX, REACH_MAX};
+use crate::ground::Support;
+use crate::hash::{Canonical, hash_bytes};
+use crate::map::{MAX_BYTES, Map};
+use crate::tick::Body;
+
+/// A marca do começo do instantâneo.
+const MAGIC: &[u8; 3] = b"CGB";
+
+/// A versão do formato deste módulo.
+pub const VERSION: u8 = 1;
+
+/// O teto de peças no tabuleiro e no relógio: limita a memória do instantâneo lido (com as pausas do espelho, no
+/// pior caso de um arquivo válido, uns 8 MB).
+pub const MAX_PIECES: usize = 1024;
+
+/// O menor tamanho de uma peça no arquivo: o número, x, y, o raio, a direção (dois números), de pé, o lado, a
+/// FAH, o alcance, a altura, o apoio, o dono, os três passos e as chaves, um byte cada.
+const PIECE_MIN: usize = 17;
+
+/// De quem é a peça.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Owner {
+    /// Do Mestre (os NPC e as criaturas).
+    Master,
+    /// De um jogador: o número do membro da mesa.
+    Player(u32),
+}
+
+/// Uma peça no tabuleiro: o corpo que o Tick usa, a direção, o dono, os passos da ficha e as chaves da ordem de
+/// declaração, que o Mestre dá ao pôr a peça.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Piece {
+    /// O centro, em cm.
+    pub pos: Point,
+    /// O raio da base, de 1 a `RADIUS_MAX`.
+    pub radius: i32,
+    /// Para onde a peça olha.
+    pub facing: Dir,
+    /// De pé (`false`: caída).
+    pub standing: bool,
+    /// O lado (peças do mesmo lado são aliadas).
+    pub side: u32,
+    /// A FAH (levantar acima da cabeça).
+    pub overhead_lift: u32,
+    /// O alcance do ataque, de borda a borda, de 0 a `REACH_MAX`.
+    pub reach: i32,
+    /// A altura do corpo, de 1 a `REACH_MAX`.
+    pub height: i32,
+    /// O apoio.
+    pub support: Support,
+    /// O dono.
+    pub owner: Owner,
+    /// Os passos da ficha, cada um de 0 a `REACH_MAX`.
+    pub pace: Pace,
+    /// As chaves da ordem de declaração; `None` para quem não tem.
+    pub key: Option<DeclareKey>,
+}
+
+impl Piece {
+    /// O corpo da peça para o Tick.
+    pub fn body(&self) -> Body {
+        Body {
+            pos: self.pos,
+            radius: self.radius,
+            side: self.side,
+            standing: self.standing,
+            overhead_lift: self.overhead_lift,
+            reach: self.reach,
+            height: self.height,
+            support: self.support,
+        }
+    }
+
+    fn write(&self, c: &mut Canonical) {
+        let (dx, dy) = self.facing.components();
+        c.i32(self.pos.x())
+            .i32(self.pos.y())
+            .i32(self.radius)
+            .i32(dx)
+            .i32(dy)
+            .u8(u8::from(self.standing))
+            .u32(self.side)
+            .u32(self.overhead_lift)
+            .i32(self.reach)
+            .i32(self.height)
+            .u8(support_byte(self.support));
+        match self.owner {
+            Owner::Master => c.u8(0),
+            Owner::Player(m) => c.u8(1).u32(m),
+        };
+        c.i32(self.pace.movement_cm)
+            .i32(self.pace.dash_cm)
+            .i32(self.pace.run_cm);
+        match self.key {
+            None => c.u8(0),
+            Some(k) => c
+                .u8(1)
+                .i32(k.initiative)
+                .i32(k.wits)
+                .i32(k.alertness)
+                .i32(k.dexterity)
+                .u8(k.roll),
+        };
+    }
+
+    fn encode(&self, w: &mut Writer) {
+        let (dx, dy) = self.facing.components();
+        w.i(i64::from(self.pos.x()))
+            .i(i64::from(self.pos.y()))
+            .i(i64::from(self.radius))
+            .i(i64::from(dx))
+            .i(i64::from(dy))
+            .byte(u8::from(self.standing))
+            .u(u64::from(self.side))
+            .u(u64::from(self.overhead_lift))
+            .i(i64::from(self.reach))
+            .i(i64::from(self.height))
+            .byte(support_byte(self.support));
+        match self.owner {
+            Owner::Master => w.byte(0),
+            Owner::Player(m) => w.byte(1).u(u64::from(m)),
+        };
+        w.i(i64::from(self.pace.movement_cm))
+            .i(i64::from(self.pace.dash_cm))
+            .i(i64::from(self.pace.run_cm));
+        match self.key {
+            None => w.byte(0),
+            Some(k) => w
+                .byte(1)
+                .i(i64::from(k.initiative))
+                .i(i64::from(k.wits))
+                .i(i64::from(k.alertness))
+                .i(i64::from(k.dexterity))
+                .byte(k.roll),
+        };
+    }
+
+    fn decode(r: &mut Reader<'_>) -> Result<Self, BoardError> {
+        let within = |v: i32, lo: i32, hi: i32| {
+            if (lo..=hi).contains(&v) {
+                Ok(v)
+            } else {
+                Err(BoardError::Invalid)
+            }
+        };
+        let pos = Point::new(r.i32()?, r.i32()?).map_err(|_| BoardError::Invalid)?;
+        let radius = within(r.i32()?, 1, RADIUS_MAX)?;
+        let (dx, dy) = (r.i32()?, r.i32()?);
+        let facing = Dir::new(dx, dy).map_err(|_| BoardError::Invalid)?;
+        // a direção vem reduzida: outro vetor da mesma direção daria outro arquivo para o mesmo estado
+        if facing.components() != (dx, dy) {
+            return Err(BoardError::Invalid);
+        }
+        let standing = flag(r)?;
+        let side = r.u32()?;
+        let overhead_lift = r.u32()?;
+        let reach = within(r.i32()?, 0, REACH_MAX)?;
+        let height = within(r.i32()?, 1, REACH_MAX)?;
+        let support = match r.byte()? {
+            0 => Support::Biped,
+            1 => Support::Quadruped,
+            2 => Support::Other,
+            _ => return Err(BoardError::Invalid),
+        };
+        let owner = match r.byte()? {
+            0 => Owner::Master,
+            1 => Owner::Player(r.u32()?),
+            _ => return Err(BoardError::Invalid),
+        };
+        let pace = Pace {
+            movement_cm: within(r.i32()?, 0, REACH_MAX)?,
+            dash_cm: within(r.i32()?, 0, REACH_MAX)?,
+            run_cm: within(r.i32()?, 0, REACH_MAX)?,
+        };
+        let key = if flag(r)? {
+            Some(DeclareKey {
+                initiative: r.i32()?,
+                wits: r.i32()?,
+                alertness: r.i32()?,
+                dexterity: r.i32()?,
+                roll: r.byte()?,
+            })
+        } else {
+            None
+        };
+        Ok(Self {
+            pos,
+            radius,
+            facing,
+            standing,
+            side,
+            overhead_lift,
+            reach,
+            height,
+            support,
+            owner,
+            pace,
+            key,
+        })
+    }
+}
+
+fn support_byte(s: Support) -> u8 {
+    match s {
+        Support::Biped => 0,
+        Support::Quadruped => 1,
+        Support::Other => 2,
+    }
+}
+
+/// O estado de um combate: o mapa (pelo hash), o último evento aplicado, o relógio, as portas e as peças.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Board {
+    map: u64,
+    seq: u64,
+    clock: Clock,
+    doors: Doors,
+    pieces: ById<Piece>,
+}
+
+/// Por que o instantâneo foi recusado. Qualquer recusa leva ao mesmo caminho: o estado se refaz pelos eventos.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum BoardError {
+    /// Maior que 4 MiB.
+    TooBig,
+    /// Não começa com `CGB`.
+    Magic,
+    /// Outra versão do formato.
+    Version(u8),
+    /// Acabou no meio.
+    Truncated,
+    /// Número que não cabe no campo.
+    Overflow,
+    /// LEB128 com byte sobrando.
+    NotMinimal,
+    /// Contagem maior que os bytes que restam.
+    Count,
+    /// Mais peças que `MAX_PIECES`, ou mais portas que `MAX_OPENINGS`.
+    TooMany,
+    /// Sobrou algo no fim.
+    Trailing,
+    /// Peça ou porta repetida ou fora de ordem.
+    Order,
+    /// Valor que não existe (escolha fora da lista, régua inválida, medida fora do limite, peça do relógio que
+    /// não está no tabuleiro).
+    Invalid,
+    /// O instantâneo é de outro mapa, ou as portas não são as do mapa.
+    MapMismatch,
+}
+
+impl fmt::Display for BoardError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::TooBig => write!(f, "o instantâneo passa de {MAX_BYTES} bytes"),
+            Self::Magic => f.write_str("o instantâneo não começa com CGB"),
+            Self::Version(v) => {
+                write!(f, "o instantâneo é da versão {v}, e este lê só a {VERSION}")
+            }
+            Self::Truncated => f.write_str("o instantâneo acaba no meio"),
+            Self::Overflow => f.write_str("um número do instantâneo não cabe no campo"),
+            Self::NotMinimal => f.write_str("um número do instantâneo tem byte sobrando"),
+            Self::Count => f.write_str("uma contagem do instantâneo passa dos bytes que restam"),
+            Self::TooMany => f.write_str("o instantâneo tem peças ou portas demais"),
+            Self::Trailing => f.write_str("sobram bytes no fim do instantâneo"),
+            Self::Order => f.write_str("peças ou portas repetidas ou fora de ordem no instantâneo"),
+            Self::Invalid => f.write_str("um valor do instantâneo não existe"),
+            Self::MapMismatch => f.write_str("o instantâneo é de outro mapa"),
+        }
+    }
+}
+
+impl std::error::Error for BoardError {}
+
+impl From<CodecError> for BoardError {
+    fn from(e: CodecError) -> Self {
+        match e {
+            CodecError::Truncated => Self::Truncated,
+            CodecError::Overflow => Self::Overflow,
+            CodecError::NotMinimal => Self::NotMinimal,
+            CodecError::Count => Self::Count,
+        }
+    }
+}
+
+/// Um byte que só pode valer 0 ou 1.
+pub(crate) fn flag(r: &mut Reader<'_>) -> Result<bool, BoardError> {
+    match r.byte()? {
+        0 => Ok(false),
+        1 => Ok(true),
+        _ => Err(BoardError::Invalid),
+    }
+}
+
+/// Uma contagem de itens de ao menos `min` bytes cada ([`Reader::len`]), com o teto de `max` itens.
+pub(crate) fn len_max(r: &mut Reader<'_>, min: usize, max: usize) -> Result<usize, BoardError> {
+    let n = r.len(min)?;
+    if n > max {
+        return Err(BoardError::TooMany);
+    }
+    Ok(n)
+}
+
+impl Board {
+    /// O combate novo no mapa: o relógio no Tick 1 no sistema dado, as portas nos estados iniciais, sem peças e
+    /// sem nenhum evento (`seq` 0).
+    pub fn new(map: &Map, mode: Mode) -> Self {
+        Self {
+            map: Self::map_hash(map),
+            seq: 0,
+            clock: Clock::new(mode),
+            doors: Doors::new(map),
+            pieces: ById::new(),
+        }
+    }
+
+    /// O estado montado pelas partes, para refazer pelos eventos e para os testes. As peças do relógio têm de
+    /// estar no tabuleiro.
+    pub fn from_parts(
+        map: u64,
+        seq: u64,
+        clock: Clock,
+        doors: Doors,
+        pieces: ById<Piece>,
+    ) -> Result<Self, BoardError> {
+        let b = Self {
+            map,
+            seq,
+            clock,
+            doors,
+            pieces,
+        };
+        b.check()?;
+        Ok(b)
+    }
+
+    /// O XXH64 do `Map::to_json` do Mestre: o mapa a que o estado se refere.
+    pub fn map_hash(map: &Map) -> u64 {
+        hash_bytes(map.to_json().as_bytes())
+    }
+
+    /// O hash do mapa do estado.
+    pub fn map(&self) -> u64 {
+        self.map
+    }
+
+    /// O número do último evento aplicado (0 antes do primeiro).
+    pub fn seq(&self) -> u64 {
+        self.seq
+    }
+
+    /// O relógio.
+    pub fn clock(&self) -> &Clock {
+        &self.clock
+    }
+
+    /// As portas.
+    pub fn doors(&self) -> &Doors {
+        &self.doors
+    }
+
+    /// As peças, em ordem de número.
+    pub fn pieces(&self) -> &ById<Piece> {
+        &self.pieces
+    }
+
+    /// As peças do relógio estão no tabuleiro.
+    fn check(&self) -> Result<(), BoardError> {
+        if self.clock.piece_ids().all(|id| self.pieces.contains(id)) {
+            Ok(())
+        } else {
+            Err(BoardError::Invalid)
+        }
+    }
+
+    /// O estado no hash: o mapa (`u64`), o `seq` (`u64`), o relógio (`Clock::write`), as portas (`Doors::write`)
+    /// e as peças (a contagem em `u32` e, peça a peça em ordem de número, o número em `u32`, x, y, o raio e a
+    /// direção em `i32`, de pé em `u8`, o lado e a FAH em `u32`, o alcance e a altura em `i32`, o apoio em `u8`
+    /// (bípede 0, quadrúpede 1, outro 2), o dono (`u8` 0 do Mestre, ou 1 e o membro em `u32`), os três passos em
+    /// `i32` e as chaves (`u8` 0, ou 1, as quatro em `i32` e o 1d6 em `u8`)). Só para o Mestre, a função e os
+    /// testes (ADR 0017, item 7).
+    pub fn write(&self, c: &mut Canonical) {
+        c.u64(self.map).u64(self.seq);
+        self.clock.write(c);
+        self.doors.write(c);
+        c.u32(u32::try_from(self.pieces.len()).unwrap_or(u32::MAX));
+        for (id, p) in self.pieces.iter() {
+            c.u32(*id);
+            p.write(c);
+        }
+    }
+
+    /// O XXH64 do estado ([`Board::write`]).
+    pub fn hash(&self) -> u64 {
+        let mut c = Canonical::new();
+        self.write(&mut c);
+        c.hash()
+    }
+
+    /// O instantâneo. Recusa só o que passaria de 4 MiB: o escritor nunca grava o que não se lê de volta.
+    pub fn encode(&self) -> Result<Vec<u8>, BoardError> {
+        let mut w = Writer(Vec::new());
+        w.0.extend_from_slice(MAGIC);
+        w.0.push(VERSION);
+        w.0.extend_from_slice(&self.map.to_le_bytes());
+        w.u(self.seq);
+        self.clock.encode(&mut w);
+        self.doors.encode(&mut w);
+        w.len(self.pieces.len());
+        for (id, p) in self.pieces.iter() {
+            w.u(u64::from(*id));
+            p.encode(&mut w);
+        }
+        if w.0.len() > MAX_BYTES {
+            return Err(BoardError::TooBig);
+        }
+        Ok(w.0)
+    }
+
+    /// Lê o instantâneo, sem conferir de que mapa ele é (para isso, [`Board::read`]).
+    pub fn decode(bytes: &[u8]) -> Result<Self, BoardError> {
+        if bytes.len() > MAX_BYTES {
+            return Err(BoardError::TooBig);
+        }
+        let mut r = Reader { bytes, at: 0 };
+        let mut magic = [0_u8; 3];
+        for m in &mut magic {
+            *m = r.byte().map_err(|_| BoardError::Magic)?;
+        }
+        if &magic != MAGIC {
+            return Err(BoardError::Magic);
+        }
+        let version = r.byte()?;
+        if version != VERSION {
+            return Err(BoardError::Version(version));
+        }
+        let mut map = [0_u8; 8];
+        for b in &mut map {
+            *b = r.byte()?;
+        }
+        let seq = r.u()?;
+        let clock = Clock::decode(&mut r)?;
+        let doors = Doors::decode(&mut r)?;
+        let n = len_max(&mut r, PIECE_MIN, MAX_PIECES)?;
+        let mut pieces = ById::new();
+        let mut last: Option<u32> = None;
+        for _ in 0..n {
+            let id = r.u32()?;
+            if last.is_some_and(|l| l >= id) {
+                return Err(BoardError::Order);
+            }
+            last = Some(id);
+            pieces.insert(id, Piece::decode(&mut r)?);
+        }
+        if r.at != bytes.len() {
+            return Err(BoardError::Trailing);
+        }
+        Self::from_parts(u64::from_le_bytes(map), seq, clock, doors, pieces)
+    }
+
+    /// Lê o instantâneo do combate no mapa dado: o arquivo ([`Board::decode`]), o hash do mapa e as portas, que
+    /// têm de ser as do mapa (os mesmos muros, revelada só a secreta). Senão, `MapMismatch`.
+    pub fn read(bytes: &[u8], map: &Map) -> Result<Self, BoardError> {
+        let b = Self::decode(bytes)?;
+        if b.map != Self::map_hash(map) || !b.doors.fits(map) {
+            return Err(BoardError::MapMismatch);
+        }
+        Ok(b)
+    }
+}

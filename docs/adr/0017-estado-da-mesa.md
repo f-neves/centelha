@@ -1,0 +1,128 @@
+# 0017 · O estado da mesa e o evento
+
+Data: 19/12/2026. Estado: aceito (19/12/2026).
+
+## Contexto
+
+O motor do Grid (`centelha-grid`) já tem as partes de uma partida, mas cada uma solta:
+- o relógio da fita (`clock`: a ação, as fases, os eventos da mesa, a entrada pela iniciativa, o contrapé e a ordem de declaração);
+- o Tick com o chão (`step`);
+- a porta em jogo (`door`);
+- a visão e a cobertura (`sight`);
+- o mapa e o compilado (`map`, `compiled`, ADR 0016).
+
+Falta o que a mesa usa de verdade: um estado só, as intenções do jogador e do Mestre, e os eventos que o servidor grava. O plano do Grid (v3, §4.1 e §5) põe a decisão no servidor:
+- a função `mesa-intencao` roda o motor em Wasm;
+- o `anexar_eventos` grava os eventos numa transação;
+- os navegadores aplicam os mesmos eventos com o mesmo motor.
+
+O servidor precisa do formato do evento estável antes das tabelas, do `anexar_eventos` e da função (etapas 3 a 5 do plano).
+
+## Decisão
+
+1. **A fonte da verdade são os eventos.**
+   - O combate é a lista dos eventos, em ordem de `seq`, desde o começo. O instantâneo é só cache: serve para não refazer tudo a cada intenção.
+   - Um instantâneo de versão desconhecida, ou que a leitura recusa, é jogado fora, e o estado se refaz pelos eventos desde o começo do combate.
+   - Por isso o `apply` de cada versão de evento continua existindo enquanto houver combate gravado com ela. Uma versão nova de evento acrescenta; não troca a leitura da antiga.
+
+2. **Os tipos** (módulo `board` do `centelha-grid`; nomes do Rust em inglês, como o resto do motor):
+   - `Board`, o estado de um combate:
+     - `map: u64`, o XXH64 do `Map::to_json()` do Mestre;
+     - `seq: u64`, o último evento aplicado;
+     - `clock: Clock`, `doors: Doors` e `pieces: ById<Piece>`.
+   - O mapa vai por referência. Ele nunca entra no instantâneo; a função guarda o mapa e o compilado no isolado. Mapa que não casa com o `map` do estado é recusado (`MapMismatch`).
+   - `Piece`:
+     - o corpo que o Tick usa (`Body`): posição, raio, lado, se está de pé, FAH, alcance, altura e apoio. O pé vem do chão do mapa, como no Tick;
+     - a direção;
+     - dono: `Owner::Master` ou `Owner::Player(membro)`;
+     - os passos da ficha (`Pace`) e as chaves da ordem de declaração (`DeclareKey`), que o Mestre dá ao pôr a peça.
+   - `Role`: `Master` ou `Player(membro)`. Na função, vem do JWT, nunca do corpo do pedido.
+   - `Intent`, o que o navegador pede:
+     - `Place` e `Remove`;
+     - `Move { piece, route, expect }`, com `expect` a posição em que o cliente viu a peça. É o pressuposto da intenção: quem mexe em peças diferentes não se recusa;
+     - `Face`;
+     - os eventos do relógio com a peça: declarar, desistir, ação fora de hora, espelho, limiar, sem alvo e queda;
+     - `Door { wall, action }`;
+     - `Initiative { rolls }`;
+     - `CloseTick`;
+     - `Undo`.
+   - `validate(&Board, &Map, Role, &Intent) -> Result<Vec<Event>, Refusal>` é pura. Devolve os eventos com o resultado já resolvido, ou a recusa com a frase.
+   - `apply(&mut Board, &Map, &Event) -> Result<(), ApplyError>` aplica um evento. O erro só aparece quando o evento não casa com o estado (o `seq` fora de ordem, a peça que não existe, o mapa trocado), e aí nada muda.
+
+3. **Dono e papel.**
+   - O Mestre faz tudo.
+   - O jogador só move, vira e declara as próprias peças (`Owner::Player` com o membro dele), e só mexe nas portas pelas regras da porta (`quem_abre`, a secreta).
+   - Pôr, tirar, iniciativa, fechar o Tick e desfazer são do Mestre.
+   - A recusa não diz nada que o jogador não veja. Nenhuma recusa ao jogador distingue o escondido do inexistente, nem na frase nem na variante: a peça de outro e a peça que não existe recebem a mesma recusa, e a porta secreta não revelada recebe a do muro comum.
+   - Até a projeção (frente 3), "o que o jogador vê" é o que o mapa dos jogadores mostra (`Doors::players_map`) e todas as peças. A peça escondida do Mestre chega com a frente 3, e a recusa já nasce sem dizer de quem é a peça.
+
+4. **O evento versionado.**
+   - `Event { v, seq, kind }`. O `v` é a versão do formato e começa em 1.
+   - O `kind` (`EventKind`) traz sempre o resultado, nunca o pedido: o caminho já medido, a resposta do relógio, a porta revelada ou não, as posições do Tick.
+
+   | `tipo` no JSON | `EventKind` | o que traz |
+   |---|---|---|
+   | `colocada` | `Placed` | a peça inteira |
+   | `retirada` | `Removed` | a peça |
+   | `movida` | `Moved` | a peça, o caminho e o custo |
+   | `virada` | `Faced` | a peça e a direção |
+   | `relogio` | `Clock` | o `ClockEvent` aplicado |
+   | `porta` | `Door` | o muro, o estado e se revelou |
+   | `entrada` | `Entered` | a entrada de cada peça (`Entry`) e as chaves |
+   | `tick` | `TickClosed` | o Tick, as posições e as recusas de passo |
+   | `desfeito` | `Reverted` | o `seq` desfeito |
+
+5. **O JSON.**
+   - O evento e a intenção vão ao banco e ao navegador em JSON estrito, escrito e lido pelo motor, como o `mapa.json`.
+   - Os campos levam nomes em português, como no mapa, e o `tipo` é estável: o da tabela acima. Forma: `{"v": 1, "seq": n, "tipo": "...", ...}`.
+   - A escrita é canônica, com os campos em ordem fixa e sem espaço. O mesmo evento dá os mesmos bytes no Rust nativo, no navegador e no Deno.
+   - A leitura recusa campo a mais ou faltando, `tipo` desconhecido, versão desconhecida, número quebrado e texto maior que o teto. Usa o mesmo leitor do `mapa.json`, com a profundidade e o tamanho limitados.
+
+6. **O instantâneo.**
+   - `Board::encode() -> Vec<u8>` e `Board::decode(&[u8]) -> Result<Board, BoardError>`, binário estrito como o compilado.
+   - Formato: `CGB` em ASCII, a versão num byte, o XXH64 do mapa em `u64` little-endian, e o resto em LEB128 (zigue-zague nos números com sinal), cada lista com a contagem na frente.
+   - O instantâneo e o compilado (ADR 0016) leem e escrevem os números pelo mesmo código, com a mesma regra; cada um traduz o erro para o seu.
+   - A leitura não reserva memória pela contagem lida: cada contagem tem de caber nos bytes que restam pelo menor tamanho do item, e o arquivo passa de 4 MiB antes de qualquer leitura.
+   - Os limites do formato: até 1024 peças (`MAX_PIECES`), no tabuleiro e no relógio, e até `MAX_OPENINGS` portas, o teto do mapa. Uma mesa maior pede uma versão nova do instantâneo.
+   - O instantâneo guarda o `seq` do último evento, e a função só usa o instantâneo se o `seq` dele bater com o último `seq` gravado. Se não bater, o estado se refaz pelos eventos.
+   - O que a leitura recusa, ou a versão desconhecida, cai no item 1: o estado se refaz pelos eventos.
+
+7. **O hash.**
+   - `Board::write(&mut Canonical)` põe no hash: o mapa, o `seq`, o relógio (`Clock::write`), as portas (`Doors::write`) e as peças em ordem de número.
+   - O hash do estado inteiro é só do Mestre, da função e dos testes. Para o jogador ele deixaria testar palpites sobre o que está escondido (plano §4.4). O `hash_visao` por audiência vem com a projeção.
+
+8. **Desfazer: linear, só o último evento que ainda vale.**
+   - O Mestre desfaz o último evento que ainda vale, e pode repetir para voltar mais de um. Desfazer o meio da fila é recusado com a frase.
+   - Desfazer é evento novo (`desfeito`, com o `seq` que ele desfaz). O histórico só cresce, e não existe evento "caído" para o servidor marcar.
+   - O estado sem o evento se refaz a partir do instantâneo do começo do Tick, guardado a cada `CloseTick`, aplicando os eventos que ainda valem depois dele.
+   - O `CloseTick` só se desfaz se for o último que ainda vale. Desfeito, o estado volta ao instantâneo dele.
+   - Se o instantâneo do começo do Tick não estiver guardado ou for recusado, o desfazer refaz pelos eventos desde o começo do combate, como no item 1.
+
+9. **A rolagem fica com a mesa nesta frente.**
+   - A iniciativa, o 1d6 de desempate e o que a queda pede chegam com o valor na intenção do Mestre.
+   - O sorteio dentro do motor (bytes novos da função a cada intenção, plano §5.5) entra com a automação do ataque, porque pede o gerador igual ao do site de hoje.
+
+10. **Fica para depois.**
+    - A projeção por audiência, o `hash_visao` e a névoa (CB12): frente 3. Até lá, o lote dos jogadores leva os eventos com o mapa dos jogadores.
+    - As declarações escondidas do Tick simultâneo até o Tick fechar (N8): frente 4. Aqui a declaração é um evento à vista.
+
+## O que o servidor recebe
+
+1. O instantâneo (`encode`/`decode`), para a coluna `combate.instantaneo`.
+2. O JSON da intenção. O identificador do cliente, que evita repetir a mesma intenção, fica fora do motor.
+3. Na função, a chamada ao Wasm: `intencao(instantaneo, mapa, papel, intencao_json)`. Ela devolve `{ eventos: [json], hash, instantaneo_novo }` ou `{ recusa, frase }`. O `anexar_eventos` grava os eventos em ordem de `seq`.
+4. As fixtures em `crates/centelha-grid/tests/fixtures/mesa/`: intenções, eventos e instantâneos de exemplo com o hash, para testar a cola do servidor sem o motor.
+
+## Fatias (um PR cada)
+
+1. `Board`, `Piece`, `encode` e `decode` (com o relógio e as portas), `read` com o mapa, e o hash, com a ida e volta e o arquivo hostil.
+2. `Intent`, `validate` e `apply` para pôr, tirar, mover, virar, a porta e os eventos do relógio, com o dono e o papel.
+3. A iniciativa, o `CloseTick` com o instantâneo do Tick, e o desfazer.
+4. O JSON do evento e da intenção e as fixtures.
+
+## Consequências
+
+- O estado do combate tem um dono só, o motor, e um caminho só para mudar: o evento.
+- O servidor pode ganhar as tabelas e o `anexar_eventos` com o formato da fatia 4, sem esperar a projeção.
+- Toda versão de evento gravada em combate vira compromisso: o `apply` dela não sai enquanto houver combate com ela.
+- O desfazer linear é simples de ler e de gravar, mas não volta um passo do meio da fila. O Mestre volta até ele, e o que vinha depois se pede de novo.
