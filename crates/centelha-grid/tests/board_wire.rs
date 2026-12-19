@@ -582,8 +582,18 @@ fn the_call_errors() {
         code(&wire::new_combat("{}", "pgr"), "recusa"),
         "mapa_invalido"
     );
-    let simple = wire::new_combat(MAP, "simplificado");
-    assert!(simple.starts_with("{\"hash\":\""), "{simple}");
+    for (word, mode) in [("pgr", Mode::Pgr), ("simplificado", Mode::Simplified)] {
+        let b = Board::new(&m, mode);
+        let snap = b.encode().unwrap_or_else(|e| bad(&format!("{e}")));
+        assert_eq!(
+            wire::new_combat(MAP, word),
+            format!(
+                r#"{{"hash":"{}","instantaneo":"{}"}}"#,
+                wire::hash_text(&b),
+                base64(&snap)
+            )
+        );
+    }
     let b = Board::new(&m, Mode::Pgr);
     let snap = b.encode().unwrap_or_else(|e| bad(&format!("{e}")));
     let close = r#"{"v":1,"tipo":"fechar_tick"}"#;
