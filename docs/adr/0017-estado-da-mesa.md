@@ -37,6 +37,7 @@ O servidor precisa do formato do evento estável antes das tabelas, do `anexar_e
      - a direção;
      - dono: `Owner::Master` ou `Owner::Player(membro)`;
      - os passos da ficha (`Pace`) e as chaves da ordem de declaração (`DeclareKey`), que o Mestre dá ao pôr a peça.
+   - O nome e a arte da peça não são estado do `Board`: ficam numa tabela ao lado, no servidor, fora do formato do motor. Na frente 3, a projeção filtra essa tabela também.
    - `Role`: `Master` ou `Player(membro)`. Na função, vem do JWT, nunca do corpo do pedido.
    - `Intent`, o que o navegador pede:
      - `Place` e `Remove`;
@@ -82,6 +83,14 @@ O servidor precisa do formato do evento estável antes das tabelas, do `anexar_e
    - Os campos levam nomes em português, como no mapa, e o `tipo` é estável: o da tabela acima. Forma: `{"v": 1, "seq": n, "tipo": "...", ...}`.
    - A escrita é canônica, com os campos em ordem fixa e sem espaço. O mesmo evento dá os mesmos bytes no Rust nativo, no navegador e no Deno.
    - A leitura recusa campo a mais ou faltando, `tipo` desconhecido, versão desconhecida, número quebrado e texto maior que o teto. Usa o mesmo leitor do `mapa.json`, com a profundidade e o tamanho limitados.
+   - No motor (fatia 4): o módulo `board::wire`. O leitor e o escritor de JSON saíram do `map` para um módulo próprio (`json`), sem mudar o mapa.
+   - Todo número que entra ou sai fica dentro de ±(2^53 − 1), o maior inteiro que o `JSON.parse` lê sem perder: a leitura recusa o que passa, e a escrita não sai. Vale para `seq`, custo, cm, Ticks e tudo o mais. O `u64` do hash vai em texto (16 dígitos hexadecimais).
+   - Os tetos: 256 KiB por evento ou intenção; na lista do histórico do desfazer e do refazer, 100 mil eventos e 16 MiB no total, lida evento por evento, sem reservar pela contagem. O pior caso medido: o `tick` com 1.024 peças andando e saltando tem 149 KB, e o Tick cheio (uma ordem por peça, com o caminho de 256 pontos, e o `tick`) tem 4,0 MB; cabem três na lista. O servidor fica longe do teto pelos bases do item 8: a lista vai do base mais novo até agora.
+   - As grafias que a versão 1 lê, para sempre (o `jsonb` do Postgres reordena, espaça e devolve os escapes curtos):
+     - aceita os campos em qualquer ordem, o espaço em branco entre os tokens e o escape só onde ele é preciso: `\"`, `\\` e os de controle, nas formas curtas (`\n`, `\t`, `\r`, `\b`, `\f`) e em `\u00XX`;
+     - recusa o `-0`, o BOM, o `\u` de caractere que não precisa de escape (como `\u0074`) e o `\/`.
+     - A escrita é sempre a canônica. O `mapa.json` continua com a leitura dele, que aceita o BOM e todo escape.
+   - A recusa sai com um código estável em português (`refusal_code`) e a frase. A peça de outro e a que não existe dão o mesmo código ao jogador (`nao_e_sua`); a secreta escondida dá o do muro comum, na porta (`porta_nao_e_abertura`) e no caminho (`bloqueado`).
 
 6. **O instantâneo.**
    - `Board::encode() -> Vec<u8>` e `Board::decode(&[u8]) -> Result<Board, BoardError>`, binário estrito como o compilado.
@@ -91,11 +100,12 @@ O servidor precisa do formato do evento estável antes das tabelas, do `anexar_e
    - Os limites do formato: até 1024 peças (`MAX_PIECES`), no tabuleiro e no relógio, e até `MAX_OPENINGS` portas, o teto do mapa. Uma mesa maior pede uma versão nova do instantâneo.
    - O instantâneo guarda o `seq` do último evento, e a função só usa o instantâneo se o `seq` dele bater com o último `seq` gravado. Se não bater, o estado se refaz pelos eventos.
    - O que a leitura recusa, ou a versão desconhecida, cai no item 1: o estado se refaz pelos eventos.
-   - A fatia 3 pôs as ordens pendentes no fim da versão 1, mudada no lugar porque ainda não havia combate gravado nem fixture publicada. A partir da fatia 4, quando as fixtures forem publicadas, a versão 1 fica congelada: mudar o formato pede a versão 2.
+   - A fatia 3 pôs as ordens pendentes no fim da versão 1, mudada no lugar porque ainda não havia combate gravado nem fixture publicada. Com o merge da fatia 4, que publica as fixtures, a versão 1 do instantâneo e do evento fica congelada: toda mudança no formato vira a versão 2, com a leitura da 1.
 
 7. **O hash.**
    - `Board::write(&mut Canonical)` põe no hash: o mapa, o `seq`, o relógio (`Clock::write`), as portas (`Doors::write`), as peças e as ordens pendentes, em ordem de número.
    - O hash do estado inteiro é só do Mestre, da função e dos testes. Para o jogador ele deixaria testar palpites sobre o que está escondido (plano §4.4). O `hash_visao` por audiência vem com a projeção.
+   - Nem o instantâneo nem o hash vão ao jogador. O instantâneo traz as portas secretas, e o hash muda quando o Mestre abre uma secreta longe da vista, mesmo sem o jogador receber evento: comparar hashes denunciaria a porta. Ao jogador vão só os eventos, e o filtro deles chega com a frente 3.
 
 8. **Desfazer: linear, só o último evento que ainda vale.**
    - O Mestre desfaz o último evento que ainda vale, e pode repetir para voltar mais de um. Desfazer o meio da fila é recusado com a frase.
@@ -103,6 +113,7 @@ O servidor precisa do formato do evento estável antes das tabelas, do `anexar_e
    - O estado sem o evento se refaz a partir do instantâneo do começo do Tick, guardado a cada `CloseTick`, aplicando os eventos que ainda valem depois dele.
    - O `CloseTick` só se desfaz se for o último que ainda vale. Desfeito, o estado volta ao instantâneo dele.
    - Se o instantâneo do começo do Tick não estiver guardado ou for recusado, o desfazer refaz pelos eventos desde o começo do combate, como no item 1.
+   - Os bases do servidor: ele grava um instantâneo novo como base a cada `CloseTick` e, fora da luta, a cada 10.000 eventos, bem antes do teto de 100 mil da lista. Guarda pelo menos os dois últimos bases. O desfazer não volta antes do base mais antigo guardado: a resposta é a recusa `OlderBase` (`base_antiga`).
    - No motor: `replay(base, &Map, eventos depois do base)` refaz o estado (pula os desfeitos), e `undo(base, &Map, Role, eventos, seq)` devolve o `desfeito` e o estado refeito. Os dois são puros. Desfazer um desfeito é recusado. Se o último evento que vale está no `base` ou antes, a recusa pede um `base` mais antigo. O `apply` sozinho não aplica o `desfeito`.
 
 9. **A rolagem fica com a mesa nesta frente.**
@@ -117,8 +128,13 @@ O servidor precisa do formato do evento estável antes das tabelas, do `anexar_e
 
 1. O instantâneo (`encode`/`decode`), para a coluna `combate.instantaneo`.
 2. O JSON da intenção. O identificador do cliente, que evita repetir a mesma intenção, fica fora do motor.
-3. Na função, a chamada ao Wasm: `intencao(instantaneo, mapa, papel, intencao_json)`. Ela devolve `{ eventos: [json], hash, instantaneo_novo }` ou `{ recusa, frase }`. O `anexar_eventos` grava os eventos em ordem de `seq`.
-4. As fixtures em `crates/centelha-grid/tests/fixtures/mesa/`: intenções, eventos e instantâneos de exemplo com o hash, para testar a cola do servidor sem o motor.
+3. Na função, as chamadas ao Wasm (`board::wire`; o crate do Wasm para o Deno vem num PR à parte):
+   - `intencao(instantaneo, mapa_json, papel, intencao_json)` devolve `{"eventos":[...],"hash","instantaneo"}` ou `{"recusa","frase"}`. O `papel` é `mestre` ou `jogador:N`, montado do JWT, com leitura estrita (sem espaço, sem sinal, sem zero à esquerda, dentro do `u32`). O instantâneo vai em base64 padrão. O `anexar_eventos` grava os eventos em ordem de `seq`.
+   - `novo_combate(mapa_json, sistema)`, com `pgr` ou `simplificado`.
+   - `desfazer(base, mapa_json, papel, eventos_json, seq)`, com o instantâneo do começo de um Tick (ou o do combate novo) e a lista dos eventos depois dele.
+   - `refazer(base, mapa_json, eventos_json)`, para quando o instantâneo gravado não bate com o último `seq`, e `aplicar(instantaneo, mapa_json, evento_json)`; os dois respondem `{"erro","frase"}` quando falham.
+   - O `aplicar` é para o Mestre e para a conferência. No navegador do jogador, ele espera a frente 3: com o mapa dos jogadores, o estado e o hash dele não batem com os do servidor.
+4. As fixtures em `crates/centelha-grid/tests/fixtures/mesa/`: o mapa, um exemplo de cada evento e de cada intenção, uma partida pelas chamadas (com o instantâneo e o hash de cada passo) e as leituras recusadas, para testar a cola do servidor sem o motor. O teste as gera pelo motor e confere byte a byte; nunca se editam à mão (o `LEIA-ME.md` da pasta diz como usar).
 
 ## Fatias (um PR cada)
 

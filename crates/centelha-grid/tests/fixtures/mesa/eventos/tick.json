@@ -1,0 +1,1 @@
+{"v":1,"seq":18,"tipo":"tick","tick":1,"posicoes":[{"peca":1,"pos":[440,300]},{"peca":3,"pos":[679,278]}],"recusas":[{"peca":2,"motivo":"golpe"}],"saltos":[{"peca":3,"trecho":0,"beira":[700,240],"pouso":[700,260],"altura":120}]}

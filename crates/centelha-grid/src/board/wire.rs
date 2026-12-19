@@ -1,0 +1,1714 @@
+//! O JSON da mesa (ADR 0017, fatia 4): o evento e a intenção em texto, e as chamadas que a função do servidor
+//! usa ([`new_combat`], [`intent`], [`undo`], [`replay`] e [`apply`]).
+//!
+//! A leitura é estrita: campo a mais, campo faltando, campo repetido, tipo desconhecido, versão diferente de 1,
+//! número com fração ou expoente, número fora da faixa do campo ou acima de 2^53 − 1 em módulo (o maior inteiro
+//! que o `JSON.parse` lê sem perder), e texto acima do teto ([`MAX_JSON_BYTES`] por evento ou intenção,
+//! [`MAX_LOG_BYTES`] e [`MAX_LOG_EVENTS`] na lista do histórico) dão [`WireError`].
+//!
+//! As grafias que a versão 1 lê, para sempre (o `jsonb` do Postgres reordena, espaça e devolve os escapes curtos):
+//! - aceita os campos em qualquer ordem, o espaço em branco entre os tokens e o escape só onde ele é preciso:
+//!   `\"`, `\\` e os de controle, nas formas curtas (`\n`, `\t`, `\r`, `\b`, `\f`) e em `\u00XX`;
+//! - recusa o `-0`, o BOM, o `\u` de caractere que não precisa de escape (como `\u0074`) e o `\/`
+//!   (`WireError::Syntax`).
+//!
+//! A escrita é canônica: os campos na ordem do formato, sem espaço, os números em decimal e o texto com o escape
+//! mínimo. O mesmo evento dá sempre os mesmos bytes, e um evento lido e escrito de novo dá o texto lido, se ele
+//! já estava na forma canônica.
+//!
+//! O instantâneo e o hash que as chamadas devolvem são só do Mestre e do servidor (ADR 0017, item 7): o
+//! instantâneo traz as portas secretas, e o hash muda quando o Mestre abre uma secreta longe da vista. Ao jogador
+//! vão só os eventos.
+
+use std::fmt;
+
+use super::{
+    ApplyError, Board, BoardError, EVENT_VERSION, Entering, Event, EventKind, Intent, Owner, Piece,
+    Refusal, Role,
+};
+use crate::clock::{
+    Action, ActionKind, ClockEvent, ClockRefusal, DeclareKey, Entry, Mode, MoveRefusal, OffBeat,
+    Pace,
+};
+use crate::door::{DoorAction, DoorRefusal};
+use crate::geometry::{Dir, Point};
+use crate::ground::{JumpDown, Support};
+use crate::json::{self, Json, JsonError};
+use crate::map::{DoorState, Map};
+use crate::tick::Order;
+use crate::timing::Timing;
+
+/// O maior texto de um evento ou de uma intenção, em bytes. O pior caso do formato é o `tick` com 1.024 peças,
+/// todas andando e saltando (medido no teste `the_worst_cases`).
+pub const MAX_JSON_BYTES: usize = 256 * 1024;
+
+/// O máximo de eventos na lista do histórico do desfazer e do refazer.
+pub const MAX_LOG_EVENTS: usize = 100_000;
+
+/// O maior texto da lista do histórico, em bytes. Cabem três Ticks no pior caso (uma ordem por peça, 1.024 com o
+/// caminho de 256 pontos, e o `tick` cheio, medido no teste `the_worst_cases`).
+pub const MAX_LOG_BYTES: usize = 16 * 1024 * 1024;
+
+/// O maior inteiro que entra ou sai do JSON, em módulo: 2^53 − 1, o maior que o `JSON.parse` lê sem perder.
+pub const MAX_SAFE: u64 = (1 << 53) - 1;
+
+/// O que está errado no JSON da mesa.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum WireError {
+    /// O texto não é JSON, ou tem algo depois do fim; `at` é o byte em que a leitura parou.
+    Syntax {
+        /// O byte.
+        at: u32,
+    },
+    /// Acima do teto do texto.
+    TooLarge,
+    /// Mais de 16 níveis de aninhamento.
+    TooDeep,
+    /// Número com fração ou expoente.
+    NotInteger,
+    /// A mesma chave duas vezes no mesmo objeto.
+    DuplicateField,
+    /// Mais de 16 chaves num objeto.
+    TooManyFields,
+    /// Uma chave que o formato não tem, no objeto dado.
+    UnknownField(&'static str),
+    /// Falta a chave dada.
+    MissingField(&'static str),
+    /// O valor do campo dado não é do tipo que ele pede.
+    WrongType(&'static str),
+    /// O número do campo dado está fora da faixa dele.
+    OutOfRange(&'static str),
+    /// O valor do campo dado não existe no formato (a palavra desconhecida, a direção que não está reduzida, a
+    /// régua inválida, o sinal de ataque fora do ataque).
+    BadValue(&'static str),
+    /// O `v` não é 1.
+    Version,
+    /// A lista do histórico passa de [`MAX_LOG_EVENTS`].
+    TooManyEvents,
+    /// Na escrita, um número passaria de [`MAX_SAFE`].
+    Unsafe,
+}
+
+impl fmt::Display for WireError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Syntax { at } => write!(f, "JSON malformado no byte {at}"),
+            Self::TooLarge => f.write_str("texto grande demais"),
+            Self::TooDeep => f.write_str("aninhamento fundo demais"),
+            Self::NotInteger => f.write_str("número que não é inteiro"),
+            Self::DuplicateField => f.write_str("campo repetido"),
+            Self::TooManyFields => f.write_str("campos demais num objeto"),
+            Self::UnknownField(within) => write!(f, "campo desconhecido em {within}"),
+            Self::MissingField(key) => write!(f, "falta o campo {key}"),
+            Self::WrongType(key) => write!(f, "tipo errado em {key}"),
+            Self::OutOfRange(key) => write!(f, "número fora da faixa em {key}"),
+            Self::BadValue(key) => write!(f, "valor desconhecido em {key}"),
+            Self::Version => f.write_str("versão do formato desconhecida"),
+            Self::TooManyEvents => write!(f, "o histórico passa de {MAX_LOG_EVENTS} eventos"),
+            Self::Unsafe => f.write_str("um número passa do maior inteiro seguro do JavaScript"),
+        }
+    }
+}
+
+impl std::error::Error for WireError {}
+
+impl From<JsonError> for WireError {
+    fn from(e: JsonError) -> Self {
+        match e {
+            JsonError::Syntax { at } => Self::Syntax { at },
+            JsonError::TooLarge => Self::TooLarge,
+            JsonError::TooDeep => Self::TooDeep,
+            JsonError::NotInteger => Self::NotInteger,
+            JsonError::OutOfRange => Self::OutOfRange("número"),
+            JsonError::DuplicateField => Self::DuplicateField,
+            JsonError::TooManyFields => Self::TooManyFields,
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// As palavras do formato
+
+const SUPPORTS: [&str; 3] = ["bipede", "quadrupede", "outro"];
+const DOOR_STATES: [&str; 2] = ["aberta", "fechada"];
+const DOOR_ACTIONS: [&str; 3] = ["abrir", "fechar", "revelar"];
+const ACTION_KINDS: [&str; 3] = ["ataque", "corrida", "salto"];
+const MOVE_REFUSALS: [&str; 8] = [
+    "golpe",
+    "recuperacao",
+    "divida",
+    "queda",
+    "primeiro_tick",
+    "sem_passo",
+    "recarga",
+    "fora_da_luta",
+];
+const STRIKE_FLAGS: [&str; 6] = [
+    "investida",
+    "saltando",
+    "guarda_outra_mao",
+    "dupla",
+    "distancia",
+    "recarga",
+];
+
+fn support_word(s: Support) -> &'static str {
+    match s {
+        Support::Biped => SUPPORTS[0],
+        Support::Quadruped => SUPPORTS[1],
+        Support::Other => SUPPORTS[2],
+    }
+}
+
+fn move_refusal_word(r: MoveRefusal) -> &'static str {
+    MOVE_REFUSALS[match r {
+        MoveRefusal::Blow => 0,
+        MoveRefusal::Recovery => 1,
+        MoveRefusal::Debt => 2,
+        MoveRefusal::FallRest => 3,
+        MoveRefusal::NotFirstTick => 4,
+        MoveRefusal::NoPace => 5,
+        MoveRefusal::Reload => 6,
+        MoveRefusal::NotEntered => 7,
+    }]
+}
+
+const MOVE_REFUSAL_LIST: [MoveRefusal; 8] = [
+    MoveRefusal::Blow,
+    MoveRefusal::Recovery,
+    MoveRefusal::Debt,
+    MoveRefusal::FallRest,
+    MoveRefusal::NotFirstTick,
+    MoveRefusal::NoPace,
+    MoveRefusal::Reload,
+    MoveRefusal::NotEntered,
+];
+
+// ---------------------------------------------------------------------------------------------------------------
+// A escrita
+
+/// O texto canônico em construção. A vírgula entre os campos e os itens sai sozinha: antes de cada um, se o texto
+/// não acaba numa abertura. Um número acima de [`MAX_SAFE`] marca o texto, que então não sai.
+#[derive(Debug, Default)]
+struct Out {
+    s: String,
+    unsafe_number: bool,
+}
+
+impl Out {
+    fn sep(&mut self) {
+        if !matches!(self.s.chars().last(), None | Some('{' | '[' | ':')) {
+            self.s.push(',');
+        }
+    }
+
+    fn open(&mut self) -> &mut Self {
+        self.sep();
+        self.s.push('{');
+        self
+    }
+
+    fn close(&mut self) -> &mut Self {
+        self.s.push('}');
+        self
+    }
+
+    fn list(&mut self) -> &mut Self {
+        self.sep();
+        self.s.push('[');
+        self
+    }
+
+    fn end(&mut self) -> &mut Self {
+        self.s.push(']');
+        self
+    }
+
+    fn key(&mut self, k: &str) -> &mut Self {
+        self.sep();
+        json::text(&mut self.s, k);
+        self.s.push(':');
+        self
+    }
+
+    fn int(&mut self, v: i64) -> &mut Self {
+        self.sep();
+        if v.unsigned_abs() > MAX_SAFE {
+            self.unsafe_number = true;
+        }
+        self.s.push_str(&v.to_string());
+        self
+    }
+
+    fn big(&mut self, v: u64) -> &mut Self {
+        self.sep();
+        if v > MAX_SAFE {
+            self.unsafe_number = true;
+        }
+        self.s.push_str(&v.to_string());
+        self
+    }
+
+    fn index(&mut self, v: usize) -> &mut Self {
+        self.big(u64::try_from(v).unwrap_or(u64::MAX))
+    }
+
+    fn word(&mut self, w: &str) -> &mut Self {
+        self.sep();
+        json::text(&mut self.s, w);
+        self
+    }
+
+    fn flag(&mut self, b: bool) -> &mut Self {
+        self.sep();
+        self.s.push_str(if b { "true" } else { "false" });
+        self
+    }
+
+    fn null(&mut self) -> &mut Self {
+        self.sep();
+        self.s.push_str("null");
+        self
+    }
+
+    fn point(&mut self, p: Point) -> &mut Self {
+        self.list()
+            .int(i64::from(p.x()))
+            .int(i64::from(p.y()))
+            .end()
+    }
+
+    fn points(&mut self, list: &[Point]) -> &mut Self {
+        self.list();
+        for q in list {
+            self.point(*q);
+        }
+        self.end()
+    }
+
+    fn dir(&mut self, d: Dir) -> &mut Self {
+        let (dx, dy) = d.components();
+        self.list().int(i64::from(dx)).int(i64::from(dy)).end()
+    }
+
+    fn done(self) -> Result<String, WireError> {
+        if self.unsafe_number {
+            Err(WireError::Unsafe)
+        } else {
+            Ok(self.s)
+        }
+    }
+}
+
+fn write_piece(o: &mut Out, p: &Piece) {
+    o.open().key("pos").point(p.pos);
+    o.key("raio").int(i64::from(p.radius));
+    o.key("direcao").dir(p.facing);
+    o.key("de_pe").flag(p.standing);
+    o.key("lado").int(i64::from(p.side));
+    o.key("fah").int(i64::from(p.overhead_lift));
+    o.key("alcance").int(i64::from(p.reach));
+    o.key("altura").int(i64::from(p.height));
+    o.key("apoio").word(support_word(p.support));
+    o.key("dono");
+    match p.owner {
+        Owner::Master => o.word("mestre"),
+        Owner::Player(m) => o.int(i64::from(m)),
+    };
+    o.key("passos")
+        .open()
+        .key("batalha")
+        .int(i64::from(p.pace.movement_cm))
+        .key("arranque")
+        .int(i64::from(p.pace.dash_cm))
+        .key("corrida")
+        .int(i64::from(p.pace.run_cm))
+        .close();
+    o.key("chaves");
+    match p.key {
+        None => o.null(),
+        Some(k) => o
+            .open()
+            .key("iniciativa")
+            .int(i64::from(k.initiative))
+            .key("raciocinio")
+            .int(i64::from(k.wits))
+            .key("prontidao")
+            .int(i64::from(k.alertness))
+            .key("destreza")
+            .int(i64::from(k.dexterity))
+            .key("d6")
+            .int(i64::from(k.roll))
+            .close(),
+    };
+    o.close();
+}
+
+fn write_action(o: &mut Out, a: &Action) {
+    let t = a.timing;
+    o.open()
+        .key("regua")
+        .list()
+        .int(i64::from(t.windup()))
+        .int(i64::from(t.blows()))
+        .int(i64::from(t.recovery()))
+        .end();
+    let (kind, flags) = match a.kind {
+        ActionKind::Strike {
+            charge,
+            jumping,
+            off_hand_guard,
+            dual,
+            ranged,
+            reload,
+        } => (
+            ACTION_KINDS[0],
+            [charge, jumping, off_hand_guard, dual, ranged, reload],
+        ),
+        ActionKind::Run => (ACTION_KINDS[1], [false; 6]),
+        ActionKind::Jump => (ACTION_KINDS[2], [false; 6]),
+    };
+    o.key("tipo").word(kind);
+    for (k, b) in STRIKE_FLAGS.iter().zip(flags) {
+        o.key(k).flag(b);
+    }
+    o.close();
+}
+
+fn write_order(o: &mut Out, order: &Order) {
+    o.open();
+    match order {
+        Order::GoTo { dest, speed, jump } => {
+            o.key("tipo").word("ir").key("destino").point(*dest);
+            o.key("passo")
+                .int(i64::from(*speed))
+                .key("salto")
+                .flag(*jump);
+        }
+        Order::GoAlong { path, speed, jump } => {
+            o.key("tipo").word("caminho").key("pontos").points(path);
+            o.key("passo")
+                .int(i64::from(*speed))
+                .key("salto")
+                .flag(*jump);
+        }
+        Order::Approach {
+            target,
+            speed,
+            jump,
+        } => {
+            o.key("tipo")
+                .word("encontro")
+                .key("alvo")
+                .int(i64::from(*target));
+            o.key("passo")
+                .int(i64::from(*speed))
+                .key("salto")
+                .flag(*jump);
+        }
+        Order::Follow { target, speed } => {
+            o.key("tipo")
+                .word("seguir")
+                .key("alvo")
+                .int(i64::from(*target));
+            o.key("passo").int(i64::from(*speed));
+        }
+    }
+    o.close();
+}
+
+/// O nome do evento no formato.
+pub fn event_name(kind: &EventKind) -> &'static str {
+    match kind {
+        EventKind::Placed { .. } => "colocada",
+        EventKind::Removed { .. } => "retirada",
+        EventKind::Moved { .. } => "movida",
+        EventKind::Repositioned { .. } => "reposicionada",
+        EventKind::Faced { .. } => "virada",
+        EventKind::Clock(_) => "relogio",
+        EventKind::Door { .. } => "porta",
+        EventKind::Entered { .. } => "entrada",
+        EventKind::Ordered { .. } => "ordem",
+        EventKind::TickClosed { .. } => "tick",
+        EventKind::Reverted { .. } => "desfeito",
+    }
+}
+
+fn write_clock(o: &mut Out, e: &ClockEvent) {
+    let piece = match e {
+        ClockEvent::Declare { piece, .. }
+        | ClockEvent::OffBeat { piece, .. }
+        | ClockEvent::Delay { piece, .. }
+        | ClockEvent::Dropped { piece }
+        | ClockEvent::GiveUp { piece }
+        | ClockEvent::NoTarget { piece }
+        | ClockEvent::Fall { piece, .. } => *piece,
+    };
+    o.key("peca").int(i64::from(piece)).key("evento");
+    match e {
+        ClockEvent::Declare { action, .. } => {
+            o.word("declarar").key("acao");
+            write_action(o, action);
+        }
+        ClockEvent::OffBeat { what, .. } => match what {
+            OffBeat::Other { ticks } => {
+                o.word("fora_de_hora").key("ticks").int(i64::from(*ticks));
+            }
+            OffBeat::Move { cm } => {
+                o.word("andar").key("cm").int(i64::from(*cm));
+            }
+            OffBeat::AreaDodge { cm } => {
+                o.word("sair_da_area").key("cm").int(i64::from(*cm));
+            }
+        },
+        ClockEvent::Delay { ticks, .. } => {
+            o.word("espelho").key("ticks").int(i64::from(*ticks));
+        }
+        ClockEvent::Dropped { .. } => {
+            o.word("limiar");
+        }
+        ClockEvent::GiveUp { .. } => {
+            o.word("desistir");
+        }
+        ClockEvent::NoTarget { .. } => {
+            o.word("sem_alvo");
+        }
+        ClockEvent::Fall { rest, .. } => {
+            o.word("queda").key("recuperacao").int(i64::from(*rest));
+        }
+    }
+}
+
+fn write_event(o: &mut Out, e: &Event) {
+    o.open()
+        .key("v")
+        .int(i64::from(e.v))
+        .key("seq")
+        .big(e.seq)
+        .key("tipo")
+        .word(event_name(&e.kind));
+    match &e.kind {
+        EventKind::Placed { piece, body } => {
+            o.key("peca").int(i64::from(*piece)).key("corpo");
+            write_piece(o, body);
+        }
+        EventKind::Removed { piece } => {
+            o.key("peca").int(i64::from(*piece));
+        }
+        EventKind::Moved { piece, path, cost } => {
+            o.key("peca").int(i64::from(*piece));
+            o.key("caminho").points(path).key("custo").big(*cost);
+        }
+        EventKind::Repositioned { piece, to } => {
+            o.key("peca")
+                .int(i64::from(*piece))
+                .key("destino")
+                .point(*to);
+        }
+        EventKind::Faced { piece, facing } => {
+            o.key("peca")
+                .int(i64::from(*piece))
+                .key("direcao")
+                .dir(*facing);
+        }
+        EventKind::Clock(c) => write_clock(o, c),
+        EventKind::Door {
+            wall,
+            state,
+            revealed,
+        } => {
+            let state = match state {
+                DoorState::Open => DOOR_STATES[0],
+                DoorState::Closed => DOOR_STATES[1],
+            };
+            o.key("muro").index(*wall).key("estado").word(state);
+            o.key("revelou").flag(*revealed);
+        }
+        EventKind::Entered { entries } => {
+            o.key("entradas").list();
+            for e in entries {
+                o.open().key("peca").int(i64::from(e.piece));
+                o.key("tick").int(i64::from(e.entry.tick));
+                o.key("degraus").int(i64::from(e.entry.steps));
+                o.key("iniciativa").int(i64::from(e.initiative));
+                o.key("d6").int(i64::from(e.roll)).close();
+            }
+            o.end();
+        }
+        EventKind::Ordered { piece, order } => {
+            o.key("peca").int(i64::from(*piece)).key("ordem");
+            write_order(o, order);
+        }
+        EventKind::TickClosed {
+            tick,
+            positions,
+            refused,
+            drops,
+        } => {
+            o.key("tick").int(i64::from(*tick)).key("posicoes").list();
+            for (id, at) in positions {
+                o.open()
+                    .key("peca")
+                    .int(i64::from(*id))
+                    .key("pos")
+                    .point(*at);
+                o.close();
+            }
+            o.end().key("recusas").list();
+            for (id, r) in refused {
+                o.open().key("peca").int(i64::from(*id));
+                o.key("motivo").word(move_refusal_word(*r)).close();
+            }
+            o.end().key("saltos").list();
+            for (id, d) in drops {
+                o.open().key("peca").int(i64::from(*id));
+                o.key("trecho").int(i64::from(d.segment));
+                o.key("beira").point(d.edge).key("pouso").point(d.land);
+                o.key("altura").int(i64::from(d.height)).close();
+            }
+            o.end();
+        }
+        EventKind::Reverted { seq } => {
+            o.key("evento").big(*seq);
+        }
+    }
+    o.close();
+}
+
+/// O evento em JSON canônico. Recusa só o número que passaria de [`MAX_SAFE`] (`Unsafe`).
+pub fn event_to_json(e: &Event) -> Result<String, WireError> {
+    let mut o = Out::default();
+    write_event(&mut o, e);
+    o.done()
+}
+
+/// O nome da intenção no formato.
+pub fn intent_name(i: &Intent) -> &'static str {
+    match i {
+        Intent::Place { .. } => "por",
+        Intent::Remove { .. } => "tirar",
+        Intent::Move { .. } => "mover",
+        Intent::Reposition { .. } => "reposicionar",
+        Intent::Face { .. } => "virar",
+        Intent::Declare { .. } => "declarar",
+        Intent::GiveUp { .. } => "desistir",
+        Intent::OffBeat { .. } => "fora_de_hora",
+        Intent::OffBeatMove { .. } => "andar_fora_de_hora",
+        Intent::Delay { .. } => "espelho",
+        Intent::Dropped { .. } => "limiar",
+        Intent::NoTarget { .. } => "sem_alvo",
+        Intent::Fall { .. } => "queda",
+        Intent::Door { .. } => "porta",
+        Intent::Initiative { .. } => "iniciativa",
+        Intent::Order { .. } => "ordem",
+        Intent::CloseTick => "fechar_tick",
+        Intent::Undo { .. } => "desfazer",
+    }
+}
+
+/// A intenção em JSON canônico, para o navegador mandar. Recusa só o número que passaria de [`MAX_SAFE`].
+pub fn intent_to_json(i: &Intent) -> Result<String, WireError> {
+    let mut o = Out::default();
+    o.open()
+        .key("v")
+        .int(i64::from(EVENT_VERSION))
+        .key("tipo")
+        .word(intent_name(i));
+    match i {
+        Intent::Place { piece, body } => {
+            o.key("peca").int(i64::from(*piece)).key("corpo");
+            write_piece(&mut o, body);
+        }
+        Intent::Remove { piece }
+        | Intent::GiveUp { piece }
+        | Intent::Dropped { piece }
+        | Intent::NoTarget { piece } => {
+            o.key("peca").int(i64::from(*piece));
+        }
+        Intent::Move {
+            piece,
+            route,
+            expect,
+        } => {
+            o.key("peca")
+                .int(i64::from(*piece))
+                .key("rota")
+                .points(route);
+            o.key("visto").point(*expect);
+        }
+        Intent::Reposition { piece, to } => {
+            o.key("peca")
+                .int(i64::from(*piece))
+                .key("destino")
+                .point(*to);
+        }
+        Intent::Face { piece, facing } => {
+            o.key("peca")
+                .int(i64::from(*piece))
+                .key("direcao")
+                .dir(*facing);
+        }
+        Intent::Declare { piece, action } => {
+            o.key("peca").int(i64::from(*piece)).key("acao");
+            write_action(&mut o, action);
+        }
+        Intent::OffBeat { piece, ticks } | Intent::Delay { piece, ticks } => {
+            o.key("peca").int(i64::from(*piece));
+            o.key("ticks").int(i64::from(*ticks));
+        }
+        Intent::OffBeatMove {
+            piece,
+            route,
+            expect,
+            area,
+        } => {
+            o.key("peca")
+                .int(i64::from(*piece))
+                .key("rota")
+                .points(route);
+            o.key("visto").point(*expect).key("area").flag(*area);
+        }
+        Intent::Fall { piece, rest } => {
+            o.key("peca").int(i64::from(*piece));
+            o.key("recuperacao").int(i64::from(*rest));
+        }
+        Intent::Door {
+            piece,
+            wall,
+            action,
+        } => {
+            o.key("peca");
+            match piece {
+                Some(id) => o.int(i64::from(*id)),
+                None => o.null(),
+            };
+            let action = match action {
+                DoorAction::Open => DOOR_ACTIONS[0],
+                DoorAction::Close => DOOR_ACTIONS[1],
+                DoorAction::Reveal => DOOR_ACTIONS[2],
+            };
+            o.key("muro").index(*wall).key("acao").word(action);
+        }
+        Intent::Initiative { rolls } => {
+            o.key("rolagens").list();
+            for &(piece, initiative, roll) in rolls {
+                o.open().key("peca").int(i64::from(piece));
+                o.key("iniciativa").int(i64::from(initiative));
+                o.key("d6").int(i64::from(roll)).close();
+            }
+            o.end();
+        }
+        Intent::Order { piece, order } => {
+            o.key("peca").int(i64::from(*piece)).key("ordem");
+            write_order(&mut o, order);
+        }
+        Intent::CloseTick => {}
+        Intent::Undo { seq } => {
+            o.key("evento").big(*seq);
+        }
+    }
+    o.close();
+    o.done()
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// A leitura
+
+/// Os campos de um objeto, conferidos contra a lista do formato.
+struct Fields<'a>(&'a [(String, Json)]);
+
+impl<'a> Fields<'a> {
+    fn of(
+        v: &'a Json,
+        within: &'static str,
+        head: &[&str],
+        rest: &[&str],
+    ) -> Result<Self, WireError> {
+        let Json::Object(list) = v else {
+            return Err(WireError::WrongType(within));
+        };
+        if list
+            .iter()
+            .any(|(k, _)| !head.contains(&k.as_str()) && !rest.contains(&k.as_str()))
+        {
+            return Err(WireError::UnknownField(within));
+        }
+        Ok(Self(list))
+    }
+
+    fn get(&self, key: &'static str) -> Result<&'a Json, WireError> {
+        self.0
+            .iter()
+            .find(|(k, _)| k == key)
+            .map(|(_, v)| v)
+            .ok_or(WireError::MissingField(key))
+    }
+
+    fn int(&self, key: &'static str, lo: i64, hi: i64) -> Result<i64, WireError> {
+        int_of(self.get(key)?, key, lo, hi)
+    }
+
+    fn i32(&self, key: &'static str) -> Result<i32, WireError> {
+        i32_of(self.get(key)?, key)
+    }
+
+    fn u32(&self, key: &'static str) -> Result<u32, WireError> {
+        u32_of(self.get(key)?, key)
+    }
+
+    fn u8(&self, key: &'static str) -> Result<u8, WireError> {
+        let n = self.int(key, 0, i64::from(u8::MAX))?;
+        u8::try_from(n).map_err(|_| WireError::OutOfRange(key))
+    }
+
+    fn big(&self, key: &'static str) -> Result<u64, WireError> {
+        let n = self.int(key, 0, i64::try_from(MAX_SAFE).unwrap_or(i64::MAX))?;
+        u64::try_from(n).map_err(|_| WireError::OutOfRange(key))
+    }
+
+    fn flag(&self, key: &'static str) -> Result<bool, WireError> {
+        match self.get(key)? {
+            Json::Bool(b) => Ok(*b),
+            _ => Err(WireError::WrongType(key)),
+        }
+    }
+
+    fn word(&self, key: &'static str, words: &[&str]) -> Result<usize, WireError> {
+        word_of(self.get(key)?, key, words)
+    }
+
+    fn list(&self, key: &'static str) -> Result<&'a [Json], WireError> {
+        match self.get(key)? {
+            Json::List(items) => Ok(items),
+            _ => Err(WireError::WrongType(key)),
+        }
+    }
+
+    fn point(&self, key: &'static str) -> Result<Point, WireError> {
+        point_of(self.get(key)?, key)
+    }
+
+    fn points(&self, key: &'static str) -> Result<Vec<Point>, WireError> {
+        let mut out = Vec::new();
+        for q in self.list(key)? {
+            out.push(point_of(q, key)?);
+        }
+        Ok(out)
+    }
+
+    fn dir(&self, key: &'static str) -> Result<Dir, WireError> {
+        let [dx, dy] = pair(self.get(key)?, key)?;
+        let d = Dir::new(dx, dy).map_err(|_| WireError::BadValue(key))?;
+        // a direção vem reduzida: outro vetor da mesma direção daria outro texto para o mesmo evento
+        if d.components() == (dx, dy) {
+            Ok(d)
+        } else {
+            Err(WireError::BadValue(key))
+        }
+    }
+}
+
+fn int_of(v: &Json, key: &'static str, lo: i64, hi: i64) -> Result<i64, WireError> {
+    let Json::Int(n) = v else {
+        return Err(WireError::WrongType(key));
+    };
+    // fora de ±(2^53 − 1), o número não chegaria inteiro ao JavaScript, mesmo que caiba no campo
+    if (lo..=hi).contains(n) && n.unsigned_abs() <= MAX_SAFE {
+        Ok(*n)
+    } else {
+        Err(WireError::OutOfRange(key))
+    }
+}
+
+fn i32_of(v: &Json, key: &'static str) -> Result<i32, WireError> {
+    let n = int_of(v, key, i64::from(i32::MIN), i64::from(i32::MAX))?;
+    i32::try_from(n).map_err(|_| WireError::OutOfRange(key))
+}
+
+fn u32_of(v: &Json, key: &'static str) -> Result<u32, WireError> {
+    let n = int_of(v, key, 0, i64::from(u32::MAX))?;
+    u32::try_from(n).map_err(|_| WireError::OutOfRange(key))
+}
+
+fn word_of(v: &Json, key: &'static str, words: &[&str]) -> Result<usize, WireError> {
+    let Json::Str(s) = v else {
+        return Err(WireError::WrongType(key));
+    };
+    words
+        .iter()
+        .position(|w| w == s)
+        .ok_or(WireError::BadValue(key))
+}
+
+fn pair(v: &Json, key: &'static str) -> Result<[i32; 2], WireError> {
+    let Json::List(xy) = v else {
+        return Err(WireError::WrongType(key));
+    };
+    let [x, y] = xy.as_slice() else {
+        return Err(WireError::WrongType(key));
+    };
+    Ok([i32_of(x, key)?, i32_of(y, key)?])
+}
+
+fn point_of(v: &Json, key: &'static str) -> Result<Point, WireError> {
+    let [x, y] = pair(v, key)?;
+    Point::new(x, y).map_err(|_| WireError::OutOfRange(key))
+}
+
+/// O texto do campo `key`, se houver, para escolher a lista de campos antes de conferir o objeto.
+fn peek<'a>(v: &'a Json, key: &str) -> Option<&'a str> {
+    let Json::Object(list) = v else {
+        return None;
+    };
+    list.iter().find_map(|(k, v)| match v {
+        Json::Str(s) if k == key => Some(s.as_str()),
+        _ => None,
+    })
+}
+
+/// O envelope: o objeto, o `v` igual a 1 e o `tipo`, entre os nomes dados.
+fn head<'a>(v: &'a Json, within: &'static str, names: &[&str]) -> Result<&'a str, WireError> {
+    let Json::Object(list) = v else {
+        return Err(WireError::WrongType(within));
+    };
+    match list.iter().find(|(k, _)| k == "v") {
+        None => return Err(WireError::MissingField("v")),
+        Some((_, Json::Int(n))) if *n == i64::from(EVENT_VERSION) => {}
+        Some((_, Json::Int(_))) => return Err(WireError::Version),
+        Some(_) => return Err(WireError::WrongType("v")),
+    }
+    match list.iter().find(|(k, _)| k == "tipo") {
+        None => Err(WireError::MissingField("tipo")),
+        Some((_, Json::Str(s))) if names.contains(&s.as_str()) => Ok(s.as_str()),
+        Some((_, Json::Str(_))) => Err(WireError::BadValue("tipo")),
+        Some(_) => Err(WireError::WrongType("tipo")),
+    }
+}
+
+fn read_piece(v: &Json) -> Result<Piece, WireError> {
+    let f = Fields::of(
+        v,
+        "corpo",
+        &[
+            "pos", "raio", "direcao", "de_pe", "lado", "fah", "alcance", "altura", "apoio", "dono",
+            "passos", "chaves",
+        ],
+        &[],
+    )?;
+    let support = match f.word("apoio", &SUPPORTS)? {
+        0 => Support::Biped,
+        1 => Support::Quadruped,
+        _ => Support::Other,
+    };
+    let owner = match f.get("dono")? {
+        Json::Str(s) if s == "mestre" => Owner::Master,
+        Json::Str(_) => return Err(WireError::BadValue("dono")),
+        n @ Json::Int(_) => Owner::Player(u32_of(n, "dono")?),
+        _ => return Err(WireError::WrongType("dono")),
+    };
+    let p = Fields::of(
+        f.get("passos")?,
+        "passos",
+        &["batalha", "arranque", "corrida"],
+        &[],
+    )?;
+    let pace = Pace {
+        movement_cm: p.i32("batalha")?,
+        dash_cm: p.i32("arranque")?,
+        run_cm: p.i32("corrida")?,
+    };
+    let key = match f.get("chaves")? {
+        Json::Null => None,
+        k => {
+            let k = Fields::of(
+                k,
+                "chaves",
+                &["iniciativa", "raciocinio", "prontidao", "destreza", "d6"],
+                &[],
+            )?;
+            Some(DeclareKey {
+                initiative: k.i32("iniciativa")?,
+                wits: k.i32("raciocinio")?,
+                alertness: k.i32("prontidao")?,
+                dexterity: k.i32("destreza")?,
+                roll: k.u8("d6")?,
+            })
+        }
+    };
+    Ok(Piece {
+        pos: f.point("pos")?,
+        radius: f.i32("raio")?,
+        facing: f.dir("direcao")?,
+        standing: f.flag("de_pe")?,
+        side: f.u32("lado")?,
+        overhead_lift: f.u32("fah")?,
+        reach: f.i32("alcance")?,
+        height: f.i32("altura")?,
+        support,
+        owner,
+        pace,
+        key,
+    })
+}
+
+fn read_action(v: &Json) -> Result<Action, WireError> {
+    let f = Fields::of(v, "acao", &["regua", "tipo"], &STRIKE_FLAGS)?;
+    let Json::List(r) = f.get("regua")? else {
+        return Err(WireError::WrongType("regua"));
+    };
+    let [w, b, rc] = r.as_slice() else {
+        return Err(WireError::WrongType("regua"));
+    };
+    let timing = Timing::new(
+        u32_of(w, "regua")?,
+        u32_of(b, "regua")?,
+        u32_of(rc, "regua")?,
+    )
+    .map_err(|_| WireError::BadValue("regua"))?;
+    let mut flags = [false; 6];
+    for (slot, k) in flags.iter_mut().zip(STRIKE_FLAGS) {
+        *slot = f.flag(k)?;
+    }
+    let [charge, jumping, off_hand_guard, dual, ranged, reload] = flags;
+    let kind = match f.word("tipo", &ACTION_KINDS)? {
+        0 => ActionKind::Strike {
+            charge,
+            jumping,
+            off_hand_guard,
+            dual,
+            ranged,
+            reload,
+        },
+        // fora do ataque, os seis sinais são falsos: outro valor daria outro texto para a mesma ação
+        _ if flags.contains(&true) => return Err(WireError::BadValue("acao")),
+        1 => ActionKind::Run,
+        _ => ActionKind::Jump,
+    };
+    Ok(Action { timing, kind })
+}
+
+fn read_order(v: &Json) -> Result<Order, WireError> {
+    let kinds = ["ir", "caminho", "encontro", "seguir"];
+    let keys: &[&str] = match peek(v, "tipo") {
+        Some("ir") => &["destino", "passo", "salto"],
+        Some("caminho") => &["pontos", "passo", "salto"],
+        Some("encontro") => &["alvo", "passo", "salto"],
+        Some("seguir") => &["alvo", "passo"],
+        _ => &[],
+    };
+    let f = Fields::of(v, "ordem", &["tipo"], keys)?;
+    Ok(match f.word("tipo", &kinds)? {
+        0 => Order::GoTo {
+            dest: f.point("destino")?,
+            speed: f.i32("passo")?,
+            jump: f.flag("salto")?,
+        },
+        1 => Order::GoAlong {
+            path: f.points("pontos")?,
+            speed: f.i32("passo")?,
+            jump: f.flag("salto")?,
+        },
+        2 => Order::Approach {
+            target: f.u32("alvo")?,
+            speed: f.i32("passo")?,
+            jump: f.flag("salto")?,
+        },
+        _ => Order::Follow {
+            target: f.u32("alvo")?,
+            speed: f.i32("passo")?,
+        },
+    })
+}
+
+const EVENT_NAMES: [&str; 11] = [
+    "colocada",
+    "retirada",
+    "movida",
+    "reposicionada",
+    "virada",
+    "relogio",
+    "porta",
+    "entrada",
+    "ordem",
+    "tick",
+    "desfeito",
+];
+
+const CLOCK_NAMES: [&str; 9] = [
+    "declarar",
+    "desistir",
+    "fora_de_hora",
+    "andar",
+    "sair_da_area",
+    "espelho",
+    "limiar",
+    "sem_alvo",
+    "queda",
+];
+
+fn read_clock(v: &Json, envelope: &[&str]) -> Result<ClockEvent, WireError> {
+    let extra: &[&str] = match peek(v, "evento") {
+        Some("declarar") => &["peca", "evento", "acao"],
+        Some("fora_de_hora" | "espelho") => &["peca", "evento", "ticks"],
+        Some("andar" | "sair_da_area") => &["peca", "evento", "cm"],
+        Some("queda") => &["peca", "evento", "recuperacao"],
+        _ => &["peca", "evento"],
+    };
+    let f = Fields::of(v, "relogio", envelope, extra)?;
+    let piece = f.u32("peca")?;
+    Ok(match CLOCK_NAMES[f.word("evento", &CLOCK_NAMES)?] {
+        "declarar" => ClockEvent::Declare {
+            piece,
+            action: read_action(f.get("acao")?)?,
+        },
+        "desistir" => ClockEvent::GiveUp { piece },
+        "fora_de_hora" => ClockEvent::OffBeat {
+            piece,
+            what: OffBeat::Other {
+                ticks: f.u32("ticks")?,
+            },
+        },
+        "andar" => ClockEvent::OffBeat {
+            piece,
+            what: OffBeat::Move { cm: f.i32("cm")? },
+        },
+        "sair_da_area" => ClockEvent::OffBeat {
+            piece,
+            what: OffBeat::AreaDodge { cm: f.i32("cm")? },
+        },
+        "espelho" => ClockEvent::Delay {
+            piece,
+            ticks: f.u32("ticks")?,
+        },
+        "limiar" => ClockEvent::Dropped { piece },
+        "sem_alvo" => ClockEvent::NoTarget { piece },
+        _ => ClockEvent::Fall {
+            piece,
+            rest: f.u32("recuperacao")?,
+        },
+    })
+}
+
+fn event_from(v: &Json) -> Result<Event, WireError> {
+    let name = head(v, "evento", &EVENT_NAMES)?;
+    const ENVELOPE: [&str; 3] = ["v", "seq", "tipo"];
+    let keys: &[&str] = match name {
+        "colocada" => &["peca", "corpo"],
+        "retirada" => &["peca"],
+        "movida" => &["peca", "caminho", "custo"],
+        "reposicionada" => &["peca", "destino"],
+        "virada" => &["peca", "direcao"],
+        "porta" => &["muro", "estado", "revelou"],
+        "entrada" => &["entradas"],
+        "ordem" => &["peca", "ordem"],
+        "tick" => &["tick", "posicoes", "recusas", "saltos"],
+        "desfeito" => &["evento"],
+        _ => &[],
+    };
+    let kind = if name == "relogio" {
+        EventKind::Clock(read_clock(v, &ENVELOPE)?)
+    } else {
+        let f = Fields::of(v, "evento", &ENVELOPE, keys)?;
+        match name {
+            "colocada" => EventKind::Placed {
+                piece: f.u32("peca")?,
+                body: read_piece(f.get("corpo")?)?,
+            },
+            "retirada" => EventKind::Removed {
+                piece: f.u32("peca")?,
+            },
+            "movida" => EventKind::Moved {
+                piece: f.u32("peca")?,
+                path: f.points("caminho")?,
+                cost: f.big("custo")?,
+            },
+            "reposicionada" => EventKind::Repositioned {
+                piece: f.u32("peca")?,
+                to: f.point("destino")?,
+            },
+            "virada" => EventKind::Faced {
+                piece: f.u32("peca")?,
+                facing: f.dir("direcao")?,
+            },
+            "porta" => EventKind::Door {
+                wall: wall(&f)?,
+                state: if f.word("estado", &DOOR_STATES)? == 0 {
+                    DoorState::Open
+                } else {
+                    DoorState::Closed
+                },
+                revealed: f.flag("revelou")?,
+            },
+            "entrada" => {
+                let mut entries = Vec::new();
+                for e in f.list("entradas")? {
+                    let g = Fields::of(
+                        e,
+                        "entrada",
+                        &["peca", "tick", "degraus", "iniciativa", "d6"],
+                        &[],
+                    )?;
+                    entries.push(Entering {
+                        piece: g.u32("peca")?,
+                        entry: Entry {
+                            tick: g.u32("tick")?,
+                            steps: g.u32("degraus")?,
+                        },
+                        initiative: g.i32("iniciativa")?,
+                        roll: g.u8("d6")?,
+                    });
+                }
+                EventKind::Entered { entries }
+            }
+            "ordem" => EventKind::Ordered {
+                piece: f.u32("peca")?,
+                order: read_order(f.get("ordem")?)?,
+            },
+            "tick" => read_tick(&f)?,
+            _ => EventKind::Reverted {
+                seq: f.big("evento")?,
+            },
+        }
+    };
+    let seq = seq_of(v)?;
+    Ok(Event {
+        v: EVENT_VERSION,
+        seq,
+        kind,
+    })
+}
+
+fn seq_of(v: &Json) -> Result<u64, WireError> {
+    let Json::Object(list) = v else {
+        return Err(WireError::WrongType("evento"));
+    };
+    let s = list
+        .iter()
+        .find(|(k, _)| k == "seq")
+        .map(|(_, v)| v)
+        .ok_or(WireError::MissingField("seq"))?;
+    let n = int_of(s, "seq", 0, i64::try_from(MAX_SAFE).unwrap_or(i64::MAX))?;
+    u64::try_from(n).map_err(|_| WireError::OutOfRange("seq"))
+}
+
+fn wall(f: &Fields<'_>) -> Result<usize, WireError> {
+    usize::try_from(f.u32("muro")?).map_err(|_| WireError::OutOfRange("muro"))
+}
+
+fn read_tick(f: &Fields<'_>) -> Result<EventKind, WireError> {
+    let mut positions = Vec::new();
+    for e in f.list("posicoes")? {
+        let g = Fields::of(e, "posicao", &["peca", "pos"], &[])?;
+        positions.push((g.u32("peca")?, g.point("pos")?));
+    }
+    let mut refused = Vec::new();
+    for e in f.list("recusas")? {
+        let g = Fields::of(e, "recusa", &["peca", "motivo"], &[])?;
+        let r = MOVE_REFUSAL_LIST[g.word("motivo", &MOVE_REFUSALS)?];
+        refused.push((g.u32("peca")?, r));
+    }
+    let mut drops = Vec::new();
+    for e in f.list("saltos")? {
+        let g = Fields::of(
+            e,
+            "salto",
+            &["peca", "trecho", "beira", "pouso", "altura"],
+            &[],
+        )?;
+        drops.push((
+            g.u32("peca")?,
+            JumpDown {
+                segment: g.u32("trecho")?,
+                edge: g.point("beira")?,
+                land: g.point("pouso")?,
+                height: g.i32("altura")?,
+            },
+        ));
+    }
+    Ok(EventKind::TickClosed {
+        tick: f.u32("tick")?,
+        positions,
+        refused,
+        drops,
+    })
+}
+
+/// Lê um evento, com até [`MAX_JSON_BYTES`].
+pub fn event_from_json(text: &str) -> Result<Event, WireError> {
+    event_from(&json::parse_strict(text, MAX_JSON_BYTES)?)
+}
+
+/// Lê a lista do histórico, evento por evento (cada um sai do JSON antes do seguinte): até
+/// [`MAX_LOG_EVENTS`] eventos, [`MAX_LOG_BYTES`] no total e [`MAX_JSON_BYTES`] cada um.
+pub fn log_from_json(text: &str) -> Result<Vec<Event>, WireError> {
+    let mut out = Vec::new();
+    json::each(text, MAX_LOG_BYTES, |v, n| {
+        if n > MAX_JSON_BYTES {
+            return Err(WireError::TooLarge);
+        }
+        if out.len() == MAX_LOG_EVENTS {
+            return Err(WireError::TooManyEvents);
+        }
+        out.push(event_from(&v)?);
+        Ok(())
+    })?;
+    Ok(out)
+}
+
+const INTENT_NAMES: [&str; 18] = [
+    "por",
+    "tirar",
+    "mover",
+    "reposicionar",
+    "virar",
+    "declarar",
+    "desistir",
+    "fora_de_hora",
+    "andar_fora_de_hora",
+    "espelho",
+    "limiar",
+    "sem_alvo",
+    "queda",
+    "porta",
+    "iniciativa",
+    "ordem",
+    "fechar_tick",
+    "desfazer",
+];
+
+/// Lê uma intenção, com até [`MAX_JSON_BYTES`].
+pub fn intent_from_json(text: &str) -> Result<Intent, WireError> {
+    let v = json::parse_strict(text, MAX_JSON_BYTES)?;
+    let name = head(&v, "intencao", &INTENT_NAMES)?;
+    let keys: &[&str] = match name {
+        "por" => &["peca", "corpo"],
+        "mover" => &["peca", "rota", "visto"],
+        "reposicionar" => &["peca", "destino"],
+        "virar" => &["peca", "direcao"],
+        "declarar" => &["peca", "acao"],
+        "fora_de_hora" | "espelho" => &["peca", "ticks"],
+        "andar_fora_de_hora" => &["peca", "rota", "visto", "area"],
+        "queda" => &["peca", "recuperacao"],
+        "porta" => &["peca", "muro", "acao"],
+        "iniciativa" => &["rolagens"],
+        "ordem" => &["peca", "ordem"],
+        "fechar_tick" => &[],
+        "desfazer" => &["evento"],
+        _ => &["peca"],
+    };
+    let f = Fields::of(&v, "intencao", &["v", "tipo"], keys)?;
+    Ok(match name {
+        "por" => Intent::Place {
+            piece: f.u32("peca")?,
+            body: read_piece(f.get("corpo")?)?,
+        },
+        "tirar" => Intent::Remove {
+            piece: f.u32("peca")?,
+        },
+        "mover" => Intent::Move {
+            piece: f.u32("peca")?,
+            route: f.points("rota")?,
+            expect: f.point("visto")?,
+        },
+        "reposicionar" => Intent::Reposition {
+            piece: f.u32("peca")?,
+            to: f.point("destino")?,
+        },
+        "virar" => Intent::Face {
+            piece: f.u32("peca")?,
+            facing: f.dir("direcao")?,
+        },
+        "declarar" => Intent::Declare {
+            piece: f.u32("peca")?,
+            action: read_action(f.get("acao")?)?,
+        },
+        "desistir" => Intent::GiveUp {
+            piece: f.u32("peca")?,
+        },
+        "fora_de_hora" => Intent::OffBeat {
+            piece: f.u32("peca")?,
+            ticks: f.u32("ticks")?,
+        },
+        "andar_fora_de_hora" => Intent::OffBeatMove {
+            piece: f.u32("peca")?,
+            route: f.points("rota")?,
+            expect: f.point("visto")?,
+            area: f.flag("area")?,
+        },
+        "espelho" => Intent::Delay {
+            piece: f.u32("peca")?,
+            ticks: f.u32("ticks")?,
+        },
+        "limiar" => Intent::Dropped {
+            piece: f.u32("peca")?,
+        },
+        "sem_alvo" => Intent::NoTarget {
+            piece: f.u32("peca")?,
+        },
+        "queda" => Intent::Fall {
+            piece: f.u32("peca")?,
+            rest: f.u32("recuperacao")?,
+        },
+        "porta" => Intent::Door {
+            piece: match f.get("peca")? {
+                Json::Null => None,
+                n => Some(u32_of(n, "peca")?),
+            },
+            wall: wall(&f)?,
+            action: match f.word("acao", &DOOR_ACTIONS)? {
+                0 => DoorAction::Open,
+                1 => DoorAction::Close,
+                _ => DoorAction::Reveal,
+            },
+        },
+        "iniciativa" => {
+            let mut rolls = Vec::new();
+            for r in f.list("rolagens")? {
+                let g = Fields::of(r, "rolagem", &["peca", "iniciativa", "d6"], &[])?;
+                rolls.push((g.u32("peca")?, g.i32("iniciativa")?, g.u8("d6")?));
+            }
+            Intent::Initiative { rolls }
+        }
+        "ordem" => Intent::Order {
+            piece: f.u32("peca")?,
+            order: read_order(f.get("ordem")?)?,
+        },
+        "fechar_tick" => Intent::CloseTick,
+        _ => Intent::Undo {
+            seq: f.big("evento")?,
+        },
+    })
+}
+
+/// O papel em texto: `mestre`, ou `jogador:N` com o número do membro (sem espaço, sem sinal, sem zero à
+/// esquerda, exceto o próprio 0, e dentro do `u32`). O servidor o monta do JWT.
+pub fn role_from_text(t: &str) -> Option<Role> {
+    if t == "mestre" {
+        return Some(Role::Master);
+    }
+    let n = t.strip_prefix("jogador:")?;
+    let digits = !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit());
+    if !digits || (n.len() > 1 && n.starts_with('0')) {
+        return None;
+    }
+    n.parse::<u32>().ok().map(Role::Player)
+}
+
+/// O papel em texto ([`role_from_text`]).
+pub fn role_to_text(r: Role) -> String {
+    match r {
+        Role::Master => "mestre".to_string(),
+        Role::Player(m) => format!("jogador:{m}"),
+    }
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Os códigos das recusas e dos erros
+
+fn clock_code(r: ClockRefusal) -> &'static str {
+    match r {
+        ClockRefusal::UnknownPiece => "fora_do_relogio",
+        ClockRefusal::Busy(_) => "ocupada",
+        ClockRefusal::AttackAfterGiveUp => "ataque_depois_de_desistir",
+        ClockRefusal::WindupDoesNotReact => "preparo_nao_reage",
+        ClockRefusal::BeforeFirstAction => "antes_da_primeira_acao",
+        ClockRefusal::OneOffBeatPerAction => "uma_fora_de_hora_por_acao",
+        ClockRefusal::NoOffBeatNow(_) => "sem_fora_de_hora_agora",
+        ClockRefusal::NoAction => "sem_acao",
+        ClockRefusal::NotEntered => "nao_entrou",
+        ClockRefusal::NotDelayable(_) => "nao_atrasa",
+        ClockRefusal::PastTheWindup(_) => "depois_do_preparo",
+        ClockRefusal::BetweenBlows => "entre_golpes",
+        ClockRefusal::JumpCannotStop => "salto_nao_para",
+        ClockRefusal::OnlyInPgr => "so_no_pgr",
+        ClockRefusal::NotInBlow(_) => "fora_do_golpe",
+        ClockRefusal::NoTicks => "sem_ticks",
+        ClockRefusal::TooLong => "longa_demais",
+        ClockRefusal::ChargeNeedsMelee => "investida_corpo_a_corpo",
+    }
+}
+
+fn door_code(r: DoorRefusal) -> &'static str {
+    match r {
+        DoorRefusal::NotAnOpening => "nao_e_abertura",
+        DoorRefusal::MasterOpens => "so_o_mestre_abre",
+        DoorRefusal::AlreadyOpen => "ja_aberta",
+        DoorRefusal::AlreadyClosed => "ja_fechada",
+        DoorRefusal::MasterReveals => "so_o_mestre_revela",
+        DoorRefusal::NotSecret => "nao_e_secreta",
+        DoorRefusal::AlreadyRevealed => "ja_revelada",
+    }
+}
+
+/// O código estável da recusa, em português com sublinhado. A peça de outro e a que não existe dão o mesmo
+/// código para o jogador (`nao_e_sua`), e a porta secreta escondida o do muro comum, na porta
+/// (`porta_nao_e_abertura`) e no caminho (`bloqueado`).
+pub fn refusal_code(r: &Refusal) -> String {
+    let plain = match r {
+        Refusal::Clock(c) => return format!("relogio_{}", clock_code(*c)),
+        Refusal::Door(d) => return format!("porta_{}", door_code(*d)),
+        Refusal::Move(m) => return format!("passo_{}", move_refusal_word(*m)),
+        Refusal::MapMismatch => "mapa_errado",
+        Refusal::MasterOnly => "so_mestre",
+        Refusal::NotYours => "nao_e_sua",
+        Refusal::UnknownPiece => "peca_desconhecida",
+        Refusal::Taken => "numero_ocupado",
+        Refusal::TooMany => "tabuleiro_cheio",
+        Refusal::BadPiece => "peca_invalida",
+        Refusal::Occupied => "lugar_ocupado",
+        Refusal::Moved => "peca_saiu_do_lugar",
+        Refusal::BadRoute => "rota_invalida",
+        Refusal::InCombat => "na_luta",
+        Refusal::Blocked { .. } => "bloqueado",
+        Refusal::Climb(_) => "subida",
+        Refusal::TooLong => "longo_demais",
+        Refusal::Reach => "nao_alcanca",
+        Refusal::NeedsPiece => "sem_peca",
+        Refusal::Overflow => "fim_da_numeracao",
+        Refusal::AlreadyIn => "ja_na_luta",
+        Refusal::Repeated => "repetida",
+        Refusal::BadRoll => "rolagem_invalida",
+        Refusal::BadOrder => "ordem_invalida",
+        Refusal::NeedsHistory => "pede_historico",
+        Refusal::BadHistory => "historico_quebrado",
+        Refusal::OlderBase => "base_antiga",
+        Refusal::NothingToUndo => "nada_a_desfazer",
+        Refusal::NotLast => "nao_e_o_ultimo",
+        Refusal::UndoUndo => "desfazer_desfeito",
+    };
+    plain.to_string()
+}
+
+/// O código estável do erro de aplicar.
+pub fn apply_code(e: ApplyError) -> &'static str {
+    match e {
+        ApplyError::Version => "versao",
+        ApplyError::Seq => "fora_de_ordem",
+        ApplyError::MapMismatch => "mapa_errado",
+        ApplyError::Mismatch => "nao_casa",
+        ApplyError::NeedsHistory => "pede_historico",
+        ApplyError::OlderBase => "base_antiga",
+    }
+}
+
+fn board_code(e: BoardError) -> &'static str {
+    match e {
+        BoardError::MapMismatch => "mapa_errado",
+        _ => "instantaneo_invalido",
+    }
+}
+
+fn wire_code(e: WireError) -> &'static str {
+    match e {
+        WireError::Unsafe => "numero_grande",
+        _ => "json_invalido",
+    }
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// As chamadas
+
+/// Uma falha das chamadas: a chave da resposta (`recusa` ou `erro`), o código e a frase.
+#[derive(Debug)]
+struct Fail {
+    code: String,
+    phrase: String,
+}
+
+impl Fail {
+    fn new(code: &str, phrase: impl fmt::Display) -> Self {
+        Self {
+            code: code.to_string(),
+            phrase: phrase.to_string(),
+        }
+    }
+
+    fn json(&self, key: &str) -> String {
+        let mut o = Out::default();
+        o.open()
+            .key(key)
+            .word(&self.code)
+            .key("frase")
+            .word(&self.phrase);
+        o.close();
+        o.s
+    }
+}
+
+impl From<WireError> for Fail {
+    fn from(e: WireError) -> Self {
+        Self::new(wire_code(e), e)
+    }
+}
+
+impl From<BoardError> for Fail {
+    fn from(e: BoardError) -> Self {
+        Self::new(board_code(e), e)
+    }
+}
+
+impl From<Refusal> for Fail {
+    fn from(r: Refusal) -> Self {
+        Self::new(&refusal_code(&r), r)
+    }
+}
+
+impl From<ApplyError> for Fail {
+    fn from(e: ApplyError) -> Self {
+        Self::new(apply_code(e), e)
+    }
+}
+
+fn read_map(map_json: &str) -> Result<Map, Fail> {
+    Map::from_json(map_json).map_err(|e| Fail::new("mapa_invalido", e))
+}
+
+fn read_role(role: &str) -> Result<Role, Fail> {
+    role_from_text(role).ok_or_else(|| {
+        Fail::new(
+            "papel_invalido",
+            "o papel é mestre ou jogador: com o número do membro",
+        )
+    })
+}
+
+const B64: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+
+/// Os bytes em base64 padrão, com `=` no fim.
+pub fn base64(bytes: &[u8]) -> String {
+    let mut out = String::with_capacity(bytes.len().div_ceil(3) * 4);
+    for c in bytes.chunks(3) {
+        let n = c
+            .iter()
+            .enumerate()
+            .fold(0_u32, |n, (i, &b)| n | (u32::from(b) << (16 - 8 * i)));
+        for i in 0..4 {
+            if i <= c.len() {
+                out.push(char::from(B64[((n >> (18 - 6 * i)) & 63) as usize]));
+            } else {
+                out.push('=');
+            }
+        }
+    }
+    out
+}
+
+/// O hash do estado em 16 dígitos hexadecimais minúsculos (o `u64` não cabe no número do JavaScript).
+pub fn hash_text(b: &Board) -> String {
+    format!("{:016x}", b.hash())
+}
+
+/// Escreve o `hash` e o `instantaneo` do estado no objeto aberto.
+fn write_state(o: &mut Out, b: &Board) -> Result<(), Fail> {
+    let bytes = b.encode()?;
+    o.key("hash").word(&hash_text(b));
+    o.key("instantaneo").word(&base64(&bytes));
+    Ok(())
+}
+
+fn finish(o: Out) -> Result<String, Fail> {
+    o.done().map_err(Fail::from)
+}
+
+/// O combate novo no mapa: `system` é `pgr` ou `simplificado`. Devolve `{"hash","instantaneo"}`, ou
+/// `{"recusa","frase"}`.
+pub fn new_combat(map_json: &str, system: &str) -> String {
+    let run = || -> Result<String, Fail> {
+        let map = read_map(map_json)?;
+        let mode = match system {
+            "pgr" => Mode::Pgr,
+            "simplificado" => Mode::Simplified,
+            _ => {
+                return Err(Fail::new(
+                    "sistema_invalido",
+                    "o sistema é pgr ou simplificado",
+                ));
+            }
+        };
+        let mut o = Out::default();
+        o.open();
+        write_state(&mut o, &Board::new(&map, mode))?;
+        o.close();
+        finish(o)
+    };
+    run().unwrap_or_else(|f| f.json("recusa"))
+}
+
+/// A intenção de quem pede (`role`, [`role_from_text`]) no estado do instantâneo: valida, aplica e devolve
+/// `{"eventos":[...],"hash","instantaneo"}`, com os eventos novos e o estado depois deles, ou
+/// `{"recusa","frase"}`. A intenção `desfazer` vai por [`undo`].
+pub fn intent(snapshot: &[u8], map_json: &str, role: &str, intent_json: &str) -> String {
+    let run = || -> Result<String, Fail> {
+        let role = read_role(role)?;
+        let map = read_map(map_json)?;
+        let mut board = Board::read(snapshot, &map)?;
+        let intent = intent_from_json(intent_json)?;
+        let events = super::validate(&board, &map, role, &intent)?;
+        let mut o = Out::default();
+        o.open().key("eventos").list();
+        for e in &events {
+            write_event(&mut o, e);
+            super::apply(&mut board, &map, e)?;
+        }
+        o.end();
+        write_state(&mut o, &board)?;
+        o.close();
+        finish(o)
+    };
+    run().unwrap_or_else(|f| f.json("recusa"))
+}
+
+/// O Mestre desfaz o evento `seq` (o último que ainda vale): `base` é o instantâneo do começo de um Tick, ou o do
+/// combate novo, e `log_json` a lista dos eventos depois dele ([`log_from_json`]). Devolve
+/// `{"eventos":[desfeito],"hash","instantaneo"}`, ou `{"recusa","frase"}`.
+pub fn undo(base: &[u8], map_json: &str, role: &str, log_json: &str, seq: u64) -> String {
+    let run = || -> Result<String, Fail> {
+        let role = read_role(role)?;
+        let map = read_map(map_json)?;
+        let base = Board::read(base, &map)?;
+        let log = log_from_json(log_json)?;
+        let (event, board) = super::undo(&base, &map, role, &log, seq)?;
+        let mut o = Out::default();
+        o.open().key("eventos").list();
+        write_event(&mut o, &event);
+        o.end();
+        write_state(&mut o, &board)?;
+        o.close();
+        finish(o)
+    };
+    run().unwrap_or_else(|f| f.json("recusa"))
+}
+
+/// Refaz o estado a partir do `base` com a lista dos eventos depois dele, pulando os desfeitos: para quando o
+/// instantâneo gravado não bate com o último `seq`. Devolve `{"hash","instantaneo"}`, ou `{"erro","frase"}`.
+pub fn replay(base: &[u8], map_json: &str, log_json: &str) -> String {
+    let run = || -> Result<String, Fail> {
+        let map = read_map(map_json)?;
+        let base = Board::read(base, &map)?;
+        let log = log_from_json(log_json)?;
+        let board = super::replay(&base, &map, &log)?;
+        let mut o = Out::default();
+        o.open();
+        write_state(&mut o, &board)?;
+        o.close();
+        finish(o)
+    };
+    run().unwrap_or_else(|f| f.json("erro"))
+}
+
+/// Aplica um evento ao estado do instantâneo, para o Mestre e para a conferência (o navegador do jogador espera a
+/// frente 3, com o mapa dos jogadores). Devolve `{"hash","instantaneo"}`, ou `{"erro","frase"}`.
+pub fn apply(snapshot: &[u8], map_json: &str, event_json: &str) -> String {
+    let run = || -> Result<String, Fail> {
+        let map = read_map(map_json)?;
+        let mut board = Board::read(snapshot, &map)?;
+        let event = event_from_json(event_json)?;
+        super::apply(&mut board, &map, &event)?;
+        let mut o = Out::default();
+        o.open();
+        write_state(&mut o, &board)?;
+        o.close();
+        finish(o)
+    };
+    run().unwrap_or_else(|f| f.json("erro"))
+}

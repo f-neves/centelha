@@ -21,6 +21,7 @@ pub mod error;
 pub mod geometry;
 pub mod ground;
 pub mod hash;
+mod json;
 pub mod map;
 pub mod path;
 pub mod rules;

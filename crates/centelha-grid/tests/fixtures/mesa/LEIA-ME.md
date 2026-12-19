@@ -1,0 +1,42 @@
+# As fixtures da mesa
+
+ADR 0017, fatia 4. O teste `crates/centelha-grid/tests/mesa_fixtures.rs` gera estes arquivos pelo motor e confere, byte a byte, que o motor ainda escreve os mesmos.
+
+**Nunca edite à mão.** Para mudar, mude o motor ou o teste e regrave:
+
+```
+MESA_FIXTURES=regravar cargo test -p centelha-grid --test mesa_fixtures
+```
+
+O diff mostra o que mudou. Depois do merge da fatia 4, a versão 1 do evento e do instantâneo está congelada: um diff aqui que não seja acréscimo pede a versão 2.
+
+## O que tem
+
+Cada `.json` é o texto exato que o motor escreve, numa linha só e sem quebra no fim.
+
+- `mapa.json`: o mapa do Mestre, o `mapa_json` de todas as chamadas. É uma sala com a parede em x = 500: o muro 0, a porta comum 1, a porta secreta 2, o muro 3, a janela 4, o muro 5, e um terreno difícil.
+- `eventos/`: um exemplo de cada evento (`relogio-*` um por evento do relógio).
+- `intencoes/`: um exemplo de cada intenção (`ordem-*` um por tipo de ordem). Os eventos e as intenções são exemplos do formato e não vêm de uma partida.
+- `cenario/NN-*.json`: uma partida curta pelas chamadas, em ordem. O campo `chamada` diz qual:
+  - `novo_combate`: `sistema` e `resposta`;
+  - `intencao`: `papel`, `intencao` e `resposta`. O instantâneo de entrada é o da última resposta antes dele que tem `instantaneo`;
+  - `desfazer`: `papel`, `base_passo`, `evento` (o `seq` a desfazer) e `resposta`. O `base` é o instantâneo da resposta do passo `base_passo`, e o histórico é a lista dos eventos das respostas depois dele, em ordem;
+  - `refazer`: `base_passo` e `resposta`, com o histórico da mesma forma, até o passo de antes;
+  - `aplicar`: `instantaneo_passo`, `evento` e `resposta`.
+- `aceitas/`: as grafias que a versão 1 aceita, cada uma com o `texto` dado e o `canonico` que o motor escreve depois de ler: dois eventos da partida como o `jsonb` do Postgres os devolve (outra ordem de chaves, com espaço) e uma intenção escrita à mão, com quebras de linha e tabulação, que dá a mesma resposta da canônica (contra o instantâneo do passo 04, como `jogador:7`).
+- `recusas/`: as leituras recusadas, todas pela chamada `intencao` contra o instantâneo da resposta do passo 04 do cenário. Cada uma traz o `papel`, o texto exato da intenção (`intencao_texto`) e `espacos_no_fim`: quantos espaços acrescentar ao texto antes de chamar, que é o caso acima do teto. Entre elas, as grafias que a versão 1 recusa: o `-0`, o BOM (o `bom.json` tem o caractere U+FEFF de verdade no começo do `intencao_texto`), o `\u` sem precisão e o `\/`. Os dois `escape-*-lido` mostram o contrário: o `\n` e o `\u000a` são lidos, e a recusa é a da palavra (`valor desconhecido em tipo`), não a do JSON.
+
+O cenário mostra o que o servidor precisa ver:
+- a recusa da peça de outro e a da peça que não existe são iguais (passos 08 e 09);
+- a porta secreta escondida recusa como o muro comum, na porta (10 e 11) e no caminho (12 e 13);
+- desfazer o fechamento do Tick volta com as ordens pendentes (18), e fechar de novo dá o mesmo Tick (19);
+- refazer do começo dá o mesmo estado (20).
+
+## Para o servidor
+
+- O `JSON.stringify` dos objetos `intencao`, `evento` e `resposta` dá o texto exato: a ordem dos campos é a do motor, nenhum campo é número como nome, e os textos não têm caractere de controle.
+- O `instantaneo` vem em base64 padrão: o servidor guarda os bytes e manda os bytes na chamada seguinte.
+- O `hash` vem em 16 dígitos hexadecimais, porque o `u64` não cabe no número do JavaScript. Todo número dos eventos fica dentro de ±(2^53 − 1).
+- O instantâneo e o hash são só do Mestre e do servidor. Ao jogador vão só os eventos; o filtro deles por jogador chega com a frente 3.
+- O `papel` vem do JWT, nunca do corpo do pedido.
+- Os códigos de recusa e de erro estão no `CONTRACTS.md` (`board::wire`).

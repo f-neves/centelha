@@ -2,21 +2,8 @@
 
 use super::{DoorState, Map, Opener, OpeningKind, RegionKind};
 use crate::ground::Slope;
+use crate::json::text;
 use crate::path::Wall;
-
-/// Escreve um texto de JSON: aspas, barra invertida e controles escapados, o resto como está.
-fn text(out: &mut String, s: &str) {
-    out.push('"');
-    for c in s.chars() {
-        match c {
-            '"' => out.push_str("\\\""),
-            '\\' => out.push_str("\\\\"),
-            c if u32::from(c) < 0x20 => out.push_str(&format!("\\u{:04x}", u32::from(c))),
-            c => out.push(c),
-        }
-    }
-    out.push('"');
-}
 
 /// Escreve `[x, y]`.
 fn xy(out: &mut String, p: crate::Point) {
