@@ -34,6 +34,24 @@ pub struct Weapon {
     pub flurry_cap: u32,
 }
 
+/// A ação de teste, a primeira da lista: uma linha curta inventada (Preparo 3, Golpe 1, Recuperação 2) com
+/// Rajada até 3, para ver a fita andar sem depender do catálogo.
+pub fn test_action() -> Weapon {
+    Weapon {
+        name: "Ação de teste".into(),
+        line: Ok((3, 1, 2)),
+        flurry_cap: 3,
+    }
+}
+
+/// O rótulo da ação na lista: o nome e a linha do livro, ou o motivo de não ter linha.
+pub fn action_label(w: &Weapon) -> String {
+    match &w.line {
+        Ok((p, g, r)) => format!("{} (P {p}, G {g}, R {r})", w.name),
+        Err(why) => format!("{} ({why})", w.name),
+    }
+}
+
 /// As armas do catálogo com a linha do livro, para o bloco de dados da página (o gerador chama; o pacote não).
 /// A linha sai do `weapon_line` do motor de regras, a mesma da ficha, e o teto da Rajada do
 /// `flurry_cap_ticks` pela classe do catálogo. A arma sem linha fica na lista com o motivo da recusa.
@@ -241,6 +259,87 @@ impl Fita {
     }
 }
 
+/// O texto com `<`, `>`, `&` e aspas escapados.
+fn esc(t: &str) -> String {
+    let mut o = String::with_capacity(t.len());
+    for ch in t.chars() {
+        match ch {
+            '<' => o.push_str("&lt;"),
+            '>' => o.push_str("&gt;"),
+            '&' => o.push_str("&amp;"),
+            '"' => o.push_str("&quot;"),
+            c => o.push(c),
+        }
+    }
+    o
+}
+
+/// A Defesa da célula em texto: "Defesa 0" ou "Defesa −2" (o sinal de menos tipográfico, como no resto do site).
+pub fn guard_text(g: i32) -> String {
+    if g < 0 {
+        format!("Defesa \u{2212}{}", g.unsigned_abs())
+    } else {
+        format!("Defesa {g}")
+    }
+}
+
+/// O texto da célula para o leitor de tela e para a linha da Defesa.
+pub fn cell_text(name: &str, tick: u32, cell: Option<Cell>) -> String {
+    match cell {
+        Some(c) => format!(
+            "Tick {tick}, {name}: {}, {}",
+            phase_name(c.phase),
+            guard_text(c.guard)
+        ),
+        None => format!("Tick {tick}, {name}: fora da luta"),
+    }
+}
+
+/// A fita em HTML (a tabela da variação A): o gerador a escreve com o relógio no Tick 1, e a tela a reescreve a
+/// cada mudança com a mesma função, então o texto da página não muda na hidratação. Uma linha por peça, os Ticks
+/// nas colunas, o Tick de agora marcado. Só a célula `focus` (peça, Tick) entra na ordem do Tab; as setas andam
+/// pelas outras (a tela cuida disso).
+pub fn html(names: &[String], cols: &[Column], now: u32, focus: (usize, u32)) -> String {
+    let mut o = String::from(
+        "<table class=\"fita-grade\" role=\"grid\" aria-label=\"A fita do tempo: uma linha por peça, um Tick por coluna\"><thead><tr><th scope=\"col\">Peça</th>",
+    );
+    for c in cols {
+        let now_class = if c.tick == now { " fita-agora-n" } else { "" };
+        let label = if c.tick == now { " (agora)" } else { "" };
+        o.push_str(&format!(
+            "<th scope=\"col\" class=\"fita-n{now_class}\" aria-label=\"Tick {t}{label}\">{t}</th>",
+            t = c.tick
+        ));
+    }
+    o.push_str("</tr></thead><tbody>");
+    for (i, name) in names.iter().enumerate() {
+        let name = esc(name);
+        o.push_str(&format!(
+            "<tr><th scope=\"row\" class=\"fita-quem\">{name}</th>"
+        ));
+        for c in cols {
+            let cell = c.cells.get(i).copied().flatten();
+            let mut class = String::from("fita-bloco ");
+            class.push_str(cell.map_or("fita-fora", |x| phase_class(x.phase)));
+            if c.tick == now {
+                class.push_str(" fita-agora");
+            } else if c.tick < now {
+                class.push_str(" fita-passado");
+            }
+            let tab = if focus == (i, c.tick) { "0" } else { "-1" };
+            o.push_str(&format!(
+                "<td role=\"gridcell\" class=\"{class}\" tabindex=\"{tab}\" data-p=\"{i}\" data-t=\"{t}\" aria-label=\"{label}\">{letter}</td>",
+                t = c.tick,
+                label = cell_text(&name, c.tick, cell),
+                letter = cell.map_or("", |x| phase_letter(x.phase)),
+            ));
+        }
+        o.push_str("</tr>");
+    }
+    o.push_str("</tbody></table>");
+    o
+}
+
 /// O texto de uma ordem recusada pela fase.
 pub fn refusal_text(name: &str, why: MoveRefusal) -> String {
     format!("{name} não andou: {why}.")
@@ -343,6 +442,11 @@ mod tests {
         };
         let mut g = Fita::new(Mode::Pgr, 1);
         assert_eq!(g.declare(0, &ram, PLAIN), Err("sem linha no livro".into()));
+        // o Mirar de 2 compra 2 Ticks de Preparo
+        let mut h = Fita::new(Mode::Pgr, 1);
+        let aimed = h.declare(0, &crossbow(), Declaration { flurry: 1, aim: 2 });
+        assert_eq!(aimed.map(|t| t.windup()), Ok(11));
+        assert_eq!(row(&h, 0, 11, 2), ["P", "G"]);
         assert_eq!(
             g.declare(0, &crossbow(), Declaration { flurry: 1, aim: 4 }),
             Err("o Mirar vai de 1 a 3 Ticks".into())
@@ -435,6 +539,23 @@ mod tests {
     }
 
     #[test]
+    fn the_html_has_one_row_per_piece_and_the_phase_in_text() {
+        let mut f = Fita::new(Mode::Pgr, 2);
+        assert!(f.declare(1, &dagger(), PLAIN).is_ok());
+        let names = vec!["Lobo <1>".to_string(), "Orc".to_string()];
+        let h = html(&names, &f.window(), f.clock().tick(), (0, 1));
+        assert_eq!(h.matches("<tr><th scope=\"row\"").count(), 2);
+        assert!(h.contains("Lobo &lt;1&gt;"));
+        assert!(h.contains("aria-label=\"Tick 1, Orc: Preparo, Defesa \u{2212}2\">P</td>"));
+        assert!(h.contains("aria-label=\"Tick 3, Orc: Golpe, Defesa \u{2212}4\">G</td>"));
+        assert_eq!(h.matches("tabindex=\"0\"").count(), 1);
+        assert_eq!(
+            h.matches("fita-agora\"").count() + h.matches("fita-agora ").count(),
+            2
+        );
+    }
+
+    #[test]
     fn the_window_keeps_two_past_ticks() {
         let mut f = Fita::new(Mode::Pgr, 1);
         let (nb, no, np) = (BTreeMap::new(), BTreeMap::new(), BTreeMap::new());
@@ -448,7 +569,7 @@ mod tests {
     }
 }
 
-#[cfg(test)]
+#[cfg(all(test, not(target_arch = "wasm32")))]
 mod catalog_tests {
     use std::path::{Path, PathBuf};
 

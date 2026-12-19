@@ -40,6 +40,8 @@ web-sys = { workspace = true, optional = true, features = [
     "HtmlButtonElement",
     "HtmlCanvasElement",
     "HtmlElement",
+    "HtmlInputElement",
+    "HtmlSelectElement",
     "HtmlTextAreaElement",
     "KeyboardEvent",
     "ImageBitmap",

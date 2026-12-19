@@ -502,6 +502,42 @@ mod tests {
     }
 
     #[test]
+    fn the_blow_refuses_the_move_and_keeps_the_order() {
+        // G016: a peça no Golpe não anda; a ordem fica para o próximo Tick, e ela anda quando fica livre.
+        let mut s = scene(1);
+        s.walls.clear();
+        let b = Board::new(&s);
+        let start = s.pieces[0].cm;
+        let end = p(start.0 + 120, start.1);
+        let mut f = Fita::new(centelha_grid::clock::Mode::Pgr, 1);
+        let light = crate::fita::Weapon {
+            name: "teste".into(),
+            line: Ok((1, 1, 1)),
+            flurry_cap: 1,
+        };
+        let plain = crate::fita::Declaration { flurry: 1, aim: 0 };
+        assert!(f.declare(0, &light, plain).is_ok());
+        // Tick 1, Preparo: sem ordem
+        let mut none: Plans = vec![None];
+        assert!(run(&s, &b, &mut none, &mut f).0.is_empty());
+        // Tick 2, Golpe: a ordem é recusada, a peça fica e a ordem também
+        let mut plans = vec![Some(Plan::Go(vec![end]))];
+        let (moves, refused) = run(&s, &b, &mut plans, &mut f);
+        assert!(moves.is_empty());
+        assert_eq!(refused.get(&0), Some(&MoveRefusal::Blow));
+        assert_eq!(plans[0], Some(Plan::Go(vec![end])));
+        // Tick 3, Recuperação: também não anda (só pagando, na parte b2 do motor)
+        let (moves, refused) = run(&s, &b, &mut plans, &mut f);
+        assert!(moves.is_empty());
+        assert_eq!(refused.get(&0), Some(&MoveRefusal::Recovery));
+        // Tick 4, livre: anda
+        let (moves, refused) = run(&s, &b, &mut plans, &mut f);
+        assert!(refused.is_empty());
+        assert_eq!(moves.first().map(|m| m.to), Some((end.x(), end.y())));
+        assert_eq!(plans[0], None);
+    }
+
+    #[test]
     fn a_long_path_stops_at_the_step_and_keeps_the_rest() {
         let mut s = scene(1);
         s.walls.clear();

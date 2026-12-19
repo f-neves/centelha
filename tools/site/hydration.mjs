@@ -419,7 +419,7 @@ const UNDO_ISLAND_VIEW = `(() => {
   // A ficha escreve a barra de XP, o seletor e a linha da Raça, as bolinhas
   // e os Derivados a partir da ficha guardada: volta ao que o gerador
   // escreveu.
-  for (const [sel, text] of [['#xpSpent', '0'], ['#xpRem', '1500'], ['#xpBreak', ''], ['#raca-info', ''], ['#raca-sel', ''], ['#attrs', ''], ['#power', ''], ['#skills', ''], ['#secondary', ''], ['#artes', ''], ['#efeitos-esp', ''], ['#antecedentes', ''], ['#eq-arsenal', ''], ['#eq-arsenal-add', ''], ['#eq-armaduras', ''], ['#eq-armaduras-add', ''], ['#eq-absorcao', ''], ['div.panel#combate', ''], ['#eq-bolsas', ''], ['#corpo-massa-nota', ''], ['#forca-arremesso', ''], ['#fvitais', ''], ['#fx-xp', ''], ['#derived', ''], ['#deriv-toggle', 'Expandir'], ['#ed-titulo', 'Editar criatura'], ['#ed-der', ''], ['#ed-validacao', ''], ['#ed-problemas', ''], ['#ed-status', ''], ['#grid-qualidade', ''], ['#grid-passo', '']]) {
+  for (const [sel, text] of [['#xpSpent', '0'], ['#xpRem', '1500'], ['#xpBreak', ''], ['#raca-info', ''], ['#raca-sel', ''], ['#attrs', ''], ['#power', ''], ['#skills', ''], ['#secondary', ''], ['#artes', ''], ['#efeitos-esp', ''], ['#antecedentes', ''], ['#eq-arsenal', ''], ['#eq-arsenal-add', ''], ['#eq-armaduras', ''], ['#eq-armaduras-add', ''], ['#eq-absorcao', ''], ['div.panel#combate', ''], ['#eq-bolsas', ''], ['#corpo-massa-nota', ''], ['#forca-arremesso', ''], ['#fvitais', ''], ['#fx-xp', ''], ['#derived', ''], ['#deriv-toggle', 'Expandir'], ['#ed-titulo', 'Editar criatura'], ['#ed-der', ''], ['#ed-validacao', ''], ['#ed-problemas', ''], ['#ed-status', ''], ['#grid-qualidade', ''], ['#grid-passo', ''], ['#grid-fita-grade', ''], ['#grid-fita-peca', '']]) {
     const e = document.querySelector(sel);
     if (e) { saved.push([e, 'innerHTML', e.innerHTML]); e.innerHTML = text; }
   }
@@ -5274,6 +5274,7 @@ async function checkGridPage(contextId, ctx, page, url) {
   const after = await page.eval(STATE);
   if (after.quadros !== settled.quadros) say(`depois de soltar, a cena seguiu pintando (${after.quadros - settled.quadros} quadros em 1,5 s)`);
   await checkGridMove(page, say, STATE);
+  await checkGridFita(page, say, STATE);
   // A perda de contexto e a volta, sem recarregar.
   const lost = await page.eval("(() => { const gl = document.getElementById('grid-tela').getContext('webgl2'); const x = gl && gl.getExtension('WEBGL_lose_context'); if (!x) return false; x.loseContext(); setTimeout(() => x.restoreContext(), 50); return true; })()");
   if (!lost) say('sem WEBGL_lose_context para a prova da perda de contexto');
@@ -5288,6 +5289,153 @@ async function checkGridPage(contextId, ctx, page, url) {
   // O aviso de desempenho do driver quando o teste de imagem lê o canvas (drawImage): vem da prova, não da página.
   for (let i = ctx.messages.length - 1; i >= 0; i--) if (/GPU stall due to ReadPixels/.test(ctx.messages[i])) ctx.messages.splice(i, 1);
   return problems;
+}
+
+/**
+ * A fita do tempo ligada ao motor (tarefa G016), abaixo do tabuleiro:
+ * - uma linha por peça, as colunas são os Ticks da janela, só uma célula no Tab, e a coluna de agora marcada;
+ * - cada célula tem a letra da fase e, no rótulo, o nome da fase e a Defesa, iguais ao estado do relógio;
+ * - a Besta Média declarada no Tick 1: Preparo do 1 ao 9, Golpe no 10, Recuperação no 11 e 12, livre no 13;
+ *   declarar de novo com a peça ocupada é recusado com o motivo, e a fita não muda;
+ * - a Rajada de 3 da arma leve: três Golpes seguidos;
+ * - o foco e o ponteiro numa célula mostram a Defesa dela; as setas andam pela tabela;
+ * - o botão do tempo troca para o simplificado e recomeça no Tick 1, com a Recuperação da Rajada a −2;
+ * - o Tick com a peça no Golpe: a ordem de ir é recusada, o registro diz por quê, a peça fica e a ordem também.
+ */
+async function checkGridFita(page, say0, STATE) {
+  const say = (m) => say0(`a fita: ${m}`);
+  const fita = async () => (await page.eval(STATE)).fita;
+  const guardText = (g) => (g < 0 ? `Defesa \u2212${-g}` : `Defesa ${g}`);
+  const PHASE = { P: 'Preparo', G: 'Golpe', R: 'Recuperação', '': 'livre' };
+  const dom = () => page.eval(`(() => { const g = document.getElementById('grid-fita-grade'); return { linhas: g.querySelectorAll('tbody tr').length, nomes: [...g.querySelectorAll('tbody th')].map((t) => t.textContent), ticks: [...g.querySelectorAll('thead th.fita-n')].map((t) => Number(t.textContent)), agora: [...g.querySelectorAll('thead th.fita-agora-n')].map((t) => Number(t.textContent)), tab: g.querySelectorAll('td[tabindex="0"]').length, celulas: [...g.querySelectorAll('td[data-p]')].map((c) => [Number(c.dataset.p), Number(c.dataset.t), c.textContent, c.getAttribute('aria-label')]) }; })()`);
+  // A tabela e o estado do relógio: célula por célula, a letra, o nome da fase e a Defesa.
+  const same = async (why) => {
+    const [f, d, s] = [await fita(), await dom(), await page.eval(STATE)];
+    if (d.linhas !== s.pecas) say(`${why}: ${d.linhas} linhas para ${s.pecas} peças`);
+    if (JSON.stringify(d.ticks) !== JSON.stringify(f.colunas.map((c) => c.tick))) say(`${why}: os Ticks da tabela ${JSON.stringify(d.ticks)} não são os do relógio`);
+    if (JSON.stringify(d.agora) !== JSON.stringify([f.tick])) say(`${why}: a coluna marcada é ${JSON.stringify(d.agora)}, e o Tick é ${f.tick}`);
+    if (d.tab !== 1) say(`${why}: ${d.tab} células na ordem do Tab (é 1)`);
+    let bad = 0;
+    for (const [p, t, letter, label] of d.celulas) {
+      const cell = f.colunas.find((c) => c.tick === t)?.celulas[p];
+      const want = cell ? `Tick ${t}, ${d.nomes[p]}: ${PHASE[cell[0]]}, ${guardText(cell[1])}` : `Tick ${t}, ${d.nomes[p]}: fora da luta`;
+      if (!cell || letter !== cell[0] || label !== want) { if (bad++ < 3) say(`${why}: a célula (${p}, ${t}) é "${letter}" "${label}", e o relógio dá ${JSON.stringify(cell)}`); }
+    }
+    return f;
+  };
+  const row = (f, p) => f.colunas.map((c) => (c.celulas[p] ? c.celulas[p][0] : '-'));
+  const weapons = await page.eval("JSON.parse(document.getElementById('grid-dados').textContent).armas");
+  const declare = async (piece, name, flurry = 1, aim = 0) => {
+    const i = weapons.findIndex((w) => w.nome === name);
+    if (i < 0) { say(`a arma ${name} não está na lista`); return null; }
+    await page.eval(`(() => { const q = (id) => document.getElementById(id); q('grid-fita-peca').value = '${piece}'; q('grid-fita-acao').value = '${i}'; q('grid-fita-rajada').value = '${flurry}'; q('grid-fita-mirar').value = '${aim}'; q('grid-fita-declarar').click(); return true; })()`);
+    return fita();
+  };
+  const toggle = async () => { await page.eval("document.getElementById('grid-fita-modo').click()"); return fita(); };
+  // Recomeça em P/G/R no Tick 1 (a prova de mover já andou o relógio).
+  let f = await toggle();
+  if (f.modo !== 'simplificada' || f.tick !== 1) say(`o botão do tempo deu ${f.modo} no Tick ${f.tick}`);
+  if ((await page.eval("document.getElementById('grid-fita-modo').getAttribute('aria-pressed')")) !== 'true') say('o botão do tempo simplificado não ficou apertado');
+  f = await toggle();
+  if (f.modo !== 'P/G/R' || f.tick !== 1) say(`o segundo clique no botão do tempo deu ${f.modo} no Tick ${f.tick}`);
+  if ((await page.eval("document.getElementById('grid-tick-n').textContent")) !== 'Tick 1') say('ao recomeçar, a barra não voltou ao Tick 1');
+  await same('ao recomeçar');
+  // A Besta Média no Tick 1.
+  f = await declare(0, 'Besta Média');
+  const want = [...'PPPPPPPPPGRR'].concat(['', '', '', '']);
+  if (f && JSON.stringify(row(f, 0)) !== JSON.stringify(want)) say(`a Besta Média no Tick 1 deu ${JSON.stringify(row(f, 0))}`);
+  if (f && !/declarou Besta Média no Tick 1: Preparo 9, Golpe 1, Recuperação 2\./.test(f.aviso)) say(`o aviso da declaração é "${f.aviso}"`);
+  await same('com a Besta Média');
+  // Ocupada: recusada com o motivo, nada muda.
+  const g = await declare(0, 'Ação de teste');
+  if (g && !/não declarou Ação de teste: só quem está livre declara, e a peça está em Preparo\./.test(g.aviso)) say(`a peça ocupada declarou ou o motivo sumiu: "${g.aviso}"`);
+  if (g && JSON.stringify(g.colunas) !== JSON.stringify(f.colunas)) say('a declaração recusada mudou a fita');
+  if (g && (await page.eval("document.getElementById('grid-fita-aviso').textContent")) !== g.aviso) say('o aviso da recusa não está na página');
+  // A Rajada de 3 da arma leve (a primeira do catálogo com teto 3 e um Golpe).
+  const light = weapons.find((w, k) => k > 0 && w.linha && w.linha[1] === 1 && w.teto >= 3);
+  if (!light) say('nenhuma arma leve com Rajada de 3 na lista');
+  else {
+    const h = await declare(1, light.nome, 3);
+    const [p, , r] = light.linha;
+    const w1 = Array(p).fill('P').concat(['G', 'G', 'G'], Array(r + 2).fill('R'), ['']);
+    if (h && JSON.stringify(row(h, 1).slice(0, w1.length)) !== JSON.stringify(w1)) say(`a Rajada de 3 de ${light.nome} deu ${JSON.stringify(row(h, 1))}`);
+    // passar do teto é recusado
+    const over = await declare(2, light.nome, 4);
+    if (over && !/a Rajada passa do teto da arma/.test(over.aviso)) say(`a Rajada de 4 não foi recusada pelo teto: "${over.aviso}"`);
+  }
+  await same('com a Rajada');
+  // O foco, as setas e o ponteiro mostram a Defesa da célula.
+  const shown = () => page.eval("document.getElementById('grid-fita-defesa').textContent");
+  await page.eval("document.querySelector('#grid-fita-grade td[data-p=\"0\"][data-t=\"5\"]').focus()");
+  const label = (p, t) => page.eval(`document.querySelector('#grid-fita-grade td[data-p="${p}"][data-t="${t}"]').getAttribute('aria-label')`);
+  if ((await shown()) !== (await label(0, 5))) say(`o foco na célula (0, 5) mostrou "${await shown()}"`);
+  for (const [key, code, p, t] of [['ArrowRight', 39, 0, 6], ['ArrowDown', 40, 1, 6], ['ArrowLeft', 37, 1, 5]]) {
+    await page.send('Input.dispatchKeyEvent', { type: 'keyDown', key, code: key, windowsVirtualKeyCode: code });
+    await page.send('Input.dispatchKeyEvent', { type: 'keyUp', key, code: key, windowsVirtualKeyCode: code });
+    const at = await page.eval("(() => { const a = document.activeElement; return a && a.dataset.p !== undefined ? [Number(a.dataset.p), Number(a.dataset.t), a.tabIndex] : null; })()");
+    if (JSON.stringify(at) !== JSON.stringify([p, t, 0])) say(`${key} levou o foco a ${JSON.stringify(at)}, e não a (${p}, ${t})`);
+    if ((await shown()) !== (await label(p, t))) say(`com ${key}, a Defesa mostrada é "${await shown()}"`);
+  }
+  const box = await page.eval("(() => { const c = document.querySelector('#grid-fita-grade td[data-p=\"1\"][data-t=\"8\"]'); c.scrollIntoView({ block: 'center', behavior: 'instant' }); const r = c.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()");
+  await page.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: box.x, y: box.y });
+  if ((await shown()) !== (await label(1, 8))) say(`o ponteiro na célula (1, 8) mostrou "${await shown()}"`);
+  const contrast = await page.eval("(() => { const c = document.querySelector('#grid-fita-grade td.fita-golpe'); if (!c) return null; const s = getComputedStyle(c); return [s.color, s.backgroundColor]; })()");
+  if (!contrast) say('nenhuma célula de Golpe na tabela');
+  // O simplificado: a Recuperação da Rajada cobra −2, e não −6.
+  f = await toggle();
+  if (light) {
+    const h = await declare(1, light.nome, 3);
+    const rec = h?.colunas.find((c) => c.celulas[1]?.[0] === 'R');
+    if (!rec || rec.celulas[1][1] !== -2) say(`no tempo simplificado, a Recuperação da Rajada deu ${JSON.stringify(rec?.celulas[1])}`);
+    await same('no tempo simplificado');
+  }
+  f = await toggle();
+  // O Golpe recusa o movimento: a escolhida declara a ação de teste (Preparo 3, Golpe 1), o relógio anda até o
+  // Golpe, e a ordem de ir não anda.
+  let s = await page.eval(STATE);
+  const sel = s.selecionada;
+  if (sel === null) { say('sem peça escolhida para a prova do Golpe'); return; }
+  await declare(sel, 'Ação de teste');
+  const tick = async () => {
+    await page.eval("document.getElementById('grid-tick').click()");
+    if ((await until(page, `(() => { const s = ${STATE}; return !!s && !s.andando; })()`, 8000)) === null) say('o Tick não terminou em 8 s');
+    return page.eval(STATE);
+  };
+  for (let k = 0; k < 3; k++) s = await tick();
+  if (s.fita.tick !== 4 || s.tick !== 4 || row(s.fita, sel)[s.fita.colunas.findIndex((c) => c.tick === 4)] !== 'G') say(`depois de três Ticks a escolhida não está no Golpe do Tick 4: ${JSON.stringify(row(s.fita, sel))}`);
+  if ((await page.eval("document.getElementById('grid-tick-n').textContent")) !== `Tick ${s.tick}`) say('a barra e o relógio não andaram juntos');
+  const canvas = await page.eval("(() => { const c = document.getElementById('grid-tela'); c.scrollIntoView({ block: 'center', behavior: 'instant' }); const r = c.getBoundingClientRect(); return { x: r.x, y: r.y, w: r.width, h: r.height }; })()");
+  const frame = () => page.eval('new Promise((ok) => requestAnimationFrame(() => requestAnimationFrame(() => ok(true))))');
+  const [sx, sy] = s.pecas_cm[sel];
+  let ordered = false;
+  for (const [dx, dy] of [[0, 300], [300, 0], [0, -300], [-300, 0], [200, 200], [-200, -200], [0, 150], [150, 0]]) {
+    const at = JSON.parse(await page.eval(`centelhaGrid.tela(${sx + dx}, ${sy + dy})`));
+    if (!at || at[0] < 4 || at[1] < 4 || at[0] > canvas.w - 4 || at[1] > canvas.h - 4) continue;
+    const pt = { x: canvas.x + at[0], y: canvas.y + at[1] };
+    await page.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: pt.x, y: pt.y });
+    await frame();
+    if ((await page.eval(STATE)).rota?.resultado !== 'ok') continue;
+    for (const type of ['mousePressed', 'mouseReleased']) await page.send('Input.dispatchMouseEvent', { type, x: pt.x, y: pt.y, button: 'left', clickCount: 1, buttons: type === 'mousePressed' ? 1 : 0 });
+    await frame();
+    ordered = (await page.eval(STATE)).planos.some((p) => p.peca === sel);
+    if (ordered) break;
+  }
+  if (!ordered) { say('nenhum ponto perto da escolhida deu ordem para a prova do Golpe'); return; }
+  const before = await page.eval(STATE);
+  const after = await tick();
+  const log = await page.eval("document.getElementById('grid-registro').textContent");
+  const name = (await dom()).nomes[sel];
+  if (!log.includes(`${name} não andou: no Tick do Golpe não se anda.`)) say(`no Golpe, o registro diz "${log}"`);
+  if (JSON.stringify(after.pecas_cm[sel]) !== JSON.stringify(before.pecas_cm[sel])) say('no Golpe, a peça andou');
+  if (!after.planos.some((p) => p.peca === sel)) say('no Golpe, a ordem recusada sumiu');
+  // Na Recuperação também não anda; livre, anda.
+  const rec = await tick();
+  if (!(await page.eval("document.getElementById('grid-registro').textContent")).includes(`${name} não andou: na Recuperação`)) say('na Recuperação, o registro não diz por que a peça não andou');
+  if (JSON.stringify(rec.pecas_cm[sel]) !== JSON.stringify(before.pecas_cm[sel])) say('na Recuperação, a peça andou');
+  await tick();
+  const free = await tick();
+  if (JSON.stringify(free.pecas_cm[sel]) === JSON.stringify(before.pecas_cm[sel])) say(`livre no Tick ${free.tick - 1}, a peça não andou a ordem guardada`);
+  await same('depois dos Ticks');
 }
 
 /**

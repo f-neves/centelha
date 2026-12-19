@@ -58,6 +58,18 @@ pub mod ids {
     pub const NUMBERS: &str = "grid-numeros";
     /// O aviso de erro (sem WebGL2, programa que não ligou).
     pub const ERROR: &str = "grid-erro";
+    /// A fita do tempo (G016): a seção, a tabela, a peça e a ação a declarar, a Rajada, o Mirar, o botão de
+    /// declarar, o botão do sistema de tempo, o aviso das recusas e a linha da Defesa da célula em foco.
+    pub const FITA: &str = "grid-fita";
+    pub const FITA_GRID: &str = "grid-fita-grade";
+    pub const FITA_PIECE: &str = "grid-fita-peca";
+    pub const FITA_ACTION: &str = "grid-fita-acao";
+    pub const FITA_FLURRY: &str = "grid-fita-rajada";
+    pub const FITA_AIM: &str = "grid-fita-mirar";
+    pub const FITA_DECLARE: &str = "grid-fita-declarar";
+    pub const FITA_MODE: &str = "grid-fita-modo";
+    pub const FITA_MSG: &str = "grid-fita-aviso";
+    pub const FITA_GUARD: &str = "grid-fita-defesa";
     /// O `<script type="application/json">` com o endereço do mapa e as ilustrações.
     pub const DATA: &str = "grid-dados";
 }

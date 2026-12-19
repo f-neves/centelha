@@ -3662,6 +3662,27 @@ body:has(.grid-palco) .cfundo .bg-sparks, body:has(.grid-palco) .cfundo .bg-spar
 body:has(.grid-palco) .cfundo .bg-seal.animated { display: none; }
 body:has(.grid-palco) .cfundo .bg-seal.still { display: block; }
 
+/* A fita do tempo ligada ao motor, abaixo do tabuleiro (grid/, tarefa G016): a variação A do ensaio, uma linha
+   por peça, numa tabela que a ilha reescreve. As cores são as do ensaio (.fita-preparo e as outras); a letra da
+   fase vai na célula, e o nome inteiro e a Defesa no rótulo dela. */
+.grid-fita { background: var(--panel); border: 1px solid var(--panel-border); border-radius: 8px; padding: .8rem 1rem; margin: 1rem 0; }
+.grid-fita h2 { margin: 0 0 .5rem; font-size: 1.15rem; }
+.grid-fita-barra { display: flex; flex-wrap: wrap; gap: .4rem .8rem; align-items: center; margin: 0 0 .5rem; }
+.grid-fita-barra input[type="number"] { width: 3.5rem; }
+.grid-fita-barra select { max-width: 22rem; }
+.grid-fita-aviso, .grid-fita-defesa { min-height: 1.4em; margin: .3rem 0; }
+.grid-fita-defesa { font-weight: 600; }
+.fita-grade { border-collapse: separate; border-spacing: 2px; min-width: 40rem; }
+.fita-grade th { font-weight: 400; }
+.fita-grade th.fita-quem { text-align: left; padding-right: .6rem; white-space: nowrap; max-width: 12rem; overflow: hidden; text-overflow: ellipsis; color: var(--ink); }
+.fita-grade th.fita-n { min-width: 2.2rem; padding: 0 0 .2rem; }
+.fita-grade th.fita-agora-n { border-bottom: 3px solid var(--gold); }
+.fita-grade td.fita-bloco { display: table-cell; height: 2rem; min-width: 2.2rem; text-align: center; vertical-align: middle; margin: 0; cursor: default; }
+.fita-grade td.fita-agora { box-shadow: inset 0 0 0 2px var(--gold); }
+.fita-grade td.fita-passado { border-style: dashed; }
+.fita-grade td:focus-visible { outline: 3px solid var(--accent); outline-offset: 1px; }
+.fita-grade td.fita-fora { color: var(--ink-soft); }
+
 /* O ensaio de papel da fita do tempo (grid/fita/, tarefa G006): estático; os botões de Tick são rádios, e o
    quadro de cada Tick aparece pelo rádio marcado. */
 .grid-ensaio { margin-top: .5rem; }
