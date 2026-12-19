@@ -239,7 +239,7 @@ impl Doors {
     /// Lê as aberturas do instantâneo, com os muros em ordem crescente. Que elas são as do mapa, quem confere é
     /// o `Board::read`.
     pub(crate) fn decode(r: &mut Reader<'_>) -> Result<Self, BoardError> {
-        let n = r.len(3)?;
+        let n = r.len_max(3, crate::map::MAX_OPENINGS)?;
         let mut doors: Vec<DoorNow> = Vec::new();
         for _ in 0..n {
             let wall = usize::try_from(r.u()?).map_err(|_| BoardError::Overflow)?;

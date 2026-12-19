@@ -31,6 +31,10 @@ const MAGIC: &[u8; 3] = b"CGB";
 /// A versão do formato deste módulo.
 pub const VERSION: u8 = 1;
 
+/// O teto de peças no tabuleiro e no relógio: limita a memória do instantâneo lido (com as pausas do espelho, no
+/// pior caso de um arquivo válido, uns 8 MB).
+pub const MAX_PIECES: usize = 1024;
+
 /// O menor tamanho de uma peça no arquivo: o número, x, y, o raio, a direção (dois números), de pé, o lado, a
 /// FAH, o alcance, a altura, o apoio, o dono, os três passos e as chaves, um byte cada.
 const PIECE_MIN: usize = 17;
@@ -253,6 +257,8 @@ pub enum BoardError {
     NotMinimal,
     /// Contagem maior que os bytes que restam.
     Count,
+    /// Mais peças que `MAX_PIECES`, ou mais portas que `MAX_OPENINGS`.
+    TooMany,
     /// Sobrou algo no fim.
     Trailing,
     /// Peça ou porta repetida ou fora de ordem.
@@ -276,6 +282,7 @@ impl fmt::Display for BoardError {
             Self::Overflow => f.write_str("um número do instantâneo não cabe no campo"),
             Self::NotMinimal => f.write_str("um número do instantâneo tem byte sobrando"),
             Self::Count => f.write_str("uma contagem do instantâneo passa dos bytes que restam"),
+            Self::TooMany => f.write_str("o instantâneo tem peças ou portas demais"),
             Self::Trailing => f.write_str("sobram bytes no fim do instantâneo"),
             Self::Order => f.write_str("peças ou portas repetidas ou fora de ordem no instantâneo"),
             Self::Invalid => f.write_str("um valor do instantâneo não existe"),
@@ -351,11 +358,7 @@ impl Board {
 
     /// As peças do relógio estão no tabuleiro.
     fn check(&self) -> Result<(), BoardError> {
-        if self
-            .clock
-            .piece_ids()
-            .all(|id| self.pieces.contains(id))
-        {
+        if self.clock.piece_ids().all(|id| self.pieces.contains(id)) {
             Ok(())
         } else {
             Err(BoardError::Invalid)
@@ -430,7 +433,7 @@ impl Board {
         let seq = r.u()?;
         let clock = Clock::decode(&mut r)?;
         let doors = Doors::decode(&mut r)?;
-        let n = r.len(PIECE_MIN)?;
+        let n = r.len_max(PIECE_MIN, MAX_PIECES)?;
         let mut pieces = ById::new();
         let mut last: Option<u32> = None;
         for _ in 0..n {

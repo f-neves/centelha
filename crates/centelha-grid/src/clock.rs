@@ -679,6 +679,11 @@ impl Clock {
         }
     }
 
+    /// Os números das peças no relógio, em ordem.
+    pub fn piece_ids(&self) -> impl Iterator<Item = u32> + '_ {
+        self.pieces.iter().map(|(&id, _)| id)
+    }
+
     /// O Tick de agora: o próximo a se resolver.
     pub fn tick(&self) -> u32 {
         self.tick
@@ -1196,7 +1201,7 @@ impl Clock {
             1 => Mode::Simplified,
             _ => return Err(BoardError::Invalid),
         };
-        let n = r.len(PIECE_MIN)?;
+        let n = r.len_max(PIECE_MIN, crate::board::MAX_PIECES)?;
         let mut pieces = ById::new();
         let mut last: Option<u32> = None;
         for _ in 0..n {
@@ -1211,10 +1216,19 @@ impl Clock {
                 let timing =
                     Timing::new(windup, blows, recovery).map_err(|_| BoardError::Invalid)?;
                 let declared_at = r.u32()?;
+                // as pausas são as que o espelho faz: de 1 Tick ou mais, cada uma depois do fim da anterior, e a
+                // ação inteira cabe no teto do ciclo (por isso nunca passam de MAX_CYCLE_TICKS)
                 let k = r.len(2)?;
-                let mut pauses = Vec::new();
+                let mut pauses: Vec<(u32, u32)> = Vec::new();
+                let mut length = timing.speed();
                 for _ in 0..k {
-                    pauses.push((r.u32()?, r.u32()?));
+                    let (start, len) = (r.u32()?, r.u32()?);
+                    length = length.saturating_add(len);
+                    let after = pauses.last().map_or(0, |&(s, l)| s.saturating_add(l));
+                    if len == 0 || start < after || length > MAX_CYCLE_TICKS {
+                        return Err(BoardError::Invalid);
+                    }
+                    pauses.push((start, len));
                 }
                 Some(Running {
                     action: Action { timing, kind },

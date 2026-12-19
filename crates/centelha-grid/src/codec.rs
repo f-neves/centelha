@@ -101,4 +101,13 @@ impl Reader<'_> {
         }
         Ok(n)
     }
+
+    /// Como [`Reader::len`], com o teto de `max` itens.
+    pub(crate) fn len_max(&mut self, min: usize, max: usize) -> Result<usize, BoardError> {
+        let n = self.len(min)?;
+        if n > max {
+            return Err(BoardError::TooMany);
+        }
+        Ok(n)
+    }
 }
