@@ -292,6 +292,52 @@ pub(crate) fn parse(text: &str, max: usize) -> Result<Json, JsonError> {
     }
 }
 
+/// Lê o texto como uma lista de JSON, item por item, com até `max` bytes: `f` recebe cada item e o tamanho dele
+/// em bytes, e o item sai da memória antes de o seguinte ser lido. Nada é reservado pela contagem de itens.
+pub(crate) fn each<E: From<JsonError>>(
+    text: &str,
+    max: usize,
+    mut f: impl FnMut(Json, usize) -> Result<(), E>,
+) -> Result<(), E> {
+    if text.len() > max {
+        return Err(JsonError::TooLarge.into());
+    }
+    let at = if text.starts_with('\u{feff}') { 3 } else { 0 };
+    let mut r = Reader {
+        text,
+        bytes: text.as_bytes(),
+        at,
+    };
+    r.skip_space();
+    r.expect(b'[')?;
+    r.skip_space();
+    if r.peek() == Some(b']') {
+        r.at += 1;
+    } else {
+        loop {
+            r.skip_space();
+            let start = r.at;
+            let v = r.value(1)?;
+            f(v, r.at - start)?;
+            r.skip_space();
+            match r.peek() {
+                Some(b',') => r.at += 1,
+                Some(b']') => {
+                    r.at += 1;
+                    break;
+                }
+                _ => return Err(r.syntax().into()),
+            }
+        }
+    }
+    r.skip_space();
+    if r.at == r.bytes.len() {
+        Ok(())
+    } else {
+        Err(r.syntax().into())
+    }
+}
+
 /// Escreve um texto de JSON: aspas, barra invertida e controles escapados, o resto como está.
 pub(crate) fn text(out: &mut String, s: &str) {
     out.push('"');
@@ -394,5 +440,58 @@ mod tests {
     fn the_reader_stops_huge_input() {
         let big = format!("\"{}\"", "a".repeat(MAX));
         assert_eq!(parse(&big), Err(JsonError::TooLarge));
+    }
+
+    #[test]
+    fn the_list_reader_goes_item_by_item() {
+        let read = |text: &str, max: usize| {
+            let mut out = Vec::new();
+            super::each(text, max, |v, n| {
+                out.push((v, n));
+                Ok::<(), JsonError>(())
+            })
+            .map(|()| out)
+        };
+        assert_eq!(
+            read(" [1, {\"a\": [2]} ,\"x\"] ", MAX),
+            Ok(vec![
+                (Json::Int(1), 1),
+                (
+                    Json::Object(vec![("a".to_string(), Json::List(vec![Json::Int(2)]))]),
+                    10
+                ),
+                (Json::Str("x".to_string()), 3),
+            ])
+        );
+        assert_eq!(read("[]", MAX), Ok(Vec::new()));
+        assert_eq!(read("\u{feff}[ ]", MAX), Ok(Vec::new()));
+        for bad in ["", "1", "{}", "[1,]", "[1 2]", "[1] 2", "[", "[1"] {
+            assert!(
+                matches!(read(bad, MAX), Err(JsonError::Syntax { .. })),
+                "{bad:?}"
+            );
+        }
+        assert_eq!(read("[1.5]", MAX), Err(JsonError::NotInteger));
+        assert_eq!(read("[1, 2]", 5), Err(JsonError::TooLarge));
+        // o item conta como um nível: a lista e mais 15
+        let ok = format!("[{}{}]", "[".repeat(15), "]".repeat(15));
+        assert!(read(&ok, MAX).is_ok());
+        let deep = format!("[{}{}]", "[".repeat(16), "]".repeat(16));
+        assert_eq!(read(&deep, MAX), Err(JsonError::TooDeep));
+        // o erro de quem lê para a leitura
+        let mut seen = 0;
+        let stop = super::each(text_of_three(), MAX, |_, _| {
+            seen += 1;
+            if seen == 2 {
+                Err(JsonError::TooManyFields)
+            } else {
+                Ok(())
+            }
+        });
+        assert_eq!((stop, seen), (Err(JsonError::TooManyFields), 2));
+    }
+
+    fn text_of_three() -> &'static str {
+        "[1, 2, 3]"
     }
 }
