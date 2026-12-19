@@ -263,8 +263,7 @@ mod tests {
     fn the_cut_keeps_the_heights_of_the_low_wall() {
         let mut p = room();
         assert!(cut(&mut p, 5, (500, 900), (700, 900), secret()).is_ok());
-        for k in 5..=7 {
-            let w = &p.walls[k];
+        for (k, w) in p.walls.iter().enumerate().skip(5).take(3) {
             assert_eq!(w.wall.heights(), Some((0, 100)), "pedaço {k}");
             assert_eq!(w.wall.thickness(), 15, "pedaço {k}");
             assert!(w.hides, "pedaço {k}");
