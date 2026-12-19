@@ -11,7 +11,9 @@
 #![deny(clippy::float_arithmetic)]
 
 pub mod area;
+pub mod board;
 pub mod clock;
+mod codec;
 pub mod compiled;
 pub mod door;
 pub mod elevation;

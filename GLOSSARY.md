@@ -94,6 +94,10 @@ Estado: **aprovado em 25/11/2026; é regra.** Identificador de termo do jogo sai
 | abrir, fechar, revelar (na partida) | `DoorAction` (`Open`, `Close`, `Reveal`) | | |
 | quem mexe na porta (o Mestre, uma peça do Mestre, um jogador) | `DoorActor` (`Master`, `Npc`, `Player`) | | NPC é a peça do Mestre |
 | ver o trecho (da porta) | `sees_opening` | | |
+| estado da mesa (um combate num valor) | `Board` (`board`) | | ADR 0017 |
+| peça no tabuleiro (corpo, direção, dono, passos e chaves) | `Piece` | | a peça do Tick é o `Body` |
+| dono da peça (o Mestre ou um jogador) | `Owner` (`Master`, `Player`) | | o jogador pelo número do membro da mesa |
+| instantâneo (do estado da mesa) | `Board::encode` / `Board::decode` | | cache; a verdade são os eventos |
 | região (piso, terreno difícil) | `Region` (`Floor`, `Difficult`) | | polígono do mapa |
 | chão (com altura) | `Ground` | | no Grid, os níveis do chão; fora deles, altura 0 |
 | nível do chão | `GroundLevel` | | polígono com altura constante ou rampa; não confundir com `level` (o Nível de poder) |
