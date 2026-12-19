@@ -493,8 +493,8 @@ fn the_snapshot_is_of_one_map() {
     );
     // as mesmas portas, mas revelada a comum
     let mut bytes = fake(Doors::new(&map));
-    let at = bytes.len() - 7;
-    assert_eq!(&bytes[at..], &[0, 0, 0, 2, 1, 0, 0]);
+    let at = bytes.len() - 8;
+    assert_eq!(&bytes[at..], &[0, 0, 0, 2, 1, 0, 0, 0]);
     bytes[at + 2] = 1;
     assert_eq!(Board::read(&bytes, &map), Err(BoardError::MapMismatch));
     // e revelada a secreta, que vale
@@ -566,6 +566,8 @@ fn file(clock: &[u8], pieces: &[(u32, Vec<u8>)]) -> Vec<u8> {
         out.extend(leb(u64::from(*id)));
         out.extend_from_slice(p);
     }
+    // sem ordens pendentes
+    out.push(0);
     out
 }
 
@@ -599,8 +601,10 @@ fn the_broken_files() {
         (b"CG".to_vec(), BoardError::Magic),
         (edit(0, b'X'), BoardError::Magic),
         (edit(3, VERSION + 1), BoardError::Version(VERSION + 1)),
-        // sem o último byte, a peça já não cabe na contagem; cortado antes da contagem do relógio, acaba no meio
-        (plain[..plain.len() - 1].to_vec(), BoardError::Count),
+        // sem a contagem das ordens, acaba no meio; sem mais um byte, a peça já não cabe na contagem; cortado
+        // antes da contagem do relógio, acaba no meio
+        (plain[..plain.len() - 1].to_vec(), BoardError::Truncated),
+        (plain[..plain.len() - 2].to_vec(), BoardError::Count),
         (plain[..15].to_vec(), BoardError::Truncated),
         (plain[..10].to_vec(), BoardError::Truncated),
         ([plain.clone(), vec![0]].concat(), BoardError::Trailing),
@@ -692,6 +696,64 @@ fn the_broken_files() {
     let at = ok.len() - 8 - 2;
     ok.splice(at..at + 2, leb(497));
     assert!(Board::decode(&file(&ok, &[(4, plain_piece())])).is_ok());
+    // as ordens pendentes (fatia 3): a peça 4 no relógio, e a ordem trocada no fim do arquivo
+    let in_clock = [vec![1, 0, 1], idle_clock_piece(4)].concat();
+    let ordered = |orders: &[u8]| {
+        let mut f = file(&in_clock, &[(4, plain_piece()), (6, plain_piece())]);
+        f.pop();
+        f.extend_from_slice(orders);
+        f
+    };
+    let go_to =
+        |id: u8, speed: i64, jump: u8| [vec![id, 0], zz(10), zz(0), zz(speed), vec![jump]].concat();
+    let one = |o: Vec<u8>| [vec![1], o].concat();
+    assert!(Board::decode(&ordered(&one(go_to(4, 100, 1)))).is_ok());
+    assert!(Board::decode(&ordered(&one([vec![4, 3, 6], zz(100)].concat()))).is_ok());
+    assert!(
+        Board::decode(&ordered(&one([
+            vec![4, 1, 1],
+            zz(5),
+            zz(5),
+            zz(100),
+            vec![0]
+        ]
+        .concat())))
+        .is_ok()
+    );
+    cases.extend([
+        // a peça fora do relógio, o tipo que não existe, o passo negativo e acima do teto, o salto fora da lista
+        (ordered(&one(go_to(6, 100, 0))), BoardError::Invalid),
+        (
+            ordered(&one([vec![4, 4, 6], zz(100)].concat())),
+            BoardError::Invalid,
+        ),
+        (ordered(&one(go_to(4, -1, 0))), BoardError::Invalid),
+        (ordered(&one(go_to(4, 100_001, 0))), BoardError::Invalid),
+        (ordered(&one(go_to(4, 100, 2))), BoardError::Invalid),
+        // o alvo que não existe, e a própria peça
+        (
+            ordered(&one([vec![4, 3, 9], zz(100)].concat())),
+            BoardError::Invalid,
+        ),
+        (
+            ordered(&one([vec![4, 2, 4], zz(100), vec![0]].concat())),
+            BoardError::Invalid,
+        ),
+        // a ordem repetida
+        (
+            ordered(&[vec![2], go_to(4, 100, 0), go_to(4, 100, 0)].concat()),
+            BoardError::Order,
+        ),
+        // o caminho que passa do teto de pontos, e o que não cabe
+        (
+            ordered(&one([vec![4, 1], leb(257), vec![0; 2 * 257 + 2]].concat())),
+            BoardError::TooMany,
+        ),
+        (
+            ordered(&one([vec![4, 1], leb(200), vec![0; 3]].concat())),
+            BoardError::Count,
+        ),
+    ]);
     for (bytes, want) in &cases {
         assert_eq!(Board::decode(bytes).err(), Some(*want), "{bytes:?}");
     }

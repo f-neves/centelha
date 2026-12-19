@@ -103,6 +103,10 @@ Estado: **aprovado em 25/11/2026; é regra.** Identificador de termo do jogo sai
 | evento da mesa | `Event` / `EventKind` | | `tipo` no JSON: `colocada`, `retirada`, `movida`, `reposicionada`, `virada`, `relogio`, `porta`... |
 | papel (o Mestre ou um jogador) | `Role` (`Master`, `Player`) | | vem do JWT, nunca do corpo do pedido |
 | reposicionar (o Mestre põe a peça noutro lugar, sem caminho) | `Intent::Reposition` / `EventKind::Repositioned` | | mantém o tempo da peça no relógio |
+| ordem do Tick (o movimento pedido para o Tick) | `Intent::Order` / `EventKind::Ordered` / `Board::orders` | | a ordem é `tick::Order`; vale no fechamento |
+| fechar o Tick | `Intent::CloseTick` / `EventKind::TickClosed` | | o evento traz as posições, sem rodar o Tick de novo |
+| entrada na luta pela iniciativa (na mesa) | `Intent::Initiative` / `EventKind::Entered` (`Entering`) | | |
+| desfazer / refazer pelo histórico | `undo` / `replay` / `EventKind::Reverted` | | só o último evento que ainda vale |
 | região (piso, terreno difícil) | `Region` (`Floor`, `Difficult`) | | polígono do mapa |
 | chão (com altura) | `Ground` | | no Grid, os níveis do chão; fora deles, altura 0 |
 | nível do chão | `GroundLevel` | | polígono com altura constante ou rampa; não confundir com `level` (o Nível de poder) |
