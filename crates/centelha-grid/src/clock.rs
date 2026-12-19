@@ -169,6 +169,26 @@ pub struct Pace {
 /// Os Ticks do Arranque, antes da Corrida (combate.md, "Corrida": "os 3 primeiros Ticks").
 pub const DASH_TICKS: u32 = 3;
 
+/// O passo de quem corre no Tick (L12): o Arranque nos [`DASH_TICKS`] primeiros Ticks seguidos correndo, a Corrida
+/// depois.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Stride {
+    /// Arranque (`Pace::dash_cm`).
+    Dash,
+    /// Corrida (`Pace::run_cm`).
+    Run,
+}
+
+impl Stride {
+    fn after(run_streak: u32) -> Self {
+        if run_streak < DASH_TICKS {
+            Self::Dash
+        } else {
+            Self::Run
+        }
+    }
+}
+
 /// Os centímetros de um Tick de ação fora de hora a pé (combate.md: "1 Tick por metro").
 pub const CM_PER_PAID_TICK: i32 = 100;
 
@@ -452,6 +472,32 @@ impl Clock {
     /// A ação em curso da peça, se houver.
     pub fn action(&self, piece: u32) -> Option<Action> {
         self.pieces.get(&piece)?.running.as_ref().map(|r| r.action)
+    }
+
+    /// O passo que a peça corre no Tick de agora: `Some` na Corrida (em qualquer fase dela) e no Preparo da
+    /// Investida, com o Arranque ou a Corrida pelos Ticks seguidos correndo (a Corrida emendada já corre na
+    /// Corrida); `None` quando a peça não corre, ou não está no relógio. É o mesmo passo que o [`step`] usa.
+    pub fn stride(&self, piece: u32) -> Option<Stride> {
+        let p = self.pieces.get(&piece)?;
+        self.stride_of(p)
+    }
+
+    fn stride_of(&self, p: &PieceClock) -> Option<Stride> {
+        let kind = p.running.as_ref().map(|r| r.action.kind);
+        let runs = match (self.phase_of(p), kind) {
+            (TimingPhase::Idle | TimingPhase::Debt | TimingPhase::FallRest, _) => false,
+            (_, Some(ActionKind::Run)) => true,
+            (
+                TimingPhase::Windup,
+                Some(ActionKind::Strike {
+                    charge: true,
+                    reload: false,
+                    ..
+                }),
+            ) => true,
+            _ => false,
+        };
+        runs.then(|| Stride::after(p.run_streak))
     }
 
     /// A dívida da peça, em Ticks.
@@ -800,10 +846,9 @@ impl Clock {
         let paid = (p.move_paid > 0).then_some(p.move_paid);
         let running_speed = |pace: Option<&Pace>| {
             let pace = pace.ok_or(MoveRefusal::NoPace)?;
-            let cm = if p.run_streak < DASH_TICKS {
-                pace.dash_cm
-            } else {
-                pace.run_cm
+            let cm = match Stride::after(p.run_streak) {
+                Stride::Dash => pace.dash_cm,
+                Stride::Run => pace.run_cm,
             };
             Ok(Some(cm.max(0)))
         };

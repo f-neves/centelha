@@ -6,12 +6,13 @@ use std::collections::BTreeMap;
 
 use centelha_grid::Point;
 use centelha_grid::clock::{
-    Action, ActionKind, Clock, ClockEvent, ClockRefusal, Mode, MoveRefusal, OffBeat, Pace, step,
+    Action, ActionKind, Clock, ClockEvent, ClockRefusal, Mode, MoveRefusal, OffBeat, Pace, Stride,
+    step,
 };
 use centelha_grid::ground::Support;
 use centelha_grid::hash::Canonical;
 use centelha_grid::tick::{Body, Field, Order};
-use centelha_grid::timing::{Timing, TimingPhase};
+use centelha_grid::timing::{MOVEMENT_TIMING, Timing, TimingPhase};
 use proptest::prelude::*;
 
 #[allow(clippy::panic)]
@@ -814,6 +815,127 @@ fn the_run_keeps_its_streak() {
     declare(&mut j, 1, jump(timing(2, 1, 0)));
     let out = step(&mut j, &bodies, &orders, Field::default(), &BTreeMap::new());
     assert_eq!(out.tick.positions.get(&1), Some(&p(5000, 0)));
+}
+
+/// L12 para a tela: o `stride` diz o passo que a peça corre no Tick, o mesmo que o `step` anda. Arranque nos 3
+/// primeiros Ticks seguidos, Corrida na Corrida emendada e depois; a Investida só no Preparo; quem não corre, ou
+/// não está no relógio, `None`. A cópia do relógio dá o dos Ticks futuros.
+#[test]
+fn the_stride_is_the_step() {
+    use Stride::{Dash, Run};
+    let bodies: BTreeMap<u32, Body> = [(1, body(0))].into();
+    let paces: BTreeMap<u32, Pace> = [(1, PACE)].into();
+    let orders: BTreeMap<u32, Order> = [(1, go(30_000, 5000))].into();
+    let cm = |s: Option<Stride>| match s {
+        Some(Dash) => Some(PACE.dash_cm),
+        Some(Run) => Some(PACE.run_cm),
+        None => None,
+    };
+    let charge = Action {
+        timing: timing(4, 1, 1),
+        kind: ActionKind::Strike {
+            charge: true,
+            jumping: false,
+            off_hand_guard: false,
+            dual: false,
+            ranged: false,
+            reload: false,
+        },
+    };
+    let mut c = Clock::new(Mode::Pgr);
+    c.join(1);
+    assert_eq!((c.stride(1), c.stride(9)), (None, None));
+    let mut strides = Vec::new();
+    let mut x = 0;
+    // duas Corridas emendadas, um Tick parado, e uma Investida de Preparo 4
+    for action in [
+        Some(run(MOVEMENT_TIMING)),
+        Some(run(MOVEMENT_TIMING)),
+        None,
+        Some(charge),
+    ] {
+        if let Some(a) = action {
+            declare(&mut c, 1, a);
+        }
+        let ticks = if action.is_some_and(|a| a.kind == ActionKind::Run) {
+            3
+        } else if action.is_some() {
+            6
+        } else {
+            1
+        };
+        for _ in 0..ticks {
+            let s = c.stride(1);
+            let here: BTreeMap<u32, Body> = [(
+                1,
+                Body {
+                    pos: p(x, 0),
+                    ..bodies[&1]
+                },
+            )]
+            .into();
+            let out = step(&mut c, &here, &orders, Field::default(), &paces);
+            let to = out.tick.positions.get(&1).map_or(x, |q| q.x());
+            if let Some(want) = cm(s) {
+                assert_eq!(to - x, want, "{s:?}");
+            }
+            x = to;
+            strides.push(s);
+        }
+    }
+    assert_eq!(
+        strides,
+        [
+            Some(Dash),
+            Some(Dash),
+            Some(Dash),
+            Some(Run),
+            Some(Run),
+            Some(Run),
+            None,
+            Some(Dash),
+            Some(Dash),
+            Some(Dash),
+            Some(Run),
+            None,
+            None
+        ]
+    );
+    // o futuro sai da cópia: a Corrida declarada agora, vista dois Ticks à frente
+    let mut f = Clock::new(Mode::Pgr);
+    f.join(1);
+    declare(&mut f, 1, run(MOVEMENT_TIMING));
+    let mut ahead = f.clone();
+    for _ in 0..2 {
+        step(
+            &mut ahead,
+            &bodies,
+            &BTreeMap::new(),
+            Field::default(),
+            &paces,
+        );
+    }
+    assert_eq!((f.stride(1), ahead.stride(1)), (Some(Dash), Some(Dash)));
+    // o Salto e o ataque comum não correm
+    let mut j = Clock::new(Mode::Pgr);
+    j.join(1);
+    declare(&mut j, 1, jump(MOVEMENT_TIMING));
+    assert_eq!(j.stride(1), None);
+    let mut a = Clock::new(Mode::Pgr);
+    a.join(1);
+    declare(&mut a, 1, strike(timing(3, 1, 1)));
+    assert_eq!(a.stride(1), None);
+    // a régua da Corrida e do Salto: Velocidade 3, sem Recuperação
+    assert_eq!(
+        (
+            MOVEMENT_TIMING.windup(),
+            MOVEMENT_TIMING.blows(),
+            MOVEMENT_TIMING.recovery(),
+            MOVEMENT_TIMING.speed()
+        ),
+        (2, 1, 0, 3)
+    );
+    assert_eq!(Timing::new(2, 1, 0), Ok(MOVEMENT_TIMING));
 }
 
 /// L9: a queda com Recuperação interrompe a ação; a Recuperação da queda vem antes da dívida, não

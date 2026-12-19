@@ -70,6 +70,16 @@ pub struct Timing {
     recovery: u32,
 }
 
+/// A régua da Corrida e do Salto (combate.md: "Corrida ou Salto, ambas Velocidade 3"; "A Corrida é uma ação de
+/// 3 Ticks"): Preparo 2, Golpe 1 e Recuperação 0. O livro dá só a Velocidade; a divisão é leitura do Grid: o
+/// último Tick é o da chegada (ou do impulso), e não há Recuperação, porque a Corrida seguinte emenda. Ela só pesa
+/// no espelho e no limiar, que valem antes do Golpe; o passo e a Defesa da Corrida e do Salto não olham a fase.
+pub const MOVEMENT_TIMING: Timing = Timing {
+    windup: 2,
+    blows: 1,
+    recovery: 0,
+};
+
 /// Em que fase a ação está num Tick, contado da declaração.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum TimingPhase {
