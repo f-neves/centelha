@@ -107,6 +107,10 @@ Estado: **aprovado em 25/11/2026; é regra.** Identificador de termo do jogo sai
 | fechar o Tick | `Intent::CloseTick` / `EventKind::TickClosed` | | o evento traz as posições, sem rodar o Tick de novo |
 | entrada na luta pela iniciativa (na mesa) | `Intent::Initiative` / `EventKind::Entered` (`Entering`) | | |
 | desfazer / refazer pelo histórico | `undo` / `replay` / `EventKind::Reverted` | | só o último evento que ainda vale |
+| o JSON da mesa (evento, intenção, as chamadas do servidor) | `board::wire` | | `novo_combate`, `intencao`, `desfazer`, `refazer`, `aplicar` são `new_combat`, `intent`, `undo`, `replay`, `apply` |
+| papel (mestre, jogador:N) | `Role`, `role_from_text` | | |
+| código da recusa | `refusal_code` | | estável, em português com sublinhado |
+| histórico (a lista de eventos) | `log_from_json` | | |
 | região (piso, terreno difícil) | `Region` (`Floor`, `Difficult`) | | polígono do mapa |
 | chão (com altura) | `Ground` | | no Grid, os níveis do chão; fora deles, altura 0 |
 | nível do chão | `GroundLevel` | | polígono com altura constante ou rampa; não confundir com `level` (o Nível de poder) |
