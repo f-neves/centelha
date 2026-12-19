@@ -399,6 +399,7 @@ pub fn triangulate(shapes: &IntShapes) -> (Vec<[i32; 2]>, Vec<u32>) {
 }
 
 /// As regiões de um tipo, com o índice de cada uma em `Map::regions`.
+#[cfg_attr(feature = "sem-overlay", allow(dead_code))]
 fn layer(map: &Map, kind: RegionKind) -> Vec<(u32, IntContour)> {
     map.regions()
         .iter()
@@ -413,19 +414,21 @@ fn layer(map: &Map, kind: RegionKind) -> Vec<(u32, IntContour)> {
         .collect()
 }
 
-/// Compila o mapa, com as aberturas nos estados iniciais.
+/// Medida 4 (só a sonda): sem a compilação, o i_overlay e o i_triangle saem do pacote (o compilado sai vazio).
+#[cfg(feature = "sem-overlay")]
 pub fn compile(map: &Map) -> Compiled {
-    // Medida 4 (só a sonda): sem a compilação, o i_overlay e o i_triangle saem do pacote.
-    #[cfg(feature = "sem-compilar")]
-    if map.width() > 0 {
-        return Compiled {
-            width: map.width(),
-            height: map.height(),
-            floors: Vec::new(),
-            difficult: Vec::new(),
-            classes: Vec::new(),
-        };
+    Compiled {
+        width: map.width(),
+        height: map.height(),
+        floors: Vec::new(),
+        difficult: Vec::new(),
+        classes: Vec::new(),
     }
+}
+
+/// Compila o mapa, com as aberturas nos estados iniciais.
+#[cfg(not(feature = "sem-overlay"))]
+pub fn compile(map: &Map) -> Compiled {
     let clean = |kind| {
         clean_layer(&layer(map, kind))
             .into_iter()

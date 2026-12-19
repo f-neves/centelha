@@ -10,6 +10,7 @@ use std::collections::HashMap;
 
 use i_overlay::i_float::int::point::IntPoint;
 
+#[cfg(not(feature = "sem-overlay"))]
 use crate::compile::union;
 use crate::geom::{IntContour, IntShapes};
 
@@ -288,7 +289,11 @@ impl Mask {
             .collect();
         // os contornos de fora e os buracos têm sentidos opostos: a regra `NonZero` com o sentido de cada um
         // já dá os buracos, e a união desfaz o que a simplificação cruzou
+        #[cfg(not(feature = "sem-overlay"))]
         let mut shapes = union(&contours);
+        // medida 4 (só a sonda): sem o i_overlay, cada contorno vira uma forma, sem a união
+        #[cfg(feature = "sem-overlay")]
+        let mut shapes: IntShapes = contours.into_iter().map(|c| vec![c]).collect();
         shapes.retain(|s| crate::geom::shape_area2(s) >= MIN_AREA2);
         shapes
     }

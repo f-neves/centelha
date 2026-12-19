@@ -104,12 +104,12 @@ const PACKAGES: &[Package] = &[
         stem: "centelha_web",
         name: GRID_MAPA_PKG_NAME,
     },
-    // Medida 4 da sonda S4: o mesmo pacote sem a compilação e sem a triangulação (nenhuma página os carrega).
+    // Medida 4 da sonda S4: o mesmo pacote sem o i_overlay e sem a triangulação (nenhuma página os carrega).
     Package {
         krate: "centelha-web",
-        feature: Some("grid-mapa-sonda,centelha-grid-mapa/sem-compilar"),
+        feature: Some("grid-mapa-sonda,centelha-grid-mapa/sem-overlay"),
         stem: "centelha_web",
-        name: "centelha_grid_mapa_sem_compilar",
+        name: "centelha_grid_mapa_sem_overlay",
     },
     Package {
         krate: "centelha-web",
