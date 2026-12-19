@@ -83,7 +83,7 @@ pub fn target_text(t: Target) -> String {
     } else {
         ""
     };
-    format!(" · {reach} · {cover}{edge}")
+    [" · ", reach, " · ", cover, edge].concat()
 }
 
 /// O nome do nível no estado da página.

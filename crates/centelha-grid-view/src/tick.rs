@@ -428,7 +428,7 @@ pub fn area_text(scene: &Scene, tool: Tool, hits: &[AreaHit], drawn: bool) -> St
         Tool::Line => "linha de 10 m",
     };
     if !drawn {
-        return format!("{what}: escolha a peça que lança");
+        return [what, ": escolha a peça que lança"].concat();
     }
     // R70: o Leque e a Linha começam na frente de quem lança.
     let note = match tool {
@@ -436,16 +436,24 @@ pub fn area_text(scene: &Scene, tool: Tool, hits: &[AreaHit], drawn: bool) -> St
         Tool::Fan | Tool::Line => " (da frente de quem lança)",
     };
     if hits.is_empty() {
-        return format!("{what}: não pega ninguém{note}");
+        return [what, ": não pega ninguém", note].concat();
     }
     let list: Vec<String> = hits
         .iter()
         .map(|h| {
             let name = scene.pieces.get(h.piece).map_or("?", |p| p.name.as_str());
-            format!("{name} {} ({}‰ à vista)", band_name(h.band), h.millis)
+            [
+                name,
+                " ",
+                band_name(h.band),
+                " (",
+                h.millis.to_string().as_str(),
+                "‰ à vista)",
+            ]
+            .concat()
         })
         .collect();
-    format!("{what}: {}{note}", list.join(" · "))
+    [what, ": ", list.join(" · ").as_str(), note].concat()
 }
 
 #[cfg(test)]

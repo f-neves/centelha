@@ -17,6 +17,7 @@ use centelha_grid::clock::{ById, DeclareKey, Mode};
 use super::{by_id, listen, with};
 use crate::fita::{self as tape, Declaration, Fita, Movement, TableEvent, Weapon};
 use crate::ids;
+use crate::json;
 
 thread_local! {
     static FITA: RefCell<Option<FitaUi>> = const { RefCell::new(None) };
@@ -343,7 +344,7 @@ impl FitaUi {
     pub(super) fn render(&mut self) {
         let now = self.fita.clock().tick();
         if let Some(el) = &self.tick_el {
-            el.set_text_content(Some(&format!("Tick {now}")));
+            el.set_text_content(Some(&["Tick ", now.to_string().as_str()].concat()));
         }
         let Some(grid) = &self.grid else { return };
         let cols = self.fita.window();
@@ -443,8 +444,17 @@ impl FitaUi {
             .and_then(|k| [Movement::Run, Movement::Jump].get(k).copied());
         if let Some(m) = movement {
             let text = match self.fita.declare_movement(p, m) {
-                Ok(()) => format!("{name} declarou {} no Tick {tick}{dice}.", m.name()),
-                Err(why) => format!("{name} não declarou {}: {why}.", m.name()),
+                Ok(()) => [
+                    name.as_str(),
+                    " declarou ",
+                    m.name(),
+                    " no Tick ",
+                    tick.to_string().as_str(),
+                    dice.as_str(),
+                    ".",
+                ]
+                .concat(),
+                Err(why) => refused(&name, m.name(), &why.to_string()),
             };
             self.say(text);
             self.render();
@@ -455,14 +465,23 @@ impl FitaUi {
             return;
         };
         let text = match self.fita.declare(p, &w, d) {
-            Ok(t) => format!(
-                "{name} declarou {} no Tick {tick}: Preparo {}, Golpe {}, Recuperação {}{dice}.",
-                w.name,
-                t.windup(),
-                t.blows(),
-                t.recovery()
-            ),
-            Err(why) => format!("{name} não declarou {}: {why}.", w.name),
+            Ok(t) => [
+                name.as_str(),
+                " declarou ",
+                w.name.as_str(),
+                " no Tick ",
+                tick.to_string().as_str(),
+                ": Preparo ",
+                t.windup().to_string().as_str(),
+                ", Golpe ",
+                t.blows().to_string().as_str(),
+                ", Recuperação ",
+                t.recovery().to_string().as_str(),
+                dice.as_str(),
+                ".",
+            ]
+            .concat(),
+            Err(why) => refused(&name, &w.name, &why.to_string()),
         };
         self.say(text);
         self.render();
@@ -479,8 +498,24 @@ impl FitaUi {
         let name = self.names.get(p).cloned().unwrap_or_default();
         let tick = self.fita.clock().tick();
         let text = match self.fita.event(p, e) {
-            Ok(()) => format!("{name}: o relógio aceitou {} no Tick {tick}.", e.name()),
-            Err(why) => format!("{name}: o relógio recusou {}: {why}.", e.name()),
+            Ok(()) => [
+                name.as_str(),
+                ": o relógio aceitou ",
+                e.name(),
+                " no Tick ",
+                tick.to_string().as_str(),
+                ".",
+            ]
+            .concat(),
+            Err(why) => [
+                name.as_str(),
+                ": o relógio recusou ",
+                e.name(),
+                ": ",
+                why.to_string().as_str(),
+                ".",
+            ]
+            .concat(),
         };
         self.say(text);
         self.render();
@@ -504,10 +539,14 @@ impl FitaUi {
             };
             let _ = b.set_attribute("aria-pressed", on);
         }
-        self.say(format!(
-            "O relógio recomeçou no Tick 1, com o tempo {}.",
-            tape::mode_name(mode)
-        ));
+        self.say(
+            [
+                "O relógio recomeçou no Tick 1, com o tempo ",
+                tape::mode_name(mode),
+                ".",
+            ]
+            .concat(),
+        );
         self.render();
     }
 
@@ -529,41 +568,44 @@ impl FitaUi {
 
     /// O estado para a prova: o Tick, o sistema e, por peça e Tick da janela, a fase e a Defesa do relógio.
     pub(super) fn state(&self) -> String {
-        let cols = self.fita.window();
-        let cells: Vec<String> = cols
-            .iter()
-            .map(|c| {
-                let row: Vec<String> = c
-                    .cells
-                    .iter()
-                    .map(|x| {
-                        x.map_or_else(
-                            || "null".to_owned(),
-                            |x| {
-                                format!(
-                                    "[\"{}\",{},\"{}\",{},{}]",
-                                    x.letter(),
-                                    x.guard,
-                                    x.name(),
-                                    x.off_balance,
-                                    x.action_off_balance
-                                        .map_or_else(|| "null".to_owned(), |d| d.to_string())
-                                )
-                            },
-                        )
-                    })
-                    .collect();
-                format!("{{\"tick\":{},\"celulas\":[{}]}}", c.tick, row.join(","))
-            })
-            .collect();
-        format!(
-            "{{\"tick\":{},\"modo\":\"{}\",\"colunas\":[{}],\"aviso\":{}}}",
-            self.fita.clock().tick(),
-            tape::mode_name(self.fita.clock().mode()),
-            cells.join(","),
-            json_str(&self.said)
-        )
+        // aos pedaços, sem `format!` (G022): o mesmo texto de antes
+        let mut o = String::from("{\"tick\":");
+        json::put(&mut o, self.fita.clock().tick());
+        o.push_str(",\"modo\":");
+        json::quoted(&mut o, tape::mode_name(self.fita.clock().mode()));
+        o.push_str(",\"colunas\":[");
+        json::list(&mut o, self.fita.window(), |o, c| {
+            o.push_str("{\"tick\":");
+            json::put(o, c.tick);
+            o.push_str(",\"celulas\":[");
+            json::list(o, &c.cells, |o, x| match x {
+                None => o.push_str("null"),
+                Some(x) => {
+                    o.push('[');
+                    json::quoted(o, x.letter());
+                    o.push(',');
+                    json::put(o, x.guard);
+                    o.push(',');
+                    json::quoted(o, x.name());
+                    o.push(',');
+                    json::put(o, x.off_balance);
+                    o.push(',');
+                    json::opt(o, x.action_off_balance);
+                    o.push(']');
+                }
+            });
+            o.push_str("]}");
+        });
+        o.push_str("],\"aviso\":");
+        o.push_str(&json_str(&self.said));
+        o.push('}');
+        o
     }
+}
+
+/// "Lobo não declarou Golpe: o motivo."
+fn refused(name: &str, what: &str, why: &str) -> String {
+    [name, " não declarou ", what, ": ", why, "."].concat()
 }
 
 fn json_str(s: &str) -> String {
@@ -665,9 +707,13 @@ pub(super) fn start(
 pub(super) fn without_board(doc: &Document, error: Option<&HtmlElement>) {
     if let Some(e) = error {
         let text = e.text_content().unwrap_or_default();
-        e.set_text_content(Some(&format!(
-            "{text} A fita do tempo, abaixo, funciona sem ele: o botão Tick anda o relógio sem ordens de movimento."
-        )));
+        e.set_text_content(Some(
+            &[
+                text.as_str(),
+                " A fita do tempo, abaixo, funciona sem ele: o botão Tick anda o relógio sem ordens de movimento.",
+            ]
+            .concat(),
+        ));
     }
     if let Some(b) = by_id(doc, ids::TICK) {
         let t: &web_sys::EventTarget = b.as_ref();
