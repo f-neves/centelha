@@ -834,6 +834,64 @@ fn the_fall_rest_comes_before_the_debt() {
     );
 }
 
+/// Na versão simplificada, o ataque anda de graça só no primeiro Tick (combate.md, "Movimento": "O primeiro Tick
+/// é de graça durante outra ação"; L11); no P/G/R, o Preparo inteiro anda. A Investida corre o Preparo nos dois.
+#[test]
+fn the_simplified_mode_walks_only_the_first_tick() {
+    let bodies: BTreeMap<u32, Body> = [(1, body(0))].into();
+    let paces: BTreeMap<u32, Pace> = [(1, PACE)].into();
+    let orders: BTreeMap<u32, Order> = [(1, go(5000, 1000))].into();
+    let walk = |mode: Mode, action: Action| {
+        let mut c = Clock::new(mode);
+        c.join(1);
+        declare(&mut c, 1, action);
+        (0..3)
+            .map(|_| {
+                let out = step(&mut c, &bodies, &orders, Field::default(), &paces);
+                (
+                    out.tick.positions.get(&1).map(|q| q.x()),
+                    out.refused.get(&1).copied(),
+                )
+            })
+            .collect::<Vec<_>>()
+    };
+    let slow = strike(timing(3, 1, 1));
+    assert_eq!(
+        walk(Mode::Simplified, slow),
+        vec![
+            (Some(250), None),
+            (Some(0), Some(MoveRefusal::NotFirstTick)),
+            (Some(0), Some(MoveRefusal::NotFirstTick)),
+        ]
+    );
+    assert_eq!(
+        walk(Mode::Pgr, slow),
+        vec![(Some(250), None), (Some(250), None), (Some(250), None)]
+    );
+    let charge = Action {
+        timing: timing(3, 1, 1),
+        kind: ActionKind::Strike {
+            charge: true,
+            jumping: false,
+            off_hand_guard: false,
+            dual: false,
+        },
+    };
+    assert_eq!(
+        walk(Mode::Simplified, charge),
+        vec![(Some(600), None), (Some(600), None), (Some(600), None)]
+    );
+    // livre, a ordem inteira; e a recusa diz a regra
+    let mut c = Clock::new(Mode::Simplified);
+    c.join(1);
+    let out = step(&mut c, &bodies, &orders, Field::default(), &paces);
+    assert_eq!(out.tick.positions.get(&1), Some(&p(1000, 0)));
+    assert_eq!(
+        MoveRefusal::NotFirstTick.to_string(),
+        "na versão simplificada só o primeiro Tick da ação anda de graça"
+    );
+}
+
 proptest! {
     // eventos e Ticks quaisquer: nada entra em pânico, a Defesa fica entre −10 e 0, a recusa não muda nada, a
     // dívida não passa do teto e, sem eventos novos, a peça fica livre
