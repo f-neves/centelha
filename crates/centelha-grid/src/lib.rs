@@ -21,6 +21,7 @@ pub mod path;
 pub mod rules;
 pub mod sight;
 pub mod tick;
+pub mod timing;
 
 pub use error::GridError;
 pub use geometry::{Dir, Frac, Point, Shape, Side};

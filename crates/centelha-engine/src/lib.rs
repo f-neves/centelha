@@ -40,5 +40,6 @@ pub mod sheet;
 mod small_sort;
 pub mod strike;
 pub mod technique;
+pub mod ticks;
 pub mod timeline;
 mod zod_like;

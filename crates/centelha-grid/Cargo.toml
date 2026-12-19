@@ -12,6 +12,10 @@ twox-hash = { workspace = true }
 
 [dev-dependencies]
 proptest = { workspace = true }
+# Só nos testes: a régua do tempo conferida contra o livro, a ficha e o bestiário (tests/timing_book.rs).
+centelha-data = { path = "../centelha-data" }
+centelha-engine = { path = "../centelha-engine" }
+serde_json = { version = "1.0.154", features = ["float_roundtrip", "preserve_order"] }
 
 [lints]
 workspace = true

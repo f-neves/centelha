@@ -1,0 +1,466 @@
+//! A régua do tempo contra o livro, em três camadas (L1 da lista de lacunas da fita, aceita em 18/12/2026):
+//! a tabela "Preparo, Golpe e Recuperação" do capítulo Combate Físico, a linha que a ficha mostra para cada arma
+//! do catálogo (`sheet_anatomy`, em f64) e o `pgr` de cada ataque do bestiário. Se alguém mudar o livro ou os
+//! dados, este teste acusa. A Rajada, a dupla e o Mirar saem das tabelas e do texto do mesmo capítulo.
+
+use std::path::{Path, PathBuf};
+
+use centelha_data::bestiary::Timing as CreatureTiming;
+use centelha_data::rules::PgrRow;
+use centelha_data::{SheetRules, Weapon, load_bestiary, load_weapons, parse_sheet_rules};
+use centelha_engine::sheet::{sheet_anatomy, sheet_book_row};
+use centelha_engine::ticks::{
+    BookLine, TickError, book_line, creature_line, dual_extra_ticks, flurry_cap_ticks, weapon_line,
+};
+use centelha_engine::timeline::TimeClass;
+use centelha_grid::timing::{
+    AIM_MAX_TICKS, DUAL_BLOWS, MAX_CYCLE_TICKS, Timing, TimingError, TimingPhase,
+};
+use serde_json::{Value, json};
+
+#[allow(clippy::panic)]
+fn bad<T>(what: &str) -> T {
+    panic!("{what}")
+}
+
+fn content() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../content")
+}
+
+fn chapter() -> String {
+    std::fs::read_to_string(content().join("chapters/combate.md"))
+        .unwrap_or_else(|_| bad("o capítulo não abriu"))
+}
+
+fn rules() -> SheetRules {
+    let text = std::fs::read_to_string(content().join("data/regras.json"))
+        .unwrap_or_else(|_| bad("regras.json"));
+    parse_sheet_rules(&text).unwrap_or_else(|_| bad("regras.json não leu"))
+}
+
+fn weapons() -> Vec<Weapon> {
+    load_weapons(&content()).unwrap_or_else(|_| bad("armas.json não leu"))
+}
+
+/// O texto da seção que começa em `title`, até o próximo título.
+fn section<'a>(text: &'a str, title: &str) -> &'a str {
+    let start = text
+        .find(&format!("\n{title}\n"))
+        .unwrap_or_else(|| bad(&format!("a seção {title} não está no capítulo")));
+    let body = &text[start + title.len() + 2..];
+    let end = body.find("\n#").unwrap_or(body.len());
+    &body[..end]
+}
+
+/// A primeira tabela da seção: as linhas do corpo (sem o cabeçalho e o separador), as células sem `*`.
+fn table(text: &str, title: &str) -> Vec<Vec<String>> {
+    let rows: Vec<Vec<String>> = section(text, title)
+        .lines()
+        .skip_while(|l| !l.starts_with('|'))
+        .take_while(|l| l.starts_with('|'))
+        .map(|l| {
+            l.trim_matches('|')
+                .split('|')
+                .map(|c| c.replace('*', "").trim().to_owned())
+                .collect()
+        })
+        .collect();
+    rows.into_iter().skip(2).collect()
+}
+
+fn int(cell: &str) -> u32 {
+    cell.trim()
+        .parse()
+        .unwrap_or_else(|_| bad(&format!("número: {cell}")))
+}
+
+/// Os números da célula, em ordem ("5, 7 e 9").
+fn ints(cell: &str) -> Vec<u32> {
+    cell.split(|c: char| !c.is_ascii_digit())
+        .filter(|s| !s.is_empty())
+        .map(int)
+        .collect()
+}
+
+fn timing(l: BookLine) -> Timing {
+    let t =
+        Timing::new(l.windup, l.blow, l.recovery).unwrap_or_else(|e| bad(&format!("{l:?}: {e}")));
+    assert_eq!(t.speed(), l.speed, "{l:?}");
+    t
+}
+
+/// As linhas de `combate.pgr.reforma`, corpo a corpo e tiro.
+fn reform(rules: &SheetRules) -> Vec<PgrRow> {
+    let r = rules
+        .combat
+        .pgr
+        .as_ref()
+        .and_then(|p| p.reform.as_ref())
+        .unwrap_or_else(|| bad("sem reforma"));
+    r.melee.iter().chain(&r.shot).cloned().collect()
+}
+
+fn row_named<'a>(rows: &'a [PgrRow], name: &str) -> &'a PgrRow {
+    rows.iter()
+        .find(|r| r.name.as_deref() == Some(name))
+        .unwrap_or_else(|| bad(&format!("sem a linha {name} na reforma")))
+}
+
+const TABLE: &str = "## Preparo, Golpe e Recuperação";
+
+/// Camada 1: cada linha da tabela do capítulo é a linha da `reforma` com o mesmo nome, em inteiros; a Arte, que
+/// ainda não chega pelo `SheetRules`, só confere a forma.
+#[test]
+fn the_chapter_table_is_the_reform() {
+    let text = chapter();
+    let rules = rules();
+    let rows = reform(&rules);
+    assert!(
+        section(&text, TABLE).contains("Toda arma tem **ao menos 1 Tick de Preparo**"),
+        "a regra do Preparo mínimo"
+    );
+    let found = table(&text, TABLE);
+    assert_eq!(
+        found.len(),
+        rows.len() + 3,
+        "as linhas da reforma e as três da Arte"
+    );
+    let mut matched = 0;
+    for row in &found {
+        let (name, speed, windup, blow, recovery) = (
+            &row[0],
+            int(&row[1]),
+            int(&row[2]),
+            int(&row[3]),
+            int(&row[4]),
+        );
+        assert_eq!(blow, 1, "o Golpe é sempre 1 Tick: {row:?}");
+        let t =
+            Timing::new(windup, blow, recovery).unwrap_or_else(|e| bad(&format!("{row:?}: {e}")));
+        assert_eq!(t.speed(), speed, "{row:?}");
+        if name.starts_with("Arte") {
+            continue;
+        }
+        let l = book_line(row_named(&rows, name)).unwrap_or_else(|e| bad(&format!("{name}: {e}")));
+        assert_eq!(
+            (l.speed, l.windup, l.blow, l.recovery),
+            (speed, windup, blow, recovery),
+            "{name}"
+        );
+        matched += 1;
+    }
+    assert_eq!(matched, rows.len());
+}
+
+/// Camada 2: em cada arma do catálogo, a linha inteira é a que a ficha mostra (`sheet_anatomy`, em f64); a arma
+/// sem linha no livro é recusada, e não cai na fórmula velha.
+#[test]
+fn every_catalog_weapon_is_the_sheet() {
+    let rules = rules();
+    let weapons = weapons();
+    let mut with_line = 0;
+    let mut without: Vec<String> = Vec::new();
+    for w in &weapons {
+        let ticks = w.stats.as_ref().and_then(|s| s.ticks);
+        let item = json!({ "id": w.id, "nome": w.name, "ticks": ticks });
+        let a = sheet_anatomy(&rules, &weapons, &item);
+        match weapon_line(&rules, &weapons, &item) {
+            Ok(l) => {
+                let as_f64 = |v: u32| f64::from(v);
+                assert_eq!(
+                    (
+                        as_f64(l.windup),
+                        as_f64(l.blow),
+                        as_f64(l.recovery),
+                        as_f64(l.speed)
+                    ),
+                    (a.windup, a.blows, a.recovery, a.cycle),
+                    "{}",
+                    w.id
+                );
+                timing(l);
+                with_line += 1;
+            }
+            Err(TickError::NoBookLine) => {
+                assert!(sheet_book_row(&rules, &weapons, &item).is_none());
+                without.push(w.id.clone());
+            }
+            Err(e) => bad(&format!("{}: {e}", w.id)),
+        }
+    }
+    assert!(with_line >= 50, "só {with_line} armas com linha");
+    assert_eq!(
+        without, WITHOUT_BOOK_LINE,
+        "as armas sem linha no livro mudaram"
+    );
+}
+
+/// As armas do catálogo sem linha na tabela do livro: o aríete (Velocidade 9, que nenhum grupo da tabela traz).
+/// A ficha mostra a régua velha para ele; o Grid recusa.
+const WITHOUT_BOOK_LINE: [&str; 1] = ["ariete"];
+
+/// Camada 3: cada ataque do bestiário com `pgr` dá a mesma linha em inteiros, com a forma do livro; o que cita a
+/// arma herda a linha dela.
+#[test]
+fn every_creature_attack_is_the_book() {
+    let rules = rules();
+    let weapons = weapons();
+    let creatures = load_bestiary(&content()).unwrap_or_else(|_| bad("bestiário"));
+    let (mut own, mut by_weapon) = (0, 0);
+    for c in &creatures {
+        for a in &c.attacks {
+            if let Some(t) = &a.timing {
+                let l =
+                    creature_line(t).unwrap_or_else(|e| bad(&format!("{} {}: {e}", c.id, a.name)));
+                let tm = timing(l);
+                assert_eq!(
+                    (tm.windup(), tm.blows(), tm.recovery()),
+                    (
+                        u32::try_from(t.windup).unwrap_or(0),
+                        u32::try_from(t.blow).unwrap_or(0),
+                        u32::try_from(t.recovery).unwrap_or(0)
+                    ),
+                    "{} {}",
+                    c.id,
+                    a.name
+                );
+                own += 1;
+            } else if let Some(id) = &a.weapon {
+                let w = weapons
+                    .iter()
+                    .find(|w| &w.id == id)
+                    .unwrap_or_else(|| bad(&format!("{}: a arma {id} não existe", c.id)));
+                let ticks = w.stats.as_ref().and_then(|s| s.ticks);
+                let item = json!({ "id": id, "ticks": ticks });
+                timing(
+                    weapon_line(&rules, &weapons, &item)
+                        .unwrap_or_else(|e| bad(&format!("{} {id}: {e}", c.id))),
+                );
+                by_weapon += 1;
+            } else {
+                bad::<()>(&format!("{} {}: sem pgr e sem arma", c.id, a.name));
+            }
+        }
+    }
+    assert!(
+        own >= 400 && by_weapon >= 50,
+        "{own} com pgr, {by_weapon} pela arma"
+    );
+}
+
+/// A fronteira recusa número quebrado e diz o campo (CB16); a régua recusa ação sem Preparo.
+#[test]
+fn fractions_and_bad_lines_are_refused() {
+    let rules = rules();
+    let base = row_named(&reform(&rules), "Leve").clone();
+    let with = |f: fn(&mut PgrRow)| {
+        let mut r = base.clone();
+        f(&mut r);
+        book_line(&r)
+    };
+    assert_eq!(
+        with(|r| r.windup = 1.5),
+        Err(TickError::Fraction("preparo"))
+    );
+    assert_eq!(with(|r| r.blow = 0.5), Err(TickError::Fraction("golpe")));
+    assert_eq!(
+        with(|r| r.recovery = 2.5),
+        Err(TickError::Fraction("recuperacao"))
+    );
+    assert_eq!(
+        with(|r| r.speed = 5.5),
+        Err(TickError::Fraction("velocidade"))
+    );
+    assert_eq!(with(|r| r.speed = 6.0), Err(TickError::Sum));
+    assert_eq!(
+        with(|r| r.windup = -1.0),
+        Err(TickError::OutOfRange("preparo"))
+    );
+    let zero = CreatureTiming {
+        windup: 0,
+        blow: 1,
+        recovery: 3,
+    };
+    let l = creature_line(&zero).unwrap_or_else(|_| bad("a fronteira lê o zero"));
+    assert_eq!(
+        Timing::new(l.windup, l.blow, l.recovery),
+        Err(TimingError::NoWindup)
+    );
+    assert_eq!(Timing::new(1, 0, 3), Err(TimingError::NoBlow));
+    // o ciclo vai até MAX_CYCLE_TICKS, e a conta não estoura
+    let top = Timing::new(MAX_CYCLE_TICKS - 2, 1, 1).unwrap_or_else(|e| bad(&format!("{e}")));
+    assert_eq!(top.speed(), MAX_CYCLE_TICKS);
+    assert_eq!(
+        Timing::new(MAX_CYCLE_TICKS - 1, 1, 1),
+        Err(TimingError::TooLong)
+    );
+    assert_eq!(Timing::new(u32::MAX, 1, 1), Err(TimingError::TooLong));
+    assert_eq!(top.aim(1), Err(TimingError::TooLong));
+    // a Arte não tem linha que chegue pelo SheetRules: recusada, sem cair na fórmula velha
+    let weapons = weapons();
+    for item in [
+        json!({ "nome": "Bola de Fogo", "ticks": 5, "classe": "arte" }),
+        json!({ "nome": "Arte", "ticks": 7, "classe": "arte" }),
+    ] {
+        assert_eq!(
+            weapon_line(&rules, &weapons, &item),
+            Err(TickError::NoBookLine),
+            "{item}"
+        );
+    }
+    // a arma com a Velocidade fora do grupo da classe também
+    let odd: Value = json!({ "id": "adaga", "ticks": 8 });
+    assert_eq!(
+        weapon_line(&rules, &weapons, &odd),
+        Err(TickError::NoBookLine)
+    );
+}
+
+/// A Rajada (L3): o teto pela classe e os ciclos com 1, 2 e 3 golpes, pela tabela do capítulo.
+#[test]
+fn the_flurry_is_the_chapter() {
+    let text = chapter();
+    let rules = rules();
+    let rows = reform(&rules);
+    let found = table(&text, "### Rajada: golpes extras com a mesma arma");
+    assert_eq!(found.len(), 5);
+    for row in &found {
+        let class = match row[0].as_str() {
+            "Leve" => TimeClass::Light,
+            "Média" => TimeClass::Medium,
+            "Haste média" | "Haste de Guerra" => TimeClass::Polearm,
+            "Pesada" => TimeClass::Heavy,
+            other => bad(other),
+        };
+        let cap = flurry_cap_ticks(&rules, class).unwrap_or_else(|e| bad(&format!("{row:?}: {e}")));
+        assert_eq!(cap, int(&row[1]), "o teto: {row:?}");
+        let one =
+            timing(book_line(row_named(&rows, &row[0])).unwrap_or_else(|e| bad(&format!("{e}"))));
+        let cycles: Vec<u32> = (1..=cap)
+            .map(|n| {
+                let f = one
+                    .flurry(n, cap)
+                    .unwrap_or_else(|e| bad(&format!("{row:?} {n}: {e}")));
+                assert_eq!((f.windup(), f.blows()), (one.windup(), n), "{row:?}");
+                f.speed()
+            })
+            .collect();
+        assert_eq!(cycles, ints(&row[2]), "os ciclos: {row:?}");
+        assert_eq!(one.flurry(cap + 1, cap), Err(TimingError::FlurryOutsideCap));
+        assert_eq!(one.flurry(0, cap), Err(TimingError::FlurryOutsideCap));
+    }
+}
+
+/// A dupla (L4): as linhas da tabela do capítulo saem da linha da arma e do `cicloExtra` da classe dela.
+#[test]
+fn the_dual_wield_is_the_chapter() {
+    let text = chapter();
+    let rules = rules();
+    let rows = reform(&rules);
+    let found = table(&text, "### Empunhadura dupla: um ataque por mão");
+    assert_eq!(found.len(), 3);
+    for row in &found {
+        let (name, class) = if row[0].contains("leves") {
+            ("Leve", TimeClass::Light)
+        } else {
+            ("Média", TimeClass::Medium)
+        };
+        let one =
+            timing(book_line(row_named(&rows, name)).unwrap_or_else(|e| bad(&format!("{e}"))));
+        let extra = dual_extra_ticks(&rules, class).unwrap_or_else(|e| bad(&format!("{e}")));
+        let d = one
+            .dual(extra)
+            .unwrap_or_else(|e| bad(&format!("{row:?}: {e}")));
+        assert_eq!(
+            (d.windup(), d.blows(), d.recovery(), d.speed()),
+            (int(&row[1]), int(&row[2]), int(&row[3]), int(&row[4])),
+            "{row:?}"
+        );
+        assert_eq!(d.blows(), DUAL_BLOWS);
+    }
+    // a pesada, que a tabela não traz (L4): Preparo 3, 2 Golpes, o ciclo 7 + 1
+    let heavy =
+        timing(book_line(row_named(&rows, "Pesada")).unwrap_or_else(|e| bad(&format!("{e}"))));
+    let extra = dual_extra_ticks(&rules, TimeClass::Heavy).unwrap_or_else(|e| bad(&format!("{e}")));
+    let d = heavy.dual(extra).unwrap_or_else(|e| bad(&format!("{e}")));
+    assert_eq!(
+        (d.windup(), d.blows(), d.recovery(), d.speed()),
+        (3, 2, 3, 8)
+    );
+}
+
+/// O Mirar (L3): até 3 Ticks a mais de Preparo, pelo exemplo do capítulo (a espada Média, Preparo 2 e
+/// Velocidade 6: mirando 2, Preparo 4 e Velocidade 8; mirando 3, Preparo 5 e Velocidade 9).
+#[test]
+fn aiming_is_the_chapter() {
+    let text = chapter();
+    let aim = section(&text, "### Mirar: mais Preparo, mais Acerto");
+    assert!(aim.contains("3 Ticks, +6, que é o teto"));
+    assert!(aim.contains("leva o Preparo a 4, a Velocidade a 8"));
+    assert!(aim.contains("Preparo 5, Velocidade 9"));
+    let rules = rules();
+    let medium = timing(
+        book_line(row_named(&reform(&rules), "Média")).unwrap_or_else(|e| bad(&format!("{e}"))),
+    );
+    let two = medium.aim(2).unwrap_or_else(|e| bad(&format!("{e}")));
+    assert_eq!((two.windup(), two.speed()), (4, 8));
+    let three = medium
+        .aim(AIM_MAX_TICKS)
+        .unwrap_or_else(|e| bad(&format!("{e}")));
+    assert_eq!((three.windup(), three.speed()), (5, 9));
+    assert_eq!(medium.aim(0), Ok(medium));
+    assert_eq!(medium.aim(4), Err(TimingError::AimOverCap));
+    // na Rajada, o Mirar é só do primeiro golpe: o Preparo cresce, os golpes e a Recuperação ficam
+    let flurry = medium.flurry(3, 3).unwrap_or_else(|e| bad(&format!("{e}")));
+    let aimed = flurry.aim(1).unwrap_or_else(|e| bad(&format!("{e}")));
+    assert_eq!(
+        (aimed.windup(), aimed.blows(), aimed.recovery()),
+        (3, 3, flurry.recovery())
+    );
+    assert_eq!(flurry.flurry(2, 3), Err(TimingError::NotSingle));
+    assert_eq!(flurry.dual(0), Err(TimingError::NotSingle));
+}
+
+/// A fase de cada Tick (L2), pelos exemplos do capítulo: a Besta Média declarada no Tick 0 fica em Preparo do 0
+/// ao 8, golpeia no 9 e se recupera no 10 e no 11; duas adagas declaradas no Tick 3 golpeiam no 4.
+#[test]
+fn the_phase_of_each_tick_is_the_chapter() {
+    let text = chapter();
+    assert!(
+        text.contains(
+            "Ele fica dos Ticks 0 ao 8 em Preparo, sem sair do lugar, e no Tick 9 em Golpe"
+        )
+    );
+    assert!(text.contains("e os Ticks 10 e 11 são de Recuperação"));
+    assert!(text.contains("Duas adagas (Preparo 1) declaradas no <strong>Tick 3</strong> golpeiam no <strong>Tick 4</strong>"));
+    let rules = rules();
+    let rows = reform(&rules);
+    let crossbow =
+        timing(book_line(row_named(&rows, "Besta Média")).unwrap_or_else(|e| bad(&format!("{e}"))));
+    let phases: Vec<TimingPhase> = (0..13).map(|t| crossbow.phase(t)).collect();
+    let mut want = vec![TimingPhase::Windup; 9];
+    want.extend([
+        TimingPhase::Blow(0),
+        TimingPhase::Recovery,
+        TimingPhase::Recovery,
+        TimingPhase::Idle,
+    ]);
+    assert_eq!(phases, want);
+    let dagger =
+        timing(book_line(row_named(&rows, "Leve")).unwrap_or_else(|e| bad(&format!("{e}"))));
+    let declared = 3;
+    assert_eq!(
+        dagger
+            .blow_ticks()
+            .map(|k| declared + k)
+            .collect::<Vec<_>>(),
+        vec![4]
+    );
+    // a Rajada leve de 3: P no 0, Golpes no 1, 2 e 3, Recuperação do 4 ao 8, livre no 9
+    let flurry = dagger.flurry(3, 3).unwrap_or_else(|e| bad(&format!("{e}")));
+    assert_eq!(flurry.blow_ticks().collect::<Vec<_>>(), vec![1, 2, 3]);
+    assert_eq!(flurry.phase(3), TimingPhase::Blow(2));
+    assert_eq!(flurry.phase(4), TimingPhase::Recovery);
+    assert_eq!(flurry.phase(8), TimingPhase::Recovery);
+    assert_eq!(flurry.phase(9), TimingPhase::Idle);
+}

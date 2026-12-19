@@ -99,6 +99,8 @@ Estado: **aprovado em 25/11/2026; é regra.** Identificador de termo do jogo sai
 | fator do Tamanho (na queda) | `size_factor` / `size_damage` | | Minúsculo 0, Miúdo ¼, Pequeno ½, Médio ou maior 1, nos dados e no fixo, para baixo (R77) |
 | tempo da queda | `air_ticks`, `recovery_ticks`, `interrupts`, `recovery_limits` | | os Ticks no ar, a Recuperação e a ação interrompida, pela altura inteira e pelo Tamanho (GitLab 191 e 200) |
 | a queda (o resultado) / Caído | `Fall` / `prone` | | `fall`: a altura que sobrou, o dano bruto e Caído (houve dano antes da Absorção) |
+| régua de uma ação (Preparo, Golpe e Recuperação em Ticks inteiros) | `Timing` (`windup`, `blows`, `recovery`, `speed`) | | a fita do tempo; `flurry` (Rajada), `aim` (Mirar), `dual` (empunhadura dupla), `phase` (`TimingPhase`) |
+| linha do livro em Ticks | `BookLine`, `book_line`, `weapon_line`, `creature_line` (`centelha_engine::ticks`) | | a fronteira dos dados para o Grid: recusa número quebrado (`TickError::Fraction`) e arma sem linha no livro (`NoBookLine`) |
 | teto da queda | `FALL_DAMAGE_CEILING` | | o "teto em 355" do livro |
 | altura da queda | `fall_height` | | só a medida; o dano é do motor de regras |
 | apoio (bípede, quadrúpede, outro) | `Support` (`Biped`, `Quadruped`, `Other`) | | `corpo.apoio` da ficha de criatura |

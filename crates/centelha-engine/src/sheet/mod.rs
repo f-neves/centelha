@@ -102,8 +102,8 @@ pub use panel::{
     item_options_from_catalog, set_summary, shield_blocks, weapon_blocks,
 };
 pub use pgr::{
-    ExtraLine, extra_lines, sheet_anatomy, sheet_anatomy_from_catalog, sheet_flurry_cap,
-    sheet_flurry_cap_from_catalog,
+    ExtraLine, extra_lines, sheet_anatomy, sheet_anatomy_from_catalog, sheet_book_row,
+    sheet_flurry_cap, sheet_flurry_cap_from_catalog,
 };
 pub use photo::{
     PhotoFrame, PhotoPlacement, ZOOM_MAX, photo_frame, photo_placement, photo_zoom,
