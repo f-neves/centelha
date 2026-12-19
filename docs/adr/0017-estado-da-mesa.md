@@ -81,6 +81,7 @@ O servidor precisa do formato do evento estável antes das tabelas, do `anexar_e
 6. **O instantâneo.**
    - `Board::encode() -> Vec<u8>` e `Board::decode(&[u8]) -> Result<Board, BoardError>`, binário estrito como o compilado.
    - Formato: `CGB` em ASCII, a versão num byte, o XXH64 do mapa em `u64` little-endian, e o resto em LEB128 (zigue-zague nos números com sinal), cada lista com a contagem na frente.
+   - O instantâneo e o compilado (ADR 0016) leem e escrevem os números pelo mesmo código, com a mesma regra; cada um traduz o erro para o seu.
    - A leitura não reserva memória pela contagem lida: cada contagem tem de caber nos bytes que restam pelo menor tamanho do item, e o arquivo passa de 4 MiB antes de qualquer leitura.
    - Os limites do formato: até 1024 peças (`MAX_PIECES`), no tabuleiro e no relógio, e até `MAX_OPENINGS` portas, o teto do mapa. Uma mesa maior pede uma versão nova do instantâneo.
    - O instantâneo guarda o `seq` do último evento, e a função só usa o instantâneo se o `seq` dele bater com o último `seq` gravado. Se não bater, o estado se refaz pelos eventos.
