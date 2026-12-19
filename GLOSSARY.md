@@ -118,6 +118,8 @@ Estado: **aprovado em 25/11/2026; é regra.** Identificador de termo do jogo sai
 | a queda no relógio / Recuperação da queda | `ClockEvent::Fall` / `TimingPhase::FallRest` | | L9 |
 | a trava que recusou | `ClockRefusal` | | cada recusa diz a trava (`OneOffBeatPerAction`, `WindupDoesNotReact`, `BeforeFirstAction`...) |
 | os passos da ficha no Tick | `Pace` (`movement_cm`, `dash_cm`, `run_cm`) | | Deslocamento de Batalha, Arranque e Corrida, em cm por Tick |
+| o passo de quem corre no Tick | `Stride` (`Dash`, `Run`), `Clock::stride` | | Arranque ou Corrida (L12) |
+| a régua da Corrida e do Salto | `MOVEMENT_TIMING` | | Velocidade 3: Preparo 2, Golpe 1, Recuperação 0 (leitura do Grid) |
 | mapa por partes (o editor monta o mapa) | `Map::from_parts`, `Parts` (`RegionPart`, `WallPart`, `OpeningPart`), `Map::parts` | | sai sempre na versão 4, com as conferências da leitura do `mapa.json` |
 | teto da queda | `FALL_DAMAGE_CEILING` | | o "teto em 355" do livro |
 | altura da queda | `fall_height` | | só a medida; o dano é do motor de regras |
