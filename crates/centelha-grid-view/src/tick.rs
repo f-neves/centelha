@@ -538,6 +538,41 @@ mod tests {
     }
 
     #[test]
+    fn the_simplified_windup_walks_only_the_first_tick() {
+        // G016 com o PR 429: na simplificada, o ataque anda de graça só no Tick da declaração; no resto do
+        // Preparo a ordem é recusada com o motivo (NotFirstTick) e fica guardada.
+        let mut s = scene(1);
+        s.walls.clear();
+        s.ledges.clear();
+        s.difficult.clear();
+        let b = Board::new(&s);
+        let (x, y) = s.pieces[0].cm;
+        let far = p(x + 1200, y);
+        let mut f = Fita::new(centelha_grid::clock::Mode::Simplified, 1);
+        let slow = crate::fita::Weapon {
+            name: "teste".into(),
+            line: Ok((3, 1, 1)),
+            flurry_cap: 1,
+        };
+        let plain = crate::fita::Declaration { flurry: 1, aim: 0 };
+        assert!(f.declare(0, &slow, plain).is_ok());
+        let mut plans = vec![Some(Plan::Go(vec![far]))];
+        let (moves, refused) = run(&s, &b, &mut plans, &mut f);
+        assert!(refused.is_empty(), "o primeiro Tick anda");
+        assert_eq!(moves.len(), 1);
+        let after = moves[0].to;
+        s.pieces[0].cm = after;
+        let (moves, refused) = run(&s, &b, &mut plans, &mut f);
+        assert!(moves.is_empty());
+        assert_eq!(refused.get(&0), Some(&MoveRefusal::NotFirstTick));
+        assert_eq!(plans[0], Some(Plan::Go(vec![far])));
+        assert_eq!(
+            crate::fita::refusal_text("Lobo", MoveRefusal::NotFirstTick),
+            "Lobo não andou: na versão simplificada só o primeiro Tick da ação anda de graça."
+        );
+    }
+
+    #[test]
     fn a_long_path_stops_at_the_step_and_keeps_the_rest() {
         let mut s = scene(1);
         s.walls.clear();
