@@ -1,0 +1,11 @@
+//! Sonda S4 do Grid (tarefa G004): o editor de mapas e a compilação, fora do `main`.
+//!
+//! - `geom`: contas em inteiros (área, distância a segmento).
+//! - `brush`: o pincel que vira polígono.
+//! - `codec`: o compilado em binário e em JSON, e o hash.
+//! - `compile`: regiões limpas por camada, muros inflados por raio de peça, triangulação.
+
+pub mod brush;
+pub mod codec;
+pub mod compile;
+pub mod geom;
