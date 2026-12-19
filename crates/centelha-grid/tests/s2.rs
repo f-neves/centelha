@@ -12,7 +12,8 @@
 //! pelo `step`, com as
 //! mesmas ordens; antes de cada Tick, cada peça recebe um evento sorteado da mesa em três de cada dez (a ação fora
 //! de hora dos três tipos, o espelho, o limiar, a desistência, a falta de alvo ou a queda), e a resposta do
-//! relógio entra no hash. O hash leva a Defesa de cada peça em cada Tick, as respostas aos eventos, as recusas
+//! relógio entra no hash. Antes de cada Tick, a ordem de declaração (N4) das peças livres, com as chaves sorteadas
+//! num gerador à parte (uma peça em dez sem chave), também entra. O hash leva a Defesa de cada peça em cada Tick, as respostas aos eventos, as recusas
 //! de passo, o relógio no fim e, por peça, a posição final, a fração dentro de uma explosão de 3 m no meio e o
 //! custo do caminho do começo ao fim.
 //! Os hashes dos cenários se encadeiam (`acc.rotate_left(5) ^ cenário`), da semente 1 em diante.
@@ -23,8 +24,8 @@ use std::collections::BTreeMap;
 
 use centelha_grid::area::{Area, fraction_inside};
 use centelha_grid::clock::{
-    Action, ActionKind, ById, Clock, ClockEvent, ClockRefusal, Mode, MoveRefusal, OffBeat, Pace,
-    entry, step,
+    Action, ActionKind, ById, Clock, ClockEvent, ClockRefusal, DeclareKey, Mode, MoveRefusal,
+    OffBeat, Pace, entry, step,
 };
 use centelha_grid::ground::Support;
 use centelha_grid::hash::Canonical;
@@ -34,9 +35,9 @@ use centelha_grid::timing::Timing;
 use centelha_grid::{Point, Shape};
 
 /// 100 sementes com 40 peças.
-const S2_100X40: u64 = 0x0c6e_3c06_8b8b_1482;
+const S2_100X40: u64 = 0x7ebb_32db_589e_9a25;
 /// 20 sementes com 200 peças.
-const S2_20X200: u64 = 0x4ece_db75_8302_7ac4;
+const S2_20X200: u64 = 0xc3b2_866e_e9e5_f6fe;
 
 /// O gerador da bancada (congruencial de 64 bits; os 31 bits de cima).
 struct Lcg(u64);
@@ -283,12 +284,41 @@ fn scenario(seed: u64, tokens: u32) -> u64 {
         difficult: &mud,
         ground: None,
     };
+    // as chaves da ordem de declaração (N4), de um gerador à parte, com empates de propósito e uma peça em dez
+    // sem chave
+    let mut k = Lcg(seed ^ 0x6f72_6465_6d00);
+    let mut keys = ById::new();
+    for id in 0..tokens {
+        if k.next().is_multiple_of(10) {
+            continue;
+        }
+        let roll = if k.next().is_multiple_of(4) {
+            u8::try_from(k.range(1, 7)).unwrap_or(0)
+        } else {
+            0
+        };
+        keys.insert(
+            id,
+            DeclareKey {
+                initiative: k.range(2, 19),
+                wits: k.range(0, 6),
+                alertness: k.range(0, 6),
+                dexterity: k.range(0, 6),
+                roll,
+            },
+        );
+    }
     let mut now = bodies.clone();
     for _ in 0..4 {
         for id in 0..tokens {
             if let Some(e) = event(&mut r, id) {
                 steps.u32(id).u8(answer_byte(clock.apply(e)));
             }
+        }
+        let order = clock.declaration_order(&keys);
+        steps.u32(u32::try_from(order.len()).unwrap_or(u32::MAX));
+        for id in order {
+            steps.u32(id);
         }
         for id in 0..tokens {
             steps
