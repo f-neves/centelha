@@ -90,6 +90,10 @@ Estado: **aprovado em 25/11/2026; é regra.** Identificador de termo do jogo sai
 | camada (do compilado) | `Layer` | | uma região de piso ou de terreno difícil, limpa e unida |
 | classe de raio | `RadiusClass` | | a área andável e os triângulos para uma peça de um raio |
 | revelar (a porta secreta) | `Map::reveal` | | o Mestre mostra a porta: ela deixa de ser secreta e passa a chegar aos jogadores |
+| a porta em jogo (o estado das aberturas na partida) | `Doors` (`DoorNow`, `door`) | | aberta ou fechada e, na secreta, se já foi revelada: `revealed` |
+| abrir, fechar, revelar (na partida) | `DoorAction` (`Open`, `Close`, `Reveal`) | | |
+| quem mexe na porta (o Mestre, uma peça do Mestre, um jogador) | `DoorActor` (`Master`, `Npc`, `Player`) | | NPC é a peça do Mestre |
+| ver o trecho (da porta) | `sees_opening` | | |
 | região (piso, terreno difícil) | `Region` (`Floor`, `Difficult`) | | polígono do mapa |
 | chão (com altura) | `Ground` | | no Grid, os níveis do chão; fora deles, altura 0 |
 | nível do chão | `GroundLevel` | | polígono com altura constante ou rampa; não confundir com `level` (o Nível de poder) |
