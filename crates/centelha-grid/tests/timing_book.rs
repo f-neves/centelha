@@ -13,6 +13,7 @@ use centelha_engine::ticks::{
     BookLine, TickError, book_line, creature_line, dual_extra_ticks, flurry_cap_ticks, weapon_line,
 };
 use centelha_engine::timeline::TimeClass;
+use centelha_grid::clock::{Action, ActionKind, Clock, ClockEvent, ClockRefusal, Mode};
 use centelha_grid::timing::{
     AIM_MAX_TICKS, DUAL_BLOWS, MAX_CYCLE_TICKS, Timing, TimingError, TimingPhase,
 };
@@ -295,12 +296,24 @@ fn every_creature_attack_is_the_book() {
     let rules = rules();
     let weapons = weapons();
     let creatures = load_bestiary(&content()).unwrap_or_else(|_| bad("bestiário"));
-    let (mut own, mut by_weapon) = (0, 0);
+    let (mut own, mut by_weapon, mut ranged) = (0, 0, 0);
     for c in &creatures {
         for a in &c.attacks {
             if let Some(t) = &a.timing {
-                let l =
-                    creature_line(t).unwrap_or_else(|e| bad(&format!("{} {}: {e}", c.id, a.name)));
+                let l = creature_line(t, a.class)
+                    .unwrap_or_else(|e| bad(&format!("{} {}: {e}", c.id, a.name)));
+                // a distância vem da classe do ataque, e o ataque natural não recarrega
+                assert_eq!(
+                    (l.ranged, l.reload),
+                    (
+                        matches!(a.class, Some(AttackClass::Ranged | AttackClass::Thrown)),
+                        false
+                    ),
+                    "{} {}",
+                    c.id,
+                    a.name
+                );
+                ranged += usize::from(l.ranged);
                 let tm = timing(l);
                 assert_eq!(
                     (tm.windup(), tm.blows(), tm.recovery()),
@@ -332,8 +345,59 @@ fn every_creature_attack_is_the_book() {
         }
     }
     assert!(
-        own >= 400 && by_weapon >= 50,
-        "{own} com pgr, {by_weapon} pela arma"
+        own >= 400 && by_weapon >= 50 && ranged >= 20,
+        "{own} com pgr, {by_weapon} pela arma, {ranged} a distância"
+    );
+}
+
+/// A Investida da criatura: o ataque natural a distância (o sopro, o cuspe, o raio) não investe, como a arma a
+/// distância; o corpo a corpo investe. A linha vem do `creature_line`, com a classe do ataque.
+#[test]
+fn the_creature_charge_is_melee_only() {
+    let creatures = load_bestiary(&content()).unwrap_or_else(|_| bad("bestiário"));
+    let (mut refused, mut taken) = (0, 0);
+    for c in &creatures {
+        for a in &c.attacks {
+            let Some(t) = &a.timing else { continue };
+            let l = creature_line(t, a.class)
+                .unwrap_or_else(|e| bad(&format!("{} {}: {e}", c.id, a.name)));
+            let Ok(timing) = Timing::new(l.windup, l.blow, l.recovery) else {
+                continue;
+            };
+            let mut clock = Clock::new(Mode::Pgr);
+            clock.join(1);
+            let got = clock.apply(ClockEvent::Declare {
+                piece: 1,
+                action: Action {
+                    timing,
+                    kind: ActionKind::Strike {
+                        charge: true,
+                        jumping: false,
+                        off_hand_guard: false,
+                        dual: false,
+                        ranged: l.ranged,
+                        reload: l.reload,
+                    },
+                },
+            });
+            if l.ranged {
+                assert_eq!(
+                    got,
+                    Err(ClockRefusal::ChargeNeedsMelee),
+                    "{} {}",
+                    c.id,
+                    a.name
+                );
+                refused += 1;
+            } else {
+                assert_eq!(got, Ok(()), "{} {}", c.id, a.name);
+                taken += 1;
+            }
+        }
+    }
+    assert!(
+        refused >= 20 && taken >= 300,
+        "{refused} recusadas, {taken} aceitas"
     );
 }
 
@@ -370,7 +434,7 @@ fn fractions_and_bad_lines_are_refused() {
         blow: 1,
         recovery: 3,
     };
-    let l = creature_line(&zero).unwrap_or_else(|_| bad("a fronteira lê o zero"));
+    let l = creature_line(&zero, None).unwrap_or_else(|_| bad("a fronteira lê o zero"));
     assert_eq!(
         Timing::new(l.windup, l.blow, l.recovery),
         Err(TimingError::NoWindup)
