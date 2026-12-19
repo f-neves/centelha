@@ -12,7 +12,7 @@ use centelha_grid::board::{
 use centelha_grid::clock::{
     Action, ActionKind, ById, Clock, ClockEvent, ClockRefusal, Mode, OffBeat, Pace, step,
 };
-use centelha_grid::door::{DoorAction, DoorRefusal};
+use centelha_grid::door::{DoorAction, DoorRefusal, Doors};
 use centelha_grid::ground::Support;
 use centelha_grid::map::{DoorState, Map};
 use centelha_grid::tick::Field;
@@ -434,7 +434,9 @@ fn moving_out_of_combat() {
 fn the_cost_and_the_climb() {
     let regions = r#", {"tipo": "terreno-dificil", "pontos": [[0, 0], [200, 0], [200, 1000], [0, 1000]]},
         {"tipo": "piso", "altura": 10, "pontos": [[0, 600], [400, 600], [400, 700], [0, 700]]},
-        {"tipo": "piso", "altura": 150, "pontos": [[0, 800], [400, 800], [400, 1000], [0, 1000]]}"#;
+        {"tipo": "piso", "altura": 150, "pontos": [[0, 800], [400, 800], [400, 1000], [0, 1000]]},
+        {"tipo": "piso", "rampa": {"de": [600, 100, 40], "ate": [1000, 100, 0]},
+        "pontos": [[600, 0], [1000, 0], [1000, 200], [600, 200]]}"#;
     let m = map_with(regions, WALLS);
     let mut b = Board::new(&m, Mode::Pgr);
     place(&mut b, &m, 1, piece(300, 100, Owner::Master));
@@ -469,6 +471,17 @@ fn the_cost_and_the_climb() {
         cost(&b, &[p(300, 550), p(300, 650), p(300, 750)]),
         Ok(220_000)
     );
+    // a rampa que desce 20 cm em 2 m devolve 0,25 cm de passo por cm descido; subir por ela custa 2 por cm
+    place(&mut b, &m, 2, piece(700, 100, Owner::Master));
+    let ramp = |b: &Board, route: &[Point]| match validate(b, &m, Role::Master, &moving(2, route)) {
+        Ok(e) => match e.first().map(|e| &e.kind) {
+            Some(EventKind::Moved { cost, .. }) => Ok(*cost),
+            _ => bad("movida"),
+        },
+        Err(r) => Err(r),
+    };
+    assert_eq!(ramp(&b, &[p(700, 100), p(900, 100)]), Ok(195_000));
+    assert_eq!(ramp(&b, &[p(700, 100), p(600, 100)]), Ok(120_000));
     // o degrau de 150 é alto demais
     assert!(matches!(
         cost(&b, &[p(300, 550), p(300, 750), p(300, 850)]),
@@ -670,6 +683,15 @@ fn the_off_beat_move_is_one_intent() {
         Ok(Some(EventKind::Clock(ClockEvent::OffBeat {
             piece: 1,
             what: OffBeat::AreaDodge { cm: 50 },
+        })))
+    );
+    // o custo quebrado sobe para o centímetro começado: 14,142 cm são 15
+    assert_eq!(
+        validate(&b, &m, me, &walk(&[p(300, 200), p(310, 210)], true))
+            .map(|e| e.first().map(|e| e.kind.clone())),
+        Ok(Some(EventKind::Clock(ClockEvent::OffBeat {
+            piece: 1,
+            what: OffBeat::AreaDodge { cm: 15 },
         })))
     );
     // a segunda ação fora de hora da mesma ação: o relógio recusa antes do caminho que bate no muro
@@ -902,6 +924,121 @@ fn opening_in_sight_reveals() {
         }])
     );
     assert_eq!(b.doors().get(2).map(|d| d.revealed), Some(true));
+    // a peça do Mestre à vista não revela: os vigias são as peças de jogador
+    let mut alone = Board::new(&m, Mode::Pgr);
+    place(&mut alone, &m, 3, piece(560, 550, Owner::Master));
+    let events = run(
+        &mut alone,
+        &m,
+        Role::Master,
+        &Intent::Door {
+            piece: Some(3),
+            wall: 2,
+            action: DoorAction::Open,
+        },
+    );
+    assert_eq!(
+        events.map(|e| e.into_iter().map(|e| e.kind).collect::<Vec<_>>()),
+        Ok(vec![EventKind::Door {
+            wall: 2,
+            state: DoorState::Open,
+            revealed: false,
+        }])
+    );
+}
+
+/// A peça caída alcança a porta do chão: a altura dela é a menor medida entre o diâmetro e a altura (leitura).
+/// Com o vão de 150 a 300, de pé a folga vertical é 0, e caída é 100.
+#[test]
+fn the_lying_piece_reaches_from_the_floor() {
+    let m = map_with(
+        "",
+        &WALLS.replace(
+            r#""secreta": false, "quem_abre": "todos"}"#,
+            r#""secreta": false, "quem_abre": "todos", "base": 150, "topo": 300}"#,
+        ),
+    );
+    let open = Intent::Door {
+        piece: Some(1),
+        wall: 1,
+        action: DoorAction::Open,
+    };
+    // a borda a 25 da borda do vão, alcance 100
+    let mut b = Board::new(&m, Mode::Pgr);
+    place(&mut b, &m, 1, piece(445, 450, Owner::Player(7)));
+    assert!(validate(&b, &m, Role::Player(7), &open).is_ok());
+    let mut lying = Board::new(&m, Mode::Pgr);
+    place(
+        &mut lying,
+        &m,
+        1,
+        Piece {
+            standing: false,
+            ..piece(445, 450, Owner::Player(7))
+        },
+    );
+    assert_eq!(
+        validate(&lying, &m, Role::Player(7), &open),
+        Err(Refusal::Reach)
+    );
+}
+
+/// O tabuleiro tem teto de peças: a validação recusa a peça a mais, e o evento dela não se aplica.
+#[test]
+fn the_board_is_full() {
+    let m = room();
+    let pieces: ById<Piece> = (0..1024_u32)
+        .map(|i| {
+            (
+                i,
+                piece(
+                    10 + (i % 32) as i32 * 30,
+                    10 + (i / 32) as i32 * 30,
+                    Owner::Master,
+                ),
+            )
+        })
+        .collect();
+    let b = Board::from_parts(
+        Board::map_hash(&m),
+        0,
+        Clock::new(Mode::Pgr),
+        Doors::new(&m),
+        pieces,
+    )
+    .unwrap_or_else(|e| bad(&format!("{e}")));
+    let more = Piece {
+        standing: false,
+        ..piece(990, 990, Owner::Master)
+    };
+    assert_eq!(
+        validate(
+            &b,
+            &m,
+            Role::Master,
+            &Intent::Place {
+                piece: 5000,
+                body: more,
+            }
+        ),
+        Err(Refusal::TooMany)
+    );
+    let mut after = b.clone();
+    assert_eq!(
+        apply(
+            &mut after,
+            &m,
+            &Event {
+                v: EVENT_VERSION,
+                seq: 1,
+                kind: EventKind::Placed {
+                    piece: 5000,
+                    body: more,
+                },
+            }
+        ),
+        Err(ApplyError::Mismatch)
+    );
 }
 
 /// O evento que não casa com o estado não se aplica, e nada muda: a versão, o número, o mapa, a peça, o caminho
