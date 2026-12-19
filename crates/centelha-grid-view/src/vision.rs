@@ -110,7 +110,8 @@ impl Vision {
         }
     }
 
-    fn viewer(&self, i: usize) -> Option<Viewer> {
+    /// A peça `i` como a visão a olha (o olho, o pé e a altura).
+    pub fn viewer(&self, i: usize) -> Option<Viewer> {
         Some(Viewer {
             pos: self.eyes[i]?,
             radius: self.radius,
@@ -242,6 +243,15 @@ impl Vision {
     pub fn side_sees(&self, side: u32, j: usize) -> bool {
         self.sides.get(j) == Some(&side)
             || (0..self.eyes.len()).any(|i| self.sides[i] == side && self.sees(i, j))
+    }
+
+    /// As peças do lado `side` como a visão as olha (o mesmo olho, pé e altura): os vigias da porta secreta aberta à
+    /// vista (G021, `door::Doors::apply`), com o lado 0.
+    pub fn viewers(&self, side: u32) -> Vec<Viewer> {
+        (0..self.eyes.len())
+            .filter(|&i| self.sides.get(i) == Some(&side))
+            .filter_map(|i| self.viewer(i))
+            .collect()
     }
 
     /// O que o lado `side` vê de cada peça, na ordem da cena.
