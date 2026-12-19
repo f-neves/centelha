@@ -282,6 +282,10 @@ pub fn sees_opening(
     })
 }
 
+/// A altura do vão sem topo no mapa (leitura, para o [`reaches_opening`]): 2 m acima do piso do vão. O `mapa.json`
+/// guarda da abertura só a base e o topo do muro dela (versão 3), sem altura própria da porta.
+pub const OPENING_HEIGHT_CM: i32 = 200;
+
 /// O produto de dois `u128` em 256 bits, como (alto, baixo).
 fn mul_wide(a: u128, b: u128) -> (u128, u128) {
     const LOW: u128 = u64::MAX as u128;
@@ -302,7 +306,8 @@ fn mul_wide(a: u128, b: u128) -> (u128, u128) {
 /// - `g` é a folga no plano entre o círculo da base e o vão, o eixo do muro engordado pela metade da espessura.
 /// - `v` é a folga entre a faixa do corpo, `[pé, pé + altura]` (o pé subido ao chão sob o centro, a altura com
 ///   piso de 1 cm), e a faixa do vão: do chão mais baixo ao longo do eixo (nas pontas e nos oitavos), ou da base
-///   do muro, se for mais alta, até o topo do muro. O muro de altura cheia não tem topo: nada fica acima do vão.
+///   do muro, se for mais alta, até o topo do muro. Sem topo no mapa (o muro de altura cheia, ou só com base), o
+///   vão sobe [`OPENING_HEIGHT_CM`] acima do piso: o que se alcança é o vão, e não o muro.
 ///
 /// A conta é exata, em inteiros. Muro que não é abertura, ou que não existe: `false`. Raio ou alcance fora do
 /// limite: o erro do [`Shape::within`](crate::geometry::Shape::within) (`BadRadius`, `BadReach`). A porta
@@ -342,14 +347,18 @@ pub fn reaches_opening(
         .map(surface)
         .min()
         .unwrap_or(0);
-    let (floor, top) = match w.heights() {
-        Some((base, top)) => (low_ground.max(i64::from(base)), Some(i64::from(top))),
-        None => (low_ground, None),
+    let (base, top) = w.heights().unwrap_or((i32::MIN, i32::MAX));
+    let floor = low_ground.max(i64::from(base));
+    // o topo do vão: o do muro, quando o mapa o dá; senão, a altura de porta padrão acima do piso
+    let top = if top == i32::MAX {
+        floor + i64::from(OPENING_HEIGHT_CM)
+    } else {
+        i64::from(top)
     };
     // a faixa do corpo
     let foot = i64::from(piece.foot).max(surface(piece.pos));
     let head = foot + i64::from(piece.height.max(1));
-    let v = (floor - head).max(top.map_or(0, |top| foot - top)).max(0);
+    let v = (floor - head).max(foot - top).max(0);
     let r = i128::from(reach);
     let v = i128::from(v);
     if v > r {

@@ -1,7 +1,7 @@
 //! O alcance para abrir porta ("Alcance para abrir porta (19/12/2026)", na DECISOES): a borda da base chega ao
 //! vão dentro do alcance de toque, com a altura contada como no ataque (CB4).
 
-use centelha_grid::door::reaches_opening;
+use centelha_grid::door::{OPENING_HEIGHT_CM, reaches_opening};
 use centelha_grid::map::Map;
 use centelha_grid::sight::Viewer;
 use centelha_grid::{GridError, Point};
@@ -105,9 +105,19 @@ fn the_height_counts_as_in_the_attack() {
     // a altura 0 conta como 1 cm: a cabeça fica 199 abaixo da base
     assert!(reach(&m, piece(500, 540, 30, 0, 0), 199, 1));
     assert!(!reach(&m, piece(500, 540, 30, 0, 0), 198, 1));
-    // o muro de altura cheia não tem topo: quem voa alto sobre ele ainda alcança
+    // sem topo no mapa, o vão vai do piso a OPENING_HEIGHT_CM: quem voa 5 m acima da porta não alcança
+    assert_eq!(OPENING_HEIGHT_CM, 200);
     let m = map_with("", &door(20, ""));
-    assert!(reach(&m, piece(500, 580, 30, 5000, 170), 40, 1));
+    assert!(!reach(&m, piece(500, 580, 30, 500, 170), 100, 1));
+    // com o pé a 230, fica 30 acima do vão de 0 a 200: 3, 4, 5 de novo
+    let over = piece(500, 580, 30, 230, 170);
+    assert!(reach(&m, over, 50, 1));
+    assert!(!reach(&m, over, 49, 1));
+    // só com base: o vão vai de 100 a 300
+    let m = map_with("", &door(20, r#", "base": 100"#));
+    let over = piece(500, 580, 30, 330, 170);
+    assert!(reach(&m, over, 50, 1));
+    assert!(!reach(&m, over, 49, 1));
 }
 
 /// O chão do vão é o mais baixo ao longo do eixo, contando as pontas; o pé da peça sobe ao chão sob o centro.
