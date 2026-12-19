@@ -936,6 +936,34 @@ fn the_stride_is_the_step() {
         (2, 1, 0, 3)
     );
     assert_eq!(Timing::new(2, 1, 0), Ok(MOVEMENT_TIMING));
+    // com essa régua, o livro continua valendo em cada um dos 3 Ticks: o Salto não se interrompe (nem pela
+    // desistência, nem pelo espelho, nem pelo limiar), e a Corrida tem −4 e para em qualquer um deles
+    for at in 0..3 {
+        let mut j = Clock::new(Mode::Pgr);
+        j.join(1);
+        declare(&mut j, 1, jump(MOVEMENT_TIMING));
+        let mut r = Clock::new(Mode::Pgr);
+        r.join(1);
+        declare(&mut r, 1, run(MOVEMENT_TIMING));
+        for _ in 0..at {
+            idle_tick(&mut j);
+            idle_tick(&mut r);
+        }
+        for e in [
+            ClockEvent::GiveUp { piece: 1 },
+            ClockEvent::Delay { piece: 1, ticks: 1 },
+            ClockEvent::Dropped { piece: 1 },
+        ] {
+            assert_eq!(
+                j.apply(e),
+                Err(ClockRefusal::JumpCannotStop),
+                "Tick {at}: {e:?}"
+            );
+        }
+        assert_eq!(r.guard(1), Some(-4), "Tick {at}");
+        ok(&mut r, ClockEvent::GiveUp { piece: 1 });
+        assert_eq!(r.phase(1), Some(Idle), "Tick {at}");
+    }
 }
 
 /// L9: a queda com Recuperação interrompe a ação; a Recuperação da queda vem antes da dívida, não
