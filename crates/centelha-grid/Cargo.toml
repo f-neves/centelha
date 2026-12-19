@@ -16,6 +16,9 @@ proptest = { workspace = true }
 centelha-data = { path = "../centelha-data" }
 centelha-engine = { path = "../centelha-engine" }
 serde_json = { version = "1.0.154", features = ["float_roundtrip", "preserve_order"] }
+# Só no tests/compiled_memory.rs: o pico de memória da leitura do compilado hostil (ADR 0016, item 6). O
+# alocador que conta entra só no binário desse teste, o único que usa o crate (0.8.1, 19/12/2026).
+allocation-counter = "=0.8.1"
 
 [lints]
 workspace = true
