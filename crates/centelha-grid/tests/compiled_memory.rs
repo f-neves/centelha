@@ -67,6 +67,9 @@ fn the_hostile_files_are_refused_early_and_small() {
         (hostile(&[0, 0], 1), CompiledError::Count),
         (hostile(&[], 1), CompiledError::Count),
         (hostile(&[1, 0], 1), CompiledError::Count),
+        // um item a menos de byte que o mínimo: 7 por polígono (o mínimo é 8) e 1 por ponto (o mínimo é 2)
+        (hostile(&[1, 0], 7), CompiledError::Count),
+        (hostile(&[1, 0, 1, 1], 1), CompiledError::Count),
     ];
     for (bytes, want) in &cases {
         assert_eq!(bytes.len(), MAX_BYTES);
