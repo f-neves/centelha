@@ -55,3 +55,7 @@ pub const PREFERENCIAS_PKG_NAME: &str = "centelha_preferencias";
 /// O WebAssembly do Grid local (feature `grid`, tarefa G003): as ilhas comuns que a página usa mais o desenho em
 /// WebGL2 (`centelha-grid-view`). Só `grid/` o carrega.
 pub const GRID_PKG_NAME: &str = "centelha_grid";
+
+/// O WebAssembly da sonda S4 do editor de mapas (feature `grid-mapa-sonda`, tarefa G004, só no ramo da sonda): as
+/// ilhas comuns que a página usa mais o editor (`centelha-grid-mapa`). Só `grid-mapa-sonda/` o carrega.
+pub const GRID_MAPA_PKG_NAME: &str = "centelha_grid_mapa_sonda";

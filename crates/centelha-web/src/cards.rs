@@ -13,12 +13,12 @@
 //! O "fixar" grava na mesma chave do site atual (`centelha:consulta`, no
 //! `sessionStorage`); o painel dos fixados vem com os marcadores, na fase 2.
 
-#[cfg(not(feature = "grid"))]
+#[cfg(not(any(feature = "grid", feature = "grid-mapa-sonda")))]
 use leptos::prelude::*;
 
 /// Os ouvintes do cartão. Não desenha nada. A página `grid/` não tem cartão, e a ilha fica fora do
 /// pacote dela; os marcadores de lá seguem com a chave do fixado e o diálogo sem rolagem.
-#[cfg(not(feature = "grid"))]
+#[cfg(not(any(feature = "grid", feature = "grid-mapa-sonda")))]
 #[island]
 pub fn RefCards() -> impl IntoView {
     Effect::new(move |_| browser::start());
@@ -43,7 +43,7 @@ pub(crate) use browser::pinned_key;
 #[cfg(feature = "hydrate")]
 mod browser {
     // Sem a ilha (pacote `grid`), os ouvintes do cartão ficam sem uso.
-    #![cfg_attr(feature = "grid", allow(dead_code))]
+    #![cfg_attr(any(feature = "grid", feature = "grid-mapa-sonda"), allow(dead_code))]
 
     use std::cell::RefCell;
     use std::fmt::Write as _;

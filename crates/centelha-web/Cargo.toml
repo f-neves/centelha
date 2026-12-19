@@ -95,6 +95,9 @@ reward = ["hydrate", "dep:centelha-data"]
 # O pacote da página `grid/` (tarefa G003): as ilhas comuns que a página usa mais o desenho do Grid em WebGL2
 # (`centelha-grid-view`). Não se combina com os outros cortes.
 grid = ["hydrate", "dep:centelha-grid-view", "centelha-grid-view/web"]
+# A sonda S4 do editor de mapas (tarefa G004, só no ramo da sonda): o pacote da página `grid-mapa-sonda/`, com as
+# ilhas comuns que a página usa mais o editor (`centelha-grid-mapa`). Não se combina com os outros cortes.
+grid-mapa-sonda = ["hydrate", "dep:centelha-grid-mapa", "centelha-grid-mapa/web"]
 
 [dependencies]
 leptos = { workspace = true, features = ["islands"] }
@@ -102,6 +105,8 @@ centelha-data = { path = "../centelha-data", optional = true }
 centelha-engine = { path = "../centelha-engine", optional = true }
 # O desenho do Grid (tarefa G003): no gerador, só os `id` da página; no pacote `grid`, o desenho.
 centelha-grid-view = { path = "../centelha-grid-view", optional = true }
+# A sonda S4 (tarefa G004): o editor de mapas, só no pacote `grid-mapa-sonda`.
+centelha-grid-mapa = { path = "../centelha-grid-mapa", optional = true }
 # O arquivo de dados da ficha resumida (dados/ficha-card.json), que o gerador grava.
 centelha-ficha-card = { path = "../centelha-ficha-card", optional = true }
 pulldown-cmark = { workspace = true, optional = true }

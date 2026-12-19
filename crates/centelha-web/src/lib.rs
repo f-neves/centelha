@@ -32,7 +32,8 @@ pub mod account_link;
     feature = "bestiary",
     feature = "bestiary-editor",
     feature = "reward",
-    feature = "grid"
+    feature = "grid",
+    feature = "grid-mapa-sonda"
 )))]
 pub mod art_filter;
 // O visor da galeria do Armorium (ADR 0014): só no pacote comum.
@@ -41,7 +42,8 @@ pub mod art_filter;
     feature = "bestiary",
     feature = "bestiary-editor",
     feature = "reward",
-    feature = "grid"
+    feature = "grid",
+    feature = "grid-mapa-sonda"
 )))]
 pub mod armorium_viewer;
 #[cfg(not(any(
@@ -49,7 +51,8 @@ pub mod armorium_viewer;
     feature = "bestiary",
     feature = "bestiary-editor",
     feature = "reward",
-    feature = "grid"
+    feature = "grid",
+    feature = "grid-mapa-sonda"
 )))]
 pub mod back_to_top;
 // Cada pacote é um só dos três cortes (o `xtask` tem um teste que confere os três pares): a ficha (`sheet`), o bestiário (`bestiary`) ou o editor do
@@ -81,6 +84,10 @@ compile_error!("as features `grid` e `bestiary` não se combinam: cada uma é um
 compile_error!(
     "as features `grid` e `bestiary-editor` não se combinam: cada uma é um pacote próprio"
 );
+#[cfg(all(feature = "grid-mapa-sonda", feature = "grid"))]
+compile_error!(
+    "as features `grid-mapa-sonda` e `grid` não se combinam: cada uma é um pacote próprio"
+);
 #[cfg(all(feature = "grid", feature = "reward"))]
 compile_error!("as features `grid` e `reward` não se combinam: cada uma é um pacote próprio");
 
@@ -104,7 +111,8 @@ pub mod derived_calc;
     feature = "bestiary",
     feature = "bestiary-editor",
     feature = "reward",
-    feature = "grid"
+    feature = "grid",
+    feature = "grid-mapa-sonda"
 )))]
 pub mod effect_tabs;
 #[cfg(not(any(
@@ -112,7 +120,8 @@ pub mod effect_tabs;
     feature = "bestiary",
     feature = "bestiary-editor",
     feature = "reward",
-    feature = "grid"
+    feature = "grid",
+    feature = "grid-mapa-sonda"
 )))]
 pub mod equipment_filter;
 #[cfg(not(any(
@@ -120,7 +129,8 @@ pub mod equipment_filter;
     feature = "bestiary",
     feature = "bestiary-editor",
     feature = "reward",
-    feature = "grid"
+    feature = "grid",
+    feature = "grid-mapa-sonda"
 )))]
 pub mod feat_tree;
 #[cfg(not(any(
@@ -128,20 +138,26 @@ pub mod feat_tree;
     feature = "bestiary",
     feature = "bestiary-editor",
     feature = "reward",
-    feature = "grid"
+    feature = "grid",
+    feature = "grid-mapa-sonda"
 )))]
 pub mod markers;
 #[cfg(not(any(
     feature = "bestiary",
     feature = "bestiary-editor",
     feature = "reward",
-    feature = "grid"
+    feature = "grid",
+    feature = "grid-mapa-sonda"
 )))]
 pub mod roller;
 // O Grid local (tarefa G003): a ilha que liga o desenho (`centelha-grid-view`) só entra no WebAssembly dele
 // (feature `grid`, `centelha_grid`); o gerador escreve a casca da página.
 #[cfg(any(feature = "ssr", feature = "grid"))]
 pub mod grid_screen;
+// A sonda S4 do editor de mapas (tarefa G004, só no ramo da sonda): a ilha liga o `centelha-grid-mapa` na página
+// `grid-mapa-sonda/`, num pacote próprio (feature `grid-mapa-sonda`).
+#[cfg(any(feature = "ssr", feature = "grid-mapa-sonda"))]
+pub mod grid_mapa_screen;
 // A calculadora de recompensa só entra no WebAssembly dela (feature `reward`, tarefa 067); o gerador
 // escreve com ela o resultado dos valores iniciais.
 #[cfg(any(feature = "ssr", feature = "reward"))]
@@ -153,7 +169,8 @@ pub mod search_match;
     feature = "bestiary",
     feature = "bestiary-editor",
     feature = "reward",
-    feature = "grid"
+    feature = "grid",
+    feature = "grid-mapa-sonda"
 )))]
 pub mod shapes;
 // A ficha só entra no WebAssembly dela (feature `sheet`); o gerador a desenha.
@@ -167,7 +184,8 @@ pub mod spark;
     feature = "bestiary",
     feature = "bestiary-editor",
     feature = "reward",
-    feature = "grid"
+    feature = "grid",
+    feature = "grid-mapa-sonda"
 )))]
 pub mod tables;
 #[cfg(not(any(
@@ -175,14 +193,20 @@ pub mod tables;
     feature = "bestiary",
     feature = "bestiary-editor",
     feature = "reward",
-    feature = "grid"
+    feature = "grid",
+    feature = "grid-mapa-sonda"
 )))]
 pub mod technique_filter;
 #[cfg(any(feature = "ssr", feature = "sheet"))]
 pub mod technique_pill;
 pub mod theme;
 // O "Nesta página": a página `grid/` não tem sumário, e a ilha fica fora do pacote dela.
-#[cfg(not(any(feature = "bestiary", feature = "bestiary-editor", feature = "grid")))]
+#[cfg(not(any(
+    feature = "bestiary",
+    feature = "bestiary-editor",
+    feature = "grid",
+    feature = "grid-mapa-sonda"
+)))]
 pub mod toc;
 // O zoom a mais do visor de imagem: o do bestiário e o do Armorium.
 #[cfg(any(feature = "sheet", feature = "bestiary", feature = "bestiary-editor"))]

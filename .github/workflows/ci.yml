@@ -482,6 +482,8 @@ jobs:
         run: |
           cargo clippy -p centelha-web --lib --target wasm32-unknown-unknown --features grid -- -D warnings
           cargo clippy -p centelha-grid-view --target wasm32-unknown-unknown --features web,glam -- -D warnings
+          cargo clippy -p centelha-web --lib --target wasm32-unknown-unknown --features grid-mapa-sonda -- -D warnings
+          cargo clippy -p centelha-grid-mapa --target wasm32-unknown-unknown --features web -- -D warnings
 
       # O pacote da conta e as telas que ele monta (mesas/, tarefa 068), e o pacote da ficha resumida
       # (tarefa 072): a ligação ao navegador só compila no wasm32, e o clippy nativo não a vê.

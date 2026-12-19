@@ -19,6 +19,7 @@ pub mod editor_page;
 pub mod entrar_page;
 pub mod equipment;
 pub mod fita_page;
+pub mod grid_mapa_page;
 pub mod grid_page;
 pub mod heading_ids;
 pub mod links;
@@ -74,8 +75,8 @@ pub const DEFAULT_BASE: &str = "/centelha/";
 mod pkg_names;
 pub use pkg_names::{
     BESTIARY_EDITOR_PKG_NAME, BESTIARY_PKG_NAME, CONTA_PKG_NAME, CRIATURAS_PKG_NAME,
-    ESCUDO_PKG_NAME, FICHA_CARD_PKG_NAME, GRID_PKG_NAME, GRUPO_PKG_NAME, PKG_NAME,
-    PREFERENCIAS_PKG_NAME, REWARD_PKG_NAME, SHEET_PKG_NAME,
+    ESCUDO_PKG_NAME, FICHA_CARD_PKG_NAME, GRID_MAPA_PKG_NAME, GRID_PKG_NAME, GRUPO_PKG_NAME,
+    PKG_NAME, PREFERENCIAS_PKG_NAME, REWARD_PKG_NAME, SHEET_PKG_NAME,
 };
 
 /// O pacote que a página carrega: o da ficha em `ficha/`, o do bestiário em
@@ -87,6 +88,7 @@ pub fn pkg_for(path: &str) -> &'static str {
         "bestiario/editor" => BESTIARY_EDITOR_PKG_NAME,
         reward_page::PATH => REWARD_PKG_NAME,
         grid_page::PATH => GRID_PKG_NAME,
+        grid_mapa_page::PATH => GRID_MAPA_PKG_NAME,
         _ => PKG_NAME,
     }
 }
@@ -749,6 +751,21 @@ impl Site {
                 move || {
                     view! { <grid_page::GridPage base=base.clone() data=data.clone()/> }.into_any()
                 },
+            ),
+        });
+        // A sonda S4 do editor de mapas (tarefa G004, só no ramo da sonda): fora do menu e da busca, com `noindex`.
+        pages.push(Page {
+            path: format!("{}/index.html", grid_mapa_page::PATH),
+            html: self.document(
+                PageInfo {
+                    path: grid_mapa_page::PATH.to_string(),
+                    title: grid_mapa_page::TITLE.to_string(),
+                    wide: true,
+                    toc: Vec::new(),
+                    refs: false,
+                },
+                Some(grid_mapa_page::DESCRIPTION),
+                move || view! { <grid_mapa_page::GridMapaPage/> }.into_any(),
             ),
         });
         // O ensaio de papel da fita do tempo (tarefa G006): estático, fora do menu e da busca, com `noindex`; só
@@ -1503,6 +1520,7 @@ pub(crate) fn out_of_search(path: &str) -> bool {
         account_pages::ADMIN_PATH,
         personagem_page::PATH,
         grid_page::PATH,
+        grid_mapa_page::PATH,
         fita_page::PATH,
         table_page::PAGES[0].path,
         table_page::PAGES[1].path,
