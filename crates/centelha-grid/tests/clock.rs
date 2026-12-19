@@ -236,7 +236,15 @@ fn the_guard_of_each_phase() {
         let v = i32::try_from(t.speed()).unwrap_or(0);
         assert_eq!(total, -(2 * v + 2), "{t:?}");
     }
-    assert_eq!(guards(Mode::Simplified, strike(flurry))[5], -2);
+    // na simplificada, a Recuperação fica em −2 qualquer que seja o número de golpes ("−2 até a próxima ação")
+    assert_eq!(
+        guards(Mode::Simplified, strike(flurry)),
+        vec![-2, -4, -4, -4, -2, -2, -2, -2, -2, 0]
+    );
+    assert_eq!(
+        guards(Mode::Simplified, strike(dual)),
+        vec![-2, -4, -4, -2, -2, 0]
+    );
     // fora do relógio
     assert_eq!(Clock::new(Mode::Pgr).guard(9), None);
 }

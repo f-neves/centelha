@@ -223,7 +223,8 @@ impl Clock {
     /// sistemas de tempo", "Investida" e "Golpe saltando"), sempre zero ou negativa:
     /// - Preparo: −2, com −2 a mais na Investida;
     /// - Golpe: −4, ou −2 para quem guarda com a outra arma;
-    /// - Recuperação: no P/G/R, −2 por golpe pendurado (os da ação), e acaba nela; na versão simplificada, −2;
+    /// - Recuperação: no P/G/R, −2 por golpe pendurado (os da ação), e acaba nela; na versão simplificada, −2, qualquer que seja o número de golpes ("−2 até a próxima
+    ///   ação");
     /// - Golpe saltando: −2 a mais no Preparo, no Golpe e na Recuperação;
     /// - livre: 0.
     ///
