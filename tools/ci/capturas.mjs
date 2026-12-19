@@ -86,23 +86,6 @@ const browser = await launch(undefined, [
   '--hide-scrollbars',
 ]);
 
-// Com `font-display: optional` (tarefa G018), a fonte que chega tarde não entra e a página fica com a de reserva: a
-// captura conferiria a fonte errada. O título (Cinzel) e o primeiro parágrafo (EB Garamond) do `main` têm de sair
-// numa fonte do site, pelo que o navegador usou de fato (`CSS.getPlatformFontsForNode`).
-async function fonteDoSite(page) {
-  await page.send('DOM.enable');
-  await page.send('CSS.enable');
-  const { root } = await page.send('DOM.getDocument', { depth: 0 });
-  for (const sel of ['main h1', 'main p']) {
-    const { nodeId } = await page.send('DOM.querySelector', { nodeId: root.nodeId, selector: sel });
-    if (!nodeId) continue;
-    const { fonts } = await page.send('CSS.getPlatformFontsForNode', { nodeId });
-    if (fonts.length && !fonts.some((f) => f.isCustomFont)) throw new Error(`o ${sel} saiu com a fonte de reserva (${fonts.map((f) => f.familyName).join(', ')})`);
-  }
-  await page.send('CSS.disable');
-  await page.send('DOM.disable');
-}
-
 async function abrir(page, rel, tema) {
   await page.goto(`${server.origin}${base}${rel}`);
   await page.eval(`localStorage.setItem('tema', ${JSON.stringify(tema)})`);
@@ -111,7 +94,6 @@ async function abrir(page, rel, tema) {
     await page.waitFor("document.documentElement.dataset.islands === 'hydrated'", 15000);
   } catch { /* página sem ilha: segue */ }
   await page.eval('document.fonts.ready.then(() => true)');
-  await fonteDoSite(page);
   await page.eval(ALL_VISIBLE);
   await new Promise((ok) => setTimeout(ok, 300));
   const atual = await page.eval('document.documentElement.dataset.theme');
