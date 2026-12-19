@@ -64,9 +64,10 @@ O que o motor já calcula ao ler o `mapa.json` (as células da visão, os muros,
      - arquivo que acaba no meio;
      - número que não cabe no campo (`i32` nas coordenadas, `u32` nos índices);
      - LEB128 com byte sobrando (como `0x80 0x00` para o 0). Cada valor tem uma escrita só, e é isso que garante um hash só.
-     - contagem maior que os bytes que restam;
+     - contagem cujos itens, no menor tamanho que ocupam (um ponto, 2 bytes; um contorno, 7; um polígono, 8; uma camada, 2; uma classe, 4; um índice, 1), não cabem nos bytes que restam;
      - sobra no fim.
    - **Formas:**
+     - polígono sem nenhum contorno (a forma tem ao menos a borda de fora);
      - contorno com menos de 3 pontos;
      - ponto fora do retângulo do mapa, de `(0, 0)` até `(largura, altura)`;
      - região de origem repetida, fora de ordem ou além das regiões do `mapa.json`;
@@ -75,6 +76,8 @@ O que o motor já calcula ao ler o `mapa.json` (as células da visão, os muros,
      - número de índices que não é múltiplo de 3;
      - índice além dos pontos da classe.
    - **Origem:** o XXH64 de origem diferente do texto do mapa com que o compilado é lido (o `to_json()` para o do Mestre, o `players_json()` para o dos jogadores).
+
+   O leitor não reserva memória pela contagem lida: as listas crescem com o que de fato se lê. A ordem das regiões e dos raios, o raio de pelo menos 1, o polígono com contorno, o contorno de 3 pontos e os índices de três em três são conferidos enquanto se lê. Um arquivo hostil de 4 MiB é recusado cedo, sem ocupar centenas de MiB.
 
 7. **O hash.** O hash de cada compilado é o XXH64, com semente 0 (`hash::hash_bytes`), do arquivo inteiro. Ele fica ao lado do arquivo, na linha do mapa no banco, e quem lê o confere antes de usar.
    - O JSON do compilado, se for preciso para depurar, sai do binário sob pedido e não vai para o servidor.

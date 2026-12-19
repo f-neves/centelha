@@ -15,6 +15,11 @@
 //! curta; os com sinal vão em zigue-zague. Cada lista leva a contagem na frente. Cada contorno grava cada ponto
 //! como diferença do anterior (o primeiro, de `(0, 0)`), e os índices dos triângulos, a diferença para o índice
 //! anterior. A leitura é estrita: qualquer desvio recusa o arquivo inteiro ([`CompiledError`]).
+//!
+//! A leitura não reserva memória pela contagem lida: as listas crescem com o que de fato se lê, cada contagem
+//! cabe no menor tamanho que os itens dela ocupam no que resta do arquivo, e as ordens (regiões e raios), o raio
+//! de pelo menos 1, o polígono com contorno, o contorno de 3 pontos e os índices de três em três são conferidos
+//! enquanto se lê. O arquivo hostil de 4 MiB é recusado cedo, sem ocupar centenas de MiB.
 
 use std::fmt;
 
@@ -106,6 +111,8 @@ pub enum CompiledError {
     Size,
     /// Contorno com menos de 3 pontos.
     ShortContour,
+    /// Polígono sem nenhum contorno (a forma tem ao menos a borda de fora).
+    EmptyPolygon,
     /// Ponto fora do retângulo do mapa.
     OutOfBounds,
     /// Região de origem repetida ou fora de ordem.
@@ -136,6 +143,7 @@ impl fmt::Display for CompiledError {
             Self::Trailing => f.write_str("sobram bytes no fim do compilado"),
             Self::Size => f.write_str("a largura e a altura do compilado têm de ser ao menos 1"),
             Self::ShortContour => f.write_str("um contorno do compilado tem menos de 3 pontos"),
+            Self::EmptyPolygon => f.write_str("um polígono do compilado não tem contorno"),
             Self::OutOfBounds => f.write_str("um ponto do compilado cai fora do mapa"),
             Self::RegionOrder => {
                 f.write_str("as regiões do compilado estão repetidas ou fora de ordem")
@@ -209,6 +217,15 @@ impl Writer {
     }
 }
 
+/// O menor tamanho no arquivo de um ponto (x e y, um byte cada), de um contorno (a contagem e 3 pontos), de um
+/// polígono (a contagem e um contorno), de uma camada (a região e a contagem) e de uma classe (o raio e três
+/// contagens). A contagem lida tem de caber no que resta por esses mínimos.
+const POINT_MIN: usize = 2;
+const CONTOUR_MIN: usize = 1 + 3 * POINT_MIN;
+const POLYGON_MIN: usize = 1 + CONTOUR_MIN;
+const LAYER_MIN: usize = 2;
+const CLASS_MIN: usize = 4;
+
 struct Reader<'a> {
     bytes: &'a [u8],
     at: usize,
@@ -256,18 +273,19 @@ impl Reader<'_> {
         i32::try_from(self.u()?).map_err(|_| CompiledError::Overflow)
     }
 
-    /// Uma contagem: cada item custa ao menos um byte, então não passa do que resta.
-    fn len(&mut self) -> Result<usize, CompiledError> {
+    /// Uma contagem de itens que ocupam ao menos `min` bytes cada: os `n` itens cabem no que resta.
+    fn len(&mut self, min: usize) -> Result<usize, CompiledError> {
         let n = usize::try_from(self.u()?).map_err(|_| CompiledError::Count)?;
-        if n > self.bytes.len().saturating_sub(self.at) {
+        let left = self.bytes.len().saturating_sub(self.at);
+        if n.checked_mul(min).is_none_or(|need| need > left) {
             return Err(CompiledError::Count);
         }
         Ok(n)
     }
 
-    fn points(&mut self) -> Result<Vec<Vertex>, CompiledError> {
-        let n = self.len()?;
-        let mut out = Vec::with_capacity(n);
+    /// `n` pontos, em diferenças do anterior. A lista cresce com o que se lê (nada reservado pela contagem).
+    fn vertices(&mut self, n: usize) -> Result<Vec<Vertex>, CompiledError> {
+        let mut out = Vec::new();
         let mut prev = [0_i64; 2];
         for _ in 0..n {
             let x = prev[0]
@@ -285,25 +303,37 @@ impl Reader<'_> {
         Ok(out)
     }
 
+    /// Os polígonos: cada um com ao menos um contorno, e cada contorno com ao menos 3 pontos.
     fn polygons(&mut self) -> Result<Vec<Polygon>, CompiledError> {
-        let n = self.len()?;
-        let mut out = Vec::with_capacity(n);
+        let n = self.len(POLYGON_MIN)?;
+        let mut out = Vec::new();
         for _ in 0..n {
-            let m = self.len()?;
-            let mut p = Vec::with_capacity(m);
+            let m = self.len(CONTOUR_MIN)?;
+            if m == 0 {
+                return Err(CompiledError::EmptyPolygon);
+            }
+            let mut p = Vec::new();
             for _ in 0..m {
-                p.push(self.points()?);
+                let k = self.len(POINT_MIN)?;
+                if k < 3 {
+                    return Err(CompiledError::ShortContour);
+                }
+                p.push(self.vertices(k)?);
             }
             out.push(p);
         }
         Ok(out)
     }
 
+    /// As camadas, com as regiões em ordem estrita conferida enquanto se lê.
     fn layers(&mut self) -> Result<Vec<Layer>, CompiledError> {
-        let n = self.len()?;
-        let mut out = Vec::with_capacity(n);
+        let n = self.len(LAYER_MIN)?;
+        let mut out: Vec<Layer> = Vec::new();
         for _ in 0..n {
             let region = self.u32()?;
+            if out.last().is_some_and(|l| l.region >= region) {
+                return Err(CompiledError::RegionOrder);
+            }
             let polygons = self.polygons()?;
             out.push(Layer { region, polygons });
         }
@@ -329,6 +359,9 @@ impl Compiled {
         let inside =
             |&[x, y]: &Vertex| (0..=self.width).contains(&x) && (0..=self.height).contains(&y);
         let polygons_ok = |polygons: &[Polygon]| -> Result<(), CompiledError> {
+            if polygons.iter().any(Vec::is_empty) {
+                return Err(CompiledError::EmptyPolygon);
+            }
             for c in polygons.iter().flatten() {
                 if c.len() < 3 {
                     return Err(CompiledError::ShortContour);
@@ -436,14 +469,21 @@ impl Compiled {
         }
         let floors = r.layers()?;
         let difficult = r.layers()?;
-        let n = r.len()?;
-        let mut classes = Vec::with_capacity(n);
+        let n = r.len(CLASS_MIN)?;
+        let mut classes: Vec<RadiusClass> = Vec::new();
         for _ in 0..n {
             let radius = i32::try_from(r.i()?).map_err(|_| CompiledError::Overflow)?;
+            if radius < 1 || classes.last().is_some_and(|c| c.radius >= radius) {
+                return Err(CompiledError::RadiusOrder);
+            }
             let walkable = r.polygons()?;
-            let points = r.points()?;
-            let m = r.len()?;
-            let mut triangles = Vec::with_capacity(m);
+            let k = r.len(POINT_MIN)?;
+            let points = r.vertices(k)?;
+            let m = r.len(1)?;
+            if m % 3 != 0 {
+                return Err(CompiledError::TriangleCount);
+            }
+            let mut triangles = Vec::new();
             let mut prev = 0_i64;
             for _ in 0..m {
                 prev = prev.checked_add(r.i()?).ok_or(CompiledError::Overflow)?;

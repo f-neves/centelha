@@ -350,6 +350,14 @@ fn the_shapes_and_the_triangles_are_strict() {
             CompiledError::ShortContour,
         ),
         (
+            with(|c| c.floors[0].polygons.push(Vec::new())),
+            CompiledError::EmptyPolygon,
+        ),
+        (
+            with(|c| c.classes[0].walkable.insert(0, Vec::new())),
+            CompiledError::EmptyPolygon,
+        ),
+        (
             with(|c| c.floors[0].polygons[0][0][1] = [1001, 0]),
             CompiledError::OutOfBounds,
         ),
