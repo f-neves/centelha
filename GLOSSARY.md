@@ -94,6 +94,7 @@ Estado: **aprovado em 25/11/2026; é regra.** Identificador de termo do jogo sai
 | abrir, fechar, revelar (na partida) | `DoorAction` (`Open`, `Close`, `Reveal`) | | |
 | quem mexe na porta (o Mestre, uma peça do Mestre, um jogador) | `DoorActor` (`Master`, `Npc`, `Player`) | | NPC é a peça do Mestre |
 | ver o trecho (da porta) | `sees_opening` | | |
+| alcançar a porta (para abrir ou fechar) | `reaches_opening` | | o alcance de toque, de borda a borda até o vão |
 | região (piso, terreno difícil) | `Region` (`Floor`, `Difficult`) | | polígono do mapa |
 | chão (com altura) | `Ground` | | no Grid, os níveis do chão; fora deles, altura 0 |
 | nível do chão | `GroundLevel` | | polígono com altura constante ou rampa; não confundir com `level` (o Nível de poder) |

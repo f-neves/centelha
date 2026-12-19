@@ -1,0 +1,204 @@
+//! O alcance para abrir porta ("Alcance para abrir porta (19/12/2026)", na DECISOES): a borda da base chega ao
+//! vão dentro do alcance de toque, com a altura contada como no ataque (CB4).
+
+use centelha_grid::door::reaches_opening;
+use centelha_grid::map::Map;
+use centelha_grid::sight::Viewer;
+use centelha_grid::{GridError, Point};
+
+#[allow(clippy::panic)]
+fn bad<T>(what: &str) -> T {
+    panic!("{what}")
+}
+
+fn p(x: i32, y: i32) -> Point {
+    Point::new(x, y).unwrap_or_else(|_| bad("ponto"))
+}
+
+fn map_with(regions: &str, walls: &str) -> Map {
+    let text = format!(
+        r#"{{"version": 4, "nome": "m", "fonte": "Centelha", "licenca": "x", "largura": 1000, "altura": 1000,
+        "regioes": [{{"tipo": "piso", "pontos": [[0, 0], [1000, 0], [1000, 1000], [0, 1000]]}}{regions}],
+        "muros": [{walls}], "beiras": []}}"#
+    );
+    Map::from_json(&text).unwrap_or_else(|e| bad(&format!("devia ler: {e}")))
+}
+
+/// A porta do muro 1, de (400, 500) a (600, 500), de espessura `thick`, com a altura dada (`""` para a cheia),
+/// entre dois muros comuns; e uma janela no muro 3.
+fn door(thick: i32, heights: &str) -> String {
+    format!(
+        r#"{{"de": [0, 500], "ate": [400, 500], "espessura": {thick}, "tapa": true}},
+        {{"de": [400, 500], "ate": [600, 500], "espessura": {thick}, "tipo": "porta", "estado": "fechada",
+        "secreta": false, "quem_abre": "todos"{heights}}},
+        {{"de": [600, 500], "ate": [1000, 500], "espessura": {thick}, "tapa": true}},
+        {{"de": [100, 100], "ate": [200, 100], "espessura": 10, "tipo": "janela", "estado": "aberta",
+        "secreta": false, "quem_abre": "todos"}}"#
+    )
+}
+
+fn piece(x: i32, y: i32, radius: i32, foot: i32, height: i32) -> Viewer {
+    Viewer {
+        pos: p(x, y),
+        radius,
+        foot,
+        height,
+    }
+}
+
+fn reach(m: &Map, v: Viewer, r: i32, wall: usize) -> bool {
+    reaches_opening(m, v, r, wall).unwrap_or_else(|e| bad(&format!("{e}")))
+}
+
+/// No plano: a borda da base até a borda do vão (o eixo mais a metade da espessura), borda incluída, de frente,
+/// pela ponta e com espessura ímpar.
+#[test]
+fn the_edge_reaches_the_opening() {
+    let m = map_with("", &door(20, ""));
+    // de frente: o centro a 10 + 30 + 40 do eixo, com raio 30: a folga é 40
+    let front = piece(500, 580, 30, 0, 170);
+    assert!(reach(&m, front, 40, 1));
+    assert!(!reach(&m, front, 39, 1));
+    // pela ponta: o centro a 50 da ponta (300, 400 → 3, 4 → 5), raio 20 e metade da espessura 10: a folga é 20
+    let side = piece(370, 460, 20, 0, 170);
+    assert!(reach(&m, side, 20, 1));
+    assert!(!reach(&m, side, 19, 1));
+    // espessura ímpar: 21 cm, metade 10,5; o centro a 61 do eixo com raio 30 dá folga 20,5
+    let m = map_with("", &door(21, ""));
+    let odd = piece(500, 561, 30, 0, 170);
+    assert!(reach(&m, odd, 21, 1));
+    assert!(!reach(&m, odd, 20, 1));
+    // encostada e dentro do vão, com alcance 0
+    assert!(reach(&m, piece(500, 540, 30, 0, 170), 0, 1));
+    assert!(reach(&m, piece(500, 500, 30, 0, 170), 0, 1));
+    // a criatura grande alcança mais longe: o mesmo centro, raio e alcance maiores
+    let far = piece(500, 800, 30, 0, 170);
+    assert!(!reach(&m, far, 100, 1));
+    assert!(reach(&m, piece(500, 800, 150, 0, 340), 150, 1));
+}
+
+/// A altura: a folga vertical entre o corpo e o vão entra como no ataque, `√(g² + v²)` (3, 4, 5).
+#[test]
+fn the_height_counts_as_in_the_attack() {
+    // o vão de 200 a 500: a peça no chão, de 170 cm, fica 30 abaixo; a folga no plano é 40
+    let m = map_with("", &door(20, r#", "base": 200, "topo": 500"#));
+    let below = piece(500, 580, 30, 0, 170);
+    assert!(reach(&m, below, 50, 1));
+    assert!(!reach(&m, below, 49, 1));
+    // a peça que voa com o pé a 530 fica 30 acima do topo
+    let above = piece(500, 580, 30, 530, 170);
+    assert!(reach(&m, above, 50, 1));
+    assert!(!reach(&m, above, 49, 1));
+    // dentro da faixa do vão, só o plano conta
+    let level = piece(500, 580, 30, 250, 170);
+    assert!(reach(&m, level, 40, 1));
+    assert!(!reach(&m, level, 39, 1));
+    // a folga vertical sozinha passa do alcance: nem colada no plano alcança
+    assert!(!reach(&m, piece(500, 540, 30, 0, 100), 99, 1));
+    assert!(reach(&m, piece(500, 540, 30, 0, 100), 100, 1));
+    // o muro de altura cheia não tem topo: quem voa alto sobre ele ainda alcança
+    let m = map_with("", &door(20, ""));
+    assert!(reach(&m, piece(500, 580, 30, 5000, 170), 40, 1));
+}
+
+/// O chão do vão é o mais baixo ao longo do eixo, contando as pontas; o pé da peça sobe ao chão sob o centro.
+#[test]
+fn the_ground_of_the_opening() {
+    // um fosso de −200 sob a peça e um piso de 100 sob o vão, menos na ponta (400, 500)
+    let regions = r#", {"tipo": "piso", "altura": -200, "pontos": [[0, 520], [390, 520], [390, 1000], [0, 1000]]},
+        {"tipo": "piso", "altura": 100, "pontos": [[405, 0], [1000, 0], [1000, 1000], [405, 1000]]}"#;
+    let m = map_with(regions, &door(20, ""));
+    // no fosso, o corpo vai de −200 a −30: 30 abaixo do chão da ponta (0). No plano, o centro está a √4000 da
+    // ponta, e a folga é √4000 − 20, entre 43,2 e 43,3: a distância fica entre 52,6 e 52,7
+    let pit = piece(380, 560, 10, -1000, 170);
+    assert!(reach(&m, pit, 53, 1));
+    assert!(!reach(&m, pit, 52, 1));
+    // a mesma peça fora do fosso, no chão 0: o pé dado abaixo sobe ao chão
+    let up = piece(380, 470, 10, -1000, 170);
+    assert!(reach(&m, up, 17, 1));
+    assert!(!reach(&m, up, 16, 1));
+}
+
+/// Só a abertura conta, e o erro de medida é o do `within`.
+#[test]
+fn only_openings_and_the_limits() {
+    let m = map_with("", &door(20, ""));
+    let v = piece(300, 520, 30, 0, 170);
+    // o muro comum colado e o muro que não existe
+    assert!(!reach(&m, v, 100, 0));
+    assert!(!reach(&m, v, 100, 99));
+    // a janela também é abertura
+    assert!(reach(&m, piece(150, 140, 20, 0, 170), 15, 3));
+    assert!(!reach(&m, piece(150, 140, 20, 0, 170), 14, 3));
+    assert_eq!(reaches_opening(&m, v, -1, 1), Err(GridError::BadReach));
+    assert_eq!(reaches_opening(&m, v, 100_001, 1), Err(GridError::BadReach));
+    assert_eq!(
+        reaches_opening(&m, piece(300, 520, 4097, 0, 170), 10, 1),
+        Err(GridError::BadRadius)
+    );
+    assert_eq!(
+        reaches_opening(&m, piece(300, 520, -1, 0, 170), 10, 1),
+        Err(GridError::BadRadius)
+    );
+}
+
+/// A conta exata contra a de ponto flutuante, longe da borda, em casos sorteados por todo o mapa e com as
+/// medidas grandes (o pior caso dos 256 bits).
+#[test]
+fn the_exact_count_agrees_with_the_real_one() {
+    let mut s = 0x5eed_u64;
+    let mut next = |n: u64| {
+        s = s
+            .wrapping_mul(6_364_136_223_846_793_005)
+            .wrapping_add(1_442_695_040_888_963_407);
+        i32::try_from((s >> 33) % n).unwrap_or(0)
+    };
+    let mut checked = 0;
+    for _ in 0..40 {
+        let thick = next(8193);
+        let (ax, ay) = (next(32_768), next(32_768));
+        let (bx, by) = (next(32_768), next(32_768));
+        if (ax, ay) == (bx, by) {
+            continue;
+        }
+        let (base, top) = (next(20_000) - 10_000, next(20_000) + 10_001);
+        let text = format!(
+            r#"{{"version": 4, "nome": "m", "fonte": "Centelha", "licenca": "x", "largura": 32767,
+            "altura": 32767, "regioes": [], "muros": [{{"de": [{ax}, {ay}], "ate": [{bx}, {by}],
+            "espessura": {thick}, "tipo": "porta", "estado": "fechada", "secreta": false,
+            "quem_abre": "todos", "base": {base}, "topo": {top}}}], "beiras": []}}"#
+        );
+        let Ok(m) = Map::from_json(&text) else {
+            continue;
+        };
+        for _ in 0..200 {
+            let v = piece(
+                next(32_768),
+                next(32_768),
+                next(4097),
+                next(40_000) - 20_000,
+                next(1000) + 1,
+            );
+            let r = next(100_001);
+            // a conta real
+            let (px, py) = (f64::from(v.pos.x()), f64::from(v.pos.y()));
+            let (fx, fy, gx, gy) = (f64::from(ax), f64::from(ay), f64::from(bx), f64::from(by));
+            let (ux, uy) = (gx - fx, gy - fy);
+            let t = (((px - fx) * ux + (py - fy) * uy) / (ux * ux + uy * uy)).clamp(0.0, 1.0);
+            let d = (px - fx - t * ux).hypot(py - fy - t * uy);
+            let g = (d - f64::from(v.radius) - f64::from(thick) / 2.0).max(0.0);
+            let (foot, head) = (
+                f64::from(v.foot.max(0)),
+                f64::from(v.foot.max(0) + v.height),
+            );
+            let vert = (f64::from(base) - head).max(foot - f64::from(top)).max(0.0);
+            let dist = g.hypot(vert);
+            if (dist - f64::from(r)).abs() < 0.01 {
+                continue;
+            }
+            assert_eq!(reach(&m, v, r, 0), dist < f64::from(r), "{v:?} {r} {dist}");
+            checked += 1;
+        }
+    }
+    assert!(checked > 5000, "{checked}");
+}
