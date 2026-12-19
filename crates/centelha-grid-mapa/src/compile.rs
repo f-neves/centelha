@@ -386,7 +386,8 @@ pub fn walkable(width: i32, height: i32, obstacles: &IntShapes) -> IntShapes {
 
 /// A triangulação de Delaunay das formas: os pontos e os índices.
 pub fn triangulate(shapes: &IntShapes) -> (Vec<[i32; 2]>, Vec<u32>) {
-    if shapes.is_empty() {
+    // Medida 4 (só a sonda): sem a triangulação, o i_triangle sai do pacote.
+    if shapes.is_empty() || cfg!(feature = "sem-triangulo") {
         return (Vec::new(), Vec::new());
     }
     let t = shapes
@@ -414,6 +415,17 @@ fn layer(map: &Map, kind: RegionKind) -> Vec<(u32, IntContour)> {
 
 /// Compila o mapa, com as aberturas nos estados iniciais.
 pub fn compile(map: &Map) -> Compiled {
+    // Medida 4 (só a sonda): sem a compilação, o i_overlay e o i_triangle saem do pacote.
+    #[cfg(feature = "sem-compilar")]
+    if map.width() > 0 {
+        return Compiled {
+            width: map.width(),
+            height: map.height(),
+            floors: Vec::new(),
+            difficult: Vec::new(),
+            classes: Vec::new(),
+        };
+    }
     let clean = |kind| {
         clean_layer(&layer(map, kind))
             .into_iter()

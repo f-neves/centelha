@@ -12,6 +12,9 @@ crate-type = ["cdylib", "rlib"]
 [features]
 # A página do editor no navegador (WebAssembly).
 web = ["dep:wasm-bindgen", "dep:wasm-bindgen-futures", "dep:web-sys", "dep:js-sys"]
+# Medida 4 (só a sonda): o pacote sem a compilação (sem i_overlay nem i_triangle) e sem a triangulação.
+sem-compilar = []
+sem-triangulo = []
 
 [dependencies]
 centelha-grid = { path = "../centelha-grid" }
