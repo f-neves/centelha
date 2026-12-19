@@ -38,16 +38,6 @@ pub const FICHA_CARD_PKG_NAME: &str = "centelha_ficha_card";
 /// clique em "Adicionar à Mesa" (tarefa 108).
 pub const CRIATURAS_PKG_NAME: &str = "centelha_criaturas";
 
-/// Sonda de tamanho da mesa (só no ramo da sonda): o pacote da grid/ com a mesa, e a mesa sozinha, parte a parte.
-pub const SONDA_PKG_NAMES: [&str; 6] = [
-    "sonda_grid_mesa",
-    "sonda_mesa_base",
-    "sonda_mesa_leitor",
-    "sonda_mesa_escritor",
-    "sonda_mesa_estado",
-    "sonda_mesa_tudo",
-];
-
 /// O WebAssembly da aba Grupo da mesa (`centelha-grupo`, ADR 0010, F6): a casca da mesa, a sessão e a tela do
 /// Grupo, sem o Leptos e sem o motor (o resumo das fichas vem do pacote da ficha resumida). Só `mesa/grupo` o
 /// carrega, por `import()`, no lugar do pacote da conta.

@@ -42,7 +42,7 @@ mod pkg_names;
 use pkg_names::{
     BESTIARY_EDITOR_PKG_NAME, BESTIARY_PKG_NAME, CONTA_PKG_NAME, CRIATURAS_PKG_NAME,
     ESCUDO_PKG_NAME, FICHA_CARD_PKG_NAME, GRID_PKG_NAME, GRUPO_PKG_NAME, PKG_NAME,
-    PREFERENCIAS_PKG_NAME, REWARD_PKG_NAME, SHEET_PKG_NAME, SONDA_PKG_NAMES,
+    PREFERENCIAS_PKG_NAME, REWARD_PKG_NAME, SHEET_PKG_NAME,
 };
 /// A informação de depuração do gerador nativo (`CARGO_PROFILE_DEV_DEBUG`):
 /// nenhuma. Com ela, o linker passava de 7 GB ao recompilar o `centelha-web`.
@@ -56,6 +56,16 @@ struct Package {
     stem: &'static str,
     name: &'static str,
 }
+
+/// Sonda de tamanho da mesa (só no ramo da sonda): o pacote da grid/ com a mesa, e a mesa sozinha, parte a parte.
+const SONDA_PKG_NAMES: [&str; 6] = [
+    "sonda_grid_mesa",
+    "sonda_mesa_base",
+    "sonda_mesa_leitor",
+    "sonda_mesa_escritor",
+    "sonda_mesa_estado",
+    "sonda_mesa_tudo",
+];
 
 /// Os WebAssembly: o gerador escolhe qual a página carrega, em `centelha_web::site::pkg_for`, e o da
 /// conta (`centelha-conta`, ADR 0009) só se carrega por `import()`: o endereço vai num `<meta>`.
