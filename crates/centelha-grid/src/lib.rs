@@ -13,6 +13,7 @@
 pub mod area;
 pub mod clock;
 pub mod compiled;
+pub mod door;
 pub mod elevation;
 pub mod error;
 pub mod geometry;
