@@ -6,6 +6,8 @@
 //!   (`step` com o chão vazio): a fase e a Defesa de cada Tick futuro são as que o motor dará se nada mudar.
 //! - Declarar passa pela régua do livro (as linhas que o gerador tirou do catálogo, com a recusa `NoBookLine`
 //!   já em texto), pela Rajada e pelo Mirar do `Timing`, e pelo `apply` do relógio. Toda recusa volta em texto.
+//! - A entrada na luta pela Iniciativa (G019) é a do motor (`entry` e `Clock::join_at`), e o contrapé de cada Tick
+//!   e a ordem de declaração também (`Clock::off_balance` e `Clock::declaration_order`): a tela não faz conta.
 
 use std::collections::BTreeMap;
 
@@ -13,8 +15,8 @@ use centelha_data::{SheetRules, Weapon as CatalogWeapon};
 use centelha_engine::ticks::{flurry_cap_ticks, weapon_line};
 use centelha_engine::timeline::weapon_class;
 use centelha_grid::clock::{
-    Action, ActionKind, ById, Clock, ClockEvent, Mode, MoveRefusal, OffBeat, Pace, StepOutcome,
-    Stride, step,
+    Action, ActionKind, ById, Clock, ClockEvent, DeclareKey, Mode, MoveRefusal, OffBeat, Pace,
+    StepOutcome, Stride, entry, step,
 };
 use centelha_grid::tick::{Body, Field, Order};
 use centelha_grid::timing::{MOVEMENT_TIMING, Timing, TimingPhase};
@@ -211,12 +213,17 @@ impl Movement {
 
 /// Uma célula da fita: a fase do motor, a Defesa que ela cobra, o passo de quem corre (o `stride` do relógio:
 /// Arranque ou Corrida) e se a ação em curso é a Corrida ou o Salto. `None` para a peça fora do relógio.
+///
+/// O contrapé (G019) vem do `Clock::off_balance`: `off_balance` é o do Tick da célula, e `action_off_balance` o
+/// que vale para a ação em curso, o do Tick em que ela foi declarada (nos dois sistemas).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Cell {
     pub phase: TimingPhase,
     pub guard: i32,
     pub stride: Option<Stride>,
     pub movement: Option<Movement>,
+    pub off_balance: u32,
+    pub action_off_balance: Option<u32>,
 }
 
 impl Cell {
@@ -273,7 +280,7 @@ pub fn phase_name(p: TimingPhase) -> &'static str {
     }
 }
 
-/// A letra da célula: P, G, R ou nada.
+/// A letra da célula: P, G, R, D, Q, F (fora da luta) ou nada (livre).
 pub fn phase_letter(p: TimingPhase) -> &'static str {
     match p {
         TimingPhase::Windup => "P",
@@ -281,7 +288,8 @@ pub fn phase_letter(p: TimingPhase) -> &'static str {
         TimingPhase::Recovery => "R",
         TimingPhase::Debt => "D",
         TimingPhase::FallRest => "Q",
-        TimingPhase::Idle | TimingPhase::OutOfCombat => "",
+        TimingPhase::OutOfCombat => "F",
+        TimingPhase::Idle => "",
     }
 }
 
@@ -294,8 +302,8 @@ pub fn phase_class(p: TimingPhase) -> &'static str {
         TimingPhase::Debt => "fita-divida",
         TimingPhase::FallRest => "fita-queda",
         TimingPhase::Idle => "fita-livre",
-        // antes da entrada na luta (L13), como a peça fora do relógio
-        TimingPhase::OutOfCombat => "fita-fora",
+        // antes da entrada na luta (L13), com cor própria
+        TimingPhase::OutOfCombat => "fita-entrada",
     }
 }
 
@@ -307,27 +315,76 @@ pub fn mode_name(m: Mode) -> &'static str {
     }
 }
 
-/// A fita: o relógio do motor e os Ticks que já passaram.
+/// A fita: o relógio do motor, os Ticks que já passaram e o Tick em que cada peça declarou a ação em curso.
 #[derive(Debug, Clone)]
 pub struct Fita {
     clock: Clock,
     pieces: usize,
     history: Vec<Column>,
+    /// O Tick da última declaração de cada peça: o contrapé da ação é o desse Tick.
+    declared_at: Vec<Option<u32>>,
 }
 
 impl Fita {
     /// O relógio no Tick 1, com as `pieces` peças da cena na luta, livres.
     pub fn new(mode: Mode, pieces: usize) -> Self {
+        Self::entering(mode, pieces, 1, &[])
+    }
+
+    /// O relógio no Tick 1 com a entrada na luta pela Iniciativa (G019): as peças com Iniciativa
+    /// (`(peça, iniciativa)`) entram pelo `entry(base, ...)` do motor e o `Clock::join_at`, fora da luta até o
+    /// Tick delas; as outras já estão na luta, livres (como quem surpreende, com o `base` acima de 1).
+    pub fn entering(mode: Mode, pieces: usize, base: u32, initiatives: &[(usize, i32)]) -> Self {
+        let rolls: Vec<(u32, i32)> = initiatives
+            .iter()
+            .filter(|(p, _)| *p < pieces)
+            .filter_map(|&(p, i)| Some((u32::try_from(p).ok()?, i)))
+            .collect();
+        let entries = entry(base, &rolls);
         let mut clock = Clock::new(mode);
         for i in 0..pieces {
             if let Ok(id) = u32::try_from(i) {
-                clock.join(id);
+                match entries.get(id) {
+                    Some(&e) => clock.join_at(id, e),
+                    None => clock.join(id),
+                }
             }
         }
         Self {
             clock,
             pieces,
             history: Vec::new(),
+            declared_at: vec![None; pieces],
+        }
+    }
+
+    /// Os dados de contrapé da peça no Tick de agora, pelo motor (0 sem contrapé ou fora do relógio).
+    pub fn off_balance(&self, piece: usize) -> u32 {
+        u32::try_from(piece)
+            .ok()
+            .and_then(|id| self.clock.off_balance(id, self.clock.tick()))
+            .unwrap_or(0)
+    }
+
+    /// A ordem em que as peças livres no Tick de agora declaram, pelo `Clock::declaration_order`, com as chaves
+    /// por peça (`None`: sem chave, vai para o fim do bloco).
+    pub fn declaration_order(&self, keys: &[Option<DeclareKey>]) -> Vec<usize> {
+        let keys: ById<DeclareKey> = keys
+            .iter()
+            .enumerate()
+            .filter_map(|(i, k)| Some((u32::try_from(i).ok()?, (*k)?)))
+            .collect();
+        self.clock
+            .declaration_order(&keys)
+            .into_iter()
+            .filter_map(|id| usize::try_from(id).ok())
+            .collect()
+    }
+
+    fn mark_declared(&mut self, piece: usize) {
+        let tick = self.clock.tick();
+        if let Some(slot) = self.declared_at.get_mut(piece) {
+            *slot = Some(tick);
         }
     }
 
@@ -336,8 +393,9 @@ impl Fita {
         &self.clock
     }
 
-    /// A coluna do Tick de agora de um relógio.
-    fn column(clock: &Clock, pieces: usize) -> Column {
+    /// A coluna do Tick de agora de um relógio, com o Tick da declaração de cada peça.
+    fn column(clock: &Clock, pieces: usize, declared_at: &[Option<u32>]) -> Column {
+        let now = clock.tick();
         let cells = (0..pieces)
             .map(|i| {
                 let id = u32::try_from(i).ok()?;
@@ -351,11 +409,19 @@ impl Fita {
                     Some(ActionKind::Jump) if acting => Some(Movement::Jump),
                     _ => None,
                 };
+                let action_off_balance = declared_at
+                    .get(i)
+                    .copied()
+                    .flatten()
+                    .filter(|_| acting)
+                    .and_then(|t| clock.off_balance(id, t));
                 Some(Cell {
                     phase,
                     guard: clock.guard(id)?,
                     stride: clock.stride(id),
                     movement,
+                    off_balance: clock.off_balance(id, now)?,
+                    action_off_balance,
                 })
             })
             .collect();
@@ -375,6 +441,7 @@ impl Fita {
                 action: strike(t, w, d.charge),
             })
             .map_err(|e| e.to_string())?;
+        self.mark_declared(piece);
         Ok(t)
     }
 
@@ -393,7 +460,9 @@ impl Fita {
                     kind,
                 },
             })
-            .map_err(|e| e.to_string())
+            .map_err(|e| e.to_string())?;
+        self.mark_declared(piece);
+        Ok(())
     }
 
     /// Um evento da mesa na peça, no Tick de agora. A recusa volta em texto, com o motivo do motor; recusado,
@@ -411,7 +480,8 @@ impl Fita {
         field: Field<'_>,
         paces: &ById<Pace>,
     ) -> StepOutcome {
-        self.history.push(Self::column(&self.clock, self.pieces));
+        self.history
+            .push(Self::column(&self.clock, self.pieces, &self.declared_at));
         step(&mut self.clock, bodies, orders, field, paces)
     }
 
@@ -429,7 +499,7 @@ impl Fita {
         let (none_b, none_o, none_p) = (BTreeMap::new(), BTreeMap::new(), ById::new());
         while ahead.tick() < first.saturating_add(count) {
             if ahead.tick() >= first {
-                out.push(Self::column(&ahead, self.pieces));
+                out.push(Self::column(&ahead, self.pieces, &self.declared_at));
             }
             step(&mut ahead, &none_b, &none_o, Field::default(), &none_p);
         }
@@ -467,12 +537,64 @@ pub fn guard_text(g: i32) -> String {
     }
 }
 
-/// O texto da célula para o leitor de tela e para a linha da Defesa.
-pub fn cell_text(name: &str, tick: u32, cell: Option<Cell>) -> String {
-    match cell {
-        Some(c) => format!("Tick {tick}, {name}: {}, {}", c.name(), guard_text(c.guard)),
-        None => format!("Tick {tick}, {name}: fora da luta"),
+/// Os dados de contrapé em texto: "−2d6" (o sinal de menos tipográfico).
+pub fn off_balance_text(dice: u32) -> String {
+    format!("\u{2212}{dice}d6")
+}
+
+/// O pedaço do aviso de quem declarou com contrapé: o do Tick da declaração, que vale para a ação nos dois
+/// sistemas. Vazio sem contrapé.
+pub fn declared_off_balance(dice: u32, tick: u32) -> String {
+    if dice == 0 {
+        return String::new();
     }
+    format!(
+        ", com {} de contrapé (o do Tick {tick}, o da declaração)",
+        off_balance_text(dice)
+    )
+}
+
+/// Como a peça entra na luta, no aviso: o Tick e, se houver, o contrapé.
+pub fn entry_text(name: &str, tick: u32, steps: u32) -> String {
+    if steps == 0 {
+        format!("{name} entra no Tick {tick}")
+    } else {
+        format!(
+            "{name} entra no Tick {tick}, com {} de contrapé",
+            off_balance_text(steps)
+        )
+    }
+}
+
+/// A linha da ordem de declaração do Tick (os nomes na ordem do motor), com o que ela decide e o que não decide.
+pub fn order_text(tick: u32, names: &[&str]) -> String {
+    let who = if names.is_empty() {
+        "ninguém está livre para declarar".to_string()
+    } else {
+        names.join(", ")
+    };
+    format!(
+        "Ordem de declaração no Tick {tick}: {who}. A resolução é na ordem inversa e só decide o que se narra primeiro; o motor não recusa quem declara fora da ordem."
+    )
+}
+
+/// O texto da célula para o leitor de tela e para a linha da Defesa: a fase, a Defesa, o contrapé do Tick e, na
+/// ação em curso, o contrapé que vale para ela (o do Tick da declaração).
+pub fn cell_text(name: &str, tick: u32, cell: Option<Cell>) -> String {
+    let Some(c) = cell else {
+        return format!("Tick {tick}, {name}: fora da luta");
+    };
+    let mut t = format!("Tick {tick}, {name}: {}, {}", c.name(), guard_text(c.guard));
+    if c.off_balance > 0 {
+        t.push_str(&format!(", contrapé {}", off_balance_text(c.off_balance)));
+    }
+    if let Some(d) = c.action_off_balance.filter(|&d| d > 0) {
+        t.push_str(&format!(
+            ", a ação leva o contrapé da declaração, {}",
+            off_balance_text(d)
+        ));
+    }
+    t
 }
 
 /// A fita em HTML (a tabela da variação A): o gerador a escreve com o relógio no Tick 1, e a tela a reescreve a
@@ -507,8 +629,15 @@ pub fn html(names: &[String], cols: &[Column], now: u32, focus: (usize, u32)) ->
                 class.push_str(" fita-passado");
             }
             let tab = if focus == (i, c.tick) { "0" } else { "-1" };
+            // o contrapé do Tick, à parte da letra (o rótulo já o diz por extenso)
+            let dice = match cell.map_or(0, |c| c.off_balance) {
+                0 => String::new(),
+                d => {
+                    format!("<span class=\"fita-contrape\" aria-hidden=\"true\">\u{2212}{d}</span>")
+                }
+            };
             o.push_str(&format!(
-                "<td role=\"gridcell\" class=\"{class}\" tabindex=\"{tab}\" data-p=\"{i}\" data-t=\"{t}\" aria-label=\"{label}\">{letter}</td>",
+                "<td role=\"gridcell\" class=\"{class}\" tabindex=\"{tab}\" data-p=\"{i}\" data-t=\"{t}\" aria-label=\"{label}\">{letter}{dice}</td>",
                 t = c.tick,
                 label = cell_text(&name, c.tick, cell),
                 letter = cell.map_or("", Cell::letter),
@@ -1096,6 +1225,164 @@ mod tests {
         let mut g = Fita::new(Mode::Simplified, 1);
         assert!(g.declare(0, &test_action(), PLAIN).is_ok());
         assert!(g.event(0, TableEvent::Dropped).is_err());
+    }
+
+    /// O contrapé de cada célula da peça, do Tick `first` em diante.
+    fn dice(f: &Fita, piece: usize, first: u32, count: u32) -> Vec<u32> {
+        f.columns(first, count)
+            .iter()
+            .map(|c| c.cells[piece].map_or(99, |c| c.off_balance))
+            .collect()
+    }
+
+    #[test]
+    fn the_books_entry_example_on_the_fita() {
+        // combate.md: 13, 12, 10, 9 e 5 entram nos Ticks 1, 2, 2, 2 e 3, com 0, 1, 1, 1 e 2 dados de contrapé
+        let rolls = [(0, 13), (1, 12), (2, 10), (3, 9), (4, 5)];
+        let f = Fita::entering(Mode::Pgr, 5, 1, &rolls);
+        assert_eq!(row(&f, 0, 1, 3), ["", "", ""]);
+        for p in 1..4 {
+            assert_eq!(row(&f, p, 1, 3), ["F", "", ""], "peça {p}");
+        }
+        assert_eq!(row(&f, 4, 1, 3), ["F", "F", ""]);
+        let at_entry: Vec<u32> = [(0, 1), (1, 2), (2, 2), (3, 2), (4, 3)]
+            .iter()
+            .map(|&(p, t)| dice(&f, p, t, 1)[0])
+            .collect();
+        assert_eq!(at_entry, [0, 1, 1, 1, 2]);
+        // a célula fora da luta tem nome e cor próprios
+        let c = f.columns(1, 1)[0].cells[4];
+        assert_eq!(
+            c.map(|c| (c.letter(), c.name(), c.class())),
+            Some(("F", "fora da luta", "fita-entrada"))
+        );
+    }
+
+    #[test]
+    fn the_off_balance_falls_one_die_per_tick() {
+        // quem entra no Tick 3 com −2d6 mostra 2, 1 e 0 nos Ticks 3, 4 e 5 (antes da entrada, os degraus inteiros)
+        let f = Fita::entering(Mode::Pgr, 2, 1, &[(0, 13), (1, 5)]);
+        assert_eq!(dice(&f, 1, 1, 6), [2, 2, 2, 1, 0, 0]);
+        assert_eq!(dice(&f, 0, 1, 6), [0; 6]);
+        let cols = f.columns(3, 3);
+        let text = |k: usize| cell_text("Zumbi", cols[k].tick, cols[k].cells[1]);
+        assert_eq!(
+            text(0),
+            "Tick 3, Zumbi: livre, Defesa 0, contrapé \u{2212}2d6"
+        );
+        assert_eq!(
+            text(1),
+            "Tick 4, Zumbi: livre, Defesa 0, contrapé \u{2212}1d6"
+        );
+        assert_eq!(text(2), "Tick 5, Zumbi: livre, Defesa 0");
+        // no HTML, o contrapé vai à parte da letra
+        let names = ["Lobo".to_string(), "Zumbi".to_string()];
+        let html = html(&names, &cols, 3, (0, 3));
+        assert!(
+            html.contains("<span class=\"fita-contrape\" aria-hidden=\"true\">\u{2212}2</span>")
+        );
+    }
+
+    #[test]
+    fn the_action_takes_the_off_balance_of_the_declaration_tick() {
+        // a declaração no Tick 3 de uma ação com Golpe no 5 leva −2d6, o contrapé do Tick 3, nos dois sistemas
+        for mode in [Mode::Pgr, Mode::Simplified] {
+            let mut f = Fita::entering(mode, 2, 1, &[(0, 13), (1, 5)]);
+            idle(&mut f, 2);
+            assert_eq!(f.clock().tick(), 3);
+            assert_eq!(f.off_balance(1), 2);
+            assert!(f.declare(1, &dagger(), PLAIN).is_ok(), "{mode:?}");
+            let blow = f
+                .columns(3, 6)
+                .into_iter()
+                .find(|c| matches!(c.cells[1].map(|c| c.phase), Some(TimingPhase::Blow(_))));
+            let Some(blow) = blow else {
+                panic!("{mode:?}: sem Golpe");
+            };
+            if mode == Mode::Pgr {
+                // a Adaga: Preparo 2, então o Golpe no Tick 5
+                assert_eq!(blow.tick, 5);
+            }
+            let c = blow.cells[1];
+            assert_eq!(
+                c.map(|c| (c.off_balance, c.action_off_balance)),
+                Some((0, Some(2))),
+                "{mode:?}"
+            );
+            assert!(
+                cell_text("Zumbi", blow.tick, c)
+                    .ends_with(", a ação leva o contrapé da declaração, \u{2212}2d6"),
+                "{mode:?}"
+            );
+            // livre de novo, a célula não fala de ação
+            let after = f.columns(3, 12);
+            let free = after.iter().rev().find_map(|c| c.cells[1]);
+            assert_eq!(free.map(|c| c.action_off_balance), Some(None), "{mode:?}");
+        }
+    }
+
+    #[test]
+    fn before_entering_the_piece_is_refused_with_the_engines_reason() {
+        let mut f = Fita::entering(Mode::Pgr, 2, 1, &[(0, 13), (1, 5)]);
+        let why = "a peça ainda não entrou na luta";
+        assert_eq!(f.declare(1, &dagger(), PLAIN), Err(why.to_string()));
+        assert_eq!(f.declare_movement(1, Movement::Run), Err(why.to_string()));
+        assert_eq!(f.event(1, TableEvent::GiveUp), Err(why.to_string()));
+        assert_eq!(
+            refusal_text("Zumbi", MoveRefusal::NotEntered),
+            format!("Zumbi não andou: {}.", MoveRefusal::NotEntered)
+        );
+        // recusada, nada muda; no Tick da entrada, declara
+        assert_eq!(row(&f, 1, 1, 3), ["F", "F", ""]);
+        idle(&mut f, 2);
+        assert!(f.declare(1, &dagger(), PLAIN).is_ok());
+    }
+
+    #[test]
+    fn the_texts_of_the_entry_and_of_the_order() {
+        assert_eq!(declared_off_balance(0, 3), "");
+        assert_eq!(
+            declared_off_balance(2, 3),
+            ", com \u{2212}2d6 de contrapé (o do Tick 3, o da declaração)"
+        );
+        assert_eq!(entry_text("Lobo", 1, 0), "Lobo entra no Tick 1");
+        assert_eq!(
+            entry_text("Zumbi", 3, 2),
+            "Zumbi entra no Tick 3, com \u{2212}2d6 de contrapé"
+        );
+        assert!(order_text(2, &["Zumbi", "Lobo"]).starts_with(
+            "Ordem de declaração no Tick 2: Zumbi, Lobo. A resolução é na ordem inversa"
+        ));
+        assert!(order_text(2, &[]).contains("ninguém está livre para declarar"));
+    }
+
+    #[test]
+    fn the_entering_block_declares_first() {
+        // a 0 entra no Tick 1 (a maior), a 1 no 2, e a 2 já está na luta (sem Iniciativa)
+        let mut f = Fita::entering(Mode::Pgr, 3, 1, &[(0, 15), (1, 12)]);
+        let key = |initiative, wits, alertness| {
+            Some(DeclareKey {
+                initiative,
+                wits,
+                alertness,
+                dexterity: 2,
+                roll: 0,
+            })
+        };
+        // a 2 tem a menor chave, mas quem está entrando declara antes; a 1 está fora da luta
+        let keys = [key(15, 4, 3), key(12, 3, 1), key(0, 1, 0)];
+        assert_eq!(f.declaration_order(&keys), [0, 2]);
+        idle(&mut f, 1);
+        // no Tick 2 a 1 entra: no bloco de entrada, a menor Iniciativa declara antes
+        assert_eq!(f.declaration_order(&keys), [1, 0, 2]);
+        // quem já declarou no Tick sai da lista
+        assert!(f.declare(0, &dagger(), PLAIN).is_ok());
+        assert_eq!(f.declaration_order(&keys), [1, 2]);
+        // sem chave, vai para o fim do bloco
+        assert_eq!(
+            f.declaration_order(&[None, key(12, 3, 1), key(0, 1, 0)]),
+            [1, 2]
+        );
     }
 
     #[test]

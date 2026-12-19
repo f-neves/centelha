@@ -5304,13 +5304,20 @@ async function checkGridPage(contextId, ctx, page, url) {
  * - o foco e o ponteiro numa célula mostram a Defesa dela; as setas andam pela tabela;
  * - o botão do tempo troca para o simplificado e recomeça no Tick 1, e a fita segue igual ao relógio;
  * - o Tick com a peça no Golpe: a ordem de ir é recusada, o registro diz por quê, a peça fica e a ordem também.
+ *
+ * Cada célula leva também o contrapé do Tick e, na ação em curso, o da declaração (G019): a tabela e o rótulo
+ * conferem com o estado do relógio.
  */
 async function checkGridFita(page, say0, STATE) {
   const say = (m) => say0(`a fita: ${m}`);
   const fita = async () => (await page.eval(STATE)).fita;
   const guardText = (g) => (g < 0 ? `Defesa \u2212${-g}` : `Defesa ${g}`);
   const PREPARO = ['Preparo', 'Preparo correndo, no Arranque', 'Preparo correndo, na Corrida'];
-  const PHASE = { P: 'Preparo', G: 'Golpe', R: 'Recuperação', D: 'Dívida', Q: 'Recuperação da queda', A: 'Arranque', C: 'Corrida', S: 'Salto', '': 'livre' };
+  const PHASE = { P: 'Preparo', G: 'Golpe', R: 'Recuperação', D: 'Dívida', Q: 'Recuperação da queda', A: 'Arranque', C: 'Corrida', S: 'Salto', F: 'fora da luta', '': 'livre' };
+  // o rótulo da célula: a fase, a Defesa, o contrapé do Tick e o da ação em curso (o do Tick da declaração)
+  const cellLabel = (t, name, cell) => `Tick ${t}, ${name}: ${cell[2]}, ${guardText(cell[1])}`
+    + (cell[3] > 0 ? `, contrapé \u2212${cell[3]}d6` : '')
+    + (cell[4] > 0 ? `, a ação leva o contrapé da declaração, \u2212${cell[4]}d6` : '');
   const dom = () => page.eval(`(() => { const g = document.getElementById('grid-fita-grade'); return { linhas: g.querySelectorAll('tbody tr').length, nomes: [...g.querySelectorAll('tbody th')].map((t) => t.textContent), ticks: [...g.querySelectorAll('thead th.fita-n')].map((t) => Number(t.textContent)), agora: [...g.querySelectorAll('thead th.fita-agora-n')].map((t) => Number(t.textContent)), tab: g.querySelectorAll('td[tabindex="0"]').length, celulas: [...g.querySelectorAll('td[data-p]')].map((c) => [Number(c.dataset.p), Number(c.dataset.t), c.textContent, c.getAttribute('aria-label')]) }; })()`);
   // A tabela e o estado do relógio: célula por célula, a letra, o nome da fase e a Defesa.
   const same = async (why) => {
@@ -5322,11 +5329,12 @@ async function checkGridFita(page, say0, STATE) {
     let bad = 0;
     for (const [p, t, letter, label] of d.celulas) {
       const cell = f.colunas.find((c) => c.tick === t)?.celulas[p];
-      const want = cell ? `Tick ${t}, ${d.nomes[p]}: ${cell[2]}, ${guardText(cell[1])}` : `Tick ${t}, ${d.nomes[p]}: fora da luta`;
+      const want = cell ? cellLabel(t, d.nomes[p], cell) : `Tick ${t}, ${d.nomes[p]}: fora da luta`;
+      const shown = cell ? cell[0] + (cell[3] > 0 ? `\u2212${cell[3]}` : '') : '';
       // a letra e o nome, exatos: cada letra tem um nome só, menos o Preparo, que na Investida diz o passo
       const names = cell && cell[0] === 'P' ? PREPARO : [PHASE[cell?.[0]]];
       if (cell && !names.includes(cell[2])) { if (bad++ < 3) say(`${why}: a letra ${cell[0]} não é a de "${cell[2]}"`); }
-      if (!cell || letter !== cell[0] || label !== want) { if (bad++ < 3) say(`${why}: a célula (${p}, ${t}) é "${letter}" "${label}", e o relógio dá ${JSON.stringify(cell)}`); }
+      if (!cell || letter !== shown || label !== want) { if (bad++ < 3) say(`${why}: a célula (${p}, ${t}) é "${letter}" "${label}", e o relógio dá ${JSON.stringify(cell)}`); }
     }
     return f;
   };
@@ -5465,6 +5473,82 @@ async function checkGridFita(page, say0, STATE) {
   if (JSON.stringify(free.pecas_cm[sel]) === JSON.stringify(before.pecas_cm[sel])) say(`livre no Tick ${free.tick - 1}, a peça não andou a ordem guardada`);
   await same('depois dos Ticks');
   await checkGridFitaEvents(page, say, STATE, { fita, same, row, declare, toggle, tick, weapons, dom });
+  await checkGridFitaEntry(page, say, STATE, { fita, same, declare, toggle, tick, dom });
+}
+
+/**
+ * A entrada na luta pela Iniciativa na fita (tarefa G019), num relógio recomeçado no Tick 1, em P/G/R:
+ * - os atributos da peça começam pelos da criatura do bestiário (a `chave` do bloco de dados);
+ * - o exemplo do livro: 13, 12, 10, 9 e 5 entram nos Ticks 1, 2, 2, 2 e 3, com 0, 1, 1, 1 e 2 dados de contrapé,
+ *   e antes da entrada a célula é F, fora da luta;
+ * - antes da entrada, declarar é recusado com o texto do motor;
+ * - a ordem de declaração do Tick 1 começa por quem está entrando;
+ * - quem entra no Tick 3 com −2d6 e declara ali leva −2d6 para a ação, até o Golpe;
+ * - o botão do tempo mantém a entrada; sem Iniciativa digitada, todas as peças voltam à luta.
+ */
+async function checkGridFitaEntry(page, say0, STATE, { fita, same, declare, toggle, tick, dom }) {
+  const say = (m) => say0(`a entrada: ${m}`);
+  const FIELDS = ['grid-fita-iniciativa', 'grid-fita-raciocinio', 'grid-fita-prontidao', 'grid-fita-destreza', 'grid-fita-d6'];
+  const choose = (piece) => page.eval(`(() => { const s = document.getElementById('grid-fita-peca'); s.value = '${piece}'; s.dispatchEvent(new Event('change')); return ${JSON.stringify(FIELDS)}.map((id) => document.getElementById(id).value); })()`);
+  const initiative = async (piece, value) => {
+    await choose(piece);
+    await page.eval(`(() => { const i = document.getElementById('grid-fita-iniciativa'); i.value = '${value}'; i.dispatchEvent(new Event('input')); return true; })()`);
+  };
+  const enter = async () => { await page.eval("document.getElementById('grid-fita-entrar').click()"); return fita(); };
+  const at = (g, p, t) => g.colunas.find((c) => c.tick === t)?.celulas[p];
+  let f = await toggle();
+  f = await toggle();
+  if (f.modo !== 'P/G/R' || f.tick !== 1) { say(`o relógio não recomeçou em P/G/R no Tick 1 (${f.modo}, ${f.tick})`); return; }
+  // os atributos vêm da criatura do bestiário
+  const names = (await dom()).nomes;
+  const arts = await page.eval("JSON.parse(document.getElementById('grid-dados').textContent).artes");
+  if (arts.filter((a) => Array.isArray(a.chave)).length < arts.length / 2) say('menos da metade das ilustrações tem a chave da criatura');
+  const art = arts.find((a) => a.nome === names[0] && a.chave);
+  const fields = await choose(0);
+  if (art && JSON.stringify(fields.slice(1, 4).map(Number)) !== JSON.stringify(art.chave)) say(`os campos da peça 0 são ${JSON.stringify(fields)}, e a criatura dá ${JSON.stringify(art.chave)}`);
+  if (fields[0] !== '') say(`a Iniciativa da peça 0 começa com "${fields[0]}" (é vazia)`);
+  // o exemplo do livro
+  const rolls = [13, 12, 10, 9, 5];
+  for (const [p, i] of rolls.entries()) await initiative(p, i);
+  f = await enter();
+  if (!f.aviso.startsWith('O relógio recomeçou no Tick 1, com a entrada pelo Tick base 1: ') || !f.aviso.includes(`${names[4]} entra no Tick 3, com \u22122d6 de contrapé`)) say(`o aviso da entrada é "${f.aviso}"`);
+  const ticks = [1, 2, 2, 2, 3];
+  const dice = [0, 1, 1, 1, 2];
+  for (let p = 0; p < 5; p++) {
+    for (let t = 1; t < ticks[p]; t++) if (at(f, p, t)?.[0] !== 'F') say(`a peça ${p} no Tick ${t} é ${JSON.stringify(at(f, p, t))} (é F, fora da luta)`);
+    const c = at(f, p, ticks[p]);
+    if (c?.[0] !== '' || c?.[3] !== dice[p]) say(`a peça ${p} no Tick ${ticks[p]} da entrada é ${JSON.stringify(c)} (livre, com ${dice[p]} dados)`);
+  }
+  // quem entra no Tick 3 com −2d6: 2, 1 e 0 nos Ticks 3, 4 e 5
+  const fall = [3, 4, 5].map((t) => at(f, 4, t)?.[3]);
+  if (JSON.stringify(fall) !== '[2,1,0]') say(`o contrapé da peça 4 nos Ticks 3, 4 e 5 é ${JSON.stringify(fall)}`);
+  if ((await page.eval("document.getElementById('grid-fita-grade').querySelectorAll('td.fita-entrada').length")) !== 5) say('a tabela não tem as 5 células de fora da luta');
+  await same('com a entrada');
+  // antes da entrada, o motor recusa
+  const g = await declare(4, 'Ação de teste');
+  if (!g?.aviso.endsWith('não declarou Ação de teste: a peça ainda não entrou na luta.')) say(`declarar antes da entrada: "${g?.aviso}"`);
+  // a ordem do Tick 1: o bloco de entrada (só a peça 0) antes de quem já está na luta
+  const order = await page.eval("document.getElementById('grid-fita-ordem').textContent");
+  if (!order.startsWith(`Ordem de declaração no Tick 1: ${names[0]}, `) || !order.includes('A resolução é na ordem inversa e só decide o que se narra primeiro; o motor não recusa quem declara fora da ordem.')) say(`a ordem de declaração é "${order}"`);
+  // no Tick 3, a peça 4 entra e declara com −2d6, que vale até o Golpe
+  await tick();
+  await tick();
+  f = await fita();
+  if (f.tick !== 3) { say(`depois de dois Ticks o relógio está no ${f.tick}`); return; }
+  f = await declare(4, 'Ação de teste');
+  if (!f?.aviso.includes('no Tick 3: Preparo 3, Golpe 1, Recuperação 2, com \u22122d6 de contrapé (o do Tick 3, o da declaração).')) say(`o aviso da declaração com contrapé é "${f?.aviso}"`);
+  const blow = f && at(f, 4, 6);
+  if (!blow || blow[0] !== 'G' || blow[3] !== 0 || blow[4] !== 2) say(`o Golpe da peça 4 no Tick 6 é ${JSON.stringify(blow)} (G, sem contrapé no Tick, −2d6 da declaração)`);
+  await same('com a declaração no Tick 3');
+  // o botão do tempo mantém a entrada
+  f = await toggle();
+  if (f.modo !== 'simplificada' || at(f, 4, 1)?.[0] !== 'F') say(`no tempo simplificado, a entrada sumiu: ${JSON.stringify(at(f, 4, 1))}`);
+  await same('com a entrada no tempo simplificado');
+  f = await toggle();
+  // sem Iniciativa, todas na luta
+  for (let p = 0; p < 5; p++) await initiative(p, '');
+  f = await enter();
+  if (!f.aviso.startsWith('Nenhuma Iniciativa digitada') || [0, 1, 2, 3, 4].some((p) => at(f, p, 1)?.[0] !== '')) say(`sem Iniciativa, o relógio não voltou com todas na luta: "${f.aviso}"`);
 }
 
 /**
