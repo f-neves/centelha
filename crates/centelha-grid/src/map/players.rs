@@ -21,7 +21,7 @@
 //! sozinho, do tamanho da porta; o editor deve cortar a parede em trechos regulares, ou deixar a porta secreta
 //! entre pedaços iguais. Um lado sem vizinho compatível não impede a junção do outro lado.
 
-use super::{Map, Opening};
+use super::{Map, MapError, Opening};
 use crate::geometry::Point;
 use crate::path::Wall;
 
@@ -43,6 +43,42 @@ fn continues(s: &Wall, end: Point, w: &Wall) -> bool {
     };
     let ((ux, uy), (vx, vy)) = (d(far_s, end), d(far_w, end));
     ux * vy - uy * vx == 0 && ux * vx + uy * vy < 0
+}
+
+/// Se `w` pode se juntar a `s` na versão dos jogadores pela forma: a mesma espessura, a mesma base e o mesmo topo.
+fn same_shape(s: &Wall, w: &Wall) -> bool {
+    (w.thickness, w.base, w.top) == (s.thickness, s.base, s.top)
+}
+
+/// Recusa a porta secreta que continua, numa ponta, um muro comum da mesma forma que não tapa (`tapa: false`): a
+/// versão dos jogadores só junta pedaços com o mesmo `tapa`, e a porta fechada tapa, então ela ficaria à vista
+/// como o único pedaço que tapa na parede. Vale para o `from_json` e, por ele, para o `from_parts`.
+pub(super) fn check_secrets(
+    walls: &[Wall],
+    hides: &[bool],
+    openings: &[Opening],
+) -> Result<(), MapError> {
+    let is_opening = |j: usize| openings.iter().any(|o| o.wall == j);
+    for o in openings.iter().filter(|o| o.secret()) {
+        let Some(sw) = walls.get(o.wall) else {
+            continue;
+        };
+        for end in [sw.a(), sw.b()] {
+            let open_neighbour = walls.iter().enumerate().any(|(j, w)| {
+                // a própria porta é abertura e fica de fora aqui
+                !is_opening(j)
+                    && hides.get(j) == Some(&false)
+                    && same_shape(sw, w)
+                    && continues(sw, end, w)
+            });
+            if open_neighbour {
+                return Err(MapError::SecretInSeeThroughWall {
+                    wall: u32::try_from(o.wall).unwrap_or(u32::MAX),
+                });
+            }
+        }
+    }
+    Ok(())
 }
 
 /// A raiz do conjunto de `i` (a menor das raízes que o conjunto já teve).
@@ -98,7 +134,7 @@ impl Map {
                     j != s
                         && plain(j)
                         && self.hides.get(j) == self.hides.get(s)
-                        && (w.thickness, w.base, w.top) == (sw.thickness, sw.base, sw.top)
+                        && same_shape(sw, w)
                         && continues(sw, end, w)
                 });
                 if let Some((j, _)) = next {

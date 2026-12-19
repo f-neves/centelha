@@ -27,6 +27,16 @@ fn read(text: &str) -> Map {
     Map::from_json(text).unwrap_or_else(|e| bad(&format!("devia ler: {e}")))
 }
 
+/// Lê, ou `None` se a leitura recusa a porta secreta ao lado de um muro igual que não tapa (os sorteios com
+/// porta secreta podem cair nisso).
+fn read_unless_see_through(text: &str) -> Option<Map> {
+    match Map::from_json(text) {
+        Ok(m) => Some(m),
+        Err(GridError::Map(MapError::SecretInSeeThroughWall { .. })) => None,
+        Err(e) => bad(&format!("devia ler: {e}")),
+    }
+}
+
 const ROOM_V3: &str = include_str!("../maps/sala-de-teste/mapa-v3.json");
 
 /// Um mapa de 10 × 10 m na versão dada, só com os muros dados.
@@ -698,8 +708,8 @@ fn the_join_handles_chains_corners_public_doors_and_ties() {
     }
 }
 
-/// Quem não serve de vizinho (outra espessura, outra altura, outro `tapa`, ou fora da reta) fica como está, e a
-/// porta fica sozinha: é o limite que o CONTRACTS registra.
+/// Quem não serve de vizinho (outra espessura, outra altura, ou fora da reta) fica como está, e a porta fica
+/// sozinha: é o limite que o CONTRACTS registra. O vizinho igual que não tapa é recusado na leitura (abaixo).
 #[test]
 fn a_neighbour_that_does_not_match_is_not_joined() {
     let door = opening("porta", "fechada", "true", "mestre");
@@ -710,7 +720,6 @@ fn a_neighbour_that_does_not_match_is_not_joined() {
         ("espessura", left("").replace("20", "30")),
         ("topo", left(r#", "topo": 200"#)),
         ("base", left(r#", "base": 5"#)),
-        ("tapa", left("").replace("true", "false")),
         ("reta", left("").replace("[400, 500]", "[400, 501]")),
         ("longe", left("").replace("[400, 500]", "[399, 500]")),
     ] {
@@ -729,6 +738,62 @@ fn a_neighbour_that_does_not_match_is_not_joined() {
     let overlap = left("").replace("[400, 500]", "[500, 500]");
     let m = read(&small(4, &format!("{overlap}, {door}")));
     assert_eq!(m.for_players_with_origin().1, vec![vec![0], vec![1]]);
+}
+
+/// A porta secreta que continua um muro igual a ela que não tapa é recusada, com o índice do muro dela: na
+/// versão dos jogadores ela seria o único pedaço que tapa na parede. Vale dos dois lados e nos dois sentidos.
+#[test]
+fn a_secret_door_in_a_see_through_wall_is_refused() {
+    let door = opening("porta", "fechada", "true", "mestre");
+    let left = r#"{"de": [0, 500], "ate": [400, 500], "espessura": 20, "tapa": false}"#;
+    let right = r#"{"de": [1000, 500], "ate": [600, 500], "espessura": 20, "tapa": false}"#;
+    assert_eq!(
+        err(&small(4, &format!("{left}, {door}"))),
+        MapError::SecretInSeeThroughWall { wall: 1 }
+    );
+    assert_eq!(
+        err(&small(4, &format!("{door}, {right}"))),
+        MapError::SecretInSeeThroughWall { wall: 0 }
+    );
+    // o outro lado tapa, mas um lado basta para a porta aparecer
+    let hiding_left = left.replace("false", "true");
+    assert_eq!(
+        err(&small(4, &format!("{hiding_left}, {door}, {right}"))),
+        MapError::SecretInSeeThroughWall { wall: 1 }
+    );
+    assert_eq!(
+        MapError::SecretInSeeThroughWall { wall: 1 }.to_string(),
+        "a porta secreta do muro 1 continua um muro com tapa: false, e se veria na versão dos jogadores"
+    );
+    // a mureta com altura também conta, quando a porta tem a mesma altura
+    let low = |s: &str| {
+        s.replace(
+            r#""espessura": 20"#,
+            r#""espessura": 20, "base": 0, "topo": 100"#,
+        )
+    };
+    assert_eq!(
+        err(&small(4, &format!("{}, {}", low(left), low(&door)))),
+        MapError::SecretInSeeThroughWall { wall: 1 }
+    );
+    // passam: a porta à vista, a janela, o vizinho de outra forma (o limite do CONTRACTS) e o que não encosta
+    let seen = opening("porta", "fechada", "false", "todos");
+    read(&small(4, &format!("{left}, {seen}")));
+    let window = opening("janela", "fechada", "false", "todos");
+    read(&small(4, &format!("{left}, {window}")));
+    for other in [
+        left.replace("20,", "30,"),
+        left.replace(r#""espessura": 20"#, r#""espessura": 20, "topo": 200"#),
+        left.replace("[400, 500]", "[400, 501]"),
+        left.replace("[400, 500]", "[399, 500]"),
+        left.replace("[0, 500]", "[500, 500]"),
+    ] {
+        read(&small(4, &format!("{other}, {door}")));
+    }
+    // a porta secreta entre muros que não tapam, mas separada deles por pedaços que tapam, passa
+    let hiding_mid = r#"{"de": [300, 500], "ate": [400, 500], "espessura": 20, "tapa": true}"#;
+    let open_far = r#"{"de": [0, 500], "ate": [300, 500], "espessura": 20, "tapa": false}"#;
+    read(&small(4, &format!("{open_far}, {hiding_mid}, {door}")));
 }
 
 #[test]
@@ -826,7 +891,9 @@ proptest! {
     // um mapa escrito pelo motor volta igual
     #[test]
     fn a_written_map_reads_back(walls in drawn(true)) {
-        let m = read(&text_of(&walls));
+        let Some(m) = read_unless_see_through(&text_of(&walls)) else {
+            return Ok(());
+        };
         prop_assert_eq!(read(&m.to_json()), m);
     }
 
@@ -846,7 +913,9 @@ proptest! {
     // visão iniciais são os mesmos; vale uma vez só (`for_players` da dos jogadores é ela mesma)
     #[test]
     fn the_players_map_has_no_secret_and_the_same_walls(walls in drawn(true)) {
-        let m = read(&text_of(&walls));
+        let Some(m) = read_unless_see_through(&text_of(&walls)) else {
+            return Ok(());
+        };
         let (players, origin) = m.for_players_with_origin();
         prop_assert!(players.openings().iter().all(|o| !o.secret()));
         let visible: Vec<_> = m.openings().iter().filter(|o| !o.secret()).collect();

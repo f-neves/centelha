@@ -145,6 +145,16 @@ pub enum MapError {
     SecretOpening,
     /// Mais de 200 aberturas (muros com `tipo`) no mapa (versão 4).
     TooManyOpenings,
+    /// A porta secreta do muro dado (o índice em `muros`) continua um muro igual a ela com `tapa: false`: a
+    /// versão dos jogadores não junta os dois (a porta fechada tapa), e a porta apareceria como o único pedaço
+    /// que tapa na parede.
+    SecretInSeeThroughWall {
+        /// O índice do muro da porta secreta.
+        wall: u32,
+    },
+    /// A beira não tem o campo dado (`espessura`, `base` ou `topo`): no `mapa.json` ela é só `de` e `ate`
+    /// (`Map::from_parts`).
+    EdgeField(&'static str),
 }
 
 impl fmt::Display for MapError {
@@ -171,6 +181,11 @@ impl fmt::Display for MapError {
             Self::OpeningField(key) => write!(f, "o campo {key} não cabe nesse muro"),
             Self::SecretOpening => f.write_str("só a porta fechada pode ser secreta"),
             Self::TooManyOpenings => f.write_str("aberturas demais (o teto é 200 muros com tipo)"),
+            Self::SecretInSeeThroughWall { wall } => write!(
+                f,
+                "a porta secreta do muro {wall} continua um muro com tapa: false, e se veria na versão dos jogadores"
+            ),
+            Self::EdgeField(key) => write!(f, "a beira não tem o campo {key}"),
         }
     }
 }
@@ -857,6 +872,7 @@ impl Map {
         if crate::sight::cell_ids(&hiding(&walls, &worst)) > crate::sight::MAX_CELL_IDS {
             return Err(MapError::OutOfRange);
         }
+        players::check_secrets(&walls, &hides, &openings)?;
         Ok(Self {
             version,
             name,
