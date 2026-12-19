@@ -13,7 +13,7 @@ use centelha_data::{SheetRules, Weapon as CatalogWeapon};
 use centelha_engine::ticks::{flurry_cap_ticks, weapon_line};
 use centelha_engine::timeline::weapon_class;
 use centelha_grid::clock::{
-    Action, ActionKind, Clock, ClockEvent, Mode, MoveRefusal, Pace, StepOutcome, step,
+    Action, ActionKind, Clock, ClockEvent, Mode, MoveRefusal, OffBeat, Pace, StepOutcome, step,
 };
 use centelha_grid::tick::{Body, Field, Order};
 use centelha_grid::timing::{Timing, TimingPhase};
@@ -89,21 +89,23 @@ pub fn catalog(rules: &SheetRules, weapons: &[CatalogWeapon]) -> Vec<Weapon> {
         .collect()
 }
 
-/// O que a peça declara com a arma: a Rajada (`flurry` golpes, 1 sem Rajada) e o Mirar (`aim` Ticks de 1 a 3, 0 sem
-/// Mirar; combate.md, "Mirar": vale para todo ataque).
+/// O que a peça declara com a arma: a Rajada (`flurry` golpes, 1 sem Rajada), o Mirar (`aim` Ticks de 1 a 3, 0 sem
+/// Mirar; combate.md, "Mirar": vale para todo ataque) e a Investida (`charge`: o Preparo se gasta correndo; só
+/// corpo a corpo, o motor recusa a arma a distância).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Declaration {
     pub flurry: u32,
     pub aim: u32,
+    pub charge: bool,
 }
 
 /// A ação de ataque da arma `w` com a régua dada: a distância e a recarga vêm da arma. Num lugar só: a forma do
 /// `Action` muda com o motor.
-pub fn strike(timing: Timing, w: &Weapon) -> Action {
+pub fn strike(timing: Timing, w: &Weapon, charge: bool) -> Action {
     Action {
         timing,
         kind: ActionKind::Strike {
-            charge: false,
+            charge,
             jumping: false,
             off_hand_guard: false,
             dual: false,
@@ -126,6 +128,66 @@ pub fn timing(w: &Weapon, d: Declaration) -> Result<Timing, String> {
         t = t.aim(d.aim).map_err(|e| e.to_string())?;
     }
     Ok(t)
+}
+
+/// Um evento da mesa na peça, entre um Tick e outro (G017). Na tela são de teste: na mesa de verdade eles chegam
+/// da rede. Cada um vira um `ClockEvent`, e o relógio decide se aceita.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TableEvent {
+    /// Ação fora de hora: andar `cm` (1 Tick por metro começado).
+    OffBeatMove { cm: i32 },
+    /// Ação fora de hora: sair de uma área andando `cm`.
+    AreaDodge { cm: i32 },
+    /// Ação fora de hora: outra, com o preço em Ticks.
+    OffBeatOther { ticks: u32 },
+    /// O espelho: a ação atrasa `ticks`.
+    Delay { ticks: u32 },
+    /// O limiar: a ação cai.
+    Dropped,
+    /// Desistir da ação.
+    GiveUp,
+    /// Sem alvo no Tick do Golpe.
+    NoTarget,
+    /// A queda, com os Ticks de Recuperação.
+    Fall { rest: u32 },
+}
+
+impl TableEvent {
+    fn clock(self, piece: u32) -> ClockEvent {
+        match self {
+            Self::OffBeatMove { cm } => ClockEvent::OffBeat {
+                piece,
+                what: OffBeat::Move { cm },
+            },
+            Self::AreaDodge { cm } => ClockEvent::OffBeat {
+                piece,
+                what: OffBeat::AreaDodge { cm },
+            },
+            Self::OffBeatOther { ticks } => ClockEvent::OffBeat {
+                piece,
+                what: OffBeat::Other { ticks },
+            },
+            Self::Delay { ticks } => ClockEvent::Delay { piece, ticks },
+            Self::Dropped => ClockEvent::Dropped { piece },
+            Self::GiveUp => ClockEvent::GiveUp { piece },
+            Self::NoTarget => ClockEvent::NoTarget { piece },
+            Self::Fall { rest } => ClockEvent::Fall { piece, rest },
+        }
+    }
+
+    /// O nome do evento na tela.
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::OffBeatMove { .. } => "a ação fora de hora (mover)",
+            Self::AreaDodge { .. } => "a ação fora de hora (desvio de área)",
+            Self::OffBeatOther { .. } => "a ação fora de hora (outra)",
+            Self::Delay { .. } => "o espelho",
+            Self::Dropped => "o limiar (a ação caiu)",
+            Self::GiveUp => "a desistência",
+            Self::NoTarget => "o sem alvo",
+            Self::Fall { .. } => "a queda",
+        }
+    }
 }
 
 /// Uma célula da fita: a fase do motor e a Defesa que ela cobra. `None` para a peça fora do relógio.
@@ -239,10 +301,17 @@ impl Fita {
         self.clock
             .apply(ClockEvent::Declare {
                 piece: id,
-                action: strike(t, w),
+                action: strike(t, w, d.charge),
             })
             .map_err(|e| e.to_string())?;
         Ok(t)
+    }
+
+    /// Um evento da mesa na peça, no Tick de agora. A recusa volta em texto, com o motivo do motor; recusado,
+    /// nada muda.
+    pub fn event(&mut self, piece: usize, e: TableEvent) -> Result<(), String> {
+        let id = u32::try_from(piece).map_err(|_| "peça fora da conta".to_string())?;
+        self.clock.apply(e.clock(id)).map_err(|why| why.to_string())
     }
 
     /// Um Tick: guarda a coluna de agora e passa o relógio pelo `step` do motor, com as ordens e o chão.
@@ -401,7 +470,11 @@ mod tests {
         }
     }
 
-    const PLAIN: Declaration = Declaration { flurry: 1, aim: 0 };
+    const PLAIN: Declaration = Declaration {
+        flurry: 1,
+        aim: 0,
+        charge: false,
+    };
 
     fn row(f: &Fita, piece: usize, first: u32, count: u32) -> Vec<&'static str> {
         f.columns(first, count)
@@ -437,7 +510,15 @@ mod tests {
     #[test]
     fn the_light_weapon_flurry_of_3() {
         let mut f = Fita::new(Mode::Pgr, 1);
-        let t = f.declare(0, &dagger(), Declaration { flurry: 3, aim: 0 });
+        let t = f.declare(
+            0,
+            &dagger(),
+            Declaration {
+                flurry: 3,
+                aim: 0,
+                charge: false,
+            },
+        );
         assert_eq!(
             t.map(|t| (t.windup(), t.blows(), t.recovery())),
             Ok((2, 3, 3))
@@ -449,7 +530,15 @@ mod tests {
         // a quarta passa do teto
         let mut g = Fita::new(Mode::Pgr, 1);
         assert_eq!(
-            g.declare(0, &dagger(), Declaration { flurry: 4, aim: 0 }),
+            g.declare(
+                0,
+                &dagger(),
+                Declaration {
+                    flurry: 4,
+                    aim: 0,
+                    charge: false
+                }
+            ),
             Err("a Rajada passa do teto da arma".into())
         );
     }
@@ -476,11 +565,27 @@ mod tests {
         assert_eq!(g.declare(0, &ram, PLAIN), Err("sem linha no livro".into()));
         // o Mirar de 2 compra 2 Ticks de Preparo
         let mut h = Fita::new(Mode::Pgr, 1);
-        let aimed = h.declare(0, &crossbow(), Declaration { flurry: 1, aim: 2 });
+        let aimed = h.declare(
+            0,
+            &crossbow(),
+            Declaration {
+                flurry: 1,
+                aim: 2,
+                charge: false,
+            },
+        );
         assert_eq!(aimed.map(|t| t.windup()), Ok(11));
         assert_eq!(row(&h, 0, 11, 2), ["P", "G"]);
         assert_eq!(
-            g.declare(0, &crossbow(), Declaration { flurry: 1, aim: 4 }),
+            g.declare(
+                0,
+                &crossbow(),
+                Declaration {
+                    flurry: 1,
+                    aim: 4,
+                    charge: false
+                }
+            ),
             Err("o Mirar vai de 1 a 3 Ticks".into())
         );
     }
@@ -591,8 +696,16 @@ mod tests {
             let mut f = Fita::new(mode, 3);
             assert!(f.declare(0, &crossbow(), PLAIN).is_ok());
             assert!(
-                f.declare(1, &dagger(), Declaration { flurry: 3, aim: 0 })
-                    .is_ok()
+                f.declare(
+                    1,
+                    &dagger(),
+                    Declaration {
+                        flurry: 3,
+                        aim: 0,
+                        charge: false
+                    }
+                )
+                .is_ok()
             );
             // a fita de agora em diante, contra o relógio andando Tick a Tick
             let shown = f.columns(1, 14);
@@ -634,6 +747,213 @@ mod tests {
             h.matches("fita-agora\"").count() + h.matches("fita-agora ").count(),
             2
         );
+    }
+
+    fn idle(f: &mut Fita, n: usize) {
+        let (nb, no, np) = (BTreeMap::new(), BTreeMap::new(), BTreeMap::new());
+        for _ in 0..n {
+            f.step(&nb, &no, Field::default(), &np);
+        }
+    }
+
+    fn test_action() -> Weapon {
+        super::test_action()
+    }
+
+    const FLURRY3: Declaration = Declaration {
+        flurry: 3,
+        aim: 0,
+        charge: false,
+    };
+
+    fn one(
+        x: i32,
+        y: i32,
+    ) -> (
+        BTreeMap<u32, Body>,
+        BTreeMap<u32, Order>,
+        BTreeMap<u32, Pace>,
+    ) {
+        let bodies = [(
+            0,
+            Body {
+                pos: pt(x, y),
+                radius: 30,
+                side: 0,
+                standing: true,
+                overhead_lift: 0,
+                reach: 100,
+                height: 170,
+                support: Support::Biped,
+            },
+        )]
+        .into();
+        let orders = [(
+            0,
+            Order::GoTo {
+                dest: pt(x + 400, y),
+                speed: 100,
+                jump: false,
+            },
+        )]
+        .into();
+        let paces = [(
+            0,
+            Pace {
+                movement_cm: 100,
+                dash_cm: 100,
+                run_cm: 100,
+            },
+        )]
+        .into();
+        (bodies, orders, paces)
+    }
+
+    #[test]
+    fn the_debt_pushes_the_next_action() {
+        // a ação de teste (P 3, G 1, R 2) no Tick 1; na Recuperação (Tick 5), mover 2,5 m fora de hora custa 3
+        // Ticks de dívida, que vêm depois da Recuperação; só no Tick 10 a peça declara de novo
+        let mut f = Fita::new(Mode::Pgr, 1);
+        assert!(f.declare(0, &test_action(), PLAIN).is_ok());
+        idle(&mut f, 4);
+        assert_eq!(f.clock().phase(0), Some(TimingPhase::Recovery));
+        assert_eq!(f.event(0, TableEvent::OffBeatMove { cm: 250 }), Ok(()));
+        assert_eq!(
+            row(&f, 0, 1, 11),
+            ["P", "P", "P", "G", "R", "R", "D", "D", "D", "", ""]
+        );
+        // uma por ação
+        assert_eq!(
+            f.event(0, TableEvent::OffBeatOther { ticks: 1 }),
+            Err("é uma ação fora de hora por ação".into())
+        );
+        idle(&mut f, 2);
+        assert_eq!(
+            f.declare(0, &dagger(), PLAIN),
+            Err("só quem está livre declara, e a peça está em dívida".into())
+        );
+        idle(&mut f, 3);
+        assert_eq!(f.clock().tick(), 10);
+        assert!(f.declare(0, &dagger(), PLAIN).is_ok());
+    }
+
+    #[test]
+    fn the_mirror_delays_the_windup_and_the_flurry() {
+        // no Preparo: 2 Ticks a mais antes do Golpe
+        let mut f = Fita::new(Mode::Pgr, 1);
+        assert!(f.declare(0, &test_action(), PLAIN).is_ok());
+        assert_eq!(f.event(0, TableEvent::Delay { ticks: 2 }), Ok(()));
+        assert_eq!(
+            row(&f, 0, 1, 9),
+            ["P", "P", "P", "P", "P", "G", "R", "R", ""]
+        );
+        // entre os golpes da Rajada (no segundo Golpe, Tick 4): os golpes que faltam vão para depois da pausa
+        let mut g = Fita::new(Mode::Pgr, 1);
+        assert!(g.declare(0, &dagger(), FLURRY3).is_ok());
+        idle(&mut g, 3);
+        assert_eq!(g.clock().phase(0), Some(TimingPhase::Blow(1)));
+        assert_eq!(g.event(0, TableEvent::Delay { ticks: 2 }), Ok(()));
+        assert_eq!(
+            row(&g, 0, 1, 11),
+            ["P", "P", "G", "P", "P", "G", "G", "R", "R", "R", ""]
+        );
+        // na Recuperação o espelho não atrasa
+        idle(&mut g, 4);
+        assert!(g.event(0, TableEvent::Delay { ticks: 1 }).is_err());
+    }
+
+    #[test]
+    fn giving_up_frees_the_piece_to_walk_the_same_tick() {
+        // na simplificada, o segundo Tick do Preparo não anda; desistindo, anda no mesmo Tick
+        let mut f = Fita::new(Mode::Simplified, 1);
+        assert!(f.declare(0, &test_action(), PLAIN).is_ok());
+        idle(&mut f, 1);
+        let (bodies, orders, paces) = one(500, 500);
+        let held = f.clone().step(&bodies, &orders, Field::default(), &paces);
+        assert_eq!(held.refused.get(&0), Some(&MoveRefusal::NotFirstTick));
+        assert_eq!(f.event(0, TableEvent::GiveUp), Ok(()));
+        assert_eq!(f.clock().phase(0), Some(TimingPhase::Idle));
+        let out = f.step(&bodies, &orders, Field::default(), &paces);
+        assert!(out.refused.is_empty());
+        assert_ne!(out.tick.positions.get(&0), Some(&pt(500, 500)));
+        // e a besta, que recarrega parada, também anda depois de desistir
+        let mut b = Fita::new(Mode::Pgr, 1);
+        assert!(b.declare(0, &crossbow(), PLAIN).is_ok());
+        assert_eq!(b.event(0, TableEvent::GiveUp), Ok(()));
+        assert!(
+            b.step(&bodies, &orders, Field::default(), &paces)
+                .refused
+                .is_empty()
+        );
+        // depois do primeiro Golpe não se desiste
+        let mut c = Fita::new(Mode::Pgr, 1);
+        assert!(c.declare(0, &dagger(), PLAIN).is_ok());
+        idle(&mut c, 2);
+        assert!(c.event(0, TableEvent::GiveUp).is_err());
+    }
+
+    #[test]
+    fn the_flurry_without_target_ends_on_tick_5() {
+        // combate.md, "Rajada": a Rajada Leve de três golpes do Tick 1, com o alvo fora do alcance depois do
+        // primeiro, termina no Tick 5, e a próxima ação começa no Tick 6
+        let light = Weapon {
+            name: "Adaga".into(),
+            line: Ok((1, 1, 3)),
+            flurry_cap: 3,
+            ranged: false,
+            reload: false,
+        };
+        let mut f = Fita::new(Mode::Pgr, 1);
+        assert!(f.declare(0, &light, FLURRY3).is_ok());
+        idle(&mut f, 2);
+        assert_eq!(f.event(0, TableEvent::NoTarget), Ok(()));
+        assert_eq!(row(&f, 0, 1, 6), ["P", "G", "R", "R", "R", ""]);
+        // fora do Golpe, o motor recusa
+        idle(&mut f, 1);
+        assert!(f.event(0, TableEvent::NoTarget).is_err());
+    }
+
+    #[test]
+    fn the_fall_rest_follows_the_landing() {
+        // a queda no Tick 2 interrompe a ação; a Recuperação da queda vai do 2 ao 3, com Defesa 0, e a peça fica
+        // livre no 4
+        let mut f = Fita::new(Mode::Pgr, 1);
+        assert!(f.declare(0, &test_action(), PLAIN).is_ok());
+        idle(&mut f, 1);
+        assert_eq!(f.event(0, TableEvent::Fall { rest: 2 }), Ok(()));
+        let cols = f.columns(1, 5);
+        let cells: Vec<_> = cols
+            .iter()
+            .map(|c| c.cells[0].map(|x| (phase_letter(x.phase), x.guard)))
+            .collect();
+        assert_eq!(
+            cells,
+            [
+                Some(("P", -2)),
+                Some(("Q", 0)),
+                Some(("Q", 0)),
+                Some(("", 0)),
+                Some(("", 0))
+            ]
+        );
+        assert_eq!(phase_name(TimingPhase::FallRest), "Recuperação da queda");
+    }
+
+    #[test]
+    fn the_ranged_charge_is_refused() {
+        let charge = Declaration {
+            flurry: 1,
+            aim: 0,
+            charge: true,
+        };
+        let mut f = Fita::new(Mode::Pgr, 1);
+        assert_eq!(
+            f.declare(0, &crossbow(), charge),
+            Err("a Investida é só corpo a corpo".into())
+        );
+        assert_eq!(f.clock().phase(0), Some(TimingPhase::Idle));
+        // a corpo a corpo investe
+        assert!(f.declare(0, &dagger(), charge).is_ok());
     }
 
     #[test]
@@ -700,8 +1020,16 @@ mod catalog_tests {
         );
         let mut f = Fita::new(Mode::Pgr, 1);
         assert!(
-            f.declare(0, &crossbow, Declaration { flurry: 1, aim: 0 })
-                .is_ok()
+            f.declare(
+                0,
+                &crossbow,
+                Declaration {
+                    flurry: 1,
+                    aim: 0,
+                    charge: false
+                }
+            )
+            .is_ok()
         );
         let r: Vec<&str> = f
             .columns(1, 13)
@@ -722,7 +1050,15 @@ mod catalog_tests {
             .unwrap_or_else(|| std::process::abort());
         let (p, _, rec) = light.line.clone().unwrap_or((0, 0, 0));
         let mut g = Fita::new(Mode::Pgr, 1);
-        let t = g.declare(0, &light, Declaration { flurry: 3, aim: 0 });
+        let t = g.declare(
+            0,
+            &light,
+            Declaration {
+                flurry: 3,
+                aim: 0,
+                charge: false,
+            },
+        );
         assert_eq!(
             t.map(|t| (t.windup(), t.blows(), t.recovery())),
             Ok((p, 3, rec + 2)),
