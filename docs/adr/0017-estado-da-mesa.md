@@ -84,7 +84,11 @@ O servidor precisa do formato do evento estável antes das tabelas, do `anexar_e
    - A leitura recusa campo a mais ou faltando, `tipo` desconhecido, versão desconhecida, número quebrado e texto maior que o teto. Usa o mesmo leitor do `mapa.json`, com a profundidade e o tamanho limitados.
    - No motor (fatia 4): o módulo `board::wire`. O leitor e o escritor de JSON saíram do `map` para um módulo próprio (`json`), sem mudar o mapa.
    - Todo número que entra ou sai fica dentro de ±(2^53 − 1), o maior inteiro que o `JSON.parse` lê sem perder: a leitura recusa o que passa, e a escrita não sai. Vale para `seq`, custo, cm, Ticks e tudo o mais. O `u64` do hash vai em texto (16 dígitos hexadecimais).
-   - Os tetos: 256 KiB por evento ou intenção; na lista do histórico do desfazer e do refazer, 100 mil eventos e 16 MiB no total, lida evento por evento, sem reservar pela contagem. O pior caso medido: o `tick` com 1.024 peças andando e saltando tem 149 KB, e o Tick cheio (uma ordem por peça, com o caminho de 256 pontos, e o `tick`) tem 4,0 MB; cabem três na lista.
+   - Os tetos: 256 KiB por evento ou intenção; na lista do histórico do desfazer e do refazer, 100 mil eventos e 16 MiB no total, lida evento por evento, sem reservar pela contagem. O pior caso medido: o `tick` com 1.024 peças andando e saltando tem 149 KB, e o Tick cheio (uma ordem por peça, com o caminho de 256 pontos, e o `tick`) tem 4,0 MB; cabem três na lista. O servidor fica longe do teto pelos bases do item 8: a lista vai do base mais novo até agora.
+   - As grafias que a versão 1 lê, para sempre (o `jsonb` do Postgres reordena, espaça e devolve os escapes curtos):
+     - aceita os campos em qualquer ordem, o espaço em branco entre os tokens e o escape só onde ele é preciso: `\"`, `\\` e os de controle, nas formas curtas (`\n`, `\t`, `\r`, `\b`, `\f`) e em `\u00XX`;
+     - recusa o `-0`, o BOM, o `\u` de caractere que não precisa de escape (como `\u0074`) e o `\/`.
+     - A escrita é sempre a canônica. O `mapa.json` continua com a leitura dele, que aceita o BOM e todo escape.
    - A recusa sai com um código estável em português (`refusal_code`) e a frase. A peça de outro e a que não existe dão o mesmo código ao jogador (`nao_e_sua`); a secreta escondida dá o do muro comum, na porta (`porta_nao_e_abertura`) e no caminho (`bloqueado`).
 
 6. **O instantâneo.**
@@ -108,6 +112,7 @@ O servidor precisa do formato do evento estável antes das tabelas, do `anexar_e
    - O estado sem o evento se refaz a partir do instantâneo do começo do Tick, guardado a cada `CloseTick`, aplicando os eventos que ainda valem depois dele.
    - O `CloseTick` só se desfaz se for o último que ainda vale. Desfeito, o estado volta ao instantâneo dele.
    - Se o instantâneo do começo do Tick não estiver guardado ou for recusado, o desfazer refaz pelos eventos desde o começo do combate, como no item 1.
+   - Os bases do servidor: ele grava um instantâneo novo como base a cada `CloseTick` e, fora da luta, a cada 10.000 eventos, bem antes do teto de 100 mil da lista. Guarda pelo menos os dois últimos bases. O desfazer não volta antes do base mais antigo guardado: a resposta é a recusa `OlderBase` (`base_antiga`).
    - No motor: `replay(base, &Map, eventos depois do base)` refaz o estado (pula os desfeitos), e `undo(base, &Map, Role, eventos, seq)` devolve o `desfeito` e o estado refeito. Os dois são puros. Desfazer um desfeito é recusado. Se o último evento que vale está no `base` ou antes, a recusa pede um `base` mais antigo. O `apply` sozinho não aplica o `desfeito`.
 
 9. **A rolagem fica com a mesa nesta frente.**
