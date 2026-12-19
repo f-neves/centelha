@@ -9,7 +9,7 @@
 use std::collections::BTreeMap;
 
 use centelha_grid::area::{Area, AreaBand, band, fraction_seen};
-use centelha_grid::clock::{MoveRefusal, Pace, StepOutcome};
+use centelha_grid::clock::{ById, MoveRefusal, Pace, StepOutcome};
 use centelha_grid::sight::Sight;
 use centelha_grid::tick::{Body, Order};
 use centelha_grid::{Dir, Point, Shape};
@@ -154,8 +154,8 @@ pub fn remaining(from: Point, rest: &[Point], to: Point) -> Vec<Point> {
 
 /// Os passos de cada peça para o relógio: o passo de teste nos três (o Deslocamento, o Arranque e a Corrida das
 /// fichas ainda não chegam ao tabuleiro).
-pub fn paces(scene: &Scene) -> BTreeMap<u32, Pace> {
-    let mut out = BTreeMap::new();
+pub fn paces(scene: &Scene) -> ById<Pace> {
+    let mut out = ById::new();
     for i in 0..scene.pieces.len() {
         if let Ok(id) = u32::try_from(i) {
             out.insert(
@@ -180,7 +180,7 @@ pub fn run(
     board: &Board,
     plans: &mut Plans,
     fita: &mut Fita,
-) -> (Vec<Move>, BTreeMap<u32, MoveRefusal>) {
+) -> (Vec<Move>, ById<MoveRefusal>) {
     let start = bodies(scene);
     let StepOutcome {
         tick: outcome,
@@ -190,7 +190,7 @@ pub fn run(
     let mut moves = Vec::new();
     for (&id, body) in &start {
         let i = id as usize;
-        if refused.contains_key(&id) {
+        if refused.contains(id) {
             continue;
         }
         let Some(&to) = end.get(&id) else { continue };
@@ -530,12 +530,12 @@ mod tests {
         let mut plans = vec![Some(Plan::Go(vec![end]))];
         let (moves, refused) = run(&s, &b, &mut plans, &mut f);
         assert!(moves.is_empty());
-        assert_eq!(refused.get(&0), Some(&MoveRefusal::Blow));
+        assert_eq!(refused.get(0), Some(&MoveRefusal::Blow));
         assert_eq!(plans[0], Some(Plan::Go(vec![end])));
         // Tick 3, Recuperação: também não anda (só pagando, na parte b2 do motor)
         let (moves, refused) = run(&s, &b, &mut plans, &mut f);
         assert!(moves.is_empty());
-        assert_eq!(refused.get(&0), Some(&MoveRefusal::Recovery));
+        assert_eq!(refused.get(0), Some(&MoveRefusal::Recovery));
         // Tick 4, livre: anda
         let (moves, refused) = run(&s, &b, &mut plans, &mut f);
         assert!(refused.is_empty());
@@ -576,7 +576,7 @@ mod tests {
         s.pieces[0].cm = after;
         let (moves, refused) = run(&s, &b, &mut plans, &mut f);
         assert!(moves.is_empty());
-        assert_eq!(refused.get(&0), Some(&MoveRefusal::NotFirstTick));
+        assert_eq!(refused.get(0), Some(&MoveRefusal::NotFirstTick));
         assert_eq!(plans[0], Some(Plan::Go(vec![far])));
         assert_eq!(
             crate::fita::refusal_text("Lobo", MoveRefusal::NotFirstTick),

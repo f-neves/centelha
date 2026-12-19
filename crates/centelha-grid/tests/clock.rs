@@ -6,7 +6,7 @@ use std::collections::BTreeMap;
 
 use centelha_grid::Point;
 use centelha_grid::clock::{
-    Action, ActionKind, Clock, ClockEvent, ClockRefusal, Mode, MoveRefusal, Pace, step,
+    Action, ActionKind, ById, Clock, ClockEvent, ClockRefusal, Mode, MoveRefusal, Pace, step,
 };
 use centelha_grid::ground::Support;
 use centelha_grid::hash::Canonical;
@@ -84,7 +84,7 @@ fn idle_tick(c: &mut Clock) {
         &BTreeMap::new(),
         &BTreeMap::new(),
         Field::default(),
-        &BTreeMap::new(),
+        &ById::new(),
     );
 }
 
@@ -272,7 +272,7 @@ fn the_guard_of_each_phase() {
 fn the_step_of_each_phase() {
     let bodies: BTreeMap<u32, Body> =
         [(1, body(0, 1)), (2, body(-5000, 2)), (3, body(5000, 2))].into();
-    let paces: BTreeMap<u32, Pace> = [(1, PACE)].into();
+    let paces: ById<Pace> = [(1, PACE)].into_iter().collect();
     let mut c = Clock::new(Mode::Pgr);
     c.join(1);
     c.join(3);
@@ -293,10 +293,10 @@ fn the_step_of_each_phase() {
     // Golpe e Recuperação: não anda
     assert_eq!(c.phase(1), Some(TimingPhase::Blow(0)));
     let out = step(&mut c, &bodies, &orders, Field::default(), &paces);
-    assert_eq!(out.refused.get(&1), Some(&MoveRefusal::Blow));
+    assert_eq!(out.refused.get(1), Some(&MoveRefusal::Blow));
     assert_eq!(out.tick.positions.get(&1), Some(&p(0, 0)));
     let out = step(&mut c, &bodies, &orders, Field::default(), &paces);
-    assert_eq!(out.refused.get(&1), Some(&MoveRefusal::Recovery));
+    assert_eq!(out.refused.get(1), Some(&MoveRefusal::Recovery));
     assert_eq!(out.tick.positions.get(&1), Some(&p(0, 0)));
     // livre: a ordem inteira
     assert_eq!(c.phase(1), Some(TimingPhase::Idle));
@@ -304,15 +304,15 @@ fn the_step_of_each_phase() {
     assert_eq!(out.tick.positions.get(&1), Some(&p(1000, 0)));
     // sem os passos da ficha, o Preparo não anda
     declare(&mut c, 1, strike(timing(2, 1, 1)));
-    let out = step(&mut c, &bodies, &orders, Field::default(), &BTreeMap::new());
-    assert_eq!(out.refused.get(&1), Some(&MoveRefusal::NoPace));
+    let out = step(&mut c, &bodies, &orders, Field::default(), &ById::new());
+    assert_eq!(out.refused.get(1), Some(&MoveRefusal::NoPace));
 }
 
 /// A Investida corre o Preparo: Arranque nos 3 primeiros Ticks da ação, Corrida depois.
 #[test]
 fn the_charge_runs_the_windup() {
     let bodies: BTreeMap<u32, Body> = [(1, body(0, 1))].into();
-    let paces: BTreeMap<u32, Pace> = [(1, PACE)].into();
+    let paces: ById<Pace> = [(1, PACE)].into_iter().collect();
     let mut c = Clock::new(Mode::Pgr);
     c.join(1);
     // a Besta Grande não investe, mas a régua longa mostra o Arranque e a Corrida

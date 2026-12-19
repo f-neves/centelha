@@ -12,7 +12,7 @@ use wasm_bindgen::JsCast;
 use wasm_bindgen::prelude::*;
 use web_sys::{Document, Element, HtmlElement, HtmlInputElement, HtmlSelectElement, KeyboardEvent};
 
-use centelha_grid::clock::Mode;
+use centelha_grid::clock::{ById, Mode};
 
 use super::{by_id, listen, with};
 use crate::fita::{self as tape, Declaration, Fita, Movement, TableEvent, Weapon};
@@ -343,7 +343,7 @@ impl FitaUi {
     /// O Tick sem o tabuleiro (sem WebGL2): o relógio anda sem ordens de movimento.
     fn tick_alone(&mut self) {
         let none = std::collections::BTreeMap::new();
-        let paces = std::collections::BTreeMap::new();
+        let paces = ById::new();
         self.fita.step(
             &none,
             &std::collections::BTreeMap::new(),

@@ -13,8 +13,8 @@ use centelha_data::{SheetRules, Weapon as CatalogWeapon};
 use centelha_engine::ticks::{flurry_cap_ticks, weapon_line};
 use centelha_engine::timeline::weapon_class;
 use centelha_grid::clock::{
-    Action, ActionKind, Clock, ClockEvent, Mode, MoveRefusal, OffBeat, Pace, StepOutcome, Stride,
-    step,
+    Action, ActionKind, ById, Clock, ClockEvent, Mode, MoveRefusal, OffBeat, Pace, StepOutcome,
+    Stride, step,
 };
 use centelha_grid::tick::{Body, Field, Order};
 use centelha_grid::timing::{MOVEMENT_TIMING, Timing, TimingPhase};
@@ -406,7 +406,7 @@ impl Fita {
         bodies: &BTreeMap<u32, Body>,
         orders: &BTreeMap<u32, Order>,
         field: Field<'_>,
-        paces: &BTreeMap<u32, Pace>,
+        paces: &ById<Pace>,
     ) -> StepOutcome {
         self.history.push(Self::column(&self.clock, self.pieces));
         step(&mut self.clock, bodies, orders, field, paces)
@@ -423,7 +423,7 @@ impl Fita {
             .cloned()
             .collect();
         let mut ahead = self.clock.clone();
-        let (none_b, none_o, none_p) = (BTreeMap::new(), BTreeMap::new(), BTreeMap::new());
+        let (none_b, none_o, none_p) = (BTreeMap::new(), BTreeMap::new(), ById::new());
         while ahead.tick() < first.saturating_add(count) {
             if ahead.tick() >= first {
                 out.push(Self::column(&ahead, self.pieces));
@@ -582,7 +582,7 @@ mod tests {
                 &BTreeMap::new(),
                 &BTreeMap::new(),
                 Field::default(),
-                &BTreeMap::new(),
+                &ById::new(),
             );
         }
         assert_eq!(f.clock().tick(), 13);
@@ -701,7 +701,7 @@ mod tests {
             jump: false,
         };
         let orders: BTreeMap<u32, Order> = [(0, order)].into_iter().collect();
-        let paces: BTreeMap<u32, Pace> = [(
+        let paces: ById<Pace> = [(
             0,
             Pace {
                 movement_cm: 100,
@@ -715,7 +715,7 @@ mod tests {
         f.step(&nb, &no, Field::default(), &paces);
         f.step(&nb, &no, Field::default(), &paces);
         let out = f.step(&bodies, &orders, Field::default(), &paces);
-        assert_eq!(out.refused.get(&0), Some(&MoveRefusal::Blow));
+        assert_eq!(out.refused.get(0), Some(&MoveRefusal::Blow));
         assert_eq!(out.tick.positions.get(&0), Some(&pt(500, 500)));
         assert_eq!(
             refusal_text("Lobo", MoveRefusal::Blow),
@@ -753,7 +753,7 @@ mod tests {
                 },
             )]
             .into();
-            let paces: BTreeMap<u32, Pace> = [(
+            let paces: ById<Pace> = [(
                 0,
                 Pace {
                     movement_cm: 100,
@@ -761,9 +761,10 @@ mod tests {
                     run_cm: 100,
                 },
             )]
-            .into();
+            .into_iter()
+            .collect();
             let out = f.step(&bodies, &orders, Field::default(), &paces);
-            assert_eq!(out.refused.get(&0), Some(&MoveRefusal::Reload), "{mode:?}");
+            assert_eq!(out.refused.get(0), Some(&MoveRefusal::Reload), "{mode:?}");
             assert_eq!(out.tick.positions.get(&0), Some(&pt(500, 500)));
         }
         assert_eq!(
@@ -792,7 +793,7 @@ mod tests {
             // a fita de agora em diante, contra o relógio andando Tick a Tick
             let shown = f.columns(1, 14);
             let mut clock = f.clock().clone();
-            let (nb, no, np) = (BTreeMap::new(), BTreeMap::new(), BTreeMap::new());
+            let (nb, no, np) = (BTreeMap::new(), BTreeMap::new(), ById::new());
             for col in &shown {
                 assert_eq!(col.tick, clock.tick());
                 for (i, cell) in col.cells.iter().enumerate() {
@@ -832,7 +833,7 @@ mod tests {
     }
 
     fn idle(f: &mut Fita, n: usize) {
-        let (nb, no, np) = (BTreeMap::new(), BTreeMap::new(), BTreeMap::new());
+        let (nb, no, np) = (BTreeMap::new(), BTreeMap::new(), ById::new());
         for _ in 0..n {
             f.step(&nb, &no, Field::default(), &np);
         }
@@ -848,14 +849,7 @@ mod tests {
         charge: false,
     };
 
-    fn one(
-        x: i32,
-        y: i32,
-    ) -> (
-        BTreeMap<u32, Body>,
-        BTreeMap<u32, Order>,
-        BTreeMap<u32, Pace>,
-    ) {
+    fn one(x: i32, y: i32) -> (BTreeMap<u32, Body>, BTreeMap<u32, Order>, ById<Pace>) {
         let bodies = [(
             0,
             Body {
@@ -887,7 +881,8 @@ mod tests {
                 run_cm: 100,
             },
         )]
-        .into();
+        .into_iter()
+        .collect();
         (bodies, orders, paces)
     }
 
@@ -952,7 +947,7 @@ mod tests {
         idle(&mut f, 1);
         let (bodies, orders, paces) = one(500, 500);
         let held = f.clone().step(&bodies, &orders, Field::default(), &paces);
-        assert_eq!(held.refused.get(&0), Some(&MoveRefusal::NotFirstTick));
+        assert_eq!(held.refused.get(0), Some(&MoveRefusal::NotFirstTick));
         assert_eq!(f.event(0, TableEvent::GiveUp), Ok(()));
         assert_eq!(f.clock().phase(0), Some(TimingPhase::Idle));
         let out = f.step(&bodies, &orders, Field::default(), &paces);
@@ -1103,7 +1098,7 @@ mod tests {
     #[test]
     fn the_window_keeps_two_past_ticks() {
         let mut f = Fita::new(Mode::Pgr, 1);
-        let (nb, no, np) = (BTreeMap::new(), BTreeMap::new(), BTreeMap::new());
+        let (nb, no, np) = (BTreeMap::new(), BTreeMap::new(), ById::new());
         assert_eq!(f.window().first().map(|c| c.tick), Some(1));
         for _ in 0..5 {
             f.step(&nb, &no, Field::default(), &np);

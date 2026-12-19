@@ -22,7 +22,8 @@ use std::collections::BTreeMap;
 
 use centelha_grid::area::{Area, fraction_inside};
 use centelha_grid::clock::{
-    Action, ActionKind, Clock, ClockEvent, ClockRefusal, Mode, MoveRefusal, OffBeat, Pace, step,
+    Action, ActionKind, ById, Clock, ClockEvent, ClockRefusal, Mode, MoveRefusal, OffBeat, Pace,
+    step,
 };
 use centelha_grid::ground::Support;
 use centelha_grid::hash::Canonical;
@@ -197,7 +198,7 @@ fn scenario(seed: u64, tokens: u32) -> u64 {
     };
     let mut clock = Clock::new(mode);
     let mut steps = Canonical::new();
-    let mut paces = BTreeMap::new();
+    let mut paces = ById::new();
     for id in 0..tokens {
         clock.join(id);
         let movement_cm = r.range(150, 600);

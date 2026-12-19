@@ -397,13 +397,102 @@ impl fmt::Display for MoveRefusal {
     }
 }
 
+/// Uma lista por peça, em ordem de id, com no máximo uma entrada por peça. Faz o papel de um `BTreeMap<u32, T>`
+/// no relógio com menos código no WebAssembly: a busca é binária, e pôr uma peça que já está troca a entrada
+/// (como no `BTreeMap`). Monta-se com [`ById::insert`] ou com `collect` de pares `(id, valor)`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ById<T>(Vec<(u32, T)>);
+
+impl<T> Default for ById<T> {
+    fn default() -> Self {
+        Self(Vec::new())
+    }
+}
+
+impl<T> ById<T> {
+    /// A lista vazia.
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    fn find(&self, id: u32) -> Result<usize, usize> {
+        self.0.binary_search_by_key(&id, |(k, _)| *k)
+    }
+
+    /// Põe a entrada da peça, trocando a que houver; devolve a antiga.
+    pub fn insert(&mut self, id: u32, value: T) -> Option<T> {
+        match self.find(id) {
+            Ok(i) => self
+                .0
+                .get_mut(i)
+                .map(|slot| std::mem::replace(&mut slot.1, value)),
+            Err(i) => {
+                self.0.insert(i, (id, value));
+                None
+            }
+        }
+    }
+
+    /// A entrada da peça.
+    pub fn get(&self, id: u32) -> Option<&T> {
+        let i = self.find(id).ok()?;
+        self.0.get(i).map(|(_, v)| v)
+    }
+
+    fn get_mut(&mut self, id: u32) -> Option<&mut T> {
+        let i = self.find(id).ok()?;
+        self.0.get_mut(i).map(|(_, v)| v)
+    }
+
+    /// Se a peça tem entrada.
+    pub fn contains(&self, id: u32) -> bool {
+        self.find(id).is_ok()
+    }
+
+    /// Quantas peças têm entrada.
+    pub fn len(&self) -> usize {
+        self.0.len()
+    }
+
+    /// Se a lista está vazia.
+    pub fn is_empty(&self) -> bool {
+        self.0.is_empty()
+    }
+
+    /// As entradas, em ordem de id.
+    pub fn iter(&self) -> impl Iterator<Item = (&u32, &T)> {
+        self.into_iter()
+    }
+}
+
+impl<'a, T> IntoIterator for &'a ById<T> {
+    type Item = (&'a u32, &'a T);
+    type IntoIter =
+        std::iter::Map<std::slice::Iter<'a, (u32, T)>, fn(&'a (u32, T)) -> (&'a u32, &'a T)>;
+
+    fn into_iter(self) -> Self::IntoIter {
+        self.0.iter().map(|(k, v)| (k, v))
+    }
+}
+
+impl<T> FromIterator<(u32, T)> for ById<T> {
+    /// Com peça repetida, vale a última (como no `BTreeMap`).
+    fn from_iter<I: IntoIterator<Item = (u32, T)>>(items: I) -> Self {
+        let mut list = Self::new();
+        for (id, value) in items {
+            list.insert(id, value);
+        }
+        list
+    }
+}
+
 /// O resultado de um Tick com o relógio.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct StepOutcome {
     /// O Tick do chão (posições e saltos).
     pub tick: TickOutcome,
     /// As ordens que não andaram, e por quê.
-    pub refused: BTreeMap<u32, MoveRefusal>,
+    pub refused: ById<MoveRefusal>,
 }
 
 /// O relógio da mesa: o Tick de agora, o sistema de tempo e o tempo de cada peça na luta.
@@ -411,7 +500,7 @@ pub struct StepOutcome {
 pub struct Clock {
     tick: u32,
     mode: Mode,
-    pieces: BTreeMap<u32, PieceClock>,
+    pieces: ById<PieceClock>,
 }
 
 /// Os Ticks de `cm` pagos a 1 por metro começado.
@@ -450,7 +539,7 @@ impl Clock {
         Self {
             tick: 1,
             mode,
-            pieces: BTreeMap::new(),
+            pieces: ById::new(),
         }
     }
 
@@ -466,19 +555,21 @@ impl Clock {
 
     /// Põe a peça na luta, livre. Se já estava, nada muda.
     pub fn join(&mut self, piece: u32) {
-        self.pieces.entry(piece).or_default();
+        if !self.pieces.contains(piece) {
+            self.pieces.insert(piece, PieceClock::default());
+        }
     }
 
     /// A ação em curso da peça, se houver.
     pub fn action(&self, piece: u32) -> Option<Action> {
-        self.pieces.get(&piece)?.running.as_ref().map(|r| r.action)
+        self.pieces.get(piece)?.running.as_ref().map(|r| r.action)
     }
 
     /// O passo que a peça corre no Tick de agora: `Some` na Corrida (em qualquer fase dela) e no Preparo da
     /// Investida, com o Arranque ou a Corrida pelos Ticks seguidos correndo (a Corrida emendada já corre na
     /// Corrida); `None` quando a peça não corre, ou não está no relógio. É o mesmo passo que o [`step`] usa.
     pub fn stride(&self, piece: u32) -> Option<Stride> {
-        let p = self.pieces.get(&piece)?;
+        let p = self.pieces.get(piece)?;
         self.stride_of(p)
     }
 
@@ -503,13 +594,13 @@ impl Clock {
 
     /// A dívida da peça, em Ticks.
     pub fn debt(&self, piece: u32) -> Option<u32> {
-        self.pieces.get(&piece).map(|p| p.debt)
+        self.pieces.get(piece).map(|p| p.debt)
     }
 
     /// A fase da peça no Tick de agora; `None` se ela não está no relógio. Depois da ação vêm a Recuperação da
     /// queda e a dívida, nessa ordem, e só então a peça fica livre.
     pub fn phase(&self, piece: u32) -> Option<TimingPhase> {
-        let p = self.pieces.get(&piece)?;
+        let p = self.pieces.get(piece)?;
         Some(self.phase_of(p))
     }
 
@@ -544,7 +635,7 @@ impl Clock {
             | ClockEvent::Fall { piece, .. } => piece,
         };
         let phase = self.phase(piece).ok_or(ClockRefusal::UnknownPiece)?;
-        let Some(p) = self.pieces.get_mut(&piece) else {
+        let Some(p) = self.pieces.get_mut(piece) else {
             return Err(ClockRefusal::UnknownPiece);
         };
         match event {
@@ -721,7 +812,7 @@ impl Clock {
     ///
     /// As condições (Caído e as outras) são da mesa. `None` se a peça não está no relógio.
     pub fn guard(&self, piece: u32) -> Option<i32> {
-        let p = self.pieces.get(&piece)?;
+        let p = self.pieces.get(piece)?;
         let phase = self.phase_of(p);
         let running = p.running.as_ref().map(|r| r.action);
         Some(match (phase, running) {
@@ -780,7 +871,7 @@ impl Clock {
             Mode::Simplified => 1,
         });
         c.u32(u32::try_from(self.pieces.len()).unwrap_or(u32::MAX));
-        for (id, p) in &self.pieces {
+        for (id, p) in self.pieces.iter() {
             c.u32(*id);
             match &p.running {
                 None => {
@@ -840,33 +931,33 @@ impl Clock {
     /// Quanto a peça pode andar neste Tick pela fase (L11): `Ok(None)` sem teto (livre, Salto, ou fora do
     /// relógio), `Ok(Some(cm))` com teto, ou a recusa.
     fn move_cap(&self, piece: u32, pace: Option<&Pace>) -> Result<Option<i32>, MoveRefusal> {
-        let Some(p) = self.pieces.get(&piece) else {
+        let Some(p) = self.pieces.get(piece) else {
             return Ok(None);
         };
         let phase = self.phase_of(p);
         let paid = (p.move_paid > 0).then_some(p.move_paid);
-        let running_speed = |pace: Option<&Pace>| {
+        let kind = p.running.as_ref().map(|r| r.action.kind);
+        match (phase, kind) {
+            (TimingPhase::Idle, _) => return Ok(None),
+            (TimingPhase::Debt, _) => return paid.map(Some).ok_or(MoveRefusal::Debt),
+            (TimingPhase::FallRest, _) => return paid.map(Some).ok_or(MoveRefusal::FallRest),
+            (_, Some(ActionKind::Jump)) => return Ok(None),
+            (TimingPhase::Windup, Some(ActionKind::Strike { reload: true, .. })) => {
+                return Err(MoveRefusal::Reload);
+            }
+            _ => {}
+        }
+        // quem corre (a Corrida e o Preparo da Investida) anda o passo do `stride`, a mesma conta que a fita mostra
+        if let Some(stride) = self.stride_of(p) {
             let pace = pace.ok_or(MoveRefusal::NoPace)?;
-            let cm = match Stride::after(p.run_streak) {
+            let cm = match stride {
                 Stride::Dash => pace.dash_cm,
                 Stride::Run => pace.run_cm,
             };
-            Ok(Some(cm.max(0)))
-        };
-        let kind = p.running.as_ref().map(|r| r.action.kind);
-        match (phase, kind) {
-            (TimingPhase::Idle, _) => Ok(None),
-            (TimingPhase::Debt, _) => paid.map(Some).ok_or(MoveRefusal::Debt),
-            (TimingPhase::FallRest, _) => paid.map(Some).ok_or(MoveRefusal::FallRest),
-            (_, Some(ActionKind::Jump)) => Ok(None),
-            (_, Some(ActionKind::Run)) => running_speed(pace),
-            (TimingPhase::Windup, Some(ActionKind::Strike { reload: true, .. })) => {
-                Err(MoveRefusal::Reload)
-            }
-            (TimingPhase::Windup, Some(ActionKind::Strike { charge: true, .. })) => {
-                running_speed(pace)
-            }
-            (TimingPhase::Windup, _) => {
+            return Ok(Some(cm.max(0)));
+        }
+        match phase {
+            TimingPhase::Windup => {
                 // na simplificada, o passo de graça é só o do primeiro Tick da ação (L11)
                 let first = p
                     .running
@@ -878,8 +969,8 @@ impl Clock {
                 let pace = pace.ok_or(MoveRefusal::NoPace)?;
                 Ok(Some(pace.movement_cm.max(0)))
             }
-            (TimingPhase::Blow(_), _) => paid.map(Some).ok_or(MoveRefusal::Blow),
-            (_, _) => paid.map(Some).ok_or(MoveRefusal::Recovery),
+            TimingPhase::Blow(_) => paid.map(Some).ok_or(MoveRefusal::Blow),
+            _ => paid.map(Some).ok_or(MoveRefusal::Recovery),
         }
     }
 
@@ -889,8 +980,13 @@ impl Clock {
         let tick = self.tick;
         let next = tick.saturating_add(1);
         let mode = self.mode;
-        let phases: Vec<TimingPhase> = self.pieces.values().map(|p| self.phase_of(p)).collect();
-        for (p, phase) in self.pieces.values_mut().zip(phases) {
+        let phases: Vec<TimingPhase> = self
+            .pieces
+            .0
+            .iter()
+            .map(|(_, p)| self.phase_of(p))
+            .collect();
+        for ((_, p), phase) in self.pieces.0.iter_mut().zip(phases) {
             let running = p.running.as_ref().map(|r| r.action.kind);
             let runs = match (running, phase) {
                 (Some(ActionKind::Run), _) => true,
@@ -960,12 +1056,12 @@ pub fn step(
     bodies: &BTreeMap<u32, Body>,
     orders: &BTreeMap<u32, Order>,
     field: Field<'_>,
-    paces: &BTreeMap<u32, Pace>,
+    paces: &ById<Pace>,
 ) -> StepOutcome {
     let mut allowed: BTreeMap<u32, Order> = BTreeMap::new();
-    let mut refused = BTreeMap::new();
+    let mut refused = ById::new();
     for (id, order) in orders {
-        match clock.move_cap(*id, paces.get(id)) {
+        match clock.move_cap(*id, paces.get(*id)) {
             Ok(None) => {
                 allowed.insert(*id, order.clone());
             }
