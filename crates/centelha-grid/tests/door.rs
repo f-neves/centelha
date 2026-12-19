@@ -551,3 +551,52 @@ fn there_is_no_secret_window() {
         Err(GridError::Map(MapError::SecretOpening))
     ));
 }
+
+/// Os estados que o jogador conhece, nos índices do mapa dele: a secreta escondida, aberta ou fechada, dá o
+/// mesmo que a parede inteira (o canário); revelada, ela entra com o estado dela.
+#[test]
+fn the_players_states() {
+    let m = room();
+    let mut d = Doors::new(&m);
+    // o mapa com as duas secretas como parede: o mesmo do jogador antes de qualquer revelação
+    let walls_only = m.for_players();
+    let canary = Doors::new(&walls_only).players_states(&walls_only);
+    assert_eq!(d.players_states(&m), canary);
+    // a secreta 1 aberta longe da vista segue muro para o jogador
+    assert_eq!(
+        d.apply(&m, DoorActor::Master, DoorAction::Open, 1, &[]),
+        Ok(false)
+    );
+    assert_eq!(d.players_states(&m), canary);
+    // a porta comum 7 aberta muda o estado dela, no índice do mapa dos jogadores
+    assert_eq!(
+        d.apply(&m, DoorActor::Master, DoorAction::Open, 7, &[]),
+        Ok(false)
+    );
+    let (players, origin) = d.players_map(&m);
+    let at7 = origin.iter().position(|o| o.as_slice() == [7]);
+    let states = d.players_states(&m);
+    assert!(states.contains(&(at7.unwrap_or(usize::MAX), DoorState::Open)));
+    assert_eq!(states.len(), players.openings().len());
+    // revelada (e aberta), a 1 entra com o estado dela, e o resto é o do mapa com ela comum
+    assert_eq!(
+        d.apply(&m, DoorActor::Master, DoorAction::Reveal, 1, &[]),
+        Ok(true)
+    );
+    let (players, origin) = d.players_map(&m);
+    let at1 = origin.iter().position(|o| o.as_slice() == [1]);
+    let states = d.players_states(&m);
+    assert!(states.contains(&(at1.unwrap_or(usize::MAX), DoorState::Open)));
+    assert_eq!(states.len(), players.openings().len());
+    // o mesmo que o mapa com a 1 comum e a 4 como parede, com a 1 e a 7 (ali, o muro 5) abertas
+    let after = room_players_after();
+    let mut shown = Doors::new(&after);
+    for wall in [1, 5] {
+        assert_eq!(
+            shown.apply(&after, DoorActor::Master, DoorAction::Open, wall, &[]),
+            Ok(false)
+        );
+    }
+    assert_eq!(players.to_json(), after.for_players().to_json());
+    assert_eq!(states, shown.players_states(&after));
+}

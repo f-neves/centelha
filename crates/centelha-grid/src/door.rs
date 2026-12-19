@@ -272,6 +272,22 @@ impl Doors {
                 .all(|(d, o)| d.wall == o.wall() && (o.secret() || !d.revealed))
     }
 
+    /// O estado de agora das aberturas que o jogador conhece, nos índices do mapa dos jogadores
+    /// ([`Doors::players_map`]): as aberturas daquele mapa, cada uma com o estado da porta do Mestre de onde veio.
+    /// A secreta escondida é muro ali, e fica de fora sem deixar buraco: o resultado é o mesmo do mapa com a parede
+    /// inteira no lugar dela, aberta ou fechada.
+    pub fn players_states(&self, map: &Map) -> Vec<(usize, DoorState)> {
+        let (players, origin) = self.players_map(map);
+        players
+            .openings()
+            .iter()
+            .filter_map(|o| match origin.get(o.wall())?.as_slice() {
+                [from] => Some((o.wall(), self.get(*from)?.state)),
+                _ => None,
+            })
+            .collect()
+    }
+
     /// O estado das aberturas no hash: a contagem (`u32`) e, uma a uma em ordem, o muro (`u32`), o estado (`u8`,
     /// 0 aberta, 1 fechada) e a revelação (`u8`).
     pub fn write(&self, c: &mut Canonical) {
