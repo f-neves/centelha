@@ -269,6 +269,36 @@ fn with(f: impl FnOnce(&mut Compiled)) -> Compiled {
     c
 }
 
+/// A recusa vem enquanto se lê, e não só no fim: depois do campo errado vem um número que nunca acaba, e quem
+/// conferisse só no fim recusaria por `Truncated`.
+#[test]
+fn the_order_and_the_shape_are_refused_while_reading() {
+    let endless = [0x80_u8; 4];
+    let h = header(VERSION, 10, 10, 0);
+    // a primeira classe com raio 0 (zigue-zague 0)
+    let radius = [h.clone(), vec![0, 0, 1, 0], endless.to_vec()].concat();
+    assert_eq!(refused(&radius), CompiledError::RadiusOrder);
+    // a classe de raio 25 (zigue-zague 50) com 4 índices de triângulo
+    let triangles = [h.clone(), vec![0, 0, 1, 50, 0, 0, 4], endless.to_vec()].concat();
+    assert_eq!(refused(&triangles), CompiledError::TriangleCount);
+    // dois pisos, da região 1 e depois da 0
+    let regions = [h.clone(), vec![2, 1, 0, 0], endless.to_vec()].concat();
+    assert_eq!(refused(&regions), CompiledError::RegionOrder);
+    // o polígono sem contorno, e o contorno de 2 pontos
+    let empty = [h.clone(), vec![1, 0, 1, 0], endless.repeat(2)].concat();
+    assert_eq!(refused(&empty), CompiledError::EmptyPolygon);
+    let short = [h, vec![1, 0, 1, 1, 2], endless.repeat(2)].concat();
+    assert_eq!(refused(&short), CompiledError::ShortContour);
+    // os mesmos campos, certos, com o número que nunca acaba: aí sim, Truncated
+    let fine = [
+        header(VERSION, 10, 10, 0),
+        vec![0, 0, 1, 50],
+        endless.to_vec(),
+    ]
+    .concat();
+    assert_eq!(refused(&fine), CompiledError::Truncated);
+}
+
 #[test]
 fn the_header_and_the_numbers_are_strict() {
     let empty = [0_u8, 0, 0];

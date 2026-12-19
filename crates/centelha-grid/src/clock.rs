@@ -936,28 +936,28 @@ impl Clock {
         };
         let phase = self.phase_of(p);
         let paid = (p.move_paid > 0).then_some(p.move_paid);
-        let running_speed = |pace: Option<&Pace>| {
+        let kind = p.running.as_ref().map(|r| r.action.kind);
+        match (phase, kind) {
+            (TimingPhase::Idle, _) => return Ok(None),
+            (TimingPhase::Debt, _) => return paid.map(Some).ok_or(MoveRefusal::Debt),
+            (TimingPhase::FallRest, _) => return paid.map(Some).ok_or(MoveRefusal::FallRest),
+            (_, Some(ActionKind::Jump)) => return Ok(None),
+            (TimingPhase::Windup, Some(ActionKind::Strike { reload: true, .. })) => {
+                return Err(MoveRefusal::Reload);
+            }
+            _ => {}
+        }
+        // quem corre (a Corrida e o Preparo da Investida) anda o passo do `stride`, a mesma conta que a fita mostra
+        if let Some(stride) = self.stride_of(p) {
             let pace = pace.ok_or(MoveRefusal::NoPace)?;
-            let cm = match Stride::after(p.run_streak) {
+            let cm = match stride {
                 Stride::Dash => pace.dash_cm,
                 Stride::Run => pace.run_cm,
             };
-            Ok(Some(cm.max(0)))
-        };
-        let kind = p.running.as_ref().map(|r| r.action.kind);
-        match (phase, kind) {
-            (TimingPhase::Idle, _) => Ok(None),
-            (TimingPhase::Debt, _) => paid.map(Some).ok_or(MoveRefusal::Debt),
-            (TimingPhase::FallRest, _) => paid.map(Some).ok_or(MoveRefusal::FallRest),
-            (_, Some(ActionKind::Jump)) => Ok(None),
-            (_, Some(ActionKind::Run)) => running_speed(pace),
-            (TimingPhase::Windup, Some(ActionKind::Strike { reload: true, .. })) => {
-                Err(MoveRefusal::Reload)
-            }
-            (TimingPhase::Windup, Some(ActionKind::Strike { charge: true, .. })) => {
-                running_speed(pace)
-            }
-            (TimingPhase::Windup, _) => {
+            return Ok(Some(cm.max(0)));
+        }
+        match phase {
+            TimingPhase::Windup => {
                 // na simplificada, o passo de graça é só o do primeiro Tick da ação (L11)
                 let first = p
                     .running
@@ -969,8 +969,8 @@ impl Clock {
                 let pace = pace.ok_or(MoveRefusal::NoPace)?;
                 Ok(Some(pace.movement_cm.max(0)))
             }
-            (TimingPhase::Blow(_), _) => paid.map(Some).ok_or(MoveRefusal::Blow),
-            (_, _) => paid.map(Some).ok_or(MoveRefusal::Recovery),
+            TimingPhase::Blow(_) => paid.map(Some).ok_or(MoveRefusal::Blow),
+            _ => paid.map(Some).ok_or(MoveRefusal::Recovery),
         }
     }
 
