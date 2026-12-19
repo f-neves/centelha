@@ -17,6 +17,7 @@ use centelha_grid::clock::{ById, DeclareKey, Mode};
 use super::{by_id, listen, with};
 use crate::fita::{self as tape, Declaration, Fita, Movement, TableEvent, Weapon};
 use crate::ids;
+use crate::json;
 
 thread_local! {
     static FITA: RefCell<Option<FitaUi>> = const { RefCell::new(None) };
@@ -529,40 +530,38 @@ impl FitaUi {
 
     /// O estado para a prova: o Tick, o sistema e, por peça e Tick da janela, a fase e a Defesa do relógio.
     pub(super) fn state(&self) -> String {
-        let cols = self.fita.window();
-        let cells: Vec<String> = cols
-            .iter()
-            .map(|c| {
-                let row: Vec<String> = c
-                    .cells
-                    .iter()
-                    .map(|x| {
-                        x.map_or_else(
-                            || "null".to_owned(),
-                            |x| {
-                                format!(
-                                    "[\"{}\",{},\"{}\",{},{}]",
-                                    x.letter(),
-                                    x.guard,
-                                    x.name(),
-                                    x.off_balance,
-                                    x.action_off_balance
-                                        .map_or_else(|| "null".to_owned(), |d| d.to_string())
-                                )
-                            },
-                        )
-                    })
-                    .collect();
-                format!("{{\"tick\":{},\"celulas\":[{}]}}", c.tick, row.join(","))
-            })
-            .collect();
-        format!(
-            "{{\"tick\":{},\"modo\":\"{}\",\"colunas\":[{}],\"aviso\":{}}}",
-            self.fita.clock().tick(),
-            tape::mode_name(self.fita.clock().mode()),
-            cells.join(","),
-            json_str(&self.said)
-        )
+        // aos pedaços, sem `format!` (G022): o mesmo texto de antes
+        let mut o = String::from("{\"tick\":");
+        json::put(&mut o, self.fita.clock().tick());
+        o.push_str(",\"modo\":");
+        json::quoted(&mut o, tape::mode_name(self.fita.clock().mode()));
+        o.push_str(",\"colunas\":[");
+        json::list(&mut o, self.fita.window(), |o, c| {
+            o.push_str("{\"tick\":");
+            json::put(o, c.tick);
+            o.push_str(",\"celulas\":[");
+            json::list(o, &c.cells, |o, x| match x {
+                None => o.push_str("null"),
+                Some(x) => {
+                    o.push('[');
+                    json::quoted(o, x.letter());
+                    o.push(',');
+                    json::put(o, x.guard);
+                    o.push(',');
+                    json::quoted(o, x.name());
+                    o.push(',');
+                    json::put(o, x.off_balance);
+                    o.push(',');
+                    json::opt(o, x.action_off_balance);
+                    o.push(']');
+                }
+            });
+            o.push_str("]}");
+        });
+        o.push_str("],\"aviso\":");
+        o.push_str(&json_str(&self.said));
+        o.push('}');
+        o
     }
 }
 
@@ -661,14 +660,8 @@ pub(super) fn start(
     });
 }
 
-/// Sem WebGL2: o botão Tick anda só o relógio, e o aviso diz que a fita segue funcionando.
-pub(super) fn without_board(doc: &Document, error: Option<&HtmlElement>) {
-    if let Some(e) = error {
-        let text = e.text_content().unwrap_or_default();
-        e.set_text_content(Some(&format!(
-            "{text} A fita do tempo, abaixo, funciona sem ele: o botão Tick anda o relógio sem ordens de movimento."
-        )));
-    }
+/// Sem WebGL2: o botão Tick anda só o relógio (o aviso, que diz que a fita segue funcionando, vem do HTML).
+pub(super) fn without_board(doc: &Document) {
     if let Some(b) = by_id(doc, ids::TICK) {
         let t: &web_sys::EventTarget = b.as_ref();
         listen(t, "click", true, |_: web_sys::Event| {

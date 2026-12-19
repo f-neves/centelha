@@ -6066,6 +6066,27 @@ async function checkGridDoors({ point, click, say, STATE, page, pick }) {
   const playerDoors = '[[2,"janela",false,false,false,false],[9,"porta",true,false,false,true]]';
   if (doorsOf(player) !== playerDoors || player.portas.some((d) => d[3] === true) || JSON.stringify(player.muros) !== '[10,8]') say(`como jogador, o estado mostra o que não é dos jogadores: ${JSON.stringify({ portas: player.portas, muros: player.muros })}`);
   if ((await log()).includes('secreta')) say(`como jogador, o registro fala da porta secreta: ${JSON.stringify(await log())}`);
+  // o canário da revisão (G022): com o ponteiro na secreta e no muro 0, o cursor, o title e o aria do canvas e a
+  // página fora do canvas (sem a posição dos rótulos) são os mesmos
+  {
+    const look = async (i) => {
+      const where = await at(i);
+      if (!where) return null;
+      await page.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: where.x, y: where.y });
+      await page.eval('new Promise((ok) => requestAnimationFrame(() => requestAnimationFrame(() => ok(true))))');
+      return page.eval(`(() => {
+        const c = document.getElementById('grid-tela');
+        const m = document.querySelector('main').cloneNode(true);
+        m.querySelector('#grid-tela').remove();
+        m.querySelectorAll('[style]').forEach((e) => e.removeAttribute('style'));
+        m.querySelectorAll('#grid-qualidade, #grid-passo').forEach((e) => e.remove());
+        return JSON.stringify({ cursor: getComputedStyle(c).cursor, title: c.getAttribute('title'), aria: c.getAttribute('aria-label'), dom: m.outerHTML });
+      })()`);
+    };
+    const onSecret = await look(10);
+    const onWall = await look(0);
+    if (!onSecret || onSecret !== onWall) say('como jogador, o ponteiro na porta secreta muda a página de um jeito que o muro comum não muda');
+  }
   const secret = await at(10);
   if (secret) await click(secret);
   const playerSecret = await log();
