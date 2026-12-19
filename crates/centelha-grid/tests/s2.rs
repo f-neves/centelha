@@ -224,6 +224,7 @@ fn scenario(seed: u64, tokens: u32) -> u64 {
                 charge: r.next().is_multiple_of(4),
                 jumping: r.next().is_multiple_of(8),
                 off_hand_guard: r.next().is_multiple_of(8),
+                dual: false,
             },
         };
         let timing = match kind {

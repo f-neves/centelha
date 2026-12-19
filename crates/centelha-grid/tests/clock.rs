@@ -38,6 +38,7 @@ fn with(t: Timing, charge: bool, jumping: bool, off_hand_guard: bool) -> Action 
             charge,
             jumping,
             off_hand_guard,
+            dual: false,
         },
     }
 }

@@ -45,6 +45,9 @@ pub enum ActionKind {
         jumping: bool,
         /// Golpeia com uma mão e guarda com a outra arma (ou tem Ambidestria): o Golpe cobra −2 em vez de −4.
         off_hand_guard: bool,
+        /// A empunhadura dupla (`Timing::dual`): o ciclo não depende do número de golpes, e o golpe perdido sem alvo
+        /// vira Recuperação ([`ClockEvent::NoTarget`]).
+        dual: bool,
     },
     /// A Corrida (combate.md, "Corrida"): corre todos os Ticks, interrompe-se a qualquer Tick, e a Defesa fica em
     /// −4 enquanto corre e até a próxima ação começar.
@@ -223,8 +226,10 @@ pub enum ClockEvent {
         /// A peça.
         piece: u32,
     },
-    /// Sem alvo ao alcance no Tick do Golpe (L3): os golpes restantes se perdem, e a Recuperação conta só os que
-    /// saíram. Leitura: sem alvo no primeiro golpe, ele sai no ar e conta.
+    /// Sem alvo ao alcance no Tick do Golpe (L3): os golpes restantes se perdem. Na Rajada e no multiataque, a
+    /// Recuperação conta só os que saíram (1 Tick a menos por golpe perdido). Na dupla, leitura: o ciclo é o da
+    /// arma mais lenta mais o `cicloExtra`, e não depende do número de golpes, então o golpe perdido vira
+    /// Recuperação e o ciclo fica igual. Leitura: sem alvo no primeiro golpe, ele sai no ar e conta.
     NoTarget {
         /// A peça.
         piece: u32,
@@ -598,7 +603,8 @@ impl Clock {
                 let Some(r) = p.running.as_mut() else {
                     return Err(ClockRefusal::NoAction);
                 };
-                let (TimingPhase::Blow(j), ActionKind::Strike { .. }) = (phase, r.action.kind)
+                let (TimingPhase::Blow(j), ActionKind::Strike { dual, .. }) =
+                    (phase, r.action.kind)
                 else {
                     return Err(ClockRefusal::NotInBlow(phase));
                 };
@@ -606,7 +612,13 @@ impl Clock {
                 // os golpes que saíram: os de antes deste; sem nenhum, o primeiro sai no ar e conta
                 let out = j.max(1);
                 if out < t.blows() {
-                    let recovery = t.recovery().saturating_sub(t.blows() - out);
+                    let lost = t.blows() - out;
+                    // na dupla o golpe perdido vira Recuperação; na Rajada, sai 1 Tick de Recuperação por golpe
+                    let recovery = if dual {
+                        t.recovery().saturating_add(lost)
+                    } else {
+                        t.recovery().saturating_sub(lost)
+                    };
                     r.action.timing = Timing::new(t.windup(), out, recovery)
                         .map_err(|_| ClockRefusal::TooLong)?;
                 }
@@ -668,6 +680,7 @@ impl Clock {
                             charge,
                             jumping,
                             off_hand_guard,
+                            ..
                         },
                 }),
             ) => {
@@ -686,7 +699,7 @@ impl Clock {
     /// - o número (`u32`);
     /// - a ação: `u8` 0 sem ação; ou 1 e então o tipo (`u8`: 0 ataque, 1 Corrida, 2 Salto), o Preparo, os Golpes,
     ///   a Recuperação e o Tick da declaração (`u32`), os sinais do ataque num `u8` (Investida 1, saltando 2,
-    ///   guarda da outra mão 4), o número de pausas do espelho (`u32`) e cada uma, início e Ticks (`u32`);
+    ///   guarda da outra mão 4, dupla 8), o número de pausas do espelho (`u32`) e cada uma, início e Ticks (`u32`);
     /// - a dívida (`u32`), as travas num `u8` (ação fora de hora usada 1, já agiu 2), os Ticks correndo
     ///   (`u32`), a Defesa até a próxima ação (`i32`), o Tick da desistência (`u8` 0, ou 1 e o `u32`), os
     ///   centímetros pagos no Tick (`i32`) e a Recuperação da queda (`u8` 0, ou 1 e o Tick em que acaba, o primeiro
@@ -710,11 +723,13 @@ impl Clock {
                             charge,
                             jumping,
                             off_hand_guard,
+                            dual,
                         } => (
                             0,
                             u8::from(charge)
                                 | (u8::from(jumping) << 1)
-                                | (u8::from(off_hand_guard) << 2),
+                                | (u8::from(off_hand_guard) << 2)
+                                | (u8::from(dual) << 3),
                         ),
                         ActionKind::Run => (1, 0),
                         ActionKind::Jump => (2, 0),

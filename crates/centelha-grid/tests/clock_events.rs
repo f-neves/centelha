@@ -34,6 +34,7 @@ fn strike(t: Timing) -> Action {
             charge: false,
             jumping: false,
             off_hand_guard: false,
+            dual: false,
         },
     }
 }
@@ -435,6 +436,25 @@ fn every_field_reaches_the_hash() {
     let mut k = base();
     declare(&mut k, 1, run(timing(1, 1, 0)));
     all.push(hash(&k));
+    // a dupla
+    let mut s = base();
+    declare(&mut s, 1, strike(timing(1, 2, 2)));
+    all.push(hash(&s));
+    let mut dw = base();
+    declare(
+        &mut dw,
+        1,
+        Action {
+            timing: timing(1, 2, 2),
+            kind: ActionKind::Strike {
+                charge: false,
+                jumping: false,
+                off_hand_guard: false,
+                dual: true,
+            },
+        },
+    );
+    all.push(hash(&dw));
     // a desistência não fica depois do Tick: igual a quem caiu pelo limiar no mesmo Tick
     let mut dropped = base();
     declare(&mut dropped, 1, strike(timing(3, 1, 1)));
@@ -675,6 +695,31 @@ fn no_target_cuts_the_flurry() {
         phases(&mut f, 5),
         vec![Blow(0), Recovery, Recovery, Recovery, Idle]
     );
+    // a dupla de leves (1/2/2) sem alvo no segundo golpe: o golpe perdido vira Recuperação, 1/1/3, e o ciclo
+    // fica em 5 (Ticks 1 a 5, livre no 6); a conta da Rajada daria 1/1/1
+    let dual = Action {
+        timing: timing(1, 2, 2),
+        kind: ActionKind::Strike {
+            charge: false,
+            jumping: false,
+            off_hand_guard: false,
+            dual: true,
+        },
+    };
+    for (action, want) in [
+        (dual, vec![Recovery, Recovery, Recovery, Idle]),
+        (strike(timing(1, 2, 2)), vec![Recovery, Idle, Idle, Idle]),
+    ] {
+        let mut d = Clock::new(Mode::Pgr);
+        d.join(1);
+        declare(&mut d, 1, action);
+        idle_tick(&mut d);
+        idle_tick(&mut d);
+        assert_eq!((d.tick(), d.phase(1)), (3, Some(Blow(1))));
+        ok(&mut d, ClockEvent::NoTarget { piece: 1 });
+        assert_eq!(d.guard(1), Some(-2), "um golpe dado");
+        assert_eq!(phases(&mut d, 4), want, "{action:?}");
+    }
     // a Corrida não tem alvo
     let mut r = Clock::new(Mode::Pgr);
     r.join(1);
@@ -829,6 +874,7 @@ fn the_simplified_mode_walks_only_the_first_tick() {
             charge: true,
             jumping: false,
             off_hand_guard: false,
+            dual: false,
         },
     };
     assert_eq!(

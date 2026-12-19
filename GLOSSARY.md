@@ -103,7 +103,7 @@ Estado: **aprovado em 25/11/2026; é regra.** Identificador de termo do jogo sai
 | linha do livro em Ticks | `BookLine`, `book_line`, `weapon_line`, `creature_line` (`centelha_engine::ticks`) | | a fronteira dos dados para o Grid: recusa número quebrado (`TickError::Fraction`) e arma sem linha no livro (`NoBookLine`) |
 | relógio da mesa / tempo de uma peça | `Clock` / `PieceClock` | | a fita do tempo; o sistema é `Mode` (`Pgr`, `Simplified`) |
 | declarar a ação / a ação em curso | `ClockEvent::Declare` / `Action` (`timing`, `kind`) | | |
-| tipo da ação: ataque, Corrida, Salto | `ActionKind` (`Strike { charge, jumping, off_hand_guard }`, `Run`, `Jump`) | | `off_hand_guard`: golpeia com uma mão e guarda com a outra arma (o −4 do Golpe vira −2) |
+| tipo da ação: ataque, Corrida, Salto | `ActionKind` (`Strike { charge, jumping, off_hand_guard, dual }`, `Run`, `Jump`) | | `off_hand_guard`: golpeia com uma mão e guarda com a outra arma (o −4 do Golpe vira −2); `dual`: a empunhadura dupla |
 | ação fora de hora (andar, sair da área, outra) | `ClockEvent::OffBeat` / `OffBeat` (`Move`, `AreaDodge`, `Other`) | | paga em dívida (`Clock::debt`); `AreaDodge` é o desvio de área, fora da trava de uma por ação |
 | o espelho (atrasa a ação) | `ClockEvent::Delay` | | no Preparo, ou entre os Golpes da Rajada (empurra os que faltam) |
 | a ação cai pelo limiar | `ClockEvent::Dropped` | | o teste do golpe no Preparo falhou; só no P/G/R |
