@@ -310,6 +310,11 @@ fn the_header_and_the_numbers_are_strict() {
     let mut huge = ok[..12].to_vec();
     huge.extend_from_slice(&[0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0x02]);
     assert_eq!(refused(&huge), CompiledError::Overflow);
+    // no décimo byte só cabe 1 bit: o 2 ali não pode sumir e virar largura 0
+    let mut lost = ok[..12].to_vec();
+    lost.extend_from_slice(&[0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x02]);
+    lost.extend_from_slice(&ok[13..]);
+    assert_eq!(refused(&lost), CompiledError::Overflow);
     // o 10 escrito com um byte a mais
     let mut long = ok[..12].to_vec();
     long.extend_from_slice(&[0x8a, 0x00]);
@@ -398,6 +403,10 @@ fn the_shapes_and_the_triangles_are_strict() {
             with(|c| {
                 c.classes[0].triangles.pop();
             }),
+            CompiledError::TriangleCount,
+        ),
+        (
+            with(|c| c.classes[0].triangles.truncate(4)),
             CompiledError::TriangleCount,
         ),
         (
