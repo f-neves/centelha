@@ -218,12 +218,61 @@ pub fn snap(contours: &mut [IntContour]) {
                     }
                 }
             }
-            *c = out;
+            *c = unspike(out);
         }
         if !changed {
             break;
         }
     }
+}
+
+/// Tira pontos repetidos em seguida e as pontas de ida e volta (`a, b, a` vira `a`), que a inserção pode criar
+/// quando dois lados quase paralelos se cruzam e se tocam várias vezes.
+fn unspike(mut c: IntContour) -> IntContour {
+    loop {
+        let n = c.len();
+        if n < 3 {
+            return c;
+        }
+        let drop = (0..n).find(|&k| {
+            let (a, b, d) = (c[(k + n - 1) % n], c[k], c[(k + 1) % n]);
+            a == b || a == d
+        });
+        match drop {
+            Some(k) => {
+                // em `a, b, a`, sai `b` e o segundo `a`; em `a, a`, sai um
+                let (a, b) = (c[(k + n - 1) % n], c[k]);
+                if a == b {
+                    c.remove(k);
+                } else {
+                    let next = (k + 1) % n;
+                    let (hi, lo) = if next > k { (next, k) } else { (k, next) };
+                    c.remove(hi);
+                    c.remove(lo);
+                }
+            }
+            None => return c,
+        }
+    }
+}
+
+/// Se a região serve para a camada (as regras da pesquisa 14, §2.7, que o editor confere antes de aceitar):
+/// 3 vértices ou mais, área de 400 cm² ou mais, e não fina demais: o dobro da área sobre o perímetro (perto da
+/// largura média) de 2 cm ou mais. A tira fina de menos de 1 cm de largura é o caso em que o arredondamento
+/// dos cruzamentos não tem como dar a mesma borda nas duas regiões.
+pub fn region_ok(c: &[IntPoint]) -> bool {
+    if c.len() < 3 {
+        return false;
+    }
+    let area2 = crate::geom::area2(c).abs();
+    let perimeter: i64 = (0..c.len())
+        .map(|k| {
+            let (a, b) = (c[k], c[(k + 1) % c.len()]);
+            let (dx, dy) = (i64::from(a.x - b.x), i64::from(a.y - b.y));
+            (dx * dx + dy * dy).isqrt()
+        })
+        .sum();
+    area2 >= 800 && area2 >= 2 * perimeter
 }
 
 /// Uma camada limpa: as bordas arredondadas juntas (`snap`); cada região, na ordem, corta as de antes que ela
@@ -420,8 +469,10 @@ mod tests {
     /// - nenhuma sobreposição: a interseção de duas quaisquer tem área zero, e a soma das áreas é a da união;
     /// - a mesma borda: nenhum vértice de uma região fica sobre o lado de outra, ou a menos de 1 cm dele, sem
     ///   ser também vértice dela (sem "T" nem dente);
-    /// - nenhuma fresta: a união não ganha buraco, e a área dela só muda pelo que a solda dobrou (menos de 1 cm
-    ///   ao longo dos lados, isto é, menos que o perímetro, no dobro da área).
+    /// - nenhuma fresta: a área do que muda entre a união de antes e a de depois (o ou-exclusivo) não passa do
+    ///   que o arredondamento dobra, menos de 1 cm ao longo dos lados (o perímetro, no dobro da área). Contar
+    ///   buracos não serve: duas regiões que se sobrepõem em menos de 1 cm fecham ou abrem um buraco grande
+    ///   conforme o arredondamento do cruzamento, antes e depois.
     fn common_border(regions: &[(u32, IntContour)]) -> Result<(), String> {
         let layer = clean_layer(regions);
         let shapes: Vec<IntShapes> = layer.iter().map(|(_, s)| s.clone()).collect();
@@ -459,14 +510,6 @@ mod tests {
             .map(|(_, c)| union(std::slice::from_ref(&positive(c.clone()))))
             .collect();
         let (u0, u1) = (union_all(&before), union_all(&shapes));
-        let holes = |u: &IntShapes| u.iter().map(|s| s.len() - 1).sum::<usize>();
-        if holes(&u1) > holes(&u0) {
-            return Err(format!(
-                "fresta: {} buracos antes, {} depois",
-                holes(&u0),
-                holes(&u1)
-            ));
-        }
         let perimeter: i64 = shapes
             .iter()
             .flatten()
@@ -480,9 +523,13 @@ mod tests {
                     .sum::<i64>()
             })
             .sum();
-        let (original, now) = (shapes_area2(&u0), shapes_area2(&u1));
-        if (original - now).abs() > perimeter {
-            return Err(format!("fresta: área antes {original}, depois {now}"));
+        let changed = shapes_area2(
+            &Overlay::from_subj_and_clip(&u0, &u1).overlay(OverlayRule::Xor, FillRule::NonZero),
+        );
+        if changed > perimeter {
+            return Err(format!(
+                "fresta: {changed} de área mudou, perímetro {perimeter}"
+            ));
         }
         Ok(())
     }
@@ -523,7 +570,9 @@ mod tests {
 
         /// Medida 5 da S4: 10.000 casos de 2 a 4 regiões na mesma camada.
         #[test]
-        fn neighbours_share_the_same_border(list in proptest::collection::vec(polygon(), 2..5)) {
+        fn neighbours_share_the_same_border(
+            list in proptest::collection::vec(polygon().prop_filter("região válida", |c| region_ok(c)), 2..5)
+        ) {
             let regions: Vec<(u32, IntContour)> =
                 list.into_iter().enumerate().map(|(i, c)| (i as u32, c)).collect();
             prop_assert_eq!(common_border(&regions), Ok(()));
