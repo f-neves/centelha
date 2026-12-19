@@ -237,4 +237,41 @@ mod tests {
             Err(TickError::OutOfRange("recuperacao"))
         );
     }
+
+    /// A distância do ataque da criatura vem da classe: `distancia` e `arremesso` são a distância, as outras e a
+    /// falta de classe não; nenhuma tem recarga. O bestiário de hoje não tem ataque de arremesso, e por isso o
+    /// ramo do arremesso se prova aqui.
+    #[test]
+    fn the_creature_range_is_the_class() {
+        let t = Timing {
+            windup: 2,
+            blow: 1,
+            recovery: 1,
+        };
+        let cases = [
+            (None, false),
+            (Some(AttackClass::Light), false),
+            (Some(AttackClass::Medium), false),
+            (Some(AttackClass::Heavy), false),
+            (Some(AttackClass::Polearm), false),
+            (Some(AttackClass::MediumPolearm), false),
+            (Some(AttackClass::WarPolearm), false),
+            (Some(AttackClass::Ranged), true),
+            (Some(AttackClass::Thrown), true),
+        ];
+        for (class, ranged) in cases {
+            assert_eq!(
+                creature_line(&t, class),
+                Ok(BookLine {
+                    speed: 4,
+                    windup: 2,
+                    blow: 1,
+                    recovery: 1,
+                    ranged,
+                    reload: false
+                }),
+                "{class:?}"
+            );
+        }
+    }
 }

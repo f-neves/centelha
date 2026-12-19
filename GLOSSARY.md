@@ -27,6 +27,9 @@ Estado: **aprovado em 25/11/2026; é regra.** Identificador de termo do jogo sai
 | Virtude | `virtue` | | |
 | Força de Vontade | `willpower` | | |
 | Iniciativa | `initiative` | | |
+| entrada na luta (o Tick pela iniciativa) | `entry` (`Entry`, `join_at`) | | o degrau de 6 pontos de atraso: `steps` |
+| contrapé | `off_balance` | | |
+| ordem de declaração (no Tick) | `declaration_order` (`DeclareKey`) | | o 1d6 de desempate da mesa: `roll` |
 | Pool (parada de dados) | `pool` | | |
 | Dificuldade | `difficulty` | | |
 | Modos de dano | `damage_modes` | | |
@@ -241,7 +244,7 @@ Nomes de Caminhos, Técnicas, Artes, criaturas e lugares são texto do jogo: fic
 
 **P/G/R** (as três parcelas da Velocidade, `pgr`): o campo vira `timing`, com `windup` (Preparo), `blow` (Golpe) e `recovery` (Recuperação). Na leitura, `#[serde(rename = "pgr")]`.
 
-**A parte do tempo de uma peça** (acréscimo de 17/12/2026, do ensaio da fita do tempo, tarefa G006): o tipo é `TimingPhase`, com `windup`, `blow` e `recovery` (as do P/G/R), `idle` (livre: sem ação, e quem está livre declara no Tick; diferente da ação livre, `free_action`), `debt` (a dívida: o tempo que uma ação fora de hora, paga na Recuperação, empurra para o futuro) e `out_of_combat` (quem ainda não entrou na briga). A ação declarada é `action`.
+**A parte do tempo de uma peça** (acréscimo de 17/12/2026, do ensaio da fita do tempo, tarefa G006): o tipo é `TimingPhase`, com `TimingPhase::{Windup, Blow, Recovery, Idle, Debt, OutOfCombat}`: `Windup` (Preparo), `Blow` (Golpe) e `Recovery` (Recuperação), as do P/G/R; `Idle` (livre: sem ação, e quem está livre declara no Tick; diferente da ação livre, `free_action`); `Debt` (a dívida: o tempo que uma ação fora de hora, paga na Recuperação, empurra para o futuro); e `OutOfCombat` (fora da luta: quem ainda não entrou na briga). A ação declarada é `action`.
 
 **Tamanhos:** `minusculo` `Minuscule`, `miudo` `Tiny`, `pequeno` `Small`, `medio` `Medium`, `grande` `Large`, `enorme` `Huge`, `imenso` `Immense`, `colossal` `Colossal`.
 

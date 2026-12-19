@@ -6,7 +6,7 @@ use std::collections::BTreeMap;
 
 use centelha_grid::Point;
 use centelha_grid::clock::{
-    Action, ActionKind, ById, Clock, ClockEvent, ClockRefusal, Mode, MoveRefusal, Pace, step,
+    Action, ActionKind, ById, Clock, ClockEvent, ClockRefusal, Entry, Mode, MoveRefusal, Pace, step,
 };
 use centelha_grid::ground::Support;
 use centelha_grid::hash::Canonical;
@@ -335,15 +335,16 @@ fn the_clock_hash_writes_its_fields() {
     let mut c = Clock::new(Mode::Simplified);
     c.join(5);
     c.join(2);
+    c.join_at(7, Entry { tick: 3, steps: 2 });
     declare(&mut c, 5, with(timing(2, 1, 3), true, false, true));
     let mut w = Canonical::new();
     c.write(&mut w);
     let mut want = Canonical::new();
-    want.u32(1).u8(1).u32(2);
+    want.u32(1).u8(1).u32(3);
     // a peça 2: sem ação, sem dívida, sem travas, sem Corrida, sem Defesa que fica, sem desistência, nada pago,
-    // sem queda
+    // sem queda, entrou pelo `join`
     want.u32(2).u8(0);
-    want.u32(0).u8(0).u32(0).i32(0).u8(0).i32(0).u8(0);
+    want.u32(0).u8(0).u32(0).i32(0).u8(0).i32(0).u8(0).u8(0);
     // a peça 5: ataque 2/1/3 declarado no 1, Investida e guarda da outra mão, sem pausa; já agiu
     want.u32(5)
         .u8(1)
@@ -354,7 +355,11 @@ fn the_clock_hash_writes_its_fields() {
         .u32(1)
         .u8(0b101)
         .u32(0);
-    want.u32(0).u8(0b10).u32(0).i32(0).u8(0).i32(0).u8(0);
+    want.u32(0).u8(0b10).u32(0).i32(0).u8(0).i32(0).u8(0).u8(0);
+    // a peça 7: fora da luta até o Tick 3, com 2 degraus
+    want.u32(7).u8(0);
+    want.u32(0).u8(0).u32(0).i32(0).u8(0).i32(0).u8(0);
+    want.u8(1).u32(3).u32(2);
     assert_eq!(w.as_bytes(), want.as_bytes());
     // o Tick que anda muda o hash; dois relógios iguais dão o mesmo
     let same = c.clone();
@@ -371,7 +376,7 @@ fn the_clock_hash_writes_its_fields() {
     pgr.write(&mut x);
     let mut y = Canonical::new();
     y.u32(1).u8(0).u32(1).u32(2).u8(0);
-    y.u32(0).u8(0).u32(0).i32(0).u8(0).i32(0).u8(0);
+    y.u32(0).u8(0).u32(0).i32(0).u8(0).i32(0).u8(0).u8(0);
     assert_eq!(x.as_bytes(), y.as_bytes());
     // os outros dois sinais
     let mut s = Clock::new(Mode::Pgr);
@@ -389,7 +394,7 @@ fn the_clock_hash_writes_its_fields() {
         .u32(1)
         .u8(0b010)
         .u32(0);
-    want.u32(0).u8(0b10).u32(0).i32(0).u8(0).i32(0).u8(0);
+    want.u32(0).u8(0b10).u32(0).i32(0).u8(0).i32(0).u8(0).u8(0);
     assert_eq!(z.as_bytes(), want.as_bytes());
 }
 

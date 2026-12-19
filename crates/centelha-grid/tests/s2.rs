@@ -4,14 +4,16 @@
 //! Cada cenário tem `tokens` peças em dois lados num campo de 40 m (raios de 25, 50 e 100 cm; 10% caídas), 4
 //! muros de 20 cm e 3 manchas de lama de 3 m. 80% das peças recebem ordem (ir a um ponto, ir de encontro ou
 //! seguir, com passo de 1 a 12 m). Todas entram no relógio (P/G/R; na versão simplificada nas sementes múltiplas
-//! de 4) com os passos da ficha sorteados, e metade declara uma ação: um ataque da tabela do livro (1/1/3, 2/1/3,
+//! de 4) com os passos da ficha sorteados (nas sementes múltiplas de 3, pela entrada da iniciativa sorteada, com o
+//! contrapé de cada Tick no hash), e metade declara uma ação: um ataque da tabela do livro (1/1/3, 2/1/3,
 //! 3/1/3 ou 9/1/2), com Rajada de 2, Mirar de 1 a 3 ou a dupla (`cicloExtra` 0 ou 1) sorteados e Investida, Golpe
 //! saltando, guarda da outra mão e tiro (metade com recarga) em alguns, ou, numa em oito, uma Corrida ou um Salto
 //! de 3 Ticks; a resposta da declaração entra no hash (a Investida a distância é recusada). Quatro Ticks seguidos
 //! pelo `step`, com as
 //! mesmas ordens; antes de cada Tick, cada peça recebe um evento sorteado da mesa em três de cada dez (a ação fora
 //! de hora dos três tipos, o espelho, o limiar, a desistência, a falta de alvo ou a queda), e a resposta do
-//! relógio entra no hash. O hash leva a Defesa de cada peça em cada Tick, as respostas aos eventos, as recusas
+//! relógio entra no hash. Antes de cada Tick, a ordem de declaração (N4) das peças livres, com as chaves sorteadas
+//! num gerador à parte (uma peça em dez sem chave), também entra. O hash leva a Defesa de cada peça em cada Tick, as respostas aos eventos, as recusas
 //! de passo, o relógio no fim e, por peça, a posição final, a fração dentro de uma explosão de 3 m no meio e o
 //! custo do caminho do começo ao fim.
 //! Os hashes dos cenários se encadeiam (`acc.rotate_left(5) ^ cenário`), da semente 1 em diante.
@@ -22,8 +24,8 @@ use std::collections::BTreeMap;
 
 use centelha_grid::area::{Area, fraction_inside};
 use centelha_grid::clock::{
-    Action, ActionKind, ById, Clock, ClockEvent, ClockRefusal, Mode, MoveRefusal, OffBeat, Pace,
-    step,
+    Action, ActionKind, ById, Clock, ClockEvent, ClockRefusal, DeclareKey, Mode, MoveRefusal,
+    OffBeat, Pace, entry, step,
 };
 use centelha_grid::ground::Support;
 use centelha_grid::hash::Canonical;
@@ -33,9 +35,9 @@ use centelha_grid::timing::Timing;
 use centelha_grid::{Point, Shape};
 
 /// 100 sementes com 40 peças.
-const S2_100X40: u64 = 0x7943_f4eb_776e_53b1;
+const S2_100X40: u64 = 0x7ebb_32db_589e_9a25;
 /// 20 sementes com 200 peças.
-const S2_20X200: u64 = 0xd40f_7458_ab3d_63e8;
+const S2_20X200: u64 = 0xc3b2_866e_e9e5_f6fe;
 
 /// O gerador da bancada (congruencial de 64 bits; os 31 bits de cima).
 struct Lcg(u64);
@@ -69,6 +71,7 @@ fn refusal_byte(why: MoveRefusal) -> u8 {
         MoveRefusal::FallRest => 4,
         MoveRefusal::NotFirstTick => 5,
         MoveRefusal::Reload => 6,
+        MoveRefusal::NotEntered => 7,
     }
 }
 
@@ -94,6 +97,7 @@ fn answer_byte(answer: Result<(), ClockRefusal>) -> u8 {
             ClockRefusal::NoTicks => 15,
             ClockRefusal::TooLong => 16,
             ClockRefusal::ChargeNeedsMelee => 17,
+            ClockRefusal::NotEntered => 18,
         },
     }
 }
@@ -199,8 +203,28 @@ fn scenario(seed: u64, tokens: u32) -> u64 {
     let mut clock = Clock::new(mode);
     let mut steps = Canonical::new();
     let mut paces = ById::new();
+    // nas sementes múltiplas de 3, a entrada pela iniciativa (2 a 18 e, numa em dez, com bônus até 30): quem
+    // entra depois fica fora da luta até o Tick dela
+    let entries = if seed.is_multiple_of(3) {
+        let rolls: Vec<(u32, i32)> = (0..tokens)
+            .map(|id| {
+                let bonus = if r.next().is_multiple_of(10) {
+                    r.range(1, 13)
+                } else {
+                    0
+                };
+                (id, r.range(2, 19) + bonus)
+            })
+            .collect();
+        entry(1, &rolls)
+    } else {
+        ById::new()
+    };
     for id in 0..tokens {
-        clock.join(id);
+        match entries.get(id) {
+            Some(e) => clock.join_at(id, *e),
+            None => clock.join(id),
+        }
         let movement_cm = r.range(150, 600);
         paces.insert(
             id,
@@ -260,6 +284,30 @@ fn scenario(seed: u64, tokens: u32) -> u64 {
         difficult: &mud,
         ground: None,
     };
+    // as chaves da ordem de declaração (N4), de um gerador à parte, com empates de propósito e uma peça em dez
+    // sem chave
+    let mut k = Lcg(seed ^ 0x6f72_6465_6d00);
+    let mut keys = ById::new();
+    for id in 0..tokens {
+        if k.next().is_multiple_of(10) {
+            continue;
+        }
+        let roll = if k.next().is_multiple_of(4) {
+            u8::try_from(k.range(1, 7)).unwrap_or(0)
+        } else {
+            0
+        };
+        keys.insert(
+            id,
+            DeclareKey {
+                initiative: k.range(2, 19),
+                wits: k.range(0, 6),
+                alertness: k.range(0, 6),
+                dexterity: k.range(0, 6),
+                roll,
+            },
+        );
+    }
     let mut now = bodies.clone();
     for _ in 0..4 {
         for id in 0..tokens {
@@ -267,8 +315,16 @@ fn scenario(seed: u64, tokens: u32) -> u64 {
                 steps.u32(id).u8(answer_byte(clock.apply(e)));
             }
         }
+        let order = clock.declaration_order(&keys);
+        steps.u32(u32::try_from(order.len()).unwrap_or(u32::MAX));
+        for id in order {
+            steps.u32(id);
+        }
         for id in 0..tokens {
-            steps.u32(id).i32(clock.guard(id).unwrap_or(i32::MIN));
+            steps
+                .u32(id)
+                .i32(clock.guard(id).unwrap_or(i32::MIN))
+                .u32(clock.off_balance(id, clock.tick()).unwrap_or(u32::MAX));
         }
         let s = step(&mut clock, &now, &orders, field, &paces);
         for (id, why) in &s.refused {
