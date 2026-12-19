@@ -129,9 +129,9 @@ pub fn jump_fall(height_cm: i32, size: Size, body_cm: i32) -> JumpFall {
 pub fn damage_text(d: Damage) -> String {
     match (d.dice, d.flat) {
         (0, 0) => "sem dano".to_owned(),
-        (0, f) => [f.to_string().as_str(), " de dano"].concat(),
-        (n, 0) => [n.to_string().as_str(), "d6"].concat(),
-        (n, f) => [n.to_string().as_str(), "d6+", f.to_string().as_str()].concat(),
+        (0, f) => format!("{f} de dano"),
+        (n, 0) => format!("{n}d6"),
+        (n, f) => format!("{n}d6+{f}"),
     }
 }
 
@@ -149,7 +149,7 @@ pub fn fall_text(f: JumpFall, plummet: bool) -> String {
         s.push_str(p);
     };
     if f.air > 0 {
-        part(&[ticks(f.air).as_str(), " no ar"].concat());
+        part(&format!("{} no ar", ticks(f.air)));
     }
     if plummet {
         part(&damage_text(f.plummet.damage));
@@ -159,7 +159,7 @@ pub fn fall_text(f: JumpFall, plummet: bool) -> String {
         return s;
     }
     if f.recovery > 0 {
-        part(&[f.recovery.to_string().as_str(), " de Recuperação"].concat());
+        part(&format!("{} de Recuperação", f.recovery));
     }
     if f.interrupts {
         part("interrompe a ação");
@@ -168,17 +168,9 @@ pub fn fall_text(f: JumpFall, plummet: bool) -> String {
         part("sem teste");
         return s;
     };
-    part(
-        &[
-            "D",
-            d.to_string().as_str(),
-            " de pé · ",
-            damage_text(f.damage).as_str(),
-        ]
-        .concat(),
-    );
+    part(&format!("D{d} de pé · {}", damage_text(f.damage)));
     if let Some(c) = f.clean.filter(|_| !f.damage.is_zero()) {
-        part(&["sem dano com ", c.to_string().as_str()].concat());
+        part(&format!("sem dano com {c}"));
     }
     s
 }
@@ -188,7 +180,7 @@ fn ticks(n: u32) -> String {
     if n == 1 {
         "1 Tick".to_owned()
     } else {
-        [n.to_string().as_str(), " Ticks"].concat()
+        format!("{n} Ticks")
     }
 }
 
@@ -794,13 +786,13 @@ impl Board {
                 .map_or_else(|| "outra peça".to_owned(), |p| p.name.clone()),
         };
         let climb = if route.climb > 0 {
-            [" · subida +", m(route.climb).as_str(), " m"].concat()
+            format!(" · subida +{} m", m(route.climb))
         } else {
             String::new()
         };
         match (route.outcome, route.cost) {
             (Outcome::Ok, Some(cost)) => {
-                let mut s = ["anda ", m(route.length).as_str(), " m", climb.as_str()].concat();
+                let mut s = format!("anda {} m{climb}", m(route.length));
                 let hard = cost - route.climb != route.length;
                 if cost != route.length {
                     let why = match (hard, route.climb > 0) {
@@ -808,49 +800,32 @@ impl Board {
                         (true, false) => " (terreno difícil)",
                         _ => " (subida)",
                     };
-                    s.push_str(" · gasta ");
-                    s.push_str(&m(cost));
-                    s.push_str(" m");
-                    s.push_str(why);
+                    s.push_str(&format!(" · gasta {} m{why}", m(cost)));
                 }
-                s.push_str(" · sobram ");
-                s.push_str(&m(step - cost));
-                s.push_str(" m");
+                s.push_str(&format!(" · sobram {} m", m(step - cost)));
                 s
             }
-            (Outcome::Over, Some(cost)) => [
-                "gasta ",
-                m(cost).as_str(),
-                " m: passa ",
-                m(cost - step).as_str(),
-                " m do passo de teste de ",
-                m(step).as_str(),
-                " m",
-                climb.as_str(),
-            ]
-            .concat(),
-            (Outcome::Refused(by), _) => ["o caminho bate em ", what(by).as_str()].concat(),
-            (Outcome::NoRoom(by), _) => ["não cabe aí: ", what(by).as_str()].concat(),
+            (Outcome::Over, Some(cost)) => format!(
+                "gasta {} m: passa {} m do passo de teste de {} m{climb}",
+                m(cost),
+                m(cost - step),
+                m(step)
+            ),
+            (Outcome::Refused(by), _) => format!("o caminho bate em {}", what(by)),
+            (Outcome::NoRoom(by), _) => format!("não cabe aí: {}", what(by)),
             (Outcome::Climb(c), _) => climb_text(c),
             (Outcome::Jump, Some(cost)) => {
                 let Some(j) = route.jump.as_ref() else {
                     return "não achei caminho até aí".to_owned();
                 };
-                let mut s = [
-                    "salta para baixo: queda de ",
-                    comma(f64::from(j.down.height) / 100.0, 1).as_str(),
-                    " m · ",
-                    fall_text(j.fall, self.plummet).as_str(),
-                    " · anda ",
-                    m(route.length).as_str(),
-                    " m até o pouso",
-                    climb.as_str(),
-                ]
-                .concat();
+                let mut s = format!(
+                    "salta para baixo: queda de {} m · {} · anda {} m até o pouso{climb}",
+                    comma(f64::from(j.down.height) / 100.0, 1),
+                    fall_text(j.fall, self.plummet),
+                    m(route.length)
+                );
                 if cost > step {
-                    s.push_str(" · passa ");
-                    s.push_str(&m(cost - step));
-                    s.push_str(" m do passo de teste");
+                    s.push_str(&format!(" · passa {} m do passo de teste", m(cost - step)));
                 }
                 s
             }
@@ -873,18 +848,10 @@ pub fn climb_text(c: ClimbRefusal) -> String {
     match (c.steep, c.rise > 0) {
         (true, true) => "paredão: subir aqui é escalar".to_owned(),
         (true, false) => "paredão: descer aqui é saltar para baixo".to_owned(),
-        (false, true) => [
-            "degrau de ",
-            h.as_str(),
-            " m: alto demais para subir andando",
-        ]
-        .concat(),
-        (false, false) => [
-            "descida de ",
-            h.as_str(),
-            " m: acima do que se desce andando (saltar para baixo)",
-        ]
-        .concat(),
+        (false, true) => format!("degrau de {h} m: alto demais para subir andando"),
+        (false, false) => {
+            format!("descida de {h} m: acima do que se desce andando (saltar para baixo)")
+        }
     }
 }
 

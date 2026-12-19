@@ -58,18 +58,8 @@ pub fn test_action() -> Weapon {
 /// O rótulo da ação na lista: o nome e a linha do livro, ou o motivo de não ter linha.
 pub fn action_label(w: &Weapon) -> String {
     match &w.line {
-        Ok((p, g, r)) => [
-            w.name.as_str(),
-            " (P ",
-            p.to_string().as_str(),
-            ", G ",
-            g.to_string().as_str(),
-            ", R ",
-            r.to_string().as_str(),
-            ")",
-        ]
-        .concat(),
-        Err(why) => [w.name.as_str(), " (", why.to_string().as_str(), ")"].concat(),
+        Ok((p, g, r)) => format!("{} (P {p}, G {g}, R {r})", w.name),
+        Err(why) => format!("{} ({why})", w.name),
     }
 }
 
@@ -541,9 +531,9 @@ fn esc(t: &str) -> String {
 /// A Defesa da célula em texto: "Defesa 0" ou "Defesa −2" (o sinal de menos tipográfico, como no resto do site).
 pub fn guard_text(g: i32) -> String {
     if g < 0 {
-        ["Defesa \u{2212}", g.unsigned_abs().to_string().as_str()].concat()
+        format!("Defesa \u{2212}{}", g.unsigned_abs())
     } else {
-        ["Defesa ", g.to_string().as_str()].concat()
+        format!("Defesa {g}")
     }
 }
 
@@ -635,26 +625,17 @@ pub fn html(names: &[String], cols: &[Column], now: u32, focus: (usize, u32)) ->
     for c in cols {
         let now_class = if c.tick == now { " fita-agora-n" } else { "" };
         let label = if c.tick == now { " (agora)" } else { "" };
-        let t = c.tick.to_string();
-        for part in [
-            "<th scope=\"col\" class=\"fita-n",
-            now_class,
-            "\" aria-label=\"Tick ",
-            &t,
-            label,
-            "\">",
-            &t,
-            "</th>",
-        ] {
-            o.push_str(part);
-        }
+        o.push_str(&format!(
+            "<th scope=\"col\" class=\"fita-n{now_class}\" aria-label=\"Tick {t}{label}\">{t}</th>",
+            t = c.tick
+        ));
     }
     o.push_str("</tr></thead><tbody>");
     for (i, name) in names.iter().enumerate() {
         let name = esc(name);
-        o.push_str("<tr><th scope=\"row\" class=\"fita-quem\">");
-        o.push_str(&name);
-        o.push_str("</th>");
+        o.push_str(&format!(
+            "<tr><th scope=\"row\" class=\"fita-quem\">{name}</th>"
+        ));
         for c in cols {
             let cell = c.cells.get(i).copied().flatten();
             let mut class = String::from("fita-bloco ");
@@ -672,25 +653,12 @@ pub fn html(names: &[String], cols: &[Column], now: u32, focus: (usize, u32)) ->
                 dice.push_str(&d.to_string());
                 dice.push_str("</span>");
             }
-            let (p, t) = (i.to_string(), c.tick.to_string());
-            for part in [
-                "<td role=\"gridcell\" class=\"",
-                &class,
-                "\" tabindex=\"",
-                tab,
-                "\" data-p=\"",
-                &p,
-                "\" data-t=\"",
-                &t,
-                "\" aria-label=\"",
-                &cell_text(&name, c.tick, cell),
-                "\">",
-                cell.map_or("", Cell::letter),
-                &dice,
-                "</td>",
-            ] {
-                o.push_str(part);
-            }
+            o.push_str(&format!(
+                "<td role=\"gridcell\" class=\"{class}\" tabindex=\"{tab}\" data-p=\"{i}\" data-t=\"{t}\" aria-label=\"{label}\">{letter}{dice}</td>",
+                t = c.tick,
+                label = cell_text(&name, c.tick, cell),
+                letter = cell.map_or("", Cell::letter),
+            ));
         }
         o.push_str("</tr>");
     }
@@ -700,7 +668,7 @@ pub fn html(names: &[String], cols: &[Column], now: u32, focus: (usize, u32)) ->
 
 /// O texto de uma ordem recusada pela fase.
 pub fn refusal_text(name: &str, why: MoveRefusal) -> String {
-    [name, " não andou: ", why.to_string().as_str(), "."].concat()
+    format!("{name} não andou: {why}.")
 }
 
 #[cfg(test)]

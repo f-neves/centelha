@@ -344,7 +344,7 @@ impl FitaUi {
     pub(super) fn render(&mut self) {
         let now = self.fita.clock().tick();
         if let Some(el) = &self.tick_el {
-            el.set_text_content(Some(&["Tick ", now.to_string().as_str()].concat()));
+            el.set_text_content(Some(&format!("Tick {now}")));
         }
         let Some(grid) = &self.grid else { return };
         let cols = self.fita.window();
@@ -444,17 +444,8 @@ impl FitaUi {
             .and_then(|k| [Movement::Run, Movement::Jump].get(k).copied());
         if let Some(m) = movement {
             let text = match self.fita.declare_movement(p, m) {
-                Ok(()) => [
-                    name.as_str(),
-                    " declarou ",
-                    m.name(),
-                    " no Tick ",
-                    tick.to_string().as_str(),
-                    dice.as_str(),
-                    ".",
-                ]
-                .concat(),
-                Err(why) => refused(&name, m.name(), &why.to_string()),
+                Ok(()) => format!("{name} declarou {} no Tick {tick}{dice}.", m.name()),
+                Err(why) => format!("{name} não declarou {}: {why}.", m.name()),
             };
             self.say(text);
             self.render();
@@ -465,23 +456,14 @@ impl FitaUi {
             return;
         };
         let text = match self.fita.declare(p, &w, d) {
-            Ok(t) => [
-                name.as_str(),
-                " declarou ",
-                w.name.as_str(),
-                " no Tick ",
-                tick.to_string().as_str(),
-                ": Preparo ",
-                t.windup().to_string().as_str(),
-                ", Golpe ",
-                t.blows().to_string().as_str(),
-                ", Recuperação ",
-                t.recovery().to_string().as_str(),
-                dice.as_str(),
-                ".",
-            ]
-            .concat(),
-            Err(why) => refused(&name, &w.name, &why.to_string()),
+            Ok(t) => format!(
+                "{name} declarou {} no Tick {tick}: Preparo {}, Golpe {}, Recuperação {}{dice}.",
+                w.name,
+                t.windup(),
+                t.blows(),
+                t.recovery()
+            ),
+            Err(why) => format!("{name} não declarou {}: {why}.", w.name),
         };
         self.say(text);
         self.render();
@@ -498,24 +480,8 @@ impl FitaUi {
         let name = self.names.get(p).cloned().unwrap_or_default();
         let tick = self.fita.clock().tick();
         let text = match self.fita.event(p, e) {
-            Ok(()) => [
-                name.as_str(),
-                ": o relógio aceitou ",
-                e.name(),
-                " no Tick ",
-                tick.to_string().as_str(),
-                ".",
-            ]
-            .concat(),
-            Err(why) => [
-                name.as_str(),
-                ": o relógio recusou ",
-                e.name(),
-                ": ",
-                why.to_string().as_str(),
-                ".",
-            ]
-            .concat(),
+            Ok(()) => format!("{name}: o relógio aceitou {} no Tick {tick}.", e.name()),
+            Err(why) => format!("{name}: o relógio recusou {}: {why}.", e.name()),
         };
         self.say(text);
         self.render();
@@ -539,14 +505,10 @@ impl FitaUi {
             };
             let _ = b.set_attribute("aria-pressed", on);
         }
-        self.say(
-            [
-                "O relógio recomeçou no Tick 1, com o tempo ",
-                tape::mode_name(mode),
-                ".",
-            ]
-            .concat(),
-        );
+        self.say(format!(
+            "O relógio recomeçou no Tick 1, com o tempo {}.",
+            tape::mode_name(mode)
+        ));
         self.render();
     }
 
@@ -601,11 +563,6 @@ impl FitaUi {
         o.push('}');
         o
     }
-}
-
-/// "Lobo não declarou Golpe: o motivo."
-fn refused(name: &str, what: &str, why: &str) -> String {
-    [name, " não declarou ", what, ": ", why, "."].concat()
 }
 
 fn json_str(s: &str) -> String {
@@ -707,13 +664,9 @@ pub(super) fn start(
 pub(super) fn without_board(doc: &Document, error: Option<&HtmlElement>) {
     if let Some(e) = error {
         let text = e.text_content().unwrap_or_default();
-        e.set_text_content(Some(
-            &[
-                text.as_str(),
-                " A fita do tempo, abaixo, funciona sem ele: o botão Tick anda o relógio sem ordens de movimento.",
-            ]
-            .concat(),
-        ));
+        e.set_text_content(Some(&format!(
+            "{text} A fita do tempo, abaixo, funciona sem ele: o botão Tick anda o relógio sem ordens de movimento."
+        )));
     }
     if let Some(b) = by_id(doc, ids::TICK) {
         let t: &web_sys::EventTarget = b.as_ref();
