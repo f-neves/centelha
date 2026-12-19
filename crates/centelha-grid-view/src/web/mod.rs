@@ -1268,9 +1268,6 @@ impl App {
             let Some(action) = d.click_action(wall) else {
                 return;
             };
-            if piece.is_some_and(|i| !doors::reaches(i, wall)) {
-                return;
-            }
             let side = piece.and_then(|i| self.scene.pieces.get(i)).map(|p| p.side);
             (doors::actor(d.as_player(), side), action)
         };
@@ -1283,7 +1280,8 @@ impl App {
             centelha_grid::door::DoorActor::Master => None,
             _ => named.or_else(|| Some("O jogador".to_owned())),
         };
-        match d.act(actor, action, wall, &watchers, who.clone()) {
+        let reach = || piece.is_none_or(|i| doors::reaches(i, wall));
+        match d.attempt(actor, action, wall, &watchers, who.clone(), reach) {
             Ok(note) => {
                 if self.notes_closed {
                     self.door_notes.clear();

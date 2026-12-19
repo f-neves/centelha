@@ -1455,7 +1455,10 @@ mod tests {
         assert_eq!(secret, wall, "a mesma variante");
         let name = s.pieces[0].name.clone();
         let text = |r: &Result<Note, DoorRefusal>| {
-            door_view::refusal_text(Some(&name), *r.as_ref().expect_err("recusa"))
+            door_view::refusal_text(
+                Some(&name),
+                door_view::Refused::Door(*r.as_ref().expect_err("recusa")),
+            )
         };
         assert_eq!(text(&secret), text(&wall), "a mesma frase");
         assert_eq!(
@@ -1539,6 +1542,65 @@ mod tests {
         assert_eq!(
             doors(&mut s).act(DoorActor::Player, DoorAction::Close, SECRET, &[], None),
             Err(DoorRefusal::MasterOpens)
+        );
+    }
+
+    #[test]
+    fn the_reach_is_asked_only_after_the_engine_accepts() {
+        // a peça de jogador, sem alcançar nada: na porta secreta escondida e no muro comum, a mesma recusa do motor
+        // (o alcance nem é perguntado); só na porta que ela conhece sai "não alcança"
+        let mut s = scene(&arts(16)).expect("a sala abre");
+        let name = s.pieces[0].name.clone();
+        let mut asked = 0;
+        let mut try_at = |s: &mut Scene, wall: usize| {
+            let d = doors(s);
+            let action = d.click_action(wall).expect("não é janela");
+            d.attempt(
+                DoorActor::Player,
+                action,
+                wall,
+                &[],
+                Some(name.clone()),
+                || {
+                    asked += 1;
+                    false
+                },
+            )
+        };
+        let secret = try_at(&mut s, SECRET);
+        let wall = try_at(&mut s, 0);
+        let door = try_at(&mut s, DOOR);
+        assert_eq!(
+            secret,
+            Err(door_view::Refused::Door(DoorRefusal::NotAnOpening))
+        );
+        assert_eq!(secret, wall);
+        assert_eq!(
+            door_view::refusal_text(Some(&name), secret.expect_err("recusa")),
+            door_view::refusal_text(Some(&name), wall.expect_err("recusa"))
+        );
+        assert_eq!(door, Err(door_view::Refused::Reach));
+        assert_eq!(
+            door_view::refusal_text(Some(&name), door.expect_err("recusa")),
+            format!("{name}: a peça não alcança a porta.")
+        );
+        assert_eq!(asked, 1, "o alcance só foi perguntado na porta 9");
+        assert!(
+            doors(&mut s).at(DOOR).expect("porta").is_open(),
+            "nada mudou"
+        );
+        // o Mestre pelo controle não tem alcance
+        let d = doors(&mut s);
+        assert!(
+            d.attempt(
+                DoorActor::Master,
+                DoorAction::Close,
+                DOOR,
+                &[],
+                None,
+                || false
+            )
+            .is_ok()
         );
     }
 }

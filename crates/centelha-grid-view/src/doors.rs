@@ -131,8 +131,25 @@ pub fn notes_text(notes: &[Note], as_player: bool) -> String {
         .join(" ")
 }
 
+/// Por que o clique na porta não fez nada: a recusa do motor, ou a peça que não alcança a porta.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Refused {
+    Door(DoorRefusal),
+    /// A peça não alcança a porta (só depois de o motor aceitar a ação; veja [`Doors::attempt`]).
+    Reach,
+}
+
+impl Refused {
+    pub fn text(self) -> &'static str {
+        match self {
+            Self::Door(r) => r.text(),
+            Self::Reach => "a peça não alcança a porta",
+        }
+    }
+}
+
 /// A frase da recusa no registro: quem tentou e o porquê, na frase do motor.
-pub fn refusal_text(who: Option<&str>, why: DoorRefusal) -> String {
+pub fn refusal_text(who: Option<&str>, why: Refused) -> String {
     let mut t = String::from(who.unwrap_or("O Mestre"));
     t.push_str(": ");
     t.push_str(why.text());
@@ -279,6 +296,29 @@ impl Doors {
             revealed,
             hidden: self.at(wall).is_some_and(|d| d.hidden()),
         })
+    }
+
+    /// O clique de quem age, na ordem que não denuncia a porta secreta: primeiro a ação numa cópia, pelo motor, e a
+    /// recusa dele sai (para o jogador, o muro comum e a porta secreta escondida dão a mesma); só se o motor aceita,
+    /// o alcance (`reaches`, que o Mestre pelo controle dele não tem). Se alcança, a ação vale de verdade.
+    pub fn attempt(
+        &mut self,
+        actor: DoorActor,
+        action: DoorAction,
+        wall: usize,
+        watchers: &[Viewer],
+        who: Option<String>,
+        reaches: impl FnOnce() -> bool,
+    ) -> Result<Note, Refused> {
+        self.now
+            .clone()
+            .apply(&self.master, actor, action, wall, &[])
+            .map_err(Refused::Door)?;
+        if actor != DoorActor::Master && !reaches() {
+            return Err(Refused::Reach);
+        }
+        self.act(actor, action, wall, watchers, who)
+            .map_err(Refused::Door)
     }
 
     /// Quem está na tela (o Mestre, ou o jogador no modo jogador) pode abrir ou fechar a porta do muro `wall`
