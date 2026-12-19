@@ -95,6 +95,16 @@ async fn images() -> Value {
     Value::Object(out)
 }
 
+/// O tamanho da memória do WebAssembly, em bytes (só cresce: o pico até aqui).
+fn memory() -> f64 {
+    let buffer = js_sys::Reflect::get(&wasm_bindgen::memory(), &JsValue::from_str("buffer"));
+    buffer
+        .and_then(|b| js_sys::Reflect::get(&b, &JsValue::from_str("byteLength")))
+        .ok()
+        .and_then(|n| n.as_f64())
+        .unwrap_or(0.0)
+}
+
 /// Todas as medidas, em JSON.
 pub(super) async fn run() -> String {
     let now = || {
@@ -102,9 +112,12 @@ pub(super) async fn run() -> String {
             .and_then(|w| w.performance())
             .map_or(0.0, |p| p.now())
     };
+    let start = memory();
     let img = images().await;
     let brush = bench::brush(&now, 20);
+    let before_maps = memory();
     let maps = bench::maps(&now);
+    let after_maps = memory();
     let hashes = bench::hashes();
     json!({
         "navegador": web_sys::window().map(|w| w.navigator().user_agent().unwrap_or_default()),
@@ -112,6 +125,7 @@ pub(super) async fn run() -> String {
         "pincel": brush,
         "mapas": maps,
         "hashes": hashes,
+        "memoria_wasm_b": { "inicio": start, "antes_dos_mapas": before_maps, "depois_dos_mapas": after_maps },
     })
     .to_string()
 }
