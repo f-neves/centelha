@@ -319,7 +319,7 @@ fn decode_order(r: &mut Reader<'_>) -> Result<Order, BoardError> {
         },
         1 => {
             let n = len_max(r, 2, ROUTE_MAX)?;
-            let mut path = Vec::with_capacity(n);
+            let mut path = Vec::new();
             for _ in 0..n {
                 path.push(point(r)?);
             }
