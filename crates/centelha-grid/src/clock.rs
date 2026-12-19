@@ -345,6 +345,8 @@ pub enum MoveRefusal {
     Debt,
     /// Na Recuperação da queda só se anda pagando, como ação fora de hora (provisório, L9).
     FallRest,
+    /// Na versão simplificada, só o primeiro Tick do ataque anda de graça (combate.md, "Movimento"; L11).
+    NotFirstTick,
     /// Sem os passos da ficha ([`Pace`]) não há como saber quanto anda.
     NoPace,
 }
@@ -356,6 +358,7 @@ impl fmt::Display for MoveRefusal {
             Self::Recovery => "na Recuperação só se anda pagando, como ação fora de hora",
             Self::Debt => "na dívida só se anda pagando, como ação fora de hora",
             Self::FallRest => "na Recuperação da queda só se anda pagando, como ação fora de hora",
+            Self::NotFirstTick => "na versão simplificada só o primeiro Tick da ação anda de graça",
             Self::NoPace => "falta o Deslocamento da peça",
         })
     }
@@ -788,6 +791,14 @@ impl Clock {
                 running_speed(pace)
             }
             (TimingPhase::Windup, _) => {
+                // na simplificada, o passo de graça é só o do primeiro Tick da ação (L11)
+                let first = p
+                    .running
+                    .as_ref()
+                    .is_some_and(|r| r.declared_at == self.tick);
+                if self.mode == Mode::Simplified && !first {
+                    return Err(MoveRefusal::NotFirstTick);
+                }
                 let pace = pace.ok_or(MoveRefusal::NoPace)?;
                 Ok(Some(pace.movement_cm.max(0)))
             }
@@ -856,7 +867,9 @@ fn capped(order: &Order, cap: i32) -> Order {
 /// relógio passa ao Tick seguinte.
 ///
 /// - Preparo do ataque: anda até o Deslocamento de Batalha; na Investida, corre (abaixo). A ordem com passo
-///   maior é cortada no teto.
+///   maior é cortada no teto. Na versão simplificada, o ataque sem Investida anda só no primeiro Tick (o passo
+///   de graça, combate.md, "Movimento"; L11), e os outros Ticks do Preparo são recusados
+///   ([`MoveRefusal::NotFirstTick`]).
 /// - Corrida, e a Investida no Preparo: o Arranque nos 3 primeiros Ticks seguidos correndo e a Corrida depois
 ///   (L12); a Corrida declarada logo depois de outra já corre na velocidade de Corrida.
 /// - Salto: a ordem inteira (o salto é a regra da ordem com `jump`).
