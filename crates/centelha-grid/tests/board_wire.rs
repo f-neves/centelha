@@ -5,13 +5,18 @@ use centelha_grid::board::wire::{
     self, MAX_JSON_BYTES, MAX_LOG_BYTES, MAX_LOG_EVENTS, MAX_SAFE, WireError, base64,
     event_from_json, event_to_json, intent_from_json, log_from_json, refusal_code, role_from_text,
 };
-use centelha_grid::board::{Board, Event, EventKind, Intent, Owner, Piece, Refusal, Role};
-use centelha_grid::clock::{ById, Clock, ClockRefusal, DeclareKey, Mode, MoveRefusal, Pace};
-use centelha_grid::door::{DoorRefusal, Doors};
+use centelha_grid::board::{
+    Board, Entering, Event, EventKind, Intent, Owner, Piece, Refusal, Role,
+};
+use centelha_grid::clock::{
+    Action, ActionKind, ById, Clock, ClockEvent, ClockRefusal, DeclareKey, Entry, Mode,
+    MoveRefusal, OffBeat, Pace,
+};
+use centelha_grid::door::{DoorAction, DoorRefusal, Doors};
 use centelha_grid::ground::{JumpDown, Support};
-use centelha_grid::map::Map;
+use centelha_grid::map::{DoorState, Map};
 use centelha_grid::tick::Order;
-use centelha_grid::timing::TimingPhase;
+use centelha_grid::timing::{Timing, TimingPhase};
 use centelha_grid::{Dir, Point};
 
 #[allow(clippy::panic)]
@@ -664,4 +669,237 @@ fn the_call_errors() {
     assert_eq!(theirs, missing);
     assert_eq!(code(&theirs, "recusa"), "nao_e_sua");
     assert!(wire::intent(&snap, MAP, "jogador:7", &face(1)).starts_with("{\"eventos\""));
+}
+
+/// A ida e volta de cada variante: escrever e ler dá o mesmo valor, e ler e escrever dá o mesmo texto. Cada
+/// palavra e cada sinal na sua posição (o apoio, o dono, as chaves, o tipo da ação e os seis sinais do ataque, a
+/// porta, a ordem, o motivo do passo).
+#[test]
+fn the_round_trip_of_every_variant() {
+    let dir = |x, y| Dir::new(x, y).unwrap_or_else(|_| bad("direção"));
+    let mut kinds: Vec<EventKind> = Vec::new();
+    for (k, support) in [Support::Biped, Support::Quadruped, Support::Other]
+        .into_iter()
+        .enumerate()
+    {
+        let n = i32::try_from(k).unwrap_or(0);
+        let body = Piece {
+            pos: p(-32_767, 32_767),
+            radius: -n,
+            facing: dir(-3, 2 + n),
+            standing: k == 1,
+            side: u32::MAX,
+            overhead_lift: 7 + u32::try_from(k).unwrap_or(0),
+            reach: i32::MIN,
+            height: i32::MAX,
+            support,
+            owner: if k == 0 {
+                Owner::Master
+            } else {
+                Owner::Player(u32::MAX - 1)
+            },
+            pace: Pace {
+                movement_cm: 1 + n,
+                dash_cm: -2,
+                run_cm: 3,
+            },
+            key: (k != 2).then_some(DeclareKey {
+                initiative: -5,
+                wits: 6,
+                alertness: 7,
+                dexterity: -8,
+                roll: u8::MAX,
+            }),
+        };
+        kinds.push(EventKind::Placed { piece: 9, body });
+    }
+    let timing = Timing::new(3, 2, 1).unwrap_or_else(|_| bad("régua"));
+    let mut actions = vec![
+        Action {
+            timing,
+            kind: ActionKind::Run,
+        },
+        Action {
+            timing,
+            kind: ActionKind::Jump,
+        },
+    ];
+    for bit in 0..6 {
+        let on = |b: u32| bit == b;
+        actions.push(Action {
+            timing,
+            kind: ActionKind::Strike {
+                charge: on(0),
+                jumping: on(1),
+                off_hand_guard: on(2),
+                dual: on(3),
+                ranged: on(4),
+                reload: on(5),
+            },
+        });
+    }
+    for action in &actions {
+        kinds.push(EventKind::Clock(ClockEvent::Declare {
+            piece: 1,
+            action: *action,
+        }));
+    }
+    for what in [
+        OffBeat::Move { cm: -4 },
+        OffBeat::AreaDodge { cm: 5 },
+        OffBeat::Other { ticks: 6 },
+    ] {
+        kinds.push(EventKind::Clock(ClockEvent::OffBeat { piece: 2, what }));
+    }
+    kinds.extend([
+        EventKind::Clock(ClockEvent::Delay { piece: 3, ticks: 4 }),
+        EventKind::Clock(ClockEvent::Dropped { piece: 3 }),
+        EventKind::Clock(ClockEvent::GiveUp { piece: 3 }),
+        EventKind::Clock(ClockEvent::NoTarget { piece: 3 }),
+        EventKind::Clock(ClockEvent::Fall { piece: 3, rest: 8 }),
+        EventKind::Door {
+            wall: 4,
+            state: DoorState::Open,
+            revealed: true,
+        },
+        EventKind::Door {
+            wall: 5,
+            state: DoorState::Closed,
+            revealed: false,
+        },
+        EventKind::Entered {
+            entries: vec![Entering {
+                piece: 1,
+                entry: Entry { tick: 2, steps: 3 },
+                initiative: -4,
+                roll: 5,
+            }],
+        },
+        EventKind::Entered {
+            entries: Vec::new(),
+        },
+        EventKind::Repositioned {
+            piece: 1,
+            to: p(0, 0),
+        },
+        EventKind::Faced {
+            piece: 1,
+            facing: dir(0, -1),
+        },
+        EventKind::Removed { piece: 0 },
+        EventKind::Reverted { seq: 0 },
+        EventKind::Moved {
+            piece: 1,
+            path: Vec::new(),
+            cost: 0,
+        },
+    ]);
+    let orders = [
+        Order::GoTo {
+            dest: p(1, 2),
+            speed: 3,
+            jump: true,
+        },
+        Order::GoAlong {
+            path: vec![p(1, 2)],
+            speed: -3,
+            jump: false,
+        },
+        Order::Approach {
+            target: 4,
+            speed: 5,
+            jump: true,
+        },
+        Order::Follow {
+            target: 6,
+            speed: 7,
+        },
+    ];
+    for order in &orders {
+        kinds.push(EventKind::Ordered {
+            piece: 1,
+            order: order.clone(),
+        });
+    }
+    kinds.push(EventKind::TickClosed {
+        tick: 3,
+        positions: vec![(1, p(1, 1))],
+        refused: [
+            MoveRefusal::Blow,
+            MoveRefusal::Recovery,
+            MoveRefusal::Debt,
+            MoveRefusal::FallRest,
+            MoveRefusal::NotFirstTick,
+            MoveRefusal::NoPace,
+            MoveRefusal::Reload,
+            MoveRefusal::NotEntered,
+        ]
+        .into_iter()
+        .zip(10..)
+        .map(|(r, id)| (id, r))
+        .collect(),
+        drops: vec![(
+            2,
+            JumpDown {
+                segment: 1,
+                edge: p(2, 3),
+                land: p(4, 5),
+                height: -6,
+            },
+        )],
+    });
+    let mut texts = Vec::new();
+    for (k, kind) in kinds.into_iter().enumerate() {
+        let e = Event {
+            v: 1,
+            seq: u64::try_from(k).unwrap_or(0),
+            kind,
+        };
+        let text = event_to_json(&e).unwrap_or_else(|why| bad(&format!("{why}")));
+        assert_eq!(event_from_json(&text), Ok(e), "{text}");
+        texts.push(text);
+    }
+    let mut sorted = texts.clone();
+    sorted.sort();
+    sorted.dedup();
+    assert_eq!(sorted.len(), texts.len(), "dois valores com o mesmo texto");
+    // as intenções
+    let mut intents: Vec<Intent> = actions
+        .iter()
+        .map(|a| Intent::Declare {
+            piece: 1,
+            action: *a,
+        })
+        .collect();
+    for action in [DoorAction::Open, DoorAction::Close, DoorAction::Reveal] {
+        intents.push(Intent::Door {
+            piece: Some(0),
+            wall: 1,
+            action,
+        });
+        intents.push(Intent::Door {
+            piece: None,
+            wall: 1,
+            action,
+        });
+    }
+    for order in orders {
+        intents.push(Intent::Order { piece: 1, order });
+    }
+    intents.extend([
+        Intent::OffBeatMove {
+            piece: 1,
+            route: vec![p(0, 0), p(1, 0)],
+            expect: p(0, 0),
+            area: true,
+        },
+        Intent::Initiative {
+            rolls: vec![(1, -2, 3), (4, 5, 6)],
+        },
+        Intent::Undo { seq: 0 },
+    ]);
+    for i in intents {
+        let text = wire::intent_to_json(&i).unwrap_or_else(|why| bad(&format!("{why}")));
+        assert_eq!(intent_from_json(&text), Ok(i), "{text}");
+    }
 }
