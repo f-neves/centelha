@@ -269,6 +269,7 @@ pub fn phase_name(p: TimingPhase) -> &'static str {
         TimingPhase::Debt => "Dívida",
         TimingPhase::FallRest => "Recuperação da queda",
         TimingPhase::Idle => "livre",
+        TimingPhase::OutOfCombat => "fora da luta",
     }
 }
 
@@ -280,7 +281,7 @@ pub fn phase_letter(p: TimingPhase) -> &'static str {
         TimingPhase::Recovery => "R",
         TimingPhase::Debt => "D",
         TimingPhase::FallRest => "Q",
-        TimingPhase::Idle => "",
+        TimingPhase::Idle | TimingPhase::OutOfCombat => "",
     }
 }
 
@@ -293,6 +294,8 @@ pub fn phase_class(p: TimingPhase) -> &'static str {
         TimingPhase::Debt => "fita-divida",
         TimingPhase::FallRest => "fita-queda",
         TimingPhase::Idle => "fita-livre",
+        // antes da entrada na luta (L13), como a peça fora do relógio
+        TimingPhase::OutOfCombat => "fita-fora",
     }
 }
 
