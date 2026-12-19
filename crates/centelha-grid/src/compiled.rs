@@ -23,6 +23,7 @@
 
 use std::fmt;
 
+use crate::codec::{CodecError, Reader, Writer};
 use crate::hash::hash_bytes;
 use crate::map::{MAX_BYTES, Map};
 
@@ -163,57 +164,43 @@ impl fmt::Display for CompiledError {
 
 impl std::error::Error for CompiledError {}
 
-struct Writer(Vec<u8>);
-
-impl Writer {
-    fn u(&mut self, mut v: u64) {
-        loop {
-            let low = u8::try_from(v & 0x7f).unwrap_or(0);
-            v >>= 7;
-            if v == 0 {
-                self.0.push(low);
-                return;
-            }
-            self.0.push(low | 0x80);
+impl From<CodecError> for CompiledError {
+    fn from(e: CodecError) -> Self {
+        match e {
+            CodecError::Truncated => Self::Truncated,
+            CodecError::Overflow => Self::Overflow,
+            CodecError::NotMinimal => Self::NotMinimal,
+            CodecError::Count => Self::Count,
         }
     }
+}
 
-    fn i(&mut self, v: i64) {
-        // zigue-zague: o sinal vai para o bit 0
-        self.u(u64::from_ne_bytes(((v << 1) ^ (v >> 63)).to_ne_bytes()));
+fn write_points(w: &mut Writer, c: &[Vertex]) {
+    w.len(c.len());
+    let mut prev = [0_i64; 2];
+    for &[x, y] in c {
+        let (x, y) = (i64::from(x), i64::from(y));
+        w.i(x - prev[0]);
+        w.i(y - prev[1]);
+        prev = [x, y];
     }
+}
 
-    fn len(&mut self, n: usize) {
-        self.u(u64::try_from(n).unwrap_or(u64::MAX));
-    }
-
-    fn points(&mut self, c: &[Vertex]) {
-        self.len(c.len());
-        let mut prev = [0_i64; 2];
-        for &[x, y] in c {
-            let (x, y) = (i64::from(x), i64::from(y));
-            self.i(x - prev[0]);
-            self.i(y - prev[1]);
-            prev = [x, y];
+fn write_polygons(w: &mut Writer, polygons: &[Polygon]) {
+    w.len(polygons.len());
+    for p in polygons {
+        w.len(p.len());
+        for c in p {
+            write_points(w, c);
         }
     }
+}
 
-    fn polygons(&mut self, polygons: &[Polygon]) {
-        self.len(polygons.len());
-        for p in polygons {
-            self.len(p.len());
-            for c in p {
-                self.points(c);
-            }
-        }
-    }
-
-    fn layers(&mut self, layers: &[Layer]) {
-        self.len(layers.len());
-        for l in layers {
-            self.u(u64::from(l.region));
-            self.polygons(&l.polygons);
-        }
+fn write_layers(w: &mut Writer, layers: &[Layer]) {
+    w.len(layers.len());
+    for l in layers {
+        w.u(u64::from(l.region));
+        write_polygons(w, &l.polygons);
     }
 }
 
@@ -226,119 +213,61 @@ const POLYGON_MIN: usize = 1 + CONTOUR_MIN;
 const LAYER_MIN: usize = 2;
 const CLASS_MIN: usize = 4;
 
-struct Reader<'a> {
-    bytes: &'a [u8],
-    at: usize,
+fn read_size(r: &mut Reader<'_>) -> Result<i32, CompiledError> {
+    i32::try_from(r.u()?).map_err(|_| CompiledError::Overflow)
 }
 
-impl Reader<'_> {
-    fn byte(&mut self) -> Result<u8, CompiledError> {
-        let b = *self.bytes.get(self.at).ok_or(CompiledError::Truncated)?;
-        self.at += 1;
-        Ok(b)
+/// `n` pontos, em diferenças do anterior. A lista cresce com o que se lê (nada reservado pela contagem).
+fn read_vertices(r: &mut Reader<'_>, n: usize) -> Result<Vec<Vertex>, CompiledError> {
+    let mut out = Vec::new();
+    let mut prev = [0_i64; 2];
+    for _ in 0..n {
+        let x = prev[0].checked_add(r.i()?).ok_or(CompiledError::Overflow)?;
+        let y = prev[1].checked_add(r.i()?).ok_or(CompiledError::Overflow)?;
+        prev = [x, y];
+        out.push([
+            i32::try_from(x).map_err(|_| CompiledError::Overflow)?,
+            i32::try_from(y).map_err(|_| CompiledError::Overflow)?,
+        ]);
     }
+    Ok(out)
+}
 
-    fn u(&mut self) -> Result<u64, CompiledError> {
-        let mut v = 0_u64;
-        for shift in (0..64).step_by(7) {
-            let b = self.byte()?;
-            let part = u64::from(b & 0x7f);
-            // no décimo byte só cabe 1 bit
-            if shift == 63 && part > 1 {
-                return Err(CompiledError::Overflow);
-            }
-            v |= part << shift;
-            if b & 0x80 == 0 {
-                // o último byte 0 depois do primeiro é byte sobrando
-                if b == 0 && shift > 0 {
-                    return Err(CompiledError::NotMinimal);
-                }
-                return Ok(v);
-            }
+/// Os polígonos: cada um com ao menos um contorno, e cada contorno com ao menos 3 pontos.
+fn read_polygons(r: &mut Reader<'_>) -> Result<Vec<Polygon>, CompiledError> {
+    let n = r.len(POLYGON_MIN)?;
+    let mut out = Vec::new();
+    for _ in 0..n {
+        let m = r.len(CONTOUR_MIN)?;
+        if m == 0 {
+            return Err(CompiledError::EmptyPolygon);
         }
-        Err(CompiledError::Overflow)
-    }
-
-    fn i(&mut self) -> Result<i64, CompiledError> {
-        let u = self.u()?;
-        let half = i64::from_ne_bytes((u >> 1).to_ne_bytes());
-        Ok(if u & 1 == 0 { half } else { !half })
-    }
-
-    fn u32(&mut self) -> Result<u32, CompiledError> {
-        u32::try_from(self.u()?).map_err(|_| CompiledError::Overflow)
-    }
-
-    fn size(&mut self) -> Result<i32, CompiledError> {
-        i32::try_from(self.u()?).map_err(|_| CompiledError::Overflow)
-    }
-
-    /// Uma contagem de itens que ocupam ao menos `min` bytes cada: os `n` itens cabem no que resta.
-    fn len(&mut self, min: usize) -> Result<usize, CompiledError> {
-        let n = usize::try_from(self.u()?).map_err(|_| CompiledError::Count)?;
-        let left = self.bytes.len().saturating_sub(self.at);
-        if n.checked_mul(min).is_none_or(|need| need > left) {
-            return Err(CompiledError::Count);
-        }
-        Ok(n)
-    }
-
-    /// `n` pontos, em diferenças do anterior. A lista cresce com o que se lê (nada reservado pela contagem).
-    fn vertices(&mut self, n: usize) -> Result<Vec<Vertex>, CompiledError> {
-        let mut out = Vec::new();
-        let mut prev = [0_i64; 2];
-        for _ in 0..n {
-            let x = prev[0]
-                .checked_add(self.i()?)
-                .ok_or(CompiledError::Overflow)?;
-            let y = prev[1]
-                .checked_add(self.i()?)
-                .ok_or(CompiledError::Overflow)?;
-            prev = [x, y];
-            out.push([
-                i32::try_from(x).map_err(|_| CompiledError::Overflow)?,
-                i32::try_from(y).map_err(|_| CompiledError::Overflow)?,
-            ]);
-        }
-        Ok(out)
-    }
-
-    /// Os polígonos: cada um com ao menos um contorno, e cada contorno com ao menos 3 pontos.
-    fn polygons(&mut self) -> Result<Vec<Polygon>, CompiledError> {
-        let n = self.len(POLYGON_MIN)?;
-        let mut out = Vec::new();
-        for _ in 0..n {
-            let m = self.len(CONTOUR_MIN)?;
-            if m == 0 {
-                return Err(CompiledError::EmptyPolygon);
+        let mut p = Vec::new();
+        for _ in 0..m {
+            let k = r.len(POINT_MIN)?;
+            if k < 3 {
+                return Err(CompiledError::ShortContour);
             }
-            let mut p = Vec::new();
-            for _ in 0..m {
-                let k = self.len(POINT_MIN)?;
-                if k < 3 {
-                    return Err(CompiledError::ShortContour);
-                }
-                p.push(self.vertices(k)?);
-            }
-            out.push(p);
+            p.push(read_vertices(r, k)?);
         }
-        Ok(out)
+        out.push(p);
     }
+    Ok(out)
+}
 
-    /// As camadas, com as regiões em ordem estrita conferida enquanto se lê.
-    fn layers(&mut self) -> Result<Vec<Layer>, CompiledError> {
-        let n = self.len(LAYER_MIN)?;
-        let mut out: Vec<Layer> = Vec::new();
-        for _ in 0..n {
-            let region = self.u32()?;
-            if out.last().is_some_and(|l| l.region >= region) {
-                return Err(CompiledError::RegionOrder);
-            }
-            let polygons = self.polygons()?;
-            out.push(Layer { region, polygons });
+/// As camadas, com as regiões em ordem estrita conferida enquanto se lê.
+fn read_layers(r: &mut Reader<'_>) -> Result<Vec<Layer>, CompiledError> {
+    let n = r.len(LAYER_MIN)?;
+    let mut out: Vec<Layer> = Vec::new();
+    for _ in 0..n {
+        let region = r.u32()?;
+        if out.last().is_some_and(|l| l.region >= region) {
+            return Err(CompiledError::RegionOrder);
         }
-        Ok(out)
+        let polygons = read_polygons(r)?;
+        out.push(Layer { region, polygons });
     }
+    Ok(out)
 }
 
 impl Compiled {
@@ -420,13 +349,13 @@ impl Compiled {
         w.u(u64::try_from(self.width).unwrap_or(0));
         w.u(u64::try_from(self.height).unwrap_or(0));
         w.0.push(0);
-        w.layers(&self.floors);
-        w.layers(&self.difficult);
+        write_layers(&mut w, &self.floors);
+        write_layers(&mut w, &self.difficult);
         w.len(self.classes.len());
         for c in &self.classes {
             w.i(i64::from(c.radius));
-            w.polygons(&c.walkable);
-            w.points(&c.points);
+            write_polygons(&mut w, &c.walkable);
+            write_points(&mut w, &c.points);
             w.len(c.triangles.len());
             let mut prev = 0_i64;
             for &t in &c.triangles {
@@ -461,14 +390,14 @@ impl Compiled {
         for b in &mut origin {
             *b = r.byte()?;
         }
-        let width = r.size()?;
-        let height = r.size()?;
+        let width = read_size(&mut r)?;
+        let height = read_size(&mut r)?;
         let flags = r.byte()?;
         if flags != 0 {
             return Err(CompiledError::Flags(flags));
         }
-        let floors = r.layers()?;
-        let difficult = r.layers()?;
+        let floors = read_layers(&mut r)?;
+        let difficult = read_layers(&mut r)?;
         let n = r.len(CLASS_MIN)?;
         let mut classes: Vec<RadiusClass> = Vec::new();
         for _ in 0..n {
@@ -476,9 +405,9 @@ impl Compiled {
             if radius < 1 || classes.last().is_some_and(|c| c.radius >= radius) {
                 return Err(CompiledError::RadiusOrder);
             }
-            let walkable = r.polygons()?;
+            let walkable = read_polygons(&mut r)?;
             let k = r.len(POINT_MIN)?;
-            let points = r.vertices(k)?;
+            let points = read_vertices(&mut r, k)?;
             let m = r.len(1)?;
             if m % 3 != 0 {
                 return Err(CompiledError::TriangleCount);
