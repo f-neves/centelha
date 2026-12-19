@@ -15,7 +15,7 @@ use web_sys::{Document, Element, HtmlElement, HtmlInputElement, HtmlSelectElemen
 use centelha_grid::clock::Mode;
 
 use super::{by_id, listen, with};
-use crate::fita::{self as tape, Declaration, Fita, TableEvent, Weapon};
+use crate::fita::{self as tape, Declaration, Fita, Movement, TableEvent, Weapon};
 use crate::ids;
 
 thread_local! {
@@ -263,15 +263,29 @@ impl FitaUi {
             aim: number(self.aim.as_ref()).map_or(0, |v| v as u32),
             charge: self.charge.as_ref().is_some_and(HtmlInputElement::checked),
         };
-        let (Some(p), Some(w)) = (
-            self.chosen(),
-            action.and_then(|a| self.weapons.get(a).cloned()),
-        ) else {
+        let Some(p) = self.chosen() else {
             self.say("Escolha a peça e a ação.".into());
             return;
         };
         let name = self.names.get(p).cloned().unwrap_or_default();
         let tick = self.fita.clock().tick();
+        // depois das armas vêm a Corrida e o Salto (a ordem das opções da página)
+        let movement = action
+            .and_then(|a| a.checked_sub(self.weapons.len()))
+            .and_then(|k| [Movement::Run, Movement::Jump].get(k).copied());
+        if let Some(m) = movement {
+            let text = match self.fita.declare_movement(p, m) {
+                Ok(()) => format!("{name} declarou a {} no Tick {tick}.", m.name()),
+                Err(why) => format!("{name} não declarou a {}: {why}.", m.name()),
+            };
+            self.say(text);
+            self.render();
+            return;
+        }
+        let Some(w) = action.and_then(|a| self.weapons.get(a).cloned()) else {
+            self.say("Escolha a peça e a ação.".into());
+            return;
+        };
         let text = match self.fita.declare(p, &w, d) {
             Ok(t) => format!(
                 "{name} declarou {} no Tick {tick}: Preparo {}, Golpe {}, Recuperação {}.",
@@ -354,7 +368,7 @@ impl FitaUi {
                     .map(|x| {
                         x.map_or_else(
                             || "null".to_owned(),
-                            |x| format!("[\"{}\",{}]", tape::phase_letter(x.phase), x.guard),
+                            |x| format!("[\"{}\",{},\"{}\"]", x.letter(), x.guard, x.name()),
                         )
                     })
                     .collect();

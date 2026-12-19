@@ -165,7 +165,7 @@ pub fn GridPage(base: String, data: GridData) -> impl IntoView {
             <h2 id="grid-fita-titulo">"A fita do tempo"</h2>
             <div class="grid-fita-barra" role="group" aria-label="Declarar uma ação">
                 <label>"Peça " <select id=ids::FITA_PIECE></select></label>
-                <label>"Ação " <select id=ids::FITA_ACTION>{options}</select></label>
+                <label>"Ação " <select id=ids::FITA_ACTION>{options}<option value="corrida">"Corrida"</option><option value="salto">"Salto"</option></select></label>
                 <label>"Rajada " <input type="number" id=ids::FITA_FLURRY min="1" max="9" value="1" inputmode="numeric"/></label>
                 <label>"Mirar " <input type="number" id=ids::FITA_AIM min="0" max="9" value="0" inputmode="numeric"/></label>
                 <label><input type="checkbox" id=ids::FITA_CHARGE/>" Investida"</label>
@@ -195,12 +195,15 @@ pub fn GridPage(base: String, data: GridData) -> impl IntoView {
                 <span class="fita-chip fita-golpe">"G"</span>" Golpe, "
                 <span class="fita-chip fita-recuperacao">"R"</span>" Recuperação, "
                 <span class="fita-chip fita-divida">"D"</span>" Dívida (o preço da ação fora de hora), "
-                <span class="fita-chip fita-queda">"Q"</span>" Recuperação da queda; a célula vazia é livre. "
+                <span class="fita-chip fita-queda">"Q"</span>" Recuperação da queda, "
+                <span class="fita-chip fita-arranque">"A"</span>" Arranque, "
+                <span class="fita-chip fita-corrida">"C"</span>" Corrida, "
+                <span class="fita-chip fita-salto">"S"</span>" Salto; a célula vazia é livre. "
                 "Tudo vem do relógio do motor: a fase de cada Tick e a Defesa que ela cobra. "
                 "Passe o ponteiro ou o foco numa célula para ler a Defesa da peça naquele Tick; com o foco na fita, as setas andam pelas células. "
                 "Declarar põe a ação na peça a partir do Tick de agora; o motor recusa quem não está livre e a arma sem linha no livro, e diz por quê. "
                 "Os eventos da mesa são controles de teste: numa mesa de verdade eles chegam pela rede, de quem age fora de hora, de quem perde o alvo ou de quem cai. Cada um vale para a peça escolhida, no Tick de agora, e o motor recusa o que a fase não permite, com o motivo. "
-                "A Investida gasta o Preparo correndo e é só corpo a corpo. "
+                "A Investida gasta o Preparo correndo e é só corpo a corpo. A Corrida e o Salto são ações de 3 Ticks: a Corrida anda no Arranque nos 3 primeiros Ticks seguidos correndo e na Corrida depois, e para a qualquer Tick; o Salto não se interrompe. "
                 "O botão Tick anda o relógio com as ordens de movimento: no Golpe e na Recuperação a peça não anda, e o registro diz por quê. "
                 "O botão do tempo troca entre P/G/R e o tempo simplificado e recomeça o relógio no Tick 1."
             </p>

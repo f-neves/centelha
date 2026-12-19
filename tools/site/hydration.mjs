@@ -5307,7 +5307,7 @@ async function checkGridFita(page, say0, STATE) {
   const say = (m) => say0(`a fita: ${m}`);
   const fita = async () => (await page.eval(STATE)).fita;
   const guardText = (g) => (g < 0 ? `Defesa \u2212${-g}` : `Defesa ${g}`);
-  const PHASE = { P: 'Preparo', G: 'Golpe', R: 'Recuperação', D: 'Dívida', Q: 'Recuperação da queda', '': 'livre' };
+  const PHASE = { P: 'Preparo', G: 'Golpe', R: 'Recuperação', D: 'Dívida', Q: 'Recuperação da queda', A: 'Arranque', C: 'Corrida', S: 'Salto', '': 'livre' };
   const dom = () => page.eval(`(() => { const g = document.getElementById('grid-fita-grade'); return { linhas: g.querySelectorAll('tbody tr').length, nomes: [...g.querySelectorAll('tbody th')].map((t) => t.textContent), ticks: [...g.querySelectorAll('thead th.fita-n')].map((t) => Number(t.textContent)), agora: [...g.querySelectorAll('thead th.fita-agora-n')].map((t) => Number(t.textContent)), tab: g.querySelectorAll('td[tabindex="0"]').length, celulas: [...g.querySelectorAll('td[data-p]')].map((c) => [Number(c.dataset.p), Number(c.dataset.t), c.textContent, c.getAttribute('aria-label')]) }; })()`);
   // A tabela e o estado do relógio: célula por célula, a letra, o nome da fase e a Defesa.
   const same = async (why) => {
@@ -5319,7 +5319,8 @@ async function checkGridFita(page, say0, STATE) {
     let bad = 0;
     for (const [p, t, letter, label] of d.celulas) {
       const cell = f.colunas.find((c) => c.tick === t)?.celulas[p];
-      const want = cell ? `Tick ${t}, ${d.nomes[p]}: ${PHASE[cell[0]]}, ${guardText(cell[1])}` : `Tick ${t}, ${d.nomes[p]}: fora da luta`;
+      const want = cell ? `Tick ${t}, ${d.nomes[p]}: ${cell[2]}, ${guardText(cell[1])}` : `Tick ${t}, ${d.nomes[p]}: fora da luta`;
+      if (cell && !cell[2].startsWith(PHASE[cell[0]] ?? '?') && !(cell[0] === 'P' && cell[2].startsWith('Preparo'))) { if (bad++ < 3) say(`${why}: a letra ${cell[0]} não é a de "${cell[2]}"`); }
       if (!cell || letter !== cell[0] || label !== want) { if (bad++ < 3) say(`${why}: a célula (${p}, ${t}) é "${letter}" "${label}", e o relógio dá ${JSON.stringify(cell)}`); }
     }
     return f;
@@ -5523,6 +5524,18 @@ async function checkGridFitaEvents(page, say, STATE, { fita, same, row, declare,
   const classes = await page.eval("(() => { const g = document.getElementById('grid-fita-grade'); return [g.querySelectorAll('td.fita-divida').length, g.querySelectorAll('td.fita-queda').length]; })()");
   if (classes[0] < 3 || classes[1] < 3) say(`a tabela tem ${classes[0]} células de Dívida e ${classes[1]} de queda`);
   await same('com os eventos');
+  // a Corrida e o Salto (as duas últimas opções da lista de ações): Arranque, Corrida emendada e Salto
+  const move = async (piece, value) => {
+    await page.eval(`(() => { const q = (id) => document.getElementById(id); q('grid-fita-peca').value = '${piece}'; q('grid-fita-acao').value = '${value}'; q('grid-fita-declarar').click(); return true; })()`);
+    return fita();
+  };
+  f = await move(4, 'corrida');
+  if (JSON.stringify(from(f, 4, 5, 4)) !== JSON.stringify(['A', 'A', 'A', ''])) say(`a Corrida no Tick 5 deu ${JSON.stringify(from(f, 4, 5, 4))}: "${f.aviso}"`);
+  f = await move(5, 'salto');
+  if (JSON.stringify(from(f, 5, 5, 4)) !== JSON.stringify(['S', 'S', 'S', ''])) say(`o Salto no Tick 5 deu ${JSON.stringify(from(f, 5, 5, 4))}: "${f.aviso}"`);
+  const stop = await event(5, 'desistir');
+  if (!/recusou a desistência: .+\./.test(stop.aviso)) say(`desistir do Salto: "${stop.aviso}"`);
+  await same('com a Corrida e o Salto');
   // Delete e Escape com o foco na fita: a peça escolhida e as ordens ficam
   const s0 = await page.eval(STATE);
   await page.eval("document.querySelector('#grid-fita-grade td[tabindex=\"0\"]').focus()");

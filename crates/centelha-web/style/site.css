@@ -3687,6 +3687,10 @@ body:has(.grid-palco) .cfundo .bg-seal.still { display: block; }
 /* G017: a Dívida (borda de perigo cheia, já das partes do ensaio) e a Recuperação da queda (fundo de perigo e
    borda pontilhada), cada uma com a sua cor */
 .fita-queda { background: color-mix(in srgb, var(--perigo) 24%, var(--panel)); border: 2px dotted var(--perigo); }
+/* a Corrida e o Salto: o Arranque em listras de ouro, a Corrida em ouro cheio, o Salto com a borda dupla */
+.fita-arranque { background: repeating-linear-gradient(90deg, color-mix(in srgb, var(--gold) 30%, var(--panel)) 0 5px, var(--panel) 5px 9px); border: 1px solid var(--gold); }
+.fita-corrida { background: color-mix(in srgb, var(--gold) 40%, var(--panel)); border: 1px solid var(--gold); font-weight: 700; }
+.fita-salto { background: color-mix(in srgb, var(--accent) 20%, var(--panel)); border: 3px double var(--accent-strong); }
 
 /* O ensaio de papel da fita do tempo (grid/fita/, tarefa G006): estático; os botões de Tick são rádios, e o
    quadro de cada Tick aparece pelo rádio marcado. */

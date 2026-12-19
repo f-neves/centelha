@@ -13,10 +13,11 @@ use centelha_data::{SheetRules, Weapon as CatalogWeapon};
 use centelha_engine::ticks::{flurry_cap_ticks, weapon_line};
 use centelha_engine::timeline::weapon_class;
 use centelha_grid::clock::{
-    Action, ActionKind, Clock, ClockEvent, Mode, MoveRefusal, OffBeat, Pace, StepOutcome, step,
+    Action, ActionKind, Clock, ClockEvent, Mode, MoveRefusal, OffBeat, Pace, StepOutcome, Stride,
+    step,
 };
 use centelha_grid::tick::{Body, Field, Order};
-use centelha_grid::timing::{Timing, TimingPhase};
+use centelha_grid::timing::{MOVEMENT_TIMING, Timing, TimingPhase};
 
 /// Quantos Ticks passados a fita mostra antes do de agora.
 pub const PAST: u32 = 2;
@@ -190,11 +191,66 @@ impl TableEvent {
     }
 }
 
-/// Uma célula da fita: a fase do motor e a Defesa que ela cobra. `None` para a peça fora do relógio.
+/// A ação de movimento que se declara pela fita (G017): a Corrida e o Salto, com a régua do motor
+/// (`MOVEMENT_TIMING`, a Velocidade 3 do livro).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Movement {
+    Run,
+    Jump,
+}
+
+impl Movement {
+    /// O nome na lista de ações.
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Run => "Corrida",
+            Self::Jump => "Salto",
+        }
+    }
+}
+
+/// Uma célula da fita: a fase do motor, a Defesa que ela cobra, o passo de quem corre (o `stride` do relógio:
+/// Arranque ou Corrida) e se a ação em curso é a Corrida ou o Salto. `None` para a peça fora do relógio.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Cell {
     pub phase: TimingPhase,
     pub guard: i32,
+    pub stride: Option<Stride>,
+    pub movement: Option<Movement>,
+}
+
+impl Cell {
+    /// A letra da célula: a da fase, ou A (Arranque), C (Corrida) e S (Salto) na ação de movimento.
+    pub fn letter(self) -> &'static str {
+        match (self.movement, self.stride) {
+            (Some(Movement::Run), Some(Stride::Dash)) => "A",
+            (Some(Movement::Run), _) => "C",
+            (Some(Movement::Jump), _) => "S",
+            _ => phase_letter(self.phase),
+        }
+    }
+
+    /// O nome na célula: o da fase, o da ação de movimento, e o passo de quem investe no Preparo.
+    pub fn name(self) -> &'static str {
+        match (self.movement, self.stride) {
+            (Some(Movement::Run), Some(Stride::Dash)) => "Arranque",
+            (Some(Movement::Run), _) => "Corrida",
+            (Some(Movement::Jump), _) => "Salto",
+            (None, Some(Stride::Dash)) => "Preparo correndo, no Arranque",
+            (None, Some(Stride::Run)) => "Preparo correndo, na Corrida",
+            (None, None) => phase_name(self.phase),
+        }
+    }
+
+    /// A classe CSS da célula.
+    pub fn class(self) -> &'static str {
+        match (self.movement, self.stride) {
+            (Some(Movement::Run), Some(Stride::Dash)) => "fita-arranque",
+            (Some(Movement::Run), _) => "fita-corrida",
+            (Some(Movement::Jump), _) => "fita-salto",
+            _ => phase_class(self.phase),
+        }
+    }
 }
 
 /// Uma coluna da fita: o Tick e uma célula por peça (pelo índice na cena).
@@ -282,9 +338,21 @@ impl Fita {
         let cells = (0..pieces)
             .map(|i| {
                 let id = u32::try_from(i).ok()?;
+                let phase = clock.phase(id)?;
+                let acting = matches!(
+                    phase,
+                    TimingPhase::Windup | TimingPhase::Blow(_) | TimingPhase::Recovery
+                );
+                let movement = match clock.action(id).map(|a| a.kind) {
+                    Some(ActionKind::Run) if acting => Some(Movement::Run),
+                    Some(ActionKind::Jump) if acting => Some(Movement::Jump),
+                    _ => None,
+                };
                 Some(Cell {
-                    phase: clock.phase(id)?,
+                    phase,
                     guard: clock.guard(id)?,
+                    stride: clock.stride(id),
+                    movement,
                 })
             })
             .collect();
@@ -305,6 +373,24 @@ impl Fita {
             })
             .map_err(|e| e.to_string())?;
         Ok(t)
+    }
+
+    /// A peça declara a Corrida ou o Salto, no Tick de agora, com a régua do motor. A recusa volta em texto.
+    pub fn declare_movement(&mut self, piece: usize, m: Movement) -> Result<(), String> {
+        let id = u32::try_from(piece).map_err(|_| "peça fora da conta".to_string())?;
+        let kind = match m {
+            Movement::Run => ActionKind::Run,
+            Movement::Jump => ActionKind::Jump,
+        };
+        self.clock
+            .apply(ClockEvent::Declare {
+                piece: id,
+                action: Action {
+                    timing: MOVEMENT_TIMING,
+                    kind,
+                },
+            })
+            .map_err(|e| e.to_string())
     }
 
     /// Um evento da mesa na peça, no Tick de agora. A recusa volta em texto, com o motivo do motor; recusado,
@@ -381,11 +467,7 @@ pub fn guard_text(g: i32) -> String {
 /// O texto da célula para o leitor de tela e para a linha da Defesa.
 pub fn cell_text(name: &str, tick: u32, cell: Option<Cell>) -> String {
     match cell {
-        Some(c) => format!(
-            "Tick {tick}, {name}: {}, {}",
-            phase_name(c.phase),
-            guard_text(c.guard)
-        ),
+        Some(c) => format!("Tick {tick}, {name}: {}, {}", c.name(), guard_text(c.guard)),
         None => format!("Tick {tick}, {name}: fora da luta"),
     }
 }
@@ -415,7 +497,7 @@ pub fn html(names: &[String], cols: &[Column], now: u32, focus: (usize, u32)) ->
         for c in cols {
             let cell = c.cells.get(i).copied().flatten();
             let mut class = String::from("fita-bloco ");
-            class.push_str(cell.map_or("fita-fora", |x| phase_class(x.phase)));
+            class.push_str(cell.map_or("fita-fora", Cell::class));
             if c.tick == now {
                 class.push_str(" fita-agora");
             } else if c.tick < now {
@@ -426,7 +508,7 @@ pub fn html(names: &[String], cols: &[Column], now: u32, focus: (usize, u32)) ->
                 "<td role=\"gridcell\" class=\"{class}\" tabindex=\"{tab}\" data-p=\"{i}\" data-t=\"{t}\" aria-label=\"{label}\">{letter}</td>",
                 t = c.tick,
                 label = cell_text(&name, c.tick, cell),
-                letter = cell.map_or("", |x| phase_letter(x.phase)),
+                letter = cell.map_or("", Cell::letter),
             ));
         }
         o.push_str("</tr>");
@@ -479,7 +561,7 @@ mod tests {
     fn row(f: &Fita, piece: usize, first: u32, count: u32) -> Vec<&'static str> {
         f.columns(first, count)
             .iter()
-            .map(|c| c.cells[piece].map_or("-", |x| phase_letter(x.phase)))
+            .map(|c| c.cells[piece].map_or("-", Cell::letter))
             .collect()
     }
 
@@ -954,6 +1036,40 @@ mod tests {
         assert_eq!(f.clock().phase(0), Some(TimingPhase::Idle));
         // a corpo a corpo investe
         assert!(f.declare(0, &dagger(), charge).is_ok());
+    }
+
+    #[test]
+    fn the_run_shows_the_dash_then_the_run_and_the_jump_does_not_stop() {
+        // a Corrida do Tick 1: Arranque nos 3 primeiros Ticks; a seguinte, emendada no Tick 4, já corre na Corrida
+        let mut f = Fita::new(Mode::Pgr, 1);
+        assert_eq!(f.declare_movement(0, Movement::Run), Ok(()));
+        assert_eq!(row(&f, 0, 1, 4), ["A", "A", "A", ""]);
+        idle(&mut f, 3);
+        assert_eq!(f.declare_movement(0, Movement::Run), Ok(()));
+        assert_eq!(row(&f, 0, 1, 7), ["A", "A", "A", "C", "C", "C", ""]);
+        let cols = f.columns(4, 1);
+        let c = cols[0].cells[0];
+        assert_eq!(c.map(|c| (c.name(), c.guard)), Some(("Corrida", -4)));
+        // a Corrida para a qualquer Tick
+        assert_eq!(f.event(0, TableEvent::GiveUp), Ok(()));
+        // o Salto: três Ticks, Defesa 0, e não se desiste dele
+        let mut j = Fita::new(Mode::Pgr, 1);
+        assert_eq!(j.declare_movement(0, Movement::Jump), Ok(()));
+        assert_eq!(row(&j, 0, 1, 4), ["S", "S", "S", ""]);
+        assert!(j.event(0, TableEvent::GiveUp).is_err());
+        // a Investida corre no Preparo: a célula diz o passo
+        let mut i = Fita::new(Mode::Pgr, 1);
+        let charge = Declaration {
+            flurry: 1,
+            aim: 0,
+            charge: true,
+        };
+        assert!(i.declare(0, &test_action(), charge).is_ok());
+        let c = i.columns(1, 1)[0].cells[0];
+        assert_eq!(
+            c.map(|c| (c.letter(), c.name())),
+            Some(("P", "Preparo correndo, no Arranque"))
+        );
     }
 
     #[test]
