@@ -50,12 +50,14 @@
 //! só aceita inteiros, que é tudo o que o mapa usa.
 
 mod opening;
+mod parts;
 mod players;
 mod write;
 
 use std::fmt;
 
 pub use opening::{DoorState, Opener, Opening, OpeningKind};
+pub use parts::{OpeningPart, Parts, RegionPart, WallPart};
 
 use crate::GridError;
 use crate::geometry::{COORD_MAX, Point, segments_cross};
