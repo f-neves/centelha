@@ -298,6 +298,12 @@ impl App {
                 w.wall = nw;
             }
         }
+        // a beira vai sempre com espessura 0 (o motor não guarda espessura nem alturas nela)
+        parts.edges = parts
+            .edges
+            .iter()
+            .filter_map(|e| centelha_grid::path::Wall::new(sp(e.a()), sp(e.b()), 0).ok())
+            .collect();
         match Map::from_parts(parts) {
             Ok(m) => {
                 self.editor.replace(m);
