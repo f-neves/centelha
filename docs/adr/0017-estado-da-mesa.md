@@ -43,7 +43,7 @@ O servidor precisa do formato do evento estável antes das tabelas, do `anexar_e
      - `Reposition { piece, to }`, só do Mestre: põe a peça noutro lugar sem caminho, com o destino livre de muro e de peça, e mantém todo o tempo dela no relógio;
      - `Face`;
      - os eventos do relógio com a peça: declarar, desistir, ação fora de hora, espelho, limiar, sem alvo e queda;
-     - `Door { wall, action }`;
+     - `Door { piece, wall, action }`, com `piece` a peça que age (sem peça, só o Mestre, pelo controle dele);
      - `Initiative { rolls }`;
      - `CloseTick`;
      - `Undo`.

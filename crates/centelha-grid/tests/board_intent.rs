@@ -511,6 +511,11 @@ fn the_master_repositions() {
     );
     assert_eq!(moved.pieces().get(1).map(|q| q.pos), Some(p(800, 300)));
     assert_eq!(moved.clock(), b.clock(), "o relógio não muda");
+    assert_eq!(
+        moved.pieces().get(1).map(|q| q.facing),
+        b.pieces().get(1).map(|q| q.facing),
+        "a direção não muda"
+    );
     // no próprio lugar, a peça não se barra
     assert!(validate(&b, &m, Role::Master, &to(310, 200)).is_ok());
     // dentro do muro, em cima da peça 3 de pé
@@ -869,6 +874,14 @@ fn the_hidden_secret_is_a_wall_for_the_player() {
     assert_eq!(
         validate(&b, &m, Role::Player(8), &through_wall),
         Err(Refusal::Blocked { segment: 0 })
+    );
+    // a mesma variante e a mesma frase
+    let secret = validate(&b, &m, me, &through_secret);
+    let wall = validate(&b, &m, Role::Player(8), &through_wall);
+    assert_eq!(secret, wall);
+    assert_eq!(
+        secret.map_err(|r| r.to_string()),
+        wall.map_err(|r| r.to_string())
     );
     // o Mestre anda o NPC pela secreta aberta
     assert!(
