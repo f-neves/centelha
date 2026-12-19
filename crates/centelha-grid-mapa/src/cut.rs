@@ -30,7 +30,7 @@ pub enum CutError {
     OffLattice(i64),
     /// O vão ficaria de comprimento zero ou encostado na ponta do trecho.
     TooShort,
-    /// A porta secreta só pode ser porta fechada.
+    /// A porta secreta só pode ser porta fechada, num trecho que tapa.
     BadSecret,
     /// O mapa já tem `MAX_OPENINGS` aberturas.
     TooManyOpenings,
@@ -94,7 +94,10 @@ pub fn cut(
     if w.opening.is_some() {
         return Err(CutError::AlreadyOpening);
     }
-    if opening.secret && (opening.kind != OpeningKind::Door || opening.initial != DoorState::Closed)
+    // a porta fechada sempre tapa: num trecho que não tapa, a porta secreta não se junta aos vizinhos na versão
+    // dos jogadores e fica à vista, então o corte a recusa
+    if opening.secret
+        && (opening.kind != OpeningKind::Door || opening.initial != DoorState::Closed || !w.hides)
     {
         return Err(CutError::BadSecret);
     }
@@ -184,7 +187,17 @@ mod tests {
         }
     }
 
-    /// Uma sala de 20 × 12 m com quatro paredes, uma diagonal e uma janela já cortada à mão.
+    /// Um muro de 15 cm de espessura com base 0 e topo 100 (uma mureta alta que tapa).
+    fn low_wall() -> WallPart {
+        let mut w = wall((300, 900), (1100, 900), 15);
+        w.wall = w
+            .wall
+            .with_heights(0, 100)
+            .unwrap_or_else(|_| std::process::abort());
+        w
+    }
+
+    /// Uma sala de 20 × 12 m com quatro paredes, uma diagonal e uma mureta de 1 m.
     fn room() -> Parts {
         Parts {
             name: "Sala do corte".into(),
@@ -199,6 +212,7 @@ mod tests {
                 wall((2200, 1400), (200, 1400), 20),
                 wall((200, 1400), (200, 200), 20),
                 wall((600, 600), (1500, 1200), 10),
+                low_wall(),
             ],
             edges: Vec::new(),
         }
@@ -246,6 +260,21 @@ mod tests {
     }
 
     #[test]
+    fn the_cut_keeps_the_heights_of_the_low_wall() {
+        let mut p = room();
+        assert!(cut(&mut p, 5, (500, 900), (700, 900), secret()).is_ok());
+        for k in 5..=7 {
+            let w = &p.walls[k];
+            assert_eq!(w.wall.heights(), Some((0, 100)), "pedaço {k}");
+            assert_eq!(w.wall.thickness(), 15, "pedaço {k}");
+            assert!(w.hides, "pedaço {k}");
+        }
+        assert_eq!(p.walls[5].wall.b(), p.walls[6].wall.a());
+        assert_eq!(p.walls[6].wall.b(), p.walls[7].wall.a());
+        assert!(Map::from_parts(p).is_ok(), "o motor lê o corte");
+    }
+
+    #[test]
     fn a_diagonal_wall_is_cut_on_its_whole_points() {
         // (900, 600) tem mdc 300: um ponto inteiro a cada (3, 2), 3,6 cm
         let mut p = room();
@@ -285,6 +314,13 @@ mod tests {
             cut(&mut p, 9, (100, 200), (1100, 200), door()),
             Err(CutError::NoWall)
         );
+        // o trecho que não tapa não esconde porta secreta
+        let mut see_through = room();
+        see_through.walls[5].hides = false;
+        assert_eq!(
+            cut(&mut see_through, 5, (500, 900), (700, 900), secret()),
+            Err(CutError::BadSecret)
+        );
         assert!(cut(&mut p, 0, (900, 200), (1100, 200), door()).is_ok());
         assert_eq!(
             cut(&mut p, 1, (900, 200), (1100, 200), door()),
@@ -293,7 +329,8 @@ mod tests {
     }
 
     /// Medida 7b da S4: a porta secreta cortada pelo editor não muda a versão dos jogadores, byte a byte, em
-    /// 1.000 cortes sorteados (as quatro paredes e a diagonal, larguras e lugares variados).
+    /// 1.000 cortes sorteados (as quatro paredes, a diagonal e a mureta com base e topo, larguras e lugares
+    /// variados).
     #[test]
     fn the_secret_cut_leaves_the_players_map_as_the_whole_wall() {
         let whole = Map::from_parts(room()).map(|m| m.players_json());
@@ -307,8 +344,9 @@ mod tests {
         };
         let mut done = 0;
         let mut differ = 0;
+        let mut low = 0;
         while done < 1000 {
-            let wall = rand(5) as usize;
+            let wall = rand(6) as usize;
             let w = room().walls[wall].wall;
             let (a, b) = (w.a(), w.b());
             let t0 = 50 + rand(800);
@@ -324,11 +362,13 @@ mod tests {
                 continue;
             }
             done += 1;
+            low += usize::from(wall == 5);
             let players = Map::from_parts(p).map(|m| m.players_json());
             if players != whole {
                 differ += 1;
             }
         }
         assert_eq!(differ, 0);
+        assert!(low > 100, "a mureta entra nos sorteios: {low}");
     }
 }
