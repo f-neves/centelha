@@ -20,6 +20,8 @@
 use std::collections::BTreeMap;
 use std::fmt;
 
+use crate::board::BoardError;
+use crate::codec::{Reader, Writer};
 use crate::hash::Canonical;
 use crate::tick::{Body, Field, Order, TickOutcome, resolve_tick_full};
 use crate::timing::{MAX_CYCLE_TICKS, Timing, TimingPhase};
@@ -595,6 +597,48 @@ pub struct Clock {
     pieces: ById<PieceClock>,
 }
 
+/// O tipo da ação (`u8`: 0 ataque, 1 Corrida, 2 Salto) e os sinais do ataque (Investida 1, saltando 2, guarda da
+/// outra mão 4, dupla 8, recarga 16, a distância 32), como no hash.
+fn action_bytes(kind: ActionKind) -> (u8, u8) {
+    match kind {
+        ActionKind::Strike {
+            charge,
+            jumping,
+            off_hand_guard,
+            dual,
+            ranged,
+            reload,
+        } => (
+            0,
+            u8::from(charge)
+                | (u8::from(jumping) << 1)
+                | (u8::from(off_hand_guard) << 2)
+                | (u8::from(dual) << 3)
+                | (u8::from(reload) << 4)
+                | (u8::from(ranged) << 5),
+        ),
+        ActionKind::Run => (1, 0),
+        ActionKind::Jump => (2, 0),
+    }
+}
+
+/// O inverso de [`action_bytes`]: recusa o tipo que não existe, o sinal além dos seis e o sinal fora do ataque.
+fn action_kind(kind: u8, flags: u8) -> Result<ActionKind, BoardError> {
+    match (kind, flags) {
+        (0, f) if f < 64 => Ok(ActionKind::Strike {
+            charge: f & 1 != 0,
+            jumping: f & 2 != 0,
+            off_hand_guard: f & 4 != 0,
+            dual: f & 8 != 0,
+            reload: f & 16 != 0,
+            ranged: f & 32 != 0,
+        }),
+        (1, 0) => Ok(ActionKind::Run),
+        (2, 0) => Ok(ActionKind::Jump),
+        _ => Err(BoardError::Invalid),
+    }
+}
+
 /// Os Ticks de `cm` pagos a 1 por metro começado.
 fn paid_ticks(cm: i32) -> Result<u32, ClockRefusal> {
     if cm <= 0 {
@@ -1088,6 +1132,133 @@ impl Clock {
                 Some(e) => c.u8(1).u32(e.tick).u32(e.steps),
             };
         }
+    }
+
+    /// O relógio no instantâneo da mesa (ADR 0017, item 6), na mesma ordem do [`Clock::write`], em LEB128.
+    pub(crate) fn encode(&self, w: &mut Writer) {
+        w.u(u64::from(self.tick)).byte(match self.mode {
+            Mode::Pgr => 0,
+            Mode::Simplified => 1,
+        });
+        w.len(self.pieces.len());
+        for (id, p) in self.pieces.iter() {
+            w.u(u64::from(*id));
+            match &p.running {
+                None => {
+                    w.byte(0);
+                }
+                Some(r) => {
+                    let t = r.action.timing;
+                    let (kind, flags) = action_bytes(r.action.kind);
+                    w.byte(1)
+                        .byte(kind)
+                        .byte(flags)
+                        .u(u64::from(t.windup()))
+                        .u(u64::from(t.blows()))
+                        .u(u64::from(t.recovery()))
+                        .u(u64::from(r.declared_at))
+                        .len(r.pauses.len());
+                    for &(start, len) in &r.pauses {
+                        w.u(u64::from(start)).u(u64::from(len));
+                    }
+                }
+            }
+            w.u(u64::from(p.debt))
+                .byte(u8::from(p.off_beat_used) | (u8::from(p.acted) << 1))
+                .u(u64::from(p.run_streak))
+                .i(i64::from(p.guard_carry));
+            match p.gave_up_at {
+                None => w.byte(0),
+                Some(t) => w.byte(1).u(u64::from(t)),
+            };
+            w.i(i64::from(p.move_paid));
+            match p.fall_until {
+                None => w.byte(0),
+                Some(t) => w.byte(1).u(u64::from(t)),
+            };
+            match p.entry {
+                None => w.byte(0),
+                Some(e) => w.byte(1).u(u64::from(e.tick)).u(u64::from(e.steps)),
+            };
+        }
+    }
+
+    /// Lê o relógio do instantâneo: o que o [`Clock::encode`] escreve, com as peças em ordem crescente, os sinais
+    /// e os bytes de escolha dentro do que existe, e a régua válida ([`Timing::new`]). Nada é reservado pela
+    /// contagem lida.
+    pub(crate) fn decode(r: &mut Reader<'_>) -> Result<Self, BoardError> {
+        /// O menor tamanho de uma peça no arquivo: o número, a ação, a dívida, as travas, os Ticks correndo, a
+        /// Defesa, a desistência, os centímetros, a queda e a entrada, um byte cada.
+        const PIECE_MIN: usize = 10;
+        let tick = r.u32()?;
+        let mode = match r.byte()? {
+            0 => Mode::Pgr,
+            1 => Mode::Simplified,
+            _ => return Err(BoardError::Invalid),
+        };
+        let n = r.len(PIECE_MIN)?;
+        let mut pieces = ById::new();
+        let mut last: Option<u32> = None;
+        for _ in 0..n {
+            let id = r.u32()?;
+            if last.is_some_and(|l| l >= id) {
+                return Err(BoardError::Order);
+            }
+            last = Some(id);
+            let running = if r.flag()? {
+                let kind = action_kind(r.byte()?, r.byte()?)?;
+                let (windup, blows, recovery) = (r.u32()?, r.u32()?, r.u32()?);
+                let timing =
+                    Timing::new(windup, blows, recovery).map_err(|_| BoardError::Invalid)?;
+                let declared_at = r.u32()?;
+                let k = r.len(2)?;
+                let mut pauses = Vec::new();
+                for _ in 0..k {
+                    pauses.push((r.u32()?, r.u32()?));
+                }
+                Some(Running {
+                    action: Action { timing, kind },
+                    declared_at,
+                    pauses,
+                })
+            } else {
+                None
+            };
+            let debt = r.u32()?;
+            let locks = r.byte()?;
+            if locks > 3 {
+                return Err(BoardError::Invalid);
+            }
+            let run_streak = r.u32()?;
+            let guard_carry = r.i32()?;
+            let gave_up_at = if r.flag()? { Some(r.u32()?) } else { None };
+            let move_paid = r.i32()?;
+            let fall_until = if r.flag()? { Some(r.u32()?) } else { None };
+            let entry = if r.flag()? {
+                Some(Entry {
+                    tick: r.u32()?,
+                    steps: r.u32()?,
+                })
+            } else {
+                None
+            };
+            pieces.insert(
+                id,
+                PieceClock {
+                    running,
+                    debt,
+                    off_beat_used: locks & 1 != 0,
+                    acted: locks & 2 != 0,
+                    run_streak,
+                    guard_carry,
+                    gave_up_at,
+                    move_paid,
+                    fall_until,
+                    entry,
+                },
+            );
+        }
+        Ok(Self { tick, mode, pieces })
     }
 
     /// Quanto a peça pode andar neste Tick pela fase (L11): `Ok(None)` sem teto (livre, Salto, ou fora do

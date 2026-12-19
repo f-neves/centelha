@@ -23,6 +23,8 @@
 //! outros muros e o chão tapam como na visão, com as outras portas nos estados de antes. As pontas do eixo
 //! ficam de fora, porque nelas a parede vizinha encosta e taparia sempre.
 
+use crate::board::BoardError;
+use crate::codec::{Reader, Writer};
 use crate::geometry::Point;
 use crate::hash::Canonical;
 use crate::map::{DoorState, Map, Opener, OpeningKind};
@@ -220,6 +222,55 @@ impl Doors {
             m = m.reveal(d.wall);
         }
         m.for_players_with_origin()
+    }
+
+    /// As aberturas no instantâneo da mesa (ADR 0017, item 6): a contagem e, uma a uma, o muro, o estado (0
+    /// aberta, 1 fechada) e a revelação.
+    pub(crate) fn encode(&self, w: &mut Writer) {
+        w.len(self.doors.len());
+        for d in &self.doors {
+            w.len(d.wall)
+                .byte(match d.state {
+                    DoorState::Open => 0,
+                    DoorState::Closed => 1,
+                })
+                .byte(u8::from(d.revealed));
+        }
+    }
+
+    /// Lê as aberturas do instantâneo, com os muros em ordem crescente. Que elas são as do mapa, quem confere é
+    /// o `Board::read`.
+    pub(crate) fn decode(r: &mut Reader<'_>) -> Result<Self, BoardError> {
+        let n = r.len(3)?;
+        let mut doors: Vec<DoorNow> = Vec::new();
+        for _ in 0..n {
+            let wall = usize::try_from(r.u()?).map_err(|_| BoardError::Overflow)?;
+            if doors.last().is_some_and(|d| d.wall >= wall) {
+                return Err(BoardError::Order);
+            }
+            let state = match r.byte()? {
+                0 => DoorState::Open,
+                1 => DoorState::Closed,
+                _ => return Err(BoardError::Invalid),
+            };
+            let revealed = r.flag()?;
+            doors.push(DoorNow {
+                wall,
+                state,
+                revealed,
+            });
+        }
+        Ok(Self { doors })
+    }
+
+    /// Se estas aberturas são as do mapa: os mesmos muros, e revelada só a secreta.
+    pub(crate) fn fits(&self, map: &Map) -> bool {
+        self.doors.len() == map.openings().len()
+            && self
+                .doors
+                .iter()
+                .zip(map.openings())
+                .all(|(d, o)| d.wall == o.wall() && (o.secret() || !d.revealed))
     }
 
     /// O estado das aberturas no hash: a contagem (`u32`) e, uma a uma em ordem, o muro (`u32`), o estado (`u8`,
