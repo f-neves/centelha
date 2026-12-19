@@ -1280,8 +1280,11 @@ impl App {
             centelha_grid::door::DoorActor::Master => None,
             _ => named.or_else(|| Some("O jogador".to_owned())),
         };
-        let reach = || piece.is_none_or(|i| doors::reaches(i, wall));
-        match d.attempt(actor, action, wall, &watchers, who.clone(), reach) {
+        // a peça que age, para o alcance de toque: só a do jogador no modo jogador
+        let body = piece
+            .filter(|&i| !d.as_player() || self.scene.pieces.get(i).is_some_and(|p| p.side == 0))
+            .and_then(|i| Some((self.vision.viewer(i)?, self.scene.pieces.get(i)?.reach)));
+        match d.attempt(actor, action, wall, &watchers, who.clone(), body) {
             Ok(note) => {
                 if self.notes_closed {
                     self.door_notes.clear();

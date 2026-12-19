@@ -82,12 +82,6 @@ pub fn actor(as_player: bool, piece_side: Option<u32>) -> DoorActor {
     }
 }
 
-/// A peça alcança a abertura do muro `wall`? O lugar único do critério: o alcance da porta espera a regra do autor
-/// e a função do motor; até lá, toda peça alcança toda porta, e a tela não faz conta de distância.
-pub fn reaches(_piece: usize, _wall: usize) -> bool {
-    true
-}
-
 /// Uma mudança feita numa porta, para o registro do Tick.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Note {
@@ -137,6 +131,8 @@ pub enum Refused {
     Door(DoorRefusal),
     /// A peça não alcança a porta (só depois de o motor aceitar a ação; veja [`Doors::attempt`]).
     Reach,
+    /// O jogador sem peça escolhida: quem age na porta é uma peça (só o Mestre age pelo controle dele).
+    NoPiece,
 }
 
 impl Refused {
@@ -144,6 +140,7 @@ impl Refused {
         match self {
             Self::Door(r) => r.text(),
             Self::Reach => "a peça não alcança a porta",
+            Self::NoPiece => "escolha uma peça para agir na porta",
         }
     }
 }
@@ -204,11 +201,6 @@ impl Doors {
             opener: o.opener(),
             revealed: d.revealed,
         })
-    }
-
-    /// O estado da partida, como o motor o guarda.
-    pub fn engine(&self) -> &door::Doors {
-        &self.now
     }
 
     pub fn as_player(&self) -> bool {
@@ -300,7 +292,9 @@ impl Doors {
 
     /// O clique de quem age, na ordem que não denuncia a porta secreta: primeiro a ação numa cópia, pelo motor, e a
     /// recusa dele sai (para o jogador, o muro comum e a porta secreta escondida dão a mesma); só se o motor aceita,
-    /// o alcance (`reaches`, que o Mestre pelo controle dele não tem). Se alcança, a ação vale de verdade.
+    /// o alcance de toque da peça (`door::reaches_opening`, com o estado de verdade e o mesmo ator; o Mestre pelo
+    /// controle dele não tem alcance, e quem não é o Mestre precisa de peça). Se alcança, a ação vale de verdade.
+    /// `piece` é a peça escolhida, como a visão a olha, e o alcance de toque dela em cm.
     pub fn attempt(
         &mut self,
         actor: DoorActor,
@@ -308,14 +302,19 @@ impl Doors {
         wall: usize,
         watchers: &[Viewer],
         who: Option<String>,
-        reaches: impl FnOnce() -> bool,
+        piece: Option<(Viewer, i32)>,
     ) -> Result<Note, Refused> {
         self.now
             .clone()
             .apply(&self.master, actor, action, wall, &[])
             .map_err(Refused::Door)?;
-        if actor != DoorActor::Master && !reaches() {
-            return Err(Refused::Reach);
+        if actor != DoorActor::Master {
+            let (viewer, reach) = piece.ok_or(Refused::NoPiece)?;
+            let reaches =
+                door::reaches_opening(&self.master, &self.now, actor, viewer, reach, wall);
+            if reaches != Ok(true) {
+                return Err(Refused::Reach);
+            }
         }
         self.act(actor, action, wall, watchers, who)
             .map_err(Refused::Door)

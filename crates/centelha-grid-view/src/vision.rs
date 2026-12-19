@@ -110,7 +110,8 @@ impl Vision {
         }
     }
 
-    fn viewer(&self, i: usize) -> Option<Viewer> {
+    /// A peça `i` como a visão a olha (o olho, o pé e a altura).
+    pub fn viewer(&self, i: usize) -> Option<Viewer> {
         Some(Viewer {
             pos: self.eyes[i]?,
             radius: self.radius,

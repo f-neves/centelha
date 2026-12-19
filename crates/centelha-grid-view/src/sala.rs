@@ -1412,8 +1412,6 @@ mod tests {
         // no modo jogador, quem está na tela é o jogador, com qualquer peça
         assert_eq!(door_view::actor(true, None), DoorActor::Player);
         assert_eq!(door_view::actor(true, Some(1)), DoorActor::Player);
-        // o alcance espera a regra: hoje, toda peça alcança toda porta
-        assert!(door_view::reaches(0, DOOR) && door_view::reaches(9, SECRET));
     }
 
     #[test]
@@ -1432,7 +1430,7 @@ mod tests {
         assert!(doors(&mut s).at(DOOR).expect("porta").is_open());
         // o estado é o do motor
         assert_eq!(
-            doors(&mut s).engine().get(DOOR).map(|d| d.state),
+            doors(&mut s).at(DOOR).map(|d| d.state),
             Some(centelha_grid::map::DoorState::Open)
         );
         // a peça 1, do Mestre (NPC), abre a porta secreta, que só o Mestre abre
@@ -1545,62 +1543,163 @@ mod tests {
         );
     }
 
+    /// Uma peça de jogador de teste no ponto, como a visão a olha, com o alcance de toque de teste (1 m).
+    fn body_at(x: i32, y: i32) -> Option<(Viewer, i32)> {
+        Some((
+            Viewer {
+                pos: p(x, y),
+                radius: TOKEN_R_CM,
+                foot: 0,
+                height: 170,
+            },
+            100,
+        ))
+    }
+
+    /// O jogador tenta pela peça `body` no muro `wall`: o clique, na ordem do `attempt`.
+    fn player_try(
+        s: &mut Scene,
+        wall: usize,
+        body: Option<(Viewer, i32)>,
+    ) -> Result<Note, door_view::Refused> {
+        let d = doors(s);
+        let action = d.click_action(wall).expect("não é janela");
+        d.attempt(
+            DoorActor::Player,
+            action,
+            wall,
+            &[],
+            Some("Lobo".to_owned()),
+            body,
+        )
+    }
+
     #[test]
     fn the_reach_is_asked_only_after_the_engine_accepts() {
-        // a peça de jogador, sem alcançar nada: na porta secreta escondida e no muro comum, a mesma recusa do motor
-        // (o alcance nem é perguntado); só na porta que ela conhece sai "não alcança"
         let mut s = scene(&arts(16)).expect("a sala abre");
-        let name = s.pieces[0].name.clone();
-        let mut asked = 0;
-        let mut try_at = |s: &mut Scene, wall: usize| {
-            let d = doors(s);
-            let action = d.click_action(wall).expect("não é janela");
-            d.attempt(
-                DoorActor::Player,
-                action,
-                wall,
-                &[],
-                Some(name.clone()),
-                || {
-                    asked += 1;
-                    false
-                },
-            )
-        };
-        let secret = try_at(&mut s, SECRET);
-        let wall = try_at(&mut s, 0);
-        let door = try_at(&mut s, DOOR);
+        let not_here = Err(door_view::Refused::Door(DoorRefusal::NotAnOpening));
+        // a peça encostada no sul da porta secreta (300 a 500, y 700) e do muro 0 (0 a 300): ao alcance dos dois, a
+        // porta secreta escondida dá a mesma recusa do muro comum
+        let near = body_at(300, 790);
+        let secret = player_try(&mut s, SECRET, near);
+        let wall = player_try(&mut s, 0, near);
+        assert_eq!(secret, not_here);
+        assert_eq!(secret, wall, "ao alcance, igual ao muro");
+        // longe dos dois (no canto sudeste): a mesma recusa, e não a de alcance, que denunciaria a porta
+        let far = body_at(1900, 1400);
+        let secret_far = player_try(&mut s, SECRET, far);
+        let wall_far = player_try(&mut s, 0, far);
+        assert_eq!(secret_far, not_here);
+        assert_eq!(secret_far, wall_far, "fora de alcance, igual ao muro");
         assert_eq!(
-            secret,
-            Err(door_view::Refused::Door(DoorRefusal::NotAnOpening))
+            door_view::refusal_text(Some("Lobo"), secret_far.expect_err("recusa")),
+            door_view::refusal_text(Some("Lobo"), wall_far.expect_err("recusa"))
         );
-        assert_eq!(secret, wall);
-        assert_eq!(
-            door_view::refusal_text(Some(&name), secret.expect_err("recusa")),
-            door_view::refusal_text(Some(&name), wall.expect_err("recusa"))
-        );
+        // sem peça escolhida: também a recusa do muro antes de qualquer outra
+        assert_eq!(player_try(&mut s, SECRET, None), not_here);
+        assert_eq!(player_try(&mut s, 0, None), not_here);
+        // a porta 9 (800 a 1000, y 700), que o jogador conhece: longe, não alcança; sem peça, não age; nada muda
+        let door = player_try(&mut s, DOOR, far);
         assert_eq!(door, Err(door_view::Refused::Reach));
         assert_eq!(
-            door_view::refusal_text(Some(&name), door.expect_err("recusa")),
-            format!("{name}: a peça não alcança a porta.")
+            door_view::refusal_text(Some("Lobo"), door.expect_err("recusa")),
+            "Lobo: a peça não alcança a porta."
         );
-        assert_eq!(asked, 1, "o alcance só foi perguntado na porta 9");
+        assert_eq!(
+            player_try(&mut s, DOOR, None),
+            Err(door_view::Refused::NoPiece)
+        );
         assert!(
             doors(&mut s).at(DOOR).expect("porta").is_open(),
             "nada mudou"
         );
+        // ao alcance, fecha
+        let shut = player_try(&mut s, DOOR, body_at(900, 790)).expect("ao alcance, fecha");
+        assert_eq!(shut.action, DoorAction::Close);
+        assert!(!doors(&mut s).at(DOOR).expect("porta").is_open());
         // o Mestre pelo controle não tem alcance
         let d = doors(&mut s);
         assert!(
-            d.attempt(
-                DoorActor::Master,
-                DoorAction::Close,
-                DOOR,
-                &[],
-                None,
-                || false
-            )
-            .is_ok()
+            d.attempt(DoorActor::Master, DoorAction::Open, DOOR, &[], None, None)
+                .is_ok()
+        );
+    }
+
+    type PlayerView = (
+        Vec<(usize, door_view::Door)>,
+        Option<(usize, usize)>,
+        Vec<(Point, Point)>,
+        Vec<Look>,
+        Vec<bool>,
+    );
+
+    /// O que a vista do jogador mostra: as aberturas do estado da P2, os muros, o que barra, o desenho de cada muro
+    /// da cena e a visão numa grade de pontos.
+    fn player_view(s: &mut Scene) -> PlayerView {
+        doors(s).set_as_player(true);
+        let d = s.doors.as_ref().expect("portas");
+        // o desenho de cada muro da cena, fora a linha do meio a oeste da porta 9 (y 700, x até 800), que a versão
+        // dos jogadores junta num muro só: ali, tudo pedra
+        let on_line = |w: &Wall| w.a.1 == 7.0 && w.b.1 == 7.0 && w.a.0.max(w.b.0) <= 8.0;
+        assert!(
+            (0..s.walls.len())
+                .filter(|&i| on_line(&s.walls[i]))
+                .all(|i| s.look(i) == Look::Stone),
+            "a linha a oeste da porta 9 é pedra"
+        );
+        let looks = (0..s.walls.len())
+            .filter(|&i| !on_line(&s.walls[i]))
+            .map(|i| s.look(i))
+            .collect();
+        let sight = d.sight();
+        let points: Vec<Point> = (0..=10)
+            .flat_map(|i| (0..=7).map(move |j| p(i * 200, j * 200 + 50)))
+            .collect();
+        let clear = points
+            .iter()
+            .flat_map(|&a| points.iter().map(move |&b| (a, b)))
+            .map(|(a, b)| sight.clear(a, b))
+            .collect();
+        (
+            d.shown(),
+            d.player_walls(),
+            d.path_walls().iter().map(|w| (w.a(), w.b())).collect(),
+            looks,
+            clear,
+        )
+    }
+
+    #[test]
+    fn the_hidden_secret_door_looks_like_a_plain_wall_to_the_player() {
+        // o canário na tela: a sala com a porta secreta escondida e a mesma sala com aquele trecho de muro comum (o
+        // muro do meio a oeste da porta 9 inteiro, como a versão dos jogadores o junta) dão ao jogador a mesma vista,
+        // depois da mesma recusa no mesmo trecho
+        let mut plain = MAP_JSON.replace(
+            r#"{ "de": [0, 700], "ate": [300, 700], "espessura": 20, "tapa": true }"#,
+            r#"{ "de": [0, 700], "ate": [800, 700], "espessura": 20, "tapa": true }"#,
+        );
+        for gone in [
+            r#",
+    { "de": [300, 700], "ate": [500, 700], "espessura": 20, "tipo": "porta", "estado": "fechada", "secreta": true, "quem_abre": "mestre" }"#,
+            r#",
+    { "de": [500, 700], "ate": [800, 700], "espessura": 20, "tapa": true }"#,
+        ] {
+            assert!(plain.contains(gone), "{gone}");
+            plain = plain.replace(gone, "");
+        }
+        let mut secret = scene(&arts(16)).expect("a sala abre");
+        let mut wall = from_json(&plain, &arts(16)).expect("a sala sem a porta secreta");
+        let near = body_at(400, 790);
+        let tried = (
+            player_try(&mut secret, SECRET, near),
+            player_try(&mut wall, SECRET, near),
+        );
+        assert_eq!(tried.0, tried.1);
+        assert_eq!(player_view(&mut secret), player_view(&mut wall));
+        // e o registro do jogador: a recusa, letra por letra
+        assert_eq!(
+            door_view::refusal_text(Some("Lobo"), tried.0.expect_err("recusa")),
+            door_view::refusal_text(Some("Lobo"), tried.1.expect_err("recusa"))
         );
     }
 }

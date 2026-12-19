@@ -5997,7 +5997,7 @@ async function checkGridHeight(s, sel, { point, hover, click, ruler, say, STATE,
  * secreta 10 (só o Mestre). Sem peça escolhida, age o Mestre: o clique na porta abre e fecha pelo motor, as listas
  * são refeitas uma vez por clique e cada mudança entra no registro; a janela não abre; o clique no muro comum é
  * recusado com a frase do motor. Com a peça 0 (do jogador) escolhida, a porta secreta escondida dá a mesma recusa
- * do muro 0, letra por letra. "Ver como jogador" usa o mapa dos jogadores: a secreta não abre nem aparece (nem no
+ * do muro 0, letra por letra, e a porta 9, longe dela, a recusa do alcance de toque. "Ver como jogador" usa o mapa dos jogadores: a secreta não abre nem aparece (nem no
  * registro), a recusa é a do muro, e o Revelar fica desligado. Revelar arma o próximo clique: na porta 9, a
  * recusa "esta não é secreta"; na 10, a revelação (fica por último: não se desfaz).
  */
@@ -6047,6 +6047,11 @@ async function checkGridDoors({ point, click, say, STATE, page, pick }) {
     const secretText = await log();
     const after = await page.eval(STATE);
     if (!wallText.endsWith(': aqui não há porta nem janela.') || secretText !== wallText || after.portas_mudancas !== reopened.portas_mudancas || doorsOf(after) !== start) say(`a peça do jogador na porta secreta devia ter a recusa do muro, idêntica: ${JSON.stringify({ muro: wallText, secreta: secretText, portas: after.portas })}`);
+    // a porta 9 fica a uns 3 m da peça 0: fora do alcance de toque, a recusa diz isso, e nada muda
+    const far = await at(9);
+    if (far) await click(far);
+    const farState = await page.eval(STATE);
+    if (!(await log()).endsWith(': a peça não alcança a porta.') || farState.portas_mudancas !== reopened.portas_mudancas || doorsOf(farState) !== start) say(`a peça 0 longe da porta 9 devia ser recusada pelo alcance: ${JSON.stringify({ registro: await log(), portas: farState.portas })}`);
     const me = await point('centelhaGrid.peca(0)');
     if (me) await click(me);
     if ((await page.eval(STATE)).selecionada !== null) say('não deu para soltar a peça 0');
