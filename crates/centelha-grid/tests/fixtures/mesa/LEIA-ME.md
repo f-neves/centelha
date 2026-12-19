@@ -23,7 +23,8 @@ Cada `.json` é o texto exato que o motor escreve, numa linha só e sem quebra n
   - `desfazer`: `papel`, `base_passo`, `evento` (o `seq` a desfazer) e `resposta`. O `base` é o instantâneo da resposta do passo `base_passo`, e o histórico é a lista dos eventos das respostas depois dele, em ordem;
   - `refazer`: `base_passo` e `resposta`, com o histórico da mesma forma, até o passo de antes;
   - `aplicar`: `instantaneo_passo`, `evento` e `resposta`.
-- `recusas/`: as leituras recusadas, todas pela chamada `intencao` contra o instantâneo da resposta do passo 04 do cenário. Cada uma traz o `papel`, o texto exato da intenção (`intencao_texto`) e `espacos_no_fim`: quantos espaços acrescentar ao texto antes de chamar, que é o caso acima do teto.
+- `aceitas/`: as grafias que a versão 1 aceita, cada uma com o `texto` dado e o `canonico` que o motor escreve depois de ler: dois eventos da partida como o `jsonb` do Postgres os devolve (outra ordem de chaves, com espaço) e uma intenção escrita à mão, com quebras de linha e tabulação, que dá a mesma resposta da canônica (contra o instantâneo do passo 04, como `jogador:7`).
+- `recusas/`: as leituras recusadas, todas pela chamada `intencao` contra o instantâneo da resposta do passo 04 do cenário. Cada uma traz o `papel`, o texto exato da intenção (`intencao_texto`) e `espacos_no_fim`: quantos espaços acrescentar ao texto antes de chamar, que é o caso acima do teto. Entre elas, as grafias que a versão 1 recusa: o `-0`, o BOM (o `bom.json` tem o caractere U+FEFF de verdade no começo do `intencao_texto`), o `\u` sem precisão e o `\/`. Os dois `escape-*-lido` mostram o contrário: o `\n` e o `\u000a` são lidos, e a recusa é a da palavra (`valor desconhecido em tipo`), não a do JSON.
 
 O cenário mostra o que o servidor precisa ver:
 - a recusa da peça de outro e a da peça que não existe são iguais (passos 08 e 09);

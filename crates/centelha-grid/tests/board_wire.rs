@@ -350,7 +350,7 @@ fn the_strict_reading() {
         assert_eq!(event_from_json(text).err(), Some(*want), "{text}");
     }
     // a ordem e o espaço não importam na leitura
-    let loose = "\u{feff} { \"peca\" : 3 ,\n\"tipo\":\"tirar\", \"v\" : 1 } ";
+    let loose = " { \"peca\" : 3 ,\n\"tipo\":\"tirar\", \"v\" : 1 } ";
     assert_eq!(intent_from_json(loose), Ok(Intent::Remove { piece: 3 }));
 }
 
@@ -912,4 +912,72 @@ fn the_round_trip_of_every_variant() {
         let text = wire::intent_to_json(&i).unwrap_or_else(|why| bad(&format!("{why}")));
         assert_eq!(intent_from_json(&text), Ok(i), "{text}");
     }
+}
+
+/// Os tetos fixados: mudar um deles é decisão, não acidente.
+#[test]
+fn the_limits_are_fixed() {
+    assert_eq!(MAX_LOG_EVENTS, 100_000);
+    assert_eq!(MAX_LOG_BYTES, 16 * 1024 * 1024);
+    assert_eq!(MAX_LOG_BYTES, 16_777_216);
+    assert_eq!(MAX_JSON_BYTES, 256 * 1024);
+    assert_eq!(MAX_JSON_BYTES, 262_144);
+    assert_eq!(MAX_SAFE, 9_007_199_254_740_991);
+    assert_eq!(MAX_SAFE, (1_u64 << 53) - 1);
+}
+
+/// As grafias que a versão 1 lê: a ordem dos campos, o espaço entre os tokens e os escapes precisos, sim; o
+/// `-0`, o BOM, o `\u` sem precisão e o `\/`, não.
+#[test]
+fn the_spellings() {
+    let canonical = r#"{"v":1,"tipo":"virar","peca":3,"direcao":[-1,0]}"#;
+    let want = intent_from_json(canonical).unwrap_or_else(|e| bad(&format!("{e}")));
+    for ok in [
+        "{\"direcao\": [-1, 0], \"peca\": 3, \"tipo\": \"virar\", \"v\": 1}",
+        "\n\t{ \"v\":1 ,\r\n \"tipo\" :\"virar\",\"peca\":3,\"direcao\":[ -1 ,0 ] }\n",
+    ] {
+        assert_eq!(intent_from_json(ok).as_ref(), Ok(&want), "{ok:?}");
+        assert_eq!(wire::intent_to_json(&want).as_deref(), Ok(canonical));
+    }
+    // o escape curto e o \u00XX de controle são lidos: a recusa é a da palavra
+    for read in [
+        r#"{"v":1,"tipo":"vir\nar","peca":3,"direcao":[-1,0]}"#,
+        r#"{"v":1,"tipo":"vir\u000aar","peca":3,"direcao":[-1,0]}"#,
+        r#"{"v":1,"tipo":"vir\tar","peca":3,"direcao":[-1,0]}"#,
+        r#"{"v":1,"tipo":"vir\"ar","peca":3,"direcao":[-1,0]}"#,
+        r#"{"v":1,"tipo":"vir\\ar","peca":3,"direcao":[-1,0]}"#,
+    ] {
+        assert_eq!(
+            intent_from_json(read),
+            Err(WireError::BadValue("tipo")),
+            "{read}"
+        );
+    }
+    for (bad, at) in [
+        (r#"{"v":1,"tipo":"virar","peca":3,"direcao":[-0,1]}"#, 42),
+        (
+            "\u{feff}{\"v\":1,\"tipo\":\"virar\",\"peca\":3,\"direcao\":[-1,0]}",
+            0,
+        ),
+        (
+            r#"{"v":1,"tipo":"\u0076irar","peca":3,"direcao":[-1,0]}"#,
+            15,
+        ),
+        (r#"{"v":1,"tipo":"vi\/rar","peca":3,"direcao":[-1,0]}"#, 18),
+    ] {
+        assert_eq!(
+            intent_from_json(bad),
+            Err(WireError::Syntax { at }),
+            "{bad}"
+        );
+    }
+    // na lista do histórico também
+    assert_eq!(
+        log_from_json("\u{feff}[]"),
+        Err(WireError::Syntax { at: 0 })
+    );
+    assert_eq!(
+        log_from_json(r#"[{"v":1,"seq":1,"tipo":"retirada","peca":-0}]"#),
+        Err(WireError::Syntax { at: 41 })
+    );
 }

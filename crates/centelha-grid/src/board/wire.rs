@@ -4,8 +4,13 @@
 //! A leitura é estrita: campo a mais, campo faltando, campo repetido, tipo desconhecido, versão diferente de 1,
 //! número com fração ou expoente, número fora da faixa do campo ou acima de 2^53 − 1 em módulo (o maior inteiro
 //! que o `JSON.parse` lê sem perder), e texto acima do teto ([`MAX_JSON_BYTES`] por evento ou intenção,
-//! [`MAX_LOG_BYTES`] e [`MAX_LOG_EVENTS`] na lista do histórico) dão [`WireError`]. A ordem dos campos e o
-//! espaço entre eles não importam na leitura.
+//! [`MAX_LOG_BYTES`] e [`MAX_LOG_EVENTS`] na lista do histórico) dão [`WireError`].
+//!
+//! As grafias que a versão 1 lê, para sempre (o `jsonb` do Postgres reordena, espaça e devolve os escapes curtos):
+//! - aceita os campos em qualquer ordem, o espaço em branco entre os tokens e o escape só onde ele é preciso:
+//!   `\"`, `\\` e os de controle, nas formas curtas (`\n`, `\t`, `\r`, `\b`, `\f`) e em `\u00XX`;
+//! - recusa o `-0`, o BOM, o `\u` de caractere que não precisa de escape (como `\u0074`) e o `\/`
+//!   (`WireError::Syntax`).
 //!
 //! A escrita é canônica: os campos na ordem do formato, sem espaço, os números em decimal e o texto com o escape
 //! mínimo. O mesmo evento dá sempre os mesmos bytes, e um evento lido e escrito de novo dá o texto lido, se ele
@@ -1230,7 +1235,7 @@ fn read_tick(f: &Fields<'_>) -> Result<EventKind, WireError> {
 
 /// Lê um evento, com até [`MAX_JSON_BYTES`].
 pub fn event_from_json(text: &str) -> Result<Event, WireError> {
-    event_from(&json::parse(text, MAX_JSON_BYTES)?)
+    event_from(&json::parse_strict(text, MAX_JSON_BYTES)?)
 }
 
 /// Lê a lista do histórico, evento por evento (cada um sai do JSON antes do seguinte): até
@@ -1273,7 +1278,7 @@ const INTENT_NAMES: [&str; 18] = [
 
 /// Lê uma intenção, com até [`MAX_JSON_BYTES`].
 pub fn intent_from_json(text: &str) -> Result<Intent, WireError> {
-    let v = json::parse(text, MAX_JSON_BYTES)?;
+    let v = json::parse_strict(text, MAX_JSON_BYTES)?;
     let name = head(&v, "intencao", &INTENT_NAMES)?;
     let keys: &[&str] = match name {
         "por" => &["peca", "corpo"],

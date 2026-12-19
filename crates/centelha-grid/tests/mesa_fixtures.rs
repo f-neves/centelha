@@ -820,6 +820,50 @@ fn refusals(s: &Scene) -> BTreeMap<String, String> {
             0,
             "pede_historico",
         ),
+        // as grafias que a versão 1 recusa (ADR 0017, item 5)
+        (
+            "menos-zero",
+            "mestre",
+            r#"{"v":1,"tipo":"tirar","peca":-0}"#.into(),
+            0,
+            "json_invalido",
+        ),
+        (
+            "bom",
+            "mestre",
+            "\u{feff}{\"v\":1,\"tipo\":\"tirar\",\"peca\":1}".into(),
+            0,
+            "json_invalido",
+        ),
+        (
+            "escape-desnecessario",
+            "mestre",
+            r#"{"v":1,"tipo":"\u0074irar","peca":1}"#.into(),
+            0,
+            "json_invalido",
+        ),
+        (
+            "barra-escapada",
+            "mestre",
+            r#"{"v":1,"tipo":"tirar\/","peca":1}"#.into(),
+            0,
+            "json_invalido",
+        ),
+        // o escape curto e o \u00XX de controle são lidos: a recusa é a da palavra, não a do JSON
+        (
+            "escape-curto-lido",
+            "mestre",
+            r#"{"v":1,"tipo":"tira\nr","peca":1}"#.into(),
+            0,
+            "json_invalido",
+        ),
+        (
+            "escape-de-controle-lido",
+            "mestre",
+            r#"{"v":1,"tipo":"tira\u000ar","peca":1}"#.into(),
+            0,
+            "json_invalido",
+        ),
     ];
     let mut files = BTreeMap::new();
     for (name, role, it, pad, code) in cases {
@@ -839,6 +883,80 @@ fn refusals(s: &Scene) -> BTreeMap<String, String> {
             ),
         );
     }
+    files
+}
+
+/// O texto como o `jsonb` do Postgres o devolve: as chaves em ordem de tamanho e depois de bytes, com `", "` e
+/// `": "` entre os tokens.
+fn jsonb(v: &Value) -> String {
+    match v {
+        Value::Object(o) => {
+            let mut keys: Vec<&String> = o.keys().collect();
+            keys.sort_by(|a, b| a.len().cmp(&b.len()).then(a.cmp(b)));
+            let items: Vec<String> = keys
+                .iter()
+                .map(|k| {
+                    format!(
+                        "{}: {}",
+                        text(&Value::String((*k).clone())),
+                        jsonb(&o[k.as_str()])
+                    )
+                })
+                .collect();
+            format!("{{{}}}", items.join(", "))
+        }
+        Value::Array(a) => format!("[{}]", a.iter().map(jsonb).collect::<Vec<_>>().join(", ")),
+        other => text(other),
+    }
+}
+
+/// As grafias que a versão 1 aceita: o texto como o `jsonb` devolve (outra ordem, com espaço) e um escrito à mão,
+/// com quebras de linha e tabulação entre os tokens. Cada um sai canônico.
+fn accepted(s: &Scene) -> BTreeMap<String, String> {
+    let mut files = BTreeMap::new();
+    let mut put =
+        |name: &str, what: &str, given: String, canonical: String, reply: Option<String>| {
+            let mut body = format!(
+                r#"{{"leitura":"{what}","texto":{},"canonico":{}"#,
+                text(&Value::String(given)),
+                text(&Value::String(canonical))
+            );
+            if let Some(r) = reply {
+                body.push_str(&format!(r#","papel":"jogador:7","resposta":{r}"#));
+            }
+            body.push('}');
+            files.insert(format!("aceitas/{name}.json"), body);
+        };
+    // os eventos da partida, do jeito que o banco devolve
+    for (name, step) in [
+        ("evento-tick-do-jsonb", 17),
+        ("evento-colocada-do-jsonb", 2),
+    ] {
+        let canonical = s.events[step][0].clone();
+        let given = jsonb(&json(&canonical));
+        assert_ne!(given, canonical);
+        let e = event_from_json(&given).unwrap_or_else(|why| bad(&format!("{why}")));
+        assert_eq!(event_to_json(&e).as_deref(), Ok(canonical.as_str()));
+        put(name, "evento", given, canonical, None);
+    }
+    // a intenção escrita à mão, com o mesmo resultado da canônica, contra o instantâneo do passo 4
+    let given = "{\n\t\"visto\" : [300, 200],\r\n\t\"rota\": [ [300,200] , [440,450] ],\n  \"peca\":1, \"tipo\" : \"mover\", \"v\":1\n}\n".to_string();
+    let i = intent_from_json(&given).unwrap_or_else(|why| bad(&format!("{why}")));
+    let canonical = intent_to_json(&i).unwrap_or_else(|why| bad(&format!("{why}")));
+    let base = &s.snapshots[4];
+    let reply = wire::intent(base, &s.map_json, "jogador:7", &given);
+    assert_eq!(
+        reply,
+        wire::intent(base, &s.map_json, "jogador:7", &canonical)
+    );
+    assert!(json(&reply).get("eventos").is_some(), "{reply}");
+    put(
+        "intencao-com-espacos",
+        "intencao",
+        given,
+        canonical,
+        Some(reply),
+    );
     files
 }
 
@@ -865,6 +983,7 @@ fn all_files() -> BTreeMap<String, String> {
     }
     let s = scenario(&map_json);
     files.extend(refusals(&s));
+    files.extend(accepted(&s));
     files.extend(s.files);
     files
 }

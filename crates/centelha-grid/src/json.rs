@@ -62,6 +62,8 @@ struct Reader<'a> {
     text: &'a str,
     bytes: &'a [u8],
     at: usize,
+    /// A leitura da mesa: recusa o `-0`, o `\/` e o `\u` de caractere que não precisa de escape ([`parse_strict`]).
+    strict: bool,
 }
 
 impl Reader<'_> {
@@ -132,6 +134,11 @@ impl Reader<'_> {
         if n == 0 || (first == Some(b'0') && n > 1) {
             return Err(self.syntax());
         }
+        // na leitura estrita, o zero não tem sinal: `-0` daria outro texto para o mesmo número
+        if self.strict && self.at - start == 2 && first == Some(b'0') {
+            self.at = start;
+            return Err(self.syntax());
+        }
         if matches!(self.peek(), Some(b'.' | b'e' | b'E')) {
             return Err(JsonError::NotInteger);
         }
@@ -175,7 +182,7 @@ impl Reader<'_> {
                     let c = match self.peek() {
                         Some(b'"') => '"',
                         Some(b'\\') => '\\',
-                        Some(b'/') => '/',
+                        Some(b'/') if !self.strict => '/',
                         Some(b'b') => '\u{8}',
                         Some(b'f') => '\u{c}',
                         Some(b'n') => '\n',
@@ -184,6 +191,11 @@ impl Reader<'_> {
                         Some(b'u') => {
                             self.at += 1;
                             let hi = self.hex4()?;
+                            // na leitura estrita, o `\u` só escreve um caractere de controle
+                            if self.strict && hi >= 0x20 {
+                                self.at -= 6;
+                                return Err(self.syntax());
+                            }
                             let code = if (0xD800..0xDC00).contains(&hi) {
                                 // metade alta: a baixa vem logo depois, também escapada
                                 self.expect(b'\\')?;
@@ -271,18 +283,38 @@ impl Reader<'_> {
     }
 }
 
-/// Lê o texto inteiro como um valor só de JSON, com até `max` bytes.
+/// Lê o texto inteiro como um valor só de JSON, com até `max` bytes (a leitura do mapa).
 pub(crate) fn parse(text: &str, max: usize) -> Result<Json, JsonError> {
-    if text.len() > max {
-        return Err(JsonError::TooLarge);
-    }
-    // o BOM do começo (alguns editores gravam) é pulado; as posições dos erros contam com ele
-    let at = if text.starts_with('\u{feff}') { 3 } else { 0 };
-    let mut r = Reader {
+    read(text, max, false)
+}
+
+/// Como [`parse`], na leitura estrita da mesa (ADR 0017, item 5): além do JSON, recusa o BOM, o `-0`, o `\/` e o
+/// `\u` de caractere que não é de controle. Aceita a ordem dos campos, o espaço entre os tokens e os escapes
+/// precisos: `\"`, `\\`, os curtos de controle (`\n`, `\t`, `\r`, `\b`, `\f`) e o `\u00XX` de controle.
+pub(crate) fn parse_strict(text: &str, max: usize) -> Result<Json, JsonError> {
+    read(text, max, true)
+}
+
+fn reader(text: &str, strict: bool) -> Reader<'_> {
+    // o BOM do começo (alguns editores gravam) é pulado na leitura do mapa; as posições dos erros contam com ele
+    let at = if !strict && text.starts_with('\u{feff}') {
+        3
+    } else {
+        0
+    };
+    Reader {
         text,
         bytes: text.as_bytes(),
         at,
-    };
+        strict,
+    }
+}
+
+fn read(text: &str, max: usize, strict: bool) -> Result<Json, JsonError> {
+    if text.len() > max {
+        return Err(JsonError::TooLarge);
+    }
+    let mut r = reader(text, strict);
     let v = r.value(0)?;
     r.skip_space();
     if r.at == r.bytes.len() {
@@ -292,8 +324,9 @@ pub(crate) fn parse(text: &str, max: usize) -> Result<Json, JsonError> {
     }
 }
 
-/// Lê o texto como uma lista de JSON, item por item, com até `max` bytes: `f` recebe cada item e o tamanho dele
-/// em bytes, e o item sai da memória antes de o seguinte ser lido. Nada é reservado pela contagem de itens.
+/// Lê o texto como uma lista de JSON, item por item, com até `max` bytes, na leitura estrita ([`parse_strict`]):
+/// `f` recebe cada item e o tamanho dele em bytes, e o item sai da memória antes de o seguinte ser lido. Nada é
+/// reservado pela contagem de itens.
 pub(crate) fn each<E: From<JsonError>>(
     text: &str,
     max: usize,
@@ -302,12 +335,7 @@ pub(crate) fn each<E: From<JsonError>>(
     if text.len() > max {
         return Err(JsonError::TooLarge.into());
     }
-    let at = if text.starts_with('\u{feff}') { 3 } else { 0 };
-    let mut r = Reader {
-        text,
-        bytes: text.as_bytes(),
-        at,
-    };
+    let mut r = reader(text, true);
     r.skip_space();
     r.expect(b'[')?;
     r.skip_space();
@@ -464,8 +492,18 @@ mod tests {
             ])
         );
         assert_eq!(read("[]", MAX), Ok(Vec::new()));
-        assert_eq!(read("\u{feff}[ ]", MAX), Ok(Vec::new()));
-        for bad in ["", "1", "{}", "[1,]", "[1 2]", "[1] 2", "[", "[1"] {
+        for bad in [
+            "",
+            "1",
+            "{}",
+            "[1,]",
+            "[1 2]",
+            "[1] 2",
+            "[",
+            "[1",
+            "\u{feff}[ ]",
+            "[-0]",
+        ] {
             assert!(
                 matches!(read(bad, MAX), Err(JsonError::Syntax { .. })),
                 "{bad:?}"
@@ -489,6 +527,40 @@ mod tests {
             }
         });
         assert_eq!((stop, seen), (Err(JsonError::TooManyFields), 2));
+    }
+
+    /// A leitura estrita: o que a mesa aceita e o que recusa, além do JSON (o mapa continua lendo tudo isso).
+    #[test]
+    fn the_strict_reading() {
+        let strict = |s: &str| super::parse_strict(s, MAX);
+        for ok in [
+            " { \"b\" :\t[1 ,-2],\n\r\"a\":0 } ",
+            r#""a\"b\\c\n\t\r\b\f\u0001\u001F\u001f""#,
+            "-1",
+            "0",
+            "[0,-10]",
+        ] {
+            assert!(strict(ok).is_ok(), "{ok:?}");
+            assert_eq!(strict(ok), parse(ok), "{ok:?}");
+        }
+        assert_eq!(strict(r#""\n\u000a""#), Ok(Json::Str("\n\n".to_string())));
+        for (bad, at) in [
+            ("\u{feff}[1]", 0),
+            ("-0", 0),
+            ("[1,-0]", 3),
+            (r#""a\/b""#, 3),
+            (r#""\u0074""#, 1),
+            (r#""\u0020""#, 1),
+            (r#""x\u00e7""#, 2),
+            (r#""\ud83d\ude00""#, 1),
+            (r#""\u0022""#, 1),
+            (r#""\u005c""#, 1),
+        ] {
+            assert_eq!(strict(bad), Err(JsonError::Syntax { at }), "{bad:?}");
+            assert!(parse(bad).is_ok(), "o mapa lê {bad:?}");
+        }
+        // o -0 do mapa continua o zero
+        assert_eq!(parse("-0"), Ok(Json::Int(0)));
     }
 
     fn text_of_three() -> &'static str {
