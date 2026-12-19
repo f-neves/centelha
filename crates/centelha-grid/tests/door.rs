@@ -1,12 +1,12 @@
 //! A porta em jogo (CB12): abrir, fechar e revelar, com a porta secreta aberta à vista ("Porta secreta aberta à
 //! vista (19/12/2026)", na DECISOES), o `quem_abre`, o mapa dos jogadores sem vazar as outras secretas e o hash.
 
-use centelha_grid::Point;
 use centelha_grid::compiled::{Audience, Compiled};
 use centelha_grid::door::{DoorAction, DoorActor, DoorRefusal, Doors, sees_opening};
 use centelha_grid::hash::Canonical;
-use centelha_grid::map::{DoorState, Map};
+use centelha_grid::map::{DoorState, Map, MapError};
 use centelha_grid::sight::Viewer;
+use centelha_grid::{GridError, Point};
 
 #[allow(clippy::panic)]
 fn bad<T>(what: &str) -> T {
@@ -221,13 +221,13 @@ fn who_opens() {
             DoorActor::Player,
             DoorAction::Open,
             1,
-            DoorRefusal::UnknownToPlayers,
+            DoorRefusal::NotAnOpening,
         ),
         (
             DoorActor::Player,
             DoorAction::Open,
             4,
-            DoorRefusal::UnknownToPlayers,
+            DoorRefusal::NotAnOpening,
         ),
         (
             DoorActor::Player,
@@ -268,10 +268,20 @@ fn who_opens() {
         );
         assert_eq!(d, before);
     }
-    assert_eq!(
-        DoorRefusal::UnknownToPlayers.text(),
-        DoorRefusal::NotAnOpening.text()
-    );
+    // a recusa ao jogador na secreta não revelada é a do muro comum, inteira: a variante, o Debug e a frase
+    for action in [DoorAction::Open, DoorAction::Close, DoorAction::Reveal] {
+        let wall = d.apply(&m, DoorActor::Player, action, 0, &[near()]);
+        for secret in [1, 4] {
+            let got = d.apply(&m, DoorActor::Player, action, secret, &[near()]);
+            assert_eq!(got, wall, "{action:?} {secret}");
+            assert_eq!(format!("{got:?}"), format!("{wall:?}"));
+            assert_eq!(
+                got.err().map(DoorRefusal::text),
+                wall.err().map(DoorRefusal::text)
+            );
+        }
+        assert_eq!(d, before);
+    }
     assert_eq!(DoorRefusal::MasterOpens.text(), "só o Mestre abre esta");
     let taken = [
         (DoorActor::Player, DoorAction::Close, 6),
@@ -466,4 +476,78 @@ fn the_view_uses_the_doors_as_they_are() {
         Ok(true)
     );
     assert_eq!(d.get(4).map(|n| n.revealed), Some(false));
+}
+
+/// As bordas do eixo: quem vê só o ponto de 1/8 (ou só o de 7/8) do trecho, por uma fresta, revela; quem vê só a
+/// ponta exata do trecho, numa porta sem parede daquele lado, não revela, porque as pontas ficam de fora.
+#[test]
+fn the_ends_of_the_axis() {
+    let wall_with_door = r#"{"de": [0, 500], "ate": [400, 500], "espessura": 20, "tapa": true},
+        {"de": [400, 500], "ate": [600, 500], "espessura": 20, "tipo": "porta", "estado": "fechada",
+        "secreta": true, "quem_abre": "mestre"},
+        {"de": [600, 500], "ate": [1000, 500], "espessura": 20, "tapa": true}"#;
+    // a fresta de 410 a 440 deixa ver só o (425, 500); a de 560 a 590, só o (575, 500)
+    for (left, right, x) in [(405, 445, 425), (555, 595, 575)] {
+        let m = map_of(&format!(
+            r#"{wall_with_door},
+            {{"de": [0, 600], "ate": [{left}, 600], "espessura": 10, "tapa": true}},
+            {{"de": [{right}, 600], "ate": [1000, 600], "espessura": 10, "tapa": true}}"#
+        ));
+        let mut d = Doors::new(&m);
+        assert_eq!(
+            d.apply(
+                &m,
+                DoorActor::Master,
+                DoorAction::Open,
+                1,
+                &[player(x, 900)]
+            ),
+            Ok(true),
+            "{x}"
+        );
+    }
+    // a porta sem parede à esquerda, e a fresta de 390 a 410 que deixa ver só a ponta (400, 500)
+    let m = map_of(
+        r#"{"de": [400, 500], "ate": [600, 500], "espessura": 20, "tipo": "porta", "estado": "fechada",
+        "secreta": true, "quem_abre": "mestre"},
+        {"de": [600, 500], "ate": [1000, 500], "espessura": 20, "tapa": true},
+        {"de": [0, 600], "ate": [385, 600], "espessura": 10, "tapa": true},
+        {"de": [415, 600], "ate": [1000, 600], "espessura": 10, "tapa": true}"#,
+    );
+    let mut d = Doors::new(&m);
+    assert_eq!(
+        d.apply(
+            &m,
+            DoorActor::Master,
+            DoorAction::Open,
+            0,
+            &[player(400, 900)]
+        ),
+        Ok(false)
+    );
+    // a mesma porta, vista de frente pelo meio, revela: a fresta é que tapava
+    let mut d = Doors::new(&m);
+    assert_eq!(
+        d.apply(
+            &m,
+            DoorActor::Master,
+            DoorAction::Open,
+            0,
+            &[player(500, 550)]
+        ),
+        Ok(true)
+    );
+}
+
+/// A janela não é secreta: o mapa recusa a janela secreta, e por isso só a porta secreta se revela (leitura).
+#[test]
+fn there_is_no_secret_window() {
+    let text = r#"{"version": 4, "nome": "m", "fonte": "Centelha", "licenca": "x", "largura": 1000,
+        "altura": 1000, "regioes": [{"tipo": "piso", "pontos": [[0, 0], [1000, 0], [1000, 1000], [0, 1000]]}],
+        "muros": [{"de": [400, 500], "ate": [600, 500], "espessura": 20, "tipo": "janela", "estado": "fechada",
+        "secreta": true, "quem_abre": "mestre"}], "beiras": []}"#;
+    assert!(matches!(
+        Map::from_json(text),
+        Err(GridError::Map(MapError::SecretOpening))
+    ));
 }
