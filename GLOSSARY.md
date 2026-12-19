@@ -99,6 +99,7 @@ Estado: **aprovado em 25/11/2026; é regra.** Identificador de termo do jogo sai
 | fator do Tamanho (na queda) | `size_factor` / `size_damage` | | Minúsculo 0, Miúdo ¼, Pequeno ½, Médio ou maior 1, nos dados e no fixo, para baixo (R77) |
 | tempo da queda | `air_ticks`, `recovery_ticks`, `interrupts`, `recovery_limits` | | os Ticks no ar, a Recuperação e a ação interrompida, pela altura inteira e pelo Tamanho (GitLab 191 e 200) |
 | a queda (o resultado) / Caído | `Fall` / `prone` | | `fall`: a altura que sobrou, o dano bruto e Caído (houve dano antes da Absorção) |
+| mapa por partes (o editor monta o mapa) | `Map::from_parts`, `Parts` (`RegionPart`, `WallPart`, `OpeningPart`), `Map::parts` | | sai sempre na versão 4, com as conferências da leitura do `mapa.json` |
 | teto da queda | `FALL_DAMAGE_CEILING` | | o "teto em 355" do livro |
 | altura da queda | `fall_height` | | só a medida; o dano é do motor de regras |
 | apoio (bípede, quadrúpede, outro) | `Support` (`Biped`, `Quadruped`, `Other`) | | `corpo.apoio` da ficha de criatura |
