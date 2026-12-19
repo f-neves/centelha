@@ -3705,6 +3705,8 @@ async function bestiaryShift(page, ready, label) {
   const ok = await page.waitFor(`(${ready}) && document.fonts.status === 'loaded' && !!window.__p2cls && performance.now() - window.__p2cls.last > 500`, 10000).then(() => true, () => false);
   const s = await page.eval('window.__p2cls ?? null');
   if (!ok || !s) return [`bestiário, o layout-shift ${label}: a página não ficou montada e parada em 10 s`];
+  // a medida também quando passa (tarefa G018): o Repetir mostra o maior valor das rodadas, e não só as falhas
+  console.log(`  bestiário, layout-shift ${label}: ${s.total.toFixed(3)}${s.list.length ? ` (${s.list.join(' | ')})` : ''}`);
   return s.total <= LIMIT ? [] : [`bestiário, o layout-shift ${label}: ${s.total.toFixed(3)}, acima de ${LIMIT} (${s.list.join(' | ')})`];
 }
 async function checkBestiaryLayoutShift(page) {
@@ -5307,6 +5309,7 @@ async function checkGridFita(page, say0, STATE) {
   const say = (m) => say0(`a fita: ${m}`);
   const fita = async () => (await page.eval(STATE)).fita;
   const guardText = (g) => (g < 0 ? `Defesa \u2212${-g}` : `Defesa ${g}`);
+  const PREPARO = ['Preparo', 'Preparo correndo, no Arranque', 'Preparo correndo, na Corrida'];
   const PHASE = { P: 'Preparo', G: 'Golpe', R: 'Recuperação', D: 'Dívida', Q: 'Recuperação da queda', A: 'Arranque', C: 'Corrida', S: 'Salto', '': 'livre' };
   const dom = () => page.eval(`(() => { const g = document.getElementById('grid-fita-grade'); return { linhas: g.querySelectorAll('tbody tr').length, nomes: [...g.querySelectorAll('tbody th')].map((t) => t.textContent), ticks: [...g.querySelectorAll('thead th.fita-n')].map((t) => Number(t.textContent)), agora: [...g.querySelectorAll('thead th.fita-agora-n')].map((t) => Number(t.textContent)), tab: g.querySelectorAll('td[tabindex="0"]').length, celulas: [...g.querySelectorAll('td[data-p]')].map((c) => [Number(c.dataset.p), Number(c.dataset.t), c.textContent, c.getAttribute('aria-label')]) }; })()`);
   // A tabela e o estado do relógio: célula por célula, a letra, o nome da fase e a Defesa.
@@ -5320,7 +5323,9 @@ async function checkGridFita(page, say0, STATE) {
     for (const [p, t, letter, label] of d.celulas) {
       const cell = f.colunas.find((c) => c.tick === t)?.celulas[p];
       const want = cell ? `Tick ${t}, ${d.nomes[p]}: ${cell[2]}, ${guardText(cell[1])}` : `Tick ${t}, ${d.nomes[p]}: fora da luta`;
-      if (cell && !cell[2].startsWith(PHASE[cell[0]] ?? '?') && !(cell[0] === 'P' && cell[2].startsWith('Preparo'))) { if (bad++ < 3) say(`${why}: a letra ${cell[0]} não é a de "${cell[2]}"`); }
+      // a letra e o nome, exatos: cada letra tem um nome só, menos o Preparo, que na Investida diz o passo
+      const names = cell && cell[0] === 'P' ? PREPARO : [PHASE[cell?.[0]]];
+      if (cell && !names.includes(cell[2])) { if (bad++ < 3) say(`${why}: a letra ${cell[0]} não é a de "${cell[2]}"`); }
       if (!cell || letter !== cell[0] || label !== want) { if (bad++ < 3) say(`${why}: a célula (${p}, ${t}) é "${letter}" "${label}", e o relógio dá ${JSON.stringify(cell)}`); }
     }
     return f;
